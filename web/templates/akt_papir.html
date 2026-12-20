@@ -1,6 +1,6 @@
 {{/* Papir akta: tekst akta kako stoji na papiru. Isti dio koristi stranica akta; podatke daje AktiPageData.Papir. */}}
 {{define "akt_papir"}}{{$a := .Akt}}<div class="akt-papir">
-  {{with .Sektor}}<div class="akt-zaglavlje"><div><strong>{{term "org"}}</strong><br>{{.VgoName}}{{if .Address}}<br>{{.Address}}{{end}}</div><div class="text-right">Centar obrane od poplava Sektora {{.ID}}{{if .CenterCop}}<br>{{.CenterCop}}{{end}}{{if .Email}}<br>{{.Email}}{{end}}</div></div>{{end}}
+  {{with .Zaglavlje}}<div class="akt-zaglavlje"><div><strong>{{.Organizacija}}</strong>{{range .Jedinica}}<br>{{.}}{{end}}{{if .Mjesto}}<br>{{.Mjesto}}{{end}}{{if .Telefon}}<br>Telefon: {{.Telefon}}{{end}}</div>{{if .Centar}}<div class="text-right"><strong>{{.Centar}}</strong>{{if .Adresa}}<br>{{.Adresa}}{{end}}{{if .TelCentra}}<br>Telefon: {{.TelCentra}}{{end}}{{if .EpostaCentra}}<br>e-mail: {{.EpostaCentra}}{{end}}</div>{{end}}</div>{{end}}
   {{if not $a.Ovjeren}}<p class="akt-nacrt">NACRT — nije ovjeren</p>{{end}}
   <p>{{$a.TekstUvoda}}</p>
   <h2 class="akt-naslov">{{$a.Vrsta}}</h2>

@@ -64,7 +64,7 @@ func TestPapirAktaUZasebnomPredlosku(t *testing.T) {
 
 	// sam papir, samo s onim što mu treba, i na stranici stoji baš takav
 	papir := crtaj(tp, "akt_papir", data.Papir())
-	for _, d := range []string{`<div class="akt-papir">`, "NACRT — nije ovjeren", "Uvod iz probe.", "VGO Primjerovo", "na branjenom području 15: Mali sliv Primjerica"} {
+	for _, d := range []string{`<div class="akt-papir">`, "NACRT — nije ovjeren", "Uvod iz probe.", "VODNOGOSPODARSKI ODJEL PRIMJEROVO", "na branjenom području 15: Mali sliv Primjerica"} {
 		if !strings.Contains(papir, d) {
 			t.Errorf("papir nema %q:\n%s", d, papir)
 		}
