@@ -57,14 +57,13 @@ type slaganje struct {
 	ctx         context.Context
 	u           Ulaz
 	mapa        string
-	letve       []Letva            // letve registra po šifri
-	izvezene    []string           // letve s podacima u arhivi, po šifri
-	izvezena    map[string]bool    // isto, za provjeru
-	velicine    map[string]string  // veličina u kojoj model čita letvu
-	imaPodatke  map[string]bool    // letve s nizovima u arhivi
-	imaKrivulju map[string]bool    // letve s krivuljom protoka
-	tocnosti    map[string]float64 // točnost izvora iz tablice izvora arhive
-	uIzvozu     map[string]bool    // izvori koji su ušli u satni ili dnevni niz
+	letve       []Letva           // letve registra po šifri
+	izvezene    []string          // letve s podacima u arhivi, po šifri
+	izvezena    map[string]bool   // isto, za provjeru
+	velicine    map[string]string // veličina u kojoj model čita letvu
+	imaPodatke  map[string]bool   // letve s nizovima u arhivi
+	imaKrivulju map[string]bool   // letve s krivuljom protoka
+	uIzvozu     map[string]bool   // izvori koji su ušli u satni ili dnevni niz
 	sazetak     Sazetak
 }
 
@@ -97,9 +96,6 @@ func (s *slaganje) pripremi() error {
 	}
 	if s.imaKrivulju, err = s.skup(`SELECT DISTINCT letva FROM hq_krivulje`); err != nil {
 		return fmt.Errorf("krivulje arhive: %w", err)
-	}
-	if s.tocnosti, err = s.tocnostiIzvora(); err != nil {
-		return fmt.Errorf("izvori arhive: %w", err)
 	}
 	s.posloziLetve()
 	return nil
@@ -156,18 +152,6 @@ func (s *slaganje) skup(upit string) (map[string]bool, error) {
 		var v string
 		err := r.Scan(&v)
 		out[v] = true
-		return err
-	})
-	return out, err
-}
-
-func (s *slaganje) tocnostiIzvora() (map[string]float64, error) {
-	out := map[string]float64{}
-	err := s.redovi(`SELECT naziv, tocnost FROM izvori`, func(r *sql.Rows) error {
-		var n string
-		var t float64
-		err := r.Scan(&n, &t)
-		out[n] = t
 		return err
 	})
 	return out, err

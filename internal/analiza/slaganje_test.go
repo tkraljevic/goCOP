@@ -31,9 +31,11 @@ INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (2, 36000, 999), (3, 0, 1
 INSERT INTO spoj (letva, velicina, korak, vrijeme, vrijednost, izvor, vrsta, tocnost) VALUES
 	('alfa', 'vodostaj', 'satni', 32400, 101, 'geolux', 'trenutna', 99),
 	('alfa', 'vodostaj', 'satni', 36000, 102.5, 'geolux', 'trenutna', 99),
+	('alfa', 'vodostaj', 'satni', 39600, 999, 'geolux-kvar', 'trenutna', 20),
 	('alfa', 'protok', 'satni', 32400, 7, 'preracun-hq', 'trenutna', 5),
 	('beta', 'vodostaj', 'dnevni', 0, 123, 'his2000', 'srednjak', 0),
-	('beta', 'vodostaj', 'dnevni', 86400, 124, 'geolux', 'trenutna', 99);
+	('beta', 'vodostaj', 'dnevni', 86400, 124, 'geolux', 'trenutna', 99),
+	('beta', 'vodostaj', 'dnevni', 172800, 888, 'his2000-kvar', 'srednjak', 0);
 INSERT INTO hq_krivulje (id, letva, vrijedi_od, vrijedi_do, izvor) VALUES
 	(1, 'alfa', '2020-01-01', '', 'HV'), (2, 'gama', '2020-01-01', '', 'HV');
 INSERT INTO hq_odsjecci (krivulja, od_cm, do_cm, oblik, p1, p2, p3, p4) VALUES
@@ -128,7 +130,8 @@ func procitaj(t *testing.T, mapa, ime string) string {
 }
 
 // Paket iz izmišljene arhive: iste datoteke i stupci kao izvoz za rad o
-// modelu, letva bez podataka samo u letve.csv, kvar s oznakom u_kvaru.
+// modelu, letva bez podataka samo u letve.csv. Sati i dani u kvaru ne ulaze,
+// ni niz kvara ni zapis izvora -kvar koji bi se našao u spoju.
 func TestSloziArhivu(t *testing.T) {
 	mapa := t.TempDir()
 	sazetak, err := SloziArhivu(context.Background(), noviUlaz(t), mapa)
@@ -143,7 +146,6 @@ func TestSloziArhivu(t *testing.T) {
 		"satni.csv.gz": "letva,velicina,vrijeme_utc,vrijednost,izvor,vrsta,tocnost,kakvoca\n" +
 			"alfa,vodostaj,1970-01-01T09:00:00Z,101,geolux,satni,99,izmjereno\n" +
 			"alfa,vodostaj,1970-01-01T10:00:00Z,102.5,geolux,satni,99,izmjereno\n" +
-			"alfa,vodostaj,1970-01-01T10:00:00Z,999,geolux-kvar,satni,20,u_kvaru\n" +
 			"alfa,protok,1970-01-01T09:00:00Z,7,preracun-hq,satni,5,preracunato\n",
 		"dnevni.csv.gz": "letva,velicina,datum,dan_po,vrijednost,izvor,vrsta,tocnost,kakvoca\n" +
 			"beta,vodostaj,1970-01-01,izvor,123,his2000,srednjak,0,ovjereno\n" +
@@ -179,7 +181,7 @@ func TestSloziArhivu(t *testing.T) {
 		!strings.Contains(otisci, "\nbeta,") {
 		t.Errorf("otisci.csv:\n%s", otisci)
 	}
-	if sazetak["satni.csv.gz"] != 4 || sazetak["letve.csv"] != 3 || sazetak["kvarovi.csv"] != 2 || len(sazetak) != 9 {
+	if sazetak["satni.csv.gz"] != 3 || sazetak["dnevni.csv.gz"] != 2 || sazetak["letve.csv"] != 3 || sazetak["kvarovi.csv"] != 2 || len(sazetak) != 9 {
 		t.Errorf("sažetak %v", sazetak)
 	}
 }
@@ -189,7 +191,7 @@ func TestSloziArhivuBezStabla(t *testing.T) {
 	u := noviUlaz(t)
 	u.Stablo = ""
 	sazetak, err := SloziArhivu(context.Background(), u, t.TempDir())
-	if err != nil || sazetak["kvarovi.csv"] != 0 || sazetak["vodomjerenja.csv"] != 0 || sazetak["satni.csv.gz"] != 4 {
+	if err != nil || sazetak["kvarovi.csv"] != 0 || sazetak["vodomjerenja.csv"] != 0 || sazetak["satni.csv.gz"] != 3 {
 		t.Errorf("%v %v", sazetak, err)
 	}
 }
@@ -224,9 +226,9 @@ func TestSloziArhivuGreske(t *testing.T) {
 func TestSloziArhivuBezTablica(t *testing.T) {
 	slucajevi := map[string]string{
 		"DROP TABLE hq_odsjecci; DROP TABLE hq_krivulje;": "krivulje arhive",
-		"DROP TABLE izvori;":                              "izvori arhive",
+		"DROP TABLE izvori;":                              "izvori.csv",
 		"DROP TABLE spoj;":                                "satni.csv.gz: alfa vodostaj",
-		"DROP TABLE ocitanja;":                            "satni.csv.gz: alfa vodostaj",
+		"DROP TABLE ocitanja;":                            "dnevni.csv.gz: alfa vodostaj",
 	}
 	for brisanje, zeli := range slucajevi {
 		u := noviUlaz(t)
@@ -269,12 +271,9 @@ func TestSlaganjeDijelovi(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &slaganje{ctx: context.Background(), u: Ulaz{Arhiva: novaArhiva(t, punjenje)}, izvezene: []string{"nema"},
-		tocnosti: map[string]float64{"geolux-kvar": 3}, uIzvozu: map[string]bool{}}
+		uIzvozu: map[string]bool{}}
 	if err := s.otisci(p); err != nil {
 		t.Errorf("letva bez paketa: %v", err)
-	}
-	if s.tocnost("geolux-kvar") != 3 || s.tocnost("preracun-hq") != arhiva.ZadanaTocnost("preracun-hq") {
-		t.Error("točnost izvora")
 	}
 	kriva := errors.New("kriv redak")
 	if err := s.redovi(`SELECT 1`, func(*sql.Rows) error { return kriva }); !errors.Is(err, kriva) {
@@ -296,5 +295,19 @@ func TestSlaganjeDijelovi(t *testing.T) {
 	}
 	if got := procitaj(t, mapa, "proba.csv"); got != "a\nnema,,,\n" {
 		t.Errorf("proba.csv %q", got)
+	}
+}
+
+// Redak spoja koji se ne da pročitati zaustavlja slaganje s imenom datoteke.
+func TestSloziArhivuPokvarenRedak(t *testing.T) {
+	for ime, redak := range map[string]string{
+		"satni.csv.gz":  `('alfa', 'vodostaj', 'satni', 50400, 'nije broj', 'geolux', 'trenutna', 99)`,
+		"dnevni.csv.gz": `('beta', 'vodostaj', 'dnevni', 259200, 'nije broj', 'geolux', 'trenutna', 99)`,
+	} {
+		u := noviUlaz(t)
+		u.Arhiva = novaArhiva(t, punjenje+`INSERT INTO spoj (letva, velicina, korak, vrijeme, vrijednost, izvor, vrsta, tocnost) VALUES `+redak+`;`)
+		if _, err := SloziArhivu(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), ime) {
+			t.Errorf("%s: %v", ime, err)
+		}
 	}
 }

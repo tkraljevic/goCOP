@@ -3,9 +3,6 @@ package analiza
 import (
 	"database/sql"
 	"fmt"
-	"sort"
-
-	"gocop/internal/arhiva"
 )
 
 // redVelicina su veličine letve redom kojim idu u izvoz: najprije ona koju
@@ -22,69 +19,41 @@ func redVelicina(velicinaModela string) []string {
 
 var glavaSatnog = []string{"letva", "velicina", "vrijeme_utc", "vrijednost", "izvor", "vrsta", "tocnost", "kakvoca"}
 
-type satniRedak struct {
-	t       int64
-	v       float64
-	izvor   string
-	tocnost float64
-}
+// bezKvara je uvjet upita: zapis koji je popis kvarova izdvojio (izvor -kvar)
+// ne ide u paket ni kad bi se našao u spoju (Odluke (19. 12. 2026.): oznaka
+// do kraja). Razdoblja kvara stoje u kvarovi.csv.
+const bezKvara = ` AND s.izvor NOT LIKE '%-kvar'`
 
-// satni je spojeni satni niz svake letve, uz zapise odvojene u niz kvara
-// (kakvoća u_kvaru), da se vidi što je izostavljeno.
+const upitSatnog = `SELECT s.vrijeme, s.vrijednost, s.izvor, s.tocnost FROM spoj s
+	WHERE s.letva = ? AND s.velicina = ? AND s.korak = 'satni'` + bezKvara + ` ORDER BY s.vrijeme`
+
+// satni je spojeni satni niz svake letve, bez sati u kvaru.
 func (s *slaganje) satni(p *pisac) error {
 	for _, l := range s.izvezene {
 		for _, vel := range redVelicina(s.velicine[l]) {
-			redci, err := s.satniRedci(l, vel)
-			if err != nil {
+			if err := s.redovi(upitSatnog, func(r *sql.Rows) error { return s.satniRedak(p, r, l, vel) }, l, vel); err != nil {
 				return fmt.Errorf("%s %s: %w", l, vel, err)
-			}
-			for _, r := range redci {
-				p.red(l, vel, utc(r.t), broj(r.v), r.izvor, "satni", broj(r.tocnost), kakvoca(r.izvor))
-				s.uIzvozu[r.izvor] = true
 			}
 		}
 	}
 	return nil
 }
 
-// satniRedci: spoj pa nizovi kvara, poredano po vremenu; u istom satu spoj
-// stoji prije kvara.
-func (s *slaganje) satniRedci(letva, vel string) ([]satniRedak, error) {
-	var out []satniRedak
-	err := s.redovi(`SELECT vrijeme, vrijednost, izvor, tocnost FROM spoj
-		WHERE letva = ? AND velicina = ? AND korak = 'satni' ORDER BY vrijeme`, func(r *sql.Rows) error {
-		var x satniRedak
-		err := r.Scan(&x.t, &x.v, &x.izvor, &x.tocnost)
-		out = append(out, x)
+func (s *slaganje) satniRedak(p *pisac, r *sql.Rows, letva, vel string) error {
+	var t int64
+	var v, toc float64
+	var izvor string
+	if err := r.Scan(&t, &v, &izvor, &toc); err != nil {
 		return err
-	}, letva, vel)
-	if err != nil {
-		return nil, err
 	}
-	err = s.redovi(`SELECT o.vrijeme, o.vrijednost, n.izvor FROM ocitanja o JOIN nizovi n ON n.id = o.niz
-		WHERE n.letva = ? AND n.velicina = ? AND n.vrsta = 'satni' AND n.izvor LIKE '%-kvar' ORDER BY o.vrijeme`,
-		func(r *sql.Rows) error {
-			var x satniRedak
-			err := r.Scan(&x.t, &x.v, &x.izvor)
-			x.tocnost = s.tocnost(x.izvor)
-			out = append(out, x)
-			return err
-		}, letva, vel)
-	sort.SliceStable(out, func(i, j int) bool { return out[i].t < out[j].t })
-	return out, err
-}
-
-// tocnost izvora iz tablice izvora; izvor kojeg nema ima zadanu točnost.
-func (s *slaganje) tocnost(izvor string) float64 {
-	if t, ima := s.tocnosti[izvor]; ima {
-		return t
-	}
-	return arhiva.ZadanaTocnost(izvor)
+	p.red(letva, vel, utc(t), broj(v), izvor, "satni", broj(toc), kakvoca(izvor))
+	s.uIzvozu[izvor] = true
+	return nil
 }
 
 var glavaDnevnog = []string{"letva", "velicina", "datum", "dan_po", "vrijednost", "izvor", "vrsta", "tocnost", "kakvoca"}
 
-// upitDnevnog: spojeni dnevni niz, s tim daje li izvor vrijednost samo s
+// upitDnevnog: spojeni dnevni niz bez dana u kvaru, s tim daje li izvor vrijednost samo s
 // datumom i u kojoj zoni, i je li vrijednost dana baš zapis tog niza.
 const upitDnevnog = `SELECT s.vrijeme, s.vrijednost, s.izvor, s.vrsta, s.tocnost,
 		COALESCE(n.po_danu, -1), COALESCE(n.zona, ''),
@@ -92,7 +61,7 @@ const upitDnevnog = `SELECT s.vrijeme, s.vrijednost, s.izvor, s.vrsta, s.tocnost
 			AND o.vrijeme BETWEEN s.vrijeme AND s.vrijeme + 86399 AND o.vrijednost = s.vrijednost) END
 	FROM spoj s
 	LEFT JOIN nizovi n ON n.letva = s.letva AND n.velicina = s.velicina AND n.izvor = s.izvor AND n.vrsta = s.vrsta
-	WHERE s.letva = ? AND s.velicina = ? AND s.korak = 'dnevni' ORDER BY s.vrijeme`
+	WHERE s.letva = ? AND s.velicina = ? AND s.korak = 'dnevni'` + bezKvara + ` ORDER BY s.vrijeme`
 
 func (s *slaganje) dnevni(p *pisac) error {
 	for _, l := range s.izvezene {
