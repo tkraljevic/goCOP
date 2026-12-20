@@ -33,17 +33,12 @@ const napomenaBiljeske = "bilješka arhive: "
 // retciBiljeski su retci za ručna očitanja u bazi čiji vodostaj ne smije u
 // račun i za bilješke arhive koje kažu da ručna vrijednost nije pouzdana.
 // Gdje je u bazi ručno očitanje, vrijedi ono, a bilješka arhive samo za
-// trenutke kojih u bazi više nema (nalaz pregleda #1123). Kad se baza ili
+// trenutke kojih u bazi više nema (nalaz pregleda #1123). Vrijednost koju
+// je svježa upisala iz pouzdanog očitanja (popis upisanih) ne izdvaja se ni
+// kad pospremanje to očitanje obriše. Kad se baza, popis upisanih ili
 // stablo ne da pročitati, ostaju stari retci, a greška se javi.
 func (u *Ulagac) retciBiljeski(stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
-	letve, err := u.rucnaSvihLetava()
-	var out []arhiva.KvarPrograma
-	if err == nil {
-		out = retciOcitanja(letve)
-		var arh []arhiva.KvarPrograma
-		arh, err = u.retciBiljeskiArhive(letve)
-		out = append(out, arh...)
-	}
+	out, err := u.sviRetciBiljeski()
 	if err != nil {
 		return slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool { return k.Razlog != arhiva.RazlogBiljeska }),
 			fmt.Errorf("retci bilješki: %w", err)
@@ -51,10 +46,26 @@ func (u *Ulagac) retciBiljeski(stari []arhiva.KvarPrograma) ([]arhiva.KvarProgra
 	return out, nil
 }
 
-// rucnoOcitanje je ručno očitanje vodostaja u bazi: trenutak, kvaliteta,
-// vrsta bilješke i ulazi li u račun (models.RucnoZaRacun).
+// sviRetciBiljeski su retci iz ručnih očitanja u bazi i iz bilježaka arhive.
+func (u *Ulagac) sviRetciBiljeski() ([]arhiva.KvarPrograma, error) {
+	letve, err := u.rucnaSvihLetava()
+	if err != nil {
+		return nil, err
+	}
+	popis, err := citajPopisRucnih(u.Koren)
+	if err != nil {
+		return nil, err
+	}
+	arh, err := u.retciBiljeskiArhive(letve, popis)
+	return append(retciOcitanja(letve, popis), arh...), err
+}
+
+// rucnoOcitanje je ručno očitanje vodostaja u bazi: trenutak, vodostaj
+// (kad je broj), kvaliteta, vrsta bilješke i ulazi li u račun
+// (models.RucnoZaRacun).
 type rucnoOcitanje struct {
 	kad              time.Time
+	cm               sql.NullFloat64
 	kvaliteta, vrsta string
 	ulazi            bool
 }
@@ -84,11 +95,10 @@ func (u *Ulagac) rucnaSvihLetava() (map[string]*rucnaLetve, error) {
 	for r.Next() {
 		var letva string
 		var o rucnoOcitanje
-		var cm sql.NullFloat64
-		if err := r.Scan(&letva, &o.kad, &cm, &o.kvaliteta, &o.vrsta); err != nil {
+		if err := r.Scan(&letva, &o.kad, &o.cm, &o.kvaliteta, &o.vrsta); err != nil {
 			return nil, err
 		}
-		o.ulazi = cm.Valid && models.RucnoZaRacun(o.kvaliteta, o.vrsta, cm.Float64)
+		o.ulazi = o.cm.Valid && models.RucnoZaRacun(o.kvaliteta, o.vrsta, o.cm.Float64)
 		l := out[letva]
 		if l == nil {
 			l = &rucnaLetve{zadnje: map[int64]int{}}
@@ -100,62 +110,41 @@ func (u *Ulagac) rucnaSvihLetava() (map[string]*rucnaLetve, error) {
 	return out, r.Err()
 }
 
-// naMinutu je trenutak skraćen na minutu, kako ga drži popis kvarova.
-func naMinutu(t time.Time) int64 { return t.Unix() - t.Unix()%60 }
-
-// minute su minute u kojima letva ima ručno očitanje u bazi.
-func (l *rucnaLetve) minute() map[int64]bool {
-	out := map[int64]bool{}
-	for _, o := range l.sva {
-		out[naMinutu(o.kad)] = true
-	}
-	return out
+// uBazi javlja ima li letva u bazi ručno očitanje iz točno tog trenutka.
+func (l *rucnaLetve) uBazi(t int64) bool {
+	return l != nil && imaTrenutak(l.zadnje, t)
 }
 
-// minuteUBazi su, po letvi, minute u kojima je u bazi ručno očitanje.
-func minuteUBazi(letve map[string]*rucnaLetve) map[string]map[int64]bool {
-	out := make(map[string]map[int64]bool, len(letve))
-	for letva, l := range letve {
-		out[letva] = l.minute()
-	}
-	return out
-}
-
-// minuteKojeVrijede su minute u kojima zadnje upisano ručno očitanje
-// nekog trenutka ulazi u račun: rucna ga stavlja u stablo.
-func (l *rucnaLetve) minuteKojeVrijede() map[int64]bool {
-	out := map[int64]bool{}
-	for _, i := range l.zadnje {
-		if l.sva[i].ulazi {
-			out[naMinutu(l.sva[i].kad)] = true
-		}
-	}
-	return out
+// imaTrenutak javlja ima li popis po trenutku trenutak t.
+func imaTrenutak(m map[int64]int, t int64) bool {
+	_, ima := m[t]
+	return ima
 }
 
 // retciOcitanja su retci za ručna očitanja u bazi čiji vodostaj ne smije u
-// račun (models.RucnoZaRacun), dok su u bazi. Redak pod ručnim nizom
-// izdvaja minutu samo kad je isključeno upravo ono očitanje koje rucna
-// stavlja u stablo i kad u toj minuti nema ručnog koje ulazi: pouzdano
-// izravno očitanje uz procjenu preko objekta u istoj minuti ostaje u
-// arhivi. Preračunato dobije redak i pod nizom preračuna, jer je moglo
-// biti uloženo i ondje.
-func retciOcitanja(letve map[string]*rucnaLetve) []arhiva.KvarPrograma {
+// račun (models.RucnoZaRacun), dok su u bazi. Redak drži minutu, a gradnja
+// njime izdvaja samo vrijednost iz pune minute (hh:mm:00), pa ga dobiva
+// samo očitanje iz pune minute: drugo bi izdvojilo tuđu vrijednost (nalaz
+// pregleda #1123). Pod ručnim nizom redak nastaje samo kad je isključeno
+// upravo ono očitanje koje rucna stavlja u stablo, a u stablu može biti
+// njegova vrijednost (moguceUStablu). Preračunato dobije redak i pod
+// nizom preračuna, jer je moglo biti uloženo i ondje.
+func retciOcitanja(letve map[string]*rucnaLetve, popis popisRucnih) []arhiva.KvarPrograma {
 	var out []arhiva.KvarPrograma
 	for _, letva := range slices.Sorted(maps.Keys(letve)) {
-		out = append(out, letve[letva].retci(letva)...)
+		out = append(out, letve[letva].retci(letva, popis[letva])...)
 	}
 	return out
 }
 
-// retci su retci jedne letve (retciOcitanja), najviše jedan po minuti i
-// nizu.
-func (l *rucnaLetve) retci(letva string) []arhiva.KvarPrograma {
-	vrijede, vec := l.minuteKojeVrijede(), map[string]bool{}
+// retci su retci jedne letve (retciOcitanja), najviše jedan po trenutku i
+// nizu; upisana su njezina ručna očitanja iz popisa upisanih.
+func (l *rucnaLetve) retci(letva string, upisana map[int64]float64) []arhiva.KvarPrograma {
+	vec := map[string]bool{}
 	var out []arhiva.KvarPrograma
 	for i, o := range l.sva {
-		for _, izvor := range l.izvoriRetka(i, vrijede) {
-			if k := fmt.Sprint(izvor, naMinutu(o.kad)); !vec[k] {
+		for _, izvor := range l.izvoriRetka(i, upisana) {
+			if k := fmt.Sprint(izvor, o.kad.Unix()); !vec[k] {
 				vec[k] = true
 				out = append(out, redakBiljeske(letva, izvor, o.kad, napomenaOcitanja+zastoNeUlazi(o.kvaliteta, o.vrsta)))
 			}
@@ -164,22 +153,33 @@ func (l *rucnaLetve) retci(letva string) []arhiva.KvarPrograma {
 	return out
 }
 
-// izvoriRetka su nizovi pod kojima ručno očitanje i dobiva redak: ručni
-// niz kad je isključeno ono koje rucna stavlja u stablo, a u minuti nema
-// ručnog koje ulazi (vrijede), i niz preračuna za isključeno preračunato.
-func (l *rucnaLetve) izvoriRetka(i int, vrijede map[int64]bool) []string {
+// izvoriRetka su nizovi pod kojima isključeno ručno očitanje iz pune
+// minute dobiva redak: ručni niz kad je ono zadnje upisano u svom trenutku
+// i u stablu može biti njegova vrijednost, i niz preračuna za preračunato.
+func (l *rucnaLetve) izvoriRetka(i int, upisana map[int64]float64) []string {
 	o := l.sva[i]
-	if o.ulazi {
+	if o.ulazi || o.kad.Unix()%60 != 0 {
 		return nil
 	}
 	var out []string
-	if l.zadnje[o.kad.Unix()] == i && !vrijede[naMinutu(o.kad)] {
+	if l.zadnje[o.kad.Unix()] == i && o.moguceUStablu(upisana) {
 		out = append(out, IzvorRucnog)
 	}
 	if o.kvaliteta == models.QualityReconstructed {
 		out = append(out, izvorPreracuna)
 	}
 	return out
+}
+
+// moguceUStablu javlja može li u stablu biti vrijednost ovog očitanja.
+// Kad je svježa u njegov trenutak upisala drugu vrijednost, ta je došla iz
+// drugog, pouzdanog očitanja iz istog trenutka koje je pospremanje u
+// međuvremenu obrisalo, pa ostaje u arhivi. Ista vrijednost znači da je
+// očitanje poslije upisa postalo isključeno; svježa ga ne razlikuje od
+// drugog očitanja s istim vodostajem.
+func (o rucnoOcitanje) moguceUStablu(upisana map[int64]float64) bool {
+	v, upisano := upisana[o.kad.Unix()]
+	return !upisano || o.cm.Valid && o.cm.Float64 == v
 }
 
 // zastoNeUlazi je kratak razlog zašto vodostaj ručnog očitanja ne ulazi.
@@ -201,11 +201,12 @@ func pouzdanaVrsta(vrsta string) bool { return models.RucnoZaRacun("", vrsta, 0)
 // retciBiljeskiArhive su retci za bilješke arhive uz vodostaj koje kažu da
 // vrijednost nije pouzdana (procjena, granica letve, nepouzdano), kad im
 // korak odgovara vrsti ručnog niza letve u stablu. Bilješka ne kaže uz koji
-// izvor stoji, pa redak dira samo ručni niz. Bilješka minute u kojoj je u
-// bazi ručno očitanje ne daje redak: vrijedi baza (retciOcitanja), jer
-// ulaganje staru bilješku ne briše kad operater očitanje ispravi na
-// pouzdano.
-func (u *Ulagac) retciBiljeskiArhive(letve map[string]*rucnaLetve) ([]arhiva.KvarPrograma, error) {
+// izvor stoji, pa redak dira samo ručni niz. Bilješka trenutka u kojem je
+// u bazi ručno očitanje ili u koji je svježa upisala vrijednost pouzdanog
+// očitanja ne daje redak: vrijedi baza (retciOcitanja), jer ulaganje staru
+// bilješku ne briše kad operater očitanje ispravi na pouzdano, a ni
+// pospremanje kad ispravljeno očitanje obriše (bezRetka).
+func (u *Ulagac) retciBiljeskiArhive(letve map[string]*rucnaLetve, popis popisRucnih) ([]arhiva.KvarPrograma, error) {
 	r, err := u.Baza.Query(`SELECT letva, korak, vrijeme, vrsta FROM arhiva_biljeske
 		WHERE velicina = 'vodostaj' AND vrsta <> '' ORDER BY letva, vrijeme`)
 	if err != nil {
@@ -213,13 +214,13 @@ func (u *Ulagac) retciBiljeskiArhive(letve map[string]*rucnaLetve) ([]arhiva.Kva
 	}
 	defer r.Close()
 	var out []arhiva.KvarPrograma
-	vrste, uBazi := vrsteRucnog{koren: u.Koren, letve: map[string][]string{}}, minuteUBazi(letve)
+	vrste := vrsteRucnog{koren: u.Koren, letve: map[string][]string{}}
 	for r.Next() {
 		var b models.ArhivaBiljeska
 		if err := r.Scan(&b.Letva, &b.Korak, &b.Vrijeme, &b.Vrsta); err != nil {
 			return nil, err
 		}
-		if uBazi[b.Letva][naMinutu(b.Vrijeme)] {
+		if bezRetka(b, letve[b.Letva], popis[b.Letva]) {
 			continue
 		}
 		ide, err := vrste.zaRucni(b)
@@ -231,6 +232,16 @@ func (u *Ulagac) retciBiljeskiArhive(letve map[string]*rucnaLetve) ([]arhiva.Kva
 		}
 	}
 	return out, r.Err()
+}
+
+// bezRetka javlja da bilješka arhive ne daje redak: trenutak joj nije puna
+// minuta, pa redak ne bi pogodio njezinu vrijednost, u bazi je ručno
+// očitanje iz tog trenutka ili je svježa u njega upisala vrijednost
+// pouzdanog očitanja.
+func bezRetka(b models.ArhivaBiljeska, l *rucnaLetve, upisana map[int64]float64) bool {
+	t := b.Vrijeme.Unix()
+	_, upisano := upisana[t]
+	return t%60 != 0 || l.uBazi(t) || upisano
 }
 
 // vrsteRucnog pamti vrste ručnog niza po letvi, da se stablo čita jednom

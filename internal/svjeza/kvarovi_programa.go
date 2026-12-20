@@ -46,8 +46,9 @@ type KvarLetve struct {
 // promijenio ide u iz.Kvarovi i gradi se iste noći; veliku promjenu, pa i
 // paket iste noći, dobije samo kad se promijenilo što je već izdano, osim
 // letve koja još nije izdana: ona je dobije uz svaku promjenu. Kvar letve
-// koji se ne da provjeriti ne zaustavlja ostale.
-func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod) error {
+// koji se ne da provjeriti ne zaustavlja ostale. Nečitljiv popis upisanih
+// ručnih ide u ostatke samo jednom po ulaganju (javiPopisRucnih).
+func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod, ostaci *error) error {
 	stari, err := arhiva.CitajKvarovePrograma(u.Koren)
 	if err != nil {
 		return err // preko pokvarenog popisa se ne piše; gradnja na njemu ionako staje
@@ -60,6 +61,10 @@ func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod) error 
 	zivi := slices.Concat(novi, potvrdjeni)
 	preneseni, gr := u.preneseni(zivi, stari)
 	biljeske, grBiljeski := u.retciBiljeski(stari)
+	if errors.Is(grBiljeski, errPopisRucnih) {
+		javiPopisRucnih(ostaci, grBiljeski)
+		grBiljeski = nil
+	}
 	ostali, grOstalih := retciBezRazloga(stari)
 	return errors.Join(grOznaka, greske, gr, grBiljeski, grOstalih,
 		u.zamijeniPopis(stari, slices.Concat(zivi, preneseni, biljeske, ostali), iz))

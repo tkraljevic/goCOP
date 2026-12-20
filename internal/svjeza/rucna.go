@@ -24,12 +24,10 @@ const IzvorRucnog = "cop-rucno"
 const prepisRucnih = 12
 
 // rucnaPromjene su ručna očitanja letve koja treba upisati u stablo (nova
-// i ispravljena), trenuci koje treba maknuti iz stabla i trenuci koje
-// popis upisanih zaboravlja, a stablo ih zadrži.
+// i ispravljena) i trenuci koje treba maknuti iz stabla.
 type rucnaPromjene struct {
-	upisi    []arhiva.Redak
-	makni    []int64
-	zaboravi []int64
+	upisi []arhiva.Redak
+	makni []int64
 }
 
 // mijenjaStablo javlja hoće li se stablo promijeniti.
@@ -76,16 +74,15 @@ func (u *Ulagac) uloziRucna(sliv, letva string, kraj time.Time, iz *Ishod, ostac
 // promjeneRucnih uspoređuje ručna očitanja iz baze s onima koje je svježa
 // upisala. Upisano koje je u bazi ostaje, i kad više ne ulazi. Upisano kojeg
 // u bazi više nema miče se od trenutka prepis do kraja, a starije samo kad
-// je bilo izdvojeno (trenutak na minutu); ostalo se samo zaboravlja.
+// je bilo izdvojeno (redak drži minutu, a pogađa samo punu minutu, pa se
+// gleda točan trenutak). Ostalo je pospremljeno i ostaje i u stablu i u
+// popisu upisanih, da bilješka arhive ni isključeno očitanje iz istog
+// trenutka ne izdvoje vrijednost pouzdanog očitanja (nalaz pregleda #1123).
 func promjeneRucnih(rucna rucnaUBazi, upisana map[int64]float64, izdvojena map[int64]bool, prepis, kraj time.Time) rucnaPromjene {
 	p := rucnaPromjene{upisi: noviRucni(rucna.vrijede, upisana)}
 	for t := range upisana {
-		switch {
-		case rucna.uBazi(t) || t >= kraj.Unix():
-		case izdvojena[t-t%60] || t >= prepis.Unix():
+		if !rucna.uBazi(t) && t < kraj.Unix() && (izdvojena[t] || t >= prepis.Unix()) {
 			p.makni = append(p.makni, t)
-		default:
-			p.zaboravi = append(p.zaboravi, t)
 		}
 	}
 	slices.Sort(p.makni)
@@ -223,9 +220,9 @@ func (u *Ulagac) rucna(letva string, kraj time.Time) (rucnaUBazi, error) {
 }
 
 // zapamtiRucna upiše u popis upisanih ono što je svježa upisala u stablo, a
-// makne ono što je maknula ili zaboravila.
+// makne ono što je maknula.
 func (u *Ulagac) zapamtiRucna(letva string, p rucnaPromjene) error {
-	if len(p.upisi)+len(p.makni)+len(p.zaboravi) == 0 {
+	if !p.mijenjaStablo() {
 		return nil
 	}
 	popis, err := citajPopisRucnih(u.Koren)
@@ -235,7 +232,7 @@ func (u *Ulagac) zapamtiRucna(letva string, p rucnaPromjene) error {
 	for _, r := range p.upisi {
 		popis.upisi(letva, r.Vrijeme.Unix(), r.Vrijednost)
 	}
-	for _, t := range slices.Concat(p.makni, p.zaboravi) {
+	for _, t := range p.makni {
 		delete(popis[letva], t)
 	}
 	if len(popis[letva]) == 0 {

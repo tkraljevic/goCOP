@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log"
+	"slices"
 	"strings"
 
 	"gocop/internal/ledger"
@@ -28,7 +30,8 @@ import (
 // Očitanje objekta koje je zadnje mijenjalo računalo koje više ne radi zato
 // ostaje kakvo jest, dok ga netko ne izmijeni. Očitanje objekta čiji se
 // prijepis ne da izvesti preskoči se i zapiše u dnevnik, a program se
-// pokrene.
+// pokrene. Popravak se ipak zabilježi kao izveden, pa dnevnik kaže da
+// takvo očitanje objekta treba ponovno spremiti.
 var prijepisLetavaObjekta = fixup{name: "letve-objekta-vrsta-kvaliteta", run: prepisiLetveObjekata}
 
 // prepisiLetveObjekata vraća koliko je očitanja letava prepisano
@@ -38,13 +41,20 @@ func prepisiLetveObjekata(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder)
 		return 0, err
 	}
 	r := &ReadingRepository{rec: rec}
-	prepisano := 0
+	prepisano, preskoceno := 0, 0
 	for _, id := range ids {
-		n, err := r.prepisiPodTockom(ctx, tx, id)
+		n, preskoceno1, err := r.prepisiPodTockom(ctx, tx, id)
 		prepisano += n
+		if preskoceno1 {
+			preskoceno++
+		}
 		if err != nil {
 			return prepisano, err
 		}
+	}
+	if preskoceno > 0 {
+		log.Printf("Prijepis letava objekta: prepisano %d očitanja letava, preskočeno %d očitanja objekta. "+
+			"Prijepis se više neće ponoviti, pa preskočena očitanja objekta treba ponovno spremiti.", prepisano, preskoceno)
 	}
 	return prepisano, nil
 }
@@ -52,26 +62,39 @@ func prepisiLetveObjekata(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder)
 // prepisiPodTockom prepisuje letve jednog očitanja objekta pod točkom
 // spremanja. Kad prijepis ne uspije, npr. jer se vrijeme očitanja ne da
 // pročitati, vrati se sve što je za to očitanje napisano, na letvama i u
-// knjizi, a očitanje se preskoči i zapiše u dnevnik. Zapis novije sheme i
+// knjizi, a očitanje se preskoči (preskoceno) i zapiše u dnevnik: koji
+// objekt i koja letva, i da ga treba ponovno spremiti. Zapis novije sheme i
 // greška same točke spremanja vraćaju se: prvi preskače cijeli popravak do
 // nadogradnje (RunFixups), a drugi znači da baza ne radi.
-func (r *ReadingRepository) prepisiPodTockom(ctx context.Context, tx *sql.Tx, id string) (int, error) {
+func (r *ReadingRepository) prepisiPodTockom(ctx context.Context, tx *sql.Tx, id string) (n int, preskoceno bool, err error) {
 	if _, err := tx.ExecContext(ctx, `SAVEPOINT prijepis_objekta`); err != nil {
-		return 0, err
+		return 0, false, err
 	}
-	n, err := r.prepisiLetveObjekta(ctx, tx, id)
+	n, err = r.prepisiLetveObjekta(ctx, tx, id)
 	switch {
 	case errors.Is(err, ledger.ErrNovijaShema):
-		return n, err
+		return n, false, err
 	case err != nil:
-		log.Printf("Prijepis letava objekta: očitanje objekta %s preskočeno: %v", id, err)
+		log.Printf("Prijepis letava objekta: preskočeno očitanje objekta %s: %v. Prijepis se za njega više neće ponoviti; "+
+			"ponovno spremi to očitanje objekta, da mu letve dobiju vrstu, kvalitetu i napomenu.", opisOcitanja(ctx, tx, id), err)
 		if _, err := tx.ExecContext(ctx, `ROLLBACK TO prijepis_objekta`); err != nil {
-			return 0, err
+			return 0, true, err
 		}
-		n = 0
+		n, preskoceno = 0, true
 	}
 	_, err = tx.ExecContext(ctx, `RELEASE prijepis_objekta`)
-	return n, err
+	return n, preskoceno, err
+}
+
+// opisOcitanja je očitanje za dnevnik: objekt ili letva, vrijeme kako
+// stoji u bazi i oznaka. Što se ne da pročitati, izostaje.
+func opisOcitanja(ctx context.Context, tx *sql.Tx, id string) string {
+	var mjesto, kad sql.NullString
+	redak := tx.QueryRowContext(ctx, `SELECT COALESCE(st.name, s.name), CAST(r.measured_at AS TEXT) FROM readings r
+		LEFT JOIN structures st ON st.id = r.structure_id LEFT JOIN stations s ON s.id = r.station_id
+		WHERE r.id = ?`, id)
+	_ = redak.Scan(&mjesto, &kad) // opis je samo za dnevnik; bez njega ostaje oznaka
+	return strings.Join(slices.DeleteFunc([]string{mjesto.String, kad.String, id}, func(d string) bool { return d == "" }), ", ")
 }
 
 // ocitanjaObjekataZaPrijepis su očitanja objekta s vrstom bilješke ili
@@ -116,7 +139,7 @@ func (r *ReadingRepository) prepisiLetveObjekta(ctx context.Context, tx *sql.Tx,
 	for _, id := range letveObjekta(objekt) {
 		prepisano, err := r.prepisiLetvu(ctx, tx, objekt, id)
 		if err != nil {
-			return n, err
+			return n, fmt.Errorf("letva %s: %w", opisOcitanja(ctx, tx, id.String()), err)
 		}
 		if prepisano {
 			n++

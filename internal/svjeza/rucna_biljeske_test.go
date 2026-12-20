@@ -156,27 +156,32 @@ func TestRucnaNepouzdanoNeUpisanoPaUpisano(t *testing.T) {
 // Bilješka arhive čija vrsta nije na popisu pouzdanih (i vrsta koju zna
 // tek noviji program) daje redak ručnom nizu kad joj je korak vrsta ručnog
 // niza u stablu. Pouzdana bilješka i bilješka drugog koraka ne daju ništa,
-// a ni bilješka minute u kojoj je u bazi ručno očitanje: tada vrijedi baza
-// (nalaz pregleda #1123).
+// a ni bilješka trenutka u kojem je u bazi ručno očitanje: tada vrijedi
+// baza (nalaz pregleda #1123). Gleda se točan trenutak: ručno pola minute
+// poslije bilješku ne gasi, a bilješka iz pola minute ne daje redak, jer bi
+// redak pogodio vrijednost iz pune minute (drugi pregled #1123).
 func TestRetciIzBiljeskiArhive(t *testing.T) {
 	u, koren := cvor(t)
 	uBazi, satna, dnevna, vrh, nova := zg(2026, 11, 24, 7), zg(2026, 11, 24, 5), zg(2026, 11, 24, 8), zg(2026, 11, 24, 9), zg(2026, 11, 24, 6)
+	uzPola, polaMinute := zg(2026, 11, 24, 3), zg(2026, 11, 24, 4)
 	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 10), 210, nil, nil, "")
 	rucno(t, u, "r1", uBazi, 205, "", "")
+	rucno(t, u, "r2", uzPola.Add(30*time.Second), 204, "", "")
 	for _, b := range []struct {
 		kad          time.Time
 		korak, vrsta string
 	}{{satna, "satni", models.BiljeskaProcjena}, {uBazi, "satni", models.BiljeskaProcjena}, {dnevna, "dnevni", models.BiljeskaIznad},
-		{vrh, "satni", models.BiljeskaVrh}, {nova, "satni", "NOVA"}} {
+		{vrh, "satni", models.BiljeskaVrh}, {nova, "satni", "NOVA"}, {uzPola, "satni", models.BiljeskaProcjena},
+		{polaMinute.Add(30 * time.Second), "satni", models.BiljeskaProcjena}} {
 		biljeskaArhive(t, u, b.kad, b.korak, b.vrsta)
 	}
 	noc(t, u, zg(2026, 11, 25, 1))
-	for _, kad := range []time.Time{satna, nova} {
+	for _, kad := range []time.Time{satna, nova, uzPola} {
 		if g := izdvojeni(t, koren, kad); !slices.Equal(g, []string{IzvorRucnog}) {
 			t.Errorf("bilješka satnog koraka %v: %v", kad, g)
 		}
 	}
-	for _, kad := range []time.Time{uBazi, dnevna, vrh} {
+	for _, kad := range []time.Time{uBazi, dnevna, vrh, polaMinute} {
 		if g := izdvojeni(t, koren, kad); len(g) != 0 {
 			t.Errorf("%v: redak %v", kad, g)
 		}

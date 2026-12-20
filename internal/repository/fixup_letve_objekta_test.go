@@ -1,8 +1,11 @@
 package repository
 
 import (
+	"bytes"
 	"context"
+	"log"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -241,9 +244,14 @@ func TestPrijepisLetavaObjektaGreske(t *testing.T) {
 
 // Kad prijepis druge letve istog očitanja objekta ne uspije, vrati se i
 // prva: ni na letvi ni u knjizi ne ostaje pola prijepisa, a ostala
-// očitanja objekta se prepišu.
+// očitanja objekta se prepišu. Dnevnik kaže koji objekt i koja letva, da
+// se prijepis neće ponoviti i koliko je preskočeno (drugi pregled #1123).
 func TestPrijepisLosegRetkaVracaCijeloOcitanje(t *testing.T) {
 	ctx := context.Background()
+	var dnevnik bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&dnevnik)
+	t.Cleanup(func() { log.SetOutput(stari) })
 	o := novaOkolinaPreko(t, "a")
 	rd := o.staroOcitanjeObjekta(t, 0, models.BiljeskaProcjena, "")
 	drugo := o.staroOcitanjeObjekta(t, 1, models.BiljeskaProcjena, "")
@@ -259,6 +267,13 @@ func TestPrijepisLosegRetkaVracaCijeloOcitanje(t *testing.T) {
 	for _, l := range o.letveObjekta(t, drugo) {
 		if l.vrsta != models.BiljeskaProcjena {
 			t.Errorf("drugo očitanje objekta nije prepisano: %+v", l)
+		}
+	}
+	z := dnevnik.String()
+	for _, dio := range []string{"preskočeno očitanje objekta Ustava Primjerovo, ", rd.ID.String() + ": letva Donjevo, nije vrijeme, " + dolje.String(),
+		"više neće ponoviti; ponovno spremi to očitanje objekta", "prepisano 2 očitanja letava, preskočeno 1 očitanja objekta"} {
+		if !strings.Contains(z, dio) {
+			t.Errorf("u dnevniku nema %q:\n%s", dio, z)
 		}
 	}
 }
@@ -375,7 +390,7 @@ func TestPrijepisLetveNovijeSheme(t *testing.T) {
 		t.Fatal(err)
 	}
 	nuzno(t, tx.Rollback())
-	if _, err := (&ReadingRepository{rec: o.rec}).prepisiPodTockom(ctx, tx, rd.ID.String()); err == nil {
+	if _, _, err := (&ReadingRepository{rec: o.rec}).prepisiPodTockom(ctx, tx, rd.ID.String()); err == nil {
 		t.Error("prijepis na završenoj transakciji bez greške")
 	}
 }

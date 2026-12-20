@@ -17,7 +17,8 @@ import (
 // su izmišljeni.
 
 // rucniUArhivi izgradi arhivu iz stabla i vrati vrijednosti ručnog niza
-// letve proba i njegovog niza kvara, kao „dan sat:minuta=vrijednost” u UTC.
+// letve proba i njegovog niza kvara, kao „dan sat:minuta=vrijednost” u UTC;
+// vrijeme izvan pune minute dobije i sekunde.
 func rucniUArhivi(t *testing.T, koren string) map[string][]string {
 	t.Helper()
 	put := filepath.Join(t.TempDir(), "vodostaji.db")
@@ -31,7 +32,9 @@ func rucniUArhivi(t *testing.T, koren string) map[string][]string {
 	defer a.Close()
 	out := map[string][]string{}
 	for _, izvor := range []string{IzvorRucnog, arhiva.Kvarni(IzvorRucnog)} {
-		v, err := stupac(a, `SELECT strftime('%d %H:%M', o.vrijeme, 'unixepoch') || '=' || CAST(o.vrijednost AS INTEGER)
+		v, err := stupac(a, `SELECT strftime('%d %H:%M', o.vrijeme, 'unixepoch')
+				|| CASE WHEN o.vrijeme % 60 <> 0 THEN strftime(':%S', o.vrijeme, 'unixepoch') ELSE '' END
+				|| '=' || CAST(o.vrijednost AS INTEGER)
 			FROM ocitanja o JOIN nizovi n ON n.id = o.niz
 			WHERE n.letva = 'proba' AND n.izvor = ? AND n.velicina = 'vodostaj' ORDER BY o.vrijeme`, izvor)
 		if err != nil {
@@ -45,8 +48,9 @@ func rucniUArhivi(t *testing.T, koren string) map[string][]string {
 // Staro ulaganje upisalo je bilješku arhive „procjena” uz ručno očitanje,
 // a operater je očitanje poslije ispravio na pouzdano. Ponovno ulaganje
 // staru bilješku ne briše, ali dok je očitanje u bazi, vrijedi baza:
-// ispravljena vrijednost ostaje u ručnom nizu. Kad očitanja u bazi više
-// nema, a vrijednost je ostala u stablu, opet vrijedi bilješka.
+// ispravljena vrijednost ostaje u ručnom nizu. Vrijedi i kad pospremanje
+// ispravljeno očitanje obriše: svježa je njegovu vrijednost upisala, pa
+// stara bilješka ne oživi (drugi pregled #1123).
 func TestStaraBiljeskaNeIzdvajaIspravljenoRucno(t *testing.T) {
 	u, koren := cvor(t)
 	kad := zg(2026, 11, 24, 7)
@@ -61,10 +65,37 @@ func TestStaraBiljeskaNeIzdvajaIspravljenoRucno(t *testing.T) {
 		t.Errorf("arhiva: %v", a)
 	}
 
-	postavi(t, u, `DELETE FROM readings WHERE id = 'r1'`)
+	postavi(t, u, `DELETE FROM readings WHERE id = 'r1'`) // pospremanje: uloženo i starije od 13 dana
 	noc(t, u, zg(2026, 12, 10, 1))
-	if g := izdvojeni(t, koren, kad); !slices.Equal(g, []string{IzvorRucnog}) {
-		t.Errorf("bilješka trenutka kojeg u bazi više nema: %v", g)
+	if g := izdvojeni(t, koren, kad); len(g) != 0 {
+		t.Errorf("pospremljeno ispravljeno izdvojeno je pod %v", g)
+	}
+	if a := rucniUArhivi(t, koren); !slices.Equal(a[IzvorRucnog], []string{"24 06:00=205"}) || len(a[arhiva.Kvarni(IzvorRucnog)]) != 0 {
+		t.Errorf("arhiva nakon pospremanja: %v", a)
+	}
+}
+
+// Pouzdano i procjena iz iste sekunde, pouzdano upisano zadnje: u arhivi je
+// pouzdano. Pospremanje ga poslije obriše, a procjena ostaje u bazi
+// zauvijek. Svježa je u taj trenutak upisala vrijednost pouzdanog, pa
+// procjena ne izdvaja ono što je od pouzdanog ostalo u arhivi (drugi
+// pregled #1123).
+func TestRucnoIstaSekundaPospremljenoPouzdanoOstaje(t *testing.T) {
+	u, koren := cvor(t)
+	kad := zg(2026, 11, 24, 7)
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 10), 210, nil, nil, "")
+	rucno(t, u, "objekt", kad, 200, "", "")
+	rucno(t, u, "izravno", kad, 205, "", "")
+	postavi(t, u, `UPDATE readings SET vrsta_biljeske = ? WHERE id = 'objekt'`, models.BiljeskaProcjena)
+	postavi(t, u, `UPDATE readings SET updated_at = datetime('now', '+1 minute') WHERE id = 'izravno'`)
+	noc(t, u, zg(2026, 11, 25, 1))
+	postavi(t, u, `DELETE FROM readings WHERE id = 'izravno'`) // pospremanje: uloženo i starije od 13 dana
+	noc(t, u, zg(2026, 12, 10, 1))
+	if g := izdvojeni(t, koren, kad); len(g) != 0 {
+		t.Errorf("izdvojeno pod %v", g)
+	}
+	if a := rucniUArhivi(t, koren); !slices.Equal(a[IzvorRucnog], []string{"24 06:00=205"}) || len(a[arhiva.Kvarni(IzvorRucnog)]) != 0 {
+		t.Errorf("arhiva nakon pospremanja: %v", a)
 	}
 }
 
@@ -100,22 +131,43 @@ func TestRucnoIstaMinutaVrijediZadnjeUpisano(t *testing.T) {
 	}
 }
 
-// Procjena u punoj minuti i pouzdano ručno pola minute poslije: u stablo
-// idu obje sekunde, ali procjena je isključena. Popis kvarova drži minutu,
-// pa redak procjene ne nastaje, jer bi izdvojio i pouzdano iz iste minute.
+// Redak drži minutu, a gradnja njime izdvaja samo vrijednost iz pune
+// minute. Procjena iz pune minute koja je u stablu (uložena dok je bila
+// pouzdana) ide u kvar i kad je pola minute poslije pouzdano, a ono ostaje
+// u arhivi, i kad ga pospremanje obriše. Procjena iz pola minute ne daje
+// redak, jer bi izdvojila pouzdano iz pune minute (drugi pregled #1123).
 func TestRucnoProcjenaIPouzdanoIstaMinutaDrugaSekunda(t *testing.T) {
-	u, koren := cvor(t)
 	kad := zg(2026, 11, 24, 7)
-	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 10), 210, nil, nil, "")
-	rucno(t, u, "procjena", kad, 200, "", "")
-	rucno(t, u, "pouzdano", kad.Add(30*time.Second), 205, "", "")
-	postavi(t, u, `UPDATE readings SET vrsta_biljeske = ? WHERE id = 'procjena'`, models.BiljeskaProcjena)
-	noc(t, u, zg(2026, 11, 25, 1))
-	if g := izdvojeni(t, koren, kad); len(g) != 0 {
-		t.Errorf("izdvojeno pod %v", g)
-	}
-	if a := rucniUArhivi(t, koren); len(a[arhiva.Kvarni(IzvorRucnog)]) != 0 {
-		t.Errorf("u nizu kvarova: %v", a[arhiva.Kvarni(IzvorRucnog)])
+	for _, sl := range []struct {
+		ime         string
+		procjena    time.Duration
+		izdvojeno   []string
+		ruc, uKvaru []string
+	}{
+		{"procjena u punoj minuti", 0, []string{IzvorRucnog}, []string{"24 06:00:30=205"}, []string{"24 06:00=200"}},
+		{"procjena u pola minute", 30 * time.Second, nil, []string{"24 06:00=205", "24 06:00:30=200"}, nil},
+	} {
+		t.Run(sl.ime, func(t *testing.T) {
+			u, koren := cvor(t)
+			upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 10), 210, nil, nil, "")
+			rucno(t, u, "procjena", kad.Add(sl.procjena), 200, "", "")
+			rucno(t, u, "pouzdano", kad.Add(30*time.Second-sl.procjena), 205, "", "")
+			noc(t, u, zg(2026, 11, 25, 1))
+			postavi(t, u, `UPDATE readings SET vrsta_biljeske = ? WHERE id = 'procjena'`, models.BiljeskaProcjena)
+			noc(t, u, zg(2026, 11, 26, 1))
+			if g := izdvojeni(t, koren, kad); !slices.Equal(g, sl.izdvojeno) {
+				t.Errorf("izdvojeno pod %v, želim %v", g, sl.izdvojeno)
+			}
+			a := rucniUArhivi(t, koren)
+			if !slices.Equal(a[IzvorRucnog], sl.ruc) || !slices.Equal(a[arhiva.Kvarni(IzvorRucnog)], sl.uKvaru) {
+				t.Errorf("arhiva %v, želim ručni %v i kvar %v", a, sl.ruc, sl.uKvaru)
+			}
+			postavi(t, u, `DELETE FROM readings WHERE id = 'pouzdano'`) // pospremanje: uloženo i starije od 13 dana
+			noc(t, u, zg(2026, 12, 12, 1))
+			if a := rucniUArhivi(t, koren); !slices.Equal(a[IzvorRucnog], sl.ruc) {
+				t.Errorf("nakon pospremanja pouzdanog ručni niz je %v, želim %v", a[IzvorRucnog], sl.ruc)
+			}
+		})
 	}
 }
 
