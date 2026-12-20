@@ -16,10 +16,13 @@ import (
 // na stranici letve stoji koliko je sati u zadnjih 30 dana izdvojeno iz
 // arhive jer je mjerni uređaj bio u kvaru, i zašto. Najviše tri razdoblja,
 // najnovije prvo. Razlog je ručna oznaka (operater) ili redak popisa
-// kvarova programa (susjedna letva). Računalo koje razlog ne zna, npr. ono
-// koje arhivu samo prima, piše da je uređaj bio u kvaru. Razlog se gleda po
-// stvarnom vremenu očitanja, a sat je očitanje zaokruženo na najbliži puni
-// sat, tek za prikaz.
+// kvarova programa (susjedna letva, vrijednosti koje čekaju ručno
+// očitanje). Računalo koje razlog ne zna, npr. ono koje arhivu samo prima,
+// piše da je uređaj bio u kvaru. Razlog se gleda po stvarnom vremenu
+// očitanja, a sat je očitanje zaokruženo na najbliži puni sat, tek za
+// prikaz. Izdvojeno ručno očitanje (procjena, voda preko letve, nepouzdano,
+// preračunato) ne govori o mjernom uređaju, pa ima svoj razlog i na
+// računalu koje popis ne zna (nalaz pregleda #1123).
 
 const (
 	danaIzdvojenih    = 30
@@ -28,6 +31,9 @@ const (
 
 // razlogUredjaja piše računalo koje ne zna zašto je sat izdvojen.
 const razlogUredjaja = "mjerni uređaj je bio u kvaru"
+
+// razlogRucnog piše se za izdvojeno ručno očitanje (arhiva.RucniIzvor).
+const razlogRucnog = "ručno očitanje nije izmjereno ili nije pouzdano"
 
 // SetStabloArhive daje rukovatelju stablo s izvornim datotekama arhive, u
 // kojem stoji popis kvarova programa; prazno na računalu koje samo prima
@@ -52,8 +58,9 @@ type razdobljeKvara struct {
 // izdvojeniSati su retci natpisa za letvu; prazno kad u zadnjih 30 dana
 // ništa nije izdvojeno ili se arhiva ne da pročitati. Kad se oznake nisu
 // dale pročitati (procitane je false), nijedan sat se ne skriva
-// (skrivanjeZa).
-func (h *ReadingsHandler) izdvojeniSati(ctx context.Context, st *models.Station, oznake []models.KvarUredjaja, procitane bool, sada time.Time) []string {
+// (skrivanjeZa). ceka je čekanje ručnog očitanja letve sada.
+func (h *ReadingsHandler) izdvojeniSati(ctx context.Context, st *models.Station, oznake []models.KvarUredjaja, procitane bool,
+	ceka models.CekanjeRucnog, sada time.Time) []string {
 	arh := h.arh()
 	if arh == nil {
 		return nil
@@ -69,16 +76,18 @@ func (h *ReadingsHandler) izdvojeniSati(ctx context.Context, st *models.Station,
 	}
 	popis, err := h.popisPrograma()
 	popis = retciLetve(popis, st.Code, od)
-	razlozi := append(razloziOznaka(oznake, sada), h.razloziSusjeda(ctx, popis, sada)...)
-	s := h.skrivanjeZa(st.Code, popis, oznake, procitane && err == nil, od, sada)
+	razlozi := slices.Concat(razloziOznaka(oznake, sada), h.razloziSusjeda(ctx, popis, sada), razloziCekanja(popis, ceka, sada))
+	s := h.skrivanjeZa(st.Code, popis, oznake, ceka, procitane && err == nil, od, sada)
 	return natpisiIzdvojenih(razdoblja(ocitanja, razlozi, s))
 }
 
 // skrivanjeZa je ono što natpis letve ne pokazuje. Kad se oznake, popis
 // programa ili ručni popis kvarova nisu dali pročitati (procitano je false
 // ili čitanje vrati grešku), ne skriva se ništa: bez njih se ne zna koji sat
-// drži samo obrisana oznaka. Nalaz pregleda #1117.
-func (h *ReadingsHandler) skrivanjeZa(letva string, popis []arhiva.KvarPrograma, oznake []models.KvarUredjaja, procitano bool, od, sada time.Time) skrivanje {
+// drži samo obrisana oznaka. Nalaz pregleda #1117. Retke čekanja letve koja
+// više ne čeka skriva kao obrisane oznake (vracajuSe).
+func (h *ReadingsHandler) skrivanjeZa(letva string, popis []arhiva.KvarPrograma, oznake []models.KvarUredjaja,
+	ceka models.CekanjeRucnog, procitano bool, od, sada time.Time) skrivanje {
 	if !procitano {
 		return skrivanje{}
 	}
@@ -87,7 +96,8 @@ func (h *ReadingsHandler) skrivanjeZa(letva string, popis []arhiva.KvarPrograma,
 		return skrivanje{}
 	}
 	obrisane, drugi := obrisaneOznake(popis, oznake, sada)
-	return skrivanje{obrisane: obrisane, drugi: append(drugi, retciLetve(rucni, letva, od)...)}
+	vracaju, drugi := vracajuSe(drugi, ceka, sada)
+	return skrivanje{obrisane: append(obrisane, vracaju...), drugi: append(drugi, retciLetve(rucni, letva, od)...)}
 }
 
 // razloziOznaka su ručne oznake kvara letve kao razlozi; oznaka koja traje
@@ -98,6 +108,40 @@ func razloziOznaka(oznake []models.KvarUredjaja, sada time.Time) []razlogKvara {
 		out = append(out, razlogKvara{od: o.Od, do: krajIliSada(o.Do, sada), tekst: "kvar je označio operater"})
 	}
 	return out
+}
+
+// razloziCekanja su retci popisa programa za vrijednosti koje čekaju ručno
+// očitanje, s tekstom po stanju, dok letva čeka; redak bez kraja vrijedi do
+// sada.
+func razloziCekanja(popis []arhiva.KvarPrograma, ceka models.CekanjeRucnog, sada time.Time) []razlogKvara {
+	if !ceka.Ceka() {
+		return nil
+	}
+	var out []razlogKvara
+	for _, k := range popis {
+		if models.JeCekanje(k.Razlog) {
+			out = append(out, razlogKvara{od: k.Od, do: krajIliSada(k.Do, sada), tekst: models.StanjeCekanja(k.Razlog).Napomena()})
+		}
+	}
+	return out
+}
+
+// vracajuSe odvaja od drugih redaka popisa retke čekanja ručnog očitanja
+// kad letva više ne čeka: ručno je stiglo, a popis i arhiva to doznaju tek
+// iduće noći, kad se sati vrate u arhivu. Takvi retci skrivaju se kao
+// obrisane oznake.
+func vracajuSe(drugi []arhiva.KvarPrograma, ceka models.CekanjeRucnog, sada time.Time) (vracaju []razlogKvara, ostali []arhiva.KvarPrograma) {
+	if ceka.Ceka() {
+		return nil, drugi
+	}
+	for _, k := range drugi {
+		if models.JeCekanje(k.Razlog) {
+			vracaju = append(vracaju, razlogKvara{od: k.Od, do: krajIliSada(k.Do, sada)})
+		} else {
+			ostali = append(ostali, k)
+		}
+	}
+	return vracaju, ostali
 }
 
 // krajIliSada je kraj, a bez kraja sada.
@@ -230,7 +274,7 @@ func (h *ReadingsHandler) imeLetve(ctx context.Context, sifra string) string {
 func razdoblja(ocitanja []repository.IzdvojenoOcitanje, razlozi []razlogKvara, s skrivanje) []razdobljeKvara {
 	var out []razdobljeKvara
 	for _, o := range ocitanja {
-		r, ima := razlogSata(o.Vrijeme, razlozi)
+		r, ima := razlogOcitanja(o, razlozi)
 		if !ima && s.skriva(o) {
 			continue
 		}
@@ -255,6 +299,16 @@ func dodajSat(out []razdobljeKvara, sat time.Time, tekst string) []razdobljeKvar
 // punSat je vrijeme zaokruženo na najbliži puni sat.
 func punSat(t time.Time) time.Time {
 	return time.Unix((t.Unix()+1800)/3600*3600, 0).UTC()
+}
+
+// razlogOcitanja je razlog izdvojenog očitanja. Ručno očitanje ima svoj
+// razlog, jer ga ne odvaja kvar uređaja nego bilješka ili kvaliteta;
+// ostala očitanja razlog traže po vremenu (razlogSata).
+func razlogOcitanja(o repository.IzdvojenoOcitanje, razlozi []razlogKvara) (razlogKvara, bool) {
+	if arhiva.RucniIzvor(o.Izvor) {
+		return razlogKvara{tekst: razlogRucnog}, true
+	}
+	return razlogSata(o.Vrijeme, razlozi)
 }
 
 // razlogSata je prvi razlog čije razdoblje drži vrijeme očitanja, kao u

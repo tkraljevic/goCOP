@@ -107,9 +107,11 @@ func TestUlaganjeTabliceSKvarom(t *testing.T) {
 	ocitanja := []string{
 		`CREATE TABLE stations (id TEXT, code TEXT)`,
 		`INSERT INTO stations VALUES ('s1', 'proba')`,
-		`CREATE TABLE readings (station_id TEXT, source TEXT, origin TEXT, measured_at TEXT, level_cm INTEGER)`,
-		`INSERT INTO readings VALUES ('s1', 'UVOZ', 'vodostaji.voda.hr', '2026-11-24', NULL)`,
+		`CREATE TABLE readings (id TEXT, station_id TEXT, source TEXT, origin TEXT, measured_at TEXT, level_cm INTEGER,
+			quality TEXT NOT NULL DEFAULT '', vrsta_biljeske TEXT NOT NULL DEFAULT '', updated_at TEXT)`,
+		`INSERT INTO readings (station_id, source, origin, measured_at, level_cm) VALUES ('s1', 'UVOZ', 'vodostaji.voda.hr', '2026-11-24', NULL)`,
 		`CREATE TABLE kvarovi_uredjaja (letva TEXT, od DATETIME, do_ DATETIME, razlog TEXT)`,
+		`CREATE TABLE arhiva_biljeske (letva TEXT, velicina TEXT, korak TEXT, vrijeme DATETIME, vrsta TEXT)`,
 	}
 	// bez tablice očitanja
 	if _, err := (&Ulagac{Baza: praznaBaza(t), Koren: koren}).Ulozi(sada, true, false); err == nil {

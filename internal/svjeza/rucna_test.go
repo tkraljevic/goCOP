@@ -123,8 +123,9 @@ func TestRucnaMiceSamoSvoje(t *testing.T) {
 }
 
 // Ručno koje je svježa upisala, a koje je starije od dvanaest dana, ostaje
-// u stablu i kad ga u bazi više nema (pospremanje ga je obrisalo); popis
-// upisanih ga zaboravlja.
+// u stablu i kad ga u bazi više nema (pospremanje ga je obrisalo). Ostaje i
+// u popisu upisanih, da ga bilješka arhive ni isključeno očitanje iz istog
+// trenutka ne izdvoje (drugi pregled #1123).
 func TestRucnaStaroObrisanoOstaje(t *testing.T) {
 	u, koren := cvor(t)
 	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 4, 10), 210, nil, nil, "")
@@ -141,8 +142,8 @@ func TestRucnaStaroObrisanoOstaje(t *testing.T) {
 	if r := vrijednosti(redci(t, koren, "dunav", "proba", IzvorRucnog, "vodostaj")); r[zg(2026, 11, 1, 7).UTC()] != 190 {
 		t.Errorf("staro ručno nestalo je iz stabla: %v", r)
 	}
-	if n := upisanih(t, u, "proba"); n != 0 {
-		t.Errorf("popis upisanih drži još %d ručnih", n)
+	if n := upisanih(t, u, "proba"); n != 1 {
+		t.Errorf("popis upisanih drži %d ručnih", n)
 	}
 }
 

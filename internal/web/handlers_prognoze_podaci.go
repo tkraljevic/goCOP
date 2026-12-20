@@ -16,8 +16,10 @@ import (
 	"strings"
 	"time"
 
+	"gocop/internal/arhiva"
 	"gocop/internal/models"
 	"gocop/internal/prognoza"
+	"gocop/internal/repository"
 	webassets "gocop/web"
 )
 
@@ -299,28 +301,57 @@ func (h *PrognozeHandler) mjerenoZaIzvoz(ctx context.Context, postaje map[string
 // točnosti. Kriva vrijednost u njih ne smije ući, pa ostaju prazni sati koje
 // sito ne uzima ili u njima vidi kvar (mjerenjaIzvoza) i sati koje je noćna
 // arhiva izdvojila kao kvar (popis kvarova programa, ručni popis kvarova),
-// jer ih živo sito ne vidi. Kad se sito ili arhiva ne daju pročitati, vraća
-// grešku: bolje bez mjerenja nego s kvarom.
+// jer ih živo sito ne vidi. Kad je arhiva izdvojila samo ručno očitanje,
+// iz sata ispada samo ono, a dojava uređaja ostaje (nalaz pregleda #1123).
+// Ručni protok bez vodostaja ulazi kao u lancu, samo u prazan sat, a iz
+// sata s izdvojenim ručnim ne ulazi ni on. Kad se sito ili arhiva ne daju pročitati, vraća grešku: bolje bez
+// mjerenja nego s kvarom.
 func (h *PrognozeHandler) mjerenoLetve(ctx context.Context, st models.Station, od, do time.Time) (vod, pro map[int64]float64, err error) {
 	rs, samoProtok, err := h.mjerenjaIzvoza(ctx, st, od, do)
 	if err != nil {
 		return nil, nil, err
 	}
-	vod, pro = poSatu(rs)
-	dodajRucniProtok(vod, pro, samoProtok)
-	// kvar vodostaja kvari i protok iz njega; kvar samo protoka ne dira vodostaj
-	for velicina, iz := range map[string][]map[int64]float64{"vodostaj": {vod, pro}, "protok": {pro}} {
-		izdvojeni, err := h.izdvojeniUArhivi(ctx, st.Code, velicina, od, do)
-		if err != nil {
+	izdvojeni := map[string][]repository.IzdvojenSat{}
+	for _, velicina := range []string{"vodostaj", "protok"} {
+		if izdvojeni[velicina], err = h.izdvojeniUArhivi(ctx, st.Code, velicina, od, do); err != nil {
 			return nil, nil, err
 		}
-		for _, t := range izdvojeni {
-			for _, m := range iz {
-				delete(m, t.Unix()/3600)
-			}
+	}
+	svi := slices.Concat(izdvojeni["vodostaj"], izdvojeni["protok"])
+	vod, pro = poSatu(bezRucnihUKvaru(rs, svi))
+	dodajRucniProtok(vod, pro, bezRucnihUKvaru(samoProtok, svi))
+	// kvar vodostaja kvari i protok iz njega; kvar samo protoka ne dira vodostaj
+	makniIzdvojeneSate(izdvojeni["vodostaj"], vod, pro)
+	makniIzdvojeneSate(izdvojeni["protok"], pro)
+	return vod, pro, nil
+}
+
+// bezRucnihUKvaru su očitanja bez ručnih iz sati u kojima je arhiva
+// izdvojila ručni niz (arhiva.RucniIzvor). Sat tada uzme dojavu uređaja,
+// kao da ručnog nema.
+func bezRucnihUKvaru(rs []models.Reading, izdvojeni []repository.IzdvojenSat) []models.Reading {
+	sati := map[int64]bool{}
+	for _, s := range izdvojeni {
+		if arhiva.RucniIzvor(s.Izvor) {
+			sati[s.Sat.Unix()/3600] = true
 		}
 	}
-	return vod, pro, nil
+	return slices.DeleteFunc(rs, func(rd models.Reading) bool {
+		return rd.Source == models.ReadingSourceManual && sati[rd.MeasuredAt.Round(time.Hour).Unix()/3600]
+	})
+}
+
+// makniIzdvojeneSate briše iz svake mape sate u kojima je arhiva izdvojila
+// niz koji nije ručni; ručne je već maknuo bezRucnihUKvaru.
+func makniIzdvojeneSate(izdvojeni []repository.IzdvojenSat, mape ...map[int64]float64) {
+	for _, s := range izdvojeni {
+		if arhiva.RucniIzvor(s.Izvor) {
+			continue
+		}
+		for _, m := range mape {
+			delete(m, s.Sat.Unix()/3600)
+		}
+	}
 }
 
 // poSatu su vodostaj i protok očitanja po punom satu. Satu pripada njemu
@@ -375,8 +406,8 @@ func blizeSatu(t, prije time.Time, sat int64) bool {
 }
 
 // izdvojeniUArhivi su sati letve u kojima je noćna arhiva izdvojila
-// vrijednost veličine kao kvar; bez arhive nijedan.
-func (h *PrognozeHandler) izdvojeniUArhivi(ctx context.Context, letva, velicina string, od, do time.Time) ([]time.Time, error) {
+// vrijednost veličine kao kvar, s izvorom; bez arhive nijedan.
+func (h *PrognozeHandler) izdvojeniUArhivi(ctx context.Context, letva, velicina string, od, do time.Time) ([]repository.IzdvojenSat, error) {
 	if h.arhiva == nil {
 		return nil, nil
 	}

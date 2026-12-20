@@ -37,7 +37,7 @@ const NajviseRucnih = 50
 const blizuUredjaja = 90 * time.Minute
 
 // daniIspravka: ručno očitanje starije od ovoga ne mijenja ispravak
-// (repository.StanjeIspravka gleda zadnjih deset dana)
+// (ispravak po ručnom vrijedi najviše deset dana unatrag)
 const daniIspravka = 10
 
 // ulazRucnih je ulaz alata record_manual_readings

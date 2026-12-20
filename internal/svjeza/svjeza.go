@@ -133,6 +133,9 @@ type Ulagac struct {
 	// prognoze ne uzima. nil bez prepoznavanja: popis kvarova programa tada
 	// drži samo ručne oznake i već upisane kvarove.
 	Kvarovi func(letva string, od, do time.Time) ([]KvarLetve, error)
+	// CekanjaRucnog su letve kojima vrijednosti uređaja čekaju ručno
+	// očitanje, po šifri (models.CekanjeRucnog). nil kad ništa ne čeka.
+	CekanjaRucnog func(sada time.Time) (map[string]models.CekanjeRucnog, error)
 }
 
 // Ishod je što je jedno ulaganje napravilo.
@@ -336,7 +339,7 @@ func (u *Ulagac) uloziLetve(stablo map[string]string, kraj, sada time.Time, iz *
 		}
 	}
 	u.uloziSamoRucne(stablo, letve, obradjene(iz), kraj, sada, iz, ostaci)
-	if err := u.popisiKvarove(sada, iz.Letve, iz); err != nil {
+	if err := u.popisiKvarove(sada, iz.Letve, iz, ostaci); err != nil {
 		*ostaci = errors.Join(*ostaci, fmt.Errorf("popis kvarova programa: %w", err))
 	}
 	return nil
@@ -496,12 +499,17 @@ func stupac(db *sql.DB, upit string, args ...any) ([]string, error) {
 	return out, r.Err()
 }
 
+// stupciOcitanja su stupci očitanja koje svježa arhiva stavlja u arhivu.
+// Svi moraju biti u repository.StupciArhive: izmjena tih stupaca briše
+// oznaku izdanja, pa se očitanje ne preskače.
+const stupciOcitanja = "r.measured_at, r.origin, r.level_cm, r.sirovo_cm, r.flow_m3s, r.flow_method, r.flow_note, r.temp_c"
+
 // ocitanja čita očitanja letve iz živih izvora od–do (do isključivo). Ne
 // uzima već uloženo (ručnim ulaganjem, pod izvorom cop), ni ono čija
 // kvaliteta nije izmjerena (models.PouzdaneKvalitete): sumnjivo,
 // rekonstruirano.
 func (u *Ulagac) ocitanja(letva string, od, do time.Time) ([]ocitanje, error) {
-	upit := `SELECT r.measured_at, r.origin, r.level_cm, r.sirovo_cm, r.flow_m3s, r.flow_method, r.flow_note, r.temp_c,
+	upit := `SELECT ` + stupciOcitanja + `,
 			s.umjerenje_odsjecak, s.umjerenje_nagib
 		FROM readings r JOIN stations s ON s.id = r.station_id
 		WHERE s.code = ? AND r.source = ? AND r.izdanje = '' AND r.quality IN (` + mjesta(len(models.PouzdaneKvalitete)) + `)

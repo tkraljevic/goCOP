@@ -1446,8 +1446,8 @@ func (s *AktService) Izvornik(ctx context.Context, id string) ([]byte, error) {
 	return iz.PDF, nil
 }
 
-// OcitanjaZaAkt su očitanja letve s vodostajem, najnovije prvo, za izbor
-// u obrascu akta; limit 0 znači zadanih 200
+// OcitanjaZaAkt su očitanja letve čiji vodostaj smije dići stadij,
+// najnovije prvo, za izbor u obrascu akta; limit 0 znači zadanih 200
 func (s *AktService) OcitanjaZaAkt(ctx context.Context, stationID string, limit int) ([]models.Reading, error) {
 	if limit <= 0 {
 		limit = 200
@@ -1458,7 +1458,7 @@ func (s *AktService) OcitanjaZaAkt(ctx context.Context, stationID string, limit 
 	}
 	out := sva[:0]
 	for _, o := range sva {
-		if o.LevelCm != nil {
+		if o.VodostajZaStadij() { // procjena ni nepouzdano ne ulaze u akt ni u tendenciju
 			out = append(out, o)
 		}
 	}

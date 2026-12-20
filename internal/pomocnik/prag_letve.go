@@ -108,6 +108,7 @@ type IzvanPoretkaJa struct {
 // Razlozi zbog kojih letva nije u poretku prema pragu
 const (
 	razlogKvarUredjaja  = "mjerni uređaj u kvaru"
+	razlogCekaRucno     = "mjerni uređaj čeka ručno očitanje"
 	razlogStaro         = "zadnje mjerenje prije %.0f h"
 	razlogUpitnoVrijeme = "vrijeme mjerenja je upitno"
 )
@@ -142,8 +143,9 @@ func (iz IzvoriOcitanja) premaPragu(ctx context.Context, out *OdgovorZadnjih, le
 }
 
 // razlogIzvanPoretka kaže zašto vodostaj letve nije za poredak: staro ili
-// upitno mjerenje, ili kvar uređaja; prazno kad je za poredak. Kad se kvar
-// ne da provjeriti, letva ostaje u poretku.
+// upitno mjerenje, kvar uređaja ili vrijednosti uređaja koje čekaju ručno
+// očitanje; prazno kad je za poredak. Kad se kvar ne da provjeriti, letva
+// ostaje u poretku.
 func (iz IzvoriOcitanja) razlogIzvanPoretka(ctx context.Context, st models.Station, z ZadnjeJa) string {
 	switch {
 	case z.Stale:
@@ -152,6 +154,8 @@ func (iz IzvoriOcitanja) razlogIzvanPoretka(ctx context.Context, st models.Stati
 		return razlogUpitnoVrijeme
 	case iz.kvarLetve(ctx, st.Code).Active:
 		return razlogKvarUredjaja
+	case z.Source != IzvorRucno && iz.Ocitanja.StanjeIspravka(ctx, st.ID.String(), iz.Sat()).Cekanje().Ceka():
+		return razlogCekaRucno
 	}
 	return ""
 }
@@ -170,7 +174,7 @@ func napomenaPremaPragu(o OdgovorZadnjih) string {
 	var dijelovi []string
 	if o.Total == 0 && len(o.OutsideOrder) > 0 {
 		dijelovi = append(dijelovi, "Nijedna letva s tim pragom nije u poretku: sve imaju staro mjerenje, upitno "+
-			"vrijeme ili kvar mjernog uređaja, pa su navedene zasebno.")
+			"vrijeme, kvar mjernog uređaja ili čekaju ručno očitanje, pa su navedene zasebno.")
 	}
 	if o.Omitted > 0 {
 		dijelovi = append(dijelovi, fmt.Sprintf("Još %d %s dalje od praga. Ostale se vide kad se upit suzi na vodu ili sektor.",

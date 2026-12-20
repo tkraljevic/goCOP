@@ -12,6 +12,7 @@ import (
 	"gocop/internal/arhiva"
 	gocopdb "gocop/internal/db"
 	"gocop/internal/models"
+	"gocop/internal/repository"
 )
 
 // razvrstaj dijeli očitanja po tome smiju li i kako u arhivu. Sumnjivo se ne
@@ -242,32 +243,40 @@ func PostajaPoSifri(ctx context.Context, baza *sql.DB, sifra string) (models.Sta
 	return st, err
 }
 
+// stupciUlaganja su stupci koje ulaganje čita iz očitanja. Što od njih ide
+// u arhivu, mora biti u repository.StupciArhive: izmjena tih stupaca briše
+// oznaku izdanja, pa se očitanje ulaže ponovno.
+const stupciUlaganja = "id, measured_at, level_cm, temp_c, flow_m3s, temp_note, flow_method, flow_note, quality, source, observer, note, vrsta_biljeske, izdanje"
+
 // ocitanjaZaUlaganje vraća ona koja još nisu uložena. Već uloženo se preskače:
 // drugo ulaganje istoga ne bi ništa pokvarilo, ali bi ga drugi put označilo
-// novim izdanjem i sakrilo kad je zapravo ušlo.
+// novim izdanjem i sakrilo kad je zapravo ušlo. Uz očitanja vraća i otisak
+// stupaca arhive svakoga, po id-u (oznaciUlozeno).
 func ocitanjaZaUlaganje(ctx context.Context, baza *sql.DB, stationID string,
-	od, do time.Time) ([]models.Reading, error) {
+	od, do time.Time) ([]models.Reading, map[string]string, error) {
 	rows, err := baza.QueryContext(ctx, `
-		SELECT id, measured_at, level_cm, temp_c, flow_m3s, temp_note, flow_method, flow_note, quality, source, observer, note, vrsta_biljeske, izdanje
+		SELECT `+stupciUlaganja+`, `+repository.OtisakArhive()+`
 		FROM readings WHERE station_id = ? AND measured_at BETWEEN ? AND ?
 		ORDER BY measured_at`, stationID, od.UTC(), do.UTC())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 	var out []models.Reading
+	otisci := map[string]string{}
 	for rows.Next() {
 		var r models.Reading
-		var id string
+		var id, otisak string
 		var level sql.NullInt64
 		var temp, flow sql.NullFloat64
 		if err := rows.Scan(&id, &r.MeasuredAt, &level, &temp, &flow, &r.TempNote, &r.FlowMethod, &r.FlowNote, &r.Quality, &r.Source, &r.Observer,
-			&r.Note, &r.VrstaBiljeske, &r.Izdanje); err != nil {
-			return nil, err
+			&r.Note, &r.VrstaBiljeske, &r.Izdanje, &otisak); err != nil {
+			return nil, nil, err
 		}
 		if r.Izdanje != "" {
 			continue // već uloženo
 		}
+		otisci[id] = otisak
 		if level.Valid {
 			v := int(level.Int64)
 			r.LevelCm = &v
@@ -283,7 +292,7 @@ func ocitanjaZaUlaganje(ctx context.Context, baza *sql.DB, stationID string,
 		r.ID, _ = uuid.Parse(id)
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	return out, otisci, rows.Err()
 }
 
 // UNizu je jedan niz u arhivi i vrijednosti koje se u njemu traže.
@@ -387,7 +396,12 @@ func uNizovima(a *sql.DB, idovi []int64, r arhiva.Redak) (bool, error) {
 	return false, nil
 }
 
-func oznaciUlozeno(ctx context.Context, baza *sql.DB, ids []string, oznaka string) (int, error) {
+// oznaciUlozeno upisuje oznaku izdanja očitanjima ids, ali samo onima kojima
+// je otisak stupaca arhive isti kao kad ih je ulaganje pročitalo (otisci, po
+// id-u). Očitanje koje je razmjena ili korisnik u međuvremenu promijenio
+// ostaje bez oznake: u arhivi je stara vrijednost, pa ga iduće ulaganje
+// uzima ponovno, a pospremanje ga dotad ne briše.
+func oznaciUlozeno(ctx context.Context, baza *sql.DB, ids []string, otisci map[string]string, oznaka string) (int, error) {
 	tx, err := baza.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -395,8 +409,8 @@ func oznaciUlozeno(ctx context.Context, baza *sql.DB, ids []string, oznaka strin
 	defer tx.Rollback()
 	n := 0
 	for _, id := range ids {
-		res, err := tx.ExecContext(ctx, `UPDATE readings SET izdanje=?, updated_at=? WHERE id=?`,
-			oznaka, time.Now().UTC(), id)
+		res, err := tx.ExecContext(ctx, `UPDATE readings SET izdanje=?, updated_at=? WHERE id=? AND `+repository.OtisakArhive()+` = ?`,
+			oznaka, time.Now().UTC(), id, otisci[id])
 		if err != nil {
 			return n, err
 		}

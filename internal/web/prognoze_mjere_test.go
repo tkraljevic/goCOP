@@ -726,6 +726,77 @@ func TestIzvozIzdanjaBezRucneProcjene(t *testing.T) {
 	provjeriIzmjereno(t, izmjereno, "protok", "50", "5")
 }
 
+// Noćna arhiva je ručno očitanje Srednje u četvrtom i preračunato u
+// šestom satu nakon izdanja izdvojila u niz kvarova ručnih očitanja, a
+// uređaj je u tim satima javio 120 cm deset minuta poslije punog sata.
+// Ručni kvar odnosi samo ručnu vrijednost: izmjereno je ono s uređaja, a
+// ne prazno (nalaz pregleda #1123). Pouzdano ručno u sedmom satu ostaje.
+func TestIzvozIzdanjaRucniKvarOstavljaUredjaj(t *testing.T) {
+	r := novaRijekaSKvarom(t)
+	ctx := context.Background()
+	izdano := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
+	sat := func(h int) time.Time { return izdano.Add(time.Duration(h) * time.Hour) }
+	for kad := sat(-24); !kad.After(sat(10)); kad = kad.Add(time.Hour) {
+		switch {
+		case kad.Equal(sat(4)), kad.Equal(sat(6)):
+			upisiSat(r, kad.Add(10*time.Minute), 120, 50, "")
+		case !kad.Equal(sat(7)):
+			upisiSat(r, kad, 120, 50, "")
+		}
+	}
+	for kad, cm := range map[time.Time]int{sat(4): 125, sat(6): 126, sat(7): 121} {
+		if err := r.ocitanja.Create(ctx, &models.Reading{StationID: r.postaje["srednja"].ID.String(), MeasuredAt: kad,
+			LevelCm: &cm, Source: models.ReadingSourceManual}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	arh := arhivaBrojki(t, []nizBrojki{
+		{letva: "srednja", izvor: arhiva.Kvarni("cop-rucno"), velicina: "vodostaj", vrsta: "satni"},
+		{letva: "srednja", izvor: arhiva.Kvarni(arhiva.IzvorPreracunaRucnog), velicina: "vodostaj", vrsta: "satni"},
+	}, fmt.Sprintf(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (1, %d, 125), (2, %d, 126)`, sat(4).Unix(), sat(6).Unix()))
+	r.h.SetArhiva(func() *repository.ArhivaRepository { return arh })
+
+	izmjereno := izvozSrednje(t, r, izdano)
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "120", "3", "4", "5", "6", "8")
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "121", "7")
+	provjeriIzmjereno(t, izmjereno, "protok", "50", "4", "6")
+}
+
+// U drugom i petom satu nakon izdanja uređaj nije javio ništa, a operater
+// je upisao procjenu vodostaja s izmjerenim protokom. Noćna arhiva je ručni
+// protok iz drugog sata izdvojila u niz kvarova ručnih očitanja: on ne
+// ulazi u izmjereno, a onaj iz petog ulazi kao u lancu. Brojevi su
+// izmišljeni.
+func TestIzvozIzdanjaRucniProtokUKvaru(t *testing.T) {
+	r := novaRijekaSKvarom(t)
+	ctx := context.Background()
+	izdano := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
+	sat := func(h int) time.Time { return izdano.Add(time.Duration(h) * time.Hour) }
+	for kad := sat(-24); !kad.After(sat(10)); kad = kad.Add(time.Hour) {
+		if !kad.Equal(sat(2)) && !kad.Equal(sat(5)) {
+			upisiSat(r, kad, 120, 50, "")
+		}
+	}
+	procjena, mjereni := 540, 75.0
+	for _, kad := range []time.Time{sat(2), sat(5)} {
+		if err := r.ocitanja.Create(ctx, &models.Reading{StationID: r.postaje["srednja"].ID.String(), MeasuredAt: kad,
+			LevelCm: &procjena, FlowM3s: &mjereni, VrstaBiljeske: models.BiljeskaProcjena,
+			Source: models.ReadingSourceManual}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	arh := arhivaBrojki(t, []nizBrojki{
+		{letva: "srednja", izvor: arhiva.Kvarni("cop-rucno"), velicina: "protok", vrsta: "satni"},
+	}, fmt.Sprintf(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (1, %d, 75)`, sat(2).Unix()))
+	r.h.SetArhiva(func() *repository.ArhivaRepository { return arh })
+
+	izmjereno := izvozSrednje(t, r, izdano)
+	provjeriIzmjereno(t, izmjereno, "protok", "", "2")
+	provjeriIzmjereno(t, izmjereno, "protok", "75", "5")
+	provjeriIzmjereno(t, izmjereno, "protok", "50", "3", "4")
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "", "2", "5")
+}
+
 // Četvrti sat nakon izdanja nema očitanja u punom satu, nego jedno deset
 // minuta prije (120 cm) i jedno deset minuta poslije (900 cm). Sito sudi
 // ranije, pa i izmjereno mora biti ranije, a ne kasnije koje sito nije ni

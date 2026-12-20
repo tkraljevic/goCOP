@@ -46,3 +46,20 @@ func TestIzostavljenoKaoKvar(t *testing.T) {
 		t.Errorf("donja granica: %q", d)
 	}
 }
+
+// Rečenica o očitanjima koja čekaju ručno očitanje slaže glagol s brojem.
+func TestIzostavljenoKaoCekanje(t *testing.T) {
+	for n, zeli := range map[int]string{
+		0:  "",
+		1:  "Izostavljeno je 1 očitanje koje čeka ručno očitanje.",
+		3:  "Izostavljena su 3 očitanja koja čekaju ručno očitanje.",
+		12: "Izostavljeno je 12 očitanja koja čekaju ručno očitanje.",
+	} {
+		if d := IzostavljenoKaoCekanje(n, false); d != zeli {
+			t.Errorf("%d: %q, želim %q", n, d, zeli)
+		}
+	}
+	if d := IzostavljenoKaoCekanje(50, true); d != "Izostavljeno je najmanje 50 očitanja koja čekaju ručno očitanje." {
+		t.Errorf("donja granica: %q", d)
+	}
+}

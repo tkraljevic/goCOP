@@ -55,6 +55,8 @@ func TestIspravakBezNepouzdanogRucnog(t *testing.T) {
 			uredjaj := []models.Reading{
 				{ID: uuid.New(), StationID: jezero.ID.String(), MeasuredAt: sat(-7), LevelCm: p(274), Source: models.ReadingSourceImport},
 				{ID: uuid.New(), StationID: jezero.ID.String(), MeasuredAt: sat(-6), LevelCm: p(275), Source: models.ReadingSourceImport},
+				// stanje ispravka gleda samo ručno iza kojeg je preuzeto očitanje uređaja
+				{ID: uuid.New(), StationID: jezero.ID.String(), MeasuredAt: sat(-5), LevelCm: p(276), Source: models.ReadingSourceImport},
 			}
 			if _, err := sp.Upisi(ctx, uredjaj); err != nil {
 				t.Fatal(err)

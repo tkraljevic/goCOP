@@ -412,7 +412,8 @@ func InitSchema(database *sql.DB) error {
 		// kad nijedno). Po njima se zna je li rupa u očitanjima ispad mjernog
 		// uređaja ili prekid preuzimanja ovog računala (Odluke (9. 12.
 		// 2026.)). Lokalno: ne putuje razmjenom i ne ide u knjigu; čuva se
-		// tri tjedna. letva je id postaje.
+		// koliko i javna očitanja (models.DrziPreuzimanjaDana). letva je id
+		// postaje.
 		`CREATE TABLE IF NOT EXISTS preuzimanja_letve (
 			letva TEXT NOT NULL,
 			kad DATETIME NOT NULL,

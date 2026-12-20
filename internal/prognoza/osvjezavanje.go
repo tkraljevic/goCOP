@@ -94,6 +94,9 @@ type Osvjezivac struct {
 	// Kvarovi prepoznaju kvar mjerila (bezZaglavljenih); nil znači da se
 	// ne provjerava.
 	Kvarovi PrepoznavacKvarova
+	// CekanjeRucnog kaže čekaju li vrijednosti mjernog uređaja letve ručno
+	// očitanje, od kada i zašto (cekanjeRucnog). nil znači da ništa ne čeka.
+	CekanjeRucnog func(ctx context.Context, letva string) (models.CekanjeRucnog, error)
 	// Granica je gornja granica letve, ista kao pri preuzimanju
 	// (plato.Procjenitelj.GornjaGranica): automatsko očitanje iznad nje ne
 	// ulazi u prognozu (bezSkokova). Netočno kad je letva nema; nil znači da
