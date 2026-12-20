@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gocop/internal/led"
+	"gocop/internal/models"
 )
 
 // vodaZaLed čita temperature vode za postaje leda (Odluke (7. 12. 2026.)):
@@ -55,11 +56,12 @@ func mjerenjaVode(registar, arhiva *sql.DB, kod string, od time.Time, susjed str
 }
 
 // vodaIzOcitanja su temperature vode upisane uz očitanje letve: ručni upis
-// i uvoz imaju prednost pred telemetrijom.
+// i uvoz imaju prednost pred telemetrijom. Bez temperature sumnjivog i
+// preračunatog ručnog očitanja (models.UvjetMjerenjaUzOcitanje).
 func vodaIzOcitanja(registar *sql.DB, kod string, od time.Time) ([]led.MjerenjeVode, error) {
 	rows, err := registar.Query(`SELECT r.measured_at, r.temp_c, r.source FROM readings r
 		JOIN stations s ON s.id = r.station_id
-		WHERE s.code = ? AND r.temp_c IS NOT NULL AND r.measured_at >= ?`, kod, od.UTC())
+		WHERE s.code = ? AND r.temp_c IS NOT NULL AND r.measured_at >= ? AND `+models.UvjetMjerenjaUzOcitanje("r"), kod, od.UTC())
 	if err != nil {
 		return nil, fmt.Errorf("temperatura vode %s: %w", kod, err)
 	}
