@@ -133,3 +133,22 @@ func TestRetciBiljeskiNecitljivoVrijeme(t *testing.T) {
 		t.Errorf("retci %v, greška %v", got, err)
 	}
 }
+
+// Bilješke arhive koje se ne daju pročitati (nema tablice, vrijeme nije
+// vrijeme) daju grešku, a popis kvarova zadrži stare retke bilješki.
+func TestRetciBiljeskiArhiveKvarBaze(t *testing.T) {
+	for ime, kvar := range map[string]string{
+		"bez tablice": `DROP TABLE arhiva_biljeske`,
+		"nečitljivo vrijeme": `INSERT INTO arhiva_biljeske (id, letva, velicina, korak, vrijeme, vrsta, created_at, updated_at)
+			VALUES ('b', 'proba', 'vodostaj', 'satni', 'nije vrijeme', 'PROCJENA', datetime('now'), datetime('now'))`,
+	} {
+		t.Run(ime, func(t *testing.T) {
+			u, _ := cvor(t)
+			postavi(t, u, kvar)
+			stari := []arhiva.KvarPrograma{redakBiljeske("proba", IzvorRucnog, zg(2026, 11, 1, 7), napomenaBiljeske+"procjena")}
+			if got, err := u.retciBiljeski(stari); err == nil || len(got) != 1 {
+				t.Errorf("retci %v, greška %v", got, err)
+			}
+		})
+	}
+}
