@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -285,6 +286,47 @@ func TestJavnaIzArhiveSamoIzArhive(t *testing.T) {
 	for _, rd := range iz {
 		if !rd.IzArhive || rd.StationID != letvaJavna {
 			t.Errorf("očitanje %+v nije iz arhive ili nije s letve", rd)
+		}
+	}
+	// izvan zaboravljenog nema se što čitati, i bez arhive
+	repo.PostaviJavnaIzArhive(func() *ArhivaRepository { return nil }, nil)
+	if nista, err := repo.JavnaIzArhive(ctx, letvaJavna, satJavni(4, 0), satJavni(5, 0)); err != nil || len(nista) != 0 {
+		t.Errorf("izvan zaborava bez arhive: %v (%v)", razine(nista), err)
+	}
+	// u zaboravljenom razdoblju arhiva mora biti, inače greška
+	if _, err := repo.JavnaIzArhive(ctx, letvaJavna, satJavni(1, 0), satJavni(2, 0)); !errors.Is(err, ErrArhivaZaboravljenih) {
+		t.Errorf("zaboravljeno, a arhive nema: %v", err)
+	}
+	repo.javna = nil
+	if _, err := repo.JavnaIzArhive(ctx, letvaJavna, satJavni(3, 23), satJavni(4, 0)); !errors.Is(err, ErrArhivaZaboravljenih) {
+		t.Errorf("zaboravljeno bez dopune iz arhive: %v", err)
+	}
+}
+
+// ImaZaboravljenih gleda samo letvu i razdoblje, bilo kojeg podrijetla, s
+// rubovima kao u bazi: razdoblje [od, do) siječe popis [od, do].
+func TestImaZaboravljenih(t *testing.T) {
+	repo, _ := bazaSJavnim(t)
+	if ImaZaboravljenih(letvaJavna, satJavni(1, 0), satJavni(9, 0)) {
+		t.Error("bez ijednog razdoblja letva ima zaborav")
+	}
+	if err := repo.ZapamtiZaboravljeno(context.Background(), ZaboravljenoRazdoblje{StationID: letvaJavna, Origin: "dhmz",
+		Od: satJavni(2, 0), Do: satJavni(3, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []struct {
+		letva  string
+		od, do time.Time
+		ima    bool
+	}{
+		{letvaJavna, satJavni(1, 0), satJavni(2, 0), true},
+		{letvaJavna, satJavni(2, 23), satJavni(4, 0), true},
+		{letvaJavna, satJavni(3, 0), satJavni(4, 0), false},
+		{letvaJavna, satJavni(1, 0), satJavni(1, 23), false},
+		{"druga", satJavni(1, 0), satJavni(9, 0), false},
+	} {
+		if ima := ImaZaboravljenih(k.letva, k.od, k.do); ima != k.ima {
+			t.Errorf("%s od %v do %v: %v, želi %v", k.letva, k.od, k.do, ima, k.ima)
 		}
 	}
 }

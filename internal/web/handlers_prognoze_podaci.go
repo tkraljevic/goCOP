@@ -313,7 +313,7 @@ func (h *PrognozeHandler) mjerenoLetve(ctx context.Context, st models.Station, o
 	}
 	izdvojeni := map[string][]repository.IzdvojenSat{}
 	for _, velicina := range []string{"vodostaj", "protok"} {
-		if izdvojeni[velicina], err = h.izdvojeniUArhivi(ctx, st.Code, velicina, od, do); err != nil {
+		if izdvojeni[velicina], err = h.izdvojeniUArhivi(ctx, st, velicina, od, do); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -406,16 +406,21 @@ func blizeSatu(t, prije time.Time, sat int64) bool {
 }
 
 // izdvojeniUArhivi su sati letve u kojima je noćna arhiva izdvojila
-// vrijednost veličine kao kvar, s izvorom; bez arhive nijedan.
-func (h *PrognozeHandler) izdvojeniUArhivi(ctx context.Context, letva, velicina string, od, do time.Time) ([]repository.IzdvojenSat, error) {
-	if h.arhiva == nil {
-		return nil, nil
+// vrijednost veličine kao kvar, s izvorom. Bez arhive nijedan, osim kad su
+// očitanja letve u tom razdoblju samo u arhivi: tada se ne zna koji su sati
+// bili u kvaru, pa vraća grešku.
+func (h *PrognozeHandler) izdvojeniUArhivi(ctx context.Context, st models.Station, velicina string, od, do time.Time) ([]repository.IzdvojenSat, error) {
+	var arh *repository.ArhivaRepository
+	if h.arhiva != nil {
+		arh = h.arhiva()
 	}
-	arh := h.arhiva()
 	if arh == nil {
+		if repository.ImaZaboravljenih(st.ID.String(), od, do) {
+			return nil, repository.ErrArhivaZaboravljenih
+		}
 		return nil, nil
 	}
-	return arh.SatiIzdvojeniVelicine(ctx, letva, velicina, od, do)
+	return arh.SatiIzdvojeniVelicine(ctx, st.Code, velicina, od, do)
 }
 
 // suradnja je rečenica o tome tko model radi i proučava; ide i na stranicu i

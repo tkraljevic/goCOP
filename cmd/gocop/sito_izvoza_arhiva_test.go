@@ -109,6 +109,15 @@ func TestIzvozVidiKvarKojiPotvrdjujeSusjedIzArhive(t *testing.T) {
 	if sita.stranica == nil {
 		t.Error("stranica nije dobila sito")
 	}
+
+	// arhiva još nije otvorena: susjed se ne da pročitati, pa kvar nije ni
+	// potvrđen ni odbačen, a izvoz to mora znati
+	bezArhive := repository.NewReadingRepository(baza, ledger.New(baza, "test"))
+	bezArhive.PostaviJavnaIzArhive(func() *repository.ArhivaRepository { return nil }, map[string]string{"hv-javno": "hv-uzivo"})
+	spojiSita(sita, bezArhive, put, nil, plato.Novi(baza, arhDB, nil, susjedi))
+	if p, err := sita.izvoz.(*prognoza.Sito).ProsijOcitanja(ctx, "srednja", rs); err == nil {
+		t.Errorf("izvoz bez arhive prošao bez greške; sat kvara u kvaru %v", p.UKvaru(kvar))
+	}
 }
 
 // arhivaSUcenjem je arhiva s godinom 2020. u spoju, iz koje se uči: Srednja
