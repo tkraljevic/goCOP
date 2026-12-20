@@ -27,7 +27,7 @@ INSERT INTO nizovi (id, zona, sliv, letva, izvor, velicina, vrsta, po_danu) VALU
 	(1, 'Europe/Zagreb', 'drava', 'alfa', 'geolux', 'vodostaj', 'satni', 0),
 	(2, 'Europe/Zagreb', 'drava', 'alfa', 'geolux-kvar', 'vodostaj', 'satni', 0),
 	(3, 'UTC', 'drava', 'beta', 'his2000', 'vodostaj', 'srednjak', 1);
-INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (2, 36000, 999), (3, 0, 123);
+INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (2, 36000, 999), (3, 0, 123), (3, 86400, 124);
 INSERT INTO spoj (letva, velicina, korak, vrijeme, vrijednost, izvor, vrsta, tocnost) VALUES
 	('alfa', 'vodostaj', 'satni', 32400, 101, 'geolux', 'trenutna', 99),
 	('alfa', 'vodostaj', 'satni', 36000, 102.5, 'geolux', 'trenutna', 99),
@@ -35,7 +35,8 @@ INSERT INTO spoj (letva, velicina, korak, vrijeme, vrijednost, izvor, vrsta, toc
 	('alfa', 'vodostaj', 'dnevni', 0, 101.75, 'hv-uzivo', 'srednjak', 99),
 	('beta', 'vodostaj', 'satni', 43200, 130, 'geolux', 'trenutna', 99),
 	('beta', 'vodostaj', 'dnevni', 0, 123, 'his2000', 'srednjak', 0),
-	('beta', 'vodostaj', 'dnevni', 86400, 124, 'geolux', 'trenutna', 99);
+	('beta', 'vodostaj', 'dnevni', 86400, 124, 'his2000', 'srednjak', 0),
+	('beta', 'vodostaj', 'dnevni', 172800, 125, 'geolux', 'srednjak', 99);
 INSERT INTO hq_krivulje (id, letva, vrijedi_od, vrijedi_do, izvor) VALUES
 	(1, 'alfa', '2020-01-01', '', 'HV'), (2, 'gama', '2020-01-01', '', 'HV');
 INSERT INTO hq_odsjecci (krivulja, od_cm, do_cm, oblik, p1, p2, p3, p4) VALUES
@@ -80,6 +81,7 @@ func novoStablo(t *testing.T) string {
 			"alfa;geolux;vodostaj;2020-01-01 00:00;2020-01-02 00:00;;;kriv uređaj\n" +
 			"\n" +
 			"alfa;geolux;vodostaj;;;102;103;skok; javio operater; drugi dio\n" +
+			"beta;his2000;vodostaj;1970-01-02;1970-01-02;;;stari kvar\n" +
 			"gama;geolux;vodostaj;2020-01-01 00:00;2020-01-02 00:00;;;\n",
 		"kvarovi-programa.csv": "letva;izvor;velicina;od;do;najmanje;najvise;napomena;razlog\n" +
 			"beta;geolux;vodostaj;2020-02-01 00:00;;;;stoji;oznaka\n" +
@@ -137,11 +139,13 @@ func procitaj(t *testing.T, mapa, ime string) string {
 
 // Paket iz izmišljene arhive: iste datoteke i stupci kao izvoz za rad o
 // modelu, letva bez podataka samo u letve.csv. Arhiva je građena prije
-// redaka popisa kvarova, pa spoj još ima sate u kvaru: paket ih preskače, a
-// s njima i dane u kojima su. Srednjak alfe izveden je iz satnog niza i nosi
-// izvor zadnjeg sata, pa otpada zbog sata u kvaru drugog izvora; dan bete iz
-// dnevnog niza his2000 ostaje, iako je tog dana otpao sat geoluxa. Niz kvara
-// (-kvar) ne ulazi.
+// redaka popisa kvarova, pa spoj još ima sate i dane u kvaru: paket ih
+// preskače. Srednjak alfe izveden je iz satnog niza i nosi izvor zadnjeg
+// sata, pa otpada zbog sata u kvaru drugog izvora. Dnevni zapis his2000
+// otpada samo kad redak pogađa trenutak zapisa: 1. 1. ostaje, iako redak za
+// 2. 1. počinje 1. 1. u 23:00 UTC i iako je tog dana otpao sat geoluxa.
+// Izvedeni srednjak bete 3. 1. bez sata u kvaru ostaje. Niz kvara (-kvar)
+// ne ulazi.
 func TestSloziArhivu(t *testing.T) {
 	mapa := t.TempDir()
 	sazetak, err := SloziArhivu(context.Background(), noviUlaz(t), mapa)
@@ -157,7 +161,8 @@ func TestSloziArhivu(t *testing.T) {
 			"alfa,vodostaj,1970-01-01T09:00:00Z,101,geolux,satni,99,izmjereno\n" +
 			"alfa,protok,1970-01-01T09:00:00Z,7,preracun-hq,satni,5,preracunato\n",
 		"dnevni.csv.gz": "letva,velicina,datum,dan_po,vrijednost,izvor,vrsta,tocnost,kakvoca\n" +
-			"beta,vodostaj,1970-01-01,izvor,123,his2000,srednjak,0,ovjereno\n",
+			"beta,vodostaj,1970-01-01,izvor,123,his2000,srednjak,0,ovjereno\n" +
+			"beta,vodostaj,1970-01-03,utc,125,geolux,srednjak,99,izmjereno\n",
 		"krivulje.csv": "letva,krivulja_id,vrijedi_od,vrijedi_do,od_cm,do_cm,oblik,p1,p2,p3,p4,izvor\n" +
 			"alfa,alfa:2020-01-01,2020-01-01,,0,500,polinom,1,2,3,0,HV\n",
 		"promjene_kote.csv": "letva,datum,pomak_cm,izvor,napomena\nalfa,1943-01-01,200,VITUKI,\"dva\nretka\"\n",
@@ -184,6 +189,7 @@ func TestSloziArhivu(t *testing.T) {
 	zeliKvarove := "letva,izvor,velicina,od_utc,do_utc,najmanje,najvise,napomena,popis\n" +
 		"alfa,geolux,vodostaj,2019-12-31T23:00:00Z,2020-01-01T23:00:00Z,,,kriv uređaj,rucni\n" +
 		"alfa,geolux,vodostaj,,,102,103,skok; javio operater; drugi dio,rucni\n" +
+		"beta,his2000,vodostaj,1970-01-01T23:00:00Z,1970-01-02T22:59:59Z,,,stari kvar,rucni\n" +
 		"beta,geolux,vodostaj,2020-01-31T23:00:00Z,,,,stoji,program\n" +
 		"beta,geolux,vodostaj,1970-01-01T11:00:00Z,1970-01-02T12:00:00Z,,,kvar,program\n"
 	if kvarovi := procitaj(t, mapa, "kvarovi.csv"); kvarovi != zeliKvarove {
@@ -193,19 +199,24 @@ func TestSloziArhivu(t *testing.T) {
 		!strings.Contains(otisci, "\nbeta,") {
 		t.Errorf("otisci.csv:\n%s", otisci)
 	}
-	if sazetak["satni.csv.gz"] != 2 || sazetak["dnevni.csv.gz"] != 1 || sazetak["letve.csv"] != 3 || sazetak["kvarovi.csv"] != 4 ||
+	if sazetak["satni.csv.gz"] != 2 || sazetak["dnevni.csv.gz"] != 2 || sazetak["letve.csv"] != 3 || sazetak["kvarovi.csv"] != 5 ||
 		sazetak[KljucIzvanRegistra] != 0 || len(sazetak) != 10 {
 		t.Errorf("sažetak %v", sazetak)
 	}
 }
 
-// Bez stabla nema popisa kvarova ni vodomjerenja, a ostalo se složi.
+// Bez mape podataka nema popisa kvarova, pa paketa nema.
 func TestSloziArhivuBezStabla(t *testing.T) {
 	u := noviUlaz(t)
 	u.Stablo = ""
-	sazetak, err := SloziArhivu(context.Background(), u, t.TempDir())
-	if err != nil || sazetak["kvarovi.csv"] != 0 || sazetak["vodomjerenja.csv"] != 0 || sazetak["satni.csv.gz"] != 4 || sazetak["dnevni.csv.gz"] != 3 {
-		t.Errorf("%v %v", sazetak, err)
+	if _, err := SloziArhivu(context.Background(), u, t.TempDir()); !errors.Is(err, ErrNemaStabla) {
+		t.Errorf("bez mape podataka: %v", err)
+	}
+	for ime, stablo := range map[string]string{"nema": filepath.Join(t.TempDir(), "nema"), "nije mapa": filepath.Join(novoStablo(t), "kvarovi.csv")} {
+		u.Stablo = stablo
+		if _, err := SloziArhivu(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), "mapa podataka") {
+			t.Errorf("%s: %v", ime, err)
+		}
 	}
 }
 
@@ -215,17 +226,17 @@ func TestSloziArhivuGreske(t *testing.T) {
 		t.Errorf("bez arhive: %v", err)
 	}
 	prazna := novaArhiva(t, "DROP TABLE nizovi;")
-	if _, err := SloziArhivu(ctx, Ulaz{Arhiva: prazna}, t.TempDir()); err == nil || !strings.Contains(err.Error(), "nizovi arhive") {
+	if _, err := SloziArhivu(ctx, Ulaz{Arhiva: prazna, Stablo: novoStablo(t)}, t.TempDir()); err == nil || !strings.Contains(err.Error(), "nizovi arhive") {
 		t.Errorf("arhiva bez nizova: %v", err)
 	}
 	u := noviUlaz(t)
 	if _, err := SloziArhivu(ctx, u, filepath.Join(t.TempDir(), "nema", "paket")); err == nil {
 		t.Error("mapa bez mape iznad")
 	}
-	if _, err := SloziArhivu(ctx, Ulaz{Arhiva: novaArhiva(t, ""), Letve: u.Letve}, t.TempDir()); !errors.Is(err, ErrPrazanPaket) {
+	if _, err := SloziArhivu(ctx, Ulaz{Arhiva: novaArhiva(t, ""), Stablo: u.Stablo, Letve: u.Letve}, t.TempDir()); !errors.Is(err, ErrPrazanPaket) {
 		t.Errorf("arhiva bez nizova: %v", err)
 	}
-	if _, err := SloziArhivu(ctx, Ulaz{Arhiva: u.Arhiva}, t.TempDir()); !errors.Is(err, ErrPrazanPaket) {
+	if _, err := SloziArhivu(ctx, Ulaz{Arhiva: u.Arhiva, Stablo: u.Stablo}, t.TempDir()); !errors.Is(err, ErrPrazanPaket) {
 		t.Errorf("bez letava: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(u.Stablo, "kvarovi.csv"), []byte("glava\nalfa;geolux\n"), 0o644); err != nil {
@@ -260,11 +271,6 @@ func TestSloziArhivuBezTablica(t *testing.T) {
 
 func TestSloziArhivuPokvarenoStablo(t *testing.T) {
 	u := noviUlaz(t)
-	u.Stablo = filepath.Join(t.TempDir(), "nema")
-	if _, err := SloziArhivu(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), "vodomjerenja.csv") {
-		t.Errorf("stablo koje nema: %v", err)
-	}
-	u = noviUlaz(t)
 	put := filepath.Join(u.Stablo, "drava/alfa/hq/alfa_vodomjerenja_2021.csv")
 	if err := os.WriteFile(put, []byte("datum;\"vodostaj_cm\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -328,6 +334,10 @@ func TestSlaganjeDijelovi(t *testing.T) {
 	s.mapa = filepath.Join(mapa, "nema")
 	if err := s.pisi("a.csv", nil, func(*pisac) error { return nil }); err == nil {
 		t.Error("pisanje u mapu koje nema")
+	}
+	s.u.Stablo = s.mapa
+	if err := s.vodomjerenja(nil); err == nil {
+		t.Error("vodomjerenja iz mape podataka koje nema")
 	}
 	if got := procitaj(t, mapa, "proba.csv"); got != "a\n" {
 		t.Errorf("proba.csv %q", got)

@@ -48,7 +48,7 @@ func (s *slaganje) satniRedak(p *pisac, r *sql.Rows, letva, vel string) error {
 		return err
 	}
 	if s.satUKvaru(letva, vel, izvor, t, v) {
-		s.izostaviSat(letva, vel, izvor, t)
+		s.izostaviSat(letva, vel, t)
 		return nil
 	}
 	p.red(letva, vel, utc(t), broj(v), izvor, "satni", broj(toc), kakvoca(izvor))
@@ -59,11 +59,12 @@ func (s *slaganje) satniRedak(p *pisac, r *sql.Rows, letva, vel string) error {
 var glavaDnevnog = []string{"letva", "velicina", "datum", "dan_po", "vrijednost", "izvor", "vrsta", "tocnost", "kakvoca"}
 
 // upitDnevnog: spojeni dnevni niz, s tim daje li izvor vrijednost samo s
-// datumom i u kojoj zoni, i je li vrijednost dana baš zapis tog niza.
+// datumom i u kojoj zoni, i trenutak zapisa niza kad je vrijednost dana baš
+// zapis tog niza (inače NULL).
 const upitDnevnog = `SELECT s.vrijeme, s.vrijednost, s.izvor, s.vrsta, s.tocnost,
 		COALESCE(n.po_danu, -1), COALESCE(n.zona, ''),
-		CASE WHEN n.id IS NULL THEN 0 ELSE EXISTS (SELECT 1 FROM ocitanja o WHERE o.niz = n.id
-			AND o.vrijeme BETWEEN s.vrijeme AND s.vrijeme + 86399 AND o.vrijednost = s.vrijednost) END
+		(SELECT MIN(o.vrijeme) FROM ocitanja o WHERE o.niz = n.id
+			AND o.vrijeme BETWEEN s.vrijeme AND s.vrijeme + 86399 AND o.vrijednost = s.vrijednost)
 	FROM spoj s
 	LEFT JOIN nizovi n ON n.letva = s.letva AND n.velicina = s.velicina AND n.izvor = s.izvor AND n.vrsta = s.vrsta
 	WHERE s.letva = ? AND s.velicina = ? AND s.korak = 'dnevni' ORDER BY s.vrijeme`
@@ -76,14 +77,15 @@ func (s *slaganje) dnevniRedak(p *pisac, r *sql.Rows, letva, vel string) error {
 	var t int64
 	var v, toc float64
 	var izvor, vrsta, zona string
-	var poDanu, izNiza int
-	if err := r.Scan(&t, &v, &izvor, &vrsta, &toc, &poDanu, &zona, &izNiza); err != nil {
+	var poDanu int
+	var zapis sql.NullInt64
+	if err := r.Scan(&t, &v, &izvor, &vrsta, &toc, &poDanu, &zona, &zapis); err != nil {
 		return err
 	}
-	if s.danUKvaru(letva, vel, izvor, pocetakDana(t), v, izNiza == 1) {
+	if s.danUKvaru(letva, vel, izvor, pocetakDana(t), v, zapis) {
 		return nil
 	}
-	p.red(letva, vel, datum(t), danPo(izNiza == 1 && poDanu == 1, zona), broj(v), izvor, vrsta, broj(toc), kakvoca(izvor))
+	p.red(letva, vel, datum(t), danPo(zapis.Valid && poDanu == 1, zona), broj(v), izvor, vrsta, broj(toc), kakvoca(izvor))
 	s.uIzvozu[izvor] = true
 	return nil
 }

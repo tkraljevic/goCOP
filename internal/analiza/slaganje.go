@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -48,17 +47,12 @@ const KljucIzvanRegistra = "letve_izvan_registra"
 // SloziArhivu u mapu piše dio paketa koji dolazi iz arhive: letve, satni i
 // dnevni niz, izvore, kvarove, krivulje, vodomjerenja, promjene kote i
 // otiske paketa letava. Letva bez podataka u arhivi stoji samo u letve.csv.
-// Mapa mora biti puna staza izvan mape podataka, prazna ili je ne smije
+// Mapa podataka (Stablo) je obavezna, jer su u njoj popisi kvarova. Mapa
+// paketa mora biti puna staza izvan mape podataka, prazna ili je ne smije
 // biti. Datoteke nastaju u privremenoj mapi koja tek na kraju dobiva ime
 // mape, pa polovičnog paketa nema.
 func SloziArhivu(ctx context.Context, u Ulaz, mapa string) (Sazetak, error) {
-	if u.Arhiva == nil {
-		return nil, ErrNemaArhive
-	}
-	if err := provjeriMapu(mapa, u.Stablo); err != nil {
-		return nil, err
-	}
-	privremena, err := os.MkdirTemp(filepath.Dir(mapa), "."+filepath.Base(mapa)+"-")
+	u, mapa, privremena, err := pripremiMape(u, mapa)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +60,7 @@ func SloziArhivu(ctx context.Context, u Ulaz, mapa string) (Sazetak, error) {
 		poNizu: map[kljucNiza][]arhiva.KvarPrograma{}, kvarniDani: map[danNiza]bool{}}
 	err = s.slozi()
 	if err == nil {
-		err = preimenuj(privremena, mapa)
+		err = predaj(privremena, mapa)
 	}
 	if err != nil {
 		return nil, errors.Join(err, os.RemoveAll(privremena))
@@ -83,10 +77,10 @@ func (s *slaganje) slozi() error {
 	return s.pisi("otisci.csv", glavaOtisaka, s.otisci)
 }
 
-// izSnimke čita arhivu u jednoj transakciji, pa gradnja koja u međuvremenu
-// završi ne miješa stare i nove nizove u istom paketu.
+// izSnimke čita arhivu u jednoj transakciji samo za čitanje, pa gradnja koja
+// u međuvremenu završi ne miješa stare i nove nizove u istom paketu.
 func (s *slaganje) izSnimke() error {
-	tx, err := s.u.Arhiva.BeginTx(s.ctx, nil)
+	tx, err := s.u.Arhiva.BeginTx(s.ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return err
 	}

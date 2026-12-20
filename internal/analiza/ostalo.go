@@ -126,9 +126,6 @@ var glavaVodomjerenja = []string{"letva", "datum", "vodostaj_cm", "protok_m3s", 
 // vodomjerenja su izmjereni protoci iz stabla (mapa hq letve u svakom slivu
 // u kojem letva ima mapu), s decimalnom točkom umjesto zareza.
 func (s *slaganje) vodomjerenja(p *pisac) error {
-	if s.u.Stablo == "" {
-		return nil
-	}
 	slivovi, err := os.ReadDir(s.u.Stablo)
 	if err != nil {
 		return err

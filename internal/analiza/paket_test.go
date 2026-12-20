@@ -2,8 +2,11 @@ package analiza
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -22,37 +25,111 @@ func TestSloziArhivuOdbijaMapu(t *testing.T) {
 	if err := os.WriteFile(datoteka, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for ime, mapa := range map[string]string{
-		"prazna":          "",
-		"relativna":       "paket",
-		"stablo":          u.Stablo,
-		"u stablu":        filepath.Join(u.Stablo, "paket"),
-		"u stablu, ..":    filepath.Join(u.Stablo, "drava", "..", "paket"),
-		"nije prazna":     puna,
-		"nije mapa":       datoteka,
-		"nema mape iznad": filepath.Join(t.TempDir(), "a", "b"),
+	for _, c := range []struct{ ime, mapa, zeli string }{
+		{"prazna", "", "nije puna staza"},
+		{"relativna", "paket", "nije puna staza"},
+		{"stablo", u.Stablo, "u mapi podataka"},
+		{"u stablu", filepath.Join(u.Stablo, "paket"), "u mapi podataka"},
+		{"u stablu, ..", filepath.Join(u.Stablo, "drava", "..", "paket"), "u mapi podataka"},
+		{"nije prazna", puna, "nije prazna"},
+		{"nije mapa", datoteka, "datoteka"},
 	} {
-		if _, err := SloziArhivu(context.Background(), u, mapa); err == nil {
-			t.Errorf("%s: mapa %q prošla", ime, mapa)
+		if _, err := SloziArhivu(context.Background(), u, c.mapa); err == nil || !strings.Contains(err.Error(), c.zeli) {
+			t.Errorf("%s: mapa %q: %v", c.ime, c.mapa, err)
+		}
+	}
+	if _, err := SloziArhivu(context.Background(), u, filepath.Join(t.TempDir(), "a", "b")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("nema mape iznad: %v", err)
+	}
+	for ime, mapa := range drugiPutovi(t, u.Stablo) {
+		if _, err := SloziArhivu(context.Background(), u, filepath.Join(mapa, "paket")); err == nil || !strings.Contains(err.Error(), "u mapi podataka") {
+			t.Errorf("%s: %v", ime, err)
 		}
 	}
 	if b, err := os.ReadFile(filepath.Join(u.Stablo, "kvarovi.csv")); err != nil || !strings.Contains(string(b), "kriv uređaj") {
 		t.Errorf("popis kvarova u stablu se promijenio: %v", err)
 	}
-	if !uMapi("/a/b", "/a/b/c") || uMapi("/a/b", "/a/bc") || uMapi("/a/b", "/a") {
-		t.Error("uMapi")
+	if uMapi(filepath.Join(u.Stablo, "nema"), u.Stablo) {
+		t.Error("mapa koje nema sadrži stablo")
 	}
-	if got := stvarnaStaza("/nema/takve/mape/paket"); got != "/nema/takve/mape/paket" {
-		t.Errorf("stvarnaStaza %q", got)
+	if got := bezPoveznica("/nema/takve/mape"); got != "/nema/takve/mape" {
+		t.Errorf("bezPoveznica %q", got)
+	}
+}
+
+// drugiPutovi su drugi putovi do mape podataka i do mape u njoj: poveznica,
+// a gdje disk to dopušta i druga velika i mala slova i put kroz
+// /System/Volumes/Data.
+func drugiPutovi(t *testing.T, stablo string) map[string]string {
+	t.Helper()
+	putovi := map[string]string{
+		"poveznica na stablo":      filepath.Join(t.TempDir(), "veza"),
+		"poveznica na mapu stabla": filepath.Join(t.TempDir(), "veza"),
+	}
+	if err := os.Symlink(stablo, putovi["poveznica na stablo"]); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(stablo, "drava"), putovi["poveznica na mapu stabla"]); err != nil {
+		t.Fatal(err)
+	}
+	stvarno, err := filepath.EvalSymlinks(stablo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for ime, put := range map[string]string{
+		"velika slova":         strings.ToUpper(stvarno),
+		"/System/Volumes/Data": filepath.Join("/System/Volumes/Data", stvarno),
+	} {
+		if istaMapa(put, stablo) {
+			putovi[ime] = put
+		} else {
+			t.Logf("%s: disk ne daje drugi put do iste mape", ime)
+		}
+	}
+	return putovi
+}
+
+func istaMapa(a, b string) bool {
+	fa, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	fb, err := os.Stat(b)
+	return err == nil && os.SameFile(fa, fb)
+}
+
+// Relativna mapa podataka čita se iz radne mape u trenutku poziva: paket u
+// njoj se odbija, a paket izvan nje nosi njezine popise kvarova.
+func TestSloziArhivuRelativnoStablo(t *testing.T) {
+	u := noviUlaz(t)
+	t.Chdir(filepath.Dir(u.Stablo))
+	puno := u.Stablo
+	u.Stablo = filepath.Base(puno)
+	if _, err := SloziArhivu(context.Background(), u, filepath.Join(puno, "paket")); err == nil || !strings.Contains(err.Error(), "u mapi podataka") {
+		t.Errorf("paket u relativnoj mapi podataka: %v", err)
+	}
+	sazetak, err := SloziArhivu(context.Background(), u, filepath.Join(t.TempDir(), "paket"))
+	if err != nil || sazetak["kvarovi.csv"] != 5 || sazetak["satni.csv.gz"] != 2 {
+		t.Errorf("%v %v", sazetak, err)
 	}
 }
 
 // Paket nastaje pod svojim imenom tek kad je cijeli složen: mapa koje nije
-// bilo nastane, a kad slaganje padne, ne ostaje ni ona ni privremena mapa.
+// bilo nastane i kad joj ime završava kosom crtom, privremene mape koje je
+// ostavilo slaganje koje je puklo nestanu, a kad slaganje padne, ne ostaje
+// ni paket ni privremena mapa.
 func TestSloziArhivuCijeliIliNista(t *testing.T) {
 	iznad := t.TempDir()
+	for _, ime := range []string{".paket-123/x", ".paket-moje/x"} {
+		if err := os.MkdirAll(filepath.Join(iznad, ime), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(iznad, ".paket-456"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	mapa := filepath.Join(iznad, "paket")
-	if _, err := SloziArhivu(context.Background(), noviUlaz(t), mapa); err != nil {
+	if _, err := SloziArhivu(context.Background(), noviUlaz(t), mapa+string(filepath.Separator)); err != nil {
 		t.Fatal(err)
 	}
 	if ulazi, err := os.ReadDir(mapa); err != nil || len(ulazi) != 9 {
@@ -63,13 +140,42 @@ func TestSloziArhivuCijeliIliNista(t *testing.T) {
 	}
 	u := noviUlaz(t)
 	u.Arhiva = novaArhiva(t, punjenje+"DROP TABLE izvori;")
-	drugi := filepath.Join(iznad, "drugi")
-	if _, err := SloziArhivu(context.Background(), u, drugi); err == nil {
+	if _, err := SloziArhivu(context.Background(), u, filepath.Join(iznad, "drugi")); err == nil {
 		t.Fatal("arhiva bez izvora prošla")
 	}
 	ulazi, err := os.ReadDir(iznad)
-	if err != nil || len(ulazi) != 1 || ulazi[0].Name() != "paket" {
-		t.Errorf("iza pada ostalo: %v %v", ulazi, err)
+	var imena []string
+	for _, u := range ulazi {
+		imena = append(imena, u.Name())
+	}
+	if err != nil || strings.Join(imena, " ") != ".paket-456 .paket-moje paket" {
+		t.Errorf("u mapi iznad: %v %v", imena, err)
+	}
+	for ime, zeli := range map[string]bool{".paket-1": true, ".paket-": false, ".paket-1a": false, ".paketi-1": false, "paket-1": false} {
+		if zaostala(ime, "paket") != zeli {
+			t.Errorf("zaostala(%q)", ime)
+		}
+	}
+}
+
+// Privremena mapa koja se ne da obrisati zaustavlja slaganje.
+func TestSloziArhivuZaostalaSeNeBrise(t *testing.T) {
+	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
+		t.Skip("prava mape ovdje ne priječe brisanje")
+	}
+	iznad := t.TempDir()
+	zakljucana := filepath.Join(iznad, ".paket-7")
+	if err := os.MkdirAll(filepath.Join(zakljucana, "pod"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(zakljucana, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = os.Chmod(zakljucana, 0o700) // da TempDir može počistiti
+	})
+	if _, err := SloziArhivu(context.Background(), noviUlaz(t), filepath.Join(iznad, "paket")); err == nil {
+		t.Error("zaključana privremena mapa nije zaustavila slaganje")
 	}
 }
 
@@ -156,14 +262,18 @@ func TestPisacBrojiUpisane(t *testing.T) {
 	}
 }
 
-// Na mjesto paketa ne ide ništa kad tamo stoji mapa koja nije prazna.
-func TestPreimenujNePrepisuje(t *testing.T) {
+// Na mjesto paketa ne ide ništa kad tamo stoji mapa koja nije prazna ili
+// kad privremene mape nema.
+func TestPredajNePrepisuje(t *testing.T) {
 	iznad := t.TempDir()
 	mapa := filepath.Join(iznad, "paket")
 	if err := os.MkdirAll(filepath.Join(mapa, "pod"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := preimenuj(t.TempDir(), mapa); err == nil {
+	if err := predaj(t.TempDir(), mapa); err == nil {
 		t.Error("prepisana mapa koja nije prazna")
+	}
+	if err := predaj(filepath.Join(iznad, "nema"), filepath.Join(iznad, "drugi")); err == nil {
+		t.Error("predana mapa koje nema")
 	}
 }

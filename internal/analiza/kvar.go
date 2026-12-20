@@ -2,6 +2,7 @@ package analiza
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -24,19 +25,15 @@ import (
 // kljucNiza su letva i veličina na koje se redak popisa odnosi.
 type kljucNiza struct{ letva, velicina string }
 
-// danNiza je UTC dan izvora u nizu letve u kojem je izostavljen bar jedan sat;
-// prazan izvor znači bilo koji izvor.
+// danNiza je UTC dan u nizu letve u kojem je iz satnog niza izostavljen bar
+// jedan sat.
 type danNiza struct {
-	letva, velicina, izvor string
-	dan                    int64
+	letva, velicina string
+	dan             int64
 }
 
-// ucitajKvarove čita ručni popis kvarova i popis koji piše program. Bez
-// stabla popisa nema.
+// ucitajKvarove čita ručni popis kvarova i popis koji piše program.
 func (s *slaganje) ucitajKvarove() error {
-	if s.u.Stablo == "" {
-		return nil
-	}
 	rucni, err := rucniSNapomenom(s.u.Stablo)
 	if err != nil {
 		return err
@@ -62,35 +59,22 @@ func (s *slaganje) satUKvaru(letva, vel, izvor string, t int64, v float64) bool 
 	})
 }
 
-// izostaviSat bilježi sat izostavljen iz satnog niza: dan tog izvora i dan
-// bilo kojeg izvora.
-func (s *slaganje) izostaviSat(letva, vel, izvor string, t int64) {
-	dan := pocetakDana(t)
-	s.kvarniDani[danNiza{letva, vel, izvor, dan}] = true
-	s.kvarniDani[danNiza{letva, vel, "", dan}] = true
+// izostaviSat bilježi dan sata izostavljenog iz satnog niza.
+func (s *slaganje) izostaviSat(letva, vel string, t int64) {
+	s.kvarniDani[danNiza{letva, vel, pocetakDana(t)}] = true
 }
 
-// danUKvaru javlja dira li kvar dnevnu vrijednost izvora. Srednjak koji je
-// gradnja izvela iz satnog niza nosi izvor zadnjeg sata, pa otpada kad je
-// izostavljen ijedan sat tog dana; vrijednost iz niza samog izvora otpada
-// kad je izostavljen sat istog izvora. Otpada i kad redak popisa pogađa
-// izvor u tom danu (vrijednost dana u rasponu retka).
-func (s *slaganje) danUKvaru(letva, vel, izvor string, dan int64, v float64, izNiza bool) bool {
-	if s.kvarniDani[danNiza{letva, vel, izvor, dan}] || !izNiza && s.kvarniDani[danNiza{letva, vel, "", dan}] {
-		return true
+// danUKvaru javlja dira li kvar dnevnu vrijednost. Vrijednost koja je zapis
+// niza samog izvora otpada kao u gradnji: kad redak popisa pogađa izvor u
+// trenutku zapisa (vrijednost sa samim datumom ima ponoć UTC). Srednjak
+// koji je gradnja izvela iz satnog niza nosi izvor zadnjeg sata, pa otpada
+// kad je iz satnog niza izostavljen ijedan sat tog dana. Zapisa nema
+// (zapis.Valid je false) kad je vrijednost izvedena.
+func (s *slaganje) danUKvaru(letva, vel, izvor string, dan int64, v float64, zapis sql.NullInt64) bool {
+	if zapis.Valid {
+		return s.satUKvaru(letva, vel, izvor, zapis.Int64, v)
 	}
-	return slices.ContainsFunc(s.poNizu[kljucNiza{letva, vel}], func(k arhiva.KvarPrograma) bool {
-		return pogadaDan(k, izvor, dan, v)
-	})
-}
-
-// pogadaDan: redak pogađa izvor u prvom trenutku dana koji je u retku.
-func pogadaDan(k arhiva.KvarPrograma, izvor string, dan int64, v float64) bool {
-	t := time.Unix(dan, 0)
-	if k.Od.After(t) {
-		t = k.Od
-	}
-	return t.Unix() < dan+sekundiDana && k.Pogada(izvor, t, v)
+	return s.kvarniDani[danNiza{letva, vel, dan}]
 }
 
 const sekundiDana = 86400
