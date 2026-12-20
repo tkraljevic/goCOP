@@ -101,7 +101,8 @@ func (b ArhivaBiljeska) Pouzdana() bool { return slices.Contains(PouzdaneVrsteRu
 // popisu, i ona iz novijeg programa, nije pouzdana.
 var PouzdaneVrsteRucnog = []string{"", BiljeskaVrh, BiljeskaDno, BiljeskaDogadaj}
 
-// PouzdaneKvalitete su kvalitete izmjerene vrijednosti, kao u IsMeasured.
+// PouzdaneKvalitete su kvalitete izmjerene vrijednosti; po njima sudi i
+// IsMeasured.
 var PouzdaneKvalitete = []string{"", QualityMeasured}
 
 // VrstaZaLetveObjekta je vrsta bilješke koju očitanje objekta daje

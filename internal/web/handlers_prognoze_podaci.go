@@ -303,10 +303,11 @@ func (h *PrognozeHandler) mjerenoZaIzvoz(ctx context.Context, postaje map[string
 // arhiva izdvojila kao kvar (popis kvarova programa, ručni popis kvarova),
 // jer ih živo sito ne vidi. Kad je arhiva izdvojila samo ručno očitanje,
 // iz sata ispada samo ono, a dojava uređaja ostaje (nalaz pregleda #1123).
-// Kad se sito ili arhiva ne daju pročitati, vraća grešku: bolje bez
+// Ručni protok bez vodostaja ulazi kao u lancu, samo u prazan sat, a iz
+// sata s izdvojenim ručnim ne ulazi ni on. Kad se sito ili arhiva ne daju pročitati, vraća grešku: bolje bez
 // mjerenja nego s kvarom.
 func (h *PrognozeHandler) mjerenoLetve(ctx context.Context, st models.Station, od, do time.Time) (vod, pro map[int64]float64, err error) {
-	rs, err := h.mjerenjaIzvoza(ctx, st, od, do)
+	rs, samoProtok, err := h.mjerenjaIzvoza(ctx, st, od, do)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -316,7 +317,9 @@ func (h *PrognozeHandler) mjerenoLetve(ctx context.Context, st models.Station, o
 			return nil, nil, err
 		}
 	}
-	vod, pro = poSatu(bezRucnihUKvaru(rs, slices.Concat(izdvojeni["vodostaj"], izdvojeni["protok"])))
+	svi := slices.Concat(izdvojeni["vodostaj"], izdvojeni["protok"])
+	vod, pro = poSatu(bezRucnihUKvaru(rs, svi))
+	dodajRucniProtok(vod, pro, bezRucnihUKvaru(samoProtok, svi))
 	// kvar vodostaja kvari i protok iz njega; kvar samo protoka ne dira vodostaj
 	makniIzdvojeneSate(izdvojeni["vodostaj"], vod, pro)
 	makniIzdvojeneSate(izdvojeni["protok"], pro)
@@ -366,7 +369,7 @@ func poSatu(rs []models.Reading) (vod, pro map[int64]float64) {
 		kad[sat] = rd.MeasuredAt
 		delete(vod, sat)
 		delete(pro, sat)
-		if rd.Quality != "" && rd.Quality != models.QualityMeasured {
+		if !rd.IsMeasured() {
 			continue // sumnjivo ili rekonstruirano nije izmjereno
 		}
 		if rd.LevelCm != nil {
@@ -377,6 +380,19 @@ func poSatu(rs []models.Reading) (vod, pro map[int64]float64) {
 		}
 	}
 	return vod, pro
+}
+
+// dodajRucniProtok upiše ručni protok bez vodostaja (rucnoZaRacun) po satu,
+// samo u sat u kojem nema ni vodostaja ni protoka, kao lanac
+// (prognoza.ocitanjaPoSatu): uz uređaj u istom satu istisnuo bi mjerenje.
+func dodajRucniProtok(vod, pro map[int64]float64, samoProtok []models.Reading) {
+	_, rucni := poSatu(samoProtok)
+	for sat, q := range rucni {
+		_, imaV := vod[sat]
+		if _, imaQ := pro[sat]; !imaV && !imaQ {
+			pro[sat] = q
+		}
+	}
 }
 
 // blizeSatu javlja ima li očitanje iz t prednost pred onim iz prije za sat

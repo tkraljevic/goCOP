@@ -103,3 +103,29 @@ func TestRucnoNepouzdaneKvaliteteNeUlazi(t *testing.T) {
 		t.Error("pospremanje bi obrisalo ručno koje nije u arhivi")
 	}
 }
+
+// Nalaz pregleda #1120: ručno bez vodostaja, a s vrstom procjena, ne ulaže
+// bilješku procjene uz prazan vodostaj; izmjerena temperatura ulazi, a
+// obična napomena uz očitanje bez vodostaja i dalje ide. Brojevi su
+// izmišljeni.
+func TestProcjenaBezVodostajaNeUlazeKaoBiljeska(t *testing.T) {
+	temp := 6.5
+	procjena := ocit(6, 0, models.QualityMeasured, "voda pod ledom", models.BiljeskaProcjena)
+	procjena.Source, procjena.LevelCm, procjena.TempC = models.ReadingSourceManual, nil, &temp
+	napomena := ocit(7, 0, models.QualityMeasured, "letva oštećena", "")
+	napomena.Source, napomena.LevelCm, napomena.TempC = models.ReadingSourceManual, nil, &temp
+
+	iz, nisu := razvrstaj([]models.Reading{procjena, napomena})
+	if nisu.nepouzdanoRucno != 0 || iz.broj("temperatura") != 2 {
+		t.Errorf("ručnih izvan računa %d, temperatura %d; želim 0 i 2", nisu.nepouzdanoRucno, iz.broj("temperatura"))
+	}
+	var uzVodostaj []sBiljeskom
+	for _, b := range iz.biljeske {
+		if b.Velicina == "" {
+			uzVodostaj = append(uzVodostaj, b)
+		}
+	}
+	if len(uzVodostaj) != 1 || uzVodostaj[0].Tekst != "letva oštećena" {
+		t.Errorf("bilješke uz vodostaj %+v; želim samo običnu napomenu", uzVodostaj)
+	}
+}

@@ -34,30 +34,44 @@ func KvalitetaRucnogPouzdana(kvaliteta string) bool {
 	return slices.Contains(PouzdaneKvalitete, kvaliteta)
 }
 
+// VrstaRucnogPouzdana javlja je li vrsta bilješke uz vodostaj na popisu
+// pouzdanih (PouzdaneVrsteRucnog): vodostaj je stvarno očitan na letvi.
+func VrstaRucnogPouzdana(vrsta string) bool {
+	return slices.Contains(PouzdaneVrsteRucnog, vrsta)
+}
+
 // RucnoZaRacun javlja je li vodostaj ručnog očitanja stvarno očitan na
 // letvi i smije u račun: kvaliteta i vrsta bilješke su na popisu pouzdanih
 // (PouzdaneKvalitete, PouzdaneVrsteRucnog), a broj može biti vodostaj. To je
 // zajednički uvjet za arhivu, prognozu, krajnosti i ispravak mjernog uređaja.
 func RucnoZaRacun(kvaliteta, vrsta string, cm float64) bool {
-	return KvalitetaRucnogPouzdana(kvaliteta) && slices.Contains(PouzdaneVrsteRucnog, vrsta) && MoguciVodostaj(cm)
+	return KvalitetaRucnogPouzdana(kvaliteta) && VrstaRucnogPouzdana(vrsta) && MoguciVodostaj(cm)
+}
+
+// RucnoUlazi javlja ulazi li ručno očitanje u račun kakvo jest: kvaliteta
+// mu je pouzdana, a vodostaj, kad ga ima, prolazi RucnoZaRacun. Očitanje
+// bez vodostaja sudi se samo po kvaliteti, jer bilješka vrijedi samo za
+// vodostaj. Očitanje koje ne ulazi kakvo jest može i dalje dati izmjereni
+// protok i temperaturu, kad mu je kvaliteta pouzdana. U SQL-u je to
+// UvjetRucnogZaRacun.
+func RucnoUlazi(kvaliteta, vrsta string, cm *int) bool {
+	if cm == nil {
+		return KvalitetaRucnogPouzdana(kvaliteta)
+	}
+	return RucnoZaRacun(kvaliteta, vrsta, float64(*cm))
 }
 
 // RucnoPouzdano javlja smije li ručno očitanje postaviti ispravak mjernom
-// uređaju i stajati uz njega kao usporedba (RucnoZaRacun). Očitanje bez
-// vodostaja sudi se samo po popisima.
+// uređaju i stajati uz njega kao usporedba: ima vodostaj, a on prolazi
+// RucnoZaRacun.
 func (r Reading) RucnoPouzdano() bool {
-	cm := 0.0
-	if r.LevelCm != nil {
-		cm = float64(*r.LevelCm)
-	}
-	return RucnoZaRacun(r.Quality, r.VrstaBiljeske, cm)
+	return r.LevelCm != nil && RucnoZaRacun(r.Quality, r.VrstaBiljeske, float64(*r.LevelCm))
 }
 
-// UvjetRucnogZaRacun je isto pravilo kao uvjet SQL-a nad tablicom readings
-// s oznakom tablice t (prazno bez oznake). Automatsko i uvezeno očitanje
-// prolazi kakvo jest. Ručno prolazi kad mu je kvaliteta pouzdana, a vodostaj,
-// kad ga ima, bi prošao RucnoZaRacun. Vrijednosti su stalne programa, ne
-// unos, pa stoje u tekstu upita.
+// UvjetRucnogZaRacun je pravilo RucnoUlazi kao uvjet SQL-a nad tablicom
+// readings s oznakom tablice t (prazno bez oznake). Automatsko i uvezeno
+// očitanje prolazi kakvo jest. Vrijednosti su stalne programa, ne unos, pa
+// stoje u tekstu upita.
 func UvjetRucnogZaRacun(t string) string {
 	p := ""
 	if t != "" {

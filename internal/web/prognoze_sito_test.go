@@ -471,3 +471,28 @@ func TestRutaIzvozaDobivaSitoIzvoza(t *testing.T) {
 		t.Error("ruta izvoza nije dobila sito izvoza")
 	}
 }
+
+// Ručno se razdvaja kao u lancu (nalaz pregleda #1120): uz procjenu
+// izmjereni protok ostaje, bez vodostaja, a protok iz naše krivulje ne;
+// preračunato ručno ne ostaje nigdje, a automatsko i pouzdano ručno
+// ostaju kakva jesu. Brojevi su izmišljeni.
+func TestRucnoZaRacunKaoLanac(t *testing.T) {
+	cm, q := 300, 75.0
+	rucno := func(kvaliteta, vrsta, metoda, biljeska string) models.Reading {
+		return models.Reading{Source: models.ReadingSourceManual, LevelCm: &cm, FlowM3s: &q, Quality: kvaliteta,
+			VrstaBiljeske: vrsta, FlowMethod: metoda, FlowNote: biljeska}
+	}
+	ostaju, samoProtok := rucnoZaRacun([]models.Reading{
+		{Source: models.ReadingSourceImport, LevelCm: &cm, Quality: models.QualityUncertain},
+		rucno("", "", "", ""),
+		rucno("", models.BiljeskaProcjena, models.FlowMethodADCP, ""),
+		rucno("", models.BiljeskaIznad, models.FlowMethodKrivulja, models.BiljeskaNaseKrivulje),
+		rucno(models.QualityReconstructed, "", models.FlowMethodADCP, ""),
+	})
+	if len(ostaju) != 2 || ostaju[0].Source != models.ReadingSourceImport || ostaju[1].VrstaBiljeske != "" {
+		t.Errorf("ostaju %+v; želim automatsko i pouzdano ručno", ostaju)
+	}
+	if len(samoProtok) != 1 || samoProtok[0].LevelCm != nil || samoProtok[0].FlowMethod != models.FlowMethodADCP {
+		t.Errorf("samo protok %+v; želim izmjereni protok uz procjenu, bez vodostaja", samoProtok)
+	}
+}
