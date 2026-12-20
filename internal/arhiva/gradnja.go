@@ -382,8 +382,8 @@ func Izgradi(koren, baza, samo string, zapisi io.Writer) (Izvjestaj, error) {
 	if err != nil {
 		return iz, err
 	}
-	if len(nizovi) == 0 {
-		return iz, fmt.Errorf("nema nijednog niza za uvoz")
+	if gotovo, err := bezIspraznjenih(db, koren, nizovi, samo, &iz, zapisi); gotovo {
+		return iz, err
 	}
 
 	javi(zapisi, "čitam promjene kote nule", 0, 0)
@@ -438,6 +438,37 @@ func Izgradi(koren, baza, samo string, zapisi io.Writer) (Izvjestaj, error) {
 	}
 	javiBezDatoteke(zapisi, iz.Sirotani)
 	return iz, nil
+}
+
+// bezIspraznjenih makne iz arhive nizove koje je program ispraznio
+// (makniIspraznjene). To ide prije spajanja, da maknuta vrijednost ode i iz
+// spojenog niza. Kad u stablu nema nijednog niza, a ništa nije maknuto,
+// gradnja ide dalje samo za praznu letvu (praznaLetva), da uđu njezine
+// krivulje protoka i snimke korita (nalaz pregleda #1113); inače je to
+// greška. Kad je nešto maknuto, samo se spoji ono što je ostalo. Uz grešku
+// je gradnja uvijek gotova.
+func bezIspraznjenih(db *sql.DB, koren string, nizovi map[string]*niz, samo string, iz *Izvjestaj, zapisi io.Writer) (bool, error) {
+	maknuto, err := makniIspraznjene(db, koren, nizovi, samo, zapisi)
+	switch {
+	case err != nil:
+		return true, fmt.Errorf("popis ispražnjenih nizova: %w", err)
+	case len(nizovi) > 0:
+		return false, nil
+	case maknuto == 0:
+		return gradnjaBezNizova(db, koren, samo)
+	}
+	iz.Spojenih, err = spoji(db, samo)
+	return true, err
+}
+
+// gradnjaBezNizova odluči što s gradnjom kad u stablu nema nijednog niza, a
+// ništa nije ispražnjeno: prazna letva (praznaLetva) ide dalje, da uđu
+// njezine krivulje protoka i snimke korita, a inače je to greška.
+func gradnjaBezNizova(db *sql.DB, koren, samo string) (bool, error) {
+	if praznaLetva(db, koren, samo) {
+		return false, nil
+	}
+	return true, fmt.Errorf("nema nijednog niza za uvoz")
 }
 
 // javiBezDatoteke piše u ispis gradnje nizove i snimke korita koji su ostali u
@@ -1065,7 +1096,7 @@ func mogucaVrijednost(velicina string, v float64) bool {
 	}
 	switch velicina {
 	case "vodostaj":
-		return v > -1500 && v < 2000 // cm; najdublje korito u nizu je -764
+		return models.MoguciVodostaj(v) // cm
 	case "temperatura":
 		return v >= -2 && v <= 45 // °C
 	case "koncentracija", "pronos":
@@ -1898,8 +1929,9 @@ func zadanaTocnost(izvor string) float64 {
 
 // JePreracun javlja je li izvor preračun s druge letve. Preračun ne ulazi u
 // red spajanja nego uvijek na kraj, samo ondje gdje mjerenja nema, pa mu
-// uključenost ništa ne mijenja; vrijedi samo točnost.
-func JePreracun(izvor string) bool { return strings.HasPrefix(izvor, "preracun-") }
+// uključenost ništa ne mijenja; vrijedi samo točnost. Niz kvarova
+// preračuna nije preračun: on ne ulazi u spoj (nalaz pregleda #1117).
+func JePreracun(izvor string) bool { return strings.HasPrefix(izvor, "preracun-") && !jeKvar(izvor) }
 
 // ZadanaTocnost je točnost izvora koji nije na popisu izvora (vidi
 // zadanaTocnost); stranica Izvora njome opisuje preračun kojeg popis nema.
@@ -1996,12 +2028,13 @@ func PostaviIzvor(db *sql.DB, i Izvor) ([]string, error) {
 }
 
 // zaUpis je izvor kako se upisuje: preračunu kvačica ostaje kakva je bila,
-// jer je spajanje ne čita, a stranica je i ne šalje
+// jer je spajanje ne čita, a stranica je i ne šalje. Ispravljeni izvor i
+// niz kvarova uvijek su isključeni.
 func zaUpis(prije, i Izvor) Izvor {
 	switch {
 	case JePreracun(i.Naziv):
 		i.Ukljucen = prije.Ukljucen
-	case JeIspravljeno(i.Naziv):
+	case JeIspravljeno(i.Naziv), jeKvar(i.Naziv):
 		i.Ukljucen = false
 	}
 	return i
@@ -2034,8 +2067,9 @@ func citajIzvore(db Izvrsitelj) (red []string, tocnosti map[string]float64, err 
 			return nil, nil, err
 		}
 		tocnosti[n] = t
-		// ispravljeni izvor ne ulazi u spoj ni kad ga netko uključi
-		if ukljucen && !JeIspravljeno(n) {
+		// ispravljeni izvor i niz kvarova ne ulaze u spoj ni kad ih netko
+		// uključi: u nizu kvarova su vrijednosti mjernog uređaja u kvaru
+		if ukljucen && !JeIspravljeno(n) && !jeKvar(n) {
 			red = append(red, n)
 		}
 	}
@@ -2145,6 +2179,69 @@ type spojena struct {
 	tocnost float64
 }
 
+// izvedeniSrednjaci upišu u dnevni spoj srednjak svakog dana sa satnim
+// vrijednostima (zbroj za veličine koje se zbrajaju), kad je bolji od onoga
+// što dan već ima. Nepotpun dan srednjaka nema.
+func izvedeniSrednjaci(satni, dnevni map[int64]spojena, velicina string) {
+	zbroj := map[int64]float64{}
+	broj := map[int64]int{}
+	najgora := map[int64]float64{}
+	izvorDana := map[int64]string{}
+	// Sati se zbrajaju poredani po vremenu, da isti ulaz uvijek da isti
+	// srednjak do zadnje znamenke; izvor dana je izvor zadnjeg sata.
+	for _, kad := range slices.Sorted(maps.Keys(satni)) {
+		s := satni[kad]
+		d := kad - kad%86400
+		zbroj[d] += s.v
+		broj[d]++
+		najgora[d] = max(najgora[d], s.tocnost)
+		izvorDana[d] = s.izvor
+	}
+	for d, n := range broj {
+		v, vrsta, ima := srednjakDana(zbroj[d], n, velicina)
+		if !ima {
+			continue
+		}
+		t := najgora[d]
+		if prije, ima := dnevni[d]; ima && prije.tocnost <= t {
+			continue
+		}
+		dnevni[d] = spojena{v: v, izvor: izvorDana[d], vrsta: vrsta, tocnost: t}
+	}
+}
+
+// srednjakDana je vrijednost dana iz zbroja n satnih vrijednosti: srednjak,
+// a za veličine koje se zbrajaju zbroj. Nepotpun dan (manje od 20 sati) ne
+// daje srednjak; oborina i snijeg se po danu zbrajaju, a zbroj nepotpunog
+// dana bio bi premalen, pa mora biti svih 24 sata.
+func srednjakDana(zbroj float64, n int, velicina string) (v float64, vrsta string, ima bool) {
+	switch {
+	case zbrajaSe(velicina):
+		return zbroj, "zbroj", n >= 24
+	case n < 20:
+		return 0, "", false
+	}
+	return zbroj / float64(n), "srednjak", true
+}
+
+// jutarnjeRucno javlja je li niz jutarnje ručno očitanje, koje ne smije
+// pregaziti srednjak dana.
+func jutarnjeRucno(izvor, vrsta string) bool {
+	return izvor == izvorRucnog && vrsta == "jutarnji"
+}
+
+// dopuniBezSrednjaka upiše jutarnja ručna očitanja u dnevni spoj, samo za
+// dane bez srednjaka i kad su bolja od onoga što dan već ima (isto pravilo
+// kao uzmi, pa izjednačenje dobiva niz koji je u redu spajanja prije).
+func dopuniBezSrednjaka(dnevni, jutarnja map[int64]spojena) {
+	for d, r := range jutarnja {
+		if prije, ima := dnevni[d]; ima && (prije.vrsta == "srednjak" || prije.tocnost <= r.tocnost) {
+			continue
+		}
+		dnevni[d] = r
+	}
+}
+
 func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, tocnosti map[string]float64) (int, error) {
 	tocnost := func(izvor string) float64 {
 		if t, ok := tocnosti[izvor]; ok {
@@ -2221,55 +2318,32 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 			}
 		}
 	}
-	if len(satni) > 0 {
-		zbroj := map[int64]float64{}
-		broj := map[int64]int{}
-		najgora := map[int64]float64{}
-		izvorDana := map[int64]string{}
-		// Sati se zbrajaju poredani po vremenu, da isti ulaz uvijek da isti
-		// srednjak do zadnje znamenke; izvor dana je izvor zadnjeg sata.
-		for _, kad := range slices.Sorted(maps.Keys(satni)) {
-			s := satni[kad]
-			d := kad - kad%86400
-			zbroj[d] += s.v
-			broj[d]++
-			if s.tocnost > najgora[d] {
-				najgora[d] = s.tocnost
-			}
-			izvorDana[d] = s.izvor
-		}
-		for d, n := range broj {
-			if n < 20 { // nepotpun dan ne daje srednjak
-				continue
-			}
-			v, vrsta := zbroj[d]/float64(n), "srednjak"
-			if zbrajaSe(velicina) {
-				// oborina i snijeg se po danu zbrajaju, a zbroj nepotpunog dana
-				// bio bi premalen, pa mora biti svih 24 sata
-				if n < 24 {
-					continue
-				}
-				v, vrsta = zbroj[d], "zbroj"
-			}
-			t := najgora[d]
-			if prije, ima := dnevni[d]; ima && prije.tocnost <= t {
-				continue
-			}
-			dnevni[d] = spojena{v: v, izvor: izvorDana[d], vrsta: vrsta, tocnost: t}
-		}
-	}
+	izvedeniSrednjaci(satni, dnevni, velicina)
+	// Jutarnje ručno očitanje je jedno očitanje u danu: ulazi samo za dan bez
+	// srednjaka, ovjerenog ili izvedenog iz satnog, iako ima najbolju
+	// točnost (revizija oznaka, 19. 12. 2026.). Prema ostalim dnevnim
+	// nizovima ulazi na svom mjestu u redu spajanja, kao i dosad.
 	for _, izvor := range redSpajanja {
 		for _, n := range nizovi {
 			if n.izvor == izvor && (n.vrsta == "jutarnji" || n.vrsta == "dnevni" || n.vrsta == "dvokratni") {
-				if err := uzmi(dnevni, n, n.vrsta, true); err != nil {
+				if !jutarnjeRucno(n.izvor, n.vrsta) {
+					if err := uzmi(dnevni, n, n.vrsta, true); err != nil {
+						return 0, err
+					}
+					continue
+				}
+				jutarnja := map[int64]spojena{}
+				if err := uzmi(jutarnja, n, n.vrsta, true); err != nil {
 					return 0, err
 				}
+				dopuniBezSrednjaka(dnevni, jutarnja)
 			}
 		}
 	}
-	// preračun ide na kraj, samo tamo gdje ničega drugoga nema
+	// preračun ide na kraj, samo tamo gdje ničega drugoga nema; sati koje je
+	// popis kvarova iz njega izdvojio (-kvar) ne ulaze nikad
 	for _, n := range nizovi {
-		if strings.HasPrefix(n.izvor, "preracun-") {
+		if JePreracun(n.izvor) {
 			cilj, vrsta := dnevni, n.vrsta
 			if n.vrsta == "satni" {
 				cilj, vrsta = satni, "trenutna"
@@ -2558,4 +2632,37 @@ func MakniSnimku(db *sql.DB, baza, koren, letva, datum string) (int, error) {
 		return 0, err
 	}
 	return int(tocaka), tx.Commit()
+}
+
+// praznaLetva javlja da gradnja jedne letve nema što ni maknuti: letva je
+// na popisu ispražnjenih, a ni arhiva nema nijedan njezin niz (npr. letva
+// je imala samo ručno očitanje, pa je maknuto). Gradnja tada nije greška,
+// da letva ne ostane na redu svaki krug (nalaz ponovnog pregleda #1113).
+// Kad arhiva još ima nizove, stablo bez njih i dalje je greška: stablo je
+// možda samo nedostupno. Letva koje na popisu nema (krivo upisana šifra,
+// mapa s drukčijim velikim slovom) također je greška, kao i upit ili popis
+// koji se ne da pročitati.
+func praznaLetva(db *sql.DB, koren, samo string) bool {
+	if !naPopisuIspraznjenih(koren, samo) {
+		return false
+	}
+	var n int
+	err := db.QueryRow(`SELECT count(*) FROM nizovi WHERE letva = ?`, samo).Scan(&n)
+	return err == nil && n == 0
+}
+
+// naPopisuIspraznjenih javlja ima li letva ijedan niz na popisu
+// ispražnjenih; popis koji se ne da pročitati znači da nema, a cijela
+// gradnja (prazna šifra) nije letva s popisa.
+func naPopisuIspraznjenih(koren, letva string) bool {
+	popis, err := citajIspraznjene(koren)
+	if err != nil {
+		return false
+	}
+	for n := range popis {
+		if n.letva == letva {
+			return true
+		}
+	}
+	return false
 }

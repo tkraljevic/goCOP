@@ -3,6 +3,7 @@ package web
 import (
 	"database/sql"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,7 +12,8 @@ import (
 )
 
 // Preračun na stranici Izvora: nema kvačice ni reda, ne vodi se kao
-// isključen ni neiskorišten, a preračun kojeg popis nema ipak se vidi
+// isključen ni neiskorišten, a preračun kojeg popis nema ipak se vidi. Niz
+// kvarova preračuna nije preračun i ne dobiva karticu (nalaz pregleda #1117).
 func TestPreracunNaStraniciIzvora(t *testing.T) {
 	put := filepath.Join(t.TempDir(), "vodostaji.db")
 	db, err := sql.Open("sqlite", put)
@@ -22,7 +24,7 @@ func TestPreracunNaStraniciIzvora(t *testing.T) {
 		t.Fatal(err)
 	}
 	// izvor koji nije na popisu, a nije preračun, ne dobiva karticu
-	for _, izvor := range []string{"preracun-bezdan", "preracun-mohacs", "novi-uvoz"} {
+	for _, izvor := range []string{"preracun-bezdan", "preracun-mohacs", "novi-uvoz", arhiva.Kvarni("preracun-mohacs")} {
 		if _, err := db.Exec(`INSERT INTO nizovi (sliv, letva, izvor, velicina, vrsta, zapisa)
 			VALUES ('dunav','batina',?,'vodostaj','srednjak',1000)`, izvor); err != nil {
 			t.Fatal(err)
@@ -37,15 +39,13 @@ func TestPreracunNaStraniciIzvora(t *testing.T) {
 	if zanemareno != 0 {
 		t.Errorf("preračun se broji kao neiskorišten: %d", zanemareno)
 	}
-	if _, ima := func() (IzvorURedu, bool) {
-		for _, i := range izvori {
-			if i.Naziv == "novi-uvoz" {
-				return i, true
-			}
+	for _, naziv := range []string{"novi-uvoz", arhiva.Kvarni("preracun-mohacs")} {
+		if slices.ContainsFunc(izvori, func(i IzvorURedu) bool { return i.Naziv == naziv }) {
+			t.Errorf("izvor %s izvan popisa koji nije preračun dobio je karticu", naziv)
 		}
-		return IzvorURedu{}, false
-	}(); ima {
-		t.Error("izvor izvan popisa koji nije preračun dobio je karticu")
+	}
+	if (IzvorURedu{Izvor: arhiva.Izvor{Naziv: arhiva.Kvarni("preracun-mohacs")}}).Preracun() {
+		t.Error("niz kvarova preračuna vodi se kao preračun")
 	}
 	po := map[string]IzvorURedu{}
 	for _, i := range izvori {

@@ -177,14 +177,15 @@ func (iz IzvoriOcitanja) getDeviceStatus(ctx context.Context, _ Korisnik, ulaz j
 		return nil, err
 	}
 	rucna, preuzeta := razdvojiOcitanja(ocitanja)
+	stanje := iz.Ocitanja.StanjeIspravka(ctx, st.ID.String(), sada)
 	out := UredjajJa{Station: st.Name, Code: st.Code, PeriodDays: dana, Calibration: umjerenje(*st),
-		Correction:     ispravakOd(iz.Ocitanja.StanjeIspravka(ctx, st.ID.String(), sada), preuzeta),
-		ManualVsDevice: paroviRucnoUredjaj(rucna, preuzeta),
+		Correction:     ispravakOd(stanje, preuzeta),
+		ManualVsDevice: paroviRucnoUredjaj(pouzdanaRucna(rucna), preuzeta),
 		Fault:          iz.kvarLetve(ctx, st.Code),
 		Rejected:       odbaceneJa(odbacene)}
 	out.Gaps = rupePreuzimanja(preuzeta, odbacene, out.Fault, sada)
 	statusIspravka(out.Correction)
-	out.stanjeUredjaja(rucna, preuzeta, odbacene, sada)
+	out.stanjeUredjaja(rucna, preuzeta, odbacene, stanje.Cekanje(), sada)
 	if len(preuzeta) == 0 {
 		out.Note = "Letva u ovom razdoblju nema preuzetih očitanja mjernog uređaja, pa nema ni rupa ni usporedbe s ručnim."
 	}
@@ -228,6 +229,20 @@ func razdvojiOcitanja(ocitanja []models.Reading) (rucna, preuzeta []models.Readi
 	slices.SortFunc(rucna, poVremenu)
 	slices.SortFunc(preuzeta, poVremenu)
 	return rucna, preuzeta
+}
+
+// pouzdanaRucna su ručna očitanja koja smiju postaviti ispravak
+// (models.Reading.RucnoPouzdano). Samo ona stoje u parovima s uređajem i
+// kao zadnje ručno, da se slažu s ispravkom: procjena ili nepouzdano
+// očitanje ne mjeri uređaj.
+func pouzdanaRucna(rucna []models.Reading) []models.Reading {
+	var out []models.Reading
+	for _, rd := range rucna {
+		if rd.RucnoPouzdano() {
+			out = append(out, rd)
+		}
+	}
+	return out
 }
 
 // ispravakOd je ispravak telemetrije s trenutkom od kojeg vrijedi; nil kad

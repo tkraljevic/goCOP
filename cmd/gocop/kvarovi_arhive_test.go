@@ -69,3 +69,13 @@ func TestJaviUlaganjeSKvarovima(t *testing.T) {
 		t.Errorf("dnevnik ulaganja:\n%s", d.String())
 	}
 }
+
+// Dnevnik ulaganja broji letve koje imaju samo ručna očitanja, a mapu u
+// stablu nemaju; voditelj po tom broju odlučuje hoće li im se otvarati mape.
+func TestJaviUlaganjeRucneBezMape(t *testing.T) {
+	d := dnevnikTesta(t)
+	javiUlaganje(svjeza.Ishod{RucneBezMape: []string{"gornji-brod", "donji-brod"}})
+	if !strings.Contains(d.String(), "2 letvi ima samo ručna očitanja, a mapu u stablu nemaju, pa im se ručna ne ulažu: gornji-brod, donji-brod") {
+		t.Errorf("dnevnik ulaganja:\n%s", d.String())
+	}
+}

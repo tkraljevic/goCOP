@@ -51,6 +51,8 @@ type ReadingsHandler struct {
 	// ručne oznake kvara mjernog uređaja (oznaka_kvara.go)
 	oznakeKvara       func() *repository.KvarUredjajaRepository
 	smijeOznacitiKvar func(*models.UserPermissions, string) bool
+	// stablo arhive s popisom kvarova programa (izdvojeni_sati.go)
+	stablo func() string
 }
 
 // SetAkti daje rukovatelju servis akata: gumb „Proglasi / prekini” vidi samo
@@ -370,6 +372,9 @@ type ReadingHistoryData struct {
 	SmijeMaknutiKvar bool
 	// OznakeKvara su zadnje ručne oznake letve, i zatvorene.
 	OznakeKvara []RedakOznake
+	// IzdvojeniSati su retci natpisa o satima izdvojenima iz arhive zbog
+	// kvara mjernog uređaja (izdvojeni_sati.go)
+	IzdvojeniSati []string
 	// Ispravak je okvir o ispravku telemetrije po ručnom očitanju
 	Ispravak     *IspravakLetve
 	CestiSkokovi *CestiSkokovi
@@ -774,15 +779,10 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 			thresholdStation, _ = h.stationService.GetStation(ctx, id)
 		}
 	}
-	for i := range all {
-		all[i].Phase = h.readingService.PhaseFor(thresholdStation, all[i].LevelCm)
-	}
+	postaviFaze(all, func(cm *int) models.DefensePhase { return h.readingService.PhaseFor(thresholdStation, cm) })
 	// Zadnje očitanje se uzima tek kad su faze izračunate, inače zaglavlje
 	// stranice ne zna je li koja faza obrane na snazi
-	if len(all) > 0 {
-		latest := all[0]
-		data.Latest = &latest
-	}
+	data.Latest = zadnjeZaVrh(all, structure != nil)
 
 	years := map[int]bool{}
 	for _, rd := range all {
@@ -839,8 +839,8 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 	// ispod njega laže o tome što se gleda.
 	var zaGraf []models.SpojenaVrijednost
 	for _, rd := range shown {
-		if rd.LevelCm == nil {
-			continue
+		if !rd.VodostajURacunu() {
+			continue // vodostaj izvan računa (procjena, nepouzdano) nije na crti
 		}
 		zaGraf = append(zaGraf, models.SpojenaVrijednost{
 			Kad: rd.MeasuredAt, Vrijednost: float64(*rd.LevelCm),
@@ -884,7 +884,8 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 
 // koritoUzGraf priprema presjek korita ispod grafa: voda po zadnjem očitanju
 // razdoblja, pojas kroz koji je u tom razdoblju išla, i stupnjevi obrane
-// ucrtani na korito. Tek s pragovima na crtežu vidi se ono zbog čega se i
+// ucrtani na korito. Gledaju se samo očitanja koja smiju dići stadij
+// (models.Reading.VodostajZaStadij), pa procjena ne crta vodu. Tek s pragovima na crtežu vidi se ono zbog čega se i
 // gleda — koliko korita ostaje iznad zadnjeg stupnja obrane.
 func (h *ReadingsHandler) koritoUzGraf(ctx context.Context, data *ReadingHistoryData,
 	station *models.Station, prikazano []models.Reading) {
@@ -900,7 +901,7 @@ func (h *ReadingsHandler) koritoUzGraf(ctx context.Context, data *ReadingHistory
 	najn, najv := 0, 0
 	for i := range prikazano {
 		rd := &prikazano[i]
-		if rd.LevelCm == nil {
+		if !rd.VodostajZaStadij() {
 			continue
 		}
 		if zadnji == nil {
@@ -1329,6 +1330,9 @@ func (h *ReadingsHandler) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Nedostaje identifikator očitanja", http.StatusBadRequest)
 		return
 	}
+	if zadrziVrstu(r) {
+		rd.VrstaBiljeske = service.ZadrziVrstuBiljeske
+	}
 	if err := h.readingService.Update(r.Context(), perms, rd); err != nil {
 		redirectWith(w, r, "/readings/edit/"+rd.ID.String(), "error", err.Error())
 		return
@@ -1451,6 +1455,17 @@ func primijeniIspravke(vals []models.SpojenaVrijednost, ispravci map[int64]model
 		vals[i].Ispravljeno = true
 		vals[i].Razlog = is.Razlog
 	}
+}
+
+// zadrziVrstu kaže da izmjena ostavlja zapisanu vrstu bilješke: obrazac je
+// nije mijenjao (ostaje i vrsta koja je s drugog računala stigla dok je
+// obrazac bio otvoren) ili je to vrsta iz novijeg programa koju ovaj ne zna
+func zadrziVrstu(r *http.Request) bool {
+	v := strings.TrimSpace(r.FormValue("vrsta_biljeske"))
+	if v != "" && vrstaBiljeskeIz(v) == "" {
+		return true
+	}
+	return r.Form.Has("vrsta_biljeske_prije") && v == r.FormValue("vrsta_biljeske_prije")
 }
 
 // vrstaBiljeskeIz prima samo ono što je na zatvorenom popisu. Vrsta ima
@@ -1691,4 +1706,44 @@ func kratkoPodrijetlo(metoda string) string {
 		return "iz krivulje"
 	}
 	return "izmjereno"
+}
+
+// postaviFaze upisuje očitanjima stadij po pragovima letve (faza). Očitanje
+// čiji vodostaj ne ide u račun (procjena, nepouzdano) nema stadij: vidi se uz
+// sivu značku vrste, ali program s njim ne računa.
+func postaviFaze(ocitanja []models.Reading, faza func(*int) models.DefensePhase) {
+	for i := range ocitanja {
+		ocitanja[i].Phase = models.PhaseUnknown
+		if !ocitanja[i].VodostajIzvanStadija() {
+			ocitanja[i].Phase = faza(ocitanja[i].LevelCm)
+		}
+	}
+}
+
+// zadnjeZaZaglavlje je najnovije očitanje čiji vodostaj diže stadij, za
+// veliku vrijednost i stadij na vrhu stranice letve; nil kad ga nema.
+func zadnjeZaZaglavlje(ocitanja []models.Reading) *models.Reading {
+	for _, rd := range ocitanja {
+		if !rd.VodostajIzvanStadija() {
+			return &rd
+		}
+	}
+	return nil
+}
+
+// zadnjeZaVrh je očitanje za vrh stranice. Letvi je to zadnje čiji vodostaj
+// diže stadij (zadnjeZaZaglavlje). Objektu najnovije očitanje nosi stanje i
+// zapornicu, pa ostaje na vrhu, a vodostaj i stadij su iz zadnjeg koje diže
+// stadij, kao u pregledu Očitanja.
+func zadnjeZaVrh(ocitanja []models.Reading, objekt bool) *models.Reading {
+	pouzdano := zadnjeZaZaglavlje(ocitanja)
+	if !objekt || len(ocitanja) == 0 {
+		return pouzdano
+	}
+	vrh := ocitanja[0]
+	vrh.LevelCm, vrh.Level2Cm, vrh.Phase, vrh.VrstaBiljeske = nil, nil, models.PhaseUnknown, ""
+	if pouzdano != nil {
+		vrh.LevelCm, vrh.Level2Cm, vrh.Phase, vrh.VrstaBiljeske = pouzdano.LevelCm, pouzdano.Level2Cm, pouzdano.Phase, pouzdano.VrstaBiljeske
+	}
+	return &vrh
 }

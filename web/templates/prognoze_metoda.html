@@ -147,7 +147,8 @@
       s Fakulteta primijenjene matematike i informatike Sveučilišta u Osijeku.</p>
     <p>Za ponavljanje računa izvan aplikacije daju se sirovi parovi prognoza–mjerenje, u CSV-u s točka-zarezom
       (kako ga čitaju hrvatske postavke Excela; R i Python čitaju ga uz <code>sep=";"</code>). Vremena su u UTC,
-      vodostaji u cm na nuli letve, protoci u m³/s.</p>
+      vodostaji u cm na nuli letve, protoci u m³/s. Djelatnici uz podatke dobiju i R skriptu
+      koja iz njih računa točnost prognoze.</p>
     <ul class="prog-izvozi">
       {{range .Izvozi}}
       <li><a href="{{.URL}}" class="btn prog-obrub">{{icon "download"}} {{.Naziv}}</a>{{if .Velicina}} <span class="reg-card-sub">({{.Velicina}})</span>{{end}}
@@ -156,7 +157,11 @@
     </ul>
     <p class="reg-card-sub">Stupci: izdano_utc, letva, velicina, ciljni_utc, doseg_h, prognoza, dolje, gore (granice raspona),
       model (lanac-1 za satni lanac; dnevni-1 samo uz mjerenje u satu izdanja na letvama dnevnog modela izvan lanca),
-      iz_krivulje (da kad je vrijednost preračunata krivuljom protoka), izmjereno (prazno dok mjerenje ne stigne).
+      iz_krivulje (da kad je vrijednost preračunata krivuljom protoka), izmjereno, razlog i izvezeno_utc (kad je datoteka preuzeta).
+      Izmjereno je prazno dok mjerenje ne stigne, u satima u kvaru mjernog uređaja i uz sumnjivo ili rekonstruirano očitanje.
+      Kad se kvar ne da provjeriti, letva ostaje bez izmjerenog, a stupac razlog kaže zašto.
+      Kad se preuzimanja preklapaju, R skripta za svaki sat uzima izmjereno iz najnovijeg preuzimanja.
+      Mjesec je najbolje preuzeti nekoliko dana nakon njegova kraja, kad su stigla sva mjerenja.
       Prognoza dnevnog modela (1.–6. dan) u izdanja.csv ne ulazi. Provjera unatrag nema stupaca model i iz_krivulje,
       a ima stupac postojanost — vrijednost u satu izdanja, kao pretpostavka da se ništa neće promijeniti.</p>
   </section>

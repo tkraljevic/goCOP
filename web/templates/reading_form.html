@@ -128,7 +128,9 @@
         <label class="form-label" for="vrsta_biljeske">Što ovo očitanje jest</label>
         <select id="vrsta_biljeske" name="vrsta_biljeske" class="form-control">
           {{range vrsteBiljeske}}<option value="{{.Vrsta}}" {{if eq .Vrsta $.Reading.VrstaBiljeske}}selected{{end}}>{{.Naziv}}</option>{{end}}
+          {{with .Reading.VrstaBiljeske}}{{if not (jeVrstaBiljeske .)}}<option value="{{.}}" selected>{{.}} (vrsta iz novijeg programa)</option>{{end}}{{end}}
         </select>
+        {{if .IsEdit}}<input type="hidden" name="vrsta_biljeske_prije" value="{{.Reading.VrstaBiljeske}}">{{end}}
         <div class="form-help" id="vrsta-opis">Ostaje uz vodostaj i kad očitanje jednom uđe u arhivu.</div>
       </div>
       <div class="form-group">

@@ -230,3 +230,34 @@ func TestIspravakOd(t *testing.T) {
 		t.Errorf("uređaj bez ispravka %d", v)
 	}
 }
+
+// Procjena, nepouzdano i sumnjivo ručno očitanje ne postavljaju ispravak, pa ne stoje
+// ni u parovima ručno/uređaj ni kao zadnje ručno: alat se slaže sam sa
+// sobom. Ispravak ostaje −7 iz zadnjeg pouzdanog ručnog.
+func TestGetDeviceStatusBezNepouzdanogRucnog(t *testing.T) {
+	o, dolina := okolinaUredjaja(t)
+	citanja := repository.NewReadingRepository(o.baza, ledger.New(o.baza, "cvor-p"))
+	sat := func(h int) time.Time { return sadOcitanja.Add(time.Duration(h) * time.Hour) }
+	for _, rd := range []models.Reading{{MeasuredAt: sat(-5), VrstaBiljeske: models.BiljeskaNepouzdano},
+		{MeasuredAt: sat(-4), Quality: models.QualityUncertain}, {MeasuredAt: sat(-3), VrstaBiljeske: models.BiljeskaProcjena}} {
+		rd.StationID, rd.LevelCm, rd.Source = dolina.ID.String(), new(261), models.ReadingSourceManual
+		if err := citanja.Create(context.Background(), &rd); err != nil {
+			t.Fatal(err)
+		}
+	}
+	u := pozovi[UredjajJa](t, o.servisUredjaja(t, lazniKvarovi{}, o.ocitanja), izmisljeni("aanic", vodocuvar()), "get_device_status", `{"station":"p-dolina"}`)
+	if c := u.Correction; c == nil || c.OffsetCm != -7 {
+		t.Errorf("ispravak %+v", c)
+	}
+	if p := u.ManualVsDevice; p.Total != 2 || p.Pairs[0].ManualCm != 238 {
+		t.Errorf("parovi s nepouzdanim ručnim: %+v", p)
+	}
+
+	// bez uređaja zadnje ručno je zadnje pouzdano, ne novija procjena
+	out := &UredjajJa{PeriodDays: daniUredjaja}
+	out.stanjeUredjaja([]models.Reading{{MeasuredAt: sat(-5), LevelCm: new(181)},
+		{MeasuredAt: sat(-2), LevelCm: new(185), VrstaBiljeske: models.BiljeskaProcjena}}, nil, nil, models.CekanjeRucnog{}, sadOcitanja)
+	if out.LastManual == nil || out.LastManual.LevelCm != 181 {
+		t.Errorf("zadnje ručno %+v", out.LastManual)
+	}
+}

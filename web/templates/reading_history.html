@@ -73,6 +73,11 @@
   </ul>
 </details>
 {{end}}
+{{with .IzdvojeniSati}}
+<ul class="reading-meta" data-izdvojeni-sati style="margin:0.4rem 0 0; padding-left:1.25rem;">
+  {{range .}}<li>{{.}}</li>{{end}}
+</ul>
+{{end}}
 {{with .Ispravak}}
 <div class="alert {{if .Teren}}alert-warning{{else}}alert-info{{end}}" data-ispravak-telemetrije>
   <strong>{{icon "triangle-alert"}} {{.Naslov}}</strong>{{if .Ceka}} <span class="badge badge-pending">čeka potvrdu</span>{{end}} {{.Tekst}}
@@ -100,6 +105,7 @@
       </div>
       {{if .Latest.Level2Cm}}<span class="reading-meta">nizvodno <strong>{{intOf .Latest.Level2Cm}} cm</strong></span>{{end}}
       {{if .Latest.Phase.InForce}}<span class="badge {{.Latest.Phase.BadgeClass}}">{{.Latest.Phase.Label}}</span>{{end}}
+      {{with .Latest.VrstaIzvanRacuna}}<span class="badge badge-inactive" data-vrsta-zadnjeg>{{.}}</span>{{end}}
     </div>
     <div class="reading-meta letva-kad">
       zadnje očitanje {{ago .Latest.MeasuredAt}}{{if zastarjelo .Latest.LocalTime}}
@@ -273,6 +279,7 @@
         {{if .RainMm}}<span class="reading-meta" title="kiša s kišomjera uz letvu, za prethodni dan"> · kiša {{brojHRf (deref .RainMm) 1}} mm</span>{{end}}
         {{with .OpisLeda}}<span class="reading-meta" title="ledena pojava na letvi"> · led: {{.}}</span>{{end}}
         {{if .Phase.InForce}}<span class="badge {{.Phase.BadgeClass}}" style="margin-left:0.4rem;">{{.Phase.Label}}</span>{{end}}
+        {{with .VrstaIzvanRacuna}}<span class="badge badge-inactive" style="margin-left:0.4rem;" data-izvan-racuna>{{.}}</span>{{end}}
       </span>
       <span>{{if index $.Ispravlja .ID}}<a href="/readings/edit/{{.ID}}" class="btn btn-sm btn-link" style="padding:0; color:var(--text-muted);">{{icon "pencil"}}</a>{{end}}</span>
       {{if or .StructureState .Gate .Observer .Note .HasAgHours (ne .Source "RUČNO") .OriginLabel (not .IsMeasured) .VezanoUzObjekt}}

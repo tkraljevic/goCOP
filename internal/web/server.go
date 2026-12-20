@@ -86,6 +86,7 @@ type Server struct {
 	javni        *javnivodostaji.Uvoznik                           // preuzimanje javnih vodostaja; prazno kad nije uključeno
 	kvarovi      KvaroviMjerila                                    // kvar mjerila letve; nil kad se ne provjerava
 	sito         SitoOcitanja                                      // očitanja koja prognoza ne uzima; nil kad se ne provjerava
+	sitoIzvoza   SitoIzvoza                                        // sito izvoza izdanja, čeka učenje letve; nil kad se ne provjerava
 	pricuvno     func(ctx context.Context) prognoza.PricuvniPodaci // pričuvni Excel prognoze
 	// ključ kojim se zaključavaju lozinke za Geolux HydroView; izveden iz
 	// ključa čvora, pa lozinka vrijedi samo na ovom računalu
@@ -241,6 +242,7 @@ func templateFuncs() template.FuncMap {
 		"svjeze":             func() int64 { return time.Now().Unix() },
 		"osStacionaze":       models.OsStacionaze,
 		"vrsteBiljeske":      func() []struct{ Vrsta, Naziv, Opis string } { return models.VrsteBiljeske },
+		"jeVrstaBiljeske":    models.JeVrstaBiljeske,
 		"ledenePojave":       func() []string { return models.LedenePojave },
 		"nazivLeda":          models.NazivLeda,
 		"vrstaBiljeskeNaziv": models.NazivVrsteBiljeske,
@@ -872,6 +874,7 @@ func (s *Server) setupRoutes() {
 		s.templates["readings.html"], s.templates["reading_history.html"], s.templates["reading_form.html"])
 	readingsH.SetFollow(s.followRepo, s.onFollowChange)
 	readingsH.SetArhiva(s.Arhiva)
+	readingsH.SetStabloArhive(func() string { return s.podaciDir })
 	readingsH.SetPrognoze(s.Prognoze)
 	readingsH.SetAkti(func() *service.AktService { return s.akti })
 	readingsH.SetKisomjeri(func() *service.KisomjerService { return s.kisomjeri })
@@ -1052,6 +1055,7 @@ func (s *Server) setupRoutes() {
 	prognozeH.SetCuvaniDani(s.cuvaniDani)
 	prognozeH.SetReadings(s.readingService)
 	prognozeH.SetSito(func() SitoOcitanja { return s.sito })
+	prognozeH.SetSitoIzvoza(func() SitoIzvoza { return s.sitoIzvoza })
 	prognozeH.kisa = func() KisaSlivovaFunc { return s.kisaSlivova }
 	prognozeH.SetWatercourses(s.watercourseService)
 	prognozeH.SetArhiva(s.Arhiva)
@@ -1112,6 +1116,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("GET /prognoze/napredak", s.authMiddleware(http.HandlerFunc(prognozeH.NapredakJSON)))
 	s.mux.Handle("GET /prognoze/izdanja.csv", s.authMiddleware(http.HandlerFunc(prognozeH.IzvoziIzdanja)))
 	s.mux.Handle("GET /prognoze/podaci/{ime}", s.authMiddleware(http.HandlerFunc(prognozeH.PosluziPodatke)))
+	s.mux.Handle("GET /prognoze/mjere.R", s.authMiddleware(http.HandlerFunc(prognozeH.PosluziMjereR)))
 
 	// Administracija: ulazna stranica i sve što radi samo administrator
 	adminH := NewAdminHandler(s.orgService, s.userService, s.peersService, s.templates["administracija.html"], s.templates["uvozi.html"])
@@ -2287,6 +2292,11 @@ func (s *Server) SetSitoPrognoze(k SitoOcitanja) {
 	s.sito = k
 	s.readingService.SetSitoKrajnosti(sitoKrajnosti(s.trenutnoSito))
 }
+
+// SetSitoIzvoza daje izvozu izdanja sito koje čeka da se svojstva letve
+// nauče. Sito stranice (SetSitoPrognoze) dotad vidi samo ručne oznake kvara,
+// pa bi automatski prepoznat kvar ušao u izmjereno.
+func (s *Server) SetSitoIzvoza(k SitoIzvoza) { s.sitoIzvoza = k }
 
 // trenutnoSito je sito koje poslužitelj sada ima; krajnosti ga pitaju pri
 // svakom čitanju.

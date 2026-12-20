@@ -109,6 +109,17 @@ func (s *ReadingService) StanjeIspravka(ctx context.Context, stationID string, s
 	return stanje
 }
 
+// CekanjaRucnog vraća, po id-u postaje, letve kojima vrijednosti mjernog
+// uređaja čekaju ručno očitanje (models.CekanjeRucnog). Kad se ne da
+// pročitati, popis ostaje bez znaka čekanja, a greška ide u dnevnik.
+func (s *ReadingService) CekanjaRucnog(ctx context.Context, sada time.Time) map[string]models.CekanjeRucnog {
+	cekanja, err := s.repo.CekanjaRucnogPoPostaji(ctx, sada)
+	if err != nil && !errors.Is(err, context.Canceled) {
+		log.Printf("čekanja ručnog očitanja se ne daju pročitati: %v", err)
+	}
+	return cekanja
+}
+
 // hasAnyWriteRight javlja upisuje li osoba igdje (UserPermissions.UpisujeIgdje)
 func hasAnyWriteRight(perms *models.UserPermissions) bool { return perms.UpisujeIgdje() }
 
@@ -152,16 +163,17 @@ func (s *ReadingService) Krajnosti(ctx context.Context, stationID string) []mode
 }
 
 // KrajnostiBezKvara vraća najviše i najniže operativno očitanje letve koje
-// je mjerenje, i koliko je očitanja pritom izostavljeno kao kvar. Najmanje
+// je mjerenje, koliko je očitanja pritom izostavljeno kao kvar i koliko jer
+// čekaju ručno očitanje (models.CekanjeRucnog). Najmanje
 // znači da je sito izbacilo sve kandidate jedne strane, pa je broj samo
 // donja granica. Izostavlja
 // očitanja izvan općeg raspona i automatska očitanja koja prognoza ne uzima
 // kao mjerenje. Do 5. 12. 2026. Vladislavci su kao najniži pokazivali
 // vrijednost uređaja u kvaru. Kad sito izbaci sve kandidate jedne strane,
 // ta krajnost izostaje: bolje ništa nego kvar prikazan kao voda.
-func (s *ReadingService) KrajnostiBezKvara(ctx context.Context, stationID string) (k []models.KrajnostIzNiza, izostavljeno int, najmanje bool) {
+func (s *ReadingService) KrajnostiBezKvara(ctx context.Context, stationID string) (k []models.KrajnostIzNiza, kvar, cekaju int, najmanje bool) {
 	if s == nil || s.repo == nil {
-		return nil, 0, false
+		return nil, 0, 0, false
 	}
 	n := s.kandidataKrajnosti()
 	kand := s.repo.KandidatiKrajnosti(ctx, stationID, n)
@@ -174,7 +186,24 @@ func (s *ReadingService) KrajnostiBezKvara(ctx context.Context, stationID string
 		}
 		najmanje = najmanje || sviKandidatiIzbaceni(nadjena, len(niz), n)
 	}
-	return k, kand.IzvanRaspona + len(izbaceni), najmanje
+	cekaju = s.cekajuMedju(ctx, stationID, izbaceni)
+	return k, kand.IzvanRaspona + len(izbaceni) - cekaju, cekaju, najmanje
+}
+
+// cekajuMedju je koliko izbačenih očitanja letve čeka ručno očitanje: ona
+// od početka čekanja nadalje.
+func (s *ReadingService) cekajuMedju(ctx context.Context, stationID string, izbaceni map[time.Time]bool) int {
+	if len(izbaceni) == 0 {
+		return 0
+	}
+	c := s.StanjeIspravka(ctx, stationID, time.Now()).Cekanje()
+	n := 0
+	for kad := range izbaceni {
+		if c.Ceka() && !kad.Before(c.Od) {
+			n++
+		}
+	}
+	return n
 }
 
 // kandidataKrajnosti je koliko kandidata za krajnost treba pročitati: uz
@@ -495,6 +524,20 @@ func (s *ReadingService) Create(ctx context.Context, perms *models.UserPermissio
 // ErrOdrazObjekta: očitanje letve upisano je na objektu, pa se ispravlja ondje
 var ErrOdrazObjekta = errors.New("ovo očitanje je upisano na objektu, pa se ispravlja i briše na objektu")
 
+// ZadrziVrstuBiljeske kao vrsta bilješke u izmjeni znači da vrsta ostaje
+// kakva je zapisana
+const ZadrziVrstuBiljeske = "ZADRZI"
+
+// vrstaZaIzmjenu je vrsta bilješke koju izmjena sprema: nova kad je poznata
+// (i prazna, obična napomena), a zapisana kad izmjena traži
+// ZadrziVrstuBiljeske ili donosi vrstu iz novijeg programa.
+func vrstaZaIzmjenu(nova, zapisana string) string {
+	if !models.JeVrstaBiljeske(nova) {
+		return zapisana
+	}
+	return nova
+}
+
 // Update mijenja postojeće očitanje; letva se ne mijenja
 func (s *ReadingService) Update(ctx context.Context, perms *models.UserPermissions, rd *models.Reading) error {
 	existing, err := s.repo.Get(ctx, rd.ID)
@@ -512,6 +555,7 @@ func (s *ReadingService) Update(ctx context.Context, perms *models.UserPermissio
 	}
 	rd.StationID, rd.StructureID = existing.StationID, existing.StructureID
 	rd.Origin, rd.SourceRef, rd.UserID, rd.CreatedAt = existing.Origin, existing.SourceRef, existing.UserID, existing.CreatedAt
+	rd.VrstaBiljeske = vrstaZaIzmjenu(rd.VrstaBiljeske, existing.VrstaBiljeske)
 	if err := s.validate(rd, s.kotaLetve(ctx, rd.StationID)); err != nil {
 		return err
 	}
@@ -588,10 +632,8 @@ func (s *ReadingService) Overview(ctx context.Context) ([]models.GaugeSummary, e
 		g.Sub = strings.TrimSpace(strings.Trim(st.Watercourse+" · "+st.Stationing, " ·"))
 		g.Voda = strings.TrimSpace(st.Watercourse)
 		fill(&g, latest, counts)
-		if g.Latest != nil && g.Latest.LevelCm != nil {
-			g.Phase = st.CalculateDefensePhase(*g.Latest.LevelCm)
-		} else {
-			g.Phase = models.PhaseUnknown
+		if err := s.postaviStadij(ctx, &g, &st); err != nil {
+			return nil, err
 		}
 		out = append(out, g)
 	}
@@ -615,9 +657,12 @@ func (s *ReadingService) Overview(ctx context.Context) ([]models.GaugeSummary, e
 			g.Sub += " · BP " + fmt.Sprint(st.AreaID)
 		}
 		fill(&g, latest, counts)
-		g.Phase = models.PhaseUnknown
-		if gs, ok := stationByID[st.StationID]; ok && g.Latest != nil && g.Latest.LevelCm != nil {
-			g.Phase = gs.CalculateDefensePhase(*g.Latest.LevelCm)
+		var pragovi *models.Station
+		if gs, ok := stationByID[st.StationID]; ok {
+			pragovi = &gs
+		}
+		if err := s.postaviStadij(ctx, &g, pragovi); err != nil {
+			return nil, err
 		}
 		out = append(out, g)
 	}
@@ -647,6 +692,72 @@ func fill(g *models.GaugeSummary, latest map[string][]models.Reading, counts map
 			g.Previous = &p
 		}
 	}
+}
+
+// postaviStadij postavlja sažetku stadij iz zadnjeg očitanja čiji vodostaj
+// diže stadij (vodostajZaStadij), po pragovima letve; bez pragova ili
+// vodostaja stadij je nepoznat.
+func (s *ReadingService) postaviStadij(ctx context.Context, g *models.GaugeSummary, pragovi *models.Station) error {
+	vodostaj, err := s.vodostajZaStadij(ctx, g)
+	g.Phase = models.PhaseUnknown
+	if pragovi != nil && vodostaj != nil && vodostaj.LevelCm != nil {
+		g.Phase = pragovi.CalculateDefensePhase(*vodostaj.LevelCm)
+	}
+	return err
+}
+
+// vodostajZaStadij je očitanje iz kojeg je stadij letve. Kad najnovije
+// očitanje ima vodostaj izvan stadija (procjena, nepouzdano), ono ide u
+// IzvanStadija, a stadij je iz zadnjeg očitanja koje ga diže
+// (models.Reading.VodostajZaStadij). Letvi tada zadnje i prethodno postanu
+// zadnja dva takva očitanja, pa i vodostaj i trend idu iz njih. Objekt zadrži najnovije očitanje, jer nosi stanje objekta.
+func (s *ReadingService) vodostajZaStadij(ctx context.Context, g *models.GaugeSummary) (*models.Reading, error) {
+	if !trebaZadnjaZaStadij(g.Latest, g.Previous) {
+		return g.Latest, nil
+	}
+	zadnja, err := s.repo.ZadnjaZaStadij(ctx, *g.Latest)
+	if err != nil {
+		return nil, err
+	}
+	prvo, drugo := prvaDva(zadnja)
+	if g.Latest.VodostajIzvanStadija() {
+		g.IzvanStadija = g.Latest
+	}
+	if g.StructureID == "" {
+		g.Latest, g.Previous = prvo, drugo
+	}
+	return prvo, nil
+}
+
+// ZadnjeZaStadij je najnovije očitanje letve ili objekta očitanja rd čiji
+// vodostaj diže stadij; nil kad ga nema.
+func (s *ReadingService) ZadnjeZaStadij(ctx context.Context, rd models.Reading) (*models.Reading, error) {
+	zadnja, err := s.repo.ZadnjaZaStadij(ctx, rd)
+	prvo, _ := prvaDva(zadnja)
+	return prvo, err
+}
+
+// trebaZadnjaZaStadij: najnovije očitanje ima vodostaj izvan stadija, ili ga
+// ima prethodno uz najnovije koje diže stadij, pa bi trend išao prema njemu.
+func trebaZadnjaZaStadij(zadnje, prethodno *models.Reading) bool {
+	if zadnje == nil {
+		return false
+	}
+	if zadnje.VodostajIzvanStadija() {
+		return true
+	}
+	return zadnje.VodostajZaStadij() && prethodno != nil && prethodno.VodostajIzvanStadija()
+}
+
+// prvaDva su prva dva očitanja popisa; nil kad ih nema
+func prvaDva(rs []models.Reading) (prvo, drugo *models.Reading) {
+	if len(rs) > 0 {
+		prvo = &rs[0]
+	}
+	if len(rs) > 1 {
+		drugo = &rs[1]
+	}
+	return prvo, drugo
 }
 
 // PhaseFor računa fazu obrane za očitanje: postaja iz svojih pragova, objekt

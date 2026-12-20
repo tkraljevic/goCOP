@@ -48,6 +48,9 @@ type PrognozeHandler struct {
 	users    *service.UserService    // zaglavlje i potpisnici izvoza
 	readings *service.ReadingService // mjerenja unatrag, za mjerilo uzdužnog profila
 	sito     func() SitoOcitanja     // očitanja koja prognoza ne uzima; nil bez provjere
+	// sitoIzvoza prosije očitanja za izmjereno u izvozu izdanja i čeka da
+	// se svojstva letve nauče; nil bez provjere
+	sitoIzvoza func() SitoIzvoza
 	// prosijana pamti zadnji odgovor sita po letvi (SitoVrijedi)
 	prosijana zapamcenoSito
 

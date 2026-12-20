@@ -2,6 +2,7 @@ package models
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -668,7 +669,7 @@ func (s Station) ImaPovratne() bool { return len(s.ReturnLevels) > 0 }
 // Prazna kvaliteta znači izmjereno: takvi su zapisi zatečeni prije nego što se
 // razlika počela bilježiti.
 func (e StationExtreme) IsMeasured() bool {
-	return e.Quality == "" || e.Quality == QualityMeasured
+	return slices.Contains(PouzdaneKvalitete, e.Quality)
 }
 
 // Label je vrijednost s predznakom, kako se vodostaj i inače piše.

@@ -16,6 +16,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -120,6 +121,10 @@ type IzvjestajIzdanja struct {
 	Mapa          string
 }
 
+// ErrNemaLetve javlja Izdaj kad arhiva nema nijednu letvu (ili zadanu
+// letvu): nema što izdati.
+var ErrNemaLetve = errors.New("arhiva nema nijednu letvu")
+
 // Izdaj sastavlja pakete za sve letve (ili samo za jednu) i osvježava katalog.
 // Probno izdavanje sve izračuna ali ništa ne zapiše — tako se prije klika vidi
 // što bi se promijenilo.
@@ -161,7 +166,7 @@ func Izdaj(db *sql.DB, uMapu, izdao, samo string, probno bool, uMrezi UMrezi, za
 		return iz, err
 	}
 	if len(letve) == 0 {
-		return iz, fmt.Errorf("arhiva nema nijednu letvu")
+		return iz, ErrNemaLetve
 	}
 	prijasnji, err := UcitajKatalog(uMapu)
 	if err != nil {

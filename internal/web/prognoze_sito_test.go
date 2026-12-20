@@ -57,6 +57,7 @@ func novaRijekaSKvarom(t *testing.T) *rijekaSKvarom {
 	r.sito = prognoza.NovoSito(baza, nil, plato.Novi(baza, nil, nil, nil))
 	r.h = &PrognozeHandler{readings: service.NewReadingService(r.ocitanja, stanice, nil, nil, nil)}
 	r.h.SetSito(func() SitoOcitanja { return r.sito })
+	r.h.SetSitoIzvoza(func() SitoIzvoza { return r.sito })
 	return r
 }
 
@@ -294,6 +295,10 @@ func TestMjerenjaBezSitaISGreskom(t *testing.T) {
 	if s.trenutnoSito() == nil {
 		t.Error("poslužitelj nije zapamtio sito")
 	}
+	s.SetSitoIzvoza(r.sito)
+	if s.sitoIzvoza != r.sito {
+		t.Error("poslužitelj nije zapamtio sito izvoza")
+	}
 }
 
 // Uzdužni profil: Srednjoj je mjerni uređaj od ponoći do 8 h javljao 1400 cm.
@@ -391,5 +396,103 @@ func TestSitoSePamtiDoNovogOcitanja(t *testing.T) {
 	}
 	if len(rs) != 3 {
 		t.Errorf("mjerenja %d, želim tri (9, 10 i 11 h)", len(rs))
+	}
+}
+
+// Nalaz pregleda #1120: uređaj 24 sata javlja 300 cm, a u jednom satu
+// stoji i ručna procjena od 540 cm, upisana poslije uređaja. Procjena nije
+// mjerenje: ne ulazi u srednjak dana ni u mjerenja, ni bez sita. Ručno
+// preračunato ne ulazi ni bez vodostaja, a pouzdano ručno i uvezena
+// rekonstrukcija ostaju. Brojevi su izmišljeni.
+func TestRucnaProcjenaNijeMjerenje(t *testing.T) {
+	izmisljeniSusjedi(t)
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-23*time.Hour), izdano, mirno(300))
+	r.satno("gornja", izdano.Add(-23*time.Hour), izdano, mirno(60))
+	ctx := context.Background()
+	upisi := func(kad time.Time, cm *int, kvaliteta, vrsta string) {
+		t.Helper()
+		if err := r.ocitanja.Create(ctx, &models.Reading{StationID: r.postaje["srednja"].ID.String(), MeasuredAt: kad,
+			LevelCm: cm, Quality: kvaliteta, VrstaBiljeske: vrsta, Source: models.ReadingSourceManual}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	procjena, pouzdano := 540, 302
+	temp := 6.0
+	upisi(izdano.Add(-6*time.Hour), &procjena, "", models.BiljeskaProcjena)
+	upisi(izdano.Add(-3*time.Hour), &pouzdano, models.QualityMeasured, "")
+	if err := r.ocitanja.Create(ctx, &models.Reading{StationID: r.postaje["srednja"].ID.String(), MeasuredAt: izdano.Add(-2 * time.Hour),
+		TempC: &temp, Quality: models.QualityReconstructed, Source: models.ReadingSourceManual}); err != nil {
+		t.Fatal(err)
+	}
+	uvezeno := 300
+	if err := r.ocitanja.Create(ctx, &models.Reading{StationID: r.postaje["srednja"].ID.String(), MeasuredAt: izdano.Add(-90 * time.Minute),
+		LevelCm: &uvezeno, Quality: models.QualityReconstructed, Source: models.ReadingSourceImport}); err != nil {
+		t.Fatal(err)
+	}
+	if s := r.h.srednjaciDana(ctx, r.postaje, izdano); math.Abs(s["srednja"]-300) > 0.5 {
+		t.Errorf("srednjak %v, želim 300 bez procjene", s["srednja"])
+	}
+	for _, sito := range []bool{true, false} {
+		if !sito {
+			r.h.SetSito(func() SitoOcitanja { return nil })
+		}
+		rs, err := r.h.mjerenja(ctx, r.postaje["srednja"], izdano.Add(-7*time.Hour), izdano)
+		if err != nil || len(rs) != 10 {
+			t.Errorf("sito %v: mjerenja %d (%v), želim osam sati uređaja, pouzdano ručno i uvezenu rekonstrukciju", sito, len(rs), err)
+		}
+		for _, rd := range rs {
+			if rd.LevelCm == nil || *rd.LevelCm == procjena {
+				t.Errorf("sito %v: u mjerenjima je %+v", sito, rd)
+			}
+		}
+	}
+}
+
+// Poslužitelj sito izvoza predaje ruti izvoza izdanja: bez toga bi izvoz
+// ostao bez sita koje čeka učenje letve, a svi drugi testovi bi prolazili.
+func TestRutaIzvozaDobivaSitoIzvoza(t *testing.T) {
+	_, baza := cvorIBazaZaWeb(t, "ured-test")
+	rec := ledger.New(baza, "ured-test")
+	korisnici := repository.NewUserRepository(baza, rec)
+	auth := service.NewAuthService(korisnici, repository.NewSessionRepository(baza))
+	s, err := NewServer("", auth, service.NewUserService(korisnici, auth, service.NewSSEBroker()), nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, SupportContact{}, nil, nil, nil, rec, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := novaRijekaSKvarom(t)
+	if s.prognozeH.sitoIzvoza() != nil {
+		t.Fatal("ruta izvoza ima sito prije nego što ga je poslužitelj dobio")
+	}
+	s.SetSitoIzvoza(r.sito)
+	if s.prognozeH.sitoIzvoza() != r.sito {
+		t.Error("ruta izvoza nije dobila sito izvoza")
+	}
+}
+
+// Ručno se razdvaja kao u lancu (nalaz pregleda #1120): uz procjenu
+// izmjereni protok ostaje, bez vodostaja, a protok iz naše krivulje ne;
+// preračunato ručno ne ostaje nigdje, a automatsko i pouzdano ručno
+// ostaju kakva jesu. Brojevi su izmišljeni.
+func TestRucnoZaRacunKaoLanac(t *testing.T) {
+	cm, q := 300, 75.0
+	rucno := func(kvaliteta, vrsta, metoda, biljeska string) models.Reading {
+		return models.Reading{Source: models.ReadingSourceManual, LevelCm: &cm, FlowM3s: &q, Quality: kvaliteta,
+			VrstaBiljeske: vrsta, FlowMethod: metoda, FlowNote: biljeska}
+	}
+	ostaju, samoProtok := rucnoZaRacun([]models.Reading{
+		{Source: models.ReadingSourceImport, LevelCm: &cm, Quality: models.QualityUncertain},
+		rucno("", "", "", ""),
+		rucno("", models.BiljeskaProcjena, models.FlowMethodADCP, ""),
+		rucno("", models.BiljeskaIznad, models.FlowMethodKrivulja, models.BiljeskaNaseKrivulje),
+		rucno(models.QualityReconstructed, "", models.FlowMethodADCP, ""),
+	})
+	if len(ostaju) != 2 || ostaju[0].Source != models.ReadingSourceImport || ostaju[1].VrstaBiljeske != "" {
+		t.Errorf("ostaju %+v; želim automatsko i pouzdano ručno", ostaju)
+	}
+	if len(samoProtok) != 1 || samoProtok[0].LevelCm != nil || samoProtok[0].FlowMethod != models.FlowMethodADCP {
+		t.Errorf("samo protok %+v; želim izmjereni protok uz procjenu, bez vodostaja", samoProtok)
 	}
 }
