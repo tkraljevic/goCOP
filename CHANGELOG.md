@@ -4,6 +4,68 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.91-alfa — 20. 12. 2026.
+
+Označena kriva vrijednost više ne ulazi u račun. Operater može označiti
+kvar mjernog uređaja, a sati pod oznakom ne ulaze u prognozu, u arhivu ni
+u učenje modela. Ručno očitanje s procjenom ili nepouzdanim brojem više ne
+ulazi u prognozu ni u arhivu i ne diže stadij obrane.
+
+Baza programa dobiva tablicu za oznake kvara. Oznaka putuje razmjenom.
+Računalo na 0.0.90 je čuva, a primijeni je tek kad se nadogradi. Dotad mu
+pločica razmjene piše koliko zapisa čeka nadogradnju. Prvo nadogradi
+računalo koje izdaje prognozu, a ostala isti dan, jer 0.0.90 i dalje
+ispravlja mjerni uređaj i po nepouzdanom ručnom očitanju. Dan poslije
+nadogradnje jednom pokreni „Pripremi model” na računalu koje izdaje
+prognozu, da nauči nove rezerve za Tikveš i Komárom. Ako ga ne pokreneš,
+to napravi tjedna priprema.
+
+- **Oznaka kvara mjernog uređaja.** Na stranici letve je gumb „Označi
+  kvar uređaja”. Sati pod oznakom prognoza ne uzima, a prepoznavanje
+  kvara iz njih više ne uči koliko letva smije mirovati. Oznaku vide sva
+  računala i piše tko ju je stavio.
+- **Kvar u arhivi.** Sati pod oznakom i kvar koji je potvrdila susjedna
+  letva svake se noći izdvajaju iz arhive, pa prognoza iz njih ne uči.
+  Ispravan drugi uređaj iste letve ostaje. Stranica letve piše koliko je
+  sati izdvojeno i zašto.
+- **Ručna očitanja u računu.** Procjena, nepouzdano očitanje, voda preko
+  letve, letva na suhom te sumnjivo i preračunato ručno očitanje više ne
+  ulaze u prognozu, u arhivu, u najviši i najniži vodostaj letve ni u
+  ispravak mjernog uređaja. Vide se uz sivu značku.
+- **Stadij obrane.** Procjena i nepouzdano ručno očitanje više ne dižu
+  stadij ni događaj, ni na Naslovnoj ni u aktu. Voda preko letve diže
+  stadij i događaj, uz natpis „voda preko letve”, ali ni ona ne ulazi u
+  prognozu.
+- **Ručna očitanja u arhivi.** Ulaze u arhivu svake noći, ne tek kad ih
+  administrator uloži. Ručno očitanje koje je obrisano ili je poslije
+  dobilo bilješku procjene iduće noći izlazi iz arhive. Ono što je
+  administrator uložio prije ovog izdanja ostaje u arhivi do 0.0.92.
+- **Izmjena očitanja.** Obrazac je pri izmjeni gubio odabir „Što ovo
+  očitanje jest”. Sad ga sprema. Nepouzdano ručno očitanje više ne
+  postavlja ispravak mjernog uređaja.
+- **Čekanje na ručno očitanje.** Prognoza ne uzima vrijednosti mjernog
+  uređaja dok ispravak po ručnom očitanju nije potvrđen: poslije
+  dokazanog ispada, kad zadnje ručno očitanje pokaže novu razliku prema
+  uređaju i kad se razlikuju više od 150 cm. Zašto letva čeka, piše na
+  stranici letve i u popisu Očitanja.
+- **Ispravak poslije ispada.** Kad uređaj poslije ispada proradi s
+  drukčijom razlikom prema letvi, novi ispravak vrijedi od kraja ispada,
+  najviše deset dana unatrag.
+- **Rezerve prognoze.** Dnevni model bez Botova računa Dravu od Terezinog
+  Polja do Osijeka s Donjom Dubravom, a bez Osijeka Aljmaš, Vukovar i
+  Ilok s Belišćem. Satni lanac bez Osijeka računa Tikveš iz Batine i
+  Belišća, a Komárom bez Wildungsmauera iz Nagybajcsa.
+- **Napomene prognoze.** Uz letvu u kvaru piše „mjerni uređaj je u kvaru
+  od …”, a sat je svugdje u istom obliku, npr. „15. 12. u 15 h”.
+- **O prognozi.** Djelatnici mogu preuzeti R skriptu koja iz izdanja.csv
+  računa koliko je prognoza točna po dosegu i koliko je promašila vrh
+  vala. U izdanja.csv sati u kvaru te sumnjiva i rekonstruirana očitanja
+  više nemaju izmjerenu vrijednost.
+- **Gašenje programa.** Web pri gašenju prvo prestane primati zahtjeve, a
+  započeti imaju pet sekundi da završe.
+- **Pomoć.** Opisuje oznaku kvara, čekanje na ručno očitanje, ručna
+  očitanja u arhivi i preuzimanje podataka.
+
 ## 0.0.90-alfa — 18. 12. 2026.
 
 Kad je mjerni uređaj na Botovu u kvaru, dnevni model Drave više ne
