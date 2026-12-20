@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -40,6 +42,51 @@ func TestTrakaPodrucja(t *testing.T) {
 	tr = trakaPodrucja(16, "B", map[string]models.StanjeObrane{"B.16.2": stanje(models.PhaseRegular, davno), "B.34.1": stanje(models.PhasePrep, jutros)}, dionice)
 	if tr.Tekst != "BP 16: redovna obrana od 30. 10." || tr.Razred != "regular" {
 		t.Errorf("obrana u vlastitom području: %+v", tr)
+	}
+}
+
+// Vodočuvar s dužnošću u dva područja vidi stanje oba, najviši stadij
+// prvi, a „Nazovi” počinje rukovoditeljem tog područja. Prije je Naslovna
+// gledala samo prvu dužnost, pa pripremno stanje na BP 34 nije pisalo
+// nigdje (proba pripremnog stanja, 20. 12. 2026.).
+func TestNaslovnaVodocuvaraUDvaPodrucja(t *testing.T) {
+	jutros := time.Now().In(models.Zagreb).Truncate(time.Hour)
+	u := jutros.Format("15:04")
+	dionice := []models.Section{{Code: "B.15.1", AreaID: 15}, {Code: "B.16.1", AreaID: 16}, {Code: "B.34.1", AreaID: 34}}
+	stanje := func(f models.DefensePhase) models.StanjeObrane {
+		return models.StanjeObrane{Aktivni: []models.AktivniStadij{{Stupanj: f, Od: jutros}}}
+	}
+	stanja := map[string]models.StanjeObrane{"B.34.1": stanje(models.PhasePrep), "B.16.1": stanje(models.PhasePrep)}
+	h := &DashboardHandler{}
+	h.izvori.StanjaSektora = func(context.Context, string) (map[string]models.StanjeObrane, []models.Section, error) {
+		return stanja, dionice, nil
+	}
+	duznost := func(r models.Role, area int) models.Duty {
+		return models.Duty{Role: r, IsActive: true, SectorID: nizNaslovne("B"), AreaID: brojNaslovne(area)}
+	}
+	h.izvori.Osobe = func(_ string, area int, uloga models.Role) ([]models.User, error) {
+		if uloga != models.RoleAreaLeader {
+			return nil, nil
+		}
+		return []models.User{{ID: uuid.New(), FullName: "Rukovoditelj " + strconv.Itoa(area), Duties: []models.Duty{duznost(uloga, area)}}}, nil
+	}
+	vod := &models.User{Duties: []models.Duty{duznost(models.RoleWaterGuard, 15), duznost(models.RoleWaterGuard, 34)}}
+	naslovna := func() *DashboardViewData {
+		data := &DashboardViewData{CurrentUser: vod}
+		h.naslovnaVodocuvara(httptest.NewRequest(http.MethodGet, "/", nil), data, time.Now())
+		return data
+	}
+	data := naslovna()
+	if zeli := "BP 34: pripremno stanje od " + u + " · BP 15: preventivna obrana"; data.Traka == nil || data.Traka.Tekst != zeli || data.Traka.Razred != models.PhasePrep.PillClass() {
+		t.Errorf("traka = %+v, želim %q", data.Traka, zeli)
+	}
+	if len(data.Nazovi) != 2 || data.Nazovi[0].Funkcija != "rukovoditelj BP 34" || data.Nazovi[1].Funkcija != "rukovoditelj BP 15" {
+		t.Errorf("Nazovi = %+v", data.Nazovi)
+	}
+	stanja["B.34.1"], stanja["B.16.1"] = stanje(models.PhaseRegular), stanje(models.PhaseEmergency)
+	zeli := "BP 34: redovna obrana od " + u + " · BP 15: preventivna obrana · Sektor B: " + strings.ToLower(models.PhaseEmergency.Label()) + " na BP 16 od " + u
+	if data = naslovna(); data.Traka.Tekst != zeli || data.Traka.Razred != models.PhaseRegular.PillClass() {
+		t.Errorf("traka = %+v, želim %q", data.Traka, zeli)
 	}
 }
 
@@ -220,7 +267,7 @@ func TestDezurniUIzboruZaPoziv(t *testing.T) {
 	vod := models.Duty{Role: models.RoleWaterGuard, SectorID: nizNaslovne("B"), AreaID: brojNaslovne(16)}
 	od := time.Now()
 	stanja := []service.StanjeObrane{{Sektor: "B", Stadij: models.PhaseEmergency, Dnevnik: &models.Journal{DezurniID: dezurni.String(), DezurniOd: &od}}}
-	if h.osobeZaPoziv(vod, stanja, time.Now()) != nil {
+	if h.osobeZaPoziv([]models.Duty{vod}, stanja, time.Now()) != nil {
 		t.Error("izbor bez imenika nije prazan")
 	}
 	h.izvori.Osobe = func(sektor string, area int, uloga models.Role) ([]models.User, error) {
@@ -229,12 +276,12 @@ func TestDezurniUIzboruZaPoziv(t *testing.T) {
 		}
 		return nil, nil
 	}
-	o := h.osobeZaPoziv(vod, stanja, time.Now())
+	o := h.osobeZaPoziv([]models.Duty{vod}, stanja, time.Now())
 	if len(o) != 1 || o[0].Ime != "Dora Proba" || o[0].Funkcija != "dežurni u COP-u, Sektor B" {
 		t.Errorf("dežurni u izvanrednoj obrani: %+v", o)
 	}
 	stanja[0].Stadij = models.PhaseNormal
-	if o := h.osobeZaPoziv(vod, stanja, time.Now()); len(o) != 0 {
+	if o := h.osobeZaPoziv([]models.Duty{vod}, stanja, time.Now()); len(o) != 0 {
 		t.Errorf("dežurni u preventivnoj obrani: %+v", o)
 	}
 	if h.dezurni("B", "nepoznat") != nil {
