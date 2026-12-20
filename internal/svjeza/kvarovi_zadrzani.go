@@ -43,10 +43,9 @@ func (u *Ulagac) zadrzaniPreneseni(letva string, zivi, stari, novi []arhiva.Kvar
 }
 
 // prenesenRedak javlja je li redak preneseni redak letve: dojava koja nije
-// živa, s rasponom i razlogom koji program piše.
+// živa, s rasponom i razlogom koji program piše (razlogPrograma).
 func prenesenRedak(k arhiva.KvarPrograma, letva string) bool {
-	return k.Letva == letva && !ziv(k.Izvor) && k.Najmanje != nil &&
-		(k.Razlog == arhiva.RazlogOznaka || k.Razlog == arhiva.RazlogSusjed)
+	return k.Letva == letva && !ziv(k.Izvor) && k.Najmanje != nil && razlogPrograma(k.Razlog)
 }
 
 // uOznaci javlja pokriva li trenutak kad redak živog izvora od kojeg je

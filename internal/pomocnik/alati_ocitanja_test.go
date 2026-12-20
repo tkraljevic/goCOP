@@ -285,7 +285,7 @@ func TestGetReadings(t *testing.T) {
 	}
 	rucno, tele := r.Readings[0], r.Readings[1]
 	if rucno.Source != IzvorRucno || *rucno.LevelCm != 420 || rucno.Threshold != pragStadija(models.PhaseRegular) || rucno.Observer != "vodočuvar" ||
-		rucno.Note != "voda mutna" || rucno.NoteKind != models.NazivVrsteBiljeske(models.BiljeskaProcjena) || rucno.Quality != "izmjereno" ||
+		rucno.Note != "voda mutna" || rucno.NoteKind != models.NazivVrsteBiljeske(models.BiljeskaDogadaj) || rucno.Quality != "izmjereno" ||
 		*rucno.FlowM3s != 12.5 || !strings.Contains(rucno.FlowHow, "krilo") || rucno.At.Location() != models.Zagreb || rucno.At.Hour() != 7 ||
 		rucno.Ice != "ledohod, 30 % površine" {
 		t.Errorf("ručno %+v", rucno)

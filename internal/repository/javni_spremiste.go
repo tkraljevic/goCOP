@@ -165,7 +165,8 @@ func (s *JavniSpremiste) OdbaceniSati(ctx context.Context, stationID string, od,
 }
 
 // ZabiljeziPreuzimanje bilježi uspješno preuzimanje letve na ovom računalu
-// i briše ona starija od tri tjedna. Lokalno: ne ide u knjigu.
+// i briše ona starija od models.DrziPreuzimanjaDana dana. Lokalno: ne ide u
+// knjigu.
 func (s *JavniSpremiste) ZabiljeziPreuzimanje(ctx context.Context, stationID string, p models.Preuzimanje) error {
 	var zadnje any
 	if !p.Zadnje.IsZero() {
@@ -175,7 +176,7 @@ func (s *JavniSpremiste) ZabiljeziPreuzimanje(ctx context.Context, stationID str
 		stationID, p.Kad.UTC(), zadnje); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `DELETE FROM preuzimanja_letve WHERE letva = ? AND kad < ?`, stationID, p.Kad.Add(-21*24*time.Hour).UTC())
+	_, err := s.db.ExecContext(ctx, `DELETE FROM preuzimanja_letve WHERE letva = ? AND kad < ?`, stationID, p.Kad.AddDate(0, 0, -models.DrziPreuzimanjaDana).UTC())
 	return err
 }
 

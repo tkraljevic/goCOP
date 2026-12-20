@@ -96,12 +96,13 @@ const (
 	pragoviBezOcitanj = "Letva nema očitanja s vodostajem."
 )
 
-// sVodostajem su očitanja s vodostajem, redom kako su došla (najnovije
-// prvo)
+// sVodostajem su očitanja s vodostajem koji ide u račun, redom kako su
+// došla (najnovije prvo). Procjena ili nepouzdano očitanje ostaje u popisu
+// očitanja, ali ne ulazi u sažetak ni u trend.
 func sVodostajem(ocitanja []models.Reading) []models.Reading {
 	out := make([]models.Reading, 0, len(ocitanja))
 	for _, rd := range ocitanja {
-		if rd.LevelCm != nil {
+		if rd.VodostajURacunu() {
 			out = append(out, rd)
 		}
 	}

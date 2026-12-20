@@ -41,11 +41,11 @@ func TestSitoIzvozaCekaUcenjeLetve(t *testing.T) {
 		rs = append(rs, models.Reading{MeasuredAt: pocetak.Add(time.Duration(h) * time.Hour), LevelCm: &cm, Source: models.ReadingSourceImport})
 	}
 	kvar := pocetak.Add(54 * time.Hour)
-	stranica, err := sitoPrognoze(put, nil, plato.Novi(baza, nil, nil, nil)).ProsijOcitanja(context.Background(), "brod", rs)
+	stranica, err := sitoPrognoze(put, nil, plato.Novi(baza, nil, nil, nil), nil).ProsijOcitanja(context.Background(), "brod", rs)
 	if err != nil || stranica.UKvaru(kvar) {
 		t.Fatalf("sito stranice prije učenja: u kvaru %v (%v); provjera ne bi ništa dokazala", stranica.UKvaru(kvar), err)
 	}
-	izvoz, err := sitoIzvoza(put, nil, plato.Novi(baza, nil, nil, nil)).ProsijOcitanja(context.Background(), "brod", rs)
+	izvoz, err := sitoIzvoza(put, nil, plato.Novi(baza, nil, nil, nil), nil).ProsijOcitanja(context.Background(), "brod", rs)
 	if err != nil || !izvoz.UKvaru(kvar) || izvoz.UKvaru(pocetak.Add(30*time.Hour)) {
 		t.Errorf("sito izvoza prije učenja: sat kvara %v, miran sat %v (%v)", izvoz.UKvaru(kvar), izvoz.UKvaru(pocetak.Add(30*time.Hour)), err)
 	}

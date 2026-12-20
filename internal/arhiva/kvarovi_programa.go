@@ -21,7 +21,8 @@ import (
 // gradnje, a gradnja ga čita uz ručni popis (citajKvarove), istim pravilima.
 // Zato i vremena stoje kao u ručnom popisu: na minutu, u satu izvora.
 
-// Razlozi retka u popisu programa.
+// Razlozi retka u popisu programa. Uz njih su i razlozi čekanja ručnog
+// očitanja: imena stanja models.StanjeCekanja (models.JeCekanje).
 const (
 	RazlogOznaka = "oznaka" // ručna oznaka kvara mjernog uređaja
 	RazlogSusjed = "susjed" // kvar koji je potvrdila susjedna letva

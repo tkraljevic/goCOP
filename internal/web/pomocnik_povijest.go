@@ -105,7 +105,8 @@ func zadnjeIzArhive(ctx context.Context, a *repository.ArhivaRepository, st mode
 	return nil
 }
 
-// zadnjeOcitanje je najnovije očitanje letve s vodostajem
+// zadnjeOcitanje je najnovije očitanje letve s vodostajem koji ide u račun
+// (procjena ili nepouzdano se preskače)
 func zadnjeOcitanje(ctx context.Context, h *StationsHandler, st models.Station) *pomocnik.VrijednostLetve {
 	if h.readingService == nil {
 		return nil
@@ -115,7 +116,7 @@ func zadnjeOcitanje(ctx context.Context, h *StationsHandler, st models.Station) 
 		return nil
 	}
 	for _, rd := range ocitanja {
-		if rd.LevelCm != nil {
+		if rd.VodostajZaStadij() {
 			return &pomocnik.VrijednostLetve{Cm: float64(*rd.LevelCm), Kad: rd.MeasuredAt, Izvor: "očitanja"}
 		}
 	}

@@ -43,6 +43,9 @@ func glavniDio(k Kvar) string {
 	if k.Oznaka != nil {
 		return oznakaDio(k)
 	}
+	if k.CekaRucno != "" {
+		return cekanjeDio(k)
+	}
 	k.Od = k.Pocetak()
 	odKad, vec := "od "+satHR(k.Od), "već "+satiHR(k.Sati())
 	if k.BaremOd {
@@ -52,6 +55,18 @@ func glavniDio(k Kvar) string {
 		return zaglavljenDio(k, odKad, vec)
 	}
 	return odskokDio(k, odKad, vec)
+}
+
+// cekanjeDio kaže zašto vrijednosti uređaja čekaju ručno očitanje
+// (Odluke (19. 12. 2026.)).
+func cekanjeDio(k Kvar) string {
+	switch k.CekaRucno {
+	case models.NakonIspada:
+		return "mjerni uređaj opet javlja od " + satHR(k.Od) + ", poslije ispada, a ispravak od prije ispada čeka potvrdu ručnim očitanjem"
+	case models.CekaDrugoRucno:
+		return "od " + satHR(k.Od) + " razlika prema ručnom očitanju čeka potvrdu drugim ručnim očitanjem"
+	}
+	return "od " + satHR(k.Od) + " ručno očitanje i mjerni uređaj razlikuju se za više od " + strconv.Itoa(models.NajveciIspravak) + " cm"
 }
 
 // oznakaDio kaže od kada do kada je uređaj u kvaru po oznaci operatera
