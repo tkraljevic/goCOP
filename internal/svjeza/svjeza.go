@@ -339,7 +339,7 @@ func (u *Ulagac) uloziLetve(stablo map[string]string, kraj, sada time.Time, iz *
 		}
 	}
 	u.uloziSamoRucne(stablo, letve, obradjene(iz), kraj, sada, iz, ostaci)
-	if err := u.popisiKvarove(sada, iz.Letve, iz); err != nil {
+	if err := u.popisiKvarove(sada, iz.Letve, iz, ostaci); err != nil {
 		*ostaci = errors.Join(*ostaci, fmt.Errorf("popis kvarova programa: %w", err))
 	}
 	return nil

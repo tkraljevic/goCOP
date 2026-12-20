@@ -2179,6 +2179,69 @@ type spojena struct {
 	tocnost float64
 }
 
+// izvedeniSrednjaci upišu u dnevni spoj srednjak svakog dana sa satnim
+// vrijednostima (zbroj za veličine koje se zbrajaju), kad je bolji od onoga
+// što dan već ima. Nepotpun dan srednjaka nema.
+func izvedeniSrednjaci(satni, dnevni map[int64]spojena, velicina string) {
+	zbroj := map[int64]float64{}
+	broj := map[int64]int{}
+	najgora := map[int64]float64{}
+	izvorDana := map[int64]string{}
+	// Sati se zbrajaju poredani po vremenu, da isti ulaz uvijek da isti
+	// srednjak do zadnje znamenke; izvor dana je izvor zadnjeg sata.
+	for _, kad := range slices.Sorted(maps.Keys(satni)) {
+		s := satni[kad]
+		d := kad - kad%86400
+		zbroj[d] += s.v
+		broj[d]++
+		najgora[d] = max(najgora[d], s.tocnost)
+		izvorDana[d] = s.izvor
+	}
+	for d, n := range broj {
+		v, vrsta, ima := srednjakDana(zbroj[d], n, velicina)
+		if !ima {
+			continue
+		}
+		t := najgora[d]
+		if prije, ima := dnevni[d]; ima && prije.tocnost <= t {
+			continue
+		}
+		dnevni[d] = spojena{v: v, izvor: izvorDana[d], vrsta: vrsta, tocnost: t}
+	}
+}
+
+// srednjakDana je vrijednost dana iz zbroja n satnih vrijednosti: srednjak,
+// a za veličine koje se zbrajaju zbroj. Nepotpun dan (manje od 20 sati) ne
+// daje srednjak; oborina i snijeg se po danu zbrajaju, a zbroj nepotpunog
+// dana bio bi premalen, pa mora biti svih 24 sata.
+func srednjakDana(zbroj float64, n int, velicina string) (v float64, vrsta string, ima bool) {
+	switch {
+	case zbrajaSe(velicina):
+		return zbroj, "zbroj", n >= 24
+	case n < 20:
+		return 0, "", false
+	}
+	return zbroj / float64(n), "srednjak", true
+}
+
+// jutarnjeRucno javlja je li niz jutarnje ručno očitanje, koje ne smije
+// pregaziti srednjak dana.
+func jutarnjeRucno(izvor, vrsta string) bool {
+	return izvor == izvorRucnog && vrsta == "jutarnji"
+}
+
+// dopuniBezSrednjaka upiše jutarnja ručna očitanja u dnevni spoj, samo za
+// dane bez srednjaka i kad su bolja od onoga što dan već ima (isto pravilo
+// kao uzmi, pa izjednačenje dobiva niz koji je u redu spajanja prije).
+func dopuniBezSrednjaka(dnevni, jutarnja map[int64]spojena) {
+	for d, r := range jutarnja {
+		if prije, ima := dnevni[d]; ima && (prije.vrsta == "srednjak" || prije.tocnost <= r.tocnost) {
+			continue
+		}
+		dnevni[d] = r
+	}
+}
+
 func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, tocnosti map[string]float64) (int, error) {
 	tocnost := func(izvor string) float64 {
 		if t, ok := tocnosti[izvor]; ok {
@@ -2255,49 +2318,25 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 			}
 		}
 	}
-	if len(satni) > 0 {
-		zbroj := map[int64]float64{}
-		broj := map[int64]int{}
-		najgora := map[int64]float64{}
-		izvorDana := map[int64]string{}
-		// Sati se zbrajaju poredani po vremenu, da isti ulaz uvijek da isti
-		// srednjak do zadnje znamenke; izvor dana je izvor zadnjeg sata.
-		for _, kad := range slices.Sorted(maps.Keys(satni)) {
-			s := satni[kad]
-			d := kad - kad%86400
-			zbroj[d] += s.v
-			broj[d]++
-			if s.tocnost > najgora[d] {
-				najgora[d] = s.tocnost
-			}
-			izvorDana[d] = s.izvor
-		}
-		for d, n := range broj {
-			if n < 20 { // nepotpun dan ne daje srednjak
-				continue
-			}
-			v, vrsta := zbroj[d]/float64(n), "srednjak"
-			if zbrajaSe(velicina) {
-				// oborina i snijeg se po danu zbrajaju, a zbroj nepotpunog dana
-				// bio bi premalen, pa mora biti svih 24 sata
-				if n < 24 {
-					continue
-				}
-				v, vrsta = zbroj[d], "zbroj"
-			}
-			t := najgora[d]
-			if prije, ima := dnevni[d]; ima && prije.tocnost <= t {
-				continue
-			}
-			dnevni[d] = spojena{v: v, izvor: izvorDana[d], vrsta: vrsta, tocnost: t}
-		}
-	}
+	izvedeniSrednjaci(satni, dnevni, velicina)
+	// Jutarnje ručno očitanje je jedno očitanje u danu: ulazi samo za dan bez
+	// srednjaka, ovjerenog ili izvedenog iz satnog, iako ima najbolju
+	// točnost (revizija oznaka, 19. 12. 2026.). Prema ostalim dnevnim
+	// nizovima ulazi na svom mjestu u redu spajanja, kao i dosad.
 	for _, izvor := range redSpajanja {
 		for _, n := range nizovi {
 			if n.izvor == izvor && (n.vrsta == "jutarnji" || n.vrsta == "dnevni" || n.vrsta == "dvokratni") {
-				if err := uzmi(dnevni, n, n.vrsta, true); err != nil {
+				if !jutarnjeRucno(n.izvor, n.vrsta) {
+					if err := uzmi(dnevni, n, n.vrsta, true); err != nil {
+						return 0, err
+					}
+					continue
+				}
+				jutarnja := map[int64]spojena{}
+				if err := uzmi(jutarnja, n, n.vrsta, true); err != nil {
 					return 0, err
 				}
+				dopuniBezSrednjaka(dnevni, jutarnja)
 			}
 		}
 	}

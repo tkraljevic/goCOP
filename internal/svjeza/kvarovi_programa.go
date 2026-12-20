@@ -41,12 +41,14 @@ type KvarLetve struct {
 
 // popisiKvarove napiše popis kvarova programa iznova: ručne oznake iz baze
 // čvora, vrijednosti koje čekaju ručno očitanje, upisane kvarove koje je
-// potvrdila susjedna letva i nove kvarove letvi koje su sad uložene. Letva
-// kojoj se popis promijenio ide u iz.Kvarovi i gradi se iste noći; veliku
-// promjenu, pa i paket iste noći, dobije samo kad se promijenilo što je već
-// izdano, osim letve koja još nije izdana: ona je dobije uz svaku promjenu.
-// Kvar letve koji se ne da provjeriti ne zaustavlja ostale.
-func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod) error {
+// potvrdila susjedna letva, nove kvarove letvi koje su sad uložene i ručna
+// očitanja koja ne ulaze u račun (retciBiljeski). Letva kojoj se popis
+// promijenio ide u iz.Kvarovi i gradi se iste noći; veliku promjenu, pa i
+// paket iste noći, dobije samo kad se promijenilo što je već izdano, osim
+// letve koja još nije izdana: ona je dobije uz svaku promjenu. Kvar letve
+// koji se ne da provjeriti ne zaustavlja ostale. Nečitljiv popis upisanih
+// ručnih ide u ostatke samo jednom po ulaganju (javiPopisRucnih).
+func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod, ostaci *error) error {
 	stari, err := arhiva.CitajKvarovePrograma(u.Koren)
 	if err != nil {
 		return err // preko pokvarenog popisa se ne piše; gradnja na njemu ionako staje
@@ -58,8 +60,14 @@ func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod) error 
 	potvrdjeni, greske := u.retciPotvrdjenih(sada, letve, stari)
 	zivi := slices.Concat(novi, potvrdjeni)
 	preneseni, gr := u.preneseni(zivi, stari)
+	biljeske, grBiljeski := u.retciBiljeski(sada, stari)
+	if errors.Is(grBiljeski, errPopisRucnih) {
+		javiPopisRucnih(ostaci, grBiljeski)
+		grBiljeski = nil
+	}
 	ostali, grOstalih := retciBezRazloga(stari)
-	return errors.Join(grOznaka, greske, gr, grOstalih, u.zamijeniPopis(stari, slices.Concat(zivi, preneseni, ostali), iz))
+	return errors.Join(grOznaka, greske, gr, grBiljeski, grOstalih,
+		u.zamijeniPopis(stari, slices.Concat(zivi, preneseni, biljeske, ostali), iz))
 }
 
 // retciOznakaICekanja su retci ručnih oznaka i vrijednosti koje čekaju
@@ -77,20 +85,28 @@ func (u *Ulagac) retciOznakaICekanja(sada time.Time, stari []arhiva.KvarPrograma
 }
 
 // razlogPrograma javlja je li razlog retka jedan od onih koje program
-// piše sam: ručna oznaka, susjedna letva ili čekanje ručnog očitanja.
+// piše sam i prenosi na ostale dojave letve: ručna oznaka, susjedna letva
+// ili čekanje ručnog očitanja. Retke bilješki program isto piše sam
+// (retciBiljeski), ali ih ne prenosi, pa ovdje nisu.
 func razlogPrograma(razlog string) bool {
 	return razlog == arhiva.RazlogOznaka || razlog == arhiva.RazlogSusjed || models.JeCekanje(razlog)
 }
 
-// retciBezRazloga su retci popisa kojima razlog nije razlog programa
-// (razlogPrograma): redak bez devetog stupca ili s razlogom koji ovaj
+// piseProgram javlja piše li program redak s tim razlogom iznova svaki
+// put: razlog programa (razlogPrograma) ili bilješka.
+func piseProgram(razlog string) bool {
+	return razlogPrograma(razlog) || razlog == arhiva.RazlogBiljeska
+}
+
+// retciBezRazloga su retci popisa kojima razlog program ne piše sam
+// (piseProgram): redak bez devetog stupca ili s razlogom koji ovaj
 // program ne zna.
 // Program ih ne zna napisati iznova, pa ostaju kakvi jesu, da se njihovi
 // sati ne vrate tiho u arhivu, a greška u dnevniku kaže koliko ih je
 // (nalaz pregleda #1117).
 func retciBezRazloga(stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
 	out := slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool {
-		return razlogPrograma(k.Razlog)
+		return piseProgram(k.Razlog)
 	})
 	if len(out) == 0 {
 		return nil, nil
