@@ -72,3 +72,22 @@ func TestVelicinaModela(t *testing.T) {
 		}
 	}
 }
+
+// Ulazi su kopija: izmjena popisa koji vrati UlogeLetava ne dira račune
+// modela.
+func TestUlogeLetavaKopijaUlaza(t *testing.T) {
+	for l, u := range UlogeLetava() {
+		if len(u.Ulazi) == 0 {
+			continue
+		}
+		prije := slices.Clone(u.Ulazi)
+		u.Ulazi[0] = "izmijenjeno"
+		poslije := slices.Clone(UlogeLetava()[l].Ulazi) // kopija prije vraćanja izmjene
+		u.Ulazi[0] = prije[0]
+		if !slices.Equal(poslije, prije) {
+			t.Fatalf("izmjena ulaza letve %s promijenila je račun modela: %v", l, poslije)
+		}
+		return
+	}
+	t.Fatal("nijedna letva nema ulaza")
+}

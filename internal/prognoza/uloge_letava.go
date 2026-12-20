@@ -82,7 +82,7 @@ func (u *ulogeLetava) dodaj(uloga string, letve ...string) {
 func (u *ulogeLetava) racun(cilj, ulaz string, r Racun) {
 	u.dodaj(cilj, r.Letva)
 	u.dodaj(ulaz, r.Ulazi...)
-	u.ulazi[sifraLetve(r.Letva)] = r.Ulazi
+	u.ulazi[sifraLetve(r.Letva)] = slices.Clone(r.Ulazi) // kopija: izmjena ne smije dirati račun modela
 }
 
 // lanac: računi satnog lanca, odvojeni računi i rezerve.
