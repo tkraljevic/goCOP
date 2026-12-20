@@ -272,6 +272,9 @@ je odvojena od prava upisa. Globalni administrator za svaku ulogu može
 promijeniti što ona vidi (Administracija → Moduli i ovlasti), a iznimku za
 jednu osobu upisuje na njezinoj stranici. Prava upisa time se ne mijenjaju.
 
+Uloga koju računalo ne poznaje, jer ju je poslalo računalo s novijim
+programom, vidi što i Gost i ne upisuje ništa, dok se računalo ne nadogradi.
+
 Akte, događanja, dnevnike i tuđe listove vodočuvara otvara samo tko vidi
 Dokumente. Vodočuvar svoj dnevnik vodi i bez njih, osim kad mu je
 globalni administrator Dokumente sakrio na njegovoj stranici.

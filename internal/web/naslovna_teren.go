@@ -24,68 +24,169 @@ const (
 	kMojeLetve  = "moje-letve"
 )
 
-// terenskaDuznost je valjana dužnost vodočuvara osobe; nil kad je nema
-func terenskaDuznost(u *models.User, sad time.Time) *models.Duty {
+// terenskaDuznosti su valjane dužnosti vodočuvara osobe, redom kako su
+// upisane; vodočuvar može čuvati dionice u više branjenih područja
+func terenskaDuznosti(u *models.User, sad time.Time) []models.Duty {
+	var out []models.Duty
 	for _, d := range models.VazecaZaduzenja(u.Duties, sad) {
 		if d.Role == models.RoleWaterGuard && d.AreaID != nil && d.SectorID != nil {
-			return &d
+			out = append(out, d)
 		}
+	}
+	return out
+}
+
+// terenskaDuznost je prva valjana dužnost vodočuvara osobe; nil kad je nema
+func terenskaDuznost(u *models.User, sad time.Time) *models.Duty {
+	if ds := terenskaDuznosti(u, sad); len(ds) > 0 {
+		return &ds[0]
 	}
 	return nil
 }
 
-// naslovnaVodocuvara puni traku, gumbe i osobe za poziv vodočuvara
+// naslovnaVodocuvara puni traku, gumbe i osobe za poziv vodočuvara. Traka
+// i izbor „Nazovi” idu po svim njegovim područjima, najviši stadij prvi.
 func (h *DashboardHandler) naslovnaVodocuvara(r *http.Request, data *DashboardViewData, sad time.Time) {
-	d := terenskaDuznost(data.CurrentUser, sad)
-	if d == nil {
+	ds := terenskaDuznosti(data.CurrentUser, sad)
+	if len(ds) == 0 {
 		return
 	}
 	data.Teren = true
 	data.Akcije = []GumbNaslovne{{Tekst: "Nova prijava", URL: "/prijave/nova", Glavni: true}}
-	data.Traka = h.trakaZaPodrucje(r.Context(), *d.AreaID, *d.SectorID)
-	data.Nazovi = h.osobeZaPoziv(*d, data.Stanja, sad)
+	var poredak []int
+	data.Traka, poredak = h.trakaVodocuvara(r.Context(), ds)
+	data.Nazovi = h.osobeZaPoziv(poRedu(ds, poredak), data.Stanja, sad)
 }
 
 // trakaZaPodrucje je traka stanja obrane područja iz akata; nil dok akti
 // nisu dostupni
 func (h *DashboardHandler) trakaZaPodrucje(ctx context.Context, area int, sektor string) *TrakaNaslovne {
+	t, _ := h.trakaVodocuvara(ctx, []models.Duty{{AreaID: &area, SectorID: &sektor}})
+	return t
+}
+
+// stanjaSektora su stanja i dionice jednog sektora i vlastita područja u njemu
+type stanjaSektora struct {
+	sektor   string
+	stanja   map[string]models.StanjeObrane
+	dionice  []models.Section
+	podrucja []int
+}
+
+// trakaVodocuvara je traka za sva područja dužnosti i redoslijed područja
+// na njoj; nil dok akti nisu dostupni
+func (h *DashboardHandler) trakaVodocuvara(ctx context.Context, ds []models.Duty) (*TrakaNaslovne, []int) {
 	if h.izvori.StanjaSektora == nil {
-		return nil
+		return nil, nil
 	}
-	stanja, dionice, err := h.izvori.StanjaSektora(ctx, sektor)
-	if err != nil {
-		return nil
+	var ss []stanjaSektora
+	vidjeno := map[int]bool{}
+	for _, d := range ds {
+		i := slices.IndexFunc(ss, func(s stanjaSektora) bool { return s.sektor == *d.SectorID })
+		if i < 0 {
+			stanja, dionice, err := h.izvori.StanjaSektora(ctx, *d.SectorID)
+			if err != nil {
+				return nil, nil
+			}
+			ss, i = append(ss, stanjaSektora{sektor: *d.SectorID, stanja: stanja, dionice: dionice}), len(ss)
+		}
+		if !vidjeno[*d.AreaID] {
+			vidjeno[*d.AreaID] = true
+			ss[i].podrucja = append(ss[i].podrucja, *d.AreaID)
+		}
 	}
-	return trakaPodrucja(area, sektor, stanja, dionice)
+	return trakaSektora(ss)
 }
 
 // trakaPodrucja: „BP 16: preventivna obrana · Sektor B: pripremno stanje na
 // BP 34 od 06:15”. Traka ima boju faze vlastitog područja; o ostatku
 // sektora piše samo najviši stupanj (Odluke (31. 10. 2026.)).
 func trakaPodrucja(area int, sektor string, stanja map[string]models.StanjeObrane, dionice []models.Section) *TrakaNaslovne {
-	vlastito := fazaPodrucja(area, stanja, dionice)
-	drugo, drugoBP := najvisaFazaDrugdje(area, stanja, dionice)
-	t := &TrakaNaslovne{Tekst: fmt.Sprintf("BP %d: preventivna obrana", area)}
-	if vlastito.Stupanj.InForce() {
-		t.Tekst = fmt.Sprintf("BP %d: %s od %s", area, strings.ToLower(vlastito.Stupanj.Label()), odKadFaze(vlastito.Od))
-		t.Razred = vlastito.Stupanj.PillClass()
-	}
-	if drugo.Stupanj.Severity() > vlastito.Stupanj.Severity() {
-		t.Tekst += fmt.Sprintf(" · Sektor %s: %s na BP %d od %s", sektor, strings.ToLower(drugo.Stupanj.Label()), drugoBP, odKadFaze(drugo.Od))
-	}
+	t, _ := trakaSektora([]stanjaSektora{{sektor: sektor, stanja: stanja, dionice: dionice, podrucja: []int{area}}})
 	return t
+}
+
+// fazaNaTraci je najviši stupanj jednog vlastitog područja
+type fazaNaTraci struct {
+	area int
+	faza models.AktivniStadij
+}
+
+// trakaSektora: svako vlastito područje kao u traci jednog područja,
+// najviši stupanj prvi, a boja je njegova. Ostatak sektora dolazi na kraj
+// kad je ondje viši stupanj nego na vlastitim područjima tog sektora.
+// Vraća i područja redom kojim su na traci.
+func trakaSektora(ss []stanjaSektora) (*TrakaNaslovne, []int) {
+	vlastito := map[int]bool{}
+	var faze []fazaNaTraci
+	for _, s := range ss {
+		for _, a := range s.podrucja {
+			vlastito[a] = true
+			faze = append(faze, fazaNaTraci{a, fazaPodrucja(a, s.stanja, s.dionice)})
+		}
+	}
+	slices.SortStableFunc(faze, func(a, b fazaNaTraci) int { return b.faza.Stupanj.Severity() - a.faza.Stupanj.Severity() })
+	t := &TrakaNaslovne{}
+	dijelovi, poredak := make([]string, 0, len(faze)+len(ss)), make([]int, 0, len(faze))
+	for _, f := range faze {
+		dijelovi, poredak = append(dijelovi, tekstPodrucja(f)), append(poredak, f.area)
+	}
+	if len(faze) > 0 && faze[0].faza.Stupanj.InForce() {
+		t.Razred = faze[0].faza.Stupanj.PillClass()
+	}
+	for _, s := range ss {
+		najvisaVlastita := 0
+		for _, f := range faze {
+			if slices.Contains(s.podrucja, f.area) {
+				najvisaVlastita = max(najvisaVlastita, f.faza.Stupanj.Severity())
+			}
+		}
+		if drugo, drugoBP := najvisaFazaIzvan(vlastito, s.stanja, s.dionice); drugo.Stupanj.Severity() > najvisaVlastita {
+			dijelovi = append(dijelovi, fmt.Sprintf("Sektor %s: %s na BP %d od %s", s.sektor, strings.ToLower(drugo.Stupanj.Label()), drugoBP, odKadFaze(drugo.Od)))
+		}
+	}
+	t.Tekst = strings.Join(dijelovi, " · ")
+	return t, poredak
+}
+
+// tekstPodrucja: „BP 16: redovna obrana od 06:15” ili „BP 16: preventivna obrana”
+func tekstPodrucja(f fazaNaTraci) string {
+	if f.faza.Stupanj.InForce() {
+		return fmt.Sprintf("BP %d: %s od %s", f.area, strings.ToLower(f.faza.Stupanj.Label()), odKadFaze(f.faza.Od))
+	}
+	return fmt.Sprintf("BP %d: preventivna obrana", f.area)
 }
 
 // najvisaFazaDrugdje je najviši stupanj obrane na dionicama sektora izvan
 // područja i područje na kojem je
 func najvisaFazaDrugdje(area int, stanja map[string]models.StanjeObrane, dionice []models.Section) (models.AktivniStadij, int) {
+	return najvisaFazaIzvan(map[int]bool{area: true}, stanja, dionice)
+}
+
+// najvisaFazaIzvan je najviši stupanj obrane na dionicama sektora izvan
+// vlastitih područja i područje na kojem je
+func najvisaFazaIzvan(vlastito map[int]bool, stanja map[string]models.StanjeObrane, dionice []models.Section) (models.AktivniStadij, int) {
 	drugo, drugoBP := models.AktivniStadij{}, 0
 	for _, d := range dionice {
-		if v := stanja[d.Code].Vrh(); d.AreaID != area && v.Stupanj.Severity() > drugo.Stupanj.Severity() {
+		if v := stanja[d.Code].Vrh(); !vlastito[d.AreaID] && v.Stupanj.Severity() > drugo.Stupanj.Severity() {
 			drugo, drugoBP = v, d.AreaID
 		}
 	}
 	return drugo, drugoBP
+}
+
+// poRedu su dužnosti poredane po područjima kako su na traci; bez trake
+// ostaju kako su upisane
+func poRedu(ds []models.Duty, poredak []int) []models.Duty {
+	out := slices.Clone(ds)
+	mjesto := func(d models.Duty) int {
+		if i := slices.Index(poredak, *d.AreaID); i >= 0 {
+			return i
+		}
+		return len(poredak)
+	}
+	slices.SortStableFunc(out, func(a, b models.Duty) int { return mjesto(a) - mjesto(b) })
+	return out
 }
 
 // odKadFaze: „06:15” za danas, inače „30. 10.”
@@ -113,14 +214,25 @@ var funkcijePoziva = []struct {
 
 // osobeZaPoziv: dežurni samo dok dežurstvo stvarno traje, a uvijek
 // rukovoditelji područja i dionica vodočuvara i voditelj COP-a (Odluke
-// (1. 11. 2026.))
-func (h *DashboardHandler) osobeZaPoziv(d models.Duty, stanja []service.StanjeObrane, sad time.Time) []OsobaZaPoziv {
+// (1. 11. 2026.)). Za vodočuvara u više područja prvo dežurni svakog
+// sektora, pa rukovoditelji redom po dužnostima; svaka osoba jednom.
+func (h *DashboardHandler) osobeZaPoziv(ds []models.Duty, stanja []service.StanjeObrane, sad time.Time) []OsobaZaPoziv {
 	if h.izvori.Osobe == nil {
 		return nil
 	}
 	vidjen := map[string]bool{}
-	out := h.dezurniUIzboru(*d.SectorID, stanja, sad, vidjen)
-	return append(out, h.rukovoditeljiUIzboru(d, sad, vidjen)...)
+	var out []OsobaZaPoziv
+	var sektori []string
+	for _, d := range ds {
+		if !slices.Contains(sektori, *d.SectorID) {
+			sektori = append(sektori, *d.SectorID)
+			out = append(out, h.dezurniUIzboru(*d.SectorID, stanja, sad, vidjen)...)
+		}
+	}
+	for _, d := range ds {
+		out = append(out, h.rukovoditeljiUIzboru(d, sad, vidjen)...)
+	}
+	return out
 }
 
 // dezurniUIzboru je dežurni sektora dok dežurstvo traje
