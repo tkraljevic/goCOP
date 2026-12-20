@@ -277,25 +277,37 @@ func (h *DashboardHandler) dezurni(sektor, id string) []OsobaZaPoziv {
 	return nil
 }
 
-// osobaZaPoziv je osoba s ulogom kao stavka izbora; rukovoditelj dionice
-// ulazi samo ako vodi dionicu vodočuvara
+// osobaZaPoziv je osoba s ulogom kao stavka izbora. Gleda se samo njezina
+// dužnost na području vodočuvara (voditelj COP-a na sektoru), pa uz ime
+// stoji dionica tog područja. Rukovoditelj dionice ulazi samo ako vodi
+// dionicu koju vodočuvar čuva; vodočuvar bez upisanih dionica čuva cijelo
+// područje (Odluke (1. 11. 2026.)).
 func osobaZaPoziv(o models.User, uloga models.Role, funkcija string, vod models.Duty, sad time.Time) (OsobaZaPoziv, bool) {
 	for _, d := range models.VazecaZaduzenja(o.Duties, sad) {
 		if d.Role != uloga {
 			continue
 		}
 		switch uloga {
+		case models.RoleCopLeader:
+			if d.SectorID == nil || *d.SectorID == *vod.SectorID {
+				return OsobaZaPoziv{Ime: o.FullName, Funkcija: fmt.Sprintf(funkcija, *vod.SectorID), Broj: brojZaPoziv(o)}, true
+			}
 		case models.RoleSectionLeader, models.RoleSectionDeputy:
-			if zajednicka := zajednickaDionica(d, vod); zajednicka != "" {
+			if zajednicka := zajednickaDionica(d, vod); zajednicka != "" && istoPodrucje(d, vod) {
 				return OsobaZaPoziv{Ime: o.FullName, Funkcija: fmt.Sprintf(funkcija, zajednicka), Broj: brojZaPoziv(o)}, true
 			}
-		case models.RoleCopLeader:
-			return OsobaZaPoziv{Ime: o.FullName, Funkcija: fmt.Sprintf(funkcija, *vod.SectorID), Broj: brojZaPoziv(o)}, true
 		default:
-			return OsobaZaPoziv{Ime: o.FullName, Funkcija: fmt.Sprintf(funkcija, *vod.AreaID), Broj: brojZaPoziv(o)}, true
+			if istoPodrucje(d, vod) {
+				return OsobaZaPoziv{Ime: o.FullName, Funkcija: fmt.Sprintf(funkcija, *vod.AreaID), Broj: brojZaPoziv(o)}, true
+			}
 		}
 	}
 	return OsobaZaPoziv{}, false
+}
+
+// istoPodrucje javlja je li dužnost na području dužnosti vodočuvara
+func istoPodrucje(d, vod models.Duty) bool {
+	return d.AreaID != nil && *d.AreaID == *vod.AreaID
 }
 
 // zajednickaDionica je prva dionica rukovoditelja koju čuva i vodočuvar;
