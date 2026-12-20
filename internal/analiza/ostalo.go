@@ -1,11 +1,11 @@
 package analiza
 
 import (
-	"bytes"
 	"cmp"
 	"database/sql"
-	"encoding/csv"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -65,19 +65,8 @@ var glavaKvarova = []string{"letva", "izvor", "velicina", "od_utc", "do_utc", "n
 // kvarovi su retci ručnog popisa kvarova i popisa koji piše program, za
 // letve u izvozu. Bez stabla popisa nema.
 func (s *slaganje) kvarovi(p *pisac) error {
-	if s.u.Stablo == "" {
-		return nil
-	}
-	rucni, err := arhiva.CitajRucneKvarove(s.u.Stablo)
-	if err != nil {
-		return err
-	}
-	programa, err := arhiva.CitajKvarovePrograma(s.u.Stablo)
-	if err != nil {
-		return err
-	}
-	s.pisiKvarove(p, rucni, "rucni")
-	s.pisiKvarove(p, programa, "program")
+	s.pisiKvarove(p, s.rucni, "rucni")
+	s.pisiKvarove(p, s.programa, "program")
 	return nil
 }
 
@@ -127,63 +116,130 @@ func (s *slaganje) promjeneKote(p *pisac) error {
 			if err := r.Scan(&letva, &dan, &pomak, &izvor, &napomena); err != nil || !s.izvezena[letva] {
 				return err
 			}
-			p.red(letva, dan, strconv.Itoa(pomak), izvor, jedanRed(napomena))
+			p.red(letva, dan, strconv.Itoa(pomak), izvor, napomena)
 			return nil
 		})
 }
 
 var glavaVodomjerenja = []string{"letva", "datum", "vodostaj_cm", "protok_m3s", "metoda", "srednja_brzina_ms"}
 
-// vodomjerenja su izmjereni protoci iz stabla (mapa hq svake letve), s
-// decimalnom točkom umjesto zareza.
+// vodomjerenja su izmjereni protoci iz stabla (mapa hq letve u svakom slivu
+// u kojem letva ima mapu), s decimalnom točkom umjesto zareza.
 func (s *slaganje) vodomjerenja(p *pisac) error {
 	if s.u.Stablo == "" {
 		return nil
 	}
-	slivovi, err := arhiva.Letve(s.u.Stablo)
+	slivovi, err := os.ReadDir(s.u.Stablo)
 	if err != nil {
 		return err
 	}
 	for _, l := range s.izvezene {
-		datoteke, _ := filepath.Glob(filepath.Join(s.u.Stablo, slivovi[l], l, "hq", l+"_vodomjerenja_*.csv")) // uzorak je ispravan za svaku šifru letve
-		for _, d := range datoteke {
-			if err := pisiVodomjerenja(p, l, d); err != nil {
-				return fmt.Errorf("%s: %w", filepath.Base(d), err)
+		for _, sliv := range slivovi {
+			if !sliv.IsDir() {
+				continue
+			}
+			if err := vodomjerenjaLetve(p, filepath.Join(s.u.Stablo, sliv.Name(), l, "hq"), l); err != nil {
+				return err
 			}
 		}
 	}
 	return nil
 }
 
-func pisiVodomjerenja(p *pisac, letva, put string) error {
-	b, err := os.ReadFile(put)
-	if err != nil {
+// vodomjerenjaLetve piše datoteke vodomjerenja iz mape hq. Mape nema kad
+// letva u tom slivu nema podataka.
+func vodomjerenjaLetve(p *pisac, mapa, letva string) error {
+	ulazi, err := os.ReadDir(mapa)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
 		return err
 	}
-	cr := csv.NewReader(bytes.NewReader(b))
-	cr.Comma, cr.FieldsPerRecord = ';', -1
-	sve, err := cr.ReadAll()
-	if err != nil || len(sve) == 0 {
-		return err
-	}
-	stupci := map[string]int{}
-	for j, ime := range sve[0] {
-		stupci[strings.TrimSpace(strings.TrimPrefix(ime, "\ufeff"))] = j
-	}
-	for _, r := range sve[1:] {
-		uzmi := func(ime string) string { return polje(r, stupci, ime) }
-		p.red(letva, uzmi("datum"), tocka(uzmi("vodostaj_cm")), tocka(uzmi("protok_m3s")), uzmi("metoda"),
-			tocka(uzmi("srednja_brzina_ms")))
+	for _, u := range ulazi {
+		ime := u.Name()
+		if !strings.HasPrefix(ime, letva+"_vodomjerenja_") || !strings.HasSuffix(ime, ".csv") {
+			continue
+		}
+		if err := pisiVodomjerenja(p, letva, filepath.Join(mapa, ime)); err != nil {
+			return fmt.Errorf("%s: %w", ime, err)
+		}
 	}
 	return nil
 }
 
-func polje(r []string, stupci map[string]int, ime string) string {
-	j, ima := stupci[ime]
-	if !ima || j >= len(r) {
-		return ""
+func pisiVodomjerenja(p *pisac, letva, put string) error {
+	sve, err := citajCSV(put)
+	if err != nil || len(sve) == 0 {
+		return err
 	}
-	return strings.TrimSpace(r[j])
+	stupci, err := stupciVodomjerenja(sve[0])
+	if err != nil {
+		return err
+	}
+	for i, r := range sve[1:] {
+		red, err := redVodomjerenja(letva, r, stupci)
+		if err != nil {
+			return fmt.Errorf("redak %d: %w", i+2, err)
+		}
+		p.red(red...)
+	}
+	return nil
 }
 
-func tocka(s string) string { return strings.ReplaceAll(s, ",", ".") }
+// poljaVodomjerenja su stupci datoteke vodomjerenja redom kojim idu u paket;
+// brojčani su vodostaj, protok i brzina.
+var (
+	poljaVodomjerenja = []string{"datum", "vodostaj_cm", "protok_m3s", "metoda", "srednja_brzina_ms"}
+	brojcanoPolje     = []bool{false, true, true, false, true}
+)
+
+// stupciVodomjerenja je mjesto svakog stupca u zaglavlju; stupac kojeg nema
+// je greška.
+func stupciVodomjerenja(glava []string) ([]int, error) {
+	mjesta := map[string]int{}
+	for j, ime := range glava {
+		mjesta[strings.TrimSpace(strings.TrimPrefix(ime, "\ufeff"))] = j
+	}
+	out := make([]int, len(poljaVodomjerenja))
+	for i, ime := range poljaVodomjerenja {
+		j, ima := mjesta[ime]
+		if !ima {
+			return nil, fmt.Errorf("nema stupca %s", ime)
+		}
+		out[i] = j
+	}
+	return out, nil
+}
+
+// redVodomjerenja je redak paketa; kratak redak ima prazna polja, a broj koji
+// nije broj je greška.
+func redVodomjerenja(letva string, r []string, stupci []int) ([]string, error) {
+	out := []string{letva}
+	for i, j := range stupci {
+		v := ""
+		if j < len(r) {
+			v = strings.TrimSpace(r[j])
+		}
+		if brojcanoPolje[i] {
+			var err error
+			if v, err = tocka(v); err != nil {
+				return nil, fmt.Errorf("%s: %w", poljaVodomjerenja[i], err)
+			}
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// tocka je broj iz hrvatskog zapisa s decimalnom točkom; prazno ostaje
+// prazno.
+func tocka(s string) (string, error) {
+	if s == "" {
+		return "", nil
+	}
+	v := decimalnaTocka(s)
+	if _, err := strconv.ParseFloat(v, 64); err != nil {
+		return "", fmt.Errorf("%q nije broj", s)
+	}
+	return v, nil
+}

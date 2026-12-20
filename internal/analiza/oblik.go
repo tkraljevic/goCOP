@@ -5,6 +5,7 @@
 package analiza
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -42,7 +43,7 @@ func logicki(b bool) string {
 func jedanRed(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // rkm je riječni kilometar iz stacionaže, samo kad je zapisana kao rkm:
-// „rkm 1.234,56”, „rkm 123+456” ili „rkm 12,345”. Inače prazno.
+// „rkm 1.234,56”, „rkm 123+456”, „rkm 12,345” ili „rkm 12.5”. Inače prazno.
 func rkm(stacionaza string) string {
 	s, ok := strings.CutPrefix(strings.TrimSpace(stacionaza), "rkm ")
 	if !ok {
@@ -52,7 +53,7 @@ func rkm(stacionaza string) string {
 	if km, m, plus := strings.Cut(s, "+"); plus {
 		return kmIMetri(km, m)
 	}
-	v, err := strconv.ParseFloat(strings.ReplaceAll(strings.ReplaceAll(s, ".", ""), ",", "."), 64)
+	v, err := strconv.ParseFloat(decimalnaTocka(s), 64)
 	if err != nil {
 		return ""
 	}
@@ -66,4 +67,20 @@ func kmIMetri(km, m string) string {
 		return ""
 	}
 	return broj(float64(k) + float64(mm)/1000)
+}
+
+// tisuce je broj kojem točke dijele samo tisuće, bez decimala: „1.234”.
+var tisuce = regexp.MustCompile(`^[0-9]{1,3}(\.[0-9]{3})+$`)
+
+// decimalnaTocka prepisuje broj iz hrvatskog zapisa u zapis s decimalnom
+// točkom. Uz zarez su točke tisuće („1.234,5”). Bez zareza točka je
+// decimalna („12.5”), osim kad dijeli samo tisuće („1.234” je 1234).
+func decimalnaTocka(s string) string {
+	if strings.Contains(s, ",") {
+		return strings.ReplaceAll(strings.ReplaceAll(s, ".", ""), ",", ".")
+	}
+	if tisuce.MatchString(s) {
+		return strings.ReplaceAll(s, ".", "")
+	}
+	return s
 }

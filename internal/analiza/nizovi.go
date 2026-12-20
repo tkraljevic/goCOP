@@ -19,15 +19,10 @@ func redVelicina(velicinaModela string) []string {
 
 var glavaSatnog = []string{"letva", "velicina", "vrijeme_utc", "vrijednost", "izvor", "vrsta", "tocnost", "kakvoca"}
 
-// bezKvara je uvjet upita: zapis koji je popis kvarova izdvojio (izvor -kvar)
-// ne ide u paket ni kad bi se našao u spoju (Odluke (19. 12. 2026.): oznaka
-// do kraja). Razdoblja kvara stoje u kvarovi.csv.
-const bezKvara = ` AND s.izvor NOT LIKE '%-kvar'`
+const upitSatnog = `SELECT vrijeme, vrijednost, izvor, tocnost FROM spoj
+	WHERE letva = ? AND velicina = ? AND korak = 'satni' ORDER BY vrijeme`
 
-const upitSatnog = `SELECT s.vrijeme, s.vrijednost, s.izvor, s.tocnost FROM spoj s
-	WHERE s.letva = ? AND s.velicina = ? AND s.korak = 'satni'` + bezKvara + ` ORDER BY s.vrijeme`
-
-// satni je spojeni satni niz svake letve, bez sati u kvaru.
+// satni je spojeni satni niz svake letve, bez sati koje pogađa popis kvarova.
 func (s *slaganje) satni(p *pisac) error {
 	return s.poVelicinama(upitSatnog, func(r *sql.Rows, l, vel string) error { return s.satniRedak(p, r, l, vel) })
 }
@@ -52,6 +47,10 @@ func (s *slaganje) satniRedak(p *pisac, r *sql.Rows, letva, vel string) error {
 	if err := r.Scan(&t, &v, &izvor, &toc); err != nil {
 		return err
 	}
+	if s.satUKvaru(letva, vel, izvor, t, v) {
+		s.izostaviSat(letva, vel, izvor, t)
+		return nil
+	}
 	p.red(letva, vel, utc(t), broj(v), izvor, "satni", broj(toc), kakvoca(izvor))
 	s.uIzvozu[izvor] = true
 	return nil
@@ -59,7 +58,7 @@ func (s *slaganje) satniRedak(p *pisac, r *sql.Rows, letva, vel string) error {
 
 var glavaDnevnog = []string{"letva", "velicina", "datum", "dan_po", "vrijednost", "izvor", "vrsta", "tocnost", "kakvoca"}
 
-// upitDnevnog: spojeni dnevni niz bez dana u kvaru, s tim daje li izvor vrijednost samo s
+// upitDnevnog: spojeni dnevni niz, s tim daje li izvor vrijednost samo s
 // datumom i u kojoj zoni, i je li vrijednost dana baš zapis tog niza.
 const upitDnevnog = `SELECT s.vrijeme, s.vrijednost, s.izvor, s.vrsta, s.tocnost,
 		COALESCE(n.po_danu, -1), COALESCE(n.zona, ''),
@@ -67,7 +66,7 @@ const upitDnevnog = `SELECT s.vrijeme, s.vrijednost, s.izvor, s.vrsta, s.tocnost
 			AND o.vrijeme BETWEEN s.vrijeme AND s.vrijeme + 86399 AND o.vrijednost = s.vrijednost) END
 	FROM spoj s
 	LEFT JOIN nizovi n ON n.letva = s.letva AND n.velicina = s.velicina AND n.izvor = s.izvor AND n.vrsta = s.vrsta
-	WHERE s.letva = ? AND s.velicina = ? AND s.korak = 'dnevni'` + bezKvara + ` ORDER BY s.vrijeme`
+	WHERE s.letva = ? AND s.velicina = ? AND s.korak = 'dnevni' ORDER BY s.vrijeme`
 
 func (s *slaganje) dnevni(p *pisac) error {
 	return s.poVelicinama(upitDnevnog, func(r *sql.Rows, l, vel string) error { return s.dnevniRedak(p, r, l, vel) })
@@ -80,6 +79,9 @@ func (s *slaganje) dnevniRedak(p *pisac, r *sql.Rows, letva, vel string) error {
 	var poDanu, izNiza int
 	if err := r.Scan(&t, &v, &izvor, &vrsta, &toc, &poDanu, &zona, &izNiza); err != nil {
 		return err
+	}
+	if s.danUKvaru(letva, vel, izvor, pocetakDana(t), v, izNiza == 1) {
+		return nil
 	}
 	p.red(letva, vel, datum(t), danPo(izNiza == 1 && poDanu == 1, zona), broj(v), izvor, vrsta, broj(toc), kakvoca(izvor))
 	s.uIzvozu[izvor] = true

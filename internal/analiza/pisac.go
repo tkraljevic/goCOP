@@ -24,7 +24,7 @@ type pisac struct {
 }
 
 func noviPisac(mapa, ime string, zaglavlje ...string) (*pisac, error) {
-	f, err := os.Create(filepath.Join(mapa, ime))
+	f, err := os.OpenFile(filepath.Join(mapa, ime), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -41,19 +41,22 @@ func noviPisac(mapa, ime string, zaglavlje ...string) (*pisac, error) {
 	return p, nil
 }
 
-// red upiše redak; prva greška ostaje i vraća je zatvori.
+// red upiše redak; prva greška ostaje i vraća je zatvori. Broje se samo
+// upisani retci.
 func (p *pisac) red(polja ...string) {
-	if p.err == nil {
-		p.err = p.w.Write(polja)
+	if p.err != nil {
+		return
+	}
+	if p.err = p.w.Write(polja); p.err == nil {
 		p.n++
 	}
 }
 
-// zatvori isprazni međuspremnike, zatvori datoteku i vrati broj redaka bez
-// zaglavlja.
+// zatvori isprazni međuspremnike, zapiše datoteku na disk, zatvori je i
+// vrati broj redaka bez zaglavlja.
 func (p *pisac) zatvori() (int, error) {
 	p.w.Flush()
-	return p.n, errors.Join(p.err, p.w.Error(), p.b.Flush(), p.zatvoriSazimanje(), p.f.Close())
+	return p.n, errors.Join(p.err, p.w.Error(), p.b.Flush(), p.zatvoriSazimanje(), p.f.Sync(), p.f.Close())
 }
 
 func (p *pisac) zatvoriSazimanje() error {

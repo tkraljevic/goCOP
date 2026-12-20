@@ -55,9 +55,9 @@ var licence = []praviloIzvora{
 	{prefiksi: []string{"openmeteo"}, vrijednost: "Open-Meteo, CC BY 4.0"},
 	{tocno: []string{"snowgrid"}, vrijednost: "SNOWGRID, GeoSphere Austria, CC BY 4.0"},
 	{tocno: []string{"pegelonline"}, vrijednost: "PEGELONLINE, DL-DE->Zero-2.0"},
-	{tocno: []string{"ehyd", "ehyd-uzivo"}, vrijednost: "eHYD, CC BY 4.0, Datenquelle: ehyd.gv.at"},
+	{tocno: []string{"ehyd"}, vrijednost: "eHYD, CC BY 4.0, Datenquelle: ehyd.gv.at"},
 	{tocno: []string{"rhmz"}, vrijednost: "RHMZ Srbije, prema dogovoru s RHMZ-om"},
-	{tocno: []string{"shmu-uzivo"}, vrijednost: "SHMÚ, bez suglasnosti SHMÚ-a samo za vlastite potrebe"},
+	{tocno: []string{"shmu"}, vrijednost: "SHMÚ, bez suglasnosti SHMÚ-a samo za vlastite potrebe"},
 	{tocno: []string{"kisomjer-dhmz"}, prefiksi: []string{"his2000", "letva-dhmz"},
 		vrijednost: "DHMZ, po ugovoru o uzajamnom korištenju s Hrvatskim vodama; ne dijeli se dalje bez dopuštenja izvora"},
 	{tocno: []string{"vituki", "vizugy-ddvizig"},
@@ -67,19 +67,22 @@ var licence = []praviloIzvora{
 	{tocno: []string{"preracun-mohacs"},
 		vrijednost: "izvedeno iz mađarskog niza (Mohács), pa nosi uvjete mađarskih nizova"},
 	{tocno: []string{"preracun-hq"},
-		vrijednost: "izvedeno krivuljom iz vodostaja iste letve, pa nosi uvjete izvora tog vodostaja"},
+		vrijednost: "izvedeno krivuljom iz vodostaja iste letve, pa nosi uvjete izvora tog vodostaja (za Batinu 1901.–2001. preracun-mohacs)"},
 	{tocno: []string{"preracun-cop"},
 		vrijednost: "ručno očitanje upisano u programu, preračunato krivuljom; podaci Hrvatskih voda"},
 	{prefiksi: []string{"preracun-era5"},
 		vrijednost: "izvedeno iz ERA5 (Open-Meteo, CC BY 4.0) i kišomjera, pa nosi i uvjete tih kišomjera"},
 	{prefiksi: []string{"preracun-"}, vrijednost: "izvedeno iz niza druge letve, pa nosi uvjete izvora tog niza"},
-	{tocno: []string{"cop", "cop-rucno", "letva-hv", "hv-uzivo"}, prefiksi: []string{"geolux"},
+	{tocno: []string{"cop", "cop-rucno", "letva-hv", "hv"}, prefiksi: []string{"geolux"},
 		vrijednost: "podaci Hrvatskih voda"},
 }
 
-// licenca su uvjeti korištenja izvora; niz kvara i ispravak nose uvjete
-// izvora iz kojeg su odvojeni.
+// licenca su uvjeti korištenja izvora. Niz kvara, ispravak i preuzimanje
+// uživo nose uvjete osnovnog izvora; izvor bez zapisanih uvjeta ostaje
+// „licenca nepoznata”.
 func licenca(izvor string) string {
-	izvor = strings.TrimSuffix(strings.TrimSuffix(izvor, "-kvar"), "-ispravljeno")
+	for _, nastavak := range []string{"-kvar", "-ispravljeno", "-uzivo"} {
+		izvor = strings.TrimSuffix(izvor, nastavak)
+	}
 	return prvoPravilo(licence, izvor, "licenca nepoznata")
 }
