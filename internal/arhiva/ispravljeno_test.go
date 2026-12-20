@@ -227,3 +227,67 @@ func TestIspravljeniGreskeGradnje(t *testing.T) {
 		t.Error("popis izvora bez tablice nizova prošao je bez greške")
 	}
 }
+
+// Niz kvarova ne ulazi u spoj ni kad ga netko uključi, ni na stranici
+// izvora ni izravno u tablici: u njemu su vrijednosti mjernog uređaja u
+// kvaru. Brojevi su izmišljeni. Nalaz pregleda #1117.
+func TestNizKvarovaNeUlaziUSpoj(t *testing.T) {
+	db := praznaArhiva(t)
+	dan := time.Date(2024, 9, 14, 0, 0, 0, 0, time.UTC)
+	kvar := Kvarni("hv-uzivo")
+	upisiSatniNiz(t, db, "vodograd", "hv-uzivo", "vodostaj", dan, 200, 201)
+	upisiSatniNiz(t, db, "vodograd", kvar, "vodostaj", dan, 900, 901, 902, 903)
+	if _, err := db.Exec(`INSERT OR IGNORE INTO izvori (naziv, tocnost, red, ukljucen, napomena) VALUES (?, 3, 1, 1, ''), (?, 3, 1, 0, '')`,
+		"hv-uzivo", kvar); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE izvori SET ukljucen = 1 WHERE naziv = 'hv-uzivo'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PostaviIzvor(db, Izvor{Naziv: kvar, Tocnost: 3, Red: 1, Ukljucen: true}); err != nil {
+		t.Fatal(err)
+	}
+	if n := broj(t, db, `SELECT count(*) FROM izvori WHERE naziv = ? AND ukljucen`, kvar); n != 0 {
+		t.Error("niz kvarova se dao uključiti na stranici izvora")
+	}
+	if _, err := db.Exec(`UPDATE izvori SET ukljucen = 1 WHERE naziv = ?`, kvar); err != nil {
+		t.Fatal(err)
+	}
+	uhvatiIspis(t, &os.Stdout, func() {
+		if _, err := Spoji(db, "vodograd"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if n := broj(t, db, `SELECT count(*) FROM spoj WHERE letva = 'vodograd' AND izvor = ?`, kvar); n != 0 {
+		t.Errorf("niz kvarova ušao je u spoj s %d vrijednosti", n)
+	}
+	if n := broj(t, db, `SELECT count(*) FROM spoj WHERE letva = 'vodograd' AND korak = 'satni' AND izvor = 'hv-uzivo'`); n != 2 {
+		t.Errorf("iz živog izvora u spoju je %d satnih vrijednosti, želim 2", n)
+	}
+}
+
+// MakniRetke makne samo zadane trenutke; niza kojeg nema nema ni što
+// maknuti, a niz bez ijednog retka nestane iz stabla.
+func TestMakniRetke(t *testing.T) {
+	koren := t.TempDir()
+	if err := MakniRetke(koren, "dunav", "proba", "cop-rucno", "vodostaj", "satni", []time.Time{satU(11, 1)}); err != nil {
+		t.Fatalf("niz kojeg nema: %v", err)
+	}
+	if _, err := Upisi(koren, "dunav", "proba", "cop-rucno", "vodostaj", "satni", []Redak{
+		{Vrijeme: satU(11, 1), Vrijednost: 100}, {Vrijeme: satU(11, 2), Vrijednost: 110}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := MakniRetke(koren, "dunav", "proba", "cop-rucno", "vodostaj", "satni",
+		[]time.Time{satU(11, 2), satU(11, 3)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ispravljeniUStablu(t, koren, "cop-rucno"); len(got) != 1 || got[satU(11, 1)] != 100 {
+		t.Fatalf("nakon micanja: %v", got)
+	}
+	if err := MakniRetke(koren, "dunav", "proba", "cop-rucno", "vodostaj", "satni", []time.Time{satU(11, 1)}); err != nil {
+		t.Fatal(err)
+	}
+	if puts, err := filepath.Glob(filepath.Join(koren, "dunav", "proba", "*.csv")); err != nil || len(puts) != 0 {
+		t.Errorf("niz bez redaka ostao je u stablu: %v %v", puts, err)
+	}
+}

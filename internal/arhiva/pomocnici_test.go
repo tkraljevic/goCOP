@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -101,6 +102,9 @@ func bezPrava(t *testing.T, mapa string, prava os.FileMode) {
 	t.Helper()
 	if os.Geteuid() == 0 {
 		t.Skip("pod rootom prava nad mapom ne vrijede")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("na Windowsu prava nad mapom ne zabranjuju čitanje")
 	}
 	if err := os.Chmod(mapa, prava); err != nil {
 		t.Fatal(err)

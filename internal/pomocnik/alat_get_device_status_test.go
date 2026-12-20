@@ -256,7 +256,7 @@ func TestGetDeviceStatusBezNepouzdanogRucnog(t *testing.T) {
 	// bez uređaja zadnje ručno je zadnje pouzdano, ne novija procjena
 	out := &UredjajJa{PeriodDays: daniUredjaja}
 	out.stanjeUredjaja([]models.Reading{{MeasuredAt: sat(-5), LevelCm: new(181)},
-		{MeasuredAt: sat(-2), LevelCm: new(185), VrstaBiljeske: models.BiljeskaProcjena}}, nil, nil, sadOcitanja)
+		{MeasuredAt: sat(-2), LevelCm: new(185), VrstaBiljeske: models.BiljeskaProcjena}}, nil, nil, models.CekanjeRucnog{}, sadOcitanja)
 	if out.LastManual == nil || out.LastManual.LevelCm != 181 {
 		t.Errorf("zadnje ručno %+v", out.LastManual)
 	}

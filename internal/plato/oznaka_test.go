@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gocop/internal/models"
 )
 
 // oznaci upisuje ručnu oznaku kvara letve u bazu čvora; do nula je otvorena.
@@ -166,6 +168,28 @@ func TestOpisOznake(t *testing.T) {
 	zatvorena := kvarIzOznake(Oznaka{Od: sat(15), Do: sat(20)}, nil, sat(30))
 	if got := Opis(zatvorena, ime); got != "mjerni uređaj je bio u kvaru od 20. 10. u 15 h do 20. 10. u 20 h (označio operater)" {
 		t.Errorf("zatvorena %q", got)
+	}
+}
+
+// Vrijednosti uređaja koje čekaju ručno očitanje (Odluke (19. 12. 2026.))
+// prognoza ne uzima kao cijeli uređaj u kvaru, a napomena kaže zašto i od
+// kada, za svako od tri stanja.
+func TestOpisCekanjaRucnog(t *testing.T) {
+	for _, s := range []struct {
+		stanje models.StanjeCekanja
+		zelim  string
+	}{
+		{models.NakonIspada, "Mjerni uređaj opet javlja od 20. 10. u 15 h, poslije ispada, a ispravak od prije ispada čeka potvrdu ručnim očitanjem."},
+		{models.CekaDrugoRucno, "Od 20. 10. u 15 h razlika prema ručnom očitanju čeka potvrdu drugim ručnim očitanjem."},
+		{models.RazlikaVecaOd150, "Od 20. 10. u 15 h ručno očitanje i mjerni uređaj razlikuju se za više od 150 cm."},
+	} {
+		k := Kvar{Od: sat(15), Do: sat(18), Traje: true, CekaRucno: s.stanje}
+		if !k.CijeliUredjaj() || !k.BezPrognoze() {
+			t.Errorf("%s: vrijednosti koje čekaju ručno očitanje prognoza ipak uzima", s.stanje)
+		}
+		if got := Recenica(k, func(s string) string { return s }); got != s.zelim {
+			t.Errorf("%s: %q", s.stanje, got)
+		}
 	}
 }
 

@@ -39,3 +39,20 @@ func IzostavljenoKaoKvar(n int, najmanje bool) string {
 		"Izostavljena su "+broj+" očitanja koja su",
 		"Izostavljeno je "+broj+" očitanja koja su") + " kvar mjernog uređaja."
 }
+
+// IzostavljenoKaoCekanje je rečenica uz najviši i najniži vodostaj iz
+// očitanja kad su neka izostavljena jer čekaju ručno očitanje
+// (CekanjeRucnog): „Izostavljena su 3 očitanja koja čekaju ručno
+// očitanje.” Najmanje i prazno kao kod IzostavljenoKaoKvar.
+func IzostavljenoKaoCekanje(n int, najmanje bool) string {
+	if n <= 0 {
+		return ""
+	}
+	broj := strconv.Itoa(n)
+	if najmanje {
+		broj = "najmanje " + broj
+	}
+	return UzBrojHR(n, "Izostavljeno je "+broj+" očitanje koje čeka",
+		"Izostavljena su "+broj+" očitanja koja čekaju",
+		"Izostavljeno je "+broj+" očitanja koja čekaju") + " ručno očitanje."
+}

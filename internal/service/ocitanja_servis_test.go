@@ -855,25 +855,82 @@ func TestKrajnostiKadSitoIzbaciSveKandidate(t *testing.T) {
 	}
 	o.upisi(t, models.Reading{StationID: id, MeasuredAt: pocetak.AddDate(0, 0, 10), LevelCm: cmP(40), Source: models.ReadingSourceImport})
 	// bez sita su krajnosti prvi kandidati
-	if k, n, najmanje := o.rs.KrajnostiBezKvara(ctx, id); len(k) != 2 || k[0].LevelCm != 900 || n != 0 || najmanje {
+	if k, n, _, najmanje := o.rs.KrajnostiBezKvara(ctx, id); len(k) != 2 || k[0].LevelCm != 900 || n != 0 || najmanje {
 		t.Errorf("bez sita: %+v, izostavljeno %d, najmanje %v", k, n, najmanje)
 	}
 	var bezUsluge *ReadingService
-	if k, n, najmanje := bezUsluge.KrajnostiBezKvara(ctx, id); k != nil || n != 0 || najmanje {
+	if k, n, _, najmanje := bezUsluge.KrajnostiBezKvara(ctx, id); k != nil || n != 0 || najmanje {
 		t.Errorf("bez usluge: %+v %d %v", k, n, najmanje)
 	}
 	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) bool {
 		return func(kad time.Time) bool { return kvar[kad.UTC()] }
 	})
 	// letva koje nema u registru nema ni krajnosti
-	if k, n, _ := o.rs.KrajnostiBezKvara(ctx, "nepostojeca"); k != nil || n != 0 {
+	if k, n, _, _ := o.rs.KrajnostiBezKvara(ctx, "nepostojeca"); k != nil || n != 0 {
 		t.Errorf("nepostojeća letva: %+v %d", k, n)
 	}
-	k, n, najmanje := o.rs.KrajnostiBezKvara(ctx, id)
+	k, n, _, najmanje := o.rs.KrajnostiBezKvara(ctx, id)
 	if len(k) != 1 || k[0].Kind != models.ExtremeMin || k[0].LevelCm != 40 {
 		t.Errorf("krajnosti: %+v", k)
 	}
 	if n != KandidataKrajnosti || !najmanje {
 		t.Errorf("izostavljeno %d, najmanje %v", n, najmanje)
+	}
+}
+
+// Izbačena očitanja koja čekaju ručno očitanje broje se zasebno od kvara:
+// ručno 20 cm iznad uređaja čeka drugo ručno, pa očitanja uređaja od njega
+// nadalje čekaju, a ono prije njega je kvar. Brojevi su izmišljeni.
+func TestKrajnostiBrojeCekanjeRucnog(t *testing.T) {
+	o := novaOkolinaCitanja(t)
+	ctx := context.Background()
+	id := o.primjerovo.ID.String()
+	sat := time.Now().UTC().Truncate(time.Hour)
+	izbaceno := map[time.Time]bool{}
+	for _, h := range []int{-5, -3, -2} {
+		kad := sat.Add(time.Duration(h) * time.Hour)
+		izbaceno[kad] = true
+		o.upisi(t, models.Reading{StationID: id, MeasuredAt: kad, LevelCm: cmP(412), Source: models.ReadingSourceImport})
+	}
+	o.upisi(t, models.Reading{StationID: id, MeasuredAt: sat.Add(-4 * time.Hour), LevelCm: cmP(432), Source: models.ReadingSourceManual})
+	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) bool {
+		return func(kad time.Time) bool { return izbaceno[kad.UTC()] }
+	})
+	k, kvar, cekaju, _ := o.rs.KrajnostiBezKvara(ctx, id)
+	if len(k) != 2 || k[0].LevelCm != 432 || kvar != 1 || cekaju != 2 {
+		t.Errorf("krajnosti %+v, kvar %d, čekaju %d", k, kvar, cekaju)
+	}
+}
+
+// Čekanja ručnog očitanja po letvi: ručno 20 cm iznad uređaja čeka drugo
+// ručno. Kad se ne daju pročitati, popis je prazan, pa stranica ostane bez
+// znaka čekanja. Brojevi su izmišljeni.
+func TestCekanjaRucnogPoLetvi(t *testing.T) {
+	o := novaOkolinaCitanja(t)
+	ctx := context.Background()
+	id := o.primjerovo.ID.String()
+	if _, err := o.baza.Exec(`UPDATE stations SET javni_uvoz = 1, javni_url = 'https://vodostaji.voda.hr/Home/PregledVodostajaPostaje?postajaID=1' WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	sat := time.Now().UTC().Truncate(time.Hour)
+	for _, h := range []int{-5, -3, -2} {
+		o.upisi(t, models.Reading{StationID: id, MeasuredAt: sat.Add(time.Duration(h) * time.Hour), LevelCm: cmP(412),
+			Source: models.ReadingSourceImport, Origin: "vodostaji.voda.hr"})
+	}
+	o.upisi(t, models.Reading{StationID: id, MeasuredAt: sat.Add(-4 * time.Hour), LevelCm: cmP(432), Source: models.ReadingSourceManual})
+	c := o.rs.CekanjaRucnog(ctx, sat)
+	if len(c) != 1 || c[id].Stanje != models.CekaDrugoRucno || !c[id].Od.Equal(sat.Add(-4*time.Hour)) {
+		t.Errorf("čekanja: %+v", c)
+	}
+	otkazan, odustani := context.WithCancel(ctx)
+	odustani()
+	if c := o.rs.CekanjaRucnog(otkazan, sat); len(c) != 0 {
+		t.Errorf("uz otkazan zahtjev: %+v", c)
+	}
+	if err := o.baza.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if c := o.rs.CekanjaRucnog(ctx, sat); len(c) != 0 {
+		t.Errorf("bez baze: %+v", c)
 	}
 }

@@ -370,10 +370,10 @@ func (h *AktiHandler) letveZaAkt(ctx context.Context, perms *models.UserPermissi
 	return out
 }
 
-// ZadnjiVodostaj je zadnje očitanje letve s vodostajem, za karticu letve;
-// nil kad ga letva nema
+// ZadnjiVodostaj je zadnje očitanje letve čiji vodostaj smije dići stadij,
+// za karticu letve; nil kad ga letva nema
 func (d AktiPageData) ZadnjiVodostaj() *models.Reading {
-	if d.Zadnje != nil && d.Zadnje.LevelCm != nil {
+	if d.Zadnje != nil && d.Zadnje.VodostajZaStadij() {
 		return d.Zadnje
 	}
 	if len(d.Ocitanja) > 0 {

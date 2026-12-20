@@ -1181,6 +1181,9 @@ func slucajeviRazmjene() []slucajRazmjene {
 			procitaj: func(_ *testing.T, n *cvor, id string, _ []byte) (any, error) {
 				return NewReadingRepository(n.db, n.rec).Get(ctxRaz, uuid.MustParse(id))
 			},
+			preskoci: map[string]string{
+				"izdanje": "oznaka izdanja kaže da je očitanje uloženo u arhivu tog računala i namjerno ne putuje",
+			},
 		},
 		{
 			entitet: EntityOdbacena, tablica: "odbacena_ocitanja", kljuc: "id",

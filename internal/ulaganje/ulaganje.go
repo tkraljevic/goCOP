@@ -81,15 +81,16 @@ type Pregled struct {
 	Postaja models.Station
 	Sliv    string
 
-	Ukupno         int
-	Mjereno        int
-	Rucno          int
-	Preracunato    int
-	Temperatura    int // očitanja s temperaturom vode, idu kao niz temperatura
-	Protok         int // očitanja s izmjerenim protokom, idu kao niz protok
-	Sumnjivo       int
-	BezVrijednosti int
-	SBiljeskom     int
+	Ukupno          int
+	Mjereno         int
+	Rucno           int
+	Preracunato     int
+	Temperatura     int // očitanja s temperaturom vode, idu kao niz temperatura
+	Protok          int // očitanja s izmjerenim protokom, idu kao niz protok
+	Sumnjivo        int
+	NepouzdanoRucno int // ručno koje svježa arhiva ne bi uložila (nepouzdanoRucno)
+	BezVrijednosti  int
+	SBiljeskom      int
 
 	Izvor       string
 	IzvorRucnog string
@@ -99,6 +100,9 @@ type Pregled struct {
 	Od, Do time.Time
 
 	razvrstano
+	// otisci su otisci stupaca arhive pročitanih očitanja, po id-u: oznaka
+	// izdanja ide samo očitanju koje se od čitanja nije promijenilo.
+	otisci map[string]string
 }
 
 // Ima javlja bi li ulaganje uopće nešto zapisalo.
@@ -178,13 +182,15 @@ func Pripremi(ctx context.Context, z Zahtjev) (*Pregled, error) {
 			postaja.Code, z.Koren)
 	}
 
-	ocitanja, err := ocitanjaZaUlaganje(ctx, z.Baza, postaja.ID.String(), z.Od, z.Do)
+	ocitanja, otisci, err := ocitanjaZaUlaganje(ctx, z.Baza, postaja.ID.String(), z.Od, z.Do)
 	if err != nil {
 		return nil, err
 	}
 	p := &Pregled{Postaja: postaja, Sliv: sliv, Ukupno: len(ocitanja),
-		Izvor: z.izvor(), IzvorRucnog: z.izvorRucnog()}
-	p.razvrstano, p.Sumnjivo, p.BezVrijednosti = razvrstaj(ocitanja)
+		Izvor: z.izvor(), IzvorRucnog: z.izvorRucnog(), otisci: otisci}
+	var nisu nisuUlozena
+	p.razvrstano, nisu = razvrstaj(ocitanja)
+	p.Sumnjivo, p.NepouzdanoRucno, p.BezVrijednosti = nisu.sumnjivo, nisu.nepouzdanoRucno, nisu.bezVrijednosti
 	p.Mjereno, p.Rucno, p.Preracunato = len(p.mjereno), len(p.rucno), len(p.preracunato)
 	p.Temperatura, p.Protok = p.broj("temperatura"), p.broj("protok")
 	p.SBiljeskom = len(p.biljeske)
@@ -329,7 +335,7 @@ func (p *Pregled) Ulozi(ctx context.Context, z Zahtjev, zapisi io.Writer) (*Isho
 	if iz.Oznaka == "" {
 		iz.Oznaka = time.Now().UTC().Format("2006-01-02")
 	}
-	iz.Oznaceno, err = oznaciUlozeno(ctx, z.Baza, p.ulozeniID, iz.Oznaka)
+	iz.Oznaceno, err = oznaciUlozeno(ctx, z.Baza, p.ulozeniID, p.otisci, iz.Oznaka)
 	if err != nil {
 		return nil, err
 	}

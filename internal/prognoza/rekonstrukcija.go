@@ -192,6 +192,9 @@ type RekonstruiranaRupa struct {
 	// kvara mjernog uređaja od tog sata (kvaroviRupa); 0 kad je rupa prava,
 	// bez mjerenja.
 	KvarOd int64
+	// CekaRucno: taj „kvar” su vrijednosti uređaja koje čekaju ručno
+	// očitanje (models.CekanjeRucnog), a ne pravi kvar.
+	CekaRucno bool
 }
 
 // dodaj bilježi sat t od susjeda.
@@ -227,6 +230,9 @@ func (r RekonstruiranaRupa) Opis() string {
 // zasto je početak opisa: zašto rupa postoji i otkad. Mjerenja u kvaru ima,
 // samo su kriva, pa rupa od kvara ne kaže „nema mjerenja”.
 func (r RekonstruiranaRupa) zasto() string {
+	if r.CekaRucno {
+		return r.zastoCekanje()
+	}
 	switch {
 	case r.KvarOd > 0 && r.Sljedece == 0:
 		return "mjerni uređaj je u kvaru od " + satOpisa(r.KvarOd)
@@ -238,29 +244,37 @@ func (r RekonstruiranaRupa) zasto() string {
 	return "mjerenja od " + satOpisa(r.Zadnje) + " do " + satOpisa(r.Sljedece) + " nema"
 }
 
+// zastoCekanje je početak opisa rupe koju su ostavile vrijednosti uređaja
+// koje čekaju ručno očitanje.
+func (r RekonstruiranaRupa) zastoCekanje() string {
+	if r.Sljedece == 0 {
+		return "vrijednosti mjernog uređaja od " + satOpisa(r.KvarOd) + " čekaju ručno očitanje"
+	}
+	return "vrijednosti mjernog uređaja od " + satOpisa(r.KvarOd) + " do " + satOpisa(r.Sljedece) + " čekale su ručno očitanje"
+}
+
 // kvaroviRupa upisuje rupama letve početak potvrđenog kvara mjernog uređaja
 // zbog kojega prognoza ne uzima njegova očitanja (kvaroviIzdanja). Prava
 // rupa, bez mjerenja, ostaje bez njega.
 func kvaroviRupa(ctx context.Context, letva string, rupe []RekonstruiranaRupa) {
 	kvarovi := kvaroviIzdanja(ctx)
 	for i := range rupe {
-		rupe[i].KvarOd = kvarURupi(kvarovi, letva, rupe[i])
+		rupe[i].KvarOd, rupe[i].CekaRucno = kvarURupi(kvarovi, letva, rupe[i])
 	}
 }
 
 // kvarURupi je sat od kojega je letva u kvaru koji je počeo u rupi r, a
-// prognoza ga ne uzima; najraniji kad ih je više, 0 kad ga nema.
-func kvarURupi(kvarovi []KvarMjerila, letva string, r RekonstruiranaRupa) int64 {
-	var od []int64
+// prognoza ga ne uzima, i jesu li to vrijednosti koje čekaju ručno
+// očitanje; najraniji kad ih je više, 0 kad ga nema.
+func kvarURupi(kvarovi []KvarMjerila, letva string, r RekonstruiranaRupa) (int64, bool) {
+	var od int64
+	ceka := false
 	for _, k := range kvarovi {
-		if pocinjeURupi(k, letva, r) {
-			od = append(od, k.Od.Unix()/3600)
+		if h := k.Od.Unix() / 3600; pocinjeURupi(k, letva, r) && (od == 0 || h < od) {
+			od, ceka = h, k.CekaRucno != ""
 		}
 	}
-	if len(od) == 0 {
-		return 0
-	}
-	return slices.Min(od)
+	return od, ceka
 }
 
 func pocinjeURupi(k KvarMjerila, letva string, r RekonstruiranaRupa) bool {

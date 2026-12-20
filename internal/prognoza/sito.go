@@ -14,7 +14,7 @@ import (
 // Sito kaže koja automatska očitanja letve prognoza ne uzima kao mjerenje:
 // lažni skok, vrijednost iznad gornje granice letve i vrijednost koja još
 // čeka potvrdu (bezSkokova) te sate kvara mjerila koji potvrđuje susjedna
-// letva (bezZaglavljenih). Radi istim čitanjem i istim pravilima kao lanac
+// letva i vrijednosti uređaja koje čekaju ručno očitanje (bezZaglavljenih). Radi istim čitanjem i istim pravilima kao lanac
 // (ucitajSirovo), samo bez napomena.
 //
 // Treba stranicama koje očitanja čitaju same, mimo izdanja: srednjak dana
@@ -38,6 +38,14 @@ func NovoSito(ocitanja *sql.DB, pragovi *skok.Pragovi, kvarovi PrepoznavacKvarov
 // skok pred njim. Vraća isto sito.
 func (s *Sito) SGranicom(granica func(ctx context.Context, letva string) (models.GranicaLetve, bool)) *Sito {
 	s.o.Granica = granica
+	return s
+}
+
+// SCekanjemRucnog daje situ čekanje ručnog očitanja kakvo ima i lanac
+// (Osvjezivac.CekanjeRucnog): vrijednosti uređaja koje čekaju ručno
+// očitanje sito izbacuje dok ono ne stigne. Vraća isto sito.
+func (s *Sito) SCekanjemRucnog(ceka func(ctx context.Context, letva string) (models.CekanjeRucnog, error)) *Sito {
+	s.o.CekanjeRucnog = ceka
 	return s
 }
 
@@ -115,9 +123,10 @@ func (s *Sito) ProsijOcitanja(ctx context.Context, letva string, rs []models.Rea
 }
 
 // satiOcitanja su očitanja po satima kao iz citajSate: na najbliži puni
-// sat, bez očitanja koje nema ni vodostaja ni protoka.
+// sat, bez očitanja koje nema ni vodostaja ni protoka, a ručno samo onako
+// kako smije u račun (ocistiRucno).
 func satiOcitanja(rs []models.Reading) map[int64]sirovoOcitanje {
-	sati := noviPoSatu[sirovoOcitanje]()
+	sati := noviSatiOcitanja()
 	for _, rd := range rs {
 		x := sirovoOcitanje{rucno: rd.Source == models.ReadingSourceManual}
 		if rd.LevelCm != nil {
@@ -126,11 +135,10 @@ func satiOcitanja(rs []models.Reading) map[int64]sirovoOcitanje {
 		if rd.FlowM3s != nil {
 			x.q = sql.NullFloat64{Float64: *rd.FlowM3s, Valid: true}
 		}
-		if x.cm.Valid || x.q.Valid {
-			sati.dodaj(rd.MeasuredAt.Unix(), x)
-		}
+		x, bezVodostaja := ocistiRucno(x, rd.Quality, rd.VrstaBiljeske, rd.FlowMethod, rd.FlowNote)
+		sati.dodaj(rd.MeasuredAt, x, bezVodostaja)
 	}
-	return sati.vrijednosti
+	return sati.vrijednosti()
 }
 
 // gledaniSati je prosijano u kojem je svaki sat gledan, a nijedan još
@@ -166,7 +174,7 @@ func (s *Sito) PotvrdjeniKvarovi(ctx context.Context, letva string, od, do time.
 	}
 	var out []plato.Kvar
 	for _, k := range kvarovi {
-		if k.Oznaka == nil && k.BezPrognoze() {
+		if !k.CijeliUredjaj() && k.BezPrognoze() {
 			out = append(out, k)
 		}
 	}
