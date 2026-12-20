@@ -294,13 +294,24 @@ func redakObjekta(g models.GaugeSummary, stanje string, sad time.Time) RedakKart
 	if g.Kind == models.StructureKindSluice {
 		r.Ikona = "ustava"
 	}
-	if cm := dovodniVodostaj(g); cm != nil {
-		r.Vrijednost = fmt.Sprintf("%d cm", *cm)
-	}
+	r.Vrijednost, r.Tiho = vodostajObjekta(g)
 	if g.Latest.StructureState == models.StructureStateFault {
 		r.Ikona, r.Hitno = "triangle-alert", true
 	}
 	return r
+}
+
+// vodostajObjekta je vodostaj objekta desno u retku. Vodostaj koji ne smije
+// dići stadij (procjena, nepouzdano) nije broj, nego sivi naziv vrste, kao u
+// popisu Očitanja.
+func vodostajObjekta(g models.GaugeSummary) (string, bool) {
+	if g.Latest.VodostajIzvanStadija() {
+		return g.Latest.VrstaIzvanRacuna(), true
+	}
+	if cm := dovodniVodostaj(g); cm != nil {
+		return fmt.Sprintf("%d cm", *cm), false
+	}
+	return "", false
 }
 
 // dovodniVodostaj je vodostaj dovodne strane: kanal kod odvodnje, vanjska

@@ -779,15 +779,10 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 			thresholdStation, _ = h.stationService.GetStation(ctx, id)
 		}
 	}
-	for i := range all {
-		all[i].Phase = h.readingService.PhaseFor(thresholdStation, all[i].LevelCm)
-	}
+	postaviFaze(all, func(cm *int) models.DefensePhase { return h.readingService.PhaseFor(thresholdStation, cm) })
 	// Zadnje očitanje se uzima tek kad su faze izračunate, inače zaglavlje
 	// stranice ne zna je li koja faza obrane na snazi
-	if len(all) > 0 {
-		latest := all[0]
-		data.Latest = &latest
-	}
+	data.Latest = zadnjeZaVrh(all, structure != nil)
 
 	years := map[int]bool{}
 	for _, rd := range all {
@@ -844,8 +839,8 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 	// ispod njega laže o tome što se gleda.
 	var zaGraf []models.SpojenaVrijednost
 	for _, rd := range shown {
-		if rd.LevelCm == nil {
-			continue
+		if !rd.VodostajURacunu() {
+			continue // vodostaj izvan računa (procjena, nepouzdano) nije na crti
 		}
 		zaGraf = append(zaGraf, models.SpojenaVrijednost{
 			Kad: rd.MeasuredAt, Vrijednost: float64(*rd.LevelCm),
@@ -889,7 +884,8 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 
 // koritoUzGraf priprema presjek korita ispod grafa: voda po zadnjem očitanju
 // razdoblja, pojas kroz koji je u tom razdoblju išla, i stupnjevi obrane
-// ucrtani na korito. Tek s pragovima na crtežu vidi se ono zbog čega se i
+// ucrtani na korito. Gledaju se samo očitanja koja smiju dići stadij
+// (models.Reading.VodostajZaStadij), pa procjena ne crta vodu. Tek s pragovima na crtežu vidi se ono zbog čega se i
 // gleda — koliko korita ostaje iznad zadnjeg stupnja obrane.
 func (h *ReadingsHandler) koritoUzGraf(ctx context.Context, data *ReadingHistoryData,
 	station *models.Station, prikazano []models.Reading) {
@@ -905,7 +901,7 @@ func (h *ReadingsHandler) koritoUzGraf(ctx context.Context, data *ReadingHistory
 	najn, najv := 0, 0
 	for i := range prikazano {
 		rd := &prikazano[i]
-		if rd.LevelCm == nil {
+		if !rd.VodostajZaStadij() {
 			continue
 		}
 		if zadnji == nil {
@@ -1710,4 +1706,44 @@ func kratkoPodrijetlo(metoda string) string {
 		return "iz krivulje"
 	}
 	return "izmjereno"
+}
+
+// postaviFaze upisuje očitanjima stadij po pragovima letve (faza). Očitanje
+// čiji vodostaj ne ide u račun (procjena, nepouzdano) nema stadij: vidi se uz
+// sivu značku vrste, ali program s njim ne računa.
+func postaviFaze(ocitanja []models.Reading, faza func(*int) models.DefensePhase) {
+	for i := range ocitanja {
+		ocitanja[i].Phase = models.PhaseUnknown
+		if !ocitanja[i].VodostajIzvanStadija() {
+			ocitanja[i].Phase = faza(ocitanja[i].LevelCm)
+		}
+	}
+}
+
+// zadnjeZaZaglavlje je najnovije očitanje čiji vodostaj diže stadij, za
+// veliku vrijednost i stadij na vrhu stranice letve; nil kad ga nema.
+func zadnjeZaZaglavlje(ocitanja []models.Reading) *models.Reading {
+	for _, rd := range ocitanja {
+		if !rd.VodostajIzvanStadija() {
+			return &rd
+		}
+	}
+	return nil
+}
+
+// zadnjeZaVrh je očitanje za vrh stranice. Letvi je to zadnje čiji vodostaj
+// diže stadij (zadnjeZaZaglavlje). Objektu najnovije očitanje nosi stanje i
+// zapornicu, pa ostaje na vrhu, a vodostaj i stadij su iz zadnjeg koje diže
+// stadij, kao u pregledu Očitanja.
+func zadnjeZaVrh(ocitanja []models.Reading, objekt bool) *models.Reading {
+	pouzdano := zadnjeZaZaglavlje(ocitanja)
+	if !objekt || len(ocitanja) == 0 {
+		return pouzdano
+	}
+	vrh := ocitanja[0]
+	vrh.LevelCm, vrh.Level2Cm, vrh.Phase, vrh.VrstaBiljeske = nil, nil, models.PhaseUnknown, ""
+	if pouzdano != nil {
+		vrh.LevelCm, vrh.Level2Cm, vrh.Phase, vrh.VrstaBiljeske = pouzdano.LevelCm, pouzdano.Level2Cm, pouzdano.Phase, pouzdano.VrstaBiljeske
+	}
+	return &vrh
 }

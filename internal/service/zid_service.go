@@ -1037,7 +1037,8 @@ func (c *opisivac) potrebaNabave(d *Dogadjaj, v ledger.Version, _ bool) bool {
 }
 
 // ocitanjeIznadPraga: novo očitanje vodostaja na zidu je samo kad je letva
-// u nekom stadiju obrane; izvanredna obrana i stanje su istaknuti
+// u nekom stadiju obrane; izvanredna obrana i stanje su istaknuti. Očitanje
+// čiji vodostaj ne ide u račun (procjena, nepouzdano) ne diže događaj.
 func (c *opisivac) ocitanjeIznadPraga(d *Dogadjaj, v ledger.Version, nova bool) bool {
 	r, ok := novoOcitanje(v, nova)
 	if !ok {
@@ -1052,7 +1053,7 @@ func (c *opisivac) ocitanjeIznadPraga(d *Dogadjaj, v ledger.Version, nova bool) 
 		return false
 	}
 	d.Naslov, d.Vazno = "Očitanje iznad praga", faza.Severity() >= models.PhaseEmergency.Severity()
-	d.Tekst = fmt.Sprintf("%s: %+d cm · %s · %s", st.Name, *r.LevelCm, faza.Label(), r.MeasuredAt.In(models.Zagreb).Format("2.1. 15:04"))
+	d.Tekst = fmt.Sprintf("%s: %s · %s · %s", st.Name, vodostajDogadaja(r), faza.Label(), r.MeasuredAt.In(models.Zagreb).Format("2.1. 15:04"))
 	d.Link, d.Letva = "/stations/"+r.StationID, r.StationID
 	d.Tko = c.ime(r.UserID)
 	c.sektorLetve(d, st)
@@ -1124,13 +1125,23 @@ func (c *opisivac) ponistenjeOcitanja(spomenik ledger.Version) *Ponistenje {
 	return p
 }
 
-// novoOcitanje je novo, živo očitanje s vodostajem i letvom
+// vodostajDogadaja je vodostaj u događaju iznad praga. Uz vodu preko letve
+// ide i naziv vrste, da dežurni zna da je voda najmanje toliko visoka.
+func vodostajDogadaja(r models.Reading) string {
+	if vrsta := r.VrstaIzvanRacuna(); vrsta != "" {
+		return fmt.Sprintf("%+d cm, %s", *r.LevelCm, vrsta)
+	}
+	return fmt.Sprintf("%+d cm", *r.LevelCm)
+}
+
+// novoOcitanje je novo, živo očitanje letve s vodostajem koji diže stadij
+// (models.Reading.VodostajZaStadij)
 func novoOcitanje(v ledger.Version, nova bool) (models.Reading, bool) {
 	var r models.Reading
 	if json.Unmarshal(v.Payload, &r) != nil || v.Archived || !nova {
 		return r, false
 	}
-	return r, r.LevelCm != nil && r.StationID != ""
+	return r, r.VodostajZaStadij() && r.StationID != ""
 }
 
 // novaDionica: u registru je na zidu samo novi zapis; izmjena i brisanje

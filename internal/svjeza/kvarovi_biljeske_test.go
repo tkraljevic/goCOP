@@ -67,3 +67,22 @@ func TestZastoNeUlazi(t *testing.T) {
 		}
 	}
 }
+
+// Retke bilješki program piše sam (retciBiljeski), pa stari redak bilješke
+// nije redak bez razloga. Na druge dojave letve ih ne prenosi, pa nije ni
+// preneseni redak: inače bi uz retke bilješki u popis ušao dvaput. Isto
+// vrijedi za redak preračuna. Brojevi su izmišljeni.
+func TestRetciBiljeskiNisuBezRazlogaNiPreneseni(t *testing.T) {
+	kad := time.Date(2026, 11, 24, 6, 0, 0, 0, time.UTC)
+	dolje, gore := 299.0, 301.0
+	for _, izvor := range []string{IzvorRucnog, izvorPreracuna} {
+		k := redakBiljeske("proba", izvor, kad, napomenaOcitanja+models.BiljeskaProcjena)
+		k.Najmanje, k.Najvise = &dolje, &gore
+		if ostali, err := retciBezRazloga([]arhiva.KvarPrograma{k}); len(ostali) != 0 || err != nil {
+			t.Errorf("%s: redak bez razloga %+v (%v)", izvor, ostali, err)
+		}
+		if g := stariPreneseni([]arhiva.KvarPrograma{k}, "proba"); len(g) != 0 || prenesenRedak(k, "proba") {
+			t.Errorf("%s: redak bilješke kao preneseni redak: %+v", izvor, g)
+		}
+	}
+}

@@ -108,17 +108,17 @@ func TestIzdvojeniSatiRubovi(t *testing.T) {
 	sada := time.Now()
 	st := &models.Station{Code: "proba"}
 	h := &ReadingsHandler{}
-	if g := h.izdvojeniSati(ctx, st, nil, true, sada); g != nil {
+	if g := h.izdvojeniSati(ctx, st, nil, true, models.CekanjeRucnog{}, sada); g != nil {
 		t.Errorf("bez arhive: %v", g)
 	}
 	kvarna := arhivaBrojki(t, nil, "DROP TABLE ocitanja")
 	h.SetArhiva(func() *repository.ArhivaRepository { return kvarna })
-	if g := h.izdvojeniSati(ctx, st, nil, true, sada); g != nil {
+	if g := h.izdvojeniSati(ctx, st, nil, true, models.CekanjeRucnog{}, sada); g != nil {
 		t.Errorf("arhiva bez očitanja: %v", g)
 	}
 	prazna := arhivaBrojki(t, nil)
 	h.SetArhiva(func() *repository.ArhivaRepository { return prazna })
-	if g := h.izdvojeniSati(ctx, st, nil, true, sada); g != nil {
+	if g := h.izdvojeniSati(ctx, st, nil, true, models.CekanjeRucnog{}, sada); g != nil {
 		t.Errorf("bez izdvojenih sati: %v", g)
 	}
 
@@ -224,7 +224,7 @@ func TestIzdvojeniSatiZadnjih30Dana(t *testing.T) {
 	h := &ReadingsHandler{}
 	h.SetArhiva(func() *repository.ArhivaRepository { return arh })
 	want := []string{"Iz arhive je izdvojen 1 sat, " + satOznake(novo) + ": mjerni uređaj je bio u kvaru." + nijeObrisan}
-	if g := h.izdvojeniSati(context.Background(), &models.Station{Code: "proba"}, nil, true, sada); !slices.Equal(g, want) {
+	if g := h.izdvojeniSati(context.Background(), &models.Station{Code: "proba"}, nil, true, models.CekanjeRucnog{}, sada); !slices.Equal(g, want) {
 		t.Errorf("natpis %q, želim %q", g, want)
 	}
 }
@@ -264,7 +264,7 @@ func TestObrisanaOznakaIDrugiRetci(t *testing.T) {
 		"Iz arhive su izdvojena 2 sata, od " + satOznake(sat(13)) + " do " + satOznake(sat(14)) + ": mjerni uređaj je bio u kvaru." + nisuObrisani,
 		"Iz arhive je izdvojen 1 sat, " + satOznake(sat(11)) + ": mjerni uređaj je bio u kvaru." + nijeObrisan,
 	}
-	if g := h.izdvojeniSati(context.Background(), &models.Station{Code: "proba"}, nil, true, sada); !slices.Equal(g, want) {
+	if g := h.izdvojeniSati(context.Background(), &models.Station{Code: "proba"}, nil, true, models.CekanjeRucnog{}, sada); !slices.Equal(g, want) {
 		t.Errorf("natpis:\n%s\nželim:\n%s", strings.Join(g, "\n"), strings.Join(want, "\n"))
 	}
 	// Pokvaren ručni popis ne daje retke, pa se ne zna koji sat drži samo
@@ -276,7 +276,7 @@ func TestObrisanaOznakaIDrugiRetci(t *testing.T) {
 		t.Errorf("pokvaren ručni popis: %v, %v", p, err)
 	}
 	want = []string{"Iz arhive je izdvojeno 6 sati, od " + satOznake(sat(10)) + " do " + satOznake(sat(15)) + ": mjerni uređaj je bio u kvaru." + nisuObrisani}
-	if g := h.izdvojeniSati(context.Background(), &models.Station{Code: "proba"}, nil, true, sada); !slices.Equal(g, want) {
+	if g := h.izdvojeniSati(context.Background(), &models.Station{Code: "proba"}, nil, true, models.CekanjeRucnog{}, sada); !slices.Equal(g, want) {
 		t.Errorf("uz pokvaren ručni popis:\n%s\nželim:\n%s", strings.Join(g, "\n"), strings.Join(want, "\n"))
 	}
 }
@@ -352,11 +352,11 @@ func TestBezOznakaNistaSeNeSkriva(t *testing.T) {
 	h.SetArhiva(func() *repository.ArhivaRepository { return arh })
 	h.SetStabloArhive(func() string { return stablo })
 	st := &models.Station{Code: "proba"}
-	if g := h.izdvojeniSati(context.Background(), st, nil, true, sat(23)); len(g) != 0 {
+	if g := h.izdvojeniSati(context.Background(), st, nil, true, models.CekanjeRucnog{}, sat(23)); len(g) != 0 {
 		t.Errorf("uz pročitane oznake sat obrisane oznake se vidi: %v", g)
 	}
 	want := []string{"Iz arhive je izdvojen 1 sat, " + satOznake(sat(11)) + ": mjerni uređaj je bio u kvaru." + nijeObrisan}
-	if g := h.izdvojeniSati(context.Background(), st, nil, false, sat(23)); !slices.Equal(g, want) {
+	if g := h.izdvojeniSati(context.Background(), st, nil, false, models.CekanjeRucnog{}, sat(23)); !slices.Equal(g, want) {
 		t.Errorf("bez oznaka natpis %q, želim %q", g, want)
 	}
 	if o, procitane := h.procitaneOznake(context.Background(), st); o != nil || procitane {

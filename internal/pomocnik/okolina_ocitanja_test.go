@@ -85,7 +85,9 @@ func novaOkolinaOcitanja(t *testing.T) *okolinaOcitanja {
 		LevelCm: new(410), SirovoCm: new(404), Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"})
 	o.rucno = upisi(models.Reading{StationID: o.ravnica.ID.String(), MeasuredAt: sadOcitanja.Add(-2 * time.Hour),
 		LevelCm: new(420), Source: models.ReadingSourceManual, Observer: "vodočuvar", Note: "voda mutna",
-		VrstaBiljeske: models.BiljeskaProcjena, FlowM3s: new(12.5), FlowMethod: models.FlowMethodKrilo,
+		// namjerno promijenjeno (Odluke (19. 12. 2026.)): procjena više ne
+		// ulazi u stadij ni u zadnji vodostaj, pa je zadnje ručno događaj
+		VrstaBiljeske: models.BiljeskaDogadaj, FlowM3s: new(12.5), FlowMethod: models.FlowMethodKrilo,
 		Led: models.LedLedohod, LedPosto: new(30)})
 	upisi(models.Reading{StationID: o.brdo.ID.String(), MeasuredAt: sadOcitanja.Add(-40 * time.Hour),
 		LevelCm: new(150), Source: models.ReadingSourceImport, Origin: "primjer.test"})

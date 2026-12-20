@@ -137,6 +137,46 @@ func TestPrijepisLetavaObjekta(t *testing.T) {
 	}
 }
 
+// Prijepis mijenja vrstu i kvalitetu, a obje idu u arhivu, pa prepisana
+// letva gubi oznaku izdanja na računalu koje prepisuje i na računalu koje
+// prijepis dobije razmjenom: obje je moraju ponovno uložiti. Letva koju
+// prijepis ne mijenja zadrži oznaku na svakom računalu, a drugo ne preuzme
+// oznaku prvoga.
+func TestPrijepisBriseOznakuIzdanjaNaObaRacunala(t *testing.T) {
+	ctx := context.Background()
+	a, b := novaOkolinaPreko(t, "a"), novaOkolinaPreko(t, "b")
+	procjena := a.staroOcitanjeObjekta(t, 0, models.BiljeskaProcjena, "")
+	vrh := a.staroOcitanjeObjekta(t, 1, models.BiljeskaVrh, models.QualityMeasured)
+	a.posalji(t, b.cvorZaRazmjenu, "")
+	for _, rd := range []*models.Reading{procjena, vrh} {
+		for _, strana := range []int{prvaStrana, drugaStrana} {
+			oznaciUlozenoProba(t, a.db, idPrekoObjekta(rd.ID, strana))
+			oznaciUlozenoKao(t, b.db, idPrekoObjekta(rd.ID, strana), oznakaDrugog)
+		}
+	}
+
+	nuzno(t, RunFixups(ctx, a.db, a.rec))
+	a.posalji(t, b.cvorZaRazmjenu, "")
+	for _, sl := range []struct {
+		ime            string
+		rd             *models.Reading
+		prvoZeli, zeli string
+	}{
+		{"prepisana", procjena, "", ""},
+		{"nepromijenjena", vrh, oznakaProbe, oznakaDrugog},
+	} {
+		for _, strana := range []int{prvaStrana, drugaStrana} {
+			id := idPrekoObjekta(sl.rd.ID, strana)
+			if s := izdanjeNaPovrsini(t, a.db, id); s != sl.prvoZeli {
+				t.Errorf("%s, strana %d, prvo računalo: oznaka %q, želim %q", sl.ime, strana, s, sl.prvoZeli)
+			}
+			if s := izdanjeNaPovrsini(t, b.db, id); s != sl.zeli {
+				t.Errorf("%s, strana %d, drugo računalo: oznaka %q, želim %q", sl.ime, strana, s, sl.zeli)
+			}
+		}
+	}
+}
+
 // Očitanje objekta s vodostajem samo za jednu stranu prepisuje samo tu
 // letvu, a očitanje koje je upisao novi program ne mijenja. Greška baze
 // vraća se.
