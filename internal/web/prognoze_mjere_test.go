@@ -467,7 +467,7 @@ func TestOpisModelaSamoZaDjelatnike(t *testing.T) {
 }
 
 // Djelatnik je globalni administrator ili račun s barem jednom važećom
-// dužnošću koja nije Gost; samo on vidi opis modela.
+// dužnošću koja nije Gost (i analitičar); samo on vidi opis modela.
 func TestVidiOpisModela(t *testing.T) {
 	for ime, slucaj := range map[string]struct {
 		p    *models.UserPermissions
@@ -482,6 +482,7 @@ func TestVidiOpisModela(t *testing.T) {
 		"prazna uloga":          {&models.UserPermissions{User: models.User{Duties: []models.Duty{{IsActive: true}}}}, false},
 		"nepoznata uloga":       {&models.UserPermissions{User: models.User{Duties: []models.Duty{{Role: "NEPOZNATA", IsActive: true}}}}, false},
 		"rukovoditelj izvođača": {&models.UserPermissions{User: models.User{Duties: []models.Duty{{Role: models.RoleContractorAreaLeader, IsActive: true}}}}, true},
+		"analitičar":            {&models.UserPermissions{User: models.User{Duties: []models.Duty{{Role: models.RoleAnalyst, IsActive: true}}}}, true},
 		"istekla druga":         {&models.UserPermissions{User: models.User{Duties: []models.Duty{istekaoDrugi}}}, false},
 		"bez prava":             {nil, false},
 	} {

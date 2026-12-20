@@ -13,7 +13,7 @@ import (
 // i zamjenik rade po vezi s dionicom; uprava razina 1 do 3, ovlaštenici za
 // praćenje ugovora i njihovi zamjenici smiju sve; poslovođa izvođača,
 // rukovoditelj obrane izvođača i zamjenik (Odluke (22. 11. 2026.)), gost,
-// preglednik, terenske uloge, skladištar i nepoznata uloga ništa. Zamjenik
+// analitičar, preglednik, terenske uloge, skladištar i nepoznata uloga ništa. Zamjenik
 // ima ovlast uloge koju zamjenjuje.
 func TestOvlastKnjigePoUlozi(t *testing.T) {
 	ocekivano := map[Role]OvlastKnjige{
@@ -48,6 +48,7 @@ func TestOvlastKnjigePoUlozi(t *testing.T) {
 		RoleWarehouseKeeper:      KnjigaNe,
 		RoleFieldWorker:          KnjigaNe,
 		RoleGuest:                KnjigaNe,
+		RoleAnalyst:              KnjigaNe,
 		RoleViewer:               KnjigaNe,
 		Role("NEPOZNATA"):        KnjigaNe,
 	}

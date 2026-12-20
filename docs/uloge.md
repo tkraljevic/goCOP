@@ -112,6 +112,7 @@ vlasništvo Republike Hrvatske, a kanali III. i IV. reda županije.
 | Uloga | Doseg | Što radi u programu |
 |---|---|---|
 | Gost | cijela organizacija | Račun za posjetitelja obrane, npr. iz civilne zaštite, uprave ili medija. Gleda teren i vodostaje, a ništa ne upisuje. |
+| Analitičar | cijela organizacija | Račun za stručnjaka koji za Hrvatske vode analizira prognostički model. Vidi isto što i Gost, a uz to preuzima paket podataka za analizu, R skripte i opis modela. Ništa ne upisuje. |
 
 ### Preglednik
 

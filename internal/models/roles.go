@@ -59,6 +59,7 @@ var RoleCatalog = []RoleDef{
 	{RoleContractorAreaLeader, RoleGroupExternal, "Rukovoditelj obrane izvođača za branjeno područje", "vodi obranu na strani firme izvođača na svom području: kao voditelj usluga vodi dnevnike usluga svoje firme, vidi stanje obrane i prognozu sektora, čita rješenja i obavijesti područja i upisuje vodostaj na letvama područja", ScopeArea},
 	{RoleContractorAreaDeputy, RoleGroupExternal, "Zamjenik rukovoditelja obrane izvođača", "zamjenjuje rukovoditelja obrane izvođača; ista prava", ScopeArea},
 	{RoleGuest, RoleGroupGuest, "Gost", "račun za posjetitelja obrane (civilna zaštita, uprava, mediji): gleda teren i vodostaje, ne upisuje", ScopeAll},
+	{RoleAnalyst, RoleGroupGuest, "Analitičar", "analiza prognoze za Hrvatske vode: vidi što i Gost i preuzima paket za analizu, ne upisuje", ScopeAll},
 	{RoleViewer, RoleGroupProgram, "Preglednik (samo čitanje)", "gleda, ne upisuje", ScopeAll},
 }
 
@@ -211,9 +212,13 @@ func (r Role) ObranaIzvodjaca() bool {
 	return r == RoleContractorAreaLeader || r == RoleContractorAreaDeputy
 }
 
-// Writes javlja daje li uloga pravo upisa; gost i preglednik samo gledaju, a
-// nepoznata uloga (npr. stigla razmjenom s novijeg čvora) ne daje ništa
-func (r Role) Writes() bool { return r != RoleViewer && r != RoleGuest && r.Poznata() }
+// ulogeBezUpisa samo gledaju: preglednik, gost i analitičar
+var ulogeBezUpisa = []Role{RoleViewer, RoleGuest, RoleAnalyst}
+
+// Writes javlja daje li uloga pravo upisa; preglednik, gost i analitičar
+// samo gledaju, a nepoznata uloga (npr. stigla razmjenom s novijeg čvora) ne
+// daje ništa
+func (r Role) Writes() bool { return !slices.Contains(ulogeBezUpisa, r) && r.Poznata() }
 
 // Poznata javlja zna li ovaj program ulogu: je li u katalogu ili je jedna od
 // posebnih (globalni administrator, uprava sektora iz ranijih izdanja,
