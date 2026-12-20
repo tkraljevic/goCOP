@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"gocop/internal/arhiva"
@@ -92,8 +93,8 @@ type StationPageData struct {
 	// podrijetlom, ovo je najveće što u nizu stoji.
 	KrajnostiIzNiza []models.KrajnostIzNiza
 	// KrajnostiIzostavljeno kaže koliko očitanja krajnosti iz očitanja nisu
-	// uzele jer su kvar mjernog uređaja (service.KrajnostiBezKvara); prazno
-	// kad nisu izostavile nijedno.
+	// uzele jer su kvar mjernog uređaja ili čekaju ručno očitanje
+	// (service.KrajnostiBezKvara); prazno kad nisu izostavile nijedno.
 	KrajnostiIzostavljeno string
 	// VisiVrh je kulminacija koju pojedinačna dojava drži iznad spojenog niza.
 	// Stoji uz krajnosti kao upozorenje, ne kao vrijednost za upis.
@@ -325,12 +326,12 @@ func (h *StationsHandler) krajnostiLetve(ctx context.Context, st models.Station,
 	arhiva := krajnostiIzSazetka(sazetak)
 	k = arhiva
 	if h.readingService != nil {
-		operativa, n, najmanje := h.readingService.KrajnostiBezKvara(ctx, st.ID.String())
+		operativa, kvar, cekaju, najmanje := h.readingService.KrajnostiBezKvara(ctx, st.ID.String())
 		k = spojiKrajnosti(arhiva, operativa)
 		// Rečenica vrijedi samo kad krajnosti iz očitanja stoje na kartici:
 		// uz krajnosti iz arhive izostavljena očitanja ništa ne mijenjaju.
 		if len(arhiva) == 0 || slices.ContainsFunc(k, func(x models.KrajnostIzNiza) bool { return x.Odakle == "očitanja" }) {
-			izostavljeno = models.IzostavljenoKaoKvar(n, najmanje)
+			izostavljeno = strings.TrimSpace(models.IzostavljenoKaoKvar(kvar, najmanje) + " " + models.IzostavljenoKaoCekanje(cekaju, najmanje))
 		}
 	}
 	return k, izostavljeno

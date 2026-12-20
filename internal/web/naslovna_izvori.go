@@ -152,14 +152,15 @@ func (s *Server) vrijemeNaslovne(r *http.Request) PlocaVremena {
 const najstarijePrijeDan = 30 * time.Hour
 
 // vodostajPrijeDan je vodostaj letve ili objekta oko 24 h prije zadnjeg
-// očitanja; nil kad ga nema ili je prestaro
+// očitanja; nil kad ga nema, kad je prestaro ili kad ne smije dići stadij
+// (procjena, nepouzdano)
 func (s *Server) vodostajPrijeDan(ctx context.Context, g models.GaugeSummary) *int {
 	if g.Latest == nil {
 		return nil
 	}
 	f := repository.ReadingFilter{StationID: g.StationID, StructureID: g.StructureID, To: g.Latest.MeasuredAt.Add(-24 * time.Hour), Limit: 1}
 	r, err := s.readingService.List(ctx, f)
-	if err != nil || len(r) == 0 || r[0].LevelCm == nil || g.Latest.MeasuredAt.Sub(r[0].MeasuredAt) > najstarijePrijeDan {
+	if err != nil || len(r) == 0 || !r[0].VodostajZaStadij() || g.Latest.MeasuredAt.Sub(r[0].MeasuredAt) > najstarijePrijeDan {
 		return nil
 	}
 	return r[0].LevelCm

@@ -21,10 +21,12 @@ import (
 // gradnje, a gradnja ga čita uz ručni popis (citajKvarove), istim pravilima.
 // Zato i vremena stoje kao u ručnom popisu: na minutu, u satu izvora.
 
-// Razlozi retka u popisu programa.
+// Razlozi retka u popisu programa. Uz njih su i razlozi čekanja ručnog
+// očitanja: imena stanja models.StanjeCekanja (models.JeCekanje).
 const (
-	RazlogOznaka = "oznaka" // ručna oznaka kvara mjernog uređaja
-	RazlogSusjed = "susjed" // kvar koji je potvrdila susjedna letva
+	RazlogOznaka   = "oznaka"   // ručna oznaka kvara mjernog uređaja
+	RazlogSusjed   = "susjed"   // kvar koji je potvrdila susjedna letva
+	RazlogBiljeska = "biljeska" // ručno očitanje čiji vodostaj ne smije u račun
 )
 
 // NapomenaSusjeda je početak napomene retka s razlogom RazlogSusjed; iza
@@ -244,6 +246,20 @@ func sadrzajPopisa(kvarovi []KvarPrograma) ([]byte, error) {
 	}
 	w.Flush()
 	return b.Bytes(), nil
+}
+
+// VrsteNiza su vrste (korak) u kojima niz letve ima datoteku u stablu,
+// poredane.
+func VrsteNiza(koren, letva, izvor, velicina string) ([]string, error) {
+	nizovi, err := popisi(koren, letva)
+	var out []string
+	for _, n := range nizovi {
+		if n.izvor == izvor && n.velicina == velicina && !slices.Contains(out, n.vrsta) {
+			out = append(out, n.vrsta)
+		}
+	}
+	slices.Sort(out)
+	return out, err
 }
 
 // NizLetve je izvor i veličina satnog niza letve.

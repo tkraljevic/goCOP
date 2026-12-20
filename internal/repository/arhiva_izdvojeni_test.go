@@ -36,9 +36,10 @@ func TestIzdvojenaOcitanja(t *testing.T) {
 }
 
 // Izdvojeni sati veličine su puni sati u kojima je bar jedan satni niz te
-// veličine letve u nizu kvarova, svaki jednom, od najstarijeg; očitanje se
-// zaokruži na najbliži sat. Druga veličina, ispravan niz, dnevni niz i
-// druga letva se ne broje, a kraj razdoblja nije uključen.
+// veličine letve u nizu kvarova, s izvorom, sat i izvor svaki jednom, od
+// najstarijeg; očitanje se zaokruži na najbliži sat. Druga veličina,
+// ispravan niz, dnevni niz i druga letva se ne broje, a kraj razdoblja nije
+// uključen.
 func TestSatiIzdvojeniVelicine(t *testing.T) {
 	sat := func(h int) int64 { return time.Date(2026, 12, 15, h, 0, 0, 0, time.UTC).Unix() }
 	r := slozArhivu(t, arhiva.PripremiPraznu,
@@ -51,11 +52,13 @@ func TestSatiIzdvojeniVelicine(t *testing.T) {
 			sat(10), sat(11)+60, sat(11), sat(12)-20*60, sat(13), sat(14), sat(15), sat(20), sat(16)))
 	od, do := time.Unix(sat(10), 0), time.Unix(sat(20), 0)
 	sati, err := r.SatiIzdvojeniVelicine(context.Background(), "proba", "vodostaj", od, do)
-	want := []time.Time{time.Unix(sat(10), 0).UTC(), time.Unix(sat(11), 0).UTC(), time.Unix(sat(12), 0).UTC()}
-	if err != nil || !slices.EqualFunc(sati, want, time.Time.Equal) {
+	want := []IzdvojenSat{{time.Unix(sat(10), 0).UTC(), "hv-uzivo"}, {time.Unix(sat(11), 0).UTC(), "hv-uzivo"},
+		{time.Unix(sat(11), 0).UTC(), "letva-hv"}, {time.Unix(sat(12), 0).UTC(), "letva-hv"}}
+	if err != nil || !slices.Equal(sati, want) {
 		t.Errorf("izdvojeni sati vodostaja %v %v, želim %v", sati, err, want)
 	}
-	if sati, err := r.SatiIzdvojeniVelicine(context.Background(), "proba", "protok", od, do); err != nil || len(sati) != 1 || !sati[0].Equal(time.Unix(sat(14), 0)) {
+	if sati, err := r.SatiIzdvojeniVelicine(context.Background(), "proba", "protok", od, do); err != nil ||
+		!slices.Equal(sati, []IzdvojenSat{{time.Unix(sat(14), 0).UTC(), "hv-uzivo"}}) {
 		t.Errorf("izdvojeni sati protoka %v %v", sati, err)
 	}
 	if _, err := zapisiArhivu(t, `CREATE TABLE nizovi (id INTEGER, letva TEXT, izvor TEXT, velicina TEXT)`).SatiIzdvojeniVelicine(context.Background(), "proba", "vodostaj", od, do); err == nil {

@@ -88,11 +88,15 @@
           <span class="ocitanja-tekst">
             <span class="ocitanja-ime">{{.G.Name}}</span>
             {{if .G.Latest}}<span class="ocitanja-opis{{if .G.Stale}} reading-stale{{end}}" title="{{formatDate .G.Latest.LocalTime}}">{{.Kad}} · {{.Opis}}</span>
+            {{else if .IzvanStadijaZa}}<span class="ocitanja-opis">{{.IzvanStadijaZa}}</span>
             {{else}}<span class="ocitanja-opis">Još nema očitanja{{with .G.Sub}} · {{.}}{{end}}</span>{{end}}
             {{if and .G.Latest .G.Phase.InForce}}<span class="badge {{.G.Phase.BadgeClass}} ocitanja-faza">{{.G.Phase.Label}}</span>{{end}}
+            {{with .G.Latest}}{{with .VrstaIzvanRacuna}}<span class="badge badge-inactive ocitanja-faza" data-vrsta-zadnjeg>{{.}}</span>{{end}}{{end}}
+            {{if .IzvanStadija}}<span class="badge badge-inactive ocitanja-faza" title="{{.IzvanStadijaZa}}" data-izvan-stadija>{{.IzvanStadija}}</span>{{end}}
             {{if .Kvar}}<span class="ocitanja-kvar" title="{{.KvarZa}}" data-znak-kvara>{{.Kvar}}</span>{{end}}
             {{if .Skokova}}<span class="ocitanja-kvar" title="Broj lažnih skokova u zadnjih {{$.SkokoviDana}} dana: {{.Skokova}}." data-znak-skokova>Česti lažni skokovi mjernog uređaja.</span>{{end}}
             {{if .Teren}}<span class="ocitanja-kvar" title="{{.Teren}}" data-znak-terena>Mjerni uređaj treba ispraviti na terenu.</span>{{end}}
+            {{if .CekaRucno}}<span class="ocitanja-kvar" title="{{.CekaRucno}}" data-znak-cekanja>Mjerni uređaj čeka ručno očitanje.</span>{{end}}
           </span>
           {{if .Vrijed}}<span class="ocitanja-vrijednost">{{.Vrijed}}</span>{{end}}
         </a>

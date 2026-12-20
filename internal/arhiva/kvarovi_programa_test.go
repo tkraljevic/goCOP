@@ -68,6 +68,49 @@ func TestPopisProgramaOdvajaKaoRucni(t *testing.T) {
 	}
 }
 
+// Redak bilješke pokriva jednu minutu (početak je i kraj) i izdvaja samo
+// vrijednost iz te minute.
+func TestRedakBiljeskeIzdvajaJednuVrijednost(t *testing.T) {
+	koren, baza := stabloSKvarom(t, "")
+	pisiPopisPrograma(t, koren, glavaPrograma+
+		"aljmas;letva-dhmz;vodostaj;2025-03-01 02:00;2025-03-01 02:00;;;očitanje u bazi: procjena;"+RazlogBiljeska+"\n")
+	if _, err := Izgradi(koren, baza, "aljmas", nil); err != nil {
+		t.Fatal(err)
+	}
+	db := otvoriArhivu(t, baza)
+	if v := vrijednostiNiza(t, db, "letva-dhmz-kvar"); !slices.Equal(v, []float64{91}) {
+		t.Errorf("u kvar je odvojeno %v, a treba [91]", v)
+	}
+	if v := vrijednostiNiza(t, db, "letva-dhmz"); len(v) != 11 {
+		t.Errorf("u nizu je ostalo %d zapisa, a treba 11", len(v))
+	}
+}
+
+// VrsteNiza su vrste u kojima niz letve ima datoteku, poredane i bez
+// ponavljanja; stablo koje se ne da pročitati javi grešku.
+func TestVrsteNiza(t *testing.T) {
+	koren := t.TempDir()
+	d := filepath.Join(koren, "dunav", "proba")
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, ime := range []string{"proba_cop-rucno_vodostaj_satni_2025.csv", "proba_cop-rucno_vodostaj_satni_2026.csv",
+		"proba_cop-rucno_vodostaj_dnevni_2026.csv", "proba_cop-rucno_protok_tjedni_2026.csv", "proba_cop_vodostaj_mjesecni_2026.csv"} {
+		if err := os.WriteFile(filepath.Join(d, ime), []byte("vrijeme;vrijednost\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v, err := VrsteNiza(koren, "proba", "cop-rucno", "vodostaj"); err != nil || !slices.Equal(v, []string{"dnevni", "satni"}) {
+		t.Errorf("vrste %v, greška %v", v, err)
+	}
+	if v, err := VrsteNiza(koren, "proba", "rhmz", "vodostaj"); err != nil || len(v) != 0 {
+		t.Errorf("niz bez datoteke: %v %v", v, err)
+	}
+	if _, err := VrsteNiza(filepath.Join(koren, "nema"), "proba", "cop-rucno", "vodostaj"); err == nil {
+		t.Error("stablo kojeg nema bez greške")
+	}
+}
+
 // Ručni popis i popis programa vrijede zajedno; nijedan ne potiskuje drugi.
 func TestRucniPopisIPopisProgramaZajedno(t *testing.T) {
 	koren, baza := stabloSKvarom(t, glavaKvarova+
