@@ -78,7 +78,7 @@ func DefaultModules(r Role) []string {
 		return []string{ModuleField, ModuleReadings}
 	case r == RoleViewer:
 		return []string{ModuleField, ModuleReadings, ModuleRegisters}
-	case r == RoleGuest:
+	case moduliGosta(r):
 		return []string{ModuleField, ModuleReadings}
 	case r == RoleCopLeader || r == RoleCopDeputy || r == RoleAreaAdmin ||
 		r == RoleNationalLeader || r == RoleNationalDeputy || r == RoleMainCenterLeader || r == RoleMainCenterDeputy:
@@ -86,6 +86,14 @@ func DefaultModules(r Role) []string {
 	}
 	// rukovoditelji sektora, područja i dionica, operateri, ovlaštenici
 	return []string{ModuleField, ModuleReadings, ModuleJournals, ModuleRegisters, ModuleUsers}
+}
+
+// moduliGosta javlja vidi li uloga zadano ono što i gost: gost, analitičar i
+// uloga koju ovaj program ne zna (stigla razmjenom s novijeg računala). Do
+// 0.0.93 nepoznata je uloga dobivala sve osim administracije, pa bi
+// analitičar na starijem računalu vidio dokumente i imenik.
+func moduliGosta(r Role) bool {
+	return r == RoleGuest || r == RoleAnalyst || !r.Poznata()
 }
 
 // RoleModules je pravilo vidljivosti za jednu ulogu; putuje među čvorovima

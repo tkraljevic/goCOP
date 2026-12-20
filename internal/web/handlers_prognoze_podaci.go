@@ -47,10 +47,11 @@ const samoZaDjelatnike = "Ovaj dokument je samo za djelatnike."
 
 // vidiOpisModela kaže je li račun djelatnik: globalni administrator ili
 // račun s barem jednom važećom dužnošću poznate uloge koja nije Gost
-// (preglednik i vanjski suradnici jesu). Samo on vidi opis modela i R
-// skriptu, po Odlukama od 19. 12. 2026. Gost
-// (civilna zaštita, uprava, mediji), račun kojem je dužnost istekla, račun
-// s nepoznatom ili praznom ulogom i račun bez prava ga ne vide.
+// (preglednik, vanjski suradnici i analitičar jesu). Samo on vidi opis
+// modela i R skriptu, po Odlukama od 19. 12. 2026.; analitičar po Odlukama
+// od 20. 12. 2026. Gost (civilna zaštita, uprava, mediji), račun kojem je
+// dužnost istekla, račun s nepoznatom ili praznom ulogom i račun bez prava
+// ga ne vide.
 func vidiOpisModela(p *models.UserPermissions, sad time.Time) bool {
 	if p == nil {
 		return false

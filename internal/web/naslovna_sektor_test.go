@@ -139,6 +139,25 @@ func TestNaslovnaGostaIPreglednika(t *testing.T) {
 	}
 }
 
+// Analitičar ima Naslovnu gosta: napomenu da samo gleda i stanje obrane bez
+// imena, bez događanja (Odluke (20. 12. 2026.))
+func TestNaslovnaAnaliticara(t *testing.T) {
+	o := novaOkolinaNaslovne(t)
+	p := dozvoleNaslovne(false, models.RoleAnalyst)
+	if u := ulogaNaslovne(p, sadNaslovne); u != uGost {
+		t.Errorf("uloga Naslovne %q", u)
+	}
+	s := o.zovi("/", p).Body.String()
+	for _, zeli := range []string{TrakaPregleda, `id="kartica-stanje-obrane"`, `data-lijeno="/naslovna/kartica/jace-oborine"`} {
+		if !strings.Contains(s, zeli) {
+			t.Errorf("Naslovna analitičara nema %q", zeli)
+		}
+	}
+	if strings.Contains(s, `id="kartica-dogadjanja"`) {
+		t.Error("analitičar vidi događanja")
+	}
+}
+
 // Račun bez dužnosti dobije novu Naslovnu s napomenom da čeka ulogu, ne
 // staru stranicu; bez sektora nema stanja obrane ni događanja
 func TestNaslovnaRacunaBezDuznosti(t *testing.T) {

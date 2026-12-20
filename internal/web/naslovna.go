@@ -42,7 +42,7 @@ const (
 	uIzvObrana = "obrana"  // rukovoditelj obrane izvođača i zamjenik: kao usluga, uz stanje obrane i prognozu sektora
 	uObjekt    = "objekt"  // strojar, rukovatelj, voditelj posade
 	uPregled   = "pregled" // preglednik: samo čita, uz imena dežurnih i događanja
-	uGost      = "gost"    // gost obrane: samo gleda, bez imena
+	uGost      = "gost"    // gost obrane i analitičar: samo gledaju, bez imena
 	// uCeka je račun bez dužnosti: samo čita kao preglednik (Odluke
 	// (21. 11. 2026.)), ali nema sektor, pa nema ni stanje obrane ni
 	// događanja, koja se filtriraju po sektoru osobe
@@ -111,7 +111,9 @@ var pravilaUloga = []struct {
 	{uObjekt, func(p *models.UserPermissions, sad time.Time) bool { return duznostNaObjektu(&p.User, sad) != nil }},
 	{uSkladiste, func(p *models.UserPermissions, sad time.Time) bool { return duznostSkladista(&p.User, sad) != nil }},
 	{uPregled, func(p *models.UserPermissions, sad time.Time) bool { return imaUlogu(&p.User, models.RoleViewer, sad) }},
-	{uGost, func(p *models.UserPermissions, sad time.Time) bool { return imaUlogu(&p.User, models.RoleGuest, sad) }},
+	{uGost, func(p *models.UserPermissions, sad time.Time) bool {
+		return imaUlogu(&p.User, models.RoleGuest, sad) || imaUlogu(&p.User, models.RoleAnalyst, sad)
+	}},
 	{uCeka, func(p *models.UserPermissions, _ time.Time) bool { return cekaUlogu(&p.User) }},
 }
 

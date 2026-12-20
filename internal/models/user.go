@@ -43,6 +43,7 @@ const (
 	RoleWarehouseKeeper      Role = "WAREHOUSE_KEEPER"       // Skladištar sredstava za obranu
 	RoleFieldWorker          Role = "FIELD_WORKER"           // Terenski radnik (legacy alias)
 	RoleGuest                Role = "GUEST"                  // Gost: račun za posjetitelja obrane, samo gleda
+	RoleAnalyst              Role = "ANALYST"                // Analitičar: analiza prognoze za Hrvatske vode, gleda kao Gost
 	RoleViewer               Role = "VIEWER"                 // Preglednik (samo čitanje)
 )
 
