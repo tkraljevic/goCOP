@@ -81,10 +81,9 @@ type zapamcenoSito struct {
 func (h *PrognozeHandler) SetSito(f func() SitoOcitanja) { h.sito = f }
 
 // mjerenja su očitanja letve od od do do koja prognoza uzima kao mjerenje:
-// ručna koja smiju u račun (rucnoIzvanRacuna), a automatska bez sati koje je
-// izbacilo sito. Kad se
-// sito ne da pročitati, vraća grešku, pa letva ostaje bez vrijednosti:
-// bolje ništa nego kvar prikazan kao voda.
+// ručna koja ulaze kakva jesu (rucnoZaRacun), a automatska bez sati koje je
+// izbacilo sito. Kad se sito ne da pročitati, vraća grešku, pa letva ostaje
+// bez vrijednosti: bolje ništa nego kvar prikazan kao voda.
 func (h *PrognozeHandler) mjerenja(ctx context.Context, st models.Station, od, do time.Time) ([]models.Reading, error) {
 	return h.prosijanaMjerenja(ctx, st, od, do, prognoza.Prosijano.Izbaceno)
 }
@@ -100,12 +99,14 @@ func (h *PrognozeHandler) mjerenjaBezKvara(ctx context.Context, st models.Statio
 	})
 }
 
-// prosijanaMjerenja su očitanja letve od od do do bez ručnih koja ne smiju
-// u račun i bez automatskih kojima sito kaže da ne valjaju (ne).
+// prosijanaMjerenja su očitanja letve od od do do bez ručnih koja ne ulaze
+// kakva jesu i bez automatskih kojima sito kaže da ne valjaju (ne). Stranica
+// iz mjerenja uzima samo vodostaj, pa joj ručni protok bez vodostaja ne
+// treba.
 func (h *PrognozeHandler) prosijanaMjerenja(ctx context.Context, st models.Station, od, do time.Time,
 	ne func(prognoza.Prosijano, time.Time) bool) ([]models.Reading, error) {
 	rs, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: od, To: do})
-	rs = slices.DeleteFunc(rs, rucnoIzvanRacuna)
+	rs, _ = rucnoZaRacun(rs)
 	if err != nil || h.sito == nil || st.Code == "" {
 		return rs, err
 	}
@@ -122,40 +123,57 @@ func (h *PrognozeHandler) prosijanaMjerenja(ctx context.Context, st models.Stati
 	}), nil
 }
 
-// rucnoIzvanRacuna javlja da ručno očitanje ne smije u račun prognoze:
-// kvaliteta mu nije na popisu pouzdanih ili vodostaj ne prolazi
-// models.RucnoZaRacun (procjena, granica letve, nepouzdano). Uz uređaj u
-// istom satu takvo bi očitanje istisnulo mjerenje.
-func rucnoIzvanRacuna(rd models.Reading) bool {
-	if rd.Source != models.ReadingSourceManual {
-		return false
+// rucnoZaRacun razdvoji očitanja po pravilu za ručno, kao lanac
+// (prognoza.ocistiRucno). U ostaju su automatska i ručna koja ulaze kakva
+// jesu (models.RucnoUlazi). U samoProtok su, bez vodostaja, ručna kojima
+// vodostaj ne smije u račun (procjena, granica letve, nepouzdano), a
+// izmjereni protok smije. Ručno nepouzdane kvalitete i protok izračunat iz
+// odbačenog vodostaja ne ostaju nigdje.
+func rucnoZaRacun(rs []models.Reading) (ostaju, samoProtok []models.Reading) {
+	for _, rd := range rs {
+		switch {
+		case rd.Source != models.ReadingSourceManual || models.RucnoUlazi(rd.Quality, rd.VrstaBiljeske, rd.LevelCm):
+			ostaju = append(ostaju, rd)
+		case models.KvalitetaRucnogPouzdana(rd.Quality) && rd.FlowM3s != nil &&
+			!models.ProtokIzNaseKrivulje(rd.FlowMethod, rd.FlowNote):
+			rd.LevelCm = nil
+			samoProtok = append(samoProtok, rd)
+		}
 	}
-	return !models.KvalitetaRucnogPouzdana(rd.Quality) ||
-		rd.LevelCm != nil && !models.RucnoZaRacun(rd.Quality, rd.VrstaBiljeske, float64(*rd.LevelCm))
+	return ostaju, samoProtok
 }
 
-// mjerenjaIzvoza su očitanja letve od od do do za mjere točnosti u izvozu:
-// ručna koja smiju u račun (rucnoIzvanRacuna), a automatska bez sati koje
-// sito izbacuje i bez sati u bilo kojem kvaru koji je prepoznalo. Sito gleda i OkoSita prije i poslije.
-// Bez ikakvog sita uzima sva očitanja, kao čvor bez provjere kvara. Grešku
-// vraća kad sito ne zna prosijati zadana očitanja, kad se kvar ne da
-// provjeriti i kad izvoz nema svoje sito, a stranica ima (errSitoBezIzvoza).
-func (h *PrognozeHandler) mjerenjaIzvoza(ctx context.Context, st models.Station, od, do time.Time) ([]models.Reading, error) {
-	rs, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: od.Add(-OkoSita), To: do.Add(OkoSita)})
+// mjerenjaIzvoza su očitanja letve od od do do za mjere točnosti u izvozu,
+// razdvojena kao u rucnoZaRacun: automatska bez sati koje sito izbacuje i
+// bez sati u bilo kojem kvaru koji je prepoznalo, ručna koja ulaze kakva
+// jesu, a u samoProtok ručni protok bez vodostaja. Sito gleda i OkoSita
+// prije i poslije, a dobiva sva očitanja, jer ručno čita samo
+// (prognoza.Sito.ProsijOcitanja). Bez ikakvog sita uzima sva očitanja, kao
+// čvor bez provjere kvara. Grešku vraća kad sito ne zna prosijati zadana
+// očitanja, kad se kvar ne da provjeriti i kad izvoz nema svoje sito, a
+// stranica ima (errSitoBezIzvoza).
+func (h *PrognozeHandler) mjerenjaIzvoza(ctx context.Context, st models.Station, od, do time.Time) (rs, samoProtok []models.Reading, err error) {
+	sva, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: od.Add(-OkoSita), To: do.Add(OkoSita)})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	rs = slices.DeleteFunc(rs, rucnoIzvanRacuna)
-	p, err := h.prosijanoZaIzvoz(ctx, st, rs)
+	p, err := h.prosijanoZaIzvoz(ctx, st, sva)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return slices.DeleteFunc(rs, func(rd models.Reading) bool {
+	rs, samoProtok = rucnoZaRacun(sva)
+	return slices.DeleteFunc(rs, izvanIzvoza(p, od, do)), slices.DeleteFunc(samoProtok, izvanIzvoza(nil, od, do)), nil
+}
+
+// izvanIzvoza javlja da očitanje ne ide u mjere točnosti: izvan je od do do,
+// ili je automatsko iz sata koji sito p izbacuje ili vidi u kvaru.
+func izvanIzvoza(p *prognoza.Prosijano, od, do time.Time) func(models.Reading) bool {
+	return func(rd models.Reading) bool {
 		if rd.MeasuredAt.Before(od) || rd.MeasuredAt.After(do) {
 			return true
 		}
 		return p != nil && rd.Source != models.ReadingSourceManual && (p.Izbaceno(rd.MeasuredAt) || p.UKvaru(rd.MeasuredAt))
-	}), nil
+	}
 }
 
 // prosijanoZaIzvoz je odgovor sita izvoza za očitanja rs; nil kad čvor ne

@@ -2,6 +2,7 @@ package models
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -436,7 +437,7 @@ func (g GaugeSummary) Stale() bool { return g.Latest != nil && g.Age() > ZadnjeK
 
 // IsMeasured govori smije li se očitanje predstaviti kao mjerenje svoje letve.
 func (r Reading) IsMeasured() bool {
-	return r.Quality == "" || r.Quality == QualityMeasured
+	return slices.Contains(PouzdaneKvalitete, r.Quality)
 }
 
 // Granice ispravka telemetrije po ručnom očitanju (Odluke (21. 11. 2026.)).
