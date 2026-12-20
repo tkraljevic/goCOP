@@ -127,7 +127,10 @@ func upsertStation(ctx context.Context, tx *sql.Tx, st models.Station) error {
 }
 
 // primijeniOcitanje stavlja primljeno očitanje na površinu, ako je u
-// razdoblju koje ovaj čvor drži
+// razdoblju koje ovaj čvor drži. Oznaka izdanja kaže da je očitanje uloženo
+// u arhivu ovog računala, pa se tuđa ne preuzima: novo očitanje stiže bez
+// nje, a izmijenjeno zadrži svoju dok mu se ne promijeni ništa od onoga što
+// ide u arhivu (pazeciNaArhivu, stupciArhive).
 func primijeniOcitanje(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 	if !KeepReadingVersion(v.Payload) {
 		return nil // izvan razdoblja koje ovaj čvor drži
@@ -139,7 +142,9 @@ func primijeniOcitanje(ctx context.Context, tx *sql.Tx, v ledger.Version) error 
 	if err := letveNaPovrsini(ctx, tx, &rd.StationID); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `
+	rd.Izdanje = ""
+	err := pazeciNaArhivu(ctx, tx, rd.ID.String(), func() error {
+		_, err := tx.ExecContext(ctx, `
 		INSERT INTO readings (`+readingColumns+`)
 		VALUES (`+readingMjesta+`)
 		ON CONFLICT(id) DO UPDATE SET
@@ -153,9 +158,11 @@ func primijeniOcitanje(ctx context.Context, tx *sql.Tx, v ledger.Version) error 
 			observer = excluded.observer, user_id = excluded.user_id,
 			structure_state = excluded.structure_state, gate = excluded.gate, gate_pct = excluded.gate_pct, ag_hours_1 = excluded.ag_hours_1,
 			ag_hours_2 = excluded.ag_hours_2, ag_hours_3 = excluded.ag_hours_3, note = excluded.note,
-			vrsta_biljeske = excluded.vrsta_biljeske, izdanje = excluded.izdanje,
+			vrsta_biljeske = excluded.vrsta_biljeske,
 			preko_objekta = excluded.preko_objekta, updated_at = excluded.updated_at
 	`, readingArgs(&rd)...)
+		return err
+	})
 	if err != nil {
 		return err
 	}

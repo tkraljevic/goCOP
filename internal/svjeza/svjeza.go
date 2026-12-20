@@ -499,11 +499,16 @@ func stupac(db *sql.DB, upit string, args ...any) ([]string, error) {
 	return out, r.Err()
 }
 
+// stupciOcitanja su stupci očitanja koje svježa arhiva stavlja u arhivu.
+// Svi moraju biti u repository.StupciArhive: izmjena tih stupaca briše
+// oznaku izdanja, pa se očitanje ne preskače.
+const stupciOcitanja = "r.measured_at, r.origin, r.level_cm, r.sirovo_cm, r.flow_m3s, r.flow_method, r.flow_note, r.temp_c"
+
 // ocitanja čita očitanja letve iz živih izvora od–do (do isključivo). Ne
 // uzima već uloženo (ručnim ulaganjem, pod izvorom cop), ni sumnjivo ni
 // rekonstruirano.
 func (u *Ulagac) ocitanja(letva string, od, do time.Time) ([]ocitanje, error) {
-	upit := `SELECT r.measured_at, r.origin, r.level_cm, r.sirovo_cm, r.flow_m3s, r.flow_method, r.flow_note, r.temp_c,
+	upit := `SELECT ` + stupciOcitanja + `,
 			s.umjerenje_odsjecak, s.umjerenje_nagib
 		FROM readings r JOIN stations s ON s.id = r.station_id
 		WHERE s.code = ? AND r.source = ? AND r.izdanje = '' AND r.quality IN ('', ?)

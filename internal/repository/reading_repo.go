@@ -413,7 +413,8 @@ func (r *ReadingRepository) IspraviTelemetriju(ctx context.Context, ispravci []m
 }
 
 // ispraviPreuzeto mijenja jedno preuzeto očitanje, s protokom uz novi
-// vodostaj, i bilježi verziju.
+// vodostaj, i bilježi verziju. Kad se promijeni vodostaj ili protok,
+// očitanje gubi oznaku izdanja (pazeciNaArhivu).
 func (r *ReadingRepository) ispraviPreuzeto(ctx context.Context, tx *sql.Tx, i models.IspravljenoOcitanje, krivulje []models.HQKrivulja, sada time.Time) error {
 	var izvor string
 	var kad time.Time
@@ -429,8 +430,11 @@ func (r *ReadingRepository) ispraviPreuzeto(ctx context.Context, tx *sql.Tx, i m
 	}
 	p.M3s = nullFloat(q)
 	p = p.UzVodostaj(krivulje, kad, i.LevelCm, i.PomakCm != 0)
-	if _, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?, sirovo_cm = ?, flow_m3s = ?, flow_method = ?, flow_note = ?, updated_at = ? WHERE id = ?`,
-		i.LevelCm, i.SirovoCm, p.M3s, p.Metoda, p.Biljeska, sada, i.ID.String()); err != nil {
+	if err := pazeciNaArhivu(ctx, tx, i.ID.String(), func() error {
+		_, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?, sirovo_cm = ?, flow_m3s = ?, flow_method = ?, flow_note = ?,
+		updated_at = ? WHERE id = ?`, i.LevelCm, i.SirovoCm, p.M3s, p.Metoda, p.Biljeska, sada, i.ID.String())
+		return err
+	}); err != nil {
 		return err
 	}
 	_, err = r.zabiljeziUTx(ctx, tx, i.ID.String())
@@ -438,9 +442,14 @@ func (r *ReadingRepository) ispraviPreuzeto(ctx context.Context, tx *sql.Tx, i m
 }
 
 // isprazniUTx upisuje očitanje bez vrijednosti u kvaru i bilježi verziju.
+// Kad se promijeni vodostaj ili protok, očitanje gubi oznaku izdanja
+// (pazeciNaArhivu).
 func (r *ReadingRepository) isprazniUTx(ctx context.Context, tx *sql.Tx, rd models.Reading, sada time.Time) error {
-	_, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?, level2_cm = ?, sirovo_cm = ?, flow_m3s = ?, flow_method = ?, flow_note = ?, updated_at = ?
-		WHERE id = ?`, rd.LevelCm, rd.Level2Cm, rd.SirovoCm, rd.FlowM3s, rd.FlowMethod, rd.FlowNote, sada.UTC(), rd.ID.String())
+	err := pazeciNaArhivu(ctx, tx, rd.ID.String(), func() error {
+		_, err := tx.ExecContext(ctx, `UPDATE readings SET level_cm = ?, level2_cm = ?, sirovo_cm = ?, flow_m3s = ?, flow_method = ?, flow_note = ?,
+		updated_at = ? WHERE id = ?`, rd.LevelCm, rd.Level2Cm, rd.SirovoCm, rd.FlowM3s, rd.FlowMethod, rd.FlowNote, sada.UTC(), rd.ID.String())
+		return err
+	})
 	if err == nil {
 		_, err = r.zabiljeziUTx(ctx, tx, rd.ID.String())
 	}
@@ -856,7 +865,9 @@ func dvijeLetve(iz, u string) error {
 	return nil
 }
 
-// premjestiOcitanje prebacuje jedno očitanje na letvu u i bilježi verziju
+// premjestiOcitanje prebacuje jedno očitanje na letvu u i bilježi verziju.
+// Očitanje gubi oznaku izdanja: uloženo je pod staru letvu, a pod novu
+// tek treba.
 func (r *ReadingRepository) premjestiOcitanje(ctx context.Context, tx *sql.Tx, id, u string, sada time.Time) error {
 	rd, err := getReadingTx(ctx, tx, id)
 	if err != nil {
@@ -870,7 +881,7 @@ func (r *ReadingRepository) premjestiOcitanje(ctx context.Context, tx *sql.Tx, i
 	if novi := readingChannel(ctx, tx, rd); novi != stari {
 		return fmt.Errorf("očitanje %s prešlo bi iz kanala %q u %q", id, stari, novi)
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE readings SET station_id = ?, updated_at = ? WHERE id = ?`, u, sada, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE readings SET station_id = ?, izdanje = '', updated_at = ? WHERE id = ?`, u, sada, id); err != nil {
 		return err
 	}
 	_, err = r.zabiljeziUTx(ctx, tx, id)

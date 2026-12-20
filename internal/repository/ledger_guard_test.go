@@ -40,7 +40,8 @@ func TestUpisiUSinkroniziraneTabliceIduKrozRecorder(t *testing.T) {
 		}
 		code := string(src)
 		pise := map[string]bool{}
-		for _, m := range writes.FindAllStringSubmatch(code, -1) {
+		upisi := writes.FindAllStringSubmatch(code, -1)
+		for _, m := range upisi {
 			pise[strings.ToLower(m[1])] = true
 		}
 
@@ -52,7 +53,8 @@ func TestUpisiUSinkroniziraneTabliceIduKrozRecorder(t *testing.T) {
 				primjenaPise[file] = true
 				continue
 			}
-			if !strings.Contains(code, "rec.Record") && !strings.Contains(code, "rec.Archive") && !upisRacuna(code) && !zaboravUKnjizi(code) {
+			if !strings.Contains(code, "rec.Record") && !strings.Contains(code, "rec.Archive") && !upisRacuna(code) && !zaboravUKnjizi(code) &&
+				!samoOznakaIzdanja(code, len(upisi)) {
 				t.Errorf("%s piše u tablicu %s, a nijednom ne poziva Recorder — verzija se ne bilježi", file, table)
 			}
 		}
@@ -80,6 +82,14 @@ func upisRacuna(code string) bool {
 // verziju.
 func zaboravUKnjizi(code string) bool {
 	return strings.Contains(code, "r.rec.ObrisiSVerzijama(") && strings.Contains(code, "UcitajZaboravljeno(")
+}
+
+// samoOznakaIzdanja: datoteka u očitanja upisuje samo praznu oznaku
+// izdanja (reading_oznaka_izdanja.go). Oznaka kaže je li očitanje uloženo
+// u arhivu ovog računala, upisuje je ulaganje bez verzije i ne putuje, pa
+// ni njezino brisanje ne stvara verziju.
+func samoOznakaIzdanja(code string, upisa int) bool {
+	return upisa > 0 && strings.Count(code, "UPDATE readings SET izdanje = '' WHERE") == upisa
 }
 
 // datotekePrimjene su datoteke primjena po skupinama koje pišu u
