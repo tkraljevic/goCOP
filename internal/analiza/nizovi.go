@@ -29,9 +29,15 @@ const upitSatnog = `SELECT s.vrijeme, s.vrijednost, s.izvor, s.tocnost FROM spoj
 
 // satni je spojeni satni niz svake letve, bez sati u kvaru.
 func (s *slaganje) satni(p *pisac) error {
+	return s.poVelicinama(upitSatnog, func(r *sql.Rows, l, vel string) error { return s.satniRedak(p, r, l, vel) })
+}
+
+// poVelicinama čita upit za svaku izvezenu letvu i njezine veličine, redom
+// kojim idu u izvoz, i svaki redak predaje funkciji retka.
+func (s *slaganje) poVelicinama(upit string, redak func(r *sql.Rows, letva, vel string) error) error {
 	for _, l := range s.izvezene {
 		for _, vel := range redVelicina(s.velicine[l]) {
-			if err := s.redovi(upitSatnog, func(r *sql.Rows) error { return s.satniRedak(p, r, l, vel) }, l, vel); err != nil {
+			if err := s.redovi(upit, func(r *sql.Rows) error { return redak(r, l, vel) }, l, vel); err != nil {
 				return fmt.Errorf("%s %s: %w", l, vel, err)
 			}
 		}
@@ -64,14 +70,7 @@ const upitDnevnog = `SELECT s.vrijeme, s.vrijednost, s.izvor, s.vrsta, s.tocnost
 	WHERE s.letva = ? AND s.velicina = ? AND s.korak = 'dnevni'` + bezKvara + ` ORDER BY s.vrijeme`
 
 func (s *slaganje) dnevni(p *pisac) error {
-	for _, l := range s.izvezene {
-		for _, vel := range redVelicina(s.velicine[l]) {
-			if err := s.redovi(upitDnevnog, func(r *sql.Rows) error { return s.dnevniRedak(p, r, l, vel) }, l, vel); err != nil {
-				return fmt.Errorf("%s %s: %w", l, vel, err)
-			}
-		}
-	}
-	return nil
+	return s.poVelicinama(upitDnevnog, func(r *sql.Rows, l, vel string) error { return s.dnevniRedak(p, r, l, vel) })
 }
 
 func (s *slaganje) dnevniRedak(p *pisac, r *sql.Rows, letva, vel string) error {
