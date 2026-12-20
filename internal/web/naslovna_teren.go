@@ -280,7 +280,8 @@ func (h *DashboardHandler) dezurni(sektor, id string) []OsobaZaPoziv {
 // osobaZaPoziv je osoba s ulogom kao stavka izbora. Gleda se samo njezina
 // dužnost na području vodočuvara (voditelj COP-a na sektoru), pa uz ime
 // stoji dionica tog područja. Rukovoditelj dionice ulazi samo ako vodi
-// dionicu koju vodočuvar čuva.
+// dionicu koju vodočuvar čuva; vodočuvar bez upisanih dionica čuva cijelo
+// područje (Odluke (1. 11. 2026.)).
 func osobaZaPoziv(o models.User, uloga models.Role, funkcija string, vod models.Duty, sad time.Time) (OsobaZaPoziv, bool) {
 	for _, d := range models.VazecaZaduzenja(o.Duties, sad) {
 		if d.Role != uloga {
@@ -309,14 +310,12 @@ func istoPodrucje(d, vod models.Duty) bool {
 	return d.AreaID != nil && *d.AreaID == *vod.AreaID
 }
 
-// zajednickaDionica je prva dionica rukovoditelja koju čuva i vodočuvar.
-// Vodočuvar bez upisanih dionica nema zajedničke dionice, pa u izboru ima
-// samo rukovoditelja i zamjenika područja: inače bi nabrajao rukovoditelje
-// svih dionica područja.
+// zajednickaDionica je prva dionica rukovoditelja koju čuva i vodočuvar;
+// vodočuvar bez popisa dionica čuva cijelo područje
 func zajednickaDionica(ruk, vod models.Duty) string {
 	njegove := vod.Dionice()
 	for _, x := range ruk.Dionice() {
-		if slices.Contains(njegove, x) {
+		if len(njegove) == 0 || slices.Contains(njegove, x) {
 			return x
 		}
 	}

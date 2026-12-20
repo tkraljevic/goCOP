@@ -91,11 +91,12 @@ func TestNaslovnaVodocuvaraUDvaPodrucja(t *testing.T) {
 	}
 }
 
-// „Nazovi” vodočuvara u dva područja: rukovoditelji dionica samo za
-// dionice koje čuva, uz ime dionica tog područja, a bez upisanih dionica
-// samo rukovoditelj i zamjenik područja. Prije je izbor narastao na sve
-// rukovoditelje dionica oba područja, a uz ime je stajala dionica drugog
-// područja (proba pripremnog stanja, 20. 12. 2026.). Osobe su izmišljene.
+// „Nazovi” vodočuvara u dva područja: uz ime stoji dionica područja te
+// dužnosti, a ne prva dionica osobe s drugog područja (proba pripremnog
+// stanja, 20. 12. 2026.). Dužnost s upisanim dionicama daje rukovoditelje
+// samo tih dionica, a bez njih sve rukovoditelje dionica područja (Odluke
+// (1. 11. 2026.)). Vodočuvar s jednom dužnošću ima isti izbor kao prije.
+// Osobe su izmišljene.
 func TestNazoviVodocuvaraUDvaPodrucja(t *testing.T) {
 	sad := time.Now()
 	duz := func(r models.Role, area int, dionice string) models.Duty {
@@ -112,6 +113,7 @@ func TestNazoviVodocuvaraUDvaPodrucja(t *testing.T) {
 		osoba("Rea Proba", duz(models.RoleSectionLeader, 16, "B.16.1"), duz(models.RoleSectionLeader, 34, "B.34.2")),
 		osoba("Teo Proba", duz(models.RoleSectionLeader, 34, "B.34.1")),
 		osoba("Mia Proba", duz(models.RoleSectionDeputy, 15, "B.15.1")),
+		osoba("Ema Proba", duz(models.RoleSectionLeader, 15, "B.15.2,B.15.1")),
 		osoba("Leo Proba", models.Duty{Role: models.RoleCopLeader, IsActive: true, SectorID: nizNaslovne("B")}),
 	}
 	h := &DashboardHandler{}
@@ -136,15 +138,25 @@ func TestNazoviVodocuvaraUDvaPodrucja(t *testing.T) {
 		return out
 	}
 
+	jedna := funkcije(duz(models.RoleWaterGuard, 15, ""))
+	zeli := []string{"Ana Proba: rukovoditelj BP 15", "Ema Proba: rukovoditelj dionice B.15.2", "Mia Proba: zamjenik rukovoditelja dionice B.15.1",
+		"Leo Proba: voditelj COP-a, Sektor B"}
+	if !slices.Equal(jedna, zeli) {
+		t.Errorf("jedna dužnost bez upisanih dionica:\n %q\nželim\n %q", jedna, zeli)
+	}
+
 	bez := funkcije(duz(models.RoleWaterGuard, 34, ""), duz(models.RoleWaterGuard, 15, ""))
-	zeli := []string{"Ivo Proba: rukovoditelj BP 34", "Eva Proba: zamjenik rukovoditelja BP 34", "Leo Proba: voditelj COP-a, Sektor B", "Ana Proba: rukovoditelj BP 15"}
+	zeli = []string{"Ivo Proba: rukovoditelj BP 34", "Eva Proba: zamjenik rukovoditelja BP 34", "Rea Proba: rukovoditelj dionice B.34.2",
+		"Teo Proba: rukovoditelj dionice B.34.1", "Leo Proba: voditelj COP-a, Sektor B", "Ana Proba: rukovoditelj BP 15",
+		"Ema Proba: rukovoditelj dionice B.15.2", "Mia Proba: zamjenik rukovoditelja dionice B.15.1"}
 	if !slices.Equal(bez, zeli) {
 		t.Errorf("bez upisanih dionica:\n %q\nželim\n %q", bez, zeli)
 	}
 
 	s := funkcije(duz(models.RoleWaterGuard, 34, "B.34.2"), duz(models.RoleWaterGuard, 15, "B.15.1"))
 	zeli = []string{"Ivo Proba: rukovoditelj BP 34", "Eva Proba: zamjenik rukovoditelja BP 34", "Rea Proba: rukovoditelj dionice B.34.2",
-		"Leo Proba: voditelj COP-a, Sektor B", "Ana Proba: rukovoditelj BP 15", "Mia Proba: zamjenik rukovoditelja dionice B.15.1"}
+		"Leo Proba: voditelj COP-a, Sektor B", "Ana Proba: rukovoditelj BP 15", "Ema Proba: rukovoditelj dionice B.15.1",
+		"Mia Proba: zamjenik rukovoditelja dionice B.15.1"}
 	if !slices.Equal(s, zeli) {
 		t.Errorf("s upisanim dionicama:\n %q\nželim\n %q", s, zeli)
 	}
@@ -246,8 +258,8 @@ func TestOsobeZaPoziv(t *testing.T) {
 	}
 	cijelo := vod
 	cijelo.SectionCodes = ""
-	if zajednickaDionica(models.Duty{SectionCodes: "B.16.3"}, cijelo) != "" {
-		t.Error("vodočuvar bez upisanih dionica ima zajedničku dionicu")
+	if zajednickaDionica(models.Duty{SectionCodes: "B.16.3"}, cijelo) != "B.16.3" {
+		t.Error("vodočuvar cijelog područja nema zajedničku dionicu")
 	}
 	if terenskaDuznost(&models.User{Duties: []models.Duty{vod}}, sad) == nil || terenskaDuznost(&models.User{}, sad) != nil {
 		t.Error("terenska dužnost")
