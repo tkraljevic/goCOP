@@ -4,6 +4,53 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.92-alfa — 20. 12. 2026.
+
+Ručno očitanje koje nije izmjereno ili nije pouzdano sad izlazi i iz
+arhive u koju je ušlo prije 0.0.91. Ispravljeno očitanje ulaže se
+ponovno, a izvoz za R, led i kišomjeri ručna očitanja sude istim pravilom
+kao prognoza.
+
+Baza programa se ne mijenja. Pri prvom pokretanju svako računalo jednom
+prepiše vrstu i kvalitetu na letve upisane preko očitanja objekta, a
+razmjena to nosi ostalima. Zato prije nadogradnje svakog računala na
+pločici razmjene provjeri da je nedavno razmijenilo podatke s ostalima.
+Prvo nadogradi računalo koje izdaje prognozu. Ako „Pripremi model” iz
+0.0.91 još nisi pokrenuo, pokreni ga dan poslije ove nadogradnje, kad
+noćna arhiva već izbaci stara ručna očitanja.
+
+- **Stara ručna očitanja u arhivi.** Procjena, granica letve, nepouzdano,
+  sumnjivo i preračunato ručno očitanje koje je administrator uložio prije
+  0.0.91 iduće noći izlazi iz arhive. Paket arhive to nosi do ostalih
+  računala, pa ni njihova prognoza iz njega ne uči. Stranica letve za
+  takav sat piše „ručno očitanje nije izmjereno ili nije pouzdano”.
+- **Ispravak ručnog očitanja.** Kad operater pouzdano očitanje iz zadnjih
+  12 dana ispravi u procjenu, stara vrijednost iduće noći izlazi iz
+  arhive.
+- **Letve upisane preko objekta.** Očitanje letve upisano preko očitanja
+  objekta, npr. ustave, nije dobivalo vrstu ni kvalitetu, pa je procjena s
+  objekta ulazila u račun kao izmjereni vodostaj. Pri prvom pokretanju
+  program jednom prepiše vrstu i kvalitetu na te letve. U dnevnik piše
+  koliko je letava prepisao i je li neko očitanje preskočio.
+- **Ispravljeno očitanje u arhivi.** Uloženo očitanje koje se poslije
+  ispravi ulaže se ponovno i u arhivi zamijeni staru vrijednost. Dosad je
+  ondje ostajala stara vrijednost, a pospremanje letve je stajalo.
+  Ispražnjeno očitanje bez ijedne vrijednosti ostaje u bazi. Oznaku da je
+  očitanje uloženo svako računalo vodi samo i više je ne preuzima od
+  drugoga.
+- **Izvoz za R.** Izmjereni protok uz ručnu procjenu vodostaja ulazi u
+  izvoz kao u prognozu, samo u sat bez drugog očitanja. Iz sata u kojem je
+  arhiva izdvojila ručno očitanje ispada samo ono, a dojava mjernog
+  uređaja ostaje. Kad arhiva nije otvorena, izvoz više ne piše izmjereno
+  za sate koji su samo u arhivi.
+- **Led i kišomjeri.** Prognoza leda i kišomjer uz letvu više ne uzimaju
+  temperaturu i kišu uz sumnjivo ni uz nepouzdano ručno očitanje.
+  Temperatura uz ručnu procjenu vodostaja i dalje ulazi.
+- **Ulaganje.** Ručno očitanje bez vodostaja s vrstom procjena više ne
+  ulaže bilješku procjene uz prazan vodostaj, a temperatura i protok i
+  dalje ulaze. Jutarnje ručno očitanje popunjava samo dan bez srednjaka.
+- **Pomoć.** Opisuje što se događa kad se uloženo očitanje ispravi.
+
 ## 0.0.91-alfa — 20. 12. 2026.
 
 Označena kriva vrijednost više ne ulazi u račun. Operater može označiti
