@@ -283,11 +283,7 @@ func crtajJedinicu(d *pdfw.Doc, t models.OrgTerms, m memorandum) {
 			x += 52
 		}
 	}
-	org := strings.ToUpper(t.OrgName)
-	if org == "" {
-		org = "HRVATSKE VODE"
-	}
-	d.Tekst(x, top+14, 15, true, org)
+	d.Tekst(x, top+14, 15, true, nazivOrganizacije(t))
 	y := top + 14
 	for _, redak := range m.jedinica {
 		y += 9.5
@@ -302,6 +298,15 @@ func crtajJedinicu(d *pdfw.Doc, t models.OrgTerms, m memorandum) {
 		d.TekstDesno(d.W-d.Desno, top+40, 8, false, "Telefon: "+m.telefon)
 	}
 	d.Y = max(y, top+51) + 14
+}
+
+// nazivOrganizacije je naziv organizacije velikim slovima, kako stoji u
+// zaglavlju
+func nazivOrganizacije(t models.OrgTerms) string {
+	if org := strings.ToUpper(t.OrgName); org != "" {
+		return org
+	}
+	return "HRVATSKE VODE"
 }
 
 // crtajCentar crta blok centra ili podcentra: naziv, adresu, telefon i,

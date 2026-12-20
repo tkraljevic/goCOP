@@ -69,14 +69,18 @@ func NewAktiHandler(akti func() *service.AktService, users *service.UserService,
 
 // PapirAkta je sve što treba predlošku papira akta (akt_papir.html)
 type PapirAkta struct {
-	Akt      *models.Akt
-	Sektor   *models.Sector
-	Podrucje *models.Area
+	Akt       *models.Akt
+	Sektor    *models.Sector
+	Podrucje  *models.Area
+	Zaglavlje *ZaglavljeAkta
 }
 
-// Papir vraća podatke za papir akta na stranici jednog akta
+// Papir vraća podatke za papir akta na stranici jednog akta. Zaglavlje se
+// bira kao u PDF-u (memorandumAkta), pa zaslon pokazuje isto što primatelj
+// dobije.
 func (d AktiPageData) Papir() PapirAkta {
-	return PapirAkta{Akt: d.Akt, Sektor: d.Sektor, Podrucje: d.Podrucje}
+	m := memorandumAkta(d.Akt, models.Terms(), UstrojAkta{Sektor: d.Sektor, Podrucje: d.Podrucje, Ovjeritelj: d.Ovjeritelj})
+	return PapirAkta{Akt: d.Akt, Sektor: d.Sektor, Podrucje: d.Podrucje, Zaglavlje: zaglavljeZaZaslon(models.Terms(), m)}
 }
 
 // AktiPageData je stranica popisa, obrasca ili jednog akta
@@ -127,8 +131,11 @@ type AktiPageData struct {
 	Unos UnosObrasca
 
 	// jedan akt
-	Sektor              *models.Sector
-	Podrucje            *models.Area
+	Sektor   *models.Sector
+	Podrucje *models.Area
+	// Ovjeritelj je onaj tko je akt područja ovjerio u zamjeni; po njemu
+	// se bira zaglavlje
+	Ovjeritelj          *models.User
 	SmijeOvjeriti       bool
 	SmijeObrisati       bool
 	SmijeObrisatiTrajno bool   // ovjeren akt, uz uključenu opciju
@@ -808,6 +815,7 @@ func (h *AktiHandler) ShowAkt(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	data.Ovjeritelj = h.ovjeriteljAkta(a)
 	if err := h.tmplAkt.ExecuteTemplate(w, "akt.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
@@ -1268,16 +1276,22 @@ func (h *AktiHandler) sektorIPodrucje(a *models.Akt) (*models.Sector, *models.Ar
 func (h *AktiHandler) ustrojAkta(a *models.Akt) UstrojAkta {
 	var u UstrojAkta
 	u.Sektor, u.Podrucje = h.sektorIPodrucje(a)
+	u.Ovjeritelj = h.ovjeriteljAkta(a)
+	return u
+}
+
+// ovjeriteljAkta je onaj tko je akt područja ovjerio u zamjeni; inače nil
+func (h *AktiHandler) ovjeriteljAkta(a *models.Akt) *models.User {
 	if !a.Ovjeren() || !a.UZamjeni || !a.PotpisujePodrucje() {
-		return u
+		return nil
 	}
 	if id, err := uuid.Parse(a.OvjerioID); err == nil {
 		// bez računa ovjeritelja na ovom čvoru zaglavlje ostaje sektorsko
 		if o, err := h.users.GetUserByID(id); err == nil {
-			u.Ovjeritelj = o
+			return o
 		}
 	}
-	return u
+	return nil
 }
 
 // imeDatotekeAkta je naziv PDF-a po uzoru na dosadašnje: vodomjer, radnja,

@@ -33,6 +33,28 @@ func memorandumAkta(a *models.Akt, t models.OrgTerms, u UstrojAkta) memorandum {
 	return memorandumSektora(u.Sektor)
 }
 
+// ZaglavljeAkta je zaglavlje akta na zaslonu, s istim podacima kao u PDF-u
+type ZaglavljeAkta struct {
+	Organizacija string
+	Jedinica     []string
+	Mjesto       string
+	Telefon      string
+	Centar       string
+	Adresa       string
+	TelCentra    string
+	EpostaCentra string
+}
+
+// zaglavljeZaZaslon su podaci zaglavlja PDF-a za papir na zaslonu; nil kad
+// nema ni jedinice ni centra
+func zaglavljeZaZaslon(t models.OrgTerms, m memorandum) *ZaglavljeAkta {
+	if len(m.jedinica) == 0 && m.centar == "" {
+		return nil
+	}
+	return &ZaglavljeAkta{Organizacija: nazivOrganizacije(t), Jedinica: m.jedinica, Mjesto: m.mjesto, Telefon: m.telefon,
+		Centar: m.centar, Adresa: m.adresa, TelCentra: m.telCentra, EpostaCentra: m.epostaCentra}
+}
+
 // memorandumIspostave je zaglavlje ispostave i podcentra: "VGI Primjer,
 // Probnovo" postaje "VODNOGOSPODARSKA ISPOSTAVA" / "ZA MALI SLIV „PRIMJER”",
 // a ispod je adresa ispostave ili, dok nije upisana, samo mjesto. Ništa što
