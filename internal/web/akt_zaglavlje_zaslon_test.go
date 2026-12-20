@@ -59,3 +59,17 @@ func TestZaslonAktaImaZaglavljePDFa(t *testing.T) {
 		t.Error("akt sektora na zaslonu ima podcentar")
 	}
 }
+
+// Ovjeritelj za zaglavlje traži se samo za akt područja ovjeren u zamjeni,
+// i samo s ispravnom oznakom osobe
+func TestOvjeriteljAkta(t *testing.T) {
+	h := &AktiHandler{}
+	a := aktZaZaglavlje(models.PhaseRegular, 16)
+	if h.ovjeriteljAkta(a) != nil {
+		t.Error("nacrt ima ovjeritelja")
+	}
+	a.Status, a.UZamjeni, a.OvjerioID = models.AktOvjeren, true, "nije-oznaka"
+	if h.ovjeriteljAkta(a) != nil {
+		t.Error("ovjeritelj s neispravnom oznakom")
+	}
+}
