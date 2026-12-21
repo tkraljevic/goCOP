@@ -113,6 +113,26 @@ func SatiOcitanja(ocitanja map[int64]float64) map[int64]float64 {
 	return p.vrijednosti
 }
 
+// KadSata je za svaki puni sat sekunda očitanja koje mu SatiOcitanja daje.
+// Paket za analizu po tome zna je li model sat uzeo iz očitanja u kvaru.
+func KadSata(ocitanja map[int64]float64) map[int64]int64 {
+	p := noviPoSatu[float64]()
+	for s, v := range ocitanja {
+		p.dodaj(s, v)
+	}
+	return p.kad
+}
+
+// SatiZaOcitanje su puni sati kojima SatiOcitanja smije dati očitanje iz
+// sekunde s: najbliži, a očitanju točno u pola sata i sat prije.
+func SatiZaOcitanje(s int64) []int64 {
+	sat := satOcitanja(s)
+	if s-sat*3600 == -1800 {
+		return []int64{sat, sat - 1}
+	}
+	return []int64{sat}
+}
+
 // dodaj nudi očitanje iz sekunde s od epohe satu ili satima do kojih je
 // najviše pola sata.
 func (p poSatu[T]) dodaj(s int64, v T) {
