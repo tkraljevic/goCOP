@@ -2214,6 +2214,13 @@ func izvedeniSrednjaci(satni, dnevni map[int64]spojena, velicina string) {
 	}
 }
 
+// SrednjakDana je vrijednost dana iz zbroja n satnih vrijednosti kako je
+// izvodi gradnja (srednjakDana); ima je false kad dan nije dovoljno potpun.
+func SrednjakDana(zbroj float64, n int, velicina string) (v float64, ima bool) {
+	v, _, ima = srednjakDana(zbroj, n, velicina)
+	return v, ima
+}
+
 // srednjakDana je vrijednost dana iz zbroja n satnih vrijednosti: srednjak,
 // a za veličine koje se zbrajaju zbroj. Nepotpun dan (manje od 20 sati) ne
 // daje srednjak; oborina i snijeg se po danu zbrajaju, a zbroj nepotpunog

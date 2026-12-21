@@ -112,3 +112,16 @@ func TestNizIzArhiveKaoZivaPrognoza(t *testing.T) {
 		t.Errorf("živo %v, želim %v", zivo, want)
 	}
 }
+
+// Paket za analizu svodi očitanja na sate istim pravilom kao namještanje iz
+// arhive (TestNizIzArhiveKaoZivaPrognoza).
+func TestSatiOcitanja(t *testing.T) {
+	ocitanja := map[int64]float64{}
+	for _, o := range izmisljenaOcitanja {
+		ocitanja[int64(o.sat*3600+o.minuta*60)] = float64(o.cm)
+	}
+	want := map[int64]float64{10: 100, 11: 111, 13: 113, 14: 115, 15: 116}
+	if got := SatiOcitanja(ocitanja); !reflect.DeepEqual(got, want) {
+		t.Errorf("%v, želim %v", got, want)
+	}
+}

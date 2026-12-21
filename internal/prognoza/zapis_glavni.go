@@ -91,6 +91,13 @@ func GlavniZapisi(baza *sql.DB, o OkvirModela) (map[string]ZapisLetve, map[strin
 	if err != nil {
 		return nil, nil, err
 	}
+	glavni, odbijeni := glavniIzZapisa(svi, pokvareni, o)
+	return glavni, odbijeni, nil
+}
+
+// glavniIzZapisa razdvaja pročitane retke letvi glavnog lanca na valjane i
+// odbijene, kao GlavniZapisi.
+func glavniIzZapisa(svi map[string]ZapisLetve, pokvareni map[string]error, o OkvirModela) (map[string]ZapisLetve, map[string]error) {
 	glavni, odbijeni := map[string]ZapisLetve{}, map[string]error{}
 	for letva, razlog := range pokvareni {
 		if GlavnaLetva(letva) {
@@ -107,7 +114,7 @@ func GlavniZapisi(baza *sql.DB, o OkvirModela) (map[string]ZapisLetve, map[strin
 		}
 		glavni[letva] = z
 	}
-	return glavni, odbijeni, nil
+	return glavni, odbijeni
 }
 
 // ProvjeriGlavni odbija zapis letve glavnog lanca koji se ne smije namjestiti.

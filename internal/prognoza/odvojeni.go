@@ -168,6 +168,13 @@ func ImaSatniProtok(ctx context.Context, arhiva *sql.DB, letva string) bool {
 	if arhiva == nil {
 		return true
 	}
+	return ImaSatniProtokIz(ctx, arhiva, letva)
+}
+
+// ImaSatniProtokIz je ImaSatniProtok nad bazom ili transakcijom arhive.
+func ImaSatniProtokIz(ctx context.Context, arhiva interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}, letva string) bool {
 	var ima int
 	err := arhiva.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM spoj
 		WHERE letva = ? AND velicina = 'protok' AND korak = 'satni')`, letva).Scan(&ima)

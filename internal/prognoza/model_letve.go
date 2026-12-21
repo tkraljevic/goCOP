@@ -120,7 +120,7 @@ type OkvirModela struct {
 // ZapisiLetvi čita sve retke modela. Redak koji se ne da pročitati vraća se
 // među pokvarene, s razlogom, a ostali ostaju. Baza nastala prije tablice je
 // prazan zapis: stranica čita bazu samo za čitanje, pa je shema ne dograđuje.
-func ZapisiLetvi(db *sql.DB) (map[string]ZapisLetve, map[string]error, error) {
+func ZapisiLetvi(db Citac) (map[string]ZapisLetve, map[string]error, error) {
 	zapisi, pokvareni := map[string]ZapisLetve{}, map[string]error{}
 	var ima int
 	if err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name = 'model_letve'`).Scan(&ima); err != nil || ima == 0 {
@@ -147,7 +147,7 @@ func ZapisiLetvi(db *sql.DB) (map[string]ZapisLetve, map[string]error, error) {
 
 // zapisiZaRacun su zapisi koje odvojeni račun računa: redci tablice i računi iz
 // koda. Redak vrijedi umjesto koda, i kad je pokvaren.
-func zapisiZaRacun(db *sql.DB, promasaji map[Izvor]map[int]Promasaj) (map[string]ZapisLetve, map[string]error, error) {
+func zapisiZaRacun(db Citac, promasaji map[Izvor]map[int]Promasaj) (map[string]ZapisLetve, map[string]error, error) {
 	zapisi, pokvareni, err := ZapisiLetvi(db)
 	if err != nil {
 		return nil, nil, err
@@ -178,7 +178,7 @@ func zapisiZaRacun(db *sql.DB, promasaji map[Izvor]map[int]Promasaj) (map[string
 // ugradjeniZapis složi zapis računa iz koda od brojeva u bazi. Račun koji se nije
 // dao namjestiti ne računa se, kao ni dosad. Promašaj preko dosega izdanja, koji
 // provjera unatrag smije zapisati, ne koristi se, pa zbog njega letva ne ispada.
-func ugradjeniZapis(db *sql.DB, r Racun, promasaji map[Izvor]map[int]Promasaj) (ZapisLetve, bool, error) {
+func ugradjeniZapis(db Citac, r Racun, promasaji map[Izvor]map[int]Promasaj) (ZapisLetve, bool, error) {
 	in, err := InaciceLetve(db, r.Letva)
 	if err != nil || len(in) == 0 {
 		return ZapisLetve{}, false, err

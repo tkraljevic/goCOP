@@ -277,11 +277,17 @@ func docekajDnevneZapisa(ctx context.Context, rok time.Duration, gotovo <-chan i
 // dnevniCiljeviZapisa čita zapise s dnevnim modelom: ciljeve koji smiju računati,
 // redom šifri, i letve čiji zapis ne prolazi provjeru, s razlogom.
 func dnevniCiljeviZapisa(baza *sql.DB, o OkvirModela) ([]DnevniCilj, map[string]error) {
-	bez := map[string]error{}
 	zapisi, _, err := ZapisiLetvi(baza)
 	if err != nil {
-		return nil, bez
+		return nil, map[string]error{}
 	}
+	return dnevniCiljeviIzZapisa(zapisi, o)
+}
+
+// dnevniCiljeviIzZapisa su ciljevi dnevnog modela iz pročitanih zapisa, kao
+// u dnevniCiljeviZapisa.
+func dnevniCiljeviIzZapisa(zapisi map[string]ZapisLetve, o OkvirModela) ([]DnevniCilj, map[string]error) {
+	bez := map[string]error{}
 	var letve []string
 	for l, z := range zapisi {
 		// letvu dnevnog modela Drave i Dunava računa glavni dnevni model

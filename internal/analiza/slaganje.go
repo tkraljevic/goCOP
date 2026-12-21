@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/models"
 	"gocop/internal/prognoza"
 )
 
@@ -28,13 +29,31 @@ type Letva struct {
 	Sifra, Naziv, Rijeka, Stacionaza, Drzava string
 }
 
-// Ulaz je ono iz čega se dio paketa s arhivom slaže. Sve se samo čita.
+// Ulaz je ono iz čega se paket slaže. Sve se samo čita.
 type Ulaz struct {
 	Arhiva *sql.DB // arhiva vodostaja, otvorena samo za čitanje
 	Stablo string  // mapa podataka: stablo CSV-ova s kvarovima i vodomjerenjima
 	Letve  []Letva // letve iz registra
-	Uloge  map[string]prognoza.UlogaLetve
+	// Prognoze je baza prognoza, otvorena samo za čitanje: izdane prognoze,
+	// naučeni satni lanac i zapisi modela, iz kojih su i uloge letava. Bez
+	// nje paketa nema, osim kad je BezPrognoza: tada paket nema prognoza,
+	// uloge letava su iz programa, a sažetak to kaže (KljucBezPrognoza).
+	Prognoze    *sql.DB
+	BezPrognoza bool
+	// Tocke su kišomjeri iz registra, a Snijeg postavke modela snijega s
+	// kojima prognoza računa (PostavkeSnijegaURadu); bez njih paketa nema.
+	// Iz njih je kiša međusliva kakva je pala i kakva ulazi u model.
+	Tocke  []models.Kisomjer
+	Snijeg *prognoza.PostavkeSnijega
 }
+
+// ErrNemaPrognoza javlja da paket nema baze prognoza, a nije zatražen paket
+// bez prognoza.
+var ErrNemaPrognoza = errors.New("paket za analizu treba bazu prognoza; paket bez prognoza treba izričito zatražiti")
+
+// ErrNemaSnijega javlja da paket nema postavki modela snijega, pa ne zna
+// koliko kiše ulazi u model.
+var ErrNemaSnijega = errors.New("paket za analizu treba postavke modela snijega s kojima prognoza računa")
 
 // Sazetak je broj redaka bez zaglavlja po datoteci paketa, uz broj letava
 // koje arhiva ima, a registar nema (KljucIzvanRegistra).
@@ -44,20 +63,34 @@ type Sazetak map[string]int
 // arhivi, a nema ih u registru, pa ne idu u paket.
 const KljucIzvanRegistra = "letve_izvan_registra"
 
-// SloziArhivu u mapu piše dio paketa koji dolazi iz arhive: letve, satni i
-// dnevni niz, izvore, kvarove, krivulje, vodomjerenja, promjene kote i
-// otiske paketa letava. Letva bez podataka u arhivi stoji samo u letve.csv.
-// Mapa podataka (Stablo) je obavezna, jer su u njoj popisi kvarova. Mapa
-// paketa mora biti puna staza izvan mape podataka, prazna ili je ne smije
-// biti. Datoteke nastaju u privremenoj mapi koja tek na kraju dobiva ime
-// mape, pa polovičnog paketa nema.
-func SloziArhivu(ctx context.Context, u Ulaz, mapa string) (Sazetak, error) {
+// KljucBezPrognoza je ključ sažetka paketa složenog bez baze prognoza, kad je
+// to zatraženo (Ulaz.BezPrognoza).
+const KljucBezPrognoza = "bez_prognoza"
+
+// KljucOdbijeniZapisi je ključ sažetka s brojem redaka modela (model_letve)
+// koje model ne uzima, pa letvama ne daju ni uloge.
+const KljucOdbijeniZapisi = "zapisi_modela_odbijeni"
+
+// Slozi u mapu piše paket za analizu. Iz arhive idu letve, satni i dnevni
+// niz, izvori, kvarovi, krivulje, vodomjerenja, promjene kote, otisci paketa
+// letava te dnevna oborina točaka i kiša međuslivova, a iz baze prognoza
+// izdane prognoze, kiša izdanja, promašaji i naučeni satni lanac. Letva bez
+// podataka u arhivi stoji samo u letve.csv. Mapa podataka (Stablo) je
+// obavezna, jer su u njoj popisi kvarova. Mapa paketa mora biti puna staza
+// izvan mape podataka, prazna ili je ne smije biti. Datoteke nastaju u
+// privremenoj mapi koja tek na kraju dobiva ime mape, pa polovičnog paketa
+// nema.
+func Slozi(ctx context.Context, u Ulaz, mapa string) (Sazetak, error) {
+	if err := provjeriUlaz(u); err != nil {
+		return nil, err
+	}
 	u, mapa, privremena, err := pripremiMape(u, mapa)
 	if err != nil {
 		return nil, err
 	}
 	s := &slaganje{ctx: ctx, u: u, mapa: privremena, uIzvozu: map[string]bool{}, sazetak: Sazetak{},
-		poNizu: map[kljucNiza][]arhiva.KvarPrograma{}, kvarniDani: map[danNiza]bool{}}
+		poNizu: map[kljucNiza][]arhiva.KvarPrograma{}, kvarniDani: map[danNiza]bool{}, satiKvara: map[satNiza]bool{},
+		ob: noveOborineTocaka()}
 	err = s.slozi()
 	if err == nil {
 		err = predaj(privremena, mapa)
@@ -66,6 +99,21 @@ func SloziArhivu(ctx context.Context, u Ulaz, mapa string) (Sazetak, error) {
 		return nil, errors.Join(err, os.RemoveAll(privremena))
 	}
 	return s.sazetak, nil
+}
+
+// provjeriUlaz traži arhivu, bazu prognoza (osim kad je zatražen paket bez
+// nje) i postavke modela snijega.
+func provjeriUlaz(u Ulaz) error {
+	if u.Arhiva == nil {
+		return ErrNemaArhive
+	}
+	if u.Prognoze == nil && !u.BezPrognoza {
+		return ErrNemaPrognoza
+	}
+	if u.Snijeg == nil {
+		return ErrNemaSnijega
+	}
+	return nil
 }
 
 // slozi piše datoteke iz jedne snimke arhive, a otiske iza nje, jer paket
@@ -77,8 +125,11 @@ func (s *slaganje) slozi() error {
 	return s.pisi("otisci.csv", glavaOtisaka, s.otisci)
 }
 
-// izSnimke čita arhivu u jednoj transakciji samo za čitanje, pa gradnja koja
-// u međuvremenu završi ne miješa stare i nove nizove u istom paketu.
+// izSnimke čita arhivu i bazu prognoza, svaku u jednoj transakciji samo za
+// čitanje, pa gradnja ili izdanje koje u međuvremenu završi ne miješa staro
+// i novo u istom paketu. Obje su otvorene cijelo vrijeme: uloge letava i
+// prognoze su iz iste snimke baze prognoza, a izmjereno uz prognozu iz iste
+// arhive kao satni niz.
 func (s *slaganje) izSnimke() error {
 	tx, err := s.u.Arhiva.BeginTx(s.ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -86,10 +137,22 @@ func (s *slaganje) izSnimke() error {
 	}
 	defer tx.Rollback() // snimka samo čita, nema što poništiti
 	s.q = tx
+	if !s.u.BezPrognoza {
+		ptx, err := s.u.Prognoze.BeginTx(s.ctx, &sql.TxOptions{ReadOnly: true})
+		if err != nil {
+			return fmt.Errorf("baza prognoza: %w", err)
+		}
+		defer ptx.Rollback() // snimka samo čita, nema što poništiti
+		s.pq, s.satSnimke = ptx, trenutak().Unix()/3600
+	}
 	if err := s.pripremi(); err != nil {
 		return err
 	}
-	for _, d := range s.datoteke() {
+	return s.pisiSve(s.datoteke())
+}
+
+func (s *slaganje) pisiSve(datoteke []datoteka) error {
+	for _, d := range datoteke {
 		if err := s.pisi(d.ime, d.zaglavlje, d.pisi); err != nil {
 			return err
 		}
@@ -100,20 +163,29 @@ func (s *slaganje) izSnimke() error {
 type slaganje struct {
 	ctx         context.Context
 	u           Ulaz
-	q           *sql.Tx           // snimka arhive
-	mapa        string            // privremena mapa paketa
-	letve       []Letva           // letve registra po šifri
-	izvezene    []string          // letve s podacima u arhivi, po šifri
-	izvezena    map[string]bool   // isto, za provjeru
-	velicine    map[string]string // veličina u kojoj model čita letvu
-	imaPodatke  map[string]bool   // letve s nizovima u arhivi
-	imaKrivulju map[string]bool   // letve s krivuljom protoka
-	uIzvozu     map[string]bool   // izvori koji su ušli u satni ili dnevni niz
+	q           *sql.Tx                        // snimka arhive
+	pq          *sql.Tx                        // snimka baze prognoza; nil u paketu bez prognoza
+	satSnimke   int64                          // puni sat otvaranja snimke prognoza, u unix satima
+	mapa        string                         // privremena mapa paketa
+	uloge       map[string]prognoza.UlogaLetve // uloge iz programa i iz zapisa modela
+	letve       []Letva                        // letve registra po šifri
+	izvezene    []string                       // letve s podacima u arhivi, po šifri
+	izvezena    map[string]bool                // isto, za provjeru
+	velicine    map[string]string              // veličina u kojoj model čita letvu
+	imaPodatke  map[string]bool                // letve s nizovima u arhivi
+	imaKrivulju map[string]bool                // letve s krivuljom protoka
+	uIzvozu     map[string]bool                // izvori koji su ušli u satni ili dnevni niz
 	sazetak     Sazetak
 
 	rucni, programa []arhiva.KvarPrograma               // popisi kvarova iz stabla
 	poNizu          map[kljucNiza][]arhiva.KvarPrograma // isti retci po letvi i veličini
 	kvarniDani      map[danNiza]bool                    // dani s izostavljenim satom
+	satiKvara       map[satNiza]bool                    // izostavljeni sati
+	slivoviKise     map[string][]string                 // šifre točaka i kišomjera po slivu kiše izdanja
+
+	ob          *oborineTocaka // točke i kiša međuslivova
+	mj          *izmjereno     // zadnji pročitani satni niz, uz prognoze
+	izmjerenoOd *int64         // prva sekunda izmjerenog uz prognoze (pocetakIzmjerenog)
 }
 
 type datoteka struct {
@@ -123,13 +195,21 @@ type datoteka struct {
 }
 
 // datoteke iz snimke, redom kojim se pišu: dnevni dolazi iza satnog, jer
-// pazi na dane s izostavljenim satom, a izvori iza nizova, jer bilježe koji
-// su izvori ušli u izvoz.
+// pazi na dane s izostavljenim satom, kiša međuslivova i točke iza dnevne
+// oborine točaka, jer se iz nje računaju, a izvori iza nizova, jer bilježe
+// koji su izvori ušli u izvoz. Prognoze idu na kraj, kad ih ima.
 func (s *slaganje) datoteke() []datoteka {
+	return slices.Concat(s.datotekeArhive(), datotekePrognoza(s))
+}
+
+func (s *slaganje) datotekeArhive() []datoteka {
 	return []datoteka{
 		{"letve.csv", glavaLetava, s.pisiLetve},
 		{"satni.csv.gz", glavaSatnog, s.satni},
 		{"dnevni.csv.gz", glavaDnevnog, s.dnevni},
+		{"oborina_tocke_dnevno.csv.gz", glavaOborineTocaka, s.oborinaTocaka},
+		{"oborina_slivovi_dnevno.csv", glavaKiseSlivova, s.kisaSlivova},
+		{"tocke.csv", glavaTocaka, s.pisiTocke},
 		{"izvori.csv", glavaIzvora, s.izvori},
 		{"kvarovi.csv", glavaKvarova, s.kvarovi},
 		{"krivulje.csv", glavaKrivulja, s.krivulje},
@@ -146,14 +226,24 @@ func (s *slaganje) pripremi() error {
 	if s.imaKrivulju, err = s.skup(`SELECT DISTINCT letva FROM hq_krivulje`); err != nil {
 		return fmt.Errorf("krivulje arhive: %w", err)
 	}
-	if err := s.ucitajKvarove(); err != nil {
+	if err := s.ucitajPopise(); err != nil {
 		return err
 	}
+	s.ob.pripremi(s.u.Tocke, s.imaPodatke)
+	s.slivoviKise = slivoviKise(s.u.Tocke)
 	s.posloziLetve()
 	if len(s.izvezene) == 0 {
 		return ErrPrazanPaket
 	}
 	return nil
+}
+
+// ucitajPopise čita popise kvarova iz stabla i uloge letava.
+func (s *slaganje) ucitajPopise() error {
+	if err := s.ucitajKvarove(); err != nil {
+		return err
+	}
+	return s.ucitajUloge()
 }
 
 // posloziLetve: letve po šifri, svaka jednom (ostaje prva iz registra),
@@ -165,13 +255,45 @@ func (s *slaganje) posloziLetve() {
 	s.letve = slices.CompactFunc(s.letve, func(a, b Letva) bool { return a.Sifra == b.Sifra })
 	s.velicine, s.izvezena = map[string]string{}, map[string]bool{}
 	for _, l := range s.letve {
-		s.velicine[l.Sifra] = s.u.Uloge[l.Sifra].VelicinaModela()
+		s.velicine[l.Sifra] = s.uloge[l.Sifra].VelicinaModela()
 		if s.imaPodatke[l.Sifra] {
 			s.izvezene = append(s.izvezene, l.Sifra)
 			s.izvezena[l.Sifra] = true
 		}
 	}
-	s.sazetak[KljucIzvanRegistra] = len(s.imaPodatke) - len(s.izvezene)
+	s.sazetak[KljucIzvanRegistra] = s.izvanRegistra()
+}
+
+// izvanRegistra je broj letava s podacima u arhivi koje registar nema.
+// Točke kiše iz registra nisu letve, pa se ne broje, a niz točke koje
+// registar nema broji se kao i letva izvan registra.
+func (s *slaganje) izvanRegistra() int {
+	n := 0
+	for l := range s.imaPodatke {
+		if !s.izvezena[l] && !s.ob.letve[l] {
+			n++
+		}
+	}
+	return n
+}
+
+// ucitajUloge: uloge letava kako ih model računa uz retke modela iz snimke
+// baze prognoza, istim funkcijama kao model. Satni protok letve gleda se u
+// snimci arhive, kao što ga model gleda u arhivi; sektor letve paket ne zna,
+// pa ga ne traži. Broj redaka koje model ne uzima ide u sažetak. Paket bez
+// prognoza ima uloge iz programa.
+func (s *slaganje) ucitajUloge() error {
+	if s.pq == nil {
+		s.uloge, s.sazetak[KljucBezPrognoza] = prognoza.UlogeLetava(), 1
+		return nil
+	}
+	uloge, odbijeni, err := prognoza.UlogeSaZapisima(s.pq, prognoza.OkvirModela{
+		ImaSatniProtok: func(letva string) bool { return prognoza.ImaSatniProtokIz(s.ctx, s.q, letva) }})
+	if err != nil {
+		return fmt.Errorf("zapisi modela: %w", err)
+	}
+	s.uloge, s.sazetak[KljucOdbijeniZapisi] = uloge, len(odbijeni)
+	return nil
 }
 
 // pisi otvori datoteku, preda je funkciji i zatvori je; broj redaka ide u
@@ -190,9 +312,14 @@ func (s *slaganje) pisi(ime string, zaglavlje []string, fn func(*pisac) error) e
 	return nil
 }
 
-// redovi pročita upit nad arhivom i za svaki redak zove fn.
+// redovi pročita upit nad snimkom arhive i za svaki redak zove fn.
 func (s *slaganje) redovi(upit string, fn func(*sql.Rows) error, args ...any) error {
-	r, err := s.q.QueryContext(s.ctx, upit, args...)
+	return s.redoviIz(s.q, upit, fn, args...)
+}
+
+// redoviIz pročita upit nad snimkom q i za svaki redak zove fn.
+func (s *slaganje) redoviIz(q *sql.Tx, upit string, fn func(*sql.Rows) error, args ...any) error {
+	r, err := q.QueryContext(s.ctx, upit, args...)
 	if err != nil {
 		return err
 	}
@@ -221,7 +348,7 @@ var glavaLetava = []string{"letva", "naziv", "rijeka", "rkm", "drzava", "velicin
 
 func (s *slaganje) pisiLetve(p *pisac) error {
 	for _, l := range s.letve {
-		u := s.u.Uloge[l.Sifra]
+		u := s.uloge[l.Sifra]
 		p.red(l.Sifra, l.Naziv, l.Rijeka, rkm(l.Stacionaza), l.Drzava, s.velicine[l.Sifra],
 			logicki(vrhLanca(u)), strings.Join(u.Ulazi, ", "), logicki(s.imaKrivulju[l.Sifra]),
 			l.Stacionaza, strings.Join(u.Uloge, ","), logicki(s.imaPodatke[l.Sifra]))

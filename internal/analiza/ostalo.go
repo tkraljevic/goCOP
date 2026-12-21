@@ -63,7 +63,7 @@ func postavka(i arhiva.Izvor, zadani map[string]arhiva.Izvor) string {
 var glavaKvarova = []string{"letva", "izvor", "velicina", "od_utc", "do_utc", "najmanje", "najvise", "napomena", "popis"}
 
 // kvarovi su retci ručnog popisa kvarova i popisa koji piše program, za
-// letve u izvozu. Bez stabla popisa nema.
+// letve i točke u izvozu. Bez stabla popisa nema.
 func (s *slaganje) kvarovi(p *pisac) error {
 	s.pisiKvarove(p, s.rucni, "rucni")
 	s.pisiKvarove(p, s.programa, "program")
@@ -72,12 +72,15 @@ func (s *slaganje) kvarovi(p *pisac) error {
 
 func (s *slaganje) pisiKvarove(p *pisac, kvarovi []arhiva.KvarPrograma, popis string) {
 	for _, k := range kvarovi {
-		if s.izvezena[k.Letva] {
+		if s.uPaketu(k.Letva) {
 			p.red(k.Letva, k.Izvor, k.Velicina, vrijeme(k.Od), krajKvara(k.Do), pbroj(k.Najmanje), pbroj(k.Najvise),
 				jedanRed(k.Napomena), popis)
 		}
 	}
 }
+
+// uPaketu javlja ima li paket niz letve ili točke kiše.
+func (s *slaganje) uPaketu(letva string) bool { return s.izvezena[letva] || s.ob.letve[letva] }
 
 // krajKvara: oznaka koja još traje nema kraja.
 func krajKvara(do *time.Time) string {

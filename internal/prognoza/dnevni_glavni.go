@@ -44,8 +44,10 @@ func postavaDnevnog() *dnevnaPostava {
 
 // CiljeviDnevnog su ciljevi dnevnog modela, redom kako voda teče: oni iz
 // programa, a letvi koja u zapisu ima dnevni blok ulazi i slivovi iz zapisa.
-func CiljeviDnevnog() []DnevniCilj {
-	p := postavaDnevnog()
+func CiljeviDnevnog() []DnevniCilj { return ciljeviDnevnogIz(postavaDnevnog()) }
+
+// ciljeviDnevnogIz su ciljevi dnevnog modela uz zadanu postavu iz zapisa.
+func ciljeviDnevnogIz(p *dnevnaPostava) []DnevniCilj {
 	if len(p.ciljevi) == 0 && len(p.porast) == 0 {
 		return DnevniCiljevi
 	}
