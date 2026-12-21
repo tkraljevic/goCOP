@@ -61,7 +61,7 @@ func (s *slaganje) satUKvaru(letva, vel, izvor string, t int64, v float64) bool 
 
 // izostaviSat bilježi dan sata izostavljenog iz satnog niza.
 func (s *slaganje) izostaviSat(letva, vel string, t int64) {
-	s.kvarniDani[danNiza{letva, vel, pocetakDana(t)}] = true
+	s.kvarniDani[danNiza{letva, vel, arhiva.PocetakDana(t)}] = true
 }
 
 // danUKvaru javlja dira li kvar dnevnu vrijednost. Vrijednost koja je zapis
@@ -76,11 +76,6 @@ func (s *slaganje) danUKvaru(letva, vel, izvor string, dan int64, v float64, zap
 	}
 	return s.kvarniDani[danNiza{letva, vel, dan}]
 }
-
-const sekundiDana = 86400
-
-// pocetakDana je početak UTC dana kojem trenutak pripada, i prije 1970.
-func pocetakDana(t int64) int64 { return t - ((t%sekundiDana)+sekundiDana)%sekundiDana }
 
 // rucniSNapomenom je ručni popis kvarova s cijelom napomenom. Operater u
 // napomenu smije upisati točku-zarez; gradnja čita samo prvi dio, a paket

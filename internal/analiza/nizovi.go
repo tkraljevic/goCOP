@@ -3,6 +3,8 @@ package analiza
 import (
 	"database/sql"
 	"fmt"
+
+	"gocop/internal/arhiva"
 )
 
 // redVelicina su veličine letve redom kojim idu u izvoz: najprije ona koju
@@ -82,7 +84,7 @@ func (s *slaganje) dnevniRedak(p *pisac, r *sql.Rows, letva, vel string) error {
 	if err := r.Scan(&t, &v, &izvor, &vrsta, &toc, &poDanu, &zona, &zapis); err != nil {
 		return err
 	}
-	if s.danUKvaru(letva, vel, izvor, pocetakDana(t), v, zapis) {
+	if s.danUKvaru(letva, vel, izvor, arhiva.PocetakDana(t), v, zapis) {
 		return nil
 	}
 	p.red(letva, vel, datum(t), danPo(zapis.Valid && poDanu == 1, zona), broj(v), izvor, vrsta, broj(toc), kakvoca(izvor))
