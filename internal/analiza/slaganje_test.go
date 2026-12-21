@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -99,7 +100,31 @@ func novoStablo(t *testing.T) string {
 	return koren
 }
 
+// programProbe zamijeni program prognoze za test lancem beta iz alfe i game,
+// bez odvojenih računa i rezervi, i vrati ga nakon testa. Ostale postavke
+// programa izmišljene letve ne znaju, pa im ne daju uloge.
+func programProbe(t *testing.T) {
+	t.Helper()
+	tokovi, odvojeni, rezerve, velicine := prognoza.Tokovi, prognoza.OdvojeniRacuni, prognoza.Rezerve, prognoza.Velicine
+	t.Cleanup(func() {
+		prognoza.Tokovi, prognoza.OdvojeniRacuni, prognoza.Rezerve, prognoza.Velicine = tokovi, odvojeni, rezerve, velicine
+	})
+	prognoza.Tokovi = append(tokovi[:0:0], tokovi[0])
+	prognoza.Tokovi[0].Ime, prognoza.Tokovi[0].Racuni = "Proba", []prognoza.Racun{{Letva: "beta", Ulazi: []string{"alfa", "gama"}}}
+	prognoza.OdvojeniRacuni, prognoza.Rezerve = nil, nil
+	prognoza.Velicine = maps.Clone(velicine)
+	prognoza.Velicine["alfa"], prognoza.Velicine["beta"] = "vodostaj", "vodostaj"
+}
+
+// snijegProbe su zadane postavke modela snijega, u vlastitoj kopiji.
+func snijegProbe() *prognoza.PostavkeSnijega {
+	p := prognoza.ZadanePostavkeSnijega
+	return &p
+}
+
+// noviUlaz je paket bez prognoza iz izmišljene arhive, uz program probe.
 func noviUlaz(t *testing.T) Ulaz {
+	programProbe(t)
 	return Ulaz{
 		Arhiva: novaArhiva(t, punjenje),
 		Stablo: novoStablo(t),
@@ -108,10 +133,8 @@ func noviUlaz(t *testing.T) Ulaz {
 			{Sifra: "beta", Naziv: "Beta", Rijeka: "Drava", Stacionaza: "rkm 1.234,5", Drzava: "HR"},
 			{Sifra: "alfa", Naziv: "Alfa", Rijeka: "Drava", Stacionaza: "km 3", Drzava: "HU"},
 		},
-		Uloge: map[string]prognoza.UlogaLetve{
-			"alfa": {Velicina: "vodostaj", UPrognozi: true, Uloge: []string{"lanac-ulaz"}},
-			"beta": {Velicina: "vodostaj", UPrognozi: true, Ulazi: []string{"alfa", "gama"}, Uloge: []string{"lanac-cilj"}},
-		},
+		BezPrognoza: true,
+		Snijeg:      snijegProbe(),
 	}
 }
 
@@ -156,7 +179,7 @@ func TestSlozi(t *testing.T) {
 		"letve.csv": "letva,naziv,rijeka,rkm,drzava,velicina_modela,vrh_lanca,ulazi,ima_krivulju,stacionaza,uloge,ima_podatke\n" +
 			"alfa,Alfa,Drava,,HU,vodostaj,TRUE,,TRUE,km 3,lanac-ulaz,TRUE\n" +
 			"beta,Beta,Drava,1234.5,HR,vodostaj,FALSE,\"alfa, gama\",FALSE,\"rkm 1.234,5\",lanac-cilj,TRUE\n" +
-			"gama,Gama,Drava,12.345,HR,,FALSE,,TRUE,rkm 12+345,,FALSE\n",
+			"gama,Gama,Drava,12.345,HR,,TRUE,,TRUE,rkm 12+345,lanac-ulaz,FALSE\n",
 		"satni.csv.gz": "letva,velicina,vrijeme_utc,vrijednost,izvor,vrsta,tocnost,kakvoca\n" +
 			"alfa,vodostaj,1970-01-01T09:00:00Z,101,geolux,satni,99,izmjereno\n" +
 			"alfa,protok,1970-01-01T09:00:00Z,7,preracun-hq,satni,5,preracunato\n",
@@ -200,13 +223,13 @@ func TestSlozi(t *testing.T) {
 		t.Errorf("otisci.csv:\n%s", otisci)
 	}
 	zeliSazetak := map[string]int{"satni.csv.gz": 2, "dnevni.csv.gz": 2, "letve.csv": 3, "kvarovi.csv": 5,
-		KljucIzvanRegistra: 0, "tocke.csv": 0, "oborina_tocke_dnevno.csv.gz": 0, "oborina_slivovi_dnevno.csv": 0}
+		KljucIzvanRegistra: 0, KljucBezPrognoza: 1, "tocke.csv": 0, "oborina_tocke_dnevno.csv.gz": 0, "oborina_slivovi_dnevno.csv": 0}
 	for ime, n := range zeliSazetak {
 		if got, ima := sazetak[ime]; !ima || got != n {
 			t.Errorf("sažetak %s: %d, želim %d", ime, got, n)
 		}
 	}
-	if len(sazetak) != 13 {
+	if len(sazetak) != 14 {
 		t.Errorf("sažetak %v", sazetak)
 	}
 }
@@ -226,23 +249,43 @@ func TestSloziBezStabla(t *testing.T) {
 	}
 }
 
+// Bez baze prognoza paket se slaže samo kad je to zatraženo, a bez postavki
+// snijega nikad; mapa paketa tada ne nastaje.
+func TestSloziTraziPrognozeISnijeg(t *testing.T) {
+	ctx := context.Background()
+	mapa := filepath.Join(t.TempDir(), "paket")
+	bezPrognoza := noviUlaz(t)
+	bezPrognoza.BezPrognoza = false
+	if _, err := Slozi(ctx, bezPrognoza, mapa); !errors.Is(err, ErrNemaPrognoza) {
+		t.Errorf("bez baze prognoza: %v", err)
+	}
+	bezSnijega := noviUlaz(t)
+	bezSnijega.Snijeg = nil
+	if _, err := Slozi(ctx, bezSnijega, mapa); !errors.Is(err, ErrNemaSnijega) {
+		t.Errorf("bez postavki snijega: %v", err)
+	}
+	if _, err := os.Stat(mapa); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("mapa paketa nastala bez ulaza: %v", err)
+	}
+}
+
 func TestSloziGreske(t *testing.T) {
 	ctx := context.Background()
 	if _, err := Slozi(ctx, Ulaz{}, t.TempDir()); !errors.Is(err, ErrNemaArhive) {
 		t.Errorf("bez arhive: %v", err)
 	}
 	prazna := novaArhiva(t, "DROP TABLE nizovi;")
-	if _, err := Slozi(ctx, Ulaz{Arhiva: prazna, Stablo: novoStablo(t)}, t.TempDir()); err == nil || !strings.Contains(err.Error(), "nizovi arhive") {
+	if _, err := Slozi(ctx, Ulaz{Arhiva: prazna, Stablo: novoStablo(t), BezPrognoza: true, Snijeg: snijegProbe()}, t.TempDir()); err == nil || !strings.Contains(err.Error(), "nizovi arhive") {
 		t.Errorf("arhiva bez nizova: %v", err)
 	}
 	u := noviUlaz(t)
 	if _, err := Slozi(ctx, u, filepath.Join(t.TempDir(), "nema", "paket")); err == nil {
 		t.Error("mapa bez mape iznad")
 	}
-	if _, err := Slozi(ctx, Ulaz{Arhiva: novaArhiva(t, ""), Stablo: u.Stablo, Letve: u.Letve}, t.TempDir()); !errors.Is(err, ErrPrazanPaket) {
+	if _, err := Slozi(ctx, Ulaz{Arhiva: novaArhiva(t, ""), Stablo: u.Stablo, Letve: u.Letve, BezPrognoza: true, Snijeg: u.Snijeg}, t.TempDir()); !errors.Is(err, ErrPrazanPaket) {
 		t.Errorf("arhiva bez nizova: %v", err)
 	}
-	if _, err := Slozi(ctx, Ulaz{Arhiva: u.Arhiva, Stablo: u.Stablo}, t.TempDir()); !errors.Is(err, ErrPrazanPaket) {
+	if _, err := Slozi(ctx, Ulaz{Arhiva: u.Arhiva, Stablo: u.Stablo, BezPrognoza: true, Snijeg: u.Snijeg}, t.TempDir()); !errors.Is(err, ErrPrazanPaket) {
 		t.Errorf("bez letava: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(u.Stablo, "kvarovi.csv"), []byte("glava\nalfa;geolux\n"), 0o644); err != nil {

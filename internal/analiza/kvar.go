@@ -25,6 +25,12 @@ import (
 // kljucNiza su letva i veličina na koje se redak popisa odnosi.
 type kljucNiza struct{ letva, velicina string }
 
+// satNiza je sat (u unix satima) izostavljen iz satnog niza letve.
+type satNiza struct {
+	letva, velicina string
+	sat             int64
+}
+
 // danNiza je UTC dan u nizu letve u kojem je iz satnog niza izostavljen bar
 // jedan sat.
 type danNiza struct {
@@ -79,9 +85,36 @@ func (s *slaganje) oznaciSateUKvaru(letva, vel string) error {
 	}, letva, vel)
 }
 
-// izostaviSat bilježi dan sata izostavljenog iz satnog niza.
+// izostaviSat bilježi sat i dan zapisa izostavljenog iz satnog niza.
 func (s *slaganje) izostaviSat(letva, vel string, t int64) {
 	s.kvarniDani[danNiza{letva, vel, arhiva.PocetakDana(t)}] = true
+	s.satiKvara[satNiza{letva, vel, t / 3600}] = true
+}
+
+// uKvaru javlja dira li kvar niz u razdoblju od–do (unix sekunde, s
+// rubovima): redak popisa s vremenom koji ga siječe, bilo kojeg izvora, ili
+// sat iz kojeg je zapis izostavljen. Redak s rasponom vrijednosti nema
+// vremena, pa dira niz samo kroz izostavljeni zapis.
+func (s *slaganje) uKvaru(k kljucNiza, od, do int64) bool {
+	if slices.ContainsFunc(s.poNizu[k], func(r arhiva.KvarPrograma) bool { return sijece(r, od, do) }) {
+		return true
+	}
+	for h := od / 3600; h <= do/3600; h++ {
+		if s.satiKvara[satNiza{k.letva, k.velicina, h}] {
+			return true
+		}
+	}
+	return false
+}
+
+// sijece javlja siječe li redak popisa s vremenom razdoblje od–do (unix
+// sekunde, s rubovima). Redak bez početka vrijedi od uvijek, a bez kraja
+// traje.
+func sijece(r arhiva.KvarPrograma, od, do int64) bool {
+	if r.Najmanje != nil || r.Najvise != nil {
+		return false
+	}
+	return (r.Od.IsZero() || r.Od.Unix() <= do) && (r.Do == nil || r.Do.Unix() >= od)
 }
 
 // danUKvaru javlja dira li kvar dnevnu vrijednost. Vrijednost koja je zapis

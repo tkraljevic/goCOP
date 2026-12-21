@@ -14,9 +14,9 @@ import (
 )
 
 // Paket iz arhive izgrađene prije nego što je kvar upisan u popis ne smije
-// imati vrijednost koju arhiva izgrađena s tim kvarom ne bi dala. Smije
-// imati manje: dan s izbačenim satom otpada cijeli, a nova gradnja ga
-// računa iz ostalih sati. Oba kvara su prije 1970., gdje je gradnja dan
+// imati vrijednost koju arhiva izgrađena s tim kvarom ne bi dala. Dan s
+// izbačenim satom paket računa iz ostalih sati, kao nova gradnja; jutarnje
+// očitanje u kvaru otpada. Oba kvara su prije 1970., gdje je gradnja dan
 // prije računala dijeljenjem prema nuli. Brojke su izmišljene.
 func TestPaketSePoklapaSNovomGradnjom(t *testing.T) {
 	koren := t.TempDir()
@@ -43,7 +43,7 @@ func TestPaketSePoklapaSNovomGradnjom(t *testing.T) {
 		}
 	}
 	dnevni := procitaj(t, izStare, "dnevni.csv.gz")
-	for dan, ostaje := range map[string]bool{"1960-05-02": false, "1960-05-04": true, "1969-12-31": false, "1970-01-01": true} {
+	for dan, ostaje := range map[string]bool{"1960-05-02": false, "1960-05-04": true, "1969-12-31": true, "1970-01-01": true} {
 		if strings.Contains(dnevni, ",vodostaj,"+dan+",") != ostaje {
 			t.Errorf("dan %s u paketu: %v, želim %v\n%s", dan, !ostaje, ostaje, dnevni)
 		}
@@ -101,7 +101,7 @@ func paketIz(t *testing.T, db *sql.DB, koren string) string {
 	t.Helper()
 	mapa := filepath.Join(t.TempDir(), "paket")
 	letve := []Letva{{Sifra: "alfa", Naziv: "Alfa", Rijeka: "Drava", Stacionaza: "rkm 1", Drzava: "HR"}}
-	if _, err := Slozi(t.Context(), Ulaz{Arhiva: db, Stablo: koren, Letve: letve}, mapa); err != nil {
+	if _, err := Slozi(t.Context(), Ulaz{Arhiva: db, Stablo: koren, Letve: letve, BezPrognoza: true, Snijeg: snijegProbe()}, mapa); err != nil {
 		t.Fatal(err)
 	}
 	return mapa

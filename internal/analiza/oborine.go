@@ -24,9 +24,6 @@ import (
 // međusliva je težinski srednjak točaka koje taj dan imaju oborinu, a
 // vrijednost ima samo kad te točke nose barem pola težine međusliva.
 
-// prefiksTocke je početak šifre izvedene točke u arhivi.
-const prefiksTocke = "k-"
-
 const sekundiDana = 86400
 
 // velicineTocke su dnevne veličine točke: na letvi točke oborina, snijeg i
@@ -40,7 +37,7 @@ type oborineTocaka struct {
 	tocke      []models.Kisomjer                  // točke kiše međusliva, po međuslivu i šifri
 	racun      map[string]prognoza.OborinskaTocka // iste, kako ih čita račun, po šifri
 	tezina     map[string]float64                 // zbroj težina točaka po međuslivu
-	dani       map[string]map[int64]*danSliva     // međusliv → redni dan UTC → zbroj
+	dani       map[string]map[int64]danSliva      // međusliv → redni dan UTC → zbroj
 	saOborinom map[string]bool                    // točke s dnevnom oborinom u paketu
 }
 
@@ -53,7 +50,7 @@ type danSliva struct {
 
 func noveOborineTocaka() *oborineTocaka {
 	return &oborineTocaka{letve: map[string]bool{}, racun: map[string]prognoza.OborinskaTocka{},
-		tezina: map[string]float64{}, dani: map[string]map[int64]*danSliva{}, saOborinom: map[string]bool{}}
+		tezina: map[string]float64{}, dani: map[string]map[int64]danSliva{}, saOborinom: map[string]bool{}}
 }
 
 // pripremi uzme točke kiše međusliva iz registra i letve točaka iz arhive:
@@ -70,7 +67,7 @@ func (o *oborineTocaka) pripremi(registar []models.Kisomjer, imaPodatke map[stri
 	kodovi := map[string]bool{}
 	for l := range imaPodatke {
 		kod := strings.TrimPrefix(l, oborine.LetvaSnijega(""))
-		if _, uRegistru := o.racun[kod]; uRegistru || strings.HasPrefix(kod, prefiksTocke) {
+		if _, uRegistru := o.racun[kod]; uRegistru {
 			o.letve[l] = true
 			kodovi[kod] = true
 		}
@@ -125,7 +122,7 @@ func (s *slaganje) oborinaTocaka(p *pisac) error {
 			p.red(kod, datum(d.t), d.velicina, broj(d.v), d.izvor, d.vrsta, broj(d.tocnost), kakvoca(d.izvor))
 			s.uIzvozu[d.izvor] = true
 		}
-		s.ob.dodajTocku(kod, dani, s.u.Snijeg)
+		s.ob.dodajTocku(kod, dani, *s.u.Snijeg)
 	}
 	return nil
 }
@@ -169,26 +166,23 @@ func (s *slaganje) dnevniNizTocke(letva, vel string, out *[]dnevnaVrijednost) er
 func (o *oborineTocaka) dodajTocku(kod string, dani []dnevnaVrijednost, snijeg prognoza.PostavkeSnijega) {
 	n := poVelicinama(dani)
 	o.saOborinom[kod] = len(n["oborina"]) > 0
-	t, ima := o.racun[kod]
-	if !ima || t.Tezina <= 0 {
+	t := o.racun[kod]
+	if t.Tezina <= 0 {
 		return
 	}
 	uModel := uModelTocke(n, snijeg.ZaTocku(t))
 	sliv := o.dani[t.Sliv]
 	if sliv == nil {
-		sliv = map[int64]*danSliva{}
+		sliv = map[int64]danSliva{}
 		o.dani[t.Sliv] = sliv
 	}
 	for d, v := range n["oborina"] {
 		z := sliv[d]
-		if z == nil {
-			z = &danSliva{}
-			sliv[d] = z
-		}
 		z.palo += t.Tezina * v
 		z.uModel += t.Tezina * uModel[d]
 		z.tezina += t.Tezina
 		z.tocaka++
+		sliv[d] = z
 	}
 }
 
@@ -229,6 +223,7 @@ var glavaKiseSlivova = []string{"sliv", "dan_utc", "palo_mm", "u_model_mm", "n_t
 
 // kisaSlivova piše kišu međuslivova po danu. Dan kad točke s oborinom nose
 // manje od pola težine međusliva prognoza nema, pa su vrijednosti prazne.
+// Zbrojevi poslije ne trebaju, pa se oslobode.
 func (s *slaganje) kisaSlivova(p *pisac) error {
 	for _, sliv := range slices.Sorted(maps.Keys(s.ob.dani)) {
 		ukupno := s.ob.tezina[sliv]
@@ -241,6 +236,7 @@ func (s *slaganje) kisaSlivova(p *pisac) error {
 			p.red(sliv, datum(d*sekundiDana), palo, uModel, strconv.Itoa(z.tocaka), broj(math.Round(z.tezina/ukupno*1e6)/1e6))
 		}
 	}
+	s.ob.dani = nil
 	return nil
 }
 

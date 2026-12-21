@@ -1,6 +1,7 @@
 package prognoza
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -45,9 +46,119 @@ func (u UlogaLetve) VelicinaModela() string {
 // Uloge letve stoje redom kojim ih model slaže, a karte se čitaju po
 // poredanim ključevima, pa je popis svaki put isti.
 func UlogeLetava() map[string]UlogaLetve {
+	return slozeneUloge(izvoriUloga{odvojeni: OdvojeniRacuni, rezerve: Rezerve, dnevni: CiljeviDnevnog()})
+}
+
+// UlogeSaZapisima su uloge letava kako ih model računa uz retke modela
+// (model_letve) iz b, istim funkcijama kojima model retke primjenjuje.
+// Glavna letva s valjanim retkom čita ulaze i rezerve iz retka. Odvojeni
+// računi su oni koje model računa: retci koji prođu provjeru i namješteni
+// računi iz programa, s veličinom i rezervama iz zapisa. Dnevni model
+// glavnih ciljeva uzima blokove iz zapisa, a ostale letve s dnevnim zapisom
+// koji prođe provjeru dodaju se kao ciljevi. Uz uloge vraća letve čiji
+// redak model ne uzima, s razlogom. Okviru bez Glavnih one se čitaju iz b.
+func UlogeSaZapisima(b Citac, o OkvirModela) (map[string]UlogaLetve, map[string]error, error) {
+	z, err := procitajZapiseUloga(b, o)
+	if err != nil {
+		return nil, nil, err
+	}
+	iz, odbijeni := z.izvori()
+	return slozeneUloge(iz), odbijeni, nil
+}
+
+// zapisiUloga su retci modela pročitani za uloge, s okvirom provjere.
+type zapisiUloga struct {
+	svi, racuni                map[string]ZapisLetve
+	pokvareni, pokvareniRacuni map[string]error
+	o                          OkvirModela
+}
+
+func procitajZapiseUloga(b Citac, o OkvirModela) (zapisiUloga, error) {
+	z := zapisiUloga{o: o}
+	var err error
+	if z.svi, z.pokvareni, err = ZapisiLetvi(b); err != nil {
+		return z, err
+	}
+	if z.o.Glavne == nil {
+		if z.o.Glavne, err = SveInacice(b); err != nil {
+			return z, err
+		}
+	}
+	z.racuni, z.pokvareniRacuni, err = zapisiZaRacun(b, nil)
+	return z, err
+}
+
+// izvori primjenjuju retke kao model: glavni lanac, odvojeni računi, dnevni
+// model. Uz izvore vraća retke koje model ne uzima.
+func (z zapisiUloga) izvori() (izvoriUloga, map[string]error) {
+	iz := izvoriUloga{glavni: map[string][]string{}, rezerve: map[string][][]string{}, velicine: map[string]string{}}
+	maps.Copy(iz.rezerve, Rezerve)
+	glavni, odbijeniGlavni := glavniIzZapisa(z.svi, z.pokvareni, z.o)
+	iz.uzmiGlavne(glavni)
+	isk := ProvjeriZapise(z.racuni, z.pokvareniRacuni, z.o)
+	iz.uzmiOdvojene(ostaliZapisi(z.racuni, isk))
+	postava, odbijeniDnevni := postavaIzZapisa(z.svi)
+	ciljevi, bezDnevnog := dnevniCiljeviIzZapisa(z.svi, z.o)
+	iz.dnevni = slices.Concat(ciljeviDnevnogIz(postava), ciljevi)
+	return iz, z.odbijeni(odbijeniGlavni, isk, odbijeniDnevni, bezDnevnog)
+}
+
+// odbijeni su razlozi samo za retke iz baze; namješteni računi iz programa
+// koje model ne računa nisu retci.
+func (z zapisiUloga) odbijeni(razlozi ...map[string]error) map[string]error {
+	out := map[string]error{}
+	for _, r := range razlozi {
+		for l, razlog := range r {
+			if _, ima := z.svi[l]; ima || z.pokvareni[l] != nil {
+				out[l] = razlog
+			}
+		}
+	}
+	return out
+}
+
+// izvoriUloga su računi iz kojih se slažu uloge: iz programa, ili iz
+// programa s retcima modela.
+type izvoriUloga struct {
+	glavni   map[string][]string   // ulazi letava glavnog lanca s valjanim retkom
+	odvojeni []Racun               // odvojeni računi
+	rezerve  map[string][][]string // rezerve računa po letvi
+	velicine map[string]string     // veličina iz retka, ispred one iz programa
+	dnevni   []DnevniCilj          // ciljevi dnevnog modela
+}
+
+// uzmiGlavne: glavna letva s valjanim retkom računa iz ulaza i rezervi retka.
+func (iz *izvoriUloga) uzmiGlavne(glavni map[string]ZapisLetve) {
+	for l, z := range glavni {
+		iz.glavni[l] = bezRazmaka(z.Racun.Ulazi)
+		iz.rezerve[l] = z.Racun.Rezerve
+	}
+}
+
+// uzmiOdvojene: odvojeni računi su samo oni koje model računa, redom šifri,
+// s rezervama iz zapisa.
+func (iz *izvoriUloga) uzmiOdvojene(dobri map[string]ZapisLetve) {
+	for _, l := range slices.Sorted(maps.Keys(dobri)) {
+		z := dobri[l]
+		iz.odvojeni = append(iz.odvojeni, Racun{Letva: z.Letva, Ulazi: bezRazmaka(z.Racun.Ulazi)})
+		iz.rezerve[l] = z.Racun.Rezerve
+		iz.velicine[l] = z.Velicina
+	}
+}
+
+// bezRazmaka su zapisi letava bez razmaka oko šifre.
+func bezRazmaka(zapisi []string) []string {
+	out := make([]string, 0, len(zapisi))
+	for _, z := range zapisi {
+		out = append(out, strings.TrimSpace(z))
+	}
+	return out
+}
+
+func slozeneUloge(iz izvoriUloga) map[string]UlogaLetve {
 	u := &ulogeLetava{uloge: map[string][]string{}, ulazi: map[string][]string{}}
-	u.lanac()
-	u.dnevni()
+	u.lanac(iz)
+	u.dnevni(iz.dnevni)
 	u.ugadjanje()
 	u.zamjene()
 	u.pricuvni()
@@ -55,7 +166,7 @@ func UlogeLetava() map[string]UlogaLetve {
 	sluzbene := letvePrognoze()
 	out := make(map[string]UlogaLetve, len(u.uloge))
 	for l, uloge := range u.uloge {
-		out[l] = UlogaLetve{Velicina: Velicine[l], UPrognozi: sluzbene[l], Ulazi: u.ulazi[l], Uloge: uloge}
+		out[l] = UlogaLetve{Velicina: cmp.Or(iz.velicine[l], Velicine[l]), UPrognozi: sluzbene[l], Ulazi: u.ulazi[l], Uloge: uloge}
 	}
 	return out
 }
@@ -85,26 +196,35 @@ func (u *ulogeLetava) racun(cilj, ulaz string, r Racun) {
 	u.ulazi[sifraLetve(r.Letva)] = slices.Clone(r.Ulazi) // kopija: izmjena ne smije dirati račun modela
 }
 
+// racunLanca je račun satnog lanca s ulazima iz zapisa glavne letve, kad ga
+// ima. Račun je kopija, pa Tokovi ostaju kakvi jesu.
+func (iz izvoriUloga) racunLanca(r Racun) Racun {
+	if ulazi, ima := iz.glavni[sifraLetve(r.Letva)]; ima {
+		r.Ulazi = ulazi
+	}
+	return r
+}
+
 // lanac: računi satnog lanca, odvojeni računi i rezerve.
-func (u *ulogeLetava) lanac() {
+func (u *ulogeLetava) lanac(iz izvoriUloga) {
 	for _, t := range Tokovi {
 		for _, r := range t.Racuni {
-			u.racun("lanac-cilj", "lanac-ulaz", r)
+			u.racun("lanac-cilj", "lanac-ulaz", iz.racunLanca(r))
 		}
 	}
-	for _, r := range OdvojeniRacuni {
+	for _, r := range iz.odvojeni {
 		u.racun("odvojeni-cilj", "odvojeni-ulaz", r)
 	}
-	for _, l := range slices.Sorted(maps.Keys(Rezerve)) {
-		for _, ulazi := range Rezerve[l] {
+	for _, l := range slices.Sorted(maps.Keys(iz.rezerve)) {
+		for _, ulazi := range iz.rezerve[l] {
 			u.dodaj("lanac-rezerva-ulaz("+l+")", ulazi...)
 		}
 	}
 }
 
 // dnevni: ciljevi i ulazi dnevnog modela, s rezervama.
-func (u *ulogeLetava) dnevni() {
-	for _, c := range CiljeviDnevnog() {
+func (u *ulogeLetava) dnevni(ciljevi []DnevniCilj) {
+	for _, c := range ciljevi {
 		u.dodaj("dnevni-cilj", c.Letva)
 		for _, in := range c.Inacice() {
 			u.dodaj("dnevni-ulaz", in.Ulazi...)

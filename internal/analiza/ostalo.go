@@ -72,12 +72,15 @@ func (s *slaganje) kvarovi(p *pisac) error {
 
 func (s *slaganje) pisiKvarove(p *pisac, kvarovi []arhiva.KvarPrograma, popis string) {
 	for _, k := range kvarovi {
-		if s.izvezena[k.Letva] || s.ob.letve[k.Letva] {
+		if s.uPaketu(k.Letva) {
 			p.red(k.Letva, k.Izvor, k.Velicina, vrijeme(k.Od), krajKvara(k.Do), pbroj(k.Najmanje), pbroj(k.Najvise),
 				jedanRed(k.Napomena), popis)
 		}
 	}
 }
+
+// uPaketu javlja ima li paket niz letve ili točke kiše.
+func (s *slaganje) uPaketu(letva string) bool { return s.izvezena[letva] || s.ob.letve[letva] }
 
 // krajKvara: oznaka koja još traje nema kraja.
 func krajKvara(do *time.Time) string {

@@ -477,11 +477,18 @@ func Spremi(db *sql.DB, pojasi []Pojas, kad string) error {
 }
 
 // ZaLetvu čita namještene pojase glavnog računa jedne letve, po granicama.
-func ZaLetvu(db *sql.DB, letva string) ([]Pojas, error) { return inacicaLetve(db, letva, 0) }
+func ZaLetvu(db Citac, letva string) ([]Pojas, error) { return inacicaLetve(db, letva, 0) }
+
+// Citac je baza ili transakcija iz koje se samo čita. Paket za analizu tako
+// čita model iz iste snimke baze kao izdanja.
+type Citac interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
+}
 
 // InaciceLetve čita sve inačice računa jedne letve: na indeksu 0 glavna, dalje
 // rezerve redom. Letva bez računa vraća prazno.
-func InaciceLetve(db *sql.DB, letva string) ([][]Pojas, error) {
+func InaciceLetve(db Citac, letva string) ([][]Pojas, error) {
 	r, err := db.Query(`SELECT DISTINCT inacica FROM pojasi WHERE letva = ? ORDER BY inacica`, letva)
 	if err != nil {
 		return nil, err
@@ -515,7 +522,7 @@ func InaciceLetve(db *sql.DB, letva string) ([][]Pojas, error) {
 // SveInacice čita inačice računa glavnog lanca. Odvojeni računi stoje u istim
 // tablicama, a ovdje ih nema: ono što izdanje odavde pročita smije mu odrediti
 // sat, a odvojena letva ne smije.
-func SveInacice(db *sql.DB) (map[string][][]Pojas, error) {
+func SveInacice(db Citac) (map[string][][]Pojas, error) {
 	out, err := sveNamjesteno(db)
 	if err != nil {
 		return nil, err
@@ -528,7 +535,7 @@ func SveInacice(db *sql.DB) (map[string][][]Pojas, error) {
 
 // sveNamjesteno čita inačice svih namještenih računa, i odvojenih. Treba ga
 // provjera unatrag, koja promašaje mjeri i za odvojene letve.
-func sveNamjesteno(db *sql.DB) (map[string][][]Pojas, error) {
+func sveNamjesteno(db Citac) (map[string][][]Pojas, error) {
 	glavne, err := SviPojasi(db)
 	if err != nil {
 		return nil, err
@@ -544,7 +551,7 @@ func sveNamjesteno(db *sql.DB) (map[string][][]Pojas, error) {
 	return out, nil
 }
 
-func inacicaLetve(db *sql.DB, letva string, inacica int) ([]Pojas, error) {
+func inacicaLetve(db Citac, letva string, inacica int) ([]Pojas, error) {
 	r, err := db.Query(`SELECT letva, velicina, pojas_od, pojas_do, odsjecak, r, rasap, sati, nepovezan, inacica
 		FROM pojasi WHERE letva = ? AND inacica = ? ORDER BY pojas_od`, letva, inacica)
 	if err != nil {
@@ -573,7 +580,7 @@ func inacicaLetve(db *sql.DB, letva string, inacica int) ([]Pojas, error) {
 	return out, nil
 }
 
-func ulaziPojasa(db *sql.DB, p Pojas) ([]Ulaz, error) {
+func ulaziPojasa(db Citac, p Pojas) ([]Ulaz, error) {
 	r, err := db.Query(`SELECT uzvodna, uz_velicina, pomak_h, sirina_h, nagib FROM ulazi
 		WHERE letva = ? AND velicina = ? AND inacica = ? AND pojas_od = ? ORDER BY redni`,
 		p.Letva, p.Velicina, p.Inacica, p.Od)
@@ -1083,7 +1090,7 @@ func NizIzTocaka(tocke map[int64]float64) Niz {
 }
 
 // SviPojasi čita namještene pojase svih letvi, složene po letvi.
-func SviPojasi(db *sql.DB) (map[string][]Pojas, error) {
+func SviPojasi(db Citac) (map[string][]Pojas, error) {
 	r, err := db.Query(`SELECT DISTINCT letva FROM pojasi`)
 	if err != nil {
 		return nil, err

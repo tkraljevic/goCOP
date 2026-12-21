@@ -197,3 +197,24 @@ func TestPromjeneKoteBezIzvoraINapomene(t *testing.T) {
 		}
 	}
 }
+
+// Paket za analizu dan računa kao gradnja: srednjak iz barem 20 sati, a
+// zbroj oborine i snijega samo iz svih 24. Brojke su izmišljene.
+func TestSrednjakDana(t *testing.T) {
+	for _, s := range []struct {
+		zbroj    float64
+		n        int
+		velicina string
+		zeli     float64
+		ima      bool
+	}{
+		{60, 20, "temperatura-zraka", 3, true},
+		{57, 19, "temperatura-zraka", 0, false},
+		{24, 24, "oborina", 24, true},
+		{23, 23, "snijeg", 0, false},
+	} {
+		if v, ima := SrednjakDana(s.zbroj, s.n, s.velicina); ima != s.ima || ima && v != s.zeli {
+			t.Errorf("%s iz %d sati: %v %v", s.velicina, s.n, v, ima)
+		}
+	}
+}

@@ -17,9 +17,6 @@ var ErrNemaStabla = errors.New("paket za analizu traži mapu podataka, jer su u 
 // ostatke slaganja koje je puklo i napravi privremenu mapu pokraj mape
 // paketa. Vraća ulaz s punom stazom mape podataka i čistu stazu paketa.
 func pripremiMape(u Ulaz, mapa string) (Ulaz, string, string, error) {
-	if u.Arhiva == nil {
-		return u, "", "", ErrNemaArhive
-	}
 	stablo, err := punoStablo(u.Stablo)
 	if err != nil {
 		return u, "", "", err

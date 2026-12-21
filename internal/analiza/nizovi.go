@@ -96,13 +96,48 @@ type dnevnaVrijednost struct {
 }
 
 // citajDnevni pročita redak upita upitDnevnog; ostaje je false kad
-// vrijednost pogađa popis kvarova.
+// vrijednost pogađa popis kvarova. Vrijednost koju je gradnja izvela iz
+// satnog niza, a popis joj pogađa sat, računa se iznova iz ostalih sati
+// (danBezKvara).
 func (s *slaganje) citajDnevni(r *sql.Rows, letva, vel string) (d dnevnaVrijednost, ostaje bool, err error) {
 	d.velicina = vel
 	if err = r.Scan(&d.t, &d.v, &d.izvor, &d.vrsta, &d.tocnost, &d.poDanu, &d.zona, &d.zapis); err != nil {
 		return d, false, err
 	}
-	return d, !s.danUKvaru(letva, vel, d.izvor, arhiva.PocetakDana(d.t), d.v, d.zapis), nil
+	dan := arhiva.PocetakDana(d.t)
+	if !s.danUKvaru(letva, vel, d.izvor, dan, d.v, d.zapis) {
+		return d, true, nil
+	}
+	if d.zapis.Valid {
+		return d, false, nil
+	}
+	return s.danBezKvara(d, letva, dan)
+}
+
+// upitSatnogDana je satni niz jednog dana, kao upitSatnog.
+const upitSatnogDana = `SELECT vrijeme, vrijednost, izvor, tocnost FROM spoj
+	WHERE letva = ? AND velicina = ? AND korak = 'satni' AND vrijeme BETWEEN ? AND ? ORDER BY vrijeme`
+
+// danBezKvara izvodi vrijednost dana iz sati koje popis kvarova ne pogađa,
+// kao gradnja (arhiva.SrednjakDana): srednjak iz barem 20 sati, a zbroj
+// oborine i snijega samo iz svih 24. Izvor je izvor zadnjeg sata, a točnost
+// najlošija među satima. Dan koji to ne ispuni ne ostaje.
+func (s *slaganje) danBezKvara(d dnevnaVrijednost, letva string, dan int64) (dnevnaVrijednost, bool, error) {
+	var zbroj, najgora float64
+	n, izvor := 0, ""
+	err := s.redovi(upitSatnogDana, func(r *sql.Rows) error {
+		var t int64
+		var v, toc float64
+		var iz string
+		err := r.Scan(&t, &v, &iz, &toc)
+		if err == nil && !s.satUKvaru(letva, d.velicina, iz, t, v) {
+			zbroj, najgora, n, izvor = zbroj+v, max(najgora, toc), n+1, iz
+		}
+		return err
+	}, letva, d.velicina, dan, dan+86399)
+	v, ima := arhiva.SrednjakDana(zbroj, n, d.velicina)
+	d.v, d.izvor, d.tocnost = v, izvor, najgora
+	return d, ima && err == nil, err
 }
 
 // danPo kaže kojem danu pripada dnevna vrijednost: danu izvora kad je izvor
