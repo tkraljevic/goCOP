@@ -2195,7 +2195,7 @@ func izvedeniSrednjaci(satni, dnevni map[int64]spojena, velicina string) {
 	// srednjak do zadnje znamenke; izvor dana je izvor zadnjeg sata.
 	for _, kad := range slices.Sorted(maps.Keys(satni)) {
 		s := satni[kad]
-		d := kad - kad%86400
+		d := PocetakDana(kad)
 		zbroj[d] += s.v
 		broj[d]++
 		najgora[d] = max(najgora[d], s.tocnost)
@@ -2291,7 +2291,7 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 				return err
 			}
 			if poDanu {
-				kad = kad - kad%86400
+				kad = PocetakDana(kad)
 			}
 			if prije, ima := cilj[kad]; ima && prije.tocnost <= t {
 				continue

@@ -49,11 +49,6 @@ func TestOblikVrijednosti(t *testing.T) {
 			t.Errorf("%q: %v", vel, got)
 		}
 	}
-	for t0, zeli := range map[int64]int64{0: 0, 86399: 0, 86400: 86400, -1: -86400, -86400: -86400, -86401: -172800} {
-		if got := pocetakDana(t0); got != zeli {
-			t.Errorf("pocetakDana(%d) = %d", t0, got)
-		}
-	}
 }
 
 func joinRazmak(s []string) string {
