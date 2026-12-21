@@ -60,7 +60,7 @@ const (
 var posloviBezSazimanja = []string{
 	potrosnja.SatniKrug, potrosnja.SatniKrugRucno, potrosnja.SvjezaArhiva,
 	potrosnja.BrisanjeJavnih, potrosnja.DaniDogadaja, potrosnja.ProrjedjivanjeIzdanja,
-	potrosnja.TjednaPriprema,
+	potrosnja.TjednaPriprema, potrosnja.PaketAnalize,
 }
 
 // uProzoru: noćni termin sažimanja po našem vremenu, osim subote

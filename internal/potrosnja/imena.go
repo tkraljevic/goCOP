@@ -38,6 +38,7 @@ const (
 	SazimanjeBaza         = "sažimanje baza"
 	ProvjeraStareLozinke  = "provjera stare početne lozinke"
 	BrisanjeJavnih        = "brisanje starih javnih očitanja"
+	PaketAnalize          = "paket za analizu"
 )
 
 // Koraci satnog kruga (oznaka korak).

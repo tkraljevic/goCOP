@@ -60,6 +60,9 @@ type ovisnostiPrognoze struct {
 	// cekanje kaže koje letve čekaju ručno očitanje (stanje ispravka po
 	// ručnom očitanju); nil kad se ne gleda
 	cekanje cekanjeRucnog
+	// paketAnalize je mapa noćnog paketa za analizu (postavka
+	// paket_analize); prazna kad ovo računalo paket ne slaže
+	paketAnalize string
 }
 
 // pragoviSkoka su pragovi lažnog skoka iz arhive, kroz vlastitu vezu samo
@@ -269,6 +272,7 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 	svjezaArh.ulagac.Kvarovi = kvaroviZaArhivu(sitoArhive(ocitanjaRO, o))
 	// ni sati koji čekaju ručno očitanje
 	uzCekanje(osvjezivac, svjezaArh.ulagac, o.cekanje)
+	go pokreniPaketAnalize(syncCtx, noviPaketAnalize(o.paketAnalize, o, svjezaArh))
 	krug := &satniKrug{
 		uvoznik: javniUvoznik, mreza: peersService, baza: database, prognoze: pb,
 		osvjezivac: osvjezivac, oborine: oborineUvoznik, kisomjeri: kisUvoznik, led: ledUvoznik,

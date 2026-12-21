@@ -164,6 +164,47 @@ func (s *svjezaArhiva) ulozi(sada time.Time) (ulaze, gotovo bool, ulozene []stri
 	return true, true, append(iz.Letve, iz.Kvarovi...)
 }
 
+// osvjeziKvarove napiše popis kvarova programa iznova, prije noćnog paketa
+// za analizu. Čeka ulaganje koje upravo traje. Letve kojima se popis
+// promijenio idu na gradnju, pa ih idući satni krug izgradi i, kad im je
+// paket na redu, izda. Računalo koje ne ulaže svježu arhivu vraća
+// errBezSvjeze.
+func (s *svjezaArhiva) osvjeziKvarove(sada time.Time) error {
+	if !s.pisePopis() {
+		return errBezSvjeze
+	}
+	s.radi.Lock()
+	defer s.radi.Unlock()
+	letve, err := s.ulagac.OsvjeziKvarove(sada)
+	s.naGradnjuPopisa(letve)
+	return err
+}
+
+// pisePopis javlja piše li ovo računalo popis kvarova programa: preuzima
+// vodostaje i ulaže ih u svoje stablo.
+func (s *svjezaArhiva) pisePopis() bool {
+	return s != nil && s.ulagac != nil && s.uloge().Preuzima && s.ulagac.Koren != "" && s.arh != nil && imaStablo(s.ulagac.Koren)
+}
+
+// naGradnjuPopisa stavi na gradnju letve kojima se popis kvarova programa
+// promijenio izvan ulaganja; dan ostaje otvoren dok ih satni krug ne
+// izgradi i izda.
+func (s *svjezaArhiva) naGradnjuPopisa(letve []string) {
+	if len(letve) == 0 {
+		return
+	}
+	log.Printf("svježa arhiva: prije paketa za analizu promijenjen popis kvarova programa za %d letvi: %s", len(letve), strings.Join(letve, ", "))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.zaGradnju == nil {
+		s.zaGradnju = map[string]bool{}
+	}
+	for _, l := range letve {
+		s.zaGradnju[l] = true
+	}
+	s.ostalo = true
+}
+
 // javiUlaganje zapisuje u dnevnik što je ulaganje napravilo.
 func javiUlaganje(iz svjeza.Ishod) {
 	if len(iz.NoveMape) > 0 {

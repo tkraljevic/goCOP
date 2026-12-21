@@ -14,6 +14,7 @@ const (
 	posaoSvjezaArhiva   = "svjeza_arhiva"
 	posaoBrisanjeJavnih = "brisanje_javnih"
 	posaoDaniDogadaja   = "dani_dogadaja"
+	posaoPaketAnalize   = "paket_analize"
 )
 
 // pamcenjeDana drži dan zadnjeg završenog dnevnog posla u glavnoj bazi.

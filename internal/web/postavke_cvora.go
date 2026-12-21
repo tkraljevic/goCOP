@@ -122,6 +122,7 @@ var rasporedPostavki = []redakRasporeda{
 	{"podaci", mjestoPostavke{"baza", postavkaSamoCitanje, "Izvorne datoteke arhive", razlogPutanje}},
 	{"skenovi", mjestoPostavke{"baza", postavkaSamoCitanje, "Skenovi i fotografije s terena", razlogPutanje}},
 	{"pakete", mjestoPostavke{"baza", postavkaSamoCitanje, "Mapa .cop paketa", razlogPutanje}},
+	{"paket_analize", mjestoPostavke{"baza", postavkaSamoCitanje, "Mapa paketa za analizu", razlogNove}},
 
 	{"karta.plocice", mjestoPostavke{"karte", postavkaUrediva, "Izvor pločica karte", ""}},
 	{"karta.zasluge", mjestoPostavke{"karte", postavkaUrediva, "Natpis o podrijetlu karte", ""}},
