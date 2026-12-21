@@ -60,15 +60,19 @@ func slaganjeNizova(nizovi ...*izmjereno) *slaganje {
 // modelProbe zadaje drugu obalu, susjede i prenesene letve probe.
 func modelProbe(t *testing.T) {
 	t.Helper()
-	obale, rek, pren := prognoza.ParoviObala, prognoza.Rekonstrukcije, prognoza.PreneseneLetve
-	t.Cleanup(func() { prognoza.ParoviObala, prognoza.Rekonstrukcije, prognoza.PreneseneLetve = obale, rek, pren })
-	prognoza.ParoviObala = [][2]string{{"lijeva", "desna"}, {"susjed", "susjed-preko"}, {"prenesena", "prenesena-preko"}}
+	obale, rek, pren, unatrag := prognoza.ParoviObala, prognoza.Rekonstrukcije, prognoza.PreneseneLetve, prognoza.UnatragLetve
+	t.Cleanup(func() {
+		prognoza.ParoviObala, prognoza.Rekonstrukcije, prognoza.PreneseneLetve, prognoza.UnatragLetve = obale, rek, pren, unatrag
+	})
+	prognoza.ParoviObala = [][2]string{{"lijeva", "desna"}, {"susjed", "susjed-preko"}, {"prenesena", "prenesena-preko"},
+		{"unatrag", "unatrag-preko"}}
 	prognoza.Rekonstrukcije = map[string][]prognoza.Susjed{"rupa": {{Letva: "susjed", Zastoj: 2, Traje: 5},
 		{Letva: "nizvodni", Zastoj: -3, Traje: 4}, {Letva: "mirni", Zastoj: 1}, {Letva: "uz-isti", Traje: 2}}}
 	prognoza.PreneseneLetve = []struct {
 		Letva  string
 		Izvori []string
 	}{{"prenesena", []string{"izvor-a", "izvor-b"}}}
+	prognoza.UnatragLetve = []prognoza.LetvaUnatrag{{Letva: "unatrag", Izvor: "izvor-a", Kasni: 5, Lanac: 10}}
 }
 
 const ciljProbe, prviProbe = 1000, 977
@@ -297,6 +301,33 @@ func TestDanNulaPrenesene(t *testing.T) {
 	}
 }
 
+// Letvi s prognozom unatrag dan 0 je dan 0 izvora uz pomak iz zadnjeg
+// vlastitog sata letve do izdanja, ne starijeg od tri sata. Pomak ne gleda
+// drugu obalu, a vlastiti prozor letve dan 0 ne dira.
+func TestDanNulaUnatrag(t *testing.T) {
+	modelProbe(t)
+	puni := satiProbe(prviProbe-20, ciljProbe)
+	for ime, s := range map[string]struct {
+		letva, izvor          []int64
+		losaLetve, losaIzvora int64
+		zeli                  bool
+	}{
+		"izvor u prozoru":      {puni, puni, -1, prviProbe * 3600, true},
+		"izvor u satu izdanja": {puni, puni, -1, ciljProbe * 3600, true},
+		"letva u prozoru":      {puni, puni, 990 * 3600, -1, false},
+		"letva u satu izdanja": {puni, puni, ciljProbe * 3600, -1, true},
+		"zadnji sat letve":     {satiProbe(prviProbe, ciljProbe-3), puni, (ciljProbe - 3) * 3600, -1, true},
+		"stariji od tri sata":  {satiProbe(prviProbe, ciljProbe-5), puni, (ciljProbe - 4) * 3600, -1, false},
+		"sat s druge obale":    {satiProbe(prviProbe, ciljProbe-1), puni, -1, -1, false},
+	} {
+		sl := slaganjeNizova(nizProbe("unatrag", s.letva, s.losaLetve), nizProbe("izvor-a", s.izvor, s.losaIzvora),
+			nizProbe("unatrag-preko", nil, ciljProbe*3600))
+		if got := sl.danNulaUKvaru("unatrag", ciljProbe, ciljProbe); got != s.zeli {
+			t.Errorf("%s: %v", ime, got)
+		}
+	}
+}
+
 // Greška čitanja niza pamti se, prva, a provjera ide dalje s praznim nizom.
 func TestDanNulaGreskaCitanja(t *testing.T) {
 	modelProbe(t)
@@ -351,6 +382,13 @@ func TestDnevnaIzdanaGreskaCitanja(t *testing.T) {
 // vremenom pokriva 400–410 h.
 func slaganjeKisomjera(t *testing.T) *slaganje {
 	t.Helper()
+	od, do := time.Unix(400*3600, 0), time.Unix(410*3600, 0)
+	return slaganjeKisomjeraSRetcima(t, []arhiva.KvarPrograma{{Izvor: "izv", Najmanje: broj64(30)},
+		{Izvor: "izv", Najmanje: broj64(6), Najvise: broj64(8)}, {Izvor: "izv", Od: od, Do: &do}})
+}
+
+func slaganjeKisomjeraSRetcima(t *testing.T, retci []arhiva.KvarPrograma) *slaganje {
+	t.Helper()
 	ctx := context.Background()
 	tx, err := novaArhiva(t, `INSERT INTO spoj (letva, velicina, korak, vrijeme, vrijednost, izvor, vrsta, tocnost) VALUES
 		('kz-9', 'oborina', 'satni', 360000, 7, 'izv', 'zbroj', 50),
@@ -363,12 +401,9 @@ func slaganjeKisomjera(t *testing.T) *slaganje {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tx.Rollback() }) // test samo čita
-	od, do := time.Unix(400*3600, 0), time.Unix(410*3600, 0)
 	s := &slaganje{ctx: ctx, q: tx, satiKvara: map[satNiza]bool{}, kvarniDani: map[danNiza]bool{},
 		slivoviKise: map[string][]string{"kisomjer:kz-9": {"kz-9"}},
-		poNizu: map[kljucNiza][]arhiva.KvarPrograma{{"kz-9", "oborina"}: {
-			{Izvor: "izv", Najmanje: broj64(30)}, {Izvor: "izv", Najmanje: broj64(6), Najvise: broj64(8)},
-			{Izvor: "izv", Od: od, Do: &do}}}}
+		poNizu:      map[kljucNiza][]arhiva.KvarPrograma{{"kz-9", "oborina"}: retci}}
 	s.u.Tocke = []models.Kisomjer{{Code: "kz-9", Vrsta: models.KisomjerStvarni}}
 	if err := s.oznaciKvaroveKise(); err != nil {
 		t.Fatal(err)
@@ -383,6 +418,29 @@ func TestKisomjerUKvaru(t *testing.T) {
 	for h, zeli := range map[int64]bool{100: true, 101: false, -1: true, 0: false, 227: false, 228: true, 276: true, 277: false} {
 		if s.satiKvara[satNiza{"kz-9", "oborina", h}] != zeli {
 			t.Errorf("sat %d u kvaru: %v", h, !zeli)
+		}
+	}
+}
+
+// Dnevni zbroj je kiša cijelog razdoblja, pa ga dira i redak popisa svog
+// izvora koji siječe samo koji sat razdoblja, a ne trenutak zapisa. Zbroj
+// dana s ponoći u 240. satu pokriva kišu od 227. do 276. sata.
+func TestDnevniKisomjeraURazdoblju(t *testing.T) {
+	trenutak := func(s int64) *time.Time { u := time.Unix(s, 0); return &u }
+	for ime, s := range map[string]struct {
+		izvor string
+		od    int64
+		zeli  bool
+	}{
+		"prvi sat razdoblja":   {"izv", 227*3600 + 1, true},
+		"prije razdoblja":      {"izv", 227 * 3600, false},
+		"zadnji sat razdoblja": {"izv", 276 * 3600, true},
+		"poslije razdoblja":    {"izv", 276*3600 + 1, false},
+		"drugi izvor":          {"drugi", 250 * 3600, false},
+	} {
+		sl := slaganjeKisomjeraSRetcima(t, []arhiva.KvarPrograma{{Izvor: s.izvor, Od: *trenutak(s.od), Do: trenutak(s.od)}})
+		if got := sl.satiKvara[satNiza{"kz-9", "oborina", 250}]; got != s.zeli {
+			t.Errorf("%s: %v", ime, got)
 		}
 	}
 }

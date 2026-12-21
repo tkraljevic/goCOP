@@ -12,8 +12,8 @@ import (
 // Paket ga briše kad ga je moglo dirnuti očitanje u kvaru. Model sat letve
 // uzima iz najbližeg očitanja (prognoza.KadSata), sate bez očitanja puni s
 // druge obale i iz susjeda (popuniRupe), a rupu do 12 sati premošćuje
-// (Niz.U). Prenesenoj letvi dan 0 je dan 0 izvora, uz pomak iz zadnjeg
-// mjerenja do sata izdanja. Što se iz arhive ne da točno znati (je li model
+// (Niz.U). Prenesenoj letvi i letvi s prognozom unatrag dan 0 je dan 0
+// izvora, uz pomak iz zadnjeg mjerenja do sata izdanja. Što se iz arhive ne da točno znati (je li model
 // sat stvarno popunio, i iz kojeg susjeda), paket uzima kao da jest: bolje
 // izbrisati više nego propustiti.
 
@@ -43,41 +43,49 @@ func (s *slaganje) mjereno(letva string) *izmjereno {
 // danNulaUKvaru javlja je li dan 0 izdanja letve, srednjak 24 sata do sata
 // cilj, mogao doći iz očitanja u kvaru.
 func (s *slaganje) danNulaUKvaru(letva string, izdano, cilj int64) bool {
-	if izvori, ima := prenesena(letva); ima {
-		return s.prenesenaUKvaru(letva, izvori, izdano, cilj)
+	if izvori, puni, ima := prenesena(letva); ima {
+		return s.prenesenaUKvaru(letva, izvori, puni, izdano, cilj)
 	}
 	return s.prozorUKvaru(letva, cilj-23, cilj, izdano)
 }
 
-// prenesena su izvori prenesene letve.
-func prenesena(letva string) ([]string, bool) {
+// prenesena su izvori letve kojoj model dnevnu prognozu prenosi s drugih
+// letava, i puni li model njezine rupe kad računa pomak. Prenesenoj letvi
+// puni ih drugom obalom i susjedima; letvi s prognozom unatrag (dnevneUnatrag)
+// izvor je jedna letva, a pomak (pomakUnatrag) čita samo vlastito mjereno.
+func prenesena(letva string) (izvori []string, puni, ima bool) {
 	for _, p := range prognoza.PreneseneLetve {
 		if p.Letva == letva {
-			return p.Izvori, true
+			return p.Izvori, true, true
 		}
 	}
-	return nil, false
+	for _, u := range prognoza.UnatragLetve {
+		if u.Letva == letva {
+			return []string{u.Izvor}, false, true
+		}
+	}
+	return nil, false, false
 }
 
 // prenesenaUKvaru: dan 0 prenesene letve je dan 0 njezinih izvora uz pomak
 // koji model računa iz zadnjeg sata letve i svakog izvora do sata izdanja.
 // Dan 0 završava u satu izdanja, pa je zadnji sat izvora u njegovu prozoru
 // i gleda se s njim.
-func (s *slaganje) prenesenaUKvaru(letva string, izvori []string, izdano, cilj int64) bool {
+func (s *slaganje) prenesenaUKvaru(letva string, izvori []string, puni bool, izdano, cilj int64) bool {
 	return slices.ContainsFunc(izvori, func(l string) bool { return s.prozorUKvaru(l, cilj-23, cilj, izdano) }) ||
-		s.pomakDiran(letva, izdano)
+		s.pomakDiran(letva, puni, izdano)
 }
 
 // pomakDiran: model uzima zadnji sat niza do sata izdanja, ako nije stariji
-// od ZaostatakVrha sati (mjerenoDo); sat bez vlastitog očitanja mogao je
-// biti popunjen, pa se gleda i ono što ga puni.
-func (s *slaganje) pomakDiran(letva string, izdano int64) bool {
+// od ZaostatakVrha sati (mjerenoDo); uz puni sat bez vlastitog očitanja
+// mogao je biti popunjen, pa se gleda i ono što ga puni.
+func (s *slaganje) pomakDiran(letva string, puni bool, izdano int64) bool {
 	m := s.mjereno(letva)
 	for h := izdano; h >= izdano-prognoza.ZaostatakVrha; h-- {
 		if m.ima(h) {
 			return s.vlastitiDiran(m, h)
 		}
-		if s.punjenjeDirano(m, h, izdano) {
+		if puni && s.punjenjeDirano(m, h, izdano) {
 			return true
 		}
 	}

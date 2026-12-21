@@ -118,12 +118,14 @@ func (s *slaganje) satiUKvaru(k kljucNiza, od, do int64) bool {
 	return false
 }
 
-// Kišomjer zapis u arhivi drži na kraju razdoblja koje je izmjerio. Satni
-// zapis je kiša jednog sata, a dnevni zbroj dana D (24-satni koji završava
-// D+1 ujutro ili dva 12-satna, od D−1 u 18 h) model razdijeli na sate tog
-// razdoblja (kisomjeri.razdijeli). Arhiva ne pamti kad je razdoblje počelo,
-// pa kvar dnevnog zapisa pokriva sate od D−1 u 12 h do D+1 u 12 h UTC, koji
-// pokrivaju oba razdoblja.
+// Satni zapis kišomjera arhiva drži na kraju sata koji je izmjerio, a
+// dnevni zbroj dana D u ponoć UTC na početku dana D (kisomjeri.Ulozi: dan
+// prije kraja 24-satnog razdoblja, ili dan oba 12-satna; izvedeni zbroj iz
+// satnog: PocetakDana). Dnevni zbroj, 24-satni koji završava D+1 ujutro ili
+// dva 12-satna od D−1 u 18 h, model razdijeli na sate tog razdoblja
+// (kisomjeri.razdijeli). Arhiva ne pamti kad je razdoblje počelo, pa kvar
+// dnevnog zapisa pokriva sate od D−1 u 12 h do D+1 u 12 h UTC, koji
+// pokrivaju sva razdoblja.
 const (
 	dnevnoKisomjeraPrije   = 12 // sati prije ponoći dana D, UTC
 	dnevnoKisomjeraPoslije = 36 // sati poslije ponoći dana D, UTC
@@ -145,11 +147,27 @@ func (s *slaganje) oznaciKisomjer(kod string) error {
 		var v float64
 		var izvor, korak string
 		err := r.Scan(&t, &v, &izvor, &korak)
-		if err == nil && s.satUKvaru(kod, k.velicina, izvor, t, v) {
+		if err == nil && s.zapisKiseUKvaru(k, izvor, t, v, korak) {
 			s.izostaviSateKise(k, t, korak)
 		}
 		return err
 	}, kod)
+}
+
+// zapisKiseUKvaru javlja dira li popis kvarova zapis kiše kišomjera: redak
+// koji pogađa trenutak zapisa, a dnevni zbroj, koji je kiša cijelog
+// razdoblja, i redak s vremenom koji siječe koji sat razdoblja.
+func (s *slaganje) zapisKiseUKvaru(k kljucNiza, izvor string, t int64, v float64, korak string) bool {
+	if s.satUKvaru(k.letva, k.velicina, izvor, t, v) {
+		return true
+	}
+	if korak != "dnevni" {
+		return false
+	}
+	od := satDolje(t)
+	return slices.ContainsFunc(s.poNizu[k], func(r arhiva.KvarPrograma) bool {
+		return r.Izvor == izvor && sijece(r, (od-dnevnoKisomjeraPrije-1)*3600+1, (od+dnevnoKisomjeraPoslije)*3600)
+	})
 }
 
 // izostaviSateKise bilježi sate na koje je zapis kiše razdijeljen.

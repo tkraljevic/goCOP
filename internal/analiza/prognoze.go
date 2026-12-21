@@ -362,7 +362,6 @@ func (s *slaganje) promasaji(p *pisac) error {
 		var l, vel, mjereno string
 		var doseg, slucaja int
 		var pomak, rasap, postojanost sql.NullFloat64
-		// zapise koje ovdje ne bi pročitao već je odbio model (UlogeSaZapisima)
 		err := r.Scan(&l, &vel, &doseg, &pomak, &rasap, &postojanost, &slucaja, &mjereno)
 		if err == nil {
 			p.red(l, vel, strconv.Itoa(doseg), nbroj(pomak), nbroj(rasap), nbroj(postojanost), strconv.Itoa(slucaja), mjereno)
