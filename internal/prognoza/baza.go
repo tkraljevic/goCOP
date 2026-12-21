@@ -1288,7 +1288,7 @@ func SpremiPromasaje(db *sql.DB, promasaji []Promasaj, kad string) error {
 // Promasaji čita izmjerene promašaje: letva i veličina → doseg u satima →
 // promašaj. Veličina je dio ključa kao i u tablici: promašaj u kubicima ne
 // smije ispraviti prognozu u centimetrima.
-func Promasaji(db *sql.DB) (map[Izvor]map[int]Promasaj, error) {
+func Promasaji(db Citac) (map[Izvor]map[int]Promasaj, error) {
 	r, err := db.Query(`SELECT letva, velicina, doseg_h, pomak, rasap, postojanost, slucaja
 		FROM promasaji ORDER BY letva, velicina, doseg_h`)
 	if err != nil {

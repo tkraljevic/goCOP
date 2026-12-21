@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -80,8 +81,9 @@ const kvaroviTocaka = "k-a2;openmeteo-era5;oborina;1970-01-03;1970-01-03;;;krivo
 // ga čita u Zagrebu. Dan 0 izdanja h0 (cilj h0+2) prazan je zbog skoka u
 // satu cilja (kvarovi.csv stabla). Točke i kišomjere Open-Meteo čita u
 // UTC-u. Uz izdanje h0: k-a2 u h0−24 zadnji je sat dana −1, a ne dana 0,
-// k-a3 nema težine, kz-1 u h0−23 prvi je sat dana 0 samog kišomjera, a
-// neaktivni kz-2 dobiva kvar usred dana 0.
+// k-a3 nema težine, ali kvar gleda i nju, kz-1 u h0−23 prvi je sat dana 0
+// samog kišomjera, a neaktivni kz-2 dobiva kvar usred dana 0. Dan 0 sliva B
+// kvar ne dira.
 const kvaroviIzdanja = "alfa;his2000;vodostaj;2026-09-25 04:00;2026-09-25 04:00;;;proba\n" +
 	"k-a2;openmeteo-era5;oborina;2026-09-25 00:00;2026-09-25 00:00;;;proba\n" +
 	"k-a3;openmeteo-era5;oborina;2026-09-25 12:00;2026-09-25 12:00;;;proba\n" +
@@ -193,8 +195,8 @@ func punjenjePrognoza(t *testing.T, db *sql.DB) {
 		{`INSERT INTO kisa_izdanja (izdano, verzija, sliv, dan, mm) VALUES (?, 1, 'oborina:A', 0, 1.5),
 			(?, 2, 'oborina:A', 0, 2.5), (?, 2, 'oborina:A', -1, 0.5), (?, 2, 'oborina:B', 1, 4),
 			(?, 2, 'oborina:kisomjer:kz-1', -1, 0.7), (?, 2, 'oborina:kisomjer:kz-1', 0, 0.9),
-			(?, 2, 'oborina:kisomjer:kz-2', 0, 1.1),
-			(?, 1, 'oborina:A', 0, 7), (?, 1, 'oborina:A', 0, 8)`, []any{h0, h0, h0, h0, h0, h0, h0, h0 + 3, satSnimkeProbe}},
+			(?, 2, 'oborina:kisomjer:kz-2', 0, 1.1), (?, 2, 'oborina:B', 0, 3),
+			(?, 1, 'oborina:A', 0, 7), (?, 1, 'oborina:A', 0, 8)`, []any{h0, h0, h0, h0, h0, h0, h0, h0, h0 + 3, satSnimkeProbe}},
 		{`INSERT INTO promasaji (letva, velicina, doseg_h, pomak, rasap, postojanost, slucaja, mjereno) VALUES
 			('alfa', 'vodostaj', 24, -1.5, 6, 8, 9, ''), ('alfa', 'vodostaj', 1, 0.5, 2.25, 3, 10, '2026-09')`, nil},
 		{`INSERT INTO pojasi (letva, velicina, pojas_od, pojas_do, odsjecak, r, rasap, sati, nepovezan, inacica, namjesteno) VALUES
@@ -272,6 +274,7 @@ func ulazSPrognozama(t *testing.T) Ulaz {
 		Letva{Sifra: "delta", Naziv: "Delta", Rijeka: "Drava", Drzava: "HR"})
 	u.Prognoze, u.BezPrognoza = novePrognoze(t, ""), false
 	u.Tocke = registarTocaka()
+	u.ImaSektor = func(string) bool { return true }
 	return u
 }
 
@@ -326,6 +329,55 @@ func TestSloziPrognozeIOborine(t *testing.T) {
 	}
 }
 
+// sloziSDnevnikom slaže paket iz ulaza i vraća sažetak i dnevnik slaganja.
+func sloziSDnevnikom(t *testing.T, u Ulaz) (Sazetak, string) {
+	t.Helper()
+	var dnevnik strings.Builder
+	u.Dnevnik = &dnevnik
+	sazetak, err := Slozi(context.Background(), u, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sazetak, dnevnik.String()
+}
+
+// Bez sektora letava uloge iz zapisa modela ne gledaju sektor, što paket
+// kaže u sažetku i dnevniku slaganja; dnevnik nabraja i zapise koje model
+// ne uzima.
+func TestSloziBezSektora(t *testing.T) {
+	u := ulazSPrognozama(t)
+	u.ImaSektor = nil
+	sazetak, dnevnik := sloziSDnevnikom(t, u)
+	if sazetak[KljucBezSektora] != 1 || !strings.Contains(dnevnik, "sektor letava nije zadan") ||
+		!strings.Contains(dnevnik, "model ne uzima zapis letve") {
+		t.Errorf("sažetak %v, dnevnik:\n%s", sazetak, dnevnik)
+	}
+}
+
+// Model ne uzima zapis letve bez sektora ni letve koju zadnje izdanje prije
+// snimke računa glavnim računom, a paket to kaže u sažetku i dnevniku.
+func TestSloziOdbijeniZapisi(t *testing.T) {
+	bezSektora, uIzdanju := ulazSPrognozama(t), ulazSPrognozama(t)
+	bezSektora.ImaSektor = func(l string) bool { return l != "delta" }
+	uIzdanju.Prognoze = novePrognoze(t, fmt.Sprintf(`INSERT INTO dnevne (letva, izdano, dan, ciljni, vrijednost, dolje, gore, model)
+		VALUES ('delta', %d, 0, %d, 1, 1, 1, 'dnevni-1')`, h0+1, h0+1))
+	for ime, u := range map[string]Ulaz{"bez sektora": bezSektora, "u zadnjem izdanju": uIzdanju} {
+		sazetak, dnevnik := sloziSDnevnikom(t, u)
+		if sazetak[KljucOdbijeniZapisi] != 4 || !strings.Contains(dnevnik, "model ne uzima zapis letve delta") {
+			t.Errorf("delta %s: %v, dnevnik:\n%s", ime, sazetak, dnevnik)
+		}
+	}
+}
+
+// Paket bez prognoza uz zadanu bazu prognoza je greška.
+func TestSloziBezPrognozaSBazom(t *testing.T) {
+	u := ulazSPrognozama(t)
+	u.BezPrognoza = true
+	if _, err := Slozi(context.Background(), u, t.TempDir()); !errors.Is(err, ErrBezPrognozaSBazom) {
+		t.Errorf("bez prognoza uz bazu: %v", err)
+	}
+}
+
 // zeljeneDatoteke su datoteke paketa iz ulazSPrognozama, cijele.
 func zeljeneDatoteke() map[string]string {
 	izdano := utc(h0 * 3600)
@@ -369,7 +421,7 @@ func zeljeneDatoteke() map[string]string {
 			izdano + ",alfa,1," + sat(3) + ",281,271,291,dnevni-1,,,,\n" +
 			sat(1) + ",alfa,0," + sat(1) + ",,,,dnevni-1,291.6521739130435,,,\n",
 		"kisa_izdanja.csv": "izdano_utc,sliv,dan,mm\n" +
-			izdano + ",A,-1,\n" + izdano + ",A,0,2.5\n" + izdano + ",B,1,4\n" +
+			izdano + ",A,-1,\n" + izdano + ",A,0,\n" + izdano + ",B,0,3\n" + izdano + ",B,1,4\n" +
 			izdano + ",kisomjer:kz-1,-1,\n" + izdano + ",kisomjer:kz-1,0,\n" + izdano + ",kisomjer:kz-2,0,\n",
 		"promasaji.csv": "letva,velicina,doseg_h,pomak,rasap,postojanost,slucaja,mjereno\n" +
 			"alfa,vodostaj,1,0.5,2.25,3,10,2026-09\n" +
@@ -487,10 +539,12 @@ func TestSloziPrognozeGreske(t *testing.T) {
 			VALUES ('alfa', 'vodostaj', %d, %d, 'nije broj', 0, 0, 0, 0, 'lanac-1');`, h0, h0+9): "izdane.csv.gz",
 		fmt.Sprintf(`INSERT INTO dnevne (letva, izdano, dan, ciljni, vrijednost, dolje, gore, model)
 			VALUES ('alfa', %d, 2, %d, 'nije broj', 0, 0, 'dnevni-1');`, h0, h0+4): "dnevne_izdane.csv",
-		"DROP TABLE kisa_izdanja;":                   "kisa_izdanja.csv",
-		"UPDATE kisa_izdanja SET mm = 'x';":          "kisa_izdanja.csv",
-		"DROP TABLE promasaji;":                      "promasaji.csv",
-		"UPDATE promasaji SET slucaja = 'x';":        "promasaji.csv",
+		"DROP TABLE kisa_izdanja;":            "kisa_izdanja.csv",
+		"UPDATE kisa_izdanja SET mm = 'x';":   "kisa_izdanja.csv",
+		"DROP TABLE promasaji;":               "zapisi modela",
+		"UPDATE promasaji SET slucaja = 'x';": "zapisi modela",
+		`DROP TABLE promasaji; CREATE VIEW promasaji AS SELECT 'l' letva, 'vodostaj' velicina, 1 doseg_h, 0.0 pomak,
+			1.0 rasap, 1.0 postojanost, 1 slucaja, json_extract('x', '$') mjereno;`: "promasaji.csv",
 		"ALTER TABLE pojasi DROP COLUMN namjesteno;": "model_lanac.csv",
 		"UPDATE ulazi SET redni = 'x' || redni;":     "model_lanac.csv",
 	}
@@ -609,8 +663,8 @@ func TestPocetakIzmjerenog(t *testing.T) {
 		ptx := snimkaPrognoza(t, novePrognoze(t, s.dodatno))
 		sl := &slaganje{ctx: ctx, q: tx, pq: ptx, satSnimke: satSnimkeProbe}
 		od, err := sl.pocetakIzmjerenog()
-		if err != nil || od != s.zeli*3600 {
-			t.Errorf("%s: od %d (želim %d), %v", ime, od/3600, s.zeli, err)
+		if zeli := (s.zeli-rubRekonstrukcije())*3600 - 1800; err != nil || od != zeli {
+			t.Errorf("%s: od %d (želim %d), %v", ime, od, zeli, err)
 		}
 	}
 	sl := &slaganje{ctx: ctx, q: tx, pq: snimkaPrognoza(t, novePrognoze(t, "")), satSnimke: satSnimkeProbe}
@@ -628,45 +682,8 @@ func TestPocetakIzmjerenog(t *testing.T) {
 	}
 }
 
-// Dan 0 izdanja dira kvar u 24 sata do cilja i izostavljeni sat prije njih
-// iz kojeg je model premostio rupu do prvog sata, najviše 11 sati unatrag.
-func TestDanNulaUKvaru(t *testing.T) {
-	const cilj, prvi = 100, 77
-	for ime, s := range map[string]struct {
-		kvar  int64
-		dobri []int64
-		zeli  bool
-	}{
-		"prvi sat":            {prvi, nil, true},
-		"zadnji sat":          {cilj, nil, true},
-		"poslije cilja":       {cilj + 1, nil, false},
-		"premošteno":          {prvi - 1, nil, true},
-		"očitanje u prvom":    {prvi - 1, []int64{prvi}, false},
-		"najdalje premošteno": {prvi - 11, []int64{prvi - 12}, true},
-		"očitanje između":     {prvi - 11, []int64{prvi - 5}, false},
-		"predaleko":           {prvi - 12, nil, false},
-	} {
-		sl := &slaganje{satiKvara: map[satNiza]bool{{"x", "vodostaj", s.kvar}: true}}
-		m := &izmjereno{kljuc: kljucNiza{"x", "vodostaj"}, sati: map[int64]float64{}}
-		for _, h := range s.dobri {
-			m.sati[h] = 1
-		}
-		if got := sl.danNulaUKvaru(m, cilj); got != s.zeli {
-			t.Errorf("%s: %v", ime, got)
-		}
-	}
-	// redak popisa s vremenom bez očitanja dira samo 24 sata do cilja
-	for kad, zeli := range map[int64]bool{prvi - 1: false, prvi: true} {
-		k := time.Unix(kad*3600, 0)
-		sl := &slaganje{poNizu: map[kljucNiza][]arhiva.KvarPrograma{{"x", "vodostaj"}: {{Od: k, Do: &k}}}}
-		if got := sl.danNulaUKvaru(&izmjereno{kljuc: kljucNiza{"x", "vodostaj"}, sati: map[int64]float64{}}, cilj); got != zeli {
-			t.Errorf("redak u satu %d: %v", kad, got)
-		}
-	}
-}
-
-// Sat izmjerenog koji popis kvarova pogađa ne ulazi u niz i bilježi se kao
-// izostavljen, i kad letva nema satnog niza u paketu.
+// Očitanje izmjerenog koje popis kvarova pogađa ne ulazi u niz, ali ostaje
+// među očitanjima kakva je model imao, označeno kao loše.
 func TestIzmjerenoBiljeziKvar(t *testing.T) {
 	ctx := context.Background()
 	tx, err := novaArhiva(t, punjenje+satiAlfe()).BeginTx(ctx, nil)
@@ -682,8 +699,9 @@ func TestIzmjerenoBiljeziKvar(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ima := m.sati[h0-5]; ima || !s.satiKvara[satNiza{"alfa", "vodostaj", h0 - 5}] {
-		t.Errorf("sat u kvaru: u nizu %v, izostavljeni %v", ima, s.satiKvara)
+	_, uNizu := m.sati[h0-5]
+	if got := []bool{uNizu, m.los(h0 - 5), m.los(h0 - 4)}; !slices.Equal(got, []bool{false, true, false}) {
+		t.Errorf("u nizu, loš, idući sat loš: %v", got)
 	}
 }
 

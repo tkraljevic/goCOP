@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/prognoza"
 )
 
 // Označena kriva vrijednost ne izlazi nikamo (Odluke (19. 12. 2026.)), pa
@@ -85,26 +86,108 @@ func (s *slaganje) oznaciSateUKvaru(letva, vel string) error {
 	}, letva, vel)
 }
 
-// izostaviSat bilježi sat i dan zapisa izostavljenog iz satnog niza.
+// izostaviSat bilježi dan zapisa izostavljenog iz satnog niza i sate kojima
+// ga pravilo modela smije dati (prognoza.SatiZaOcitanje).
 func (s *slaganje) izostaviSat(letva, vel string, t int64) {
 	s.kvarniDani[danNiza{letva, vel, arhiva.PocetakDana(t)}] = true
-	s.satiKvara[satNiza{letva, vel, t / 3600}] = true
+	s.izostaviSate(kljucNiza{letva, vel}, prognoza.SatiZaOcitanje(t)...)
 }
 
-// uKvaru javlja dira li kvar niz u razdoblju od–do (unix sekunde, s
-// rubovima): redak popisa s vremenom koji ga siječe, bilo kojeg izvora, ili
-// sat iz kojeg je zapis izostavljen. Redak s rasponom vrijednosti nema
-// vremena, pa dira niz samo kroz izostavljeni zapis.
-func (s *slaganje) uKvaru(k kljucNiza, od, do int64) bool {
-	if slices.ContainsFunc(s.poNizu[k], func(r arhiva.KvarPrograma) bool { return sijece(r, od, do) }) {
-		return true
+// izostaviSate bilježi sate izostavljene iz niza.
+func (s *slaganje) izostaviSate(k kljucNiza, sati ...int64) {
+	for _, h := range sati {
+		s.satiKvara[satNiza{k.letva, k.velicina, h}] = true
 	}
-	for h := od / 3600; h <= do/3600; h++ {
+}
+
+// sijeceNiz javlja siječe li razdoblje od–do (unix sekunde, s rubovima) koji
+// redak popisa s vremenom za niz, bilo kojeg izvora. Redak koji vrijedi samo
+// za raspon vrijednosti dira niz kroz zapise koje pogađa, ne kroz vrijeme.
+func (s *slaganje) sijeceNiz(k kljucNiza, od, do int64) bool {
+	return slices.ContainsFunc(s.poNizu[k], func(r arhiva.KvarPrograma) bool { return sijece(r, od, do) })
+}
+
+// satiUKvaru javlja je li iz niza izostavljen koji sat od–do (unix sati, s
+// rubovima).
+func (s *slaganje) satiUKvaru(k kljucNiza, od, do int64) bool {
+	for h := od; h <= do; h++ {
 		if s.satiKvara[satNiza{k.letva, k.velicina, h}] {
 			return true
 		}
 	}
 	return false
+}
+
+// Satni zapis kišomjera arhiva drži na kraju sata koji je izmjerio, a
+// dnevni zbroj dana D u ponoć UTC na početku dana D (kisomjeri.Ulozi: dan
+// prije kraja 24-satnog razdoblja, ili dan oba 12-satna; izvedeni zbroj iz
+// satnog: PocetakDana). Dnevni zbroj, 24-satni koji završava D+1 ujutro ili
+// dva 12-satna od D−1 u 18 h, model razdijeli na sate tog razdoblja
+// (kisomjeri.razdijeli). Arhiva ne pamti kad je razdoblje počelo, pa kvar
+// dnevnog zapisa pokriva sate od D−1 u 12 h do D+1 u 12 h UTC, koji
+// pokrivaju sva razdoblja.
+const (
+	dnevnoKisomjeraPrije   = 12 // sati prije ponoći dana D, UTC
+	dnevnoKisomjeraPoslije = 36 // sati poslije ponoći dana D, UTC
+)
+
+// upitKisomjera su satni i dnevni zapisi kiše kišomjera.
+const upitKisomjera = `SELECT vrijeme, vrijednost, izvor, korak FROM spoj
+	WHERE letva = ? AND velicina = 'oborina' AND korak IN ('satni', 'dnevni')`
+
+// oznaciKisomjer bilježi sate kiše kišomjera koje popis kvarova pogađa: sat
+// satnog zapisa i sve sate na koje je razdijeljen dnevni zbroj.
+func (s *slaganje) oznaciKisomjer(kod string) error {
+	k := kljucNiza{kod, "oborina"}
+	if len(s.poNizu[k]) == 0 {
+		return nil
+	}
+	return s.redovi(upitKisomjera, func(r *sql.Rows) error {
+		var t int64
+		var v float64
+		var izvor, korak string
+		err := r.Scan(&t, &v, &izvor, &korak)
+		if err == nil && s.zapisKiseUKvaru(k, izvor, t, v, korak) {
+			s.izostaviSateKise(k, t, korak)
+		}
+		return err
+	}, kod)
+}
+
+// zapisKiseUKvaru javlja dira li popis kvarova zapis kiše kišomjera: redak
+// koji pogađa trenutak zapisa, a dnevni zbroj, koji je kiša cijelog
+// razdoblja, i redak s vremenom koji siječe koji sat razdoblja.
+func (s *slaganje) zapisKiseUKvaru(k kljucNiza, izvor string, t int64, v float64, korak string) bool {
+	if s.satUKvaru(k.letva, k.velicina, izvor, t, v) {
+		return true
+	}
+	if korak != "dnevni" {
+		return false
+	}
+	od := satDolje(t)
+	return slices.ContainsFunc(s.poNizu[k], func(r arhiva.KvarPrograma) bool {
+		return r.Izvor == izvor && sijece(r, (od-dnevnoKisomjeraPrije-1)*3600+1, (od+dnevnoKisomjeraPoslije)*3600)
+	})
+}
+
+// izostaviSateKise bilježi sate na koje je zapis kiše razdijeljen.
+func (s *slaganje) izostaviSateKise(k kljucNiza, t int64, korak string) {
+	od, do := satDolje(t), satDolje(t)
+	if korak == "dnevni" {
+		od, do = od-dnevnoKisomjeraPrije, od+dnevnoKisomjeraPoslije
+	}
+	for h := od; h <= do; h++ {
+		s.izostaviSate(k, h)
+	}
+}
+
+// satDolje je sat (od epohe) u kojem je sekunda t, i prije 1970.
+func satDolje(t int64) int64 {
+	h := t / 3600
+	if t%3600 < 0 {
+		h--
+	}
+	return h
 }
 
 // sijece javlja siječe li redak popisa s vremenom razdoblje od–do (unix

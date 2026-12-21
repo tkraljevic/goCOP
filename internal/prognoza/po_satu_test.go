@@ -2,7 +2,9 @@ package prognoza
 
 import (
 	"context"
+	"maps"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 )
@@ -123,5 +125,28 @@ func TestSatiOcitanja(t *testing.T) {
 	want := map[int64]float64{10: 100, 11: 111, 13: 113, 14: 115, 15: 116}
 	if got := SatiOcitanja(ocitanja); !reflect.DeepEqual(got, want) {
 		t.Errorf("%v, želim %v", got, want)
+	}
+}
+
+// KadSata kaže iz koje sekunde je koji sat (isti izbor kao SatiOcitanja), a
+// SatiZaOcitanje koje sate jedno očitanje smije dobiti.
+func TestKadSataISatiZaOcitanje(t *testing.T) {
+	ocitanja := map[int64]float64{}
+	for _, o := range izmisljenaOcitanja {
+		ocitanja[int64(o.sat*3600+o.minuta*60)] = float64(o.cm)
+	}
+	sek := func(sat, minuta int64) int64 { return sat*3600 + minuta*60 }
+	want := map[int64]int64{10: sek(10, 0), 11: sek(11, 10), 13: sek(12, 50), 14: sek(14, 30), 15: sek(15, 0)}
+	if got := KadSata(ocitanja); !reflect.DeepEqual(got, want) {
+		t.Errorf("%v, želim %v", got, want)
+	}
+	for s, zeli := range map[int64][]int64{sek(10, 29): {10}, sek(10, 30): {11, 10}, sek(10, 31): {11},
+		-1800: {0, -1}, -1801: {-1}, -5400: {-1, -2}, -3599: {-1}} {
+		if got := SatiZaOcitanje(s); !reflect.DeepEqual(got, zeli) {
+			t.Errorf("%d: %v, želim %v", s, got, zeli)
+		}
+		if got := slices.Sorted(maps.Keys(SatiOcitanja(map[int64]float64{s: 1}))); !reflect.DeepEqual(got, slices.Sorted(slices.Values(zeli))) {
+			t.Errorf("%d: SatiOcitanja daje %v", s, got)
+		}
 	}
 }

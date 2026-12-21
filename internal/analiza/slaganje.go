@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -45,11 +46,22 @@ type Ulaz struct {
 	// Iz njih je kiša međusliva kakva je pala i kakva ulazi u model.
 	Tocke  []models.Kisomjer
 	Snijeg *prognoza.PostavkeSnijega
+	// ImaSektor kaže ima li letva sektor u registru (prognoza.LetvaImaSektor),
+	// kao što ga model gleda pri provjeri zapisa. Bez njega sektor se ne
+	// provjerava, a sažetak to kaže (KljucBezSektora).
+	ImaSektor func(letva string) bool
+	// Dnevnik prima retke o slaganju: koje retke modela model ne uzima i
+	// zašto, i što paket nije mogao provjeriti kao model. Može biti nil.
+	Dnevnik io.Writer
 }
 
 // ErrNemaPrognoza javlja da paket nema baze prognoza, a nije zatražen paket
 // bez prognoza.
 var ErrNemaPrognoza = errors.New("paket za analizu treba bazu prognoza; paket bez prognoza treba izričito zatražiti")
+
+// ErrBezPrognozaSBazom javlja da je zatražen paket bez prognoza, a baza
+// prognoza je zadana: nije jasno što je htio onaj tko ga slaže.
+var ErrBezPrognozaSBazom = errors.New("zatražen je paket bez prognoza, a zadana je baza prognoza; zadaj jedno od toga")
 
 // ErrNemaSnijega javlja da paket nema postavki modela snijega, pa ne zna
 // koliko kiše ulazi u model.
@@ -68,8 +80,14 @@ const KljucIzvanRegistra = "letve_izvan_registra"
 const KljucBezPrognoza = "bez_prognoza"
 
 // KljucOdbijeniZapisi je ključ sažetka s brojem redaka modela (model_letve)
-// koje model ne uzima, pa letvama ne daju ni uloge.
+// koje model ne uzima, pa letvama ne daju ni uloge. Šifre i razlozi su u
+// dnevniku slaganja.
 const KljucOdbijeniZapisi = "zapisi_modela_odbijeni"
+
+// KljucBezSektora je ključ sažetka paketa složenog bez sektora letava
+// (Ulaz.ImaSektor): uloge iz zapisa tada ne gledaju sektor, a model ga
+// gleda.
+const KljucBezSektora = "bez_sektora"
 
 // Slozi u mapu piše paket za analizu. Iz arhive idu letve, satni i dnevni
 // niz, izvori, kvarovi, krivulje, vodomjerenja, promjene kote, otisci paketa
@@ -101,14 +119,18 @@ func Slozi(ctx context.Context, u Ulaz, mapa string) (Sazetak, error) {
 	return s.sazetak, nil
 }
 
+// greskaPrognoza je greška ulaza bez baze prognoza (false) i ulaza koji uz
+// bazu traži paket bez prognoza (true), po Ulaz.BezPrognoza.
+var greskaPrognoza = map[bool]error{false: ErrNemaPrognoza, true: ErrBezPrognozaSBazom}
+
 // provjeriUlaz traži arhivu, bazu prognoza (osim kad je zatražen paket bez
-// nje) i postavke modela snijega.
+// nje, a tada je baza greška) i postavke modela snijega.
 func provjeriUlaz(u Ulaz) error {
 	if u.Arhiva == nil {
 		return ErrNemaArhive
 	}
-	if u.Prognoze == nil && !u.BezPrognoza {
-		return ErrNemaPrognoza
+	if (u.Prognoze != nil) == u.BezPrognoza {
+		return greskaPrognoza[u.BezPrognoza]
 	}
 	if u.Snijeg == nil {
 		return ErrNemaSnijega
@@ -183,9 +205,10 @@ type slaganje struct {
 	satiKvara       map[satNiza]bool                    // izostavljeni sati
 	slivoviKise     map[string][]string                 // šifre točaka i kišomjera po slivu kiše izdanja
 
-	ob          *oborineTocaka // točke i kiša međuslivova
-	mj          *izmjereno     // zadnji pročitani satni niz, uz prognoze
-	izmjerenoOd *int64         // prva sekunda izmjerenog uz prognoze (pocetakIzmjerenog)
+	ob             *oborineTocaka           // točke i kiša međuslivova
+	izmjereni      map[kljucNiza]*izmjereno // pročitani satni nizovi, uz prognoze
+	izmjerenoOd    *int64                   // prva sekunda izmjerenog uz prognoze (pocetakIzmjerenog)
+	greskaMjerenog error                    // prva greška čitanja niza pri provjeri dana 0
 }
 
 type datoteka struct {
@@ -278,22 +301,51 @@ func (s *slaganje) izvanRegistra() int {
 }
 
 // ucitajUloge: uloge letava kako ih model računa uz retke modela iz snimke
-// baze prognoza, istim funkcijama kao model. Satni protok letve gleda se u
-// snimci arhive, kao što ga model gleda u arhivi; sektor letve paket ne zna,
-// pa ga ne traži. Broj redaka koje model ne uzima ide u sažetak. Paket bez
+// baze prognoza, istim funkcijama i s istim okvirom kao model: promašaji i
+// letve zadnjeg izdanja prije snimke su iz iste snimke, satni protok letve
+// iz snimke arhive, a sektor iz registra (Ulaz.ImaSektor). Broj redaka koje
+// model ne uzima ide u sažetak, a šifre i razlozi u dnevnik. Paket bez
 // prognoza ima uloge iz programa.
 func (s *slaganje) ucitajUloge() error {
 	if s.pq == nil {
 		s.uloge, s.sazetak[KljucBezPrognoza] = prognoza.UlogeLetava(), 1
 		return nil
 	}
-	uloge, odbijeni, err := prognoza.UlogeSaZapisima(s.pq, prognoza.OkvirModela{
-		ImaSatniProtok: func(letva string) bool { return prognoza.ImaSatniProtokIz(s.ctx, s.q, letva) }})
+	s.zapisiOkvir()
+	uloge, odbijeni, err := prognoza.UlogeSaZapisima(s.pq, prognoza.OkvirModela{ImaSektor: s.u.ImaSektor,
+		ImaSatniProtok: func(letva string) bool { return prognoza.ImaSatniProtokIz(s.ctx, s.q, letva) }}, s.satSnimke)
 	if err != nil {
 		return fmt.Errorf("zapisi modela: %w", err)
 	}
+	s.zapisiOdbijene(odbijeni)
 	s.uloge, s.sazetak[KljucOdbijeniZapisi] = uloge, len(odbijeni)
 	return nil
+}
+
+// zapisiOkvir bilježi u dnevnik slaganja ono što okvir modela uz uloge zna
+// samo približno, a bez sektora i u sažetak.
+func (s *slaganje) zapisiOkvir() {
+	if s.u.ImaSektor == nil {
+		s.sazetak[KljucBezSektora] = 1
+		s.zapisi("sektor letava nije zadan, pa uloge iz zapisa modela ne gledaju sektor")
+	}
+	s.zapisi("letve koje izdanje računa glavnim računom složene su iz zadnjeg izdanja prije snimke; " +
+		"letve koje glavni račun nije izračunao baza ne pamti")
+}
+
+// zapisiOdbijene piše u dnevnik slaganja šifru i razlog svakog zapisa modela
+// koji model ne uzima.
+func (s *slaganje) zapisiOdbijene(odbijeni map[string]error) {
+	for _, l := range slices.Sorted(maps.Keys(odbijeni)) {
+		s.zapisi(fmt.Sprintf("model ne uzima zapis letve %s: %v", l, odbijeni[l]))
+	}
+}
+
+// zapisi piše redak u dnevnik slaganja, ako ga ima.
+func (s *slaganje) zapisi(redak string) {
+	if s.u.Dnevnik != nil {
+		_, _ = fmt.Fprintln(s.u.Dnevnik, redak) // dnevnik je samo obavijest; paket ne ovisi o njemu
+	}
 }
 
 // pisi otvori datoteku, preda je funkciji i zatvori je; broj redaka ide u

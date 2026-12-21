@@ -3,6 +3,7 @@ package analiza
 import (
 	"database/sql"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,12 +37,18 @@ func datotekePrognoza(s *slaganje) []datoteka {
 
 // izmjereno je satni niz letve na puni sat, kako ga čita model, bez
 // očitanja koja pogađa popis kvarova. Zadnji je zadnji sat niza: poslije
-// njega nema izmjerenog, pa ni premošćivanja.
+// njega nema izmjerenog, pa ni premošćivanja. Uz to drži sate kakve je model
+// imao u satu izdanja, dok za kvar još nije znao: za svaki sat sekundu
+// očitanja koje mu pravilo modela daje među svim očitanjima
+// (prognoza.KadSata), i sekunde očitanja u kvaru.
 type izmjereno struct {
 	kljuc  kljucNiza
 	sati   map[int64]float64
 	niz    prognoza.Niz
 	zadnji int64
+	kad    map[int64]int64 // sat → sekunda očitanja koje mu daje model
+	redom  []int64         // isti sati, poredani
+	lose   map[int64]bool  // sekunde očitanja u kvaru
 }
 
 // upitIzmjerenog je satni niz od zadane sekunde nadalje, kao upitSatnog.
@@ -55,8 +62,10 @@ const upitNajranijegCilja = `SELECT MIN(ciljni) FROM dnevne
 // pocetakIzmjerenog je prva sekunda izmjerenog koja treba prognozama u
 // paketu: 24 sata prije najranijeg ciljnog sata, i još rupa koju srednjak
 // 24 sata smije premostiti (prognoza.NajveciRazmak), da prvi prozor dobije
-// očitanje prije sebe. Satni lanac ide od pocetakIzdanih. Starija povijest
-// letve ostaje u arhivi i ne drži se u memoriji.
+// očitanje prije sebe, rupa koju model puni iz susjeda, s njihovim zastojem
+// (rubRekonstrukcije), i pola sata koje pravilo sata seže unatrag. Satni
+// lanac ide od pocetakIzdanih. Starija povijest letve ostaje u arhivi i ne
+// drži se u memoriji.
 func (s *slaganje) pocetakIzmjerenog() (int64, error) {
 	if s.izmjerenoOd != nil {
 		return *s.izmjerenoOd, nil
@@ -69,52 +78,55 @@ func (s *slaganje) pocetakIzmjerenog() (int64, error) {
 	if najraniji.Valid {
 		sat = min(sat, najraniji.Int64)
 	}
-	od := (sat - 24 - prognoza.NajveciRazmak) * 3600
+	od := (sat-24-prognoza.NajveciRazmak-rubRekonstrukcije())*3600 - 1800
 	s.izmjerenoOd = &od
 	return od, nil
 }
 
-// ocitanjaIzmjerenog su očitanja satnog niza od pocetakIzmjerenog, bez onih
-// koja pogađa popis kvarova; njihov sat se bilježi kao izostavljen.
-func (s *slaganje) ocitanjaIzmjerenog(letva, vel string) (map[int64]float64, error) {
+// ocitanjaIzmjerenog su sva očitanja satnog niza od pocetakIzmjerenog i
+// sekunde onih koja pogađa popis kvarova.
+func (s *slaganje) ocitanjaIzmjerenog(letva, vel string) (sva map[int64]float64, lose map[int64]bool, err error) {
 	od, err := s.pocetakIzmjerenog()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	ocitanja := map[int64]float64{}
-	return ocitanja, s.redovi(upitIzmjerenog, func(r *sql.Rows) error {
+	sva, lose = map[int64]float64{}, map[int64]bool{}
+	return sva, lose, s.redovi(upitIzmjerenog, func(r *sql.Rows) error {
 		var t int64
 		var v, toc float64
 		var izvor string
 		err := r.Scan(&t, &v, &izvor, &toc)
-		switch {
-		case err != nil:
-		case s.satUKvaru(letva, vel, izvor, t, v):
-			s.izostaviSat(letva, vel, t)
-		default:
-			ocitanja[t] = v
+		sva[t] = v
+		if err == nil && s.satUKvaru(letva, vel, izvor, t, v) {
+			lose[t] = true
 		}
 		return err
 	}, letva, vel, od)
 }
 
-// izmjereniNiz čita satni niz iz snimke arhive. Prognoze idu redom letava,
-// pa se pamti samo zadnji niz.
+// izmjereniNiz čita satni niz iz snimke arhive, jednom za svaku letvu: dan 0
+// letve gleda i nizove druge obale, susjeda i izvora.
 func (s *slaganje) izmjereniNiz(letva, vel string) (*izmjereno, error) {
 	k := kljucNiza{letva, vel}
-	if s.mj != nil && s.mj.kljuc == k {
-		return s.mj, nil
+	if m, ima := s.izmjereni[k]; ima {
+		return m, nil
 	}
-	ocitanja, err := s.ocitanjaIzmjerenog(letva, vel)
+	sva, lose, err := s.ocitanjaIzmjerenog(letva, vel)
 	if err != nil {
 		return nil, fmt.Errorf("izmjereno %s %s: %w", letva, vel, err)
 	}
-	m := &izmjereno{kljuc: k, sati: prognoza.SatiOcitanja(ocitanja)}
+	dobra := maps.Clone(sva)
+	maps.DeleteFunc(dobra, func(t int64, _ float64) bool { return lose[t] })
+	m := &izmjereno{kljuc: k, sati: prognoza.SatiOcitanja(dobra), kad: prognoza.KadSata(sva), lose: lose}
+	m.redom = slices.Sorted(maps.Keys(m.kad))
 	m.niz = prognoza.NoviNiz(m.sati)
 	if n := len(m.niz.Sati); n > 0 {
 		m.zadnji = m.niz.Sati[n-1]
 	}
-	s.mj = m
+	if s.izmjereni == nil {
+		s.izmjereni = map[kljucNiza]*izmjereno{}
+	}
+	s.izmjereni[k] = m
 	return m, nil
 }
 
@@ -200,27 +212,6 @@ func (s *slaganje) dnevneIzdane(p *pisac) error {
 	return s.redoviPrognoza(upitDnevnihIzdanih, func(r *sql.Rows) error { return s.dnevnaIzdana(p, r) }, s.satSnimke)
 }
 
-// danNulaUKvaru javlja dira li kvar dan 0 izdanja: izmjereni srednjak 24
-// sata do sata cilj, kakav je model izračunao u satu izdanja
-// (DnevniIzSatnog). Dira ga kvar u tih 24 sata, ali i izostavljeni sat prije
-// njih kad do prvog sata nema drugog očitanja, jer je model iz njega
-// premostio rupu (prognoza.NajveciRazmak).
-func (s *slaganje) danNulaUKvaru(m *izmjereno, cilj int64) bool {
-	prvi := cilj - 23
-	if s.uKvaru(m.kljuc, prvi*3600, cilj*3600) {
-		return true
-	}
-	for k := prvi - 1; k > prvi-prognoza.NajveciRazmak; k-- {
-		if _, ima := m.sati[k+1]; ima {
-			return false
-		}
-		if s.satiKvara[satNiza{m.kljuc.letva, m.kljuc.velicina, k}] {
-			return true
-		}
-	}
-	return false
-}
-
 func (s *slaganje) dnevnaIzdana(p *pisac, r *sql.Rows) error {
 	var l, model string
 	var izd, cilj int64
@@ -235,12 +226,23 @@ func (s *slaganje) dnevnaIzdana(p *pisac, r *sql.Rows) error {
 		return err
 	}
 	izm, protok := []string{broj(v), nbroj(dolje), nbroj(gore)}, []string{nbroj(q), nbroj(qd), nbroj(qg)}
-	if dan == 0 && s.danNulaUKvaru(m, cilj) {
+	kvar, err := s.brisiDanNula(l, izd, dan, cilj)
+	if err != nil {
+		return err
+	}
+	if kvar {
 		izm, protok = make([]string, 3), make([]string, 3)
 	}
 	p.red(slices.Concat([]string{utc(izd * 3600), l, strconv.Itoa(dan), utc(cilj * 3600)}, izm,
 		[]string{model, m.srednjak24h(cilj)}, protok)...)
 	return nil
+}
+
+// brisiDanNula javlja treba li izbrisati izmjereni dan izdanja, uz prvu
+// grešku čitanja nizova pri provjeri.
+func (s *slaganje) brisiDanNula(letva string, izdano int64, dan int, cilj int64) (bool, error) {
+	kvar := dan == 0 && s.danNulaUKvaru(letva, izdano, cilj)
+	return kvar, s.greskaMjerenog
 }
 
 var glavaKiseIzdanja = []string{"izdano_utc", "sliv", "dan", "mm"}
@@ -252,46 +254,87 @@ const upitKiseIzdanja = `SELECT k.izdano, k.sliv, k.dan, k.mm FROM kisa_izdanja 
 	ORDER BY k.izdano, k.sliv, k.dan`
 
 func (s *slaganje) kisaIzdanja(p *pisac) error {
-	return s.redoviPrognoza(upitKiseIzdanja, func(r *sql.Rows) error {
-		var izd int64
-		var sliv string
-		var dan int
-		var mm sql.NullFloat64
-		if err := r.Scan(&izd, &sliv, &dan, &mm); err != nil {
-			return err
-		}
-		sliv, vrijednost := strings.TrimPrefix(sliv, prognoza.OborinaKljuc("")), nbroj(mm)
-		if s.kisaUKvaru(sliv, izd, dan) {
-			vrijednost = ""
-		}
-		p.red(utc(izd*3600), sliv, strconv.Itoa(dan), vrijednost)
-		return nil
-	}, s.satSnimke)
+	if err := s.oznaciKvaroveKise(); err != nil {
+		return err
+	}
+	return s.redoviPrognoza(upitKiseIzdanja, func(r *sql.Rows) error { return s.redakKise(p, r) }, s.satSnimke)
+}
+
+// redakKise piše kišu sliva i dana izdanja, praznu kad je kvar dira.
+func (s *slaganje) redakKise(p *pisac, r *sql.Rows) error {
+	var izd int64
+	var sliv string
+	var dan int
+	var mm sql.NullFloat64
+	if err := r.Scan(&izd, &sliv, &dan, &mm); err != nil {
+		return err
+	}
+	sliv, vrijednost := strings.TrimPrefix(sliv, prognoza.OborinaKljuc("")), nbroj(mm)
+	if s.kisaUKvaru(sliv, izd, dan) {
+		vrijednost = ""
+	}
+	p.red(utc(izd*3600), sliv, strconv.Itoa(dan), vrijednost)
+	return nil
 }
 
 // kisaUKvaru javlja dira li kvar koje točke ili kišomjera sliva palu kišu
 // dana izdanja, kao u prognozi (OborineOkoSada): dan 0 je 24 sata do sata
 // izdanja, s njim, negativni su dani prije njega, a pozitivni su prognoza,
-// koju popis kvarova ne dira. Dan kiše nema premošćenih sati.
+// koju popis kvarova ne dira. Sat kiše stoji na kraju svog sata, pa dan
+// traje od kraj−24 h (bez njega) do kraja. Dan kiše nema premošćenih sati.
 func (s *slaganje) kisaUKvaru(sliv string, izdano int64, dan int) bool {
 	if dan > 0 {
 		return false
 	}
-	kraj := (izdano + 24*int64(dan)) * 3600
-	return slices.ContainsFunc(s.slivoviKise[sliv], func(kod string) bool {
-		return s.uKvaru(kljucNiza{kod, "oborina"}, kraj-23*3600, kraj)
-	})
+	kraj := izdano + 24*int64(dan)
+	return slices.ContainsFunc(s.slivoviKise[sliv], func(kod string) bool { return s.danKiseUKvaru(kod, kraj) })
 }
 
-// slivoviKise su šifre iz kojih je pala kiša po slivu kiše izdanja: točke
-// međusliva s težinom, a kiša jednog kišomjera je njegova, ili međusliva u
-// kojem stoji kad kišomjer nema mjerenja (KisomjeriKise, dodajKisomjere).
-// Kišomjer se gleda i kad danas nije aktivan: redak izdanja s njegovom
-// kišom kaže da ga je izdanje uzelo.
+// danKiseUKvaru javlja dira li kvar kišu točke ili kišomjera kod u 24 sata
+// koji završavaju u satu kraj.
+func (s *slaganje) danKiseUKvaru(kod string, kraj int64) bool {
+	k := kljucNiza{kod, "oborina"}
+	return s.sijeceNiz(k, (kraj-24)*3600+1, kraj*3600) || s.satiUKvaru(k, kraj-23, kraj)
+}
+
+// oznaciKvaroveKise bilježi sate u kvaru svih točaka i kišomjera iz kojih je
+// kiša izdanja mogla pasti.
+func (s *slaganje) oznaciKvaroveKise() error {
+	kisomjer := map[string]bool{}
+	for _, k := range s.u.Tocke {
+		kisomjer[k.Code] = k.Vrsta == models.KisomjerStvarni
+	}
+	for _, kod := range sifreKise(s.slivoviKise) {
+		oznaci := s.oznaciSateUKvaru
+		if kisomjer[kod] {
+			oznaci = func(kod, _ string) error { return s.oznaciKisomjer(kod) }
+		}
+		if err := oznaci(kod, "oborina"); err != nil {
+			return fmt.Errorf("kvar kiše %s: %w", kod, err)
+		}
+	}
+	return nil
+}
+
+// sifreKise su sve šifre iz slivova kiše, svaka jednom, poredane.
+func sifreKise(slivovi map[string][]string) []string {
+	var out []string
+	for _, sifre := range slivovi {
+		out = append(out, sifre...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// slivoviKise su šifre iz kojih je mogla pasti kiša po slivu kiše izdanja.
+// Registar ne pamti koje su točke u izdanju bile aktivne i s težinom, pa
+// kvar gleda sve točke međusliva: bolje izbrisati više nego propustiti. Kiša
+// jednog kišomjera je njegova, ili međusliva u kojem stoji kad kišomjer nema
+// mjerenja (KisomjeriKise, dodajKisomjere).
 func slivoviKise(registar []models.Kisomjer) map[string][]string {
 	out := map[string][]string{}
-	for _, k := range tockeKise(registar) {
-		if iliNula(k.Tezina) > 0 {
+	for _, k := range registar {
+		if tockaMedjusliva(k) {
 			out[k.Sliv] = append(out[k.Sliv], k.Code)
 		}
 	}
@@ -301,6 +344,11 @@ func slivoviKise(registar []models.Kisomjer) map[string][]string {
 		}
 	}
 	return out
+}
+
+// tockaMedjusliva javlja je li točka registra točka kiše nekog međusliva.
+func tockaMedjusliva(k models.Kisomjer) bool {
+	return k.Sliv != "" && k.Vrsta != models.KisomjerStvarni
 }
 
 var glavaPromasaja = []string{"letva", "velicina", "doseg_h", "pomak", "rasap", "postojanost", "slucaja", "mjereno"}
@@ -314,11 +362,11 @@ func (s *slaganje) promasaji(p *pisac) error {
 		var l, vel, mjereno string
 		var doseg, slucaja int
 		var pomak, rasap, postojanost sql.NullFloat64
-		if err := r.Scan(&l, &vel, &doseg, &pomak, &rasap, &postojanost, &slucaja, &mjereno); err != nil {
-			return err
+		err := r.Scan(&l, &vel, &doseg, &pomak, &rasap, &postojanost, &slucaja, &mjereno)
+		if err == nil {
+			p.red(l, vel, strconv.Itoa(doseg), nbroj(pomak), nbroj(rasap), nbroj(postojanost), strconv.Itoa(slucaja), mjereno)
 		}
-		p.red(l, vel, strconv.Itoa(doseg), nbroj(pomak), nbroj(rasap), nbroj(postojanost), strconv.Itoa(slucaja), mjereno)
-		return nil
+		return err
 	})
 }
 
