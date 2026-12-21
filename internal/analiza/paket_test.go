@@ -15,7 +15,7 @@ import (
 
 // Mapa u koju paket ne smije ići odbija se prije ičega, a stablo ostaje
 // netaknuto.
-func TestSloziArhivuOdbijaMapu(t *testing.T) {
+func TestSloziOdbijaMapu(t *testing.T) {
 	u := noviUlaz(t)
 	puna := t.TempDir()
 	if err := os.WriteFile(filepath.Join(puna, "stari.csv"), []byte("x"), 0o600); err != nil {
@@ -34,15 +34,15 @@ func TestSloziArhivuOdbijaMapu(t *testing.T) {
 		{"nije prazna", puna, "nije prazna"},
 		{"nije mapa", datoteka, "datoteka"},
 	} {
-		if _, err := SloziArhivu(context.Background(), u, c.mapa); err == nil || !strings.Contains(err.Error(), c.zeli) {
+		if _, err := Slozi(context.Background(), u, c.mapa); err == nil || !strings.Contains(err.Error(), c.zeli) {
 			t.Errorf("%s: mapa %q: %v", c.ime, c.mapa, err)
 		}
 	}
-	if _, err := SloziArhivu(context.Background(), u, filepath.Join(t.TempDir(), "a", "b")); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := Slozi(context.Background(), u, filepath.Join(t.TempDir(), "a", "b")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("nema mape iznad: %v", err)
 	}
 	for ime, mapa := range drugiPutovi(t, u.Stablo) {
-		if _, err := SloziArhivu(context.Background(), u, filepath.Join(mapa, "paket")); err == nil || !strings.Contains(err.Error(), "u mapi podataka") {
+		if _, err := Slozi(context.Background(), u, filepath.Join(mapa, "paket")); err == nil || !strings.Contains(err.Error(), "u mapi podataka") {
 			t.Errorf("%s: %v", ime, err)
 		}
 	}
@@ -100,15 +100,15 @@ func istaMapa(a, b string) bool {
 
 // Relativna mapa podataka čita se iz radne mape u trenutku poziva: paket u
 // njoj se odbija, a paket izvan nje nosi njezine popise kvarova.
-func TestSloziArhivuRelativnoStablo(t *testing.T) {
+func TestSloziRelativnoStablo(t *testing.T) {
 	u := noviUlaz(t)
 	t.Chdir(filepath.Dir(u.Stablo))
 	puno := u.Stablo
 	u.Stablo = filepath.Base(puno)
-	if _, err := SloziArhivu(context.Background(), u, filepath.Join(puno, "paket")); err == nil || !strings.Contains(err.Error(), "u mapi podataka") {
+	if _, err := Slozi(context.Background(), u, filepath.Join(puno, "paket")); err == nil || !strings.Contains(err.Error(), "u mapi podataka") {
 		t.Errorf("paket u relativnoj mapi podataka: %v", err)
 	}
-	sazetak, err := SloziArhivu(context.Background(), u, filepath.Join(t.TempDir(), "paket"))
+	sazetak, err := Slozi(context.Background(), u, filepath.Join(t.TempDir(), "paket"))
 	if err != nil || sazetak["kvarovi.csv"] != 5 || sazetak["satni.csv.gz"] != 2 {
 		t.Errorf("%v %v", sazetak, err)
 	}
@@ -118,7 +118,7 @@ func TestSloziArhivuRelativnoStablo(t *testing.T) {
 // bilo nastane i kad joj ime završava kosom crtom, privremene mape koje je
 // ostavilo slaganje koje je puklo nestanu, a kad slaganje padne, ne ostaje
 // ni paket ni privremena mapa.
-func TestSloziArhivuCijeliIliNista(t *testing.T) {
+func TestSloziCijeliIliNista(t *testing.T) {
 	iznad := t.TempDir()
 	for _, ime := range []string{".paket-123/x", ".paket-moje/x"} {
 		if err := os.MkdirAll(filepath.Join(iznad, ime), 0o700); err != nil {
@@ -129,10 +129,10 @@ func TestSloziArhivuCijeliIliNista(t *testing.T) {
 		t.Fatal(err)
 	}
 	mapa := filepath.Join(iznad, "paket")
-	if _, err := SloziArhivu(context.Background(), noviUlaz(t), mapa+string(filepath.Separator)); err != nil {
+	if _, err := Slozi(context.Background(), noviUlaz(t), mapa+string(filepath.Separator)); err != nil {
 		t.Fatal(err)
 	}
-	if ulazi, err := os.ReadDir(mapa); err != nil || len(ulazi) != 9 {
+	if ulazi, err := os.ReadDir(mapa); err != nil || len(ulazi) != 12 {
 		t.Errorf("paket ima %d datoteka: %v", len(ulazi), err)
 	}
 	if fi, err := os.Stat(filepath.Join(mapa, "satni.csv.gz")); err != nil || fi.Mode().Perm() != 0o600 {
@@ -140,7 +140,7 @@ func TestSloziArhivuCijeliIliNista(t *testing.T) {
 	}
 	u := noviUlaz(t)
 	u.Arhiva = novaArhiva(t, punjenje+"DROP TABLE izvori;")
-	if _, err := SloziArhivu(context.Background(), u, filepath.Join(iznad, "drugi")); err == nil {
+	if _, err := Slozi(context.Background(), u, filepath.Join(iznad, "drugi")); err == nil {
 		t.Fatal("arhiva bez izvora prošla")
 	}
 	ulazi, err := os.ReadDir(iznad)
@@ -159,7 +159,7 @@ func TestSloziArhivuCijeliIliNista(t *testing.T) {
 }
 
 // Privremena mapa koja se ne da obrisati zaustavlja slaganje.
-func TestSloziArhivuZaostalaSeNeBrise(t *testing.T) {
+func TestSloziZaostalaSeNeBrise(t *testing.T) {
 	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
 		t.Skip("prava mape ovdje ne priječe brisanje")
 	}
@@ -174,18 +174,18 @@ func TestSloziArhivuZaostalaSeNeBrise(t *testing.T) {
 	t.Cleanup(func() {
 		_ = os.Chmod(zakljucana, 0o700) // da TempDir može počistiti
 	})
-	if _, err := SloziArhivu(context.Background(), noviUlaz(t), filepath.Join(iznad, "paket")); err == nil {
+	if _, err := Slozi(context.Background(), noviUlaz(t), filepath.Join(iznad, "paket")); err == nil {
 		t.Error("zaključana privremena mapa nije zaustavila slaganje")
 	}
 }
 
 // Letva koju arhiva ima, a registar nema, broji se u sažetku; dvostruka
 // šifra u registru daje jedan redak.
-func TestSloziArhivuRegistar(t *testing.T) {
+func TestSloziRegistar(t *testing.T) {
 	u := noviUlaz(t)
 	u.Letve = []Letva{{Sifra: "beta", Naziv: "Beta"}, {Sifra: "beta", Naziv: "Beta druga"}}
 	mapa := t.TempDir()
-	sazetak, err := SloziArhivu(context.Background(), u, mapa)
+	sazetak, err := Slozi(context.Background(), u, mapa)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestVodomjerenjaGreske(t *testing.T) {
 		if err := os.WriteFile(put, []byte(sadrzaj), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := SloziArhivu(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), ime) {
+		if _, err := Slozi(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), ime) {
 			t.Errorf("%s: %v", ime, err)
 		}
 	}
@@ -240,7 +240,7 @@ func TestVodomjerenjaGreske(t *testing.T) {
 	if err := os.WriteFile(hq, []byte("nije mapa"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := SloziArhivu(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), "vodomjerenja.csv") {
+	if _, err := Slozi(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), "vodomjerenja.csv") {
 		t.Errorf("hq koji nije mapa: %v", err)
 	}
 	if _, err := redVodomjerenja("a", []string{"2020-01-01"}, []int{0, 1, 2, 3, 4}); err != nil {

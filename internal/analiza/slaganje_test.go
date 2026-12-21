@@ -146,9 +146,9 @@ func procitaj(t *testing.T, mapa, ime string) string {
 // 2. 1. počinje 1. 1. u 23:00 UTC i iako je tog dana otpao sat geoluxa.
 // Izvedeni srednjak bete 3. 1. bez sata u kvaru ostaje. Niz kvara (-kvar)
 // ne ulazi.
-func TestSloziArhivu(t *testing.T) {
+func TestSlozi(t *testing.T) {
 	mapa := t.TempDir()
-	sazetak, err := SloziArhivu(context.Background(), noviUlaz(t), mapa)
+	sazetak, err := Slozi(context.Background(), noviUlaz(t), mapa)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,61 +199,67 @@ func TestSloziArhivu(t *testing.T) {
 		!strings.Contains(otisci, "\nbeta,") {
 		t.Errorf("otisci.csv:\n%s", otisci)
 	}
-	if sazetak["satni.csv.gz"] != 2 || sazetak["dnevni.csv.gz"] != 2 || sazetak["letve.csv"] != 3 || sazetak["kvarovi.csv"] != 5 ||
-		sazetak[KljucIzvanRegistra] != 0 || len(sazetak) != 10 {
+	zeliSazetak := map[string]int{"satni.csv.gz": 2, "dnevni.csv.gz": 2, "letve.csv": 3, "kvarovi.csv": 5,
+		KljucIzvanRegistra: 0, "tocke.csv": 0, "oborina_tocke_dnevno.csv.gz": 0, "oborina_slivovi_dnevno.csv": 0}
+	for ime, n := range zeliSazetak {
+		if got, ima := sazetak[ime]; !ima || got != n {
+			t.Errorf("sažetak %s: %d, želim %d", ime, got, n)
+		}
+	}
+	if len(sazetak) != 13 {
 		t.Errorf("sažetak %v", sazetak)
 	}
 }
 
 // Bez mape podataka nema popisa kvarova, pa paketa nema.
-func TestSloziArhivuBezStabla(t *testing.T) {
+func TestSloziBezStabla(t *testing.T) {
 	u := noviUlaz(t)
 	u.Stablo = ""
-	if _, err := SloziArhivu(context.Background(), u, t.TempDir()); !errors.Is(err, ErrNemaStabla) {
+	if _, err := Slozi(context.Background(), u, t.TempDir()); !errors.Is(err, ErrNemaStabla) {
 		t.Errorf("bez mape podataka: %v", err)
 	}
 	for ime, stablo := range map[string]string{"nema": filepath.Join(t.TempDir(), "nema"), "nije mapa": filepath.Join(novoStablo(t), "kvarovi.csv")} {
 		u.Stablo = stablo
-		if _, err := SloziArhivu(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), "mapa podataka") {
+		if _, err := Slozi(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), "mapa podataka") {
 			t.Errorf("%s: %v", ime, err)
 		}
 	}
 }
 
-func TestSloziArhivuGreske(t *testing.T) {
+func TestSloziGreske(t *testing.T) {
 	ctx := context.Background()
-	if _, err := SloziArhivu(ctx, Ulaz{}, t.TempDir()); !errors.Is(err, ErrNemaArhive) {
+	if _, err := Slozi(ctx, Ulaz{}, t.TempDir()); !errors.Is(err, ErrNemaArhive) {
 		t.Errorf("bez arhive: %v", err)
 	}
 	prazna := novaArhiva(t, "DROP TABLE nizovi;")
-	if _, err := SloziArhivu(ctx, Ulaz{Arhiva: prazna, Stablo: novoStablo(t)}, t.TempDir()); err == nil || !strings.Contains(err.Error(), "nizovi arhive") {
+	if _, err := Slozi(ctx, Ulaz{Arhiva: prazna, Stablo: novoStablo(t)}, t.TempDir()); err == nil || !strings.Contains(err.Error(), "nizovi arhive") {
 		t.Errorf("arhiva bez nizova: %v", err)
 	}
 	u := noviUlaz(t)
-	if _, err := SloziArhivu(ctx, u, filepath.Join(t.TempDir(), "nema", "paket")); err == nil {
+	if _, err := Slozi(ctx, u, filepath.Join(t.TempDir(), "nema", "paket")); err == nil {
 		t.Error("mapa bez mape iznad")
 	}
-	if _, err := SloziArhivu(ctx, Ulaz{Arhiva: novaArhiva(t, ""), Stablo: u.Stablo, Letve: u.Letve}, t.TempDir()); !errors.Is(err, ErrPrazanPaket) {
+	if _, err := Slozi(ctx, Ulaz{Arhiva: novaArhiva(t, ""), Stablo: u.Stablo, Letve: u.Letve}, t.TempDir()); !errors.Is(err, ErrPrazanPaket) {
 		t.Errorf("arhiva bez nizova: %v", err)
 	}
-	if _, err := SloziArhivu(ctx, Ulaz{Arhiva: u.Arhiva, Stablo: u.Stablo}, t.TempDir()); !errors.Is(err, ErrPrazanPaket) {
+	if _, err := Slozi(ctx, Ulaz{Arhiva: u.Arhiva, Stablo: u.Stablo}, t.TempDir()); !errors.Is(err, ErrPrazanPaket) {
 		t.Errorf("bez letava: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(u.Stablo, "kvarovi.csv"), []byte("glava\nalfa;geolux\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := SloziArhivu(ctx, u, t.TempDir()); err == nil || !strings.Contains(err.Error(), "kvarovi.csv") {
+	if _, err := Slozi(ctx, u, t.TempDir()); err == nil || !strings.Contains(err.Error(), "kvarovi.csv") {
 		t.Errorf("pokvaren popis kvarova: %v", err)
 	}
 	otkazano, stani := context.WithCancel(ctx)
 	stani()
-	if _, err := SloziArhivu(otkazano, noviUlaz(t), t.TempDir()); !errors.Is(err, context.Canceled) {
+	if _, err := Slozi(otkazano, noviUlaz(t), t.TempDir()); !errors.Is(err, context.Canceled) {
 		t.Errorf("otkazano: %v", err)
 	}
 }
 
 // Arhiva bez dijela tablica: greška kaže koja datoteka nije složena.
-func TestSloziArhivuBezTablica(t *testing.T) {
+func TestSloziBezTablica(t *testing.T) {
 	slucajevi := map[string]string{
 		"DROP TABLE hq_odsjecci; DROP TABLE hq_krivulje;": "krivulje arhive",
 		"DROP TABLE izvori;":                              "izvori.csv",
@@ -263,26 +269,26 @@ func TestSloziArhivuBezTablica(t *testing.T) {
 	for brisanje, zeli := range slucajevi {
 		u := noviUlaz(t)
 		u.Arhiva = novaArhiva(t, punjenje+brisanje)
-		if _, err := SloziArhivu(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), zeli) {
+		if _, err := Slozi(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), zeli) {
 			t.Errorf("%s: %v", brisanje, err)
 		}
 	}
 }
 
-func TestSloziArhivuPokvarenoStablo(t *testing.T) {
+func TestSloziPokvarenoStablo(t *testing.T) {
 	u := noviUlaz(t)
 	put := filepath.Join(u.Stablo, "drava/alfa/hq/alfa_vodomjerenja_2021.csv")
 	if err := os.WriteFile(put, []byte("datum;\"vodostaj_cm\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := SloziArhivu(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), "alfa_vodomjerenja_2021.csv") {
+	if _, err := Slozi(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), "alfa_vodomjerenja_2021.csv") {
 		t.Errorf("pokvarena vodomjerenja: %v", err)
 	}
 	u = noviUlaz(t)
 	if err := os.WriteFile(filepath.Join(u.Stablo, "kvarovi-programa.csv"), []byte("glava\nbeta;geolux\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := SloziArhivu(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), "kvarovi") {
+	if _, err := Slozi(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), "kvarovi") {
 		t.Errorf("pokvaren popis programa: %v", err)
 	}
 	for ime, sadrzaj := range map[string]string{
@@ -293,7 +299,7 @@ func TestSloziArhivuPokvarenoStablo(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(u.Stablo, "kvarovi.csv"), []byte(sadrzaj), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := SloziArhivu(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), "kvarovi.csv") {
+		if _, err := Slozi(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), "kvarovi.csv") {
 			t.Errorf("ručni popis, %s: %v", ime, err)
 		}
 	}
@@ -345,7 +351,7 @@ func TestSlaganjeDijelovi(t *testing.T) {
 }
 
 // Redak spoja koji se ne da pročitati zaustavlja slaganje s imenom datoteke.
-func TestSloziArhivuPokvarenRedak(t *testing.T) {
+func TestSloziPokvarenRedak(t *testing.T) {
 	for ime, redak := range map[string]string{
 		"satni.csv.gz":  `('alfa', 'vodostaj', 'satni', 50400, 'nije broj', 'geolux', 'trenutna', 99)`,
 		"dnevni.csv.gz": `('beta', 'vodostaj', 'dnevni', 259200, 'nije broj', 'geolux', 'trenutna', 99)`,
@@ -357,7 +363,7 @@ func TestSloziArhivuPokvarenRedak(t *testing.T) {
 			upis = `INSERT INTO spoj (letva, velicina, korak, vrijeme, vrijednost, izvor, vrsta, tocnost) VALUES ` + redak + `;`
 		}
 		u.Arhiva = novaArhiva(t, punjenje+upis)
-		if _, err := SloziArhivu(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), ime) {
+		if _, err := Slozi(context.Background(), u, t.TempDir()); err == nil || !strings.Contains(err.Error(), ime) {
 			t.Errorf("%s: %v", ime, err)
 		}
 	}

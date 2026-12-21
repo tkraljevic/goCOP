@@ -5,6 +5,7 @@
 package analiza
 
 import (
+	"database/sql"
 	"regexp"
 	"strconv"
 	"strings"
@@ -20,7 +21,25 @@ func pbroj(v *float64) string {
 	return broj(*v)
 }
 
+// nbroj je broj iz stupca koji smije biti prazan.
+func nbroj(v sql.NullFloat64) string {
+	if !v.Valid {
+		return ""
+	}
+	return broj(v.Float64)
+}
+
 func utc(s int64) string { return time.Unix(s, 0).UTC().Format("2006-01-02T15:04:05Z") }
+
+// rfcUUTC prepiše vrijeme zapisano s pomakom zone u UTC; ono što nije takvo
+// vrijeme ostaje kakvo jest.
+func rfcUUTC(s string) string {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return s
+	}
+	return utc(t.Unix())
+}
 
 func datum(s int64) string { return time.Unix(s, 0).UTC().Format("2006-01-02") }
 

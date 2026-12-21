@@ -101,7 +101,7 @@ func paketIz(t *testing.T, db *sql.DB, koren string) string {
 	t.Helper()
 	mapa := filepath.Join(t.TempDir(), "paket")
 	letve := []Letva{{Sifra: "alfa", Naziv: "Alfa", Rijeka: "Drava", Stacionaza: "rkm 1", Drzava: "HR"}}
-	if _, err := SloziArhivu(t.Context(), Ulaz{Arhiva: db, Stablo: koren, Letve: letve}, mapa); err != nil {
+	if _, err := Slozi(t.Context(), Ulaz{Arhiva: db, Stablo: koren, Letve: letve}, mapa); err != nil {
 		t.Fatal(err)
 	}
 	return mapa

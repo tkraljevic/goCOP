@@ -102,6 +102,17 @@ func noviPoSatu[T any]() poSatu[T] {
 	return poSatu[T]{vrijednosti: map[int64]T{}, kad: map[int64]int64{}}
 }
 
+// SatiOcitanja svodi očitanja (sekunda od epohe → vrijednost) na pune sate
+// istim pravilom kao NizIzArhive. Treba paketu za analizu: on očitanja u
+// kvaru izbaci prije svođenja, pa sat dobije drugo očitanje ako ga ima.
+func SatiOcitanja(ocitanja map[int64]float64) map[int64]float64 {
+	p := noviPoSatu[float64]()
+	for s, v := range ocitanja {
+		p.dodaj(s, v)
+	}
+	return p.vrijednosti
+}
+
 // dodaj nudi očitanje iz sekunde s od epohe satu ili satima do kojih je
 // najviše pola sata.
 func (p poSatu[T]) dodaj(s int64, v T) {

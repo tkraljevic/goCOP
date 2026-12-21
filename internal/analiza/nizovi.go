@@ -76,20 +76,33 @@ func (s *slaganje) dnevni(p *pisac) error {
 }
 
 func (s *slaganje) dnevniRedak(p *pisac, r *sql.Rows, letva, vel string) error {
-	var t int64
-	var v, toc float64
-	var izvor, vrsta, zona string
-	var poDanu int
-	var zapis sql.NullInt64
-	if err := r.Scan(&t, &v, &izvor, &vrsta, &toc, &poDanu, &zona, &zapis); err != nil {
+	d, ostaje, err := s.citajDnevni(r, letva, vel)
+	if err != nil || !ostaje {
 		return err
 	}
-	if s.danUKvaru(letva, vel, izvor, arhiva.PocetakDana(t), v, zapis) {
-		return nil
-	}
-	p.red(letva, vel, datum(t), danPo(zapis.Valid && poDanu == 1, zona), broj(v), izvor, vrsta, broj(toc), kakvoca(izvor))
-	s.uIzvozu[izvor] = true
+	p.red(letva, vel, datum(d.t), danPo(d.zapis.Valid && d.poDanu == 1, d.zona), broj(d.v), d.izvor, d.vrsta,
+		broj(d.tocnost), kakvoca(d.izvor))
+	s.uIzvozu[d.izvor] = true
 	return nil
+}
+
+// dnevnaVrijednost je redak dnevnog spoja (upitDnevnog) s veličinom niza.
+type dnevnaVrijednost struct {
+	t                            int64 // ponoć UTC dana
+	v, tocnost                   float64
+	velicina, izvor, vrsta, zona string
+	poDanu                       int
+	zapis                        sql.NullInt64
+}
+
+// citajDnevni pročita redak upita upitDnevnog; ostaje je false kad
+// vrijednost pogađa popis kvarova.
+func (s *slaganje) citajDnevni(r *sql.Rows, letva, vel string) (d dnevnaVrijednost, ostaje bool, err error) {
+	d.velicina = vel
+	if err = r.Scan(&d.t, &d.v, &d.izvor, &d.vrsta, &d.tocnost, &d.poDanu, &d.zona, &d.zapis); err != nil {
+		return d, false, err
+	}
+	return d, !s.danUKvaru(letva, vel, d.izvor, arhiva.PocetakDana(d.t), d.v, d.zapis), nil
 }
 
 // danPo kaže kojem danu pripada dnevna vrijednost: danu izvora kad je izvor

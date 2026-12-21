@@ -59,6 +59,26 @@ func (s *slaganje) satUKvaru(letva, vel, izvor string, t int64, v float64) bool 
 	})
 }
 
+// oznaciSateUKvaru prođe satni niz koji popis kvarova pogađa i bilježi dane
+// s izostavljenim satom, da i izvedeni dnevni srednjak tog dana otpadne.
+// Satni niz letava to radi sam (satni); ovo treba nizu koji ne ide u
+// satni.csv.gz, kao nizu točke.
+func (s *slaganje) oznaciSateUKvaru(letva, vel string) error {
+	if len(s.poNizu[kljucNiza{letva, vel}]) == 0 {
+		return nil
+	}
+	return s.redovi(upitSatnog, func(r *sql.Rows) error {
+		var t int64
+		var v, toc float64
+		var izvor string
+		err := r.Scan(&t, &v, &izvor, &toc)
+		if err == nil && s.satUKvaru(letva, vel, izvor, t, v) {
+			s.izostaviSat(letva, vel, t)
+		}
+		return err
+	}, letva, vel)
+}
+
 // izostaviSat bilježi dan sata izostavljenog iz satnog niza.
 func (s *slaganje) izostaviSat(letva, vel string, t int64) {
 	s.kvarniDani[danNiza{letva, vel, arhiva.PocetakDana(t)}] = true
