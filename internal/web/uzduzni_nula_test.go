@@ -490,8 +490,9 @@ func TestNulaSvakiDanVrijediJednako(t *testing.T) {
 
 // Nula profila čita ista očitanja kao jutarnja crta. Srednjoj je mjerni
 // uređaj od ponoći do 8 h javljao 1400 cm: sito te sate izbacuje, pa ne
-// ulaze ni u nulu. Ručna procjena ne ulazi kakva jest. Kad je u istom satu
-// i automatsko i ručno očitanje, vrijedi ručno, kao i za jutro.
+// ulaze ni u nulu, ni kad ih arhiva već ima. Sat koji je samo u arhivi
+// ostaje. Ručna procjena ne ulazi kakva jest. Kad je u istom satu i
+// automatsko i ručno očitanje, vrijedi ručno, kao i za jutro.
 func TestNulaProfilaCitaMjerenja(t *testing.T) {
 	dan := time.Date(2026, 10, 12, 0, 0, 0, 0, models.Zagreb)
 	r := novaRijekaSKvarom(t)
@@ -506,18 +507,24 @@ func TestNulaProfilaCitaMjerenja(t *testing.T) {
 	}
 	sat := func(h int) int64 { return dan.Add(time.Duration(h)*time.Hour).Unix() / 3600 }
 	ctx, sutra := context.Background(), dan.AddDate(0, 0, 1)
+	// noćna arhiva ne izdvaja lažni skok, pa ima i sate kvara
+	arh := probnaArhivaNula(t, map[string]map[string]map[time.Time]float64{"srednja": {"vodostaj": {
+		dan.Add(2 * time.Hour): 1400, dan.Add(4 * time.Hour): 1400, dan.Add(-60 * time.Hour): 120}}})
+	r.h.arhiva = func() *repository.ArhivaRepository { return arh }
 
-	bezSita := &PrognozeHandler{readings: r.h.readings}
+	bezSita := &PrognozeHandler{readings: r.h.readings, arhiva: r.h.arhiva}
 	if n, err := bezSita.satniNizLetve(ctx, r.postaje, "srednja", sutra); err != nil || n[sat(4)] != 1400 {
 		t.Fatalf("bez sita niz %v (%v): proba ne pokazuje grešku", n[sat(4)], err)
 	}
 	n, err := r.h.satniNizLetve(ctx, r.postaje, "srednja", sutra)
-	if v, ima := n[sat(4)]; ima || err != nil {
-		t.Errorf("sat kvara u nizu nule: %v, %v", v, err)
+	for _, h := range []int{2, 4} {
+		if v, ima := n[sat(h)]; ima || err != nil {
+			t.Errorf("sat kvara %d h u nizu nule: %v, %v", h, v, err)
+		}
 	}
-	if n[sat(9)] != 117 || n[sat(10)] != 120 || n[sat(-5)] != 120 {
-		t.Errorf("niz nule: 9 h %v (želim ručno 117), 10 h %v (želim 120, bez procjene), −5 h %v",
-			n[sat(9)], n[sat(10)], n[sat(-5)])
+	if n[sat(9)] != 117 || n[sat(10)] != 120 || n[sat(-5)] != 120 || n[sat(-60)] != 120 {
+		t.Errorf("niz nule: 9 h %v (želim ručno 117), 10 h %v (želim 120, bez procjene), −5 h %v, −60 h iz arhive %v",
+			n[sat(9)], n[sat(10)], n[sat(-5)], n[sat(-60)])
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/prognoza"
 	"gocop/internal/repository"
 )
 
@@ -124,9 +125,9 @@ type mjesecnaVoda struct {
 // Vrijednost dana je medijan očitanja tog dana po našem vremenu, pa svaki
 // dan vrijedi jednako: dan s jednim jutarnjim ručnim očitanjem koliko i dan
 // s 24 satna. Inače dani kad mjerni uređaj radi prevagnu nad danima kad je
-// letva očitana samo ujutro: na Dalju uređaj u prosincu 2026. desetak dana
-// nije radio, a satni dani visoke vode poslije toga digli su nulu previsoko,
-// pa je letva na profilu crtala udubinu.
+// letva očitana samo ujutro: kad uređaj desetak dana ne radi, a poslije dođu
+// satni dani visoke vode, nula ode previsoko, pa letva na profilu crta
+// udubinu.
 func medijanSati(poSatu map[int64]float64) (float64, bool) {
 	poDanu := map[int64][]float64{}
 	for sat, x := range poSatu {
@@ -210,8 +211,8 @@ func (h *PrognozeHandler) mjesecniNizovi(ctx context.Context, postaje map[string
 // vrijednosti iz arhive, dopunjene očitanjima koja arhiva još nema. Očitanja
 // su ona koja prognoza uzima kao mjerenje, kao i za jutarnju crtu: bez sati
 // koje sito izbacuje i bez ručnih koja ne ulaze kakva jesu. Na danu s malo
-// očitanja jedno krivo inače odluči vrijednost dana. Uz grešku vraća ono što
-// je pročitano.
+// očitanja jedno krivo inače odluči vrijednost dana. Sate koje sito izbacuje
+// nema ni arhivski dio (bezIzbacenih). Uz grešku vraća ono što je pročitano.
 func (h *PrognozeHandler) satniNizLetve(ctx context.Context, postaje map[string]models.Station, l string, dan time.Time) (map[int64]float64, error) {
 	poSatu := map[int64]float64{}
 	st, ima := postaje[l]
@@ -225,10 +226,28 @@ func (h *PrognozeHandler) satniNizLetve(ctx context.Context, postaje map[string]
 	}
 	if h.readings != nil {
 		var rs []models.Reading
-		rs, errOcitanja = h.mjerenja(ctx, st, od, do)
-		dodajOcitanja(rs, poSatu)
+		var p *prognoza.Prosijano
+		rs, p, errOcitanja = h.ocitanjaISito(ctx, st, od, do)
+		dodajOcitanja(bezIzbacenih(rs, p, poSatu), poSatu)
 	}
 	return poSatu, errors.Join(errArhive, errOcitanja)
+}
+
+// bezIzbacenih miče iz niza i iz očitanja sate čije automatsko očitanje sito
+// izbacuje. Noćna arhiva ne izdvaja sve što sito izbacuje (lažni skok,
+// vrijednost iznad gornje granice letve, vrijednost koja čeka potvrdu, ni
+// ručnu oznaku kvara od danas), pa bi takav sat inače ostao s vrijednošću
+// iz arhive. Bez sita (p nil) ne miče ništa.
+func bezIzbacenih(rs []models.Reading, p *prognoza.Prosijano, poSatu map[int64]float64) []models.Reading {
+	if p == nil {
+		return rs
+	}
+	for sat := range poSatu {
+		if p.Izbaceno(time.Unix(sat*3600, 0)) {
+			delete(poSatu, sat)
+		}
+	}
+	return bezAutomatskih(rs, p.Izbaceno)
 }
 
 // dodajIzArhive upisuje satne vrijednosti letve iz arhive (za akumulaciju
