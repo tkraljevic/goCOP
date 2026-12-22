@@ -105,22 +105,39 @@ func (h *PrognozeHandler) mjerenjaBezKvara(ctx context.Context, st models.Statio
 // treba.
 func (h *PrognozeHandler) prosijanaMjerenja(ctx context.Context, st models.Station, od, do time.Time,
 	ne func(prognoza.Prosijano, time.Time) bool) ([]models.Reading, error) {
+	rs, p, err := h.ocitanjaISito(ctx, st, od, do)
+	if p == nil {
+		return rs, err
+	}
+	return bezAutomatskih(rs, func(t time.Time) bool { return ne(*p, t) }), nil
+}
+
+// ocitanjaISito su očitanja letve od od do do bez ručnih koja ne ulaze
+// kakva jesu, i sud sita o njima. Bez sita, ili kad se očitanja ne daju
+// pročitati ili prosijati, sud je nil; uz grešku sita nema ni očitanja.
+func (h *PrognozeHandler) ocitanjaISito(ctx context.Context, st models.Station, od, do time.Time) ([]models.Reading, *prognoza.Prosijano, error) {
 	rs, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: od, To: do})
 	rs, _ = rucnoZaRacun(rs)
 	if err != nil || h.sito == nil || st.Code == "" {
-		return rs, err
+		return rs, nil, err
 	}
 	sito := h.sito()
 	if sito == nil {
-		return rs, nil
+		return rs, nil, nil
 	}
 	p, err := h.prosijano(ctx, sito, st.Code, rs, od, do)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	return rs, &p, nil
+}
+
+// bezAutomatskih miče automatska očitanja za koja ne kaže da ne valjaju;
+// ručna ostaju, jer ih sito ne dira.
+func bezAutomatskih(rs []models.Reading, ne func(time.Time) bool) []models.Reading {
 	return slices.DeleteFunc(rs, func(rd models.Reading) bool {
-		return rd.Source != models.ReadingSourceManual && ne(p, rd.MeasuredAt)
-	}), nil
+		return rd.Source != models.ReadingSourceManual && ne(rd.MeasuredAt)
+	})
 }
 
 // rucnoZaRacun razdvoji očitanja po pravilu za ručno, kao lanac
