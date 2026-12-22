@@ -8,10 +8,9 @@ import (
 	"gocop/internal/models"
 )
 
-// Natpisi znakova uz letvu, isti kao na stranici Očitanja (kvarUPopisu)
+// Natpisi znakova uz letvu, isti kao na stranici Očitanja; natpis kvara
+// daje models.NatpisKvara
 const (
-	znakKvara   = "Mjerni uređaj je vjerojatno u kvaru."
-	znakDna     = "Voda je vjerojatno ispod dosega mjernog uređaja."
 	znakTerena  = "Mjerni uređaj treba ispraviti na terenu."
 	znakCekanja = "Mjerni uređaj čeka ručno očitanje."
 )
@@ -42,15 +41,12 @@ func (iz IzvoriOcitanja) znakoviUredjaja(ctx context.Context, sad time.Time) fun
 	}
 }
 
-// natpisKvara je znak kvara kao na stranici: kvar koji je označio operater
-// nije „vjerojatno”, a njegova rečenica već kaže da je uređaj u kvaru;
-// zaglavljena vrijednost na dnu mjerila je voda ispod dosega
+// natpisKvara je znak kvara kao na stranici (models.NatpisKvara), uz
+// rečenicu kvara. Rečenica kvara koji je označio operater i vode ispod
+// dosega već kaže isto što natpis, pa tada stoji sama.
 func natpisKvara(k KvarJa) []string {
-	switch {
-	case k.oznacen:
+	if k.oznacen || k.ProbablyBottom {
 		return []string{k.Text}
-	case k.ProbablyBottom:
-		return []string{znakDna, k.Text}
 	}
-	return []string{znakKvara, k.Text}
+	return []string{models.NatpisKvara(false, false), k.Text}
 }
