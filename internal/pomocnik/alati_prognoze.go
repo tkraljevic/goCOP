@@ -145,6 +145,27 @@ type IzdanjeLetve struct {
 	BezPrognoze     []LetvaBezPrognoze
 }
 
+// bezVrijednostiUIzdanju je razlog uz letvu koja je u izdanju, a nema
+// nijedne vrijednosti unaprijed (npr. letva na vrhu lanca)
+const bezVrijednostiUIzdanju = "U ovom izdanju za letvu nema nijedne vrijednosti unaprijed, samo mjerenje u satu " +
+	"izdanja, pa prognoze za nju nema."
+
+// imaPrognozu javlja ima li zaslon letve ijednu vrijednost poslije sata
+// izdanja. Bez nje ni rečenice o tome što je u prognozi upitno ne vrijede.
+func (izd IzdanjeLetve) imaPrognozu() bool {
+	for i, t := range izd.Zaslon {
+		if i > 0 && t.Ima {
+			return true
+		}
+	}
+	for i, t := range izd.ZaslonQ {
+		if i > 0 && t.Ima {
+			return true
+		}
+	}
+	return false
+}
+
 // ErrBezIzdanja: prognoza u bazi nema izdanja za traženi sat
 var ErrBezIzdanja error = &GreskaUpita{Poruka: "Za taj sat nema izdanja prognoze. Pozovi ponovno bez issued_at za zadnje izdanje."}
 
@@ -321,6 +342,12 @@ func (iz IzvoriPrognoze) getForecast(ctx context.Context, k Korisnik, ulaz json.
 		Doubtful: izd.Upitno, Notes: napomeneJa(izd.Napomene), Variant: izd.Rezerva, Transferred: izd.Preneseno,
 		Choices: inaciceJa(izd.Inacice), RainInDailyModel: izd.KisaModela, WithoutForecast: bezPrognozeJa(izd.BezPrognoze),
 		ThresholdsInForecast: p.pragoviPrognoze(), DeclaredDefense: iz.proglasenaObrana(ctx, k, *p.st)}
+	if izd.UIzdanju && !izd.imaPrognozu() {
+		out.Doubtful = nil
+		if izd.Nepovezana == "" {
+			out.Notes = append(out.Notes, NapomenaJa{What: bezVrijednostiUIzdanju})
+		}
+	}
 	if out.Peak == nil {
 		var napomena *NapomenaJa
 		if out.PeakBeyondReach, napomena = p.krajDosega(); napomena != nil {

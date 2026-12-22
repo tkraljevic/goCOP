@@ -147,6 +147,10 @@ ne vidi.
   dane jer letvi ili ulazu fale mjerenja ili nema kiše sliva). Jedna letva
   je jedna stavka; više razloga stoji u istoj rečenici. Kad letve nema
   u izdanju (`in_issue` netočno), to reci i ne izmišljaj brojke.
+- Letva može biti u izdanju, a bez ijedne vrijednosti unaprijed (npr.
+  strana letva na vrhu lanca): u `get_forecasts_summary` tada ima
+  `no_forecast`, a u `get_forecast` istu rečenicu u `notes`. Takva letva
+  nema ni `doubtful`; reci da za nju prognoze nema i navedi samo mjerenje.
 - Kad uzvodna letva (ulaz) i sama letva nemaju novih mjerenja, izdanje ih
   čeka do 12 sati: prognoza se tada izdaje za raniji sat. Kad kasne dulje od
   12 sati, letva u tom izdanju nema prognoze, a ostale letve idu dalje.
