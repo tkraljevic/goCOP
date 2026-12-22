@@ -21,11 +21,11 @@ const SadaUnatrag = 24 * time.Hour
 // mjerenje, pa ostaje u Izracunato, a u Sada ide mjerenje s vremenom
 // (SadaKad).
 //
-// Očitanja koja prognoza izbacuje (sito) ne ulaze. Kad je zadnje mjerenje iz
-// sata u kojem je sito prepoznalo kvar mjernog uređaja, i kvar koji lanac
-// uzima, „sada” ostaje broj lanca: očitanje iz kvara nije mjerenje vode.
-// Isto je kad letva u zadnja 24 h nema mjerenja; tada BezMjerenja kaže
-// zašto, da se broj lanca ne pokaže kao mjerenje.
+// Očitanja koja prognoza izbacuje (sito) ne ulaze. Kad u zadnja 24 h nema
+// nijednog mjerenja koje prognoza uzima, ili je zadnje iz sata u kojem je
+// sito prepoznalo kvar mjernog uređaja (i kvar koji lanac uzima), „sada”
+// ostaje broj lanca, a BezMjerenja kaže zašto (razlogBezMjerenja). Isto je
+// kad se očitanja ili sito ne daju pročitati.
 // Letva bez očitanja u registru i akumulacija ostaju kakve jesu.
 func (h *PrognozeHandler) sadaMjerenjem(ctx context.Context, postaje map[string]models.Station,
 	letve []PregledLetve, izdano time.Time) {
@@ -40,14 +40,19 @@ func (h *PrognozeHandler) sadaMjerenjem(ctx context.Context, postaje map[string]
 		if !ima || !imaSt || jeAkumulacija(st) {
 			continue
 		}
-		rs, err := h.mjerenja(ctx, st, od, do)
+		sva, p, err := h.ocitanjaISito(ctx, st, od, do)
 		if err != nil {
+			l.BezMjerenja = BezMjerenjaNeProvjereno
 			continue
 		}
-		switch z := zadnjeSVodostajem(rs); {
+		uzima := slices.Clone(sva)
+		if p != nil {
+			uzima = bezAutomatskih(uzima, p.Izbaceno)
+		}
+		switch z := zadnjeSVodostajem(uzima); {
 		case z == nil:
-			l.BezMjerenja = BezMjerenja24h
-		case h.izKvara(ctx, st, *z, od, do):
+			l.BezMjerenja = h.razlogBezMjerenja(ctx, st, sva, do)
+		case p != nil && z.Source != models.ReadingSourceManual && p.UKvaru(z.MeasuredAt):
 			l.BezMjerenja = BezMjerenjaKvar
 		default:
 			l.uzmiMjerenje(*z, racun, izdano)
@@ -56,27 +61,59 @@ func (h *PrognozeHandler) sadaMjerenjem(ctx context.Context, postaje map[string]
 }
 
 // Razlozi zbog kojih u „sada” letve stoji broj lanca, a ne mjerenje
-// (PregledLetve.BezMjerenja).
+// (PregledLetve.BezMjerenja). Alati ih pišu kakvi jesu, a kartica kraće
+// (kratkiRazlog).
 const (
-	BezMjerenja24h  = "u zadnja 24 h nema mjerenja"
-	BezMjerenjaKvar = "mjerni uređaj je u kvaru"
+	BezMjerenja24h          = "u zadnja 24 h nema mjerenja"
+	BezMjerenjaKvar         = "mjerni uređaj je u kvaru"
+	BezMjerenjaCekaRucno    = "vrijednosti mjernog uređaja čekaju ručno očitanje"
+	BezMjerenjaNeProvjereno = "mjerenja se sad ne daju provjeriti"
 )
 
-// bezMjerenjaNatpis je natpis uz „sada” letve kojoj u satu izdanja stoji
-// broj lanca jer mjerenja nema; prazno kad je u „sada” mjerenje
-func bezMjerenjaNatpis(l PregledLetve) string {
-	if l.BezMjerenja == "" {
-		return ""
+// razlogBezMjerenja kaže zašto letva u zadnja 24 h nema mjerenja koje
+// prognoza uzima, kad su sva očitanja prozora (sva, bez ručnih koja ne
+// ulaze) poznata: nema nijednog, zadnje čeka ručno očitanje, ili ih je sito
+// izbacilo kao kvar (ručna oznaka, gornja granica letve, kvar koji potvrđuje
+// susjed).
+func (h *PrognozeHandler) razlogBezMjerenja(ctx context.Context, st models.Station, sva []models.Reading, do time.Time) string {
+	z := zadnjeSVodostajem(sva)
+	if z == nil {
+		return BezMjerenja24h
 	}
-	return "izračunato, " + l.BezMjerenja
+	if c := h.readings.StanjeIspravka(ctx, st.ID.String(), do).Cekanje(); c.Ceka() && !z.MeasuredAt.Before(c.Od) {
+		return BezMjerenjaCekaRucno
+	}
+	return BezMjerenjaKvar
 }
 
-// izKvara javlja je li očitanje z letve iz sata u kojem je sito prepoznalo
-// kvar mjernog uređaja (mjerenjaBezKvara ga nema). Kad se to ne da
-// provjeriti, kaže da jest.
-func (h *PrognozeHandler) izKvara(ctx context.Context, st models.Station, z models.Reading, od, do time.Time) bool {
-	bez, err := h.mjerenjaBezKvara(ctx, st, od, do)
-	return err != nil || !slices.ContainsFunc(bez, func(rd models.Reading) bool { return rd.MeasuredAt.Equal(z.MeasuredAt) })
+// kratkiRazlog je razlog bez mjerenja kako stane na karticu letve, i na
+// mobitelu
+func kratkiRazlog(razlog string) string {
+	switch razlog {
+	case BezMjerenja24h:
+		return "nema mjerenja 24 h"
+	case BezMjerenjaKvar:
+		return "mjerni uređaj u kvaru"
+	case BezMjerenjaCekaRucno:
+		return "čeka ručno očitanje"
+	case BezMjerenjaNeProvjereno:
+		return "ne da se provjeriti"
+	}
+	return razlog
+}
+
+// bezMjerenjaNatpis su dva retka uz „sada” letve kojoj u satu izdanja stoji
+// broj lanca jer mjerenja nema: „nije izmjereno” i kratki razlog. Broj ne
+// zove izračunatim: kad lanac uzima kvar, to je baš očitanje uređaja.
+// Prazno kad je u „sada” mjerenje.
+func bezMjerenjaNatpis(l PregledLetve) (naslov, razlog string) {
+	switch l.BezMjerenja {
+	case "":
+		return "", ""
+	case BezMjerenjaNeProvjereno:
+		return "nije provjereno", kratkiRazlog(l.BezMjerenja)
+	}
+	return "nije izmjereno", kratkiRazlog(l.BezMjerenja)
 }
 
 // uzmiMjerenje upisuje zadnje mjerenje letve u „sada”. Izmjereno u satu
@@ -146,28 +183,37 @@ func opisiSada(opisane []LetvaPrognoze, letve []PregledLetve, izdano time.Time) 
 	for i := range opisane {
 		opisane[i].SadaIzmjereno = izmjerenoKad(letve[i], izdano)
 		opisane[i].SadaIzracunato = izracunatoZa(letve[i], izdano)
-		opisane[i].SadaBezMjerenja = bezMjerenjaNatpis(letve[i])
+		opisane[i].SadaBezMjerenja, opisane[i].SadaRazlog = bezMjerenjaNatpis(letve[i])
+		opisane[i].SadaRazlogDugi = letve[i].BezMjerenja
 	}
 }
 
-// napomenaSada je rečenica za izvoz: kojim letvama je u retku „Sada” zadnje
-// mjerenje, a ne sat izdanja.
+// napomenaSada su rečenice za izvoz: kojim letvama je u retku „Sada” zadnje
+// mjerenje, a ne sat izdanja, i kojima ondje stoji broj od kojeg prognoza
+// polazi jer mjerenja nema.
 func napomenaSada(letve []LetvaPrognoze) string {
-	var dijelovi []string
+	var ranije, bez []string
 	for _, x := range letve {
-		if x.SadaIzmjereno == "" {
-			continue
-		}
 		ime, _ := imeIDrzava(x.Naziv)
-		d := ime + ": " + x.SadaIzmjereno
-		if x.SadaIzracunato != "" {
-			d += " (" + x.SadaIzracunato + ")"
+		switch {
+		case x.SadaRazlogDugi != "":
+			bez = append(bez, ime+": "+x.SadaRazlogDugi)
+		case x.SadaIzmjereno != "":
+			d := ime + ": " + x.SadaIzmjereno
+			if x.SadaIzracunato != "" {
+				d += " (" + x.SadaIzracunato + ")"
+			}
+			ranije = append(ranije, d)
 		}
-		dijelovi = append(dijelovi, d)
 	}
-	if len(dijelovi) == 0 {
-		return ""
+	var b strings.Builder
+	if len(ranije) > 0 {
+		b.WriteString("\nU satu izdanja nisu izmjerene sve letve, pa je u retku „Sada” zadnje mjerenje. " +
+			strings.Join(ranije, "; ") + ".")
 	}
-	return "\nU satu izdanja nisu izmjerene sve letve, pa je u retku „Sada” zadnje mjerenje. " +
-		strings.Join(dijelovi, "; ") + "."
+	if len(bez) > 0 {
+		b.WriteString("\nU retku „Sada” nije mjerenje, nego broj od kojeg prognoza polazi, za letve: " +
+			strings.Join(bez, "; ") + ".")
+	}
+	return b.String()
 }

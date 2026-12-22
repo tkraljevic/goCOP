@@ -52,3 +52,26 @@ func TestDanSOblici(t *testing.T) {
 		t.Errorf("dani pregleda %v daju %q i %q", d, danS(d[0]), danS(d[5]))
 	}
 }
+
+// Letvi kojoj u „Sada” nije mjerenje (nije izmjereno) Sažetak ne računa
+// kretanje, ni u stupcu ni u rečenici rijeke. Brojevi su izmišljeni.
+func TestSazetakBezKretanjaOdNeizmjerenog(t *testing.T) {
+	naslovi := []string{"pet 2. 10."}
+	izmjerena := postajaSazetka{Ime: "Izmišljena Greda", Sada: pf(100), Naslovi: naslovi, Dani: []*float64{pf(150)}}
+	bez := postajaSazetka{Ime: "Izmišljeni Brod", Sada: pf(1400), Naslovi: naslovi, Dani: []*float64{pf(130)}, NijeIzmjereno: true}
+	if g := izmjerena.kretanje(); g != "↑ raste 50 cm" {
+		t.Errorf("izmjerena: %q", g)
+	}
+	if g := bez.kretanje(); g != "—" {
+		t.Errorf("nije izmjereno: %q", g)
+	}
+	if s := recenicaRijeke("Primjerica", []postajaSazetka{bez}); s != "" {
+		t.Errorf("rečenica samo od neizmjerene: %q", s)
+	}
+	if s := recenicaRijeke("Primjerica", []postajaSazetka{izmjerena, bez}); !strings.Contains(s, "Izmišljena Greda s 100 na 150 cm") {
+		t.Errorf("rečenica: %q", s)
+	}
+	if p := postajaIzLetve(LetvaPrognoze{Naziv: "Izmišljeni Brod", SadaRazlogDugi: BezMjerenjaKvar}); !p.NijeIzmjereno {
+		t.Error("postaja iz letve bez mjerenja")
+	}
+}

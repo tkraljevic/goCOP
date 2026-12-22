@@ -241,6 +241,69 @@ func TestSadaBezOcitanjaIzKvara(t *testing.T) {
 	}
 }
 
+// Ručna oznaka kvara Srednje počela je 30 sati prije izdanja, a mjerni
+// uređaj i dalje javlja svaki sat. Sito izbaci cijeli prozor od 24 h, pa u
+// „sada” ostaje broj lanca, a razlog je kvar, ne „nema mjerenja”.
+func TestSadaPodOznakomDuljomOdDana(t *testing.T) {
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano, mirno(120))
+	oznaka := izdano.Add(-30 * time.Hour)
+	if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, do_, razlog, oznacio, created_at, updated_at)
+		VALUES ('o1', 'srednja', ?, NULL, 'plovak zapeo', 'Ana Anić', ?, ?)`, oznaka, oznaka, oznaka); err != nil {
+		t.Fatal(err)
+	}
+	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 125}}}
+	r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano)
+	if l := letve[0]; l.BezMjerenja != BezMjerenjaKvar || l.Sada["vodostaj"] != 125 || !l.SadaKad.IsZero() {
+		t.Errorf("pod oznakom: %+v", l)
+	}
+}
+
+// Ručno očitanje Srednje 30 sati prije izdanja od mjernog uređaja se
+// razlikuje za 280 cm, pa njegove vrijednosti čekaju novo ručno očitanje i
+// sito ih izbacuje. U „sada” ostaje broj lanca, a razlog je čekanje.
+func TestSadaKadUredjajCekaRucno(t *testing.T) {
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano, mirno(120))
+	cm := 400
+	if err := r.ocitanja.Create(context.Background(), &models.Reading{StationID: r.postaje["srednja"].ID.String(),
+		MeasuredAt: izdano.Add(-30 * time.Hour), LevelCm: &cm, Source: models.ReadingSourceManual,
+		Quality: models.PouzdaneKvalitete[0], VrstaBiljeske: models.PouzdaneVrsteRucnog[0]}); err != nil {
+		t.Fatal(err)
+	}
+	r.sito.SCekanjemRucnog(func(ctx context.Context, letva string) (models.CekanjeRucnog, error) {
+		return r.ocitanja.CekanjeRucnog(ctx, letva, izdano)
+	})
+	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 125}}}
+	r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano)
+	if l := letve[0]; l.BezMjerenja != BezMjerenjaCekaRucno || l.Sada["vodostaj"] != 125 {
+		t.Errorf("čeka ručno: %+v", l)
+	}
+}
+
+// pokvarenoSito ne zna prosijati očitanja.
+type pokvarenoSito struct{}
+
+func (pokvarenoSito) Prosij(context.Context, string, time.Time, time.Time) (prognoza.Prosijano, error) {
+	return prognoza.Prosijano{}, errors.New("sito se ne da pročitati")
+}
+
+// Kad se sito ne da pročitati, broj lanca ne ide kao mjerenje: razlog kaže
+// da se mjerenja sad ne daju provjeriti.
+func TestSadaKadSeSitoNeDaProcitati(t *testing.T) {
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano, mirno(120))
+	r.h.SetSito(func() SitoOcitanja { return pokvarenoSito{} })
+	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 125}}}
+	r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano)
+	if l := letve[0]; l.BezMjerenja != BezMjerenjaNeProvjereno || l.Sada["vodostaj"] != 125 {
+		t.Errorf("sito se ne da pročitati: %+v", l)
+	}
+}
+
 // sitoOd pamti od kada je sito zadnji put gledalo očitanja.
 type sitoOd struct {
 	SitoOcitanja

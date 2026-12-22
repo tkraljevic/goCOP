@@ -55,8 +55,9 @@ func TestSadaMjerenjem(t *testing.T) {
 		if g := izracunatoZa(l, izdano); g != s.natpisRc {
 			t.Errorf("%s: %q, želim %q", s.opis, g, s.natpisRc)
 		}
-		if g, zelim := bezMjerenjaNatpis(l), map[bool]string{true: "izračunato, " + s.bez}[s.bez != ""]; l.BezMjerenja != s.bez || g != zelim {
-			t.Errorf("%s: bez mjerenja %q, natpis %q", s.opis, l.BezMjerenja, g)
+		zelim := map[bool]string{true: "nije izmjereno"}[s.bez != ""]
+		if g, razlog := bezMjerenjaNatpis(l); l.BezMjerenja != s.bez || g != zelim || razlog != kratkiRazlog(s.bez) {
+			t.Errorf("%s: bez mjerenja %q, natpis %q, %q", s.opis, l.BezMjerenja, g, razlog)
 		}
 		if s.izracunato && l.Izracunato["protok"] != 12 {
 			t.Errorf("%s: izračunati protok %v", s.opis, l.Izracunato)
@@ -76,21 +77,40 @@ func TestNapomenaSada(t *testing.T) {
 	if s != want {
 		t.Errorf("%q", s)
 	}
+	// letva bez mjerenja: broj u „Sada” nije mjerenje
+	s = napomenaSada([]LetvaPrognoze{{Naziv: "Donji Potok", SadaIzmjereno: "izmjereno u 06:00"},
+		{Naziv: "Izmišljena Greda", SadaRazlogDugi: BezMjerenjaKvar}})
+	want = "\nU satu izdanja nisu izmjerene sve letve, pa je u retku „Sada” zadnje mjerenje. Donji Potok: izmjereno u 06:00." +
+		"\nU retku „Sada” nije mjerenje, nego broj od kojeg prognoza polazi, za letve: Izmišljena Greda: mjerni uređaj je u kvaru."
+	if s != want {
+		t.Errorf("bez mjerenja: %q", s)
+	}
 }
 
-// Kartica letve bez mjerenja ispod broja kaže da je izračunat i zašto;
-// izmjerena letva taj natpis nema.
+// Kartica letve bez mjerenja ispod broja u dva retka kaže da nije izmjereno
+// i zašto, a ne da je broj izračunat; izmjerena letva taj natpis nema. Svaki
+// razlog ima svoj kratki natpis.
 func TestKarticaSadaBezMjerenja(t *testing.T) {
 	izdano := time.Date(2026, 9, 23, 5, 0, 0, 0, time.UTC)
 	opisane := []LetvaPrognoze{{Naziv: "Izmišljena Greda", SadaCm: "215"}, {Naziv: "Izmjerena", SadaCm: "94"}}
 	opisiSada(opisane, []PregledLetve{{BezMjerenja: BezMjerenjaKvar}, {}}, izdano)
-	if opisane[0].SadaBezMjerenja != "izračunato, mjerni uređaj je u kvaru" || opisane[1].SadaBezMjerenja != "" {
-		t.Fatalf("natpisi %q, %q", opisane[0].SadaBezMjerenja, opisane[1].SadaBezMjerenja)
+	if opisane[0].SadaBezMjerenja != "nije izmjereno" || opisane[0].SadaRazlog != "mjerni uređaj u kvaru" ||
+		opisane[0].SadaRazlogDugi != BezMjerenjaKvar || opisane[1].SadaBezMjerenja != "" || opisane[1].SadaRazlogDugi != "" {
+		t.Fatalf("natpisi %+v, %+v", opisane[0], opisane[1])
 	}
 	html := stdhtml.UnescapeString(iscrtaj(t, "prognoze.html", PrognozePageData{
 		CurrentUser: &models.User{FullName: "P"}, ActiveNav: "prognoze", Izdano: "23.9.2026. u 07:00",
 		Tablice: []TablicaPrognoza{{Naslov: "Potok", Letve: opisane}}}))
-	if strings.Count(html, "izračunato, mjerni uređaj je u kvaru") != 1 {
-		t.Error("kartica ne kaže da je broj izračunat")
+	if strings.Count(html, "nije izmjereno<br>mjerni uređaj u kvaru") != 1 || strings.Contains(html, "izračunato, ") {
+		t.Error("kartica ne kaže da broj nije izmjeren")
+	}
+	for razlog, natpis := range map[string][2]string{
+		BezMjerenja24h:          {"nije izmjereno", "nema mjerenja 24 h"},
+		BezMjerenjaCekaRucno:    {"nije izmjereno", "čeka ručno očitanje"},
+		BezMjerenjaNeProvjereno: {"nije provjereno", "ne da se provjeriti"},
+	} {
+		if a, b := bezMjerenjaNatpis(PregledLetve{BezMjerenja: razlog}); a != natpis[0] || b != natpis[1] {
+			t.Errorf("%s: %q, %q", razlog, a, b)
+		}
 	}
 }

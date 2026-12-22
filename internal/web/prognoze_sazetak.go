@@ -57,6 +57,9 @@ type postajaSazetka struct {
 	Postaja     models.Station
 	ImaPostaju  bool
 	Upozorenje  string // zašto je prognoza postaje u ovom izdanju upitna
+	// NijeIzmjereno: u Sada je broj od kojeg prognoza polazi, a ne mjerenje
+	// (LetvaPrognoze.SadaRazlogDugi), pa se od njega ne računa kretanje.
+	NijeIzmjereno bool
 }
 
 // kraj vraća zadnji dan s vrijednošću i njegov indeks
@@ -67,6 +70,22 @@ func (p postajaSazetka) kraj() (float64, int, bool) {
 		}
 	}
 	return 0, 0, false
+}
+
+// kretanje je stupac Sažetka: koliko voda do zadnjeg dana prognoze raste ili
+// pada od sadašnjeg mjerenja; „—” kad prognoze ili mjerenja nema.
+func (p postajaSazetka) kretanje() string {
+	k, _, ok := p.kraj()
+	if !ok || p.Sada == nil || p.NijeIzmjereno {
+		return "—"
+	}
+	switch d := k - *p.Sada; {
+	case d >= 3:
+		return "↑ raste " + cmS(d) + " cm"
+	case d <= -3:
+		return "↓ pada " + cmS(-d) + " cm"
+	}
+	return "→ stagnacija"
 }
 
 // najniziNajvisi vraća najnižu i najvišu prognoziranu vrijednost i dan
@@ -156,7 +175,7 @@ func protokSaSusjednih(out map[string][]postajaSazetka, po map[string]LetvaProgn
 func postajaIzLetve(x LetvaPrognoze) postajaSazetka {
 	ime, _ := imeIDrzava(x.Naziv)
 	p := postajaSazetka{Kod: x.Kod, Ime: ime, Sada: x.SadaCmV, SadaQ: x.SadaQV, Min: x.KrajMin, Max: x.KrajMax,
-		Upozorenje: x.Upozorenje}
+		Upozorenje: x.Upozorenje, NijeIzmjereno: x.SadaRazlogDugi != ""}
 	for _, d := range x.Dani {
 		p.Dani = append(p.Dani, d.CmV)
 		p.DaniQ = append(p.DaniQ, d.QV)
@@ -227,7 +246,7 @@ func recenicaRijeke(voda string, postaje []postajaSazetka) string {
 	for i := range postaje {
 		p := &postaje[i]
 		k, _, ok := p.kraj()
-		if p.Sada == nil || !ok {
+		if p.Sada == nil || p.NijeIzmjereno || !ok {
 			continue
 		}
 		pr := k - *p.Sada
@@ -500,18 +519,7 @@ func (h *PrognozeHandler) listSazetka(ctx context.Context, k *xlsxw.Knjiga, z Za
 		l.Dodaj(red...)
 		l.Spoji(0, r, stupaca-1, r)
 		for _, p := range postaje {
-			kretanje := "—"
-			if k, _, ok := p.kraj(); ok && p.Sada != nil {
-				d := k - *p.Sada
-				switch {
-				case d >= 3:
-					kretanje = "↑ raste " + cmS(d) + " cm"
-				case d <= -3:
-					kretanje = "↓ pada " + cmS(-d) + " cm"
-				default:
-					kretanje = "→ stagnacija"
-				}
-			}
+			kretanje := p.kretanje()
 			stanje, stilStanja := "—", xlsxw.TablicaTekst
 			mn, mx, imn, _, ok := p.najniziNajvisi()
 			if ok && p.ImaPostaju {

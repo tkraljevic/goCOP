@@ -180,9 +180,12 @@ type LetvaPrognoze struct {
 	// izdanja nije izmjerena: kad je izmjereno ono što piše i koliko je za
 	// sat izdanja izračunato (opisiSada).
 	SadaIzmjereno, SadaIzracunato string
-	// SadaBezMjerenja stoji uz „sada” kad je ondje broj lanca jer letva
-	// nema mjerenja (bezMjerenjaNatpis).
+	// SadaBezMjerenja i SadaRazlog su dva retka uz „sada” kad je ondje broj
+	// lanca jer letva nema mjerenja (bezMjerenjaNatpis); SadaRazlogDugi je
+	// isti razlog cijelom rečenicom, za izvoz.
 	SadaBezMjerenja string
+	SadaRazlog      string
+	SadaRazlogDugi  string
 	// Odvojena: letva pripada računu iz zapisa modela. Svoje Ulazi pokazuje samo
 	// na kartici, a poredak glavnih letvi po njima se ne mijenja (ulaziLanca).
 	Odvojena bool
