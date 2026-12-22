@@ -123,10 +123,7 @@ func (iz IzvoriPrognoze) getForecastsSummary(ctx context.Context, _ Korisnik, ul
 		if !ima || !u.prolazi(l) {
 			continue
 		}
-		p := prognozaUkratko(prognozaLetve{st: &l.st, izd: x.Izdanje, sada: sada})
-		if p.NoForecast != "" && iz.imaTudu(ctx, l.st.Code, x.Izdanje.Izdano) {
-			p.NoForecast = x.Izdanje.razlogBezPrognoze(true)
-		}
+		p := iz.ukratko(ctx, prognozaLetve{st: &l.st, izd: x.Izdanje, sada: sada})
 		ukratko, vode = append(ukratko, p), append(vode, l.st.Watercourse)
 		napomene = dodajNapomene(napomene, x.Izdanje.Napomene)
 	}
@@ -219,6 +216,16 @@ func bezPrognozeFiltrirano(n []LetvaBezPrognoze, letve map[string]letvaUzSazetak
 		}
 	}
 	return bezPrognozeJa(zadrzi)
+}
+
+// ukratko je redak letve u pregledu; letva bez naše prognoze uz tuđu
+// upućuje na compare_forecasts
+func (iz IzvoriPrognoze) ukratko(ctx context.Context, p prognozaLetve) PrognozaUkratko {
+	out := prognozaUkratko(p)
+	if out.NoForecast != "" && iz.imaTudu(ctx, p.st.Code, p.izd.Izdano) {
+		out.NoForecast = p.izd.razlogBezPrognoze(true)
+	}
+	return out
 }
 
 // prognozaUkratko je letva izdanja kako stoji u retku tablice
