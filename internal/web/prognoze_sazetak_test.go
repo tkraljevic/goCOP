@@ -113,6 +113,12 @@ func TestSazetakBezKretanjaOdNeizmjerenog(t *testing.T) {
 // U listu Sažetka letva kojoj u „Sada” nije mjerenje u Napomeni kaže
 // zašto. Imena i brojevi su izmišljeni.
 func TestListSazetkaNapomenaBezMjerenja(t *testing.T) {
+	stare := sazetakSkupine
+	t.Cleanup(func() { sazetakSkupine = stare })
+	sazetakSkupine = []struct {
+		Voda  string
+		Letve []string
+	}{{"Dunav", []string{"x-gornja", "x-donja"}}}
 	v := func(x float64) *float64 { return &x }
 	data := PrognozePageData{Izdano: "24.9.2026. u 07:00", Tablice: []TablicaPrognoza{{Naslov: "Pritoke", Letve: []LetvaPrognoze{
 		{Kod: "x-gornja", Naziv: "Izmišljena Gornja", Voda: "Vuka", SadaCmV: v(1400), SadaRazlogDugi: BezMjerenjaKvar,
