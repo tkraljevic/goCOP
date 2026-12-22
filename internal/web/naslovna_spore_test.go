@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 	"time"
@@ -414,6 +415,53 @@ func TestKarticaKisaU24hIIza48h(t *testing.T) {
 	}
 	if cmSPredznakom(-0.4) != "0" || cmSPredznakom(-55.2) != "−55" {
 		t.Errorf("predznak: %q %q", cmSPredznakom(-0.4), cmSPredznakom(-55.2))
+	}
+}
+
+// Boja međusliva je od kiše u 48 h, a kad bi kiša sljedeća 72 h prešla
+// viši prag, kartica to kaže retkom (Odluke (22. 12. 2026.)). Međusliv bez
+// boje tada dobije svoj redak, pa kartica nije prazna. Brojke su izmišljene.
+func TestKarticaKisaDolazi72(t *testing.T) {
+	sliv := func(razina int, poslije float64) SlivUKisi {
+		return SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "K", Ima: true, Razina: razina, Palo24: 2, Palo72: 2,
+			Dani: [5]float64{0, 0, 2, 10, 12}, ImaDan: [5]bool{true, true, true, true, true}, Dolazi48: 22,
+			Poslije48: poslije, ImaPoslije48: true, Pragovi: prognoza.PragoviKise{Dan3: [3]float64{40, 60, 90}}},
+			Naziv: "Inn", Klasa: razineKise[razina][0]}
+	}
+	const recenica = "U sljedeća 72 h dolazi 67 mm, iznad narančastog praga."
+	k := karticaJacihOborina(kisaSlivovaPodaci{Izdano: sadNaslovne, Slivovi: []SlivUKisi{sliv(0, 45)}}, sadNaslovne)
+	tijelo, ok := k.Podaci.(KisaNaslovne)
+	if k.Prazno != nil || k.Tijelo != "kisa" || !ok || len(k.Redovi) != 1 || k.Redovi[0].Glavno != "Inn" ||
+		k.Redovi[0].Sporedno != recenica || k.Redovi[0].Hitno || k.Redovi[0].URL != "/slivovi#sliv-K" {
+		t.Fatalf("međusliv bez boje: %+v", k)
+	}
+	if r := tijelo.Retci; len(r) != 1 || r[0].Dolazi != recenica || r[0].Klasa != "kisa-narancasto kisa-dolazi" ||
+		r[0].Palo != "" || r[0].Dijelovi != nil || r[0].Naziv != "Inn" {
+		t.Errorf("redak bez boje: %+v", r)
+	}
+	var html bytes.Buffer
+	if err := novaOkolinaNaslovne(t).h.tmpl.ExecuteTemplate(&html, "karticaNaslovne", k); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(html.String(), `<li class="kisa-redak kisa-narancasto kisa-dolazi">`) ||
+		!strings.Contains(html.String(), `<span class="kisa-redak-dolazi">`+recenica+`</span>`) ||
+		strings.Contains(html.String(), `<span class="kisa-redak-palo"></span>`) {
+		t.Errorf("kartica bez retka za 72 h: %s", html.String())
+	}
+	// žuti međusliv kojem 72 h daje narančasto: rečenica je u njegovom retku
+	zut := sliv(1, 45)
+	k = karticaJacihOborina(kisaSlivovaPodaci{Izdano: sadNaslovne, Slivovi: []SlivUKisi{zut}, Upozorenja: []SlivUKisi{zut}}, sadNaslovne)
+	if r := k.Podaci.(KisaNaslovne).Retci; len(r) != 1 || r[0].Dolazi != recenica || r[0].Klasa != "kisa-zuto" || len(k.Redovi) != 1 {
+		t.Errorf("žuti međusliv: %+v", r)
+	}
+	// narančasti ostaje bez rečenice, a bez kiše trećeg dana nema ni retka
+	nar := sliv(2, 45)
+	k = karticaJacihOborina(kisaSlivovaPodaci{Izdano: sadNaslovne, Slivovi: []SlivUKisi{nar}, Upozorenja: []SlivUKisi{nar}}, sadNaslovne)
+	if r := k.Podaci.(KisaNaslovne).Retci; len(r) != 1 || r[0].Dolazi != "" {
+		t.Errorf("ista razina: %+v", r)
+	}
+	if m := karticaJacihOborina(kisaSlivovaPodaci{Izdano: sadNaslovne, Slivovi: []SlivUKisi{sliv(0, 5)}}, sadNaslovne); m.Prazno == nil {
+		t.Errorf("72 h ispod praga: %+v", m)
 	}
 }
 

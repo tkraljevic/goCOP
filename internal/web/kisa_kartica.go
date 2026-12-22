@@ -89,6 +89,9 @@ type RedakJaceKise struct {
 	Palo, Ocekivano, Porast    string
 	// Zadrzano: razina se drži iako je kiša sad malo ispod praga
 	Zadrzano string
+	// Dolazi: kiša sljedeća 72 h prešla bi viši prag nego što kaže boja
+	// (prognoza.NapomenaDolazi72)
+	Dolazi string
 }
 
 // KisaNaslovne su podaci tijela kartice Jače oborine
@@ -211,9 +214,30 @@ func redakKise(s SlivUKisi, izdano time.Time) RedakJaceKise {
 	if s.Zadrzano {
 		r.Zadrzano = prognoza.TekstZadrzano
 	}
+	r.Dolazi = prognoza.NapomenaDolazi72(s.StanjeSliva)
 	r.Opis = strings.Join(slices.DeleteFunc([]string{r.Palo, r.Ocekivano, pragRetka(s), r.Zadrzano},
 		func(t string) bool { return t == "" }), "; ")
 	return r
+}
+
+// redakDolazi je redak međusliva bez boje kojem bi kiša sljedeća 72 h
+// prešla prag: samo ime i rečenica, s bojom te razine na rubu retka
+func redakDolazi(s SlivUKisi) RedakJaceKise {
+	r, _ := prognoza.Dolazi72(s.StanjeSliva)
+	return RedakJaceKise{Naziv: imeSliva(s), URL: "/slivovi#sliv-" + s.Sliv, Klasa: razineKise[r][0] + " kisa-dolazi",
+		Dolazi: prognoza.NapomenaDolazi72(s.StanjeSliva)}
+}
+
+// samoDolazi su međuslivovi bez boje kojima bi kiša sljedeća 72 h prešla
+// prag (Odluke (22. 12. 2026.))
+func samoDolazi(slivovi []SlivUKisi) []SlivUKisi {
+	var out []SlivUKisi
+	for _, s := range slivovi {
+		if s.Razina == 0 && prognoza.NapomenaDolazi72(s.StanjeSliva) != "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // kisaRetka: „palo 52 mm u 72 h: čet 18 mm · pet 33 mm · zadnja 24 h 1 mm” i
@@ -387,7 +411,8 @@ func viseKise(retci []RedakJaceKise, n int) string {
 	return fmt.Sprintf("Više: još %d · %s", len(retci)-n, strings.Join(imena, ", "))
 }
 
-// kisaNaslovne slaže tijelo kartice; upozorenja su već složena jača prva
+// kisaNaslovne slaže tijelo kartice; upozorenja su već složena jača prva, a
+// iza njih idu međuslivovi bez boje kojima kiša dolazi u 72 h
 func kisaNaslovne(p kisaSlivovaPodaci, upozorenja []SlivUKisi, sad time.Time) KisaNaslovne {
 	izdano := p.Izdano
 	if izdano.IsZero() {
@@ -396,6 +421,9 @@ func kisaNaslovne(p kisaSlivovaPodaci, upozorenja []SlivUKisi, sad time.Time) Ki
 	k := KisaNaslovne{Lanac: lanacKise(p.Slivovi)}
 	for _, s := range upozorenja {
 		k.Retci = append(k.Retci, redakKise(s, izdano))
+	}
+	for _, s := range samoDolazi(p.Slivovi) {
+		k.Retci = append(k.Retci, redakDolazi(s))
 	}
 	k.Vise, k.ViseMobitel = viseKise(k.Retci, NajviseRedaka), viseKise(k.Retci, NajviseRedakaMobitel)
 	return k

@@ -157,3 +157,48 @@ func TestKisaSlivaPoslije48(t *testing.T) {
 		t.Error("bez trećeg dana nema ni kiše poslije 48 h")
 	}
 }
+
+// Kiša sljedeća 72 sata daje razinu pragovima triju dana. Boja međusliva je
+// i dalje od 48 h, a rečenica za karticu piše se samo kad bi 72 h dalo
+// višu razinu od boje. Brojke su izmišljene.
+func TestDolazi72(t *testing.T) {
+	p := PragoviKise{Dan1: [3]float64{30, 45, 70}, Dan3: [3]float64{40, 60, 90}}
+	sliv := func(n DnevniNiz, razina int) StanjeSliva {
+		st := kisaSliva(n)
+		st.Pragovi = p
+		st.Razina, _, _ = razinaKise(p, st.Palo24, st.Palo72, st.Palo24+st.Dolazi48)
+		if razina > st.Razina {
+			st.Razina = razina // razina koja se drži iz ranijih izdanja
+		}
+		return st
+	}
+	for _, c := range []struct {
+		ime      string
+		n        DnevniNiz
+		razina   int // zadržana razina, 0 kad je nema
+		zeli     int
+		mm       float64
+		recenica string
+	}{
+		{"treći dan diže preko žutog", DnevniNiz{-2: 0, -1: 0, 0: 2, 1: 10, 2: 12, 3: 25.04}, 0, 1, 47, "U sljedeća 72 h dolazi 47 mm, iznad žutog praga."},
+		{"preko narančastog", DnevniNiz{-2: 0, -1: 0, 0: 2, 1: 10, 2: 12, 3: 45}, 0, 2, 67, "U sljedeća 72 h dolazi 67 mm, iznad narančastog praga."},
+		{"preko crvenog, a boja je žuta", DnevniNiz{-2: 0, -1: 0, 0: 2, 1: 30, 2: 20, 3: 45}, 0, 3, 95, "U sljedeća 72 h dolazi 95 mm, iznad crvenog praga."},
+		{"ista razina kao boja", DnevniNiz{-2: 0, -1: 0, 0: 2, 1: 30, 2: 10, 3: 5}, 0, 1, 45, ""},
+		{"boja se drži na višoj", DnevniNiz{-2: 0, -1: 0, 0: 2, 1: 10, 2: 12, 3: 45}, 2, 2, 67, ""},
+		{"ispod žutog", DnevniNiz{-2: 0, -1: 0, 0: 2, 1: 10, 2: 12, 3: 10}, 0, 0, 32, ""},
+		{"bez trećeg dana", DnevniNiz{-2: 0, -1: 0, 0: 2, 1: 30, 2: 30}, 0, 0, 0, ""},
+		{"bez drugog dana", DnevniNiz{-2: 0, -1: 0, 0: 2, 1: 30, 3: 30}, 0, 0, 0, ""},
+	} {
+		st := sliv(c.n, c.razina)
+		if r, mm := Dolazi72(st); r != c.zeli || mm != c.mm {
+			t.Errorf("%s: razina %d, %v mm; želim %d, %v mm", c.ime, r, mm, c.zeli, c.mm)
+		}
+		if got := NapomenaDolazi72(st); got != c.recenica {
+			t.Errorf("%s: %q", c.ime, got)
+		}
+	}
+	bez := kisaSliva(DnevniNiz{0: 2, 1: 30, 2: 30, 3: 30}) // pragova nema
+	if r, _ := Dolazi72(bez); r != 0 || NapomenaDolazi72(bez) != "" {
+		t.Errorf("bez pragova: razina %d", r)
+	}
+}

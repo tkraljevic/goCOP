@@ -12,6 +12,7 @@ package prognoza
 import (
 	"cmp"
 	"database/sql"
+	"fmt"
 	"log"
 	"math"
 	"sort"
@@ -305,6 +306,41 @@ func razinaKise(p PragoviKise, palo24, palo72, ukupno float64) (int, string, str
 		return i + 1, zasto, ucestalostKise(RazineKise[i])
 	}
 	return 0, "", ""
+}
+
+// Dolazi72 je kiša sljedeća 72 sata (Dolazi48 i Poslije48) i razina koju bi
+// ta kiša dala pragovima triju dana. Bez sva tri dana prognoze razine nema.
+//
+// Boja međusliva gleda kišu do 48 sati unaprijed, a kartica posebnim retkom
+// kaže kad bi 72 sata dala višu razinu (Odluke (22. 12. 2026.)): dežurni
+// tako vidi kišu dan ranije, a boja ne skače svaki dan s prognozom za treći
+// dan, koja se jako mijenja.
+func Dolazi72(st StanjeSliva) (int, float64) {
+	if !st.ImaDan[3] || !st.ImaDan[4] || !st.ImaPoslije48 {
+		return 0, 0
+	}
+	mm := math.Round((st.Dolazi48+st.Poslije48)*10) / 10
+	for i := len(RazineKise) - 1; i >= 0; i-- {
+		if prijeden(mm, st.Pragovi.Dan3[i]) {
+			return i + 1, mm
+		}
+	}
+	return 0, mm
+}
+
+// pragoviRijecima su pragovi razina u rečenici retka za 72 sata
+var pragoviRijecima = [3]string{"žutog", "narančastog", "crvenog"}
+
+// NapomenaDolazi72 je redak kartice Jače oborine kad bi kiša sljedeća 72
+// sata dala višu razinu od boje međusliva: „U sljedeća 72 h dolazi 70 mm,
+// iznad žutog praga.” Inače je prazna. Boja je razina sa zadržavanjem, kakva
+// stoji na kartici.
+func NapomenaDolazi72(st StanjeSliva) string {
+	r, mm := Dolazi72(st)
+	if r <= st.Razina {
+		return ""
+	}
+	return fmt.Sprintf("U sljedeća 72 h dolazi %.0f mm, iznad %s praga.", mm, pragoviRijecima[r-1])
 }
 
 // prijeden kaže je li kiša dosegla prag. Prag od 0 mm znači da praga nema
