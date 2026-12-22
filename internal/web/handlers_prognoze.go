@@ -180,6 +180,9 @@ type LetvaPrognoze struct {
 	// izdanja nije izmjerena: kad je izmjereno ono što piše i koliko je za
 	// sat izdanja izračunato (opisiSada).
 	SadaIzmjereno, SadaIzracunato string
+	// SadaBezMjerenja stoji uz „sada” kad je ondje broj lanca jer letva
+	// nema mjerenja (bezMjerenjaNatpis).
+	SadaBezMjerenja string
 	// Odvojena: letva pripada računu iz zapisa modela. Svoje Ulazi pokazuje samo
 	// na kartici, a poredak glavnih letvi po njima se ne mijenja (ulaziLanca).
 	Odvojena bool
@@ -1062,6 +1065,10 @@ type PregledLetve struct {
 	// zadnje mjerenje (sadaMjerenjem).
 	SadaKad    time.Time
 	Izracunato map[string]float64
+	// BezMjerenja kaže zašto je u Sada broj lanca, a ne mjerenje: letva u
+	// zadnja 24 h nema mjerenja ili je zadnje iz kvara mjernog uređaja
+	// (sadaMjerenjem). Prazno kad je u Sada mjerenje ili se nije gledalo.
+	BezMjerenja string
 }
 
 // Pregled čita najnovije izdanje: za svaku letvu vrijednost u satu izdavanja i

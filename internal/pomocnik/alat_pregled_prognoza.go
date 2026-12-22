@@ -75,6 +75,7 @@ type PrognozaUkratko struct {
 	NowLevelCm    *float64   `json:"now_level_cm,omitempty"`
 	NowMeasuredAt *time.Time `json:"now_measured_at,omitempty"`
 	ComputedNowCm *float64   `json:"computed_now_cm,omitempty"`
+	NotMeasured   string     `json:"now_not_measured,omitempty"`
 	NowFlowM3s    *float64   `json:"now_flow_m3s,omitempty"`
 	Screen        redom      `json:"screen"`
 	Threshold     string     `json:"threshold_reached,omitempty"`
@@ -86,7 +87,8 @@ type PrognozaUkratko struct {
 // kakoCitatiPregled kaže modelu kako čitati sažete vrijednosti
 const kakoCitatiPregled = "Letve su po vodama, redom kao na stranici Prognoze. screen je vodostaj u cm u " +
 	"terminima iz terms, u zagradi pojas nesigurnosti (nije najniži ni najviši vodostaj). now_level_cm je mjerenje; letva koja u satu izdanja još nije " +
-	"izmjerena ima now_measured_at i computed_now_cm (izračunato, nije mjerenje). peak je vrh vala na zaslonu. " +
+	"izmjerena ima now_measured_at i computed_now_cm (izračunato, nije mjerenje). Letva bez mjerenja u satu izdanja ima samo " +
+	"computed_now_cm, a now_not_measured kaže zašto. peak je vrh vala na zaslonu. " +
 	"Za model kojim je termin računat, protok, satni lanac i dnevni model jedne letve zovi get_forecast."
 
 // getForecastsSummary: izdanje za sve letve koje prolaze filtre, redom kao na
@@ -222,7 +224,7 @@ func prognozaUkratko(p prognozaLetve) PrognozaUkratko {
 	izd := p.izd
 	out := PrognozaUkratko{Name: p.st.Name, NotConnected: izd.Nepovezana,
 		NowLevelCm: zaokruzeno(izd.SadaCm), NowMeasuredAt: uNasem(izd.SadaKad), ComputedNowCm: zaokruzeno(izd.SadaRacun),
-		NowFlowM3s: zaokruzeno(izd.SadaQ), Screen: redom{}, Doubtful: izd.Upitno, Variant: izd.Rezerva}
+		NotMeasured: izd.nijeIzmjereno(), NowFlowM3s: zaokruzeno(izd.SadaQ), Screen: redom{}, Doubtful: izd.Upitno, Variant: izd.Rezerva}
 	if izd.Racuna == "protok" {
 		out.ComputesIn = izd.Racuna
 	}

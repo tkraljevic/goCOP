@@ -222,9 +222,10 @@ func TestSadaBezOcitanjaIzKvara(t *testing.T) {
 		cm         func(time.Time) int
 		sada       float64
 		izracunato bool
+		bez        string
 	}{
-		{"u kvaru", uKvaru(izdano.Add(-13*time.Hour), izdano), 125, false},
-		{"bez kvara", mirno(120), 120, true},
+		{"u kvaru", uKvaru(izdano.Add(-13*time.Hour), izdano), 125, false, BezMjerenjaKvar},
+		{"bez kvara", mirno(120), 120, true, ""},
 	} {
 		r := novaRijekaSKvarom(t)
 		r.satno("srednja", izdano.Add(-71*time.Hour), izdano, s.cm)
@@ -233,6 +234,9 @@ func TestSadaBezOcitanjaIzKvara(t *testing.T) {
 		l := letve[0]
 		if l.Sada["vodostaj"] != s.sada || (l.Izracunato != nil) != s.izracunato || l.SadaKad.IsZero() == s.izracunato {
 			t.Errorf("%s: sada %v, izračunato %v, izmjereno %s", s.opis, l.Sada, l.Izracunato, l.SadaKad)
+		}
+		if l.BezMjerenja != s.bez {
+			t.Errorf("%s: bez mjerenja %q, želim %q", s.opis, l.BezMjerenja, s.bez)
 		}
 	}
 }

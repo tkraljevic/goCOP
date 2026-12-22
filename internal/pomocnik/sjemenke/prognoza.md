@@ -76,6 +76,11 @@ ima uz njega `now_measured_at` (kad je izmjereno) i `computed_now_cm`: broj
 koji je lanac za sat izdanja izračunao iz uzvodnih letvi. To nije mjerenje;
 kad ga spominješ, reci da je izračunato.
 
+Letva koja u zadnja 24 h nema mjerenja, ili joj je mjerni uređaj u kvaru,
+nema `now_level_cm`, nego samo `computed_now_cm`, a `now_not_measured`
+kaže zašto. Tada ne govori o sadašnjem vodostaju kao o izmjerenom, nego
+reci da mjerenja nema, s kojim brojem prognoza računa i zašto.
+
 ## Što stoji na zaslonu
 
 Broj koji korisnik vidi na stranici Prognoze je `screen` (24, 48, 72 i

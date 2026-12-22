@@ -24,6 +24,8 @@ const SadaUnatrag = 24 * time.Hour
 // Očitanja koja prognoza izbacuje (sito) ne ulaze. Kad je zadnje mjerenje iz
 // sata u kojem je sito prepoznalo kvar mjernog uređaja, i kvar koji lanac
 // uzima, „sada” ostaje broj lanca: očitanje iz kvara nije mjerenje vode.
+// Isto je kad letva u zadnja 24 h nema mjerenja; tada BezMjerenja kaže
+// zašto, da se broj lanca ne pokaže kao mjerenje.
 // Letva bez očitanja u registru i akumulacija ostaju kakve jesu.
 func (h *PrognozeHandler) sadaMjerenjem(ctx context.Context, postaje map[string]models.Station,
 	letve []PregledLetve, izdano time.Time) {
@@ -42,10 +44,31 @@ func (h *PrognozeHandler) sadaMjerenjem(ctx context.Context, postaje map[string]
 		if err != nil {
 			continue
 		}
-		if z := zadnjeSVodostajem(rs); z != nil && !h.izKvara(ctx, st, *z, od, do) {
+		switch z := zadnjeSVodostajem(rs); {
+		case z == nil:
+			l.BezMjerenja = BezMjerenja24h
+		case h.izKvara(ctx, st, *z, od, do):
+			l.BezMjerenja = BezMjerenjaKvar
+		default:
 			l.uzmiMjerenje(*z, racun, izdano)
 		}
 	}
+}
+
+// Razlozi zbog kojih u „sada” letve stoji broj lanca, a ne mjerenje
+// (PregledLetve.BezMjerenja).
+const (
+	BezMjerenja24h  = "u zadnja 24 h nema mjerenja"
+	BezMjerenjaKvar = "mjerni uređaj je u kvaru"
+)
+
+// bezMjerenjaNatpis je natpis uz „sada” letve kojoj u satu izdanja stoji
+// broj lanca jer mjerenja nema; prazno kad je u „sada” mjerenje
+func bezMjerenjaNatpis(l PregledLetve) string {
+	if l.BezMjerenja == "" {
+		return ""
+	}
+	return "izračunato, " + l.BezMjerenja
 }
 
 // izKvara javlja je li očitanje z letve iz sata u kojem je sito prepoznalo
@@ -123,6 +146,7 @@ func opisiSada(opisane []LetvaPrognoze, letve []PregledLetve, izdano time.Time) 
 	for i := range opisane {
 		opisane[i].SadaIzmjereno = izmjerenoKad(letve[i], izdano)
 		opisane[i].SadaIzracunato = izracunatoZa(letve[i], izdano)
+		opisane[i].SadaBezMjerenja = bezMjerenjaNatpis(letve[i])
 	}
 }
 

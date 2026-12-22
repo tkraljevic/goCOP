@@ -130,8 +130,12 @@ type IzdanjeLetve struct {
 	// Kad letva u satu izdanja nije izmjerena, SadaCm je zadnje mjerenje:
 	// SadaKad je kad je izmjereno, a SadaRacun broj koji je lanac za sat
 	// izdanja izračunao iz uzvodnih letvi (nil kad se ne razlikuje)
-	SadaKad         *time.Time
-	SadaRacun       *float64
+	SadaKad   *time.Time
+	SadaRacun *float64
+	// BezMjerenja je razlog kad letva u satu izdanja nema mjerenja (npr.
+	// „u zadnja 24 h nema mjerenja”): tada SadaCm i SadaQ nema, a SadaRacun
+	// je broj prognoze.
+	BezMjerenja     string
 	Zaslon, ZaslonQ []SatNiza
 	Satni           []SatNiza
 	Dnevni          []DanModela
@@ -170,7 +174,8 @@ func alatGetForecast(iz IzvoriPrognoze) Alat {
 			"zadnje mjerenje su u notes. Za više letava " +
 			"get_forecasts_summary, za tuđe prognoze compare_forecasts. now_level_cm je mjerenje; kad letva u satu " +
 			"izdanja još nije izmjerena, now_measured_at kaže kad je izmjereno, a computed_now_cm je broj koji je " +
-			"prognoza za sat izdanja izračunala iz letvi uzvodno, nije mjerenje.",
+			"prognoza za sat izdanja izračunala iz letvi uzvodno, nije mjerenje. Kad u satu izdanja nema mjerenja " +
+			"(nijedno u zadnja 24 h ili je mjerni uređaj u kvaru), now_level_cm nema, a now_not_measured kaže zašto.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + ulazLetvePrognoze + `,` + ulazIzdanja +
 			`},"required":["station"],"additionalProperties":false}`),
@@ -226,6 +231,7 @@ type OdgovorPrognoze struct {
 	NowLevelCm       *float64     `json:"now_level_cm,omitempty"`
 	NowMeasuredAt    *time.Time   `json:"now_measured_at,omitempty"`
 	ComputedNowCm    *float64     `json:"computed_now_cm,omitempty"`
+	NowNotMeasured   string       `json:"now_not_measured,omitempty"`
 	NowFlowM3s       *float64     `json:"now_flow_m3s,omitempty"`
 	Screen           []TerminJa   `json:"screen"`
 	Days             []TerminJa   `json:"days_at_7h"`
@@ -315,7 +321,7 @@ func (iz IzvoriPrognoze) getForecast(ctx context.Context, k Korisnik, ulaz json.
 	izd := p.izd
 	out := OdgovorPrognoze{Station: letvaKratko(*p.st), Issue: izdanjeJa(izd.Izdanje), InIssue: izd.UIzdanju,
 		ComputesIn: izd.Racuna, NotConnected: izd.Nepovezana, NowLevelCm: zaokruzeno(izd.SadaCm),
-		NowMeasuredAt: uNasem(izd.SadaKad), ComputedNowCm: zaokruzeno(izd.SadaRacun),
+		NowMeasuredAt: uNasem(izd.SadaKad), ComputedNowCm: zaokruzeno(izd.SadaRacun), NowNotMeasured: izd.nijeIzmjereno(),
 		NowFlowM3s: zaokruzeno(izd.SadaQ), Screen: p.zaslon(), Days: p.stupciDana(), Peak: p.vrh(),
 		HourlyChain: p.satniLanac(), ChainReachH: doseg(izd.Satni), ChainEndsAt: krajLanca(izd), DailyModel: daniModela(izd.Dnevni),
 		Doubtful: izd.Upitno, Notes: napomeneJa(izd.Napomene), Variant: izd.Rezerva, Transferred: izd.Preneseno,
@@ -353,6 +359,15 @@ func uNasem(t *time.Time) *time.Time {
 	}
 	z := t.In(models.Zagreb)
 	return &z
+}
+
+// nijeIzmjereno je rečenica uz computed_now_cm kad letva u satu izdanja nema
+// mjerenja; prazno kad ga ima
+func (izd IzdanjeLetve) nijeIzmjereno() string {
+	if izd.BezMjerenja == "" {
+		return ""
+	}
+	return "Sadašnji vodostaj nije izmjeren: " + izd.BezMjerenja + ", pa je broj samo izračunat u prognozi."
 }
 
 // zaokruzeno je broj kakav stoji na zaslonu (cijeli); nil ostaje nil

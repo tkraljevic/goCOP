@@ -179,6 +179,10 @@ func (p PrognozePomocnika) letvaIzdanja(out *pomocnik.IzdanjeLetve, l PregledLet
 		out.Nepovezana = porukaNepovezane(l, postaje)
 	}
 	out.SadaCm, out.SadaQ = vrijednostSada(l.Sada, "vodostaj"), vrijednostSada(l.Sada, "protok")
+	if l.BezMjerenja != "" {
+		// u Sada je broj prognoze, ne mjerenje
+		out.SadaRacun, out.SadaCm, out.SadaQ, out.BezMjerenja = out.SadaCm, nil, nil, l.BezMjerenja
+	}
 	if v, ima := l.Izracunato["vodostaj"]; ima || izmjerenoKad(l, out.Izdano) != "" {
 		kad := l.SadaKad
 		out.SadaKad = &kad

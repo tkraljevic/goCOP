@@ -186,6 +186,7 @@
         {{if .SadaQ}}<div class="prog-druga">{{.SadaQ}} m³/s</div>{{end}}
         {{if .SadaIzmjereno}}<div class="prog-druga">{{.SadaIzmjereno}}</div>{{end}}
         {{if .SadaIzracunato}}<div class="prog-druga" title="Letva u satu izdanja još nije javila mjerenje. Ovaj broj je izračunat iz letvi uzvodno.">{{.SadaIzracunato}}</div>{{end}}
+        {{if .SadaBezMjerenja}}<div class="prog-druga" title="Ovaj broj nije mjerenje: izračunala ga je prognoza.">{{.SadaBezMjerenja}}</div>{{end}}
         {{if .ZadnjeMjerenje}}<div class="prog-druga">{{.ZadnjeMjerenje}}</div>{{end}}
         {{with .Prelazak}}<span class="prog-prelazak prelazak-{{.Razina}}"
           title="Prvi termin u kojem prognoza doseže višu fazu obrane nego sada">{{.Tekst}}</span>{{end}}
