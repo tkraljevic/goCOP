@@ -158,7 +158,8 @@ func TestMijenjaOtkadJeStavljena(t *testing.T) {
 	}
 }
 
-// Napomena i okvir za oznaku: od kada (i do kada), uz „označio operater”.
+// Napomena i okvir za oznaku: od kada (i do kada, ili samo sat kad je
+// oznaka unutar jednog sata), uz „označio operater”.
 func TestOpisOznake(t *testing.T) {
 	ime := func(s string) string { return s }
 	otvorena := kvarIzOznake(Oznaka{Od: sat(15)}, nil, sat(18))
@@ -168,6 +169,12 @@ func TestOpisOznake(t *testing.T) {
 	zatvorena := kvarIzOznake(Oznaka{Od: sat(15), Do: sat(20)}, nil, sat(30))
 	if got := Opis(zatvorena, ime); got != "mjerni uređaj je bio u kvaru od 20. 10. u 15 h do 20. 10. u 20 h (označio operater)" {
 		t.Errorf("zatvorena %q", got)
+	}
+	for _, kraj := range []time.Time{sat(15), sat(15).Add(40 * time.Minute)} {
+		jedan := kvarIzOznake(Oznaka{Od: sat(15), Do: kraj}, nil, sat(30))
+		if got := Opis(jedan, ime); got != "mjerni uređaj je bio u kvaru samo 20. 10. u 15 h (označio operater)" {
+			t.Errorf("jedan sat do %v: %q", kraj, got)
+		}
 	}
 }
 
