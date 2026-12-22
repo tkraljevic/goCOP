@@ -29,6 +29,7 @@ var recenicaGreske = map[error]string{
 	peers.ErrNijeZahtjev:      "to nije zahtjev za primanje u goCOP mrežu (ili je iz drugog izdanja programa)",
 	peers.ErrNijePotvrda:      "to nije potvrda primanja u goCOP mrežu (ili je iz drugog izdanja programa)",
 	peers.ErrNijeKopijaKljuca: "to nije kopija ključa goCOP mreže",
+	peers.ErrDrugiKod:         "Uparivanje nije potvrđeno: kod na ekranu više ne vrijedi. Ponovno učitaj stranicu, usporedi kod na oba računala i tek onda potvrdi.",
 }
 
 // zamjeneGreske su parovi (tekst razmjene, rečenica goCOP-a) za greške u

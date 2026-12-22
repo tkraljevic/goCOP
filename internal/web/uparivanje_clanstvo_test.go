@@ -19,7 +19,7 @@ import (
 func (o *okolinaUparivanja) potvrdaUparivanja(porijeklo func(*http.Request) *http.Request, sesija *models.Session) (int, map[string]any, *bool) {
 	o.t.Helper()
 	var primio *bool
-	o.pair.potvrdi = func(_ context.Context, approved, primi bool) (peers.PairOutcome, error) {
+	o.pair.potvrdi = func(_ context.Context, _ string, approved, primi bool) (peers.PairOutcome, error) {
 		primio = &primi
 		return peers.PairOutcome{Paired: approved, Member: approved && primi}, nil
 	}

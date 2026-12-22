@@ -223,7 +223,7 @@ func TestCarobnjakIzvanaUzLozinku(t *testing.T) {
 	drugaJeVecClan := false
 	potvrdi := func(porijeklo func(*http.Request) *http.Request, tijelo string) (int, *bool) {
 		var primio *bool
-		o.pair.potvrdi = func(_ context.Context, approved, primi bool) (peers.PairOutcome, error) {
+		o.pair.potvrdi = func(_ context.Context, _ string, approved, primi bool) (peers.PairOutcome, error) {
 			primio = &primi
 			return peers.PairOutcome{Paired: approved, Member: approved, Primljen: approved && primi && !drugaJeVecClan}, nil
 		}

@@ -153,7 +153,7 @@ async function dial(addr) {
 async function confirmPair(approved) {
   try {
     const lozinka = $('lozinka-racuna');
-    const r = await api('/api/uparivanje/confirm', {approved, lozinka_racuna: lozinka ? lozinka.value : ''});
+    const r = await api('/api/uparivanje/confirm', {approved, sas: $('sas').textContent, lozinka_racuna: lozinka ? lozinka.value : ''});
     $('pending').hidden = true;
     if (r.paired) {
       on('step-code', 'done'); on('step-sync', 'on');

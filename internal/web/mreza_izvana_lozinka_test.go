@@ -192,7 +192,7 @@ func TestCarobnjakUlazakIzvanaUzLozinku(t *testing.T) {
 	sef := o.sesija("sef", "sefova-lozinka")
 	tunel := krozTunel("198.51.100.7")
 	potvrdi := func(porijeklo func(*http.Request) *http.Request, tijelo string) int {
-		o.pair.potvrdi = func(_ context.Context, approved, _ bool) (peers.PairOutcome, error) {
+		o.pair.potvrdi = func(_ context.Context, _ string, approved, _ bool) (peers.PairOutcome, error) {
 			return peers.PairOutcome{Paired: approved}, nil
 		}
 		r := porijeklo(httptest.NewRequest(http.MethodPost, "/api/uparivanje/confirm", strings.NewReader(tijelo)))

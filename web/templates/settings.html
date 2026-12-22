@@ -361,7 +361,7 @@ async function pairDial() {
 }
 async function pairConfirm(approved) {
   try {
-    const r = await api('/api/peers/pair/confirm', {approved, lozinka_racuna: lozinkaRacuna('pair-lozinka')});
+    const r = await api('/api/peers/pair/confirm', {approved, sas: document.getElementById('pair-sas').textContent, lozinka_racuna: lozinkaRacuna('pair-lozinka')});
     alert(r.message || (r.paired ? 'Računalo je upareno.' : 'Uparivanje odbijeno.'));
     odziv.ponovno();
   } catch (e) { alert(e.message); }
