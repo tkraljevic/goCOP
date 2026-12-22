@@ -1,6 +1,7 @@
 package pomocnik
 
 import (
+	"strings"
 	"testing"
 
 	"gocop/internal/models"
@@ -14,11 +15,13 @@ import (
 func TestSadaBezMjerenja(t *testing.T) {
 	izd := valIzdanja()
 	izd.SadaCm, izd.SadaRacun, izd.BezMjerenja = nil, new(215.4), "u zadnja 24 h nema mjerenja"
-	zelim := "Sadašnji vodostaj nije izmjeren: u zadnja 24 h nema mjerenja, pa je broj samo izračunat u prognozi."
+	zelim := "Sadašnji vodostaj nije potvrđen mjerenjem: u zadnja 24 h nema mjerenja. " +
+		"Broj uz njega je onaj od kojeg prognoza polazi, a ne mjerenje vode."
 	o := novaOkolinaOcitanja(t)
 	s := o.servisPrognoze(t, &laznaPrognoza{izd: izd})
 	out := pozovi[OdgovorPrognoze](t, s, izmisljeni("aanic", vodocuvar()), "get_forecast", `{"station":"Ravnica"}`)
-	if out.NowLevelCm != nil || out.ComputedNowCm == nil || *out.ComputedNowCm != 215 || out.NowNotMeasured != zelim {
+	if out.NowLevelCm != nil || out.ComputedNowCm == nil || *out.ComputedNowCm != 215 || out.NowNotMeasured != zelim ||
+		out.NowFlowM3s != nil {
 		t.Errorf("get_forecast: sada %v, izračunato %v, %q", out.NowLevelCm, out.ComputedNowCm, out.NowNotMeasured)
 	}
 	u := prognozaUkratko(prognozaLetve{st: &models.Station{Name: "Izmišljena"}, izd: izd})
@@ -28,5 +31,26 @@ func TestSadaBezMjerenja(t *testing.T) {
 	// izmjerena letva rečenicu nema
 	if u := prognozaUkratko(prognozaLetve{st: &models.Station{Name: "Izmišljena"}, izd: valIzdanja()}); u.NotMeasured != "" {
 		t.Errorf("izmjerena: %q", u.NotMeasured)
+	}
+}
+
+// Na profilu letva bez mjerenja u terminu sada nema level_cm ni
+// threshold_reached: broj od kojeg prognoza polazi ide kao computed_cm, a
+// not_measured kaže zašto. U terminu prognoze i izmjerena letva ostaju kakve
+// jesu.
+func TestProfilSadaBezMjerenja(t *testing.T) {
+	l := LetvaUzduznog{NulaCm: 100, DugiMedijanCm: 90, Razina: "prep", BezMjerenja: "mjerni uređaj je u kvaru",
+		Termini: map[int]VrijednostTermina{0: {Cm: 1400, Dolje: 1400, Gore: 1400}, 24: {Cm: 130, Dolje: 120, Gore: 140}}}
+	sada := letvaProfilaJa(l, 0)
+	if sada.LevelCm != nil || sada.VsZeroCm != nil || sada.VsMedian10yCm != nil || sada.Threshold != "" ||
+		sada.ComputedCm == nil || *sada.ComputedCm != 1400 || !strings.HasPrefix(sada.NotMeasured, "Sadašnji vodostaj nije potvrđen mjerenjem: mjerni uređaj je u kvaru.") {
+		t.Errorf("sada: %+v", sada)
+	}
+	if za24 := letvaProfilaJa(l, 24); za24.LevelCm == nil || *za24.LevelCm != 130 || za24.NotMeasured != "" {
+		t.Errorf("+24 h: %+v", za24)
+	}
+	l.BezMjerenja = ""
+	if sada := letvaProfilaJa(l, 0); sada.LevelCm == nil || *sada.LevelCm != 1400 || sada.Threshold == "" || sada.NotMeasured != "" {
+		t.Errorf("izmjereno: %+v", sada)
 	}
 }

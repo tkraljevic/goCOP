@@ -254,7 +254,7 @@ func profilVodotoka(profili []*UzduzniProfil, voda string) (*UzduzniProfil, erro
 func letvaUzduznog(l LetvaProfila) pomocnik.LetvaUzduznog {
 	out := pomocnik.LetvaUzduznog{Sifra: l.Letva, Ime: l.Naziv, Rkm: l.Rkm, Akumulacija: l.Akumulacija, JutroCm: l.JutroCm,
 		NulaCm: l.UobicajenoCm, DugiMedijanCm: l.DugiMedijanCm, SrednjakCm: l.SrednjakCm, Razina: l.Razina,
-		Termini: map[int]pomocnik.VrijednostTermina{}, SadaRacunCm: l.sadaRacun}
+		Termini: map[int]pomocnik.VrijednostTermina{}, SadaRacunCm: l.sadaRacun, BezMjerenja: l.SadaBezMjerenja}
 	if !l.sadaKad.IsZero() {
 		kad := l.sadaKad
 		out.SadaKad = &kad

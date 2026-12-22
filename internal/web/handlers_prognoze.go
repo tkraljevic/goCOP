@@ -1292,8 +1292,11 @@ func uzduzniProfili(postaje map[string]models.Station, letve []PregledLetve,
 		lp.JutroCm, lp.ImaJutro = jutro.Cm[l.Letva]
 		if v, ima := l.Sada["vodostaj"]; ima {
 			lp.SadaCm, lp.ImaSada = v, true
-			lp.Razina = razinaObrane(st, v)
 			lp.Cm[0] = v // termin „sada”: zadnje mjerenje
+			// broj koji nije izmjeren ne daje fazu obrane
+			if lp.SadaBezMjerenja = l.BezMjerenja; lp.SadaBezMjerenja == "" {
+				lp.Razina = razinaObrane(st, v)
+			}
 			lp.SadaIzmjereno, lp.SadaIzracunato = izmjerenoKad(l, izdano), izracunatoZa(l, izdano)
 			if lp.SadaIzmjereno != "" {
 				r, ima := l.Izracunato["vodostaj"]

@@ -234,8 +234,10 @@ func alatGetForecast(iz IzvoriPrognoze) Alat {
 			"zadnje mjerenje su u notes. Za više letava " +
 			"get_forecasts_summary, za tuđe prognoze compare_forecasts. now_level_cm je mjerenje; kad letva u satu " +
 			"izdanja još nije izmjerena, now_measured_at kaže kad je izmjereno, a computed_now_cm je broj koji je " +
-			"prognoza za sat izdanja izračunala iz letvi uzvodno, nije mjerenje. Kad u satu izdanja nema mjerenja " +
-			"(nijedno u zadnja 24 h ili je mjerni uređaj u kvaru), now_level_cm nema, a now_not_measured kaže zašto.",
+			"prognoza za sat izdanja izračunala iz letvi uzvodno, nije mjerenje. Kvar koji je počeo prije manje od " +
+			"24 h daje zadnje dobro mjerenje prije kvara, uz now_measured_at. Kad u zadnja 24 h nema mjerenja ili je " +
+			"mjerni uređaj u kvaru, now_level_cm nema, nego samo computed_now_cm, a now_not_measured kaže zašto; " +
+			"protoka tada nema ni izmjerenog ni izračunatog.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + ulazLetvePrognoze + `,` + ulazIzdanja +
 			`},"required":["station"],"additionalProperties":false}`),
@@ -432,11 +434,17 @@ func uNasem(t *time.Time) *time.Time {
 
 // nijeIzmjereno je rečenica uz computed_now_cm kad letva u satu izdanja nema
 // mjerenja; prazno kad ga ima
-func (izd IzdanjeLetve) nijeIzmjereno() string {
-	if izd.BezMjerenja == "" {
+func (izd IzdanjeLetve) nijeIzmjereno() string { return recenicaBezMjerenja(izd.BezMjerenja) }
+
+// recenicaBezMjerenja je rečenica uz izračunati broj kad za sadašnji
+// vodostaj nema mjerenja, s razlogom; prazno bez razloga. Broj ne zove
+// izračunatim: kad lanac uzima kvar, to je baš očitanje mjernog uređaja.
+func recenicaBezMjerenja(razlog string) string {
+	if razlog == "" {
 		return ""
 	}
-	return "Sadašnji vodostaj nije izmjeren: " + izd.BezMjerenja + ", pa je broj samo izračunat u prognozi."
+	return "Sadašnji vodostaj nije potvrđen mjerenjem: " + razlog +
+		". Broj uz njega je onaj od kojeg prognoza polazi, a ne mjerenje vode."
 }
 
 // zaokruzeno je vodostaj kakav stoji na zaslonu (cijeli); nil ostaje nil.

@@ -76,10 +76,16 @@ ima uz njega `now_measured_at` (kad je izmjereno) i `computed_now_cm`: broj
 koji je lanac za sat izdanja izračunao iz uzvodnih letvi. To nije mjerenje;
 kad ga spominješ, reci da je izračunato.
 
+Kad je mjerni uređaj otišao u kvar prije manje od 24 h, `now_level_cm` je
+zadnje dobro mjerenje prije kvara, a `now_measured_at` kaže kad je bilo.
+
 Letva koja u zadnja 24 h nema mjerenja, ili joj je mjerni uređaj u kvaru,
 nema `now_level_cm`, nego samo `computed_now_cm`, a `now_not_measured`
 kaže zašto. Tada ne govori o sadašnjem vodostaju kao o izmjerenom, nego
-reci da mjerenja nema, s kojim brojem prognoza računa i zašto.
+reci da mjerenja nema, od kojeg broja prognoza polazi i zašto. Taj broj
+ne zovi izračunatim ni vodostajem vode: kad je uređaj u kvaru, to može
+biti baš njegovo očitanje. Protoka tada u alatu nema, ni izmjerenog ni
+izračunatog.
 
 ## Što stoji na zaslonu
 

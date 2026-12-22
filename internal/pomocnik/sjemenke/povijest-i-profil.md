@@ -80,6 +80,10 @@ po vodostaju počeo i završio koji stadij. To nije proglašena obrana, nego
   `high_cm`.
 - `threshold_reached` je prag letve koji vodostaj doseže („prag redovne
   obrane”), ne proglašena obrana; proglašenu daje `get_defense_status`.
+- U terminu sada `level_cm` je mjerenje. Letva bez mjerenja (nijedno u
+  zadnja 24 h, mjerni uređaj u kvaru) nema `level_cm` ni
+  `threshold_reached`, nego `computed_cm`, a `not_measured` kaže zašto.
+  Taj broj nije mjerenje vode; ne računaj od njega ni val ni prag.
 - Uz `reservoir_elevation` broj je kota vodnog lica akumulacije nad morem,
   ne vodostaj; ne uspoređuj ga s drugim letvama.
 - `omitted` su letve koje stranica ne crta i zašto (npr. mjerni uređaj

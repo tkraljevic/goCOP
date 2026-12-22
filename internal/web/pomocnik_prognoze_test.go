@@ -261,8 +261,13 @@ func TestNepovezanaZaPomocnika(t *testing.T) {
 	if out.SadaKad == nil || out.SadaRacun != nil {
 		t.Errorf("samo vrijeme: %+v", out)
 	}
-	// bez mjerenja: broj lanca ide samo kao izračunat, bez vodostaja i protoka
-	out = pomocnik.IzdanjeLetve{Izdanje: pomocnik.Izdanje{Izdano: izdano}}
+}
+
+// Letva bez mjerenja ide pomoćniku bez vodostaja i protoka: broj lanca samo
+// kao izračunat, uz razlog. Brojevi su izmišljeni.
+func TestSadaBezMjerenjaZaPomocnika(t *testing.T) {
+	izdano := time.Date(2026, 12, 5, 6, 0, 0, 0, time.UTC)
+	out := pomocnik.IzdanjeLetve{Izdanje: pomocnik.Izdanje{Izdano: izdano}}
 	PrognozePomocnika{}.letvaIzdanja(&out, PregledLetve{Letva: "p-donja", Sada: map[string]float64{"vodostaj": 94, "protok": 12},
 		BezMjerenja: BezMjerenja24h}, nizoviIzdanja{}, nil)
 	if out.SadaCm != nil || out.SadaQ != nil || out.SadaRacun == nil || *out.SadaRacun != 94 || out.SadaKad != nil ||
