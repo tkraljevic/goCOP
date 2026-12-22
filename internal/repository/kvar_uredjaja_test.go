@@ -2,6 +2,7 @@ package repository
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -248,3 +249,28 @@ func TestBrisanjeZatvoreneOznake(t *testing.T) {
 
 // samoGreska je greška iz para (vrijednost, greška), za nuzno.
 func samoGreska[T any](_ T, err error) error { return err }
+
+// Oznaka s krajem nastaje zatvorena, s krajem u istoj verziji, i smije se
+// upisati i dok letva ima otvorenu oznaku. Kraj prije početka se odbija.
+func TestZatvorenaOznakaKvara(t *testing.T) {
+	c := noviCvor(t, "ured")
+	repo := NewKvarUredjajaRepository(c.db, c.rec)
+	sada := time.Date(2026, 12, 15, 15, 0, 0, 0, time.UTC)
+	otvorena := models.KvarUredjaja{Letva: "izmisljena", Od: sada.Add(-2 * time.Hour)}
+	nuzno(t, repo.Oznaci(ctxRaz, &otvorena, sada))
+	kraj := sada.Add(-170 * time.Hour)
+	k := models.KvarUredjaja{Letva: "izmisljena", Od: sada.Add(-171 * time.Hour), Do: &kraj, Oznacio: "Ana Anić"}
+	nuzno(t, repo.Oznaci(ctxRaz, &k, sada))
+	x, err := repo.Kvar(ctxRaz, k.ID)
+	if err != nil || x == nil || x.Aktivan() || !x.Do.Equal(kraj) {
+		t.Fatalf("zatvorena oznaka: %+v %v", x, err)
+	}
+	v, err := c.rec.Latest(ctxRaz, EntityKvaroviUredjaja, k.ID)
+	if err != nil || !strings.Contains(string(v.Payload), `"do":`) {
+		t.Errorf("verzija bez kraja: %s %v", v.Payload, err)
+	}
+	prerano := sada.Add(-172 * time.Hour)
+	if err := repo.Oznaci(ctxRaz, &models.KvarUredjaja{Letva: "izmisljena", Od: sada.Add(-171 * time.Hour), Do: &prerano}, sada); !errors.Is(err, models.ErrKrajKvara) {
+		t.Errorf("kraj prije početka: %v", err)
+	}
+}
