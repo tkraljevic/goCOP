@@ -1994,6 +1994,21 @@ function dodajKontroleKarte(karta, platno, opcije) {
     return kartica.querySelector('[data-polje="' + ime + '"]');
   }
 
+  // Dijelovi kartice slažu se kao elementi s tekstom: oznaka visinskog
+  // sustava i ostalo iz retka ulaze kao tekst, nikad kao HTML.
+  function dio(oznaka, tekst, razred) {
+    var el = document.createElement(oznaka);
+    el.textContent = tekst;
+    if (razred) { el.className = razred; }
+    return el;
+  }
+
+  function dodaj(roditelj, dijelovi) {
+    dijelovi.forEach(function (d) {
+      roditelj.appendChild(typeof d === 'string' ? document.createTextNode(d) : d);
+    });
+  }
+
   function pisi(kartica, izvor) {
     var v = polje(kartica, 'vodostaj');
     if (v) { v.textContent = izvor.getAttribute('data-vodostaj') + ' cm'; }
@@ -2016,20 +2031,24 @@ function dodajKontroleKarte(karta, platno, opcije) {
       var protok = izvor.getAttribute('data-protok');
       q.hidden = !protok;
       if (protok) {
-        q.innerHTML = 'protok <strong>' + protok + ' m³/s</strong> ' +
-          '<span class="reg-card-sub">iz krivulje</span>' +
-          (izvor.getAttribute('data-protok-izvan') ? ' <span class="izvan-krivulje">izvan raspona krivulje</span>' : '');
+        q.textContent = '';
+        dodaj(q, ['protok ', dio('strong', protok + ' m³/s'), ' ', dio('span', 'iz krivulje', 'reg-card-sub')]);
+        if (izvor.getAttribute('data-protok-izvan')) {
+          dodaj(q, [' ', dio('span', 'izvan raspona krivulje', 'izvan-krivulje')]);
+        }
       }
     }
 
     var k = polje(kartica, 'kote');
     if (k) {
       var kote = (izvor.getAttribute('data-kote') || '').split('|').filter(Boolean);
-      k.innerHTML = kote.map(function (red) {
-        var dio = red.split(' m ');
-        return '<span>kota vode <strong>' + dio[0] + ' m</strong> ' +
-          '<span class="reg-card-sub">' + (dio[1] || '') + '</span></span>';
-      }).join(' ');
+      k.textContent = '';
+      kote.forEach(function (red, n) {
+        var kota = red.split(' m ');
+        var s = document.createElement('span');
+        dodaj(s, ['kota vode ', dio('strong', kota[0] + ' m'), ' ', dio('span', kota[1] || '', 'reg-card-sub')]);
+        dodaj(k, n ? [' ', s] : [s]);
+      });
     }
   }
 

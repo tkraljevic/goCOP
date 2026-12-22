@@ -413,8 +413,8 @@ func (s *StationService) validate(station *models.Station) error {
 	if station == nil {
 		return fmt.Errorf("podaci o letvi nedostaju")
 	}
-	if strings.TrimSpace(station.Name) == "" {
-		return fmt.Errorf("naziv letve je obavezan")
+	if err := provjeriNazivISustave(station); err != nil {
+		return err
 	}
 
 	// Pragovi moraju rasti od pripremnog stanja prema izvanrednom stanju —
@@ -443,6 +443,23 @@ func (s *StationService) validate(station *models.Station) error {
 	}
 
 	return provjeriUmjerenje(station)
+}
+
+// visinskiSustavi su oznake visinskog sustava kote nule s kojima program
+// računa; prazna oznaka znači zadani sustav.
+var visinskiSustavi = map[string]bool{"": true, models.ZeroDatumSystemOld: true, models.ZeroDatumSystemNew: true}
+
+// provjeriNazivISustave traži naziv letve i poznatu oznaku visinskog sustava
+// uz obje kote nule. Oznaka se ispisuje uz kotu vode, pa druga ne ulazi.
+func provjeriNazivISustave(st *models.Station) error {
+	if strings.TrimSpace(st.Name) == "" {
+		return fmt.Errorf("naziv letve je obavezan")
+	}
+	if !visinskiSustavi[st.ZeroDatumSystem] || !visinskiSustavi[st.ZeroDatumNewSystem] {
+		return fmt.Errorf("visinski sustav kote nule može biti samo %s ili %s",
+			models.ZeroDatumSystemOld, models.ZeroDatumSystemNew)
+	}
+	return nil
 }
 
 // provjeriUmjerenje traži oba broja umjerenja ili nijedan, i nagib u kojem je
