@@ -58,7 +58,7 @@ func TestGetStationSadaIKrajnosti(t *testing.T) {
 
 	l := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica"}`)
 	if l.Latest == nil || l.Latest.LevelCm != 420 || l.Latest.Source != IzvorRucno || !l.Latest.At.Equal(o.rucno.MeasuredAt) ||
-		l.Latest.FlowM3s == nil || *l.Latest.FlowM3s != 87.7 || l.Latest.FlowHow != ProtokIzKrivulje {
+		l.Latest.FlowM3s == nil || *l.Latest.FlowM3s != 88 || l.Latest.FlowHow != ProtokIzKrivulje {
 		t.Errorf("zadnje %+v", l.Latest)
 	}
 	if l.Latest.AgeHours != 2 || l.Latest.Stale {
@@ -88,7 +88,7 @@ func TestGetStationSadaIKrajnosti(t *testing.T) {
 	}
 	razdobljeQ := "u nizu od 1. 1. 1995. do 28. 2. 2026."
 	if l.HighestFlow == nil || *l.HighestFlow != (ProtokNizJa{FlowM3s: 1301, Date: "2014-09-16", Period: razdobljeQ, Source: "proba"}) ||
-		l.LowestFlow == nil || l.LowestFlow.FlowM3s != 3.14 || l.LowestFlow.Period != razdobljeQ || l.ExtremesNote != "" {
+		l.LowestFlow == nil || l.LowestFlow.FlowM3s != 3.1 || l.LowestFlow.Period != razdobljeQ || l.ExtremesNote != "" {
 		t.Errorf("protoci %+v %+v, napomena %q", l.HighestFlow, l.LowestFlow, l.ExtremesNote)
 	}
 	if l.Record == nil || *l.Record.Cm != 650 {
@@ -126,7 +126,7 @@ func TestGetStationSadaIKrajnosti(t *testing.T) {
 	}
 	// izmjereni protok uz očitanje
 	kr.protok = &ProtokOcitanja{M3s: 12.5, Izmjeren: true}
-	if l := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica"}`); l.Latest.FlowHow != ProtokIzmjeren || *l.Latest.FlowM3s != 12.5 {
+	if l := pozovi[LetvaJa](t, s, k, "get_station", `{"station":"p-ravnica"}`); l.Latest.FlowHow != ProtokIzmjeren || *l.Latest.FlowM3s != 13 {
 		t.Errorf("izmjereni protok %+v", l.Latest)
 	}
 	// bez protoka i bez krajnosti: napomena da nisu poznate
@@ -151,8 +151,10 @@ func TestGetStationBezKrajnosti(t *testing.T) {
 	}
 }
 
+// Protok od 10 m³/s naviše je cijeli broj, od 1 do 10 s jednom decimalom,
+// a ispod 1 s dvije, da mali vodotok ne pokaže 0. Brojke su izmišljene.
 func TestZaokruziProtok(t *testing.T) {
-	for q, ocekivano := range map[float64]float64{1234.5: 1235, 87.654: 87.7, 3.14159: 3.14, -0.456: -0.46, 0: 0} {
+	for q, ocekivano := range map[float64]float64{1234.5: 1235, 87.654: 88, 10.04: 10, 9.96: 10, 3.14159: 3.1, 1: 1, 0.996: 1, 0.354: 0.35, -0.456: -0.46, 0: 0} {
 		if z := zaokruziProtok(q); z != ocekivano {
 			t.Errorf("%v → %v, očekivano %v", q, z, ocekivano)
 		}
@@ -216,7 +218,7 @@ func TestGetStationPreracunato(t *testing.T) {
 	protok := "preračunato od 1. 1. 1950. do 31. 12. 2000."
 	if l.HighestFlowReconstructed == nil || *l.HighestFlowReconstructed != (PreracunProtokaJa{FlowM3s: 1876,
 		PreracunJa: PreracunJa{Date: "1965-06-21", Period: protok, Note: napomenaIzKrivulje}}) ||
-		l.LowestFlowReconstructed == nil || l.LowestFlowReconstructed.FlowM3s != 2.35 ||
+		l.LowestFlowReconstructed == nil || l.LowestFlowReconstructed.FlowM3s != 2.3 ||
 		l.LowestFlowReconstructed.Note != napomenaIzKrivulje+napomenaIzvanKrivulj || l.LowestFlowReconstructed.FromStation != "" {
 		t.Errorf("protoci preračunati %+v %+v", l.HighestFlowReconstructed, l.LowestFlowReconstructed)
 	}

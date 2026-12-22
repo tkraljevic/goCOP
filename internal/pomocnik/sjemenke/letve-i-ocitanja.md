@@ -65,6 +65,10 @@ drugim oblikom istog imena.
 
 `get_station` daje sve to u jednom pozivu:
 
+Protok je u svim alatima zaokružen istim pravilom: od 10 m³/s cijeli
+broj, od 1 do 10 m³/s jedna decimala, ispod 1 m³/s dvije. Prepiši ga
+takvog; ne dodaj decimale i ne zaokružuj dalje.
+
 - `latest` je zadnje očitanje s vodostajem, s vremenom i izvorom. Protok uz
   njega (`flow_how`) je ili izmjeren, ili procjena iz krivulje protoka.
   Procjenu tako i nazovi. Kad piše da je izvan raspona krivulje, reci da

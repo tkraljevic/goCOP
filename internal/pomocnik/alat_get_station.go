@@ -497,16 +497,26 @@ func protokNizaJa(k *KrajnostProtoka, razdoblje string) *ProtokNizJa {
 	return &ProtokNizJa{FlowM3s: zaokruziProtok(k.M3s), Date: k.Dan, Period: razdoblje, Source: k.Izvor}
 }
 
-// zaokruziProtok: veliki protoki na cijeli m³/s, mali na desetinku i
-// stotinku, da potok ne padne na nulu
+// zaokruziProtok je jedino zaokruženje protoka u alatima: od 10 m³/s
+// naviše na cijeli m³/s, od 1 do 10 na desetinku, a ispod 1 na stotinku,
+// da mali vodotok ne padne na nulu
 func zaokruziProtok(q float64) float64 {
 	switch a := math.Abs(q); {
-	case a >= 100:
-		return math.Round(q)
 	case a >= 10:
+		return math.Round(q)
+	case a >= 1:
 		return math.Round(q*10) / 10
 	}
 	return math.Round(q*100) / 100
+}
+
+// zaokruzenProtok je zaokruziProtok za protok koji može izostati; nil
+// ostaje nil
+func zaokruzenProtok(q *float64) *float64 {
+	if q == nil {
+		return nil
+	}
+	return new(zaokruziProtok(*q))
 }
 
 // osnovaLetve je ono što stoji u zapisu letve: kote, pragovi, izvor

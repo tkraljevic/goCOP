@@ -26,9 +26,10 @@ func TestRedakOcitanjaBezPonavljanja(t *testing.T) {
 	if preuzeto.FlowM3s == nil || *preuzeto.FlowM3s != 1188 || preuzeto.FlowHow == "" {
 		t.Errorf("protok %v %q", preuzeto.FlowM3s, preuzeto.FlowHow)
 	}
-	mali := 2.3456
-	if r := iz.ocitanjeJa(st, models.Reading{MeasuredAt: kad, LevelCm: new(12), FlowM3s: &mali}); *r.FlowM3s != 2.35 {
-		t.Errorf("mali protok %v", *r.FlowM3s)
+	for q, want := range map[float64]float64{2.3456: 2.3, 0.3456: 0.35} {
+		if r := iz.ocitanjeJa(st, models.Reading{MeasuredAt: kad, LevelCm: new(12), FlowM3s: &q}); *r.FlowM3s != want {
+			t.Errorf("mali protok %v → %v", q, *r.FlowM3s)
+		}
 	}
 	rucno := iz.ocitanjeJa(st, models.Reading{MeasuredAt: kad, LevelCm: new(118), Source: models.ReadingSourceManual,
 		Observer: "Izmišljeni Mjeritelj", Note: "procijenjeno s obale", VrstaBiljeske: models.BiljeskaProcjena})
