@@ -62,6 +62,19 @@ func TestSazetakBezKretanjaOdNeizmjerenog(t *testing.T) {
 	if g := izmjerena.kretanje(); g != "↑ raste 50 cm" {
 		t.Errorf("izmjerena: %q", g)
 	}
+	for _, s := range []struct {
+		kraj  float64
+		zelim string
+	}{{60, "↓ pada 40 cm"}, {102, "→ stagnacija"}, {98, "→ stagnacija"}, {97, "↓ pada 3 cm"}, {103, "↑ raste 3 cm"}} {
+		p := izmjerena
+		p.Dani = []*float64{pf(s.kraj)}
+		if g := p.kretanje(); g != s.zelim {
+			t.Errorf("kraj %v: %q, želim %q", s.kraj, g, s.zelim)
+		}
+	}
+	if g := (postajaSazetka{Sada: pf(100)}).kretanje(); g != "—" {
+		t.Errorf("bez prognoze: %q", g)
+	}
 	if g := bez.kretanje(); g != "—" {
 		t.Errorf("nije izmjereno: %q", g)
 	}

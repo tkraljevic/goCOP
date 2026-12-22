@@ -866,6 +866,14 @@ type nizProfila struct {
 	Bez []string `json:"bez,omitempty"`
 }
 
+// barJedan je niz natpisa po letvi, ili nil kad su svi prazni
+func barJedan(natpisi []string) []string {
+	if !slices.ContainsFunc(natpisi, func(s string) bool { return s != "" }) {
+		return nil
+	}
+	return natpisi
+}
+
 func nizZaOblacic(korisne []LetvaProfila, crte []ProfilCrta, xOf func(float64) float64) template.JS {
 	var n nizProfila
 	for _, c := range crte {
@@ -903,9 +911,7 @@ func nizZaOblacic(korisne []LetvaProfila, crte []ProfilCrta, xOf func(float64) f
 	if !slices.ContainsFunc(n.SadaKad, func(s string) bool { return s != "" }) {
 		n.SadaKad, n.Racun = nil, nil
 	}
-	if !slices.ContainsFunc(n.Bez, func(s string) bool { return s != "" }) {
-		n.Bez = nil
-	}
+	n.Bez = barJedan(n.Bez)
 	b, err := json.Marshal(n)
 	if err != nil {
 		return "null"

@@ -32,31 +32,36 @@ func (h *PrognozeHandler) sadaMjerenjem(ctx context.Context, postaje map[string]
 	if h.readings == nil {
 		return
 	}
-	od, do := izdano.Add(-SadaUnatrag), izdano.Add(30*time.Minute)
 	for i := range letve {
 		l := &letve[i]
 		racun, ima := l.Sada["vodostaj"]
 		st, imaSt := postaje[l.Letva]
-		if !ima || !imaSt || jeAkumulacija(st) {
-			continue
+		if ima && imaSt && !jeAkumulacija(st) {
+			h.sadaLetve(ctx, st, l, racun, izdano)
 		}
-		sva, p, err := h.ocitanjaISito(ctx, st, od, do)
-		if err != nil {
-			l.BezMjerenja = BezMjerenjaNeProvjereno
-			continue
-		}
-		uzima := slices.Clone(sva)
-		if p != nil {
-			uzima = bezAutomatskih(uzima, p.Izbaceno)
-		}
-		switch z := zadnjeSVodostajem(uzima); {
-		case z == nil:
-			l.BezMjerenja = h.razlogBezMjerenja(ctx, st, sva, do)
-		case p != nil && z.Source != models.ReadingSourceManual && p.UKvaru(z.MeasuredAt):
-			l.BezMjerenja = BezMjerenjaKvar
-		default:
-			l.uzmiMjerenje(*z, racun, izdano)
-		}
+	}
+}
+
+// sadaLetve upisuje u „sada” letve l zadnje mjerenje koje prognoza uzima,
+// ili razlog zašto ga nema (sadaMjerenjem); racun je broj lanca.
+func (h *PrognozeHandler) sadaLetve(ctx context.Context, st models.Station, l *PregledLetve, racun float64, izdano time.Time) {
+	od, do := izdano.Add(-SadaUnatrag), izdano.Add(30*time.Minute)
+	sva, p, err := h.ocitanjaISito(ctx, st, od, do)
+	if err != nil {
+		l.BezMjerenja = BezMjerenjaNeProvjereno
+		return
+	}
+	uzima := slices.Clone(sva)
+	if p != nil {
+		uzima = bezAutomatskih(uzima, p.Izbaceno)
+	}
+	switch z := zadnjeSVodostajem(uzima); {
+	case z == nil:
+		l.BezMjerenja = h.razlogBezMjerenja(ctx, st, sva, do)
+	case p != nil && z.Source != models.ReadingSourceManual && p.UKvaru(z.MeasuredAt):
+		l.BezMjerenja = BezMjerenjaKvar
+	default:
+		l.uzmiMjerenje(*z, racun, izdano)
 	}
 }
 

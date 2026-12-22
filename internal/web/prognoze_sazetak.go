@@ -75,17 +75,27 @@ func (p postajaSazetka) kraj() (float64, int, bool) {
 // kretanje je stupac Sažetka: koliko voda do zadnjeg dana prognoze raste ili
 // pada od sadašnjeg mjerenja; „—” kad prognoze ili mjerenja nema.
 func (p postajaSazetka) kretanje() string {
-	k, _, ok := p.kraj()
-	if !ok || p.Sada == nil || p.NijeIzmjereno {
+	d, ok := p.promjena()
+	if !ok {
 		return "—"
 	}
-	switch d := k - *p.Sada; {
+	switch {
 	case d >= 3:
 		return "↑ raste " + cmS(d) + " cm"
 	case d <= -3:
 		return "↓ pada " + cmS(-d) + " cm"
 	}
 	return "→ stagnacija"
+}
+
+// promjena je koliko se voda do zadnjeg dana prognoze promijeni od
+// sadašnjeg mjerenja; ne kad prognoze ili mjerenja nema (NijeIzmjereno).
+func (p postajaSazetka) promjena() (float64, bool) {
+	k, _, ok := p.kraj()
+	if !ok || p.Sada == nil || p.NijeIzmjereno {
+		return 0, false
+	}
+	return k - *p.Sada, true
 }
 
 // najniziNajvisi vraća najnižu i najvišu prognoziranu vrijednost i dan
@@ -245,11 +255,10 @@ func recenicaRijeke(voda string, postaje []postajaSazetka) string {
 	var najvecaPromjena float64
 	for i := range postaje {
 		p := &postaje[i]
-		k, _, ok := p.kraj()
-		if p.Sada == nil || p.NijeIzmjereno || !ok {
+		pr, ok := p.promjena()
+		if !ok {
 			continue
 		}
-		pr := k - *p.Sada
 		zbroj += pr
 		n++
 		if najveca == nil || math.Abs(pr) > math.Abs(najvecaPromjena) {
