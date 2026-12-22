@@ -115,17 +115,17 @@ func jednakoCekanje(a, b models.CekanjeRucnog) bool { return a.Od.Equal(b.Od) &&
 
 // Poslije ispada: ručno očitanje, pa preuzeta očitanja svaki sat s dvije
 // rupe dulje od šest sati, a dokaz ima samo druga. Jezero s ispravkom čeka
-// od kraja prve rupe, bara bez ispravka ne čeka. Čekanje traje i petnaest
-// dana poslije ispada,
-// i dok poslije ručnog nema preuzetog očitanja; tek s njim završi. Letva
-// koje nema ne čeka.
+// od kraja prve rupe, bara bez ispravka ne čeka. Čekanje traje dok
+// poslije ručnog nema preuzetog očitanja, a tek s njim završi, ili dok
+// zadnje ručno ne postane starije od deset dana. Letva koje nema ne čeka.
 func TestCekanjeNakonIspada(t *testing.T) {
 	o, kraj := novaOkolinaCekanja(t)
 	defer kraj()
 	pocetak := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	sat := func(h int) time.Time { return pocetak.Add(time.Duration(h) * time.Hour) }
+	rok := models.RokCekanjaRucnogDana * 24
 	var sati []time.Time
-	for h := 0; h <= 400; h++ {
+	for h := 0; h <= rok; h++ {
 		if (h > 20 && h < 30) || (h > 35 && h < 45) {
 			continue
 		}
@@ -140,20 +140,23 @@ func TestCekanjeNakonIspada(t *testing.T) {
 	o.dokaz(o.bara, sat(43), sat(35))
 	nakon := models.CekanjeRucnog{Od: sat(30), Stanje: models.NakonIspada}
 	o.ceka("dokaz za drugu rupu", sat(50), map[string]models.CekanjeRucnog{"jezero": nakon})
-	o.ceka("petnaest dana poslije", sat(400), map[string]models.CekanjeRucnog{"jezero": nakon})
+	o.ceka("sat prije roka", sat(rok+9), map[string]models.CekanjeRucnog{"jezero": nakon})
+	o.ceka("ručno starije od roka", sat(rok+10), map[string]models.CekanjeRucnog{})
 	if c, err := o.readings.CekanjeRucnog(o.ctx, "nema-je", sat(50)); err != nil || c.Ceka() {
 		t.Errorf("letva koje nema: %+v (%v)", c, err)
 	}
-	o.rucno(o.jezero, sat(400).Add(20*time.Minute), 270)
-	o.ceka("ručno bez preuzetog iza sebe", sat(401), map[string]models.CekanjeRucnog{"jezero": nakon})
-	o.preuzeto(o.jezero, -30, sat(401))
-	o.ceka("preuzeto poslije ručnog", sat(401), map[string]models.CekanjeRucnog{})
+	o.rucno(o.jezero, sat(rok).Add(20*time.Minute), 270)
+	o.ceka("ručno bez preuzetog iza sebe", sat(rok+1), map[string]models.CekanjeRucnog{"jezero": nakon})
+	o.preuzeto(o.jezero, -30, sat(rok+1))
+	o.ceka("preuzeto poslije ručnog", sat(rok+1), map[string]models.CekanjeRucnog{})
 }
 
 // Razlika prema uređaju (izmišljeni brojevi, bara bez ispravka, uređaj
 // 270): ručno 20 cm dalje čeka drugo ručno od sebe; ručno 200 cm dalje
 // čeka od sebe, a iduće takvo od prvog u nizu; nova manja razlika iza niza
 // čeka od prvog u nizu; ručno koje se slaže s uređajem čekanje završi.
+// Nova razlika ne čeka kad je ručno starije od deset dana, a razlika veća
+// od 150 cm čeka i tada.
 func TestCekanjeRazlike(t *testing.T) {
 	o, kraj := novaOkolinaCekanja(t)
 	defer kraj()
@@ -166,9 +169,12 @@ func TestCekanjeRazlike(t *testing.T) {
 	o.preuzeto(o.bara, 0, sati...)
 	o.rucno(o.bara, sat(24), 290)
 	o.ceka("nova razlika", sat(30), map[string]models.CekanjeRucnog{"bara": {Od: sat(24), Stanje: models.CekaDrugoRucno}})
+	rok := time.Duration(models.RokCekanjaRucnogDana) * 24 * time.Hour
+	o.ceka("nova razlika starija od roka", sat(24).Add(rok), map[string]models.CekanjeRucnog{})
 	o.rucno(o.bara, sat(48), 470)
 	velika := models.CekanjeRucnog{Od: sat(48), Stanje: models.RazlikaVecaOd150}
 	o.ceka("razlika veća od 150", sat(50), map[string]models.CekanjeRucnog{"bara": velika})
+	o.ceka("razlika veća od 150 starija od roka", sat(48).Add(2*rok), map[string]models.CekanjeRucnog{"bara": velika})
 	o.rucno(o.bara, sat(72), 470)
 	o.ceka("dvije velike razlike", sat(80), map[string]models.CekanjeRucnog{"bara": velika})
 	o.rucno(o.bara, sat(96), 290)

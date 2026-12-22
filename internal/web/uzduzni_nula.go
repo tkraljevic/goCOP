@@ -119,12 +119,7 @@ func medijanOd(niz map[int64]float64, od, do int64) (float64, bool) {
 	if len(v) == 0 {
 		return 0, false
 	}
-	sort.Float64s(v)
-	m := v[len(v)/2]
-	if len(v)%2 == 0 {
-		m = (v[len(v)/2-1] + m) / 2
-	}
-	return m, true
+	return medijan(v), true
 }
 
 // Prekid je zadnji dulji prekid mjerenja letve nakon kojega je letva

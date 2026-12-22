@@ -754,16 +754,17 @@ func TestDalekaUobicajenaVodaNeSpljostiVal(t *testing.T) {
 	}
 }
 
-// Mjesečni medijan traži barem tjedan dana mjerenja.
+// Mjesečni medijan traži barem tjedan dana mjerenja, po našim danima.
 func TestMedijanSati(t *testing.T) {
+	ponoc := time.Date(2026, 12, 1, 0, 0, 0, 0, models.Zagreb).Unix() / 3600
 	poSatu := map[int64]float64{}
-	for h := int64(0); h < 6*24; h++ {
+	for h := ponoc; h < ponoc+6*24; h++ {
 		poSatu[h] = 20
 	}
 	if _, ok := medijanSati(poSatu); ok {
 		t.Error("šest dana je premalo")
 	}
-	poSatu[6*24+1] = 100
+	poSatu[ponoc+6*24+1] = 100
 	if m, ok := medijanSati(poSatu); !ok || m != 20 {
 		t.Errorf("medijan %v %v", m, ok)
 	}
