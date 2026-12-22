@@ -37,7 +37,7 @@
       <span class="reg-card-sub" data-polje="kad">{{formatDate (localTime .Sada.Kad)}}</span>
       <span class="badge {{if le .Sada.Tocnost 1.0}}badge-area-admin{{else}}badge-unknown{{end}}" data-polje="tocnost">{{.Sada.TocnostLabel}}{{if gt .Sada.Tocnost 0.0}} cm{{end}}</span>
       <span class="reg-card-sub" data-polje="izvor">{{izvorLabel .Sada.Izvor}}</span>
-      <span data-polje="protok"{{if not (gt .ZadnjiProtok 0.0)}} hidden{{end}}>protok <strong>{{brojHRf .ZadnjiProtok 0}} m³/s</strong> <span class="reg-card-sub">iz krivulje</span>{{if .ZadnjiProtokIzvan}} <span class="izvan-krivulje">izvan raspona krivulje</span>{{end}}</span>
+      <span data-polje="protok"{{if not (gt .ZadnjiProtok 0.0)}} hidden{{end}}>protok <strong>{{brojProtoka .ZadnjiProtok}} m³/s</strong> <span class="reg-card-sub">iz krivulje</span>{{if .ZadnjiProtokIzvan}} <span class="izvan-krivulje">izvan raspona krivulje</span>{{end}}</span>
       <span data-polje="kote">{{range .Station.Kote (round .Sada.Vrijednost)}}<span>kota vode <strong>{{brojHRf .Kota 3}} m</strong> <span class="reg-card-sub">{{.Sustav}}</span></span> {{end}}</span>
     </div>
   </div>

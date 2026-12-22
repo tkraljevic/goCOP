@@ -3,6 +3,8 @@ package web
 import (
 	"strconv"
 	"strings"
+
+	"gocop/internal/models"
 )
 
 // Brojevi u sučelju pišu se hrvatski: točka razdvaja tisućice, zarez odvaja
@@ -149,6 +151,12 @@ func brojHR(n int) string { return grupiraj(strconv.Itoa(n)) }
 // ne vidi gdje raspon počinje a gdje se predznak nastavlja.
 func rasponHR(od, do float64, decimals int) string {
 	return brojHRf(od, decimals) + " do " + brojHRf(do, decimals)
+}
+
+// brojProtoka piše protok u m³/s hrvatski, zaokružen kao u alatima
+// (models.ZaokruziProtok): 1.235, 4,3, 0,08
+func brojProtoka(q float64) string {
+	return brojHRf(models.ZaokruziProtok(q), models.DecimaleProtoka(q))
 }
 
 func brojHRf(v float64, decimals int) string {
