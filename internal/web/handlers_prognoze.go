@@ -1481,13 +1481,7 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 		}
 		return kilometarIzOpisa(pritoka.Mouth)
 	}
-	vodostaj := func(l letvaToka) string {
-		ime, _ := imeIDrzava(l.naziv) // „Letenye (Mađarska)” → „Letenye”; država je u oblačiću letve
-		if l.bez != "" {
-			return ime + " " + brojHRf(l.sada, 0) + " cm, " + l.bez
-		}
-		return ime + " " + brojHRf(l.sada, 0) + " cm"
-	}
+	vodostaj := func(l letvaToka) string { return natpisNaUscu(l.naziv, l.sada, l.bez) }
 	out := map[string][]UsceUlaz{}
 	for ime := range poToku {
 		glavni, ima := poImenu[ime]
@@ -1528,6 +1522,17 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 		}
 	}
 	return out
+}
+
+// natpisNaUscu je vodostaj letve na oznaci ušća: „Ime 120 cm”, a kad broj
+// nije mjerenje, uz njega bez („nije izmjereno”). Država ide u oblačić
+// letve, pa „Letenye (Mađarska)” ostaje „Letenye”.
+func natpisNaUscu(naziv string, sada float64, bez string) string {
+	ime, _ := imeIDrzava(naziv)
+	if bez != "" {
+		return ime + " " + brojHRf(sada, 0) + " cm, " + bez
+	}
+	return ime + " " + brojHRf(sada, 0) + " cm"
 }
 
 // opisDnevnogCilja kaže iz čega dnevni model računa letvu koja nema satni
