@@ -74,11 +74,11 @@ func TestMaliProtokUIzvjescu(t *testing.T) {
 
 func TestMaliProtokNaKarticiLetve(t *testing.T) {
 	cm := func(v int) *int { return &v }
-	st := batinaSKotama()
-	st.ID = uuid.New()
-	st.Prep = models.Threshold{Cm: cm(300)}
-	st.Regular = models.Threshold{Cm: cm(500)}
-	q := []PragProtok{{Naziv: "Pripremno stanje", Cm: 300, Q: 0.35}, {Naziv: "Redovna obrana", Cm: 500, Q: 4.3}}
+	nula := 100.0
+	st := models.Station{ID: uuid.New(), Name: "X-letva", Code: "x-letva", ZeroDatum: &nula, ZeroDatumSystem: "HVRS71"}
+	st.Prep = models.Threshold{Cm: cm(310)}
+	st.Regular = models.Threshold{Cm: cm(520)}
+	q := []PragProtok{{Naziv: "Pripremno stanje", Cm: 310, Q: 0.35}, {Naziv: "Redovna obrana", Cm: 520, Q: 4.3}}
 	kote := sProtokom(pragoviUKotama(st), q)
 	html := iscrtaj(t, "station_detail.html", StationPageData{
 		CurrentUser: &models.User{FullName: "P"}, Permissions: &models.UserPermissions{IsGlobalAdmin: true},
