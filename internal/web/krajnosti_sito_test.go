@@ -203,3 +203,45 @@ func TestSitoKrajnostiArhiveBezSita(t *testing.T) {
 		t.Error("uz pokvarenu arhivu izbačeno")
 	}
 }
+
+// Pod ručnom oznakom kvara Srednja je u arhivi 70 sati javljala sve više
+// vodostaje, više od 50 kandidata koliko se iz arhive čita prvi put. Najviši
+// je 150 cm prije oznake: do njega se stiže tek kad se iz arhive pročita
+// više od prvih 50. Brojevi su izmišljeni.
+func TestKrajnostiIzArhiveViseOd50Izbacenih(t *testing.T) {
+	r := novaRijekaSKvarom(t)
+	ctx := context.Background()
+	id := r.postaje["srednja"].ID.String()
+	od, do := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 3, 6, 0, 0, 0, 0, time.UTC)
+	oznaka := time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)
+	vrh := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	arh := arhivaSrednje(t, od, do, func(kad time.Time) int {
+		switch {
+		case !kad.Before(oznaka) && kad.Before(oznaka.Add(70*time.Hour)):
+			return 200 + int(kad.Sub(oznaka)/time.Hour)
+		case kad.Equal(vrh):
+			return 150
+		}
+		return 120
+	})
+	r.satno("gornja", od, do, mirno(60))
+	r.ocitanja.PostaviJavnaIzArhive(func() *repository.ArhivaRepository { return arh }, map[string]string{"hv-javno": "hv-uzivo"})
+	if err := r.ocitanja.ZapamtiZaboravljeno(ctx, repository.ZaboravljenoRazdoblje{StationID: id,
+		Origin: "hv-javno", Od: od, Do: do}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, do_, razlog, oznacio, created_at, updated_at)
+		VALUES ('o1', 'srednja', ?, ?, 'plovak zapeo', 'Ana Anić', ?, ?)`, oznaka, oznaka.Add(71*time.Hour), oznaka, oznaka); err != nil {
+		t.Fatal(err)
+	}
+	rs := r.h.readings
+	rs.SetSitoKrajnosti(sitoKrajnosti(func() SitoOcitanja { return r.sito }))
+	rs.SetSitoArhive(sitoKrajnostiArhive(func() SitoOcitanja { return r.sito }))
+	k, n, _, _ := rs.KrajnostiBezKvara(ctx, id)
+	if len(k) == 0 || k[0].Kind != models.ExtremeMax || k[0].LevelCm != 150 || k[0].OnDate != "2026-03-01" {
+		t.Errorf("najviši: %+v", k)
+	}
+	if n < 70 {
+		t.Errorf("izostavljeno %d, želim bar 70 sati pod oznakom", n)
+	}
+}
