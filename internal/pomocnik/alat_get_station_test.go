@@ -154,7 +154,7 @@ func TestGetStationBezKrajnosti(t *testing.T) {
 // Protok od 10 m³/s naviše je cijeli broj, od 1 do 10 s jednom decimalom,
 // a ispod 1 s dvije, da mali vodotok ne pokaže 0. Brojke su izmišljene.
 func TestZaokruziProtok(t *testing.T) {
-	for q, ocekivano := range map[float64]float64{1234.5: 1235, 87.654: 88, 10.04: 10, 9.96: 10, 3.14159: 3.1, 1: 1, 0.996: 1, 0.354: 0.35, -0.456: -0.46, 0: 0} {
+	for q, ocekivano := range map[float64]float64{1234.5: 1235, 87.654: 88, 45.67: 46, 10.04: 10, 5.678: 5.7, 9.96: 10, 3.14159: 3.1, 1: 1, 0.996: 1, 0.354: 0.35, -0.456: -0.46, 0: 0} {
 		if z := zaokruziProtok(q); z != ocekivano {
 			t.Errorf("%v → %v, očekivano %v", q, z, ocekivano)
 		}
