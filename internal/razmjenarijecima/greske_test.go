@@ -36,3 +36,18 @@ func TestRecenicaGreske(t *testing.T) {
 		}
 	}
 }
+
+// Greška o stanju uparivanja ima rečenicu koja se smije pokazati i izvana,
+// i kad je omotana. Greška veze nosi adresu, pa je ovdje nema.
+func TestGreskaUparivanjaSamoStanje(t *testing.T) {
+	for _, g := range []error{peers.ErrUparivanjeUTijeku, peers.ErrUparivanjePrekinuto, peers.ErrNemaUparivanja, peers.ErrDrugiKod} {
+		if got, ok := GreskaUparivanja(fmt.Errorf("poziv 192.0.2.7: %w", g)); !ok || got == "" || got != Greska(g) {
+			t.Errorf("%v: %q, %v", g, got, ok)
+		}
+	}
+	for _, g := range []error{nil, errors.New("dial tcp 192.0.2.7:4711: connection refused"), peers.ErrNijeZahtjev} {
+		if got, ok := GreskaUparivanja(g); ok || got != "" {
+			t.Errorf("%v: %q, %v", g, got, ok)
+		}
+	}
+}
