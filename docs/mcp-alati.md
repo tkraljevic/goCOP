@@ -266,7 +266,10 @@ Stanje svih letvi sada, ili samo na jednoj vodi, u sektoru ili području.
   praga nedostaje ili za koliko je voda iznad njega.
 - **Pazi:** promjena je prema prethodnom očitanju, ne za 24 sata. Dosegnut
   prag nije proglašena obrana. Letve s kvarom mjernog uređaja ili starim
-  mjerenjem ne ulaze u poredak, nego stoje zasebno, s razlogom.
+  mjerenjem ne ulaze u poredak, nego stoje zasebno, s razlogom. Uz letvu
+  čiji je mjerni uređaj u kvaru, treba ga ispraviti na terenu ili čeka
+  ručno očitanje stoji ista rečenica kao znak na stranici Očitanja. Letva
+  koja javlja samo protok ima protok umjesto vodostaja.
 - **Primjer:** „Kakvo je stanje na Dravi?” ili „Koje su letve najbliže
   redovnoj obrani?”
 
