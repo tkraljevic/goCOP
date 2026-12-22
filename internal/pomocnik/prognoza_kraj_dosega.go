@@ -62,6 +62,7 @@ func danISat(t time.Time) string {
 type PragoviPrognozeJa struct {
 	BandHighCm     *int       `json:"highest_band_high_cm"`
 	At             *time.Time `json:"at,omitempty"`
+	AtNote         string     `json:"at_note,omitempty"`
 	Reached        string     `json:"reached,omitempty"`
 	ReachedCm      *int       `json:"reached_cm,omitempty"`
 	AboveReachedCm *int       `json:"above_reached_cm,omitempty"`
@@ -73,6 +74,14 @@ type PragoviPrognozeJa struct {
 
 // pragoviBezPrognoze: zaslon nema nijedne vrijednosti
 const pragoviBezPrognoze = "Naša prognoza nema vrijednosti, pa se s pragovima ne uspoređuje."
+
+// Rečenice uz sat najviše gornje granice pojasa, koji često nije ni među
+// terminima zaslona ni među danima u 7 h
+const (
+	pragoviZadnjiSat = "To je zadnji sat prognoze. Pojas nesigurnosti s vremenom raste, pa mu je gornja granica " +
+		"najviša na kraju dosega; to nije vrh vala."
+	pragoviSatVrha = "To je sat vrha vala (peak)."
+)
 
 // pragoviPrognoze uspoređuje najvišu gornju granicu pojasa na zaslonu s
 // pragovima letve, istim pravilom kao vs_thresholds u get_station
@@ -89,8 +98,21 @@ func (p prognozaLetve) pragoviPrognoze() PragoviPrognozeJa {
 	cm := int(math.Round(gore))
 	at := p.izd.Izdano.Add(time.Duration(sat) * time.Hour).In(models.Zagreb)
 	s := pragoviSada(*p.st, &cm)
-	return PragoviPrognozeJa{BandHighCm: &cm, At: &at, Reached: s.Reached, ReachedCm: s.ReachedCm,
+	return PragoviPrognozeJa{BandHighCm: &cm, At: &at, AtNote: p.biljeskaSata(sat), Reached: s.Reached, ReachedCm: s.ReachedCm,
 		AboveReachedCm: s.AboveReachedCm, Next: s.Next, NextCm: s.NextCm, ToNextCm: s.ToNextCm, Note: s.Note}
+}
+
+// biljeskaSata je rečenica uz sat najviše gornje granice pojasa: zadnji sat
+// prognoze ili sat vrha vala, samo kad vrh postoji (vrh). Voda koja pada od
+// sada i val niži od sadašnjeg vodostaja vrha nemaju.
+func (p prognozaLetve) biljeskaSata(sat int) string {
+	if _, zadnji := najvisiSat(p.izd.Zaslon); sat == zadnji {
+		return pragoviZadnjiSat
+	}
+	if v := p.vrh(); v != nil && v.Hours == sat {
+		return pragoviSatVrha
+	}
+	return ""
 }
 
 // ProglasenaObranaJa je proglašeni stadij obrane na dionicama letve sada,

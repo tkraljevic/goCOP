@@ -86,10 +86,10 @@ func srednjiProtokJa(s models.SrednjiProtok, mjesec int, sada *float64, ovajMjes
 	m := s.Mjesecni[mjesec-1]
 	out := &SrednjiProtokJa{Month: mjeseciHR[mjesec-1].nom, MonthYearCount: m.Godina, YearCount: s.Godisnji.Godina}
 	if m.Ima() {
-		out.MonthM3s, out.MonthYears = new(zaokruziProtok(m.Srednjak)), godineHR(m)
+		out.MonthM3s, out.MonthYears = new(models.ZaokruziProtok(m.Srednjak)), godineHR(m)
 	}
 	if s.Godisnji.Ima() {
-		out.YearM3s, out.YearYears = new(zaokruziProtok(s.Godisnji.Srednjak)), godineHR(s.Godisnji)
+		out.YearM3s, out.YearYears = new(models.ZaokruziProtok(s.Godisnji.Srednjak)), godineHR(s.Godisnji)
 	}
 	out.Text = recenicaSrednjeg(mjeseciHR[mjesec-1], out, m, sada, ovajMjesec)
 	out.YearText = recenicaGodisnjeg(s.Godisnji)
@@ -128,8 +128,8 @@ func recenicaSrednjeg(mj mjesecHR, o *SrednjiProtokJa, m models.SrednjakGodina, 
 	return fmt.Sprintf("Sadašnji protok je %s m³/s, %s, %s.", protokHR(*sada), usporedba, iznos)
 }
 
-// protokHR piše protok zaokružen kao polje (zaokruziProtok)
-func protokHR(q float64) string { return hrBroj(zaokruziProtok(q)) }
+// protokHR piše protok zaokružen kao polje (models.ZaokruziProtok)
+func protokHR(q float64) string { return hrBroj(models.ZaokruziProtok(q)) }
 
 // godineHR: „2001.–2024.”, ili jedna godina
 func godineHR(s models.SrednjakGodina) string {
