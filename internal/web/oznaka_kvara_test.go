@@ -224,7 +224,7 @@ func TestObrazacOznakeKvara(t *testing.T) {
 	p, uPrognozi, _ := postavaOznake(t, k)
 	stranica := kaoKorisnik(p.mux, http.MethodGet, "/readings/station/"+uPrognozi.ID.String(), nil, true).Body.String()
 	if !strings.Contains(stranica, "data-obrazac-kvara") || !strings.Contains(stranica, `value="2026-12-15T15:00"`) || !strings.Contains(stranica, ">Spremi oznaku</button>") ||
-		!strings.Contains(stranica, "data-kvar-mjerila") {
+		!strings.Contains(stranica, "data-kvar-mjerila") || !strings.Contains(stranica, `name="do"`) || !strings.Contains(stranica, "Ostavi prazno ako kvar još traje.") {
 		t.Error("obrazac uz automatski kvar")
 	}
 	if strings.Contains(kaoKorisnik(p.mux, http.MethodGet, "/readings/station/"+uPrognozi.ID.String(), nil, false).Body.String(), "data-obrazac-kvara") {
@@ -668,5 +668,73 @@ func TestRedakOznakeUJednomSatu(t *testing.T) {
 	}
 	if strings.Count(s, ">Samo ") != 1 || strings.Contains(s, "Od "+satOznake(jedanSat.Od)+" do") {
 		t.Error("„Samo” nije točno uz oznaku zatvorenu u satu u kojem počinje")
+	}
+}
+
+// Uz „Do kada” oznaka nastaje zatvorena, na puni sat, i smije stati između
+// starih oznaka i prije otvorene, ali ne smije dirati nijednu. Kraj prije
+// početka, u budućnosti ili nečitljiv odbija se porukom što upisati.
+func TestOznakaSKrajem(t *testing.T) {
+	p, uPrognozi, repo := postavaOznake(t, &kvaroviSPamcenjem{})
+	put := "/readings/station/" + uPrognozi.ID.String() + "/kvar-uredjaja"
+	sat := time.Now().Truncate(time.Hour)
+	polje := func(t time.Time) string { return t.In(models.Zagreb).Format(oblikSata) }
+	posalji := func(od, do time.Time) (string, string) {
+		t.Helper()
+		return poruka(t, kaoKorisnik(p.mux, http.MethodPost, put, url.Values{"od": {polje(od)}, "do": {polje(do)}}, true))
+	}
+	od, do := sat.Add(-10*time.Hour), sat.Add(-8*time.Hour)
+	if v, tekst := posalji(od, do.Add(20*time.Minute)); v != "success" || tekst != "Mjerni uređaj je označen kao pokvaren od "+
+		satOznake(od)+" do "+satOznake(do)+". Prognoza od sljedećeg izdanja ne uzima njegova očitanja iz tog vremena." {
+		t.Fatalf("zatvorena oznaka: %s %s", v, tekst)
+	}
+	oznake, err := repo.ZaLetvu(context.Background(), uPrognozi.Code)
+	if err != nil || len(oznake) != 1 || oznake[0].Do == nil || !oznake[0].Do.Equal(do) || oznake[0].Oznacio != "Ana Anić" || oznake[0].Zatvorio != "" {
+		t.Fatalf("upisano %+v %v", oznake, err)
+	}
+	jedan := sat.Add(-30 * time.Hour)
+	if v, tekst := posalji(jedan, jedan); v != "success" || tekst != "Mjerni uređaj je označen kao pokvaren samo "+satOznake(jedan)+
+		". Prognoza od sljedećeg izdanja ne uzima njegovo očitanje iz tog sata." {
+		t.Errorf("oznaka jednog sata: %s %s", v, tekst)
+	}
+	// između dviju starih oznaka: pravilo otvorene oznake to bi odbilo
+	if v, tekst := posalji(sat.Add(-20*time.Hour), sat.Add(-15*time.Hour)); v != "success" {
+		t.Errorf("između starih oznaka: %s %s", v, tekst)
+	}
+	otvorena := models.KvarUredjaja{Letva: uPrognozi.Code, Od: sat.Add(-3 * time.Hour)}
+	if err := repo.Oznaci(context.Background(), &otvorena, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if v, tekst := posalji(sat.Add(-6*time.Hour), sat.Add(-4*time.Hour)); v != "success" {
+		t.Errorf("prije otvorene oznake: %s %s", v, tekst)
+	}
+	stranica := kaoKorisnik(p.mux, http.MethodGet, "/readings/station/"+uPrognozi.ID.String(), nil, true).Body.String()
+	if !strings.Contains(stranica, ">Od "+satOznake(od)+" do "+satOznake(do)+". Označio Ana Anić.") || !strings.Contains(stranica, ">Samo "+satOznake(jedan)+".") {
+		t.Error("zatvorene oznake nisu u popisu")
+	}
+	preklapanje := ". Upiši vrijeme koje se s tim ne preklapa."
+	for _, s := range []struct {
+		ime    string
+		od, do time.Time
+		greska string
+	}{
+		{"u zatvorenu", sat.Add(-12 * time.Hour), od, "Kvar nije označen: uređaj je već označen kao pokvaren od " + satOznake(od) + " do " + satOznake(do) + preklapanje},
+		{"od sata zatvaranja", do, do.Add(time.Hour), "već označen kao pokvaren od " + satOznake(od)},
+		{"preko jednog sata", jedan.Add(-time.Hour), jedan.Add(time.Hour), "već označen kao pokvaren samo " + satOznake(jedan) + preklapanje},
+		{"u otvorenu", sat.Add(-4 * time.Hour), sat.Add(-2 * time.Hour), "od " + satOznake(otvorena.Od) + ", i oznaka još traje" + preklapanje},
+		{"kraj prije početka", sat.Add(-40 * time.Hour), sat.Add(-41 * time.Hour), "Kvar nije označen: „Do kada” (" + satOznake(sat.Add(-41*time.Hour)) +
+			") je prije „Od kada” (" + satOznake(sat.Add(-40*time.Hour)) + "). Upiši kraj koji nije prije početka."},
+		{"kraj u budućnosti", sat.Add(-40 * time.Hour), sat.Add(2 * time.Hour), "„Do kada” je u budućnosti. Upiši sat do sada"},
+	} {
+		if v, tekst := posalji(s.od, s.do); v != "error" || !strings.Contains(tekst, s.greska) {
+			t.Errorf("%s: %s %s", s.ime, v, tekst)
+		}
+	}
+	if v, tekst := poruka(t, kaoKorisnik(p.mux, http.MethodPost, put, url.Values{"od": {polje(sat.Add(-40 * time.Hour))}, "do": {"sutra"}}, true)); v != "error" ||
+		!strings.Contains(tekst, "„Do kada” se ne da pročitati") {
+		t.Errorf("nečitljiv kraj: %s %s", v, tekst)
+	}
+	if n, err := repo.ZaLetvu(context.Background(), uPrognozi.Code); err != nil || len(n) != 5 {
+		t.Errorf("oznaka %d (%v), želim pet", len(n), err)
 	}
 }

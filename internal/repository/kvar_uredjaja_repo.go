@@ -43,10 +43,10 @@ func NewKvarUredjajaRepository(db *sql.DB, rec *ledger.Recorder) *KvarUredjajaRe
 	return &KvarUredjajaRepository{db: db, rec: rec}
 }
 
-// Oznaci upisuje novu oznaku kvara s verzijom u knjizi. Letva čiji je
-// uređaj već označen kao pokvaren ne dobiva drugu oznaku.
+// Oznaci upisuje novu oznaku kvara s verzijom u knjizi. Oznaka s krajem
+// (Do) nastaje zatvorena, za kvar koji je već prošao. Letva čiji je uređaj
+// već označen kao pokvaren ne dobiva drugu otvorenu oznaku.
 func (r *KvarUredjajaRepository) Oznaci(ctx context.Context, k *models.KvarUredjaja, sada time.Time) error {
-	k.Do = nil
 	if err := k.Provjeri(sada); err != nil {
 		return err
 	}
@@ -55,15 +55,27 @@ func (r *KvarUredjajaRepository) Oznaci(ctx context.Context, k *models.KvarUredj
 	}
 	k.CreatedAt, k.UpdatedAt = sada.UTC(), sada.UTC()
 	return r.uTransakciji(ctx, func(tx *sql.Tx) error {
-		var vec int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM kvarovi_uredjaja WHERE letva = ? AND do_ IS NULL`, k.Letva).Scan(&vec); err != nil {
-			return fmt.Errorf("oznaka kvara: %w", err)
-		}
-		if vec > 0 {
-			return models.ErrKvarVecOznacen
+		if err := smijeOtvoriti(ctx, tx, k); err != nil {
+			return err
 		}
 		return r.upisi(ctx, tx, k)
 	})
+}
+
+// smijeOtvoriti javlja ErrKvarVecOznacen kad bi oznaka k bila druga
+// otvorena oznaka letve. Zatvorena oznaka uvijek smije.
+func smijeOtvoriti(ctx context.Context, tx *sql.Tx, k *models.KvarUredjaja) error {
+	if !k.Aktivan() {
+		return nil
+	}
+	var vec int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM kvarovi_uredjaja WHERE letva = ? AND do_ IS NULL`, k.Letva).Scan(&vec); err != nil {
+		return fmt.Errorf("oznaka kvara: %w", err)
+	}
+	if vec > 0 {
+		return models.ErrKvarVecOznacen
+	}
+	return nil
 }
 
 // Zatvori upisuje da je uređaj opet proradio u trenutku kad. Kraj dobivaju
