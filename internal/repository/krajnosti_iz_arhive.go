@@ -155,7 +155,15 @@ func poredakCm(a, b int, silazno bool) int {
 // zaboravljenom razdoblju, pa se ni bez toga ne pamte dulje.
 const VrijediKrajnostiArhive = time.Hour
 
-// krajnostiArhive su krajnosti letve iz zaboravljenih razdoblja arhive
+// DubinaKrajnostiArhive je koliko se najviših i najnižih vodostaja iz
+// arhive čita i pamti, koliko god ih tko traži: zapamćeno tada vrijedi i
+// za krajnosti bez sita (jedan kandidat) i za prvo očitanje, a sito
+// (service.KandidataKrajnosti) nikad ne dobije manje kandidata nego iz baze.
+const DubinaKrajnostiArhive = 50
+
+// krajnostiArhive su krajnosti letve iz zaboravljenih razdoblja arhive:
+// sirovi rezultat upita, bez presude sita, jer ručna oznaka kvara mora
+// djelovati odmah
 type krajnostiArhive struct {
 	najvisa, najniza []KandidatKrajnosti
 	izvan            int
@@ -207,9 +215,10 @@ func (r *ReadingRepository) krajnostiIzArhive(ctx context.Context, stationID, le
 		return krajnostiArhive{}, ErrArhivaZaboravljenih
 	}
 	arh := r.javna.arhiva()
-	kljuc := kljucKrajnosti(arh, razdoblja, letva, od, do, n)
+	d := max(n, DubinaKrajnostiArhive)
+	kljuc := kljucKrajnosti(arh, razdoblja, letva, od, do, d)
 	if k, ima := r.javna.krajnosti.uzmi(stationID, kljuc); ima {
-		return k, nil
+		return k.prvih(n), nil
 	}
 	var out krajnostiArhive
 	for origin, rz := range razdobljaPoIzvoru(razdoblja) {
@@ -217,14 +226,21 @@ func (r *ReadingRepository) krajnostiIzArhive(ctx context.Context, stationID, le
 		if izvor == "" {
 			continue
 		}
-		k, err := arh.KrajnostiJavnih(ctx, letva, izvor, rz, od, do, n)
+		k, err := arh.KrajnostiJavnih(ctx, letva, izvor, rz, od, do, d)
 		if err != nil {
 			return krajnostiArhive{}, err
 		}
-		out.dodaj(k, origin, n)
+		out.dodaj(k, origin, d)
 	}
 	r.javna.krajnosti.spremi(stationID, kljuc, out)
-	return out, nil
+	return out.prvih(n), nil
+}
+
+// prvih su krajnosti s do n kandidata svake strane
+func (k krajnostiArhive) prvih(n int) krajnostiArhive {
+	k.najvisa = slices.Clone(k.najvisa[:min(n, len(k.najvisa))])
+	k.najniza = slices.Clone(k.najniza[:min(n, len(k.najniza))])
+	return k
 }
 
 // dodaj dodaje krajnosti jednog izvora

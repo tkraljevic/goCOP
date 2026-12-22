@@ -161,6 +161,11 @@ func TestKrajnostiIzArhiveKrozSito(t *testing.T) {
 	if k, _, _, _ := rs.KrajnostiBezKvara(ctx, id); len(k) == 0 || k[0].LevelCm != 1400 {
 		t.Fatalf("bez sita: %+v, proba ne pokazuje kvar iz arhive", k)
 	}
+	// kartica Prognoze traži jednog kandidata; zapamćeno iz arhive ipak
+	// mora dati situ sve
+	if k := rs.Krajnosti(ctx, id); len(k) == 0 || k[0].LevelCm != 1400 {
+		t.Fatalf("kartica: %+v", k)
+	}
 	rs.SetSitoKrajnosti(sitoKrajnosti(func() SitoOcitanja { return r.sito }))
 	rs.SetSitoArhive(sitoKrajnostiArhive(func() SitoOcitanja { return r.sito }))
 	k, n, _, _ := rs.KrajnostiBezKvara(ctx, id)
@@ -169,5 +174,17 @@ func TestKrajnostiIzArhiveKrozSito(t *testing.T) {
 	}
 	if n < 21 {
 		t.Errorf("izostavljeno %d, želim bar 12 sati kvara i 9 pod oznakom", n)
+	}
+	// Ručna oznaka na satu zapamćene krajnosti djeluje odmah: zapamćeni su
+	// samo vodostaji iz arhive, a sito se pita svaki put.
+	if len(k) == 0 || k[0].OnDate != "2026-03-01" {
+		t.Fatalf("najviši prije oznake: %+v", k)
+	}
+	if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, do_, razlog, oznacio, created_at, updated_at)
+		VALUES ('o2', 'srednja', ?, ?, 'mulj', 'Ana Anić', ?, ?)`, od, ispad, ispad, ispad); err != nil {
+		t.Fatal(err)
+	}
+	if k, n2, _, _ := rs.KrajnostiBezKvara(ctx, id); len(k) != 2 || k[0].LevelCm != 120 || k[0].OnDate != "2026-03-02" || n2 < n+24 {
+		t.Errorf("nakon oznake 1. 3.: %+v, izostavljeno %d", k, n2)
 	}
 }

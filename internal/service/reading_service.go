@@ -179,21 +179,47 @@ func (s *ReadingService) Krajnosti(ctx context.Context, stationID string) []mode
 
 // KrajnostiBezKvara vraća najviše i najniže operativno očitanje letve koje
 // je mjerenje, koliko je očitanja pritom izostavljeno kao kvar i koliko jer
-// čekaju ručno očitanje (models.CekanjeRucnog). Najmanje
-// znači da je sito izbacilo sve kandidate jedne strane, pa je broj samo
-// donja granica. Izostavlja
-// očitanja izvan općeg raspona i automatska očitanja koja prognoza ne uzima
-// kao mjerenje. Do 5. 12. 2026. Vladislavci su kao najniži pokazivali
-// vrijednost uređaja u kvaru. Kad sito izbaci sve kandidate jedne strane,
-// ta krajnost izostaje: bolje ništa nego kvar prikazan kao voda.
+// čekaju ručno očitanje (models.CekanjeRucnog). Izostavlja očitanja izvan
+// općeg raspona i automatska očitanja koja prognoza ne uzima kao mjerenje.
+// Do 5. 12. 2026. Vladislavci su kao najniži pokazivali vrijednost uređaja
+// u kvaru. Kad sito izbaci sve pročitane kandidate jedne strane, čita ih
+// još (NajviseKandidataKrajnosti). Najmanje znači da je sito izbacilo i
+// najviše pročitanih, pa ta krajnost izostaje, a broj je samo donja
+// granica: bolje ništa nego kvar prikazan kao voda.
 func (s *ReadingService) KrajnostiBezKvara(ctx context.Context, stationID string) (k []models.KrajnostIzNiza, kvar, cekaju int, najmanje bool) {
 	if s == nil || s.repo == nil {
 		return nil, 0, 0, false
 	}
 	n := s.kandidataKrajnosti()
-	kand := s.repo.KandidatiKrajnosti(ctx, stationID, n)
-	izbaceno := s.izbacenoKrajnosti(ctx, stationID, kand.Letva)
-	izbaceni := map[time.Time]bool{} // letva s malo očitanja ima isto očitanje na obje strane
+	var kand repository.KandidatiKrajnosti
+	var izbaceno func(repository.KandidatKrajnosti) bool
+	var izbaceni map[time.Time]bool // letva s malo očitanja ima isto očitanje na obje strane
+	for {
+		kand = s.repo.KandidatiKrajnosti(ctx, stationID, n)
+		if izbaceno == nil {
+			izbaceno = s.izbacenoKrajnosti(ctx, stationID, kand.Letva)
+		}
+		k, izbaceni, najmanje = nadjiKrajnosti(kand, n, izbaceno)
+		if !najmanje || n >= NajviseKandidataKrajnosti {
+			break
+		}
+		n *= 4 // sito je izbacilo sve pročitane kandidate jedne strane
+	}
+	cekaju = s.cekajuMedju(ctx, stationID, izbaceni)
+	return k, kand.IzvanRaspona + len(izbaceni) - cekaju, cekaju, najmanje
+}
+
+// NajviseKandidataKrajnosti je koliko kandidata jedne strane krajnosti
+// najviše čita kad sito izbaci sve pročitane: kandidati se čitaju
+// četverostruko dok sito ne pusti jednog, dok ih ne nestane ili do ove
+// granice.
+const NajviseKandidataKrajnosti = 3200
+
+// nadjiKrajnosti je prvi kandidat svake strane koji nije izbačen, izbačeni
+// kandidati i jesu li izbačeni svi od n pročitanih jedne strane
+func nadjiKrajnosti(kand repository.KandidatiKrajnosti, n int,
+	izbaceno func(repository.KandidatKrajnosti) bool) (k []models.KrajnostIzNiza, izbaceni map[time.Time]bool, najmanje bool) {
+	izbaceni = map[time.Time]bool{}
 	for _, niz := range [][]repository.KandidatKrajnosti{kand.Najvisa, kand.Najniza} {
 		c, nadjena := prvaBezKvara(niz, izbaceno, izbaceni)
 		if nadjena {
@@ -201,8 +227,7 @@ func (s *ReadingService) KrajnostiBezKvara(ctx context.Context, stationID string
 		}
 		najmanje = najmanje || sviKandidatiIzbaceni(nadjena, len(niz), n)
 	}
-	cekaju = s.cekajuMedju(ctx, stationID, izbaceni)
-	return k, kand.IzvanRaspona + len(izbaceni) - cekaju, cekaju, najmanje
+	return k, izbaceni, najmanje
 }
 
 // cekajuMedju je koliko izbačenih očitanja letve čeka ručno očitanje: ona
