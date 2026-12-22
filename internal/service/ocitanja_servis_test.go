@@ -952,3 +952,39 @@ func TestCekanjaRucnogPoLetvi(t *testing.T) {
 		t.Errorf("bez baze: %+v", c)
 	}
 }
+
+// Kandidat iz arhive ide kroz sito arhive, koje očitanja oko sebe čita
+// kroz popis letve; kandidat iz baze ide kroz obično sito. Bez sita arhive
+// i kandidat iz arhive ide kroz obično sito.
+func TestSitoArhiveZaKandidateIzArhive(t *testing.T) {
+	o := novaOkolinaCitanja(t)
+	ctx := context.Background()
+	id := o.primjerovo.ID.String()
+	kad := time.Date(2026, 2, 1, 6, 0, 0, 0, time.UTC)
+	o.upisi(t, models.Reading{StationID: id, MeasuredAt: kad, LevelCm: cmP(120), Source: models.ReadingSourceImport})
+	var bez *ReadingService
+	bez.SetSitoArhive(nil)
+	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) bool {
+		return func(time.Time) bool { return false }
+	})
+	if f := o.rs.izbacenoKrajnosti(ctx, id, "primjerovo"); f(repository.KandidatKrajnosti{IzArhive: true}) {
+		t.Error("bez sita arhive kandidat iz arhive izbačen")
+	}
+	procitano := -1
+	o.rs.SetSitoArhive(func(_ context.Context, _ string, citaj func(od, do time.Time) ([]models.Reading, error)) func(time.Time) bool {
+		return func(k time.Time) bool {
+			rs, err := citaj(k.Add(-time.Hour), k.Add(time.Hour))
+			if err == nil {
+				procitano = len(rs)
+			}
+			return true
+		}
+	})
+	f := o.rs.izbacenoKrajnosti(ctx, id, "primjerovo")
+	if !f(repository.KandidatKrajnosti{IzArhive: true, Kad: kad}) || procitano != 1 {
+		t.Errorf("kandidat iz arhive: pročitano %d", procitano)
+	}
+	if f(repository.KandidatKrajnosti{Kad: kad}) {
+		t.Error("kandidat iz baze prošao kroz sito arhive")
+	}
+}

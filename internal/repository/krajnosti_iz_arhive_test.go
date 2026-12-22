@@ -221,3 +221,29 @@ func TestKrajnostiIzArhivePamte(t *testing.T) {
 		t.Errorf("uz produženo razdoblje najviši %d, želim 205", v)
 	}
 }
+
+// Krajnosti dviju skupina razdoblja spajaju se kao jedan upit: od krajnjeg
+// prema sredini, uz jednake vrijednosti prvo raniji, a prvi trenutak je
+// raniji od dvaju (nula znači da ga nema).
+func TestSpojiKrajnostiSkupina(t *testing.T) {
+	a := KrajnostiJavnih{Najvisa: []TrenutakVodostaja{{Kad: satJavni(2, 0), Cm: 150}}, Najniza: []TrenutakVodostaja{{Kad: satJavni(2, 0), Cm: 150}},
+		IzvanRaspona: 1, Prvi: satJavni(2, 0)}
+	b := KrajnostiJavnih{Najvisa: []TrenutakVodostaja{{Kad: satJavni(1, 0), Cm: 150}, {Kad: satJavni(1, 1), Cm: 200}},
+		Najniza: []TrenutakVodostaja{{Kad: satJavni(1, 0), Cm: 150}, {Kad: satJavni(1, 1), Cm: 100}}, IzvanRaspona: 2}
+	k := spojiJavne(a, b, 2)
+	if len(k.Najvisa) != 2 || k.Najvisa[0].Cm != 200 || !k.Najvisa[1].Kad.Equal(satJavni(1, 0)) {
+		t.Errorf("najviši %+v", k.Najvisa)
+	}
+	if len(k.Najniza) != 2 || k.Najniza[0].Cm != 100 || !k.Najniza[1].Kad.Equal(satJavni(1, 0)) {
+		t.Errorf("najniži %+v", k.Najniza)
+	}
+	if k.IzvanRaspona != 3 || !k.Prvi.Equal(satJavni(2, 0)) {
+		t.Errorf("izvan %d, prvi %v", k.IzvanRaspona, k.Prvi)
+	}
+	if p := spojiJavne(KrajnostiJavnih{}, a, 2).Prvi; !p.Equal(satJavni(2, 0)) {
+		t.Errorf("prvi uz praznu skupinu %v", p)
+	}
+	if p := spojiJavne(a, KrajnostiJavnih{Prvi: satJavni(1, 0)}, 2).Prvi; !p.Equal(satJavni(1, 0)) {
+		t.Errorf("raniji prvi %v", p)
+	}
+}

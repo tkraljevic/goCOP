@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -186,5 +187,19 @@ func TestKrajnostiIzArhiveKrozSito(t *testing.T) {
 	}
 	if k, n2, _, _ := rs.KrajnostiBezKvara(ctx, id); len(k) != 2 || k[0].LevelCm != 120 || k[0].OnDate != "2026-03-02" || n2 < n+24 {
 		t.Errorf("nakon oznake 1. 3.: %+v, izostavljeno %d", k, n2)
+	}
+}
+
+// Bez sita koje prosijava zadana očitanja i kad se očitanja ne daju
+// pročitati, sito arhive ne izbacuje ništa.
+func TestSitoKrajnostiArhiveBezSita(t *testing.T) {
+	citaj := func(od, do time.Time) ([]models.Reading, error) { return nil, nil }
+	if sitoKrajnostiArhive(func() SitoOcitanja { return nil })(context.Background(), "letva", citaj)(time.Now()) {
+		t.Error("bez sita izbačeno")
+	}
+	r := novaRijekaSKvarom(t)
+	pokvareno := func(od, do time.Time) ([]models.Reading, error) { return nil, errors.New("arhiva se ne da pročitati") }
+	if sitoKrajnostiArhive(func() SitoOcitanja { return r.sito })(context.Background(), "srednja", pokvareno)(time.Now()) {
+		t.Error("uz pokvarenu arhivu izbačeno")
 	}
 }
