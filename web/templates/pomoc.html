@@ -631,7 +631,8 @@
     <p><strong>E-pošta.</strong> Isto upozorenje stiže i e-poštom, jednom na dan dok mjesta bude
       malo. Primaju ga osobe koje su na tom računalu spremile lozinku sandučića (Profil › Lozinka
       e-pošte), svaka sa svoje adrese na svoju.</p>
-    <p>Na zaslonu se upozorenje ne pokazuje. Koliko je mjesta ostalo, administrator vidi u
+    <p>Na zaslonu upozorenje stoji na vrhu kartice <em>Sustav</em> na Naslovnoj globalnog
+      administratora, istim riječima kao u e-pošti. Koliko je mjesta ostalo, administrator vidi i u
       Administraciji, na Potrošnji resursa pod <em>Prostor na disku</em>.</p>
     <p><strong>Premještanje na veći disk.</strong> Arhivu, izvorne datoteke i pakete administrator
       premješta na veći disk ovim redom:</p>
@@ -1424,11 +1425,16 @@
     <p>Izbor ostaje uz vodostaj i kad očitanje uđe u arhivu. Tada se vidi kao značka uz vrijednost
       na kartici <strong>Historijat</strong>.</p>
     <p>Procjena, voda preko letve, letva na suhom i nepouzdano očitanje vide se uz očitanje, ali
-      program s njima ne računa: ne ispravljaju mjerni uređaj i ne ulaze u prognozu ni u arhivu. Isto
-      vrijedi za očitanje označeno kao sumnjivo ili preračunato. Obična napomena, maksimum, minimum i
-      događaj ispravljaju uređaj kao i dosad.</p>
+      ne ispravljaju mjerni uređaj i ne ulaze u prognozu ni u arhivu. Isto vrijedi za očitanje
+      označeno kao sumnjivo ili preračunato. Obična napomena, maksimum, minimum i događaj ispravljaju
+      uređaj kao i dosad.</p>
+    <p>Voda preko letve ipak se broji za stadij obrane: prava voda je najmanje toliko visoka. Prema
+      takvom ručnom očitanju letva može prijeći prag obrane,
+      a u Događanjima stoji kao očitanje iznad praga i na letvi kao zadnji vodostaj. To ne vrijedi
+      kad je očitanje označeno kao sumnjivo ili preračunato. S procjenom, letvom na suhom i
+      nepouzdanim očitanjem program ne računa ni za stadij.</p>
     <p>Oznaka maksimuma ili minimuma zasad ne mijenja zabilježeni najviši i najniži vodostaj letve. On
-      se računa iz arhive i iz očitanja s kojima program računa, pa procjena, voda preko letve, letva na
+      se računa iz arhive i iz očitanja koja ulaze u prognozu, pa procjena, voda preko letve, letva na
       suhom i nepouzdano očitanje u njega ne ulaze.</p>
     <p>Kad u napomenu upišeš npr. „maksimum” ili „minimum”, program sam predloži vrstu.</p>
     <p>Uz to obrazac ima još ova polja:</p>
@@ -1436,7 +1442,7 @@
       <li><strong>Napomena uz vodostaj</strong> — slobodan tekst, npr. „letva oštećena, procjena”.</li>
       <li><strong>Vrijeme očitanja</strong> — ako ga ne diraš, vrijedi trenutak kad pritisneš
         <em>Spremi očitanje</em>.</li>
-      <li><strong>Način</strong> — <em>ručno</em> kad je letvu očitao čovjek, ti ili onaj tko ti je vrijednost
+      <li><strong>Način</strong> — <em>ručno</em> kad je letvu očitao mjeritelj ili vodočuvar, ti ili onaj tko ti je vrijednost
         javio, <em>automatski</em> kad prepisuješ vrijednost mjernog uređaja. Samo ručno očitanje
         služi za <a href="#ocitanja-rucno">ispravak mjernog uređaja</a>.</li>
       <li><strong>Očitao</strong> — tko je letvu očitao. Prazno znači ti. Ime upiši kad upisuješ
@@ -5557,11 +5563,20 @@
       automatska razmjena počinje oko 30 sekundi nakon pokretanja. Kartica <em>Sustav</em> na
       Naslovnoj globalnog administratora pokazuje koliko je računala usklađeno i kad je bila
       zadnja razmjena. Po računalima je to pod <a href="#sync">Stanje razmjene</a>.</p>
-    <p>Oznaka <em>javlja se kroz tunel</em> znači da se udaljeno računalo uspješno povezuje prema tebi, iako
-      ga ne možeš izravno nazvati. To nije kvar.</p>
-    <p>Stupac <em>Usklađenost</em> kaže šalje li se drugom računalu još verzija ili ovo računalo od
-      njega još prima. Tada piše <em>šalje se još</em> ili <em>prima se još</em>.
-      <em>Usklađeno</em> znači da prema zadnjoj razmjeni obje strane imaju isto.</p>
+    <p>Udaljeno računalo koje se samo javlja prema tebi kroz tunel, iako ga ne možeš izravno nazvati,
+      u stupcu <em>Stanje</em> stoji kao <em>na mreži</em> dok razmjena s njim uspijeva. Ispod može
+      pisati koliko ga puta zaredom ovo računalo nije uspjelo nazvati, a uz zadnju razmjenu može
+      stajati greška. To nije kvar: takvo računalo zove samo ono, kroz tunel.</p>
+    <p>Stupac <em>Zaostaje</em> kaže koliko verzija s ovog računala drugo računalo još nema, prema
+      zadnjoj razmjeni. Verzija je jedna izmjena nekog zapisa. <em>Ništa</em> znači da ima sve što
+      prati. Dok razmjena s tim računalom nijednom nije uspjela, stoji crtica.</p>
+    <p>Broje se samo podaci koje drugo računalo prati, i to
+      najviše 5000 verzija po računalu na kojem su nastale,
+      za svaku vrstu podataka, područje i godinu. Računalu koje dugo zaostaje, npr. novom, broj zato
+      pokaže manje nego što mu stvarno nedostaje.</p>
+    <p>Traka ispod broja uspoređuje taj broj sa svim verzijama na ovom računalu. Zato je često skoro
+      puna i kad drugom računalu nedostaje cijelo područje, pa
+      ne pokazuje koliko drugom računalu točno nedostaje.</p>
     <p>Nakon povezivanja provjeri pretplate, svježinu očitanja i vrijeme posljednje prognoze.
       Sama dostupnost računala nije potvrda da su svi potrebni podaci stigli.</p>
     <p>Vezu kroz tunel dodaje globalni administrator:</p>
@@ -6089,7 +6104,7 @@
         letve daleko od crte, ali ništa ne ispravlja.</dd>
     </dl>
     <p>Alate <code>get_geometry</code> i <code>check_sections</code> dobiva samo program s modelom
-      spojen preko ključa, a ne pomoćnik u samom programu.</p>
+      spojen preko ključa.</p>
 
     <h3 id="mcp-vodotoci">Vodotoci</h3>
     <dl class="pomoc-pojmovi">
