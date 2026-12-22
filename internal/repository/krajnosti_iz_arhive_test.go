@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"gocop/internal/models"
 )
@@ -82,14 +83,13 @@ func TestKrajnostiBezArhive(t *testing.T) {
 	if k := repo.KandidatiKrajnosti(ctx, letvaJavna, 3); k.Najvisa != nil || k.Najniza != nil {
 		t.Errorf("bez arhive %+v", k)
 	}
-	out := KandidatiKrajnosti{Letva: "lipovac"}
-	if err := repo.krajnostiIzArhive(ctx, letvaJavna, &out, 0, 1000, 3); !errors.Is(err, ErrArhivaZaboravljenih) {
+	if _, err := repo.krajnostiIzArhive(ctx, letvaJavna, "lipovac", 0, 1000, 3); !errors.Is(err, ErrArhivaZaboravljenih) {
 		t.Errorf("greška bez arhive: %v", err)
 	}
 }
 
-// Arhiva koja se ne da pročitati ne daje krajnosti samo iz baze; arhiva
-// koje nema i traženih nula daju prazno bez greške.
+// Arhiva koja se ne da pročitati ne daje krajnosti samo iz baze ni prvo
+// očitanje iz arhive; arhiva koje nema daje prazno bez greške.
 func TestKrajnostiKvarArhive(t *testing.T) {
 	repo, arh := zaboraviLipovac(t)
 	ctx := context.Background()
@@ -99,18 +99,125 @@ func TestKrajnostiKvarArhive(t *testing.T) {
 	if k := repo.KandidatiKrajnosti(ctx, letvaJavna, 3); k.Najvisa != nil || k.Najniza != nil {
 		t.Errorf("uz pokvarenu arhivu %+v", k)
 	}
-	od, do := satJavni(1, 0), satJavni(4, 0)
-	if _, err := arh.KrajnjiJavni(ctx, "lipovac", "hv-uzivo", od, do, 0, 1000, 3, true); err == nil {
-		t.Error("najviši iz pokvarene arhive bez greške")
+	if prvo, ima := repo.PrvoOcitanje(ctx, letvaJavna); !ima || !prvo.Equal(satJavni(2, 7)) {
+		t.Errorf("uz pokvarenu arhivu prvo očitanje %v, želim prvo iz baze", prvo)
 	}
-	if _, err := arh.JavnihIzvanRaspona(ctx, "lipovac", "hv-uzivo", od, do, 0, 1000); err == nil {
-		t.Error("izvan raspona iz pokvarene arhive bez greške")
+	rz := []RazdobljeArhive{{Od: satJavni(1, 0), Do: satJavni(4, 0)}}
+	if _, err := arh.KrajnostiJavnih(ctx, "lipovac", "hv-uzivo", rz, 0, 1000, 3); err == nil {
+		t.Error("krajnosti iz pokvarene arhive bez greške")
 	}
 	var nema *ArhivaRepository
-	if v, err := nema.KrajnjiJavni(ctx, "lipovac", "hv-uzivo", od, do, 0, 1000, 3, true); v != nil || err != nil {
-		t.Errorf("bez arhive %v %v", v, err)
+	if k, err := nema.KrajnostiJavnih(ctx, "lipovac", "hv-uzivo", rz, 0, 1000, 3); k.Najvisa != nil || err != nil {
+		t.Errorf("bez arhive %+v %v", k, err)
 	}
-	if n, err := nema.JavnihIzvanRaspona(ctx, "lipovac", "hv-uzivo", od, do, 0, 1000); n != 0 || err != nil {
-		t.Errorf("bez arhive izvan raspona %d %v", n, err)
+}
+
+// Razdoblje počinje u 6:20 na obrisanom očitanju, a arhiva drži 6 h (118).
+// Vodostaj 1. 3. u 23 h po našem je vremenu 2. 3. Trenutak u dva razdoblja
+// broji se jednom (130 i jedan izvan raspona), a vodostaj na samom kraju
+// razdoblja (190 u ponoć 4. 3.) baza nije zaboravila.
+func TestKrajnostiRuboviRazdoblja(t *testing.T) {
+	repo, _ := bazaSJavnim(t, `INSERT INTO ocitanja VALUES (1, `+itoa64(satJavni(1, 23).Unix())+`, 180.2),
+		(1, `+itoa64(satJavni(4, 0).Unix())+`, 190), (1, `+itoa64(satJavni(2, 12).Unix())+`, 98765),
+		(5, `+itoa64(satJavni(1, 6).Unix())+`, 118)`)
+	ctx := context.Background()
+	for _, z := range [][2]time.Time{{satJavni(1, 6).Add(20 * time.Minute), satJavni(4, 0)}, {satJavni(2, 0), satJavni(2, 20)}} {
+		if err := repo.ZapamtiZaboravljeno(ctx, ZaboravljenoRazdoblje{StationID: letvaJavna,
+			Origin: podrijetloJ, Od: z[0], Do: z[1]}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	k := repo.KandidatiKrajnosti(ctx, letvaJavna, 3)
+	if got := razineKandidata(k.Najvisa); !jednako(got, []int{180, 140, 131}) {
+		t.Errorf("najviša %v, želim 180, 140, 131", got)
+	}
+	if got := razineKandidata(k.Najniza); !jednako(got, []int{118, 130, 131}) {
+		t.Errorf("najniža %v, želim 118, 130, 131", got)
+	}
+	if k.IzvanRaspona != 1 {
+		t.Errorf("izvan raspona %d, želim 1", k.IzvanRaspona)
+	}
+	if v := k.Najvisa[0]; v.OnDate != "2026-03-02" || !v.IzArhive || k.Najvisa[1].IzArhive {
+		t.Errorf("najviši %+v, želim 2. 3. iz arhive, a drugi iz baze", v)
+	}
+}
+
+// Izvor je zašutio, a baza je zaboravila sva njegova očitanja: prvo
+// očitanje je prvi vodostaj u arhivi, ne početak razdoblja. Razdoblje bez
+// ijednog vodostaja u arhivi ne pomiče prvo očitanje.
+func TestPrvoOcitanjeSamoIzArhive(t *testing.T) {
+	repo, _ := bazaSJavnim(t)
+	ctx := context.Background()
+	if err := repo.ZapamtiZaboravljeno(ctx, ZaboravljenoRazdoblje{StationID: letvaJavna,
+		Origin: podrijetloJ, Od: satJavni(10, 0), Do: satJavni(11, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	if prvo, ima := repo.PrvoOcitanje(ctx, letvaJavna); !ima || !prvo.Equal(satJavni(2, 7)) {
+		t.Errorf("uz prazno razdoblje prvo očitanje %v, želim 2. 3. u 7 h iz baze", prvo)
+	}
+	if err := repo.ZapamtiZaboravljeno(ctx, ZaboravljenoRazdoblje{StationID: letvaJavna,
+		Origin: podrijetloJ, Od: satJavni(1, 2), Do: satJavni(4, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.db.Exec(`DELETE FROM readings`); err != nil {
+		t.Fatal(err)
+	}
+	if prvo, ima := repo.PrvoOcitanje(ctx, letvaJavna); !ima || !prvo.Equal(satJavni(1, 6)) {
+		t.Errorf("prvo očitanje %v %v, želim 1. 3. u 6 h iz arhive", prvo, ima)
+	}
+}
+
+// Kad se razdoblja zaborava ne daju pročitati, krajnosti nema: ne
+// pokazuju se samo zadnji dani kao da su sve.
+func TestKrajnostiBezRazdoblja(t *testing.T) {
+	repo, _ := zaboraviLipovac(t)
+	if _, err := repo.db.Exec(`DROP TABLE zaboravljena_javna`); err != nil {
+		t.Fatal(err)
+	}
+	if k := repo.KandidatiKrajnosti(context.Background(), letvaJavna, 3); k.Najvisa != nil || k.Najniza != nil {
+		t.Errorf("bez razdoblja %+v", k)
+	}
+}
+
+// Krajnosti iz arhive se pamte, a računaju iznova kad baza zaboravi novo
+// razdoblje (i produži staro) ili stigne nova arhiva (paket). Arhiva drži i 205 4. 3. u 12 h,
+// izvan zaboravljenog.
+func TestKrajnostiIzArhivePamte(t *testing.T) {
+	repo, arh := bazaSJavnim(t, `INSERT INTO ocitanja VALUES (1, `+itoa64(satJavni(2, 3).Unix())+`, 175.6),
+		(1, `+itoa64(satJavni(4, 12).Unix())+`, 205)`)
+	ctx := context.Background()
+	trenutna := arh // čitač arhive koji program trenutno daje
+	repo.PostaviJavnaIzArhive(func() *ArhivaRepository { return trenutna }, map[string]string{podrijetloJ: "hv-uzivo"})
+	zaboravi := func(od, do time.Time) {
+		if err := repo.ZapamtiZaboravljeno(ctx, ZaboravljenoRazdoblje{StationID: letvaJavna,
+			Origin: podrijetloJ, Od: od, Do: do}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	najvisi := func() int {
+		k := repo.KandidatiKrajnosti(ctx, letvaJavna, 3)
+		if len(k.Najvisa) == 0 {
+			return 0
+		}
+		return k.Najvisa[0].LevelCm
+	}
+	zaboravi(satJavni(1, 6), satJavni(4, 0))
+	if v := najvisi(); v != 176 {
+		t.Fatalf("najviši %d, želim 176", v)
+	}
+	// podmetnuto u zapamćeno: dok se ništa ne promijeni, čita se odande
+	z := repo.javna.krajnosti.letve[letvaJavna]
+	z.k.najvisa = []KandidatKrajnosti{{KrajnostIzNiza: models.KrajnostIzNiza{LevelCm: 500}, Kad: satJavni(1, 1)}}
+	repo.javna.krajnosti.letve[letvaJavna] = z
+	if v := najvisi(); v != 500 {
+		t.Errorf("najviši %d, želim zapamćeni 500", v)
+	}
+	trenutna = &ArhivaRepository{db: arh.db}
+	if v := najvisi(); v != 176 {
+		t.Errorf("uz novu arhivu najviši %d, želim 176", v)
+	}
+	zaboravi(satJavni(4, 0), satJavni(5, 0)) // produži zapisano razdoblje
+	if v := najvisi(); v != 205 {
+		t.Errorf("uz produženo razdoblje najviši %d, želim 205", v)
 	}
 }

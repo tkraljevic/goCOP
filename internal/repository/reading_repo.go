@@ -740,7 +740,7 @@ func (r *ReadingRepository) PrvoOcitanje(ctx context.Context, stationID string) 
 	var kad time.Time
 	err := r.db.QueryRowContext(ctx, `SELECT measured_at FROM readings
 		WHERE station_id = ? AND level_cm IS NOT NULL ORDER BY measured_at ASC LIMIT 1`, stationID).Scan(&kad)
-	if z := r.prvoZaboravljeno(ctx, stationID); !z.IsZero() && (err != nil || z.Before(kad)) {
+	if z := r.prvoIzArhive(ctx, stationID); !z.IsZero() && (err != nil || z.Before(kad)) {
 		return z, true
 	}
 	return kad, err == nil
@@ -767,8 +767,9 @@ func (r *ReadingRepository) Krajnosti(ctx context.Context, stationID string) []m
 // očitanja može izbaciti kao kvar, a ručna ne dira.
 type KandidatKrajnosti struct {
 	models.KrajnostIzNiza
-	Kad   time.Time
-	Rucno bool
+	Kad      time.Time
+	Rucno    bool
+	IzArhive bool // javno očitanje koje je baza zaboravila, iz arhive
 }
 
 // KandidatiKrajnosti su do n najviših i do n najnižih očitanja letve u
@@ -800,9 +801,13 @@ func (r *ReadingRepository) KandidatiKrajnosti(ctx context.Context, stationID st
 	if errors.Join(errIzvan, errVisa, errNiza) != nil {
 		return KandidatiKrajnosti{}
 	}
-	if err := r.krajnostiIzArhive(ctx, stationID, &out, od, do, n); err != nil {
+	arh, err := r.krajnostiIzArhive(ctx, stationID, out.Letva, od, do, n)
+	if err != nil {
 		return KandidatiKrajnosti{}
 	}
+	out.IzvanRaspona += arh.izvan
+	out.Najvisa = spojiKandidate(out.Najvisa, arh.najvisa, n, true)
+	out.Najniza = spojiKandidate(out.Najniza, arh.najniza, n, false)
 	return out
 }
 

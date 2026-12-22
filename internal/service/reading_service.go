@@ -29,6 +29,7 @@ type ReadingService struct {
 	sectionService *SectionService
 	userService    *UserService
 	sito           SitoKrajnosti
+	sitoArhive     SitoArhive
 }
 
 func NewReadingService(repo *repository.ReadingRepository, stations *repository.StationRepository,
@@ -138,6 +139,12 @@ func (s *ReadingService) PrvoOcitanje(ctx context.Context, stationID string) (ti
 // smije pamtiti što je pročitala.
 type SitoKrajnosti func(ctx context.Context, letva string) func(kad time.Time) bool
 
+// SitoArhive je SitoKrajnosti za javna očitanja koja je baza zaboravila jer
+// ih drži arhiva: sito ih ne može pročitati iz baze, pa ih dobiva kroz
+// citaj (ReadingRepository.List, koji zaboravljeno dopunjuje iz arhive).
+type SitoArhive func(ctx context.Context, letva string,
+	citaj func(od, do time.Time) ([]models.Reading, error)) func(kad time.Time) bool
+
 // KandidataKrajnosti je koliko najviših i najnižih očitanja krajnosti
 // pogleda kroz sito prije nego odustane. Sito izbacuje kratke kvarove, a
 // kvar koji traje danima ionako drži razdoblje u kvarovi.csv.
@@ -148,6 +155,14 @@ const KandidataKrajnosti = 50
 func (s *ReadingService) SetSitoKrajnosti(f SitoKrajnosti) {
 	if s != nil {
 		s.sito = f
+	}
+}
+
+// SetSitoArhive daje krajnostima sito za kandidate iz arhive; bez njega
+// i oni idu kroz SitoKrajnosti.
+func (s *ReadingService) SetSitoArhive(f SitoArhive) {
+	if s != nil {
+		s.sitoArhive = f
 	}
 }
 
@@ -177,7 +192,7 @@ func (s *ReadingService) KrajnostiBezKvara(ctx context.Context, stationID string
 	}
 	n := s.kandidataKrajnosti()
 	kand := s.repo.KandidatiKrajnosti(ctx, stationID, n)
-	izbaceno := s.izbacenoKrajnosti(ctx, kand.Letva)
+	izbaceno := s.izbacenoKrajnosti(ctx, stationID, kand.Letva)
 	izbaceni := map[time.Time]bool{} // letva s malo očitanja ima isto očitanje na obje strane
 	for _, niz := range [][]repository.KandidatKrajnosti{kand.Najvisa, kand.Najniza} {
 		c, nadjena := prvaBezKvara(niz, izbaceno, izbaceni)
@@ -215,20 +230,32 @@ func (s *ReadingService) kandidataKrajnosti() int {
 	return 1
 }
 
-// izbacenoKrajnosti kaže je li očitanje letve u trenutku izbačeno kao kvar;
-// bez sita ili šifre letve nijedno nije.
-func (s *ReadingService) izbacenoKrajnosti(ctx context.Context, letva string) func(time.Time) bool {
+// izbacenoKrajnosti kaže je li kandidat krajnosti letve izbačen kao kvar;
+// bez sita ili šifre letve nijedan nije. Kandidat iz arhive ide kroz sito
+// arhive, s očitanjima letve oko sebe iz arhive.
+func (s *ReadingService) izbacenoKrajnosti(ctx context.Context, stationID, letva string) func(repository.KandidatKrajnosti) bool {
 	if s.sito == nil || letva == "" {
-		return func(time.Time) bool { return false }
+		return func(repository.KandidatKrajnosti) bool { return false }
 	}
-	return s.sito(ctx, letva)
+	izBaze, izArhive := s.sito(ctx, letva), s.sito(ctx, letva)
+	if s.sitoArhive != nil {
+		izArhive = s.sitoArhive(ctx, letva, func(od, do time.Time) ([]models.Reading, error) {
+			return s.repo.List(ctx, repository.ReadingFilter{StationID: stationID, From: od, To: do})
+		})
+	}
+	return func(c repository.KandidatKrajnosti) bool {
+		if c.IzArhive {
+			return izArhive(c.Kad)
+		}
+		return izBaze(c.Kad)
+	}
 }
 
 // prvaBezKvara je prvi kandidat koji nije izbačen kao kvar (ručno očitanje
 // nikad nije); izbačene pamti u izbaceni.
-func prvaBezKvara(niz []repository.KandidatKrajnosti, izbaceno func(time.Time) bool, izbaceni map[time.Time]bool) (models.KrajnostIzNiza, bool) {
+func prvaBezKvara(niz []repository.KandidatKrajnosti, izbaceno func(repository.KandidatKrajnosti) bool, izbaceni map[time.Time]bool) (models.KrajnostIzNiza, bool) {
 	for _, c := range niz {
-		if c.Rucno || !izbaceno(c.Kad) {
+		if c.Rucno || !izbaceno(c) {
 			return c.KrajnostIzNiza, true
 		}
 		izbaceni[c.Kad] = true
