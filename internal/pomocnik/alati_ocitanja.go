@@ -375,12 +375,20 @@ func letvaKratko(st models.Station) LetvaKratko {
 // ocitanjeJa je očitanje za odgovor, sa stadijem po pragovima letve
 func (iz IzvoriOcitanja) ocitanjeJa(st *models.Station, rd models.Reading) OcitanjeJa {
 	o := OcitanjeJa{At: rd.LocalTime(), LevelCm: rd.LevelCm, Level2Cm: rd.Level2Cm, DeviceCm: rd.SirovoCm,
-		Correction: rd.OpisIspravka(), FlowM3s: rd.FlowM3s, TempC: rd.TempC, RainMm: rd.RainMm,
+		Correction: rd.OpisIspravka(), TempC: rd.TempC, RainMm: rd.RainMm,
 		Source: vrstaIzvora(rd), Origin: rd.OriginLabel(), Quality: models.QualityLabel(rd.Quality),
-		DerivedFrom: rd.DerivedFrom, Observer: rd.Observer, Note: rd.Note, NoteKind: models.NazivVrsteBiljeske(rd.VrstaBiljeske),
-		Ice: rd.OpisLeda()}
+		DerivedFrom: rd.DerivedFrom, Observer: rd.Observer, Note: rd.Note, Ice: rd.OpisLeda()}
+	// preuzeto očitanje u observer nosi isto što i origin, a obična
+	// napomena nema vrstu: bez ponavljanja u svakom retku
+	if o.Observer == o.Origin {
+		o.Observer = ""
+	}
+	if rd.VrstaBiljeske != "" {
+		o.NoteKind = models.NazivVrsteBiljeske(rd.VrstaBiljeske)
+	}
 	if rd.FlowM3s != nil {
-		o.FlowHow = models.OpisProtoka(rd.FlowMethod, rd.FlowNote)
+		q := zaokruziProtok(*rd.FlowM3s)
+		o.FlowM3s, o.FlowHow = &q, models.OpisProtoka(rd.FlowMethod, rd.FlowNote)
 	}
 	o.Threshold = iz.pragOcitanja(st, rd)
 	return o

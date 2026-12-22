@@ -63,6 +63,10 @@ drugim oblikom istog imena.
 
 ## Sadašnji, najviši i najniži vodostaj i protok
 
+Protok je u svim alatima zaokružen istim pravilom: od 10 m³/s cijeli
+broj, od 1 do 10 m³/s jedna decimala, ispod 1 m³/s dvije. Prepiši ga
+takvog; ne dodaj decimale i ne zaokružuj dalje.
+
 `get_station` daje sve to u jednom pozivu:
 
 - `latest` je zadnje očitanje s vodostajem, s vremenom i izvorom. Protok uz
@@ -203,6 +207,12 @@ Uz svako očitanje piše izvor (`source`):
 Kvaliteta (`quality`) kaže je li vrijednost izmjerena na toj letvi,
 rekonstruirana iz druge postaje (`derived_from`) ili sumnjiva.
 Rekonstruiranu vrijednost nikad ne predstavljaj kao mjerenje.
+
+Napomena uz očitanje je u `note`. `note_kind` stoji kad napomena ima
+vrstu. Vrsta koja nešto tvrdi o brojci (npr. „procjena, nije očitano”,
+„nepouzdano očitanje”, „voda preko letve”) reci uz vrijednost. Vrsta
+„događaj” je samo okolnost i ne dira broj. Obična napomena nema
+`note_kind`.
 
 Kad telemetrija ima `device_cm` i `correction`, uređaj je pokazao
 `device_cm`, a program je vrijednost ispravio po ručnom očitanju. U
