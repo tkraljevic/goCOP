@@ -268,7 +268,7 @@ func razdobljaPoIzvoru(razdoblja []ZaboravljenoRazdoblje) map[string][]Razdoblje
 func kljucKrajnosti(arh *ArhivaRepository, razdoblja []ZaboravljenoRazdoblje, letva string, od, do, n int) string {
 	h := fnv.New64a()
 	for _, z := range razdoblja {
-		fmt.Fprintf(h, "%s|%d|%d;", z.Origin, z.Od.UnixNano(), z.Do.UnixNano())
+		_, _ = fmt.Fprintf(h, "%s|%d|%d;", z.Origin, z.Od.UnixNano(), z.Do.UnixNano()) // pisanje u hash ne vraća grešku
 	}
 	return fmt.Sprintf("%p|%s|%d|%d|%d|%d|%x", arh, letva, od, do, n, len(razdoblja), h.Sum64())
 }
