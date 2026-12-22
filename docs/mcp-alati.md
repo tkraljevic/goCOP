@@ -269,6 +269,8 @@ Stanje svih letvi sada, ili samo na jednoj vodi, u sektoru ili području.
   mjerenjem ne ulaze u poredak, nego stoje zasebno, s razlogom. Kad je
   mjerni uređaj u kvaru, treba ga ispraviti na terenu ili čeka ručno
   očitanje, uz letvu stoji ista rečenica kao znak na stranici Očitanja.
+  Kad je voda ispod dosega mjernog uređaja, prava voda je niža od
+  vodostaja koji uređaj pokazuje.
   Letva koja javlja samo protok ima protok umjesto vodostaja.
 - **Primjer:** „Kakvo je stanje na Dravi?” ili „Koje su letve najbliže
   redovnoj obrani?”
