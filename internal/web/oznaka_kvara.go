@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log"
@@ -24,7 +25,9 @@ import (
 // i briše tko smije uređivati letvu ili ručno pokrenuti prognozu, a gumb je
 // samo na letvama koje prognoza čita (prognoza.LetvaUlaziUPrognozu).
 // Obrazac ima i neobavezno polje „Do kada”: uz njega oznaka nastaje
-// zatvorena, za kvar koji je već prošao.
+// zatvorena, za kvar koji je već prošao. Dok uređaj ima otvorenu oznaku,
+// obrazac „Označi i raniji kvar koji je već prošao” prima samo takvu oznaku,
+// s krajem prije početka otvorene.
 
 // OznakaKvara je okvir ručne oznake kvara na stranici letve.
 type OznakaKvara struct {
@@ -41,7 +44,10 @@ type OznakaKvara struct {
 
 // ObrazacKvara je obrazac „Označi kvar uređaja”; Od je prijedlog za polje
 // „Od kada” (datetime-local, po našem vremenu). Polje „Do kada” je prazno.
-type ObrazacKvara struct{ Od string }
+// Uz otvorenu oznaku obrazac je samo za kvar koji je već prošao: PrijeOtvorene
+// je tada početak otvorene oznake („22. 12. u 12 h”), „Do kada” je obavezan,
+// a Najkasnije je najkasniji sat koji oba polja primaju.
+type ObrazacKvara struct{ Od, PrijeOtvorene, Najkasnije string }
 
 // RedakOznake je jedna ručna oznaka kvara u popisu na stranici letve; Do je
 // prazno dok oznaka traje.
@@ -86,9 +92,10 @@ func (h *ReadingsHandler) smijeOznaciti(perms *models.UserPermissions, st *model
 	return h.pravoNaOznaku(perms, st) && prognoza.LetvaUlaziUPrognozu(st.Code)
 }
 
-// oznakaNaStranici puni okvir ručne oznake, ili obrazac kad uređaj nije
-// označen, i popis svih oznaka letve; k je kvar koji traje na letvi (nil
-// kad ga nema), a ceka čekanje ručnog očitanja letve.
+// oznakaNaStranici puni okvir ručne oznake i popis svih oznaka letve, a
+// obrazac kad uređaj nije označen, ili uz oznaku samo za kvar koji je već
+// prošao; k je kvar koji traje na letvi (nil kad ga nema), a ceka čekanje
+// ručnog očitanja letve.
 func (h *ReadingsHandler) oznakaNaStranici(ctx context.Context, data *ReadingHistoryData, st *models.Station, k *plato.Kvar,
 	ceka models.CekanjeRucnog, sada time.Time) {
 	data.SmijeMaknutiKvar = h.pravoNaOznaku(data.Permissions, st)
@@ -99,11 +106,39 @@ func (h *ReadingsHandler) oznakaNaStranici(ctx context.Context, data *ReadingHis
 		o := k.Oznaka
 		data.OznakaKvara = &OznakaKvara{ID: o.ID, Od: satOznake(o.Od), Oznacio: o.Oznacio, Razlog: o.Razlog, Mijenja: o.Mijenja,
 			Otvorenih: max(otvorenih(oznake), 1)}
-		return
 	}
 	if h.smijeOznaciti(data.Permissions, st) {
-		data.ObrazacKvara = &ObrazacKvara{Od: prijedlogPocetka(k, data.Latest, sada, krajZadnje(oznake))}
+		data.ObrazacKvara = obrazacKvara(k, data.Latest, oznake, sada)
 	}
+}
+
+// obrazacKvara je obrazac „Označi kvar uređaja”, a dok letva ima otvorenu
+// oznaku obrazac samo za kvar koji je već prošao.
+func obrazacKvara(k *plato.Kvar, zadnje *models.Reading, oznake []models.KvarUredjaja, sada time.Time) *ObrazacKvara {
+	if od, ima := pocetakOtvorenih(oznake); ima {
+		return obrazacProslog(od)
+	}
+	return &ObrazacKvara{Od: prijedlogPocetka(k, zadnje, sada, krajZadnje(oznake))}
+}
+
+// obrazacProslog je obrazac za kvar koji je već prošao, uz otvorenu oznaku
+// od pocetak: kraj mora biti prije sata u kojem ona počinje, jer taj sat
+// pripada njoj. Prijedlog početka je zadnji takav sat.
+func obrazacProslog(pocetak time.Time) *ObrazacKvara {
+	zadnji := pocetak.Truncate(time.Hour).Add(-time.Hour).In(models.Zagreb).Format(oblikSata)
+	return &ObrazacKvara{Od: zadnji, PrijeOtvorene: satOznake(pocetak), Najkasnije: zadnji}
+}
+
+// pocetakOtvorenih je najraniji početak otvorenih oznaka letve; ima je
+// false kad otvorene oznake nema. Gleda isti popis oznaka kao i provjera
+// pri spremanju (uzOtvorenu), pa obrazac i poslužitelj traže isto.
+func pocetakOtvorenih(oznake []models.KvarUredjaja) (od time.Time, ima bool) {
+	for _, o := range oznake {
+		if o.Aktivan() && (!ima || o.Od.Before(od)) {
+			od, ima = o.Od, true
+		}
+	}
+	return od, ima
 }
 
 // oznakeLetve su ručne oznake kvara letve, najnovija prva; prazno bez baze
@@ -296,12 +331,13 @@ func krajIzObrasca(polje string, od, sada time.Time) (*time.Time, string) {
 }
 
 // preklapanjeNove je poruka kad se nova oznaka preklapa s nekom od oznaka
-// letve; prazno inače. Otvorena oznaka mora početi iza zadnje zatvorene
-// (preklapanje). Zatvorena smije stati i između starih oznaka, ali ne
-// smije dirati nijednu: sat u kojem je oznaka zatvorena pripada njoj.
+// letve; prazno inače. Otvorena oznaka ne smije uz drugu otvorenu i mora
+// početi iza zadnje zatvorene (preklapanje). Zatvorena smije stati i između
+// starih oznaka, ali ne smije dirati nijednu: sat u kojem je oznaka
+// zatvorena pripada njoj.
 func preklapanjeNove(k models.KvarUredjaja, oznake []models.KvarUredjaja, sada time.Time) string {
 	if k.Aktivan() {
-		return preklapanje(k.Od, oznake, sada)
+		return cmp.Or(uzOtvorenu(oznake), preklapanje(k.Od, oznake, sada))
 	}
 	for _, o := range oznake {
 		if !o.Od.After(*k.Do) && !krajOznake(o, sada).Before(k.Od) {
@@ -311,12 +347,25 @@ func preklapanjeNove(k models.KvarUredjaja, oznake []models.KvarUredjaja, sada t
 	return ""
 }
 
+// uzOtvorenu je poruka kad letva već ima otvorenu oznaku, a nova bi bila
+// druga otvorena: tada se smije označiti samo raniji kvar s „Do kada”.
+// Prazno kad otvorene oznake nema.
+func uzOtvorenu(oznake []models.KvarUredjaja) string {
+	for _, o := range oznake {
+		if o.Aktivan() {
+			return "Kvar nije označen: uređaj je već označen kao pokvaren " + vrijemeOznake(o) +
+				". Raniji kvar koji je već prošao označi s „Do kada”."
+		}
+	}
+	return ""
+}
+
 // vrijemeOznake je vrijeme oznake riječima, npr. „od 8. 12. u 5 h do 8. 12.
-// u 9 h”, „samo 8. 12. u 5 h” ili „od 8. 12. u 5 h, i oznaka još traje”.
+// u 9 h”, „samo 8. 12. u 5 h” ili „od 8. 12. u 5 h, a oznaka još traje”.
 func vrijemeOznake(o models.KvarUredjaja) string {
 	switch {
 	case o.Aktivan():
-		return "od " + satOznake(o.Od) + ", i oznaka još traje"
+		return "od " + satOznake(o.Od) + ", a oznaka još traje"
 	case uJednomSatu(o):
 		return "samo " + satOznake(o.Od)
 	}

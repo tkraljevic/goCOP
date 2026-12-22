@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -280,7 +281,7 @@ func TestRadnjeOznakeKvara(t *testing.T) {
 		admin    bool
 		greska   string
 	}{
-		{"druga", put, url.Values{"od": {od}}, true, models.ErrKvarVecOznacen.Error()},
+		{"druga", put, url.Values{"od": {od}}, true, ", a oznaka još traje. Raniji kvar koji je već prošao označi s „Do kada”."},
 		{"ne čita je prognoza", "/readings/station/" + p.srednji.ID.String() + "/kvar-uredjaja", url.Values{"od": {od}}, true, "prognoza ne čita letvu Srednji Brod"},
 		{"bez prava", put, url.Values{"od": {od}}, false, "Nemaš pravo"},
 		{"ni ova", "/readings/station/" + p.donji.ID.String() + "/kvar-uredjaja", nil, true, "prognoza ne čita"},
@@ -624,6 +625,62 @@ func TestPotvrdaZatvoreneKojuPokrivaDruga(t *testing.T) {
 	}
 }
 
+// Dok uređaj ima otvorenu oznaku, stranica nudi obrazac samo za kvar koji
+// je već prošao: „Do kada” je obavezan i mora biti prije sata u kojem
+// otvorena oznaka počinje. Test ide kroz stranicu: iz obrasca uzme adresu,
+// pa pošalje polja koja obrazac ima.
+func TestObrazacProslogKvaraUzOtvorenuOznaku(t *testing.T) {
+	p, uPrognozi, repo := postavaOznake(t, &kvaroviSPamcenjem{})
+	ctx := context.Background()
+	sat := time.Now().Truncate(time.Hour)
+	otvorena := models.KvarUredjaja{Letva: uPrognozi.Code, Od: sat.Add(-2 * time.Hour)}
+	if err := repo.Oznaci(ctx, &otvorena, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	stranica := kaoKorisnik(p.mux, http.MethodGet, "/readings/station/"+uPrognozi.ID.String(), nil, true).Body.String()
+	obrazac := regexp.MustCompile(`(?s)<details class="letva-oznaka-kvara" data-obrazac-kvara>.*?</details>`).FindString(stranica)
+	zadnji := otvorena.Od.Add(-time.Hour).In(models.Zagreb).Format(oblikSata)
+	for _, dio := range []string{">Označi i raniji kvar koji je već prošao</summary>", `name="od"`, `value="` + zadnji + `" step="3600" max="` + zadnji + `" required>`,
+		`name="do" class="form-control max-w-18" step="3600" aria-describedby="kvar-do-uputa" max="` + zadnji + `" required>`,
+		"Upiši kraj prije " + satOznake(otvorena.Od) + ", kad počinje oznaka koja još traje."} {
+		if !strings.Contains(obrazac, dio) {
+			t.Errorf("obrazac nema %q", dio)
+		}
+	}
+	if strings.Contains(obrazac, "Ostavi prazno ako kvar još traje.") {
+		t.Error("uz otvorenu oznaku obrazac nudi i otvorenu")
+	}
+	akcija := regexp.MustCompile(`<form method="POST" action="([^"]+)"`).FindStringSubmatch(obrazac)
+	if akcija == nil {
+		t.Fatal("obrazac nema adrese")
+	}
+	polje := func(t time.Time) string { return t.In(models.Zagreb).Format(oblikSata) }
+	posalji := func(forma url.Values) (string, string) {
+		t.Helper()
+		return poruka(t, kaoKorisnik(p.mux, http.MethodPost, akcija[1], forma, true))
+	}
+	od, do := sat.Add(-10*time.Hour), sat.Add(-8*time.Hour)
+	if v, tekst := posalji(url.Values{"od": {polje(od)}, "do": {polje(do)}}); v != "success" || !strings.Contains(tekst, "od "+satOznake(od)+" do "+satOznake(do)+".") {
+		t.Errorf("raniji kvar: %s %s", v, tekst)
+	}
+	uzOtvorenu := "Kvar nije označen: uređaj je već označen kao pokvaren od " + satOznake(otvorena.Od) + ", a oznaka još traje."
+	for _, s := range []struct {
+		ime    string
+		forma  url.Values
+		greska string
+	}{
+		{"bez kraja", url.Values{"od": {polje(sat.Add(-20 * time.Hour))}}, uzOtvorenu + " Raniji kvar koji je već prošao označi s „Do kada”."},
+		{"kraj u satu otvorene", url.Values{"od": {polje(sat.Add(-5 * time.Hour))}, "do": {polje(otvorena.Od)}}, uzOtvorenu + " Upiši vrijeme koje se s tim ne preklapa."},
+	} {
+		if v, tekst := posalji(s.forma); v != "error" || tekst != s.greska {
+			t.Errorf("%s: %s %s", s.ime, v, tekst)
+		}
+	}
+	if n, err := repo.ZaLetvu(ctx, uPrognozi.Code); err != nil || len(n) != 2 {
+		t.Errorf("oznaka %d (%v), želim dvije", len(n), err)
+	}
+}
+
 // Oznaka zatvorena u satu u kojem počinje u popisu je jedan sat („Samo
 // 18. 12. u 21 h.”); zatvorena sat kasnije (i točno na punom satu), dulja
 // od dana s krajem u istom satu dana, i otvorena ostaju „Od … do …” i
@@ -679,6 +736,12 @@ func TestOznakaSKrajem(t *testing.T) {
 	put := "/readings/station/" + uPrognozi.ID.String() + "/kvar-uredjaja"
 	sat := time.Now().Truncate(time.Hour)
 	polje := func(t time.Time) string { return t.In(models.Zagreb).Format(oblikSata) }
+	// procitano je sat kakav obrazac pročita iz polja: na dan prijelaza na
+	// zimsko vrijeme prvi 02:00 postaje drugi
+	procitano := func(t time.Time) time.Time {
+		v, _ := time.ParseInLocation(oblikSata, polje(t), models.Zagreb)
+		return v
+	}
 	posalji := func(od, do time.Time) (string, string) {
 		t.Helper()
 		return poruka(t, kaoKorisnik(p.mux, http.MethodPost, put, url.Values{"od": {polje(od)}, "do": {polje(do)}}, true))
@@ -689,7 +752,7 @@ func TestOznakaSKrajem(t *testing.T) {
 		t.Fatalf("zatvorena oznaka: %s %s", v, tekst)
 	}
 	oznake, err := repo.ZaLetvu(context.Background(), uPrognozi.Code)
-	if err != nil || len(oznake) != 1 || oznake[0].Do == nil || !oznake[0].Do.Equal(do) || oznake[0].Oznacio != "Ana Anić" || oznake[0].Zatvorio != "" {
+	if err != nil || len(oznake) != 1 || oznake[0].Do == nil || !oznake[0].Do.Equal(procitano(do)) || oznake[0].Oznacio != "Ana Anić" || oznake[0].Zatvorio != "" {
 		t.Fatalf("upisano %+v %v", oznake, err)
 	}
 	jedan := sat.Add(-30 * time.Hour)
@@ -721,7 +784,7 @@ func TestOznakaSKrajem(t *testing.T) {
 		{"u zatvorenu", sat.Add(-12 * time.Hour), od, "Kvar nije označen: uređaj je već označen kao pokvaren od " + satOznake(od) + " do " + satOznake(do) + preklapanje},
 		{"od sata zatvaranja", do, do.Add(time.Hour), "već označen kao pokvaren od " + satOznake(od)},
 		{"preko jednog sata", jedan.Add(-time.Hour), jedan.Add(time.Hour), "već označen kao pokvaren samo " + satOznake(jedan) + preklapanje},
-		{"u otvorenu", sat.Add(-4 * time.Hour), sat.Add(-2 * time.Hour), "od " + satOznake(otvorena.Od) + ", i oznaka još traje" + preklapanje},
+		{"u otvorenu", sat.Add(-4 * time.Hour), sat.Add(-2 * time.Hour), "od " + satOznake(otvorena.Od) + ", a oznaka još traje" + preklapanje},
 		{"kraj prije početka", sat.Add(-40 * time.Hour), sat.Add(-41 * time.Hour), "Kvar nije označen: „Do kada” (" + satOznake(sat.Add(-41*time.Hour)) +
 			") je prije „Od kada” (" + satOznake(sat.Add(-40*time.Hour)) + "). Upiši kraj koji nije prije početka."},
 		{"kraj u budućnosti", sat.Add(-40 * time.Hour), sat.Add(2 * time.Hour), "„Do kada” je u budućnosti. Upiši sat do sada"},
