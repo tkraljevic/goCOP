@@ -72,7 +72,7 @@ type PragoviPrognozeJa struct {
 }
 
 // pragoviBezPrognoze: zaslon nema nijedne vrijednosti
-const pragoviBezPrognoze = "Prognoza nema vrijednosti, pa se s pragovima ne uspoređuje."
+const pragoviBezPrognoze = "Naša prognoza nema vrijednosti, pa se s pragovima ne uspoređuje."
 
 // pragoviPrognoze uspoređuje najvišu gornju granicu pojasa na zaslonu s
 // pragovima letve, istim pravilom kao vs_thresholds u get_station

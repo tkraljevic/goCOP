@@ -758,24 +758,7 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 		data.Oborina, data.BezKise = iz.Opis, iz.Inacica == 2
 	}
 	for i := range data.Letve {
-		kod := data.Letve[i].Kod
-		data.Letve[i].Rezerva = opisIzbora(izbor, kod, postaje)
-		if iz, ima := izbor["preneseno:"+kod]; ima {
-			data.Letve[i].Preneseno = opisPrenesenog(iz.Opis, postaje)
-			data.Letve[i].Pregledna = false // ima našu prognozu, nije više samo za pregled
-		}
-		data.Letve[i].Unatrag = opisUnatrag(izbor, kod, postaje)
-		if iz, ima := izbor["vrh:"+kod]; ima {
-			if iz.Inacica == 2 {
-				// tuđa prognoza ispred računa (izdanje do 22. 10. 2026.):
-				// letva je ovaj put vrh
-				data.Letve[i].TudiVrh, data.Letve[i].NasVrh, data.Letve[i].Racuna = true, false, ""
-			} else if iz.Inacica == 3 {
-				data.Letve[i].OperaterVrh, data.Letve[i].NasVrh, data.Letve[i].TudiVrh = true, false, false
-			} else {
-				data.Letve[i].NasVrh, data.Letve[i].TudiVrh = true, false
-			}
-		}
+		oznaciIzborom(&data.Letve[i], izbor, postaje)
 	}
 	data.Bliski = BliziDosezi
 	dnevne, _ := c.DnevnoZa(izdano)
@@ -909,6 +892,45 @@ func (h *PrognozeHandler) postaje(ctx context.Context) map[string]models.Station
 	return popis
 }
 
+// oznakeKartice su oznake kartice letve iz pregleda izdanja: što se računa,
+// vrh, ulaz, pregledna i iz čega računa dnevni model. Izbor izdanja ih
+// poslije mijenja (oznaciIzborom).
+func oznakeKartice(l PregledLetve, dnevni string) LetvaPrognoze {
+	ulaz := l.Racuna == "" && !l.UlazLanca && jeDnevniUlaz(l.Letva)
+	pregledna := l.Racuna == "" && !l.UlazLanca && !ulaz && jePregledna(l.Letva)
+	return LetvaPrognoze{Kod: l.Letva, Racuna: l.Racuna, Vrh: l.Racuna == "" && !ulaz && !pregledna,
+		Ulaz: ulaz, Pregledna: pregledna, DnevniOpis: dnevni}
+}
+
+// dnevniOpis kaže iz čega dnevni model računa letvu; prazno kad je ne računa
+func dnevniOpis(letva string, popis map[string]models.Station, zapisi map[string]prognoza.ZapisLetve) string {
+	return cmp.Or(opisDnevnogCilja(letva, popis), opisDnevnogZapisa(zapisi[letva], popis))
+}
+
+// oznaciIzborom dopunjuje karticu izborom izdanja: rezerva, prenesena
+// prognoza, račun unatrag i vrh koji dalje ide po modelu
+func oznaciIzborom(red *LetvaPrognoze, izbor map[string]prognoza.Izbor, postaje map[string]models.Station) {
+	kod := red.Kod
+	red.Rezerva = opisIzbora(izbor, kod, postaje)
+	if iz, ima := izbor["preneseno:"+kod]; ima {
+		red.Preneseno = opisPrenesenog(iz.Opis, postaje)
+		red.Pregledna = false // ima našu prognozu, nije više samo za pregled
+	}
+	red.Unatrag = opisUnatrag(izbor, kod, postaje)
+	if iz, ima := izbor["vrh:"+kod]; ima {
+		switch iz.Inacica {
+		case 2:
+			// tuđa prognoza ispred računa (izdanje do 22. 10. 2026.):
+			// letva je ovaj put vrh
+			red.TudiVrh, red.NasVrh, red.Racuna = true, false, ""
+		case 3:
+			red.OperaterVrh, red.NasVrh, red.TudiVrh = true, false, false
+		default:
+			red.NasVrh, red.TudiVrh = true, false
+		}
+	}
+}
+
 func (h *PrognozeHandler) opisiLetve(popis map[string]models.Station, letve []PregledLetve) []LetvaPrognoze {
 	out := make([]LetvaPrognoze, 0, len(letve))
 	kodovi := make([]string, 0, len(letve))
@@ -924,19 +946,13 @@ func (h *PrognozeHandler) opisiLetve(popis map[string]models.Station, letve []Pr
 	dopuniPrenesenim(krajnosti, slices.DeleteFunc(slices.Clone(kodovi), func(kod string) bool { return cekaju[kod] }), popis)
 	zapisi := h.zapisiModela()
 	for _, l := range letve {
-		ulaz := l.Racuna == "" && !l.UlazLanca && jeDnevniUlaz(l.Letva)
-		pregledna := l.Racuna == "" && !l.UlazLanca && !ulaz && jePregledna(l.Letva)
 		sadaCm, imaSadaCm := l.Sada["vodostaj"]
 		sadaQ, imaSadaQ := l.Sada["protok"]
-		red := LetvaPrognoze{
-			Kod: l.Letva, Naziv: l.Letva, Racuna: l.Racuna, Doseg: l.Doseg,
-			Vrh: l.Racuna == "" && !ulaz && !pregledna, Ulaz: ulaz, Pregledna: pregledna,
-			DnevniOpis: cmp.Or(opisDnevnogCilja(l.Letva, popis), opisDnevnogZapisa(zapisi[l.Letva], popis)),
-			SadaCm:     uVelicini(l.Sada, "vodostaj"), SadaQ: uVelicini(l.Sada, "protok"),
-			SadaJed: jedinicaSada(l.Letva),
-			Ulazi:   l.Ulazi, Odvojena: l.Odvojena,
-			SadaCmV: ptr(sadaCm, imaSadaCm), SadaQV: ptr(sadaQ, imaSadaQ),
-		}
+		red := oznakeKartice(l, dnevniOpis(l.Letva, popis, zapisi))
+		red.Naziv, red.Doseg = l.Letva, l.Doseg
+		red.SadaCm, red.SadaQ, red.SadaJed = uVelicini(l.Sada, "vodostaj"), uVelicini(l.Sada, "protok"), jedinicaSada(l.Letva)
+		red.Ulazi, red.Odvojena = l.Ulazi, l.Odvojena
+		red.SadaCmV, red.SadaQV = ptr(sadaCm, imaSadaCm), ptr(sadaQ, imaSadaQ)
 		if l.Nepovezana {
 			red.Nepovezana = porukaNepovezane(l, popis)
 		}

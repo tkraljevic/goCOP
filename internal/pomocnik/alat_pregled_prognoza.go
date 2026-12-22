@@ -72,6 +72,7 @@ type PrognozaUkratko struct {
 	Name          string     `json:"name"`
 	ComputesIn    string     `json:"computes_in,omitempty"` // samo protok; vodostaj je zadan
 	NotConnected  string     `json:"not_connected,omitempty"`
+	NoForecast    string     `json:"no_forecast,omitempty"` // zašto letva u izdanju nema nijedne vrijednosti unaprijed
 	NowLevelCm    *float64   `json:"now_level_cm,omitempty"`
 	NowMeasuredAt *time.Time `json:"now_measured_at,omitempty"`
 	ComputedNowCm *float64   `json:"computed_now_cm,omitempty"`
@@ -88,7 +89,7 @@ type PrognozaUkratko struct {
 const kakoCitatiPregled = "Letve su po vodama, redom kao na stranici Prognoze. screen je vodostaj u cm u " +
 	"terminima iz terms, u zagradi pojas nesigurnosti (nije najniži ni najviši vodostaj). now_level_cm je mjerenje; letva koja u satu izdanja još nije " +
 	"izmjerena ima now_measured_at i computed_now_cm (izračunato, nije mjerenje). Letva bez mjerenja u satu izdanja ima samo " +
-	"computed_now_cm, a now_not_measured kaže zašto. peak je vrh vala na zaslonu. " +
+	"computed_now_cm, a now_not_measured kaže zašto. peak je vrh vala na zaslonu. no_forecast kaže zašto naše prognoze za letvu nema i, kad postoji, upućuje na tuđu u compare_forecasts. " +
 	"Za model kojim je termin računat, protok, satni lanac i dnevni model jedne letve zovi get_forecast."
 
 // getForecastsSummary: izdanje za sve letve koje prolaze filtre, redom kao na
@@ -124,9 +125,9 @@ func (iz IzvoriPrognoze) getForecastsSummary(ctx context.Context, _ Korisnik, ul
 		if !ima || !u.prolazi(l) {
 			continue
 		}
-		p := prognozaUkratko(prognozaLetve{st: &l.st, izd: x.Izdanje, sada: sada})
+		p := iz.ukratko(ctx, prognozaLetve{st: &l.st, izd: x.Izdanje, sada: sada})
 		ukratko, vode = append(ukratko, p), append(vode, l.st.Watercourse)
-		napomene = dodajNapomene(napomene, x.Izdanje.Napomene)
+		napomene = dodajNapomene(napomene, napomeneUzLetvu(x.Izdanje))
 	}
 	out.Waters = poVodama(ukratko, vode)
 	out.Total = len(ukratko)
@@ -219,12 +220,22 @@ func bezPrognozeFiltrirano(n []LetvaBezPrognoze, letve map[string]letvaUzSazetak
 	return bezPrognozeJa(zadrzi)
 }
 
+// ukratko je redak letve u pregledu; letva bez naše prognoze uz tuđu
+// upućuje na compare_forecasts
+func (iz IzvoriPrognoze) ukratko(ctx context.Context, p prognozaLetve) PrognozaUkratko {
+	out := prognozaUkratko(p)
+	if out.NoForecast != "" && iz.imaTudu(ctx, p.st.Code, p.izd.Izdano) {
+		out.NoForecast = p.izd.razlogBezPrognoze(true)
+	}
+	return out
+}
+
 // prognozaUkratko je letva izdanja kako stoji u retku tablice
 func prognozaUkratko(p prognozaLetve) PrognozaUkratko {
 	izd := p.izd
 	out := PrognozaUkratko{Name: p.st.Name, NotConnected: izd.Nepovezana,
 		NowLevelCm: zaokruzeno(izd.SadaCm), NowMeasuredAt: uNasem(izd.SadaKad), ComputedNowCm: zaokruzeno(izd.SadaRacun),
-		NotMeasured: izd.nijeIzmjereno(), NowFlowM3s: zaokruzeno(izd.SadaQ), Screen: redom{}, Doubtful: izd.Upitno, Variant: izd.Rezerva}
+		NotMeasured: izd.nijeIzmjereno(), NowFlowM3s: zaokruzenProtok(izd.SadaQ), Screen: redom{}, Doubtful: izd.Upitno, Variant: izd.Rezerva}
 	if izd.Racuna == "protok" {
 		out.ComputesIn = izd.Racuna
 	}
@@ -237,6 +248,12 @@ func prognozaUkratko(p prognozaLetve) PrognozaUkratko {
 		}
 	}
 	out.Threshold = spojiOznake(oznake, pragovi)
+	if !izd.imaPrognozu() {
+		out.Doubtful = nil
+		if izd.Nepovezana == "" {
+			out.NoForecast = izd.razlogBezPrognoze(false)
+		}
+	}
 	if v := p.vrh(); v != nil && v.LevelCm != nil {
 		out.Peak = vrijednostSRasponom(*v.LevelCm, v.Low, v.High) + " cm, " + kadRijecima(v.At, p.sada)
 		if v.Passed {
@@ -255,12 +272,32 @@ func napomenePregleda(n []Napomena) []NapomenaJa {
 }
 
 // dodajNapomene dodaje napomene koje još nisu na popisu: ista napomena
-// izdanja stoji uz svaku letvu na koju se odnosi, a u pregledu ide jednom
+// izdanja stoji uz svaku letvu na koju se odnosi, a u pregledu ide jednom.
+// Upitno ostaje ako ga nosi barem jedna letva.
 func dodajNapomene(popis, nove []Napomena) []Napomena {
 	for _, n := range nove {
-		if !slices.ContainsFunc(popis, func(x Napomena) bool { return x.Sto == n.Sto }) {
+		i := slices.IndexFunc(popis, func(x Napomena) bool { return x.Sto == n.Sto })
+		if i < 0 {
 			popis = append(popis, n)
+		} else if popis[i].Upitno == "" {
+			popis[i].Upitno = n.Upitno
 		}
 	}
 	return popis
+}
+
+// napomeneUzLetvu su napomene letve u pregledu; letva bez naše prognoze ne
+// nosi upitno, a napomena kojoj bez njega ništa ne ostaje otpada
+func napomeneUzLetvu(izd IzdanjeLetve) []Napomena {
+	if !izd.UIzdanju || izd.imaPrognozu() {
+		return izd.Napomene
+	}
+	var out []Napomena
+	for _, n := range izd.Napomene {
+		if n.Sto != "" {
+			n.Upitno = ""
+			out = append(out, n)
+		}
+	}
+	return out
 }

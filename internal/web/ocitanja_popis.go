@@ -79,15 +79,10 @@ func smjerTrenda(g models.GaugeSummary) string {
 // kvarUPopisu je kratka rečenica o kvaru uz letvu u popisu; kvar koji je
 // označio operater nije „vjerojatno”.
 func kvarUPopisu(znak ZnakLetve) string {
-	switch {
-	case znak.Kvar == "":
+	if znak.Kvar == "" {
 		return ""
-	case znak.Oznacen:
-		return "Mjerni uređaj je u kvaru."
-	case znak.NaDnu:
-		return "Voda je vjerojatno ispod dosega mjernog uređaja."
 	}
-	return "Mjerni uređaj je vjerojatno u kvaru."
+	return models.NatpisKvara(znak.Oznacen, znak.NaDnu)
 }
 
 // redakOcitanja slaže redak za letvu iz zadnjeg očitanja, protoka i znakova

@@ -65,7 +65,11 @@ func alatGetLatestReadings(iz IzvoriOcitanja) Alat {
 			"nekog stadija zadaj threshold: tada dolazi najviše 15 letava najbližih pragu, svaka s vs_threshold " +
 			"(koliko do praga nedostaje ili za koliko je iznad), već poredanih; poredak i razlike prepiši, ne " +
 			"računaj. Letve s kvarom mjernog uređaja ili starim mjerenjem nisu u poretku nego u outside_order, " +
-			"s razlogom.",
+			"s razlogom. device_note je rečenica o mjernom uređaju letve (kvar, ispravak na terenu, vrijednosti " +
+			"koje čekaju ručno očitanje), ista kao znak uz letvu na stranici. Uz kvar ili čekanje ručnog očitanja " +
+			"vodostaj uređaja ne navodi kao pouzdan, a uz vodu ispod dosega uređaja prava voda je niža od level_cm. " +
+			"Uz ispravak na terenu level_cm je već ispravljen: navedi ga i reci da je ispravljen, ne oduzimaj " +
+			"ništa. Kad uz letvu stoje i kvar i ispravak na terenu, prednost ima kvar. Letva koja javlja samo protok ima flow_m3s umjesto level_cm.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `,` +
 			`"threshold":{"type":"string","enum":["prep","regular","emergency","state"],"description":"prag ` +
@@ -371,12 +375,20 @@ func letvaKratko(st models.Station) LetvaKratko {
 // ocitanjeJa je očitanje za odgovor, sa stadijem po pragovima letve
 func (iz IzvoriOcitanja) ocitanjeJa(st *models.Station, rd models.Reading) OcitanjeJa {
 	o := OcitanjeJa{At: rd.LocalTime(), LevelCm: rd.LevelCm, Level2Cm: rd.Level2Cm, DeviceCm: rd.SirovoCm,
-		Correction: rd.OpisIspravka(), FlowM3s: rd.FlowM3s, TempC: rd.TempC, RainMm: rd.RainMm,
+		Correction: rd.OpisIspravka(), TempC: rd.TempC, RainMm: rd.RainMm,
 		Source: vrstaIzvora(rd), Origin: rd.OriginLabel(), Quality: models.QualityLabel(rd.Quality),
-		DerivedFrom: rd.DerivedFrom, Observer: rd.Observer, Note: rd.Note, NoteKind: models.NazivVrsteBiljeske(rd.VrstaBiljeske),
-		Ice: rd.OpisLeda()}
+		DerivedFrom: rd.DerivedFrom, Observer: rd.Observer, Note: rd.Note, Ice: rd.OpisLeda()}
+	// preuzeto očitanje u observer nosi isto što i origin, a obična
+	// napomena nema vrstu: bez ponavljanja u svakom retku
+	if o.Observer == o.Origin {
+		o.Observer = ""
+	}
+	if rd.VrstaBiljeske != "" {
+		o.NoteKind = models.NazivVrsteBiljeske(rd.VrstaBiljeske)
+	}
 	if rd.FlowM3s != nil {
-		o.FlowHow = models.OpisProtoka(rd.FlowMethod, rd.FlowNote)
+		q := zaokruziProtok(*rd.FlowM3s)
+		o.FlowM3s, o.FlowHow = &q, models.OpisProtoka(rd.FlowMethod, rd.FlowNote)
 	}
 	o.Threshold = iz.pragOcitanja(st, rd)
 	return o
@@ -456,7 +468,12 @@ type OdgovorZadnjih struct {
 // ZadnjeJa je zadnje očitanje jedne letve
 type ZadnjeJa struct {
 	LetvaKratko
-	LevelCm   *int      `json:"level_cm,omitempty"`
+	LevelCm *int `json:"level_cm,omitempty"`
+	// FlowM3s i FlowHow su protok letve koja vodostaj ne javlja (strane
+	// letve koje daju samo protok, istjecanje elektrane); uz vodostaj ih
+	// nema, da popis ostane kratak
+	FlowM3s   *float64  `json:"flow_m3s,omitempty"`
+	FlowHow   string    `json:"flow_how,omitempty"`
 	At        time.Time `json:"at"`
 	AgeHours  float64   `json:"age_hours"`
 	Stale     bool      `json:"stale"`
@@ -466,6 +483,10 @@ type ZadnjeJa struct {
 	Quality   string    `json:"quality"`
 	ChangeCm  *int      `json:"change_cm,omitempty"`
 	Threshold string    `json:"threshold_reached,omitempty"`
+	// DeviceNote su rečenice o mjernom uređaju letve, iste kao znak uz
+	// letvu na stranici Očitanja: kvar koji traje, uređaj koji treba
+	// ispraviti na terenu, vrijednosti koje čekaju ručno očitanje
+	DeviceNote string `json:"device_note,omitempty"`
 	// VsThreshold je vodostaj prema pragu iz ulaza threshold
 	VsThreshold *PragLetveJa `json:"vs_threshold,omitempty"`
 }
@@ -512,8 +533,11 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 		iz.premaPragu(ctx, &out, izabrane, faza, sad)
 		return out, nil
 	}
+	znak := iz.znakoviUredjaja(ctx, sad)
 	for _, l := range izabrane {
-		out.Stations = append(out.Stations, zadnjeJa(l, sad))
+		z := zadnjeJa(l, sad)
+		z.DeviceNote = znak(ctx, l)
+		out.Stations = append(out.Stations, z)
 	}
 	out.Total = len(out.Stations)
 	out.Note = napomenaPraznog(out.Total, savjetFiltra)
@@ -525,9 +549,14 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 func zadnjeJa(l letvaUzSazetak, sad time.Time) ZadnjeJa {
 	rd := *l.g.Latest
 	sati, kasni, upitno := starostOcitanja(rd.MeasuredAt, sad)
-	return ZadnjeJa{LetvaKratko: letvaKratko(l.st), LevelCm: rd.LevelCm, At: rd.LocalTime(),
+	z := ZadnjeJa{LetvaKratko: letvaKratko(l.st), LevelCm: rd.LevelCm, At: rd.LocalTime(),
 		AgeHours: sati, Stale: kasni, TimeNote: upitno, Source: vrstaIzvora(rd),
 		Origin: rd.OriginLabel(), Quality: models.QualityLabel(rd.Quality), ChangeCm: l.g.Trend(), Threshold: dosegnutiPrag(l.g.Phase)}
+	if rd.LevelCm == nil && rd.FlowM3s != nil {
+		q := zaokruziProtok(*rd.FlowM3s)
+		z.FlowM3s, z.FlowHow = &q, models.OpisProtoka(rd.FlowMethod, rd.FlowNote)
+	}
+	return z
 }
 
 // starostOcitanja je koliko je sati prošlo od očitanja (na desetinku) i
