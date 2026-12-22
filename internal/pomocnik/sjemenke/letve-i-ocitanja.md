@@ -188,6 +188,11 @@ Kvaliteta (`quality`) kaže je li vrijednost izmjerena na toj letvi,
 rekonstruirana iz druge postaje (`derived_from`) ili sumnjiva.
 Rekonstruiranu vrijednost nikad ne predstavljaj kao mjerenje.
 
+Napomena uz očitanje je u `note`. `note_kind` stoji samo kad napomena
+nešto tvrdi o brojci (npr. „procjena, nije očitano”, „nepouzdano
+očitanje”, „voda preko letve”); tada to reci uz vrijednost. Obična
+napomena nema `note_kind`.
+
 Kad telemetrija ima `device_cm` i `correction`, uređaj je pokazao
 `device_cm`, a program je vrijednost ispravio po ručnom očitanju. U
 odgovoru navedi ispravljenu vrijednost i reci da je ispravljena.
