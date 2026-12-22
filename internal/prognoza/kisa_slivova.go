@@ -328,19 +328,20 @@ func Dolazi72(st StanjeSliva) (int, float64) {
 	return 0, mm
 }
 
-// pragoviRijecima su pragovi razina u rečenici retka za 72 sata
-var pragoviRijecima = [3]string{"žutog", "narančastog", "crvenog"}
+// pragoviRijecima su pragovi razina u rečenici retka za 72 sata, istim
+// riječima kao ključ i crtice kartice Jače oborine
+var pragoviRijecima = [3]string{"tri puta godišnje", "jednom godišnje", "jednom u pet godina"}
 
 // NapomenaDolazi72 je redak kartice Jače oborine kad bi kiša sljedeća 72
 // sata dala višu razinu od boje međusliva: „U sljedeća 72 h dolazi 70 mm,
-// iznad žutog praga.” Inače je prazna. Boja je razina sa zadržavanjem, kakva
+// više nego što ondje prosječno padne tri puta godišnje.” Inače je prazna. Boja je razina sa zadržavanjem, kakva
 // stoji na kartici.
 func NapomenaDolazi72(st StanjeSliva) string {
 	r, mm := Dolazi72(st)
 	if r <= st.Razina {
 		return ""
 	}
-	return fmt.Sprintf("U sljedeća 72 h dolazi %.0f mm, iznad %s praga.", mm, pragoviRijecima[r-1])
+	return fmt.Sprintf("U sljedeća 72 h dolazi %.0f mm, više nego što ondje prosječno padne %s.", mm, pragoviRijecima[r-1])
 }
 
 // prijeden kaže je li kiša dosegla prag. Prag od 0 mm znači da praga nema

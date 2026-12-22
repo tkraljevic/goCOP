@@ -180,9 +180,9 @@ func TestDolazi72(t *testing.T) {
 		mm       float64
 		recenica string
 	}{
-		{"treći dan diže preko žutog", DnevniNiz{-2: 0, -1: 0, 0: 2, 1: 10, 2: 12, 3: 25.04}, 0, 1, 47, "U sljedeća 72 h dolazi 47 mm, iznad žutog praga."},
-		{"preko narančastog", DnevniNiz{-2: 0, -1: 0, 0: 2, 1: 10, 2: 12, 3: 45}, 0, 2, 67, "U sljedeća 72 h dolazi 67 mm, iznad narančastog praga."},
-		{"preko crvenog, a boja je žuta", DnevniNiz{-2: 0, -1: 0, 0: 2, 1: 30, 2: 20, 3: 45}, 0, 3, 95, "U sljedeća 72 h dolazi 95 mm, iznad crvenog praga."},
+		{"treći dan diže preko žutog", DnevniNiz{-2: 0, -1: 0, 0: 2, 1: 10, 2: 12, 3: 25.04}, 0, 1, 47, "U sljedeća 72 h dolazi 47 mm, više nego što ondje prosječno padne tri puta godišnje."},
+		{"preko narančastog", DnevniNiz{-2: 0, -1: 0, 0: 2, 1: 10, 2: 12, 3: 45}, 0, 2, 67, "U sljedeća 72 h dolazi 67 mm, više nego što ondje prosječno padne jednom godišnje."},
+		{"preko crvenog, a boja je žuta", DnevniNiz{-2: 0, -1: 0, 0: 2, 1: 30, 2: 20, 3: 45}, 0, 3, 95, "U sljedeća 72 h dolazi 95 mm, više nego što ondje prosječno padne jednom u pet godina."},
 		{"ista razina kao boja", DnevniNiz{-2: 0, -1: 0, 0: 2, 1: 30, 2: 10, 3: 5}, 0, 1, 45, ""},
 		{"boja se drži na višoj", DnevniNiz{-2: 0, -1: 0, 0: 2, 1: 10, 2: 12, 3: 45}, 2, 2, 67, ""},
 		{"ispod žutog", DnevniNiz{-2: 0, -1: 0, 0: 2, 1: 10, 2: 12, 3: 10}, 0, 0, 32, ""},

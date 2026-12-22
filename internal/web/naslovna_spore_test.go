@@ -428,7 +428,7 @@ func TestKarticaKisaDolazi72(t *testing.T) {
 			Poslije48: poslije, ImaPoslije48: true, Pragovi: prognoza.PragoviKise{Dan3: [3]float64{40, 60, 90}}},
 			Naziv: "Inn", Klasa: razineKise[razina][0]}
 	}
-	const recenica = "U sljedeća 72 h dolazi 67 mm, iznad narančastog praga."
+	const recenica = "U sljedeća 72 h dolazi 67 mm, više nego što ondje prosječno padne jednom godišnje."
 	k := karticaJacihOborina(kisaSlivovaPodaci{Izdano: sadNaslovne, Slivovi: []SlivUKisi{sliv(0, 45)}}, sadNaslovne)
 	tijelo, ok := k.Podaci.(KisaNaslovne)
 	if k.Prazno != nil || k.Tijelo != "kisa" || !ok || len(k.Redovi) != 1 || k.Redovi[0].Glavno != "Inn" ||
@@ -454,7 +454,8 @@ func TestKarticaKisaDolazi72(t *testing.T) {
 	if r := k.Podaci.(KisaNaslovne).Retci; len(r) != 1 || r[0].Dolazi != recenica || r[0].Klasa != "kisa-zuto" || len(k.Redovi) != 1 {
 		t.Errorf("žuti međusliv: %+v", r)
 	}
-	// narančasti ostaje bez rečenice, a bez kiše trećeg dana nema ni retka
+	// narančasti ostaje bez rečenice, a kad ni 72 h ne prelaze prag, nema ni
+	// retka
 	nar := sliv(2, 45)
 	k = karticaJacihOborina(kisaSlivovaPodaci{Izdano: sadNaslovne, Slivovi: []SlivUKisi{nar}, Upozorenja: []SlivUKisi{nar}}, sadNaslovne)
 	if r := k.Podaci.(KisaNaslovne).Retci; len(r) != 1 || r[0].Dolazi != "" {
