@@ -65,10 +65,11 @@ func TestZadnjaOcitanjaZnakUredjaja(t *testing.T) {
 			t.Errorf("uz vodostaj bez protoka: %+v", z)
 		}
 	}
-	if !strings.HasPrefix(znak["x-kvar"], "Mjerni uređaj je vjerojatno u kvaru. ") || len(znak["x-kvar"]) <= len(znakKvara)+1 {
+	if !strings.HasPrefix(znak["x-kvar"], models.NatpisVjerojatnogKvara+" ") || len(znak["x-kvar"]) <= len(models.NatpisVjerojatnogKvara)+1 {
 		t.Errorf("kvar: %q", znak["x-kvar"])
 	}
-	if !strings.HasPrefix(znak["x-dno"], "Voda je vjerojatno ispod dosega mjernog uređaja. ") {
+	// rečenica vode ispod dosega već kaže isto što natpis: jedna riječ, bez ponavljanja
+	if z := znak["x-dno"]; !strings.HasPrefix(z, "Mjerenje stoji na 87 cm") || strings.Count(z, "ispod dosega mjernog uređaja") != 1 {
 		t.Errorf("dno mjerila: %q", znak["x-dno"])
 	}
 	if z := znak["x-oznacen"]; !strings.HasPrefix(z, "Mjerni uređaj je u kvaru od ") || strings.Count(z, "u kvaru") != 1 {
