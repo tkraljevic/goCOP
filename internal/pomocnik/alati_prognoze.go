@@ -126,6 +126,7 @@ type IzdanjeLetve struct {
 	UIzdanju      bool
 	Racuna        string // u čemu model radi (vodostaj ili protok)
 	Nepovezana    string // poruka kad letva nije spojena sa živom vodom
+	BezRacuna     string // zašto je satni lanac ne računa, kao kartica stranice (BezRacuna…)
 	SadaCm, SadaQ *float64
 	// Kad letva u satu izdanja nije izmjerena, SadaCm je zadnje mjerenje:
 	// SadaKad je kad je izmjereno, a SadaRacun broj koji je lanac za sat
@@ -143,6 +144,65 @@ type IzdanjeLetve struct {
 	Inacice         []Inacica
 	KisaModela      string // s kakvom je kišom dnevni model računao
 	BezPrognoze     []LetvaBezPrognoze
+}
+
+// Zašto satni lanac letvu ne računa, kao kartica letve na stranici
+// Prognoze; prazno: računa je ili se ne zna
+const (
+	BezRacunaVrh       = "vrh"        // vrh lanca, uzvodno nemamo ništa
+	BezRacunaVrhModela = "vrh-modela" // vrh lanca koji dalje ide po dnevnom ili drugom modelu
+	BezRacunaUlaz      = "ulaz"       // ulaz dnevne prognoze
+	BezRacunaPregledna = "pregledna"  // mjerenje, u model ne ulazi
+	BezRacunaDnevni    = "dnevni"     // letvu računa samo dnevni model
+)
+
+// razloziBezPrognoze su rečenice uz letvu koja je u izdanju, a nema
+// nijedne vrijednosti unaprijed, po razlogu s kartice
+var razloziBezPrognoze = map[string]string{
+	BezRacunaVrh:       "Letva je vrh lanca, a uzvodno od nje nemamo ništa, pa naše prognoze za nju nema.",
+	BezRacunaVrhModela: "Letva je vrh lanca i dalje od mjerenja ide po modelu, ali u ovom izdanju model za nju nema nijedne vrijednosti unaprijed, pa naše prognoze nema.",
+	BezRacunaUlaz:      "Letva je ulaz dnevne prognoze: njezino mjerenje ulazi u dnevni model, a naše prognoze za nju nema.",
+	BezRacunaPregledna: "Letva je samo za pregled: njezino mjerenje ne ulazi u model, pa naše prognoze za nju nema.",
+	BezRacunaDnevni:    "Letvu računa dnevni model, ali u ovom izdanju za nju nije dao nijednu vrijednost unaprijed, pa naše prognoze nema.",
+	"":                 "U ovom izdanju za letvu nema nijedne vrijednosti unaprijed, pa naše prognoze nema.",
+}
+
+// Dodaci rečenici o letvi bez prognoze
+const (
+	bezPrognozeMjerenje = " Stoji samo zadnje mjerenje."
+	bezPrognozeTuda     = " Tuđu prognozu za nju daje compare_forecasts."
+)
+
+// razlogBezPrognoze je rečenica uz letvu u izdanju bez ijedne vrijednosti
+// unaprijed: zašto naše prognoze nema i, kad je ima, gdje je tuđa
+func (izd IzdanjeLetve) razlogBezPrognoze(tuda bool) string {
+	out := razloziBezPrognoze[izd.BezRacuna] + bezPrognozeMjerenje
+	if tuda {
+		out += bezPrognozeTuda
+	}
+	return out
+}
+
+// imaTudu javlja ima li za letvu tuđa prognoza uz izdanje
+func (iz IzvoriPrognoze) imaTudu(ctx context.Context, letva string, izdano time.Time) bool {
+	t, err := iz.Prognoze.Tude(ctx, letva, izdano)
+	return err == nil && len(t) > 0
+}
+
+// imaPrognozu javlja ima li zaslon letve ijednu vrijednost poslije sata
+// izdanja. Bez nje ni rečenice o tome što je u prognozi upitno ne vrijede.
+func (izd IzdanjeLetve) imaPrognozu() bool {
+	for i, t := range izd.Zaslon {
+		if i > 0 && t.Ima {
+			return true
+		}
+	}
+	for i, t := range izd.ZaslonQ {
+		if i > 0 && t.Ima {
+			return true
+		}
+	}
+	return false
 }
 
 // ErrBezIzdanja: prognoza u bazi nema izdanja za traženi sat
@@ -316,11 +376,20 @@ func (iz IzvoriPrognoze) getForecast(ctx context.Context, k Korisnik, ulaz json.
 	out := OdgovorPrognoze{Station: letvaKratko(*p.st), Issue: izdanjeJa(izd.Izdanje), InIssue: izd.UIzdanju,
 		ComputesIn: izd.Racuna, NotConnected: izd.Nepovezana, NowLevelCm: zaokruzeno(izd.SadaCm),
 		NowMeasuredAt: uNasem(izd.SadaKad), ComputedNowCm: zaokruzeno(izd.SadaRacun),
-		NowFlowM3s: zaokruzeno(izd.SadaQ), Screen: p.zaslon(), Days: p.stupciDana(), Peak: p.vrh(),
+		NowFlowM3s: zaokruzenProtok(izd.SadaQ), Screen: p.zaslon(), Days: p.stupciDana(), Peak: p.vrh(),
 		HourlyChain: p.satniLanac(), ChainReachH: doseg(izd.Satni), ChainEndsAt: krajLanca(izd), DailyModel: daniModela(izd.Dnevni),
 		Doubtful: izd.Upitno, Notes: napomeneJa(izd.Napomene), Variant: izd.Rezerva, Transferred: izd.Preneseno,
 		Choices: inaciceJa(izd.Inacice), RainInDailyModel: izd.KisaModela, WithoutForecast: bezPrognozeJa(izd.BezPrognoze),
 		ThresholdsInForecast: p.pragoviPrognoze(), DeclaredDefense: iz.proglasenaObrana(ctx, k, *p.st)}
+	if izd.UIzdanju && !izd.imaPrognozu() {
+		// bez vrijednosti unaprijed nema ni upitnog ni pragova u prognozi
+		out.Doubtful, out.Notes = nil, bezUpitnog(out.Notes)
+		out.ThresholdsInForecast = PragoviPrognozeJa{Note: pragoviBezPrognoze}
+		if izd.Nepovezana == "" {
+			out.Notes = append(out.Notes, NapomenaJa{What: izd.razlogBezPrognoze(iz.imaTudu(ctx, p.st.Code, izd.Izdano))})
+		}
+		return out, nil
+	}
 	if out.Peak == nil {
 		var napomena *NapomenaJa
 		if out.PeakBeyondReach, napomena = p.krajDosega(); napomena != nil {
@@ -355,7 +424,8 @@ func uNasem(t *time.Time) *time.Time {
 	return &z
 }
 
-// zaokruzeno je broj kakav stoji na zaslonu (cijeli); nil ostaje nil
+// zaokruzeno je vodostaj kakav stoji na zaslonu (cijeli); nil ostaje nil.
+// Protok se zaokružuje sa zaokruzenProtok.
 func zaokruzeno(v *float64) *float64 {
 	if v == nil {
 		return nil
@@ -388,7 +458,7 @@ func (p prognozaLetve) termin(n []SatNiza, naslov string, h int) (TerminJa, bool
 func (p prognozaLetve) naZaslonu(naslov string, h int) TerminJa {
 	t, _ := p.termin(p.izd.Zaslon, naslov, h)
 	if q, ok := satNiza(p.izd.ZaslonQ, h); ok {
-		t.FlowM3s = zaokruzeno(&q.Vrijednost)
+		t.FlowM3s = zaokruzenProtok(&q.Vrijednost)
 	}
 	return t
 }
@@ -487,7 +557,19 @@ func daniModela(dani []DanModela) []DanJa {
 	out := make([]DanJa, 0, len(dani))
 	for _, d := range dani {
 		out = append(out, DanJa{Day: d.Dan, Ends: d.Kraj.In(models.Zagreb), LevelCm: zaokruzeno(&d.Vrijednost),
-			Low: zaokruzeno(&d.Dolje), High: zaokruzeno(&d.Gore), FlowM3s: zaokruzeno(d.Q)})
+			Low: zaokruzeno(&d.Dolje), High: zaokruzeno(&d.Gore), FlowM3s: zaokruzenProtok(d.Q)})
+	}
+	return out
+}
+
+// bezUpitnog su napomene bez rečenica o upitnoj prognozi; napomena koja
+// je imala samo to ispada
+func bezUpitnog(n []NapomenaJa) []NapomenaJa {
+	out := n[:0]
+	for _, x := range n {
+		if x.Doubtful = ""; x.What != "" {
+			out = append(out, x)
+		}
 	}
 	return out
 }

@@ -63,6 +63,10 @@ drugim oblikom istog imena.
 
 ## Sadašnji, najviši i najniži vodostaj i protok
 
+Protok je u svim alatima zaokružen istim pravilom: od 10 m³/s cijeli
+broj, od 1 do 10 m³/s jedna decimala, ispod 1 m³/s dvije. Prepiši ga
+takvog; ne dodaj decimale i ne zaokružuj dalje.
+
 `get_station` daje sve to u jednom pozivu:
 
 - `latest` je zadnje očitanje s vodostajem, s vremenom i izvorom. Protok uz
@@ -168,6 +172,22 @@ se vide kad se pita za jednu vodu ili sektor. Letve s kvarom mjernog
 uređaja ili starim mjerenjem nisu u poretku: stoje u `outside_order` s
 razlogom, i korisniku ih navedi zasebno, s tim razlogom.
 
+Uz letvu u `get_latest_readings` može stajati `device_note`: rečenica o
+mjernom uređaju, ista kao znak uz letvu na stranici Očitanja (uređaj u
+kvaru, uređaj treba ispraviti na terenu, vrijednosti uređaja čekaju ručno
+očitanje). Uz kvar ili čekanje ručnog očitanja vodostaj te letve ne navodi
+kao pouzdan, nego korisniku reci i rečenicu o uređaju. Kad je voda ispod
+dosega uređaja, `level_cm` je samo dno dosega, a prava voda je niža. Uz
+„treba ispraviti na terenu” `level_cm` je već ispravljen prema ručnom
+očitanju: navedi ga, reci da je ispravljen i ne oduzimaj razliku još
+jednom. Kad uz letvu stoje i kvar i ispravak na terenu, prednost ima kvar. Za ručno očitanje
+i razliku prema uređaju pozovi `get_device_status`.
+
+Neke letve vodostaj ne javljaju, nego samo protok (strane letve, istjecanje
+elektrane). U `get_latest_readings` takva letva umjesto `level_cm` ima
+`flow_m3s` i `flow_how`; navedi protok i ne reci da vodostaja nema zbog
+kvara.
+
 `change_cm` u `get_latest_readings` nije promjena za 24 h, nego prema
 prethodnom očitanju, koje zna biti od prije sat ili od prije dan. Za
 promjenu za 24 h jedne letve pozovi `get_station`.
@@ -187,6 +207,12 @@ Uz svako očitanje piše izvor (`source`):
 Kvaliteta (`quality`) kaže je li vrijednost izmjerena na toj letvi,
 rekonstruirana iz druge postaje (`derived_from`) ili sumnjiva.
 Rekonstruiranu vrijednost nikad ne predstavljaj kao mjerenje.
+
+Napomena uz očitanje je u `note`. `note_kind` stoji kad napomena ima
+vrstu. Vrsta koja nešto tvrdi o brojci (npr. „procjena, nije očitano”,
+„nepouzdano očitanje”, „voda preko letve”) reci uz vrijednost. Vrsta
+„događaj” je samo okolnost i ne dira broj. Obična napomena nema
+`note_kind`.
 
 Kad telemetrija ima `device_cm` i `correction`, uređaj je pokazao
 `device_cm`, a program je vrijednost ispravio po ručnom očitanju. U

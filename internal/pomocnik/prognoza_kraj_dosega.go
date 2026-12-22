@@ -73,7 +73,7 @@ type PragoviPrognozeJa struct {
 }
 
 // pragoviBezPrognoze: zaslon nema nijedne vrijednosti
-const pragoviBezPrognoze = "Prognoza nema vrijednosti, pa se s pragovima ne uspoređuje."
+const pragoviBezPrognoze = "Naša prognoza nema vrijednosti, pa se s pragovima ne uspoređuje."
 
 // Rečenice uz sat najviše gornje granice pojasa, koji često nije ni među
 // terminima zaslona ni među danima u 7 h

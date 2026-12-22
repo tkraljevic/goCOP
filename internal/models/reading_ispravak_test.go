@@ -118,3 +118,25 @@ func TestStanjeRupe(t *testing.T) {
 		}
 	}
 }
+
+// Pomak ispravka je ono što se dodaje uređaju: negativan znači da uređaj
+// pokazuje više od ručnog očitanja. Brojke su izmišljene.
+func TestOdstupanjeUredjaja(t *testing.T) {
+	for pomak, zelim := range map[int]string{
+		-40: "Mjerni uređaj pokazuje 40 cm više od ručnog očitanja.",
+		25:  "Mjerni uređaj pokazuje 25 cm manje od ručnog očitanja.",
+	} {
+		if g := OdstupanjeUredjaja(pomak); g != zelim {
+			t.Errorf("%d: %q", pomak, g)
+		}
+	}
+}
+
+// Natpis kvara: označio operater, vjerojatni kvar i voda ispod dosega; isti
+// natpis koriste stranica Očitanja i alati
+func TestNatpisKvara(t *testing.T) {
+	if NatpisKvara(true, true) != NatpisKvaraOperatera || NatpisKvara(false, true) != NatpisVodeIspodDosega ||
+		NatpisKvara(false, false) != NatpisVjerojatnogKvara {
+		t.Error("natpisi kvara")
+	}
+}
