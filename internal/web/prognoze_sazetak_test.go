@@ -84,6 +84,13 @@ func TestSazetakBezKretanjaOdNeizmjerenog(t *testing.T) {
 	if s := recenicaRijeke("Primjerica", []postajaSazetka{izmjerena, bez}); !strings.Contains(s, "Izmišljena Greda s 100 na 150 cm") {
 		t.Errorf("rečenica: %q", s)
 	}
+	// izmjereni uz neizmjereni: stabilan Dunav, a protok vlastite krivulje
+	s := recenicaRijeke("Dunav", []postajaSazetka{bez, {Ime: "Izmišljena Greda", Sada: pf(100), SadaQ: pf(12),
+		Naslovi: naslovi, Dani: []*float64{pf(110)}, DaniQ: []*float64{pf(15)}}, {Ime: "Izmišljeni Gaj", Sada: pf(100),
+		Naslovi: naslovi, Dani: []*float64{pf(90)}}})
+	if !strings.HasPrefix(s, "Dunav je stabilan: Izmišljena Greda s 100 na 110 cm do 2. 10. (protok s 12 na 15 m³/s)") {
+		t.Errorf("Dunav: %q", s)
+	}
 	if p := postajaIzLetve(LetvaPrognoze{Naziv: "Izmišljeni Brod", SadaRazlogDugi: BezMjerenjaKvar}); !p.NijeIzmjereno {
 		t.Error("postaja iz letve bez mjerenja")
 	}
