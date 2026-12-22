@@ -63,6 +63,8 @@ func TestPomocOpisujeStalniCvorITunelskuRazmjenu(t *testing.T) {
 	for _, want := range []string{
 		"Stalno računalo i terenska računala", "HTTPS/WebSocket tunel",
 		"Razmjena s računalima", "Stupac <em>Zaostaje</em>", "30 sekundi",
+		"takvo računalo zove samo ono, kroz tunel", "na vrhu kartice <em>Sustav</em>",
+		"Voda preko letve ipak se broji za stadij obrane",
 		"zadnjih 48 sati", "broj zapisa", "docs/INSTALACIJA.md",
 		"sigurnosno učvršćivanje nije", "<code>x/net</code>",
 		"izdanje programa", "stariji program još ne razumije",

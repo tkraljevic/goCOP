@@ -1424,11 +1424,12 @@
       označeno kao sumnjivo ili preračunato. Obična napomena, maksimum, minimum i događaj ispravljaju
       uređaj kao i dosad.</p>
     <p>Voda preko letve ipak se broji za stadij obrane: prava voda je najmanje toliko visoka. Takvo
-      ručno očitanje diže stadij obrane i događaj iznad praga i stoji kao zadnji vodostaj letve. To ne
-      vrijedi kad je očitanje označeno kao sumnjivo ili preračunato. S procjenom, letvom na suhom i
+      ručno očitanje broji se za prijelaz praga obrane, u Događanjima stoji kao očitanje iznad praga i
+      vidi se kao zadnji vodostaj letve. To ne vrijedi kad je očitanje označeno kao sumnjivo ili
+      preračunato. S procjenom, letvom na suhom i
       nepouzdanim očitanjem program ne računa ni za stadij.</p>
     <p>Oznaka maksimuma ili minimuma zasad ne mijenja zabilježeni najviši i najniži vodostaj letve. On
-      se računa iz arhive i iz očitanja s kojima program računa, pa procjena, voda preko letve, letva na
+      se računa iz arhive i iz očitanja koja ulaze u prognozu, pa procjena, voda preko letve, letva na
       suhom i nepouzdano očitanje u njega ne ulaze.</p>
     <p>Kad u napomenu upišeš npr. „maksimum” ili „minimum”, program sam predloži vrstu.</p>
     <p>Uz to obrazac ima još ova polja:</p>
@@ -5542,11 +5543,15 @@
       Naslovnoj globalnog administratora pokazuje koliko je računala usklađeno i kad je bila
       zadnja razmjena. Po računalima je to pod <a href="#sync">Stanje razmjene</a>.</p>
     <p>Udaljeno računalo koje se samo javlja prema tebi kroz tunel, iako ga ne možeš izravno nazvati,
-      u stupcu <em>Stanje</em> stoji kao <em>na mreži</em> dok razmjena s njim uspijeva. To nije
-      kvar.</p>
+      u stupcu <em>Stanje</em> stoji kao <em>na mreži</em> dok razmjena s njim uspijeva. Ispod piše
+      koliko ga puta zaredom ovo računalo nije uspjelo nazvati, a uz zadnju razmjenu može stajati
+      greška. To nije kvar: takvo računalo zove samo ono, kroz tunel.</p>
     <p>Stupac <em>Zaostaje</em> kaže koliko verzija s ovog računala drugo računalo još nema, prema
       zadnjoj razmjeni. Traka ispod broja pokazuje koliko ih već ima. <em>Ništa</em> znači da ima
-      sve. Dok razmjena s tim računalom nijednom nije uspjela, stoji crtica.</p>
+      sve što prati. Dok razmjena s tim računalom nijednom nije uspjela, stoji crtica.</p>
+    <p>Broje se samo podaci koje drugo računalo prati, i to najviše 5000 verzija po izvoru i vrsti
+      podataka. Računalu koje dugo zaostaje, npr. novom, broj zato pokaže manje nego što mu stvarno
+      nedostaje, a traka izgleda skoro puna.</p>
     <p>Nakon povezivanja provjeri pretplate, svježinu očitanja i vrijeme posljednje prognoze.
       Sama dostupnost računala nije potvrda da su svi potrebni podaci stigli.</p>
     <p>Vezu kroz tunel dodaje globalni administrator:</p>
