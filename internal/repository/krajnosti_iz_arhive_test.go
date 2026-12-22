@@ -87,3 +87,30 @@ func TestKrajnostiBezArhive(t *testing.T) {
 		t.Errorf("greška bez arhive: %v", err)
 	}
 }
+
+// Arhiva koja se ne da pročitati ne daje krajnosti samo iz baze; arhiva
+// koje nema i traženih nula daju prazno bez greške.
+func TestKrajnostiKvarArhive(t *testing.T) {
+	repo, arh := zaboraviLipovac(t)
+	ctx := context.Background()
+	if err := arh.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if k := repo.KandidatiKrajnosti(ctx, letvaJavna, 3); k.Najvisa != nil || k.Najniza != nil {
+		t.Errorf("uz pokvarenu arhivu %+v", k)
+	}
+	od, do := satJavni(1, 0), satJavni(4, 0)
+	if _, err := arh.KrajnjiJavni(ctx, "lipovac", "hv-uzivo", od, do, 0, 1000, 3, true); err == nil {
+		t.Error("najviši iz pokvarene arhive bez greške")
+	}
+	if _, err := arh.JavnihIzvanRaspona(ctx, "lipovac", "hv-uzivo", od, do, 0, 1000); err == nil {
+		t.Error("izvan raspona iz pokvarene arhive bez greške")
+	}
+	var nema *ArhivaRepository
+	if v, err := nema.KrajnjiJavni(ctx, "lipovac", "hv-uzivo", od, do, 0, 1000, 3, true); v != nil || err != nil {
+		t.Errorf("bez arhive %v %v", v, err)
+	}
+	if n, err := nema.JavnihIzvanRaspona(ctx, "lipovac", "hv-uzivo", od, do, 0, 1000); n != 0 || err != nil {
+		t.Errorf("bez arhive izvan raspona %d %v", n, err)
+	}
+}
