@@ -224,13 +224,13 @@ func TestShowStationsMapView(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("", "") // zadnje očitanje bez vodostaja ne predstavlja stari broj kao aktualan
-	for i, flow := range []float64{123.45, 0} {
+	for i, flow := range []float64{4.56, 0} {
 		rd := models.Reading{StationID: stationID, MeasuredAt: time.Date(2026, 9, 22+i, 12, 0, 0, 0, time.UTC), FlowM3s: &flow, Source: models.ReadingSourceManual}
 		if err := rr.Create(ctx, &rd); err != nil {
 			t.Fatal(err)
 		}
 		if i == 0 {
-			check("", "22.09. 14:00", "123,45 m³/s")
+			check("", "22.09. 14:00", "4,6 m³/s")
 		} else {
 			check("", "23.09. 14:00", "0 m³/s")
 		}

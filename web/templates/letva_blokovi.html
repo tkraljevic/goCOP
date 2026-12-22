@@ -13,7 +13,7 @@
         <div class="prag-naziv">{{.Naziv}}</div>
         <div class="prag-mjere">
           <span class="threshold-pill {{.Faza.PillClass}}">{{brojHR .Cm}} cm</span>
-          {{if .Q}}<span class="threshold-pill {{.Faza.PillClass}} protok">{{brojHRd .Q 0}} m³/s</span>{{end}}
+          {{if .Q}}<span class="threshold-pill {{.Faza.PillClass}} protok">{{brojProtoka .Q}} m³/s</span>{{end}}
         </div>
         {{/* Kota vodne plohe na pragu: s njom se prag uspoređuje s krunom
              nasipa i terenom. Izvješće ju je nosilo, kartica nije. */}}

@@ -31,14 +31,14 @@ func TestPlocicaProtokaKazeOdakleJe(t *testing.T) {
 		zaLetvu := iscrtaj(t, "reading_history.html", ReadingHistoryData{
 			CurrentUser: &models.User{FullName: "P"}, Permissions: &models.UserPermissions{},
 			Station: st, GaugeName: st.Name, Latest: zadnje})
-		plocica := "<span>Protok</span><strong>45,6 m³/s</strong> <small>" + c.zelim + "</small>"
+		plocica := "<span>Protok</span><strong>46 m³/s</strong> <small>" + c.zelim + "</small>"
 		if !strings.Contains(zaLetvu, plocica) {
 			t.Errorf("%s: pločica nema %q", c.ime, plocica)
 		}
 		bezLetve := iscrtaj(t, "reading_history.html", ReadingHistoryData{
 			CurrentUser: &models.User{FullName: "P"}, Permissions: &models.UserPermissions{},
 			GaugeName: st.Name, Latest: zadnje})
-		redak := "protok <strong>45,6 m³/s</strong> " + c.zelim
+		redak := "protok <strong>46 m³/s</strong> " + c.zelim
 		if !strings.Contains(bezLetve, redak) {
 			t.Errorf("%s: redak bez letve nema %q", c.ime, redak)
 		}

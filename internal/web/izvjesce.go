@@ -277,7 +277,7 @@ func (iz IzvjesceLetve) pragovi(d *docx.Dokument) {
 		if imaQ {
 			q := "—"
 			if p.Q != nil {
-				q = brojHRf(*p.Q, 0) + " m³/s"
+				q = brojProtoka(*p.Q) + " m³/s"
 			}
 			r = append(r, q)
 		}
@@ -631,7 +631,7 @@ func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
 			if o.LevelCm != nil {
 				if kr := krivuljaZa(iz.Krivulje, o.LocalTime()); kr != nil {
 					if v, ok := kr.Protok(*o.LevelCm); ok {
-						q = brojHRf(v, 0) + " m³/s"
+						q = brojProtoka(v) + " m³/s"
 					}
 				}
 			}
@@ -647,7 +647,7 @@ func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
 		if imaIzmjeren {
 			q := ""
 			if o.FlowM3s != nil {
-				q = brojHRf(*o.FlowM3s, 1) + " m³/s"
+				q = brojProtoka(*o.FlowM3s) + " m³/s"
 			}
 			red = append(red, q)
 		}

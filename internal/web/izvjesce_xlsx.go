@@ -146,7 +146,7 @@ func (x listLetve) kartica(iz IzvjesceLetve) {
 			}
 			q := ""
 			if p.Q != nil {
-				q = brojHRf(*p.Q, 0) + " m³/s"
+				q = brojProtoka(*p.Q) + " m³/s"
 			}
 			rows = append(rows, []string{p.Naziv, strconv.Itoa(p.Cm), strings.Join(kote, "\n"), q})
 		}
