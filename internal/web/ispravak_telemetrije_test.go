@@ -119,18 +119,20 @@ func TestOkvirIspravkaNakonIspada(t *testing.T) {
 }
 
 // Kad je zadnje ručno očitanje starije od roka, okvir ne čeka potvrdu, nego
-// na kraju kaže da prognoza opet uzima vrijednosti uređaja, s ispravkom
-// poslije ispada i bez njega uz nepotvrđenu prvu razliku (izmišljeni
-// brojevi).
+// kaže zašto bi vrijednosti čekale i s kojim ih ispravkom prognoza uzima:
+// uz ispad i dalje od kada do kada uređaj nije javljao, a uz nepotvrđenu
+// prvu razliku ne obećava potvrdu sljedećim ručnim (izmišljeni brojevi).
 func TestOkvirBezRucnogDulje(t *testing.T) {
 	od, do := time.Date(2026, 12, 7, 21, 0, 0, 0, time.UTC), time.Date(2026, 12, 8, 4, 0, 0, 0, time.UTC)
 	ispad := models.StanjeIspravka{PomakCm: -30, RucnoKad: od.Add(-time.Hour), IspadOd: od, IspadDo: do, RucnoStaro: true}
-	if o := ispravakLetve(ispad); o == nil || o.Ceka || strings.Contains(o.Tekst, "nije javljao") || !strings.HasSuffix(o.Tekst, " "+ispad.TekstBezRucnog()) {
+	if o := ispravakLetve(ispad); o == nil || o.Ceka || !strings.Contains(o.Tekst, "Uređaj nije javljao od 7. 12. u 22:00 do 8. 12. u 05:00") ||
+		!strings.HasSuffix(o.Tekst, " "+ispad.TekstBezRucnog()) {
 		t.Errorf("ispad uz staro ručno: %+v", o)
 	}
 	prva := models.StanjeIspravka{ImaRucno: true, RucnoKad: od, RucnoCm: 312, SirovoCm: 355, RucnoStaro: true}
 	o := ispravakLetve(prva)
-	if o == nil || o.Ceka || o.Naslov != "Ručno očitanje odstupa od mjernog uređaja." || !strings.HasSuffix(o.Tekst, "sljedeće ručno očitanje. "+prva.TekstBezRucnog()) {
+	if o == nil || o.Ceka || o.Naslov != "Ručno očitanje odstupa od mjernog uređaja." || o.Tekst != prva.TekstBezRucnog() ||
+		strings.Contains(o.Tekst, "sljedeće ručno") || strings.Contains(o.Tekst, "opet") {
 		t.Errorf("prva razlika uz staro ručno: %+v", o)
 	}
 	prva.RucnoStaro = false

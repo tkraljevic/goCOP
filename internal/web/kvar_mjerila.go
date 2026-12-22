@@ -114,29 +114,31 @@ func ispravakLetve(s models.StanjeIspravka) *IspravakLetve {
 		return nepotvrdjen(s, &IspravakLetve{Naslov: "Očitanja mjernog uređaja se ispravljaju.",
 			Tekst: models.OdstupanjeUredjaja(s.PomakCm) + fmt.Sprintf(" Program ih zato ispravlja za %+d cm, a uz svako čuva i vrijednost uređaja.", s.PomakCm)})
 	case s.CekaPotvrdu(), s.BezRucnogDulje():
-		t := s.RucnoKad.In(models.Zagreb)
-		return &IspravakLetve{Ceka: s.CekaPotvrdu(), Naslov: "Ručno očitanje odstupa od mjernog uređaja.",
-			Tekst: fmt.Sprintf("Ručno očitanje od %d. %d. u %s je %d cm, a uređaj je tada pokazivao %d cm. "+
-				"Program počinje ispravljati očitanja uređaja kad razliku potvrdi sljedeće ručno očitanje. ",
-				t.Day(), int(t.Month()), t.Format("15:04"), s.RucnoCm, s.SirovoCm) + doPotvrde(s)}
+		return razlikaRucnog(s)
 	}
 	return nil
 }
 
-// doPotvrde je zadnja rečenica okvira o razlici koja čeka potvrdu: dotad
-// prognoza ne uzima vrijednosti uređaja, osim kad je zadnje ručno očitanje
-// predugo staro (models.StanjeIspravka.TekstBezRucnog).
-func doPotvrde(s models.StanjeIspravka) string {
-	if t := s.TekstBezRucnog(); t != "" {
-		return t
+// razlikaRucnog je okvir o razlici zadnjeg ručnog očitanja koja čeka
+// potvrdu sljedećeg ručnog. Kad je to ručno predugo staro, potvrda više ne
+// može doći, pa okvir to kaže i ne čeka
+// (models.StanjeIspravka.TekstBezRucnog).
+func razlikaRucnog(s models.StanjeIspravka) *IspravakLetve {
+	o := &IspravakLetve{Ceka: s.CekaPotvrdu(), Naslov: "Ručno očitanje odstupa od mjernog uređaja.", Tekst: s.TekstBezRucnog()}
+	if o.Tekst == "" {
+		t := s.RucnoKad.In(models.Zagreb)
+		o.Tekst = fmt.Sprintf("Ručno očitanje od %d. %d. u %s je %d cm, a uređaj je tada pokazivao %d cm. "+
+			"Program počinje ispravljati očitanja uređaja kad razliku potvrdi sljedeće ručno očitanje. Do tada prognoza ne uzima vrijednosti uređaja.",
+			t.Day(), int(t.Month()), t.Format("15:04"), s.RucnoCm, s.SirovoCm)
 	}
-	return "Do tada prognoza ne uzima vrijednosti uređaja."
+	return o
 }
 
 // nepotvrdjen dodaje okviru ispravka koji vrijedi rečenicu kad ga zadnje
 // ručno očitanje ne potvrđuje: ispravak ostaje, a drukčija razlika čeka
 // potvrdu sljedećeg ručnog očitanja. Kad je zadnje ručno predugo staro,
-// ništa ne čeka, nego okvir kaže da ga treba provjeriti.
+// ništa ne čeka, a okvir kaže zašto bi čekalo i da vrijednosti uređaja
+// treba provjeriti.
 func nepotvrdjen(s models.StanjeIspravka, o *IspravakLetve) *IspravakLetve {
 	if t := s.TekstNakonIspada() + s.TekstBezRucnog(); t != "" {
 		// rečenica o ispadu zamjenjuje onu o potvrdi starog ručnog: poslije

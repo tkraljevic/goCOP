@@ -606,6 +606,52 @@ func TestOdbacenoNijeRadUredjaja(t *testing.T) {
 	}
 }
 
+// Preuzimanje sudi o vrijednosti onako kako je vidi upis: umjerenu i
+// ispravljenu po ručnom. Uređaj čiju vrijednost tek umjerenje ili ispravak
+// +40 cm podigne iznad gornje granice letve nije radio, iako bi njegovu
+// sirovu vrijednost upis primio; uz višu granicu radi (izmišljeni brojevi).
+func TestPreuzimanjeSudiKaoUpis(t *testing.T) {
+	umjerenje := func(st *models.Station) { st.UmjerenjeOdsjecak, st.UmjerenjeNagib = floatPtr(0), floatPtr(0.5) }
+	ispravak := func() []models.UpisanoOcitanje {
+		return []models.UpisanoOcitanje{rucno(0, 190), rucno(1, 190), preuzeto(0, 0, 150, 150), preuzeto(1, 0, 150, 150)}
+	}
+	for _, s := range []struct {
+		ime              string
+		letva            func(*models.Station)
+		vodostaji        []models.UpisanoOcitanje
+		uredjaj, granica int
+		upis             int // vodostaj koji upis vidi; 0 kad ga odbaci
+	}{
+		{"umjerenje, iznad granice", umjerenje, nil, 90, 150, 0},
+		{"umjerenje, ispod granice", umjerenje, nil, 90, 200, 180},
+		{"ispravak +40, iznad granice", nil, ispravak(), 150, 180, 0},
+		{"ispravak +40, ispod granice", nil, ispravak(), 150, 200, 190},
+	} {
+		st := models.Station{ID: uuid.New(), Name: "Jezero", Code: "jezero", JavniURL: "https://primjer.hr/jezero", JavniUvoz: true}
+		if s.letva != nil {
+			s.letva(&st)
+		}
+		sp := &probnoSpremiste{letve: []models.Station{st}, postojeca: map[int64]bool{}, vodostaji: s.vodostaji}
+		u := NoviUvoznik(sp, nil)
+		u.Granica = func(context.Context, string) (models.GranicaLetve, bool) {
+			return models.GranicaLetve{Cm: s.granica}, true
+		}
+		// retci iza drugog ručnog, od kojeg vrijedi ispravak
+		u.Izvori = []Izvor{probniIzvor{naziv: probnoPodrijetlo, redci: satniRedci(1, 4, s.uredjaj)[1:]}}
+		u.Preuzmi(context.Background(), &st)
+		if len(sp.preuzimanja) != 1 {
+			t.Fatalf("%s: preuzimanja %+v", s.ime, sp.preuzimanja)
+		}
+		zadnje := sp.preuzimanja[0].Zadnje
+		switch {
+		case s.upis == 0 && (!zadnje.IsZero() || len(sp.upisano) != 0):
+			t.Errorf("%s: uređaj je radio do %v, upisano %d", s.ime, zadnje, len(sp.upisano))
+		case s.upis != 0 && (!zadnje.Equal(uSat(1, 3)) || len(sp.upisano) != 3 || *sp.upisano[2].LevelCm != s.upis):
+			t.Errorf("%s: zadnje %v, upisano %+v", s.ime, zadnje, sp.upisano)
+		}
+	}
+}
+
 // ispadPaUredjaj su upisana očitanja letve kojoj je ispravak −30 potvrdilo
 // ručno očitanje dan prije ispada (izmišljeni brojevi): uređaj zatim šuti od
 // 7 h do 17 h, a od tada javlja svaki sat 337 i upisan je po starom

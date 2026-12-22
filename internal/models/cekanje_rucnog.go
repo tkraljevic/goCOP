@@ -24,8 +24,10 @@ const DrziPreuzimanjaDana = 90
 
 // RokCekanjaRucnogDana je koliko dana od zadnjeg ručnog očitanja vrijednosti
 // mjernog uređaja najdulje čekaju novo ručno očitanje poslije ispada ili za
-// potvrdu nove razlike: koliko seže i ispravak po ručnom unatrag. Poslije
-// toga ulaze u prognozu s dosadašnjim ispravkom (StanjeIspravka.BezRucnogDulje).
+// potvrdu nove razlike. Ako na letvi nitko nije ručno očitao dulje od toga,
+// ručnog očitanja tamo očito nema, pa se ne čeka: vrijednosti ulaze u
+// prognozu s dosadašnjim ispravkom (StanjeIspravka.BezRucnogDulje), i one
+// odmah poslije ispada (Odluke (22. 12. 2026.)).
 const RokCekanjaRucnogDana = 10
 
 // StanjeCekanja kaže zašto vrijednosti mjernog uređaja čekaju ručno

@@ -924,12 +924,16 @@ func (u *Uvoznik) Preuzmi(ctx context.Context, st *models.Station) StanjeLetve {
 		u.Zapisnik("javni vodostaji: %s: %v", st.Name, err)
 		return s
 	}
-	u.zabiljeziPreuzimanje(cctx, st, s.Kad, redci, rezerva)
 	if len(redci) == 0 && len(rezerva) == 0 {
+		u.zabiljeziPreuzimanje(cctx, st, s.Kad)
 		s.Greska = "izvor trenutačno nema valjano očitanje"
 		return s
 	}
-	if err := u.ispraviPoRucnom(cctx, st, izvor.Naziv(), redci); err != nil {
+	// preuzimanje se bilježi iza ispravka, kad su retci umjereni i
+	// ispravljeni kako ih vidi upis
+	err = u.ispraviPoRucnom(cctx, st, izvor.Naziv(), redci)
+	u.zabiljeziPreuzimanje(cctx, st, s.Kad, redci, rezerva)
+	if err != nil {
 		s.Greska = err.Error()
 		u.Zapisnik("javni vodostaji: %s: ispravak po ručnom očitanju: %v", st.Name, err)
 		return s
@@ -956,9 +960,10 @@ func (u *Uvoznik) Preuzmi(ctx context.Context, st *models.Station) StanjeLetve {
 
 // zabiljeziPreuzimanje bilježi da je izvor odgovorio i koje je najnovije
 // očitanje vodostaja dao. Vrijednost koju upis odbaci ne broji se: uređaj
-// koji šalje samo takve šuti kao u ispadu (Odluke (22. 12. 2026.)). Kad se
-// preuzimanje ne da zabilježiti, preuzimanje ide dalje, a rupa poslije se ne
-// broji kao ispad uređaja.
+// koji šalje samo takve šuti kao u ispadu (Odluke (22. 12. 2026.)). Retci
+// moraju biti onakvi kakve ih vidi upis, umjereni i ispravljeni po ručnom
+// (ispraviPoRucnom). Kad se preuzimanje ne da zabilježiti, preuzimanje ide
+// dalje, a rupa poslije se ne broji kao ispad uređaja.
 func (u *Uvoznik) zabiljeziPreuzimanje(ctx context.Context, st *models.Station, kad time.Time, redci ...[]Redak) {
 	p := models.Preuzimanje{Kad: kad, Zadnje: zadnjiUpisiv(st, u.granicaZa(ctx, st.Code).Najvise(), kad, redci...)}
 	if err := u.Spremiste.ZabiljeziPreuzimanje(ctx, st.ID.String(), p); err != nil {

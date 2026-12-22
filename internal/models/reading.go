@@ -547,8 +547,10 @@ type StanjeIspravka struct {
 }
 
 // Preuzimanje je jedno uspješno preuzimanje letve na ovom računalu: kad je
-// izvor odgovorio i koje je najnovije očitanje vodostaja dao (nula kad
-// nijedno).
+// izvor odgovorio (Kad) i trenutak najnovijeg očitanja vodostaja koje bi
+// upis primio, umjerenog i ispravljenog po ručnom (Zadnje; nula kad
+// nijednog). Vrijednost koju upis odbaci, izvan raspona ili iznad gornje
+// granice letve, ne kaže da je uređaj radio (Odluke (22. 12. 2026.)).
 type Preuzimanje struct {
 	Kad, Zadnje time.Time
 }
@@ -628,22 +630,28 @@ func (s StanjeIspravka) BezRucnogDulje() bool {
 	return s.CekaRucnoNakonIspada() || s.CekaPotvrdu()
 }
 
-// TekstBezRucnog je rečenica za stranicu letve kad vrijednosti uređaja više
-// ne čekaju ručno očitanje jer je zadnje predugo staro (BezRucnogDulje);
-// prazno inače.
+// TekstBezRucnog je rečenica za stranicu letve i alate kad vrijednosti
+// uređaja ne čekaju ručno očitanje jer je zadnje predugo staro
+// (BezRucnogDulje): na što bi čekale, ispad ili potvrdu razlike, i s kojim ih
+// ispravkom prognoza uzima. Prazno inače.
 func (s StanjeIspravka) TekstBezRucnog() string {
 	if !s.BezRucnogDulje() {
 		return ""
 	}
-	nema, ispravak := "Ručnog očitanja nema", "s dosadašnjim ispravkom"
-	if !s.RucnoKad.IsZero() {
-		nema += " od " + DanSat(s.RucnoKad)
-	}
+	zato := " Zato prognoza vrijednosti uređaja ne čeka, nego ih uzima s dosadašnjim ispravkom. Treba ih provjeriti ručnim očitanjem."
 	if s.PomakCm == 0 {
-		ispravak = "bez ispravka"
+		zato = strings.Replace(zato, "s dosadašnjim ispravkom", "bez ispravka", 1)
 	}
-	return fmt.Sprintf("%s, više od %d dana, pa prognoza opet uzima vrijednosti uređaja %s. Treba ih provjeriti ručnim očitanjem.",
-		nema, RokCekanjaRucnogDana, ispravak)
+	s.RucnoStaro = false // na što bi vrijednosti čekale da ručno nije staro
+	if !s.CekaRucnoNakonIspada() {
+		return fmt.Sprintf("Ručno očitanje od %s je %d cm, a uređaj je tada pokazivao %d cm. Tu razliku nije potvrdilo drugo ručno očitanje u %d dana.",
+			DanSat(s.RucnoKad), s.RucnoCm, s.SirovoCm, RokCekanjaRucnogDana) + zato
+	}
+	rucno := "ručnog očitanja nema"
+	if !s.RucnoKad.IsZero() {
+		rucno = fmt.Sprintf("zadnje ručno očitanje je od %s, starije od %d dana", DanSat(s.RucnoKad), RokCekanjaRucnogDana)
+	}
+	return fmt.Sprintf("Uređaj nije javljao od %s do %s, a %s.", DanSat(s.IspadOd), DanSat(s.IspadDo), rucno) + zato
 }
 
 // TrebaTeren javlja da je ispravak toliki da mjerni uređaj treba ispraviti

@@ -38,19 +38,25 @@ func TestCekanjeIzStanja(t *testing.T) {
 }
 
 // Kad je zadnje ručno očitanje starije od roka, ništa ne čeka, a rečenica
-// kaže od kada ručnog nema i uzima li prognoza vrijednosti uređaja s
-// ispravkom ili bez njega (izmišljeni brojevi). Bez staroga ručnog i bez
-// onoga što bi čekalo rečenice nema.
+// kaže na što bi vrijednosti čekale (ispad ili potvrdu razlike), od kada
+// je ručno i uzima li ih prognoza s ispravkom ili bez njega (izmišljeni
+// brojevi). Bez staroga ručnog i bez onoga što bi čekalo rečenice nema.
 func TestBezRucnogDulje(t *testing.T) {
 	sat := func(h int) time.Time { return time.Date(2026, 12, 9, h, 0, 0, 0, time.UTC) }
-	kraj := fmt.Sprintf(", više od %d dana, pa prognoza opet uzima vrijednosti uređaja", RokCekanjaRucnogDana)
+	zato := " Zato prognoza vrijednosti uređaja ne čeka, nego ih uzima "
+	provjeri := ". Treba ih provjeriti ručnim očitanjem."
+	staro := fmt.Sprintf(", starije od %d dana.", RokCekanjaRucnogDana)
 	for ime, c := range map[string]struct {
 		s    StanjeIspravka
 		want string
 	}{
-		"ispad":               {StanjeIspravka{PomakCm: -30, RucnoKad: sat(6), IspadOd: sat(10), IspadDo: sat(20), RucnoStaro: true}, "Ručnog očitanja nema od 9. 12. u 07:00" + kraj + " s dosadašnjim ispravkom. Treba ih provjeriti ručnim očitanjem."},
-		"bez ručnog":          {StanjeIspravka{PomakCm: -30, IspadOd: sat(10), IspadDo: sat(20), RucnoStaro: true}, "Ručnog očitanja nema" + kraj + " s dosadašnjim ispravkom. Treba ih provjeriti ručnim očitanjem."},
-		"drugo ručno":         {StanjeIspravka{ImaRucno: true, RucnoKad: sat(6), RucnoCm: 220, SirovoCm: 200, RucnoStaro: true}, "Ručnog očitanja nema od 9. 12. u 07:00" + kraj + " bez ispravka. Treba ih provjeriti ručnim očitanjem."},
+		"ispad": {StanjeIspravka{PomakCm: -30, RucnoKad: sat(6), IspadOd: sat(10), IspadDo: sat(20), RucnoStaro: true},
+			"Uređaj nije javljao od 9. 12. u 11:00 do 9. 12. u 21:00, a zadnje ručno očitanje je od 9. 12. u 07:00" + staro + zato + "s dosadašnjim ispravkom" + provjeri},
+		"bez ručnog": {StanjeIspravka{PomakCm: -30, IspadOd: sat(10), IspadDo: sat(20), RucnoStaro: true},
+			"Uređaj nije javljao od 9. 12. u 11:00 do 9. 12. u 21:00, a ručnog očitanja nema." + zato + "s dosadašnjim ispravkom" + provjeri},
+		"drugo ručno": {StanjeIspravka{ImaRucno: true, RucnoKad: sat(6), RucnoCm: 220, SirovoCm: 200, RucnoStaro: true},
+			fmt.Sprintf("Ručno očitanje od 9. 12. u 07:00 je 220 cm, a uređaj je tada pokazivao 200 cm. Tu razliku nije potvrdilo drugo ručno očitanje u %d dana.", RokCekanjaRucnogDana) +
+				zato + "bez ispravka" + provjeri},
 		"mlado":               {StanjeIspravka{PomakCm: -30, RucnoKad: sat(6), IspadOd: sat(10), IspadDo: sat(20)}, ""},
 		"ništa ne bi čekalo":  {StanjeIspravka{PomakCm: -30, RucnoKad: sat(6), RucnoStaro: true}, ""},
 		"razlika veća od 150": {StanjeIspravka{ImaRucno: true, RucnoKad: sat(6), RucnoCm: 400, SirovoCm: 200, RucnoStaro: true}, ""},
