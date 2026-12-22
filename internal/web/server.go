@@ -484,6 +484,8 @@ func templateFuncs() template.FuncMap {
 		"brojHR":  brojHR,
 		"brojHRf": brojHRf,
 		"brojHRd": brojHRd,
+		// protok zaokružen kao u alatima (brojProtoka); prazno bez protoka
+		"brojProtoka": protokUPredlosku,
 		// pragovi letve u popisu postaja: „120 · 200 · 250 · —”
 		"pragoviPopisa": pragoviPopisa,
 		// „Nije ucrtano” na popisu vodotoka vodi na Kartu
