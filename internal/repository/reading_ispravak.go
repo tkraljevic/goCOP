@@ -41,9 +41,9 @@ func (r *ReadingRepository) IspravciTelemetrije(ctx context.Context) (map[string
 // StanjeIspravka vraća stanje ispravka jedne letve: ispravak zadnjeg
 // preuzetog očitanja, zadnje pouzdano ručno očitanje iza kojeg je preuzeto
 // barem jedno očitanje uređaja, uz vrijednost uređaja najbližu njemu (unutar
-// sat i pol), i ispade uređaja poslije tog ručnog. Ručnom se ne gleda
-// starost: čekanje ručnog očitanja traje dok ono ne stigne (Odluke (19. 12.
-// 2026.)).
+// sat i pol), i ispade uređaja poslije tog ručnog. Je li to ručno starije od
+// models.RokCekanjaRucnogDana dana gleda se u trenutku sada: tada vrijednosti
+// uređaja više ne čekaju novo ručno (Odluke (22. 12. 2026.)).
 func (r *ReadingRepository) StanjeIspravka(ctx context.Context, stationID string, sada time.Time) (models.StanjeIspravka, error) {
 	var s models.StanjeIspravka
 	var pomak sql.NullInt64
@@ -55,6 +55,7 @@ func (r *ReadingRepository) StanjeIspravka(ctx context.Context, stationID string
 	}
 	s.PomakCm = int(pomak.Int64)
 	pocetak, err := r.zadnjeRucno(ctx, stationID, sada, &s)
+	s.RucnoStaro = !sada.Before(s.RucnoKad.Add(models.RokCekanjaRucnogDana * 24 * time.Hour))
 	if err == nil && s.PomakCm != 0 {
 		err = r.ispadiPoslije(ctx, stationID, pocetak, &s)
 	}
