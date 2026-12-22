@@ -438,3 +438,41 @@ func TestMjesecniNiziIzArhiveIOcitanja(t *testing.T) {
 		t.Errorf("nakon neuspjelog čitanja isti dan mora čitati iznova: %v", drugi)
 	}
 }
+
+// Svaki dan vrijedi jednako u nuli profila: dan s jednim jutarnjim ručnim
+// očitanjem koliko i dan s 24 satna. Na izmišljenoj letvi uređaj 18 dana
+// ne radi, pa je upisano samo jutarnje očitanje, a zadnjih 12 dana opet
+// mjeri svaki sat, na visokoj vodi. Da se broji svako očitanje, satni dani
+// prevagnu i nula ode na visoku vodu, pa letva na profilu crta udubinu.
+// Jedan dan s dva kriva očitanja uređaja nulu ne pomiče.
+func TestNulaSvakiDanVrijediJednako(t *testing.T) {
+	pocetak := danNule.AddDate(0, 0, -30)
+	sat := func(dan, h int) int64 {
+		return pocetak.AddDate(0, 0, dan).Add(time.Duration(h)*time.Hour).Unix() / 3600
+	}
+	letva := map[int64]float64{}
+	for d := range 18 {
+		letva[sat(d, 7)] = 100 + float64(d%2)*2 // jutarnje ručno, 100 ili 102 cm
+	}
+	for d := 18; d < 30; d++ {
+		for h := range 24 {
+			letva[sat(d, h)] = 300 + float64(h%10)
+		}
+	}
+	nula := func() NulaProfila {
+		nizovi := map[string]map[int64]float64{"gornja": nizOd(30, func(h int) float64 { return 200 + float64(h%3) }), "letva": letva}
+		return sloziNulu(nizovi, nulaDunava(map[string]float64{"gornja": 1420, "letva": 1400}), nil)
+	}
+	n := nula()
+	if n.Cm["letva"] != 102 || n.Cm["gornja"] != 201 || n.Razlog["letva"] != "" {
+		t.Fatalf("nula %v, razlog %q; želim letvu na 102 i gornju na 201 cm", n.Cm, n.Razlog["letva"])
+	}
+	letva[sat(4, 5)], letva[sat(4, 6)] = -250, -40 // dva kriva očitanja uređaja uz jutarnje
+	if n := nula(); n.Cm["letva"] != 102 {
+		t.Errorf("dan s krivim očitanjima pomaknuo je nulu na %v", n.Cm["letva"])
+	}
+	// razdoblje bez ijednog očitanja nema medijan
+	if m, ok := medijanOd(letva, sat(40, 0), sat(41, 0)); ok || m != 0 {
+		t.Errorf("prazno razdoblje: %v, %v", m, ok)
+	}
+}

@@ -121,23 +121,44 @@ type mjesecnaVoda struct {
 	niz map[string]map[int64]float64
 }
 
-// medijanSati vraća medijan satnih vrijednosti i ima li ih dovoljno dana.
+// medijanSati vraća medijan dnevnih vrijednosti i ima li ih dovoljno dana.
+// Vrijednost dana je medijan očitanja tog dana po našem vremenu, pa svaki
+// dan vrijedi jednako: dan s jednim jutarnjim ručnim očitanjem koliko i dan
+// s 24 satna. Inače dani kad mjerni uređaj radi prevagnu nad danima kad je
+// letva očitana samo ujutro: na Dalju uređaj u prosincu 2026. desetak dana
+// nije radio, a satni dani visoke vode poslije toga digli su nulu previsoko,
+// pa je letva na profilu crtala udubinu.
 func medijanSati(poSatu map[int64]float64) (float64, bool) {
-	dani := map[int64]bool{}
-	v := make([]float64, 0, len(poSatu))
+	poDanu := map[int64][]float64{}
 	for sat, x := range poSatu {
-		dani[sat/24] = true
-		v = append(v, x)
+		d := danPoNasem(sat)
+		poDanu[d] = append(poDanu[d], x)
 	}
-	if len(dani) < MjesecNajmanjeDana {
+	if len(poDanu) < MjesecNajmanjeDana {
 		return 0, false
 	}
+	dani := make([]float64, 0, len(poDanu))
+	for _, v := range poDanu {
+		dani = append(dani, medijan(v))
+	}
+	return medijan(dani), true
+}
+
+// danPoNasem je redni broj dana od epohe u kojem je sat, po našem vremenu.
+func danPoNasem(sat int64) int64 {
+	_, pomak := time.Unix(sat*3600, 0).In(models.Zagreb).Zone()
+	return (sat*3600 + int64(pomak)) / 86400
+}
+
+// medijan je srednja vrijednost poredanih; v ne smije biti prazan i
+// poreda se na mjestu.
+func medijan(v []float64) float64 {
 	sort.Float64s(v)
 	m := v[len(v)/2]
 	if len(v)%2 == 0 {
 		m = (v[len(v)/2-1] + m) / 2
 	}
-	return m, true
+	return m
 }
 
 // mjesecno vraća nulu profila: medijan vode istih dana na svim letvama toka,
