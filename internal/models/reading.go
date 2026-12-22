@@ -651,6 +651,28 @@ func (s StanjeIspravka) TekstBezRucnog() string {
 func (s StanjeIspravka) TrebaTeren() bool { return apsCm(s.PomakCm) >= VelikiIspravak }
 
 // OdstupanjeUredjaja kaže koliko mjerni uređaj pokazuje više ili manje od
+
+// Natpisi kvara mjernog uređaja uz letvu, isti na stranici Očitanja i u
+// alatima (NatpisKvara)
+const (
+	NatpisKvaraOperatera   = "Mjerni uređaj je u kvaru."
+	NatpisVjerojatnogKvara = "Mjerni uređaj je vjerojatno u kvaru."
+	NatpisVodeIspodDosega  = "Voda je vjerojatno ispod dosega mjernog uređaja."
+)
+
+// NatpisKvara je kratki natpis kvara: kvar koji je označio operater nije
+// „vjerojatno”, a zaglavljena vrijednost na dnu mjerila je voda ispod
+// dosega uređaja
+func NatpisKvara(oznacen, naDnu bool) string {
+	switch {
+	case oznacen:
+		return NatpisKvaraOperatera
+	case naDnu:
+		return NatpisVodeIspodDosega
+	}
+	return NatpisVjerojatnogKvara
+}
+
 // ručnog očitanja; pomak je ispravak, dakle ručno minus uređaj.
 func OdstupanjeUredjaja(pomak int) string {
 	if pomak < 0 {
