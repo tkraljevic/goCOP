@@ -126,8 +126,8 @@ func TestObrazacLetveOdbijaNepoznatSustav(t *testing.T) {
 
 // Opis objekta u obrascu prikazuje skripta (renderMarkdown u app.js).
 // Poveznica smije voditi samo na http, https, mailto, tel, mjesto na stranici
-// ili stazu na ovom poslužitelju, a navodnik iz adrese ne smije izaći iz atributa. Skripta se
-// izvodi u Nodeu; bez Nodea test se preskače.
+// ili stazu na ovom poslužitelju, a navodnik iz adrese ne smije izaći iz
+// atributa. Skripta se izvodi u Nodeu; bez Nodea test se preskače.
 func TestOpisObjektaPoveznicaSamoSigurnaAdresa(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
