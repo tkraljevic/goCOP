@@ -193,7 +193,7 @@ func TestPotvrdaUparivanjaIzvanaUzLozinku(t *testing.T) {
 		"izvana odbijanje":  izvana.zovi(t, h.HandlePairConfirm, "", potvrda(false, "")),
 		"lokalno":           lokalno.zovi(t, h.HandlePairConfirm, "", potvrda(true, "")),
 	} {
-		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "nema uparivanja") {
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Nema uparivanja za potvrdu") {
 			t.Errorf("%s: %d %q", ime, w.Code, w.Body.String())
 		}
 	}
@@ -225,7 +225,7 @@ func TestCarobnjakIzvanaUzLozinku(t *testing.T) {
 		var primio *bool
 		o.pair.potvrdi = func(_ context.Context, _ string, approved, primi bool) (peers.PairOutcome, error) {
 			primio = &primi
-			return peers.PairOutcome{Paired: approved, Member: approved, Primljen: approved && primi && !drugaJeVecClan}, nil
+			return peers.PairOutcome{Paired: approved, Member: approved, Primljen: approved && primi && !drugaJeVecClan, Racunalo: "laptop-ana"}, nil
 		}
 		r := porijeklo(httptest.NewRequest(http.MethodPost, "/api/uparivanje/confirm", strings.NewReader(tijelo)))
 		r.Header.Set("Content-Type", "application/json")
@@ -253,7 +253,7 @@ func TestCarobnjakIzvanaUzLozinku(t *testing.T) {
 	if code, _ := potvrdi(izravno, `{"approved":true}`); code != http.StatusOK {
 		t.Errorf("uparivanje s članom: %d", code)
 	}
-	if n := strings.Count(dnevnik.String(), "primio je u mrežu računalo"); n != 2 {
+	if n := strings.Count(dnevnik.String(), `primio je u mrežu računalo "laptop-ana"`); n != 2 {
 		t.Errorf("u dnevniku %d primanja, a trebaju dva:\n%s", n, dnevnik.String())
 	}
 

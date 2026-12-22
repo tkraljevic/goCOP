@@ -89,10 +89,14 @@ func TestCvorKojiPrimaNeUparujeBezPrijave(t *testing.T) {
 // izvana opća poruka
 func TestPorukaPozivaIzvanaJeOpca(t *testing.T) {
 	greska := errors.New("dial tcp 10.1.2.3:22: connect: connection refused")
+	uTijeku := false // greška o stanju uparivanja na ovom računalu, bez adrese
 	poruka := func(porijeklo func(*http.Request) *http.Request) string {
 		var p string
 		h := (&Server{}).klijentSloj(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			p = porukaPoziva(r, greska)
+			if uTijeku {
+				p = porukaPoziva(r, peers.ErrUparivanjeUTijeku)
+			}
 		}))
 		h.ServeHTTP(httptest.NewRecorder(), porijeklo(httptest.NewRequest(http.MethodPost, "/api/uparivanje/dial", nil)))
 		return p
@@ -105,6 +109,12 @@ func TestPorukaPozivaIzvanaJeOpca(t *testing.T) {
 	} {
 		if p := poruka(porijeklo); strings.Contains(p, "10.1.2.3") || !strings.Contains(p, "nije uspostavljena") {
 			t.Errorf("%s: %q", ime, p)
+		}
+	}
+	uTijeku = true
+	for ime, porijeklo := range map[string]func(*http.Request) *http.Request{"iz lokalne mreže": izravno, "kroz tunel": krozTunel("198.51.100.7")} {
+		if p := poruka(porijeklo); !strings.HasPrefix(p, "Jedno uparivanje već traje.") {
+			t.Errorf("%s, uparivanje u tijeku: %q", ime, p)
 		}
 	}
 }
@@ -127,7 +137,7 @@ func TestOsnovanaMrezaZatvaraUparivanjeBezPrijave(t *testing.T) {
 	}
 
 	// svjež čvor bez mreže: Gate pušta, a razmjena javlja da nema čekanja
-	if w := potvrda(nil); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "nema uparivanja") {
+	if w := potvrda(nil); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Nema uparivanja za potvrdu") {
 		t.Fatalf("svjež čvor bez mreže: %d %q", w.Code, w.Body.String())
 	}
 	if err := o.mreza.CreateNetwork(context.Background(), "COP Osijek"); err != nil {
@@ -141,7 +151,7 @@ func TestOsnovanaMrezaZatvaraUparivanjeBezPrijave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w := potvrda(sesija); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "nema uparivanja") {
+	if w := potvrda(sesija); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Nema uparivanja za potvrdu") {
 		t.Errorf("administrator na čvoru s ključem: %d %q", w.Code, w.Body.String())
 	}
 }

@@ -318,6 +318,8 @@ const api = (url, body) => {
 // stranicu ide samo kao tekst, a gumbi uzimaju vrijednost iz popisa po rednom broju
 const escPronadjeno = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let pairPoll = null;
+let pairCeka = false;   // ovo računalo čeka poziv, po zadnjem stanju
+let pairGreska = '';    // greška zadnjeg poziva; ostaje do sljedećeg klika
 
 // lozinkaRacuna je lozinka iz polja id; polje postoji samo kad je stranica
 // otvorena izvana, a s ovog računala i iz lokalne mreže lozinka ne treba
@@ -327,16 +329,17 @@ function showPairStatus(st) {
   const box = document.getElementById('pair-status');
   const pending = document.getElementById('pair-pending');
   if (!box) return;
-  if (st.error) { box.innerHTML = '<span class="err">' + escPronadjeno(st.error) + '</span>'; }
+  pairCeka = !!st.waiting;
+  if (pairGreska && !st.waiting) { box.innerHTML = '<span class="err">' + escPronadjeno(pairGreska) + '</span>'; }
+  else if (st.error) { box.innerHTML = '<span class="err">' + escPronadjeno(st.error) + '</span>'; }
   else if (st.waiting) { box.textContent = 'Čeka se da drugo računalo nazove ovo (port ' + {{.Ports.Pair}} + ')…'; }
-  else if (!st.pending) { box.textContent = ''; }
+  else { box.textContent = ''; }
   document.getElementById('pair-stop').style.display = st.waiting ? '' : 'none';
   if (st.pending) {
     pending.style.display = 'block';
     document.getElementById('pair-peer-name').textContent = st.peer.name || '';
     document.getElementById('pair-peer-id').textContent = st.peer.deviceId || '';
     document.getElementById('pair-sas').textContent = st.sas;
-    box.textContent = '';
   } else {
     pending.style.display = 'none';
   }
@@ -346,8 +349,9 @@ function showPairStatus(st) {
   if (!st.waiting && !st.pending && pairPoll) { clearInterval(pairPoll); pairPoll = null; }
 }
 
-async function pairListen() { try { showPairStatus(await api('/api/peers/pair/listen', {})); } catch (e) { alert(e.message); } }
+async function pairListen() { pairGreska = ''; try { showPairStatus(await api('/api/peers/pair/listen', {})); } catch (e) { alert(e.message); } }
 async function pairStop() {
+  pairGreska = '';
   try {
     const st = await api('/api/peers/pair/stop', {});
     showPairStatus(st);
@@ -357,9 +361,20 @@ async function pairStop() {
 async function pairDial() {
   const addr = document.getElementById('pair-addr').value.trim();
   if (!addr) { alert('Upiši adresu računala.'); return; }
-  try { showPairStatus(await api('/api/peers/pair/dial', {addr})); } catch (e) { alert(e.message); }
+  const cekalo = pairCeka;
+  pairGreska = '';
+  let st, greska = '';
+  try { st = await api('/api/peers/pair/dial', {addr}); } catch (e) {
+    greska = e.message.trim();
+    st = await api('/api/peers/pair/status').catch(() => ({}));
+  }
+  // poziv gasi čekanje i kad ne uspije
+  if (greska && cekalo && st.waiting === false) greska = greska.replace(/\.?$/, '. Ovo računalo više ne čeka poziv.');
+  pairGreska = greska;
+  showPairStatus(st);
 }
 async function pairConfirm(approved) {
+  pairGreska = '';
   try {
     const r = await api('/api/peers/pair/confirm', {approved, sas: document.getElementById('pair-sas').textContent, lozinka_racuna: lozinkaRacuna('pair-lozinka')});
     alert(r.message || (r.paired ? 'Računalo je upareno.' : 'Uparivanje odbijeno.'));

@@ -159,7 +159,7 @@ func (h *SettingsHandler) HandlePairListen(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if err := h.peers.StartListening(); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, razmjenarijecima.Greska(err), http.StatusBadRequest)
 		return
 	}
 	writeJSON(w, stanjeUparivanja(r, h.peers.PairStatus()))

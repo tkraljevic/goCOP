@@ -2,6 +2,7 @@ package peers
 
 import (
 	"context"
+	"errors"
 	"net"
 	"testing"
 	"time"
@@ -209,7 +210,7 @@ func TestNakonUparivanjaRubovi(t *testing.T) {
 // Potvrda bez uparivanja koje čeka odluku javlja grešku
 func TestPotvrdaBezUparivanja(t *testing.T) {
 	s := rubniCvor(t, "laptop-baranja")
-	if out, err := s.ConfirmPair(ctxRub, s.PairStatus().SAS, true, true); err == nil || out.Paired {
+	if out, err := s.ConfirmPair(ctxRub, s.PairStatus().SAS, true, true); !errors.Is(err, ErrNemaUparivanja) || out.Paired {
 		t.Errorf("potvrda bez uparivanja: %+v %v", out, err)
 	}
 }
@@ -245,7 +246,10 @@ func TestPotvrdaKadUpisCvoraPadne(t *testing.T) {
 	zapocniUparivanje(t, a, b, "127.0.0.1")
 	ishodB := make(chan PairOutcome, 1)
 	go func() {
-		o, _ := b.ConfirmPair(ctxRub, b.PairStatus().SAS, true, true)
+		o, err := b.ConfirmPair(ctxRub, b.PairStatus().SAS, true, true)
+		if err != nil {
+			t.Errorf("odluka druge strane: %v", err)
+		}
 		ishodB <- o
 	}()
 	out, err := a.ConfirmPair(ctxRub, a.PairStatus().SAS, true, true)
@@ -265,7 +269,10 @@ func TestOdbijenoUparivanjeNePonistavaOdgodu(t *testing.T) {
 	zapocniUparivanje(t, a, b, "127.0.0.1")
 	ishodB := make(chan PairOutcome, 1)
 	go func() {
-		o, _ := b.ConfirmPair(ctxRub, b.PairStatus().SAS, false, true)
+		o, err := b.ConfirmPair(ctxRub, b.PairStatus().SAS, false, true)
+		if err != nil {
+			t.Errorf("odluka druge strane: %v", err)
+		}
 		ishodB <- o
 	}()
 	if out, err := a.ConfirmPair(ctxRub, a.PairStatus().SAS, true, true); err != nil || out.Paired || out.Ishod != IshodOdbijeno {

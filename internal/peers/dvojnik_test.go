@@ -50,8 +50,11 @@ func pokusajUparivanja(t *testing.T, ctx context.Context, a, b *node) (peers.Pai
 		time.Sleep(50 * time.Millisecond)
 	}
 	gotov := make(chan peers.PairOutcome, 1)
-	go func() { out, _ := a.svc.ConfirmPair(ctx, a.svc.PairStatus().SAS, true, true); gotov <- out }()
-	outB, _ := b.svc.ConfirmPair(ctx, b.svc.PairStatus().SAS, true, true)
+	go func() {
+		out, _ := a.svc.ConfirmPair(ctx, a.svc.PairStatus().SAS, true, true) // pokušaj smije i ne uspjeti; gleda se ishod
+		gotov <- out
+	}()
+	outB, _ := b.svc.ConfirmPair(ctx, b.svc.PairStatus().SAS, true, true) // pokušaj smije i ne uspjeti; gleda se ishod
 	return <-gotov, outB
 }
 

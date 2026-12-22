@@ -285,7 +285,7 @@ func (h *PairHandler) HandleStatus(w http.ResponseWriter, r *http.Request) {
 
 func (h *PairHandler) HandleListen(w http.ResponseWriter, r *http.Request) {
 	if err := h.peers.StartListening(); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, razmjenarijecima.Greska(err), http.StatusBadRequest)
 		return
 	}
 	h.HandleStatus(w, r)
@@ -325,8 +325,12 @@ const (
 	oznakaGreskeBiljeske = "greška: "
 )
 
-// porukaPoziva je odgovor na neuspio poziv drugog računala
+// porukaPoziva je odgovor na neuspio poziv drugog računala. Greška o
+// stanju uparivanja na ovom računalu ne nosi adresu, pa je ista i izvana.
 func porukaPoziva(r *http.Request, err error) string {
+	if recenica, ok := razmjenarijecima.GreskaUparivanja(err); ok {
+		return recenica
+	}
 	return porukaVeze(r, err, opcaPorukaPoziva)
 }
 

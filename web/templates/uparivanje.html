@@ -43,7 +43,7 @@
               <div class="actions upar-desno">
                 <button type="button" class="btn btn-link" onclick="listen()">Čekaj poziv</button>
                 <button type="button" class="btn btn-link" id="stop-btn" onclick="stopListen()" hidden>Prestani čekati</button>
-                <button type="button" class="btn btn-primary" onclick="dial()">Nazovi</button>
+                <button type="button" class="btn btn-primary" data-poziv onclick="dial()">Nazovi</button>
               </div>
             </section>
           </div>
@@ -111,14 +111,27 @@ const api = (url, body) => fetch(url, {
 }).then(async r => { if (!r.ok) throw new Error(await r.text()); return r.json(); });
 
 let poll = null;
+let ceka = false;       // ovo računalo čeka poziv, po zadnjem stanju
+let zove = 0;           // redni broj poziva koji traje, 0 kad ne traje nijedan
+let brojPoziva = 0;
+let greskaPoziva = '';  // greška zadnjeg poziva; ostaje do sljedećeg klika
 const $ = id => document.getElementById(id);
 function on(id, cls) { const el = $(id); el.classList.remove('on', 'done'); if (cls) el.classList.add(cls); }
 
+// dok poziv traje, novi se ne može pokrenuti ni na „Nazovi” ni na „Upari”
+function postaviPoziv(broj) {
+  zove = broj;
+  document.querySelectorAll('[data-poziv]').forEach(b => { b.disabled = !!broj; });
+}
+
 function show(st) {
   const status = $('status');
-  if (st.error) { status.innerHTML = '<span class="err">' + escPronadjeno(st.error) + '</span>'; }
+  ceka = !!st.waiting;
+  if (zove && !st.pending) { /* „Zovem…” ostaje dok poziv traje */ }
+  else if (greskaPoziva && !st.waiting) { status.innerHTML = '<span class="err">' + escPronadjeno(greskaPoziva) + '</span>'; }
+  else if (st.error) { status.innerHTML = '<span class="err">' + escPronadjeno(st.error) + '</span>'; }
   else if (st.waiting) { status.textContent = 'Čeka se da ured nazove ovo računalo…'; }
-  else if (!st.pending) { status.textContent = ''; }
+  else { status.textContent = ''; }
   $('stop-btn').hidden = !st.waiting;
   if (st.pending) {
     on('step-find', 'done'); on('step-code', 'on');
@@ -136,21 +149,44 @@ function show(st) {
   if (!st.waiting && !st.pending && poll) { clearInterval(poll); poll = null; }
 }
 
-async function listen() { try { show(await api('/api/uparivanje/listen', {})); } catch (e) { $('status').innerHTML = '<span class="err">' + escPronadjeno(e.message) + '</span>'; } }
+async function listen() {
+  greskaPoziva = '';
+  try {
+    const st = await api('/api/uparivanje/listen', {});
+    postaviPoziv(0); // novo čekanje prekida poziv koji traje
+    show(st);
+  } catch (e) { $('status').innerHTML = '<span class="err">' + escPronadjeno(e.message) + '</span>'; }
+}
 async function stopListen() {
+  greskaPoziva = '';
   try {
     const st = await api('/api/uparivanje/stop', {});
     show(st);
-    if (!st.waiting && !st.pending && !st.error) { $('status').textContent = 'Čekanje je prekinuto.'; }
+    if (!zove && !st.waiting && !st.pending && !st.error) { $('status').textContent = 'Čekanje je prekinuto.'; }
   } catch (e) { $('status').innerHTML = '<span class="err">' + escPronadjeno(e.message) + '</span>'; }
 }
 async function dial(addr) {
   addr = addr || $('addr').value.trim();
   if (!addr) { $('status').textContent = 'Upiši adresu računala.'; return; }
+  if (zove) return;
+  const moj = ++brojPoziva, cekalo = ceka;
+  greskaPoziva = '';
+  postaviPoziv(moj);
   $('status').textContent = 'Zovem ' + addr + '…';
-  try { show(await api('/api/uparivanje/dial', {addr})); } catch (e) { $('status').innerHTML = '<span class="err">' + escPronadjeno(e.message) + '</span>'; }
+  let st, greska = '';
+  try { st = await api('/api/uparivanje/dial', {addr}); } catch (e) {
+    greska = e.message.trim();
+    st = await api('/api/uparivanje/status').catch(() => ({}));
+  }
+  if (zove !== moj) return; // u međuvremenu je počelo novo čekanje
+  postaviPoziv(0);
+  // poziv gasi čekanje i kad ne uspije
+  if (greska && cekalo && st.waiting === false) greska = greska.replace(/\.?$/, '. Ovo računalo više ne čeka poziv.');
+  greskaPoziva = greska;
+  show(st);
 }
 async function confirmPair(approved) {
+  greskaPoziva = '';
   try {
     const lozinka = $('lozinka-racuna');
     const r = await api('/api/uparivanje/confirm', {approved, sas: $('sas').textContent, lozinka_racuna: lozinka ? lozinka.value : ''});
@@ -185,7 +221,7 @@ async function discover() {
       <li class="peer">
         <span class="upar-tocka" aria-hidden="true"></span>
         <span class="upar-racunalo"><b>${escPronadjeno(f.name || f.deviceId)}</b><span class="muted mono">${escPronadjeno(f.addr)}</span></span>
-        ${f.known ? '<span class="muted">već upareno</span>' : `<button type="button" class="btn btn-sm btn-link" onclick="dial(pronadjeni[${i}].addr)">Upari</button>`}
+        ${f.known ? '<span class="muted">već upareno</span>' : `<button type="button" class="btn btn-sm btn-link" data-poziv${zove ? ' disabled' : ''} onclick="dial(pronadjeni[${i}].addr)">Upari</button>`}
       </li>`).join('') + '</ul>';
   } catch (e) { box.innerHTML = '<p class="err">' + escPronadjeno(e.message) + '</p>'; }
 }

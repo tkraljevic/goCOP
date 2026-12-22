@@ -463,7 +463,10 @@ func TestClanBezKljucaNeMozePrimitiOutsidera(t *testing.T) {
 		out, err := b.svc.ConfirmPair(ctx, b.svc.PairStatus().SAS, true, true)
 		done <- result{out, err}
 	}()
-	outO, _ := outsider.svc.ConfirmPair(ctx, outsider.svc.PairStatus().SAS, true, true)
+	outO, err := outsider.svc.ConfirmPair(ctx, outsider.svc.PairStatus().SAS, true, true)
+	if err != nil {
+		t.Errorf("potvrda outsidera: %v", err)
+	}
 	rb := <-done
 	if !rb.out.Paired || rb.out.Member {
 		t.Errorf("B je uparen s outsiderom ali ga ne smije primiti: %+v", rb.out)
@@ -512,7 +515,10 @@ func TestDvijeMrezeNemajuNistaZajednicko(t *testing.T) {
 		out, err := hv.svc.ConfirmPair(ctx, hv.svc.PairStatus().SAS, true, true)
 		done <- result{out, err}
 	}()
-	outHU, _ := hu.svc.ConfirmPair(ctx, hu.svc.PairStatus().SAS, true, true)
+	outHU, err := hu.svc.ConfirmPair(ctx, hu.svc.PairStatus().SAS, true, true)
+	if err != nil {
+		t.Errorf("potvrda HU: %v", err)
+	}
 	rHV := <-done
 	if rHV.out.Member || outHU.Member {
 		t.Errorf("čvorovi različitih mreža ne smiju postati članovi: HV=%+v HU=%+v", rHV.out, outHU)
@@ -546,9 +552,16 @@ func TestOpozivClanstvaPutuje(t *testing.T) {
 	for i := 0; i < 50 && !b.svc.PairStatus().Pending; i++ {
 		time.Sleep(50 * time.Millisecond)
 	}
-	go b.svc.ConfirmPair(ctx, b.svc.PairStatus().SAS, true, true)
-	if out, _ := c.svc.ConfirmPair(ctx, c.svc.PairStatus().SAS, true, true); !out.Member {
-		t.Fatalf("dva člana iste mreže moraju si vjerovati nakon uparivanja: %+v", out)
+	potvrdaB := make(chan error, 1)
+	go func() {
+		_, err := b.svc.ConfirmPair(ctx, b.svc.PairStatus().SAS, true, true)
+		potvrdaB <- err
+	}()
+	if out, err := c.svc.ConfirmPair(ctx, c.svc.PairStatus().SAS, true, true); err != nil || !out.Member {
+		t.Fatalf("dva člana iste mreže moraju si vjerovati nakon uparivanja: %+v, %v", out, err)
+	}
+	if err := <-potvrdaB; err != nil {
+		t.Fatalf("potvrda na B: %v", err)
 	}
 	if _, _, err := c.svc.SyncWith(ctx, b.id); err != nil {
 		t.Fatalf("članovi B i C moraju razmjenjivati: %v", err)
