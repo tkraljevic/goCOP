@@ -107,7 +107,6 @@ type IzvanPoretkaJa struct {
 
 // Razlozi zbog kojih letva nije u poretku prema pragu
 const (
-	razlogKvarUredjaja  = "mjerni uređaj u kvaru"
 	razlogCekaRucno     = "mjerni uređaj čeka ručno očitanje"
 	razlogStaro         = "zadnje mjerenje prije %.0f h"
 	razlogUpitnoVrijeme = "vrijeme mjerenja je upitno"
@@ -154,12 +153,22 @@ func (iz IzvoriOcitanja) razlogIzvanPoretka(ctx context.Context, st models.Stati
 		return fmt.Sprintf(razlogStaro, z.AgeHours)
 	case z.TimeNote != "":
 		return razlogUpitnoVrijeme
-	case iz.kvarLetve(ctx, st.Code).Active:
-		return razlogKvarUredjaja
+	}
+	if k := iz.kvarLetve(ctx, st.Code); k.Active {
+		return razlogKvara(k)
+	}
+	switch {
 	case z.Source != IzvorRucno && iz.Ocitanja.StanjeIspravka(ctx, st.ID.String(), iz.Sat()).Cekanje().Ceka():
 		return razlogCekaRucno
 	}
 	return ""
+}
+
+// razlogKvara je natpis kvara kao na stranici (models.NatpisKvara), malim
+// slovom i bez točke, za razlog izvan poretka
+func razlogKvara(k KvarJa) string {
+	n := strings.TrimSuffix(models.NatpisKvara(k.oznacen, k.ProbablyBottom), ".")
+	return strings.ToLower(n[:1]) + n[1:]
 }
 
 // prvih ostavlja prvih n i kaže koliko ih je izostavljeno
