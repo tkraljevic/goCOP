@@ -62,7 +62,8 @@ func TestPomocOpisujeStalniCvorITunelskuRazmjenu(t *testing.T) {
 	h := pomocHTML(t)
 	for _, want := range []string{
 		"Stalno računalo i terenska računala", "HTTPS/WebSocket tunel",
-		"Razmjena s računalima", "javlja se kroz tunel", "30 sekundi",
+		"Razmjena s računalima", "Stupac <em>Zaostaje</em>", "30 sekundi",
+		"takvo računalo zove samo ono, kroz tunel", "na vrhu kartice <em>Sustav</em>",
 		"zadnjih 48 sati", "broj zapisa", "docs/INSTALACIJA.md",
 		"sigurnosno učvršćivanje nije", "<code>x/net</code>",
 		"izdanje programa", "stariji program još ne razumije",
@@ -440,6 +441,31 @@ func TestSvakiH4UPomociImaSidro(t *testing.T) {
 	for _, m := range regexp.MustCompile(`<h4\b([^>]*)>(.*?)</h4>`).FindAllStringSubmatch(h, -1) {
 		if !strings.Contains(m[1], `id="`) {
 			t.Errorf("h4 bez sidra: %q", m[2])
+		}
+	}
+}
+
+// Pomoć ne smije tvrditi suprotno od programa (plan izmjena Pomoći, PR 1)
+func TestPomocNeTvrdiSuprotnoOdPrograma(t *testing.T) {
+	h := pomocHTML(t)
+	for _, want := range []string{
+		"Voda preko letve ipak se broji za stadij obrane",
+		"a u Događanjima stoji kao očitanje iznad praga i na letvi kao zadnji vodostaj",
+		"pisati koliko ga puta zaredom ovo računalo nije uspjelo nazvati",
+		"najviše 5000 verzija po računalu na kojem su nastale",
+		"ne pokazuje koliko drugom računalu točno nedostaje",
+	} {
+		if !strings.Contains(h, want) {
+			t.Errorf("pomoć ne opisuje %q", want)
+		}
+	}
+	for _, staro := range []string{
+		"program s njima ne računa", "Stupac <em>Usklađenost</em>", "<em>javlja se kroz tunel</em>",
+		"Traka ispod broja pokazuje koliko ih već ima", "pomoćnik u samom programu",
+		"Na zaslonu se upozorenje ne pokazuje",
+	} {
+		if strings.Contains(h, staro) {
+			t.Errorf("pomoć opet tvrdi %q", staro)
 		}
 	}
 }
