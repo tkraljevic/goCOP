@@ -17,6 +17,7 @@ import (
 	"gocop/internal/dhmz"
 	"gocop/internal/led"
 	"gocop/internal/models"
+	"gocop/internal/prognoza"
 	"gocop/internal/repository"
 	"gocop/internal/service"
 	"gocop/internal/snijeg"
@@ -327,12 +328,12 @@ func karticaJacihOborina(p kisaSlivovaPodaci, sad time.Time) KarticaNaslovne {
 	slivovi := slices.Clone(p.Upozorenja)
 	sort.SliceStable(slivovi, func(i, j int) bool { return slivovi[i].Razina > slivovi[j].Razina })
 	for _, s := range slivovi {
-		naziv := s.Naziv
-		if naziv == "" {
-			naziv = s.Sliv
-		}
-		k.Redovi = append(k.Redovi, RedakKartice{Glavno: naziv, Sporedno: opisKise(s), Istaknuto: "kisa", Hitno: s.Razina >= 2,
-			URL: "/slivovi#sliv-" + s.Sliv})
+		k.Redovi = append(k.Redovi, redakKarticeKise(s, opisKise(s), s.Razina >= 2))
+	}
+	// međusliv bez boje kojem kiša dolazi u 72 h ima svoj redak, pa kartica
+	// nije prazna dan prije nego što boja dođe (Odluke (22. 12. 2026.))
+	for _, s := range samoDolazi(p.Slivovi) {
+		k.Redovi = append(k.Redovi, redakKarticeKise(s, prognoza.NapomenaDolazi72(s.StanjeSliva), false))
 	}
 	switch {
 	case len(k.Redovi) > 0:
@@ -343,6 +344,11 @@ func karticaJacihOborina(p kisaSlivovaPodaci, sad time.Time) KarticaNaslovne {
 		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Nema jače kiše."}
 	}
 	return k
+}
+
+// redakKarticeKise je obični redak kartice za međusliv
+func redakKarticeKise(s SlivUKisi, sporedno string, hitno bool) RedakKartice {
+	return RedakKartice{Glavno: imeSliva(s), Sporedno: sporedno, Istaknuto: "kisa", Hitno: hitno, URL: "/slivovi#sliv-" + s.Sliv}
 }
 
 // opisKise: „52 mm u 3 dana (0 mm u zadnja 24 h) · još 15 mm u 2 dana ·

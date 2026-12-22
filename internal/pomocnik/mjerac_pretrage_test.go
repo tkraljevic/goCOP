@@ -445,13 +445,13 @@ func TestMjeracPretrage(t *testing.T) {
 	t.Logf("\n%s\n%s", tablica, strings.Join(promasaji, "\n"))
 	want := "| pretraga | pitanja | prvi | u prvih 5 | MRR | krivo područje | bez pogotka | ne mogu pročitati | nesigurno |\n" +
 		"|---|---|---|---|---|---|---|---|---|\n" +
-		"| search_knowledge | 6 | 5 | 6 | 0,89 | 1 | 0 | 0 | 0 |\n" +
+		"| search_knowledge | 6 | 5 | 6 | 0,92 | 1 | 0 | 0 | 0 |\n" +
 		"| search_regulations | 5 | 4 | 4 | 0,80 | 0 | 1 | 0 | 1 |\n" +
 		"| get_regulation_part | 3 | 2 | 2 | 0,67 | 0 | 0 | 1 | 0 |\n" +
 		"| list_stations | 5 | 2 | 5 | 0,70 | 1 | 0 | 0 | 0 |\n" +
 		"| list_structures | 3 | 1 | 2 | 0,50 | 0 | 1 | 0 | 0 |\n" +
 		"| list_sections | 2 | 2 | 2 | 1,00 | 0 | 0 | 0 | 0 |\n" +
-		"| ukupno | 24 | 16 | 21 | 0,76 | 2 | 2 | 1 | 1 |\n"
+		"| ukupno | 24 | 16 | 21 | 0,77 | 2 | 2 | 1 | 1 |\n"
 	if tablica != want {
 		t.Errorf("tablica mjerača:\n%s\nželim:\n%s", tablica, want)
 	}
