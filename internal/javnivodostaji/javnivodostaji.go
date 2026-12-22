@@ -955,20 +955,36 @@ func (u *Uvoznik) Preuzmi(ctx context.Context, st *models.Station) StanjeLetve {
 }
 
 // zabiljeziPreuzimanje bilježi da je izvor odgovorio i koje je najnovije
-// očitanje vodostaja dao. Kad se ne da zabilježiti, preuzimanje ide dalje, a
-// rupa poslije se ne broji kao ispad uređaja.
+// očitanje vodostaja dao. Vrijednost koju upis odbaci ne broji se: uređaj
+// koji šalje samo takve šuti kao u ispadu (Odluke (22. 12. 2026.)). Kad se
+// preuzimanje ne da zabilježiti, preuzimanje ide dalje, a rupa poslije se ne
+// broji kao ispad uređaja.
 func (u *Uvoznik) zabiljeziPreuzimanje(ctx context.Context, st *models.Station, kad time.Time, redci ...[]Redak) {
-	p := models.Preuzimanje{Kad: kad}
-	for _, rr := range redci {
-		for _, r := range rr {
-			if r.LevelCm != nil && r.Kad.After(p.Zadnje) {
-				p.Zadnje = r.Kad
-			}
-		}
-	}
+	p := models.Preuzimanje{Kad: kad, Zadnje: zadnjiUpisiv(st, u.granicaZa(ctx, st.Code).Najvise(), kad, redci...)}
 	if err := u.Spremiste.ZabiljeziPreuzimanje(ctx, st.ID.String(), p); err != nil {
 		u.Zapisnik("javni vodostaji: %s: preuzimanje se ne da zabilježiti: %v", st.Name, err)
 	}
+}
+
+// zadnjiUpisiv je trenutak najnovijeg retka čiji bi vodostaj upis primio:
+// u rasponu, ne iznad gornje granice letve i ne u budućnosti. Nula kad
+// takvog nema.
+func zadnjiUpisiv(st *models.Station, granica float64, sada time.Time, redci ...[]Redak) time.Time {
+	var zadnje time.Time
+	for _, rr := range redci {
+		for _, r := range rr {
+			if r.Kad.After(zadnje) && upisivVodostaj(st, r, granica, sada) {
+				zadnje = r.Kad
+			}
+		}
+	}
+	return zadnje
+}
+
+// upisivVodostaj javlja bi li upis primio vodostaj retka
+func upisivVodostaj(st *models.Station, r Redak, granica float64, sada time.Time) bool {
+	return r.LevelCm != nil && models.VodostajURasponu(float64(*r.LevelCm), st.KotaNM) &&
+		float64(*r.LevelCm) <= granica && models.VrijemeIzvanRaspona(r.Kad, sada) == nil
 }
 
 // upisiNovo upiše od redaka izvora ono što letva još nema, bez vrijednosti

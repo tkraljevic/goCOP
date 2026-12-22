@@ -577,6 +577,35 @@ func TestPreuzimanjeBiljeziOdgovorIzvora(t *testing.T) {
 	}
 }
 
+// Odluke (22. 12. 2026.): vrijednost koju upis odbaci ne kaže da je
+// uređaj radio. Uređaj koji satima šalje samo takve (izmišljeni brojevi)
+// šuti kao u ispadu, pa ga računalo broji kao dokazani ispad.
+func TestOdbacenoNijeRadUredjaja(t *testing.T) {
+	st := models.Station{ID: uuid.New(), Code: "jezero"}
+	sp := &probnoSpremiste{}
+	u := NoviUvoznik(sp, nil)
+	u.Granica = func(context.Context, string) (models.GranicaLetve, bool) { return models.GranicaLetve{Cm: 500}, true }
+	cm := func(v int) *int { return &v }
+	sada := uSat(0, 12)
+	redci := []Redak{{Kad: uSat(0, 0), LevelCm: cm(300)}, {Kad: uSat(0, 1), LevelCm: cm(models.VodostajNajmanjeCm - 1)},
+		{Kad: uSat(0, 2), LevelCm: cm(900)}, {Kad: uSat(0, 3)}, {Kad: uSat(0, 4), LevelCm: cm(models.VodostajNajviseCm + 1)}}
+	rezerva := []Redak{{Kad: sada.Add(3 * time.Hour), LevelCm: cm(300)}, {Kad: uSat(0, 5), LevelCm: cm(models.VodostajNajmanjeCm - 7)}}
+	u.zabiljeziPreuzimanje(context.Background(), &st, sada, redci, rezerva)
+	u.zabiljeziPreuzimanje(context.Background(), &st, uSat(0, 13), rezerva[1:])
+	if len(sp.preuzimanja) != 2 || !sp.preuzimanja[0].Zadnje.Equal(uSat(0, 0)) || !sp.preuzimanja[1].Zadnje.IsZero() {
+		t.Fatalf("preuzimanja %+v, želim zadnje u 0 h pa nijedno", sp.preuzimanja)
+	}
+	if !models.DokazanIspad(uSat(0, 0), uSat(0, 14), sp.preuzimanja) {
+		t.Error("uređaj koji šalje samo odbačene vrijednosti nije u ispadu")
+	}
+	// bez gornje granice letve prolazi sve u rasponu
+	u.Granica = nil
+	u.zabiljeziPreuzimanje(context.Background(), &st, sada, redci)
+	if z := sp.preuzimanja[2].Zadnje; !z.Equal(uSat(0, 2)) {
+		t.Errorf("bez granice zadnje %v, želim 2 h", z)
+	}
+}
+
 // ispadPaUredjaj su upisana očitanja letve kojoj je ispravak −30 potvrdilo
 // ručno očitanje dan prije ispada (izmišljeni brojevi): uređaj zatim šuti od
 // 7 h do 17 h, a od tada javlja svaki sat 337 i upisan je po starom
