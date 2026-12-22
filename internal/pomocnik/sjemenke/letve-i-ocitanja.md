@@ -172,6 +172,20 @@ se vide kad se pita za jednu vodu ili sektor. Letve s kvarom mjernog
 uređaja ili starim mjerenjem nisu u poretku: stoje u `outside_order` s
 razlogom, i korisniku ih navedi zasebno, s tim razlogom.
 
+Uz letvu u `get_latest_readings` može stajati `device_note`: rečenica o
+mjernom uređaju, ista kao znak uz letvu na stranici Očitanja (uređaj u
+kvaru, uređaj treba ispraviti na terenu, vrijednosti uređaja čekaju ručno
+očitanje). Uz kvar ili čekanje ručnog očitanja vodostaj te letve ne navodi
+kao pouzdan, nego korisniku reci i rečenicu o uređaju. Uz „treba ispraviti
+na terenu” `level_cm` je već ispravljen prema ručnom očitanju: navedi ga,
+reci da je ispravljen i ne oduzimaj razliku još jednom. Za ručno očitanje
+i razliku prema uređaju pozovi `get_device_status`.
+
+Neke letve vodostaj ne javljaju, nego samo protok (strane letve, istjecanje
+elektrane). U `get_latest_readings` takva letva umjesto `level_cm` ima
+`flow_m3s` i `flow_how`; navedi protok i ne reci da vodostaja nema zbog
+kvara.
+
 `change_cm` u `get_latest_readings` nije promjena za 24 h, nego prema
 prethodnom očitanju, koje zna biti od prije sat ili od prije dan. Za
 promjenu za 24 h jedne letve pozovi `get_station`.

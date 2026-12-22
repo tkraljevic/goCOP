@@ -610,6 +610,15 @@ func (s StanjeIspravka) TekstNakonIspada() string {
 // na terenu.
 func (s StanjeIspravka) TrebaTeren() bool { return apsCm(s.PomakCm) >= VelikiIspravak }
 
+// OdstupanjeUredjaja kaže koliko mjerni uređaj pokazuje više ili manje od
+// ručnog očitanja; pomak je ispravak, dakle ručno minus uređaj.
+func OdstupanjeUredjaja(pomak int) string {
+	if pomak < 0 {
+		return fmt.Sprintf("Mjerni uređaj pokazuje %d cm više od ručnog očitanja.", -pomak)
+	}
+	return fmt.Sprintf("Mjerni uređaj pokazuje %d cm manje od ručnog očitanja.", pomak)
+}
+
 // CekaPotvrdu javlja da zadnje ručno očitanje odstupa od mjernog uređaja, a
 // ispravak ga još ne prati: čeka se sljedeće ručno očitanje.
 func (s StanjeIspravka) CekaPotvrdu() bool {
