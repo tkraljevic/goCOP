@@ -3,6 +3,7 @@ package models
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -26,9 +27,45 @@ func TestCekanjeIzStanja(t *testing.T) {
 		"nakon ispada":     {StanjeIspravka{PomakCm: -30, IspadOd: sat(1), IspadDo: sat(9), CekaOd: sat(5)}, CekanjeRucnog{Od: sat(5), Stanje: NakonIspada}},
 		"ispad bez prve":   {StanjeIspravka{PomakCm: -30, IspadOd: sat(1), IspadDo: sat(9)}, CekanjeRucnog{Od: sat(9), Stanje: NakonIspada}},
 		"ispad bez pomaka": {StanjeIspravka{IspadOd: sat(1), IspadDo: sat(9), CekaOd: sat(5)}, CekanjeRucnog{}},
+		"staro, ispad":     {StanjeIspravka{PomakCm: -30, IspadOd: sat(1), IspadDo: sat(9), CekaOd: sat(5), RucnoStaro: true}, CekanjeRucnog{}},
+		"staro, drugo":     {StanjeIspravka{ImaRucno: true, RucnoKad: sat(8), RucnoCm: 220, SirovoCm: 200, RucnoStaro: true}, CekanjeRucnog{}},
+		"staro, razlika":   {StanjeIspravka{ImaRucno: true, RucnoKad: sat(8), RucnoCm: 400, SirovoCm: 200, RucnoStaro: true}, CekanjeRucnog{Od: sat(8), Stanje: RazlikaVecaOd150}},
 	} {
 		if got := c.s.Cekanje(); !got.Od.Equal(c.want.Od) || got.Stanje != c.want.Stanje || got.Ceka() != c.want.Ceka() {
 			t.Errorf("%s: %+v, želim %+v", ime, got, c.want)
+		}
+	}
+}
+
+// Kad je zadnje ručno očitanje starije od roka, ništa ne čeka, a rečenica
+// kaže na što bi vrijednosti čekale (ispad ili potvrdu razlike), od kada
+// je ručno i uzima li ih prognoza s ispravkom ili bez njega (izmišljeni
+// brojevi). Bez staroga ručnog i bez onoga što bi čekalo rečenice nema.
+func TestBezRucnogDulje(t *testing.T) {
+	sat := func(h int) time.Time { return time.Date(2026, 12, 9, h, 0, 0, 0, time.UTC) }
+	zato := " Zato vrijednosti uređaja ne čekaju ručno očitanje, nego ih prognoza uzima "
+	provjeri := ". Treba ih provjeriti ručnim očitanjem."
+	staro := fmt.Sprintf(", starije od %d dana.", RokCekanjaRucnogDana)
+	for ime, c := range map[string]struct {
+		s    StanjeIspravka
+		want string
+	}{
+		"ispad": {StanjeIspravka{PomakCm: -30, RucnoKad: sat(6), IspadOd: sat(10), IspadDo: sat(20), RucnoStaro: true},
+			"Uređaj nije javljao od 9. 12. u 11:00 do 9. 12. u 21:00, a zadnje ručno očitanje je od 9. 12. u 07:00" + staro + zato + "s dosadašnjim ispravkom" + provjeri},
+		"bez ručnog": {StanjeIspravka{PomakCm: -30, IspadOd: sat(10), IspadDo: sat(20), RucnoStaro: true},
+			"Uređaj nije javljao od 9. 12. u 11:00 do 9. 12. u 21:00, a ručnog očitanja nema." + zato + "s dosadašnjim ispravkom" + provjeri},
+		"drugo ručno": {StanjeIspravka{ImaRucno: true, RucnoKad: sat(6), RucnoCm: 220, SirovoCm: 200, RucnoStaro: true},
+			fmt.Sprintf("Ručno očitanje od 9. 12. u 07:00 je 220 cm, a uređaj je tada pokazivao 200 cm. Tu razliku nije potvrdilo drugo ručno očitanje u %d dana.", RokCekanjaRucnogDana) +
+				zato + "bez ispravka" + provjeri},
+		"mlado":               {StanjeIspravka{PomakCm: -30, RucnoKad: sat(6), IspadOd: sat(10), IspadDo: sat(20)}, ""},
+		"ništa ne bi čekalo":  {StanjeIspravka{PomakCm: -30, RucnoKad: sat(6), RucnoStaro: true}, ""},
+		"razlika veća od 150": {StanjeIspravka{ImaRucno: true, RucnoKad: sat(6), RucnoCm: 400, SirovoCm: 200, RucnoStaro: true}, ""},
+	} {
+		if got := c.s.TekstBezRucnog(); got != c.want || c.s.BezRucnogDulje() != (c.want != "") {
+			t.Errorf("%s: %q", ime, got)
+		}
+		if c.s.RucnoStaro && (c.s.CekaPotvrdu() || c.s.CekaRucnoNakonIspada()) {
+			t.Errorf("%s: staro ručno i dalje čeka", ime)
 		}
 	}
 }

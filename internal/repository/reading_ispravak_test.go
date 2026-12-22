@@ -93,8 +93,10 @@ func TestIspravakTelemetrijeUBazi(t *testing.T) {
 	if err != nil || s.PomakCm != -43 || !s.ImaRucno || s.RucnoCm != 312 || s.SirovoCm != 355 || !s.RucnoKad.Equal(sat(-6)) {
 		t.Errorf("stanje: %+v (%v)", s, err)
 	}
-	// letva bez očitanja i ručno očitanje daleko od svakog mjerenja uređaja
-	if s, err := readings.StanjeIspravka(ctx, bez.ID.String(), sada); err != nil || s != (models.StanjeIspravka{}) {
+	// letva bez očitanja i ručno očitanje daleko od svakog mjerenja uređaja;
+	// bez ručnog očitanja ono je i staro, pa ništa ne čeka
+	bezRucnog := models.StanjeIspravka{RucnoStaro: true}
+	if s, err := readings.StanjeIspravka(ctx, bez.ID.String(), sada); err != nil || s != bezRucnog {
 		t.Errorf("letva bez očitanja: %+v (%v)", s, err)
 	}
 	daleko := &models.Reading{StationID: bez.ID.String(), MeasuredAt: sat(-3), LevelCm: p(50), Source: models.ReadingSourceManual}
@@ -102,7 +104,7 @@ func TestIspravakTelemetrijeUBazi(t *testing.T) {
 		t.Fatal(err)
 	}
 	// ručno bez preuzetog iza sebe još nije ispravilo uređaj, pa se ne gleda
-	if s, err := readings.StanjeIspravka(ctx, bez.ID.String(), sada); err != nil || s != (models.StanjeIspravka{}) {
+	if s, err := readings.StanjeIspravka(ctx, bez.ID.String(), sada); err != nil || s != bezRucnog {
 		t.Errorf("ručno bez preuzetog iza sebe: %+v (%v)", s, err)
 	}
 	if _, err := readings.ImportBatch(ctx, []models.Reading{{ID: uuid.New(), StationID: bez.ID.String(), MeasuredAt: sat(-1), LevelCm: p(60),
@@ -340,8 +342,9 @@ func TestStanjeIspravkaNakonIspada(t *testing.T) {
 	if p, err := sp.Preuzimanja(ctx, jezero.ID.String(), sat(-100*24)); err != nil || len(p) != 1 || !p[0].Kad.Equal(sat(-12)) || !p[0].Zadnje.Equal(sat(-20)) {
 		t.Errorf("preuzimanja: %+v (%v)", p, err)
 	}
+	// letva bez ijednog ručnog očitanja ne čeka ga (Odluke (22. 12. 2026.))
 	s, err := readings.StanjeIspravka(ctx, jezero.ID.String(), sada)
-	if err != nil || !s.IspadOd.Equal(sat(-20)) || !s.IspadDo.Equal(sat(-8)) || !s.CekaRucnoNakonIspada() {
+	if err != nil || !s.IspadOd.Equal(sat(-20)) || !s.IspadDo.Equal(sat(-8)) || s.CekaRucnoNakonIspada() || !s.BezRucnogDulje() {
 		t.Errorf("bez ručnog: %+v (%v)", s, err)
 	}
 	rucnoU := func(kad time.Time) {
