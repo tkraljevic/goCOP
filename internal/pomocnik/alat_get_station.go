@@ -72,6 +72,8 @@ type SadaLetveJa struct {
 	FlowM3s  *float64  `json:"flow_m3s,omitempty"`
 	FlowHow  string    `json:"flow_how,omitempty"`
 	TijekJa
+	// protok je nezaokružen protok, za usporedbu sa srednjim protokom
+	protok *float64
 }
 
 // VodostajJa je najviši ili najniži vodostaj izmjeren na letvi, s protokom
@@ -265,7 +267,7 @@ func (iz IzvoriOcitanja) srednjiProtok(ctx context.Context, st models.Station, m
 	}
 	var q *float64
 	if sada != nil {
-		q = sada.FlowM3s
+		q = sada.protok // postotak iz nezaokruženog; ispis zaokružuje rečenica
 	}
 	return srednjiProtokJa(s, mjesec, q, ovaj)
 }
@@ -280,7 +282,11 @@ func (iz IzvoriOcitanja) sadaLetve(ctx context.Context, st models.Station, rd mo
 	out := &SadaLetveJa{LevelCm: *rd.LevelCm, At: rd.LocalTime(), AgeHours: sati, Stale: kasni, TimeNote: upitno,
 		Source: vrstaIzvora(rd), TijekJa: tijek}
 	if iz.Krajnosti != nil {
-		out.FlowM3s, out.FlowHow = protokJa(iz.Krajnosti.Protok(ctx, st, rd))
+		p := iz.Krajnosti.Protok(ctx, st, rd)
+		out.FlowM3s, out.FlowHow = protokJa(p)
+		if p != nil {
+			out.protok = &p.M3s
+		}
 	}
 	return out, nil
 }
