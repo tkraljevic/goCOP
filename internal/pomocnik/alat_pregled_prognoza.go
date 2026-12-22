@@ -233,7 +233,7 @@ func prognozaUkratko(p prognozaLetve) PrognozaUkratko {
 	izd := p.izd
 	out := PrognozaUkratko{Name: p.st.Name, NotConnected: izd.Nepovezana,
 		NowLevelCm: zaokruzeno(izd.SadaCm), NowMeasuredAt: uNasem(izd.SadaKad), ComputedNowCm: zaokruzeno(izd.SadaRacun),
-		NowFlowM3s: zaokruzeno(izd.SadaQ), Screen: redom{}, Doubtful: izd.Upitno, Variant: izd.Rezerva}
+		NowFlowM3s: zaokruzenProtok(izd.SadaQ), Screen: redom{}, Doubtful: izd.Upitno, Variant: izd.Rezerva}
 	if izd.Racuna == "protok" {
 		out.ComputesIn = izd.Racuna
 	}

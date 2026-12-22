@@ -374,7 +374,7 @@ func (iz IzvoriPrognoze) getForecast(ctx context.Context, k Korisnik, ulaz json.
 	out := OdgovorPrognoze{Station: letvaKratko(*p.st), Issue: izdanjeJa(izd.Izdanje), InIssue: izd.UIzdanju,
 		ComputesIn: izd.Racuna, NotConnected: izd.Nepovezana, NowLevelCm: zaokruzeno(izd.SadaCm),
 		NowMeasuredAt: uNasem(izd.SadaKad), ComputedNowCm: zaokruzeno(izd.SadaRacun),
-		NowFlowM3s: zaokruzeno(izd.SadaQ), Screen: p.zaslon(), Days: p.stupciDana(), Peak: p.vrh(),
+		NowFlowM3s: zaokruzenProtok(izd.SadaQ), Screen: p.zaslon(), Days: p.stupciDana(), Peak: p.vrh(),
 		HourlyChain: p.satniLanac(), ChainReachH: doseg(izd.Satni), ChainEndsAt: krajLanca(izd), DailyModel: daniModela(izd.Dnevni),
 		Doubtful: izd.Upitno, Notes: napomeneJa(izd.Napomene), Variant: izd.Rezerva, Transferred: izd.Preneseno,
 		Choices: inaciceJa(izd.Inacice), RainInDailyModel: izd.KisaModela, WithoutForecast: bezPrognozeJa(izd.BezPrognoze),
@@ -422,7 +422,8 @@ func uNasem(t *time.Time) *time.Time {
 	return &z
 }
 
-// zaokruzeno je broj kakav stoji na zaslonu (cijeli); nil ostaje nil
+// zaokruzeno je vodostaj kakav stoji na zaslonu (cijeli); nil ostaje nil.
+// Protok se zaokružuje sa zaokruzenProtok.
 func zaokruzeno(v *float64) *float64 {
 	if v == nil {
 		return nil
@@ -455,7 +456,7 @@ func (p prognozaLetve) termin(n []SatNiza, naslov string, h int) (TerminJa, bool
 func (p prognozaLetve) naZaslonu(naslov string, h int) TerminJa {
 	t, _ := p.termin(p.izd.Zaslon, naslov, h)
 	if q, ok := satNiza(p.izd.ZaslonQ, h); ok {
-		t.FlowM3s = zaokruzeno(&q.Vrijednost)
+		t.FlowM3s = zaokruzenProtok(&q.Vrijednost)
 	}
 	return t
 }
@@ -554,7 +555,7 @@ func daniModela(dani []DanModela) []DanJa {
 	out := make([]DanJa, 0, len(dani))
 	for _, d := range dani {
 		out = append(out, DanJa{Day: d.Dan, Ends: d.Kraj.In(models.Zagreb), LevelCm: zaokruzeno(&d.Vrijednost),
-			Low: zaokruzeno(&d.Dolje), High: zaokruzeno(&d.Gore), FlowM3s: zaokruzeno(d.Q)})
+			Low: zaokruzeno(&d.Dolje), High: zaokruzeno(&d.Gore), FlowM3s: zaokruzenProtok(d.Q)})
 	}
 	return out
 }
