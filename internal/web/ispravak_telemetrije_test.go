@@ -118,6 +118,27 @@ func TestOkvirIspravkaNakonIspada(t *testing.T) {
 	}
 }
 
+// Kad je zadnje ručno očitanje starije od roka, okvir ne čeka potvrdu, nego
+// na kraju kaže da prognoza opet uzima vrijednosti uređaja, s ispravkom
+// poslije ispada i bez njega uz nepotvrđenu prvu razliku (izmišljeni
+// brojevi).
+func TestOkvirBezRucnogDulje(t *testing.T) {
+	od, do := time.Date(2026, 12, 7, 21, 0, 0, 0, time.UTC), time.Date(2026, 12, 8, 4, 0, 0, 0, time.UTC)
+	ispad := models.StanjeIspravka{PomakCm: -30, RucnoKad: od.Add(-time.Hour), IspadOd: od, IspadDo: do, RucnoStaro: true}
+	if o := ispravakLetve(ispad); o == nil || o.Ceka || strings.Contains(o.Tekst, "nije javljao") || !strings.HasSuffix(o.Tekst, " "+ispad.TekstBezRucnog()) {
+		t.Errorf("ispad uz staro ručno: %+v", o)
+	}
+	prva := models.StanjeIspravka{ImaRucno: true, RucnoKad: od, RucnoCm: 312, SirovoCm: 355, RucnoStaro: true}
+	o := ispravakLetve(prva)
+	if o == nil || o.Ceka || o.Naslov != "Ručno očitanje odstupa od mjernog uređaja." || !strings.HasSuffix(o.Tekst, "sljedeće ručno očitanje. "+prva.TekstBezRucnog()) {
+		t.Errorf("prva razlika uz staro ručno: %+v", o)
+	}
+	prva.RucnoStaro = false
+	if o := ispravakLetve(prva); o == nil || !o.Ceka || !strings.HasSuffix(o.Tekst, "sljedeće ručno očitanje. Do tada prognoza ne uzima vrijednosti uređaja.") {
+		t.Errorf("prva razlika: %+v", o)
+	}
+}
+
 // Na stranici letve stoji okvir i uz očitanje vrijednost uređaja, a u popisu
 // znak uz letvu čiji uređaj treba ispraviti na terenu. Letva bez ispravka nema
 // ni jedno ni drugo.

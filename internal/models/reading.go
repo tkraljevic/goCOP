@@ -539,6 +539,11 @@ type StanjeIspravka struct {
 	// ijedna od tih rupa dokazani ispad; nula kad nije. Od tada vrijednosti
 	// uređaja čekaju ručno očitanje (Cekanje).
 	CekaOd time.Time
+	// RucnoStaro: zadnjeg ručnog očitanja nema ili je u trenutku za koji
+	// se stanje računa starije od RokCekanjaRucnogDana dana, pa vrijednosti
+	// uređaja više ne čekaju ni potvrdu ispravka poslije ispada ni drugo
+	// ručno očitanje (BezRucnogDulje).
+	RucnoStaro bool
 }
 
 // Preuzimanje je jedno uspješno preuzimanje letve na ovom računalu: kad je
@@ -591,8 +596,13 @@ func DokazanIspad(a, b time.Time, preuzimanja []Preuzimanje) bool {
 // još vrijedi, a ručnog očitanja poslije ispada nema: prvo takvo odmah
 // postavlja novi ispravak (Odluke (9. 12. 2026.)).
 func (s StanjeIspravka) CekaRucnoNakonIspada() bool {
-	return s.PomakCm != 0 && !s.IspadDo.IsZero() && !s.PrevelikIspravak()
+	return s.PomakCm != 0 && !s.IspadDo.IsZero() && s.smijeCekati()
 }
+
+// smijeCekati javlja da vrijednosti uređaja smiju čekati ručno očitanje:
+// ispravak nije prevelik, a zadnje ručno nije starije od
+// RokCekanjaRucnogDana dana.
+func (s StanjeIspravka) smijeCekati() bool { return !s.PrevelikIspravak() && !s.RucnoStaro }
 
 // TekstNakonIspada je rečenica za stranicu letve i pomoćnika o ispravku koji
 // čeka ručno očitanje poslije ispada; prazno kad ne čeka.
@@ -606,19 +616,54 @@ func (s StanjeIspravka) TekstNakonIspada() string {
 		od.Day(), int(od.Month()), od.Format("15:04"), do.Day(), int(do.Month()), do.Format("15:04"))
 }
 
+// BezRucnogDulje javlja da bi vrijednosti mjernog uređaja čekale ručno
+// očitanje, poslije ispada ili za potvrdu nove razlike, ali je zadnje ručno
+// starije od RokCekanjaRucnogDana dana: tada ulaze u prognozu s dosadašnjim
+// ispravkom, a stranica letve to kaže (Odluke (22. 12. 2026.)).
+func (s StanjeIspravka) BezRucnogDulje() bool {
+	if !s.RucnoStaro {
+		return false
+	}
+	s.RucnoStaro = false
+	return s.CekaRucnoNakonIspada() || s.CekaPotvrdu()
+}
+
+// TekstBezRucnog je rečenica za stranicu letve kad vrijednosti uređaja više
+// ne čekaju ručno očitanje jer je zadnje predugo staro (BezRucnogDulje);
+// prazno inače.
+func (s StanjeIspravka) TekstBezRucnog() string {
+	if !s.BezRucnogDulje() {
+		return ""
+	}
+	nema, ispravak := "Ručnog očitanja nema", "s dosadašnjim ispravkom"
+	if !s.RucnoKad.IsZero() {
+		nema += " od " + DanSat(s.RucnoKad)
+	}
+	if s.PomakCm == 0 {
+		ispravak = "bez ispravka"
+	}
+	return fmt.Sprintf("%s, više od %d dana, pa prognoza opet uzima vrijednosti uređaja %s. Treba ih provjeriti ručnim očitanjem.",
+		nema, RokCekanjaRucnogDana, ispravak)
+}
+
 // TrebaTeren javlja da je ispravak toliki da mjerni uređaj treba ispraviti
 // na terenu.
 func (s StanjeIspravka) TrebaTeren() bool { return apsCm(s.PomakCm) >= VelikiIspravak }
 
 // CekaPotvrdu javlja da zadnje ručno očitanje odstupa od mjernog uređaja, a
-// ispravak ga još ne prati: čeka se sljedeće ručno očitanje.
+// ispravak ga još ne prati: čeka se sljedeće ručno očitanje, dok zadnje
+// nije starije od RokCekanjaRucnogDana dana.
 func (s StanjeIspravka) CekaPotvrdu() bool {
-	if !s.ImaRucno || s.PrevelikaRazlika() {
+	if !s.mladoRucno() || s.PrevelikaRazlika() {
 		return false
 	}
 	razlika := s.RucnoCm - s.SirovoCm
 	return apsCm(razlika) > TocnostTelemetrije && (s.PomakCm == 0 || apsCm(razlika-s.PomakCm) > SlicanIspravak)
 }
+
+// mladoRucno javlja da uz zadnje ručno očitanje ima vrijednost uređaja i da
+// nije starije od RokCekanjaRucnogDana dana.
+func (s StanjeIspravka) mladoRucno() bool { return s.ImaRucno && !s.RucnoStaro }
 
 // PrevelikaRazlika javlja da zadnje ručno očitanje odstupa od mjernog
 // uređaja više od NajveciIspravak: to je kvar uređaja, pa se ne ispravlja i

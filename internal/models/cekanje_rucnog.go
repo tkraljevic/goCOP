@@ -11,14 +11,22 @@ import (
 // Čekanje ručnog očitanja (Odluke (19. 12. 2026.)): dok ručno očitanje ne
 // potvrdi vrijednosti mjernog uređaja, one ne ulaze ni u prognozu ni u
 // arhivu, a stranica letve, popis Očitanja i alati pokazuju zašto. Čekanje
-// traje do idućeg ručnog očitanja, koliko god ga dugo nema, i dok poslije
-// njega ne stigne prvo preuzeto očitanje uređaja: tek tada je ispravak po
-// tom ručnom upisan i unatrag.
+// traje do idućeg ručnog očitanja i dok poslije njega ne stigne prvo
+// preuzeto očitanje uređaja: tek tada je ispravak po tom ručnom upisan i
+// unatrag. Poslije ispada i za potvrdu nove razlike čeka se najdulje
+// RokCekanjaRucnogDana dana od zadnjeg ručnog očitanja (Odluke (22. 12.
+// 2026.)), a razlika veća od NajveciIspravak čeka koliko god dugo.
 
 // DrziPreuzimanjaDana je koliko dana računalo pamti svoja uspješna
 // preuzimanja letve, po kojima zna je li rupa bila ispad uređaja: koliko i
 // javna očitanja, da dokaz ispada ne nestane prije idućeg ručnog očitanja.
 const DrziPreuzimanjaDana = 90
+
+// RokCekanjaRucnogDana je koliko dana od zadnjeg ručnog očitanja vrijednosti
+// mjernog uređaja najdulje čekaju novo ručno očitanje poslije ispada ili za
+// potvrdu nove razlike: koliko seže i ispravak po ručnom unatrag. Poslije
+// toga ulaze u prognozu s dosadašnjim ispravkom (StanjeIspravka.BezRucnogDulje).
+const RokCekanjaRucnogDana = 10
 
 // StanjeCekanja kaže zašto vrijednosti mjernog uređaja čekaju ručno
 // očitanje. Ime je i razlog retka u popisu kvarova programa.

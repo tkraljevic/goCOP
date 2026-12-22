@@ -122,25 +122,36 @@ func ispravakLetve(s models.StanjeIspravka) *IspravakLetve {
 	case s.PomakCm != 0:
 		return nepotvrdjen(s, &IspravakLetve{Naslov: "Očitanja mjernog uređaja se ispravljaju.",
 			Tekst: odstupanjeUredjaja(s.PomakCm) + fmt.Sprintf(" Program ih zato ispravlja za %+d cm, a uz svako čuva i vrijednost uređaja.", s.PomakCm)})
-	case s.CekaPotvrdu():
+	case s.CekaPotvrdu(), s.BezRucnogDulje():
 		t := s.RucnoKad.In(models.Zagreb)
-		return &IspravakLetve{Ceka: true, Naslov: "Ručno očitanje odstupa od mjernog uređaja.",
+		return &IspravakLetve{Ceka: s.CekaPotvrdu(), Naslov: "Ručno očitanje odstupa od mjernog uređaja.",
 			Tekst: fmt.Sprintf("Ručno očitanje od %d. %d. u %s je %d cm, a uređaj je tada pokazivao %d cm. "+
-				"Program počinje ispravljati očitanja uređaja kad razliku potvrdi sljedeće ručno očitanje. Do tada prognoza ne uzima vrijednosti uređaja.",
-				t.Day(), int(t.Month()), t.Format("15:04"), s.RucnoCm, s.SirovoCm)}
+				"Program počinje ispravljati očitanja uređaja kad razliku potvrdi sljedeće ručno očitanje. ",
+				t.Day(), int(t.Month()), t.Format("15:04"), s.RucnoCm, s.SirovoCm) + doPotvrde(s)}
 	}
 	return nil
 }
 
+// doPotvrde je zadnja rečenica okvira o razlici koja čeka potvrdu: dotad
+// prognoza ne uzima vrijednosti uređaja, osim kad je zadnje ručno očitanje
+// predugo staro (models.StanjeIspravka.TekstBezRucnog).
+func doPotvrde(s models.StanjeIspravka) string {
+	if t := s.TekstBezRucnog(); t != "" {
+		return t
+	}
+	return "Do tada prognoza ne uzima vrijednosti uređaja."
+}
+
 // nepotvrdjen dodaje okviru ispravka koji vrijedi rečenicu kad ga zadnje
 // ručno očitanje ne potvrđuje: ispravak ostaje, a drukčija razlika čeka
-// potvrdu sljedećeg ručnog očitanja.
+// potvrdu sljedećeg ručnog očitanja. Kad je zadnje ručno predugo staro,
+// ništa ne čeka, nego okvir kaže da ga treba provjeriti.
 func nepotvrdjen(s models.StanjeIspravka, o *IspravakLetve) *IspravakLetve {
-	if s.CekaRucnoNakonIspada() {
+	if t := s.TekstNakonIspada() + s.TekstBezRucnog(); t != "" {
 		// rečenica o ispadu zamjenjuje onu o potvrdi starog ručnog: poslije
 		// ispada odlučuje prvo novo ručno, a ne sljedeće
-		o.Ceka = true
-		o.Tekst += " " + s.TekstNakonIspada()
+		o.Ceka = s.CekaRucnoNakonIspada()
+		o.Tekst += " " + t
 		return o
 	}
 	if !s.CekaPotvrdu() {
