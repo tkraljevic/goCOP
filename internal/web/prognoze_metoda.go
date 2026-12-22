@@ -473,7 +473,8 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 		),
 		detaljiM("Uzdužni profil",
 			tekstM("Profil ne crta kote nego koliko je voda iznad ili ispod vode zadnjih 30 dana na svakoj letvi: "+
-				"medijana satnih vodostaja mjeseca prije današnjeg jutra. Mirna voda je tako ravna crta, a val se "+
+				"medijana vrijednosti dana u mjesecu prije današnjeg jutra. Vrijednost dana je medijan očitanja tog "+
+				"dana, pa dan s jednim jutarnjim očitanjem vrijedi koliko i dan s 24 satna. Mirna voda je tako ravna crta, a val se "+
 				"vidi kao brijeg koji putuje nizvodno. Jutarnja crta (7 h) stoji cijeli dan. Čipovi iznad crteža "+
 				"biraju termin (sada, +12 h ili dan u 7 h), a odabrani se crta plavo, pa se uz jutro vidi kamo val ide."),
 			tekstM("Nula se računa iz istih dana na svim letvama jednog toka. S profila ispada letva čiji mjerni uređaj "+
