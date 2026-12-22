@@ -115,8 +115,8 @@ func (h *ReadingsHandler) oznakaNaStranici(ctx context.Context, data *ReadingHis
 // obrazacKvara je obrazac „Označi kvar uređaja”, a dok letva ima otvorenu
 // oznaku obrazac samo za kvar koji je već prošao.
 func obrazacKvara(k *plato.Kvar, zadnje *models.Reading, oznake []models.KvarUredjaja, sada time.Time) *ObrazacKvara {
-	if od, ima := pocetakOtvorenih(oznake); ima {
-		return obrazacProslog(od)
+	if o := prvaOtvorena(oznake); o != nil {
+		return obrazacProslog(o.Od)
 	}
 	return &ObrazacKvara{Od: prijedlogPocetka(k, zadnje, sada, krajZadnje(oznake))}
 }
@@ -127,18 +127,6 @@ func obrazacKvara(k *plato.Kvar, zadnje *models.Reading, oznake []models.KvarUre
 func obrazacProslog(pocetak time.Time) *ObrazacKvara {
 	zadnji := pocetak.Truncate(time.Hour).Add(-time.Hour).In(models.Zagreb).Format(oblikSata)
 	return &ObrazacKvara{Od: zadnji, PrijeOtvorene: satOznake(pocetak), Najkasnije: zadnji}
-}
-
-// pocetakOtvorenih je najraniji početak otvorenih oznaka letve; ima je
-// false kad otvorene oznake nema. Gleda isti popis oznaka kao i provjera
-// pri spremanju (uzOtvorenu), pa obrazac i poslužitelj traže isto.
-func pocetakOtvorenih(oznake []models.KvarUredjaja) (od time.Time, ima bool) {
-	for _, o := range oznake {
-		if o.Aktivan() && (!ima || o.Od.Before(od)) {
-			od, ima = o.Od, true
-		}
-	}
-	return od, ima
 }
 
 // oznakeLetve su ručne oznake kvara letve, najnovija prva; prazno bez baze
@@ -351,13 +339,12 @@ func preklapanjeNove(k models.KvarUredjaja, oznake []models.KvarUredjaja, sada t
 // druga otvorena: tada se smije označiti samo raniji kvar s „Do kada”.
 // Prazno kad otvorene oznake nema.
 func uzOtvorenu(oznake []models.KvarUredjaja) string {
-	for _, o := range oznake {
-		if o.Aktivan() {
-			return "Kvar nije označen: uređaj je već označen kao pokvaren " + vrijemeOznake(o) +
-				". Raniji kvar koji je već prošao označi s „Do kada”."
-		}
+	o := prvaOtvorena(oznake)
+	if o == nil {
+		return ""
 	}
-	return ""
+	return "Kvar nije označen: uređaj je već označen kao pokvaren " + vrijemeOznake(*o) +
+		". Raniji kvar koji je već prošao označi s „Do kada”."
 }
 
 // vrijemeOznake je vrijeme oznake riječima, npr. „od 8. 12. u 5 h do 8. 12.
@@ -571,7 +558,9 @@ func brisanjeOznaka(n int) string {
 	return "Oznaka kvara je obrisana kao pogrešna."
 }
 
-// prvaOtvorena je najranija otvorena oznaka; nil kad je nema.
+// prvaOtvorena je najranija otvorena oznaka; nil kad je nema. Uz dvije
+// otvorene (dva računala bez veze) obrazac i provjera pri spremanju
+// (uzOtvorenu) gledaju istu oznaku.
 func prvaOtvorena(oznake []models.KvarUredjaja) *models.KvarUredjaja {
 	var prva *models.KvarUredjaja
 	for i := range oznake {
