@@ -212,3 +212,17 @@ func csvPlainText(s string) string {
 	}
 	return s
 }
+
+// protokUPredlosku je protok za predložak, iz broja ili pokazivača, kao
+// brojProtoka; prazno kad protoka nema
+func protokUPredlosku(v any) string {
+	switch q := v.(type) {
+	case float64:
+		return brojProtoka(q)
+	case *float64:
+		if q != nil {
+			return brojProtoka(*q)
+		}
+	}
+	return ""
+}

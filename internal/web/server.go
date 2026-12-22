@@ -485,17 +485,7 @@ func templateFuncs() template.FuncMap {
 		"brojHRf": brojHRf,
 		"brojHRd": brojHRd,
 		// protok zaokružen kao u alatima (brojProtoka); prazno bez protoka
-		"brojProtoka": func(v any) string {
-			switch q := v.(type) {
-			case float64:
-				return brojProtoka(q)
-			case *float64:
-				if q != nil {
-					return brojProtoka(*q)
-				}
-			}
-			return ""
-		},
+		"brojProtoka": protokUPredlosku,
 		// pragovi letve u popisu postaja: „120 · 200 · 250 · —”
 		"pragoviPopisa": pragoviPopisa,
 		// „Nije ucrtano” na popisu vodotoka vodi na Kartu

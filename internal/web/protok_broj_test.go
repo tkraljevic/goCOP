@@ -32,3 +32,18 @@ func TestBrojProtoka(t *testing.T) {
 		}
 	}
 }
+
+// Predložak dobiva protok iz broja ili pokazivača; bez protoka je prazno.
+// Brojke su izmišljene.
+func TestProtokUPredlosku(t *testing.T) {
+	q := 4.3
+	var nema *float64
+	for _, c := range []struct {
+		v    any
+		zeli string
+	}{{1234.5, "1.235"}, {&q, "4,3"}, {nema, ""}, {"x", ""}} {
+		if got := protokUPredlosku(c.v); got != c.zeli {
+			t.Errorf("%v: %q, želim %q", c.v, got, c.zeli)
+		}
+	}
+}
