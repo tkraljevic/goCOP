@@ -77,6 +77,9 @@ func (p Prosijano) Izbacenih() int { return len(p.izbaceni) }
 // Prosij gleda automatska očitanja letve od od do do i kaže koja prognoza ne
 // uzima. Ručno upisano očitanje sito ne dira. Pravila gledaju i razinu prije
 // i očitanja poslije, pa razdoblje treba biti šire od onoga što se pokazuje.
+// Kad se kvar ili čekanje ručnog ne da provjeriti, vraća grešku, kao
+// ProsijOcitanja: stranica tada vrijednost iz kvara ne smije pokazati kao
+// mjerenje. Lanac i dalje računa s onim što se dalo pročitati.
 func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Prosijano, error) {
 	// u bazi čvora vrijeme očitanja stoji u UTC-u
 	sati, err := s.o.citajSate(ctx, letva, od.UTC(), do.UTC())
@@ -90,7 +93,10 @@ func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Pros
 		automatski[sat] = !x.rucno
 	}
 	s.o.bezSkokova(ctx, letva, sati)
-	kvarovi := s.o.bezZaglavljenih(ctx, letva, sati)
+	kvarovi, err := s.o.kvaroviIIzbaci(ctx, letva, sati)
+	if err != nil {
+		return Prosijano{}, err
+	}
 	for sat, auto := range automatski {
 		if _, ostao := sati[sat]; auto && !ostao {
 			p.izbaceni[sat] = true

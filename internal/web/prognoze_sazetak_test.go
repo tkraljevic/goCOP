@@ -1,9 +1,13 @@
 package web
 
 import (
+	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"gocop/internal/xlsxw"
 )
 
 func pf(v float64) *float64 { return &v }
@@ -58,7 +62,7 @@ func TestDanSOblici(t *testing.T) {
 func TestSazetakBezKretanjaOdNeizmjerenog(t *testing.T) {
 	naslovi := []string{"pet 2. 10."}
 	izmjerena := postajaSazetka{Ime: "Izmišljena Greda", Sada: pf(100), Naslovi: naslovi, Dani: []*float64{pf(150)}}
-	bez := postajaSazetka{Ime: "Izmišljeni Brod", Sada: pf(1400), Naslovi: naslovi, Dani: []*float64{pf(130)}, NijeIzmjereno: true}
+	bez := postajaSazetka{Ime: "Izmišljeni Brod", Sada: pf(1400), Naslovi: naslovi, Dani: []*float64{pf(130)}, BezMjerenja: BezMjerenjaKvar}
 	if g := izmjerena.kretanje(); g != "↑ raste 50 cm" {
 		t.Errorf("izmjerena: %q", g)
 	}
@@ -91,7 +95,35 @@ func TestSazetakBezKretanjaOdNeizmjerenog(t *testing.T) {
 	if !strings.HasPrefix(s, "Dunav je stabilan: Izmišljena Greda s 100 na 110 cm do 2. 10. (protok s 12 na 15 m³/s)") {
 		t.Errorf("Dunav: %q", s)
 	}
-	if p := postajaIzLetve(LetvaPrognoze{Naziv: "Izmišljeni Brod", SadaRazlogDugi: BezMjerenjaKvar}); !p.NijeIzmjereno {
+	if p := postajaIzLetve(LetvaPrognoze{Naziv: "Izmišljeni Brod", SadaRazlogDugi: BezMjerenjaKvar}); p.BezMjerenja != BezMjerenjaKvar {
 		t.Error("postaja iz letve bez mjerenja")
+	}
+	if g := bez.napomenaBezMjerenja(); !slices.Equal(g, []string{"nije izmjereno: mjerni uređaj je u kvaru"}) {
+		t.Errorf("napomena: %q", g)
+	}
+	neprovjereno := postajaSazetka{BezMjerenja: BezMjerenjaNeProvjereno}
+	if g := neprovjereno.napomenaBezMjerenja(); !slices.Equal(g, []string{"nije provjereno: mjerenja se sad ne daju provjeriti"}) {
+		t.Errorf("napomena neprovjerenog: %q", g)
+	}
+	if g := izmjerena.napomenaBezMjerenja(); g != nil {
+		t.Errorf("napomena izmjerene: %q", g)
+	}
+}
+
+// U listu Sažetka letva kojoj u „Sada” nije mjerenje u Napomeni kaže
+// zašto. Imena i brojevi su izmišljeni.
+func TestListSazetkaNapomenaBezMjerenja(t *testing.T) {
+	v := func(x float64) *float64 { return &x }
+	data := PrognozePageData{Izdano: "24.9.2026. u 07:00", Tablice: []TablicaPrognoza{{Naslov: "Pritoke", Letve: []LetvaPrognoze{
+		{Kod: "x-gornja", Naziv: "Izmišljena Gornja", Voda: "Vuka", SadaCmV: v(1400), SadaRazlogDugi: BezMjerenjaKvar,
+			DnevniOpis: "dnevni model: kiša", Dani: []CelijaDana{{CmV: v(104), Naslov: "pet 25.9."}}},
+		{Kod: "x-donja", Naziv: "Izmišljena Donja", Voda: "Vuka", SadaCmV: v(100),
+			DnevniOpis: "dnevni model: kiša", Dani: []CelijaDana{{CmV: v(104), Naslov: "pet 25.9."}}},
+	}}}}
+	k := &xlsxw.Knjiga{}
+	(&PrognozeHandler{}).listSazetka(context.Background(), k, ZaglavljeIzvoza{Datum: time.Date(2026, 9, 24, 7, 0, 0, 0, time.UTC)}, data)
+	txt := tekstKnjige(t, k)
+	if strings.Count(txt, "nije izmjereno: mjerni uređaj je u kvaru") != 1 {
+		t.Errorf("napomena letve bez mjerenja nije u Sažetku")
 	}
 }

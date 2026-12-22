@@ -136,7 +136,11 @@ type IzdanjeLetve struct {
 	// BezMjerenja je razlog kad letva u satu izdanja nema mjerenja (npr.
 	// „u zadnja 24 h nema mjerenja”): tada SadaCm i SadaQ nema, a SadaRacun
 	// je broj prognoze.
-	BezMjerenja     string
+	BezMjerenja string
+	// RacunIzKvara je razlog kad SadaRacun nije račun iz uzvodnih letvi,
+	// nego očitanje mjernog uređaja od kojeg lanac polazi (kvar, čekanje
+	// ručnog)
+	RacunIzKvara    string
 	Zaslon, ZaslonQ []SatNiza
 	Satni           []SatNiza
 	Dnevni          []DanModela
@@ -235,8 +239,10 @@ func alatGetForecast(iz IzvoriPrognoze) Alat {
 			"get_forecasts_summary, za tuđe prognoze compare_forecasts. now_level_cm je mjerenje; kad letva u satu " +
 			"izdanja još nije izmjerena, now_measured_at kaže kad je izmjereno, a computed_now_cm je broj koji je " +
 			"prognoza za sat izdanja izračunala iz letvi uzvodno, nije mjerenje. Kvar koji je počeo prije manje od " +
-			"24 h daje zadnje dobro mjerenje prije kvara, uz now_measured_at. Kad u zadnja 24 h nema mjerenja ili je " +
-			"mjerni uređaj u kvaru, now_level_cm nema, nego samo computed_now_cm, a now_not_measured kaže zašto; " +
+			"24 h daje zadnje dobro mjerenje prije kvara, uz now_measured_at; computed_now_note tada kaže da je " +
+			"computed_now_cm očitanje uređaja od kojeg prognoza polazi, a ne izračun. Kad u zadnja 24 h nema " +
+			"mjerenja, mjerni uređaj je u kvaru, vrijednosti čekaju ručno očitanje ili se mjerenja ne daju " +
+			"provjeriti, now_level_cm nema, nego samo computed_now_cm, a now_not_measured kaže zašto; " +
 			"protoka tada nema ni izmjerenog ni izračunatog.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + ulazLetvePrognoze + `,` + ulazIzdanja +
@@ -294,6 +300,7 @@ type OdgovorPrognoze struct {
 	NowMeasuredAt    *time.Time   `json:"now_measured_at,omitempty"`
 	ComputedNowCm    *float64     `json:"computed_now_cm,omitempty"`
 	NowNotMeasured   string       `json:"now_not_measured,omitempty"`
+	ComputedNowNote  string       `json:"computed_now_note,omitempty"`
 	NowFlowM3s       *float64     `json:"now_flow_m3s,omitempty"`
 	Screen           []TerminJa   `json:"screen"`
 	Days             []TerminJa   `json:"days_at_7h"`
@@ -384,7 +391,7 @@ func (iz IzvoriPrognoze) getForecast(ctx context.Context, k Korisnik, ulaz json.
 	out := OdgovorPrognoze{Station: letvaKratko(*p.st), Issue: izdanjeJa(izd.Izdanje), InIssue: izd.UIzdanju,
 		ComputesIn: izd.Racuna, NotConnected: izd.Nepovezana, NowLevelCm: zaokruzeno(izd.SadaCm),
 		NowMeasuredAt: uNasem(izd.SadaKad), ComputedNowCm: zaokruzeno(izd.SadaRacun), NowNotMeasured: izd.nijeIzmjereno(),
-		NowFlowM3s: zaokruzenProtok(izd.SadaQ), Screen: p.zaslon(), Days: p.stupciDana(), Peak: p.vrh(),
+		ComputedNowNote: izd.racunIzKvara(), NowFlowM3s: zaokruzenProtok(izd.SadaQ), Screen: p.zaslon(), Days: p.stupciDana(), Peak: p.vrh(),
 		HourlyChain: p.satniLanac(), ChainReachH: doseg(izd.Satni), ChainEndsAt: krajLanca(izd), DailyModel: daniModela(izd.Dnevni),
 		Doubtful: izd.Upitno, Notes: napomeneJa(izd.Napomene), Variant: izd.Rezerva, Transferred: izd.Preneseno,
 		Choices: inaciceJa(izd.Inacice), RainInDailyModel: izd.KisaModela, WithoutForecast: bezPrognozeJa(izd.BezPrognoze),
@@ -435,6 +442,17 @@ func uNasem(t *time.Time) *time.Time {
 // nijeIzmjereno je rečenica uz computed_now_cm kad letva u satu izdanja nema
 // mjerenja; prazno kad ga ima
 func (izd IzdanjeLetve) nijeIzmjereno() string { return recenicaBezMjerenja(izd.BezMjerenja) }
+
+// racunIzKvara je rečenica uz computed_now_cm kad broj nije račun iz
+// uzvodnih letvi, nego očitanje mjernog uređaja od kojeg prognoza polazi;
+// prazno inače
+func (izd IzdanjeLetve) racunIzKvara() string {
+	if izd.RacunIzKvara == "" || izd.SadaRacun == nil {
+		return ""
+	}
+	return "Ovaj broj nije izračunat iz letvi uzvodno, nego je očitanje mjernog uređaja od kojeg prognoza polazi: " +
+		izd.RacunIzKvara + ". To nije mjerenje vode."
+}
 
 // recenicaBezMjerenja je rečenica uz izračunati broj kad za sadašnji
 // vodostaj nema mjerenja, s razlogom; prazno bez razloga. Broj ne zove

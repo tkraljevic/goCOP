@@ -15,7 +15,7 @@ import (
 // satu izdanja, isto kao izračunato, staro ili nepostojeće mjerenje ne
 // mijenjaju ništa osim vremena. Izmjereno u satu izdanja koje se od broja
 // lanca razlikuje ide u „sada”, a broj lanca uz oznaku. Bez mjerenja u
-// zadnja 24 h u „sada” ostaje broj lanca, a natpis kaže da je izračunat.
+// zadnja 24 h u „sada” ostaje broj lanca, a natpis kaže da nije izmjeren.
 func TestSadaMjerenjem(t *testing.T) {
 	izdano := time.Date(2026, 9, 23, 5, 0, 0, 0, time.UTC) // 7:00 po našem
 	slucaji := []struct {
@@ -77,11 +77,14 @@ func TestNapomenaSada(t *testing.T) {
 	if s != want {
 		t.Errorf("%q", s)
 	}
-	// letva bez mjerenja: broj u „Sada” nije mjerenje
+	// letva bez mjerenja: broj u „Sada” nije potvrđeno mjerenje, i kad se ne
+	// da provjeriti
 	s = napomenaSada([]LetvaPrognoze{{Naziv: "Donji Potok", SadaIzmjereno: "izmjereno u 06:00"},
-		{Naziv: "Izmišljena Greda", SadaRazlogDugi: BezMjerenjaKvar}})
+		{Naziv: "Izmišljena Greda", SadaRazlogDugi: BezMjerenjaKvar},
+		{Naziv: "Izmišljeni Gaj", SadaRazlogDugi: BezMjerenjaNeProvjereno}})
 	want = "\nU satu izdanja nisu izmjerene sve letve, pa je u retku „Sada” zadnje mjerenje. Donji Potok: izmjereno u 06:00." +
-		"\nU retku „Sada” nije mjerenje, nego broj od kojeg prognoza polazi, za letve: Izmišljena Greda: mjerni uređaj je u kvaru."
+		"\nU retku „Sada” je broj od kojeg prognoza polazi, a ne potvrđeno mjerenje, za letve: " +
+		"Izmišljena Greda (mjerni uređaj je u kvaru); Izmišljeni Gaj (mjerenja se sad ne daju provjeriti)."
 	if s != want {
 		t.Errorf("bez mjerenja: %q", s)
 	}
@@ -103,6 +106,16 @@ func TestKarticaSadaBezMjerenja(t *testing.T) {
 		Tablice: []TablicaPrognoza{{Naslov: "Potok", Letve: opisane}}}))
 	if strings.Count(html, "nije izmjereno<br>mjerni uređaj u kvaru") != 1 || strings.Contains(html, "izračunato, ") {
 		t.Error("kartica ne kaže da broj nije izmjeren")
+	}
+	if !strings.Contains(html, `title="Ovo nije mjerenje vode, nego broj od kojeg prognoza polazi: mjerni uređaj je u kvaru."`) {
+		t.Error("oblačić kartice")
+	}
+	// kad se mjerenja ne daju provjeriti, oblačić ne tvrdi da broj nije mjerenje
+	if g := bezMjerenjaOblacic(BezMjerenjaNeProvjereno); !strings.HasPrefix(g, "Nije provjereno: ") || strings.Contains(g, "nije mjerenje") {
+		t.Errorf("oblačić neprovjerenog: %q", g)
+	}
+	if g := bezMjerenjaRecenica(BezMjerenjaNeProvjereno); g != "nije provjereno: "+BezMjerenjaNeProvjereno {
+		t.Errorf("rečenica neprovjerenog: %q", g)
 	}
 	for razlog, natpis := range map[string][2]string{
 		BezMjerenja24h:          {"nije izmjereno", "nema mjerenja 24 h"},

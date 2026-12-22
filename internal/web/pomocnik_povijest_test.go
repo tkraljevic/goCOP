@@ -398,7 +398,7 @@ func TestProfilSadaBezMjerenja(t *testing.T) {
 	if err := json.Unmarshal([]byte(profili[0].Niz), &n); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(n.Bez, BezMjerenjaKvar) || !slices.Contains(n.Bez, "") {
+	if !slices.Contains(n.Bez, "nije izmjereno: "+BezMjerenjaKvar) || !slices.Contains(n.Bez, "") {
 		t.Errorf("oblačić: %q", n.Bez)
 	}
 	if l := letvaUzduznog(*gornja); l.BezMjerenja != BezMjerenjaKvar || l.Razina != "" {

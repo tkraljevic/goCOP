@@ -211,3 +211,19 @@ func TestProsijOcitanjaVracaGreskuCekanja(t *testing.T) {
 		t.Error("greška čekanja nije vraćena")
 	}
 }
+
+// Stranice pitaju sito što je izmjereno. Kad se čekanje ručnog ili kvar ne
+// da provjeriti, sito vraća grešku, pa vrijednost iz kvara ne ispadne
+// izmjerena.
+func TestProsijVracaGreskuCekanjaIKvara(t *testing.T) {
+	ctx := context.Background()
+	cekanje := donjiBrodUKvaru(t, &kvaroviZadani{}).
+		SCekanjemRucnog(cekaOd(satDB(20), models.NakonIspada, errors.New("vodostaj nije cijeli broj")))
+	if _, err := cekanje.Prosij(ctx, "donji-brod", satDB(0), satDB(23)); err == nil {
+		t.Error("greška čekanja nije vraćena")
+	}
+	kvar := donjiBrodUKvaru(t, &kvaroviZadani{greska: errors.New("susjed se ne da pročitati")})
+	if _, err := kvar.Prosij(ctx, "donji-brod", satDB(0), satDB(23)); err == nil {
+		t.Error("greška prepoznavanja kvara nije vraćena")
+	}
+}

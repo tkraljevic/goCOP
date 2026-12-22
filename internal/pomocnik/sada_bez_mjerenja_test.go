@@ -3,6 +3,7 @@ package pomocnik
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"gocop/internal/models"
 )
@@ -31,6 +32,30 @@ func TestSadaBezMjerenja(t *testing.T) {
 	// izmjerena letva rečenicu nema
 	if u := prognozaUkratko(prognozaLetve{st: &models.Station{Name: "Izmišljena"}, izd: valIzdanja()}); u.NotMeasured != "" {
 		t.Errorf("izmjerena: %q", u.NotMeasured)
+	}
+}
+
+// Kad prognoza polazi od očitanja uređaja iz kvara, now_level_cm je zadnje
+// dobro mjerenje, a computed_now_note kaže da broj prognoze nije izračun.
+func TestRacunIzKvara(t *testing.T) {
+	izd := valIzdanja()
+	kad := izd.Izdano.Add(-14 * time.Hour)
+	izd.SadaCm, izd.SadaKad, izd.SadaRacun, izd.RacunIzKvara = new(120.0), &kad, new(1400.0), "mjerni uređaj je u kvaru"
+	zelim := "Ovaj broj nije izračunat iz letvi uzvodno, nego je očitanje mjernog uređaja od kojeg prognoza polazi: " +
+		"mjerni uređaj je u kvaru. To nije mjerenje vode."
+	o := novaOkolinaOcitanja(t)
+	s := o.servisPrognoze(t, &laznaPrognoza{izd: izd})
+	out := pozovi[OdgovorPrognoze](t, s, izmisljeni("aanic", vodocuvar()), "get_forecast", `{"station":"Ravnica"}`)
+	if out.NowLevelCm == nil || *out.NowLevelCm != 120 || out.ComputedNowNote != zelim || out.NowNotMeasured != "" {
+		t.Errorf("get_forecast: sada %v, %q", out.NowLevelCm, out.ComputedNowNote)
+	}
+	if u := prognozaUkratko(prognozaLetve{st: &models.Station{Name: "Izmišljena"}, izd: izd}); u.ComputedNote != zelim {
+		t.Errorf("pregled: %q", u.ComputedNote)
+	}
+	// bez broja prognoze nema ni rečenice
+	izd.SadaRacun = nil
+	if u := prognozaUkratko(prognozaLetve{st: &models.Station{Name: "Izmišljena"}, izd: izd}); u.ComputedNote != "" {
+		t.Errorf("bez broja prognoze: %q", u.ComputedNote)
 	}
 }
 

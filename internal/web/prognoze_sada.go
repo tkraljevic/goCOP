@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/prognoza"
 )
 
 // SadaUnatrag je koliko se unatrag od sata izdanja traži zadnje mjerenje za
@@ -21,11 +22,12 @@ const SadaUnatrag = 24 * time.Hour
 // mjerenje, pa ostaje u Izracunato, a u Sada ide mjerenje s vremenom
 // (SadaKad).
 //
-// Očitanja koja prognoza izbacuje (sito) ne ulaze. Kad u zadnja 24 h nema
-// nijednog mjerenja koje prognoza uzima, ili je zadnje iz sata u kojem je
-// sito prepoznalo kvar mjernog uređaja (i kvar koji lanac uzima), „sada”
-// ostaje broj lanca, a BezMjerenja kaže zašto (razlogBezMjerenja). Isto je
-// kad se očitanja ili sito ne daju pročitati.
+// Očitanja koja prognoza izbacuje (sito) ne ulaze, ni automatska iz sati u
+// kojima je sito prepoznalo kvar mjernog uređaja (i kvar koji lanac uzima).
+// Kad u zadnja 24 h ne ostane nijedno mjerenje, „sada” ostaje broj lanca, a
+// BezMjerenja kaže zašto (razlogBezMjerenja). Isto je kad se očitanja ili
+// sito ne daju pročitati. Kad lanac u satu izdanja polazi od očitanja
+// uređaja koje je sito izbacilo ili je u kvaru, PolaziOdKvara kaže zašto.
 // Letva bez očitanja u registru i akumulacija ostaju kakve jesu.
 func (h *PrognozeHandler) sadaMjerenjem(ctx context.Context, postaje map[string]models.Station,
 	letve []PregledLetve, izdano time.Time) {
@@ -53,16 +55,35 @@ func (h *PrognozeHandler) sadaLetve(ctx context.Context, st models.Station, l *P
 	}
 	uzima := slices.Clone(sva)
 	if p != nil {
-		uzima = bezAutomatskih(uzima, p.Izbaceno)
+		uzima = bezAutomatskih(uzima, func(t time.Time) bool { return p.Izbaceno(t) || p.UKvaru(t) })
 	}
-	switch z := zadnjeSVodostajem(uzima); {
-	case z == nil:
+	z := zadnjeSVodostajem(uzima)
+	if z == nil {
 		l.BezMjerenja = h.razlogBezMjerenja(ctx, st, sva, do)
-	case p != nil && z.Source != models.ReadingSourceManual && p.UKvaru(z.MeasuredAt):
-		l.BezMjerenja = BezMjerenjaKvar
-	default:
-		l.uzmiMjerenje(*z, racun, izdano)
+		return
 	}
+	l.uzmiMjerenje(*z, racun, izdano)
+	if r, racuna := l.Izracunato["vodostaj"]; racuna && p != nil {
+		if x := izbacenoUSatuIzdanja(sva, *p, izdano, r); x != nil {
+			l.PolaziOdKvara = h.razlogBezMjerenja(ctx, st, []models.Reading{*x}, do)
+		}
+	}
+}
+
+// izbacenoUSatuIzdanja je automatsko očitanje s vodostajem iz sata izdanja
+// koje sito izbacuje ili je u kvaru, a broj lanca racun je baš ono (manje
+// od centimetra razlike): lanac tada polazi od očitanja iz kvara, i kad je
+// izdanje starije od oznake kvara. Nil kad ga nema; skok koji ni lanac nije
+// uzeo ne vrijedi, jer je broj lanca tada izračunat.
+func izbacenoUSatuIzdanja(sva []models.Reading, p prognoza.Prosijano, izdano time.Time, racun float64) *models.Reading {
+	for i := range sva {
+		x := &sva[i]
+		if x.LevelCm != nil && x.Source != models.ReadingSourceManual && math.Abs(float64(*x.LevelCm)-racun) < 1 &&
+			math.Round(x.MeasuredAt.Sub(izdano).Hours()) == 0 && (p.Izbaceno(x.MeasuredAt) || p.UKvaru(x.MeasuredAt)) {
+			return x
+		}
+	}
+	return nil
 }
 
 // Razlozi zbog kojih u „sada” letve stoji broj lanca, a ne mjerenje
@@ -105,6 +126,24 @@ func kratkiRazlog(razlog string) string {
 		return "ne da se provjeriti"
 	}
 	return razlog
+}
+
+// bezMjerenjaRecenica je „nije izmjereno: razlog”, a kad se mjerenja ne
+// daju provjeriti „nije provjereno: razlog”: za oblačić profila i izvoz.
+func bezMjerenjaRecenica(razlog string) string {
+	if razlog == BezMjerenjaNeProvjereno {
+		return "nije provjereno: " + razlog
+	}
+	return "nije izmjereno: " + razlog
+}
+
+// bezMjerenjaOblacic je oblačić uz natpis „nije izmjereno”: ne tvrdi da
+// broj nije mjerenje kad se to ne da provjeriti.
+func bezMjerenjaOblacic(razlog string) string {
+	if razlog == BezMjerenjaNeProvjereno {
+		return "Nije provjereno: " + razlog + ". Prognoza polazi od ovog broja."
+	}
+	return "Ovo nije mjerenje vode, nego broj od kojeg prognoza polazi: " + razlog + "."
 }
 
 // bezMjerenjaNatpis su dva retka uz „sada” letve kojoj u satu izdanja stoji
@@ -173,13 +212,29 @@ func izmjerenoKad(l PregledLetve, izdano time.Time) string {
 }
 
 // izracunatoZa je natpis „izračunato za 19:00: 94 cm”: broj koji je lanac
-// za sat izdanja izračunao iz uzvodnih letvi; prazno kad ga nema.
+// za sat izdanja izračunao iz uzvodnih letvi; prazno kad ga nema. Kad lanac
+// polazi od očitanja iz kvara (PolaziOdKvara), broj nije izračunat, pa piše
+// „prognoza polazi od 1400 cm, mjerni uređaj je u kvaru”.
 func izracunatoZa(l PregledLetve, izdano time.Time) string {
 	v, ima := l.Izracunato["vodostaj"]
-	if !ima {
+	switch {
+	case !ima:
 		return ""
+	case l.PolaziOdKvara == BezMjerenjaCekaRucno:
+		return fmt.Sprintf("prognoza polazi od %s cm, mjerni uređaj čeka ručno očitanje", brojHRf(v, 0))
+	case l.PolaziOdKvara != "":
+		return fmt.Sprintf("prognoza polazi od %s cm, %s", brojHRf(v, 0), l.PolaziOdKvara)
 	}
 	return fmt.Sprintf("izračunato za %s: %s cm", izdano.In(models.Zagreb).Format("15:04"), brojHRf(v, 0))
+}
+
+// izracunatoOblacic je oblačić uz natpis izracunatoZa
+func izracunatoOblacic(l PregledLetve) string {
+	if l.PolaziOdKvara != "" {
+		return "Ovaj broj nije izračunat ni izmjeren: to je očitanje mjernog uređaja od kojeg prognoza polazi, " +
+			"a ono nije mjerenje vode."
+	}
+	return "Letva u satu izdanja još nije javila mjerenje. Ovaj broj je izračunat iz letvi uzvodno."
 }
 
 // opisiSada upisuje natpise uz „sada” na kartice letvi (isti redoslijed kao
@@ -188,6 +243,8 @@ func opisiSada(opisane []LetvaPrognoze, letve []PregledLetve, izdano time.Time) 
 	for i := range opisane {
 		opisane[i].SadaIzmjereno = izmjerenoKad(letve[i], izdano)
 		opisane[i].SadaIzracunato = izracunatoZa(letve[i], izdano)
+		opisane[i].SadaIzracunatoOblacic = izracunatoOblacic(letve[i])
+		opisane[i].SadaOblacic = bezMjerenjaOblacic(letve[i].BezMjerenja)
 		opisane[i].SadaBezMjerenja, opisane[i].SadaRazlog = bezMjerenjaNatpis(letve[i])
 		opisane[i].SadaRazlogDugi = letve[i].BezMjerenja
 	}
@@ -202,7 +259,7 @@ func napomenaSada(letve []LetvaPrognoze) string {
 		ime, _ := imeIDrzava(x.Naziv)
 		switch {
 		case x.SadaRazlogDugi != "":
-			bez = append(bez, ime+": "+x.SadaRazlogDugi)
+			bez = append(bez, ime+" ("+x.SadaRazlogDugi+")")
 		case x.SadaIzmjereno != "":
 			d := ime + ": " + x.SadaIzmjereno
 			if x.SadaIzracunato != "" {
@@ -217,7 +274,7 @@ func napomenaSada(letve []LetvaPrognoze) string {
 			strings.Join(ranije, "; ") + ".")
 	}
 	if len(bez) > 0 {
-		b.WriteString("\nU retku „Sada” nije mjerenje, nego broj od kojeg prognoza polazi, za letve: " +
+		b.WriteString("\nU retku „Sada” je broj od kojeg prognoza polazi, a ne potvrđeno mjerenje, za letve: " +
 			strings.Join(bez, "; ") + ".")
 	}
 	return b.String()

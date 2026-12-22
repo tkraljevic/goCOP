@@ -185,8 +185,8 @@
         {{if .SadaCm}}<div class="prog-sad-cm">{{.SadaCm}} <span class="prog-jed">{{if .SadaJed}}{{.SadaJed}}{{else}}cm{{end}}</span></div>{{end}}
         {{if .SadaQ}}<div class="prog-druga">{{.SadaQ}} m³/s</div>{{end}}
         {{if .SadaIzmjereno}}<div class="prog-druga">{{.SadaIzmjereno}}</div>{{end}}
-        {{if .SadaIzracunato}}<div class="prog-druga" title="Letva u satu izdanja još nije javila mjerenje. Ovaj broj je izračunat iz letvi uzvodno.">{{.SadaIzracunato}}</div>{{end}}
-        {{if .SadaBezMjerenja}}<div class="prog-druga prog-bez-mjerenja" title="Ovo nije mjerenje vode, nego broj od kojeg prognoza polazi: {{.SadaRazlogDugi}}.">{{.SadaBezMjerenja}}<br>{{.SadaRazlog}}</div>{{end}}
+        {{if .SadaIzracunato}}<div class="prog-druga" title="{{.SadaIzracunatoOblacic}}">{{.SadaIzracunato}}</div>{{end}}
+        {{if .SadaBezMjerenja}}<div class="prog-druga prog-bez-mjerenja" title="{{.SadaOblacic}}">{{.SadaBezMjerenja}}<br>{{.SadaRazlog}}</div>{{end}}
         {{if .ZadnjeMjerenje}}<div class="prog-druga">{{.ZadnjeMjerenje}}</div>{{end}}
         {{with .Prelazak}}<span class="prog-prelazak prelazak-{{.Razina}}"
           title="Prvi termin u kojem prognoza doseže višu fazu obrane nego sada">{{.Tekst}}</span>{{end}}
@@ -461,7 +461,7 @@
           (niz.dugi && niz.dugi[naj] ? 'uobičajeno (10 g.) ' + cm(niz.dugi[naj]) : '') + (niz.sv && niz.sv[naj] ? ' · SV ' + cm(niz.sv[naj]) : ''),
           '<span class="uzd-znak jutro"></span> jutro ' + cm(jutro));
         if (sada !== null && sada !== undefined && niz.bez && niz.bez[naj]) {
-          redci.push('sada ' + cm(sada) + ' · nije izmjereno: ' + niz.bez[naj]);
+          redci.push('sada ' + cm(sada) + ' · ' + niz.bez[naj]);
         } else if (sada !== null && sada !== undefined) {
           var kad = niz.sada_kad && niz.sada_kad[naj] ? ' (' + niz.sada_kad[naj] + ')' : '';
           redci.push('sada ' + cm(sada) + kad + ' · ' + odJutra(sada, jutro));
@@ -500,8 +500,8 @@
   <h2>{{icon "info"}} O prognozi{{if .Izdaje}} — {{.Izdaje}}{{end}}</h2>
   <dl>
     <dt>Kako čitati karticu</dt>
-    <dd>Kartica je jedna postaja. Gore je mjerenje sada, ispod prognoza za +6 i +12 sati i za šest dana
-      u 7 h. Uz vodostaj u centimetrima stoji raspon, a gdje postaja ima krivulju protoka i protok u m³/s.</dd>
+    <dd>Kartica je jedna postaja. Gore je zadnje mjerenje, a kad ga nema, broj od kojeg prognoza polazi
+      uz natpis „nije izmjereno” i razlog. Ispod je prognoza za +6 i +12 sati i za šest dana u 7 h. Uz vodostaj u centimetrima stoji raspon, a gdje postaja ima krivulju protoka i protok u m³/s.</dd>
 
     <dt>Oznake</dt>
     <dd><sup class="prog-oznaka">s</sup> je satni lanac, <sup class="prog-oznaka">d</sup> dnevni model,

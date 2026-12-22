@@ -866,6 +866,15 @@ type nizProfila struct {
 	Bez []string `json:"bez,omitempty"`
 }
 
+// natpisBez je natpis oblačića za letvu bez mjerenja (bezMjerenjaRecenica);
+// prazno kad je u „sada” mjerenje.
+func natpisBez(razlog string) string {
+	if razlog == "" {
+		return ""
+	}
+	return bezMjerenjaRecenica(razlog)
+}
+
 // barJedan je niz natpisa po letvi, ili nil kad su svi prazni
 func barJedan(natpisi []string) []string {
 	if !slices.ContainsFunc(natpisi, func(s string) bool { return s != "" }) {
@@ -898,7 +907,7 @@ func nizZaOblacic(korisne []LetvaProfila, crte []ProfilCrta, xOf func(float64) f
 		n.Sada = append(n.Sada, sada)
 		n.SadaKad = append(n.SadaKad, l.SadaIzmjereno)
 		n.Racun = append(n.Racun, l.SadaIzracunato)
-		n.Bez = append(n.Bez, l.SadaBezMjerenja)
+		n.Bez = append(n.Bez, natpisBez(l.SadaBezMjerenja))
 		red := make([]*float64, len(n.Sati))
 		for i, d := range n.Sati {
 			if v, ima := l.Cm[d]; ima {

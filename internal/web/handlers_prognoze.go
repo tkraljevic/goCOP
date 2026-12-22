@@ -186,6 +186,9 @@ type LetvaPrognoze struct {
 	SadaBezMjerenja string
 	SadaRazlog      string
 	SadaRazlogDugi  string
+	// SadaOblacic i SadaIzracunatoOblacic su oblačići uz te natpise
+	// (bezMjerenjaOblacic, izracunatoOblacic).
+	SadaOblacic, SadaIzracunatoOblacic string
 	// Odvojena: letva pripada računu iz zapisa modela. Svoje Ulazi pokazuje samo
 	// na kartici, a poredak glavnih letvi po njima se ne mijenja (ulaziLanca).
 	Odvojena bool
@@ -1088,6 +1091,10 @@ type PregledLetve struct {
 	// zadnja 24 h nema mjerenja ili je zadnje iz kvara mjernog uređaja
 	// (sadaMjerenjem). Prazno kad je u Sada mjerenje ili se nije gledalo.
 	BezMjerenja string
+	// PolaziOdKvara je razlog kad Izracunato nije račun iz uzvodnih letvi,
+	// nego očitanje uređaja iz sata izdanja koje sito izbacuje ili je u
+	// kvaru, a lanac od njega polazi (sadaMjerenjem).
+	PolaziOdKvara string
 }
 
 // Pregled čita najnovije izdanje: za svaku letvu vrijednost u satu izdavanja i
@@ -1415,7 +1422,8 @@ func samoIzbora(letve []LetvaProfila, samo map[string]bool) []LetvaProfila {
 // u njega ulijevaju, s kilometrom ušća iz geometrije ili iz opisa ušća u
 // registru. Na tok ide oznaka s vodostajem zadnje letve pritoke, a na pritoku
 // oznaka na njezinu kraju s vodostajem najbliže letve toka — tako Osijek i
-// Aljmaš stoje jedan uz drugoga ondje gdje se Drava i Dunav sastaju.
+// Aljmaš stoje jedan uz drugoga ondje gdje se Drava i Dunav sastaju. Uz
+// broj letve koja nema mjerenja stoji „nije izmjereno” (bezMjerenjaNatpis).
 func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.Station,
 	letve []PregledLetve) map[string][]UsceUlaz {
 	if h.watercourses == nil {
@@ -1432,6 +1440,7 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 	type letvaToka struct {
 		sifra, naziv string
 		rkm, sada    float64
+		bez          string // „nije izmjereno”, kad u sada nije mjerenje
 	}
 	poToku := map[string][]letvaToka{}
 	for _, l := range letve {
@@ -1447,7 +1456,8 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 		if !ima {
 			continue
 		}
-		poToku[st.Watercourse] = append(poToku[st.Watercourse], letvaToka{l.Letva, st.Name, rkm, sada})
+		bez, _ := bezMjerenjaNatpis(l)
+		poToku[st.Watercourse] = append(poToku[st.Watercourse], letvaToka{l.Letva, st.Name, rkm, sada, bez})
 	}
 	geometrije := map[string]*geoTok{}
 	geometrija := func(code string) (geoTok, bool) {
@@ -1473,6 +1483,9 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 	}
 	vodostaj := func(l letvaToka) string {
 		ime, _ := imeIDrzava(l.naziv) // „Letenye (Mađarska)” → „Letenye”; država je u oblačiću letve
+		if l.bez != "" {
+			return ime + " " + brojHRf(l.sada, 0) + " cm, " + l.bez
+		}
 		return ime + " " + brojHRf(l.sada, 0) + " cm"
 	}
 	out := map[string][]UsceUlaz{}

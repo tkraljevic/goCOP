@@ -274,6 +274,14 @@ func TestSadaBezMjerenjaZaPomocnika(t *testing.T) {
 		out.BezMjerenja != BezMjerenja24h {
 		t.Errorf("bez mjerenja: %+v", out)
 	}
+	// lanac polazi od očitanja iz kvara: razlog ide uz broj prognoze
+	out = pomocnik.IzdanjeLetve{Izdanje: pomocnik.Izdanje{Izdano: izdano}}
+	PrognozePomocnika{}.letvaIzdanja(&out, PregledLetve{Letva: "p-donja", Sada: map[string]float64{"vodostaj": 94},
+		SadaKad: izdano.Add(-3 * time.Hour), Izracunato: map[string]float64{"vodostaj": 1400},
+		PolaziOdKvara: BezMjerenjaKvar}, nizoviIzdanja{}, nil)
+	if out.SadaCm == nil || *out.SadaCm != 94 || out.SadaRacun == nil || *out.SadaRacun != 1400 || out.RacunIzKvara != BezMjerenjaKvar {
+		t.Errorf("polazi od kvara: %+v", out)
+	}
 }
 
 // Letva odvojenog računa koje u izdanju nema stoji među letvama bez
