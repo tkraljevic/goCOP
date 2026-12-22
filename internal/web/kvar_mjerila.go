@@ -92,15 +92,6 @@ type IspravakLetve struct {
 	Naslov string
 }
 
-// odstupanjeUredjaja kaže koliko mjerni uređaj pokazuje više ili manje od
-// ručnog očitanja; pomak je ispravak, dakle ručno minus uređaj.
-func odstupanjeUredjaja(pomak int) string {
-	if pomak < 0 {
-		return fmt.Sprintf("Mjerni uređaj pokazuje %d cm više od ručnog očitanja.", -pomak)
-	}
-	return fmt.Sprintf("Mjerni uređaj pokazuje %d cm manje od ručnog očitanja.", pomak)
-}
-
 // ispravakLetve slaže okvir o ispravku telemetrije; nil kad se nema što reći.
 func ispravakLetve(s models.StanjeIspravka) *IspravakLetve {
 	switch {
@@ -117,11 +108,11 @@ func ispravakLetve(s models.StanjeIspravka) *IspravakLetve {
 				"jer to nije odstupanje nego kvar uređaja. Očitanja upisana uz toliki ispravak treba provjeriti.", s.PomakCm, models.NajveciIspravak)}
 	case s.TrebaTeren():
 		return nepotvrdjen(s, &IspravakLetve{Teren: true, Naslov: "Mjerni uređaj treba ispraviti na terenu.",
-			Tekst: odstupanjeUredjaja(s.PomakCm) + fmt.Sprintf(" Dok se ne ispravi, program njegova očitanja ispravlja za %+d cm, a uz svako čuva i vrijednost uređaja. "+
+			Tekst: models.OdstupanjeUredjaja(s.PomakCm) + fmt.Sprintf(" Dok se ne ispravi, program njegova očitanja ispravlja za %+d cm, a uz svako čuva i vrijednost uređaja. "+
 				"Ispravak prestaje sam kad se ručno očitanje i uređaj opet slože.", s.PomakCm)})
 	case s.PomakCm != 0:
 		return nepotvrdjen(s, &IspravakLetve{Naslov: "Očitanja mjernog uređaja se ispravljaju.",
-			Tekst: odstupanjeUredjaja(s.PomakCm) + fmt.Sprintf(" Program ih zato ispravlja za %+d cm, a uz svako čuva i vrijednost uređaja.", s.PomakCm)})
+			Tekst: models.OdstupanjeUredjaja(s.PomakCm) + fmt.Sprintf(" Program ih zato ispravlja za %+d cm, a uz svako čuva i vrijednost uređaja.", s.PomakCm)})
 	case s.CekaPotvrdu():
 		t := s.RucnoKad.In(models.Zagreb)
 		return &IspravakLetve{Ceka: true, Naslov: "Ručno očitanje odstupa od mjernog uređaja.",
@@ -270,7 +261,7 @@ func (h *ReadingsHandler) znakoviMjerila(ctx context.Context, letve []models.Gau
 // vrijednosti uređaja čekaju ručno očitanje; prazno kad ništa od toga.
 func znakIspravka(pomak int, ceka models.CekanjeRucnog) (teren, cekaRucno string) {
 	if s := (models.StanjeIspravka{PomakCm: pomak}); s.TrebaTeren() {
-		teren = odstupanjeUredjaja(pomak)
+		teren = models.OdstupanjeUredjaja(pomak)
 	}
 	return teren, ceka.Recenica()
 }

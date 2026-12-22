@@ -177,6 +177,8 @@ func (l lazneLetve) StationScopes(context.Context) (map[string][]string, map[str
 type laznaOcitanja struct {
 	sazeci         []models.GaugeSummary
 	pregled, popis error
+	cekanja        map[string]models.CekanjeRucnog
+	ispravci       map[string]int
 }
 
 func (l laznaOcitanja) Overview(context.Context) ([]models.GaugeSummary, error) {
@@ -191,6 +193,10 @@ func (l laznaOcitanja) PhaseFor(*models.Station, *int) models.DefensePhase {
 func (l laznaOcitanja) StanjeIspravka(context.Context, string, time.Time) models.StanjeIspravka {
 	return models.StanjeIspravka{}
 }
+func (l laznaOcitanja) CekanjaRucnog(context.Context, time.Time) map[string]models.CekanjeRucnog {
+	return l.cekanja
+}
+func (l laznaOcitanja) IspravciTelemetrije(context.Context) map[string]int { return l.ispravci }
 
 // ustrojGreska javlja grešku sektora ili područja
 type ustrojGreska struct{ sektori, podrucja error }

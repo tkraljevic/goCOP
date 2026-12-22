@@ -63,6 +63,20 @@ func TestGetStationSrednjiProtok(t *testing.T) {
 	}
 }
 
+// Postotak se računa iz nezaokruženog protoka: 14,5 prema srednjaku 14,6
+// je manji, iako se oba pišu kao 15. Brojevi su izmišljeni.
+func TestSrednjiProtokIzNezaokruzenog(t *testing.T) {
+	o := novaOkolinaOcitanja(t)
+	sr := izmisljeniSrednji()
+	sr.Mjesecni[2].Srednjak = 14.6
+	kr := &krajnostiSaSrednjim{lazneKrajnosti: lazneKrajnosti{protok: &ProtokOcitanja{M3s: 14.5}}, srednji: sr}
+	l := pozovi[LetvaJa](t, o.servisSKrajnostima(t, kr), izmisljeni("aanic", vodocuvar()), "get_station", `{"station":"p-ravnica"}`)
+	want := "Sadašnji protok je 15 m³/s, za 1 % manji od višegodišnjeg srednjeg protoka za ožujak, 15 m³/s (2001.–2024., 22 godine)."
+	if l.MeanFlow == nil || l.MeanFlow.Text != want {
+		t.Errorf("rečenica %+v", l.MeanFlow)
+	}
+}
+
 // Rečenice: drugi mjesec bez usporedbe, jednak, veći, bez dana nil
 func TestRecenicaSrednjeg(t *testing.T) {
 	s := izmisljeniSrednji()
