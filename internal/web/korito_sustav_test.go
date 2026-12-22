@@ -21,7 +21,7 @@ func probniProfil() models.ProfilKorita {
 }
 
 func xLetvaSKotama() models.Station {
-	stara, nova := 90.250, 89.950
+	stara, nova := 90.250, 89.947
 	return models.Station{Name: "X-letva", ZeroDatum: &stara, ZeroDatumSystem: "TRST",
 		ZeroDatumNew: &nova, ZeroDatumNewSystem: "HVRS71"}
 }
@@ -39,16 +39,16 @@ func TestPresjekPrikazujeKoteUNovomSustavu(t *testing.T) {
 	if c.Sustav != "HVRS71" {
 		t.Errorf("sustav prikaza: %q", c.Sustav)
 	}
-	if math.Abs(c.PomakSustava-(-0.300)) > 1e-9 {
-		t.Errorf("pomak %.4f, očekivan -0,300", c.PomakSustava)
+	if math.Abs(c.PomakSustava-(-0.303)) > 1e-9 {
+		t.Errorf("pomak %.4f, očekivan -0,303", c.PomakSustava)
 	}
-	// vodna ploha pri +300 cm: 90,250 + 3,00 = 93,250 TRST → 92,950 HVRS71
-	if math.Abs(c.KotaVode-92.950) > 1e-9 {
-		t.Errorf("kota vode %.4f, očekivana 92,950", c.KotaVode)
+	// vodna ploha pri +300 cm: 90,250 + 3,00 = 93,250 TRST → 92,947 HVRS71
+	if math.Abs(c.KotaVode-92.947) > 1e-9 {
+		t.Errorf("kota vode %.4f, očekivana 92,947", c.KotaVode)
 	}
-	// dno 88,250 TRST → 87,950 HVRS71
-	if math.Abs(c.Dno-87.950) > 1e-9 {
-		t.Errorf("dno %.4f, očekivano 87,950", c.Dno)
+	// dno 88,250 TRST → 87,947 HVRS71
+	if math.Abs(c.Dno-87.947) > 1e-9 {
+		t.Errorf("dno %.4f, očekivano 87,947", c.Dno)
 	}
 	// dubina je razlika i pomak je ne smije dirati
 	if math.Abs(c.DubinaM-5.0) > 1e-9 {
@@ -77,7 +77,7 @@ func TestPodjelePresjekaSuOkrugleUPrikazanomSustavu(t *testing.T) {
 		}
 		// uz svaku kotu stoji i vodostaj koji joj odgovara; provjera je da se
 		// iz njega vrati ista visina
-		natrag := 90.250 + float64(k.Cm)/100 - 0.300
+		natrag := 90.250 + float64(k.Cm)/100 - 0.303
 		if math.Abs(natrag-k.Kota) > 0.006 {
 			t.Errorf("kota %.3f i vodostaj %d cm ne govore o istoj visini (%.3f)", k.Kota, k.Cm, natrag)
 		}
@@ -294,8 +294,8 @@ func TestProtokStojiUzSvojPrag(t *testing.T) {
 
 	kote := pragoviUKotama(st)
 	q := []PragProtok{
-		{Naziv: "Pripremno stanje", Cm: 310, Q: 2000},
-		{Naziv: "Redovna obrana", Cm: 520, Q: 3000},
+		{Naziv: "Pripremno stanje", Cm: 310, Q: 2013},
+		{Naziv: "Redovna obrana", Cm: 520, Q: 3047},
 		// izvanredna namjerno izostavljena: prag izvan raspona krivulje
 		{Naziv: "Izvanredno stanje", Cm: 830, Q: 8000},
 	}
@@ -307,7 +307,7 @@ func TestProtokStojiUzSvojPrag(t *testing.T) {
 	for _, p := range spojeno {
 		po[p.Cm] = p.Q
 	}
-	for cmv, want := range map[int]float64{310: 2000, 520: 3000, 830: 8000} {
+	for cmv, want := range map[int]float64{310: 2013, 520: 3047, 830: 8000} {
 		if po[cmv] == nil || *po[cmv] != want {
 			t.Errorf("prag %d cm: protok %v, očekivan %.0f", cmv, po[cmv], want)
 		}
@@ -332,8 +332,8 @@ func TestProtokStojiUzVodostajIstogStupnja(t *testing.T) {
 	st.Code = "x-letva"
 	st.Prep = models.Threshold{Cm: cm(310)}
 	st.Regular = models.Threshold{Cm: cm(520)}
-	q := []PragProtok{{Naziv: "Pripremno stanje", Cm: 310, Q: 2000},
-		{Naziv: "Redovna obrana", Cm: 520, Q: 3000}}
+	q := []PragProtok{{Naziv: "Pripremno stanje", Cm: 310, Q: 2013},
+		{Naziv: "Redovna obrana", Cm: 520, Q: 3047}}
 	kote := sProtokom(pragoviUKotama(st), q)
 
 	html := iscrtaj(t, "station_detail.html", StationPageData{
@@ -343,8 +343,8 @@ func TestProtokStojiUzVodostajIstogStupnja(t *testing.T) {
 	})
 	for _, want := range []string{
 		`<div class="prag-kartica prep">`, `<span class="threshold-pill prep">310 cm</span>`,
-		`<span class="threshold-pill prep protok">2.000 m³/s</span>`,
-		`<div class="prag-kartica regular">`, "3.000 m³/s",
+		`<span class="threshold-pill prep protok">2.013 m³/s</span>`,
+		`<div class="prag-kartica regular">`, "3.047 m³/s",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("na kartici stupnja nema %q", want)
@@ -383,7 +383,7 @@ func TestKotaNuleImaSvojOdjeljakIzaPragova(t *testing.T) {
 		t.Errorf("kota nule ne stoji odmah iza pragova (pragovi %d, stupanj %d, kota %d)",
 			pragovi, stupanj, kota)
 	}
-	for _, want := range []string{"89,950 m", "90,250 m"} {
+	for _, want := range []string{"89,947 m", "90,250 m"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("nema kote %q", want)
 		}
@@ -394,7 +394,7 @@ func TestKotaNuleImaSvojOdjeljakIzaPragova(t *testing.T) {
 // mogu izraziti u apsolutnoj visini i nivelman na terenu nema od čega krenuti.
 func TestLetvaBezKoteNuleToKaze(t *testing.T) {
 	cm := func(v int) *int { return &v }
-	st := models.Station{ID: uuid.New(), Name: "Dalj", Code: "dalj",
+	st := models.Station{ID: uuid.New(), Name: "X-letva", Code: "x-letva",
 		Prep: models.Threshold{Cm: cm(310)}}
 	html := iscrtaj(t, "station_detail.html", StationPageData{
 		CurrentUser: &models.User{FullName: "P"},
@@ -422,19 +422,19 @@ func TestKarticaIHistorijatSuRazdvojeni(t *testing.T) {
 	st.Extremes = []models.StationExtreme{
 		{Kind: models.ExtremeMax, LevelCm: cm(740), OnDate: "2010-05-20", Quality: models.QualityMeasured}}
 	st.ReturnLevels = []models.StationReturnLevel{{Years: 100, LevelCm: cm(765)}}
-	st.ZeroDatumHistory = []models.ZeroDatumChange{{ValidFrom: "2001-03-09", System: "TRST"}}
+	st.ZeroDatumHistory = []models.ZeroDatumChange{{ValidFrom: "2003-05-12", System: "TRST"}}
 
 	podaci := StationPageData{
 		CurrentUser: &models.User{FullName: "P"},
 		Permissions: &models.UserPermissions{IsGlobalAdmin: true},
 		Station:     st, PragoviKote: pragoviUKotama(st),
-		Episodes: []models.DefenseEpisode{{SectionCode: "B.34.1", Phase: models.PhasePrep}},
+		Episodes: []models.DefenseEpisode{{SectionCode: "P.1.1", Phase: models.PhasePrep}},
 	}
 	kartica := iscrtaj(t, "station_detail.html", podaci)
 	povijest := iscrtaj(t, "station_history.html", podaci)
 
 	// Na kartici: što letva jest.
-	for _, want := range []string{"Pragovi obrane od poplava", "Kota nule vodomjera", "89,950 m", "Historijat"} {
+	for _, want := range []string{"Pragovi obrane od poplava", "Kota nule vodomjera", "89,947 m", "Historijat"} {
 		if !strings.Contains(kartica, want) {
 			t.Errorf("na kartici nema %q", want)
 		}
@@ -504,7 +504,7 @@ func TestHistorijatPrazneLetveToKaze(t *testing.T) {
 // dalje ima prazan historijat.
 func TestEkstremiNeCineHistorijatPunim(t *testing.T) {
 	cm := func(v int) *int { return &v }
-	st := models.Station{ID: uuid.New(), Name: "Dalj", Code: "dalj",
+	st := models.Station{ID: uuid.New(), Name: "X-letva", Code: "x-letva",
 		Extremes: []models.StationExtreme{{Kind: models.ExtremeMax, LevelCm: cm(514)}}}
 	if !historijatPrazan(StationPageData{Station: st}) {
 		t.Error("ekstremi s kartice čine historijat punim")
@@ -522,7 +522,7 @@ func TestSpremanjeJednogObrascaNeBriseTudaPolja(t *testing.T) {
 	postojeca := models.Station{
 		Name: "X-letva", Code: "x-letva",
 		ZeroDatum: kota(90.250), ZeroDatumSystem: "TRST",
-		ZeroDatumNew: kota(89.950), ZeroDatumNewSystem: "HVRS71",
+		ZeroDatumNew: kota(89.947), ZeroDatumNewSystem: "HVRS71",
 		Prep: models.Threshold{Cm: cm(310)}, Regular: models.Threshold{Cm: cm(520)},
 		Record: models.Threshold{Cm: cm(740)},
 		Extremes: []models.StationExtreme{
@@ -530,12 +530,12 @@ func TestSpremanjeJednogObrascaNeBriseTudaPolja(t *testing.T) {
 				Quality: models.QualityReconstructed, Source: "postaja Izmišljeni Gaj"}},
 		ReturnLevels: []models.StationReturnLevel{{Years: 100, LevelCm: cm(765)}},
 		ZeroDatumHistory: []models.ZeroDatumChange{
-			{ValidFrom: "2001-03-09", Datum: kota(90.250), System: "TRST"}},
+			{ValidFrom: "2003-05-12", Datum: kota(90.250), System: "TRST"}},
 	}
 
 	// Obrazac kartice: mijenja naziv i prag, o povijesnim poljima ne zna ništa.
 	kartica := stationForm{Obrazac: obrazacKartica, Name: "X-letva (novo)", Prep: "+330",
-		Record: "+740", ZeroDatum: "90,250", ZeroDatumNew: "89,950",
+		Record: "+740", ZeroDatum: "90,250", ZeroDatumNew: "89,947",
 		Extremes: `[{"kind":"MAX","level_cm":"770","on_date":"1970-04-10","quality":"REKONSTRUIRANO","source":"postaja Izmišljeni Gaj"}]`}
 	st := postojeca
 	kartica.primijeni(&st)
@@ -564,7 +564,7 @@ func TestSpremanjeJednogObrascaNeBriseTudaPolja(t *testing.T) {
 	if st2.Name != "X-letva" || st2.Prep.Cm == nil || *st2.Prep.Cm != 310 {
 		t.Errorf("spremanje historijata pojelo je naziv ili prag: %q %v", st2.Name, st2.Prep.Cm)
 	}
-	if st2.ZeroDatumNew == nil || *st2.ZeroDatumNew != 89.950 {
+	if st2.ZeroDatumNew == nil || *st2.ZeroDatumNew != 89.947 {
 		t.Errorf("spremanje historijata pojelo je kotu nule: %v", st2.ZeroDatumNew)
 	}
 	if st2.Record.Cm == nil || *st2.Record.Cm != 740 {
@@ -579,7 +579,7 @@ func TestObrasciPokrivajuSvojeStranice(t *testing.T) {
 	cm := func(v int) *int { return &v }
 	kota := func(v float64) *float64 { return &v }
 	st := models.Station{ID: uuid.New(), Name: "X-letva", Code: "x-letva",
-		ZeroDatum: kota(90.250), ZeroDatumNew: kota(89.950),
+		ZeroDatum: kota(90.250), ZeroDatumNew: kota(89.947),
 		Prep: models.Threshold{Cm: cm(310)}}
 	podaci := StationPageData{
 		CurrentUser: &models.User{FullName: "P"},
@@ -630,12 +630,12 @@ func TestKarticaJeSamodostatna(t *testing.T) {
 	kota := func(v float64) *float64 { return &v }
 	st := models.Station{ID: uuid.New(), Name: "X-letva", Code: "x-letva", Watercourse: "Dunav",
 		Stationing: "rkm 1.234+000", WaterArea: "Sliv Drave i Dunava",
-		ZeroDatum: kota(90.250), ZeroDatumNew: kota(89.950),
+		ZeroDatum: kota(90.250), ZeroDatumNew: kota(89.947),
 		ZeroDatumSystem: "TRST", ZeroDatumNewSystem: "HVRS71",
 		Latitude: kota(45.123456), Longitude: kota(18.654321),
 		Prep: models.Threshold{Cm: cm(310)}, Regular: models.Threshold{Cm: cm(520)},
 		Emergency: models.Threshold{Cm: cm(680)}, State: models.Threshold{Cm: cm(830)},
-		Record: models.Threshold{Cm: cm(740)}, Notes: "letva obnovljena 2001."}
+		Record: models.Threshold{Cm: cm(740)}, Notes: "letva obnovljena 2003."}
 	podaci := StationPageData{
 		CurrentUser: &models.User{FullName: "P"},
 		Permissions: &models.UserPermissions{IsGlobalAdmin: true},
@@ -652,9 +652,9 @@ func TestKarticaJeSamodostatna(t *testing.T) {
 		{"Sliv Drave i Dunava", `name="water_area"`},
 		{"310 cm", `name="prep"`},
 		{"830 cm", `name="state"`},
-		{"89,950 m", `name="zero_datum_new"`},
+		{"89,947 m", `name="zero_datum_new"`},
 		{"90,250 m", `name="zero_datum"`},
-		{"letva obnovljena 2001.", `name="notes"`},
+		{"letva obnovljena 2003.", `name="notes"`},
 		{"45,123456", `name="latitude"`},
 	} {
 		if !strings.Contains(kartica, s.naVidjelu) {
@@ -707,7 +707,7 @@ func TestObrazacPratiRedoslijedKartice(t *testing.T) {
 	cm := func(v int) *int { return &v }
 	kota := func(v float64) *float64 { return &v }
 	st := models.Station{ID: uuid.New(), Name: "X-letva", Code: "x-letva",
-		ZeroDatum: kota(90.250), ZeroDatumNew: kota(89.950),
+		ZeroDatum: kota(90.250), ZeroDatumNew: kota(89.947),
 		Latitude: kota(45.123456), Longitude: kota(18.654321),
 		Prep: models.Threshold{Cm: cm(310)}, Record: models.Threshold{Cm: cm(740)},
 		Extremes: []models.StationExtreme{
@@ -760,7 +760,7 @@ func TestObrazacPratiRedoslijedKartice(t *testing.T) {
 func TestBrisanjeLetveNosiPodatkeZaUpozorenje(t *testing.T) {
 	cm := func(v int) *int { return &v }
 	st := models.Station{ID: uuid.New(), Name: "X-letva", Code: "x-letva",
-		Prep: models.Threshold{Cm: cm(310)}, SectionCodes: []string{"B.34.1", "B.34.2"}}
+		Prep: models.Threshold{Cm: cm(310)}, SectionCodes: []string{"P.1.1", "P.1.2"}}
 	html := iscrtaj(t, "station_detail.html", StationPageData{
 		CurrentUser: &models.User{FullName: "P"},
 		Permissions: &models.UserPermissions{IsGlobalAdmin: true},

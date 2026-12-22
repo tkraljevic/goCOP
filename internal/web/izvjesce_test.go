@@ -117,7 +117,7 @@ func TestIzvjesceKarticePreslikavaKarticu(t *testing.T) {
 	for _, want := range []string{
 		"Letva X-letva", "Dunav", "rkm 1.234+000",
 		"Osnovni podaci", "Pragovi obrane od poplava", "Pripremno stanje", "Izvanredno stanje",
-		"Kota nule vodomjera", "90,250", "89,950", "0,300",
+		"Kota nule vodomjera", "90,250", "89,947", "0,303",
 		"Zabilježeni ekstremi", "+740 cm", "+770 cm", "rekonstruirano",
 		"Ivan Horvat", "O ovom izvješću",
 	} {

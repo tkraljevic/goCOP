@@ -96,7 +96,7 @@ func probnaLetvaZaObrazac() models.Station {
 	return st
 }
 
-// X-letva: niz seže do 1950., ali letva postoji od 2001. Vrh niza je 780 cm iz
+// X-letva: niz seže do 1950., ali letva postoji od 2003. Vrh niza je 780 cm iz
 // 1970., preračunat iz susjedne postaje; ono što je letva izmjerila je 740 cm
 // 20. svibnja 2010. Zabilježeni ekstrem postaje je to drugo, pa mora biti prvo ponuđeno —
 // a rekonstrukcija smije stajati uz njega, jer je viša.

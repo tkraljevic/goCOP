@@ -162,7 +162,7 @@ func TestExcelHistorijataNosiOstaleOdjeljkeStranice(t *testing.T) {
 	iz := probnoIzvjesce(t)
 	iz.Dio = izvjesceHistorijat
 	iz.Sastavio = "Ana Anić"
-	kota := 89.950
+	kota := 89.947
 	iz.Station.ZeroDatumHistory = []models.ZeroDatumChange{
 		{Datum: &kota, System: "TRST"},
 		{ValidFrom: "2015-03-01", Datum: &kota, System: "HVRS71", Note: "novi elaborat"},
