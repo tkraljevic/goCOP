@@ -42,6 +42,11 @@ type Ocitanja interface {
 	List(ctx context.Context, f repository.ReadingFilter) ([]models.Reading, error)
 	PhaseFor(st *models.Station, level *int) models.DefensePhase
 	StanjeIspravka(ctx context.Context, stationID string, sada time.Time) models.StanjeIspravka
+	// CekanjaRucnog su letve čije vrijednosti uređaja čekaju ručno
+	// očitanje, a IspravciTelemetrije ispravak svake letve, po id-u
+	// postaje; isto što stranica Očitanja pokazuje kao znak uz letvu
+	CekanjaRucnog(ctx context.Context, sada time.Time) map[string]models.CekanjeRucnog
+	IspravciTelemetrije(ctx context.Context) map[string]int
 }
 
 // Kvarovi prepoznaju kvar mjernog uređaja letve (plato.Procjenitelj), isto
