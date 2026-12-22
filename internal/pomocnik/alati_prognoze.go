@@ -153,6 +153,7 @@ const (
 	BezRacunaVrhModela = "vrh-modela" // vrh lanca koji dalje ide po dnevnom ili drugom modelu
 	BezRacunaUlaz      = "ulaz"       // ulaz dnevne prognoze
 	BezRacunaPregledna = "pregledna"  // mjerenje, u model ne ulazi
+	BezRacunaDnevni    = "dnevni"     // letvu računa samo dnevni model
 )
 
 // razloziBezPrognoze su rečenice uz letvu koja je u izdanju, a nema
@@ -162,6 +163,7 @@ var razloziBezPrognoze = map[string]string{
 	BezRacunaVrhModela: "Letva je vrh lanca i dalje od mjerenja ide po modelu, ali u ovom izdanju model za nju nema nijedne vrijednosti unaprijed, pa naše prognoze nema.",
 	BezRacunaUlaz:      "Letva je ulaz dnevne prognoze: njezino mjerenje ulazi u dnevni model, a naše prognoze za nju nema.",
 	BezRacunaPregledna: "Letva je samo za pregled: njezino mjerenje ne ulazi u model, pa naše prognoze za nju nema.",
+	BezRacunaDnevni:    "Letvu računa dnevni model, ali u ovom izdanju za nju nije dao nijednu vrijednost unaprijed, pa naše prognoze nema.",
 	"":                 "U ovom izdanju za letvu nema nijedne vrijednosti unaprijed, pa naše prognoze nema.",
 }
 

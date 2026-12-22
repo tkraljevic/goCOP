@@ -42,7 +42,7 @@ func TestPrognozaBezVrijednosti(t *testing.T) {
 }
 
 // Razlog bez prognoze je po kartici: vrh, vrh koji ide po modelu, ulaz
-// dnevne, letva samo za pregled ili ništa od toga; uz tuđu prognozu
+// dnevne, letva samo za pregled, cilj dnevnog modela ili ništa od toga; uz tuđu prognozu
 // upućuje na compare_forecasts. Nijedna ne kaže „prognoze nema” bez „naše”.
 func TestRazlogBezPrognoze(t *testing.T) {
 	pocetak := map[string]string{
@@ -50,6 +50,7 @@ func TestRazlogBezPrognoze(t *testing.T) {
 		BezRacunaVrhModela: "Letva je vrh lanca i dalje od mjerenja ide po modelu",
 		BezRacunaUlaz:      "Letva je ulaz dnevne prognoze",
 		BezRacunaPregledna: "Letva je samo za pregled",
+		BezRacunaDnevni:    "Letvu računa dnevni model, ali u ovom izdanju za nju nije dao",
 		"":                 "U ovom izdanju za letvu nema nijedne vrijednosti unaprijed",
 	}
 	for vrsta, p := range pocetak {
@@ -144,5 +145,29 @@ func TestPregledBezVrijednostiUzTudu(t *testing.T) {
 	}
 	if want := izd.razlogBezPrognoze(true); !strings.Contains(sirovo, want) {
 		t.Errorf("bez %q:\n%s", want, sirovo)
+	}
+}
+
+// U pregledu prognoza napomena letve bez vrijednosti unaprijed ne nosi
+// upitno, a napomena koja ima samo upitno otpada. Kad istu napomenu nosi i
+// letva s prognozom, njezino upitno ostaje.
+func TestPregledBezUpitnogZaLetvuBezPrognoze(t *testing.T) {
+	bez := bezVrijednosti()
+	val := valIzdanja()
+	val.Napomene = []Napomena{{Sto: "Gornja: nema mjerenja.", Upitno: "Prognoza može biti manje točna na izmišljenoj letvi."}}
+	o := novaOkolinaOcitanja(t)
+	k := izmisljeni("aanic", vodocuvar())
+
+	samo := &laznaPrognoza{izd: bez, svih: []LetvaUIzdanju{{Letva: "p-ravnica", Izdanje: bez}}}
+	out := pozovi[OdgovorPregledaPrognoza](t, o.servisPrognoze(t, samo), k, "get_forecasts_summary", `{}`)
+	if len(out.Notes) != 1 || out.Notes[0].What != "Gornja: nema mjerenja." || out.Notes[0].Doubtful != "" {
+		t.Errorf("samo letva bez prognoze: %+v", out.Notes)
+	}
+
+	obje := &laznaPrognoza{izd: bez, svih: []LetvaUIzdanju{{Letva: "p-brdo", Izdanje: bez}, {Letva: "p-ravnica", Izdanje: val}}}
+	out = pozovi[OdgovorPregledaPrognoza](t, o.servisPrognoze(t, obje), k, "get_forecasts_summary", `{}`)
+	if len(out.Notes) != 1 || out.Notes[0].What != "Gornja: nema mjerenja." ||
+		out.Notes[0].Doubtful != "Prognoza može biti manje točna na izmišljenoj letvi." {
+		t.Errorf("uz letvu s prognozom: %+v", out.Notes)
 	}
 }

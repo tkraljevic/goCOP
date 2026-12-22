@@ -125,7 +125,7 @@ func (iz IzvoriPrognoze) getForecastsSummary(ctx context.Context, _ Korisnik, ul
 		}
 		p := iz.ukratko(ctx, prognozaLetve{st: &l.st, izd: x.Izdanje, sada: sada})
 		ukratko, vode = append(ukratko, p), append(vode, l.st.Watercourse)
-		napomene = dodajNapomene(napomene, x.Izdanje.Napomene)
+		napomene = dodajNapomene(napomene, napomeneUzLetvu(x.Izdanje))
 	}
 	out.Waters = poVodama(ukratko, vode)
 	out.Total = len(ukratko)
@@ -270,12 +270,32 @@ func napomenePregleda(n []Napomena) []NapomenaJa {
 }
 
 // dodajNapomene dodaje napomene koje još nisu na popisu: ista napomena
-// izdanja stoji uz svaku letvu na koju se odnosi, a u pregledu ide jednom
+// izdanja stoji uz svaku letvu na koju se odnosi, a u pregledu ide jednom.
+// Upitno ostaje ako ga nosi barem jedna letva.
 func dodajNapomene(popis, nove []Napomena) []Napomena {
 	for _, n := range nove {
-		if !slices.ContainsFunc(popis, func(x Napomena) bool { return x.Sto == n.Sto }) {
+		i := slices.IndexFunc(popis, func(x Napomena) bool { return x.Sto == n.Sto })
+		if i < 0 {
 			popis = append(popis, n)
+		} else if popis[i].Upitno == "" {
+			popis[i].Upitno = n.Upitno
 		}
 	}
 	return popis
+}
+
+// napomeneUzLetvu su napomene letve u pregledu; letva bez naše prognoze ne
+// nosi upitno, a napomena kojoj bez njega ništa ne ostaje otpada
+func napomeneUzLetvu(izd IzdanjeLetve) []Napomena {
+	if !izd.UIzdanju || izd.imaPrognozu() {
+		return izd.Napomene
+	}
+	var out []Napomena
+	for _, n := range izd.Napomene {
+		if n.Sto != "" {
+			n.Upitno = ""
+			out = append(out, n)
+		}
+	}
+	return out
 }

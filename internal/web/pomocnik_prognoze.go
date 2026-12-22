@@ -94,6 +94,7 @@ type osnovaIzdanja struct {
 	u          []prognoza.Upozorenje
 	pis        pisacUpozorenja
 	izbor      map[string]prognoza.Izbor
+	zapisi     map[string]prognoza.ZapisLetve
 	zajednicko pomocnik.IzdanjeLetve
 }
 
@@ -108,7 +109,7 @@ func (p PrognozePomocnika) osnovaIzdanja(ctx context.Context, sat time.Time) (os
 		return osnovaIzdanja{}, cmpGreska(err, pomocnik.ErrBezIzdanja)
 	}
 	h := p.s.prognozeH
-	o := osnovaIzdanja{letve: letve, postaje: h.postaje(ctx), izbor: c.Izbor(izdano)}
+	o := osnovaIzdanja{letve: letve, postaje: h.postaje(ctx), izbor: c.Izbor(izdano), zapisi: h.zapisiModela()}
 	h.sadaMjerenjem(ctx, o.postaje, letve, izdano)
 	o.n = h.nizoviIzdanja(ctx, c, izdano, letve, o.postaje)
 	o.u, _ = c.Upozorenja(izdano)
@@ -122,31 +123,36 @@ func (p PrognozePomocnika) osnovaIzdanja(ctx context.Context, sat time.Time) (os
 func (o osnovaIzdanja) letva(p PrognozePomocnika, l PregledLetve) pomocnik.IzdanjeLetve {
 	out := o.zajednicko
 	p.letvaIzdanja(&out, l, o.n, o.postaje)
-	out.BezRacuna = bezRacuna(l, o.izbor)
+	out.BezRacuna = bezRacuna(l, o.izbor, o.postaje, dnevniOpis(l.Letva, o.postaje, o.zapisi))
 	out.Napomene, out.Upitno = napomeneLetve(o.pis, o.u, l.Letva)
 	p.izborLetve(&out, o.izbor, l.Letva, o.postaje)
 	return out
 }
 
 // bezRacuna je, za letvu koju satni lanac ne računa, razlog s kartice
-// stranice Prognoze, istim pravilom kao stranica (ulaz, pregledna i vrh u
-// pregledu izdanja, pa izbor vrh: i preneseno:)
-func bezRacuna(l PregledLetve, izbor map[string]prognoza.Izbor) string {
-	if _, ima := izbor["vrh:"+l.Letva]; ima {
-		return pomocnik.BezRacunaVrhModela
-	}
+// stranice Prognoze: iste oznake (oznakeKartice, oznaciIzborom), pa redak
+// koji kartica piše (bezRacunaKartice)
+func bezRacuna(l PregledLetve, izbor map[string]prognoza.Izbor, postaje map[string]models.Station, dnevni string) string {
+	k := oznakeKartice(l, dnevni)
+	oznaciIzborom(&k, izbor, postaje)
+	return bezRacunaKartice(k)
+}
+
+// bezRacunaKartice je razlog iz oznaka kartice, istim redom kojim redak
+// opisa kartice bira predložak prognoze.html
+func bezRacunaKartice(k LetvaPrognoze) string {
 	switch {
-	case l.Racuna != "":
+	case k.Racuna != "":
 		return ""
-	case l.UlazLanca:
-		return pomocnik.BezRacunaVrh
-	case jeDnevniUlaz(l.Letva):
+	case k.NasVrh || k.TudiVrh || k.OperaterVrh:
+		return pomocnik.BezRacunaVrhModela
+	case k.DnevniOpis != "":
+		return pomocnik.BezRacunaDnevni
+	case k.Ulaz:
 		return pomocnik.BezRacunaUlaz
-	}
-	if _, preneseno := izbor["preneseno:"+l.Letva]; preneseno {
+	case k.Preneseno != "":
 		return ""
-	}
-	if jePregledna(l.Letva) {
+	case k.Pregledna:
 		return pomocnik.BezRacunaPregledna
 	}
 	return pomocnik.BezRacunaVrh

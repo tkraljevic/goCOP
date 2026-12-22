@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	stdhtml "html"
 	"math"
 	"path/filepath"
 	"reflect"
@@ -431,31 +432,98 @@ func TestBezImena(t *testing.T) {
 	}
 }
 
-// Razlog zašto lanac letvu ne računa za pomoćnika je isti kao kartica
-// stranice (opisiLetve): ulaz, pregledna i vrh; vrh koji ide po modelu i
-// prenesena letva po izboru izdanja. Letve vrh-primjer i x-prenesena su
+// redakKartice je redak opisa ispod imena kartice letve, kako ga piše
+// stranica Prognoze, bez točke na početku
+func redakKartice(t *testing.T, k LetvaPrognoze) string {
+	t.Helper()
+	html := stdhtml.UnescapeString(iscrtaj(t, "prognoze.html", PrognozePageData{
+		CurrentUser: &models.User{FullName: "P"}, ActiveNav: "prognoze",
+		Tablice: []TablicaPrognoza{{Naslov: "Probna", Letve: []LetvaPrognoze{k}}}}))
+	i := strings.Index(html, `<div class="prog-opis">`)
+	if i < 0 {
+		t.Fatal("kartica nema opisa")
+	}
+	redak := html[i+len(`<div class="prog-opis">`):]
+	redak = strings.Join(strings.Fields(redak[:strings.Index(redak, "</div>")]), " ")
+	return strings.TrimPrefix(redak, "· ")
+}
+
+// razlogRetka je razlog pomoćnika koji odgovara retku kartice
+func razlogRetka(redak string) string {
+	switch {
+	case strings.HasPrefix(redak, "računa se"):
+		return ""
+	case strings.HasPrefix(redak, "vrh lanca;"):
+		return pomocnik.BezRacunaVrhModela
+	case strings.HasPrefix(redak, "dnevni model:"):
+		return pomocnik.BezRacunaDnevni
+	case redak == "ulaz dnevne prognoze":
+		return pomocnik.BezRacunaUlaz
+	case redak == "mjerenje, u model ne ulazi":
+		return pomocnik.BezRacunaPregledna
+	case redak == "vrh lanca, uzvodno nemamo ništa":
+		return pomocnik.BezRacunaVrh
+	}
+	return "" // prenesena prognoza
+}
+
+// Razlog zašto lanac letvu ne računa za pomoćnika je ono što piše redak
+// kartice na stranici: ulaz, pregledna, vrh, cilj dnevnog modela, vrh koji
+// dalje ide po modelu i prenesena prognoza. Letve x-vrh i x-gornja su
 // izmišljene.
 func TestBezRacunaKaoKartica(t *testing.T) {
-	ulaz, pregledna := prognoza.DnevniUlazi()[0], prognoza.PregledneLetve[0]
-	letve := []PregledLetve{{Letva: ulaz}, {Letva: pregledna}, {Letva: "vrh-primjer"},
-		{Letva: pregledna, Racuna: "vodostaj"}, {Letva: ulaz, UlazLanca: true}}
-	kartica := (&PrognozeHandler{}).opisiLetve(map[string]models.Station{}, letve)
-	for i, l := range letve {
-		var zeli string
-		switch k := kartica[i]; {
-		case k.Ulaz:
-			zeli = pomocnik.BezRacunaUlaz
-		case k.Pregledna:
-			zeli = pomocnik.BezRacunaPregledna
-		case k.Vrh:
-			zeli = pomocnik.BezRacunaVrh
-		}
-		if got := bezRacuna(l, nil); got != zeli {
-			t.Errorf("%s: %q, kartica %q", l.Letva, got, zeli)
+	ulaz, pregledna, cilj := prognoza.DnevniUlazi()[0], prognoza.PregledneLetve[0], prognoza.CiljeviDnevnog()[0].Letva
+	prenesena := map[string]prognoza.Izbor{"preneseno:" + pregledna: {Inacica: 1, Opis: "x-gornja|4|3|0"},
+		"preneseno:" + ulaz: {Inacica: 1, Opis: "x-gornja|4|3|0"}}
+	vrh := func(i int) map[string]prognoza.Izbor { return map[string]prognoza.Izbor{"vrh:x-vrh": {Inacica: i}} }
+	for _, c := range []struct {
+		l     PregledLetve
+		izbor map[string]prognoza.Izbor
+		zeli  string
+	}{
+		{PregledLetve{Letva: ulaz}, nil, pomocnik.BezRacunaUlaz},
+		{PregledLetve{Letva: pregledna}, nil, pomocnik.BezRacunaPregledna},
+		{PregledLetve{Letva: "x-vrh"}, nil, pomocnik.BezRacunaVrh},
+		{PregledLetve{Letva: pregledna, Racuna: "vodostaj"}, nil, ""},
+		{PregledLetve{Letva: ulaz, UlazLanca: true}, nil, pomocnik.BezRacunaVrh},
+		{PregledLetve{Letva: cilj}, nil, pomocnik.BezRacunaDnevni},
+		{PregledLetve{Letva: "x-vrh"}, vrh(1), pomocnik.BezRacunaVrhModela},
+		{PregledLetve{Letva: "x-vrh", Racuna: "vodostaj"}, vrh(2), pomocnik.BezRacunaVrhModela},
+		{PregledLetve{Letva: "x-vrh"}, vrh(3), pomocnik.BezRacunaVrhModela},
+		{PregledLetve{Letva: "x-vrh", Racuna: "vodostaj"}, vrh(1), ""},
+		{PregledLetve{Letva: pregledna}, prenesena, ""},
+		{PregledLetve{Letva: ulaz, UlazLanca: true}, prenesena, ""},
+	} {
+		k := oznakeKartice(c.l, dnevniOpis(c.l.Letva, nil, nil))
+		oznaciIzborom(&k, c.izbor, nil)
+		redak := redakKartice(t, k)
+		got := bezRacuna(c.l, c.izbor, nil, dnevniOpis(c.l.Letva, nil, nil))
+		if got != c.zeli || got != razlogRetka(redak) {
+			t.Errorf("%s %v: %q, želim %q, kartica piše %q", c.l.Letva, c.izbor, got, c.zeli, redak)
 		}
 	}
-	izbor := map[string]prognoza.Izbor{"vrh:vrh-primjer": {Inacica: 1}, "preneseno:" + pregledna: {Inacica: 1}}
-	if v, p := bezRacuna(letve[2], izbor), bezRacuna(letve[1], izbor); v != pomocnik.BezRacunaVrhModela || p != "" {
-		t.Errorf("po izboru: vrh %q, prenesena %q", v, p)
+}
+
+// Letva koja je u izdanju samo sa satom izdanja dobiva razlog kroz izdanje
+// pomoćnika, kao kartica: vrh lanca. Letva x-vrh je izmišljena.
+func TestBezRacunaKrozIzdanje(t *testing.T) {
+	put := bazaPomocnika(t)
+	db, err := prognoza.Otvori(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sat := izdanoPomocnika.Unix() / 3600
+	if err := prognoza.SpremiIzdane(db, []prognoza.Izdana{{Letva: "x-vrh", Velicina: "vodostaj", Izdano: sat, Ciljni: sat,
+		Vrijednost: 120, Dolje: 120, Gore: 120, Model: prognoza.ModelLanac}}); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	p := posluziteljPomocnika(t, put).PrognozePomocnika()
+	izd, err := p.Izdanje(context.Background(), "x-vrh", time.Time{})
+	if err != nil || !izd.UIzdanju || izd.BezRacuna != pomocnik.BezRacunaVrh {
+		t.Errorf("x-vrh: %v, u izdanju %v, razlog %q", err, izd.UIzdanju, izd.BezRacuna)
+	}
+	if izd, err := p.Izdanje(context.Background(), "p-donja", time.Time{}); err != nil || izd.BezRacuna != "" {
+		t.Errorf("p-donja: %v, razlog %q", err, izd.BezRacuna)
 	}
 }
