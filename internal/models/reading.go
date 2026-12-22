@@ -638,7 +638,7 @@ func (s StanjeIspravka) TekstBezRucnog() string {
 	if !s.BezRucnogDulje() {
 		return ""
 	}
-	zato := " Zato prognoza vrijednosti uređaja ne čeka, nego ih uzima s dosadašnjim ispravkom. Treba ih provjeriti ručnim očitanjem."
+	zato := " Zato vrijednosti uređaja ne čekaju ručno očitanje, nego ih prognoza uzima s dosadašnjim ispravkom. Treba ih provjeriti ručnim očitanjem."
 	if s.PomakCm == 0 {
 		zato = strings.Replace(zato, "s dosadašnjim ispravkom", "bez ispravka", 1)
 	}

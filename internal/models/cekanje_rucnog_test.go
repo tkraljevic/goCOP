@@ -43,7 +43,7 @@ func TestCekanjeIzStanja(t *testing.T) {
 // brojevi). Bez staroga ručnog i bez onoga što bi čekalo rečenice nema.
 func TestBezRucnogDulje(t *testing.T) {
 	sat := func(h int) time.Time { return time.Date(2026, 12, 9, h, 0, 0, 0, time.UTC) }
-	zato := " Zato prognoza vrijednosti uređaja ne čeka, nego ih uzima "
+	zato := " Zato vrijednosti uređaja ne čekaju ručno očitanje, nego ih prognoza uzima "
 	provjeri := ". Treba ih provjeriti ručnim očitanjem."
 	staro := fmt.Sprintf(", starije od %d dana.", RokCekanjaRucnogDana)
 	for ime, c := range map[string]struct {
