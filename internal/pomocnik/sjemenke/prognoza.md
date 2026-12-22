@@ -115,7 +115,9 @@ obrane”); to nije proglašena obrana. `thresholds_in_forecast` uspoređuje
 najvišu gornju granicu pojasa s pragovima; kad je „ispod prvog praga”,
 navedi najbliži prag i koliko mu nedostaje. Sat te granice (`at`) često
 nije ni na zaslonu ni među danima u 7 h; `at_note` kaže je li to zadnji
-sat prognoze (pojas je ondje najširi, to nije vrh vala) ili sat vrha. Proglašeni stadij na dionicama
+sat prognoze (pojas je ondje najširi, to nije vrh vala) ili sat vrha. Kad
+`at_note` nema, taj sat nije ni vrh ni kraj prognoze; vrh vala je samo u
+`peak`. Proglašeni stadij na dionicama
 letve je u `declared_defense` (proglašeno sada, nije prognoza); kad piše
 „stanje obrane nije pročitano”, pozovi `get_defense_status`, a ne zaključuj
 da obrane nema.

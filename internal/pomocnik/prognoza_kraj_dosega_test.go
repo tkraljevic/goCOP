@@ -2,6 +2,8 @@ package pomocnik
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -89,6 +91,21 @@ func TestPragoviPrognoze(t *testing.T) {
 	sredina.izd.Zaslon[2].Gore = 295
 	if sr := sredina.pragoviPrognoze(); !sr.At.Equal(izdano.Add(2*time.Hour)) || sr.AtNote != "" {
 		t.Errorf("sredina: %+v", sr)
+	}
+	// Voda pada od sada, a gornja granica je najviša u prvom satu: vrha nema,
+	// pa ni rečenice o vrhu. Isto za val niži od sadašnjeg vodostaja.
+	for _, s := range []struct {
+		ime  string
+		sada float64
+		gore []float64
+	}{{"pada", 260, []float64{268, 264, 260, 256, 252}}, {"niži val", 300, []float64{260, 290, 270, 280}}} {
+		p := prognozaLetve{st: letva, izd: IzdanjeLetve{Izdanje: Izdanje{Izdano: izdano}, Zaslon: zaslon(s.gore...), SadaCm: new(s.sada)}}
+		if k := p.pragoviPrognoze(); k.AtNote != "" || k.At.Equal(izdano.Add(time.Duration(len(s.gore))*time.Hour)) {
+			t.Errorf("%s: %+v, želim sat bez rečenice", s.ime, k)
+		}
+	}
+	if b, err := json.Marshal(ispod); err != nil || !strings.Contains(string(b), `"at_note":"`+pragoviSatVrha+`"`) {
+		t.Errorf("JSON: %s %v", b, err)
 	}
 	if bez := (prognozaLetve{st: letva}).pragoviPrognoze(); bez.BandHighCm != nil || bez.Note != pragoviBezPrognoze {
 		t.Errorf("bez prognoze: %+v", bez)

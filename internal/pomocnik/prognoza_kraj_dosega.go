@@ -98,15 +98,21 @@ func (p prognozaLetve) pragoviPrognoze() PragoviPrognozeJa {
 	cm := int(math.Round(gore))
 	at := p.izd.Izdano.Add(time.Duration(sat) * time.Hour).In(models.Zagreb)
 	s := pragoviSada(*p.st, &cm)
-	var biljeska string
-	switch vrh, zadnji := najvisiSat(p.izd.Zaslon); sat {
-	case zadnji:
-		biljeska = pragoviZadnjiSat
-	case vrh:
-		biljeska = pragoviSatVrha
-	}
-	return PragoviPrognozeJa{BandHighCm: &cm, At: &at, AtNote: biljeska, Reached: s.Reached, ReachedCm: s.ReachedCm,
+	return PragoviPrognozeJa{BandHighCm: &cm, At: &at, AtNote: p.biljeskaSata(sat), Reached: s.Reached, ReachedCm: s.ReachedCm,
 		AboveReachedCm: s.AboveReachedCm, Next: s.Next, NextCm: s.NextCm, ToNextCm: s.ToNextCm, Note: s.Note}
+}
+
+// biljeskaSata je rečenica uz sat najviše gornje granice pojasa: zadnji sat
+// prognoze ili sat vrha vala, samo kad vrh postoji (vrh). Voda koja pada od
+// sada i val niži od sadašnjeg vodostaja vrha nemaju.
+func (p prognozaLetve) biljeskaSata(sat int) string {
+	if _, zadnji := najvisiSat(p.izd.Zaslon); sat == zadnji {
+		return pragoviZadnjiSat
+	}
+	if v := p.vrh(); v != nil && v.Hours == sat {
+		return pragoviSatVrha
+	}
+	return ""
 }
 
 // ProglasenaObranaJa je proglašeni stadij obrane na dionicama letve sada,
