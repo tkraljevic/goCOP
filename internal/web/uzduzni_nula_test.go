@@ -416,10 +416,11 @@ func TestMjesecniNiziIzArhiveIOcitanja(t *testing.T) {
 		t.Fatal(err)
 	}
 	zatvorena.Close()
-	poSatu := map[int64]float64{}
-	if err := dodajOcitanja(ctx, service.NewReadingService(repository.NewReadingRepository(zatvorena, rec), nil, nil, nil, nil), postaje["primjerovo"], danNule.AddDate(0, 0, -30), danNule, poSatu); err == nil {
-		t.Error("čitanje iz zatvorene baze mora javiti grešku")
+	bezBaze := &PrognozeHandler{readings: service.NewReadingService(repository.NewReadingRepository(zatvorena, rec), nil, nil, nil, nil)}
+	if n, err := bezBaze.satniNizLetve(ctx, postaje, "primjerovo", danNule); err == nil || len(n) != 0 {
+		t.Errorf("čitanje iz zatvorene baze mora javiti grešku: %v, %v", n, err)
 	}
+	poSatu := map[int64]float64{}
 	if err := dodajIzArhive(ctx, probnaArhivaNula(t, nil), models.Station{Code: "primjerovo"}, danNule.AddDate(0, 0, -30), danNule, poSatu); err != nil {
 		t.Errorf("prazna arhiva nije greška: %v", err)
 	}
@@ -440,39 +441,112 @@ func TestMjesecniNiziIzArhiveIOcitanja(t *testing.T) {
 }
 
 // Svaki dan vrijedi jednako u nuli profila: dan s jednim jutarnjim ručnim
-// očitanjem koliko i dan s 24 satna. Na izmišljenoj letvi uređaj 18 dana
-// ne radi, pa je upisano samo jutarnje očitanje, a zadnjih 12 dana opet
-// mjeri svaki sat, na visokoj vodi. Da se broji svako očitanje, satni dani
-// prevagnu i nula ode na visoku vodu, pa letva na profilu crta udubinu.
-// Jedan dan s dva kriva očitanja uređaja nulu ne pomiče.
+// očitanjem koliko i dan s 24 satna, a vrijednost dana je medijan njegovih
+// očitanja. Na izmišljenoj letvi uređaj 14 dana ne radi, pa je upisano samo
+// jutarnje očitanje (100 ili 102 cm). Zatim 16 dana mjeri svaki sat: dan na
+// 150, dan na 160 i 14 dana visoke vode oko 200 cm. Ta dva dana su srednja,
+// pa je nula 155. Da se broji svako očitanje, satni dani prevagnu i nula ode
+// na visoku vodu.
+//
+// Dan na 150 zatim u dva sata dobije kriva očitanja uređaja, −250 i −40 cm.
+// Medijan dana ostaje 150, pa se ni nula ne pomakne. Srednjak dana dao bi
+// nulu oko 143, a najmanja vrijednost dana 131.
 func TestNulaSvakiDanVrijediJednako(t *testing.T) {
 	pocetak := danNule.AddDate(0, 0, -30)
 	sat := func(dan, h int) int64 {
 		return pocetak.AddDate(0, 0, dan).Add(time.Duration(h)*time.Hour).Unix() / 3600
 	}
 	letva := map[int64]float64{}
-	for d := range 18 {
+	satni := func(dan int, cm func(h int) float64) {
+		for h := range 24 {
+			letva[sat(dan, h)] = cm(h)
+		}
+	}
+	for d := range 14 {
 		letva[sat(d, 7)] = 100 + float64(d%2)*2 // jutarnje ručno, 100 ili 102 cm
 	}
-	for d := 18; d < 30; d++ {
-		for h := range 24 {
-			letva[sat(d, h)] = 300 + float64(h%10)
-		}
+	satni(14, func(int) float64 { return 150 })
+	satni(15, func(int) float64 { return 160 })
+	for d := 16; d < 30; d++ {
+		satni(d, func(h int) float64 { return 200 + float64(h%10) })
 	}
 	nula := func() NulaProfila {
 		nizovi := map[string]map[int64]float64{"gornja": nizOd(30, func(h int) float64 { return 200 + float64(h%3) }), "letva": letva}
 		return sloziNulu(nizovi, nulaDunava(map[string]float64{"gornja": 1420, "letva": 1400}), nil)
 	}
 	n := nula()
-	if n.Cm["letva"] != 102 || n.Cm["gornja"] != 201 || n.Razlog["letva"] != "" {
-		t.Fatalf("nula %v, razlog %q; želim letvu na 102 i gornju na 201 cm", n.Cm, n.Razlog["letva"])
+	if n.Cm["letva"] != 155 || n.Cm["gornja"] != 201 || n.Razlog["letva"] != "" {
+		t.Fatalf("nula %v, razlog %q; želim letvu na 155 i gornju na 201 cm", n.Cm, n.Razlog["letva"])
 	}
-	letva[sat(4, 5)], letva[sat(4, 6)] = -250, -40 // dva kriva očitanja uređaja uz jutarnje
-	if n := nula(); n.Cm["letva"] != 102 {
-		t.Errorf("dan s krivim očitanjima pomaknuo je nulu na %v", n.Cm["letva"])
+	letva[sat(14, 5)], letva[sat(14, 6)] = -250, -40 // dva kriva očitanja uređaja
+	if n := nula(); n.Cm["letva"] != 155 {
+		t.Errorf("kriva očitanja srednjeg dana pomaknula su nulu na %v", n.Cm["letva"])
 	}
 	// razdoblje bez ijednog očitanja nema medijan
 	if m, ok := medijanOd(letva, sat(40, 0), sat(41, 0)); ok || m != 0 {
 		t.Errorf("prazno razdoblje: %v, %v", m, ok)
+	}
+}
+
+// Nula profila čita ista očitanja kao jutarnja crta. Srednjoj je mjerni
+// uređaj od ponoći do 8 h javljao 1400 cm: sito te sate izbacuje, pa ne
+// ulaze ni u nulu. Ručna procjena ne ulazi kakva jest. Kad je u istom satu
+// i automatsko i ručno očitanje, vrijedi ručno, kao i za jutro.
+func TestNulaProfilaCitaMjerenja(t *testing.T) {
+	dan := time.Date(2026, 10, 12, 0, 0, 0, 0, models.Zagreb)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", dan.Add(-40*time.Hour), dan.Add(11*time.Hour), uKvaru(dan, dan.Add(8*time.Hour)))
+	r.satno("gornja", dan.Add(-40*time.Hour), dan.Add(11*time.Hour), mirno(60))
+	r.upisi("srednja", dan.Add(9*time.Hour+15*time.Minute), 117, models.ReadingSourceManual)
+	procjena := 540
+	if err := r.ocitanja.Create(context.Background(), &models.Reading{StationID: r.postaje["srednja"].ID.String(),
+		MeasuredAt: dan.Add(10*time.Hour + 30*time.Minute), LevelCm: &procjena, VrstaBiljeske: models.BiljeskaProcjena,
+		Source: models.ReadingSourceManual}); err != nil {
+		t.Fatal(err)
+	}
+	sat := func(h int) int64 { return dan.Add(time.Duration(h)*time.Hour).Unix() / 3600 }
+	ctx, sutra := context.Background(), dan.AddDate(0, 0, 1)
+
+	bezSita := &PrognozeHandler{readings: r.h.readings}
+	if n, err := bezSita.satniNizLetve(ctx, r.postaje, "srednja", sutra); err != nil || n[sat(4)] != 1400 {
+		t.Fatalf("bez sita niz %v (%v): proba ne pokazuje grešku", n[sat(4)], err)
+	}
+	n, err := r.h.satniNizLetve(ctx, r.postaje, "srednja", sutra)
+	if v, ima := n[sat(4)]; ima || err != nil {
+		t.Errorf("sat kvara u nizu nule: %v, %v", v, err)
+	}
+	if n[sat(9)] != 117 || n[sat(10)] != 120 || n[sat(-5)] != 120 {
+		t.Errorf("niz nule: 9 h %v (želim ručno 117), 10 h %v (želim 120, bez procjene), −5 h %v",
+			n[sat(9)], n[sat(10)], n[sat(-5)])
+	}
+}
+
+// U istom satu vrijedi ručno očitanje pred automatskim, kojim god redom
+// stigla, a od dva ista ono ranije u satu. Očitanje bez vodostaja ne
+// zauzima sat.
+func TestDodajOcitanjaUIstomSatu(t *testing.T) {
+	sat := danNule.Add(7 * time.Hour)
+	ocitanje := func(min, cm int, izvor string) models.Reading {
+		return models.Reading{MeasuredAt: sat.Add(time.Duration(min) * time.Minute), LevelCm: &cm, Source: izvor}
+	}
+	auto, rucno := ocitanje(0, 130, models.ReadingSourceImport), ocitanje(17, 150, models.ReadingSourceManual)
+	kasnijeAuto, kasnijeRucno := ocitanje(40, 135, models.ReadingSourceImport), ocitanje(45, 152, models.ReadingSourceManual)
+	prazno := models.Reading{MeasuredAt: sat.Add(5 * time.Minute), Source: models.ReadingSourceManual}
+	for _, tc := range []struct {
+		ime  string
+		rs   []models.Reading
+		zeli float64
+	}{
+		{"ručno pa automatsko", []models.Reading{rucno, auto}, 150},
+		{"automatsko pa ručno", []models.Reading{auto, rucno}, 150},
+		{"dva automatska", []models.Reading{kasnijeAuto, auto}, 130},
+		{"dva ručna", []models.Reading{kasnijeRucno, rucno}, 150},
+		{"ručno bez vodostaja", []models.Reading{prazno, auto}, 130},
+	} {
+		poSatu := map[int64]float64{sat.Unix() / 3600: 100}
+		dodajOcitanja(tc.rs, poSatu)
+		if len(poSatu) != 1 || poSatu[sat.Unix()/3600] != tc.zeli {
+			t.Errorf("%s: %v, želim %g", tc.ime, poSatu, tc.zeli)
+		}
 	}
 }
