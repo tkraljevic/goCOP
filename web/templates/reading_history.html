@@ -53,10 +53,13 @@
 {{end}}
 {{with .ObrazacKvara}}
 <details class="letva-oznaka-kvara" data-obrazac-kvara>
-  <summary class="btn btn-sm btn-link">Označi kvar uređaja</summary>
+  <summary class="btn btn-sm btn-link">{{if .PrijeOtvorene}}Označi i raniji kvar koji je već prošao{{else}}Označi kvar uređaja{{end}}</summary>
   <form method="POST" action="/readings/station/{{$.Station.ID}}/kvar-uredjaja" class="letva-polje letva-oznaka-obrazac">
     <div class="form-group"><label class="form-label" for="kvar-od">Od kada</label>
-      <input type="datetime-local" id="kvar-od" name="od" class="form-control max-w-18" value="{{.Od}}" step="3600" required></div>
+      <input type="datetime-local" id="kvar-od" name="od" class="form-control max-w-18" value="{{.Od}}" step="3600"{{with .Najkasnije}} max="{{.}}"{{end}} required></div>
+    <div class="form-group"><label class="form-label" for="kvar-do">Do kada</label>
+      <input type="datetime-local" id="kvar-do" name="do" class="form-control max-w-18" step="3600" aria-describedby="kvar-do-uputa"{{with .Najkasnije}} max="{{.}}" required{{end}}>
+      <p class="form-help" id="kvar-do-uputa">{{with .PrijeOtvorene}}Upiši kraj prije {{.}}, kad počinje oznaka koja još traje.{{else}}Ostavi prazno ako kvar još traje.{{end}}</p></div>
     <div class="form-group"><label class="form-label" for="kvar-razlog">Razlog</label>
       <input type="text" id="kvar-razlog" name="razlog" class="form-control" maxlength="500" placeholder="npr. vrijednost stoji, a voda raste"></div>
     <button type="submit" class="btn btn-sm btn-primary">Spremi oznaku</button>

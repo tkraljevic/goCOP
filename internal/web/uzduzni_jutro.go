@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/prognoza"
 	"gocop/internal/repository"
-	"gocop/internal/service"
 )
 
 // Mjere uzdužnog profila: uobičajena voda letve i jutarnje stanje.
@@ -121,23 +121,44 @@ type mjesecnaVoda struct {
 	niz map[string]map[int64]float64
 }
 
-// medijanSati vraća medijan satnih vrijednosti i ima li ih dovoljno dana.
+// medijanSati vraća medijan dnevnih vrijednosti i ima li ih dovoljno dana.
+// Vrijednost dana je medijan očitanja tog dana po našem vremenu, pa svaki
+// dan vrijedi jednako: dan s jednim jutarnjim ručnim očitanjem koliko i dan
+// s 24 satna. Inače dani kad mjerni uređaj radi prevagnu nad danima kad je
+// letva očitana samo ujutro: kad uređaj desetak dana ne radi, a poslije dođu
+// satni dani visoke vode, nula ode previsoko, pa letva na profilu crta
+// udubinu.
 func medijanSati(poSatu map[int64]float64) (float64, bool) {
-	dani := map[int64]bool{}
-	v := make([]float64, 0, len(poSatu))
+	poDanu := map[int64][]float64{}
 	for sat, x := range poSatu {
-		dani[sat/24] = true
-		v = append(v, x)
+		d := danPoNasem(sat)
+		poDanu[d] = append(poDanu[d], x)
 	}
-	if len(dani) < MjesecNajmanjeDana {
+	if len(poDanu) < MjesecNajmanjeDana {
 		return 0, false
 	}
+	dani := make([]float64, 0, len(poDanu))
+	for _, v := range poDanu {
+		dani = append(dani, medijan(v))
+	}
+	return medijan(dani), true
+}
+
+// danPoNasem je redni broj dana od epohe u kojem je sat, po našem vremenu.
+func danPoNasem(sat int64) int64 {
+	_, pomak := time.Unix(sat*3600, 0).In(models.Zagreb).Zone()
+	return (sat*3600 + int64(pomak)) / 86400
+}
+
+// medijan je srednja vrijednost poredanih; v ne smije biti prazan i
+// poreda se na mjestu.
+func medijan(v []float64) float64 {
 	sort.Float64s(v)
 	m := v[len(v)/2]
 	if len(v)%2 == 0 {
 		m = (v[len(v)/2-1] + m) / 2
 	}
-	return m, true
+	return m
 }
 
 // mjesecno vraća nulu profila: medijan vode istih dana na svim letvama toka,
@@ -187,8 +208,11 @@ func (h *PrognozeHandler) mjesecniNizovi(ctx context.Context, postaje map[string
 }
 
 // satniNizLetve slaže satni niz letve za zadnjih 30 dana prije dana jutra:
-// vrijednosti iz arhive, dopunjene očitanjima koja arhiva još nema. Uz
-// grešku vraća ono što je pročitano.
+// vrijednosti iz arhive, dopunjene očitanjima koja arhiva još nema. Očitanja
+// su ona koja prognoza uzima kao mjerenje, kao i za jutarnju crtu: bez sati
+// koje sito izbacuje i bez ručnih koja ne ulaze kakva jesu. Na danu s malo
+// očitanja jedno krivo inače odluči vrijednost dana. Sate koje sito izbacuje
+// nema ni arhivski dio (bezIzbacenih). Uz grešku vraća ono što je pročitano.
 func (h *PrognozeHandler) satniNizLetve(ctx context.Context, postaje map[string]models.Station, l string, dan time.Time) (map[int64]float64, error) {
 	poSatu := map[int64]float64{}
 	st, ima := postaje[l]
@@ -201,9 +225,29 @@ func (h *PrognozeHandler) satniNizLetve(ctx context.Context, postaje map[string]
 		errArhive = dodajIzArhive(ctx, h.arhiva(), st, od, do, poSatu)
 	}
 	if h.readings != nil {
-		errOcitanja = dodajOcitanja(ctx, h.readings, st, od, do, poSatu)
+		var rs []models.Reading
+		var p *prognoza.Prosijano
+		rs, p, errOcitanja = h.ocitanjaISito(ctx, st, od, do)
+		dodajOcitanja(bezIzbacenih(rs, p, poSatu), poSatu)
 	}
 	return poSatu, errors.Join(errArhive, errOcitanja)
+}
+
+// bezIzbacenih miče iz niza i iz očitanja sate čije automatsko očitanje sito
+// izbacuje. Noćna arhiva ne izdvaja sve što sito izbacuje (lažni skok,
+// vrijednost iznad gornje granice letve, vrijednost koja čeka potvrdu, ni
+// ručnu oznaku kvara od danas), pa bi takav sat inače ostao s vrijednošću
+// iz arhive. Bez sita (p nil) ne miče ništa.
+func bezIzbacenih(rs []models.Reading, p *prognoza.Prosijano, poSatu map[int64]float64) []models.Reading {
+	if p == nil {
+		return rs
+	}
+	for sat := range poSatu {
+		if p.Izbaceno(time.Unix(sat*3600, 0)) {
+			delete(poSatu, sat)
+		}
+	}
+	return bezAutomatskih(rs, p.Izbaceno)
 }
 
 // dodajIzArhive upisuje satne vrijednosti letve iz arhive (za akumulaciju
@@ -227,18 +271,32 @@ func dodajIzArhive(ctx context.Context, a *repository.ArhivaRepository, st model
 }
 
 // dodajOcitanja upisuje očitanja letve preko arhive: očitanje istog sata
-// ima prednost, jer je novije.
-func dodajOcitanja(ctx context.Context, r *service.ReadingService, st models.Station, od, do time.Time, poSatu map[int64]float64) error {
-	rs, err := r.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: od, To: do})
-	if err != nil {
-		return err
-	}
+// ima prednost, jer je novije. Od više očitanja u istom satu vrijedi ručno,
+// kao i za jutro, a među istima ono ranije u satu.
+func dodajOcitanja(rs []models.Reading, poSatu map[int64]float64) {
+	izabrano := map[int64]models.Reading{}
 	for _, rd := range rs {
-		if rd.LevelCm != nil {
-			poSatu[rd.MeasuredAt.Unix()/3600] = float64(*rd.LevelCm)
+		if rd.LevelCm == nil {
+			continue
+		}
+		sat := rd.MeasuredAt.Unix() / 3600
+		if bio, ima := izabrano[sat]; !ima || boljeUSatu(rd, bio) {
+			izabrano[sat] = rd
 		}
 	}
-	return nil
+	for sat, rd := range izabrano {
+		poSatu[sat] = float64(*rd.LevelCm)
+	}
+}
+
+// boljeUSatu javlja vrijedi li očitanje o u satu više od izabranog: ručno
+// pred automatskim, a među istima ranije.
+func boljeUSatu(o, izabrano models.Reading) bool {
+	oRucno, izRucno := o.Source == models.ReadingSourceManual, izabrano.Source == models.ReadingSourceManual
+	if oRucno != izRucno {
+		return oRucno
+	}
+	return o.MeasuredAt.Before(izabrano.MeasuredAt)
 }
 
 // ocitanje je jedno mjerenje vodostaja u vremenu.
