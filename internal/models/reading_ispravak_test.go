@@ -131,3 +131,12 @@ func TestOdstupanjeUredjaja(t *testing.T) {
 		}
 	}
 }
+
+// Natpis kvara: označio operater, vjerojatni kvar i voda ispod dosega; isti
+// natpis koriste stranica Očitanja i alati
+func TestNatpisKvara(t *testing.T) {
+	if NatpisKvara(true, true) != NatpisKvaraOperatera || NatpisKvara(false, true) != NatpisVodeIspodDosega ||
+		NatpisKvara(false, false) != NatpisVjerojatnogKvara {
+		t.Error("natpisi kvara")
+	}
+}

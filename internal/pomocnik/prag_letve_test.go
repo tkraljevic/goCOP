@@ -94,10 +94,16 @@ func TestGetLatestReadingsPremaPragu(t *testing.T) {
 	sKvarom := o.servis(t, lazniKvarovi{kvar: map[string]*plato.Kvar{"p-ravnica": {Vrsta: plato.Zaglavljen, Traje: true}}})
 	z = pozovi[OdgovorZadnjih](t, sKvarom, k, "get_latest_readings", `{"threshold":"regular"}`)
 	if z.Total != 0 || len(z.OutsideOrder) != 1 || z.OutsideOrder[0].Code != "p-ravnica" ||
-		z.OutsideOrder[0].Reason != razlogKvarUredjaja || z.Order != "" ||
+		z.OutsideOrder[0].Reason != "mjerni uređaj je vjerojatno u kvaru" || z.Order != "" ||
 		z.Note != "Nijedna letva s tim pragom nije u poretku: sve imaju staro mjerenje, upitno vrijeme, kvar "+
 			"mjernog uređaja ili čekaju ručno očitanje, pa su navedene zasebno. Bez praga tog stadija upisanog brojem, pa izvan poretka: 2 letve." {
 		t.Errorf("kvar: %+v", z)
+	}
+	// voda ispod dosega uređaja: razlog kao natpis na stranici
+	naDnu := o.servis(t, lazniKvarovi{kvar: map[string]*plato.Kvar{"p-ravnica": {Vrsta: plato.Zaglavljen, Traje: true, NaDnu: true}}})
+	z = pozovi[OdgovorZadnjih](t, naDnu, k, "get_latest_readings", `{"threshold":"regular"}`)
+	if len(z.OutsideOrder) != 1 || z.OutsideOrder[0].Reason != "voda je vjerojatno ispod dosega mjernog uređaja" {
+		t.Errorf("voda ispod dosega: %+v", z.OutsideOrder)
 	}
 	z = pozovi[OdgovorZadnjih](t, s, k, "get_latest_readings", `{"threshold":"prep"}`)
 	if r := z.Stations[0].VsThreshold; *r.Cm != 300 || *r.AboveCm != 120 {
@@ -158,7 +164,7 @@ func TestPremaPraguVelikPopis(t *testing.T) {
 			izvan[st.Code] = "zadnje mjerenje prije 48 h"
 		case i%25 == 7:
 			kvarovi[st.Code] = &plato.Kvar{Vrsta: plato.Zaglavljen, Traje: true}
-			izvan[st.Code] = razlogKvarUredjaja
+			izvan[st.Code] = "mjerni uređaj je vjerojatno u kvaru"
 		case i == 11:
 			kad = sad.Add(5 * time.Hour)
 			izvan[st.Code] = razlogUpitnoVrijeme

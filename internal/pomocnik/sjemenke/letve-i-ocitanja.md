@@ -176,9 +176,11 @@ Uz letvu u `get_latest_readings` može stajati `device_note`: rečenica o
 mjernom uređaju, ista kao znak uz letvu na stranici Očitanja (uređaj u
 kvaru, uređaj treba ispraviti na terenu, vrijednosti uređaja čekaju ručno
 očitanje). Uz kvar ili čekanje ručnog očitanja vodostaj te letve ne navodi
-kao pouzdan, nego korisniku reci i rečenicu o uređaju. Uz „treba ispraviti
-na terenu” `level_cm` je već ispravljen prema ručnom očitanju: navedi ga,
-reci da je ispravljen i ne oduzimaj razliku još jednom. Za ručno očitanje
+kao pouzdan, nego korisniku reci i rečenicu o uređaju. Kad je voda ispod
+dosega uređaja, `level_cm` je samo dno dosega, a prava voda je niža. Uz
+„treba ispraviti na terenu” `level_cm` je već ispravljen prema ručnom
+očitanju: navedi ga, reci da je ispravljen i ne oduzimaj razliku još
+jednom. Kad uz letvu stoje i kvar i ispravak na terenu, prednost ima kvar. Za ručno očitanje
 i razliku prema uređaju pozovi `get_device_status`.
 
 Neke letve vodostaj ne javljaju, nego samo protok (strane letve, istjecanje
