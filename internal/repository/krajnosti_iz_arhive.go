@@ -92,28 +92,36 @@ func (r *ReadingRepository) krajnostiIzArhive(ctx context.Context, stationID str
 	}
 	arh := r.javna.arhiva()
 	for _, z := range razdoblja {
-		izvor := r.javna.izvori[z.Origin]
-		if izvor == "" {
-			continue
+		if izvor := r.javna.izvori[z.Origin]; izvor != "" {
+			if err := arh.dodajKrajnosti(ctx, out, z, izvor, od, do, n); err != nil {
+				return err
+			}
 		}
-		// razdoblje počinje na obrisanom očitanju, a arhiva drži puni sat
-		pocetak := z.Od.Truncate(time.Hour)
-		visa, err := arh.KrajnjiJavni(ctx, out.Letva, izvor, pocetak, z.Do, od, do, n, true)
-		if err != nil {
-			return err
-		}
-		niza, err := arh.KrajnjiJavni(ctx, out.Letva, izvor, pocetak, z.Do, od, do, n, false)
-		if err != nil {
-			return err
-		}
-		izvan, err := arh.JavnihIzvanRaspona(ctx, out.Letva, izvor, pocetak, z.Do, od, do)
-		if err != nil {
-			return err
-		}
-		out.IzvanRaspona += izvan
-		out.Najvisa = spojiKandidate(out.Najvisa, kandidatiArhive(visa, models.ExtremeMax, z.Origin), n, true)
-		out.Najniza = spojiKandidate(out.Najniza, kandidatiArhive(niza, models.ExtremeMin, z.Origin), n, false)
 	}
+	return nil
+}
+
+// dodajKrajnosti dodaje kandidatima krajnosti vodostaje jednog
+// zaboravljenog razdoblja iz arhive
+func (arh *ArhivaRepository) dodajKrajnosti(ctx context.Context, out *KandidatiKrajnosti, z ZaboravljenoRazdoblje,
+	izvor string, od, do, n int) error {
+	// razdoblje počinje na obrisanom očitanju, a arhiva drži puni sat
+	pocetak := z.Od.Truncate(time.Hour)
+	visa, err := arh.KrajnjiJavni(ctx, out.Letva, izvor, pocetak, z.Do, od, do, n, true)
+	if err != nil {
+		return err
+	}
+	niza, err := arh.KrajnjiJavni(ctx, out.Letva, izvor, pocetak, z.Do, od, do, n, false)
+	if err != nil {
+		return err
+	}
+	izvan, err := arh.JavnihIzvanRaspona(ctx, out.Letva, izvor, pocetak, z.Do, od, do)
+	if err != nil {
+		return err
+	}
+	out.IzvanRaspona += izvan
+	out.Najvisa = spojiKandidate(out.Najvisa, kandidatiArhive(visa, models.ExtremeMax, z.Origin), n, true)
+	out.Najniza = spojiKandidate(out.Najniza, kandidatiArhive(niza, models.ExtremeMin, z.Origin), n, false)
 	return nil
 }
 
