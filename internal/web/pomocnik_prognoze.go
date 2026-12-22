@@ -122,9 +122,34 @@ func (p PrognozePomocnika) osnovaIzdanja(ctx context.Context, sat time.Time) (os
 func (o osnovaIzdanja) letva(p PrognozePomocnika, l PregledLetve) pomocnik.IzdanjeLetve {
 	out := o.zajednicko
 	p.letvaIzdanja(&out, l, o.n, o.postaje)
+	out.BezRacuna = bezRacuna(l, o.izbor)
 	out.Napomene, out.Upitno = napomeneLetve(o.pis, o.u, l.Letva)
 	p.izborLetve(&out, o.izbor, l.Letva, o.postaje)
 	return out
+}
+
+// bezRacuna je, za letvu koju satni lanac ne računa, razlog s kartice
+// stranice Prognoze, istim pravilom kao stranica (ulaz, pregledna i vrh u
+// pregledu izdanja, pa izbor vrh: i preneseno:)
+func bezRacuna(l PregledLetve, izbor map[string]prognoza.Izbor) string {
+	if _, ima := izbor["vrh:"+l.Letva]; ima {
+		return pomocnik.BezRacunaVrhModela
+	}
+	switch {
+	case l.Racuna != "":
+		return ""
+	case l.UlazLanca:
+		return pomocnik.BezRacunaVrh
+	case jeDnevniUlaz(l.Letva):
+		return pomocnik.BezRacunaUlaz
+	}
+	if _, preneseno := izbor["preneseno:"+l.Letva]; preneseno {
+		return ""
+	}
+	if jePregledna(l.Letva) {
+		return pomocnik.BezRacunaPregledna
+	}
+	return pomocnik.BezRacunaVrh
 }
 
 // cmpGreska je greška kad je ima, inače zadana

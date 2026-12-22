@@ -430,3 +430,32 @@ func TestBezImena(t *testing.T) {
 		}
 	}
 }
+
+// Razlog zašto lanac letvu ne računa za pomoćnika je isti kao kartica
+// stranice (opisiLetve): ulaz, pregledna i vrh; vrh koji ide po modelu i
+// prenesena letva po izboru izdanja. Letve vrh-primjer i x-prenesena su
+// izmišljene.
+func TestBezRacunaKaoKartica(t *testing.T) {
+	ulaz, pregledna := prognoza.DnevniUlazi()[0], prognoza.PregledneLetve[0]
+	letve := []PregledLetve{{Letva: ulaz}, {Letva: pregledna}, {Letva: "vrh-primjer"},
+		{Letva: pregledna, Racuna: "vodostaj"}, {Letva: ulaz, UlazLanca: true}}
+	kartica := (&PrognozeHandler{}).opisiLetve(map[string]models.Station{}, letve)
+	for i, l := range letve {
+		var zeli string
+		switch k := kartica[i]; {
+		case k.Ulaz:
+			zeli = pomocnik.BezRacunaUlaz
+		case k.Pregledna:
+			zeli = pomocnik.BezRacunaPregledna
+		case k.Vrh:
+			zeli = pomocnik.BezRacunaVrh
+		}
+		if got := bezRacuna(l, nil); got != zeli {
+			t.Errorf("%s: %q, kartica %q", l.Letva, got, zeli)
+		}
+	}
+	izbor := map[string]prognoza.Izbor{"vrh:vrh-primjer": {Inacica: 1}, "preneseno:" + pregledna: {Inacica: 1}}
+	if v, p := bezRacuna(letve[2], izbor), bezRacuna(letve[1], izbor); v != pomocnik.BezRacunaVrhModela || p != "" {
+		t.Errorf("po izboru: vrh %q, prenesena %q", v, p)
+	}
+}

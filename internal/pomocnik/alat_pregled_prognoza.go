@@ -72,7 +72,7 @@ type PrognozaUkratko struct {
 	Name          string     `json:"name"`
 	ComputesIn    string     `json:"computes_in,omitempty"` // samo protok; vodostaj je zadan
 	NotConnected  string     `json:"not_connected,omitempty"`
-	NoForecast    string     `json:"no_forecast,omitempty"` // letva u izdanju bez ijedne vrijednosti unaprijed
+	NoForecast    string     `json:"no_forecast,omitempty"` // zašto letva u izdanju nema nijedne vrijednosti unaprijed
 	NowLevelCm    *float64   `json:"now_level_cm,omitempty"`
 	NowMeasuredAt *time.Time `json:"now_measured_at,omitempty"`
 	ComputedNowCm *float64   `json:"computed_now_cm,omitempty"`
@@ -87,7 +87,7 @@ type PrognozaUkratko struct {
 // kakoCitatiPregled kaže modelu kako čitati sažete vrijednosti
 const kakoCitatiPregled = "Letve su po vodama, redom kao na stranici Prognoze. screen je vodostaj u cm u " +
 	"terminima iz terms, u zagradi pojas nesigurnosti (nije najniži ni najviši vodostaj). now_level_cm je mjerenje; letva koja u satu izdanja još nije " +
-	"izmjerena ima now_measured_at i computed_now_cm (izračunato, nije mjerenje). peak je vrh vala na zaslonu. no_forecast kaže da letva u izdanju nema nijedne vrijednosti unaprijed. " +
+	"izmjerena ima now_measured_at i computed_now_cm (izračunato, nije mjerenje). peak je vrh vala na zaslonu. no_forecast kaže zašto naše prognoze za letvu nema i, kad postoji, upućuje na tuđu u compare_forecasts. " +
 	"Za model kojim je termin računat, protok, satni lanac i dnevni model jedne letve zovi get_forecast."
 
 // getForecastsSummary: izdanje za sve letve koje prolaze filtre, redom kao na
@@ -124,6 +124,9 @@ func (iz IzvoriPrognoze) getForecastsSummary(ctx context.Context, _ Korisnik, ul
 			continue
 		}
 		p := prognozaUkratko(prognozaLetve{st: &l.st, izd: x.Izdanje, sada: sada})
+		if p.NoForecast != "" && iz.imaTudu(ctx, l.st.Code, x.Izdanje.Izdano) {
+			p.NoForecast = x.Izdanje.razlogBezPrognoze(true)
+		}
 		ukratko, vode = append(ukratko, p), append(vode, l.st.Watercourse)
 		napomene = dodajNapomene(napomene, x.Izdanje.Napomene)
 	}
@@ -239,7 +242,7 @@ func prognozaUkratko(p prognozaLetve) PrognozaUkratko {
 	if !izd.imaPrognozu() {
 		out.Doubtful = nil
 		if izd.Nepovezana == "" {
-			out.NoForecast = bezVrijednostiUIzdanju
+			out.NoForecast = izd.razlogBezPrognoze(false)
 		}
 	}
 	if v := p.vrh(); v != nil && v.LevelCm != nil {
