@@ -1002,6 +1002,7 @@ func slucajeviRazmjene() []slucajRazmjene {
 				puni(&k)
 				k.ID = "0193a1b2-0000-7000-8000-000000000001"
 				k.Od = time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)
+				k.Do = nil // otvorena; zatvara je uredi
 				nuzno(t, NewKvarUredjajaRepository(a.db, a.rec).Oznaci(ctxRaz, &k, k.Od.Add(time.Hour)))
 			},
 			uredi: func(t *testing.T, b *cvor, id string, _ []byte) {

@@ -70,10 +70,14 @@ func cekanjeDio(k Kvar) string {
 }
 
 // oznakaDio kaže od kada do kada je uređaj u kvaru po oznaci operatera
-// (Odluke (18. 12. 2026.): „označio operater”).
+// (Odluke (18. 12. 2026.): „označio operater”); oznaka unutar jednog sata
+// kaže samo taj sat.
 func oznakaDio(k Kvar) string {
-	if k.Oznaka.Otvorena() {
+	switch {
+	case k.Oznaka.Otvorena():
 		return "mjerni uređaj je u kvaru od " + satHR(k.Od) + " (označio operater)"
+	case k.Od.Truncate(time.Hour).Equal(k.Do.Truncate(time.Hour)):
+		return "mjerni uređaj je bio u kvaru samo " + satHR(k.Od) + " (označio operater)"
 	}
 	return "mjerni uređaj je bio u kvaru od " + satHR(k.Od) + " do " + satHR(k.Do) + " (označio operater)"
 }
