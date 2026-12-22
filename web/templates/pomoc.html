@@ -1428,10 +1428,10 @@
       ne ispravljaju mjerni uređaj i ne ulaze u prognozu ni u arhivu. Isto vrijedi za očitanje
       označeno kao sumnjivo ili preračunato. Obična napomena, maksimum, minimum i događaj ispravljaju
       uređaj kao i dosad.</p>
-    <p>Voda preko letve ipak se broji za stadij obrane: prava voda je najmanje toliko visoka. Takvo
-      ručno očitanje broji se za prijelaz praga obrane, u Događanjima stoji kao očitanje iznad praga i
-      vidi se kao zadnji vodostaj letve. To ne vrijedi kad je očitanje označeno kao sumnjivo ili
-      preračunato. S procjenom, letvom na suhom i
+    <p>Voda preko letve ipak se broji za stadij obrane: prava voda je najmanje toliko visoka. Prema
+      takvom ručnom očitanju letva može prijeći prag obrane,
+      a u Događanjima stoji kao očitanje iznad praga i na letvi kao zadnji vodostaj. To ne vrijedi
+      kad je očitanje označeno kao sumnjivo ili preračunato. S procjenom, letvom na suhom i
       nepouzdanim očitanjem program ne računa ni za stadij.</p>
     <p>Oznaka maksimuma ili minimuma zasad ne mijenja zabilježeni najviši i najniži vodostaj letve. On
       se računa iz arhive i iz očitanja koja ulaze u prognozu, pa procjena, voda preko letve, letva na
@@ -1442,7 +1442,7 @@
       <li><strong>Napomena uz vodostaj</strong> — slobodan tekst, npr. „letva oštećena, procjena”.</li>
       <li><strong>Vrijeme očitanja</strong> — ako ga ne diraš, vrijedi trenutak kad pritisneš
         <em>Spremi očitanje</em>.</li>
-      <li><strong>Način</strong> — <em>ručno</em> kad je letvu očitao čovjek, ti ili onaj tko ti je vrijednost
+      <li><strong>Način</strong> — <em>ručno</em> kad je letvu očitao mjeritelj ili vodočuvar, ti ili onaj tko ti je vrijednost
         javio, <em>automatski</em> kad prepisuješ vrijednost mjernog uređaja. Samo ručno očitanje
         služi za <a href="#ocitanja-rucno">ispravak mjernog uređaja</a>.</li>
       <li><strong>Očitao</strong> — tko je letvu očitao. Prazno znači ti. Ime upiši kad upisuješ
@@ -5548,15 +5548,19 @@
       Naslovnoj globalnog administratora pokazuje koliko je računala usklađeno i kad je bila
       zadnja razmjena. Po računalima je to pod <a href="#sync">Stanje razmjene</a>.</p>
     <p>Udaljeno računalo koje se samo javlja prema tebi kroz tunel, iako ga ne možeš izravno nazvati,
-      u stupcu <em>Stanje</em> stoji kao <em>na mreži</em> dok razmjena s njim uspijeva. Ispod piše
-      koliko ga puta zaredom ovo računalo nije uspjelo nazvati, a uz zadnju razmjenu može stajati
-      greška. To nije kvar: takvo računalo zove samo ono, kroz tunel.</p>
+      u stupcu <em>Stanje</em> stoji kao <em>na mreži</em> dok razmjena s njim uspijeva. Ispod može
+      pisati koliko ga puta zaredom ovo računalo nije uspjelo nazvati, a uz zadnju razmjenu može
+      stajati greška. To nije kvar: takvo računalo zove samo ono, kroz tunel.</p>
     <p>Stupac <em>Zaostaje</em> kaže koliko verzija s ovog računala drugo računalo još nema, prema
-      zadnjoj razmjeni. Traka ispod broja pokazuje koliko ih već ima. <em>Ništa</em> znači da ima
-      sve što prati. Dok razmjena s tim računalom nijednom nije uspjela, stoji crtica.</p>
-    <p>Broje se samo podaci koje drugo računalo prati, i to najviše 5000 verzija po izvoru i vrsti
-      podataka. Računalu koje dugo zaostaje, npr. novom, broj zato pokaže manje nego što mu stvarno
-      nedostaje, a traka izgleda skoro puna.</p>
+      zadnjoj razmjeni. Verzija je jedna izmjena nekog zapisa. <em>Ništa</em> znači da ima sve što
+      prati. Dok razmjena s tim računalom nijednom nije uspjela, stoji crtica.</p>
+    <p>Broje se samo podaci koje drugo računalo prati, i to
+      najviše 5000 verzija po računalu na kojem su nastale,
+      za svaku vrstu podataka, područje i godinu. Računalu koje dugo zaostaje, npr. novom, broj zato
+      pokaže manje nego što mu stvarno nedostaje.</p>
+    <p>Traka ispod broja uspoređuje taj broj sa svim verzijama na ovom računalu. Zato je često skoro
+      puna i kad drugom računalu nedostaje cijelo područje, pa
+      ne pokazuje koliko drugom računalu točno nedostaje.</p>
     <p>Nakon povezivanja provjeri pretplate, svježinu očitanja i vrijeme posljednje prognoze.
       Sama dostupnost računala nije potvrda da su svi potrebni podaci stigli.</p>
     <p>Vezu kroz tunel dodaje globalni administrator:</p>
