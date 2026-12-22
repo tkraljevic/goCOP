@@ -66,8 +66,9 @@ func alatGetLatestReadings(iz IzvoriOcitanja) Alat {
 			"(koliko do praga nedostaje ili za koliko je iznad), već poredanih; poredak i razlike prepiši, ne " +
 			"računaj. Letve s kvarom mjernog uređaja ili starim mjerenjem nisu u poretku nego u outside_order, " +
 			"s razlogom. device_note je rečenica o mjernom uređaju letve (kvar, ispravak na terenu, vrijednosti " +
-			"koje čekaju ručno očitanje), ista kao znak uz letvu na stranici; uz nju vodostaj uređaja ne navodi " +
-			"kao pouzdan. Letva koja javlja samo protok ima flow_m3s umjesto level_cm.",
+			"koje čekaju ručno očitanje), ista kao znak uz letvu na stranici. Uz kvar ili čekanje ručnog očitanja " +
+			"vodostaj uređaja ne navodi kao pouzdan. Uz ispravak na terenu level_cm je već ispravljen: navedi ga " +
+			"i reci da je ispravljen, ne oduzimaj ništa. Letva koja javlja samo protok ima flow_m3s umjesto level_cm.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `,` +
 			`"threshold":{"type":"string","enum":["prep","regular","emergency","state"],"description":"prag ` +
