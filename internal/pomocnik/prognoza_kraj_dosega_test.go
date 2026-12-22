@@ -75,6 +75,21 @@ func TestPragoviPrognoze(t *testing.T) {
 		iznad.Next != "prag redovne obrane" || *iznad.ToNextCm != 80 {
 		t.Errorf("dosegnut prag: %+v", iznad)
 	}
+	if ispod.AtNote != pragoviSatVrha || iznad.AtNote != pragoviZadnjiSat {
+		t.Errorf("rečenica uz sat: %q, %q", ispod.AtNote, iznad.AtNote)
+	}
+	// pojas najširi na kraju dosega, a vrh vala ranije
+	kraj := prognozaLetve{st: letva, izd: IzdanjeLetve{Izdanje: Izdanje{Izdano: izdano}, Zaslon: zaslon(250, 270, 260)}}
+	kraj.izd.Zaslon[3].Gore = 290
+	if k := kraj.pragoviPrognoze(); !k.At.Equal(izdano.Add(3*time.Hour)) || k.AtNote != pragoviZadnjiSat {
+		t.Errorf("kraj dosega: %+v", k)
+	}
+	// ni vrh ni kraj: bez rečenice
+	sredina := prognozaLetve{st: letva, izd: IzdanjeLetve{Izdanje: Izdanje{Izdano: izdano}, Zaslon: zaslon(250, 270, 260, 280)}}
+	sredina.izd.Zaslon[2].Gore = 295
+	if sr := sredina.pragoviPrognoze(); !sr.At.Equal(izdano.Add(2*time.Hour)) || sr.AtNote != "" {
+		t.Errorf("sredina: %+v", sr)
+	}
 	if bez := (prognozaLetve{st: letva}).pragoviPrognoze(); bez.BandHighCm != nil || bez.Note != pragoviBezPrognoze {
 		t.Errorf("bez prognoze: %+v", bez)
 	}
