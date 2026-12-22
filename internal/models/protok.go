@@ -2,9 +2,10 @@ package models
 
 import "math"
 
-// ZaokruziProtok je jedino zaokruženje protoka u programu i alatima: od
-// 10 m³/s naviše na cijeli m³/s, od 1 do 10 na desetinku, a ispod 1 na
-// stotinku, da mali vodotok ne padne na nulu
+// ZaokruziProtok je zaokruženje protoka očitanja na stranicama, u izvješću
+// i u alatima: od 10 m³/s naviše na cijeli m³/s, od 1 do 10 na desetinku, a
+// ispod 1 na stotinku, da mali vodotok ne padne na nulu. Prognoze i nizovi
+// arhive imaju svoja pravila.
 func ZaokruziProtok(q float64) float64 {
 	switch a := math.Abs(q); {
 	case a >= 10:

@@ -30,7 +30,7 @@
        data-tocnost="{{.Sada.TocnostLabel}}{{if gt .Sada.Tocnost 0.0}} cm{{end}}"
        data-tocno="{{if le .Sada.Tocnost 1.0}}1{{end}}"
        data-izvor="{{izvorLabel .Sada.Izvor}}"
-       data-protok="{{if gt .ZadnjiProtok 0.0}}{{brojHRf .ZadnjiProtok 0}}{{end}}" data-protok-izvan="{{if .ZadnjiProtokIzvan}}1{{end}}"
+       data-protok="{{if gt .ZadnjiProtok 0.0}}{{brojProtoka .ZadnjiProtok}}{{end}}" data-protok-izvan="{{if .ZadnjiProtokIzvan}}1{{end}}"
        data-kote="{{range .Station.Kote (round .Sada.Vrijednost)}}{{brojHRf .Kota 3}} m {{.Sustav}}|{{end}}">
     <div class="stanje-red">
       <span class="stanje-vodostaj" data-polje="vodostaj">{{brojHRf .Sada.Vrijednost 0}} cm</span>

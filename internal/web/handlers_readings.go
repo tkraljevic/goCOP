@@ -1239,7 +1239,7 @@ func decimalaIzObrasca(s string) (*float64, error) {
 }
 
 // protokIzKrivulje je procjena protoka po HQ krivulji koja je vrijedila u
-// trenutku očitanja, ispisana bez decimala; prazno kad krivulje nema ili
+// trenutku očitanja, ispisana po pravilu protoka (brojProtoka); prazno kad krivulje nema ili
 // vodostaj pada dalje od dopuštenog produljenja njezinih odsječaka. Izvan
 // javlja da je procjena produljenje krivulje preko umjerenog raspona.
 func protokIzKrivulje(krivulje []models.HQKrivulja, kad time.Time, cm *int) (q string, izvan bool) {
