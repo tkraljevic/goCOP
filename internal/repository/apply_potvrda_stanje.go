@@ -8,7 +8,9 @@ package repository
 //
 //   - potvrđena verzija (i potvrda verzije koje u knjizi nema, npr. nakon
 //     sažimanja ili prije nego što je stigla) postavlja prava iz potvrde;
-//     promjene prije nje koje su čekale su zamijenjene;
+//     promjene prije nje koje su čekale su zamijenjene; odluka o verziji s
+//     oznakom iz budućnosti stoji na vremenu odluke (mjestoOdluke), bila ta
+//     verzija u knjizi ili ne;
 //   - verzija napisana na ovom računalu (prava_vlastite) ovdje vrijedi kao
 //     potvrđena, dok o njoj nije potpisano drukčije; na računalu s ključem
 //     mreže ne, jer ono svoje promjene prava potpisuje, pa ih računa kao i
@@ -127,37 +129,47 @@ func izracunajStanje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id
 }
 
 // dogadjaj je verzija iz knjige ili potvrda verzije koje u knjizi nema; id
-// je mjesto u redoslijedu
+// je mjesto u redoslijedu, a verzija njezina oznaka
 type dogadjaj struct {
-	id      string
-	v       *ledger.Version
-	potvrda razmjena.PotvrdaPrava
+	id, verzija string
+	v           *ledger.Version
+	potvrda     razmjena.PotvrdaPrava
 }
 
-// dogadjaji su verzije i potvrde verzija kojih u knjizi nema, redom oznaka
+// dogadjaji su verzije i potvrde verzija kojih u knjizi nema, redom mjesta
 func (z *izracun) dogadjaji(verzije []ledger.Version) []dogadjaj {
 	ima := map[string]bool{}
 	out := make([]dogadjaj, 0, len(verzije))
 	for i := range verzije {
 		ima[verzije[i].VersionID] = true
-		out = append(out, dogadjaj{id: verzije[i].VersionID, v: &verzije[i]})
+		out = append(out, dogadjaj{id: z.mjesto(verzije[i]), verzija: verzije[i].VersionID, v: &verzije[i]})
 	}
 	for id, p := range z.odluke.potvrde {
 		if !ima[id] && !z.odluke.odbijena(id) {
-			out = append(out, dogadjaj{id: mjestoOdluke(p), potvrda: p})
+			out = append(out, dogadjaj{id: mjestoOdluke(p), verzija: id, potvrda: p})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]
-		return a.id < b.id || a.id == b.id && a.potvrda.VersionID < b.potvrda.VersionID
+		return a.id < b.id || a.id == b.id && a.verzija < b.verzija
 	})
 	return out
 }
 
-// mjestoOdluke je mjesto odluke o verziji koje u knjizi nema: oznaka te
-// verzije. Verzija napisana dok je sat bio kriv može nositi oznaku iz
-// budućnosti, a obriše se kao neispravna; odluka o njoj tada stoji na
-// vremenu odluke, da ne nadjača ono što je o pravima odlučeno poslije nje.
+// mjesto je mjesto verzije u redoslijedu: njezina oznaka, a kad je o njoj
+// odlučeno, mjesto odluke
+func (z *izracun) mjesto(v ledger.Version) string {
+	if p, tocna := z.odluke.tocna(v); tocna {
+		return mjestoOdluke(p)
+	}
+	return v.VersionID
+}
+
+// mjestoOdluke je mjesto odluke u redoslijedu: oznaka verzije o kojoj je.
+// Verzija napisana dok je sat bio kriv može nositi oznaku iz budućnosti;
+// odluka o njoj stoji na vremenu odluke, da ne nadjača ono što je o pravima
+// odlučeno poslije nje. Tako je i dok je ta verzija u knjizi: jedno je
+// računalo može obrisati kao neispravnu, a drugo zadržati i poslije vratiti.
 // Vrijeme odluke je u potpisu (na sekundu), pa je mjesto isto na svakom
 // računalu.
 func mjestoOdluke(p razmjena.PotvrdaPrava) string {
@@ -178,7 +190,7 @@ func (z *izracun) pripremi(verzije []ledger.Version) {
 	for _, v := range verzije {
 		ima[v.VersionID] = v
 		if p, tocna := z.odluke.tocna(v); tocna && p.Odluka == razmjena.OdlukaPotvrdeno {
-			z.potvrde = append(z.potvrde, v.VersionID)
+			z.potvrde = append(z.potvrde, mjestoOdluke(p))
 		}
 	}
 	z.potvrdeBezVerzije(ima)
@@ -201,10 +213,8 @@ func (z *izracun) potvrdeBezVerzije(ima map[string]ledger.Version) {
 func (z *izracun) odbijenjaPoRazdobljima(ima map[string]ledger.Version) {
 	z.odbijenja = map[int]map[string]razmjena.PotvrdaPrava{}
 	for id, p := range z.odluke.odbijanja {
-		if v, u := ima[id]; !u {
+		if v, u := ima[id]; !u || razmjena.OtisakVerzije(v.Archived, v.Payload) == p.Otisak {
 			z.odbij(mjestoOdluke(p), p)
-		} else if razmjena.OtisakVerzije(v.Archived, v.Payload) == p.Otisak {
-			z.odbij(id, p)
 		}
 	}
 }
@@ -243,15 +253,16 @@ func (z *izracun) korak(ctx context.Context, tx *sql.Tx, s *stanjePrava, v ledge
 	odluka, tocna := z.odluke.tocna(v)
 	i, err := z.odluciVerziju(ctx, tx, s, v, prava, citljivo, tocna)
 	if tocna && odluka.Odluka == razmjena.OdlukaPotvrdeno {
-		s.postavi(v.VersionID, odluka.Prava)
+		s.postavi(mjestoOdluke(odluka), odluka.Prava)
 	}
 	s.verzije = append(s.verzije, i)
 	return err
 }
 
-// zadnjaZiva pamti verziju kao zadnju živu koja se da pročitati
+// zadnjaZiva pamti verziju kao zadnju živu koja se da pročitati; zadnja je
+// po oznaci, a ne po mjestu odluke
 func (s *stanjePrava) zadnjaZiva(v ledger.Version, citljivo bool) {
-	if citljivo && !v.Archived {
+	if citljivo && !v.Archived && (s.zadnja == nil || v.VersionID > s.zadnja.VersionID) {
 		s.zadnja = &v
 	}
 }
