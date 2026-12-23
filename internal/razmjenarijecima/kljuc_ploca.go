@@ -24,6 +24,33 @@ func upozorenjeKljucaISata(u peers.Upozorenje) string {
 	case peers.UpozorenjeSatOdstupa:
 		return fmt.Sprintf("Sat računala %s ili ovog računala odstupa više od %d minuta, pa njegove nove podatke ovo računalo prima sa zakašnjenjem. Provjeri sat na oba računala.",
 			u.Racunalo, int(ledger.NajviseUnaprijed/time.Minute))
+	case peers.UpozorenjeSatRazlika:
+		return razlikaSatova(u.Racunalo, u.Razlika)
 	}
 	return ""
+}
+
+// razlikaSatova je rečenica o razlici sata ovog računala i zadanog. Ne kaže
+// koji je sat točan, jer se to iz razlike ne vidi.
+func razlikaSatova(racunalo string, ispred time.Duration) string {
+	smjer, posljedica := "ispred", racunalo+" nove podatke odavde prima sa zakašnjenjem"
+	if ispred < 0 {
+		smjer, posljedica = "iza", "ovo računalo njegove nove podatke prima sa zakašnjenjem"
+	}
+	return fmt.Sprintf("Sat ovog računala ide oko %s %s sata računala %s, pa %s. Ne zna se koji je sat točan: provjeri datum, vrijeme i vremensku zonu na oba računala. Gdje sat ispraviš, ponovno pokreni program.",
+		trajanjeRijecima(ispred.Abs()), smjer, racunalo, posljedica)
+}
+
+// trajanjeRijecima je trajanje u minutama do 90 minuta, zatim u satima, a od
+// dva dana u danima
+func trajanjeRijecima(d time.Duration) string {
+	u := func(jedinica time.Duration) int { return int(d.Round(jedinica) / jedinica) }
+	if n := u(time.Minute); n <= 90 {
+		return fmt.Sprint(n, " ", models.UzBrojHR(n, "minutu", "minute", "minuta"))
+	}
+	if n := u(time.Hour); n < 48 {
+		return fmt.Sprint(n, " ", models.UzBrojHR(n, "sat", "sata", "sati"))
+	}
+	n := u(24 * time.Hour)
+	return fmt.Sprint(n, " ", models.UzBrojHR(n, "dan", "dana", "dana"))
 }
