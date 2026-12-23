@@ -611,6 +611,64 @@ func TestMtsIzmjenaVrsteNeVracaObrisanoUskladjenje(t *testing.T) {
 	}
 }
 
+// Pošiljka je poslana, a na drugom se računalu promijeni vodi li se vrsta prazno
+// i napunjeno. Zaprimljeno i otpisan manjak upisuju se u obliku u kojem je roba
+// poslana, a stanje na odredištu čita se po katalogu.
+func TestMtsPosiljkaZadrzavaZapisanOblik(t *testing.T) {
+	for _, sl := range []struct {
+		ime           string
+		prije, zatim  []string
+		zapisano      string
+		naOdredistu   map[string]float64
+		opetPrijeKako map[string]float64
+	}{
+		{"poslano zajedno, sada odvojeno", nil, praznoINapunjeno(), models.OblikOsnovni,
+			map[string]float64{models.OblikPrazno: 25}, map[string]float64{models.OblikOsnovni: 25}},
+		{"poslano napunjeno, sada zajedno", praznoINapunjeno(), nil, models.OblikPunjeno,
+			map[string]float64{models.OblikOsnovni: 25}, map[string]float64{models.OblikPunjeno: 25}},
+	} {
+		t.Run(sl.ime, func(t *testing.T) {
+			r := novoRacunalo(t, "ured")
+			id, drugo := vrsteZaPodjelu(t, r, sl.prije)[1], drugoSkladiste(t, r)
+			katalog := func(oblici []string) { // bez provjere, kao izmjena s drugog računala
+				v, err := r.s.Vrsta(r.ctx, id)
+				moraProci(t, err)
+				v.Oblici = oblici
+				moraProci(t, r.s.repo.SaveVrsta(r.ctx, v))
+			}
+			r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: id, Oblik: sl.zapisano, Kolicina: 40})
+			r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrijenos, VrstaID: id, Oblik: sl.zapisano, Kolicina: 30, NaSkladisteID: drugo.ID})
+			katalog(sl.zatim)
+			posiljke, err := r.s.NaPutu(r.ctx, repository.FiltarPosiljki{})
+			if err != nil || len(posiljke) != 1 {
+				t.Fatalf("na putu: %+v, %v", posiljke, err)
+			}
+			if _, uStanju := sl.naOdredistu[posiljke[0].Slanje.Oblik]; !uStanju {
+				t.Errorf("na putu se pokazuje kao %q, a ne kako se vrsta sada vodi", posiljke[0].Slanje.Oblik)
+			}
+			veza := posiljke[0].Slanje.VezaID
+			_, err = r.s.Zaprimi(r.ctx, r.u, glavniAdmin, Zaprimanje{VezaID: veza, Kolicina: 25})
+			moraProci(t, err)
+			_, err = r.s.OtpisiManjak(r.ctx, r.u, glavniAdmin, veza, "poderane pri utovaru")
+			moraProci(t, err)
+
+			redci, err := r.s.repo.ListPromet(r.ctx, repository.FiltarPrometa{VezaID: veza})
+			moraProci(t, err)
+			if len(redci) != 4 {
+				t.Errorf("redaka pošiljke %d, očekivano slanje, zaprimanje i dva retka manjka", len(redci))
+			}
+			for _, p := range redci {
+				if p.Oblik != sl.zapisano {
+					t.Errorf("%s %v upisano je kao %q, a poslano kao %q", p.Vrsta, p.Kolicina, p.Oblik, sl.zapisano)
+				}
+			}
+			r.moraStajati(t, "zaprimljeno", drugo, id, sl.naOdredistu)
+			katalog(sl.prije)
+			r.moraStajati(t, "katalog opet kao pri slanju", drugo, id, sl.opetPrijeKako)
+		})
+	}
+}
+
 // neispravnoUSkladistu su vreće od kojih je 100 praznih i 10 neispravnih
 func neispravnoUSkladistu(t *testing.T, r *racunalo, dan time.Time) string {
 	t.Helper()

@@ -583,7 +583,7 @@ func (r *MtsRepository) ListPosiljke(ctx context.Context, f FiltarPosiljki) ([]m
 		if po.Slanje, err = scanPromet(rows, &po.Zaprimljeno, &po.PremaSektor, &oblik); err != nil {
 			return nil, err
 		}
-		po.Slanje.Oblik = oblik
+		po.ZapisanOblik, po.Slanje.Oblik = po.Slanje.Oblik, oblik
 		out = append(out, po)
 	}
 	return out, rows.Err()
