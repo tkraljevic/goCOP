@@ -2,6 +2,7 @@ package repository
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -147,5 +148,35 @@ func TestEpizodaBezDioniceSeObnavljaPriPokretanju(t *testing.T) {
 	}
 	if broj() != 1 {
 		t.Error("obnova površine pri pokretanju nije vratila epizodu obrane")
+	}
+}
+
+// Baza koja usred upisa poništi cijelu transakciju ne ostavi ništa od paketa
+// na površini, a cijeli paket ostane za sljedeću razmjenu.
+func TestPrimjenaKojuBazaPonisti(t *testing.T) {
+	sNedovrsenima(t)
+	c := noviCvor(t, "ured")
+	prvi, drugi := noviRacun("aanic"), noviRacun("ppetric")
+	verzije := []ledger.Version{tudjiRacun(t, prvi), tudjiRacun(t, drugi)}
+	_, err := c.rec.Apply(ctxRaz, verzije)
+	nuzno(t, err)
+	_, err = c.db.Exec(`CREATE TRIGGER ponisti BEFORE INSERT ON users WHEN NEW.username = 'ppetric'
+		BEGIN SELECT RAISE(ROLLBACK, 'disk je pun'); END`)
+	nuzno(t, err)
+	if err := ApplyVersions(ctxRaz, c.db, c.rec, verzije); err == nil || errors.As(err, new(*greskaNedovrsenih)) {
+		t.Fatalf("poništena transakcija nije javljena kao greška cijelog paketa: %v", err)
+	}
+	for _, u := range []models.User{prvi, drugi} {
+		if imaRedak(t, c, "users", u.ID.String()) || !nedovrsen(EntityUsers+"|"+u.ID.String()) {
+			t.Errorf("%s: račun je na površini ili ne čeka ponovni pokušaj", u.Username)
+		}
+	}
+	_, err = c.db.Exec(`DROP TRIGGER ponisti`)
+	nuzno(t, err)
+	nuzno(t, ApplyVersions(ctxRaz, c.db, c.rec, nil))
+	for _, u := range []models.User{prvi, drugi} {
+		if !imaRedak(t, c, "users", u.ID.String()) || nedovrsen(EntityUsers+"|"+u.ID.String()) {
+			t.Errorf("%s: račun nakon ponovnog pokušaja nije na površini", u.Username)
+		}
 	}
 }
