@@ -31,6 +31,10 @@
 
 {{with .DrugiPredani}}<div class="alert alert-warning">{{icon "triangle-alert"}} Dvostruki list: vidi i {{range $i, $d := .}}{{if $i}}, {{end}}<a href="/vodocuvar/{{$d.ID}}">list br. {{$d.Broj}}</a>{{end}}. Za isti dan predano je više listova. Nijedan se ne briše, jer su potpisani dokumenti.</div>{{end}}
 
+{{/* List iz prošle godine: predaje se do 15. siječnja, a poslije je knjiga zaključena. */}}
+{{if and $obrazac .Arhivirana}}<div class="alert alert-warning">{{icon "lock"}} Ovaj list više ne možeš spremiti ni predati. Knjiga za {{$l.Datum.Year}}. zaključena je nakon {{.RokKnjige}}</div>
+{{else if and $obrazac .UPredaji}}<div class="alert alert-info">{{icon "info"}} List je iz prošle godine. Možeš ga dopuniti i predati do {{.RokKnjige}}</div>{{end}}
+
 {{if not $obrazac}}
 {{/* Prenesen list pokazuje samo rubrike u kojima nešto piše: radno vrijeme, potpis i ovjeru nije ni imao. */}}
 {{if $prenesen}}<p class="list-napomena list-napomena-prenesen">{{icon "history"}}<span>Ovjereno prijenosom, bez potpisa vodočuvara. List je prenesen iz ranije evidencije.</span></p>
@@ -78,7 +82,7 @@
     {{if $l.UpisiBiljeske}}<ul class="zadaci">{{range $l.UpisiBiljeske}}<li class="zadatak"><div class="zadatak-tekst">Bilješka: {{.Tekst}}</div><div class="form-help">upisao {{.Ime}}{{with .Funkcija}}, {{.}}{{end}}, {{vrijemeLista .Kad}}</div></li>{{end}}</ul>{{end}}
   </div>
   {{if .Simulacija}}<div class="alert alert-warning">Simulacija ključa: predajom se list potpisuje <strong>simuliranim ključem</strong> u ime {{$l.Ime}}, bez lozinke; potpis i PDF nose oznaku BEZVRIJEDNO.</div>
-  {{else if .ImaKljuc}}
+  {{else if and .ImaKljuc (not .Arhivirana)}}
   <div class="list-blok">
     <div class="form-group list-polje">{{icon "lock"}}<label class="form-label" for="lozinka">Lozinka za potpis</label><input type="password" class="form-control" id="lozinka" name="lozinka" autocomplete="current-password" placeholder="samo za „Potpiši i predaj”"></div>
     <div class="form-help">Predajom se list elektronički potpisuje tvojim ključem. Lozinka ga otključava i ne sprema se.</div>
@@ -88,8 +92,9 @@
   {{if $buduci}}<div class="form-help">Dan ovog lista još nije počeo: list se sprema kao nacrt bez rednog broja, a potpisuje i predaje tek od 00:00 {{$l.Datum.Format "02.01.2006."}} Broj dobiva prvim spremanjem ili predajom kad taj dan počne.</div>{{end}}
   {{/* Spremi ostaje prvi gumb u kodu: Enter u polju pritišće prvi gumb obrasca, pa mora spremiti, a ne predati. Na zaslonu je Potpiši i predaj prvi, to slaže CSS. */}}
   <div class="form-actions">
-    <button type="submit" class="btn btn-secondary" name="radnja" value="spremi">Spremi</button>
-    {{if $buduci}}<button type="button" class="btn btn-primary" disabled title="predaja od 00:00 {{$l.Datum.Format "02.01.2006."}}">Potpiši i predaj</button>
+    <button type="submit" class="btn btn-secondary" name="radnja" value="spremi"{{if .Arhivirana}} disabled title="knjiga je zaključena"{{end}}>Spremi</button>
+    {{if .Arhivirana}}<button type="button" class="btn btn-primary" disabled title="knjiga je zaključena">Potpiši i predaj</button>
+    {{else if $buduci}}<button type="button" class="btn btn-primary" disabled title="predaja od 00:00 {{$l.Datum.Format "02.01.2006."}}">Potpiši i predaj</button>
     {{else}}<button type="submit" class="btn btn-primary" name="radnja" value="predaj" onclick="return confirm('Potpisati i predati list? Nakon predaje se više ne mijenja.')">Potpiši i predaj</button>{{end}}
     {{if $l.ID}}<button type="submit" formaction="/vodocuvar/{{$l.ID}}/radnja" name="radnja" value="obrisi" class="btn btn-secondary btn-opasno" onclick="return confirm('Obrisati ovaj nepredani list?')">Obriši list</button>{{end}}
   </div>

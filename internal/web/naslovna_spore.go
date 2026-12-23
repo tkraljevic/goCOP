@@ -738,7 +738,7 @@ func karticaZaRijesiti(s stavkeZaRijesiti, sad time.Time) KarticaNaslovne {
 				Sporedno: st.Stadij.Naziv() + " · rok 10:00", URL: "/sektorsko-izvjesce/novo?sektor=" + st.Sektor, Hitno: true})
 		}
 	}
-	k.Redovi = append(k.Redovi, redoviNepredanih(s.Nepredani)...)
+	k.Redovi = append(k.Redovi, redoviNepredanih(s.Nepredani, sad)...)
 	k.Redovi = append(k.Redovi, redoviPrijava(s.Prijave, s.Sektor, sad)...)
 	k.Redovi = append(k.Redovi, s.NaPutu...)
 	if s.PravaCeka > 0 {
@@ -758,7 +758,7 @@ func karticaZaRijesiti(s stavkeZaRijesiti, sad time.Time) KarticaNaslovne {
 }
 
 // redoviNepredanih: po sektoru koliko listova nije predano i od kada
-func redoviNepredanih(poSektoru map[string][]models.VodocuvarskiList) []RedakKartice {
+func redoviNepredanih(poSektoru map[string][]models.VodocuvarskiList, sad time.Time) []RedakKartice {
 	sektori := make([]string, 0, len(poSektoru))
 	for s := range poSektoru {
 		sektori = append(sektori, s)
@@ -777,7 +777,7 @@ func redoviNepredanih(poSektoru map[string][]models.VodocuvarskiList) []RedakKar
 		out = append(out, RedakKartice{Ikona: "notebook-pen",
 			Glavno:   fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dnevni list nije predan", "dnevna lista nisu predana", "dnevnih listova nije predano")),
 			Sporedno: fmt.Sprintf("Sektor %s · najstariji od %d. %d.", s, najstariji.Day(), int(najstariji.Month())),
-			URL:      "/vodocuvar?sektor=" + s})
+			URL:      knjigaNepredanih("/vodocuvar?sektor="+s, l, sad)})
 	}
 	return out
 }

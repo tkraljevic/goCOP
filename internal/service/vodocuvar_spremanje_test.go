@@ -402,13 +402,13 @@ func TestZakljucenListSeNeMijenja(t *testing.T) {
 		}
 	}
 	_, err = o.vs.Spremi(ctx, u, lani, vdUnos("kasni upis"), false)
-	vdGreska(t, err, "je arhivirana istekom godine")
+	vdGreska(t, err, "list nije spremljen: knjiga za")
 	if l := o.vdListIzBaze(t, u, lani); l == nil || l.Opis != "nacrt" {
 		t.Errorf("upis u arhiviranu knjigu: %+v", l)
 	}
-	// i 31. prosinca prošle godine je arhiviran, a 1. siječnja nije
+	// i 31. prosinca prošle godine je u zaključenoj knjizi, a 1. siječnja nije
 	_, err = o.vs.Spremi(ctx, u, vdDan(time.January, 1).Add(-time.Minute), vdUnos(""), false)
-	vdGreska(t, err, "arhivirana")
+	vdGreska(t, err, "i u nju se više ne upisuje")
 	o.naDan(vdDan(time.January, 1))
 	if _, err := o.vs.Spremi(ctx, u, vdDan(time.January, 1), vdUnos(""), false); err != nil {
 		t.Errorf("1. siječnja: %v", err)

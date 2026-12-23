@@ -112,6 +112,8 @@ type PrijavePageData struct {
 	// UrudzbaCekaIzvornik: urudžba se dopisuje na izvornik prijave, a on nije
 	// na ovom računalu (Izvornik.NijeOvdje), pa obrasca urudžbe nema
 	UrudzbaCekaIzvornik bool
+	// ObjavaDo je rok za objavu nacrta iz prošle godine; prazno bez roka
+	ObjavaDo string
 	// DnevniList je list na kojem je prijava, s brojem kakav sada ima
 	DnevniList *models.VodocuvarskiList
 	Lat, Lon   string
@@ -361,6 +363,7 @@ func (h *PrijaveHandler) ShowPrijava(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.Simulacija = h.vod.simulacijaKljuca(r)
+	d.ObjavaDo = s.ObjavaDo(p)
 	if p.Objavljena() {
 		d.DnevniList = s.ListPrijave(r.Context(), p)
 		h.izvornikNaStranici(r.Context(), s, perms, p, &d)

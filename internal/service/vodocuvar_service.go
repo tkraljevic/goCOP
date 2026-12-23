@@ -610,8 +610,8 @@ func (s *VodocuvarService) SpremiSPorukom(ctx context.Context, u *models.User, d
 	if l.Predan() {
 		return nil, "", fmt.Errorf("list od %s je predan i više se ne mijenja", l.Datum.In(models.Zagreb).Format("02.01.2006."))
 	}
-	if dan.In(models.Zagreb).Year() < time.Now().In(models.Zagreb).Year() {
-		return nil, "", fmt.Errorf("knjiga za %d. je arhivirana istekom godine i u nju se više ne upisuje", dan.In(models.Zagreb).Year())
+	if err := s.provjeriKnjigu(dan, "list nije spremljen"); err != nil {
+		return nil, "", err
 	}
 	// radno vrijeme se sprema kao SS:MM, i kad je upisano „7:00”
 	var sati [2]string
@@ -652,10 +652,11 @@ func (s *VodocuvarService) SpremiSPorukom(ctx context.Context, u *models.User, d
 // prošao, a nema ga, otvara se samo kad je obrazac otvoren na taj dan: tko
 // ga je otvorio prije ponoći, a spremio poslije nje, list jest otvorio na
 // njegov dan, pa se upisano ne gubi (Odluke (11. 10. 2026.)). Broj dobiva
-// kao svaki list kojemu je dan počeo.
+// kao svaki list kojemu je dan počeo. Preko Nove godine to ne vrijedi: novi
+// list za prošlu godinu ne otvara se (Odluke (23. 12. 2026.)).
 func (s *VodocuvarService) pripremiZaSpremanje(ctx context.Context, u *models.User, dan, otvoreno time.Time) (*models.VodocuvarskiList, error) {
 	l, err := s.Pripremi(ctx, u, dan)
-	if !errors.Is(err, ErrProsliDan) || otvoreno.IsZero() || !istiDan(otvoreno, dan) {
+	if !errors.Is(err, ErrProsliDan) || otvoreno.IsZero() || !istiDan(otvoreno, dan) || dan.In(models.Zagreb).Year() < s.tekucaGodina() {
 		return l, err
 	}
 	return s.noviList(ctx, u, terenskaDuznost(u), dan)
@@ -1084,9 +1085,6 @@ func (s *VodocuvarService) Knjiga(ctx context.Context, perms *models.UserPermiss
 	return listovi, nil
 }
 
-// Arhivirana javlja je li knjiga te godine zaključena
-func Arhivirana(godina int) bool { return godina < time.Now().In(models.Zagreb).Year() }
-
 // Kalendar vraća zadatke vodočuvara po danima u mjesecu, za kalendarski pregled
 func (s *VodocuvarService) Kalendar(ctx context.Context, perms *models.UserPermissions, vodocuvarID string, mjesec time.Time) (map[string][]models.Zadatak, error) {
 	vid, err := uuid.Parse(vodocuvarID)
@@ -1174,8 +1172,8 @@ func (s *VodocuvarService) listZaBiljesku(ctx context.Context, perms *models.Use
 	if !s.smijeRadnju(ctx, perms, probni, v, radnjaBiljeska) {
 		return nil, false, ErrUnauthorized
 	}
-	if Arhivirana(dan.In(models.Zagreb).Year()) {
-		return nil, false, fmt.Errorf("knjiga za %d. je arhivirana", dan.In(models.Zagreb).Year())
+	if err := s.provjeriKnjigu(dan, "bilješka nije upisana"); err != nil {
+		return nil, false, err
 	}
 	if err := provjeriDanLista(dan, s.sada()); err != nil {
 		return nil, false, err

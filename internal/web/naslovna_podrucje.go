@@ -484,7 +484,7 @@ func karticaZaRijesitiPodrucja(area int, sektor string, s stavkePodrucja, sad ti
 		k.Redovi = append(k.Redovi, redakListova(ovjera, fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dnevni list čeka ovjeru", "dnevna lista čekaju ovjeru", "dnevnih listova čeka ovjeru")), knjiga+"&ceka=1"))
 	}
 	if n := len(s.Nepredani); n > 0 {
-		k.Redovi = append(k.Redovi, redakListova(s.Nepredani, fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dnevni list nije predan", "dnevna lista nisu predana", "dnevnih listova nije predano")), knjiga))
+		k.Redovi = append(k.Redovi, redakListova(s.Nepredani, fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dnevni list nije predan", "dnevna lista nisu predana", "dnevnih listova nije predano")), knjigaNepredanih(knjiga, s.Nepredani, sad)))
 	}
 	k.Redovi = append(k.Redovi, redoviPrijava(s.Prijave, sektor, sad)...)
 	k.Redovi = append(k.Redovi, s.Stize...)

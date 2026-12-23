@@ -364,14 +364,15 @@ func TestVodocuvarskiDnevnikKrozRute(t *testing.T) {
 	if w := zovi(stranac, http.MethodGet, "/vodocuvar/knjiga.pdf?vodocuvar="+markic.ID.String(), nil); w.Code != http.StatusForbidden {
 		t.Errorf("tuđa knjiga bez prava: %d", w.Code)
 	}
-	// prošla godina je arhiva: u nju se ne upisuje; list koji ondje nema ni
+	// u prošlu godinu novi list ne ide: list kojeg ondje nema ni
 	// ne nastaje, jer se list za dan koji je prošao više ne otvara (Odluke
 	// (8. 10. 2026.), pitanje 6; dotad je poruka bila „arhivirana”)
 	lani := time.Date(godina-1, 6, 1, 0, 0, 0, 0, models.Zagreb).Format("2006-01-02")
 	if l := loc(zovi(markic, http.MethodPost, "/vodocuvar/spremi", url.Values{"datum": {lani}, "od": {"08:00"}, "do": {"16:00"}, "opis": {"x"}, "radnja": {"spremi"}})); !strings.Contains(l, "više se ne otvara") {
 		t.Errorf("upis u arhiviranu knjigu: %s", l)
 	}
-	if w := zovi(markic, http.MethodGet, "/vodocuvar?godina="+strconv.Itoa(godina-1), nil); !strings.Contains(w.Body.String(), "zaključena istekom godine") {
+	// pretprošla: knjiga prošle godine zaključuje se tek nakon 15. siječnja
+	if w := zovi(markic, http.MethodGet, "/vodocuvar?godina="+strconv.Itoa(godina-2), nil); !strings.Contains(w.Body.String(), "je zaključena: u nju se više ne upisuje") {
 		t.Error("arhivirana godina nema oznaku")
 	}
 

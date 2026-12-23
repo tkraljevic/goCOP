@@ -193,8 +193,8 @@ func TestAktZaProsliDanNaDanasnjiList(t *testing.T) {
 	}
 }
 
-// Akt koji vrijedi od dana u knjizi arhiviranoj istekom godine ne mijenja
-// list te knjige; kad za taj dan lista nema, akt ide na današnji list, kao
+// Akt koji vrijedi od dana u zaključenoj knjizi, a to je od 16. siječnja, ne
+// mijenja list te knjige; kad za taj dan lista nema, akt ide na današnji list, kao
 // za svaki prošli dan.
 func TestAktIzArhiviraneGodine(t *testing.T) {
 	o := novaOkolinaVodocuvara(t)
@@ -205,7 +205,7 @@ func TestAktIzArhiviraneGodine(t *testing.T) {
 	if err := o.repo.Save(ctx, stari); err != nil {
 		t.Fatal(err)
 	}
-	danas := vdDan(time.January, 2)
+	danas := vdDan(time.January, 16)
 	o.naDan(danas)
 	akt := &models.Akt{Sektor: "P", AreaID: 1, Broj: 1, Godina: silvestrovo.Year(), Vrijedi: silvestrovo.Add(20 * time.Hour), OvjerioID: "01900000-0000-7000-8000-0000000017a2", Ovjerio: "Ana Anić"}
 	if upozorenja := o.vs.UpisiIzAkta(ctx, akt, silvestrovo, "redovna obrana"); len(upozorenja) != 0 {
@@ -244,7 +244,7 @@ func TestPrijavaZaProsliDanNaDanasnjiList(t *testing.T) {
 	danas := time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, models.Zagreb)
 	jucer, prekjucer := danas.AddDate(0, 0, -1), danas.AddDate(0, 0, -2)
 	if prekjucer.Year() != danas.Year() {
-		t.Skip("prekjučer je u knjizi arhiviranoj istekom godine")
+		t.Skip("prekjučer je u prošloj godini, a prijava napisana sada za nju se ne objavljuje")
 	}
 	radio := &models.VodocuvarskiList{UserID: pero.ID.String(), Ime: "Pero Perić", Sektor: "P", AreaID: 1, Datum: prekjucer, Od: "07:00", Do: "15:00", Broj: 1, Opis: "obilazak nasipa"}
 	if err := o.repo.Save(ctx, radio); err != nil {
@@ -369,7 +369,7 @@ func TestPrijavaZaDanSPrenesenimListom(t *testing.T) {
 	danas := time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, models.Zagreb)
 	jucer := danas.AddDate(0, 0, -1)
 	if jucer.Year() != danas.Year() {
-		t.Skip("jučer je u knjizi arhiviranoj istekom godine")
+		t.Skip("jučer je u prošloj godini, a prijava napisana sada za nju se ne objavljuje")
 	}
 	prenesen := &models.VodocuvarskiList{UserID: pero.ID.String(), Ime: "Pero Perić", Sektor: "P", AreaID: 1, Datum: jucer,
 		Opis: "obilazak iz stare evidencije", Rekonstrukcija: true, Izvor: "probni-zapis-1"}

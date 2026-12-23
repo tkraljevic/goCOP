@@ -130,7 +130,12 @@ type VodocuvarPageData struct {
 	SamoMoj     bool           // vodočuvar bez tuđih knjiga: zaslon bez filtara
 	Danas       string
 	NajdaljeDan string // zadnji dan za koji se list priprema unaprijed (30 dana)
-	Arhivirana  bool   // odabrana godina je zaključena
+	// Knjiga odabrane godine, a na stranici lista godine lista: Arhivirana je
+	// zaključena, a UPredaji je knjiga prošle godine čiji se nepredani listovi
+	// još smiju predati do RokKnjige, npr. „15. siječnja 2027.”
+	Arhivirana bool
+	UPredaji   bool
+	RokKnjige  string
 	// Dvostruki su dani s više dnevnih listova istog vodočuvara, za
 	// rukovoditelja branjenog područja i administratora; Dvojnici su uz
 	// predan list brojevi drugih predanih listova istog dana
@@ -169,6 +174,12 @@ type VodocuvarPageData struct {
 	// Otvoreno je potpisani trenutak otvaranja obrasca za list koji još ne
 	// postoji (oznakeOtvaranja)
 	Otvoreno string
+}
+
+// stanjeKnjige upisuje je li knjiga godine zaključena i do kada se u nju
+// predaje
+func (d *VodocuvarPageData) stanjeKnjige(s *service.VodocuvarService, godina int) {
+	d.Arhivirana, d.UPredaji, d.RokKnjige = s.Arhivirana(godina), s.ProslaUPredaji(godina), service.RokKnjigeTekst(godina)
 }
 
 func (h *VodocuvarHandler) base(r *http.Request) (*models.User, *models.UserPermissions, VodocuvarPageData) {
@@ -224,7 +235,7 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	// godine idu do najstarijeg lista koji čvor ima, a ne do proizvoljne
 	// granice: prijenosom starije evidencije knjige sežu unatrag
 	d.Godine = godineKnjiga(time.Now(), h.najstarijaGodina(r.Context()))
-	d.Arhivirana = service.Arhivirana(d.Godina)
+	d.stanjeKnjige(s, d.Godina)
 	if d.VodiDnevnik {
 		d.Moji, _ = s.Moji(r.Context(), u, d.Godina)
 	}
@@ -439,6 +450,7 @@ func vrijemeLista(t time.Time) string {
 func (h *VodocuvarHandler) prikazi(w http.ResponseWriter, r *http.Request, d VodocuvarPageData, perms *models.UserPermissions, l *models.VodocuvarskiList, moj bool) {
 	s := h.svc()
 	d.List, d.Moj = l, moj
+	d.stanjeKnjige(s, l.Datum.In(models.Zagreb).Year())
 	if moj && l.ID == "" {
 		// list koji još ne postoji: obrazac nosi kad je otvoren, da se
 		// spremi na svoj dan i kad ga vodočuvar spremi poslije ponoći
