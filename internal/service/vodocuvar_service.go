@@ -652,11 +652,12 @@ func (s *VodocuvarService) SpremiSPorukom(ctx context.Context, u *models.User, d
 // prošao, a nema ga, otvara se samo kad je obrazac otvoren na taj dan: tko
 // ga je otvorio prije ponoći, a spremio poslije nje, list jest otvorio na
 // njegov dan, pa se upisano ne gubi (Odluke (11. 10. 2026.)). Broj dobiva
-// kao svaki list kojemu je dan počeo. Preko Nove godine to ne vrijedi: novi
-// list za prošlu godinu ne otvara se (Odluke (23. 12. 2026.)).
+// kao svaki list kojemu je dan počeo. Isto vrijedi i na Staru godinu: list je
+// otvoren u staroj godini, pa se sprema u njezinu knjigu dok ona nije
+// zaključena (Odluke (23. 12. 2026.)); poslije roka ga odbija provjeriKnjigu.
 func (s *VodocuvarService) pripremiZaSpremanje(ctx context.Context, u *models.User, dan, otvoreno time.Time) (*models.VodocuvarskiList, error) {
 	l, err := s.Pripremi(ctx, u, dan)
-	if !errors.Is(err, ErrProsliDan) || otvoreno.IsZero() || !istiDan(otvoreno, dan) || dan.In(models.Zagreb).Year() < s.tekucaGodina() {
+	if !errors.Is(err, ErrProsliDan) || otvoreno.IsZero() || !istiDan(otvoreno, dan) {
 		return l, err
 	}
 	return s.noviList(ctx, u, terenskaDuznost(u), dan)

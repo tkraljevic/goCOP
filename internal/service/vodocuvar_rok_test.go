@@ -148,16 +148,78 @@ func TestListIzProsincaPredajeSeDoRoka(t *testing.T) {
 	}
 }
 
+// Obrazac otvoren 31. prosinca, a prvi put spremljen u siječnju, list je
+// otvoren u staroj godini: do roka se sprema i predaje, s brojem i kanalom
+// stare godine. Otvoren tek 1. siječnja za 31. prosinca novi je list i ne
+// sprema se.
+func TestObrazacOtvorenNaStaruGodinu(t *testing.T) {
+	ctx := context.Background()
+	prijePonoci := time.Date(2026, time.December, 31, 23, 50, 0, 0, models.Zagreb)
+	poslijePonoci := time.Date(2027, time.January, 1, 0, 5, 0, 0, models.Zagreb)
+	rano := time.Date(2027, time.January, 1, 0, 20, 0, 0, models.Zagreb)
+	for _, c := range []struct {
+		ime           string
+		otvoren, sada time.Time
+		predaj        bool
+		greska        string // prazno kad se list sprema
+	}{
+		{"otvoren u 23:50, spremljen u 0:20", prijePonoci, rano, false, ""},
+		{"otvoren u 23:50, predan u 0:20", prijePonoci, rano, true, ""},
+		{"otvoren u 23:50, predan zadnji dan roka", prijePonoci, rokZadnjiDan, true, ""},
+		{"otvoren u 23:50, spremljen 16. siječnja", prijePonoci, rokProsao, false, "list nije spremljen: knjiga za 2026. zaključena je nakon 15. siječnja 2027. i u nju se više ne upisuje"},
+		{"otvoren 1. siječnja u 0:05", poslijePonoci, rano, false, "za 31.12.2026. nema dnevnog lista, a list za dan koji je prošao više se ne otvara"},
+	} {
+		t.Run(c.ime, func(t *testing.T) {
+			o := novaOkolinaVodocuvara(t)
+			u := vdVodocuvar()
+			// po jedan list u staroj i novoj knjizi: brojevi idu svaki svojom
+			for _, dan := range []time.Time{danKnjige2026(time.December, 30), rokNovaGodina} {
+				o.uTrenutku(dan)
+				if l, err := o.vs.Spremi(ctx, u, dan, vdUnos("obilazak nasipa"), false); err != nil || l.Broj != 1 {
+					t.Fatalf("list od %s: %+v %v", dan.Format("2. 1."), l, err)
+				}
+			}
+			o.uTrenutku(c.sada)
+			unos := vdUnos("obilazak nasipa do ponoći")
+			unos.Otvoreno = c.otvoren
+			l, err := o.vs.Spremi(ctx, u, silvestrovo26, unos, c.predaj)
+			if c.greska != "" {
+				vdGreska(t, err, c.greska)
+				if l := o.vdListIzBaze(t, u, silvestrovo26); l != nil {
+					t.Errorf("odbijen list je zapisan: %+v", l)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !c.predaj { // list sada postoji, pa se predaje i bez oznake otvaranja
+				if l.Predan() || l.Broj != 2 {
+					t.Errorf("spremljen list: broj %d, predan %v", l.Broj, l.Predan())
+				}
+				if _, err := o.vs.Spremi(ctx, u, silvestrovo26, vdUnos("obilazak nasipa do ponoći"), true); err != nil {
+					t.Fatalf("predaja: %v", err)
+				}
+			}
+			l = o.vdListIzBaze(t, u, silvestrovo26)
+			if l == nil || !istiDan(l.Datum, silvestrovo26) || !l.Predan() || l.Broj != 2 || l.Opis != "obilazak nasipa do ponoći" {
+				t.Fatalf("list za 31. prosinca: %+v", l)
+			}
+			if k := o.kanaliZapisa(t, repository.EntityVodocuvarski, l.ID); !slices.Equal(k, []string{"vodocuvarski/1/2026"}) {
+				t.Errorf("list u kanalima %v", k)
+			}
+		})
+	}
+}
+
 // Novi list za prošlu godinu ne otvara se ni dok rok traje: ni vodočuvar, ni
-// obrazac otvoren prije ponoći, ni upis rukovoditeljice, ni akt.
+// upis rukovoditeljice, ni akt.
 func TestNoviListZaProsluGodinuSeNeOtvara(t *testing.T) {
 	o := novaOkolinaVodocuvara(t)
 	ctx := context.Background()
 	pero := o.vdVodocuvarSDuznosti(t)
 	ana, perms := vdOsoba("Ana Anić", models.RoleAreaLeader, 1)
 	akt := &models.Akt{Sektor: "P", AreaID: 1, Broj: 1, Godina: 2026, Vrijedi: silvestrovo26.Add(20 * time.Hour), OvjerioID: ana.ID.String(), Ovjerio: "Ana Anić"}
-	prijePonoci := vdUnos("obilazak nasipa")
-	prijePonoci.Otvoreno = rokPredPonoc
 	for _, sad := range []time.Time{rokNovaGodina, rokZadnjiDan, rokProsao} {
 		o.uTrenutku(sad)
 		if _, err := o.vs.Pripremi(ctx, pero, silvestrovo26); !errors.Is(err, ErrProsliDan) {
@@ -165,9 +227,6 @@ func TestNoviListZaProsluGodinuSeNeOtvara(t *testing.T) {
 		}
 		if _, err := o.vs.Spremi(ctx, pero, silvestrovo26, vdUnos("obilazak nasipa"), false); !errors.Is(err, ErrProsliDan) {
 			t.Errorf("%s: spremanje novog lista: %v", sad, err)
-		}
-		if _, err := o.vs.Spremi(ctx, pero, silvestrovo26, prijePonoci, false); !errors.Is(err, ErrProsliDan) {
-			t.Errorf("%s: obrazac otvoren prije ponoći: %v", sad, err)
 		}
 		if _, err := o.vs.Upisi(ctx, perms, ana, pero.ID.String(), silvestrovo26, "nalaz obilaska"); err == nil {
 			t.Errorf("%s: upis rukovoditeljice otvorio je list", sad)

@@ -91,6 +91,29 @@ func TestStranicaListaIzProsleGodine(t *testing.T) {
 	ocekuj(t, "predan list", o.stranica(t, o.vodocuvar, putanja), []string{"List je predan i više se ne mijenja."}, []string{rokNaListu, prosaoRok})
 }
 
+// Kroz rute: obrazac otvoren na Staru godinu prije ponoći sprema se u
+// siječnju, a list kaže do kada se predaje. Poslije roka se odbija.
+func TestObrazacOtvorenNaStaruGodinuKrozRute(t *testing.T) {
+	o := novaOkolinaDnevnika(t)
+	forma := url.Values{"datum": {"2024-12-31"}, "od": {"07:30"}, "do": {"15:30"}, "opis": {"obilazak nasipa do ponoći"},
+		"otvoreno": {o.vodH.otvaranje.oznaka(o.vodocuvar.ID.String(), silvestrovo24, silvestrovo24.Add(23*time.Hour+50*time.Minute))}}
+	spremi := func(sada time.Time) string {
+		o.vod.SetSat(func() time.Time { return sada })
+		return mustUnescape(o.zovi(t, o.vodocuvar, http.MethodPost, "/vodocuvar/spremi", forma).Header().Get("Location"))
+	}
+	if kamo := spremi(poslijeRoka); !strings.Contains(kamo, "list nije spremljen: knjiga za 2024. zaključena je nakon 15. siječnja 2025.") {
+		t.Errorf("16. siječnja: %s", kamo)
+	}
+	if kamo := spremi(silvestrovo24.Add(24*time.Hour + 20*time.Minute)); !strings.Contains(kamo, "List je spremljen") {
+		t.Fatalf("1. siječnja u 0:20: %s", kamo)
+	}
+	l, err := o.repo.ZaDan(t.Context(), o.vodocuvar.ID.String(), silvestrovo24)
+	if err != nil || l == nil || l.Opis != "obilazak nasipa do ponoći" || l.Broj != 1 {
+		t.Fatalf("list za 31. prosinca: %+v %v", l, err)
+	}
+	ocekuj(t, "spremljen list", o.stranica(t, o.vodocuvar, "/vodocuvar/"+l.ID), []string{rokNaListu, gumbPredaj}, []string{prosaoRok})
+}
+
 func TestPopisKnjigeProsleGodine(t *testing.T) {
 	o := novaOkolinaDnevnika(t)
 	o.nacrtLista(t, silvestrovo24)
