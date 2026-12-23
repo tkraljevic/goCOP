@@ -171,7 +171,7 @@ func TestObrisanoOstajeUzGresku(t *testing.T) {
 	ulozi(t, u, 25)
 	upisani := popisPrograma(t, koren)
 	do := zg(2026, 11, 20, 4)
-	drugi := arhiva.KvarPrograma{Letva: "druga", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: do, Do: &do, Razlog: arhiva.RazlogObrisano}
+	drugi := arhiva.KvarPrograma{Letva: "bez-mape", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: do, Do: &do, Razlog: arhiva.RazlogObrisano}
 	stari := append(slices.Clone(upisani), drugi,
 		arhiva.KvarPrograma{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: do, Do: &do, Razlog: arhiva.RazlogSkok},
 		arhiva.KvarPrograma{Letva: "proba", Izvor: "letva-hv", Velicina: "vodostaj", Od: do, Do: &do, Razlog: arhiva.RazlogObrisano})
@@ -222,4 +222,110 @@ func razdobljaPopisa(t *testing.T, koren string) []string {
 		out = append(out, k.Velicina+" "+k.Od.In(models.Zagreb).Format("15:04")+"–"+k.Do.In(models.Zagreb).Format("15:04"))
 	}
 	return out
+}
+
+// sPovijesti: letva „proba” s uloženim danom. Dva sata su obrisana kao
+// kriva: 4 h ostaje obrisan, a 5 h je obrisalo drugo računalo i ovo ga je
+// ponovno preuzelo. U popisu je samo 4 h.
+func sPovijesti(t *testing.T) (*Ulagac, string, *repository.ReadingRepository) {
+	t.Helper()
+	u, koren, repo := letvaIzPreuzimanja(t)
+	ulozi(t, u, 25)
+	drugo := repository.NewReadingRepository(u.Baza, ledger.New(u.Baza, "drugo"))
+	for h, r := range map[int]*repository.ReadingRepository{4: repo, 5: drugo} {
+		if err := r.Delete(context.Background(), preuzeto(h, 300).ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	preuzmi(t, repo, preuzeto(5, 300))
+	ulozi(t, u, 28)
+	if p := razdobljaPopisa(t, koren); !slices.Equal(p, samoCetiriSata) {
+		t.Fatalf("popis prije: %v", p)
+	}
+	return u, koren, repo
+}
+
+var samoCetiriSata = []string{"protok 04:00–04:00", "vodostaj 04:00–04:00"}
+
+// Brisanje javnih očitanja starijih od roka ne čita se kao da su očitanja
+// obrisana: iz arhive ne izlazi ništa novo, ni sat za koji je u knjizi ostao
+// samo trag brisanja s drugog računala. Sat koji je prije toga bio obrisan
+// kao kriv ostaje izdvojen.
+func TestBrisanjeStarihNijeObrisano(t *testing.T) {
+	ctx := context.Background()
+	prazan, _ := cvor(t)
+	t.Cleanup(func() { // razdoblja zaborava drže se u memoriji paketa
+		if err := repository.UcitajZaboravljeno(ctx, prazan.Baza); err != nil {
+			t.Error(err)
+		}
+	})
+	u, koren, repo := sPovijesti(t)
+	put := filepath.Join(t.TempDir(), "vodostaji.db")
+	if _, err := arhiva.Izgradi(koren, put, "proba", nil); err != nil {
+		t.Fatal(err)
+	}
+	arh, err := repository.OpenArhiva(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer arh.Close()
+	repo.PostaviJavnaIzArhive(func() *repository.ArhivaRepository { return arh }, IzvoriUzivo)
+	if iz, err := repo.ZaboraviJavna(ctx, zg(2026, 11, 25, 0)); err != nil || iz.Obrisano != 23 {
+		t.Fatalf("brisanje starih: %+v %v", iz, err)
+	}
+	var tragova int
+	if err := u.Baza.QueryRow(`SELECT count(*) FROM record_versions WHERE entity_id = ? AND archived = 1`, preuzeto(5, 300).ID.String()).Scan(&tragova); err != nil || tragova != 1 {
+		t.Fatalf("proba ne pokazuje trag drugog računala: %d %v", tragova, err)
+	}
+	for _, d := range []int{29, 30} {
+		ulozi(t, u, d)
+		if p := razdobljaPopisa(t, koren); !slices.Equal(p, samoCetiriSata) {
+			t.Errorf("%d. 11.: popis %v, želim %v", d, p, samoCetiriSata)
+		}
+	}
+	ostaju, _ := bezSati(4)
+	if v := vrijednostiArhive(t, koren, "proba"); !slices.Equal(v["spoj"], ostaju) {
+		t.Errorf("spoj %v\nželim %v", v["spoj"], ostaju)
+	}
+}
+
+// Brisanje letve iz registra i brisanje kanala koji se više ne prati ne
+// izdvajaju iz arhive ništa novo, a sat koji je bio obrisan kao kriv ostaje
+// izdvojen.
+func TestBrisanjeLetveIKanalaNijeObrisano(t *testing.T) {
+	ctx := context.Background()
+	u, koren, _ := sPovijesti(t)
+	izmijeni(t, u, `DELETE FROM readings WHERE station_id = 'st-proba'`)
+	izmijeni(t, u, `DELETE FROM stations WHERE id = 'st-proba'`)
+	if _, err := u.Ulozi(zg(2026, 11, 29, 1), true, false); err != nil {
+		t.Fatal(err)
+	}
+	if p := razdobljaPopisa(t, koren); !slices.Equal(p, samoCetiriSata) {
+		t.Errorf("letva obrisana: popis %v, želim %v", p, samoCetiriSata)
+	}
+
+	u, koren = cvor(t)
+	drugo := repository.NewReadingRepository(u.Baza, ledger.New(u.Baza, "drugo"))
+	preuzmi(t, drugo, preuzeto(4, 300), preuzeto(5, 300))
+	ulozi(t, u, 25)
+	const kanal = "ocitanja/99/2026"
+	izmijeni(t, u, `UPDATE record_versions SET channel = ? WHERE entity = 'readings'`, kanal)
+	tx, err := u.Baza.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if n, _, err := ledger.New(u.Baza, "proba").PurgeChannel(ctx, tx, kanal, true); err != nil || n != 2 {
+		t.Fatalf("brisanje kanala %q: %d %v", kanal, n, err)
+	}
+	if _, err := tx.Exec(`DELETE FROM readings`); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	ulozi(t, u, 28)
+	if p := razdobljaPopisa(t, koren); len(p) > 0 {
+		t.Errorf("kanal obrisan: popis %v", p)
+	}
 }

@@ -42,15 +42,14 @@ func (m maknuta) dodaj(letva, podrijetlo, velicina string, kad time.Time) {
 // više nema. Pišu se iznova svaki put, bez obzira na starost i na to je li
 // letva noćas uložena: kad izvor istu vrijednost ponovno da, ili je operater
 // potvrdi, redak nestane i sat se vrati u arhivu. Očitanje koje je baza samo
-// zaboravila, jer ga arhiva drži, nema trag brisanja i ostaje u arhivi. Kad
-// se baza ne da pročitati, ostaju svi stari retci, a kad se stablo letve ne
+// zaboravila, jer ga arhiva drži, ostaje u arhivi (zaboravljeno). Kad se baza ne da pročitati, ostaju svi stari retci, a kad se stablo letve ne
 // da pročitati, njezini; greška se javi.
 func (u *Ulagac) retciObrisanih(stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
-	m, err := u.maknuta()
-	if err != nil {
+	m, errM := u.maknuta(stari)
+	out, err := u.obrisaniBezLetve(stari)
+	if err := errors.Join(errM, err); err != nil {
 		return stariObrisani(stari, ""), fmt.Errorf("obrisana očitanja: %w", err)
 	}
-	var out []arhiva.KvarPrograma
 	var greske error
 	for _, letva := range slices.Sorted(maps.Keys(m)) {
 		retci, err := u.retciObrisanihLetve(m[letva])
@@ -61,6 +60,20 @@ func (u *Ulagac) retciObrisanih(stari []arhiva.KvarPrograma) ([]arhiva.KvarProgr
 		out = append(out, retci...)
 	}
 	return out, greske
+}
+
+// obrisaniBezLetve su upisani retci letvi kojih u registru više nema: letva
+// je obrisana zajedno s očitanjima, pa se iz baze o njima više ništa ne zna, a
+// u arhivi je ostala.
+func (u *Ulagac) obrisaniBezLetve(stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
+	registar := map[string]bool{}
+	err := zaRetke(u.Baza, `SELECT code FROM stations`, nil, func(r *sql.Rows) error {
+		var letva string
+		err := r.Scan(&letva)
+		registar[letva] = true
+		return err
+	})
+	return slices.DeleteFunc(stariObrisani(stari, ""), func(k arhiva.KvarPrograma) bool { return registar[k.Letva] }), err
 }
 
 // stariObrisani su upisani retci obrisanih očitanja živih izvora letve;
@@ -91,10 +104,36 @@ func (u *Ulagac) retciObrisanihLetve(nizovi map[niz]map[int64]bool) ([]arhiva.Kv
 }
 
 // maknuta su očitanja živih izvora obrisana iz baze i ona koja su u bazi, a
-// više nemaju vrijednost ili nisu pouzdana.
-func (u *Ulagac) maknuta() (maknuta, error) {
+// više nemaju vrijednost ili nisu pouzdana. stari su dosadašnji retci popisa.
+func (u *Ulagac) maknuta(stari []arhiva.KvarPrograma) (maknuta, error) {
 	m := maknuta{}
-	return m, errors.Join(u.dodajObrisana(m), u.dodajIspraznjena(m))
+	return m, errors.Join(u.dodajObrisana(m, stari), u.dodajIspraznjena(m))
+}
+
+// zaboravljeno su razdoblja u kojima je baza obrisala stara javna očitanja,
+// jer ih arhiva drži, po letvi i podrijetlu.
+type zaboravljeno map[[2]string]models.RazdobljaKvara
+
+// zaboravljeno čita razdoblja zaborava ovog računala; kraj ne ulazi.
+func (u *Ulagac) zaboravljeno() (zaboravljeno, error) {
+	out := zaboravljeno{}
+	err := zaRetke(u.Baza, `SELECT s.code, z.origin, z.od, z.do_ FROM zaboravljena_javna z JOIN stations s ON s.id = z.station_id`, nil,
+		func(r *sql.Rows) error {
+			var k [2]string
+			var od, do time.Time
+			err := r.Scan(&k[0], &k[1], &od, &do)
+			out[k] = append(out[k], models.RazdobljeKvara{Od: od, Do: do.Add(-time.Nanosecond)})
+			return err
+		})
+	return out, err
+}
+
+// imaRedak javlja je li sat niza već u popisu kao obrisan.
+func imaRedak(stari []arhiva.KvarPrograma, n niz, kad time.Time) bool {
+	return slices.ContainsFunc(stari, func(k arhiva.KvarPrograma) bool {
+		return k.Razlog == arhiva.RazlogObrisano && n == niz{k.Letva, k.Izvor, k.Velicina} &&
+			!kad.Before(k.Od) && k.Do != nil && !kad.After(*k.Do)
+	})
 }
 
 // upitObrisanih su preuzeta očitanja kojima je zadnji trag u knjizi
@@ -107,7 +146,16 @@ var upitObrisanih = `SELECT s.code, json_extract(v.payload, '$.origin'), json_ex
 		AND NOT EXISTS (SELECT 1 FROM readings r WHERE r.id = v.entity_id)`
 
 // dodajObrisana doda očitanja obrisana iz baze: bez vodostaja i bez protoka.
-func (u *Ulagac) dodajObrisana(m maknuta) error {
+// Brisanje starih javnih očitanja iz knjige makne njihove verzije, ali uvijek
+// ostavi zadnju verziju svakog računala. Kad je to brisanje jednog računala,
+// a očitanje je poslije njega ponovno preuzelo drugo, dobro bi očitanje
+// izgledalo kao obrisano. Zato u zaboravljenom razdoblju ostaje obrisano samo
+// ono što je u popisu već bilo.
+func (u *Ulagac) dodajObrisana(m maknuta, stari []arhiva.KvarPrograma) error {
+	zaborav, err := u.zaboravljeno()
+	if err != nil {
+		return err
+	}
 	return zaRetke(u.Baza, upitObrisanih, append([]any{models.ReadingSourceImport}, podrijetla()...), func(r *sql.Rows) error {
 		var letva, podrijetlo, kad string
 		if err := r.Scan(&letva, &podrijetlo, &kad); err != nil {
@@ -117,8 +165,12 @@ func (u *Ulagac) dodajObrisana(m maknuta) error {
 		if err != nil {
 			return err
 		}
-		m.dodaj(letva, podrijetlo, "vodostaj", t)
-		m.dodaj(letva, podrijetlo, "protok", t)
+		_, zaboravljeno := zaborav[[2]string{letva, podrijetlo}].Pocetak(t)
+		for _, velicina := range []string{"vodostaj", "protok"} {
+			if !zaboravljeno || imaRedak(stari, niz{letva, IzvoriUzivo[podrijetlo], velicina}, t) {
+				m.dodaj(letva, podrijetlo, velicina, t)
+			}
+		}
 		return nil
 	})
 }
