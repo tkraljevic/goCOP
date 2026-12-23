@@ -63,7 +63,50 @@ func sazmiOsimPrava(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, older
 // obična verzija za to nema potpisanu potvrdu. Bez cijele povijesti račun
 // bi pri sljedećem pokretanju ostao bez prava i nestao s popisa.
 func sOdlukomOPravima(ctx context.Context, tx *sql.Tx) ([]string, error) {
-	return idsOf(ctx, tx, `SELECT DISTINCT entity_id FROM prava_na_potvrdi WHERE stanje IN (?, ?)`, PravaCeka, PravaOdbijeno)
+	out, err := idsOf(ctx, tx, `SELECT DISTINCT entity_id FROM prava_na_potvrdi WHERE stanje IN (?, ?)`, PravaCeka, PravaOdbijeno)
+	if err != nil {
+		return nil, err
+	}
+	vlastiti, err := sVlastitomIzmjenom(ctx, tx)
+	for _, z := range vlastiti {
+		ceka := false
+		if err == nil {
+			ceka, err = drugdjeBezOdluke(ctx, tx, z[0], z[1])
+		}
+		if ceka {
+			out = append(out, z[1])
+		}
+	}
+	return out, err
+}
+
+// sVlastitomIzmjenom su računi i dužnosti izmijenjeni na ovom računalu dok
+// nije držalo ključ mreže. Takva izmjena ovdje vrijedi odmah i ne stoji na
+// popisu onih koje čekaju.
+func sVlastitomIzmjenom(ctx context.Context, tx *sql.Tx) ([][2]string, error) {
+	var out [][2]string
+	err := citajRedove(ctx, tx, `SELECT DISTINCT v.entity, v.entity_id FROM prava_vlastite p
+		JOIN record_versions v ON v.version_id = p.version_id WHERE p.kljucem = 0 AND v.entity IN (?, ?)`,
+		[]any{EntityUsers, EntityDuties}, func(rows *sql.Rows) error {
+			var z [2]string
+			err := rows.Scan(&z[0], &z[1])
+			out = append(out, z)
+			return err
+		})
+	return out, err
+}
+
+// drugdjeBezOdluke javlja da neka izmjena zapisa na drugim računalima čeka
+// odluku. Kad je administrator odbije, i ovo se računalo vraća na raniju
+// verziju, pa je sažimanje ne smije obrisati.
+func drugdjeBezOdluke(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, error) {
+	s, err := stanjeDrugdje(ctx, tx, ogradePrava[entitet], entitet, id)
+	for _, i := range s.verzije {
+		if i.stanje == PravaCeka {
+			return true, err
+		}
+	}
+	return false, err
 }
 
 // UpisiSlozeneListove upisuje kao novu verziju svaki dnevni list vodočuvara
