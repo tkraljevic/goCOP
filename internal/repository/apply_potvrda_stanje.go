@@ -12,7 +12,8 @@ package repository
 //   - verzija napisana na ovom računalu (prava_vlastite) ovdje vrijedi kao
 //     potvrđena, dok o njoj nije potpisano drukčije;
 //   - odbijena verzija ne mijenja ništa, a ni verzija s istim pravima između
-//     istih dviju potvrda (odbijanje je preneseno);
+//     istih dviju potvrda (odbijanje je preneseno), i kad je napisana na
+//     ovom računalu;
 //   - verzija koja prema pravima koja vrijede ne mijenja prava vrijedi, ali
 //     ne zamjenjuje promjenu koja prije nje čeka;
 //   - ostale čekaju.
@@ -97,8 +98,8 @@ type izracun struct {
 	id        string
 	odluke    odlukeZapisa
 	vlastite  map[string]bool
-	tocke     []string                                 // oznake verzija koje postavljaju prava, redom
-	odbijenja map[int]map[string]razmjena.PotvrdaPrava // po razdoblju između točaka: prava → odbijanje
+	potvrde   []string                                 // oznake potvrđenih verzija, redom; iste na svakom računalu
+	odbijenja map[int]map[string]razmjena.PotvrdaPrava // po razdoblju između potvrda: prava → odbijanje
 }
 
 // izracunajStanje računa stanje zapisa iz njegovih verzija (redom, samo one
@@ -147,42 +148,34 @@ func (z *izracun) dogadjaji(verzije []ledger.Version) []dogadjaj {
 	return out
 }
 
-// pripremi skuplja točke (potvrde i vlastite verzije koje nisu odbijene) i
-// odbijanja po razdobljima između točaka
+// pripremi skuplja potvrde koje vrijede i odbijanja po razdobljima između
+// njih. Vlastite verzije razdoblja ne dijele: drugo računalo za njih ne zna,
+// a odbijanje mora svugdje pokriti iste verzije.
 func (z *izracun) pripremi(verzije []ledger.Version) {
 	ima := make(map[string]ledger.Version, len(verzije))
 	for _, v := range verzije {
 		ima[v.VersionID] = v
-		if z.tocka(v) {
-			z.tocke = append(z.tocke, v.VersionID)
+		if p, tocna := z.odluke.tocna(v); tocna && p.Odluka == razmjena.OdlukaPotvrdeno {
+			z.potvrde = append(z.potvrde, v.VersionID)
 		}
 	}
-	z.tockeBezVerzije(ima)
+	z.potvrdeBezVerzije(ima)
 	z.odbijenjaPoRazdobljima(ima)
 }
 
-// tocka: verzija postavlja prava (potvrđena, ili vlastita bez odluke)
-func (z *izracun) tocka(v ledger.Version) bool {
-	p, tocna := z.odluke.tocna(v)
-	if tocna {
-		return p.Odluka == razmjena.OdlukaPotvrdeno
-	}
-	return z.vlastite[v.VersionID]
-}
-
-// tockeBezVerzije dodaje potvrde verzija kojih u knjizi nema, osim onih o
-// kojima postoji i odbijanje, i slaže točke redom
-func (z *izracun) tockeBezVerzije(ima map[string]ledger.Version) {
+// potvrdeBezVerzije dodaje potvrde verzija kojih u knjizi nema, osim onih o
+// kojima postoji i odbijanje, i slaže potvrde redom
+func (z *izracun) potvrdeBezVerzije(ima map[string]ledger.Version) {
 	for id := range z.odluke.potvrde {
 		if _, u := ima[id]; !u && !z.odluke.odbijena(id) {
-			z.tocke = append(z.tocke, id)
+			z.potvrde = append(z.potvrde, id)
 		}
 	}
-	sort.Strings(z.tocke)
+	sort.Strings(z.potvrde)
 }
 
 // odbijenjaPoRazdobljima bilježi odbijena prava po razdobljima između
-// točaka; odluka o drugom sadržaju iste verzije ne vrijedi
+// potvrda; odluka o drugom sadržaju iste verzije ne vrijedi
 func (z *izracun) odbijenjaPoRazdobljima(ima map[string]ledger.Version) {
 	z.odbijenja = map[int]map[string]razmjena.PotvrdaPrava{}
 	for id, p := range z.odluke.odbijanja {
@@ -201,9 +194,22 @@ func (z *izracun) odbij(versionID string, p razmjena.PotvrdaPrava) {
 	z.odbijenja[r][p.Prava] = p
 }
 
-// razdoblje je broj točaka do verzije versionID, s njom
+// razdoblje je broj potvrda do verzije versionID, s njom
 func (z *izracun) razdoblje(versionID string) int {
-	return sort.Search(len(z.tocke), func(i int) bool { return z.tocke[i] > versionID })
+	return sort.Search(len(z.potvrde), func(i int) bool { return z.potvrde[i] > versionID })
+}
+
+// preneseno je odbijanje istih prava iz razdoblja verzije versionID
+func (z *izracun) preneseno(versionID, prava string) (razmjena.PotvrdaPrava, bool) {
+	p, ima := z.odbijenja[z.razdoblje(versionID)][prava]
+	return p, ima
+}
+
+// postavlja: verzija s pravima prava napisana je na ovom računalu, a ta prava
+// nisu odbijena, pa ovdje vrijedi kao potvrđena
+func (z *izracun) postavlja(versionID, prava string) bool {
+	_, odbijena := z.preneseno(versionID, prava)
+	return z.vlastite[versionID] && !odbijena
 }
 
 // korak odlučuje o jednoj verziji i mijenja stanje
@@ -230,7 +236,7 @@ func (s *stanjePrava) zadnjaZiva(v ledger.Version, citljivo bool) {
 // ništa ne mijenja, pa se pravila ni ne gledaju (npr. prijava, koja piše
 // verziju računa jednom na dan).
 func (z *izracun) odluciVerziju(ctx context.Context, tx *sql.Tx, s *stanjePrava, v ledger.Version, prava string, citljivo, tocna bool) (ishodVerzije, error) {
-	if !tocna && citljivo && prava == s.prava && !z.vlastite[v.VersionID] {
+	if !tocna && citljivo && prava == s.prava && !z.postavlja(v.VersionID, prava) {
 		return ishodVerzije{v: v}, nil
 	}
 	p, err := z.o.promjenaOd(ctx, tx, z.id, s.prava, v)
@@ -241,15 +247,15 @@ func (z *izracun) odluciVerziju(ctx context.Context, tx *sql.Tx, s *stanjePrava,
 }
 
 // razvrstaj je ishod verzije koja možda mijenja prava (p); vlastita
-// postavlja prava, a ona bez promjene ih preuzima
+// postavlja prava (postavlja), a ona bez promjene ih preuzima
 func (z *izracun) razvrstaj(s *stanjePrava, v ledger.Version, prava string, citljivo bool, p promjenaPrava) ishodVerzije {
 	i := ishodVerzije{v: v, promjena: p}
 	odluka, tocna := z.odluke.tocna(v)
-	odbijena, prenesena := z.odbijenja[z.razdoblje(v.VersionID)][prava]
+	odbijena, prenesena := z.preneseno(v.VersionID, prava)
 	switch {
 	case tocna:
 		i.stanje, i.odluka = odluka.Odluka, &odluka
-	case z.vlastite[v.VersionID]:
+	case z.postavlja(v.VersionID, prava):
 		s.postavi(v.VersionID, prava)
 	case prenesena:
 		i.stanje, i.odluka, i.preneseno = PravaOdbijeno, &odbijena, true
