@@ -322,7 +322,7 @@ func opisOdluke(ctx context.Context, tx *sql.Tx, p razmjena.PotvrdaPrava) string
 func verzijeZapisaTx(ctx context.Context, tx *sql.Tx, entitet, id string) ([]ledger.Version, error) {
 	var out []ledger.Version
 	err := citajRedove(ctx, tx, `SELECT version_id, node_id, supersedes, archived, payload, created_at, schema_version, channel
-		FROM record_versions WHERE entity = ? AND entity_id = ? ORDER BY version_id`, []any{entitet, id}, func(rows *sql.Rows) error {
+		FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id`, []any{entitet, id}, func(rows *sql.Rows) error {
 		v := ledger.Version{Entity: entitet, EntityID: id}
 		var sadrzaj string
 		err := rows.Scan(&v.VersionID, &v.NodeID, &v.Supersedes, &v.Archived, &sadrzaj, &v.CreatedAt, &v.SchemaVersion, &v.Channel)

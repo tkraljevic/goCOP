@@ -112,8 +112,8 @@ const listoviKanala = `SELECT id FROM vodocuvarski_listovi WHERE area_id = @podr
 // to list dana zatvaranja, koji može biti u drugoj godini. Kanal zadatka
 // računa se iz dana za koji je planiran (zadatakChannel), pa se ovdje
 // čita iz knjige, kao za odbačena očitanja.
-const zadaciKanala = `SELECT z.entity_id FROM record_versions z WHERE z.channel = @kanal AND z.entity = 'vodocuvarski_zadaci'
-	AND z.version_id = (SELECT MAX(m.version_id) FROM record_versions m WHERE m.entity = z.entity AND m.entity_id = z.entity_id)`
+var zadaciKanala = `SELECT z.entity_id FROM record_versions z WHERE z.channel = @kanal AND z.entity = 'vodocuvarski_zadaci'
+	AND z.version_id = (SELECT MAX(m.version_id) FROM record_versions m WHERE m.entity = z.entity AND m.entity_id = z.entity_id AND ` + ledger.UvjetVremena("m.created_at") + `)`
 
 func koraciVodocuvara() []peers.KorakBrisanja {
 	return []peers.KorakBrisanja{

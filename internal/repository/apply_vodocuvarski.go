@@ -8,6 +8,7 @@ import (
 	"sort"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -97,10 +98,11 @@ func upisiSlozeni(ctx context.Context, tx *sql.Tx, id string, l *models.Vodocuva
 }
 
 // verzijeListaTx čita sve verzije lista iz knjige, od najstarije, bez žive
-// verzije koja u sadržaju nosi list druge oznake (listPodOznakom)
+// verzije koja u sadržaju nosi list druge oznake (listPodOznakom) ili
+// vrijeme koje baza ne zna pročitati (vremenaIspravna)
 func verzijeListaTx(ctx context.Context, tx *sql.Tx, id string) ([]verzijaLista, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT archived, payload, node_id, version_id FROM record_versions
-		WHERE entity = ? AND entity_id = ? ORDER BY version_id`, EntityVodocuvarski, id)
+		WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id`, EntityVodocuvarski, id)
 	if err != nil {
 		return nil, err
 	}
@@ -117,10 +119,9 @@ func verzijeListaTx(ctx context.Context, tx *sql.Tx, id string) ([]verzijaLista,
 		if err := json.Unmarshal([]byte(payload), &v.list); err != nil {
 			return nil, fmt.Errorf("verzija lista %s: %w", id, err)
 		}
-		if v.arhivirana || listPodOznakom(id, v.list) {
+		s := sadrzajZapisa{oznaka: v.list.ID, vremena: vremenaIspravna(&v.list)}
+		if v.arhivirana || ulaziUSlaganje(verzijaZaDnevnik(EntityVodocuvarski, id, v.cvor, v.verzija), s, listPodOznakom(id, v.list)) {
 			out = append(out, v)
-		} else {
-			zabiljeziDruguOznaku(verzijaZaDnevnik(EntityVodocuvarski, id, v.cvor, v.verzija), v.list.ID)
 		}
 	}
 	return out, rows.Err()

@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -115,7 +116,7 @@ func upisiDvojnike(ctx context.Context, tx *sql.Tx, id string, s slozeniListovi)
 // osobe i dana, pa se u njegov zapis ne upisuje) ravna se po njima.
 func upisiDvojnika(ctx context.Context, tx *sql.Tx, y string, d *models.VodocuvarskiList) error {
 	var vlastitih int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM record_versions WHERE entity = ? AND entity_id = ?`, EntityVodocuvarski, y).Scan(&vlastitih); err != nil || vlastitih > 0 {
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at"), EntityVodocuvarski, y).Scan(&vlastitih); err != nil || vlastitih > 0 {
 		return err
 	}
 	return upisiSlozeni(ctx, tx, y, d)

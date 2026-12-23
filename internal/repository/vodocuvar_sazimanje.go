@@ -25,14 +25,19 @@ import (
 // vodočuvara složene iz povijesti upiše kao nove verzije; uz to čuva i
 // verzije koje traže pravilaSazimanja (ovjere akta). Zapis lista koji
 // drži dva potpisa (isti list predan na dva čvora) ne sažima se: oba
-// predana lista su potpisani dokumenti. Kad upis ne uspije, knjiga se ne
-// sažima.
+// predana lista su potpisani dokumenti. Ne sažima se ni zapis kojem bi
+// neispravna verzija istisnula ispravnu (zapisiSNeispravnima). Kad upis ne
+// uspije, knjiga se ne sažima.
 func SazmiKnjigu(ctx context.Context, db *sql.DB, rec *ledger.Recorder, olderThan time.Time) (int64, error) {
 	_, cuvaj, err := NewVodocuvarRepository(db, rec).pripremiSazimanje(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("dnevni listovi vodočuvara prije sažimanja: %w", err)
 	}
-	return rec.CompactOsim(ctx, olderThan, cuvaj, pravilaSazimanja...)
+	neispravni, err := zapisiSNeispravnima(ctx, db)
+	if err != nil {
+		return 0, fmt.Errorf("neispravne verzije prije sažimanja: %w", err)
+	}
+	return rec.CompactOsim(ctx, olderThan, append(cuvaj, neispravni...), pravilaSazimanja...)
 }
 
 // UpisiSlozeneListove upisuje kao novu verziju svaki dnevni list vodočuvara

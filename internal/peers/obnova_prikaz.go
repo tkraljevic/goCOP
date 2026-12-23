@@ -8,6 +8,8 @@ package peers
 import (
 	"context"
 	"time"
+
+	"gocop/internal/ledger"
 )
 
 // danaObnovljeneOvlasti je koliko dana pločica javlja obnovljenu ovlast
@@ -169,6 +171,6 @@ func (s *Service) javljaOvlast(o Primatelj, od time.Time, kljucMreze bool) bool 
 // verzije, tj. je li obnovljena
 func (s *Service) imaRanijuOvlast(ctx context.Context, id string) bool {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM record_versions WHERE entity = ? AND entity_id = ? AND archived = 0`, EntityOvlasti, id).Scan(&n)
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM record_versions WHERE entity = ? AND entity_id = ? AND archived = 0 AND `+ledger.UvjetVremena("created_at"), EntityOvlasti, id).Scan(&n)
 	return err == nil && n > 1
 }

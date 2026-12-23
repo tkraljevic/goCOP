@@ -198,7 +198,7 @@ func zapisLista(ctx context.Context, q rowQuerier, entitet string, l *models.Vod
 // knjizi; kad se to ne može pročitati, javlja da nema
 func imaVlastitiZapis(ctx context.Context, q rowQuerier, entitet, id string) bool {
 	var vlastitih int
-	err := q.QueryRowContext(ctx, `SELECT count(*) FROM record_versions WHERE entity = ? AND entity_id = ?`, entitet, id).Scan(&vlastitih)
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at"), entitet, id).Scan(&vlastitih)
 	return err == nil && vlastitih > 0
 }
 

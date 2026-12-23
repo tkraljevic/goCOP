@@ -112,7 +112,7 @@ func letvaZaVerziju(ctx context.Context, tx *sql.Tx, v ledger.Version, id, sifra
 		return cilj, false, err
 	}
 	err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM record_versions
-		WHERE entity = ? AND version_id > ? AND (entity_id = ?
+		WHERE entity = ? AND version_id > ? AND `+ledger.UvjetVremena("created_at")+` AND (entity_id = ?
 			OR CASE WHEN json_valid(payload) THEN json_extract(payload, '$.code') END = (SELECT code FROM stations WHERE id = ?)))`,
 		EntityStations, v.VersionID, cilj, cilj).Scan(&preskoci)
 	return cilj, preskoci, err

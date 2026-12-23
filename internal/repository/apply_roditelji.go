@@ -167,7 +167,7 @@ func zapisObrisan(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, er
 	var arhiviran bool
 	var sadrzaj string
 	err = tx.QueryRowContext(ctx, `SELECT archived, payload FROM record_versions
-		WHERE entity = ? AND entity_id = ? ORDER BY version_id DESC LIMIT 1`, entitet, id).Scan(&arhiviran, &sadrzaj)
+		WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id DESC LIMIT 1`, entitet, id).Scan(&arhiviran, &sadrzaj)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -236,7 +236,7 @@ func imaSpomenik(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, err
 	}
 	var ima bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM record_versions
-		WHERE entity = ? AND entity_id = ? AND archived = 1)`, entitet, id).Scan(&ima)
+		WHERE entity = ? AND entity_id = ? AND archived = 1 AND `+ledger.UvjetVremena("created_at")+`)`, entitet, id).Scan(&ima)
 	return ima, err
 }
 

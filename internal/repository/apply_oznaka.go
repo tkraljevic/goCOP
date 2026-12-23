@@ -4,13 +4,16 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"log"
 	"strconv"
 	"sync"
+	"time"
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/obracun"
+	"gocop/internal/razmjena"
 )
 
 // Oznaka zapisa u sadržaju verzije. Svaki zapis u knjizi ima oznaku
@@ -29,41 +32,48 @@ import (
 // dionice i letve miče se po oznaci zapisa i kad sadržaj nosi drugu vezu
 // (makniVezuDioniceILetve).
 //
+// Isto vrijedi za živu verziju s vremenom koje baza ne zna pročitati
+// (vremenaIspravna): takav redak s površine ne bi se više dao pročitati, pa
+// na njoj ostaje zadnja ispravna verzija. Brisanje vrijedi i s takvim
+// vremenom u sadržaju, jer mu treba samo oznaka zapisa.
+//
 // Dnevni list vodočuvara i njegov izvornik slažu se iz cijele povijesti
 // zapisa, pa se provjeravaju pri čitanju povijesti (listPodOznakom,
 // izvornikPodOznakom): list drugog potpisa smije imati oznaku izvedenu iz
 // oznake zapisa (models.IDDvostrukogLista).
 
+// sadrzajZapisa je ono što o sadržaju verzije treba znati prije primjene:
+// oznaka zapisa i mogu li se sva njegova vremena upisati na površinu
+type sadrzajZapisa struct {
+	oznaka  string
+	vremena bool
+}
+
 // oznakaIzSadrzaja čita oznaku zapisa iz sadržaja verzije onako kako je
 // primjena upisuje na površinu; ne javlja oznaku kad se sadržaj ne da
 // pročitati (tada grešku javlja sama primjena)
-type oznakaIzSadrzaja func(sadrzaj []byte) (oznaka string, procitano bool)
+type oznakaIzSadrzaja func(sadrzaj []byte) (s sadrzajZapisa, procitano bool)
 
 // oznakaPolja je oznaka iz sadržaja tipa T, istog tipa u koji ga čita
 // primjena, pa se polje čita jednako (i bez obzira na velika i mala slova u
 // imenu polja); polje daje oznaku u obliku u kojem ide na površinu
 func oznakaPolja[T any](polje func(*T) string) oznakaIzSadrzaja {
-	return func(sadrzaj []byte) (string, bool) {
+	return func(sadrzaj []byte) (sadrzajZapisa, bool) {
 		var x T
 		if json.Unmarshal(sadrzaj, &x) != nil {
-			return "", false
+			return sadrzajZapisa{}, false
 		}
-		return polje(&x), true
+		return sadrzajZapisa{oznaka: polje(&x), vremena: vremenaIspravna(&x)}, true
 	}
 }
 
-// oznake čvora, članstva, ovlasti i opoziva, kako ih čitaju primjene mreže
-type (
-	oznakaCvora struct {
-		NodeID string `json:"node_id"`
-	}
-	oznakaUredaja struct {
-		DeviceID string `json:"deviceId"`
-	}
-	oznakaOpoziva struct {
-		ID string `json:"id"`
-	}
-)
+// oznakaCvora su oznaka i vremena iz zapisa čvora, kako ih čita primijeniCvor
+type oznakaCvora struct {
+	NodeID    string     `json:"node_id"`
+	LastSeen  *time.Time `json:"last_seen"`
+	LastSync  *time.Time `json:"last_sync"`
+	CreatedAt time.Time  `json:"created_at"`
+}
 
 // oznakeUSadrzaju su, po entitetu, oznake zapisa u sadržaju verzije; svaki
 // entitet s upisom u primjenama ima redak ovdje ili je u
@@ -138,9 +148,9 @@ var oznakeUSadrzaju = map[string]oznakaIzSadrzaja{
 	EntityMtsPotrebe:      oznakaPolja(func(x *models.Potreba) string { return x.ID }),
 
 	"peers":        oznakaPolja(func(x *oznakaCvora) string { return x.NodeID }),
-	"memberships":  oznakaPolja(func(x *oznakaUredaja) string { return x.DeviceID }),
-	"ovlasti":      oznakaPolja(func(x *oznakaUredaja) string { return x.DeviceID }),
-	entitetOpozivi: oznakaPolja(func(x *oznakaOpoziva) string { return x.ID }),
+	"memberships":  oznakaPolja(func(x *razmjena.Membership) string { return x.DeviceID }),
+	"ovlasti":      oznakaPolja(func(x *razmjena.Ovlast) string { return x.DeviceID }),
+	entitetOpozivi: oznakaPolja(func(x *razmjena.Opoziv) string { return x.ID }),
 }
 
 // oznakeIzPovijesti su entiteti čija se površina slaže iz cijele povijesti
@@ -153,16 +163,21 @@ var brojcaneOznake = map[string]bool{EntityAreas: true, EntityCounties: true, En
 
 // istaOznaka javlja ide li verzija po oznaci na površinu: entitet bez
 // oznake u sadržaju i sadržaj koji se ne da pročitati idu (o njima odlučuje
-// primjena), živa verzija samo s oznakom zapisa u sadržaju, a spomenik
-// zapisa s brojčanom oznakom samo kad je oznaka broj u obliku u kojem ga
-// zapisuje program. Verzija koja ne ide zabilježi se u dnevnik.
+// primjena), živa verzija samo s oznakom zapisa i ispravnim vremenima u
+// sadržaju, a spomenik zapisa s brojčanom oznakom samo kad je oznaka broj u
+// obliku u kojem ga zapisuje program. Verzija s vremenom nastanka koje
+// knjiga ne prima ne ide nikad. Verzija koja ne ide zabilježi se u dnevnik.
 func istaOznaka(v ledger.Version) bool {
-	oznaka, provjerava := oznakaZaProvjeru(v)
-	if !provjerava || oznaka == v.EntityID {
-		return true
+	s, provjerava := oznakaZaProvjeru(v)
+	switch {
+	case !ledger.IspravnoVrijeme(v.CreatedAt) || provjerava && !s.vremena:
+		zabiljeziNemoguceVrijeme(v)
+		return false
+	case provjerava && s.oznaka != v.EntityID:
+		zabiljeziDruguOznaku(v, s.oznaka)
+		return false
 	}
-	zabiljeziDruguOznaku(v, oznaka)
-	return false
+	return true
 }
 
 // IstaOznaka javlja ide li verzija iz knjige po oznaci na površinu, istim
@@ -172,14 +187,16 @@ func IstaOznaka(v ledger.Version) bool { return istaOznaka(v) }
 
 // oznakaZaProvjeru je oznaka s kojom se uspoređuje oznaka zapisa: za živu
 // verziju oznaka iz sadržaja, za spomenik brojčanog zapisa broj u obliku u
-// kojem ga zapisuje program; false kad se nema s čime usporediti
-func oznakaZaProvjeru(v ledger.Version) (string, bool) {
+// kojem ga zapisuje program; false kad se nema s čime usporediti. Vremena
+// se gledaju samo u živoj verziji.
+func oznakaZaProvjeru(v ledger.Version) (sadrzajZapisa, bool) {
 	if v.Archived {
-		return brojUObliku(v)
+		broj, provjerava := brojUObliku(v)
+		return sadrzajZapisa{oznaka: broj, vremena: true}, provjerava
 	}
 	oznaka := oznakeUSadrzaju[v.Entity]
 	if oznaka == nil {
-		return "", false
+		return sadrzajZapisa{}, false
 	}
 	return oznaka(v.Payload)
 }
@@ -197,12 +214,12 @@ func brojUObliku(v ledger.Version) (string, bool) {
 	return strconv.Itoa(n), true
 }
 
-// najviseZabiljezenih je koliko se verzija s drugom oznakom bilježi u
+// najviseZabiljezenih je koliko se verzija koje ne idu na površinu bilježi u
 // dnevnik pojedinačno dok program radi; nakon toga jedan redak kaže da se
 // dalje ne bilježe, pa ni dnevnik ni memorija ne rastu bez kraja
 const najviseZabiljezenih = 200
 
-// zabiljezeneOznake su verzije s drugom oznakom koje su već zabilježene:
+// zabiljezeneOznake su verzije koje ne idu na površinu, a već su zabilježene:
 // svaka se bilježi jednom, i kad se primjena ponovi
 var zabiljezeneOznake = struct {
 	sync.Mutex
@@ -211,10 +228,21 @@ var zabiljezeneOznake = struct {
 }{verzije: map[string]bool{}}
 
 // zabiljeziDruguOznaku bilježi u dnevnik verziju koja ne ide na površinu
-// jer joj oznaka zapisa ne odgovara oznaci iz sadržaja, jednom po verziji i
-// najviše najviseZabiljezenih verzija. Polja verzije su s druge strane, pa
-// idu u navodnicima i skraćena na 80 znakova.
+// jer joj oznaka zapisa ne odgovara oznaci iz sadržaja
 func zabiljeziDruguOznaku(v ledger.Version, oznaka string) {
+	zabiljeziOdbijenu(v, fmt.Sprintf("oznaka zapisa nije %.80q", oznaka))
+}
+
+// zabiljeziNemoguceVrijeme bilježi u dnevnik verziju koja ne ide na
+// površinu jer nosi vrijeme koje baza ne zna pročitati
+func zabiljeziNemoguceVrijeme(v ledger.Version) {
+	zabiljeziOdbijenu(v, "nosi vrijeme izvan godina od 1. do 9999.")
+}
+
+// zabiljeziOdbijenu bilježi verziju koja ne ide na površinu, jednom po
+// verziji i najviše najviseZabiljezenih verzija. Polja verzije su s druge
+// strane, pa idu u navodnicima i skraćena na 80 znakova.
+func zabiljeziOdbijenu(v ledger.Version, razlog string) {
 	zabiljezeneOznake.Lock()
 	defer zabiljezeneOznake.Unlock()
 	if zabiljezeneOznake.verzije[v.VersionID] || zabiljezeneOznake.preko {
@@ -222,13 +250,13 @@ func zabiljeziDruguOznaku(v ledger.Version, oznaka string) {
 	}
 	if len(zabiljezeneOznake.verzije) >= najviseZabiljezenih {
 		zabiljezeneOznake.preko = true
-		log.Printf("razmjena: više od %d verzija ne ide na površinu jer oznaka zapisa ne odgovara sadržaju; dalje se ne bilježe pojedinačno",
+		log.Printf("razmjena: više od %d verzija ne ide na površinu jer im oznaka ili vrijeme ne valja; dalje se ne bilježe pojedinačno",
 			najviseZabiljezenih)
 		return
 	}
 	zabiljezeneOznake.verzije[v.VersionID] = true
-	log.Printf("razmjena: verzija %.80q zapisa %.80q/%.80q s čvora %.80q ne ide na površinu: oznaka zapisa nije %.80q; ostaje u knjizi",
-		v.VersionID, v.Entity, v.EntityID, v.NodeID, oznaka)
+	log.Printf("razmjena: verzija %.80q zapisa %.80q/%.80q s čvora %.80q ne ide na površinu: %s; ostaje u knjizi",
+		v.VersionID, v.Entity, v.EntityID, v.NodeID, razlog)
 }
 
 // zadnjaSIstomOznakom je verzija zapisa koja ide na površinu kad zadnja
@@ -255,7 +283,7 @@ func zadnjaSIstomOznakom(ctx context.Context, rec *ledger.Recorder, v ledger.Ver
 func verzijeKandidataUpit(uvjet string) string {
 	return `SELECT v.version_id, v.entity_id, v.node_id, v.payload, v.channel, v.schema_version, v.archived
 	FROM record_versions v
-	WHERE v.entity = ? AND v.entity_id IN (SELECT w.entity_id FROM record_versions w
+	WHERE v.entity = ? AND ` + ledger.UvjetVremena("v.created_at") + ` AND v.entity_id IN (SELECT w.entity_id FROM record_versions w
 		WHERE w.entity = ? AND w.archived = 0 AND ` + uvjet + `)`
 }
 
@@ -312,6 +340,18 @@ func listPodOznakom(id string, l models.VodocuvarskiList) bool {
 // zapisu oznake id, istim pravilom kao list (zapisIzvornika)
 func izvornikPodOznakom(id string, iz models.IzvornikLista) bool {
 	return iz.ListID == id || iz.PredanoAt != nil && iz.ListID == models.IDDvostrukogLista(id, *iz.PredanoAt)
+}
+
+// ulaziUSlaganje javlja ulazi li živa verzija sa sadržajem s u list ili izvornik
+// koji se slaže iz povijesti; kad ne ulazi, zabilježi zašto
+func ulaziUSlaganje(v ledger.Version, s sadrzajZapisa, podOznakom bool) bool {
+	switch {
+	case !s.vremena:
+		zabiljeziNemoguceVrijeme(v)
+	case !podOznakom:
+		zabiljeziDruguOznaku(v, s.oznaka)
+	}
+	return s.vremena && podOznakom
 }
 
 // verzijaZaDnevnik je verzija iz povijesti zapisa, s onim što o njoj ide u

@@ -1,6 +1,9 @@
 package repository
 
-import "gocop/internal/models"
+import (
+	"gocop/internal/ledger"
+	"gocop/internal/models"
+)
 
 // Brisanje nacrta i bilješka s drugog čvora (Odluke (8. 10. 2026.),
 // pitanje 7). Brisanje nacrta odnosi ono što je čvor koji briše znao, a
@@ -27,9 +30,10 @@ func ostatakNakonBrisanja(verzije []verzijaLista, i int) (verzijaLista, bool) {
 // brisanjeZnaTekst javlja je li w brisanje nacrta koje je vidjelo
 // vodočuvarov tekst nacrta v: v ga ima, a nije noviji od teksta u brisanju.
 // Zaključen list (predan, prenesen) brisanje nacrta ne dira.
+// Brisanje s nemogućim vremenom teksta vrijedi za sve verzije prije njega.
 func brisanjeZnaTekst(w, v verzijaLista) bool {
 	return w.arhivirana && prednostVerzije(w.list) == prednostNacrta && prednostVerzije(v.list) == prednostNacrta &&
-		v.list.NapisanoAt != nil && !v.list.NapisanoAt.After(napisano(w.list))
+		v.list.NapisanoAt != nil && (!ledger.IspravnoVrijeme(napisano(w.list)) || !v.list.NapisanoAt.After(napisano(w.list)))
 }
 
 // bezPoznatog je nacrt v bez vodočuvarova teksta (prilike, naredbe, opis,

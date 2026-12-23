@@ -8,6 +8,7 @@ import (
 	"sort"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -62,10 +63,11 @@ func primijeniIzvornike(ctx context.Context, tx *sql.Tx, id string, s slozeniLis
 
 // verzijeIzvornikaTx čita sve verzije izvornika zapisa iz knjige, od
 // najstarije, bez žive verzije koja u sadržaju nosi izvornik lista druge
-// oznake (izvornikPodOznakom)
+// oznake (izvornikPodOznakom) ili vrijeme koje baza ne zna pročitati
+// (vremenaIspravna)
 func verzijeIzvornikaTx(ctx context.Context, tx *sql.Tx, id string) ([]verzijaIzvornika, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT archived, channel, payload, node_id, version_id FROM record_versions
-		WHERE entity = ? AND entity_id = ? ORDER BY version_id`, EntityVodocuvarskiIzvornici, id)
+		WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id`, EntityVodocuvarskiIzvornici, id)
 	if err != nil {
 		return nil, err
 	}
@@ -82,10 +84,9 @@ func verzijeIzvornikaTx(ctx context.Context, tx *sql.Tx, id string) ([]verzijaIz
 		if err := json.Unmarshal([]byte(payload), &v.iz); err != nil {
 			return nil, fmt.Errorf("verzija izvornika lista %s: %w", id, err)
 		}
-		if v.arhivirana || izvornikPodOznakom(id, v.iz) {
+		s := sadrzajZapisa{oznaka: v.iz.ListID, vremena: vremenaIspravna(&v.iz)}
+		if v.arhivirana || ulaziUSlaganje(verzijaZaDnevnik(EntityVodocuvarskiIzvornici, id, v.cvor, v.verzija), s, izvornikPodOznakom(id, v.iz)) {
 			out = append(out, v)
-		} else {
-			zabiljeziDruguOznaku(verzijaZaDnevnik(EntityVodocuvarskiIzvornici, id, v.cvor, v.verzija), v.iz.ListID)
 		}
 	}
 	return out, rows.Err()
@@ -167,7 +168,7 @@ func listoviIzvornika(id string, s slozeniListovi, zadnje map[string]*verzijaIzv
 func upisiIzvornikLista(ctx context.Context, tx *sql.Tx, id, listID string, v *verzijaIzvornika) error {
 	if listID != id {
 		var vlastitih int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM record_versions WHERE entity = ? AND entity_id = ?`,
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at"),
 			EntityVodocuvarskiIzvornici, listID).Scan(&vlastitih); err != nil || vlastitih > 0 {
 			return err
 		}

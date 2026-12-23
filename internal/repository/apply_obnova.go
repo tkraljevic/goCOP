@@ -101,17 +101,21 @@ func (o *Obnova) obnoviEntitet(ctx context.Context, baza *sql.DB, rec *ledger.Re
 //   - zapis s jednom verzijom kojem redak postoji točno kad je ta verzija
 //     brisanje: živ zapis bez retka ili obrisan zapis s retkom.
 //
-// Upit čita samo indekse: (entity, entity_id, version_id), ključ tablice i
-// djelomični indeks brisanja; sadržaj verzije čita tek primjena.
+// Zadnja je ona koju razmjena danas prima (ledger.UvjetVremena); zapis bez
+// takve verzije ostaje kakav jest. Izbor zapisa čita samo indekse: (entity,
+// entity_id, version_id), ključ tablice i djelomični indeks brisanja. Redak
+// knjige čita se tek za izabrane, a sadržaj verzije tek pri primjeni.
 func zaObnovu(ctx context.Context, baza *sql.DB, entitet string) ([]string, error) {
 	return idsOf(ctx, baza, `
-		SELECT z.mv FROM (SELECT entity_id, MAX(version_id) AS mv, COUNT(*) AS n FROM record_versions
+		SELECT o.zadnja FROM (SELECT (SELECT c.version_id FROM record_versions c WHERE c.entity = ? AND c.entity_id = z.entity_id
+			AND `+ledger.UvjetVremena("c.created_at")+` ORDER BY c.version_id DESC LIMIT 1) AS zadnja
+		FROM (SELECT entity_id, MAX(version_id) AS mv, COUNT(*) AS n FROM record_versions
 			WHERE entity = ? GROUP BY entity_id) z
 		WHERE z.n > 1
 			OR EXISTS (SELECT 1 FROM `+entitet+` p WHERE p.id = z.entity_id) =
 				EXISTS (SELECT 1 FROM record_versions a INDEXED BY idx_versions_arhivirane
-					WHERE a.entity = ? AND a.entity_id = z.entity_id AND a.version_id = z.mv AND a.archived = 1)
-		ORDER BY 1`, entitet, entitet)
+					WHERE a.entity = ? AND a.entity_id = z.entity_id AND a.version_id = z.mv AND a.archived = 1)) o
+		WHERE o.zadnja IS NOT NULL ORDER BY 1`, entitet, entitet, entitet)
 }
 
 // primijeniPaket učita verzije paketa, preda ih ApplyVersions i prebroji

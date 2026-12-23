@@ -14,6 +14,7 @@ import (
 	"slices"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/razmjena"
 )
 
@@ -235,7 +236,11 @@ const stupciClanstva = `node_id, public_key, network, issued_by, issued_at, expi
 func scanMembership(sc interface{ Scan(...any) error }) (razmjena.Membership, error) {
 	var m razmjena.Membership
 	var primatelj string
-	if err := sc.Scan(&m.DeviceID, &m.DeviceKey, &m.Network, &m.IssuedBy, &m.IssuedAt, &m.ExpiresAt, &m.Signature, &primatelj); err != nil {
+	izdano, istice := ledger.VrijemeIzBaze{T: &m.IssuedAt}, ledger.VrijemeIzBaze{T: &m.ExpiresAt}
+	if err := sc.Scan(&m.DeviceID, &m.DeviceKey, &m.Network, &m.IssuedBy, &izdano, &istice, &m.Signature, &primatelj); err != nil {
+		return m, err
+	}
+	if err := citljivo(EntityMemberships, m.DeviceID, izdano, istice); err != nil {
 		return m, err
 	}
 	if primatelj != "" {
@@ -278,6 +283,9 @@ func (s *Service) saveMembership(ctx context.Context, m razmjena.Membership) err
 
 // upisiClanstvo je saveMembership u transakciji koju vodi pozivatelj
 func (s *Service) upisiClanstvo(ctx context.Context, tx *sql.Tx, m razmjena.Membership) error {
+	if !vremenaClanstva(m) {
+		return fmt.Errorf("članstvo čvora %s: %w", m.DeviceID, ledger.ErrVrijemeIzvan)
+	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO memberships (node_id, public_key, network, issued_by, issued_at, expires_at, signature, created_at, primatelj)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -459,20 +467,29 @@ func (s *Service) opozoviClanstvaTx(ctx context.Context, tx *sql.Tx, nodeID stri
 	return nil
 }
 
+// upisanoClanstvo je redak članstva računala, ili ništa kad ga nema. Redak s
+// vremenom koje se ne da pročitati vrati bez tog vremena, da se može obrisati.
+func (s *Service) upisanoClanstvo(ctx context.Context, tx *sql.Tx, nodeID string) ([]razmjena.Membership, error) {
+	red, err := scanMembership(tx.QueryRowContext(ctx, `SELECT `+stupciClanstva+` FROM memberships WHERE node_id = ?`, nodeID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if s.javiNecitljiv(err) {
+		err = nil
+	}
+	return []razmjena.Membership{red}, err
+}
+
 // makniClanstva briše red članstva računala nodeID s površine i arhivira ga
 // u knjizi: sa svakim valjanim članstvom iz clanstva, a kad valjanih nema, s
 // onim što je u redu stajalo. Bez reda i bez valjanog članstva nema što
 // maknuti.
 func (s *Service) makniClanstva(ctx context.Context, tx *sql.Tx, nodeID string, clanstva []razmjena.Membership) error {
 	if len(clanstva) == 0 {
-		red, err := scanMembership(tx.QueryRowContext(ctx, `SELECT `+stupciClanstva+` FROM memberships WHERE node_id = ?`, nodeID))
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
+		var err error
+		if clanstva, err = s.upisanoClanstvo(ctx, tx, nodeID); err != nil || len(clanstva) == 0 {
 			return err
 		}
-		clanstva = []razmjena.Membership{red}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM memberships WHERE node_id = ?`, nodeID); err != nil {
 		return err
@@ -598,7 +615,8 @@ func (s *Service) clanoviSamoSOvlascu(clanstva []razmjena.Membership, ovlasti []
 }
 
 // svaClanstva su sva poznata članstva, najstarija prva; čitaju se do kraja
-// prije ocjene, jer ocjena čita opozive iz iste baze
+// prije ocjene, jer ocjena čita opozive iz iste baze. Redak s vremenom koje
+// se ne da pročitati preskoči i jednom zapiše u dnevnik (javiNecitljiv).
 func (s *Service) svaClanstva(ctx context.Context) ([]razmjena.Membership, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+stupciClanstva+` FROM memberships ORDER BY issued_at`)
 	if err != nil {
@@ -608,6 +626,9 @@ func (s *Service) svaClanstva(ctx context.Context) ([]razmjena.Membership, error
 	var clanstva []razmjena.Membership
 	for rows.Next() {
 		m, err := scanMembership(rows)
+		if s.javiNecitljiv(err) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
