@@ -249,6 +249,51 @@ func (h *PrognozeHandler) prosijano(ctx context.Context, sito SitoOcitanja, letv
 	return p, nil
 }
 
+// sitoKrajnostiArhive je sitoKrajnosti za kandidate iz arhive: isti
+// prozori, a očitanja daje citaj, pa sito vidi i sate koje je baza
+// zaboravila (prognoza.Sito.ProsijOcitanja). Sito bez toga ne izbacuje
+// ništa, kao i bez sita.
+func sitoKrajnostiArhive(sito func() SitoOcitanja) service.SitoArhive {
+	return func(ctx context.Context, letva string, citaj func(od, do time.Time) ([]models.Reading, error)) func(time.Time) bool {
+		s, ok := sito().(SitoIzvoza)
+		if !ok {
+			return func(time.Time) bool { return false }
+		}
+		return uProzorima(func(od, do time.Time) (prognoza.Prosijano, error) {
+			rs, err := citaj(od, do)
+			if err != nil {
+				return prognoza.Prosijano{}, err
+			}
+			return s.ProsijOcitanja(ctx, letva, rs)
+		})
+	}
+}
+
+// uProzorima kaže je li sat izbačen, prosijavajući ProzorSita oko njega
+// (uz OkoSita sa svake strane) i pamteći prosijane prozore. Prozor koji se ne
+// da prosijati ne izbacuje ništa.
+func uProzorima(prosij func(od, do time.Time) (prognoza.Prosijano, error)) func(time.Time) bool {
+	type prozor struct {
+		od, do time.Time
+		p      prognoza.Prosijano
+	}
+	var prozori []prozor
+	return func(kad time.Time) bool {
+		for _, pr := range prozori {
+			if !kad.Before(pr.od) && !kad.After(pr.do) {
+				return pr.p.Izbaceno(kad)
+			}
+		}
+		od, do := kad.Add(-ProzorSita/2), kad.Add(ProzorSita/2)
+		p, err := prosij(od.Add(-OkoSita), do.Add(OkoSita))
+		if err != nil {
+			return false
+		}
+		prozori = append(prozori, prozor{od: od, do: do, p: p})
+		return p.Izbaceno(kad)
+	}
+}
+
 // sitoKrajnosti daje krajnostima iz očitanja sito prognoze
 // (service.SitoKrajnosti). Kandidat krajnosti gleda se u prozoru
 // ProzorSita oko sebe, s OkoSita na oba kraja; kandidat koji pada u već
@@ -261,24 +306,8 @@ func sitoKrajnosti(sito func() SitoOcitanja) service.SitoKrajnosti {
 		if s == nil {
 			return func(time.Time) bool { return false }
 		}
-		type prozor struct {
-			od, do time.Time
-			p      prognoza.Prosijano
-		}
-		var prozori []prozor
-		return func(kad time.Time) bool {
-			for _, pr := range prozori {
-				if !kad.Before(pr.od) && !kad.After(pr.do) {
-					return pr.p.Izbaceno(kad)
-				}
-			}
-			od, do := kad.Add(-ProzorSita/2), kad.Add(ProzorSita/2)
-			p, err := s.Prosij(ctx, letva, od.Add(-OkoSita), do.Add(OkoSita))
-			if err != nil {
-				return false
-			}
-			prozori = append(prozori, prozor{od: od, do: do, p: p})
-			return p.Izbaceno(kad)
-		}
+		return uProzorima(func(od, do time.Time) (prognoza.Prosijano, error) {
+			return s.Prosij(ctx, letva, od, do)
+		})
 	}
 }
