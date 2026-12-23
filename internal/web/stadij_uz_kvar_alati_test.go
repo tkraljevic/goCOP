@@ -23,6 +23,7 @@ import (
 type prikazAlata struct {
 	zadnje, ocitanje, letva string
 	odZadnje, odLetve       bool
+	napomenaLetve           string // note uz vs_thresholds
 }
 
 func pragAlata(prag string, s pomocnik.StadijUzKvarJa) string {
@@ -79,7 +80,7 @@ func (p *postavaStadija) alati(t *testing.T, prov *service.ProvjeraKvara) prikaz
 	var letva pomocnik.LetvaJa
 	zovi("get_station", `{"station":"`+p.luka.Code+`"}`, &letva)
 	if v := letva.VsThresholds; v != nil {
-		out.letva, out.odLetve = pragAlata(v.Reached, v.StadijUzKvarJa), v.ThresholdFrom != nil
+		out.letva, out.odLetve, out.napomenaLetve = pragAlata(v.Reached, v.StadijUzKvarJa), v.ThresholdFrom != nil, v.Note
 	}
 	return out
 }
@@ -114,6 +115,18 @@ func TestStadijUzKvarUAlatima(t *testing.T) {
 		}
 		if !strings.HasPrefix(p.prikaz(t).popis, "Redovna obrana (iz očitanja ") {
 			t.Error("popis letava nije u slučaju A")
+		}
+	})
+	t.Run("A bez dobrog očitanja: prag se ne zna", func(t *testing.T) {
+		p := novaPostavaStadija(t, &kvaroviZadani{})
+		k := &models.KvarUredjaja{Letva: p.luka.Code, Od: p.sat.Add(-6 * time.Hour), Oznacio: "Ana Anić", Razlog: "uređaj stoji"}
+		if err := p.oznake.Oznaci(context.Background(), k, p.sad); err != nil {
+			t.Fatal(err)
+		}
+		v := p.alati(t, p.prov)
+		want := "|not_known|mjerni uređaj je u kvaru, a dobrog očitanja u zadnjih 14 dana nema"
+		if v.zadnje != want || v.odZadnje || v.odLetve || v.letva != want || v.napomenaLetve != "" {
+			t.Errorf("get_latest_readings %q (od %v), get_station %q (od %v, napomena %q)", v.zadnje, v.odZadnje, v.letva, v.odLetve, v.napomenaLetve)
 		}
 	})
 	t.Run("B: prepoznat kvar", func(t *testing.T) {

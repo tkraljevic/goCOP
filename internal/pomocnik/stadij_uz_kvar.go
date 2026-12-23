@@ -41,7 +41,13 @@ const (
 	// PragNeprovjeren: kvar se ne da provjeriti, ne provjerava se na tom
 	// računalu ili je letva izuzeta iz provjere
 	PragNeprovjeren = "not_checked"
+	// PragNepoznat: kvar je označio operater, a dobrog očitanja u zadnjih
+	// 14 dana nema, pa se prag ne zna
+	PragNepoznat = "not_known"
 )
+
+// napomenaBezDobrog je threshold_note uz PragNepoznat.
+const napomenaBezDobrog = "mjerni uređaj je u kvaru, a dobrog očitanja u zadnjih 14 dana nema"
 
 // StadijUzKvarJa je stanje praga uz kvar mjernog uređaja. Bez kvara ga
 // nema: provjera tada ništa nije potvrdila, samo kvar nije našla.
@@ -91,14 +97,13 @@ func stadijUzKvar(s service.StanjeOcitanja, rd models.Reading, bez string, dosez
 }
 
 // izDobrog je stanje praga u A: prag je iz zadnjeg dobrog očitanja d, uz
-// njegovo vrijeme; bez d samo razlog.
+// njegovo vrijeme. Bez d prag se ne zna (PragNepoznat).
 func izDobrog(razlog string, d *models.Reading) StadijUzKvarJa {
-	out := StadijUzKvarJa{ThresholdStatus: PragIzDobrog, ThresholdNote: razlog}
-	if d != nil {
-		t := d.LocalTime()
-		out.ThresholdFrom = &t
+	if d == nil {
+		return StadijUzKvarJa{ThresholdStatus: PragNepoznat, ThresholdNote: napomenaBezDobrog}
 	}
-	return out
+	t := d.LocalTime()
+	return StadijUzKvarJa{ThresholdStatus: PragIzDobrog, ThresholdNote: razlog, ThresholdFrom: &t}
 }
 
 // stadijPopisa je stanje praga zadnjeg očitanja letve na popisu, iz

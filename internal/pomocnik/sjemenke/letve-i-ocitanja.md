@@ -61,8 +61,10 @@ drugim oblikom istog imena.
   `threshold_note`. Razlog korisniku prepiši doslovno.
   - `from_last_good`: uređaj je u kvaru koji je označio operater, pa je
     prag iz zadnjeg dobrog očitanja, onog u `threshold_from`. Reci da je
-    prag iz tog očitanja i navedi njegovo vrijeme. Kad `threshold_from`
-    nema, dobrog očitanja u zadnjih 14 dana nema i prag se ne zna.
+    prag iz tog očitanja i navedi njegovo vrijeme.
+  - `not_known`: uređaj je u kvaru koji je označio operater, a dobrog
+    očitanja u zadnjih 14 dana nema, pa se prag ne zna. Ne navodi prag ni
+    stadij; reci da ih se ne zna i zašto.
   - `not_confirmed`: program je prepoznao kvar ili vrijednosti uređaja
     čekaju ručno očitanje. Prag navedi, ali reci da nije potvrđen.
   - `not_checked`: kvar nije provjeren (provjera ne radi, letva je

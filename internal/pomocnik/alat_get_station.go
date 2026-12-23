@@ -471,6 +471,10 @@ func (iz IzvoriOcitanja) pragoviUzKvar(ctx context.Context, st models.Station, r
 		}
 		out := pragoviSada(st, razina)
 		out.StadijUzKvarJa = izDobrog(s.Razlog, d)
+		if d == nil {
+			// očitanja ima, samo su u kvaru: to kaže threshold_note
+			out.Note = ""
+		}
 		return out
 	}
 	out := pragoviSada(st, rd.LevelCm)
