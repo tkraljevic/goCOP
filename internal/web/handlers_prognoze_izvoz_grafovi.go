@@ -156,14 +156,22 @@ func (h *PrognozeHandler) mjerenoSatno(ctx context.Context, st models.Station, i
 	if err != nil {
 		return nil, nil
 	}
-	satIzdanja := func(t time.Time) int { return int(math.Round(t.Sub(izdano).Hours())) }
 	izbaceno = map[int]bool{}
 	for _, rd := range izbaceni {
-		izbaceno[satIzdanja(rd.MeasuredAt)] = true
+		izbaceno[satIzdanja(rd.MeasuredAt, izdano)] = true
 	}
+	return vodostajPoSatu(rs, izdano, unatrag), izbaceno
+}
+
+// satIzdanja je sat trenutka t prema izdanju: 0 je sat izdanja, -1 sat prije.
+func satIzdanja(t, izdano time.Time) int { return int(math.Round(t.Sub(izdano).Hours())) }
+
+// vodostajPoSatu je vodostaj u svakom satu od -unatrag do 0 prema izdanju;
+// od više očitanja u satu uzima ono s prednošću (imaPrednost).
+func vodostajPoSatu(rs []models.Reading, izdano time.Time, unatrag int) map[int]float64 {
 	najbolje := map[int]models.Reading{}
 	for _, rd := range rs {
-		sat := satIzdanja(rd.MeasuredAt)
+		sat := satIzdanja(rd.MeasuredAt, izdano)
 		if rd.LevelCm == nil || sat > 0 || sat < -unatrag {
 			continue
 		}
@@ -171,11 +179,11 @@ func (h *PrognozeHandler) mjerenoSatno(ctx context.Context, st models.Station, i
 			najbolje[sat] = rd
 		}
 	}
-	out = map[int]float64{}
+	out := map[int]float64{}
 	for sat, rd := range najbolje {
 		out[sat] = float64(*rd.LevelCm)
 	}
-	return out, izbaceno
+	return out
 }
 
 // pragGrafa je prag letve kao vodoravna crta na grafu, s oznakom kao u

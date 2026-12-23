@@ -206,32 +206,45 @@ func bezAutomatskih(rs []models.Reading, ne func(time.Time) bool) []models.Readi
 // ovoga automatsko iz kvara prošlo kao mjerenje. Sati bez ručnog ostaju
 // kakvi jesu.
 func prednostUSatuSRucnim(rs []models.Reading, p *prognoza.Prosijano) []models.Reading {
-	kvar := func(rd models.Reading) bool {
-		return rd.Source != models.ReadingSourceManual && p != nil && (p.Izbaceno(rd.MeasuredAt) || p.UKvaru(rd.MeasuredAt))
+	prednost := prednostPoSatu(rs, p)
+	var out []models.Reading
+	for i, rd := range rs {
+		if j, sRucnim := prednost[satOcitanjaWeb(rd.MeasuredAt)]; !sRucnim || j == i {
+			out = append(out, rd)
+		}
 	}
+	return out
+}
+
+// prednostPoSatu je za svaki sat s ručnim očitanjem redni broj očitanja s
+// prednošću. Ručno je uvijek kandidat, pa ga svaki takav sat ima.
+func prednostPoSatu(rs []models.Reading, p *prognoza.Prosijano) map[int64]int {
 	rucni := map[int64]bool{}
 	for _, rd := range rs {
 		if rd.Source == models.ReadingSourceManual && rd.LevelCm != nil {
 			rucni[satOcitanjaWeb(rd.MeasuredAt)] = true
 		}
 	}
-	prednost := map[int64]int{} // sat s ručnim → očitanje s prednošću
+	prednost := map[int64]int{}
 	for i, rd := range rs {
 		sat := satOcitanjaWeb(rd.MeasuredAt)
-		if !rucni[sat] || rd.LevelCm == nil || kvar(rd) {
+		if !rucni[sat] || !kandidatPrednosti(rd, p) {
 			continue
 		}
 		if j, ima := prednost[sat]; !ima || imaPrednost(rd, rs[j], sat) {
 			prednost[sat] = i
 		}
 	}
-	var out []models.Reading
-	for i, rd := range rs {
-		if sat := satOcitanjaWeb(rd.MeasuredAt); !rucni[sat] || prednost[sat] == i {
-			out = append(out, rd)
-		}
+	return prednost
+}
+
+// kandidatPrednosti javlja smije li očitanje rd imati prednost u svom satu:
+// ima vodostaj i nije automatsko koje je sito p izbacilo ili vidi u kvaru.
+func kandidatPrednosti(rd models.Reading, p *prognoza.Prosijano) bool {
+	if rd.LevelCm == nil {
+		return false
 	}
-	return out
+	return rd.Source == models.ReadingSourceManual || p == nil || !p.Izbaceno(rd.MeasuredAt) && !p.UKvaru(rd.MeasuredAt)
 }
 
 // imaPrednost javlja ima li u satu sat očitanje a prednost pred b: bliže je

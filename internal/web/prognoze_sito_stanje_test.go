@@ -441,3 +441,30 @@ func TestZadnjeMjerenjeBezKvaraKojiLanacUzima(t *testing.T) {
 		t.Errorf("zadnje mjerenje uz kvar koji lanac uzima: %q", z)
 	}
 }
+
+// U satu s ručnim prednost ima očitanje bliže punom satu, od jednako
+// dalekih ranije, a u istom trenutku automatsko, jer ga i lanac tada uzima.
+func TestImaPrednostUSatu(t *testing.T) {
+	sat := time.Date(2026, 10, 12, 11, 0, 0, 0, models.Zagreb)
+	h := satOcitanjaWeb(sat)
+	o := func(min int, izvor string) models.Reading {
+		return models.Reading{MeasuredAt: sat.Add(time.Duration(min) * time.Minute), Source: izvor}
+	}
+	ru, au := models.ReadingSourceManual, models.ReadingSourceImport
+	for _, s := range []struct {
+		ime  string
+		a, b models.Reading
+		ima  bool
+	}{
+		{"bliže", o(-5, ru), o(10, au), true},
+		{"dalje", o(-20, au), o(5, ru), false},
+		{"jednako daleko, ranije", o(-10, au), o(10, ru), true},
+		{"jednako daleko, kasnije", o(10, ru), o(-10, au), false},
+		{"isti trenutak, automatsko", o(5, au), o(5, ru), true},
+		{"isti trenutak, ručno", o(5, ru), o(5, au), false},
+	} {
+		if got := imaPrednost(s.a, s.b, h); got != s.ima {
+			t.Errorf("%s: %v, želim %v", s.ime, got, s.ima)
+		}
+	}
+}
