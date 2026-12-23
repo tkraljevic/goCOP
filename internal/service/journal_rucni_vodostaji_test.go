@@ -94,15 +94,94 @@ func TestRucneVodostajeOsvjezavanjeNeMijenja(t *testing.T) {
 	}
 }
 
-// Obrazac spremljen s istim vodostajima, i kad im je promijenio razmake ili
-// prijelom retka, ne čini ih ručnima.
-func TestObrazacBezIzmjeneVodostajaNijeRucni(t *testing.T) {
+// Obrazac u kojem vodostaji nisu dirani ostavlja one koji su sad na listu,
+// i kad nosi stariji tekst: ne vraća ga i ne čini vodostaje ručnima.
+func TestObrazacBezDiranihVodostaja(t *testing.T) {
 	p, j, ocitanja, letva := probaRucnih(t, 321)
 	list, _ := p.nalog(t, j, p.oUB)
-	p.upisiVodostaje(t, j, list.ID, "  Primjerovo:\r\n321   cm ")
+	stari := *p.list(t, list.ID)
 	ocitaj(t, p, ocitanja, letva, 8, 330)
-	if stanje, sh := p.osvjezi(t, j, list.ID); stanje != VodostajiOsvjezeni || sh.WaterLevels != "Primjerovo: 330 cm" {
-		t.Errorf("obrazac bez izmjene: %v, %q", stanje, sh.WaterLevels)
+	p.osvjezi(t, j, list.ID)
+	_, perms := sektorski("B")
+	stari.Label = "druga ekipa"
+	if err := p.s.UpdateSheetObrasca(context.Background(), perms, p.oUB, j, &stari, false); err != nil {
+		t.Fatal(err)
+	}
+	if sh := p.list(t, list.ID); sh.WaterLevels != "Primjerovo: 330 cm" || sh.RucniVodostaji() || sh.Label != "druga ekipa" {
+		t.Fatalf("obrazac bez diranih vodostaja: %q, %q, %q", sh.WaterLevels, sh.VodostajiPrograma, sh.Label)
+	}
+	ocitaj(t, p, ocitanja, letva, 9, 340)
+	if stanje, sh := p.osvjezi(t, j, list.ID); stanje != VodostajiOsvjezeni || sh.WaterLevels != "Primjerovo: 340 cm" {
+		t.Errorf("osvježavanje poslije: %v, %q", stanje, sh.WaterLevels)
+	}
+}
+
+// Dok povlačenje prilika čeka Open-Meteo, dežurni spremi dojavljeni broj.
+// Kad odgovor stigne, broj ostaje.
+func TestRucniBrojSpremljenDokPovlacenjeCeka(t *testing.T) {
+	p, j, ocitanja, letva := probaRucnih(t, 321)
+	sp := novaSporaPrognoza(t, p.s)
+	list, _ := p.nalog(t, j, p.oUB)
+	ocitaj(t, p, ocitanja, letva, 8, 330)
+	gotovo := sp.osvjeziUPozadini(t, p, j, list.ID)
+	_, perms := sektorski("B")
+	if err := p.s.UpisiVodostaje(context.Background(), perms, p.oUB, j, &models.JournalSheet{ID: list.ID}, " Primjerovo: 300 cm "); err != nil {
+		t.Fatal(err)
+	}
+	if err := sp.pustiOdgovor(t, gotovo); err != nil {
+		t.Fatal(err)
+	}
+	if sh := p.list(t, list.ID); sh.WaterLevels != "Primjerovo: 300 cm" || !sh.RucniVodostaji() {
+		t.Errorf("nakon povlačenja: %q, programa %q", sh.WaterLevels, sh.VodostajiPrograma)
+	}
+
+	// i tekst koji je program bio upisao, spremljen prije povlačenja, ručni je
+	p.upisiVodostaje(t, j, list.ID, "")
+	if _, sh := p.osvjezi(t, j, list.ID); sh.WaterLevels != "Primjerovo: 330 cm" {
+		t.Fatalf("ispražnjeno: %q", sh.WaterLevels)
+	}
+	if err := p.s.UpisiVodostaje(context.Background(), perms, p.oUB, j, &models.JournalSheet{ID: list.ID}, "Primjerovo: 330 cm"); err != nil {
+		t.Fatal(err)
+	}
+	ocitaj(t, p, ocitanja, letva, 9, 340)
+	if stanje, sh := p.osvjezi(t, j, list.ID); stanje != VodostajiRucni || sh.WaterLevels != "Primjerovo: 330 cm" {
+		t.Errorf("rukom tekst programa: %v, %q", stanje, sh.WaterLevels)
+	}
+}
+
+// Stariji program je promijenio ili ispraznio vodostaje, a tekst programa
+// ostao je iz prethodne verzije. Kad se na listu spremi samo osoblje, tekst
+// programa se briše, pa rukom upisan isti tekst kasnije ne izgleda kao
+// programski. Rukom upisan tekst programa uvijek je ručni.
+func TestRucnoIstoKaoTekstPrograma(t *testing.T) {
+	for _, naListu := range []string{"Primjerovo: 12 cm", ""} {
+		p, j, ocitanja, letva := probaRucnih(t, 321)
+		ctx := context.Background()
+		_, perms := sektorski("B")
+		list, _ := p.nalog(t, j, p.oUB)
+		sh := p.list(t, list.ID)
+		sh.WaterLevels, sh.VodostajiPrograma = naListu, "Primjerovo: 10 cm"
+		if err := p.repo.SaveSheet(ctx, sh); err != nil {
+			t.Fatal(err)
+		}
+		samoOsoblje := *p.list(t, list.ID)
+		samoOsoblje.Staff = "RADNIK 2"
+		if err := p.s.UpdateSheetObrasca(ctx, perms, p.oUB, j, &samoOsoblje, false); err != nil {
+			t.Fatal(err)
+		}
+		if sh := p.list(t, list.ID); sh.VodostajiPrograma != "" || sh.WaterLevels != naListu {
+			t.Errorf("na listu %q, samo osoblje: %q, programa %q", naListu, sh.WaterLevels, sh.VodostajiPrograma)
+		}
+		sh = p.list(t, list.ID)
+		sh.VodostajiPrograma = "Primjerovo: 10 cm"
+		if err := p.repo.SaveSheet(ctx, sh); err != nil {
+			t.Fatal(err)
+		}
+		p.upisiVodostaje(t, j, list.ID, "Primjerovo: 10 cm")
+		ocitaj(t, p, ocitanja, letva, 8, 330)
+		if stanje, sh := p.osvjezi(t, j, list.ID); stanje != VodostajiRucni || sh.WaterLevels != "Primjerovo: 10 cm" {
+			t.Errorf("na listu %q, rukom tekst programa: %v, %q", naListu, stanje, sh.WaterLevels)
+		}
 	}
 }
 

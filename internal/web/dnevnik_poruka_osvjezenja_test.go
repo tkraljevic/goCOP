@@ -22,7 +22,7 @@ func TestPorukaOsvjezenja(t *testing.T) {
 		{v(service.VodostajiOsvjezeni), "Vremenske prilike i vodostaji su osvježeni."},
 		{v(service.VodostajiBezOcitanja), "Vremenske prilike su osvježene. Vodostaji nisu mijenjani jer za letve s naslovnice nema očitanja."},
 		{v(service.VodostajiBezLetve), "Vremenske prilike su osvježene. Vodostaji nisu mijenjani jer na naslovnici nema letve."},
-		{v(service.VodostajiRucni), "Vremenske prilike su osvježene. Vodostaji su upisani rukom, pa nisu mijenjani. Za nova očitanja isprazni polje i osvježi ponovno."},
+		{v(service.VodostajiRucni), "Vremenske prilike su osvježene. Vodostaji nisu mijenjani jer su možda upisani rukom. Za nova očitanja isprazni polje Vodostaji i opet pritisni „Povuci vrijeme i vodostaje”."},
 		{v(service.VodostajiBezRegistra, "PRIMJER"), "Vremenske prilike su osvježene. Vodostaji nisu mijenjani. Letve sa šifrom PRIMJER nema u registru. Provjeri naslovnicu."},
 		{v(service.VodostajiOsvjezeni, "DRUGA"), "Vremenske prilike i vodostaji su osvježeni. Letve sa šifrom DRUGA nema u registru. Provjeri naslovnicu."},
 		{v(service.VodostajiBezOcitanja, "DRUGA", "TRECA", "CETVRTA"), "Vremenske prilike su osvježene. Vodostaji nisu mijenjani jer za letve s naslovnice nema očitanja. Letava sa šiframa DRUGA, TRECA i CETVRTA nema u registru. Provjeri naslovnicu."},
