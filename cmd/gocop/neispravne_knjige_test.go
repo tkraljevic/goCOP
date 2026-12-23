@@ -50,7 +50,7 @@ func TestJaviNeispravneUKnjizi(t *testing.T) {
 	poruka := neispravneUKnjizi(ctx, rec, sada)
 	if !strings.HasPrefix(poruka, "Knjiga verzija: 7 verzija ima oznaku koju razmjena ne bi primila") ||
 		strings.Count(poruka, "autor") != primjeraNeispravnih || strings.Contains(poruka, "\n") ||
-		!strings.Contains(poruka, ledger.ErrOblikOznake.Error()) {
+		!strings.Contains(poruka, "Sat ovog računala: "+sada.Format(time.RFC3339)) || !strings.Contains(poruka, ledger.ErrOblikOznake.Error()) {
 		t.Errorf("poruka: %q", poruka)
 	}
 	javiNeispravneUKnjizi(ctx, rec, sada)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
@@ -192,7 +193,8 @@ type DBMaintPageData struct {
 	Compactable       int // verzija koje bi sažimanje maknulo uz zadani rok
 	KeepDays          int
 	Spomenika         int           // arhiviranih verzija (spomenika)
-	Neispravnih       int           // verzija u knjizi koje razmjena danas ne bi primila
+	Neispravnih       int           // verzija u knjizi koje razmjena ne bi primila
+	SatRacunala       string        // što sad pokazuje sat ovog računala, uz Neispravnih
 	BrisanjePovijesti bool          // prekidač uključen
 	Opcije            models.Opcije // dio „Pohrana”: rok čuvanja fotografija s terena
 	Readings          int
@@ -241,7 +243,9 @@ func (h *DBMaintHandler) ShowMaintenance(w http.ResponseWriter, r *http.Request)
 		data.WALBytes = fi.Size()
 	}
 	data.Prostor = prostorDatoteka(data.DBPath, h.arhiva())
-	data.Neispravnih, _, _ = h.rec.NeispravneUKnjizi(ctx, time.Now(), 0) // bez broja se gumb za čišćenje ne pokaže
+	sada := time.Now()
+	data.SatRacunala = satRacunala(sada)
+	data.Neispravnih, _, _ = h.rec.NeispravneUKnjizi(ctx, sada, 0) // bez broja se gumb za čišćenje ne pokaže
 	if st, err := h.rec.Stats(ctx); err == nil {
 		data.Stats = st
 	} else {
@@ -299,12 +303,24 @@ func (h *DBMaintHandler) HandleReplay(w http.ResponseWriter, r *http.Request) {
 	redirectWith(w, r, "/administracija/baza", "success", fmt.Sprintf("Zapisi su obnovljeni iz knjige: %d %s.", n, models.UzBrojHR(n, "zapis", "zapisa", "zapisa")))
 }
 
-// HandleOcistiKnjigu briše iz knjige verzije koje razmjena danas ne bi
+// satRacunala je vrijeme koje pokazuje sat ovog računala, za čovjeka koji ga
+// uspoređuje s točnim
+func satRacunala(sada time.Time) string {
+	return sada.In(models.Zagreb).Format("2. 1. 2006. u 15:04")
+}
+
+// HandleOcistiKnjigu briše iz knjige verzije koje razmjena ne bi
 // primila i zatim obnovi zapise iz knjige. Smije samo globalni administrator
 // s ovog računala ili iz lokalne mreže (ruta je iza samoNaCvoru), a dnevnik
 // programa zapiše tko je to napravio i odakle.
 func (h *DBMaintHandler) HandleOcistiKnjigu(w http.ResponseWriter, r *http.Request) {
-	n, err := h.rec.ObrisiNeispravne(r.Context(), time.Now())
+	sada := time.Now()
+	n, err := h.rec.ObrisiNeispravne(r.Context(), sada)
+	if errors.Is(err, ledger.ErrSatKasni) {
+		redirectWith(w, r, "/administracija/baza", "error", "Ništa nije obrisano. Zapise s vremenom iz budućnosti napisala su bar dva računala, pa je vjerojatno krivi sat ovog računala, koji sada pokazuje "+
+			satRacunala(sada)+". Provjeri ga i namjesti, zatim ponovno pokreni program.")
+		return
+	}
 	if err != nil {
 		redirectWith(w, r, "/administracija/baza", "error", "Knjiga nije očišćena: "+err.Error())
 		return

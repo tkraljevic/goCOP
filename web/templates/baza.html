@@ -89,12 +89,12 @@
       <button type="submit" class="btn btn-secondary">{{icon "history"}} Obnovi zapise iz knjige</button>
     </form>
     {{if .Neispravnih}}
-    <form method="POST" action="/administracija/baza/ocisti-knjigu" onsubmit="return confirm('Obrisati neispravne zapise iz knjige? To se ne da vratiti.')">
+    <form method="POST" action="/administracija/baza/ocisti-knjigu" onsubmit="return confirm('Trajno obrisati neispravne zapise iz knjige? Sat ovog računala pokazuje {{.SatRacunala}}. Ako to nije točno, ne briši ih, nego najprije namjesti sat.')">
       <button type="submit" class="btn btn-danger">{{icon "trash"}} Obriši neispravne zapise</button>
     </form>
     {{end}}
   </div>
-  {{if .Neispravnih}}<div class="form-help">Neispravnih zapisa u knjizi: {{.Neispravnih}}. Razmjena ih danas ne bi primila, npr. zbog vremena iz budućnosti. Razmjena ih ne šalje dalje; brisanje ih makne iz knjige i obnovi zapise. Briše samo globalni administrator, s ovog računala ili iz lokalne mreže.</div>{{end}}
+  {{if .Neispravnih}}<div class="form-help">Neispravnih zapisa u knjizi: {{.Neispravnih}}. Razmjena ih ne prima, npr. zato što im je vrijeme više od jednog dana u budućnosti. Sat ovog računala sada pokazuje {{.SatRacunala}}. Ako to nije točno, ne briši ih, nego najprije namjesti sat. Brisanje ih trajno makne iz knjige i obnovi zapise. Briše samo globalni administrator, s ovog računala ili iz lokalne mreže.</div>{{end}}
   {{end}}
 </section>
 

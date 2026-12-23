@@ -15,9 +15,9 @@ import (
 const primjeraNeispravnih = 5
 
 // javiNeispravneUKnjizi pri pokretanju zapiše u dnevnik programa ima li u
-// knjizi verzija koje razmjena danas ne bi primila: oznaka nije ispravnog
-// oblika, vrijeme u njoj je predaleko u budućnosti ili ime autora ima znak
-// |. Mogle su ući prije nego što je razmjena provjeravala oznaku. Knjigu ne
+// knjizi verzija koje razmjena ne bi primila: oznaka nije ispravnog
+// oblika, vrijeme u njoj je više od jednog dana u budućnosti ili ime autora
+// ima znak |. Mogle su ući prije nego što je razmjena provjeravala oznaku. Knjigu ne
 // mijenja; bez takvih verzija ne piše ništa. Čita cijelu knjigu, pa ide u
 // svojoj gorutini, pod kontekstom programa: kad program stane prije nego
 // što završi, ne piše ništa.
@@ -40,6 +40,6 @@ func neispravneUKnjizi(ctx context.Context, rec *ledger.Recorder, sada time.Time
 	for i, v := range primjeri {
 		opisi[i] = fmt.Sprintf("%.80q (entitet %.80q, autor %.80q: %v)", v.VersionID, v.Entity, v.NodeID, ledger.ProvjeriPrimljenu(v, "", sada))
 	}
-	return fmt.Sprintf("Knjiga verzija: %d verzija ima oznaku koju razmjena ne bi primila; razmjena ih ne šalje dalje i ne broji u granici, a knjiga ih čuva. Prve: %s",
-		broj, strings.Join(opisi, "; "))
+	return fmt.Sprintf("Knjiga verzija: %d verzija ima oznaku koju razmjena ne bi primila; razmjena ih ne šalje dalje i ne broji u granici, a knjiga ih čuva. Sat ovog računala: %s. Prve: %s",
+		broj, sada.Format(time.RFC3339), strings.Join(opisi, "; "))
 }

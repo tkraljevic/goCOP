@@ -6,6 +6,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"gocop/internal/models"
 )
 
 // Neispravne zapise iz knjige briše samo globalni administrator, svojim
@@ -58,5 +61,53 @@ func TestCiscenjeKnjigeSamoNaRacunalu(t *testing.T) {
 	ruta.ServeHTTP(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/ocisti-knjigu", nil, kaoAdmin))
 	if _, upit := preusmjerenje(t, w); !strings.HasPrefix(upit.Get("error"), "Knjiga nije očišćena") {
 		t.Errorf("zatvorena baza: %v", upit)
+	}
+}
+
+// Zapisi iz budućnosti s dva računala znače da prije kasni ovaj sat: gumb ne
+// briše ništa, a poruka kaže što sat pokazuje i što treba napraviti
+func TestCiscenjeKnjigeUzSatKojiKasni(t *testing.T) {
+	_, rec, baza := cvorZaUvoz(t, "cop-primjer")
+	h := &DBMaintHandler{db: func() *sql.DB { return baza }, rec: rec}
+	for i, autor := range []string{"laptop-a", "laptop-b"} {
+		if _, err := baza.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel)
+			VALUES (?, 'stations', 's1', ?, '', 0, '{}', '2026-10-30T10:00:00Z', 1, '')`, "fffffffe-0000-7000-8000-00000000000"+string(rune('1'+i)), autor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prije := satRacunala(time.Now())
+	w := httptest.NewRecorder()
+	h.HandleOcistiKnjigu(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/ocisti-knjigu", nil, kaoAdmin))
+	_, upit := preusmjerenje(t, w)
+	poruka := upit.Get("error")
+	if !strings.HasPrefix(poruka, "Ništa nije obrisano. ") || !strings.HasSuffix(poruka, " zatim ponovno pokreni program.") ||
+		!strings.Contains(poruka, prije) && !strings.Contains(poruka, satRacunala(time.Now())) {
+		t.Errorf("poruka %q", poruka)
+	}
+	if n, _, err := rec.NeispravneUKnjizi(t.Context(), time.Now(), 0); err != nil || n != 2 {
+		t.Errorf("u knjizi je ostalo %d neispravnih (%v), očekivano 2", n, err)
+	}
+}
+
+// Uz broj neispravnih zapisa i u potvrdi brisanja piše što pokazuje sat ovog
+// računala; bez neispravnih nema ni gumba ni upozorenja
+func TestBazaPokazujeSatUzNeispravneZapise(t *testing.T) {
+	baza := predlozakStranice(t, "baza.html")
+	const sat = "5. 10. 2026. u 10:00"
+	for neispravnih, puta := range map[int]int{3: 2, 0: 0} {
+		var b strings.Builder
+		if err := baza.ExecuteTemplate(&b, "baza.html", DBMaintPageData{CurrentUser: adminIvic, Neispravnih: neispravnih, SatRacunala: sat,
+			Permissions: &models.UserPermissions{User: *adminIvic, IsGlobalAdmin: true}}); err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(b.String(), sat); n != puta {
+			t.Errorf("uz %d neispravnih sat piše %d puta, očekivano %d", neispravnih, n, puta)
+		}
+	}
+}
+
+func TestSatRacunala(t *testing.T) {
+	if got := satRacunala(time.Date(2026, 10, 5, 8, 0, 0, 0, time.UTC)); got != "5. 10. 2026. u 10:00" {
+		t.Errorf("sat %q", got)
 	}
 }
