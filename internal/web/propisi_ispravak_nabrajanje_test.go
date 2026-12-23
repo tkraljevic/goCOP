@@ -64,6 +64,10 @@ func TestIspravakCuvaNabrajanjeNaViseRazina(t *testing.T) {
 	if !strings.Contains(tekst, "\n    1. prva županija i to:\n      1.1. prvi grad\n    2. druga županija\n  – sliv B") {
 		t.Fatalf("polje nema nabrajanje na tri razine:\n%s", tekst)
 	}
+	// skripta tu rečenicu pokaže kad uređivač ostane isključen
+	if !strings.Contains(w.Body.String(), `<p class="form-help urednik-uputa-nabrajanje" hidden>Ovo nabrajanje uredi u polju, da brojevi točaka ostanu isti.</p>`) {
+		t.Error("obrazac nema rečenicu zašto nema uređivača")
+	}
 
 	forma := url.Values{"clanak": {"clanak-1"}, "tekst": {tekst}, "razlog": {"Proba kruga kroz obrazac."}, "radnja": {"spremi"},
 		"otisak_izmjene": {c.OtisakIzmjene}, "otisak_prije": {c.OtisakPrije}}

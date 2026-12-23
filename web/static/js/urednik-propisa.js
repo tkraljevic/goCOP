@@ -133,8 +133,12 @@
   // Uređivač sam broji točke i zna samo dvije razine. Kad tekst složen u
   // njemu ne bi bio isti kao u polju (nabrajanje na više razina, brojevi
   // koji ne idu redom), ne uključuje se: ostaje obično polje, koje tekst
-  // šalje kakav jest.
-  if (bezRazmaka(uRetke()) !== bezRazmaka(tekst.value)) { polje.textContent = ''; return; }
+  // šalje kakav jest, a rečenica iznad polja kaže zašto.
+  if (bezRazmaka(uRetke()) !== bezRazmaka(tekst.value)) {
+    polje.textContent = '';
+    document.querySelectorAll('.urednik-uputa-nabrajanje').forEach(function (p) { p.hidden = false; });
+    return;
+  }
   try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch (e) { /* stariji preglednik */ }
   urednik.hidden = false;
   tekst.hidden = true;
