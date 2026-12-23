@@ -5,8 +5,10 @@ package peers
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -98,6 +100,46 @@ func TestVremenaIzvanGodina(t *testing.T) {
 	}
 	if pusta(t, osn, y) {
 		t.Error("nečitljiv opoziv kojeg nema u knjizi ne poništava članstvo")
+	}
+	// Neispravan opoziv iste oznake u knjizi ne zamjenjuje nečitljiv redak.
+	bezPotpisa := Opoziv{ID: oznaka, Vrsta: OpozivClanstva, NodeID: "laptop-y", PublicKey: y.node.PublicKey(), IssuedAt: time.Now(), OpozvanoAt: time.Now(), Potpisnik: osn.NetworkInfo().PublicKey}
+	if _, err := osn.rec.Record(ctxRub, osn.db, EntityOpozivi, oznaka, bezPotpisa); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := osn.ListOpozivi(ctxRub); err == nil || pusta(t, osn, y) {
+		t.Errorf("nečitljiv opoziv zamijenjen je neispravnim iz knjige: %v", err)
+	}
+}
+
+// Redak članstva kojem se rok ne da pročitati ne zaustavlja
+// opoziv drugih, a član kojeg je primio opozvani primatelj i s takvim je
+// rokom na popisu za ponovno primanje.
+func TestOpozivUzNecitljivoClanstvo(t *testing.T) {
+	osn, cl := mrezaPotvrda(t, "laptop-prim", "laptop-x", "laptop-y")
+	prim, y := cl[0], cl[2]
+	o, err := osn.IzdajOvlast(ctxRub, "laptop-prim")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ovlast, err := json.Marshal(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	daleko := time.Date(10000, 1, 1, 0, 30, 0, 0, time.UTC)
+	if _, err := osn.db.Exec(`UPDATE memberships SET primatelj = ?, expires_at = ? WHERE node_id = 'laptop-x'`, string(ovlast), daleko); err != nil {
+		t.Fatal(err)
+	}
+	if pogodjeni, err := osn.RevokeMembership(ctxRub, "laptop-y"); err != nil || len(pogodjeni) != 0 {
+		t.Errorf("opoziv člana: %v, %v", pogodjeni, err)
+	}
+	if pusta(t, osn, y) {
+		t.Error("opozvani član ulazi")
+	}
+	if pogodjeni, err := osn.OpozoviOvlast(ctxRub, "laptop-prim"); err != nil || !slices.Equal(pogodjeni, []string{"laptop-x"}) {
+		t.Errorf("opoziv ovlasti: %v, %v", pogodjeni, err)
+	}
+	if _, err := osn.RevokeMembership(ctxRub, "laptop-prim"); err != nil || pusta(t, osn, prim) {
+		t.Errorf("opoziv primatelja: %v", err)
 	}
 }
 
