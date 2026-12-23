@@ -131,8 +131,9 @@ func dioPropisaPDF(d *pdfw.Doc, dio service.DioNaStranici) {
 	}
 }
 
-// cjelinaPDF je naslov glave, odjeljka, dijela Plana ili priloga:
-// „Glava I. OPĆE ODREDBE”
+// cjelinaPDF je naslov glave, odjeljka, dijela Plana ili priloga
+// („Glava I. OPĆE ODREDBE”), a ispod njega tekst, kad ga cjelina ima: prilog
+// ima stavke i tablice kao članak
 func cjelinaPDF(d *pdfw.Doc, dio service.DioNaStranici) {
 	naziv := dio.Naziv()
 	if dio.Broj != "" && dio.Naslov != "" {
@@ -142,6 +143,9 @@ func cjelinaPDF(d *pdfw.Doc, dio service.DioNaStranici) {
 	d.Osiguraj(48)
 	d.Odlomak(naziv, 12, true, pdfw.Sredina)
 	d.Razmak(4)
+	for _, s := range dio.Stavci {
+		stavakPDF(d, s, dio.Poveznica)
+	}
 }
 
 // dioSaStavcimaPDF je članak, točka Plana, uvod, završetak ili odlomak:
