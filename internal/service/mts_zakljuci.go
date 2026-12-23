@@ -85,28 +85,59 @@ type praznaInventura struct {
 }
 
 // provjeri odbija zaključiti praznu inventuru, jer bi izbrisala robu koju
-// knjiga pokazuje. Prolazi samo kad na dan inventure ni sada nijednog oblika
-// nijedne vrste nema više od nule, a na dan inventure nekog ima manje od nule:
-// tada nule ispravljaju knjigu. Zbroj po vrsti nije dovoljan. Uz prazno -30 i
-// napunjeno 30 on je nula, a 30 napunjenih može doista stajati u skladištu.
+// knjiga pokazuje ili upisala robu koje nema. Prolazi samo kad na dan inventure
+// nijednog oblika nijedne vrste nema više od nule, a nekog ima manje, i kad
+// poslije usklađenja ni danas ničega nema: tada nule ispravljaju knjigu. Zbroj
+// po vrsti nije dovoljan. Uz prazno -30 i napunjeno 30 on je nula, a 30
+// napunjenih može doista stajati u skladištu.
 func (p praznaInventura) provjeri() error {
-	tada, sada := viseOdNule(p.naDan), viseOdNule(p.sada)
-	minus := imaManjeOdNule(p.naDan)
+	tada, minus := kolicine(p.naDan, viseOdNule), kolicine(p.naDan, manjeOdNule)
+	poslije := kolicine(p.poslijeUskladjenja(), razlicitoOdNule)
 	switch {
-	case len(tada) == 0 && !minus: // toga dana nema što ispraviti
+	case len(tada) == 0 && len(minus) == 0: // toga dana nema što ispraviti
 		return errors.New("Prazna inventura se ne zaključuje: upiši prebrojano stanje.")
-	case len(tada) == 0 && len(sada) == 0:
-		return nil
-	case p.otpisPrazniSkladiste():
+	case len(poslije) > 0:
+		return p.promijenjenoPoslije(tada, poslije)
+	case len(tada) > 0:
 		return errors.New("Prazna inventura se ne zaključuje jer po knjizi u skladištu još ima: " + prvihNekoliko(tada) +
-			". Upiši koliko je prebrojano. Ako u skladištu stvarno nema ničega, " + p.kakoOtpisati(minus))
+			". Upiši koliko je prebrojano. Ako u skladištu stvarno nema ničega, " + p.kakoOtpisati(len(minus) > 0))
 	}
-	ima := "po knjizi toga dana u skladištu ima: " + prvihNekoliko(tada)
-	if len(tada) == 0 {
+	return nil
+}
+
+// poslijeUskladjenja je stanje danas kakvo bi bilo kad bi inventura na svoj dan
+// upisala nule: ostaje samo ono što se od toga dana promijenilo. Oblik kojeg
+// danas nema u stanju mogao je toga dana biti u minusu, pa se gledaju oba dana.
+func (p praznaInventura) poslijeUskladjenja() []models.StanjeVrste {
+	naDan := map[string]map[string]float64{}
+	for _, sv := range p.naDan {
+		naDan[sv.Vrsta.ID] = sv.PoOblicima
+	}
+	out := make([]models.StanjeVrste, 0, len(p.sada))
+	for _, sv := range p.sada {
+		sv.PoOblicima = maps.Clone(sv.PoOblicima)
+		for o, k := range naDan[sv.Vrsta.ID] {
+			sv.PoOblicima[o] -= k
+		}
+		out = append(out, sv)
+	}
+	return out
+}
+
+// promijenjenoPoslije je poruka kad se stanje poslije dana inventure
+// promijenilo, pa nule upisane na taj dan danas ne bi dale prazno skladište
+func (p praznaInventura) promijenjenoPoslije(tada, poslije []string) error {
+	sada := kolicine(p.sada, viseOdNule)
+	ima, savjet := "bi po njoj danas u skladištu bilo: "+prvihNekoliko(poslije), "upiši koliko je tada prebrojano ili napravi inventuru na današnji dan."
+	switch {
+	case len(tada) > 0:
+		ima = "po knjizi toga dana u skladištu ima: " + prvihNekoliko(tada)
+	case len(sada) > 0:
 		ima = "po knjizi danas u skladištu ima: " + prvihNekoliko(sada)
+	case len(kolicine(p.sada, manjeOdNule)) == 0:
+		savjet = "danas je po knjizi nula. Ako u skladištu stvarno nema ničega, inventuru ne treba zaključiti."
 	}
-	return fmt.Errorf("Prazna inventura na dan %s se ne zaključuje jer %s. Stanje se od toga dana promijenilo: upiši koliko je tada prebrojano ili napravi inventuru na današnji dan.",
-		p.dan.Format("2. 1. 2006."), ima)
+	return fmt.Errorf("Prazna inventura na dan %s se ne zaključuje jer %s. Stanje se od toga dana promijenilo: %s", p.dan.Format("2. 1. 2006."), ima, savjet)
 }
 
 // kakoOtpisati kaže što napraviti kad je skladište stvarno prazno, a po knjizi
@@ -123,20 +154,6 @@ func (p praznaInventura) kakoOtpisati(minus bool) string {
 	return "prvo otpiši što po knjizi još ima" + sDanom + ", pa inventuru zaključi ponovno."
 }
 
-// otpisPrazniSkladiste javlja da se sve čega na dan inventure ima više od
-// nule može otpisati, i da poslije toga ni sada ničega nema više od nule.
-// Nije tako kad je poslije dana inventure roba stigla ili otišla.
-func (p praznaInventura) otpisPrazniSkladiste() bool {
-	naDan := knjiznoPoOblicima(p.naDan)
-	for kljuc, k := range knjiznoPoOblicima(p.sada) {
-		otpis := max(naDan[kljuc], 0)
-		if k > otpis+1e-9 || (otpis > 1e-9 && k < otpis-1e-9) {
-			return false
-		}
-	}
-	return true
-}
-
 // samoNule upisuje nulu u sve stavke prazne inventure i dodaje stavke za ono
 // čega po knjizi ima manje od nule, a u nacrtu ga nema jer je nacrt stariji.
 // Bez njih bi se inventura zaključila, a minus bi ostao.
@@ -148,7 +165,7 @@ func samoNule(stavke []models.PopisnaStavka, naDan []models.StanjeVrste) []model
 	}
 	for _, sv := range naDan {
 		for _, o := range slices.Sorted(maps.Keys(sv.PoOblicima)) {
-			if sv.PoOblicima[o] < -1e-9 && !ima[sv.Vrsta.ID+"|"+o] {
+			if manjeOdNule(sv.PoOblicima[o]) && !ima[sv.Vrsta.ID+"|"+o] {
 				stavke = append(stavke, models.PopisnaStavka{VrstaID: sv.Vrsta.ID, Oblik: o})
 			}
 		}
@@ -156,13 +173,18 @@ func samoNule(stavke []models.PopisnaStavka, naDan []models.StanjeVrste) []model
 	return stavke
 }
 
-// viseOdNule nabraja čega po knjizi ima više od nule, redom kataloga
-func viseOdNule(stanje []models.StanjeVrste) []string {
+// uvjeti za kolicine: odstupanje do milijarditog dijela je nula
+func viseOdNule(k float64) bool      { return k > 1e-9 }
+func manjeOdNule(k float64) bool     { return k < -1e-9 }
+func razlicitoOdNule(k float64) bool { return viseOdNule(k) || manjeOdNule(k) }
+
+// kolicine nabraja vrste i oblike čija količina ispunjava uvjet, redom kataloga
+func kolicine(stanje []models.StanjeVrste, uvjet func(k float64) bool) []string {
 	var out []string
 	for _, sv := range stanje {
 		for _, o := range slices.Sorted(maps.Keys(sv.PoOblicima)) {
 			k := sv.PoOblicima[o]
-			if k <= 1e-9 {
+			if !uvjet(k) {
 				continue
 			}
 			ime := sv.Vrsta.Naziv
@@ -173,18 +195,6 @@ func viseOdNule(stanje []models.StanjeVrste) []string {
 		}
 	}
 	return out
-}
-
-// imaManjeOdNule javlja da nekog oblika neke vrste po knjizi ima manje od nule
-func imaManjeOdNule(stanje []models.StanjeVrste) bool {
-	return slices.ContainsFunc(stanje, func(sv models.StanjeVrste) bool {
-		for _, k := range sv.PoOblicima {
-			if k < -1e-9 {
-				return true
-			}
-		}
-		return false
-	})
 }
 
 // prvihNekoliko spaja prva tri dijela popisa, da poruka o punom skladištu

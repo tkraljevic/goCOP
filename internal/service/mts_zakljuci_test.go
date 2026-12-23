@@ -99,9 +99,9 @@ func TestMtsZakljucivanjeOdbija(t *testing.T) {
 	}
 }
 
-// Inventura u kojoj je sve nula zaključuje se samo kad na njezin dan ni danas
-// ničega nema više od nule, a na njezin dan nečega ima manje od nule. Inače
-// poruka kaže što napraviti.
+// Inventura u kojoj je sve nula zaključuje se samo kad na njezin dan ničega nema
+// više od nule, a nečega ima manje, i kad poslije nje ni danas ničega nema.
+// Inače poruka kaže što napraviti.
 func TestPraznaInventura(t *testing.T) {
 	dan := time.Date(2026, 12, 18, 0, 0, 0, 0, models.Zagreb)
 	vrste := []models.VrstaSredstva{{ID: "vrece", Naziv: "Vreće", Jedinica: "kom", Oblici: praznoINapunjeno()}, {ID: "lopata", Naziv: "Lopata", Jedinica: "kom"},
@@ -117,7 +117,9 @@ func TestPraznaInventura(t *testing.T) {
 		otpisiPa                      = akoNema + "prvo otpiši što po knjizi još ima, pa inventuru zaključi ponovno."
 		samoOtpisi                    = akoNema + "otpiši što po knjizi još ima. Kad je stanje nula, inventuru ne treba zaključiti."
 		naDanSe                       = "Prazna inventura na dan 18. 12. 2026. se ne zaključuje jer po knjizi "
+		biBilo                        = "Prazna inventura na dan 18. 12. 2026. se ne zaključuje jer bi po njoj danas u skladištu bilo: "
 		promijenilo                   = ". Stanje se od toga dana promijenilo: upiši koliko je tada prebrojano ili napravi inventuru na današnji dan."
+		danasNula                     = ". Stanje se od toga dana promijenilo: danas je po knjizi nula. Ako u skladištu stvarno nema ničega, inventuru ne treba zaključiti."
 	)
 	for _, sl := range []struct {
 		ime         string
@@ -128,7 +130,14 @@ func TestPraznaInventura(t *testing.T) {
 		{"knjiga bez ičega", 0, nil, nil, upisi},
 		{"roba stigla poslije, minusa nema", 3, nil, []models.Stanje{stanje("lopata", "", 5)}, upisi},
 		{"samo minus", 0, []models.Stanje{stanje("vrece", prazno, -20)}, []models.Stanje{stanje("vrece", prazno, -20)}, ""},
-		{"minus koji je poslije nestao", 3, []models.Stanje{stanje("vrece", prazno, -20)}, []models.Stanje{stanje("vrece", prazno, 0)}, ""},
+		{"samo minus, raniji dan", 3, []models.Stanje{stanje("vrece", prazno, -20)}, []models.Stanje{stanje("vrece", prazno, -20)}, ""},
+		{"minus koji je poslije nestao", 3, []models.Stanje{stanje("vrece", prazno, -20)}, nil, biBilo + "Vreće (prazno) 20 kom" + danasNula},
+		{"neispravno koje je poslije nestalo", 3, []models.Stanje{stanje("vrece", neispravno, -5)}, nil, biBilo + "Vreće (neispravno) 5 kom" + danasNula},
+		{"minus koji se poslije smanjio", 3, []models.Stanje{stanje("lopata", "", -20)}, []models.Stanje{stanje("lopata", "", -5)}, biBilo + "Lopata 15 kom" + promijenilo},
+		{"minus koji je poslije porastao", 3, []models.Stanje{stanje("lopata", "", -20)}, []models.Stanje{stanje("lopata", "", -35)}, biBilo + "Lopata -15 kom" + promijenilo},
+		{"minus druge vrste nastao poslije", 3, []models.Stanje{stanje("lopata", "", -20)}, []models.Stanje{stanje("lopata", "", -20), stanje("uze", "", -4)}, biBilo + "Uže -4 m" + promijenilo},
+		{"otpis ne bi bio dovoljan", 3, []models.Stanje{stanje("vrece", prazno, -20), stanje("vrece", napunjeno, 30)}, []models.Stanje{stanje("vrece", prazno, 0), stanje("vrece", napunjeno, 30)},
+			naDanSe + "toga dana u skladištu ima: Vreće (napunjeno) 30 kom" + promijenilo},
 		{"ukupno nula", 0, []models.Stanje{stanje("vrece", prazno, -30), stanje("vrece", napunjeno, 30)}, []models.Stanje{stanje("vrece", prazno, -30), stanje("vrece", napunjeno, 30)},
 			josIma + "Vreće (napunjeno) 30 kom" + otpisiPa},
 		{"minus jedne vrste, roba druge", 0, []models.Stanje{stanje("vrece", prazno, -20), stanje("lopata", "", 12)}, []models.Stanje{stanje("vrece", prazno, -20), stanje("lopata", "", 12)},
@@ -189,6 +198,21 @@ func TestMtsPraznaInventuraNeBriseRobu(t *testing.T) {
 	}
 }
 
+// Otpis upisan s danom prije primke: na dan između njih knjiga ima manje od
+// nule, a danas nulu. Prazna inventura na taj dan upisala bi robu koje nema.
+func TestMtsPraznaInventuraNeStvaraRobu(t *testing.T) {
+	r := novoRacunalo(t, "ured")
+	danas := pocetakDana(time.Now().In(models.Zagreb))
+	r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: "lopata", Kolicina: 20, Datum: danas.AddDate(0, 0, -2)})
+	r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometOtpis, VrstaID: "lopata", Kolicina: 20, Datum: danas.AddDate(0, 0, -10)})
+	p := r.inventura(t, r.sk, "lopata", danas.AddDate(0, 0, -5), map[string]float64{models.OblikOsnovni: 0})
+	err := r.s.ZakljuciPopis(r.ctx, r.u, r.prava, p.ID)
+	if err == nil || !strings.Contains(err.Error(), "jer bi po njoj danas u skladištu bilo: ") || !strings.Contains(err.Error(), "danas je po knjizi nula") {
+		t.Errorf("prazna inventura na dan s minusom: %v", err)
+	}
+	r.moraStajati(t, "odbijeno", r.sk, "lopata", map[string]float64{})
+}
+
 // Nacrt u kojem je upisana samo potreba za nabavom isto je prazna inventura
 func TestMtsPotrebaNijePrebrojano(t *testing.T) {
 	r := novoRacunalo(t, "ured")
@@ -204,8 +228,9 @@ func TestMtsPotrebaNijePrebrojano(t *testing.T) {
 
 // Nasumičan promet, uz izmjene kataloga i nacrt spremljen prije ili poslije
 // njega: prazna inventura nikad ne smanji količinu koje na dan inventure ili
-// danas ima više od nule. Zaključuje se točno onda kad takve količine nema, a
-// na dan inventure nečega ima manje od nule.
+// danas ima više od nule, a kad se zaključi, ni na taj dan ni danas ničega nema.
+// Zaključuje se točno onda kad na dan inventure nečega ima manje od nule, ničega
+// više, i kad se stanje do danas nije promijenilo.
 func TestMtsPraznaInventuraNasumicno(t *testing.T) {
 	r := novoRacunalo(t, "ured")
 	danas := pocetakDana(time.Now().In(models.Zagreb))
@@ -245,8 +270,8 @@ func TestMtsPraznaInventuraNasumicno(t *testing.T) {
 		if err != nil && !reflect.DeepEqual(prije, poslije) {
 			t.Errorf("sjeme %d: odbijena inventura je promijenila stanje %v u %v", sjeme, prije, poslije)
 		}
-		if err == nil && len(poslije[0]) != 0 {
-			t.Errorf("sjeme %d: poslije zaključenja na dan inventure ostaje %v", sjeme, poslije[0])
+		if err == nil && len(poslije[0])+len(poslije[1]) != 0 {
+			t.Errorf("sjeme %d: poslije zaključenja na dan inventure ostaje %v, a danas %v", sjeme, poslije[0], poslije[1])
 		}
 	}
 	if zakljuceno < 40 || odbijeno < 40 {
@@ -295,14 +320,10 @@ func (r *racunalo) knjiga(t *testing.T, sk *models.Skladiste, naDan *time.Time) 
 
 // smijePrazna je pravilo o praznoj inventuri, zapisano neovisno o programu
 func smijePrazna(stanja [2]map[string]float64) bool {
-	minus := false
-	for i, stanje := range stanja {
-		for _, k := range stanje {
-			if k > 0 {
-				return false
-			}
-			minus = minus || i == 0
+	for _, k := range stanja[0] {
+		if k > 0 {
+			return false
 		}
 	}
-	return minus
+	return len(stanja[0]) > 0 && maps.Equal(stanja[0], stanja[1])
 }
