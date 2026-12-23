@@ -3,10 +3,11 @@ package arhiva
 // Ispravljeni niz je vodostaj živog izvora ispravljen po ručnom očitanju
 // (ispravak telemetrije, Odluke (21. 11. 2026.)). Ulaže se uz izvorni niz,
 // pod istim izvorom s nastavkom -ispravljeno, i samo za sate u kojima je
-// ispravak vrijedio. U spoj ne ulazi nikad: arhiva drži što je izvor rekao,
-// a ručno očitanje ima svoj izvor. Treba ga popis starih očitanja kojih u
-// bazi čvora više nema (plan optimizacije diska, korak 4), da pokaže isti
-// vodostaj koji je čovjek vidio dok je očitanje bilo u bazi.
+// ispravak vrijedio. Izvorni niz i dalje drži što je izvor rekao, a u spoju
+// ispravljeni vodostaj stoji umjesto njega (ispraviSatne, Odluke (19. 12.
+// 2026.)). Treba ga i popis starih očitanja kojih u bazi čvora više nema
+// (plan optimizacije diska, korak 4), da pokaže isti vodostaj koji je
+// čovjek vidio dok je očitanje bilo u bazi.
 
 import (
 	"database/sql"
@@ -27,7 +28,11 @@ import (
 const NastavakIspravljeno = "-ispravljeno"
 
 // napomenaIspravljeno stoji uz takav izvor na popisu izvora.
-const napomenaIspravljeno = "vodostaj ispravljen po ručnom očitanju, samo sati s ispravkom; ne ulazi u spoj"
+const napomenaIspravljeno = "vodostaj ispravljen po ručnom očitanju, samo sati s ispravkom"
+
+// napomenaPrijeSpoja je napomena iz vremena kad ispravljeni vodostaj nije
+// ulazio u spoj; arhiva koja je ima dobije novu.
+const napomenaPrijeSpoja = napomenaIspravljeno + "; ne ulazi u spoj"
 
 // JeIspravljeno javlja je li izvor ispravljen po ručnom očitanju.
 func JeIspravljeno(izvor string) bool { return strings.HasSuffix(izvor, NastavakIspravljeno) }
@@ -170,9 +175,20 @@ func makniIspravljeneBezDatoteke(db Izvrsitelj, sirotani []Sirotan) ([]Sirotan, 
 	return out, nil
 }
 
-// makniIspravljeni briše jedan ispravljeni niz s očitanjima (makniNiz).
+// makniIspravljeni briše jedan ispravljeni niz s očitanjima (makniNiz) i
+// letvu ponovno spoji, da u spoj umjesto njega dođe vrijednost uređaja. Ide
+// u jednoj transakciji: idući put niza više nema, pa bi ukinuti ispravak
+// ostao u spoju.
 func makniIspravljeni(db Izvrsitelj, o Sirotan) error {
-	return makniNiz(db, o, "ispravljenog niza")
+	return uTransakcijiBaze(db, func(q Izvrsitelj) error {
+		if err := makniNiz(q, o, "ispravljenog niza"); err != nil {
+			return err
+		}
+		if _, err := SpojiU(q, o.Letva); err != nil {
+			return fmt.Errorf("spajanje letve %s bez ukinutog ispravka: %w", o.Letva, err)
+		}
+		return nil
+	})
 }
 
 // makniNiz briše jedan niz s očitanjima. Ostali nizovi skupine možda su već

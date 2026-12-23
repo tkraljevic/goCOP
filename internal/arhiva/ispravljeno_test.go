@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -108,9 +109,11 @@ func TestPrepisiRazdobljeGreske(t *testing.T) {
 	}
 }
 
-// Ispravljeni izvor ulazi na popis izvora isključen, ne ulazi u spoj ni kad
-// ga netko uključi, a kad mu datoteka nestane, gradnja ga sama makne.
-func TestIspravljeniIzvorNeUlaziUSpoj(t *testing.T) {
+// Ispravljeni izvor je na popisu izvora isključen i ne da se uključiti, a u
+// spoju stoji umjesto vrijednosti uređaja iz istog sata, jednako i kad ga
+// netko uključi izravno u tablici. Kad mu datoteka nestane, gradnja ga sama
+// makne, a u spoj se vrati vrijednost uređaja.
+func TestIspravljeniIzvorUzIzvorni(t *testing.T) {
 	koren := t.TempDir()
 	baza := filepath.Join(t.TempDir(), "arhiva.db")
 	izvor := Ispravljeni("hv-uzivo")
@@ -144,18 +147,18 @@ func TestIspravljeniIzvorNeUlaziUSpoj(t *testing.T) {
 	if err := db.QueryRow(`SELECT ukljucen FROM izvori WHERE naziv = ?`, izvor).Scan(&ukljucen); err != nil || ukljucen {
 		t.Errorf("ispravljeni izvor se dao uključiti: %v %v", ukljucen, err)
 	}
+	ispravljen := []string{"10:00=200 hv-uzivo", "10:00=230 hv-uzivo-ispravljeno"}
+	if v := satniSpojen(t, db, "proba", "vodostaj"); !slices.Equal(v, ispravljen) {
+		t.Errorf("spoj s ispravkom: %v, želim %v", v, ispravljen)
+	}
 	if _, err := db.Exec(`UPDATE izvori SET ukljucen = 1 WHERE naziv = ?`, izvor); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Spoji(db, "proba"); err != nil {
 		t.Fatal(err)
 	}
-	var uSpoju int
-	if err := db.QueryRow(`SELECT count(*) FROM spoj WHERE letva = 'proba' AND izvor = ?`, izvor).Scan(&uSpoju); err != nil {
-		t.Fatal(err)
-	}
-	if uSpoju != 0 {
-		t.Errorf("ispravljeni izvor ušao je u spoj s %d vrijednosti", uSpoju)
+	if v := satniSpojen(t, db, "proba", "vodostaj"); !slices.Equal(v, ispravljen) {
+		t.Errorf("spoj uz uključen ispravljeni izvor: %v, želim %v", v, ispravljen)
 	}
 
 	if err := PrepisiRazdoblje(koren, "dunav", "proba", izvor, "vodostaj", "satni",
@@ -175,6 +178,9 @@ func TestIspravljeniIzvorNeUlaziUSpoj(t *testing.T) {
 	}
 	if nizova != 0 {
 		t.Error("ispravljeni niz bez datoteke ostao je u arhivi")
+	}
+	if v := satniSpojen(t, db, "proba", "vodostaj"); !slices.Equal(v, []string{"10:00=200 hv-uzivo", "10:00=210 hv-uzivo"}) {
+		t.Errorf("spoj bez ispravka: %v", v)
 	}
 }
 

@@ -709,15 +709,20 @@ func poredani[V any](m map[niz]V) []niz {
 }
 
 // vodostajiPoDanu je dnevni srednjak vodostaja letve (svi izvori zajedno),
-// po danu od 1970. po zagrebačkom vremenu.
+// po danu od 1970. po zagrebačkom vremenu, iz ispravljenih vrijednosti gdje
+// ih ima, kao u spojenom nizu.
 func vodostajiPoDanu(ocitanja []ocitanje) map[int64]float64 {
 	zbroj, n := map[int64]float64{}, map[int64]int{}
 	for _, o := range ocitanja {
 		if o.vodostaj == nil {
 			continue
 		}
+		v := o.vodostaj
+		if o.ispravljeno != nil {
+			v = o.ispravljeno
+		}
 		d := danUZagrebu(o.kad)
-		zbroj[d] += *o.vodostaj
+		zbroj[d] += *v
 		n[d]++
 	}
 	out := map[int64]float64{}

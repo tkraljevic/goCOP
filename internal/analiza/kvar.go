@@ -62,7 +62,7 @@ func (s *slaganje) ucitajKvarove() error {
 func (s *slaganje) satUKvaru(letva, vel, izvor string, t int64, v float64) bool {
 	trenutak := time.Unix(t, 0)
 	return slices.ContainsFunc(s.poNizu[kljucNiza{letva, vel}], func(k arhiva.KvarPrograma) bool {
-		return k.Pogada(izvor, trenutak, v)
+		return k.PogadaSpoj(izvor, trenutak, v)
 	})
 }
 

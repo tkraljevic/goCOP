@@ -23,10 +23,10 @@ import (
 // traje, kraj mu se pomiče do zadnjeg sata u kvaru, nikad unaprijed.
 // Vrijednosti uređaja koje čekaju ručno očitanje (models.CekanjeRucnog)
 // pišu se iznova kao ručne oznake, samo za žive nizove: ispravljeni
-// vodostaj (-ispravljeno) još ne ulazi u spojeni niz, a njegov redak bi
-// zaustavio objavu paketa kad letvu izda drugo računalo. Kad ručno
-// stigne, redak nestane, a gradnja iduće noći vrati sate onakve kakve je
-// dao uređaj, uz novi ispravak.
+// vodostaj (-ispravljeno) ulazi u spojeni niz samo uz vrijednost uređaja u
+// istom satu, pa s njom i izađe, a vlastiti redak bi zaustavio objavu
+// paketa kad letvu izda drugo računalo. Kad ručno stigne, redak nestane, a
+// gradnja iduće noći vrati sate, u spojeni niz s novim ispravkom.
 
 // DanaKvarova je koliko dana unatrag svježa arhiva traži kvar koji je
 // potvrdila susjedna letva; stariji kvar ide u ručni popis kvarova.

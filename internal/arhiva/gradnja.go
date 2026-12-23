@@ -1956,6 +1956,9 @@ func upisiZadaneIzvore(db Izvrsitelj) error {
 		zadanaTocnost(""), napomenaIspravljeno, "%"+NastavakIspravljeno); err != nil {
 		return fmt.Errorf("upis ispravljenih izvora: %w", err)
 	}
+	if _, err := db.Exec(`UPDATE izvori SET napomena = ? WHERE napomena = ?`, napomenaIspravljeno, napomenaPrijeSpoja); err != nil {
+		return fmt.Errorf("napomena ispravljenih izvora: %w", err)
+	}
 	_, err := db.Exec(`INSERT OR IGNORE INTO izvori (naziv, tocnost, red, ukljucen, napomena)
 		SELECT DISTINCT izvor, ?, 20, 0, 'novi izvor — uključiti ručno'
 		FROM nizovi WHERE izvor NOT LIKE 'preracun-%'`, zadanaTocnost(""))
@@ -2033,7 +2036,8 @@ func PostaviIzvor(db *sql.DB, i Izvor) ([]string, error) {
 
 // zaUpis je izvor kako se upisuje: preračunu kvačica ostaje kakva je bila,
 // jer je spajanje ne čita, a stranica je i ne šalje. Ispravljeni izvor i
-// niz kvarova uvijek su isključeni.
+// niz kvarova uvijek su isključeni: ispravljeni ulazi u spoj uz svoj
+// izvorni niz (ispraviSatne), a niz kvarova nikad.
 func zaUpis(prije, i Izvor) Izvor {
 	switch {
 	case JePreracun(i.Naziv):
@@ -2071,8 +2075,9 @@ func citajIzvore(db Izvrsitelj) (red []string, tocnosti map[string]float64, err 
 			return nil, nil, err
 		}
 		tocnosti[n] = t
-		// ispravljeni izvor i niz kvarova ne ulaze u spoj ni kad ih netko
-		// uključi: u nizu kvarova su vrijednosti mjernog uređaja u kvaru
+		// ispravljeni izvor i niz kvarova nisu u redu spajanja ni kad ih
+		// netko uključi: ispravljeni vodostaj ide uz svoj izvor
+		// (ispraviSatne), a u nizu kvarova su vrijednosti uređaja u kvaru
 		if ukljucen && !JeIspravljeno(n) && !jeKvar(n) {
 			red = append(red, n)
 		}
@@ -2253,6 +2258,27 @@ func dopuniBezSrednjaka(dnevni, jutarnja map[int64]spojena) {
 	}
 }
 
+// nizSpoja je niz letve i veličine koju spajanje slaže.
+type nizSpoja struct {
+	id           int64
+	izvor, vrsta string
+}
+
+// uzmiSatne uzima satne nizove redom spajanja.
+func uzmiSatne(nizovi []nizSpoja, redSpajanja []string, uzmi func(nizSpoja) error) error {
+	for _, izvor := range redSpajanja {
+		for _, n := range nizovi {
+			if n.izvor != izvor || n.vrsta != "satni" {
+				continue
+			}
+			if err := uzmi(n); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, tocnosti map[string]float64) (int, error) {
 	tocnost := func(izvor string) float64 {
 		if t, ok := tocnosti[izvor]; ok {
@@ -2265,14 +2291,9 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 	if err != nil {
 		return 0, err
 	}
-	type niz struct {
-		id    int64
-		izvor string
-		vrsta string
-	}
-	var nizovi []niz
+	var nizovi []nizSpoja
 	for rows.Next() {
-		var n niz
+		var n nizSpoja
 		if err := rows.Scan(&n.id, &n.izvor, &n.vrsta); err != nil {
 			rows.Close()
 			return 0, err
@@ -2284,7 +2305,7 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 	satni := map[int64]spojena{}
 	dnevni := map[int64]spojena{}
 
-	uzmi := func(cilj map[int64]spojena, n niz, vrsta string, poDanu bool) error {
+	uzmi := func(cilj map[int64]spojena, n nizSpoja, vrsta string, poDanu bool) error {
 		r, err := db.Query(`SELECT vrijeme, vrijednost FROM ocitanja WHERE niz = ?`, n.id)
 		if err != nil {
 			return err
@@ -2308,15 +2329,13 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 		return r.Err()
 	}
 
-	// satni: samo nizovi koji doista imaju sat
-	for _, izvor := range redSpajanja {
-		for _, n := range nizovi {
-			if n.izvor == izvor && n.vrsta == "satni" {
-				if err := uzmi(satni, n, "trenutna", false); err != nil {
-					return 0, err
-				}
-			}
-		}
+	// satni: samo nizovi koji doista imaju sat, pa ispravljeni vodostaj
+	// umjesto vrijednosti uređaja
+	if err := uzmiSatne(nizovi, redSpajanja, func(n nizSpoja) error { return uzmi(satni, n, "trenutna", false) }); err != nil {
+		return 0, err
+	}
+	if err := ispraviSatne(db, letva, velicina, redSpajanja, satni, tocnost); err != nil {
+		return 0, err
 	}
 	// dnevni: prvo ovjereni srednjaci, pa srednjak izveden iz spojenog satnog,
 	// pa jutarnja očitanja, pa rekonstrukcija
