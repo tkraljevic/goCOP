@@ -8,8 +8,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/service"
 )
 
 // Testovi PDF-a propisa rade na izmišljenim propisima iz propisi_rute_test.go
@@ -234,5 +236,24 @@ func TestPDFAktaIzvanNN(t *testing.T) {
 	}
 	if strings.Contains(tekst, "melioracijskagrađevina") {
 		t.Errorf("odrezana tablica u PDF-u:\n%s", tekst)
+	}
+}
+
+// Prilog u PDF-u ima i tekst i tablicu ispod naslova, kao na stranici;
+// prije se ispisivao samo naslov priloga
+func TestPDFPrilogaSTekstomITablicom(t *testing.T) {
+	st := &service.StranicaPropisa{
+		Propis: &models.Propis{Naziv: "Pravilnik o probnim nasipima", Adresa: "pravilnik-o-probnim-nasipima", NN: models.IzdanjeNN{Godina: 2026, Broj: 3, Akt: 9}},
+		Dijelovi: []service.DioNaStranici{{DioPropisa: models.DioPropisa{Oznaka: "prilog-i", Vrsta: models.DioPrilog, Broj: "I.", Naslov: "POPIS PROBNIH NASIPA",
+			Stavci: []models.StavakPropisa{
+				{Tekst: "Probni nasipi su:", Tocke: []models.TockaPropisa{{Vrsta: models.TockaBroj, Oznaka: "1.", Tekst: "nasip Primjerovo"}}},
+				{Tablica: &models.TablicaPropisa{Retci: [][]models.CelijaTablice{{{Tekst: "Nasip"}, {Tekst: "Duljina"}}, {{Tekst: "Probnovo"}, {Tekst: "12 km"}}}}},
+			}}}},
+	}
+	tekst := tekstPDFa(t, PDFPropisa(st, time.Date(2026, 12, 23, 10, 0, 0, 0, models.Zagreb)))
+	for _, dio := range []string{"Prilog I. POPIS PROBNIH NASIPA", "Probni nasipi su:", "1. nasip Primjerovo", "Nasip", "Probnovo", "12 km"} {
+		if !strings.Contains(tekst, dio) {
+			t.Errorf("nema %q u:\n%s", dio, tekst)
+		}
 	}
 }

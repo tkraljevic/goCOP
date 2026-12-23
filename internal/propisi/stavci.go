@@ -133,10 +133,10 @@ func (s *slaganjeStavaka) nastavakTocke() {
 	s.stog = otvorene[:k]
 }
 
-// umetni stavlja točku pod najbližu otvorenu točku pod koju smije: nižu
-// razinu koja završava dvotočkom, ili točku „2.” za podtočku „2.1.”.
+// umetni stavlja točku pod najbližu otvorenu točku pod koju smije
+// (smijePod), a inače u nabrajanje stavka.
 func (s *slaganjeStavaka) umetni(nova models.TockaPropisa, razina int) {
-	for len(s.stog) > 0 && !smijePod(s.stog[len(s.stog)-1], nova, razina) {
+	for len(s.stog) > 0 && !s.smijePod(nova, razina) {
 		s.stog = s.stog[:len(s.stog)-1]
 	}
 	if len(s.stavci) == 0 {
@@ -150,12 +150,85 @@ func (s *slaganjeStavaka) umetni(nova models.TockaPropisa, razina int) {
 	s.stog = append(s.stog, otvorenaTocka{tocka: &(*popis)[len(*popis)-1], razina: razina})
 }
 
-func smijePod(roditelj otvorenaTocka, nova models.TockaPropisa, razina int) bool {
-	if roditelj.razina >= razina {
+// smijePod javlja smije li nova točka pod zadnju otvorenu točku (roditelja).
+// Podtočka „2.1.” smije pod točku „2.”. Inače roditelj mora završavati
+// dvotočkom, a onda:
+//   - pod roditelja koji je u redu oznaka iznad nove točke (broj „1.” iznad
+//     slova „a)”, slovo iznad podstavka „–”) smije, osim kad je vrsta nove
+//     točke već otvorena, a roditelj ima podtočke druge vrste: tako
+//     sljedeći mali sliv ne upada pod zadnju županiju (NN 121/2025,
+//     Prilog 3.);
+//   - pod roditelja koji je u redu oznaka isto ili ispod nove točke smije
+//     samo kad vrsta nove točke nije otvorena, a roditelj nema podtočaka ili
+//     su mu iste vrste. Uz to mora biti ispunjeno jedno od troje: roditelj
+//     već ima podtočke (nabrajanje pod njim se nastavlja), nova točka ima
+//     oznaku kojom nabrajanje počinje („1.”, „1)”, „a)”), ili u popisu u
+//     kojem stoji roditelj još nema točke te vrste. Tako točke „1.” i „2.”
+//     idu pod podstavak „– područje malog sliva … koje obuhvaća dijelove:”,
+//     a točka „2.” ne upada pod „b) adresa:” iza „1. Podaci”. Podstavak bez
+//     dvotočke tako ne kvari sljedeće podstavke u istom popisu.
+func (s *slaganjeStavaka) smijePod(nova models.TockaPropisa, razina int) bool {
+	roditelj := s.stog[len(s.stog)-1]
+	if roditelj.razina < razina && podtockaOd(nova, *roditelj.tocka) {
+		return true
+	}
+	if !strings.HasSuffix(roditelj.tocka.Tekst, ":") {
 		return false
 	}
-	return strings.HasSuffix(roditelj.tocka.Tekst, ":") ||
-		(nova.Vrsta == models.TockaPodbroj && strings.HasPrefix(nova.Oznaka, roditelj.tocka.Oznaka))
+	otvorena, djeca := vrstaOtvorena(s.stog, nova.Vrsta), roditelj.tocka.Tocke
+	istaVrsta := len(djeca) == 0 || djeca[0].Vrsta == nova.Vrsta
+	if roditelj.razina < razina {
+		return !otvorena || istaVrsta
+	}
+	return !otvorena && istaVrsta && s.pocinjeIliNastavlja(nova, djeca)
+}
+
+// podtockaOd javlja je li nova točka podtočka roditelja: „2.1.” pod „2.”
+func podtockaOd(nova, roditelj models.TockaPropisa) bool {
+	return nova.Vrsta == models.TockaPodbroj && strings.HasPrefix(nova.Oznaka, roditelj.Oznaka)
+}
+
+// pocinjeIliNastavlja javlja smije li nova točka pod roditelja iste ili
+// više razine: kad se nabrajanje pod njim nastavlja, kad nova točka ima
+// oznaku kojom nabrajanje počinje, ili kad u popisu u kojem stoji
+// roditelj još nema točke te vrste
+func (s *slaganjeStavaka) pocinjeIliNastavlja(nova models.TockaPropisa, djeca []models.TockaPropisa) bool {
+	return len(djeca) > 0 || prvaOznaka[nova.Oznaka] || !imaVrstu(s.popisRoditelja(), nova.Vrsta)
+}
+
+// prvaOznaka su oznake kojima nabrajanje počinje
+var prvaOznaka = map[string]bool{"1.": true, "1)": true, "a)": true}
+
+// popisRoditelja je popis u kojem stoji zadnja otvorena točka: podtočke
+// točke iznad nje ili nabrajanje stavka
+func (s *slaganjeStavaka) popisRoditelja() []models.TockaPropisa {
+	if n := len(s.stog); n > 1 {
+		return s.stog[n-2].tocka.Tocke
+	}
+	if n := len(s.stavci); n > 0 {
+		return s.stavci[n-1].Tocke
+	}
+	return nil
+}
+
+// imaVrstu javlja ima li u popisu točka te vrste
+func imaVrstu(tocke []models.TockaPropisa, vrsta string) bool {
+	for _, t := range tocke {
+		if t.Vrsta == vrsta {
+			return true
+		}
+	}
+	return false
+}
+
+// vrstaOtvorena javlja ima li među otvorenim točkama točka te vrste
+func vrstaOtvorena(otvorene []otvorenaTocka, vrsta string) bool {
+	for _, o := range otvorene {
+		if o.tocka.Vrsta == vrsta {
+			return true
+		}
+	}
+	return false
 }
 
 var (
