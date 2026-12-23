@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -117,13 +118,17 @@ func TestUlaganjeTabliceSKvarom(t *testing.T) {
 	if _, err := (&Ulagac{Baza: praznaBaza(t), Koren: koren}).Ulozi(sada, true, false); err == nil {
 		t.Error("bez tablice očitanja bez greške")
 	}
-	// očitanja bez stupaca vrijednosti: letva se preskoči s razlogom
-	if iz, err := (&Ulagac{Baza: praznaBaza(t, ocitanja...), Koren: koren}).Ulozi(sada, true, false); err != nil || !preskocenaSamo(iz, "proba") {
+	// očitanja bez stupaca vrijednosti: letva se preskoči s razlogom, a javi
+	// se i da se obrisana očitanja ne daju pročitati
+	samoObrisana := func(err error) bool {
+		return err != nil && strings.HasPrefix(err.Error(), "popis kvarova programa: obrisana očitanja: ")
+	}
+	if iz, err := (&Ulagac{Baza: praznaBaza(t, ocitanja...), Koren: koren}).Ulozi(sada, true, false); !samoObrisana(err) || !preskocenaSamo(iz, "proba") {
 		t.Errorf("očitanja bez stupaca: %+v %v", iz, err)
 	}
 	// evidencija ulaganja s drugim stupcima: isto
 	staraEvidencija := `CREATE TABLE svjeza_arhiva (kljuc TEXT)`
-	if iz, err := (&Ulagac{Baza: praznaBaza(t, append(ocitanja, staraEvidencija)...), Koren: koren}).Ulozi(sada, true, false); err != nil || !preskocenaSamo(iz, "proba") {
+	if iz, err := (&Ulagac{Baza: praznaBaza(t, append(ocitanja, staraEvidencija)...), Koren: koren}).Ulozi(sada, true, false); !samoObrisana(err) || !preskocenaSamo(iz, "proba") {
 		t.Errorf("kriva evidencija: %+v %v", iz, err)
 	}
 	// točke: bez tablice sati, sati bez stupaca, kriva evidencija

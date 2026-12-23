@@ -42,8 +42,9 @@ type KvarLetve struct {
 // popisiKvarove napiše popis kvarova programa iznova: ručne oznake iz baze
 // čvora, vrijednosti koje čekaju ručno očitanje, upisane kvarove koje je
 // potvrdila susjedna letva, nove kvarove letvi koje su sad uložene, sate
-// koje prognoza ne uzima zbog pravila skoka (retciSkokova) i ručna
-// očitanja koja ne ulaze u račun (retciBiljeski). Letva kojoj se popis
+// koje prognoza ne uzima zbog pravila skoka (retciSkokova), uložene
+// vrijednosti kojih u bazi više nema (retciObrisanih) i ručna očitanja koja
+// ne ulaze u račun (retciBiljeski). Letva kojoj se popis
 // promijenio ide u iz.Kvarovi i gradi se iste noći; veliku promjenu, pa i
 // paket iste noći, dobije samo kad se promijenilo što je već izdano, osim
 // letve koja još nije izdana: ona je dobije uz svaku promjenu. Kvar letve
@@ -60,7 +61,8 @@ func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod, ostaci
 	}
 	potvrdjeni, greske := u.retciPotvrdjenih(sada, letve, stari)
 	skokovi, grSkokova := u.retciSkokova(sada, letve, stari)
-	zivi := slices.Concat(novi, potvrdjeni, skokovi)
+	obrisani, grObrisanih := u.retciObrisanih(stari)
+	zivi := slices.Concat(novi, potvrdjeni, skokovi, obrisani)
 	preneseni, gr := u.preneseni(zivi, stari)
 	biljeske, grBiljeski := u.retciBiljeski(sada, stari)
 	if errors.Is(grBiljeski, errPopisRucnih) {
@@ -68,7 +70,7 @@ func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod, ostaci
 		grBiljeski = nil
 	}
 	ostali, grOstalih := retciBezRazloga(stari)
-	return errors.Join(grOznaka, greske, grSkokova, gr, grBiljeski, grOstalih,
+	return errors.Join(grOznaka, greske, grSkokova, grObrisanih, gr, grBiljeski, grOstalih,
 		u.zamijeniPopis(stari, slices.Concat(zivi, preneseni, biljeske, ostali), iz))
 }
 
@@ -88,10 +90,10 @@ func (u *Ulagac) retciOznakaICekanja(sada time.Time, stari []arhiva.KvarPrograma
 
 // razlogPrograma javlja je li razlog retka jedan od onih koje program
 // piše sam i prenosi na ostale dojave letve: ručna oznaka, susjedna letva,
-// skok ili čekanje ručnog očitanja. Retke bilješki program isto piše sam
+// skok, obrisano očitanje ili čekanje ručnog očitanja. Retke bilješki program isto piše sam
 // (retciBiljeski), ali ih ne prenosi, pa ovdje nisu.
 func razlogPrograma(razlog string) bool {
-	return slices.Contains([]string{arhiva.RazlogOznaka, arhiva.RazlogSusjed, arhiva.RazlogSkok}, razlog) || models.JeCekanje(razlog)
+	return slices.Contains([]string{arhiva.RazlogOznaka, arhiva.RazlogSusjed, arhiva.RazlogSkok, arhiva.RazlogObrisano}, razlog) || models.JeCekanje(razlog)
 }
 
 // piseProgram javlja piše li program redak s tim razlogom iznova svaki

@@ -1,6 +1,8 @@
 package svjeza
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -41,6 +43,26 @@ func (u *Ulagac) odZaostalih(sliv, letva string, od time.Time) (time.Time, error
 		}
 	}
 	return pocetak, nil
+}
+
+// odPromijenjenih je početak ulaganja letve (zapis.pocetak), a ranije kad je
+// poslije zadnjeg ulaganja upisano ili promijenjeno starije očitanje: tada od
+// njega. Inače bi obrisana vrijednost koju je izvor poslije dao ispravnu
+// izašla iz popisa kvarova, a u stablu bi ostala stara, kriva. Promjena se
+// traži i preklop dana prije zadnjeg ulaganja, jer očitanje s drugog računala
+// zna stići kasnije nego što je promijenjeno.
+func (u *Ulagac) odPromijenjenih(letva string, z zapis) (time.Time, error) {
+	od := z.pocetak()
+	args := append([]any{letva, models.ReadingSourceImport}, podrijetla()...)
+	args = append(args, od.UTC(), time.Unix(z.ulozeno, 0).UTC().AddDate(0, 0, -preklop))
+	var kad time.Time
+	err := u.Baza.QueryRow(`SELECT r.measured_at FROM readings r JOIN stations s ON s.id = r.station_id
+		WHERE s.code = ? AND r.source = ? AND r.origin IN (`+mjesta(len(IzvoriUzivo))+`)
+			AND r.measured_at < ? AND r.updated_at >= ? ORDER BY r.measured_at LIMIT 1`, args...).Scan(&kad)
+	if errors.Is(err, sql.ErrNoRows) {
+		return od, nil
+	}
+	return kad, err
 }
 
 func minVrijeme(a, b time.Time) time.Time {

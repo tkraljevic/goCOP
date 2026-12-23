@@ -426,6 +426,8 @@ func TestJednokratnoUlaganjeStarijih(t *testing.T) {
 	}
 
 	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 8, 2, 10), 120, nil, nil, "")
+	// sve je upisano davno, a ne poslije zadnjeg ulaganja (odPromijenjenih)
+	izmijeni(t, u, `UPDATE readings SET updated_at = measured_at`)
 	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 25, 10), 220, nil, nil, "")
 	if _, err := u.Ulozi(zg(2026, 11, 26, 1), true, false); err != nil {
 		t.Fatal(err)

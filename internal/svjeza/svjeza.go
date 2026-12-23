@@ -274,13 +274,13 @@ func (u *Ulagac) Ulozi(sada time.Time, letve, tocke bool) (Ishod, error) {
 
 // zapis je ono što se o letvi ili točki pamti.
 type zapis struct {
-	do, izdano int64
-	ima        bool
+	do, izdano, ulozeno int64
+	ima                 bool
 }
 
 func (u *Ulagac) zapis(kljuc string) (zapis, error) {
 	var z zapis
-	err := u.Baza.QueryRow(`SELECT do, izdano FROM svjeza_arhiva WHERE kljuc = ?`, kljuc).Scan(&z.do, &z.izdano)
+	err := u.Baza.QueryRow(`SELECT do, izdano, ulozeno FROM svjeza_arhiva WHERE kljuc = ?`, kljuc).Scan(&z.do, &z.izdano, &z.ulozeno)
 	if err == sql.ErrNoRows {
 		return z, nil
 	}
@@ -431,7 +431,8 @@ func (u *Ulagac) zabiljeziLetvu(iz *Ishod, letva string, velika bool, kraj, sada
 	return err
 }
 
-// odKada je prvi trenutak koji se ulaže u letvu. Letva koja je već uložena
+// odKada je prvi trenutak koji se ulaže u letvu: zadnji uloženi dan s
+// preklopom ili ranije očitanje promijenjeno poslije zadnjeg ulaganja. Letva koja je već uložena
 // jednom uloži cijelu svoju povijest iz baze (starije je istina): arhiva je
 // živa očitanja počela primati tek u rujnu 2026., a starija se iz baze
 // brišu samo kad ih arhiva drži (plan optimizacije diska, korak 4).
@@ -444,7 +445,8 @@ func (u *Ulagac) odKada(letva string, z zapis) (od time.Time, starije bool, err 
 		return od, false, err
 	}
 	if n > 0 {
-		return z.pocetak(), false, nil
+		od, err = u.odPromijenjenih(letva, z)
+		return od, false, err
 	}
 	return time.Unix(0, 0).UTC(), true, nil
 }
@@ -692,7 +694,7 @@ func punSat(t time.Time) bool { return t.Minute() == 0 && t.Second() == 0 }
 
 // poredani su nizovi redom izvora i veličine, da ulaganje ide uvijek istim
 // redom.
-func poredani(m map[niz][]arhiva.Redak) []niz {
+func poredani[V any](m map[niz]V) []niz {
 	out := make([]niz, 0, len(m))
 	for k := range m {
 		out = append(out, k)
