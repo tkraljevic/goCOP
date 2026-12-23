@@ -554,7 +554,7 @@
     <p>Rukovoditelj područja i rukovoditelj dionice vide robu koja stiže na teren. Uprava sektora i
       dežurni vide pošiljke na putu dulje od 24 sata. Skladištar vidi pošiljke koje stižu u
       njegova skladišta, a u prosincu i godišnji popis koji još nije zaključen.</p>
-    {{template "pomocSlika" (list "naslovna-za-rijesiti" "Kartica Čeka tebe rukovoditelja BP 34 na mobitelu: broj 2 uz naslov i dvije objavljene prijave s terena, o otpadu kod CS Primjer na Dunavu i o rupama od divljači kod Ustave Primjer na Dravi, s dionicom, vodočuvarom i vremenom objave." "359")}}
+    {{template "pomocSlika" (list "naslovna-za-rijesiti" "Kartica Čeka tebe rukovoditelja BP 34 na mobitelu: broj 2 uz naslov i dvije objavljene prijave s terena, o otpadu kod CS Primjer na Dunavu i o rupi od divljači i razrovanoj zemlji kod Ustave Primjer na Dravi, s dionicom, vodočuvarom i vremenom objave." "359")}}
 
     <h3 id="dashboard-stanje">COP, sektor i stanje obrane</h3>
     <p>Kartica <em>Stanje obrane · Sektor</em> na Naslovnoj dežurnog i uprave sektora pokazuje
@@ -1094,8 +1094,8 @@
 
     <h3 id="letva-kota">Kota nule i visinski sustavi</h3>
     <p>Letva mjeri od svoje nule. Kota nule kaže koliko je ta nula visoka nad morem. Vodi se u
-      odvojenim poljima <strong>Trst, HVRS71 i Baltička</strong>. Na Batini je razlika upisanih
-      kota Trst i HVRS71 0,261 m.</p>
+      odvojenim poljima <strong>Trst, HVRS71 i Baltička</strong>. Ista nula u Trstu i u HVRS71 nema istu
+      kotu, pa se kote iz dvaju sustava ne smiju miješati.</p>
     <p>Polje Baltička čuva izvornu vrijednost, oznaku sustava i izvor. U zapisu letve baltička
       kota nije zamjena za Trst i ne mijenja polje Trst. Na kartici i u obrascu letve ne
       preračunava se u hrvatske sustave. Za upis u polja Trst i HVRS71 preračun traži
@@ -1123,7 +1123,7 @@
       <strong>protoku</strong> po krivulji. Na terenu se računa koliko obranu treba nadvisiti,
       a u izvještajima se traži protok.</p>
     {{template "pomocSlika" (list "letva-pragovi" "Ploča Pragovi obrane od poplava na kartici letve: pripremno stanje 500 cm, redovna obrana 600 cm i izvanredna obrana 700 cm, a ispod svakog praga njegova kota vodne plohe u metrima, na primjer 85,00 m Trst." "728")}}
-    <p><strong>Prag zapisan samo tekstom.</strong> Prag zapisan samo tekstom („206,30 m n. m.“)
+    <p><strong>Prag zapisan samo tekstom.</strong> Prag zapisan samo tekstom („93,40 m n. m.“)
       čuva se kakav jest, ali ne ulazi u izračun. Iz njega se ne da računati, a nagađanjem bi se
       izmislio prijelaz kojeg nema.</p>
     <p><strong>Letva bez pragova.</strong> Letva bez ijednog praga u centimetrima to i kaže,
@@ -1133,8 +1133,10 @@
     <p>Zabilježeni ekstremi na kartici letve su najviši i najniži vodostaj s datumom. Uz njih
       kartica prikazuje i <strong>krajnosti iz samih podataka</strong>: najviši i najniži
       vodostaj zabilježen u bazi. Tako se odmah vidi slažu li se podaci u arhivi sa službeno
-      evidentiranim ekstremom letve.</p>
-    {{template "pomocSlika" (list "letva-ekstremi" "Ploča Zabilježeni ekstremi na kartici letve: najviši i najniži vodostaj s datumom, oba izmjerena, iz arhive vodostaja. Ispod je napomena da vrijednost koja nije izmjerena na letvi ne ulazi u pragove, a u okviru Što stoji u podacima najviši i najniži vodostaj iz očitanja." "728")}}
+      evidentiranim ekstremom letve. Očitanja koja su kvar mjernog uređaja ili čekaju ručno
+      očitanje u krajnosti ne ulaze, a ispod piše koliko ih je izostavljeno. Kad se to ne da
+      provjeriti, piše „Najviši i najniži vodostaj sad se ne daju provjeriti.”</p>
+    {{template "pomocSlika" (list "letva-ekstremi" "Ploča Zabilježeni ekstremi na kartici letve: najviši +745 cm 21. 2. 1987. i najniži −86 cm 29. 8. 2003., oba izmjerena, iz arhive vodostaja. Ispod je napomena da vrijednost koja nije izmjerena na letvi ne ulazi u pragove, a u okviru Što stoji u podacima isti najviši i najniži vodostaj iz arhive." "728")}}
     <p><strong>Vrijednost koja nije izmjerena na ovoj letvi.</strong> Ekstrem može biti
       preračunat iz susjedne letve ili preuzet iz starije evidencije. Takva vrijednost nosi
       podrijetlo, izvor i način. Ona <em>ne ulazi</em> u pragove ni u izračun faze. Prikazana
@@ -1592,7 +1594,7 @@
     <p>Očitanje kojem ništa ne ostane ne upisuje se. Očitanje upisano bez odbačene vrijednosti
       preuzimanje i uvoz poslije ne dopunjuju.</p>
     <p>Stranica letve pokazuje samo broj i zadnju odbačenu vrijednost, s danom i satom, npr.
-      <em>Odbačeno izvan raspona: 50, zadnje −1102 cm u 03 h</em>. Popisa svih odbačenih vrijednosti
+      <em>Odbačeno izvan raspona: 50, zadnje −1250 cm u 03 h</em>. Popisa svih odbačenih vrijednosti
       nema. Uvoz u sažetku kaže koliko ih je odbacio.</p>
     <p>Kad odbačene vrijednosti stižu s preuzimanja, mjerni uređaj je vjerojatno u kvaru. Kad
       stižu iz uvoza starih evidencija, to je greška u zapisu, pa je treba ispraviti ondje.</p>
@@ -1600,7 +1602,7 @@
       Broj vidi svako računalo koje prati letvu.</p>
     <p><strong>Lažni skok.</strong> Isto tako se ne upisuje lažni skok s preuzimanja. To je vodostaj
       koji odskoči više nego što ta letva inače skače u satu (najmanje 20 cm), a iduće očitanje se
-      vrati na staru razinu. I on se broji kao odbačen, npr. <em>zadnje skok na 830 cm</em>.</p>
+      vrati na staru razinu. I on se broji kao odbačen, npr. <em>zadnje skok na 640 cm</em>.</p>
     <p>Skok nakon kojeg iduće očitanje ostane na novoj razini upisuje se normalno. Lažni skok
       prognoza ne uzima i to napiše uz izdanje. Ručno upisano očitanje na skok se ne
       provjerava.</p>
@@ -1636,8 +1638,8 @@
       <li>u tu se vrijednost skočilo,</li>
       <li>vrijednost je daleko izvan uobičajenog raspona letve.</li>
     </ul>
-    <p>Isto se javlja kad mjerni uređaj odskoči daleko od prave razine i ondje se drži, npr. 1385 cm
-      umjesto oko −120 cm.</p>
+    <p>Isto se javlja kad mjerni uređaj odskoči daleko od prave razine i ondje se drži, npr. 1250 cm
+      umjesto oko 180 cm.</p>
     <p>Tada je na vrhu stranice letve okvir <em>Mjerni uređaj je vjerojatno u kvaru</em>, a u popisu
       Očitanja uz letvu trokut i ista rečenica. Okvir nestane sam kad mjerni uređaj opet radi.</p>
     <p>Uređaj koji danima stoji na istoj vrijednosti ostaje prepoznat kao kvar dok ne proradi.
@@ -1728,7 +1730,7 @@
       Ispravak po ručnom očitanju računa se od preračunate vrijednosti. Na vrhu stranice letve
       stoji okvir <em>Mjerni uređaj treba umjeriti na terenu.</em> Kad uređaj umjere, umjerenje na
       letvi obriši.</p>
-    {{template "pomocSlika" (list "ocitanja-odstupa" "Okvir na vrhu stranice letve Osijek: ručno očitanje u 17:00 je 276 cm, a uređaj je tada pokazivao 300 cm; ispravljati se počinje kad razliku potvrdi sljedeće ručno očitanje. Ispod je zadnje očitanje s pragovima." "728")}}
+    {{template "pomocSlika" (list "ocitanja-odstupa" "Okvir na vrhu stranice letve Osijek: ručno očitanje je dvadesetak centimetara niže od onoga što je uređaj tada pokazivao, a razlika čeka potvrdu sljedećeg ručnog očitanja. Ispod je zadnje očitanje s pragovima." "728")}}
     <p><strong>Krivo upisano ručno očitanje.</strong> Ako je očitanje krivo upisano, ispravi ga.
       Program tada sam ponovno izračuna preuzeta očitanja poslije njega.</p>
     <p><strong>Prevelika razlika.</strong> Razliku veću od 150 cm program ne ispravlja. Toliko uređaj
@@ -2257,10 +2259,13 @@
       ispod njega protok kad ga letva ima. Letvi koja u satu izdanja još nije javila mjerenje prognoza
       taj sat izračuna iz letvi uzvodno. Taj broj stoji posebno, npr. „izračunato za 07:00: 435 cm”,
       da se ne zamijeni s mjerenjem. Isto vrijedi za „sada” na uzdužnom profilu i u izvozu.</p>
+    <p>Kad zadnji broj nije mjerenje vode, nego broj od kojeg prognoza polazi, uz njega piše „nije
+      izmjereno” ili „nije provjereno” i razlog, npr. „mjerni uređaj u kvaru” ili „čeka ručno
+      očitanje”. Takav broj provjeri prije nego što se osloniš na prognozu.</p>
     <p>Oznaka
       poput „↑ pripremno od sub 28. 11.” kaže od kojeg termina prognoza doseže višu fazu obrane nego
       što je sada.</p>
-    {{template "pomocSlika" (list "prognoze-kartica" "Kartica letve Aljmaš: 431 cm, oznaka pripremno od subote 28. 11., pragovi P 450, R 550 i I 650 cm, te prognoza za +6 h, +12 h i šest dana u 7 h, svaka s rasponom i oznakom ds ili d." "736")}}
+    {{template "pomocSlika" (list "prognoze-kartica" "Kartica letve Aljmaš: zadnje mjerenje i vrijednost izračunata za sat izdanja, oznaka od kojeg dana prognoza doseže pripremno stanje, pragovi P 450, R 550 i I 650 cm, najviši zabilježeni vodostaj 699 cm, te prognoza za +6 h, +12 h i šest dana u 7 h, svaka s rasponom i oznakom s." "736")}}
     <p>Sitno ispod naše vrijednosti, na danima, stoje mađarska (HU), srpska (RS) i austrijska (AT)
       prognoza za isti termin, kad ih ima. One su samo za usporedbu i u naš račun ne ulaze. Nije
       neobično da se razlikuju od naše. Svaka služba računa svojim modelom i svojim podacima, i
@@ -2451,7 +2456,7 @@
       prognozu. Prema zadnjem mjesecu mirna voda je ravna crta, a val brijeg.</p>
     <p>Prema dugogodišnjem medijanu svaka letva na maloj vodi stoji na svojoj stepenici. Pragovi u
       koritu i širina korita nisu posvuda isti, pa bi izgledalo kao da svaka letva ima val.</p>
-    {{template "pomocSlika" (list "prognoze-profil" "Uzdužni profil Dunava od Batine do Vukovara s odabranim danom ponedjeljak 30. 11.: ljubičasta jutarnja crta, plava crta prognoze sa sivom plohom raspona, isprekidana uobičajena voda i crtkani pragovi obrane." "736")}}
+    {{template "pomocSlika" (list "prognoze-profil" "Uzdužni profil Dunava od Batine do Vukovara s odabranim danom: ljubičasta jutarnja crta, plava crta prognoze sa sivom plohom raspona i crtkani pragovi obrane. Uobičajena voda i srednji vodostaj daleko su od sadašnje vode, pa natpis ispod crteža kaže da su izvan njega." "736")}}
     <p><strong>Ljubičasta crta</strong> je stanje u 7 sati, koje ostaje cijelog dana. Dok jutarnjeg
       očitanja nema, crta stoji na najnovijem očitanju od 4 sata. Iza ponoći ostaje jučerašnje jutro
       dok današnje ne stigne s barem pola letvi. Točka letve obojena je bojom faze obrane prema
@@ -3615,7 +3620,7 @@
       odabrani izbor.</p>
     <p>Na popisu su samo prijave koje smiješ čitati. Na kartici je dan događaja, a dan objave piše
       na stranici prijave.</p>
-    {{template "pomocSlika" (list "prijave-popis" "Popis Prijave i obavijesti s terena na mobitelu: gumb Nova prijava, izbori Sektor, Godina, Branjeno područje i Stanje, polje Traži, a ispod dvije prijave, nacrt o otpadu kod CS Primjer i objavljena B-T-1/2026 o rupama od divljači kod Ustave Primjer s dvije fotografije." "359")}}
+    {{template "pomocSlika" (list "prijave-popis" "Popis Prijave i obavijesti s terena na mobitelu: gumb Nova prijava, izbori Sektor, Godina, Branjeno područje i Stanje, polje Traži, a ispod dvije prijave, nacrt o otpadu kod CS Primjer i objavljena B-T-1/2026 o rupi od divljači i razrovanoj zemlji kod Ustave Primjer s dvije fotografije." "359")}}
     {{if .VidiVodocuvarskiDnevnik}}<p><a class="btn btn-secondary btn-sm" href="/prijave">{{icon "map-pin"}} Otvori Prijave s terena</a></p>{{end}}
     <p><strong>Prenesene prijave.</strong> Prijave prenesene iz ranije evidencije (BP16) imaju
       oznaku <em>rekonstrukcija</em>. PDF im je složen iz podataka i nema elektroničkog potpisa, a
@@ -3639,7 +3644,7 @@
       <li>Pregledaj nacrt, po želji i kao <em>PDF (pregled nacrta)</em>.</li>
       <li>Pritisni <em>Objavi i potpiši</em>.</li>
     </ol>
-    {{template "pomocSlika" (list "prijave-nova" "Nova prijava na mobitelu: odabrana vrsta Prijava s objašnjenjem šteta, otpad, provala, dan događaja 3. 12. 2026., naslov o rupama od divljači u kosini nasipa i opis rupa nizvodno od Ustave Primjer." "359")}}
+    {{template "pomocSlika" (list "prijave-nova" "Nova prijava na mobitelu: odabrana vrsta Prijava s objašnjenjem šteta, otpad, provala, dan događaja 23. 12. 2026., naslov o rupi od divljači i razrovanoj zemlji u kosini nasipa i opis štete nizvodno od Ustave Primjer." "359")}}
     <p>Nacrt vidiš samo ti. Dok nije objavljen, možeš ga urediti (<em>Uredi</em>), ukloniti
       pojedinu fotografiju ili ga obrisati (<em>Obriši nacrt</em>).</p>
     {{template "pomocSlika" (list "prijave-objava" "Nacrt prijave o otpadu uz nasip kod CS Primjer: poveznice PDF (pregled nacrta) i Uredi, a ispod ploča Objavi i potpiši s gumbom za objavu i poveznicom Obriši nacrt." "359")}}
@@ -3653,7 +3658,7 @@
     <p>Zapis fotoaparata i otisak služe kao dokaz da slika nije izmišljena, pa snimaj s
       uključenom lokacijom na telefonu. Program zapis ne provjerava, nego ga prenosi kako ga je zapisao
       fotoaparat.</p>
-    {{template "pomocSlika" (list "prijave-fotografija" "Prava fotografija rupa od divljači u kosini nasipa u prijavi, a ispod nje vrijeme snimanja 26. 11. 2026. 09:14:32, položaj 45,77140; 18,15290, uređaj i skraćeni otisak SHA-256." "325")}}
+    {{template "pomocSlika" (list "prijave-fotografija" "Fotografija rupe od divljači i razrovane zemlje u kosini nasipa u prijavi, a ispod nje vrijeme snimanja, položaj, uređaj i skraćeni otisak SHA-256." "325")}}
     <p>Ako mjesto na karti ne označiš, prijava uzima položaj s fotografije. Na karti ga možeš
       pomaknuti.</p>
     <p><strong>Pohrana fotografija.</strong> Program fotografije odmah smanjuje. Smanjene izvorne
@@ -4011,6 +4016,13 @@
       voditeljem i nadzorom te dnevne listove. Svaka ekipa istog dana dobiva svoj list.</p>
     <p>Na dnevnom listu su vremenske prilike, vodostaji, osoblje, strojevi, radovi, napomene i
       nalozi.</p>
+    <p><strong>Vremenske prilike i vodostaji.</strong> Gumb <em>Povuci vrijeme i vodostaje</em>
+      upisuje prilike s Open-Meteo za dan lista i vodostaje letava s naslovnice dnevnika. Vodostaje
+      koje si upisao ili ispravio rukom ne mijenja, ni kad ih još nisi spremio: najprije ih spremi,
+      pa ostaju i kad se prilike ne uspiju povući. Za nova očitanja isprazni polje
+      <em>Vodostaji</em> i opet pritisni gumb.</p>
+    <p><em>Potvrdi list</em>, <em>Upiši</em> i <em>Novi list za ovaj dan</em> ne spremaju
+      uvjete koje si upisao, pa prije njih pritisni <em>Spremi uvjete</em>.</p>
     <p>Upisi imaju redne brojeve bez rupa i ne brišu se, nego poništavaju. Uz upis pritisni
       <em>Poništi upis</em> i upiši razlog. Upis ostaje na listu precrtan, uz oznaku STORNO, ime i
       razlog.</p>
