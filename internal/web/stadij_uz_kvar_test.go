@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -750,4 +751,64 @@ func TestKarticaMjestaOznacenaIspodPraga(t *testing.T) {
 			t.Errorf("%s: državna kartica %+v", s.ime, d.Redovi)
 		}
 	}
+}
+
+// Popis Očitanja: označena letva ide po stadiju zadnjeg dobrog već pri
+// dijeljenju na stranice, pa letva čiji uređaj u kvaru javlja 20 cm, a
+// zadnje dobro je u obrani, stoji na prvoj stranici. Kad prvo čitanje
+// oznaka padne, a drugo uspije, na stranici ne ostane „nije provjereno”.
+// Letve i brojevi su izmišljeni.
+func TestPopisOznacenaNaPrvojStranici(t *testing.T) {
+	postava := func(t *testing.T) *postavaStadija {
+		t.Helper()
+		p := novaPostavaStadija(t, &kvaroviZadani{})
+		ctx := context.Background()
+		var rds []models.Reading
+		for i := range registryPerPage + 10 {
+			st := &models.Station{ID: uuid.New(), Code: fmt.Sprintf("aletva-%02d", i), Name: fmt.Sprintf("Aletva %02d", i),
+				Prep: models.Threshold{Cm: cmPtr(100)}, Regular: models.Threshold{Cm: cmPtr(200)}, Emergency: models.Threshold{Cm: cmPtr(300)}}
+			if err := p.stanice.CreateStation(ctx, st); err != nil {
+				t.Fatal(err)
+			}
+			cm := 150
+			rds = append(rds, models.Reading{ID: uuid.New(), StationID: st.ID.String(), MeasuredAt: p.sat.Add(-time.Hour), LevelCm: &cm,
+				Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"})
+		}
+		nisko := 20
+		rds = append(rds, models.Reading{ID: uuid.New(), StationID: p.luka.ID.String(), MeasuredAt: p.sad.Add(-time.Minute), LevelCm: &nisko,
+			Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"})
+		if _, err := p.ocitanja.ImportBatch(ctx, rds); err != nil {
+			t.Fatal(err)
+		}
+		p.oznaci(t)
+		return p
+	}
+	t.Run("na prvoj stranici", func(t *testing.T) {
+		p := postava(t)
+		popis := zoviKao(t, p.mux, "/readings")
+		if !strings.Contains(popis, "Primjerska Luka") {
+			t.Fatal("označena letva u obrani nije na prvoj stranici")
+		}
+		if z := znackaPopisaRe.FindStringSubmatch(popis); z == nil || !strings.HasPrefix(z[1], "Redovna obrana (iz očitanja ") {
+			t.Errorf("prva značka popisa: %q", z)
+		}
+	})
+	t.Run("prvo čitanje oznaka padne", func(t *testing.T) {
+		p := postava(t)
+		poziva := 0
+		sve := func(ctx context.Context) (map[string][]models.KvarUredjaja, error) {
+			if poziva++; poziva == 1 {
+				return nil, errors.New("baza je zaključana")
+			}
+			return p.oznake.PoLetvama(ctx)
+		}
+		prov := service.NovaProvjeraKvara(&kvaroviZadani{}, p.oznake.ZaLetvu, p.ocitanja).UzPopise(sve, p.ocitanja)
+		p.h.SetProvjeraKvara(func() *service.ProvjeraKvara { return prov })
+		if popis := zoviKao(t, p.mux, "/readings"); strings.Contains(popis, "nije provjereno") || strings.Contains(popis, "data-znak-provjere") {
+			t.Error("na stranici ostalo „nije provjereno” iz prvog čitanja")
+		}
+		if poziva < 2 {
+			t.Errorf("oznake pročitane %d puta", poziva)
+		}
+	})
 }

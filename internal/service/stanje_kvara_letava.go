@@ -197,7 +197,9 @@ func sifreIznadPraga(letve []models.GaugeSummary) []string {
 // (UredjajiLetava), a nil znači pročitati ga sad. Za letve u A čita se i
 // stanje kvara u ProzorDobrog, da zadnje dobro ne bude vrijednost u kvaru;
 // sve to unutar istog RokUredjaja. Letva ispod svih pragova nema značku
-// stadija, pa joj B i C ništa ne mijenjaju.
+// stadija, pa joj B i C ništa ne mijenjaju. Prazna mapa uredjaji znači
+// stanje uređaja ne čitati (za poredak prije dijeljenja na stranice).
+// Kvar iz ranijeg poziva se zanemaruje i računa iznova.
 func (s *ReadingService) UzKvar(ctx context.Context, p *ProvjeraKvara, letve []models.GaugeSummary, uredjaji map[string]UredjajLetve) []models.GaugeSummary {
 	if p == nil {
 		return letve
@@ -209,6 +211,7 @@ func (s *ReadingService) UzKvar(ctx context.Context, p *ProvjeraKvara, letve []m
 	out := make([]models.GaugeSummary, len(letve))
 	for i, g := range letve {
 		out[i] = g
+		out[i].Kvar = nil
 		switch {
 		case oznacene[g.Sifra]:
 			out[i].Kvar = s.stadijIzDobrog(ctx, p, g, KvarIz(oznake[g.Sifra], greska, razdoblja[g.Sifra]))
