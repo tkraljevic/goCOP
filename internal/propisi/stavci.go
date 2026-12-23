@@ -153,13 +153,15 @@ func (s *slaganjeStavaka) umetni(nova models.TockaPropisa, razina int) {
 // smijePod javlja smije li nova točka pod zadnju otvorenu točku (roditelja).
 // Podtočka „2.1.” smije pod točku „2.”. Inače roditelj mora završavati
 // dvotočkom, a onda:
-//   - pod roditelja niže razine (točka „1.”, slovo „a)”, podstavak „–”)
-//     smije, osim kad je vrsta nove točke već otvorena, a roditelj ima
-//     podtočke druge vrste: tako sljedeći mali sliv ne upada pod zadnju
-//     županiju (NN 121/2025, Prilog 3.);
-//   - pod roditelja iste ili više razine smije samo kad vrsta nove točke
-//     nije otvorena, roditelj nema podtočaka ili su mu iste vrste, a u
-//     popisu u kojem stoji roditelj još nema točke te vrste. Tako točke
+//   - pod roditelja koji je u redu oznaka iznad nove točke (broj „1.” iznad
+//     slova „a)”, slovo iznad podstavka „–”) smije, osim kad je vrsta nove
+//     točke već otvorena, a roditelj ima podtočke druge vrste: tako
+//     sljedeći mali sliv ne upada pod zadnju županiju (NN 121/2025,
+//     Prilog 3.);
+//   - pod roditelja koji je u redu oznaka isto ili ispod nove točke smije
+//     samo kad vrsta nove točke nije otvorena, roditelj nema podtočaka ili
+//     su mu iste vrste, a u popisu u kojem stoji roditelj još nema točke te
+//     vrste. Tako točke
 //     „1.” i „2.” idu pod podstavak „– područje malog sliva … koje obuhvaća
 //     dijelove:”, a točka „2.” ne upada pod „b) adresa:” iza „1. Podaci”.
 func (s *slaganjeStavaka) smijePod(nova models.TockaPropisa, razina int) bool {
