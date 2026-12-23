@@ -11,6 +11,7 @@ import (
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/repository"
+	"gocop/internal/service"
 )
 
 // Nalazi pregleda #1129 (Odluke (19. 12. 2026.)): prikazi koji uzimaju
@@ -136,7 +137,7 @@ func TestRedakObjektaBezNepouzdanogBroja(t *testing.T) {
 func TestObrazacAktaPreskaceNepouzdano(t *testing.T) {
 	nepouzdano := models.Reading{LevelCm: cmPtr(820), Source: models.ReadingSourceManual, VrstaBiljeske: models.BiljeskaNepouzdano}
 	pouzdano := models.Reading{LevelCm: cmPtr(120), Source: models.ReadingSourceManual}
-	d := AktiPageData{Zadnje: &nepouzdano, Ocitanja: []models.Reading{pouzdano}}
+	d := AktiPageData{Zadnje: &nepouzdano, Ocitanja: []service.OcitanjeZaAkt{{Reading: pouzdano}}}
 	if z := d.ZadnjiVodostaj(); z == nil || *z.LevelCm != 120 {
 		t.Errorf("zadnji vodostaj za akt %+v", z)
 	}

@@ -100,6 +100,10 @@ func KnjigaIzvjesca(iz *models.DnevnoIzvjesce, sec *models.Section, z ZaglavljeI
 		}
 		r = red(celije, [][2]int{{0, 4}, {6, 7}, {8, 9}})
 		l.Visina(r, 18)
+		if i < len(s.Vodostaji) && s.Vodostaji[i].Napomena != "" {
+			r = red(map[int]xlsxw.Celija{0: B("napomena: "+s.Vodostaji[i].Napomena, xlsxw.TablicaTekst)}, [][2]int{{0, stupaca - 1}})
+			l.Visina(r, 18)
+		}
 	}
 	tend := make([]string, 0, 4)
 	for _, t := range models.Tendencije {

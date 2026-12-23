@@ -1,0 +1,191 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"gocop/internal/models"
+	"gocop/internal/plato"
+)
+
+// Stanje kvara mjernog uređaja za akt, izvješće u 07:00 i list dnevnika
+// (Odluke (23. 12. 2026.)). Letva Ravnica i svi brojevi su izmišljeni.
+
+type probnaMjerila struct {
+	kvar    *plato.Kvar
+	err     error
+	izuzeta bool
+	pitanja int
+}
+
+func (m *probnaMjerila) Stanje(context.Context, string) (*plato.Kvar, error) {
+	m.pitanja++
+	return m.kvar, m.err
+}
+
+func (m *probnaMjerila) Izuzeta(context.Context, string) bool { return m.izuzeta }
+
+type probnoCekanje struct {
+	c   models.CekanjeRucnog
+	err error
+}
+
+func (p probnoCekanje) CekanjeRucnog(context.Context, string, time.Time) (models.CekanjeRucnog, error) {
+	return p.c, p.err
+}
+
+var (
+	ravnica  = &models.Station{Code: "ravnica", Name: "Ravnica", Watercourse: "Ravna"}
+	danKvara = time.Date(2026, 12, 23, 0, 0, 0, 0, models.Zagreb)
+)
+
+func uSat(sat, minuta int) time.Time {
+	return danKvara.Add(time.Duration(sat)*time.Hour + time.Duration(minuta)*time.Minute)
+}
+
+func ocitanjeKvara(cm int, kad time.Time, izvor string) models.Reading {
+	v := cm
+	return models.Reading{LevelCm: &v, MeasuredAt: kad.UTC(), Source: izvor}
+}
+
+func uredjaja(cm int, kad time.Time) models.Reading {
+	return ocitanjeKvara(cm, kad, models.ReadingSourceAutomatic)
+}
+
+func rucno(cm int, kad time.Time) models.Reading {
+	return ocitanjeKvara(cm, kad, models.ReadingSourceManual)
+}
+
+func oznakaOd(od time.Time, do *time.Time) OznakeKvara {
+	return func(context.Context, string) ([]models.KvarUredjaja, error) {
+		return []models.KvarUredjaja{{Letva: "ravnica", Od: od, Do: do}}, nil
+	}
+}
+
+// kvarLetveIz je stanje letve iz zadanih izvora, s nepomičnim satom.
+func kvarLetveIz(m MjerilaKvara, oz OznakeKvara, c CekanjaRucnog) KvarLetve {
+	p := NovaProvjeraKvara(m, oz, c)
+	p.sada = func() time.Time { return uSat(12, 0) }
+	return p.Letve(context.Background(), ravnica)
+}
+
+func TestSlucajKvaraPoOcitanju(t *testing.T) {
+	kraj := uSat(8, 0)
+	for _, s := range []struct {
+		ime    string
+		k      KvarLetve
+		o      models.Reading
+		slucaj SlucajKvara
+		razlog string
+	}{
+		{"bez provjere", (*ProvjeraKvara)(nil).Letve(context.Background(), ravnica), uredjaja(412, uSat(7, 0)), BezKvara, ""},
+		{"uređaj pod oznakom", kvarLetveIz(nil, oznakaOd(uSat(5, 0), &kraj), nil), uredjaja(412, uSat(7, 0)), KvarOznacen, RazlogKvaraOperatera},
+		{"uređaj poslije zatvorene oznake", kvarLetveIz(nil, oznakaOd(uSat(5, 0), &kraj), nil), uredjaja(412, uSat(9, 0)), BezKvara, ""},
+		{"ručno pod oznakom", kvarLetveIz(nil, oznakaOd(uSat(5, 0), nil), nil), rucno(405, uSat(7, 0)), BezKvara, ""},
+		{"prepoznat kvar", kvarLetveIz(&probnaMjerila{kvar: &plato.Kvar{Od: uSat(6, 0)}}, nil, nil), uredjaja(412, uSat(7, 0)), KvarNepotvrden, RazlogVjerojatnogKvara},
+		{"prije prepoznatog kvara", kvarLetveIz(&probnaMjerila{kvar: &plato.Kvar{Od: uSat(6, 0)}}, nil, nil), uredjaja(400, uSat(5, 0)), BezKvara, ""},
+		{"voda ispod dosega", kvarLetveIz(&probnaMjerila{kvar: &plato.Kvar{Od: uSat(6, 0), NaDnu: true}}, nil, nil), uredjaja(12, uSat(7, 0)), KvarNepotvrden, RazlogVodeIspodDosega},
+		{"čeka ručno", kvarLetveIz(&probnaMjerila{}, nil, probnoCekanje{c: models.CekanjeRucnog{Od: uSat(6, 0), Stanje: models.NakonIspada}}), uredjaja(412, uSat(7, 0)), KvarNepotvrden, RazlogCekanjaRucnog},
+		{"ručno uz čekanje", kvarLetveIz(&probnaMjerila{}, nil, probnoCekanje{c: models.CekanjeRucnog{Od: uSat(6, 0)}}), rucno(405, uSat(7, 0)), BezKvara, ""},
+		{"provjera ne radi", kvarLetveIz(&probnaMjerila{err: errors.New("arhiva")}, nil, nil), uredjaja(412, uSat(7, 0)), KvarNeprovjeren, RazlogProvjeraNeRadi},
+		{"čekanje se ne da pročitati", kvarLetveIz(&probnaMjerila{}, nil, probnoCekanje{err: errors.New("baza")}), uredjaja(412, uSat(7, 0)), KvarNeprovjeren, RazlogProvjeraNeRadi},
+		{"ručno kad provjera ne radi", kvarLetveIz(&probnaMjerila{err: errors.New("arhiva")}, nil, nil), rucno(405, uSat(7, 0)), BezKvara, ""},
+		{"izuzeta letva", kvarLetveIz(&probnaMjerila{kvar: &plato.Kvar{Od: uSat(6, 0)}, izuzeta: true}, nil, nil), uredjaja(412, uSat(7, 0)), BezKvara, ""},
+		{"oznaka kao prepoznat kvar", kvarLetveIz(&probnaMjerila{kvar: &plato.Kvar{Od: uSat(6, 0), Oznaka: &plato.Oznaka{}}}, nil, nil), uredjaja(412, uSat(7, 0)), BezKvara, ""},
+	} {
+		if got := s.k.Za(s.o); got.Slucaj != s.slucaj || got.Razlog != s.razlog {
+			t.Errorf("%s: %+v, očekivano %v %q", s.ime, got, s.slucaj, s.razlog)
+		}
+	}
+}
+
+// Stanje kvara čita se jednom po letvi, ne po očitanju.
+func TestKvarLetveCitaSeJednom(t *testing.T) {
+	m := &probnaMjerila{err: errors.New("arhiva")}
+	k := kvarLetveIz(m, nil, nil)
+	for i := range 5 {
+		k.Za(uredjaja(400+i, uSat(5+i, 0)))
+	}
+	if m.pitanja != 1 {
+		t.Errorf("stanje kvara pročitano %d puta", m.pitanja)
+	}
+}
+
+func TestVodostajU7KadJeUredjajUKvaru(t *testing.T) {
+	sedam := uSat(7, 0)
+	b := kvarLetveIz(&probnaMjerila{kvar: &plato.Kvar{Od: uSat(5, 30)}}, nil, nil)
+	a := kvarLetveIz(nil, oznakaOd(uSat(6, 30), nil), nil)
+	c := kvarLetveIz(&probnaMjerila{err: errors.New("arhiva")}, nil, nil)
+	for _, s := range []struct {
+		ime                   string
+		k                     KvarLetve
+		rds                   []models.Reading
+		vrijednost, sat, napo string
+	}{
+		{"bez kvara", KvarLetve{}, []models.Reading{uredjaja(405, uSat(6, 0)), uredjaja(412, uSat(7, 0))}, "+412", "07:00", ""},
+		{"A, dobro očitanje prije oznake", a, []models.Reading{uredjaja(405, uSat(6, 0)), uredjaja(412, uSat(7, 0))}, "+405", "06:00", RazlogKvaraOperatera},
+		{"A, samo pod oznakom", a, []models.Reading{uredjaja(412, uSat(7, 0))}, "", "07:00", RazlogKvaraOperatera},
+		{"A, ručno očitanje", a, []models.Reading{rucno(408, uSat(8, 0)), uredjaja(412, uSat(7, 0))}, "+408", "08:00", ""},
+		{"B", b, []models.Reading{uredjaja(412, uSat(7, 0))}, "", "07:00", "nije potvrđeno: " + RazlogVjerojatnogKvara},
+		{"B, ručno usred kvara", b, []models.Reading{uredjaja(412, uSat(7, 0)), rucno(398, uSat(8, 30))}, "+398", "08:30", ""},
+		{"C", c, []models.Reading{uredjaja(412, uSat(7, 0))}, "+412", "07:00", "nije provjereno: " + RazlogProvjeraNeRadi},
+		{"bez očitanja", b, nil, "", "07:00", ""},
+	} {
+		v := models.VodostajUIzvjescu{Sat: "07:00"}
+		vodostajU7(&v, s.rds, sedam, s.k)
+		if v.Vrijednost != s.vrijednost || v.Sat != s.sat || v.Napomena != s.napo {
+			t.Errorf("%s: %q u %s, napomena %q", s.ime, v.Vrijednost, v.Sat, v.Napomena)
+		}
+	}
+}
+
+func TestVodostajNaListuKadJeUredjajUKvaru(t *testing.T) {
+	pocetak, kraj := danKvara, danKvara.AddDate(0, 0, 1)
+	b := kvarLetveIz(&probnaMjerila{kvar: &plato.Kvar{Od: uSat(5, 0)}}, nil, nil)
+	a := kvarLetveIz(nil, oznakaOd(uSat(6, 30), nil), nil)
+	aOdJucer := kvarLetveIz(nil, oznakaOd(danKvara.Add(-40*time.Hour), nil), nil)
+	c := kvarLetveIz(&probnaMjerila{err: errors.New("arhiva")}, nil, nil)
+	jucer := danKvara.Add(-36 * time.Hour)
+	for _, s := range []struct {
+		ime string
+		k   KvarLetve
+		rds []models.Reading
+		tko string
+	}{
+		{"bez kvara", KvarLetve{}, []models.Reading{uredjaja(412, uSat(7, 0))}, "Ravna - Ravnica: 412 cm"},
+		{"bez kvara, starije", KvarLetve{}, []models.Reading{uredjaja(412, jucer)}, "Ravna - Ravnica: 412 cm (21.12.)"},
+		{"A, dobro na dan lista", a, []models.Reading{uredjaja(398, uSat(6, 0)), uredjaja(412, uSat(7, 0))}, "Ravna - Ravnica: 398 cm (mjerni uređaj je u kvaru)"},
+		{"A, samo pod oznakom", a, []models.Reading{uredjaja(412, uSat(7, 0))}, "Ravna - Ravnica: — (mjerni uređaj je u kvaru)"},
+		{"A, starije ne ide", aOdJucer, []models.Reading{uredjaja(412, jucer)}, "Ravna - Ravnica: — (mjerni uređaj je u kvaru)"},
+		{"A, ručno na dan lista", a, []models.Reading{uredjaja(412, uSat(9, 0)), rucno(405, uSat(8, 0))}, "Ravna - Ravnica: 405 cm"},
+		{"B", b, []models.Reading{uredjaja(412, uSat(7, 0))}, "Ravna - Ravnica: — (nije potvrđeno: mjerni uređaj je vjerojatno u kvaru)"},
+		{"B, ručno usred kvara", b, []models.Reading{uredjaja(412, uSat(9, 0)), rucno(401, uSat(8, 0))}, "Ravna - Ravnica: 401 cm"},
+		{"C", c, []models.Reading{uredjaja(412, uSat(7, 0))}, "Ravna - Ravnica: 412 cm (nije provjereno)"},
+		{"C, starije", c, []models.Reading{uredjaja(412, jucer)}, "Ravna - Ravnica: 412 cm (21.12., nije provjereno)"},
+		{"bez očitanja", b, nil, ""},
+	} {
+		got := ""
+		if r := vodostajLetve(ravnica, s.rds, pocetak, kraj, s.k); len(r) == 1 {
+			got = r[0]
+		}
+		if got != s.tko {
+			t.Errorf("%s: %q, očekivano %q", s.ime, got, s.tko)
+		}
+	}
+}
+
+// Sektorsko izvješće prepisuje napomenu uz vodostaj, i kad vrijednosti nema.
+func TestNapomenaVodostajaUSektorskomTekstu(t *testing.T) {
+	got := vodostajiTekst([]models.VodostajUIzvjescu{
+		{Postaja: "Ravna – Ravnica", Sat: "07:00", Vrijednost: "+412", Jedinica: "cm", Napomena: "nije provjereno: " + RazlogProvjeraNeRadi},
+		{Postaja: "Ravna – Dolac", Sat: "07:00", Napomena: RazlogKvaraOperatera},
+		{Postaja: "Ravna – Brdo", Sat: "07:00"},
+		{Postaja: "Ravna – Most", Sat: "07:00", Vrijednost: "+250", Jedinica: "cm"},
+	})
+	want := "Ravna – Ravnica 07:00 +412 cm (nije provjereno: provjera kvara trenutno ne radi); Ravna – Dolac — (mjerni uređaj je u kvaru); Ravna – Most 07:00 +250 cm"
+	if got != want {
+		t.Errorf("tekst:\n%q\n%q", got, want)
+	}
+}

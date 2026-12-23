@@ -133,11 +133,14 @@
     </fieldset>
     <div class="list-blok">
       <div class="form-group list-polje">{{icon "ruler"}}<label class="form-label" for="ocitanje_id">Očitanje na koje se akt poziva</label>
+        {{$zadano := .ZadanoOcitanje}}{{$nepotvrdeno := .NepotvrdenoZadnje}}
         <select id="ocitanje_id" name="ocitanje_id" class="form-control">
-          {{range $i, $o := .Ocitanja}}<option value="{{$o.ID}}"{{if $.Unos.Ocitanje (print $o.ID) (eq $i 0)}} selected{{end}}>{{vrijemeLista $o.MeasuredAt}} · {{intOf $o.LevelCm}} cm{{if $o.OriginLabel}} · {{$o.OriginLabel}}{{end}}</option>{{end}}
+          {{if $nepotvrdeno}}<option value=""{{if $.Unos.Ocitanje "" true}} selected{{end}}>— bez očitanja —</option>{{end}}
+          {{range $i, $o := .Ocitanja}}<option value="{{$o.ID}}"{{if $.Unos.Ocitanje (print $o.ID) (eq $i $zadano)}} selected{{end}}>{{vrijemeLista $o.MeasuredAt}} · {{intOf $o.LevelCm}} cm{{if $o.OriginLabel}} · {{$o.OriginLabel}}{{end}}{{with $o.Stanje.Dodatak}} · {{.}}{{end}}</option>{{end}}
         </select>
+        {{if $nepotvrdeno}}<input type="hidden" name="bez_ocitanja" value="1">{{end}}
       </div>
-      <div class="form-help">{{if .Ocitanja}}Zadano je zadnje; odaberi ono u kojem je vodostaj dosegao razinu. Tendencija se računa prema očitanju prije njega.{{else}}Letva nema očitanja s vodostajem; akt se donosi po prognozi.{{end}}</div>
+      <div class="form-help">{{if $nepotvrdeno}}Zadnje očitanje nije potvrđeno: {{$nepotvrdeno}}. Odaberi ga samo ako znaš da je točno, ili upiši vodostaj.{{else if .Ocitanja}}Zadano je zadnje; odaberi ono u kojem je vodostaj dosegao razinu. Tendencija se računa prema očitanju prije njega.{{else}}Letva nema očitanja s vodostajem; akt se donosi po prognozi.{{end}}</div>
     </div>
     <div class="list-blok akt-rucni-vodostaj">
       <div class="form-group list-polje">{{icon "pencil"}}<label class="form-label" for="vodostaj_rucno">Ili upiši vodostaj (cm)</label>
@@ -146,7 +149,7 @@
       <div class="form-group list-polje">{{icon "clock"}}<label class="form-label" for="vodostaj_kad">u vrijeme</label>
         <input type="datetime-local" id="vodostaj_kad" name="vodostaj_kad" class="form-control" value="{{.Unos.RucnoKad}}">
       </div>
-      <div class="form-help">Kad automatika u to vrijeme ne pokazuje dobro. Upisan vodostaj ima prednost pred odabranim očitanjem i upisuje se i u Očitanja letve; tekst nacrta možeš kasnije ispraviti.</div>
+      <div class="form-help">Upiši vodostaj koji ti je netko dojavio i vrijeme očitanja. Upisan vodostaj ima prednost pred odabranim očitanjem i upisuje se i u Očitanja letve; tekst nacrta možeš kasnije ispraviti.</div>
     </div>
     <div class="form-group list-polje">{{icon "trending-up"}}<label class="form-label" for="tendencija">Tendencija</label>
       <select id="tendencija" name="tendencija" class="form-control">

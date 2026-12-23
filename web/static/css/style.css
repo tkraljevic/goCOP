@@ -7859,6 +7859,7 @@ button.karta-nedostaje-ucrtaj { padding: 0; border: 0; background: none; font-fa
 .izv-mreza-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .izv-mreza-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .izv-mreza-4, .izv-mreza-vodostaj { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.izv-vodostaj-napomena { grid-column: 1 / -1; }
 .izv-mreza-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .izv-obrazac .izvjesce-brojevi { gap: 8px 12px; margin-bottom: 12px; }
 .izv-obrazac .izvjesce-brojevi label { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; font-size: 0.75rem; color: var(--md-sys-color-on-surface-variant); }

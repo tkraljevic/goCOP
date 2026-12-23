@@ -54,6 +54,11 @@
   <div><strong>Elektronički potpis ne vrijedi.</strong> Sadržaj akta razlikuje se od ovjerenoga ili potpis nije ispravan; akt ne treba koristiti dok se ne provjeri.</div>
 </div>
 {{end}}
+{{if and (not $a.Ovjeren) $a.VodostajNapomena}}
+<div class="akt-traka" id="vodostaj-napomena">{{icon "triangle-alert"}}
+  <div><strong>{{$a.VodostajNapomena}}</strong> Provjeri vodostaj prije ovjere. Ova napomena ne ulazi u tekst akta.</div>
+</div>
+{{end}}
 {{if .JosNeVrijedi}}
 <div class="akt-traka neutralna">{{icon "clock"}}
   <div>Akt je ovjeren, ali još ne vrijedi. Stupa na snagu {{vrijemeLista $a.Vrijedi}}. Dotad stanje dionica ostaje kakvo jest.</div>

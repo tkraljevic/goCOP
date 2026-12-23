@@ -448,6 +448,7 @@ func izvjesceIzObrasca(r *http.Request) *models.DnevnoIzvjesce {
 	s := &iz.Sadrzaj
 	s.Vodotok, s.Tendencija = f("vodotok"), f("tendencija")
 	postaje, sati, vrijednosti, jedinice, ids := r.Form["vodostaj_postaja"], r.Form["vodostaj_sat"], r.Form["vodostaj_vrijednost"], r.Form["vodostaj_jedinica"], r.Form["vodostaj_station"]
+	napomene := r.Form["vodostaj_napomena"]
 	for i := range postaje {
 		v := models.VodostajUIzvjescu{Postaja: strings.TrimSpace(postaje[i])}
 		if i < len(sati) {
@@ -461,6 +462,9 @@ func izvjesceIzObrasca(r *http.Request) *models.DnevnoIzvjesce {
 		}
 		if i < len(ids) {
 			v.StationID = strings.TrimSpace(ids[i])
+		}
+		if i < len(napomene) {
+			v.Napomena = strings.TrimSpace(napomene[i])
 		}
 		if v.Postaja == "" && v.Vrijednost == "" {
 			continue

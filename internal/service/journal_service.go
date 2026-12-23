@@ -36,6 +36,9 @@ type JournalService struct {
 	stations *repository.StationRepository
 	readings *repository.ReadingRepository
 	weather  *weather.Client
+	// kvar je provjera kvara mjernog uređaja za vodostaje na listu; nil je
+	// kao prije
+	kvar *ProvjeraKvara
 	// imaoUlogu javlja je li osoba ikad imala zaduženje s ulogom
 	// (UserService.ImaoUlogu), za izvođača u dnevnicima usluga
 	// (IzvodjacZaDnevnike); bez njega (nil) gleda se samo valjana dužnost
@@ -80,6 +83,9 @@ func NewJournalService(repo *repository.JournalRepository, stations *repository.
 
 // SetWeather daje servisu klijent za vremenske prilike (za testove drugi)
 func (s *JournalService) SetWeather(c *weather.Client) { s.weather = c }
+
+// SetProvjeraKvara daje dnevniku provjeru kvara mjernog uređaja.
+func (s *JournalService) SetProvjeraKvara(p *ProvjeraKvara) { s.kvar = p }
 
 // IsContractor govori je li osoba na strani izvođača: aktivna dužnost
 // voditelja usluga / poslovođe ili rukovoditelja obrane izvođača i
@@ -714,7 +720,7 @@ func (s *JournalService) vodostajiDana(ctx context.Context, j *models.Journal, d
 			var rds []models.Reading
 			rds, err = s.readings.ListForGauges(ctx, []string{st.ID.String()}, nil, from.UTC(), to.UTC())
 			if err == nil {
-				parts = append(parts, vodostajLetve(st, rds, dayStart, to)...)
+				parts = append(parts, vodostajLetve(st, rds, dayStart, to, s.kvar.Letve(ctx, st))...)
 			}
 		}
 		switch {
@@ -732,27 +738,68 @@ func (s *JournalService) vodostajiDana(ctx context.Context, j *models.Journal, d
 
 // vodostajLetve je vodostaj letve st za list: zadnje očitanje do kraja
 // dana to, s datumom kad je starije od početka dana; prazno bez očitanja.
-func vodostajLetve(st *models.Station, rds []models.Reading, dayStart, to time.Time) []string {
-	var best *models.Reading
+// Vrijednost mjernog uređaja pod ručnom oznakom kvara (A) ili u kvaru koji
+// nije potvrđen (B) ne ide na list: uzima se zadnje dobro očitanje na dan
+// lista, a kad ga nema, umjesto broja je crtica i napomena. Stariji broj s
+// datumom tada ne ide. Ručno očitanje operatera uvijek se uzima; kad se kvar
+// ne da provjeriti (C), uz broj piše „nije provjereno”.
+func vodostajLetve(st *models.Station, rds []models.Reading, dayStart, to time.Time, k KvarLetve) []string {
+	var best, zadnje *models.Reading
+	var stanje, preskoceno StanjeOcitanja
 	for i := range rds {
 		r := &rds[i]
 		if r.LevelCm == nil || r.MeasuredAt.After(to.UTC()) {
 			continue
 		}
+		if zadnje == nil || r.MeasuredAt.After(zadnje.MeasuredAt) {
+			zadnje = r
+		}
+		if r.MeasuredAt.Before(dayStart.UTC()) {
+			continue
+		}
+		st := k.Za(*r)
+		if st.Slucaj == KvarOznacen || st.Slucaj == KvarNepotvrden {
+			if preskoceno.Slucaj == BezKvara || st.Slucaj == KvarNepotvrden {
+				preskoceno = st
+			}
+			continue
+		}
 		if best == nil || r.MeasuredAt.After(best.MeasuredAt) {
-			best = r
+			best, stanje = r, st
 		}
 	}
-	if best == nil {
+	if best == nil && preskoceno.Slucaj == BezKvara && zadnje != nil {
+		// tog dana nema nijednog očitanja: zadnje prije njega, osim kad je
+		// to vrijednost uređaja u kvaru
+		if st := k.Za(*zadnje); st.Slucaj == KvarOznacen || st.Slucaj == KvarNepotvrden {
+			preskoceno = st
+		} else {
+			best, stanje = zadnje, st
+		}
+	}
+	if best == nil && preskoceno.Slucaj == BezKvara {
 		return nil
 	}
 	name := st.Name
 	if st.Watercourse != "" {
 		name = st.Watercourse + " - " + st.Name
 	}
-	when := ""
+	if best == nil {
+		return []string{fmt.Sprintf("%s: — (%s)", name, preskoceno.Napomena())}
+	}
+	var zagrada []string
 	if best.MeasuredAt.Before(dayStart.UTC()) {
-		when = " (" + best.MeasuredAt.In(models.Zagreb).Format("02.01.") + ")"
+		zagrada = append(zagrada, best.MeasuredAt.In(models.Zagreb).Format("02.01."))
+	}
+	switch {
+	case stanje.Slucaj == KvarNeprovjeren:
+		zagrada = append(zagrada, stanje.Dodatak())
+	case preskoceno.Slucaj == KvarOznacen && best.Source != models.ReadingSourceManual:
+		zagrada = append(zagrada, preskoceno.Razlog) // dobro očitanje uređaja prije ili poslije oznake kvara
+	}
+	when := ""
+	if len(zagrada) > 0 {
+		when = " (" + strings.Join(zagrada, ", ") + ")"
 	}
 	return []string{fmt.Sprintf("%s: %d cm%s", name, *best.LevelCm, when)}
 }
