@@ -52,6 +52,10 @@ Propise, poslije nadogradnje učitaj ih ponovno.
   arhive, ne samo iz zadnjih dana koje baza drži. Očitanja koja su kvar
   ili čekaju ručno očitanje u njih ne ulaze, a kad se to ne da provjeriti,
   piše „Najviši i najniži vodostaj sad se ne daju provjeriti.”
+- **Arhiva.** Dnevni vodostaji prije 1970. stoje u svom danu. Jutarnje
+  očitanje više ne pada u idući dan, a srednjak dana računa se iz sati tog
+  dana. Na računalu se to vidi kad se arhiva letve ponovno složi, npr. kad
+  stigne idući paket arhive.
 - **Uzdužni profil.** Voda zadnjih 30 dana sad svaki dan broji jednako, pa
   letva s danima samo jutarnjeg očitanja više ne crta udubinu.
 - **Jače oborine.** Kad kiša u sljedeća 72 h prelazi viši prag od boje
