@@ -462,6 +462,9 @@ type Spremiste interface {
 	// Ispravi mijenja vodostaj već upisanih preuzetih očitanja kad se ispravak
 	// promijeni, a protok uz njega krivuljama letve (nil kad ih nema)
 	Ispravi(ctx context.Context, ispravci []models.IspravljenoOcitanje, krivulje []models.HQKrivulja) error
+	// VratiUpisano vraća vodostaj koji je upisao čovjek na preuzeta očitanja
+	// letve kojima ga je program poslije prepisao, i javlja koliko ih je bilo
+	VratiUpisano(ctx context.Context, stationID string) (int, error)
 	// ZabiljeziPreuzimanje bilježi uspješno preuzimanje letve na ovom
 	// računalu, a Preuzimanja ih vraća: po njima se zna je li rupa u
 	// očitanjima ispad mjernog uređaja (models.DokazanIspad). Lokalno.

@@ -215,7 +215,7 @@ func (r *ReadingRepository) oznaciVraceno(ctx context.Context, tx *sql.Tx, trag 
 	if o == nil {
 		return fmt.Errorf("traga ispravka %s nema u knjizi", trag)
 	}
-	o.Vraceno = true
+	o.Vraceno, o.Upisano = true, nil
 	return zapisiTrag(ctx, tx, r.rec, *o)
 }
 

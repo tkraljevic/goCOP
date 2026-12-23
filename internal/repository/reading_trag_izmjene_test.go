@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -180,5 +181,61 @@ func TestTragPratiOcitanjeSNovimVremenom(t *testing.T) {
 	s.vrati(t)
 	if got := s.stanje(t); got.cm != 312 || got.sirovo != 355 || got.covjekovo {
 		t.Errorf("vraćeno: %+v", got)
+	}
+}
+
+// Kad nešto pukne usred izmjene ili vraćanja, ni očitanje ni trag se ne
+// mijenjaju, a greška se javi.
+func TestTragIzmjeneSGreskom(t *testing.T) {
+	const okidac = `CREATE TRIGGER pukni BEFORE %s BEGIN SELECT RAISE(ABORT, 'pukni'); END`
+	pokvarenTrag := `UPDATE record_versions SET payload = '[]' WHERE entity = '` + EntityOdbacena + `'`
+	upisi := func(s satProbe, rd *models.Reading) error {
+		rd.LevelCm, rd.SirovoCm = cmProbe(328), nil
+		return s.repo.Update(context.Background(), rd)
+	}
+	vrati := func(s satProbe, _ *models.Reading) error {
+		_, err := s.repo.VratiUpisano(context.Background(), s.letva.ID.String())
+		return err
+	}
+	for ime, p := range map[string]struct {
+		kvar string
+		radi func(satProbe, *models.Reading) error
+	}{
+		"izmjena: trag se ne da upisati":           {fmt.Sprintf(okidac, "INSERT ON odbacena_ocitanja"), upisi},
+		"izmjena: trag se ne da čitati":            {pokvarenTrag, upisi},
+		"izmjena: nema tablice tragova":            {`ALTER TABLE odbacena_ocitanja RENAME TO bez_tragova`, upisi},
+		"izmjena: knjiga se ne da čitati":          {`ALTER TABLE record_versions RENAME TO bez_knjige`, upisi},
+		"vraćanje: trag se ne da čitati":           {pokvarenTrag, vrati},
+		"vraćanje: nema tablice tragova":           {`ALTER TABLE odbacena_ocitanja RENAME TO bez_tragova`, vrati},
+		"vraćanje: očitanje se ne da upisati":      {fmt.Sprintf(okidac, "UPDATE ON readings"), vrati},
+		"vraćanje: verzija se ne da upisati":       {fmt.Sprintf(okidac, "INSERT ON record_versions"), vrati},
+		"vraćanje: redak se pri čitanju ne slaže":  {`UPDATE readings SET sirovo_cm = 'nije broj'`, vrati},
+		"vraćanje: očitanje se ne da ni pročitati": {`UPDATE readings SET flow_m3s = 'nije broj'`, vrati},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			c := noviCvorZaRazmjenu(t, "a")
+			letva := letvaUPodrucju(t, c, "letva-greska")
+			s := satProbe{c, NewReadingRepository(c.db, c.rec), letva, uuid.New()}
+			if err := s.repo.Create(context.Background(), &models.Reading{ID: s.id, StationID: letva.ID.String(), MeasuredAt: time.Date(2026, 3, 2, 9, 0, 0, 0, models.Zagreb),
+				LevelCm: cmProbe(300), SirovoCm: cmProbe(355), Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"}); err != nil {
+				t.Fatal(err)
+			}
+			s.upisi(t, 331)
+			// drugo računalo, koje izmjenu nije primilo, sat je ispravilo
+			if _, err := c.db.Exec(`UPDATE readings SET level_cm = 312, sirovo_cm = 355`); err != nil {
+				t.Fatal(err)
+			}
+			rd := ocitanjeProbe(t, s.repo, s.id)
+			if _, err := c.db.Exec(p.kvar); err != nil {
+				t.Fatal(err)
+			}
+			if err := p.radi(s, rd); err == nil {
+				t.Error("greška nije javljena")
+			}
+			var cm int
+			if err := c.db.QueryRow(`SELECT level_cm FROM readings`).Scan(&cm); err != nil || cm != 312 {
+				t.Errorf("vodostaj %d (%v), želim nepromijenjen", cm, err)
+			}
+		})
 	}
 }

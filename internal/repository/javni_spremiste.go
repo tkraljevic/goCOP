@@ -308,6 +308,12 @@ func (s *JavniSpremiste) Ispravi(ctx context.Context, ispravci []models.Ispravlj
 	return s.readings.IspraviTelemetriju(ctx, ispravci, krivulje)
 }
 
+// VratiUpisano vraća preuzetim očitanjima letve vodostaj koji je upisao
+// čovjek, a program ga je prepisao (ReadingRepository.VratiUpisano)
+func (s *JavniSpremiste) VratiUpisano(ctx context.Context, stationID string) (int, error) {
+	return s.readings.VratiUpisano(ctx, stationID)
+}
+
 // ZabiljeziOdbacene bilježi vrijednosti koje preuzimanje nije upisalo jer
 // su lažni skok, s verzijom u knjizi, za stranicu letve
 func (s *JavniSpremiste) ZabiljeziOdbacene(ctx context.Context, odbacene []models.OdbacenaVrijednost) error {

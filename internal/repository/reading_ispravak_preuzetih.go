@@ -213,11 +213,16 @@ func (r *ReadingRepository) ispraviJedno(ctx context.Context, tx *sql.Tx, isp Is
 	if err := isp.istoKaoUPrijedlogu(rd, s); err != nil {
 		return err
 	}
-	if err := r.tragIspravka(ctx, tx, isp, models.TragIspravka(*rd, isp.Protok, s.Stara, oznaka), sada); err != nil {
+	novo := isp.promijenjeno(*rd, s.Nova)
+	brise := isp.Radnja == RadnjaUkloni && !ostajeNesto(novo)
+	trag := models.TragIspravka(*rd, isp.Protok, s.Stara, oznaka)
+	if !brise {
+		trag.Upisano = &models.UpisaniVodostaj{Cm: novo.LevelCm}
+	}
+	if err := r.tragIspravka(ctx, tx, isp, trag, sada); err != nil {
 		return err
 	}
-	novo := isp.promijenjeno(*rd, s.Nova)
-	if isp.Radnja == RadnjaUkloni && !ostajeNesto(novo) {
+	if brise {
 		return r.obrisiUTx(ctx, tx, rd)
 	}
 	return r.isprazniUTx(ctx, tx, novo, sada)
@@ -227,6 +232,7 @@ func (r *ReadingRepository) ispraviJedno(ctx context.Context, tx *sql.Tx, isp Is
 // vraća se, pa se drugi ne upisuje.
 func (r *ReadingRepository) tragIspravka(ctx context.Context, tx *sql.Tx, isp IspravakOcitanja, o models.OdbacenaVrijednost, sada time.Time) error {
 	if isp.Protok {
+		o.Upisano = nil // samo uz vodostaj
 		_, err := zabiljeziOdbacenu(ctx, tx, r.rec, o, sada)
 		return err
 	}

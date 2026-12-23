@@ -28,7 +28,7 @@ func zabiljeziTrag(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, o mode
 		o.ID, o.Kad, o.Zabiljezeno = idOdbacene(o), o.Kad.UTC(), sada.UTC()
 		return zapisiTrag(ctx, tx, rec, o)
 	}
-	prvi.Ocitanje = o.Ocitanje
+	prvi.Ocitanje, prvi.Upisano = o.Ocitanje, o.Upisano
 	return zapisiTrag(ctx, tx, rec, *prvi)
 }
 
@@ -47,6 +47,99 @@ func tragIzmjene(ctx context.Context, tx *sql.Tx, o models.OdbacenaVrijednost) (
 		return nil, err
 	}
 	return tragIzKnjige(ctx, tx, id)
+}
+
+// VratiUpisano vraća preuzetim očitanjima letve vodostaj koji je upisao
+// čovjek, a program ga je poslije prepisao: na računalu koje izmjenu još nije
+// primilo ili sa starijim programom, koji trag ne gleda. Vraća koliko ih je
+// bilo.
+func (r *ReadingRepository) VratiUpisano(ctx context.Context, stationID string) (int, error) {
+	prepisana, err := prepisanaUpisana(ctx, r.db, stationID)
+	if err != nil || len(prepisana) == 0 {
+		return 0, err
+	}
+	return r.vratiPrepisana(ctx, stationID)
+}
+
+// vratiPrepisana vraća upisano u jednoj transakciji; popis se u njoj čita
+// ponovno, jer je čovjek u međuvremenu mogao upisati drugi broj.
+func (r *ReadingRepository) vratiPrepisana(ctx context.Context, stationID string) (int, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	prepisana, err := prepisanaUpisana(ctx, tx, stationID)
+	if err != nil {
+		return 0, err
+	}
+	for _, o := range prepisana {
+		if err := r.vratiUpisano(ctx, tx, o); err != nil {
+			return 0, err
+		}
+	}
+	return len(prepisana), tx.Commit()
+}
+
+// vratiUpisano upisuje na očitanje vodostaj koji je upisao čovjek.
+func (r *ReadingRepository) vratiUpisano(ctx context.Context, tx *sql.Tx, o uzTragIzmjene) error {
+	rd, err := getReadingTx(ctx, tx, o.id)
+	if err != nil {
+		return err
+	}
+	rd.LevelCm, rd.SirovoCm = o.upisano.Cm, nil
+	return r.isprazniUTx(ctx, tx, rd.BezRacunatogProtoka(), time.Now())
+}
+
+// uzTragIzmjene je preuzeto očitanje i ono što je na njega upisao čovjek;
+// upisano je nil kad trag to ne kaže.
+type uzTragIzmjene struct {
+	id         string
+	cm, sirovo *int
+	upisano    *models.UpisaniVodostaj
+}
+
+func (o *uzTragIzmjene) procitaj(rows *sql.Rows) error {
+	var sadrzaj []byte
+	if err := rows.Scan(&o.id, &o.cm, &o.sirovo, &sadrzaj); err != nil {
+		return err
+	}
+	var trag models.OdbacenaVrijednost
+	err := json.Unmarshal(sadrzaj, &trag)
+	o.upisano = trag.Upisano
+	return err
+}
+
+// prepisano javlja da na očitanju nije ono što je upisao čovjek.
+func (o uzTragIzmjene) prepisano() bool {
+	return o.upisano != nil && (o.sirovo != nil || !istiBroj(o.cm, o.upisano.Cm))
+}
+
+// prepisanaUpisana su preuzeta očitanja letve kojima je program prepisao
+// vodostaj koji je upisao čovjek. Upis programa se poznaje po vrijednosti
+// mjernog uređaja: stoji uz vodostaj ili je sama vodostaj. Drugi broj bez nje
+// upisao je čovjek starijim programom, pa ostaje.
+func prepisanaUpisana(ctx context.Context, q interface {
+	QueryContext(ctx context.Context, upit string, args ...any) (*sql.Rows, error)
+}, stationID string) ([]uzTragIzmjene, error) {
+	rows, err := q.QueryContext(ctx, `SELECT r.id, r.level_cm, r.sirovo_cm,
+			COALESCE((SELECT payload FROM record_versions WHERE entity = ? AND entity_id = t.id ORDER BY version_id DESC LIMIT 1), '{}')
+		FROM odbacena_ocitanja t JOIN readings r ON r.id = t.ocitanje
+		WHERE t.letva = ? AND t.polje = ? AND t.vraceno = 0 AND r.source = ?
+			AND (r.sirovo_cm IS NOT NULL OR r.level_cm = t.sirovo_cm)`,
+		EntityOdbacena, models.Reading{StationID: stationID}.GaugeKey(), models.PoljeIspravakVodostaja, models.ReadingSourceImport)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []uzTragIzmjene
+	for err == nil && rows.Next() {
+		var o uzTragIzmjene
+		if err = o.procitaj(rows); o.prepisano() {
+			out = append(out, o)
+		}
+	}
+	return procitano(out, rows, err)
 }
 
 // tragIzKnjige je trag kako stoji u zadnjoj verziji u knjizi; nil kad ga ondje

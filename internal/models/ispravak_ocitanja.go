@@ -38,14 +38,16 @@ func TragIspravka(rd Reading, protok bool, stara float64, oznaka string) Odbacen
 }
 
 // TragIzmjene je zapis o vodostaju koji je čovjek promijenio na preuzetom
-// očitanju; rd je očitanje prije izmjene. Kad vodostaja nije imalo, stare
-// vrijednosti nema, pa se nema što ni vratiti.
-func TragIzmjene(rd Reading) OdbacenaVrijednost {
-	if rd.LevelCm != nil {
-		return TragIspravka(rd, false, float64(*rd.LevelCm), RucnaIzmjena)
-	}
-	return OdbacenaVrijednost{Letva: rd.GaugeKey(), Kad: rd.MeasuredAt, Izvor: rd.Origin, Polje: PoljeIspravakVodostaja,
+// očitanju; rd je očitanje prije izmjene, a upisano novi vodostaj. Kad
+// vodostaja nije imalo, stare vrijednosti nema, pa se nema što ni vratiti.
+func TragIzmjene(rd Reading, upisano *int) OdbacenaVrijednost {
+	o := OdbacenaVrijednost{Letva: rd.GaugeKey(), Kad: rd.MeasuredAt, Izvor: rd.Origin, Polje: PoljeIspravakVodostaja,
 		Opis: "ispravak vodostaja, prije bez vodostaja", Ispravak: RucnaIzmjena, Ocitanje: rd.ID.String()}
+	if rd.LevelCm != nil {
+		o = TragIspravka(rd, false, float64(*rd.LevelCm), RucnaIzmjena)
+	}
+	o.Upisano = &UpisaniVodostaj{Cm: upisano}
+	return o
 }
 
 // PoljaOdbacenogVodostaja su razlozi zbog kojih je letvi za neki trenutak

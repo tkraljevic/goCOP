@@ -68,7 +68,10 @@ type probnoSpremiste struct {
 	oznake       models.RazdobljaKvara
 	greskaOznaka error
 	greskaSati   error // čitanja odbačenih sati
+	greskaVrati  error // vraćanja vodostaja koje je upisao čovjek
 }
+
+func (p *probnoSpremiste) VratiUpisano(context.Context, string) (int, error) { return 0, p.greskaVrati }
 
 func (p *probnoSpremiste) OznakeKvara(context.Context, string) (models.RazdobljaKvara, error) {
 	return p.oznake, p.greskaOznaka

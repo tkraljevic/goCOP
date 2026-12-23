@@ -270,6 +270,17 @@ type OdbacenaVrijednost struct {
 	// vrijedi kao preuzeto.
 	SirovoCm *int `json:"sirovo_cm,omitempty"`
 	Vraceno  bool `json:"vraceno,omitempty"`
+	// Upisano, samo uz trag ispravka vodostaja koji nije vraćen, je ono što je
+	// čovjek upisao. Stoji samo u knjizi: kad izmjenu prepiše računalo koje je
+	// još nije primilo, vrati se odavde. Nema ga trag starijeg programa ni
+	// trag očitanja koje je ispravak obrisao.
+	Upisano *UpisaniVodostaj `json:"upisano,omitempty"`
+}
+
+// UpisaniVodostaj je vodostaj koji je čovjek upisao umjesto preuzetog; bez
+// broja kad ga je maknuo.
+type UpisaniVodostaj struct {
+	Cm *int `json:"cm,omitempty"`
 }
 
 // OdbaceneVrijednosti pretvara ono što je provjera odbacila u zapise za

@@ -41,6 +41,7 @@ func (*spremisteKruga) Postojeca(context.Context, string, time.Time, time.Time) 
 	return nil, nil
 }
 func (*spremisteKruga) Upisi(context.Context, []models.Reading) (int, error) { return 0, nil }
+func (*spremisteKruga) VratiUpisano(context.Context, string) (int, error)    { return 0, nil }
 func (*spremisteKruga) Razine(context.Context, string, time.Time, time.Time) (map[int64]int, error) {
 	return nil, nil
 }

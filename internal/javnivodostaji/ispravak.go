@@ -114,6 +114,9 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 	if !ima {
 		return nil
 	}
+	if err := u.vratiUpisano(ctx, st); err != nil {
+		return err
+	}
 	pocetak := od.Add(-rasponIspravka)
 	z, err := u.zaRacunIspravka(ctx, st, podrijetlo, pocetak, do.Add(time.Minute))
 	if err != nil {
@@ -144,6 +147,16 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 	u.Zapisnik("javni vodostaji: %s: ispravak po ručnom očitanju sada je %+d cm, usklađeno %d upisanih očitanja",
 		st.Name, plan[len(plan)-1].pomak, len(promjene))
 	return u.Spremiste.Ispravi(ctx, promjene, u.krivuljeLetve(ctx, st))
+}
+
+// vratiUpisano vraća letvi vodostaje koje je upisao čovjek, a prepisalo ih je
+// drugo računalo prije nego što je izmjenu primilo (Odluke (23. 12. 2026.)).
+func (u *Uvoznik) vratiUpisano(ctx context.Context, st *models.Station) error {
+	n, err := u.Spremiste.VratiUpisano(ctx, st.ID.String())
+	if n > 0 {
+		u.Zapisnik("javni vodostaji: %s: vraćen vodostaj koji je upisao čovjek, a program ga je prepisao, očitanja: %d", st.Name, n)
+	}
+	return err
 }
 
 // zaIspravak ostavlja od redaka izvora (već umjerenih) i upisanih očitanja
