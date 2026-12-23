@@ -935,6 +935,31 @@ func (k KrajnostIzNiza) Naslov() string {
 	return "najviši"
 }
 
+// DatumHR ispisuje datum iz arhive i elaborata (u bazi 1909-01-07) u
+// hrvatskom obliku, 7. 1. 1909. Elaborat zna nositi samo mjesec ("2025-01")
+// ili samo godinu, pa se ispisuje koliko ga ima; oblik koji se ne da
+// pročitati ostaje kako je upisan. Samo za prikaz: zapis ostaje kakav jest.
+func DatumHR(s string) string {
+	d, _ := DatumHRProcitan(s)
+	return d
+}
+
+// DatumHRProcitan je DatumHR uz odgovor je li datum pročitan; nepročitan
+// tekst vraća se kako je upisan.
+func DatumHRProcitan(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	for _, o := range []struct{ ulaz, izlaz string }{
+		{"2006-01-02", "2. 1. 2006."},
+		{"2006-01", "1. 2006."},
+		{"2006", "2006."},
+	} {
+		if t, err := time.Parse(o.ulaz, s); err == nil {
+			return t.Format(o.izlaz), true
+		}
+	}
+	return s, false
+}
+
 // SazetakEkstrema daje najviši i najniži u jednom retku, za sklopljeni prikaz.
 // Prazno kad ekstrema nema.
 func (s Station) SazetakEkstrema() string {
@@ -958,7 +983,7 @@ func (s Station) SazetakEkstrema() string {
 		}
 		t := oznaka + " " + e.Label()
 		if e.OnDate != "" {
-			t += " (" + e.OnDate + ")"
+			t += " (" + DatumHR(e.OnDate) + ")"
 		}
 		dj = append(dj, t)
 	}
