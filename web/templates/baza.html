@@ -96,6 +96,28 @@
   </div>
   {{if .Neispravnih}}<div class="form-help">Neispravnih zapisa u knjizi: {{.Neispravnih}}. Razmjena ih ne prima, npr. zato što im je vrijeme više od jednog dana u budućnosti. Sat ovog računala sada pokazuje {{.SatRacunala}}. Ako to nije točno, ne briši ih, nego najprije namjesti sat. Brisanje ih trajno makne iz knjige i obnovi zapise. Briše samo globalni administrator, s ovog računala ili iz lokalne mreže.</div>{{end}}
   {{end}}
+  {{if .Ispravci.Redci}}
+  <h3 id="baz-ispravci">Ispravci koji se ne vide</h3>
+  <p class="form-help">Ovi su ispravci i brisanja spremljeni, ali se u programu ne vide jer sat na jednom od računala nije bio točan. Program ih ne vraća sam. Usporedi što se sada vidi i što je pisalo u ispravku. Ako ispravak treba vrijediti, ispravi zapis ponovno i nestat će s ovog popisa. Ako ne treba, označi ga pregledanim. Dotad ga sažimanje ne briše. Pregledava se na svakom računalu zasebno. Popis ne mora biti potpun.</p>
+  {{if gt .Ispravci.Ukupno (len .Ispravci.Redci)}}<p class="form-help">Prikazano je najnovijih {{len .Ispravci.Redci}} od ukupno {{.Ispravci.Ukupno}}.</p>{{end}}
+  <div class="table-responsive">
+  <table class="data-table">
+    <thead><tr><th>Zapis</th><th>Sada se vidi</th><th>U ispravku je pisalo</th><th>Kada i na kojem računalu</th><th></th></tr></thead>
+    <tbody>
+    {{range .Ispravci.Redci}}<tr>
+      <td>{{.Vrsta}}{{with .Ime}}<br><b>{{.}}</b>{{end}}</td>
+      <td>{{range .Vidi}}<div>{{.}}</div>{{end}}</td>
+      <td>{{range .Pisalo}}<div>{{.}}</div>{{end}}</td>
+      <td>{{.Kad}}<br>{{.Cvor}}</td>
+      <td>{{if .SatNaprijed}}<span class="form-help">Zapis koji se sada vidi ima vrijeme više od jednog dana ispred sata ovog računala. Provjeri je li taj sat točan. Ako jest, pokreni Obriši neispravne zapise i ovaj će ispravak ponovno vrijediti.</span>{{else}}<form method="POST" action="/administracija/baza/ispravak-pregledan" onsubmit="return confirm('Označiti ispravak pregledanim? Zapis se time ne mijenja, a {{if .SamoPopis}}ispravak samo nestaje s ovog popisa.{{else}}program poslije smije trajno obrisati ovaj ispravak.{{end}}')">
+        <input type="hidden" name="version_id" value="{{.VersionID}}">
+        <button type="submit" class="btn btn-secondary">Označi pregledanim</button>
+      </form>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  {{end}}
 </section>
 
 <section class="adm-kartica" id="pohrana" aria-labelledby="baz-pohrana">

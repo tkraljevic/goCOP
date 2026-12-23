@@ -130,6 +130,166 @@ func TestSazimanjeListaSVerzijomIspredSata(t *testing.T) {
 	}
 }
 
+// Vodočuvar i rukovoditeljica pišu isti dan svatko na svojem računalu. Kad
+// oba teksta stoje na listu, na popisu nema ništa i list se sažme. Isto je i
+// kad je prvom računalu sat bio naprijed.
+func TestTekstKojiJeNaListuNijeNaPopisu(t *testing.T) {
+	for ime, naprijed := range map[string]time.Duration{"točan sat": 0, "sat naprijed": 2 * time.Hour} {
+		a, b := noviCvor(t, "laptop"), noviCvor(t, "posluzitelj")
+		nacrtIve(t, a, "obilazak nasipa", time.Now())
+		kasnijiList(t, a, a.ime, time.Now())
+		if naprijed == 0 {
+			nacrtSUpisom(t, b, "pojačati ophodnju", time.Now())
+		} else {
+			prodjeVrijeme(t, a, -naprijed)
+			primiIzBuducnosti(t, a, b)
+			l := jedanListIve(t, b)
+			l.Upisi = append(l.Upisi, upisAne("pojačati ophodnju", time.Now()))
+			sadrzaj, err := json.Marshal(l)
+			nuzno(t, err)
+			zadnja, err := b.rec.Latest(ctxRaz, EntityVodocuvarski, l.ID)
+			nuzno(t, err)
+			nuzno(t, primiPaket(t, b, ledger.Version{VersionID: oznakaU(time.Now().Add(-time.Minute), 1), Entity: EntityVodocuvarski, EntityID: l.ID,
+				NodeID: "ured", Supersedes: zadnja.VersionID, Payload: sadrzaj, CreatedAt: time.Now().UTC(), SchemaVersion: 1, Channel: listChannel(&l)}))
+			if n, err := b.rec.NepregledaniIspravci(ctxRaz); err != nil || len(n) != 1 {
+				t.Fatalf("%s: ispravak nije u poretku ispred: %v %v", ime, n, err)
+			}
+			kasnijiList(t, b, "ured", time.Now())
+		}
+		for _, n := range []*cvor{a, b} {
+			posalji(t, a, b)
+			posalji(t, b, a)
+			if l := jedanListIve(t, n); l.Opis != "obilazak nasipa" || !imaUpis(l, "pojačati ophodnju") {
+				t.Errorf("%s, %s: list %+v", ime, n.ime, l)
+			}
+			if p := nestaliNa(t, n); len(p) != 0 {
+				t.Errorf("%s, %s: na popisu je %+v", ime, n.ime, p)
+			}
+		}
+		sazmi(t, b)
+		if n := verzijeListaIve(t, b); n != 1 {
+			t.Errorf("%s: sažet list ima %d verzija, očekivana 1", ime, n)
+		}
+		if l := jedanListIve(t, b); l.Opis != "obilazak nasipa" || !imaUpis(l, "pojačati ophodnju") {
+			t.Errorf("%s: list nakon sažimanja %+v", ime, l)
+		}
+	}
+}
+
+// kasnijiList upisuje u knjigu list za idući dan koji je računalo napisalo
+// kasnije: sažimanje čuva zadnju verziju svakog računala u kanalu, pa Ivin
+// list za 14. 10. ne smije biti ona
+func kasnijiList(t *testing.T, c *cvor, racunalo string, kad time.Time) {
+	t.Helper()
+	l := listIve("sutradan")
+	l.Datum = danIve.AddDate(0, 0, 1)
+	l.ID = models.IDListaVodocuvara(ivoIvic, l.Datum)
+	sadrzaj, err := json.Marshal(l)
+	nuzno(t, err)
+	nuzno(t, primiPaket(t, c, ledger.Version{VersionID: oznakaU(kad.Add(time.Second), 9), Entity: EntityVodocuvarski, EntityID: l.ID,
+		NodeID: racunalo, Payload: sadrzaj, CreatedAt: kad.UTC(), SchemaVersion: 1, Channel: listChannel(l)}))
+}
+
+// primiIzBuducnosti prenosi verzije mimo ograde razmjene, koja verziju više
+// od 5 min ispred sata prima tek kad joj dođe vrijeme
+func primiIzBuducnosti(t *testing.T, a, b *cvor) {
+	t.Helper()
+	verzije, err := a.rec.SinceByNode(ctxRaz, a.ime, listChannel(listIve("")), "", 0)
+	nuzno(t, err)
+	nuzno(t, primiPaket(t, b, verzije...))
+}
+
+// Tekst koji je vodočuvar sam promijenio ili izbrisao nije izgubljen, ni kad
+// ga je prije toga mijenjao na drugom računalu
+func TestVlastitaIzmjenaListaNijeNaPopisu(t *testing.T) {
+	for ime, prije := range map[string]func(t *testing.T, c *cvor){
+		"točan sat":          func(t *testing.T, c *cvor) { nacrtIve(t, c, "obilazak", time.Now().Add(-time.Hour)) },
+		"izgubljen ispravak": func(t *testing.T, c *cvor) { povijestIve(t, c, 2*time.Hour, false, "obilazak i košnja") },
+	} {
+		c := noviCvor(t, "posluzitelj")
+		repo := NewVodocuvarRepository(c.db, c.rec)
+		prije(t, c)
+		l := jedanListIve(t, c)
+		napisano := time.Now().Add(3 * time.Hour)
+		l.Opis, l.NapisanoAt = "samo košnja", &napisano
+		nuzno(t, repo.Save(ctxRaz, &l))
+		if p := nestaliNa(t, c); len(p) != 0 || jedanListIve(t, c).Opis != "samo košnja" {
+			t.Errorf("%s: nakon izmjene na popisu %+v, list %+v", ime, p, jedanListIve(t, c))
+		}
+		l = jedanListIve(t, c)
+		napisano = napisano.Add(time.Minute)
+		l.Opis, l.NapisanoAt = "", &napisano
+		nuzno(t, repo.Save(ctxRaz, &l))
+		if p := nestaliNa(t, c); len(p) != 0 || jedanListIve(t, c).Opis != "" {
+			t.Errorf("%s: nakon brisanja teksta na popisu %+v, list %+v", ime, p, jedanListIve(t, c))
+		}
+		nuzno(t, repo.Delete(ctxRaz, l.ID))
+		if p := nestaliNa(t, c); len(p) != 0 || len(listoviIve(t, c)) != 0 {
+			t.Errorf("%s: nakon brisanja lista na popisu %+v, listova %d", ime, p, len(listoviIve(t, c)))
+		}
+	}
+}
+
+// Ispravak koji nitko nije pregledao zadrži samo svoj list; ostali se
+// listovi iste noći sažmu
+func TestNepregledanIspravakZadrzavaSamoSvojList(t *testing.T) {
+	c := noviCvor(t, "posluzitelj")
+	povijestIve(t, c, 2*time.Hour, false, "obilazak i košnja")
+	repo := NewVodocuvarRepository(c.db, c.rec)
+	drugi := listIve("prvi tekst")
+	drugi.Datum = danIve.AddDate(0, 0, 1)
+	for _, opis := range []string{"prvi tekst", "drugi tekst", "treći tekst"} {
+		drugi.Opis = opis
+		nuzno(t, repo.Save(ctxRaz, drugi))
+	}
+	sazmi(t, c)
+	var drugih int
+	nuzno(t, c.db.QueryRow(`SELECT count(*) FROM record_versions WHERE entity = ? AND entity_id = ?`, EntityVodocuvarski, drugi.ID).Scan(&drugih))
+	if n := verzijeListaIve(t, c); n != 3 || drugih != 1 {
+		t.Errorf("list s ispravkom ima %d verzija, očekivane 3; drugi list %d, očekivana 1", n, drugih)
+	}
+}
+
+// Pregledan ispravak sljedeća noć makne iz knjige. Na popis se ne vraća ni
+// nakon ponovnog pokretanja ni kad ga pošalje računalo na kojem ga još nitko
+// nije pregledao.
+func TestPregledanIspravakListaNeVracaSe(t *testing.T) {
+	a, b := noviCvor(t, "posluzitelj"), noviCvor(t, "ured")
+	ispravak := povijestIve(t, a, time.Minute, false, "obilazak i košnja")
+	kasnijiList(t, a, "laptop-a", time.Now())
+	kasnijiList(t, a, "laptop-b", time.Now().Add(time.Millisecond))
+	posalji(t, a, b)
+	if na, nb := nestaliNa(t, a), nestaliNa(t, b); len(na) != 1 || len(nb) != 1 {
+		t.Fatalf("prije pregleda na popisu %d i %d", len(na), len(nb))
+	}
+	nuzno(t, a.rec.OznaciPregledanim(ctxRaz, ispravak, "Ana Anić"))
+	if n := nestaliNa(t, b); len(n) != 1 {
+		t.Errorf("oznaka vrijedi i na drugom računalu: %+v", n)
+	}
+	sazmi(t, a)
+	if n := verzijeListaIve(t, a); n != 1 {
+		t.Errorf("nakon pregleda list ima %d verzija, očekivana 1", n)
+	}
+	provjeri := func(kad string) {
+		t.Helper()
+		if p := nestaliNa(t, a); len(p) != 0 {
+			t.Errorf("%s: na popisu je %+v", kad, p)
+		}
+		if l := jedanListIve(t, a); l.Opis != "obilazak" || !imaUpis(l, "pregledati nasip") {
+			t.Errorf("%s: list %+v", kad, l)
+		}
+	}
+	provjeri("nakon sažimanja")
+	a.rec = ledger.New(a.db, a.ime)
+	_, err := ReplaySurface(ctxRaz, a.db, a.rec)
+	nuzno(t, err)
+	provjeri("nakon ponovnog pokretanja")
+	posalji(t, b, a)
+	provjeri("nakon razmjene")
+	sazmi(t, a)
+	provjeri("nakon druge noći")
+}
+
 // Koji ispravak lista je izgubljen, a koji je u listu kakav vrijedi
 func TestNestaloSLista(t *testing.T) {
 	kad := time.Now()

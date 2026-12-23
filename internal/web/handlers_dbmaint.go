@@ -192,11 +192,12 @@ type DBMaintPageData struct {
 	Channels          []peers.ChannelStat
 	Compactable       int // verzija koje bi sažimanje maknulo uz zadani rok
 	KeepDays          int
-	Spomenika         int           // arhiviranih verzija (spomenika)
-	Neispravnih       int           // verzija u knjizi koje razmjena ne bi primila
-	SatRacunala       string        // što sad pokazuje sat ovog računala, uz Neispravnih
-	BrisanjePovijesti bool          // prekidač uključen
-	Opcije            models.Opcije // dio „Pohrana”: rok čuvanja fotografija s terena
+	Spomenika         int            // arhiviranih verzija (spomenika)
+	Neispravnih       int            // verzija u knjizi koje razmjena ne bi primila
+	SatRacunala       string         // što sad pokazuje sat ovog računala, uz Neispravnih
+	Ispravci          PopisIspravaka // ispravci koji se ne vide jer sat na jednom od računala nije bio točan
+	BrisanjePovijesti bool           // prekidač uključen
+	Opcije            models.Opcije  // dio „Pohrana”: rok čuvanja fotografija s terena
 	Readings          int
 	Journals          int
 	Sessions          int
@@ -254,6 +255,13 @@ func (h *DBMaintHandler) ShowMaintenance(w http.ResponseWriter, r *http.Request)
 	data.Channels, _ = h.peers.Channels(ctx)
 	data.Compactable, _ = repository.ZaSazimanje(ctx, h.rec, time.Now().AddDate(0, 0, -data.KeepDays))
 	if db := h.db(); db != nil {
+		if data.Permissions != nil && data.Permissions.IsGlobalAdmin {
+			var err error
+			if data.Ispravci, err = slozeniPopis(ctx, db, h.rec, sada); err != nil {
+				log.Printf("Ispravci koji se ne vide: %v", zaZapisnik(err))
+				data.ErrorMessage = "Popis ispravaka koji se ne vide sada se ne može prikazati: " + popisSeNeCita
+			}
+		}
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readings`).Scan(&data.Readings)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM journals`).Scan(&data.Journals)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions`).Scan(&data.Sessions)

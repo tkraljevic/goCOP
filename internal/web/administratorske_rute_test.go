@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
@@ -55,14 +56,15 @@ func TestOdrzavanjeBazeIClanoveMrezeVidiSamoAdministrator(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	zahtjev := func(put, sesija string) *httptest.ResponseRecorder {
+	salji := func(metoda, put, sesija string) *httptest.ResponseRecorder {
 		t.Helper()
-		r := izravno(httptest.NewRequest(http.MethodGet, put, nil))
+		r := izravno(httptest.NewRequest(metoda, put, nil))
 		r.AddCookie(&http.Cookie{Name: imeKolacicaSesije, Value: sesija})
 		w := httptest.NewRecorder()
 		srv.ServeHTTP(w, r)
 		return w
 	}
+	zahtjev := func(put, sesija string) *httptest.ResponseRecorder { return salji(http.MethodGet, put, sesija) }
 
 	// modul je stvarno uključen, pa odbiti je može samo provjera administratora
 	if v, err := moduli.Visibility(context.Background(), ana, &models.UserPermissions{User: *ana}); err != nil || !v.Sees(models.ModuleAdmin) {
@@ -87,6 +89,19 @@ func TestOdrzavanjeBazeIClanoveMrezeVidiSamoAdministrator(t *testing.T) {
 	}
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &odgovor) != nil || !odgovor.Success {
 		t.Errorf("administrator na popisu računala u mreži: %d %q", w.Code, w.Body.String())
+	}
+
+	// ispravke koji se ne vide javlja Stanje razmjene, a pregledanima ih
+	// označava samo administrator
+	s.db = baza
+	nestaoZapis(t, baza, repository.EntityStations, letvaIspravka, letvaSNazivom("Batina"), letvaSNazivom("Batina gornja"), time.Hour)
+	for sesija, vidi := range map[string]bool{sesijaAne: false, sesijaIve: true} {
+		if w := zahtjev("/sinkronizacija", sesija); w.Code != http.StatusOK || strings.Contains(w.Body.String(), glavnoIspravaka(1)) != vidi {
+			t.Errorf("Stanje razmjene: %d, administrator %v", w.Code, vidi)
+		}
+	}
+	if w := salji(http.MethodPost, "/administracija/baza/ispravak-pregledan", sesijaAne); w.Code != http.StatusForbidden || strings.TrimSpace(w.Body.String()) != zaIspravke(zabranaNijeAdmin) {
+		t.Errorf("Ana označava ispravak pregledanim: %d %q", w.Code, w.Body.String())
 	}
 }
 

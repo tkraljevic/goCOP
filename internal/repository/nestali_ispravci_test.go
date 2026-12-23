@@ -2,6 +2,7 @@ package repository
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -141,10 +142,106 @@ func TestNestaliIspravciLista(t *testing.T) {
 		if len(n) != p.ocekivano {
 			t.Errorf("%+v: %+v", p, n)
 		}
-		if len(n) == 1 && (n[0].Vidljiva.Archived != p.obrisano || !n[0].IzPovijesti) {
+		if len(n) == 1 && (n[0].Vidljiva.Archived != p.obrisano || n[0].IzPovijesti) {
 			t.Errorf("%+v: vidljiva %+v", p, n[0])
 		}
 	}
+}
+
+// prodjeVrijeme pomakne sve oznake u knjizi unatrag, kao da je prošlo d
+func prodjeVrijeme(t *testing.T, c *cvor, d time.Duration) {
+	t.Helper()
+	// zamijenjena verzija možda još nije stigla, a i njezina se oznaka pomiče
+	rows, err := c.db.Query(`SELECT version_id FROM record_versions UNION SELECT supersedes FROM record_versions WHERE supersedes <> ''`)
+	nuzno(t, err)
+	var sve []string
+	for rows.Next() {
+		var o string
+		nuzno(t, rows.Scan(&o))
+		sve = append(sve, o)
+	}
+	nuzno(t, rows.Err())
+	nuzno(t, rows.Close())
+	for _, o := range sve {
+		kad, ok := ledger.VrijemeOznake(o)
+		if !ok {
+			t.Fatalf("oznaka %s", o)
+		}
+		ms := uint64(kad.Add(-d).UnixMilli())
+		nova := fmt.Sprintf("%08x-%04x", ms>>16, ms&0xffff) + o[13:]
+		for _, stupac := range []string{"version_id", "supersedes"} {
+			_, err := c.db.Exec(`UPDATE record_versions SET `+stupac+` = ? WHERE `+stupac+` = ?`, nova, o)
+			nuzno(t, err)
+		}
+	}
+}
+
+// Računalo kojem je sat išao 30 sati naprijed zapisalo je letvu, a nakon što
+// je sat namješten, na njemu je letva ispravljena. Kad vrijeme prvog zapisa
+// dođe, prihvate ga i druga računala, pa se ispravak nigdje ne vidi: zato
+// stoji na popisu na svima. Ponovno upisan ispravak vrijedi svuda.
+func TestIspravakNakonSataTridesetSatiNaprijed(t *testing.T) {
+	a, b, c := noviCvor(t, "laptop-a"), noviCvor(t, "laptop-b"), noviCvor(t, "laptop-c")
+	svi := []*cvor{a, b, c}
+	naziv := func(n *cvor) string {
+		st, err := NewStationRepository(n.db, n.rec).GetStationByID(ctxRaz, osnovaLetva)
+		nuzno(t, err)
+		return st.Name
+	}
+	preimenuj := func(n *cvor, ime string) {
+		repo := NewStationRepository(n.db, n.rec)
+		st, err := repo.GetStationByID(ctxRaz, osnovaLetva)
+		nuzno(t, err)
+		st.Name = ime
+		nuzno(t, repo.UpdateStation(ctxRaz, st))
+	}
+	naPopisu := func(kad string, ocekivano ...int) {
+		t.Helper()
+		for i, n := range svi {
+			if p := nestaliNa(t, n); len(p) != ocekivano[i] {
+				t.Errorf("%s, %s: na popisu %d, očekivano %d", kad, n.ime, len(p), ocekivano[i])
+			}
+		}
+	}
+	preimenuj(b, "Kriva")
+	prodjeVrijeme(t, b, -30*time.Hour)
+	preimenuj(b, "Prava")
+	ispravak, err := b.rec.SinceByNode(ctxRaz, "laptop-b", "", "", 0)
+	nuzno(t, err)
+	if len(ispravak) != 2 || ispravak[0].Supersedes != ispravak[1].VersionID {
+		t.Fatalf("ispravak nije u poretku ispred: %+v", ispravak)
+	}
+	for _, n := range []*cvor{a, c} { // zapis iz budućnosti razmjena još ne prima
+		primi(t, n, ispravak[:1])
+		if naziv(n) != "Prava" {
+			t.Errorf("%s: letva %q", n.ime, naziv(n))
+		}
+	}
+	naPopisu("dok vrijeme nije došlo", 0, 1, 0)
+
+	for _, n := range svi {
+		prodjeVrijeme(t, n, 31*time.Hour)
+	}
+	posalji(t, b, a)
+	posalji(t, b, c)
+	for _, n := range svi {
+		_, err := ReplaySurface(ctxRaz, n.db, n.rec)
+		nuzno(t, err)
+		if naziv(n) != "Kriva" {
+			t.Errorf("%s: letva %q", n.ime, naziv(n))
+		}
+	}
+	naPopisu("kad je vrijeme došlo", 1, 1, 1)
+
+	preimenuj(c, "Prava")
+	posalji(t, c, a)
+	posalji(t, c, b)
+	for _, n := range svi {
+		if naziv(n) != "Prava" {
+			t.Errorf("%s: letva nakon ponovnog upisa %q", n.ime, naziv(n))
+		}
+	}
+	naPopisu("nakon ponovnog upisa", 0, 0, 0)
 }
 
 // Nečitljiva knjiga ili površina daje grešku, a ne prazan popis

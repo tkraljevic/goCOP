@@ -12,6 +12,7 @@ var (
 	zaStaruArhivu  = func(z *zabranaCvora) string { return z.staraArhiva }
 	zaNeprovjereno = func(z *zabranaCvora) string { return z.neprovjeren }
 	zaKnjigu       = func(z *zabranaCvora) string { return z.knjiga }
+	zaIspravke     = func(z *zabranaCvora) string { return z.ispravci }
 )
 
 // porukaZabrane vraća rečenicu kojom se zahtjev odbija, ili prazno kad ga

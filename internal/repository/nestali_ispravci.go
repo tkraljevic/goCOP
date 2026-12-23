@@ -36,10 +36,11 @@ var bezPopisaIspravaka = map[string]bool{
 }
 
 // slozeniIzPovijesti su zapisi kojima površina ne ovisi samo o zadnjoj
-// verziji
+// verziji. Dnevnog lista vodočuvara ovdje nema: kad je ispravak pregledan,
+// sažimanje list upiše kakav vrijedi i ispravak smije obrisati.
 var slozeniIzPovijesti = map[string]bool{
 	EntityAkti: true, EntityJournals: true, EntityJournalSheets: true, EntityJournalEntries: true, EntityDezurstva: true,
-	EntityVodocuvarski: true, EntityVodocuvarskiIzvornici: true,
+	EntityVodocuvarskiIzvornici: true,
 }
 
 // NestaliIspravci su nepregledani nestali ispravci koje administrator može
