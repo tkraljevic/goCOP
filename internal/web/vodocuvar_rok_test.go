@@ -1,8 +1,12 @@
 package web
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os/exec"
 	"strings"
@@ -269,5 +273,53 @@ func TestIspisKnjigeKazeRok(t *testing.T) {
 	w := o.zovi(t, o.vodocuvar, http.MethodGet, "/vodocuvar/knjiga.pdf?godina=2024", nil)
 	if tekst := pdfTekst(t, w.Body.Bytes()); !strings.Contains(tekst, "Knjiga se zaključuje nakon 15. siječnja iduće godine i čuva se u goCOP-u;") {
 		t.Errorf("naslovna stranica knjige: %d %.400s", w.Code, tekst)
+	}
+}
+
+// Nacrt prijave koji se neće moći objaviti kaže to već pri spremanju, s
+// razlogom, a ne tek pri objavi. Nacrt ostaje spremljen.
+func TestNacrtPrijaveKojiSeNeceObjaviti(t *testing.T) {
+	o := novaOkolinaDnevnika(t)
+	repo := repository.NewPrijavaRepository(o.baza, o.rec)
+	prijave := service.NewPrijavaService(repo, o.users, o.vod, "cop-primjer")
+	h := NewPrijaveHandler(func() *service.PrijavaService { return prijave }, o.users, o.vodH, o.tmpl("prijave.html"), o.tmpl("prijava_form.html"), o.tmpl("prijava.html"))
+	o.mux.HandleFunc("POST /prijave", h.HandleSpremi)
+	const (
+		uvod   = "error=Nacrt je spremljen, ali se neće moći objaviti: "
+		savjet = ". Ako dan događaja nije točan, ispravi ga."
+	)
+	tekSad := fmt.Sprintf("događaj je iz 2024., a prijava je napisana tek %d. Do 15. siječnja objavljuju se samo prijave napisane u godini događaja", time.Now().In(models.Zagreb).Year())
+	for _, c := range []struct {
+		sad    time.Time
+		datum  string
+		poruka string
+	}{
+		{uRoku, "2024-12-31", uvod + tekSad + savjet},
+		{poslijeRoka, "2024-12-31", uvod + "knjiga za 2024. zaključena je nakon 15. siječnja 2025. i u nju se više ne upisuje" + savjet},
+		{time.Now(), danZaTest(0), "success=Nacrt je spremljen; pregledaj ga, pa objavi i potpiši."},
+	} {
+		o.vod.SetSat(func() time.Time { return c.sad })
+		var tijelo bytes.Buffer
+		m := multipart.NewWriter(&tijelo)
+		for polje, v := range map[string]string{"vrsta": models.PrijavaObavijest, "naslov": "Oštećena rampa", "opis": "odrezana brava", "datum": c.datum} {
+			_ = m.WriteField(polje, v)
+		}
+		_ = m.Close()
+		r := httptest.NewRequest(http.MethodPost, "/prijave", &tijelo)
+		r.Header.Set("Content-Type", m.FormDataContentType())
+		cijeli, _ := o.users.GetUserByID(o.vodocuvar.ID)
+		w := httptest.NewRecorder()
+		o.mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), contextKeyUser, cijeli)))
+		putanja, poruka, _ := strings.Cut(mustUnescape(w.Header().Get("Location")), "?")
+		if poruka != c.poruka {
+			t.Errorf("%s:\n%s\nželim:\n%s", c.datum, poruka, c.poruka)
+		}
+		p, err := repo.Get(t.Context(), strings.TrimPrefix(putanja, "/prijave/"))
+		if err != nil || p == nil || p.Naslov != "Oštećena rampa" {
+			t.Fatalf("nacrt nije spremljen: %+v %v", p, err)
+		}
+		if _, s := porukaNacrta(prijave, p, 2); !strings.HasPrefix(s, "Nacrt je spremljen s 2 fotografije (smanjene su za dokument)") {
+			t.Errorf("s fotografijama: %s", s)
+		}
 	}
 }

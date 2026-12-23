@@ -331,13 +331,23 @@ func (h *PrijaveHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 			dodano++
 		}
 	}
-	poruka := "Nacrt je spremljen; pregledaj ga, pa objavi i potpiši."
+	kljuc, poruka := porukaNacrta(s, p, dodano)
+	redirectWith(w, r, "/prijave/"+p.ID, kljuc, poruka)
+}
+
+// porukaNacrta je poruka poslije spremanja nacrta s toliko novih fotografija.
+// Nacrt koji se neće moći objaviti, npr. napisan u siječnju o događaju iz
+// prošle godine, to kaže odmah, a ne tek pri objavi.
+func porukaNacrta(s *service.PrijavaService, p *models.PrijavaSTerena, dodano int) (kljuc, poruka string) {
+	spremljen := "Nacrt je spremljen"
 	if dodano > 0 {
-		poruka = "Nacrt je spremljen s " + strconv.Itoa(dodano) + " " +
-			models.UzBrojHR(dodano, "fotografijom (smanjena je za dokument)", "fotografije (smanjene su za dokument)", "fotografija (smanjene su za dokument)") +
-			"; pregledaj ga, pa objavi i potpiši."
+		spremljen += " s " + strconv.Itoa(dodano) + " " +
+			models.UzBrojHR(dodano, "fotografijom (smanjena je za dokument)", "fotografije (smanjene su za dokument)", "fotografija (smanjene su za dokument)")
 	}
-	redirectWith(w, r, "/prijave/"+p.ID, "success", poruka)
+	if err := s.ProvjeriRokObjave(p, spremljen+", ali se neće moći objaviti"); err != nil {
+		return "error", err.Error() + ". Ako dan događaja nije točan, ispravi ga."
+	}
+	return "success", spremljen + "; pregledaj ga, pa objavi i potpiši."
 }
 
 // ShowPrijava prikazuje prijavu. Vodočuvar svoju otvara uvijek, i kad mu je

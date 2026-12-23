@@ -77,22 +77,23 @@ func (s *VodocuvarService) provjeriKnjigu(dan time.Time, sto string) error {
 // prijavu koja se više ne može objaviti
 func (s *PrijavaService) ObjavaDo(p *models.PrijavaSTerena) string {
 	godina := p.Datum.In(models.Zagreb).Year()
-	if p.Objavljena() || !s.vodocuvar.ProslaUPredaji(godina) || s.provjeriRokObjave(p) != nil {
+	if p.Objavljena() || !s.vodocuvar.ProslaUPredaji(godina) || s.ProvjeriRokObjave(p, "") != nil {
 		return ""
 	}
 	return RokKnjigeTekst(godina)
 }
 
-// provjeriRokObjave odbija objavu prijave s terena iz zaključene godine, a u
+// ProvjeriRokObjave odbija objavu prijave s terena iz zaključene godine, a u
 // siječnju i prijavu o događaju iz prošle godine koja je napisana tek poslije
-// Nove godine: rok vrijedi samo za prijave koje su već bile napisane
-func (s *PrijavaService) provjeriRokObjave(p *models.PrijavaSTerena) error {
-	if err := s.vodocuvar.provjeriKnjigu(p.Datum, "prijava nije objavljena"); err != nil {
+// Nove godine: rok vrijedi samo za prijave koje su već bile napisane. Greška
+// počinje onim što se zato ne događa (sto), npr. „prijava nije objavljena”.
+func (s *PrijavaService) ProvjeriRokObjave(p *models.PrijavaSTerena, sto string) error {
+	if err := s.vodocuvar.provjeriKnjigu(p.Datum, sto); err != nil {
 		return err
 	}
 	godina := p.Datum.In(models.Zagreb).Year()
 	if napisana := p.CreatedAt.In(models.Zagreb).Year(); napisana > godina {
-		return fmt.Errorf("prijava nije objavljena: događaj je iz %d., a prijava je napisana tek %d. Do %d. siječnja objavljuju se samo prijave napisane u godini događaja", godina, napisana, rokDanSijecnja)
+		return fmt.Errorf("%s: događaj je iz %d., a prijava je napisana tek %d. Do %d. siječnja objavljuju se samo prijave napisane u godini događaja", sto, godina, napisana, rokDanSijecnja)
 	}
 	return nil
 }

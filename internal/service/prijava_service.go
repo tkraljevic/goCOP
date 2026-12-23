@@ -299,7 +299,7 @@ func (s *PrijavaService) Objavi(ctx context.Context, u *models.User, id string, 
 		return nil, "", ErrUnauthorized
 	}
 	dan := p.Datum.In(models.Zagreb)
-	if err := s.provjeriRokObjave(p); err != nil {
+	if err := s.ProvjeriRokObjave(p, "prijava nije objavljena"); err != nil {
 		return nil, "", err
 	}
 	// list dana: postojeći ili novi, s brojem; list za dan koji još nije
