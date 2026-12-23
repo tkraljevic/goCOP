@@ -448,7 +448,7 @@ func izvjesceIzObrasca(r *http.Request) *models.DnevnoIzvjesce {
 	s := &iz.Sadrzaj
 	s.Vodotok, s.Tendencija = f("vodotok"), f("tendencija")
 	postaje, sati, vrijednosti, jedinice, ids := r.Form["vodostaj_postaja"], r.Form["vodostaj_sat"], r.Form["vodostaj_vrijednost"], r.Form["vodostaj_jedinica"], r.Form["vodostaj_station"]
-	napomene := r.Form["vodostaj_napomena"]
+	napomene, predlozeno, predlozeneNapomene := r.Form["vodostaj_napomena"], r.Form["vodostaj_predlozeno"], r.Form["vodostaj_predlozena_napomena"]
 	for i := range postaje {
 		v := models.VodostajUIzvjescu{Postaja: strings.TrimSpace(postaje[i])}
 		if i < len(sati) {
@@ -465,6 +465,12 @@ func izvjesceIzObrasca(r *http.Request) *models.DnevnoIzvjesce {
 		}
 		if i < len(napomene) {
 			v.Napomena = strings.TrimSpace(napomene[i])
+		}
+		// napomena o kvaru koju je predložio program ne ide uz broj koji je
+		// dežurni sam upisao; napomenu koju je sam napisao ne dira
+		if i < len(predlozeno) && i < len(predlozeneNapomene) && v.Napomena == predlozeneNapomene[i] &&
+			service.NapomenaKvara(v.Napomena) && v.Vrijednost != predlozeno[i] {
+			v.Napomena = ""
 		}
 		if v.Postaja == "" && v.Vrijednost == "" {
 			continue

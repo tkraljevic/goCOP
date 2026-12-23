@@ -109,11 +109,11 @@ func TestDnevnaIzvjescaKrozRute(t *testing.T) {
 	danas := time.Now().In(models.Zagreb).Format("2006-01-02")
 	obrazac := url.Values{
 		"dan": {danas}, "dionica": {"B.16.3"}, "stadij": {"REDOVNA"}, "vodotok": {"Dunav"}, "tendencija": {"PORAST"},
-		"vodostaj_station": {"", ""}, "vodostaj_postaja": {"Dunav – Batina", ""}, "vodostaj_sat": {"07:00", ""},
-		"vodostaj_vrijednost": {"551", ""}, "vodostaj_jedinica": {"cm", "cm"}, "vodostaj_napomena": {"mjerni uređaj je u kvaru", ""},
+		"vodostaj_station": {"", ""}, "vodostaj_postaja": {"Ravna – Primjerovo", ""}, "vodostaj_sat": {"07:00", ""},
+		"vodostaj_vrijednost": {"437", ""}, "vodostaj_jedinica": {"cm", "cm"}, "vodostaj_napomena": {"mjerni uređaj je u kvaru", ""},
 		"pregled": {"Nasip pregledan, bez oštećenja."}, "radnje": {"Nadvišenje nasipa 120 m."}, "vrece": {"1500"},
 		"pravne_ljudi": {"12"}, "pravne_kamioni": {"2"}, "ostali_vatrogasci": {"8"},
-		"popl_naselja": {"Batina"}, "popl_ljudi": {"0"}, "popl_sumske": {"12,5"}, "popl_poljoprivredne": {"1500"}, "popl_ostale": {"0,25"},
+		"popl_naselja": {"Primjerovo"}, "popl_ljudi": {"0"}, "popl_sumske": {"12,5"}, "popl_poljoprivredne": {"1500"}, "popl_ostale": {"0,25"},
 	}
 	w := zovi(http.MethodPost, "/izvjesca", obrazac)
 	mora(w, http.StatusSeeOther, "spremanje")
@@ -123,7 +123,7 @@ func TestDnevnaIzvjescaKrozRute(t *testing.T) {
 	}
 	id := strings.SplitN(strings.TrimPrefix(kamo, "/izvjesca/"), "?", 2)[0]
 	mora(zovi(http.MethodGet, "/izvjesca/"+id, nil), http.StatusOK, "dokument",
-		"Dunav – Batina", "551", "(mjerni uređaj je u kvaru)", "porast", "Nasip pregledan", "Batina", "12,5", "Rukovoditelj Dionice", "nacrt", `action="/izvjesca/`+id+`/predaj"`)
+		"Ravna – Primjerovo", "437", "(mjerni uređaj je u kvaru)", "porast", "Nasip pregledan", "Primjerovo", "12,5", "Rukovoditelj Dionice", "nacrt", `action="/izvjesca/`+id+`/predaj"`)
 
 	// Isti dan i dionica: novi obrazac vodi na uređivanje postojećeg.
 	w = zovi(http.MethodGet, "/izvjesca/novo?dionica=B.16.3&dan="+danas, nil)
@@ -168,7 +168,7 @@ func TestDnevnaIzvjescaKrozRute(t *testing.T) {
 		sve = append(sve, strings.Join(r, "|"))
 	}
 	list := strings.Join(sve, "\n")
-	for _, want := range []string{"DNEVNO IZVJEŠĆE RUKOVODITELJA DIONICE", "B.16.3", "Dunav – Batina", "07:00", "napomena: mjerni uređaj je u kvaru", "☒ porast", "☒ R", "Nasip pregledan", "Nadvišenje nasipa 120 m.", "Batina", "Rukovoditelj Dionice"} {
+	for _, want := range []string{"DNEVNO IZVJEŠĆE RUKOVODITELJA DIONICE", "B.16.3", "Ravna – Primjerovo", "07:00", "napomena: mjerni uređaj je u kvaru", "☒ porast", "☒ R", "Nasip pregledan", "Nadvišenje nasipa 120 m.", "Primjerovo", "Rukovoditelj Dionice"} {
 		if !strings.Contains(list, want) {
 			t.Errorf("izvoz nema %q", want)
 		}

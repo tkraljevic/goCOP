@@ -141,8 +141,8 @@ func TestObrazacAktaPreskaceNepouzdano(t *testing.T) {
 	if z := d.ZadnjiVodostaj(); z == nil || *z.LevelCm != 120 {
 		t.Errorf("zadnji vodostaj za akt %+v", z)
 	}
-	d.Zadnje = &pouzdano
-	if z := d.ZadnjiVodostaj(); z != &pouzdano {
+	d = AktiPageData{Zadnje: &pouzdano}
+	if z := d.ZadnjiVodostaj(); z == nil || z.LevelCm != pouzdano.LevelCm {
 		t.Errorf("pouzdano zadnje: %+v", z)
 	}
 }

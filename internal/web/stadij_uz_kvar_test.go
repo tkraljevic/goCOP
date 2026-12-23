@@ -147,7 +147,8 @@ func (p *postavaStadija) prikaz(t *testing.T) prikazStadija {
 		}
 	}
 	zadnje := data.Svi[0]
-	out.dokument = p.prov.Letve(ctx, p.luka).Za(zadnje)
+	// dokumenti gledaju kvarove svog razdoblja, ovdje zadnja 24 sata
+	out.dokument = p.prov.Letve(ctx, p.luka, sad.Add(-24*time.Hour), sad).Za(zadnje)
 	return out
 }
 

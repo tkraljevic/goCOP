@@ -10,7 +10,6 @@ import (
 	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
-	"gocop/internal/plato"
 	"gocop/internal/repository"
 )
 
@@ -39,7 +38,7 @@ func TestDokumentiUzKvarUredjaja(t *testing.T) {
 		}
 	}
 	upisi(uredjaja(412, uSat(7, 0)))
-	provjera := NovaProvjeraKvara(&probnaMjerila{kvar: &plato.Kvar{Od: uSat(5, 0)}}, nil, ocitanja)
+	provjera := NovaProvjeraKvara(&probnaMjerila{kvarovi: kvarOd(uSat(5, 0))}, nil, ocitanja)
 
 	izvjesca := NewIzvjescaService(nil, nil, stanice, ocitanja, nil, nil, nil)
 	izvjesca.SetProvjeraKvara(provjera)

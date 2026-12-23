@@ -145,7 +145,10 @@ func (s *IzvjescaService) vodostajiU7(ctx context.Context, sec *models.Section, 
 	if s.stations == nil {
 		return out
 	}
-	sedam := dan.Add(7 * time.Hour)
+	// 07:00 po našem vremenu: na dan pomaka sata to nije sedam sati od
+	// ponoći. Između 05:00 i 09:00 sat se ne pomiče, pa granice idu ±2 h.
+	d := dan.In(models.Zagreb)
+	sedam := time.Date(d.Year(), d.Month(), d.Day(), 7, 0, 0, 0, models.Zagreb)
 	for _, id := range sec.AllStationIDs() {
 		uid, err := uuid.Parse(id)
 		if err != nil {
@@ -160,8 +163,9 @@ func (s *IzvjescaService) vodostajiU7(ctx context.Context, sec *models.Section, 
 			v.Postaja = st.Watercourse + " – " + st.Name
 		}
 		if s.readings != nil {
-			if rds, err := s.readings.ListForGauges(ctx, []string{id}, nil, sedam.Add(-2*time.Hour).UTC(), sedam.Add(2*time.Hour).UTC()); err == nil {
-				vodostajU7(&v, rds, sedam, s.kvar.Letve(ctx, st))
+			od, do := sedam.Add(-2*time.Hour), sedam.Add(2*time.Hour)
+			if rds, err := s.readings.ListForGauges(ctx, []string{id}, nil, od.UTC(), do.UTC()); err == nil {
+				vodostajU7(&v, rds, sedam, s.kvar.Letve(ctx, st, od, do))
 			}
 		}
 		out = append(out, v)
@@ -169,41 +173,19 @@ func (s *IzvjescaService) vodostajiU7(ctx context.Context, sec *models.Section, 
 	return out
 }
 
-// vodostajU7 upisuje u redak očitanje najbliže sedam, bez vrijednosti
-// mjernog uređaja pod ručnom oznakom kvara (A) i u kvaru koji nije potvrđen
-// (B); ručno očitanje operatera uvijek se uzima. Kad se kvar ne da
-// provjeriti (C), broj ostaje uz napomenu. Kad ostanu samo vrijednosti
-// uređaja u kvaru, vrijednost je prazna, a napomena kaže zašto.
+// vodostajU7 upisuje u redak očitanje najbliže sedam. Uz kvar mjernog
+// uređaja bira vodostajUzKvar: prednost ima ručno očitanje, vrijednost
+// uređaja pod ručnom oznakom kvara (A) i u kvaru koji nije potvrđen (B) ne
+// uzima se sama, a kad se kvar ne da provjeriti (C), broj ostaje uz
+// napomenu. Kad broja nema, napomena kaže zašto.
 func vodostajU7(v *models.VodostajUIzvjescu, rds []models.Reading, sedam time.Time, k KvarLetve) {
-	var best *models.Reading
-	var stanje, preskoceno StanjeOcitanja
-	for i := range rds {
-		r := &rds[i]
-		if r.LevelCm == nil {
-			continue
-		}
-		st := k.Za(*r)
-		if st.Slucaj == KvarOznacen || st.Slucaj == KvarNepotvrden {
-			if preskoceno.Slucaj == BezKvara || st.Slucaj == KvarNepotvrden {
-				preskoceno = st // B ima prednost: broj uređaja postoji, ali nije potvrđen
-			}
-			continue
-		}
-		if best == nil || razmak(r.MeasuredAt, sedam) < razmak(best.MeasuredAt, sedam) {
-			best, stanje = r, st
-		}
-	}
-	switch {
-	case best != nil:
-		v.Vrijednost = fmt.Sprintf("%+d", *best.LevelCm)
-		v.Sat = best.MeasuredAt.In(models.Zagreb).Format("15:04")
+	blize := func(a, b *models.Reading) bool { return razmak(a.MeasuredAt, sedam) < razmak(b.MeasuredAt, sedam) }
+	r, uz := vodostajUzKvar(rds, k, k.UTrenutku(sedam), blize, func(*models.Reading) bool { return true })
+	v.Napomena = uz.Napomena()
+	if r != nil {
+		v.Vrijednost = fmt.Sprintf("%+d", *r.LevelCm)
+		v.Sat = r.MeasuredAt.In(models.Zagreb).Format("15:04")
 		v.Izvor = "očitanja"
-		v.Napomena = stanje.Napomena()
-		if v.Napomena == "" && preskoceno.Slucaj == KvarOznacen && best.Source != models.ReadingSourceManual {
-			v.Napomena = preskoceno.Napomena() // dobro očitanje uređaja prije ili poslije oznake kvara
-		}
-	case preskoceno.Slucaj != BezKvara:
-		v.Napomena = preskoceno.Napomena()
 	}
 }
 

@@ -720,7 +720,7 @@ func (s *JournalService) vodostajiDana(ctx context.Context, j *models.Journal, d
 			var rds []models.Reading
 			rds, err = s.readings.ListForGauges(ctx, []string{st.ID.String()}, nil, from.UTC(), to.UTC())
 			if err == nil {
-				parts = append(parts, vodostajLetve(st, rds, dayStart, to, s.kvar.Letve(ctx, st))...)
+				parts = append(parts, vodostajLetve(st, rds, dayStart, to, s.kvar.Letve(ctx, st, dayStart, to))...)
 			}
 		}
 		switch {
@@ -738,70 +738,47 @@ func (s *JournalService) vodostajiDana(ctx context.Context, j *models.Journal, d
 
 // vodostajLetve je vodostaj letve st za list: zadnje očitanje do kraja
 // dana to, s datumom kad je starije od početka dana; prazno bez očitanja.
-// Vrijednost mjernog uređaja pod ručnom oznakom kvara (A) ili u kvaru koji
-// nije potvrđen (B) ne ide na list: uzima se zadnje dobro očitanje na dan
-// lista, a kad ga nema, umjesto broja je crtica i napomena. Stariji broj s
-// datumom tada ne ide. Ručno očitanje operatera uvijek se uzima; kad se kvar
-// ne da provjeriti (C), uz broj piše „nije provjereno”.
+// Uz kvar mjernog uređaja bira vodostajUzKvar, s trenutkom u zadnjem satu
+// dana: ručno očitanje tog dana ima prednost, vrijednost uređaja pod ručnom
+// oznakom kvara (A) ili u kvaru koji nije potvrđen (B) ne ide na list, a u
+// A se uzme dobro očitanje na dan lista. Stariji broj s datumom tada ne ide,
+// nego crtica i napomena. Kad se kvar ne da provjeriti (C), uz broj piše
+// „nije provjereno”.
 func vodostajLetve(st *models.Station, rds []models.Reading, dayStart, to time.Time, k KvarLetve) []string {
-	var best, zadnje *models.Reading
-	var stanje, preskoceno StanjeOcitanja
-	for i := range rds {
-		r := &rds[i]
-		if r.LevelCm == nil || r.MeasuredAt.After(to.UTC()) {
-			continue
-		}
-		if zadnje == nil || r.MeasuredAt.After(zadnje.MeasuredAt) {
-			zadnje = r
-		}
-		if r.MeasuredAt.Before(dayStart.UTC()) {
-			continue
-		}
-		st := k.Za(*r)
-		if st.Slucaj == KvarOznacen || st.Slucaj == KvarNepotvrden {
-			if preskoceno.Slucaj == BezKvara || st.Slucaj == KvarNepotvrden {
-				preskoceno = st
-			}
-			continue
-		}
-		if best == nil || r.MeasuredAt.After(best.MeasuredAt) {
-			best, stanje = r, st
+	doKraja := make([]models.Reading, 0, len(rds))
+	for _, r := range rds {
+		if !r.MeasuredAt.After(to.UTC()) {
+			doKraja = append(doKraja, r)
 		}
 	}
-	if best == nil && preskoceno.Slucaj == BezKvara && zadnje != nil {
-		// tog dana nema nijednog očitanja: zadnje prije njega, osim kad je
-		// to vrijednost uređaja u kvaru
-		if st := k.Za(*zadnje); st.Slucaj == KvarOznacen || st.Slucaj == KvarNepotvrden {
-			preskoceno = st
-		} else {
-			best, stanje = zadnje, st
-		}
-	}
-	if best == nil && preskoceno.Slucaj == BezKvara {
+	novije := func(a, b *models.Reading) bool { return a.MeasuredAt.After(b.MeasuredAt) }
+	togDana := func(r *models.Reading) bool { return !r.MeasuredAt.Before(dayStart.UTC()) }
+	r, uz := vodostajUzKvar(doKraja, k, k.UTrenutku(to.Add(-time.Hour)), novije, togDana)
+	if r == nil && uz.Slucaj == BezKvara {
 		return nil
 	}
 	name := st.Name
 	if st.Watercourse != "" {
 		name = st.Watercourse + " - " + st.Name
 	}
-	if best == nil {
-		return []string{fmt.Sprintf("%s: — (%s)", name, preskoceno.Napomena())}
+	if r == nil {
+		return []string{fmt.Sprintf("%s: — (%s)", name, uz.Napomena())}
 	}
 	var zagrada []string
-	if best.MeasuredAt.Before(dayStart.UTC()) {
-		zagrada = append(zagrada, best.MeasuredAt.In(models.Zagreb).Format("02.01."))
+	if r.MeasuredAt.Before(dayStart.UTC()) {
+		zagrada = append(zagrada, r.MeasuredAt.In(models.Zagreb).Format("02.01."))
 	}
-	switch {
-	case stanje.Slucaj == KvarNeprovjeren:
-		zagrada = append(zagrada, stanje.Dodatak())
-	case preskoceno.Slucaj == KvarOznacen && best.Source != models.ReadingSourceManual:
-		zagrada = append(zagrada, preskoceno.Razlog) // dobro očitanje uređaja prije ili poslije oznake kvara
+	switch uz.Slucaj {
+	case KvarNeprovjeren:
+		zagrada = append(zagrada, uz.Dodatak())
+	case KvarOznacen:
+		zagrada = append(zagrada, uz.Razlog) // dobro očitanje uređaja prije ili poslije oznake kvara
 	}
 	when := ""
 	if len(zagrada) > 0 {
 		when = " (" + strings.Join(zagrada, ", ") + ")"
 	}
-	return []string{fmt.Sprintf("%s: %d cm%s", name, *best.LevelCm, when)}
+	return []string{fmt.Sprintf("%s: %d cm%s", name, *r.LevelCm, when)}
 }
 
 // UpdateSheet mijenja uvjete, osoblje i strojeve na listu; potvrde se ne

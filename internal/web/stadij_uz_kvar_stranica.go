@@ -21,7 +21,7 @@ func (h *ReadingsHandler) kvarNaStranici(ctx context.Context, data *ReadingHisto
 	if p == nil || st == nil {
 		return
 	}
-	k := p.Letve(ctx, st)
+	k := p.Trenutno(ctx, st)
 	sad := time.Now()
 	stanja := map[uuid.UUID]service.StanjeOcitanja{}
 	for i := range sva {

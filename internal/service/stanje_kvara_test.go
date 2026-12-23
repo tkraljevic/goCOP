@@ -14,15 +14,28 @@ import (
 // (Odluke (23. 12. 2026.)). Letva Ravnica i svi brojevi su izmišljeni.
 
 type probnaMjerila struct {
-	kvar    *plato.Kvar
+	kvarovi []plato.Kvar // kvarovi razdoblja, za dokumente
+	kvar    *plato.Kvar  // kvar koji traje, za popise letava
 	err     error
 	izuzeta bool
 	pitanja int
+	od, do  time.Time // razdoblje koje je provjera zadnje tražila
+}
+
+func (m *probnaMjerila) KvaroviRazdoblja(_ context.Context, _ string, od, do time.Time) ([]plato.Kvar, error) {
+	m.pitanja++
+	m.od, m.do = od, do
+	return m.kvarovi, m.err
 }
 
 func (m *probnaMjerila) Stanje(context.Context, string) (*plato.Kvar, error) {
 	m.pitanja++
 	return m.kvar, m.err
+}
+
+// kvarOd je kvar koji je prepoznao program od sata od do kraja dana.
+func kvarOd(od time.Time) []plato.Kvar {
+	return []plato.Kvar{{Od: od, Do: uSat(23, 0)}}
 }
 
 func (m *probnaMjerila) Izuzeta(context.Context, string) bool { return m.izuzeta }
@@ -68,7 +81,7 @@ func oznakaOd(od time.Time, do *time.Time) OznakeKvara {
 func kvarLetveIz(m MjerilaKvara, oz OznakeKvara, c CekanjaRucnog) KvarLetve {
 	p := NovaProvjeraKvara(m, oz, c)
 	p.sada = func() time.Time { return uSat(12, 0) }
-	return p.Letve(context.Background(), ravnica)
+	return p.Letve(context.Background(), ravnica, danKvara, danKvara.AddDate(0, 0, 1))
 }
 
 func TestSlucajKvaraPoOcitanju(t *testing.T) {
@@ -80,20 +93,20 @@ func TestSlucajKvaraPoOcitanju(t *testing.T) {
 		slucaj SlucajKvara
 		razlog string
 	}{
-		{"bez provjere", (*ProvjeraKvara)(nil).Letve(context.Background(), ravnica), uredjaja(412, uSat(7, 0)), BezKvara, ""},
+		{"bez provjere", (*ProvjeraKvara)(nil).Letve(context.Background(), ravnica, danKvara, uSat(12, 0)), uredjaja(412, uSat(7, 0)), BezKvara, ""},
 		{"uređaj pod oznakom", kvarLetveIz(nil, oznakaOd(uSat(5, 0), &kraj), nil), uredjaja(412, uSat(7, 0)), KvarOznacen, RazlogKvaraOperatera},
 		{"uređaj poslije zatvorene oznake", kvarLetveIz(nil, oznakaOd(uSat(5, 0), &kraj), nil), uredjaja(412, uSat(9, 0)), BezKvara, ""},
 		{"ručno pod oznakom", kvarLetveIz(nil, oznakaOd(uSat(5, 0), nil), nil), rucno(405, uSat(7, 0)), BezKvara, ""},
-		{"prepoznat kvar", kvarLetveIz(&probnaMjerila{kvar: &plato.Kvar{Od: uSat(6, 0)}}, nil, nil), uredjaja(412, uSat(7, 0)), KvarNepotvrden, RazlogVjerojatnogKvara},
-		{"prije prepoznatog kvara", kvarLetveIz(&probnaMjerila{kvar: &plato.Kvar{Od: uSat(6, 0)}}, nil, nil), uredjaja(400, uSat(5, 0)), BezKvara, ""},
-		{"voda ispod dosega", kvarLetveIz(&probnaMjerila{kvar: &plato.Kvar{Od: uSat(6, 0), NaDnu: true}}, nil, nil), uredjaja(12, uSat(7, 0)), KvarNepotvrden, RazlogVodeIspodDosega},
+		{"prepoznat kvar", kvarLetveIz(&probnaMjerila{kvarovi: kvarOd(uSat(6, 0))}, nil, nil), uredjaja(412, uSat(7, 0)), KvarNepotvrden, RazlogVjerojatnogKvara},
+		{"prije prepoznatog kvara", kvarLetveIz(&probnaMjerila{kvarovi: kvarOd(uSat(6, 0))}, nil, nil), uredjaja(400, uSat(5, 0)), BezKvara, ""},
+		{"voda ispod dosega", kvarLetveIz(&probnaMjerila{kvarovi: []plato.Kvar{{Od: uSat(6, 0), Do: uSat(23, 0), NaDnu: true}}}, nil, nil), uredjaja(12, uSat(7, 0)), KvarNepotvrden, RazlogVodeIspodDosega},
 		{"čeka ručno", kvarLetveIz(&probnaMjerila{}, nil, probnoCekanje{c: models.CekanjeRucnog{Od: uSat(6, 0), Stanje: models.NakonIspada}}), uredjaja(412, uSat(7, 0)), KvarNepotvrden, RazlogCekanjaRucnog},
 		{"ručno uz čekanje", kvarLetveIz(&probnaMjerila{}, nil, probnoCekanje{c: models.CekanjeRucnog{Od: uSat(6, 0)}}), rucno(405, uSat(7, 0)), BezKvara, ""},
 		{"provjera ne radi", kvarLetveIz(&probnaMjerila{err: errors.New("arhiva")}, nil, nil), uredjaja(412, uSat(7, 0)), KvarNeprovjeren, RazlogProvjeraNeRadi},
 		{"čekanje se ne da pročitati", kvarLetveIz(&probnaMjerila{}, nil, probnoCekanje{err: errors.New("baza")}), uredjaja(412, uSat(7, 0)), KvarNeprovjeren, RazlogProvjeraNeRadi},
 		{"ručno kad provjera ne radi", kvarLetveIz(&probnaMjerila{err: errors.New("arhiva")}, nil, nil), rucno(405, uSat(7, 0)), BezKvara, ""},
-		{"izuzeta letva", kvarLetveIz(&probnaMjerila{kvar: &plato.Kvar{Od: uSat(6, 0)}, izuzeta: true}, nil, nil), uredjaja(412, uSat(7, 0)), BezKvara, ""},
-		{"oznaka kao prepoznat kvar", kvarLetveIz(&probnaMjerila{kvar: &plato.Kvar{Od: uSat(6, 0), Oznaka: &plato.Oznaka{}}}, nil, nil), uredjaja(412, uSat(7, 0)), BezKvara, ""},
+		{"izuzeta letva", kvarLetveIz(&probnaMjerila{kvarovi: kvarOd(uSat(6, 0)), izuzeta: true}, nil, nil), uredjaja(412, uSat(7, 0)), BezKvara, ""},
+		{"oznaka kao prepoznat kvar", kvarLetveIz(&probnaMjerila{kvarovi: []plato.Kvar{{Od: uSat(6, 0), Do: uSat(23, 0), Oznaka: &plato.Oznaka{}}}}, nil, nil), uredjaja(412, uSat(7, 0)), BezKvara, ""},
 	} {
 		if got := s.k.Za(s.o); got.Slucaj != s.slucaj || got.Razlog != s.razlog {
 			t.Errorf("%s: %+v, očekivano %v %q", s.ime, got, s.slucaj, s.razlog)
@@ -115,7 +128,7 @@ func TestKvarLetveCitaSeJednom(t *testing.T) {
 
 func TestVodostajU7KadJeUredjajUKvaru(t *testing.T) {
 	sedam := uSat(7, 0)
-	b := kvarLetveIz(&probnaMjerila{kvar: &plato.Kvar{Od: uSat(5, 30)}}, nil, nil)
+	b := kvarLetveIz(&probnaMjerila{kvarovi: kvarOd(uSat(6, 0))}, nil, nil)
 	a := kvarLetveIz(nil, oznakaOd(uSat(6, 30), nil), nil)
 	c := kvarLetveIz(&probnaMjerila{err: errors.New("arhiva")}, nil, nil)
 	for _, s := range []struct {
@@ -143,7 +156,7 @@ func TestVodostajU7KadJeUredjajUKvaru(t *testing.T) {
 
 func TestVodostajNaListuKadJeUredjajUKvaru(t *testing.T) {
 	pocetak, kraj := danKvara, danKvara.AddDate(0, 0, 1)
-	b := kvarLetveIz(&probnaMjerila{kvar: &plato.Kvar{Od: uSat(5, 0)}}, nil, nil)
+	b := kvarLetveIz(&probnaMjerila{kvarovi: kvarOd(uSat(5, 0))}, nil, nil)
 	a := kvarLetveIz(nil, oznakaOd(uSat(6, 30), nil), nil)
 	aOdJucer := kvarLetveIz(nil, oznakaOd(danKvara.Add(-40*time.Hour), nil), nil)
 	c := kvarLetveIz(&probnaMjerila{err: errors.New("arhiva")}, nil, nil)

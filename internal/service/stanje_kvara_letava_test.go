@@ -31,6 +31,10 @@ func (m sporaMjerila) Stanje(ctx context.Context, _ string) (*plato.Kvar, error)
 	return nil, nil
 }
 
+func (sporaMjerila) KvaroviRazdoblja(context.Context, string, time.Time, time.Time) ([]plato.Kvar, error) {
+	return nil, nil
+}
+
 func (sporaMjerila) Izuzeta(context.Context, string) bool { return false }
 
 // Uvjet 2: kad čitanje stanja uređaja potraje, popis se svejedno složi u
