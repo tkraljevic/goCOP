@@ -99,6 +99,131 @@ func TestVraceniObrazacInventureCuvaPrebrojano(t *testing.T) {
 	}
 }
 
+// Redak kojeg u poslanom obrascu nije bilo, a po knjizi ima robu, dobije
+// količinu po knjizi i oznaku. Polje koje je bilo u obrascu ne dira se, ni kad
+// je ostavljeno prazno.
+func TestDopuniRetkeVracenogObrasca(t *testing.T) {
+	const prazno, napunjeno, neispravno = models.OblikPrazno, models.OblikPunjeno, models.OblikNeispravno
+	type polja = map[string]string
+	for _, sl := range []struct {
+		ime       string
+		poslano   polja
+		stavke    []models.PopisnaStavka
+		knjizno   map[string]float64
+		upisano   polja
+		oznake    polja
+		vidljivo  map[string]float64 // knjižno u retku; po njemu se redak pokazuje
+		uRecenici string
+	}{
+		{"stigla neispravna", polja{"u:v:PRAZNO": "100", "u:v:PUNJENO": ""}, stavkeVrste("v", prazno, napunjeno, neispravno), map[string]float64{prazno: 100, neispravno: 1200.5},
+			polja{"u:v:PRAZNO": "100", "u:v:PUNJENO": "", "u:v:NEISPRAVNO": "1200,5"}, polja{"v:NEISPRAVNO": oznakaDodano}, map[string]float64{neispravno: 1200.5}, "Probne vreće (neispravno)."},
+		{"vrste nije bilo", polja{}, stavkeVrste("v", models.OblikOsnovni), map[string]float64{models.OblikOsnovni: 7},
+			polja{"u:v:": "7"}, polja{"v:": oznakaDodano}, map[string]float64{models.OblikOsnovni: 7}, "Probne vreće."},
+		{"brojano zajedno, a ima napunjenih", polja{"u:v:": "12"}, stavkeVrste("v", prazno, napunjeno), map[string]float64{prazno: 7, napunjeno: 5},
+			polja{"u:v:PRAZNO": "12", "u:v:PUNJENO": "5"}, polja{"v:PRAZNO": oznakaZajedno, "v:PUNJENO": oznakaDodano}, map[string]float64{napunjeno: 5}, "Probne vreće (napunjeno)."},
+		{"brojano zajedno, napunjenih nema", polja{"u:v:": "12"}, stavkeVrste("v", prazno, napunjeno), map[string]float64{prazno: 12, napunjeno: 0},
+			polja{"u:v:PRAZNO": "12"}, polja{}, nil, ""},
+		{"brojano odvojeno, sada zajedno", polja{"u:v:PRAZNO": "", "u:v:PUNJENO": ""}, stavkeVrste("v", models.OblikOsnovni), map[string]float64{models.OblikOsnovni: 9},
+			polja{"u:v:PRAZNO": "", "u:v:PUNJENO": ""}, polja{}, nil, ""},
+		{"polje ostavljeno prazno", polja{"u:v:PRAZNO": "", "u:v:PUNJENO": "", "u:v:NEISPRAVNO": ""}, stavkeVrste("v", prazno, napunjeno, neispravno), map[string]float64{prazno: 9, neispravno: 3},
+			polja{"u:v:PRAZNO": "", "u:v:PUNJENO": "", "u:v:NEISPRAVNO": ""}, polja{}, nil, ""},
+		{"manje od nule", polja{"u:v:PRAZNO": "1", "u:v:PUNJENO": ""}, stavkeVrste("v", prazno, napunjeno, neispravno), map[string]float64{neispravno: -4},
+			polja{"u:v:PRAZNO": "1", "u:v:PUNJENO": ""}, polja{"v:NEISPRAVNO": oznakaDodano}, map[string]float64{neispravno: -4}, "Probne vreće (neispravno)."},
+	} {
+		r := &http.Request{Form: url.Values{}}
+		u := noviUpisaniBrojevi(r)
+		for polje, v := range sl.poslano {
+			r.Form.Set(polje, v)
+			u.Upisano[polje] = v
+		}
+		u.uRetkeInventure(sl.stavke)
+		oznake, recenica := u.dopuniRetke(sl.stavke, []models.StanjeVrste{{Vrsta: models.VrstaSredstva{ID: "v"}, PoOblicima: sl.knjizno}})
+		if !reflect.DeepEqual(u.Upisano, sl.upisano) || !reflect.DeepEqual(oznake, sl.oznake) {
+			t.Errorf("%s: %v, oznake %v; očekivano %v, %v", sl.ime, u.Upisano, oznake, sl.upisano, sl.oznake)
+		}
+		for _, st := range sl.stavke {
+			if st.Knjizno != sl.vidljivo[st.Oblik] {
+				t.Errorf("%s: knjižno (%s) %v, očekivano %v", sl.ime, st.Oblik, st.Knjizno, sl.vidljivo[st.Oblik])
+			}
+		}
+		ocekivano := ""
+		if sl.uRecenici != "" {
+			ocekivano = " U obrazac je u međuvremenu dodano, s količinom po knjizi: " + sl.uRecenici + " Prebroji i to."
+		}
+		if recenica != ocekivano {
+			t.Errorf("%s: %q, očekivano %q", sl.ime, recenica, ocekivano)
+		}
+	}
+}
+
+// Obrazac inventure vrati se zbog krivog broja, a u međuvremenu je stigla roba
+// za koju u njemu nije bilo polja. Kad se ispravi samo označeno polje i
+// inventura zaključi, ta roba ostaje. Što je stiglo poslije dana inventure u
+// obrazac ne ulazi.
+func TestVraceniObrazacInventureCuvaPristiglo(t *testing.T) {
+	dan := time.Date(2025, 12, 31, 0, 0, 0, 0, models.Zagreb)
+	for _, nacrt := range []bool{false, true} {
+		o := novaOkolinaSredstava(t)
+		o.h.tmpl = func(stranica string) *template.Template { return predlozakStranice(t, stranica) }
+		put := "/sredstva/popisi"
+		obrazac := url.Values{"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "u:lopata:": {"12"}, "u:vrece-50x80:PRAZNO": {"100"}, "u:vrece-50x80:PUNJENO": {""}}
+		if nacrt { // nacrt spremljen prije nego što je roba stigla
+			spremljen, g := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, put, obrazac), "error")
+			if g != "" {
+				t.Fatal(g)
+			}
+			put = spremljen
+		}
+		for _, z := range []service.Zahvat{
+			{VrstaID: "vrece-50x80", Oblik: models.OblikNeispravno, Kolicina: 10, Datum: dan.AddDate(0, 0, -3)},
+			{VrstaID: "vrece-50x80", Oblik: models.OblikNeispravno, Kolicina: 4, Datum: dan.AddDate(0, 0, 3)},
+		} {
+			z.Vrsta, z.SkladisteID = models.PrometPrimka, o.sk.ID
+			if _, err := o.svc.Provedi(context.Background(), o.osoba, upravaSredstava(), z); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if g := o.uKatalogu(t, "lopata", true); g != "" {
+			t.Fatal(g)
+		}
+		if _, err := o.svc.Provedi(context.Background(), o.osoba, upravaSredstava(), service.Zahvat{Vrsta: models.PrometPunjenje, SkladisteID: o.sk.ID, VrstaID: "lopata", Kolicina: 5, Datum: dan}); err != nil {
+			t.Fatal(err)
+		}
+		obrazac.Set("zakljuci", "1")
+		obrazac.Set("u:vrece-50x80:PRAZNO", "1oo")
+		stranica := o.zovi(t, upravaSredstava(), http.MethodPost, put, obrazac).Body.String()
+		for _, d := range []string{
+			`Vreće 50x80 cm<span class="reg-card-sub">neispravno</span><span class="reg-card-sub">` + oznakaDodano + `</span>`,
+			`Lopata<span class="reg-card-sub">prazno</span><span class="reg-card-sub">` + oznakaZajedno + `</span>`,
+			`Lopata<span class="reg-card-sub">napunjeno</span><span class="reg-card-sub">` + oznakaDodano + `</span>`,
+			"U obrazac je u međuvremenu dodano, s količinom po knjizi: Lopata (napunjeno), Vreće 50x80 cm (neispravno). Prebroji i to.",
+			`name="k:lopata:PUNJENO" value="5"`,
+		} {
+			if !strings.Contains(stranica, d) {
+				t.Errorf("nacrt %v: u vraćenom obrascu nema %q", nacrt, d)
+			}
+		}
+		if n := strings.Count(stranica, oznakaDodano); n != 2 {
+			t.Errorf("nacrt %v: dodanih redaka %d, očekivano 2", nacrt, n)
+		}
+		vraceno := url.Values{"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "zakljuci": {"1"}}
+		for _, m := range regexp.MustCompile(`name="([un]:[^"]*)"[^>]*value="([^"]*)"`).FindAllStringSubmatch(stranica, -1) {
+			vraceno.Set(m[1], m[2])
+		}
+		vraceno.Set("u:vrece-50x80:PRAZNO", "100")
+		vraceno.Set("u:lopata:PRAZNO", "7") // kako kaže oznaka uz redak
+		if _, g := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, put, vraceno), "error"); g != "" {
+			t.Fatal(g)
+		}
+		if z := o.zaliha(t, "vrece-50x80"); z[models.OblikPrazno] != 100 || z[models.OblikNeispravno] != 14 {
+			t.Errorf("nacrt %v: vreće poslije inventure %v, očekivano 100 praznih i 14 neispravnih", nacrt, z)
+		}
+		if z := o.zaliha(t, "lopata"); z[models.OblikPrazno] != 7 || z[models.OblikPunjeno] != 5 {
+			t.Errorf("nacrt %v: lopate poslije inventure %v, očekivano 7 praznih i 5 napunjenih", nacrt, z)
+		}
+	}
+}
+
 // Prethodna inventura uspoređuje se po recima ove: prebrojano bez oblika je
 // prazno, a prebrojano po oblicima zbraja se kad se vrsta sada vodi zajedno.
 // Dvije inventure koje su obje vođene zajedno uspoređuju se izravno.

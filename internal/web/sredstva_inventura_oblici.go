@@ -1,6 +1,11 @@
 package web
 
-import "gocop/internal/models"
+import (
+	"math"
+	"strings"
+
+	"gocop/internal/models"
+)
 
 // Vodi li se vrsta prazno i napunjeno može se u katalogu promijeniti između
 // dvije inventure, ili dok je obrazac inventure otvoren. Ono što je
@@ -51,6 +56,65 @@ func (u *upisaniBrojevi) uRetkeInventure(stavke []models.PopisnaStavka) {
 			}
 		}
 	}
+}
+
+// oznake uz retke vraćenog obrasca inventure
+const (
+	oznakaDodano  = "redak je dodan, prebroji ga"
+	oznakaZajedno = "prije brojano zajedno s napunjenim, upiši samo prazno"
+)
+
+// dopuniRetke u vraćenom obrascu inventure nalazi retke kojih u poslanom nije
+// bilo, a po knjizi na dan inventure imaju robu, npr. zato što je neispravna
+// roba u međuvremenu stigla. Upisuje im količinu po knjizi, jer bi se prazno
+// polje pročitalo kao nula i zaključenje bi tu robu izbrisalo. Vraća oznake uz
+// retke (ključ "vrsta:oblik") i rečenicu za poruku, praznu kad ničega nema.
+func (u *upisaniBrojevi) dopuniRetke(stavke []models.PopisnaStavka, stanje []models.StanjeVrste) (oznake map[string]string, recenica string) {
+	var imena []string
+	oznake = map[string]string{}
+	vode, knjizno := vodeSeUStavkama(stavke), knjiznoPoPoljima(stanje)
+	for i := range stavke {
+		st := &stavke[i]
+		kljuc := st.VrstaID + ":" + st.Oblik
+		k := knjizno[kljuc]
+		if math.Abs(k) <= 1e-9 || u.bioUObrascu(vode[st.VrstaID], st) {
+			continue
+		}
+		st.Knjizno, oznake[kljuc] = k, oznakaDodano
+		if k > 0 {
+			u.Upisano["u:"+kljuc] = kolicinaPlain(k)
+		}
+		if st.Oblik == models.OblikPunjeno && u.r.Form.Has("u:"+st.VrstaID+":") {
+			oznake[st.VrstaID+":"+models.OblikPrazno] = oznakaZajedno
+		}
+		imena = append(imena, redakVrste(models.VrstaSredstva{Naziv: st.VrstaNaziv}, st.Oblik))
+	}
+	if len(imena) == 0 {
+		return oznake, ""
+	}
+	return oznake, " U obrazac je u međuvremenu dodano, s količinom po knjizi: " + strings.Join(imena, ", ") + ". Prebroji i to."
+}
+
+// knjiznoPoPoljima je stanje po knjizi s ključem polja obrasca, "vrsta:oblik"
+func knjiznoPoPoljima(stanje []models.StanjeVrste) map[string]float64 {
+	out := map[string]float64{}
+	for _, sv := range stanje {
+		for o, k := range sv.PoOblicima {
+			out[sv.Vrsta.ID+":"+o] = k
+		}
+	}
+	return out
+}
+
+// bioUObrascu kaže je li poslani obrazac imao polje iz kojeg se redak puni, po
+// starom ili po novom načinu vođenja vrste
+func (u *upisaniBrojevi) bioUObrascu(v models.VrstaSredstva, st *models.PopisnaStavka) bool {
+	for _, o := range obliciInventure {
+		if v.VodiKao(o) == st.Oblik && u.r.Form.Has("u:"+st.VrstaID+":"+o) {
+			return true
+		}
+	}
+	return false
 }
 
 // prenesi seli upisano iz jednog polja u drugo, s oznakom da je neispravno.

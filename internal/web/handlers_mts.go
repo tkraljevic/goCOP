@@ -124,6 +124,9 @@ type MtsPageData struct {
 	VratiUpisano bool
 	Upisano      map[string]string
 	Neispravno   map[string]bool
+	// OznakeRedaka (ključ "vrsta:oblik") u vraćenom obrascu inventure kažu uz
+	// redak što treba ponovno prebrojati (sredstva_inventura_oblici.go)
+	OznakeRedaka map[string]string
 
 	SuccessMessage string
 	ErrorMessage   string
@@ -815,11 +818,18 @@ func (h *MtsHandler) ponoviObrazacPopisa(w http.ResponseWriter, r *http.Request,
 		redirectWith(w, r, natrag, "error", poruka)
 		return
 	}
+	stanje, err := h.svc().StanjeSkladista(r.Context(), sk.ID, &p.Dan)
+	if err != nil {
+		redirectWith(w, r, natrag, "error", poruka)
+		return
+	}
 	data.Skladiste, data.Sektor, data.Popis = sk, sk.Sektor, prikaz
 	data.SmijePisati = h.svc().SmijePisati(data.Permissions, sk)
 	data.IsEdit = prikaz.ID != ""
 	u.uRetkeInventure(prikaz.Stavke)
-	data.vratiUpisano(u, poruka)
+	oznake, dodano := u.dopuniRetke(prikaz.Stavke, stanje)
+	data.OznakeRedaka = oznake
+	data.vratiUpisano(u, poruka+dodano)
 	h.render(w, "popis_form.html", data)
 }
 
@@ -896,6 +906,11 @@ func kolicinaHR(v float64) string {
 		out = "−" + out
 	}
 	return out
+}
+
+// kolicinaPlain je količina za polje obrasca: svi decimali, bez razmaka
+func kolicinaPlain(v float64) string {
+	return strings.Replace(strconv.FormatFloat(v, 'f', -1, 64), ".", ",", 1)
 }
 
 // kolicinaSaZnakom piše količinu s predznakom, za knjigu prometa
