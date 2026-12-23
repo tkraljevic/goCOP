@@ -37,13 +37,13 @@ func TestExcelLetvePreslikavaTriStranice(t *testing.T) {
 	}{
 		{
 			dio: izvjesceKartica,
-			mora: []string{"LETVA BATINA", "Pragovi obrane od poplava",
+			mora: []string{"LETVA X-LETVA", "Pragovi obrane od poplava",
 				"Kota nule vodomjera", "Zabilježeni ekstremi"},
 			neSmije: []string{"Povratni vodostaji", "Valovi obrane u nizu"},
 		},
 		{
 			dio: izvjesceHistorijat,
-			mora: []string{"HISTORIJAT LETVE BATINA", "Povratni vodostaji",
+			mora: []string{"HISTORIJAT LETVE X-LETVA", "Povratni vodostaji",
 				"25 godina", "Valovi obrane u nizu"},
 			neSmije: []string{"Pragovi obrane od poplava", "Kota nule vodomjera"},
 		},
@@ -53,7 +53,7 @@ func TestExcelLetvePreslikavaTriStranice(t *testing.T) {
 				iz.OcitanjaOpis = "zadnjih 30 dana"
 				iz.Ocitanja = probnaOcitanja(time.Date(2026, 9, 8, 7, 0, 0, 0, models.Zagreb))
 			},
-			mora: []string{"OČITANJA LETVE BATINA", "zadnjih 30 dana",
+			mora: []string{"OČITANJA LETVE X-LETVA", "zadnjih 30 dana",
 				"660", "Ivan Horvat", "očitano s letve"},
 			neSmije: []string{"Povratni vodostaji", "Pragovi obrane od poplava"},
 		},
@@ -81,7 +81,7 @@ func TestExcelLetvePreslikavaTriStranice(t *testing.T) {
 }
 
 func TestImeExcelIzvjescaRazlikujePoglede(t *testing.T) {
-	st := models.Station{Code: "batina"}
+	st := models.Station{Code: "x-letva"}
 	kad := time.Date(2026, 9, 13, 12, 0, 0, 0, models.Zagreb)
 	vidjeno := map[string]bool{}
 	for _, dio := range []string{izvjesceKartica, izvjesceHistorijat, izvjesceOcitanja} {
@@ -127,8 +127,8 @@ func TestExcelHistorijataNosiVremenaSvakogStupnjaVala(t *testing.T) {
 // koliko navrata, a za nedosegnuti stavlja crticu, kao i stranica.
 func TestTablicaValovaStaneUListIBrojiNavrate(t *testing.T) {
 	cm := func(v int) *int { return &v }
-	st := models.Station{Prep: models.Threshold{Cm: cm(300)}, Regular: models.Threshold{Cm: cm(500)},
-		Emergency: models.Threshold{Cm: cm(650)}, State: models.Threshold{Cm: cm(800)}}
+	st := models.Station{Prep: models.Threshold{Cm: cm(310)}, Regular: models.Threshold{Cm: cm(520)},
+		Emergency: models.Threshold{Cm: cm(680)}, State: models.Threshold{Cm: cm(830)}}
 	pragovi := st.PragoviObrane()
 	poc := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
 	var niz []models.HidroTocka
@@ -162,14 +162,14 @@ func TestExcelHistorijataNosiOstaleOdjeljkeStranice(t *testing.T) {
 	iz := probnoIzvjesce(t)
 	iz.Dio = izvjesceHistorijat
 	iz.Sastavio = "Ana Anić"
-	kota := 80.189
+	kota := 89.947
 	iz.Station.ZeroDatumHistory = []models.ZeroDatumChange{
 		{Datum: &kota, System: "TRST"},
 		{ValidFrom: "2015-03-01", Datum: &kota, System: "HVRS71", Note: "novi elaborat"},
 	}
-	iz.Sazetak = []models.SazetakVelicine{{Velicina: "vodostaj", Od: "1901-01-01", Do: "2026-09-30",
-		Zapisa: 46000, Srednjak: 312.4, Min: -80, MinNa: "1947-10-20", Max: 797, MaxNa: "1956-06-17"}}
-	iz.Spojevi = []models.SpojDoseg{{Velicina: "vodostaj", Korak: "dnevni", Od: "1901-01-01", Do: "2026-09-30",
+	iz.Sazetak = []models.SazetakVelicine{{Velicina: "vodostaj", Od: "1950-01-01", Do: "2026-09-30",
+		Zapisa: 46000, Srednjak: 300.5, Min: -60, MinNa: "1950-10-20", Max: 780, MaxNa: "1970-04-10"}}
+	iz.Spojevi = []models.SpojDoseg{{Velicina: "vodostaj", Korak: "dnevni", Od: "1950-01-01", Do: "2026-09-30",
 		Zapisa: 100, Dijelovi: []models.SpojDio{{Izvor: "his2000", Zapisa: 100}}}}
 	iz.Krivulje = []models.HQKrivulja{
 		{VrijediOd: "2010-01-01", VrijediDo: "2019-12-31", Izvor: "DHMZ", Odsjecci: []models.HQOdsjecak{{OdCm: -100, DoCm: 300}}},
@@ -181,7 +181,7 @@ func TestExcelHistorijataNosiOstaleOdjeljkeStranice(t *testing.T) {
 	s := tekstKnjigeLetve(t, iz)
 	for _, want := range []string{
 		"Promjene kote nule", "od početka mjerenja", "1.3.2015.", "HVRS71", "novi elaborat",
-		"Niz mjerenja", "Vodostaj", "1.1.1901. – 30.9.2026.",
+		"Niz mjerenja", "Vodostaj", "1.1.1950. – 30.9.2026.",
 		"Odakle podaci dolaze", "dnevni", models.NazivIzvora("his2000"),
 		"Krivulje protoka", "1.1.2010. – 31.12.2019.", "1.1.2020. – do danas", "-100 do 300 cm\n300 do 900 cm",
 		"Proglašene obrane", "P.1.1", "03.06.2024. 10:00", "09.06.2024. 12:00", models.PhaseRegular.Label(),
