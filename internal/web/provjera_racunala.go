@@ -77,7 +77,7 @@ type ProvjeraRacunalaPrikaz struct {
 var rijeciIzvora = map[peers.IzvorAdrese]string{
 	peers.IzvorLokalnaMreza: "javilo se u lokalnoj mreži",
 	peers.IzvorZapis:        "iz zapisa računala",
-	peers.IzvorNaucena:      "ovdje je razmjena već prošla",
+	peers.IzvorNaucena:      "zapamćena na ovom računalu",
 	peers.IzvorDolazna:      "s nje je stigla razmjena",
 	peers.IzvorTailscale:    "Tailscale",
 	peers.IzvorTunel:        "tunel",

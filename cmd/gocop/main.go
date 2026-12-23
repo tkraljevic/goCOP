@@ -37,7 +37,6 @@ import (
 	"gocop/internal/posta"
 	"gocop/internal/potrosnja"
 	"gocop/internal/pravilocuvanja"
-	"gocop/internal/prognoza"
 	"gocop/internal/propisi"
 	"gocop/internal/razmjenarijecima"
 	"gocop/internal/repository"
@@ -626,15 +625,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// Knjiga verzija: svaki upis ostavlja verziju u ime ovog čvora
 	recorder := ledger.New(database, *nodeID)
 	recorder.PostaviImeAplikacije("goCOP")
-	// Što ovaj program zna: verzija nepoznatog entiteta ili novije sheme se
-	// sprema i prenosi dalje, ali se javlja da treba nadogradnja. Potvrdama
-	// članstva i paketima prognoze polja se ne prenose iz starih verzija
-	// (potpis pokriva samo ono što je potpisano, paket je neproziran).
-	ledger.PoznatiEntiteti(append(repository.PoznatiEntiteti(),
-		peers.EntityPeers, peers.EntityMemberships, peers.EntityZahtjeviObnove, peers.EntityObavijestiRoka, peers.EntityDogadjajiKljuca,
-		prognoza.EntitetIzdanja, prognoza.EntitetModela, EntitetArhive)...)
-	ledger.BezPrijenosaPolja(peers.EntityMemberships, peers.EntityOvlasti, peers.EntityOpozivi, peers.EntityZahtjeviObnove, prognoza.EntitetIzdanja, prognoza.EntitetModela,
-		repository.EntityPotvrdePrava)
+	postaviEntitete()
 	recorder.NaNovost(func(n ledger.Novost) {
 		log.Printf("razmjena: %s — nadogradi goCOP", n)
 	})

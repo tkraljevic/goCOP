@@ -44,8 +44,8 @@ func TestRecenicaUparivanja(t *testing.T) {
 // Uz zapis novijeg programa rečenica kaže i što s njim, osim kad uparivanja
 // nije ni bilo
 func TestRecenicaUparivanjaUzNovijiProgram(t *testing.T) {
-	const dopuna = " Podatke o drugom računalu zapisao je noviji program, pa ih ovo računalo nije mijenjalo, a adresu za spajanje pamti samo kod sebe. " +
-		"Podaci će se dopuniti kad nadogradiš goCOP na ovom računalu i ponovno upariš računala."
+	const dopuna = " Podatke o drugom računalu zapisalo je novije izdanje goCOP-a, pa ih ovo računalo ne smije mijenjati. " +
+		"Novu adresu zato zna samo ovo računalo, a ostala je neće dobiti. Nadogradi goCOP na ovom računalu, pa računala ponovno upari."
 	for ishod, imaDopunu := range map[peers.IshodUparivanja]bool{
 		peers.IshodPrimio: true, peers.IshodPrimljenPrekid: true, peers.IshodVecClan: true, peers.IshodNijeClan: true, peers.IshodUsaoUMrezu: true,
 		peers.IshodOdbijeno: false, peers.IshodGreska: false, peers.IshodNepoznat: false,
@@ -59,5 +59,16 @@ func TestRecenicaUparivanjaUzNovijiProgram(t *testing.T) {
 		if got := Uparivanje(o); got != want {
 			t.Errorf("%d: %q", ishod, got)
 		}
+	}
+}
+
+func TestUvozNovijeg(t *testing.T) {
+	if got := UvozNovijeg(peers.UvozPotvrde{Cvorovi: []string{"ured-a"}}); got != "" {
+		t.Errorf("bez takvih računala: %q", got)
+	}
+	const want = "Podatke o nekim računalima zapisalo je novije izdanje goCOP-a, pa ih ovo računalo ne smije mijenjati: ured-a, laptop-b. " +
+		"Ako se s njima ne spoji, nadogradi goCOP na ovom računalu, pa ih ponovno upari."
+	if got := UvozNovijeg(peers.UvozPotvrde{NovijiProgram: []string{"ured-a", "laptop-b"}}); got != want {
+		t.Errorf("%q", got)
 	}
 }

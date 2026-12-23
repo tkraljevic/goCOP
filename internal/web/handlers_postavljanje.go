@@ -73,6 +73,7 @@ type PostavljanjeData struct {
 	UMrezi                      string // mreža u koju je čvor već primljen (djelatnici još stižu)
 	OtisakMreze                 string // otisak ključa te mreže (peers.OtisakKljucaMreze)
 	Uvezeno                     *peers.UvozPotvrde
+	UvezenoNovije               string // upozorenje uz podatke koje je zapisalo novije izdanje
 }
 
 // noviKodPostavljanja je osam znakova bez sličnih (0/O, 1/I/L): 7KQ4-M2XD
@@ -348,7 +349,7 @@ func (h *PostavljanjeHandler) Potvrda(w http.ResponseWriter, r *http.Request) {
 	go potrosnja.Radi(context.Background(), peers.PosaoSlanje, func(ctx context.Context) { h.peers.SyncAll(ctx) })
 	d.UMrezi, d.OtisakMreze = uvoz.Mreza, h.peers.NetworkInfo().Otisak()
 	d.KodPrimanja = ""
-	d.Uvezeno = &uvoz
+	d.Uvezeno, d.UvezenoNovije = &uvoz, razmjenarijecima.UvozNovijeg(uvoz)
 	w.Header().Set("Cache-Control", "no-store")
 	_ = h.tmpl.ExecuteTemplate(w, "postavljanje.html", d)
 }

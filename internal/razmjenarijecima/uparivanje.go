@@ -2,6 +2,7 @@ package razmjenarijecima
 
 import (
 	"fmt"
+	"strings"
 
 	"gocop/internal/peers"
 )
@@ -12,10 +13,21 @@ import (
 func Uparivanje(o peers.PairOutcome) string {
 	recenica := ishodUparivanja(o)
 	if o.NovijiProgram && recenica != "" && o.Ishod != peers.IshodGreska && o.Ishod != peers.IshodOdbijeno {
-		recenica += " Podatke o drugom računalu zapisao je noviji program, pa ih ovo računalo nije mijenjalo, a adresu za spajanje pamti samo kod sebe. " +
-			"Podaci će se dopuniti kad nadogradiš goCOP na ovom računalu i ponovno upariš računala."
+		recenica += " Podatke o drugom računalu zapisalo je novije izdanje goCOP-a, pa ih ovo računalo ne smije mijenjati. " +
+			"Novu adresu zato zna samo ovo računalo, a ostala je neće dobiti. Nadogradi goCOP na ovom računalu, pa računala ponovno upari."
 	}
 	return recenica
+}
+
+// UvozNovijeg je upozorenje uz uvezenu potvrdu kad je podatke o nekom od
+// računala zapisalo novije izdanje (UvozPotvrde.NovijiProgram); prazno kad
+// takvih nema
+func UvozNovijeg(u peers.UvozPotvrde) string {
+	if len(u.NovijiProgram) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Podatke o nekim računalima zapisalo je novije izdanje goCOP-a, pa ih ovo računalo ne smije mijenjati: %s. "+
+		"Ako se s njima ne spoji, nadogradi goCOP na ovom računalu, pa ih ponovno upari.", strings.Join(u.NovijiProgram, ", "))
 }
 
 func ishodUparivanja(o peers.PairOutcome) string {

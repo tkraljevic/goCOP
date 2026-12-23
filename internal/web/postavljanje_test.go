@@ -12,6 +12,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
 
 	"gocop/internal/db"
 	"gocop/internal/ledger"
@@ -46,7 +49,7 @@ func novaOkolinaPostavljanja(t *testing.T) *okolinaPostavljanja {
 		svi, err := o.repo.ListUsers("", 0, "", "", "")
 		return err == nil && len(svi) <= 1
 	}
-	tmpl := template.Must(template.New("postavljanje.html").Parse(`{{if .Dopusteno}}dopusteno{{else}}zakljucano{{end}}|{{.Error}}|{{.Cvor}}|kod-primanja={{.KodPrimanja}}|u-mrezi={{.UMrezi}}|otisak={{.OtisakMreze}}`))
+	tmpl := template.Must(template.New("postavljanje.html").Parse(`{{if .Dopusteno}}dopusteno{{else}}zakljucano{{end}}|{{.Error}}|{{.Cvor}}|kod-primanja={{.KodPrimanja}}|u-mrezi={{.UMrezi}}|otisak={{.OtisakMreze}}|novije={{.UvezenoNovije}}`))
 	h := &PostavljanjeHandler{users: service.NewUserService(o.repo, o.auth, service.NewSSEBroker()), auth: o.auth,
 		peers: mreza, tmpl: tmpl, svjez: svjez, kod: "7KQ4-M2XD"}
 	o.mux.HandleFunc("GET /postavljanje", h.Prikazi)
@@ -326,5 +329,35 @@ func TestPostavljanjeNaDaljinu(t *testing.T) {
 	}
 	if w := noviZahtjev(lokalno, url.Values{}); w.Code != http.StatusConflict {
 		t.Errorf("zahtjev čvora koji je već u mreži: %d", w.Code)
+	}
+}
+
+// Uz potvrdu se kaže i kojim računalima podatke nije smjelo dopuniti, jer ih
+// je zapisalo novije izdanje.
+func TestPostavljanjeUzPodatkeNovijegIzdanja(t *testing.T) {
+	for _, novije := range []bool{false, true} {
+		o, ured := novaOkolinaPostavljanja(t), primateljNaDaljinu(t)
+		if _, err := ured.PublicAddress(t.Context(), "cop-osijek", "cop-osijek.example.hr", ""); err != nil {
+			t.Fatal(err)
+		}
+		if novije {
+			v := ledger.Version{VersionID: uuid.Must(uuid.NewV7()).String(), Entity: peers.EntityPeers, EntityID: "cop-osijek", NodeID: "noviji",
+				SchemaVersion: 99, Archived: true, Payload: json.RawMessage(`{}`), CreatedAt: time.Now().UTC()}
+			if n, err := ledger.New(o.baza, "pperic-thinkpad").Apply(t.Context(), []ledger.Version{v}); n != 1 || err != nil {
+				t.Fatal(n, err)
+			}
+		}
+		zahtjev, kod, err := o.mreza.NapraviZahtjev()
+		if err != nil {
+			t.Fatal(err)
+		}
+		potvrda, err := ured.PrimiZahtjev(t.Context(), zahtjev, kod, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := o.postPotvrdu(lokalno, potvrda, url.Values{})
+		if tekst := w.Body.String(); w.Code != http.StatusOK || strings.Contains(tekst, "smije mijenjati: cop-osijek.") != novije {
+			t.Errorf("novije izdanje %v: %d %q", novije, w.Code, tekst)
+		}
 	}
 }
