@@ -53,7 +53,9 @@ Propise, poslije nadogradnje učitaj ih ponovno.
   ili čekaju ručno očitanje u njih ne ulaze, a kad se to ne da provjeriti,
   piše „Najviši i najniži vodostaj sad se ne daju provjeriti.” Datum
   krajnosti na kartici letve i na stranici dionice piše se kao i ostali
-  datumi u programu, s razmacima.
+  datumi u programu, s razmacima. Isti oblik dobila su razdoblja u Excelu
+  letve i na stranicama računa prognoze. Vodostaj u „Što stoji u
+  podacima” na mobitelu se više ne lomi u dva retka.
 - **Arhiva.** Dnevni vodostaji prije 1970. stoje u svom danu. Jutarnje
   očitanje više ne pada u idući dan, a srednjak dana računa se iz sati tog
   dana. Na računalu se to vidi kad se arhiva letve ponovno složi, npr. kad
@@ -87,7 +89,8 @@ Propise, poslije nadogradnje učitaj ih ponovno.
   gumbi pitaju prije nego što nešto odbace. „Spremi uvjete” više ne briše
   započet upis. Kad spremanje ne uspije ili veza pukne, piše zašto, a ono
   što si upisao ostaje. Broj osoba ili komada mora biti cijeli broj do
-  999.999, a naziv s dvotočkom, npr. „BAGER: veliki”, više se ne gubi.
+  999.999, i kad se isti naziv upiše dvaput. Naziv s dvotočkom ili
+  točkom-zarezom, npr. „BAGER: veliki”, više se ne gubi.
 - **Uloga Analitičar.** Vidi isto što i Gost i ništa ne upisuje, a smije
   preuzeti R skriptu i opis modela s „O prognozi”. Uloga koju računalo ne
   poznaje sad vidi samo ono što i Gost.
