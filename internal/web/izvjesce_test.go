@@ -20,31 +20,31 @@ import (
 func probnoIzvjesce(t *testing.T) IzvjesceLetve {
 	t.Helper()
 	cm := func(v int) *int { return &v }
-	st := batinaSKotama()
+	st := xLetvaSKotama()
 	st.ID = uuid.New()
-	st.Code = "batina"
+	st.Code = "x-letva"
 	st.Watercourse = "Dunav"
 	st.WatercourseSource = models.WatercourseFromOperator
-	st.Stationing = "rkm 1.425+000"
+	st.Stationing = "rkm 1.234+000"
 	st.ZeroDatumSource = "Geodetski elaborat DHMZ-a"
 	st.Extremes = []models.StationExtreme{
-		{Kind: models.ExtremeMax, LevelCm: cm(775), OnDate: "2013-06-14",
+		{Kind: models.ExtremeMax, LevelCm: cm(740), OnDate: "2010-05-20",
 			Quality: models.QualityMeasured, Source: "DHMZ"},
-		{Kind: models.ExtremeMax, LevelCm: cm(795), OnDate: "1965-06-24",
-			Quality: models.QualityReconstructed, Source: "postaja Bezdan",
-			Method: "preračun iz vodostaja Bezdana", Note: "Potvrda & provjera <iz Mohácsa>"},
+		{Kind: models.ExtremeMax, LevelCm: cm(770), OnDate: "1970-04-10",
+			Quality: models.QualityReconstructed, Source: "postaja Izmišljeni Gaj",
+			Method: "preračun iz vodostaja Izmišljenog Gaja", Note: "Potvrda & provjera <iz Gaja>"},
 	}
 	st.ReturnLevels = []models.StationReturnLevel{
-		{Years: 25, LevelCm: cm(757), LowCm: cm(739), HighCm: cm(773),
-			Method: "POT, generalizirana Pareto", Series: "1902.–2026.",
+		{Years: 25, LevelCm: cm(730), LowCm: cm(715), HighCm: cm(745),
+			Method: "POT, generalizirana Pareto", Series: "1950.–2026.",
 			Source: "COP Osijek", ComputedOn: "2026-09-08", Note: "Gornji rep nema trend."},
-		{Years: 100, LevelCm: cm(792), LowCm: cm(765), HighCm: cm(813),
-			Method: "POT, generalizirana Pareto", Series: "1902.–2026."},
+		{Years: 100, LevelCm: cm(765), LowCm: cm(745), HighCm: cm(790),
+			Method: "POT, generalizirana Pareto", Series: "1950.–2026."},
 	}
-	st.Prep = models.Threshold{Cm: cm(300)}
-	st.Regular = models.Threshold{Cm: cm(500)}
-	st.Emergency = models.Threshold{Cm: cm(650)}
-	st.State = models.Threshold{Cm: cm(800)}
+	st.Prep = models.Threshold{Cm: cm(310)}
+	st.Regular = models.Threshold{Cm: cm(520)}
+	st.Emergency = models.Threshold{Cm: cm(680)}
+	st.State = models.Threshold{Cm: cm(830)}
 
 	p := probniProfil()
 	pragovi := st.PragoviObrane()
@@ -115,10 +115,10 @@ func TestIzvjesceKarticePreslikavaKarticu(t *testing.T) {
 	iz.Dio = izvjesceKartica
 	doc := dokumentXML(t, iz)
 	for _, want := range []string{
-		"Letva Batina", "Dunav", "rkm 1.425+000",
+		"Letva X-letva", "Dunav", "rkm 1.234+000",
 		"Osnovni podaci", "Pragovi obrane od poplava", "Pripremno stanje", "Izvanredno stanje",
-		"Kota nule vodomjera", "80,450", "80,189", "0,261",
-		"Zabilježeni ekstremi", "+775 cm", "+795 cm", "rekonstruirano",
+		"Kota nule vodomjera", "90,250", "89,947", "0,303",
+		"Zabilježeni ekstremi", "+740 cm", "+770 cm", "rekonstruirano",
 		"Ivan Horvat", "O ovom izvješću",
 	} {
 		if !strings.Contains(doc, want) {
@@ -140,8 +140,8 @@ func TestIzvjesceHistorijataPreslikavaHistorijat(t *testing.T) {
 	iz.Dio = izvjesceHistorijat
 	doc := dokumentXML(t, iz)
 	for _, want := range []string{
-		"Letva Batina", "historijat",
-		"Povratni vodostaji", "+757 cm", "+792 cm", "25 godina", "100 godina",
+		"Letva X-letva", "historijat",
+		"Povratni vodostaji", "+730 cm", "+765 cm", "25 godina", "100 godina",
 		"1 % svake godine", "POT, generalizirana Pareto",
 		"Valovi obrane u nizu", "Zbroj za cijeli niz", "Redovna obrana",
 		"O ovom izvješću",
@@ -185,7 +185,7 @@ func TestIzvjesceNosiOgradeUzBrojke(t *testing.T) {
 // ampersand razbija datoteku, a korisnik dobije samo „Word ne može otvoriti".
 func TestIzvjescePodnosiPosebneZnakove(t *testing.T) {
 	doc := dokumentXML(t, probnoIzvjesce(t))
-	if !strings.Contains(doc, "Potvrda &amp; provjera &lt;iz Mohácsa&gt;") {
+	if !strings.Contains(doc, "Potvrda &amp; provjera &lt;iz Gaja&gt;") {
 		t.Error("posebni znakovi iz napomene nisu izbjegnuti")
 	}
 }
@@ -198,7 +198,7 @@ func TestImeIzvjescaJeSigurnoZaPrijenos(t *testing.T) {
 		st   models.Station
 		want string
 	}{
-		{models.Station{Code: "batina"}, "izvjesce-batina-2026-09-09.xlsx"},
+		{models.Station{Code: "x-letva"}, "izvjesce-x-letva-2026-09-09.xlsx"},
 		{models.Station{Name: "Gospić Prag (HEP)"}, "izvjesce-gospic-prag-hep-2026-09-09.xlsx"},
 		{models.Station{Name: "Đakovo Žuta"}, "izvjesce-dakovo-zuta-2026-09-09.xlsx"},
 		{models.Station{}, "izvjesce-letva-2026-09-09.xlsx"},
@@ -209,8 +209,8 @@ func TestImeIzvjescaJeSigurnoZaPrijenos(t *testing.T) {
 	}
 	// Kartica i historijat daju dva dokumenta; ista imena značila bi da drugo
 	// prepiše prvo u mapi preuzimanja.
-	kartica := imeIzvjesca(models.Station{Code: "batina"}, kad, izvjesceKartica)
-	povijest := imeIzvjesca(models.Station{Code: "batina"}, kad, izvjesceHistorijat)
+	kartica := imeIzvjesca(models.Station{Code: "x-letva"}, kad, izvjesceKartica)
+	povijest := imeIzvjesca(models.Station{Code: "x-letva"}, kad, izvjesceHistorijat)
 	if kartica == povijest {
 		t.Errorf("oba izvješća zovu se %q", kartica)
 	}
@@ -270,7 +270,7 @@ func paketIzvjesca(t *testing.T, iz IzvjesceLetve) map[string]string {
 func TestIzvjesceKarticeNosiKartu(t *testing.T) {
 	iz := probnoIzvjesce(t)
 	iz.Dio = izvjesceKartica
-	iz.Station.Latitude, iz.Station.Longitude = stupanj(45.845833), stupanj(18.854722)
+	iz.Station.Latitude, iz.Station.Longitude = stupanj(45.123456), stupanj(18.654321)
 	png := probnaKartaPNG(t)
 	iz.Karta = &KartaSlika{PNG: png, Sirina: sirinaKarte, Visina: visinaKarte,
 		Zasluge: "© OpenStreetMap doprinositelji"}
@@ -298,7 +298,7 @@ func TestIzvjesceKarticeNosiKartu(t *testing.T) {
 func TestIzvjesceBezKarteNastajeIObjasnjava(t *testing.T) {
 	iz := probnoIzvjesce(t)
 	iz.Dio = izvjesceKartica
-	iz.Station.Latitude, iz.Station.Longitude = stupanj(45.845833), stupanj(18.854722)
+	iz.Station.Latitude, iz.Station.Longitude = stupanj(45.123456), stupanj(18.654321)
 	iz.Karta = nil
 
 	dijelovi := paketIzvjesca(t, iz)
@@ -321,7 +321,7 @@ func TestIzvjesceBezKarteNastajeIObjasnjava(t *testing.T) {
 func TestIzvjesceHistorijataNemaKartu(t *testing.T) {
 	iz := probnoIzvjesce(t)
 	iz.Dio = izvjesceHistorijat
-	iz.Station.Latitude, iz.Station.Longitude = stupanj(45.845833), stupanj(18.854722)
+	iz.Station.Latitude, iz.Station.Longitude = stupanj(45.123456), stupanj(18.654321)
 	iz.Karta = &KartaSlika{PNG: probnaKartaPNG(t), Sirina: sirinaKarte, Visina: visinaKarte}
 
 	for ime := range paketIzvjesca(t, iz) {
@@ -365,7 +365,7 @@ func TestIzvjesceOcitanjaNosiUpisano(t *testing.T) {
 
 	html := dokumentXML(t, iz)
 	for _, want := range []string{
-		"Letva Batina — očitanja",
+		"Letva X-letva — očitanja",
 		"Očitanja — zadnjih 30 dana",
 		"660 cm", "505 cm", "-118 cm",
 		"Temperatura vode", "12,5 °C", "Izmjereni protok", "0,08 m³/s",
@@ -389,9 +389,9 @@ func TestIzvjesceOcitanjaNosiUpisano(t *testing.T) {
 // lomio od prvoga kao da su dva dokumenta.
 func TestNaslovIzvjescaJeJedanRedak(t *testing.T) {
 	for dio, want := range map[string]string{
-		izvjesceKartica:    "Letva Batina",
-		izvjesceHistorijat: "Letva Batina — historijat",
-		izvjesceOcitanja:   "Letva Batina — očitanja",
+		izvjesceKartica:    "Letva X-letva",
+		izvjesceHistorijat: "Letva X-letva — historijat",
+		izvjesceOcitanja:   "Letva X-letva — očitanja",
 	} {
 		iz := probnoIzvjesce(t)
 		iz.Dio = dio
@@ -441,7 +441,7 @@ func TestIzvjesceOcitanjaNemaPraznihStupaca(t *testing.T) {
 // Tri izvješća iste letve moraju imati različita imena — inače se u mapi
 // preuzimanja tiho prepisuju.
 func TestTriIzvjescaImajuRazlicitaImena(t *testing.T) {
-	st := models.Station{Code: "batina", Name: "Batina"}
+	st := models.Station{Code: "x-letva", Name: "X-letva"}
 	kad := time.Date(2026, 9, 10, 12, 0, 0, 0, models.Zagreb)
 	vidjeno := map[string]string{}
 	for _, dio := range []string{izvjesceKartica, izvjesceHistorijat, izvjesceOcitanja} {

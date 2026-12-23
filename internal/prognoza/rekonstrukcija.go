@@ -132,11 +132,10 @@ type Raspon struct{ Od, Do int64 }
 
 // RasponProvjere je raspon razina na kojem je rekonstrukcija letve
 // provjerena: arhiva od 2015., bez 0,1 % najnižih i najviših vrijednosti.
-// Odnos dviju letvi vrijedi samo ondje gdje je izmjeren
-// (docs/rekonstrukcija-nizova.md); izvan njega rekonstrukcija i dalje računa,
-// ali uz izdanje stoji upozorenje da točnost nije provjerena (odluka
-// 11. 10. 2026.). Na rekordno niskoj vodi u listopadu 2026. ispod raspona su
-// bile gotovo sve.
+// Odnos dviju letvi vrijedi samo ondje gdje je izmjeren; izvan njega
+// rekonstrukcija i dalje računa, ali uz izdanje stoji upozorenje da točnost
+// nije provjerena (odluka 11. 10. 2026.). Na rekordno niskoj vodi u
+// listopadu 2026. ispod raspona su bile gotovo sve.
 var RasponProvjere = map[string]Raspon{
 	"szentborbas":     {-107, 569},
 	"mohacs":          {-18, 854},

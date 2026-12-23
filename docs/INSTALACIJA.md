@@ -1665,8 +1665,9 @@ Zapisi koji se razmjenjuju moraju podnijeti računala na različitim
 izdanjima; pravila su niže, u odjeljku
 [Različite verzije programa na čvorovima](#različite-verzije-programa-na-čvorovima).
 
-Kote nule vodomjera vode se u sustavu Trst, a HVRS71 i baltičke kote zasebno
-(vidi [baltičke kote](balticke-kote.md)).
+Kote nule vodomjera vode se u sustavu Trst, a HVRS71 i baltičke kote zasebno.
+Baltička kota je zaseban izvorni podatak postaje i program je sam ne
+preračunava u Trst.
 Testovi djelatnika i ovlasti, uvoza i razmjene među čvorovima rade na
 izmišljenom skupu podataka [`testdata/sektor-p`](../testdata/sektor-p/README.md)
 (sektor P, pet izmišljenih djelatnika), pa se izvode svugdje, i na GitHubu.

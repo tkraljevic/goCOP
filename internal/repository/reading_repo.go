@@ -731,23 +731,26 @@ func (r *ReadingRepository) ListForGauges(ctx context.Context, stationIDs, struc
 	return r.dopuniIzArhive(ctx, stationIDs, from, to, out)
 }
 
-// PrvoOcitanje vraća vrijeme najstarijeg očitanja vodostaja letve u evidenciji.
+// PrvoOcitanje vraća vrijeme najstarijeg očitanja vodostaja letve u
+// evidenciji, i onog koje je baza zaboravila jer ga drži arhiva.
 func (r *ReadingRepository) PrvoOcitanje(ctx context.Context, stationID string) (time.Time, bool) {
 	if r == nil || stationID == "" {
 		return time.Time{}, false
 	}
 	var kad time.Time
-	if err := r.db.QueryRowContext(ctx, `SELECT measured_at FROM readings
-		WHERE station_id = ? AND level_cm IS NOT NULL ORDER BY measured_at ASC LIMIT 1`, stationID).Scan(&kad); err != nil {
-		return time.Time{}, false
+	err := r.db.QueryRowContext(ctx, `SELECT measured_at FROM readings
+		WHERE station_id = ? AND level_cm IS NOT NULL ORDER BY measured_at ASC LIMIT 1`, stationID).Scan(&kad)
+	if z := r.prvoIzArhive(ctx, stationID); !z.IsZero() && (err != nil || z.Before(kad)) {
+		return z, true
 	}
-	return kad, true
+	return kad, err == nil
 }
 
-// Krajnosti vraća najviše i najniže operativno očitanje ove letve. Arhiva seže
-// dalje unatrag, ali tekuću godinu drži operativa — a upravo se u njoj događa
-// val zbog kojeg netko i gleda ekstreme. Očitanje izvan općeg raspona nije
-// mjerenje nego kvar mjernog uređaja, pa se ne broji.
+// Krajnosti vraća najviše i najniže operativno očitanje ove letve, i
+// javnih očitanja koja je baza zaboravila jer ih drži arhiva. Dnevni niz
+// arhive seže dalje unatrag, ali tekuću godinu drže očitanja — a upravo se
+// u njoj događa val zbog kojeg netko i gleda ekstreme. Očitanje izvan
+// općeg raspona nije mjerenje nego kvar mjernog uređaja, pa se ne broji.
 func (r *ReadingRepository) Krajnosti(ctx context.Context, stationID string) []models.KrajnostIzNiza {
 	k := r.KandidatiKrajnosti(ctx, stationID, 1)
 	var out []models.KrajnostIzNiza
@@ -764,8 +767,9 @@ func (r *ReadingRepository) Krajnosti(ctx context.Context, stationID string) []m
 // očitanja može izbaciti kao kvar, a ručna ne dira.
 type KandidatKrajnosti struct {
 	models.KrajnostIzNiza
-	Kad   time.Time
-	Rucno bool
+	Kad      time.Time
+	Rucno    bool
+	IzArhive bool // javno očitanje koje je baza zaboravila, iz arhive
 }
 
 // KandidatiKrajnosti su do n najviših i do n najnižih očitanja letve u
@@ -778,8 +782,9 @@ type KandidatiKrajnosti struct {
 	IzvanRaspona     int // preuzeta očitanja izvan općeg raspona; ručna se ne broje
 }
 
-// KandidatiKrajnosti vraća kandidate krajnosti letve; prazno kad letve ili
-// očitanja nema ili se baza ne da pročitati.
+// KandidatiKrajnosti vraća kandidate krajnosti letve, i iz arhive za javna
+// očitanja koja je baza zaboravila; prazno kad letve ili očitanja nema ili
+// se baza ili arhiva ne da pročitati.
 func (r *ReadingRepository) KandidatiKrajnosti(ctx context.Context, stationID string, n int) KandidatiKrajnosti {
 	if r == nil || stationID == "" || n < 1 {
 		return KandidatiKrajnosti{}
@@ -796,6 +801,13 @@ func (r *ReadingRepository) KandidatiKrajnosti(ctx context.Context, stationID st
 	if errors.Join(errIzvan, errVisa, errNiza) != nil {
 		return KandidatiKrajnosti{}
 	}
+	arh, err := r.krajnostiIzArhive(ctx, stationID, out.Letva, od, do, n)
+	if err != nil {
+		return KandidatiKrajnosti{}
+	}
+	out.IzvanRaspona += arh.izvan
+	out.Najvisa = spojiKandidate(out.Najvisa, arh.najvisa, n, true)
+	out.Najniza = spojiKandidate(out.Najniza, arh.najniza, n, false)
 	return out
 }
 

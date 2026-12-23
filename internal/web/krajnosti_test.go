@@ -7,13 +7,13 @@ import (
 	"gocop/internal/models"
 )
 
-// Uz "najviši 797 cm" ne treba stajati "najviši -55 cm": ovogodišnji vrh koji
+// Uz "najviši 780 cm" ne treba stajati "najviši -55 cm": ovogodišnji vrh koji
 // je daleko ispod rekorda nije krajnost nego šum. Operativna se pokazuje samo
 // kad doista nadmašuje arhivsku — tada je to novi rekord, i to je vijest.
 func TestOperativnaKrajnostSePokazujeSamoKadNadmasi(t *testing.T) {
 	arh := []models.KrajnostIzNiza{
-		{Kind: models.ExtremeMax, LevelCm: 797, Odakle: "arhiva"},
-		{Kind: models.ExtremeMin, LevelCm: -148, Odakle: "arhiva"},
+		{Kind: models.ExtremeMax, LevelCm: 780, Odakle: "arhiva"},
+		{Kind: models.ExtremeMin, LevelCm: -130, Odakle: "arhiva"},
 	}
 	provjeri := func(ime string, op []models.KrajnostIzNiza, ocekivano int) {
 		t.Helper()
@@ -24,11 +24,11 @@ func TestOperativnaKrajnostSePokazujeSamoKadNadmasi(t *testing.T) {
 	provjeri("ispod rekorda", []models.KrajnostIzNiza{
 		{Kind: models.ExtremeMax, LevelCm: -55, Odakle: "očitanja"}}, 2)
 	provjeri("iznad rekorda", []models.KrajnostIzNiza{
-		{Kind: models.ExtremeMax, LevelCm: 812, Odakle: "očitanja"}}, 3)
+		{Kind: models.ExtremeMax, LevelCm: 800, Odakle: "očitanja"}}, 3)
 	provjeri("ispod najnižeg", []models.KrajnostIzNiza{
-		{Kind: models.ExtremeMin, LevelCm: -160, Odakle: "očitanja"}}, 3)
+		{Kind: models.ExtremeMin, LevelCm: -140, Odakle: "očitanja"}}, 3)
 	provjeri("jednako rekordu", []models.KrajnostIzNiza{
-		{Kind: models.ExtremeMax, LevelCm: 797, Odakle: "očitanja"}}, 2)
+		{Kind: models.ExtremeMax, LevelCm: 780, Odakle: "očitanja"}}, 2)
 
 	// bez arhive vrijedi ono što operativa ima
 	if n := len(spojiKrajnosti(nil, []models.KrajnostIzNiza{
@@ -61,18 +61,18 @@ func TestObrazacNudiPreuzimanjeKrajnosti(t *testing.T) {
 		Permissions: &models.UserPermissions{IsGlobalAdmin: true},
 		Station:     st, CanEdit: true, IsEdit: true,
 		KrajnostiIzNiza: []models.KrajnostIzNiza{
-			{Kind: models.ExtremeMax, LevelCm: 797, OnDate: "1956-03-13",
+			{Kind: models.ExtremeMax, LevelCm: 780, OnDate: "1970-04-10",
 				Izvor: "preracun-mohacs", Odakle: "arhiva"},
 		},
 		KrajnostiIzNizaJSON: jsonZaObrazac([]models.KrajnostIzNiza{
-			{Kind: models.ExtremeMax, LevelCm: 797, OnDate: "1956-03-13",
+			{Kind: models.ExtremeMax, LevelCm: 780, OnDate: "1970-04-10",
 				Izvor: "preracun-mohacs", Odakle: "arhiva"},
 		}),
 	})
 	if !strings.Contains(html, "Preuzmi iz podataka") {
 		t.Error("obrazac ne nudi preuzimanje")
 	}
-	if !strings.Contains(html, "797") {
+	if !strings.Contains(html, "780") {
 		t.Error("krajnost nije stigla u skriptu")
 	}
 	if !strings.Contains(html, "REKONSTRUIRANO") {
@@ -91,35 +91,35 @@ func TestObrazacNudiPreuzimanjeKrajnosti(t *testing.T) {
 }
 
 func probnaLetvaZaObrazac() models.Station {
-	st := batinaSKotama()
-	st.Code, st.Name = "batina", "Batina"
+	st := xLetvaSKotama()
+	st.Code, st.Name = "x-letva", "X-letva"
 	return st
 }
 
-// Batina: niz seže do 1901., ali letva postoji od 2001. Vrh niza je 797 cm iz
-// 1956., preračunat iz Mohácsa; ono što je letva izmjerila je 772 cm 13. lipnja
-// 2013. Zabilježeni ekstrem postaje je to drugo, pa mora biti prvo ponuđeno —
+// X-letva: niz seže do 1950., ali letva postoji od 2003. Vrh niza je 780 cm iz
+// 1970., preračunat iz susjedne postaje; ono što je letva izmjerila je 740 cm
+// 20. svibnja 2010. Zabilježeni ekstrem postaje je to drugo, pa mora biti prvo ponuđeno —
 // a rekonstrukcija smije stajati uz njega, jer je viša.
 func TestKrajnostiRazlikujuIzmjerenoOdPreracuna(t *testing.T) {
 	k := krajnostiIzSazetka([]models.SazetakVelicine{{
 		Velicina: "vodostaj",
-		Max:      797, MaxNa: "1956-03-13", MaxIzvor: "preracun-mohacs",
-		Min: -151, MinNa: "2026-08-22", MinIzvor: "letva-dhmz",
+		Max:      780, MaxNa: "1970-04-10", MaxIzvor: "preracun-mohacs",
+		Min: -120, MinNa: "2026-08-10", MinIzvor: "letva-dhmz",
 		ImaMjerenih: true,
-		MaxMjeren:   772, MaxMjerenNa: "2013-06-13", MaxMjerenIzvor: "his2000",
-		MinMjeren: -151, MinMjerenNa: "2026-08-22", MinMjerenIzvor: "letva-dhmz",
+		MaxMjeren:   740, MaxMjerenNa: "2010-05-20", MaxMjerenIzvor: "his2000",
+		MinMjeren: -120, MinMjerenNa: "2026-08-10", MinMjerenIzvor: "letva-dhmz",
 	}})
 	if len(k) != 3 {
 		t.Fatalf("očekivano 3 retka (izmjereni vrh, vrh niza, izmjereni minimum), dobiveno %d: %+v", len(k), k)
 	}
-	if k[0].LevelCm != 772 || k[0].OnDate != "2013-06-13" || !k[0].JeMjerena() {
-		t.Errorf("prvi redak mora biti izmjereni vrh 2013., a nije: %+v", k[0])
+	if k[0].LevelCm != 740 || k[0].OnDate != "2010-05-20" || !k[0].JeMjerena() {
+		t.Errorf("prvi redak mora biti izmjereni vrh 2010., a nije: %+v", k[0])
 	}
-	if k[1].LevelCm != 797 || k[1].JeMjerena() {
+	if k[1].LevelCm != 780 || k[1].JeMjerena() {
 		t.Errorf("drugi redak mora biti preračunati vrh niza, a nije: %+v", k[1])
 	}
 	// Minimum se ne razilazi — izmjeren je i najniži u nizu, pa stoji jednom.
-	if k[2].LevelCm != -151 || k[2].Kind != models.ExtremeMin || !k[2].JeMjerena() {
+	if k[2].LevelCm != -120 || k[2].Kind != models.ExtremeMin || !k[2].JeMjerena() {
 		t.Errorf("treći redak mora biti izmjereni minimum, a nije: %+v", k[2])
 	}
 }
@@ -143,20 +143,20 @@ func TestKrajnostiNeUdvajajuIzmjereniVrh(t *testing.T) {
 }
 
 // Ovogodišnji vrh koji nadmašuje sve što je letva izmjerila vijest je i kad ne
-// dosegne preračunatu 1956. Mjeri se s izmjerenim, ne s rekonstrukcijom.
+// dosegne preračunatu 1970. Mjeri se s izmjerenim, ne s rekonstrukcijom.
 func TestOperativniVrhSeMjeriSIzmjerenim(t *testing.T) {
 	arhiva := []models.KrajnostIzNiza{
-		{Kind: models.ExtremeMax, LevelCm: 772, Izvor: "his2000", Odakle: "arhiva"},
-		{Kind: models.ExtremeMax, LevelCm: 797, Izvor: "preracun-mohacs", Odakle: "arhiva"},
+		{Kind: models.ExtremeMax, LevelCm: 740, Izvor: "his2000", Odakle: "arhiva"},
+		{Kind: models.ExtremeMax, LevelCm: 780, Izvor: "preracun-mohacs", Odakle: "arhiva"},
 	}
 	spojeno := spojiKrajnosti(arhiva, []models.KrajnostIzNiza{
-		{Kind: models.ExtremeMax, LevelCm: 780, Izvor: "cop", Odakle: "očitanja"},
+		{Kind: models.ExtremeMax, LevelCm: 760, Izvor: "cop", Odakle: "očitanja"},
 	})
 	if len(spojeno) != 3 {
-		t.Fatalf("780 nadmašuje izmjerenih 772 i mora se vidjeti; dobiveno %+v", spojeno)
+		t.Fatalf("760 nadmašuje izmjerenih 740 i mora se vidjeti; dobiveno %+v", spojeno)
 	}
-	if spojeno[2].LevelCm != 780 || spojeno[2].Odakle != "očitanja" {
-		t.Errorf("zadnji redak mora biti operativnih 780: %+v", spojeno[2])
+	if spojeno[2].LevelCm != 760 || spojeno[2].Odakle != "očitanja" {
+		t.Errorf("zadnji redak mora biti operativnih 760: %+v", spojeno[2])
 	}
 }
 

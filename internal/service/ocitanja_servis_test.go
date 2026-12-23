@@ -839,21 +839,30 @@ func TestSazetakKvarovaBezKvarova(t *testing.T) {
 	}
 }
 
-// Kad sito izbaci svih KandidataKrajnosti najviših očitanja, najviši
-// izostaje, a broj izostavljenih je samo donja granica. Brojevi su
-// izmišljeni.
+// Kad sito izbaci svih KandidataKrajnosti najviših očitanja, čitaju se
+// sljedeći kandidati, pa je najviši prvi koji sito pusti. Kad sito izbaci
+// i NajviseKandidataKrajnosti, najviši izostaje, a broj izostavljenih je
+// samo donja granica. Brojevi su izmišljeni.
 func TestKrajnostiKadSitoIzbaciSveKandidate(t *testing.T) {
 	o := novaOkolinaCitanja(t)
 	ctx := context.Background()
 	id := o.primjerovo.ID.String()
 	pocetak := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
 	kvar := map[time.Time]bool{}
-	for i := 0; i < KandidataKrajnosti+10; i++ {
-		kad := pocetak.Add(time.Duration(i) * time.Hour)
-		kvar[kad] = true
-		o.upisi(t, models.Reading{StationID: id, MeasuredAt: kad, LevelCm: cmP(900), Source: models.ReadingSourceImport})
+	satni := func(od, broj, cm int) {
+		rs := make([]models.Reading, 0, broj)
+		for i := od; i < od+broj; i++ {
+			kad := pocetak.Add(time.Duration(i) * time.Hour)
+			kvar[kad] = true
+			rs = append(rs, models.Reading{ID: uuid.New(), StationID: id, MeasuredAt: kad, LevelCm: cmP(cm), Source: models.ReadingSourceImport})
+		}
+		if _, err := o.readings.ImportBatch(ctx, rs); err != nil {
+			t.Fatal(err)
+		}
 	}
-	o.upisi(t, models.Reading{StationID: id, MeasuredAt: pocetak.AddDate(0, 0, 10), LevelCm: cmP(40), Source: models.ReadingSourceImport})
+	satni(0, KandidataKrajnosti+10, 900)
+	o.upisi(t, models.Reading{StationID: id, MeasuredAt: pocetak.AddDate(0, 0, -10), LevelCm: cmP(40), Source: models.ReadingSourceImport})
+	o.upisi(t, models.Reading{StationID: id, MeasuredAt: pocetak.AddDate(0, 0, -11), LevelCm: cmP(60), Source: models.ReadingSourceImport})
 	// bez sita su krajnosti prvi kandidati
 	if k, n, _, najmanje := o.rs.KrajnostiBezKvara(ctx, id); len(k) != 2 || k[0].LevelCm != 900 || n != 0 || najmanje {
 		t.Errorf("bez sita: %+v, izostavljeno %d, najmanje %v", k, n, najmanje)
@@ -870,11 +879,20 @@ func TestKrajnostiKadSitoIzbaciSveKandidate(t *testing.T) {
 		t.Errorf("nepostojeća letva: %+v %d", k, n)
 	}
 	k, n, _, najmanje := o.rs.KrajnostiBezKvara(ctx, id)
-	if len(k) != 1 || k[0].Kind != models.ExtremeMin || k[0].LevelCm != 40 {
+	if len(k) != 2 || k[0].Kind != models.ExtremeMax || k[0].LevelCm != 60 || k[1].LevelCm != 40 {
 		t.Errorf("krajnosti: %+v", k)
 	}
-	if n != KandidataKrajnosti || !najmanje {
+	if n != KandidataKrajnosti+10 || najmanje {
 		t.Errorf("izostavljeno %d, najmanje %v", n, najmanje)
+	}
+
+	satni(KandidataKrajnosti+10, NajviseKandidataKrajnosti, 800)
+	k, n, _, najmanje = o.rs.KrajnostiBezKvara(ctx, id)
+	if len(k) != 1 || k[0].Kind != models.ExtremeMin || k[0].LevelCm != 40 {
+		t.Errorf("uz više kvara nego što se čita: %+v", k)
+	}
+	if n != NajviseKandidataKrajnosti || !najmanje {
+		t.Errorf("uz više kvara izostavljeno %d, najmanje %v", n, najmanje)
 	}
 }
 
@@ -932,5 +950,41 @@ func TestCekanjaRucnogPoLetvi(t *testing.T) {
 	}
 	if c := o.rs.CekanjaRucnog(ctx, sat); len(c) != 0 {
 		t.Errorf("bez baze: %+v", c)
+	}
+}
+
+// Kandidat iz arhive ide kroz sito arhive, koje očitanja oko sebe čita
+// kroz popis letve; kandidat iz baze ide kroz obično sito. Bez sita arhive
+// i kandidat iz arhive ide kroz obično sito.
+func TestSitoArhiveZaKandidateIzArhive(t *testing.T) {
+	o := novaOkolinaCitanja(t)
+	ctx := context.Background()
+	id := o.primjerovo.ID.String()
+	kad := time.Date(2026, 2, 1, 6, 0, 0, 0, time.UTC)
+	o.upisi(t, models.Reading{StationID: id, MeasuredAt: kad, LevelCm: cmP(120), Source: models.ReadingSourceImport})
+	var bez *ReadingService
+	bez.SetSitoArhive(nil)
+	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) bool {
+		return func(time.Time) bool { return false }
+	})
+	if f := o.rs.izbacenoKrajnosti(ctx, id, "primjerovo"); f(repository.KandidatKrajnosti{IzArhive: true}) {
+		t.Error("bez sita arhive kandidat iz arhive izbačen")
+	}
+	procitano := -1
+	o.rs.SetSitoArhive(func(_ context.Context, _ string, citaj func(od, do time.Time) ([]models.Reading, error)) func(time.Time) bool {
+		return func(k time.Time) bool {
+			rs, err := citaj(k.Add(-time.Hour), k.Add(time.Hour))
+			if err == nil {
+				procitano = len(rs)
+			}
+			return true
+		}
+	})
+	f := o.rs.izbacenoKrajnosti(ctx, id, "primjerovo")
+	if !f(repository.KandidatKrajnosti{IzArhive: true, Kad: kad}) || procitano != 1 {
+		t.Errorf("kandidat iz arhive: pročitano %d", procitano)
+	}
+	if f(repository.KandidatKrajnosti{Kad: kad}) {
+		t.Error("kandidat iz baze prošao kroz sito arhive")
 	}
 }
