@@ -21,6 +21,7 @@ package javnivodostaji
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -120,13 +121,39 @@ func (u *Uvoznik) dopuniRanijim(ctx context.Context, st *models.Station, podrije
 	}
 }
 
-// prepoznatiKvarovi su potvrđeni kvarovi letve (Uvoznik.Kvarovi); bez
-// prepoznavanja nijedan.
+// rokPrepoznavanja je koliko preuzimanje jedne letve čeka prepoznate
+// kvarove. Nakon pokretanja programa svojstva letve tek treba naučiti iz
+// arhive, a druge letve u krugu i upis već preuzetih očitanja ne smiju to
+// čekati.
+const rokPrepoznavanja = 20 * time.Second
+
+// errPrepoznavanjePredugo: prepoznavanje kvara nije stiglo u roku
+var errPrepoznavanjePredugo = errors.New("svojstva letve još se uče iz arhive")
+
+// prepoznatiKvarovi su potvrđeni kvarovi letve (Uvoznik.Kvarovi), čekani
+// najviše rokPrepoznavanja; bez prepoznavanja nijedan. Započeto učenje ide
+// dalje i poslije roka, pa ga idući krug zatekne gotovo.
 func (u *Uvoznik) prepoznatiKvarovi(ctx context.Context, sifra string, od, do time.Time) (models.RazdobljaKvara, error) {
 	if u.Kvarovi == nil {
 		return nil, nil
 	}
-	return u.Kvarovi(ctx, sifra, od, do)
+	var kvarovi models.RazdobljaKvara
+	gotovo := make(chan error, 1)
+	go func() {
+		k, err := u.Kvarovi(ctx, sifra, od, do)
+		kvarovi = k
+		gotovo <- err
+	}()
+	rok := time.NewTimer(rokPrepoznavanja)
+	defer rok.Stop()
+	select {
+	case err := <-gotovo:
+		return kvarovi, err
+	case <-rok.C:
+		return nil, errPrepoznavanjePredugo
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // ranijiPocetak je od kada treba čitati upisana očitanja da ispred kvara

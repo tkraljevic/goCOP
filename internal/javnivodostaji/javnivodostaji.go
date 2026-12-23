@@ -907,6 +907,7 @@ func (u *Uvoznik) Preuzmi(ctx context.Context, st *models.Station) StanjeLetve {
 		s.Greska = "nijedan čitač ne prepoznaje adresu " + adresa
 		return s
 	}
+	// rok vrijedi za izvor; ono što slijedi radi s bazom i ima rok kruga
 	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	redci, err := u.ocitanjaIzvora(cctx, izvor, adresa)
@@ -938,20 +939,20 @@ func (u *Uvoznik) Preuzmi(ctx context.Context, st *models.Station) StanjeLetve {
 		return s
 	}
 	if len(redci) == 0 && len(rezerva) == 0 {
-		u.zabiljeziPreuzimanje(cctx, st, s.Kad)
+		u.zabiljeziPreuzimanje(ctx, st, s.Kad)
 		s.Greska = "izvor trenutačno nema valjano očitanje"
 		return s
 	}
 	// preuzimanje se bilježi iza ispravka, kad su retci umjereni i
 	// ispravljeni kako ih vidi upis
-	err = u.ispraviPoRucnom(cctx, st, izvor.Naziv(), redci)
-	u.zabiljeziPreuzimanje(cctx, st, s.Kad, redci, rezerva)
+	err = u.ispraviPoRucnom(ctx, st, izvor.Naziv(), redci)
+	u.zabiljeziPreuzimanje(ctx, st, s.Kad, redci, rezerva)
 	if err != nil {
 		s.Greska = err.Error()
 		u.Zapisnik("javni vodostaji: %s: ispravak po ručnom očitanju: %v", st.Name, err)
 		return s
 	}
-	u.protokIzKrivulje(cctx, st, redci, rezerva)
+	u.protokIzKrivulje(ctx, st, redci, rezerva)
 	s.Preuzeto = len(redci) + len(rezerva)
 	svi := retciZaUpis(redci, izvor.Naziv(), rezerva, s.Kad)
 	if len(svi) == 0 {
