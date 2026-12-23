@@ -103,6 +103,9 @@ Propise, poslije nadogradnje učitaj ih ponovno.
 - **Letve i poveznice.** Letva uz kotu nule prima samo visinski sustav
   TRST ili HVRS71. Poveznica u opisu objekta vodi samo na web, e-poštu,
   telefon ili stranicu u programu.
+- **Prianjanje na karti.** Isključeno prianjanje sad vrijedi i za
+  povučeni vrh, i kad ga isključiš usred uređivanja ili vratiš crtu s
+  Ctrl+Z. Nova crta tada se ne spaja s krajem postojeće.
 - **Letvica.** Alati kažu kad je mjerni uređaj u kvaru ili čeka ručno
   očitanje, zašto letva nema prognozu i zašto je sat praga baš taj. Broj
   bez mjerenja alati ne daju kao mjerenje. Alat za dio propisa daje i
