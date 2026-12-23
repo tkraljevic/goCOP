@@ -92,13 +92,18 @@ func TestIzmjenaPreuzetogOstavljaTrag(t *testing.T) {
 	promijeni(cmProbe(321), 11)
 	tragovi("dvije izmjene", laptop, prvi)
 
-	// i kad čovjek sam upiše stari broj, očitanje je njegovo dok se ne vrati
-	promijeni(cmProbe(312), 11)
-	if x := vrati(); *x.LevelCm != 312 || x.SirovoCm == nil || *x.SirovoCm != 355 {
-		t.Errorf("vraćeno: %+v", x)
+	// kad čovjek sam upiše stari broj, izmjenu je vratio, kao i vraćanjem
+	stariBroj := func() *models.Reading { return promijeni(cmProbe(312), 11) }
+	for ime, natrag := range map[string]func() *models.Reading{"upisan stari broj": stariBroj, "vraćeno": vrati} {
+		promijeni(cmProbe(320), 11)
+		prvi.vraceno = false
+		tragovi("prije: "+ime, laptop, prvi)
+		if x := natrag(); *x.LevelCm != 312 || x.SirovoCm == nil || *x.SirovoCm != 355 {
+			t.Errorf("%s: %+v", ime, x)
+		}
+		prvi.vraceno = true
+		tragovi(ime, laptop, prvi)
 	}
-	prvi.vraceno = true
-	tragovi("vraćeno", laptop, prvi)
 	laptop.posalji(t, ured, "")
 	tragovi("vraćeno na drugom računalu", ured, prvi)
 

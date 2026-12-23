@@ -19,12 +19,12 @@ func (r *ReadingRepository) izmijeniNaLetvi(ctx context.Context, tx *sql.Tx, rd,
 	novo := *rd
 	novo.SirovoCm = staro.SirovoCm
 	if promijenioVodostaj(*staro, *rd) {
-		if err := zabiljeziTrag(ctx, tx, r.rec, models.TragIzmjene(*staro, rd.LevelCm), rd.UpdatedAt); err != nil {
-			return err
-		}
 		novo.SirovoCm = nil
 		if istiProtok(*staro, *rd) {
 			novo = novo.BezRacunatogProtoka()
+		}
+		if err := zabiljeziTrag(ctx, tx, r.rec, models.TragIzmjene(*staro, rd.LevelCm), &novo, rd.UpdatedAt); err != nil {
+			return err
 		}
 	}
 	_, err := r.prepisi(ctx, tx, &novo)

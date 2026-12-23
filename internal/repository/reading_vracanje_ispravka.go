@@ -15,7 +15,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"math"
 	"time"
 
@@ -154,8 +153,8 @@ func (r *ReadingRepository) ponovniUpis(ctx context.Context, s StavkaVracanja, b
 }
 
 // ima: očitanje već nosi vrijednost koja se vraća. Vodostaj uz trag s
-// vrijednošću uređaja vraća se i tada: čovjek je mogao sam upisati isti broj,
-// a očitanje bez vraćanja ostaje čovjekovo.
+// vrijednošću uređaja vraća se i tada: isti broj može doći i s računala koje
+// izmjenu nije primilo, a dok trag nije vraćen, očitanje ostaje čovjekovo.
 func (s StavkaVracanja) ima(rd models.Reading) bool {
 	if s.Protok {
 		return rd.FlowM3s != nil && *rd.FlowM3s == s.Vrijednost
@@ -202,21 +201,18 @@ func (r *ReadingRepository) vratiJedno(ctx context.Context, tx *sql.Tx, s Stavka
 	if err := r.vratiNaOcitanje(ctx, tx, s, sada); err != nil || s.SirovoCm == nil {
 		return err
 	}
-	return r.oznaciVraceno(ctx, tx, s.Trag)
+	trag, err := procitajTrag(ctx, tx, s.Trag)
+	if err != nil {
+		return err
+	}
+	return r.oznaciVraceno(ctx, tx, *trag)
 }
 
 // oznaciVraceno upisuje u trag ispravka da je vodostaj vraćen, s novom
 // verzijom u knjizi, pa to znaju i druga računala.
-func (r *ReadingRepository) oznaciVraceno(ctx context.Context, tx *sql.Tx, trag string) error {
-	o, err := tragIzKnjige(ctx, tx, trag)
-	if err != nil {
-		return err
-	}
-	if o == nil {
-		return fmt.Errorf("traga ispravka %s nema u knjizi", trag)
-	}
+func (r *ReadingRepository) oznaciVraceno(ctx context.Context, tx *sql.Tx, o models.OdbacenaVrijednost) error {
 	o.Vraceno, o.Upisano = true, nil
-	return zapisiTrag(ctx, tx, r.rec, *o)
+	return zapisiTrag(ctx, tx, r.rec, o)
 }
 
 // vratiNaOcitanje upisuje staru vrijednost na očitanje; obrisano upisuje
@@ -246,8 +242,8 @@ func (s StavkaVracanja) naOcitanju(rd models.Reading) models.Reading {
 	}
 	cm := int(math.Round(v))
 	rd.LevelCm, rd.SirovoCm = &cm, nil
-	if s.SirovoCm != nil && *s.SirovoCm != cm {
-		rd.SirovoCm = s.SirovoCm
+	if s.SirovoCm != nil {
+		return rd.SVrijednoscuUredjaja(*s.SirovoCm)
 	}
 	return rd
 }

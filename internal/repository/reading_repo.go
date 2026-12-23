@@ -575,6 +575,9 @@ func (r *ReadingRepository) zabiljeziUvezeno(ctx context.Context, tx *sql.Tx, ra
 	if _, err := r.rec.RecordIn(ctx, tx, channel, EntityReadings, rd.ID.String(), rd); err != nil {
 		return err
 	}
+	if err := r.ponovnoPreuzeto(ctx, tx, rd); err != nil {
+		return err
+	}
 	return raspon.primljeno(ctx, rd)
 }
 

@@ -16,10 +16,12 @@ import (
 // očitanja i zadnja verzija traga. Zato svaka izmjena vodostaja piše obje,
 // pa obje potječu iz iste radnje, kojim god redom stigle.
 
-// zabiljeziTrag upisuje trag izmjene vodostaja. Kad uz očitanje već stoji
-// trag koji nije vraćen, ostaju njegova stara vrijednost i vrijednost
-// mjernog uređaja: one su od prije prve izmjene.
-func zabiljeziTrag(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, o models.OdbacenaVrijednost, sada time.Time) error {
+// zabiljeziTrag upisuje trag izmjene vodostaja; novo je očitanje kako će se
+// upisati. Kad uz očitanje već stoji trag koji nije vraćen, ostaju njegova
+// stara vrijednost i vrijednost mjernog uređaja: one su od prije prve
+// izmjene. Čovjek koji sam upiše taj stari vodostaj izmjenu je vratio, pa
+// novo dobije natrag i vrijednost uređaja.
+func zabiljeziTrag(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, o models.OdbacenaVrijednost, novo *models.Reading, sada time.Time) error {
 	prvi, err := tragIzmjene(ctx, tx, o)
 	if err != nil {
 		return err
@@ -29,7 +31,36 @@ func zabiljeziTrag(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, o mode
 		return zapisiTrag(ctx, tx, rec, o)
 	}
 	prvi.Ocitanje, prvi.Upisano = o.Ocitanje, o.Upisano
+	if prvi.VracaVodostaj(*novo) {
+		*novo, prvi.Vraceno, prvi.Upisano = novo.SVrijednoscuUredjaja(*prvi.SirovoCm), true, nil
+	}
 	return zapisiTrag(ctx, tx, rec, *prvi)
+}
+
+// ponovnoPreuzeto označi vraćenim trag očitanja koje je čovjek promijenio pa
+// obrisao, kad preuzimanje isti sat upiše iznova: na letvi je opet vrijednost
+// s izvora. Trag koji ne kaže što je upisano ostaje: to je očitanje obrisano
+// ispravkom preuzetih, ili trag starijeg programa.
+func (r *ReadingRepository) ponovnoPreuzeto(ctx context.Context, tx *sql.Tx, rd *models.Reading) error {
+	if rd.LevelCm == nil || !rd.JePreuzeto() {
+		return nil
+	}
+	var id string
+	err := tx.QueryRowContext(ctx, `SELECT id FROM odbacena_ocitanja
+		WHERE letva = ? AND kad = ? AND polje = ? AND izvor = ? AND vraceno = 0
+			AND (ocitanje = ? OR NOT EXISTS (SELECT 1 FROM readings WHERE id = ocitanje))`,
+		rd.GaugeKey(), rd.MeasuredAt.UTC(), models.PoljeIspravakVodostaja, rd.Origin, rd.ID.String()).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	trag, err := procitajTrag(ctx, tx, id)
+	if err != nil || trag.Upisano == nil {
+		return err
+	}
+	return r.oznaciVraceno(ctx, tx, *trag)
 }
 
 // tragIzmjene je trag koji stoji uz očitanje iz o, a nije vraćen; nil kad ga
@@ -46,7 +77,7 @@ func tragIzmjene(ctx context.Context, tx *sql.Tx, o models.OdbacenaVrijednost) (
 	if err != nil {
 		return nil, err
 	}
-	return tragIzKnjige(ctx, tx, id)
+	return procitajTrag(ctx, tx, id)
 }
 
 // VratiUpisano vraća preuzetim očitanjima letve vodostaj koji je upisao
@@ -104,9 +135,8 @@ func (o *uzTragIzmjene) procitaj(rows *sql.Rows) error {
 	if err := rows.Scan(&o.id, &o.cm, &o.sirovo, &sadrzaj); err != nil {
 		return err
 	}
-	var trag models.OdbacenaVrijednost
-	err := json.Unmarshal(sadrzaj, &trag)
-	o.upisano = trag.Upisano
+	var err error
+	o.upisano, err = procitajUpisano(sadrzaj)
 	return err
 }
 
@@ -122,8 +152,7 @@ func (o uzTragIzmjene) prepisano() bool {
 func prepisanaUpisana(ctx context.Context, q interface {
 	QueryContext(ctx context.Context, upit string, args ...any) (*sql.Rows, error)
 }, stationID string) ([]uzTragIzmjene, error) {
-	rows, err := q.QueryContext(ctx, `SELECT r.id, r.level_cm, r.sirovo_cm,
-			COALESCE((SELECT payload FROM record_versions WHERE entity = ? AND entity_id = t.id ORDER BY version_id DESC LIMIT 1), '{}')
+	rows, err := q.QueryContext(ctx, `SELECT r.id, r.level_cm, r.sirovo_cm, `+upisanoUTragu+`
 		FROM odbacena_ocitanja t JOIN readings r ON r.id = t.ocitanje
 		WHERE t.letva = ? AND t.polje = ? AND t.vraceno = 0 AND r.source = ?
 			AND (r.sirovo_cm IS NOT NULL OR r.level_cm = t.sirovo_cm)`,
@@ -142,20 +171,33 @@ func prepisanaUpisana(ctx context.Context, q interface {
 	return procitano(out, rows, err)
 }
 
-// tragIzKnjige je trag kako stoji u zadnjoj verziji u knjizi; nil kad ga ondje
-// nema.
-func tragIzKnjige(ctx context.Context, tx *sql.Tx, id string) (*models.OdbacenaVrijednost, error) {
+// procitajTrag je trag s letve, s onim što je čovjek upisao iz zadnje verzije
+// u knjizi. Verzije nema kad je kanal obrisan, a trag ostao; tada se ne zna
+// što je upisano.
+func procitajTrag(ctx context.Context, tx *sql.Tx, id string) (*models.OdbacenaVrijednost, error) {
+	o := models.OdbacenaVrijednost{ID: id}
 	var sadrzaj []byte
-	err := tx.QueryRowContext(ctx, `SELECT payload FROM record_versions WHERE entity = ? AND entity_id = ?
-		ORDER BY version_id DESC LIMIT 1`, EntityOdbacena, id).Scan(&sadrzaj)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT letva, kad, polje, izvor, opis, zabiljezeno, vrijednost, ispravak, ocitanje, sirovo_cm, vraceno, `+upisanoUTragu+`
+		FROM odbacena_ocitanja t WHERE id = ?`, EntityOdbacena, id).
+		Scan(&o.Letva, &o.Kad, &o.Polje, &o.Izvor, &o.Opis, &o.Zabiljezeno, &o.Vrijednost, &o.Ispravak, &o.Ocitanje, &o.SirovoCm, &o.Vraceno, &sadrzaj); err != nil {
 		return nil, err
 	}
-	var o models.OdbacenaVrijednost
-	return &o, json.Unmarshal(sadrzaj, &o)
+	var err error
+	o.Upisano, err = procitajUpisano(sadrzaj)
+	return &o, err
+}
+
+// upisanoUTragu je stupac upita sa zadnjom verzijom traga t u knjizi.
+const upisanoUTragu = `COALESCE((SELECT payload FROM record_versions WHERE entity = ? AND entity_id = t.id ORDER BY version_id DESC LIMIT 1), '{}')`
+
+// procitajUpisano čita iz verzije traga što je čovjek upisao; nil kad trag to
+// ne kaže.
+func procitajUpisano(sadrzaj []byte) (*models.UpisaniVodostaj, error) {
+	var trag struct {
+		Upisano *models.UpisaniVodostaj `json:"upisano"`
+	}
+	err := json.Unmarshal(sadrzaj, &trag)
+	return trag.Upisano, err
 }
 
 // zapisiTrag upisuje trag kakav jest, s novom verzijom u knjizi.

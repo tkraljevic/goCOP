@@ -239,3 +239,79 @@ func TestTragIzmjeneSGreskom(t *testing.T) {
 		})
 	}
 }
+
+// Ponovno preuzet sat kojem se trag ne da pročitati ili označiti ne upiše se
+// ni sam: preuzimanje ga pokuša opet.
+func TestPonovnoPreuzetoSGreskom(t *testing.T) {
+	ctx := context.Background()
+	for ime, kvar := range map[string]string{
+		"trag se ne da naći":    `ALTER TABLE odbacena_ocitanja RENAME COLUMN ocitanje TO bez_ocitanja`,
+		"trag se ne da čitati":  `UPDATE record_versions SET payload = '[]' WHERE entity = '` + EntityOdbacena + `'`,
+		"trag se ne da upisati": `CREATE TRIGGER pukni BEFORE UPDATE ON odbacena_ocitanja BEGIN SELECT RAISE(ABORT, 'pukni'); END`,
+	} {
+		c := noviCvorZaRazmjenu(t, "a")
+		letva := letvaUPodrucju(t, c, "letva-opet")
+		s := satProbe{c, NewReadingRepository(c.db, c.rec), letva, uuid.New()}
+		rd := models.Reading{ID: s.id, StationID: letva.ID.String(), MeasuredAt: time.Date(2026, 3, 2, 9, 0, 0, 0, models.Zagreb),
+			LevelCm: cmProbe(312), SirovoCm: cmProbe(355), Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"}
+		if _, err := s.repo.ImportBatch(ctx, []models.Reading{rd}); err != nil {
+			t.Fatal(err)
+		}
+		s.upisi(t, 331)
+		s.obrisi(t)
+		if _, err := c.db.Exec(kvar); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.repo.ImportBatch(ctx, []models.Reading{rd}); err == nil {
+			t.Errorf("%s: greška nije javljena", ime)
+		}
+		if n := brojRedaka(t, c.db, `SELECT COUNT(*) FROM readings`); n != 0 {
+			t.Errorf("%s: upisano %d očitanja", ime, n)
+		}
+	}
+}
+
+// Kad je kanal obrisan pa praćen iznova, trag može ostati bez verzije u
+// knjizi. Izmjena, vraćanje i ponovno preuzimanje sata tada i dalje rade.
+func TestTragBezVerzijeUKnjizi(t *testing.T) {
+	ctx := context.Background()
+	c := noviCvorZaRazmjenu(t, "a")
+	letva := letvaUPodrucju(t, c, "letva-bez-knjige")
+	s := satProbe{c, NewReadingRepository(c.db, c.rec), letva, uuid.New()}
+	rd := models.Reading{ID: s.id, StationID: letva.ID.String(), MeasuredAt: time.Date(2026, 3, 2, 9, 0, 0, 0, models.Zagreb),
+		LevelCm: cmProbe(312), SirovoCm: cmProbe(355), Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"}
+	preuzmi := func() {
+		t.Helper()
+		if n, err := s.repo.ImportBatch(ctx, []models.Reading{rd}); err != nil || n != 1 {
+			t.Fatalf("preuzeto %d %v", n, err)
+		}
+	}
+	bezKnjige := func() {
+		t.Helper()
+		if _, err := c.db.Exec(`DELETE FROM record_versions WHERE entity = ?`, EntityOdbacena); err != nil {
+			t.Fatal(err)
+		}
+	}
+	trag := tragProbe{vrijednost: 312, sirovo: 355, ispravak: models.RucnaIzmjena}
+	provjeri := func(korak string, zelim stanjeSata) {
+		t.Helper()
+		if got := s.stanje(t); got != zelim {
+			t.Errorf("%s: %+v, želim %+v", korak, got, zelim)
+		}
+	}
+	preuzmi()
+	s.upisi(t, 331)
+	bezKnjige()
+	s.upisi(t, 328)
+	provjeri("izmjena", stanjeSata{328, -1, true, trag})
+	bezKnjige()
+	s.vrati(t)
+	trag.vraceno = true
+	provjeri("vraćanje", stanjeSata{312, 355, false, trag})
+	s.upisi(t, 331)
+	bezKnjige()
+	s.obrisi(t)
+	preuzmi()
+	trag.vraceno = false
+	provjeri("ponovno preuzimanje", stanjeSata{312, 355, true, trag})
+}

@@ -50,6 +50,13 @@ func TragIzmjene(rd Reading, upisano *int) OdbacenaVrijednost {
 	return o
 }
 
+// VracaVodostaj javlja da izmjena novo upisuje vodostaj koji je na očitanju
+// bio prije prve izmjene, a trag zna i vrijednost mjernog uređaja: tada je sve
+// kako je bilo i očitanje opet vrijedi kao preuzeto.
+func (o OdbacenaVrijednost) VracaVodostaj(novo Reading) bool {
+	return o.SirovoCm != nil && o.Vrijednost != nil && novo.LevelCm != nil && float64(*novo.LevelCm) == *o.Vrijednost
+}
+
 // PoljaOdbacenogVodostaja su razlozi zbog kojih je letvi za neki trenutak
 // odbačen vodostaj: izvan raspona, lažni skok, iznad gornje granice letve,
 // uklonjen kao kvar ili zamijenjen ispravnim.
@@ -88,6 +95,16 @@ func (r Reading) JePreuzeto() bool {
 func (r Reading) BezRacunatogProtoka() Reading {
 	if r.FlowMethod == FlowMethodKrivulja {
 		r.FlowM3s, r.FlowMethod, r.FlowNote = nil, "", ""
+	}
+	return r
+}
+
+// SVrijednoscuUredjaja je očitanje s vrijednošću mjernog uređaja uz vodostaj;
+// uz jednak vodostaj ona se ne piše.
+func (r Reading) SVrijednoscuUredjaja(sirovo int) Reading {
+	r.SirovoCm = nil
+	if r.LevelCm != nil && *r.LevelCm != sirovo {
+		r.SirovoCm = &sirovo
 	}
 	return r
 }
