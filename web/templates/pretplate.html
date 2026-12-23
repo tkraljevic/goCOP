@@ -147,7 +147,7 @@
         <td class="text-right">
           {{if not .Wanted}}
           {{if .Brisanje}}
-          <div class="form-help">{{.BriseSe}} {{.Ostaje}} {{.OgradaPovratka}}</div>
+          <div class="form-help">{{.BriseSe}}{{with .Nepregledani}} {{.}}{{end}} {{.Ostaje}} {{.OgradaPovratka}}</div>
           {{else}}
           <div class="form-help">{{.NijePonudjeno}}</div>
           {{end}}

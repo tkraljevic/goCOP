@@ -181,3 +181,38 @@ func TestPospremivoKadSeOstalaNeDajuProcitati(t *testing.T) {
 		t.Error("letva bez naziva nije javila grešku")
 	}
 }
+
+// Uloženo očitanje s ispravkom koji se ne vidi, a nitko ga nije pregledao,
+// ne nudi se za pospremanje i ne briše se
+func TestNepregledanIspravakSeNeZaboravlja(t *testing.T) {
+	baza := operativa(t)
+	upisiOcitanja(t, baza, idBatine, probno{id: "m1", sat: 1, cm: cm(-120)}, probno{id: "m2", sat: 2, cm: cm(-121)})
+	koren := stablo(t)
+	arh := izgradenaArhiva(t, koren)
+	ctx := context.Background()
+	z := Zahtjev{Baza: baza, Koren: koren, ArhivaPut: arh, Cvor: "cvor-probni", Letva: "batina",
+		Od: pocetak, Do: pocetak.Add(24 * time.Hour), Izdanje: "2026-09-15", Knjiga: ledger.New(baza, "cvor-probni")}
+	p, err := Pripremi(ctx, z)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Ulozi(ctx, z, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, supersedes, payload, created_at) VALUES
+		('0199c82c-c3e8-7000-8000-000000000002', 'readings', ?1, 'laptop-b', '', '{}', '2026-09-05 07:00:00 +0000 UTC'),
+		('0199c82c-c000-7000-8000-000000000001', 'readings', ?1, 'laptop-a', '0199c82c-c3e8-7000-8000-000000000002', '{}', '2026-09-05 08:00:00 +0000 UTC')`,
+		idOcitanja("m1")); err != nil {
+		t.Fatal(err)
+	}
+	if pos, err := Pospremivo(ctx, baza); err != nil || len(pos) != 1 || pos[0].Broj != 1 {
+		t.Errorf("na pospremanje ponuđeno %+v (%v), očekivano 1 očitanje", pos, err)
+	}
+	if ip, err := Zaboravi(ctx, baza, arh, idBatine, nil); err != nil || ip.Obrisano != 1 {
+		t.Fatalf("zaboravljanje: %+v (%v)", ip, err)
+	}
+	var id string
+	if err := baza.QueryRow(`SELECT id FROM readings`).Scan(&id); err != nil || id != idOcitanja("m1") {
+		t.Errorf("ostalo je %q (%v), očekivano očitanje s ispravkom", id, err)
+	}
+}

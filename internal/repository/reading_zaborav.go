@@ -25,6 +25,7 @@ import (
 	"strings"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -35,6 +36,7 @@ type IshodZaborava struct {
 	Biljeska  int   // ostala jer nose bilješku ili tvrdnju, ili nisu izmjerena
 	Kvar      int   // ostala jer je arhiva taj sat izdvojila u niz kvarova
 	BezArhive int   // ostala jer ih arhiva nema ili pokazuje drugi vodostaj
+	Ispravak  int   // ostala jer imaju ispravak koji se ne vidi, a nitko ga nije pregledao
 	Greske    int   // letvi (s podrijetlom) preskočenih zbog greške
 
 	PoPodrijetlu map[string]int // obrisanih po živom podrijetlu
@@ -47,6 +49,8 @@ type kandidatZaborava struct {
 	razina *int
 	trag   bool // bilješka, tvrdnja ili kakvoća različita od izmjerenog
 	brisi  bool
+
+	ispravak bool // ima ispravak koji se ne vidi, a nitko ga nije pregledao
 }
 
 // ZaboraviJavna briše javna očitanja živih izvora izmjerena prije granice
@@ -156,9 +160,16 @@ func zaRedove(rows *sql.Rows, err error, redak func() error) error {
 // upiše razdoblja zaborava i obriše.
 func (r *ReadingRepository) zaboraviKljuc(ctx context.Context, arh *ArhivaRepository, k letvaZaborava,
 	granica time.Time, iz *IshodZaborava) error {
+	nepregledana, err := ledger.NepregledaniZapisi(ctx, r.db, EntityReadings)
+	if err != nil {
+		return err
+	}
 	kandidati, err := r.kandidatiZaborava(ctx, k, granica)
 	if err != nil || len(kandidati) == 0 {
 		return err
+	}
+	for i := range kandidati {
+		kandidati[i].ispravak = nepregledana[kandidati[i].id]
 	}
 	od := kandidati[0].kad.Truncate(time.Hour)
 	vrijednosti, errV := arh.JavneVrijednosti(ctx, k.letva, k.izvor, od, granica)
@@ -226,6 +237,8 @@ func odluci(kandidati []kandidatZaborava, arhiva map[int64]JavnaVrijednost, kvar
 	for i := range kandidati {
 		c := &kandidati[i]
 		switch {
+		case c.ispravak:
+			iz.Ispravak++
 		case c.trag:
 			iz.Biljeska++
 		case kvar[c.kad.Truncate(time.Hour).Unix()] || kvar[c.kad.Unix()]:

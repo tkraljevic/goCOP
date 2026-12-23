@@ -25,7 +25,8 @@ import (
 // vodočuvara složene iz povijesti upiše kao nove verzije; uz to čuva i
 // verzije koje traže pravilaSazimanja (ovjere akta). Zapis lista koji
 // drži dva potpisa (isti list predan na dva čvora) ne sažima se: oba
-// predana lista su potpisani dokumenti. Ne sažima se ni zapis kojem bi
+// predana lista su potpisani dokumenti. Ne sažima se ni list s ispravkom
+// koji se ne vidi dok ga administrator ne pregleda, ni zapis kojem bi
 // neispravna verzija istisnula ispravnu (zapisiSNeispravnima). Kad upis ne
 // uspije, knjiga se ne sažima.
 func SazmiKnjigu(ctx context.Context, db *sql.DB, rec *ledger.Recorder, olderThan time.Time) (int64, error) {
@@ -42,24 +43,32 @@ func SazmiKnjigu(ctx context.Context, db *sql.DB, rec *ledger.Recorder, olderTha
 
 // UpisiSlozeneListove upisuje kao novu verziju svaki dnevni list vodočuvara
 // čija se površina, složena iz povijesti, razlikuje od zadnje verzije u
-// knjizi; vraća koliko ih je upisano. Takav može biti samo list čije su
-// verzije pisala barem dva čvora.
+// knjizi; vraća koliko ih je upisano. Takav može biti svaki list s više
+// verzija: i list jednog čvora, kad mu je sat neko vrijeme bio naprijed.
 func (r *VodocuvarRepository) UpisiSlozeneListove(ctx context.Context) (int, error) {
 	n, _, err := r.pripremiSazimanje(ctx)
 	return n, err
 }
 
 // pripremiSazimanje je UpisiSlozeneListove koji vraća i oznake zapisa koji
-// drže dva potpisa, da ih sažimanje ne dira; uz zapis lista to je i zapis
-// njegovih izvornika, koji ima istu oznaku
+// moraju ostati cijeli, da ih sažimanje ne dira; uz zapis lista to je i zapis
+// njegovih izvornika, koji ima istu oznaku. Cijeli ostaje zapis s dva
+// potpisa i zapis koji se ne smije ili ne može upisati kakav vrijedi:
+// nova verzija bi ispravak koji nitko nije pregledao prikazala kao riješen
+// (nestaloSLista), a iza verzije iz dalekog vremena ne bi bila zadnja, pa bi
+// je svako sažimanje pisalo iznova (ledger.StaneIza).
 func (r *VodocuvarRepository) pripremiSazimanje(ctx context.Context) (int, []string, error) {
+	nepregledani, err := nepregledaniListova(ctx, r.rec)
+	if err != nil {
+		return 0, nil, err
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, nil, err
 	}
 	defer tx.Rollback()
 	ids, err := idsOf(ctx, tx, `SELECT entity_id FROM record_versions WHERE entity = ?
-		GROUP BY entity_id HAVING COUNT(DISTINCT node_id) > 1 ORDER BY entity_id`, EntityVodocuvarski)
+		GROUP BY entity_id HAVING COUNT(*) > 1 ORDER BY entity_id`, EntityVodocuvarski)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -70,10 +79,15 @@ func (r *VodocuvarRepository) pripremiSazimanje(ctx context.Context) (int, []str
 		if err != nil {
 			return 0, nil, err
 		}
-		if len(s.dvojnici) > 0 {
+		ceka, err := jeLiNestaloSLista(nepregledani[id], s.glavni)
+		if err != nil {
+			return 0, nil, err
+		}
+		ceka = ceka || upisati && !ledger.StaneIza(s.verzije[len(s.verzije)-1].verzija)
+		if ceka || len(s.dvojnici) > 0 {
 			cuvaj = append(cuvaj, id)
 		}
-		if !upisati {
+		if ceka || !upisati {
 			continue
 		}
 		if err := r.upisiList(ctx, tx, s.glavni); err != nil {

@@ -34,6 +34,14 @@ const (
 	razmakOdPrethodne = 2 * time.Millisecond
 )
 
+// StaneIza javlja da nova verzija istog zapisa upisana sada dolazi iza ove
+// oznake. Iza verzije iz daljeg vremena ne dolazi, pa ponovljen upis takvog
+// zapisa ne bi ništa promijenio.
+func StaneIza(oznaka string) bool {
+	t, ok := VrijemeOznake(oznaka)
+	return ok && !t.After(Sada().Add(najviseIzaPrethodne))
+}
+
 // novaOznaka je oznaka nove vlastite verzije zapisa u kanalu
 // (oznakaVerzije). Bez zadane verzije nakon stoji i iza prethodnih verzija
 // zapisa i zadnje vlastite u kanalu (izaZadnjih).

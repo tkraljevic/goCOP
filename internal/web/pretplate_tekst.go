@@ -37,6 +37,16 @@ func (k KanalStranice) BriseSe() string {
 	return recenicaBriseSe(*k.Brisanje)
 }
 
+// Nepregledani je rečenica o ispravcima koji se ne vide, a brisanje bi ih
+// odnijelo prije nego što ih je itko pregledao; prazna kad takvih nema
+func (k KanalStranice) Nepregledani() string {
+	if k.Brisanje == nil || k.Brisanje.Nepregledanih == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Broj ispravaka koji se ne vide jer sat na jednom od računala nije bio točan, a nitko ih nije pregledao: %s. Pregledaj ih prije brisanja na stranici Održavanje baze.",
+		brojHR(k.Brisanje.Nepregledanih))
+}
+
 // Ostaje je rečenica o tome što brisanje ostavlja jer je nastalo ovdje;
 // prazna kad takvoga nema
 func (k KanalStranice) Ostaje() string {
@@ -69,8 +79,12 @@ func (k KanalStranice) Potvrda() string {
 	if o := k.OgradaPovratka(); o != "" {
 		povratak = o
 	}
-	return fmt.Sprintf("Brisanje s ovog računala: %s, %s %d, %d.\n\n%s %s\n\n%s Obrisati?",
-		strings.ToLower(k.Naziv), models.Terms().Get("bp"), k.AreaID, k.Year, k.BriseSe(), k.Ostaje(), povratak)
+	sto := k.BriseSe() + " " + k.Ostaje()
+	if n := k.Nepregledani(); n != "" {
+		sto += "\n\n" + n
+	}
+	return fmt.Sprintf("Brisanje s ovog računala: %s, %s %d, %d.\n\n%s\n\n%s Obrisati?",
+		strings.ToLower(k.Naziv), models.Terms().Get("bp"), k.AreaID, k.Year, sto, povratak)
 }
 
 // OgradaPovratka je rečenica za kanal očitanja na računalu koje prima samo

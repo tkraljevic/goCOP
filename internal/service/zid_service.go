@@ -1271,7 +1271,11 @@ func (c *opisivac) verzijePrijave(id string) (objava, rjesenje string) {
 // dogadjajiPrijave nalazi u povijesti prijave (najnovija verzija prva)
 // verziju objave i verziju rješenja: verziju u kojoj je prijava postala
 // objavljena, odnosno riješena, prema verziji prije nje (prethodnicaPrijave)
+// Verzija koja je u poretku ispred one koju zamjenjuje (sat drugog računala
+// bio je naprijed) nikad nije vrijedila, pa ne nosi događaj i ne govori ništa
+// o sažimanju.
 func dogadjajiPrijave(povijest []ledger.Version) (objava, rjesenje string) {
+	povijest = slices.DeleteFunc(slices.Clone(povijest), func(v ledger.Version) bool { return v.Supersedes > v.VersionID })
 	verzije := make(map[string]*models.PrijavaSTerena, len(povijest))
 	for _, v := range povijest {
 		var p models.PrijavaSTerena
