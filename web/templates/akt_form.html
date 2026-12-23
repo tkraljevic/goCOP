@@ -33,8 +33,8 @@
       <h2><a href="/readings/station/{{.ID}}">{{.Name}}</a></h2>
       <p class="akt-letva-opis">{{if .Watercourse}}{{.Watercourse}}{{if $.PodrucjaLetve}} · {{end}}{{end}}{{range $i, $p := $.PodrucjaLetve}}{{if $i}} i {{end}}{{term "bp"}} {{$p.ID}} {{$p.Name}}{{end}}</p>
     </div>
-    {{with $.ZadnjiVodostaj}}<div class="akt-letva-vodostaj"><strong>{{intOf .LevelCm}} cm</strong><span>{{vrijemeLista .MeasuredAt}}{{with .OriginLabel}} · {{.}}{{end}}</span></div>
-    {{else}}<div class="akt-letva-vodostaj"><span>nema očitanja s vodostajem</span></div>{{end}}
+    {{with $.ZadnjiVodostaj}}<div class="akt-letva-vodostaj"><strong>{{intOf .LevelCm}} cm</strong><span>{{vrijemeLista .MeasuredAt}}{{with .OriginLabel}} · {{.}}{{end}}{{with .Stanje.Dodatak}} · {{.}}{{end}}</span></div>
+    {{else}}<div class="akt-letva-vodostaj"><span>{{$.BezVodostajaKartice}}</span></div>{{end}}
   </div>
   {{if or .Prep.Cm .Regular.Cm .Emergency.Cm .State.Cm .Record.Cm}}<div class="prog-pragovi akt-letva-pragovi">
     {{if .Prep.Cm}}<span class="threshold-pill prep" title="pripremno stanje">P {{.Prep.Label}}</span>{{end}}
@@ -133,14 +133,14 @@
     </fieldset>
     <div class="list-blok">
       <div class="form-group list-polje">{{icon "ruler"}}<label class="form-label" for="ocitanje_id">Očitanje na koje se akt poziva</label>
-        {{$zadano := .ZadanoOcitanje}}{{$nepotvrdeno := .NepotvrdenoZadnje}}
+        {{$zadano := .ZadanoOcitanje}}{{$prazan := .PrazanIzbor}}
         <select id="ocitanje_id" name="ocitanje_id" class="form-control">
-          {{if $nepotvrdeno}}<option value=""{{if $.Unos.Ocitanje "" true}} selected{{end}}>— bez očitanja —</option>{{end}}
+          {{if $prazan}}<option value=""{{if $.Unos.Ocitanje "" (lt $zadano 0)}} selected{{end}}>— bez očitanja —</option>{{end}}
           {{range $i, $o := .Ocitanja}}<option value="{{$o.ID}}"{{if $.Unos.Ocitanje (print $o.ID) (eq $i $zadano)}} selected{{end}}>{{vrijemeLista $o.MeasuredAt}} · {{intOf $o.LevelCm}} cm{{if $o.OriginLabel}} · {{$o.OriginLabel}}{{end}}{{with $o.Stanje.Dodatak}} · {{.}}{{end}}</option>{{end}}
         </select>
-        {{if $nepotvrdeno}}<input type="hidden" name="bez_ocitanja" value="1">{{end}}
+        {{if $prazan}}<input type="hidden" name="bez_ocitanja" value="1">{{end}}
       </div>
-      <div class="form-help">{{if $nepotvrdeno}}Zadnje očitanje nije potvrđeno: {{$nepotvrdeno}}. Odaberi ga samo ako znaš da je točno, ili upiši vodostaj.{{else if .Ocitanja}}Zadano je zadnje; odaberi ono u kojem je vodostaj dosegao razinu. Tendencija se računa prema očitanju prije njega.{{else}}Letva nema očitanja s vodostajem; akt se donosi po prognozi.{{end}}</div>
+      <div class="form-help">{{.PomocOcitanja}}</div>
     </div>
     <div class="list-blok akt-rucni-vodostaj">
       <div class="form-group list-polje">{{icon "pencil"}}<label class="form-label" for="vodostaj_rucno">Ili upiši vodostaj (cm)</label>

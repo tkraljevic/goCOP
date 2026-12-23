@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"maps"
@@ -47,6 +48,8 @@ type Procjenitelj struct {
 	// prognoze), po šifri letve.
 	dodatni map[string][]string
 	sada    func() time.Time
+	// ucenjeZaDokument je UcenjeZaDokument; test ga skrati
+	ucenjeZaDokument time.Duration
 	// stara daje očitanja koja baza čvora više nema (PostaviStaraOcitanja);
 	// nil kad ih nitko ne daje.
 	stara StaraOcitanja
@@ -87,7 +90,7 @@ type zapamceno struct {
 // Novi daje procjenitelja nad bazom čvora i arhivom (smije biti nil).
 func Novi(ocitanja, arhiva *sql.DB, pragovi *skok.Pragovi, dodatni map[string][]string) *Procjenitelj {
 	return &Procjenitelj{ocitanja: ocitanja, arhiva: arhiva, pragovi: pragovi, dodatni: dodatni, sada: time.Now,
-		svojstva: map[string]Svojstva{}, vlastita: map[string]Svojstva{}, stanja: map[string]zapamceno{},
+		ucenjeZaDokument: UcenjeZaDokument, svojstva: map[string]Svojstva{}, vlastita: map[string]Svojstva{}, stanja: map[string]zapamceno{},
 		uci: map[string]bool{}}
 }
 
@@ -706,6 +709,75 @@ func (p *Procjenitelj) Stanje(ctx context.Context, sifra string) (*Kvar, error) 
 	p.stanja[sifra] = zapamceno{kvar: k, kad: sada}
 	p.mu.Unlock()
 	return k, nil
+}
+
+// UcenjeZaDokument je koliko dokument najviše čeka učenje svojstava letve
+// iz arhive. Na kopiji arhive 23. 12. 2026. učenje je trajalo 0,1 do 0,2 s
+// po letvi, a provjera naučene letve 1 do 3 ms. Dulje učenje ide dalje u
+// pozadini, a dokument kaže da kvar nije provjeren.
+const UcenjeZaDokument = 3 * time.Second
+
+// ErrNijeNauceno: svojstva letve nisu naučena, pa se kvar ne da provjeriti.
+var ErrNijeNauceno = errors.New("svojstva letve još nisu naučena")
+
+// KvaroviRazdoblja su automatski prepoznati kvarovi letve u očitanjima od
+// od do do, za akt, izvješće i list dnevnika: i kvar koji je prestao i kvar
+// koji je prekinula ili zamijenila ručna oznaka. Ručne oznake nisu među
+// njima. Početak kvara traži se kao u Kvarovi, od ProzorStanja prije od, a
+// razdoblje je najviše NajdaljeUnatrag. Nenaučena svojstva letve uče se
+// odmah, a kad to ne uspije ni u UcenjeZaDokument, vraća se ErrNijeNauceno.
+// Računalo koje arhivu nema ne prepoznaje kvar, kao ni Stanje: tada je
+// popis prazan, bez greške. Ništa se ne pamti.
+func (p *Procjenitelj) KvaroviRazdoblja(ctx context.Context, sifra string, od, do time.Time) ([]Kvar, error) {
+	if err := p.naucenaZaDokument(ctx, sifra); err != nil {
+		if bezArhive(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("%w: %w", ErrNijeNauceno, err)
+	}
+	if do.Sub(od) > NajdaljeUnatrag {
+		od = do.Add(-NajdaljeUnatrag)
+	}
+	tocke, err := p.Ocitanja(ctx, sifra, od.Add(-ProzorStanja), do)
+	if err != nil {
+		return nil, err
+	}
+	return p.automatski(ctx, sifra, tocke)
+}
+
+// naucenaZaDokument uči svojstva letve ako još nisu naučena i čeka najviše
+// UcenjeZaDokument; učenje koje traje dulje završi u pozadini.
+func (p *Procjenitelj) naucenaZaDokument(ctx context.Context, sifra string) error {
+	if _, ima := p.zapamcena(p.svojstva, sifra); ima {
+		return nil
+	}
+	gotovo := make(chan error, 1)
+	go func() {
+		p.uciMu.Lock()
+		defer p.uciMu.Unlock()
+		if _, ima := p.zapamcena(p.svojstva, sifra); ima {
+			gotovo <- nil
+			return
+		}
+		_, ucenje, err := p.uciSvojstva(context.WithoutCancel(ctx), sifra)
+		gotovo <- cmp.Or(err, ucenje)
+	}()
+	select {
+	case err := <-gotovo:
+		return err
+	case <-time.After(p.ucenjeZaDokument):
+		return fmt.Errorf("učenje traje dulje od %s", p.ucenjeZaDokument)
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// bezArhive javlja da se datoteka arhive ne da otvoriti jer je nema
+// (SQLite: unable to open database file). Pokvarena arhiva ili arhiva bez
+// tablice nisu to.
+func bezArhive(err error) bool {
+	var s interface{ Code() int }
+	return errors.As(err, &s) && s.Code()&0xff == 14
 }
 
 // oznakaKojaTraje je kvar po ručnoj oznaci koja traje, bez automatskog

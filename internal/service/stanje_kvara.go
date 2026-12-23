@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"log"
+	"strings"
 	"time"
 
 	"gocop/internal/models"
@@ -14,8 +15,8 @@ import (
 // obrane kad je mjerni uređaj u kvaru”). Slučaj se gleda po očitanju:
 // vrijednost uređaja pod ručnom oznakom kvara je A, vrijednost uređaja u
 // kvaru koji je prepoznao program ili koja čeka ručno očitanje je B, a kad
-// se kvar ne da provjeriti, C. Ručno očitanje operatera uvijek je bez kvara,
-// i usred kvara.
+// se kvar ne da provjeriti, C. Ručno očitanje operatera je bez kvara, i
+// usred kvara, osim kad ga je sam označio kao nepouzdano.
 
 // SlucajKvara je slučaj očitanja prema kvaru mjernog uređaja.
 type SlucajKvara int
@@ -72,41 +73,174 @@ func (s StanjeOcitanja) Napomena() string {
 	return ""
 }
 
-// KvarLetve je stanje kvara jedne letve, pročitano jednom za cijeli
-// dokument; Za iz njega daje slučaj svakog očitanja.
-type KvarLetve struct {
-	oznake    []models.KvarUredjaja
-	prepoznat time.Time // početak kvara koji je prepoznao program i traje; nula kad ga nema
-	razlogB   string
-	cekaOd    time.Time // od kada vrijednosti uređaja čekaju ručno očitanje; nula kad ne čekaju
-	greska    bool
+// NapomenaKvara javlja je li n napomena koju dokument piše uz kvar mjernog
+// uređaja (Napomena), a ne tekst koji je netko sam upisao.
+func NapomenaKvara(n string) bool {
+	return n == RazlogKvaraOperatera || strings.HasPrefix(n, StanjeOcitanja{Slucaj: KvarNepotvrden}.Dodatak()+": ") ||
+		strings.HasPrefix(n, StanjeOcitanja{Slucaj: KvarNeprovjeren}.Dodatak()+": ")
 }
 
-// Za je slučaj očitanja o.
-func (k KvarLetve) Za(o models.Reading) StanjeOcitanja {
-	if o.Source == models.ReadingSourceManual {
-		return StanjeOcitanja{}
-	}
-	t := o.MeasuredAt
+// KvarLetve je stanje kvara jedne letve u razdoblju dokumenta, pročitano
+// jednom za cijeli dokument; Za iz njega daje slučaj svakog očitanja, a
+// UTrenutku slučaj trenutka dokumenta. Nula vrijednost je bez provjere: sva
+// očitanja su bez kvara, kao prije.
+type KvarLetve struct {
+	provjereno bool
+	oznake     []models.KvarUredjaja
+	kvarovi    []prepoznatKvar // kvarovi koje je prepoznao program u razdoblju dokumenta, i oni koji su prestali
+	cekaOd     time.Time       // od kada vrijednosti uređaja čekaju ručno očitanje; nula kad ne čekaju
+	greska     bool
+}
+
+// prepoznatKvar su puni sati od od do do u kojima je program prepoznao kvar.
+type prepoznatKvar struct {
+	od, do time.Time
+	razlog string
+}
+
+// satOcitanja je puni sat kojem očitanje pripada, kao u prognozi i na
+// popisu krajnosti (podOznakom): najbliži, a na pola sata kasniji. Ručne
+// oznake i prepoznati kvarovi vode se po punim satima.
+func satOcitanja(t time.Time) time.Time { return t.Add(30 * time.Minute).Truncate(time.Hour) }
+
+// podOznakom javlja je li puni sat sat pod ručnom oznakom kvara, od njezina
+// početka do kraja, uključivo.
+func (k KvarLetve) podOznakom(sat time.Time) bool {
 	for _, z := range k.oznake {
-		if !t.Before(z.Od) && (z.Do == nil || !t.After(*z.Do)) {
-			return StanjeOcitanja{Slucaj: KvarOznacen, Razlog: RazlogKvaraOperatera}
+		if !sat.Before(z.Od) && (z.Do == nil || !sat.After(*z.Do)) {
+			return true
 		}
 	}
+	return false
+}
+
+// uredjajU je stanje mjernog uređaja u trenutku t: ručna oznaka (A) i kvar
+// koji je prepoznao program (B) po punom satu, čekanje ručnog očitanja (B)
+// po točnom vremenu.
+func (k KvarLetve) uredjajU(t time.Time) StanjeOcitanja {
+	sat := satOcitanja(t)
+	if k.podOznakom(sat) {
+		return StanjeOcitanja{Slucaj: KvarOznacen, Razlog: RazlogKvaraOperatera}
+	}
+	for _, kv := range k.kvarovi {
+		if !sat.Before(kv.od) && !sat.After(kv.do) {
+			return StanjeOcitanja{Slucaj: KvarNepotvrden, Razlog: kv.razlog}
+		}
+	}
+	if !k.cekaOd.IsZero() && !t.Before(k.cekaOd) {
+		return StanjeOcitanja{Slucaj: KvarNepotvrden, Razlog: RazlogCekanjaRucnog}
+	}
+	return StanjeOcitanja{}
+}
+
+// Za je slučaj očitanja o. Kvar koji je provjera našla ima prednost pred
+// greškom druge provjere. Ručno očitanje je bez kvara, osim kad ga je
+// operater označio kao nepouzdano (ne prolazi VodostajZaStadij), a uređaj je
+// tada u kvaru: takvo dokument ne uzima sam (Odluke (23. 12. 2026.)). Stari
+// zapis uz prevelik ispravak je slučaj B, kao na stranici letve.
+func (k KvarLetve) Za(o models.Reading) StanjeOcitanja {
+	if !k.provjereno {
+		return StanjeOcitanja{}
+	}
+	s := k.uredjajU(o.MeasuredAt)
+	if o.Source == models.ReadingSourceManual {
+		if o.VodostajZaStadij() || s.Slucaj == BezKvara {
+			return StanjeOcitanja{}
+		}
+		return s
+	}
 	switch {
+	case s.Slucaj != BezKvara:
+		return s
+	case prevelikIspravak(o):
+		return StanjeOcitanja{Slucaj: KvarNepotvrden, Razlog: RazlogVjerojatnogKvara}
 	case k.greska:
 		return StanjeOcitanja{Slucaj: KvarNeprovjeren, Razlog: RazlogProvjeraNeRadi}
-	case !k.prepoznat.IsZero() && !t.Before(k.prepoznat):
-		return StanjeOcitanja{Slucaj: KvarNepotvrden, Razlog: k.razlogB}
+	}
+	return StanjeOcitanja{}
+}
+
+// UTrenutku je slučaj trenutka dokumenta t (07:00 izvješća, kraj dana
+// lista), i kad očitanja nema: A kad ručna oznaka pokriva njegov puni sat,
+// B kad vrijednosti uređaja tada čekaju ručno očitanje; inače bez kvara.
+func (k KvarLetve) UTrenutku(t time.Time) StanjeOcitanja {
+	switch {
+	case !k.provjereno:
+	case k.podOznakom(satOcitanja(t)):
+		return StanjeOcitanja{Slucaj: KvarOznacen, Razlog: RazlogKvaraOperatera}
 	case !k.cekaOd.IsZero() && !t.Before(k.cekaOd):
 		return StanjeOcitanja{Slucaj: KvarNepotvrden, Razlog: RazlogCekanjaRucnog}
 	}
 	return StanjeOcitanja{}
 }
 
-// MjerilaKvara daje kvar mjernog uređaja koji traje (plato.Procjenitelj).
+// vodostajUzKvar bira očitanje za izvješće ili list (Odluke
+// (23. 12. 2026.)). Najprije se gleda očitanje koje bi dokument uzeo i bez
+// provjere kvara: prvo po bolje. Kad ni ono ni trenutak dokumenta nisu u
+// kvaru, ono je izbor, kao prije. Inače prednost ima ručno očitanje iz
+// razdoblja dokumenta (uRazdoblju), opet prvo po bolje. Bez njega u C
+// ostaje isto očitanje uz „nije provjereno”, u B vodostaja nema, a u A se
+// uzme dobro očitanje uređaja iz razdoblja, ako ga ima. uz je slučaj koji
+// dokument navodi uz broj, ili kao razlog kad broja nema; bez kvara je
+// prazan, i kad je očitanja uopće nema.
+func vodostajUzKvar(rds []models.Reading, k KvarLetve, trenutak StanjeOcitanja,
+	bolje func(a, b *models.Reading) bool, uRazdoblju func(*models.Reading) bool) (izbor *models.Reading, uz StanjeOcitanja) {
+	prvo := func(uzmi func(*models.Reading, StanjeOcitanja) bool) (*models.Reading, StanjeOcitanja) {
+		var best *models.Reading
+		var stanje StanjeOcitanja
+		for i := range rds {
+			r := &rds[i]
+			if r.LevelCm == nil {
+				continue
+			}
+			if s := k.Za(*r); uzmi(r, s) && (best == nil || bolje(r, best)) {
+				best, stanje = r, s
+			}
+		}
+		return best, stanje
+	}
+	kandidat, s := prvo(func(*models.Reading, StanjeOcitanja) bool { return true })
+	kvar := s
+	if kandidat == nil || (!s.preskace() && trenutak.preskace()) {
+		kvar = trenutak
+	}
+	if kvar.Slucaj == BezKvara {
+		return kandidat, StanjeOcitanja{}
+	}
+	if r, _ := prvo(func(r *models.Reading, s StanjeOcitanja) bool {
+		return r.Source == models.ReadingSourceManual && s.Slucaj == BezKvara && uRazdoblju(r)
+	}); r != nil {
+		return r, StanjeOcitanja{}
+	}
+	switch kvar.Slucaj {
+	case KvarNeprovjeren:
+		return kandidat, kvar
+	case KvarOznacen:
+		if r, _ := prvo(func(r *models.Reading, s StanjeOcitanja) bool { return !s.preskace() && uRazdoblju(r) }); r != nil {
+			return r, kvar // dobro očitanje uređaja prije ili poslije oznake kvara
+		}
+	}
+	return nil, kvar
+}
+
+// preskace javlja da dokument broj ne uzima sam: A ili B.
+func (s StanjeOcitanja) preskace() bool { return s.Slucaj == KvarOznacen || s.Slucaj == KvarNepotvrden }
+
+// prevelikIspravak javlja je li automatsko očitanje upisano uz ispravak
+// veći od models.NajveciIspravak (models.StanjeIspravka.PrevelikIspravak):
+// takav se više ne upisuje, ali stari zapisi ostaju.
+func prevelikIspravak(o models.Reading) bool {
+	if o.LevelCm == nil || o.SirovoCm == nil {
+		return false
+	}
+	d := *o.LevelCm - *o.SirovoCm
+	return d > models.NajveciIspravak || -d > models.NajveciIspravak
+}
+
+// MjerilaKvara daje kvarove mjernog uređaja koje je prepoznao program
+// (plato.Procjenitelj).
 type MjerilaKvara interface {
-	Stanje(ctx context.Context, sifra string) (*plato.Kvar, error)
+	KvaroviRazdoblja(ctx context.Context, sifra string, od, do time.Time) ([]plato.Kvar, error)
 	Izuzeta(ctx context.Context, sifra string) bool
 }
 
@@ -116,9 +250,10 @@ type CekanjaRucnog interface {
 	CekanjeRucnog(ctx context.Context, sifra string, sada time.Time) (models.CekanjeRucnog, error)
 }
 
-// ProvjeraKvara čita stanje kvara letve za dokumente. Bez nje (nil) i na
-// računalu bez prepoznavanja kvara dokumenti ostaju kakvi su bili; izuzeta
-// letva (elektrana, akumulacija) gleda samo ručne oznake.
+// ProvjeraKvara čita stanje kvara letve za dokumente. Bez nje (nil)
+// dokumenti ostaju kakvi su bili. Izuzeta letva (elektrana, ustava, crpna
+// stanica) nema kvarova koje prepoznaje program, ali ima ručne oznake i
+// čekanje ručnog očitanja.
 type ProvjeraKvara struct {
 	mjerila MjerilaKvara
 	oznake  OznakeKvara
@@ -132,13 +267,25 @@ func NovaProvjeraKvara(mjerila MjerilaKvara, oznake OznakeKvara, cekanja Cekanja
 	return &ProvjeraKvara{mjerila: mjerila, oznake: oznake, cekanja: cekanja, sada: time.Now}
 }
 
-// Letve je stanje kvara letve st. Greška čitanja ne zaustavlja dokument:
-// zapiše se u dnevnik programa, a očitanja uređaja dobiju slučaj C.
-func (p *ProvjeraKvara) Letve(ctx context.Context, st *models.Station) KvarLetve {
-	var k KvarLetve
-	if p == nil || st == nil || st.Code == "" {
-		return k
+// Sada je trenutak provjere: vrijeme na satu, ili ono koje je zadao test.
+func (p *ProvjeraKvara) Sada() time.Time {
+	if p == nil {
+		return time.Now()
 	}
+	return p.sada()
+}
+
+// Letve je stanje kvara letve st za dokument koji gleda očitanja od od do
+// do. Prepoznati kvarovi traže se u cijelom razdoblju, pa ih je i dok
+// dokument nastaje kasnije (list se osvježi i sutra); početak kvara traži
+// se i prije od. Greška čitanja ne zaustavlja dokument: zapiše se u dnevnik
+// programa, a očitanja uređaja koja nisu u kvaru dobiju slučaj C. Letva
+// čija svojstva nisu naučena i arhiva koja se ne da čitati daju slučaj C.
+func (p *ProvjeraKvara) Letve(ctx context.Context, st *models.Station, od, do time.Time) KvarLetve {
+	if p == nil || st == nil || st.Code == "" {
+		return KvarLetve{}
+	}
+	k := KvarLetve{provjereno: true}
 	sifra := st.Code
 	if p.oznake != nil {
 		oz, err := p.oznake(ctx, sifra)
@@ -148,16 +295,6 @@ func (p *ProvjeraKvara) Letve(ctx context.Context, st *models.Station) KvarLetve
 		}
 		k.oznake = oz
 	}
-	if p.mjerila == nil || p.mjerila.Izuzeta(ctx, sifra) {
-		return k
-	}
-	kv, err := p.mjerila.Stanje(ctx, sifra)
-	if err != nil {
-		log.Printf("kvar mjernog uređaja letve %s se ne da provjeriti: %v", sifra, err)
-		k.greska = true
-	} else if kv != nil && kv.Oznaka == nil {
-		k.prepoznat, k.razlogB = kv.Pocetak(), razlogPrepoznatog(*kv)
-	}
 	if p.cekanja != nil {
 		c, err := p.cekanja.CekanjeRucnog(ctx, sifra, p.sada())
 		if err != nil {
@@ -165,6 +302,19 @@ func (p *ProvjeraKvara) Letve(ctx context.Context, st *models.Station) KvarLetve
 			k.greska = true
 		} else if c.Ceka() {
 			k.cekaOd = c.Od
+		}
+	}
+	if p.mjerila == nil || p.mjerila.Izuzeta(ctx, sifra) {
+		return k
+	}
+	kv, err := p.mjerila.KvaroviRazdoblja(ctx, sifra, od, do)
+	if err != nil {
+		log.Printf("kvar mjernog uređaja letve %s se ne da provjeriti: %v", sifra, err)
+		k.greska = true
+	}
+	for _, x := range kv {
+		if x.Oznaka == nil {
+			k.kvarovi = append(k.kvarovi, prepoznatKvar{od: x.Od, do: x.Do, razlog: razlogPrepoznatog(x)})
 		}
 	}
 	return k

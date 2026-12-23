@@ -20,21 +20,19 @@ import (
 // uređaja pod ručnom oznakom kvara akt ne nudi, nepotvrđenu ne uzima sam, a
 // ručno očitanje operatera uvijek vrijedi. Letva i brojevi su izmišljeni.
 
-// lazanKvar je prepoznavanje kvara za test: kvar koji traje od od, ili
-// greška.
+// lazanKvar je prepoznavanje kvara za test: kvar koji je prepoznao
+// program od od do sat poslije sada, ili greška. Kao u programu, kvar
+// počinje i završava punim satom.
 type lazanKvar struct {
 	od  time.Time
 	err error
 }
 
-func (l lazanKvar) Stanje(context.Context, string) (*plato.Kvar, error) {
-	if l.err != nil {
+func (l lazanKvar) KvaroviRazdoblja(context.Context, string, time.Time, time.Time) ([]plato.Kvar, error) {
+	if l.err != nil || l.od.IsZero() {
 		return nil, l.err
 	}
-	if l.od.IsZero() {
-		return nil, nil
-	}
-	return &plato.Kvar{Od: l.od, Do: time.Now()}, nil
+	return []plato.Kvar{{Od: l.od.Truncate(time.Hour), Do: time.Now().Add(time.Hour).Truncate(time.Hour)}}, nil
 }
 
 func (lazanKvar) Izuzeta(context.Context, string) bool { return false }
@@ -73,10 +71,10 @@ func TestAktNeUzimaSamNepotvrdenoOcitanje(t *testing.T) {
 	o.akti.SetProvjeraKvara(service.NovaProvjeraKvara(lazanKvar{od: sad.Add(-time.Hour)}, nil, nil))
 
 	izbor, err := o.akti.IzborOcitanja(ctx, o.letva, 0)
-	if err != nil || len(izbor) != 3 || izbor[0].ID != kvarni || izbor[0].Stanje.Dodatak() != "nije potvrđeno" || izbor[1].Stanje.Dodatak() != "" {
+	if err != nil || len(izbor.Ocitanja) != 3 || izbor.Ocitanja[0].ID != kvarni || izbor.Ocitanja[0].Stanje.Dodatak() != "nije potvrđeno" || izbor.Ocitanja[1].Stanje.Dodatak() != "" {
 		t.Fatalf("izbor u B: %+v, %v", izbor, err)
 	}
-	if service.ZadanoOcitanje(izbor) != -1 {
+	if izbor.Zadano != -1 || izbor.BezZadanog.Slucaj != service.KvarNepotvrden {
 		t.Error("nepotvrđeno zadnje ne smije biti unaprijed odabrano")
 	}
 	a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, o.zahtjev(""))
@@ -91,7 +89,7 @@ func TestAktNeUzimaSamNepotvrdenoOcitanje(t *testing.T) {
 		a.VodostajNapomena != "Vodostaj u aktu nije potvrđen: mjerni uređaj je vjerojatno u kvaru." {
 		t.Fatalf("izričito izabrano nepotvrđeno: %v %v %q", err, a.VodostajCm, a.VodostajNapomena)
 	}
-	a, err = o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, o.zahtjev(izbor[1].ID.String()))
+	a, err = o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, o.zahtjev(izbor.Ocitanja[1].ID.String()))
 	if err != nil || a.VodostajCm == nil || *a.VodostajCm != 320 || a.VodostajNapomena != "" {
 		t.Fatalf("ručno očitanje usred kvara: %v %v %q", err, a.VodostajCm, a.VodostajNapomena)
 	}
@@ -105,7 +103,7 @@ func TestAktNeUzimaSamNepotvrdenoOcitanje(t *testing.T) {
 	// ručno očitanje je novije od kvarnog: ono je zadano, kao i prije
 	rucno := o.uredjaj(t, 400, sad.Add(-5*time.Minute), models.ReadingSourceManual)
 	izbor, _ = o.akti.IzborOcitanja(ctx, o.letva, 0)
-	if service.ZadanoOcitanje(izbor) != 0 || izbor[0].ID != rucno {
+	if izbor.Zadano != 0 || izbor.Ocitanja[0].ID != rucno {
 		t.Fatalf("zadnje ručno nije zadano: %+v", izbor)
 	}
 	if a, err = o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, o.zahtjev("")); err != nil || a.VodostajCm == nil || *a.VodostajCm != 400 {
@@ -139,14 +137,22 @@ func TestAktNeNudiOcitanjaPodOznakomKvara(t *testing.T) {
 	kvarni := o.uredjaj(t, 390, sad.Add(-30*time.Minute), models.ReadingSourceAutomatic)
 	o.akti.SetProvjeraKvara(service.NovaProvjeraKvara(nil, oznakeOd(sad.Add(-time.Hour)), nil))
 	izbor, err := o.akti.IzborOcitanja(ctx, o.letva, 0)
-	if err != nil || len(izbor) != 2 || service.ZadanoOcitanje(izbor) != 0 || *izbor[0].LevelCm != 320 {
+	if err != nil || len(izbor.Ocitanja) != 2 || *izbor.Ocitanja[0].LevelCm != 320 {
 		t.Fatalf("izbor u A: %+v, %v", izbor, err)
 	}
-	if a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, o.zahtjev("")); err != nil || *a.VodostajCm != 320 || a.VodostajNapomena != "" {
-		t.Fatalf("A uzima zadnje dobro: %v %+v", err, a)
+	// zadnje dobro očitanje zadano je samo kad je od dana akta (test u
+	// prva dva sata dana ima očitanje od jučer)
+	danas := izbor.Ocitanja[0].MeasuredAt.In(models.Zagreb).Format("2006-01-02") == sad.In(models.Zagreb).Format("2006-01-02")
+	switch {
+	case danas && izbor.Zadano != 0, !danas && (izbor.Zadano != -1 || izbor.BezZadanog.Slucaj != service.KvarOznacen):
+		t.Fatalf("zadano u A: %+v", izbor)
 	}
-	if _, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, o.zahtjev(kvarni.String())); err == nil {
-		t.Error("vrijednost uređaja pod oznakom kvara dala se izabrati")
+	if a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, o.zahtjev("")); err != nil || danas != (a.VodostajCm != nil) || a.VodostajNapomena != "" {
+		t.Fatalf("A uzima zadnje dobro od danas: %v %+v", err, a)
+	}
+	if _, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, o.zahtjev(kvarni.String())); err == nil ||
+		!strings.Contains(err.Error(), "mjerni uređaj je u međuvremenu označen kao pokvaren") {
+		t.Errorf("vrijednost uređaja pod oznakom kvara: %v", err)
 	}
 }
 
@@ -180,5 +186,70 @@ func TestAktRucniVodostajBezPopisaOcitanja(t *testing.T) {
 	}
 	if _, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, o.zahtjev("")); err == nil {
 		t.Error("bez rukom upisanog broja greška popisa očitanja i dalje se javlja")
+	}
+}
+
+// Napomena uz vodostaj ostaje uz nacrt kroz spremanje, čitanje i izmjenu
+// teksta, u B i u C. Uz dojavljeni vodostaj je nema.
+func TestNapomenaVodostajaOstajeUzNacrt(t *testing.T) {
+	ctx := context.Background()
+	for _, s := range []struct {
+		ime      string
+		kvar     lazanKvar
+		napomena string
+	}{
+		{"B", lazanKvar{od: time.Now().Add(-time.Hour)}, "Vodostaj u aktu nije potvrđen: mjerni uređaj je vjerojatno u kvaru."},
+		{"C", lazanKvar{err: errors.New("arhiva se ne da pročitati")}, "Kvar mjernog uređaja nije provjeren."},
+	} {
+		o := novaOkolinaAkta(t)
+		kvarni := o.uredjaj(t, 390, time.Now().Add(-30*time.Minute), models.ReadingSourceAutomatic)
+		o.akti.SetProvjeraKvara(service.NovaProvjeraKvara(s.kvar, nil, nil))
+		a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, o.zahtjev(kvarni.String()))
+		if err != nil || a.VodostajNapomena != s.napomena {
+			t.Fatalf("%s: priprema %v %q", s.ime, err, a.VodostajNapomena)
+		}
+		if err := o.akti.Spremi(ctx, o.dezOvl, a); err != nil {
+			t.Fatalf("%s: spremanje %v", s.ime, err)
+		}
+		if g, err := o.akti.Get(ctx, a.ID); err != nil || g.VodostajNapomena != s.napomena {
+			t.Errorf("%s: nakon spremanja %v %+v", s.ime, err, g)
+		}
+		if _, err := o.akti.UrediTekst(ctx, o.dezOvl, o.dezurni, a.ID, a.Uvod+" Dopuna.", a.IzvanSnage, a.Zavrsno, a.Napomena); err != nil {
+			t.Fatalf("%s: izmjena teksta %v", s.ime, err)
+		}
+		if g, err := o.akti.Get(ctx, a.ID); err != nil || g.VodostajNapomena != s.napomena {
+			t.Errorf("%s: nakon izmjene teksta %v %+v", s.ime, err, g)
+		}
+		cm := 395
+		z := o.zahtjev("")
+		z.RucniCm, z.RucnoKad = &cm, time.Now().Add(-10*time.Minute)
+		if a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, z); err != nil || a.VodostajNapomena != "" {
+			t.Errorf("%s: dojavljeni vodostaj %v %q", s.ime, err, a.VodostajNapomena)
+		}
+	}
+}
+
+// Tendencija akta ne računa s vrijednostima uređaja koji je vjerojatno u
+// kvaru: zaglavljeni uređaj pokazuje 390, a zadnje dobro očitanje je 320.
+// I uz dojavljeni vodostaj i uz izabrano ručno očitanje poslije kvara
+// tendencija je prema 320, pa je porast, a ne opadanje.
+func TestTendencijaAktaBezVrijednostiUredjajaUKvaru(t *testing.T) {
+	ctx := context.Background()
+	sad := time.Now()
+	o := novaOkolinaAkta(t)
+	o.uredjaj(t, 390, sad.Add(-50*time.Minute), models.ReadingSourceAutomatic)
+	o.uredjaj(t, 390, sad.Add(-40*time.Minute), models.ReadingSourceAutomatic)
+	rucno := o.uredjaj(t, 330, sad.Add(-20*time.Minute), models.ReadingSourceManual)
+	o.akti.SetProvjeraKvara(service.NovaProvjeraKvara(lazanKvar{od: sad.Add(-time.Hour)}, nil, nil))
+
+	a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, o.zahtjev(rucno.String()))
+	if err != nil || *a.VodostajCm != 330 || a.Tendencija != models.TendencijaPorast {
+		t.Errorf("ručno očitanje poslije kvara: %v %+v", err, a)
+	}
+	cm := 335
+	z := o.zahtjev("")
+	z.RucniCm, z.RucnoKad = &cm, sad.Add(-30*time.Minute)
+	if a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, z); err != nil || a.Tendencija != models.TendencijaPorast {
+		t.Errorf("dojavljeni vodostaj: %v %+v", err, a)
 	}
 }
