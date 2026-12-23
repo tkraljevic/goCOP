@@ -855,21 +855,24 @@ func TestKrajnostiKadSitoIzbaciSveKandidate(t *testing.T) {
 	}
 	o.upisi(t, models.Reading{StationID: id, MeasuredAt: pocetak.AddDate(0, 0, 10), LevelCm: cmP(40), Source: models.ReadingSourceImport})
 	// bez sita su krajnosti prvi kandidati
-	if k, n, _, najmanje, _ := o.rs.KrajnostiBezKvara(ctx, id); len(k) != 2 || k[0].LevelCm != 900 || n != 0 || najmanje {
-		t.Errorf("bez sita: %+v, izostavljeno %d, najmanje %v", k, n, najmanje)
+	if k, n, _, najmanje, err := o.rs.KrajnostiBezKvara(ctx, id); err != nil || len(k) != 2 || k[0].LevelCm != 900 || n != 0 || najmanje {
+		t.Errorf("bez sita: %+v, izostavljeno %d, najmanje %v, %v", k, n, najmanje, err)
 	}
 	var bezUsluge *ReadingService
-	if k, n, _, najmanje, _ := bezUsluge.KrajnostiBezKvara(ctx, id); k != nil || n != 0 || najmanje {
-		t.Errorf("bez usluge: %+v %d %v", k, n, najmanje)
+	if k, n, _, najmanje, err := bezUsluge.KrajnostiBezKvara(ctx, id); err != nil || k != nil || n != 0 || najmanje {
+		t.Errorf("bez usluge: %+v %d %v %v", k, n, najmanje, err)
 	}
 	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) (bool, error) {
 		return func(kad time.Time) (bool, error) { return kvar[kad.UTC()], nil }
 	})
 	// letva koje nema u registru nema ni krajnosti
-	if k, n, _, _, _ := o.rs.KrajnostiBezKvara(ctx, "nepostojeca"); k != nil || n != 0 {
-		t.Errorf("nepostojeća letva: %+v %d", k, n)
+	if k, n, _, _, err := o.rs.KrajnostiBezKvara(ctx, "nepostojeca"); err != nil || k != nil || n != 0 {
+		t.Errorf("nepostojeća letva: %+v %d %v", k, n, err)
 	}
-	k, n, _, najmanje, _ := o.rs.KrajnostiBezKvara(ctx, id)
+	k, n, _, najmanje, err := o.rs.KrajnostiBezKvara(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(k) != 1 || k[0].Kind != models.ExtremeMin || k[0].LevelCm != 40 {
 		t.Errorf("krajnosti: %+v", k)
 	}
@@ -896,7 +899,10 @@ func TestKrajnostiBrojeCekanjeRucnog(t *testing.T) {
 	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) (bool, error) {
 		return func(kad time.Time) (bool, error) { return izbaceno[kad.UTC()], nil }
 	})
-	k, kvar, cekaju, _, _ := o.rs.KrajnostiBezKvara(ctx, id)
+	k, kvar, cekaju, _, err := o.rs.KrajnostiBezKvara(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(k) != 2 || k[0].LevelCm != 432 || kvar != 1 || cekaju != 2 {
 		t.Errorf("krajnosti %+v, kvar %d, čekaju %d", k, kvar, cekaju)
 	}
