@@ -685,18 +685,41 @@ func TestPraznaTablicaIPopis(t *testing.T) {
 	}
 }
 
-// Kad šute i stranice postaja i popis, krug čeka dvije letve i popis jednom.
-func TestPopisKojiSutiCekaSeJednom(t *testing.T) {
+// Kad popis na početku kruga ne odgovori, traži se još jednom čim ga prva
+// letva zatreba, pa letve svejedno dobiju vodostaj.
+func TestPopisSePonoviKadZatreba(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pocetak := time.Now()
+		m := &mreza{stranica: samoPopis(0), traje: func(r *http.Request) time.Duration {
+			if r.URL.Path == putPostaje || time.Since(pocetak) < 20*time.Second {
+				return time.Hour
+			}
+			return time.Second
+		}}
+		letve := letveHV(3)
+		uv, sp, _ := uvoznikNaMrezi(m, letve)
+		if n := uv.PreuzmiSve(context.Background()); n != len(letve) || len(sp.preuzimanja) != len(letve) {
+			t.Errorf("upisano %d, zabilježeno %d preuzimanja, želim po %d", n, len(sp.preuzimanja), len(letve))
+		}
+		if m.upita[putPopisa] != 2 {
+			t.Errorf("popis tražen %d puta, želim 2", m.upita[putPopisa])
+		}
+	})
+}
+
+// Kad šute i stranice postaja i popis, krug čeka dvije letve i popis dvaput:
+// na početku i kad ga prva letva zatreba.
+func TestPopisKojiSutiCekaSeDvaput(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := &mreza{suti: map[string]time.Duration{hostHV: 20 * time.Second}}
 		letve := letveHV(6)
 		uv, _, dnevnik := uvoznikNaMrezi(m, letve)
 		pocetak := time.Now()
 		uv.PreuzmiSve(context.Background())
-		if d := time.Since(pocetak); d != 88*time.Second {
-			t.Errorf("krug je trajao %s, želim 88 s", d)
+		if d := time.Since(pocetak); d != 96*time.Second {
+			t.Errorf("krug je trajao %s, želim 96 s", d)
 		}
-		if m.upita[putPopisa] != 1 || m.upita[putPostaje] != 2*SporIzvorNakon {
+		if m.upita[putPopisa] != 2 || m.upita[putPostaje] != 2*SporIzvorNakon {
 			t.Errorf("upita %v", m.upita)
 		}
 		for i := range letve {
@@ -704,8 +727,8 @@ func TestPopisKojiSutiCekaSeJednom(t *testing.T) {
 				t.Errorf("letva %d bez greške", i+1)
 			}
 		}
-		if n := strings.Count(strings.Join(*dnevnik, "\n"), "popis postaja Hrvatskih voda:"); n != 1 {
-			t.Errorf("popis je u dnevniku %d puta, želim jednom", n)
+		if n := strings.Count(strings.Join(*dnevnik, "\n"), "popis postaja Hrvatskih voda:"); n != 2 {
+			t.Errorf("popis je u dnevniku %d puta, želim dvaput", n)
 		}
 	})
 }

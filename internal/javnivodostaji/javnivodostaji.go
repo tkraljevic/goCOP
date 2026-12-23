@@ -129,13 +129,18 @@ type krugLetvi struct {
 }
 
 // popisKruga je popis postaja Hrvatskih voda kakav vrijedi za očitanja jednog
-// kruga. Čita se jednom, i kad čitanje ne uspije, da krug ne čeka popis
+// kruga. Čita se jednom; kad čitanje na početku kruga ne uspije, pokuša se još
+// jednom kad ga prva letva zatreba. Više od toga ne, da krug ne čeka popis
 // iznova za svaku letvu.
 type popisKruga struct {
 	procitan bool
+	pokusaja int
 	kad      time.Time // kad je zatražen; vodostaj za kasniji sat još nije konačan
 	postaje  []Postaja
 }
+
+// pokusajaPopisa je koliko se najviše puta u krugu traži popis
+const pokusajaPopisa = 2
 
 // procitajPopis čita popis na početku kruga koji ima letvu s njega. Krug zna
 // trajati minutama, a popis oko :49 nosi već idući puni sat: pročitan tek
@@ -156,11 +161,13 @@ const popisVrijedi = 2 * time.Hour
 // rokPopisa je koliko se čeka popis postaja
 const rokPopisa = 8 * time.Second
 
-// postajeKruga čita popis pri prvom pozivu u krugu
+// postajeKruga čita popis pri prvom pozivu u krugu, i pri drugom ako prvi put
+// nije uspjelo
 func (u *Uvoznik) postajeKruga(ctx context.Context, popis *popisKruga) []Postaja {
-	if popis.procitan {
+	if popis.procitan || popis.pokusaja >= pokusajaPopisa {
 		return popis.postaje
 	}
+	popis.pokusaja++
 	ctx, otkazi := context.WithTimeout(ctx, rokPopisa)
 	defer otkazi()
 	popis.kad = time.Now()
@@ -168,7 +175,7 @@ func (u *Uvoznik) postajeKruga(ctx context.Context, popis *popisKruga) []Postaja
 	if err != nil {
 		u.Zapisnik("javni vodostaji: popis postaja Hrvatskih voda: %v", err)
 	}
-	popis.procitan, popis.postaje = true, postaje
+	popis.procitan, popis.postaje = err == nil, postaje
 	return postaje
 }
 
