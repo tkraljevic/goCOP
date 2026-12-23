@@ -148,18 +148,23 @@ type mjesto struct {
 type razinaCilja struct {
 	brojevi []string
 	naziv   string
+	// oznacene: traže se samo točke s oznakom („2.”, „b)”), ne podstavci,
+	// koji u tekstu u radu imaju samo redni broj
+	oznacene bool
 }
 
 // razineCilja su stavak, točka i podtočka cilja. Podstavak stavka bez
 // točke („stavku 2. podstavku 1.”) čitač upisuje kao podtočku, a u tekstu
-// je na razini točke, pa se tamo i traži.
+// je na razini točke, pa se tamo i traži. Točka se traži samo među točkama
+// s oznakom: uputa „točka 2. briše se” ne smije obrisati drugi podstavak
+// kad točke stoje pod podstavkom.
 func razineCilja(c models.CiljUpute) []razinaCilja {
-	tocke := razinaCilja{popisBrojeva(c.Tocka), "točke"}
-	podtocke := razinaCilja{popisBrojeva(c.Podtocka), "podtočke"}
+	tocke := razinaCilja{popisBrojeva(c.Tocka), "točke", true}
+	podtocke := razinaCilja{popisBrojeva(c.Podtocka), "podtočke", false}
 	if len(tocke.brojevi) == 0 {
 		tocke, podtocke = podtocke, tocke
 	}
-	return []razinaCilja{{c.Stavci, "stavka"}, tocke, podtocke}
+	return []razinaCilja{{c.Stavci, "stavka", false}, tocke, podtocke}
 }
 
 // popisBrojeva rastavlja „95, 99” u brojeve.
@@ -182,7 +187,7 @@ func (r *radniDio) mjesta(c models.CiljUpute) ([]mjesto, string) {
 			continue
 		}
 		var nema string
-		if nadjena, nema = nadji(popisi, raz.brojevi); nema != "" {
+		if nadjena, nema = nadji(popisi, raz.brojevi, raz.oznacene); nema != "" {
 			return nil, "U tekstu nema " + raz.naziv + " " + nema + "."
 		}
 		popisi = djecaMjesta(nadjena)
@@ -191,11 +196,12 @@ func (r *radniDio) mjesta(c models.CiljUpute) ([]mjesto, string) {
 }
 
 // nadji traži čvorove sa starim brojevima u popisima. Čvor koji je izmjena
-// dodala se ne pogađa. Vraća i prvi broj koji nije našao.
-func nadji(popisi []*[]*cvor, brojevi []string) ([]mjesto, string) {
+// dodala se ne pogađa, a uz oznacene ni podstavak. Vraća i prvi broj koji
+// nije našao.
+func nadji(popisi []*[]*cvor, brojevi []string, oznacene bool) ([]mjesto, string) {
 	var out []mjesto
 	for _, b := range brojevi {
-		m, ok := nadjiJedan(popisi, b)
+		m, ok := nadjiJedan(popisi, b, oznacene)
 		if !ok {
 			return nil, b
 		}
@@ -204,9 +210,12 @@ func nadji(popisi []*[]*cvor, brojevi []string) ([]mjesto, string) {
 	return out, ""
 }
 
-func nadjiJedan(popisi []*[]*cvor, broj string) (mjesto, bool) {
+func nadjiJedan(popisi []*[]*cvor, broj string, oznacene bool) (mjesto, bool) {
 	for _, p := range popisi {
 		for _, c := range *p {
+			if oznacene && c.vrsta == models.TockaPodstavak {
+				continue
+			}
 			if (!c.novi || c.umjesto) && c.staro == broj {
 				return mjesto{popis: p, c: c}, true
 			}
