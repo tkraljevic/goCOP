@@ -58,11 +58,8 @@ func (u *upisaniBrojevi) uRetkeInventure(stavke []models.PopisnaStavka) {
 	}
 }
 
-// oznake uz retke vraćenog obrasca inventure
-const (
-	oznakaDodano  = "redak je dodan, prebroji ga"
-	oznakaZajedno = "prije brojano zajedno s napunjenim, upiši samo prazno"
-)
+// oznakaDodano stoji uz redak inventure kojeg prije nije bilo
+const oznakaDodano = "redak je dodan, prebroji ga"
 
 // dopuniRetke u vraćenom obrascu inventure nalazi retke kojih u poslanom nije
 // bilo, a po knjizi na dan inventure imaju robu, npr. zato što je neispravna
@@ -71,7 +68,7 @@ const (
 // retke (ključ "vrsta:oblik") i rečenicu za poruku, praznu kad ničega nema.
 func (u *upisaniBrojevi) dopuniRetke(stavke []models.PopisnaStavka, stanje []models.StanjeVrste) (oznake map[string]string, recenica string) {
 	var imena []string
-	oznake = map[string]string{}
+	oznake, zajedno := map[string]string{}, map[string]float64{}
 	vode, knjizno := vodeSeUStavkama(stavke), knjiznoPoPoljima(stanje)
 	for i := range stavke {
 		st := &stavke[i]
@@ -84,15 +81,35 @@ func (u *upisaniBrojevi) dopuniRetke(stavke []models.PopisnaStavka, stanje []mod
 		if k > 0 {
 			u.Upisano["u:"+kljuc] = kolicinaPlain(k)
 		}
-		if st.Oblik == models.OblikPunjeno && u.r.Form.Has("u:"+st.VrstaID+":") {
-			oznake[st.VrstaID+":"+models.OblikPrazno] = oznakaZajedno
+		if u.r.Form.Has("u:" + st.VrstaID + ":") {
+			zajedno[st.VrstaID] += max(k, 0)
 		}
 		imena = append(imena, redakVrste(models.VrstaSredstva{Naziv: st.VrstaNaziv}, st.Oblik))
+	}
+	for vrsta, dodano := range zajedno {
+		if dodano > 0 {
+			oznake[vrsta+":"+models.OblikPrazno] = u.odbijDodano("u:"+vrsta+":"+models.OblikPrazno, dodano)
+		}
 	}
 	if len(imena) == 0 {
 		return oznake, ""
 	}
 	return oznake, " U obrazac je u međuvremenu dodano, s količinom po knjizi: " + strings.Join(imena, ", ") + ". Prebroji i to."
+}
+
+// odbijDodano od količine prebrojane dok se vrsta vodila zajedno odbija ono što
+// je upisano u dodane retke, jer bi se inače ista roba brojala dvaput. Vraća
+// oznaku uz redak za prazno. Broj koji nije ispravan ostaje kako je upisan.
+func (u *upisaniBrojevi) odbijDodano(polje string, dodano float64) string {
+	if u.Neispravno[polje] {
+		return "prije brojano zajedno s dodanim recima, upiši samo prazno"
+	}
+	zajedno, _ := parseBroj(u.Upisano[polje]) // prazno polje je nula
+	u.Upisano[polje] = kolicinaHR(max(zajedno-dodano, 0))
+	if dodano > zajedno+1e-9 {
+		return "prije prebrojano zajedno " + kolicinaHR(zajedno) + ", a u dodanim recima po knjizi ima " + kolicinaHR(dodano) + "; provjeri oba broja"
+	}
+	return "prije prebrojano zajedno " + kolicinaHR(zajedno) + ", odbijeno " + kolicinaHR(dodano) + " iz dodanih redaka; provjeri"
 }
 
 // knjiznoPoPoljima je stanje po knjizi s ključem polja obrasca, "vrsta:oblik"

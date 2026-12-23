@@ -120,7 +120,26 @@ func TestDopuniRetkeVracenogObrasca(t *testing.T) {
 		{"vrste nije bilo", polja{}, stavkeVrste("v", models.OblikOsnovni), map[string]float64{models.OblikOsnovni: 7},
 			polja{"u:v:": "7"}, polja{"v:": oznakaDodano}, map[string]float64{models.OblikOsnovni: 7}, "Probne vreće."},
 		{"brojano zajedno, a ima napunjenih", polja{"u:v:": "12"}, stavkeVrste("v", prazno, napunjeno), map[string]float64{prazno: 7, napunjeno: 5},
-			polja{"u:v:PRAZNO": "12", "u:v:PUNJENO": "5"}, polja{"v:PRAZNO": oznakaZajedno, "v:PUNJENO": oznakaDodano}, map[string]float64{napunjeno: 5}, "Probne vreće (napunjeno)."},
+			polja{"u:v:PRAZNO": "7", "u:v:PUNJENO": "5"}, polja{"v:PRAZNO": "prije prebrojano zajedno 12, odbijeno 5 iz dodanih redaka; provjeri", "v:PUNJENO": oznakaDodano},
+			map[string]float64{napunjeno: 5}, "Probne vreće (napunjeno)."},
+		{"brojano zajedno, sve je napunjeno", polja{"u:v:": "5"}, stavkeVrste("v", prazno, napunjeno), map[string]float64{napunjeno: 5},
+			polja{"u:v:PRAZNO": "0", "u:v:PUNJENO": "5"}, polja{"v:PRAZNO": "prije prebrojano zajedno 5, odbijeno 5 iz dodanih redaka; provjeri", "v:PUNJENO": oznakaDodano},
+			map[string]float64{napunjeno: 5}, "Probne vreće (napunjeno)."},
+		{"brojano zajedno manje nego što je napunjenih", polja{"u:v:": "3"}, stavkeVrste("v", prazno, napunjeno), map[string]float64{prazno: 7, napunjeno: 5.5},
+			polja{"u:v:PRAZNO": "0", "u:v:PUNJENO": "5,5"}, polja{"v:PRAZNO": "prije prebrojano zajedno 3, a u dodanim recima po knjizi ima 5,5; provjeri oba broja", "v:PUNJENO": oznakaDodano},
+			map[string]float64{napunjeno: 5.5}, "Probne vreće (napunjeno)."},
+		{"brojano zajedno, polje prazno", polja{"u:v:": ""}, stavkeVrste("v", prazno, napunjeno), map[string]float64{napunjeno: 5},
+			polja{"u:v:": "", "u:v:PRAZNO": "0", "u:v:PUNJENO": "5"}, polja{"v:PRAZNO": "prije prebrojano zajedno 0, a u dodanim recima po knjizi ima 5; provjeri oba broja", "v:PUNJENO": oznakaDodano},
+			map[string]float64{napunjeno: 5}, "Probne vreće (napunjeno)."},
+		{"brojano zajedno, ima i neispravnih", polja{"u:v:": "12"}, stavkeVrste("v", prazno, napunjeno, neispravno), map[string]float64{prazno: 5, napunjeno: 4, neispravno: 3},
+			polja{"u:v:PRAZNO": "5", "u:v:PUNJENO": "4", "u:v:NEISPRAVNO": "3"},
+			polja{"v:PRAZNO": "prije prebrojano zajedno 12, odbijeno 7 iz dodanih redaka; provjeri", "v:PUNJENO": oznakaDodano, "v:NEISPRAVNO": oznakaDodano},
+			map[string]float64{napunjeno: 4, neispravno: 3}, "Probne vreće (napunjeno), Probne vreće (neispravno)."},
+		{"brojano zajedno, napunjenih manje od nule, a neispravnih ima", polja{"u:v:": "12"}, stavkeVrste("v", prazno, napunjeno, neispravno), map[string]float64{prazno: 13, napunjeno: -4, neispravno: 3},
+			polja{"u:v:PRAZNO": "9", "u:v:NEISPRAVNO": "3"}, polja{"v:PRAZNO": "prije prebrojano zajedno 12, odbijeno 3 iz dodanih redaka; provjeri", "v:PUNJENO": oznakaDodano, "v:NEISPRAVNO": oznakaDodano},
+			map[string]float64{napunjeno: -4, neispravno: 3}, "Probne vreće (napunjeno), Probne vreće (neispravno)."},
+		{"brojano zajedno, napunjeno manje od nule", polja{"u:v:": "12"}, stavkeVrste("v", prazno, napunjeno), map[string]float64{prazno: 16, napunjeno: -4},
+			polja{"u:v:PRAZNO": "12"}, polja{"v:PUNJENO": oznakaDodano}, map[string]float64{napunjeno: -4}, "Probne vreće (napunjeno)."},
 		{"brojano zajedno, napunjenih nema", polja{"u:v:": "12"}, stavkeVrste("v", prazno, napunjeno), map[string]float64{prazno: 12, napunjeno: 0},
 			polja{"u:v:PRAZNO": "12"}, polja{}, nil, ""},
 		{"brojano odvojeno, sada zajedno", polja{"u:v:PRAZNO": "", "u:v:PUNJENO": ""}, stavkeVrste("v", models.OblikOsnovni), map[string]float64{models.OblikOsnovni: 9},
@@ -194,7 +213,7 @@ func TestVraceniObrazacInventureCuvaPristiglo(t *testing.T) {
 		stranica := o.zovi(t, upravaSredstava(), http.MethodPost, put, obrazac).Body.String()
 		for _, d := range []string{
 			`Vreće 50x80 cm<span class="reg-card-sub">neispravno</span><span class="reg-card-sub">` + oznakaDodano + `</span>`,
-			`Lopata<span class="reg-card-sub">prazno</span><span class="reg-card-sub">` + oznakaZajedno + `</span>`,
+			`Lopata<span class="reg-card-sub">prazno</span><span class="reg-card-sub">prije prebrojano zajedno 12, odbijeno 5 iz dodanih redaka; provjeri</span>`,
 			`Lopata<span class="reg-card-sub">napunjeno</span><span class="reg-card-sub">` + oznakaDodano + `</span>`,
 			"U obrazac je u međuvremenu dodano, s količinom po knjizi: Lopata (napunjeno), Vreće 50x80 cm (neispravno). Prebroji i to.",
 			`name="k:lopata:PUNJENO" value="5"`,
@@ -211,7 +230,6 @@ func TestVraceniObrazacInventureCuvaPristiglo(t *testing.T) {
 			vraceno.Set(m[1], m[2])
 		}
 		vraceno.Set("u:vrece-50x80:PRAZNO", "100")
-		vraceno.Set("u:lopata:PRAZNO", "7") // kako kaže oznaka uz redak
 		if _, g := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, put, vraceno), "error"); g != "" {
 			t.Fatal(g)
 		}
@@ -264,6 +282,15 @@ func TestInventuraNeDiraVrstuKojeNijeBiloUObrascu(t *testing.T) {
 	}
 	if lopate, vrece := o.zaliha(t, "lopata"), o.zaliha(t, "vrece-50x80"); lopate[models.OblikOsnovni] != 11 || vrece[models.OblikPrazno] != 0 {
 		t.Errorf("prebrojano 11 lopata i nijedna vreća, poslije inventure %v i %v", lopate, vrece)
+	}
+}
+
+// Krivo upisan broj prebrojan zajedno ne može se umanjiti, pa ostaje kako je
+// upisan, a oznaka kaže da se upiše samo prazno
+func TestOdbijDodanoKriviBroj(t *testing.T) {
+	u := &upisaniBrojevi{Upisano: map[string]string{"u:v:PRAZNO": "1o"}, Neispravno: map[string]bool{"u:v:PRAZNO": true}}
+	if oznaka := u.odbijDodano("u:v:PRAZNO", 5); oznaka != "prije brojano zajedno s dodanim recima, upiši samo prazno" || u.Upisano["u:v:PRAZNO"] != "1o" {
+		t.Errorf("%q, polje %q", oznaka, u.Upisano["u:v:PRAZNO"])
 	}
 }
 
