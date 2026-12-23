@@ -65,6 +65,20 @@ func (p *postavaStadija) oznaci(t *testing.T) {
 	}
 }
 
+// cekanjeZadano: vrijednosti uređaja čekaju ručno očitanje od od.
+type cekanjeZadano struct{ od time.Time }
+
+func (c cekanjeZadano) CekanjeRucnog(context.Context, string, time.Time) (models.CekanjeRucnog, error) {
+	return models.CekanjeRucnog{Od: c.od}, nil
+}
+
+// cekaRucno: vrijednosti uređaja Primjerske Luke čekaju ručno očitanje od
+// prije 2 h.
+func (p *postavaStadija) cekaRucno(kv *kvaroviZadani) {
+	p.prov = service.NovaProvjeraKvara(kv, p.oznake.ZaLetvu, cekanjeZadano{od: p.sat.Add(-2 * time.Hour)}).UzPopise(p.oznake.PoLetvama, p.ocitanja)
+	p.h.SetProvjeraKvara(func() *service.ProvjeraKvara { return p.prov })
+}
+
 // rucno upisuje ručno očitanje od prije pola sata (405 cm), usred kvara.
 func (p *postavaStadija) rucno(t *testing.T) {
 	t.Helper()
@@ -85,8 +99,10 @@ type prikazStadija struct {
 	popis              string // značka stadija u popisu
 	vrh, vrhKvara      string // značka i rečenica na vrhu stranice
 	uKvaru             int    // sivih značaka „u kvaru” u tablici
+	okvir              bool   // okvir prepoznatog kvara na vrhu stranice
 	izvjesce           [2]string
-	dokument           service.StanjeOcitanja
+	dokument           service.StanjeOcitanja // slučaj zadnjeg očitanja u dokumentima
+	trenutak           service.StanjeOcitanja // slučaj dokumenta sada, i bez očitanja
 }
 
 var (
@@ -130,6 +146,7 @@ func (p *postavaStadija) prikaz(t *testing.T) prikazStadija {
 		out.vrhKvara = z[1]
 	}
 	out.uKvaru = strings.Count(stranica, "data-u-kvaru")
+	out.okvir = strings.Contains(stranica, "data-kvar-mjerila")
 
 	r := httptest.NewRequest(http.MethodGet, "/readings/station/"+p.luka.ID.String(), nil)
 	r.SetPathValue("id", p.luka.ID.String())
@@ -148,7 +165,8 @@ func (p *postavaStadija) prikaz(t *testing.T) prikazStadija {
 	}
 	zadnje := data.Svi[0]
 	// dokumenti gledaju kvarove svog razdoblja, ovdje zadnja 24 sata
-	out.dokument = p.prov.Letve(ctx, p.luka, sad.Add(-24*time.Hour), sad).Za(zadnje)
+	k := p.prov.Letve(ctx, p.luka, sad.Add(-24*time.Hour), sad)
+	out.dokument, out.trenutak = k.Za(zadnje), k.UTrenutku(sad)
 	return out
 }
 
@@ -184,7 +202,66 @@ func TestStadijUzKvarIstiSvuda(t *testing.T) {
 		kv := &kvaroviZadani{}
 		p := novaPostavaStadija(t, kv)
 		kv.stanje = map[string]*plato.Kvar{p.luka.Code: {Vrsta: plato.Zaglavljen, Od: p.sat.Add(-2 * time.Hour), Do: p.sat, Cm: 412, Traje: true}}
-		provjeriDodatak(t, p.prikaz(t), "nije potvrđeno", "Mjerni uređaj je vjerojatno u kvaru.", service.KvarNepotvrden)
+		v := p.prikaz(t)
+		// isto piše u okviru prepoznatog kvara, pa rečenice ispod stadija nema
+		provjeriDodatak(t, v, "nije potvrđeno", "", service.KvarNepotvrden)
+		if !v.okvir {
+			t.Error("stranica letve nema okvir prepoznatog kvara")
+		}
+	})
+	t.Run("B: izuzeta letva čeka ručno očitanje", func(t *testing.T) {
+		kv := &kvaroviZadani{}
+		p := novaPostavaStadija(t, kv)
+		kv.izuzete = map[string]bool{p.luka.Code: true}
+		p.cekaRucno(kv)
+		v := p.prikaz(t)
+		// okvira prepoznatog kvara nema, pa rečenica ostaje
+		provjeriDodatak(t, v, "nije potvrđeno", "Mjerni uređaj čeka ručno očitanje.", service.KvarNepotvrden)
+		if v.okvir || v.dokument.Razlog != service.RazlogCekanjaRucnog || v.trenutak.Slucaj != service.KvarNepotvrden {
+			t.Errorf("okvir %v, dokumenti %+v, trenutak %+v", v.okvir, v.dokument, v.trenutak)
+		}
+	})
+	t.Run("B: ranije dobro očitanje se ne uzima", func(t *testing.T) {
+		kv := &kvaroviZadani{}
+		p := novaPostavaStadija(t, kv)
+		kv.stanje = map[string]*plato.Kvar{p.luka.Code: {Vrsta: plato.Zaglavljen, Od: p.sat.Add(-2 * time.Hour), Do: p.sat, Cm: 412, Traje: true}}
+		v := p.prikaz(t)
+		// stadij ostaje stadij zadnjeg očitanja, a ne onaj od 398 cm prije kvara
+		provjeriDodatak(t, v, "nije potvrđeno", "", service.KvarNepotvrden)
+		// ni akt ne uzima sam ranije očitanje
+		akt := service.NewAktService(repository.NewAktiRepository(p.baza, p.rec), p.stanice, nil, nil, p.ocitanja, nil, nil, "test")
+		akt.SetProvjeraKvara(p.prov)
+		izbor, err := akt.IzborOcitanja(context.Background(), p.luka, 0)
+		if err != nil || izbor.Zadano != -1 || izbor.BezZadanog.Slucaj != service.KvarNepotvrden {
+			t.Errorf("akt: zadano %d uz %+v, %v", izbor.Zadano, izbor.BezZadanog, err)
+		}
+	})
+	t.Run("0: kvar koji je prestao", func(t *testing.T) {
+		kv := &kvaroviZadani{}
+		p := novaPostavaStadija(t, kv)
+		kv.prestali = map[string][]plato.Kvar{p.luka.Code: {{Vrsta: plato.Zaglavljen, Od: p.sat.Add(-4 * time.Hour), Do: p.sat.Add(-2 * time.Hour), Cm: 398}}}
+		bezKvara(t, p.prikaz(t), "412 cm")
+	})
+	t.Run("0: označeni uređaj koji šuti", func(t *testing.T) {
+		p := novaPostavaStadija(t, &kvaroviZadani{})
+		k := &models.KvarUredjaja{Letva: p.luka.Code, Od: p.sat, Oznacio: "Ana Anić", Razlog: "uređaj ne šalje"}
+		if err := p.oznake.Oznaci(context.Background(), k, p.sad); err != nil {
+			t.Fatal(err)
+		}
+		v := p.prikaz(t)
+		// zadnje očitanje je prije oznake, pa je dobro; dokument sada zna
+		// da je uređaj u kvaru
+		bezKvara(t, v, "412 cm")
+		if v.trenutak.Slucaj != service.KvarOznacen {
+			t.Errorf("trenutak dokumenta: %+v", v.trenutak)
+		}
+	})
+	t.Run("0: ručno očitanje kad provjera ne radi", func(t *testing.T) {
+		kv := &kvaroviZadani{}
+		p := novaPostavaStadija(t, kv)
+		kv.greska = errors.New("baza je zaključana")
+		p.rucno(t)
+		bezKvara(t, p.prikaz(t), "405 cm")
 	})
 	t.Run("C: provjera ne radi, nije provjereno", func(t *testing.T) {
 		kv := &kvaroviZadani{}
@@ -210,6 +287,23 @@ func TestStadijUzKvarIstiSvuda(t *testing.T) {
 			t.Errorf("tablica %d, izvješće %q, dokumenti %+v", v.uKvaru, v.izvjesce, v.dokument)
 		}
 	})
+}
+
+// bezKvara: zadnje očitanje je dobro i svako mjesto pokazuje njegov stadij
+// (izvanredna obrana) bez dodatka i bez rečenice.
+func bezKvara(t *testing.T, v prikazStadija, vrijednost string) {
+	t.Helper()
+	for ime, r := range map[string]*RedakKartice{"naslovna": v.naslovna, "područje": v.podrucje} {
+		if r == nil || r.Oznaka == nil || r.Oznaka.Tekst != "Izvanredna obrana" || r.Vrijednost != vrijednost || strings.Contains(r.Sporedno, "kvar") {
+			t.Errorf("%s: %+v", ime, r)
+		}
+	}
+	if v.popis != "Izvanredna obrana" || v.vrh != "Izvanredna obrana" || v.vrhKvara != "" {
+		t.Errorf("popis %q, vrh %q, rečenica %q", v.popis, v.vrh, v.vrhKvara)
+	}
+	if v.izvjesce[1] != "" || v.dokument.Slucaj != service.BezKvara {
+		t.Errorf("izvješće %q, dokumenti %+v", v.izvjesce, v.dokument)
+	}
 }
 
 // provjeriDodatak: u B i C stadij ostaje stadij zadnjeg očitanja
@@ -319,14 +413,16 @@ func TestOznakaKvaraNaNaslovnojOdmah(t *testing.T) {
 }
 
 // Uvjet 5: rečenica o izuzetim letvama stoji jednom, ispod popisa, i samo
-// kad ih na popisu ima; uz njihov stadij nikad ne piše „nije provjereno”.
+// kad je na popisu izuzeta letva iznad praga; navodi samo takve. Uz njihov
+// stadij nikad ne piše „nije provjereno”.
 func TestRecenicaIzuzetihIspodPopisa(t *testing.T) {
 	kv := &kvaroviZadani{}
 	p := novaPostavaStadija(t, kv)
 	if popis := zoviKao(t, p.mux, "/readings"); strings.Contains(popis, "data-bez-provjere") {
 		t.Error("popis bez izuzetih letava ima rečenicu")
 	}
-	kv.izuzete = map[string]bool{"primjerska-luka": true}
+	// Donji i Srednji Brod nemaju pragove, pa ih rečenica ne navodi
+	kv.izuzete = map[string]bool{"primjerska-luka": true, "donji-brod": true, "srednji-brod": true}
 	kv.greska = errors.New("baza je zaključana")
 	popis := zoviKao(t, p.mux, "/readings")
 	want := "Kvar mjernog uređaja ne provjerava se za 1 letvu na ovom popisu (elektrane i akumulacije): Primjerska Luka."
@@ -339,6 +435,32 @@ func TestRecenicaIzuzetihIspodPopisa(t *testing.T) {
 	}
 	if r := recenicaIzuzetih(imena[:3]); !strings.Contains(r, "za 3 letve ") {
 		t.Errorf("tri izuzete: %q", r)
+	}
+}
+
+// Bez kvara i bez obrane popis letava ostaje znak po znak isti kao bez
+// provjere kvara: ni uz izuzete letve, ni na računalu bez provjere, ni kad
+// provjera ne radi. Donji i Srednji Brod nemaju pragove.
+func TestBezObraneIstiPopis(t *testing.T) {
+	for ime, kv := range map[string]*kvaroviZadani{
+		"izuzete letve":         {izuzete: map[string]bool{"donji-brod": true, "srednji-brod": true}},
+		"provjera ne radi":      {greska: errors.New("baza je zaključana")},
+		"računalo bez provjere": nil,
+	} {
+		var mjerila service.MjerilaKvara
+		if kv != nil {
+			mjerila = kv
+		} else {
+			kv = &kvaroviZadani{}
+		}
+		p := novaPostavaKvara(t, kv)
+		bez := zoviKao(t, p.mux, "/readings")
+		oznake := repository.NewKvarUredjajaRepository(p.baza, p.rec)
+		prov := service.NovaProvjeraKvara(mjerila, oznake.ZaLetvu, p.ocitanja).UzPopise(oznake.PoLetvama, p.ocitanja)
+		p.h.SetProvjeraKvara(func() *service.ProvjeraKvara { return prov })
+		if sa := zoviKao(t, p.mux, "/readings"); sa != bez {
+			t.Errorf("%s: popis bez obrane se promijenio uz provjeru kvara", ime)
+		}
 	}
 }
 

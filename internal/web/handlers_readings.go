@@ -719,6 +719,7 @@ func (h *ReadingsHandler) ShowHistory(w http.ResponseWriter, r *http.Request) {
 	data.BriseNaLetvi = h.briseNaLetvi(data.Permissions, station)
 	data.SmijeProglasiti = h.smijeProglasiti(r.Context(), data.Permissions, station)
 	h.upozorenjaMjerila(r.Context(), &data, station)
+	bezPonavljanjaOkvira(&data)
 	if station != nil {
 		data.LetvaStranica = "ocitanja"
 		// Razina akumulacije je kota nad morem, a elektrana istjecanje: najniži

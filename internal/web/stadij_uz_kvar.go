@@ -71,11 +71,12 @@ func znackaPopisa(g models.GaugeSummary, sad time.Time) *ZnackaStadija {
 	return &ZnackaStadija{Tekst: f.Label() + dodatakStadija(g.Kvar, sad), Razred: f.BadgeClass()}
 }
 
-// bezProvjereKvara je rečenica ispod popisa kad se za letve na njemu kvar
-// mjernog uređaja ne provjerava: na računalu bez provjere jedna rečenica, a
-// inače koliko je izuzetih letava (elektrane, akumulacije) i koje; prazno
-// kad takvih letava na popisu nema. Uz njihov stadij zato nikad ne piše
-// „nije provjereno”.
+// bezProvjereKvara je rečenica ispod popisa kad se za letve na njemu iznad
+// praga kvar mjernog uređaja ne provjerava: na računalu bez provjere jedna
+// rečenica, a inače koliko je takvih izuzetih letava (elektrane,
+// akumulacije) i koje. Bez letava iznad praga rečenice nema, pa je popis
+// bez obrane isti kao bez provjere kvara. Uz stadij izuzete letve zato
+// nikad ne piše „nije provjereno”.
 func (h *ReadingsHandler) bezProvjereKvara(ctx context.Context, letve []models.GaugeSummary) string {
 	p := h.provjeraKvara()
 	if p == nil {
@@ -83,7 +84,7 @@ func (h *ReadingsHandler) bezProvjereKvara(ctx context.Context, letve []models.G
 	}
 	var izuzete []string
 	for _, g := range letve {
-		if g.StructureID != "" || g.Sifra == "" {
+		if g.StructureID != "" || g.Sifra == "" || g.Latest == nil || !g.FazaUzKvar().InForce() {
 			continue
 		}
 		switch p.BezProvjere(ctx, g.Sifra) {

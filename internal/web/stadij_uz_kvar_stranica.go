@@ -71,6 +71,26 @@ func (h *ReadingsHandler) kvarNaStranici(ctx context.Context, data *ReadingHisto
 	data.Latest = &vrh
 }
 
+// bezPonavljanjaOkvira miče rečenicu ispod stadija u slučaju B kad isto već
+// piše u okviru prepoznatog kvara na vrhu stranice (KvarMjerila). Bez
+// okvira, npr. kad uređaj čeka ručno očitanje, rečenica ostaje.
+func bezPonavljanjaOkvira(data *ReadingHistoryData) {
+	if data.KvarMjerila == nil || data.Latest == nil {
+		return
+	}
+	s, ima := data.KvarOcitanja[data.Latest.ID]
+	if !ima || s.Slucaj != service.KvarNepotvrden {
+		return
+	}
+	naslov := service.RazlogVjerojatnogKvara
+	if data.KvarMjerila.NaDnu {
+		naslov = service.RazlogVodeIspodDosega
+	}
+	if s.Razlog == naslov {
+		data.VrhKvara = ""
+	}
+}
+
 // zadnjeDobroNaStranici je najnovije očitanje čiji vodostaj diže stadij, a
 // nije pod ručnom oznakom kvara, u zadnjih service.ProzorDobrog; nil kad ga
 // nema. Isto pravilo kao service.ProvjeraKvara.ZadnjeDobro za popise.
