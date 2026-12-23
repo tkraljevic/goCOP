@@ -127,3 +127,55 @@ func TestZidUzKvarMjernogUredjaja(t *testing.T) {
 		t.Errorf("A: na zidu ostaje samo ručno očitanje: %q", a)
 	}
 }
+
+// Zid čeka stanje uređaja najviše jedan zajednički rok za sve letve, a ne
+// po jedan za svaku: s pet letava iznad praga i uređajima koji ne
+// odgovaraju Događanja se slože u otprilike jednom roku i svaki redak ima
+// „nije provjereno”.
+func TestZidJedanRokZaSveLetve(t *testing.T) {
+	stari := RokUredjaja
+	RokUredjaja = 150 * time.Millisecond
+	t.Cleanup(func() { RokUredjaja = stari })
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "zid-rok.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "test")
+	stations := repository.NewStationRepository(baza, rec)
+	readings := repository.NewReadingRepository(baza, rec)
+	ctx := context.Background()
+	sat := time.Now().Truncate(time.Hour)
+	for i := range 5 {
+		st := &models.Station{ID: uuid.New(), Code: "ravnica-" + string(rune('a'+i)), Name: "Ravnica " + string(rune('A'+i))}
+		st.Prep, st.Regular, st.Emergency, st.State = pragCm(300), pragCm(500), pragCm(650), pragCm(800)
+		if err := stations.CreateStation(ctx, st); err != nil {
+			t.Fatal(err)
+		}
+		v := 520
+		if err := readings.Create(ctx, &models.Reading{ID: uuid.New(), StationID: st.ID.String(), MeasuredAt: sat.Add(-time.Hour),
+			LevelCm: &v, Source: models.ReadingSourceAutomatic}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oznake := repository.NewKvarUredjajaRepository(baza, rec)
+	zid := NewZidService(rec, nil, repository.NewSectionRepository(baza, rec), nil, repository.NewUserRepository(baza, rec), stations, nil)
+	zid.SetProvjeraKvara(NovaProvjeraKvara(sporaMjerila{cekaj: 5 * time.Second}, oznake.ZaLetvu, nil).UzPopise(oznake.PoLetvama, readings))
+	pocetak := time.Now()
+	dog, _, err := zid.Zadnji(ctx, &models.UserPermissions{IsGlobalAdmin: true}, FiltarZida{Modul: ModulOcitanja, Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(pocetak); d > 3*RokUredjaja {
+		t.Errorf("Događanja su čekala %v, a rok je %v", d, RokUredjaja)
+	}
+	n := 0
+	for _, d := range dog {
+		if strings.Contains(d.Tekst, "Redovna obrana · nije provjereno") {
+			n++
+		}
+	}
+	if n != 5 {
+		t.Errorf("%d od 5 redaka ima „nije provjereno”", n)
+	}
+}

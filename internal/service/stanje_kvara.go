@@ -111,7 +111,16 @@ type UredjajLetve struct {
 	kvarovi []prepoznatKvar
 	cekaOd  time.Time
 	greska  bool
+	// nijeStiglo: stanje nije stiglo u roku (greska je tada true)
+	nijeStiglo bool
 }
+
+// nestiglo je stanje uređaja koje nije stiglo u roku: slučaj C.
+var nestiglo = UredjajLetve{greska: true, nijeStiglo: true}
+
+// NijeStiglo javlja da stanje uređaja nije stiglo u roku, pa je letva
+// slučaj C samo zato; idući put može stići.
+func (u UredjajLetve) NijeStiglo() bool { return u.nijeStiglo }
 
 // KvarIz slaže stanje kvara letve iz ručnih oznaka i stanja uređaja;
 // greskaOznaka javlja da se ručne oznake nisu dale pročitati.

@@ -103,7 +103,7 @@ func (p *ProvjeraKvara) Uredjaji(ctx context.Context, sifre []string) map[string
 	for _, s := range sifre {
 		u, ima := gotovo[s]
 		if !ima {
-			u = UredjajLetve{greska: true}
+			u = nestiglo
 		}
 		out[s] = u
 	}
@@ -111,7 +111,7 @@ func (p *ProvjeraKvara) Uredjaji(ctx context.Context, sifre []string) map[string
 }
 
 // uRoku radi posao za svaku šifru, istodobnihUredjaja odjednom, i čeka
-// najviše RokUredjaja. Šifre čiji posao ne stigne nema u rezultatu, a posao
+// najviše RokUredjaja, a kad ctx ima raniji rok, do njega. Šifre čiji posao ne stigne nema u rezultatu, a posao
 // se nastavlja u pozadini (najviše rokPozadine), pa ga sljedeći prikaz nađe
 // u pamćenju prepoznavanja.
 func uRoku(ctx context.Context, sifre []string, posao func(context.Context, string) UredjajLetve) map[string]UredjajLetve {
@@ -294,7 +294,7 @@ func (p *ProvjeraKvara) uredjajiIRazdoblja(ctx context.Context, letve []models.G
 		if u, ima := gotovo[posao]; ima {
 			return u
 		}
-		return UredjajLetve{greska: true}
+		return nestiglo
 	}
 	if citajUredjaje {
 		uredjaji = map[string]UredjajLetve{}
