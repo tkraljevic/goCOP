@@ -63,6 +63,10 @@ func TestPotvrdenListNePrimaVrijemeIVodostaje(t *testing.T) {
 	if err != nil || poslije == nil || poslije.Temperature == nil || *poslije.Temperature != 2 || poslije.WaterLevels != sh.WaterLevels {
 		t.Errorf("potvrđen list se promijenio: %+v, %v", poslije, err)
 	}
+	nema := models.JournalSheet{ID: "nepostojeci", JournalID: j.ID, Date: list.Date}
+	if err := p.s.RefreshWeather(ctx, perms, p.oUB, &j, &nema); err == nil || err.Error() != "list nije pronađen" {
+		t.Errorf("vrijeme na listu kojeg nema: %v", err)
+	}
 	if poziva.Load() != 2 { // pri otvaranju lista i jednom gumbom
 		t.Errorf("prilike povučene %d puta, želim dvaput", poziva.Load())
 	}
