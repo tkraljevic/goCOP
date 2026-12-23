@@ -605,16 +605,23 @@ func (h *PrognozeHandler) zadnjaMjerenjaOdvojenih(ctx context.Context, opisane [
 			continue
 		}
 		opis, kasnije := h.zadnjeMjerenjeIKvar(ctx, st, izdano)
-		switch {
-		case opis != "" && kasnije && imaIzbacenih(u, st.Code):
-			opis += ". Kasnije vrijednosti mjernog uređaja nisu uzete, vidi napomene."
-		case opis != "" && kasnije:
-			opis += ". Kasnije vrijednosti mjernog uređaja nisu uzete."
-		case kasnije:
-			opis = "Mjerni uređaj je u kvaru, mjerenja nema."
-		}
-		opisane[i].ZadnjeMjerenje = opis
+		opisane[i].ZadnjeMjerenje = opisUzKvar(opis, kasnije, imaIzbacenih(u, st.Code))
 	}
+}
+
+// opisUzKvar dopuni opis zadnjeg mjerenja kad poslije njega ima vrijednosti
+// mjernog uređaja koje nisu uzete; uz napomenu izdanja o izbačenom očitanju
+// upućuje na napomene. Bez zadnjeg mjerenja kaže da je uređaj u kvaru.
+func opisUzKvar(opis string, kasnije, napomena bool) string {
+	switch {
+	case opis != "" && kasnije && napomena:
+		return opis + ". Kasnije vrijednosti mjernog uređaja nisu uzete, vidi napomene."
+	case opis != "" && kasnije:
+		return opis + ". Kasnije vrijednosti mjernog uređaja nisu uzete."
+	case kasnije:
+		return "Mjerni uređaj je u kvaru, mjerenja nema."
+	}
+	return opis
 }
 
 // imaIzbacenih javlja ima li izdanje napomenu da je račun letvi izbacio

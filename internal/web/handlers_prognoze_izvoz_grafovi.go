@@ -86,14 +86,7 @@ func (h *PrognozeHandler) nizoviGrafova(ctx context.Context, data PrognozePageDa
 		for sat, v := range mjereno {
 			g.izmjereno[sat+GrafUnatragSati] = v
 		}
-		rupe, rucni := map[int]bool{}, map[int]bool{}
-		for sat := range izbaceno {
-			rupe[sat+GrafUnatragSati] = true
-		}
-		for sat := range rucno {
-			rucni[sat+GrafUnatragSati] = true
-		}
-		premosti(g.izmjereno, GrafPopunaSati, rupe, rucni)
+		premosti(g.izmjereno, GrafPopunaSati, pomaknuti(izbaceno, GrafUnatragSati), pomaknuti(rucno, GrafUnatragSati))
 		niz := data.prikaz[x.Kod].Cm
 		for sat := 1; sat <= GrafNaprijedSati && sat < len(niz); sat++ {
 			v := niz[sat]
@@ -111,6 +104,16 @@ func (h *PrognozeHandler) nizoviGrafova(ctx context.Context, data PrognozePageDa
 			g.prognoza[GrafUnatragSati] = v
 		}
 		out = append(out, g)
+	}
+	return out
+}
+
+// pomaknuti su sati iz sati pomaknuti za za, npr. iz sata prema izdanju u
+// mjesto u nizu grafa
+func pomaknuti(sati map[int]bool, za int) map[int]bool {
+	out := make(map[int]bool, len(sati))
+	for sat := range sati {
+		out[sat+za] = true
 	}
 	return out
 }
