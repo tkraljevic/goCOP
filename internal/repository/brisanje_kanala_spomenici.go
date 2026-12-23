@@ -17,7 +17,8 @@ import (
 // obrisati više nego što je obrisalo ono: spomenik nosi samo sadržaj
 // napisan ovdje (nasa), i to samo onaj za koji je tuđe brisanje (tudje)
 // znalo. Prazno znači da se spomenik ne piše, pa zapis na ovom računalu
-// ostaje.
+// ostaje. Tako je i kad se tuđe brisanje ne da pročitati: jedna tuđa verzija
+// ne smije spriječiti brisanje cijelog kanala.
 
 // SpomenikLista: brisanje vrijedi za dnevni list po istim pravilima kao pri
 // slaganju lista iz povijesti (pokriva, brisanjeZnaTekst). Kad je vidjelo
@@ -25,7 +26,7 @@ import (
 // znalo ne ulaze u spomenik, pa ostaju na listu.
 func SpomenikLista(_ context.Context, _ *sql.Tx, tudje, nasa ledger.Version) (json.RawMessage, error) {
 	w, v := verzijaLista{arhivirana: true}, verzijaLista{}
-	if err := procitajObje(tudje, nasa, &w.list, &v.list); err != nil {
+	if procitano, err := procitajObje(tudje, nasa, &w.list, &v.list); err != nil || !procitano {
 		return nil, err
 	}
 	switch {
@@ -63,7 +64,7 @@ func samoPoznati[T any](popis, poznati []T, oznaka func(T) string) []T {
 // vrijedi samo za izvornik istog potpisa, ili kad ga nema nijedan
 func SpomenikIzvornikaLista(_ context.Context, _ *sql.Tx, tudje, nasa ledger.Version) (json.RawMessage, error) {
 	var w, v models.IzvornikLista
-	if err := procitajObje(tudje, nasa, &w, &v); err != nil || !istoVrijeme(w.PredanoAt, v.PredanoAt) {
+	if procitano, err := procitajObje(tudje, nasa, &w, &v); err != nil || !procitano || !istoVrijeme(w.PredanoAt, v.PredanoAt) {
 		return nil, err
 	}
 	return nasa.Payload, nil
@@ -118,7 +119,12 @@ func brisanjeDezurstvaVrijedi(ctx context.Context, tx *sql.Tx, dijete []ledger.V
 	return !ostaje, err
 }
 
-// procitajObje pročita sadržaj obje verzije
-func procitajObje(tudje, nasa ledger.Version, w, v any) error {
-	return errors.Join(json.Unmarshal(tudje.Payload, w), json.Unmarshal(nasa.Payload, v))
+// procitajObje pročita sadržaj obje verzije. Nečitljivo tuđe brisanje nije
+// greška, nego procitano = false; nečitljiva verzija napisana ovdje jest.
+func procitajObje(tudje, nasa ledger.Version, w, v any) (procitano bool, err error) {
+	if json.Unmarshal(tudje.Payload, w) != nil {
+		return false, nil
+	}
+	err = json.Unmarshal(nasa.Payload, v)
+	return err == nil, err
 }

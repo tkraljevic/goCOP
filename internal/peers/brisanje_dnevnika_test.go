@@ -7,6 +7,7 @@ package peers_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"testing"
@@ -413,4 +414,37 @@ func TestBrisanjeKanalaBiljeskaZaKojuBrisanjeNeZna(t *testing.T) {
 	_, treci := nakonBrisanja(t, laptop, kanal)
 	samoBiljeska("nakon brisanja kanala", laptop)
 	samoBiljeska("nakon brisanja kanala", treci)
+}
+
+// Tuđe brisanje dnevnog lista ili njegova izvornika koje se ne da pročitati
+// ne zaustavi brisanje kanala: zapis se vraća, i pregled to kaže.
+func TestBrisanjeKanalaNecitljivoTudjeBrisanje(t *testing.T) {
+	kanal := ledger.ChannelFor(ledger.ChannelVodocuvar, 16, 2026)
+	for _, c := range []struct{ entitet, nas, tudje string }{
+		{repository.EntityVodocuvarski, `{"id":"l-1"}`, `{"upisi":3}`},
+		{repository.EntityVodocuvarski, `{"id":"l-1"}`, `[]`},
+		{repository.EntityVodocuvarskiIzvornici, `{"list_id":"l-1"}`, `{"predano_at":"jučer"}`},
+		{repository.EntityVodocuvarskiIzvornici, `{"list_id":"l-1"}`, `[]`},
+	} {
+		laptop, ured := rubniCvorSBazom(t, "laptop-baranja"), rubniCvorSBazom(t, "cop-osijek")
+		nase, err := laptop.rec.RecordIn(ctxRub, laptop.db, kanal, c.entitet, "l-1", json.RawMessage(c.nas))
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(3 * time.Millisecond)
+		obrisiZapis(t, ured, kanal, c.entitet, "l-1", json.RawMessage(c.tudje))
+		verzije, err := ured.rec.Delta(ctxRub, nil, func(string) bool { return true }, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := laptop.rec.Apply(ctxRub, verzije); err != nil {
+			t.Fatal(err)
+		}
+		if b := obrisiKanal(t, laptop, kanal); b.VracaSeZapisa != 1 || b.Verzija != 1 {
+			t.Errorf("%s, brisanje %s: %+v", c.entitet, c.tudje, b)
+		}
+		if v, err := laptop.rec.Latest(ctxRub, c.entitet, "l-1"); err != nil || v.VersionID != nase {
+			t.Errorf("%s, brisanje %s: zadnja verzija %+v, %v", c.entitet, c.tudje, v, err)
+		}
+	}
 }

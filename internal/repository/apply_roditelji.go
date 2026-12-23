@@ -108,13 +108,20 @@ func primijeniVerziju(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 	return primijeniZivu(ctx, tx, v, vracaSe)
 }
 
-// primijeniZivu stavlja živu verziju na površinu, osim kad joj je roditelj
-// obrisan. Uz sDjecom vraća i djecu zapisa koja su u knjizi živa, a na
+// primijeniZivu stavlja živu verziju na površinu. Kad joj je roditelj
+// obrisan, zapisa na površini nema, ni kakav je bio dok je pripadao drugom
+// roditelju. Uz sDjecom vraća i djecu zapisa koja su u knjizi živa, a na
 // površini ih nema.
 func primijeniZivu(ctx context.Context, tx *sql.Tx, v ledger.Version, sDjecom bool) error {
 	obrisan, err := roditeljObrisan(ctx, tx, v.Entity, v.Payload)
-	if err != nil || obrisan {
+	if err != nil {
 		return err
+	}
+	if obrisan {
+		if !istaOznaka(v) {
+			return nil
+		}
+		return makniZapis(ctx, tx, v.Entity, v.EntityID)
 	}
 	if err := applyOne(ctx, tx, v); err != nil || !sDjecom {
 		return err

@@ -1,6 +1,8 @@
 package repository
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -16,6 +18,23 @@ func sadrzajVerzije(t *testing.T, sadrzaj any) ledger.Version {
 	nuzno(t, err)
 	return ledger.Version{Payload: b}
 }
+
+// necitljivoBrisanje: uz tuđe brisanje koje se ne da pročitati spomenik se ne
+// piše i nema greške. Nečitljiva verzija napisana ovdje jest greška.
+func necitljivoBrisanje(t *testing.T, spomenik peersSpomenik, nasa ledger.Version, krivaPolja ...string) {
+	t.Helper()
+	for _, tudje := range append([]string{``, `{`, `[]`}, krivaPolja...) {
+		if got, err := spomenik(ctxRaz, nil, ledger.Version{Payload: json.RawMessage(tudje)}, nasa); err != nil || got != nil {
+			t.Errorf("tuđe brisanje %q: %s %v", tudje, got, err)
+		}
+	}
+	if got, err := spomenik(ctxRaz, nil, nasa, ledger.Version{Payload: json.RawMessage(`{`)}); err == nil || got != nil {
+		t.Errorf("nečitljiva vlastita verzija: %s %v", got, err)
+	}
+}
+
+// peersSpomenik je oblik pravila (peers.SpomenikZapisa)
+type peersSpomenik = func(context.Context, *sql.Tx, ledger.Version, ledger.Version) (json.RawMessage, error)
 
 // Brisanje dnevnog lista: što piše u vlastitom spomeniku ovisi o tome za
 // što je tuđe brisanje znalo. Osobe su izmišljene.
@@ -75,11 +94,7 @@ func TestSpomenikLista(t *testing.T) {
 		t.Errorf("spomenik bez nepoznatog: %s", got)
 	}
 
-	for _, p := range [][2]string{{`{`, `{}`}, {`{}`, `{`}} {
-		if got, err := SpomenikLista(ctxRaz, nil, ledger.Version{Payload: json.RawMessage(p[0])}, ledger.Version{Payload: json.RawMessage(p[1])}); err == nil || got != nil {
-			t.Errorf("nečitljiv sadržaj %v: %s %v", p, got, err)
-		}
-	}
+	necitljivoBrisanje(t, SpomenikLista, sadrzajVerzije(t, nacrt(&kad)), `{"upisi":3}`, `{"napisano_at":"jučer"}`)
 	if got, err := listZaKojiSeZnalo(json.RawMessage(`[]`), models.VodocuvarskiList{}, models.VodocuvarskiList{}); err == nil || got != nil {
 		t.Errorf("sadržaj koji nije zapis: %s %v", got, err)
 	}
@@ -107,9 +122,7 @@ func TestSpomenikIzvornikaLista(t *testing.T) {
 			t.Errorf("%s: spomenik %s", c.opis, got)
 		}
 	}
-	if got, err := SpomenikIzvornikaLista(ctxRaz, nil, ledger.Version{Payload: json.RawMessage(`{`)}, ledger.Version{Payload: json.RawMessage(`{}`)}); err == nil || got != nil {
-		t.Errorf("nečitljiv izvornik: %s %v", got, err)
-	}
+	necitljivoBrisanje(t, SpomenikIzvornikaLista, sadrzajVerzije(t, models.IzvornikLista{ListID: "l-1", Otisak: "naš"}), `{"otisak":3}`, `{"predano_at":"jučer"}`)
 }
 
 // Spomenik dežurstva piše se samo kad vrijede i tuđe brisanje i spomenik koji
