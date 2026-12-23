@@ -82,7 +82,7 @@ func TestCiscenjeKnjigeOsvjeziPopisOdbijenog(t *testing.T) {
 		}
 		return redovi
 	}
-	if r := popis(); len(r) != 1 || r[0].Sto != "zapis u bazi ne šalje se drugima" || r[0].Razlog != "zapis ima nemoguć datum nastanka" || r[0].Broj != 1 {
+	if r := popis(); len(r) != 1 || r[0].Sto != "zapis ostaje samo na ovom računalu" || r[0].Razlog != "zapis ima nemoguć datum nastanka" || r[0].Broj != 1 {
 		t.Errorf("prije čišćenja: %+v", r)
 	}
 	w := httptest.NewRecorder()

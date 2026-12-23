@@ -29,7 +29,7 @@ var opisVrsteOdbijenog = map[string]string{
 	peers.VrstaOdbiliSu:   "drugo računalo odbilo je razmjenu",
 	peers.VrstaDjelomicno: "stiglo je nešto što ovaj program ne razumije",
 	peers.VrstaVerzija:    "primljena promjena nije upisana",
-	peers.VrstaUKnjizi:    "zapis u bazi ne šalje se drugima",
+	peers.VrstaUKnjizi:    "zapis ostaje samo na ovom računalu",
 }
 
 var opisPutaOdbijenog = map[string]string{
