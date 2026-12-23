@@ -54,7 +54,7 @@ func vrstaNaslova(o Odlomak) (vrsta, broj string, ok bool) {
 		return naslovClanka, "", true
 	case strings.HasPrefix(o.Klasa, klasaClanak):
 		return oznakaClanka(o.Tekst)
-	case o.Klasa == klasaPrilog:
+	case strings.HasPrefix(o.Klasa, klasaPrilog): // i „Prilog-39” (NN 26/2020)
 		if b, ok := brojPriloga(o.Tekst); ok {
 			return models.DioPrilog, b, true
 		}

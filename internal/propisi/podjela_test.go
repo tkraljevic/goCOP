@@ -404,11 +404,12 @@ func TestTockePodPodstavkomSDvotockom(t *testing.T) {
 }
 
 // Prilog s rimskim brojem i slovom („PRILOG I.”, „PRILOG III.a”) prilog je
-// kao i „PRILOG 1.”; nepravilan rimski broj nije.
+// kao i „PRILOG 1.”, i s klasom „Prilog-39” (NN 26/2020); nepravilan rimski
+// broj nije.
 func TestPrilogRimskimBrojem(t *testing.T) {
 	p := Podijeli([]Odlomak{
 		od("clanak", "Članak 1."), od("t-9-8", "Tekst."),
-		od("prilog", "PRILOG I."), od("t-9-8", "Prvi."), od("prilog", "PRILOG III.a"), od("t-9-8", "Treći a."),
+		od("prilog-39", "PRILOG I."), od("t-9-8", "Prvi."), od("prilog", "PRILOG III.a"), od("t-9-8", "Treći a."),
 		od("prilog", "Prilog 4"), od("t-9-8", "Četvrti."),
 	})
 	zeli := []string{"clanak-1", "prilog-i", "prilog-iiia", "prilog-4"}

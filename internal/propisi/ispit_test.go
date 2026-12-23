@@ -297,6 +297,18 @@ func TestIspitniSkupPriloga(t *testing.T) {
 		// u Prilogu 3. točke županija stoje pod podstavkom malog sliva
 		a.maliSlivovi(t, "prilog-3", 6, 34)
 	})
+	// Prilozi s rimskim brojem i slovom; „PRILOG I.” i „II.” imaju klasu
+	// „Prilog-39”, a „III.a” i „III.b” klasu „prilog”.
+	t.Run("posebni uvjeti za obranu od poplava", func(t *testing.T) {
+		a := procitajIspit(t, filepath.Join(mapaIspita(os.Getenv("GOCOP_PROPISI_ISPIT"), "2026-12-23"), "2020_03_26_623.html"))
+		a.izdanje(t, models.IzdanjeNN{Godina: 2020, Broj: 26, Akt: 623}, "2020-03-10", "2020-03-18")
+		a.vrste(t, map[string]int{models.DioUvod: 1, models.DioOdjeljak: 10, models.DioClanak: 28, models.DioPrilog: 4, models.DioZavrsetak: 1})
+		a.prilozi(t, 6, "POSEBNI UVJETI BROJNOSTI I STRUČNOSTI ZAPOSLENIKA U PRAVNIM OSOBAMA ZA OBAVLJANJE POSLOVA PREVENTIVNE OBRANE OD POPLAVA, POSLOVA I MJERA REDOVITE I IZVANREDNE OBRANE OD POPLAVA",
+			"POSEBNI UVJETI TEHNIČKE OPREMLJENOSTI PRAVNIH OSOBA ZA OBAVLJANJE POSLOVA PREVENTIVNE OBRANE OD POPLAVA, POSLOVA I MJERA REDOVITE I IZVANREDNE OBRANE OD POPLAVA",
+			"POSEBNI UVJETI BROJNOSTI I STRUČNOSTI ZAPOSLENIKA U PRAVNIM OSOBAMA TE TEHNIČKE OPREMLJENOSTI PRAVNIH OSOBA ZA OBAVLJANJE DJELATNOSTI ODRŽAVANJA DETALJNIH GRAĐEVINA ZA MELIORACIJSKU ODVODNJU",
+			"POSEBNI UVJETI BROJNOSTI I STRUČNOSTI ZAPOSLENIKA U PRAVNIM OSOBAMA, TE TEHNIČKE OPREMLJENOSTI PRAVNIH OSOBA ZA OBAVLJANJE DJELATNOSTI ODRŽAVANJA GRAĐEVINA ZA NAVODNJAVANJE")
+		a.bezNeprepoznatog(t)
+	})
 }
 
 // mapaIspita je mapa skupa od zadanog dana. GOCOP_PROPISI_ISPIT smije biti
