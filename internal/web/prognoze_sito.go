@@ -280,10 +280,7 @@ func (h *PrognozeHandler) prosijano(ctx context.Context, sito SitoOcitanja, letv
 	z.mu.Lock()
 	stari, ima := z.letve[letva]
 	z.mu.Unlock()
-	if pamti && ima && stari.sito == sito && stari.stanje == stanje && time.Since(stari.kad) < SitoVrijedi &&
-		!stari.od.After(od) && !slices.ContainsFunc(rs, func(rd models.Reading) bool {
-		return rd.LevelCm != nil && !stari.p.Gledano(rd.MeasuredAt)
-	}) {
+	if pamti && ima && stari.vrijedi(sito, stanje, od, rs) {
 		return stari.p, nil
 	}
 	if pocetak := do.Add(-ProzorSita); pocetak.Before(od) {
@@ -300,6 +297,16 @@ func (h *PrognozeHandler) prosijano(ctx context.Context, sito SitoOcitanja, letv
 	z.letve[letva] = prosijanoLetve{sito: sito, od: od, kad: time.Now(), stanje: stanje, p: p}
 	z.mu.Unlock()
 	return p, nil
+}
+
+// vrijedi javlja smije li se zapamćeni odgovor uzeti za očitanja rs od od:
+// isto sito, isti opis oznaka i čekanja, još svjež, seže dovoljno unatrag i
+// vidio je svako očitanje s vodostajem.
+func (z prosijanoLetve) vrijedi(sito SitoOcitanja, stanje string, od time.Time, rs []models.Reading) bool {
+	return z.sito == sito && z.stanje == stanje && time.Since(z.kad) < SitoVrijedi && !z.od.After(od) &&
+		!slices.ContainsFunc(rs, func(rd models.Reading) bool {
+			return rd.LevelCm != nil && !z.p.Gledano(rd.MeasuredAt)
+		})
 }
 
 // stanjeZaSito je opis oznaka i čekanja letve (StanjeSita) i smije li se

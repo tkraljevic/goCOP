@@ -922,6 +922,13 @@ func TestCekanjaRucnogPoLetvi(t *testing.T) {
 	if len(c) != 1 || c[id].Stanje != models.CekaDrugoRucno || !c[id].Od.Equal(sat.Add(-4*time.Hour)) {
 		t.Errorf("čekanja: %+v", c)
 	}
+	// isto čekanje za jednu letvu po šifri, a servis bez baze ne čeka ništa
+	if j, err := o.rs.CekanjeRucnog(ctx, o.primjerovo.Code, sat); err != nil || j != c[id] {
+		t.Errorf("čekanje letve: %+v, %v", j, err)
+	}
+	if j, err := (&ReadingService{}).CekanjeRucnog(ctx, o.primjerovo.Code, sat); err != nil || j.Ceka() {
+		t.Errorf("servis bez baze: %+v, %v", j, err)
+	}
 	otkazan, odustani := context.WithCancel(ctx)
 	odustani()
 	if c := o.rs.CekanjaRucnog(otkazan, sat); len(c) != 0 {
