@@ -79,11 +79,17 @@ kad ga spominješ, reci da je izračunato.
 Kad prognoza kvar mjernog uređaja ne uzima (npr. ručna oznaka kvara),
 `now_level_cm` je zadnje dobro mjerenje prije kvara, a `now_measured_at`
 kaže kad je bilo. Kad prognoza ipak polazi od očitanja uređaja (izdanje
-starije od oznake, uređaj kasni, ručno očitanje stiglo poslije izdanja
-ili se od uređaja jako razlikuje), uz `computed_now_cm` stoji
+starije od oznake, uređaj u kvaru kasni, ručno očitanje stiglo poslije
+izdanja ili se od uređaja jako razlikuje), uz `computed_now_cm` stoji
 `computed_now_note`: taj broj tada nije izračunat ni izmjeren, nego
 dolazi od očitanja uređaja, a ono nije mjerenje vode. Ne zovi ga
-izračunatim.
+izračunatim. Kad se uređaj i ručno očitanje jako razlikuju, krivo može
+biti bilo koje od njih: reci da treba provjeriti oba.
+
+Kad je `now_level_cm` ručno očitanje, a mjerni uređaj iz istog sata javlja
+nešto sasvim drugo, `now_device_note` kaže koliko uređaj javlja. Prognoza
+tada polazi od ručnog; reci to i da treba provjeriti i ručno očitanje i
+mjerni uređaj.
 
 Letva koja u zadnja 24 h nema mjerenja, čiji kvar mjernog uređaja
 prognoza uzima, kojoj vrijednosti čekaju ručno očitanje ili kojoj se

@@ -43,7 +43,7 @@ func TestSadaMjerenjem(t *testing.T) {
 			upisi(cm, izdano.Add(-s.prije[i]))
 		}
 		letve := []PregledLetve{{Letva: "potok-dole", Sada: map[string]float64{"vodostaj": 94, "protok": 12}}}
-		h.sadaMjerenjem(context.Background(), h.postaje(context.Background()), letve, izdano)
+		h.sadaMjerenjem(context.Background(), h.postaje(context.Background()), letve, izdano, time.Time{})
 		l := letve[0]
 		_, imaQ := l.Sada["protok"]
 		if l.Sada["vodostaj"] != s.sada || (l.Izracunato != nil) != s.izracunato || imaQ != s.protok {

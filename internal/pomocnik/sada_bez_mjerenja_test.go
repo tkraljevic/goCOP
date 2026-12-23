@@ -59,6 +59,31 @@ func TestRacunIzKvara(t *testing.T) {
 	}
 }
 
+// Kad se uređaj ne slaže s ručnim, krivo može biti i ručno: rečenica ne
+// kaže da broj nije mjerenje vode, nego da treba provjeriti oba. Uz ručno
+// očitanje u now_level_cm now_device_note kaže koliko javlja uređaj.
+func TestRazlikaUredjajaIRucnog(t *testing.T) {
+	izd := valIzdanja()
+	izd.SadaCm, izd.SadaRacun, izd.RacunIzKvara = new(130.0), new(400.0), RazlogRazlikaRucno
+	zelim := "Ovaj broj dolazi od očitanja mjernog uređaja. Od ručnog se razlikuje više od 150 cm, pa provjeri oba. " +
+		"Prognoza polazi od njega."
+	u := prognozaUkratko(prognozaLetve{st: &models.Station{Name: "Izmišljena"}, izd: izd})
+	if u.ComputedNote != zelim || strings.Contains(u.ComputedNote, "nije mjerenje vode") {
+		t.Errorf("pregled: %q", u.ComputedNote)
+	}
+	izd = valIzdanja()
+	izd.UredjajNeSlaze = "mjerni uređaj javlja 400 cm, ne slaže se s ručnim očitanjem"
+	o := novaOkolinaOcitanja(t)
+	s := o.servisPrognoze(t, &laznaPrognoza{izd: izd})
+	out := pozovi[OdgovorPrognoze](t, s, izmisljeni("aanic", vodocuvar()), "get_forecast", `{"station":"Ravnica"}`)
+	if out.NowDeviceNote != izd.UredjajNeSlaze {
+		t.Errorf("get_forecast: %q", out.NowDeviceNote)
+	}
+	if u := prognozaUkratko(prognozaLetve{st: &models.Station{Name: "Izmišljena"}, izd: izd}); u.DeviceNote != izd.UredjajNeSlaze {
+		t.Errorf("pregled: %q", u.DeviceNote)
+	}
+}
+
 // Na profilu letva bez mjerenja u terminu sada nema level_cm ni
 // threshold_reached: broj od kojeg prognoza polazi ide kao computed_cm, a
 // not_measured kaže zašto. U terminu prognoze i izmjerena letva ostaju kakve

@@ -24,6 +24,18 @@ func TestKarticaKrajnostiNeProvjerene(t *testing.T) {
 		if !strings.Contains(html, KrajnostiNeProvjerene) {
 			t.Errorf("ekstremi %v: na kartici nema rečenice da se krajnosti ne daju provjeriti", ekstremi != nil)
 		}
+		// bez krajnosti iz podataka nema „ovo” na što bi se rečenica odnosila
+		if strings.Contains(html, "Zabilježeni ekstremi nisu upisani") {
+			t.Errorf("ekstremi %v: bez krajnosti iz podataka piše da je ovo najveće što program ima", ekstremi != nil)
+		}
+	}
+	// s krajnostima iz podataka, a bez zabilježenih ekstrema, rečenica stoji
+	html := iscrtaj(t, "station_detail.html", StationPageData{
+		CurrentUser: &models.User{FullName: "P"}, Permissions: &models.UserPermissions{},
+		Station:         models.Station{ID: uuid.New(), Name: "Primjerovo", Code: "primjerovo"},
+		KrajnostiIzNiza: []models.KrajnostIzNiza{{Kind: models.ExtremeMax, LevelCm: 640, OnDate: "2014", Odakle: "arhiva"}}, LetvaStranica: "kartica"})
+	if !strings.Contains(html, "Zabilježeni ekstremi nisu upisani") {
+		t.Error("uz krajnosti iz podataka i bez zabilježenih ekstrema nema rečenice da ekstremi nisu upisani")
 	}
 }
 

@@ -64,19 +64,27 @@ type postajaSazetka struct {
 	// PolaziOdKvara je razlog kad je u Sada mjerenje, a prognoza je krenula
 	// od očitanja uređaja u kvaru: ni od Sada se tada ne računa kretanje.
 	PolaziOdKvara string
+	// UredjajNeSlaze je rečenica kad je u Sada ručno očitanje, a mjerni
+	// uređaj se s njim ne slaže (LetvaPrognoze.SadaUredjaj).
+	UredjajNeSlaze string
 }
 
 // napomenaBezMjerenja je „nije izmjereno: razlog” za stupac Napomena kad u
 // Sada nije mjerenje (bezMjerenjaRecenica), a kad prognoza polazi od
-// očitanja uređaja u kvaru, to s razlogom; inače ništa.
+// očitanja uređaja u kvaru, to s razlogom. Uz ručno očitanje s kojim se
+// mjerni uređaj ne slaže dodaje i to.
 func (p postajaSazetka) napomenaBezMjerenja() []string {
+	var out []string
 	switch {
 	case p.BezMjerenja != "":
-		return []string{bezMjerenjaRecenica(p.BezMjerenja)}
+		out = append(out, bezMjerenjaRecenica(p.BezMjerenja))
 	case p.PolaziOdKvara != "":
-		return []string{"prognoza polazi od očitanja mjernog uređaja, a ne od mjerenja: " + p.PolaziOdKvara}
+		out = append(out, "prognoza polazi od očitanja mjernog uređaja, a ne od mjerenja: "+p.PolaziOdKvara)
 	}
-	return nil
+	if p.UredjajNeSlaze != "" {
+		out = append(out, p.UredjajNeSlaze)
+	}
+	return out
 }
 
 // kraj vraća zadnji dan s vrijednošću i njegov indeks
@@ -203,7 +211,8 @@ func protokSaSusjednih(out map[string][]postajaSazetka, po map[string]LetvaProgn
 func postajaIzLetve(x LetvaPrognoze) postajaSazetka {
 	ime, _ := imeIDrzava(x.Naziv)
 	p := postajaSazetka{Kod: x.Kod, Ime: ime, Sada: x.SadaCmV, SadaQ: x.SadaQV, Min: x.KrajMin, Max: x.KrajMax,
-		Upozorenje: x.Upozorenje, BezMjerenja: x.SadaRazlogDugi, PolaziOdKvara: x.SadaPolaziOdKvara}
+		Upozorenje: x.Upozorenje, BezMjerenja: x.SadaRazlogDugi, PolaziOdKvara: x.SadaPolaziOdKvara,
+		UredjajNeSlaze: x.SadaUredjaj}
 	for _, d := range x.Dani {
 		p.Dani = append(p.Dani, d.CmV)
 		p.DaniQ = append(p.DaniQ, d.QV)

@@ -189,6 +189,9 @@ type LetvaPrognoze struct {
 	// SadaPolaziOdKvara je razlog kad je u „sada” mjerenje, a lanac je
 	// krenuo od očitanja uređaja u kvaru (PregledLetve.PolaziOdKvara)
 	SadaPolaziOdKvara string
+	// SadaUredjaj je rečenica uz ručno očitanje u „sada” kad se mjerni
+	// uređaj s njim ne slaže (PregledLetve.UredjajNeSlaze)
+	SadaUredjaj string
 	// SadaOblacic i SadaIzracunatoOblacic su oblačići uz te natpise
 	// (bezMjerenjaOblacic, izracunatoOblacic).
 	SadaOblacic, SadaIzracunatoOblacic string
@@ -757,7 +760,7 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 	data.IzdanoSat = izdano.Unix() / 3600
 	data.IzdaoCvor = c.Izdavac()
 	postaje := h.postaje(r.Context())
-	h.sadaMjerenjem(r.Context(), postaje, letve, izdano)
+	h.sadaMjerenjem(r.Context(), postaje, letve, izdano, nastaloIzdanja(c, izdano))
 	data.Letve = h.opisiLetve(postaje, letve)
 	opisiSada(data.Letve, letve, izdano)
 	upozorenja, _ := c.Upozorenja(izdano)
@@ -1098,6 +1101,10 @@ type PregledLetve struct {
 	// nego očitanje uređaja iz sata izdanja koje sito izbacuje ili je u
 	// kvaru, a lanac od njega polazi (sadaMjerenjem).
 	PolaziOdKvara string
+	// UredjajNeSlaze je rečenica kad je u Sada ručno očitanje, a mjerni
+	// uređaj iz istog sata javlja broj koji se od njega razlikuje više od
+	// models.NajveciIspravak (uredjajUzRucno).
+	UredjajNeSlaze string
 }
 
 // Pregled čita najnovije izdanje: za svaku letvu vrijednost u satu izdavanja i

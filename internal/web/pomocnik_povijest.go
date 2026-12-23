@@ -208,7 +208,7 @@ func (p PrognozePomocnika) Profil(ctx context.Context, voda string, sat time.Tim
 	}
 	h := p.s.prognozeH
 	postaje := h.postaje(ctx)
-	h.sadaMjerenjem(ctx, postaje, letve, izdano)
+	h.sadaMjerenjem(ctx, postaje, letve, izdano, nastaloIzdanja(c, izdano))
 	n := h.nizoviIzdanja(ctx, c, izdano, letve, postaje)
 	sada := time.Now()
 	if !sat.IsZero() {

@@ -97,6 +97,7 @@ type slucajTablice struct {
 	r                                        *rijekaSKvarom
 	racun, rucnoCm                           float64
 	izdano, zadnje, zdravo, kvarOd, rucnoKad time.Time
+	nastalo                                  time.Time // kad je izdanje napravljeno
 }
 
 // sloziTablicu upisuje očitanja reda, računa lanac i, za kvar izbačen
@@ -185,6 +186,7 @@ func sloziTablicu(t *testing.T, red redTablice, kasni time.Duration, sredina boo
 		t.Fatal(err)
 	}
 	s.izdano = time.Unix(ishod.Sada*3600, 0).UTC()
+	s.nastalo = time.Now() // Osvjezi zapis izdanja ne piše; sva očitanja su upisana prije
 	nadjen := false
 	for _, iz := range ishod.Izdane {
 		if iz.Letva == "srednja" && iz.Velicina == "vodostaj" && iz.Ciljni == ishod.Sada {
@@ -276,7 +278,7 @@ func vrhBezIzdanja(red redTablice, kasni time.Duration) bool {
 func provjeriRedTablice(t *testing.T, s slucajTablice, sada, natpis string) {
 	t.Helper()
 	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": s.racun, "protok": s.racun / 2}}}
-	s.r.h.sadaMjerenjem(context.Background(), s.r.postaje, letve, s.izdano)
+	s.r.h.sadaMjerenjem(context.Background(), s.r.postaje, letve, s.izdano, s.nastalo)
 	l := letve[0]
 	cm, kad, q := s.ocekivanoSada(sada, natpis)
 	q0, imaQ := l.Sada["protok"]

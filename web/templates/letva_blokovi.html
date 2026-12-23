@@ -104,7 +104,7 @@
       {{$.VisiVrh.Kad}}, i drži se iznad spojenog niza {{$.VisiVrh.Sati}} {{uzBroj $.VisiVrh.Sati "sat" "sata" "sati"}}.
       Ovjereni niz vrh vala zna zagladiti, pa zabilježeni ekstrem može biti viši od onoga što ovdje piše.</p>
     {{end}}
-    {{if not $.Station.Extremes}}
+    {{if and $.KrajnostiIzNiza (not $.Station.Extremes)}}
     <p class="reading-meta mt-2 mb-0">Zabilježeni ekstremi nisu upisani. Ovo je najveće i
       najmanje što program ima u podacima — upisani ekstrem je službeni zapis i može se od toga razlikovati.</p>
     {{end}}

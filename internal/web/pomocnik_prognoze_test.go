@@ -282,6 +282,14 @@ func TestSadaBezMjerenjaZaPomocnika(t *testing.T) {
 	if out.SadaCm == nil || *out.SadaCm != 94 || out.SadaRacun == nil || *out.SadaRacun != 1400 || out.RacunIzKvara != BezMjerenjaKvar {
 		t.Errorf("polazi od kvara: %+v", out)
 	}
+	// u „sada” je ručno, a mjerni uređaj se s njim ne slaže
+	uz := "mjerni uređaj javlja 128 cm, ne slaže se s ručnim očitanjem"
+	out = pomocnik.IzdanjeLetve{Izdanje: pomocnik.Izdanje{Izdano: izdano}}
+	PrognozePomocnika{}.letvaIzdanja(&out, PregledLetve{Letva: "p-donja", Sada: map[string]float64{"vodostaj": 400},
+		UredjajNeSlaze: uz}, nizoviIzdanja{}, nil)
+	if out.UredjajNeSlaze != uz {
+		t.Errorf("uz ručno: %q", out.UredjajNeSlaze)
+	}
 }
 
 // Letva odvojenog računa koje u izdanju nema stoji među letvama bez

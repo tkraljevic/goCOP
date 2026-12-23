@@ -65,6 +65,15 @@ func TestOblacicPolaskaOdUredjaja(t *testing.T) {
 	}
 }
 
+// Kad se uređaj ne slaže s ručnim, krivo može biti i ručno, pa oblačić
+// ne kaže da broj nije mjerenje vode.
+func TestOblacicRazlikeSRucnim(t *testing.T) {
+	g := izracunatoOblacic(PregledLetve{PolaziOdKvara: BezMjerenjaRazlikaRucno})
+	if g != "Ovaj broj dolazi od očitanja mjernog uređaja. Od ručnog se razlikuje više od 150 cm, pa provjeri oba." {
+		t.Errorf("oblačić %q", g)
+	}
+}
+
 // Polazak od kvara vidi se i kad uređaj kasni više od 12 sati: lanac letvu
 // u sredini ispravlja i po starijem očitanju, pa se gleda sve što se za
 // „sada” čita.
@@ -117,5 +126,145 @@ func TestRazlogCekanjaUSatuRucnog(t *testing.T) {
 	x := models.Reading{MeasuredAt: sat, LevelCm: &cm, Source: models.ReadingSourceImport}
 	if g := r.h.razlogBezMjerenja(ctx, r.postaje["srednja"], []models.Reading{x}, do); g != BezMjerenjaCekaRucno {
 		t.Errorf("razlog %q, želim %q (čekanje od %s)", g, BezMjerenjaCekaRucno, c.Od)
+	}
+}
+
+// Uređaj je predaleko tek kad se ne slaže ni s jednim ručnim iz sata: jedno
+// krivo ručno ne smije prevagnuti nad uređajem koji se slaže s drugim
+// ručnim. Bez ručnih nije predaleko. Brojevi su izmišljeni.
+func TestPredalekoOdSvihRucnih(t *testing.T) {
+	cm := 128
+	rd := models.Reading{LevelCm: &cm, Source: models.ReadingSourceImport}
+	for _, s := range []struct {
+		rucni []int
+		zelim bool
+	}{{nil, false}, {[]int{}, false}, {[]int{1300, 130}, false}, {[]int{130, 1300}, false}, {[]int{1300, 1290}, true}} {
+		if g := predalekoOdRucnog(rd, s.rucni); g != s.zelim {
+			t.Errorf("uređaj 128, ručna %v: predaleko %v", s.rucni, g)
+		}
+	}
+	sat := time.Date(2026, 3, 10, 11, 0, 0, 0, time.UTC)
+	ocitanje := func(min, cm int, izvor string) models.Reading {
+		return models.Reading{MeasuredAt: sat.Add(time.Duration(min) * time.Minute), LevelCm: &cm, Source: izvor}
+	}
+	minute := []int{5, 15, 25}
+	for krivo := range minute {
+		for dobro := range minute {
+			if dobro == krivo {
+				continue
+			}
+			sva := []models.Reading{ocitanje(0, 128, models.ReadingSourceImport),
+				ocitanje(minute[krivo], 1300, models.ReadingSourceManual), ocitanje(minute[dobro], 130, models.ReadingSourceManual)}
+			uzeto := prednostUSatuSRucnim(sva, nil)
+			if len(uzeto) != 1 || *uzeto[0].LevelCm != 128 {
+				t.Errorf("krivo ručno u 11:%02d, dobro u 11:%02d: uzeto %+v", minute[krivo], minute[dobro], uzeto)
+			}
+		}
+	}
+}
+
+// Srednjoj je mjerni uređaj prije 20 do 15 sati bio u kvaru, a zatim je
+// zdrav; kasni sat. Lanac je pošao od zdravog očitanja, a stiže val, pa je
+// broj lanca blizu starog kvara: uz porast i uz brzi pad. To nije polazak od
+// kvara, nego „izračunato za”. Kad je zdravo stiglo tek poslije izdanja,
+// lanac je mogao poći od kvara, pa natpis ostaje. Brojevi su izmišljeni.
+func TestLanacNePolaziOdKvaraPrijeZdravog(t *testing.T) {
+	for _, kvar := range []int{220, 20} {
+		r := novaRijekaSKvarom(t)
+		izdano := time.Now().UTC().Truncate(time.Hour)
+		r.satno("srednja", izdano.Add(-71*time.Hour), izdano.Add(-time.Hour), func(kad time.Time) int {
+			if !kad.Before(izdano.Add(-20*time.Hour)) && !kad.After(izdano.Add(-15*time.Hour)) {
+				return kvar
+			}
+			return 120
+		})
+		if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, do_, razlog, oznacio, created_at, updated_at)
+			VALUES ('o1', 'srednja', ?, ?, 'plovak zapeo', 'Ana Anić', ?, ?)`, izdano.Add(-20*time.Hour), izdano.Add(-15*time.Hour), izdano, izdano); err != nil {
+			t.Fatal(err)
+		}
+		ctx := context.Background()
+		_, p, err := r.h.ocitanjaISito(ctx, r.postaje["srednja"], izdano.Add(-SadaUnatrag), izdano.Add(30*time.Minute))
+		if err != nil || p == nil || !p.Izbaceno(izdano.Add(-18*time.Hour)) || p.Izbaceno(izdano.Add(-time.Hour)) {
+			t.Fatalf("kvar %d: proba sita %v", kvar, err)
+		}
+		for _, s := range []struct {
+			nastalo time.Time
+			polazi  bool
+		}{{time.Now().Add(time.Minute), false}, {time.Now().Add(-2 * time.Hour), true}} {
+			letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": float64(kvar)}}}
+			r.h.sadaMjerenjem(ctx, r.postaje, letve, izdano, s.nastalo)
+			l := letve[0]
+			natpis := izracunatoZa(l, izdano)
+			if (l.PolaziOdKvara != "") != s.polazi || s.polazi == strings.HasPrefix(natpis, "izračunato za") {
+				t.Errorf("kvar %d, zdravo stiglo prije izdanja %v: polazi od kvara %q, natpis %q", kvar, !s.polazi, l.PolaziOdKvara, natpis)
+			}
+		}
+	}
+}
+
+// Lanac polazi od ručnog, a mjerni uređaj iz istog sata javlja broj koji se
+// od ručnog razlikuje više od 150 cm: uz ručno piše koliko javlja uređaj.
+// Ne kad je uređaj označen ili prepoznat u kvaru: ondje već piše razlog.
+// Brojevi su izmišljeni.
+func TestUredjajNeSlazeSRucnim(t *testing.T) {
+	izdano := time.Now().UTC().Truncate(time.Hour).Add(-time.Hour)
+	ctx := context.Background()
+	for _, s := range []struct {
+		ime   string
+		cm    func(time.Time) int
+		kvar  bool
+		sada  float64
+		zelim string
+	}{
+		{"zdrav uređaj", mirno(128), false, 400, "mjerni uređaj javlja 128 cm, ne slaže se s ručnim očitanjem"},
+		{"označen kvar", mirno(128), true, 400, ""},
+		{"prepoznat kvar", uKvaru(izdano.Add(-16*time.Hour), izdano), false, 400, ""},
+		{"slaže se", mirno(390), false, 390, ""}, // uređaj je bliže punom satu
+	} {
+		r := novaRijekaSKvarom(t)
+		r.satno("srednja", izdano.Add(-71*time.Hour), izdano, s.cm)
+		r.rucno(izdano.Add(10*time.Minute), 400)
+		if s.kvar {
+			if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, do_, razlog, oznacio, created_at, updated_at)
+				VALUES ('o1', 'srednja', ?, NULL, 'plovak zapeo', 'Ana Anić', ?, ?)`, izdano.Add(-3*time.Hour), izdano, izdano); err != nil {
+				t.Fatal(err)
+			}
+		}
+		letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 400}}}
+		r.h.sadaMjerenjem(ctx, r.postaje, letve, izdano, time.Time{})
+		l := letve[0]
+		if l.Sada["vodostaj"] != s.sada || l.UredjajNeSlaze != s.zelim {
+			t.Errorf("%s: sada %v, uz ručno %q", s.ime, l.Sada, l.UredjajNeSlaze)
+		}
+		opisane := make([]LetvaPrognoze, 1)
+		opisiSada(opisane, letve, izdano)
+		if opisane[0].SadaUredjaj != strings.Replace(s.zelim, " cm", "\u00a0cm", 1) {
+			t.Errorf("%s: na kartici %q", s.ime, opisane[0].SadaUredjaj)
+		}
+	}
+}
+
+// Uređaj koji program prepoznaje u kvaru nema prednost pred ručnim ni kad
+// se od njega razlikuje manje od 150 cm: zapeo je 16 sati na 250, a ručno
+// kaže 130. Brojevi su izmišljeni.
+func TestPrednostUSatuBezUredjajaUKvaru(t *testing.T) {
+	r := novaRijekaSKvarom(t)
+	ctx := context.Background()
+	izdano := time.Now().UTC().Truncate(time.Hour).Add(-time.Hour)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano, func(kad time.Time) int {
+		if !kad.Before(izdano.Add(-16 * time.Hour)) {
+			return 250
+		}
+		return 120
+	})
+	r.rucno(izdano.Add(20*time.Minute), 130)
+	sva, p, err := r.h.ocitanjaISito(ctx, r.postaje["srednja"], izdano.Add(-SadaUnatrag), izdano.Add(30*time.Minute))
+	if err != nil || p == nil || !p.UKvaru(izdano) || p.Izbaceno(izdano) || p.Rucni(izdano) {
+		t.Fatalf("proba: sito %v; u kvaru %v, izbačeno %v, ručni sat %v", err, p != nil && p.UKvaru(izdano), p != nil && p.Izbaceno(izdano), p != nil && p.Rucni(izdano))
+	}
+	for _, rd := range prednostUSatuSRucnim(sva, p) {
+		if satOcitanjaWeb(rd.MeasuredAt) == satOcitanjaWeb(izdano) && rd.Source != models.ReadingSourceManual {
+			t.Errorf("u satu ručnog ostaje uređaj u kvaru %+v", rd)
+		}
 	}
 }

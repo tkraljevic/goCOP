@@ -108,6 +108,14 @@ func TestSazetakBezKretanjaOdNeizmjerenog(t *testing.T) {
 	if g := izmjerena.napomenaBezMjerenja(); g != nil {
 		t.Errorf("napomena izmjerene: %q", g)
 	}
+	uz := "mjerni uređaj javlja 400 cm, ne slaže se s ručnim očitanjem"
+	if p := postajaIzLetve(LetvaPrognoze{Naziv: "Izmišljeni Brod", SadaUredjaj: uz}); !slices.Equal(p.napomenaBezMjerenja(), []string{uz}) {
+		t.Errorf("napomena uz ručno s kojim se uređaj ne slaže: %q", p.napomenaBezMjerenja())
+	}
+	oboje := postajaSazetka{PolaziOdKvara: BezMjerenjaKvar, UredjajNeSlaze: uz}
+	if g := oboje.napomenaBezMjerenja(); len(g) != 2 || g[1] != uz {
+		t.Errorf("napomena uz polazak od kvara i ručno: %q", g)
+	}
 }
 
 // U listu Sažetka letva kojoj u „Sada” nije mjerenje u Napomeni kaže
