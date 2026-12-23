@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
+	"sort"
 	"strings"
 
 	"gocop/internal/models"
@@ -27,22 +29,77 @@ func (s *MtsService) provjeriIskljucivanje(ctx context.Context, v *models.VrstaS
 	if err != nil || cur == nil || !cur.ImaOblike() {
 		return err
 	}
+	zaliha, err := s.zalihaVrste(ctx, cur)
+	if err != nil {
+		return err
+	}
 	var ima []string
 	for _, oblik := range obliciZalihe {
-		gdje, err := s.gdjeJeVrste(ctx, cur, func(o string) bool { return o == oblik })
-		if err != nil {
-			return err
-		}
-		if len(gdje) > 0 {
+		if gdje := zaliha.gdje(func(o string) bool { return o == oblik }); len(gdje) > 0 {
 			ima = append(ima, models.OblikNaziv(oblik)+" "+nabroji(gdje))
 		}
 	}
 	if len(ima) == 0 {
 		return nil
 	}
-	return fmt.Errorf("Izmjena nije spremljena. Vrsta „%s” mora se i dalje voditi prazno i napunjeno jer je još ima: %s. "+
-		"Prvo zaprimi što je na putu, vrati što je na terenu i otpiši što je u skladištu. "+
-		"Zatim isključi „Vodi se prazno i napunjeno” i istu količinu upiši kao primku.", cur.Naziv, strings.Join(ima, "; "))
+	return fmt.Errorf("Izmjena nije spremljena. Vrsta „%s” mora se i dalje voditi prazno i napunjeno jer je još ima: %s. %s "+
+		"Kad vrste više nigdje nema, isključi „Vodi se prazno i napunjeno” i istu količinu ispravne robe upiši kao novu primku. Neispravnu robu ne upisuj u nju.",
+		cur.Naziv, strings.Join(ima, "; "), zaliha.kakoIsprazniti())
+}
+
+// kakoIsprazniti kaže redom što napraviti da vrste više nigdje nema. Što se
+// vraća s terena opet je na putu, pa zaprimanje ide poslije vraćanja, a otpis
+// na kraju. Količina manja od nule ne može se otpisati.
+func (z *zalihaVrste) kakoIsprazniti() string {
+	koraci := "Prvo vrati u skladište što je na terenu"
+	if slices.ContainsFunc(z.naPutu, func(p models.Posiljka) bool { return p.Slanje.PremaSkladisteID == "" }) {
+		koraci = "Prvo zaprimi što je na putu prema terenu i sve s terena vrati u skladište"
+	}
+	koraci += ", zatim zaprimi sve što je na putu, pa otpiši što je u skladištima."
+	if len(z.manjeOdNule()) > 0 {
+		koraci += " Količinu manju od nule ne otpisuj, nego je riješi inventurom tog skladišta."
+	}
+	return koraci
+}
+
+// manjeOdNule nabraja skladišta u kojima nekog oblika po knjizi ima manje od
+// nule, s količinom
+func (z *zalihaVrste) manjeOdNule() []string {
+	oblici := map[string][]string{}
+	for _, oblik := range obliciZalihe {
+		for _, st := range z.uSkladistu {
+			if st.Oblik == oblik && st.Kolicina < -1e-9 {
+				oblici[st.SkladisteID] = append(oblici[st.SkladisteID], models.OblikNaziv(oblik)+" "+z.kolicina(st.Kolicina))
+			}
+		}
+	}
+	var out []string
+	for _, sk := range z.skladista {
+		if minus := oblici[sk.ID]; len(minus) > 0 {
+			out = append(out, "u skladištu „"+sk.Naziv+"” "+nabroji(minus))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// UpozorenjeManjeOdNule kaže u kojim skladištima vrste koja se vodi prazno i
+// napunjeno po knjizi ima manje od nule; prazno kad je sve u redu. Dok se
+// vrsta vodila zajedno moglo se otpisati više praznih nego što ih je bilo,
+// pa se minus vidi tek kad se podjela uključi.
+func (s *MtsService) UpozorenjeManjeOdNule(ctx context.Context, v *models.VrstaSredstva) (string, error) {
+	if !v.ImaOblike() {
+		return "", nil
+	}
+	zaliha, err := s.zalihaVrste(ctx, v)
+	if err != nil {
+		return "", err
+	}
+	minus := zaliha.manjeOdNule()
+	if len(minus) == 0 {
+		return "", nil
+	}
+	return "Stanje je po knjizi manje od nule: " + strings.Join(minus, "; ") + ". Riješi to inventurom: upiši koliko je u skladištu stvarno prebrojano i zaključi je.", nil
 }
 
 // vrstePoOznaci vraća cijeli katalog, i ugašene vrste, po oznaci

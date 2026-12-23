@@ -4,6 +4,7 @@ import (
 	"context"
 	"html/template"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -12,9 +13,16 @@ import (
 	"gocop/internal/service"
 )
 
-// uKatalogu šalje obrazac vrste kako ga šalje stranica Katalog vrsta i vraća
-// poruku o grešci, praznu kad je vrsta upisana
+// uKatalogu mijenja vodi li se vrsta prazno i napunjeno i vraća poruku o
+// grešci, praznu kad je vrsta upisana
 func (o *okolinaSredstava) uKatalogu(t *testing.T, vrstaID string, podjela bool) string {
+	t.Helper()
+	_, greska := preusmjerenjeSredstava(t, o.obrazacVrste(t, vrstaID, podjela), "error")
+	return greska
+}
+
+// obrazacVrste šalje obrazac vrste kako ga šalje stranica Katalog vrsta
+func (o *okolinaSredstava) obrazacVrste(t *testing.T, vrstaID string, podjela bool) *httptest.ResponseRecorder {
 	t.Helper()
 	v, err := o.svc.Vrsta(context.Background(), vrstaID)
 	if err != nil || v == nil {
@@ -24,8 +32,7 @@ func (o *okolinaSredstava) uKatalogu(t *testing.T, vrstaID string, podjela bool)
 	if podjela {
 		obrazac.Set("oblici", "vrece")
 	}
-	_, greska := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/katalog/"+vrstaID, obrazac), "error")
-	return greska
+	return o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/katalog/"+vrstaID, obrazac)
 }
 
 // zaliha je stanje vrste u skladištu po oblicima
@@ -116,6 +123,44 @@ func TestStariPrometPokazujeSeKaoPrazno(t *testing.T) {
 	}
 	if potvrda := o.redciExcela(t, "/sredstva/promet/"+izdano[0].VezaID+"/potvrda.xlsx"); !strings.Contains(potvrda, "1.|Lopata|prazno|kom|2") {
 		t.Errorf("potvrda:\n%s", potvrda)
+	}
+}
+
+// Kad se podjela opet uključi, a praznih je u međuvremenu otpisano više nego
+// što ih je bilo, vrsta se upiše, a poruka kaže gdje je minus i što napraviti
+func TestKatalogUpozoravaNaManjeOdNule(t *testing.T) {
+	o := novaOkolinaSredstava(t)
+	uspjeh := func(podjela bool) string {
+		t.Helper()
+		_, poruka := preusmjerenjeSredstava(t, o.obrazacVrste(t, "lopata", podjela), "success")
+		return poruka
+	}
+	zahvat := func(vrsta string, k float64) {
+		t.Helper()
+		if _, err := o.svc.Provedi(context.Background(), o.osoba, upravaSredstava(), service.Zahvat{Vrsta: vrsta, SkladisteID: o.sk.ID, VrstaID: "lopata", Kolicina: k}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p := uspjeh(true); p != "Vrsta „Lopata“ je upisana." {
+		t.Errorf("poruka bez minusa: %q", p)
+	}
+	zahvat(models.PrometPunjenje, 5)
+	if _, err := o.baza.Exec(`UPDATE mts_vrste SET oblici = '[]' WHERE id = 'lopata'`); err != nil { // isključeno na drugom računalu
+		t.Fatal(err)
+	}
+	zahvat(models.PrometOtpis, 12)
+	if p := uspjeh(true); p != "Vrsta „Lopata“ je upisana. Stanje je po knjizi manje od nule: u skladištu „Skladište Bilje” prazno -5 kom. "+
+		"Riješi to inventurom: upiši koliko je u skladištu stvarno prebrojano i zaključi je." {
+		t.Errorf("poruka uz minus: %q", p)
+	}
+	if v, err := o.svc.Vrsta(context.Background(), "lopata"); err != nil || !v.ImaOblike() {
+		t.Errorf("podjela nije uključena: %+v, %v", v, err)
+	}
+	if _, err := o.baza.Exec(`ALTER TABLE mts_promet RENAME TO mts_promet_drugo`); err != nil {
+		t.Fatal(err)
+	}
+	if p := uspjeh(true); p != "Vrsta „Lopata“ je upisana. Stanje po skladištima nije se dalo pročitati, pa provjeri je li negdje manje od nule." {
+		t.Errorf("poruka bez stanja: %q", p)
 	}
 }
 

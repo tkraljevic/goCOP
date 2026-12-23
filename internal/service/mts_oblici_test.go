@@ -134,6 +134,9 @@ func vrsteZaPodjelu(t *testing.T, r *racunalo, oblici []string) []string {
 	return []string{izPopisa.ID, vlastita.ID}
 }
 
+// krajPoruke je završetak poruke o isključivanju, isti u svakom slučaju
+const krajPoruke = "Kad vrste više nigdje nema, isključi „Vodi se prazno i napunjeno” i istu količinu ispravne robe upiši kao novu primku. Neispravnu robu ne upisuj u nju."
+
 // Vrsta koja se vodi prazno i napunjeno ne može se početi voditi zajedno dok
 // je ima u skladištu, na terenu ili na putu. Poruka kaže gdje je i što
 // napraviti; kad se sve raščisti, izmjena prolazi i ostaje poslije pokretanja.
@@ -154,8 +157,8 @@ func TestMtsPodjelaSeNeIskljucujeDokRobeIma(t *testing.T) {
 			moraProci(t, err)
 			ocekivano := "Izmjena nije spremljena. Vrsta „" + v.Naziv + "” mora se i dalje voditi prazno i napunjeno jer je još ima: " +
 				"prazno u skladištu „Centralno skladište Osijek” 1\u00a0120 " + v.Jedinica + "; napunjeno na terenu 50 " + v.Jedinica + " i na putu 30 " + v.Jedinica + ". " +
-				"Prvo zaprimi što je na putu, vrati što je na terenu i otpiši što je u skladištu. " +
-				"Zatim isključi „Vodi se prazno i napunjeno” i istu količinu upiši kao primku."
+				"Prvo zaprimi što je na putu prema terenu i sve s terena vrati u skladište, zatim zaprimi sve što je na putu, pa otpiši što je u skladištima. " +
+				krajPoruke
 			if err := r.podjela(t, id, false); err == nil || err.Error() != ocekivano {
 				t.Errorf("poruka:\n%v\nočekivano:\n%s", err, ocekivano)
 			}
@@ -186,6 +189,147 @@ func TestMtsPodjelaSeNeIskljucujeDokRobeIma(t *testing.T) {
 			r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: id, Kolicina: 7})
 			r.moraStajati(t, "poslije isključivanja", r.sk, id, map[string]float64{models.OblikOsnovni: 7})
 		})
+	}
+}
+
+// Koraci iz poruke o isključivanju rade kad se provedu redom kojim pišu: vrsta
+// se poslije njih doista da isključiti, a u novoj primci je samo ispravna roba.
+func TestMtsKoraciPorukeVodeDoIskljucivanja(t *testing.T) {
+	danas := pocetakDana(time.Now().In(models.Zagreb))
+	const uObaSkladista = "prazno u skladištu „Centralno skladište Osijek” "
+	for _, sl := range []struct {
+		ime          string
+		premaTerenu  float64 // na putu prema terenu
+		minus        bool    // u drugom skladištu manje od nule
+		gdje, koraci string
+	}{
+		{"teren, put i skladišta", 0, false,
+			uObaSkladista + "45 kom, na terenu 40 kom i na putu 15 kom; neispravno u skladištu „Centralno skladište Osijek” 10 kom",
+			"Prvo vrati u skladište što je na terenu, zatim zaprimi sve što je na putu, pa otpiši što je u skladištima. "},
+		{"i na putu prema terenu, uz minus", 5, true,
+			uObaSkladista + "40 kom, u skladištu „Skladište Ribnjak” -20 kom, na terenu 40 kom i na putu 20 kom; napunjeno u skladištu „Skladište Ribnjak” 20 kom; " +
+				"neispravno u skladištu „Centralno skladište Osijek” 10 kom",
+			"Prvo zaprimi što je na putu prema terenu i sve s terena vrati u skladište, zatim zaprimi sve što je na putu, pa otpiši što je u skladištima. " +
+				"Količinu manju od nule ne otpisuj, nego je riješi inventurom tog skladišta. "},
+	} {
+		t.Run(sl.ime, func(t *testing.T) {
+			r := novoRacunalo(t, "ured")
+			id, drugo := vrsteZaPodjelu(t, r, praznoINapunjeno())[1], drugoSkladiste(t, r)
+			teren := func(vrsta string, k float64) Zahvat {
+				return Zahvat{Vrsta: vrsta, VrstaID: id, Oblik: models.OblikPrazno, Kolicina: k, AreaID: 34, SectionCode: "B.34.1"}
+			}
+			zaprimi := func(samoTeren bool) {
+				t.Helper()
+				posiljke, err := r.s.NaPutu(r.ctx, repository.FiltarPosiljki{})
+				moraProci(t, err)
+				for _, p := range posiljke {
+					if samoTeren && p.Slanje.PremaSkladisteID != "" {
+						continue
+					}
+					_, err := r.s.Zaprimi(r.ctx, r.u, glavniAdmin, Zaprimanje{VezaID: p.Slanje.VezaID, Kolicina: p.NaPutu()})
+					moraProci(t, err)
+				}
+			}
+			odbijeno := func(kad string) {
+				t.Helper()
+				if err := r.podjela(t, id, false); err == nil {
+					t.Fatalf("%s: podjela je isključena prije zadnjeg koraka", kad)
+				}
+			}
+			r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: id, Oblik: models.OblikPrazno, Kolicina: 100})
+			r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: id, Oblik: models.OblikNeispravno, Kolicina: 10})
+			r.zahvat(t, r.sk, teren(models.PrometIzdano, 40))
+			zaprimi(true)
+			r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrijenos, VrstaID: id, Oblik: models.OblikPrazno, Kolicina: 15, NaSkladisteID: drugo.ID})
+			if sl.premaTerenu > 0 {
+				r.zahvat(t, r.sk, teren(models.PrometIzdano, sl.premaTerenu))
+			}
+			if sl.minus { // kakav ostane kad se podjela isključi i opet uključi
+				redak := models.Promet{Datum: danas, VrstaID: id, Vrsta: models.PrometPunjenje, Sektor: "B", SkladisteID: drugo.ID}
+				prazno, napunjeno := redak, redak
+				prazno.Oblik, prazno.Kolicina = models.OblikPrazno, -20
+				napunjeno.Oblik, napunjeno.Kolicina = models.OblikPunjeno, 20
+				moraProci(t, r.s.repo.SavePromet(r.ctx, []models.Promet{prazno, napunjeno}))
+			}
+			ocekivano := "Izmjena nije spremljena. Vrsta „Probne vreće” mora se i dalje voditi prazno i napunjeno jer je još ima: " + sl.gdje + ". " + sl.koraci + krajPoruke
+			if err := r.podjela(t, id, false); err == nil || err.Error() != ocekivano {
+				t.Fatalf("poruka:\n%v\nočekivano:\n%s", err, ocekivano)
+			}
+
+			if sl.premaTerenu > 0 {
+				zaprimi(true)
+				odbijeno("zaprimljeno na terenu")
+			}
+			r.zahvat(t, r.sk, teren(models.PrometPovrat, 40+sl.premaTerenu))
+			odbijeno("vraćeno s terena")
+			zaprimi(false)
+			odbijeno("sve zaprimljeno")
+			for _, sk := range []*models.Skladiste{r.sk, drugo} {
+				for oblik, k := range r.poOblicima(t, sk, id) {
+					if k > 0 {
+						r.zahvat(t, sk, Zahvat{Vrsta: models.PrometOtpis, VrstaID: id, Oblik: oblik, Kolicina: k})
+					}
+				}
+			}
+			if sl.minus {
+				odbijeno("minus prije inventure")
+				p := r.inventura(t, drugo, id, danas, map[string]float64{models.OblikPrazno: 0, models.OblikPunjeno: 0})
+				moraProci(t, r.s.ZakljuciPopis(r.ctx, r.u, r.prava, p.ID))
+			}
+			moraProci(t, r.podjela(t, id, false))
+			r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: id, Kolicina: 100})
+			r.moraStajati(t, "poslije nove primke", r.sk, id, map[string]float64{models.OblikOsnovni: 100})
+			r.moraStajati(t, "poslije nove primke", drugo, id, map[string]float64{})
+		})
+	}
+}
+
+// Podjela isključena pa opet uključena može otkriti da je praznih otpisano
+// više nego što ih je bilo. Uključivanje prolazi, a upozorenje kaže u kojem je
+// skladištu minus. Inventura ga riješi, i tada upozorenja više nema.
+func TestMtsUpozorenjeManjeOdNule(t *testing.T) {
+	r := novoRacunalo(t, "ured")
+	id, drugo := vrsteZaPodjelu(t, r, praznoINapunjeno())[1], drugoSkladiste(t, r)
+	upozorenje := func(ocekivano string) {
+		t.Helper()
+		v, err := r.s.Vrsta(r.ctx, id)
+		moraProci(t, err)
+		if ima, err := r.s.UpozorenjeManjeOdNule(r.ctx, v); err != nil || ima != ocekivano {
+			t.Errorf("upozorenje %q, %v; očekivano %q", ima, err, ocekivano)
+		}
+	}
+	for _, sk := range []*models.Skladiste{r.sk, drugo} {
+		r.zahvat(t, sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: id, Oblik: models.OblikPrazno, Kolicina: 50})
+		r.zahvat(t, sk, Zahvat{Vrsta: models.PrometPunjenje, VrstaID: id, Kolicina: 20})
+	}
+	upozorenje("")
+	v, err := r.s.Vrsta(r.ctx, id)
+	moraProci(t, err)
+	v.Oblici = nil
+	moraProci(t, r.s.repo.SaveVrsta(r.ctx, v)) // bez provjere, kao izmjena s drugog računala
+	r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometOtpis, VrstaID: id, Kolicina: 50})
+	r.zahvat(t, drugo, Zahvat{Vrsta: models.PrometOtpis, VrstaID: id, Kolicina: 31.5})
+	upozorenje("")
+
+	moraProci(t, r.podjela(t, id, true))
+	r.moraStajati(t, "opet uključeno", r.sk, id, map[string]float64{models.OblikPrazno: -20, models.OblikPunjeno: 20})
+	upozorenje("Stanje je po knjizi manje od nule: u skladištu „Centralno skladište Osijek” prazno -20 kom; u skladištu „Skladište Ribnjak” prazno -1,5 kom. " +
+		"Riješi to inventurom: upiši koliko je u skladištu stvarno prebrojano i zaključi je.")
+
+	for sk, prebrojano := range map[*models.Skladiste]float64{r.sk: 0, drugo: 18.5} {
+		p := r.inventura(t, sk, id, pocetakDana(time.Now().In(models.Zagreb)), map[string]float64{models.OblikPrazno: 0, models.OblikPunjeno: prebrojano})
+		moraProci(t, r.s.ZakljuciPopis(r.ctx, r.u, r.prava, p.ID))
+	}
+	upozorenje("")
+	r.moraStajati(t, "poslije inventure", drugo, id, map[string]float64{models.OblikPunjeno: 18.5})
+
+	_, err = r.baza.Exec(`ALTER TABLE mts_promet RENAME TO mts_promet_drugo`)
+	moraProci(t, err)
+	if v, err = r.s.Vrsta(r.ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if ima, err := r.s.UpozorenjeManjeOdNule(r.ctx, v); err == nil {
+		t.Errorf("stanje se nije dalo pročitati, a upozorenje je %q", ima)
 	}
 }
 
