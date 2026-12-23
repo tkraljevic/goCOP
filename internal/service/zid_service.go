@@ -524,11 +524,14 @@ type opisivac struct {
 	oznake       map[string][]models.KvarUredjaja
 	greskaOznaka bool
 	oznakeProc   bool
+	// rokKvara je zajednički rok za stanje uređaja svih letava jednog
+	// iscrtavanja zida: postavi ga prva letva, RokUredjaja od tada
+	rokKvara time.Time
 }
 
 // kvarLetve je današnje stanje kvara mjernog uređaja letve st. Ručne
-// oznake svih letava čitaju se jednim upitom, a stanje uređaja u roku
-// RokUredjaja; što ne stigne, slučaj je C.
+// oznake svih letava čitaju se jednim upitom, a stanje uređaja svih letava
+// u jednom zajedničkom roku RokUredjaja; što ne stigne, slučaj je C.
 func (c *opisivac) kvarLetve(st *models.Station) (KvarLetve, bool) {
 	p := c.s.provjeraKvara
 	if p == nil || st.Code == "" {
@@ -544,7 +547,16 @@ func (c *opisivac) kvarLetve(st *models.Station) (KvarLetve, bool) {
 	if c.kvarovi == nil {
 		c.kvarovi = map[string]KvarLetve{}
 	}
-	k := KvarIz(c.oznake[st.Code], c.greskaOznaka, p.Uredjaji(c.ctx, []string{st.Code})[st.Code])
+	if c.rokKvara.IsZero() {
+		c.rokKvara = time.Now().Add(RokUredjaja)
+	}
+	ctx, odustani := context.WithDeadline(c.ctx, c.rokKvara)
+	defer odustani()
+	u := nestiglo
+	if ctx.Err() == nil {
+		u = p.Uredjaji(ctx, []string{st.Code})[st.Code]
+	}
+	k := KvarIz(c.oznake[st.Code], c.greskaOznaka, u)
 	c.kvarovi[st.Code] = k
 	return k, true
 }

@@ -2304,6 +2304,9 @@ func (s *Server) SetKvaroviMjerila(k KvaroviMjerila) { s.kvarovi = k }
 // izvješću letve provjeru kvara mjernog uređaja za stadij letve.
 func (s *Server) SetProvjeraKvara(p *service.ProvjeraKvara) { s.stadijKvara = p }
 
+// ProvjeraKvara je provjera kvara koju zasloni koriste; nil bez nje.
+func (s *Server) ProvjeraKvara() *service.ProvjeraKvara { return s.stadijKvara }
+
 // SetSitoPrognoze daje stranici Prognoze sito očitanja: što prognoza ne
 // uzima kao mjerenje, ne ulazi ni u srednjak dana letvi iz susjeda ni u
 // jutro i mjerilo uzdužnog profila.

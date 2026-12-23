@@ -455,22 +455,25 @@ func (iz IzvoriOcitanja) pragoviUzKvar(ctx context.Context, st models.Station, r
 	if rd == nil {
 		return pragoviSada(st, nil)
 	}
-	k, bez := iz.kvarLetveZa(ctx, &st)
+	sad := iz.Sat()
+	k, bez := iz.kvarLetveZa(ctx, &st, sad)
 	s := k.Za(*rd)
-	if neprovjerenoStaro(s, *rd, iz.Sat()) {
+	if neprovjerenoStaro(s, *rd, sad) {
 		s = service.StanjeOcitanja{}
 	}
-	if s.Slucaj == service.KvarOznacen {
+	if k.UredjajOznacen(*rd, sad) {
+		// i uređaj koji od oznake šuti, kao na zaslonu
 		var d *models.Reading
+		var err error
 		if iz.Stadij != nil {
-			d = iz.Stadij.ZadnjeDobro(ctx, st.ID.String(), k)
+			d, err = iz.Stadij.ZadnjeDobro(ctx, st.ID.String(), k)
 		}
 		var razina *int
 		if d != nil {
 			razina = d.LevelCm
 		}
 		out := pragoviSada(st, razina)
-		out.StadijUzKvarJa = izDobrog(s.Razlog, d)
+		out.StadijUzKvarJa = izDobrog(service.RazlogKvaraOperatera, d, k.Neprovjereno() || err != nil)
 		if d == nil {
 			// očitanja ima, samo su u kvaru: to kaže threshold_note
 			out.Note = ""

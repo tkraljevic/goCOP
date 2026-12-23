@@ -411,7 +411,7 @@ func karticaVodostajaMjesta(letve []models.GaugeSummary, prije func(models.Gauge
 	k.HitnoNaziv = "iznad praga"
 	for _, g := range letve {
 		if g.Kvar != nil && g.Kvar.Oznacen {
-			if r, ok := redakOznacenog(g, sad); ok {
+			if r, ok := redakOznacenogMjesta(g, sad); ok {
 				if d := dionice[g.StationID]; d != "" {
 					r.Sporedno += " · za " + d
 				}
@@ -440,6 +440,31 @@ func karticaVodostajaMjesta(letve []models.GaugeSummary, prije func(models.Gauge
 		k.Prazno = &PraznaKartica{Vrsta: PraznoCeka, Tekst: prazno}
 	}
 	return k
+}
+
+// redakOznacenogMjesta je redak letve pod ručnom oznakom kvara na kartici
+// područja, sektora ili dionice. Kao na naslovnoj (redakOznacenog), a uz
+// to letva ostaje i kad je zadnje dobro ispod praga ili ga nema, ako je
+// zadnje dobro ili zadnje očitanje uređaja svježe (NeaktualnoOcitanje):
+// tko gleda svoje područje, treba vidjeti da je letva tu i da joj je
+// uređaj u kvaru. Uređaj koji šuti dulje od toga nema retka.
+func redakOznacenogMjesta(g models.GaugeSummary, sad time.Time) (RedakKartice, bool) {
+	if r, ok := redakOznacenog(g, sad); ok {
+		return r, true
+	}
+	d := g.Kvar.Dobro
+	dobroSvjeze := d != nil && d.LevelCm != nil && sad.Sub(d.MeasuredAt) <= NeaktualnoOcitanje
+	if !dobroSvjeze && !svjeze(g, sad) {
+		return RedakKartice{}, false
+	}
+	r := RedakKartice{Ikona: "minus", Glavno: g.Name, URL: g.URL, Letva: g.StationID}
+	if !dobroSvjeze {
+		r.Sporedno, r.Vrijednost, r.Staro = "nema dobrog očitanja · "+g.Kvar.Razlog, "—", true
+		return r, true
+	}
+	r.Sporedno, r.Vrijednost = satOcitanja(d.MeasuredAt, sad)+" · "+g.Kvar.Razlog, fmt.Sprintf("%d cm", *d.LevelCm)
+	r.Staro = sad.Sub(d.MeasuredAt) > StaroOcitanje
+	return r, true
 }
 
 // NovePrijave je koliko dugo objavljena prijava s terena stoji na kartici

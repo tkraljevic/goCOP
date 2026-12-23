@@ -207,9 +207,80 @@ func TestStadijUzKvarUAlatima(t *testing.T) {
 	})
 }
 
+// mjerilaURazdoblju daju samo kvarove koji su trajali u traženom
+// razdoblju, kao pravo prepoznavanje.
+type mjerilaURazdoblju struct{ *kvaroviZadani }
+
+func (m mjerilaURazdoblju) KvaroviRazdoblja(ctx context.Context, sifra string, od, do time.Time) ([]plato.Kvar, error) {
+	sve, err := m.kvaroviZadani.KvaroviRazdoblja(ctx, sifra, od, do)
+	var out []plato.Kvar
+	for _, x := range sve {
+		if x.Traje || (x.Do.After(od) && x.Od.Before(do)) {
+			out = append(out, x)
+		}
+	}
+	return out, err
+}
+
 // sviModuli: korisnik vidi sve module.
 type sviModuli struct{}
 
 func (sviModuli) Visibility(context.Context, *models.User, *models.UserPermissions) (models.Visibility, error) {
 	return models.Visibility{}, nil
+}
+
+// Alati u A uzimaju isto zadnje dobro očitanje kao zaslon: ne vrijednost
+// koja je čekala ili bila prepoznata kao kvar (B), i uz uređaj koji od
+// oznake šuti. Kad se kvar ili zadnje dobro ne daju provjeriti, napomena
+// to kaže, kao „· nije provjereno” na zaslonu.
+func TestStadijUzKvarUAlatimaKaoZaslon(t *testing.T) {
+	const redovnaIzDobrog = "prag redovne obrane|from_last_good|"
+	t.Run("A: prepoznat kvar, pa oznaka", func(t *testing.T) {
+		kv := &kvaroviZadani{}
+		p := novaPostavaStadija(t, kv)
+		stoji := 412
+		var rds []models.Reading
+		for h := 4; h >= 2; h-- {
+			rds = append(rds, models.Reading{ID: uuid.New(), StationID: p.luka.ID.String(), MeasuredAt: p.sat.Add(-time.Duration(h) * time.Hour),
+				LevelCm: &stoji, Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"})
+		}
+		if _, err := p.ocitanja.ImportBatch(context.Background(), rds); err != nil {
+			t.Fatal(err)
+		}
+		kv.prestali = map[string][]plato.Kvar{p.luka.Code: {{Vrsta: plato.Zaglavljen, Od: p.sat.Add(-4 * time.Hour), Do: p.sat.Add(-time.Hour), Cm: 412}}}
+		p.prov = service.NovaProvjeraKvara(mjerilaURazdoblju{kv}, p.oznake.ZaLetvu, p.ocitanja).UzPopise(p.oznake.PoLetvama, p.ocitanja)
+		p.oznaciOd(t, p.sat.Add(-time.Hour))
+		v := p.alati(t, p.prov)
+		if want := redovnaIzDobrog + service.RazlogKvaraOperatera; v.zadnje != want || v.letva != want || !v.odLetve {
+			t.Errorf("get_latest_readings %q, get_station %q (od %v)", v.zadnje, v.letva, v.odLetve)
+		}
+	})
+	t.Run("A: označeni uređaj koji šuti", func(t *testing.T) {
+		p := novaPostavaStadija(t, &kvaroviZadani{})
+		p.oznaciOd(t, p.sat)
+		v := p.alati(t, p.prov)
+		want := "prag izvanredne obrane|from_last_good|" + service.RazlogKvaraOperatera
+		if v.zadnje != want || v.letva != want || !v.odZadnje || !v.odLetve {
+			t.Errorf("get_latest_readings %q (od %v), get_station %q (od %v)", v.zadnje, v.odZadnje, v.letva, v.odLetve)
+		}
+	})
+	t.Run("A: provjera ne radi", func(t *testing.T) {
+		kv := &kvaroviZadani{}
+		p := novaPostavaStadija(t, kv)
+		kv.greska = errors.New("baza je zaključana")
+		p.oznaci(t)
+		v := p.alati(t, p.prov)
+		if want := redovnaIzDobrog + service.RazlogKvaraOperatera + " · nije provjereno"; v.zadnje != want || v.letva != want {
+			t.Errorf("get_latest_readings %q, get_station %q", v.zadnje, v.letva)
+		}
+	})
+	t.Run("A: zadnje dobro se ne da pročitati", func(t *testing.T) {
+		p := novaPostavaStadija(t, &kvaroviZadani{})
+		p.prov.UzPopise(p.oznake.PoLetvama, dobraSGreskom{})
+		p.oznaci(t)
+		v := p.alati(t, p.prov)
+		if want := "|not_checked|" + service.RazlogKvaraOperatera + " · nije provjereno"; v.zadnje != want {
+			t.Errorf("get_latest_readings %q", v.zadnje)
+		}
+	})
 }

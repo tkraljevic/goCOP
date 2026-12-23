@@ -573,7 +573,11 @@ func (h *ReadingsHandler) ShowOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	shown := filtrirajLetve(all, &data, moje)
 	data.Okno, data.Odabrana = q.Get("okno") == "1", q.Get("odabrana")
-	data.Gauges, data.Pager = paginate(shown, r, poStraniciPopisa(data.Okno))
+	// letva u A ide po stadiju zadnjeg dobrog već pri dijeljenju na
+	// stranice, inače bi letva u obrani ostala na drugoj stranici; stanje
+	// uređaja čita se poslije, samo za letve stranice
+	poKvaru := h.readingService.UzKvar(ctx, h.provjeraKvara(), shown, map[string]service.UredjajLetve{})
+	data.Gauges, data.Pager = paginate(poKvaru, r, poStraniciPopisa(data.Okno))
 	data.Protok = map[string]ProtokLetve{}
 	for _, g := range data.Gauges {
 		if p := h.protokLetve(ctx, g); p.Q != "" {

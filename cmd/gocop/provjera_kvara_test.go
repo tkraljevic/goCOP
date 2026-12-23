@@ -15,6 +15,7 @@ import (
 	"gocop/internal/plato"
 	"gocop/internal/repository"
 	"gocop/internal/service"
+	"gocop/internal/web"
 )
 
 // prepoznavanjeBez je prepoznavanje kvara koje ništa ne nađe; broji pitanja.
@@ -32,8 +33,19 @@ func (p *prepoznavanjeBez) Stanje(context.Context, string) (*plato.Kvar, error) 
 
 func (p *prepoznavanjeBez) Izuzeta(context.Context, string) bool { return false }
 
-// Akt, izvješće u 07:00 i list dnevnika dobiju provjeru kvara kao u
-// programu: oznaka operatera iz baze vidi se u sva tri. Letva, područje i
+// posluziteljBezUsluga je web.Server bez ijedne usluge, samo da primi
+// provjeru kvara.
+func posluziteljBezUsluga(t *testing.T) *web.Server {
+	t.Helper()
+	s, err := web.NewServer("", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, web.SupportContact{}, nil, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// Akt, izvješće u 07:00, list dnevnika, zasloni i zid dobiju provjeru
+// kvara kao u programu: oznaka operatera iz baze vidi se u svima. Letva, područje i
 // brojevi su izmišljeni.
 func TestProvjeraKvaraSpojenaNaDokumente(t *testing.T) {
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "kvar.db"))
@@ -74,7 +86,27 @@ func TestProvjeraKvaraSpojenaNaDokumente(t *testing.T) {
 	izvjesca := service.NewIzvjescaService(repository.NewIzvjescaRepository(baza, rec), nil, stanice, ocitanja, nil, nil, nil)
 	dnevnik := service.NewJournalService(dnevnici, stanice, ocitanja)
 	prepoznavanje := &prepoznavanjeBez{}
-	spojiProvjeruKvara(prepoznavanje, kvarovi.ZaLetvu, ocitanja, akt, izvjesca, dnevnik)
+	server := posluziteljBezUsluga(t)
+	zid := service.NewZidService(rec, nil, repository.NewSectionRepository(baza, rec), nil, repository.NewUserRepository(baza, rec), stanice, nil)
+	p := spojiProvjeruKvara(prepoznavanje, kvarovi, ocitanja,
+		primateljiKvara{akt: akt, izvjesca: izvjesca, dnevnik: dnevnik, server: server, zid: zid})
+	if server.ProvjeraKvara() != p {
+		t.Error("zasloni nisu dobili provjeru kvara")
+	}
+	// zid: vrijednost uređaja pod oznakom ne javlja se kao očitanje iznad praga
+	letva.Prep = models.Threshold{Cm: func(v int) *int { return &v }(300)}
+	if err := stanice.UpdateStation(ctx, letva); err != nil {
+		t.Fatal(err)
+	}
+	dog, _, err := zid.Zadnji(ctx, &models.UserPermissions{IsGlobalAdmin: true}, service.FiltarZida{Modul: service.ModulOcitanja, Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range dog {
+		if d.Naslov == "Očitanje iznad praga" {
+			t.Errorf("zid nije dobio provjeru kvara: %q", d.Tekst)
+		}
+	}
 
 	izbor, err := akt.IzborOcitanja(ctx, letva, 200)
 	if err != nil || len(izbor.Ocitanja) != 0 || izbor.BezZadanog.Slucaj != service.KvarOznacen {

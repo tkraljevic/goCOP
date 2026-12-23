@@ -289,6 +289,44 @@ func tablicaValova(valovi []models.Val, zbroj []models.ZbrojStupnja) ([]string, 
 	return glave, redci
 }
 
+// znakova je koliko znakova teksta sigurno stane u redak stupca i: širina
+// stupca u Excelovim jedinicama (širina znamenke, a slova su uža). Stupac
+// bez zadane širine ima Excelovu zadanu.
+func (x listLetve) znakova(i int) int {
+	sirina := 8.43
+	if i < len(x.l.Sirine) {
+		sirina = x.l.Sirine[i]
+	}
+	return max(int(sirina), 1)
+}
+
+// visinaUStupcu je visina retka u točkama za tekst prelomljen po riječima
+// u stupac od znakova; najmanje jedan redak (18,5).
+func visinaUStupcu(tekst string, znakova int) float64 {
+	redaka := 0
+	for _, crta := range strings.Split(tekst, "\n") {
+		redaka++
+		duljina := 0
+		for _, rijec := range strings.Fields(crta) {
+			n := len([]rune(rijec))
+			switch {
+			case duljina == 0:
+				duljina = n
+			case duljina+1+n <= znakova:
+				duljina += 1 + n
+			default:
+				redaka++
+				duljina = n
+			}
+			for duljina > znakova { // riječ dulja od stupca
+				redaka++
+				duljina -= znakova
+			}
+		}
+	}
+	return float64(redaka)*13.5 + 5
+}
+
 func (x listLetve) ocitanja(iz IzvjesceLetve) {
 	naslov := "Očitanja"
 	if iz.OcitanjaOpis != "" {
@@ -385,15 +423,18 @@ func (x listLetve) ocitanja(iz IzvjesceLetve) {
 		if odakle == "" {
 			odakle = o.Source
 		}
-		napomena := iz.napomenaOcitanja(o)
+		napomena, stadij := iz.napomenaOcitanja(o), iz.stadijOcitanja(o)
+		iStadij := len(row)
 		row = append(row,
-			xlsxw.T(iz.stadijOcitanja(o), xlsxw.TablicaTekst),
+			xlsxw.T(stadij, xlsxw.TablicaTekst),
 			xlsxw.T(o.Observer, xlsxw.TablicaTekst),
 			xlsxw.T(odakle, xlsxw.TablicaTekst),
 			xlsxw.T(napomena, xlsxw.TablicaTekst))
 		r := x.l.Redak()
 		x.l.Dodaj(row...)
-		x.l.Visina(r, visinaTeksta(napomena, 30, 18, 18))
+		// redak mora primiti i stadij s dodatkom („· nije potvrđeno”) i
+		// napomenu, svaki u svom stupcu
+		x.l.Visina(r, max(visinaUStupcu(stadij, x.znakova(iStadij)), visinaUStupcu(napomena, x.znakova(len(row)-1))))
 	}
 	x.napomena("Kota vode i protok nisu mjereni nego preračunati iz kote nule vodomjera i službene krivulje protoka koja je tada vrijedila.")
 }

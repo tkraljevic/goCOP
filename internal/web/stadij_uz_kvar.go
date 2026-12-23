@@ -51,10 +51,15 @@ func dodatakStadija(k *models.StadijUzKvar, sad time.Time) string {
 	case k == nil:
 		return ""
 	case k.Oznacen:
-		if k.Dobro == nil || k.Dobro.LevelCm == nil {
-			return ""
+		var s string
+		if k.Dobro != nil && k.Dobro.LevelCm != nil {
+			s = fmt.Sprintf(" (iz očitanja %s, %d cm)", satDobrog(k.Dobro.MeasuredAt, sad), *k.Dobro.LevelCm)
 		}
-		return fmt.Sprintf(" (iz očitanja %s, %d cm)", satDobrog(k.Dobro.MeasuredAt, sad), *k.Dobro.LevelCm)
+		if k.Dodatak != "" {
+			// kvar se nije dao provjeriti, pa ni to da je očitanje dobro
+			s += " · " + k.Dodatak
+		}
+		return s
 	case k.Dodatak != "":
 		return " · " + k.Dodatak
 	}

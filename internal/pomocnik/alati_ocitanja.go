@@ -205,7 +205,7 @@ func (iz IzvoriOcitanja) getReadings(ctx context.Context, _ Korisnik, ulaz json.
 	out := OdgovorOcitanja{Station: letvaKratko(*st), From: od.In(models.Zagreb), To: do.In(models.Zagreb),
 		Total: len(sva), Readings: []OcitanjeJa{}}
 	out.Summary = sazetakOcitanja(sva)
-	k, bez := iz.kvarLetveZa(ctx, st)
+	k, bez := iz.kvarLetveZa(ctx, st, od)
 	for _, rd := range sva[:min(len(sva), u.granica())] {
 		o := iz.ocitanjeJa(st, rd)
 		o.uzKvar(k.Za(rd), rd, bez, iz.Sat())

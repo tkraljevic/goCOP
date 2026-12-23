@@ -20,14 +20,14 @@ import (
 // (service.ProvjeraKvara).
 type StadijKvara interface {
 	// Trenutno je stanje kvara letve kakvo vidi stranica letve: ručne
-	// oznake, kvar koji traje i čekanje ručnog očitanja
-	Trenutno(ctx context.Context, st *models.Station) service.KvarLetve
+	// oznake, kvarovi u očitanjima od od i čekanje ručnog očitanja
+	Trenutno(ctx context.Context, st *models.Station, od time.Time) service.KvarLetve
 	// BezProvjere je razlog zašto se kvar letve ne provjerava; prazno kad
 	// se provjerava
 	BezProvjere(ctx context.Context, sifra string) string
-	// ZadnjeDobro je zadnje očitanje letve koje diže stadij, a nije pod
-	// ručnom oznakom kvara, u zadnjih 14 dana; nil kad ga nema
-	ZadnjeDobro(ctx context.Context, stationID string, k service.KvarLetve) *models.Reading
+	// ZadnjeDobro je zadnje očitanje letve koje diže stadij, a nije ni A
+	// ni B, u zadnjih 14 dana; nil kad ga nema
+	ZadnjeDobro(ctx context.Context, stationID string, k service.KvarLetve) (*models.Reading, error)
 }
 
 // Vrijednosti threshold_status
@@ -49,6 +49,10 @@ const (
 // napomenaBezDobrog je threshold_note uz PragNepoznat.
 const napomenaBezDobrog = "mjerni uređaj je u kvaru, a dobrog očitanja u zadnjih 14 dana nema"
 
+// uzNeprovjereno je dodatak uz threshold_note u A kad se kvar ili zadnje
+// dobro očitanje nisu dali provjeriti, kao „· nije provjereno” na zaslonu.
+const uzNeprovjereno = " · nije provjereno"
+
 // StadijUzKvarJa je stanje praga uz kvar mjernog uređaja. Bez kvara ga
 // nema: provjera tada ništa nije potvrdila, samo kvar nije našla.
 type StadijUzKvarJa struct {
@@ -57,14 +61,18 @@ type StadijUzKvarJa struct {
 	ThresholdFrom   *time.Time `json:"threshold_from,omitempty"`
 }
 
-// kvarLetveZa je stanje kvara letve i razlog zašto se ne provjerava; bez
+// kvarLetveZa je stanje kvara letve za očitanja od od (najmanje zadnjih
+// 14 dana, kao stranica letve) i razlog zašto se ne provjerava; bez
 // provjere kvara (Stadij prazan) sve je bez kvara, a razlog je da ovo
 // računalo kvar ne provjerava.
-func (iz IzvoriOcitanja) kvarLetveZa(ctx context.Context, st *models.Station) (service.KvarLetve, string) {
+func (iz IzvoriOcitanja) kvarLetveZa(ctx context.Context, st *models.Station, od time.Time) (service.KvarLetve, string) {
 	if iz.Stadij == nil {
 		return service.KvarLetve{}, service.RazlogRacunaloBezProvjere
 	}
-	return iz.Stadij.Trenutno(ctx, st), iz.Stadij.BezProvjere(ctx, st.Code)
+	if prozor := iz.Sat().Add(-service.ProzorDobrog); od.After(prozor) {
+		od = prozor
+	}
+	return iz.Stadij.Trenutno(ctx, st, od), iz.Stadij.BezProvjere(ctx, st.Code)
 }
 
 // bezProvjereZa je razlog zašto se kvar letve ne provjerava, za popis
@@ -97,10 +105,17 @@ func stadijUzKvar(s service.StanjeOcitanja, rd models.Reading, bez string, dosez
 }
 
 // izDobrog je stanje praga u A: prag je iz zadnjeg dobrog očitanja d, uz
-// njegovo vrijeme. Bez d prag se ne zna (PragNepoznat).
-func izDobrog(razlog string, d *models.Reading) StadijUzKvarJa {
-	if d == nil {
+// njegovo vrijeme. Bez d prag se ne zna (PragNepoznat). Kad se kvar ili
+// zadnje dobro nisu dali provjeriti (neprovjereno), napomena to kaže, a
+// bez d ni to da dobrog nema ne zna se (PragNeprovjeren).
+func izDobrog(razlog string, d *models.Reading, neprovjereno bool) StadijUzKvarJa {
+	switch {
+	case d == nil && neprovjereno:
+		return StadijUzKvarJa{ThresholdStatus: PragNeprovjeren, ThresholdNote: razlog + uzNeprovjereno}
+	case d == nil:
 		return StadijUzKvarJa{ThresholdStatus: PragNepoznat, ThresholdNote: napomenaBezDobrog}
+	case neprovjereno:
+		razlog += uzNeprovjereno
 	}
 	t := d.LocalTime()
 	return StadijUzKvarJa{ThresholdStatus: PragIzDobrog, ThresholdNote: razlog, ThresholdFrom: &t}
@@ -115,7 +130,7 @@ func (iz IzvoriOcitanja) stadijPopisa(ctx context.Context, l letvaUzSazetak) Sta
 	case k == nil:
 		return stadijUzKvar(service.StanjeOcitanja{}, *l.g.Latest, iz.bezProvjereZa(ctx, l.st.Code), l.g.Phase.InForce())
 	case k.Oznacen:
-		return izDobrog(k.Razlog, k.Dobro)
+		return izDobrog(k.Razlog, k.Dobro, k.Neprovjereno)
 	case k.Neprovjereno:
 		return StadijUzKvarJa{ThresholdStatus: PragNeprovjeren, ThresholdNote: k.Razlog}
 	}

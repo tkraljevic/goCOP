@@ -111,7 +111,16 @@ type UredjajLetve struct {
 	kvarovi []prepoznatKvar
 	cekaOd  time.Time
 	greska  bool
+	// nijeStiglo: stanje nije stiglo u roku (greska je tada true)
+	nijeStiglo bool
 }
+
+// nestiglo je stanje uređaja koje nije stiglo u roku: slučaj C.
+var nestiglo = UredjajLetve{greska: true, nijeStiglo: true}
+
+// NijeStiglo javlja da stanje uređaja nije stiglo u roku, pa je letva
+// slučaj C samo zato; idući put može stići.
+func (u UredjajLetve) NijeStiglo() bool { return u.nijeStiglo }
 
 // KvarIz slaže stanje kvara letve iz ručnih oznaka i stanja uređaja;
 // greskaOznaka javlja da se ručne oznake nisu dale pročitati.
@@ -250,6 +259,25 @@ func vodostajUzKvar(rds []models.Reading, k KvarLetve, trenutak StanjeOcitanja,
 	return nil, kvar
 }
 
+// Neprovjereno javlja da se kvar letve nije dao provjeriti: ručne oznake
+// ili stanje uređaja nisu pročitani (slučaj C za vrijednosti uređaja).
+func (k KvarLetve) Neprovjereno() bool { return k.greska }
+
+// Dobro javlja je li očitanje o dobro za stadij letve u A: nije ni A ni B,
+// isto pravilo kao kad dokument bira broj (vodostajUzKvar).
+func (k KvarLetve) Dobro(o models.Reading) bool { return !k.Za(o).preskace() }
+
+// UredjajOznacen javlja je li uređaj letve pod ručnom oznakom kvara, gledano
+// iz zadnjeg očitanja zadnje: ono je pod oznakom (A), ili oznaka pokriva
+// sada, a zadnje je prije nje, pa uređaj od oznake šuti. Ručno očitanje
+// poslije početka oznake vrijedi kao i dosad.
+func (k KvarLetve) UredjajOznacen(zadnje models.Reading, sada time.Time) bool {
+	if k.Za(zadnje).Slucaj == KvarOznacen {
+		return true
+	}
+	return k.UTrenutku(sada).Slucaj == KvarOznacen && !k.podOznakom(satOcitanja(zadnje.MeasuredAt))
+}
+
 // preskace javlja da dokument broj ne uzima sam: A ili B.
 func (s StanjeOcitanja) preskace() bool { return s.Slucaj == KvarOznacen || s.Slucaj == KvarNepotvrden }
 
@@ -307,41 +335,83 @@ func (p *ProvjeraKvara) Sada() time.Time {
 }
 
 // Letve je stanje kvara letve st za dokument koji gleda očitanja od od do
-// do. Prepoznati kvarovi traže se u cijelom razdoblju, pa ih je i dok
-// dokument nastaje kasnije (list se osvježi i sutra); početak kvara traži
-// se i prije od. Greška čitanja ne zaustavlja dokument: zapiše se u dnevnik
-// programa, a očitanja uređaja koja nisu u kvaru dobiju slučaj C. Letva
-// čija svojstva nisu naučena i arhiva koja se ne da čitati daju slučaj C.
+// do. Prepoznati kvarovi traže se u cijelom razdoblju i u očitanjima
+// poslije njega (krajCitanja), jer se kvar često vidi tek kasnije (list se
+// osvježi i sutra); početak kvara traži se i prije od. Greška čitanja ne
+// zaustavlja dokument: zapiše se u dnevnik programa, a očitanja uređaja
+// koja nisu u kvaru dobiju slučaj C. Letva čija svojstva nisu naučena i
+// arhiva koja se ne da čitati daju slučaj C.
 func (p *ProvjeraKvara) Letve(ctx context.Context, st *models.Station, od, do time.Time) KvarLetve {
 	if p == nil || st == nil || st.Code == "" {
 		return KvarLetve{}
 	}
 	oz, greska := p.oznakeLetve(ctx, st.Code)
-	u := p.cekanje(ctx, st.Code)
-	if p.provjerava(ctx, st.Code) {
-		kv, err := p.mjerila.KvaroviRazdoblja(ctx, st.Code, od, do)
-		if err != nil {
-			log.Printf("kvar mjernog uređaja letve %s se ne da provjeriti: %v", st.Code, err)
-			u.greska = true
-		}
-		for _, x := range kv {
-			if x.Oznaka == nil {
-				u.kvarovi = append(u.kvarovi, prepoznatKvar{od: x.Od, do: x.Do, razlog: razlogPrepoznatog(x)})
-			}
-		}
-	}
-	return KvarIz(oz, greska, u)
+	return KvarIz(oz, greska, p.uredjajRazdoblja(ctx, st.Code, od, krajCitanja(do, p.sada())))
 }
 
-// Trenutno je stanje kvara letve st sada, za stranicu letve: kao na
-// popisima letava, prepoznat je samo kvar koji traje, a stranica ne čeka
-// učenje svojstava letve.
-func (p *ProvjeraKvara) Trenutno(ctx context.Context, st *models.Station) KvarLetve {
+// uredjajRazdoblja je stanje uređaja letve bez ručnih oznaka u očitanjima
+// od od do do: čekanje ručnog očitanja i svi kvarovi koje je prepoznao
+// program, i oni koji su prestali. Nenaučenu letvu uči (najviše
+// plato.UcenjeZaDokument), pa ga popisi čitaju samo unutar roka.
+func (p *ProvjeraKvara) uredjajRazdoblja(ctx context.Context, sifra string, od, do time.Time) UredjajLetve {
+	u := p.cekanje(ctx, sifra)
+	if !p.provjerava(ctx, sifra) {
+		return u
+	}
+	kv, err := p.mjerila.KvaroviRazdoblja(ctx, sifra, od, do)
+	if err != nil {
+		log.Printf("kvar mjernog uređaja letve %s se ne da provjeriti: %v", sifra, err)
+		u.greska = true
+	}
+	for _, x := range kv {
+		if x.Oznaka == nil {
+			u.kvarovi = append(u.kvarovi, prepoznatKvar{od: x.Od, do: x.Do, razlog: razlogPrepoznatog(x)})
+		}
+	}
+	return u
+}
+
+// Trenutno je stanje kvara letve st sada, za stranicu letve i izvješće
+// letve, s kvarovima koje je program prepoznao u očitanjima od od, i onima
+// koji su prestali: lažni sati iz kvara ostaju nepotvrđeni i kad uređaj
+// opet radi. Stranica ne čeka učenje: letva koja još nije naučena je
+// slučaj C.
+func (p *ProvjeraKvara) Trenutno(ctx context.Context, st *models.Station, od time.Time) KvarLetve {
 	if p == nil || st == nil || st.Code == "" {
 		return KvarLetve{}
 	}
 	oz, greska := p.oznakeLetve(ctx, st.Code)
-	return KvarIz(oz, greska, p.uredjaj(ctx, st.Code))
+	sada := p.sada()
+	var u UredjajLetve
+	switch p.naucenost(ctx, st.Code) {
+	case plato.Naucena:
+		u = p.uredjajRazdoblja(ctx, st.Code, od, sada)
+	case plato.Nenaucena:
+		u = p.cekanje(ctx, st.Code)
+		u.greska = true
+	default:
+		u = p.cekanje(ctx, st.Code)
+	}
+	return KvarIz(oz, greska, u)
+}
+
+// naucenostKvara je prepoznavanje koje zna je li letva naučena
+// (plato.Procjenitelj.Naucenost). Prepoznavanje bez toga vrijedi kao
+// naučeno.
+type naucenostKvara interface {
+	Naucenost(ctx context.Context, sifra string) plato.Naucenost
+}
+
+// naucenost je koliko prepoznavanje zna o letvi; izuzeta letva i računalo
+// bez prepoznavanja kvar ne provjeravaju, pa vrijede kao bez arhive.
+func (p *ProvjeraKvara) naucenost(ctx context.Context, sifra string) plato.Naucenost {
+	if !p.provjerava(ctx, sifra) {
+		return plato.BezArhive
+	}
+	if n, ok := p.mjerila.(naucenostKvara); ok {
+		return n.Naucenost(ctx, sifra)
+	}
+	return plato.Naucena
 }
 
 // oznakeLetve su ručne oznake kvara letve i je li ih se dalo pročitati.
@@ -381,10 +451,16 @@ func (p *ProvjeraKvara) cekanje(ctx context.Context, sifra string) UredjajLetve 
 }
 
 // uredjaj je stanje uređaja letve bez ručnih oznaka za popise letava:
-// čekanje ručnog očitanja i kvar koji je prepoznao program i traje.
+// čekanje ručnog očitanja i kvar koji je prepoznao program i traje. Letva
+// koja još nije naučena je slučaj C; računalo bez arhive kvar ne
+// prepoznaje (BezProvjere).
 func (p *ProvjeraKvara) uredjaj(ctx context.Context, sifra string) UredjajLetve {
 	u := p.cekanje(ctx, sifra)
-	if !p.provjerava(ctx, sifra) {
+	switch p.naucenost(ctx, sifra) {
+	case plato.BezArhive:
+		return u
+	case plato.Nenaucena:
+		u.greska = true
 		return u
 	}
 	kv, err := p.mjerila.Stanje(ctx, sifra)
@@ -395,6 +471,21 @@ func (p *ProvjeraKvara) uredjaj(ctx context.Context, sifra string) UredjajLetve 
 		u.kvarovi = []prepoznatKvar{{od: kv.Pocetak(), razlog: razlogPrepoznatog(*kv)}}
 	}
 	return u
+}
+
+// krajCitanja je do kada se čitaju očitanja za kvar dokumenta koji
+// završava u do. Kvar se često prepozna tek iz kasnijih očitanja (uređaj
+// stoji satima), pa se čita do sada, ali najviše ProzorStanja iza do, da
+// starom dokumentu granica čitanja unatrag ne odreže njegov dan.
+func krajCitanja(do, sada time.Time) time.Time {
+	kraj := do.Add(plato.ProzorStanja)
+	if sada.Before(kraj) {
+		kraj = sada
+	}
+	if kraj.Before(do) {
+		return do
+	}
+	return kraj
 }
 
 // razlogPrepoznatog je razlog uz kvar koji je prepoznao program.

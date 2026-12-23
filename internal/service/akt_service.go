@@ -392,8 +392,9 @@ func (s *AktService) ocitanjaPrije(ctx context.Context, stationID string, prije 
 
 // zadanoOcitanje je redni broj očitanja koje akt uzima bez izbora: zadnje,
 // osim kad nije potvrđeno ili kad vrijednosti uređaja sad čekaju ručno
-// očitanje (B). Kad je uređaj pod ručnom oznakom kvara (A), zadnje dobro
-// očitanje zadano je samo ako je od dana akta (Odluke (23. 12. 2026.)).
+// očitanje (B), a zadnje nije ručno: ručni upis operatera uvijek vrijedi.
+// Kad je uređaj pod ručnom oznakom kvara (A), zadnje dobro očitanje zadano
+// je samo ako je od dana akta (Odluke (23. 12. 2026.)).
 // Bez zadanog vraća -1 i kvar zbog kojeg ga nema; letva bez očitanja i bez
 // kvara daje -1 i prazan slučaj.
 func zadanoOcitanje(izbor []OcitanjeZaAkt, ispodOznake bool, trenutak StanjeOcitanja, sada time.Time) (int, StanjeOcitanja) {
@@ -402,7 +403,7 @@ func zadanoOcitanje(izbor []OcitanjeZaAkt, ispodOznake bool, trenutak StanjeOcit
 	switch {
 	case len(izbor) > 0 && izbor[0].Stanje.Slucaj == KvarNepotvrden:
 		return -1, izbor[0].Stanje
-	case trenutak.Slucaj == KvarNepotvrden:
+	case trenutak.Slucaj == KvarNepotvrden && !zadnjeRucno(izbor):
 		return -1, trenutak
 	case ispodOznake && (len(izbor) == 0 || !istiDan(izbor[0].MeasuredAt, sada)):
 		return -1, oznaka
@@ -410,6 +411,11 @@ func zadanoOcitanje(izbor []OcitanjeZaAkt, ispodOznake bool, trenutak StanjeOcit
 		return -1, StanjeOcitanja{}
 	}
 	return 0, StanjeOcitanja{}
+}
+
+// zadnjeRucno kaže je li zadnje očitanje izbora ručni upis operatera.
+func zadnjeRucno(izbor []OcitanjeZaAkt) bool {
+	return len(izbor) > 0 && izbor[0].Source == models.ReadingSourceManual
 }
 
 // samaOcitanja su očitanja izbora bez stanja, za tendenciju: bez
