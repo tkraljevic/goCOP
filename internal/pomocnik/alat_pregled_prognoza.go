@@ -90,7 +90,7 @@ type PrognozaUkratko struct {
 const kakoCitatiPregled = "Letve su po vodama, redom kao na stranici Prognoze. screen je vodostaj u cm u " +
 	"terminima iz terms, u zagradi pojas nesigurnosti (nije najniži ni najviši vodostaj). now_level_cm je mjerenje; letva koja u satu izdanja još nije " +
 	"izmjerena ima now_measured_at i computed_now_cm (izračunato, nije mjerenje); uz computed_now_note broj nije izračunat, " +
-	"nego je očitanje mjernog uređaja u kvaru od kojeg prognoza polazi. Letva koja u zadnja 24 h nema mjerenja, čiji kvar " +
+	"nego dolazi od očitanja mjernog uređaja od kojeg prognoza polazi, a ono nije mjerenje vode. Letva koja u zadnja 24 h nema mjerenja, čiji kvar " +
 	"mjernog uređaja prognoza uzima, kojoj vrijednosti čekaju ručno očitanje ili kojoj se mjerenja sad ne daju provjeriti, nema " +
 	"now_level_cm, nego samo computed_now_cm, a now_not_measured kaže zašto. peak je vrh vala na zaslonu. no_forecast kaže zašto naše prognoze za letvu nema i, kad postoji, upućuje na tuđu u compare_forecasts. " +
 	"Za model kojim je termin računat, protok, satni lanac i dnevni model jedne letve zovi get_forecast."

@@ -239,9 +239,10 @@ func alatGetForecast(iz IzvoriPrognoze) Alat {
 			"get_forecasts_summary, za tuđe prognoze compare_forecasts. now_level_cm je mjerenje; kad letva u satu " +
 			"izdanja još nije izmjerena, now_measured_at kaže kad je izmjereno, a computed_now_cm je broj koji je " +
 			"prognoza za sat izdanja izračunala iz letvi uzvodno, nije mjerenje. Kvar koji prognoza ne uzima (npr. ručna " +
-			"oznaka) daje zadnje dobro mjerenje prije kvara, uz now_measured_at. Kad je izdanje starije od oznake " +
-			"kvara, computed_now_note kaže da je computed_now_cm očitanje uređaja od kojeg prognoza polazi, a ne " +
-			"izračun. Kad u zadnja 24 h nema mjerenja, prognoza uzima kvar mjernog uređaja, vrijednosti čekaju " +
+			"oznaka) daje zadnje dobro mjerenje prije kvara, uz now_measured_at. Kad prognoza polazi od očitanja " +
+			"mjernog uređaja (izdanje starije od oznake kvara, uređaj kasni, ručno očitanje stiglo poslije ili se " +
+			"od uređaja razlikuje više od 150 cm), computed_now_note kaže da computed_now_cm dolazi od očitanja " +
+			"uređaja, a ne iz izračuna, i zašto. Kad u zadnja 24 h nema mjerenja, prognoza uzima kvar mjernog uređaja, vrijednosti čekaju " +
 			"ručno očitanje ili se mjerenja ne daju provjeriti, now_level_cm nema, nego samo computed_now_cm, a " +
 			"now_not_measured kaže zašto; protoka tada nema ni izmjerenog ni izračunatog.",
 		Modul: models.ModuleReadings, SamoCita: true,
@@ -444,14 +445,14 @@ func uNasem(t *time.Time) *time.Time {
 func (izd IzdanjeLetve) nijeIzmjereno() string { return recenicaBezMjerenja(izd.BezMjerenja) }
 
 // racunIzKvara je rečenica uz computed_now_cm kad broj nije račun iz
-// uzvodnih letvi, nego očitanje mjernog uređaja od kojeg prognoza polazi;
-// prazno inače
+// uzvodnih letvi, nego dolazi od očitanja mjernog uređaja od kojeg prognoza
+// polazi; prazno inače
 func (izd IzdanjeLetve) racunIzKvara() string {
 	if izd.RacunIzKvara == "" || izd.SadaRacun == nil {
 		return ""
 	}
-	return "Ovaj broj nije izračunat iz letvi uzvodno, nego je očitanje mjernog uređaja od kojeg prognoza polazi: " +
-		izd.RacunIzKvara + ". To nije mjerenje vode."
+	return "Ovaj broj nije izračunat iz letvi uzvodno, nego dolazi od očitanja mjernog uređaja, a ono nije mjerenje vode. " +
+		"Prognoza polazi od njega: " + izd.RacunIzKvara + "."
 }
 
 // recenicaBezMjerenja je rečenica uz izračunati broj kad za sadašnji

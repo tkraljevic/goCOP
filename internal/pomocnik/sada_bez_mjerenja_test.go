@@ -41,8 +41,8 @@ func TestRacunIzKvara(t *testing.T) {
 	izd := valIzdanja()
 	kad := izd.Izdano.Add(-14 * time.Hour)
 	izd.SadaCm, izd.SadaKad, izd.SadaRacun, izd.RacunIzKvara = new(120.0), &kad, new(1400.0), "mjerni uređaj je u kvaru"
-	zelim := "Ovaj broj nije izračunat iz letvi uzvodno, nego je očitanje mjernog uređaja od kojeg prognoza polazi: " +
-		"mjerni uređaj je u kvaru. To nije mjerenje vode."
+	zelim := "Ovaj broj nije izračunat iz letvi uzvodno, nego dolazi od očitanja mjernog uređaja, a ono nije mjerenje vode. Prognoza polazi od njega: " +
+		"mjerni uređaj je u kvaru."
 	o := novaOkolinaOcitanja(t)
 	s := o.servisPrognoze(t, &laznaPrognoza{izd: izd})
 	out := pozovi[OdgovorPrognoze](t, s, izmisljeni("aanic", vodocuvar()), "get_forecast", `{"station":"Ravnica"}`)

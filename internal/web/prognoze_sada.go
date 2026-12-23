@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,8 +23,9 @@ const SadaUnatrag = 24 * time.Hour
 // (SadaKad).
 //
 // Očitanja koja prognoza izbacuje (sito) ne ulaze, a u istom satu ručno ima
-// prednost pred automatskim kad je bliže punom satu ili kad je automatsko
-// iz kvara (prednostUSatuSRucnim). Kad u zadnja 24 h nema nijednog mjerenja koje
+// prednost pred automatskim kad je bliže punom satu, kad ga je sito
+// uzelo umjesto automatskog, kad je automatsko iz kvara ili kad se od
+// ručnog razlikuje više od models.NajveciIspravak (prednostUSatuSRucnim). Kad u zadnja 24 h nema nijednog mjerenja koje
 // prognoza uzima, ili je zadnje iz sata u kojem je sito prepoznalo kvar
 // mjernog uređaja (i kvar koji lanac uzima), „sada” ostaje broj lanca, a
 // BezMjerenja kaže zašto (razlogBezMjerenja). Isto je kad se očitanja ili
@@ -67,9 +69,8 @@ func (h *PrognozeHandler) sadaLetve(ctx context.Context, st models.Station, l *P
 	default:
 		l.uzmiMjerenje(*z, racun, izdano)
 		if r, racuna := l.Izracunato["vodostaj"]; racuna && p != nil {
-			od := izdano.Add(-prognoza.ZaostatakBezPrognoze * time.Hour)
-			if x := lanacIzKvara(sva, *p, r, l.Sada["vodostaj"], od); x != nil {
-				l.PolaziOdKvara = h.razlogBezMjerenja(ctx, st, []models.Reading{*x}, do)
+			if x := lanacIzKvara(sva, *p, r, l.Sada["vodostaj"]); x != nil {
+				l.PolaziOdKvara = h.razlogPolaska(ctx, st, *x, *p, do)
 			}
 		}
 	}
@@ -77,13 +78,15 @@ func (h *PrognozeHandler) sadaLetve(ctx context.Context, st models.Station, l *P
 
 // prednostUSatuSRucnim ostavlja u svakom satu u kojem je ručno očitanje
 // samo jedno, ono s prednošću, kao lanac. Ručno ima prednost kad je bliže
-// punom satu (jednako daleko: ranije) ili kad je automatsko u kvaru,
-// izbačeno ili čeka ručno očitanje (p). Inače prednost ima automatsko, i u
-// istom trenutku, jer ga lanac tada uzima prvog: lanac polazi od njega, pa
-// ga i „sada” pokazuje, s protokom, a ne kasnije ručno uz broj lanca kao
-// izračunat. Sito sat s bližim ručnim ne gleda kao automatski, pa bi bez
-// ovoga automatsko iz kvara prošlo kao mjerenje. Sati bez ručnog ostaju
-// kakvi jesu.
+// punom satu (jednako daleko: ranije), kad je sito p sat vodilo kao ručni,
+// kad je automatsko u kvaru, izbačeno ili čeka ručno očitanje, i kad se
+// automatsko od ručnog razlikuje više od models.NajveciIspravak (kvar koji
+// program još nije prepoznao). Inače prednost ima automatsko: lanac polazi
+// od njega, pa ga i „sada” pokazuje, s protokom. U istom trenutku sito i
+// lanac uzimaju očitanje koje je prije upisano, pa automatsko tada ima
+// prednost samo kad ga je sito gledalo. Sito o automatskom iz sata koji je
+// vodilo kao ručni ne kaže ništa, pa bi bez ovoga i automatsko iz kvara
+// prošlo kao mjerenje. Sati bez ručnog ostaju kakvi jesu.
 func prednostUSatuSRucnim(rs []models.Reading, p *prognoza.Prosijano) []models.Reading {
 	prednost := prednostPoSatu(rs, p)
 	var out []models.Reading
@@ -98,16 +101,11 @@ func prednostUSatuSRucnim(rs []models.Reading, p *prognoza.Prosijano) []models.R
 // prednostPoSatu je za svaki sat s ručnim očitanjem redni broj očitanja s
 // prednošću. Ručno je uvijek kandidat, pa ga svaki takav sat ima.
 func prednostPoSatu(rs []models.Reading, p *prognoza.Prosijano) map[int64]int {
-	rucni := map[int64]bool{}
-	for _, rd := range rs {
-		if rd.Source == models.ReadingSourceManual && rd.LevelCm != nil {
-			rucni[satOcitanjaWeb(rd.MeasuredAt)] = true
-		}
-	}
+	rucni := rucniPoSatu(rs)
 	prednost := map[int64]int{}
 	for i, rd := range rs {
 		sat := satOcitanjaWeb(rd.MeasuredAt)
-		if !rucni[sat] || !kandidatPrednosti(rd, p) {
+		if cm, ima := rucni[sat]; !ima || !kandidatPrednosti(rd, p, cm) {
 			continue
 		}
 		if j, ima := prednost[sat]; !ima || imaPrednost(rd, rs[j], sat) {
@@ -117,18 +115,49 @@ func prednostPoSatu(rs []models.Reading, p *prognoza.Prosijano) map[int64]int {
 	return prednost
 }
 
-// kandidatPrednosti javlja smije li očitanje rd imati prednost u svom satu:
-// ima vodostaj i nije automatsko koje je sito p izbacilo ili vidi u kvaru.
-func kandidatPrednosti(rd models.Reading, p *prognoza.Prosijano) bool {
-	if rd.LevelCm == nil {
+// rucniPoSatu su vodostaji ručnih očitanja po satu očitanja.
+func rucniPoSatu(rs []models.Reading) map[int64][]int {
+	out := map[int64][]int{}
+	for _, rd := range rs {
+		if rd.Source == models.ReadingSourceManual && rd.LevelCm != nil {
+			sat := satOcitanjaWeb(rd.MeasuredAt)
+			out[sat] = append(out[sat], *rd.LevelCm)
+		}
+	}
+	return out
+}
+
+// kandidatPrednosti javlja smije li očitanje rd imati prednost u svom satu,
+// u kojem su ručna očitanja rucni. Ručno s vodostajem uvijek smije.
+// Automatsko smije kad ima vodostaj, nije predaleko od ručnog
+// (predalekoOdRucnog) i sito p ga je gledalo, a nije ga izbacilo ni vidi u
+// kvaru.
+func kandidatPrednosti(rd models.Reading, p *prognoza.Prosijano, rucni []int) bool {
+	switch {
+	case rd.LevelCm == nil:
+		return false
+	case rd.Source == models.ReadingSourceManual:
+		return true
+	case predalekoOdRucnog(rd, rucni):
 		return false
 	}
-	return rd.Source == models.ReadingSourceManual || p == nil || !p.Izbaceno(rd.MeasuredAt) && !p.UKvaru(rd.MeasuredAt)
+	return p == nil || !p.Rucni(rd.MeasuredAt) && !p.Izbaceno(rd.MeasuredAt) && !p.UKvaru(rd.MeasuredAt)
+}
+
+// predalekoOdRucnog javlja razlikuje li se automatsko očitanje rd od nekog
+// ručnog iz svog sata (rucni) više od models.NajveciIspravak. Uređaj je
+// tada vjerojatno u kvaru koji program još nije prepoznao: kvar se
+// prepoznaje tek kad traje 12 sati, a čekanje ručnog vidi tek očitanje
+// uređaja poslije ručnog.
+func predalekoOdRucnog(rd models.Reading, rucni []int) bool {
+	return rd.Source != models.ReadingSourceManual && rd.LevelCm != nil &&
+		slices.ContainsFunc(rucni, func(cm int) bool { return max(*rd.LevelCm-cm, cm-*rd.LevelCm) > models.NajveciIspravak })
 }
 
 // imaPrednost javlja ima li u satu sat očitanje a prednost pred b: bliže je
 // punom satu, a jednako daleko ranije, kao u lancu. U istom trenutku
-// prednost ima automatsko.
+// prednost ima automatsko: kandidat je samo kad ga je sito gledalo, a sito
+// i lanac od dva očitanja u istom trenutku uzimaju prije upisano.
 func imaPrednost(a, b models.Reading, sat int64) bool {
 	da, db := odPunogSata(a.MeasuredAt, sat), odPunogSata(b.MeasuredAt, sat)
 	switch {
@@ -153,18 +182,21 @@ func odPunogSata(t time.Time, sat int64) time.Duration {
 func satOcitanjaWeb(t time.Time) int64 { return int64(math.Round(float64(t.Unix()) / 3600)) }
 
 // lanacIzKvara je očitanje mjernog uređaja iz kvara od kojeg je lanac
-// krenuo: među automatskim očitanjima od od do izdanja koja sito izbacuje
-// ili su u kvaru, ono najbliže broju lanca racun (od jednako bliskih
-// najkasnije), kad je broj lanca bliži
-// njemu nego mjerenju u „sada” (mjereno). Tako se polazak od kvara vidi i
-// kad je izdanje starije od oznake kvara, kad uređaj kasni, kad je poslije
-// stiglo ručno očitanje ili kad je lanac letvu u sredini računao od
-// očitanja iz kvara. Nil kad ga nema: skok koji ni lanac nije uzeo ne
-// vrijedi, jer je broj lanca tada izračunat i bliži mjerenju.
-func lanacIzKvara(sva []models.Reading, p prognoza.Prosijano, racun, mjereno float64, od time.Time) *models.Reading {
+// krenuo: među automatskim očitanjima koja sito izbacuje, vidi u kvaru ili
+// se od ručnog iz svog sata razlikuju više od models.NajveciIspravak, ono
+// najbliže broju lanca racun (od jednako bliskih najkasnije), kad je broj
+// lanca bliži njemu nego mjerenju u „sada” (mjereno). Gledaju se sva
+// očitanja koja se za „sada” čitaju (SadaUnatrag): lanac letvu u sredini
+// ispravlja i po očitanju starom do ZaostatakIspravka sati. Tako se polazak
+// od kvara vidi i kad je izdanje starije od oznake kvara, kad uređaj kasni,
+// kad je poslije stiglo ručno očitanje ili kad je lanac letvu u sredini
+// računao od očitanja iz kvara. Nil kad ga nema: skok koji ni lanac nije
+// uzeo ne vrijedi, jer je broj lanca tada izračunat i bliži mjerenju.
+func lanacIzKvara(sva []models.Reading, p prognoza.Prosijano, racun, mjereno float64) *models.Reading {
+	rucni := rucniPoSatu(sva)
 	var x *models.Reading
 	for i := range sva {
-		if rd := &sva[i]; izKvaraOd(*rd, p, od) && (x == nil || bliziRacunu(*rd, *x, racun)) {
+		if rd := &sva[i]; izKvara(*rd, p, rucni) && (x == nil || bliziRacunu(*rd, *x, racun)) {
 			x = rd
 		}
 	}
@@ -174,11 +206,12 @@ func lanacIzKvara(sva []models.Reading, p prognoza.Prosijano, racun, mjereno flo
 	return x
 }
 
-// izKvaraOd javlja je li rd očitanje uređaja s vodostajem od od nadalje
-// koje je sito p izbacilo ili vidi u kvaru.
-func izKvaraOd(rd models.Reading, p prognoza.Prosijano, od time.Time) bool {
-	return rd.Source != models.ReadingSourceManual && rd.LevelCm != nil && !rd.MeasuredAt.Before(od) &&
-		(p.Izbaceno(rd.MeasuredAt) || p.UKvaru(rd.MeasuredAt))
+// izKvara javlja je li rd očitanje uređaja s vodostajem koje je sito p
+// izbacilo ili vidi u kvaru, ili se od ručnog iz svog sata razlikuje više
+// od models.NajveciIspravak (rucni, predalekoOdRucnog).
+func izKvara(rd models.Reading, p prognoza.Prosijano, rucni map[int64][]int) bool {
+	return rd.Source != models.ReadingSourceManual && rd.LevelCm != nil &&
+		(p.Izbaceno(rd.MeasuredAt) || p.UKvaru(rd.MeasuredAt) || predalekoOdRucnog(rd, rucni[satOcitanjaWeb(rd.MeasuredAt)]))
 }
 
 // bliziRacunu javlja je li a bliže broju lanca racun od b; od jednako
@@ -196,6 +229,11 @@ const (
 	BezMjerenjaKvar         = "mjerni uređaj je u kvaru"
 	BezMjerenjaCekaRucno    = "vrijednosti mjernog uređaja čekaju ručno očitanje"
 	BezMjerenjaNeProvjereno = "mjerenja se sad ne daju provjeriti"
+	// BezMjerenjaRazlikaRucno je samo razlog polaska od kvara
+	// (PolaziOdKvara): lanac je krenuo od očitanja uređaja koje se od
+	// ručnog iz istog sata razlikuje više od models.NajveciIspravak, a
+	// program kvar još nije prepoznao.
+	BezMjerenjaRazlikaRucno = "mjerni uređaj se ne slaže s ručnim očitanjem"
 )
 
 // razlogBezMjerenja kaže zašto letva u zadnja 24 h nema mjerenja koje
@@ -208,10 +246,21 @@ func (h *PrognozeHandler) razlogBezMjerenja(ctx context.Context, st models.Stati
 	if z == nil {
 		return BezMjerenja24h
 	}
-	if c := h.readings.StanjeIspravka(ctx, st.ID.String(), do).Cekanje(); c.Ceka() && !z.MeasuredAt.Before(c.Od) {
-		return BezMjerenjaCekaRucno
+	if c := h.readings.StanjeIspravka(ctx, st.ID.String(), do).Cekanje(); c.Ceka() && satOcitanjaWeb(z.MeasuredAt) >= satOcitanjaWeb(c.Od) {
+		return BezMjerenjaCekaRucno // sito čekanje računa od punog sata
 	}
 	return BezMjerenjaKvar
+}
+
+// razlogPolaska kaže zašto lanac polazi od očitanja uređaja x
+// (lanacIzKvara): kao razlogBezMjerenja, a kad sito x nije izbacilo ni vidi
+// u kvaru, nego se samo ne slaže s ručnim, BezMjerenjaRazlikaRucno.
+func (h *PrognozeHandler) razlogPolaska(ctx context.Context, st models.Station, x models.Reading, p prognoza.Prosijano, do time.Time) string {
+	r := h.razlogBezMjerenja(ctx, st, []models.Reading{x}, do)
+	if r == BezMjerenjaKvar && !p.Izbaceno(x.MeasuredAt) && !p.UKvaru(x.MeasuredAt) {
+		return BezMjerenjaRazlikaRucno
+	}
+	return r
 }
 
 // kratkiRazlog je razlog bez mjerenja kako stane na karticu letve, i na
@@ -345,8 +394,8 @@ func izracunatoZa(l PregledLetve, izdano time.Time) string {
 // izracunatoOblacic je oblačić uz natpis izracunatoZa
 func izracunatoOblacic(l PregledLetve) string {
 	if l.PolaziOdKvara != "" {
-		return "Ovaj broj nije izračunat ni izmjeren: to je očitanje mjernog uređaja od kojeg prognoza polazi, " +
-			"a ono nije mjerenje vode."
+		return "Ovaj broj nije izračunat ni izmjeren: dolazi od očitanja mjernog uređaja, a ono nije mjerenje vode. " +
+			"Prognoza polazi od njega."
 	}
 	return "Letva u satu izdanja još nije javila mjerenje. Ovaj broj je izračunat iz letvi uzvodno."
 }
