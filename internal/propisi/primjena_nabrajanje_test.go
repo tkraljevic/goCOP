@@ -192,3 +192,19 @@ func TestUputaZaTockuNePogadjaPodstavak(t *testing.T) {
 		t.Errorf("uputa je nešto obrisala:\n%s", got)
 	}
 }
+
+// Točka koja nakon izmjene počinje crticom zadrži oznaku, pa je sljedeća
+// uputa iste izmjene i dalje nađe kao točku. Primjer je izmišljen.
+func TestTockaSCrticomOstajeTocka(t *testing.T) {
+	osnova := &models.Propis{Naziv: "Zakon o čuvanju nasipa", Dijelovi: Podijeli(ProcitajTekst(zakonSNabrajanjem).Odlomci).Dijelovi}
+	p := primijeniIzmjenu(t, osnova, []string{"U članku 3. točka 2. mijenja se i glasi:", "»– Ustava je građevina.«.",
+		"U članku 3. točki 2. riječ: »građevina« zamjenjuje se riječju: »zgrada«."})
+	for _, x := range p.Ishodi {
+		if !x.Primijenjena {
+			t.Errorf("uputa %d nije primijenjena: %s", x.Redni, x.Napomena)
+		}
+	}
+	if got := ispisDijela(dioPoOznaci(t, p.Dijelovi, "clanak-3")); !strings.Contains(got, "zgrada") {
+		t.Errorf("dobiveno:\n%s", got)
+	}
+}

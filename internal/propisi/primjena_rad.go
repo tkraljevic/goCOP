@@ -149,7 +149,7 @@ type razinaCilja struct {
 	brojevi []string
 	naziv   string
 	// oznacene: traže se samo točke s oznakom („2.”, „b)”), ne podstavci,
-	// koji u tekstu u radu imaju samo redni broj
+	// koji u tekstu u radu nemaju oznaku, nego samo redni broj
 	oznacene bool
 }
 
@@ -196,8 +196,8 @@ func (r *radniDio) mjesta(c models.CiljUpute) ([]mjesto, string) {
 }
 
 // nadji traži čvorove sa starim brojevima u popisima. Čvor koji je izmjena
-// dodala se ne pogađa, a uz oznacene ni podstavak. Vraća i prvi broj koji
-// nije našao.
+// dodala se ne pogađa, a uz oznacene ni točka bez oznake (podstavak). Vraća
+// i prvi broj koji nije našao.
 func nadji(popisi []*[]*cvor, brojevi []string, oznacene bool) ([]mjesto, string) {
 	var out []mjesto
 	for _, b := range brojevi {
@@ -213,7 +213,7 @@ func nadji(popisi []*[]*cvor, brojevi []string, oznacene bool) ([]mjesto, string
 func nadjiJedan(popisi []*[]*cvor, broj string, oznacene bool) (mjesto, bool) {
 	for _, p := range popisi {
 		for _, c := range *p {
-			if oznacene && c.vrsta == models.TockaPodstavak {
+			if oznacene && c.oznaka == "" {
 				continue
 			}
 			if (!c.novi || c.umjesto) && c.staro == broj {
