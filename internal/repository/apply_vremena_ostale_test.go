@@ -155,3 +155,29 @@ func TestLetvaZaVerzijuUzNemoguceVrijeme(t *testing.T) {
 	izravnoUKnjigu(t, c.db, verzijaZa(t, EntityStations, letva, vid(8), sadrzaj))
 	preskace(true)
 }
+
+// Zadnja verzija za površinu je zadnja koja na nju ide: verzija s nemogućim
+// vremenom iza nje se ne broji, a kad ispravne nema, nije nijedna
+func TestZadnjaZaPovrsinu(t *testing.T) {
+	c := noviCvor(t, "laptop")
+	pravi, _ := ovjerenAktIDrugaOznaka(t)
+	a := *teret[models.Akt](t, pravi.Payload)
+	starija, vazeca := verzijaZa(t, EntityAkti, a.ID, vid(1), a), verzijaZa(t, EntityAkti, a.ID, vid(2), a)
+	losa := neispravnogSadrzaja(t, verzijaZa(t, EntityAkti, a.ID, vid(3), a))
+	provjeri := func(v ledger.Version, zelim bool) {
+		t.Helper()
+		if zadnja, err := ZadnjaZaPovrsinu(ctxRaz, c.rec, v); err != nil || zadnja != zelim {
+			t.Errorf("%s: %v, očekivano %v (%v)", v.VersionID, zadnja, zelim, err)
+		}
+	}
+	primi(t, c, []ledger.Version{losa})
+	provjeri(losa, false)
+	primi(t, c, []ledger.Version{starija, vazeca})
+	provjeri(starija, false)
+	provjeri(vazeca, true)
+	provjeri(losa, false)
+	nuzno(t, c.db.Close())
+	if _, err := ZadnjaZaPovrsinu(ctxRaz, c.rec, vazeca); err == nil {
+		t.Error("zatvorena baza ne javlja grešku")
+	}
+}

@@ -585,13 +585,14 @@ func primljeniKljucevima(ctx context.Context, tx *sql.Tx, kljucevi []string) ([]
 	var pogodjeni []string
 	for rows.Next() {
 		var cvor, ovlast string
-		if err := rows.Scan(&cvor, &ovlast); err != nil {
-			return nil, err
-		}
 		var primatelj struct {
 			DeviceKey string `json:"deviceKey"`
 		}
-		if err := json.Unmarshal([]byte(ovlast), &primatelj); err != nil {
+		err := rows.Scan(&cvor, &ovlast)
+		if err == nil {
+			err = json.Unmarshal([]byte(ovlast), &primatelj)
+		}
+		if err != nil {
 			return nil, fmt.Errorf("ovlast primatelja u članstvu %s: %w", cvor, err)
 		}
 		if slices.Contains(kljucevi, primatelj.DeviceKey) {
