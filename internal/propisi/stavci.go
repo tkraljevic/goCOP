@@ -159,11 +159,14 @@ func (s *slaganjeStavaka) umetni(nova models.TockaPropisa, razina int) {
 //     sljedeći mali sliv ne upada pod zadnju županiju (NN 121/2025,
 //     Prilog 3.);
 //   - pod roditelja koji je u redu oznaka isto ili ispod nove točke smije
-//     samo kad vrsta nove točke nije otvorena, roditelj nema podtočaka ili
-//     su mu iste vrste, a u popisu u kojem stoji roditelj još nema točke te
-//     vrste. Tako točke
-//     „1.” i „2.” idu pod podstavak „– područje malog sliva … koje obuhvaća
-//     dijelove:”, a točka „2.” ne upada pod „b) adresa:” iza „1. Podaci”.
+//     samo kad vrsta nove točke nije otvorena, a roditelj nema podtočaka ili
+//     su mu iste vrste. Uz to mora biti ispunjeno jedno od troje: roditelj
+//     već ima podtočke (nabrajanje pod njim se nastavlja), nova točka ima
+//     oznaku kojom nabrajanje počinje („1.”, „1)”, „a)”), ili u popisu u
+//     kojem stoji roditelj još nema točke te vrste. Tako točke „1.” i „2.”
+//     idu pod podstavak „– područje malog sliva … koje obuhvaća dijelove:”,
+//     a točka „2.” ne upada pod „b) adresa:” iza „1. Podaci”. Podstavak bez
+//     dvotočke tako ne kvari sljedeće podstavke u istom popisu.
 func (s *slaganjeStavaka) smijePod(nova models.TockaPropisa, razina int) bool {
 	otvorene := s.stog
 	roditelj := otvorene[len(otvorene)-1]
@@ -178,8 +181,11 @@ func (s *slaganjeStavaka) smijePod(nova models.TockaPropisa, razina int) bool {
 	if roditelj.razina < razina {
 		return !otvorena || istaVrsta
 	}
-	return !otvorena && istaVrsta && !imaVrstu(s.popisRoditelja(), nova.Vrsta)
+	return !otvorena && istaVrsta && (len(djeca) > 0 || prvaOznaka[nova.Oznaka] || !imaVrstu(s.popisRoditelja(), nova.Vrsta))
 }
+
+// prvaOznaka su oznake kojima nabrajanje počinje
+var prvaOznaka = map[string]bool{"1.": true, "1)": true, "a)": true}
 
 // popisRoditelja je popis u kojem stoji zadnja otvorena točka: podtočke
 // točke iznad nje ili nabrajanje stavka

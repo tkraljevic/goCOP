@@ -465,6 +465,18 @@ func TestNabrajanjePodPodstavkom(t *testing.T) {
 		// podtočka ide pod točku s istim početkom broja, a ne pod drugu
 		{"podtočka pod svojom točkom", []string{"2. Radovi", "2.1. zemljani", "3. Nadzor"}, "2.Radovi\n  2.1.zemljani\n3.Nadzor\n"},
 		{"podtočka pod tuđom točkom", []string{"2. Radovi", "3.1. zemljani"}, "2.Radovi\n3.1.zemljani\n"},
+		// novo: nabrajanje koje počinje oznakom „1.” ide pod podstavak s
+		// dvotočkom i kad su iznad već točke iste vrste, npr. iza podstavka
+		// kojem je izostala dvotočka
+		{"točke iza točaka na vrhu", []string{"1. prva", "2. druga", "– sliv B koji obuhvaća:", "1. treća", "2. četvrta"},
+			"1.prva\n2.druga\n–sliv B koji obuhvaća:\n  1.treća\n  2.četvrta\n"},
+		// broj ne ide pod slovo koje stoji pod brojem
+		{"broj iza slova pod brojem", []string{"1. prva:", "a) slovo:", "2. druga"}, "1.prva:\n  a)slovo:\n2.druga\n"},
+		// podstavak pod slovom ne prima sljedeće slovo
+		{"slovo iza podstavka pod slovom", []string{"1. prva:", "a) ime", "– napomena:", "b) adresa"},
+			"1.prva:\n  a)ime\n  –napomena:\n  b)adresa\n"},
+		// slovo pod podstavkom ne prima broj
+		{"broj iza slova pod podstavkom", []string{"– A:", "a) slovo", "1. broj"}, "–A:\n  a)slovo\n1.broj\n"},
 	} {
 		o := []Odlomak{od("", "(1) Uvod:")}
 		for _, r := range c.retci {
