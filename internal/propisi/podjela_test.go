@@ -488,3 +488,20 @@ func TestNabrajanjePodPodstavkom(t *testing.T) {
 		}
 	}
 }
+
+// Redak s klasom priloga čiji se broj ne da pročitati („PRILOG I.A”) ostaje
+// u prethodnom prilogu, ali uz upozorenje. Oblike priloga ne širimo dok se
+// ne vidi stvaran primjer.
+func TestPrilogKojiSeNePrepozna(t *testing.T) {
+	p := Podijeli([]Odlomak{
+		od("clanak", "Članak 1."), od("t-9-8", "Tekst."),
+		od("prilog", "PRILOG I."), od("t-9-8", "Prvi."), od("prilog", "PRILOG I.A"), od("t-9-8", "Drugi."),
+	})
+	if got := oznake(p.Dijelovi); !reflect.DeepEqual(got, []string{"clanak-1", "prilog-i"}) {
+		t.Fatalf("oznake %v", got)
+	}
+	zeli := []Upozorenje{{Vrsta: UpozorenjePrilog, Dio: "prilog-i", Sto: "Prilog nije prepoznat: „PRILOG I.A”. Taj redak i tekst iza njega ostali su u dijelu ispred njega (Prilog I.)."}}
+	if !reflect.DeepEqual(p.Upozorenja, zeli) {
+		t.Errorf("upozorenja %+v", p.Upozorenja)
+	}
+}

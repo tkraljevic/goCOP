@@ -20,6 +20,7 @@ const (
 	UpozorenjeDvojnik      = "dvojnik"      // dva dijela s istom oznakom
 	UpozorenjePismo        = "pismo"        // ćirilično slovo u latiničnom tekstu
 	UpozorenjeNemaClanka   = "nema-clanka"  // izmjena cilja članak kojeg nema
+	UpozorenjePrilog       = "prilog"       // klasa priloga, a broj se ne da pročitati
 )
 
 // Upozorenje je ono što administrator treba pogledati prije spremanja: Dio
@@ -310,6 +311,9 @@ func (p *podjela) tijelo(o Odlomak) {
 		if d.Vrsta == models.DioOdlomak {
 			u := &p.upozorenja[len(p.upozorenja)-1]
 			u.Retci = append(u.Retci, retciOdlomka(o)...)
+		} else if strings.HasPrefix(o.Klasa, klasaPrilog) {
+			p.upozorenja = append(p.upozorenja, Upozorenje{Vrsta: UpozorenjePrilog, Dio: d.Oznaka,
+				Sto: fmt.Sprintf("Prilog nije prepoznat: „%s”. Taj redak i tekst iza njega ostali su u dijelu ispred njega (%s).", o.Tekst, d.Naziv())})
 		}
 		return
 	}
