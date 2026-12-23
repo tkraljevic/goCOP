@@ -145,7 +145,10 @@ func (s *IzvjescaService) vodostajiU7(ctx context.Context, sec *models.Section, 
 	if s.stations == nil {
 		return out
 	}
-	sedam := dan.Add(7 * time.Hour)
+	// 07:00 po našem vremenu: na dan pomaka sata to nije sedam sati od
+	// ponoći. Između 05:00 i 09:00 sat se ne pomiče, pa granice idu ±2 h.
+	d := dan.In(models.Zagreb)
+	sedam := time.Date(d.Year(), d.Month(), d.Day(), 7, 0, 0, 0, models.Zagreb)
 	for _, id := range sec.AllStationIDs() {
 		uid, err := uuid.Parse(id)
 		if err != nil {
