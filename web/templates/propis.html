@@ -93,13 +93,13 @@
   <details class="pomoc-podnaslovi propis-sadrzaj" data-pomoc-podnaslovi open>
     <summary><small>Sadržaj</small><span>{{if $dio}}{{$dio.Dio.Naziv}}{{else}}{{$p.Naziv}}{{end}}</span>{{icon "chevron-down"}}</summary>
     <nav aria-label="Sadržaj propisa">
-      {{range .Sadrzaj}}<a href="{{if or $dio (and .Cjelina (not $svi))}}{{.Poveznica}}{{else}}#{{.Oznaka}}{{end}}"{{if and $dio (eq $dio.Vrh .Oznaka)}} aria-current="true"{{end}}>{{.Naziv}}{{if and .Broj .Naslov .Cjelina}} {{.Naslov}}{{end}}{{with .Raspon}}<small>{{.}}</small>{{end}}</a>{{end}}
+      {{range .Sadrzaj}}<a href="{{if or $dio (and .Cjelina (not $svi))}}{{.Poveznica}}{{else}}#{{.Oznaka}}{{end}}"{{if and $dio (eq $dio.Vrh .Oznaka)}} aria-current="true"{{end}}>{{.Naziv}}{{if .Cjelina}}{{with .NaslovIzaNaziva}} {{.}}{{end}}{{end}}{{with .Raspon}}<small>{{.}}</small>{{end}}</a>{{end}}
     </nav>
   </details>
 
   <div class="propis-tekst">
   {{with $dio}}
-    {{with .Put}}<p class="propis-put">{{range .}}<a href="/propisi/{{$p.Adresa}}/{{.Oznaka}}{{$upit}}">{{.Naziv}}{{if and .Broj .Naslov}} {{.Naslov}}{{end}}</a> › {{end}}</p>{{end}}
+    {{with .Put}}<p class="propis-put">{{range .}}<a href="/propisi/{{$p.Adresa}}/{{.Oznaka}}{{$upit}}">{{.Naziv}}{{with .NaslovIzaNaziva}} {{.}}{{end}}</a> › {{end}}</p>{{end}}
     {{template "propisDio" .Dio}}
     {{range .Djeca}}{{template "propisDio" .}}{{end}}
     <nav class="propis-susjedi" aria-label="Susjedni dijelovi">
@@ -113,7 +113,7 @@
     {{else}}
     {{range .Sadrzaj}}
     {{if .Cjelina}}
-    <a class="redak propis-cjelina" href="{{.Poveznica}}" id="{{.Oznaka}}">{{icon "book-open"}}<span class="redak-tekst"><span class="redak-glavno">{{.Naziv}}{{if and .Broj .Naslov}} {{.Naslov}}{{end}}</span>{{with .Raspon}}<span class="redak-sporedno">{{.}}</span>{{end}}</span>{{range .Oznake}}<span class="propis-oznaka-kratko">{{.Natpis}}</span>{{end}}{{icon "chevron-right"}}</a>
+    <a class="redak propis-cjelina" href="{{.Poveznica}}" id="{{.Oznaka}}">{{icon "book-open"}}<span class="redak-tekst"><span class="redak-glavno">{{.Naziv}}{{with .NaslovIzaNaziva}} {{.}}{{end}}</span>{{with .Raspon}}<span class="redak-sporedno">{{.}}</span>{{end}}</span>{{range .Oznake}}<span class="propis-oznaka-kratko">{{.Natpis}}</span>{{end}}{{icon "chevron-right"}}</a>
     {{else}}
     {{template "propisDio" .}}
     {{end}}

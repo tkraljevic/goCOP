@@ -51,7 +51,7 @@ type RedakPromjena struct {
 // PromjeneDijela su promjene jednog dijela: retci, ili brisan dio
 type PromjeneDijela struct {
 	Retci  []RedakPromjena
-	Naslov *RedakPromjena // naslov iznad članka, kad ga dio ima u nekom stanju
+	Naslov *RedakPromjena // naslov iznad članka ili naslov priloga, kad ga dio ima u nekom stanju
 	Brisan string         // „brisan NN 47/23” za dio koji je izmjena brisala
 	Boja   int            // boja izmjene koja je dio brisala
 	Ima    bool           // ima barem jednu promjenu

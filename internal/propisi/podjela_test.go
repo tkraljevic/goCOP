@@ -544,3 +544,15 @@ func TestPopisRoditeljaBezStavaka(t *testing.T) {
 		t.Errorf("popis %+v", p)
 	}
 }
+
+// Točka iza tablice usred nabrajanja ide u novi stavak iza tablice. U
+// stavku s tablicom stranica i PDF ispisuju točke pa tablicu, pa bi se
+// „2.” ispisala ispred tablice, a ne iza nje kao u izvorniku.
+func TestTockaIzaTabliceOstajeIzaNje(t *testing.T) {
+	tablica := &models.TablicaPropisa{Retci: [][]models.CelijaTablice{{{Tekst: "A"}, {Tekst: "B"}}}}
+	s := slozStavke([]Odlomak{od("", "(1) Popis:"), od("", "1. prva točka"), {Tablica: tablica}, od("", "2. druga točka"), od("", "3. treća točka")})
+	if len(s) != 3 || len(s[0].Tocke) != 1 || s[1].Tablica == nil || len(s[1].Tocke) != 0 || len(s[2].Tocke) != 2 ||
+		s[2].Tocke[0].Oznaka != "2." || s[2].Tocke[1].Oznaka != "3." {
+		t.Fatalf("redoslijed oko tablice: %+v", s)
+	}
+}

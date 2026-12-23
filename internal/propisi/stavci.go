@@ -134,12 +134,14 @@ func (s *slaganjeStavaka) nastavakTocke() {
 }
 
 // umetni stavlja točku pod najbližu otvorenu točku pod koju smije
-// (smijePod), a inače u nabrajanje stavka.
+// (smijePod), a inače u nabrajanje stavka. Iza tablice točka otvara novi
+// stavak: stavak s tablicom ispisuje se točke pa tablica, pa bi se točka
+// iza tablice ispisala ispred nje.
 func (s *slaganjeStavaka) umetni(nova models.TockaPropisa, razina int) {
 	for len(s.stog) > 0 && !s.smijePod(nova, razina) {
 		s.stog = s.stog[:len(s.stog)-1]
 	}
-	if len(s.stavci) == 0 {
+	if n := len(s.stavci); n == 0 || len(s.stog) == 0 && s.stavci[n-1].Tablica != nil {
 		s.stavci = append(s.stavci, models.StavakPropisa{})
 	}
 	popis := &s.stavci[len(s.stavci)-1].Tocke

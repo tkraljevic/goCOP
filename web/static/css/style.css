@@ -11636,7 +11636,7 @@ td .odr-sitno { margin-top: 2px; }
 .propis-dio { padding: 12px 0; border-bottom: 1px solid var(--md-sys-color-outline-variant); scroll-margin-top: calc(var(--vrh-visina, 4rem) + 1rem); }
 .propis-dio:last-of-type { border-bottom: 0; }
 .propis-naslov-cjeline { margin: 8px 0; font-size: 1.125rem; font-weight: 500; }
-.propis-naslov-cjeline span { display: block; font-size: 0.9375rem; }
+.propis-naslov-cjeline > span { display: block; font-size: 0.9375rem; }
 .propis-naslov-iznad { margin: 0 0 4px; font-style: italic; color: var(--md-sys-color-on-surface-variant); text-align: center; }
 .propis-naslov { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 0 8px; font-size: 1rem; font-weight: 500; }
 .propis-stalna { display: inline-flex; color: var(--md-sys-color-on-surface-variant); }

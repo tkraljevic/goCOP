@@ -11,8 +11,9 @@ import (
 // (Propis.Citac), da se zna kojim je čitačem tekst podijeljen.
 // 2: podstavak „−” i „-”, točka „5a)”; 3: rečenica iza nabrajanja točke
 // (TockaPropisa.Nastavak); 4: prilog s rimskim brojem i slovom („PRILOG
-// III.a”), točke „1.” pod podstavkom koji završava dvotočkom
-const InacicaCitaca = 4
+// III.a”), točke „1.” pod podstavkom koji završava dvotočkom; 5: točka iza
+// tablice otvara novi stavak bez oznake
+const InacicaCitaca = 5
 
 // Vrste upozorenja podjele i povezivanja izmjene (Upozorenje.Vrsta).
 const (

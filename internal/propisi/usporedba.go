@@ -107,7 +107,7 @@ func brisanU(stanja []StanjeDijela) int {
 }
 
 // tekstZaUsporedbu je dio u recima: naslov, stavak s oznakom, točke svih
-// razina s oznakom, rečenica iza nabrajanja i ćelije tablice.
+// razina s oznakom, rečenica iza nabrajanja i retci tablice.
 func tekstZaUsporedbu(d models.DioPropisa) string {
 	var retci []string
 	dodaj := func(oznaka, tekst string) {
@@ -142,8 +142,22 @@ func dodajTablicu(t *models.TablicaPropisa, dodaj func(oznaka, tekst string)) {
 		return
 	}
 	for _, redak := range t.Retci {
-		for _, c := range redak {
-			dodaj("", c.Tekst)
-		}
+		dodaj("", retkomTablice(redak))
 	}
+}
+
+// retkomTablice je redak tablice u jednom retku: ćelije odvojene s „|”, i
+// prazne, da se uz promjene vidi u kojem je stupcu koji podatak. Redak
+// samih praznih ćelija je prazan.
+func retkomTablice(redak []models.CelijaTablice) string {
+	celije := make([]string, len(redak))
+	prazan := true
+	for i, c := range redak {
+		celije[i] = strings.TrimSpace(c.Tekst)
+		prazan = prazan && celije[i] == ""
+	}
+	if prazan {
+		return ""
+	}
+	return strings.Join(strings.Fields(strings.Join(celije, " | ")), " ")
 }
