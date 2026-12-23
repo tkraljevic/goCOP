@@ -167,7 +167,7 @@ func TestTemperaturaIProtokKrozRute(t *testing.T) {
 
 // Protok stoji i na slici korita, ispod natpisa vode
 func TestProtokNaSliciKorita(t *testing.T) {
-	c := crtajKoritoP(probniProfil(), 300, sirokoKoritoM.uSustavu(batinaSKotama()))
+	c := crtajKoritoP(probniProfil(), 300, sirokoKoritoM.uSustavu(xLetvaSKotama()))
 	c.postaviProtok("Q ≈ 1 250 m³/s iz krivulje")
 	templatesFS, _ := fs.Sub(webassets.Files, "templates")
 	tp, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(templatesFS, DijeloviPredloska("dashboard.html")...)
