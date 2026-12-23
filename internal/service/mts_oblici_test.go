@@ -652,7 +652,7 @@ func TestMtsPosiljkaZadrzavaZapisanOblik(t *testing.T) {
 			_, err = r.s.OtpisiManjak(r.ctx, r.u, glavniAdmin, veza, "poderane pri utovaru")
 			moraProci(t, err)
 
-			redci, err := r.s.repo.ListPromet(r.ctx, repository.FiltarPrometa{VezaID: veza})
+			redci, err := r.s.PrometPotvrde(r.ctx, veza)
 			moraProci(t, err)
 			if len(redci) != 4 {
 				t.Errorf("redaka pošiljke %d, očekivano slanje, zaprimanje i dva retka manjka", len(redci))

@@ -224,6 +224,24 @@ func TestVraceniObrazacInventureCuvaPristiglo(t *testing.T) {
 	}
 }
 
+// Kad se stanje ne da pročitati, obrazac se ne vraća s praznim poljima koja bi
+// se pročitala kao nula, nego se javi greška i ništa se ne spremi
+func TestObrazacInventureBezStanja(t *testing.T) {
+	o := novaOkolinaSredstava(t)
+	if _, err := o.baza.Exec(`ALTER TABLE mts_promet RENAME COLUMN kolicina TO drugo`); err != nil {
+		t.Fatal(err)
+	}
+	obrazac := url.Values{"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "zakljuci": {"1"}, "u:lopata:": {"1o"}}
+	natrag, g := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/popisi", obrazac), "error")
+	if !strings.Contains(natrag, "/sredstva/skladista/"+o.sk.ID+"/popis") || !strings.Contains(g, "mora biti broj") {
+		t.Errorf("vraća na %q s porukom %q", natrag, g)
+	}
+	var n int
+	if err := o.baza.QueryRow(`SELECT COUNT(*) FROM mts_popisi`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("spremljenih inventura %d, %v", n, err)
+	}
+}
+
 // Vrsta je dodana u katalog i zaprimljena dok je obrazac inventure otvoren, pa
 // za nju u obrascu nema polja. Nije brojana, pa joj inventura ne dira zalihu.
 func TestInventuraNeDiraVrstuKojeNijeBiloUObrascu(t *testing.T) {
