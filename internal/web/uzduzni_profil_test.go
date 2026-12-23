@@ -737,20 +737,20 @@ func TestDalekaUobicajenaVodaNeSpljostiVal(t *testing.T) {
 	a.SrednjakCm, b.SrednjakCm = 320, 310
 	p := crtajUzduzni("Dunav", []LetvaProfila{a, b}, nil)
 	if !p.NulaUSlici || p.DugiPut != "" || p.SrednjakPut != "" ||
-		p.NulaNapomena != "↑ uobičajena voda (10 g.) i srednji vodostaj su iznad crteža" {
-		t.Errorf("nula %v, dugi %q, SV %q, napomena %q", p.NulaUSlici, p.DugiPut, p.SrednjakPut, p.NulaNapomena)
+		p.NulaNapomena() != "↑ uobičajena voda (10 g.) i srednji vodostaj su iznad crteža" {
+		t.Errorf("nula %v, dugi %q, SV %q, napomena %q", p.NulaUSlici, p.DugiPut, p.SrednjakPut, p.NulaNapomena())
 	}
 	// Blizu: sve tri crte u slici, bez napomene.
 	a.DugiMedijanCm, b.DugiMedijanCm, a.SrednjakCm, b.SrednjakCm = 70, 80, 90, 100
 	q := crtajUzduzni("Dunav", []LetvaProfila{a, b}, nil)
-	if !q.NulaUSlici || q.DugiPut == "" || q.SrednjakPut == "" || q.NulaNapomena != "" {
-		t.Errorf("blizu: nula %v, dugi %q, SV %q, napomena %q", q.NulaUSlici, q.DugiPut, q.SrednjakPut, q.NulaNapomena)
+	if !q.NulaUSlici || q.DugiPut == "" || q.SrednjakPut == "" || q.NulaNapomena() != "" {
+		t.Errorf("blizu: nula %v, dugi %q, SV %q, napomena %q", q.NulaUSlici, q.DugiPut, q.SrednjakPut, q.NulaNapomena())
 	}
 	// Kad je i mjesečna voda daleko (val je naglo spustio vodu), ni nule nema.
 	a.UobicajenoCm, b.UobicajenoCm = 300, 290
 	r := crtajUzduzni("Dunav", []LetvaProfila{a, b}, nil)
-	if r.NulaUSlici || !strings.HasPrefix(r.NulaNapomena, "↑ voda zadnjih 30 dana (0)") || r.NulaY >= r.Vrh {
-		t.Errorf("daleka nula: %v %q %.1f", r.NulaUSlici, r.NulaNapomena, r.NulaY)
+	if r.NulaUSlici || !strings.HasPrefix(r.NulaNapomena(), "↑ voda zadnjih 30 dana (0)") || r.NulaY >= r.Vrh {
+		t.Errorf("daleka nula: %v %q %.1f", r.NulaUSlici, r.NulaNapomena(), r.NulaY)
 	}
 }
 

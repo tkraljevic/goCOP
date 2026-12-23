@@ -282,12 +282,9 @@ func TestOpisiIzostavljenihINatpisNule(t *testing.T) {
 	}
 }
 
-// Crtež piše natpis nule iz profila, a stranica napomenu o izostavljenim
-// letvama.
-func TestStranicaPiseRazdobljeNuleIIzostavljene(t *testing.T) {
-	a, b := letvaProfila("a", 400, 130, 50), letvaProfila("b", 300, 120, 50)
-	p := crtajUzduzni("Dunav", []LetvaProfila{a, b}, nil)
-	p.NulaKratko, p.Izostavljeno = "od 20. 9.", []string{"Siga — mjerni uređaj stoji na 19 cm od 25. 9."}
+// svgProfila crta profil predloškom, kako ga vidi stranica.
+func svgProfila(t *testing.T, p *UzduzniProfil) string {
+	t.Helper()
 	predlosci, err := fs.Sub(web.Files, "templates")
 	if err != nil {
 		t.Fatal(err)
@@ -300,10 +297,26 @@ func TestStranicaPiseRazdobljeNuleIIzostavljene(t *testing.T) {
 	if err := tmpl.ExecuteTemplate(&crtez, "uzduzniProfil", p); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(crtez.String(), "voda od 20. 9. (medijan)") {
+	return crtez.String()
+}
+
+// Crtež piše natpis nule iz profila, a stranica napomenu o izostavljenim
+// letvama.
+func TestStranicaPiseRazdobljeNuleIIzostavljene(t *testing.T) {
+	a, b := letvaProfila("a", 400, 130, 50), letvaProfila("b", 300, 120, 50)
+	p := crtajUzduzni("Dunav", []LetvaProfila{a, b}, nil)
+	p.NulaKratko, p.Izostavljeno = "od 20. 9.", []string{"Srednja letva — mjerni uređaj stoji na 100 cm od 1. 10."}
+	if !strings.Contains(svgProfila(t, p), "voda od 20. 9. (medijan)") {
 		t.Error("natpis nule na crtežu nije iz profila")
 	}
-	src, err := fs.ReadFile(predlosci, "prognoze.html")
+	// Kad nula ne stane u crtež, natpis u kutu zove je isto.
+	a.UobicajenoCm, b.UobicajenoCm, a.Pragovi, b.Pragovi = 400, 400, nil, nil
+	p = crtajUzduzni("Dunav", []LetvaProfila{a, b}, nil)
+	p.NulaKratko = "od 20. 9."
+	if !strings.Contains(svgProfila(t, p), "↑ voda od 20. 9. (0) je iznad crteža") {
+		t.Errorf("napomena %q", p.NulaNapomena())
+	}
+	src, err := fs.ReadFile(web.Files, "templates/prognoze.html")
 	if err != nil {
 		t.Fatal(err)
 	}
