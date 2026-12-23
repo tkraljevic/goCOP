@@ -31,6 +31,7 @@ import (
 type listProba struct {
 	*uslugeProba
 	ocitanja *repository.ReadingRepository
+	stanice  *repository.StationRepository
 	letva    *models.Station
 	meteoNe  atomic.Bool
 	osoba    *models.User
@@ -42,9 +43,9 @@ func novaListProba(t *testing.T) *listProba {
 	t.Helper()
 	p := &listProba{uslugeProba: novaUslugeProba(t)}
 	rec := ledger.New(p.baza, "test")
-	stanice := repository.NewStationRepository(p.baza, rec)
+	p.stanice = repository.NewStationRepository(p.baza, rec)
 	p.ocitanja = repository.NewReadingRepository(p.baza, rec)
-	js := service.NewJournalService(p.journalRepo, stanice, p.ocitanja)
+	js := service.NewJournalService(p.journalRepo, p.stanice, p.ocitanja)
 	js.SetImaoUlogu(p.users.ImaoUlogu)
 	js.SetPovijestZaduzenja(p.users.PovijestZaduzenja)
 	var poziva atomic.Int32
@@ -58,7 +59,10 @@ func novaListProba(t *testing.T) *listProba {
 	}))
 	t.Cleanup(srv.Close)
 	js.SetWeather(&weather.Client{BaseURL: srv.URL, Archive: srv.URL})
-	templatesFS, _ := fs.Sub(webassets.Files, "templates")
+	templatesFS, err := fs.Sub(webassets.Files, "templates")
+	if err != nil {
+		t.Fatal(err)
+	}
 	list, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(templatesFS, DijeloviPredloska("dnevnik_list.html")...)
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +77,7 @@ func novaListProba(t *testing.T) *listProba {
 	p.mux.HandleFunc("POST /dnevnici/{id}/listovi/{sheet}/vrijeme", h.HandleSheetWeather)
 
 	p.letva = &models.Station{ID: uuid.New(), Code: "PRIMJER", Name: "Primjerovo"}
-	if err := stanice.CreateStation(context.Background(), p.letva); err != nil {
+	if err := p.stanice.CreateStation(context.Background(), p.letva); err != nil {
 		t.Fatal(err)
 	}
 	p.ocitaj(t, 7, 321)
@@ -197,6 +201,37 @@ func TestIspraznjenoPoljeIzPrveDajeNovaOcitanja(t *testing.T) {
 	}
 }
 
+// Dežurni isprazni polje i pritisne „Povuci”. Kad povlačenje ne uspije ili
+// za letve nema očitanja, poruka kaže da je polje prazno, a ne da je nešto
+// spremljeno ili ostalo.
+func TestIspraznjenoPoljePoruke(t *testing.T) {
+	p := novaListProba(t)
+	p.meteoNe.Store(true)
+	f := p.obrazac(t)
+	f.Set("water_levels", "")
+	if m := porukaLista(t, p.posalji(t, p.put+"/vrijeme", f), "error"); !strings.HasPrefix(m, "Polje Vodostaji sad je prazno. Vremenske prilike i nova očitanja nisu povučeni: ") {
+		t.Errorf("povlačenje ne uspije: %q", m)
+	}
+	if got := p.obrazac(t).Get("water_levels"); got != "" {
+		t.Errorf("na listu %q", got)
+	}
+
+	p = novaListProba(t)
+	prazna := &models.Station{ID: uuid.New(), Code: "PRAZNA", Name: "Praznovo"}
+	if err := p.stanice.CreateStation(context.Background(), prazna); err != nil {
+		t.Fatal(err)
+	}
+	p.j.Gauges = "PRAZNA"
+	if err := p.journalRepo.SaveJournal(context.Background(), p.j); err != nil {
+		t.Fatal(err)
+	}
+	f = p.obrazac(t)
+	f.Set("water_levels", "")
+	if m := porukaLista(t, p.posalji(t, p.put+"/vrijeme", f), "success"); m != "Vremenske prilike su osvježene. Polje Vodostaji sad je prazno jer za letve s naslovnice nema očitanja." {
+		t.Errorf("bez očitanja: %q", m)
+	}
+}
+
 // Obrazac otvoren ranije, u kojem je mijenjana samo ekipa, ne dira
 // vodostaje koje je u međuvremenu netko upisao rukom ili povukao.
 func TestStariObrazacNeDiraVodostaje(t *testing.T) {
@@ -224,6 +259,22 @@ func TestStariObrazacNeDiraVodostaje(t *testing.T) {
 	if got := p.obrazac(t).Get("water_levels"); got != "Primjerovo: 350 cm" {
 		t.Errorf("na listu %q", got)
 	}
+
+	// u starom obrascu rukom upisano 340, a program je 340 već upisao:
+	// ostaje ručno
+	p = novaListProba(t)
+	stari = p.obrazac(t)
+	p.ocitaj(t, 8, 340)
+	porukaLista(t, p.posalji(t, p.put+"/vrijeme", p.obrazac(t)), "success")
+	stari.Set("water_levels", "Primjerovo: 340 cm")
+	porukaLista(t, p.posalji(t, p.put+"/uvjeti", stari), "success")
+	p.ocitaj(t, 9, 350)
+	if m := porukaLista(t, p.posalji(t, p.put+"/vrijeme", p.obrazac(t)), "success"); !strings.Contains(m, "Vodostaji nisu mijenjani jer su možda upisani rukom") {
+		t.Errorf("rukom isto kao program: %q", m)
+	}
+	if got := p.obrazac(t).Get("water_levels"); got != "Primjerovo: 340 cm" {
+		t.Errorf("rukom isto kao program, na listu %q", got)
+	}
 }
 
 // Polje se smatra diranim samo kad se tekst, bez razmaka, razlikuje od
@@ -241,6 +292,8 @@ func TestVodostajiObrasca(t *testing.T) {
 		{"water_levels=Primjerovo%3A+340+cm", "Primjerovo: 340 cm", false},
 		{"water_levels=Primjerovo%3A+321+cm", "Primjerovo: 321 cm", true},
 		{"label=ekipa", "Primjerovo: 340 cm", false},
+		// preglednik iz tekstnog polja izbaci prijelom retka, iz skrivenog ne
+		{"water_levels=Primjerovo%3A+321+cm%2CDrugo%3A+5+cm&vodostaji_prije=Primjerovo%3A+321+cm%2C%0D%0ADrugo%3A+5+cm", "Primjerovo: 321 cm,Drugo: 5 cm", false},
 	} {
 		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(s.obrazac))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")

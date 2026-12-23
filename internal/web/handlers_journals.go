@@ -855,7 +855,9 @@ func (h *JournalsHandler) HandleSheetConditions(w http.ResponseWriter, r *http.R
 // osoba dirala: razlikuje li se, bez razmaka, od teksta koji je obrazac
 // prikazao (vodostaji_prije). Obrazac otvoren prije nadogradnje to polje
 // nema, pa se tekst uspoređuje s onim na listu (naListu); razlika znači
-// ručno. Zahtjev bez polja Vodostaji ga nije dirao.
+// ručno. Zahtjev bez polja Vodostaji ga nije dirao. Preglednik iz
+// tekstnog polja izbaci prijelome redaka, a iz skrivenog ne, pa se
+// izbacuju i iz prikazanog teksta.
 func vodostajiObrasca(r *http.Request, naListu string) (string, bool) {
 	upisano, ima := r.Form["water_levels"]
 	if !ima || len(upisano) == 0 {
@@ -865,6 +867,7 @@ func vodostajiObrasca(r *http.Request, naListu string) (string, bool) {
 	if prije, ima := r.Form["vodostaji_prije"]; ima && len(prije) > 0 {
 		prikazano = prije[0]
 	}
+	prikazano = strings.NewReplacer("\r", "", "\n", "").Replace(prikazano)
 	tekst := strings.TrimSpace(upisano[0])
 	return tekst, strings.Join(strings.Fields(tekst), " ") != strings.Join(strings.Fields(prikazano), " ")
 }
@@ -922,21 +925,32 @@ func (h *JournalsHandler) HandleSheetWeather(w http.ResponseWriter, r *http.Requ
 	}
 	vodostaji, err := h.journals.RefreshWeather(r.Context(), perms, h.opseg(j, area), j, sh)
 	if err != nil {
-		if dirani {
-			redirectWith(w, r, sheetPath(j, sh), "error", "Vodostaji su spremljeni, ali vremenske prilike nisu povučene: "+err.Error())
-			return
-		}
-		redirectWith(w, r, sheetPath(j, sh), "error", err.Error())
+		redirectWith(w, r, sheetPath(j, sh), "error", porukaNeuspjelogPovlacenja(err, dirani, upisano))
 		return
 	}
-	redirectWith(w, r, sheetPath(j, sh), "success", porukaOsvjezenja(vodostaji))
+	redirectWith(w, r, sheetPath(j, sh), "success", porukaOsvjezenja(vodostaji, strings.TrimSpace(sh.WaterLevels) == ""))
+}
+
+// porukaNeuspjelogPovlacenja kaže da povlačenje nije uspjelo i što je s
+// vodostajima koje je osoba prije toga upisala ili ispraznila
+func porukaNeuspjelogPovlacenja(err error, dirani bool, upisano string) string {
+	switch {
+	case dirani && upisano == "":
+		return "Polje Vodostaji sad je prazno. Vremenske prilike i nova očitanja nisu povučeni: " + err.Error()
+	case dirani:
+		return "Vodostaji su spremljeni, ali vremenske prilike nisu povučene: " + err.Error()
+	}
+	return err.Error()
 }
 
 // porukaOsvjezenja kaže što je povlačenje prilika promijenilo: vodostaji su
 // osvježeni samo kad je za letve s naslovnice nađeno očitanje. Šifre s
 // naslovnice kojih nema u registru navodi uvijek, i kad su druge letve
-// osvježene.
-func porukaOsvjezenja(v service.Vodostaji) string {
+// osvježene. Kad je polje Vodostaji nakon povlačenja prazno, to i kaže.
+func porukaOsvjezenja(v service.Vodostaji, prazno bool) string {
+	if prazno && v.Stanje != service.VodostajiOsvjezeni && v.Stanje != service.VodostajiRucni {
+		return prazanNakonOsvjezenja(v.Stanje) + bezRegistraRijecima(v.BezRegistra)
+	}
 	var p string
 	switch v.Stanje {
 	case service.VodostajiOsvjezeni:
@@ -953,6 +967,20 @@ func porukaOsvjezenja(v service.Vodostaji) string {
 		p = "Vremenske prilike su osvježene. Vodostaji nisu mijenjani jer za letve s naslovnice nema očitanja."
 	}
 	return p + bezRegistraRijecima(v.BezRegistra)
+}
+
+// prazanNakonOsvjezenja je poruka kad je polje Vodostaji nakon povlačenja
+// prazno: „nisu mijenjani” bi tada zvučalo kao da je broj ostao
+func prazanNakonOsvjezenja(s service.VodostajiNaListu) string {
+	switch s {
+	case service.VodostajiNeCitaju:
+		return "Vremenske prilike su osvježene. Polje Vodostaji sad je prazno jer se vodostaji sad ne daju pročitati. Pokušaj ponovno malo kasnije."
+	case service.VodostajiBezLetve:
+		return "Vremenske prilike su osvježene. Polje Vodostaji sad je prazno jer na naslovnici nema letve."
+	case service.VodostajiBezRegistra:
+		return "Vremenske prilike su osvježene. Polje Vodostaji sad je prazno."
+	}
+	return "Vremenske prilike su osvježene. Polje Vodostaji sad je prazno jer za letve s naslovnice nema očitanja."
 }
 
 // bezRegistraRijecima je rečenica o šiframa s naslovnice kojih nema u

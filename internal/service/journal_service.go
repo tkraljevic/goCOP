@@ -782,7 +782,18 @@ func (s *JournalService) UpdateSheetObrasca(ctx context.Context, perms *models.U
 	if sh.Rating == 1 && strings.TrimSpace(sh.RatingNote) == "" {
 		return errors.New("kad su uvjeti nemogući, obrazloženje je obvezno")
 	}
-	novi, err := s.repo.IzmijeniList(ctx, sh.ID, func(cur *models.JournalSheet) error {
+	novi, err := s.repo.IzmijeniList(ctx, sh.ID, upisiObrazac(sh, diraniVodostaji))
+	if err != nil {
+		return poNestalomListu(err)
+	}
+	*sh = *novi
+	return nil
+}
+
+// upisiObrazac prepisuje polja obrasca lista na list kakav je sad u bazi;
+// vodostaje samo kad ih je osoba dirala (UpdateSheetObrasca)
+func upisiObrazac(sh *models.JournalSheet, diraniVodostaji bool) func(*models.JournalSheet) error {
+	return func(cur *models.JournalSheet) error {
 		if cur.IsConfirmed() {
 			return errors.New(porukaPotvrdenList)
 		}
@@ -803,12 +814,7 @@ func (s *JournalService) UpdateSheetObrasca(ctx context.Context, perms *models.U
 			cur.WeatherSource = sh.WeatherSource
 		}
 		return nil
-	})
-	if err != nil {
-		return poNestalomListu(err)
 	}
-	*sh = *novi
-	return nil
 }
 
 // UpisiVodostaje sprema vodostaje upisane rukom na list (prazno znači

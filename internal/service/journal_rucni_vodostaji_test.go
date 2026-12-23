@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -146,6 +147,27 @@ func TestRucniBrojSpremljenDokPovlacenjeCeka(t *testing.T) {
 	ocitaj(t, p, ocitanja, letva, 9, 340)
 	if stanje, sh := p.osvjezi(t, j, list.ID); stanje != VodostajiRucni || sh.WaterLevels != "Primjerovo: 330 cm" {
 		t.Errorf("rukom tekst programa: %v, %q", stanje, sh.WaterLevels)
+	}
+}
+
+// Vodostaje prije povlačenja ne sprema ni osoba bez prava pisanja u
+// dnevnik ni dnevnik COP-a, koji nema listova.
+func TestUpisiVodostajeBezPrava(t *testing.T) {
+	p, j, _, _ := probaRucnih(t, 321)
+	ctx := context.Background()
+	list, _ := p.nalog(t, j, p.oUB)
+	_, tudji := sektorski("A")
+	if err := p.s.UpisiVodostaje(ctx, tudji, p.oUB, j, &models.JournalSheet{ID: list.ID}, "Primjerovo: 300 cm"); err == nil || err.Error() != "nemaš pravo pisati u ovaj dnevnik" {
+		t.Errorf("bez prava: %v", err)
+	}
+	_, perms := sektorski("B")
+	cop := *j
+	cop.CentarSektor = "B"
+	if err := p.s.UpisiVodostaje(ctx, perms, p.oUB, &cop, &models.JournalSheet{ID: list.ID}, "Primjerovo: 300 cm"); err == nil || !strings.Contains(err.Error(), "dnevnik COP-a nema listova") {
+		t.Errorf("dnevnik COP-a: %v", err)
+	}
+	if sh := p.list(t, list.ID); sh.WaterLevels != "Primjerovo: 321 cm" || sh.RucniVodostaji() {
+		t.Errorf("list se promijenio: %q, programa %q", sh.WaterLevels, sh.VodostajiPrograma)
 	}
 }
 
