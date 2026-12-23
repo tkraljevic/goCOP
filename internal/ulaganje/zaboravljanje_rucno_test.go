@@ -2,6 +2,8 @@ package ulaganje
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -185,12 +187,19 @@ func TestPospremivoKadSeOstalaNeDajuProcitati(t *testing.T) {
 // Uloženo očitanje s ispravkom koji se ne vidi, a nitko ga nije pregledao,
 // ne nudi se za pospremanje i ne briše se
 func TestNepregledanIspravakSeNeZaboravlja(t *testing.T) {
+	const idVrbika = "6f1c2a3e-0000-4000-8000-000000000002" // izmišljena letva
 	baza := operativa(t)
-	upisiOcitanja(t, baza, idBatine, probno{id: "m1", sat: 1, cm: cm(-120)}, probno{id: "m2", sat: 2, cm: cm(-121)})
+	if _, err := baza.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at) VALUES (?, 'vrbik', 'Vrbik', ?, ?)`, idVrbika, pocetak, pocetak); err != nil {
+		t.Fatal(err)
+	}
+	upisiOcitanja(t, baza, idVrbika, probno{id: "m1", sat: 1, cm: cm(-120)}, probno{id: "m2", sat: 2, cm: cm(-121)})
 	koren := stablo(t)
+	if err := os.MkdirAll(filepath.Join(koren, "dunav", "vrbik"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	arh := izgradenaArhiva(t, koren)
 	ctx := context.Background()
-	z := Zahtjev{Baza: baza, Koren: koren, ArhivaPut: arh, Cvor: "cvor-probni", Letva: "batina",
+	z := Zahtjev{Baza: baza, Koren: koren, ArhivaPut: arh, Cvor: "cvor-probni", Letva: "vrbik",
 		Od: pocetak, Do: pocetak.Add(24 * time.Hour), Izdanje: "2026-09-15", Knjiga: ledger.New(baza, "cvor-probni")}
 	p, err := Pripremi(ctx, z)
 	if err != nil {
@@ -208,7 +217,7 @@ func TestNepregledanIspravakSeNeZaboravlja(t *testing.T) {
 	if pos, err := Pospremivo(ctx, baza); err != nil || len(pos) != 1 || pos[0].Broj != 1 {
 		t.Errorf("na pospremanje ponuđeno %+v (%v), očekivano 1 očitanje", pos, err)
 	}
-	if ip, err := Zaboravi(ctx, baza, arh, idBatine, nil); err != nil || ip.Obrisano != 1 {
+	if ip, err := Zaboravi(ctx, baza, arh, idVrbika, nil); err != nil || ip.Obrisano != 1 {
 		t.Fatalf("zaboravljanje: %+v (%v)", ip, err)
 	}
 	var id string
