@@ -173,7 +173,7 @@ func zabiljeziOdbacene(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, od
 }
 
 // zabiljeziOdbacenu upisuje jednu odbačenu vrijednost i javlja je li zapis
-// nov ili je obnovljen trag ispravka koji je u međuvremenu vraćen. Vrijednost (vodostaj, kota, temperatura, protok) provjerava se tek
+// nov. Vrijednost (vodostaj, kota, temperatura, protok) provjerava se tek
 // kad je vrijeme očitanja u rasponu (models.IzvanRasponaOcitanja, ćelija
 // tablice centra), pa zapis o njoj znači da je očitanje stiglo na vrijeme:
 // zapis o istom očitanju odbačenom prije jer je stiglo prerano tada se
@@ -186,7 +186,7 @@ func zabiljeziOdbacenu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, o 
 			return false, err
 		}
 	}
-	res, err := tx.ExecContext(ctx, upisOdbacene+` WHERE odbacena_ocitanja.vraceno = 1`, odbacenaArgs(o)...)
+	res, err := tx.ExecContext(ctx, upisOdbacene+` ON CONFLICT DO NOTHING`, odbacenaArgs(o)...)
 	if err != nil {
 		return false, err
 	}
@@ -199,12 +199,12 @@ func zabiljeziOdbacenu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, o 
 }
 
 // upisOdbacene upisuje zapis o odbačenoj vrijednosti (odbacenaArgs), a
-// postojeći za istu letvu, trenutak, polje i izvor prepiše. Lokalni upis
-// dodaje uvjet: prepisuje samo trag ispravka koji je vraćen, jer je tada
-// sljedeći ispravak novi, a inače vrijedi prvi trag.
+// prepisiOdbacenu i prepiše postojeći za istu letvu, trenutak, polje i izvor.
 const upisOdbacene = `INSERT INTO odbacena_ocitanja
 		(id, letva, kad, polje, izvor, opis, zabiljezeno, vrijednost, ispravak, ocitanje, sirovo_cm, vraceno)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+
+const prepisiOdbacenu = upisOdbacene + `
 	ON CONFLICT(letva, kad, polje, izvor) DO UPDATE SET id = excluded.id, opis = excluded.opis, zabiljezeno = excluded.zabiljezeno,
 		vrijednost = excluded.vrijednost, ispravak = excluded.ispravak, ocitanje = excluded.ocitanje,
 		sirovo_cm = excluded.sirovo_cm, vraceno = excluded.vraceno`
@@ -299,7 +299,7 @@ func upsertOdbacena(ctx context.Context, tx *sql.Tx, payload []byte) error {
 	if err := json.Unmarshal(payload, &o); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, upisOdbacene, odbacenaArgs(o)...)
+	_, err := tx.ExecContext(ctx, prepisiOdbacenu, odbacenaArgs(o)...)
 	return err
 }
 

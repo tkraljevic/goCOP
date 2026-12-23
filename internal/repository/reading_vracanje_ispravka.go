@@ -15,6 +15,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"time"
 
@@ -207,19 +208,15 @@ func (r *ReadingRepository) vratiJedno(ctx context.Context, tx *sql.Tx, s Stavka
 // oznaciVraceno upisuje u trag ispravka da je vodostaj vraćen, s novom
 // verzijom u knjizi, pa to znaju i druga računala.
 func (r *ReadingRepository) oznaciVraceno(ctx context.Context, tx *sql.Tx, trag string) error {
-	var o models.OdbacenaVrijednost
-	var vrijednost sql.NullFloat64
-	var sirovo sql.NullInt64
-	err := tx.QueryRowContext(ctx, `UPDATE odbacena_ocitanja SET vraceno = 1 WHERE id = ?
-		RETURNING id, letva, kad, polje, izvor, opis, zabiljezeno, vrijednost, ispravak, ocitanje, sirovo_cm, vraceno`, trag).
-		Scan(&o.ID, &o.Letva, &o.Kad, &o.Polje, &o.Izvor, &o.Opis, &o.Zabiljezeno, &vrijednost, &o.Ispravak, &o.Ocitanje, &sirovo, &o.Vraceno)
+	o, err := tragIzKnjige(ctx, tx, trag)
 	if err != nil {
 		return err
 	}
-	o.Vrijednost, o.SirovoCm = nullFloat(vrijednost), nullInt(sirovo)
-	kanal := readingChannel(ctx, tx, ocitanjeLetve(o.Letva, o.Kad))
-	_, err = r.rec.RecordIn(ctx, tx, kanal, EntityOdbacena, o.ID, o)
-	return err
+	if o == nil {
+		return fmt.Errorf("traga ispravka %s nema u knjizi", trag)
+	}
+	o.Vraceno = true
+	return zapisiTrag(ctx, tx, r.rec, *o)
 }
 
 // vratiNaOcitanje upisuje staru vrijednost na očitanje; obrisano upisuje
