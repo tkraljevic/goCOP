@@ -1097,9 +1097,10 @@ type PregledLetve struct {
 	// zadnja 24 h nema mjerenja ili je zadnje iz kvara mjernog uređaja
 	// (sadaMjerenjem). Prazno kad je u Sada mjerenje ili se nije gledalo.
 	BezMjerenja string
-	// PolaziOdKvara je razlog kad Izracunato nije račun iz uzvodnih letvi,
-	// nego očitanje uređaja iz sata izdanja koje sito izbacuje ili je u
-	// kvaru, a lanac od njega polazi (sadaMjerenjem).
+	// PolaziOdKvara je razlog kad je u Sada mjerenje, a lanac je krenuo od
+	// očitanja uređaja koje je u kvaru, čeka ručno očitanje ili se ne slaže
+	// s ručnim (polazakOdKvara). Izracunato je tada broj lanca, a ne račun
+	// iz uzvodnih letvi.
 	PolaziOdKvara string
 	// UredjajNeSlaze je rečenica kad je u Sada ručno očitanje, a mjerni
 	// uređaj iz istog sata javlja broj koji se od njega razlikuje više od

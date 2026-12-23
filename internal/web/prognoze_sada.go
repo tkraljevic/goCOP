@@ -86,7 +86,7 @@ func (h *PrognozeHandler) sadaLetve(ctx context.Context, st models.Station, l *P
 	default:
 		l.uzmiMjerenje(*z, racun, izdano)
 		if x := uredjajUzRucno(sva, *z, p); x != nil {
-			l.UredjajNeSlaze = fmt.Sprintf("mjerni uređaj javlja %d cm, ne slaže se s ručnim očitanjem", *x.LevelCm)
+			l.UredjajNeSlaze = fmt.Sprintf("mjerni uređaj javlja %s cm, ne slaže se s ručnim očitanjem", brojHRf(float64(*x.LevelCm), 0))
 		}
 		h.polazakOdKvara(ctx, st, l, sva, p, izdano, nastalo)
 		if l.PolaziOdKvara != "" {
@@ -277,9 +277,9 @@ func uredjajUzRucno(sva []models.Reading, z models.Reading, p *prognoza.Prosijan
 }
 
 // uredjajUSatu javlja je li rd očitanje mjernog uređaja s vodostajem iz
-// sata sat koje sito p nije izbacilo ni vidi u kvaru: uz takvo uz letvu već
-// piše razlog. Sat koji sito vodi kao ručni ono ne sudi, pa tada natpis
-// stoji i kad je uređaj pod oznakom kvara; rečenica je i tada točna.
+// sata sat koje sito p nije izbacilo ni vidi u kvaru. Sat koji sito vodi
+// kao ručni ono ne sudi, pa tada natpis stoji i kad je uređaj pod oznakom
+// kvara; rečenica je i tada točna.
 func uredjajUSatu(rd models.Reading, sat int64, p *prognoza.Prosijano) bool {
 	return rd.Source != models.ReadingSourceManual && rd.LevelCm != nil && satOcitanjaWeb(rd.MeasuredAt) == sat &&
 		(p == nil || !p.Izbaceno(rd.MeasuredAt) && !p.UKvaru(rd.MeasuredAt))
@@ -479,7 +479,7 @@ func izmjerenoKad(l PregledLetve, izdano time.Time) string {
 // izracunatoZa je natpis „izračunato za 19:00: 94 cm”: broj koji je lanac
 // za sat izdanja izračunao iz uzvodnih letvi; prazno kad ga nema. Kad lanac
 // polazi od očitanja iz kvara (PolaziOdKvara), broj nije izračunat, pa piše
-// „prognoza polazi od 1400 cm, mjerni uređaj je u kvaru”.
+// „prognoza polazi od 1.400 cm, mjerni uređaj je u kvaru”.
 func izracunatoZa(l PregledLetve, izdano time.Time) string {
 	v, ima := l.Izracunato["vodostaj"]
 	switch {
@@ -524,10 +524,11 @@ func opisiSada(opisane []LetvaPrognoze, letve []PregledLetve, izdano time.Time) 
 }
 
 // napomenaSada su rečenice za izvoz: kojim letvama je u retku „Sada” zadnje
-// mjerenje, a ne sat izdanja, i kojima ondje stoji broj od kojeg prognoza
-// polazi jer mjerenja nema.
+// mjerenje, a ne sat izdanja, kojima ondje stoji broj od kojeg prognoza
+// polazi jer mjerenja nema, i kojima je mjerenje iz sata izdanja, a
+// prognoza polazi od očitanja uređaja.
 func napomenaSada(letve []LetvaPrognoze) string {
-	var ranije, bez []string
+	var ranije, bez, polazi []string
 	for _, x := range letve {
 		ime, _ := imeIDrzava(x.Naziv)
 		switch {
@@ -539,6 +540,8 @@ func napomenaSada(letve []LetvaPrognoze) string {
 				d += " (" + x.SadaIzracunato + ")"
 			}
 			ranije = append(ranije, d)
+		case x.SadaPolaziOdKvara != "":
+			polazi = append(polazi, ime+" ("+x.SadaPolaziOdKvara+")")
 		}
 	}
 	var b strings.Builder
@@ -549,6 +552,10 @@ func napomenaSada(letve []LetvaPrognoze) string {
 	if len(bez) > 0 {
 		b.WriteString("\nU retku „Sada” je broj od kojeg prognoza polazi, a ne potvrđeno mjerenje, za letve: " +
 			strings.Join(bez, "; ") + ".")
+	}
+	if len(polazi) > 0 {
+		b.WriteString("\nPrognoza polazi od očitanja mjernog uređaja, a ne od mjerenja, za letve: " +
+			strings.Join(polazi, "; ") + ".")
 	}
 	return b.String()
 }

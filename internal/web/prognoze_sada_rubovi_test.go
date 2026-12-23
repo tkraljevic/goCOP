@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"gocop/internal/prognoza"
 	stdhtml "html"
 	"path/filepath"
 	"strings"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/prognoza"
 )
 
 // Očitanje uređaja koje je sito izbacilo, a ne vidi u kvaru (ovdje iznad
@@ -320,8 +320,8 @@ func TestKarticaRedakOUredjaju(t *testing.T) {
 // očitanje koje je lanac mogao uzeti. A: dobro očitanje je iz sata izdanja,
 // pa lanac od njega nije krenuo. B: dobro očitanje iz ranijeg sata
 // izmijenjeno je poslije nastanka izdanja. C: dobro očitanje iz ranijeg
-// sata stiglo je i nije mijenjano prije nastanka, pa broj lanca je
-// izračunat od njega. Brojevi su izmišljeni.
+// sata upisano je prije nastanka, a poslije nije mijenjano, pa broj lanca
+// je izračunat od njega. Brojevi su izmišljeni.
 func TestZdravoPrijeIzdanjaKojeLanacVidi(t *testing.T) {
 	izdano := time.Now().UTC().Truncate(time.Hour)
 	for _, s := range []struct {
@@ -332,7 +332,7 @@ func TestZdravoPrijeIzdanjaKojeLanacVidi(t *testing.T) {
 	}{
 		{"A: iz sata izdanja", izdano, false, true},
 		{"B: izmijenjeno poslije nastanka", izdano.Add(-time.Hour), true, true},
-		{"C: stiglo i nije mijenjano", izdano.Add(-time.Hour), false, false},
+		{"C: upisano prije, poslije nije mijenjano", izdano.Add(-time.Hour), false, false},
 	} {
 		r := novaRijekaSKvarom(t)
 		kvarDo := s.zdravo.Add(-time.Hour)

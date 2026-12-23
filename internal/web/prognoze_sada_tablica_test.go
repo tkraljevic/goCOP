@@ -320,7 +320,7 @@ func provjeriRedTablice(t *testing.T, s slucajTablice, sada, natpis string) {
 	// kvar; nikad uz polazak od kvara ni uz uređaj koji čeka ručno
 	zelimUredjaj := ""
 	if sada == "ručno" && (natpis == "" || natpis == "izračunato") && s.uredjaj != "zdrav" {
-		zelimUredjaj = "mjerni uređaj javlja 1400 cm, ne slaže se s ručnim očitanjem"
+		zelimUredjaj = "mjerni uređaj javlja 1.400 cm, ne slaže se s ručnim očitanjem"
 	}
 	if l.UredjajNeSlaze != zelimUredjaj {
 		t.Errorf("uz ručno %q, želim %q", l.UredjajNeSlaze, zelimUredjaj)

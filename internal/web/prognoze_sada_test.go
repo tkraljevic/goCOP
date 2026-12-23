@@ -65,7 +65,8 @@ func TestSadaMjerenjem(t *testing.T) {
 	}
 }
 
-// Izvoz u retku „Sada” kaže kojim letvama je ondje zadnje mjerenje.
+// Izvoz u retku „Sada” kaže kojim letvama je ondje zadnje mjerenje, kojima
+// broj od kojeg prognoza polazi i kojima prognoza polazi od uređaja.
 func TestNapomenaSada(t *testing.T) {
 	if s := napomenaSada([]LetvaPrognoze{{Naziv: "Donji Potok"}}); s != "" {
 		t.Errorf("sve izmjereno: %q", s)
@@ -87,6 +88,13 @@ func TestNapomenaSada(t *testing.T) {
 		"Izmišljena Greda (mjerni uređaj je u kvaru); Izmišljeni Gaj (mjerenja se sad ne daju provjeriti)."
 	if s != want {
 		t.Errorf("bez mjerenja: %q", s)
+	}
+	// mjerenje iz sata izdanja, a prognoza polazi od uređaja: Sažetak to
+	// kaže, pa i izvoz
+	s = napomenaSada([]LetvaPrognoze{{Naziv: "Izmišljena Greda", SadaPolaziOdKvara: "mjerni uređaj je u kvaru"}})
+	want = "\nPrognoza polazi od očitanja mjernog uređaja, a ne od mjerenja, za letve: Izmišljena Greda (mjerni uređaj je u kvaru)."
+	if s != want {
+		t.Errorf("polazi od uređaja: %q", s)
 	}
 }
 
