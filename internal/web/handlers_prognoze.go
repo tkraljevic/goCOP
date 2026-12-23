@@ -53,6 +53,9 @@ type PrognozeHandler struct {
 	sitoIzvoza func() SitoIzvoza
 	// prosijana pamti zadnji odgovor sita po letvi (SitoVrijedi)
 	prosijana zapamcenoSito
+	// stanjeSita opisuje ručne oznake kvara i čekanje letve; nil kad ih
+	// stranica ne gleda
+	stanjeSita StanjeSita
 
 	watercourses *service.WatercourseService // geometrija tokova, za ušća na profilu
 
@@ -602,8 +605,11 @@ func (h *PrognozeHandler) nacini(ctx context.Context) models.Opcije {
 }
 
 // zadnjaMjerenjaOdvojenih upisuje zadnje mjerenje s vremenom letvama iz zapisa
-// modela koje u satu izdanja nisu izmjerene. Evidencija ne zna što je račun
-// izbacio kao lažni skok ili kvar, pa uz takvu letvu to i piše.
+// modela koje u satu izdanja nisu izmjerene. Zadnje mjerenje je prosijano
+// kao „sada”. Kad poslije njega postoji očitanje uređaja koje je sito
+// izbacilo ili vidi u kvaru, uz njega piše da kasnije vrijednosti nisu
+// uzete, a kad mjerenja nema, nego samo takva očitanja, da je uređaj u
+// kvaru.
 func (h *PrognozeHandler) zadnjaMjerenjaOdvojenih(ctx context.Context, opisane []LetvaPrognoze, letve []PregledLetve, postaje map[string]models.Station, izdano time.Time, u []prognoza.Upozorenje) {
 	if h.readings == nil {
 		return
@@ -613,37 +619,64 @@ func (h *PrognozeHandler) zadnjaMjerenjaOdvojenih(ctx context.Context, opisane [
 		if !ima || !letve[i].Odvojena || len(letve[i].Sada) > 0 {
 			continue
 		}
-		opisane[i].ZadnjeMjerenje = h.zadnjeMjerenje(ctx, st, izdano)
-		if opisane[i].ZadnjeMjerenje != "" && imaIzbacenih(u, st.Code) {
-			opisane[i].ZadnjeMjerenje += ". Prognoza ga možda ne uzima, vidi napomene."
-		}
+		opis, kasnije := h.zadnjeMjerenjeIKvar(ctx, st, izdano)
+		opisane[i].ZadnjeMjerenje = opisUzKvar(opis, kasnije, imaIzbacenih(u, st.Code))
 	}
 }
 
-// imaIzbacenih javlja je li račun letvi izbacio neko očitanje.
+// ZadnjeNeProvjereno stoji umjesto zadnjeg mjerenja kad se očitanja ili
+// sito ne daju pročitati: kartica tada ne ostane prazna.
+const ZadnjeNeProvjereno = "Zadnje mjerenje sad se ne da provjeriti."
+
+// opisUzKvar dopuni opis zadnjeg mjerenja kad poslije njega ima vrijednosti
+// mjernog uređaja koje nisu uzete; uz napomenu izdanja o izbačenom očitanju
+// upućuje na napomene. Bez zadnjeg mjerenja kaže da je uređaj u kvaru.
+func opisUzKvar(opis string, kasnije, napomena bool) string {
+	switch {
+	case opis != "" && kasnije && napomena:
+		return opis + ". Kasnije vrijednosti mjernog uređaja nisu uzete, vidi napomene."
+	case opis != "" && kasnije:
+		return opis + ". Kasnije vrijednosti mjernog uređaja nisu uzete."
+	case kasnije:
+		return "Mjerni uređaj je u kvaru, mjerenja nema."
+	}
+	return opis
+}
+
+// imaIzbacenih javlja ima li izdanje napomenu da je račun letvi izbacio
+// neko očitanje.
 func imaIzbacenih(u []prognoza.Upozorenje, letva string) bool {
 	return slices.ContainsFunc(u, func(x prognoza.Upozorenje) bool {
 		return x.Letva == letva && (x.Vrsta == prognoza.VrstaSkok || x.Vrsta == prognoza.VrstaKvarMjerila)
 	})
 }
 
-// zadnjeMjerenje opisuje zadnje očitanje letve do izdanja, npr. „Zadnje
+// zadnjeMjerenje opisuje zadnje mjerenje letve do izdanja, npr. „Zadnje
 // mjerenje: 120 cm, 6. 11. u 9 h”; prazno kad ga u zadnja dva tjedna nema.
 func (h *PrognozeHandler) zadnjeMjerenje(ctx context.Context, st models.Station, izdano time.Time) string {
-	rs, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: izdano.Add(-prognoza.Unatrag), To: izdano})
+	opis, _ := h.zadnjeMjerenjeIKvar(ctx, st, izdano)
+	return opis
+}
+
+// zadnjeMjerenjeIKvar je opis zadnjeg mjerenja (zadnjeMjerenje) i ima li
+// poslije njega, ili bez njega, očitanje uređaja koje sito izbacuje ili
+// vidi u kvaru. Kao za „sada”, takvo očitanje nije mjerenje, a u satu s
+// ručnim očitanjem bira se jedno, kao u lancu. Kad se sito ne da pročitati,
+// opis to kaže (ZadnjeNeProvjereno).
+func (h *PrognozeHandler) zadnjeMjerenjeIKvar(ctx context.Context, st models.Station, izdano time.Time) (string, bool) {
+	sva, p, err := h.ocitanjaISito(ctx, st, izdano.Add(-prognoza.Unatrag), izdano)
 	if err != nil {
-		return ""
+		return ZadnjeNeProvjereno, false
 	}
-	var zadnje *models.Reading
-	for i := range rs {
-		if rs[i].LevelCm != nil && (zadnje == nil || rs[i].MeasuredAt.After(zadnje.MeasuredAt)) {
-			zadnje = &rs[i]
-		}
-	}
+	zadnje := zadnjeSVodostajem(prosijano(prednostUSatuSRucnim(sva, p), p, izbacenoIliUKvaru))
+	kasnije := p != nil && slices.ContainsFunc(sva, func(rd models.Reading) bool {
+		return rd.Source != models.ReadingSourceManual && rd.LevelCm != nil && izbacenoIliUKvaru(*p, rd.MeasuredAt) &&
+			(zadnje == nil || rd.MeasuredAt.After(zadnje.MeasuredAt))
+	})
 	if zadnje == nil {
-		return ""
+		return "", kasnije
 	}
-	return fmt.Sprintf("Zadnje mjerenje: %d cm, %s", *zadnje.LevelCm, satUpozorenja(zadnje.MeasuredAt))
+	return fmt.Sprintf("Zadnje mjerenje: %d cm, %s", *zadnje.LevelCm, satUpozorenja(zadnje.MeasuredAt)), kasnije
 }
 
 // odDanaZa je od kojeg dana (1 = prvi) vrijednost daje dnevni model, po

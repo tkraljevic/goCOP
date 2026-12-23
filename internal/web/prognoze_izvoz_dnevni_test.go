@@ -54,6 +54,16 @@ func TestIzvozLetviSamoDnevnogModela(t *testing.T) {
 	if napomenaDnevnih([]LetvaPrognoze{vrh, kvar}) != "" {
 		t.Error("napomena bez letvi samo dnevnog modela treba biti prazna")
 	}
+	// rečenica uz kvar završava točkom, pa napomena ne smije dodati drugu;
+	// iza imena letve rečenica počinje malim slovom
+	dnevna.ZadnjeMjerenje = "Zadnje mjerenje: 412 cm, 24. 9. u 07:00. Kasnije vrijednosti mjernog uređaja nisu uzete."
+	jezero := LetvaPrognoze{Kod: "jezero", Naziv: "Jezero", Voda: "Vuka", Vrh: true, DnevniOpis: "dnevni model: kiša",
+		ZadnjeMjerenje: "Mjerni uređaj je u kvaru, mjerenja nema.", Dani: []CelijaDana{{CmV: v(300), Dnevna: true}}}
+	n := napomenaDnevnih([]LetvaPrognoze{dnevna, jezero})
+	if strings.Contains(n, "..") || !strings.Contains(n, "Jezero: mjerni uređaj je u kvaru, mjerenja nema.") ||
+		!strings.Contains(n, "nisu uzete; Jezero") {
+		t.Errorf("napomena: %q", n)
+	}
 }
 
 // Sažetak ima Vuku ispod Mure, pa Karašicu i Vučicu, samo s letvama koje imaju našu prognozu:

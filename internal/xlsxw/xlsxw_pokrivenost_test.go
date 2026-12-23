@@ -380,3 +380,13 @@ func TestZapisiJavljaGreskuPisanja(t *testing.T) {
 		}
 	}
 }
+
+// Točka bez susjedne vrijednosti dobiva oznaku kruga u boji niza, a ostale
+// točke ostaju bez oznake.
+func TestGrafOznakaTocke(t *testing.T) {
+	c := Graf{Nizovi: []NizGrafa{{Naziv: "izmjereno", X: []float64{1, 2, 3}, Y: []float64{1, math.NaN(), 3}, Boja: "1F4E9A", Tocke: []int{2}}}}.chartXML()
+	zelim := `<c:dPt><c:idx val="2"/><c:marker><c:symbol val="circle"/><c:size val="4"/><c:spPr><a:solidFill><a:srgbClr val="1F4E9A"/></a:solidFill>`
+	if !strings.Contains(c, zelim) || strings.Count(c, "<c:dPt>") != 1 {
+		t.Errorf("oznaka točke: %s", c)
+	}
+}
