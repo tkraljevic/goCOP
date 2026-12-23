@@ -632,6 +632,29 @@ func TestPopisVecNosiIduciSat(t *testing.T) {
 	})
 }
 
+// Krug pokrenut u :57 pročita popis koji već nosi idući puni sat, a letva
+// Hrvatskih voda dođe na red tek poslije tog sata. Vodostaj ni tada nije
+// konačan, jer je pročitan prije, pa se ne upisuje.
+func TestPopisProcitanPrijePunogSata(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(57 * time.Minute)
+		m := &mreza{suti: map[string]time.Duration{hostVizugy: 30 * time.Second, hostDanubeHIS: 20 * time.Second},
+			stranica: samoPopis(-1)}
+		hv := letveHV(1)
+		uv, sp, _ := uvoznikNaMrezi(m, append(madarskeLetve(), hv...))
+		pocetak := time.Now()
+		uv.PreuzmiSve(context.Background())
+		if puniSat := pocetak.Truncate(time.Hour).Add(time.Hour); !time.Now().After(puniSat) {
+			t.Fatalf("krug je gotov u %s, prije punog sata", time.Now())
+		}
+		s, _ := uv.Stanje(hv[0].ID.String())
+		const zeli = "stranica postaje ne radi, a na popisu Hrvatskih voda je tek vodostaj za 1. 1. 2000. u 02:00, koji još nije konačan, pa nije upisan"
+		if s.Greska != zeli || len(sp.upisano) != 0 || len(sp.preuzimanja) != 0 {
+			t.Errorf("stanje %+v, upisano %d, zabilježeno %d preuzimanja", s, len(sp.upisano), len(sp.preuzimanja))
+		}
+	})
+}
+
 // Kad stranica postaje radi, a na njoj nema nijednog očitanja, izvor je
 // odgovorio: preuzimanje se bilježi, pa se šutnja uređaja može dokazati.
 // Poruka ne kaže da stranica ne radi.

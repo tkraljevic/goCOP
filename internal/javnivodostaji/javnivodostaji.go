@@ -13,6 +13,7 @@
 package javnivodostaji
 
 import (
+	"cmp"
 	"context"
 	"crypto/x509"
 	"encoding/json"
@@ -132,6 +133,7 @@ type krugLetvi struct {
 // iznova za svaku letvu.
 type popisKruga struct {
 	procitan bool
+	kad      time.Time // kad je zatražen; vodostaj za kasniji sat još nije konačan
 	postaje  []Postaja
 }
 
@@ -161,6 +163,7 @@ func (u *Uvoznik) postajeKruga(ctx context.Context, popis *popisKruga) []Postaja
 	}
 	ctx, otkazi := context.WithTimeout(ctx, rokPopisa)
 	defer otkazi()
+	popis.kad = time.Now()
 	postaje, err := u.Client.popis(ctx)
 	if err != nil {
 		u.Zapisnik("javni vodostaji: popis postaja Hrvatskih voda: %v", err)
@@ -952,7 +955,8 @@ func (u *Uvoznik) preuzmi(ctx context.Context, st *models.Station, krug *krugLet
 	// preuzimanje se bilježi iza ispravka, kad su retci umjereni i
 	// ispravljeni kako ih vidi upis
 	err = u.ispraviPoRucnom(ctx, st, izvor.Naziv(), redci)
-	poruka, uspjelo := d.ocjenaPopisa(s.Kad)
+	procitano := cmp.Or(d.procitano, s.Kad)
+	poruka, uspjelo := d.ocjenaPopisa(procitano)
 	if poruka != "" {
 		s.Greska = poruka
 		u.Zapisnik("javni vodostaji: %s: %s", st.Name, poruka)
@@ -967,7 +971,7 @@ func (u *Uvoznik) preuzmi(ctx context.Context, st *models.Station, krug *krugLet
 	}
 	u.protokIzKrivulje(ctx, st, redci, rezerva)
 	s.Preuzeto = len(redci) + len(rezerva)
-	svi := retciZaUpis(redci, izvor.Naziv(), rezerva, s.Kad)
+	svi := retciZaUpis(redci, izvor.Naziv(), rezerva, procitano)
 	if len(svi) == 0 {
 		return s
 	}
@@ -1007,21 +1011,26 @@ type dohvaceno struct {
 	rezerva []Redak // s DanubeHIS-a
 	sPopisa bool    // redci su s popisa postaja
 	prazna  bool    // uz sPopisa: stranica postaje radi, ali nema očitanja
+	// procitano je uz sPopisa vrijeme čitanja popisa. Čita se na početku
+	// kruga, pa letva zna doći na red tek poslije punog sata čiji je
+	// vodostaj popis nosio prije nego što je bio konačan.
+	procitano time.Time
 }
 
 // ocjenaPopisa kaže što je s vodostajem s popisa postaja: poruku za letvu
 // (prazno kad je vodostaj svjež) i broji li se preuzimanje kao uspješno. Kad
 // stranica postaje ne radi, popis koji stoji ili nosi idući sat ne kaže radi
-// li uređaj. Kad stranica radi, a prazna je, izvor je odgovorio.
-func (d dohvaceno) ocjenaPopisa(sada time.Time) (poruka string, uspjelo bool) {
+// li uređaj. Kad stranica radi, a prazna je, izvor je odgovorio. Mjeri se
+// prema vremenu kad je popis pročitan.
+func (d dohvaceno) ocjenaPopisa(procitano time.Time) (poruka string, uspjelo bool) {
 	if !d.sPopisa {
 		return "", true
 	}
 	kad := d.redci[0].Kad
 	switch {
-	case kad.After(sada):
+	case kad.After(procitano):
 		return porukaBuducegPopisa(d.prazna, kad), false
-	case sada.Sub(kad) > popisVrijedi:
+	case procitano.Sub(kad) > popisVrijedi:
 		return porukaStarogPopisa(d.prazna, kad), d.prazna
 	}
 	return "", true
@@ -1039,7 +1048,8 @@ func (u *Uvoznik) dohvatiLetvu(ctx context.Context, st *models.Station, izvor Iz
 		// samo zadnje očitanje, ali bolje jedno na sat nego nijedno — i ne
 		// stoji greška u dnevniku za nešto što je zapravo riješeno.
 		if r, ok := u.sPopisa(ctx, &krug.popis, adresa); ok {
-			return dohvaceno{redci: []Redak{r}, sPopisa: true, prazna: err == nil || errors.Is(err, errPraznaTablica)}, nil
+			return dohvaceno{redci: []Redak{r}, sPopisa: true, prazna: err == nil || errors.Is(err, errPraznaTablica),
+				procitano: krug.popis.kad}, nil
 		}
 	}
 	return dohvaceno{redci: redci}, err
@@ -1131,15 +1141,15 @@ type izRedak struct {
 }
 
 // retciZaUpis su retci izvora i rezerve, svaki uz svoje podrijetlo, bez
-// onih s vremenom iza sada. Takav redak nije konačan: Hrvatske vode oko :49
+// onih s vremenom iza trenutka kad su pročitani. Takav redak nije konačan: Hrvatske vode oko :49
 // objave vrijednost idućeg punog sata, pa je poslije isprave (18. 10. 2026.
 // osam od 75 postaja, za 1–3 cm). Upisan sat se više ne mijenja, zato ga
 // uzme idući krug.
-func retciZaUpis(redci []Redak, izvor string, rezerva []Redak, sada time.Time) []izRedak {
+func retciZaUpis(redci []Redak, izvor string, rezerva []Redak, procitano time.Time) []izRedak {
 	var svi []izRedak
 	dodaj := func(rr []Redak, podrijetlo string) {
 		for _, r := range rr {
-			if !r.Kad.After(sada) {
+			if !r.Kad.After(procitano) {
 				svi = append(svi, izRedak{r, podrijetlo})
 			}
 		}
