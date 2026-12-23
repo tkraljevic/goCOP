@@ -121,3 +121,36 @@ func TestObnovaPriPokretanjuJavljaTrajanjeIBroj(t *testing.T) {
 		t.Errorf("greška brojanja nije u dnevniku:\n%s", zapis.String())
 	}
 }
+
+// Popravak nečitljivih vremena pri pokretanju u dnevnik piše tablicu i
+// oznaku zapisa, bez imena. Greška ide u dnevnik, a pokretanje ide dalje.
+func TestPopravakVremenaPriPokretanju(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "vremena.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	los := time.Date(10000, 1, 1, 4, 30, 0, 0, time.UTC)
+	if _, err := baza.Exec(`INSERT INTO users (id, username, password_hash, full_name, org_type, created_at, updated_at)
+		VALUES ('racun-1', 'iva', '-', 'Iva Ivić', 'HRVATSKE_VODE', ?, ?)`, los, los); err != nil {
+		t.Fatal(err)
+	}
+	var zapis bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&zapis)
+	t.Cleanup(func() { log.SetOutput(stari) })
+
+	popraviVremena(context.Background(), baza)
+	if !strings.Contains(zapis.String(), "zapisa po tablici: users 1 (racun-1)") || strings.Contains(zapis.String(), "Iva") {
+		t.Errorf("dnevnik:\n%s", zapis.String())
+	}
+	zapis.Reset()
+	popraviVremena(context.Background(), baza)
+	if zapis.Len() != 0 {
+		t.Errorf("drugo pokretanje nije trebalo ništa javiti:\n%s", zapis.String())
+	}
+	baza.Close()
+	popraviVremena(context.Background(), baza)
+	if !strings.Contains(zapis.String(), "nije dovršen, pokušat će se iznova") {
+		t.Errorf("greška nije u dnevniku:\n%s", zapis.String())
+	}
+}

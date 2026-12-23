@@ -198,6 +198,7 @@ type DBMaintPageData struct {
 	Readings          int
 	Journals          int
 	Sessions          int
+	Popravljeno       []repository.PopravljenZapis // zapisi s nečitljivim vremenom koje administrator još nije pregledao
 	Import            *peers.ImportReport
 	Postavke          *PostavkeStranice // postavke ovog čvora iz gocop.toml; nil za ne-administratora
 
@@ -253,11 +254,34 @@ func (h *DBMaintHandler) ShowMaintenance(w http.ResponseWriter, r *http.Request)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readings`).Scan(&data.Readings)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM journals`).Scan(&data.Journals)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions`).Scan(&data.Sessions)
+		h.dodajPopravljeno(ctx, db, &data)
 	}
 
 	if err := h.tmpl.ExecuteTemplate(w, "baza.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// dodajPopravljeno daje stranici popis zapisa s nečitljivim vremenom; samo
+// globalnom administratoru, jer nosi imena i ručno upisane vrijednosti
+func (h *DBMaintHandler) dodajPopravljeno(ctx context.Context, baza *sql.DB, data *DBMaintPageData) {
+	if data.Permissions == nil || !data.Permissions.IsGlobalAdmin {
+		return
+	}
+	var err error
+	if data.Popravljeno, err = repository.PopravljenaVremena(ctx, baza); err != nil {
+		data.ErrorMessage = "Popis zapisa s neispravnim vremenom nije pročitan: " + err.Error()
+	}
+}
+
+// HandlePopravljenoPregledano bilježi da je globalni administrator pregledao
+// popis zapisa s nečitljivim vremenom
+func (h *DBMaintHandler) HandlePopravljenoPregledano(w http.ResponseWriter, r *http.Request) {
+	if err := repository.PotvrdiPopravljenaVremena(r.Context(), h.db()); err != nil {
+		redirectWith(w, r, "/administracija/baza", "error", "Potvrda nije spremljena: "+err.Error())
+		return
+	}
+	redirectWith(w, r, "/administracija/baza", "success", "Popis zapisa s neispravnim vremenom je pregledan.")
 }
 
 // HandleCompact sažima knjigu: ostaju zadnje verzije i spomenici

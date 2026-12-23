@@ -666,6 +666,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	recorder.PostaviPotpisnika(node.PotpisnikVerzija(cfg.Sync.Protokol))
 	mjerilo.korak("ključ čvora")
 
+	// prije svega što čita zapise: redak s nečitljivim vremenom zaustavio bi ga
+	popraviVremena(context.Background(), database)
+
 	// Jednokratni popravci podataka koji moraju ostaviti verziju u knjizi
 	if err := repository.RunFixups(context.Background(), database, recorder); err != nil {
 		log.Fatalf("Popravci podataka nisu uspjeli: %v", err)

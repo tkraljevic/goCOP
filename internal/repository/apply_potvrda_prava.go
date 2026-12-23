@@ -283,11 +283,39 @@ func naPovrsiniPoStanju(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet,
 		log.Printf("razmjena: stanje prava za %.80q/%.80q ne da se složiti: %v", entitet, id, err)
 		return v, false, nil
 	case !ide:
-		makni, err := naPovrsiniJe(ctx, tx, o, id)
+		makni, err := trebaMaknuti(ctx, tx, o, entitet, id, s)
 		return ledger.Version{Entity: entitet, EntityID: id, Archived: true}, makni, err
 	}
 	ceka, err := o.cekaRoditelja(ctx, tx, v)
 	return v, !ceka && err == nil, err
+}
+
+// trebaMaknuti: zapis je na površini, a po stanju iz knjige ga nema.
+// Zapis o kojem knjiga ima samo verzije koje se ne daju pročitati ostaje s
+// pravima koja ima, osim kad je brisanje potpisano.
+func trebaMaknuti(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id string, s stanjePrava) (bool, error) {
+	ima, err := naPovrsiniJe(ctx, tx, o, id)
+	if err != nil || !ima || len(s.verzije) > 0 || s.prava == pravaObrisanog {
+		return ima, err
+	}
+	necitljiva, err := imaNecitljivuVerziju(ctx, tx, entitet, id)
+	return !necitljiva, err
+}
+
+// imaNecitljivuVerziju: knjiga ima živu verziju zapisa kojoj se neko vrijeme
+// ne da pročitati (created_at ili vrijeme u sadržaju)
+func imaNecitljivuVerziju(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, error) {
+	ima := false
+	err := citajRedove(ctx, tx, `SELECT payload, `+ledger.UvjetVremena("created_at")+` FROM record_versions
+		WHERE entity = ? AND entity_id = ? AND archived = 0`, []any{entitet, id}, func(rows *sql.Rows) error {
+		v := ledger.Version{Entity: entitet}
+		var nastala bool
+		err := rows.Scan((*[]byte)(&v.Payload), &nastala)
+		s, _ := oznakaZaProvjeru(v)
+		ima = ima || s.oznaka == id && !(nastala && s.vremena)
+		return err
+	})
+	return ima, err
 }
 
 // naPovrsiniJe: zapis je na površini

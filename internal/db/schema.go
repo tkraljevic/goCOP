@@ -429,6 +429,22 @@ func InitSchema(database *sql.DB) error {
 			dan TEXT NOT NULL,
 			kad DATETIME NOT NULL
 		) WITHOUT ROWID;`,
+		// Zapisi kojima se vrijeme nije dalo pročitati, a popravljeni su ili
+		// maknuti (repository/popravak_vremena.go): računi, dužnosti i ono što
+		// je upisao čovjek. Vidi ih samo globalni administrator na Održavanju
+		// baze dok ne potvrdi da je pregledao. Lokalno: ne ide u knjigu ni u
+		// razmjenu.
+		`CREATE TABLE IF NOT EXISTS popravljena_vremena (
+			tablica TEXT NOT NULL,
+			zapis TEXT NOT NULL,
+			letva TEXT NOT NULL,
+			vrijednost TEXT NOT NULL,
+			tko TEXT NOT NULL,
+			vrijeme TEXT NOT NULL,
+			kad DATETIME NOT NULL,
+			pregledano DATETIME,
+			PRIMARY KEY (tablica, zapis)
+		) WITHOUT ROWID;`,
 		// Prijave grešaka i prijedlozi s ikone kukca; stanje je nova verzija
 		// istog zapisa. Korisnik nije strani ključ: prijava ostaje i kad račun
 		// ode, a na drugo računalo smije stići prije računa.

@@ -1636,6 +1636,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /administracija/baza/vacuum", s.authMiddleware(http.HandlerFunc(dbH.HandleVacuum)))
 	s.mux.Handle("POST /administracija/baza/obnovi", s.authMiddleware(http.HandlerFunc(dbH.HandleReplay)))
 	s.mux.Handle("POST /administracija/baza/ocisti-knjigu", s.authMiddleware(samoNaCvoru(zaKnjigu, http.HandlerFunc(dbH.HandleOcistiKnjigu))))
+	s.mux.Handle("POST /administracija/baza/popravljena-vremena", s.samoAdmin(http.HandlerFunc(dbH.HandlePopravljenoPregledano)))
 	s.mux.Handle("POST /administracija/baza/spomenici", s.authMiddleware(http.HandlerFunc(dbH.HandlePurgeTombstones)))
 	dbH.SetOpcije(s.opcije)
 	dbH.SetPregledPaketa(s.templates["baza_paket.html"])
