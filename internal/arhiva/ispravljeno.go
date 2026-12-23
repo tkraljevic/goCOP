@@ -40,14 +40,14 @@ func JeIspravljeno(izvor string) bool { return strings.HasSuffix(izvor, Nastavak
 // Ispravljeni je izvor pod kojim se ulaže ispravljeni vodostaj izvora.
 func Ispravljeni(izvor string) string { return izvor + NastavakIspravljeno }
 
-// PrepisiRazdoblje zamijeni retke niza u [od, do) zadanim retcima, a retke
-// izvan razdoblja ostavi. Ispravak se mijenja i unatrag, kad stigne ručno
-// očitanje, pa se razdoblje svaki put upisuje cijelo; sat kojem je ispravak
-// u međuvremenu ukinut tako nestane iz niza. Niz koji ostane bez ijednog
-// retka makne se iz stabla. Nepromijenjen niz se ne prepisuje.
-func PrepisiRazdoblje(koren, sliv, letva, izvor, velicina, vrsta string, od, do time.Time, redci []Redak) error {
+// PrepisiSate zamijeni zadanim retcima retke niza u trenucima za koje
+// mijenja javlja istinu, a ostale ostavi. Ispravak se mijenja i unatrag, kad
+// stigne ručno očitanje, pa sat kojem je u međuvremenu ukinut, i zato nije
+// među zadanim retcima, nestane iz niza. Niz koji ostane bez ijednog retka
+// makne se iz stabla. Nepromijenjen niz se ne prepisuje.
+func PrepisiSate(koren, sliv, letva, izvor, velicina, vrsta string, mijenja func(time.Time) bool, redci []Redak) error {
 	return zamijeniRetke(koren, sliv, letva, izvor, velicina, vrsta, func(stare []Redak) []Redak {
-		return prepisani(stare, redci, od, do)
+		return prepisani(stare, redci, mijenja)
 	})
 }
 
@@ -105,17 +105,17 @@ func upisiZamijenjene(koren, sliv, letva, izvor, velicina, vrsta, mapa string, s
 	return err
 }
 
-// prepisani su retci niza nakon prepisa, po vremenu: zatečeni izvan
-// razdoblja [od, do) i novi unutar njega.
-func prepisani(stare, redci []Redak, od, do time.Time) []Redak {
+// prepisani su retci niza nakon prepisa, po vremenu: zatečeni u trenucima
+// koji se ne mijenjaju i novi u onima koji se mijenjaju.
+func prepisani(stare, redci []Redak, mijenja func(time.Time) bool) []Redak {
 	po := map[int64]Redak{}
 	for _, r := range stare {
-		if !uRazdoblju(r, od, do) {
+		if !mijenja(r.Vrijeme) {
 			po[r.Vrijeme.Unix()] = r
 		}
 	}
 	for _, r := range redci {
-		if uRazdoblju(r, od, do) {
+		if mijenja(r.Vrijeme) {
 			po[r.Vrijeme.Unix()] = r
 		}
 	}
@@ -126,8 +126,6 @@ func prepisani(stare, redci []Redak, od, do time.Time) []Redak {
 	sort.Slice(out, func(i, j int) bool { return out[i].Vrijeme.Before(out[j].Vrijeme) })
 	return out
 }
-
-func uRazdoblju(r Redak, od, do time.Time) bool { return !r.Vrijeme.Before(od) && r.Vrijeme.Before(do) }
 
 // istiRedci javlja nosi li niz u stablu točno nove retke, istim redom.
 func istiRedci(stare, nove []Redak) bool {

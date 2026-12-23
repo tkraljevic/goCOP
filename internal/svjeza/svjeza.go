@@ -618,44 +618,64 @@ func zaUlaganje(ocitanja []ocitanje, od time.Time) []ocitanje {
 	return out
 }
 
+// ispravljeniIzvora su ispravljeni vodostaji jednog izvora letve i trenuci
+// svih njegovih očitanja iz baze, i onih bez ispravka.
+type ispravljeniIzvora struct {
+	redci []arhiva.Redak
+	uBazi map[int64]bool
+}
+
 // ispravljeni slaže ispravljene vodostaje od trenutka od po izvoru. Svaki
 // izvor letve ima svoj popis, i prazan, da prepis makne sate kojima je
 // ispravak u međuvremenu ukinut.
-func ispravljeni(ocitanja []ocitanje, od time.Time) map[string][]arhiva.Redak {
-	out := map[string][]arhiva.Redak{}
+func ispravljeni(ocitanja []ocitanje, od time.Time) map[string]ispravljeniIzvora {
+	out := map[string]ispravljeniIzvora{}
 	for _, o := range zaUlaganje(ocitanja, od) {
-		redci := out[o.izvor]
-		if o.ispravljeno != nil && arhiva.MogucaVrijednost("vodostaj", *o.ispravljeno) {
-			redci = append(redci, arhiva.Redak{Vrijeme: o.kad.UTC(), Vrijednost: *o.ispravljeno})
+		i, ima := out[o.izvor]
+		if !ima {
+			i.uBazi = map[int64]bool{}
 		}
-		out[o.izvor] = redci
+		i.uBazi[o.kad.Unix()] = true
+		if o.ispravljeno != nil && arhiva.MogucaVrijednost("vodostaj", *o.ispravljeno) {
+			i.redci = append(i.redci, arhiva.Redak{Vrijeme: o.kad.UTC(), Vrijednost: *o.ispravljeno})
+		}
+		out[o.izvor] = i
 	}
 	return out
 }
 
+// mijenja javlja prepisuje li se ispravljeni vodostaj trenutka t: u zadnjim
+// danima, od novije do kraja, svaki, a prije njih samo onaj kojem je
+// očitanje još u bazi. Stara javna očitanja baza zaboravi kad ih arhiva drži
+// (ZaboraviJavna), pa ispravljeni vodostaj takvog sata stoji još samo u
+// stablu.
+func (i ispravljeniIzvora) mijenja(novije, kraj time.Time) func(time.Time) bool {
+	return func(t time.Time) bool {
+		return i.uBazi[t.Unix()] || (!t.Before(novije) && t.Before(kraj))
+	}
+}
+
 // prepisiIspravljene iznova upiše ispravljene vodostaje letve od trenutka od
 // do kraja, a barem zadnjih prepisIspravka dana, po izvoru
-// (arhiva.PrepisiRazdoblje).
+// (arhiva.PrepisiSate). Koji se sati pritom mijenjaju, kaže mijenja.
 func (u *Ulagac) prepisiIspravljene(sliv, letva string, ocitanja []ocitanje, od, kraj time.Time, iz *Ishod, ostaci *error) error {
-	if zadnji := kraj.AddDate(0, 0, -prepisIspravka); zadnji.Before(od) {
-		od = zadnji
-	}
-	po := ispravljeni(ocitanja, od)
+	novije := kraj.AddDate(0, 0, -prepisIspravka)
+	po := ispravljeni(ocitanja, minVrijeme(od, novije))
 	izvori := make([]string, 0, len(po))
 	for izvor := range po {
 		izvori = append(izvori, izvor)
 	}
 	sort.Strings(izvori)
 	for _, izvor := range izvori {
-		ide, err := u.prepisujeSe(sliv, niz{letva, arhiva.Ispravljeni(izvor), "vodostaj"}, po[izvor], iz)
+		ide, err := u.prepisujeSe(sliv, niz{letva, arhiva.Ispravljeni(izvor), "vodostaj"}, po[izvor].redci, iz)
 		if err != nil {
 			return fmt.Errorf("%s: %w", letva, err)
 		}
 		if !ide {
 			continue
 		}
-		err = arhiva.PrepisiRazdoblje(u.Koren, sliv, letva, arhiva.Ispravljeni(izvor), "vodostaj", "satni",
-			od.UTC(), kraj.UTC(), po[izvor])
+		err = arhiva.PrepisiSate(u.Koren, sliv, letva, arhiva.Ispravljeni(izvor), "vodostaj", "satni",
+			po[izvor].mijenja(novije, kraj), po[izvor].redci)
 		if err = arhiva.SkupiOstatak(err, ostaci); err != nil {
 			return fmt.Errorf("%s: %w", letva, err)
 		}

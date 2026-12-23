@@ -14,6 +14,11 @@ import (
 
 func satU(m time.Month, d int) time.Time { return time.Date(2026, m, d, 10, 0, 0, 0, time.UTC) }
 
+// uRazdoblju je uvjet prepisa za sate od od do do.
+func uRazdoblju(od, do time.Time) func(time.Time) bool {
+	return func(t time.Time) bool { return !t.Before(od) && t.Before(do) }
+}
+
 func ispravljeniUStablu(t *testing.T, koren, izvor string) map[time.Time]float64 {
 	t.Helper()
 	r, err := PostojeciRedci(koren, "dunav", "proba", izvor, "vodostaj", "satni")
@@ -27,10 +32,10 @@ func ispravljeniUStablu(t *testing.T, koren, izvor string) map[time.Time]float64
 	return out
 }
 
-// Prepis mijenja samo razdoblje: redak izvan njega ostaje, redak u njemu
-// dobije novu vrijednost ili nestane, a ono što je zadano izvan razdoblja se
-// ne upisuje. Niz bez ijednog retka nestane iz stabla.
-func TestPrepisiRazdoblje(t *testing.T) {
+// Prepis mijenja samo zadane sate, ovdje razdoblje: redak izvan njega ostaje,
+// redak u njemu dobije novu vrijednost ili nestane, a ono što je zadano izvan
+// razdoblja se ne upisuje. Niz bez ijednog retka nestane iz stabla.
+func TestPrepisiSate(t *testing.T) {
 	koren := t.TempDir()
 	izvor := Ispravljeni("hv-uzivo")
 	if _, err := Upisi(koren, "dunav", "proba", izvor, "vodostaj", "satni", []Redak{
@@ -42,7 +47,7 @@ func TestPrepisiRazdoblje(t *testing.T) {
 	novi := []Redak{{Vrijeme: satU(11, 21), Vrijednost: 215}, {Vrijeme: satU(11, 22), Vrijednost: 220},
 		{Vrijeme: satU(11, 26), Vrijednost: 999}}
 	for range 2 { // drugi put niz je već takav
-		if err := PrepisiRazdoblje(koren, "dunav", "proba", izvor, "vodostaj", "satni", od, do, novi); err != nil {
+		if err := PrepisiSate(koren, "dunav", "proba", izvor, "vodostaj", "satni", uRazdoblju(od, do), novi); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -58,8 +63,8 @@ func TestPrepisiRazdoblje(t *testing.T) {
 	}
 
 	for range 2 { // drugi put niza više nema
-		if err := PrepisiRazdoblje(koren, "dunav", "proba", izvor, "vodostaj", "satni",
-			satU(10, 1), satU(12, 1), nil); err != nil {
+		if err := PrepisiSate(koren, "dunav", "proba", izvor, "vodostaj", "satni",
+			uRazdoblju(satU(10, 1), satU(12, 1)), nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -70,23 +75,23 @@ func TestPrepisiRazdoblje(t *testing.T) {
 
 // Krivi naziv, sliv izvan stabla i nečitljiv niz odbiju prepis; datoteka koja
 // se ne da maknuti javi se.
-func TestPrepisiRazdobljeGreske(t *testing.T) {
+func TestPrepisiSateGreske(t *testing.T) {
 	koren := t.TempDir()
 	izvor := Ispravljeni("hv-uzivo")
 	redak := []Redak{{Vrijeme: satU(11, 20), Vrijednost: 200}}
-	if err := PrepisiRazdoblje(koren, "dunav", "proba", "hv_uzivo", "vodostaj", "satni",
-		satU(11, 1), satU(12, 1), redak); err == nil {
+	if err := PrepisiSate(koren, "dunav", "proba", "hv_uzivo", "vodostaj", "satni",
+		uRazdoblju(satU(11, 1), satU(12, 1)), redak); err == nil {
 		t.Error("izvor s podvlakom je prošao")
 	}
-	if err := PrepisiRazdoblje(koren, "", "proba", izvor, "vodostaj", "satni",
-		satU(11, 1), satU(12, 1), redak); err == nil {
+	if err := PrepisiSate(koren, "", "proba", izvor, "vodostaj", "satni",
+		uRazdoblju(satU(11, 1), satU(12, 1)), redak); err == nil {
 		t.Error("letva bez sliva je prošla")
 	}
 	mapa := filepath.Join(koren, "dunav", "proba")
 	zapisiDatoteku(t, filepath.Join(mapa, "proba_"+izvor+"_vodostaj_satni_2026.csv"),
 		"vrijeme_utc;vodostaj_cm\nnije vrijeme;200\n")
-	if err := PrepisiRazdoblje(koren, "dunav", "proba", izvor, "vodostaj", "satni",
-		satU(11, 1), satU(12, 1), redak); err == nil {
+	if err := PrepisiSate(koren, "dunav", "proba", izvor, "vodostaj", "satni",
+		uRazdoblju(satU(11, 1), satU(12, 1)), redak); err == nil {
 		t.Error("nečitljiv niz je prepisan")
 	}
 
@@ -103,8 +108,8 @@ func TestPrepisiRazdobljeGreske(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if err := PrepisiRazdoblje(koren, "dunav", "proba", izvor, "vodostaj", "satni",
-		satU(11, 1), satU(12, 1), nil); err == nil {
+	if err := PrepisiSate(koren, "dunav", "proba", izvor, "vodostaj", "satni",
+		uRazdoblju(satU(11, 1), satU(12, 1)), nil); err == nil {
 		t.Error("niz koji se nije dao maknuti prošao je bez greške")
 	}
 }
@@ -161,8 +166,8 @@ func TestIspravljeniIzvorUzIzvorni(t *testing.T) {
 		t.Errorf("spoj uz uključen ispravljeni izvor: %v, želim %v", v, ispravljen)
 	}
 
-	if err := PrepisiRazdoblje(koren, "dunav", "proba", izvor, "vodostaj", "satni",
-		satU(11, 1), satU(12, 1), nil); err != nil {
+	if err := PrepisiSate(koren, "dunav", "proba", izvor, "vodostaj", "satni",
+		uRazdoblju(satU(11, 1), satU(12, 1)), nil); err != nil {
 		t.Fatal(err)
 	}
 	iz, err := Izgradi(koren, baza, "proba", io.Discard)
