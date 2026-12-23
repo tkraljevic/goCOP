@@ -502,3 +502,13 @@ func TestObnovaNakonBrisanjaPotvrdenogRacunaBezVerzije(t *testing.T) {
 		}
 	}
 }
+
+// Obrisana verzija lista koja se ne da pročitati, ili lista koji nije bio
+// predan, nema dvojnika: baza se i ne pita
+func TestBrisanjeListaBezDvojnika(t *testing.T) {
+	for _, sadrzaj := range []string{`{`, `{"id":"list-1"}`} {
+		if err := makniDvojnikObrisane(ctxRaz, nil, ledger.Version{EntityID: "list-1", Payload: json.RawMessage(sadrzaj)}); err != nil {
+			t.Errorf("%s: %v", sadrzaj, err)
+		}
+	}
+}

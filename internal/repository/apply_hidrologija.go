@@ -133,10 +133,8 @@ func upsertStation(ctx context.Context, tx *sql.Tx, st models.Station) error {
 // preuzima: novo očitanje stiže bez nje, a izmijenjeno zadrži svoju dok mu se
 // ne promijeni ništa od onoga što ide u arhivu (pazeciNaArhivu, stupciArhive).
 func primijeniOcitanje(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
-	if !KeepReadingVersion(v.Payload) {
-		if ima, err := naPovrsini(ctx, tx, EntityReadings, v.EntityID); err != nil || !ima {
-			return err // izvan razdoblja koje ovaj čvor drži
-		}
+	if drzi, err := drziOcitanje(ctx, tx, v); err != nil || !drzi {
+		return err // izvan razdoblja koje ovaj čvor drži
 	}
 	var rd models.Reading
 	if err := json.Unmarshal(v.Payload, &rd); err != nil {
@@ -174,6 +172,15 @@ func primijeniOcitanje(ctx context.Context, tx *sql.Tx, v ledger.Version) error 
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE readings SET channel = ? WHERE id = ?`, v.Channel, rd.ID.String())
 	return err
+}
+
+// drziOcitanje: očitanje iz verzije v je u razdoblju koje ovaj čvor drži, ili
+// je na površini već
+func drziOcitanje(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
+	if KeepReadingVersion(v.Payload) {
+		return true, nil
+	}
+	return naPovrsini(ctx, tx, EntityReadings, v.EntityID)
 }
 
 // primijeniKisomjer stavlja primljeni kišomjer na površinu

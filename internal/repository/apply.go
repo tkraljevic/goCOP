@@ -250,10 +250,6 @@ func ApplyVersions(ctx context.Context, db *sql.DB, rec *ledger.Recorder, versio
 	// nastanka ne jamči da je oslonac primijenjen prije (općina može biti
 	// upisana poslije svojih naselja), pa se neuspjele pokušavaju iznova dok
 	// god u prolazu prođe barem jedna.
-	type neuspjeh struct {
-		v   ledger.Version
-		err error
-	}
 	var failed []neuspjeh
 	var primijenjeni []string
 	ostaje := ordered
@@ -304,14 +300,26 @@ func ApplyVersions(ctx context.Context, db *sql.DB, rec *ledger.Recorder, versio
 		nedovrseni.kljucevi[f.v.Entity+"|"+f.v.EntityID] = true
 	}
 	nedovrseni.Unlock()
-	if len(failed) > 0 {
-		g := &greskaNedovrsenih{broj: len(failed), prva: failed[0].v, err: failed[0].err}
-		for _, f := range failed {
-			g.zapisi = append(g.zapisi, f.v.Entity+"|"+f.v.EntityID)
-		}
-		return g
+	return greskaZa(failed)
+}
+
+// neuspjeh je verzija koja nije prošla na površinu, i zašto
+type neuspjeh struct {
+	v   ledger.Version
+	err error
+}
+
+// greskaZa javlja koji zapisi nisu prošli (*greskaNedovrsenih); nil kad su
+// prošli svi
+func greskaZa(failed []neuspjeh) error {
+	if len(failed) == 0 {
+		return nil
 	}
-	return nil
+	g := &greskaNedovrsenih{broj: len(failed), prva: failed[0].v, err: failed[0].err}
+	for _, f := range failed {
+		g.zapisi = append(g.zapisi, f.v.Entity+"|"+f.v.EntityID)
+	}
+	return g
 }
 
 // potvrdiPrimjenu primijeni potvrde ključem mreže koje su stigle poslije

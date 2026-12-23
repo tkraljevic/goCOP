@@ -142,10 +142,6 @@ func (z *satiDrugih) nedavno(sada time.Time) []string {
 // ovo računalo ne poznaje ne ide na ploču, jer ime piše druga strana; on je
 // samo u dnevniku.
 func (s *Service) upozorenjaSata(st *Status, now time.Time) []Upozorenje {
-	imena := map[string]string{}
-	for _, p := range st.Peers {
-		imena[p.NodeID] = label(p.Peer)
-	}
 	razlike := s.satiDrugih.izmjerene(now)
 	javi := map[string]Upozorenje{}
 	for _, autor := range s.satiDrugih.nedavno(now) {
@@ -160,7 +156,17 @@ func (s *Service) upozorenjaSata(st *Status, now time.Time) []Upozorenje {
 			javi[racunalo] = Upozorenje{Vrsta: UpozorenjeSatRazlika, Razlika: ispred}
 		}
 	}
-	out := upozorenjeStarogSata(ledger.Sada(), now)
+	return append(upozorenjeStarogSata(ledger.Sada(), now), poznatima(st, javi)...)
+}
+
+// poznatima su upozorenja za računala iz javi koja ovo računalo poznaje,
+// s njihovim nazivima i redom oznaka
+func poznatima(st *Status, javi map[string]Upozorenje) []Upozorenje {
+	imena := map[string]string{}
+	for _, p := range st.Peers {
+		imena[p.NodeID] = label(p.Peer)
+	}
+	var out []Upozorenje
 	for _, racunalo := range slices.Sorted(maps.Keys(javi)) {
 		if ime, ok := imena[racunalo]; ok {
 			u := javi[racunalo]
