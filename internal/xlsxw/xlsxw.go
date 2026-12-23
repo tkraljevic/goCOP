@@ -195,6 +195,12 @@ func (l *List) Visina(r int, tocaka float64) {
 	l.visine[r] = tocaka
 }
 
+// VisinaRetka je zadana visina retka r u točkama; false kad nije zadana.
+func (l *List) VisinaRetka(r int) (float64, bool) {
+	h, ok := l.visine[r]
+	return h, ok
+}
+
 // Radna knjiga
 type Knjiga struct {
 	Listovi []*List
