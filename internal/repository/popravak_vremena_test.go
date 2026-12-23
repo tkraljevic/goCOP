@@ -62,7 +62,7 @@ func TestTabliceVremenaPotpune(t *testing.T) {
 		if !slices.Equal(pravila, stupci) {
 			t.Errorf("%s: pravilo ima stupce %v, a tablica %v", p.tablica, pravila, stupci)
 		}
-		if (p.trenutak != "" && !p.slaze) != (p.trag != nil) && p.istek == "" && !p.nikadPrazno {
+		if (p.trenutak != "") != (p.trag != nil) && p.istek == "" && !p.nikadPrazno {
 			t.Errorf("%s: tablica čiji se redak miče mora reći što se o njemu bilježi", p.tablica)
 		}
 	}
@@ -221,6 +221,19 @@ func TestPopravakVremenaBezIspravneVerzije(t *testing.T) {
 			pokvariVremena(t, c, p, id, godina10000, p.sviStupci()...)
 			pokreni(t, c)
 			poslije := tekstRetka(t, c, s.tablica, s.kljuc, id)
+			if nosiPrava(s.entitet) {
+				// o računu i dužnosti odlučuje i verzija kojoj je nečitljivo
+				// samo vrijeme nastanka, pa je sve kako u njoj piše
+				if poslije["last_login_at"] == "" && p.nikadPrazno {
+					t.Error("zadnja prijava je prazna")
+				}
+				delete(prije, "last_login_at")
+				delete(poslije, "last_login_at")
+				if !maps.Equal(prije, poslije) {
+					t.Errorf("prije kvara:\n%v\nnakon popravka:\n%v", prije, poslije)
+				}
+				return
+			}
 			if p.trenutak != "" {
 				if poslije != nil {
 					t.Errorf("redak bez trenutka je ostao: %v", poslije)
@@ -460,10 +473,15 @@ func TestPopravakVremenaOznakaIzBuducnosti(t *testing.T) {
 	}
 }
 
-// Popravak ide jednom. Greška u jednoj tablici ne zaustavlja ostale, ali se
-// popravak tada ponovi.
+// Očitanja se pregledaju jednom, a male tablice pri svakom pokretanju. Greška
+// u jednoj tablici ne zaustavlja ostale, ali se tada sve ponovi.
 func TestPopravakVremenaIdeJednom(t *testing.T) {
 	c := noviCvor(t, "ured")
+	ocitanje := func(id string) {
+		_, err := c.db.Exec(`INSERT INTO readings (id, station_id, measured_at, source, created_at, updated_at) VALUES (?, 'proba-letva', ?, 'AUTOMATSKI', ?, ?)`,
+			id, godina10000, vrijemePunila, vrijemePunila)
+		nuzno(t, err)
+	}
 	stanica := func() bool {
 		return brojRedaka(t, c.db, `SELECT count(*) FROM stations WHERE NOT (`+ledger.UvjetVremena("created_at")+`)`) == 0
 	}
@@ -483,8 +501,12 @@ func TestPopravakVremenaIdeJednom(t *testing.T) {
 		t.Errorf("popravak nakon greške nije ponovljen: %q (%v)", p, err)
 	}
 	pokvari()
-	if p, err := PopraviNecitljivaVremena(ctxRaz, c.db); err != nil || p.String() != "" || stanica() {
-		t.Errorf("popravak je išao drugi put: %q (%v)", p, err)
+	ocitanje("kasnije")
+	if p, err := PopraviNecitljivaVremena(ctxRaz, c.db); err != nil || p.String() != "stations 1" || !stanica() {
+		t.Errorf("mala tablica mora se pregledati pri svakom pokretanju, a očitanja jednom: %q (%v)", p, err)
+	}
+	if p, err := PopraviNecitljivaVremena(ctxRaz, c.db); err != nil || p.String() != "" {
+		t.Errorf("popravak bez posla: %q (%v)", p, err)
 	}
 	prekinut, prekini := context.WithCancel(ctxRaz)
 	prekini()
@@ -563,27 +585,40 @@ func TestPopravakVremenaNeMiceRacunAdministratora(t *testing.T) {
 	}
 }
 
-// Na površini ostaje samo zapis čija se verzija ne da pročitati: spomenik,
-// verzija s tuđom oznakom i ispravna verzija ne zadržavaju ga
+// Na površini bez potvrđenih prava ostaje samo zapis čije se verzije ne daju
+// pročitati: spomenik, verzija s tuđom oznakom i ispravna ne zadržavaju ga
 func TestNecitljivaVerzijaZadrzavaSamoSvojZapis(t *testing.T) {
 	c := noviCvor(t, "ured")
-	id := uuid.NewString()
-	verzija := func(oznaka string) ledger.Version {
-		return verzijaZa(t, EntityUsers, id, noviVid(t), map[string]string{"id": oznaka})
-	}
 	for _, s := range []struct {
-		opis string
-		v    ledger.Version
-		ima  bool
+		opis    string
+		verzije func(ziva, tudja ledger.Version) []ledger.Version
+		ima     bool
 	}{
-		{"ispravna", verzija(id), false},
-		{"tuđa oznaka", sNemogucimNastankom(t, verzija(uuid.NewString())), false},
-		{"spomenik", sNemogucimNastankom(t, spomenikOd(verzija(id))), false},
-		{"nemoguć nastanak", sNemogucimNastankom(t, verzija(id)), true},
+		{"bez verzija", func(_, _ ledger.Version) []ledger.Version { return nil }, false},
+		{"ispravna", func(ziva, _ ledger.Version) []ledger.Version { return []ledger.Version{ziva} }, false},
+		{"tuđa oznaka", func(_, tudja ledger.Version) []ledger.Version {
+			return []ledger.Version{sNemogucimNastankom(t, tudja)}
+		}, false},
+		{"spomenik", func(ziva, _ ledger.Version) []ledger.Version {
+			return []ledger.Version{sNemogucimNastankom(t, spomenikOd(ziva))}
+		}, false},
+		{"nemoguć nastanak", func(ziva, _ ledger.Version) []ledger.Version {
+			return []ledger.Version{sNemogucimNastankom(t, ziva)}
+		}, true},
+		{"nemoguć nastanak uz ispravnu", func(ziva, _ ledger.Version) []ledger.Version {
+			los := sNemogucimNastankom(t, ziva)
+			los.VersionID = noviVid(t)
+			return []ledger.Version{ziva, los}
+		}, false},
 	} {
-		izravnoUKnjigu(t, c.db, s.v)
+		id := uuid.NewString()
+		ziva := verzijaZa(t, EntityUsers, id, noviVid(t), map[string]string{"id": id})
+		tudja := verzijaZa(t, EntityUsers, id, noviVid(t), map[string]string{"id": uuid.NewString()})
+		for _, v := range s.verzije(ziva, tudja) {
+			izravnoUKnjigu(t, c.db, v)
+		}
 		nuzno(t, uTransakciji(t, c, func(tx *sql.Tx) error {
-			ima, err := imaNecitljivuVerziju(ctxRaz, tx, EntityUsers, id)
+			ima, err := samoNecitljiveTx(ctxRaz, tx, EntityUsers, id)
 			if ima != s.ima {
 				t.Errorf("%s: %v", s.opis, ima)
 			}
@@ -634,7 +669,8 @@ func TestNecitljivZapisMiceSamoOdlukaIzKnjige(t *testing.T) {
 	_, err := PopraviNecitljivaVremena(ctxRaz, c.db)
 	nuzno(t, err)
 	bezIspravneVerzije(t, c, EntityUsers, racun)
-	izravnoUKnjigu(t, c.db, sNemogucimNastankom(t, verzijaZa(t, EntityUsers, racun, noviVid(t), map[string]string{"id": racun})))
+	verzija := verzijaZa(t, EntityUsers, racun, noviVid(t), map[string]string{"id": racun})
+	izravnoUKnjigu(t, c.db, sNemogucimNastankom(t, verzija))
 	for _, s := range []struct {
 		opis   string
 		stanje stanjePrava
@@ -642,8 +678,12 @@ func TestNecitljivZapisMiceSamoOdlukaIzKnjige(t *testing.T) {
 	}{
 		{"samo nečitljive verzije", stanjePrava{}, false},
 		{"potpisano brisanje", stanjePrava{prava: pravaObrisanog}, true},
-		{"ima ispravnu verziju", stanjePrava{verzije: []ishodVerzije{{}}}, true},
+		{"ima ispravnu verziju", stanjePrava{}, true},
 	} {
+		if s.opis == "ima ispravnu verziju" {
+			verzija.VersionID = noviVid(t)
+			izravnoUKnjigu(t, c.db, verzija)
+		}
 		nuzno(t, uTransakciji(t, c, func(tx *sql.Tx) error {
 			makni, err := trebaMaknuti(ctxRaz, tx, ogradePrava[EntityUsers], EntityUsers, racun, s.stanje)
 			if makni != s.makni {

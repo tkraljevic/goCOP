@@ -183,7 +183,7 @@ func istaOznaka(v ledger.Version) bool {
 // IstaOznaka javlja ide li verzija iz knjige po oznaci na površinu, istim
 // pravilom kao primjena primljenih verzija. Verzija koja ne ide ne mijenja
 // podatke, pa je ne pokazuje ni zid događaja.
-func IstaOznaka(v ledger.Version) bool { return istaOznaka(v) }
+func IstaOznaka(v ledger.Version) bool { return ideNaPovrsinu(v) }
 
 // oznakaZaProvjeru je oznaka s kojom se uspoređuje oznaka zapisa: za živu
 // verziju oznaka iz sadržaja, za spomenik brojčanog zapisa broj u obliku u
@@ -276,14 +276,14 @@ func zadnjaSIstomOznakom(ctx context.Context, rec *ledger.Recorder, v ledger.Ver
 	return v, false, nil
 }
 
-// verzijeKandidataUpit čita sve verzije zapisa entiteta kojima bar jedna
+// verzijeKandidataUpit čita sve verzije zapisa entiteta (uvjetPovrsine) kojima bar jedna
 // živa verzija zadovoljava uvjet (nad verzijom w), po zapisu i od najnovije,
 // za zadnjeZiveSIstomOznakom. Argumenti su entitet dvaput, pa argumenti
 // uvjeta.
-func verzijeKandidataUpit(uvjet string) string {
+func verzijeKandidataUpit(entitet, uvjet string) string {
 	return `SELECT v.version_id, v.entity_id, v.node_id, v.payload, v.channel, v.schema_version, v.archived
 	FROM record_versions v
-	WHERE v.entity = ? AND ` + ledger.UvjetVremena("v.created_at") + ` AND v.entity_id IN (SELECT w.entity_id FROM record_versions w
+	WHERE v.entity = ? AND ` + uvjetPovrsine(entitet, "v.") + ` AND v.entity_id IN (SELECT w.entity_id FROM record_versions w
 		WHERE w.entity = ? AND w.archived = 0 AND ` + uvjet + `)`
 }
 
@@ -306,7 +306,7 @@ func zadnjeZiveSIstomOznakom(rows *sql.Rows, entitet string) ([]ledger.Version, 
 			return nil, err
 		}
 		v.Payload = json.RawMessage(sadrzaj)
-		if v.EntityID == odluceno || !istaOznaka(v) {
+		if v.EntityID == odluceno || !ideNaPovrsinu(v) {
 			continue
 		}
 		odluceno = v.EntityID
@@ -322,7 +322,7 @@ func zadnjeZiveSIstomOznakom(rows *sql.Rows, entitet string) ([]ledger.Version, 
 func sIstomOznakom(povijest []ledger.Version) []ledger.Version {
 	out := make([]ledger.Version, 0, len(povijest))
 	for _, x := range povijest {
-		if istaOznaka(x) {
+		if ideNaPovrsinu(x) {
 			out = append(out, x)
 		}
 	}

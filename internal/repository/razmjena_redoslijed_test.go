@@ -744,6 +744,7 @@ func naciniDostave() []nacinDostave {
 var lokalneTablice = map[string]string{
 	"record_versions": "knjiga verzija, ne površina",
 	"akti_brojac":     "najveći broj akta koji je dao ovaj čvor",
+	"istek_popravkom": "dužnosti kojima je istek upisao popravak na ovom računalu",
 	"prava_vlastite":  "verzije računa i dužnosti koje je napisao ovaj čvor",
 
 	"popravljena_vremena": "što je popravak nečitljivih vremena napravio na ovom čvoru",

@@ -3,6 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"log"
 	"path/filepath"
 	"strings"
@@ -152,5 +155,42 @@ func TestPopravakVremenaPriPokretanju(t *testing.T) {
 	popraviVremena(context.Background(), baza)
 	if !strings.Contains(zapis.String(), "nije dovršen, pokušat će se iznova") {
 		t.Errorf("greška nije u dnevniku:\n%s", zapis.String())
+	}
+}
+
+// Pokretanje (run) popravi nečitljiva vremena prije svega što čita zapise, pa
+// obnovi površinu, a prava potpisuje tek nad obnovljenom
+func TestPokretanjePopravljaVremenaPrijeObnove(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mjesto := map[string]token.Pos{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		fn, jest := n.(*ast.FuncDecl)
+		if jest && fn.Name.Name != "run" {
+			return false
+		}
+		if c, ok := n.(*ast.CallExpr); ok {
+			ime := ""
+			switch x := c.Fun.(type) {
+			case *ast.Ident:
+				ime = x.Name
+			case *ast.SelectorExpr:
+				ime = x.Sel.Name
+			}
+			if mjesto[ime] == token.NoPos {
+				mjesto[ime] = c.Pos()
+			}
+		}
+		return true
+	})
+	red := []string{"popraviVremena", "RunFixups", "obnovaPriPokretanju", "upisiPunjenjeUKnjigu", "potpisiStanjePrava"}
+	for i, ime := range red {
+		if mjesto[ime] == token.NoPos {
+			t.Errorf("run ne zove %s", ime)
+		} else if i > 0 && mjesto[ime] < mjesto[red[i-1]] {
+			t.Errorf("run zove %s prije %s", ime, red[i-1])
+		}
 	}
 }

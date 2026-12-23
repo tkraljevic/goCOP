@@ -13,6 +13,7 @@ import (
 	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/repository"
 )
 
 func noviOpisivac() *opisivac {
@@ -164,5 +165,26 @@ func TestRedakBezPrethodne(t *testing.T) {
 	}
 	if c.prethodna(obrisana, &z) || c.prethodna("nema-takve", &z) {
 		t.Error("obrisana ili nepostojeća prethodna verzija je pročitana")
+	}
+}
+
+// Zaduženje kojem se rok ne da pročitati ipak vrijedi kao promjena, pa ga zid
+// pokazuje, bez izmišljenog datuma. Zapis druge vrste s takvim vremenom ne
+// mijenja podatke i na zid ne ide.
+func TestZidZaduzenjeSNecitljivimRokom(t *testing.T) {
+	c := noviOpisivac()
+	id := uuid.New()
+	nemoguce := "9999-12-31T23:30:00-05:00"
+	v := verzijaZapisa(t, "duties", map[string]any{"id": id, "user_id": uuid.New(), "role": models.RoleWaterGuard, "is_active": true, "is_temporary": true,
+		"expires_at": nemoguce, "rok": nemoguce}, false)
+	v.Entity, v.EntityID = "duties", id.String()
+	d, ima := c.opisiPromjenu(v)
+	if !ima || d.Naslov != "Dodijeljeno zaduženje" || !strings.HasSuffix(d.Tekst, " · privremeno") {
+		t.Errorf("zaduženje: %v %+v", ima, d)
+	}
+	v = verzijaZapisa(t, "defense_episodes", map[string]any{"id": id, "started_at": nemoguce}, false)
+	v.Entity, v.EntityID = "defense_episodes", id.String()
+	if repository.IstaOznaka(v) {
+		t.Error("epizoda s nemogućim vremenom mijenja podatke")
 	}
 }

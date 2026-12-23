@@ -28,6 +28,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -56,8 +57,10 @@ func (i ishodVerzije) zaPopis() bool {
 type stanjePrava struct {
 	prava   string          // prava koja vrijede; prazno kad zapisa nema
 	tocka   string          // oznaka verzije zadnje potvrde ili vlastite verzije
+	izvor   string          // oznaka zadnje verzije s kojom ta prava vrijede
 	zadnja  *ledger.Version // zadnja živa verzija koja se da pročitati
 	verzije []ishodVerzije
+	odluke  odlukeZapisa
 }
 
 // naPovrsini je verzija koja stoji na površini; false kad zapisa ne treba
@@ -73,7 +76,7 @@ func (s stanjePrava) naPovrsini(o ogradaPrava) (ledger.Version, bool, error) {
 // postavi su nova prava od potvrde ili vlastite verzije; promjene prije
 // koje su čekale su zamijenjene
 func (s *stanjePrava) postavi(versionID, prava string) {
-	s.prava, s.tocka = prava, versionID
+	s.prava, s.tocka, s.izvor = prava, versionID, versionID
 	for i := range s.verzije {
 		if s.verzije[i].stanje == PravaCeka {
 			s.verzije[i].stanje = PravaZamijenjeno
@@ -89,6 +92,14 @@ func (s stanjePrava) ishod(versionID string) (ishodVerzije, bool) {
 		}
 	}
 	return ishodVerzije{}, false
+}
+
+// odluceno: o verziji versionID postoji potpisana odluka
+func (s stanjePrava) odluceno(versionID string) bool {
+	if i, ima := s.ishod(versionID); ima {
+		return i.odluka != nil
+	}
+	return s.odluke.odbijena(versionID)
 }
 
 // izracun je izračun stanja jednog zapisa
@@ -110,7 +121,7 @@ func izracunajStanje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id
 	}
 	z := izracun{o: o, id: id, odluke: odluke, vlastite: vlastite}
 	z.pripremi(verzije)
-	var s stanjePrava
+	s := stanjePrava{odluke: odluke}
 	for _, d := range z.dogadjaji(verzije) {
 		if d.v == nil {
 			s.postavi(d.potvrda.VersionID, d.potvrda.Prava)
@@ -231,6 +242,7 @@ func (s *stanjePrava) zadnjaZiva(v ledger.Version, citljivo bool) {
 // verziju računa jednom na dan).
 func (z *izracun) odluciVerziju(ctx context.Context, tx *sql.Tx, s *stanjePrava, v ledger.Version, prava string, citljivo, tocna bool) (ishodVerzije, error) {
 	if !tocna && citljivo && prava == s.prava && !z.vlastite[v.VersionID] {
+		s.izvor = v.VersionID
 		return ishodVerzije{v: v}, nil
 	}
 	p, err := z.o.promjenaOd(ctx, tx, z.id, s.prava, v)
@@ -256,7 +268,7 @@ func (z *izracun) razvrstaj(s *stanjePrava, v ledger.Version, prava string, citl
 	case len(p.promjene) > 0:
 		i.stanje = PravaCeka
 	case citljivo:
-		s.prava = prava
+		s.prava, s.izvor = prava, v.VersionID
 	}
 	return i
 }
@@ -317,17 +329,25 @@ func opisOdluke(ctx context.Context, tx *sql.Tx, p razmjena.PotvrdaPrava) string
 
 // ---- verzije iz knjige u transakciji ----
 
-// verzijeZapisaTx su verzije zapisa redom oznaka, samo one koje po oznaci
-// idu na površinu (istaOznaka)
-func verzijeZapisaTx(ctx context.Context, tx *sql.Tx, entitet, id string) ([]ledger.Version, error) {
+// verzijeZapisaTx su verzije zapisa redom oznaka, samo one koje odlučuju o
+// površini (uvjetPovrsine, ideNaPovrsinu). Sadržaj je onakav kakav je u
+// knjizi, a vrijeme nastanka koje se ne da pročitati je iz oznake.
+func verzijeZapisaTx(ctx context.Context, tx citacRedaka, entitet, id string) ([]ledger.Version, error) {
 	var out []ledger.Version
 	err := citajRedove(ctx, tx, `SELECT version_id, node_id, supersedes, archived, payload, created_at, schema_version, channel
-		FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id`, []any{entitet, id}, func(rows *sql.Rows) error {
+		FROM record_versions WHERE entity = ? AND entity_id = ? AND `+uvjetPovrsine(entitet, "")+` ORDER BY version_id`, []any{entitet, id}, func(rows *sql.Rows) error {
 		v := ledger.Version{Entity: entitet, EntityID: id}
 		var sadrzaj string
-		err := rows.Scan(&v.VersionID, &v.NodeID, &v.Supersedes, &v.Archived, &sadrzaj, &v.CreatedAt, &v.SchemaVersion, &v.Channel)
+		nastala := ledger.VrijemeIzBaze{T: &v.CreatedAt}
+		err := rows.Scan(&v.VersionID, &v.NodeID, &v.Supersedes, &v.Archived, &sadrzaj, &nastala, &v.SchemaVersion, &v.Channel)
 		v.Payload = json.RawMessage(sadrzaj)
-		if err == nil && istaOznaka(v) {
+		switch {
+		case nastala.IzvanGodina():
+			v.CreatedAt = vrijemeIzOznake(v.VersionID)
+		case nastala.Necitljivo != "":
+			err = fmt.Errorf("verzija %s ima vrijeme nastanka %q", v.VersionID, nastala.Necitljivo)
+		}
+		if err == nil && ideNaPovrsinu(v) {
 			out = append(out, v)
 		}
 		return err
@@ -355,7 +375,7 @@ func citajRedove(ctx context.Context, q citacRedaka, upit string, args []any, re
 }
 
 // zadnjaIspravnaTx je zadnja verzija zapisa koja po oznaci ide na površinu
-func zadnjaIspravnaTx(ctx context.Context, tx *sql.Tx, entitet, id string) (ledger.Version, error) {
+func zadnjaIspravnaTx(ctx context.Context, tx citacRedaka, entitet, id string) (ledger.Version, error) {
 	verzije, err := verzijeZapisaTx(ctx, tx, entitet, id)
 	if err == nil && len(verzije) == 0 {
 		err = ledger.ErrNoVersion

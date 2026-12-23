@@ -445,6 +445,14 @@ func InitSchema(database *sql.DB) error {
 			pregledano DATETIME,
 			PRIMARY KEY (tablica, zapis)
 		) WITHOUT ROWID;`,
+		// Dužnosti kojima je popravak upisao istek jer se onaj iz verzije
+		// (verzija) nije dao pročitati: ostaju istekle dok ne stigne novija
+		// verzija ili potpisana odluka (repository/apply_necitljivo_vrijeme.go).
+		// Lokalno: ne ide u knjigu ni u razmjenu.
+		`CREATE TABLE IF NOT EXISTS istek_popravkom (
+			duznost TEXT PRIMARY KEY,
+			verzija TEXT NOT NULL
+		) WITHOUT ROWID;`,
 		// Prijave grešaka i prijedlozi s ikone kukca; stanje je nova verzija
 		// istog zapisa. Korisnik nije strani ključ: prijava ostaje i kad račun
 		// ode, a na drugo računalo smije stići prije računa.

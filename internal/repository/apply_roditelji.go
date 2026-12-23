@@ -294,7 +294,7 @@ const ziveDjeceUvjet = `CASE WHEN json_valid(w.payload) THEN CAST(json_extract(w
 // površini ih nema, svako s verzijom koja po knjizi stoji na površini
 // (zadnjeZiveSIstomOznakom), kad ona u polju veze nosi id
 func ziveDjeceIzKnjige(ctx context.Context, tx *sql.Tx, r vezaNaRoditelja, id string) ([]ledger.Version, error) {
-	rows, err := tx.QueryContext(ctx, verzijeKandidataUpit(ziveDjeceUvjet)+` AND NOT EXISTS (SELECT 1 FROM `+r.dijete+` p
+	rows, err := tx.QueryContext(ctx, verzijeKandidataUpit(r.dijete, ziveDjeceUvjet)+` AND NOT EXISTS (SELECT 1 FROM `+r.dijete+` p
 		WHERE p.`+kljucZapisa(r.dijete)+` = v.entity_id)`+redoslijedKandidata, r.dijete, r.dijete, "$."+r.stupac, id)
 	if err != nil {
 		return nil, err

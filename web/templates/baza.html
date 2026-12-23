@@ -28,17 +28,20 @@
 {{with .Popravljeno}}
 <section class="adm-kartica" id="popravljena-vremena" aria-labelledby="baz-popravljeno">
   <h2 id="baz-popravljeno">Zapisi s neispravnim vremenom <span class="rac-doseg" title="Vrijedi samo na ovom računalu i ne ide razmjenom.">R</span></h2>
-  <p class="form-help">U bazi su bili zapisi s vremenom koje se ne da pročitati, npr. s godinom 10000. Program ih je pri pokretanju popravio, a zapise mjerenja bez ispravnog vremena maknuo. Pogledaj što treba ponovno upisati.</p>
+  <p class="form-help">U bazi su bili zapisi s vremenom koje se ne da pročitati, npr. s godinom 10000. Program ih je pri pokretanju popravio, a mjerenja i dnevne listove bez ispravnog vremena maknuo. Pogledaj što treba ponovno upisati.</p>
   <div class="table-responsive"><table class="data-table">
     <thead><tr><th>Zapis</th><th>Osoba</th><th>Vrijeme kako je pisalo</th><th>Što sada</th></tr></thead>
     <tbody>
     {{range .}}<tr>
-      <td>{{if .Racun}}Račun{{else if .Duznost}}Dužnost: {{.Vrijednost}}{{else}}{{.Letva}}: {{.Vrijednost}}{{end}}</td>
+      <td>{{if .Racun}}Račun{{else if .Duznost}}Dužnost: {{.Vrijednost}}{{else}}{{with .Letva}}{{.}}: {{end}}{{.Vrijednost}}{{end}}</td>
       <td>{{if .RacunID}}<a href="/users/{{.RacunID}}">{{.Tko}}</a>{{else if or .Racun .Duznost}}račun više ne postoji{{else}}{{or .Tko "nije zapisano"}}{{end}}</td>
       <td>{{or .Vrijeme "—"}}</td>
-      <td>{{if eq .Stanje "ceka"}}Promjena čeka potvrdu na stranici <a href="/sinkronizacija#prava-ceka">Sinkronizacija</a>.
-        {{- else if .Racun}}{{if eq .Stanje "nema"}}Račun je u međuvremenu obrisan.{{else}}Popravljeno je samo vrijeme. Prava i lozinka su isti.{{end}}
+      <td>{{if and .Duznost .Vrijeme (eq .Stanje "ceka")}}Rok se nije dao pročitati, pa dužnost čeka odluku. Potvrdi prestanak na stranici <a href="/sinkronizacija#prava-ceka">Sinkronizacija</a> ili <a href="/users/duties/{{.Zapis}}/edit">upiši novi rok</a>. To može globalni administrator.
+        {{- else if eq .Stanje "ceka"}}Promjena čeka potvrdu na stranici <a href="/sinkronizacija#prava-ceka">Sinkronizacija</a>.
+        {{- else if .Racun}}{{if eq .Stanje "nema"}}Račun je u međuvremenu obrisan.{{else if .PravaIsta}}Popravljeno je samo vrijeme. Prava i lozinka su isti.{{else}}Vrijeme je popravljeno. Otvori račun i provjeri je li aktivan i kakva prava ima.{{end}}
         {{- else if .Duznost}}{{if eq .Stanje "isteklo"}}Dužnost ne vrijedi jer joj je rok istekao ili se nije dao pročitati. Ako i dalje treba, <a href="/users/duties/{{.Zapis}}/edit">upiši novi rok</a>. To može globalni administrator.{{else if eq .Stanje "nema"}}Dužnost je u međuvremenu ukinuta.{{else}}Dužnost vrijedi.{{end}}
+        {{- else if .List}}{{if eq .Stanje "nema"}}Dnevni list je maknut. Vodočuvar ga treba ponovno upisati.{{else}}Dnevni list je ponovno upisan.{{end}}
+        {{- else if eq .Stanje "bezkraja"}}Kvar je i dalje označen, bez kraja. Ako uređaj opet radi, označi to na stranici letve.
         {{- else if eq .Stanje "nema"}}Zapis je maknut. Ako znaš pravo vrijeme, upiši ga ponovno.
         {{- else}}Vraćen je raniji upis s ispravnim vremenom. Provjeri je li to prava vrijednost.{{end}}</td>
     </tr>{{end}}

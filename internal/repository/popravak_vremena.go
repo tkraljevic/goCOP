@@ -4,17 +4,21 @@ package repository
 // vremena nije provjeravao mogao je primiti zapis s godinom prije 1. ili
 // nakon 9999. (ledger.IspravnoVrijeme). Takav se redak ne da pročitati, a
 // zbog računa ili dužnosti s takvim vremenom stane cijela primjena
-// primljenog. Popravak ide jednom, pri pokretanju, prije obnove iz knjige:
+// primljenog. Popravak ide pri pokretanju, prije obnove iz knjige (očitanja
+// jednom, ostale tablice svaki put):
 //
 //   - mijenja se samo nečitljivo vrijeme, u istom retku i bez nove verzije
 //     (tablicaVremena.stupci): dobiva ga iz zadnje ispravne verzije zapisa, a
 //     bez nje iz oznake zadnje verzije ili trenutka popravka;
 //   - istek dužnosti (istek) ne vraća se odavde iz knjige, jer nosi prava:
-//     dužnost se pokaže kao istekla, a ispravna verzija iz knjige ide svojim
-//     putem i čeka potvrdu gdje je treba (apply_ograda_prava.go);
+//     dužnost je odmah istekla, bez čekanja potvrde. Kad je istek nečitljiv i
+//     u zadnjoj verziji, to pamti istek_popravkom, pa je ni obnova ni
+//     kasnija primjena ne vrate (uzIstekPopravkom); inače ispravna verzija
+//     iz knjige ide svojim putem i čeka potvrdu gdje je treba;
 //   - očitanje, ispravak, bilješka i oznaka kvara bez trenutka na koji se
 //     odnose nemaju smisla (trenutak): redak se miče, a obnova pri
-//     pokretanju ga složi iz zadnje ispravne verzije, ako je ima;
+//     pokretanju ga složi iz zadnje ispravne verzije, ako je ima. Kvar kojem
+//     je nečitljiv samo kraj ostaje, bez kraja;
 //   - dnevni list slaže se iznova iz povijesti (slaze).
 //
 // Računi, dužnosti i ono što je čovjek upisao ostaju zapisani u
@@ -26,13 +30,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
 	"gocop/internal/ledger"
+	"gocop/internal/models"
 )
 
 // tablicaVremena su stupci s vremenom jedne tablice površine i što se radi
@@ -46,6 +50,7 @@ type tablicaVremena struct {
 	mjesni   string // oni od stupaca koji se čuvaju u mjesnom vremenu (vrijemeZaBazu)
 	istek    string // istek prava: dobiva vrijeme koje je prošlo
 	trenutak string // trenutak na koji se zapis odnosi: bez njega se redak miče
+	kraj     string // kraj zapisa: isprazni se, a redak ostaje
 	slaze    bool   // redak se slaže iz povijesti (primijeniListIzPovijesti)
 
 	nikadPrazno bool  // vrijeme kojeg nema ni u ispravnoj verziji nije prazno
@@ -54,6 +59,35 @@ type tablicaVremena struct {
 
 // trag su izrazi nad retkom prije popravka; uvjet kaže koji se redci bilježe
 type trag struct{ uvjet, letva, vrijednost, tko string }
+
+// nazivSQL je izraz koji oznaku iz stupca pretvara u naziv za prikaz; NULL
+// kad oznaka nema naziva
+func nazivSQL(stupac string, oznake []string, naziv func(string) string) string {
+	izraz := "CASE " + stupac
+	for _, o := range oznake {
+		izraz += " WHEN '" + o + "' THEN '" + naziv(o) + "'"
+	}
+	return izraz + " END"
+}
+
+// vrijednostOcitanja je izraz za sve što je u očitanju upisano, riječima
+var vrijednostOcitanja = strings.Join([]string{
+	`COALESCE('vodostaj ' || level_cm || ' cm; ', '')`,
+	`COALESCE('nizvodno ' || level2_cm || ' cm; ', '')`,
+	`COALESCE('temperatura ' || replace(temp_c, '.', ',') || ' °C; ', '')`,
+	`COALESCE('protok ' || replace(flow_m3s, '.', ',') || ' m³/s; ', '')`,
+	`COALESCE('kiša ' || replace(rain_mm, '.', ',') || ' mm; ', '')`,
+	`COALESCE(` + nazivSQL("led", append([]string{models.LedNeodredjen}, models.LedenePojave...), models.NazivLeda) + ` || COALESCE(' ' || led_posto || ' %', '') || '; ', '')`,
+	`COALESCE('stanje: ' || ` + nazivSQL("structure_state", models.StructureStates, models.StructureStateLabel) + ` || '; ', '')`,
+	`COALESCE('zapornica ' || ` + nazivSQL("gate", append([]string{models.GatePartial}, models.Gates...), models.GateLabel) + ` || COALESCE(' ' || gate_pct || ' %', '') || '; ', '')`,
+	`COALESCE('agregat 1: ' || ag_hours_1 || ' h; ', '')`,
+	`COALESCE('agregat 2: ' || ag_hours_2 || ' h; ', '')`,
+	`COALESCE('agregat 3: ' || ag_hours_3 || ' h; ', '')`,
+	`note`}, " || ")
+
+// danListaSQL je dan dnevnog lista za prikaz; prazno kad se ne da pročitati
+var danListaSQL = `CASE WHEN ` + ledger.UvjetVremena("datum") + ` THEN ' za ' || ltrim(substr(datum, 9, 2), '0') || '. ' ||
+	ltrim(substr(datum, 6, 2), '0') || '. ' || substr(datum, 1, 4) || '.' ELSE '' END`
 
 // tabliceVremena su sve tablice koje putuju razmjenom i imaju vrijeme.
 // Tablica s vremenom koje ovdje nema mora biti među obrazloženim iznimkama
@@ -67,12 +101,10 @@ var tabliceVremena = []tablicaVremena{
 
 	// zapis o jednom trenutku
 	{tablica: EntityReadings, trenutak: "measured_at", stupci: "created_at updated_at", trag: &trag{
-		uvjet: "source = 'RUČNO' OR user_id <> ''",
-		letva: "CASE WHEN structure_id <> '' THEN structure_id ELSE station_id END",
-		vrijednost: `COALESCE('vodostaj ' || level_cm || ' cm; ', '') || COALESCE('nizvodno ' || level2_cm || ' cm; ', '')
-			|| COALESCE('temperatura ' || replace(temp_c, '.', ',') || ' °C; ', '') || COALESCE('protok ' || replace(flow_m3s, '.', ',') || ' m³/s; ', '')
-			|| COALESCE('kiša ' || replace(rain_mm, '.', ',') || ' mm; ', '') || note`,
-		tko: "CASE WHEN user_id <> '' THEN user_id ELSE observer END"}},
+		uvjet:      "source = 'RUČNO' OR user_id <> '' OR " + tragCovjekaSQL,
+		letva:      "CASE WHEN structure_id <> '' THEN structure_id ELSE station_id END",
+		vrijednost: vrijednostOcitanja,
+		tko:        "CASE WHEN user_id <> '' THEN user_id ELSE observer END"}},
 	{tablica: EntityOdbacena, trenutak: "kad", stupci: "zabiljezeno", trag: &trag{
 		uvjet: "ispravak <> ''", letva: "replace(replace(letva, 'station:', ''), 'structure:', '')",
 		vrijednost: "'prije ispravka: ' || opis", tko: "''"}},
@@ -80,10 +112,12 @@ var tabliceVremena = []tablicaVremena{
 		uvjet: "1", letva: "letva", vrijednost: "'ispravak ' || velicina || ': ' || replace(vrijednost, '.', ',') || '; ' || razlog", tko: "ispravio"}},
 	{tablica: EntityBiljeske, trenutak: "vrijeme", stupci: "created_at updated_at", trag: &trag{
 		uvjet: "1", letva: "letva", vrijednost: "'bilješka: ' || tekst", tko: "tko"}},
-	{tablica: EntityKvaroviUredjaja, trenutak: "od do_", stupci: "created_at updated_at", trag: &trag{
+	{tablica: EntityKvaroviUredjaja, trenutak: "od", kraj: "do_", stupci: "created_at updated_at", trag: &trag{
 		uvjet: "1", letva: "letva", vrijednost: "'kvar uređaja: ' || razlog", tko: "oznacio"}},
 
-	{tablica: EntityVodocuvarski, slaze: true, trenutak: "datum napisano_at predano_at potvrdeno_at created_at updated_at"},
+	{tablica: EntityVodocuvarski, slaze: true, trenutak: "datum napisano_at predano_at potvrdeno_at created_at updated_at", trag: &trag{
+		uvjet: "1", letva: "''", vrijednost: "'dnevni list' || " + danListaSQL,
+		tko: "CASE WHEN EXISTS (SELECT 1 FROM users u WHERE u.id = user_id) THEN user_id ELSE ime END"}},
 
 	// ostalo: zamjenjuje se samo vrijeme
 	{tablica: EntityAkti, stupci: "vodostaj_kad vrijedi izradeno_at ovjereno_at created_at updated_at"},
@@ -156,7 +190,7 @@ func (t tablicaVremena) stupacKljuca() string {
 
 // sviStupci su svi stupci s vremenom, najprije oni koji odlučuju o retku
 func (t tablicaVremena) sviStupci() []string {
-	return strings.Fields(t.trenutak + " " + t.istek + " " + t.stupci)
+	return strings.Fields(t.trenutak + " " + t.kraj + " " + t.istek + " " + t.stupci)
 }
 
 // necitljivo je uvjet da se bar jedan od stupaca ne da pročitati; prazan
@@ -176,22 +210,28 @@ type PopravakVremena struct{ redci []string }
 // String je opis za dnevnik; prazan kad nije bilo što popraviti
 func (p PopravakVremena) String() string { return strings.Join(p.redci, "; ") }
 
-// popravakVremena je oznaka obavljenog popravka u data_fixups
+// popravakVremena je oznaka obavljenog popravka očitanja u data_fixups
 const popravakVremena = "vremena-izvan-godina"
 
 // PopraviNecitljivaVremena popravi vremena na površini koja se ne daju
-// pročitati. Ide jednom po bazi, jer nova takva vremena knjiga i primjena
-// više ne primaju. Svaka tablica ide u svojoj transakciji: greška u jednoj ne
-// zaustavlja ostale, a popravak se tada ponovi pri sljedećem pokretanju.
+// pročitati. Očitanja, kojih je najviše, pregledaju se jednom po bazi, jer
+// nova takva vremena knjiga i primjena više ne primaju. Ostale su tablice
+// male i pregledaju se pri svakom pokretanju, za slučaj da ih je u
+// međuvremenu upisao stariji program. Svaka tablica ide u svojoj transakciji:
+// greška u jednoj ne zaustavlja ostale, a popravak se ponovi pri sljedećem
+// pokretanju.
 func PopraviNecitljivaVremena(ctx context.Context, baza *sql.DB) (PopravakVremena, error) {
 	var p PopravakVremena
-	gotovo, err := popravakObavljen(ctx, baza, popravakVremena)
-	if err != nil || gotovo {
+	ocitanjaGotova, err := popravakObavljen(ctx, baza, popravakVremena)
+	if err != nil {
 		return p, err
 	}
 	var greske []error
 	sad := time.Now().UTC()
 	for _, t := range tabliceVremena {
+		if ocitanjaGotova && t.tablica == EntityReadings {
+			continue
+		}
 		opis, err := popraviTablicu(ctx, baza, t, sad)
 		if err != nil {
 			greske = append(greske, fmt.Errorf("vremena u %s: %w", t.tablica, err))
@@ -200,14 +240,21 @@ func PopraviNecitljivaVremena(ctx context.Context, baza *sql.DB) (PopravakVremen
 			p.redci = append(p.redci, opis)
 		}
 	}
-	if len(greske) == 0 {
-		_, err = baza.ExecContext(ctx, `INSERT INTO data_fixups (name, applied_at, changed) VALUES (?, ?, ?)`, popravakVremena, sad, len(p.redci))
-		greske = append(greske, err)
-	}
 	return p, errors.Join(greske...)
 }
 
-// popraviTablicu popravi redke jedne tablice u jednoj transakciji
+// oznaciOcitanja bilježi, u transakciji popravka očitanja, da su pregledana
+func oznaciOcitanja(ctx context.Context, tx *sql.Tx, t tablicaVremena, redaka int, sad time.Time) error {
+	if t.tablica != EntityReadings {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO data_fixups (name, applied_at, changed) VALUES (?, ?, ?)`, popravakVremena, sad, redaka)
+	return err
+}
+
+// popraviTablicu popravi redke jedne tablice u jednoj transakciji. Redak
+// koji se ni nakon popravka ne da pročitati javlja se kao greška, a popravak
+// ostalih ostaje.
 func popraviTablicu(ctx context.Context, baza *sql.DB, t tablicaVremena, sad time.Time) (string, error) {
 	tx, err := baza.BeginTx(ctx, nil)
 	if err != nil {
@@ -215,33 +262,69 @@ func popraviTablicu(ctx context.Context, baza *sql.DB, t tablicaVremena, sad tim
 	}
 	defer tx.Rollback()
 	redci, err := necitljiviRedci(ctx, tx, t)
-	if err != nil || len(redci) == 0 {
-		return "", err
-	}
-	zabiljezeni, err := popraviRedke(ctx, tx, t, redci, sad)
 	if err != nil {
 		return "", err
 	}
-	opis := fmt.Sprintf("%s %d", t.tablica, len(redci))
-	if len(zabiljezeni) > 0 {
-		opis += " (" + strings.Join(zabiljezeni, ", ") + ")"
+	zabiljezeni, ostali, err := popraviRedke(ctx, tx, t, redci, sad)
+	if err == nil {
+		err = oznaciOcitanja(ctx, tx, t, len(redci), sad)
 	}
-	return opis, tx.Commit()
+	if err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		return "", err
+	}
+	return t.opis(len(redci), zabiljezeni), greskaOstalih(ostali)
 }
 
-// popraviRedke popravi redke jedne tablice; vraća oznake zabilježenih
-func popraviRedke(ctx context.Context, tx *sql.Tx, t tablicaVremena, redci []necitljivRedak, sad time.Time) ([]string, error) {
-	var zabiljezeni []string
+// opis je opis popravka tablice za dnevnik: broj redaka i oznake
+// zabilježenih; za dnevne listove koliko je složeno iznova, a koji su maknuti
+func (t tablicaVremena) opis(redaka int, zabiljezeni []string) string {
+	if redaka == 0 {
+		return ""
+	}
+	var dijelovi []string
+	if t.slaze && redaka > len(zabiljezeni) {
+		dijelovi = append(dijelovi, fmt.Sprintf("složeno iznova %d", redaka-len(zabiljezeni)))
+	}
+	if popis := strings.Join(zabiljezeni, ", "); popis != "" {
+		if t.slaze {
+			popis = "maknuto " + popis
+		}
+		dijelovi = append(dijelovi, popis)
+	}
+	opis := fmt.Sprintf("%s %d", t.tablica, redaka)
+	if len(dijelovi) > 0 {
+		opis += " (" + strings.Join(dijelovi, "; ") + ")"
+	}
+	return opis
+}
+
+// greskaOstalih javlja redke kojima je vrijeme i nakon popravka nečitljivo
+func greskaOstalih(redci []necitljivRedak) error {
+	if len(redci) == 0 {
+		return nil
+	}
+	return fmt.Errorf("vrijeme se ni nakon popravka ne da pročitati u %d zapisa, prvi je %s", len(redci), redci[0].id)
+}
+
+// popraviRedke popravi redke jedne tablice; vraća oznake zabilježenih i
+// redke koji su i dalje nečitljivi
+func popraviRedke(ctx context.Context, tx *sql.Tx, t tablicaVremena, redci []necitljivRedak, sad time.Time) (zabiljezeni []string, ostali []necitljivRedak, err error) {
 	for _, r := range redci {
 		zabiljezen, err := popraviRedak(ctx, tx, t, r, sad)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", r.id, err)
+			return nil, nil, fmt.Errorf("%s: %w", r.id, err)
 		}
 		if zabiljezen {
 			zabiljezeni = append(zabiljezeni, r.id)
 		}
 	}
-	return zabiljezeni, nil
+	if len(redci) > 0 {
+		ostali, err = necitljiviRedci(ctx, tx, t)
+	}
+	return zabiljezeni, ostali, err
 }
 
 // necitljivRedak je redak površine s bar jednim vremenom koje se ne da
@@ -292,22 +375,87 @@ func necitljiviRedci(ctx context.Context, tx *sql.Tx, t tablicaVremena) ([]necit
 // popraviRedak popravi jedan redak; javlja je li zabilježen za obavijest
 func popraviRedak(ctx context.Context, tx *sql.Tx, t tablicaVremena, r necitljivRedak, sad time.Time) (bool, error) {
 	if t.slaze {
-		return false, primijeniListIzPovijesti(ctx, tx, r.id)
+		return popraviList(ctx, tx, t, r, sad)
 	}
-	kako, bezTrenutka := r.ima(t.trenutak)
-	if t.trenutak != "" && !bezTrenutka {
-		// redak ostaje, pa o njemu nema što javiti
-		return false, zamijeniVremena(ctx, tx, t, r, sad)
+	zabiljezen := false
+	kako, treba, err := zaObavijest(ctx, tx, t, r)
+	if err == nil && treba {
+		zabiljezen, err = zabiljezi(ctx, tx, t, r.id, kako, sad)
 	}
-	zabiljezen, err := zabiljezi(ctx, tx, t, r.id, kako, sad)
-	switch {
-	case err != nil:
-	case bezTrenutka:
-		_, err = tx.ExecContext(ctx, `DELETE FROM `+t.tablica+` WHERE id = ?`, r.id)
-	default:
-		err = errors.Join(istekni(ctx, tx, t, r, sad), zamijeniVremena(ctx, tx, t, r, sad))
+	if err != nil {
+		return false, err
 	}
-	return zabiljezen, err
+	if _, bezTrenutka := r.ima(t.trenutak); bezTrenutka {
+		// oznaka odbačenog očitanja nije jedinstvena, pa ispravan redak ostaje
+		_, err = tx.ExecContext(ctx, `DELETE FROM `+t.tablica+` WHERE id = ? AND `+necitljivo(strings.Fields(t.trenutak)), r.id)
+		return zabiljezen, err
+	}
+	return zabiljezen, errors.Join(isprazniKraj(ctx, tx, t, r), istekni(ctx, tx, t, r, sad), zamijeniVremena(ctx, tx, t, r, sad))
+}
+
+// zaObavijest javlja treba li redak zabilježiti i nečitljivo vrijeme kako
+// piše: račun i dužnost uvijek, zapis o trenutku kad se miče ili ostaje bez
+// kraja, i kad će ga obnova vratiti na raniji upis
+func zaObavijest(ctx context.Context, tx *sql.Tx, t tablicaVremena, r necitljivRedak) (string, bool, error) {
+	if t.trenutak == "" {
+		kako, _ := r.ima(t.istek)
+		return kako, true, nil
+	}
+	if kako, los := r.ima(t.trenutak + " " + t.kraj); los {
+		return kako, true, nil
+	}
+	kako, _ := r.ima(t.stupci)
+	raniji, err := vracaRaniji(ctx, tx, t.imeEntiteta(), r.id)
+	return kako, raniji, err
+}
+
+// vracaRaniji: iza zadnje ispravne verzije zapisa u knjizi stoji novija koja
+// se ne da pročitati, pa obnova na površinu vraća raniji upis
+func vracaRaniji(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, error) {
+	ispravna, err := zadnjaIspravnaTx(ctx, tx, entitet, id)
+	if err != nil {
+		return false, bezVerzije(err)
+	}
+	var zadnja string
+	err = tx.QueryRowContext(ctx, `SELECT MAX(version_id) FROM record_versions WHERE entity = ? AND entity_id = ? AND archived = 0`, entitet, id).Scan(&zadnja)
+	return zadnja > ispravna.VersionID, err
+}
+
+// bezVerzije je greška čitanja verzije; zapis bez verzije nije greška
+func bezVerzije(err error) error {
+	if errors.Is(err, ledger.ErrNoVersion) {
+		return nil
+	}
+	return err
+}
+
+// isprazniKraj briše nečitljiv kraj zapisa koji ostaje
+func isprazniKraj(ctx context.Context, tx *sql.Tx, t tablicaVremena, r necitljivRedak) error {
+	if _, los := r.ima(t.kraj); !los {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE `+t.tablica+` SET `+t.kraj+` = NULL WHERE id = ?`, r.id)
+	return err
+}
+
+// popraviList slaže dnevni list iznova iz povijesti; javlja je li maknut jer
+// se nijedna njegova verzija ne da pročitati
+func popraviList(ctx context.Context, tx *sql.Tx, t tablicaVremena, r necitljivRedak, sad time.Time) (bool, error) {
+	kako, _ := r.ima(t.trenutak)
+	_, err := zabiljezi(ctx, tx, t, r.id, kako, sad)
+	if err == nil {
+		err = primijeniListIzPovijesti(ctx, tx, r.id)
+	}
+	if err != nil {
+		return false, err
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM popravljena_vremena WHERE tablica = ? AND zapis = ?
+		AND EXISTS (SELECT 1 FROM `+t.tablica+` WHERE id = ?)`, t.tablica, r.id, r.id)
+	if err != nil {
+		return false, err
+	}
+	slozen, err := res.RowsAffected()
+	return slozen == 0, err
 }
 
 // zabiljezi upisuje trag retka prije popravka; javlja je li ga trebalo. Što
@@ -329,16 +477,41 @@ func zabiljezi(ctx context.Context, tx *sql.Tx, t tablicaVremena, id, kako strin
 
 // istekni upisuje dužnosti istek koji je prošao, u oba stupca: istek se
 // privremenoj dužnosti računa i iz zadanog dana, pa bi je dan koji je ostao
-// čitljiv ili prazan vratio na snagu. Minuta unatrag je zato što se
-// usporedba s bazom radi na sekundu.
+// čitljiv ili prazan vratio na snagu. Istek je iz oznake zadnje verzije
+// (istekPoOznaci), a trenutak popravka samo kad verzije nema; minuta unatrag
+// je zato što se usporedba s bazom radi na sekundu.
 func istekni(ctx context.Context, tx *sql.Tx, t tablicaVremena, r necitljivRedak, sad time.Time) error {
 	if _, los := r.ima(t.istek); !los {
 		return nil
 	}
+	istek, err := istekZaPopravak(ctx, tx, r.id, sad)
+	if err != nil {
+		return err
+	}
 	stupci := strings.Fields(t.istek)
-	_, err := tx.ExecContext(ctx, `UPDATE `+t.tablica+` SET (`+strings.Join(stupci, ", ")+`) = (`+
-		strings.Join(slices.Repeat([]string{"?1"}, len(stupci)), ", ")+`) WHERE id = ?2`, sad.Add(-time.Minute), r.id)
+	_, err = tx.ExecContext(ctx, `UPDATE `+t.tablica+` SET (`+strings.Join(stupci, ", ")+`) = (`+
+		strings.Join(slices.Repeat([]string{"?1"}, len(stupci)), ", ")+`) WHERE id = ?2`, istek, r.id)
 	return err
+}
+
+// istekZaPopravak je istek za dužnost kojoj se onaj na površini ne da
+// pročitati. Kad se ne da pročitati ni onaj u zadnjoj živoj verziji, ostavlja
+// trag, da dužnost ostane istekla (uzIstekPopravkom).
+func istekZaPopravak(ctx context.Context, tx *sql.Tx, id string, sad time.Time) (time.Time, error) {
+	verzije, err := verzijeZapisaTx(ctx, tx, EntityDuties, id)
+	if err != nil {
+		return sad, err
+	}
+	for j := len(verzije) - 1; j >= 0; j-- {
+		var d models.Duty
+		if v := verzije[j]; !v.Archived && json.Unmarshal(v.Payload, &d) == nil {
+			if necitljivIstek(d) {
+				err = zapamtiIstekPopravkom(ctx, tx, id, v.VersionID)
+			}
+			return istekPoOznaci(v.VersionID), err
+		}
+	}
+	return sad.Add(-time.Minute), nil
 }
 
 // zamijeniVremena upisuje novo vrijeme u nečitljive stupce retka
@@ -366,7 +539,8 @@ type izvor struct {
 	zamjena time.Time
 }
 
-// izvorVremena traži zadnju živu verziju zapisa koja ide na površinu. Bez nje
+// izvorVremena traži zadnju živu verziju zapisa koja ide na površinu; onu
+// čiji sadržaj nije zapis preskače i to piše u dnevnik. Bez takve verzije
 // vrijeme je iz oznake zadnje verzije, a bez ikakve verzije ili uz oznaku iz
 // budućnosti trenutak popravka.
 func izvorVremena(ctx context.Context, tx *sql.Tx, t tablicaVremena, id string, sad time.Time) (izvor, error) {
@@ -376,19 +550,32 @@ func izvorVremena(ctx context.Context, tx *sql.Tx, t tablicaVremena, id string, 
 		return i, err
 	}
 	for j := len(verzije) - 1; j >= 0; j-- {
-		if v := verzije[j]; !v.Archived {
+		if verzije[j].Archived {
+			continue
+		}
+		v, err := sIspravnimVremenima(verzije[j])
+		if err == nil {
+			err = json.Unmarshal(v.Payload, &i.polja)
+		}
+		if err == nil {
 			i.zamjena = v.CreatedAt
-			return i, json.Unmarshal(v.Payload, &i.polja)
+			return i, nil
 		}
+		log.Printf("popravak vremena: verzija %s (%s) preskočena, sadržaj se ne da pročitati", v.VersionID, v.Entity)
 	}
+	zamjena, err := vrijemeZadnjeOznake(ctx, tx, t, id, sad)
+	return izvor{zamjena: zamjena}, err
+}
+
+// vrijemeZadnjeOznake je vrijeme iz oznake zadnje verzije zapisa; sad kad
+// verzije nema ili joj oznaka nema vremena koje je prošlo
+func vrijemeZadnjeOznake(ctx context.Context, tx *sql.Tx, t tablicaVremena, id string, sad time.Time) (time.Time, error) {
 	var oznaka sql.NullString
-	err = tx.QueryRowContext(ctx, `SELECT MAX(version_id) FROM record_versions WHERE entity = ? AND entity_id = ?`, t.imeEntiteta(), id).Scan(&oznaka)
-	if v, los := uuid.Parse(oznaka.String); los == nil && v.Version() == 7 {
-		if kad := time.Unix(v.Time().UnixTime()); kad.Before(sad) {
-			i.zamjena = kad
-		}
+	err := tx.QueryRowContext(ctx, `SELECT MAX(version_id) FROM record_versions WHERE entity = ? AND entity_id = ?`, t.imeEntiteta(), id).Scan(&oznaka)
+	if kad, ima := ledger.VrijemeOznake(oznaka.String); ima && kad.Before(sad) {
+		return kad, err
 	}
-	return i, err
+	return sad, err
 }
 
 // vrijeme je vrijeme stupca iz ispravne verzije, u zoni u kojoj ga stupac
@@ -409,10 +596,11 @@ func (i izvor) vrijeme(stupac, mjesni string) any {
 
 // Stanja popravljenog zapisa u trenutku prikaza
 const (
-	PopravljenoVrijedi = "vrijedi" // račun postoji, dužnost vrijedi, očitanje je vraćeno na raniji upis
-	PopravljenoIsteklo = "isteklo" // dužnost je istekla i treba novi rok
-	PopravljenoCeka    = "ceka"    // dužnost čeka potvrdu promjene prava
-	PopravljenoNema    = "nema"    // zapisa više nema
+	PopravljenoVrijedi  = "vrijedi"  // račun postoji, dužnost vrijedi, očitanje je vraćeno na raniji upis
+	PopravljenoIsteklo  = "isteklo"  // dužnost je istekla i treba novi rok
+	PopravljenoCeka     = "ceka"     // dužnost čeka potvrdu promjene prava
+	PopravljenoNema     = "nema"     // zapisa više nema
+	PopravljenoBezKraja = "bezkraja" // kvar uređaja je i dalje označen, bez kraja
 )
 
 // PopravljenZapis je račun, dužnost ili ručni zapis kojem se vrijeme nije
@@ -425,6 +613,7 @@ type PopravljenZapis struct {
 	Vrijednost     string // naziv dužnosti, ili što je pisalo u ručnom zapisu
 	Vrijeme        string // nečitljivo vrijeme ručnog zapisa kako je pisalo
 	Stanje         string // Popravljeno*
+	PravaIsta      bool   // račun: prava i lozinka su kao u zadnjoj verziji u knjizi
 }
 
 // Racun: popravljen je račun
@@ -432,6 +621,9 @@ func (p PopravljenZapis) Racun() bool { return p.Tablica == EntityUsers }
 
 // Duznost: popravljena je dužnost
 func (p PopravljenZapis) Duznost() bool { return p.Tablica == EntityDuties }
+
+// List: maknut je dnevni list vodočuvara
+func (p PopravljenZapis) List() bool { return p.Tablica == EntityVodocuvarski }
 
 // PopravljenaVremena su zapisi koje globalni administrator još nije
 // potvrdio da je pregledao: računi, dužnosti, pa ručni zapisi
@@ -449,20 +641,45 @@ func PopravljenaVremena(ctx context.Context, baza *sql.DB) ([]PopravljenZapis, e
 			CASE WHEN EXISTS (SELECT 1 FROM prava_na_potvrdi WHERE entity = p.tablica AND entity_id = p.zapis AND stanje = ?) THEN ?
 				WHEN NOT `+postoji+` END OR d.is_active = 0 THEN ?
 				WHEN datetime(substr(d.expires_at, 1, 19)) <= CURRENT_TIMESTAMP THEN ?
+				WHEN k.id IS NOT NULL AND k.do_ IS NULL THEN ?
 				ELSE ? END
 		FROM popravljena_vremena p
 		LEFT JOIN users u ON u.id = p.tko
 		LEFT JOIN duties d ON p.tablica = ? AND d.id = p.zapis
+		LEFT JOIN kvarovi_uredjaja k ON p.tablica = ? AND k.id = p.zapis
 		WHERE p.pregledano IS NULL
 		ORDER BY p.tablica = ? DESC, p.tablica = ? DESC, p.tablica, p.letva, p.zapis`,
-		[]any{PravaCeka, PopravljenoCeka, PopravljenoNema, PopravljenoIsteklo, PopravljenoVrijedi, EntityDuties, EntityUsers, EntityDuties},
+		[]any{PravaCeka, PopravljenoCeka, PopravljenoNema, PopravljenoIsteklo, PopravljenoBezKraja, PopravljenoVrijedi,
+			EntityDuties, EntityKvaroviUredjaja, EntityUsers, EntityDuties},
 		func(rows *sql.Rows) error {
 			var p PopravljenZapis
 			err := rows.Scan(&p.Tablica, &p.Zapis, &p.Tko, &p.RacunID, &p.Letva, &p.Vrijednost, &p.Vrijeme, &p.Stanje)
 			out = append(out, p)
 			return err
 		})
+	for i := range out {
+		if err == nil && out[i].Racun() && out[i].Stanje == PopravljenoVrijedi {
+			out[i].PravaIsta, err = pravaKaoUKnjizi(ctx, baza, out[i].Zapis)
+		}
+	}
 	return out, err
+}
+
+// pravaKaoUKnjizi javlja jesu li prava i lozinka računa isti kao u njegovoj
+// zadnjoj verziji u knjizi; bez verzije se to ne zna
+func pravaKaoUKnjizi(ctx context.Context, baza *sql.DB, id string) (bool, error) {
+	tx, err := baza.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	v, err := zadnjaIspravnaTx(ctx, tx, EntityUsers, id)
+	if err != nil {
+		return false, bezVerzije(err)
+	}
+	uKnjizi, citljivo := pravaVerzijeRacuna(v)
+	povrsina, _, err := pravaRacunaSPovrsine(ctx, tx, id)
+	return citljivo && povrsina == uKnjizi, err
 }
 
 // PotvrdiPopravljenaVremena bilježi da je globalni administrator pregledao
