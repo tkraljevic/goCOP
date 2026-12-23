@@ -34,13 +34,13 @@ var (
 	uzorakOdjeljka = regexp.MustCompile(`^(\d+\.)\s+\S`)
 	uzorakClanka   = regexp.MustCompile(`^Članak\s+(\d+\.(?:[a-z]\.?)?)$`)
 	uzorakTocke    = regexp.MustCompile(`^([IVXLC]+\.)$`)
-	uzorakPriloga  = regexp.MustCompile(`(?i)^PRILOG(?:\s+(\d+\.?))?$`)
+	uzorakPriloga  = regexp.MustCompile(`^(?i:PRILOG)(?:\s+((?:\d+|[IVXLC]+)\.?(?:[a-z]\.?)?))?$`)
 )
 
 // vrstaNaslova javlja je li odlomak naslov ili oznaka dijela: glava
 // („I. OPĆE ODREDBE”), odjeljak („1. Pravni status voda”), dio Plana,
 // naslov iznad članka, članak („Članak 97.a”), točka Plana („XXIII.”) ili
-// prilog („PRILOG 1.”, ili „PRILOG” kad ga je samo jedan). Vrsta se gleda
+// prilog („PRILOG 1.”, „PRILOG III.a”, ili „PRILOG” kad ga je samo jedan). Vrsta se gleda
 // po klasi NN, a broj po tekstu.
 // Naslov t-10-9-sred bez broja vraća glavu bez broja.
 func vrstaNaslova(o Odlomak) (vrsta, broj string, ok bool) {
@@ -55,11 +55,29 @@ func vrstaNaslova(o Odlomak) (vrsta, broj string, ok bool) {
 	case strings.HasPrefix(o.Klasa, klasaClanak):
 		return oznakaClanka(o.Tekst)
 	case o.Klasa == klasaPrilog:
-		if g := uzorakPriloga.FindStringSubmatch(o.Tekst); g != nil {
-			return models.DioPrilog, g[1], true
+		if b, ok := brojPriloga(o.Tekst); ok {
+			return models.DioPrilog, b, true
 		}
 	}
 	return "", "", false
+}
+
+// uzorakRimskogPriloga je rimski dio broja priloga („III” u „III.a”)
+var uzorakRimskogPriloga = regexp.MustCompile(`^[IVXLC]+`)
+
+// brojPriloga čita oznaku priloga: „PRILOG 1.”, „PRILOG I.”, „PRILOG
+// III.a” ili samo „PRILOG”. Rimski broj mora biti pravilan.
+func brojPriloga(s string) (string, bool) {
+	g := uzorakPriloga.FindStringSubmatch(s)
+	if g == nil {
+		return "", false
+	}
+	if r := uzorakRimskogPriloga.FindString(g[1]); r != "" {
+		if _, ok := IzRimskog(r); !ok {
+			return "", false
+		}
+	}
+	return g[1], true
 }
 
 // naslovSredine razlikuje glavu („I. OPĆE ODREDBE”) od odjeljka („1. Pravni
@@ -163,14 +181,16 @@ func (t *razvrstavanje) pocetak() int {
 // oznaka javlja je li redak oznaka članka, točke Plana ili priloga.
 func (t *razvrstavanje) oznaka(i int) bool {
 	s := t.o[i].Tekst
-	return uzorakClanka.MatchString(s) || rimskiBroj(uzorakTocke, s) != "" || uzorakPriloga.MatchString(s)
+	_, prilog := brojPriloga(s)
+	return uzorakClanka.MatchString(s) || rimskiBroj(uzorakTocke, s) != "" || prilog
 }
 
 // klasa daje klasu NN retku i po potrebi i recima potpisa iza njega.
 func (t *razvrstavanje) klasa(i int) string {
 	s := t.o[i].Tekst
+	_, prilog := brojPriloga(s)
 	switch {
-	case uzorakPriloga.MatchString(s):
+	case prilog:
 		return klasaPrilog
 	case t.oznaka(i):
 		return klasaClanak

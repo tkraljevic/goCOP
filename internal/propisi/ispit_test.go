@@ -294,6 +294,8 @@ func TestIspitniSkupPriloga(t *testing.T) {
 			"KARTOGRAFSKI PRIKAZ GRANICA PODRUČJA MALIH SLIVOVA I PODRUČJA SEKTORA U REPUBLICI HRVATSKOJ",
 			"POPIS JEDINICA PODRUČNE (REGIONALNE) I LOKALNE SAMOUPRAVE KOJE SU U OBUHVATU SEKTORA, ODNOSNO PODRUČJA MALOGA SLIVA")
 		a.bezNeprepoznatog(t)
+		// u Prilogu 3. točke županija stoje pod podstavkom malog sliva
+		a.maliSlivovi(t, "prilog-3", 6, 34)
 	})
 }
 
@@ -330,6 +332,32 @@ func (a *procitanAkt) prilozi(t *testing.T, tablica int, naslovi ...string) {
 	if n != tablica || !reflect.DeepEqual(got, naslovi) {
 		t.Errorf("prilozi: %d tablica, naslovi %q; želi %d, %q", n, got, tablica, naslovi)
 	}
+}
+
+// maliSlivovi provjerava broj stavaka (sektora) u prilogu i broj
+// podstavaka malih slivova: svaki stoji izravno u stavku, a točke ispod
+// njega su njegove.
+func (a *procitanAkt) maliSlivovi(t *testing.T, oznaka string, stavaka, slivova int) {
+	t.Helper()
+	for _, d := range a.d.Dijelovi {
+		if d.Oznaka != oznaka {
+			continue
+		}
+		n := 0
+		for _, st := range d.Stavci {
+			for _, tc := range st.Tocke {
+				if tc.Vrsta != models.TockaPodstavak {
+					t.Errorf("%s %s: u stavku je %s %q, a ne mali sliv", oznaka, st.Oznaka, tc.Vrsta, tc.Oznaka)
+				}
+				n++
+			}
+		}
+		if len(d.Stavci) != stavaka || n != slivova {
+			t.Errorf("%s: %d stavaka i %d malih slivova, želi %d i %d", oznaka, len(d.Stavci), n, stavaka, slivova)
+		}
+		return
+	}
+	t.Errorf("nema dijela %s", oznaka)
 }
 
 // procitanAkt je akt iz ispitnog skupa, pročitan i podijeljen.

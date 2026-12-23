@@ -133,10 +133,11 @@ func (s *slaganjeStavaka) nastavakTocke() {
 	s.stog = otvorene[:k]
 }
 
-// umetni stavlja točku pod najbližu otvorenu točku pod koju smije: nižu
-// razinu koja završava dvotočkom, ili točku „2.” za podtočku „2.1.”.
+// umetni stavlja točku pod najbližu otvorenu točku pod koju smije: točku
+// koja završava dvotočkom, a niže je razine ili je nova točka vrste koje
+// iznad nje još nema, ili točku „2.” za podtočku „2.1.”.
 func (s *slaganjeStavaka) umetni(nova models.TockaPropisa, razina int) {
-	for len(s.stog) > 0 && !smijePod(s.stog[len(s.stog)-1], nova, razina) {
+	for len(s.stog) > 0 && !smijePod(s.stog, nova, razina) {
 		s.stog = s.stog[:len(s.stog)-1]
 	}
 	if len(s.stavci) == 0 {
@@ -150,12 +151,40 @@ func (s *slaganjeStavaka) umetni(nova models.TockaPropisa, razina int) {
 	s.stog = append(s.stog, otvorenaTocka{tocka: &(*popis)[len(*popis)-1], razina: razina})
 }
 
-func smijePod(roditelj otvorenaTocka, nova models.TockaPropisa, razina int) bool {
-	if roditelj.razina >= razina {
+// smijePod javlja smije li nova točka pod zadnju otvorenu točku. Točka
+// vrste koja je već otvorena ide uz tu točku, a ne pod točke ispod nje.
+// Uz stalne razine (broj, slovo, podstavak) točka smije i pod točku više
+// razine koja završava dvotočkom, kad roditelj nema podtočaka ili su mu
+// podtočke iste vrste: Pravilnik o granicama podslivova (NN 121/2025,
+// Prilog 3.) ima podstavak „– područje malog sliva … koje obuhvaća
+// dijelove:”, a ispod njega točke „1.” i „2.”. Točka „2.” iza podstavaka
+// pod slovom „d) …:” i dalje ide uz slovo.
+func smijePod(otvorene []otvorenaTocka, nova models.TockaPropisa, razina int) bool {
+	roditelj := otvorene[len(otvorene)-1]
+	if vrstaOtvorena(otvorene, nova.Vrsta) {
 		return false
 	}
-	return strings.HasSuffix(roditelj.tocka.Tekst, ":") ||
-		(nova.Vrsta == models.TockaPodbroj && strings.HasPrefix(nova.Oznaka, roditelj.tocka.Oznaka))
+	if roditelj.razina < razina && nova.Vrsta == models.TockaPodbroj && strings.HasPrefix(nova.Oznaka, roditelj.tocka.Oznaka) {
+		return true
+	}
+	if !strings.HasSuffix(roditelj.tocka.Tekst, ":") {
+		return false
+	}
+	if roditelj.razina < razina {
+		return true
+	}
+	djeca := roditelj.tocka.Tocke
+	return len(djeca) == 0 || djeca[0].Vrsta == nova.Vrsta
+}
+
+// vrstaOtvorena javlja ima li među otvorenim točkama točka te vrste
+func vrstaOtvorena(otvorene []otvorenaTocka, vrsta string) bool {
+	for _, o := range otvorene {
+		if o.tocka.Vrsta == vrsta {
+			return true
+		}
+	}
+	return false
 }
 
 var (

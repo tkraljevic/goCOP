@@ -372,3 +372,60 @@ func TestNastavakTocke(t *testing.T) {
 		t.Errorf("novi stavak %+v", s)
 	}
 }
+
+// Pod podstavkom koji završava dvotočkom smiju točke „1.” i podtočke „1.1.”
+// (Pravilnik o granicama podslivova, NN 121/2025, Prilog 3.). Točka „2.”
+// iza podstavaka pod slovom „d) …:” i dalje ide uz slovo, ne pod njega.
+// Primjer je izmišljen.
+func TestTockePodPodstavkomSDvotockom(t *testing.T) {
+	s := slozStavke([]Odlomak{
+		od("", "(1) U sektoru »Z« su:"), od("", "– mali sliv »Prvi« koji obuhvaća dijelove:"), od("", "1. Probne županije i to:"),
+		od("", "1.1. grad Primjerovo i"), od("", "1.2. općine: Probnovo, Izmišljeno"), od("", "2. Druge županije i to dio općine Nigdje"),
+		od("", "– mali sliv »Drugi« koji obuhvaća Treću županiju u cijelosti"), od("", "– mali sliv »Treći« koji obuhvaća:"),
+		od("", "1. grad Probograd"),
+	})
+	if len(s) != 1 || len(s[0].Tocke) != 3 {
+		t.Fatalf("stavci %+v", s)
+	}
+	prvi, drugi, treci := s[0].Tocke[0], s[0].Tocke[1], s[0].Tocke[2]
+	if len(prvi.Tocke) != 2 || prvi.Tocke[0].Oznaka != "1." || len(prvi.Tocke[0].Tocke) != 2 || prvi.Tocke[1].Oznaka != "2." {
+		t.Errorf("prvi mali sliv %+v", prvi)
+	}
+	if len(drugi.Tocke) != 0 || len(treci.Tocke) != 1 || treci.Tocke[0].Oznaka != "1." {
+		t.Errorf("drugi %+v, treći %+v", drugi, treci)
+	}
+
+	s = slozStavke([]Odlomak{
+		od("", "Vode su:"), od("", "1. KOPNENE VODE"), od("", "d) akumulacije:"), od("", "– akumulacija Proba;"), od("", "2. MORSKE VODE"),
+	})
+	if len(s) != 1 || len(s[0].Tocke) != 3 || s[0].Tocke[2].Oznaka != "2." || len(s[0].Tocke[1].Tocke) != 1 {
+		t.Errorf("točka iza podstavaka pod slovom %+v", s)
+	}
+}
+
+// Prilog s rimskim brojem i slovom („PRILOG I.”, „PRILOG III.a”) prilog je
+// kao i „PRILOG 1.”; nepravilan rimski broj nije.
+func TestPrilogRimskimBrojem(t *testing.T) {
+	p := Podijeli([]Odlomak{
+		od("clanak", "Članak 1."), od("t-9-8", "Tekst."),
+		od("prilog", "PRILOG I."), od("t-9-8", "Prvi."), od("prilog", "PRILOG III.a"), od("t-9-8", "Treći a."),
+		od("prilog", "Prilog 4"), od("t-9-8", "Četvrti."),
+	})
+	zeli := []string{"clanak-1", "prilog-i", "prilog-iiia", "prilog-4"}
+	if got := oznake(p.Dijelovi); !reflect.DeepEqual(got, zeli) || len(p.Upozorenja) != 0 {
+		t.Fatalf("oznake %v (upozorenja %+v), želi %v", got, p.Upozorenja, zeli)
+	}
+	for oznaka, naziv := range map[string]string{"prilog-i": "Prilog I.", "prilog-iiia": "Prilog III.a", "prilog-4": "Prilog 4."} {
+		if d := dio(t, p, oznaka); d.Naziv() != naziv {
+			t.Errorf("%s: naziv %q, želi %q", oznaka, d.Naziv(), naziv)
+		}
+	}
+	for _, s := range []string{"PRILOG IIII.", "PRILOG i.", "PRILOG 3.A"} {
+		if _, _, ok := vrstaNaslova(Odlomak{Klasa: klasaPrilog, Tekst: s}); ok {
+			t.Errorf("%q je prilog", s)
+		}
+	}
+	if o := razvrstajTekst([]Odlomak{{Tekst: "Članak 1."}, {Tekst: "Tekst."}, {Tekst: "PRILOG II."}, {Tekst: "Drugi."}}); o[2].Klasa != klasaPrilog {
+		t.Errorf("zalijepljeni „PRILOG II.” ima klasu %q", o[2].Klasa)
+	}
+}
