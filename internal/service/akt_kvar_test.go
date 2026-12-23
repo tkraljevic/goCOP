@@ -253,3 +253,37 @@ func TestTendencijaAktaBezVrijednostiUredjajaUKvaru(t *testing.T) {
 		t.Errorf("dojavljeni vodostaj: %v %+v", err, a)
 	}
 }
+
+// Vodočuvar dvaput rukom upiše vodostaj, a uređaj cijelo vrijeme javlja
+// 120 cm, pa vrijednosti uređaja čekaju ručno očitanje (stanje iz baze).
+// Zadnje je ručno očitanje i akt ga uzima bez izbora i bez napomene, jer
+// se ručni upis ne ograđuje.
+func TestAktUzimaRucnoDokUredjajCekaRucno(t *testing.T) {
+	o := novaOkolinaAkta(t)
+	ctx := context.Background()
+	if _, err := o.baza.Exec(`UPDATE stations SET javni_uvoz = 1, javni_url = 'https://vodostaji.voda.hr/Home/PregledVodostajaPostaje?postajaID=1' WHERE id = ?`, o.letva.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	ocitanja := repository.NewReadingRepository(o.baza, ledger.New(o.baza, "test"))
+	sat := time.Now().Truncate(time.Hour)
+	for h := -6; h <= -1; h++ {
+		v := 120
+		if err := ocitanja.Create(ctx, &models.Reading{ID: uuid.New(), StationID: o.letva.ID.String(), MeasuredAt: sat.Add(time.Duration(h) * time.Hour),
+			LevelCm: &v, Source: models.ReadingSourceImport, Origin: "vodostaji.voda.hr"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o.uredjaj(t, 390, sat.Add(-3*time.Hour+10*time.Minute), models.ReadingSourceManual)
+	zadnje := o.uredjaj(t, 398, sat.Add(-time.Hour+10*time.Minute), models.ReadingSourceManual)
+	if c, err := ocitanja.CekanjeRucnog(ctx, o.letva.Code, time.Now()); err != nil || !c.Ceka() {
+		t.Fatalf("uređaj ne čeka ručno očitanje (%+v, %v); test ne bi ništa dokazao", c, err)
+	}
+	o.akti.SetProvjeraKvara(service.NovaProvjeraKvara(nil, nil, ocitanja))
+	izbor, err := o.akti.IzborOcitanja(ctx, o.letva, 0)
+	if err != nil || len(izbor.Ocitanja) == 0 || izbor.Ocitanja[0].ID != zadnje || izbor.Zadano != 0 || izbor.BezZadanog.Slucaj != service.BezKvara {
+		t.Fatalf("izbor: zadano %d, bez zadanog %+v, %v", izbor.Zadano, izbor.BezZadanog, err)
+	}
+	if a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, o.zahtjev("")); err != nil || a.VodostajCm == nil || *a.VodostajCm != 398 || a.VodostajNapomena != "" {
+		t.Fatalf("akt: %v %+v", err, a)
+	}
+}
