@@ -122,12 +122,7 @@ func KnjigaInventure(p *models.Popis, sk *models.Skladiste, prosla *models.Popis
 		}
 		return xlsxw.N(v, stil)
 	}
-	proslo := map[string]float64{}
-	if prosla != nil {
-		for _, st := range prosla.Stavke {
-			proslo[st.VrstaID+"|"+st.Oblik] = st.Utvrdjeno
-		}
-	}
+	proslo := prebrojanoPrije(p, prosla)
 	var zbrojRazlika int
 	for _, g := range models.GrupeSredstava {
 		red := make([]xlsxw.Celija, stupaca)

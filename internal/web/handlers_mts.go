@@ -785,7 +785,7 @@ func (h *MtsHandler) HandleSavePopis(w http.ResponseWriter, r *http.Request) {
 // ili zaključi.
 func obliciObrasca(r *http.Request, v models.VrstaSredstva) []string {
 	var out []string
-	for _, o := range []string{models.OblikOsnovni, models.OblikPrazno, models.OblikPunjeno} {
+	for _, o := range obliciInventure {
 		if r.Form.Has("u:" + v.ID + ":" + o) {
 			out = append(out, o)
 		}
@@ -797,7 +797,8 @@ func obliciObrasca(r *http.Request, v models.VrstaSredstva) []string {
 }
 
 // ponoviObrazacPopisa vraća obrazac inventure s upisanim vrijednostima i
-// porukom. Inventura bez skladišta ili dana nema što pokazati, pa se vraća
+// porukom. Upisano je u recima kakvi su sada, i kad je obrazac otvoren prije
+// nego što se u katalogu promijenilo kako se vrsta vodi. Inventura bez skladišta ili dana nema što pokazati, pa se vraća
 // na obrazac kao prije, samo s porukom.
 func (h *MtsHandler) ponoviObrazacPopisa(w http.ResponseWriter, r *http.Request, data MtsPageData, p *models.Popis, u *upisaniBrojevi, poruka string) {
 	natrag := "/sredstva/skladista/" + p.SkladisteID + "/popis?dan=" + strings.TrimSpace(r.FormValue("dan"))
@@ -817,6 +818,7 @@ func (h *MtsHandler) ponoviObrazacPopisa(w http.ResponseWriter, r *http.Request,
 	data.Skladiste, data.Sektor, data.Popis = sk, sk.Sektor, prikaz
 	data.SmijePisati = h.svc().SmijePisati(data.Permissions, sk)
 	data.IsEdit = prikaz.ID != ""
+	u.uRetkeInventure(prikaz.Stavke)
 	data.vratiUpisano(u, poruka)
 	h.render(w, "popis_form.html", data)
 }
