@@ -305,3 +305,52 @@ func TestVodostajiObrasca(t *testing.T) {
 		}
 	}
 }
+
+// Broj osoblja 1.5 ili -2 nije prazan redak: spremanje se odbije s
+// razlogom, a redak osoblja koji je na listu ostaje. Prazan broj i nula
+// redak i dalje miču.
+func TestNeispravanBrojOsobljaNeBriseRedak(t *testing.T) {
+	p := novaListProba(t)
+	f := p.obrazac(t)
+	f.Set("staff_name", "STROJAR")
+	f.Set("staff_n", "2")
+	porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "success")
+	osoblje := func() string {
+		w := p.posluzi(t, httptest.NewRequest(http.MethodGet, p.put, nil))
+		m := regexp.MustCompile(`name="staff_name" value="([^"]*)"[^<]*</div><div class="form-group"><label class="form-label">Broj</label><input type="number" min="0" name="staff_n" value="([^"]*)"`).FindStringSubmatch(w.Body.String())
+		if m == nil {
+			return ""
+		}
+		return m[1] + " " + m[2]
+	}
+	if got := osoblje(); got != "STROJAR 2" {
+		t.Fatalf("osoblje nakon spremanja: %q", got)
+	}
+	for _, broj := range []string{"1.5", "-2", "dva"} {
+		f.Set("staff_n", broj)
+		f.Set("label", "košnja")
+		m := porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "error")
+		want := "Uvjeti nisu spremljeni: broj osoba uz „STROJAR” mora biti cijeli broj, a upisano je „" + broj + "”. Ispravi broj i spremi ponovno."
+		if m != want {
+			t.Errorf("%s: poruka %q", broj, m)
+		}
+		if got := osoblje(); got != "STROJAR 2" {
+			t.Errorf("%s: osoblje na listu %q", broj, got)
+		}
+		if got := p.obrazac(t).Get("label"); got != "" {
+			t.Errorf("%s: odbijeno spremanje ipak je spremilo naslov %q", broj, got)
+		}
+	}
+	f.Set("machine_name", "TRIMER")
+	f.Set("machine_n", "0,5")
+	f.Set("staff_n", "2")
+	if m := porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "error"); !strings.Contains(m, "broj komada uz „TRIMER”") {
+		t.Errorf("strojevi: %q", m)
+	}
+	f.Set("machine_n", "")
+	f.Set("staff_n", "")
+	porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "success")
+	if got := osoblje(); got != "" {
+		t.Errorf("prazan broj miče redak, a ostalo je %q", got)
+	}
+}
