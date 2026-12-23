@@ -3,6 +3,7 @@ package repository
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -196,6 +197,74 @@ func TestMicanjeDezurstvaOvjerenogPlana(t *testing.T) {
 		nuzno(t, c.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM dezurstva WHERE id = ?)`, d.dezura).Scan(&ima))
 		if ima != s.ostaje {
 			t.Errorf("%s: dežurstvo u planu %v, očekivano %v", s.opis, ima, s.ostaje)
+		}
+	}
+}
+
+// Dežurstvo maknuto bez razloga, a ovjera koja o tom brisanju odlučuje stigne
+// poslije njega: plan je odmah isti kao i kad verzije stignu drugim redom, i
+// obnova površine ga više ne mijenja. Isto vrijedi za upis i list, i kad je
+// dnevnik ovjeren na dva računala, pa vrijedi kasnija ovjera.
+func TestOvjeraNakonBrisanjaDaIstuPovrsinu(t *testing.T) {
+	sNedovrsenima(t)
+	d := ovjerenSDjecom(t, time.Date(2026, 10, 30, 15, 0, 0, 0, time.UTC))
+	micanje := []ledger.Version{d.brisanje[0], d.brisanje[1], d.brisanje[2]} // bez brisanja dnevnika
+	druga := d.j
+	kasnije := d.kad.Add(3 * time.Hour)
+	druga.ZakljucioID, druga.Zakljucio, druga.ZakljucenoAt = "r-2", "Iva Ivić", &kasnije
+	ovjera2 := []ledger.Version{verzijaZa(t, EntityJournals, d.j.ID, oznakaU(kasnije, 50), druga)}
+	ponovno := d.pocetak[3] // maknuto dežurstvo upisano iznova, prije ovjere
+	ponovno.VersionID = oznakaU(d.kad.Add(-time.Hour), 51)
+	maknuto := d.brisanje[2]
+	maknuto.VersionID = oznakaU(d.kad.Add(-2*time.Hour), 52)
+	prije := ovjerenSDjecom(t, d.kad.Add(-time.Hour)).brisanje // cijeli dnevnik, prije ovjere
+	drugi := d.j                                               // ovjeren dnevnik u koji dežurstvo više ne spada
+	drugi.ID = "01a00000-0000-7000-8000-0000000d0003"
+	drugi.ZakljucioID, drugi.Zakljucio, drugi.ZakljucenoAt = "r-1", "Ana Anić", &d.kad
+	ovjeraDrugog := []ledger.Version{verzijaZa(t, EntityJournals, drugi.ID, oznakaU(d.kad, 53), drugi)}
+	uDrugom := strings.ReplaceAll(string(d.brisanje[2].Payload), d.j.ID, drugi.ID)
+	izDrugog := d.brisanje[2]
+	izDrugog.VersionID, izDrugog.Payload = oznakaU(d.kad.Add(-3*time.Hour), 54), json.RawMessage(uDrugom)
+	naPovrsini := func(c *cvor) string {
+		var out []string
+		for _, x := range []struct{ tablica, id string }{{"journal_entries", d.upis}, {"journal_sheets", d.list}, {"dezurstva", d.dezura}} {
+			var ima bool
+			nuzno(t, c.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM `+x.tablica+` WHERE id = ?)`, x.id).Scan(&ima))
+			if ima {
+				out = append(out, x.tablica)
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	for _, s := range []struct {
+		opis   string
+		paketi [][]ledger.Version
+		ostaje string
+	}{
+		{"ovjera pa brisanje", [][]ledger.Version{d.pocetak, d.ovjera, micanje}, "journal_entries journal_sheets dezurstva"},
+		{"brisanje pa ovjera", [][]ledger.Version{d.pocetak, micanje, d.ovjera}, "journal_entries journal_sheets dezurstva"},
+		{"brisanje prije svega", [][]ledger.Version{micanje, d.pocetak, d.ovjera}, "journal_entries journal_sheets dezurstva"},
+		{"brisanje između dviju ovjera", [][]ledger.Version{d.pocetak, d.ovjera, micanje, ovjera2}, "journal_entries journal_sheets"},
+		{"brisanje poslije obje ovjere", [][]ledger.Version{d.pocetak, ovjera2, d.ovjera, micanje}, "journal_entries journal_sheets"},
+		{"brisanje prije obje ovjere", [][]ledger.Version{d.pocetak, micanje, d.ovjera, ovjera2}, "journal_entries journal_sheets"},
+		{"bez ovjere", [][]ledger.Version{d.pocetak, micanje}, ""},
+		{"djeca pa dnevnik, obrisani prije ovjere", [][]ledger.Version{d.pocetak, d.ovjera, prije[:3], prije[3:]}, "journal_entries journal_sheets dezurstva"},
+		{"ovjera drugog dnevnika", [][]ledger.Version{d.pocetak, {izDrugog}, micanje, ovjeraDrugog}, ""},
+		{"maknuto pa upisano iznova", [][]ledger.Version{d.pocetak, {maknuto}, {ponovno}, d.ovjera}, "journal_entries journal_sheets dezurstva"},
+	} {
+		c := noviCvor(t, "cop-red")
+		for _, p := range s.paketi {
+			nuzno(t, primiPaket(t, c, p...))
+		}
+		if got := naPovrsini(c); got != s.ostaje {
+			t.Errorf("%s: na površini „%s”, očekivano „%s”", s.opis, got, s.ostaje)
+		}
+		_, err := ReplaySurface(ctxRaz, c.db, c.rec)
+		nuzno(t, err)
+		_, err = ObnoviPovrsinu(ctxRaz, c.db, c.rec)
+		nuzno(t, err)
+		if got := naPovrsini(c); got != s.ostaje {
+			t.Errorf("%s, nakon obnove: na površini „%s”, očekivano „%s”", s.opis, got, s.ostaje)
 		}
 	}
 }

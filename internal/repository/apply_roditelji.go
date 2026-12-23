@@ -107,16 +107,23 @@ func primijeniVerziju(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 
 // primijeniZivu stavlja živu verziju na površinu, osim kad joj je roditelj
 // obrisan. Uz sDjecom vraća i djecu zapisa koja su u knjizi živa, a na
-// površini ih nema.
+// površini ih nema. Dnevnik uz to uvijek uskladi obrisanu djecu sa svojom
+// ovjerom (uskladiDjecuOvjerenog): ovjera može stići poslije brisanja.
 func primijeniZivu(ctx context.Context, tx *sql.Tx, v ledger.Version, sDjecom bool) error {
 	obrisan, err := roditeljObrisan(ctx, tx, v.Entity, v.Payload)
 	if err != nil || obrisan {
 		return err
 	}
-	if err := applyOne(ctx, tx, v); err != nil || !sDjecom {
+	err = applyOne(ctx, tx, v)
+	switch {
+	case err != nil:
 		return err
+	case sDjecom:
+		return vratiDjecu(ctx, tx, v.Entity, v.EntityID)
+	case v.Entity == EntityJournals:
+		return uskladiDjecuOvjerenog(ctx, tx, v.EntityID)
 	}
-	return vratiDjecu(ctx, tx, v.Entity, v.EntityID)
+	return nil
 }
 
 // roditeljObrisan javlja oslanja li se sadržaj zapisa entiteta na obrisanog
@@ -238,7 +245,7 @@ func imaSpomenik(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, err
 
 // vratiDjecu vraća na površinu djecu zapisa koja su u knjizi živa, a na
 // površini ih nema, i njihovu djecu. Ovjeren dnevnik vraća i djecu čije
-// brisanje ovjeru ne pogađa (vratiDjecuOvjerenog).
+// brisanje ovjeru ne pogađa (uskladiDjecuOvjerenog).
 func vratiDjecu(ctx context.Context, tx *sql.Tx, entitet, id string) error {
 	for _, r := range vezeRoditelja[entitet] {
 		djeca, err := ziveDjeceIzKnjige(ctx, tx, r, id)
@@ -252,7 +259,7 @@ func vratiDjecu(ctx context.Context, tx *sql.Tx, entitet, id string) error {
 		}
 	}
 	if entitet == EntityJournals {
-		return vratiDjecuOvjerenog(ctx, tx, id)
+		return uskladiDjecuOvjerenog(ctx, tx, id)
 	}
 	return nil
 }
