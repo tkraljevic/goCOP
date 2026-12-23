@@ -42,7 +42,7 @@ func razineKandidata(k []KandidatKrajnosti) []int {
 func TestKrajnostiIzArhive(t *testing.T) {
 	repo, _ := zaboraviLipovac(t)
 	ctx := context.Background()
-	k := repo.KandidatiKrajnosti(ctx, letvaJavna, 3)
+	k := kandidati(t, repo, letvaJavna, 3)
 	if got := razineKandidata(k.Najvisa); !jednako(got, []int{176, 140, 131}) {
 		t.Errorf("najviša %v, želim 176, 140, 131", got)
 	}
@@ -56,10 +56,6 @@ func TestKrajnostiIzArhive(t *testing.T) {
 	if v.Izvor != podrijetloJ || v.Odakle != "očitanja" || v.Rucno || !v.Kad.Equal(satJavni(2, 3)) || v.OnDate != "2026-03-02" {
 		t.Errorf("najviši iz arhive: %+v", v)
 	}
-	kr := repo.Krajnosti(ctx, letvaJavna)
-	if len(kr) != 2 || kr[0].Kind != models.ExtremeMax || kr[0].LevelCm != 176 || kr[1].LevelCm != 118 {
-		t.Errorf("krajnosti %+v", kr)
-	}
 	if prvo, ima := repo.PrvoOcitanje(ctx, letvaJavna); !ima || !prvo.Equal(satJavni(1, 6)) {
 		t.Errorf("prvo očitanje %v %v, želim 1. 3. u 6 h", prvo, ima)
 	}
@@ -71,7 +67,7 @@ func TestKrajnostiIzArhive(t *testing.T) {
 func TestKrajnostiBezArhive(t *testing.T) {
 	repo, _ := bazaSJavnim(t)
 	ctx := context.Background()
-	k := repo.KandidatiKrajnosti(ctx, letvaJavna, 3)
+	k := kandidati(t, repo, letvaJavna, 3)
 	if got := razineKandidata(k.Najvisa); !jednako(got, []int{140, 131}) {
 		t.Errorf("bez zaborava najviša %v", got)
 	}
@@ -80,8 +76,8 @@ func TestKrajnostiBezArhive(t *testing.T) {
 	}
 	repo, _ = zaboraviLipovac(t)
 	repo.PostaviJavnaIzArhive(func() *ArhivaRepository { return nil }, map[string]string{podrijetloJ: "hv-uzivo"})
-	if k := repo.KandidatiKrajnosti(ctx, letvaJavna, 3); k.Najvisa != nil || k.Najniza != nil {
-		t.Errorf("bez arhive %+v", k)
+	if k, err := repo.KandidatiKrajnosti(ctx, letvaJavna, 3); k.Najvisa != nil || k.Najniza != nil || !errors.Is(err, ErrArhivaZaboravljenih) {
+		t.Errorf("bez arhive %+v, %v", k, err)
 	}
 	if _, err := repo.krajnostiIzArhive(ctx, letvaJavna, "lipovac", 0, 1000, 3); !errors.Is(err, ErrArhivaZaboravljenih) {
 		t.Errorf("greška bez arhive: %v", err)
@@ -96,8 +92,8 @@ func TestKrajnostiKvarArhive(t *testing.T) {
 	if err := arh.db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if k := repo.KandidatiKrajnosti(ctx, letvaJavna, 3); k.Najvisa != nil || k.Najniza != nil {
-		t.Errorf("uz pokvarenu arhivu %+v", k)
+	if k, err := repo.KandidatiKrajnosti(ctx, letvaJavna, 3); k.Najvisa != nil || k.Najniza != nil || err == nil {
+		t.Errorf("uz pokvarenu arhivu %+v, %v", k, err)
 	}
 	if prvo, ima := repo.PrvoOcitanje(ctx, letvaJavna); !ima || !prvo.Equal(satJavni(2, 7)) {
 		t.Errorf("uz pokvarenu arhivu prvo očitanje %v, želim prvo iz baze", prvo)
@@ -127,7 +123,7 @@ func TestKrajnostiRuboviRazdoblja(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	k := repo.KandidatiKrajnosti(ctx, letvaJavna, 3)
+	k := kandidati(t, repo, letvaJavna, 3)
 	if got := razineKandidata(k.Najvisa); !jednako(got, []int{180, 140, 131}) {
 		t.Errorf("najviša %v, želim 180, 140, 131", got)
 	}
@@ -174,8 +170,8 @@ func TestKrajnostiBezRazdoblja(t *testing.T) {
 	if _, err := repo.db.Exec(`DROP TABLE zaboravljena_javna`); err != nil {
 		t.Fatal(err)
 	}
-	if k := repo.KandidatiKrajnosti(context.Background(), letvaJavna, 3); k.Najvisa != nil || k.Najniza != nil {
-		t.Errorf("bez razdoblja %+v", k)
+	if k, err := repo.KandidatiKrajnosti(context.Background(), letvaJavna, 3); k.Najvisa != nil || k.Najniza != nil || err == nil {
+		t.Errorf("bez razdoblja %+v, %v", k, err)
 	}
 }
 
@@ -195,7 +191,7 @@ func TestKrajnostiIzArhivePamte(t *testing.T) {
 		}
 	}
 	najvisi := func() int {
-		k := repo.KandidatiKrajnosti(ctx, letvaJavna, 3)
+		k := kandidati(t, repo, letvaJavna, 3)
 		if len(k.Najvisa) == 0 {
 			return 0
 		}

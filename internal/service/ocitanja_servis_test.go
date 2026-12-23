@@ -682,7 +682,10 @@ func TestFazaZaOcitanje(t *testing.T) {
 		t.Error("650 cm na Primjerovu je izvanredna obrana")
 	}
 	var prazan *ReadingService
-	if _, ima := prazan.PrvoOcitanje(context.Background(), o.primjerovo.ID.String()); ima || prazan.Krajnosti(context.Background(), "") != nil {
+	if k, err := prazan.Krajnosti(context.Background(), ""); k != nil || err != nil {
+		t.Error("servis bez spremišta zna krajnosti")
+	}
+	if _, ima := prazan.PrvoOcitanje(context.Background(), o.primjerovo.ID.String()); ima {
 		t.Error("servis bez spremišta ne zna ni prvo očitanje ni krajnosti")
 	}
 }
@@ -740,8 +743,8 @@ func TestCitanjeOcitanja(t *testing.T) {
 	if kad, ima := o.rs.PrvoOcitanje(ctx, o.primjerovo.ID.String()); !ima || !kad.Equal(prvo) {
 		t.Errorf("PrvoOcitanje: %v %v", kad, ima)
 	}
-	if k := o.rs.Krajnosti(ctx, o.primjerovo.ID.String()); len(k) == 0 {
-		t.Error("Krajnosti: prazno")
+	if k, err := o.rs.Krajnosti(ctx, o.primjerovo.ID.String()); len(k) == 0 || err != nil {
+		t.Errorf("Krajnosti: %v, %v", k, err)
 	}
 }
 

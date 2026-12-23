@@ -74,9 +74,11 @@ func TestKrajnostiBezKvaraMjerila(t *testing.T) {
 		t.Errorf("mirna letva: %+v, izostavljeno %d", k, n)
 	}
 	// Kartice Prognoze traže krajnosti za sve letve odjednom, pa ne pitaju
-	// sito: izostavljaju samo vrijednost izvan općeg raspona.
-	if k := rs.Krajnosti(ctx, id); len(k) != 2 || k[0].LevelCm != 1400 || k[1].LevelCm != 120 {
-		t.Errorf("bez sita za kartice: %+v", k)
+	// sito: izostavljaju vrijednost izvan općeg raspona i vrijednosti pod
+	// ručnom oznakom kvara (TestKarticaBezOznacenogKvara). Ovdje oznake nema,
+	// pa kvar koji je samo prepoznat ostaje.
+	if k, err := rs.Krajnosti(ctx, id); err != nil || len(k) != 2 || k[0].LevelCm != 1400 || k[1].LevelCm != 120 {
+		t.Errorf("bez sita za kartice: %+v, %v", k, err)
 	}
 
 	// Ručno upisano očitanje sito ne dira.
@@ -194,10 +196,10 @@ func TestKrajnostiIzArhiveKrozSito(t *testing.T) {
 	if k, _, _, _, err := rs.KrajnostiBezKvara(ctx, id); err != nil || len(k) == 0 || k[0].LevelCm != 1400 {
 		t.Fatalf("bez sita: %+v, %v, proba ne pokazuje kvar iz arhive", k, err)
 	}
-	// kartica Prognoze traži jednog kandidata; zapamćeno iz arhive ipak
-	// mora dati situ sve
-	if k := rs.Krajnosti(ctx, id); len(k) == 0 || k[0].LevelCm != 1400 {
-		t.Fatalf("kartica: %+v", k)
+	// kartica Prognoze bez oznaka traži jednog kandidata; zapamćeno iz
+	// arhive ipak mora dati situ sve
+	if k, err := rs.Krajnosti(ctx, id); err != nil || len(k) == 0 || k[0].LevelCm != 1400 {
+		t.Fatalf("kartica: %+v, %v", k, err)
 	}
 	rs.SetSitoKrajnosti(sitoKrajnosti(func() SitoOcitanja { return r.sito }))
 	rs.SetSitoArhive(sitoKrajnostiArhive(func() SitoOcitanja { return r.sito }))

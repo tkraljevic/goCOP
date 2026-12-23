@@ -91,8 +91,9 @@ takvog; ne dodaj decimale i ne zaokružuj dalje.
   navedi ih uz napomenu iz `note` i nikad ih ne zovi najvišim izmjerenim.
 - `extremes_note` kaže kad krajnosti na ovom računalu nisu poznate, ili
   koliko je očitanja izostavljeno kao kvar mjernog uređaja. Kad piše da se
-  najviši i najniži vodostaj sad ne daju provjeriti, krajnosti nema jer se
-  ne zna jesu li očitanja kvar: reci to, ne navodi krajnosti napamet.
+  najviši i najniži vodostaj sad ne daju provjeriti ili pročitati,
+  krajnosti nema: ne zna se jesu li očitanja kvar, ili se očitanja ne daju
+  pročitati. Reci to, ne navodi krajnosti napamet.
 
 Koliko je sadašnji vodostaj iznad najnižeg ili ispod najvišeg izračunaj
 alatom `calculate`.

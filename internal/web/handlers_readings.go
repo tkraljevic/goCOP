@@ -205,11 +205,12 @@ func (h *ReadingsHandler) SetKrajnosti(f func(context.Context, string) (min, max
 // rekord se vidi odmah, a ne tek kad stigne u arhivu. Letva bez arhive
 // (srpske, mađarske, manje letve BP16) dobiva krajnosti iz evidencije, uz
 // datum od kojeg evidencija ide.
-func (h *ReadingsHandler) krajnostiOcitanja(ctx context.Context, st *models.Station) (min, max *Krajnost) {
+// Kad se ne daju pročitati, umjesto njih je rečenica (krajnostiZaKarticu).
+func (h *ReadingsHandler) krajnostiOcitanja(ctx context.Context, st *models.Station) (min, max *Krajnost, neCitaju string) {
 	if h.krajnosti != nil {
 		min, max = h.krajnosti(ctx, st.Code)
 	}
-	return uzEvidenciju(ctx, h.readingService, *st, min, max) // arhiva se ovdje čita odmah
+	return krajnostiZaKarticu(ctx, h.readingService, *st, min, max) // arhiva se ovdje čita odmah
 }
 
 // SetArhiva daje rukovatelju hidrološku arhivu. Dohvatnik, a ne vrijednost:
@@ -297,6 +298,9 @@ type ReadingHistoryData struct {
 	Dana        int
 	Chart       *Chart
 	ChartUzak   *Chart // isti graf u obliku za telefon
+
+	// KrajnostiNeCitaju je rečenica umjesto MAX i MIN kad se ne daju pročitati
+	KrajnostiNeCitaju string
 
 	// Presjek korita ispod grafa: gdje se voda nalazi u koritu. Ne pod istu
 	// os kao graf — korito je na Batini 1.643 cm, a graf niske vode 16 —
@@ -701,7 +705,7 @@ func (h *ReadingsHandler) ShowHistory(w http.ResponseWriter, r *http.Request) {
 		// Razina akumulacije je kota nad morem, a elektrana istjecanje: najniži
 		// vodostaj letve im ne pripada.
 		if !jeAkumulacija(*station) && !strings.HasPrefix(station.Code, "he-") {
-			data.Najniza, data.Najvisa = h.krajnostiOcitanja(r.Context(), station)
+			data.Najniza, data.Najvisa, data.KrajnostiNeCitaju = h.krajnostiOcitanja(r.Context(), station)
 		}
 	}
 	posaljiStranicu(w, h.tmplHistory, "reading_history.html", data, "stranica letve")

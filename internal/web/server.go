@@ -682,9 +682,20 @@ func NewServer(
 		pokrenut:           time.Now(),
 		slusa:              make(chan struct{}),
 	}
+	readingService.SetOznakeKvara(s.oznakeKvaraLetve)
 
 	s.setupRoutes()
 	return s, nil
+}
+
+// oznakeKvaraLetve su ručne oznake kvara mjernog uređaja letve, za
+// krajnosti kartica; bez baze nema ih.
+func (s *Server) oznakeKvaraLetve(ctx context.Context, letva string) ([]models.KvarUredjaja, error) {
+	repo := s.oznakeKvara()
+	if repo == nil {
+		return nil, nil
+	}
+	return repo.ZaLetvu(ctx, letva)
 }
 
 func (s *Server) setupRoutes() {

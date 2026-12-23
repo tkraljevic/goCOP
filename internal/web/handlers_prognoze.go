@@ -173,7 +173,10 @@ type LetvaPrognoze struct {
 	// se njezin stupanj ne čita kao obrana u tom sektoru (Odluke 5. 11. 2026.)
 	TudjiSektor string
 	Pragovi     []PragKartice
-	Prelazak    *Prelazak // prvi termin u kojem prognoza prelazi prag
+	// KrajnostiNeCitaju je rečenica umjesto MAX i MIN kad se ne daju
+	// pročitati (krajnostiZaKarticu)
+	KrajnostiNeCitaju string
+	Prelazak          *Prelazak // prvi termin u kojem prognoza prelazi prag
 	// Najniži i najviši zabilježeni vodostaj kao brojevi, za sažetak izvoza
 	KrajMin, KrajMax *Krajnost
 	// ZadnjeMjerenje stoji umjesto „sada” letvi iz zapisa modela koja u satu
@@ -1010,7 +1013,7 @@ func (h *PrognozeHandler) opisiLetve(popis map[string]models.Station, letve []Pr
 				// kao MIN i MAX pokazala bi samo ono što je ona zapamtila.
 				if !strings.HasPrefix(l.Letva, "he-") && !cekaju[l.Letva] {
 					k := krajnosti[l.Letva]
-					mn, mx = uzEvidenciju(context.Background(), h.readings, st, k[0], k[1])
+					mn, mx, red.KrajnostiNeCitaju = krajnostiZaKarticu(context.Background(), h.readings, st, k[0], k[1])
 				}
 				red.Pragovi = pragoviKartice(st, mn, mx)
 				// Za sažetak samo kad je arhiva već pročitana: sama evidencija

@@ -180,6 +180,7 @@
           {{else}}· vrh lanca, uzvodno nemamo ništa{{end}}
         </div>
         {{if .Pragovi}}<div class="prog-pragovi">{{range .Pragovi}}<span class="threshold-pill {{.Klasa}}" title="{{.Naslov}}">{{.Oznaka}} {{.Vrijednost}}</span>{{end}}</div>{{end}}
+        {{if .KrajnostiNeCitaju}}<div class="prog-druga">{{.KrajnostiNeCitaju}}</div>{{end}}
       </div>
       <div class="prog-sad">
         {{if .SadaCm}}<div class="prog-sad-cm">{{.SadaCm}} <span class="prog-jed">{{if .SadaJed}}{{.SadaJed}}{{else}}cm{{end}}</span></div>{{end}}
