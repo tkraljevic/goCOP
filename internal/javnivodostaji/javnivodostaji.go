@@ -452,6 +452,9 @@ type Spremiste interface {
 	// odbačen vodostaj (izvan raspona, skok, iznad granice letve): iz takve
 	// vrijednosti uređaja ispravak po ručnom očitanju se ne izvodi
 	OdbaceniSati(ctx context.Context, stationID string, od, do time.Time) (map[int64]bool, error)
+	// OznakeKvara su razdoblja u kojima je operater označio da je mjerni
+	// uređaj letve u kvaru
+	OznakeKvara(ctx context.Context, stationID string) (models.RazdobljaKvara, error)
 	// Ispravi mijenja vodostaj već upisanih preuzetih očitanja kad se ispravak
 	// promijeni, a protok uz njega krivuljama letve (nil kad ih nema)
 	Ispravi(ctx context.Context, ispravci []models.IspravljenoOcitanje, krivulje []models.HQKrivulja) error
@@ -522,6 +525,12 @@ type Uvoznik struct {
 	// (plato.Procjenitelj.GornjaGranica): vrijednost s izvora iznad nje ne
 	// upisuje se. Netočno kad je letva nema; nil znači da je nema nijedna.
 	Granica func(ctx context.Context, sifra string) (models.GranicaLetve, bool)
+
+	// Kvarovi daje kvarove mjernog uređaja letve po šifri koje je program
+	// prepoznao, a potvrdila susjedna letva (prognoza.Sito.PotvrdjeniKvarovi).
+	// Uz ručne oznake (Spremiste.OznakeKvara) iz tih se sati ne izvodi
+	// ispravak po ručnom očitanju; nil znači da vrijede samo ručne oznake.
+	Kvarovi func(ctx context.Context, sifra string, od, do time.Time) (models.RazdobljaKvara, error)
 
 	// Krivulje daje naše krivulje protoka letve iz arhive. Kad izvor da
 	// vodostaj bez protoka, protok se izračuna njima (protokIzKrivulje); nil

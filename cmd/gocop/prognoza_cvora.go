@@ -173,6 +173,28 @@ func sitoArhive(ocitanja *sql.DB, o ovisnostiPrognoze) *prognoza.Sito {
 	return prognoza.NovoSito(ocitanja, o.pragovi, o.kvarovi).SGranicom(o.granica)
 }
 
+// kvaroviZaIspravak daje preuzimanju vodostaja kvarove mjernog uređaja koje
+// je potvrdila susjedna letva, istim pravilima kojima ih lanac ne uzima: iz
+// tih se sati ne izvodi ispravak po ručnom očitanju. Čeka da se svojstva
+// letve nauče, da ispravak nakon pokretanja programa ne bude drukčiji nego
+// prije. Kvar ide po punim satima, pa obuhvaća i očitanja pola sata oko
+// njih; onaj koji još traje nema kraja, jer nova očitanja s izvora još nisu
+// upisana.
+func kvaroviZaIspravak(sito *prognoza.Sito) func(context.Context, string, time.Time, time.Time) (models.RazdobljaKvara, error) {
+	return func(ctx context.Context, letva string, od, do time.Time) (models.RazdobljaKvara, error) {
+		potvrdjeni, err := sito.PotvrdjeniKvarovi(ctx, letva, od, do)
+		var out models.RazdobljaKvara
+		for _, k := range potvrdjeni {
+			r := models.RazdobljeKvara{Od: k.Od.Add(-30 * time.Minute), Do: k.Do.Add(30 * time.Minute)}
+			if k.Traje {
+				r.Do = time.Time{}
+			}
+			out = append(out, r)
+		}
+		return out, err
+	}
+}
+
 // pripremiKvarove uči svojstva letvi za kvar mjerila unaprijed, u
 // pozadini; greška se samo zabilježi (stranica i prognoza ih tada uče kad
 // zatrebaju).

@@ -37,7 +37,11 @@ package javnivodostaji
 //     pa se ne ispravlja: jedno takvo ručno očitanje ne mijenja ništa, a kad
 //     isto kaže i prethodno, ispravak koji je vrijedio prestaje;
 //   - ispravak se ne izvodi iz vrijednosti uređaja koja je odbačena (izvan
-//     raspona, skok) ili je iznad gornje granice letve (zaIspravak).
+//     raspona, skok) ili je iznad gornje granice letve (zaIspravak);
+//   - ručno očitanje za vrijeme kvara uređaja ne daje ispravak, jer razlika
+//     tada govori o kvaru, a ne o odstupanju (ispravak_kvar.go). Kvar pritom
+//     nije ispad: poslije njega opet trebaju dva ručna očitanja, a do njih
+//     vrijedi ispravak od prije kvara.
 //
 // Ispravljaju se samo retci izvora s kojeg se letva preuzima; ono što je čovjek
 // upisao ili zalijepio ostaje kakvo jest.
@@ -104,11 +108,7 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 		return nil
 	}
 	pocetak := od.Add(-rasponIspravka)
-	upisana, err := u.Spremiste.Vodostaji(ctx, st.ID.String(), pocetak, do.Add(time.Minute))
-	if err != nil {
-		return err
-	}
-	odbaceni, err := u.Spremiste.OdbaceniSati(ctx, st.ID.String(), pocetak, do.Add(time.Minute))
+	z, err := u.zaRacunIspravka(ctx, st, podrijetlo, pocetak, do.Add(time.Minute))
 	if err != nil {
 		return err
 	}
@@ -116,12 +116,9 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 	// Plan se slaže samo iz valjanih vrijednosti uređaja, a ispravlja sve
 	// retke izvora; upisano očitanje s vrijednošću uređaja iznad granice
 	// letve ostaje kakvo jest.
-	preuzimanja, err := u.Spremiste.Preuzimanja(ctx, st.ID.String(), pocetak.Add(-rasponIspravka))
-	if err != nil {
-		return err
-	}
-	valjani, upisana := zaIspravak(st, redci, upisana, odbaceni, u.granicaZa(ctx, st.Code).Najvise())
-	plan := sloziPlanIspravka(upisana, valjani, podrijetlo, pocetak, st.Umjeri, preuzimanja)
+	valjani, upisana := zaIspravak(st, redci, z.upisana, z.odbaceni, u.granicaZa(ctx, st.Code).Najvise())
+	upisana = izvanKvara(z.kvar, upisana, valjani, podrijetlo, st.Umjeri)
+	plan := sloziPlanIspravka(upisana, valjani, podrijetlo, pocetak, st.Umjeri, z.preuzimanja)
 	for i := range redci {
 		ispraviRedak(&redci[i], plan.pomakU(redci[i].Kad))
 	}
@@ -217,7 +214,7 @@ func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijet
 	if prvo < 0 {
 		prvo = len(rucna)
 	}
-	plan := planIspravka{{pomak: pocetniIspravak(rucna[prvo:], preuzeta, umjeri)}}
+	plan := planIspravka{{pomak: pocetniIspravak(rucna[prvo:], prijeKvara(preuzeta, rucna[:prvo]), umjeri)}}
 	var prethodna *int
 	var prethodnaKad time.Time
 	uredjaj := vremenaUredjaja(redci, preuzeta)

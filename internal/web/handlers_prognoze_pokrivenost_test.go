@@ -56,6 +56,9 @@ func (*spremisteKruga) Ispravi(context.Context, []models.IspravljenoOcitanje, []
 func (*spremisteKruga) OdbaceniSati(context.Context, string, time.Time, time.Time) (map[int64]bool, error) {
 	return nil, nil
 }
+func (*spremisteKruga) OznakeKvara(context.Context, string) (models.RazdobljaKvara, error) {
+	return nil, nil
+}
 func (*spremisteKruga) ZabiljeziPreuzimanje(context.Context, string, models.Preuzimanje) error {
 	return nil
 }

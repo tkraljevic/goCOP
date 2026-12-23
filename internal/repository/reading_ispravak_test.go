@@ -372,3 +372,81 @@ func TestStanjeIspravkaNakonIspada(t *testing.T) {
 		t.Error("prekinuto čitanje ispada nije javilo grešku")
 	}
 }
+
+// Ručno očitanje dok je uređaj označen kao pokvaren (izmišljeni brojevi) ne
+// daje razliku: stranica letve ne čeka potvrdu, kao što ni račun ispravka od
+// njega ne polazi. Isto vrijedi za ručno odmah iza kvara, uz koje je
+// najbliža vrijednost uređaja iz kvara. Tuđa oznaka ne smeta.
+func TestStanjeIspravkaIzvanKvara(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "kvar.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "test")
+	readings, oznake := NewReadingRepository(baza, rec), NewKvarUredjajaRepository(baza, rec)
+	sp := NewJavniSpremiste(baza, readings)
+	ctx := context.Background()
+	jezero := &models.Station{ID: uuid.New(), Code: "jezero", Name: "Jezero", JavniURL: "https://vodostaji.voda.hr/Home/PregledVodostajaPostaje?postajaID=1", JavniUvoz: true}
+	if err := NewStationRepository(baza, rec).CreateStation(ctx, jezero); err != nil {
+		t.Fatal(err)
+	}
+	id := jezero.ID.String()
+	sada := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	sat := func(h int) time.Time { return sada.Add(time.Duration(h) * time.Hour) }
+	p := func(v int) *int { return &v }
+	var preuzeta []models.Reading
+	for h := -30; h <= 0; h++ {
+		preuzeta = append(preuzeta, models.Reading{ID: uuid.New(), StationID: id, MeasuredAt: sat(h), LevelCm: p(400),
+			Source: models.ReadingSourceImport, Origin: "vodostaji.voda.hr"})
+	}
+	if _, err := sp.Upisi(ctx, preuzeta); err != nil {
+		t.Fatal(err)
+	}
+	rucno := func(kad time.Time) {
+		if err := readings.Create(ctx, &models.Reading{StationID: id, MeasuredAt: kad, LevelCm: p(300), Source: models.ReadingSourceManual}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ceka := func(kada string, htio bool) {
+		t.Helper()
+		if s, err := readings.StanjeIspravka(ctx, id, sada); err != nil || s.CekaPotvrdu() != htio || s.ImaRucno != htio || s.RucnoCm != 300 {
+			t.Errorf("%s: %+v (%v), želim čekanje %v", kada, s, err, htio)
+		}
+	}
+	oznaci := func(letva string, od, do time.Time) {
+		if err := oznake.Oznaci(ctx, &models.KvarUredjaja{Letva: letva, Od: od, Do: &do, Oznacio: "Probni Dežurni"}, sada); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rucno(sat(-20))
+	ceka("bez oznake", true)
+	oznaci("druga-letva", sat(-25), sat(0))
+	ceka("oznaka druge letve", true)
+	oznaci("jezero", sat(-25), sat(-15))
+	ceka("ručno u kvaru", false)
+	rucno(sat(-15).Add(20 * time.Minute))
+	ceka("ručno odmah iza kvara", false)
+	rucno(sat(-10))
+	ceka("ručno poslije kvara", true)
+
+	kvar, err := sp.OznakeKvara(ctx, id)
+	if err != nil || len(kvar) != 1 || !kvar[0].Od.Equal(sat(-25)) || !kvar[0].Do.Equal(sat(-15)) {
+		t.Errorf("oznake kvara: %+v (%v)", kvar, err)
+	}
+	if err := oznake.Oznaci(ctx, &models.KvarUredjaja{Letva: "jezero", Od: sat(-2)}, sada); err != nil {
+		t.Fatal(err)
+	}
+	if kvar, err := sp.OznakeKvara(ctx, id); err != nil || len(kvar) != 2 || !kvar[1].Do.IsZero() {
+		t.Errorf("uređaj još u kvaru: %+v (%v)", kvar, err)
+	}
+	if _, err := baza.Exec(`DROP TABLE kvarovi_uredjaja`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sp.OznakeKvara(ctx, id); err == nil {
+		t.Error("oznake se ne daju pročitati: bez greške")
+	}
+	if _, err := readings.StanjeIspravka(ctx, id, sada); err == nil {
+		t.Error("stanje bez oznaka: bez greške")
+	}
+}

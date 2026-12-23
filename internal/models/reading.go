@@ -493,6 +493,9 @@ type UpisanoOcitanje struct {
 	SirovoCm   *int   // vrijednost mjernog uređaja, kad je očitanje ispravljeno
 	Rucno      bool   // upisao ga je čovjek (ReadingSourceManual)
 	Podrijetlo string // Origin: s kojeg je izvora preuzeto
+	// UKvaru: uređaj je tada bio u kvaru (RazdobljaKvara). Postavlja ga
+	// račun ispravka; iz baze ne dolazi.
+	UKvaru bool
 }
 
 // Sirovo je vrijednost kako ju je dao izvor: prije ispravka, ako ga je bilo.
@@ -520,7 +523,8 @@ type StanjeIspravka struct {
 	PomakCm int
 	// Zadnje pouzdano ručno očitanje (Reading.RucnoPouzdano) iza kojeg je
 	// preuzeto barem jedno očitanje mjernog uređaja, i vrijednost uređaja uz
-	// njega; ImaRucno je netočno kad jednog od toga nema. Ručno bez
+	// njega; ImaRucno je netočno kad jednog od toga nema i kad je operater
+	// označio da je uređaj tada bio u kvaru. Ručno bez
 	// preuzetog iza sebe još nije ispravilo uređaj unatrag, pa se gleda
 	// prethodno (Odluke (19. 12. 2026.)).
 	ImaRucno bool

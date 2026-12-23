@@ -84,7 +84,7 @@ func (r *ReadingRepository) zadnjeRucno(ctx context.Context, stationID string, s
 	}
 	s.RucnoKad, s.RucnoCm = rucna[0].kad, rucna[0].cm
 	var uredjajKad time.Time
-	s.SirovoCm, uredjajKad, s.ImaRucno, err = r.uredjajUz(ctx, stationID, s.RucnoKad)
+	s.SirovoCm, uredjajKad, s.ImaRucno, err = r.uredjajZaRazliku(ctx, stationID, s.RucnoKad)
 	if err == nil {
 		s.RazlikaOd, err = r.razlikaOd(ctx, stationID, rucna, s.PrevelikaRazlika())
 	}
@@ -126,7 +126,7 @@ func (r *ReadingRepository) razlikaOd(ctx context.Context, stationID string, ruc
 		od = rucna[0].kad
 	}
 	for _, o := range rucna[1:] {
-		sirovo, _, ima, err := r.uredjajUz(ctx, stationID, o.kad)
+		sirovo, _, ima, err := r.uredjajZaRazliku(ctx, stationID, o.kad)
 		if err != nil || !ima || !(models.StanjeIspravka{ImaRucno: true, RucnoCm: o.cm, SirovoCm: sirovo}).PrevelikaRazlika() {
 			return od, err
 		}
@@ -184,6 +184,28 @@ func ispadi(vremena []time.Time, od time.Time, preuzimanja []models.Preuzimanje)
 		return pocetak, kraj, time.Time{}
 	}
 	return pocetak, kraj, prva
+}
+
+// uredjajZaRazliku je vrijednost mjernog uređaja uz ručno očitanje
+// (uredjajUz) iz koje se smije računati razlika. Kad je operater označio da
+// je uređaj tada bio u kvaru, takve nema: razlika govori o kvaru, pa ništa ne
+// čeka i ne ispravlja se (isto računa javnivodostaji). Kad je uređaj javio
+// vraća se i tada, jer kvar nije ispad.
+func (r *ReadingRepository) uredjajZaRazliku(ctx context.Context, stationID string, rucno time.Time) (int, time.Time, bool, error) {
+	cm, kad, ima, err := r.uredjajUz(ctx, stationID, rucno)
+	if err != nil || !ima {
+		return cm, kad, false, err
+	}
+	kvar, err := razdobljaKvara(ctx, r.db, stationID)
+	if err != nil {
+		return 0, kad, false, err
+	}
+	_, rucnoUKvaru := kvar.Pocetak(rucno)
+	_, uredjajUKvaru := kvar.Pocetak(kad)
+	if rucnoUKvaru || uredjajUKvaru {
+		return 0, kad, false, nil
+	}
+	return cm, kad, true, nil
 }
 
 // uredjajUz je vrijednost mjernog uređaja najbliža zadanom trenutku, unutar

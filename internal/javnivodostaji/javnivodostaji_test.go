@@ -64,6 +64,14 @@ type probnoSpremiste struct {
 	// preuzimanja su uspješna preuzimanja na ovom računalu
 	preuzimanja       []models.Preuzimanje
 	greskaPreuzimanja error
+	// oznake su kvarovi uređaja koje je označio operater
+	oznake       models.RazdobljaKvara
+	greskaOznaka error
+	greskaSati   error // čitanja odbačenih sati
+}
+
+func (p *probnoSpremiste) OznakeKvara(context.Context, string) (models.RazdobljaKvara, error) {
+	return p.oznake, p.greskaOznaka
 }
 
 func (p *probnoSpremiste) ZabiljeziPreuzimanje(_ context.Context, _ string, x models.Preuzimanje) error {
@@ -82,7 +90,7 @@ func (p *probnoSpremiste) OdbaceniSati(context.Context, string, time.Time, time.
 	for _, o := range p.odbaceno {
 		out[o.Kad.Unix()] = true
 	}
-	return out, nil
+	return out, p.greskaSati
 }
 func (p *probnoSpremiste) Ispravi(_ context.Context, i []models.IspravljenoOcitanje, k []models.HQKrivulja) error {
 	p.ispravljeno = append(p.ispravljeno, i...)
