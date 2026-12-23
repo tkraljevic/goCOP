@@ -362,7 +362,9 @@ type JournalSheet struct {
 
 	// VodostajiPrograma je tekst vodostaja koji je program zadnji put sam
 	// upisao na list. Kad se WaterLevels od njega razlikuje, vodostaje je
-	// netko upisao ili promijenio rukom (RucniVodostaji). Ne prikazuje se.
+	// netko upisao ili promijenio rukom (RucniVodostaji). Spremanje lista
+	// koje polje isprazni ili promijeni briše ga, pa ni isti tekst upisan
+	// poslije rukom nije programski. Ne prikazuje se.
 	VodostajiPrograma string `json:"vodostaji_programa,omitempty"`
 
 	// Struktura osoblja i strojeva: "ULOGA:broj;ULOGA:broj"

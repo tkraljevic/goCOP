@@ -125,3 +125,18 @@ func TestStariListImaRucneVodostaje(t *testing.T) {
 		t.Errorf("stari prazan list: %v, %q", stanje, sh.WaterLevels)
 	}
 }
+
+// Kad dežurni polje isprazni ili promijeni i spremi, a poslije rukom upiše
+// baš tekst koji je program bio upisao, vodostaji su ručni.
+func TestIstiTekstUpisanRukomJeRucni(t *testing.T) {
+	for _, medju := range []string{"", "Primjerovo: 300 cm"} {
+		p, j, ocitanja, letva := probaRucnih(t, 321)
+		list, _ := p.nalog(t, j, p.oUB)
+		p.upisiVodostaje(t, j, list.ID, medju)
+		p.upisiVodostaje(t, j, list.ID, "Primjerovo: 321 cm")
+		ocitaj(t, p, ocitanja, letva, 8, 330)
+		if stanje, sh := p.osvjezi(t, j, list.ID); stanje != VodostajiRucni || sh.WaterLevels != "Primjerovo: 321 cm" {
+			t.Errorf("između %q: %v, %q", medju, stanje, sh.WaterLevels)
+		}
+	}
+}

@@ -776,6 +776,12 @@ func (s *JournalService) UpdateSheet(ctx context.Context, perms *models.UserPerm
 		cur.Conditions, cur.Temperature, cur.WindFrom, cur.WindTo = sh.Conditions, sh.Temperature, sh.WindFrom, sh.WindTo
 		cur.Pressure, cur.Precipitation, cur.WaterLevels = sh.Pressure, sh.Precipitation, sh.WaterLevels
 		cur.Rating, cur.RatingNote, cur.Staff, cur.Machines = sh.Rating, sh.RatingNote, sh.Staff, sh.Machines
+		// čim je polje ispražnjeno ili promijenjeno rukom, tekst programa
+		// više ne vrijedi: inače bi isti tekst kasnije upisan rukom
+		// izgledao kao programski
+		if cur.WaterLevels == "" || cur.RucniVodostaji() {
+			cur.VodostajiPrograma = ""
+		}
 		if sh.WeatherSource != "" {
 			cur.WeatherSource = sh.WeatherSource
 		}
