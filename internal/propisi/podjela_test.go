@@ -517,3 +517,17 @@ func TestPrilogKojiSeNePrepozna(t *testing.T) {
 		t.Errorf("upozorenja %+v", p.Upozorenja)
 	}
 }
+
+// Izmjena koja donosi novi prilog u navodnicima ostavlja redak „»PRILOG 1.”
+// u svom članku namjerno, pa upozorenja „Prilog nije prepoznat” nema.
+func TestPrilogUNavodnicimaBezUpozorenja(t *testing.T) {
+	p := Podijeli([]Odlomak{
+		od("clanak", "Članak 1."), od("t-9-8", "Prilog 1. mijenja se i glasi:"),
+		od("prilog", "»PRILOG 1."), od("t-9-8", "Novi tekst priloga."),
+		od("prilog", "PRILOG 2."), od("t-9-8", "Drugi novi prilog.«."),
+		od("clanak", "Članak 2."), od("t-9-8", "Ovaj Pravilnik stupa na snagu osmoga dana."),
+	})
+	if len(p.Upozorenja) != 0 {
+		t.Errorf("upozorenja %+v", p.Upozorenja)
+	}
+}

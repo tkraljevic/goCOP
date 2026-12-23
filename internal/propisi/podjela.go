@@ -311,7 +311,7 @@ func (p *podjela) tijelo(o Odlomak) {
 		if d.Vrsta == models.DioOdlomak {
 			u := &p.upozorenja[len(p.upozorenja)-1]
 			u.Retci = append(u.Retci, retciOdlomka(o)...)
-		} else if strings.HasPrefix(o.Klasa, klasaPrilog) {
+		} else if !o.navod && o.Tablica == nil && strings.HasPrefix(o.Klasa, klasaPrilog) {
 			p.upozorenja = append(p.upozorenja, Upozorenje{Vrsta: UpozorenjePrilog, Dio: d.Oznaka,
 				Sto: fmt.Sprintf("Prilog nije prepoznat: „%s”. Taj redak i tekst iza njega ostali su u dijelu ispred njega (%s).", o.Tekst, d.Naziv())})
 		}
