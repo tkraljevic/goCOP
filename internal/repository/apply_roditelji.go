@@ -341,7 +341,7 @@ func arhivirajSamoUKnjizi(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder,
 			oznaka, err = rec.ArchiveIn(ctx, tx, v.Channel, v.Entity, v.EntityID, v.Payload)
 		}
 		if _, prava := ogradePrava[v.Entity]; err == nil && prava {
-			err = zapamtiVlastitu(ctx, tx, oznaka) // spomenik dužnosti napisalo je ovo računalo
+			err = zapamtiVlastitu(ctx, tx, oznaka, false) // spomenik dužnosti napisalo je ovo računalo
 		}
 	}
 	return err

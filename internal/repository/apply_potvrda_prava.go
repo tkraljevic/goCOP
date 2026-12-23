@@ -67,6 +67,9 @@ func NacinOdlukePrava(ctx context.Context, baza *sql.DB, potpis PotpisMreze) (st
 	return nacinOdluke(ctx, baza, potpis)
 }
 
+// drziKljuc: ovo računalo potpisuje ključem mreže
+func drziKljuc(potpis PotpisMreze) bool { return potpis != nil && potpis.DrziKljucMreze() }
+
 func nacinOdluke(ctx context.Context, q rowQuerier, potpis PotpisMreze) (string, error) {
 	kljuc, err := kljucMreze(ctx, q)
 	switch {
@@ -74,7 +77,7 @@ func nacinOdluke(ctx context.Context, q rowQuerier, potpis PotpisMreze) (string,
 		return "", err
 	case kljuc == nil:
 		return OdlukaOvdje, nil
-	case potpis != nil && potpis.DrziKljucMreze():
+	case drziKljuc(potpis):
 		return OdlukaKljucem, nil
 	}
 	return OdlukaDrugdje, nil
@@ -256,7 +259,7 @@ func stanjeIzKnjige(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id 
 	odluke, mjerodavno, err := odlukeZaStanje(ctx, tx, entitet, id)
 	var vlastite map[string]bool
 	if err == nil && mjerodavno {
-		vlastite, err = vlastiteVerzije(ctx, tx, entitet, id)
+		vlastite, err = vlastiteBezKljuca(ctx, tx, entitet, id)
 	}
 	if err != nil || !mjerodavno {
 		return stanjePrava{}, false, err
@@ -431,7 +434,7 @@ func potpisiSPravima(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potp
 // Verzija koja ne mijenja prava (npr. prijava) potvrdu ne treba. Zove se
 // nakon lokalne izmjene, u njezinoj transakciji.
 func potvrdiIzmjenu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, oznaka string) error {
-	if potpis == nil || !potpis.DrziKljucMreze() {
+	if !drziKljuc(potpis) {
 		return nil
 	}
 	v, err := verzijaTx(ctx, tx, oznaka)
@@ -475,7 +478,7 @@ func stanjeDrugdje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id s
 // razmjenom nije vlastita i ne potpisuje se. Zove se pri pokretanju i kad
 // računalo dobije ključ mreže. Vraća koliko je potvrda zapisa potpisano.
 func PotpisiStanjePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze) (int, error) {
-	if potpis == nil || !potpis.DrziKljucMreze() {
+	if !drziKljuc(potpis) {
 		return 0, nil
 	}
 	tx, err := baza.BeginTx(ctx, nil)
@@ -554,14 +557,19 @@ func zapisiPrava(ctx context.Context, tx *sql.Tx) ([][2]string, error) {
 }
 
 // potpisiZapis potpisuje polazno stanje i vlastitu izmjenu jednog zapisa,
-// kad treba, i upisuje novo stanje; vraća koliko je potvrda potpisano
+// kad treba, i upisuje novo stanje; vraća koliko je potvrda potpisano.
+// Vlastite verzije nakon toga vrijede samo koliko i drugdje.
 func potpisiZapis(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, entitet, id string) (int, error) {
 	polaziste, err := potpisiPolaziste(ctx, tx, rec, potpis, entitet, id)
 	vlastita := false
 	if err == nil {
 		vlastita, err = potpisiVlastitu(ctx, tx, rec, potpis, entitet, id)
 	}
-	if err == nil && (polaziste || vlastita) {
+	promijenjeno := false
+	if err == nil {
+		promijenjeno, err = odluceneKljucem(ctx, tx, entitet, id)
+	}
+	if err == nil && (polaziste || vlastita || promijenjeno) {
 		err = obnoviZapis(ctx, tx, entitet, id)
 	}
 	return boolToInt(polaziste) + boolToInt(vlastita), uZapisu([2]string{entitet, id}, err)

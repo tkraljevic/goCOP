@@ -10,7 +10,9 @@ package repository
 //     sažimanja ili prije nego što je stigla) postavlja prava iz potvrde;
 //     promjene prije nje koje su čekale su zamijenjene;
 //   - verzija napisana na ovom računalu (prava_vlastite) ovdje vrijedi kao
-//     potvrđena, dok o njoj nije potpisano drukčije;
+//     potvrđena, dok o njoj nije potpisano drukčije; na računalu s ključem
+//     mreže ne, jer ono svoje promjene prava potpisuje, pa ih računa kao i
+//     ostala računala i promjena koja čeka ostaje na popisu;
 //   - odbijena verzija ne mijenja ništa, a ni verzija s istim pravima između
 //     istih dviju potvrda (odbijanje je preneseno), i kad je napisana na
 //     ovom računalu;
@@ -370,16 +372,38 @@ func zadnjaIspravnaTx(ctx context.Context, tx *sql.Tx, entitet, id string) (ledg
 // ---- vlastite verzije ----
 
 // zapamtiVlastitu bilježi da je verziju računa ili dužnosti napisalo ovo
-// računalo
-func zapamtiVlastitu(ctx context.Context, tx *sql.Tx, versionID string) error {
-	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO prava_vlastite (version_id) VALUES (?)`, versionID)
+// računalo; kljucem kad pritom drži ključ mreže, pa je potpisuje samo
+func zapamtiVlastitu(ctx context.Context, tx *sql.Tx, versionID string, kljucem bool) error {
+	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO prava_vlastite (version_id, kljucem) VALUES (?, ?)`, versionID, boolToInt(kljucem))
 	return err
+}
+
+// odluceneKljucem bilježi da je računalo s ključem mreže potpisalo što treba
+// od vlastitih verzija zapisa; javlja je li ijedna dosad vrijedila bez toga
+func odluceneKljucem(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, error) {
+	r, err := tx.ExecContext(ctx, `UPDATE prava_vlastite SET kljucem = 1 WHERE kljucem = 0
+		AND version_id IN (SELECT version_id FROM record_versions WHERE entity = ? AND entity_id = ?)`, entitet, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := r.RowsAffected()
+	return n > 0, err
 }
 
 // vlastiteVerzije su verzije zapisa koje je napisalo ovo računalo
 func vlastiteVerzije(ctx context.Context, tx *sql.Tx, entitet, id string) (map[string]bool, error) {
+	return oznakeVlastitih(ctx, tx, entitet, id, 1)
+}
+
+// vlastiteBezKljuca su vlastite verzije koje ovdje vrijede i bez potpisa:
+// računalo nije držalo ključ mreže, pa odluku o njima čeka
+func vlastiteBezKljuca(ctx context.Context, tx *sql.Tx, entitet, id string) (map[string]bool, error) {
+	return oznakeVlastitih(ctx, tx, entitet, id, 0)
+}
+
+func oznakeVlastitih(ctx context.Context, tx *sql.Tx, entitet, id string, doKljucem int) (map[string]bool, error) {
 	ids, err := idsOf(ctx, tx, `SELECT p.version_id FROM prava_vlastite p JOIN record_versions v ON v.version_id = p.version_id
-		WHERE v.entity = ? AND v.entity_id = ?`, entitet, id)
+		WHERE v.entity = ? AND v.entity_id = ? AND p.kljucem <= ?`, entitet, id, doKljucem)
 	out := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		out[id] = true

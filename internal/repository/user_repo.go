@@ -70,7 +70,7 @@ func (r *UserRepository) uKnjigu(ctx context.Context, tx *sql.Tx, upis func(cont
 	entitet, id string, sadrzaj any) (string, error) {
 	oznaka, err := upis(ctx, tx, entitet, id, r.sIzmjenom(sadrzaj))
 	if err == nil {
-		err = zapamtiVlastitu(ctx, tx, oznaka)
+		err = zapamtiVlastitu(ctx, tx, oznaka, drziKljuc(r.potpis))
 	}
 	if err == nil {
 		err = potvrdiIzmjenu(ctx, tx, r.rec, r.potpis, oznaka)

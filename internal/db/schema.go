@@ -1216,9 +1216,12 @@ func InitSchema(database *sql.DB) error {
 		// (repository/apply_potvrda_stanje.go): na ovom računalu vrijede i
 		// dok ih računalo s ključem mreže ne potvrdi. Verzija s imenom ovog
 		// računala koja je stigla razmjenom ovdje nije, pa ne vrijedi kao
-		// vlastita. Lokalno: ne ide u knjigu ni u razmjenu.
+		// vlastita. kljucem = 1: računalo je tada držalo ključ mreže i
+		// potpisalo što treba, pa verzija vrijedi samo koliko i drugdje.
+		// Lokalno: ne ide u knjigu ni u razmjenu.
 		`CREATE TABLE IF NOT EXISTS prava_vlastite (
-			version_id TEXT PRIMARY KEY
+			version_id TEXT PRIMARY KEY,
+			kljucem INTEGER NOT NULL DEFAULT 0
 		);`,
 
 		// Zapamćen ishod provjere stare zajedničke početne lozinke
@@ -2145,6 +2148,9 @@ func migrateSchema(database *sql.DB) error {
 		// Kad je ovo računalo zadnji put spremilo šifriranu kopiju ključa
 		// mreže (G9b, peers/kljuc_kopija.go); NULL: nikad. Lokalno.
 		{"network", "kopija_kljuca", "DATETIME"},
+		// Verzija računa ili dužnosti o kojoj je odlučilo ovo računalo
+		// dok je držalo ključ mreže (repository/apply_potvrda_stanje.go)
+		{"prava_vlastite", "kljucem", "INTEGER NOT NULL DEFAULT 0"},
 		// Put zadnje razmjene s računalom (F1b, peers/put_razmjene.go): put
 		// (razmjena.Put), je li adresa druge strane privatna (za naziv LAN
 		// sync ili SERVER sync), RTT, otkad razmjena ide tim putem i zašto ne
