@@ -253,6 +253,44 @@ func TestKasnaVerzijaLetvePodIstomOznakom(t *testing.T) {
 	}
 }
 
+// List s nečitljivim vremenom, koji je na površinu stavio stariji program,
+// miče se kad u knjizi nema nijedne ispravne verzije; čitljiv ostaje.
+func TestNecitljivListSePovrsineMice(t *testing.T) {
+	c := noviCvor(t, "ured")
+	repo := NewVodocuvarRepository(c.db, c.rec)
+	upisi := func(stupac string) string {
+		t.Helper()
+		v := vrijemePunila
+		l := models.VodocuvarskiList{ID: noviVid(t), UserID: "osoba-1", Datum: v, NapisanoAt: &v, PredanoAt: &v, PotvrdenoAt: &v, CreatedAt: v, UpdatedAt: v}
+		izravnoUKnjigu(t, c.db, neispravnogSadrzaja(t, verzijaZa(t, EntityVodocuvarski, l.ID, noviVid(t), l)))
+		_, err := c.db.Exec(vodocuvarskiUpsert, vodocuvarskiArgs(&l)...)
+		nuzno(t, err)
+		if stupac != "" {
+			_, err = c.db.Exec(`UPDATE vodocuvarski_listovi SET `+stupac+` = '12026-03-14 10:00:00 +0000 UTC' WHERE id = ?`, l.ID)
+			nuzno(t, err)
+		}
+		return l.ID
+	}
+	citljiv := upisi("")
+	necitljivi := map[string]string{}
+	for _, stupac := range []string{"datum", "napisano_at", "predano_at", "potvrdeno_at", "created_at", "updated_at"} {
+		necitljivi[stupac] = upisi(stupac)
+	}
+	_, err := ReplaySurface(ctxRaz, c.db, c.rec)
+	nuzno(t, err)
+	if !imaRedak(t, c, "vodocuvarski_listovi", citljiv) {
+		t.Error("čitljiv list je maknut")
+	}
+	for stupac, id := range necitljivi {
+		if imaRedak(t, c, "vodocuvarski_listovi", id) {
+			t.Errorf("list s nečitljivim stupcem %s je ostao", stupac)
+		}
+	}
+	if svi, err := repo.List(ctxRaz, FiltarListova{}); err != nil || len(svi) != 1 {
+		t.Errorf("popis listova: %d (%v), očekivan jedan", len(svi), err)
+	}
+}
+
 // Traženje novije verzije letve po šifri ide kazalom: primjena ga zove za
 // svaku letvu, a bez kazala svaki put čita sve novije verzije svih letava.
 func TestNovijaLetvaPoSifriIdeKazalom(t *testing.T) {
