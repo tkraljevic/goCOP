@@ -50,7 +50,8 @@ func (s *MtsService) provjeriIskljucivanje(ctx context.Context, v *models.VrstaS
 
 // kakoIsprazniti kaže redom što napraviti da vrste više nigdje nema. Što se
 // vraća s terena opet je na putu, pa zaprimanje ide poslije vraćanja, a otpis
-// na kraju. Količina manja od nule ne može se otpisati.
+// zatim. Količina manja od nule ne može se otpisati, nego je poslije otpisa
+// ispravi prazna inventura (praznaInventura).
 func (z *zalihaVrste) kakoIsprazniti() string {
 	koraci := "Prvo vrati u skladište što je na terenu"
 	if slices.ContainsFunc(z.naPutu, func(p models.Posiljka) bool { return p.Slanje.PremaSkladisteID == "" }) {
@@ -58,7 +59,7 @@ func (z *zalihaVrste) kakoIsprazniti() string {
 	}
 	koraci += ", zatim zaprimi sve što je na putu, pa otpiši što je u skladištima."
 	if len(z.manjeOdNule()) > 0 {
-		koraci += " Količinu manju od nule ne otpisuj, nego je riješi inventurom tog skladišta."
+		koraci += " Količinu manju od nule ne otpisuj, nego je na kraju riješi inventurom tog skladišta na današnji dan."
 	}
 	return koraci
 }
@@ -97,7 +98,8 @@ func (s *MtsService) UpozorenjeManjeOdNule(ctx context.Context, v *models.VrstaS
 	if len(minus) == 0 {
 		return "", nil
 	}
-	return "Stanje je po knjizi manje od nule: " + strings.Join(minus, "; ") + ". Riješi to inventurom: upiši koliko je u skladištu stvarno prebrojano i zaključi je.", nil
+	return "Stanje je po knjizi manje od nule: " + strings.Join(minus, "; ") + ". Riješi to inventurom: upiši koliko je u skladištu stvarno prebrojano i zaključi je. " +
+		"Ako u skladištu nema ničega, a po knjizi robe još ima, prvo je otpiši.", nil
 }
 
 // vrstePoOznaci vraća cijeli katalog, i ugašene vrste, po oznaci
@@ -106,11 +108,16 @@ func (s *MtsService) vrstePoOznaci(ctx context.Context) (map[string]models.Vrsta
 	if err != nil {
 		return nil, err
 	}
+	return poOznaci(vrste), nil
+}
+
+// poOznaci slaže vrste po oznaci
+func poOznaci(vrste []models.VrstaSredstva) map[string]models.VrstaSredstva {
 	po := make(map[string]models.VrstaSredstva, len(vrste))
 	for _, v := range vrste {
 		po[v.ID] = v
 	}
-	return po, nil
+	return po
 }
 
 // sloziStavke slaže stavke inventure koja nije zaključena po oblicima u kojima
@@ -120,11 +127,19 @@ func (s *MtsService) sloziStavke(ctx context.Context, p *models.Popis) (vrste ma
 	if vrste, err = s.vrstePoOznaci(ctx); err != nil {
 		return nil, nil, err
 	}
-	if knjizno, err = s.knjiznoNaDan(ctx, p); err != nil {
+	stanje, err := s.StanjeSkladista(ctx, p.SkladisteID, &p.Dan)
+	if err != nil {
 		return nil, nil, err
 	}
-	p.Stavke = dodajNeispravno(stavkePoOblicima(p.Stavke, vrste), knjizno)
+	knjizno = knjiznoPoOblicima(stanje)
+	p.Stavke = stavkeNacrta(p.Stavke, vrste, knjizno)
 	return vrste, knjizno, nil
+}
+
+// stavkeNacrta slaže stavke nacrta prema katalogu i knjižnom stanju (ključ
+// "vrsta|oblik") na dan inventure
+func stavkeNacrta(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredstva, knjizno map[string]float64) []models.PopisnaStavka {
+	return dodajNeispravno(stavkePoOblicima(stavke, vrste), knjizno)
 }
 
 // obliciPopisa su oblici u kojima inventura broji vrstu. Neispravno se broji

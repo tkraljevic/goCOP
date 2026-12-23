@@ -217,7 +217,7 @@ func TestMtsKoraciPorukeVodeDoIskljucivanja(t *testing.T) {
 			uObaSkladista + "40 kom, u skladištu „Skladište Ribnjak” -20 kom, na terenu 40 kom i na putu 20 kom; napunjeno u skladištu „Skladište Ribnjak” 20 kom; " +
 				"neispravno u skladištu „Centralno skladište Osijek” 10 kom",
 			"Prvo zaprimi što je na putu prema terenu i sve s terena vrati u skladište, zatim zaprimi sve što je na putu, pa otpiši što je u skladištima. " +
-				"Količinu manju od nule ne otpisuj, nego je riješi inventurom tog skladišta. "},
+				"Količinu manju od nule ne otpisuj, nego je na kraju riješi inventurom tog skladišta na današnji dan. "},
 	} {
 		t.Run(sl.ime, func(t *testing.T) {
 			r := novoRacunalo(t, "ured")
@@ -324,13 +324,17 @@ func TestMtsUpozorenjeManjeOdNule(t *testing.T) {
 	moraProci(t, r.podjela(t, id, true))
 	r.moraStajati(t, "opet uključeno", r.sk, id, map[string]float64{models.OblikPrazno: -20, models.OblikPunjeno: 20})
 	upozorenje("Stanje je po knjizi manje od nule: u skladištu „Centralno skladište Osijek” prazno -20 kom; u skladištu „Skladište Ribnjak” prazno -1,5 kom. " +
-		"Riješi to inventurom: upiši koliko je u skladištu stvarno prebrojano i zaključi je.")
+		"Riješi to inventurom: upiši koliko je u skladištu stvarno prebrojano i zaključi je. " +
+		"Ako u skladištu nema ničega, a po knjizi robe još ima, prvo je otpiši.")
 
+	// prvo skladište je prazno, pa se 20 napunjenih prvo otpiše
+	r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometOtpis, VrstaID: id, Oblik: models.OblikPunjeno, Kolicina: 20})
 	for sk, prebrojano := range map[*models.Skladiste]float64{r.sk: 0, drugo: 18.5} {
 		p := r.inventura(t, sk, id, pocetakDana(time.Now().In(models.Zagreb)), map[string]float64{models.OblikPrazno: 0, models.OblikPunjeno: prebrojano})
 		moraProci(t, r.s.ZakljuciPopis(r.ctx, r.u, r.prava, p.ID))
 	}
 	upozorenje("")
+	r.moraStajati(t, "poslije inventure", r.sk, id, map[string]float64{})
 	r.moraStajati(t, "poslije inventure", drugo, id, map[string]float64{models.OblikPunjeno: 18.5})
 
 	_, err = r.baza.Exec(`ALTER TABLE mts_promet RENAME TO mts_promet_drugo`)

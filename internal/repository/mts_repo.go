@@ -192,11 +192,16 @@ func NewMtsRepository(db *sql.DB, rec *ledger.Recorder) *MtsRepository {
 
 // ListVrste vraća katalog redom popisa; sve ili samo aktivne
 func (r *MtsRepository) ListVrste(ctx context.Context, sveUkljucivoUgasene bool) ([]models.VrstaSredstva, error) {
+	return listVrste(ctx, r.db, sveUkljucivoUgasene)
+}
+
+// listVrste je ListVrste iz baze ili iz transakcije
+func listVrste(ctx context.Context, u upitnik, sveUkljucivoUgasene bool) ([]models.VrstaSredstva, error) {
 	q := vrstaSelect
 	if !sveUkljucivoUgasene {
 		q += ` WHERE aktivna = 1`
 	}
-	rows, err := r.db.QueryContext(ctx, q)
+	rows, err := u.QueryContext(ctx, q)
 	if err != nil {
 		return nil, err
 	}
@@ -685,6 +690,11 @@ func (r *MtsRepository) BrojZahvata(ctx context.Context, f FiltarPrometa) (int, 
 // Prazno skladište i prazan sektor znače sva skladišta. Datum sužava zbroj
 // na stanje toga dana, kako ga knjiga pokazuje.
 func (r *MtsRepository) Stanje(ctx context.Context, skladisteID, sektor string, naDan *time.Time) ([]models.Stanje, error) {
+	return stanjeSkladista(ctx, r.db, skladisteID, sektor, naDan)
+}
+
+// stanjeSkladista je Stanje iz baze ili iz transakcije
+func stanjeSkladista(ctx context.Context, u upitnik, skladisteID, sektor string, naDan *time.Time) ([]models.Stanje, error) {
 	q := `SELECT p.skladiste_id, p.vrsta_id, ` + oblikPrometaSQL + `, SUM(p.kolicina)` + prometFrom + ` WHERE p.skladiste_id <> ''`
 	var args []any
 	if skladisteID != "" {
@@ -700,7 +710,7 @@ func (r *MtsRepository) Stanje(ctx context.Context, skladisteID, sektor string, 
 		args = append(args, dayKey(*naDan))
 	}
 	q += ` GROUP BY p.skladiste_id, p.vrsta_id, ` + oblikPrometaSQL
-	rows, err := r.db.QueryContext(ctx, q, args...)
+	rows, err := u.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}

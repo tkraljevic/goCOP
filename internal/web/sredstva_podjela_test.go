@@ -218,7 +218,7 @@ func TestKatalogUpozoravaNaManjeOdNule(t *testing.T) {
 	}
 	zahvat(models.PrometOtpis, 12)
 	if p := uspjeh(true); p != "Vrsta „Lopata” je upisana. Stanje je po knjizi manje od nule: u skladištu „Skladište Bilje” prazno -5 kom. "+
-		"Riješi to inventurom: upiši koliko je u skladištu stvarno prebrojano i zaključi je." {
+		"Riješi to inventurom: upiši koliko je u skladištu stvarno prebrojano i zaključi je. Ako u skladištu nema ničega, a po knjizi robe još ima, prvo je otpiši." {
 		t.Errorf("poruka uz minus: %q", p)
 	}
 	if v, err := o.svc.Vrsta(context.Background(), "lopata"); err != nil || !v.ImaOblike() {
