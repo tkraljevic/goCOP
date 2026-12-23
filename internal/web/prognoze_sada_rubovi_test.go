@@ -2,6 +2,9 @@ package web
 
 import (
 	"context"
+	"gocop/internal/prognoza"
+	stdhtml "html"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -213,13 +216,14 @@ func TestUredjajNeSlazeSRucnim(t *testing.T) {
 		ime   string
 		cm    func(time.Time) int
 		kvar  bool
+		racun float64 // broj lanca: polazi od očitanja s prednošću u satu
 		sada  float64
 		zelim string
 	}{
-		{"zdrav uređaj", mirno(128), false, 400, "mjerni uređaj javlja 128 cm, ne slaže se s ručnim očitanjem"},
-		{"označen kvar", mirno(128), true, 400, ""},
-		{"prepoznat kvar", uKvaru(izdano.Add(-16*time.Hour), izdano), false, 400, ""},
-		{"slaže se", mirno(390), false, 390, ""}, // uređaj je bliže punom satu
+		{"zdrav uređaj", mirno(128), false, 400, 400, "mjerni uređaj javlja 128 cm, ne slaže se s ručnim očitanjem"},
+		{"označen kvar", mirno(128), true, 400, 400, ""},
+		{"prepoznat kvar", uKvaru(izdano.Add(-16*time.Hour), izdano), false, 400, 400, ""},
+		{"slaže se", mirno(390), false, 390, 390, ""}, // uređaj je bliže punom satu
 	} {
 		r := novaRijekaSKvarom(t)
 		r.satno("srednja", izdano.Add(-71*time.Hour), izdano, s.cm)
@@ -230,7 +234,7 @@ func TestUredjajNeSlazeSRucnim(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 400}}}
+		letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": s.racun}}}
 		r.h.sadaMjerenjem(ctx, r.postaje, letve, izdano, time.Time{})
 		l := letve[0]
 		if l.Sada["vodostaj"] != s.sada || l.UredjajNeSlaze != s.zelim {
@@ -267,4 +271,97 @@ func TestPrednostUSatuBezUredjajaUKvaru(t *testing.T) {
 			t.Errorf("u satu ručnog ostaje uređaj u kvaru %+v", rd)
 		}
 	}
+}
+
+// U satu ručnog očitanja uređaj javlja dva broja: jedan se s ručnim slaže,
+// drugi ne. Natpis o uređaju ne stoji, jer se uređaj u tom satu i slaže;
+// bez onog koji se slaže stoji. Brojevi su izmišljeni.
+func TestUredjajSeUSatuISlaze(t *testing.T) {
+	sat := time.Date(2026, 3, 10, 11, 0, 0, 0, time.UTC)
+	cm := func(v int) *int { return &v }
+	rucno := models.Reading{MeasuredAt: sat.Add(10 * time.Minute), LevelCm: cm(400), Source: models.ReadingSourceManual}
+	ne := models.Reading{MeasuredAt: sat, LevelCm: cm(128), Source: models.ReadingSourceImport}
+	slaze := models.Reading{MeasuredAt: sat.Add(20 * time.Minute), LevelCm: cm(395), Source: models.ReadingSourceImport}
+	if x := uredjajUzRucno([]models.Reading{ne, rucno, slaze}, rucno, nil); x != nil {
+		t.Errorf("uz uređaj koji se slaže: %+v", x)
+	}
+	if x := uredjajUzRucno([]models.Reading{ne, rucno}, rucno, nil); x == nil || *x.LevelCm != 128 {
+		t.Errorf("bez uređaja koji se slaže: %+v", x)
+	}
+}
+
+// Kartica uz ručno u „sada” ispiše redak o uređaju koji se ne slaže, a
+// bez njega retka nema. Brojevi su izmišljeni.
+func TestKarticaRedakOUredjaju(t *testing.T) {
+	for _, uz := range []string{"mjerni uređaj javlja 128\u00a0cm, ne slaže se s ručnim očitanjem", ""} {
+		x := LetvaPrognoze{Naziv: "Izmišljena Srednja", SadaCm: "400", SadaIzmjereno: "izmjereno u 10:10", SadaUredjaj: uz}
+		html := stdhtml.UnescapeString(iscrtaj(t, "prognoze.html", PrognozePageData{
+			CurrentUser: &models.User{FullName: "P"}, ActiveNav: "prognoze", Izdano: "23.9.2026. u 11:00",
+			Tablice: []TablicaPrognoza{{Naslov: "Potok", Letve: []LetvaPrognoze{x}}}}))
+		redak := `<div class="prog-druga prog-polazi" title="Lanac polazi od ručnog očitanja. Provjeri i ručno očitanje i mjerni uređaj.">` + uz + `</div>`
+		if uz != "" && !strings.Contains(html, redak) || uz == "" && strings.Contains(html, "Lanac polazi od ručnog očitanja") {
+			t.Errorf("redak %q nije kako treba", uz)
+		}
+	}
+}
+
+// Lanac smije krenuti od kvara kad poslije kvara nije stiglo dobro
+// očitanje koje je lanac mogao uzeti. A: dobro očitanje je iz sata izdanja,
+// pa lanac od njega nije krenuo. B: dobro očitanje iz ranijeg sata
+// izmijenjeno je poslije nastanka izdanja. C: dobro očitanje iz ranijeg
+// sata stiglo je i nije mijenjano prije nastanka, pa broj lanca je
+// izračunat od njega. Brojevi su izmišljeni.
+func TestZdravoPrijeIzdanjaKojeLanacVidi(t *testing.T) {
+	izdano := time.Now().UTC().Truncate(time.Hour)
+	for _, s := range []struct {
+		ime              string
+		zdravo           time.Time // jedino dobro očitanje poslije kvara
+		mijenjanoPoslije bool
+		polazi           bool
+	}{
+		{"A: iz sata izdanja", izdano, false, true},
+		{"B: izmijenjeno poslije nastanka", izdano.Add(-time.Hour), true, true},
+		{"C: stiglo i nije mijenjano", izdano.Add(-time.Hour), false, false},
+	} {
+		r := novaRijekaSKvarom(t)
+		kvarDo := s.zdravo.Add(-time.Hour)
+		r.satno("srednja", izdano.Add(-71*time.Hour), kvarDo, func(kad time.Time) int {
+			if !kad.Before(izdano.Add(-6 * time.Hour)) {
+				return 150
+			}
+			return 120
+		})
+		r.upisi("srednja", s.zdravo, 120, models.ReadingSourceImport)
+		if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, do_, razlog, oznacio, created_at, updated_at)
+			VALUES ('o1', 'srednja', ?, ?, 'plovak zapeo', 'Ana Anić', ?, ?)`, izdano.Add(-6*time.Hour), kvarDo, izdano, izdano); err != nil {
+			t.Fatal(err)
+		}
+		nastalo := time.Now().Add(time.Minute)
+		if s.mijenjanoPoslije {
+			if _, err := r.baza.Exec(`UPDATE readings SET updated_at = ? WHERE measured_at = ?`, nastalo.Add(time.Minute).UTC(), s.zdravo); err != nil {
+				t.Fatal(err)
+			}
+		}
+		letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 150}}}
+		r.h.sadaIzdanja(context.Background(), r.postaje, letve, izdanjeNastalo(t, izdano, nastalo), izdano)
+		l := letve[0]
+		if l.Sada["vodostaj"] != 120 || (l.PolaziOdKvara != "") != s.polazi {
+			t.Errorf("%s: sada %v, polazi od kvara %q", s.ime, l.Sada, l.PolaziOdKvara)
+		}
+	}
+}
+
+// izdanjeNastalo je čitač prognoza sa zapisom da je izdanje izdano
+// napravljeno u trenutku nastalo.
+func izdanjeNastalo(t *testing.T, izdano, nastalo time.Time) *CitacPrognoza {
+	t.Helper()
+	baza, err := prognoza.Otvori(filepath.Join(t.TempDir(), "prognoze.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = baza.Close() }) // privremena baza testa
+	if _, err := baza.Exec(`INSERT INTO izdanja (izdano, verzija, nastalo) VALUES (?, 1, ?)`, izdano.Unix()/3600, nastalo.Unix()); err != nil {
+		t.Fatal(err)
+	}
+	return &CitacPrognoza{db: baza}
 }

@@ -17,6 +17,14 @@ import (
 // „sada”. Letva koja kasni dulje nema ni prognoze (ZaostatakBezPrognoze).
 const SadaUnatrag = 24 * time.Hour
 
+// sadaIzdanja je sadaMjerenjem za izdanje izdano iz čitača c, s trenutkom
+// kad je izdanje napravljeno iz zapisa o izdanju (nastaloIzdanja). Stranica,
+// alati i profil zovu ovo, pa svi isto znaju što je lanac mogao vidjeti.
+func (h *PrognozeHandler) sadaIzdanja(ctx context.Context, postaje map[string]models.Station,
+	letve []PregledLetve, c *CitacPrognoza, izdano time.Time) {
+	h.sadaMjerenjem(ctx, postaje, letve, izdano, nastaloIzdanja(c, izdano))
+}
+
 // sadaMjerenjem stavlja u „sada” zadnje mjerenje letve do sata izdanja.
 // Letva koja u satu izdanja još nije javila mjerenje ondje u izdanju ima broj
 // koji je lanac izračunao iz uzvodnih letvi. Taj broj ne smije izgledati kao
@@ -80,21 +88,25 @@ func (h *PrognozeHandler) sadaLetve(ctx context.Context, st models.Station, l *P
 		if x := uredjajUzRucno(sva, *z, p); x != nil {
 			l.UredjajNeSlaze = fmt.Sprintf("mjerni uređaj javlja %d cm, ne slaže se s ručnim očitanjem", *x.LevelCm)
 		}
-		h.polazakOdKvara(ctx, st, l, sva, p, do, nastalo)
+		h.polazakOdKvara(ctx, st, l, sva, p, izdano, nastalo)
+		if l.PolaziOdKvara != "" {
+			// lanac polazi od uređaja, ne od ručnog: natpis o ručnom ne vrijedi
+			l.UredjajNeSlaze = ""
+		}
 	}
 }
 
 // polazakOdKvara upisuje u l zašto lanac polazi od očitanja uređaja iz
 // kvara (lanacIzKvara) kad je u „sada” mjerenje, a uz njega izračunati
-// broj; inače ništa.
+// broj; inače ništa. Izdanje izdano napravljeno je u trenutku nastalo.
 func (h *PrognozeHandler) polazakOdKvara(ctx context.Context, st models.Station, l *PregledLetve, sva []models.Reading,
-	p *prognoza.Prosijano, do, nastalo time.Time) {
+	p *prognoza.Prosijano, izdano, nastalo time.Time) {
 	r, racuna := l.Izracunato["vodostaj"]
 	if !racuna || p == nil {
 		return
 	}
-	if x := lanacIzKvara(bezKvaraPrijeZdravog(sva, *p, nastalo), *p, r, l.Sada["vodostaj"]); x != nil {
-		l.PolaziOdKvara = h.razlogPolaska(ctx, st, *x, *p, do)
+	if x := lanacIzKvara(bezKvaraPrijeZdravog(sva, *p, izdano, nastalo), *p, r, l.Sada["vodostaj"]); x != nil {
+		l.PolaziOdKvara = h.razlogPolaska(ctx, st, *x, *p, izdano.Add(30*time.Minute))
 	}
 }
 
@@ -240,8 +252,9 @@ func izKvara(rd models.Reading, p prognoza.Prosijano, rucni map[int64][]int) boo
 // uredjajUzRucno je očitanje mjernog uređaja iz sata ručnog očitanja z
 // koje se od z razlikuje više od models.NajveciIspravak: lanac polazi od
 // ručnog, a uređaj javlja nešto sasvim drugo, pa treba provjeriti oba. Od
-// više takvih ono s prednošću u satu (imaPrednost). Nil kad z nije ručno ili
-// takvog nema.
+// više takvih ono s prednošću u satu (imaPrednost). Nil kad z nije ručno,
+// kad takvog nema i kad se ijedno očitanje uređaja iz tog sata s ručnim
+// slaže.
 func uredjajUzRucno(sva []models.Reading, z models.Reading, p *prognoza.Prosijano) *models.Reading {
 	if z.Source != models.ReadingSourceManual || z.LevelCm == nil {
 		return nil
@@ -249,40 +262,48 @@ func uredjajUzRucno(sva []models.Reading, z models.Reading, p *prognoza.Prosijan
 	sat := satOcitanjaWeb(z.MeasuredAt)
 	var x *models.Reading
 	for i := range sva {
-		if rd := &sva[i]; uredjajNeSlaze(*rd, *z.LevelCm, sat, p) && (x == nil || imaPrednost(*rd, *x, sat)) {
+		rd := &sva[i]
+		if !uredjajUSatu(*rd, sat, p) {
+			continue
+		}
+		if !predalekoOdRucnog(*rd, []int{*z.LevelCm}) {
+			return nil // uređaj se u tom satu i slaže s ručnim
+		}
+		if x == nil || imaPrednost(*rd, *x, sat) {
 			x = rd
 		}
 	}
 	return x
 }
 
-// uredjajNeSlaze javlja je li rd očitanje mjernog uređaja iz sata sat koje
-// se od ručnog rucno razlikuje više od models.NajveciIspravak. Ne kad ga je
-// sito p izbacilo ili vidi u kvaru: tada uz letvu već piše razlog.
-func uredjajNeSlaze(rd models.Reading, rucno int, sat int64, p *prognoza.Prosijano) bool {
-	switch {
-	case rd.Source == models.ReadingSourceManual || rd.LevelCm == nil || satOcitanjaWeb(rd.MeasuredAt) != sat:
-		return false
-	case p != nil && (p.Izbaceno(rd.MeasuredAt) || p.UKvaru(rd.MeasuredAt)):
-		return false
-	}
-	return predalekoOdRucnog(rd, []int{rucno})
+// uredjajUSatu javlja je li rd očitanje mjernog uređaja s vodostajem iz
+// sata sat koje sito p nije izbacilo ni vidi u kvaru: uz takvo uz letvu već
+// piše razlog. Sat koji sito vodi kao ručni ono ne sudi, pa tada natpis
+// stoji i kad je uređaj pod oznakom kvara; rečenica je i tada točna.
+func uredjajUSatu(rd models.Reading, sat int64, p *prognoza.Prosijano) bool {
+	return rd.Source != models.ReadingSourceManual && rd.LevelCm != nil && satOcitanjaWeb(rd.MeasuredAt) == sat &&
+		(p == nil || !p.Izbaceno(rd.MeasuredAt) && !p.UKvaru(rd.MeasuredAt))
 }
 
 // bezKvaraPrijeZdravog miče očitanja uređaja iz kvara (izKvara) nakon
 // kojih je do nastanka izdanja (nastalo) stiglo dobro očitanje iz kasnijeg
 // sata: lanac je tada krenuo od tog dobrog, pa broj lanca blizu starog
 // kvara znači samo da je voda stigla do njega. Kvar poslije kojeg je dobro
-// stiglo tek nakon izdanja ostaje: lanac ga je mogao uzeti. Uz nulu (ne zna
-// se kad je izdanje napravljeno) ne miče ništa.
-func bezKvaraPrijeZdravog(sva []models.Reading, p prognoza.Prosijano, nastalo time.Time) []models.Reading {
+// stiglo tek nakon izdanja ostaje: lanac ga je mogao uzeti. Dobrim se broji
+// samo očitanje iz sata prije sata izdanja izdano koje ni upisano ni
+// mijenjano nije poslije nastanka: očitanje iz sata izdanja lanac nije
+// uzeo kao polazište, a izmijenjeno poslije lanac nije vidio. Uz nulu (ne
+// zna se kad je izdanje napravljeno) ne miče ništa.
+func bezKvaraPrijeZdravog(sva []models.Reading, p prognoza.Prosijano, izdano, nastalo time.Time) []models.Reading {
 	if nastalo.IsZero() {
 		return sva
 	}
 	rucni := rucniPoSatu(sva)
+	satIzdanja := satOcitanjaWeb(izdano)
 	zadnjiZdrav, ima := int64(0), false
 	for _, rd := range sva {
-		if sat := satOcitanjaWeb(rd.MeasuredAt); rd.LevelCm != nil && !rd.CreatedAt.After(nastalo) &&
+		if sat := satOcitanjaWeb(rd.MeasuredAt); rd.LevelCm != nil && sat < satIzdanja &&
+			!rd.CreatedAt.After(nastalo) && !rd.UpdatedAt.After(nastalo) &&
 			!izKvara(rd, p, rucni) && (!ima || sat > zadnjiZdrav) {
 			zadnjiZdrav, ima = sat, true
 		}

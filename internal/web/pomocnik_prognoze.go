@@ -110,7 +110,7 @@ func (p PrognozePomocnika) osnovaIzdanja(ctx context.Context, sat time.Time) (os
 	}
 	h := p.s.prognozeH
 	o := osnovaIzdanja{letve: letve, postaje: h.postaje(ctx), izbor: c.Izbor(izdano), zapisi: h.zapisiModela()}
-	h.sadaMjerenjem(ctx, o.postaje, letve, izdano, nastaloIzdanja(c, izdano))
+	h.sadaIzdanja(ctx, o.postaje, letve, c, izdano)
 	o.n = h.nizoviIzdanja(ctx, c, izdano, letve, o.postaje)
 	o.u, _ = c.Upozorenja(izdano)
 	o.pis = pisacUpozorenja{postaje: o.postaje, dani: o.n.naslovi}

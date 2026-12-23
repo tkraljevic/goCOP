@@ -97,7 +97,8 @@ type slucajTablice struct {
 	r                                        *rijekaSKvarom
 	racun, rucnoCm                           float64
 	izdano, zadnje, zdravo, kvarOd, rucnoKad time.Time
-	nastalo                                  time.Time // kad je izdanje napravljeno
+	prognoze                                 *CitacPrognoza // izdanje s trenutkom nastanka
+	uredjaj                                  string         // stupac uređaja iz reda
 }
 
 // sloziTablicu upisuje očitanja reda, računa lanac i, za kvar izbačen
@@ -107,7 +108,7 @@ func sloziTablicu(t *testing.T, red redTablice, kasni time.Duration, sredina boo
 	r := novaRijekaSKvarom(t)
 	ctx := context.Background()
 	pocetak := time.Now().UTC().Truncate(time.Hour).Add(-3 * time.Hour)
-	s := slucajTablice{r: r, zadnje: pocetak.Add(-kasni + 5*time.Minute)}
+	s := slucajTablice{r: r, zadnje: pocetak.Add(-kasni + 5*time.Minute), uredjaj: red.uredjaj}
 	kvarOd := s.zadnje.Add(-2 * time.Hour)
 	switch red.uredjaj {
 	case "zdrav":
@@ -186,7 +187,12 @@ func sloziTablicu(t *testing.T, red redTablice, kasni time.Duration, sredina boo
 		t.Fatal(err)
 	}
 	s.izdano = time.Unix(ishod.Sada*3600, 0).UTC()
-	s.nastalo = time.Now() // Osvjezi zapis izdanja ne piše; sva očitanja su upisana prije
+	// Osvjezi zapis izdanja ne piše: zapisano je da je izdanje napravljeno
+	// sad, a sva očitanja su upisana prije
+	if _, err := baza.Exec(`INSERT INTO izdanja (izdano, verzija, nastalo) VALUES (?, 1, ?)`, ishod.Sada, time.Now().Unix()+1); err != nil {
+		t.Fatal(err)
+	}
+	s.prognoze = &CitacPrognoza{db: baza}
 	nadjen := false
 	for _, iz := range ishod.Izdane {
 		if iz.Letva == "srednja" && iz.Velicina == "vodostaj" && iz.Ciljni == ishod.Sada {
@@ -278,7 +284,7 @@ func vrhBezIzdanja(red redTablice, kasni time.Duration) bool {
 func provjeriRedTablice(t *testing.T, s slucajTablice, sada, natpis string) {
 	t.Helper()
 	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": s.racun, "protok": s.racun / 2}}}
-	s.r.h.sadaMjerenjem(context.Background(), s.r.postaje, letve, s.izdano, s.nastalo)
+	s.r.h.sadaIzdanja(context.Background(), s.r.postaje, letve, s.prognoze, s.izdano)
 	l := letve[0]
 	cm, kad, q := s.ocekivanoSada(sada, natpis)
 	q0, imaQ := l.Sada["protok"]
@@ -309,6 +315,15 @@ func provjeriRedTablice(t *testing.T, s slucajTablice, sada, natpis string) {
 	}
 	if zelimIz := razlogKvaraTablice(natpis); l.PolaziOdKvara != zelimIz {
 		t.Errorf("polazi od kvara %q, želim %q", l.PolaziOdKvara, zelimIz)
+	}
+	// natpis o uređaju kad je u „sada” ručno, a uređaj u tom satu javlja
+	// kvar; nikad uz polazak od kvara ni uz uređaj koji čeka ručno
+	zelimUredjaj := ""
+	if sada == "ručno" && (natpis == "" || natpis == "izračunato") && s.uredjaj != "zdrav" {
+		zelimUredjaj = "mjerni uređaj javlja 1400 cm, ne slaže se s ručnim očitanjem"
+	}
+	if l.UredjajNeSlaze != zelimUredjaj {
+		t.Errorf("uz ručno %q, želim %q", l.UredjajNeSlaze, zelimUredjaj)
 	}
 
 	kraj := s.racun + 50

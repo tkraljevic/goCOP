@@ -760,7 +760,7 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 	data.IzdanoSat = izdano.Unix() / 3600
 	data.IzdaoCvor = c.Izdavac()
 	postaje := h.postaje(r.Context())
-	h.sadaMjerenjem(r.Context(), postaje, letve, izdano, nastaloIzdanja(c, izdano))
+	h.sadaIzdanja(r.Context(), postaje, letve, c, izdano)
 	data.Letve = h.opisiLetve(postaje, letve)
 	opisiSada(data.Letve, letve, izdano)
 	upozorenja, _ := c.Upozorenja(izdano)
