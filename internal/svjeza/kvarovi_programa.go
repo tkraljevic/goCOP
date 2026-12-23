@@ -32,16 +32,17 @@ import (
 // potvrdila susjedna letva; stariji kvar ide u ručni popis kvarova.
 const DanaKvarova = 30
 
-// KvarLetve je kvar mjernog uređaja letve koji je potvrdila susjedna letva:
-// prvo i zadnje očitanje u kvaru.
+// KvarLetve su sati u kojima mjerni uređaj letve nije mjerio vodu: prvo i
+// zadnje očitanje.
 type KvarLetve struct {
 	Od, Do time.Time
-	Susjed string // šifra susjedne letve
+	Susjed string // šifra susjedne letve koja je kvar potvrdila; prazna uz skok
 }
 
 // popisiKvarove napiše popis kvarova programa iznova: ručne oznake iz baze
 // čvora, vrijednosti koje čekaju ručno očitanje, upisane kvarove koje je
-// potvrdila susjedna letva, nove kvarove letvi koje su sad uložene i ručna
+// potvrdila susjedna letva, nove kvarove letvi koje su sad uložene, sate
+// koje prognoza ne uzima zbog pravila skoka (retciSkokova) i ručna
 // očitanja koja ne ulaze u račun (retciBiljeski). Letva kojoj se popis
 // promijenio ide u iz.Kvarovi i gradi se iste noći; veliku promjenu, pa i
 // paket iste noći, dobije samo kad se promijenilo što je već izdano, osim
@@ -58,7 +59,8 @@ func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod, ostaci
 		return err
 	}
 	potvrdjeni, greske := u.retciPotvrdjenih(sada, letve, stari)
-	zivi := slices.Concat(novi, potvrdjeni)
+	skokovi, grSkokova := u.retciSkokova(sada, letve, stari)
+	zivi := slices.Concat(novi, potvrdjeni, skokovi)
 	preneseni, gr := u.preneseni(zivi, stari)
 	biljeske, grBiljeski := u.retciBiljeski(sada, stari)
 	if errors.Is(grBiljeski, errPopisRucnih) {
@@ -66,7 +68,7 @@ func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod, ostaci
 		grBiljeski = nil
 	}
 	ostali, grOstalih := retciBezRazloga(stari)
-	return errors.Join(grOznaka, greske, gr, grBiljeski, grOstalih,
+	return errors.Join(grOznaka, greske, grSkokova, gr, grBiljeski, grOstalih,
 		u.zamijeniPopis(stari, slices.Concat(zivi, preneseni, biljeske, ostali), iz))
 }
 
@@ -85,11 +87,11 @@ func (u *Ulagac) retciOznakaICekanja(sada time.Time, stari []arhiva.KvarPrograma
 }
 
 // razlogPrograma javlja je li razlog retka jedan od onih koje program
-// piše sam i prenosi na ostale dojave letve: ručna oznaka, susjedna letva
-// ili čekanje ručnog očitanja. Retke bilješki program isto piše sam
+// piše sam i prenosi na ostale dojave letve: ručna oznaka, susjedna letva,
+// skok ili čekanje ručnog očitanja. Retke bilješki program isto piše sam
 // (retciBiljeski), ali ih ne prenosi, pa ovdje nisu.
 func razlogPrograma(razlog string) bool {
-	return razlog == arhiva.RazlogOznaka || razlog == arhiva.RazlogSusjed || models.JeCekanje(razlog)
+	return slices.Contains([]string{arhiva.RazlogOznaka, arhiva.RazlogSusjed, arhiva.RazlogSkok}, razlog) || models.JeCekanje(razlog)
 }
 
 // piseProgram javlja piše li program redak s tim razlogom iznova svaki
@@ -410,21 +412,34 @@ const pola = 30 * time.Minute
 func (u *Ulagac) potvrdjeniLetve(letva string, sada time.Time) ([]arhiva.KvarPrograma, error) {
 	od := sada.AddDate(0, 0, -DanaKvarova)
 	kvarovi, err := u.Kvarovi(letva, od, sada)
-	if err != nil || len(kvarovi) == 0 {
+	if err != nil {
 		return nil, err
 	}
-	ocitanja, err := u.ocitanja(letva, od, sada)
+	return u.retciSati(letva, od, sada, kvarovi, func(k KvarLetve) arhiva.KvarPrograma {
+		return arhiva.KvarPrograma{Napomena: arhiva.NapomenaSusjeda + k.Susjed, Razlog: arhiva.RazlogSusjed}
+	})
+}
+
+// retciSati su retci za sate letve u kojima uređaj nije mjerio vodu, za
+// svaki niz vodostaja i protoka s očitanjem u njima; opis daje razlog i
+// napomenu retka.
+func (u *Ulagac) retciSati(letva string, od, sada time.Time, sati []KvarLetve, opis func(KvarLetve) arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
+	if len(sati) == 0 {
+		return nil, nil
+	}
+	ocitanja, err := u.ocitanja(letva, od.Add(-pola), sada)
 	if err != nil {
 		return nil, err
 	}
 	var out []arhiva.KvarPrograma
-	for _, k := range kvarovi {
+	for _, k := range sati {
 		// Sat kvara pokriva očitanja do pola sata prije i poslije punog sata,
 		// jer ih prepoznavanje tako svodi na sat (plato.PoSatu).
 		k.Od, k.Do = k.Od.Add(-pola), k.Do.Add(pola-time.Minute)
 		for _, n := range nizoviUKvaru(ocitanja, k) {
-			out = append(out, arhiva.KvarPrograma{Letva: letva, Izvor: n.izvor, Velicina: n.velicina, Od: k.Od, Do: &k.Do,
-				Napomena: arhiva.NapomenaSusjeda + k.Susjed, Razlog: arhiva.RazlogSusjed}.KaoUPopisu())
+			r := opis(k)
+			r.Letva, r.Izvor, r.Velicina, r.Od, r.Do = letva, n.izvor, n.velicina, k.Od, &k.Do
+			out = append(out, r.KaoUPopisu())
 		}
 	}
 	return out, nil

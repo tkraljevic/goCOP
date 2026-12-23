@@ -287,8 +287,10 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 	uloge := func() ulogecvora.Uloge { return ulogecvora.Trenutne(peersService) }
 	svjezaArh := novaSvjezaArhiva(database, oborineDB, o.podaci, uloge, arhivaURedu, razmjenaArh)
 	svjezaArh.ulagac.Arhiva = arhivaRO // sliv nove mape i zaštita nizova koje arhiva već drži
-	// sati kvara koje je potvrdila susjedna letva ne ulaze u arhivu (Odluke (19. 12. 2026.))
-	svjezaArh.ulagac.Kvarovi = kvaroviZaArhivu(sitoArhive(ocitanjaRO, o))
+	// sati kvara koje je potvrdila susjedna letva i sati koje lanac ne uzima
+	// zbog skoka ne ulaze u arhivu (Odluke (19. 12. 2026.))
+	sitoArh := sitoArhive(ocitanjaRO, o)
+	svjezaArh.ulagac.Kvarovi, svjezaArh.ulagac.Skokovi = kvaroviZaArhivu(sitoArh), skokoviZaArhivu(sitoArh)
 	// ni sati koji čekaju ručno očitanje
 	uzCekanje(osvjezivac, svjezaArh.ulagac, o.cekanje)
 	krug := &satniKrug{

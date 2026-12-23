@@ -70,6 +70,23 @@ func TestKvaroviZaArhivu(t *testing.T) {
 	}
 }
 
+// Svježa arhiva dobiva i sate koje lanac ne uzima zbog skoka; bez
+// prepoznavača kvara nema ni njih, pa upisani retci ostaju.
+func TestSkokoviZaArhivu(t *testing.T) {
+	if skokoviZaArhivu(sitoArhive(nil, ovisnostiPrognoze{})) != nil {
+		t.Error("bez prognoze svježa arhiva ipak traži skokove")
+	}
+	baza, sat := bazaDonjegBroda(t), satBroda
+	if _, err := baza.Exec(`UPDATE readings SET level_cm = 900 WHERE measured_at = ?`, sat(3).UTC()); err != nil {
+		t.Fatal(err)
+	}
+	daj := skokoviZaArhivu(sitoArhive(baza, ovisnostiPrognoze{kvarovi: kvaroviArhiveZadani{}}))
+	skokovi, err := daj("donji-brod", sat(0), sat(6))
+	if err != nil || len(skokovi) != 1 || !skokovi[0].Od.Equal(sat(3)) || !skokovi[0].Do.Equal(sat(3)) || skokovi[0].Susjed != "" {
+		t.Errorf("skokovi za arhivu %+v (%v), želim samo 3 h", skokovi, err)
+	}
+}
+
 // Preuzimanje vodostaja dobiva iste potvrđene kvarove, s pola sata oko
 // punih sati; kvar koji traje nema kraja. Greška čitanja se vraća.
 func TestKvaroviZaIspravak(t *testing.T) {

@@ -290,3 +290,30 @@ func TestLanacIstiUzPrepoznavacKojiPada(t *testing.T) {
 		t.Errorf("lanac uz prepoznavač koji pada: %d sati, bez prepoznavača %d", len(sPadom), len(bez))
 	}
 }
+
+// Svježa arhiva dobiva sate koje pravilo skoka ne pušta u lanac, uzastopne
+// zajedno. Skok u prvom satu razdoblja mjeri se od razine prije njega, a
+// sati prije razdoblja se ne javljaju.
+func TestSitoSkokovi(t *testing.T) {
+	ctx := context.Background()
+	sito := donjiBrodUKvaru(t, nil).SGranicom(func(context.Context, string) (models.GranicaLetve, bool) {
+		return models.GranicaLetve{Cm: 700 + models.IznadNajvisegCm}, true
+	})
+	// u 9 h uređaj je već na putu u kvar; bez razine prije njega to se ne vidi
+	if _, err := sito.o.Ocitanja.Exec(`UPDATE readings SET level_cm = 650 WHERE measured_at = ?`, satDB(9).UTC()); err != nil {
+		t.Fatal(err)
+	}
+	for od, want := range map[int][]int{0: {3, 3, 9, 15}, 4: {9, 15}, 9: {9, 15}, 12: {12, 15}, 16: nil} {
+		skokovi, err := sito.Skokovi(ctx, "donji-brod", satDB(od), satDB(23))
+		var got []int
+		for _, s := range skokovi {
+			got = append(got, s.Od.In(models.Zagreb).Hour(), s.Do.In(models.Zagreb).Hour())
+		}
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("od %d h: %v (%v), želim %v", od, got, err, want)
+		}
+	}
+	if _, err := NovoSito(zatvorenaArhiva(t), nil, nil).Skokovi(ctx, "donji-brod", satDB(0), satDB(23)); err == nil {
+		t.Error("baza koja se ne da čitati prošla je bez greške")
+	}
+}

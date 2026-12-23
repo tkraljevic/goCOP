@@ -193,6 +193,40 @@ func (s *Sito) PotvrdjeniKvarovi(ctx context.Context, letva string, od, do time.
 	return out, nil
 }
 
+// uvodSkoka je koliko prije traženog razdoblja Skokovi čita očitanja: skok
+// se mjeri od zadnje dobre razine, a ona je prije prvog traženog sata.
+const uvodSkoka = 48 * time.Hour
+
+// SatiSkoka su uzastopni puni sati, od prvog do zadnjeg, čija automatska
+// očitanja pravilo skoka ne pušta u prognozu.
+type SatiSkoka struct{ Od, Do time.Time }
+
+// Skokovi su sati letve od od do do koje pravilo skoka ne pušta u prognozu
+// (bezSkokova): lažan skok, vrijednost iznad gornje granice letve, očitanja
+// poslije ispada dok se uređaj ne smiri i vrijednost koja još čeka iduće
+// očitanje. Po njima svježa arhiva te sate izdvaja iz arhive, pa isto
+// pravilo ne stoji na dva mjesta. Ručnih očitanja među njima nema.
+func (s *Sito) Skokovi(ctx context.Context, letva string, od, do time.Time) ([]SatiSkoka, error) {
+	sati, err := s.o.citajSate(ctx, letva, od.Add(-uvodSkoka).UTC(), do.UTC())
+	if err != nil {
+		return nil, err
+	}
+	ctx = sBiljeznikomSkokova(ctx)
+	s.o.bezSkokova(ctx, letva, sati)
+	var out []SatiSkoka
+	for _, x := range skokoviIzdanja(ctx) { // redom sati
+		kad := time.Unix(x.Sat*3600, 0).UTC()
+		switch n := len(out); {
+		case kad.Before(od):
+		case n > 0 && kad.Sub(out[n-1].Do) == time.Hour:
+			out[n-1].Do = kad
+		default:
+			out = append(out, SatiSkoka{Od: kad, Do: kad})
+		}
+	}
+	return out, nil
+}
+
 // satiUKvaru su automatski sati unutar nekog od kvarova.
 func satiUKvaru(automatski map[int64]bool, kvarovi []plato.Kvar) map[int64]bool {
 	out := map[int64]bool{}

@@ -26,6 +26,7 @@ import (
 const (
 	RazlogOznaka   = "oznaka"   // ručna oznaka kvara mjernog uređaja
 	RazlogSusjed   = "susjed"   // kvar koji je potvrdila susjedna letva
+	RazlogSkok     = "skok"     // vrijednost koju ni prognoza ne uzima: lažan skok, iznad gornje granice ili poslije ispada
 	RazlogBiljeska = "biljeska" // ručno očitanje čiji vodostaj ne smije u račun
 )
 

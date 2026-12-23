@@ -133,6 +133,10 @@ type Ulagac struct {
 	// prognoze ne uzima. nil bez prepoznavanja: popis kvarova programa tada
 	// drži samo ručne oznake i već upisane kvarove.
 	Kvarovi func(letva string, od, do time.Time) ([]KvarLetve, error)
+	// Skokovi daje sate letve od od do do čije vrijednosti prognoza ne
+	// uzima zbog pravila skoka (prognoza.Sito.Skokovi). nil bez prognoze:
+	// upisani retci tada ostaju.
+	Skokovi func(letva string, od, do time.Time) ([]KvarLetve, error)
 	// CekanjaRucnog su letve kojima vrijednosti uređaja čekaju ručno
 	// očitanje, po šifri (models.CekanjeRucnog). nil kad ništa ne čeka.
 	CekanjaRucnog func(sada time.Time) (map[string]models.CekanjeRucnog, error)
