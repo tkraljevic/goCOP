@@ -389,3 +389,39 @@ func TestBezOznakaNistaSeNeSkriva(t *testing.T) {
 		t.Error("oznake bez repozitorija su pročitane")
 	}
 }
+
+// Skok i obrisano očitanje iz popisa programa imaju svoj razlog. Uz obrisano
+// ne piše da sat nije obrisan, ni za jedan sat ni za više njih; uz skok i
+// dalje piše, jer je očitanje u programu ostalo. Redak bez kraja vrijedi do
+// sada.
+func TestNatpisSkokaIObrisanog(t *testing.T) {
+	pocetak := time.Now().Add(-72 * time.Hour).Truncate(time.Hour).UTC()
+	sat := func(h int) time.Time { return pocetak.Add(time.Duration(h) * time.Hour) }
+	upis := ""
+	for _, h := range []int{0, 10, 11, 12, 20, 21} {
+		upis += fmt.Sprintf("INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (1, %d, 1);", sat(h).Unix())
+	}
+	arh := arhivaBrojki(t, []nizBrojki{{letva: "proba", izvor: "hv-uzivo-kvar", velicina: "vodostaj", vrsta: "satni"}}, upis)
+	redak := func(od, do int, razlog string) arhiva.KvarPrograma {
+		kraj := sat(do)
+		return arhiva.KvarPrograma{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: sat(od), Do: &kraj, Razlog: razlog}
+	}
+	stablo := t.TempDir()
+	traje := redak(20, 20, arhiva.RazlogSkok)
+	traje.Do = nil
+	if err := arhiva.PisiKvarovePrograma(stablo, []arhiva.KvarPrograma{redak(0, 0, arhiva.RazlogObrisano), redak(10, 12, arhiva.RazlogObrisano), traje}); err != nil {
+		t.Fatal(err)
+	}
+	h := &ReadingsHandler{}
+	h.SetArhiva(func() *repository.ArhivaRepository { return arh })
+	h.SetStabloArhive(func() string { return stablo })
+	od := func(a, b int) string { return "od " + satOznake(sat(a)) + " do " + satOznake(sat(b)) }
+	want := []string{
+		"Iz arhive su izdvojena 2 sata, " + od(20, 21) + ": vrijednost uređaja naglo je odskočila ili je previsoka za ovu letvu." + nisuObrisani,
+		"Iz arhive su izdvojena 3 sata, " + od(10, 12) + ": očitanje je u programu obrisano ili označeno kao nepouzdano. Prognoza iz njih ne uči.",
+		"Iz arhive je izdvojen 1 sat, " + satOznake(sat(0)) + ": očitanje je u programu obrisano ili označeno kao nepouzdano. Prognoza iz njega ne uči.",
+	}
+	if g := h.izdvojeniSati(context.Background(), &models.Station{Code: "proba"}, nil, true, models.CekanjeRucnog{}, time.Now()); !slices.Equal(g, want) {
+		t.Errorf("natpis:\n%s\nželim:\n%s", strings.Join(g, "\n"), strings.Join(want, "\n"))
+	}
+}

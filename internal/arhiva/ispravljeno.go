@@ -28,11 +28,11 @@ import (
 const NastavakIspravljeno = "-ispravljeno"
 
 // napomenaIspravljeno stoji uz takav izvor na popisu izvora.
-const napomenaIspravljeno = "vodostaj ispravljen po ručnom očitanju, samo sati s ispravkom"
+const napomenaIspravljeno = "vodostaj ispravljen po ručnom očitanju, samo sati s ispravkom; u spojenom nizu stoji umjesto vrijednosti uređaja"
 
 // napomenaPrijeSpoja je napomena iz vremena kad ispravljeni vodostaj nije
 // ulazio u spoj; arhiva koja je ima dobije novu.
-const napomenaPrijeSpoja = napomenaIspravljeno + "; ne ulazi u spoj"
+const napomenaPrijeSpoja = "vodostaj ispravljen po ručnom očitanju, samo sati s ispravkom; ne ulazi u spoj"
 
 // JeIspravljeno javlja je li izvor ispravljen po ručnom očitanju.
 func JeIspravljeno(izvor string) bool { return strings.HasSuffix(izvor, NastavakIspravljeno) }
