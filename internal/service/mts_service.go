@@ -871,13 +871,13 @@ func (s *MtsService) ZakljuciPopis(ctx context.Context, u *models.User, perms *m
 	if p.Zakljucen() {
 		return nil
 	}
-	if p.Prazan() {
-		return errors.New("Prazna inventura se ne zaključuje: upiši prebrojano stanje.")
-	}
 	// knjižno stanje se čita iznova u trenutku zaključenja: između sastavljanja
 	// i zaključenja mogao je netko upisati promet ili promijeniti katalog
 	_, knjizno, err := s.sloziStavke(ctx, p)
 	if err != nil {
+		return err
+	}
+	if err := provjeriPraznu(p, knjizno); err != nil {
 		return err
 	}
 	var redci []models.Promet
@@ -898,6 +898,34 @@ func (s *MtsService) ZakljuciPopis(ctx context.Context, u *models.User, perms *m
 	}
 	p.ZakljucenoAt = &sad
 	return s.repo.SavePopis(ctx, p)
+}
+
+// provjeriPraznu odbija zaključiti inventuru u kojoj ništa nije prebrojano:
+// izbrisala bi svu robu koju knjiga (ključ "vrsta|oblik") pokazuje. Prolazi
+// samo kad robe ni po knjizi nema, a nekog oblika ima manje od nule; tada
+// nule ispravljaju knjigu.
+func provjeriPraznu(p *models.Popis, knjizno map[string]float64) error {
+	if !p.Prazan() || samoManjeOdNule(knjizno) {
+		return nil
+	}
+	return errors.New("Prazna inventura se ne zaključuje: upiši prebrojano stanje.")
+}
+
+// samoManjeOdNule javlja da nijedne vrste ukupno nema više od nule, a neki
+// oblik ima manje od nule
+func samoManjeOdNule(knjizno map[string]float64) bool {
+	ukupno, minus := map[string]float64{}, false
+	for kljuc, k := range knjizno {
+		vrsta, _, _ := strings.Cut(kljuc, "|")
+		ukupno[vrsta] += k
+		minus = minus || k < -1e-9
+	}
+	for _, k := range ukupno {
+		if k > 1e-9 {
+			return false
+		}
+	}
+	return minus
 }
 
 // knjiznoNaDan vraća knjižno stanje skladišta na dan popisa, po vrsti i
