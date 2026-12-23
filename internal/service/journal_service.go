@@ -573,7 +573,7 @@ func (s *JournalService) RefreshWeather(ctx context.Context, perms *models.UserP
 	stanje := VodostajiOsvjezeni
 	switch {
 	case errCitanja != nil:
-		stanje = VodostajiNeCitaju // razine su tada prazne, pa ostaju stare
+		razine, stanje = "", VodostajiNeCitaju // nepotpune se ne upisuju, ostaju stare
 	case razine == "":
 		stanje = VodostajiBezOcitanja
 	}
@@ -656,50 +656,56 @@ func (s *JournalService) waterLevels(ctx context.Context, j *models.Journal, day
 	return razine
 }
 
-// vodostajiDana je waterLevels s greškom: kad se letva ili njezina očitanja
-// ne daju pročitati, vraća grešku, a ne prazno, pa se zna da očitanja možda
-// ima.
+// vodostajiDana je waterLevels s greškom: letvu ili očitanja koja se ne
+// daju pročitati preskoči kao i prije, vrati ono što je pročitala i uz to
+// prvu grešku, pa se zna da su vodostaji možda nepotpuni.
 func (s *JournalService) vodostajiDana(ctx context.Context, j *models.Journal, day time.Time) (string, error) {
 	var parts []string
+	var prva error
 	dayStart := time.Date(day.In(models.Zagreb).Year(), day.In(models.Zagreb).Month(), day.In(models.Zagreb).Day(), 0, 0, 0, 0, models.Zagreb)
 	from := dayStart.Add(-400 * 24 * time.Hour)
 	to := dayStart.AddDate(0, 0, 1)
 	for _, code := range j.GaugeCodes() {
 		st, err := s.stations.GetStationByCode(ctx, code)
-		if err != nil {
-			return "", err
-		}
-		if st == nil {
-			continue
-		}
-		rds, err := s.readings.ListForGauges(ctx, []string{st.ID.String()}, nil, from.UTC(), to.UTC())
-		if err != nil {
-			return "", err
-		}
-		var best *models.Reading
-		for i := range rds {
-			r := &rds[i]
-			if r.LevelCm == nil || r.MeasuredAt.After(to.UTC()) {
-				continue
-			}
-			if best == nil || r.MeasuredAt.After(best.MeasuredAt) {
-				best = r
+		if err == nil && st != nil {
+			var rds []models.Reading
+			rds, err = s.readings.ListForGauges(ctx, []string{st.ID.String()}, nil, from.UTC(), to.UTC())
+			if err == nil {
+				parts = append(parts, vodostajLetve(st, rds, dayStart, to)...)
 			}
 		}
-		if best == nil {
-			continue
+		if err != nil && prva == nil {
+			prva = err
 		}
-		name := st.Name
-		if st.Watercourse != "" {
-			name = st.Watercourse + " - " + st.Name
-		}
-		when := ""
-		if best.MeasuredAt.Before(dayStart.UTC()) {
-			when = " (" + best.MeasuredAt.In(models.Zagreb).Format("02.01.") + ")"
-		}
-		parts = append(parts, fmt.Sprintf("%s: %d cm%s", name, *best.LevelCm, when))
 	}
-	return strings.Join(parts, ", "), nil
+	return strings.Join(parts, ", "), prva
+}
+
+// vodostajLetve je vodostaj letve st za list: zadnje očitanje do kraja
+// dana to, s datumom kad je starije od početka dana; prazno bez očitanja.
+func vodostajLetve(st *models.Station, rds []models.Reading, dayStart, to time.Time) []string {
+	var best *models.Reading
+	for i := range rds {
+		r := &rds[i]
+		if r.LevelCm == nil || r.MeasuredAt.After(to.UTC()) {
+			continue
+		}
+		if best == nil || r.MeasuredAt.After(best.MeasuredAt) {
+			best = r
+		}
+	}
+	if best == nil {
+		return nil
+	}
+	name := st.Name
+	if st.Watercourse != "" {
+		name = st.Watercourse + " - " + st.Name
+	}
+	when := ""
+	if best.MeasuredAt.Before(dayStart.UTC()) {
+		when = " (" + best.MeasuredAt.In(models.Zagreb).Format("02.01.") + ")"
+	}
+	return []string{fmt.Sprintf("%s: %d cm%s", name, *best.LevelCm, when)}
 }
 
 // UpdateSheet mijenja uvjete, osoblje i strojeve na listu; potvrde se ne diraju

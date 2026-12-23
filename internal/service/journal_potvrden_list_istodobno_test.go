@@ -521,3 +521,57 @@ func TestNapomenaIzAktaDokDrugaVezaPotvrdi(t *testing.T) {
 		}
 	}
 }
+
+// Na naslovnici su dvije letve, a očitanja jedne se ne daju pročitati.
+// Novi list i dalje dobije vodostaj druge letve, kao i prije. Osvježavanje
+// ne mijenja ništa i kaže da se vodostaji sad ne daju pročitati, jer bi
+// nepotpuni vodostaji obrisali onaj koji se ne čita. Letve i očitanja su
+// izmišljeni.
+func TestVodostajiKadSeJednaLetvaNeCita(t *testing.T) {
+	p := novaUpisiProba(t)
+	ctx := context.Background()
+	rec := ledger.New(p.baza, "test")
+	stanice := repository.NewStationRepository(p.baza, rec)
+	ocitanja := repository.NewReadingRepository(p.baza, rec)
+	p.s = NewJournalService(p.repo, stanice, ocitanja)
+	novaSporaPrognoza(t, p.s)
+	citljiva := &models.Station{ID: uuid.New(), Code: "PRIMJER", Name: "Primjerovo"}
+	necitljiva := &models.Station{ID: uuid.New(), Code: "DRUGA", Name: "Drugovo"}
+	for _, st := range []*models.Station{citljiva, necitljiva} {
+		if err := stanice.CreateStation(ctx, st); err != nil {
+			t.Fatal(err)
+		}
+	}
+	razina := 321
+	if err := ocitanja.Create(ctx, &models.Reading{ID: uuid.New(), StationID: citljiva.ID.String(), MeasuredAt: p.pocetak.Add(7 * time.Hour), LevelCm: &razina}); err != nil {
+		t.Fatal(err)
+	}
+	// očitanje s pokvarenim vremenom: ne da se pročitati
+	if _, err := p.baza.ExecContext(ctx, `INSERT INTO readings (id, station_id, measured_at, level_cm, created_at, updated_at) VALUES (?, ?, ?, 99, ?, ?)`,
+		uuid.NewString(), necitljiva.ID.String(), p.pocetak.UTC().Format("2006-01-02")+" 08:00:00 pokvareno", time.Now().UTC(), time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	j := p.dnevnikSKoordinatama()
+	j.Gauges = "DRUGA,PRIMJER"
+	if _, err := p.s.vodostajiDana(ctx, j, p.pocetak); err == nil {
+		t.Fatal("proba: očitanja druge letve se daju pročitati")
+	}
+
+	list, _ := p.nalog(t, j, p.oUB)
+	if sh := p.list(t, list.ID); sh.WaterLevels != "Primjerovo: 321 cm" {
+		t.Errorf("novi list: vodostaji %q", sh.WaterLevels)
+	}
+	_, perms := sektorski("B")
+	upd := *p.list(t, list.ID)
+	upd.WaterLevels = "Drugovo: 140 cm, Primjerovo: 300 cm"
+	if err := p.s.UpdateSheet(ctx, perms, p.oUB, j, &upd); err != nil {
+		t.Fatal(err)
+	}
+	kopija := models.JournalSheet{ID: list.ID}
+	if stanje, err := p.s.RefreshWeather(ctx, perms, p.oUB, j, &kopija); err != nil || stanje != VodostajiNeCitaju {
+		t.Fatalf("osvježavanje: %v, %v", stanje, err)
+	}
+	if sh := p.list(t, list.ID); sh.WaterLevels != upd.WaterLevels {
+		t.Errorf("osvježavanje promijenilo vodostaje: %q", sh.WaterLevels)
+	}
+}
