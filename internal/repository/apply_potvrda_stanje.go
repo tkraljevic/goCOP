@@ -335,10 +335,15 @@ func verzijeZapisaTx(ctx context.Context, tx *sql.Tx, entitet, id string) ([]led
 	return out, err
 }
 
+// citacRedaka je baza ili transakcija iz koje se čitaju retci
+type citacRedaka interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
 // citajRedove čita retke upita i svaki predaje funkciji red, dok ne javi
 // grešku
-func citajRedove(ctx context.Context, tx *sql.Tx, upit string, args []any, red func(*sql.Rows) error) error {
-	rows, err := tx.QueryContext(ctx, upit, args...)
+func citajRedove(ctx context.Context, q citacRedaka, upit string, args []any, red func(*sql.Rows) error) error {
+	rows, err := q.QueryContext(ctx, upit, args...)
 	if err != nil {
 		return err
 	}

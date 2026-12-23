@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"strconv"
 
 	"gocop/internal/ledger"
@@ -156,25 +155,22 @@ func identitetRoditelja(polje json.RawMessage) string {
 }
 
 // zapisObrisan javlja je li zapis obrisan: nema ga na površini, a zadnja
-// verzija u knjizi ga briše ili se oslanja na obrisanog roditelja. Zapis
-// koji još nije stigao nije obrisan: dijete pada na stranom ključu i čeka ga
-// među nedovršenima.
+// verzija u knjizi koja ide na površinu (povijestTx) ga briše ili se oslanja
+// na obrisanog roditelja. Zapis koji još nije stigao nije obrisan: dijete
+// pada na stranom ključu i čeka ga među nedovršenima.
 func zapisObrisan(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, error) {
 	ima, err := naPovrsini(ctx, tx, entitet, id)
 	if err != nil || ima {
 		return false, err
 	}
-	var arhiviran bool
-	var sadrzaj string
-	err = tx.QueryRowContext(ctx, `SELECT archived, payload FROM record_versions
-		WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id DESC LIMIT 1`, entitet, id).Scan(&arhiviran, &sadrzaj)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+	povijest, err := povijestTx(ctx, tx, entitet, id)
+	if err != nil || len(povijest) == 0 {
+		return false, err
 	}
-	if err != nil || arhiviran {
-		return arhiviran, err
+	if povijest[0].Archived {
+		return true, nil
 	}
-	return roditeljObrisan(ctx, tx, entitet, []byte(sadrzaj))
+	return roditeljObrisan(ctx, tx, entitet, povijest[0].Payload)
 }
 
 // naPovrsini javlja ima li zapisa na površini. Prazan identitet nije zapis:

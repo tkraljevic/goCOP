@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"gocop/internal/ledger"
@@ -58,11 +59,17 @@ type verzijaLista struct {
 const vodocuvarskiIzPovijesti = vodocuvarskiUpsert + `, created_at = excluded.created_at`
 
 // primijeniListIzPovijesti slaže površinu lista iz svih njegovih verzija u
-// knjizi, unutar transakcije primjene
+// knjizi, unutar transakcije primjene. Zapis bez ijedne verzije koja ulazi u
+// list površinu ne dira, jer pod njegovom oznakom može stajati drugi predani
+// list, složen iz drugog zapisa (upisiDvojnika); miče se samo redak s
+// vremenom koje se ne da pročitati (makniNecitljivList).
 func primijeniListIzPovijesti(ctx context.Context, tx *sql.Tx, id string) error {
 	verzije, err := verzijeListaTx(ctx, tx, id)
 	if err != nil {
 		return err
+	}
+	if len(verzije) == 0 {
+		return makniNecitljivList(ctx, tx, id)
 	}
 	s := slozi(id, verzije)
 	if err := upisiSlozeni(ctx, tx, id, s.glavni); err != nil {
@@ -73,6 +80,24 @@ func primijeniListIzPovijesti(ctx context.Context, tx *sql.Tx, id string) error 
 	}
 	primiPrilogeSlozenih(ctx, s)
 	return izvorniciPotpisa(ctx, tx, id, s)
+}
+
+// necitljivList je uvjet za list na površini kojem se neko vrijeme ne da
+// pročitati (ledger.UvjetVremena); stupac bez vremena (NULL) se ne broji
+var necitljivList = func() string {
+	var uvjeti []string
+	for _, stupac := range []string{"datum", "napisano_at", "predano_at", "potvrdeno_at", "created_at", "updated_at"} {
+		uvjeti = append(uvjeti, "NOT ("+ledger.UvjetVremena(stupac)+")")
+	}
+	return "(" + strings.Join(uvjeti, " OR ") + ")"
+}()
+
+// makniNecitljivList briše list s površine ako mu se neko vrijeme ne da
+// pročitati. Upisao ga je program koji vremena nije provjeravao, a dok je
+// tu, ne da se pročitati ni popis listova ni spremiti list za taj dan.
+func makniNecitljivList(ctx context.Context, tx *sql.Tx, id string) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM vodocuvarski_listovi WHERE id = ? AND `+necitljivList, id)
+	return err
 }
 
 // izvorniciPotpisa slaže iznova izvornike zapisa koji drži više potpisa:

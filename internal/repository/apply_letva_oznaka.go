@@ -51,7 +51,7 @@ func letvaNaPovrsini(ctx context.Context, tx *sql.Tx, id, sifra string) (string,
 	return id, nil
 }
 
-// jednaLetva vraća oznaku letve koju nađe upit; prazno kad je nema
+// jednaLetva vraća oznaku ili šifru letve koju nađe upit; prazno kad je nema
 func jednaLetva(ctx context.Context, tx *sql.Tx, upit, arg string) (string, error) {
 	var id string
 	err := tx.QueryRowContext(ctx, upit, arg).Scan(&id)
@@ -102,19 +102,37 @@ func letvaPoPovijestiSifara(ctx context.Context, tx *sql.Tx, id, _ string) (stri
 	return db.LetvaPoPovijestiSifara(ctx, tx, id)
 }
 
+// Uvjeti za verzije letve novije od zadane: pod zadanom oznakom, i sa zadanom
+// šifrom pod bilo kojom. To su dva upita jer SQLite uz „ili” kazala ne
+// koristi. Entitet je upisan u uvjet da vrijedi kazalo po šifri
+// (db.SifraVerzijeLetve).
+const (
+	novijaPodOznakom = `entity = '` + EntityStations + `' AND entity_id = ? AND version_id > ?`
+	novijaPoSifri    = `entity = '` + EntityStations + `' AND ` + db.SifraVerzijeLetve + ` = ? AND version_id > ?`
+)
+
 // letvaZaVerziju vraća letvu na površini na koju ide verzija letve s oznakom
-// id i šifrom. preskoci je istina kad bi verzija išla na letvu pod drugom
-// oznakom koja u knjizi već ima noviju verziju: starija verzija koja stigne
-// kasno ne vraća površinu unatrag, ni pod drugom oznakom.
+// id i šifrom. preskoci je istina kad letva na površini u knjizi već ima
+// noviju verziju koja ide na površinu, pod svojom ili pod drugom oznakom iste
+// šifre: starija verzija koja stigne kasno ne vraća površinu unatrag.
+//
+// Kad je letva na površini pod oznakom iz verzije, gleda se šifra iz verzije,
+// a ne ona s površine: verzija možda baš mijenja šifru, a staru je
+// otad preuzela druga letva.
 func letvaZaVerziju(ctx context.Context, tx *sql.Tx, v ledger.Version, id, sifra string) (cilj string, preskoci bool, err error) {
 	cilj, err = letvaNaPovrsini(ctx, tx, id, sifra)
-	if err != nil || cilj == id {
+	if err != nil {
 		return cilj, false, err
 	}
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM record_versions
-		WHERE entity = ? AND version_id > ? AND `+ledger.UvjetVremena("created_at")+` AND (entity_id = ?
-			OR CASE WHEN json_valid(payload) THEN json_extract(payload, '$.code') END = (SELECT code FROM stations WHERE id = ?)))`,
-		EntityStations, v.VersionID, cilj, cilj).Scan(&preskoci)
+	if cilj != id {
+		if sifra, err = jednaLetva(ctx, tx, `SELECT code FROM stations WHERE id = ?`, cilj); err != nil {
+			return cilj, false, err
+		}
+	}
+	preskoci, err = imaIspravnu(ctx, tx, novijaPodOznakom, cilj, v.VersionID)
+	if err == nil && !preskoci && sifra != "" {
+		preskoci, err = imaIspravnu(ctx, tx, novijaPoSifri, sifra, v.VersionID)
+	}
 	return cilj, preskoci, err
 }
 

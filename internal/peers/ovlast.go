@@ -573,21 +573,30 @@ func ovlastZaSpomenik(ctx context.Context, tx *sql.Tx, nodeID string, ovlasti []
 }
 
 // primljeniKljucevima su čvorovi čija je članstva potpisao primatelj s
-// jednim od zadanih ključeva: s opozivom njegovih ovlasti ne vrijede
+// jednim od zadanih ključeva: s opozivom njegovih ovlasti ne vrijede. Iz
+// retka se čita samo to dvoje, pa redak kojem se vrijeme ne da pročitati ne
+// zaustavlja opoziv.
 func primljeniKljucevima(ctx context.Context, tx *sql.Tx, kljucevi []string) ([]string, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT `+stupciClanstva+` FROM memberships WHERE primatelj != '' ORDER BY node_id`)
+	rows, err := tx.QueryContext(ctx, `SELECT node_id, primatelj FROM memberships WHERE primatelj != '' ORDER BY node_id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var pogodjeni []string
 	for rows.Next() {
-		m, err := scanMembership(rows)
-		if err != nil {
-			return nil, err
+		var cvor, ovlast string
+		var primatelj struct {
+			DeviceKey string `json:"deviceKey"`
 		}
-		if slices.Contains(kljucevi, m.Primatelj.DeviceKey) {
-			pogodjeni = append(pogodjeni, m.DeviceID)
+		err := rows.Scan(&cvor, &ovlast)
+		if err == nil {
+			err = json.Unmarshal([]byte(ovlast), &primatelj)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("ovlast primatelja u članstvu %s: %w", cvor, err)
+		}
+		if slices.Contains(kljucevi, primatelj.DeviceKey) {
+			pogodjeni = append(pogodjeni, cvor)
 		}
 	}
 	return pogodjeni, rows.Err()

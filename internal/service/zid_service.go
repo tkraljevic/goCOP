@@ -1599,5 +1599,24 @@ func (s *ZidService) ObrisiDogadjaj(ctx context.Context, perms *models.UserPermi
 	if len(v) > 0 && (modulEntiteta(v[0].Entity) == "" || modulEntiteta(v[0].Entity) == ModulDjelatnici) {
 		return ErrNijeSPloce
 	}
+	if len(v) > 0 {
+		if err := s.zadnjaSeNeBrise(ctx, v[0]); err != nil {
+			return err
+		}
+	}
 	return s.rec.DeleteVersion(ctx, versionID)
+}
+
+// zadnjaSeNeBrise odbija brisanje zadnje verzije zapisa koju program
+// pokazuje, i kad je u knjizi iza nje verzija koju ne pokazuje. Razlozi su
+// isti kao u ledger.Recorder.DeleteVersion.
+func (s *ZidService) zadnjaSeNeBrise(ctx context.Context, v ledger.Version) error {
+	zadnja, err := repository.ZadnjaZaPovrsinu(ctx, s.rec, v)
+	switch {
+	case err != nil || !zadnja:
+		return err
+	case v.Archived:
+		return ledger.ErrZapisOBrisanju
+	}
+	return ledger.ErrVazecaVerzija
 }

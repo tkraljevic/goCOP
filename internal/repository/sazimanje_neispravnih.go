@@ -58,6 +58,30 @@ func zapisiSNeispravnima(ctx context.Context, db *sql.DB) ([]string, error) {
 	return slices.Collect(maps.Keys(oznake)), err
 }
 
+// imaIspravnu javlja ima li među verzijama u knjizi koje ispunjavaju uvjet
+// ijedna koja ide na površinu (ispravnaZaPovrsinu)
+func imaIspravnu(ctx context.Context, q citacRedaka, uvjet string, args ...any) (ima bool, err error) {
+	err = citajRedove(ctx, q, `SELECT entity, entity_id, version_id, node_id, archived, payload FROM record_versions
+		WHERE `+uvjet+` AND `+ledger.UvjetVremena("created_at"), args, func(rows *sql.Rows) error {
+		var v ledger.Version
+		var sadrzaj string
+		err := rows.Scan(&v.Entity, &v.EntityID, &v.VersionID, &v.NodeID, &v.Archived, &sadrzaj)
+		v.Payload = json.RawMessage(sadrzaj)
+		ima = ima || err == nil && ispravnaZaPovrsinu(v)
+		return err
+	})
+	return ima, err
+}
+
+// ZadnjaZaPovrsinu javlja je li v zadnja verzija svog zapisa koja ide na
+// površinu. Bez nje novi čvor zapis ne bi imao, i kad iza nje stoji verzija
+// koja na površinu ne ide.
+func ZadnjaZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Version) (bool, error) {
+	povijest, err := rec.History(ctx, v.Entity, v.EntityID)
+	i := slices.IndexFunc(povijest, ispravnaZaPovrsinu)
+	return err == nil && i >= 0 && povijest[i].VersionID == v.VersionID, err
+}
+
 // ispravnaZaPovrsinu je istaOznaka i za dnevni list vodočuvara i njegove
 // izvornike, čije se verzije inače provjeravaju pri slaganju iz povijesti
 // (verzijeListaTx, verzijeIzvornikaTx)

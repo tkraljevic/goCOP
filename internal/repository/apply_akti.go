@@ -156,9 +156,13 @@ func izIsteOvjere(izabrana ovjeraAkta, povijest []ledger.Version) (storno json.R
 	return storno, zamjene
 }
 
-// istaOvjera je ono što verzija nosi o ovjeri, kad je to ovjera s kodom kod
+// istaOvjera je ono što verzija nosi o ovjeri, kad je to ovjera s kodom kod.
+// Verzija s nemogućim vremenom u sadržaju ne nosi ništa, ni kad je brisanje:
+// s njezinim poništenjem ili zamjenom akt ne bi mogao na površinu.
 func istaOvjera(v ledger.Version, kod string) (x ovjeraAkta, ok bool) {
-	ok = json.Unmarshal(v.Payload, &x) == nil && x.Status == models.AktOvjeren && x.OvjeraKod == kod
+	var a models.Akt
+	ok = json.Unmarshal(v.Payload, &x) == nil && x.Status == models.AktOvjeren && x.OvjeraKod == kod &&
+		json.Unmarshal(v.Payload, &a) == nil && vremenaIspravna(&a)
 	return x, ok
 }
 
