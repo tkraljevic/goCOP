@@ -168,7 +168,7 @@ func TestIzvozBezIzbacenogSata(t *testing.T) {
 	r.upisi("srednja", izdano, 1400, models.ReadingSourceImport)
 	ctx := context.Background()
 	st := r.postaje["srednja"]
-	m, izbaceno := r.h.mjerenoSatno(ctx, st, izdano, 3)
+	m, izbaceno, _ := r.h.mjerenoSatno(ctx, st, izdano, 3)
 	if _, ima := m[0]; ima || m[-1] != 120 || m[-3] != 120 || !izbaceno[0] || len(izbaceno) != 1 {
 		t.Errorf("graf: %v, izbačeno %v, želim 120 cm do 11 h i rupu u satu izdanja", m, izbaceno)
 	}
@@ -177,7 +177,7 @@ func TestIzvozBezIzbacenogSata(t *testing.T) {
 	}
 
 	r.h.SetSitoIzvoza(func() SitoIzvoza { return obaSitaSGreskom{} })
-	if m, _ := r.h.mjerenoSatno(ctx, st, izdano, 3); len(m) != 0 {
+	if m, _, _ := r.h.mjerenoSatno(ctx, st, izdano, 3); len(m) != 0 {
 		t.Errorf("graf uz pokvareno sito izvoza: %v", m)
 	}
 	if z := r.h.zadnjeMjerenje(ctx, st, izdano); !strings.HasPrefix(z, "Zadnje mjerenje: 120 cm") {
@@ -216,7 +216,7 @@ func TestPosluziteljDajeStanjeSita(t *testing.T) {
 func TestGrafNePremoscujeIzbaceneSate(t *testing.T) {
 	nan := math.NaN()
 	v := []float64{100, nan, nan, 130, nan, 150}
-	premosti(v, 3, map[int]bool{2: true})
+	premosti(v, 3, map[int]bool{2: true}, nil)
 	if !math.IsNaN(v[1]) || !math.IsNaN(v[2]) || v[4] != 140 {
 		t.Errorf("premošćeno %v, želim rupu u 1–2 i 140 u 4", v)
 	}
@@ -260,7 +260,7 @@ func TestGrafRanijegIzdanjaBezSkoka(t *testing.T) {
 		Od: sat(-72), Do: sat(11)}); err != nil {
 		t.Fatal(err)
 	}
-	m, izbaceno := r.h.mjerenoSatno(ctx, r.postaje["srednja"], izdano, 6)
+	m, izbaceno, _ := r.h.mjerenoSatno(ctx, r.postaje["srednja"], izdano, 6)
 	if _, ima := m[-2]; ima || !izbaceno[-2] || m[-3] != 120 || m[-1] != 120 {
 		t.Errorf("graf ranijeg izdanja: %v, izbačeno %v", m, izbaceno)
 	}
@@ -322,7 +322,7 @@ func TestRucnoIUredjajUIstomSatu(t *testing.T) {
 			rucno(izdano.Add(-time.Hour), 125)
 		}
 		st := r.postaje["srednja"]
-		if m, _ := r.h.mjerenoSatno(ctx, st, izdano, 3); m[sat] != float64(zelim) {
+		if m, _, _ := r.h.mjerenoSatno(ctx, st, izdano, 3); m[sat] != float64(zelim) {
 			t.Errorf("%s: graf u satu %d %v, želim %d", slucaj, sat, m[sat], zelim)
 		}
 		if z := r.h.zadnjeMjerenje(ctx, st, izdano); !strings.HasPrefix(z, fmt.Sprintf("Zadnje mjerenje: %d cm", zelim)) {

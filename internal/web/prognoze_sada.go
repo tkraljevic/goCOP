@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/prognoza"
 )
 
 // SadaUnatrag je koliko se unatrag od sata izdanja traži zadnje mjerenje za
@@ -38,7 +39,7 @@ func (h *PrognozeHandler) sadaMjerenjem(ctx context.Context, postaje map[string]
 		if !ima || !imaSt || jeAkumulacija(st) {
 			continue
 		}
-		rs, err := h.mjerenja(ctx, st, od, do)
+		rs, err := h.jednoUSatu(ctx, st, od, do, prognoza.Prosijano.Izbaceno)
 		if err != nil {
 			continue
 		}

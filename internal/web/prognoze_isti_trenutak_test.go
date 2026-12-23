@@ -1,0 +1,200 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	"gocop/internal/models"
+)
+
+// rucnoNaSrednju upisuje pouzdano ručno očitanje Srednje.
+func (r *rijekaSKvarom) rucnoNaSrednju(kad time.Time, cm int) {
+	r.t.Helper()
+	if err := r.ocitanja.Create(context.Background(), &models.Reading{StationID: r.postaje["srednja"].ID.String(), MeasuredAt: kad,
+		LevelCm: &cm, Source: models.ReadingSourceManual, Quality: models.PouzdaneKvalitete[0],
+		VrstaBiljeske: models.PouzdaneVrsteRucnog[0]}); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// Vodočuvar upiše 7:00, a mjerni uređaj u kvaru javlja u isti puni sat.
+// Graf u Excelu, „Zadnje mjerenje” i jutro profila pokazuju ručno
+// očitanje, kojim god redom su upisani. Kvar je ili pod ručnom oznakom ili
+// tri sata koja program još ne prepoznaje. Brojevi su izmišljeni.
+func TestRucnoIKvarUIstomTrenutku(t *testing.T) {
+	izmisljeniSusjedi(t)
+	dan := time.Date(2026, 10, 12, 0, 0, 0, 0, models.Zagreb)
+	sedam := dan.Add(7 * time.Hour)
+	for _, kvar := range []string{"oznaka", "neprepoznat"} {
+		for _, rucnoPrvo := range []bool{false, true} {
+			ime := fmt.Sprintf("%s, ručno upisano prvo %v", kvar, rucnoPrvo)
+			r := novaRijekaSKvarom(t)
+			ctx := context.Background()
+			r.satno("gornja", dan.Add(-70*time.Hour), sedam, mirno(60))
+			od := sedam
+			if kvar == "neprepoznat" {
+				od = sedam.Add(-2 * time.Hour)
+			} else if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, razlog, oznacio, created_at, updated_at)
+				VALUES ('o1', 'srednja', ?, 'plovak zapeo', 'Ana Anić', ?, ?)`, sedam.Add(-30*time.Minute), dan, dan); err != nil {
+				t.Fatal(err)
+			}
+			r.satno("srednja", dan.Add(-70*time.Hour), od.Add(-time.Hour), mirno(120))
+			if rucnoPrvo {
+				r.rucnoNaSrednju(sedam, 125)
+			}
+			r.satno("srednja", od, sedam, mirno(900))
+			if !rucnoPrvo {
+				r.rucnoNaSrednju(sedam, 125)
+			}
+			st := r.postaje["srednja"]
+			if m, _, _ := r.h.mjerenoSatno(ctx, st, sedam, 3); m[0] != 125 {
+				t.Errorf("%s: graf %v u 7 h, želim 125", ime, m[0])
+			}
+			if z := r.h.zadnjeMjerenje(ctx, st, sedam); !strings.HasPrefix(z, "Zadnje mjerenje: 125 cm") {
+				t.Errorf("%s: %q", ime, z)
+			}
+			if j := r.h.jutarnje(ctx, r.postaje, []string{"srednja"}, sedam.Add(30*time.Minute)); j.Cm["srednja"] != 125 {
+				t.Errorf("%s: jutro %v, želim 125", ime, j.Cm["srednja"])
+			}
+		}
+	}
+}
+
+// Jutro profila ima svoje pravilo: ručno očitanje oko 7 h ima prednost i
+// kad je uređaj bliže punom satu. Izbor jednog očitanja u satu ne smije ga
+// maknuti prije toga. Brojevi su izmišljeni.
+func TestJutroUzimaRucnoIUzBlizeUredjaj(t *testing.T) {
+	dan := time.Date(2026, 10, 12, 0, 0, 0, 0, models.Zagreb)
+	sedam := dan.Add(7 * time.Hour)
+	for _, rucno := range []time.Duration{-20 * time.Minute, 10 * time.Minute, 25 * time.Minute} {
+		r := novaRijekaSKvarom(t)
+		r.satno("srednja", dan.Add(-30*time.Hour), sedam, mirno(120))
+		r.rucnoNaSrednju(sedam.Add(rucno), 131)
+		j := r.h.jutarnje(context.Background(), r.postaje, []string{"srednja"}, sedam.Add(time.Hour))
+		if j.Cm["srednja"] != 131 || !j.Kad["srednja"].Equal(sedam.Add(rucno)) {
+			t.Errorf("ručno u 7 h %+v: jutro %v u %s, želim 131", rucno, j.Cm["srednja"], j.Kad["srednja"])
+		}
+	}
+}
+
+// Ručno je upisano u 11:10, a očitanje uređaja iz 11:00, pod oznakom kvara,
+// stigne tek nakon prvog otvaranja. „Zadnje mjerenje” i tada ostaje ručno,
+// i kad se uređaj od ručnog razlikuje manje od 150 cm. Brojevi su
+// izmišljeni.
+func TestZadnjeMjerenjeKadUredjajStignePoslije(t *testing.T) {
+	izmisljeniSusjedi(t)
+	dan := time.Date(2026, 10, 12, 0, 0, 0, 0, models.Zagreb)
+	jedanaest := dan.Add(11 * time.Hour)
+	r := novaRijekaSKvarom(t)
+	ctx := context.Background()
+	r.satno("gornja", dan.Add(-70*time.Hour), jedanaest, mirno(60))
+	r.satno("srednja", dan.Add(-70*time.Hour), jedanaest.Add(-time.Hour), mirno(120))
+	if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, razlog, oznacio, created_at, updated_at)
+		VALUES ('o1', 'srednja', ?, 'plovak zapeo', 'Ana Anić', ?, ?)`, jedanaest.Add(-30*time.Minute), dan, dan); err != nil {
+		t.Fatal(err)
+	}
+	r.rucnoNaSrednju(jedanaest.Add(10*time.Minute), 125)
+	st := r.postaje["srednja"]
+	izdano := jedanaest.Add(20 * time.Minute)
+	if z := r.h.zadnjeMjerenje(ctx, st, izdano); !strings.HasPrefix(z, "Zadnje mjerenje: 125 cm") {
+		t.Fatalf("prije uređaja: %q", z)
+	}
+	r.upisi("srednja", jedanaest, 200, models.ReadingSourceImport)
+	if z := r.h.zadnjeMjerenje(ctx, st, izdano); !strings.HasPrefix(z, "Zadnje mjerenje: 125 cm") {
+		t.Errorf("uređaj stigao poslije: %q", z)
+	}
+}
+
+// Uređaj je dva dana u kvaru pod oznakom, a vodočuvar letvu očitava svakih
+// 12 sati. Na grafu u Excelu ručna očitanja spaja crta, kao na letvi bez
+// uređaja, a rupa ostaje između zadnjeg zdravog očitanja uređaja i prvog
+// ručnog. Brojevi su izmišljeni.
+func TestGrafSpajaRucnaZaVrijemeKvara(t *testing.T) {
+	izmisljeniSusjedi(t)
+	dan := time.Date(2026, 10, 12, 0, 0, 0, 0, models.Zagreb)
+	izdano := dan.Add(12 * time.Hour)
+	r := novaRijekaSKvarom(t)
+	pocetak := izdano.Add(-54 * time.Hour)
+	r.satno("gornja", dan.Add(-90*time.Hour), izdano, mirno(60))
+	r.satno("srednja", dan.Add(-90*time.Hour), izdano, func(kad time.Time) int {
+		if kad.Before(pocetak) {
+			return 120
+		}
+		return 900
+	})
+	if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, razlog, oznacio, created_at, updated_at)
+		VALUES ('o1', 'srednja', ?, 'plovak zapeo', 'Ana Anić', ?, ?)`, pocetak, dan, dan); err != nil {
+		t.Fatal(err)
+	}
+	for h := 0; h <= 48; h += 12 {
+		r.rucnoNaSrednju(pocetak.Add(time.Duration(h+3)*time.Hour+5*time.Minute), 130+h)
+	}
+	izdanoH := izdano.Unix() / 3600
+	data := PrognozePageData{IzdanoSat: izdanoH,
+		Tablice:  []TablicaPrognoza{{Letve: []LetvaPrognoze{{Kod: "srednja", Naziv: "Letva srednja", Racuna: "vodostaj"}}}},
+		postajeM: r.postaje,
+		prikaz:   map[string]nizPrikaza{"srednja": prikazLetve(0, PregledLetve{Letva: "srednja"}, nil, nil, izdanoH)},
+	}
+	g := r.h.nizoviGrafova(context.Background(), data)
+	if len(g) != 1 {
+		t.Fatalf("grafova %d", len(g))
+	}
+	v, i := g[0].izmjereno, GrafUnatragSati
+	prvo := i - 54 + 3
+	for sat := prvo; sat <= prvo+48; sat++ {
+		if zelim := 130 + float64(sat-prvo); !(math.Abs(v[sat]-zelim) <= 0.01) {
+			t.Errorf("sat %d: %v, želim %v (crta između ručnih)", sat-i, v[sat], zelim)
+		}
+	}
+	for sat := i - 54; sat < prvo; sat++ {
+		if !math.IsNaN(v[sat]) {
+			t.Errorf("sat %d: %v, želim rupu između uređaja i prvog ručnog", sat-i, v[sat])
+		}
+	}
+}
+
+// Srednjoj mjerni uređaj zadnjih 14 sati javlja 1400 cm, a Gornja šuti, pa
+// kvar ne potvrđuje nijedna susjedna letva i lanac ga uzima. Vodočuvar je u
+// istom satu očitao 1300 cm, dalje od punog sata od uređaja. „Zadnje
+// mjerenje” je ručno: uređaj u kvaru nema prednost ni kad se od ručnog
+// razlikuje manje od 150 cm. Brojevi su izmišljeni.
+func TestZadnjeMjerenjeRucnoUzKvarKojiLanacUzima(t *testing.T) {
+	izmisljeniSusjedi(t)
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano, uKvaru(izdano.Add(-13*time.Hour), izdano))
+	r.rucnoNaSrednju(izdano.Add(-50*time.Minute), 1300)
+	st := r.postaje["srednja"]
+	sva, p, err := r.h.ocitanjaISito(context.Background(), st, izdano.Add(-3*time.Hour), izdano)
+	if err != nil || p == nil || !p.UKvaru(izdano.Add(-time.Hour)) || p.Izbaceno(izdano.Add(-time.Hour)) || len(sva) == 0 {
+		t.Fatalf("proba: uređaj u 8 h nije u kvaru koji lanac uzima (%v)", err)
+	}
+	if z := r.h.zadnjeMjerenje(context.Background(), st, izdano.Add(-30*time.Minute)); !strings.HasPrefix(z, "Zadnje mjerenje: 1300 cm") {
+		t.Errorf("%q", z)
+	}
+}
+
+// Mjerni uređaj Srednje tri sata javlja 1400 cm, što program još ne
+// prepoznaje kao kvar, a vodočuvar je deset minuta prije punog sata
+// zadnjeg od njih očitao 125 cm. „Sada” je ručno očitanje: uređaj se od
+// njega razlikuje više od 150 cm, pa u tom satu nema prednost. Brojevi su
+// izmišljeni.
+func TestSadaRucnoUzNeprepoznatKvar(t *testing.T) {
+	u, _ := probaMedjuletve(t)
+	u.nacin = models.PrognozaKombinacija
+	izdano := time.Unix(u.izdanoH*3600, 0).UTC()
+	r := novaRijekaSKvarom(t)
+	u.postaje = r.postaje
+	r.satno("gornja", izdano.Add(-47*time.Hour), izdano, mirno(60))
+	r.satno("srednja", izdano.Add(-47*time.Hour), izdano.Add(-4*time.Hour), mirno(120))
+	r.satno("srednja", izdano.Add(-3*time.Hour), izdano.Add(-time.Hour), mirno(1400))
+	r.rucnoNaSrednju(izdano.Add(-70*time.Minute), 125)
+	r.h.sadaMjerenjem(context.Background(), r.postaje, u.pregled, izdano)
+	if l := u.pregled[1]; l.Sada["vodostaj"] != 125 || !l.SadaKad.Equal(izdano.Add(-70*time.Minute)) {
+		t.Errorf("sada %v u %s, želim ručnih 125 cm", l.Sada, l.SadaKad)
+	}
+}

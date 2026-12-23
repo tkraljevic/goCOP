@@ -82,15 +82,18 @@ func (h *PrognozeHandler) nizoviGrafova(ctx context.Context, data PrognozePageDa
 		ime, _ := imeIDrzava(x.Naziv)
 		g := letvaGrafa{kod: x.Kod, ime: ime, st: data.postajeM[x.Kod],
 			izmjereno: prazno(), prognoza: prazno(), dolje: prazno(), gore: prazno()}
-		mjereno, izbaceno := h.mjerenoSatno(ctx, g.st, izdano, GrafUnatragSati)
+		mjereno, izbaceno, rucno := h.mjerenoSatno(ctx, g.st, izdano, GrafUnatragSati)
 		for sat, v := range mjereno {
 			g.izmjereno[sat+GrafUnatragSati] = v
 		}
-		rupe := map[int]bool{}
+		rupe, rucni := map[int]bool{}, map[int]bool{}
 		for sat := range izbaceno {
 			rupe[sat+GrafUnatragSati] = true
 		}
-		premosti(g.izmjereno, GrafPopunaSati, rupe)
+		for sat := range rucno {
+			rucni[sat+GrafUnatragSati] = true
+		}
+		premosti(g.izmjereno, GrafPopunaSati, rupe, rucni)
 		niz := data.prikaz[x.Kod].Cm
 		for sat := 1; sat <= GrafNaprijedSati && sat < len(niz); sat++ {
 			v := niz[sat]
@@ -114,14 +117,17 @@ func (h *PrognozeHandler) nizoviGrafova(ctx context.Context, data PrognozePageDa
 
 // premosti popunjava pravocrtno rupe do najviše sati između dviju
 // vrijednosti. Rupu sa satom iz ne (sat koji je sito izbacilo) ostavlja: ravna
-// crta „izmjereno” preko kvara izgledala bi kao mjerenje.
-func premosti(v []float64, najvise int, ne map[int]bool) {
+// crta „izmjereno” preko kvara izgledala bi kao mjerenje. Iznimka su dva
+// ručna očitanja (sati iz rucni): kad je uređaj u kvaru, a letvu čita
+// vodočuvar, ona se spajaju kao na letvi bez uređaja, inače bi usamljene
+// točke na grafu ostale nevidljive.
+func premosti(v []float64, najvise int, ne, rucni map[int]bool) {
 	zadnji := -1
 	for i, x := range v {
 		if math.IsNaN(x) {
 			continue
 		}
-		if zadnji >= 0 && i-zadnji > 1 && i-zadnji <= najvise && !imaRupu(ne, zadnji, i) {
+		if zadnji >= 0 && i-zadnji > 1 && i-zadnji <= najvise && (rucni[zadnji] && rucni[i] || !imaRupu(ne, zadnji, i)) {
 			a, b := v[zadnji], x
 			for j := zadnji + 1; j < i; j++ {
 				v[j] = a + (b-a)*float64(j-zadnji)/float64(i-zadnji)
@@ -143,32 +149,35 @@ func imaRupu(ne map[int]bool, a, b int) bool {
 
 // mjerenoSatno čita vodostaje letve unatrag od izdanja, po satu prema
 // izdanju (0 je sat izdanja); kad očitanja nisu na puni sat, uzima se
-// najbliže punom satu, a od ručnog i automatskog ono s prednošću, kao u
-// lancu (imaPrednost). Kao mjere točnosti izvoza (mjerenjaIzvoza), sat koji
-// sito izbaci ili vidi u kvaru ne ulazi, nego ide u izbaceno. Kad se sito
-// ne da pročitati, graf nema izmjerenog.
-func (h *PrognozeHandler) mjerenoSatno(ctx context.Context, st models.Station, izdano time.Time, unatrag int) (out map[int]float64, izbaceno map[int]bool) {
+// najbliže punom satu. U satu s ručnim očitanjem bira se kao u lancu, sa
+// sudom sita (prednostUSatuSRucnim). Kao mjere točnosti izvoza
+// (mjerenjaIzvoza), sat koji sito izbaci ili vidi u kvaru ne ulazi, nego
+// ide u izbaceno. U rucno su sati čiji je vodostaj ručno očitanje. Kad se
+// sito ne da pročitati, graf nema izmjerenog.
+func (h *PrognozeHandler) mjerenoSatno(ctx context.Context, st models.Station, izdano time.Time, unatrag int) (out map[int]float64, izbaceno, rucno map[int]bool) {
 	if h.readings == nil || st.Code == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	od := izdano.Add(-time.Duration(unatrag)*time.Hour - 30*time.Minute)
-	rs, _, izbaceni, err := h.mjerenjaIzvozaSIzbacenima(ctx, st, od, izdano.Add(30*time.Minute))
+	rs, _, izbaceni, p, err := h.mjerenjaIzvozaSaSitom(ctx, st, od, izdano.Add(30*time.Minute))
 	if err != nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	izbaceno = map[int]bool{}
 	for _, rd := range izbaceni {
 		izbaceno[satIzdanja(rd.MeasuredAt, izdano)] = true
 	}
-	return vodostajPoSatu(rs, izdano, unatrag), izbaceno
+	out, rucno = vodostajPoSatu(prednostUSatuSRucnim(rs, p), izdano, unatrag)
+	return out, izbaceno, rucno
 }
 
 // satIzdanja je sat trenutka t prema izdanju: 0 je sat izdanja, -1 sat prije.
 func satIzdanja(t, izdano time.Time) int { return int(math.Round(t.Sub(izdano).Hours())) }
 
 // vodostajPoSatu je vodostaj u svakom satu od -unatrag do 0 prema izdanju;
-// od više očitanja u satu uzima ono s prednošću (imaPrednost).
-func vodostajPoSatu(rs []models.Reading, izdano time.Time, unatrag int) map[int]float64 {
+// od više očitanja u satu uzima ono s prednošću (imaPrednost). U rucno su
+// sati u kojima je uzeto ručno očitanje.
+func vodostajPoSatu(rs []models.Reading, izdano time.Time, unatrag int) (out map[int]float64, rucno map[int]bool) {
 	najbolje := map[int]models.Reading{}
 	for _, rd := range rs {
 		sat := satIzdanja(rd.MeasuredAt, izdano)
@@ -179,11 +188,14 @@ func vodostajPoSatu(rs []models.Reading, izdano time.Time, unatrag int) map[int]
 			najbolje[sat] = rd
 		}
 	}
-	out := map[int]float64{}
+	out, rucno = map[int]float64{}, map[int]bool{}
 	for sat, rd := range najbolje {
 		out[sat] = float64(*rd.LevelCm)
+		if rd.Source == models.ReadingSourceManual {
+			rucno[sat] = true
+		}
 	}
-	return out
+	return out, rucno
 }
 
 // pragGrafa je prag letve kao vodoravna crta na grafu, s oznakom kao u

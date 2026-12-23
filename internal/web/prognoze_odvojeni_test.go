@@ -198,38 +198,6 @@ func TestOdvojeniNaKartici(t *testing.T) {
 	}
 }
 
-// Račun je izbacio očitanje kao lažni skok: broj ostaje na kartici, jer je mjeren,
-// ali uz njega piše da kasnije vrijednosti mjernog uređaja nisu uzete.
-func TestZadnjeMjerenjeUzIzbacenoOcitanje(t *testing.T) {
-	izdano := time.Date(2026, 9, 23, 5, 0, 0, 0, time.UTC)
-	h, upisi := rukovateljPotoka(t, bazaPrognoza(t, izdano.Unix()/3600), izdano)
-	upisi(50, izdano.Add(-time.Hour))
-	upisi(830, izdano)
-	postaje := h.postaje(context.Background())
-	if z := h.zadnjeMjerenje(context.Background(), postaje["potok-dole"], izdano.AddDate(0, -2, 0)); z != "" {
-		t.Errorf("bez očitanja: %q", z)
-	}
-	letve := []PregledLetve{{Letva: "potok-dole", Odvojena: true}}
-	for _, s := range []struct {
-		u    prognoza.Upozorenje
-		zeli string
-	}{
-		{prognoza.Upozorenje{Vrsta: prognoza.VrstaSkok, Letva: "potok-dole"}, "Kasnije vrijednosti mjernog uređaja nisu uzete"},
-		{prognoza.Upozorenje{Vrsta: prognoza.VrstaKvarMjerila, Letva: "potok-dole"}, "Kasnije vrijednosti mjernog uređaja nisu uzete"},
-		{prognoza.Upozorenje{Vrsta: prognoza.VrstaSkok, Letva: "druga"}, ""},
-	} {
-		opisane := []LetvaPrognoze{{Kod: "potok-dole"}}
-		h.zadnjaMjerenjaOdvojenih(context.Background(), opisane, letve, postaje, izdano, []prognoza.Upozorenje{s.u})
-		z := opisane[0].ZadnjeMjerenje
-		if !strings.HasPrefix(z, "Zadnje mjerenje: 830 cm") {
-			t.Errorf("%q", z)
-		}
-		if strings.Contains(z, "Kasnije vrijednosti") != (s.zeli != "") {
-			t.Errorf("%+v: %q", s.u, z)
-		}
-	}
-}
-
 // Nova letva koja čita pritoku ne smije pomaknuti nijednu glavnu letvu. Redoslijed
 // se uspoređuje kakav jest, bez sortiranja. Vrh novog računa stoji ispred nje.
 func TestNovaLetvaNePomiceGlavne(t *testing.T) {

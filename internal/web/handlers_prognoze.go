@@ -591,8 +591,10 @@ func (h *PrognozeHandler) nacini(ctx context.Context) models.Opcije {
 
 // zadnjaMjerenjaOdvojenih upisuje zadnje mjerenje s vremenom letvama iz zapisa
 // modela koje u satu izdanja nisu izmjerene. Zadnje mjerenje je prosijano
-// kao „sada” (mjerenjaBezKvara); kad je račun poslije izbacio lažni skok ili
-// kvar, uz njega piše da kasnije vrijednosti uređaja nisu uzete.
+// kao „sada”. Kad poslije njega postoji očitanje uređaja koje je sito
+// izbacilo ili vidi u kvaru, uz njega piše da kasnije vrijednosti nisu
+// uzete, a kad mjerenja nema, nego samo takva očitanja, da je uređaj u
+// kvaru.
 func (h *PrognozeHandler) zadnjaMjerenjaOdvojenih(ctx context.Context, opisane []LetvaPrognoze, letve []PregledLetve, postaje map[string]models.Station, izdano time.Time, u []prognoza.Upozorenje) {
 	if h.readings == nil {
 		return
@@ -602,14 +604,21 @@ func (h *PrognozeHandler) zadnjaMjerenjaOdvojenih(ctx context.Context, opisane [
 		if !ima || !letve[i].Odvojena || len(letve[i].Sada) > 0 {
 			continue
 		}
-		opisane[i].ZadnjeMjerenje = h.zadnjeMjerenje(ctx, st, izdano)
-		if opisane[i].ZadnjeMjerenje != "" && imaIzbacenih(u, st.Code) {
-			opisane[i].ZadnjeMjerenje += ". Kasnije vrijednosti mjernog uređaja nisu uzete, vidi napomene."
+		opis, kasnije := h.zadnjeMjerenjeIKvar(ctx, st, izdano)
+		switch {
+		case opis != "" && kasnije && imaIzbacenih(u, st.Code):
+			opis += ". Kasnije vrijednosti mjernog uređaja nisu uzete, vidi napomene."
+		case opis != "" && kasnije:
+			opis += ". Kasnije vrijednosti mjernog uređaja nisu uzete."
+		case kasnije:
+			opis = "Mjerni uređaj je u kvaru, mjerenja nema."
 		}
+		opisane[i].ZadnjeMjerenje = opis
 	}
 }
 
-// imaIzbacenih javlja je li račun letvi izbacio neko očitanje.
+// imaIzbacenih javlja ima li izdanje napomenu da je račun letvi izbacio
+// neko očitanje.
 func imaIzbacenih(u []prognoza.Upozorenje, letva string) bool {
 	return slices.ContainsFunc(u, func(x prognoza.Upozorenje) bool {
 		return x.Letva == letva && (x.Vrsta == prognoza.VrstaSkok || x.Vrsta == prognoza.VrstaKvarMjerila)
@@ -618,23 +627,30 @@ func imaIzbacenih(u []prognoza.Upozorenje, letva string) bool {
 
 // zadnjeMjerenje opisuje zadnje mjerenje letve do izdanja, npr. „Zadnje
 // mjerenje: 120 cm, 6. 11. u 9 h”; prazno kad ga u zadnja dva tjedna nema.
-// Kao za „sada”, očitanje koje sito izbaci ili vidi u kvaru nije mjerenje
-// (mjerenjaBezKvara), a kad se sito ne da pročitati, opisa nema.
 func (h *PrognozeHandler) zadnjeMjerenje(ctx context.Context, st models.Station, izdano time.Time) string {
-	rs, err := h.mjerenjaBezKvara(ctx, st, izdano.Add(-prognoza.Unatrag), izdano)
+	opis, _ := h.zadnjeMjerenjeIKvar(ctx, st, izdano)
+	return opis
+}
+
+// zadnjeMjerenjeIKvar je opis zadnjeg mjerenja (zadnjeMjerenje) i ima li
+// poslije njega, ili bez njega, očitanje uređaja koje sito izbacuje ili
+// vidi u kvaru. Kao za „sada”, takvo očitanje nije mjerenje, a u satu s
+// ručnim očitanjem bira se jedno, kao u lancu. Kad se sito ne da pročitati,
+// opisa nema.
+func (h *PrognozeHandler) zadnjeMjerenjeIKvar(ctx context.Context, st models.Station, izdano time.Time) (string, bool) {
+	sva, p, err := h.ocitanjaISito(ctx, st, izdano.Add(-prognoza.Unatrag), izdano)
 	if err != nil {
-		return ""
+		return "", false
 	}
-	var zadnje *models.Reading
-	for i := range rs {
-		if rs[i].LevelCm != nil && (zadnje == nil || rs[i].MeasuredAt.After(zadnje.MeasuredAt)) {
-			zadnje = &rs[i]
-		}
-	}
+	zadnje := zadnjeSVodostajem(prosijano(prednostUSatuSRucnim(sva, p), p, izbacenoIliUKvaru))
+	kasnije := p != nil && slices.ContainsFunc(sva, func(rd models.Reading) bool {
+		return rd.Source != models.ReadingSourceManual && rd.LevelCm != nil && izbacenoIliUKvaru(*p, rd.MeasuredAt) &&
+			(zadnje == nil || rd.MeasuredAt.After(zadnje.MeasuredAt))
+	})
 	if zadnje == nil {
-		return ""
+		return "", kasnije
 	}
-	return fmt.Sprintf("Zadnje mjerenje: %d cm, %s", *zadnje.LevelCm, satUpozorenja(zadnje.MeasuredAt))
+	return fmt.Sprintf("Zadnje mjerenje: %d cm, %s", *zadnje.LevelCm, satUpozorenja(zadnje.MeasuredAt)), kasnije
 }
 
 // odDanaZa je od kojeg dana (1 = prvi) vrijednost daje dnevni model, po
