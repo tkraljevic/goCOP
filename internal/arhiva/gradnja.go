@@ -1917,8 +1917,8 @@ var zadaniIzvori = []Izvor{
 func zadanaTocnost(izvor string) float64 {
 	if strings.HasSuffix(izvor, "-izvan") {
 		// Rekonstrukcija ondje gdje odnos dviju letvi nikad nije izmjeren.
-		// Za Batinu 7.1.1909. promašuje za oko 170 cm prema onome što daju
-		// Bezdan i Apatin, pa se tako i vodi. Vidi docs/rekonstrukcija-nizova.md.
+		// Provjera trećom letvom pokazala je da tada može promašiti mnogo
+		// više nego unutar izmjerenog raspona, pa se tako i vodi.
 		return 150
 	}
 	if strings.HasPrefix(izvor, "preracun-") {

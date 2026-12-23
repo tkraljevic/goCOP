@@ -1828,8 +1828,8 @@ treba nadograditi isti dan.
 - **Kanal II. reda.** Stranica kanala izvan popisa voda I. reda piše svoju
   skupinu, na primjer „kanal II. reda”, umjesto „nije voda I. reda”.
 - **MIN i MAX s datumom.** Pločica vodostaja uz najniži i najviši vodostaj
-  piše kad je izmjeren, na primjer „−211 cm · 21. 10. 2026.”. Osijek više
-  ne pokazuje minimum iz 2022. kad je rekord iz 2026.
+  piše kad je izmjeren, na primjer „−87 cm · 14. 3. 2026.”. Letva više ne
+  pokazuje stari minimum kad je noviji rekord niži.
 
 ## 0.0.50-alfa — 3. 11. 2026.
 
@@ -4221,7 +4221,7 @@ nju nema prognoze.
 
 **Vukovar sa svojim protokom** — iz HIS-2000 uvezeni su protoci Vukovara
 2001.–2025. (satni i, prvi put, dnevni; dotad satni samo do 2018.) i krivulja
-2025.–2026. od −100 cm (dotad −80), pa sažetak više ne uzima protok Iloka;
+2025.–2026. koja seže niže nego dotad, pa sažetak više ne uzima protok Iloka;
 godišnji protoci Vukovara imaju i 2019.–2025. Izdan je `vukovar_v6.cop`.
 
 ## 0.0.5-alfa — 1. 10. 2026.

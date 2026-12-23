@@ -493,11 +493,14 @@ function renderMarkdown(md) {
   if (!md) return '';
   let text = String(md).trim();
 
-  // Escape HTML entities radi XSS zaštite
+  // Znakovi HTML-a postaju tekst, i navodnici, da adresa poveznice ne može
+  // izaći iz atributa
   text = text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
   // Naslovi (###, ##, #)
   text = text.replace(/^### (.*$)/gim, '<h5 class="md-h5">$1</h5>');
@@ -515,8 +518,13 @@ function renderMarkdown(md) {
   // Kôd (`kôd`)
   text = text.replace(/`([^`]+)`/g, '<code class="md-code">$1</code>');
 
-  // Poveznice ([tekst](url))
-  text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener" class="md-link">$1</a>');
+  // Poveznice ([tekst](url)): samo http, https, mailto, tel, mjesto na
+  // stranici i staza na ovom poslužitelju, i bez oznaka koje su gore dodali
+  // kurziv ili kôd; ostalo ostaje tekst
+  text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (cijelo, natpis, adresa) {
+    if (!/^(https?:\/\/|mailto:|tel:|#|\/(?![\/\\]))[^<]*$/i.test(adresa)) return cijelo;
+    return '<a href="' + adresa + '" target="_blank" rel="noopener" class="md-link">' + natpis + '</a>';
+  });
 
   // Višelinijsko parsiranje popisa s grafičkim oznakama (- ili *)
   const lines = text.split('\n');
@@ -1496,13 +1504,6 @@ function dodajKontroleKarte(karta, platno, opcije) {
 // Tok se crta i ispravlja na Karti (karta-uredjivanje.js); ovdje se samo
 // prikazuje i učitava iz datoteke.
 (function () {
-  function escapeHtml(text) {
-    if (!text) return '';
-    var div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-  }
-
   function jeCrta(feat) {
     return !!feat.geometry && (feat.geometry.type === 'LineString' || feat.geometry.type === 'MultiLineString');
   }
@@ -1645,13 +1646,6 @@ function dodajKontroleKarte(karta, platno, opcije) {
 
 // Karta svih vodomjernih postaja i vodotoka (Faza 2)
 (function () {
-  function escapeHtml(text) {
-    if (!text) return '';
-    var div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-  }
-
   document.addEventListener('DOMContentLoaded', function () {
     if (typeof L === 'undefined') return;
 
@@ -1994,6 +1988,21 @@ function dodajKontroleKarte(karta, platno, opcije) {
     return kartica.querySelector('[data-polje="' + ime + '"]');
   }
 
+  // Dijelovi kartice slažu se kao elementi s tekstom: oznaka visinskog
+  // sustava i ostalo iz retka ulaze kao tekst, nikad kao HTML.
+  function dio(oznaka, tekst, razred) {
+    var el = document.createElement(oznaka);
+    el.textContent = tekst;
+    if (razred) { el.className = razred; }
+    return el;
+  }
+
+  function dodaj(roditelj, dijelovi) {
+    dijelovi.forEach(function (d) {
+      roditelj.appendChild(typeof d === 'string' ? document.createTextNode(d) : d);
+    });
+  }
+
   function pisi(kartica, izvor) {
     var v = polje(kartica, 'vodostaj');
     if (v) { v.textContent = izvor.getAttribute('data-vodostaj') + ' cm'; }
@@ -2016,20 +2025,24 @@ function dodajKontroleKarte(karta, platno, opcije) {
       var protok = izvor.getAttribute('data-protok');
       q.hidden = !protok;
       if (protok) {
-        q.innerHTML = 'protok <strong>' + protok + ' m³/s</strong> ' +
-          '<span class="reg-card-sub">iz krivulje</span>' +
-          (izvor.getAttribute('data-protok-izvan') ? ' <span class="izvan-krivulje">izvan raspona krivulje</span>' : '');
+        q.textContent = '';
+        dodaj(q, ['protok ', dio('strong', protok + ' m³/s'), ' ', dio('span', 'iz krivulje', 'reg-card-sub')]);
+        if (izvor.getAttribute('data-protok-izvan')) {
+          dodaj(q, [' ', dio('span', 'izvan raspona krivulje', 'izvan-krivulje')]);
+        }
       }
     }
 
     var k = polje(kartica, 'kote');
     if (k) {
       var kote = (izvor.getAttribute('data-kote') || '').split('|').filter(Boolean);
-      k.innerHTML = kote.map(function (red) {
-        var dio = red.split(' m ');
-        return '<span>kota vode <strong>' + dio[0] + ' m</strong> ' +
-          '<span class="reg-card-sub">' + (dio[1] || '') + '</span></span>';
-      }).join(' ');
+      k.textContent = '';
+      kote.forEach(function (red, n) {
+        var kota = red.split(' m ');
+        var s = document.createElement('span');
+        dodaj(s, ['kota vode ', dio('strong', kota[0] + ' m'), ' ', dio('span', kota[1] || '', 'reg-card-sub')]);
+        dodaj(k, n ? [' ', s] : [s]);
+      });
     }
   }
 
@@ -2237,12 +2250,6 @@ function dodajKontroleKarte(karta, platno, opcije) {
 // Karta slivova: poligoni slivova, tokovi rijeka, vodomjerne postaje i
 // kvazi-kišomjeri po visinskim pojasima. U načinu premještanja točke se vuku, a spremaju se odjednom.
 (function () {
-  function escapeHtml(text) {
-    if (!text) return '';
-    var div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-  }
   var bojePojasa = [
     [/^ravnica/, '#2e7d32'],
     [/^pobrđe/, '#9e9d24'],
@@ -2464,13 +2471,6 @@ function dodajKontroleKarte(karta, platno, opcije) {
 
 // Karta teritorijalnih jedinica: prikazuje granice županija Republike Hrvatske
 (function () {
-  function escapeHtml(text) {
-    if (!text) return '';
-    var div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-  }
-
   document.addEventListener('DOMContentLoaded', function () {
     if (typeof L === 'undefined') return;
     document.querySelectorAll('.karta-teritorij').forEach(function (okvir) {
