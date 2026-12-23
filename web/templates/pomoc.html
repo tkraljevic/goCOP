@@ -1133,7 +1133,9 @@
     <p>Zabilježeni ekstremi na kartici letve su najviši i najniži vodostaj s datumom. Uz njih
       kartica prikazuje i <strong>krajnosti iz samih podataka</strong>: najviši i najniži
       vodostaj zabilježen u bazi. Tako se odmah vidi slažu li se podaci u arhivi sa službeno
-      evidentiranim ekstremom letve.</p>
+      evidentiranim ekstremom letve. Očitanja koja su kvar mjernog uređaja ili čekaju ručno
+      očitanje u krajnosti ne ulaze, a ispod piše koliko ih je izostavljeno. Kad se to ne da
+      provjeriti, piše „Najviši i najniži vodostaj sad se ne daju provjeriti.”</p>
     {{template "pomocSlika" (list "letva-ekstremi" "Ploča Zabilježeni ekstremi na kartici letve: najviši +745 cm 21. 2. 1987. i najniži −86 cm 29. 8. 2003., oba izmjerena, iz arhive vodostaja. Ispod je napomena da vrijednost koja nije izmjerena na letvi ne ulazi u pragove, a u okviru Što stoji u podacima isti najviši i najniži vodostaj iz arhive." "728")}}
     <p><strong>Vrijednost koja nije izmjerena na ovoj letvi.</strong> Ekstrem može biti
       preračunat iz susjedne letve ili preuzet iz starije evidencije. Takva vrijednost nosi
@@ -2257,10 +2259,13 @@
       ispod njega protok kad ga letva ima. Letvi koja u satu izdanja još nije javila mjerenje prognoza
       taj sat izračuna iz letvi uzvodno. Taj broj stoji posebno, npr. „izračunato za 07:00: 435 cm”,
       da se ne zamijeni s mjerenjem. Isto vrijedi za „sada” na uzdužnom profilu i u izvozu.</p>
+    <p>Kad zadnji broj nije mjerenje vode, nego broj od kojeg prognoza polazi, uz njega piše „nije
+      izmjereno” ili „nije provjereno” i razlog, npr. „mjerni uređaj u kvaru” ili „čeka ručno
+      očitanje”. Takav broj provjeri prije nego što se osloniš na prognozu.</p>
     <p>Oznaka
       poput „↑ pripremno od sub 28. 11.” kaže od kojeg termina prognoza doseže višu fazu obrane nego
       što je sada.</p>
-    {{template "pomocSlika" (list "prognoze-kartica" "Kartica letve Aljmaš: zadnje mjerenje i vrijednost izračunata za sat izdanja, oznaka od kojeg dana prognoza doseže pripremno stanje, pragovi P 450, R 550 i I 650 cm, najviši i najniži zabilježeni vodostaj, te prognoza za +6 h, +12 h i šest dana u 7 h, svaka s rasponom i oznakom s." "736")}}
+    {{template "pomocSlika" (list "prognoze-kartica" "Kartica letve Aljmaš: zadnje mjerenje i vrijednost izračunata za sat izdanja, oznaka od kojeg dana prognoza doseže pripremno stanje, pragovi P 450, R 550 i I 650 cm, najviši zabilježeni vodostaj 699 cm, te prognoza za +6 h, +12 h i šest dana u 7 h, svaka s rasponom i oznakom s." "736")}}
     <p>Sitno ispod naše vrijednosti, na danima, stoje mađarska (HU), srpska (RS) i austrijska (AT)
       prognoza za isti termin, kad ih ima. One su samo za usporedbu i u naš račun ne ulaze. Nije
       neobično da se razlikuju od naše. Svaka služba računa svojim modelom i svojim podacima, i
