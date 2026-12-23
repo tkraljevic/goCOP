@@ -2,6 +2,7 @@ package propisi
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -73,35 +74,74 @@ func dodajNaKraj(d *radniDio, u models.UputaIzmjene) string {
 }
 
 // cijeliTekst zamjenjuje riječi u cijelom tekstu propisa, i u naslovima
-// članaka i u ćelijama tablica. Kad ih uputa mijenja i u drugim padežima,
-// program ih ne dira, jer drugi padež ne zna složiti. Ćeliju u kojoj riječi
-// stoje velikim slovima ili prelaze u novi redak ćelije program ne mijenja,
-// nego to kaže napomenom.
+// i u ćelijama tablica. Kad ih uputa mijenja i u drugim padežima, program
+// ih ne dira, jer drugi padež ne zna složiti.
 func (t *tekstURadu) cijeliTekst(u models.UputaIzmjene) string {
 	if strings.Contains(u.Tekst, "padež") {
 		return napomenaPadezi
 	}
-	var svi, celije []*string
+	z := zamjenaRijeci{stari: u.Stari, novi: u.Novi}
 	for _, d := range t.dijelovi {
-		svi = append(append(svi, &d.dio.Naslov), tekstoviCvorova(d.stavci, false)...)
-		celije = append(celije, celijeTablica(d.stavci)...)
+		z.naslov(&d.dio.Naslov)
+		z.tekstovi(tekstoviCvorova(d.stavci, false))
+		z.celije(celijeTablica(d.stavci))
 	}
-	nesigurne := 0
-	for _, c := range celije {
-		if nesigurnaCelija(*c, u.Stari) {
-			nesigurne++
+	return z.napomena()
+}
+
+// zamjenaRijeci zamjenjuje riječi u tekstovima, naslovima i ćelijama i
+// pamti koliko je zamijenila. Naslov i ćeliju u kojima riječi stoje
+// velikim slovima („POPIS RUKOVODITELJA” u naslovu priloga) ili prelaze u
+// novi redak ćelije ne mijenja, nego to kaže napomenom.
+type zamjenaRijeci struct {
+	stari, novi        string
+	zamijenjeno        int
+	uTablici, uNaslovu bool // ondje su riječi ostale nezamijenjene
+}
+
+func (z *zamjenaRijeci) tekstovi(tt []*string) {
+	z.zamijenjeno += zamijeniUSvima(tt, z.stari, z.novi)
+}
+
+func (z *zamjenaRijeci) celije(tt []*string) {
+	for _, p := range tt {
+		if nesigurno(*p, z.stari) {
+			z.uTablici = true
 		} else {
-			svi = append(svi, c)
+			z.tekstovi([]*string{p})
 		}
 	}
-	n := zamijeniUSvima(svi, u.Stari, u.Novi)
-	switch {
-	case nesigurne > 0:
-		return napomenaTablice(u.Stari)
-	case n == 0:
-		return nemaRijeci(u.Stari)
+}
+
+func (z *zamjenaRijeci) naslov(p *string) {
+	if nesigurno(*p, z.stari) {
+		z.uNaslovu = true
+	} else {
+		z.tekstovi([]*string{p})
 	}
-	return ""
+}
+
+// napomena je prazna kad je sve zamijenjeno. Rečenica da su ostale riječi
+// zamijenjene ide samo kad je nešto stvarno zamijenjeno.
+func (z *zamjenaRijeci) napomena() string {
+	var gdje, provjeri, kako string
+	switch {
+	case z.uTablici && z.uNaslovu:
+		gdje, provjeri, kako = "U tablici i naslovu", "tablicu i naslov", " ili su prelomljene u dva retka ćelije"
+	case z.uTablici:
+		gdje, provjeri, kako = "U tablici", "tablicu", " ili su prelomljene u dva retka ćelije"
+	case z.uNaslovu:
+		gdje, provjeri = "U naslovu", "naslov"
+	case z.zamijenjeno == 0:
+		return nemaRijeci(z.stari)
+	default:
+		return ""
+	}
+	s := gdje + " riječi »" + z.stari + "« stoje velikim slovima" + kako + ", pa ih program ondje nije zamijenio."
+	if z.zamijenjeno > 0 {
+		s += " Ostale su zamijenjene."
+	}
+	return s + " Provjeri " + provjeri + "."
 }
 
 // celijeTablica su tekstovi ćelija svih tablica u stavcima, redom.
@@ -120,54 +160,71 @@ func celijeTablica(stavci []*cvor) []*string {
 	return out
 }
 
-// nesigurnaCelija javlja stoje li riječi u ćeliji onako kako ih zamjena ne
-// pogađa: velikim slovima („UPRAVA” u zaglavlju) ili prelomljene u dva
-// retka ćelije. Takvu ćeliju program ne mijenja ni djelomično.
-func nesigurnaCelija(s, stari string) bool {
+// nesigurno javlja stoje li riječi u naslovu ili ćeliji onako kako ih
+// zamjena ne pogađa: velikim slovima („UPRAVA” u zaglavlju) ili prelomljene
+// u dva retka ćelije. Takav tekst program ne mijenja ni djelomično.
+func nesigurno(s, stari string) bool {
 	if stari == "" {
 		return false
 	}
-	_, doslovno := zamijeni(s, stari, stari)
-	_, veliko := zamijeni(s, velikoPrvo(stari), velikoPrvo(stari))
-	_, uRetku := zamijeni(strings.Join(strings.Fields(s), " "), stari, stari)
-	_, velikoURetku := zamijeni(strings.Join(strings.Fields(s), " "), velikoPrvo(stari), velikoPrvo(stari))
-	if uRetku+velikoURetku > doslovno+veliko {
+	uRetku := strings.Join(strings.Fields(s), " ")
+	if pogoci(uRetku, stari) > pogoci(s, stari) {
 		return true
 	}
 	gore := strings.ToUpper(stari)
-	if gore == stari || gore == velikoPrvo(stari) {
-		return false
-	}
-	_, n := zamijeni(strings.Join(strings.Fields(s), " "), gore, gore)
-	return n > 0
+	return gore != stari && gore != velikoPrvo(stari) && brojPogodaka(uRetku, gore) > 0
 }
 
-// napomenaTablice: zamjena u cijelom tekstu nije mogla promijeniti sve
-// ćelije tablica.
-func napomenaTablice(stari string) string {
-	return "U tablici riječi »" + stari + "« stoje velikim slovima ili su prelomljene u dva retka ćelije, " +
-		"pa ih program ondje nije zamijenio. Ostale su zamijenjene. Provjeri tablicu."
+// pogoci je broj pogodaka izraza, i s velikim početnim slovom.
+func pogoci(s, izraz string) int {
+	n := brojPogodaka(s, izraz)
+	if v := velikoPrvo(izraz); v != izraz {
+		n += brojPogodaka(s, v)
+	}
+	return n
+}
+
+func brojPogodaka(s, izraz string) int {
+	_, n := zamijeni(s, izraz, izraz)
+	return n
 }
 
 // uTekstovima zamjenjuje izraz u tekstovima cilja upute, u svakom članku
-// cilja. Bez ijednog pogotka u članku vraća napomenu.
+// cilja. Bez ijednog pogotka u članku vraća napomenu. Napomena o tablici
+// ne zaustavlja zamjenu u ostalim člancima.
 func (t *tekstURadu) uTekstovima(u models.UputaIzmjene, stari, novi string) string {
-	return t.uClancima(u, func(d *radniDio) string { return zamijeniUDijelu(d, u.Cilj, stari, novi) })
+	var tablice []string
+	napomena := t.uClancima(u, func(d *radniDio) string {
+		n, uTablici := zamijeniUDijelu(d, u.Cilj, stari, novi)
+		if uTablici != "" && !slices.Contains(tablice, uTablici) {
+			tablice = append(tablice, uTablici)
+		}
+		return n
+	})
+	return strings.Join(slices.DeleteFunc(append([]string{napomena}, tablice...), func(s string) bool { return s == "" }), " ")
 }
 
 // zamijeniUDijelu zamjenjuje izraz u cilju upute unutar jednog dijela.
 // Kad uputa navodi više stavaka ili točaka, izraz mora biti u svakom: u
-// ostalima se zamijeni, a napomena kaže gdje ga nema.
-func zamijeniUDijelu(d *radniDio, c models.CiljUpute, stari, novi string) string {
+// ostalima se zamijeni, a napomena kaže gdje ga nema. Uputa za cijeli dio
+// mijenja i ćelije njegovih tablica, istim pravilom kao u cijelom tekstu.
+// Tablicu uz stavak ili točku program ne mijenja, nego napomenom (druga
+// vrijednost) kaže da je treba provjeriti kad su riječi i u njoj.
+func zamijeniUDijelu(d *radniDio, c models.CiljUpute, stari, novi string) (string, string) {
 	m, napomena := d.mjesta(c)
 	if napomena != "" {
-		return napomena
+		return napomena, ""
 	}
 	if m == nil {
-		if zamijeniUSvima(tekstoviCvorova(d.stavci, c.UvodnaRecenica), stari, novi) == 0 {
-			return nemaRijeci(stari)
+		z := zamjenaRijeci{stari: stari, novi: novi}
+		z.tekstovi(tekstoviCvorova(d.stavci, c.UvodnaRecenica))
+		if !c.UvodnaRecenica {
+			z.celije(celijeTablica(d.stavci))
 		}
-		return ""
+		if z.uTablici {
+			return "", z.napomena()
+		}
+		return z.napomena(), ""
 	}
 	ukupno := 0
 	var bez []string
@@ -178,14 +235,48 @@ func zamijeniUDijelu(d *radniDio, c models.CiljUpute, stari, novi string) string
 		}
 		ukupno += n
 	}
+	tablica := tablicaUzMjesta(d, m, stari)
 	switch {
 	case ukupno == 0:
-		return nemaRijeci(stari)
+		return nemaRijeci(stari), tablica
 	case len(bez) > 0:
 		return "Riječi »" + stari + "« nema u " + nazivRazine(m[0].c) + " " + popisZaNapomenu(bez) +
-			", pa ondje nisu zamijenjene. Provjeri odredbu."
+			", pa ondje nisu zamijenjene. Provjeri odredbu.", tablica
+	}
+	return "", tablica
+}
+
+// tablicaUzMjesta je napomena kad su riječi i u tablici stavka na koji
+// cilj pokazuje (ili stavka u kojem je točka cilja): u tablici samog
+// stavka ili u tablici odmah iza njega. Inače je prazna.
+func tablicaUzMjesta(d *radniDio, m []mjesto, stari string) string {
+	for _, x := range m {
+		i := slices.IndexFunc(d.stavci, func(s *cvor) bool { return s == x.c || sadrzi(s, x.c) })
+		if i < 0 {
+			continue
+		}
+		uz := []*cvor{d.stavci[i]}
+		for j := i + 1; j < len(d.stavci) && uzStavakIznad(d.stavci[j], d.stavci[j-1]); j++ {
+			uz = append(uz, d.stavci[j])
+		}
+		for _, c := range celijeTablica(uz) {
+			if pogoci(*c, stari) > 0 || nesigurno(*c, stari) {
+				return "Riječi »" + stari + "« ima i u tablici uz stavak " + d.stavci[i].staro +
+					". Tablicu uz stavak ili točku program ne mijenja. Provjeri tablicu."
+			}
+		}
 	}
 	return ""
+}
+
+// sadrzi javlja je li čvor c negdje ispod čvora s.
+func sadrzi(s, c *cvor) bool {
+	for _, d := range s.djeca {
+		if d == c || sadrzi(d, c) {
+			return true
+		}
+	}
+	return false
 }
 
 // popisZaNapomenu piše brojeve kako ih piše uputa: „3.”, „3. i 4.”,
@@ -255,17 +346,16 @@ func zadnjiTekst(tt []*string) *string {
 // zamijeniUSvima zamjenjuje izraz u svim tekstovima i vraća broj zamjena.
 // Izraz s malim početnim slovom pogađa i isti izraz s velikim na početku
 // rečenice („čelnik” i „Čelnik”), a novi tekst tada dobiva veliko slovo.
-// Tekst u kojem je nešto zamijenjeno dobiva uredne razmake.
+// Oba oblika traže se jednim prolazom, pa upisani tekst više nitko ne
+// pogađa. Tekst u kojem je nešto zamijenjeno dobiva uredne razmake.
 func zamijeniUSvima(tt []*string, stari, novi string) int {
+	parovi := [][2]string{{stari, novi}}
+	if veliko := velikoPrvo(stari); veliko != stari && novi != "" {
+		parovi = append(parovi, [2]string{veliko, velikoPrvo(novi)})
+	}
 	ukupno := 0
 	for _, p := range tt {
-		s, n := zamijeni(*p, stari, novi)
-		if veliko := velikoPrvo(stari); veliko != stari && novi != "" {
-			var n2 int
-			s, n2 = zamijeni(s, veliko, velikoPrvo(novi))
-			n += n2
-		}
-		if n > 0 {
+		if s, n := zamijeniParove(*p, parovi); n > 0 {
 			*p = urediRazmake(s)
 			ukupno += n
 		}
@@ -277,24 +367,34 @@ func zamijeniUSvima(tt []*string, stari, novi string) int {
 // cijele riječi: „voda” u „vodama” i „9.” u „19.” nisu pogoci. Vraća
 // tekst i broj zamjena.
 func zamijeni(s, stari, novi string) (string, int) {
-	if stari == "" {
-		return s, 0
-	}
+	return zamijeniParove(s, [][2]string{{stari, novi}})
+}
+
+// zamijeniParove zamjenjuje izraze parova jednim prolazom kroz tekst:
+// na svakom mjestu traži prvi izraz koji ondje počinje, kao cijelu riječ.
+func zamijeniParove(s string, parovi [][2]string) (string, int) {
 	var b strings.Builder
 	n, od := 0, 0
 	for {
-		i := strings.Index(s[od:], stari)
+		i, p := -1, [2]string{}
+		for _, par := range parovi {
+			if par[0] == "" {
+				continue
+			}
+			if j := strings.Index(s[od:], par[0]); j >= 0 && (i < 0 || od+j < i) {
+				i, p = od+j, par
+			}
+		}
 		if i < 0 {
 			break
 		}
-		i += od
-		kraj := i + len(stari)
+		kraj := i + len(p[0])
 		if !naGranici(s, i, kraj) {
 			_, w := utf8.DecodeRuneInString(s[i:])
 			kraj = i + w
 			b.WriteString(s[od:kraj])
 		} else {
-			b.WriteString(s[od:i] + novi)
+			b.WriteString(s[od:i] + p[1])
 			n++
 		}
 		od = kraj

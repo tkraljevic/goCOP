@@ -44,6 +44,9 @@ func celijeDijela(d models.DioPropisa) []string {
 	return out
 }
 
+const napomenaUTablici = "U tablici riječi »rukovoditelj obrane« stoje velikim slovima ili su prelomljene u dva retka ćelije, " +
+	"pa ih program ondje nije zamijenio. Ostale su zamijenjene. Provjeri tablicu."
+
 const uputaRukovoditelj = "U cijelom tekstu Zakona o čuvanju nasipa (»Narodne novine«, br. 12/01.) riječi: »rukovoditelj« zamjenjuju se riječima: »voditelj«."
 
 // Pregled 23. 12. 2026.: zamjena u cijelom tekstu nije dirala tablice i to
@@ -99,7 +102,7 @@ func TestZamjenaUCijelomTekstuNesigurnaCelija(t *testing.T) {
 	p := propisSTablicama(t, "RUKOVODITELJ OBRANE", "rukovoditelj\nobrane", "rukovoditelj obrane")
 	uputa := "U cijelom tekstu Zakona o čuvanju nasipa (»Narodne novine«, br. 12/01.) riječi: »rukovoditelj obrane« zamjenjuju se riječima: »voditelj obrane«."
 	pr := primijeniIzmjenu(t, &p, []string{uputa})
-	if len(pr.Ishodi) != 1 || pr.Ishodi[0].Primijenjena || pr.Ishodi[0].Napomena != napomenaTablice("rukovoditelj obrane") {
+	if len(pr.Ishodi) != 1 || pr.Ishodi[0].Primijenjena || pr.Ishodi[0].Napomena != napomenaUTablici {
 		t.Fatalf("ishodi: %+v", pr.Ishodi)
 	}
 	if got := celijeDijela(dioPoOznaci(t, pr.Dijelovi, "prilog-1")); !reflect.DeepEqual(got, []string{"RUKOVODITELJ OBRANE", "rukovoditelj\nobrane", "voditelj obrane"}) {
@@ -115,7 +118,7 @@ func TestZamjenaUCijelomTekstuNesigurnaCelija(t *testing.T) {
 	for _, c := range s.Cekaju {
 		if c.Oznaka == "prilog-1" {
 			nadjen = true
-			if len(c.Napomene) != 1 || c.Napomene[0] != napomenaTablice("rukovoditelj obrane") {
+			if len(c.Napomene) != 1 || c.Napomene[0] != napomenaUTablici {
 				t.Errorf("napomene priloga: %v", c.Napomene)
 			}
 		}
@@ -153,5 +156,83 @@ func TestPotvrdaPrijePopravkaOstaje(t *testing.T) {
 				t.Errorf("članak 4. u stanju: %q, želi potvrđeni tekst", got)
 			}
 		}
+	}
+}
+
+// Uputa za cijeli članak mijenja i njegovu tablicu, istim pravilom kao
+// zamjena u cijelom tekstu. Isto vrijedi za brisanje i dodavanje riječi.
+func TestUputaZaClanakMijenjaTablicu(t *testing.T) {
+	slucajevi := []struct{ uputa, tekst, celija string }{
+		{"U članku 4. riječ: »rukovoditelj« zamjenjuje se riječju: »voditelj«.", "Nadzor provodi voditelj obrane.", "Voditelj obrane"},
+		{"U članku 4. riječ: »obrane« briše se.", "Nadzor provodi rukovoditelj.", "Rukovoditelj"},
+		{"U članku 4. iza riječi: »rukovoditelj« dodaju se riječi: »i zamjenik«.", "Nadzor provodi rukovoditelj i zamjenik obrane.", "Rukovoditelj i zamjenik obrane"},
+	}
+	for _, s := range slucajevi {
+		p := propisSTablicama(t, "x")
+		pr := primijeniIzmjenu(t, &p, []string{s.uputa})
+		sveUputePrimijenjene(t, pr, 1)
+		c4 := dioPoOznaci(t, pr.Dijelovi, "clanak-4")
+		if got := ispisDijela(c4); !strings.Contains(got, s.tekst) {
+			t.Errorf("%s\ntekst:\n%s", s.uputa, got)
+		}
+		if got := celijeDijela(c4); got[2] != s.celija {
+			t.Errorf("%s\nćelija %q, želi %q", s.uputa, got[2], s.celija)
+		}
+	}
+}
+
+// Tablicu uz stavak program ne mijenja kad uputa cilja stavak, ali kaže da
+// su riječi i u njoj.
+func TestUputaZaStavakJaviTablicuUzNjega(t *testing.T) {
+	p := propisSTablicama(t, "x")
+	pr := primijeniIzmjenu(t, &p, []string{"U članku 4. stavku 1. riječ: »rukovoditelj« zamjenjuje se riječju: »voditelj«."})
+	zeli := "Riječi »rukovoditelj« ima i u tablici uz stavak 1. Tablicu uz stavak ili točku program ne mijenja. Provjeri tablicu."
+	if len(pr.Ishodi) != 1 || pr.Ishodi[0].Primijenjena || pr.Ishodi[0].Napomena != zeli {
+		t.Fatalf("ishodi: %+v", pr.Ishodi)
+	}
+	c4 := dioPoOznaci(t, pr.Dijelovi, "clanak-4")
+	if got := ispisDijela(c4); !strings.Contains(got, "Nadzor provodi voditelj obrane.") {
+		t.Errorf("članak 4.:\n%s", got)
+	}
+	if got := celijeDijela(c4); got[2] != "Rukovoditelj obrane" {
+		t.Errorf("ćelija %q, želi nepromijenjenu", got[2])
+	}
+}
+
+// Novi izraz koji sadrži stari s velikim početnim slovom ne zamjenjuje se
+// još jednom: oba oblika traže se jednim prolazom.
+func TestZamjenaJednimProlazom(t *testing.T) {
+	s := "Rukovoditelj i rukovoditelj"
+	if n := zamijeniUSvima([]*string{&s}, "rukovoditelj", "glavni Rukovoditelj"); n != 2 || s != "Glavni Rukovoditelj i glavni Rukovoditelj" {
+		t.Errorf("%d zamjene, %q", n, s)
+	}
+}
+
+// Naslov priloga velikim slovima program ne mijenja, nego to kaže.
+func TestZamjenaUCijelomTekstuNaslovVelikimSlovima(t *testing.T) {
+	p := propisSTablicama(t, "x")
+	for i := range p.Dijelovi {
+		if p.Dijelovi[i].Oznaka == "prilog-1" {
+			p.Dijelovi[i].Naslov = "POPIS RUKOVODITELJA OBRANE"
+		}
+	}
+	pr := primijeniIzmjenu(t, &p, []string{"U cijelom tekstu Zakona o čuvanju nasipa (»Narodne novine«, br. 12/01.) riječi: »rukovoditelja« zamjenjuju se riječima: »voditelja«."})
+	zeli := "U naslovu riječi »rukovoditelja« stoje velikim slovima, pa ih program ondje nije zamijenio. Provjeri naslov."
+	if len(pr.Ishodi) != 1 || pr.Ishodi[0].Primijenjena || pr.Ishodi[0].Napomena != zeli {
+		t.Fatalf("ishodi: %+v", pr.Ishodi)
+	}
+	if got := dioPoOznaci(t, pr.Dijelovi, "prilog-1").Naslov; got != "POPIS RUKOVODITELJA OBRANE" {
+		t.Errorf("naslov %q", got)
+	}
+}
+
+// Kad nijedna zamjena nije napravljena, napomena ne kaže da su ostale
+// riječi zamijenjene.
+func TestNapomenaBezIjedneZamjene(t *testing.T) {
+	p := propisSTablicama(t, "CRPKA")
+	pr := primijeniIzmjenu(t, &p, []string{"U cijelom tekstu Zakona o čuvanju nasipa (»Narodne novine«, br. 12/01.) riječi: »crpka« zamjenjuju se riječima: »stanica«."})
+	zeli := "U tablici riječi »crpka« stoje velikim slovima ili su prelomljene u dva retka ćelije, pa ih program ondje nije zamijenio. Provjeri tablicu."
+	if len(pr.Ishodi) != 1 || pr.Ishodi[0].Primijenjena || pr.Ishodi[0].Napomena != zeli {
+		t.Fatalf("ishodi: %+v", pr.Ishodi)
 	}
 }
