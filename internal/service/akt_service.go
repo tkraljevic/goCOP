@@ -392,8 +392,9 @@ func (s *AktService) ocitanjaPrije(ctx context.Context, stationID string, prije 
 
 // zadanoOcitanje je redni broj očitanja koje akt uzima bez izbora: zadnje,
 // osim kad nije potvrđeno ili kad vrijednosti uređaja sad čekaju ručno
-// očitanje (B), a zadnje nije ručno: ručni upis operatera uvijek vrijedi. Kad je uređaj pod ručnom oznakom kvara (A), zadnje dobro
-// očitanje zadano je samo ako je od dana akta (Odluke (23. 12. 2026.)).
+// očitanje (B), a zadnje nije ručno: ručni upis operatera uvijek vrijedi.
+// Kad je uređaj pod ručnom oznakom kvara (A), zadnje dobro očitanje zadano
+// je samo ako je od dana akta (Odluke (23. 12. 2026.)).
 // Bez zadanog vraća -1 i kvar zbog kojeg ga nema; letva bez očitanja i bez
 // kvara daje -1 i prazan slučaj.
 func zadanoOcitanje(izbor []OcitanjeZaAkt, ispodOznake bool, trenutak StanjeOcitanja, sada time.Time) (int, StanjeOcitanja) {

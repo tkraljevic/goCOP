@@ -278,9 +278,10 @@ func (p *ProvjeraKvara) Sada() time.Time {
 // Letve je stanje kvara letve st za dokument koji gleda očitanja od od do
 // do. Prepoznati kvarovi traže se u cijelom razdoblju i u očitanjima
 // poslije njega (krajCitanja), jer se kvar često vidi tek kasnije (list se
-// osvježi i sutra); početak kvara traži se i prije od. Greška čitanja ne zaustavlja dokument: zapiše se u dnevnik
-// programa, a očitanja uređaja koja nisu u kvaru dobiju slučaj C. Letva
-// čija svojstva nisu naučena i arhiva koja se ne da čitati daju slučaj C.
+// osvježi i sutra); početak kvara traži se i prije od. Greška čitanja ne
+// zaustavlja dokument: zapiše se u dnevnik programa, a očitanja uređaja
+// koja nisu u kvaru dobiju slučaj C. Letva čija svojstva nisu naučena i
+// arhiva koja se ne da čitati daju slučaj C.
 func (p *ProvjeraKvara) Letve(ctx context.Context, st *models.Station, od, do time.Time) KvarLetve {
 	if p == nil || st == nil || st.Code == "" {
 		return KvarLetve{}

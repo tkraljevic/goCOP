@@ -287,3 +287,23 @@ func TestAktUzimaRucnoDokUredjajCekaRucno(t *testing.T) {
 		t.Fatalf("akt: %v %+v", err, a)
 	}
 }
+
+// Duga oznaka kvara: pod njom je više od 200 vrijednosti uređaja, više nego
+// što stane na jednu stranicu izbora. Akt mora potražiti dalje unatrag i
+// ponuditi dva dobra (ručna) očitanja prije oznake, a ne reći da letva nema
+// očitanja.
+func TestAktNalaziDobraOcitanjaIzaDugeOznake(t *testing.T) {
+	o := novaOkolinaAkta(t)
+	ctx := context.Background()
+	sad := time.Now()
+	pocetak := sad.Add(-110 * time.Minute)
+	for i := range 250 {
+		o.uredjaj(t, 390, pocetak.Add(time.Duration(i)*20*time.Second), models.ReadingSourceAutomatic)
+	}
+	// oznaka počinje punim satom, kao u programu
+	o.akti.SetProvjeraKvara(service.NovaProvjeraKvara(nil, oznakeOd(pocetak.Truncate(time.Hour)), nil))
+	izbor, err := o.akti.IzborOcitanja(ctx, o.letva, 0)
+	if err != nil || len(izbor.Ocitanja) != 2 || *izbor.Ocitanja[0].LevelCm != 320 || *izbor.Ocitanja[1].LevelCm != 310 {
+		t.Fatalf("izbor iza duge oznake: %d očitanja %+v, %v", len(izbor.Ocitanja), izbor.Ocitanja, err)
+	}
+}
