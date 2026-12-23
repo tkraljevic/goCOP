@@ -85,6 +85,8 @@ type PragoviSadaJa struct {
 	Note           string `json:"note,omitempty"`
 	// Thresholds je vodostaj prema svakom pragu letve, redom stadija
 	Thresholds []PragLetveJa `json:"thresholds,omitempty"`
+	// stanje praga uz kvar mjernog uređaja (get_station)
+	StadijUzKvarJa
 }
 
 // Napomene uz usporedbu s pragovima

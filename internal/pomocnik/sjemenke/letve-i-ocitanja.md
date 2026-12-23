@@ -55,6 +55,23 @@ drugim oblikom istog imena.
   obrana: obranu na dionici proglašava čovjek aktom. Kad korisnik pita je
   li obrana proglašena ili u kojem je stadiju, pozovi `get_defense_status`;
   iz praga to ne zaključuj.
+- **Prag uz kvar mjernog uređaja**: uz `threshold_reached` (u
+  `get_latest_readings` i `get_readings`) i uz `vs_thresholds` (u
+  `get_station`) može stajati `threshold_status` s razlogom u
+  `threshold_note`. Razlog korisniku prepiši doslovno.
+  - `from_last_good`: uređaj je u kvaru koji je označio operater, pa je
+    prag iz zadnjeg dobrog očitanja, onog u `threshold_from`. Reci da je
+    prag iz tog očitanja i navedi njegovo vrijeme. Kad `threshold_from`
+    nema, dobrog očitanja u zadnjih 14 dana nema i prag se ne zna.
+  - `not_confirmed`: program je prepoznao kvar ili vrijednosti uređaja
+    čekaju ručno očitanje. Prag navedi, ali reci da nije potvrđen.
+  - `not_checked`: kvar nije provjeren (provjera ne radi, letva je
+    izuzeta iz provjere ili ovo računalo kvar ne provjerava). Prag navedi
+    uz „nije provjereno” i razlog.
+  Bez `threshold_status` provjera kvara nije našla ništa; to ne znači da
+  je vodostaj potvrđen. U `get_readings` očitanje uređaja pod oznakom
+  kvara nema `threshold_reached`, nego samo `threshold_note`: taj
+  vodostaj se za prag ne uzima.
 - Najviši zabilježeni vodostaj (`record`) nije prag obrane.
 - **Led uz očitanje** (`ice`) je ledena pojava koju je čovjek vidio na
   rijeci kod letve, npr. ledohod s postotkom površine pod plovećim ledom.

@@ -119,7 +119,7 @@ const (
 func (iz IzvoriOcitanja) premaPragu(ctx context.Context, out *OdgovorZadnjih, letve []letvaUzSazetak, f models.DefensePhase, sad time.Time) {
 	znak := iz.znakoviUredjaja(ctx, sad)
 	for _, l := range letve {
-		z := zadnjeJa(l, sad)
+		z := iz.zadnjeUzKvar(ctx, l, sad)
 		z.DeviceNote = znak(ctx, l)
 		p := pragLetve(l.st, z.LevelCm, f)
 		if p.Cm == nil {

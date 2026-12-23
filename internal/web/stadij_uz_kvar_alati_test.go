@@ -1,0 +1,202 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"gocop/internal/models"
+	"gocop/internal/plato"
+	"gocop/internal/pomocnik"
+	"gocop/internal/repository"
+	"gocop/internal/service"
+)
+
+// prikazAlata je prag Primjerske Luke u alatima, kao „prag|status|razlog”:
+// zadnje očitanje u get_latest_readings, zadnje očitanje u get_readings i
+// vs_thresholds u get_station; od kaže ima li threshold_from.
+type prikazAlata struct {
+	zadnje, ocitanje, letva string
+	odZadnje, odLetve       bool
+}
+
+func pragAlata(prag string, s pomocnik.StadijUzKvarJa) string {
+	return prag + "|" + s.ThresholdStatus + "|" + s.ThresholdNote
+}
+
+// alati zove get_latest_readings, get_readings i get_station s istom
+// provjerom kvara koju imaju zasloni (prov); nil: alati bez provjere.
+func (p *postavaStadija) alati(t *testing.T, prov *service.ProvjeraKvara) prikazAlata {
+	t.Helper()
+	ctx := context.Background()
+	iz := pomocnik.IzvoriOcitanja{Letve: p.h.stationService, Ocitanja: p.h.readingService,
+		Ustroj: service.NewOrgService(repository.NewOrgRepository(p.baza, p.rec), nil), Moduli: sviModuli{}}
+	if prov != nil {
+		iz.Stadij = prov
+		iz.UzKvar = func(ctx context.Context, l []models.GaugeSummary) []models.GaugeSummary {
+			return p.h.readingService.UzKvar(ctx, prov, l, nil)
+		}
+	}
+	admin := &models.User{ID: uuid.New(), Username: "uprava", IsGlobalAdmin: true, IsActive: true}
+	k := pomocnik.Korisnik{User: admin, Perms: &models.UserPermissions{IsGlobalAdmin: true, User: *admin}}
+	alati := map[string]pomocnik.Alat{}
+	for _, a := range pomocnik.AlatiOcitanja(iz) {
+		alati[a.Ime] = a
+	}
+	zovi := func(ime, ulaz string, out any) {
+		t.Helper()
+		v, err := alati[ime].Izvedi(ctx, k, json.RawMessage(ulaz))
+		if err != nil {
+			t.Fatalf("%s: %v", ime, err)
+		}
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(b, out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out prikazAlata
+	var zadnja pomocnik.OdgovorZadnjih
+	zovi("get_latest_readings", `{}`, &zadnja)
+	for _, z := range zadnja.Stations {
+		if z.Code == p.luka.Code {
+			out.zadnje, out.odZadnje = pragAlata(z.Threshold, z.StadijUzKvarJa), z.ThresholdFrom != nil
+		}
+	}
+	var ocitanja pomocnik.OdgovorOcitanja
+	zovi("get_readings", `{"station":"`+p.luka.Code+`","hours":24}`, &ocitanja)
+	if len(ocitanja.Readings) > 0 {
+		o := ocitanja.Readings[0]
+		out.ocitanje = pragAlata(o.Threshold, o.StadijUzKvarJa)
+	}
+	var letva pomocnik.LetvaJa
+	zovi("get_station", `{"station":"`+p.luka.Code+`"}`, &letva)
+	if v := letva.VsThresholds; v != nil {
+		out.letva, out.odLetve = pragAlata(v.Reached, v.StadijUzKvarJa), v.ThresholdFrom != nil
+	}
+	return out
+}
+
+// Odluke (23. 12. 2026.), „Stadij obrane kad je mjerni uređaj u kvaru”:
+// alati uz prag vrijednosti uređaja daju threshold_status i threshold_note
+// za isti slučaj kao zasloni. Za razliku od zaslona, „nije provjereno”
+// stoji i uz izuzetu letvu i na računalu bez provjere.
+func TestStadijUzKvarUAlatima(t *testing.T) {
+	const (
+		redovna     = "prag redovne obrane"
+		izvanredna  = "prag izvanredne obrane"
+		bezKvara    = izvanredna + "||"
+		nepotvrdeno = izvanredna + "|not_confirmed|"
+	)
+	sviIsti := func(t *testing.T, v prikazAlata, want string) {
+		t.Helper()
+		if v.zadnje != want || v.ocitanje != want || v.letva != want {
+			t.Errorf("get_latest_readings %q, get_readings %q, get_station %q; treba %q", v.zadnje, v.ocitanje, v.letva, want)
+		}
+	}
+	t.Run("A: zadnje dobro, a očitanje u kvaru bez praga", func(t *testing.T) {
+		p := novaPostavaStadija(t, &kvaroviZadani{})
+		p.oznaci(t)
+		v := p.alati(t, p.prov)
+		want := redovna + "|from_last_good|" + service.RazlogKvaraOperatera
+		if v.zadnje != want || v.letva != want || !v.odZadnje || !v.odLetve {
+			t.Errorf("get_latest_readings %q (od %v), get_station %q (od %v)", v.zadnje, v.odZadnje, v.letva, v.odLetve)
+		}
+		if v.ocitanje != "||"+service.RazlogKvaraOperatera {
+			t.Errorf("get_readings: %q", v.ocitanje)
+		}
+		if !strings.HasPrefix(p.prikaz(t).popis, "Redovna obrana (iz očitanja ") {
+			t.Error("popis letava nije u slučaju A")
+		}
+	})
+	t.Run("B: prepoznat kvar", func(t *testing.T) {
+		kv := &kvaroviZadani{}
+		p := novaPostavaStadija(t, kv)
+		kv.stanje = map[string]*plato.Kvar{p.luka.Code: {Vrsta: plato.Zaglavljen, Od: p.sat.Add(-2 * time.Hour), Do: p.sat, Cm: 412, Traje: true}}
+		sviIsti(t, p.alati(t, p.prov), nepotvrdeno+service.RazlogVjerojatnogKvara)
+		if p.prikaz(t).popis != "Izvanredna obrana · nije potvrđeno" {
+			t.Error("popis letava nije u slučaju B")
+		}
+	})
+	t.Run("B: izuzeta letva čeka ručno očitanje", func(t *testing.T) {
+		kv := &kvaroviZadani{izuzete: map[string]bool{}}
+		p := novaPostavaStadija(t, kv)
+		kv.izuzete[p.luka.Code] = true
+		p.cekaRucno(kv)
+		sviIsti(t, p.alati(t, p.prov), nepotvrdeno+service.RazlogCekanjaRucnog)
+	})
+	t.Run("C: provjera ne radi", func(t *testing.T) {
+		kv := &kvaroviZadani{greska: errors.New("baza je zaključana")}
+		p := novaPostavaStadija(t, kv)
+		sviIsti(t, p.alati(t, p.prov), izvanredna+"|not_checked|"+service.RazlogProvjeraNeRadi)
+		if p.prikaz(t).popis != "Izvanredna obrana · nije provjereno" {
+			t.Error("popis letava nije u slučaju C")
+		}
+	})
+	t.Run("izuzeta letva bez kvara: nije provjereno samo u alatima", func(t *testing.T) {
+		kv := &kvaroviZadani{izuzete: map[string]bool{}}
+		p := novaPostavaStadija(t, kv)
+		kv.izuzete[p.luka.Code] = true
+		sviIsti(t, p.alati(t, p.prov), izvanredna+"|not_checked|"+service.RazlogIzuzeteLetve)
+		if p.prikaz(t).popis != "Izvanredna obrana" {
+			t.Error("zaslon uz izuzetu letvu bez kvara ne smije pisati dodatak")
+		}
+	})
+	t.Run("računalo bez provjere", func(t *testing.T) {
+		p := novaPostavaStadija(t, &kvaroviZadani{})
+		bez := service.NovaProvjeraKvara(nil, p.oznake.ZaLetvu, p.ocitanja).UzPopise(p.oznake.PoLetvama, p.ocitanja)
+		for ime, prov := range map[string]*service.ProvjeraKvara{"bez prepoznavanja": bez, "alati bez provjere": nil} {
+			v := p.alati(t, prov)
+			if want := izvanredna + "|not_checked|" + service.RazlogRacunaloBezProvjere; v.zadnje != want || v.ocitanje != want || v.letva != want {
+				t.Errorf("%s: %+v", ime, v)
+			}
+		}
+	})
+	t.Run("0: uređaj radi", func(t *testing.T) {
+		p := novaPostavaStadija(t, &kvaroviZadani{})
+		sviIsti(t, p.alati(t, p.prov), bezKvara)
+	})
+	t.Run("0: ručno očitanje usred kvara, kad provjera ne radi i na izuzetoj letvi", func(t *testing.T) {
+		for ime, kv := range map[string]*kvaroviZadani{"oznaka": {}, "greška": {greska: errors.New("baza je zaključana")},
+			"izuzeta letva": {izuzete: map[string]bool{}}} {
+			p := novaPostavaStadija(t, kv)
+			switch ime {
+			case "oznaka":
+				p.oznaci(t)
+			case "izuzeta letva":
+				kv.izuzete[p.luka.Code] = true
+			}
+			p.rucno(t)
+			if v := p.alati(t, p.prov); v.zadnje != bezKvara || v.ocitanje != bezKvara || v.letva != bezKvara {
+				t.Errorf("%s: %+v", ime, v)
+			}
+		}
+	})
+	t.Run("ispod praga: ni statusa", func(t *testing.T) {
+		kv := &kvaroviZadani{greska: errors.New("baza je zaključana")}
+		p := novaPostavaStadija(t, kv)
+		cm := 250
+		o := models.Reading{ID: uuid.New(), StationID: p.luka.ID.String(), MeasuredAt: p.sad.Add(-10 * time.Minute), LevelCm: &cm,
+			Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"}
+		if _, err := p.ocitanja.ImportBatch(context.Background(), []models.Reading{o}); err != nil {
+			t.Fatal(err)
+		}
+		if v := p.alati(t, p.prov); v.zadnje != "||" || v.ocitanje != "||" || v.letva != "ispod prvog praga||" {
+			t.Errorf("%+v", v)
+		}
+	})
+}
+
+// sviModuli: korisnik vidi sve module.
+type sviModuli struct{}
+
+func (sviModuli) Visibility(context.Context, *models.User, *models.UserPermissions) (models.Visibility, error) {
+	return models.Visibility{}, nil
+}

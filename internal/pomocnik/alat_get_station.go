@@ -12,6 +12,7 @@ import (
 	"gocop/internal/models"
 	"gocop/internal/plato"
 	"gocop/internal/repository"
+	"gocop/internal/service"
 )
 
 // LetvaJa je odgovor alata get_station
@@ -299,11 +300,7 @@ func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, 
 		return err
 	}
 	zadnjiDan := ""
-	var razina *int
-	if rd != nil {
-		razina = rd.LevelCm
-	}
-	out.VsThresholds = pragoviSada(st, razina)
+	out.VsThresholds = iz.pragoviUzKvar(ctx, st, rd)
 	if rd != nil {
 		if out.Latest, err = iz.sadaLetve(ctx, st, *rd); err != nil {
 			return err
@@ -449,6 +446,36 @@ func (iz IzvoriOcitanja) zadnjiVodostaj(ctx context.Context, st models.Station) 
 		}
 	}
 	return nil, nil
+}
+
+// pragoviUzKvar je zadnji vodostaj rd prema pragovima letve, uz stanje
+// praga uz kvar mjernog uređaja, kao vrh stranice letve: kad je rd pod
+// ručnom oznakom kvara, pragovi se gledaju prema zadnjem dobrom očitanju.
+func (iz IzvoriOcitanja) pragoviUzKvar(ctx context.Context, st models.Station, rd *models.Reading) *PragoviSadaJa {
+	if rd == nil {
+		return pragoviSada(st, nil)
+	}
+	k, bez := iz.kvarLetveZa(ctx, &st)
+	s := k.Za(*rd)
+	if neprovjerenoStaro(s, *rd, iz.Sat()) {
+		s = service.StanjeOcitanja{}
+	}
+	if s.Slucaj == service.KvarOznacen {
+		var d *models.Reading
+		if iz.Stadij != nil {
+			d = iz.Stadij.ZadnjeDobro(ctx, st.ID.String(), k)
+		}
+		var razina *int
+		if d != nil {
+			razina = d.LevelCm
+		}
+		out := pragoviSada(st, razina)
+		out.StadijUzKvarJa = izDobrog(s.Razlog, d)
+		return out
+	}
+	out := pragoviSada(st, rd.LevelCm)
+	out.StadijUzKvarJa = stadijUzKvar(s, *rd, bez, iz.Ocitanja.PhaseFor(&st, rd.LevelCm).InForce())
+	return out
 }
 
 // tijekDo je promjena za 24 h i trend do zadnjeg očitanja: čita očitanja

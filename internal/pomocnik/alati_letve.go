@@ -139,6 +139,12 @@ type IzvoriOcitanja struct {
 	Moduli    Vidljivost
 	Odbacene  Odbacene         // prazno: get_device_status bez odbačenih
 	Sat       func() time.Time // prazno: time.Now
+	// Stadij je provjera kvara mjernog uređaja uz prag letve, a UzKvar
+	// popis letava sa stadijem uz kvar (service.ReadingService.UzKvar).
+	// Prazni: računalo ne provjerava kvar, pa alati uz prag vrijednosti
+	// uređaja pišu „nije provjereno”.
+	Stadij StadijKvara
+	UzKvar func(ctx context.Context, letve []models.GaugeSummary) []models.GaugeSummary
 }
 
 // AlatiOcitanja su alati modula Očitanja: list_stations, get_station,
