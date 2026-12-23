@@ -126,6 +126,10 @@ type VodocuvarPageData struct {
 	Podrucja    []models.Area
 	Sektori     []models.Sector
 	Filtar      repository.FiltarListova
+	// Ceka sužava knjige na listove koji nešto čekaju (cekaOvjeru…); prazno
+	// kad su svi. SveGodine: ti listovi su iz svih godina, a Godina je tekuća
+	Ceka        string
+	SveGodine   bool
 	MojiMjeseci []MjesecKnjige // vlastiti listovi po mjesecima
 	SamoMoj     bool           // vodočuvar bez tuđih knjiga: zaslon bez filtara
 	Danas       string
@@ -230,11 +234,7 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	if !h.pristup(w, u) {
 		return
 	}
-	q := r.URL.Query()
-	d.Godina, _ = strconv.Atoi(q.Get("godina"))
-	if d.Godina == 0 {
-		d.Godina = time.Now().In(models.Zagreb).Year()
-	}
+	d.izborPopisa(r.URL.Query(), u)
 	// godine idu do najstarijeg lista koji čvor ima, a ne do proizvoljne
 	// granice: prijenosom starije evidencije knjige sežu unatrag
 	d.Godine = godineKnjiga(time.Now(), h.najstarijaGodina(r.Context()))
@@ -242,18 +242,10 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	if d.VodiDnevnik {
 		d.Moji, _ = s.Moji(r.Context(), u, d.Godina)
 	}
-	d.Filtar = repository.FiltarListova{Sektor: q.Get("sektor"), Godina: d.Godina, CekaPotvrdu: q.Get("ceka") == "1", Limit: 4000}
-	d.Filtar.AreaID, _ = strconv.Atoi(q.Get("podrucje"))
-	if _, ima := q["sektor"]; !ima {
-		// zadano: sektor osobe po glavnom zaduženju
-		if pd := u.PrimaryDuty(); pd != nil && pd.SectorID != nil {
-			d.Filtar.Sektor = *pd.SectorID
-		}
-	}
 	if d.Filtar.Sektor != "" {
 		d.Podrucja, _ = h.users.ListAreas(d.Filtar.Sektor)
 	}
-	d.Tudji, _ = s.Tudji(r.Context(), perms, d.Filtar)
+	d.Tudji, _ = tudjiListovi(r.Context(), s, perms, d.Filtar, d.Ceka)
 	// obrazac bilješke uz knjigu nudi današnji dan, pa se pokazuje po
 	// današnjem pravu, a ne po najnovijem listu u knjizi
 	zaBiljesku := s.VodocuvariZaBiljesku(r.Context(), perms)

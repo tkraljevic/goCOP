@@ -452,7 +452,7 @@ func (h *DashboardHandler) zaRijesitiPodrucja(ctx context.Context, perms *models
 	area, sektor := *d.AreaID, *d.SectorID
 	var s stavkePodrucja
 	if h.izvori.Listovi != nil {
-		s.Ovjera, _ = h.izvori.Listovi(ctx, perms, repository.FiltarListova{AreaID: area, CekaPotvrdu: true, Limit: 500}) // bez dnevnika redak izostaje
+		s.Ovjera, _ = h.izvori.Listovi(ctx, perms, repository.FiltarListova{AreaID: area, CekaPotvrdu: true, Limit: najviseListova}) // bez dnevnika redak izostaje
 	}
 	if h.izvori.Nepredani != nil {
 		l, _ := h.izvori.Nepredani(ctx, perms, sektor) // bez dnevnika redak izostaje
@@ -481,10 +481,10 @@ func karticaZaRijesitiPodrucja(area int, sektor string, s stavkePodrucja, sad ti
 		}
 	}
 	if n := len(ovjera); n > 0 {
-		k.Redovi = append(k.Redovi, redakListova(ovjera, fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dnevni list čeka ovjeru", "dnevna lista čekaju ovjeru", "dnevnih listova čeka ovjeru")), knjigaListova(knjiga+"&ceka=1", ovjera, sad)))
+		k.Redovi = append(k.Redovi, redakListova(ovjera, fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dnevni list čeka ovjeru", "dnevna lista čekaju ovjeru", "dnevnih listova čeka ovjeru")), knjiga+"&ceka="+cekaOvjeru))
 	}
 	if n := len(s.Nepredani); n > 0 {
-		k.Redovi = append(k.Redovi, redakListova(s.Nepredani, fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dnevni list nije predan", "dnevna lista nisu predana", "dnevnih listova nije predano")), knjigaListova(knjiga, s.Nepredani, sad)))
+		k.Redovi = append(k.Redovi, redakListova(s.Nepredani, fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dnevni list nije predan", "dnevna lista nisu predana", "dnevnih listova nije predano")), knjiga+"&ceka="+cekaPredaju))
 	}
 	k.Redovi = append(k.Redovi, redoviPrijava(s.Prijave, sektor, sad)...)
 	k.Redovi = append(k.Redovi, s.Stize...)

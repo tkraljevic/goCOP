@@ -193,56 +193,6 @@ func TestRokUUpozorenju(t *testing.T) {
 	bez.dodajRok(nil, prosla) // bez nepredanih listova ništa
 }
 
-// Redak o nepredanim listovima na Naslovnoj vodi u knjigu godine u kojoj je
-// najstariji: popis bez godine u siječnju otvara novu, praznu knjigu
-func TestNaslovnaVodiUKnjiguNepredanih(t *testing.T) {
-	sad := silvestrovo24.AddDate(0, 0, 8)
-	stari := []models.VodocuvarskiList{{Datum: silvestrovo24.AddDate(0, 0, 3)}, {Datum: silvestrovo24}}
-	novi := stari[:1]
-	for _, c := range []struct {
-		listovi []models.VodocuvarskiList
-		dodatak string
-	}{{stari, "&godina=2024"}, {novi, ""}} {
-		if r := karticaZaRijesitiPodrucja(16, "B", stavkePodrucja{Nepredani: c.listovi}, sad).Redovi[0]; r.URL != "/vodocuvar?sektor=B&podrucje=16"+c.dodatak {
-			t.Errorf("kartica područja: %s", r.URL)
-		}
-		if r := redoviNepredanih(map[string][]models.VodocuvarskiList{"B": c.listovi}, sad)[0]; r.URL != "/vodocuvar?sektor=B"+c.dodatak {
-			t.Errorf("kartica sektora: %s", r.URL)
-		}
-	}
-}
-
-// Isto vrijedi za listove koji čekaju ovjeru i parafu: list predan u siječnju
-// za prosinac rukovoditelj nalazi preko retka na Naslovnoj
-func TestNaslovnaVodiUKnjiguListovaZaOvjeru(t *testing.T) {
-	o := novaOkolinaDnevnika(t)
-	prosinac, predan := *o.nacrtLista(t, silvestrovo24), uRoku
-	prosinac.PredanoAt = &predan
-	if err := o.repo.Save(t.Context(), &prosinac); err != nil {
-		t.Fatal(err)
-	}
-	sijecanj := models.VodocuvarskiList{Ime: "Pero Perić", Datum: uRoku}
-	for _, c := range []struct {
-		listovi []models.VodocuvarskiList
-		dodatak string
-	}{{[]models.VodocuvarskiList{sijecanj, prosinac}, "&godina=2024"}, {[]models.VodocuvarskiList{sijecanj}, ""}} {
-		h := &DashboardHandler{izvori: IzvoriNaslovne{CekajuParafu: func(context.Context, *models.UserPermissions, int) ([]models.VodocuvarskiList, error) {
-			return c.listovi, nil
-		}}}
-		for sto, r := range map[string]RedakKartice{
-			"ovjera": karticaZaRijesitiPodrucja(1, "P", stavkePodrucja{Ovjera: c.listovi}, uRoku).Redovi[0],
-			"parafa": h.zaRijesitiNaPodrucju(t.Context(), nil, "P", 1, uRoku)[0],
-		} {
-			if r.URL != "/vodocuvar?sektor=P&podrucje=1&ceka=1"+c.dodatak {
-				t.Errorf("%s: %s", sto, r.URL)
-			}
-			if na := strings.Contains(o.stranica(t, o.rukovodi, r.URL), prosinac.ID); na != (c.dodatak != "") {
-				t.Errorf("%s: list za 31. 12. na stranici: %v", sto, na)
-			}
-		}
-	}
-}
-
 // Nacrt prijave iz prošle godine kaže do kada se može objaviti
 func TestNacrtPrijaveKazeRok(t *testing.T) {
 	o := novaOkolinaDnevnika(t)

@@ -2,8 +2,6 @@ package web
 
 import (
 	"context"
-	"fmt"
-	"time"
 
 	"gocop/internal/models"
 	"gocop/internal/service"
@@ -77,20 +75,6 @@ func (u *UpozorenjeNepredanih) dodajRok(listovi []models.VodocuvarskiList, uPred
 
 // godinaLista je godina knjige u kojoj je list
 func godinaLista(l models.VodocuvarskiList) int { return l.Datum.In(models.Zagreb).Year() }
-
-// knjigaListova je poveznica s Naslovne na knjigu listova koji nisu predani
-// ili čekaju ovjeru, odnosno parafu. Kad je najstariji iz prošle godine, vodi
-// na knjigu te godine, jer popis bez godine otvara tekuću, a u njoj ga nema.
-func knjigaListova(popis string, listovi []models.VodocuvarskiList, sad time.Time) string {
-	g := sad.In(models.Zagreb).Year()
-	for _, l := range listovi {
-		g = min(g, godinaLista(l))
-	}
-	if g == sad.In(models.Zagreb).Year() {
-		return popis
-	}
-	return fmt.Sprintf("%s&godina=%d", popis, g)
-}
 
 // razdjelnikDana stoji ispred i-tog od n nabrojanih datuma: zarez, a ispred
 // zadnjeg „i” kad iza njega ne slijedi „i još …”
