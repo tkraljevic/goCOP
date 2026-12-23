@@ -30,6 +30,16 @@ func (d DioPropisa) Naziv() string {
 	return naziv
 }
 
+// NaslovIzaNaziva je naslov koji se piše iza naziva cjeline: „Prilog 1.
+// POPIS VODA”, a prilog bez broja „Prilog POPIS VODA”. Glava i dio Plana
+// bez broja već nose naslov u nazivu, pa ga nema.
+func (d DioPropisa) NaslovIzaNaziva() string {
+	if d.Naslov == "" || d.Naziv() == d.Naslov {
+		return ""
+	}
+	return d.Naslov
+}
+
 // Cjelina kaže ima li dio svoju stranicu s dijelovima pod sobom: glava,
 // odjeljak, dio Plana i prilog. Članak, točka Plana, uvod, završetak i
 // odlomak čitaju se sami.

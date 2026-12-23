@@ -322,8 +322,8 @@ func cjelinaDijela(p *models.Propis, c propisi.ClanakIzmjene) string {
 	if i < 0 {
 		return ""
 	}
-	if r := p.Dijelovi[i]; r.Broj != "" && r.Naslov != "" {
-		return r.Naziv() + " " + r.Naslov
+	if r := p.Dijelovi[i]; r.NaslovIzaNaziva() != "" {
+		return r.Naziv() + " " + r.NaslovIzaNaziva()
 	}
 	return p.Dijelovi[i].Naziv()
 }

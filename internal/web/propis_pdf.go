@@ -136,8 +136,8 @@ func dioPropisaPDF(d *pdfw.Doc, dio service.DioNaStranici) {
 // ima stavke i tablice kao članak
 func cjelinaPDF(d *pdfw.Doc, dio service.DioNaStranici) {
 	naziv := dio.Naziv()
-	if dio.Broj != "" && dio.Naslov != "" {
-		naziv += " " + dio.Naslov
+	if n := dio.NaslovIzaNaziva(); n != "" {
+		naziv += " " + n
 	}
 	d.Razmak(8)
 	d.Osiguraj(48)
