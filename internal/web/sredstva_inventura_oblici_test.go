@@ -224,6 +224,31 @@ func TestVraceniObrazacInventureCuvaPristiglo(t *testing.T) {
 	}
 }
 
+// Vrsta je dodana u katalog i zaprimljena dok je obrazac inventure otvoren, pa
+// za nju u obrascu nema polja. Nije brojana, pa joj inventura ne dira zalihu.
+func TestInventuraNeDiraVrstuKojeNijeBiloUObrascu(t *testing.T) {
+	o := novaOkolinaSredstava(t)
+	obrazac := url.Values{"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "zakljuci": {"1"},
+		"u:lopata:": {"11"}, "u:vrece-50x80:PRAZNO": {""}, "u:vrece-50x80:PUNJENO": {""}}
+	nova := &models.VrstaSredstva{Naziv: "Probna cerada", Jedinica: "kom", Grupa: models.GrupaMaterijal, Aktivna: true}
+	if err := o.svc.SpremiVrstu(context.Background(), nova); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.svc.Provedi(context.Background(), o.osoba, upravaSredstava(), service.Zahvat{Vrsta: models.PrometPrimka, SkladisteID: o.sk.ID, VrstaID: nova.ID, Kolicina: 6,
+		Datum: time.Date(2025, 12, 30, 0, 0, 0, 0, models.Zagreb)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, g := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/popisi", obrazac), "error"); g != "" {
+		t.Fatal(g)
+	}
+	if z := o.zaliha(t, nova.ID); z[models.OblikOsnovni] != 6 {
+		t.Errorf("nova vrsta poslije inventure %v, očekivano 6", z)
+	}
+	if lopate, vrece := o.zaliha(t, "lopata"), o.zaliha(t, "vrece-50x80"); lopate[models.OblikOsnovni] != 11 || vrece[models.OblikPrazno] != 0 {
+		t.Errorf("prebrojano 11 lopata i nijedna vreća, poslije inventure %v i %v", lopate, vrece)
+	}
+}
+
 // Prethodna inventura uspoređuje se po recima ove: prebrojano bez oblika je
 // prazno, a prebrojano po oblicima zbraja se kad se vrsta sada vodi zajedno.
 // Dvije inventure koje su obje vođene zajedno uspoređuju se izravno.

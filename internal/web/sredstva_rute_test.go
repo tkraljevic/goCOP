@@ -276,7 +276,7 @@ func TestSredstvaKrozRute(t *testing.T) {
 			sve = append(sve, strings.Join(x, "|"))
 		}
 		list := strings.Join(sve, "\n")
-		for _, want := range []string{"INVENTURA SREDSTAVA ZA OBRANU OD POPLAVA NA DAN", "zaključena", "9.|Vreće 50x80 cm|kom|prazno|95000|94990|-10|||10 poderanih", "|Vreće 50x80 cm|kom|napunjeno|1000|1000|"} {
+		for _, want := range []string{"INVENTURA SREDSTAVA ZA OBRANU OD POPLAVA NA DAN", "zaključena", "1.|Vreće 50x80 cm|kom|prazno|95000|94990|-10|||10 poderanih", "|Vreće 50x80 cm|kom|napunjeno|1000|1000|"} {
 			if !strings.Contains(list, want) {
 				t.Errorf("inventura nema %q\n%s", want, list)
 			}

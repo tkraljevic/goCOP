@@ -785,16 +785,14 @@ func (h *MtsHandler) HandleSavePopis(w http.ResponseWriter, r *http.Request) {
 // obliciObrasca su oblici za koje obrazac inventure nosi prebrojano. Kad se u
 // katalogu promijeni kako se vrsta vodi dok je obrazac otvoren, polja su po
 // starom; čitaju se takva, a servis ih složi po novom kad inventuru pokaže
-// ili zaključi.
+// ili zaključi. Vrsta za koju obrazac nema nijedno polje, jer je u katalog
+// dodana poslije, nije brojana: ne upisuje se, pa joj zaliha ostaje kakva je.
 func obliciObrasca(r *http.Request, v models.VrstaSredstva) []string {
 	var out []string
 	for _, o := range obliciInventure {
 		if r.Form.Has("u:" + v.ID + ":" + o) {
 			out = append(out, o)
 		}
-	}
-	if len(out) == 0 {
-		return v.SviOblici()
 	}
 	return out
 }
