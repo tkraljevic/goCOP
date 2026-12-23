@@ -345,12 +345,19 @@ func redakLetve(g models.GaugeSummary, prije *int, sad time.Time) RedakKartice {
 // i stadijem iz njega. Starije (do 14 dana) ostaje bez oznake stadija i ne
 // broji se u „iznad praga”, jer se stadij više ne zna. Kad je zadnje dobro
 // ispod praga ili ga nema, letve na kartici nema, ma što uređaj pokazivao.
+// Kad se kvar ili zadnje dobro nisu dali provjeriti, uz stadij piše „nije
+// provjereno”, a letva bez pročitanog dobrog stoji s crticom.
 func redakOznacenog(g models.GaugeSummary, sad time.Time) (RedakKartice, bool) {
 	d, f := g.Kvar.Dobro, g.Kvar.Faza
+	r := RedakKartice{Ikona: "minus", Glavno: g.Name, URL: g.URL, Letva: g.StationID}
+	if (d == nil || d.LevelCm == nil) && g.Kvar.Neprovjereno {
+		// zadnje dobro se nije dalo pročitati: letva ne nestaje bez riječi
+		r.Sporedno, r.Vrijednost, r.Staro = g.Kvar.Dodatak+" · "+g.Kvar.Razlog, "—", true
+		return r, true
+	}
 	if d == nil || d.LevelCm == nil || !f.InForce() {
 		return RedakKartice{}, false
 	}
-	r := RedakKartice{Ikona: "minus", Glavno: g.Name, URL: g.URL, Letva: g.StationID}
 	if sad.Sub(d.MeasuredAt) > NeaktualnoOcitanje {
 		r.Sporedno, r.Vrijednost, r.Staro = "nema dobrog očitanja u zadnja 3 dana · "+g.Kvar.Razlog, "—", true
 		return r, true
@@ -358,6 +365,9 @@ func redakOznacenog(g models.GaugeSummary, sad time.Time) (RedakKartice, bool) {
 	r.Sporedno = satOcitanja(d.MeasuredAt, sad) + " · " + g.Kvar.Razlog
 	r.Vrijednost, r.Hitno = fmt.Sprintf("%d cm", *d.LevelCm), true
 	r.Oznaka = &OznakaRetka{Tekst: f.Label(), Razred: f.PillClass()}
+	if g.Kvar.Dodatak != "" {
+		r.Oznaka.Tekst += " · " + g.Kvar.Dodatak
+	}
 	r.Staro = sad.Sub(d.MeasuredAt) > StaroOcitanje
 	return r, true
 }

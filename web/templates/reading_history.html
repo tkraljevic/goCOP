@@ -107,7 +107,7 @@
         {{if .Latest.LevelCm}}{{intOf .Latest.LevelCm}} cm{{else if .Latest.Led}}<span class="letva-nije">{{nazivLeda .Latest.Led}}</span>{{else}}<span class="letva-nije">nije očitan</span>{{end}}
       </div>
       {{if .Latest.Level2Cm}}<span class="reading-meta">nizvodno <strong>{{intOf .Latest.Level2Cm}} cm</strong></span>{{end}}
-      {{if .Latest.Phase.InForce}}<span class="badge {{.Latest.Phase.BadgeClass}}">{{.Latest.Phase.Label}}{{if not .VrhIzDobrog}}{{index .DodatakStadija .Latest.ID}}{{end}}</span>{{end}}
+      {{if .Latest.Phase.InForce}}<span class="badge {{.Latest.Phase.BadgeClass}}">{{.Latest.Phase.Label}}{{index .DodatakStadija .Latest.ID}}</span>{{end}}
       {{with .Latest.VrstaIzvanRacuna}}<span class="badge badge-inactive" data-vrsta-zadnjeg>{{.}}</span>{{end}}
     </div>{{with .VrhKvara}}
     <div class="reading-meta" data-vrh-kvara><strong>{{.}}</strong></div>{{end}}

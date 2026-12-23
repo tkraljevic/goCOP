@@ -15,46 +15,30 @@ import (
 // uređaja pod ručnom oznakom (A) nema stadij i dobiva sivu značku „u
 // kvaru”, a vrh stranice tada pokazuje zadnje dobro očitanje i stadij iz
 // njega. U B i C stadij ostaje, s dodatkom „nije potvrđeno” ili „nije
-// provjereno”. Bez provjere kvara i bez kvara ništa se ne mijenja.
+// provjereno”. Bez provjere kvara i bez kvara ništa se ne mijenja. Kvarovi
+// se gledaju u cijelom prikazanom razdoblju, i najmanje ProzorDobrog, pa
+// sati iz kvara koji je prestao ostaju nepotvrđeni.
 func (h *ReadingsHandler) kvarNaStranici(ctx context.Context, data *ReadingHistoryData, st *models.Station, sva []models.Reading) {
 	p := h.provjeraKvara()
 	if p == nil || st == nil {
 		return
 	}
-	k := p.Trenutno(ctx, st)
-	sad := time.Now()
-	stanja := map[uuid.UUID]service.StanjeOcitanja{}
-	for i := range sva {
-		s := k.Za(sva[i])
-		// „Provjera ne radi” govori o današnjem stanju, a ne o očitanjima
-		// od prije više tjedana
-		if s.Slucaj == service.KvarNeprovjeren && sad.Sub(sva[i].MeasuredAt) > service.ProzorDobrog {
-			continue
-		}
-		if s.Slucaj == service.BezKvara {
-			continue
-		}
-		stanja[sva[i].ID] = s
-		if s.Slucaj == service.KvarOznacen {
-			sva[i].Phase = models.PhaseUnknown
-		}
+	sad := p.Sada()
+	od := sad.Add(-service.ProzorDobrog)
+	if n := len(sva); n > 0 && sva[n-1].MeasuredAt.Before(od) {
+		od = sva[n-1].MeasuredAt
 	}
-	if len(stanja) == 0 {
-		return
-	}
-	data.KvarOcitanja = stanja
-	data.UKvaru, data.DodatakStadija = map[uuid.UUID]bool{}, map[uuid.UUID]string{}
-	for id, s := range stanja {
-		if s.Slucaj == service.KvarOznacen {
-			data.UKvaru[id] = true
-		} else {
-			data.DodatakStadija[id] = " · " + s.Dodatak()
-		}
-	}
+	k := p.Trenutno(ctx, st, od)
+	stanja := stanjaNaStranici(k, sva, sad)
+	data.postaviStanjaKvara(stanja)
 	if data.Latest == nil {
 		return
 	}
 	s, ima := stanja[data.Latest.ID]
+	if k.UredjajOznacen(*data.Latest, sad) {
+		// i uređaj koji od oznake šuti: zadnje očitanje je prije nje
+		s, ima = service.StanjeOcitanja{Slucaj: service.KvarOznacen, Razlog: service.RazlogKvaraOperatera}, true
+	}
 	if !ima {
 		return
 	}
@@ -91,16 +75,52 @@ func bezPonavljanjaOkvira(data *ReadingHistoryData) {
 	}
 }
 
+// postaviStanjaKvara upisuje slučajeve kvara očitanja za tablicu: značku
+// „u kvaru” za A i dodatak uz stadij za B i C.
+func (data *ReadingHistoryData) postaviStanjaKvara(stanja map[uuid.UUID]service.StanjeOcitanja) {
+	if len(stanja) == 0 {
+		return
+	}
+	data.KvarOcitanja = stanja
+	data.UKvaru, data.DodatakStadija = map[uuid.UUID]bool{}, map[uuid.UUID]string{}
+	for id, s := range stanja {
+		if s.Slucaj == service.KvarOznacen {
+			data.UKvaru[id] = true
+		} else {
+			data.DodatakStadija[id] = " · " + s.Dodatak()
+		}
+	}
+}
+
+// stanjaNaStranici su slučajevi kvara očitanja stranice koja nisu bez
+// kvara; vrijednosti u A gube stadij.
+func stanjaNaStranici(k service.KvarLetve, sva []models.Reading, sad time.Time) map[uuid.UUID]service.StanjeOcitanja {
+	stanja := map[uuid.UUID]service.StanjeOcitanja{}
+	for i := range sva {
+		s := k.Za(sva[i])
+		// „Provjera ne radi” govori o današnjem stanju, a ne o očitanjima
+		// od prije više tjedana
+		if s.Slucaj == service.BezKvara || s.Slucaj == service.KvarNeprovjeren && sad.Sub(sva[i].MeasuredAt) > service.ProzorDobrog {
+			continue
+		}
+		stanja[sva[i].ID] = s
+		if s.Slucaj == service.KvarOznacen {
+			sva[i].Phase = models.PhaseUnknown
+		}
+	}
+	return stanja
+}
+
 // zadnjeDobroNaStranici je najnovije očitanje čiji vodostaj diže stadij, a
-// nije pod ručnom oznakom kvara, u zadnjih service.ProzorDobrog; nil kad ga
-// nema. Isto pravilo kao service.ProvjeraKvara.ZadnjeDobro za popise.
+// nije ni A ni B (KvarLetve.Dobro), u zadnjih service.ProzorDobrog; nil kad
+// ga nema. Isto pravilo kao service.ProvjeraKvara.ZadnjeDobro za popise.
 func zadnjeDobroNaStranici(sva []models.Reading, k service.KvarLetve, sad time.Time) *models.Reading {
 	for i := range sva {
 		o := sva[i]
 		if sad.Sub(o.MeasuredAt) > service.ProzorDobrog {
 			return nil
 		}
-		if o.LevelCm != nil && !o.VodostajIzvanStadija() && !k.PodOznakom(o) {
+		if o.LevelCm != nil && !o.VodostajIzvanStadija() && k.Dobro(o) {
 			return &o
 		}
 	}
