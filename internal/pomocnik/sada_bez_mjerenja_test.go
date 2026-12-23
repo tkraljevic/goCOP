@@ -1,6 +1,8 @@
 package pomocnik
 
 import (
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -102,5 +104,28 @@ func TestProfilSadaBezMjerenja(t *testing.T) {
 	l.BezMjerenja = ""
 	if sada := letvaProfilaJa(l, 0); sada.LevelCm == nil || *sada.LevelCm != 1400 || sada.Threshold == "" || sada.NotMeasured != "" {
 		t.Errorf("izmjereno: %+v", sada)
+	}
+}
+
+// Polja „sada” koja sjemenka prognoze spominje (now_…, computed_now_…)
+// postoje u odgovoru get_forecast, pod istim imenom.
+func TestSjemenkaPrognozeImenaPoljaSada(t *testing.T) {
+	b, err := ugradjene.ReadFile("sjemenke/prognoza.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	polja := map[string]bool{}
+	tip := reflect.TypeFor[OdgovorPrognoze]()
+	for i := range tip.NumField() {
+		polja[strings.Split(tip.Field(i).Tag.Get("json"), ",")[0]] = true
+	}
+	spomenuta := regexp.MustCompile("`((?:computed_)?now_[a-z0-9_]+)`").FindAllStringSubmatch(string(b), -1)
+	if len(spomenuta) < 4 {
+		t.Fatalf("sjemenka spominje samo %d polja sada", len(spomenuta))
+	}
+	for _, m := range spomenuta {
+		if !polja[m[1]] {
+			t.Errorf("sjemenka spominje %s, a get_forecast to polje nema", m[1])
+		}
 	}
 }
