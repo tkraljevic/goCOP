@@ -277,6 +277,49 @@ stanje = {waiting: false, error: 'Port je zauzet.'}; await osvjezi(); slika('gre
 	}
 }
 
+// Odgovor na „Čekaj poziv” koji zakasni ne dira poziv koji je počeo poslije:
+// „Zovem…” ostaje, a pokaže se i greška i kod tog poziva. Dok poziv traje,
+// drugi klik ne zove ponovno, a prekid čekanja ne briše „Zovem…”.
+func TestKasniOdgovorNaCekanjeNePrekidaPoziv(t *testing.T) {
+	carobnjak, postavke := straniceUparivanja(t)
+	for ime, c := range map[string]struct{ stranica, oznaka, status, adresa, kod, zovi, cekaj, prestani string }{
+		"čarobnjak": {carobnjak, "function show(st)", "status", "addr", "sas", "dial", "listen", "stopListen"},
+		"postavke":  {postavke, "function showPairStatus(st)", "pair-status", "pair-addr", "pair-sas", "pairDial", "pairListen", "pairStop"},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			koraci := strings.NewReplacer("STATUS", c.status, "ADRESA", c.adresa, "KOD", c.kod, "ZOVI", c.zovi, "CEKAJ", c.cekaj, "PRESTANI", c.prestani).Replace(`
+const status = element('STATUS');
+const slika = (p) => izlaz.push(p + ': ' + status.textContent + ' | poziva ' + poziva + ', zaključano ' + (nazovi.disabled || zauzeto > 0));
+let pusti = null; // poslužitelj čekanje počne odmah, a odgovor stigne kad ga test pusti
+globalThis.fetch = ((stari) => (url) => { const o = stari(url); return url.endsWith('/listen') ? new Promise((r) => { pusti = () => r(o); }) : o; })(fetch);
+element('ADRESA').value = '192.0.2.7';
+const cekajPaZovi = async () => { const cekanje = CEKAJ(); const poziv = ZOVI(); await mir(); return {cekanje, poziv}; };
+
+let p = await cekajPaZovi(); pusti(); await p.cekanje; await osvjezi(); slika('odgovor stigao');
+await ZOVI(); slika('drugi klik');
+await PRESTANI(); slika('prekid čekanja');
+zavrsi('Veza nije uspostavljena.'); await p.poziv; await osvjezi(); slika('greška');
+
+p = await cekajPaZovi(); zavrsi('Veza nije uspostavljena.'); await p.poziv; pusti(); await p.cekanje; await osvjezi(); slika('odgovor iza greške');
+
+p = await cekajPaZovi(); pusti(); await p.cekanje;
+stanje = {pending: true, sas: '123456', peer: {name: 'laptop-ana', deviceId: 'laptop-ana'}};
+zavrsi(''); await p.poziv; slika('kod ' + element('KOD').textContent);`)
+			zeli := []string{
+				"odgovor stigao: Zovem 192.0.2.7… | poziva 1, zaključano true",
+				"drugi klik: Zovem 192.0.2.7… | poziva 1, zaključano true",
+				"prekid čekanja: Zovem 192.0.2.7… | poziva 1, zaključano true",
+				"greška: Veza nije uspostavljena. Ovo računalo više ne čeka poziv. | poziva 1, zaključano false",
+				"odgovor iza greške: Veza nije uspostavljena. | poziva 2, zaključano false",
+				"kod 123456:  | poziva 3, zaključano false",
+			}
+			if got := pokreniSkriptu(t, c.stranica, c.oznaka, koraci); !slices.Equal(got, zeli) {
+				t.Errorf("stranica:\n%s\nočekivano\n%s", strings.Join(got, "\n"), strings.Join(zeli, "\n"))
+			}
+		})
+	}
+}
+
 // Dok poziv traje, čarobnjak ne pokreće novi, gumbi su zaključani, a
 // „Zovem…” ostaje na ekranu. Novo čekanje prekine poziv i otključa gumbe.
 func TestCarobnjakZakljucaPozivDokTraje(t *testing.T) {

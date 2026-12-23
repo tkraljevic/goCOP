@@ -356,13 +356,17 @@ function showPairStatus(st) {
 }
 
 async function pairListen() {
+  const prije = pairBroj;
   pairGreska = '';
   try {
     const st = await api('/api/peers/pair/listen', {});
-    // novo čekanje prekida poziv koji traje
-    pairZove = 0;
-    pairGreska = '';
-    if (pairOtkljucaj) pairOtkljucaj();
+    // novo čekanje prekida poziv koji traje, ali ne i onaj koji je počeo
+    // dok se čekao ovaj odgovor
+    if (pairBroj === prije) {
+      pairZove = 0;
+      pairGreska = '';
+      if (pairOtkljucaj) pairOtkljucaj();
+    }
     showPairStatus(st);
   } catch (e) { alert(e.message); }
 }

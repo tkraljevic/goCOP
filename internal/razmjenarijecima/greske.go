@@ -31,7 +31,7 @@ var recenicaGreske = map[error]string{
 	peers.ErrNijeKopijaKljuca:    "to nije kopija ključa goCOP mreže",
 	peers.ErrUparivanjeUTijeku:   "Jedno uparivanje već traje. Prvo potvrdi ili odbij kod na ekranu, ili prekini čekanje.",
 	peers.ErrPozivTraje:          "Poziv na tu adresu već traje. Pričekaj da završi.",
-	peers.ErrUparivanjePrekinuto: "Poziv je prekinut jer se na ovom računalu u međuvremenu nešto promijenilo. Nazovi ponovno.",
+	peers.ErrUparivanjePrekinuto: "Poziv je prekinut jer je na ovom računalu u međuvremenu počelo drugo uparivanje ili je osnovana mreža. Nazovi ponovno.",
 	peers.ErrNemaUparivanja:      "Nema uparivanja za potvrdu. Možda je već potvrđeno ili odbijeno. Pokreni ga ponovno.",
 	peers.ErrDrugiKod:            "Uparivanje nije potvrđeno: kod na ekranu više ne vrijedi. Ponovno učitaj stranicu, usporedi kod na oba računala i tek onda potvrdi.",
 }

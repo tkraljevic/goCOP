@@ -151,11 +151,16 @@ function show(st) {
 }
 
 async function listen() {
+  const prije = brojPoziva;
   greskaPoziva = '';
   try {
     const st = await api('/api/uparivanje/listen', {});
-    postaviPoziv(0); // novo čekanje prekida poziv koji traje
-    greskaPoziva = '';
+    // novo čekanje prekida poziv koji traje, ali ne i onaj koji je počeo
+    // dok se čekao ovaj odgovor
+    if (brojPoziva === prije) {
+      postaviPoziv(0);
+      greskaPoziva = '';
+    }
     show(st);
   } catch (e) { $('status').innerHTML = '<span class="err">' + escPronadjeno(e.message) + '</span>'; }
 }
