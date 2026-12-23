@@ -23,7 +23,8 @@ func TestObrazacDioniceMijenjaTekstPlana(t *testing.T) {
 		IsEdit:      true,
 	})
 	for predlozak, polja := range map[string][]string{
-		"tpl-part":  {`data-field="description"`, `data-field="ugrozeno_plana"`, "Dodaj redak iz Plana"},
+		"tpl-part": {`data-field="description"`, `data-field="ugrozeno_plana"`, "Dodaj redak iz Plana",
+			"program pri spremanju pridruži dionici"},
 		"tpl-emb":   {`data-plan="data"`, `data-plan="protected_text"`},
 		"tpl-gauge": {`data-plan="station_name"`, `data-plan="prep_cm"`, `data-plan="regular_cm"`, `data-plan="emerg_cm"`, `data-plan="critical_cm"`, `data-plan="record_cm"`, `data-plan="notes"`},
 	} {

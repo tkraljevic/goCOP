@@ -110,6 +110,10 @@ Propise, poslije nadogradnje učitaj ih ponovno.
   TRST ili HVRS71. Poveznica u opisu objekta vodi samo na web, e-poštu,
   telefon ili stranicu u programu. U historijatu letve oznaka visinskog
   sustava uz staru kotu ostaje kakva je upisana dok je ne promijeniš.
+- **Dionica: tekst iz Plana.** Naziv letve ili uputa, pragovi, opis
+  poddionice i ugroženo područje prepisani iz Plana mogu se ispraviti u
+  obrascu dionice. Letvu iz registra koju ondje upišeš program pri
+  spremanju pridruži dionici.
 - **Prianjanje na karti.** Isključeno prianjanje sad vrijedi i za
   povučeni vrh, i kad ga isključiš usred uređivanja ili vratiš crtu s
   Ctrl+Z. Nova crta tada se ne spaja s krajem postojeće.
