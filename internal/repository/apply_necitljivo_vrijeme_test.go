@@ -68,7 +68,7 @@ func kvariKnjigu(t *testing.T, c *cvor, uSadrzaju bool, samoZadnja string) {
 	}
 	r, err := c.db.Exec(upit, args...)
 	nuzno(t, err)
-	if n, _ := r.RowsAffected(); n == 0 {
+	if n, err := r.RowsAffected(); err != nil || n == 0 {
 		t.Fatal("nijedna verzija nije promijenjena")
 	}
 }

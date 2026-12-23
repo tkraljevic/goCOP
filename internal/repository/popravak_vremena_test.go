@@ -106,7 +106,7 @@ func pokvariVremena(t *testing.T, c *cvor, p tablicaVremena, id string, los time
 	for _, s := range stupci {
 		res, err := c.db.Exec(`UPDATE `+p.tablica+` SET `+s+` = ? WHERE `+p.stupacKljuca()+` = ?`, los, id)
 		nuzno(t, err)
-		if n, _ := res.RowsAffected(); n == 0 {
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
 			t.Fatalf("%s.%s: nema retka %s", p.tablica, s, id)
 		}
 	}
