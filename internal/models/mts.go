@@ -517,6 +517,9 @@ type PopisnaStavka struct {
 	Jedinica   string `json:"-"`
 	Grupa      string `json:"-"`
 	RedniBroj  int    `json:"-"` // redni broj vrste u katalogu, za stupac „R. br.”
+	// Dodano: retka u spremljenom nacrtu nema, nego ga je program dodao pri
+	// otvaranju s količinom po knjizi, pa ga tek treba prebrojati
+	Dodano bool `json:"-"`
 }
 
 // Razlika je koliko popis odstupa od knjige: pozitivno višak, negativno manjak

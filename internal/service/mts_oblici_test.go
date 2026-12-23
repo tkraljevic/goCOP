@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"database/sql"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -741,10 +742,102 @@ func TestDodajNeispravno(t *testing.T) {
 	}
 	prazno, napunjeno, neispravno := models.OblikPrazno, models.OblikPunjeno, models.OblikNeispravno
 	stavke := []models.PopisnaStavka{s("a", prazno, 1), s("a", napunjeno, 2), s("b", prazno, 3), s("c", prazno, 4), s("c", neispravno, 0), s("d", "", 5)}
+	dodan := s("a", neispravno, 7)
+	dodan.Dodano = true
 	ima := dodajNeispravno(stavke, map[string]float64{"a|" + neispravno: 7, "b|" + neispravno: 0, "c|" + neispravno: 8, "nema|" + neispravno: 9, "d|": 5})
-	ocekivano := []models.PopisnaStavka{s("a", prazno, 1), s("a", napunjeno, 2), s("a", neispravno, 7), s("b", prazno, 3), s("c", prazno, 4), s("c", neispravno, 0), s("d", "", 5)}
+	ocekivano := []models.PopisnaStavka{s("a", prazno, 1), s("a", napunjeno, 2), dodan, s("b", prazno, 3), s("c", prazno, 4), s("c", neispravno, 0), s("d", "", 5)}
 	if !reflect.DeepEqual(ima, ocekivano) {
 		t.Errorf("%+v, očekivano %+v", ima, ocekivano)
+	}
+}
+
+// Vrsta kojih u nacrtu nema, a po knjizi ih ima, dolaze na svoje mjesto u
+// katalogu, sa svim oblicima i s oznakom. Ostale se ne dodaju.
+func TestDodajVrste(t *testing.T) {
+	s := func(vrsta, oblik string, k float64, dodano bool) models.PopisnaStavka {
+		return models.PopisnaStavka{VrstaID: vrsta, Oblik: oblik, Utvrdjeno: k, Knjizno: k, Dodano: dodano}
+	}
+	const prazno, napunjeno, neispravno = models.OblikPrazno, models.OblikPunjeno, models.OblikNeispravno
+	v := func(id string, oblici []string, po map[string]float64) models.StanjeVrste {
+		return models.StanjeVrste{Vrsta: models.VrstaSredstva{ID: id, Oblici: oblici}, PoOblicima: po}
+	}
+	stanje := []models.StanjeVrste{v("a", nil, map[string]float64{"": 4}), v("b", praznoINapunjeno(), map[string]float64{prazno: -30, napunjeno: 30, neispravno: 2}),
+		v("c", nil, map[string]float64{"": 0}), v("d", nil, map[string]float64{"": 7}), v("e", nil, map[string]float64{"": -1})}
+	nacrt := []models.PopisnaStavka{s("a", "", 1, false), s("d", "", 0, false), s("obrisana", "", 3, false)}
+	ocekivano := []models.PopisnaStavka{s("a", "", 1, false), s("b", prazno, -30, true), s("b", napunjeno, 30, true), s("b", neispravno, 2, true),
+		s("d", "", 0, false), s("e", "", -1, true), s("obrisana", "", 3, false)}
+	if ima := dodajVrste(nacrt, stanje); !reflect.DeepEqual(ima, ocekivano) {
+		t.Errorf("%+v, očekivano %+v", ima, ocekivano)
+	}
+	if ima := dodajVrste(nacrt[:1], stanje[:1]); !reflect.DeepEqual(ima, nacrt[:1]) {
+		t.Errorf("ničega za dodati: %+v", ima)
+	}
+}
+
+// Vrsta je zaprimljena poslije spremanja nacrta. Otvoren nacrt i tablica za
+// Glavni centar je pokazuju, a zaključenje kaže da nedostaje dok se nacrt s njom
+// ne spremi. Zaključena inventura se ne mijenja, a otključana je opet nacrt.
+func TestMtsVrstaIzvanNacrta(t *testing.T) {
+	r := novoRacunalo(t, "ured")
+	danas := pocetakDana(time.Now().In(models.Zagreb))
+	r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: "lopata", Kolicina: 12, Datum: danas.AddDate(0, 0, -3)})
+	p := &models.Popis{SkladisteID: r.sk.ID, Dan: danas, Stavke: []models.PopisnaStavka{{VrstaID: "lopata", Utvrdjeno: 11, Knjizno: 12}}}
+	moraProci(t, r.s.SpremiPopis(r.ctx, r.u, r.prava, p))
+	vrste := vrsteZaPodjelu(t, r, praznoINapunjeno())
+	r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: vrste[1], Oblik: models.OblikPunjeno, Kolicina: 6, Datum: danas.AddDate(0, 0, -1)})
+	provjeri := func(kad string, uNacrtu map[string]float64, uTablici float64) *models.Popis {
+		t.Helper()
+		q, err := r.s.Popis(r.ctx, p.ID)
+		moraProci(t, err)
+		if ima := prebrojanoVrste(q, vrste[1]); !maps.Equal(ima, uNacrtu) {
+			t.Errorf("%s: u inventuri %v, očekivano %v", kad, ima, uNacrtu)
+		}
+		tablica, err := r.s.TablicaSkladista(r.ctx, r.sk.ID, danas)
+		moraProci(t, err)
+		if k := tablica.StanjeU(r.sk.ID, vrste[1]); k != uTablici {
+			t.Errorf("%s: u tablici za Glavni centar %v, očekivano %v", kad, k, uTablici)
+		}
+		return q
+	}
+	odbijeno := func(kad string) {
+		t.Helper()
+		err := r.s.ZakljuciPopis(r.ctx, r.u, r.prava, p.ID)
+		if err == nil || err.Error() != "U nacrtu nisu upisane vrste kojih po knjizi ima: Probne vreće (napunjeno) 6 kom. Klikni „Uredi”, prebroji dodane retke i spremi, pa inventuru zaključi ponovno." {
+			t.Errorf("%s: %v", kad, err)
+		}
+		r.moraStajati(t, kad, r.sk, "lopata", map[string]float64{models.OblikOsnovni: 12})
+	}
+	dodano := map[string]float64{models.OblikPrazno: 0, models.OblikPunjeno: 6}
+	odbijeno("nacrt bez vrste")
+	q := provjeri("otvoren nacrt", dodano, 6)
+	for _, st := range q.Stavke {
+		if st.Dodano != (st.VrstaID == vrste[1]) {
+			t.Errorf("oznaka uz %s (%s): %v", st.VrstaNaziv, st.Oblik, st.Dodano)
+		}
+	}
+	postaviPrebrojano(t, q, vrste[1], models.OblikPunjeno, 5)
+	moraProci(t, r.s.SpremiPopis(r.ctx, r.u, r.prava, q))
+	moraProci(t, r.s.ZakljuciPopis(r.ctx, r.u, r.prava, p.ID))
+	r.moraStajati(t, "poslije zaključenja", r.sk, vrste[1], map[string]float64{models.OblikPunjeno: 5})
+	r.moraStajati(t, "poslije zaključenja", r.sk, "lopata", map[string]float64{models.OblikOsnovni: 11})
+	provjeri("zaključena", map[string]float64{models.OblikPrazno: 0, models.OblikPunjeno: 5}, 5)
+
+	// vrsta upisana unatrag poslije zaključenja ne mijenja zaključenu inventuru
+	r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: vrste[0], Oblik: models.OblikPrazno, Kolicina: 8, Datum: danas.AddDate(0, 0, -2)})
+	ima := func() bool {
+		q, err := r.s.Popis(r.ctx, p.ID)
+		moraProci(t, err)
+		return len(prebrojanoVrste(q, vrste[0])) > 0
+	}
+	if ima() {
+		t.Error("zaključena inventura dobila je novi redak")
+	}
+	moraProci(t, r.s.OtkljucajPopis(r.ctx, r.u, glavniAdmin, p.ID))
+	if !ima() {
+		t.Error("otključana inventura nema vrstu upisanu unatrag")
+	}
+	if err := r.s.ZakljuciPopis(r.ctx, r.u, r.prava, p.ID); err == nil || !strings.Contains(err.Error(), "(prazno) 8 kom") {
+		t.Errorf("zaključenje otključane bez vrste upisane unatrag: %v", err)
 	}
 }
 
@@ -765,6 +858,9 @@ func TestMtsPrikazBezKatalogaIliStanja(t *testing.T) {
 			}
 			if _, err := r.s.Popis(r.ctx, p.ID); err == nil {
 				t.Error("nacrt inventure bez greške")
+			}
+			if _, err := r.s.TablicaSkladista(r.ctx, r.sk.ID, p.Dan); err == nil {
+				t.Error("tablica za Glavni centar bez greške")
 			}
 			if err := r.s.ZakljuciPopis(r.ctx, r.u, r.prava, p.ID); err == nil {
 				t.Error("inventura je zaključena bez knjižnog stanja")

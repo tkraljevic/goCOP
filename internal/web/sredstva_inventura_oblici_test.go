@@ -261,11 +261,22 @@ func TestObrazacInventureBezStanja(t *testing.T) {
 }
 
 // Vrsta je dodana u katalog i zaprimljena dok je obrazac inventure otvoren, pa
-// za nju u obrascu nema polja. Nije brojana, pa joj inventura ne dira zalihu.
-func TestInventuraNeDiraVrstuKojeNijeBiloUObrascu(t *testing.T) {
+// za nju u obrascu nema polja. Inventura se ne zaključi, nego kaže što nedostaje;
+// nacrt tada ima i njezin redak, s količinom po knjizi i oznakom.
+func TestInventuraVrstaKojeNijeBiloUObrascu(t *testing.T) {
 	o := novaOkolinaSredstava(t)
-	obrazac := url.Values{"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "zakljuci": {"1"},
-		"u:lopata:": {"11"}, "u:vrece-50x80:PRAZNO": {""}, "u:vrece-50x80:PUNJENO": {""}}
+	o.h.tmpl = func(stranica string) *template.Template { return predlozakStranice(t, stranica) }
+	stranica := func(adresa string) string {
+		t.Helper()
+		w := o.zovi(t, upravaSredstava(), http.MethodGet, adresa, nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d", adresa, w.Code)
+		}
+		return w.Body.String()
+	}
+	obrazac := poljaInventure(stranica("/sredstva/skladista/" + o.sk.ID + "/popis?dan=2025-12-31"))
+	obrazac.Set("u:lopata:", "11")
+	obrazac.Set("zakljuci", "1")
 	nova := &models.VrstaSredstva{Naziv: "Probna cerada", Jedinica: "kom", Grupa: models.GrupaMaterijal, Aktivna: true}
 	if err := o.svc.SpremiVrstu(context.Background(), nova); err != nil {
 		t.Fatal(err)
@@ -274,15 +285,51 @@ func TestInventuraNeDiraVrstuKojeNijeBiloUObrascu(t *testing.T) {
 		Datum: time.Date(2025, 12, 30, 0, 0, 0, 0, models.Zagreb)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, g := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/popisi", obrazac), "error"); g != "" {
+	nacrt, g := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/popisi", obrazac), "error")
+	if !strings.HasPrefix(g, "Inventura je spremljena, ali nije zaključena: U nacrtu nisu upisane vrste kojih po knjizi ima: Probna cerada 6 kom. Klikni „Uredi”") {
+		t.Fatalf("zaključenje bez vrste: %q", g)
+	}
+	zaliha := func(kad string, cerada, lopata float64) {
+		t.Helper()
+		if c, l := o.zaliha(t, nova.ID)[models.OblikOsnovni], o.zaliha(t, "lopata")[models.OblikOsnovni]; c != cerada || l != lopata {
+			t.Errorf("%s: cerada %v i lopata %v, očekivano %v i %v", kad, c, l, cerada, lopata)
+		}
+	}
+	zaliha("nije zaključeno", 6, 12)
+
+	const uzRedak = `Probna cerada<span class="reg-card-sub">` + oznakaDodano + `</span>`
+	uredi := stranica(nacrt + "/uredi")
+	for ime, tijelo := range map[string]string{"nacrt": stranica(nacrt), "obrazac": uredi} {
+		if !strings.Contains(tijelo, uzRedak) || strings.Count(tijelo, oznakaDodano) != 1 {
+			t.Errorf("%s: dodani redak nije označen, ili je označen i koji drugi", ime)
+		}
+	}
+	if excel := o.redciExcela(t, nacrt+"/inventura.xlsx"); !strings.Contains(excel, "|Probna cerada|kom||6|6||||"+oznakaDodano) {
+		t.Errorf("Excel nacrta:\n%s", excel)
+	}
+	obrazac = poljaInventure(uredi)
+	if obrazac.Get("u:"+nova.ID+":") != "6" || obrazac.Get("u:lopata:") != "11" {
+		t.Errorf("polja nacrta: cerada %q, lopata %q", obrazac.Get("u:"+nova.ID+":"), obrazac.Get("u:lopata:"))
+	}
+	obrazac.Set("u:"+nova.ID+":", "5")
+	obrazac.Set("zakljuci", "1")
+	if _, g := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, nacrt, obrazac), "error"); g != "" {
 		t.Fatal(g)
 	}
-	if z := o.zaliha(t, nova.ID); z[models.OblikOsnovni] != 6 {
-		t.Errorf("nova vrsta poslije inventure %v, očekivano 6", z)
+	zaliha("zaključeno", 5, 11)
+	if tijelo := stranica(nacrt); !strings.Contains(tijelo, "Probna cerada") || strings.Contains(tijelo, oznakaDodano) {
+		t.Error("zaključena inventura nema ceradu ili još ima oznaku")
 	}
-	if lopate, vrece := o.zaliha(t, "lopata"), o.zaliha(t, "vrece-50x80"); lopate[models.OblikOsnovni] != 11 || vrece[models.OblikPrazno] != 0 {
-		t.Errorf("prebrojano 11 lopata i nijedna vreća, poslije inventure %v i %v", lopate, vrece)
+}
+
+// poljaInventure su polja obrasca inventure s vrijednostima, kako bi ih poslao
+// preglednik
+func poljaInventure(tijelo string) url.Values {
+	out := url.Values{}
+	for _, m := range regexp.MustCompile(`name="([ukn]:[^"]*|skladiste|dan|napomena)"[^>]*value="([^"]*)"`).FindAllStringSubmatch(tijelo, -1) {
+		out.Set(m[1], m[2])
 	}
+	return out
 }
 
 // Krivo upisan broj prebrojan zajedno ne može se umanjiti, pa ostaje kako je

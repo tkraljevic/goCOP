@@ -617,7 +617,7 @@ func TestInventuraKrozRute(t *testing.T) {
 
 	// zaključenje iz obrasca
 	p, poruka = preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/popisi/"+id, url.Values{
-		"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "u:lopata:": {"11"}, "zakljuci": {"1"}}), "success")
+		"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "u:lopata:": {"11"}, "u:vrece-50x80:PRAZNO": {"100"}, "zakljuci": {"1"}}), "success")
 	if p != "/sredstva/popisi/"+id || !strings.HasPrefix(poruka, "Inventura je zaključena") {
 		t.Errorf("zaključenje: %s %q", p, poruka)
 	}

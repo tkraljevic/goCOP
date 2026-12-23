@@ -123,17 +123,15 @@ func poOznaci(vrste []models.VrstaSredstva) map[string]models.VrstaSredstva {
 // sloziStavke slaže stavke inventure koja nije zaključena po oblicima u kojima
 // se vrste sada vode, s recima za neispravno, i vraća katalog i knjižno stanje
 // na dan inventure
-func (s *MtsService) sloziStavke(ctx context.Context, p *models.Popis) (vrste map[string]models.VrstaSredstva, knjizno map[string]float64, err error) {
+func (s *MtsService) sloziStavke(ctx context.Context, p *models.Popis) (vrste map[string]models.VrstaSredstva, stanje []models.StanjeVrste, err error) {
 	if vrste, err = s.vrstePoOznaci(ctx); err != nil {
 		return nil, nil, err
 	}
-	stanje, err := s.StanjeSkladista(ctx, p.SkladisteID, &p.Dan)
-	if err != nil {
+	if stanje, err = s.StanjeSkladista(ctx, p.SkladisteID, &p.Dan); err != nil {
 		return nil, nil, err
 	}
-	knjizno = knjiznoPoOblicima(stanje)
-	p.Stavke = stavkeNacrta(p.Stavke, vrste, knjizno)
-	return vrste, knjizno, nil
+	p.Stavke = stavkeNacrta(p.Stavke, vrste, knjiznoPoOblicima(stanje))
+	return vrste, stanje, nil
 }
 
 // stavkeNacrta slaže stavke nacrta prema katalogu i knjižnom stanju (ključ
@@ -167,10 +165,49 @@ func dodajNeispravno(stavke []models.PopisnaStavka, knjizno map[string]float64) 
 		out = append(out, st)
 		k := knjizno[st.VrstaID+"|"+models.OblikNeispravno]
 		if i == zadnja[st.VrstaID] && !ima[st.VrstaID] && math.Abs(k) > 1e-9 {
-			out = append(out, models.PopisnaStavka{VrstaID: st.VrstaID, Oblik: models.OblikNeispravno, Utvrdjeno: k, Knjizno: k})
+			out = append(out, models.PopisnaStavka{VrstaID: st.VrstaID, Oblik: models.OblikNeispravno, Utvrdjeno: k, Knjizno: k, Dodano: true})
 		}
 	}
 	return out
+}
+
+// vrsteIzvanNacrta su vrste kojih po knjizi u skladištu ima, a u stavkama
+// inventure ih nema ni u jednom obliku. Dodane su u katalog ili zaprimljene
+// poslije spremanja nacrta, pa ih nitko nije brojao.
+func vrsteIzvanNacrta(stavke []models.PopisnaStavka, stanje []models.StanjeVrste) []models.StanjeVrste {
+	uNacrtu := map[string]bool{}
+	for _, st := range stavke {
+		uNacrtu[st.VrstaID] = true
+	}
+	var out []models.StanjeVrste
+	for _, sv := range stanje {
+		if !uNacrtu[sv.Vrsta.ID] && imaIcega(sv) {
+			out = append(out, sv)
+		}
+	}
+	return out
+}
+
+// dodajVrste dodaje otvorenom nacrtu retke za vrste kojih u njemu nema, a po
+// knjizi ih ima, s količinom po knjizi. Bez toga se u nacrtu ne bi mogle
+// brojati. Redci idu redom kataloga, kao u novoj inventuri.
+func dodajVrste(stavke []models.PopisnaStavka, stanje []models.StanjeVrste) []models.PopisnaStavka {
+	nove := vrsteIzvanNacrta(stavke, stanje)
+	if len(nove) == 0 {
+		return stavke
+	}
+	for _, sv := range nove {
+		for _, o := range obliciPopisa(sv) {
+			k := sv.PoOblicima[o]
+			stavke = append(stavke, models.PopisnaStavka{VrstaID: sv.Vrsta.ID, Oblik: o, Utvrdjeno: k, Knjizno: k, Dodano: true})
+		}
+	}
+	red := make(map[string]int, len(stanje))
+	for i, sv := range stanje {
+		red[sv.Vrsta.ID] = i - len(stanje) // vrsta koje u stanju nema ima nulu, pa ostaje na kraju
+	}
+	slices.SortStableFunc(stavke, func(a, b models.PopisnaStavka) int { return red[a.VrstaID] - red[b.VrstaID] })
+	return stavke
 }
 
 // stavkePoOblicima slaže stavke inventure koja nije zaključena po oblicima u

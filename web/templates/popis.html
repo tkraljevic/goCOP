@@ -46,7 +46,7 @@
     {{range .Stavke}}
     <tr{{if and (not .Utvrdjeno) (not .Knjizno)}} class="mts-prazno"{{end}} data-ima="{{if or .Utvrdjeno .Knjizno}}1{{else}}0{{end}}" data-razlika="{{if .Razlika}}1{{else}}0{{end}}">
       <td class="mono">{{if .RedniBroj}}{{.RedniBroj}}.{{end}}</td>
-      <td>{{.VrstaNaziv}}{{if .Oblik}}<span class="reg-card-sub">{{oblik .Oblik}}</span>{{end}}</td>
+      <td>{{.VrstaNaziv}}{{if .Oblik}}<span class="reg-card-sub">{{oblik .Oblik}}</span>{{end}}{{with index $.OznakeRedaka (printf "%s:%s" .VrstaID .Oblik)}}<span class="reg-card-sub">{{.}}</span>{{end}}</td>
       <td>{{.Jedinica}}</td>
       <td class="mono br">{{if .Knjizno}}{{kolicina .Knjizno}}{{end}}</td>
       <td class="mono br"><strong>{{if .Utvrdjeno}}{{kolicina .Utvrdjeno}}{{else if .Razlika}}0{{end}}</strong></td>

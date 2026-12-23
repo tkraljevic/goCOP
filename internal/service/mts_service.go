@@ -774,14 +774,18 @@ func (s *MtsService) PredlozakPopisa(ctx context.Context, skladisteID string, da
 }
 
 // dopuniPopis puni nazive vrsta na spremljenom popisu, a nacrtu slaže stavke
-// po oblicima u kojima se vrste sada vode i dodaje retke za neispravno
+// po oblicima u kojima se vrste sada vode i dodaje retke za neispravno i za
+// vrste kojih u njemu nema, a po knjizi ih ima. Zaključena inventura ostaje
+// kakva jest.
 func (s *MtsService) dopuniPopis(ctx context.Context, p *models.Popis) (*models.Popis, error) {
 	var po map[string]models.VrstaSredstva
 	var err error
 	if p.Zakljucen() {
 		po, err = s.vrstePoOznaci(ctx)
 	} else {
-		po, _, err = s.sloziStavke(ctx, p)
+		var stanje []models.StanjeVrste
+		po, stanje, err = s.sloziStavke(ctx, p)
+		p.Stavke = dodajVrste(p.Stavke, stanje)
 	}
 	if err != nil {
 		return nil, err
@@ -895,10 +899,11 @@ func (s *MtsService) OtkljucajPopis(ctx context.Context, u *models.User, perms *
 // briše. Nacrt tako pokazuje i promet upisan unatrag, a razlika u nacrtu
 // jednaka je onoj koju će ponovno zaključenje proknjižiti.
 func (s *MtsService) osvjeziKnjizno(ctx context.Context, p *models.Popis, uskladjenja []models.Promet) error {
-	vrste, knjizno, err := s.sloziStavke(ctx, p)
+	vrste, stanje, err := s.sloziStavke(ctx, p)
 	if err != nil {
 		return err
 	}
+	knjizno := knjiznoPoOblicima(stanje)
 	for _, x := range uskladjenja {
 		v := vrste[x.VrstaID]
 		knjizno[x.VrstaID+"|"+v.VodiKao(x.Oblik)] -= x.Kolicina
@@ -1157,7 +1162,7 @@ func (s *MtsService) tablica(ctx context.Context, sektor string, skladista []mod
 				t.potrebe[sk.ID][x.VrstaID] += x.Kolicina
 			}
 		}
-		p, err := s.repo.PopisZaDan(ctx, sk.ID, dan)
+		p, err := s.popisZaTablicu(ctx, sk.ID, dan)
 		if err != nil {
 			return nil, err
 		}
@@ -1177,6 +1182,16 @@ func (s *MtsService) tablica(ctx context.Context, sektor string, skladista []mod
 		}
 	}
 	return t, nil
+}
+
+// popisZaTablicu vraća inventuru skladišta na dan, ili nil. Nacrt ima iste
+// retke kao kad se otvori, pa se vidi i roba koja u njega još nije upisana.
+func (s *MtsService) popisZaTablicu(ctx context.Context, skladisteID string, dan time.Time) (*models.Popis, error) {
+	p, err := s.repo.PopisZaDan(ctx, skladisteID, dan)
+	if err != nil || p == nil || p.Zakljucen() {
+		return p, err
+	}
+	return s.dopuniPopis(ctx, p)
 }
 
 // ObrisiVrstu miče vrstu iz kataloga, ali samo nekorištenu: na koju ne

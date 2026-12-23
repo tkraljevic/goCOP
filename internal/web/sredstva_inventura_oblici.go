@@ -61,6 +61,27 @@ func (u *upisaniBrojevi) uRetkeInventure(stavke []models.PopisnaStavka) {
 // oznakaDodano stoji uz redak inventure kojeg prije nije bilo
 const oznakaDodano = "redak je dodan, prebroji ga"
 
+// oznakeDodanih su oznake uz retke koje je program dodao pri otvaranju nacrta
+// (ključ "vrsta:oblik")
+func oznakeDodanih(stavke []models.PopisnaStavka) map[string]string {
+	out := map[string]string{}
+	for _, st := range stavke {
+		if st.Dodano {
+			out[st.VrstaID+":"+st.Oblik] = oznakaDodano
+		}
+	}
+	return out
+}
+
+// napomenaStavke je napomena uz redak inventure u Excelu; uz redak koji još
+// nije prebrojan piše to
+func napomenaStavke(st models.PopisnaStavka) string {
+	if st.Dodano {
+		return oznakaDodano
+	}
+	return st.Napomena
+}
+
 // dopuniRetke u vraćenom obrascu inventure nalazi retke kojih u poslanom nije
 // bilo, a po knjizi na dan inventure imaju robu, npr. zato što je neispravna
 // roba u međuvremenu stigla. Upisuje im količinu po knjizi, jer bi se prazno

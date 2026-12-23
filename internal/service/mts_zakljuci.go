@@ -49,6 +49,9 @@ func zakljuciNacrt(z *repository.Zakljucenje, sk *models.Skladiste, u *models.Us
 		if err := (praznaInventura{dan: p.Dan, danas: sad, naDan: naDan, sada: slozi(z.Vrste, z.Sada)}).provjeri(); err != nil {
 			return nil, err
 		}
+	} else if izvan := vrsteIzvanNacrta(p.Stavke, naDan); len(izvan) > 0 {
+		return nil, fmt.Errorf("U nacrtu nisu upisane vrste kojih po knjizi ima: %s. Klikni „Uredi”, prebroji dodane retke i spremi, pa inventuru zaključi ponovno.",
+			strings.Join(kolicine(izvan, razlicitoOdNule), ", "))
 	}
 	knjizno := knjiznoPoOblicima(naDan)
 	p.Stavke = stavkeNacrta(p.Stavke, poOznaci(z.Vrste), knjizno)

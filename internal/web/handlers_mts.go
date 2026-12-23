@@ -124,8 +124,8 @@ type MtsPageData struct {
 	VratiUpisano bool
 	Upisano      map[string]string
 	Neispravno   map[string]bool
-	// OznakeRedaka (ključ "vrsta:oblik") u vraćenom obrascu inventure kažu uz
-	// redak što treba ponovno prebrojati (sredstva_inventura_oblici.go)
+	// OznakeRedaka (ključ "vrsta:oblik") uz redak nacrta inventure kažu što
+	// još treba prebrojati (sredstva_inventura_oblici.go)
 	OznakeRedaka map[string]string
 
 	SuccessMessage string
@@ -713,6 +713,7 @@ func (h *MtsHandler) ucitajPopis(w http.ResponseWriter, r *http.Request, data *M
 	data.Popis, data.Skladiste, data.Sektor = p, sk, sk.Sektor
 	data.SmijePisati = h.svc().SmijePisati(data.Permissions, sk)
 	data.SmijeOtkljucati = h.svc().SmijeOtkljucati(data.Permissions)
+	data.OznakeRedaka = oznakeDodanih(p.Stavke)
 	return p, true
 }
 
@@ -786,7 +787,8 @@ func (h *MtsHandler) HandleSavePopis(w http.ResponseWriter, r *http.Request) {
 // katalogu promijeni kako se vrsta vodi dok je obrazac otvoren, polja su po
 // starom; čitaju se takva, a servis ih složi po novom kad inventuru pokaže
 // ili zaključi. Vrsta za koju obrazac nema nijedno polje, jer je u katalog
-// dodana poslije, nije brojana: ne upisuje se, pa joj zaliha ostaje kakva je.
+// dodana poslije, nije brojana, pa se ne upisuje. Ako je po knjizi ima, servis
+// je pri zaključenju navede kao vrstu koja nedostaje.
 func obliciObrasca(r *http.Request, v models.VrstaSredstva) []string {
 	var out []string
 	for _, o := range obliciInventure {
