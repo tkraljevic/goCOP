@@ -71,12 +71,14 @@ func lazneStranePrognoze(t *testing.T) *[3]int {
 	stari := [3]func(context.Context, *http.Client) ([]prognoza.Letva, error){dohvatiMadjarsku, dohvatiAustrijsku, dohvatiSrpsku}
 	t.Cleanup(func() { dohvatiMadjarsku, dohvatiAustrijsku, dohvatiSrpsku = stari[0], stari[1], stari[2] })
 	var pozvano [3]int
-	sutra := time.Now().UTC().Truncate(time.Hour).Add(24 * time.Hour)
+	// isto izdanje pri svakom dohvatu, i kad između dva kruga prođe puni sat
+	izdano := time.Now()
+	sutra := izdano.UTC().Truncate(time.Hour).Add(24 * time.Hour)
 	dohvatiMadjarsku = func(context.Context, *http.Client) ([]prognoza.Letva, error) {
 		pozvano[0]++
 		return []prognoza.Letva{
-			{Naziv: "Zalabér", Izdano: time.Now(), Dani: []prognoza.Dan{{Kad: sutra, Cm: 312}, {Kad: sutra.Add(24 * time.Hour), Cm: 320}}},
-			{Naziv: "Nepoznata letva", Izdano: time.Now(), Dani: []prognoza.Dan{{Kad: sutra, Cm: 1}}},
+			{Naziv: "Zalabér", Izdano: izdano, Dani: []prognoza.Dan{{Kad: sutra, Cm: 312}, {Kad: sutra.Add(24 * time.Hour), Cm: 320}}},
+			{Naziv: "Nepoznata letva", Izdano: izdano, Dani: []prognoza.Dan{{Kad: sutra, Cm: 1}}},
 		}, nil
 	}
 	dohvatiAustrijsku = func(context.Context, *http.Client) ([]prognoza.Letva, error) {
@@ -85,7 +87,7 @@ func lazneStranePrognoze(t *testing.T) *[3]int {
 	}
 	dohvatiSrpsku = func(context.Context, *http.Client) ([]prognoza.Letva, error) {
 		pozvano[2]++
-		return []prognoza.Letva{{Naziv: "SENTA", Izdano: time.Now(), Dani: []prognoza.Dan{{Kad: sutra, Cm: 205}}}}, nil
+		return []prognoza.Letva{{Naziv: "SENTA", Izdano: izdano, Dani: []prognoza.Dan{{Kad: sutra, Cm: 205}}}}, nil
 	}
 	return &pozvano
 }
