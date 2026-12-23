@@ -29,6 +29,9 @@ package javnivodostaji
 //     nesiguran), da dva računala s različitim saznanjem ne vraćaju jedno
 //     drugome isti zapis;
 //   - ispravak vrijedi do sljedećeg ručnog očitanja, koliko god ga dugo nema;
+//   - ručno očitanje koje se obriše, promijeni ili označi nepouzdanim računa
+//     se kao da ga nije bilo: ispravak koji je postavilo skida se i s već
+//     upisanih očitanja poslije njega (zaUpisana);
 //   - uz ispravljeno očitanje ostaje vrijednost mjernog uređaja (SirovoCm);
 //   - protok uz ispravljeni vodostaj računa goCOP svojom krivuljom, a protok
 //     izvora ostaje u bilješci (Odluke (5. 12. 2026.),
@@ -78,6 +81,9 @@ type odsjecakIspravka struct {
 	// Računalo koje to zna može imati drukčiji, pa se već upisana očitanja
 	// u tom odsječku ne prepravljaju (zaUpisana).
 	nesigurno bool
+	// prvoRucno, samo u prvom odsječku: kad je bilo prvo ručno očitanje u
+	// rasponu, i ono koje više ne vrijedi. Bez ručnih je nulto vrijeme.
+	prvoRucno time.Time
 }
 
 // planIspravka su odsječci redom vremena; prvi je ispravak koji je vrijedio
@@ -116,13 +122,19 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 	// Plan se slaže samo iz valjanih vrijednosti uređaja, a ispravlja sve
 	// retke izvora; upisano očitanje s vrijednošću uređaja iznad granice
 	// letve ostaje kakvo jest.
-	valjani, upisana := zaIspravak(st, redci, z.upisana, z.odbaceni, u.granicaZa(ctx, st.Code).Najvise())
-	upisana = izvanKvara(z.kvar, upisana, valjani, podrijetlo, st.Umjeri)
+	valjani, sva := zaIspravak(st, redci, z.upisana, z.odbaceni, u.granicaZa(ctx, st.Code).Najvise())
+	upisana := izvanKvara(z.kvar, sva, valjani, podrijetlo, st.Umjeri)
 	plan := sloziPlanIspravka(upisana, valjani, podrijetlo, pocetak, st.Umjeri, z.preuzimanja)
 	for i := range redci {
 		ispraviRedak(&redci[i], plan.pomakU(redci[i].Kad))
 	}
-	promjene := plan.zaUpisana(upisana, podrijetlo, st.Umjeri)
+	// Prepoznati kvar drugo računalo možda ne vidi, a oznaka operatera stigne
+	// svima. Kad ručno ne vrijedi samo zbog prepoznatog, već upisano ostaje,
+	// da dva računala ne vraćaju jedno drugome isti zapis.
+	if !istaRucna(upisana, izvanKvara(z.oznaceni, sva, valjani, podrijetlo, st.Umjeri)) {
+		return nil
+	}
+	promjene := plan.zaUpisana(bezRucnoIspravljenih(upisana, z.odbaceni), podrijetlo, st.Umjeri)
 	if len(promjene) == 0 {
 		return nil
 	}
@@ -214,7 +226,8 @@ func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijet
 	if prvo < 0 {
 		prvo = len(rucna)
 	}
-	plan := planIspravka{{pomak: pocetniIspravak(rucna[prvo:], prijeKvara(preuzeta, rucna[:prvo]), umjeri)}}
+	od := prvoRucno(upisana, rucna[:prvo])
+	plan := planIspravka{{pomak: pocetniIspravak(od, prijeKvara(preuzeta, rucna[:prvo]), umjeri), prvoRucno: od}}
 	var prethodna *int
 	var prethodnaKad time.Time
 	uredjaj := vremenaUredjaja(redci, preuzeta)
@@ -401,12 +414,28 @@ func aps(v int) int {
 	return v
 }
 
-// razvrstajUpisana dijeli upisana očitanja na ručna i na preuzeta s ovog
-// izvora, oboje redom vremena.
+// prvoRucno je kad je bilo prvo ručno očitanje iza ranijih (onih prije
+// početka raspona), i ono koje više ne vrijedi; nulto vrijeme kad ga nema.
+// Očitanja poslije njega nose ispravak koji plan zna izračunati iznova.
+func prvoRucno(upisana, ranija []models.UpisanoOcitanje) time.Time {
+	var prije, prvo time.Time
+	if len(ranija) > 0 {
+		prije = ranija[len(ranija)-1].Kad
+	}
+	for _, o := range upisana {
+		if o.Rucno && o.Kad.After(prije) && (prvo.IsZero() || o.Kad.Before(prvo)) {
+			prvo = o.Kad
+		}
+	}
+	return prvo
+}
+
+// razvrstajUpisana dijeli upisana očitanja na ručna koja vrijede i na
+// preuzeta s ovog izvora, oboje redom vremena.
 func razvrstajUpisana(upisana []models.UpisanoOcitanje, podrijetlo string) (rucna, preuzeta []models.UpisanoOcitanje) {
 	for _, o := range upisana {
 		switch {
-		case o.Rucno:
+		case vrijediRucno(o):
 			rucna = append(rucna, o)
 		case o.Podrijetlo == podrijetlo:
 			preuzeta = append(preuzeta, o)
@@ -419,14 +448,15 @@ func razvrstajUpisana(upisana []models.UpisanoOcitanje, podrijetlo string) (rucn
 }
 
 // pocetniIspravak je ispravak zadnjeg preuzetog očitanja prije prvog ručnog u
-// rasponu; bez ručnih, zadnjeg preuzetog uopće. Tako ispravak nadživi raspon.
+// rasponu (prvo, prvoRucno); bez ručnih, zadnjeg preuzetog uopće. Tako
+// ispravak nadživi raspon.
 // Očitanje bez vrijednosti uređaja upisano je kakvo ga je izvor dao, prije
 // umjerenja, pa ne nosi nikakav ispravak. Ispravak veći od
 // models.NajveciIspravak (upisan prije te granice) ne prenosi se dalje.
-func pocetniIspravak(rucna, preuzeta []models.UpisanoOcitanje, umjeri func(int) int) int {
+func pocetniIspravak(prvo time.Time, preuzeta []models.UpisanoOcitanje, umjeri func(int) int) int {
 	pomak := 0
 	for _, o := range preuzeta {
-		if len(rucna) > 0 && !o.Kad.Before(rucna[0].Kad) {
+		if !prvo.IsZero() && !o.Kad.Before(prvo) {
 			break
 		}
 		pomak = 0
@@ -469,12 +499,25 @@ func sirovoUKad(t time.Time, redci []Redak, preuzeta []models.UpisanoOcitanje, u
 	return vrijednost, kad, ima
 }
 
+// uskladiOd je od kada se već upisana očitanja usklađuju s planom: od prvog
+// ručnog očitanja u rasponu, a poslije dokazanog ispada i od početka ispada.
+// Nulto vrijeme kad ručnog nema.
+func (p planIspravka) uskladiOd() time.Time {
+	od := p[0].prvoRucno
+	if len(p) > 1 && p[1].od.Before(od) {
+		od = p[1].od
+	}
+	return od
+}
+
 // zaUpisana su već upisana preuzeta očitanja kojima se vrijednost mijenja:
-// ona poslije prve promjene ispravka (ručno očitanje, a poslije dokazanog
-// ispada početak ispada). Starija ostaju kakva jesu, jer se po njima zna
-// koji je ispravak vrijedio.
+// ona poslije uskladiOd koja ne nose ispravak iz plana, pa i kad je ručno
+// koje im ga je dalo obrisano ili više ne vrijedi. Starija ostaju kakva
+// jesu, jer se po njima zna koji je ispravak vrijedio, a ostaju i ona iz
+// kvara, jer se ionako ne uzimaju.
 func (p planIspravka) zaUpisana(upisana []models.UpisanoOcitanje, podrijetlo string, umjeri func(int) int) []models.IspravljenoOcitanje {
-	if len(p) < 2 {
+	od := p.uskladiOd()
+	if od.IsZero() {
 		return nil
 	}
 	_, preuzeta := razvrstajUpisana(upisana, podrijetlo)
@@ -482,19 +525,38 @@ func (p planIspravka) zaUpisana(upisana []models.UpisanoOcitanje, podrijetlo str
 	for _, o := range preuzeta {
 		// u nesigurnom odsječku već upisano ostaje kakvo jest: računalo koje
 		// zna za ispad upisalo je drukčiji ispravak, pa bi ga ovo vraćalo
-		if !o.Kad.After(p[1].od) || p.odsjecakU(o.Kad).nesigurno {
+		vrijedi := p.odsjecakU(o.Kad)
+		if !o.Kad.After(od) || o.UKvaru || vrijedi.nesigurno {
 			continue
 		}
-		sirovo, pomak := o.Sirovo(), p.pomakU(o.Kad)
-		novo := umjeri(sirovo) + pomak
-		if novo == o.Cm {
-			continue
+		if i, promijenjeno := uskladjeno(o, vrijedi.pomak, umjeri); promijenjeno {
+			out = append(out, i)
 		}
-		i := models.IspravljenoOcitanje{ID: o.ID, LevelCm: novo, PomakCm: pomak}
-		if novo != sirovo {
-			i.SirovoCm = &sirovo
-		}
-		out = append(out, i)
 	}
 	return out
+}
+
+// uskladjeno je upisano očitanje s ispravkom pomak i razlikuje li se od
+// upisanog. Očitanje bez vrijednosti uređaja nema ispravka, pa ga bez
+// novog ne dira ni kasnije upisano umjerenje.
+func uskladjeno(o models.UpisanoOcitanje, pomak int, umjeri func(int) int) (models.IspravljenoOcitanje, bool) {
+	sirovo := o.Sirovo()
+	novo := umjeri(sirovo) + pomak
+	if novo == o.Cm || o.SirovoCm == nil && pomak == 0 {
+		return models.IspravljenoOcitanje{}, false
+	}
+	i := models.IspravljenoOcitanje{ID: o.ID, LevelCm: novo, PomakCm: pomak}
+	if novo != sirovo {
+		i.SirovoCm = &sirovo
+	}
+	return i, true
+}
+
+// bezRucnoIspravljenih izostavlja preuzeta očitanja kojima je vodostaj
+// upisao čovjek umjesto krivog s izvora: uz njih je zabilježena odbačena
+// vrijednost (odbaceni), a vrijednosti uređaja nemaju.
+func bezRucnoIspravljenih(upisana []models.UpisanoOcitanje, odbaceni map[int64]bool) []models.UpisanoOcitanje {
+	return slices.DeleteFunc(slices.Clone(upisana), func(o models.UpisanoOcitanje) bool {
+		return !o.Rucno && o.SirovoCm == nil && odbaceni[o.Kad.Unix()]
+	})
 }

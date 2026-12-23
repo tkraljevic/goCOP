@@ -496,6 +496,11 @@ type UpisanoOcitanje struct {
 	// UKvaru: uređaj je tada bio u kvaru (RazdobljaKvara). Postavlja ga
 	// račun ispravka; iz baze ne dolazi.
 	UKvaru bool
+	// Ponisteno: ručno očitanje koje za ispravak ne vrijedi, jer je obrisano,
+	// više nije pouzdano ili je iz vremena kvara. Od njega se zna samo kad
+	// je bilo: ispravak koji je postavilo treba skinuti s očitanja poslije
+	// njega.
+	Ponisteno bool
 }
 
 // Sirovo je vrijednost kako ju je dao izvor: prije ispravka, ako ga je bilo.

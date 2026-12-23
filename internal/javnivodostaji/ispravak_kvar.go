@@ -31,7 +31,8 @@ type ulazIspravka struct {
 	upisana     []models.UpisanoOcitanje
 	odbaceni    map[int64]bool
 	preuzimanja []models.Preuzimanje
-	kvar        models.RazdobljaKvara
+	kvar        models.RazdobljaKvara // označeni i prepoznati
+	oznaceni    models.RazdobljaKvara // samo oni koje je označio operater
 }
 
 // zaRacunIspravka čita upisana očitanja letve od trenutka pocetak do
@@ -60,7 +61,7 @@ func (u *Uvoznik) zaRacunIspravka(ctx context.Context, st *models.Station, podri
 // imaIspravka javlja ima li među upisanima ručno ili ispravljeno očitanje.
 // Bez njih ispravka nema, pa se kvarovi ne moraju ni tražiti.
 func imaIspravka(upisana []models.UpisanoOcitanje) bool {
-	return slices.ContainsFunc(upisana, func(o models.UpisanoOcitanje) bool { return o.Rucno || o.SirovoCm != nil })
+	return slices.ContainsFunc(upisana, func(o models.UpisanoOcitanje) bool { return vrijediRucno(o) || o.SirovoCm != nil })
 }
 
 // izKvara dodaje ulazu kvarove uređaja i, dok god učitano počinje usred
@@ -78,7 +79,7 @@ func (u *Uvoznik) izKvara(ctx context.Context, st *models.Station, podrijetlo st
 		_, z.upisana = razvrstajUpisana(z.upisana, podrijetlo)
 		return od, nil
 	}
-	z.kvar = slices.Concat(oznaceni, prepoznati)
+	z.kvar, z.oznaceni = slices.Concat(oznaceni, prepoznati), oznaceni
 	for {
 		raniji := ranijiPocetak(z.kvar, z.upisana, podrijetlo, od, st.Umjeri)
 		if !raniji.Before(od) {
@@ -136,22 +137,28 @@ func kvarUz(o models.UpisanoOcitanje, kvar models.RazdobljaKvara, redci []Redak,
 	return kvar.Pocetak(kad)
 }
 
-// izvanKvara izostavlja ručna očitanja koja zbog kvara ne smiju u račun
-// ispravka (kvarUz). Preuzeta iz kvara ostaju, da se vidi kad je uređaj
-// javljao, ali su označena.
+// izvanKvara označava očitanja iz vremena kvara (kvarUz). Ručno takvo za
+// račun ispravka ne vrijedi (Ponisteno), a preuzeto ostaje, da se vidi kad
+// je uređaj javljao.
 func izvanKvara(kvar models.RazdobljaKvara, upisana []models.UpisanoOcitanje, redci []Redak, podrijetlo string, umjeri func(int) int) []models.UpisanoOcitanje {
 	if len(kvar) == 0 {
 		return upisana
 	}
 	_, preuzeta := razvrstajUpisana(upisana, podrijetlo)
-	out := make([]models.UpisanoOcitanje, 0, len(upisana))
-	for _, o := range upisana {
-		_, o.UKvaru = kvarUz(o, kvar, redci, preuzeta, umjeri)
-		if !o.Rucno || !o.UKvaru {
-			out = append(out, o)
-		}
+	out := slices.Clone(upisana)
+	for i, o := range out {
+		_, uKvaru := kvarUz(o, kvar, redci, preuzeta, umjeri)
+		out[i].UKvaru, out[i].Ponisteno = uKvaru, o.Ponisteno || o.Rucno && uKvaru
 	}
 	return out
+}
+
+// vrijediRucno javlja da je očitanje ručno i da za ispravak vrijedi.
+func vrijediRucno(o models.UpisanoOcitanje) bool { return o.Rucno && !o.Ponisteno }
+
+// istaRucna javlja da u oba popisa istih očitanja vrijede ista ručna.
+func istaRucna(a, b []models.UpisanoOcitanje) bool {
+	return slices.EqualFunc(a, b, func(x, y models.UpisanoOcitanje) bool { return vrijediRucno(x) == vrijediRucno(y) })
 }
 
 // prijeKvara su preuzeta očitanja prije prvog kvara među njima: ispravak

@@ -166,10 +166,10 @@ func TestPrevelikaRazlikaNijeIspravak(t *testing.T) {
 		}
 	}
 	// ispravak veći od granice upisan prije nje ne prenosi se dalje
-	if got := pocetniIspravak(nil, []models.UpisanoOcitanje{preuzeto(0, 1, 160, 1340)}, bezUmjerenja); got != 0 {
+	if got := pocetniIspravak(time.Time{}, []models.UpisanoOcitanje{preuzeto(0, 1, 160, 1340)}, bezUmjerenja); got != 0 {
 		t.Errorf("stari veliki ispravak: %d", got)
 	}
-	if got := pocetniIspravak(nil, []models.UpisanoOcitanje{preuzeto(0, 1, 312, 355)}, bezUmjerenja); got != -43 {
+	if got := pocetniIspravak(time.Time{}, []models.UpisanoOcitanje{preuzeto(0, 1, 312, 355)}, bezUmjerenja); got != -43 {
 		t.Errorf("obični ispravak: %d", got)
 	}
 }
