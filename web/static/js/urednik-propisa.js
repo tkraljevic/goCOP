@@ -129,11 +129,13 @@
   // složi uređivač iz polja
   tekst.value.split('\n').forEach(function (r) { if (r.trim()) polje.appendChild(blok(procitaj(r))); });
   if (!polje.children.length) polje.appendChild(blok({ vrsta: 'stavak' }));
+  urediDjecu();
   numeriraj();
   // Uređivač sam broji točke i zna samo dvije razine. Kad tekst složen u
   // njemu ne bi bio isti kao u polju (nabrajanje na više razina, brojevi
-  // koji ne idu redom), ne uključuje se: ostaje obično polje, koje tekst
-  // šalje kakav jest, a rečenica iznad polja kaže zašto.
+  // koji ne idu redom, ista oznaka sa slovom u dva stavka), ne uključuje
+  // se: ostaje obično polje, koje tekst šalje kakav jest, a rečenica iznad
+  // polja kaže zašto. Provjera ide istim koracima kao slanje.
   if (bezRazmaka(uRetke()) !== bezRazmaka(tekst.value)) {
     polje.textContent = '';
     document.querySelectorAll('.urednik-uputa-nabrajanje').forEach(function (p) { p.hidden = false; });
