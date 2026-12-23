@@ -20,7 +20,6 @@ package prognoza
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -75,31 +74,27 @@ func (e *NeuredniDatumi) uz(izdano time.Time) error {
 
 // NeuredneIz su neuredni datumi iz greške čitača: jedna, omotana ili više
 // spojenih (errors.Join); nil kad ih nema.
-func NeuredneIz(err error) []*NeuredniDatumi {
+func NeuredneIz(err error) []*NeuredniDatumi { return greskeVrste[*NeuredniDatumi](err) }
+
+// NeprocitaneIz su tablice izvora koje se nisu dale pročitati, iz greške
+// čitača; nil kad ih nema.
+func NeprocitaneIz(err error) []*NeprocitanaTablica { return greskeVrste[*NeprocitanaTablica](err) }
+
+// greskeVrste su sve greške zadane vrste iz jedne, omotane ili spojene
+func greskeVrste[T error](err error) []T {
+	if e, ok := err.(T); ok {
+		return []T{e}
+	}
 	switch e := err.(type) {
-	case *NeuredniDatumi:
-		return []*NeuredniDatumi{e}
 	case interface{ Unwrap() []error }:
-		var out []*NeuredniDatumi
+		var out []T
 		for _, x := range e.Unwrap() {
-			out = append(out, NeuredneIz(x)...)
+			out = append(out, greskeVrste[T](x)...)
 		}
 		return out
 	case interface{ Unwrap() error }:
-		return NeuredneIz(e.Unwrap())
+		return greskeVrste[T](e.Unwrap())
 	}
-	return nil
-}
-
-// odvojiNeuredne vrati grešku čitanja tablice, osim neurednih datuma: njih
-// doda u popis s imenom tablice, jer uz njih letve vrijede.
-func odvojiNeuredne(err error, tablica string, neuredne *[]error) error {
-	var nd *NeuredniDatumi
-	if !errors.As(err, &nd) {
-		return err
-	}
-	nd.Tablica = tablica
-	*neuredne = append(*neuredne, nd)
 	return nil
 }
 
@@ -198,14 +193,19 @@ func pomakSataRHMZ(datumi []time.Time) bool {
 // ZapamtiNeuredne upiše ishod uredno spremljenog čitanja izvora: neuredne
 // tablice iz greške čitača (NeuredneIz) zamijene ono što je za taj izvor
 // bilo zapamćeno, a čitanje bez njih ga briše. Čitanje koje nije uspjelo ne
-// zove ovo, jer se iz njega ne zna je li tablica ispravljena.
+// zove ovo, jer se iz njega ne zna je li tablica ispravljena; iz istog razloga
+// ostaje i ono što je zapamćeno za tablicu koja se nije dala pročitati.
 func ZapamtiNeuredne(db *sql.DB, izvor string, citanje error) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`DELETE FROM tude_neuredne WHERE izvor = ?`, izvor); err != nil {
+	uvjet, izbrisi := "", []any{izvor}
+	for _, n := range NeprocitaneIz(citanje) {
+		uvjet, izbrisi = uvjet+" AND tablica != ?", append(izbrisi, n.Tablica)
+	}
+	if _, err := tx.Exec(`DELETE FROM tude_neuredne WHERE izvor = ?`+uvjet, izbrisi...); err != nil {
 		return err
 	}
 	for _, nd := range NeuredneIz(citanje) {

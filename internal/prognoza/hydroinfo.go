@@ -19,8 +19,10 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gocop/internal/models"
@@ -61,59 +63,41 @@ var (
 	reVrijednost = regexp.MustCompile(`±\s*(\d+)|(-?\d+)`)
 )
 
-// Citaj razlaže tablicu prognoze. Svaki dan je u tablici zaseban okvir s
-// dvije vrijednosti, prognozom i rasponom pogreške, pa se ne čitaju ćelije
-// nego redoslijed brojeva iza zaglavlja letve. Kad datumi zaglavlja ne idu
-// dan za danom, letve stižu skraćene na uredni početak, uz grešku
-// *NeuredniDatumi.
+// Citaj razlaže tablicu prognoze, po stupcima (upisiStupce). Kad datumi
+// zaglavlja ne idu dan za danom, letve stižu skraćene na uredni početak, uz
+// grešku *NeuredniDatumi.
 func Citaj(stranica string) ([]Letva, error) {
-	tekst := popraviZnakove(html.UnescapeString(izISO88592(stranica)))
-	tekst = reOznake.ReplaceAllString(tekst, " ")
-	tekst = strings.Join(strings.Fields(tekst), " ")
-
+	tekst := oznakeUGranice(popraviZnakove(html.UnescapeString(izISO88592(stranica))))
 	datumi, neuredno := urednoZaglavlje(danoviZaglavlja(tekst, time.Now()), Podrijetlo, false)
 	zaglavlja := reLetva.FindAllStringSubmatchIndex(tekst, -1)
 
-	var out []Letva
+	redovi := make([][]stupac, len(zaglavlja))
 	for i, z := range zaglavlja {
-		uzmi := func(a, b int) string { return tekst[z[a]:z[b]] }
-		l := Letva{Rijeka: uzmi(2, 3), Naziv: strings.TrimSpace(uzmi(4, 5))}
-		l.Izdano = time.Date(broj(uzmi(10, 11)), time.Month(broj(uzmi(8, 9))), broj(uzmi(6, 7)),
-			broj(uzmi(12, 13)), broj(uzmi(14, 15)), 0, 0, models.Zagreb)
-
 		kraj := len(tekst)
 		if i+1 < len(zaglavlja) {
 			kraj = zaglavlja[i+1][0]
 		}
-		var brojevi []int
-		var rasponi []int // -1 znači da uz taj broj nije stajao raspon
-		for _, m := range reVrijednost.FindAllStringSubmatch(tekst[z[1]:kraj], -1) {
-			if m[1] != "" {
-				if len(rasponi) > 0 {
-					rasponi[len(rasponi)-1] = broj(m[1])
-				}
-				continue
-			}
-			brojevi = append(brojevi, broj(m[2]))
-			rasponi = append(rasponi, -1)
+		redovi[i] = stupciReda(tekst[z[1]:kraj])
+	}
+	jutro := jutarnjiStupac(redovi)
+	var out []Letva
+	for i, z := range zaglavlja {
+		if l := letvaZaglavlja(tekst, z); l.upisiStupce(redovi[i], jutro, datumi) {
+			out = append(out, l)
 		}
-		if len(brojevi) == 0 {
-			continue
-		}
-		l.Danas, l.ImaDanas = brojevi[0], true
-		for j := 1; j < len(brojevi) && j-1 < len(datumi); j++ {
-			d := Dan{Kad: datumi[j-1].UTC(), Cm: brojevi[j]}
-			if rasponi[j] >= 0 {
-				d.PlusMin = rasponi[j]
-			}
-			l.Dani = append(l.Dani, d)
-		}
-		out = append(out, l)
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("u tablici nema nijedne letve — je li se stranica promijenila?")
 	}
 	return out, neuredno.uz(out[0].Izdano)
+}
+
+// letvaZaglavlja je letva iz zaglavlja z (reLetva): rijeka, naziv i vrijeme
+// izdanja, još bez vrijednosti
+func letvaZaglavlja(tekst string, z []int) Letva {
+	uzmi := func(i int) string { return tekst[z[2*i]:z[2*i+1]] }
+	return Letva{Rijeka: uzmi(1), Naziv: bezGranica(uzmi(2)),
+		Izdano: time.Date(broj(uzmi(5)), time.Month(broj(uzmi(4))), broj(uzmi(3)), broj(uzmi(6)), broj(uzmi(7)), 0, 0, models.Zagreb)}
 }
 
 // danoviZaglavlja čita dane iz zaglavlja tablice („22.09. 07h"). Godina u
@@ -137,39 +121,70 @@ func danoviZaglavlja(tekst string, sada time.Time) []time.Time {
 }
 
 // Dohvati čita obje tablice, dunavsku i dravsku; kao Citaj, uz neuredne
-// datume (NeuredneIz, s imenom tablice) vraća i letve.
+// datume (NeuredneIz, s imenom tablice) vraća i letve. Kad se jedna tablica ne
+// da pročitati, vraća letve druge uz grešku *NeprocitanaTablica. Čitaju se
+// usporedno, da stranica koja ne odgovara ne potroši vrijeme drugoj.
 func Dohvati(ctx context.Context, klijent *http.Client) ([]Letva, error) {
 	if klijent == nil {
 		klijent = &http.Client{Timeout: 30 * time.Second}
 	}
-	var sve []Letva
-	var neuredne []error
-	for _, adresa := range []string{AdresaDunav, AdresaDrava} {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, adresa, nil)
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("User-Agent", "goCOP (usporedba prognoza vodostaja)")
-		resp, err := klijent.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		b, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-		resp.Body.Close()
-		if err != nil {
-			return nil, err
-		}
-		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("%s: %s", adresa, resp.Status)
-		}
-		letve, err := Citaj(string(b))
-		if err := odvojiNeuredne(err, tabliceHydroinfa[adresa], &neuredne); err != nil {
-			return nil, fmt.Errorf("%s: %w", adresa, err)
-		}
-		sve = append(sve, letve...)
+	adrese := []string{AdresaDunav, AdresaDrava}
+	letve, greske := make([][]Letva, len(adrese)), make([]error, len(adrese))
+	var wg sync.WaitGroup
+	for i, adresa := range adrese {
+		wg.Go(func() { letve[i], greske[i] = dohvatiTablicu(ctx, klijent, adresa) })
 	}
-	return sve, errors.Join(neuredne...)
+	wg.Wait()
+	return slices.Concat(letve...), errors.Join(greske...)
 }
+
+// dohvatiTablicu čita jednu tablicu; greška joj nosi ime: neuredni datumi uz
+// letve, a svaka druga greška kao *NeprocitanaTablica
+func dohvatiTablicu(ctx context.Context, klijent *http.Client, adresa string) ([]Letva, error) {
+	stranica, err := dohvatiStranicu(ctx, klijent, adresa)
+	if err != nil {
+		return nil, &NeprocitanaTablica{Tablica: tabliceHydroinfa[adresa], Err: err}
+	}
+	letve, err := Citaj(stranica)
+	var nd *NeuredniDatumi
+	if errors.As(err, &nd) {
+		nd.Tablica = tabliceHydroinfa[adresa]
+		return letve, nd
+	}
+	if err != nil {
+		return nil, &NeprocitanaTablica{Tablica: tabliceHydroinfa[adresa], Err: fmt.Errorf("%s: %w", adresa, err)}
+	}
+	return letve, nil
+}
+
+func dohvatiStranicu(ctx context.Context, klijent *http.Client, adresa string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, adresa, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "goCOP (usporedba prognoza vodostaja)")
+	resp, err := klijent.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("%s: %s", adresa, resp.Status)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	return string(b), err
+}
+
+// NeprocitanaTablica je tablica koja se nije dala pročitati, uz drugu tablicu
+// istog izvora koja možda jest.
+type NeprocitanaTablica struct {
+	Tablica string
+	Err     error
+}
+
+func (e *NeprocitanaTablica) Error() string { return e.Tablica + " nije pročitana: " + e.Err.Error() }
+
+func (e *NeprocitanaTablica) Unwrap() error { return e.Err }
 
 // tabliceHydroinfa su imena tablica za upozorenje o neurednim datumima.
 var tabliceHydroinfa = map[string]string{AdresaDunav: "dunavska tablica", AdresaDrava: "dravska tablica"}
