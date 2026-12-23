@@ -76,15 +76,16 @@ ima uz njega `now_measured_at` (kad je izmjereno) i `computed_now_cm`: broj
 koji je lanac za sat izdanja izračunao iz uzvodnih letvi. To nije mjerenje;
 kad ga spominješ, reci da je izračunato.
 
-Kad je mjerni uređaj otišao u kvar prije manje od 24 h, `now_level_cm` je
-zadnje dobro mjerenje prije kvara, a `now_measured_at` kaže kad je bilo.
-Ako prognoza ipak polazi od očitanja uređaja iz kvara, uz
-`computed_now_cm` stoji `computed_now_note`: taj broj tada nije izračunat
-ni izmjeren, nego je očitanje uređaja. Ne zovi ga izračunatim.
+Kad prognoza kvar mjernog uređaja ne uzima (npr. ručna oznaka kvara),
+`now_level_cm` je zadnje dobro mjerenje prije kvara, a `now_measured_at`
+kaže kad je bilo. Ako je izdanje starije od oznake, pa prognoza ipak
+polazi od očitanja uređaja iz kvara, uz `computed_now_cm` stoji
+`computed_now_note`: taj broj tada nije izračunat ni izmjeren, nego je
+očitanje uređaja. Ne zovi ga izračunatim.
 
-Letva koja u zadnja 24 h nema mjerenja, kojoj je mjerni uređaj u kvaru,
-kojoj vrijednosti čekaju ručno očitanje ili kojoj se mjerenja sad ne daju
-provjeriti, nema `now_level_cm`, nego samo `computed_now_cm`, a `now_not_measured`
+Letva koja u zadnja 24 h nema mjerenja, čiji kvar mjernog uređaja
+prognoza uzima, kojoj vrijednosti čekaju ručno očitanje ili kojoj se
+mjerenja sad ne daju provjeriti, nema `now_level_cm`, nego samo `computed_now_cm`, a `now_not_measured`
 kaže zašto. Tada ne govori o sadašnjem vodostaju kao o izmjerenom, nego
 reci da mjerenja nema, od kojeg broja prognoza polazi i zašto. Taj broj
 ne zovi izračunatim ni vodostajem vode: kad je uređaj u kvaru, to može

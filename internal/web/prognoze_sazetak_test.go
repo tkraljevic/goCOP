@@ -118,9 +118,11 @@ func TestListSazetkaNapomenaBezMjerenja(t *testing.T) {
 	sazetakSkupine = []struct {
 		Voda  string
 		Letve []string
-	}{{"Dunav", []string{"x-gornja", "x-donja"}}}
+	}{{"Dunav", []string{"x-gornja", "x-srednja", "x-donja"}}}
 	v := func(x float64) *float64 { return &x }
 	data := PrognozePageData{Izdano: "24.9.2026. u 07:00", Tablice: []TablicaPrognoza{{Naslov: "Pritoke", Letve: []LetvaPrognoze{
+		{Kod: "x-srednja", Naziv: "Izmišljena Srednja", Voda: "Vuka", SadaCmV: v(100), SadaPolaziOdKvara: BezMjerenjaKvar,
+			DnevniOpis: "dnevni model: kiša", Dani: []CelijaDana{{CmV: v(140), Naslov: "pet 25.9."}}},
 		{Kod: "x-gornja", Naziv: "Izmišljena Gornja", Voda: "Vuka", SadaCmV: v(1400), SadaRazlogDugi: BezMjerenjaKvar,
 			DnevniOpis: "dnevni model: kiša", Dani: []CelijaDana{{CmV: v(104), Naslov: "pet 25.9."}}},
 		{Kod: "x-donja", Naziv: "Izmišljena Donja", Voda: "Vuka", SadaCmV: v(100),
@@ -131,5 +133,11 @@ func TestListSazetkaNapomenaBezMjerenja(t *testing.T) {
 	txt := tekstKnjige(t, k)
 	if strings.Count(txt, "nije izmjereno: mjerni uređaj je u kvaru") != 1 {
 		t.Errorf("napomena letve bez mjerenja nije u Sažetku")
+	}
+	if strings.Count(txt, "prognoza polazi od očitanja mjernog uređaja, a ne od mjerenja: mjerni uređaj je u kvaru") != 1 {
+		t.Errorf("napomena letve kojoj prognoza polazi od kvara nije u Sažetku")
+	}
+	if strings.Contains(txt, "raste 40") || !strings.Contains(txt, "raste 4 cm") {
+		t.Errorf("kretanje letve kojoj prognoza polazi od kvara računa se od mjerenja")
 	}
 }

@@ -22,13 +22,15 @@ const SadaUnatrag = 24 * time.Hour
 // mjerenje, pa ostaje u Izracunato, a u Sada ide mjerenje s vremenom
 // (SadaKad).
 //
-// Očitanja koja prognoza izbacuje (sito) ne ulaze, ni automatska iz sati u
-// kojima je sito prepoznalo kvar mjernog uređaja (i kvar koji lanac uzima).
-// Kad u zadnja 24 h ne ostane nijedno mjerenje, „sada” ostaje broj lanca, a
+// Očitanja koja prognoza izbacuje (sito) ne ulaze, a u istom satu ručno ima
+// prednost pred automatskim. Kad u zadnja 24 h nema nijednog mjerenja koje
+// prognoza uzima, ili je zadnje iz sata u kojem je sito prepoznalo kvar
+// mjernog uređaja (i kvar koji lanac uzima), „sada” ostaje broj lanca, a
 // BezMjerenja kaže zašto (razlogBezMjerenja). Isto je kad se očitanja ili
-// sito ne daju pročitati. Kad lanac u satu izdanja polazi od očitanja
-// uređaja koje je sito izbacilo ili je u kvaru, PolaziOdKvara kaže zašto.
-// Letva bez očitanja u registru i akumulacija ostaju kakve jesu.
+// sito ne daju pročitati. Kad je u „sada” mjerenje, a lanac polazi od
+// očitanja uređaja koje je sito poslije izbacilo (izdanje starije od
+// oznake kvara), PolaziOdKvara kaže zašto. Letva bez očitanja u registru i
+// akumulacija ostaju kakve jesu.
 func (h *PrognozeHandler) sadaMjerenjem(ctx context.Context, postaje map[string]models.Station,
 	letve []PregledLetve, izdano time.Time) {
 	if h.readings == nil {
@@ -53,37 +55,56 @@ func (h *PrognozeHandler) sadaLetve(ctx context.Context, st models.Station, l *P
 		l.BezMjerenja = BezMjerenjaNeProvjereno
 		return
 	}
-	uzima := slices.Clone(sva)
+	uzima := bezAutomatskihUzRucno(slices.Clone(sva))
 	if p != nil {
-		uzima = bezAutomatskih(uzima, func(t time.Time) bool { return p.Izbaceno(t) || p.UKvaru(t) })
+		uzima = bezAutomatskih(uzima, p.Izbaceno)
 	}
-	z := zadnjeSVodostajem(uzima)
-	if z == nil {
+	switch z := zadnjeSVodostajem(uzima); {
+	case z == nil:
 		l.BezMjerenja = h.razlogBezMjerenja(ctx, st, sva, do)
-		return
-	}
-	l.uzmiMjerenje(*z, racun, izdano)
-	if r, racuna := l.Izracunato["vodostaj"]; racuna && p != nil {
-		if x := izbacenoUSatuIzdanja(sva, *p, izdano, r); x != nil {
-			l.PolaziOdKvara = h.razlogBezMjerenja(ctx, st, []models.Reading{*x}, do)
+	case p != nil && z.Source != models.ReadingSourceManual && p.UKvaru(z.MeasuredAt):
+		l.BezMjerenja = BezMjerenjaKvar
+	default:
+		l.uzmiMjerenje(*z, racun, izdano)
+		if r, racuna := l.Izracunato["vodostaj"]; racuna && p != nil {
+			if x := lanacIzKvara(sva, *p, r); x != nil {
+				l.PolaziOdKvara = h.razlogBezMjerenja(ctx, st, []models.Reading{*x}, do)
+			}
 		}
 	}
 }
 
-// izbacenoUSatuIzdanja je automatsko očitanje s vodostajem iz sata izdanja
-// koje sito izbacuje ili je u kvaru, a broj lanca racun je baš ono (manje
-// od centimetra razlike): lanac tada polazi od očitanja iz kvara, i kad je
-// izdanje starije od oznake kvara. Nil kad ga nema; skok koji ni lanac nije
-// uzeo ne vrijedi, jer je broj lanca tada izračunat.
-func izbacenoUSatuIzdanja(sva []models.Reading, p prognoza.Prosijano, izdano time.Time, racun float64) *models.Reading {
-	for i := range sva {
-		x := &sva[i]
-		if x.LevelCm != nil && x.Source != models.ReadingSourceManual && math.Abs(float64(*x.LevelCm)-racun) < 1 &&
-			math.Round(x.MeasuredAt.Sub(izdano).Hours()) == 0 && (p.Izbaceno(x.MeasuredAt) || p.UKvaru(x.MeasuredAt)) {
-			return x
+// bezAutomatskihUzRucno miče automatska očitanja iz sati u kojima je i
+// ručno: u istom satu ručno ima prednost, a sito sat s ručnim ne gleda kao
+// automatski, pa bi automatsko iz kvara prošlo kao mjerenje.
+func bezAutomatskihUzRucno(rs []models.Reading) []models.Reading {
+	rucni := map[int64]bool{}
+	for _, rd := range rs {
+		if rd.Source == models.ReadingSourceManual && rd.LevelCm != nil {
+			rucni[satOcitanjaWeb(rd.MeasuredAt)] = true
 		}
 	}
-	return nil
+	return slices.DeleteFunc(rs, func(rd models.Reading) bool {
+		return rd.Source != models.ReadingSourceManual && rucni[satOcitanjaWeb(rd.MeasuredAt)]
+	})
+}
+
+// satOcitanjaWeb je puni sat najbliži trenutku t, kao sat očitanja u lancu.
+func satOcitanjaWeb(t time.Time) int64 { return int64(math.Round(float64(t.Unix()) / 3600)) }
+
+// lanacIzKvara je zadnje očitanje s vodostajem do izdanja, kad ga
+// sito izbacuje ili je u kvaru, a broj lanca racun je baš ono (manje od
+// centimetra razlike): lanac tada polazi od očitanja iz kvara, i kad je
+// izdanje starije od oznake kvara ili uređaj kasni nekoliko sati. Nil kad
+// ga nema; skok koji ni lanac nije uzeo ne vrijedi, jer je broj lanca tada
+// izračunat. Ručno očitanje koje je zadnje stoji i u „sada”, pa se od broja
+// lanca razlikuje (inače Izracunato ne bi bilo) i ne prođe.
+func lanacIzKvara(sva []models.Reading, p prognoza.Prosijano, racun float64) *models.Reading {
+	x := zadnjeSVodostajem(sva)
+	if x == nil || math.Abs(float64(*x.LevelCm)-racun) >= 1 || !(p.Izbaceno(x.MeasuredAt) || p.UKvaru(x.MeasuredAt)) {
+		return nil
+	}
+	return x
 }
 
 // Razlozi zbog kojih u „sada” letve stoji broj lanca, a ne mjerenje
@@ -186,6 +207,18 @@ func (l *PregledLetve) uzmiMjerenje(z models.Reading, racun float64, izdano time
 	}
 }
 
+// polazisteLanca je broj od kojeg je lanac krenuo u satu izdanja: Izracunato
+// kad se od „sada” razlikuje, inače Sada. Promjena prognoze letve broji se
+// od njega: kad je „sada” zadnje dobro mjerenje, a lanac je krenuo od
+// kvara, razlika prema „sada” bila bi cijeli iznos kvara.
+func (l PregledLetve) polazisteLanca(velicina string) (float64, bool) {
+	if v, ima := l.Izracunato[velicina]; ima {
+		return v, true
+	}
+	v, ima := l.Sada[velicina]
+	return v, ima
+}
+
 // zadnjeSVodostajem je najkasnije očitanje s vodostajem; nil kad ga nema.
 func zadnjeSVodostajem(rs []models.Reading) *models.Reading {
 	var z *models.Reading
@@ -247,6 +280,7 @@ func opisiSada(opisane []LetvaPrognoze, letve []PregledLetve, izdano time.Time) 
 		opisane[i].SadaOblacic = bezMjerenjaOblacic(letve[i].BezMjerenja)
 		opisane[i].SadaBezMjerenja, opisane[i].SadaRazlog = bezMjerenjaNatpis(letve[i])
 		opisane[i].SadaRazlogDugi = letve[i].BezMjerenja
+		opisane[i].SadaPolaziOdKvara = letve[i].PolaziOdKvara
 	}
 }
 

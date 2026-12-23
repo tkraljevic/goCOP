@@ -5130,6 +5130,9 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .prog-sad-cm { font-size: 1.75rem; font-weight: 400; line-height: 34px; }
 .prog-sad-cm .prog-jed { font-size: inherit; }
 .prog-sad > .prog-druga { font-size: 1rem; color: var(--text-muted); }
+/* „prognoza polazi od …, mjerni uređaj je u kvaru” je dulji natpis: lomi se
+   u retke, da broj iznad ostane na zaslonu */
+.prog-sad > .prog-polazi { max-width: 14rem; font-size: 0.8125rem; line-height: 1.3; white-space: normal; }
 /* Oznaka prelaska je ispunjena bojom faze, s obrubom u crti faze, kao dan u
    toj fazi; tekst je obične boje (u izvanrednom stanju svijetao na crvenom). */
 .prog-prelazak {
@@ -5187,6 +5190,7 @@ table.akt-poveznice { margin-top: 0.75rem; }
   .prog-sad { grid-column: 2; grid-row: 1 / 3; }
   .prog-sad-cm { font-size: 1.375rem; line-height: 27px; }
   .prog-sad > .prog-bez-mjerenja { font-size: 0.75rem; line-height: 1.3; }
+  .prog-sad > .prog-polazi { max-width: 9.5rem; font-size: 0.75rem; }
   .prog-termini {
     grid-auto-columns: calc((100% - 3 * 6px) / 4); gap: 6px; margin-top: 10px; overflow-x: auto;
     scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none;

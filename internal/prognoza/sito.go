@@ -109,8 +109,8 @@ func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Pros
 // ProsijOcitanja je Prosij nad zadanim očitanjima letve, a ne nad živom
 // tablicom: izvoz izdanja treba i očitanja koja su već u arhivi
 // (ReadingRepository.List). Sat očitanja, skokovi i kvarovi idu istim
-// pravilima. Za razliku od Prosij, greška prepoznavanja kvarova se vraća:
-// izvoz tada ne smije uzeti sat u kvaru kao mjerenje.
+// pravilima, a greška prepoznavanja kvarova se vraća, kao u Prosij: izvoz
+// tada ne smije uzeti sat u kvaru kao mjerenje.
 func (s *Sito) ProsijOcitanja(ctx context.Context, letva string, rs []models.Reading) (Prosijano, error) {
 	sati := satiOcitanja(rs)
 	p, automatski := gledaniSati(sati)

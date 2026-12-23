@@ -238,12 +238,12 @@ func alatGetForecast(iz IzvoriPrognoze) Alat {
 			"zadnje mjerenje su u notes. Za više letava " +
 			"get_forecasts_summary, za tuđe prognoze compare_forecasts. now_level_cm je mjerenje; kad letva u satu " +
 			"izdanja još nije izmjerena, now_measured_at kaže kad je izmjereno, a computed_now_cm je broj koji je " +
-			"prognoza za sat izdanja izračunala iz letvi uzvodno, nije mjerenje. Kvar koji je počeo prije manje od " +
-			"24 h daje zadnje dobro mjerenje prije kvara, uz now_measured_at; computed_now_note tada kaže da je " +
-			"computed_now_cm očitanje uređaja od kojeg prognoza polazi, a ne izračun. Kad u zadnja 24 h nema " +
-			"mjerenja, mjerni uređaj je u kvaru, vrijednosti čekaju ručno očitanje ili se mjerenja ne daju " +
-			"provjeriti, now_level_cm nema, nego samo computed_now_cm, a now_not_measured kaže zašto; " +
-			"protoka tada nema ni izmjerenog ni izračunatog.",
+			"prognoza za sat izdanja izračunala iz letvi uzvodno, nije mjerenje. Kvar koji prognoza ne uzima (npr. ručna " +
+			"oznaka) daje zadnje dobro mjerenje prije kvara, uz now_measured_at. Kad je izdanje starije od oznake " +
+			"kvara, computed_now_note kaže da je computed_now_cm očitanje uređaja od kojeg prognoza polazi, a ne " +
+			"izračun. Kad u zadnja 24 h nema mjerenja, prognoza uzima kvar mjernog uređaja, vrijednosti čekaju " +
+			"ručno očitanje ili se mjerenja ne daju provjeriti, now_level_cm nema, nego samo computed_now_cm, a " +
+			"now_not_measured kaže zašto; protoka tada nema ni izmjerenog ni izračunatog.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + ulazLetvePrognoze + `,` + ulazIzdanja +
 			`},"required":["station"],"additionalProperties":false}`),

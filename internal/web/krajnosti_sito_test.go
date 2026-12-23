@@ -86,3 +86,20 @@ func TestSitoKrajnostiBezSita(t *testing.T) {
 		t.Error("bez sita izbačeno")
 	}
 }
+
+// Kad se sito ne da pročitati, ne zna se je li kandidat kvar, pa se ne
+// prikazuje: očitanje iz kvara (1400 cm) ne smije stajati kao najviši
+// vodostaj letve.
+func TestSitoKrajnostiKadSeSitoNeDaProcitati(t *testing.T) {
+	r := novaRijekaSKvarom(t)
+	kraj := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	r.satno("srednja", kraj.Add(-47*time.Hour), kraj, uKvaru(kraj.Add(-14*time.Hour), kraj.Add(-3*time.Hour)))
+	rs := r.h.readings
+	rs.SetSitoKrajnosti(sitoKrajnosti(func() SitoOcitanja { return pokvarenoSito{} }))
+	k, _, _, _ := rs.KrajnostiBezKvara(context.Background(), r.postaje["srednja"].ID.String())
+	for _, k := range k {
+		if k.LevelCm == 1400 {
+			t.Errorf("uz pokvareno sito krajnost je očitanje iz kvara: %+v", k)
+		}
+	}
+}

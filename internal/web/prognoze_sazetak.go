@@ -61,15 +61,22 @@ type postajaSazetka struct {
 	// prognoza polazi (LetvaPrognoze.SadaRazlogDugi): od njega se ne računa
 	// kretanje, a Napomena kaže zašto.
 	BezMjerenja string
+	// PolaziOdKvara je razlog kad je u Sada mjerenje, a prognoza je krenula
+	// od očitanja uređaja u kvaru: ni od Sada se tada ne računa kretanje.
+	PolaziOdKvara string
 }
 
 // napomenaBezMjerenja je „nije izmjereno: razlog” za stupac Napomena kad u
-// Sada nije mjerenje (bezMjerenjaRecenica); inače ništa.
+// Sada nije mjerenje (bezMjerenjaRecenica), a kad prognoza polazi od
+// očitanja uređaja u kvaru, to s razlogom; inače ništa.
 func (p postajaSazetka) napomenaBezMjerenja() []string {
-	if p.BezMjerenja == "" {
-		return nil
+	switch {
+	case p.BezMjerenja != "":
+		return []string{bezMjerenjaRecenica(p.BezMjerenja)}
+	case p.PolaziOdKvara != "":
+		return []string{"prognoza polazi od očitanja mjernog uređaja, a ne od mjerenja: " + p.PolaziOdKvara}
 	}
-	return []string{bezMjerenjaRecenica(p.BezMjerenja)}
+	return nil
 }
 
 // kraj vraća zadnji dan s vrijednošću i njegov indeks
@@ -99,10 +106,11 @@ func (p postajaSazetka) kretanje() string {
 }
 
 // promjena je koliko se voda do zadnjeg dana prognoze promijeni od
-// sadašnjeg mjerenja; ne kad prognoze ili mjerenja nema (BezMjerenja).
+// sadašnjeg mjerenja; ne kad prognoze ili mjerenja nema (BezMjerenja) ni
+// kad prognoza polazi od kvara (PolaziOdKvara).
 func (p postajaSazetka) promjena() (float64, bool) {
 	k, _, ok := p.kraj()
-	if !ok || p.Sada == nil || p.BezMjerenja != "" {
+	if !ok || p.Sada == nil || p.BezMjerenja != "" || p.PolaziOdKvara != "" {
 		return 0, false
 	}
 	return k - *p.Sada, true
@@ -195,7 +203,7 @@ func protokSaSusjednih(out map[string][]postajaSazetka, po map[string]LetvaProgn
 func postajaIzLetve(x LetvaPrognoze) postajaSazetka {
 	ime, _ := imeIDrzava(x.Naziv)
 	p := postajaSazetka{Kod: x.Kod, Ime: ime, Sada: x.SadaCmV, SadaQ: x.SadaQV, Min: x.KrajMin, Max: x.KrajMax,
-		Upozorenje: x.Upozorenje, BezMjerenja: x.SadaRazlogDugi}
+		Upozorenje: x.Upozorenje, BezMjerenja: x.SadaRazlogDugi, PolaziOdKvara: x.SadaPolaziOdKvara}
 	for _, d := range x.Dani {
 		p.Dani = append(p.Dani, d.CmV)
 		p.DaniQ = append(p.DaniQ, d.QV)

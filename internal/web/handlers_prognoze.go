@@ -170,7 +170,7 @@ type LetvaPrognoze struct {
 	// se njezin stupanj ne čita kao obrana u tom sektoru (Odluke 5. 11. 2026.)
 	TudjiSektor string
 	Pragovi     []PragKartice
-	Prelazak    *Prelazak // od kojeg termina prognoza doseže višu fazu obrane nego sada
+	Prelazak    *Prelazak // prvi termin u kojem prognoza prelazi prag
 	// Najniži i najviši zabilježeni vodostaj kao brojevi, za sažetak izvoza
 	KrajMin, KrajMax *Krajnost
 	// ZadnjeMjerenje stoji umjesto „sada” letvi iz zapisa modela koja u satu
@@ -186,6 +186,9 @@ type LetvaPrognoze struct {
 	SadaBezMjerenja string
 	SadaRazlog      string
 	SadaRazlogDugi  string
+	// SadaPolaziOdKvara je razlog kad je u „sada” mjerenje, a lanac je
+	// krenuo od očitanja uređaja u kvaru (PregledLetve.PolaziOdKvara)
+	SadaPolaziOdKvara string
 	// SadaOblacic i SadaIzracunatoOblacic su oblačići uz te natpise
 	// (bezMjerenjaOblacic, izracunatoOblacic).
 	SadaOblacic, SadaIzracunatoOblacic string

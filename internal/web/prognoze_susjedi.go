@@ -133,7 +133,7 @@ func (s susjed) promjena(k int, t int64) (cm float64, dnevni, ok bool) {
 		nula, ima := danNula(s.dnevne)
 		return *c.CmV - nula, true, ima
 	}
-	sada, ima := s.pregled.Sada["vodostaj"]
+	sada, ima := s.pregled.polazisteLanca("vodostaj")
 	return *c.CmV - sada, false, ima
 }
 
