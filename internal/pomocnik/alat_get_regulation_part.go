@@ -350,6 +350,9 @@ func tockeTeksta(tocke []models.TockaPropisa, uvlaka int, dodaj func(int, string
 		}
 		dodaj(uvlaka, oznaka, t.Tekst)
 		tockeTeksta(t.Tocke, uvlaka+1, dodaj)
-		dodaj(uvlaka, "", t.Nastavak)
+		// svaka rečenica iza podtočaka u svom retku, s uvlakom točke
+		for _, r := range strings.Split(t.Nastavak, "\n") {
+			dodaj(uvlaka, "", r)
+		}
 	}
 }
