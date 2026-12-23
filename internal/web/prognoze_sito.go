@@ -155,9 +155,9 @@ func (h *PrognozeHandler) mjerenjaBezKvara(ctx context.Context, st models.Statio
 // prosijanaMjerenja su očitanja letve od od do do bez ručnih koja ne ulaze
 // kakva jesu i bez automatskih kojima sito kaže da ne valjaju (ne). Stranica
 // iz mjerenja uzima samo vodostaj, pa joj ručni protok bez vodostaja ne
-// treba. U satu s ručnim očitanjem ostaju sva očitanja: jutro profila ima
-// svoje pravilo za ručno, a „sada” i „Zadnje mjerenje” biraju jedno
-// (jednoUSatu).
+// treba. Iz sata koji je sito uzelo kao ručni miču se i automatska
+// (prosijano). Inače u satu s ručnim očitanjem ostaju sva očitanja: jutro
+// profila ima svoje pravilo za ručno, a „sada” bira jedno (jednoUSatu).
 func (h *PrognozeHandler) prosijanaMjerenja(ctx context.Context, st models.Station, od, do time.Time,
 	ne func(prognoza.Prosijano, time.Time) bool) ([]models.Reading, error) {
 	rs, p, err := h.ocitanjaISito(ctx, st, od, do)
@@ -166,7 +166,7 @@ func (h *PrognozeHandler) prosijanaMjerenja(ctx context.Context, st models.Stati
 
 // jednoUSatu su mjerenja letve kao prosijanaMjerenja, ali u satu s ručnim
 // očitanjem ostaje samo očitanje s prednošću, kao u lancu
-// (prednostUSatuSRucnim). Za „sada” i „Zadnje mjerenje”.
+// (prednostUSatuSRucnim). Za „sada”.
 func (h *PrognozeHandler) jednoUSatu(ctx context.Context, st models.Station, od, do time.Time,
 	ne func(prognoza.Prosijano, time.Time) bool) ([]models.Reading, error) {
 	rs, p, err := h.ocitanjaISito(ctx, st, od, do)
@@ -174,12 +174,14 @@ func (h *PrognozeHandler) jednoUSatu(ctx context.Context, st models.Station, od,
 }
 
 // prosijano su očitanja rs bez automatskih kojima sito p kaže da ne valjaju
-// (ne); bez sita sva.
+// (ne) i bez automatskih iz sata koji je sito uzelo kao ručni: o njima sito
+// ne kaže ništa, pa bi i uređaj iz kvara prošao kao mjerenje. Taj sat
+// pripada ručnom, kao u „sada”. Bez sita sva.
 func prosijano(rs []models.Reading, p *prognoza.Prosijano, ne func(prognoza.Prosijano, time.Time) bool) []models.Reading {
 	if p == nil {
 		return rs
 	}
-	return bezAutomatskih(rs, func(t time.Time) bool { return ne(*p, t) })
+	return bezAutomatskih(rs, func(t time.Time) bool { return p.Rucni(t) || ne(*p, t) })
 }
 
 // izbacenoIliUKvaru javlja je li sito sat trenutka t izbacilo ili ga vidi u
@@ -282,14 +284,15 @@ func kandidatPrednosti(rd models.Reading, p *prognoza.Prosijano, rucni []int) bo
 	return p == nil || !p.Rucni(rd.MeasuredAt) && !p.Izbaceno(rd.MeasuredAt) && !p.UKvaru(rd.MeasuredAt)
 }
 
-// predalekoOdRucnog javlja razlikuje li se automatsko očitanje rd od nekog
-// ručnog iz svog sata (rucni) više od models.NajveciIspravak. Uređaj je
+// predalekoOdRucnog javlja razlikuje li se automatsko očitanje rd od svih
+// ručnih iz svog sata (rucni) više od models.NajveciIspravak. Uređaj je
 // tada vjerojatno u kvaru koji program još nije prepoznao: kvar se
 // prepoznaje tek kad traje 12 sati, a čekanje ručnog vidi tek očitanje
-// uređaja poslije ručnog.
+// uređaja poslije ručnog. Kad se slaže barem s jednim ručnim, krivo je
+// vjerojatnije ono drugo ručno. Bez ručnih nije predaleko.
 func predalekoOdRucnog(rd models.Reading, rucni []int) bool {
-	return rd.Source != models.ReadingSourceManual && rd.LevelCm != nil &&
-		slices.ContainsFunc(rucni, func(cm int) bool { return max(*rd.LevelCm-cm, cm-*rd.LevelCm) > models.NajveciIspravak })
+	return rd.Source != models.ReadingSourceManual && rd.LevelCm != nil && len(rucni) > 0 &&
+		!slices.ContainsFunc(rucni, func(cm int) bool { return max(*rd.LevelCm-cm, cm-*rd.LevelCm) <= models.NajveciIspravak })
 }
 
 // imaPrednost javlja ima li u satu sat očitanje a prednost pred b: bliže je

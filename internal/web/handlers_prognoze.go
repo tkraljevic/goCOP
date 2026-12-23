@@ -609,6 +609,10 @@ func (h *PrognozeHandler) zadnjaMjerenjaOdvojenih(ctx context.Context, opisane [
 	}
 }
 
+// ZadnjeNeProvjereno stoji umjesto zadnjeg mjerenja kad se očitanja ili
+// sito ne daju pročitati: kartica tada ne ostane prazna.
+const ZadnjeNeProvjereno = "Zadnje mjerenje sad se ne da provjeriti."
+
 // opisUzKvar dopuni opis zadnjeg mjerenja kad poslije njega ima vrijednosti
 // mjernog uređaja koje nisu uzete; uz napomenu izdanja o izbačenom očitanju
 // upućuje na napomene. Bez zadnjeg mjerenja kaže da je uređaj u kvaru.
@@ -643,11 +647,11 @@ func (h *PrognozeHandler) zadnjeMjerenje(ctx context.Context, st models.Station,
 // poslije njega, ili bez njega, očitanje uređaja koje sito izbacuje ili
 // vidi u kvaru. Kao za „sada”, takvo očitanje nije mjerenje, a u satu s
 // ručnim očitanjem bira se jedno, kao u lancu. Kad se sito ne da pročitati,
-// opisa nema.
+// opis to kaže (ZadnjeNeProvjereno).
 func (h *PrognozeHandler) zadnjeMjerenjeIKvar(ctx context.Context, st models.Station, izdano time.Time) (string, bool) {
 	sva, p, err := h.ocitanjaISito(ctx, st, izdano.Add(-prognoza.Unatrag), izdano)
 	if err != nil {
-		return "", false
+		return ZadnjeNeProvjereno, false
 	}
 	zadnje := zadnjeSVodostajem(prosijano(prednostUSatuSRucnim(sva, p), p, izbacenoIliUKvaru))
 	kasnije := p != nil && slices.ContainsFunc(sva, func(rd models.Reading) bool {

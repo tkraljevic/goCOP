@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -184,7 +185,7 @@ func TestIzvozBezIzbacenogSata(t *testing.T) {
 		t.Errorf("zadnje mjerenje gleda sito izvoza: %q", z)
 	}
 	r.h.SetSito(func() SitoOcitanja { return obaSitaSGreskom{} })
-	if z := r.h.zadnjeMjerenje(ctx, st, izdano); z != "" {
+	if z := r.h.zadnjeMjerenje(ctx, st, izdano); z != "Zadnje mjerenje sad se ne da provjeriti." {
 		t.Errorf("zadnje mjerenje uz pokvareno sito: %q", z)
 	}
 }
@@ -480,5 +481,47 @@ func TestPrednostUSatuBezVodostaja(t *testing.T) {
 	}
 	if out := prednostUSatuSRucnim(rs, nil); len(out) != 1 || out[0].Source != models.ReadingSourceManual {
 		t.Errorf("u satu ostaje %+v, želim ručno", out)
+	}
+}
+
+// Uređaj je pod oznakom kvara, a vodočuvar je letvu očitao jednom, šest
+// sati prije izdanja. To ručno nema susjedne vrijednosti, pa na grafu u
+// Excelu nema crte: dobiva oznaku točke. Brojevi su izmišljeni.
+func TestGrafIzvozaOznacavaUsamljenoRucno(t *testing.T) {
+	izmisljeniSusjedi(t)
+	dan := time.Date(2026, 10, 12, 0, 0, 0, 0, models.Zagreb)
+	izdano := dan.Add(12 * time.Hour)
+	r := novaRijekaSKvarom(t)
+	if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, razlog, oznacio, created_at, updated_at)
+		VALUES ('o1', 'srednja', ?, 'plovak zapeo', 'Ana Anić', ?, ?)`, izdano.Add(-10*time.Hour), dan, dan); err != nil {
+		t.Fatal(err)
+	}
+	r.satno("srednja", dan.Add(-70*time.Hour), izdano, func(kad time.Time) int {
+		if !kad.Before(izdano.Add(-10 * time.Hour)) {
+			return 900
+		}
+		return 120
+	})
+	r.rucnoNaSrednju(izdano.Add(-6*time.Hour), 125)
+	r.satno("gornja", dan.Add(-70*time.Hour), izdano, mirno(60))
+	izdanoH := izdano.Unix() / 3600
+	data := PrognozePageData{IzdanoSat: izdanoH,
+		Tablice:  []TablicaPrognoza{{Letve: []LetvaPrognoze{{Kod: "srednja", Naziv: "Letva srednja", Racuna: "vodostaj"}}}},
+		postajeM: r.postaje,
+		prikaz:   map[string]nizPrikaza{"srednja": prikazLetve(0, PregledLetve{Letva: "srednja"}, nil, nil, izdanoH)},
+	}
+	g := r.h.nizoviGrafova(context.Background(), data)
+	if len(g) != 1 {
+		t.Fatalf("grafova %d", len(g))
+	}
+	i := GrafUnatragSati - 6
+	if v := g[0].izmjereno; v[i] != 125 || !math.IsNaN(v[i-1]) || !math.IsNaN(v[i+1]) {
+		t.Fatalf("izmjereno oko ručnog %v %v %v, želim rupu, 125, rupu", v[i-1], v[i], v[i+1])
+	}
+	x := make([]float64, len(g[0].izmjereno))
+	for _, n := range grafLetve(g[0], x, 2, 20).Nizovi {
+		if n.Naziv == "izmjereno" && !slices.Contains(n.Tocke, i) {
+			t.Errorf("ručno u %d nema oznake točke: %v", i, n.Tocke)
+		}
 	}
 }

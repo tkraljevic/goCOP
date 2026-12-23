@@ -140,6 +140,21 @@ func premosti(v []float64, najvise int, ne, rucni map[int]bool) {
 	}
 }
 
+// usamljene su redni brojevi vrijednosti iz v bez susjedne vrijednosti s
+// obje strane: na grafu nemaju crte, pa dobiju oznaku točke. Tako se vidi i
+// jedno ručno očitanje uz uređaj u kvaru.
+func usamljene(v []float64) []int {
+	var out []int
+	for i, x := range v {
+		lijevo := i == 0 || math.IsNaN(v[i-1])
+		desno := i == len(v)-1 || math.IsNaN(v[i+1])
+		if !math.IsNaN(x) && lijevo && desno {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
 // imaRupu javlja je li koji sat između a i b (bez njih) u ne
 func imaRupu(ne map[int]bool, a, b int) bool {
 	for j := a + 1; j < b; j++ {
@@ -294,7 +309,7 @@ func grafLetve(g letvaGrafa, x []float64, stupac int, redaka int) xlsxw.Graf {
 	nizovi := []xlsxw.NizGrafa{
 		{Naziv: "raspon 70 %", X: x, Y: g.dolje, XRef: xref, YRef: ref(2), Boja: "9CCC9C", Debljina: 0.75},
 		{Naziv: "raspon gore", X: x, Y: g.gore, XRef: xref, YRef: ref(3), Boja: "9CCC9C", Debljina: 0.75, BezLegende: true},
-		{Naziv: "izmjereno", X: x, Y: g.izmjereno, XRef: xref, YRef: ref(0), Boja: "1F4E9A", Debljina: 2},
+		{Naziv: "izmjereno", X: x, Y: g.izmjereno, XRef: xref, YRef: ref(0), Boja: "1F4E9A", Debljina: 2, Tocke: usamljene(g.izmjereno)},
 		{Naziv: "prognoza", X: x, Y: g.prognoza, XRef: xref, YRef: ref(1), Boja: "2E7D32", Debljina: 2},
 		{Naziv: "izdano", X: []float64{sada, sada}, Y: []float64{ymin, ymax}, Boja: "9E9E9E", Debljina: 0.75, BezLegende: true},
 	}
