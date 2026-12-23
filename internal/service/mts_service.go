@@ -707,9 +707,23 @@ func kolicinaTekst(v float64) string {
 	return znak + b.String()
 }
 
-// Promet vraća knjigu prometa po filtru
+// Promet vraća knjigu prometa po filtru, za prikaz: oblik je onaj u kojem se
+// vrsta sada vodi, isti kao u stanju. Zapis u bazi ostaje kakav jest.
 func (s *MtsService) Promet(ctx context.Context, f repository.FiltarPrometa) ([]models.Promet, error) {
-	return s.repo.ListPromet(ctx, f)
+	promet, err := s.repo.ListPromet(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	vrste, err := s.vrstePoOznaci(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range promet {
+		if v, uKatalogu := vrste[promet[i].VrstaID]; uKatalogu {
+			promet[i].Oblik = v.VodiKao(promet[i].Oblik)
+		}
+	}
+	return promet, nil
 }
 
 // BrojZahvata broji zahvate u knjizi prometa po filtru

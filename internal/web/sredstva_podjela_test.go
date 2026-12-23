@@ -2,12 +2,14 @@ package web
 
 import (
 	"context"
+	"html/template"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 
 	"gocop/internal/models"
+	"gocop/internal/service"
 )
 
 // uKatalogu šalje obrazac vrste kako ga šalje stranica Katalog vrsta i vraća
@@ -60,6 +62,60 @@ func TestInventuraOtvorenaPrijeUkljucivanjaPodjele(t *testing.T) {
 	}
 	if z := o.zaliha(t, "vrece-50x80"); z[models.OblikPrazno] != 100 {
 		t.Errorf("vreće poslije inventure: %v, očekivano 100 praznih", z)
+	}
+}
+
+// redciExcela čita .xlsx s adrese; ćelije retka odvojene su uspravnom crtom
+func (o *okolinaSredstava) redciExcela(t *testing.T, adresa string) string {
+	t.Helper()
+	w := o.zovi(t, upravaSredstava(), http.MethodGet, adresa, nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("%s: %d %s", adresa, w.Code, w.Body.String())
+	}
+	redci, err := procitajXLSX(w.Body.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, r := range redci {
+		out = append(out, strings.Join(r, "|"))
+	}
+	return strings.Join(out, "\n")
+}
+
+// Promet upisan prije nego što se vrsta počela voditi prazno i napunjeno
+// pokazuje se kao prazno u knjizi prometa, na potvrdi i u Excelu, isto kao u
+// stanju skladišta
+func TestStariPrometPokazujeSeKaoPrazno(t *testing.T) {
+	o := novaOkolinaSredstava(t)
+	o.h.tmpl = func(stranica string) *template.Template { return predlozakStranice(t, stranica) }
+	izdano, err := o.svc.Provedi(context.Background(), o.osoba, upravaSredstava(), service.Zahvat{Vrsta: models.PrometIzdano, SkladisteID: o.sk.ID,
+		VrstaID: "lopata", Kolicina: 2, AreaID: 34, SectionCode: "B.34.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	knjiga := func() string {
+		w := o.zovi(t, upravaSredstava(), http.MethodGet, "/sredstva/promet?sektor=B&vrsta=lopata", nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("knjiga prometa: %d", w.Code)
+		}
+		return w.Body.String()
+	}
+	const uKnjizi = `Lopata <span class="reg-card-sub">prazno</span>`
+	if strings.Contains(knjiga(), uKnjizi) {
+		t.Error("vrsta koja se vodi zajedno ima oblik u knjizi prometa")
+	}
+	if g := o.uKatalogu(t, "lopata", true); g != "" {
+		t.Fatal(g)
+	}
+	if n := strings.Count(knjiga(), uKnjizi); n != 2 {
+		t.Errorf("knjiga prometa pokazuje prazno uz %d zahvata, očekivano 2", n)
+	}
+	if excel := o.redciExcela(t, "/sredstva/promet.xlsx?sektor=B&vrsta=lopata"); !strings.Contains(excel, "|Lopata|prazno|-2|kom") || !strings.Contains(excel, "|Lopata|prazno|12|kom") {
+		t.Errorf("Excel prometa:\n%s", excel)
+	}
+	if potvrda := o.redciExcela(t, "/sredstva/promet/"+izdano[0].VezaID+"/potvrda.xlsx"); !strings.Contains(potvrda, "1.|Lopata|prazno|kom|2") {
+		t.Errorf("potvrda:\n%s", potvrda)
 	}
 }
 

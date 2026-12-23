@@ -228,8 +228,8 @@ func (r *MtsRepository) GetVrsta(ctx context.Context, id string) (*models.VrstaS
 	return &v, nil
 }
 
-// SaveVrsta upisuje vrstu i bilježi verziju. Vrsti koja se vodi prazno i
-// napunjeno u istoj transakciji i promet bez oblika prelazi u „prazno“.
+// SaveVrsta upisuje vrstu i bilježi verziju. Promet vrste pritom ostaje kakav
+// je zapisan i kad se promijeni vodi li se prazno i napunjeno (oblikPrometaSQL).
 func (r *MtsRepository) SaveVrsta(ctx context.Context, v *models.VrstaSredstva) error {
 	v.UpdatedAt = time.Now().UTC()
 	args, err := vrstaArgs(v)
@@ -246,11 +246,6 @@ func (r *MtsRepository) SaveVrsta(ctx context.Context, v *models.VrstaSredstva) 
 	}
 	if _, err := r.rec.Record(ctx, tx, EntityMtsVrste, v.ID, v); err != nil {
 		return err
-	}
-	if v.ImaOblike() {
-		if err := r.prevediUPrazno(ctx, tx, v.ID); err != nil {
-			return err
-		}
 	}
 	return tx.Commit()
 }
@@ -302,8 +297,8 @@ func trebaOblike(v *models.VrstaSredstva) bool {
 }
 
 // osigurajOblike dopunjuje oblike vrstama koje su ih u propisanom popisu
-// dobile poslije prvog sijanja (box barijere). Postojeći promet pritom
-// prevodi SaveVrsta.
+// dobile poslije prvog sijanja (box barijere). Postojeći promet se ne mijenja,
+// a u stanju se od tada čita kao prazno.
 func (r *MtsRepository) osigurajOblike(ctx context.Context) error {
 	for _, k := range models.KatalogSredstava() {
 		if len(k.Oblici) == 0 {

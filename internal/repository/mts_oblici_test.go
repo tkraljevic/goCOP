@@ -91,60 +91,70 @@ func TestOblikPrometaCitaSeKakoSeVrstaVodi(t *testing.T) {
 	}
 }
 
-// Vrsta i njezin promet mijenjaju se zajedno: kad se promet ne da upisati,
-// ni vrsta se ne počne voditi prazno i napunjeno. Isto vrijedi i kad oblike
-// dopunjuje pokretanje programa.
-func TestSaveVrstaPrevodiPrometSveIliNista(t *testing.T) {
-	katalog := func(r *MtsRepository) error {
-		v, err := r.GetVrsta(ctxRaz, "box-barijera-1x1x1")
-		nuzno(t, err)
-		v.Oblici = []string{models.OblikPrazno, models.OblikPunjeno}
-		return r.SaveVrsta(ctxRaz, v)
-	}
-	pokretanje := func(r *MtsRepository) error { return r.OsigurajKatalog(ctxRaz) }
-	pukni := func(kad string) string {
-		return `CREATE TRIGGER pukni BEFORE ` + kad + ` BEGIN SELECT RAISE(ABORT, 'pukni'); END`
+// zapisaniPromet su retci prometa kako stoje u tablici i sve njihove verzije
+func zapisaniPromet(t *testing.T, n *cvor) (redci []models.Promet, verzija int) {
+	t.Helper()
+	redci, err := NewMtsRepository(n.db, n.rec).ListPromet(ctxRaz, FiltarPrometa{})
+	nuzno(t, err)
+	nuzno(t, n.db.QueryRow(`SELECT count(*) FROM record_versions WHERE entity = ?`, EntityMtsPromet).Scan(&verzija))
+	return redci, verzija
+}
+
+// Promijeni li se u katalogu kako se vrsta vodi, upisani promet ostaje
+// netaknut, i kad oblike dopuni pokretanje programa. Nova verzija retka bila
+// bi novija od brisanja s drugog računala i vratila bi obrisano. U stanju se
+// stari promet ipak čita po novom.
+func TestSaveVrstaIPokretanjeNeDirajuPromet(t *testing.T) {
+	const barijera = "box-barijera-1x1x1"
+	podjela := func(v *models.VrstaSredstva) { v.Oblici = []string{models.OblikPrazno, models.OblikPunjeno} }
+	napomena := func(v *models.VrstaSredstva) { v.Napomena = "nova napomena" }
+	izmjene := func(redom ...func(v *models.VrstaSredstva)) func(r *MtsRepository) error {
+		return func(r *MtsRepository) error {
+			for _, promijeni := range redom {
+				v, err := r.GetVrsta(ctxRaz, barijera)
+				nuzno(t, err)
+				promijeni(v)
+				nuzno(t, r.SaveVrsta(ctxRaz, v))
+			}
+			return nil
+		}
 	}
 	for _, sl := range []struct {
-		ime   string
-		kvar  string
-		upisi func(r *MtsRepository) error
+		ime    string
+		upisi  func(r *MtsRepository) error
+		stanje string
 	}{
-		{"katalog, vrsta", pukni(`UPDATE ON mts_vrste`), katalog},
-		{"katalog, vrsta u knjizi", pukni(`INSERT ON record_versions WHEN NEW.entity = 'mts_vrste'`), katalog},
-		{"katalog, čitanje prometa", `ALTER TABLE mts_promet RENAME COLUMN napomena TO napomena_drugo`, katalog},
-		{"katalog, redak prometa", pukni(`UPDATE ON mts_promet WHEN NEW.kolicina = 5`), katalog},
-		{"pokretanje, redak prometa", pukni(`UPDATE ON mts_promet WHEN NEW.kolicina = 5`), pokretanje},
+		{"uključeno u katalogu", izmjene(podjela), models.OblikPrazno},
+		{"uključeno, pa nova napomena", izmjene(podjela, napomena), models.OblikPrazno},
+		{"samo napomena", izmjene(napomena), models.OblikOsnovni},
+		{"pokretanje dopuni oblike", func(r *MtsRepository) error { return r.OsigurajKatalog(ctxRaz) }, models.OblikPrazno},
 	} {
 		t.Run(sl.ime, func(t *testing.T) {
 			n := noviCvor(t, "ured")
 			repo := NewMtsRepository(n.db, n.rec)
-			nuzno(t, repo.SaveVrsta(ctxRaz, &models.VrstaSredstva{ID: "box-barijera-1x1x1", Grupa: models.GrupaMaterijal, Naziv: "Box barijere 1x1x1", Jedinica: "m'", Aktivna: true}))
+			nuzno(t, repo.SaveVrsta(ctxRaz, &models.VrstaSredstva{ID: barijera, Grupa: models.GrupaMaterijal, Naziv: "Box barijere 1x1x1", Jedinica: "m'", Aktivna: true}))
 			_, err := n.db.Exec(`UPDATE mts_vrste SET updated_at = ?`, obliciUvedeni.AddDate(0, 0, -1))
 			nuzno(t, err)
 			sk := &models.Skladiste{Sektor: "B", AreaID: 16, Naziv: "Skladište Ribnjak", Aktivno: true}
 			nuzno(t, repo.SaveSkladiste(ctxRaz, sk))
-			redak := func(k float64) models.Promet {
-				return models.Promet{Datum: danMts(2026, 3, 1), VrstaID: "box-barijera-1x1x1", Kolicina: k, Vrsta: models.PrometPocetno, Sektor: "B", SkladisteID: sk.ID}
-			}
-			nuzno(t, repo.SavePromet(ctxRaz, []models.Promet{redak(20), redak(5)}))
-			prije := verzijaUKnjizi(t, n)
-			_, err = n.db.Exec(sl.kvar)
-			nuzno(t, err)
+			redak := models.Promet{Datum: danMts(2026, 3, 1), VrstaID: barijera, Kolicina: 20, Vrsta: models.PrometPocetno, Sektor: "B"}
+			uSkladistu, naTerenu := redak, redak
+			uSkladistu.SkladisteID, naTerenu.AreaID = sk.ID, 16
+			nuzno(t, repo.SavePromet(ctxRaz, []models.Promet{uSkladistu, naTerenu}))
+			prije, verzijaPrije := zapisaniPromet(t, n)
 
-			if err := sl.upisi(repo); err == nil {
-				t.Fatal("upis je prošao, a promet se nije dao prevesti")
+			nuzno(t, sl.upisi(repo))
+			nuzno(t, repo.OsigurajKatalog(ctxRaz)) // i sljedeće pokretanje
+
+			poslije, verzijaPoslije := zapisaniPromet(t, n)
+			if verzijaPrije != 2 || verzijaPoslije != verzijaPrije {
+				t.Errorf("verzija prometa u knjizi: %d prije, %d poslije", verzijaPrije, verzijaPoslije)
 			}
-			if v, err := repo.GetVrsta(ctxRaz, "box-barijera-1x1x1"); err != nil || v.ImaOblike() {
-				t.Errorf("vrsta je ipak promijenjena: %+v, %v", v, err)
+			if !reflect.DeepEqual(prije, poslije) {
+				t.Errorf("promet je promijenjen:\n%+v\n%+v", prije, poslije)
 			}
-			var prevedeno int
-			nuzno(t, n.db.QueryRow(`SELECT count(*) FROM mts_promet WHERE oblik <> ''`).Scan(&prevedeno))
-			if prevedeno != 0 {
-				t.Errorf("prevedeno redaka prometa: %d", prevedeno)
-			}
-			if poslije := verzijaUKnjizi(t, n); poslije != prije {
-				t.Errorf("knjiga: %d verzija prije, %d poslije", prije, poslije)
+			if ima := oblikSvugdje(t, repo, barijera); !reflect.DeepEqual(ima["skladište"], []string{sl.stanje}) || !reflect.DeepEqual(ima["teren"], []string{sl.stanje}) {
+				t.Errorf("stanje se čita %v, očekivano %q", ima, sl.stanje)
 			}
 		})
 	}

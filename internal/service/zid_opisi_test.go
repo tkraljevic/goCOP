@@ -103,7 +103,8 @@ func (p probaOpisa) opisivac() *opisivac {
 			"j-gradnja": {ID: "j-gradnja", Kind: models.JournalKindMaintenanceA02, CentarSektor: "B"},
 		},
 		dionice: map[string]*models.Section{"B.34.1": {Code: "B.34.1", SectorID: "B", AreaID: 34}},
-		vrste:   map[string]*models.VrstaSredstva{"vrece-50x80": {ID: "vrece-50x80", Naziv: "Vreće 50x80 cm", Jedinica: "kom"}},
+		vrste: map[string]*models.VrstaSredstva{"vrece-50x80": {ID: "vrece-50x80", Naziv: "Vreće 50x80 cm", Jedinica: "kom", Oblici: praznoINapunjeno()},
+			"lopata": {ID: "lopata", Naziv: "Lopata", Jedinica: "kom"}},
 		skladista: map[string]*models.Skladiste{
 			"sk-os":  {ID: "sk-os", Sektor: "B", AreaID: 34, Naziv: "Centralno skladište Osijek"},
 			"sk-bez": {ID: "sk-bez", Sektor: "B", Naziv: "Priručno skladište"},
@@ -479,6 +480,8 @@ func TestZidOpisiPrometSredstava(t *testing.T) {
 	primka := models.Promet{Vrsta: models.PrometPrimka, Sektor: "B", UserName: "Ana Anić", SkladisteID: "sk-os", VrstaID: "vrece-50x80", Kolicina: 12.5}
 	naTeren := models.Promet{Vrsta: models.PrometIzdano, Sektor: "B", UserName: "Ana Anić", VrstaID: "vrece-50x80", Kolicina: 4000,
 		AreaID: 34, SectionCode: "B.34.1"}
+	lopate := primka
+	lopate.VrstaID, lopate.Oblik = "lopata", models.OblikPrazno // upisano dok se vrsta vodila prazno i napunjeno
 	nestalo := primka
 	nestalo.SkladisteID, nestalo.VrstaID = "nestalo", "nepoznata"
 	bezPodrucja := primka
@@ -498,15 +501,19 @@ func TestZidOpisiPrometSredstava(t *testing.T) {
 		}},
 		{"primka, područje skladišta", verzijaZida(t, e, primka), true, ModulSredstva, func(d *Dogadjaj) {
 			d.Sektor, d.Tko, d.Naslov, d.AreaID = "B", "Ana Anić", "Primka", 34
-			d.Tekst, d.Link = "12,5 kom Vreće 50x80 cm · Centralno skladište Osijek", "/sredstva/skladista/sk-os"
+			d.Tekst, d.Link = "12,5 kom Vreće 50x80 cm (prazno) · Centralno skladište Osijek", "/sredstva/skladista/sk-os"
+		}},
+		{"vrsta koja se vodi zajedno", verzijaZida(t, e, lopate), true, ModulSredstva, func(d *Dogadjaj) {
+			d.Sektor, d.Tko, d.Naslov, d.AreaID = "B", "Ana Anić", "Primka", 34
+			d.Tekst, d.Link = "12,5 kom Lopata · Centralno skladište Osijek", "/sredstva/skladista/sk-os"
 		}},
 		{"skladište bez područja", verzijaZida(t, e, bezPodrucja), true, ModulSredstva, func(d *Dogadjaj) {
 			d.Sektor, d.Tko, d.Naslov = "B", "Ana Anić", "Primka"
-			d.Tekst, d.Link = "12,5 kom Vreće 50x80 cm · Priručno skladište", "/sredstva/skladista/sk-bez"
+			d.Tekst, d.Link = "12,5 kom Vreće 50x80 cm (prazno) · Priručno skladište", "/sredstva/skladista/sk-bez"
 		}},
 		{"na terenu", verzijaZida(t, e, naTeren), true, ModulSredstva, func(d *Dogadjaj) {
 			d.Sektor, d.Tko, d.Naslov, d.AreaID = "B", "Ana Anić", "Izdano na teren", 34
-			d.Tekst, d.Link = "4\u00a0000 kom Vreće 50x80 cm · teren · teren · BP 34 · B.34.1", "/sredstva/na-terenu?sektor=B"
+			d.Tekst, d.Link = "4\u00a0000 kom Vreće 50x80 cm (prazno) · teren · teren · BP 34 · B.34.1", "/sredstva/na-terenu?sektor=B"
 		}},
 		{"nepoznato skladište i sredstvo", verzijaZida(t, e, nestalo), true, ModulSredstva, func(d *Dogadjaj) {
 			d.Sektor, d.Tko, d.Naslov = "B", "Ana Anić", "Primka"
@@ -514,11 +521,11 @@ func TestZidOpisiPrometSredstava(t *testing.T) {
 		}},
 		{"prijenos kojem se izlaz ne zna", verzijaZida(t, e, prijenos), true, ModulSredstva, func(d *Dogadjaj) {
 			d.Sektor, d.Tko, d.Naslov, d.AreaID = "D", "Ana Anić", "Prijenos", 34
-			d.Tekst, d.Link = "3 kom Vreće 50x80 cm · Centralno skladište Osijek", "/sredstva/promet/veza-2/potvrda.pdf"
+			d.Tekst, d.Link = "3 kom Vreće 50x80 cm (prazno) · Centralno skladište Osijek", "/sredstva/promet/veza-2/potvrda.pdf"
 		}},
 		{"bez vrste prometa nema naslova", verzijaZida(t, e, bezVrste), false, ModulSredstva, func(d *Dogadjaj) {
 			d.Sektor, d.Tko, d.AreaID = "B", "Ana Anić", 34
-			d.Tekst, d.Link = "12,5 kom Vreće 50x80 cm · Centralno skladište Osijek", "/sredstva/skladista/sk-os"
+			d.Tekst, d.Link = "12,5 kom Vreće 50x80 cm (prazno) · Centralno skladište Osijek", "/sredstva/skladista/sk-os"
 		}},
 		{"usklađenje po inventuri", verzijaZida(t, e, popis), false, ModulSredstva, nil},
 		{"izmjena retka", verzijaZida(t, e, primka, izmjenaVerzije), false, ModulSredstva, nil},

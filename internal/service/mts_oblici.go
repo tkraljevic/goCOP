@@ -9,9 +9,10 @@ import (
 )
 
 // Vrsta se vodi zajedno ili odvojeno kao prazno i napunjeno, a to se mijenja
-// u katalogu. Uključiti se smije uvijek: što je dotad bilo upisano postaje
-// prazno (MtsRepository.SaveVrsta). Isključiti se smije tek kad vrste nigdje
-// nema, jer se poslije ne zna koliko je čega bilo prazno, a koliko napunjeno.
+// u katalogu. Uključiti se smije uvijek: što je dotad upisano bez oblika od
+// tada se čita kao prazno (VrstaSredstva.VodiKao), a sam zapis se ne mijenja.
+// Isključiti se smije tek kad vrste nigdje nema, jer se poslije ne zna koliko
+// je čega bilo prazno, a koliko napunjeno.
 
 // obliciZalihe su oblici u kojima roba može stajati, redom za poruku
 var obliciZalihe = []string{models.OblikPrazno, models.OblikPunjeno, models.OblikPostavljeno, models.OblikNeispravno}

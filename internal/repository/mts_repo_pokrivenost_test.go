@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -88,9 +89,16 @@ func TestOsigurajKatalogDopunjujeOblike(t *testing.T) {
 	if len(v.Oblici) != 2 || v.Oblici[0] != models.OblikPrazno {
 		t.Fatalf("oblici barijere: %v", v.Oblici)
 	}
+	// barijere se u stanju čitaju kao prazne, a upisani promet ostaje kakav je
+	stanje, err := repo.Stanje(ctxRaz, sk.ID, "", nil)
+	nuzno(t, err)
+	barijere := slices.DeleteFunc(stanje, func(s models.Stanje) bool { return s.VrstaID != "box-barijera-1x1x1" })
+	if len(barijere) != 1 || barijere[0].Oblik != models.OblikPrazno || barijere[0].Kolicina != 20 {
+		t.Errorf("stanje barijera: %+v", barijere)
+	}
 	box, err := repo.ListPromet(ctxRaz, FiltarPrometa{VrstaID: "box-barijera-1x1x1"})
 	nuzno(t, err)
-	if len(box) != 1 || box[0].Oblik != models.OblikPrazno || box[0].Kolicina != 20 {
+	if len(box) != 1 || box[0].Oblik != models.OblikOsnovni || box[0].Kolicina != 20 {
 		t.Errorf("promet barijera: %+v", box)
 	}
 	lop, _ := repo.ListPromet(ctxRaz, FiltarPrometa{VrstaID: "lopata"}) // probni podaci su ispravni; kvar bi pokazala provjera niže

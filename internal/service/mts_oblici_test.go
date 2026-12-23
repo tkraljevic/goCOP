@@ -202,10 +202,11 @@ func TestMtsPodjelaVrsteBezPrometaSeIskljucuje(t *testing.T) {
 	}
 }
 
-// Kad se podjela uključi, sve što je dotad bilo upisano je prazno: u
-// skladištu, na terenu i na putu. Roba se dalje izdaje, zaprima i vraća, a
-// inventura je broji jednom. Zaključena inventura se ne mijenja.
-func TestMtsUkljucenaPodjelaPrevodiPromet(t *testing.T) {
+// Kad se podjela uključi, sve što je dotad bilo upisano pokazuje se kao
+// prazno: u skladištu, na terenu, na putu i u knjizi prometa. Zapisi se ne
+// mijenjaju, ni promet ni zaključena inventura. Roba se dalje izdaje, zaprima
+// i vraća, a inventura je broji jednom.
+func TestMtsUkljucenaPodjelaCitaPrometKaoPrazno(t *testing.T) {
 	r := novoRacunalo(t, "ured")
 	naTeren := func(vrsta, vrstaID, oblik string, k float64) Zahvat {
 		return Zahvat{Vrsta: vrsta, VrstaID: vrstaID, Oblik: oblik, Kolicina: k, AreaID: 34, SectionCode: "B.34.1"}
@@ -222,16 +223,24 @@ func TestMtsUkljucenaPodjelaPrevodiPromet(t *testing.T) {
 			r.zahvat(t, r.sk, naTeren(models.PrometIzdano, id, "", 20))
 			zaprimiSve(t, r.s, r.ctx, r.u)
 			r.zahvat(t, r.sk, naTeren(models.PrometIzdano, id, "", 10))
+			zapisano, err := r.s.repo.ListPromet(r.ctx, repository.FiltarPrometa{VrstaID: id})
+			moraProci(t, err)
 
 			moraProci(t, r.podjela(t, id, true))
 
 			r.moraStajati(t, "uključeno", r.sk, id, map[string]float64{models.OblikPrazno: 70})
 			promet, err := r.s.Promet(r.ctx, repository.FiltarPrometa{VrstaID: id})
 			moraProci(t, err)
+			if len(promet) != 5 {
+				t.Errorf("redaka prometa: %d, očekivano 5", len(promet))
+			}
 			for _, p := range promet {
 				if p.Oblik != models.OblikPrazno {
-					t.Errorf("promet %s %v ima oblik %q", p.Vrsta, p.Kolicina, p.Oblik)
+					t.Errorf("promet %s %v u knjizi ima oblik %q", p.Vrsta, p.Kolicina, p.Oblik)
 				}
+			}
+			if ostalo, err := r.s.repo.ListPromet(r.ctx, repository.FiltarPrometa{VrstaID: id}); err != nil || !reflect.DeepEqual(ostalo, zapisano) {
+				t.Errorf("zapisani promet je promijenjen:\n%+v\n%+v, %v", zapisano, ostalo, err)
 			}
 			poslije, err := r.s.Popis(r.ctx, zakljucena.ID)
 			moraProci(t, err)
@@ -389,6 +398,58 @@ func TestMtsDvaRacunalaMijenjajuPodjelu(t *testing.T) {
 			}
 			b.moraStajati(t, "sve otpisano", a.sk, id, map[string]float64{})
 		})
+	}
+}
+
+// Jedno računalo otključa inventuru i zaključi je ponovno, a drugo prije
+// razmjene mijenja vrstu u katalogu. Izmjena vrste ne smije vratiti usklađenje
+// koje je otključavanje obrisalo: poslije razmjene oba pokazuju prebrojano.
+func TestMtsIzmjenaVrsteNeVracaObrisanoUskladjenje(t *testing.T) {
+	danas := pocetakDana(time.Now().In(models.Zagreb))
+	napomena := func(t *testing.T, r *racunalo, id string) {
+		v, err := r.s.Vrsta(r.ctx, id)
+		moraProci(t, err)
+		v.Napomena = "nova napomena"
+		moraProci(t, r.s.SpremiVrstu(r.ctx, v))
+	}
+	ukljuci := func(t *testing.T, r *racunalo, id string) { moraProci(t, r.podjela(t, id, true)) }
+	for _, sl := range []struct {
+		ime string
+		// prije radi a dok b još ne zna, a kasnije pošto b ponovno zaključi
+		prije, kasnije func(t *testing.T, r *racunalo, id string)
+	}{
+		{"uključi podjelu", nil, ukljuci},
+		{"spremi samo napomenu", ukljuci, napomena},
+	} {
+		for _, ponovno := range []bool{true, false} {
+			t.Run(sl.ime+map[bool]string{true: ", ponovno zaključena", false: ", samo otključana"}[ponovno], func(t *testing.T) {
+				a, b := novoRacunalo(t, "ured"), novoRacunalo(t, "teren")
+				razmjena := func() { posaljiSve(t, a, b); posaljiSve(t, b, a) }
+				id := vrsteZaPodjelu(t, a, nil)[1]
+				a.zahvat(t, a.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: id, Kolicina: 100, Datum: danas.AddDate(0, 0, -5)})
+				razmjena()
+				if sl.prije != nil {
+					sl.prije(t, a, id)
+				}
+				p := b.inventura(t, a.sk, id, danas.AddDate(0, 0, -1), map[string]float64{models.OblikOsnovni: 90})
+				moraProci(t, b.s.ZakljuciPopis(b.ctx, b.u, b.prava, p.ID))
+				razmjena()
+
+				moraProci(t, b.s.OtkljucajPopis(b.ctx, b.u, glavniAdmin, p.ID))
+				stanje := map[string]float64{models.OblikPrazno: 100}
+				if ponovno {
+					moraProci(t, b.s.ZakljuciPopis(b.ctx, b.u, b.prava, p.ID))
+					stanje[models.OblikPrazno] = 90
+				}
+				time.Sleep(2 * time.Millisecond) // izmjena vrste je novija od brisanja
+				sl.kasnije(t, a, id)
+				razmjena()
+
+				for _, r := range []*racunalo{a, b} {
+					r.moraStajati(t, "poslije razmjene", a.sk, id, stanje)
+				}
+			})
+		}
 	}
 }
 

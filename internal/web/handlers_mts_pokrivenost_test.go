@@ -122,6 +122,7 @@ func rutaSredstava(h *MtsHandler) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /sredstva", h.ShowPregled)
 	mux.HandleFunc("GET /sredstva/promet", h.ShowPromet)
+	mux.HandleFunc("GET /sredstva/promet.xlsx", h.IzvoziPromet)
 	mux.HandleFunc("GET /sredstva/katalog", h.ShowKatalog)
 	mux.HandleFunc("POST /sredstva/katalog", h.HandleSaveVrsta)
 	mux.HandleFunc("POST /sredstva/katalog/{id}", h.HandleSaveVrsta)
