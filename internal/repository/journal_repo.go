@@ -500,24 +500,37 @@ func (r *JournalRepository) IzmijeniList(ctx context.Context, id string, izmjena
 		return nil, err
 	}
 	defer tx.Rollback()
-	s, err := scanSheet(tx.QueryRowContext(ctx, `SELECT `+sheetColumns+` FROM journal_sheets WHERE id = ?`, id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrListNijePronaden
+	s, err := listUTx(ctx, tx, id)
+	if err == nil {
+		err = izmjena(s)
+	}
+	if err == nil {
+		err = r.upisiListUTx(ctx, tx, s)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if err := izmjena(&s); err != nil {
-		return nil, err
+	return s, tx.Commit()
+}
+
+// listUTx čita list id unutar transakcije tx
+func listUTx(ctx context.Context, tx *sql.Tx, id string) (*models.JournalSheet, error) {
+	s, err := scanSheet(tx.QueryRowContext(ctx, `SELECT `+sheetColumns+` FROM journal_sheets WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrListNijePronaden
 	}
+	return &s, err
+}
+
+// upisiListUTx sprema list s na površinu i njegovu verziju u knjigu, u
+// transakciji tx
+func (r *JournalRepository) upisiListUTx(ctx context.Context, tx *sql.Tx, s *models.JournalSheet) error {
 	s.UpdatedAt = time.Now().UTC()
-	if _, err := tx.ExecContext(ctx, sheetUpsert, sheetArgs(&s)...); err != nil {
-		return nil, fmt.Errorf("greška pri upisu lista: %w", err)
+	if _, err := tx.ExecContext(ctx, sheetUpsert, sheetArgs(s)...); err != nil {
+		return fmt.Errorf("greška pri upisu lista: %w", err)
 	}
-	if _, err := r.rec.RecordIn(ctx, tx, channelOfJournal(ctx, tx, s.JournalID), EntityJournalSheets, s.ID, &s); err != nil {
-		return nil, err
-	}
-	return &s, tx.Commit()
+	_, err := r.rec.RecordIn(ctx, tx, channelOfJournal(ctx, tx, s.JournalID), EntityJournalSheets, s.ID, s)
+	return err
 }
 
 // --- upis ---
@@ -667,11 +680,7 @@ func (r *JournalRepository) SaveEntry(ctx context.Context, e *models.JournalEntr
 func (r *JournalRepository) SaveEntryNaListu(ctx context.Context, e *models.JournalEntry, provjera func(*models.JournalSheet) error) error {
 	now := time.Now().UTC()
 	if e.ID == "" {
-		id, err := uuid.NewV7()
-		if err != nil {
-			return err
-		}
-		e.ID = id.String()
+		e.ID = uuid.Must(uuid.NewV7()).String()
 	}
 	if e.CreatedAt.IsZero() {
 		e.CreatedAt = now
@@ -683,17 +692,29 @@ func (r *JournalRepository) SaveEntryNaListu(ctx context.Context, e *models.Jour
 	}
 	defer tx.Rollback()
 	if provjera != nil {
-		sh, err := scanSheet(tx.QueryRowContext(ctx, `SELECT `+sheetColumns+` FROM journal_sheets WHERE id = ?`, e.SheetID))
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrListNijePronaden
-		}
-		if err != nil {
-			return err
-		}
-		if err := provjera(&sh); err != nil {
-			return err
-		}
+		err = provjeriListUTx(ctx, tx, e.SheetID, provjera)
 	}
+	if err == nil {
+		err = r.upisiUpisUTx(ctx, tx, e)
+	}
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// provjeriListUTx preda list id kakav je u transakciji tx provjeri
+func provjeriListUTx(ctx context.Context, tx *sql.Tx, id string, provjera func(*models.JournalSheet) error) error {
+	sh, err := listUTx(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	return provjera(sh)
+}
+
+// upisiUpisUTx daje upisu e broj kad ga nema, pa ga sprema na površinu i
+// njegovu verziju u knjigu, u transakciji tx
+func (r *JournalRepository) upisiUpisUTx(ctx context.Context, tx *sql.Tx, e *models.JournalEntry) error {
 	if e.Number == 0 {
 		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 0) + 1 FROM journal_entries WHERE journal_id = ?`, e.JournalID).Scan(&e.Number); err != nil {
 			return err
@@ -702,10 +723,8 @@ func (r *JournalRepository) SaveEntryNaListu(ctx context.Context, e *models.Jour
 	if _, err := tx.ExecContext(ctx, entryUpsert, entryArgs(e)...); err != nil {
 		return fmt.Errorf("greška pri upisu u dnevnik: %w", err)
 	}
-	if _, err := r.rec.RecordIn(ctx, tx, channelOfJournal(ctx, tx, e.JournalID), EntityJournalEntries, e.ID, e); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := r.rec.RecordIn(ctx, tx, channelOfJournal(ctx, tx, e.JournalID), EntityJournalEntries, e.ID, e)
+	return err
 }
 
 // PisaoUDnevnik javlja je li osoba u dnevniku otvorila list ili upisala

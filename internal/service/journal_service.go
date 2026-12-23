@@ -570,7 +570,19 @@ func (s *JournalService) RefreshWeather(ctx context.Context, perms *models.UserP
 		return false, err
 	}
 	razine := s.waterLevels(ctx, j, cur.Date)
-	novi, err := s.repo.IzmijeniList(ctx, sh.ID, func(l *models.JournalSheet) error {
+	novi, err := s.repo.IzmijeniList(ctx, sh.ID, upisiPovuceno(&povuceno, razine))
+	if err != nil {
+		return false, poNestalomListu(err)
+	}
+	*sh = *novi
+	return razine != "", nil
+}
+
+// upisiPovuceno je izmjena lista koja upiše povučene prilike i vodostaje
+// razine na list kakav je sad u bazi, dok nije potvrđen. Opis uvjeta upiše
+// samo kad je na listu prazan, a vodostaje samo kad ih je našao.
+func upisiPovuceno(povuceno *models.JournalSheet, razine string) func(*models.JournalSheet) error {
+	return func(l *models.JournalSheet) error {
 		if l.IsConfirmed() {
 			return errors.New(porukaPotvrdenList)
 		}
@@ -583,12 +595,7 @@ func (s *JournalService) RefreshWeather(ctx context.Context, perms *models.UserP
 			l.WaterLevels = razine
 		}
 		return nil
-	})
-	if err != nil {
-		return false, poNestalomListu(err)
 	}
-	*sh = *novi
-	return razine != "", nil
 }
 
 // poNestalomListu daje poruku za list koji je u međuvremenu nestao
