@@ -545,7 +545,9 @@ func (s *JournalService) fillWeather(ctx context.Context, sh *models.JournalShee
 	return nil
 }
 
-// RefreshWeather ponovno povlači prilike za list, na zahtjev
+// RefreshWeather ponovno povlači prilike i vodostaje za list, na zahtjev,
+// dok list nije potvrđen. Mijenja samo njih, na listu kakav je u bazi, pa
+// ne briše potvrdu upisanu u međuvremenu.
 func (s *JournalService) RefreshWeather(ctx context.Context, perms *models.UserPermissions, o models.Opseg, j *models.Journal, sh *models.JournalSheet) error {
 	if err := bezListova(j); err != nil {
 		return err
@@ -553,15 +555,39 @@ func (s *JournalService) RefreshWeather(ctx context.Context, perms *models.UserP
 	if !s.CanWrite(perms, o) {
 		return errors.New("nemaš pravo pisati u ovaj dnevnik")
 	}
+	cur, err := s.listZaIzmjenu(ctx, sh.ID)
+	if err != nil {
+		return err
+	}
 	if j.Latitude == nil || j.Longitude == nil {
 		return errors.New("na naslovnici dnevnika nema koordinata za vremenske prilike")
 	}
-	if err := s.fillWeather(ctx, sh, *j.Latitude, *j.Longitude); err != nil {
+	if err := s.fillWeather(ctx, cur, *j.Latitude, *j.Longitude); err != nil {
 		return err
 	}
-	sh.WaterLevels = s.waterLevels(ctx, j, sh.Date)
-	return s.repo.SaveSheet(ctx, sh)
+	cur.WaterLevels = s.waterLevels(ctx, j, cur.Date)
+	*sh = *cur
+	return s.repo.SaveSheet(ctx, cur)
 }
+
+// listZaIzmjenu je list id kakav je sad u bazi, dok ga nisu potvrdili i
+// izvođač i nadzor; potvrđen list se više ne mijenja.
+func (s *JournalService) listZaIzmjenu(ctx context.Context, id string) (*models.JournalSheet, error) {
+	cur, err := s.repo.GetSheet(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if cur == nil {
+		return nil, errors.New("list nije pronađen")
+	}
+	if cur.IsConfirmed() {
+		return nil, errors.New(porukaPotvrdenList)
+	}
+	return cur, nil
+}
+
+// porukaPotvrdenList kaže zašto se potvrđen list ne mijenja
+const porukaPotvrdenList = "list je potvrđen s obje strane i više se ne mijenja"
 
 // waterLevels slaže vodostaje postaja s naslovnice za dan lista: zadnje
 // očitanje tog dana, a kad ga nema, zadnje prije njega, s datumom da se vidi
@@ -614,15 +640,9 @@ func (s *JournalService) UpdateSheet(ctx context.Context, perms *models.UserPerm
 	if !s.CanWrite(perms, o) {
 		return errors.New("nemaš pravo pisati u ovaj dnevnik")
 	}
-	cur, err := s.repo.GetSheet(ctx, sh.ID)
+	cur, err := s.listZaIzmjenu(ctx, sh.ID)
 	if err != nil {
 		return err
-	}
-	if cur == nil {
-		return errors.New("list nije pronađen")
-	}
-	if cur.IsConfirmed() {
-		return errors.New("list je potvrđen s obje strane i više se ne mijenja")
 	}
 	if sh.Rating == 1 && strings.TrimSpace(sh.RatingNote) == "" {
 		return errors.New("kad su uvjeti nemogući, obrazloženje je obvezno")
