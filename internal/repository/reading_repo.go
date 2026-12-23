@@ -262,6 +262,29 @@ func (r *ReadingRepository) ZadnjaZaStadij(ctx context.Context, rd models.Readin
 	return procitajOcitanja(rows)
 }
 
+// ZadnjeZaStadijGdje je najnovije očitanje letve od od čiji vodostaj diže
+// stadij i koje prolazi dobro; nil kad ga nema. Očitanja se čitaju od
+// najnovijeg i čitanje stane na prvom dobrom.
+func (r *ReadingRepository) ZadnjeZaStadijGdje(ctx context.Context, stationID string, od time.Time, dobro func(models.Reading) bool) (*models.Reading, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT `+readingColumns+` FROM readings WHERE station_id = ? AND +structure_id = ''
+		AND level_cm IS NOT NULL AND measured_at >= ? AND `+models.UvjetVodostajaZaStadij("")+`
+		ORDER BY measured_at DESC, created_at DESC`, stationID, od)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		rd, err := scanReading(rows)
+		if err != nil {
+			return nil, err
+		}
+		if dobro(rd) {
+			return &rd, nil
+		}
+	}
+	return nil, rows.Err()
+}
+
 // najviseOcitanjaObjekta je koliko se zadnjih očitanja objekta gleda kad se
 // traže ona čiji vodostaj diže stadij
 const najviseOcitanjaObjekta = 20

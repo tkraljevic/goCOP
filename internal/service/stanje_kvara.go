@@ -75,11 +75,38 @@ func (s StanjeOcitanja) Napomena() string {
 // KvarLetve je stanje kvara jedne letve, pročitano jednom za cijeli
 // dokument; Za iz njega daje slučaj svakog očitanja.
 type KvarLetve struct {
-	oznake    []models.KvarUredjaja
+	oznake       []models.KvarUredjaja
+	greskaOznaka bool // ručne oznake se nisu dale pročitati
+	uredjaj      UredjajLetve
+}
+
+// UredjajLetve je ono što provjera kvara zna o letvi osim ručnih oznaka:
+// kvar koji je prepoznao program, čekanje ručnog očitanja i greška čitanja.
+type UredjajLetve struct {
 	prepoznat time.Time // početak kvara koji je prepoznao program i traje; nula kad ga nema
 	razlogB   string
 	cekaOd    time.Time // od kada vrijednosti uređaja čekaju ručno očitanje; nula kad ne čekaju
 	greska    bool
+}
+
+// KvarIz slaže stanje kvara letve iz ručnih oznaka i stanja uređaja.
+func KvarIz(oznake []models.KvarUredjaja, greskaOznaka bool, u UredjajLetve) KvarLetve {
+	return KvarLetve{oznake: oznake, greskaOznaka: greskaOznaka, uredjaj: u}
+}
+
+// PodOznakom javlja je li očitanje o vrijednost uređaja pod ručnom oznakom
+// kvara (slučaj A).
+func (k KvarLetve) PodOznakom(o models.Reading) bool {
+	if o.Source == models.ReadingSourceManual {
+		return false
+	}
+	t := o.MeasuredAt
+	for _, z := range k.oznake {
+		if !t.Before(z.Od) && (z.Do == nil || !t.After(*z.Do)) {
+			return true
+		}
+	}
+	return false
 }
 
 // Za je slučaj očitanja o.
@@ -87,18 +114,16 @@ func (k KvarLetve) Za(o models.Reading) StanjeOcitanja {
 	if o.Source == models.ReadingSourceManual {
 		return StanjeOcitanja{}
 	}
-	t := o.MeasuredAt
-	for _, z := range k.oznake {
-		if !t.Before(z.Od) && (z.Do == nil || !t.After(*z.Do)) {
-			return StanjeOcitanja{Slucaj: KvarOznacen, Razlog: RazlogKvaraOperatera}
-		}
+	if k.PodOznakom(o) {
+		return StanjeOcitanja{Slucaj: KvarOznacen, Razlog: RazlogKvaraOperatera}
 	}
+	t, u := o.MeasuredAt, k.uredjaj
 	switch {
-	case k.greska:
+	case k.greskaOznaka || u.greska:
 		return StanjeOcitanja{Slucaj: KvarNeprovjeren, Razlog: RazlogProvjeraNeRadi}
-	case !k.prepoznat.IsZero() && !t.Before(k.prepoznat):
-		return StanjeOcitanja{Slucaj: KvarNepotvrden, Razlog: k.razlogB}
-	case !k.cekaOd.IsZero() && !t.Before(k.cekaOd):
+	case !u.prepoznat.IsZero() && !t.Before(u.prepoznat):
+		return StanjeOcitanja{Slucaj: KvarNepotvrden, Razlog: u.razlogB}
+	case !u.cekaOd.IsZero() && !t.Before(u.cekaOd):
 		return StanjeOcitanja{Slucaj: KvarNepotvrden, Razlog: RazlogCekanjaRucnog}
 	}
 	return StanjeOcitanja{}
@@ -116,14 +141,16 @@ type CekanjaRucnog interface {
 	CekanjeRucnog(ctx context.Context, sifra string, sada time.Time) (models.CekanjeRucnog, error)
 }
 
-// ProvjeraKvara čita stanje kvara letve za dokumente. Bez nje (nil) i na
-// računalu bez prepoznavanja kvara dokumenti ostaju kakvi su bili; izuzeta
-// letva (elektrana, akumulacija) gleda samo ručne oznake.
+// ProvjeraKvara čita stanje kvara letve za dokumente i popise letava. Bez
+// nje (nil) i na računalu bez prepoznavanja kvara dokumenti ostaju kakvi
+// su bili; izuzeta letva (elektrana, akumulacija) gleda samo ručne oznake.
 type ProvjeraKvara struct {
-	mjerila MjerilaKvara
-	oznake  OznakeKvara
-	cekanja CekanjaRucnog
-	sada    func() time.Time
+	mjerila   MjerilaKvara
+	oznake    OznakeKvara
+	cekanja   CekanjaRucnog
+	sveOznake SveOznakeKvara
+	dobra     DobraOcitanja
+	sada      func() time.Time
 }
 
 // NovaProvjeraKvara slaže provjeru; svaki dio smije biti nil. Oznake su
@@ -135,39 +162,47 @@ func NovaProvjeraKvara(mjerila MjerilaKvara, oznake OznakeKvara, cekanja Cekanja
 // Letve je stanje kvara letve st. Greška čitanja ne zaustavlja dokument:
 // zapiše se u dnevnik programa, a očitanja uređaja dobiju slučaj C.
 func (p *ProvjeraKvara) Letve(ctx context.Context, st *models.Station) KvarLetve {
-	var k KvarLetve
 	if p == nil || st == nil || st.Code == "" {
-		return k
+		return KvarLetve{}
 	}
 	sifra := st.Code
+	var oz []models.KvarUredjaja
+	greska := false
 	if p.oznake != nil {
-		oz, err := p.oznake(ctx, sifra)
-		if err != nil {
+		var err error
+		if oz, err = p.oznake(ctx, sifra); err != nil {
 			log.Printf("oznake kvara letve %s se ne daju pročitati: %v", sifra, err)
-			k.greska = true
+			greska = true
 		}
-		k.oznake = oz
 	}
+	return KvarIz(oz, greska, p.uredjaj(ctx, sifra))
+}
+
+// uredjaj je stanje uređaja letve bez ručnih oznaka: prepoznat kvar i
+// čekanje ručnog očitanja. Izuzeta letva i računalo bez prepoznavanja
+// kvara nemaju ni jedno ni drugo.
+func (p *ProvjeraKvara) uredjaj(ctx context.Context, sifra string) UredjajLetve {
+	var u UredjajLetve
 	if p.mjerila == nil || p.mjerila.Izuzeta(ctx, sifra) {
-		return k
+		return u
 	}
 	kv, err := p.mjerila.Stanje(ctx, sifra)
 	if err != nil {
 		log.Printf("kvar mjernog uređaja letve %s se ne da provjeriti: %v", sifra, err)
-		k.greska = true
+		u.greska = true
 	} else if kv != nil && kv.Oznaka == nil {
-		k.prepoznat, k.razlogB = kv.Pocetak(), razlogPrepoznatog(*kv)
+		u.prepoznat, u.razlogB = kv.Pocetak(), razlogPrepoznatog(*kv)
 	}
 	if p.cekanja != nil {
 		c, err := p.cekanja.CekanjeRucnog(ctx, sifra, p.sada())
 		if err != nil {
 			log.Printf("čekanje ručnog očitanja letve %s se ne da pročitati: %v", sifra, err)
-			k.greska = true
+			u.greska = true
 		} else if c.Ceka() {
-			k.cekaOd = c.Od
+			u.cekaOd = c.Od
 		}
 	}
-	return k
+	return u
 }
 
 // razlogPrepoznatog je razlog uz kvar koji je prepoznao program.

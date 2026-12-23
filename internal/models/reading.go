@@ -374,6 +374,7 @@ type GaugeSummary struct {
 	URL         string
 	NewURL      string
 	StationID   string
+	Sifra       string // šifra postaje letve (Station.Code); prazno za objekt
 	StructureID string
 	SectorID    string
 	AreaID      int
@@ -395,6 +396,9 @@ type GaugeSummary struct {
 	// dva očitanja koja ga dižu. Objekt zadrži najnovije očitanje u
 	// Latest, jer nosi stanje objekta, a stadij mu je iz zadnjeg pouzdanog.
 	IzvanStadija *Reading
+	// Kvar je kvar mjernog uređaja zadnjeg očitanja, kako ga vidi stadij
+	// letve; nil bez kvara ili kad se ne gleda
+	Kvar *StadijUzKvar
 
 	// Za terenski pogled
 	DoneToday bool     // danas ju je očitao čovjek (Danas nije nil)

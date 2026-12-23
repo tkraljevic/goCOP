@@ -85,6 +85,7 @@ type Server struct {
 	tailscale    *tailscaleVeze                                    // veze na Tailscale adresu ovog računala; nil = zadano, tailscale.go
 	javni        *javnivodostaji.Uvoznik                           // preuzimanje javnih vodostaja; prazno kad nije uključeno
 	kvarovi      KvaroviMjerila                                    // kvar mjerila letve; nil kad se ne provjerava
+	stadijKvara  *service.ProvjeraKvara                            // stadij letve uz kvar mjernog uređaja; nil bez provjere
 	sito         SitoOcitanja                                      // očitanja koja prognoza ne uzima; nil kad se ne provjerava
 	sitoIzvoza   SitoIzvoza                                        // sito izvoza izdanja, čeka učenje letve; nil kad se ne provjerava
 	pricuvno     func(ctx context.Context) prognoza.PricuvniPodaci // pričuvni Excel prognoze
@@ -908,6 +909,7 @@ func (s *Server) setupRoutes() {
 	})
 	readingsH.SetJavniUvoz(func() *javnivodostaji.Uvoznik { return s.javni })
 	readingsH.SetKvaroviMjerila(func() KvaroviMjerila { return s.kvarovi })
+	readingsH.SetProvjeraKvara(func() *service.ProvjeraKvara { return s.stadijKvara })
 	readingsH.SetOznakeKvara(s.oznakeKvara, s.smijeOznacitiKvar)
 	// Baza se poslužitelju daje tek nakon sastavljanja, pa se repozitorij gradi
 	// pri zahtjevu. Predana vrijednost bila bi zauvijek prazna.
@@ -2297,6 +2299,10 @@ func (s *Server) SetJavniUvoz(u *javnivodostaji.Uvoznik) { s.javni = u }
 // SetKvaroviMjerila daje poslužitelju prepoznavanje kvara mjerila letve
 // (stranica letve, popis Operativni vodostaji).
 func (s *Server) SetKvaroviMjerila(k KvaroviMjerila) { s.kvarovi = k }
+
+// SetProvjeraKvara daje naslovnoj, popisu letava, stranici letve, zidu i
+// izvješću letve provjeru kvara mjernog uređaja za stadij letve.
+func (s *Server) SetProvjeraKvara(p *service.ProvjeraKvara) { s.stadijKvara = p }
 
 // SetSitoPrognoze daje stranici Prognoze sito očitanja: što prognoza ne
 // uzima kao mjerenje, ne ulazi ni u srednjak dana letvi iz susjeda ni u

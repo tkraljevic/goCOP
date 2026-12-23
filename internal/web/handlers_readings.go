@@ -47,6 +47,7 @@ type ReadingsHandler struct {
 	prikazPrognoze   func(ctx context.Context, letva, velicina string) *PrognozaNiza
 	akti             func() *service.AktService
 	kvarovi          func() KvaroviMjerila
+	provjera         func() *service.ProvjeraKvara
 	kisomjeri        func() *service.KisomjerService
 	// ručne oznake kvara mjernog uređaja (oznaka_kvara.go)
 	oznakeKvara       func() *repository.KvarUredjajaRepository
@@ -271,6 +272,10 @@ type ReadingsOverviewData struct {
 	LastAt         time.Time
 	Pager          Pager
 
+	// BezProvjere je rečenica ispod popisa kad se za neke letve na njemu
+	// kvar mjernog uređaja ne provjerava; prazno kad se provjerava za sve
+	BezProvjere string
+
 	SuccessMessage string
 	ErrorMessage   string
 	ActiveNav      string
@@ -301,6 +306,18 @@ type ReadingHistoryData struct {
 
 	// KrajnostiNeCitaju je rečenica umjesto MAX i MIN kad se ne daju pročitati
 	KrajnostiNeCitaju string
+
+	// Stadij uz kvar mjernog uređaja (kvarNaStranici); prazno bez kvara.
+	// KvarOcitanja je slučaj svakog očitanja s kvarom, UKvaru očitanja
+	// pod ručnom oznakom (siva značka umjesto stadija), DodatakStadija
+	// „ · nije potvrđeno” ili „ · nije provjereno” iza stadija, VrhKvara
+	// rečenica ispod vrha, a VrhIzDobrog kaže da je vrh zadnje dobro
+	// očitanje, a ne zadnje očitanje
+	KvarOcitanja   map[uuid.UUID]service.StanjeOcitanja
+	UKvaru         map[uuid.UUID]bool
+	DodatakStadija map[uuid.UUID]string
+	VrhKvara       string
+	VrhIzDobrog    bool
 
 	// Presjek korita ispod grafa: gdje se voda nalazi u koritu. Ne pod istu
 	// os kao graf — korito je na Batini 1.643 cm, a graf niske vode 16 —
@@ -564,6 +581,8 @@ func (h *ReadingsHandler) ShowOverview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data.Mjerila = h.znakoviMjerila(ctx, data.Gauges, time.Now())
+	data.Gauges = h.readingService.UzKvar(ctx, h.provjeraKvara(), data.Gauges, nil)
+	data.BezProvjere = h.bezProvjereKvara(ctx, data.Gauges)
 	if data.Pager.Page == 1 && !data.Okno && data.SearchQuery == "" {
 		data.Obilazak = slozObilazak(h.readingService.Obilazak(ctx, u, shown), adresaPopisa(q, nil), time.Now(),
 			func(g models.GaugeSummary) bool { return h.smijeUpisati(r, perms, g) })
@@ -787,6 +806,7 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 	// Zadnje očitanje se uzima tek kad su faze izračunate, inače zaglavlje
 	// stranice ne zna je li koja faza obrane na snazi
 	data.Latest = zadnjeZaVrh(all, structure != nil)
+	h.kvarNaStranici(ctx, &data, station, all)
 
 	years := map[int]bool{}
 	for _, rd := range all {

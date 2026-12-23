@@ -372,6 +372,10 @@ func (h *DashboardHandler) vodostajiDionica(ctx context.Context, dionice []model
 			}
 		}
 	}
+	if h.izvori.UzKvar != nil {
+		_, u, _ := h.pregledLetava(ctx)
+		letve = h.izvori.UzKvar(ctx, letve, u)
+	}
 	var moje []models.GaugeSummary
 	for _, g := range letve {
 		if g.StructureID == "" && dionicaLetve[g.StationID] != "" {

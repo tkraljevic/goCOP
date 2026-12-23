@@ -6,8 +6,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"gocop/internal/docx"
 	"gocop/internal/models"
+	"gocop/internal/service"
 )
 
 // Izvješće o letvi: sve što program o njoj zna i sve što je iz njezina niza
@@ -58,6 +61,35 @@ type IzvjesceLetve struct {
 	Ocitanja      []models.Reading
 	OcitanjaOpis  string // koje je razdoblje odabrano, npr. „zadnjih 30 dana"
 	OcitanjaFazne []models.PragObrane
+	// KvarOcitanja je slučaj kvara mjernog uređaja očitanja, kao na stranici
+	// letve (kvarNaStranici); prazno bez kvara
+	KvarOcitanja map[uuid.UUID]service.StanjeOcitanja
+}
+
+// stadijOcitanja je stupac „Stadij obrane”: naziv stadija, u B i C s
+// dodatkom („Redovna obrana · nije potvrđeno”); prazno ispod praga i za
+// vrijednost uređaja pod ručnom oznakom kvara.
+func (iz IzvjesceLetve) stadijOcitanja(o models.Reading) string {
+	if !o.Phase.InForce() {
+		return ""
+	}
+	if k, ima := iz.KvarOcitanja[o.ID]; ima && k.Dodatak() != "" {
+		return o.Phase.Label() + " · " + k.Dodatak()
+	}
+	return o.Phase.Label()
+}
+
+// napomenaOcitanja je stupac „Napomena”: napomena očitanja, a uz vrijednost
+// uređaja pod ručnom oznakom kvara i „mjerni uređaj je u kvaru”.
+func (iz IzvjesceLetve) napomenaOcitanja(o models.Reading) string {
+	k, ima := iz.KvarOcitanja[o.ID]
+	if !ima || k.Slucaj != service.KvarOznacen {
+		return o.Note
+	}
+	if n := strings.TrimSpace(o.Note); n != "" {
+		return k.Razlog + " · " + n
+	}
+	return k.Razlog
 }
 
 const (
@@ -589,7 +621,7 @@ func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
 	imaStupanj, imaNapomenu, imaTemp, imaIzmjeren := false, false, false, false
 	for _, o := range iz.Ocitanja {
 		imaStupanj = imaStupanj || o.Phase.InForce()
-		imaNapomenu = imaNapomenu || strings.TrimSpace(o.Note) != ""
+		imaNapomenu = imaNapomenu || strings.TrimSpace(iz.napomenaOcitanja(o)) != ""
 		imaTemp, imaIzmjeren = imaTemp || o.TempC != nil, imaIzmjeren || o.FlowM3s != nil
 	}
 	if imaTemp {
@@ -652,11 +684,7 @@ func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
 			red = append(red, q)
 		}
 		if imaStupanj {
-			stupanj := ""
-			if o.Phase.InForce() {
-				stupanj = o.Phase.Label()
-			}
-			red = append(red, stupanj)
+			red = append(red, iz.stadijOcitanja(o))
 		}
 		odakle := o.OriginLabel()
 		if odakle == "" {
@@ -664,7 +692,7 @@ func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
 		}
 		red = append(red, o.Observer, odakle)
 		if imaNapomenu {
-			red = append(red, o.Note)
+			red = append(red, iz.napomenaOcitanja(o))
 		}
 		redci = append(redci, red)
 	}

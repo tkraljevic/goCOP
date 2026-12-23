@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -39,6 +40,12 @@ type IzvoriNaslovne struct {
 	Prije      func(context.Context, models.GaugeSummary) *int // vodostaj 24 h prije zadnjeg očitanja
 	Prava      func(context.Context) (ceka int, nacin string, err error)
 	Djelatnici func() ([]models.User, error)
+	// UredjajiLetava je stanje mjernih uređaja letava iznad praga; pamti se
+	// uz pregled letava. Nil bez provjere kvara.
+	UredjajiLetava func(context.Context, []models.GaugeSummary) map[string]service.UredjajLetve
+	// UzKvar je kopija pregleda letava sa stadijem uz kvar mjernog uređaja
+	// (service.ReadingService.UzKvar); ručne oznake čita svaki put
+	UzKvar func(context.Context, []models.GaugeSummary, map[string]service.UredjajLetve) []models.GaugeSummary
 	// Tjedna je stanje tjedne pripreme lanca prognoze; nil bez nje
 	Tjedna func() *StanjeTjedne
 	// SaZaduzenjem su računi koji imaju ili su imali zaduženje: račun bez
@@ -109,6 +116,8 @@ type zapamceneLetve struct {
 	mu    sync.Mutex
 	kad   time.Time
 	letve []models.GaugeSummary
+	// uredjaji je stanje uređaja letava iznad praga u tom pregledu
+	uredjaji map[string]service.UredjajLetve
 }
 
 // errBezLetava je greška dok poslužitelj nema pregled letava
@@ -117,20 +126,43 @@ var errBezLetava = errors.New("pregled letava nije postavljen")
 // letve su letve iz izvora. Unutar PamtiLetve od zadnjeg pregleda vraća
 // isti, a kartice koje ih traže u isto vrijeme čekaju jedan pregled.
 func (h *DashboardHandler) letve(ctx context.Context) ([]models.GaugeSummary, error) {
+	l, _, err := h.pregledLetava(ctx)
+	return l, err
+}
+
+// pregledLetava su zapamćene letve i stanje mjernih uređaja onih iznad
+// praga, složeno uz isti pregled.
+func (h *DashboardHandler) pregledLetava(ctx context.Context) ([]models.GaugeSummary, map[string]service.UredjajLetve, error) {
 	if h.izvori.Letve == nil {
-		return nil, errBezLetava
+		return nil, nil, errBezLetava
 	}
 	p := &h.pamcenje
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.letve != nil && time.Since(p.kad) < PamtiLetve {
-		return p.letve, nil
+		return p.letve, p.uredjaji, nil
 	}
 	l, err := h.izvori.Letve(ctx)
-	if err == nil {
-		p.letve, p.kad = l, time.Now()
+	if err != nil {
+		return l, nil, err
 	}
-	return l, err
+	var u map[string]service.UredjajLetve
+	if h.izvori.UredjajiLetava != nil {
+		u = h.izvori.UredjajiLetava(ctx, l)
+	}
+	p.letve, p.uredjaji, p.kad = l, u, time.Now()
+	return l, u, nil
+}
+
+// letveUzKvar su zapamćene letve sa stadijem uz kvar mjernog uređaja, za
+// karticu Vodostaji. Ručne oznake kvara čitaju se svaki put, pa se oznaka
+// i njezino poništenje vide odmah.
+func (h *DashboardHandler) letveUzKvar(ctx context.Context) ([]models.GaugeSummary, error) {
+	l, u, err := h.pregledLetava(ctx)
+	if err != nil || h.izvori.UzKvar == nil {
+		return l, err
+	}
+	return h.izvori.UzKvar(ctx, l, u), nil
 }
 
 // nedostupna je kartica čiji izvor podataka nije stigao
@@ -151,7 +183,7 @@ func glavaKartice(id string) KarticaNaslovne {
 // dežurnog i rukovoditelja obrane izvođača samo letve njegova sektora, za
 // rukovoditelja područja sve letve područja
 func (h *DashboardHandler) vodostaji(ctx context.Context, perms *models.UserPermissions, sad time.Time) KarticaNaslovne {
-	letve, err := h.letve(ctx)
+	letve, err := h.letveUzKvar(ctx)
 	if err != nil {
 		return nedostupna(kVodostaji, "Vodostaji trenutačno nisu dostupni.")
 	}
@@ -210,7 +242,7 @@ func (h *DashboardHandler) letveUVodostajima(ctx context.Context, perms *models.
 				gotovo <- nil
 			}
 		}()
-		letve, err := h.letve(ctx)
+		letve, err := h.letveUzKvar(ctx)
 		if err != nil {
 			gotovo <- nil
 			return
@@ -263,15 +295,23 @@ func karticaVodostaja(letve []models.GaugeSummary, prije func(models.GaugeSummar
 	for _, g := range letve {
 		// vodostaj upisan preko objekta stoji na letvi objekta, pa bi redak
 		// objekta bio ista letva još jednom
+		if g.Kvar != nil && g.Kvar.Oznacen {
+			if r, ok := redakOznacenog(g, sad); ok && g.StructureID == "" {
+				k.Redovi = append(k.Redovi, r)
+			}
+			continue
+		}
 		if g.StructureID != "" || g.Latest == nil || g.Latest.LevelCm == nil || !g.Phase.InForce() || sad.Sub(g.Latest.MeasuredAt) > NeaktualnoOcitanje {
 			continue
 		}
 		var p *int
-		if len(k.Redovi) < NajviseRedaka {
+		if len(k.Redovi) < NajviseRedaka && g.Kvar == nil {
 			p = prije(g)
 		}
 		k.Redovi = append(k.Redovi, redakLetve(g, p, sad))
 	}
+	// letva u kvaru bez dobrog očitanja u 3 dana ne broji se, pa ide iza
+	slices.SortStableFunc(k.Redovi, func(a, b RedakKartice) int { return cmp.Compare(boolBroj(b.Hitno), boolBroj(a.Hitno)) })
 	if len(k.Redovi) == 0 {
 		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Nijedna letva nije iznad praga."}
 	}
@@ -285,12 +325,41 @@ func redakLetve(g models.GaugeSummary, prije *int, sad time.Time) RedakKartice {
 	r := RedakKartice{Ikona: "minus", Glavno: g.Name, Sporedno: satOcitanja(g.Latest.MeasuredAt, sad), Vrijednost: fmt.Sprintf("%d cm", cm),
 		URL: g.URL, Hitno: true, Oznaka: &OznakaRetka{Tekst: g.Phase.Label(), Razred: g.Phase.PillClass()}, Letva: g.StationID,
 		Staro: sad.Sub(g.Latest.MeasuredAt) > StaroOcitanje}
+	if g.Kvar != nil {
+		// B i C: umjesto promjene u 24 h razlog, a iza stadija dodatak
+		r.Sporedno += " · " + g.Kvar.Razlog
+		r.Oznaka.Tekst += dodatakStadija(g.Kvar, sad)
+		return r
+	}
 	if prije != nil {
 		d := cm - *prije
 		r.Sporedno += fmt.Sprintf(" · %+d cm u 24 h", d)
 		r.Ikona = map[bool]string{true: "trending-up", false: "trending-down"}[d >= 0]
 	}
 	return r
+}
+
+// redakOznacenog je redak letve pod ručnom oznakom kvara (slučaj A):
+// odlučuje samo zadnje dobro očitanje. Kad je iznad praga i nije starije od
+// NeaktualnoOcitanje, redak je kao za svaku letvu iznad praga, s vodostajem
+// i stadijem iz njega. Starije (do 14 dana) ostaje bez oznake stadija i ne
+// broji se u „iznad praga”, jer se stadij više ne zna. Kad je zadnje dobro
+// ispod praga ili ga nema, letve na kartici nema, ma što uređaj pokazivao.
+func redakOznacenog(g models.GaugeSummary, sad time.Time) (RedakKartice, bool) {
+	d, f := g.Kvar.Dobro, g.Kvar.Faza
+	if d == nil || d.LevelCm == nil || !f.InForce() {
+		return RedakKartice{}, false
+	}
+	r := RedakKartice{Ikona: "minus", Glavno: g.Name, URL: g.URL, Letva: g.StationID}
+	if sad.Sub(d.MeasuredAt) > NeaktualnoOcitanje {
+		r.Sporedno, r.Vrijednost, r.Staro = "nema dobrog očitanja u zadnja 3 dana · "+g.Kvar.Razlog, "—", true
+		return r, true
+	}
+	r.Sporedno = satOcitanja(d.MeasuredAt, sad) + " · " + g.Kvar.Razlog
+	r.Vrijednost, r.Hitno = fmt.Sprintf("%d cm", *d.LevelCm), true
+	r.Oznaka = &OznakaRetka{Tekst: f.Label(), Razred: f.PillClass()}
+	r.Staro = sad.Sub(d.MeasuredAt) > StaroOcitanje
+	return r, true
 }
 
 // StaroOcitanje je koliko staro očitanje kartica pokazuje sivo: letva

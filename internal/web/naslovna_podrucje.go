@@ -410,11 +410,20 @@ func karticaVodostajaMjesta(letve []models.GaugeSummary, prije func(models.Gauge
 	k := glavaKartice(kVodostaji)
 	k.HitnoNaziv = "iznad praga"
 	for _, g := range letve {
+		if g.Kvar != nil && g.Kvar.Oznacen {
+			if r, ok := redakOznacenog(g, sad); ok {
+				if d := dionice[g.StationID]; d != "" {
+					r.Sporedno += " · za " + d
+				}
+				k.Redovi = append(k.Redovi, r)
+			}
+			continue
+		}
 		if !svjeze(g, sad) || g.Latest.LevelCm == nil {
 			continue
 		}
 		var p *int
-		if len(k.Redovi) < NajviseRedaka {
+		if len(k.Redovi) < NajviseRedaka && g.Kvar == nil {
 			p = prije(g)
 		}
 		r := redakLetve(g, p, sad)

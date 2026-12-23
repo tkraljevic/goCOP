@@ -94,7 +94,7 @@ func (h *ReadingsHandler) IzvjesceOcitanjaXLSX(w http.ResponseWriter, r *http.Re
 	}
 	iz := IzvjesceLetve{
 		Dio: izvjesceOcitanja, Station: *station, Sastavio: sastavio, Kad: time.Now(),
-		Krivulje: data.Krivulje, Ocitanja: data.Svi, OcitanjaOpis: data.PogledOpis,
+		Krivulje: data.Krivulje, Ocitanja: data.Svi, OcitanjaOpis: data.PogledOpis, KvarOcitanja: data.KvarOcitanja,
 	}
 	z := zaglavljeIzvozaLetve(models.Terms(), h.sektorZaLetvu(r.Context(), station))
 	posaljiXLSX(w, imeIzvjesca(*station, iz.Kad, iz.Dio), KnjigaLetve(iz, z))

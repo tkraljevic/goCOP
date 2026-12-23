@@ -1053,7 +1053,12 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	server.SetKvaroviMjerila(kvarovi)
 	// Akt, izvješće u 07:00 i list dnevnika COP-a ne upisuju sami vrijednost
 	// uređaja u kvaru (Odluke (23. 12. 2026.)).
-	provjeraKvara := service.NovaProvjeraKvara(kvarovi, repository.NewKvarUredjajaRepository(database, recorder).ZaLetvu, readingRepo)
+	kvarRepo := repository.NewKvarUredjajaRepository(database, recorder)
+	provjeraKvara := service.NovaProvjeraKvara(kvarovi, kvarRepo.ZaLetvu, readingRepo).UzPopise(kvarRepo.PoLetvama, readingRepo)
+	// Isto pravilo daje stadij letve na naslovnoj, popisu letava, stranici
+	// letve, zidu i izvješću letve.
+	server.SetProvjeraKvara(provjeraKvara)
+	zid.SetProvjeraKvara(provjeraKvara)
 	aktService.SetProvjeraKvara(provjeraKvara)
 	izvjescaService.SetProvjeraKvara(provjeraKvara)
 	journalService.SetProvjeraKvara(provjeraKvara)

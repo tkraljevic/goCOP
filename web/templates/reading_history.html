@@ -107,11 +107,12 @@
         {{if .Latest.LevelCm}}{{intOf .Latest.LevelCm}} cm{{else if .Latest.Led}}<span class="letva-nije">{{nazivLeda .Latest.Led}}</span>{{else}}<span class="letva-nije">nije očitan</span>{{end}}
       </div>
       {{if .Latest.Level2Cm}}<span class="reading-meta">nizvodno <strong>{{intOf .Latest.Level2Cm}} cm</strong></span>{{end}}
-      {{if .Latest.Phase.InForce}}<span class="badge {{.Latest.Phase.BadgeClass}}">{{.Latest.Phase.Label}}</span>{{end}}
+      {{if .Latest.Phase.InForce}}<span class="badge {{.Latest.Phase.BadgeClass}}">{{.Latest.Phase.Label}}{{if not .VrhIzDobrog}}{{index .DodatakStadija .Latest.ID}}{{end}}</span>{{end}}
       {{with .Latest.VrstaIzvanRacuna}}<span class="badge badge-inactive" data-vrsta-zadnjeg>{{.}}</span>{{end}}
-    </div>
+    </div>{{with .VrhKvara}}
+    <div class="reading-meta" data-vrh-kvara><strong>{{.}}</strong></div>{{end}}
     <div class="reading-meta letva-kad">
-      zadnje očitanje {{ago .Latest.MeasuredAt}}{{if zastarjelo .Latest.LocalTime}}
+      {{if .VrhIzDobrog}}zadnje dobro očitanje{{else}}zadnje očitanje{{end}} {{ago .Latest.MeasuredAt}}{{if zastarjelo .Latest.LocalTime}}
       <span class="badge badge-inactive" title="Nema novijeg očitanja više od dana">{{icon "triangle-alert"}} kasni</span>{{end}} · {{formatDate .Latest.LocalTime}}
       {{if .Latest.TempC}} · voda <strong>{{brojHRf (deref .Latest.TempC) 1}} °C</strong>{{end}}
       {{if .Latest.RainMm}} · kiša <strong>{{brojHRf (deref .Latest.RainMm) 1}} mm</strong>{{end}}
@@ -282,7 +283,7 @@
         {{if .TempC}}<span class="reading-meta" title="temperatura vode"> · {{brojHRf (deref .TempC) 1}} °C{{if .TempNote}} ({{.TempNote}}){{end}}</span>{{end}}
         {{if .RainMm}}<span class="reading-meta" title="kiša s kišomjera uz letvu, za prethodni dan"> · kiša {{brojHRf (deref .RainMm) 1}} mm</span>{{end}}
         {{with .OpisLeda}}<span class="reading-meta" title="ledena pojava na letvi"> · led: {{.}}</span>{{end}}
-        {{if .Phase.InForce}}<span class="badge {{.Phase.BadgeClass}}" style="margin-left:0.4rem;">{{.Phase.Label}}</span>{{end}}
+        {{if .Phase.InForce}}<span class="badge {{.Phase.BadgeClass}}" style="margin-left:0.4rem;">{{.Phase.Label}}{{index $.DodatakStadija .ID}}</span>{{end}}{{if index $.UKvaru .ID}}<span class="badge badge-inactive" style="margin-left:0.4rem;" data-u-kvaru>u kvaru</span>{{end}}
         {{with .VrstaIzvanRacuna}}<span class="badge badge-inactive" style="margin-left:0.4rem;" data-izvan-racuna>{{.}}</span>{{end}}
       </span>
       <span>{{if index $.Ispravlja .ID}}<a href="/readings/edit/{{.ID}}" class="btn btn-sm btn-link" style="padding:0; color:var(--text-muted);">{{icon "pencil"}}</a>{{end}}</span>

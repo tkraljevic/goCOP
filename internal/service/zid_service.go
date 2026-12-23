@@ -175,7 +175,15 @@ type ZidService struct {
 	// izvodjac javlja gleda li se osoba u dnevniku COP-a kao izvođač
 	// (JournalService.IzvodjacZaCOP); nil dok se ne postavi
 	izvodjac func(u *models.User) bool
+	// provjeraKvara daje stadij očitanja uz kvar mjernog uređaja; nil bez
+	// provjere (tada je zid kao i prije)
+	provjeraKvara *ProvjeraKvara
 }
+
+// SetProvjeraKvara postavlja provjeru kvara mjernog uređaja: vrijednost
+// uređaja pod ručnom oznakom kvara ne diže događaj, a u B i C iza stadija
+// stoji „nije potvrđeno” ili „nije provjereno” (Odluke (23. 12. 2026.)).
+func (s *ZidService) SetProvjeraKvara(p *ProvjeraKvara) { s.provjeraKvara = p }
 
 // SetStanjaSektora postavlja stanja obrane iz ovjerenih akata (AktService)
 func (s *ZidService) SetStanjaSektora(f func(ctx context.Context, sektor string, t time.Time) (map[string]models.StanjeObrane, error)) {
@@ -510,6 +518,35 @@ type opisivac struct {
 	// brisanjaOcitanja: po očitanju (identifikator zapisa u knjizi) njegovo
 	// brisanje, nil dok očitanje vrijedi (ucitajBrisanjaOcitanja)
 	brisanjaOcitanja map[string]*Ponistenje
+	// kvarovi: današnje stanje kvara mjernog uređaja po šifri letve, čita
+	// se jednom po iscrtavanju zida (kvarLetve)
+	kvarovi      map[string]KvarLetve
+	oznake       map[string][]models.KvarUredjaja
+	greskaOznaka bool
+	oznakeProc   bool
+}
+
+// kvarLetve je današnje stanje kvara mjernog uređaja letve st. Ručne
+// oznake svih letava čitaju se jednim upitom, a stanje uređaja u roku
+// RokUredjaja; što ne stigne, slučaj je C.
+func (c *opisivac) kvarLetve(st *models.Station) (KvarLetve, bool) {
+	p := c.s.provjeraKvara
+	if p == nil || st.Code == "" {
+		return KvarLetve{}, false
+	}
+	if k, ima := c.kvarovi[st.Code]; ima {
+		return k, true
+	}
+	if !c.oznakeProc {
+		c.oznake, c.greskaOznaka = p.Oznake(c.ctx)
+		c.oznakeProc = true
+	}
+	if c.kvarovi == nil {
+		c.kvarovi = map[string]KvarLetve{}
+	}
+	k := KvarIz(c.oznake[st.Code], c.greskaOznaka, p.Uredjaji(c.ctx, []string{st.Code})[st.Code])
+	c.kvarovi[st.Code] = k
+	return k, true
 }
 
 func (c *opisivac) journal(id string) *models.Journal {
@@ -1052,8 +1089,17 @@ func (c *opisivac) ocitanjeIznadPraga(d *Dogadjaj, v ledger.Version, nova bool) 
 	if faza == models.PhaseNormal || faza == models.PhaseUnknown {
 		return false
 	}
+	stadij := faza.Label()
+	if k, ima := c.kvarLetve(st); ima {
+		switch s := k.Za(r); s.Slucaj {
+		case KvarOznacen:
+			return false // vrijednost uređaja u kvaru ne javlja se kao očitanje iznad praga
+		case KvarNepotvrden, KvarNeprovjeren:
+			stadij += " · " + s.Dodatak()
+		}
+	}
 	d.Naslov, d.Vazno = "Očitanje iznad praga", faza.Severity() >= models.PhaseEmergency.Severity()
-	d.Tekst = fmt.Sprintf("%s: %s · %s · %s", st.Name, vodostajDogadaja(r), faza.Label(), r.MeasuredAt.In(models.Zagreb).Format("2.1. 15:04"))
+	d.Tekst = fmt.Sprintf("%s: %s · %s · %s", st.Name, vodostajDogadaja(r), stadij, r.MeasuredAt.In(models.Zagreb).Format("2.1. 15:04"))
 	d.Link, d.Letva = "/stations/"+r.StationID, r.StationID
 	d.Tko = c.ime(r.UserID)
 	c.sektorLetve(d, st)

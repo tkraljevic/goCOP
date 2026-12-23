@@ -385,18 +385,15 @@ func (x listLetve) ocitanja(iz IzvjesceLetve) {
 		if odakle == "" {
 			odakle = o.Source
 		}
-		stupanj := ""
-		if o.Phase.InForce() {
-			stupanj = o.Phase.Label()
-		}
+		napomena := iz.napomenaOcitanja(o)
 		row = append(row,
-			xlsxw.T(stupanj, xlsxw.TablicaTekst),
+			xlsxw.T(iz.stadijOcitanja(o), xlsxw.TablicaTekst),
 			xlsxw.T(o.Observer, xlsxw.TablicaTekst),
 			xlsxw.T(odakle, xlsxw.TablicaTekst),
-			xlsxw.T(o.Note, xlsxw.TablicaTekst))
+			xlsxw.T(napomena, xlsxw.TablicaTekst))
 		r := x.l.Redak()
 		x.l.Dodaj(row...)
-		x.l.Visina(r, visinaTeksta(o.Note, 30, 18, 18))
+		x.l.Visina(r, visinaTeksta(napomena, 30, 18, 18))
 	}
 	x.napomena("Kota vode i protok nisu mjereni nego preračunati iz kote nule vodomjera i službene krivulje protoka koja je tada vrijedila.")
 }

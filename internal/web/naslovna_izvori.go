@@ -24,6 +24,12 @@ func (s *Server) izvoriNaslovne() IzvoriNaslovne {
 		Letve: func(ctx context.Context) ([]models.GaugeSummary, error) {
 			return s.readingService.Overview(ctx)
 		},
+		UredjajiLetava: func(ctx context.Context, l []models.GaugeSummary) map[string]service.UredjajLetve {
+			return s.stadijKvara.UredjajiLetava(ctx, l)
+		},
+		UzKvar: func(ctx context.Context, l []models.GaugeSummary, u map[string]service.UredjajLetve) []models.GaugeSummary {
+			return s.readingService.UzKvar(ctx, s.stadijKvara, l, u)
+		},
 		Prije:        s.vodostajPrijeDan,
 		Prava:        s.pravaNaslovne,
 		Tjedna:       s.stanjeTjedne,

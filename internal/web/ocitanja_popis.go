@@ -32,6 +32,12 @@ type RedakLetve struct {
 	// stadija (naziv vrste bilješke ili kvalitete), a IzvanStadijaZa kad je
 	// očitano i koliko; vodostaj i stadij u retku su iz zadnjeg pouzdanog.
 	IzvanStadija, IzvanStadijaZa string
+	// Stadij je značka stadija; nil kad letva nije iznad praga. Uz kvar
+	// mjernog uređaja u A je iz zadnjeg dobrog očitanja, a u B i C s
+	// dodatkom (znackaPopisa).
+	Stadij *ZnackaStadija
+	// Neprovjereno: stadij je slučaj C, provjera kvara trenutno ne radi
+	Neprovjereno bool
 }
 
 // SkupinaLetava su letve iste vode; objekti s letvom imaju svoju skupinu
@@ -91,6 +97,8 @@ func redakOcitanja(g models.GaugeSummary, protok ProtokLetve, znak ZnakLetve, sa
 	r := RedakLetve{G: g, Trend: smjerTrenda(g), Skokova: znak.Skokova, KvarZa: znak.Kvar, Teren: znak.Teren, CekaRucno: znak.CekaRucno,
 		Kvar: kvarUPopisu(znak)}
 	r.IzvanStadija, r.IzvanStadijaZa = izvanStadijaURetku(g.IzvanStadija, sad)
+	r.Stadij = znackaPopisa(g, sad)
+	r.Neprovjereno = r.Stadij != nil && g.Kvar != nil && g.Kvar.Neprovjereno
 	l := g.Latest
 	if l == nil {
 		return r
