@@ -138,6 +138,22 @@ func verzijaIzArhive(redak interface{ Scan(...any) error }) (ledger.Version, err
 	return v, err
 }
 
+// verzijeIzArhive čita sve retke arhive, zatvori ih i u poKanalima zbroji
+// verzije svakog kanala
+func verzijeIzArhive(redci *sql.Rows, poKanalima map[string]int) ([]ledger.Version, error) {
+	defer func() { _ = redci.Close() }() // samo čitanje
+	var versions []ledger.Version
+	for redci.Next() {
+		v, err := verzijaIzArhive(redci)
+		if err != nil {
+			return nil, err
+		}
+		versions = append(versions, v)
+		poKanalima[v.Channel]++
+	}
+	return versions, nil
+}
+
 // ImportFile čita arhivu i primjenjuje verzije kao da su stigle razmjenom,
 // uz rupe izvoznika (rupeIzArhive). Datoteka se otvara samo za čitanje:
 // uvoz je ne smije mijenjati, a kad je nema, ne smije je napraviti.
@@ -159,17 +175,10 @@ func (s *Service) ImportFile(ctx context.Context, path string) (ImportReport, er
 	if err != nil {
 		return rep, fmt.Errorf("čitanje arhive: %w", err)
 	}
-	var versions []ledger.Version
-	for rows.Next() {
-		v, err := verzijaIzArhive(rows)
-		if err != nil {
-			rows.Close()
-			return rep, err
-		}
-		versions = append(versions, v)
-		rep.Channels[v.Channel]++
+	versions, err := verzijeIzArhive(rows, rep.Channels)
+	if err != nil {
+		return rep, err
 	}
-	rows.Close()
 	rep.Versions = len(versions)
 	if len(versions) == 0 {
 		return rep, fmt.Errorf("arhiva je prazna")

@@ -35,8 +35,8 @@ func nastalaU(t *testing.T, s *Service, id string, kad time.Time) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := res.RowsAffected(); n != 1 {
-		t.Fatalf("verzije %s nema u knjizi", id)
+	if n, err := res.RowsAffected(); n != 1 || err != nil {
+		t.Fatalf("verzija %s: promijenjeno %d redaka, %v", id, n, err)
 	}
 }
 
@@ -595,10 +595,11 @@ func TestUvozPokvareneKopijeKojuIma(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, paket := izvezi(t, osn, CopObuhvat{}, []string{""}, false)
-	for ime, uvezi := range map[string]func() error{
+	uvozi := map[string]func() error{
 		"arhiva": func() error { _, err := b.ImportFile(ctxRub, put); return err },
 		"paket":  func() error { _, err := b.UveziCop(ctxRub, paket); return err },
-	} {
+	}
+	for ime, uvezi := range uvozi {
 		if err := uvezi(); err != nil {
 			t.Fatal(ime, err)
 		}
@@ -614,6 +615,11 @@ func TestUvozPokvareneKopijeKojuIma(t *testing.T) {
 	}
 	if _, err := b.kojihNema(ctxRub, sve); err == nil {
 		t.Error("greška čitanja knjige nije javljena")
+	}
+	for ime, uvezi := range uvozi {
+		if uvezi() == nil {
+			t.Errorf("%s: uvoz bez knjige nije javio grešku", ime)
+		}
 	}
 }
 

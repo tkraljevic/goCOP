@@ -886,7 +886,7 @@ func (r *UserRepository) GetPastDutiesForUser(userID uuid.UUID) ([]models.Prijas
 			// vrijeme opoziva je vrijeme zadnje verzije zaduženja u knjizi
 			// verzija; MAX() vraća tekst, ne DATETIME, pa se tumači ovdje
 			var kad sql.NullString
-			_ = r.db.QueryRow(`SELECT MAX(created_at) FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at"), EntityDuties, d.ID.String()).Scan(&kad)
+			_ = r.db.QueryRow(`SELECT MAX(created_at) FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at"), EntityDuties, d.ID.String()).Scan(&kad) // bez vremena opoziva zaduženje se i dalje prikaže
 			if kad.Valid {
 				if t, ok := parseDBTime(kad.String); ok {
 					pz.OpozvanoAt = &t
