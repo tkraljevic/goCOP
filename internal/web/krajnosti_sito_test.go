@@ -82,7 +82,7 @@ func TestKrajnostiBezKvaraMjerila(t *testing.T) {
 // Bez sita (čvor bez provjere kvara) provjera krajnosti ne izbacuje ništa.
 func TestSitoKrajnostiBezSita(t *testing.T) {
 	var f service.SitoKrajnosti = sitoKrajnosti(func() SitoOcitanja { return nil })
-	if f(context.Background(), "letva")(time.Now()) {
+	if f(context.Background(), "letva")(time.Now()) != service.KrajnostMjerenje {
 		t.Error("bez sita izbačeno")
 	}
 }

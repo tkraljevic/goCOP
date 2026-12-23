@@ -237,7 +237,9 @@ func (h *PrognozeHandler) satniNizLetve(ctx context.Context, postaje map[string]
 // izbacuje. Noćna arhiva ne izdvaja sve što sito izbacuje (lažni skok,
 // vrijednost iznad gornje granice letve, vrijednost koja čeka potvrdu, ni
 // ručnu oznaku kvara od danas), pa bi takav sat inače ostao s vrijednošću
-// iz arhive. Bez sita (p nil) ne miče ništa.
+// iz arhive. Automatsko očitanje iz sata koji je sito vodilo kao ručni
+// također ne ulazi: o njemu sito ne kaže ništa, pa bi i kvar pod oznakom
+// ušao u vrijednost dana. Bez sita (p nil) ne miče ništa.
 func bezIzbacenih(rs []models.Reading, p *prognoza.Prosijano, poSatu map[int64]float64) []models.Reading {
 	if p == nil {
 		return rs
@@ -247,7 +249,7 @@ func bezIzbacenih(rs []models.Reading, p *prognoza.Prosijano, poSatu map[int64]f
 			delete(poSatu, sat)
 		}
 	}
-	return bezAutomatskih(rs, p.Izbaceno)
+	return prosijano(rs, p, prognoza.Prosijano.Izbaceno)
 }
 
 // dodajIzArhive upisuje satne vrijednosti letve iz arhive (za akumulaciju

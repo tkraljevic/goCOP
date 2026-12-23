@@ -145,7 +145,20 @@ func (s *ReadingService) PrvoOcitanje(ctx context.Context, stationID string) (ti
 // lažni skok, vrijednost iznad gornje granice letve, kvar mjernog uređaja
 // koji potvrđuje susjed. Provjera vrijedi za jedno traženje krajnosti, pa
 // smije pamtiti što je pročitala.
-type SitoKrajnosti func(ctx context.Context, letva string) func(kad time.Time) bool
+type SitoKrajnosti func(ctx context.Context, letva string) func(kad time.Time) SudKrajnosti
+
+// SudKrajnosti je što sito kaže o automatskom očitanju kandidata krajnosti.
+type SudKrajnosti uint8
+
+const (
+	// KrajnostMjerenje: očitanje je mjerenje i smije biti krajnost.
+	KrajnostMjerenje SudKrajnosti = iota
+	// KrajnostKvar: sito ga izbacuje kao kvar; broji se među izostavljenima.
+	KrajnostKvar
+	// KrajnostBezSuda: sito ga nije sudilo (sat je vodilo kao ručni), pa ne
+	// smije biti krajnost, a ne broji se ni kao kvar.
+	KrajnostBezSuda
+)
 
 // KandidataKrajnosti je koliko najviših i najnižih očitanja krajnosti
 // pogleda kroz sito prije nego odustane. Sito izbacuje kratke kvarove, a
@@ -224,23 +237,28 @@ func (s *ReadingService) kandidataKrajnosti() int {
 	return 1
 }
 
-// izbacenoKrajnosti kaže je li očitanje letve u trenutku izbačeno kao kvar;
-// bez sita ili šifre letve nijedno nije.
-func (s *ReadingService) izbacenoKrajnosti(ctx context.Context, letva string) func(time.Time) bool {
+// izbacenoKrajnosti kaže što sito kaže o očitanju letve u trenutku; bez
+// sita ili šifre letve svako je mjerenje.
+func (s *ReadingService) izbacenoKrajnosti(ctx context.Context, letva string) func(time.Time) SudKrajnosti {
 	if s.sito == nil || letva == "" {
-		return func(time.Time) bool { return false }
+		return func(time.Time) SudKrajnosti { return KrajnostMjerenje }
 	}
 	return s.sito(ctx, letva)
 }
 
-// prvaBezKvara je prvi kandidat koji nije izbačen kao kvar (ručno očitanje
-// nikad nije); izbačene pamti u izbaceni.
-func prvaBezKvara(niz []repository.KandidatKrajnosti, izbaceno func(time.Time) bool, izbaceni map[time.Time]bool) (models.KrajnostIzNiza, bool) {
+// prvaBezKvara je prvi kandidat koji je mjerenje (ručno očitanje uvijek
+// jest); izbačene kao kvar pamti u izbaceni, a one bez suda preskače.
+func prvaBezKvara(niz []repository.KandidatKrajnosti, sud func(time.Time) SudKrajnosti, izbaceni map[time.Time]bool) (models.KrajnostIzNiza, bool) {
 	for _, c := range niz {
-		if c.Rucno || !izbaceno(c.Kad) {
+		if c.Rucno {
 			return c.KrajnostIzNiza, true
 		}
-		izbaceni[c.Kad] = true
+		switch sud(c.Kad) {
+		case KrajnostMjerenje:
+			return c.KrajnostIzNiza, true
+		case KrajnostKvar:
+			izbaceni[c.Kad] = true
+		}
 	}
 	return models.KrajnostIzNiza{}, false
 }

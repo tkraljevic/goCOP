@@ -370,6 +370,10 @@ func (h *PrognozeHandler) mjerenjaIzvozaSaSitom(ctx context.Context, st models.S
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
+	// List daje od dva očitanja iz istog trenutka prvo kasnije upisano, a
+	// sito uzima prije upisano; izmjereno po satu (poSatu) uzima prvo s
+	// popisa, pa u istom trenutku ide prvo prije upisano
+	slices.SortStableFunc(sva, istiTrenutakRedomUpisa)
 	p, err = h.prosijanoZaIzvoz(ctx, st, sva)
 	if err != nil {
 		return nil, nil, nil, nil, err
@@ -382,6 +386,15 @@ func (h *PrognozeHandler) mjerenjaIzvozaSaSitom(ctx context.Context, st models.S
 		}
 	}
 	return slices.DeleteFunc(rs, izvan), slices.DeleteFunc(samoProtok, izvanIzvoza(nil, od, do)), izbaceni, p, nil
+}
+
+// istiTrenutakRedomUpisa slaže očitanja od novijeg prema starijem, kao
+// ReadingRepository.List, a dva iz istog trenutka redom upisa.
+func istiTrenutakRedomUpisa(a, b models.Reading) int {
+	if c := b.MeasuredAt.Compare(a.MeasuredAt); c != 0 {
+		return c
+	}
+	return a.CreatedAt.Compare(b.CreatedAt)
 }
 
 // izvanIzvoza javlja da očitanje ne ide u mjere točnosti: izvan je od do do,
@@ -514,29 +527,42 @@ func uzStanjeSita(ctx context.Context) context.Context {
 // očitanje ostaje: vrijednosti izvan općeg raspona krajnosti su već
 // izostavile.
 func sitoKrajnosti(sito func() SitoOcitanja) service.SitoKrajnosti {
-	return func(ctx context.Context, letva string) func(time.Time) bool {
+	return func(ctx context.Context, letva string) func(time.Time) service.SudKrajnosti {
 		s := sito()
 		if s == nil {
-			return func(time.Time) bool { return false }
+			return func(time.Time) service.SudKrajnosti { return service.KrajnostMjerenje }
 		}
 		type prozor struct {
 			od, do time.Time
 			p      prognoza.Prosijano
 		}
 		var prozori []prozor
-		return func(kad time.Time) bool {
+		return func(kad time.Time) service.SudKrajnosti {
 			for _, pr := range prozori {
 				if !kad.Before(pr.od) && !kad.After(pr.do) {
-					return pr.p.Izbaceno(kad)
+					return sudKrajnosti(pr.p, kad)
 				}
 			}
 			od, do := kad.Add(-ProzorSita/2), kad.Add(ProzorSita/2)
 			p, err := s.Prosij(ctx, letva, od.Add(-OkoSita), do.Add(OkoSita))
 			if err != nil {
-				return false
+				return service.KrajnostMjerenje
 			}
 			prozori = append(prozori, prozor{od: od, do: do, p: p})
-			return p.Izbaceno(kad)
+			return sudKrajnosti(p, kad)
 		}
 	}
+}
+
+// sudKrajnosti je sud sita p o automatskom očitanju iz trenutka kad: iz sata
+// koji je sito vodilo kao ručni nije suđeno, pa ne smije biti krajnost (i
+// kvar pod oznakom bi prošao kao voda), a ne broji se ni kao kvar.
+func sudKrajnosti(p prognoza.Prosijano, kad time.Time) service.SudKrajnosti {
+	switch {
+	case p.Izbaceno(kad):
+		return service.KrajnostKvar
+	case p.Rucni(kad):
+		return service.KrajnostBezSuda
+	}
+	return service.KrajnostMjerenje
 }

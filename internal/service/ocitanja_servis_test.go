@@ -862,8 +862,8 @@ func TestKrajnostiKadSitoIzbaciSveKandidate(t *testing.T) {
 	if k, n, _, najmanje := bezUsluge.KrajnostiBezKvara(ctx, id); k != nil || n != 0 || najmanje {
 		t.Errorf("bez usluge: %+v %d %v", k, n, najmanje)
 	}
-	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) bool {
-		return func(kad time.Time) bool { return kvar[kad.UTC()] }
+	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) SudKrajnosti {
+		return func(kad time.Time) SudKrajnosti { return sudIz(kvar[kad.UTC()]) }
 	})
 	// letva koje nema u registru nema ni krajnosti
 	if k, n, _, _ := o.rs.KrajnostiBezKvara(ctx, "nepostojeca"); k != nil || n != 0 {
@@ -893,8 +893,8 @@ func TestKrajnostiBrojeCekanjeRucnog(t *testing.T) {
 		o.upisi(t, models.Reading{StationID: id, MeasuredAt: kad, LevelCm: cmP(412), Source: models.ReadingSourceImport})
 	}
 	o.upisi(t, models.Reading{StationID: id, MeasuredAt: sat.Add(-4 * time.Hour), LevelCm: cmP(432), Source: models.ReadingSourceManual})
-	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) bool {
-		return func(kad time.Time) bool { return izbaceno[kad.UTC()] }
+	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) SudKrajnosti {
+		return func(kad time.Time) SudKrajnosti { return sudIz(izbaceno[kad.UTC()]) }
 	})
 	k, kvar, cekaju, _ := o.rs.KrajnostiBezKvara(ctx, id)
 	if len(k) != 2 || k[0].LevelCm != 432 || kvar != 1 || cekaju != 2 {
@@ -939,5 +939,29 @@ func TestCekanjaRucnogPoLetvi(t *testing.T) {
 	}
 	if c := o.rs.CekanjaRucnog(ctx, sat); len(c) != 0 {
 		t.Errorf("bez baze: %+v", c)
+	}
+}
+
+// sudIz je sud sita krajnosti iz toga je li očitanje izbačeno.
+func sudIz(izbaceno bool) SudKrajnosti {
+	if izbaceno {
+		return KrajnostKvar
+	}
+	return KrajnostMjerenje
+}
+
+// Očitanje o kojem sito ne sudi (sat je vodilo kao ručni) ne može biti
+// krajnost, a ne broji se ni kao kvar. Brojevi su izmišljeni.
+func TestKrajnostiPreskacuOcitanjeBezSuda(t *testing.T) {
+	niz := []repository.KandidatKrajnosti{
+		{KrajnostIzNiza: models.KrajnostIzNiza{LevelCm: 900}, Kad: time.Unix(3*3600, 0)},
+		{KrajnostIzNiza: models.KrajnostIzNiza{LevelCm: 800}, Kad: time.Unix(2*3600, 0)},
+		{KrajnostIzNiza: models.KrajnostIzNiza{LevelCm: 126}, Kad: time.Unix(3600, 0)},
+	}
+	sud := map[int64]SudKrajnosti{3: KrajnostBezSuda, 2: KrajnostKvar, 1: KrajnostMjerenje}
+	izbaceni := map[time.Time]bool{}
+	c, ima := prvaBezKvara(niz, func(kad time.Time) SudKrajnosti { return sud[kad.Unix()/3600] }, izbaceni)
+	if !ima || c.LevelCm != 126 || len(izbaceni) != 1 || !izbaceni[time.Unix(2*3600, 0)] {
+		t.Errorf("krajnost %+v (%v), izbačeni %v", c, ima, izbaceni)
 	}
 }
