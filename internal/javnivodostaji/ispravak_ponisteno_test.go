@@ -217,22 +217,3 @@ func TestUskladjenoBezVrijednostiUredjaja(t *testing.T) {
 		t.Errorf("s ispravkom: %+v %v", i, ima)
 	}
 }
-
-// Usklađuje se od prvog ručnog iza zadnjeg ručnog prije raspona, i kad ono
-// više ne vrijedi: što je bilo prije njega, plan ne zna.
-func TestPrvoRucno(t *testing.T) {
-	ponisteno := func(dan int) models.UpisanoOcitanje {
-		return models.UpisanoOcitanje{Kad: uSat(dan, 0), Rucno: true, Ponisteno: true}
-	}
-	ranije, uRasponu := rucno(2, 312), rucno(5, 313)
-	upisana := []models.UpisanoOcitanje{ponisteno(1), ranije, preuzeto(3, 0, 355, 355), uRasponu, ponisteno(4)}
-	if od := prvoRucno(upisana, []models.UpisanoOcitanje{ranije}); !od.Equal(uSat(4, 0)) {
-		t.Errorf("uz ranije ručno: %v", od)
-	}
-	if od := prvoRucno(upisana, nil); !od.Equal(uSat(1, 0)) {
-		t.Errorf("bez ranijeg: %v", od)
-	}
-	if od := prvoRucno(upisana[2:3], nil); !od.IsZero() {
-		t.Errorf("bez ručnih: %v", od)
-	}
-}
