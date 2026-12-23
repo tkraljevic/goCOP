@@ -261,3 +261,57 @@ func TestTendencijaAktaBezVrijednostiUredjajaUKvaru(t *testing.T) {
 		t.Errorf("dojavljeni vodostaj: %v %+v", err, a)
 	}
 }
+
+// Vodočuvar dvaput rukom upiše vodostaj, a uređaj cijelo vrijeme javlja
+// 120 cm, pa vrijednosti uređaja čekaju ručno očitanje (stanje iz baze).
+// Zadnje je ručno očitanje i akt ga uzima bez izbora i bez napomene, jer
+// se ručni upis ne ograđuje.
+func TestAktUzimaRucnoDokUredjajCekaRucno(t *testing.T) {
+	o := novaOkolinaAkta(t)
+	ctx := context.Background()
+	if _, err := o.baza.Exec(`UPDATE stations SET javni_uvoz = 1, javni_url = 'https://vodostaji.voda.hr/Home/PregledVodostajaPostaje?postajaID=1' WHERE id = ?`, o.letva.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	ocitanja := repository.NewReadingRepository(o.baza, ledger.New(o.baza, "test"))
+	sat := time.Now().Truncate(time.Hour)
+	for h := -6; h <= -1; h++ {
+		v := 120
+		if err := ocitanja.Create(ctx, &models.Reading{ID: uuid.New(), StationID: o.letva.ID.String(), MeasuredAt: sat.Add(time.Duration(h) * time.Hour),
+			LevelCm: &v, Source: models.ReadingSourceImport, Origin: "vodostaji.voda.hr"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o.uredjaj(t, 390, sat.Add(-3*time.Hour+10*time.Minute), models.ReadingSourceManual)
+	zadnje := o.uredjaj(t, 398, sat.Add(-time.Hour+10*time.Minute), models.ReadingSourceManual)
+	if c, err := ocitanja.CekanjeRucnog(ctx, o.letva.Code, time.Now()); err != nil || !c.Ceka() {
+		t.Fatalf("uređaj ne čeka ručno očitanje (%+v, %v); test ne bi ništa dokazao", c, err)
+	}
+	o.akti.SetProvjeraKvara(service.NovaProvjeraKvara(nil, nil, ocitanja))
+	izbor, err := o.akti.IzborOcitanja(ctx, o.letva, 0)
+	if err != nil || len(izbor.Ocitanja) == 0 || izbor.Ocitanja[0].ID != zadnje || izbor.Zadano != 0 || izbor.BezZadanog.Slucaj != service.BezKvara {
+		t.Fatalf("izbor: zadano %d, bez zadanog %+v, %v", izbor.Zadano, izbor.BezZadanog, err)
+	}
+	if a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, o.zahtjev("")); err != nil || a.VodostajCm == nil || *a.VodostajCm != 398 || a.VodostajNapomena != "" {
+		t.Fatalf("akt: %v %+v", err, a)
+	}
+}
+
+// Duga oznaka kvara: pod njom je više od 200 vrijednosti uređaja, više nego
+// što stane na jednu stranicu izbora. Akt mora potražiti dalje unatrag i
+// ponuditi dva dobra (ručna) očitanja prije oznake, a ne reći da letva nema
+// očitanja.
+func TestAktNalaziDobraOcitanjaIzaDugeOznake(t *testing.T) {
+	o := novaOkolinaAkta(t)
+	ctx := context.Background()
+	sad := time.Now()
+	pocetak := sad.Add(-110 * time.Minute)
+	for i := range 250 {
+		o.uredjaj(t, 390, pocetak.Add(time.Duration(i)*20*time.Second), models.ReadingSourceAutomatic)
+	}
+	// oznaka počinje punim satom, kao u programu
+	o.akti.SetProvjeraKvara(service.NovaProvjeraKvara(nil, oznakeOd(pocetak.Truncate(time.Hour)), nil))
+	izbor, err := o.akti.IzborOcitanja(ctx, o.letva, 0)
+	if err != nil || len(izbor.Ocitanja) != 2 || *izbor.Ocitanja[0].LevelCm != 320 || *izbor.Ocitanja[1].LevelCm != 310 {
+		t.Fatalf("izbor iza duge oznake: %d očitanja %+v, %v", len(izbor.Ocitanja), izbor.Ocitanja, err)
+	}
+}

@@ -160,6 +160,8 @@ func TestZadanoOcitanjeAkta(t *testing.T) {
 		{"bez kvara, od jučer", []OcitanjeZaAkt{jucer}, false, StanjeOcitanja{}, 0, StanjeOcitanja{}},
 		{"B", []OcitanjeZaAkt{{Reading: uredjaja(900, uSat(11, 0)), Stanje: b}, danas}, false, StanjeOcitanja{}, -1, b},
 		{"čeka ručno", []OcitanjeZaAkt{danas}, false, cekanje, -1, cekanje},
+		{"čeka ručno, zadnje je ručno od danas", []OcitanjeZaAkt{{Reading: rucno(398, uSat(9, 0))}, danas}, false, cekanje, 0, StanjeOcitanja{}},
+		{"čeka ručno, bez očitanja", nil, false, cekanje, -1, cekanje},
 		{"A, dobro od danas", []OcitanjeZaAkt{danas}, true, StanjeOcitanja{}, 0, StanjeOcitanja{}},
 		{"A, dobro od jučer", []OcitanjeZaAkt{jucer}, true, StanjeOcitanja{}, -1, a},
 		{"A u trenutku akta, od jučer", []OcitanjeZaAkt{jucer}, false, a, -1, a},

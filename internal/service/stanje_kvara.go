@@ -307,11 +307,12 @@ func (p *ProvjeraKvara) Sada() time.Time {
 }
 
 // Letve je stanje kvara letve st za dokument koji gleda očitanja od od do
-// do. Prepoznati kvarovi traže se u cijelom razdoblju, pa ih je i dok
-// dokument nastaje kasnije (list se osvježi i sutra); početak kvara traži
-// se i prije od. Greška čitanja ne zaustavlja dokument: zapiše se u dnevnik
-// programa, a očitanja uređaja koja nisu u kvaru dobiju slučaj C. Letva
-// čija svojstva nisu naučena i arhiva koja se ne da čitati daju slučaj C.
+// do. Prepoznati kvarovi traže se u cijelom razdoblju i u očitanjima
+// poslije njega (krajCitanja), jer se kvar često vidi tek kasnije (list se
+// osvježi i sutra); početak kvara traži se i prije od. Greška čitanja ne
+// zaustavlja dokument: zapiše se u dnevnik programa, a očitanja uređaja
+// koja nisu u kvaru dobiju slučaj C. Letva čija svojstva nisu naučena i
+// arhiva koja se ne da čitati daju slučaj C.
 func (p *ProvjeraKvara) Letve(ctx context.Context, st *models.Station, od, do time.Time) KvarLetve {
 	if p == nil || st == nil || st.Code == "" {
 		return KvarLetve{}
@@ -319,7 +320,7 @@ func (p *ProvjeraKvara) Letve(ctx context.Context, st *models.Station, od, do ti
 	oz, greska := p.oznakeLetve(ctx, st.Code)
 	u := p.cekanje(ctx, st.Code)
 	if p.provjerava(ctx, st.Code) {
-		kv, err := p.mjerila.KvaroviRazdoblja(ctx, st.Code, od, do)
+		kv, err := p.mjerila.KvaroviRazdoblja(ctx, st.Code, od, krajCitanja(do, p.sada()))
 		if err != nil {
 			log.Printf("kvar mjernog uređaja letve %s se ne da provjeriti: %v", st.Code, err)
 			u.greska = true
@@ -395,6 +396,21 @@ func (p *ProvjeraKvara) uredjaj(ctx context.Context, sifra string) UredjajLetve 
 		u.kvarovi = []prepoznatKvar{{od: kv.Pocetak(), razlog: razlogPrepoznatog(*kv)}}
 	}
 	return u
+}
+
+// krajCitanja je do kada se čitaju očitanja za kvar dokumenta koji
+// završava u do. Kvar se često prepozna tek iz kasnijih očitanja (uređaj
+// stoji satima), pa se čita do sada, ali najviše ProzorStanja iza do, da
+// starom dokumentu granica čitanja unatrag ne odreže njegov dan.
+func krajCitanja(do, sada time.Time) time.Time {
+	kraj := do.Add(plato.ProzorStanja)
+	if sada.Before(kraj) {
+		kraj = sada
+	}
+	if kraj.Before(do) {
+		return do
+	}
+	return kraj
 }
 
 // razlogPrepoznatog je razlog uz kvar koji je prepoznao program.

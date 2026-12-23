@@ -202,3 +202,26 @@ func TestNapomenaVodostajaUSektorskomTekstu(t *testing.T) {
 		t.Errorf("tekst:\n%q\n%q", got, want)
 	}
 }
+
+// Kvar dokumenta čita se i iz očitanja poslije njegova razdoblja, do sada,
+// ali najviše dva tjedna iza kraja: dokument od prije mjesec dana ne smije
+// izgubiti svoj dan zbog granice čitanja unatrag.
+func TestKrajCitanjaKvaraDokumenta(t *testing.T) {
+	do := uSat(9, 0)
+	for _, c := range []struct {
+		ime        string
+		sada, zele time.Time
+	}{
+		{"složen poslijepodne", uSat(16, 0), uSat(16, 0)},
+		{"star dokument", do.Add(30 * 24 * time.Hour), do.Add(plato.ProzorStanja)},
+		{"dokument za danas, dan traje", uSat(8, 0), do},
+	} {
+		m := &probnaMjerila{}
+		p := NovaProvjeraKvara(m, nil, nil)
+		p.sada = func() time.Time { return c.sada }
+		p.Letve(context.Background(), &models.Station{Code: "x-letva"}, uSat(5, 0), do)
+		if !m.od.Equal(uSat(5, 0)) || !m.do.Equal(c.zele) {
+			t.Errorf("%s: čita od %v do %v, želim do %v", c.ime, m.od, m.do, c.zele)
+		}
+	}
+}
