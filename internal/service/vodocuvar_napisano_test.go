@@ -2,8 +2,12 @@ package service
 
 import (
 	"context"
+	"os"
+	"os/exec"
+	"strings"
 	"testing"
 	"time"
+	_ "unsafe" // go:linkname
 
 	"github.com/google/uuid"
 
@@ -109,6 +113,50 @@ func TestIspravakNacrtaNakonSataNaprijed(t *testing.T) {
 		if n, err := repository.NestaliIspravci(ctx, o.baza, rec(o)); err != nil || len(n) != naPopisu {
 			t.Errorf("%v naprijed: na popisu %d, očekivano %d (%v)", naprijed, len(n), naPopisu, err)
 		}
+	}
+}
+
+// satOznaka je sat po kojem se slažu oznake verzija
+//
+//go:linkname satOznaka github.com/google/uuid.timeNow
+var satOznaka func() time.Time
+
+// Sat je bio tri dana naprijed i ispravljen je, a program nije ponovno
+// pokrenut: ispravak nacrta svejedno ostaje i kad se zapisi obnove iz
+// knjige. Vrijeme knjige u procesu ne ide unatrag, pa test radi u zasebnom.
+func TestIspravakNacrtaBezPonovnogPokretanja(t *testing.T) {
+	const zaseban = "GOCOP_TEST_SAT_NAPRIJED"
+	if os.Getenv(zaseban) == "" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$", "-test.count=1", "-test.v")
+		cmd.Env = append(os.Environ(), zaseban+"=1")
+		if izlaz, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(izlaz), "--- PASS: "+t.Name()) {
+			t.Fatalf("zaseban proces: %v\n%s", err, izlaz)
+		}
+		return
+	}
+	ctx := context.Background()
+	o := novaOkolinaVodocuvara(t)
+	pero := o.vdVodocuvarSDuznosti(t)
+	dan := vdDan(time.March, 10)
+	o.naDan(dan)
+	satOznaka = func() time.Time { return time.Now().Add(72 * time.Hour) }
+	nacrtSaSatomNaprijed(t, o, pero, dan, 72*time.Hour)
+	satOznaka = time.Now
+	if ispred := time.Until(ledger.Sada()); ispred < 71*time.Hour {
+		t.Fatalf("knjiga je samo %v ispred sata", ispred)
+	}
+	if _, err := o.vs.Spremi(ctx, pero, dan, vdUnos("drugi tekst"), false); err != nil {
+		t.Fatal(err)
+	}
+	rec := ledger.New(o.baza, "test")
+	if _, err := repository.ReplaySurface(ctx, o.baza, rec); err != nil {
+		t.Fatal(err)
+	}
+	if l := o.vdListIzBaze(t, pero, dan); l == nil || l.Opis != "drugi tekst" {
+		t.Errorf("nakon obnove %+v, očekivan ispravak", l)
+	}
+	if n, err := repository.NestaliIspravci(ctx, o.baza, rec); err != nil || len(n) != 0 {
+		t.Errorf("na popisu %d ispravaka (%v), očekivan nijedan", len(n), err)
 	}
 }
 

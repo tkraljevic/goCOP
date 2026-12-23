@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/repository"
 	"gocop/internal/weather"
@@ -632,7 +633,7 @@ func (s *VodocuvarService) SpremiSPorukom(ctx context.Context, u *models.User, d
 		return nil, "", err
 	}
 	// vodočuvarov upis: nacrt s drugog čvora bez njega ne prepisuje ovaj tekst
-	l.NapisanoAt = vrijemeUpisa(l.NapisanoAt, time.Now())
+	l.NapisanoAt = vrijemeUpisa(l.NapisanoAt, time.Now(), ledger.Sada())
 	// svaki list nosi redni broj od prvog spremanja, kao stranica u knjizi;
 	// nacrt za budući dan broj dobiva tek kad njegov dan počne
 	if err := s.dodijeliBroj(ctx, l); err != nil {
@@ -650,10 +651,12 @@ func (s *VodocuvarService) SpremiSPorukom(ctx context.Context, u *models.User, d
 // vrijemeUpisa je vrijeme vodočuvarova upisa: sada, a kad je prethodni upis
 // istog nacrta spremljen dok je sat bio naprijed, milisekundu iza njega.
 // Inače bi pri slaganju lista vrijedio stariji tekst. Upis više od dana
-// ispred sata ne vuče novi za sobom: takav je ispravak na popisu ispravaka
-// koji se ne vide.
-func vrijemeUpisa(prethodni *time.Time, sada time.Time) *time.Time {
-	if prethodni != nil && !prethodni.Before(sada) && !prethodni.After(sada.Add(24*time.Hour)) {
+// ispred vremena knjige ne vuče novi za sobom: takav je ispravak na popisu
+// ispravaka koji se ne vide. Računa se od vremena knjige (ledger.Sada), a ne
+// od sata: dok se program nakon ispravka sata ponovno ne pokrene, knjiga i
+// ispravku daje oznaku iza prethodnog upisa, pa ga na tom popisu nema.
+func vrijemeUpisa(prethodni *time.Time, sada, knjiga time.Time) *time.Time {
+	if prethodni != nil && !prethodni.Before(sada) && !prethodni.After(knjiga.Add(24*time.Hour)) {
 		sada = prethodni.Add(time.Millisecond)
 	}
 	return &sada
