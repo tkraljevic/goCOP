@@ -56,6 +56,9 @@ Propise, poslije nadogradnje učitaj ih ponovno.
   očitanje više ne pada u idući dan, a srednjak dana računa se iz sati tog
   dana. Na računalu se to vidi kad se arhiva letve ponovno složi, npr. kad
   stigne idući paket arhive.
+- **Protok.** Mali protok više ne pada na nulu. Na kartici letve, u
+  popisu letava, na karti, u izvješću i u alatima protok od 10 m³/s piše
+  se kao cijeli broj, od 1 do 10 s jednom decimalom, a ispod 1 s dvije.
 - **Uzdužni profil.** Voda zadnjih 30 dana sad svaki dan broji jednako, pa
   letva s danima samo jutarnjeg očitanja više ne crta udubinu.
 - **Jače oborine.** Kad kiša u sljedeća 72 h prelazi viši prag od boje
@@ -89,9 +92,8 @@ Propise, poslije nadogradnje učitaj ih ponovno.
   TRST ili HVRS71. Poveznica u opisu objekta vodi samo na web, e-poštu,
   telefon ili stranicu u programu.
 - **Letvica.** Alati kažu kad je mjerni uređaj u kvaru ili čeka ručno
-  očitanje, zašto letva nema prognozu i zašto je sat praga baš taj. Protok
-  se svuda zaokružuje istim pravilom, a broj bez mjerenja alati ne daju
-  kao mjerenje.
+  očitanje, zašto letva nema prognozu i zašto je sat praga baš taj. Broj
+  bez mjerenja alati ne daju kao mjerenje.
 - **Pomoć.** Ispravljena su četiri mjesta gdje je tvrdila suprotno od
   programa. Opisuje gumb „Povuci vrijeme i vodostaje” i natpis „nije
   izmjereno” na kartici Prognoze. Slike su snimljene s izmišljenim
