@@ -112,8 +112,12 @@ func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Pros
 // tablicom: izvoz izdanja treba i očitanja koja su već u arhivi
 // (ReadingRepository.List). Sat očitanja, skokovi i kvarovi idu istim
 // pravilima, a greška prepoznavanja kvarova se vraća, kao u Prosij: izvoz
-// tada ne smije uzeti sat u kvaru kao mjerenje.
+// tada ne smije uzeti sat u kvaru kao mjerenje. Očitanja idu redom upisa,
+// kao iz tablice, pa od dva u istom trenutku sito i ovdje uzme prije
+// upisano.
 func (s *Sito) ProsijOcitanja(ctx context.Context, letva string, rs []models.Reading) (Prosijano, error) {
+	rs = slices.Clone(rs)
+	slices.SortStableFunc(rs, func(a, b models.Reading) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	sati := satiOcitanja(rs)
 	p, automatski := gledaniSati(sati)
 	s.o.bezSkokova(ctx, letva, sati)

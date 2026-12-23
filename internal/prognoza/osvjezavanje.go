@@ -1242,6 +1242,9 @@ func (o *Osvjezivac) ucitajSirovo(ctx context.Context, letva string, od time.Tim
 // grešku, a kad ne krene, nil. Ručno očitanje ulazi samo s onim što smije u
 // račun (procitajOcitanje). Kad od njega ostane samo izmjereni protok, ulazi
 // samo u sat bez ijednog drugog očitanja, da ne istisne vodostaj tog sata.
+// Očitanja idu redom upisa, pa od dva u istom trenutku sat dobije prije
+// upisano, kao u izvozu (Sito.ProsijOcitanja), i kad je jedno stiglo
+// razmjenom.
 func (o *Osvjezivac) citajSate(ctx context.Context, letva string, od, do time.Time) (map[int64]sirovoOcitanje, error) {
 	upit := `SELECT o.measured_at, o.level_cm, o.flow_m3s, o.source = ?,
 			o.quality, o.vrsta_biljeske, o.flow_method, o.flow_note
@@ -1252,6 +1255,7 @@ func (o *Osvjezivac) citajSate(ctx context.Context, letva string, od, do time.Ti
 		upit += ` AND o.measured_at <= ?`
 		args = append(args, do)
 	}
+	upit += ` ORDER BY o.created_at, o.rowid`
 	r, err := o.Ocitanja.QueryContext(ctx, upit, args...)
 	if err != nil {
 		return nil, err

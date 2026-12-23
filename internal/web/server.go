@@ -1058,6 +1058,7 @@ func (s *Server) setupRoutes() {
 	prognozeH.SetReadings(s.readingService)
 	prognozeH.SetSito(func() SitoOcitanja { return s.sito })
 	prognozeH.SetSitoIzvoza(func() SitoIzvoza { return s.sitoIzvoza })
+	prognozeH.SetStanjeSita(stanjeOznaka(s.oznakeKvara, s.readingService.CekanjeRucnog))
 	prognozeH.kisa = func() KisaSlivovaFunc { return s.kisaSlivova }
 	prognozeH.SetWatercourses(s.watercourseService)
 	prognozeH.SetArhiva(s.Arhiva)
@@ -2095,6 +2096,7 @@ func samoPodPutanjom(path, prefix string) bool {
 // kontekstPrijave nosi prijavljenog djelatnika, njegova prava i module
 // rukovateljima i izborniku
 func kontekstPrijave(ctx context.Context, view *service.SessionView, visible models.Visibility, upisiTudjim bool, sessionID uuid.UUID) context.Context {
+	ctx = uzStanjeSita(ctx)
 	ctx = context.WithValue(ctx, contextKeyUser, view.User)
 	ctx = context.WithValue(ctx, contextKeyModules, visible)
 	ctx = context.WithValue(ctx, contextKeyPerms, view.Perms)

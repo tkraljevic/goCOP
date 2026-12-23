@@ -23,7 +23,8 @@ func praznaOcitanjaRacuna(t *testing.T) *sql.DB {
 		CREATE TABLE stations (id TEXT PRIMARY KEY, code TEXT);
 		CREATE TABLE readings (station_id TEXT, measured_at DATETIME, level_cm INTEGER, flow_m3s REAL, source TEXT NOT NULL DEFAULT 'RUČNO',
 			quality TEXT NOT NULL DEFAULT '', vrsta_biljeske TEXT NOT NULL DEFAULT '',
-			flow_method TEXT NOT NULL DEFAULT '', flow_note TEXT NOT NULL DEFAULT '');`); err != nil {
+			flow_method TEXT NOT NULL DEFAULT '', flow_note TEXT NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);`); err != nil {
 		t.Fatal(err)
 	}
 	return db
