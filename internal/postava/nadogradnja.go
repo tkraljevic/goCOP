@@ -304,8 +304,9 @@ func zamijeni(iz, u string) error {
 }
 
 // KopirajBazu sprema bazu čvora (i njezin WAL) u data/kopije prije
-// nadogradnje; čvor je tada zaustavljen pa je kopija dosljedna. Čuva tri
-// najnovije.
+// nadogradnje; čvor je tada zaustavljen pa je kopija dosljedna. WAL se kopira
+// prvi, a baza zadnja: dok je nema pod njezinim imenom, kopije nema, pa ona
+// koja nije uspjela do kraja ne izgleda kao dobra. Čuva tri najnovije.
 func KopirajBazu(m Mjesta, izdanjeBaze string, sad time.Time) error {
 	if _, err := os.Stat(m.BazaCvora()); errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -316,13 +317,14 @@ func KopirajBazu(m Mjesta, izdanjeBaze string, sad time.Time) error {
 	if izdanjeBaze == "" {
 		izdanjeBaze = "nepoznato"
 	}
-	ime := fmt.Sprintf("gocop-%s-%s.db", sad.Format("20060102-150405"), izdanjeBaze)
-	for _, nastavak := range []string{"", "-wal"} {
+	kopija := filepath.Join(m.Kopije(), fmt.Sprintf("gocop-%s-%s.db", sad.Format("20060102-150405"), izdanjeBaze))
+	for _, nastavak := range []string{"-wal", ""} {
 		iz := m.BazaCvora() + nastavak
-		if _, err := os.Stat(iz); err != nil {
+		if _, err := os.Stat(iz); errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		if err := kopiraj(iz, filepath.Join(m.Kopije(), ime+nastavak)); err != nil {
+		if err := kopiraj(iz, kopija+nastavak); err != nil {
+			os.Remove(kopija + "-wal")
 			return err
 		}
 	}
@@ -339,16 +341,12 @@ func kopiraj(iz, u string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(dst, src); err != nil {
-		dst.Close()
+	_, err = io.Copy(dst, src)
+	if errZ := trajno.SpustiIZatvori(dst); err == nil {
+		err = errZ
+	}
+	if err != nil {
 		os.Remove(u + ".dio")
-		return err
-	}
-	if err := trajno.SpustiDatoteku(dst); err != nil {
-		dst.Close()
-		return err
-	}
-	if err := dst.Close(); err != nil {
 		return err
 	}
 	return trajno.Preimenuj(u+".dio", u)

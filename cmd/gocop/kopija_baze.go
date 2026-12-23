@@ -10,8 +10,14 @@ package main
 // napravila, druga se ne radi. Uz glavnu bazu kopira se i baza sadržaja
 // (sadrzaj.db): izdanje koje je bajtove PDF-ova i slika preselilo u datoteke
 // ostavlja je takvu da prethodno izdanje u njoj više ne nalazi ništa.
+//
+// Kopija se slaže pod privremenim imenom, a ime kopije dobiva tek kad je
+// cijela, s bazom i s njezinim WAL-om. Kopija koja nije uspjela do kraja (pun
+// disk, gašenje usred kopiranja) zato ne izgleda kao dobra, a sljedeće
+// pokretanje briše njezine ostatke i kopira iznova.
 
 import (
+	"bytes"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -20,6 +26,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -121,33 +128,129 @@ func procitajIzdanjeBaze(oznaka string) (string, error) {
 
 // kopirajBazu sprema bazu u mapu kopije uz nju, pod imenom koje počinje s
 // ime, i ostavlja tri najnovije takve; vraća put kopije, ili "" kad je
-// svježa kopija već tu. Baza i njezin WAL kopiraju se kakvi jesu, a WAL se
-// zatim upisuje u kopiju (spojiWAL), pa je kopija jedna datoteka.
+// svježa i potpuna kopija već tu.
 func kopirajBazu(baza, ime, staro string, sada time.Time) (string, error) {
 	mapa := filepath.Join(filepath.Dir(baza), mapaKopija)
 	if err := os.MkdirAll(mapa, 0o700); err != nil {
 		return "", err
 	}
+	makniOstatke(mapa, ime)
 	kopije, err := kopijeU(mapa, ime)
 	if err != nil {
 		return "", err
 	}
-	if len(kopije) > 0 && sada.Sub(kopije[0].kad) < svjezaKopija {
+	if slices.ContainsFunc(kopije, func(k kopijaBaze) bool { return sada.Sub(k.kad) < svjezaKopija && potpunaKopija(k.put, baza) }) {
 		return "", nil
 	}
 	put := filepath.Join(mapa, fmt.Sprintf("%s-%s-%s.db", ime, sada.Format("20060102-150405"), imeIzdanja(staro)))
-	for _, nastavak := range []string{"", "-wal"} {
-		if _, err := os.Stat(baza + nastavak); err != nil {
-			continue
-		}
-		if err := kopirajDatoteku(baza+nastavak, put+nastavak); err != nil {
-			return "", err
-		}
-	}
-	if err := spojiWAL(put); err != nil {
-		log.Printf("Kopija %s ostaje s WAL-om uz sebe, bez njega nije potpuna: %v", filepath.Base(put), err)
+	if err := sloziKopiju(baza, put); err != nil {
+		return "", err
 	}
 	return put, ostaviNajnovije(mapa, ime)
+}
+
+// sloziKopiju slaže kopiju baze pod privremenim imenom i tek je na kraju
+// preimenuje u put. Baza i njezin WAL kopiraju se kakvi jesu, a WAL se zatim
+// upisuje u kopiju (spojiWAL), pa je kopija jedna datoteka. Kad WAL ostane uz
+// kopiju, ime dobiva prije nje: dok baza nema svoje ime, kopije nema. Kad išta
+// ne uspije, briše se sve što je dotad napravljeno.
+func sloziKopiju(baza, put string) error {
+	radna := put + nastavakRadne
+	if err := kopirajSWalom(baza, radna); err != nil {
+		makniRadnu(radna)
+		return err
+	}
+	if err := spojiWAL(radna); err != nil {
+		log.Printf("Kopija %s ostaje s WAL-om uz sebe, bez njega nije potpuna: %v", filepath.Base(put), err)
+	}
+	for _, nastavak := range slices.Concat(pomocneDatoteke, []string{""}) {
+		if _, err := os.Stat(radna + nastavak); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err := trajno.Preimenuj(radna+nastavak, put+nastavak); err != nil {
+			makniRadnu(radna)
+			return err
+		}
+	}
+	return nil
+}
+
+// kopirajSWalom kopira bazu i njezin WAL. WAL kojeg nema se preskače, a onaj
+// koji se ne da pročitati je greška, jer kopija bez njega nije potpuna.
+func kopirajSWalom(baza, u string) error {
+	for _, nastavak := range []string{"", "-wal"} {
+		if _, err := os.Stat(baza + nastavak); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err := kopirajDatoteku(baza+nastavak, u+nastavak); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// nastavakRadne nosi kopija dok nije dovršena
+const nastavakRadne = ".dio"
+
+// makniRadnu briše nedovršenu kopiju i datoteke uz nju
+func makniRadnu(radna string) {
+	for _, nastavak := range slices.Concat(pomocneDatoteke, []string{""}) {
+		_ = os.Remove(radna + nastavak) // ako ostane, briše je makniOstatke pri sljedećem kopiranju
+	}
+}
+
+// makniOstatke briše ostatke kopija koje nisu dovršene: sve što je ostalo pod
+// privremenim imenom, od programa, od Postave i od instalacije. Do izdanja
+// 0.0.93 baza je ime kopije dobila prije nego je WAL bio kopiran. Takva
+// kopija, uz koju je WAL još pod privremenim imenom, nije potpuna, pa se briše
+// i ona.
+func makniOstatke(mapa, ime string) {
+	stavke, _ := os.ReadDir(mapa) // grešku čitanja mape javlja kopijeU odmah zatim
+	for _, s := range stavke {
+		if !strings.HasPrefix(s.Name(), ime+"-") {
+			continue
+		}
+		kopija, bezWALa := strings.CutSuffix(s.Name(), ".db-wal"+nastavakRadne)
+		if !bezWALa && !strings.Contains(s.Name(), ".db"+nastavakRadne) {
+			continue
+		}
+		if bezWALa {
+			_ = os.Remove(filepath.Join(mapa, kopija+".db"))
+		}
+		if err := os.Remove(filepath.Join(mapa, s.Name())); err == nil {
+			log.Printf("Obrisan je ostatak kopije baze koja nije dovršena: %s", s.Name())
+		}
+	}
+}
+
+// potpunaKopija javlja ima li kopija sve što i baza. Kopija nije potpuna kad
+// baza ima WAL sa zapisima, a kopija ga nema uz sebe, iako je u obliku koji ga
+// traži: tako je ostala kad se kopiranje WAL-a do izdanja 0.0.93 nije uspjelo.
+// Kopija u koju je WAL već upisan više nije u tom obliku.
+func potpunaKopija(kopija, baza string) bool {
+	st, err := os.Stat(baza + "-wal")
+	if errors.Is(err, fs.ErrNotExist) || err == nil && st.Size() == 0 {
+		return true
+	}
+	if _, err := os.Stat(kopija + "-wal"); err == nil {
+		return true
+	}
+	return !uOblikuWAL(kopija)
+}
+
+// uOblikuWAL javlja piše li u zaglavlju SQLite baze da se u nju piše preko
+// WAL-a (bajtovi 18 i 19 su 2)
+func uOblikuWAL(put string) bool {
+	f, err := os.Open(put)
+	if err != nil {
+		return false
+	}
+	defer f.Close() //nolint:errcheck // datoteka se samo čita
+	zaglavlje := make([]byte, 20)
+	if _, err := io.ReadFull(f, zaglavlje); err != nil || !bytes.HasPrefix(zaglavlje, []byte("SQLite format 3\x00")) {
+		return false
+	}
+	return zaglavlje[18] == 2 || zaglavlje[19] == 2
 }
 
 // spojiWAL upisuje WAL kopije u samu kopiju i briše ga. Na kućnom Windowsu
@@ -245,25 +348,27 @@ func kopijeU(mapa, ime string) ([]kopijaBaze, error) {
 	return out, nil
 }
 
-// kopirajDatoteku kopira iz u na disk, pa tek onda daje ime: napola
-// kopirana datoteka nikad ne nosi ime kopije
+// prepisi prepisuje datoteku; testovi ga mijenjaju da glume pun disk i
+// prekid usred kopiranja
+var prepisi = io.Copy
+
+// kopirajDatoteku kopira iz u i spušta kopiju na disk; napola kopiranu briše
 func kopirajDatoteku(iz, u string) error {
 	src, err := os.Open(iz)
 	if err != nil {
 		return err
 	}
 	defer src.Close() //nolint:errcheck // datoteka se samo čita
-	dst, err := os.OpenFile(u+".dio", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	dst, err := os.OpenFile(u, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(dst, src)
+	_, err = prepisi(dst, src)
 	if errZ := trajno.SpustiIZatvori(dst); err == nil {
 		err = errZ
 	}
 	if err != nil {
-		_ = os.Remove(u + ".dio") // napola kopirana; važnija je greška kopije
-		return err
+		_ = os.Remove(u) // napola kopirana; važnija je greška kopije
 	}
-	return trajno.Preimenuj(u+".dio", u)
+	return err
 }
