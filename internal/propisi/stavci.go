@@ -133,11 +133,10 @@ func (s *slaganjeStavaka) nastavakTocke() {
 	s.stog = otvorene[:k]
 }
 
-// umetni stavlja točku pod najbližu otvorenu točku pod koju smije: točku
-// koja završava dvotočkom, a niže je razine ili je nova točka vrste koje
-// iznad nje još nema, ili točku „2.” za podtočku „2.1.”.
+// umetni stavlja točku pod najbližu otvorenu točku pod koju smije
+// (smijePod), a inače u nabrajanje stavka.
 func (s *slaganjeStavaka) umetni(nova models.TockaPropisa, razina int) {
-	for len(s.stog) > 0 && !smijePod(s.stog, nova, razina) {
+	for len(s.stog) > 0 && !s.smijePod(nova, razina) {
 		s.stog = s.stog[:len(s.stog)-1]
 	}
 	if len(s.stavci) == 0 {
@@ -151,18 +150,20 @@ func (s *slaganjeStavaka) umetni(nova models.TockaPropisa, razina int) {
 	s.stog = append(s.stog, otvorenaTocka{tocka: &(*popis)[len(*popis)-1], razina: razina})
 }
 
-// smijePod javlja smije li nova točka pod zadnju otvorenu točku: točku
-// „2.” za podtočku „2.1.”, ili točku koja završava dvotočkom. Uz stalne
-// razine (broj, slovo, podstavak) točka smije i pod točku više razine, ako
-// roditelj nema podtočaka ili su mu podtočke iste vrste: Pravilnik o
-// granicama podslivova (NN 121/2025, Prilog 3.) ima podstavak „– područje
-// malog sliva … koje obuhvaća dijelove:”, a ispod njega točke „1.” i „2.”.
-// Točka vrste koja je već otvorena ide pod roditelja samo kad on nema
-// podtočaka ili su mu podtočke te vrste; inače ide uz otvorenu točku te
-// vrste. Tako sljedeći mali sliv
-// ne upada pod zadnju županiju, a točka „2.” iza podstavaka pod slovom
-// „d) …:” i dalje ide uz slovo.
-func smijePod(otvorene []otvorenaTocka, nova models.TockaPropisa, razina int) bool {
+// smijePod javlja smije li nova točka pod zadnju otvorenu točku (roditelja).
+// Podtočka „2.1.” smije pod točku „2.”. Inače roditelj mora završavati
+// dvotočkom, a onda:
+//   - pod roditelja niže razine (točka „1.”, slovo „a)”, podstavak „–”)
+//     smije, osim kad je vrsta nove točke već otvorena, a roditelj ima
+//     podtočke druge vrste: tako sljedeći mali sliv ne upada pod zadnju
+//     županiju (NN 121/2025, Prilog 3.);
+//   - pod roditelja iste ili više razine smije samo kad vrsta nove točke
+//     nije otvorena, roditelj nema podtočaka ili su mu iste vrste, a u
+//     popisu u kojem stoji roditelj još nema točke te vrste. Tako točke
+//     „1.” i „2.” idu pod podstavak „– područje malog sliva … koje obuhvaća
+//     dijelove:”, a točka „2.” ne upada pod „b) adresa:” iza „1. Podaci”.
+func (s *slaganjeStavaka) smijePod(nova models.TockaPropisa, razina int) bool {
+	otvorene := s.stog
 	roditelj := otvorene[len(otvorene)-1]
 	if roditelj.razina < razina && nova.Vrsta == models.TockaPodbroj && strings.HasPrefix(nova.Oznaka, roditelj.tocka.Oznaka) {
 		return true
@@ -175,7 +176,29 @@ func smijePod(otvorene []otvorenaTocka, nova models.TockaPropisa, razina int) bo
 	if roditelj.razina < razina {
 		return !otvorena || istaVrsta
 	}
-	return !otvorena && istaVrsta
+	return !otvorena && istaVrsta && !imaVrstu(s.popisRoditelja(), nova.Vrsta)
+}
+
+// popisRoditelja je popis u kojem stoji zadnja otvorena točka: podtočke
+// točke iznad nje ili nabrajanje stavka
+func (s *slaganjeStavaka) popisRoditelja() []models.TockaPropisa {
+	if n := len(s.stog); n > 1 {
+		return s.stog[n-2].tocka.Tocke
+	}
+	if n := len(s.stavci); n > 0 {
+		return s.stavci[n-1].Tocke
+	}
+	return nil
+}
+
+// imaVrstu javlja ima li u popisu točka te vrste
+func imaVrstu(tocke []models.TockaPropisa, vrsta string) bool {
+	for _, t := range tocke {
+		if t.Vrsta == vrsta {
+			return true
+		}
+	}
+	return false
 }
 
 // vrstaOtvorena javlja ima li među otvorenim točkama točka te vrste

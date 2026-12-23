@@ -453,6 +453,18 @@ func TestNabrajanjePodPodstavkom(t *testing.T) {
 		// isto kao čitač 3: ista vrsta ne ide pod samu sebe
 		{"dvije razine podstavka", []string{"– prvi:", "– drugi"}, "–prvi:\n–drugi\n"},
 		{"dvije razine broja", []string{"1. prvi:", "1. drugi", "2. treći"}, "1.prvi:\n1.drugi\n2.treći\n"},
+		// isto kao čitač 3: bez dvotočke iza „1.” slova idu uz nju, a „2.”
+		// ne upada pod „b) adresa:”
+		{"podnositelj i građevina", []string{"1. Podaci o podnositelju", "a) ime i prezime:", "b) adresa:", "2. Podaci o građevini"},
+			"1.Podaci o podnositelju\na)ime i prezime:\nb)adresa:\n2.Podaci o građevini\n"},
+		{"slovo s dvotočkom iza naslova točke", []string{"1. KOPNENE VODE", "a) rijeke:", "2. MORSKE VODE"},
+			"1.KOPNENE VODE\na)rijeke:\n2.MORSKE VODE\n"},
+		// novo: sljedeći podstavak ide na vrh, a ne pod podtočku; čitač 3
+		// stavljao je „1.” uz „– A:”, a „– B” pod nju
+		{"podstavak iza podtočke", []string{"– A:", "1. x:", "1.1. a", "– B"}, "–A:\n  1.x:\n    1.1.a\n–B\n"},
+		// podtočka ide pod točku s istim početkom broja, a ne pod drugu
+		{"podtočka pod svojom točkom", []string{"2. Radovi", "2.1. zemljani", "3. Nadzor"}, "2.Radovi\n  2.1.zemljani\n3.Nadzor\n"},
+		{"podtočka pod tuđom točkom", []string{"2. Radovi", "3.1. zemljani"}, "2.Radovi\n3.1.zemljani\n"},
 	} {
 		o := []Odlomak{od("", "(1) Uvod:")}
 		for _, r := range c.retci {
