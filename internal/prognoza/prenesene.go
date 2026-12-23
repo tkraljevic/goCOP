@@ -28,6 +28,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"gocop/internal/arhiva"
 )
 
 // PreneseneLetve su letve s prenesenom prognozom i letve s kojih se prenosi.
@@ -148,8 +150,9 @@ func dnevneIzArhive(ctx context.Context, arhiva *sql.DB, letva string, sada time
 // dnevneIzEvidencije su srednjaci dana (UTC) iz operativnih očitanja letve
 // zadnjih PrijenosIzEvidencijeDana dana, po satima kakve uzima satni lanac
 // (ucitajSirovo): bez lažnih skokova i bez sati kvara mjernog uređaja. Ne
-// ulaze ni sati koje arhiva drži u nizu kvarova (nalaz pregleda #1117), a
-// kad se oni iz arhive ne daju pročitati, evidencija ne dopunjuje ništa.
+// ulaze ni sati koje arhiva drži u nizu kvarova (nalaz pregleda #1117):
+// kvar uređaja odnosi dojavu, a ne ručno očitanje, i obrnuto. Kad se oni iz
+// arhive ne daju pročitati, evidencija ne dopunjuje ništa.
 // Bez arhive nema ni sati kvara u njoj, pa dani ulaze (čvor smije raditi
 // bez arhive, nalaz ponovnog pregleda #1117). Prošli dan
 // treba barem SatiProslogDana sati, a današnji dva. Kvarovi i skokovi
@@ -168,7 +171,7 @@ func (o *Osvjezivac) dnevneIzEvidencije(ctx context.Context, letva string, sada 
 	sati, _ := o.ucitajSirovo(bezBiljezenja{ctx}, letva, od) // kad čitanje stane, vrijedi pročitano; prije se dan tada samo preskočio
 	zbroj, broj := map[string]float64{}, map[string]int{}
 	for sat, s := range sati {
-		if s.cm.Valid && !kvar[sat] {
+		if s.cm.Valid && !kvar[satKvara{sat, s.rucno}] {
 			d := time.Unix(sat*3600, 0).UTC().Format("2006-01-02")
 			zbroj[d] += float64(s.cm.Int64)
 			broj[d]++
@@ -189,17 +192,29 @@ func srednjaciDana(zbroj map[string]float64, broj map[string]int, danas string) 
 	return out
 }
 
-// satiKvaraUArhivi su sati (puni sat od epohe, kao u satnom lancu) od od
-// nadalje u kojima arhiva drži koji vodostaj letve odvojen u niz kvarova.
+// satKvara je puni sat od epohe, kao u satnom lancu, i je li u njemu u kvaru
+// ručno očitanje ili dojava uređaja.
+type satKvara struct {
+	sat   int64
+	rucno bool
+}
+
+// rucniKvar javlja je li niz kvarova izdvojen iz ručnih očitanja.
+func rucniKvar(izvor string) bool {
+	return arhiva.RucniIzvor(strings.TrimSuffix(izvor, arhiva.Kvarni("")))
+}
+
+// satiKvaraUArhivi su sati od od nadalje u kojima arhiva drži koji vodostaj
+// letve odvojen u niz kvarova.
 // Bez arhive ih nema: kad je nema u postavkama ili njezine datoteke nema
 // (arhivaNema), mapa je prazna. Svaka druga greška, i datoteka koja postoji
 // a ne da se otvoriti, vraća se: tada se kvarovi ne znaju.
-func satiKvaraUArhivi(ctx context.Context, arhiva *sql.DB, put, letva string, od time.Time) (map[int64]bool, error) {
-	out := map[int64]bool{}
+func satiKvaraUArhivi(ctx context.Context, arhiva *sql.DB, put, letva string, od time.Time) (map[satKvara]bool, error) {
+	out := map[satKvara]bool{}
 	if arhiva == nil || arhivaNema(put) {
 		return out, nil
 	}
-	rows, err := arhiva.QueryContext(ctx, `SELECT o.vrijeme FROM nizovi n JOIN ocitanja o ON o.niz = n.id
+	rows, err := arhiva.QueryContext(ctx, `SELECT o.vrijeme, n.izvor FROM nizovi n JOIN ocitanja o ON o.niz = n.id
 		WHERE n.letva = ? AND n.izvor LIKE '%-kvar' AND n.velicina = 'vodostaj' AND o.vrijeme >= ?`, letva, od.Unix())
 	if err != nil {
 		return nil, err
@@ -207,13 +222,15 @@ func satiKvaraUArhivi(ctx context.Context, arhiva *sql.DB, put, letva string, od
 	defer rows.Close()
 	for rows.Next() {
 		var kad int64
-		if err := rows.Scan(&kad); err != nil {
+		var izvor string
+		if err := rows.Scan(&kad, &izvor); err != nil {
 			return nil, err
 		}
-		sat := satOcitanja(kad)
-		out[sat] = true
-		if kad-sat*3600 == -1800 {
-			out[sat-1] = true // pola sata ide i satu prije, kao u lancu
+		s := satKvara{satOcitanja(kad), rucniKvar(izvor)}
+		out[s] = true
+		if kad-s.sat*3600 == -1800 {
+			s.sat-- // pola sata ide i satu prije, kao u lancu
+			out[s] = true
 		}
 	}
 	return out, rows.Err()
