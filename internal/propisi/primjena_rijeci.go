@@ -288,26 +288,49 @@ func spojiNapomene(nn ...string) string {
 }
 
 // tablicaUzMjesta je napomena kad su riječi i u tablici stavka na koji
-// cilj pokazuje (ili stavka u kojem je točka cilja): u tablici samog
-// stavka ili u tablici odmah iza njega. Inače je prazna.
+// cilj pokazuje (ili stavka u kojem je točka cilja). Tablica i stavak bez
+// broja s točkama iza nje dio su stavka iznad (uzStavakIznad), pa se gleda
+// cijeli stavak: od stavka s brojem do zadnje tablice ili točke iza njega.
+// Inače je prazna.
 func tablicaUzMjesta(d *radniDio, m []mjesto, stari string) string {
 	for _, x := range m {
 		i := slices.IndexFunc(d.stavci, func(s *cvor) bool { return s == x.c || sadrzi(s, x.c) })
 		if i < 0 {
 			continue
 		}
-		uz := []*cvor{d.stavci[i]}
-		for j := i + 1; j < len(d.stavci) && uzStavakIznad(d.stavci[j], d.stavci[j-1]); j++ {
-			uz = append(uz, d.stavci[j])
-		}
-		for _, c := range celijeTablica(uz) {
+		od, do := cijeliStavak(d.stavci, i)
+		for _, c := range celijeTablica(d.stavci[od:do]) {
 			if pogoci(*c, stari) > 0 || nesigurno(*c, stari) {
-				return "Riječi »" + stari + "« ima i u tablici uz stavak " + d.stavci[i].staro +
-					". Tablicu uz stavak ili točku program ne mijenja. Provjeri tablicu."
+				return napomenaTabliceUzStavak(stari, d.stavci[od].staro)
 			}
 		}
 	}
 	return ""
+}
+
+// cijeliStavak su granice stavka u kojem je stavak i: unatrag do stavka s
+// brojem (ili do početka članka), naprijed do zadnjeg čvora koji je dio
+// stavka iznad.
+func cijeliStavak(stavci []*cvor, i int) (od, do int) {
+	od = i
+	for od > 0 && uzStavakIznad(stavci[od], stavci[od-1]) {
+		od--
+	}
+	do = i + 1
+	for do < len(stavci) && uzStavakIznad(stavci[do], stavci[do-1]) {
+		do++
+	}
+	return od, do
+}
+
+// napomenaTabliceUzStavak: tablica stavka broj, a bez broja (članak počinje
+// tablicom) samo tablica.
+func napomenaTabliceUzStavak(stari, broj string) string {
+	gdje := "u tablici"
+	if broj != "" {
+		gdje += " uz stavak " + broj
+	}
+	return "Riječi »" + stari + "« ima i " + gdje + ". Tablicu uz stavak ili točku program ne mijenja. Provjeri tablicu."
 }
 
 // sadrzi javlja je li čvor c negdje ispod čvora s.

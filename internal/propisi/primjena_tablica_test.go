@@ -237,3 +237,54 @@ func TestBrojanjeStavakaBezOznaka(t *testing.T) {
 		}
 	}
 }
+
+// Točke iza tablice dio su stavka iznad, pa uputa za takvu točku gleda
+// tablicu cijelog stavka: i tablicu ispred točke, i onu između točaka. Broj
+// u napomeni je broj stavka, a članak koji počinje tablicom broja nema.
+func TestTablicaUzTockuIzaTablice(t *testing.T) {
+	tocka := func(o, tekst string) []models.TockaPropisa {
+		return []models.TockaPropisa{{Vrsta: models.TockaBroj, Oznaka: o, Tekst: tekst}}
+	}
+	tablica := func(celija string) models.StavakPropisa {
+		return models.StavakPropisa{Tablica: &models.TablicaPropisa{Retci: [][]models.CelijaTablice{{{Tekst: celija}}}}}
+	}
+	jednaTablica := clanakBezOznaka(
+		models.StavakPropisa{Oznaka: "(1)", Tekst: "Popis voda:", Tocke: tocka("1.", "rijeka Primjerica")},
+		tablica("voda i potok"),
+		models.StavakPropisa{Tocke: tocka("2.", "potok Ogledni")},
+		models.StavakPropisa{Oznaka: "(2)", Tekst: "Popis vodi čuvar."},
+	)
+	dvijeTablice := clanakBezOznaka(
+		models.StavakPropisa{Oznaka: "(1)", Tekst: "Popis voda:", Tocke: tocka("1.", "rijeka Primjerica")},
+		tablica("voda"),
+		models.StavakPropisa{Tocke: tocka("2.", "potok Ogledni")},
+		tablica("voda i potok"),
+		models.StavakPropisa{Tocke: tocka("3.", "kanal Probni")},
+		models.StavakPropisa{Oznaka: "(2)", Tekst: "Popis vodi čuvar."},
+	)
+	pocinjeTablicom := clanakBezOznaka(
+		tablica("voda i potok"),
+		models.StavakPropisa{Tocke: tocka("2.", "potok Ogledni")},
+		models.StavakPropisa{Tekst: "Popis vodi čuvar."},
+	)
+	uzStavak1 := "Riječi »potok« ima i u tablici uz stavak 1. Tablicu uz stavak ili točku program ne mijenja. Provjeri tablicu."
+	for _, s := range []struct {
+		ime    string
+		osnova []models.DioPropisa
+		zeli   string
+	}{
+		{"točka iza tablice", jednaTablica, uzStavak1},
+		{"dvije tablice s točkama između", dvijeTablice, uzStavak1},
+		{"članak počinje tablicom", pocinjeTablicom,
+			"Riječi »potok« ima i u tablici. Tablicu uz stavak ili točku program ne mijenja. Provjeri tablicu."},
+	} {
+		p := Primijeni(s.osnova, []models.UputaIzmjene{{Redni: 1, Vrsta: models.UputaZamjenaRijeci,
+			Cilj: models.CiljUpute{Clanci: []string{"clanak-1"}, Tocka: "2"}, Stari: "potok", Novi: "kanal"}})
+		if len(p.Ishodi) != 1 || p.Ishodi[0].Primijenjena || p.Ishodi[0].Napomena != s.zeli {
+			t.Errorf("%s: ishodi %+v", s.ime, p.Ishodi)
+		}
+		if got := ispisDijela(p.Dijelovi[0]); !strings.Contains(got, "2. kanal Ogledni") {
+			t.Errorf("%s: točka nije zamijenjena:\n%s", s.ime, got)
+		}
+	}
+}
