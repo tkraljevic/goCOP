@@ -28,12 +28,12 @@ func ZadrzaniDijelovi(koren string, arh *sql.DB, k KvarPrograma, vrijedi func(t 
 // zapisi prolaze uzmi, u razdoblju retka k. Svaki je redak s napomenom i
 // razlogom retka k i rasponom svojih vrijednosti, a zapis koji ne prolazi
 // prekida dio. Bez niza u stablu nema ni dijelova.
-func DijeloviNiza(koren string, k KvarPrograma, uzmi func(t int64) bool) ([]KvarPrograma, error) {
+func DijeloviNiza(koren string, k KvarPrograma, uzmi func(t int64, v float64) bool) ([]KvarPrograma, error) {
 	zapisi, err := zapisiRetka(koren, k)
 	if err != nil {
 		return nil, err
 	}
-	return dijeloviRetka(k, zapisi, func(z zapis) bool { return uzmi(z.t) }), nil
+	return dijeloviRetka(k, zapisi, func(z zapis) bool { return uzmi(z.t, z.v) }), nil
 }
 
 // zapisiRetka su zapisi satnog niza retka k u stablu, u razdoblju retka;

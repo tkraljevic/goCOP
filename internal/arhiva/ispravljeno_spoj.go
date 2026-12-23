@@ -76,6 +76,13 @@ func (s ispravljeniSpoja) dodaj(izvor string, kad int64, novi ispravljenSat) {
 	}
 }
 
+// sluzbeni su živi izvori u čiji niz ulaze i uvezene datoteke službe koja
+// letvu vodi. Ostali živi izvori imaju svoj niz (-uzivo).
+var sluzbeni = []string{"vituki", "danubehis", "pegelonline"}
+
+// Sluzbeni javlja drži li niz živog izvora i uvezene službene vrijednosti.
+func Sluzbeni(izvor string) bool { return slices.Contains(sluzbeni, izvor) }
+
 // ispraviSatne u satnom spoju vodostaja i protoka letve primijeni njezine
 // ispravljene vodostaje (primijeni). Ostale veličine ne dira.
 func ispraviSatne(db Izvrsitelj, letva, velicina string, redSpajanja []string, satni map[int64]spojena, tocnost func(string) float64) error {
@@ -93,10 +100,12 @@ func ispraviSatne(db Izvrsitelj, letva, velicina string, redSpajanja []string, s
 // primijeni stavi ispravljeni vodostaj umjesto vrijednosti uređaja.
 // Ovjereni nizovi i ručno očitanje ostaju. Ostale vrijednosti dojava iz
 // istog sata izlaze iz spoja, jer za njih ispravljene nema: desetminutne, i
-// protok koji je izvor izračunao iz neispravljenog vodostaja.
+// protok koji je izvor izračunao iz neispravljenog vodostaja. Službeni
+// protok nije izračunat iz tog vodostaja, pa ostaje; onaj koji je u isti niz
+// došao uz živo očitanje izdvaja popis kvarova programa.
 func (s ispravljeniSpoja) primijeni(satni map[int64]spojena, vodostaj bool) {
 	for kad, stara := range satni {
-		if !s.sati[kad/3600] || !s.uredjaj(stara.izvor) {
+		if !s.sati[kad/3600] || !s.zamjenjuje(stara.izvor, vodostaj) {
 			continue
 		}
 		if nova, ima := s.po[kad]; ima && vodostaj {
@@ -105,6 +114,12 @@ func (s ispravljeniSpoja) primijeni(satni map[int64]spojena, vodostaj bool) {
 		}
 		delete(satni, kad)
 	}
+}
+
+// zamjenjuje javlja miče li ispravljeni vodostaj vrijednost izvora iz istog
+// sata: vodostaj uređaja uvijek, a protok samo kad nije službeni.
+func (s ispravljeniSpoja) zamjenjuje(izvor string, vodostaj bool) bool {
+	return s.uredjaj(izvor) && (vodostaj || !Sluzbeni(izvor))
 }
 
 // uredjaj javlja nosi li izvor vrijednost mjernog uređaja, koju ispravljeni

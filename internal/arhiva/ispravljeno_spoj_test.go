@@ -42,7 +42,7 @@ func satniSpojen(t *testing.T, db *sql.DB, letva, velicina string) []string {
 // ovjerenog niza i ručnog očitanja. Zamjenjuje i drugu dojavu istog sata.
 // Ne ulazi bez vrijednosti uređaja u istom satu (kvar ili čekanje ručnog),
 // ni kad je razlika veća od granice ispravka. Protok koji je izvor dao uz
-// neispravljeni vodostaj izlazi, a ovjereni ostaje.
+// neispravljeni vodostaj izlazi, a ovjereni i službeni ostaju.
 func TestIspravljeniVodostajUSpoju(t *testing.T) {
 	db := praznaArhiva(t)
 	dan := time.Date(2024, 9, 14, 0, 0, 0, 0, time.UTC)
@@ -55,6 +55,8 @@ func TestIspravljeniVodostajUSpoju(t *testing.T) {
 	upisiSatniNiz(t, db, "vodograd", "geolux", "vodostaj", sat(0).Add(10*time.Minute), 102, 103)
 	upisiSatniNiz(t, db, "vodograd", "hv-uzivo", "protok", dan, ponovi(7, 3)...)
 	upisiSatniNiz(t, db, "vodograd", "his2000", "protok", sat(2), 8)
+	upisiSatniNiz(t, db, "vodograd", "letva-hv", "protok", sat(4), 6)
+	upisiSatniNiz(t, db, "vodograd", "danubehis", "protok", sat(6), 9)
 	upisiSatniNiz(t, db, "vodograd", "hv-uzivo", "temperatura", dan, ponovi(12, 2)...)
 	spoji := func() {
 		t.Helper()
@@ -71,7 +73,7 @@ func TestIspravljeniVodostajUSpoju(t *testing.T) {
 	spoji()
 	provjeri("vodostaj", "00:00=100 hv-uzivo", "00:10=102 geolux", "01:00=90 hv-uzivo-ispravljeno", "02:00=95 his2000",
 		"03:00=91 cop-rucno", "04:00=90 hv-uzivo-ispravljeno", "05:00=100 hv-uzivo", "06:00=90 hv-uzivo-ispravljeno")
-	provjeri("protok", "00:00=7 hv-uzivo", "02:00=8 his2000")
+	provjeri("protok", "00:00=7 hv-uzivo", "02:00=8 his2000", "06:00=9 danubehis")
 	provjeri("temperatura", "00:00=12 hv-uzivo", "01:00=12 hv-uzivo")
 
 	// isključen izvor ne ulazi ni ispravljen

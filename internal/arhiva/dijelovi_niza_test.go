@@ -18,7 +18,7 @@ func TestDijeloviNiza(t *testing.T) {
 		t.Fatal(err)
 	}
 	k := KvarPrograma{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Razlog: RazlogObrisano}
-	dijelovi, err := DijeloviNiza(koren, k, func(u int64) bool { h := (u - dan.Unix()) / 3600; return h == 1 || h == 2 || h == 5 })
+	dijelovi, err := DijeloviNiza(koren, k, func(u int64, v float64) bool { h := (u - dan.Unix()) / 3600; return h == 1 || h == 2 || v == 107 })
 	if err != nil || len(dijelovi) != 2 {
 		t.Fatalf("dijelovi %+v %v, želim dva", dijelovi, err)
 	}
@@ -32,7 +32,7 @@ func TestDijeloviNiza(t *testing.T) {
 			t.Errorf("dio %d: %+v", i, d)
 		}
 	}
-	if _, err := DijeloviNiza(t.TempDir()+"/nema", k, func(int64) bool { return true }); err == nil {
+	if _, err := DijeloviNiza(t.TempDir()+"/nema", k, func(int64, float64) bool { return true }); err == nil {
 		t.Error("stablo koje se ne da pročitati prošlo je bez greške")
 	}
 }
