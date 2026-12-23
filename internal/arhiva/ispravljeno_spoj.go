@@ -33,8 +33,9 @@ type ispravljenSat struct {
 
 // upitIspravljenih su ispravljeni vodostaji letve u trenucima u kojima i
 // izvorni niz ima vrijednost. Razlika veća od granice ispravka je kvar
-// uređaja, a ne odstupanje (models.NajveciIspravak), pa se takav stari
-// ispravak ne uzima.
+// uređaja, a ne odstupanje (models.NajveciIspravak). Preuzimanje takav
+// ispravak više ne stvara, pa uvjet vrijedi samo za ispravke upisane prije te
+// granice.
 const upitIspravljenih = `SELECT nx.izvor, i.vrijeme, i.vrijednost
 	FROM nizovi nx
 	JOIN nizovi ni ON ni.letva = nx.letva AND ni.velicina = nx.velicina AND ni.vrsta = nx.vrsta
