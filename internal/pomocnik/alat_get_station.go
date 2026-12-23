@@ -321,10 +321,10 @@ func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, 
 	out.HighestFlow, out.LowestFlow = protokNizaJa(k.NajveciQ, razdobljeQ), protokNizaJa(k.NajmanjiQ, razdobljeQ)
 	iz.preracunatoJa(ctx, k, out)
 	switch {
-	case out.Highest == nil && out.Lowest == nil:
-		out.ExtremesNote = napomenaBezKrajnosti
 	case k.Izostavljeno != "":
 		out.ExtremesNote = k.Izostavljeno
+	case out.Highest == nil && out.Lowest == nil:
+		out.ExtremesNote = napomenaBezKrajnosti
 	}
 	return nil
 }

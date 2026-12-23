@@ -97,16 +97,20 @@ type ZadnjiPut struct {
 // iz izvornog niza, sadašnji vodostaj, zadnji put na razini i valovi obrane
 // izračunati iz niza (najnoviji prvi)
 type PovijestLetve struct {
-	ImaArhive   bool
-	Niz         *NizArhive
-	Krajnosti   []models.KrajnostIzNiza
-	VisiVrh     *models.VisiVrh
-	Sada        *VrijednostLetve
-	Razina      *float64
-	ZadnjiPut   []ZadnjiPut
-	Valovi      []models.Val
-	NizValova   models.RazdobljeNiza
-	ZbrojValova []models.ZbrojStupnja
+	ImaArhive bool
+	Niz       *NizArhive
+	Krajnosti []models.KrajnostIzNiza
+	// KrajnostiNapomena je rečenica uz krajnosti iz niza kao na kartici
+	// letve: koliko je očitanja izostavljeno kao kvar ili da se krajnosti
+	// sad ne daju provjeriti
+	KrajnostiNapomena string
+	VisiVrh           *models.VisiVrh
+	Sada              *VrijednostLetve
+	Razina            *float64
+	ZadnjiPut         []ZadnjiPut
+	Valovi            []models.Val
+	NizValova         models.RazdobljeNiza
+	ZbrojValova       []models.ZbrojStupnja
 }
 
 // najviseValova je koliko najnovijih valova get_history daje
@@ -147,6 +151,7 @@ type OdgovorPovijesti struct {
 	RecordedExtremes []EkstremJa      `json:"recorded_extremes"`
 	Record           *PragJa          `json:"record,omitempty"`
 	FromSeries       []KrajnostJa     `json:"extremes_from_series"`
+	ExtremesNote     string           `json:"extremes_note,omitempty"`
 	HigherPeak       *VisiVrhJa       `json:"higher_peak_in_source,omitempty"`
 	ReturnLevels     []PovratniJa     `json:"return_levels,omitempty"`
 	Now              *VrijednostJa    `json:"now,omitempty"`
@@ -282,7 +287,7 @@ func (iz IzvoriPovijesti) getHistory(ctx context.Context, _ Korisnik, ulaz json.
 	}
 	out := OdgovorPovijesti{Station: letvaKratko(*st), Page: "/stations/" + st.ID.String() + "/historijat",
 		HasArchive: p.ImaArhive, RecordedExtremes: ekstremiJa(st.Extremes), Record: pragJa("najviši zabilježeni vodostaj", st.Record),
-		FromSeries: krajnostiJa(p.Krajnosti, p.Niz), HigherPeak: visiVrhJa(p.VisiVrh), ReturnLevels: povratniJa(st.ReturnLevels),
+		FromSeries: krajnostiJa(p.Krajnosti, p.Niz), ExtremesNote: p.KrajnostiNapomena, HigherPeak: visiVrhJa(p.VisiVrh), ReturnLevels: povratniJa(st.ReturnLevels),
 		Now: vrijednostJa(p.Sada, iz.Sat()), LastTime: zadnjiPutJa(p, upit), Waves: valoviJa(p)}
 	if !p.ImaArhive {
 		out.Note = "Letva nema niz vodostaja u arhivi na ovom računalu: nema zadnjeg puta na razini ni valova iz " +

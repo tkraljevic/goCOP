@@ -27,6 +27,10 @@ kada: kad korisnik pita kad je zadnji put bilo ovoliko vode, koliko je rijetka n
   izmjerena na toj letvi nego preračunata iz susjedne postaje (niz seže
   dalje unatrag nego što letva postoji). Takvu vrijednost nikad ne
   predstavljaj kao mjerenje.
+- `extremes_note` kaže koliko je očitanja izostavljeno kao kvar mjernog
+  uređaja, ili da se najviši i najniži vodostaj sad ne daju provjeriti.
+  Tada `extremes_from_series` nema, jer se ne zna jesu li očitanja kvar:
+  reci to, ne navodi krajnosti napamet.
 - Kad se zabilježeni ekstrem i ekstrem iz niza razlikuju, navedi oba i
   reci odakle je koji. Ne biraj sam koji je točan.
 - `higher_peak_in_source` je upozorenje: jedan izvorni niz drži vrh vala
