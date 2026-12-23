@@ -621,7 +621,7 @@ func (u *Uvoznik) rezervaDanubeHIS(ctx context.Context, st *models.Station, zadn
 	if !ima || (!zadnje.IsZero() && time.Since(zadnje) <= RezervaNakon) {
 		return nil
 	}
-	redci, err := u.ocitanjaIzvora(ctx, DanubeHIS{Client: u.Client}, AdresaDanubeHIS(oznaka))
+	redci, err := u.ocitanjaIzvora(ctx, rokRezerve, DanubeHIS{Client: u.Client}, AdresaDanubeHIS(oznaka))
 	if err != nil {
 		u.Zapisnik("javni vodostaji: %s: rezerva DanubeHIS: %v", st.Name, err)
 		return nil
@@ -894,14 +894,12 @@ func (u *Uvoznik) Preuzmi(ctx context.Context, st *models.Station) StanjeLetve {
 		s.Greska = "nijedan čitač ne prepoznaje adresu " + adresa
 		return s
 	}
-	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
-	defer cancel()
-	redci, err := u.ocitanjaIzvora(cctx, izvor, adresa)
+	redci, err := u.ocitanjaIzvora(ctx, rokIzvora, izvor, adresa)
 	if err != nil || len(redci) == 0 {
 		// Kad stranica postaje pukne, vrijednost se uzme s popisa. Ondje je
 		// samo zadnje očitanje, ali bolje jedno na sat nego nijedno — i ne
 		// stoji greška u dnevniku za nešto što je zapravo riješeno.
-		if sp, ok := u.SPopisa(cctx, adresa); ok {
+		if sp, ok := u.SPopisa(ctx, adresa); ok {
 			redci, err = sp, nil
 		}
 	}
@@ -913,7 +911,7 @@ func (u *Uvoznik) Preuzmi(ctx context.Context, st *models.Station) StanjeLetve {
 		if err == nil {
 			zadnje = zadnjeUpisivo(st, redci, izvor.Naziv(), time.Now())
 		}
-		rezerva = u.rezervaDanubeHIS(cctx, st, zadnje)
+		rezerva = u.rezervaDanubeHIS(ctx, st, zadnje)
 		if len(rezerva) > 0 && (err != nil || len(redci) == 0) {
 			u.Zapisnik("javni vodostaji: %s: vizugy.hu ne odgovara (%v), sati s DanubeHIS-a", st.Name, err)
 			err = nil
@@ -925,20 +923,20 @@ func (u *Uvoznik) Preuzmi(ctx context.Context, st *models.Station) StanjeLetve {
 		return s
 	}
 	if len(redci) == 0 && len(rezerva) == 0 {
-		u.zabiljeziPreuzimanje(cctx, st, s.Kad)
+		u.zabiljeziPreuzimanje(ctx, st, s.Kad)
 		s.Greska = "izvor trenutačno nema valjano očitanje"
 		return s
 	}
 	// preuzimanje se bilježi iza ispravka, kad su retci umjereni i
 	// ispravljeni kako ih vidi upis
-	err = u.ispraviPoRucnom(cctx, st, izvor.Naziv(), redci)
-	u.zabiljeziPreuzimanje(cctx, st, s.Kad, redci, rezerva)
+	err = u.ispraviPoRucnom(ctx, st, izvor.Naziv(), redci)
+	u.zabiljeziPreuzimanje(ctx, st, s.Kad, redci, rezerva)
 	if err != nil {
 		s.Greska = err.Error()
 		u.Zapisnik("javni vodostaji: %s: ispravak po ručnom očitanju: %v", st.Name, err)
 		return s
 	}
-	u.protokIzKrivulje(cctx, st, redci, rezerva)
+	u.protokIzKrivulje(ctx, st, redci, rezerva)
 	s.Preuzeto = len(redci) + len(rezerva)
 	svi := retciZaUpis(redci, izvor.Naziv(), rezerva, s.Kad)
 	if len(svi) == 0 {

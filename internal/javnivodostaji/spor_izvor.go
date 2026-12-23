@@ -3,6 +3,7 @@ package javnivodostaji
 import (
 	"context"
 	"errors"
+	"time"
 
 	"gocop/internal/potrosnja"
 )
@@ -13,6 +14,15 @@ import (
 // minutu: prognoza je izašla 34 minute nakon početka kruga.
 const SporIzvorNakon = 2
 
+// Rokovi jedne letve. Svaki izvor ima svoj: dok je rezerva dijelila rok s
+// izvorom letve, vizugy.hu koji šuti potrošio bi ga cijelog, pa je upit
+// DanubeHIS-u pao prije nego što je krenuo. Uz SporIzvorNakon krug zbog
+// izvora koji šuti čeka najviše dva takva roka.
+const (
+	rokIzvora  = 60 * time.Second // dva pokušaja po 30 s (vizugyKlijent)
+	rokRezerve = 40 * time.Second // dva pokušaja po 20 s (zadaniKlijent)
+)
+
 // errSporIzvor je stanje letve koju krug preskače jer joj izvor ne odgovara
 var errSporIzvor = errors.New("izvor u ovom krugu ne odgovara, letva je preskočena")
 
@@ -22,11 +32,16 @@ var errSporIzvor = errors.New("izvor u ovom krugu ne odgovara, letva je preskoč
 // Bruck, Budimpešta, Dalj i crpne stanice, tri izvora odjednom. Izvor kojem
 // je u ovom krugu isteklo SporIzvorNakon letvi zaredom više se ne zove do
 // sljedećeg kruga; letva tada ide na rezervu, ako je ima.
-func (u *Uvoznik) ocitanjaIzvora(ctx context.Context, izvor Izvor, adresa string) ([]Redak, error) {
+//
+// Rok teče od poziva i pripada samo ovom izvoru. Kad je istekao ili prekinut
+// cijeli krug, izvor nije kriv, pa mu se to ne broji.
+func (u *Uvoznik) ocitanjaIzvora(krug context.Context, rok time.Duration, izvor Izvor, adresa string) ([]Redak, error) {
 	naziv := izvor.Naziv()
 	if u.sporIzvor(naziv) {
 		return nil, errSporIzvor
 	}
+	ctx, otkazi := context.WithTimeout(krug, rok)
+	defer otkazi()
 	var redci []Redak
 	var err error
 	// u snimci potrošnje vidi se koji izvor je koliko radio
@@ -36,7 +51,9 @@ func (u *Uvoznik) ocitanjaIzvora(ctx context.Context, izvor Izvor, adresa string
 			redci, err = izvor.Ocitanja(ctx, adresa)
 		}
 	}, potrosnja.KljucKoraka, potrosnja.KorakUvozVodostaja, potrosnja.KljucIzvora, naziv)
-	u.zabiljeziOdziv(naziv, err)
+	if krug.Err() == nil {
+		u.zabiljeziOdziv(naziv, err)
+	}
 	return redci, err
 }
 
