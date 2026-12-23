@@ -835,7 +835,8 @@ func (h *JournalsHandler) HandleSheetConditions(w http.ResponseWriter, r *http.R
 	upd.Conditions = strings.TrimSpace(r.FormValue("conditions"))
 	upd.Temperature, upd.WindFrom, upd.WindTo = floatField(r, "temperature"), floatField(r, "wind_from"), floatField(r, "wind_to")
 	upd.Pressure, upd.Precipitation = floatField(r, "pressure"), floatField(r, "precipitation")
-	upd.WaterLevels = strings.TrimSpace(r.FormValue("water_levels"))
+	var dirani bool
+	upd.WaterLevels, dirani = vodostajiObrasca(r, sh.WaterLevels)
 	upd.Rating, _ = strconv.Atoi(r.FormValue("rating"))
 	upd.RatingNote = strings.TrimSpace(r.FormValue("rating_note"))
 	if r.FormValue("weather_edited") == "1" {
@@ -843,11 +844,32 @@ func (h *JournalsHandler) HandleSheetConditions(w http.ResponseWriter, r *http.R
 	}
 	upd.Staff = models.JoinCounts(countRows(r, "staff_name", "staff_n"))
 	upd.Machines = models.JoinCounts(countRows(r, "machine_name", "machine_n"))
-	if err := h.journals.UpdateSheet(r.Context(), perms, h.opseg(j, area), j, &upd); err != nil {
+	if err := h.journals.UpdateSheetObrasca(r.Context(), perms, h.opseg(j, area), j, &upd, dirani); err != nil {
 		redirectWith(w, r, sheetPath(j, sh), "error", err.Error())
 		return
 	}
 	redirectWith(w, r, sheetPath(j, sh), "success", "Uvjeti na listu su spremljeni.")
+}
+
+// vodostajiObrasca je tekst polja Vodostaji s obrasca lista i je li ga
+// osoba dirala: razlikuje li se, bez razmaka, od teksta koji je obrazac
+// prikazao (vodostaji_prije). Obrazac otvoren prije nadogradnje to polje
+// nema, pa se tekst uspoređuje s onim na listu (naListu); razlika znači
+// ručno. Zahtjev bez polja Vodostaji ga nije dirao. Preglednik iz
+// tekstnog polja izbaci prijelome redaka, a iz skrivenog ne, pa se
+// izbacuju i iz prikazanog teksta.
+func vodostajiObrasca(r *http.Request, naListu string) (string, bool) {
+	upisano, ima := r.Form["water_levels"]
+	if !ima || len(upisano) == 0 {
+		return naListu, false
+	}
+	prikazano := naListu
+	if prije, ima := r.Form["vodostaji_prije"]; ima && len(prije) > 0 {
+		prikazano = prije[0]
+	}
+	prikazano = strings.NewReplacer("\r", "", "\n", "").Replace(prikazano)
+	tekst := strings.TrimSpace(upisano[0])
+	return tekst, strings.Join(strings.Fields(tekst), " ") != strings.Join(strings.Fields(prikazano), " ")
 }
 
 // countRows čita retke "naziv, broj" iz obrasca; prazni nazivi i nule se
@@ -876,7 +898,10 @@ func countRows(r *http.Request, nameKey, nKey string) []models.Count {
 	return out
 }
 
-// HandleSheetWeather ponovno povlači vremenske prilike i vodostaje
+// HandleSheetWeather ponovno povlači vremenske prilike i vodostaje. Gumb je
+// u obrascu uvjeta: vodostaje koje je osoba upisala ili ispraznila najprije
+// zasebno spremi kao ručne, pa tek onda povlači. To su dva koraka, da
+// upisan broj ostane i kad Open-Meteo ne radi.
 func (h *JournalsHandler) HandleSheetWeather(w http.ResponseWriter, r *http.Request) {
 	j, area, ok := h.loadJournal(w, r)
 	if !ok {
@@ -887,19 +912,45 @@ func (h *JournalsHandler) HandleSheetWeather(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	_, perms := h.base(r)
-	vodostaji, err := h.journals.RefreshWeather(r.Context(), perms, h.opseg(j, area), j, sh)
-	if err != nil {
-		redirectWith(w, r, sheetPath(j, sh), "error", err.Error())
+	if err := r.ParseForm(); err != nil {
+		redirectWith(w, r, sheetPath(j, sh), "error", "Neispravan zahtjev")
 		return
 	}
-	redirectWith(w, r, sheetPath(j, sh), "success", porukaOsvjezenja(vodostaji))
+	upisano, dirani := vodostajiObrasca(r, sh.WaterLevels)
+	if dirani {
+		if err := h.journals.UpisiVodostaje(r.Context(), perms, h.opseg(j, area), j, sh, upisano); err != nil {
+			redirectWith(w, r, sheetPath(j, sh), "error", err.Error())
+			return
+		}
+	}
+	vodostaji, err := h.journals.RefreshWeather(r.Context(), perms, h.opseg(j, area), j, sh)
+	if err != nil {
+		redirectWith(w, r, sheetPath(j, sh), "error", porukaNeuspjelogPovlacenja(err, dirani, upisano))
+		return
+	}
+	redirectWith(w, r, sheetPath(j, sh), "success", porukaOsvjezenja(vodostaji, strings.TrimSpace(sh.WaterLevels) == ""))
+}
+
+// porukaNeuspjelogPovlacenja kaže da povlačenje nije uspjelo i što je s
+// vodostajima koje je osoba prije toga upisala ili ispraznila
+func porukaNeuspjelogPovlacenja(err error, dirani bool, upisano string) string {
+	switch {
+	case dirani && upisano == "":
+		return "Polje Vodostaji sad je prazno. Vremenske prilike i nova očitanja nisu povučeni: " + err.Error()
+	case dirani:
+		return "Vodostaji su spremljeni, ali vremenske prilike nisu povučene: " + err.Error()
+	}
+	return err.Error()
 }
 
 // porukaOsvjezenja kaže što je povlačenje prilika promijenilo: vodostaji su
 // osvježeni samo kad je za letve s naslovnice nađeno očitanje. Šifre s
 // naslovnice kojih nema u registru navodi uvijek, i kad su druge letve
-// osvježene.
-func porukaOsvjezenja(v service.Vodostaji) string {
+// osvježene. Kad je polje Vodostaji nakon povlačenja prazno, to i kaže.
+func porukaOsvjezenja(v service.Vodostaji, prazno bool) string {
+	if prazno && v.Stanje != service.VodostajiOsvjezeni && v.Stanje != service.VodostajiRucni {
+		return prazanNakonOsvjezenja(v.Stanje) + bezRegistraRijecima(v.BezRegistra)
+	}
 	var p string
 	switch v.Stanje {
 	case service.VodostajiOsvjezeni:
@@ -910,10 +961,26 @@ func porukaOsvjezenja(v service.Vodostaji) string {
 		p = "Vremenske prilike su osvježene. Vodostaji nisu mijenjani jer na naslovnici nema letve."
 	case service.VodostajiBezRegistra:
 		p = "Vremenske prilike su osvježene. Vodostaji nisu mijenjani."
+	case service.VodostajiRucni:
+		p = "Vremenske prilike su osvježene. Vodostaji nisu mijenjani jer su možda upisani rukom. Za nova očitanja isprazni polje Vodostaji i opet pritisni „Povuci vrijeme i vodostaje”."
 	default:
 		p = "Vremenske prilike su osvježene. Vodostaji nisu mijenjani jer za letve s naslovnice nema očitanja."
 	}
 	return p + bezRegistraRijecima(v.BezRegistra)
+}
+
+// prazanNakonOsvjezenja je poruka kad je polje Vodostaji nakon povlačenja
+// prazno: „nisu mijenjani” bi tada zvučalo kao da je broj ostao
+func prazanNakonOsvjezenja(s service.VodostajiNaListu) string {
+	switch s {
+	case service.VodostajiNeCitaju:
+		return "Vremenske prilike su osvježene. Polje Vodostaji sad je prazno jer se vodostaji sad ne daju pročitati. Pokušaj ponovno malo kasnije."
+	case service.VodostajiBezLetve:
+		return "Vremenske prilike su osvježene. Polje Vodostaji sad je prazno jer na naslovnici nema letve."
+	case service.VodostajiBezRegistra:
+		return "Vremenske prilike su osvježene. Polje Vodostaji sad je prazno."
+	}
+	return "Vremenske prilike su osvježene. Polje Vodostaji sad je prazno jer za letve s naslovnice nema očitanja."
 }
 
 // bezRegistraRijecima je rečenica o šiframa s naslovnice kojih nema u

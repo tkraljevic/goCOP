@@ -78,6 +78,9 @@ func NewJournalService(repo *repository.JournalRepository, stations *repository.
 	return &JournalService{repo: repo, stations: stations, readings: readings, weather: &weather.Client{}}
 }
 
+// SetWeather daje servisu klijent za vremenske prilike (za testove drugi)
+func (s *JournalService) SetWeather(c *weather.Client) { s.weather = c }
+
 // IsContractor govori je li osoba na strani izvođača: aktivna dužnost
 // voditelja usluga / poslovođe ili rukovoditelja obrane izvođača i
 // zamjenika (models.Role.Izvodjac)
@@ -511,6 +514,7 @@ func (s *JournalService) NewSheet(ctx context.Context, u *models.User, perms *mo
 		sh.Staff, sh.Machines = prev[0].Staff, prev[0].Machines
 	}
 	sh.WaterLevels = s.waterLevels(ctx, j, day)
+	sh.VodostajiPrograma = sh.WaterLevels
 	if j.Latitude != nil && j.Longitude != nil {
 		s.fillWeather(ctx, sh, *j.Latitude, *j.Longitude)
 	}
@@ -550,7 +554,8 @@ func (s *JournalService) fillWeather(ctx context.Context, sh *models.JournalShee
 // dok list nije potvrđen. Prilike i vodostaje najprije povuče, a onda ih
 // upiše na list kakav je tada u bazi (IzmijeniList), pa ne briše ništa što
 // je upisano dok je čekao Open-Meteo, ni potvrdu. Opis uvjeta upiše samo
-// kad je prazan, a vodostaje samo kad je našao barem jedno očitanje.
+// kad je prazan, a vodostaje samo kad je našao barem jedno očitanje i kad
+// ih nitko nije upisao rukom (models.JournalSheet.RucniVodostaji).
 // Vraća što je bilo s vodostajima.
 func (s *JournalService) RefreshWeather(ctx context.Context, perms *models.UserPermissions, o models.Opseg, j *models.Journal, sh *models.JournalSheet) (Vodostaji, error) {
 	if err := bezListova(j); err != nil {
@@ -575,11 +580,15 @@ func (s *JournalService) RefreshWeather(ctx context.Context, perms *models.UserP
 	if v.Stanje != VodostajiOsvjezeni {
 		razine = "" // nepotpune se ne upisuju, ostaju stare
 	}
-	novi, err := s.repo.IzmijeniList(ctx, sh.ID, upisiPovuceno(&povuceno, razine))
+	var rucni bool
+	novi, err := s.repo.IzmijeniList(ctx, sh.ID, upisiPovuceno(&povuceno, razine, &rucni))
 	if err != nil {
 		return Vodostaji{}, poNestalomListu(err)
 	}
 	*sh = *novi
+	if rucni {
+		v = Vodostaji{Stanje: VodostajiRucni}
+	}
 	return v, nil
 }
 
@@ -625,12 +634,17 @@ const (
 	VodostajiBezLetve
 	// VodostajiBezRegistra: nijedne letve s naslovnice nema u registru
 	VodostajiBezRegistra
+	// VodostajiRucni: vodostaje na listu netko je upisao rukom, pa ih
+	// program ne mijenja
+	VodostajiRucni
 )
 
 // upisiPovuceno je izmjena lista koja upiše povučene prilike i vodostaje
 // razine na list kakav je sad u bazi, dok nije potvrđen. Opis uvjeta upiše
-// samo kad je na listu prazan, a vodostaje samo kad ih je našao.
-func upisiPovuceno(povuceno *models.JournalSheet, razine string) func(*models.JournalSheet) error {
+// samo kad je na listu prazan, a vodostaje samo kad ih je našao i kad na
+// listu nisu ručni; tada javi rucni. Upisane vodostaje pamti kao tekst
+// programa.
+func upisiPovuceno(povuceno *models.JournalSheet, razine string, rucni *bool) func(*models.JournalSheet) error {
 	return func(l *models.JournalSheet) error {
 		if l.IsConfirmed() {
 			return errors.New(porukaPotvrdenList)
@@ -640,8 +654,10 @@ func upisiPovuceno(povuceno *models.JournalSheet, razine string) func(*models.Jo
 		if l.Conditions == "" {
 			l.Conditions = povuceno.Conditions
 		}
-		if razine != "" {
-			l.WaterLevels = razine
+		switch *rucni = l.RucniVodostaji(); {
+		case *rucni:
+		case razine != "":
+			l.WaterLevels, l.VodostajiPrograma = razine, razine
 		}
 		return nil
 	}
@@ -741,8 +757,19 @@ func vodostajLetve(st *models.Station, rds []models.Reading, dayStart, to time.T
 	return []string{fmt.Sprintf("%s: %d cm%s", name, *best.LevelCm, when)}
 }
 
-// UpdateSheet mijenja uvjete, osoblje i strojeve na listu; potvrde se ne diraju
+// UpdateSheet mijenja uvjete, osoblje i strojeve na listu; potvrde se ne
+// diraju. Vodostaje upisuje kao ručne (UpdateSheetObrasca).
 func (s *JournalService) UpdateSheet(ctx context.Context, perms *models.UserPermissions, o models.Opseg, j *models.Journal, sh *models.JournalSheet) error {
+	return s.UpdateSheetObrasca(ctx, perms, o, j, sh, true)
+}
+
+// UpdateSheetObrasca sprema uvjete, osoblje i strojeve s obrasca lista.
+// Vodostaje upisuje samo kad ih je osoba dirala (diraniVodostaji), i tada
+// su ručni, i kad su isti kao tekst programa. Kad ih nije dirala, ostaju
+// vodostaji koji su sad na listu: obrazac otvoren ranije ne smije vratiti
+// stari tekst ni obrisati tuđi ručni broj.
+func (s *JournalService) UpdateSheetObrasca(ctx context.Context, perms *models.UserPermissions, o models.Opseg, j *models.Journal,
+	sh *models.JournalSheet, diraniVodostaji bool) error {
 	if err := bezListova(j); err != nil {
 		return err
 	}
@@ -755,17 +782,57 @@ func (s *JournalService) UpdateSheet(ctx context.Context, perms *models.UserPerm
 	if sh.Rating == 1 && strings.TrimSpace(sh.RatingNote) == "" {
 		return errors.New("kad su uvjeti nemogući, obrazloženje je obvezno")
 	}
+	novi, err := s.repo.IzmijeniList(ctx, sh.ID, upisiObrazac(sh, diraniVodostaji))
+	if err != nil {
+		return poNestalomListu(err)
+	}
+	*sh = *novi
+	return nil
+}
+
+// upisiObrazac prepisuje polja obrasca lista na list kakav je sad u bazi;
+// vodostaje samo kad ih je osoba dirala (UpdateSheetObrasca)
+func upisiObrazac(sh *models.JournalSheet, diraniVodostaji bool) func(*models.JournalSheet) error {
+	return func(cur *models.JournalSheet) error {
+		if cur.IsConfirmed() {
+			return errors.New(porukaPotvrdenList)
+		}
+		// polje koje je već ispražnjeno ili promijenjeno, i na starijem
+		// programu, ostaje ručno: inače bi isti tekst kasnije upisan rukom
+		// izgledao kao programski
+		if cur.WaterLevels == "" || cur.RucniVodostaji() {
+			cur.VodostajiPrograma = ""
+		}
+		cur.Label = sh.Label
+		cur.Conditions, cur.Temperature, cur.WindFrom, cur.WindTo = sh.Conditions, sh.Temperature, sh.WindFrom, sh.WindTo
+		cur.Pressure, cur.Precipitation = sh.Pressure, sh.Precipitation
+		cur.Rating, cur.RatingNote, cur.Staff, cur.Machines = sh.Rating, sh.RatingNote, sh.Staff, sh.Machines
+		if diraniVodostaji {
+			cur.WaterLevels, cur.VodostajiPrograma = sh.WaterLevels, ""
+		}
+		if sh.WeatherSource != "" {
+			cur.WeatherSource = sh.WeatherSource
+		}
+		return nil
+	}
+}
+
+// UpisiVodostaje sprema vodostaje upisane rukom na list (prazno znači
+// ispražnjeno polje), bez ostalih polja obrasca. Zove se prije povlačenja
+// prilika, zasebno: upisan broj tako ostaje i kad povlačenje ne uspije.
+func (s *JournalService) UpisiVodostaje(ctx context.Context, perms *models.UserPermissions, o models.Opseg, j *models.Journal,
+	sh *models.JournalSheet, vodostaji string) error {
+	if err := bezListova(j); err != nil {
+		return err
+	}
+	if !s.CanWrite(perms, o) {
+		return errors.New("nemaš pravo pisati u ovaj dnevnik")
+	}
 	novi, err := s.repo.IzmijeniList(ctx, sh.ID, func(cur *models.JournalSheet) error {
 		if cur.IsConfirmed() {
 			return errors.New(porukaPotvrdenList)
 		}
-		cur.Label = sh.Label
-		cur.Conditions, cur.Temperature, cur.WindFrom, cur.WindTo = sh.Conditions, sh.Temperature, sh.WindFrom, sh.WindTo
-		cur.Pressure, cur.Precipitation, cur.WaterLevels = sh.Pressure, sh.Precipitation, sh.WaterLevels
-		cur.Rating, cur.RatingNote, cur.Staff, cur.Machines = sh.Rating, sh.RatingNote, sh.Staff, sh.Machines
-		if sh.WeatherSource != "" {
-			cur.WeatherSource = sh.WeatherSource
-		}
+		cur.WaterLevels, cur.VodostajiPrograma = strings.TrimSpace(vodostaji), ""
 		return nil
 	})
 	if err != nil {

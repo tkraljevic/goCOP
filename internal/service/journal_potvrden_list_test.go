@@ -59,6 +59,12 @@ func TestPotvrdenListNePrimaVrijemeIVodostaje(t *testing.T) {
 	if err := p.s.UpdateSheet(ctx, perms, p.oUB, &j, &upd); err == nil || err.Error() != porukaPotvrdenList {
 		t.Errorf("uvjeti na potvrđenom listu: %v", err)
 	}
+	if err := p.s.UpdateSheetObrasca(ctx, perms, p.oUB, &j, &upd, false); err == nil || err.Error() != porukaPotvrdenList {
+		t.Errorf("uvjeti bez vodostaja na potvrđenom listu: %v", err)
+	}
+	if err := p.s.UpisiVodostaje(ctx, perms, p.oUB, &j, &upd, "Primjerica – Letva: 1 cm"); err == nil || err.Error() != porukaPotvrdenList {
+		t.Errorf("vodostaji prije povlačenja na potvrđenom listu: %v", err)
+	}
 	poslije, err := p.s.GetSheet(ctx, list.ID)
 	if err != nil || poslije == nil || poslije.Temperature == nil || *poslije.Temperature != 2 || poslije.WaterLevels != sh.WaterLevels {
 		t.Errorf("potvrđen list se promijenio: %+v, %v", poslije, err)
