@@ -14,6 +14,7 @@ import (
 	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/peers"
 	"gocop/internal/repository"
 	"gocop/internal/service"
 
@@ -81,6 +82,9 @@ func (d *dnevnikZaTest) Reset() {
 // bez lozinke; lozinka vrijedi za račun u bazi.
 func TestNaredbaPonistiLozinku(t *testing.T) {
 	put := bazaZaOporavak(t)
+	if _, err := peers.LoadNode(put, "cop-osijek-server", "cop-osijek-server", "test"); err != nil {
+		t.Fatal(err)
+	}
 	dnevnik := dnevnikTesta(t)
 	var izlaz bytes.Buffer
 	if kod := ponistiLozinkuSKonzole(put, "cop-osijek-server", "gocop", "GlavniAdmin", false, &izlaz); kod != 0 {
@@ -146,14 +150,24 @@ func TestNaredbaPonistiLozinkuGreske(t *testing.T) {
 // Baza starijeg izdanja (tablice postoje, najnoviji stupci ne) ne mijenja se
 // i greška kaže da treba najprije pokrenuti čvor novim izdanjem
 func TestNaredbaPonistiLozinkuStarijaBaza(t *testing.T) {
+	t.Run("računi", func(t *testing.T) {
+		odbijStarijuBazu(t, "users", "pin_adresa_potvrdena", "pin_adresa_potvrdio", "pin_adresa_potvrdena_kad")
+	})
+	t.Run("knjiga", func(t *testing.T) { odbijStarijuBazu(t, "record_versions", "primljeno") })
+}
+
+// odbijStarijuBazu pokrene naredbu nad bazom kojoj u tablici nedostaju
+// stupci i provjeri da ju je odbila, a lozinku ostavila kakva je bila
+func odbijStarijuBazu(t *testing.T, tablica string, stupci ...string) {
+	t.Helper()
 	dnevnik := dnevnikTesta(t)
 	put := bazaZaOporavak(t)
 	baza, err := db.OpenDB(put)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, st := range []string{"pin_adresa_potvrdena", "pin_adresa_potvrdio", "pin_adresa_potvrdena_kad"} {
-		if _, err := baza.Exec(`ALTER TABLE users DROP COLUMN ` + st); err != nil {
+	for _, st := range stupci {
+		if _, err := baza.Exec(`ALTER TABLE ` + tablica + ` DROP COLUMN ` + st); err != nil {
 			t.Fatal(err)
 		}
 	}

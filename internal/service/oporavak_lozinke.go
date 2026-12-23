@@ -207,9 +207,10 @@ func (o *oporavakLozinke) ponisti(ime string, aktiviraj bool) (*PonistenjeSKonzo
 var tabliceOporavka = []string{"users", "sessions", "record_versions",
 	"zapamcena_racunala", "prijave_na_cekanju", "kodovi_prijave", "potpisni_kljucevi", "posta_racuni"}
 
-// stupciOporavka su najnoviji stupci koje čitaju upiti računa (tablica,
-// stupac); bez njih je bazu pripremilo starije izdanje
-var stupciOporavka = [][2]string{{"users", "pin_adresa_potvrdena"}, {"users", "odlazak"}, {"users", "odlazak_dan"}}
+// stupciOporavka su najnoviji stupci koje čitaju upiti računa i piše upis u
+// knjigu (tablica, stupac); bez njih je bazu pripremilo starije izdanje
+var stupciOporavka = [][2]string{{"users", "pin_adresa_potvrdena"}, {"users", "odlazak"}, {"users", "odlazak_dan"},
+	{"record_versions", "primljeno"}}
 
 // PonistiLozinkuNaCvoru sastavlja ono malo servisa što poništenje treba i
 // poništava lozinku računa u bazi čvora. Shemu ne stvara ni ne mijenja: baza
@@ -231,7 +232,7 @@ func PonistiLozinkuNaCvoru(database *sql.DB, cvor string, potpis ledger.Potpisni
 			return nil, fmt.Errorf("u bazi nema tablice %s: to nije baza programa ili ju je pripremilo starije izdanje — pokreni program ovim izdanjem pa ponovi", t)
 		}
 	}
-	// i stupce koje upiti računa čitaju: baza starijeg izdanja ima tablice,
+	// i stupce koje naredba čita i piše: baza starijeg izdanja ima tablice,
 	// ali ne i najnovije stupce, a naredba shemu ne mijenja
 	for _, st := range stupciOporavka {
 		var n int

@@ -47,12 +47,23 @@ func ponistiLozinkuSKonzole(dbPath, cvor, protokol, ime string, aktiviraj bool, 
 	ishod, err := service.PonistiLozinkuNaCvoru(database, cvor, potpis, ime, aktiviraj)
 	if ishod != nil {
 		ispisiPonistenje(izlaz, ishod, cvor)
+		if potpis == nil {
+			ispisiBezKljuca(izlaz)
+		}
 	}
 	if err != nil {
 		log.Printf("Oporavak lozinke: %v", err)
 		return 1
 	}
 	return 0
+}
+
+// ispisiBezKljuca upozori na konzoli da je lozinka poništena bez ključa
+// računala, pa je druga računala možda ne prime
+func ispisiBezKljuca(w io.Writer) {
+	_, _ = fmt.Fprintf(w, "\nUPOZORENJE: uz bazu nema datoteke %s, ključa ovog računala. Nova lozinka\n", peers.KeyFileName) // ispis na konzolu; neuspio ispis ne mijenja poništenje
+	_, _ = fmt.Fprintln(w, "vrijedi ovdje, ali je druga računala možda neće primiti. Vrati tu datoteku uz")                  // ispis na konzolu; neuspio ispis ne mijenja poništenje
+	_, _ = fmt.Fprintln(w, "bazu i ponovno pokreni program.")                                                                // ispis na konzolu; neuspio ispis ne mijenja poništenje
 }
 
 // ispisiPonistenje ispisuje privremenu lozinku s uputom i upozorenjima;
