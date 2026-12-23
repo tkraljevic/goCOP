@@ -2,6 +2,7 @@ package repository
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -132,7 +133,8 @@ func TestSazimanjeListaSVerzijomIspredSata(t *testing.T) {
 
 // Vodočuvar i rukovoditeljica pišu isti dan svatko na svojem računalu. Kad
 // oba teksta stoje na listu, na popisu nema ništa i list se sažme. Isto je i
-// kad je prvom računalu sat bio naprijed.
+// kad je prvom računalu sat bio naprijed; tada uz zadnju verziju ostaje i
+// zadnja koju druga računala već primaju, dok zadnja ne dođe na red.
 func TestTekstKojiJeNaListuNijeNaPopisu(t *testing.T) {
 	for ime, naprijed := range map[string]time.Duration{"točan sat": 0, "sat naprijed": 2 * time.Hour} {
 		a, b := noviCvor(t, "laptop"), noviCvor(t, "posluzitelj")
@@ -166,14 +168,68 @@ func TestTekstKojiJeNaListuNijeNaPopisu(t *testing.T) {
 				t.Errorf("%s, %s: na popisu je %+v", ime, n.ime, p)
 			}
 		}
-		sazmi(t, b)
-		if n := verzijeListaIve(t, b); n != 1 {
-			t.Errorf("%s: sažet list ima %d verzija, očekivana 1", ime, n)
+		// sazetList sažme knjigu: ostaju zadnja verzija lista (prije sažimanja
+		// upiše se složen list, pa je nova) i uz nju samo verzije uz
+		sazetList := func(kad string, uz ...string) {
+			t.Helper()
+			prije := oznakeListaIve(t, b)
+			sazmi(t, b)
+			zadnja, err := b.rec.Latest(ctxRaz, EntityVodocuvarski, models.IDListaVodocuvara(ivoIvic, danIve))
+			nuzno(t, err)
+			if zadnja.VersionID < prije[len(prije)-1] {
+				t.Errorf("%s, %s: zadnja verzija %s je starija od one prije sažimanja", ime, kad, zadnja.VersionID)
+			}
+			if o, zeli := oznakeListaIve(t, b), append(uz, zadnja.VersionID); !slices.Equal(o, zeli) {
+				t.Errorf("%s, %s: ostale su verzije %v, a trebaju %v", ime, kad, o, zeli)
+			}
+			if p := nestaliNa(t, b); len(p) != 0 {
+				t.Errorf("%s, %s: na popisu je %+v", ime, kad, p)
+			}
+			if l := jedanListIve(t, b); l.Opis != "obilazak nasipa" || !imaUpis(l, "pojačati ophodnju") {
+				t.Errorf("%s, %s: list %+v", ime, kad, l)
+			}
 		}
-		if l := jedanListIve(t, b); l.Opis != "obilazak nasipa" || !imaUpis(l, "pojačati ophodnju") {
-			t.Errorf("%s: list nakon sažimanja %+v", ime, l)
+		if naprijed == 0 {
+			sazetList("sažimanje")
+			continue
+		}
+		// zadnju druga računala danas ne primaju, pa uz nju ostaje i zadnja
+		// koju primaju
+		prije := oznakeListaIve(t, b)
+		primljiva := zadnjaDoDanas(t, prije)
+		if primljiva == "" || primljiva == prije[len(prije)-1] {
+			t.Fatalf("%s: zadnja verzija nije iz budućnosti: %v", ime, prije)
+		}
+		sazetList("sažimanje", primljiva)
+		// kad zadnja dođe na red, dovoljna je sama
+		prodjeVrijeme(t, b, naprijed+time.Hour)
+		sazetList("sažimanje nakon što zadnja dođe na red")
+	}
+}
+
+// oznakeListaIve su oznake verzija lista Ive za 14. 10. u knjizi, redom
+func oznakeListaIve(t *testing.T, c *cvor) []string {
+	t.Helper()
+	h, err := c.rec.History(ctxRaz, EntityVodocuvarski, models.IDListaVodocuvara(ivoIvic, danIve))
+	nuzno(t, err)
+	var out []string
+	for _, v := range h {
+		out = append(out, v.VersionID)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// zadnjaDoDanas je zadnja od poredanih oznaka koju razmjena danas prima
+func zadnjaDoDanas(t *testing.T, oznake []string) string {
+	t.Helper()
+	zadnja := ""
+	for _, o := range oznake {
+		if kad, ok := ledger.VrijemeOznake(o); ok && !kad.After(time.Now().Add(ledger.NajviseUnaprijed)) {
+			zadnja = o
 		}
 	}
+	return zadnja
 }
 
 // kasnijiList upisuje u knjigu list za idući dan koji je računalo napisalo

@@ -451,6 +451,30 @@ func TestZadnjeZaObnovuNecitljivo(t *testing.T) {
 	}
 }
 
+// Sažimanje prije brisanja ostavlja zadnju ispravnu verziju i kad je starija
+// od roka, pa se zapis i tada ima na što vratiti
+func TestObnovaNakonSazimanjaIBrisanja(t *testing.T) {
+	sNedovrsenima(t)
+	c := noviCvor(t, "ured")
+	cm, krivo := 120, 999
+	o := probnoOcitanje(&cm)
+	ispravna := verzijaZa(t, EntityReadings, o.ID.String(), vid(1), o)
+	o.LevelCm = &krivo
+	nuzno(t, primiPaket(t, c, ispravna, izBuducnosti(t, EntityReadings, o.ID.String(), 1, o)))
+	// granicu drže drugi zapisi istih računala
+	p := probnoOcitanje(&cm)
+	p.MeasuredAt = p.MeasuredAt.Add(time.Hour)
+	nuzno(t, primiPaket(t, c, verzijaZa(t, EntityReadings, p.ID.String(), vid(2), p), izBuducnosti(t, EntityReadings, p.ID.String(), 2, p)))
+	_, err := c.db.Exec(`UPDATE record_versions SET created_at = ?`, time.Now().AddDate(0, 0, -200).UTC())
+	nuzno(t, err)
+	_, err = SazmiKnjigu(ctxRaz, c.db, c.rec, time.Now().AddDate(0, 0, -90))
+	nuzno(t, err)
+	zeliObnovu(t, "nakon sažimanja", ocisti(t, c, 2), ObnovaNakonBrisanja{Obnovljeno: 2})
+	if s := vodostajZapisa(t, c, o.ID); s != "120" {
+		t.Errorf("očitanje je %s", s)
+	}
+}
+
 // Računu i dužnosti kojima u knjizi ostane samo potpisana potvrda prava, a
 // verzije više nema, brisanje ne oduzima ništa: ostaju na površini i nakon
 // obnove i nakon ponovnog pokretanja, a administrator dobije koliko ih je.
