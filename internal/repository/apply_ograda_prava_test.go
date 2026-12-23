@@ -139,6 +139,7 @@ func TestPravaRazmjenomCekajuPotvrdu(t *testing.T) {
 	} {
 		t.Run(s.naziv, func(t *testing.T) {
 			c, u := uredSRacunom(t, s.admin)
+			uzDrugogAdministratora(t, c)
 			if s.pripremi != nil {
 				s.pripremi(t, c, &u)
 			}
@@ -341,6 +342,7 @@ func TestDuznostUpraveOrganizacijeCekaPotvrdu(t *testing.T) {
 	} {
 		t.Run(s.naziv, func(t *testing.T) {
 			c, u := uredSRacunom(t, false)
+			uzDrugogAdministratora(t, c)
 			repo := NewUserRepository(c.db, c.rec)
 			drugi := models.User{ID: uuid.New(), Username: "drugi", FullName: "Drugi Drugić", PasswordHash: "y", IsActive: true,
 				OrgType: models.OrgHrvatskeVode, CreatedAt: time.Now(), UpdatedAt: time.Now()}

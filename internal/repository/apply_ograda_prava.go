@@ -64,6 +64,10 @@ var (
 	// ErrPromjenaPravaNijeZadnja: zapis je u međuvremenu dobio noviju
 	// verziju, pa bi potvrda vratila površinu unatrag
 	ErrPromjenaPravaNijeZadnja = errors.New("zapis je u međuvremenu promijenjen, pa ova promjena više nije zadnja")
+	// ErrZadnjiAdministrator: nakon odluke nitko ne bi imao upravu, pa ni
+	// sljedeću promjenu prava ne bi imao tko potvrditi
+	ErrZadnjiAdministrator = errors.New("nakon ove promjene nitko ne bi stalno imao prava globalnog administratora, " +
+		"pa više nitko ne bi mogao potvrđivati promjene prava. Najprije potvrdi ili dodijeli ta prava još nekome, bez roka")
 	// ErrRacunCekaPotvrdu i ErrDuznostCekaPotvrdu: lokalna izmjena zapisa
 	// za koji na ovom računalu čeka potvrda promjene prava
 	ErrRacunCekaPotvrdu = errors.New("za ovaj račun na ovom računalu čeka potvrda promjene prava s drugog računala; " +
@@ -599,7 +603,8 @@ func citajPromjenePrava(ctx context.Context, baza *sql.DB, uvjet string, args ..
 // računalu s ključem mreže odluka se potpisuje i vrijedi svugdje
 // (odluciKljucem); na računalu u mreži bez ključa ne može se donijeti
 // (ErrOdlukaNaRacunaluSKljucem), a računalo koje nije u mreži odlučuje samo
-// za sebe i potvrđuje samo zadnju verziju zapisa.
+// za sebe i potvrđuje samo zadnju verziju zapisa. Odluka nakon koje nitko ne
+// bi imao upravu ne zapisuje se (ErrZadnjiAdministrator).
 func PotvrdiPromjenuPrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze, versionID, tko string) error {
 	return odluciOPravima(ctx, baza, rec, potpis, versionID, tko, PravaPotvrdeno)
 }
@@ -619,20 +624,57 @@ func odluciOPravima(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, pot
 		return err
 	}
 	defer tx.Rollback()
-	nacin, err := nacinOdluke(ctx, tx, potpis)
-	switch {
-	case err != nil:
-	case nacin == OdlukaDrugdje:
-		err = ErrOdlukaNaRacunaluSKljucem
-	case nacin == OdlukaKljucem:
-		err = odluciKljucem(ctx, tx, rec, potpis, versionID, tko, stanje)
-	default:
-		err = zapisiOdluku(ctx, tx, versionID, tko, stanje)
+	prije, err := imaAdministratora(ctx, tx)
+	if err == nil {
+		err = provediOdluku(ctx, tx, rec, potpis, versionID, tko, stanje)
+	}
+	if err == nil && prije {
+		err = ostajeAdministrator(ctx, tx)
 	}
 	if err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// provediOdluku zapisuje odluku ondje gdje se na ovom računalu odlučuje
+func provediOdluku(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, versionID, tko, stanje string) error {
+	nacin, err := nacinOdluke(ctx, tx, potpis)
+	switch {
+	case err != nil:
+		return err
+	case nacin == OdlukaDrugdje:
+		return ErrOdlukaNaRacunaluSKljucem
+	case nacin == OdlukaKljucem:
+		return odluciKljucem(ctx, tx, rec, potpis, versionID, tko, stanje)
+	}
+	return zapisiOdluku(ctx, tx, versionID, tko, stanje)
+}
+
+// ostajeAdministrator vraća ErrZadnjiAdministrator kad upravu više nema nitko
+func ostajeAdministrator(ctx context.Context, tx *sql.Tx) error {
+	ima, err := imaAdministratora(ctx, tx)
+	if err == nil && !ima {
+		err = ErrZadnjiAdministrator
+	}
+	return err
+}
+
+// imaAdministratora javlja ima li na površini uključen račun koji stalno ima
+// upravu: zastavicom ili dužnošću uprave organizacije bez roka, kao
+// models.NewUserPermissions. Dužnost s rokom ne broji se, jer istekne sama.
+func imaAdministratora(ctx context.Context, tx *sql.Tx) (bool, error) {
+	ima := false
+	err := citajRedove(ctx, tx, `SELECT u.is_global_admin, COALESCE(d.role, '') FROM users u
+		LEFT JOIN duties d ON d.user_id = u.id AND d.is_active = 1 AND d.expires_at IS NULL
+		WHERE u.is_active = 1`, nil, func(rows *sql.Rows) error {
+		var zastavica bool
+		var uloga models.Role
+		err := rows.Scan(&zastavica, &uloga)
+		ima = ima || zastavica || uloga.RazinaUprave() == 1
+		return err
+	})
+	return ima, err
 }
 
 // zapisiOdluku upisuje odluku računala koje nije u mreži o promjeni koja
