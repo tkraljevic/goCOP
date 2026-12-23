@@ -42,6 +42,15 @@ type prepoznavanjeDogadaja struct {
 	mu    sync.Mutex
 	dan   string // dan zadnjeg uspješnog prepoznavanja
 	pamti *pamcenjeDana
+	sat   func() time.Time // nil: time.Now; test ga zamijeni
+}
+
+// sad je sadašnje vrijeme po satu posla
+func (p *prepoznavanjeDogadaja) sad() time.Time {
+	if p.sat != nil {
+		return p.sat()
+	}
+	return time.Now()
 }
 
 // errBezArhive: računalo nema arhivu vodostaja, pa izmjereni dani događaja
@@ -265,7 +274,7 @@ func pokreniPrepoznavanjeDogadaja(ctx context.Context, p *prepoznavanjeDogadaja)
 	t := time.NewTicker(razmakPrepoznavanja)
 	defer t.Stop()
 	for {
-		p.jednomDnevno(ctx, time.Now())
+		p.jednomDnevno(ctx, p.sad())
 		select {
 		case <-ctx.Done():
 			return

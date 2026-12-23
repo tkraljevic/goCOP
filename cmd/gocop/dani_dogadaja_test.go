@@ -267,18 +267,20 @@ func TestPrepoznavanjeGreske(t *testing.T) {
 	}
 }
 
-// Pozadinsko prepoznavanje čeka odgodu, prepozna i stane kad se ugasi
+// Pozadinsko prepoznavanje čeka odgodu, prepozna i stane kad se ugasi. Sat je
+// zadan: s pravim bi test pao noću, kad prepoznavanje čeka termin sažimanja.
 func TestPokreniPrepoznavanje(t *testing.T) {
 	staro, razmak := odgodaPrepoznavanja, razmakPrepoznavanja
 	odgodaPrepoznavanja, razmakPrepoznavanja = time.Millisecond, time.Millisecond
 	t.Cleanup(func() { odgodaPrepoznavanja, razmakPrepoznavanja = staro, razmak })
 
 	pb := bazaPrognozaDogadaja(t)
-	izdanjeNa(t, pb, "batina", time.Now().Add(-time.Hour), 250)
-	z := &izvoriDogadaja{}
+	izdanjeNa(t, pb, "batina", studeni(20, 11), 250)
+	p := (&izvoriDogadaja{}).prepoznavanje(pb)
+	p.sat = func() time.Time { return studeni(20, 12) }
 	ctx, gasi := context.WithCancel(context.Background())
 	gotovo := make(chan struct{})
-	go func() { pokreniPrepoznavanjeDogadaja(ctx, z.prepoznavanje(pb)); close(gotovo) }()
+	go func() { pokreniPrepoznavanjeDogadaja(ctx, p); close(gotovo) }()
 	rok := time.After(5 * time.Second)
 	for {
 		var n int
@@ -293,6 +295,9 @@ func TestPokreniPrepoznavanje(t *testing.T) {
 	}
 	gasi()
 	<-gotovo
+	if p.dan != "2026-11-20" {
+		t.Errorf("dan prepoznavanja %q nije po satu posla", p.dan)
+	}
 
 	// ugašeno prije odgode: ne prepoznaje ništa
 	odgodaPrepoznavanja = time.Hour
