@@ -150,9 +150,10 @@ func (s *ReadingService) PrvoOcitanje(ctx context.Context, stationID string) (ti
 // vraća grešku: tada se ne zna je li očitanje mjerenje.
 type SitoKrajnosti func(ctx context.Context, letva string) func(kad time.Time) (SudKrajnosti, error)
 
-// SitoArhive je SitoKrajnosti za javna očitanja koja je baza zaboravila jer
-// ih drži arhiva: sito ih ne može pročitati iz baze, pa ih dobiva kroz
-// citaj (ReadingRepository.List, koji zaboravljeno dopunjuje iz arhive).
+// SitoArhive je SitoKrajnosti nad očitanjima iz baze i javnim očitanjima
+// koja je baza zaboravila jer ih drži arhiva: sito ih ne može pročitati iz
+// baze, pa ih dobiva kroz citaj (ReadingRepository.List, koji zaboravljeno
+// dopunjuje iz arhive). Kad je postavljen, sudi svim kandidatima.
 type SitoArhive func(ctx context.Context, letva string,
 	citaj func(od, do time.Time) ([]models.Reading, error)) func(kad time.Time) (SudKrajnosti, error)
 
@@ -371,24 +372,22 @@ func (s *ReadingService) kandidataKrajnosti() int {
 }
 
 // izbacenoKrajnosti kaže što sito kaže o kandidatu krajnosti letve; bez
-// sita ili šifre letve svaki je mjerenje. Kandidat iz arhive ide kroz sito
-// arhive, s očitanjima letve oko sebe iz arhive. Greška sita se vraća.
+// sita ili šifre letve svaki je mjerenje. Uz sito arhive svaki kandidat,
+// i onaj iz baze, ide kroz njega, s očitanjima letve oko sebe iz baze i
+// arhive: kvar koji je počeo u danima koje je baza zaboravila sito baze ne
+// prepozna, jer ne vidi njegov početak. Greška sita se vraća.
 func (s *ReadingService) izbacenoKrajnosti(ctx context.Context, stationID, letva string) func(repository.KandidatKrajnosti) (SudKrajnosti, error) {
 	if s.sito == nil || letva == "" {
 		return uvijekMjerenje
 	}
-	izBaze, izArhive := s.sito(ctx, letva), s.sito(ctx, letva)
-	if s.sitoArhive != nil {
-		izArhive = s.sitoArhive(ctx, letva, func(od, do time.Time) ([]models.Reading, error) {
-			return s.repo.List(ctx, repository.ReadingFilter{StationID: stationID, From: od, To: do})
-		})
+	if s.sitoArhive == nil {
+		izBaze := s.sito(ctx, letva)
+		return func(c repository.KandidatKrajnosti) (SudKrajnosti, error) { return izBaze(c.Kad) }
 	}
-	return func(c repository.KandidatKrajnosti) (SudKrajnosti, error) {
-		if c.IzArhive {
-			return izArhive(c.Kad)
-		}
-		return izBaze(c.Kad)
-	}
+	izOcitanja := s.sitoArhive(ctx, letva, func(od, do time.Time) ([]models.Reading, error) {
+		return s.repo.List(ctx, repository.ReadingFilter{StationID: stationID, From: od, To: do})
+	})
+	return func(c repository.KandidatKrajnosti) (SudKrajnosti, error) { return izOcitanja(c.Kad) }
 }
 
 // prvaBezKvara je prvi kandidat koji je mjerenje (ručno očitanje uvijek

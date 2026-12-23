@@ -194,7 +194,7 @@ func (h *PrognozeHandler) ocitanjaISito(ctx context.Context, st models.Station, 
 	if sito == nil {
 		return rs, nil, nil
 	}
-	p, err := h.prosijano(ctx, sito, st.Code, rs, od, do)
+	p, err := h.prosijano(ctx, sito, st, rs, od, do)
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
 			log.Printf("prognoze: sito letve %s se ne da pročitati: %v", st.Code, err)
@@ -432,9 +432,12 @@ func (h *PrognozeHandler) prosijanoZaIzvoz(ctx context.Context, st models.Statio
 // Zapamćeni vrijedi dok je svjež, seže dovoljno unatrag, dok je sito
 // vidjelo svako očitanje iz rs i dok se ručne oznake kvara i čekanje nisu
 // promijenili. Kad se to ne da pročitati, pita se sito, a odgovor se ne
-// pamti.
-func (h *PrognozeHandler) prosijano(ctx context.Context, sito SitoOcitanja, letva string,
+// pamti. Kad sito u bazi nije vidjelo neko očitanje iz rs, jer ga je baza
+// zaboravila i drži ga arhiva, prosijava očitanja iz baze i arhive
+// (sOcitanjimaIzArhive).
+func (h *PrognozeHandler) prosijano(ctx context.Context, sito SitoOcitanja, st models.Station,
 	rs []models.Reading, od, do time.Time) (prognoza.Prosijano, error) {
+	letva := st.Code
 	od = od.Add(-OkoSita)
 	stanje, pamti := h.stanjeZaSito(ctx, letva)
 	z := &h.prosijana
@@ -448,6 +451,9 @@ func (h *PrognozeHandler) prosijano(ctx context.Context, sito SitoOcitanja, letv
 		od = pocetak
 	}
 	p, err := sito.Prosij(ctx, letva, od, do.Add(OkoSita))
+	if err == nil && nevidjeno(p, rs) {
+		p, err = h.sOcitanjimaIzArhive(ctx, sito, st, od, do.Add(OkoSita), p)
+	}
 	if err != nil || !pamti {
 		return p, err
 	}
@@ -458,6 +464,30 @@ func (h *PrognozeHandler) prosijano(ctx context.Context, sito SitoOcitanja, letv
 	z.letve[letva] = prosijanoLetve{sito: sito, od: od, kad: time.Now(), stanje: stanje, p: p}
 	z.mu.Unlock()
 	return p, nil
+}
+
+// nevidjeno javlja ima li u rs očitanja s vodostajem koje sito p nije
+// gledalo.
+func nevidjeno(p prognoza.Prosijano, rs []models.Reading) bool {
+	return slices.ContainsFunc(rs, func(rd models.Reading) bool { return rd.LevelCm != nil && !p.Gledano(rd.MeasuredAt) })
+}
+
+// sOcitanjimaIzArhive je odgovor sita nad očitanjima letve od od do do iz
+// baze i arhive (ReadingRepository.List): sito u bazi ne vidi što je baza
+// zaboravila, pa bi očitanje pod ručnom oznakom kvara iz izdanja starijeg
+// od granice zaborava prošlo kao mjerenje. Sito koje ne zna prosijati
+// zadana očitanja ostaje pri odgovoru p iz baze.
+func (h *PrognozeHandler) sOcitanjimaIzArhive(ctx context.Context, sito SitoOcitanja, st models.Station,
+	od, do time.Time, p prognoza.Prosijano) (prognoza.Prosijano, error) {
+	s, ok := sito.(SitoIzvoza)
+	if !ok {
+		return p, nil
+	}
+	sva, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: od, To: do})
+	if err != nil {
+		return prognoza.Prosijano{}, err
+	}
+	return s.ProsijOcitanja(ctx, st.Code, sva)
 }
 
 // vrijedi javlja smije li se zapamćeni odgovor uzeti za očitanja rs od od:
@@ -516,16 +546,16 @@ func uzStanjeSita(ctx context.Context) context.Context {
 	return context.WithValue(ctx, kljucStanjaSita{}, &stanjaZahtjeva{letve: map[string]stanjeLetve{}})
 }
 
-// sitoKrajnostiArhive je sitoKrajnosti za kandidate iz arhive: isti
-// prozori, a očitanja daje citaj, pa sito vidi i sate koje je baza
-// zaboravila (prognoza.Sito.ProsijOcitanja). Uz sito koje to ne zna, kao
-// i bez sita, svaki je kandidat mjerenje. Greška čitanja ili sita vraća se
-// kao kod sitoKrajnosti.
+// sitoKrajnostiArhive je sitoKrajnosti nad očitanjima iz baze i arhive:
+// isti prozori, a očitanja daje citaj, pa sito vidi i sate koje je baza
+// zaboravila (prognoza.Sito.ProsijOcitanja). Sito koje to ne zna gleda samo
+// bazu, kao sitoKrajnosti; bez sita svaki je kandidat mjerenje. Greška
+// čitanja ili sita vraća se kao kod sitoKrajnosti.
 func sitoKrajnostiArhive(sito func() SitoOcitanja) service.SitoArhive {
 	return func(ctx context.Context, letva string, citaj func(od, do time.Time) ([]models.Reading, error)) func(time.Time) (service.SudKrajnosti, error) {
 		s, ok := sito().(SitoIzvoza)
 		if !ok {
-			return func(time.Time) (service.SudKrajnosti, error) { return service.KrajnostMjerenje, nil }
+			return sitoKrajnosti(sito)(ctx, letva)
 		}
 		return uProzorima(func(od, do time.Time) (prognoza.Prosijano, error) {
 			rs, err := citaj(od, do)
