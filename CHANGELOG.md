@@ -97,8 +97,9 @@ Propise, poslije nadogradnje učitaj ih ponovno.
   pokazuje i promjene u prilogu, a točke iza tablice stoje iza nje.
   Zamjena, brisanje i dodavanje riječi mijenjaju i tablice. Što program ne
   može promijeniti sam, npr. riječ pisanu velikim slovima, uputa traži da
-  se provjeri. Propis učitan prije nadogradnje zadržava stari raspored
-  točaka dok se ponovno ne učita.
+  se provjeri. Raspored točaka iza tablice u već učitanom propisu mijenja
+  se tek kad se propis ponovno učita. U dvanaest propisa na kojima je
+  čitač provjeren takvih točaka nema.
 - **Letve i poveznice.** Letva uz kotu nule prima samo visinski sustav
   TRST ili HVRS71. Poveznica u opisu objekta vodi samo na web, e-poštu,
   telefon ili stranicu u programu.
