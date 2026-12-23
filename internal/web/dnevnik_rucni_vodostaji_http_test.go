@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	stdhtml "html"
 	"html/template"
@@ -303,5 +304,88 @@ func TestVodostajiObrasca(t *testing.T) {
 		if tekst, dirani := vodostajiObrasca(r, "Primjerovo: 340 cm"); tekst != s.tekst || dirani != s.dirani {
 			t.Errorf("%s: %q %v", s.obrazac, tekst, dirani)
 		}
+	}
+}
+
+// Broj osoblja 1.5 ili -2 nije prazan redak: spremanje se odbije s
+// razlogom, a redak osoblja koji je na listu ostaje. Prazan broj i nula
+// redak i dalje miču.
+func TestNeispravanBrojOsobljaNeBriseRedak(t *testing.T) {
+	p := novaListProba(t)
+	f := p.obrazac(t)
+	f.Set("staff_name", "STROJAR")
+	f.Set("staff_n", "2")
+	porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "success")
+	osoblje := func() string {
+		w := p.posluzi(t, httptest.NewRequest(http.MethodGet, p.put, nil))
+		m := regexp.MustCompile(`name="staff_name" value="([^"]*)"[^<]*</div><div class="form-group"><label class="form-label">Broj</label><input type="number" min="0" name="staff_n" value="([^"]*)"`).FindStringSubmatch(w.Body.String())
+		if m == nil {
+			return ""
+		}
+		return m[1] + " " + m[2]
+	}
+	if got := osoblje(); got != "STROJAR 2" {
+		t.Fatalf("osoblje nakon spremanja: %q", got)
+	}
+	for _, broj := range []string{"1.5", "-2", "dva", "1000000", "99999999999999999999999", "-99999999999999999999999"} {
+		f.Set("staff_n", broj)
+		f.Set("label", "košnja")
+		m := porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "error")
+		want := "Uvjeti nisu spremljeni: broj osoba uz „STROJAR” mora biti cijeli broj, 0 ili veći, a upisano je „" + broj + "”. Ispravi broj i spremi ponovno."
+		if broj == "1000000" || broj == "99999999999999999999999" {
+			want = "Uvjeti nisu spremljeni: broj osoba uz „STROJAR” može biti najviše 999.999, a upisano je „" + broj + "”. Ispravi broj i spremi ponovno."
+		}
+		if m != want {
+			t.Errorf("%s: poruka %q", broj, m)
+		}
+		if got := osoblje(); got != "STROJAR 2" {
+			t.Errorf("%s: osoblje na listu %q", broj, got)
+		}
+		if got := p.obrazac(t).Get("label"); got != "" {
+			t.Errorf("%s: odbijeno spremanje ipak je spremilo naslov %q", broj, got)
+		}
+	}
+	f.Set("machine_name", "TRIMER")
+	f.Set("machine_n", "0,5")
+	f.Set("staff_n", "2")
+	if m := porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "error"); !strings.Contains(m, "broj komada uz „TRIMER”") {
+		t.Errorf("strojevi: %q", m)
+	}
+	// oprema na komade: 15.000 vreća se sprema
+	f.Set("machine_name", "VREĆE")
+	f.Set("machine_n", "15000")
+	porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "success")
+	w := p.posluzi(t, httptest.NewRequest(http.MethodGet, p.put, nil))
+	if !regexp.MustCompile(`name="machine_name" value="VREĆE"[^<]*</div><div class="form-group"><label class="form-label">Komada</label><input type="number" min="0" name="machine_n" value="15000" max="999999"`).MatchString(w.Body.String()) {
+		t.Error("15.000 vreća nije na listu")
+	}
+	// dva ista naziva: ni zbroj ne smije prijeći granicu
+	f["machine_name"], f["machine_n"] = []string{"VREĆE", "vreće"}, []string{"600000", "500000"}
+	if m := porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "error"); m != "Uvjeti nisu spremljeni: broj komada uz „VREĆE” može biti najviše 999.999, a upisano je „1100000”. Ispravi broj i spremi ponovno." {
+		t.Errorf("zbroj istih naziva: %q", m)
+	}
+	// naziv s dvotočkom ostaje na listu
+	f["machine_name"], f["machine_n"] = []string{"BAGER: veliki"}, []string{"2"}
+	porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "success")
+	w = p.posluzi(t, httptest.NewRequest(http.MethodGet, p.put, nil))
+	if !strings.Contains(w.Body.String(), `name="machine_name" value="BAGER: veliki"`) {
+		t.Error("naziv s dvotočkom nije na listu")
+	}
+	f.Set("machine_n", "")
+	f.Set("staff_n", "")
+	porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "success")
+	if got := osoblje(); got != "" {
+		t.Errorf("prazan broj miče redak, a ostalo je %q", got)
+	}
+}
+
+// Greška koja nije neispravan broj ide u poruku kakva jest, a neispravan
+// broj kao greška kaže uz koji redak je.
+func TestPorukaBrojaBezRetka(t *testing.T) {
+	if got := porukaBroja("broj osoba", errors.New("obrazac je prazan")); got != "Uvjeti nisu spremljeni: obrazac je prazan" {
+		t.Errorf("poruka: %q", got)
+	}
+	if got := (losBroj{naziv: "STROJAR", broj: "dva"}).Error(); got != "neispravan broj uz STROJAR: dva" {
+		t.Errorf("greška: %q", got)
 	}
 }

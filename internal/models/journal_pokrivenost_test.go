@@ -132,6 +132,12 @@ func TestStrukturaOsobljaIStrojeva(t *testing.T) {
 		t.Errorf("u krug: %v", krug)
 	}
 
+	// dvotočka i točka-zarez u nazivu ne gube stavku
+	sNazivima := []Count{{"BAGER: veliki", 2}, {"KAMION; kiper", 3}}
+	if got := ParseCounts(JoinCounts(sNazivima)); len(got) != 2 || got[0] != sNazivima[0] || got[1] != (Count{"KAMION, kiper", 3}) {
+		t.Errorf("nazivi s dvotočkom i točkom-zarezom: %v", got)
+	}
+
 	if got := CountsText("VODITELJ USLUGA:1;STROJAR:4"); got != "VODITELJ USLUGA: 1, STROJAR: 4" {
 		t.Errorf("za čitanje %q", got)
 	}

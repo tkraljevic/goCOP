@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -842,8 +843,17 @@ func (h *JournalsHandler) HandleSheetConditions(w http.ResponseWriter, r *http.R
 	if r.FormValue("weather_edited") == "1" {
 		upd.WeatherSource = "RUČNO"
 	}
-	upd.Staff = models.JoinCounts(countRows(r, "staff_name", "staff_n"))
-	upd.Machines = models.JoinCounts(countRows(r, "machine_name", "machine_n"))
+	osoblje, err := countRows(r, "staff_name", "staff_n")
+	if err != nil {
+		redirectWith(w, r, sheetPath(j, sh), "error", porukaBroja("broj osoba", err))
+		return
+	}
+	strojevi, err := countRows(r, "machine_name", "machine_n")
+	if err != nil {
+		redirectWith(w, r, sheetPath(j, sh), "error", porukaBroja("broj komada", err))
+		return
+	}
+	upd.Staff, upd.Machines = models.JoinCounts(osoblje), models.JoinCounts(strojevi)
 	if err := h.journals.UpdateSheetObrasca(r.Context(), perms, h.opseg(j, area), j, &upd, dirani); err != nil {
 		redirectWith(w, r, sheetPath(j, sh), "error", err.Error())
 		return
@@ -872,9 +882,55 @@ func vodostajiObrasca(r *http.Request, naListu string) (string, bool) {
 	return tekst, strings.Join(strings.Fields(tekst), " ") != strings.Join(strings.Fields(prikazano), " ")
 }
 
-// countRows čita retke "naziv, broj" iz obrasca; prazni nazivi i nule se
-// preskaču, isti naziv dvaput se zbraja
-func countRows(r *http.Request, nameKey, nKey string) []models.Count {
+// najviseURetku je najveći broj osoba ili komada u jednom retku lista. U
+// obrani se na komade upisuje i oprema, npr. deset i više tisuća vreća.
+const najviseURetku = 999999
+
+// losBroj je redak osoblja ili strojeva s brojem koji nije cijeli, manji je
+// od nule ili je veći od najviseURetku (prevelik)
+type losBroj struct {
+	naziv, broj string
+	prevelik    bool
+}
+
+func (e losBroj) Error() string { return "neispravan broj uz " + e.naziv + ": " + e.broj }
+
+// porukaBroja je poruka uz neispravan broj u retku osoblja ili strojeva
+func porukaBroja(sto string, err error) string {
+	var lb losBroj
+	if !errors.As(err, &lb) {
+		return "Uvjeti nisu spremljeni: " + err.Error()
+	}
+	if lb.prevelik {
+		return fmt.Sprintf("Uvjeti nisu spremljeni: %s uz „%s” može biti najviše %s, a upisano je „%s”. Ispravi broj i spremi ponovno.", sto, lb.naziv, brojHR(najviseURetku), lb.broj)
+	}
+	return fmt.Sprintf("Uvjeti nisu spremljeni: %s uz „%s” mora biti cijeli broj, 0 ili veći, a upisano je „%s”. Ispravi broj i spremi ponovno.", sto, lb.naziv, lb.broj)
+}
+
+// brojRetka je broj osoba ili komada u retku naziva name; prazan broj je
+// 0, a broj koji nije cijeli, manji je od nule ili veći od najviseURetku
+// je greška (losBroj).
+func brojRetka(name, upisano string) (int, error) {
+	broj := strings.TrimSpace(upisano)
+	if broj == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(broj)
+	switch {
+	case n > najviseURetku && (err == nil || errors.Is(err, strconv.ErrRange)): // golem broj Atoi javi kao ErrRange
+		return 0, losBroj{naziv: name, broj: broj, prevelik: true}
+	case err != nil || n < 0:
+		return 0, losBroj{naziv: name, broj: broj}
+	}
+	return n, nil
+}
+
+// countRows čita retke "naziv, broj" iz obrasca; prazni nazivi, prazan
+// broj i nule se preskaču, isti naziv dvaput se zbraja. Broj koji nije
+// cijeli, manji je od nule ili veći od najviseURetku je greška (losBroj), a
+// ne prazan redak:
+// inače bi se redak tiho izbrisao.
+func countRows(r *http.Request, nameKey, nKey string) ([]models.Count, error) {
 	names, ns := r.Form[nameKey], r.Form[nKey]
 	var out []models.Count
 	idx := map[string]int{}
@@ -883,19 +939,24 @@ func countRows(r *http.Request, nameKey, nKey string) []models.Count {
 		if name == "" || i >= len(ns) {
 			continue
 		}
-		n, _ := strconv.Atoi(strings.TrimSpace(ns[i]))
-		if n <= 0 {
+		n, err := brojRetka(name, ns[i])
+		if err != nil {
+			return nil, err
+		}
+		if n == 0 {
 			continue
 		}
 		key := strings.ToUpper(name)
 		if j, ok := idx[key]; ok {
-			out[j].N += n
+			if out[j].N += n; out[j].N > najviseURetku {
+				return nil, losBroj{naziv: out[j].Name, broj: strconv.Itoa(out[j].N), prevelik: true}
+			}
 			continue
 		}
 		idx[key] = len(out)
 		out = append(out, models.Count{Name: name, N: n})
 	}
-	return out
+	return out, nil
 }
 
 // HandleSheetWeather ponovno povlači vremenske prilike i vodostaje. Gumb je
