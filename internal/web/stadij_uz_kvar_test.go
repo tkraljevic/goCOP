@@ -403,18 +403,24 @@ func TestStadijUzKvarIstiSvuda(t *testing.T) {
 			t.Errorf("tablica %d, dokument %+v, trenutak %+v", v.uKvaru, v.dokument, v.trenutak)
 		}
 	})
-	t.Run("A: označeni uređaj šuti 4 dana, pa 15 dana", func(t *testing.T) {
+	t.Run("A: označeni uređaj šuti 4 dana, 13 dana, pa 15 dana", func(t *testing.T) {
 		p := novaPostavaStadija(t, &kvaroviZadani{})
 		p.unatrag(t, 4*24*time.Hour)
 		p.oznaciOd(t, p.sat.Add(-4*24*time.Hour))
-		v := p.prikaz(t)
-		// stadij se više ne zna, pa redak stoji bez njega i ne broji se
-		for ime, r := range map[string]*RedakKartice{"naslovna": v.naslovna, "područje": v.podrucje} {
-			if r == nil || r.Oznaka != nil || r.Vrijednost != "—" || r.Hitno || !strings.HasPrefix(r.Sporedno, "nema dobrog očitanja u zadnja 3 dana") {
-				t.Errorf("4 dana, %s: %+v", ime, r)
+		// stadij se više ne zna, pa redak stoji bez njega i ne broji se,
+		// dok je zadnje dobro unutar 14 dana
+		for _, dana := range []int{4, 13} {
+			if dana == 13 {
+				p.unatrag(t, 9*24*time.Hour)
+			}
+			v := p.prikaz(t)
+			for ime, r := range map[string]*RedakKartice{"naslovna": v.naslovna, "područje": v.podrucje} {
+				if r == nil || r.Oznaka != nil || r.Vrijednost != "—" || r.Hitno || !strings.HasPrefix(r.Sporedno, "nema dobrog očitanja u zadnja 3 dana") {
+					t.Errorf("%d dana, %s: %+v", dana, ime, r)
+				}
 			}
 		}
-		p.unatrag(t, 11*24*time.Hour)
+		p.unatrag(t, 2*24*time.Hour)
 		if v := p.prikaz(t); v.naslovna != nil || v.podrucje != nil {
 			t.Errorf("15 dana: naslovna %+v, područje %+v", v.naslovna, v.podrucje)
 		}
@@ -461,6 +467,28 @@ func TestStadijUzKvarIstiSvuda(t *testing.T) {
 			t.Errorf("tablica %d, izvješće %q, dokumenti %+v", v.uKvaru, v.izvjesce, v.dokument)
 		}
 	})
+}
+
+// Kad se ručne oznake ne daju pročitati, letva iznad praga je slučaj C:
+// stadij ostaje uz „nije provjereno” na popisu, naslovnoj i stranici letve.
+func TestGreskaOznakaDajeC(t *testing.T) {
+	p := novaPostavaStadija(t, &kvaroviZadani{})
+	sve := func(context.Context) (map[string][]models.KvarUredjaja, error) {
+		return nil, errors.New("baza je zaključana")
+	}
+	oznake := func(context.Context, string) ([]models.KvarUredjaja, error) {
+		return nil, errors.New("baza je zaključana")
+	}
+	prov := service.NovaProvjeraKvara(&kvaroviZadani{}, oznake, p.ocitanja).UzPopise(sve, p.ocitanja)
+	p.prov = prov
+	p.h.SetProvjeraKvara(func() *service.ProvjeraKvara { return prov })
+	v := p.prikaz(t)
+	if v.popis != "Izvanredna obrana · nije provjereno" || v.vrh != "Izvanredna obrana · nije provjereno" {
+		t.Errorf("popis %q, vrh %q", v.popis, v.vrh)
+	}
+	if v.naslovna == nil || v.naslovna.Oznaka == nil || v.naslovna.Oznaka.Tekst != "Izvanredna obrana · nije provjereno" {
+		t.Errorf("naslovna: %+v", v.naslovna)
+	}
 }
 
 // zadnjeDobro: u A svako mjesto pokazuje stadij i broj zadnjeg dobrog
