@@ -614,6 +614,7 @@ type PopravljenZapis struct {
 	Vrijeme        string // nečitljivo vrijeme ručnog zapisa kako je pisalo
 	Stanje         string // Popravljeno*
 	PravaIsta      bool   // račun: prava i lozinka su kao u zadnjoj verziji u knjizi
+	Drugdje        bool   // dužnost je istekla samo ovdje, a na drugim računalima može još vrijediti
 }
 
 // Racun: popravljen je račun
@@ -658,11 +659,42 @@ func PopravljenaVremena(ctx context.Context, baza *sql.DB) ([]PopravljenZapis, e
 			return err
 		})
 	for i := range out {
-		if err == nil && out[i].Racun() && out[i].Stanje == PopravljenoVrijedi {
-			out[i].PravaIsta, err = pravaKaoUKnjizi(ctx, baza, out[i].Zapis)
+		if err == nil {
+			err = usporediSKnjigom(ctx, baza, &out[i])
 		}
 	}
 	return out, err
+}
+
+// usporediSKnjigom dopunjuje zapis s popisa onim što se vidi tek iz knjige
+func usporediSKnjigom(ctx context.Context, baza *sql.DB, p *PopravljenZapis) (err error) {
+	switch {
+	case p.Racun() && p.Stanje == PopravljenoVrijedi:
+		p.PravaIsta, err = pravaKaoUKnjizi(ctx, baza, p.Zapis)
+	case p.Duznost() && p.Stanje == PopravljenoIsteklo:
+		p.Drugdje, err = duznostVrijediDrugdje(ctx, baza, p.Zapis)
+	}
+	return err
+}
+
+// duznostVrijediDrugdje javlja vrijedi li po knjizi i potpisanim odlukama
+// dužnost koja je na ovom računalu istekla. Tako je kad je popravku ostao samo
+// trag (tragIsteka), a verzije s nečitljivim istekom u knjizi više nema: druga
+// računala za njega ne znaju, a ništa ne čeka odluku. Izvan mreže drugih
+// računala nema.
+func duznostVrijediDrugdje(ctx context.Context, baza *sql.DB, id string) (bool, error) {
+	tx, err := baza.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	kljuc, err := kljucMreze(ctx, tx)
+	if err != nil || kljuc == nil {
+		return false, err
+	}
+	s, err := stanjeDrugdje(ctx, tx, ogradePrava[EntityDuties], EntityDuties, id)
+	d := duznostIzPrava(s.prava)
+	return d != nil && d.IsActive && (d.ExpiresAt == nil || d.ExpiresAt.After(time.Now())), err
 }
 
 // pravaKaoUKnjizi javlja jesu li prava i lozinka računa isti kao u njegovoj

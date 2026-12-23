@@ -81,6 +81,16 @@ func TestOdrzavanjeBazePopravljenaVremena(t *testing.T) {
 		t.Error("popis vidi i korisnik koji nije globalni administrator")
 	}
 
+	// dužnost koja je istekla samo na ovom računalu
+	var b bytes.Buffer
+	if err := predlozakStranice(t, "baza.html").Execute(&b, DBMaintPageData{Permissions: &models.UserPermissions{IsGlobalAdmin: true}, Popravljeno: []repository.PopravljenZapis{
+		{Tablica: "duties", Zapis: "d9", Vrijednost: "Zamjena", Stanje: repository.PopravljenoIsteklo, Drugdje: true}}}); err != nil {
+		t.Fatal(err)
+	}
+	if html := b.String(); !strings.Contains(html, "na drugima može još vrijediti") || !strings.Contains(html, `<a href="/users/duties/d9/edit">upiši novi rok</a>`) {
+		t.Error("na stranici ne piše da dužnost drugdje može još vrijediti")
+	}
+
 	potvrdi := func() (uspjeh, greska string) {
 		w := httptest.NewRecorder()
 		h.HandlePopravljenoPregledano(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/popravljena-vremena", nil, kaoAdmin))

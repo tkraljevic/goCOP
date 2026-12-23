@@ -71,6 +71,26 @@ func TestPocetnoStanjeBezIstekaIzPopravka(t *testing.T) {
 			if vrijediDuznost(t, b, u.ID) != imaRaniju {
 				t.Errorf("na drugom računalu dužnost vrijedi %v", !imaRaniju)
 			}
+			// razlika među računalima negdje se vidi: čeka odluku, a kad
+			// neispravne verzije više nema, piše na Održavanju baze
+			popis, err := PopravljenaVremena(ctxRaz, k.db)
+			nuzno(t, err)
+			ceka := imaRaniju && !s.obrisana
+			if len(popis) != 1 || popis[0].Drugdje != (imaRaniju && s.obrisana) || (popis[0].Stanje == PopravljenoCeka) != ceka || (len(cekaju(t, k)) == 1) != ceka {
+				t.Errorf("Održavanje baze: %+v, čeka %d", popis, len(cekaju(t, k)))
+			}
+			if !imaRaniju || !s.obrisana {
+				return
+			}
+			jucer := time.Now().AddDate(0, 0, -1)
+			d.ExpiresAt, d.Rok, d.IsActive = &jucer, &jucer, true
+			nuzno(t, m.racuni(k).UpdateDuty(&d))
+			posalji(t, k, b)
+			popis, err = PopravljenaVremena(ctxRaz, k.db)
+			nuzno(t, err)
+			if vrijediDuznost(t, b, u.ID) || len(popis) != 1 || popis[0].Drugdje {
+				t.Errorf("nakon novog roka: drugdje vrijedi %v, popis %+v", vrijediDuznost(t, b, u.ID), popis)
+			}
 		})
 	}
 }
