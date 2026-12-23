@@ -326,11 +326,14 @@ func TestNeispravanBrojOsobljaNeBriseRedak(t *testing.T) {
 	if got := osoblje(); got != "STROJAR 2" {
 		t.Fatalf("osoblje nakon spremanja: %q", got)
 	}
-	for _, broj := range []string{"1.5", "-2", "dva"} {
+	for _, broj := range []string{"1.5", "-2", "dva", "10000", "99999999999999999999999", "-99999999999999999999999"} {
 		f.Set("staff_n", broj)
 		f.Set("label", "košnja")
 		m := porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "error")
-		want := "Uvjeti nisu spremljeni: broj osoba uz „STROJAR” mora biti cijeli broj, a upisano je „" + broj + "”. Ispravi broj i spremi ponovno."
+		want := "Uvjeti nisu spremljeni: broj osoba uz „STROJAR” mora biti cijeli broj, 0 ili veći, a upisano je „" + broj + "”. Ispravi broj i spremi ponovno."
+		if broj == "10000" || broj == "99999999999999999999999" {
+			want = "Uvjeti nisu spremljeni: broj osoba uz „STROJAR” može biti najviše 9.999, a upisano je „" + broj + "”. Ispravi broj i spremi ponovno."
+		}
 		if m != want {
 			t.Errorf("%s: poruka %q", broj, m)
 		}

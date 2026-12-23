@@ -27,9 +27,14 @@
   var NISU = "Uvjeti nisu spremljeni";
   var ISTEKLA = "Uvjeti nisu spremljeni: prijava je istekla. Prijavi se u drugoj kartici, pa ih spremi ponovno; upisano je ostalo na stranici.";
   var NE_ZNA_SE = "Ne zna se jesu li uvjeti spremljeni: veza je prekinuta. Upisano je ostalo na stranici; spremi ih ponovno.";
+  var NE_ZNA_SE_ROK = "Ne zna se jesu li uvjeti spremljeni: poslužitelj nije odgovorio na vrijeme. Upisano je ostalo na stranici; spremi ih ponovno.";
+  var NE_ZNA_SE_ODGOVOR = "Ne zna se jesu li uvjeti spremljeni: poslužitelj nije odgovorio kako treba. Upisano je ostalo na stranici; spremi ih ponovno.";
   var CUDNO = "Uvjeti nisu spremljeni: poslužitelj nije odgovorio kako treba. Upisano je ostalo na stranici; pokušaj ponovno.";
   var ZABRANJENO = "Uvjeti nisu spremljeni: poslužitelj nije dopustio izmjenu lista. Upisano je ostalo na stranici.";
   var BEZ_UPISA = "Upis nije poslan jer uvjeti nisu spremljeni.";
+  // Koliko se najviše čeka odgovor na spremanje uvjeta, kao i odziv.js kod
+  // običnog slanja; zatim se stranica otključa.
+  var ROK_SPREMANJA = 45000;
 
   var uvjeti = document.querySelector("form.lista-uvjeti");
   var upis = document.querySelector("form.lista-novi-upis");
@@ -91,8 +96,10 @@
   }
 
   // Poruka stoji odmah ispod reda s pritisnutim gumbom, da je korisnik vidi
-  // i na mobitelu, gdje je vrh obrasca daleko iznad.
-  function poruka(gumb, tekst, uspjeh) {
+  // i na mobitelu, gdje je vrh obrasca daleko iznad. Stranica se pomakne
+  // tako da je poruka na sredini, iznad donje trake; bezPomaka je ostavi
+  // gdje jest.
+  function poruka(gumb, tekst, uspjeh, bezPomaka) {
     makniPoruke();
     var n = document.createElement("div");
     n.className = "alert " + (uspjeh ? "alert-success" : "alert-danger") + " lista-poruka";
@@ -100,12 +107,38 @@
     n.textContent = tekst;
     var red = (gumb.closest && gumb.closest(".lista-gumbi")) || gumb;
     red.after(n);
-    if (n.scrollIntoView) n.scrollIntoView({ block: "nearest" });
+    if (!bezPomaka && n.scrollIntoView) n.scrollIntoView({ block: "center" });
   }
 
   // Natpis „Spremam…” na pritisnutom gumbu (odziv.js); vraća gotovo().
-  function cekaj() {
-    return window.odziv && window.odziv.gumb ? window.odziv.gumb("Spremam…") : function () {};
+  // Gumb se predaje izričito, jer nakon pitanja odziv.js više ne zna koji
+  // je pritisnut.
+  function cekaj(gumb) {
+    return window.odziv && window.odziv.gumb ? window.odziv.gumb("Spremam…", gumb) : function () {};
+  }
+
+  // Naziv prvog neispravnog polja uvjeta za poruku: broj uz naziv retka
+  // osoblja ili strojeva, inače natpis polja.
+  var BROJEVI = { staff_n: ["staff_name", "broj osoba"], machine_n: ["machine_name", "broj komada"] };
+  function neispravno(f) {
+    var e = Array.prototype.find.call(f.elements, function (x) { return x.validity && !x.validity.valid; });
+    if (!e) return "jedno polje nije ispravno upisano";
+    var broj = BROJEVI[e.name];
+    if (broj) {
+      var redak = e.closest && e.closest(".lista-redak");
+      var ime = redak && redak.querySelector("[name=" + broj[0] + "]");
+      ime = ime ? String(ime.value).trim() : "";
+      return broj[1] + (ime ? " uz „" + ime + "”" : "") + " nije ispravno upisan";
+    }
+    var natpis = e.labels && e.labels[0] ? String(e.labels[0].textContent).trim() : "";
+    return natpis ? "polje „" + natpis + "” nije ispravno upisano" : "jedno polje nije ispravno upisano";
+  }
+
+  // Je li korisnik dok se čekalo stavio fokus negdje drugdje (npr. počeo
+  // pisati upis): tada mu ga se ne uzima.
+  function fokusSlobodan() {
+    var a = document.activeElement;
+    return !a || a === document.body;
   }
 
   // Razlog uz 403 poslužitelj šalje kao običan tekst (http.Error).
@@ -124,6 +157,9 @@
     var adresa = new URL(odg.url, location.href);
     if (adresa.pathname === "/login") return { greska: ISTEKLA };
     if (odg.status === 403) return razlogOdbijanja(odg);
+    // uvjeti su spremljeni i poslužitelj je preusmjerio, ali stranica nije
+    // stigla (npr. 502): ne zna se, a ne „nisu spremljeni”
+    if (!odg.ok && adresa.pathname === location.pathname && adresa.searchParams.get("success")) return { greska: NE_ZNA_SE_ODGOVOR };
     if (!odg.ok || adresa.pathname !== location.pathname) return { greska: CUDNO };
     // poruka poslužitelja ne kaže uvijek da ništa nije spremljeno
     var greska = adresa.searchParams.get("error");
@@ -148,15 +184,16 @@
 
   // Šalje uvjete u pozadini. Dok slanje traje, obrazac uvjeta je inert:
   // što bi se tada upisalo, odgovor bi zamijenio. Nakon uspjeha obrazac
-  // uvjeta postane onaj iz odgovora (s pravim vodostaji_prije), a fokus
-  // ostane na istom gumbu. Inače se uz gumb pokaže poruka i ništa se ne
-  // mijenja. Vraća obećanje s true kad su uvjeti spremljeni.
+  // uvjeta postane onaj iz odgovora (s pravim vodostaji_prije), a fokus se
+  // vrati na isti gumb, osim kad ga je korisnik u međuvremenu stavio drugdje.
+  // Inače se uz gumb pokaže poruka i ništa se ne mijenja. Odgovor se čeka
+  // najviše ROK_SPREMANJA. Vraća obećanje s true kad su uvjeti spremljeni.
   function spremiUvjete(gumb, uzUpis) {
     var f = uvjeti;
     var dodatak = uzUpis ? " " + BEZ_UPISA : "";
     makniPoruke();
     if (!f.reportValidity()) {
-      if (uzUpis) poruka(gumb, "Uvjeti nisu spremljeni: jedno polje nije ispravno upisano." + dodatak, false);
+      if (uzUpis) poruka(gumb, "Uvjeti nisu spremljeni: " + neispravno(f) + "." + dodatak, false);
       return Promise.resolve(false);
     }
     // Tijelo kao kod običnog slanja (application/x-www-form-urlencoded):
@@ -164,13 +201,23 @@
     // FormData spremio prazne uvjete. Polja se skupe prije inert.
     var tijelo = new URLSearchParams(new FormData(f));
     var redniGumb = Array.prototype.indexOf.call(f.querySelectorAll("button"), gumb);
-    var gotovo = cekaj();
+    var gotovo = cekaj(gumb);
     zauzmi(true);
     f.inert = true;
-    return fetch(f.action, { method: "POST", body: tijelo, credentials: "same-origin" })
+    var kontrola = typeof AbortController === "function" ? new AbortController() : null;
+    var rok;
+    var istek = new Promise(function (gotov) {
+      rok = setTimeout(function () {
+        if (kontrola) kontrola.abort();
+        gotov({ greska: NE_ZNA_SE_ROK });
+      }, ROK_SPREMANJA);
+    });
+    var zahtjev = fetch(f.action, { method: "POST", body: tijelo, credentials: "same-origin", signal: kontrola ? kontrola.signal : undefined })
       .then(procitaj, function () { return { greska: NE_ZNA_SE }; })
-      .catch(function () { return { greska: NE_ZNA_SE }; })
+      .catch(function () { return { greska: NE_ZNA_SE }; });
+    return Promise.race([zahtjev, istek])
       .then(function (ishod) {
+        clearTimeout(rok);
         f.inert = false;
         zauzmi(false);
         gotovo();
@@ -188,8 +235,9 @@
         }
         osvjeziOkolo(stranica);
         if (!uzUpis) {
-          poruka(gumb, ishod.uspjeh || SPREMLJENO, true);
-          if (gumb.focus) gumb.focus();
+          var vrati = fokusSlobodan();
+          poruka(gumb, ishod.uspjeh || SPREMLJENO, true, !vrati);
+          if (vrati && gumb.focus) gumb.focus({ preventScroll: true });
         }
         return true;
       });

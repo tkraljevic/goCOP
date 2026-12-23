@@ -882,9 +882,15 @@ func vodostajiObrasca(r *http.Request, naListu string) (string, bool) {
 	return tekst, strings.Join(strings.Fields(tekst), " ") != strings.Join(strings.Fields(prikazano), " ")
 }
 
-// losBroj je redak osoblja ili strojeva s brojem koji nije cijeli ili je
-// manji od nule
-type losBroj struct{ naziv, broj string }
+// najviseURetku je najveći broj osoba ili komada u jednom retku lista
+const najviseURetku = 9999
+
+// losBroj je redak osoblja ili strojeva s brojem koji nije cijeli, manji je
+// od nule ili je veći od najviseURetku (prevelik)
+type losBroj struct {
+	naziv, broj string
+	prevelik    bool
+}
 
 func (e losBroj) Error() string { return "neispravan broj uz " + e.naziv + ": " + e.broj }
 
@@ -894,12 +900,16 @@ func porukaBroja(sto string, err error) string {
 	if !errors.As(err, &lb) {
 		return "Uvjeti nisu spremljeni: " + err.Error()
 	}
-	return fmt.Sprintf("Uvjeti nisu spremljeni: %s uz „%s” mora biti cijeli broj, a upisano je „%s”. Ispravi broj i spremi ponovno.", sto, lb.naziv, lb.broj)
+	if lb.prevelik {
+		return fmt.Sprintf("Uvjeti nisu spremljeni: %s uz „%s” može biti najviše %s, a upisano je „%s”. Ispravi broj i spremi ponovno.", sto, lb.naziv, brojHR(najviseURetku), lb.broj)
+	}
+	return fmt.Sprintf("Uvjeti nisu spremljeni: %s uz „%s” mora biti cijeli broj, 0 ili veći, a upisano je „%s”. Ispravi broj i spremi ponovno.", sto, lb.naziv, lb.broj)
 }
 
 // countRows čita retke "naziv, broj" iz obrasca; prazni nazivi, prazan
 // broj i nule se preskaču, isti naziv dvaput se zbraja. Broj koji nije
-// cijeli ili je manji od nule je greška (losBroj), a ne prazan redak:
+// cijeli, manji je od nule ili veći od najviseURetku je greška (losBroj), a
+// ne prazan redak:
 // inače bi se redak tiho izbrisao.
 func countRows(r *http.Request, nameKey, nKey string) ([]models.Count, error) {
 	names, ns := r.Form[nameKey], r.Form[nKey]
@@ -915,7 +925,10 @@ func countRows(r *http.Request, nameKey, nKey string) ([]models.Count, error) {
 			continue
 		}
 		n, err := strconv.Atoi(broj)
-		if err != nil || n < 0 {
+		switch {
+		case n > najviseURetku && (err == nil || errors.Is(err, strconv.ErrRange)): // golem broj Atoi javi kao ErrRange
+			return nil, losBroj{naziv: name, broj: broj, prevelik: true}
+		case err != nil || n < 0:
 			return nil, losBroj{naziv: name, broj: broj}
 		}
 		if n == 0 {

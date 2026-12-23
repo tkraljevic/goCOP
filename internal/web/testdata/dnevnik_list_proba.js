@@ -12,7 +12,8 @@ let env;
 function polje(name, vrijednost, o) {
   o = o || {};
   const tip = o.type || "text";
-  const p = { name, type: tip, tagName: o.tagName || "INPUT", disabled: false, dataset: {} };
+  const p = { name, type: tip, tagName: o.tagName || "INPUT", disabled: false, dataset: {}, validity: { valid: true },
+    labels: o.natpis ? [{ textContent: o.natpis }] : [], closest: (sel) => (sel === ".lista-redak" ? o.redak || null : null) };
   if (tip === "checkbox") {
     p.checked = p.defaultChecked = !!vrijednost;
   } else {
@@ -33,7 +34,7 @@ function gumb(natpis, formaction) {
   const atributi = formaction ? { formaction } : {};
   const g = { tagName: "BUTTON", type: "submit", name: "", natpis, disabled: false, dataset: {}, formaction,
     hasAttribute: (n) => n in atributi, closest: () => null,
-    focus() { env.fokus = g; } };
+    focus(op) { env.fokus = g; env.fokusOp = op; } };
   // poruka ide iza pritisnutog gumba; pamti se uz koji gumb stoji
   g.after = (n) => { n.roditelj = g.form; n.uz = g; g.form.djeca.push(n); };
   return g;
@@ -42,6 +43,7 @@ function gumb(natpis, formaction) {
 function element() {
   const atributi = {};
   return { className: "", textContent: "", setAttribute: (k, v) => { atributi[k] = v; }, atributi,
+    scrollIntoView(op) { env.pomaci.push(op); },
     remove() { if (this.roditelj) this.roditelj.djeca = this.roditelj.djeca.filter((d) => d !== this); } };
 }
 
@@ -70,15 +72,18 @@ function obrazac(klasa, action, elementi, dodatno) {
 }
 
 function obrazacUvjeta(oznaka) {
-  return obrazac("lista-uvjeti", LIST + "/uvjeti", [
+  // redak osoblja: broj zna naziv uz koji stoji
+  const redak = { querySelector: (sel) => (sel === "[name=staff_name]" ? f.polje("staff_name") : null) };
+  const f = obrazac("lista-uvjeti", LIST + "/uvjeti", [
     polje("label", oznaka || ""), polje("conditions", "sunčano"), polje("temperature", "12"),
     polje("weather_edited", "0", { type: "hidden" }),
     polje("water_levels", "Rijeka - Primjerovo: 210 cm\nRijeka - Probno: 98 cm"),
     polje("vodostaji_prije", "Rijeka - Primjerovo: 210 cm\nRijeka - Probno: 98 cm", { type: "hidden" }),
     izbor("rating", 0, 4), polje("rating_note", ""),
-    polje("staff_name", "STROJAR"), polje("staff_n", "2"),
+    polje("staff_name", "STROJAR", { redak }), polje("staff_n", "2", { type: "number", natpis: "Broj", redak }),
     gumb("+ Još jedan redak"), gumb("Spremi uvjete"), gumb("Povuci", LIST + "/vrijeme"),
   ]);
+  return f;
 }
 
 // Stranica iz odgovora: obrazac uvjeta, naslov lista i ekipa za „Novi list”
@@ -93,7 +98,7 @@ function stranica(o) {
   o = o || {};
   const slusaci = { hvatanje: [], dizanje: [], prozor: {} };
   env = { pitanja: [], odgovori: (o.odgovori || []).slice(), poslano: [], zahtjevi: [], obrasci: [], stranice: o.stranice || {},
-    promjene: [], cekanja: [], razlozi: 0 };
+    promjene: [], cekanja: [], razlozi: 0, pomaci: [], rokovi: [] };
   const uvjeti = obrazacUvjeta();
   const upis = obrazac("lista-novi-upis", LIST + "/upisi", [polje("text", "", { tagName: "TEXTAREA" }), polje("kind", "OPIS"), gumb("Upiši")]);
   const potvrdi = obrazac("lista-potvrdi", LIST + "/potvrdi", [gumb("Potvrdi list")],
@@ -107,7 +112,15 @@ function stranica(o) {
   globalThis.location = { href: "http://proba" + LIST, pathname: LIST };
   globalThis.window = { confirm: (p) => { env.pitanja.push(p); return env.odgovori.length ? env.odgovori.shift() : false; },
     addEventListener: (tip, fn) => { (slusaci.prozor[tip] = slusaci.prozor[tip] || []).push(fn); },
-    odziv: { gumb: (natpis) => { const c = { natpis, gotovo: false }; env.cekanja.push(c); return () => { c.gotovo = true; }; } } };
+    odziv: { gumb: (natpis, g) => { const c = { natpis, gumb: g, gotovo: false }; env.cekanja.push(c); return () => { c.gotovo = true; }; } } };
+  // rok spremanja skripta postavi sama; slučaj ga istekne kad hoće (istekni)
+  globalThis.setTimeout = (fn, ms) => {
+    if (ms < 1000) return pravi.setTimeout(fn, ms);
+    const t = { fn, ms, obrisan: false };
+    env.rokovi.push(t);
+    return t;
+  };
+  globalThis.clearTimeout = (t) => { if (t && typeof t === "object" && "obrisan" in t) t.obrisan = true; else pravi.clearTimeout(t); };
   globalThis.document = {
     currentScript: { dataset: { dnevnik: "D1" } },
     querySelector: (sel) => (sel === "h1.page-title" ? env.naslov : sel === "#novi-list-ekipa" ? env.ekipa
@@ -116,6 +129,8 @@ function stranica(o) {
     addEventListener: (tip, fn, hvatanje) => { if (tip === "submit") slusaci[hvatanje ? "hvatanje" : "dizanje"].push(fn); },
     createElement: element,
     importNode: (n) => n,
+    body: { ime: "body" },
+    activeElement: null,
   };
   // prompt za razlog poništenja, kao na stranici: slušač na dokumentu,
   // prijavljen prije skripte lista
@@ -138,8 +153,11 @@ function stranica(o) {
   };
   globalThis.fetch = (adresa, opcije) => {
     // poslužitelj čita samo application/x-www-form-urlencoded (ParseForm)
-    env.zahtjevi.push({ adresa, metoda: opcije.method, tijelo: opcije.body instanceof URLSearchParams ? opcije.body : null });
-    return new Promise((ok, ne) => { env.zavrsi = (odg) => (odg ? ok(odg) : ne(new TypeError("Failed to fetch"))); });
+    env.zahtjevi.push({ adresa, metoda: opcije.method, tijelo: opcije.body instanceof URLSearchParams ? opcije.body : null, signal: opcije.signal });
+    return new Promise((ok, ne) => {
+      env.zavrsi = (odg) => (odg ? ok(odg) : ne(new TypeError("Failed to fetch")));
+      if (opcije.signal) opcije.signal.addEventListener("abort", () => ne(new DOMException("prekinuto", "AbortError")));
+    });
   };
   env.slusaci = slusaci;
   SKRIPTA();
@@ -170,7 +188,10 @@ function posalji(f, g) {
 function odzivOdustane(f) { f.removeAttribute("data-odziv-salje"); }
 function prozor(tip) { (env.slusaci.prozor[tip] || []).forEach((fn) => fn({ persisted: true })); }
 
-const korak = () => new Promise((r) => setTimeout(r, 0));
+const pravi = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+const korak = () => new Promise((r) => pravi.setTimeout(r, 0));
+// istekne rok koji je skripta postavila, a nije ga obrisala
+function istekni() { env.rokovi.filter((t) => !t.obrisan).forEach((t) => { t.obrisan = true; t.fn(); }); }
 function odgovor(put, upit, ok, o) {
   o = o || {};
   return { url: "http://proba" + put + (upit ? "?" + upit : ""), ok: ok !== false, status: o.status || (ok === false ? 500 : 200),
@@ -214,7 +235,9 @@ async function proba(ime, fn) {
       ocekuj(document.querySelector("form.lista-uvjeti") === st.uvjeti, "obrazac uvjeta zamijenjen je onim iz odgovora");
       const p = st.uvjeti.poruka();
       ocekuj(p && p.textContent === "Uvjeti na listu su spremljeni." && p.uz === st.uvjeti.gumb("Spremi uvjete"), "poruka o uspjehu stoji uz gumb");
-      ocekuj(env.fokus === st.uvjeti.gumb("Spremi uvjete"), "fokus ostaje na gumbu Spremi uvjete");
+      ocekuj(env.fokus === st.uvjeti.gumb("Spremi uvjete") && env.fokusOp && env.fokusOp.preventScroll === true, "fokus se vrati na gumb Spremi uvjete, bez pomaka");
+      ocekuj(env.pomaci.length === 1 && env.pomaci[0].block === "center", "poruka je pomaknuta na sredinu, iznad donje trake: " + JSON.stringify(env.pomaci));
+      ocekuj(env.rokovi.length === 1 && env.rokovi[0].ms === 45000 && env.rokovi[0].obrisan, "rok od 45 s obrisan je nakon odgovora");
       ocekuj(env.cekanja[0].gotovo && s.uvjeti.inert === false, "Spremam… i inert su vraćeni");
       ocekuj(env.naslov === st.naslov && env.ekipa.value === "košnja" && env.ekipa.defaultValue === "košnja", "naslov lista i ekipa za Novi list su osvježeni");
       ocekuj(s.upis.polje("text").value === (sUpisom ? "Bager je stigao u 9 h." : ""), "novi upis ostaje netaknut");
@@ -245,6 +268,8 @@ async function proba(ime, fn) {
     ["neočekivan odgovor", () => odgovor(LIST, "", false), "poslužitelj nije odgovorio kako treba"],
     ["odgovor bez success", () => odgovor(LIST, ""), "poslužitelj nije odgovorio kako treba"],
     ["preusmjerenje na drugu stranicu", () => odgovor("/dnevnici/D1", "success=Spremljeno."), "poslužitelj nije odgovorio kako treba"],
+    ["spremljeno, a stranica vrati 502", () => odgovor(LIST, "success=Uvjeti+na+listu+su+spremljeni.", false, { status: 502 }),
+      "Ne zna se jesu li uvjeti spremljeni: poslužitelj nije odgovorio kako treba."],
     ["403 s razlogom", () => odgovor(LIST + "/uvjeti", "", false, { status: 403, vrsta: "text/plain; charset=utf-8",
       text: () => Promise.resolve("  Izvođač vidi samo dnevnike usluga svoje firme.\n") }), "Uvjeti nisu spremljeni: Izvođač vidi samo dnevnike usluga svoje firme."],
     ["403 bez razloga", () => odgovor(LIST + "/uvjeti", "", false, { status: 403 }), "poslužitelj nije dopustio izmjenu lista"],
@@ -263,8 +288,62 @@ async function proba(ime, fn) {
       ocekuj(s.uvjeti.polje("rating").selectedIndex === 3 && s.upis.polje("text").value === "Bager je stigao u 9 h.", "ništa se ne gubi");
       ocekuj(env.poslano.length === 0 && !s.uvjeti.gumb("Spremi uvjete").disabled && !s.upis.gumb("Upiši").disabled, "stranica ostaje, gumbi slobodni");
       ocekuj(s.uvjeti.inert === false && env.cekanja[0].gotovo, "stranica je otključana");
+      ocekuj(env.pomaci.length === 1 && env.pomaci[0].block === "center", "poruka je pomaknuta na sredinu: " + JSON.stringify(env.pomaci));
+      ocekuj(env.rokovi.every((t) => t.obrisan), "rok je obrisan");
     });
   }
+
+  await proba("Spremanje bez odgovora: nakon roka stranica se otključa", async () => {
+    const st = odgovorStranica("košnja");
+    const s = stranica({ odgovori: [true], stranice: { odgovor: st } });
+    s.uvjeti.polje("conditions").value = "kiša";
+    posalji(s.uvjeti, s.uvjeti.gumb("Spremi uvjete"));
+    ocekuj(env.zahtjevi[0].signal && !env.zahtjevi[0].signal.aborted, "zahtjev ima signal za prekid");
+    istekni();
+    await gotovo();
+    const p = s.uvjeti.poruka();
+    ocekuj(p && p.textContent === "Ne zna se jesu li uvjeti spremljeni: poslužitelj nije odgovorio na vrijeme. Upisano je ostalo na stranici; spremi ih ponovno.",
+      "poruka nakon roka: " + (p && p.textContent));
+    ocekuj(env.zahtjevi[0].signal.aborted, "zahtjev je prekinut");
+    ocekuj(s.uvjeti.inert === false && env.cekanja[0].gotovo && !s.upis.gumb("Upiši").disabled && !s.uvjeti.gumb("Spremi uvjete").disabled,
+      "stranica je otključana");
+    ocekuj(s.uvjeti.polje("conditions").value === "kiša", "upisano ostaje");
+    posalji(s.potvrdi, s.potvrdi.gumb("Potvrdi list"));
+    ocekuj(env.pitanja.length === 1 && env.poslano.length === 1, "Potvrdi list opet radi");
+    env.zavrsi(odgovor(LIST, "success=Uvjeti+na+listu+su+spremljeni."));
+    await gotovo();
+    ocekuj(document.querySelector("form.lista-uvjeti") === s.uvjeti && s.uvjeti.poruka() === p, "kasni odgovor ne mijenja ništa");
+  });
+
+  await proba("Uspjeh ne uzima fokus onome tko je počeo pisati", async () => {
+    const st = odgovorStranica("košnja");
+    const s = stranica({ stranice: { odgovor: st } });
+    posalji(s.uvjeti, s.uvjeti.gumb("Spremi uvjete"));
+    document.activeElement = s.upis.polje("text");
+    env.zavrsi(odgovor(LIST, "success=Uvjeti+na+listu+su+spremljeni."));
+    await gotovo();
+    ocekuj(env.fokus === undefined, "fokus ostaje u upisu");
+    ocekuj(env.pomaci.length === 0, "stranica se ne pomiče");
+    ocekuj(st.uvjeti.poruka() && st.uvjeti.poruka().className.includes("alert-success"), "poruka o uspjehu ipak stoji uz gumb");
+  });
+
+  await proba("Ponovljeni neuspjeh ne gomila poruke", async () => {
+    const s = stranica();
+    for (let i = 0; i < 2; i++) {
+      posalji(s.uvjeti, s.uvjeti.gumb("Spremi uvjete"));
+      env.zavrsi(null);
+      await gotovo();
+    }
+    ocekuj(document.querySelectorAll(".lista-poruka").length === 1, "stoji samo jedna poruka");
+  });
+
+  await proba("Promjena samo u izborniku Uvjeti sveukupno je izmjena", async () => {
+    const s = stranica({ odgovori: [false] });
+    s.uvjeti.polje("rating").selectedIndex = 2;
+    posalji(s.potvrdi, s.potvrdi.gumb("Potvrdi list"));
+    ocekuj(env.pitanja[0] === "Uvjeti na listu nisu spremljeni i izgubit će se. Potvrditi list 1 za izvođača bez spremanja?" && env.poslano.length === 0,
+      "pitanje: " + env.pitanja[0]);
+  });
 
   await proba("Upiši uz nespremljene uvjete: spremi zajedno", async () => {
     const s = stranica({ odgovori: [true], stranice: { odgovor: odgovorStranica() } });
@@ -280,18 +359,21 @@ async function proba(ime, fn) {
       "zatim upis, istim gumbom");
     ocekuj(env.pitanja.length === 1, "pita se jednom");
     ocekuj(env.cekanja[0].gotovo, "Spremam… je vraćen prije slanja upisa");
+    ocekuj(env.cekanja[0].gumb === s.upis.gumb("Upiši"), "Spremam… piše na gumbu Upiši i kad se na pitanje odgovori kasnije");
   });
 
   await proba("Upiši uz nespremljene uvjete: polje uvjeta nije ispravno", async () => {
     const s = stranica({ odgovori: [true] });
     s.uvjeti.polje("staff_n").value = "1.5";
+    s.uvjeti.polje("staff_n").validity = { valid: false };
     s.uvjeti.valjan = false;
     s.upis.polje("text").value = "Bager je stigao u 9 h.";
     posalji(s.upis, s.upis.gumb("Upiši"));
     await gotovo();
     ocekuj(s.uvjeti.provjera === 1 && env.zahtjevi.length === 0 && env.poslano.length === 0, "ništa ne odlazi");
     const p = s.upis.poruka();
-    ocekuj(p && p.uz === s.upis.gumb("Upiši") && p.textContent.endsWith("Upis nije poslan jer uvjeti nisu spremljeni."), "poruka uz Upiši: " + (p && p.textContent));
+    ocekuj(p && p.uz === s.upis.gumb("Upiši") && p.textContent === "Uvjeti nisu spremljeni: broj osoba uz „STROJAR” nije ispravno upisan. Upis nije poslan jer uvjeti nisu spremljeni.",
+      "poruka uz Upiši s nazivom polja: " + (p && p.textContent));
     ocekuj(s.uvjeti.polje("staff_n").value === "1.5" && !s.upis.gumb("Upiši").disabled, "sve ostaje, gumbi slobodni");
   });
 
