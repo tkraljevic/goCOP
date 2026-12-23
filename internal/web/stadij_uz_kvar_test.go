@@ -812,3 +812,32 @@ func TestPopisOznacenaNaPrvojStranici(t *testing.T) {
 		}
 	})
 }
+
+// Ručni upis usred kvara nije s uređaja: ni sumnjivo ručno očitanje ni
+// upis samo temperature vode ne dobiju „u kvaru” u tablici ni napomenu u
+// izvješću letve; vrijednost uređaja pod oznakom dobije oboje. Letva i
+// brojevi su izmišljeni.
+func TestRucniUpisUsredKvaraBezUKvaru(t *testing.T) {
+	p := novaPostavaStadija(t, &kvaroviZadani{})
+	p.oznaci(t)
+	sumnjivo, temp := 405, 4.5
+	rucna := []models.Reading{
+		{ID: uuid.New(), StationID: p.luka.ID.String(), MeasuredAt: p.sat.Add(-2 * time.Hour), LevelCm: &sumnjivo,
+			VrstaBiljeske: models.BiljeskaNepouzdano, Source: models.ReadingSourceManual, Observer: "Ivo Ivić"},
+		{ID: uuid.New(), StationID: p.luka.ID.String(), MeasuredAt: p.sat.Add(-90 * time.Minute), TempC: &temp,
+			Source: models.ReadingSourceManual, Observer: "Ivo Ivić"},
+	}
+	if _, err := p.ocitanja.ImportBatch(context.Background(), rucna); err != nil {
+		t.Fatal(err)
+	}
+	v := p.prikaz(t)
+	if v.uKvaru != 1 {
+		t.Errorf("tablica: %d redaka „u kvaru”, a uređaj ima jedan", v.uKvaru)
+	}
+	for _, o := range v.izvjesceLetve.Ocitanja {
+		uKvaru := strings.Contains(v.izvjesceLetve.napomenaOcitanja(o), "mjerni uređaj je u kvaru")
+		if uKvaru != (o.ID == p.zadnje.ID) {
+			t.Errorf("izvješće, %s u %v: napomena %q", o.Source, o.MeasuredAt, v.izvjesceLetve.napomenaOcitanja(o))
+		}
+	}
+}

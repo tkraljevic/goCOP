@@ -93,10 +93,15 @@ func (data *ReadingHistoryData) postaviStanjaKvara(stanja map[uuid.UUID]service.
 }
 
 // stanjaNaStranici su slučajevi kvara očitanja stranice koja nisu bez
-// kvara; vrijednosti u A gube stadij.
+// kvara; vrijednosti u A gube stadij. Ručni upis nije s uređaja, pa ga
+// kvar uređaja ne dira, ni kad je označen sumnjivim ili je samo
+// temperatura vode (tablica, Excel i Word čitaju istu mapu).
 func stanjaNaStranici(k service.KvarLetve, sva []models.Reading, sad time.Time) map[uuid.UUID]service.StanjeOcitanja {
 	stanja := map[uuid.UUID]service.StanjeOcitanja{}
 	for i := range sva {
+		if sva[i].Source == models.ReadingSourceManual {
+			continue
+		}
 		s := k.Za(sva[i])
 		// „Provjera ne radi” govori o današnjem stanju, a ne o očitanjima
 		// od prije više tjedana
