@@ -19,19 +19,19 @@ type DolazakNaTeren struct {
 // DolasciNaTeren su svi dolasci na teren po danu, najstariji prvi. Skladište
 // poteza nalazi se po istoj vezi; zaprimanje robe na putu nosi vezu slanja.
 func (r *MtsRepository) DolasciNaTeren(ctx context.Context, journalID, sektor string) ([]DolazakNaTeren, error) {
-	q := `SELECT y.area_id, y.section_code, y.structure_id, y.mjesto, y.vrsta_id, y.oblik, y.datum,
-		COALESCE((SELECT x.skladiste_id FROM mts_promet x WHERE y.veza_id <> '' AND x.veza_id = y.veza_id AND x.skladiste_id <> '' LIMIT 1), '')
-		FROM mts_promet y WHERE y.skladiste_id = '' AND y.kolicina > 0`
+	q := `SELECT p.area_id, p.section_code, p.structure_id, p.mjesto, p.vrsta_id, ` + oblikPrometaSQL + `, p.datum,
+		COALESCE((SELECT x.skladiste_id FROM mts_promet x WHERE p.veza_id <> '' AND x.veza_id = p.veza_id AND x.skladiste_id <> '' LIMIT 1), '')
+		FROM mts_promet p LEFT JOIN mts_vrste v ON v.id = p.vrsta_id WHERE p.skladiste_id = '' AND p.kolicina > 0`
 	var args []any
 	if journalID != "" {
-		q += ` AND y.journal_id = ?`
+		q += ` AND p.journal_id = ?`
 		args = append(args, journalID)
 	}
 	if sektor != "" {
-		q += ` AND y.sektor = ?`
+		q += ` AND p.sektor = ?`
 		args = append(args, sektor)
 	}
-	rows, err := r.db.QueryContext(ctx, q+` ORDER BY y.datum, y.created_at`, args...)
+	rows, err := r.db.QueryContext(ctx, q+` ORDER BY p.datum, p.created_at`, args...)
 	if err != nil {
 		return nil, err
 	}

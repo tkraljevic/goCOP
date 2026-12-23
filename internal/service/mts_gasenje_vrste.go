@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -27,7 +28,7 @@ func (s *MtsService) provjeriGasenje(ctx context.Context, v *models.VrstaSredstv
 	if err != nil || cur == nil || !cur.Aktivna {
 		return err
 	}
-	gdje, err := s.gdjeJeVrste(ctx, cur)
+	gdje, err := s.gdjeJeVrste(ctx, cur, func(string) bool { return true })
 	if err != nil || len(gdje) == 0 {
 		return err
 	}
@@ -36,8 +37,9 @@ func (s *MtsService) provjeriGasenje(ctx context.Context, v *models.VrstaSredstv
 }
 
 // gdjeJeVrste nabraja mjesta na kojima vrste još ima, s količinom: svako
-// skladište posebno, teren i put zajedno
-func (s *MtsService) gdjeJeVrste(ctx context.Context, v *models.VrstaSredstva) ([]string, error) {
+// skladište posebno, teren i put zajedno. Broje se samo oblici koje broji
+// propušta.
+func (s *MtsService) gdjeJeVrste(ctx context.Context, v *models.VrstaSredstva, broji func(oblik string) bool) ([]string, error) {
 	stanja, errStanje := s.repo.Stanje(ctx, "", "", nil)
 	skladista, errSkladista := s.repo.ListSkladista(ctx, "", 0, true)
 	teren, errTeren := s.repo.StanjeNaTerenu(ctx, "", "")
@@ -45,6 +47,9 @@ func (s *MtsService) gdjeJeVrste(ctx context.Context, v *models.VrstaSredstva) (
 	if err := errors.Join(errStanje, errSkladista, errTeren, errPosiljke); err != nil {
 		return nil, err
 	}
+	drugiOblik := func(st models.Stanje) bool { return !broji(st.Oblik) }
+	stanja, teren = slices.DeleteFunc(stanja, drugiOblik), slices.DeleteFunc(teren, drugiOblik)
+	posiljke = slices.DeleteFunc(posiljke, func(p models.Posiljka) bool { return !broji(p.Slanje.Oblik) })
 	kolicina := func(k float64) string { return kolicinaTekst(k) + " " + v.Jedinica }
 	gdje := uSkladistima(zbrojPoSkladistu(stanja)[v.ID], skladista, kolicina)
 	return append(gdje, izvanSkladista(v.ID, teren, posiljke, kolicina)...), nil

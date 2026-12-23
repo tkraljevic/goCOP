@@ -228,7 +228,8 @@ func (r *MtsRepository) GetVrsta(ctx context.Context, id string) (*models.VrstaS
 	return &v, nil
 }
 
-// SaveVrsta upisuje vrstu i bilježi verziju
+// SaveVrsta upisuje vrstu i bilježi verziju. Vrsti koja se vodi prazno i
+// napunjeno u istoj transakciji i promet bez oblika prelazi u „prazno“.
 func (r *MtsRepository) SaveVrsta(ctx context.Context, v *models.VrstaSredstva) error {
 	v.UpdatedAt = time.Now().UTC()
 	args, err := vrstaArgs(v)
@@ -245,6 +246,11 @@ func (r *MtsRepository) SaveVrsta(ctx context.Context, v *models.VrstaSredstva) 
 	}
 	if _, err := r.rec.Record(ctx, tx, EntityMtsVrste, v.ID, v); err != nil {
 		return err
+	}
+	if v.ImaOblike() {
+		if err := r.prevediUPrazno(ctx, tx, v.ID); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
@@ -296,8 +302,8 @@ func trebaOblike(v *models.VrstaSredstva) bool {
 }
 
 // osigurajOblike dopunjuje oblike vrstama koje su ih u propisanom popisu
-// dobile poslije prvog sijanja (box barijere). Postojeći promet bez oblika
-// prelazi u „prazno“, jer je to ono što je u skladištu i bilo.
+// dobile poslije prvog sijanja (box barijere). Postojeći promet pritom
+// prevodi SaveVrsta.
 func (r *MtsRepository) osigurajOblike(ctx context.Context) error {
 	for _, k := range models.KatalogSredstava() {
 		if len(k.Oblici) == 0 {
@@ -309,20 +315,6 @@ func (r *MtsRepository) osigurajOblike(ctx context.Context) error {
 		}
 		v.Oblici = k.Oblici
 		if err := r.SaveVrsta(ctx, v); err != nil {
-			return err
-		}
-		redci, err := r.ListPromet(ctx, FiltarPrometa{VrstaID: v.ID})
-		if err != nil {
-			return err
-		}
-		var prepravi []models.Promet
-		for _, p := range redci {
-			if p.Oblik == models.OblikOsnovni {
-				p.Oblik = models.OblikPrazno
-				prepravi = append(prepravi, p)
-			}
-		}
-		if err := r.SavePromet(ctx, prepravi); err != nil {
 			return err
 		}
 	}
@@ -555,7 +547,7 @@ const zaprimljenoSQL = `COALESCE((SELECT SUM(z.kolicina) FROM mts_promet z WHERE
 
 // ListPosiljke vraća robu na putu: slanja kojima nije sve zaprimljeno, najstarija prva
 func (r *MtsRepository) ListPosiljke(ctx context.Context, f FiltarPosiljki) ([]models.Posiljka, error) {
-	q := `SELECT ` + prometColumns + `, ` + zaprimljenoSQL + `, COALESCE(ps.sektor, p.sektor)` + prometFrom +
+	q := `SELECT ` + prometColumns + `, ` + zaprimljenoSQL + `, COALESCE(ps.sektor, p.sektor), ` + oblikPrometaSQL + prometFrom +
 		` WHERE p.kolicina < 0 AND (p.prema_skladiste_id <> '' OR p.prema_area_id > 0) AND -p.kolicina - ` + zaprimljenoSQL + ` > 1e-9`
 	var args []any
 	for _, uvjet := range []struct {
@@ -586,10 +578,12 @@ func (r *MtsRepository) ListPosiljke(ctx context.Context, f FiltarPosiljki) ([]m
 	var out []models.Posiljka
 	for rows.Next() {
 		var po models.Posiljka
+		var oblik string
 		var err error
-		if po.Slanje, err = scanPromet(rows, &po.Zaprimljeno, &po.PremaSektor); err != nil {
+		if po.Slanje, err = scanPromet(rows, &po.Zaprimljeno, &po.PremaSektor, &oblik); err != nil {
 			return nil, err
 		}
+		po.Slanje.Oblik = oblik
 		out = append(out, po)
 	}
 	return out, rows.Err()
@@ -692,10 +686,11 @@ func (r *MtsRepository) BrojZahvata(ctx context.Context, f FiltarPrometa) (int, 
 }
 
 // Stanje zbraja promet po skladištima: koliko čega i u kojem obliku stoji.
+// Oblik je onaj u kojem se vrsta sada vodi, i ovdje i na terenu i na putu.
 // Prazno skladište i prazan sektor znače sva skladišta. Datum sužava zbroj
 // na stanje toga dana, kako ga knjiga pokazuje.
 func (r *MtsRepository) Stanje(ctx context.Context, skladisteID, sektor string, naDan *time.Time) ([]models.Stanje, error) {
-	q := `SELECT p.skladiste_id, p.vrsta_id, p.oblik, SUM(p.kolicina)` + prometFrom + ` WHERE p.skladiste_id <> ''`
+	q := `SELECT p.skladiste_id, p.vrsta_id, ` + oblikPrometaSQL + `, SUM(p.kolicina)` + prometFrom + ` WHERE p.skladiste_id <> ''`
 	var args []any
 	if skladisteID != "" {
 		q += ` AND p.skladiste_id = ?`
@@ -709,7 +704,7 @@ func (r *MtsRepository) Stanje(ctx context.Context, skladisteID, sektor string, 
 		q += ` AND p.datum <= ?`
 		args = append(args, dayKey(*naDan))
 	}
-	q += ` GROUP BY p.skladiste_id, p.vrsta_id, p.oblik`
+	q += ` GROUP BY p.skladiste_id, p.vrsta_id, ` + oblikPrometaSQL
 	rows, err := r.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
@@ -729,7 +724,7 @@ func (r *MtsRepository) Stanje(ctx context.Context, skladisteID, sektor string, 
 // StanjeNaTerenu zbraja što je izdano a nije vraćeno ni ugrađeno, po
 // dionicama; obrana i sektor sužavaju, prazno znači sve
 func (r *MtsRepository) StanjeNaTerenu(ctx context.Context, journalID, sektor string) ([]models.Stanje, error) {
-	q := `SELECT p.area_id, p.section_code, p.structure_id, p.mjesto, COALESCE(a.name, ''), COALESCE(st.name, ''), p.vrsta_id, p.oblik, SUM(p.kolicina)` +
+	q := `SELECT p.area_id, p.section_code, p.structure_id, p.mjesto, COALESCE(a.name, ''), COALESCE(st.name, ''), p.vrsta_id, ` + oblikPrometaSQL + `, SUM(p.kolicina)` +
 		prometFrom + ` WHERE p.skladiste_id = ''`
 	var args []any
 	if journalID != "" {
@@ -740,7 +735,7 @@ func (r *MtsRepository) StanjeNaTerenu(ctx context.Context, journalID, sektor st
 		q += ` AND p.sektor = ?`
 		args = append(args, sektor)
 	}
-	q += ` GROUP BY p.area_id, p.section_code, p.structure_id, p.mjesto, p.vrsta_id, p.oblik ORDER BY p.area_id, p.section_code, p.structure_id, p.mjesto`
+	q += ` GROUP BY p.area_id, p.section_code, p.structure_id, p.mjesto, p.vrsta_id, ` + oblikPrometaSQL + ` ORDER BY p.area_id, p.section_code, p.structure_id, p.mjesto`
 	rows, err := r.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
@@ -762,9 +757,9 @@ func (r *MtsRepository) StanjeNaTerenu(ctx context.Context, journalID, sektor st
 // izdana, s obranom u JournalID; prazna obrana je roba izdana bez obrane.
 // Sektor sužava, prazno znači sve.
 func (r *MtsRepository) StanjeNaTerenuPoObranama(ctx context.Context, sektor string) ([]models.Stanje, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT area_id, section_code, structure_id, mjesto, vrsta_id, oblik, journal_id, SUM(kolicina)
-		FROM mts_promet WHERE skladiste_id = '' AND (? = '' OR sektor = ?)
-		GROUP BY area_id, section_code, structure_id, mjesto, vrsta_id, oblik, journal_id`, sektor, sektor)
+	rows, err := r.db.QueryContext(ctx, `SELECT p.area_id, p.section_code, p.structure_id, p.mjesto, p.vrsta_id, `+oblikPrometaSQL+`, p.journal_id, SUM(p.kolicina)
+		FROM mts_promet p LEFT JOIN mts_vrste v ON v.id = p.vrsta_id WHERE p.skladiste_id = '' AND (? = '' OR p.sektor = ?)
+		GROUP BY p.area_id, p.section_code, p.structure_id, p.mjesto, p.vrsta_id, `+oblikPrometaSQL+`, p.journal_id`, sektor, sektor)
 	if err != nil {
 		return nil, err
 	}

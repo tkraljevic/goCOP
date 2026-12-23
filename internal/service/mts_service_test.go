@@ -403,6 +403,13 @@ func pripremiMts(t *testing.T) (*MtsService, *models.Skladiste, context.Context,
 // pripremiMtsIBazu je pripremiMts koji vraća i bazu, za test koji je kvari
 func pripremiMtsIBazu(t *testing.T) (*MtsService, *models.Skladiste, context.Context, *models.User, *models.UserPermissions, *sql.DB) {
 	t.Helper()
+	return pripremiMtsKao(t, "test")
+}
+
+// pripremiMtsKao je pripremiMtsIBazu na računalu zadanog imena, za testove
+// razmjene
+func pripremiMtsKao(t *testing.T, ime string) (*MtsService, *models.Skladiste, context.Context, *models.User, *models.UserPermissions, *sql.DB) {
+	t.Helper()
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "mts.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -419,7 +426,7 @@ func pripremiMtsIBazu(t *testing.T) (*MtsService, *models.Skladiste, context.Con
 			t.Fatal(err)
 		}
 	}
-	rec := ledger.New(baza, "test")
+	rec := ledger.New(baza, ime)
 	repo := repository.NewMtsRepository(baza, rec)
 	if err := repo.OsigurajKatalog(context.Background()); err != nil {
 		t.Fatal(err)

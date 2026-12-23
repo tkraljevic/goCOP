@@ -753,7 +753,7 @@ func (h *MtsHandler) HandleSavePopis(w http.ResponseWriter, r *http.Request) {
 	}
 	vrste, _ := h.svc().SveVrste(r.Context()) // bez kataloga obrazac nema redaka, pa servis javi praznu inventuru
 	for _, v := range vrste {
-		for _, o := range v.SviOblici() {
+		for _, o := range obliciObrasca(r, v) {
 			kljuc := v.ID + ":" + o
 			kn, _ := parseBroj(f("k:" + kljuc)) // knjižno je skriveno polje koje je program sam upisao
 			st := models.PopisnaStavka{VrstaID: v.ID, Oblik: o, Utvrdjeno: u.broj("u:"+kljuc, redakVrste(v, o)), Knjizno: kn, Napomena: u.tekst("n:" + kljuc)}
@@ -777,6 +777,23 @@ func (h *MtsHandler) HandleSavePopis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirectWith(w, r, "/sredstva/popisi/"+p.ID, "success", "Inventura je spremljena kao nacrt.")
+}
+
+// obliciObrasca su oblici za koje obrazac inventure nosi prebrojano. Kad se u
+// katalogu promijeni kako se vrsta vodi dok je obrazac otvoren, polja su po
+// starom; čitaju se takva, a servis ih složi po novom kad inventuru pokaže
+// ili zaključi.
+func obliciObrasca(r *http.Request, v models.VrstaSredstva) []string {
+	var out []string
+	for _, o := range []string{models.OblikOsnovni, models.OblikPrazno, models.OblikPunjeno} {
+		if r.Form.Has("u:" + v.ID + ":" + o) {
+			out = append(out, o)
+		}
+	}
+	if len(out) == 0 {
+		return v.SviOblici()
+	}
+	return out
 }
 
 // ponoviObrazacPopisa vraća obrazac inventure s upisanim vrijednostima i

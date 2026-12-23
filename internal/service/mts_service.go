@@ -118,6 +118,9 @@ func (s *MtsService) SpremiVrstu(ctx context.Context, v *models.VrstaSredstva) e
 	if err := s.provjeriGasenje(ctx, v); err != nil {
 		return err
 	}
+	if err := s.provjeriIskljucivanje(ctx, v); err != nil {
+		return err
+	}
 	return s.repo.SaveVrsta(ctx, v)
 }
 
@@ -285,7 +288,7 @@ func slozi(vrste []models.VrstaSredstva, stanja []models.Stanje) []models.Stanje
 			red.PoOblicima[o] = po[v.ID][o]
 			red.Ukupno += po[v.ID][o]
 		}
-		// oblik koji katalog više ne nudi, a promet ga ima, ne smije nestati
+		// oblik kojeg nema u katalogu, a promet ga ima (neispravno), ne smije nestati
 		for o, k := range po[v.ID] {
 			if _, ok := red.PoOblicima[o]; !ok {
 				red.PoOblicima[o] = k
@@ -539,9 +542,7 @@ func (s *MtsService) Provedi(ctx context.Context, u *models.User, perms *models.
 	if pocetakDana(z.Datum).After(pocetakDana(time.Now().In(models.Zagreb))) {
 		return nil, errors.New("Promet se upisuje za danas ili unatrag, ne unaprijed.")
 	}
-	if !vrsta.ImaOblike() {
-		z.Oblik = models.OblikOsnovni
-	}
+	z.Oblik = vrsta.VodiKao(z.Oblik)
 
 	osnova := models.Promet{Datum: z.Datum, VrstaID: z.VrstaID, Oblik: z.Oblik, Vrsta: z.Vrsta, Sektor: sk.Sektor, JournalID: z.JournalID,
 		Nalozio: strings.TrimSpace(z.Nalozio), Preuzeo: strings.TrimSpace(z.Preuzeo), Dokument: strings.TrimSpace(z.Dokument),
@@ -750,15 +751,15 @@ func (s *MtsService) PredlozakPopisa(ctx context.Context, skladisteID string, da
 	return p, nil
 }
 
-// dopuniPopis puni nazive vrsta na spremljenom popisu
+// dopuniPopis puni nazive vrsta na spremljenom popisu, a nacrtu slaže stavke
+// po oblicima u kojima se vrste sada vode
 func (s *MtsService) dopuniPopis(ctx context.Context, p *models.Popis) (*models.Popis, error) {
-	vrste, err := s.repo.ListVrste(ctx, true)
+	po, err := s.vrstePoOznaci(ctx)
 	if err != nil {
 		return nil, err
 	}
-	po := map[string]models.VrstaSredstva{}
-	for _, v := range vrste {
-		po[v.ID] = v
+	if !p.Zakljucen() {
+		p.Stavke = stavkePoOblicima(p.Stavke, po)
 	}
 	for i := range p.Stavke {
 		if v, ok := po[p.Stavke[i].VrstaID]; ok {
@@ -860,8 +861,8 @@ func (s *MtsService) ZakljuciPopis(ctx context.Context, u *models.User, perms *m
 		return errors.New("Prazna inventura se ne zaključuje: upiši prebrojano stanje.")
 	}
 	// knjižno stanje se čita iznova u trenutku zaključenja: između sastavljanja
-	// i zaključenja mogao je netko upisati promet
-	knjizno, err := s.knjiznoNaDan(ctx, p)
+	// i zaključenja mogao je netko upisati promet ili promijeniti katalog
+	_, knjizno, err := s.sloziStavke(ctx, p)
 	if err != nil {
 		return err
 	}
@@ -931,16 +932,18 @@ func (s *MtsService) OtkljucajPopis(ctx context.Context, u *models.User, perms *
 	return s.repo.OtkljucajPopis(ctx, p, uskladjenja)
 }
 
-// osvjeziKnjizno upisuje u stavke knjižno stanje toga dana bez usklađenja
-// koja otključavanje briše. Nacrt tako pokazuje i promet upisan unatrag, a
-// razlika u nacrtu jednaka je onoj koju će ponovno zaključenje proknjižiti.
+// osvjeziKnjizno slaže stavke po oblicima u kojima se vrste sada vode i
+// upisuje im knjižno stanje toga dana bez usklađenja koja otključavanje
+// briše. Nacrt tako pokazuje i promet upisan unatrag, a razlika u nacrtu
+// jednaka je onoj koju će ponovno zaključenje proknjižiti.
 func (s *MtsService) osvjeziKnjizno(ctx context.Context, p *models.Popis, uskladjenja []models.Promet) error {
-	knjizno, err := s.knjiznoNaDan(ctx, p)
+	vrste, knjizno, err := s.sloziStavke(ctx, p)
 	if err != nil {
 		return err
 	}
 	for _, x := range uskladjenja {
-		knjizno[x.VrstaID+"|"+x.Oblik] -= x.Kolicina
+		v := vrste[x.VrstaID]
+		knjizno[x.VrstaID+"|"+v.VodiKao(x.Oblik)] -= x.Kolicina
 	}
 	for i := range p.Stavke {
 		p.Stavke[i].Knjizno = knjizno[p.Stavke[i].VrstaID+"|"+p.Stavke[i].Oblik]

@@ -108,6 +108,21 @@ func (v VrstaSredstva) SviOblici() []string {
 // ImaOblike javlja vodi li se vrsta u više oblika
 func (v VrstaSredstva) ImaOblike() bool { return len(v.Oblici) > 0 }
 
+// VodiKao kaže u kojem se obliku vrsta broji kad je zapisana u zadanom.
+// Zapis može biti stariji od izmjene kataloga ili doći s računala koje za nju
+// još nije znalo. Dok se vrsta vodi prazno i napunjeno, zapis bez oblika je
+// prazno; dok se vodi zajedno, oblik se ne gleda. Isto pravilo za promet
+// provodi baza (oblikPrometaSQL).
+func (v VrstaSredstva) VodiKao(oblik string) string {
+	if !v.ImaOblike() {
+		return OblikOsnovni
+	}
+	if oblik == OblikOsnovni {
+		return OblikPrazno
+	}
+	return oblik
+}
+
 // Skladiste je mjesto na kojem sredstva stoje. Vezuje se na branjeno
 // područje, a kad stoji u tuđem krugu ili u našem objektu, i na firmu
 // odnosno objekt iz registra — pa se adresa i kontakt ne prepisuju.
