@@ -108,6 +108,15 @@ func (s spremisteSRokom) Upisi(ctx context.Context, o []models.Reading) (int, er
 	return s.probnoSpremiste.Upisi(ctx, o)
 }
 
+// zadnjeZabiljezeno je najnovije očitanje iz jedinog zabilježenog preuzimanja
+func zadnjeZabiljezeno(t *testing.T, sp *probnoSpremiste) time.Time {
+	t.Helper()
+	if len(sp.preuzimanja) != 1 {
+		t.Fatalf("zabilježeno %d preuzimanja, želim jedno", len(sp.preuzimanja))
+	}
+	return sp.preuzimanja[0].Zadnje
+}
+
 // satiDanubeHIS je stranica postaje sa zadnja tri puna sata
 func satiDanubeHIS(w http.ResponseWriter, _ *http.Request) {
 	sat := time.Now().In(models.Zagreb).Truncate(time.Hour)
@@ -381,6 +390,98 @@ func TestPopisSeCitaSvakiKrug(t *testing.T) {
 	})
 }
 
+// Popis oko :49 nosi već idući puni sat, pa se čita na početku kruga, a ne
+// tek kad stranica postaje zakaže: prije nje krug zna minutama čekati druge
+// izvore. Čita se i kad stranice rade, jednom, a bez letve Hrvatskih voda ne.
+func TestPopisSeCitaNaPocetkuKruga(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := &mreza{suti: map[string]time.Duration{hostVizugy: 30 * time.Second, hostDanubeHIS: 20 * time.Second}}
+		m.stranica = func(w http.ResponseWriter, r *http.Request) {
+			kasni := 0
+			if time.Now().Minute() >= 49 {
+				kasni = -1
+			}
+			samoPopis(kasni)(w, r)
+		}
+		hv := letveHV(3)
+		m.traje = func(r *http.Request) time.Duration {
+			if r.URL.Path == putPostaje {
+				return time.Hour
+			}
+			return time.Second
+		}
+		uv, sp, _ := uvoznikNaMrezi(m, append(madarskeLetve(), hv...))
+		time.Sleep(45 * time.Minute)
+		for krug := range 3 {
+			pocetak := time.Now()
+			if n := uv.PreuzmiSve(context.Background()); n != len(hv) {
+				t.Errorf("krug %d: upisano %d, želim %d", krug+1, n, len(hv))
+			}
+			if d := time.Since(pocetak); d < 4*time.Minute {
+				t.Fatalf("krug je trajao samo %s, pa :49 nije prošlo", d)
+			}
+			time.Sleep(time.Until(pocetak.Add(time.Hour)))
+		}
+		if m.upita[putPopisa] != 3 || len(sp.preuzimanja) != 3*len(hv) {
+			t.Errorf("popis čitan %d puta u tri kruga, zabilježeno %d preuzimanja", m.upita[putPopisa], len(sp.preuzimanja))
+		}
+
+		m = &mreza{suti: map[string]time.Duration{hostVizugy: 30 * time.Second}, stranica: satiDanubeHIS}
+		uv, _, _ = uvoznikNaMrezi(m, madarskeLetve())
+		uv.PreuzmiSve(context.Background())
+		if m.upita[putPopisa] != 0 {
+			t.Error("popis Hrvatskih voda čitan je za krug bez letve s njega")
+		}
+	})
+}
+
+// Vodostaj s popisa za sat koji još nije prošao ne upisuje se, a ni
+// preuzimanje se ne broji kao uspješno.
+func TestPopisVecNosiIduciSat(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(52 * time.Minute)
+		uv, sp, dnevnik := uvoznikNaMrezi(&mreza{stranica: samoPopis(-1)}, nil)
+		s := uv.Preuzmi(context.Background(), &letveHV(1)[0])
+		const zeli = "stranica postaje ne radi, a na popisu Hrvatskih voda je tek vodostaj za 1. 1. 2000. u 02:00, koji još nije konačan, pa nije upisan"
+		if s.Greska != zeli || s.Novih != 0 || len(sp.upisano) != 0 || len(sp.preuzimanja) != 0 {
+			t.Errorf("stanje %+v, zabilježeno %d preuzimanja", s, len(sp.preuzimanja))
+		}
+		if !strings.Contains(strings.Join(*dnevnik, "\n"), zeli) {
+			t.Errorf("dnevnik to ne kaže: %q", *dnevnik)
+		}
+	})
+}
+
+// Kad stranica postaje radi, a na njoj nema nijednog očitanja, izvor je
+// odgovorio: preuzimanje se bilježi, pa se šutnja uređaja može dokazati.
+// Poruka ne kaže da stranica ne radi.
+func TestPraznaTablicaIPopis(t *testing.T) {
+	for kasni, zeli := range map[int]string{
+		0:  "",
+		80: "na stranici postaje nema očitanja, a zadnji vodostaj na popisu Hrvatskih voda je od 28. 12. 1999. u 17:00",
+	} {
+		t.Run(fmt.Sprintf("%d h", kasni), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				popis := samoPopis(kasni)
+				uv, sp, _ := uvoznikNaMrezi(&mreza{stranica: func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == putPostaje {
+						fmt.Fprint(w, `<table><tr><th>VODOSTAJ</th></tr></table>`)
+						return
+					}
+					popis(w, r)
+				}}, nil)
+				s := uv.Preuzmi(context.Background(), &letveHV(1)[0])
+				if s.Greska != zeli || s.Novih != 1 {
+					t.Errorf("stanje %+v, želim poruku %q", s, zeli)
+				}
+				if kad := time.Now().Truncate(time.Hour).Add(-time.Duration(kasni) * time.Hour); !zadnjeZabiljezeno(t, sp).Equal(kad) {
+					t.Errorf("zabilježeno zadnje očitanje %s, želim %s", zadnjeZabiljezeno(t, sp), kad)
+				}
+			})
+		})
+	}
+}
+
 // Kad šute i stranice postaja i popis, krug čeka dvije letve i popis jednom.
 func TestPopisKojiSutiCekaSeJednom(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -415,7 +516,7 @@ func TestStariVodostajSPopisa(t *testing.T) {
 	}{
 		{kasni: 0, minuta: 45},
 		{kasni: 1, minuta: 45},
-		{kasni: 2, minuta: 0, greska: "stranica postaje ne radi, a zadnji vodostaj na popisu Hrvatskih voda je od 31. 12. 1999. u 23:00"},
+		{kasni: 2, minuta: 1, greska: "stranica postaje ne radi, a zadnji vodostaj na popisu Hrvatskih voda je od 31. 12. 1999. u 23:00"},
 		{kasni: 5, minuta: 45, greska: "stranica postaje ne radi, a zadnji vodostaj na popisu Hrvatskih voda je od 31. 12. 1999. u 20:00"},
 	} {
 		t.Run(fmt.Sprintf("%d h %d min", s.kasni, s.minuta), func(t *testing.T) {

@@ -128,11 +128,23 @@ type krugLetvi struct {
 }
 
 // popisKruga je popis postaja Hrvatskih voda kakav vrijedi za očitanja jednog
-// kruga. Čita se tek kad stranica neke postaje zakaže, i to jednom: i kad
-// čitanje ne uspije, da krug ne čeka popis iznova za svaku letvu.
+// kruga. Čita se jednom, i kad čitanje ne uspije, da krug ne čeka popis
+// iznova za svaku letvu.
 type popisKruga struct {
 	procitan bool
 	postaje  []Postaja
+}
+
+// procitajPopis čita popis na početku kruga koji ima letvu s njega. Krug zna
+// trajati minutama, a popis oko :49 nosi već idući puni sat: pročitan tek
+// kad neka stranica zakaže, ne bi dao ništa za upis.
+func (u *Uvoznik) procitajPopis(ctx context.Context, letve []models.Station, popis *popisKruga) {
+	for i := range letve {
+		if _, ok := brojNaPopisu(adresaPreuzimanja(&letve[i])); ok {
+			u.postajeKruga(ctx, popis)
+			return
+		}
+	}
 }
 
 // popisVrijedi je koliko vodostaj s popisa smije biti star da preuzimanje
@@ -163,12 +175,8 @@ func (u *Uvoznik) postajeKruga(ctx context.Context, popis *popisKruga) []Postaja
 // vrijednost ipak nosi. Jedno očitanje na sat dovoljno je da se letva u
 // prognozi ispravi prema mjerenju; niza unatrag odande nema.
 func (u *Uvoznik) sPopisa(ctx context.Context, popis *popisKruga, adresa string) (Redak, bool) {
-	m := reStranicaPostaje.FindStringSubmatch(adresa)
-	if m == nil {
-		return Redak{}, false
-	}
-	id, err := strconv.Atoi(m[1])
-	if err != nil {
+	id, ok := brojNaPopisu(adresa)
+	if !ok {
 		return Redak{}, false
 	}
 	for _, p := range u.postajeKruga(ctx, popis) {
@@ -179,6 +187,16 @@ func (u *Uvoznik) sPopisa(ctx context.Context, popis *popisKruga, adresa string)
 		return Redak{Kad: kad, LevelCm: p.ZadnjeCm}, ok
 	}
 	return Redak{}, false
+}
+
+// brojNaPopisu je broj postaje iz adrese letve, pod kojim je i na popisu
+func brojNaPopisu(adresa string) (int, bool) {
+	m := reStranicaPostaje.FindStringSubmatch(adresa)
+	if m == nil {
+		return 0, false
+	}
+	id, err := strconv.Atoi(m[1])
+	return id, err == nil
 }
 
 // reVrijemePopisa čita "23.09.2026. 12:00 h" kako popis piše vrijeme.
@@ -423,6 +441,9 @@ func (c *Client) Ocitanja(ctx context.Context, postajaID int) ([]Redak, error) {
 // Trend se ne čita: izvodi se iz vrijednosti.
 var reRedak = regexp.MustCompile(`<td>\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\.\s*</td>\s*<td>\s*(\d{1,2}):(\d{2})\s*h\s*</td>\s*<td>\s*(-?\d+)\s*cm\s*</td>`)
 
+// errPraznaTablica: stranica postaje radi, ali na njoj nema nijednog očitanja
+var errPraznaTablica = errors.New("tablica je prazna")
+
 // CitajTablicu čita HTML tablicu očitanja. Vrijeme na stranici je lokalno,
 // kao i na letvi, pa se pretvara u UTC jednako kao zalijepljeni ispis.
 func CitajTablicu(html string) ([]Redak, error) {
@@ -442,7 +463,7 @@ func CitajTablicu(html string) ([]Redak, error) {
 	}
 	if len(out) == 0 {
 		if strings.Contains(html, "VODOSTAJ") {
-			return nil, fmt.Errorf("tablica je prazna")
+			return nil, errPraznaTablica
 		}
 		return nil, fmt.Errorf("na stranici nema tablice očitanja — je li se stranica promijenila?")
 	}
@@ -846,6 +867,7 @@ func (u *Uvoznik) preuzmiLetve(ctx context.Context, letve []models.Station) (int
 	}
 	defer otkazi()
 	ukupno, krug := 0, &krugLetvi{}
+	u.procitajPopis(zaLetve, letve, &krug.popis)
 	for i := range letve {
 		s := u.preuzmi(zaLetve, &letve[i], krug)
 		ukupno += s.Novih
@@ -930,12 +952,12 @@ func (u *Uvoznik) preuzmi(ctx context.Context, st *models.Station, krug *krugLet
 	// preuzimanje se bilježi iza ispravka, kad su retci umjereni i
 	// ispravljeni kako ih vidi upis
 	err = u.ispraviPoRucnom(ctx, st, izvor.Naziv(), redci)
-	if d.zastario() {
-		// popis koji stoji ne kaže radi li uređaj, pa ovo nije uspješno
-		// preuzimanje; vodostaj se ipak upiše ako ga letva još nema
-		s.Greska = porukaStarogPopisa(redci[0].Kad)
-		u.Zapisnik("javni vodostaji: %s: %s", st.Name, s.Greska)
-	} else {
+	poruka, uspjelo := d.ocjenaPopisa(s.Kad)
+	if poruka != "" {
+		s.Greska = poruka
+		u.Zapisnik("javni vodostaji: %s: %s", st.Name, poruka)
+	}
+	if uspjelo {
 		u.zabiljeziPreuzimanje(ctx, st, s.Kad, redci, rezerva)
 	}
 	if err != nil {
@@ -984,12 +1006,25 @@ type dohvaceno struct {
 	redci   []Redak // s izvora letve, ili jedan s popisa postaja
 	rezerva []Redak // s DanubeHIS-a
 	sPopisa bool    // redci su s popisa postaja
+	prazna  bool    // uz sPopisa: stranica postaje radi, ali nema očitanja
 }
 
-// zastario javlja da je izvor zakazao, a popis postaja nosi samo vodostaj
-// stariji od popisVrijedi
-func (d dohvaceno) zastario() bool {
-	return d.sPopisa && time.Since(d.redci[0].Kad) > popisVrijedi
+// ocjenaPopisa kaže što je s vodostajem s popisa postaja: poruku za letvu
+// (prazno kad je vodostaj svjež) i broji li se preuzimanje kao uspješno. Kad
+// stranica postaje ne radi, popis koji stoji ili nosi idući sat ne kaže radi
+// li uređaj. Kad stranica radi, a prazna je, izvor je odgovorio.
+func (d dohvaceno) ocjenaPopisa(sada time.Time) (poruka string, uspjelo bool) {
+	if !d.sPopisa {
+		return "", true
+	}
+	kad := d.redci[0].Kad
+	switch {
+	case kad.After(sada):
+		return porukaBuducegPopisa(d.prazna, kad), false
+	case sada.Sub(kad) > popisVrijedi:
+		return porukaStarogPopisa(d.prazna, kad), d.prazna
+	}
+	return "", true
 }
 
 // dohvatiLetvu čita letvu s njezina izvora, a kad on zakaže ili kasni, iz
@@ -1003,7 +1038,7 @@ func (u *Uvoznik) dohvatiLetvu(ctx context.Context, st *models.Station, izvor Iz
 		// samo zadnje očitanje, ali bolje jedno na sat nego nijedno — i ne
 		// stoji greška u dnevniku za nešto što je zapravo riješeno.
 		if r, ok := u.sPopisa(ctx, &krug.popis, adresa); ok {
-			return dohvaceno{redci: []Redak{r}, sPopisa: true}, nil
+			return dohvaceno{redci: []Redak{r}, sPopisa: true, prazna: err == nil || errors.Is(err, errPraznaTablica)}, nil
 		}
 	}
 	if izvor.Naziv() == PodrijetloVizugy {

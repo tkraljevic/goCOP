@@ -28,11 +28,29 @@ func redakLetve(ime string, s StanjeLetve) string {
 	return ime + ": ništa novo"
 }
 
-// porukaStarogPopisa je stanje letve čija stranica ne radi, a popis postaja
-// nosi samo stari vodostaj
-func porukaStarogPopisa(kad time.Time) string {
-	return "stranica postaje ne radi, a zadnji vodostaj na popisu Hrvatskih voda je od " +
-		kad.In(models.Zagreb).Format("2. 1. 2006. u 15:04")
+// zastoPopis kaže zašto je vodostaj uzet s popisa postaja, a ne sa stranice
+// postaje
+func zastoPopis(prazna bool) string {
+	if prazna {
+		return "na stranici postaje nema očitanja"
+	}
+	return "stranica postaje ne radi"
+}
+
+// porukaStarogPopisa je stanje letve kad popis postaja nosi samo stari vodostaj
+func porukaStarogPopisa(prazna bool, kad time.Time) string {
+	return zastoPopis(prazna) + ", a zadnji vodostaj na popisu Hrvatskih voda je od " + satPopisa(kad)
+}
+
+// porukaBuducegPopisa je stanje letve kad popis postaja već nosi idući puni
+// sat (retciZaUpis)
+func porukaBuducegPopisa(prazna bool, kad time.Time) string {
+	return zastoPopis(prazna) + ", a na popisu Hrvatskih voda je tek vodostaj za " + satPopisa(kad) +
+		", koji još nije konačan, pa nije upisan"
+}
+
+func satPopisa(kad time.Time) string {
+	return kad.In(models.Zagreb).Format("2. 1. 2006. u 15:04")
 }
 
 // opisPreuzetih je ishod preuzimanja svih letvi kruga, npr. „1 letva,
