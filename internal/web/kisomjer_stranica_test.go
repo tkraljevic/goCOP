@@ -43,6 +43,17 @@ func kisomjerZahtjev(h http.HandlerFunc, put, code string) string {
 	return w.Body.String()
 }
 
+// Bez zadanog sata stranica gleda pravi: testovi stranice sat uvijek zadaju, pa
+// ovo provjerava da u radu ne stoji.
+func TestSatStraniceKisomjera(t *testing.T) {
+	h := &KisomjerStranicaHandler{}
+	prije := time.Now()
+	sad := h.sad()
+	if poslije := time.Now(); sad.Before(prije) || sad.After(poslije) {
+		t.Errorf("sat stranice %v, a mora biti između %v i %v", sad, prije, poslije)
+	}
+}
+
 // Stranica kišomjera: Orahovica javlja i sate i 12-satne termine, pa se isto
 // razdoblje ne smije zbrojiti dvaput; prognoza stvarnog kišomjera dolazi s
 // najbliže izvedene točke i to piše; historijat zbraja godine i mjesece.
@@ -81,7 +92,9 @@ func TestStranicaKisomjera(t *testing.T) {
 	if err := sp.Pripremi(); err != nil {
 		t.Fatal(err)
 	}
-	sada := time.Now()
+	// Test i stranica gledaju isti, zadani sat. Sa stvarnim bi test pao kad
+	// puni sat prođe između upisa kiše i otvaranja stranice.
+	sada := time.Date(2026, 11, 21, 12, 59, 59, 0, models.Zagreb)
 	zadnji := sada.Truncate(time.Hour)
 	var m []kisomjeri.Mjerenje
 	for i := 0; i < 30; i++ { // 30 sati po 1 mm
@@ -136,7 +149,7 @@ func TestStranicaKisomjera(t *testing.T) {
 
 	h := &KisomjerStranicaHandler{svc: func() *service.KisomjerService { return svc },
 		arhiva: func() *repository.ArhivaRepository { return arh }, mjerenja: func() *kisomjeri.Spremiste { return sp },
-		tmpl: kisomjerPredlozak(t)}
+		tmpl: kisomjerPredlozak(t), sat: func() time.Time { return sada }}
 
 	s := kisomjerZahtjev(h.ShowOcitanja, "/slivovi/kisomjer/dhmz-orahovica", "dhmz-orahovica")
 	for _, zeli := range []string{

@@ -132,9 +132,10 @@ func zoviKao(t *testing.T, mux *http.ServeMux, putanja string) string {
 func skokoviLetve(t *testing.T, repo *repository.ReadingRepository, st *models.Station, n int) {
 	t.Helper()
 	var odb []models.OdbacenaVrijednost
+	sada := time.Now() // jednom: skokovi moraju biti u različitim satima
 	for i := range n {
 		cm := 830 + i
-		odb = append(odb, models.OdbacenSkok(models.Reading{StationID: st.ID.String(), MeasuredAt: time.Now().Add(-time.Duration(i+2) * time.Hour).Truncate(time.Hour),
+		odb = append(odb, models.OdbacenSkok(models.Reading{StationID: st.ID.String(), MeasuredAt: sada.Add(-time.Duration(i+2) * time.Hour).Truncate(time.Hour),
 			LevelCm: &cm, Origin: "hdv.voda.hr"}))
 	}
 	if err := repo.ZabiljeziOdbacene(context.Background(), odb); err != nil {
