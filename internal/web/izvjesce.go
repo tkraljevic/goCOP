@@ -10,6 +10,7 @@ import (
 
 	"gocop/internal/docx"
 	"gocop/internal/models"
+	"gocop/internal/plato"
 	"gocop/internal/service"
 )
 
@@ -102,6 +103,27 @@ const (
 // ima 693 vala; svi bi dali tablicu od dvadesetak stranica koju nitko ne čita,
 // a zbroj iznad nje ionako govori o svima.
 const valovaUIzvjescu = 25
+
+// napomenaStarihKvara je rečenica ispod tablice očitanja kad u njoj ima
+// očitanja starijih od plato.NajdaljeUnatrag: za njih program kvar
+// mjernog uređaja sam ne traži, a ručna oznaka vrijedi. Prazno inače.
+func (iz IzvjesceLetve) napomenaStarihKvara() string {
+	granica := iz.Kad.Add(-plato.NajdaljeUnatrag)
+	for _, o := range iz.Ocitanja {
+		if o.MeasuredAt.Before(granica) {
+			return fmt.Sprintf("Za očitanja starija od %d dana program ne traži sam kvar mjernog uređaja. "+
+				"Ručna oznaka kvara vrijedi i za njih.", int(plato.NajdaljeUnatrag.Hours()/24))
+		}
+	}
+	return ""
+}
+
+// napomenaAkoIma dodaje napomenu s u dokument; prazno ništa.
+func napomenaAkoIma(d *docx.Dokument, s string) {
+	if s != "" {
+		d.Napomena(s)
+	}
+}
 
 // Sastavi gradi dokument.
 func (iz IzvjesceLetve) Sastavi() *docx.Dokument {
@@ -697,6 +719,7 @@ func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
 		redci = append(redci, red)
 	}
 	d.Tablica(glave, redci)
+	napomenaAkoIma(d, iz.napomenaStarihKvara())
 
 	d.Napomena("Očitanja su ono što je upisano na ovoj letvi i po čemu se vodi obrana. " +
 		"Kota vode i protok nisu mjereni nego preračunati — kota iz kote nule vodomjera, " +

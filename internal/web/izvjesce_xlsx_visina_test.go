@@ -1,6 +1,7 @@
 package web
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -59,6 +60,45 @@ func TestVisinaUStupcu(t *testing.T) {
 	} {
 		if h, treba := visinaUStupcu(s.tekst, s.znakova), float64(s.redaka)*13.5+5; h != treba {
 			t.Errorf("%q u %d znakova: %v, a treba %v", s.tekst, s.znakova, h, treba)
+		}
+	}
+}
+
+// Ispod tablice očitanja u Excelu i Wordu stoji da program kvar sam ne
+// traži za očitanja starija od 60 dana, ali samo kad ih u tablici ima.
+// Letva i brojevi su izmišljeni.
+func TestNapomenaStarihKvara(t *testing.T) {
+	const recenica = "Za očitanja starija od 60 dana program ne traži sam kvar mjernog uređaja. Ručna oznaka kvara vrijedi i za njih."
+	kad := time.Date(2026, 3, 10, 12, 0, 0, 0, models.Zagreb)
+	cm := 210
+	ocitanje := func(dana int) models.Reading {
+		return models.Reading{ID: uuid.New(), MeasuredAt: kad.AddDate(0, 0, -dana), LevelCm: &cm, Source: models.ReadingSourceImport}
+	}
+	excel := func(iz IzvjesceLetve) bool {
+		for _, redak := range KnjigaLetve(iz, ZaglavljeIzvoza{}).Listovi[0].Redci {
+			for _, c := range redak {
+				if c.Tekst == recenica {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for _, c := range []struct {
+		ime      string
+		ocitanja []models.Reading
+		ima      bool
+	}{
+		{"sva mlađa od 60 dana", []models.Reading{ocitanje(1), ocitanje(59)}, false},
+		{"jedno starije od 60 dana", []models.Reading{ocitanje(1), ocitanje(61)}, true},
+	} {
+		iz := IzvjesceLetve{Station: models.Station{ID: uuid.New(), Code: "primjer", Name: "Primjerska Luka"}, Dio: izvjesceOcitanja,
+			Kad: kad, Ocitanja: c.ocitanja}
+		if got := excel(iz); got != c.ima {
+			t.Errorf("%s: Excel %v, treba %v", c.ime, got, c.ima)
+		}
+		if got := strings.Contains(paketIzvjesca(t, iz)["word/document.xml"], recenica); got != c.ima {
+			t.Errorf("%s: Word %v, treba %v", c.ime, got, c.ima)
 		}
 	}
 }

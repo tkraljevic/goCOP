@@ -312,12 +312,14 @@ type ReadingHistoryData struct {
 	// pod ručnom oznakom (siva značka umjesto stadija), DodatakStadija
 	// „ · nije potvrđeno” ili „ · nije provjereno” iza stadija, VrhKvara
 	// rečenica ispod vrha, a VrhIzDobrog kaže da je vrh zadnje dobro
-	// očitanje, a ne zadnje očitanje
+	// očitanje, a ne zadnje očitanje. VrhBezDobrog: uređaj je označen u
+	// kvaru, a dobrog očitanja nema, pa vrh umjesto broja piše „—”
 	KvarOcitanja   map[uuid.UUID]service.StanjeOcitanja
 	UKvaru         map[uuid.UUID]bool
 	DodatakStadija map[uuid.UUID]string
 	VrhKvara       string
 	VrhIzDobrog    bool
+	VrhBezDobrog   bool
 
 	// Presjek korita ispod grafa: gdje se voda nalazi u koritu. Ne pod istu
 	// os kao graf — korito je na Batini 1.643 cm, a graf niske vode 16 —
@@ -575,8 +577,10 @@ func (h *ReadingsHandler) ShowOverview(w http.ResponseWriter, r *http.Request) {
 	data.Okno, data.Odabrana = q.Get("okno") == "1", q.Get("odabrana")
 	// letva u A ide po stadiju zadnjeg dobrog već pri dijeljenju na
 	// stranice, inače bi letva u obrani ostala na drugoj stranici; stanje
-	// uređaja čita se poslije, samo za letve stranice
-	poKvaru := h.readingService.UzKvar(ctx, h.provjeraKvara(), shown, map[string]service.UredjajLetve{})
+	// uređaja čita se poslije, samo za letve stranice; oba čitanja zajedno
+	// čekaju najviše jedan rok
+	ctxKvara := service.SJednimRokom(ctx)
+	poKvaru := h.readingService.UzKvar(ctxKvara, h.provjeraKvara(), shown, map[string]service.UredjajLetve{})
 	data.Gauges, data.Pager = paginate(poKvaru, r, poStraniciPopisa(data.Okno))
 	data.Protok = map[string]ProtokLetve{}
 	for _, g := range data.Gauges {
@@ -585,7 +589,7 @@ func (h *ReadingsHandler) ShowOverview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data.Mjerila = h.znakoviMjerila(ctx, data.Gauges, time.Now())
-	data.Gauges = h.readingService.UzKvar(ctx, h.provjeraKvara(), data.Gauges, nil)
+	data.Gauges = h.readingService.UzKvar(ctxKvara, h.provjeraKvara(), data.Gauges, nil)
 	data.BezProvjere = h.bezProvjereKvara(ctx, data.Gauges)
 	if data.Pager.Page == 1 && !data.Okno && data.SearchQuery == "" {
 		data.Obilazak = slozObilazak(h.readingService.Obilazak(ctx, u, shown), adresaPopisa(q, nil), time.Now(),

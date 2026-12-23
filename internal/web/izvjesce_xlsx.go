@@ -436,5 +436,6 @@ func (x listLetve) ocitanja(iz IzvjesceLetve) {
 		// napomenu, svaki u svom stupcu
 		x.l.Visina(r, max(visinaUStupcu(stadij, x.znakova(iStadij)), visinaUStupcu(napomena, x.znakova(len(row)-1))))
 	}
+	x.napomena(iz.napomenaStarihKvara())
 	x.napomena("Kota vode i protok nisu mjereni nego preračunati iz kote nule vodomjera i službene krivulje protoka koja je tada vrijedila.")
 }

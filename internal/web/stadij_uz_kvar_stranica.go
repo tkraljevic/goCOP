@@ -34,26 +34,48 @@ func (h *ReadingsHandler) kvarNaStranici(ctx context.Context, data *ReadingHisto
 	if data.Latest == nil {
 		return
 	}
-	s, ima := stanja[data.Latest.ID]
-	if k.UredjajOznacen(*data.Latest, sad) {
-		// i uređaj koji od oznake šuti: zadnje očitanje je prije nje
-		s, ima = service.StanjeOcitanja{Slucaj: service.KvarOznacen, Razlog: service.RazlogKvaraOperatera}, true
-	}
+	s, ima := stanjeVrha(k, stanja, *data.Latest, sad)
 	if !ima {
 		return
 	}
 	data.VrhKvara = velikoSlovo(s.Razlog) + "."
-	if s.Slucaj != service.KvarOznacen {
-		return
+	if s.Slucaj == service.KvarOznacen {
+		data.vrhUA(zadnjeDobroNaStranici(sva, k, sad))
 	}
-	if d := zadnjeDobroNaStranici(sva, k, sad); d != nil {
+}
+
+// stanjeVrha je slučaj kvara zadnjeg očitanja za vrh stranice; false kad
+// vrh o kvaru ništa ne piše.
+func stanjeVrha(k service.KvarLetve, stanja map[uuid.UUID]service.StanjeOcitanja, zadnje models.Reading, sad time.Time) (service.StanjeOcitanja, bool) {
+	if k.UredjajOznacen(zadnje, sad) {
+		// i uređaj koji od oznake šuti: zadnje očitanje je prije nje
+		return service.StanjeOcitanja{Slucaj: service.KvarOznacen, Razlog: service.RazlogKvaraOperatera}, true
+	}
+	s, ima := stanja[zadnje.ID]
+	// „nije provjereno” govori o stadiju, a ispod pragova ga nema; u B
+	// rečenica ostaje, jer uređaj koji stoji prenisko može skrivati visoku
+	// vodu
+	return s, ima && (s.Slucaj != service.KvarNeprovjeren || zadnje.Phase.InForce())
+}
+
+// vrhUA je vrh stranice u slučaju A: zadnje dobro očitanje d i stadij iz
+// njega, a bez d „—” umjesto broja uređaja u kvaru.
+func (data *ReadingHistoryData) vrhUA(d *models.Reading) {
+	if d != nil {
 		data.Latest, data.VrhIzDobrog = d, true
 		return
 	}
+	// broj s vrha je vrijednost uređaja u kvaru: ne stoji kao vodostaj, a
+	// kota i protok iz njega se ne računaju
 	vrh := *data.Latest
 	vrh.Phase = models.PhaseUnknown
-	data.Latest = &vrh
+	data.Latest, data.VrhBezDobrog = &vrh, true
+	data.VrhKvara += " " + velikoSlovo(nemaDobrogUProzoru) + "."
 }
+
+// nemaDobrogUProzoru je natpis uz letvu čiji je uređaj označen u kvaru, a
+// dobrog očitanja nema u service.ProzorDobrog (14 dana).
+const nemaDobrogUProzoru = "nema dobrog očitanja u zadnjih 14 dana"
 
 // bezPonavljanjaOkvira miče rečenicu ispod stadija u slučaju B kad isto već
 // piše u okviru prepoznatog kvara na vrhu stranice (KvarMjerila). Bez
