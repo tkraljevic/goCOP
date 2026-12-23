@@ -87,14 +87,15 @@ func cvoroviTocaka(tocke []models.TockaPropisa) []*cvor {
 // numeriraj upisuje stari broj čvorovima jednog popisa: oznaka bez zagrada
 // i završne točke, a čvor bez oznake redni broj među čvorovima bez oznake.
 // Tablica i točke odmah iza nje dio su stavka iznad (uzStavakIznad), pa
-// nemaju svoj broj i uputa za stavak ih ne pogađa.
+// nemaju svoj broj i uputa za stavak ih ne pogađa. Nema broja ni tablica
+// kojom članak počinje.
 func numeriraj(popis []*cvor) {
 	redni := 0
 	for i, c := range popis {
 		switch {
 		case c.oznaka != "":
 			c.staro = svedenaOznaka(c.oznaka)
-		case i > 0 && uzStavakIznad(c, popis[i-1]):
+		case uzStavakIznad(c, popis[max(i-1, 0)]):
 			c.staro = ""
 		default:
 			redni++

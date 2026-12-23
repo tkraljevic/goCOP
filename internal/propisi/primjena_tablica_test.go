@@ -121,3 +121,73 @@ func TestUputaZaTockuStavkaIzaTabliceSeNePrimjenjuje(t *testing.T) {
 		t.Errorf("točka 2. je obrisana:\n%s", got)
 	}
 }
+
+// clanakBezOznaka je članak 1. kojem nijedan stavak nema oznaku, sa
+// stavcima zadanima redom.
+func clanakBezOznaka(stavci ...models.StavakPropisa) []models.DioPropisa {
+	return []models.DioPropisa{{Oznaka: "clanak-1", Vrsta: models.DioClanak, Broj: "1.", Stavci: stavci}}
+}
+
+func tablicaZaBrojanje() *models.TablicaPropisa {
+	return &models.TablicaPropisa{Retci: [][]models.CelijaTablice{{{Tekst: "voda"}, {Tekst: "duljina"}}}}
+}
+
+// tekstoviStavaka su tekstovi stavaka redom; tablica je „#”, a stavak bez
+// teksta s točkama „1.”, „2.”… po oznakama točaka.
+func tekstoviStavaka(d models.DioPropisa) string {
+	var out []string
+	for _, s := range d.Stavci {
+		switch {
+		case s.Tablica != nil:
+			out = append(out, "#")
+		case s.Tekst == "":
+			var tt []string
+			for _, t := range s.Tocke {
+				tt = append(tt, t.Oznaka)
+			}
+			out = append(out, strings.Join(tt, ","))
+		default:
+			out = append(out, s.Tekst)
+		}
+	}
+	return strings.Join(out, " | ")
+}
+
+// Pregled popravaka 23. 12. 2026.: brojanje stavaka u članku bez oznaka.
+// Tablica i točke iza nje dio su stavka iznad, a tablica kojom članak
+// počinje nema broja, pa „stavak 1.” nije tablica.
+func TestBrojanjeStavakaBezOznaka(t *testing.T) {
+	tocka := func(o, tekst string) []models.TockaPropisa {
+		return []models.TockaPropisa{{Vrsta: models.TockaBroj, Oznaka: o, Tekst: tekst}}
+	}
+	osnova := clanakBezOznaka(
+		models.StavakPropisa{Tekst: "Popis voda:", Tocke: tocka("1.", "rijeka Primjerica")},
+		models.StavakPropisa{Tablica: tablicaZaBrojanje()},
+		models.StavakPropisa{Tocke: tocka("2.", "potok Ogledni")},
+		models.StavakPropisa{Tekst: "Popis vodi čuvar."},
+		models.StavakPropisa{Tablica: tablicaZaBrojanje()},
+		models.StavakPropisa{Tekst: "Popis se predaje svake godine."},
+	)
+	pocinjeTablicom := clanakBezOznaka(
+		models.StavakPropisa{Tablica: tablicaZaBrojanje()},
+		models.StavakPropisa{Tekst: "Popis vodi čuvar."},
+		models.StavakPropisa{Tekst: "Popis se predaje svake godine."},
+	)
+	for _, s := range []struct {
+		ime    string
+		osnova []models.DioPropisa
+		stavak string
+		zeli   string
+	}{
+		{"brisanje stavka 2.", osnova, "2", "Popis voda: | # | 2. | # | Popis se predaje svake godine."},
+		{"brisanje stavka 3.", osnova, "3", "Popis voda: | # | 2. | Popis vodi čuvar. | #"},
+		{"članak počinje tablicom", pocinjeTablicom, "1", "# | Popis se predaje svake godine."},
+	} {
+		p := Primijeni(s.osnova, []models.UputaIzmjene{{Redni: 1, Vrsta: models.UputaBrisanjeDijela,
+			Cilj: models.CiljUpute{Clanci: []string{"clanak-1"}, Stavci: []string{s.stavak}}}})
+		sveUputePrimijenjene(t, p, 1)
+		if got := tekstoviStavaka(p.Dijelovi[0]); got != s.zeli {
+			t.Errorf("%s:\n%s\nželi\n%s", s.ime, got, s.zeli)
+		}
+	}
+}
