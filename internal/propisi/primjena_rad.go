@@ -86,16 +86,28 @@ func cvoroviTocaka(tocke []models.TockaPropisa) []*cvor {
 
 // numeriraj upisuje stari broj čvorovima jednog popisa: oznaka bez zagrada
 // i završne točke, a čvor bez oznake redni broj među čvorovima bez oznake.
+// Tablica i točke odmah iza nje dio su stavka iznad (uzStavakIznad), pa
+// nemaju svoj broj i uputa za stavak ih ne pogađa.
 func numeriraj(popis []*cvor) {
 	redni := 0
-	for _, c := range popis {
-		if c.oznaka == "" {
+	for i, c := range popis {
+		switch {
+		case c.oznaka != "":
+			c.staro = svedenaOznaka(c.oznaka)
+		case i > 0 && uzStavakIznad(c, popis[i-1]):
+			c.staro = ""
+		default:
 			redni++
 			c.staro = strconv.Itoa(redni)
-			continue
 		}
-		c.staro = svedenaOznaka(c.oznaka)
 	}
+}
+
+// uzStavakIznad javlja je li čvor bez oznake i teksta tablica ili stoji
+// odmah iza tablice. Takav stavak čitač otvori samo zato da točke iza
+// tablice ostanu iza nje, a u izvorniku je to i dalje stavak iznad.
+func uzStavakIznad(c, prethodni *cvor) bool {
+	return c.oznaka == "" && c.tekst == "" && (c.tablica != nil || prethodni.tablica != nil)
 }
 
 // svedenaOznaka je oznaka kako je piše uputa: „(3)” je „3”, „71.” je „71”,
@@ -151,6 +163,10 @@ type razinaCilja struct {
 	// oznacene: traže se samo točke s oznakom („2.”, „b)”), ne podstavci,
 	// koji u tekstu u radu nemaju oznaku, nego samo redni broj
 	oznacene bool
+	// prvoOznaceni: stavak se najprije traži među stavcima s oznakom, pa
+	// tek onda među stavcima bez nje; „stavak 2.” je „(2)”, a ne drugi
+	// stavak bez oznake ispred njega
+	prvoOznaceni bool
 }
 
 // razineCilja su stavak, točka i podtočka cilja. Podstavak stavka bez
@@ -159,12 +175,13 @@ type razinaCilja struct {
 // s oznakom: uputa „točka 2. briše se” ne smije obrisati drugi podstavak
 // kad točke stoje pod podstavkom.
 func razineCilja(c models.CiljUpute) []razinaCilja {
-	tocke := razinaCilja{popisBrojeva(c.Tocka), "točke", true}
-	podtocke := razinaCilja{popisBrojeva(c.Podtocka), "podtočke", false}
+	tocke := razinaCilja{brojevi: popisBrojeva(c.Tocka), naziv: "točke", oznacene: true}
+	podtocke := razinaCilja{brojevi: popisBrojeva(c.Podtocka), naziv: "podtočke"}
 	if len(tocke.brojevi) == 0 {
 		tocke, podtocke = podtocke, tocke
 	}
-	return []razinaCilja{{c.Stavci, "stavka", false}, tocke, podtocke}
+	stavci := razinaCilja{brojevi: c.Stavci, naziv: "stavka", prvoOznaceni: true}
+	return []razinaCilja{stavci, tocke, podtocke}
 }
 
 // popisBrojeva rastavlja „95, 99” u brojeve.
@@ -187,7 +204,7 @@ func (r *radniDio) mjesta(c models.CiljUpute) ([]mjesto, string) {
 			continue
 		}
 		var nema string
-		if nadjena, nema = nadji(popisi, raz.brojevi, raz.oznacene); nema != "" {
+		if nadjena, nema = nadji(popisi, raz); nema != "" {
 			return nil, "U tekstu nema " + raz.naziv + " " + nema + "."
 		}
 		popisi = djecaMjesta(nadjena)
@@ -195,13 +212,16 @@ func (r *radniDio) mjesta(c models.CiljUpute) ([]mjesto, string) {
 	return nadjena, ""
 }
 
-// nadji traži čvorove sa starim brojevima u popisima. Čvor koji je izmjena
-// dodala se ne pogađa, a uz oznacene ni točka bez oznake (podstavak). Vraća
-// i prvi broj koji nije našao.
-func nadji(popisi []*[]*cvor, brojevi []string, oznacene bool) ([]mjesto, string) {
+// nadji traži čvorove sa starim brojevima razine u popisima. Čvor koji je
+// izmjena dodala se ne pogađa, a uz oznacene ni točka bez oznake
+// (podstavak). Vraća i prvi broj koji nije našao.
+func nadji(popisi []*[]*cvor, raz razinaCilja) ([]mjesto, string) {
 	var out []mjesto
-	for _, b := range brojevi {
-		m, ok := nadjiJedan(popisi, b, oznacene)
+	for _, b := range raz.brojevi {
+		m, ok := nadjiJedan(popisi, b, raz.oznacene || raz.prvoOznaceni)
+		if !ok && !raz.oznacene && raz.prvoOznaceni {
+			m, ok = nadjiJedan(popisi, b, false)
+		}
 		if !ok {
 			return nil, b
 		}

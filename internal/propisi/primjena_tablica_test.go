@@ -1,0 +1,123 @@
+package propisi
+
+import (
+	"strings"
+	"testing"
+
+	"gocop/internal/models"
+)
+
+// izmisljeniPopis je izmišljen članak s nabrajanjem u stavku (1) i dva
+// stavka iza njega. Tablicu u tekst stavlja osnovaSTablicom.
+const izmisljeniPopis = `PRAVILNIK O PROBNIM VODAMA
+Članak 1.
+(1) Popis voda:
+1. rijeka Primjerica
+2. potok Ogledni
+3. kanal Probni
+(2) Popis vodi čuvar.
+(3) Popis se predaje svake godine.
+Članak 2.
+Ovaj Pravilnik stupa na snagu osmoga dana od dana objave.`
+
+// osnovaSTablicom slaže stavke članka 1. onako kako ih čitač složi kad
+// tablica stoji u nabrajanju stavka (1): tablica je zaseban stavak, a
+// točke iza nje otvaraju novi stavak bez oznake. ispred je broj točaka
+// ispred tablice, a tablica broj tablica zaredom.
+func osnovaSTablicom(t *testing.T, ispred, tablica int) *models.Propis {
+	t.Helper()
+	p := Podijeli(ProcitajTekst(izmisljeniPopis).Odlomci)
+	if len(p.Upozorenja) != 0 {
+		t.Fatalf("upozorenja podjele: %+v", p.Upozorenja)
+	}
+	cl := &p.Dijelovi[0]
+	if cl.Oznaka != "clanak-1" || len(cl.Stavci) != 3 || len(cl.Stavci[0].Tocke) != 3 {
+		t.Fatalf("članak 1.: %+v", cl)
+	}
+	tocke := cl.Stavci[0].Tocke
+	stavci := []models.StavakPropisa{{Oznaka: cl.Stavci[0].Oznaka, Tekst: cl.Stavci[0].Tekst, Tocke: tocke[:ispred]}}
+	for range tablica {
+		stavci = append(stavci, models.StavakPropisa{Tablica: &models.TablicaPropisa{
+			Retci: [][]models.CelijaTablice{{{Tekst: "voda"}, {Tekst: "duljina"}}}}})
+	}
+	stavci = append(stavci, models.StavakPropisa{Tocke: tocke[ispred:]})
+	cl.Stavci = append(stavci, cl.Stavci[1:]...)
+	return &models.Propis{Naziv: "Pravilnik o probnim vodama", Dijelovi: p.Dijelovi}
+}
+
+// Pregled 23. 12. 2026.: uputa za „stavak 2.” pogađala je točke iza
+// tablice u stavku (1), a ne stavak (2), i javljala da je primijenjena.
+// Tablica i točke iza nje dio su stavka (1), pa ih uputa za stavak ne
+// pogađa, ni kad tablica stoji ispred prve točke ni kad su dvije zaredom.
+func TestUputaZaStavakNePogadjaTockeIzaTablice(t *testing.T) {
+	osnove := []struct {
+		ime              string
+		ispred, tablica int
+	}{
+		{"tablica usred nabrajanja", 1, 1},
+		{"tablica ispred prve točke", 0, 1},
+		{"dvije tablice zaredom", 1, 2},
+	}
+	slucajevi := []struct {
+		ime   string
+		retci []string
+		zeli  []string
+		nema  []string
+	}{
+		{"brisanje stavka",
+			[]string{"U članku 1. stavak 2. briše se."},
+			[]string{"  2. potok Ogledni\n  3. kanal Probni\n(3) Popis se predaje"},
+			[]string{"Popis vodi čuvar"}},
+		{"novi tekst stavka",
+			[]string{"U članku 1. stavak 2. mijenja se i glasi:", "»(2) Popis vodi rukovoditelj.«."},
+			[]string{"  3. kanal Probni\n(2) Popis vodi rukovoditelj.\n(3) Popis se predaje"},
+			[]string{"Popis vodi čuvar"}},
+		{"zamjena riječi u stavku",
+			[]string{"U članku 1. stavku 2. riječ: »čuvar« zamjenjuje se riječju: »rukovoditelj«."},
+			[]string{"  3. kanal Probni\n(2) Popis vodi rukovoditelj.\n(3)"},
+			nil},
+		{"novi stavak iza stavka",
+			[]string{"U članku 1. iza stavka 2. dodaje se novi stavak 2.a koji glasi:", "»(2.a) Čuvar ima zamjenika.«."},
+			[]string{"  3. kanal Probni\n(2) Popis vodi čuvar.\n(2.a) Čuvar ima zamjenika.\n(3) Popis se predaje"},
+			nil},
+		{"dosadašnji stavak dobiva novi broj",
+			[]string{"U članku 1. stavku 3. riječ: »svake« zamjenjuje se riječima: »svake druge«.",
+				"Dosadašnji stavak 3. postaje stavak 6.", "Dosadašnji stavak 2. postaje stavak 5."},
+			[]string{"  3. kanal Probni\n(5) Popis vodi čuvar.\n(6) Popis se predaje svake druge godine."},
+			nil},
+	}
+	for _, o := range osnove {
+		for _, s := range slucajevi {
+			t.Run(o.ime+"/"+s.ime, func(t *testing.T) {
+				p := primijeniIzmjenu(t, osnovaSTablicom(t, o.ispred, o.tablica), s.retci)
+				sveUputePrimijenjene(t, p, len(p.Ishodi))
+				got := ispisDijela(dioPoOznaci(t, p.Dijelovi, "clanak-1"))
+				for _, zeli := range s.zeli {
+					if !strings.Contains(got, zeli) {
+						t.Errorf("članak 1.:\n%s\nželi da sadrži:\n%s", got, zeli)
+					}
+				}
+				for _, nema := range s.nema {
+					if strings.Contains(got, nema) {
+						t.Errorf("članak 1.:\n%s\nne smije sadržavati %q", got, nema)
+					}
+				}
+				if n := strings.Count(got, "\n  2. potok Ogledni"); n != 1 {
+					t.Errorf("točka 2. stoji %d puta:\n%s", n, got)
+				}
+			})
+		}
+	}
+}
+
+// Uputa za točku stavka (2) ne smije obrisati točku iz stavka (1) koja
+// stoji iza tablice; stavak (2) nema točaka, pa program to javi.
+func TestUputaZaTockuStavkaIzaTabliceSeNePrimjenjuje(t *testing.T) {
+	p := primijeniIzmjenu(t, osnovaSTablicom(t, 1, 1), []string{"U članku 1. stavku 2. točka 2. briše se."})
+	if len(p.Ishodi) != 1 || p.Ishodi[0].Primijenjena {
+		t.Fatalf("ishodi: %+v", p.Ishodi)
+	}
+	if got := ispisDijela(dioPoOznaci(t, p.Dijelovi, "clanak-1")); !strings.Contains(got, "  2. potok Ogledni") {
+		t.Errorf("točka 2. je obrisana:\n%s", got)
+	}
+}
