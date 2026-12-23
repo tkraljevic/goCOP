@@ -114,6 +114,11 @@ func (ps Pravila) Blagdani(godina int) []time.Time {
 // godine ono što je tada vrijedilo — Dan državnosti 25.6. i Dan neovisnosti
 // 8.10. do 2019. Time se program puni kad popis u bazi još ne postoji, i
 // tako obračun za stari dnevnik ne dobije blagdan koji tada nije postojao.
+//
+// Popis se upisuje samo u praznu tablicu, pa novi blagdan ne stigne na
+// računala koja već rade. Računalo ponovno postavljeno pod istim imenom upiše
+// ga sebi, ali ga ne pošalje drugima. Zato se novi blagdan uvodi posebnom
+// dopunom, a ne samo izmjenom ovog popisa.
 func ZakonskiBlagdani() Pravila {
 	s := func(id, naziv string, m, d, od, do int) Pravilo {
 		return Pravilo{ID: id, Naziv: naziv, Vrsta: Stalni, Mjesec: m, Dan: d, OdGodine: od, DoGodine: do}
