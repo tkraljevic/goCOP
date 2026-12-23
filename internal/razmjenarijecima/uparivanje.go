@@ -10,6 +10,15 @@ import (
 // postavkama. Otisak je otisak ključa mreže nakon uparivanja
 // (PairOutcome.OtisakMreze); bez ishoda rečenice nema.
 func Uparivanje(o peers.PairOutcome) string {
+	recenica := ishodUparivanja(o)
+	if o.NovijiProgram && recenica != "" && o.Ishod != peers.IshodGreska && o.Ishod != peers.IshodOdbijeno {
+		recenica += " Podatke o drugom računalu zapisao je noviji program, pa ih ovo računalo nije mijenjalo, a adresu za spajanje pamti samo kod sebe. " +
+			"Podaci će se dopuniti kad nadogradiš goCOP na ovom računalu i ponovno upariš računala."
+	}
+	return recenica
+}
+
+func ishodUparivanja(o peers.PairOutcome) string {
 	switch o.Ishod {
 	case peers.IshodUsaoUMrezu:
 		return fmt.Sprintf("Računalo je primljeno u mrežu %q (otisak %s). Provjeri da drugo računalo pokazuje isti otisak. "+
