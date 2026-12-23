@@ -48,7 +48,7 @@ func TestSpomenikLista(t *testing.T) {
 		{"brisanje istog predanog lista", predan(kad), predan(kad), sve},
 	} {
 		nasa := sadrzajVerzije(t, c.nasa)
-		got, err := SpomenikLista(sadrzajVerzije(t, c.tudje), nasa)
+		got, err := SpomenikLista(ctxRaz, nil, sadrzajVerzije(t, c.tudje), nasa)
 		nuzno(t, err)
 		if c.treba == sve && string(got) != string(nasa.Payload) || c.treba == nista && got != nil {
 			t.Errorf("%s: spomenik %s", c.opis, got)
@@ -64,7 +64,7 @@ func TestSpomenikLista(t *testing.T) {
 	tudje.Prijave, tudje.Parafe = nas.Prijave[:1], nas.Parafe[1:]
 	v := sadrzajVerzije(t, nas)
 	v.Payload = append(v.Payload[:len(v.Payload)-1:len(v.Payload)-1], []byte(`,"novo_polje":7}`)...)
-	got, err := SpomenikLista(sadrzajVerzije(t, tudje), v)
+	got, err := SpomenikLista(ctxRaz, nil, sadrzajVerzije(t, tudje), v)
 	nuzno(t, err)
 	var l models.VodocuvarskiList
 	nuzno(t, json.Unmarshal(got, &l))
@@ -76,7 +76,7 @@ func TestSpomenikLista(t *testing.T) {
 	}
 
 	for _, p := range [][2]string{{`{`, `{}`}, {`{}`, `{`}} {
-		if got, err := SpomenikLista(ledger.Version{Payload: json.RawMessage(p[0])}, ledger.Version{Payload: json.RawMessage(p[1])}); err == nil || got != nil {
+		if got, err := SpomenikLista(ctxRaz, nil, ledger.Version{Payload: json.RawMessage(p[0])}, ledger.Version{Payload: json.RawMessage(p[1])}); err == nil || got != nil {
 			t.Errorf("nečitljiv sadržaj %v: %s %v", p, got, err)
 		}
 	}
@@ -101,14 +101,86 @@ func TestSpomenikIzvornikaLista(t *testing.T) {
 		{"naš bez potpisa", &kad, nil, false},
 	} {
 		nasa := sadrzajVerzije(t, models.IzvornikLista{ListID: "l-1", Otisak: "naš", PredanoAt: c.nasa})
-		got, err := SpomenikIzvornikaLista(sadrzajVerzije(t, models.IzvornikLista{ListID: "l-1", Otisak: "tuđi", PredanoAt: c.tudje}), nasa)
+		got, err := SpomenikIzvornikaLista(ctxRaz, nil, sadrzajVerzije(t, models.IzvornikLista{ListID: "l-1", Otisak: "tuđi", PredanoAt: c.tudje}), nasa)
 		nuzno(t, err)
 		if c.pise && string(got) != string(nasa.Payload) || !c.pise && got != nil {
 			t.Errorf("%s: spomenik %s", c.opis, got)
 		}
 	}
-	if got, err := SpomenikIzvornikaLista(ledger.Version{Payload: json.RawMessage(`{`)}, ledger.Version{Payload: json.RawMessage(`{}`)}); err == nil || got != nil {
+	if got, err := SpomenikIzvornikaLista(ctxRaz, nil, ledger.Version{Payload: json.RawMessage(`{`)}, ledger.Version{Payload: json.RawMessage(`{}`)}); err == nil || got != nil {
 		t.Errorf("nečitljiv izvornik: %s %v", got, err)
+	}
+}
+
+// Spomenik dežurstva piše se samo kad vrijede i tuđe brisanje i spomenik koji
+// bi ovdje nastao. Odgovor je isti i kad je brisanje kanala prije dežurstva
+// upisalo vlastiti spomenik dnevnika.
+func TestSpomenikDezurstva(t *testing.T) {
+	d := ovjerenSDjecom(t, time.Date(2026, 10, 30, 15, 0, 0, 0, time.UTC))
+	sat := func(n int) time.Time { return d.kad.Add(time.Duration(n) * time.Hour) }
+	razlog := func(n int, tekst string) string { return models.TragIspravkaNakonOvjere("Ana Anić", sat(n), tekst) }
+	verzija := func(uzor ledger.Version, kad time.Time, n int, cvor, napomena string, brisanje bool) ledger.Version {
+		v := uzor
+		if uzor.Entity == EntityDezurstva {
+			var x models.Dezurstvo
+			nuzno(t, json.Unmarshal(uzor.Payload, &x))
+			x.Napomena = napomena
+			v.Payload = sadrzajVerzije(t, x).Payload
+		}
+		v.VersionID, v.NodeID, v.Archived = oznakaU(kad, n), cvor, brisanje
+		return v
+	}
+	dnevnik, dez, ovjera := d.pocetak[0], d.pocetak[3], d.ovjera[0]
+	otvoren := verzija(dnevnik, sat(-30), 50, "laptop", "", false)
+	nase := verzija(dez, sat(-20), 51, "laptop", "", false)
+	for _, c := range []struct {
+		opis        string
+		nase, tudje ledger.Version
+		dnevnik     []ledger.Version
+		pise        bool
+	}{
+		{"dnevnika nema u knjizi", nase, verzija(dez, sat(-10), 60, "ured", "", true), nil, true},
+		{"neovjeren", nase, verzija(dez, sat(-10), 60, "ured", "", true), []ledger.Version{otvoren}, true},
+		{"maknuto prije ovjere", nase, verzija(dez, sat(-10), 60, "ured", "", true), []ledger.Version{otvoren, ovjera}, true},
+		{"bez razloga poslije ovjere", nase, verzija(dez, sat(2), 60, "ured", "", true), []ledger.Version{otvoren, ovjera}, false},
+		{"bez razloga, a iznad brisanja je verzija s krivim satom", nase, verzija(dez, sat(2), 60, "ured", "", true),
+			[]ledger.Version{otvoren, ovjera, verzija(dez, sat(3), 62, "treci", "", false)}, false},
+		{"obična napomena nije razlog", nase, verzija(dez, sat(2), 60, "ured", "zamjena", true), []ledger.Version{otvoren, ovjera}, false},
+		{"uz razlog", nase, verzija(dez, sat(2), 60, "ured", razlog(2, "krivo upisano"), true), []ledger.Version{otvoren, ovjera}, true},
+		{"uz novi razlog, a kod nas je već ispravljeno", verzija(dez, sat(1), 51, "laptop", razlog(1, "krivi sati"), false),
+			verzija(dez, sat(2), 60, "ured", razlog(1, "krivi sati")+"\n"+razlog(2, "krivo upisano"), true), []ledger.Version{otvoren, ovjera}, false},
+		{"s cijelim dnevnikom, prije ovjere", nase, verzija(dez, sat(-10), 60, "ured", "", true),
+			[]ledger.Version{otvoren, verzija(dnevnik, sat(-10), 61, "ured", "", true), ovjera}, false},
+	} {
+		// vlastiti spomenik dnevnika stoji odmah iza naše verzije dežurstva
+		vlastiti := verzija(dnevnik, sat(-20), 70, "laptop", "", true)
+		for _, uz := range [][]ledger.Version{nil, {vlastiti}} {
+			c0 := noviCvor(t, "laptop")
+			if _, err := c0.rec.Apply(ctxRaz, spoji([]ledger.Version{c.nase, c.tudje}, c.dnevnik, uz)); err != nil {
+				t.Fatal(err)
+			}
+			tx, err := c0.db.BeginTx(ctxRaz, nil)
+			nuzno(t, err)
+			got, err := SpomenikDezurstva(ctxRaz, tx, c.tudje, c.nase)
+			nuzno(t, err)
+			nuzno(t, tx.Rollback())
+			if c.pise && string(got) != string(c.nase.Payload) || !c.pise && got != nil {
+				t.Errorf("%s, vlastitih spomenika dnevnika %d: spomenik %s", c.opis, len(uz), got)
+			}
+			if got, err := SpomenikDezurstva(ctxRaz, tx, c.tudje, c.nase); err == nil || got != nil {
+				t.Errorf("%s: čitanje u završenoj transakciji: %s, %v", c.opis, got, err)
+			}
+		}
+	}
+
+	tx, err := noviCvor(t, "laptop").db.BeginTx(ctxRaz, nil)
+	nuzno(t, err)
+	if got, err := SpomenikDezurstva(ctxRaz, tx, verzija(dez, sat(2), 60, "ured", "", true), nase); err != nil || got != nil {
+		t.Errorf("brisanja nema u knjizi: %s, %v", got, err)
+	}
+	nuzno(t, tx.Rollback())
+	if _, err := brisanjeDezurstvaVrijedi(ctxRaz, tx, []ledger.Version{nase}, "laptop"); err == nil {
+		t.Error("nečitljiva povijest dnevnika nije javljena")
 	}
 }
 
@@ -127,7 +199,7 @@ func TestSpomenikDnevnika(t *testing.T) {
 		{"oba ovjerena", ovjeren, ovjeren, true},
 		{"naš ovjeren, brisanje ne zna za ovjeru", otvoren, ovjeren, false},
 	} {
-		got, err := SpomenikDnevnika(c.tudje, c.nasa)
+		got, err := SpomenikDnevnika(ctxRaz, nil, c.tudje, c.nasa)
 		nuzno(t, err)
 		if c.pise && string(got) != string(c.nasa.Payload) || !c.pise && got != nil {
 			t.Errorf("%s: spomenik %s", c.opis, got)

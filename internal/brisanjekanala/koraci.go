@@ -24,14 +24,14 @@ var UvijekObnovi = []string{"vodocuvarski_listovi", "vodocuvarski_izvornici"}
 
 // Spomenici kažu što piše u vlastitom spomeniku zapisa nastalog ovdje koji
 // je drugo računalo obrisalo. Svaka tablica iz koraka brisanja mora biti
-// ovdje (TestSvakiEntitetImaPraviloSpomenika). Dnevni list,
-// njegov izvornik i dnevnik imaju svoje pravilo, isto kao pri primjeni na
+// ovdje (TestSvakiEntitetImaPraviloSpomenika). Dnevni list, njegov izvornik,
+// dnevnik i dežurstvo imaju svoje pravilo, po uzoru na primjenu na
 // površinu, jer za njih svako brisanje ne vrijedi.
 var Spomenici = map[string]peers.SpomenikZapisa{
 	repository.EntityVodocuvarski:          repository.SpomenikLista,
 	repository.EntityVodocuvarskiIzvornici: repository.SpomenikIzvornikaLista,
 	repository.EntityJournals:              repository.SpomenikDnevnika,
-	repository.EntityDezurstva:             peers.NasSadrzaj,
+	repository.EntityDezurstva:             repository.SpomenikDezurstva,
 	repository.EntityReadings:              peers.NasSadrzaj,
 	repository.EntityOdbacena:              peers.NasSadrzaj,
 	repository.EntityPrijave:               peers.NasSadrzaj,

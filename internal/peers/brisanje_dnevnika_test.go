@@ -155,27 +155,199 @@ func TestBrisanjeKanalaOvjerenDnevnik(t *testing.T) {
 	}
 }
 
-// Dežurstvo koje je uprava nakon ovjere maknula iz plana uz razlog ostaje
-// maknuto i nakon brisanja kanala
-func TestBrisanjeKanalaDezurstvoMaknutoUzRazlog(t *testing.T) {
-	laptop, ured := cvorSPovrsinom(t, "laptop-baranja"), cvorSPovrsinom(t, "cop-osijek")
+// slucajDezurstva je dežurstvo upisano na laptopu koje ured makne iz plana,
+// samo ili s cijelim dnevnikom, prije nego što laptop obriše kanal
+type slucajDezurstva struct {
+	opis                      string
+	dnevnikUreda, cijeli      bool
+	ovjera                    string // laptop ovjeri dnevnik „prije” ili „poslije” micanja
+	razlog, ispravljeno       bool   // ured navede razlog; laptop je dežurstvo već ispravio nakon ovjere
+	prije, ostaje, broj, kraj int
+}
+
+// maknutoDezurstvo provede slučaj do trenutka prije brisanja kanala
+func maknutoDezurstvo(t *testing.T, c slucajDezurstva) (laptop, ured *node, d models.Dezurstvo) {
+	t.Helper()
+	laptop, ured = cvorSPovrsinom(t, "laptop-baranja"), cvorSPovrsinom(t, "cop-osijek")
+	j := dnevnikBP16()
+	if c.dnevnikUreda {
+		upisiDnevnik(t, ured, &j)
+		predaj(t, ured, laptop)
+	} else {
+		upisiDnevnik(t, laptop, &j)
+	}
+	d = upisiDezurstvo(t, laptop, j.ID)
+	predaj(t, laptop, ured)
+	if c.ovjera == "prije" {
+		ovjeri(t, laptop, j)
+	}
+	if c.ispravljeno {
+		d.Napomena = models.TragIspravkaNakonOvjere("Ivo Ivić", time.Now(), "krivi sati") + "\n"
+		if err := repository.NewJournalRepository(laptop.db, laptop.rec).SaveDezurstvo(ctxRub, &d); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(3 * time.Millisecond)
+	}
+	if c.razlog {
+		predaj(t, laptop, ured) // ured ispravlja ovjeren dnevnik, pa za ovjeru zna
+		d.Napomena += models.TragIspravkaNakonOvjere("Ana Anić", time.Now(), "krivo upisano")
+	}
+	spremiste, err := repository.NewJournalRepository(ured.db, ured.rec), error(nil)
+	if c.cijeli {
+		_, err = spremiste.ArhivirajDnevnik(ctxRub, &j)
+	} else {
+		err = spremiste.ArhivirajDezurstvo(ctxRub, &d)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(3 * time.Millisecond)
+	if c.ovjera == "poslije" {
+		ovjeri(t, laptop, j)
+	}
+	predaj(t, ured, laptop)
+	return laptop, ured, d
+}
+
+// Nakon brisanja kanala dežurstvo je na laptopu i na trećem računalu u planu
+// točno kad je bilo i prije njega: maknuto ostaje maknuto, a dežurstvo
+// ovjerenog dnevnika maknuto bez razloga ostaje u planu. Broj uz gumb kaže
+// koliko će zapisa ostati iako ih je ured obrisao. Iznimka je dežurstvo koje
+// je laptop već ispravio nakon ovjere: ono se pojavi dok se kanal ponovno ne
+// zaprati (repository.SpomenikDezurstva). Kad se računala razmijene i ponovno
+// pokrenu, stanje je svugdje isto.
+func TestBrisanjeKanalaMaknutoDezurstvo(t *testing.T) {
+	for _, c := range []slucajDezurstva{
+		{opis: "neovjeren dnevnik laptopa"},
+		{opis: "neovjeren dnevnik ureda", dnevnikUreda: true},
+		{opis: "cijeli neovjeren dnevnik laptopa", cijeli: true},
+		{opis: "cijeli neovjeren dnevnik ureda", dnevnikUreda: true, cijeli: true},
+		{opis: "ovjeren, bez razloga", ovjera: "prije", prije: 1, ostaje: 1, broj: 1, kraj: 1},
+		{opis: "ovjeren, uz razlog", ovjera: "prije", razlog: true},
+		{opis: "ovjeren, uz razlog, a laptop ga je već ispravio", ovjera: "prije", razlog: true, ispravljeno: true, ostaje: 1, broj: 1},
+		{opis: "maknuto prije ovjere", ovjera: "poslije"},
+		// uz dežurstvo ostaje i dnevnik, pa je broj 2
+		{opis: "cijeli ovjeren dnevnik laptopa", cijeli: true, ovjera: "prije", prije: 1, ostaje: 1, broj: 2, kraj: 1},
+		{opis: "cijeli dnevnik ureda, ovjerio laptop", dnevnikUreda: true, cijeli: true, ovjera: "prije", prije: 1, ostaje: 1, broj: 2, kraj: 1},
+	} {
+		t.Run(c.opis, func(t *testing.T) {
+			laptop, ured, d := maknutoDezurstvo(t, c)
+			uPlanu := func(kada string, treba int, racunala ...*node) {
+				t.Helper()
+				for _, n := range racunala {
+					if got := prebroji(t, n, `SELECT count(*) FROM dezurstva WHERE id = ?`, d.ID); got != treba {
+						t.Errorf("%s, %s: dežurstava %d, treba %d", kada, n.id, got, treba)
+					}
+				}
+			}
+			ponovnoPokretanje(t, ctxRub, laptop)
+			uPlanu("prije brisanja kanala", c.prije, laptop)
+			uPlanu("nakon micanja", 0, ured)
+			b, treci := nakonBrisanja(t, laptop, kanalDnevnika)
+			if b.VracaSeZapisa != c.broj {
+				t.Errorf("brisanje: %+v, treba %d", b, c.broj)
+			}
+			uPlanu("nakon brisanja kanala", c.ostaje, laptop, treci)
+			predaj(t, laptop, ured)
+			predaj(t, ured, laptop)
+			predaj(t, ured, treci)
+			for _, n := range []*node{laptop, ured, treci} {
+				ponovnoPokretanje(t, ctxRub, n)
+			}
+			uPlanu("na kraju", c.kraj, laptop, ured, treci)
+		})
+	}
+}
+
+// Dnevnik ovjeri treće računalo, a laptop za ovjeru ne zna. Ured, koji za nju
+// također ne zna, makne dežurstvo bez razloga, i laptop zatim obriše kanal.
+// Kad se sva tri računala razmijene, dežurstvo je u planu svugdje. Dok treće
+// računalo ima samo laptopov spomenik, a uredovo brisanje još nije stiglo,
+// dežurstva kod njega nema: poznato ograničenje.
+func TestBrisanjeKanalaLaptopNeZnaZaOvjeru(t *testing.T) {
+	laptop, ured, treci := cvorSPovrsinom(t, "laptop-baranja"), cvorSPovrsinom(t, "cop-osijek"), cvorSPovrsinom(t, "cop-treci")
 	j := dnevnikBP16()
 	upisiDnevnik(t, laptop, &j)
 	d := upisiDezurstvo(t, laptop, j.ID)
-	upisiDezurstvo(t, laptop, j.ID)
-	ovjeri(t, laptop, j)
 	predaj(t, laptop, ured)
-	d.Napomena = models.TragIspravkaNakonOvjere("Ana Anić", time.Now(), "krivo upisano")
-	obrisiZapis(t, ured, kanalDnevnika, repository.EntityDezurstva, d.ID, d)
+	predaj(t, laptop, treci)
+	ovjeri(t, treci, j)
+	if err := repository.NewJournalRepository(ured.db, ured.rec).ArhivirajDezurstvo(ctxRub, &d); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(3 * time.Millisecond)
 	predaj(t, ured, laptop)
-	b, treci := nakonBrisanja(t, laptop, kanalDnevnika)
-	if b.VracaSeZapisa != 0 {
+	if b, _ := nakonBrisanja(t, laptop, kanalDnevnika); b.VracaSeZapisa != 0 {
 		t.Errorf("brisanje: %+v", b)
 	}
-	for _, n := range []*node{laptop, treci} {
+	predaj(t, laptop, treci)
+	predaj(t, ured, treci)
+	if n := prebroji(t, treci, `SELECT count(*) FROM dezurstva`); n != 1 {
+		t.Errorf("treće računalo nakon uredova brisanja: dežurstava %d", n)
+	}
+	predaj(t, treci, laptop)
+	predaj(t, treci, ured)
+	for _, n := range []*node{laptop, ured, treci} {
+		ponovnoPokretanje(t, ctxRub, n)
 		if got := prebroji(t, n, `SELECT count(*) FROM dezurstva`); got != 1 {
-			t.Errorf("%s: dežurstava %d, treba samo ono koje nije maknuto", n.id, got)
+			t.Errorf("na kraju, %s: dežurstava %d", n.id, got)
 		}
+	}
+}
+
+// Ured obriše cijeli dnevnik koji je s listom, upisom i dežurstvom nastao na
+// laptopu. Ako ga je laptop u međuvremenu ovjerio, ostaje sve, i nakon
+// brisanja kanala. Ako nije, na laptopu, na trećem računalu i u uredu nema
+// ničega. Isto je i kad se poslije razmijene i ponovno pokrenu.
+func TestBrisanjeKanalaObrisanCijeliDnevnik(t *testing.T) {
+	for _, ovjeren := range []bool{true, false} {
+		t.Run(fmt.Sprintf("ovjeren=%v", ovjeren), func(t *testing.T) {
+			laptop, ured := cvorSPovrsinom(t, "laptop-baranja"), cvorSPovrsinom(t, "cop-osijek")
+			j := dnevnikBP16()
+			upisiDnevnik(t, laptop, &j)
+			upisiDezurstvo(t, laptop, j.ID)
+			spremiste, dan := repository.NewJournalRepository(laptop.db, laptop.rec), time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC)
+			list := models.JournalSheet{JournalID: j.ID, Date: dan}
+			if err := spremiste.SaveSheet(ctxRub, &list); err != nil {
+				t.Fatal(err)
+			}
+			upis := models.JournalEntry{JournalID: j.ID, Date: dan, Kind: models.EntryKindNote, Text: "dojava", UserID: "u-1", UserName: "Ivo Ivić"}
+			if err := spremiste.SaveEntry(ctxRub, &upis); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(3 * time.Millisecond)
+			predaj(t, laptop, ured)
+			treba := 0
+			if ovjeren {
+				ovjeri(t, laptop, j)
+				treba = 1
+			}
+			if _, err := repository.NewJournalRepository(ured.db, ured.rec).ArhivirajDnevnik(ctxRub, &j); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(3 * time.Millisecond)
+			predaj(t, ured, laptop)
+			_, treci := nakonBrisanja(t, laptop, kanalDnevnika)
+			provjeri := func(kad string, racunala ...*node) {
+				t.Helper()
+				for _, n := range racunala {
+					for _, tablica := range []string{"journals", "journal_sheets", "journal_entries", "dezurstva"} {
+						if got := prebroji(t, n, `SELECT count(*) FROM `+tablica); got != treba {
+							t.Errorf("%s, %s, %s: %d, treba %d", kad, n.id, tablica, got, treba)
+						}
+					}
+				}
+			}
+			provjeri("nakon brisanja kanala", laptop, treci)
+			predaj(t, laptop, ured)
+			provjeri("nakon razmjene", ured)
+			predaj(t, ured, laptop)
+			predaj(t, ured, treci)
+			for _, n := range []*node{laptop, treci, ured} {
+				ponovnoPokretanje(t, ctxRub, n)
+			}
+			provjeri("nakon ponovnog pokretanja", laptop, treci, ured)
+		})
 	}
 }
 

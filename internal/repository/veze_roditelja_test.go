@@ -2,6 +2,7 @@ package repository
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -10,7 +11,8 @@ import (
 // čvor upiše obrisanom roditelju opet čeka zauvijek, a čvor koji ga ima ne
 // može obrisati roditelja, kao do 13. 10. 2026. Test čita strane ključeve iz
 // sheme, pa novi strani ključ bez pravila ili bez obrazložene iznimke ruši
-// test, a i zastarjela veza ili iznimka.
+// test, a i zastarjela veza ili iznimka. Veza bez stranog ključa mora biti
+// na popisu bezKljuca, s razlogom, a stupac mora postojati.
 func TestStraniKljuceviImajuPraviloBrisanja(t *testing.T) {
 	iznimke := map[string]string{
 		"duties.assigned_by→users": "korisnik koji je dodijelio dužnost ne da se obrisati ni na izvoru: " +
@@ -22,6 +24,10 @@ func TestStraniKljuceviImajuPraviloBrisanja(t *testing.T) {
 			"obrisanu letvu obnova kazala preskače (db.zivURegistru)",
 		"section_structures.structure_id→structures": "kazalo dionice odlazi s objektom (ON DELETE CASCADE), a vezu " +
 			"na obrisani objekt obnova kazala preskače (db.zivURegistru)",
+	}
+	bezKljuca := map[string]string{
+		"dezurstva.journal_id→journals": "dežurstvo odlazi s dnevnikom (djecaDnevnika), a smije stići prije njega, " +
+			"pa u shemi nema strani ključ",
 	}
 	poznati := PoznatiEntiteti()
 	c := noviCvor(t, "ured")
@@ -48,8 +54,24 @@ func TestStraniKljuceviImajuPraviloBrisanja(t *testing.T) {
 	}
 	nuzno(t, rows.Err())
 	for _, r := range vezeNaRoditelje {
-		if veza := r.dijete + "." + r.stupac + "→" + r.roditelj; !uShemi[veza] {
+		veza := r.dijete + "." + r.stupac + "→" + r.roditelj
+		if !uShemi[veza] && bezKljuca[veza] == "" {
 			t.Errorf("veza %s iz vezeNaRoditelje nije strani ključ u shemi", veza)
+		}
+	}
+	for veza := range bezKljuca {
+		if uShemi[veza] {
+			t.Errorf("veza %s sad je strani ključ u shemi: ukloniti je s popisa bezKljuca", veza)
+		}
+		dijete, ostatak, _ := strings.Cut(veza, ".")
+		stupac, roditelj, _ := strings.Cut(ostatak, "→")
+		if !slices.Contains(vezeNaRoditelje, vezaNaRoditelja{dijete, stupac, roditelj}) {
+			t.Errorf("veza %s s popisa bezKljuca nije u vezeNaRoditelje", veza)
+		}
+		var ima bool
+		nuzno(t, c.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM pragma_table_info(?) WHERE name = ?)`, dijete, stupac).Scan(&ima))
+		if !ima {
+			t.Errorf("veza %s: tablica %s nema stupac %s", veza, dijete, stupac)
 		}
 	}
 	for veza := range iznimke {
