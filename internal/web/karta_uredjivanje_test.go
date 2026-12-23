@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"gocop/internal/models"
+	webassets "gocop/web"
 )
 
 // uredjivanjeZaProbu: prijavljeni smije objekt s imenom „Nasip Proba” i
@@ -333,6 +335,52 @@ func TestPolozajNaKarti(t *testing.T) {
 	}{{45.5, 18.6, true}, {0, 0, false}, {0, 18, true}, {-91, 0, false}, {45, 181, false}} {
 		if got := polozajNaKarti(s.lat, s.lon); got != s.htio {
 			t.Errorf("%v, %v: %v", s.lat, s.lon, got)
+		}
+	}
+}
+
+// tijeloFunkcijeJS vraća tijelo funkcije uređivača karte, od zaglavlja do
+// zatvorene zagrade na istom uvlačenju
+func tijeloFunkcijeJS(t *testing.T, js, zaglavlje string) string {
+	t.Helper()
+	i := strings.Index(js, "\n      "+zaglavlje)
+	if i < 0 {
+		t.Fatalf("uređivač karte nema %q", zaglavlje)
+	}
+	kraj := strings.Index(js[i+1:], "\n      }\n")
+	if kraj < 0 {
+		t.Fatalf("%q nema kraja", zaglavlje)
+	}
+	return js[i : i+1+kraj]
+}
+
+// Isključen gumb Prianjanje vrijedi i kad je uređivanje već uključeno:
+// Geoman s vrhova ne skida prianjanje, pa se slojevi u uređivanju uključe
+// iznova. Vrijedi i za crtu vraćenu s Ctrl+Z, a uz isključeno prianjanje
+// nova crta se ne spaja s postojećom.
+func TestPrianjanjeSeDaIskljuciti(t *testing.T) {
+	b, err := fs.ReadFile(webassets.Files, "static/js/karta-uredjivanje.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(b)
+	gumb := tijeloFunkcijeJS(t, js, "function prianjanje(da) {")
+	for _, s := range []string{"l.pm.enabled()", "l.pm.disable()", "l.pm.enable("} {
+		if !strings.Contains(gumb, s) {
+			t.Errorf("gumb Prianjanje ne uključuje iznova slojeve u uređivanju: nema %q", s)
+		}
+	}
+	if !strings.Contains(tijeloFunkcijeJS(t, js, "function nastavi(nova) {"), "!prianja()") {
+		t.Error("nova crta se spaja s postojećom i uz isključeno prianjanje")
+	}
+	if !strings.Contains(tijeloFunkcijeJS(t, js, "function primijeniPrianjanje() {"), "snappable: prianja()") {
+		t.Error("crtanje ne gleda gumb i Alt")
+	}
+	// novi sloj (nacrtan, učitan ili vraćen s Ctrl+Z) Geoman inače dobije
+	// sa zadanim prianjanjem
+	for _, s := range []string{"grupa.on('layeradd', function (e) { prianjanjeSloja(e.layer); });", "L.PM.reInitLayer(l);\n        prianjanjeSloja(l);"} {
+		if !strings.Contains(js, s) {
+			t.Errorf("novi sloj ne dobiva prianjanje s gumba: nema %q", s)
 		}
 	}
 }
