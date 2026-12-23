@@ -326,13 +326,13 @@ func TestNeispravanBrojOsobljaNeBriseRedak(t *testing.T) {
 	if got := osoblje(); got != "STROJAR 2" {
 		t.Fatalf("osoblje nakon spremanja: %q", got)
 	}
-	for _, broj := range []string{"1.5", "-2", "dva", "10000", "99999999999999999999999", "-99999999999999999999999"} {
+	for _, broj := range []string{"1.5", "-2", "dva", "1000000", "99999999999999999999999", "-99999999999999999999999"} {
 		f.Set("staff_n", broj)
 		f.Set("label", "košnja")
 		m := porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "error")
 		want := "Uvjeti nisu spremljeni: broj osoba uz „STROJAR” mora biti cijeli broj, 0 ili veći, a upisano je „" + broj + "”. Ispravi broj i spremi ponovno."
-		if broj == "10000" || broj == "99999999999999999999999" {
-			want = "Uvjeti nisu spremljeni: broj osoba uz „STROJAR” može biti najviše 9.999, a upisano je „" + broj + "”. Ispravi broj i spremi ponovno."
+		if broj == "1000000" || broj == "99999999999999999999999" {
+			want = "Uvjeti nisu spremljeni: broj osoba uz „STROJAR” može biti najviše 999.999, a upisano je „" + broj + "”. Ispravi broj i spremi ponovno."
 		}
 		if m != want {
 			t.Errorf("%s: poruka %q", broj, m)
@@ -349,6 +349,14 @@ func TestNeispravanBrojOsobljaNeBriseRedak(t *testing.T) {
 	f.Set("staff_n", "2")
 	if m := porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "error"); !strings.Contains(m, "broj komada uz „TRIMER”") {
 		t.Errorf("strojevi: %q", m)
+	}
+	// oprema na komade: 15.000 vreća se sprema
+	f.Set("machine_name", "VREĆE")
+	f.Set("machine_n", "15000")
+	porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "success")
+	w := p.posluzi(t, httptest.NewRequest(http.MethodGet, p.put, nil))
+	if !regexp.MustCompile(`name="machine_name" value="VREĆE"[^<]*</div><div class="form-group"><label class="form-label">Komada</label><input type="number" min="0" name="machine_n" value="15000" max="999999"`).MatchString(w.Body.String()) {
+		t.Error("15.000 vreća nije na listu")
 	}
 	f.Set("machine_n", "")
 	f.Set("staff_n", "")

@@ -80,16 +80,16 @@
   <datalist id="strojevi">{{range .MachineTypes}}<option value="{{.}}">{{end}}</datalist>
   <h3 class="lista-podnaslov">Struktura osoblja{{with countsZbroj .Sheet.Staff}}: {{.}}{{end}}</h3>
   <div class="lista-redovi" id="staff-rows" data-natpis="Uloga" data-broj="Broj">
-    {{range .StaffRows}}<div class="lista-redak"><div class="form-group"><label class="form-label">Uloga</label><input type="text" name="staff_name" value="{{.Name}}" list="uloge" class="form-control"></div><div class="form-group"><label class="form-label">Broj</label><input type="number" min="0" name="staff_n" value="{{.N}}" max="9999" class="form-control"></div></div>
-    {{else}}<div class="lista-redak"><div class="form-group"><label class="form-label">Uloga</label><input type="text" name="staff_name" list="uloge" class="form-control" placeholder="npr. STROJAR"></div><div class="form-group"><label class="form-label">Broj</label><input type="number" min="0" name="staff_n" max="9999" class="form-control"></div></div>{{end}}
+    {{range .StaffRows}}<div class="lista-redak"><div class="form-group"><label class="form-label">Uloga</label><input type="text" name="staff_name" value="{{.Name}}" list="uloge" class="form-control"></div><div class="form-group"><label class="form-label">Broj</label><input type="number" min="0" name="staff_n" value="{{.N}}" max="999999" class="form-control"></div></div>
+    {{else}}<div class="lista-redak"><div class="form-group"><label class="form-label">Uloga</label><input type="text" name="staff_name" list="uloge" class="form-control" placeholder="npr. STROJAR"></div><div class="form-group"><label class="form-label">Broj</label><input type="number" min="0" name="staff_n" max="999999" class="form-control"></div></div>{{end}}
   </div>
   <button type="button" class="btn btn-link lista-jos" onclick="addCountRow('staff-rows','staff_name','staff_n','uloge')">+ Još jedan redak</button>
 
   <h3 class="lista-podnaslov">Struktura strojeva, alata i opreme{{with countsZbroj .Sheet.Machines}}: {{.}}{{end}}</h3>
   <p class="form-help">Svaki izvođač ima svoje strojeve i alate: upiši naziv kako ga vodiš, popis nudi uobičajene vrste. Retci s nulom se ne spremaju.</p>
   <div class="lista-redovi" id="machine-rows" data-natpis="Stroj ili alat" data-broj="Komada">
-    {{range .MachineRows}}<div class="lista-redak"><div class="form-group"><label class="form-label">Stroj ili alat</label><input type="text" name="machine_name" value="{{.Name}}" list="strojevi" class="form-control"></div><div class="form-group"><label class="form-label">Komada</label><input type="number" min="0" name="machine_n" value="{{.N}}" max="9999" class="form-control"></div></div>
-    {{else}}<div class="lista-redak"><div class="form-group"><label class="form-label">Stroj ili alat</label><input type="text" name="machine_name" list="strojevi" class="form-control" placeholder="npr. TRIMER"></div><div class="form-group"><label class="form-label">Komada</label><input type="number" min="0" name="machine_n" max="9999" class="form-control"></div></div>{{end}}
+    {{range .MachineRows}}<div class="lista-redak"><div class="form-group"><label class="form-label">Stroj ili alat</label><input type="text" name="machine_name" value="{{.Name}}" list="strojevi" class="form-control"></div><div class="form-group"><label class="form-label">Komada</label><input type="number" min="0" name="machine_n" value="{{.N}}" max="999999" class="form-control"></div></div>
+    {{else}}<div class="lista-redak"><div class="form-group"><label class="form-label">Stroj ili alat</label><input type="text" name="machine_name" list="strojevi" class="form-control" placeholder="npr. TRIMER"></div><div class="form-group"><label class="form-label">Komada</label><input type="number" min="0" name="machine_n" max="999999" class="form-control"></div></div>{{end}}
   </div>
   <button type="button" class="btn btn-link lista-jos" onclick="addCountRow('machine-rows','machine_name','machine_n','strojevi')">+ Još jedan redak</button>
   <script>
@@ -98,7 +98,7 @@
       var g = document.getElementById(gridId), d = document.createElement('div');
       d.className = 'lista-redak';
       d.innerHTML = '<div class="form-group"><label class="form-label"></label><input type="text" name="' + nameKey + '" list="' + listId + '" class="form-control"></div>' +
-                    '<div class="form-group"><label class="form-label"></label><input type="number" min="0" max="9999" name="' + nKey + '" class="form-control"></div>';
+                    '<div class="form-group"><label class="form-label"></label><input type="number" min="0" max="999999" name="' + nKey + '" class="form-control"></div>';
       var natpisi = d.querySelectorAll('label');
       natpisi[0].textContent = g.dataset.natpis; natpisi[1].textContent = g.dataset.broj;
       g.appendChild(d); d.querySelector('input').focus();

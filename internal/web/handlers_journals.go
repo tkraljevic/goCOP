@@ -882,8 +882,9 @@ func vodostajiObrasca(r *http.Request, naListu string) (string, bool) {
 	return tekst, strings.Join(strings.Fields(tekst), " ") != strings.Join(strings.Fields(prikazano), " ")
 }
 
-// najviseURetku je najveći broj osoba ili komada u jednom retku lista
-const najviseURetku = 9999
+// najviseURetku je najveći broj osoba ili komada u jednom retku lista. U
+// obrani se na komade upisuje i oprema, npr. deset i više tisuća vreća.
+const najviseURetku = 999999
 
 // losBroj je redak osoblja ili strojeva s brojem koji nije cijeli, manji je
 // od nule ili je veći od najviseURetku (prevelik)
