@@ -493,6 +493,10 @@ type UpisanoOcitanje struct {
 	SirovoCm   *int   // vrijednost mjernog uređaja, kad je očitanje ispravljeno
 	Rucno      bool   // upisao ga je čovjek (ReadingSourceManual)
 	Podrijetlo string // Origin: s kojeg je izvora preuzeto
+	// Zamijenjeno: preuzeto očitanje kojem je vodostaj upisao čovjek. Program
+	// ga ne prepisuje, i ono nije vrijednost mjernog uređaja; zna se samo da
+	// je uređaj tada javljao.
+	Zamijenjeno bool
 	// UKvaru: uređaj je tada bio u kvaru (RazdobljaKvara). Postavlja ga
 	// račun ispravka; iz baze ne dolazi.
 	UKvaru bool

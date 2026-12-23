@@ -34,9 +34,15 @@ func (p *preuzimanjeUBazu) rucnoU(t *testing.T, h int) *models.Reading {
 // (bez njega), svaki jednom, redom kojim se pojavljuju.
 func (p *preuzimanjeUBazu) ispravciPo(t *testing.T, od, do int) []int {
 	t.Helper()
+	return p.ispravciOsim(t, od, do, od-1)
+}
+
+// ispravciOsim su ispravciPo bez očitanja iz sata osim.
+func (p *preuzimanjeUBazu) ispravciOsim(t *testing.T, od, do, osim int) []int {
+	t.Helper()
 	rows, err := p.baza.Query(`SELECT level_cm - COALESCE(sirovo_cm, level_cm) FROM readings
-		WHERE station_id = ? AND source = ? AND measured_at >= ? AND measured_at < ? ORDER BY measured_at`,
-		p.st.ID.String(), models.ReadingSourceImport, uSat(0, od), uSat(0, do))
+		WHERE station_id = ? AND source = ? AND measured_at >= ? AND measured_at < ? AND measured_at <> ? ORDER BY measured_at`,
+		p.st.ID.String(), models.ReadingSourceImport, uSat(0, od), uSat(0, do), uSat(0, osim))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -264,6 +264,12 @@ type OdbacenaVrijednost struct {
 	Vrijednost *float64 `json:"vrijednost,omitempty"`
 	Ispravak   string   `json:"ispravak,omitempty"`
 	Ocitanje   string   `json:"ocitanje,omitempty"`
+	// SirovoCm, samo uz trag ispravka vodostaja, je vrijednost mjernog uređaja
+	// prije ispravka: očitanje je poslije njega nema, a vraća se zajedno sa
+	// starim vodostajem. Vraceno kaže da je vodostaj vraćen, pa očitanje opet
+	// vrijedi kao preuzeto.
+	SirovoCm *int `json:"sirovo_cm,omitempty"`
+	Vraceno  bool `json:"vraceno,omitempty"`
 }
 
 // OdbaceneVrijednosti pretvara ono što je provjera odbacila u zapise za

@@ -11,13 +11,15 @@ import (
 
 // Stanje ispravka telemetrije po ručnom očitanju, za stranicu letve i popis.
 // Računa se na svakom čvoru iz očitanja koja ima: ispravak je onaj kojim je
-// ispravljeno zadnje preuzeto očitanje (level_cm − sirovo_cm).
+// ispravljeno zadnje preuzeto očitanje (level_cm − sirovo_cm). Preuzeto
+// očitanje kojem je vodostaj upisao čovjek (models.UvjetZamijenjenog) kaže
+// samo da je uređaj tada javljao: ni ispravka ni vrijednosti uređaja nema.
 
 // IspravciTelemetrije vraća, po postaji, ispravak zadnjeg preuzetog očitanja
 // za letve s uključenim preuzimanjem; letve bez ispravka nisu u mapi.
 func (r *ReadingRepository) IspravciTelemetrije(ctx context.Context) (map[string]int, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT s.id, (SELECT z.level_cm - COALESCE(z.sirovo_cm, z.level_cm) FROM readings z
-			WHERE z.station_id = s.id AND z.source = ? AND z.level_cm IS NOT NULL
+			WHERE z.station_id = s.id AND z.source = ? AND z.level_cm IS NOT NULL AND NOT `+models.UvjetZamijenjenog("z")+`
 			ORDER BY z.measured_at DESC LIMIT 1)
 		FROM stations s WHERE `+uvjetPreuzimanja, models.ReadingSourceImport)
 	if err != nil {
@@ -48,8 +50,8 @@ func (r *ReadingRepository) StanjeIspravka(ctx context.Context, stationID string
 	var s models.StanjeIspravka
 	var pomak sql.NullInt64
 	err := r.db.QueryRowContext(ctx, `SELECT level_cm - COALESCE(sirovo_cm, level_cm) FROM readings
-		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL ORDER BY measured_at DESC LIMIT 1`,
-		stationID, models.ReadingSourceImport).Scan(&pomak)
+		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND NOT `+models.UvjetZamijenjenog("readings")+`
+		ORDER BY measured_at DESC LIMIT 1`, stationID, models.ReadingSourceImport).Scan(&pomak)
 	if err != nil && err != sql.ErrNoRows {
 		return s, err
 	}
@@ -213,7 +215,8 @@ func (r *ReadingRepository) uredjajZaRazliku(ctx context.Context, stationID stri
 func (r *ReadingRepository) uredjajUz(ctx context.Context, stationID string, kad time.Time) (int, time.Time, bool, error) {
 	const blizu = 90 * time.Minute
 	rows, err := r.db.QueryContext(ctx, `SELECT measured_at, COALESCE(sirovo_cm, level_cm) FROM readings
-		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at BETWEEN ? AND ?`,
+		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at BETWEEN ? AND ?
+			AND NOT `+models.UvjetZamijenjenog("readings"),
 		stationID, models.ReadingSourceImport, kad.Add(-blizu).UTC(), kad.Add(blizu).UTC())
 	if err != nil {
 		return 0, time.Time{}, false, err

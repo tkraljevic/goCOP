@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -99,19 +100,20 @@ func (s *JavniSpremiste) Razine(ctx context.Context, stationID string, od, do ti
 
 // Vodostaji vraća vodostaje koje letva ima u razdoblju, redom mjerenja, i
 // ono što ispravak telemetrije (javnivodostaji) treba znati o vremenu prije
-// njega: zadnji preuzeti, po kojem se zna koliki je ispravak vrijedio na
-// početku razdoblja, i zadnje pouzdano ručno iz deset dana prije razdoblja
+// njega: zadnji preuzeti kojem vodostaj nije upisao čovjek, po kojem se zna
+// koliki je ispravak vrijedio na početku razdoblja, i zadnje pouzdano ručno iz deset dana prije razdoblja
 // sa svim preuzetima od njega do razdoblja, po kojima se zna je li prvo ručno
 // u razdoblju potvrdilo ispravak i je li uređaj u međuvremenu bio u ispadu.
 // Ručno čiji vodostaj ne smije u račun (models.UvjetRucnogZaRacun) i ono
 // koje je u razdoblju obrisano ne daju ispravak, pa se od njih, kad je letva
 // uopće ispravljana, vraća samo kad su bila (Ponisteno), iza ostalih.
 func (s *JavniSpremiste) Vodostaji(ctx context.Context, stationID string, od, do time.Time) ([]models.UpisanoOcitanje, error) {
-	const vodostaji = `SELECT id, measured_at, level_cm, sirovo_cm, source, origin FROM readings
+	zamijenjeno := models.UvjetZamijenjenog("readings")
+	vodostaji := `SELECT id, measured_at, level_cm, sirovo_cm, source, origin, ` + zamijenjeno + ` FROM readings
 		WHERE station_id = ? AND level_cm IS NOT NULL AND `
 	rows, err := s.db.QueryContext(ctx, `WITH rucno AS (`+vodostaji+`source = ? AND measured_at >= ? AND measured_at < ?
 			AND `+models.UvjetRucnogZaRacun("")+` ORDER BY measured_at DESC LIMIT 1)
-		SELECT * FROM (`+vodostaji+`source = ? AND measured_at < ? ORDER BY measured_at DESC LIMIT 1)
+		SELECT * FROM (`+vodostaji+`source = ? AND measured_at < ? AND NOT `+zamijenjeno+` ORDER BY measured_at DESC LIMIT 1)
 		UNION SELECT * FROM rucno
 		UNION `+vodostaji+`source = ? AND measured_at < ? AND measured_at >= COALESCE((SELECT MAX(measured_at) FROM readings
 			WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at <= (SELECT measured_at FROM rucno)),
@@ -131,7 +133,7 @@ func (s *JavniSpremiste) Vodostaji(ctx context.Context, stationID string, od, do
 		var u models.UpisanoOcitanje
 		var id, izvor string
 		var sirovo sql.NullInt64
-		if err := rows.Scan(&id, &u.Kad, &u.Cm, &sirovo, &izvor, &u.Podrijetlo); err != nil {
+		if err := rows.Scan(&id, &u.Kad, &u.Cm, &sirovo, &izvor, &u.Podrijetlo, &u.Zamijenjeno); err != nil {
 			return nil, err
 		}
 		u.ID, _ = uuid.Parse(id) // oznaka koju je upisao program uvijek je valjana
@@ -204,14 +206,13 @@ func trenuci(ctx context.Context, db *sql.DB, upit string, args ...any) ([]time.
 
 // OdbaceniSati vraća trenutke (UTC, unix) u razdoblju za koje je letvi
 // odbačen vodostaj: izvan raspona, lažni skok, iznad gornje granice letve,
-// uklonjen kao kvar mjernog uređaja ili zamijenjen ispravnim.
+// uklonjen kao kvar mjernog uređaja ili zamijenjen ispravnim, a nije vraćen.
 // Odbačena temperatura, protok ili oborina ne broje se, jer vodostaj istog
 // očitanja tada vrijedi.
 func (s *JavniSpremiste) OdbaceniSati(ctx context.Context, stationID string, od, do time.Time) (map[int64]bool, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT kad FROM odbacena_ocitanja
-		WHERE letva = ? AND kad BETWEEN ? AND ? AND polje IN (?, ?, ?, ?, ?, ?)`,
-		models.Reading{StationID: stationID}.GaugeKey(), od.UTC(), do.UTC(),
-		models.PoljeVodostaj, models.PoljeKota, models.PoljeSkok, models.PoljeIznadNajviseg, models.PoljeKvar, models.PoljeIspravakVodostaja)
+		WHERE letva = ? AND kad BETWEEN ? AND ? AND vraceno = 0 AND polje IN ('`+strings.Join(models.PoljaOdbacenogVodostaja, "', '")+`')`,
+		models.Reading{StationID: stationID}.GaugeKey(), od.UTC(), do.UTC())
 	if err != nil {
 		return nil, err
 	}

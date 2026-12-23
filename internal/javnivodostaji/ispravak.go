@@ -134,7 +134,7 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 	if !istaRucna(upisana, izvanKvara(z.oznaceni, sva, valjani, podrijetlo, st.Umjeri)) {
 		return nil
 	}
-	promjene := plan.zaUpisana(bezRucnoIspravljenih(upisana, z.odbaceni), podrijetlo, st.Umjeri)
+	promjene := plan.zaUpisana(upisana, podrijetlo, st.Umjeri)
 	if len(promjene) == 0 {
 		return nil
 	}
@@ -230,7 +230,7 @@ func sloziPlanIspravka(upisana []models.UpisanoOcitanje, redci []Redak, podrijet
 	plan := planIspravka{{pomak: pocetniIspravak(od, prijeKvara(preuzeta, rucna[:prvo]), umjeri), prvoRucno: od}}
 	var prethodna *int
 	var prethodnaKad time.Time
-	uredjaj := vremenaUredjaja(redci, preuzeta)
+	uredjaj := vremenaUredjaja(redci, upisana, podrijetlo)
 	for i, r := range rucna {
 		sirovo, uredjajKad, ima := sirovoUKad(r.Kad, redci, preuzeta, umjeri)
 		if !ima {
@@ -317,18 +317,21 @@ func poIspadu(razlika, novi int) int {
 }
 
 // vremenaUredjaja su trenuci u kojima je mjerni uređaj javio vodostaj, redom
-// vremena: retci izvora i već upisana preuzeta očitanja. Spremište daje sva
-// preuzeta od zadnjeg ručnog prije početka raspona (Spremiste.Vodostaji),
-// pa se vidi i ispad koji je završio prije početka raspona.
-func vremenaUredjaja(redci []Redak, preuzeta []models.UpisanoOcitanje) []time.Time {
-	out := make([]time.Time, 0, len(redci)+len(preuzeta))
+// vremena: retci izvora i već upisana preuzeta očitanja, i ona kojima je
+// vodostaj poslije promijenio čovjek. Spremište daje sva preuzeta od zadnjeg
+// ručnog prije početka raspona (Spremiste.Vodostaji), pa se vidi i ispad koji
+// je završio prije početka raspona.
+func vremenaUredjaja(redci []Redak, upisana []models.UpisanoOcitanje, podrijetlo string) []time.Time {
+	out := make([]time.Time, 0, len(redci)+len(upisana))
 	for _, r := range redci {
 		if r.LevelCm != nil {
 			out = append(out, r.Kad)
 		}
 	}
-	for _, o := range preuzeta {
-		out = append(out, o.Kad)
+	for _, o := range upisana {
+		if !o.Rucno && o.Podrijetlo == podrijetlo {
+			out = append(out, o.Kad)
+		}
 	}
 	slices.SortFunc(out, time.Time.Compare)
 	return slices.CompactFunc(out, time.Time.Equal)
@@ -431,13 +434,15 @@ func prvoRucno(upisana, ranija []models.UpisanoOcitanje) time.Time {
 }
 
 // razvrstajUpisana dijeli upisana očitanja na ručna koja vrijede i na
-// preuzeta s ovog izvora, oboje redom vremena.
+// preuzeta s ovog izvora, oboje redom vremena. Preuzeto kojem je vodostaj
+// upisao čovjek (UpisanoOcitanje.Zamijenjeno) nije ni jedno ni drugo: ne nosi
+// ispravak, nije vrijednost uređaja i ne usklađuje se s planom.
 func razvrstajUpisana(upisana []models.UpisanoOcitanje, podrijetlo string) (rucna, preuzeta []models.UpisanoOcitanje) {
 	for _, o := range upisana {
 		switch {
 		case vrijediRucno(o):
 			rucna = append(rucna, o)
-		case o.Podrijetlo == podrijetlo:
+		case o.Podrijetlo == podrijetlo && !o.Zamijenjeno:
 			preuzeta = append(preuzeta, o)
 		}
 	}
@@ -550,13 +555,4 @@ func uskladjeno(o models.UpisanoOcitanje, pomak int, umjeri func(int) int) (mode
 		i.SirovoCm = &sirovo
 	}
 	return i, true
-}
-
-// bezRucnoIspravljenih izostavlja preuzeta očitanja kojima je vodostaj
-// upisao čovjek umjesto krivog s izvora: uz njih je zabilježena odbačena
-// vrijednost (odbaceni), a vrijednosti uređaja nemaju.
-func bezRucnoIspravljenih(upisana []models.UpisanoOcitanje, odbaceni map[int64]bool) []models.UpisanoOcitanje {
-	return slices.DeleteFunc(slices.Clone(upisana), func(o models.UpisanoOcitanje) bool {
-		return !o.Rucno && o.SirovoCm == nil && odbaceni[o.Kad.Unix()]
-	})
 }

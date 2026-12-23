@@ -2206,6 +2206,10 @@ func migrateSchema(database *sql.DB) error {
 		{"odbacena_ocitanja", "vrijednost", "REAL"},
 		{"odbacena_ocitanja", "ispravak", "TEXT NOT NULL DEFAULT ''"},
 		{"odbacena_ocitanja", "ocitanje", "TEXT NOT NULL DEFAULT ''"},
+		// vrijednost mjernog uređaja prije ispravka vodostaja i je li
+		// vodostaj vraćen: dok nije, očitanje je čovjekovo
+		{"odbacena_ocitanja", "sirovo_cm", "INTEGER"},
+		{"odbacena_ocitanja", "vraceno", "INTEGER NOT NULL DEFAULT 0"},
 	}
 
 	// Vrijednosti koje su promijenile ime nakon što su upisane
@@ -2314,6 +2318,9 @@ func migrateSchema(database *sql.DB) error {
 		// samo vrh i staje kad ima dovoljno
 		`CREATE INDEX IF NOT EXISTS idx_versions_entitet_verzija ON record_versions(entity, version_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_readings_channel ON readings(channel)`,
+		// je li vodostaj preuzetog očitanja promijenio čovjek (trag ispravka
+		// po očitanju), pita se za svako očitanje koje ulazi u račun ispravka
+		`CREATE INDEX IF NOT EXISTS idx_odbacena_ocitanje ON odbacena_ocitanja(ocitanje)`,
 		// roba na putu: slanja koja čekaju zaprimanje (Odluke 16. 11. 2026., Na putu)
 		`CREATE INDEX IF NOT EXISTS idx_mts_promet_prema ON mts_promet(prema_skladiste_id, prema_area_id) WHERE kolicina < 0`,
 	} {

@@ -28,8 +28,13 @@ func TestOdbaceniSatiLetve(t *testing.T) {
 		{Letva: letva, Kad: sat(3), Polje: models.PoljeTemperatura, Opis: "90 °C", Izvor: "hdv.voda.hr"},
 		models.OdbacenoIznadGranice(uvezeno(jezero, sat(40), 1340), models.GranicaLetve{Cm: 800}),
 		models.OdbacenoIznadGranice(uvezeno(druga, sat(4), 1340), models.GranicaLetve{Cm: 800}),
+		models.TragIzmjene(uvezeno(jezero, sat(5), 520)),
 	}
 	if err := repo.ZabiljeziOdbacene(ctx, odb); err != nil {
+		t.Fatal(err)
+	}
+	// ispravak iz petog sata je vraćen, pa vodostaj više nije odbačen
+	if _, err := c.db.Exec(`UPDATE odbacena_ocitanja SET vraceno = 1 WHERE polje = ?`, models.PoljeIspravakVodostaja); err != nil {
 		t.Fatal(err)
 	}
 	sp := NewJavniSpremiste(c.db, repo)

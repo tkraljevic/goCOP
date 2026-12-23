@@ -255,10 +255,7 @@ func (isp IspravakOcitanja) promijenjeno(rd models.Reading, nova *float64) model
 		v := int(math.Round(*nova))
 		rd.LevelCm = &v
 	}
-	if rd.FlowMethod == models.FlowMethodKrivulja {
-		rd.FlowM3s, rd.FlowMethod, rd.FlowNote = nil, "", ""
-	}
-	return rd
+	return rd.BezRacunatogProtoka()
 }
 
 // ostajeNesto: očitanje i bez uklonjene vrijednosti nosi vodostaj ili neko
