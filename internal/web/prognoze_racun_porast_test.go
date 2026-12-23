@@ -42,7 +42,7 @@ func TestProbaNaValovimaNaStranici(t *testing.T) {
 	h.citac = func() *CitacPrognoza { return c }
 	html := stranicaRacuna(t, h, "?sektor=B&vodotok="+oznakaImena("Brodska rijeka")+"&letva=donji-miholjac", &models.UserPermissions{IsGlobalAdmin: true})
 	redom(t, html, `name="d_porast_ulaza" value="1" checked> Uči i iz duljeg porasta uzvodnih letvi`,
-		"Proba dnevnog modela", "Veliki valovi od 15.12.2011.",
+		"Proba dnevnog modela", "Veliki valovi od 15. 12. 2011.",
 		"Greška vrha vala (cm)", `data-naslov="S izmjenom">17,3<`, `data-naslov="Sada">31,5<`,
 		"Greška svih dana (cm)", `data-naslov="S izmjenom">13,8<`, `data-naslov="Sada">14,5<`,
 		"Lažni porasti", `data-naslov="S izmjenom">71<`, `data-naslov="Sada">90<`,

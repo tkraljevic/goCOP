@@ -374,7 +374,7 @@ func TestNacrtDnevnogBlokaNaStranici(t *testing.T) {
 	redom(t, html, "Dnevni model (dani do šestog)", "Sada se uči iz zapisa u modelu", "Nacrt je spremljen 22. 11. 2026. 18:00, Iva Proba",
 		`name="d_ulaz" value="botovo" checked`, `name="d_ulaz" value="barcs" checked`, "Proba dnevnog modela", "1. dan", "4,2", "4,9", "6,0",
 		"Pouzdanije od zadnjeg mjerenja", "2. dan", "9,0", `data-naslov="Sada (cm)">—</span>`, "Zadnje mjerenje je pouzdanije", "3. dan", "Nije provjereno",
-		"1.11.2024. – 31.10.2026.", "Mjeren je sam dnevni model.", `value="dnevni-probaj" class="btn btn-primary">Probaj ponovno`, `value="dnevni-odbaci"`,
+		"1. 11. 2024. – 31. 10. 2026.", "Mjeren je sam dnevni model.", `value="dnevni-probaj" class="btn btn-primary">Probaj ponovno`, `value="dnevni-odbaci"`,
 		"Na 1 danu zadnje mjerenje je pouzdanije od ovog modela", `value="dnevni-primijeni"`, `value="dnevni-ukloni"`)
 	// tablica nacrta koja se ne da pročitati ne ruši stranicu
 	kriva := filepath.Join(t.TempDir(), "kriva.db")

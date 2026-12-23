@@ -142,7 +142,7 @@ func TestIzvjesceHistorijataPreslikavaHistorijat(t *testing.T) {
 	for _, want := range []string{
 		"Letva X-letva", "historijat",
 		"Povratni vodostaji", "+730 cm", "+765 cm", "25 godina", "100 godina",
-		"1 % svake godine", "POT, generalizirana Pareto",
+		"1 % svake godine", "POT, generalizirana Pareto", "8. 9. 2026.",
 		"Valovi obrane u nizu", "Zbroj za cijeli niz", "Redovna obrana",
 		"O ovom izvješću",
 	} {

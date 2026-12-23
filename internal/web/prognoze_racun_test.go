@@ -569,7 +569,7 @@ func TestProbaNaStraniciRacuna(t *testing.T) {
 			{Doseg: 24, Promasaj: 5.2, BezModela: 6.44, Slucaja: 1914, Stanje: prognoza.MjeraBolje},
 			{Doseg: 48, Promasaj: 9, BezModela: 7, Slucaja: 1910, Stanje: prognoza.MjeraLosije},
 			{Doseg: 72, Slucaja: 40, Stanje: prognoza.MjeraNijeProvjereno}}}, "protok")
-	if p.Razdoblje != "31.5.2023. – 31.5.2026." || p.Jedinica != "m³/s" || len(p.Dosezi) != 4 {
+	if p.Razdoblje != "31. 5. 2023. – 31. 5. 2026." || p.Jedinica != "m³/s" || len(p.Dosezi) != 4 {
 		t.Fatalf("proba %+v", p)
 	}
 	for i, zelim := range []DosegProbe{
@@ -598,7 +598,7 @@ func TestProbaNaStraniciRacuna(t *testing.T) {
 	}
 	redom(t, w.Body.String(), `id="rac-proba-naslov">Proba</h3>`, "Račun (m³/s)", "Zadnje mjerenje (m³/s)", "+6 h", "3,0", "1.916",
 		`<span class="rac-cip">Kao zadnje mjerenje</span>`, "+24 h", `<span class="rac-cip dobro">Pouzdanije od zadnjeg mjerenja</span>`,
-		`<span class="rac-cip pozor">Zadnje mjerenje je pouzdanije</span>`, "Nije provjereno", "31.5.2023. – 31.5.2026.",
+		`<span class="rac-cip pozor">Zadnje mjerenje je pouzdanije</span>`, "Nije provjereno", "31. 5. 2023. – 31. 5. 2026.",
 		"Probano 22. 11. 2026. 09:00.", "Premalo slučajeva za najvišu vodu.", `value="probaj" class="btn prog-obrub rac-samo-satni">Probaj ponovno`)
 }
 
@@ -817,7 +817,7 @@ func TestStranicaDnevnogModela(t *testing.T) {
 		`<option value="Z" selected>Z · Potok Lug do ušća</option>`, `<optgroup label="Kiša jednog kišomjera">`,
 		`<option value="kisomjer:km-lug" selected>Lug · sliv Z</option>`, `role="columnheader">Dan</span>`, "1. dan", "2,9", "4,7",
 		"Pouzdanije od zadnjeg mjerenja", "3. dan", "Zadnje mjerenje je pouzdanije", "4. dan", "Nije provjereno",
-		"Model je naučen na arhivi prije razdoblja probe", "1.6.2024. – 31.5.2026.", "Mjereno uz kišu koja je stvarno pala",
+		"Model je naučen na arhivi prije razdoblja probe", "1. 6. 2024. – 31. 5. 2026.", "Mjereno uz kišu koja je stvarno pala",
 		`value="probaj" class="btn prog-obrub rac-samo-dnevni">Probaj ponovno`, "Na 1 dosegu zadnje mjerenje je pouzdanije od računa.")
 }
 

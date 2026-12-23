@@ -99,7 +99,7 @@ func TestObjeOgradeStojeUzIstiNiz(t *testing.T) {
 	iz.Station.OgradeNiza = st.OgradeNiza
 	iz.Nizovi = []models.HidroNiz{niz}
 	xml := dokumentXML(t, iz)
-	for _, want := range []string{"mjerač zaleđen", "radar OTT RLS", "1.12.2016. – 15.2.2017."} {
+	for _, want := range []string{"mjerač zaleđen", "radar OTT RLS", "1. 12. 2016. – 15. 2. 2017."} {
 		if !strings.Contains(xml, want) {
 			t.Errorf("izvješće nema %q", want)
 		}

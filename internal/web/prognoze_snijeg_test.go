@@ -140,7 +140,7 @@ func TestKarticaSnijegaSProbom(t *testing.T) {
 	admin := &models.UserPermissions{IsGlobalAdmin: true}
 	html := stranicaPostavki(t, h, admin)
 	redom(t, html, `id="snijeg"`, `name="topljenje" value="4.5"`, `name="prag" value="-0.5"`, "Nacrt je spremio Iva Proba 25. 11. 2026. 09:55.",
-		`id="snijeg-proba"`, "Rezultat probe · Model snijega", ">Nacrt</span>", "od 1.11.2024. do 31.10.2026., samo snježne zime",
+		`id="snijeg-proba"`, "Rezultat probe · Model snijega", ">Nacrt</span>", "od 1. 11. 2024. do 31. 10. 2026., samo snježne zime",
 		"botovo", "8,0 → 7,0", "48,0 → 42,0", "Bolje nego sada", "komarom", "Lošije nego sada", "mursko-sredisce", "Nije izmjereno: letva nema dnevni niz",
 		prognoza.NatpisSnjezneZime, "Snijeg prema SNOWGRID-u, po visinskom pojasu", "Gorje", ">3<", "41,3 → 22,5", "0,81 → 0,90",
 		"1,60 → 0,95", "&#43;12 → −3", "Probano 25. 11. 2026. 10:00.", "Na 1 letvi nacrt je lošiji nego sada", `name="razlog"`,
