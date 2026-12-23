@@ -129,7 +129,7 @@ func TestNaredbaPonistiLozinkuPotpisuje(t *testing.T) {
 	if kod := ponistiLozinkuSKonzole(bez, "cvor", "gocop", "glavniadmin", false, &izlaz); kod != 0 {
 		t.Fatalf("bez ključa: izlazni kod %d, dnevnik: %s", kod, dnevnik)
 	}
-	if !strings.Contains(izlaz.String(), "uz bazu nema datoteke "+peers.KeyFileName) {
+	if !strings.Contains(izlaz.String(), filepath.Join(filepath.Dir(bez), peers.KeyFileName)+"\n") || !strings.Contains(izlaz.String(), "postavi svoju lozinku") {
 		t.Errorf("konzola ne kaže da nema ključa računala: %s", izlaz.String())
 	}
 	if v := zadnjaVerzijaRacuna(t, bez); v.Potpis != "" || v.KljucAutora != "" {
@@ -138,8 +138,8 @@ func TestNaredbaPonistiLozinkuPotpisuje(t *testing.T) {
 	if !bezVremenaPrimanja(t, bez) {
 		t.Error("verzija upisana bez ključa ima vrijeme primanja")
 	}
-	if !strings.Contains(dnevnik.String(), "bez potpisa") {
-		t.Errorf("dnevnik ne kaže da verzija ide bez potpisa: %s", dnevnik)
+	if !strings.Contains(dnevnik.String(), "promjena nije potpisana") {
+		t.Errorf("dnevnik ne kaže da promjena nije potpisana: %s", dnevnik)
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(bez), peers.KeyFileName)); !os.IsNotExist(err) {
 		t.Errorf("naredba je stvorila ključ čvora: %v", err)

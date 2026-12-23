@@ -6,6 +6,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"path/filepath"
 
 	"gocop/internal/db"
 	"gocop/internal/peers"
@@ -42,13 +43,13 @@ func ponistiLozinkuSKonzole(dbPath, cvor, protokol, ime string, aktiviraj bool, 
 		return 1
 	}
 	if potpis == nil {
-		log.Printf("Oporavak lozinke: uz bazu nema ključa čvora, pa verzija u knjizi ide bez potpisa")
+		log.Printf("Oporavak lozinke: nema ključa ovog računala (%s), pa promjena nije potpisana", stazaKljuca(dbPath))
 	}
 	ishod, err := service.PonistiLozinkuNaCvoru(database, cvor, potpis, ime, aktiviraj)
 	if ishod != nil {
 		ispisiPonistenje(izlaz, ishod, cvor)
 		if potpis == nil {
-			ispisiBezKljuca(izlaz)
+			ispisiBezKljuca(izlaz, stazaKljuca(dbPath))
 		}
 	}
 	if err != nil {
@@ -59,11 +60,25 @@ func ponistiLozinkuSKonzole(dbPath, cvor, protokol, ime string, aktiviraj bool, 
 }
 
 // ispisiBezKljuca upozori na konzoli da je lozinka poništena bez ključa
-// računala, pa je druga računala možda ne prime
-func ispisiBezKljuca(w io.Writer) {
-	_, _ = fmt.Fprintf(w, "\nUPOZORENJE: uz bazu nema datoteke %s, ključa ovog računala. Nova lozinka\n", peers.KeyFileName) // ispis na konzolu; neuspio ispis ne mijenja poništenje
-	_, _ = fmt.Fprintln(w, "vrijedi ovdje, ali je druga računala možda neće primiti. Vrati tu datoteku uz")                  // ispis na konzolu; neuspio ispis ne mijenja poništenje
-	_, _ = fmt.Fprintln(w, "bazu i ponovno pokreni program.")                                                                // ispis na konzolu; neuspio ispis ne mijenja poništenje
+// računala, pa je druga računala možda ne prime, i kaže što napraviti;
+// kljuc je staza na kojoj datoteka ključa treba biti
+func ispisiBezKljuca(w io.Writer, kljuc string) {
+	_, _ = fmt.Fprintf(w, `
+UPOZORENJE: nema ključa ovog računala. Trebao bi biti u datoteci
+    %s
+Nova lozinka vrijedi na ovom računalu, a druga je računala možda neće primiti.
+Vrati tu datoteku iz sigurnosne kopije i ponovno pokreni program. Zatim se
+prijavi na ovom računalu i postavi svoju lozinku.
+`, kljuc) // ispis na konzolu; neuspio ispis ne mijenja poništenje
+}
+
+// stazaKljuca je puna staza datoteke ključa računala uz bazu
+func stazaKljuca(dbPath string) string {
+	staza := filepath.Join(filepath.Dir(dbPath), peers.KeyFileName)
+	if puna, err := filepath.Abs(staza); err == nil {
+		return puna
+	}
+	return staza
 }
 
 // ispisiPonistenje ispisuje privremenu lozinku s uputom i upozorenjima;
