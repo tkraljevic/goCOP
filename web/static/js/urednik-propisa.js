@@ -111,6 +111,14 @@
     }).filter(function (r) { return r !== ''; }).join('\n');
   }
 
+  // bezRazmaka: retci bez praznih i bez suvišnih razmaka, uz uvlaku na početku
+  function bezRazmaka(t) {
+    return t.replace(/\r\n?/g, '\n').split('\n').map(function (r) {
+      var uvlaka = r.length - r.replace(/^ +/, '').length;
+      return new Array(uvlaka + 1).join(' ') + r.replace(/\s+/g, ' ').trim();
+    }).filter(function (r) { return r.trim(); }).join('\n');
+  }
+
   function blokUzPokazivac() {
     var sel = window.getSelection();
     var n = sel && sel.anchorNode;
@@ -122,6 +130,11 @@
   tekst.value.split('\n').forEach(function (r) { if (r.trim()) polje.appendChild(blok(procitaj(r))); });
   if (!polje.children.length) polje.appendChild(blok({ vrsta: 'stavak' }));
   numeriraj();
+  // Uređivač sam broji točke i zna samo dvije razine. Kad tekst složen u
+  // njemu ne bi bio isti kao u polju (nabrajanje na više razina, brojevi
+  // koji ne idu redom), ne uključuje se: ostaje obično polje, koje tekst
+  // šalje kakav jest.
+  if (bezRazmaka(uRetke()) !== bezRazmaka(tekst.value)) { polje.textContent = ''; return; }
   try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch (e) { /* stariji preglednik */ }
   urednik.hidden = false;
   tekst.hidden = true;
