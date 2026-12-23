@@ -43,6 +43,17 @@ func kisomjerZahtjev(h http.HandlerFunc, put, code string) string {
 	return w.Body.String()
 }
 
+// Bez zadanog sata stranica gleda pravi: testovi stranice sat uvijek zadaju, pa
+// ovo provjerava da u radu ne stoji.
+func TestSatStraniceKisomjera(t *testing.T) {
+	h := &KisomjerStranicaHandler{}
+	prije := time.Now()
+	sad := h.sad()
+	if poslije := time.Now(); sad.Before(prije) || sad.After(poslije) {
+		t.Errorf("sat stranice %v, a mora biti između %v i %v", sad, prije, poslije)
+	}
+}
+
 // Stranica kišomjera: Orahovica javlja i sate i 12-satne termine, pa se isto
 // razdoblje ne smije zbrojiti dvaput; prognoza stvarnog kišomjera dolazi s
 // najbliže izvedene točke i to piše; historijat zbraja godine i mjesece.

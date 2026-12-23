@@ -158,10 +158,10 @@ func TestStranicaIzboraSektoraIVodotoka(t *testing.T) {
 	}
 }
 
-// trenutakIzvoza su mjesta koja ovise o satu izvoza, a ne o izdanju: minuta u
-// dnu lista, starost izdanja i datum iznad potpisa. Po njima se razlikuju i dva
-// jednaka izvoza kad između njih prođe puna minuta, puni sat ili ponoć.
-var trenutakIzvoza = regexp.MustCompile(`Izvezeno iz goCOP-a [0-9.]+ [0-9:]+|, prije [0-9]+ h|, [0-9.]{11}</t>`)
+// trenutakIzvoza su mjesta koja ovise o satu izvoza, a ne o izdanju: starost
+// izdanja i datum iznad potpisa. Po njima se razlikuju i dva jednaka izvoza
+// kad između njih prođe puni sat ili ponoć.
+var trenutakIzvoza = regexp.MustCompile(`, prije [0-9]+ h|, [0-9.]{11}</t>`)
 
 // xlsxTekst je XML izvoza bez trenutka izvoza, za traženje imena letvi i
 // usporedbu izvoza: uz naslov samo listovi koji ga nose, bez njega sve.
