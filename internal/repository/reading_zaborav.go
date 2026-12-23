@@ -160,16 +160,9 @@ func zaRedove(rows *sql.Rows, err error, redak func() error) error {
 // upiše razdoblja zaborava i obriše.
 func (r *ReadingRepository) zaboraviKljuc(ctx context.Context, arh *ArhivaRepository, k letvaZaborava,
 	granica time.Time, iz *IshodZaborava) error {
-	nepregledana, err := ledger.NepregledaniZapisi(ctx, r.db, EntityReadings)
-	if err != nil {
-		return err
-	}
 	kandidati, err := r.kandidatiZaborava(ctx, k, granica)
 	if err != nil || len(kandidati) == 0 {
 		return err
-	}
-	for i := range kandidati {
-		kandidati[i].ispravak = nepregledana[kandidati[i].id]
 	}
 	od := kandidati[0].kad.Truncate(time.Hour)
 	vrijednosti, errV := arh.JavneVrijednosti(ctx, k.letva, k.izvor, od, granica)
@@ -196,6 +189,10 @@ func (r *ReadingRepository) zaboraviKljuc(ctx context.Context, arh *ArhivaReposi
 // kandidatiZaborava su javna očitanja letve i podrijetla prije granice, po
 // vremenu.
 func (r *ReadingRepository) kandidatiZaborava(ctx context.Context, k letvaZaborava, granica time.Time) ([]kandidatZaborava, error) {
+	nepregledana, err := ledger.NepregledaniZapisi(ctx, r.db, EntityReadings)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := r.db.QueryContext(ctx, `SELECT id, measured_at, level_cm,
 			note <> '' OR vrsta_biljeske <> '' OR quality NOT IN ('', ?)
 		FROM readings WHERE station_id = ? AND source = ? AND origin = ? AND measured_at < ?
@@ -209,6 +206,7 @@ func (r *ReadingRepository) kandidatiZaborava(ctx context.Context, k letvaZabora
 			cm := int(razina.Int64)
 			c.razina = &cm
 		}
+		c.ispravak = nepregledana[c.id]
 		out = append(out, c)
 		return err
 	})

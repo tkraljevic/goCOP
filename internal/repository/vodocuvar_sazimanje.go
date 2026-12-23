@@ -52,11 +52,7 @@ func (r *VodocuvarRepository) UpisiSlozeneListove(ctx context.Context) (int, err
 
 // pripremiSazimanje je UpisiSlozeneListove koji vraća i oznake zapisa koji
 // moraju ostati cijeli, da ih sažimanje ne dira; uz zapis lista to je i zapis
-// njegovih izvornika, koji ima istu oznaku. Cijeli ostaje zapis s dva
-// potpisa i zapis koji se ne smije ili ne može upisati kakav vrijedi:
-// nova verzija bi ispravak koji nitko nije pregledao prikazala kao riješen
-// (nestaloSLista), a iza verzije iz dalekog vremena ne bi bila zadnja, pa bi
-// je svako sažimanje pisalo iznova (ledger.StaneIza).
+// njegovih izvornika, koji ima istu oznaku.
 func (r *VodocuvarRepository) pripremiSazimanje(ctx context.Context) (int, []string, error) {
 	nepregledani, err := nepregledaniListova(ctx, r.rec)
 	if err != nil {
@@ -75,27 +71,48 @@ func (r *VodocuvarRepository) pripremiSazimanje(ctx context.Context) (int, []str
 	n := 0
 	var cuvaj []string
 	for _, id := range ids {
-		s, upisati, err := slozeniZaSazimanje(ctx, tx, id)
+		upisan, cijeli, err := r.pripremiZapisLista(ctx, tx, id, nepregledani[id])
 		if err != nil {
 			return 0, nil, err
 		}
-		ceka, err := jeLiNestaloSLista(nepregledani[id], s.glavni)
-		if err != nil {
-			return 0, nil, err
-		}
-		ceka = ceka || upisati && !ledger.StaneIza(s.verzije[len(s.verzije)-1].verzija)
-		if ceka || len(s.dvojnici) > 0 {
+		if cijeli {
 			cuvaj = append(cuvaj, id)
 		}
-		if ceka || !upisati {
-			continue
+		if upisan {
+			n++
 		}
-		if err := r.upisiList(ctx, tx, s.glavni); err != nil {
-			return 0, nil, err
-		}
-		n++
 	}
 	return n, cuvaj, tx.Commit()
+}
+
+// pripremiZapisLista upiše zapis lista kakav vrijedi, kad zadnja verzija nije
+// takva, i javi je li ga upisao i mora li zapis ostati cijeli: takav je zapis
+// s dva potpisa i onaj koji se ne upisuje (ostajeKakavJest)
+func (r *VodocuvarRepository) pripremiZapisLista(ctx context.Context, tx *sql.Tx, id string, ispravci []ledger.Version) (upisan, cijeli bool, err error) {
+	s, upisati, err := slozeniZaSazimanje(ctx, tx, id)
+	if err != nil {
+		return false, false, err
+	}
+	ostaje, err := ostajeKakavJest(s, upisati, ispravci)
+	if err != nil {
+		return false, false, err
+	}
+	cijeli = ostaje || len(s.dvojnici) > 0
+	if ostaje || !upisati {
+		return false, cijeli, nil
+	}
+	return true, cijeli, r.upisiList(ctx, tx, s.glavni)
+}
+
+// ostajeKakavJest javlja da se zapis lista ne smije ili ne može upisati kao
+// nova verzija: ona bi ispravak koji nitko nije pregledao prikazala kao
+// riješen (nestaloSLista), a iza verzije iz dalekog vremena ne bi bila
+// zadnja, pa bi je svako sažimanje pisalo iznova
+func ostajeKakavJest(s slozeniListovi, upisati bool, ispravci []ledger.Version) (bool, error) {
+	if upisati && !ledger.StaneIza(s.verzije[len(s.verzije)-1].verzija) {
+		return true, nil
+	}
+	return jeLiNestaloSLista(ispravci, s.glavni)
 }
 
 // slozeniZaSazimanje slaže listove zapisa iz povijesti i javlja treba li

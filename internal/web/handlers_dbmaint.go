@@ -255,13 +255,7 @@ func (h *DBMaintHandler) ShowMaintenance(w http.ResponseWriter, r *http.Request)
 	data.Channels, _ = h.peers.Channels(ctx)
 	data.Compactable, _ = repository.ZaSazimanje(ctx, h.rec, time.Now().AddDate(0, 0, -data.KeepDays))
 	if db := h.db(); db != nil {
-		if data.Permissions != nil && data.Permissions.IsGlobalAdmin {
-			var err error
-			if data.Ispravci, err = slozeniPopis(ctx, db, h.rec, sada); err != nil {
-				log.Printf("Ispravci koji se ne vide: %v", zaZapisnik(err))
-				data.ErrorMessage = "Popis ispravaka koji se ne vide sada se ne može prikazati: " + popisSeNeCita
-			}
-		}
+		h.dodajIspravke(ctx, db, sada, &data)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readings`).Scan(&data.Readings)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM journals`).Scan(&data.Journals)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions`).Scan(&data.Sessions)
@@ -269,6 +263,19 @@ func (h *DBMaintHandler) ShowMaintenance(w http.ResponseWriter, r *http.Request)
 
 	if err := h.tmpl.ExecuteTemplate(w, "baza.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// dodajIspravke stavi na stranicu popis ispravaka koji se ne vide; vidi ga
+// samo globalni administrator
+func (h *DBMaintHandler) dodajIspravke(ctx context.Context, db *sql.DB, sada time.Time, data *DBMaintPageData) {
+	if data.Permissions == nil || !data.Permissions.IsGlobalAdmin {
+		return
+	}
+	var err error
+	if data.Ispravci, err = slozeniPopis(ctx, db, h.rec, sada); err != nil {
+		log.Printf("Ispravci koji se ne vide: %v", zaZapisnik(err))
+		data.ErrorMessage = "Popis ispravaka koji se ne vide sada se ne može prikazati: " + popisSeNeCita
 	}
 }
 
@@ -334,6 +341,9 @@ func (h *DBMaintHandler) HandleOcistiKnjigu(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	log.Printf("Knjiga verzija: %s je s adrese %s obrisao %d neispravnih verzija", opisOsobe(prijavljeni(r)), klijentIz(r), n)
+	if err := h.peers.PrebrojiNeispravne(r.Context()); err != nil {
+		log.Printf("Knjiga verzija: broj zapisa koji se ne šalju drugima nije osvježen: %v", err)
+	}
 	obrisano := fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "neispravna verzija", "neispravne verzije", "neispravnih verzija"))
 	vrsta, poruka := "success", "Iz knjige je obrisano "+obrisano+", a zapisi su obnovljeni iz knjige."
 	if _, err := repository.ReplaySurface(r.Context(), h.db(), h.rec); err != nil {

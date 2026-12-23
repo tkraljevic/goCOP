@@ -32,6 +32,9 @@ const (
 	VrstaDjelomicno = "djelomicno"
 	// VrstaVerzija: primljena verzija nije upisana u knjigu
 	VrstaVerzija = "verzija"
+	// VrstaUKnjizi: verzija je u knjizi, a ne šalje se drugima. Ne piše se u
+	// zapis: to je stanje knjige, pa u popisu uvijek nosi današnji dan
+	VrstaUKnjizi = "u-knjizi"
 )
 
 // Putovi vrata u zapisu
@@ -249,29 +252,13 @@ func (s *Service) Odbijeno(ctx context.Context, dana int) ([]ZapisOdbijenog, err
 		return nil, err
 	}
 	if n := int(s.necitljivih.Load()); n > 0 {
-		out = uzZapis(out, ZapisOdbijenog{sada.Format(time.DateOnly), VrstaVerzija, "", RazlogVrijemeIzvan, "", n, sada}, od)
+		out = append(out, ZapisOdbijenog{sada.Format(time.DateOnly), VrstaUKnjizi, "", RazlogVrijemeIzvan, "", n, sada})
 	}
 	slices.SortFunc(out, func(a, b ZapisOdbijenog) int {
 		return cmp.Or(cmp.Compare(b.Dan, a.Dan), cmp.Compare(b.Broj, a.Broj), cmp.Compare(a.Vrsta, b.Vrsta),
 			cmp.Compare(a.Razlog, b.Razlog), cmp.Compare(a.Racunalo, b.Racunalo))
 	})
 	return out, nil
-}
-
-// uzZapis zapisima iz baze doda z, koji nije u bazi, kad je od dana od dalje:
-// u redak istog dana, vrste, puta, razloga i računala, ili kao svoj redak
-func uzZapis(zapisi []ZapisOdbijenog, z ZapisOdbijenog, od string) []ZapisOdbijenog {
-	i := slices.IndexFunc(zapisi, func(x ZapisOdbijenog) bool {
-		return x.Dan == z.Dan && x.Vrsta == z.Vrsta && x.Put == z.Put && x.Razlog == z.Razlog && x.Racunalo == z.Racunalo
-	})
-	switch {
-	case i >= 0:
-		zapisi[i].Broj += z.Broj
-		zapisi[i].Zadnje = z.Zadnje
-	case z.Dan >= od:
-		zapisi = append(zapisi, z)
-	}
-	return zapisi
 }
 
 // KvaroviRazmjene su upozorenja za pločicu razmjene o kvarovima koji se

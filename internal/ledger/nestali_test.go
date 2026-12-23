@@ -199,3 +199,43 @@ func TestNestaliGreske(t *testing.T) {
 	}
 	greske("zatvorena baza")
 }
+
+// Kad se oznake pregledanih ne daju pročitati, ispravak se ne briše
+func TestBrisanjeUzNecitljiveOznakePregledanih(t *testing.T) {
+	ctx := context.Background()
+	r, _, ispravak, _ := nestaoSat(t)
+	if _, err := r.db.Exec(`CREATE TABLE pregledani_ispravci (x TEXT); INSERT INTO pregledani_ispravci (x) VALUES ('{'); ALTER TABLE pregledani_ispravci ADD COLUMN version_id TEXT AS (json(x))`); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.DeleteVersion(ctx, ispravak); err == nil || errors.Is(err, ErrNepregledanIspravak) {
+		t.Errorf("brisanje: %v", err)
+	}
+	if !imaVerziju(t, r, ispravak) {
+		t.Error("ispravak je obrisan")
+	}
+	if err := r.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := jeNepregledan(ctx, r.db, ispravak); err == nil {
+		t.Error("zatvorena baza ne javlja grešku")
+	}
+}
+
+// Nova verzija staje iza one do dana ispred sata, a iza dalje ne; oznaka
+// koja nije ispravna nema vrijeme
+func TestStaneIza(t *testing.T) {
+	sad := Sada()
+	for _, x := range []struct {
+		oznaka string
+		stane  bool
+	}{
+		{oznakaU(sad.Add(-time.Hour), "000000000001"), true},
+		{oznakaU(sad.Add(23*time.Hour), "000000000001"), true},
+		{oznakaU(sad.Add(25*time.Hour), "000000000001"), false},
+		{"~", false},
+	} {
+		if StaneIza(x.oznaka) != x.stane {
+			t.Errorf("%s: %v, očekivano %v", x.oznaka, !x.stane, x.stane)
+		}
+	}
+}

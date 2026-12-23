@@ -15,8 +15,8 @@ import (
 // očima, s ovog računala ili iz lokalne mreže (Odluke (30. 10. 2026.));
 // ostali dobivaju 403, a knjiga ostaje ista
 func TestCiscenjeKnjigeSamoNaRacunalu(t *testing.T) {
-	_, rec, baza := cvorZaUvoz(t, "cop-osijek")
-	h := &DBMaintHandler{db: func() *sql.DB { return baza }, rec: rec}
+	p, rec, baza := cvorZaUvoz(t, "cop-osijek")
+	h := &DBMaintHandler{db: func() *sql.DB { return baza }, rec: rec, peers: p}
 	ruta := samoNaCvoru(zaKnjigu, http.HandlerFunc(h.HandleOcistiKnjigu))
 	ubaciNeispravnu := func() {
 		t.Helper()
@@ -61,6 +61,37 @@ func TestCiscenjeKnjigeSamoNaRacunalu(t *testing.T) {
 	ruta.ServeHTTP(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/ocisti-knjigu", nil, kaoAdmin))
 	if _, upit := preusmjerenje(t, w); !strings.HasPrefix(upit.Get("error"), "Knjiga nije očišćena") {
 		t.Errorf("zatvorena baza: %v", upit)
+	}
+}
+
+// Zapis s nemogućim datumom koji je u bazi stoji na popisu odbijenog svojim
+// opisom, a nakon čišćenja ga odmah nema
+func TestCiscenjeKnjigeOsvjeziPopisOdbijenog(t *testing.T) {
+	p, rec, baza := cvorZaUvoz(t, "cop-primjer")
+	h := &DBMaintHandler{db: func() *sql.DB { return baza }, rec: rec, peers: p}
+	if _, err := baza.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel)
+		VALUES ('0190a000-0000-7000-8000-000000000151', 'stations', 's1', 'laptop-a', '', 0, '{}', '10000-01-01T04:30:00Z', 1, '')`); err != nil {
+		t.Fatal(err)
+	}
+	p.PripremiRupe(t.Context())
+	popis := func() []RedakOdbijenog {
+		t.Helper()
+		redovi, err := NewSyncHandler(p, nil).odbijenoZaStranicu(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return redovi
+	}
+	if r := popis(); len(r) != 1 || r[0].Sto != "zapis u bazi ne šalje se drugima" || r[0].Razlog != "zapis ima nemoguć datum nastanka" || r[0].Broj != 1 {
+		t.Errorf("prije čišćenja: %+v", r)
+	}
+	w := httptest.NewRecorder()
+	h.HandleOcistiKnjigu(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/ocisti-knjigu", nil, kaoAdmin))
+	if _, upit := preusmjerenje(t, w); !strings.HasPrefix(upit.Get("success"), "Iz knjige je obrisano 1 neispravna verzija") {
+		t.Errorf("čišćenje: %v", upit)
+	}
+	if r := popis(); len(r) != 0 {
+		t.Errorf("poslije čišćenja: %+v", r)
 	}
 }
 

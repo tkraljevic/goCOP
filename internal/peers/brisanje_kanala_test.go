@@ -230,6 +230,16 @@ func TestBrisanjeKanalaBrojiNepregledane(t *testing.T) {
 		WHERE channel = ?1 AND version_id = (SELECT MIN(version_id) FROM record_versions WHERE channel = ?1)`, kanal); err != nil {
 		t.Fatal(err)
 	}
+	// kad se oznake pregledanih ne daju pročitati, ne briše se ništa
+	if _, err := s.db.Exec(`CREATE TABLE pregledani_ispravci (x TEXT); INSERT INTO pregledani_ispravci (x) VALUES ('{'); ALTER TABLE pregledani_ispravci ADD COLUMN version_id TEXT AS (json(x))`); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := s.PregledBrisanja(ctxRub, kanal); err == nil {
+		t.Errorf("nečitljive oznake pregledanih: %+v", b)
+	}
+	if _, err := s.db.Exec(`DROP TABLE pregledani_ispravci`); err != nil {
+		t.Fatal(err)
+	}
 	if b := obrisiKanal(t, s, kanal); b.Nepregledanih != 1 || b.Verzija != 2 {
 		t.Errorf("brisanje: %+v, očekivano 2 verzije i 1 nepregledana", b)
 	}
