@@ -252,6 +252,9 @@ func TestMtsKoraciPorukeVodeDoIskljucivanja(t *testing.T) {
 				napunjeno.Oblik, napunjeno.Kolicina = models.OblikPunjeno, 20
 				moraProci(t, r.s.repo.SavePromet(r.ctx, []models.Promet{prazno, napunjeno}))
 			}
+			// druga vrsta na putu prema terenu ne mijenja poruku
+			r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: "lopata", Kolicina: 3})
+			r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometIzdano, VrstaID: "lopata", Kolicina: 3, AreaID: 34, SectionCode: "B.34.1"})
 			ocekivano := "Izmjena nije spremljena. Vrsta „Probne vreće” mora se i dalje voditi prazno i napunjeno jer je još ima: " + sl.gdje + ". " + sl.koraci + krajPoruke
 			if err := r.podjela(t, id, false); err == nil || err.Error() != ocekivano {
 				t.Fatalf("poruka:\n%v\nočekivano:\n%s", err, ocekivano)
@@ -674,6 +677,31 @@ func TestDodajNeispravno(t *testing.T) {
 	ocekivano := []models.PopisnaStavka{s("a", prazno, 1), s("a", napunjeno, 2), s("a", neispravno, 7), s("b", prazno, 3), s("c", prazno, 4), s("c", neispravno, 0), s("d", "", 5)}
 	if !reflect.DeepEqual(ima, ocekivano) {
 		t.Errorf("%+v, očekivano %+v", ima, ocekivano)
+	}
+}
+
+// Kad se katalog ili promet ne daju pročitati, knjiga prometa i inventura
+// javljaju grešku, a ne prikazuju krivi oblik ili prazno stanje
+func TestMtsPrikazBezKatalogaIliStanja(t *testing.T) {
+	for _, sl := range []struct {
+		ime, kvar string
+	}{{"katalog", `ALTER TABLE mts_vrste RENAME COLUMN napomena TO drugo`}, {"promet", `ALTER TABLE mts_promet RENAME TO drugo`}} {
+		t.Run(sl.ime, func(t *testing.T) {
+			r := novoRacunalo(t, "ured")
+			id := neispravnoUSkladistu(t, r, pocetakDana(time.Now().In(models.Zagreb)))
+			p := r.inventura(t, r.sk, id, pocetakDana(time.Now().In(models.Zagreb)), nil)
+			_, err := r.baza.Exec(sl.kvar)
+			moraProci(t, err)
+			if promet, err := r.s.Promet(r.ctx, repository.FiltarPrometa{VrstaID: id}); err == nil {
+				t.Errorf("knjiga prometa bez greške, redaka %d", len(promet))
+			}
+			if _, err := r.s.Popis(r.ctx, p.ID); err == nil {
+				t.Error("nacrt inventure bez greške")
+			}
+			if err := r.s.ZakljuciPopis(r.ctx, r.u, r.prava, p.ID); err == nil {
+				t.Error("inventura je zaključena bez knjižnog stanja")
+			}
+		})
 	}
 }
 

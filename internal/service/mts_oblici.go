@@ -85,13 +85,10 @@ func (z *zalihaVrste) manjeOdNule() []string {
 }
 
 // UpozorenjeManjeOdNule kaže u kojim skladištima vrste koja se vodi prazno i
-// napunjeno po knjizi ima manje od nule; prazno kad je sve u redu. Dok se
-// vrsta vodila zajedno moglo se otpisati više praznih nego što ih je bilo,
-// pa se minus vidi tek kad se podjela uključi.
+// napunjeno po knjizi nekog oblika ima manje od nule. Prazno je kad je sve u
+// redu, i kad se vrsta vodi zajedno. Dok se vodila zajedno moglo se otpisati
+// više praznih nego što ih je bilo, pa se minus vidi tek kad se podjela uključi.
 func (s *MtsService) UpozorenjeManjeOdNule(ctx context.Context, v *models.VrstaSredstva) (string, error) {
-	if !v.ImaOblike() {
-		return "", nil
-	}
 	zaliha, err := s.zalihaVrste(ctx, v)
 	if err != nil {
 		return "", err
