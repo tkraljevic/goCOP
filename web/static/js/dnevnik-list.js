@@ -2,8 +2,9 @@
 // samo svoja polja. Uvjeti i novi upis koji nisu spremljeni tako bi se tiho
 // izgubili kad se pritisne nešto drugo.
 //
-// - „Spremi uvjete” dok je započet novi upis šalje uvjete u pozadini:
-//   stranica se ne učitava ponovno, pa novi upis ostaje kakav jest.
+// - „Spremi uvjete” uvijek šalje uvjete u pozadini: stranica se ne učitava
+//   ponovno, pa novi upis ostaje kakav jest, a odbijeno spremanje ništa ne
+//   briše.
 // - „Upiši” dok uvjeti nisu spremljeni pita treba li ih spremiti zajedno s
 //   upisom; uvjeti se tada spreme u pozadini, a upis se šalje tek kad oni
 //   prođu.
@@ -23,9 +24,12 @@
   // ne gubi.
   var VODOSTAJI = "water_levels";
   var SPREMLJENO = "Uvjeti na listu su spremljeni.";
+  var NISU = "Uvjeti nisu spremljeni";
   var ISTEKLA = "Uvjeti nisu spremljeni: prijava je istekla. Prijavi se u drugoj kartici, pa ih spremi ponovno; upisano je ostalo na stranici.";
-  var PREKID = "Uvjeti nisu spremljeni: veza s poslužiteljem je prekinuta. Upisano je ostalo na stranici; pokušaj ponovno.";
+  var NE_ZNA_SE = "Ne zna se jesu li uvjeti spremljeni: veza je prekinuta. Upisano je ostalo na stranici; spremi ih ponovno.";
   var CUDNO = "Uvjeti nisu spremljeni: poslužitelj nije odgovorio kako treba. Upisano je ostalo na stranici; pokušaj ponovno.";
+  var ZABRANJENO = "Uvjeti nisu spremljeni: poslužitelj nije dopustio izmjenu lista. Upisano je ostalo na stranici.";
+  var BEZ_UPISA = "Upis nije poslan jer uvjeti nisu spremljeni.";
 
   var uvjeti = document.querySelector("form.lista-uvjeti");
   var upis = document.querySelector("form.lista-novi-upis");
@@ -82,62 +86,126 @@
     });
   }
 
-  function poruka(f, tekst, uspjeh) {
-    var stara = f.querySelector(".lista-poruka");
-    if (stara) stara.remove();
+  function makniPoruke() {
+    Array.prototype.forEach.call(document.querySelectorAll(".lista-poruka"), function (n) { n.remove(); });
+  }
+
+  // Poruka stoji odmah ispod reda s pritisnutim gumbom, da je korisnik vidi
+  // i na mobitelu, gdje je vrh obrasca daleko iznad.
+  function poruka(gumb, tekst, uspjeh) {
+    makniPoruke();
     var n = document.createElement("div");
     n.className = "alert " + (uspjeh ? "alert-success" : "alert-danger") + " lista-poruka";
     n.setAttribute("role", uspjeh ? "status" : "alert");
     n.textContent = tekst;
-    var naslov = f.querySelector("h2");
-    if (naslov) naslov.after(n); else f.prepend(n);
+    var red = (gumb.closest && gumb.closest(".lista-gumbi")) || gumb;
+    red.after(n);
+    if (n.scrollIntoView) n.scrollIntoView({ block: "nearest" });
   }
 
-  // Šalje uvjete u pozadini. Uspjeh je samo preusmjerenje natrag na list
-  // s porukom o uspjehu: tada obrazac uvjeta postane onaj iz odgovora (s
-  // pravim vodostaji_prije). Inače se pokaže poruka i ništa se ne mijenja.
-  // Vraća obećanje s true kad su uvjeti spremljeni.
-  function spremiUvjete() {
+  // Natpis „Spremam…” na pritisnutom gumbu (odziv.js); vraća gotovo().
+  function cekaj() {
+    return window.odziv && window.odziv.gumb ? window.odziv.gumb("Spremam…") : function () {};
+  }
+
+  // Razlog uz 403 poslužitelj šalje kao običan tekst (http.Error).
+  function razlogOdbijanja(odg) {
+    var vrsta = (odg.headers && odg.headers.get && odg.headers.get("Content-Type")) || "";
+    if (vrsta.indexOf("text/plain") !== 0) return Promise.resolve({ greska: ZABRANJENO });
+    return odg.text().then(function (t) {
+      t = String(t).trim();
+      return { greska: t && t.length <= 400 ? "Uvjeti nisu spremljeni: " + t : ZABRANJENO };
+    });
+  }
+
+  // Što je odgovor na spremanje uvjeta: { uspjeh, html } ili { greska }.
+  // Uspjeh je samo preusmjerenje natrag na list s porukom o uspjehu.
+  function procitaj(odg) {
+    var adresa = new URL(odg.url, location.href);
+    if (adresa.pathname === "/login") return { greska: ISTEKLA };
+    if (odg.status === 403) return razlogOdbijanja(odg);
+    if (!odg.ok || adresa.pathname !== location.pathname) return { greska: CUDNO };
+    // poruka poslužitelja ne kaže uvijek da ništa nije spremljeno
+    var greska = adresa.searchParams.get("error");
+    if (greska) return { greska: greska.indexOf(NISU) === 0 ? greska : NISU + ": " + greska };
+    if (!adresa.searchParams.get("success")) return { greska: CUDNO };
+    return odg.text().then(function (html) {
+      return { uspjeh: adresa.searchParams.get("success"), html: html };
+    });
+  }
+
+  // Naslov lista i ekipa za „Novi list” nose oznaku ekipe s uvjeta, pa ih
+  // se uzme iz odgovora.
+  function osvjeziOkolo(stranica) {
+    var naslov = stranica.querySelector("h1.page-title"), stari = document.querySelector("h1.page-title");
+    if (naslov && stari) stari.replaceWith(document.importNode(naslov, true));
+    var ekipa = stranica.querySelector("#novi-list-ekipa"), moja = document.querySelector("#novi-list-ekipa");
+    if (ekipa && moja) {
+      if (moja.value === moja.defaultValue) moja.value = ekipa.defaultValue;
+      moja.defaultValue = ekipa.defaultValue;
+    }
+  }
+
+  // Šalje uvjete u pozadini. Dok slanje traje, obrazac uvjeta je inert:
+  // što bi se tada upisalo, odgovor bi zamijenio. Nakon uspjeha obrazac
+  // uvjeta postane onaj iz odgovora (s pravim vodostaji_prije), a fokus
+  // ostane na istom gumbu. Inače se uz gumb pokaže poruka i ništa se ne
+  // mijenja. Vraća obećanje s true kad su uvjeti spremljeni.
+  function spremiUvjete(gumb, uzUpis) {
     var f = uvjeti;
-    zauzmi(true);
+    var dodatak = uzUpis ? " " + BEZ_UPISA : "";
+    makniPoruke();
+    if (!f.reportValidity()) {
+      if (uzUpis) poruka(gumb, "Uvjeti nisu spremljeni: jedno polje nije ispravno upisano." + dodatak, false);
+      return Promise.resolve(false);
+    }
     // Tijelo kao kod običnog slanja (application/x-www-form-urlencoded):
     // poslužitelj čita obrazac s ParseForm, koji multipart ne čita, pa bi
-    // FormData spremio prazne uvjete.
-    return fetch(f.action, { method: "POST", body: new URLSearchParams(new FormData(f)), credentials: "same-origin" })
-      .then(function (odg) {
-        var adresa = new URL(odg.url, location.href);
-        if (adresa.pathname === "/login") return { greska: ISTEKLA };
-        if (!odg.ok || adresa.pathname !== location.pathname) return { greska: CUDNO };
-        if (adresa.searchParams.get("error")) return { greska: adresa.searchParams.get("error") };
-        if (!adresa.searchParams.get("success")) return { greska: CUDNO };
-        return odg.text().then(function (html) {
-          return { uspjeh: adresa.searchParams.get("success"), html: html };
-        });
-      }, function () {
-        return { greska: PREKID };
-      })
+    // FormData spremio prazne uvjete. Polja se skupe prije inert.
+    var tijelo = new URLSearchParams(new FormData(f));
+    var redniGumb = Array.prototype.indexOf.call(f.querySelectorAll("button"), gumb);
+    var gotovo = cekaj();
+    zauzmi(true);
+    f.inert = true;
+    return fetch(f.action, { method: "POST", body: tijelo, credentials: "same-origin" })
+      .then(procitaj, function () { return { greska: NE_ZNA_SE }; })
+      .catch(function () { return { greska: NE_ZNA_SE }; })
       .then(function (ishod) {
+        f.inert = false;
         zauzmi(false);
+        gotovo();
         if (ishod.greska) {
-          poruka(f, ishod.greska, false);
+          poruka(gumb, ishod.greska + dodatak, false);
           return false;
         }
-        var novi = new DOMParser().parseFromString(ishod.html, "text/html").querySelector("form.lista-uvjeti");
+        var stranica = new DOMParser().parseFromString(ishod.html, "text/html");
+        var novi = stranica.querySelector("form.lista-uvjeti");
         if (novi) {
           novi = document.importNode(novi, true);
           f.replaceWith(novi);
           uvjeti = novi;
+          if (redniGumb >= 0) gumb = novi.querySelectorAll("button")[redniGumb] || gumb;
         }
-        poruka(uvjeti, ishod.uspjeh || SPREMLJENO, true);
+        osvjeziOkolo(stranica);
+        if (!uzUpis) {
+          poruka(gumb, ishod.uspjeh || SPREMLJENO, true);
+          if (gumb.focus) gumb.focus();
+        }
         return true;
       });
   }
 
-  // Šalje obrazac mimo provjere: provjera je već pitala.
+  // Šalje obrazac mimo provjere: provjera je već pitala. Preglednik
+  // requestSubmit odbije bez događaja (polje nije ispravno), pa se propusti
+  // poništi i tada.
   var propusti = null;
   function posalji(f, gumb) {
     propusti = f;
-    if (gumb && gumb.form === f) f.requestSubmit(gumb); else f.requestSubmit();
+    try {
+      if (gumb && gumb.form === f) f.requestSubmit(gumb); else f.requestSubmit();
+    } finally {
+      propusti = null;
+    }
   }
 
   function pitanje(f, uvjetiMijenjani, upisMijenjan) {
@@ -170,10 +238,7 @@
   document.addEventListener("submit", function (e) {
     var f = e.target;
     if (e.defaultPrevented || !obrazacLista(f)) return;
-    if (propusti === f) {
-      propusti = null;
-      return;
-    }
+    if (propusti === f) return;
     if (zauzeto) {
       zaustavi(e);
       return;
@@ -181,20 +246,18 @@
     var gumb = e.submitter;
     var povuci = f === uvjeti && gumb && gumb.hasAttribute("formaction");
     if (f === uvjeti && !povuci) {
-      if (mijenjan(upis)) {
-        zaustavi(e);
-        spremiUvjete();
-      }
+      zaustavi(e);
+      spremiUvjete(gumb || f.querySelector("button"), false);
       return;
     }
     if (f === upis && mijenjan(uvjeti)) {
-      zaustavi(e);
       if (window.confirm("Uvjeti na listu nisu spremljeni. Spremiti ih zajedno s upisom?")) {
-        spremiUvjete().then(function (spremljeno) {
+        zaustavi(e);
+        spremiUvjete(gumb || f.querySelector("button"), true).then(function (spremljeno) {
           if (spremljeno) posalji(upis, gumb);
         });
-      } else if (window.confirm(pitanje(f, true, false).replace("Nastaviti bez spremanja?", "Upisati bez njih?"))) {
-        posalji(upis, gumb);
+      } else if (!window.confirm(pitanje(f, true, false).replace("Nastaviti bez spremanja?", "Upisati bez njih?"))) {
+        zaustavi(e);
       }
       return;
     }
@@ -204,14 +267,32 @@
 
   // Obrazac koji odlazi zauzme gumbe tek nakon što su svi slušači rekli
   // svoje (prompt za razlog, pitanje), i tek iza ovog trenutka, da gumb
-  // koji je poslao obrazac još uđe u poslano.
+  // koji je poslao obrazac još uđe u poslano. Kad odgovor ne stigne,
+  // odziv.js nakon 45 s s obrasca makne data-odziv-salje i oslobodi svoje
+  // gumbe; tada se oslobode i ovi.
+  var cuvar = null;
+  function pustiCuvara() {
+    if (cuvar) cuvar.disconnect();
+    cuvar = null;
+  }
   document.addEventListener("submit", function (e) {
-    if (!e.defaultPrevented && (e.target === uvjeti || e.target === upis)) {
-      setTimeout(function () { zauzmi(true); }, 0);
-    }
+    var f = e.target;
+    if (e.defaultPrevented || (f !== uvjeti && f !== upis)) return;
+    setTimeout(function () {
+      zauzmi(true);
+      if (typeof MutationObserver !== "function" || !f.hasAttribute("data-odziv-salje")) return;
+      pustiCuvara();
+      cuvar = new MutationObserver(function () {
+        if (f.hasAttribute("data-odziv-salje")) return;
+        pustiCuvara();
+        if (zauzeto) zauzmi(false);
+      });
+      cuvar.observe(f, { attributes: true, attributeFilter: ["data-odziv-salje"] });
+    }, 0);
   });
   // Natrag u pregledniku vrati stranicu iz predmemorije sa zauzetim gumbima.
   window.addEventListener("pageshow", function () {
+    pustiCuvara();
     if (zauzeto) zauzmi(false);
   });
 })();

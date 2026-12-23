@@ -44,10 +44,14 @@ func TestListUcitavaSkriptuZaNespremljeno(t *testing.T) {
 // Ponašanje skripte lista u Nodeu, s najmanjim lažnim DOM-om
 // (testdata/dnevnik_list_proba.js): spremanje uvjeta u pozadini i njegovi
 // neuspjesi, „Upiši” uz nespremljene uvjete, pitanja ostalih gumba,
-// prijelom retka i zauzeti gumbi. Bez Nodea test se preskače.
+// prijelom retka i zauzeti gumbi. Bez Nodea test se lokalno preskače, a u
+// CI-u pada, kao trebaRscript.
 func TestSkriptaListaUNodeu(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
+		if os.Getenv("CI") == "true" {
+			t.Fatal("u CI-u nema Nodea, a proba skripte lista ga treba")
+		}
 		t.Skip("node nije dostupan; skripta lista se ne izvodi")
 	}
 	skripta, err := fs.ReadFile(webassets.Files, "static/js/dnevnik-list.js")
@@ -74,7 +78,7 @@ func TestSkriptaListaUNodeu(t *testing.T) {
 	if err := json.Unmarshal(izlaz, &ishod); err != nil {
 		t.Fatalf("izlaz probe: %v\n%s", err, izlaz)
 	}
-	if ishod.Slucajeva < 14 {
+	if ishod.Slucajeva < 24 {
 		t.Errorf("proba je prošla samo %d slučajeva", ishod.Slucajeva)
 	}
 	for _, g := range ishod.Greske {
