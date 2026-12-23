@@ -99,10 +99,15 @@
   <script>
   const ZERO_HISTORY = {{.ZeroDatumHistoryJSON}};
   function addZeroRow(c) {
+    // upisana oznaka ostaje i kad je nema na izborniku ili nije upisana; novi redak nudi Trst
+    let oznaka = c ? (c.system || '').trim() : 'TRST';
     c = c || {}; const row = document.getElementById('tpl-zero').content.firstElementChild.cloneNode(true);
     row.querySelector('[data-field=valid_from]').value = c.valid_from || '';
     row.querySelector('[data-field=datum]').value = c.datum != null ? String(c.datum).replace('.', ',') : '';
-    row.querySelector('[data-field=system]').value = c.system || 'TRST';
+    const sustav = row.querySelector('[data-field=system]');
+    if ([...sustav.options].some(o => o.value === oznaka.toUpperCase())) oznaka = oznaka.toUpperCase();
+    else sustav.add(new Option(oznaka || 'nije upisan', oznaka));
+    sustav.value = oznaka;
     row.querySelector('[data-field=note]').value = c.note || '';
     document.getElementById('zero-rows').appendChild(row);
   }
