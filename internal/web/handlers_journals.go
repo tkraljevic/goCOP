@@ -910,6 +910,8 @@ func porukaOsvjezenja(v service.Vodostaji) string {
 		p = "Vremenske prilike su osvježene. Vodostaji nisu mijenjani jer na naslovnici nema letve."
 	case service.VodostajiBezRegistra:
 		p = "Vremenske prilike su osvježene. Vodostaji nisu mijenjani."
+	case service.VodostajiRucni:
+		p = "Vremenske prilike su osvježene. Vodostaji su upisani rukom, pa nisu mijenjani. Za nova očitanja isprazni polje i osvježi ponovno."
 	default:
 		p = "Vremenske prilike su osvježene. Vodostaji nisu mijenjani jer za letve s naslovnice nema očitanja."
 	}

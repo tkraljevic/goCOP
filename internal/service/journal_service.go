@@ -511,6 +511,7 @@ func (s *JournalService) NewSheet(ctx context.Context, u *models.User, perms *mo
 		sh.Staff, sh.Machines = prev[0].Staff, prev[0].Machines
 	}
 	sh.WaterLevels = s.waterLevels(ctx, j, day)
+	sh.VodostajiPrograma = sh.WaterLevels
 	if j.Latitude != nil && j.Longitude != nil {
 		s.fillWeather(ctx, sh, *j.Latitude, *j.Longitude)
 	}
@@ -550,7 +551,8 @@ func (s *JournalService) fillWeather(ctx context.Context, sh *models.JournalShee
 // dok list nije potvrđen. Prilike i vodostaje najprije povuče, a onda ih
 // upiše na list kakav je tada u bazi (IzmijeniList), pa ne briše ništa što
 // je upisano dok je čekao Open-Meteo, ni potvrdu. Opis uvjeta upiše samo
-// kad je prazan, a vodostaje samo kad je našao barem jedno očitanje.
+// kad je prazan, a vodostaje samo kad je našao barem jedno očitanje i kad
+// ih nitko nije upisao rukom (models.JournalSheet.RucniVodostaji).
 // Vraća što je bilo s vodostajima.
 func (s *JournalService) RefreshWeather(ctx context.Context, perms *models.UserPermissions, o models.Opseg, j *models.Journal, sh *models.JournalSheet) (Vodostaji, error) {
 	if err := bezListova(j); err != nil {
@@ -575,11 +577,15 @@ func (s *JournalService) RefreshWeather(ctx context.Context, perms *models.UserP
 	if v.Stanje != VodostajiOsvjezeni {
 		razine = "" // nepotpune se ne upisuju, ostaju stare
 	}
-	novi, err := s.repo.IzmijeniList(ctx, sh.ID, upisiPovuceno(&povuceno, razine))
+	var rucni bool
+	novi, err := s.repo.IzmijeniList(ctx, sh.ID, upisiPovuceno(&povuceno, razine, &rucni))
 	if err != nil {
 		return Vodostaji{}, poNestalomListu(err)
 	}
 	*sh = *novi
+	if rucni {
+		v = Vodostaji{Stanje: VodostajiRucni}
+	}
 	return v, nil
 }
 
@@ -625,12 +631,17 @@ const (
 	VodostajiBezLetve
 	// VodostajiBezRegistra: nijedne letve s naslovnice nema u registru
 	VodostajiBezRegistra
+	// VodostajiRucni: vodostaje na listu netko je upisao rukom, pa ih
+	// program ne mijenja
+	VodostajiRucni
 )
 
 // upisiPovuceno je izmjena lista koja upiše povučene prilike i vodostaje
 // razine na list kakav je sad u bazi, dok nije potvrđen. Opis uvjeta upiše
-// samo kad je na listu prazan, a vodostaje samo kad ih je našao.
-func upisiPovuceno(povuceno *models.JournalSheet, razine string) func(*models.JournalSheet) error {
+// samo kad je na listu prazan, a vodostaje samo kad ih je našao i kad na
+// listu nisu ručni; tada javi rucni. Upisane vodostaje pamti kao tekst
+// programa.
+func upisiPovuceno(povuceno *models.JournalSheet, razine string, rucni *bool) func(*models.JournalSheet) error {
 	return func(l *models.JournalSheet) error {
 		if l.IsConfirmed() {
 			return errors.New(porukaPotvrdenList)
@@ -640,8 +651,10 @@ func upisiPovuceno(povuceno *models.JournalSheet, razine string) func(*models.Jo
 		if l.Conditions == "" {
 			l.Conditions = povuceno.Conditions
 		}
-		if razine != "" {
-			l.WaterLevels = razine
+		switch *rucni = l.RucniVodostaji(); {
+		case *rucni:
+		case razine != "":
+			l.WaterLevels, l.VodostajiPrograma = razine, razine
 		}
 		return nil
 	}

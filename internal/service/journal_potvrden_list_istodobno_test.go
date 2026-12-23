@@ -260,7 +260,7 @@ func TestVodostajiSamoIzOcitanja(t *testing.T) {
 	list, _ := p.nalog(t, j, p.oUB)
 	_, perms := sektorski("B")
 	upd := *p.list(t, list.ID)
-	upd.WaterLevels, upd.Conditions = "upisano rukom", "magla"
+	upd.Conditions = "magla"
 	if err := p.s.UpdateSheet(ctx, perms, p.oUB, j, &upd); err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +270,7 @@ func TestVodostajiSamoIzOcitanja(t *testing.T) {
 	if err != nil || vodostaji.Stanje != VodostajiBezOcitanja {
 		t.Fatalf("bez očitanja: vodostaji %v, %v", vodostaji, err)
 	}
-	if sh := p.list(t, list.ID); sh.WaterLevels != "upisano rukom" || sh.Conditions != "magla" {
+	if sh := p.list(t, list.ID); sh.WaterLevels != "" || sh.Conditions != "magla" {
 		t.Errorf("bez očitanja: vodostaji %q, uvjeti %q", sh.WaterLevels, sh.Conditions)
 	}
 
@@ -593,11 +593,6 @@ func TestVodostajiKadSeJednaLetvaNeCita(t *testing.T) {
 		t.Errorf("novi list: vodostaji %q", sh.WaterLevels)
 	}
 	_, perms := sektorski("B")
-	upd := *p.list(t, list.ID)
-	upd.WaterLevels = "Drugovo: 140 cm, Primjerovo: 300 cm"
-	if err := p.s.UpdateSheet(ctx, perms, p.oUB, j, &upd); err != nil {
-		t.Fatal(err)
-	}
 	kopija := models.JournalSheet{ID: list.ID}
 	var zapis bytes.Buffer
 	stari := log.Writer()
@@ -611,7 +606,7 @@ func TestVodostajiKadSeJednaLetvaNeCita(t *testing.T) {
 	if z := zapis.String(); !strings.Contains(z, "letve DRUGA se ne da pročitati") || strings.Contains(z, "PRIMJER") {
 		t.Errorf("zapis u dnevniku programa: %q; želim šifru letve koja se ne čita", z)
 	}
-	if sh := p.list(t, list.ID); sh.WaterLevels != upd.WaterLevels {
+	if sh := p.list(t, list.ID); sh.WaterLevels != "Primjerovo: 321 cm" {
 		t.Errorf("osvježavanje promijenilo vodostaje: %q", sh.WaterLevels)
 	}
 }
