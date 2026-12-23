@@ -233,7 +233,7 @@ bezPragova:
 	// Deset podjela umjesto pet: vodostaj time dobiva korak od 100 cm, koji se
 	// i inače čita, umjesto 200.
 	korak := niceStep(float64(c.Max-c.Min) / 10)
-	for v := math.Ceil(float64(c.Min)/korak) * korak; v <= float64(c.Max); v += korak {
+	for _, v := range podjeleOsi(float64(c.Min), float64(c.Max), korak) {
 		c.YTicks = append(c.YTicks, ChartTick{Pos: yOf(v), Label: brojHRf(v, decimalaOsi(korak))})
 	}
 	for _, p := range pragovi {
@@ -442,6 +442,17 @@ func decimalaVelicine(v string) int {
 		return 1
 	}
 	return 0
+}
+
+// podjeleOsi vraća višekratnike koraka od najmanje do najveće vrijednosti osi.
+// Broje se cijelim brojem: math.Ceil za broj između -1 i 0 daje negativnu
+// nulu, a zbrajanje koraka ostatak, pa bi na osi umjesto 0 pisalo „-0”.
+func podjeleOsi(od, do, korak float64) []float64 {
+	var podjele []float64
+	for n := int(math.Ceil(od / korak)); float64(n)*korak <= do; n++ {
+		podjele = append(podjele, float64(n)*korak)
+	}
+	return podjele
 }
 
 // decimalaOsi bira decimale oznaka na osi prema koraku: korak od 0,5 bez
