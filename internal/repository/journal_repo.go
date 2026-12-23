@@ -486,6 +486,40 @@ func (r *JournalRepository) SaveSheet(ctx context.Context, s *models.JournalShee
 	return tx.Commit()
 }
 
+// ErrListNijePronaden javlja da lista koji se mijenja nema u bazi
+var ErrListNijePronaden = errors.New("list nije pronađen")
+
+// IzmijeniList u jednoj transakciji pročita list id kakav je sad u bazi,
+// preda ga izmjeni i spremi s verzijom u knjizi. Kad izmjena vrati grešku,
+// ništa se ne sprema. Tako se ne gubi ono što je netko drugi u međuvremenu
+// upisao (potvrda, osoblje, strojevi): spremanje cijele ranije pročitane
+// kopije to bi prepisalo. Vraća spremljeni list.
+func (r *JournalRepository) IzmijeniList(ctx context.Context, id string, izmjena func(*models.JournalSheet) error) (*models.JournalSheet, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	s, err := scanSheet(tx.QueryRowContext(ctx, `SELECT `+sheetColumns+` FROM journal_sheets WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrListNijePronaden
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := izmjena(&s); err != nil {
+		return nil, err
+	}
+	s.UpdatedAt = time.Now().UTC()
+	if _, err := tx.ExecContext(ctx, sheetUpsert, sheetArgs(&s)...); err != nil {
+		return nil, fmt.Errorf("greška pri upisu lista: %w", err)
+	}
+	if _, err := r.rec.RecordIn(ctx, tx, channelOfJournal(ctx, tx, s.JournalID), EntityJournalSheets, s.ID, &s); err != nil {
+		return nil, err
+	}
+	return &s, tx.Commit()
+}
+
 // --- upis ---
 
 const entryColumns = `e.id, e.journal_id, e.sheet_id, e.number, e.date, e.kind, e.side, e.maintained_water_id, e.section_code, e.place,
@@ -623,6 +657,14 @@ func (r *JournalRepository) GetEntry(ctx context.Context, id string) (*models.Jo
 // SaveEntry upisuje upis; novi dobiva sljedeći redni broj u dnevniku. Upisi se
 // ne brišu — storniranje je izmjena s razlogom.
 func (r *JournalRepository) SaveEntry(ctx context.Context, e *models.JournalEntry) error {
+	return r.SaveEntryNaListu(ctx, e, nil)
+}
+
+// SaveEntryNaListu upisuje upis kao SaveEntry, a prije toga, u istoj
+// transakciji, preda list upisa kakav je sad u bazi provjeri. Kad provjera
+// vrati grešku, upis se ne sprema; tako upis ne prođe na list koji je
+// netko potvrdio trenutak prije. Bez provjere je isto što i SaveEntry.
+func (r *JournalRepository) SaveEntryNaListu(ctx context.Context, e *models.JournalEntry, provjera func(*models.JournalSheet) error) error {
 	now := time.Now().UTC()
 	if e.ID == "" {
 		id, err := uuid.NewV7()
@@ -640,6 +682,18 @@ func (r *JournalRepository) SaveEntry(ctx context.Context, e *models.JournalEntr
 		return err
 	}
 	defer tx.Rollback()
+	if provjera != nil {
+		sh, err := scanSheet(tx.QueryRowContext(ctx, `SELECT `+sheetColumns+` FROM journal_sheets WHERE id = ?`, e.SheetID))
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrListNijePronaden
+		}
+		if err != nil {
+			return err
+		}
+		if err := provjera(&sh); err != nil {
+			return err
+		}
+	}
 	if e.Number == 0 {
 		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 0) + 1 FROM journal_entries WHERE journal_id = ?`, e.JournalID).Scan(&e.Number); err != nil {
 			return err

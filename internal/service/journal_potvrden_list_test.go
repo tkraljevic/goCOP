@@ -38,7 +38,7 @@ func TestPotvrdenListNePrimaVrijemeIVodostaje(t *testing.T) {
 	}
 
 	stari := *list
-	if err := p.s.RefreshWeather(ctx, perms, p.oUB, &j, &stari); err != nil {
+	if _, err := p.s.RefreshWeather(ctx, perms, p.oUB, &j, &stari); err != nil {
 		t.Fatalf("vrijeme na listu koji je potvrdio samo nadzor: %v", err)
 	}
 	sh, err := p.s.GetSheet(ctx, list.ID)
@@ -51,7 +51,7 @@ func TestPotvrdenListNePrimaVrijemeIVodostaje(t *testing.T) {
 		t.Fatal(err)
 	}
 	stari = *list
-	if err := p.s.RefreshWeather(ctx, perms, p.oUB, &j, &stari); err == nil || err.Error() != porukaPotvrdenList {
+	if _, err := p.s.RefreshWeather(ctx, perms, p.oUB, &j, &stari); err == nil || err.Error() != porukaPotvrdenList {
 		t.Errorf("vrijeme na potvrđenom listu: %v", err)
 	}
 	upd := *sh
@@ -64,7 +64,7 @@ func TestPotvrdenListNePrimaVrijemeIVodostaje(t *testing.T) {
 		t.Errorf("potvrđen list se promijenio: %+v, %v", poslije, err)
 	}
 	nema := models.JournalSheet{ID: "nepostojeci", JournalID: j.ID, Date: list.Date}
-	if err := p.s.RefreshWeather(ctx, perms, p.oUB, &j, &nema); err == nil || err.Error() != "list nije pronađen" {
+	if _, err := p.s.RefreshWeather(ctx, perms, p.oUB, &j, &nema); err == nil || err.Error() != "list nije pronađen" {
 		t.Errorf("vrijeme na listu kojeg nema: %v", err)
 	}
 	if poziva.Load() != 2 { // pri otvaranju lista i jednom gumbom

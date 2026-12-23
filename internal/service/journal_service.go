@@ -546,28 +546,57 @@ func (s *JournalService) fillWeather(ctx context.Context, sh *models.JournalShee
 }
 
 // RefreshWeather ponovno povlači prilike i vodostaje za list, na zahtjev,
-// dok list nije potvrđen. Mijenja samo njih, na listu kakav je u bazi, pa
-// ne briše potvrdu upisanu u međuvremenu.
-func (s *JournalService) RefreshWeather(ctx context.Context, perms *models.UserPermissions, o models.Opseg, j *models.Journal, sh *models.JournalSheet) error {
+// dok list nije potvrđen. Prilike i vodostaje najprije povuče, a onda ih
+// upiše na list kakav je tada u bazi (IzmijeniList), pa ne briše ništa što
+// je upisano dok je čekao Open-Meteo, ni potvrdu. Opis uvjeta upiše samo
+// kad je prazan, a vodostaje samo kad je našao barem jedno očitanje; tada
+// vraća vodostaji = true.
+func (s *JournalService) RefreshWeather(ctx context.Context, perms *models.UserPermissions, o models.Opseg, j *models.Journal, sh *models.JournalSheet) (vodostaji bool, err error) {
 	if err := bezListova(j); err != nil {
-		return err
+		return false, err
 	}
 	if !s.CanWrite(perms, o) {
-		return errors.New("nemaš pravo pisati u ovaj dnevnik")
+		return false, errors.New("nemaš pravo pisati u ovaj dnevnik")
 	}
 	cur, err := s.listZaIzmjenu(ctx, sh.ID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if j.Latitude == nil || j.Longitude == nil {
-		return errors.New("na naslovnici dnevnika nema koordinata za vremenske prilike")
+		return false, errors.New("na naslovnici dnevnika nema koordinata za vremenske prilike")
 	}
-	if err := s.fillWeather(ctx, cur, *j.Latitude, *j.Longitude); err != nil {
-		return err
+	povuceno := models.JournalSheet{Date: cur.Date}
+	if err := s.fillWeather(ctx, &povuceno, *j.Latitude, *j.Longitude); err != nil {
+		return false, err
 	}
-	cur.WaterLevels = s.waterLevels(ctx, j, cur.Date)
-	*sh = *cur
-	return s.repo.SaveSheet(ctx, cur)
+	razine := s.waterLevels(ctx, j, cur.Date)
+	novi, err := s.repo.IzmijeniList(ctx, sh.ID, func(l *models.JournalSheet) error {
+		if l.IsConfirmed() {
+			return errors.New(porukaPotvrdenList)
+		}
+		l.Temperature, l.WindFrom, l.WindTo = povuceno.Temperature, povuceno.WindFrom, povuceno.WindTo
+		l.Pressure, l.Precipitation, l.WeatherSource = povuceno.Pressure, povuceno.Precipitation, povuceno.WeatherSource
+		if l.Conditions == "" {
+			l.Conditions = povuceno.Conditions
+		}
+		if razine != "" {
+			l.WaterLevels = razine
+		}
+		return nil
+	})
+	if err != nil {
+		return false, poNestalomListu(err)
+	}
+	*sh = *novi
+	return razine != "", nil
+}
+
+// poNestalomListu daje poruku za list koji je u međuvremenu nestao
+func poNestalomListu(err error) error {
+	if errors.Is(err, repository.ErrListNijePronaden) {
+		return errors.New("list nije pronađen")
+	}
+	return err
 }
 
 // listZaIzmjenu je list id kakav je sad u bazi, dok ga nisu potvrdili i
@@ -640,22 +669,30 @@ func (s *JournalService) UpdateSheet(ctx context.Context, perms *models.UserPerm
 	if !s.CanWrite(perms, o) {
 		return errors.New("nemaš pravo pisati u ovaj dnevnik")
 	}
-	cur, err := s.listZaIzmjenu(ctx, sh.ID)
-	if err != nil {
+	if _, err := s.listZaIzmjenu(ctx, sh.ID); err != nil {
 		return err
 	}
 	if sh.Rating == 1 && strings.TrimSpace(sh.RatingNote) == "" {
 		return errors.New("kad su uvjeti nemogući, obrazloženje je obvezno")
 	}
-	cur.Label = sh.Label
-	cur.Conditions, cur.Temperature, cur.WindFrom, cur.WindTo = sh.Conditions, sh.Temperature, sh.WindFrom, sh.WindTo
-	cur.Pressure, cur.Precipitation, cur.WaterLevels = sh.Pressure, sh.Precipitation, sh.WaterLevels
-	cur.Rating, cur.RatingNote, cur.Staff, cur.Machines = sh.Rating, sh.RatingNote, sh.Staff, sh.Machines
-	if sh.WeatherSource != "" {
-		cur.WeatherSource = sh.WeatherSource
+	novi, err := s.repo.IzmijeniList(ctx, sh.ID, func(cur *models.JournalSheet) error {
+		if cur.IsConfirmed() {
+			return errors.New(porukaPotvrdenList)
+		}
+		cur.Label = sh.Label
+		cur.Conditions, cur.Temperature, cur.WindFrom, cur.WindTo = sh.Conditions, sh.Temperature, sh.WindFrom, sh.WindTo
+		cur.Pressure, cur.Precipitation, cur.WaterLevels = sh.Pressure, sh.Precipitation, sh.WaterLevels
+		cur.Rating, cur.RatingNote, cur.Staff, cur.Machines = sh.Rating, sh.RatingNote, sh.Staff, sh.Machines
+		if sh.WeatherSource != "" {
+			cur.WeatherSource = sh.WeatherSource
+		}
+		return nil
+	})
+	if err != nil {
+		return poNestalomListu(err)
 	}
-	*sh = *cur
-	return s.repo.SaveSheet(ctx, cur)
+	*sh = *novi
+	return nil
 }
 
 // ConfirmSheet potvrđuje list za izvođača ili za nadzor, prema tome tko potvrđuje
@@ -666,17 +703,10 @@ func (s *JournalService) ConfirmSheet(ctx context.Context, u *models.User, perms
 	if u == nil || !s.CanWrite(perms, o) {
 		return errors.New("nemaš pravo potvrditi list")
 	}
-	sh, err := s.repo.GetSheet(ctx, sheetID)
-	if err != nil {
-		return err
-	}
-	if sh == nil {
-		return errors.New("list nije pronađen")
-	}
-	if err := s.potvrdiStranu(u, perms, o, j, sh); err != nil {
-		return err
-	}
-	return s.repo.SaveSheet(ctx, sh)
+	_, err := s.repo.IzmijeniList(ctx, sheetID, func(sh *models.JournalSheet) error {
+		return s.potvrdiStranu(u, perms, o, j, sh)
+	})
+	return poNestalomListu(err)
 }
 
 // potvrdiStranu upisuje potvrdu lista sh za stranu osobe: izvođača ili
@@ -742,7 +772,7 @@ func (s *JournalService) AddEntry(ctx context.Context, u *models.User, perms *mo
 		return nil, errors.New("nemaš pravo na tu vrstu upisa u ovaj dnevnik")
 	}
 	if sh.IsConfirmed() {
-		return nil, errors.New("list je potvrđen s obje strane; upis ide na novi list")
+		return nil, errUpisNaPotvrden
 	}
 	e.Text = strings.TrimSpace(e.Text)
 	if e.Text == "" && e.WorkItemID == "" {
@@ -767,10 +797,24 @@ func (s *JournalService) AddEntry(ctx context.Context, u *models.User, perms *mo
 	e.JournalID, e.SheetID, e.Date = j.ID, sh.ID, sh.Date
 	e.UserID, e.UserName = u.ID.String(), u.FullName
 	e.Voided, e.VoidReason, e.VoidedBy = false, "", ""
-	if err := s.repo.SaveEntry(ctx, e); err != nil {
-		return nil, err
+	if err := s.repo.SaveEntryNaListu(ctx, e, nijePotvrden); err != nil {
+		return nil, poNestalomListu(err)
 	}
 	return sh, nil
+}
+
+// porukaUpisNaPotvrden kaže zašto upis ne ide na potvrđen list i kamo ide
+const porukaUpisNaPotvrden = "list je potvrđen s obje strane; upis ide na novi list"
+
+// errUpisNaPotvrden javlja da je list upisa potvrđen s obje strane
+var errUpisNaPotvrden = errors.New(porukaUpisNaPotvrden)
+
+// nijePotvrden odbija list koji su potvrdili i izvođač i nadzor
+func nijePotvrden(sh *models.JournalSheet) error {
+	if sh.IsConfirmed() {
+		return errUpisNaPotvrden
+	}
+	return nil
 }
 
 // zapisUDnevniku čita upis id i vraća ga samo kad je u dnevniku j: prava
@@ -807,7 +851,7 @@ func (s *JournalService) VoidEntry(ctx context.Context, u *models.User, perms *m
 	if e.UserID != u.ID.String() && !s.CanSupervise(u, perms, o, j) {
 		return errors.New("tuđi upis poništava samo nadzor")
 	}
-	if err := s.naPotvrdenomListu(ctx, e); err != nil {
+	if err := s.naPotvrdenomListu(ctx, e, porukaStornoPotvrdenog); err != nil {
 		return err
 	}
 	if strings.TrimSpace(reason) == "" {
@@ -817,11 +861,11 @@ func (s *JournalService) VoidEntry(ctx context.Context, u *models.User, perms *m
 	return s.repo.SaveEntry(ctx, e)
 }
 
-// naPotvrdenomListu odbija storno upisa s lista koji su potvrdili i izvođač
-// i nadzor: takav list se više ne mijenja, a ispravak je novi upis s
-// napomenom (Odluke (30. 10. 2026.), 6). Zapis bez lista (dnevnik COP-a)
-// prolazi.
-func (s *JournalService) naPotvrdenomListu(ctx context.Context, e *models.JournalEntry) error {
+// naPotvrdenomListu odbija, s porukom poruka, storno ili ispravak upisa s
+// lista koji su potvrdili i izvođač i nadzor: takav list se više ne
+// mijenja, a ispravak je novi upis s napomenom (Odluke (30. 10. 2026.), 6).
+// Zapis bez lista (dnevnik COP-a) prolazi.
+func (s *JournalService) naPotvrdenomListu(ctx context.Context, e *models.JournalEntry, poruka string) error {
 	if e.SheetID == "" {
 		return nil
 	}
@@ -830,10 +874,14 @@ func (s *JournalService) naPotvrdenomListu(ctx context.Context, e *models.Journa
 		return err
 	}
 	if sh != nil && sh.IsConfirmed() {
-		return errors.New(porukaStornoPotvrdenog)
+		return errors.New(poruka)
 	}
 	return nil
 }
+
+// porukaIspravakPotvrdenog kaže zašto se upis s potvrđenog lista ne
+// ispravlja i što umjesto toga
+const porukaIspravakPotvrdenog = "list su potvrdili izvođač i nadzor, pa se upis na njemu više ne ispravlja: ispravak upiši kao novi upis s napomenom, na novom listu"
 
 // porukaStornoPotvrdenog kaže zašto se upis s potvrđenog lista ne stornira
 // i što umjesto toga
@@ -1212,6 +1260,9 @@ func (s *JournalService) IspraviPrijepis(ctx context.Context, u *models.User, pe
 		return err
 	}
 	if err := s.tudiZapisCOP(u, perms, o, j, e); err != nil {
+		return err
+	}
+	if err := s.naPotvrdenomListu(ctx, e, porukaIspravakPotvrdenog); err != nil {
 		return err
 	}
 	if !slices.Contains(s.AllowedKinds(u, perms, o, j), ispravak.Kind) {

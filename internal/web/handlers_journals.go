@@ -887,8 +887,13 @@ func (h *JournalsHandler) HandleSheetWeather(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	_, perms := h.base(r)
-	if err := h.journals.RefreshWeather(r.Context(), perms, h.opseg(j, area), j, sh); err != nil {
+	vodostaji, err := h.journals.RefreshWeather(r.Context(), perms, h.opseg(j, area), j, sh)
+	if err != nil {
 		redirectWith(w, r, sheetPath(j, sh), "error", err.Error())
+		return
+	}
+	if !vodostaji {
+		redirectWith(w, r, sheetPath(j, sh), "success", "Vremenske prilike su osvježene. Za letve s naslovnice nema očitanja, pa vodostaji nisu mijenjani.")
 		return
 	}
 	redirectWith(w, r, sheetPath(j, sh), "success", "Vremenske prilike i vodostaji su osvježeni.")

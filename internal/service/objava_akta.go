@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -222,7 +223,10 @@ func (s *JournalService) OtvoreniDnevniciOdrzavanja(ctx context.Context, areaID 
 }
 
 // NapomenaNadzoraIzAkta upisuje napomenu nadzora o aktu na list dana u
-// dnevniku održavanja; list za taj dan nastaje ako ga nema, bez posade
+// dnevniku održavanja; list za taj dan nastaje ako ga nema, bez posade.
+// Potvrda lista provjerava se u istoj transakciji u kojoj se napomena
+// sprema: kad su ga obje strane potvrdile trenutak prije, napomena ide na
+// novi list tog dana.
 func (s *JournalService) NapomenaNadzoraIzAkta(ctx context.Context, j *models.Journal, dan time.Time, a *models.Akt, tekst string) error {
 	listovi, err := s.repo.ListSheets(ctx, j.ID)
 	if err != nil {
@@ -235,18 +239,31 @@ func (s *JournalService) NapomenaNadzoraIzAkta(ctx context.Context, j *models.Jo
 			break
 		}
 	}
-	if sh == nil {
+	noviList := func() error {
 		sh = &models.JournalSheet{JournalID: j.ID, Date: dan}
 		if len(listovi) > 0 {
 			sh.Staff, sh.Machines = listovi[0].Staff, listovi[0].Machines
 		}
-		if err := s.repo.SaveSheet(ctx, sh); err != nil {
+		return s.repo.SaveSheet(ctx, sh)
+	}
+	if sh == nil {
+		if err := noviList(); err != nil {
 			return err
 		}
 	}
-	e := &models.JournalEntry{JournalID: j.ID, SheetID: sh.ID, Date: sh.Date, Kind: models.EntryKindNote, Side: models.EntrySideSupervisor,
-		SectionCode: prvaDionica(a), Text: "Obrana od poplava: " + tekst, UserID: a.OvjerioID, UserName: a.Ovjerio}
-	return s.repo.SaveEntry(ctx, e)
+	upisi := func() error {
+		e := &models.JournalEntry{JournalID: j.ID, SheetID: sh.ID, Date: sh.Date, Kind: models.EntryKindNote, Side: models.EntrySideSupervisor,
+			SectionCode: prvaDionica(a), Text: "Obrana od poplava: " + tekst, UserID: a.OvjerioID, UserName: a.Ovjerio}
+		return s.repo.SaveEntryNaListu(ctx, e, nijePotvrden)
+	}
+	err = upisi()
+	if errors.Is(err, errUpisNaPotvrden) {
+		if err := noviList(); err != nil {
+			return err
+		}
+		err = upisi()
+	}
+	return err
 }
 
 func prvaDionica(a *models.Akt) string {
