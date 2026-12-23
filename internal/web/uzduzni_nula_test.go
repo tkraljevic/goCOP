@@ -305,7 +305,7 @@ func svgProfila(t *testing.T, p *UzduzniProfil) string {
 func TestStranicaPiseRazdobljeNuleIIzostavljene(t *testing.T) {
 	a, b := letvaProfila("a", 400, 130, 50), letvaProfila("b", 300, 120, 50)
 	p := crtajUzduzni("Dunav", []LetvaProfila{a, b}, nil)
-	p.NulaKratko, p.Izostavljeno = "od 20. 9.", []string{"Siga — mjerni uređaj stoji na 19 cm od 25. 9."}
+	p.NulaKratko, p.Izostavljeno = "od 20. 9.", []string{"Srednja letva — mjerni uređaj stoji na 100 cm od 1. 10."}
 	if !strings.Contains(svgProfila(t, p), "voda od 20. 9. (medijan)") {
 		t.Error("natpis nule na crtežu nije iz profila")
 	}
