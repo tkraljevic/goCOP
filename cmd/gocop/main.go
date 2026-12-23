@@ -684,9 +684,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// pretplate računala: bez njih razmjena traži samo zajednički kanal
 	pretplateRacunala := postaviPretplate(peersService, database)
 	// koraci brisanja kanala: bez njih se na Pretplatama nijedan kanal ne
-	// da obrisati
-	if err := prijaviBrisanje(peersService); err != nil {
-		log.Fatalf("Kritična greška (brisanje kanala): %v", err)
+	// da obrisati; i potvrde prava, koje vrijede po potpisu ključem mreže
+	if err := errors.Join(prijaviBrisanje(peersService), prijaviPotvrdePrava(peersService, database)); err != nil {
+		log.Fatalf("Kritična greška (prijave razmjeni): %v", err)
 	}
 	// izdanje putuje u razmjeni, da drugi čvorovi vide tko radi na starijem
 	peersService.PostaviProgram(verzijaPrograma, punaVerzija())
@@ -1267,6 +1267,13 @@ func postaviOgraduPrihvata(s *peers.Service) {
 // na ovom računalu (brisanjekanala)
 func prijaviBrisanje(s *peers.Service) error {
 	return brisanjekanala.Prijavi(s)
+}
+
+// prijaviPotvrdePrava prijavljuje razmjeni potvrde prava. Odluka potpisana
+// ključem mreže tada vrijedi čim stigne, i kad verzija koja je nosi ne može u
+// knjigu (repository.ProvjeraPotvrde).
+func prijaviPotvrdePrava(s *peers.Service, baza *sql.DB) error {
+	return s.PrijaviSamostalne(repository.EntityPotvrdePrava, repository.ProvjeraPotvrde(baza))
 }
 
 // potpisStanjaPrava potpisuje stanje prava ključem mreže, kad ga ovo

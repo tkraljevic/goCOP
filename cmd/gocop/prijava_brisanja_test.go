@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -54,10 +55,17 @@ func TestPrijavaBrisanjaKanala(t *testing.T) {
 	if err := prijaviBrisanje(s); err == nil {
 		t.Error("druga prijava je prošla")
 	}
+	if err := prijaviPotvrdePrava(s, baza); err != nil {
+		t.Fatal(err)
+	}
+	if err := prijaviPotvrdePrava(s, baza); !errors.Is(err, peers.ErrEntitetPrijavljen) {
+		t.Errorf("druga prijava potvrda: %v", err)
+	}
 }
 
-// Pokretanje programa (run) prijavljuje brisanje (prijaviBrisanje)
-func TestPokretanjePrijavljujeBrisanje(t *testing.T) {
+// Pokretanje programa (run) prijavljuje brisanje (prijaviBrisanje) i potvrde
+// prava (prijaviPotvrdePrava)
+func TestPokretanjePrijavljujeRazmjeni(t *testing.T) {
 	f, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -71,16 +79,19 @@ func TestPokretanjePrijavljujeBrisanje(t *testing.T) {
 	if pokretanje == nil {
 		t.Fatal("main.go nema funkcije run")
 	}
-	zove := false
+	zove := map[string]bool{}
 	ast.Inspect(pokretanje, func(n ast.Node) bool {
 		if c, ok := n.(*ast.CallExpr); ok {
-			if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "prijaviBrisanje" {
-				zove = true
+			if id, ok := c.Fun.(*ast.Ident); ok {
+				zove[id.Name] = true
 			}
 		}
 		return true
 	})
-	if !zove {
+	if !zove["prijaviBrisanje"] {
 		t.Error("run ne zove prijaviBrisanje: na Pretplatama se nijedan kanal ne bi dao obrisati")
+	}
+	if !zove["prijaviPotvrdePrava"] {
+		t.Error("run ne zove prijaviPotvrdePrava: potvrda bi vrijedila samo kad njezina verzija može u knjigu")
 	}
 }

@@ -38,6 +38,10 @@ import (
 // Izdavatelj potpisa ostaje svaki (po certifikatu): računalo s novim
 // ključem izda novog pod istim imenom, a provjera potpisa čita i stare iz
 // knjige (IzdavateljiIzKnjige).
+//
+// Potvrda prava ostaje svaka (po potpisu): što vrijedi, računa se iz svih
+// verzija zapisa (valjaneOdluke). Kad bi ostala samo zadnja, potvrdu bi mogla
+// zamijeniti kasnija verzija pod istom oznakom koja ne vrijedi.
 var pravilaSazimanja = []ledger.ZadrziPo{
 	{Entity: EntityAkti, Kljuc: "$.ovjera_kod"},
 	{Entity: EntityAkti, Kljuc: "$.storno"},
@@ -50,6 +54,7 @@ var pravilaSazimanja = []ledger.ZadrziPo{
 	{Entity: "ovlasti", Kljuc: "$.signature"},
 	{Entity: entitetOpozivi, Kljuc: "$"},
 	{Entity: EntityPotpisniIzdavatelji, Kljuc: "$.cert"},
+	{Entity: EntityPotvrdePrava, Kljuc: "$.potpis"},
 	// stari tekst ostaje u povijesti (plan Propisa): svaka verzija s
 	// drugačijim tekstom dijelova
 	{Entity: EntityPropisi, Kljuc: "$.otisak"},

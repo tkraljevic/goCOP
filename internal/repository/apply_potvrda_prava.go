@@ -161,6 +161,29 @@ func procitajOdluku(versionID, sadrzaj string, kljuc ed25519.PublicKey) (razmjen
 	return p, provjerenPotpis(versionID, sadrzaj, kljuc, p)
 }
 
+// ProvjeraPotvrde je provjera potvrde prava za razmjenu
+// (peers.PrijaviSamostalne): vrijedi samo potvrda pod svojom oznakom koju je
+// potpisao ključ mreže ovog računala. Tko je napisao verziju koja je nosi,
+// svejedno je, i spomenik je i dalje nosi (valjaneOdluke). Vraća je u obliku u
+// kojem je piše računalo s ključem. Izvan mreže ne vrijedi nijedna.
+func ProvjeraPotvrde(baza *sql.DB) func(context.Context, ledger.Version) (json.RawMessage, bool) {
+	return func(ctx context.Context, v ledger.Version) (json.RawMessage, bool) {
+		var p razmjena.PotvrdaPrava
+		if json.Unmarshal(v.Payload, &p) != nil || p.ID != v.EntityID {
+			return nil, false
+		}
+		kljuc, err := kljucMreze(ctx, baza)
+		if err != nil {
+			log.Printf("razmjena: potvrda prava %.80q nije provjerena: %v", v.EntityID, err)
+		}
+		if kljuc == nil || !p.Vrijedi(kljuc) {
+			return nil, false
+		}
+		b, err := json.Marshal(p.UIzdanomObliku())
+		return b, err == nil
+	}
+}
+
 // najviseProvjera je koliko se ishoda provjere potpisa pamti; preko toga
 // pamćenje kreće ispočetka (var samo zbog testa)
 var najviseProvjera = 100_000
