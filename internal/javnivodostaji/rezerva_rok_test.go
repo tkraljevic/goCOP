@@ -328,6 +328,94 @@ func TestVizugyKojiOdgovaraPovremeno(t *testing.T) {
 	}
 }
 
+// spremistePoLetvi pamti koja letva ima koji vodostaj, kao prava baza
+type spremistePoLetvi struct {
+	spremisteSRokom
+	greska error // čitanja zadnjeg vodostaja prije kruga
+}
+
+func (s spremistePoLetvi) Razine(ctx context.Context, id string, od, do time.Time) (map[int64]int, error) {
+	out := map[int64]int{}
+	for _, o := range s.upisano {
+		if o.StationID == id && !o.MeasuredAt.After(do) {
+			out[o.MeasuredAt.Unix()] = *o.LevelCm
+		}
+	}
+	if od.Equal(do) {
+		return out, s.greska
+	}
+	return out, ctx.Err()
+}
+
+// Kad vizugy.hu šuti, a DanubeHIS je spor, rezerva u jednom krugu stigne samo
+// za dio letvi. Prva ide letva s najstarijim vodostajem, pa nijedna ne ostane
+// bez vodostaja dva kruga zaredom.
+func TestRezervaNeOstavljaUvijekIsteLetve(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := &mreza{suti: map[string]time.Duration{hostVizugy: 30 * time.Second}, stranica: satiDanubeHIS,
+			traje: func(*http.Request) time.Duration { return 18 * time.Second }}
+		hv := letveHV(1)
+		letve := slices.Insert(sveSRezervom(), 3, hv[0])
+		uv, sp, _ := uvoznikNaMrezi(m, letve)
+		uv.Spremiste = spremistePoLetvi{spremisteSRokom: spremisteSRokom{sp}}
+		bezProslog := map[string]bool{}
+		for krug := range 3 {
+			pocetak, prije := time.Now(), len(sp.upisano)
+			uv.PreuzmiSve(context.Background())
+			bez := map[string]bool{}
+			for _, st := range letve {
+				if st.ID != hv[0].ID && !slices.ContainsFunc(sp.upisano[prije:], func(o models.Reading) bool { return o.StationID == st.ID.String() }) {
+					bez[st.Name] = true
+					if bezProslog[st.Name] {
+						t.Errorf("krug %d: %s je bez vodostaja drugi put zaredom", krug+1, st.Name)
+					}
+				}
+			}
+			if len(bez) == 0 || len(bez) > len(letve)/2 {
+				t.Errorf("krug %d: bez vodostaja %v, želim dio letvi, najviše pola", krug+1, bez)
+			}
+			bezProslog = bez
+			time.Sleep(time.Until(pocetak.Add(time.Hour)))
+		}
+	})
+}
+
+// Slažu se samo letve s rezervom, i to na mjestima koja već drže. Kad se
+// zadnji vodostaj ne da pročitati, dnevnik to kaže, a krug ide dalje.
+func TestRedomRezerve(t *testing.T) {
+	sada := time.Now()
+	hv, m := letveHV(2), madarskeLetve()
+	letve := []models.Station{m[0], hv[0], m[1], m[2], hv[1], m[3]}
+	uv, sp, dnevnik := uvoznikNaMrezi(&mreza{}, nil)
+	for i, prije := range []time.Duration{time.Hour, 5 * time.Hour, 0, 3 * time.Hour} { // m[2] nema vodostaj
+		if prije > 0 {
+			sp.upisano = append(sp.upisano, models.Reading{StationID: m[i].ID.String(), MeasuredAt: sada.Add(-prije), LevelCm: intPtr(50)})
+		}
+	}
+	imena := func(letve []models.Station) string {
+		var out []string
+		for _, st := range letve {
+			out = append(out, st.Name)
+		}
+		return strings.Join(out, ", ")
+	}
+	uv.Spremiste = spremistePoLetvi{spremisteSRokom: spremisteSRokom{sp}}
+	const zeli = "mohacs, Primjerovo 1, paks, baja, Primjerovo 2, budapest"
+	if got := imena(uv.redomRezerve(context.Background(), letve)); got != zeli {
+		t.Errorf("redom %s, želim %s", got, zeli)
+	}
+	if imena(letve) != "budapest, Primjerovo 1, paks, mohacs, Primjerovo 2, baja" {
+		t.Errorf("zadani popis je promijenjen: %s", imena(letve))
+	}
+	uv.Spremiste = spremistePoLetvi{spremisteSRokom: spremisteSRokom{sp}, greska: context.DeadlineExceeded}
+	if got := uv.redomRezerve(context.Background(), letve); len(got) != len(letve) {
+		t.Errorf("uz grešku čitanja ostalo %d letvi", len(got))
+	}
+	if z := strings.Join(*dnevnik, "\n"); !strings.Contains(z, "paks: zadnji vodostaj se ne da pročitati") {
+		t.Errorf("dnevnik: %q", z)
+	}
+}
+
 // jedanSat: stranica DanubeHIS-a nosi samo vodostaj star toliko sati koliko je
 // zadano, a stranica vizugy.hu onaj zadnjeg punog sata
 func jedanSat(kasni int) http.HandlerFunc {

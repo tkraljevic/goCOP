@@ -825,7 +825,7 @@ func (u *Uvoznik) preuzmiSve(ctx context.Context) int {
 		u.zavrsiKrug(pocetak, 0, 0, "popis letvi nije uspio: "+err.Error())
 		return 0
 	}
-	letve = u.letveKruga(letve)
+	letve = u.redomRezerve(ctx, u.letveKruga(letve))
 	ukupno, sve := u.preuzmiLetve(ctx, letve)
 	if sve {
 		u.zapamtiPreuzimanje(pocetak)

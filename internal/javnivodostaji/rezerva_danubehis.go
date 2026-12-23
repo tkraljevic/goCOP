@@ -4,8 +4,12 @@ package javnivodostaji
 // letvi nedostaju uzimaju se s DanubeHIS-a.
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"time"
+
+	"github.com/google/uuid"
 
 	"gocop/internal/models"
 )
@@ -39,6 +43,37 @@ func (k *rezervaKruga) uRoku(ctx context.Context, posao func(context.Context)) {
 	ctx, otkazi := context.WithTimeout(ctx, rokRezerveKruga-k.trajala)
 	defer otkazi()
 	posao(ctx)
+}
+
+// redomRezerve slaže letve koje imaju rezervu tako da prva ide ona s
+// najstarijim vodostajem, a letva bez vodostaja prije svih. Kad je DanubeHIS
+// spor, rokRezerveKruga ne stigne za sve, pa bi po nazivu uvijek iste ostale
+// bez vodostaja. Ostale letve ostaju na svojim mjestima.
+func (u *Uvoznik) redomRezerve(ctx context.Context, letve []models.Station) []models.Station {
+	var mjesta []int
+	var sRezervom []models.Station
+	zadnji := map[uuid.UUID]int64{}
+	sada := time.Now()
+	for i, st := range letve {
+		if RezervaDanubeHIS[st.Code] == "" {
+			continue
+		}
+		mjesta, sRezervom = append(mjesta, i), append(sRezervom, st)
+		// Razine uz razdoblje daju i zadnji vodostaj prije njega
+		razine, err := u.Spremiste.Razine(ctx, st.ID.String(), sada, sada)
+		if err != nil {
+			u.Zapisnik("javni vodostaji: %s: zadnji vodostaj se ne da pročitati: %v", st.Name, err)
+		}
+		for kad := range razine {
+			zadnji[st.ID] = max(zadnji[st.ID], kad)
+		}
+	}
+	slices.SortStableFunc(sRezervom, func(a, b models.Station) int { return cmp.Compare(zadnji[a.ID], zadnji[b.ID]) })
+	out := slices.Clone(letve)
+	for i, mjesto := range mjesta {
+		out[mjesto] = sRezervom[i]
+	}
+	return out
 }
 
 // dohvatiVizugy čita mađarsku letvu s vizugy.hu i dopuni je rezervom. Kad
