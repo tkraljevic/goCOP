@@ -3,6 +3,7 @@ package repository
 import (
 	"encoding/json"
 	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/razmjena"
 )
 
 // Obnova zapisa nakon brisanja neispravnih verzija (apply_nakon_brisanja.go).
@@ -407,6 +409,11 @@ func TestObnovaNakonBrisanjaGreskeBaze(t *testing.T) {
 			kad := time.Now().Add(73 * time.Hour)
 			list.PredanoAt = &kad
 			obrisana := izBuducnosti(t, s.entitet, list.ID, 1, list)
+			if s.entitet == EntityVodocuvarski { // drugi potpis ostavi dvojnika na površini
+				nuzno(t, primiPaket(t, c, obrisana))
+				_, err := c.rec.ObrisiNeispravne(ctxRaz, time.Now(), true)
+				nuzno(t, err)
+			}
 			_, err := c.db.Exec(s.kvar)
 			nuzno(t, err)
 			if o, err := ObnoviNakonBrisanja(ctxRaz, c.db, c.rec, []ledger.Version{obrisana}); err == nil || o.Obnovljeno != 0 {
@@ -503,12 +510,244 @@ func TestObnovaNakonBrisanjaPotvrdenogRacunaBezVerzije(t *testing.T) {
 	}
 }
 
-// Obrisana verzija lista koja se ne da pročitati, ili lista koji nije bio
-// predan, nema dvojnika: baza se i ne pita
-func TestBrisanjeListaBezDvojnika(t *testing.T) {
-	for _, sadrzaj := range []string{`{`, `{"id":"list-1"}`} {
-		if err := makniDvojnikObrisane(ctxRaz, nil, ledger.Version{EntityID: "list-1", Payload: json.RawMessage(sadrzaj)}); err != nil {
-			t.Errorf("%s: %v", sadrzaj, err)
+// pomakniU3Dana daje verzijama koje ispunjavaju uvjet oznake tri dana ispred
+// sata, kao da ih je program napisao dok je sat bio kriv
+func pomakniU3Dana(t *testing.T, c *cvor, uvjet string, args ...any) {
+	t.Helper()
+	ids, err := idsOf(ctxRaz, c.db, `SELECT version_id FROM record_versions WHERE `+uvjet+` ORDER BY version_id`, args...)
+	nuzno(t, err)
+	if len(ids) == 0 {
+		t.Fatal("nema verzija za pomak")
+	}
+	for i, id := range ids {
+		_, err := c.db.Exec(`UPDATE record_versions SET version_id = ? WHERE version_id = ?`,
+			oznakaU(time.Now().Add(72*time.Hour+time.Duration(i)*time.Second), 900+i), id)
+		nuzno(t, err)
+	}
+}
+
+// Obrisana je samo potvrda prava, a verzija računa ili dužnosti je ostala:
+// zapis bez potvrde opet čeka i tako se broji. Sama potvrda nije zapis koji
+// bi netko trebao ponovno spremiti.
+func TestObnovaNakonBrisanjaPotvrdePrava(t *testing.T) {
+	m := novaMreza(t, laptopMreze)
+	k, b := m.kljucem, m.ostala[0]
+	u := noviAdmin("ppetric")
+	nuzno(t, m.racuni(b).CreateUser(&u, nil))
+	posalji(t, b, k)
+	nuzno(t, PotvrdiPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, cekaju(t, k)[0].VersionID, tkoOdlucuje))
+	pomakniU3Dana(t, k, `entity = ? AND entity_id LIKE 'users:%'`, EntityPotvrdePrava) // mreža i dalje traži potpisane odluke
+	zeliObnovu(t, "račun bez potvrde", ocisti(t, k, 1), ObnovaNakonBrisanja{NaPotvrdi: 1})
+	if n := len(cekaju(t, k)); n != 1 {
+		t.Errorf("čeka %d promjena, očekivana 1", n)
+	}
+	// potvrda računa koje u knjizi nema ne traži ništa, ni ona koja se ne da pročitati
+	bez := izBuducnosti(t, EntityPotvrdePrava, "p-1", 1, razmjena.PotvrdaPrava{ID: "p-1", Entitet: EntityUsers, Zapis: uuid.NewString()})
+	necitljiva := bez
+	necitljiva.VersionID, necitljiva.Payload = oznakaU(time.Now(), 7), json.RawMessage(`[]`)
+	o, err := ObnoviNakonBrisanja(ctxRaz, k.db, k.rec, []ledger.Version{bez, necitljiva})
+	nuzno(t, err)
+	zeliObnovu(t, "potvrda bez računa", o, ObnovaNakonBrisanja{})
+}
+
+// Zapis kojem je zadnja obrisana verzija bila brisanje na površini ni ne
+// stoji, a veza dionice i letve u knjizi ima samo spomenike: ni jedno ni drugo
+// administrator nema što provjeriti. Opoziv ostaje na površini i nakon
+// brisanja, pa se broji.
+func TestObnovaNakonBrisanjaSamoSpomenika(t *testing.T) {
+	sNedovrsenima(t)
+	i := noviIzvorObrisaneLetve(t)
+	i.obrisi(t)
+	pomakniU3Dana(t, i.c, `archived = 1`)
+	obrisane, err := i.c.rec.ObrisiNeispravne(ctxRaz, time.Now(), true)
+	nuzno(t, err)
+	if !slices.ContainsFunc(obrisane, func(v ledger.Version) bool { return v.Entity == EntitySectionStations }) {
+		t.Fatal("među obrisanima nema veze dionice i letve")
+	}
+	o, err := ObnoviNakonBrisanja(ctxRaz, i.c.db, i.c.rec, obrisane)
+	nuzno(t, err)
+	if len(o.BezVerzije) != 0 || o.Obnovljeno == 0 {
+		t.Errorf("letva vraćena s dionicom: %+v", o)
+	}
+
+	c := noviCvor(t, "ured")
+	letve := NewStationRepository(c.db, c.rec)
+	veza := kaoBrisanje(izBuducnosti(t, EntitySectionStations, "veza-1", 5, map[string]string{"id": "veza-1"}))
+	ranija := veza
+	ranija.VersionID, ranija.CreatedAt = vid(1), time.Now().UTC()
+	nuzno(t, primiPaket(t, c, ranija, veza))
+	zeliObnovu(t, "veza s ranijim spomenikom", ocisti(t, c, 1), ObnovaNakonBrisanja{})
+	st := models.Station{Code: "PRB-1", Name: "Proba"}
+	nuzno(t, letve.CreateStation(ctxRaz, &st))
+	nuzno(t, letve.DeleteStation(ctxRaz, st.ID))
+	pomakniU3Dana(t, c, `entity = ?`, EntityStations)
+	zeliObnovu(t, "nastala i obrisana", ocisti(t, c, 2), ObnovaNakonBrisanja{})
+
+	id := "clanstvo:izmisljen-kljuc:1"
+	sad := time.Now().UTC().Truncate(time.Second)
+	opoziv := razmjena.Opoziv{ID: id, Vrsta: "clanstvo", NodeID: "stari", PublicKey: "izmisljen-kljuc", IssuedAt: sad, OpozvanoAt: sad}
+	nuzno(t, primiPaket(t, c, izBuducnosti(t, entitetOpozivi, id, 1, opoziv), kaoBrisanje(izBuducnosti(t, entitetOpozivi, id, 2, opoziv))))
+	zeliObnovu(t, "opoziv", ocisti(t, c, 2), ObnovaNakonBrisanja{BezVerzije: map[string]int{entitetOpozivi: 1}})
+}
+
+// Ispravak ili bilješka arhive samo iz budućnosti ustupa trenutak onome koji
+// je u knjizi na njemu živ. Bez drugoga ostaje i broji se; onaj kojeg na
+// površini nema samo se broji.
+func TestObnovaNakonBrisanjaNaTrenutkuArhive(t *testing.T) {
+	sNedovrsenima(t)
+	trenutak := time.Date(2026, 3, 1, 6, 0, 0, 0, time.UTC)
+	for _, s := range []struct {
+		entitet, upit string
+		zapis         func(tekst string, kad time.Time) (string, any)
+	}{
+		{EntityIspravci, `SELECT razlog FROM arhiva_ispravci`, func(tekst string, kad time.Time) (string, any) {
+			i := models.ArhivaIspravak{ID: uuid.New(), Letva: "proba-letva", Velicina: "vodostaj", Korak: "satni", Vrijeme: trenutak, Razlog: tekst, CreatedAt: kad, UpdatedAt: kad}
+			return i.ID.String(), i
+		}},
+		{EntityBiljeske, `SELECT tekst FROM arhiva_biljeske`, func(tekst string, kad time.Time) (string, any) {
+			b := models.ArhivaBiljeska{ID: uuid.New(), Letva: "proba-letva", Velicina: "vodostaj", Korak: "satni", Vrijeme: trenutak, Vrsta: "napomena", Tekst: tekst, CreatedAt: kad, UpdatedAt: kad}
+			return b.ID.String(), b
+		}},
+	} {
+		c := noviCvor(t, "ured")
+		id, dobar := s.zapis("ispravno", time.Now().Add(-time.Hour))
+		idLosega, los := s.zapis("krivo", time.Now().Add(72*time.Hour))
+		nuzno(t, primiPaket(t, c, verzijaZa(t, s.entitet, id, vid(1), dobar)))
+		nuzno(t, primiPaket(t, c, izBuducnosti(t, s.entitet, idLosega, 1, los)))
+		if x := tekstIz(t, c, s.upit); x != "krivo" {
+			t.Fatalf("%s prije brisanja: %q", s.entitet, x)
+		}
+		zeliObnovu(t, s.entitet, ocisti(t, c, 1), ObnovaNakonBrisanja{Obnovljeno: 1})
+		if x := tekstIz(t, c, s.upit); x != "ispravno" || redakaNaPovrsini(t, c, s.entitet) != 1 {
+			t.Errorf("%s nakon brisanja: %q", s.entitet, x)
+		}
+
+		sam := noviCvor(t, "sam")
+		nuzno(t, primiPaket(t, sam, izBuducnosti(t, s.entitet, idLosega, 1, los)))
+		zeliObnovu(t, s.entitet+" bez drugoga", ocisti(t, sam, 1), ObnovaNakonBrisanja{BezVerzije: map[string]int{s.entitet: 1}})
+		if n := redakaNaPovrsini(t, sam, s.entitet); n != 1 {
+			t.Errorf("%s bez drugoga: %d redaka", s.entitet, n)
+		}
+		_, err := sam.db.Exec(`DELETE FROM ` + s.entitet)
+		nuzno(t, err)
+		o, err := ObnoviNakonBrisanja(ctxRaz, sam.db, sam.rec, []ledger.Version{izBuducnosti(t, s.entitet, idLosega, 1, los)})
+		nuzno(t, err)
+		zeliObnovu(t, s.entitet+" nije na površini", o, ObnovaNakonBrisanja{BezVerzije: map[string]int{s.entitet: 1}})
+	}
+}
+
+// Greška baze pri ustupanju trenutka vraća se, a zapis čeka ponovni pokušaj
+func TestTrenutakArhiveGreskeBaze(t *testing.T) {
+	kad := time.Now()
+	zapis := func(d time.Duration) models.ArhivaIspravak {
+		return models.ArhivaIspravak{ID: uuid.New(), Letva: "proba-letva", Velicina: "vodostaj", Korak: "satni", Vrijeme: time.Date(2026, 3, 1, 6, 0, 0, 0, time.UTC), Razlog: "proba", CreatedAt: kad, UpdatedAt: kad.Add(d)}
+	}
+	for opis, kvar := range map[string]string{
+		"nema površine": `DROP TABLE arhiva_ispravci`,
+		"nema knjige":   `DROP TABLE record_versions`,
+		"ne briše se":   `CREATE TRIGGER zatvoreno BEFORE DELETE ON arhiva_ispravci BEGIN SELECT RAISE(ABORT, 'zabranjeno'); END`,
+	} {
+		sNedovrsenima(t)
+		c := noviCvor(t, "ured")
+		dobar, los := zapis(0), zapis(time.Hour)
+		nuzno(t, primiPaket(t, c, verzijaZa(t, EntityIspravci, dobar.ID.String(), vid(1), dobar), izBuducnosti(t, EntityIspravci, los.ID.String(), 1, los)))
+		obrisane, err := c.rec.ObrisiNeispravne(ctxRaz, time.Now(), true)
+		nuzno(t, err)
+		_, err = c.db.Exec(kvar)
+		nuzno(t, err)
+		if vracen, err := vratiDrugiNaTrenutak(ctxRaz, c.db, obrisane[0]); err == nil || vracen {
+			t.Errorf("%s: vraćen %v, greška %v", opis, vracen, err)
+		}
+		o := ObnovaNakonBrisanja{BezVerzije: map[string]int{}}
+		if err := o.bezVerzije(ctxRaz, c.db, obrisane); err == nil {
+			t.Errorf("%s: greška nije javljena", opis)
+		}
+		nuzno(t, c.db.Close())
+		if _, err := vratiDrugiNaTrenutak(ctxRaz, c.db, obrisane[0]); err == nil {
+			t.Errorf("%s: zatvorena baza mora javiti grešku", opis)
+		}
+	}
+}
+
+// Program je stao između brisanja i obnove, pa se popis obrisanih izgubio.
+// Obnova iz knjige i tada makne dvojnika lista čijeg potpisa u knjizi nema i
+// promjenu prava čije verzije nema, a dvojnik s potpisom u knjizi ostaje.
+func TestObnovaIzKnjigeMiceOstatkeObrisanih(t *testing.T) {
+	c, u := uredSRacunom(t, false)
+	podignut := u
+	podignut.IsGlobalAdmin, podignut.Phone = true, "099 2"
+	ispravna := tudjiRacun(t, podignut)
+	primi(t, c, []ledger.Version{ispravna})
+	podignut.Phone = "099 3"
+	primi(t, c, []ledger.Version{izBuducnosti(t, EntityUsers, u.ID.String(), 1, versionOfUser(podignut))})
+
+	b := noviCvor(t, "laptop")
+	prvi := predajIvu(t, c, "prvi")
+	predajIvu(t, b, "drugi")
+	posalji(t, b, c)
+	treci := listIve("krivo")
+	treci.ID = prvi.ID
+	kad := time.Now().Add(73 * time.Hour)
+	treci.PredanoAt, treci.CreatedAt, treci.UpdatedAt = &kad, time.Now(), time.Now()
+	nuzno(t, primiPaket(t, c, izBuducnosti(t, EntityVodocuvarski, prvi.ID, 2, treci)))
+	if n := len(listoviIve(t, c)); n != 3 {
+		t.Fatalf("listova prije brisanja %d, očekivana 3", n)
+	}
+	_, err := c.rec.ObrisiNeispravne(ctxRaz, time.Now(), true)
+	nuzno(t, err)
+
+	for range 2 {
+		_, err = ReplaySurface(ctxRaz, c.db, c.rec)
+		nuzno(t, err)
+		jedinaCeka(t, c, ispravna)
+		l := listoviIve(t, c)
+		if len(l) != 2 || l[0].Opis == "krivo" || l[1].Opis == "krivo" {
+			t.Errorf("nakon obnove %d listova: %+v", len(l), l)
+		}
+	}
+	// dvojnik s potpisom u knjizi ne ovisi o primjeni koja slijedi, a list bez
+	// ijedne verzije ostaje kakav jest
+	nuzno(t, makniOstatke(ctxRaz, c.db))
+	if n := len(listoviIve(t, c)); n != 2 {
+		t.Errorf("s potpisima u knjizi ostalo je %d listova", n)
+	}
+	_, err = c.db.Exec(`DELETE FROM record_versions WHERE entity = ?`, EntityVodocuvarski)
+	nuzno(t, err)
+	nuzno(t, makniOstatke(ctxRaz, c.db))
+	if n := len(listoviIve(t, c)); n != 2 {
+		t.Errorf("bez verzija ostalo je %d listova", n)
+	}
+	nuzno(t, c.db.Close())
+	if err := makniOstatke(ctxRaz, c.db); err == nil {
+		t.Error("ostaci u zatvorenoj bazi moraju javiti grešku")
+	}
+	if _, err := ReplaySurface(ctxRaz, c.db, c.rec); err == nil {
+		t.Error("obnova iz zatvorene baze mora javiti grešku")
+	}
+}
+
+// Greška baze pri micanju ostataka vraća se
+func TestOstaciObrisanihGreskeBaze(t *testing.T) {
+	for opis, kvar := range map[string]string{
+		"potvrde":  `DROP TABLE prava_na_potvrdi`,
+		"listovi":  `DROP TABLE vodocuvarski_listovi`,
+		"izvornik": `DROP TABLE vodocuvarski_izvornici`,
+		"verzije":  `UPDATE record_versions SET payload = '{' WHERE entity = '` + EntityVodocuvarski + `'`,
+	} {
+		sNedovrsenima(t)
+		c := noviCvor(t, "ured")
+		l := predajIvu(t, c, "prvi")
+		drugi := listIve("krivo")
+		drugi.ID = l.ID
+		kad := time.Now().Add(73 * time.Hour)
+		drugi.PredanoAt, drugi.CreatedAt, drugi.UpdatedAt = &kad, time.Now(), time.Now()
+		nuzno(t, primiPaket(t, c, izBuducnosti(t, EntityVodocuvarski, l.ID, 1, drugi)))
+		_, err := c.rec.ObrisiNeispravne(ctxRaz, time.Now(), true)
+		nuzno(t, err)
+		_, err = c.db.Exec(kvar)
+		nuzno(t, err)
+		if err := makniOstatke(ctxRaz, c.db); err == nil {
+			t.Errorf("%s: greška nije javljena", opis)
 		}
 	}
 }

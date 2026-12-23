@@ -3,11 +3,11 @@ package repository
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"slices"
+	"time"
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
@@ -19,7 +19,8 @@ import (
 // ono što je u knjizi ostalo (ApplyVersions), i kad mu redak već postoji.
 // Nove verzije ne nastaju. Zapis kojem u knjizi nije ostala nijedna verzija
 // za površinu ostaje kakav jest: nema se na što vratiti, a administrator
-// dobije koliko ih je.
+// dobije koliko ih je. Iznimka je bilješka ili ispravak arhive kad na istom
+// trenutku u knjizi stoji drugi (vratiDrugiNaTrenutak).
 
 // ObnovaNakonBrisanja kaže što je ObnoviNakonBrisanja vratila, a što nije
 type ObnovaNakonBrisanja struct {
@@ -51,9 +52,12 @@ func ObnoviNakonBrisanja(ctx context.Context, db *sql.DB, rec *ledger.Recorder, 
 
 func obnoviObrisane(ctx context.Context, db *sql.DB, rec *ledger.Recorder, obrisane []ledger.Version) (ObnovaNakonBrisanja, error) {
 	o := ObnovaNakonBrisanja{BezVerzije: map[string]int{}}
-	pogodjeni, err := o.saVerzijom(ctx, rec, obrisane)
+	pogodjeni, bez, err := saVerzijom(ctx, rec, obrisane)
 	if err == nil {
 		err = makniTragoveObrisanih(ctx, db, obrisane)
+	}
+	if err == nil {
+		err = o.bezVerzije(ctx, db, bez)
 	}
 	if err != nil {
 		return o, err
@@ -66,7 +70,7 @@ func obnoviObrisane(ctx context.Context, db *sql.DB, rec *ledger.Recorder, obris
 		o.NaPotvrdi, err = naPotvrdi(ctx, db, pogodjeni)
 	}
 	if err == nil {
-		o.Obnovljeno = max(0, len(pogodjeni)-o.Neuspjelo-o.NaPotvrdi)
+		o.Obnovljeno += max(0, len(pogodjeni)-o.Neuspjelo-o.NaPotvrdi)
 	}
 	return o, err
 }
@@ -81,28 +85,66 @@ func zaObnovuSDjecom(ctx context.Context, db *sql.DB, rec *ledger.Recorder, pogo
 	return zapisi, verzije, err
 }
 
-// saVerzijom su različiti zapisi obrisanih verzija kojima je u knjizi ostala
-// verzija koja smije na površinu (ispravnaZaPovrsinu); ostale prebroji
-func (o *ObnovaNakonBrisanja) saVerzijom(ctx context.Context, rec *ledger.Recorder, obrisane []ledger.Version) ([]zapisKnjige, error) {
-	var out []zapisKnjige
+// saVerzijom dijeli različite zapise obrisanih verzija na one kojima je u
+// knjizi ostala verzija koja smije na površinu (ispravnaZaPovrsinu) i na
+// ostale, a za svaki od ostalih vraća zadnju obrisanu verziju
+func saVerzijom(ctx context.Context, rec *ledger.Recorder, obrisane []ledger.Version) (ima []zapisKnjige, nema []ledger.Version, err error) {
 	vidjen := map[zapisKnjige]bool{}
-	for _, v := range obrisane {
-		z := zapisKnjige{v.Entity, v.EntityID}
-		if vidjen[z] {
+	for _, v := range slices.Backward(obrisane) { // redom oznake, pa je zadnja verzija zapisa prva
+		z, naPovrsini := pogodjenZapis(v)
+		if !naPovrsini || vidjen[z] {
 			continue
 		}
 		vidjen[z] = true
 		povijest, err := rec.History(ctx, z.entitet, z.id)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		if !slices.ContainsFunc(povijest, ispravnaZaPovrsinu) {
-			o.BezVerzije[z.entitet]++
+		if slices.ContainsFunc(povijest, ispravnaZaPovrsinu) {
+			ima = append(ima, z)
+		} else if v.Entity == z.entitet { // brisanje potvrde računu ne uzima verziju
+			nema = append(nema, v)
+		}
+	}
+	return ima, nema, nil
+}
+
+// pogodjenZapis je zapis koji brisanje verzije v dira na površini; false kad
+// takvog nema. Potvrda prava nema svoj redak, nego dira račun ili dužnost o
+// kojoj odlučuje. Vezu dionice i letve program slaže iz dionice, a u knjizi
+// ima samo spomenike.
+func pogodjenZapis(v ledger.Version) (zapisKnjige, bool) {
+	if v.Entity == EntityPotvrdePrava {
+		p, ok := potvrdaZapisa(v)
+		return zapisKnjige{p.Entitet, p.Zapis}, ok
+	}
+	return zapisKnjige{v.Entity, v.EntityID}, v.Entity != EntitySectionStations
+}
+
+// ostajeNakonSpomenika su entiteti kojima zapis može stajati na površini i kad
+// mu je zadnja verzija brisanje: opoziv se ne poništava, a ovjeren dnevnik i
+// akt brisanje ne miče
+var ostajeNakonSpomenika = map[string]bool{entitetOpozivi: true, EntityJournals: true, EntityAkti: true}
+
+// bezVerzije prebroji zapise kojima u knjizi nije ostalo ništa za površinu;
+// v je zadnja obrisana verzija svakog. Zapis koji je ona obrisala na površini
+// i ne stoji, pa se ne broji (osim ostajeNakonSpomenika).
+func (o *ObnovaNakonBrisanja) bezVerzije(ctx context.Context, db *sql.DB, zadnje []ledger.Version) error {
+	for _, v := range zadnje {
+		if v.Archived && !ostajeNakonSpomenika[v.Entity] {
 			continue
 		}
-		out = append(out, z)
+		vracen, err := vratiDrugiNaTrenutak(ctx, db, v)
+		if err != nil {
+			return err
+		}
+		if vracen {
+			o.Obnovljeno++
+		} else {
+			o.BezVerzije[v.Entity]++
+		}
 	}
-	return out, nil
+	return nil
 }
 
 // vezaDezurstvaDnevnika nije strani ključ, ali dežurstvo ide za ovjerom i
@@ -196,6 +238,7 @@ func neuspjeliMedju(zapisi []zapisKnjige, err error) (int, error) {
 
 // makniTragoveObrisanih miče ono što je uz obrisane verzije ostalo na ovom
 // računalu, a primjena to ne bi maknula: potvrde prava i dvojnike listova
+// (i makniOstatke)
 func makniTragoveObrisanih(ctx context.Context, db *sql.DB, obrisane []ledger.Version) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -205,14 +248,57 @@ func makniTragoveObrisanih(ctx context.Context, db *sql.DB, obrisane []ledger.Ve
 	for _, v := range obrisane {
 		if _, prava := ogradePrava[v.Entity]; prava {
 			err = makniPotvrduObrisane(ctx, tx, v)
-		} else if v.Entity == EntityVodocuvarski {
-			err = makniDvojnikObrisane(ctx, tx, v)
 		}
 		if err != nil {
 			return fmt.Errorf("ostatak obrisane verzije: %w", err)
 		}
 	}
+	if err := makniOstatkeTx(ctx, tx); err != nil {
+		return err
+	}
 	return tx.Commit()
+}
+
+// makniOstatke miče ostatke verzija kojih u knjizi više nema i kad se popis
+// obrisanih izgubio, jer je program stao između brisanja i obnove. Zove se
+// pri obnovi iz knjige (ReplaySurface).
+func makniOstatke(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := makniOstatkeTx(ctx, tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func makniOstatkeTx(ctx context.Context, tx *sql.Tx) error {
+	err := makniPotvrdeBezVerzije(ctx, tx)
+	if err == nil {
+		err = makniDvojnikeBezPotpisa(ctx, tx)
+	}
+	if err != nil {
+		return fmt.Errorf("ostatak obrisane verzije: %w", err)
+	}
+	return nil
+}
+
+// cekaBezVerzije: promjena prava p čeka potvrdu, a verzije u knjizi nema
+const cekaBezVerzije = `p.stanje = '` + PravaCeka + `' AND NOT EXISTS (SELECT 1 FROM record_versions v WHERE v.version_id = p.version_id)`
+
+// makniPotvrdeBezVerzije je makniPotvrduObrisane za sve promjene prava koje
+// čekaju potvrdu, a verzije u knjizi nemaju
+func makniPotvrdeBezVerzije(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM prava_na_potvrdi AS z WHERE z.stanje = ?
+		AND EXISTS (SELECT 1 FROM prava_na_potvrdi p WHERE p.entity = z.entity AND p.entity_id = z.entity_id AND `+cekaBezVerzije+`)
+		AND z.version_id = (SELECT MAX(w.version_id) FROM record_versions w
+			WHERE w.entity = z.entity AND w.entity_id = z.entity_id AND `+ledger.UvjetVremena("w.created_at")+`)`, PravaZamijenjeno)
+	if err == nil {
+		_, err = tx.ExecContext(ctx, `DELETE FROM prava_na_potvrdi AS p WHERE `+cekaBezVerzije)
+	}
+	return err
 }
 
 // makniPotvrduObrisane miče promjenu prava koja je čekala potvrdu, a verzije
@@ -227,21 +313,41 @@ func makniPotvrduObrisane(ctx context.Context, tx *sql.Tx, v ledger.Version) err
 	return err
 }
 
-// makniDvojnikObrisane miče s površine list potpisa koji je nosila samo
-// obrisana verzija v, kad je u knjizi ostala neka verzija tog lista. Primjena
-// zna samo za potpise iz knjige (upisiDvojnike), pa bi takav dvojnik ostao, a
-// drugo računalo s istom knjigom ga ne bi imalo.
-func makniDvojnikObrisane(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
-	var l models.VodocuvarskiList
-	if json.Unmarshal(v.Payload, &l) != nil || !l.Predan() {
-		return nil // nečitljiv ili nepredan list nema dvojnika
+// makniDvojnikeBezPotpisa miče s površine dvojnike lista
+// (models.IDDvostrukogLista) čiji potpis nije ni u jednoj verziji tog lista,
+// a u knjizi je ostala neka verzija. Primjena zna samo za potpise iz knjige
+// (upisiDvojnike), pa bi takav dvojnik ostao, a drugo računalo s istom
+// knjigom ga ne bi imalo.
+func makniDvojnikeBezPotpisa(ctx context.Context, tx *sql.Tx) error {
+	type par struct {
+		dvojnik, list string
+		predan        time.Time
 	}
-	verzije, err := verzijeListaTx(ctx, tx, v.EntityID)
-	if err != nil || len(verzije) == 0 || slices.ContainsFunc(potpisiVerzija(verzije), l.PredanoAt.Equal) {
+	var parovi []par
+	err := citajRedove(ctx, tx, `SELECT d.id, l.id, d.predano_at FROM vodocuvarski_listovi d
+		JOIN vodocuvarski_listovi l ON l.user_id = d.user_id AND l.datum = d.datum AND l.id != d.id
+		WHERE d.predano_at IS NOT NULL AND `+ledger.UvjetVremena("d.predano_at"), nil, func(rows *sql.Rows) error {
+		var p par
+		err := rows.Scan(&p.dvojnik, &p.list, &p.predan)
+		if err == nil && p.dvojnik == models.IDDvostrukogLista(p.list, p.predan) {
+			parovi = append(parovi, p)
+		}
+		return err
+	})
+	for _, p := range parovi {
+		if err == nil {
+			err = makniDvojnikBezPotpisa(ctx, tx, p.list, p.dvojnik, p.predan)
+		}
+	}
+	return err
+}
+
+func makniDvojnikBezPotpisa(ctx context.Context, tx *sql.Tx, id, dvojnik string, predan time.Time) error {
+	verzije, err := verzijeListaTx(ctx, tx, id)
+	if err != nil || len(verzije) == 0 || slices.ContainsFunc(potpisiVerzija(verzije), predan.Equal) {
 		return err
 	}
-	dvojnik := models.IDDvostrukogLista(v.EntityID, *l.PredanoAt)
-	if err := upisiIzvornikLista(ctx, tx, v.EntityID, dvojnik, nil); err != nil {
+	if err := upisiIzvornikLista(ctx, tx, id, dvojnik, nil); err != nil {
 		return err
 	}
 	return upisiDvojnika(ctx, tx, dvojnik, nil)

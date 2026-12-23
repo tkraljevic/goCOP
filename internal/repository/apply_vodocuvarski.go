@@ -52,6 +52,7 @@ type verzijaLista struct {
 	list       models.VodocuvarskiList
 	cvor       string // čvor koji je verziju upisao
 	verzija    string // oznaka verzije, redom nastanka na čvoru
+	kanal      string
 }
 
 // vodocuvarskiIzPovijesti upisuje list složen iz povijesti; i vrijeme
@@ -126,7 +127,7 @@ func upisiSlozeni(ctx context.Context, tx *sql.Tx, id string, l *models.Vodocuva
 // verzije koja u sadržaju nosi list druge oznake (listPodOznakom) ili
 // vrijeme koje baza ne zna pročitati (vremenaIspravna)
 func verzijeListaTx(ctx context.Context, tx *sql.Tx, id string) ([]verzijaLista, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT archived, payload, node_id, version_id FROM record_versions
+	rows, err := tx.QueryContext(ctx, `SELECT archived, payload, node_id, version_id, channel FROM record_versions
 		WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id`, EntityVodocuvarski, id)
 	if err != nil {
 		return nil, err
@@ -137,7 +138,7 @@ func verzijeListaTx(ctx context.Context, tx *sql.Tx, id string) ([]verzijaLista,
 		var arhivirana int
 		var payload string
 		var v verzijaLista
-		if err := rows.Scan(&arhivirana, &payload, &v.cvor, &v.verzija); err != nil {
+		if err := rows.Scan(&arhivirana, &payload, &v.cvor, &v.verzija, &v.kanal); err != nil {
 			return nil, err
 		}
 		v.arhivirana = arhivirana != 0

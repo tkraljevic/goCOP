@@ -22,7 +22,7 @@ func porukaNakonBrisanja(obrisano int, o repository.ObnovaNakonBrisanja, err err
 		dijelovi = append(dijelovi, "Zapisi su obnovljeni iz knjige.")
 	}
 	if n := o.NaPotvrdi; n > 0 {
-		dijelovi = append(dijelovi, fmt.Sprintf("Promjena prava čeka potvrdu za %d %s.", n, models.UzBrojHR(n, "račun ili dužnost", "računa ili dužnosti", "računa ili dužnosti")))
+		dijelovi = append(dijelovi, fmt.Sprintf("Promjena prava čeka potvrdu za %d %s i dotad ne vrijedi.", n, models.UzBrojHR(n, "račun ili dužnost", "računa ili dužnosti", "računa ili dužnosti")))
 	}
 	if n := o.Neuspjelo; n > 0 {
 		vrsta = "error"

@@ -87,7 +87,8 @@ func (r *VodocuvarRepository) pripremiSazimanje(ctx context.Context) (int, []str
 
 // pripremiZapisLista upiše zapis lista kakav vrijedi, kad zadnja verzija nije
 // takva, i javi je li ga upisao i mora li zapis ostati cijeli: takav je zapis
-// s dva potpisa i onaj koji se ne upisuje (ostajeKakavJest)
+// s dva potpisa, onaj koji se ne upisuje (ostajeKakavJest) i onaj kojem bi
+// od verzija koje razmjena danas prima ostao drukčiji list (trebaPrimljive)
 func (r *VodocuvarRepository) pripremiZapisLista(ctx context.Context, tx *sql.Tx, id string, ispravci []ledger.Version) (upisan, cijeli bool, err error) {
 	s, upisati, err := slozeniZaSazimanje(ctx, tx, id)
 	if err != nil {
@@ -97,7 +98,7 @@ func (r *VodocuvarRepository) pripremiZapisLista(ctx context.Context, tx *sql.Tx
 	if err != nil {
 		return false, false, err
 	}
-	cijeli = ostaje || len(s.dvojnici) > 0
+	cijeli = ostaje || len(s.dvojnici) > 0 || trebaPrimljive(id, s.verzije)
 	if ostaje || !upisati {
 		return false, cijeli, nil
 	}
@@ -113,6 +114,34 @@ func ostajeKakavJest(s slozeniListovi, upisati bool, ispravci []ledger.Version) 
 		return true, nil
 	}
 	return jeLiNestaloSLista(ispravci, s.glavni)
+}
+
+// trebaPrimljive javlja da se list složen iz verzija koje bi razmjena danas
+// primila razlikuje od zadnje takve verzije, a zadnju u knjizi danas ne bi
+// primila. Dok je tako, drugo računalo dobije samo te verzije, a kad se
+// verzija iz budućnosti obriše, samo one i ostanu. Sažimanje bi od njih
+// ostavilo zadnju, a predaja ili bilješka mogu stajati na starijoj.
+func trebaPrimljive(id string, verzije []verzijaLista) bool {
+	sada := time.Now()
+	var primljive []verzijaLista
+	for _, v := range verzije {
+		if v.primljiva(id, sada) {
+			primljive = append(primljive, v)
+		}
+	}
+	if len(primljive) == 0 || verzije[len(verzije)-1].primljiva(id, sada) {
+		return false
+	}
+	s := slozi(id, primljive)
+	return len(s.dvojnici) > 0 || s.glavni != nil && !jednakZadnjoj(s.glavni, primljive[len(primljive)-1])
+}
+
+// primljiva javlja bi li razmjena danas primila ovu verziju lista id
+// (ledger.ProvjeriPrimljenu). Vrijeme nastanka joj se da pročitati, jer
+// druge u slaganje i ne ulaze (verzijeListaTx).
+func (v verzijaLista) primljiva(id string, sada time.Time) bool {
+	return ledger.ProvjeriPrimljenu(ledger.Version{VersionID: v.verzija, Entity: EntityVodocuvarski, EntityID: id,
+		NodeID: v.cvor, Channel: v.kanal, CreatedAt: sada}, "", sada) == nil
 }
 
 // slozeniZaSazimanje slaže listove zapisa iz povijesti i javlja treba li
