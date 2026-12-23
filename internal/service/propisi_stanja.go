@@ -269,7 +269,7 @@ func zadrziIzbor(st *StranicaPropisa, odabrano OpcijaStanja) {
 // dodajPromjene uspoređuje svaki dio kroz stanja (prvo je stanje od kojeg
 // se gledaju promjene, a izmjena stanja j je red[od+j-1]) i dijelovima koji
 // su se promijenili stavlja retke s promjenama. Cjeline (glave, dijelovi
-// Plana) se ne uspoređuju.
+// Plana) se ne uspoređuju, osim priloga, koji ima tekst kao članak.
 func dodajPromjene(st *StranicaPropisa, stanja []propisi.StanjePropisa, red []models.IzmjenaPropisa, od int, boje map[models.IzdanjeNN]int) {
 	poStanju := make([]map[string]*models.DioPropisa, len(stanja))
 	for j, s := range stanja {
@@ -282,7 +282,7 @@ func dodajPromjene(st *StranicaPropisa, stanja []propisi.StanjePropisa, red []mo
 	}
 	for i := range st.Dijelovi {
 		d := &st.Dijelovi[i]
-		if d.Cjelina() {
+		if d.Cjelina() && d.Vrsta != models.DioPrilog {
 			continue
 		}
 		niz := make([]propisi.StanjeDijela, len(stanja))

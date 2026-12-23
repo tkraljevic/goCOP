@@ -10,8 +10,12 @@
 </section>
 {{else if .Promjene}}
 <section class="propis-dio propis-{{.Vrsta}} propis-s-promjenama" id="{{.Oznaka}}">
+  {{if .Cjelina}}
+  <h2 class="propis-naslov-cjeline">{{.Naziv}}{{with .Promjene.Naslov}} <span>{{template "propisKomadi" .Komadi}}</span>{{end}}{{with .Poveznica}} <a class="propis-stalna" href="{{.}}" aria-label="{{$.OpisPoveznice}}">{{icon "link"}}</a>{{end}}</h2>
+  {{else}}
   {{with .Promjene.Naslov}}{{if eq $.Vrsta "clanak"}}<p class="propis-naslov-iznad">{{template "propisKomadi" .Komadi}}</p>{{end}}{{end}}
   <h3 class="propis-naslov">{{.Naziv}}{{with .Poveznica}} <a class="propis-stalna" href="{{.}}" aria-label="{{$.OpisPoveznice}}">{{icon "link"}}</a>{{end}}</h3>
+  {{end}}
   {{range .Oznake}}{{template "propisOznake" .}}{{end}}
   {{with .Promjene}}{{if .Brisan}}<p class="propis-promjene-brisan boja-izmjene-{{.Boja}}"><span class="propis-promjena-nn">{{.Brisan}}</span></p>{{end}}
   {{range .Retci}}<p class="propis-promjene-redak razina-{{.Razina}}">{{template "propisKomadi" .Komadi}}</p>{{end}}{{end}}
