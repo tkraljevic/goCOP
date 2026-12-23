@@ -694,7 +694,7 @@ const porukaPotvrdenList = "list je potvrđen s obje strane i više se ne mijenj
 // očitanje tog dana, a kad ga nema, zadnje prije njega, s datumom da se vidi
 // da je starije
 func (s *JournalService) waterLevels(ctx context.Context, j *models.Journal, day time.Time) string {
-	razine, _, _ := s.vodostajiDana(ctx, j, day)
+	razine, _, _ := s.vodostajiDana(ctx, j, day) // greška je već zapisana u dnevnik programa, a vodostaji su ono što se dalo pročitati
 	return razine
 }
 
