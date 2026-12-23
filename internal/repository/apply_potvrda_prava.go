@@ -242,7 +242,7 @@ func potpisiPrijelaz(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potp
 	if !ok {
 		return razmjena.ErrBezKljucaMreze
 	}
-	_, err := rec.Record(ctx, tx, EntityPotvrdePrava, p.ID, p)
+	_, err := rec.RecordPotpisan(ctx, tx, EntityPotvrdePrava, p.ID, p)
 	return err
 }
 
@@ -422,7 +422,7 @@ func potpisiSPravima(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potp
 	if !ok {
 		return razmjena.ErrBezKljucaMreze
 	}
-	_, err := rec.Record(ctx, tx, EntityPotvrdePrava, p.ID, p)
+	_, err := rec.RecordPotpisan(ctx, tx, EntityPotvrdePrava, p.ID, p)
 	return err
 }
 

@@ -699,3 +699,46 @@ func verzijaTrecega(t *testing.T, i int, entitet, zapis string, sadrzaj any) led
 	return ledger.Version{VersionID: oznakaPoslije(t, time.Duration(i+1)*time.Second), Entity: entitet, EntityID: zapis, NodeID: treceRacunalo,
 		Payload: b, CreatedAt: time.Now().UTC(), SchemaVersion: 1}
 }
+
+// Odluka o pravima i prijelaz potpisuju se i kad pod njihovom oznakom u
+// knjizi već stoji zapis novije sheme
+func TestPotvrdaKljucemIzaNovijeSheme(t *testing.T) {
+	m := novaMrezaBezPrijelaza(t, laptopMreze)
+	k, b := m.kljucem, m.ostala[0]
+	zauzmi := func(p razmjena.PotvrdaPrava) {
+		t.Helper()
+		p, ok := m.potpis.PotpisiPotvrdu(p)
+		if !ok {
+			t.Fatal("potvrda nije potpisana")
+		}
+		v := verzijaTrecega(t, 0, EntityPotvrdePrava, p.ID, map[string]string{"id": p.ID})
+		v.SchemaVersion = 99
+		primi(t, k, []ledger.Version{v})
+	}
+	zauzmi(razmjena.PotvrdaPrava{Odluka: razmjena.OdlukaPotvrdeno, VersionID: oznakaPrijelaza, Entitet: entitetPrijelaza,
+		Zapis: razmjena.PublicKeyString(m.potpis.kljuc.Public), Nacin: razmjena.NacinStanje})
+	if _, err := PotpisiStanjePrava(ctxRaz, k.db, k.rec, m.potpis); err != nil {
+		t.Fatalf("prijelaz: %v", err)
+	}
+	posalji(t, k, b)
+	for _, odluka := range []string{razmjena.OdlukaPotvrdeno, razmjena.OdlukaOdbijeno} {
+		u := noviAdmin("racun-" + odluka)
+		nuzno(t, m.racuni(b).CreateUser(&u, nil))
+		posalji(t, b, k)
+		ceka := cekaju(t, k)
+		if len(ceka) != 1 {
+			t.Fatalf("%s: čeka %d promjena", odluka, len(ceka))
+		}
+		zauzmi(razmjena.PotvrdaPrava{Odluka: odluka, VersionID: ceka[0].VersionID, Entitet: EntityUsers, Zapis: u.ID.String()})
+		odluci := PotvrdiPromjenuPrava
+		if odluka == razmjena.OdlukaOdbijeno {
+			odluci = OdbijPromjenuPrava
+		}
+		if err := odluci(ctxRaz, k.db, k.rec, m.potpis, ceka[0].VersionID, tkoOdlucuje); err != nil || len(cekaju(t, k)) != 0 {
+			t.Errorf("%s: %v, čeka %d", odluka, err, len(cekaju(t, k)))
+		}
+		if p := potvrdeUKnjizi(t, k, u.ID.String()); len(p) != 2 || !p[0].Vrijedi(m.potpis.kljuc.Public) && !p[1].Vrijedi(m.potpis.kljuc.Public) {
+			t.Errorf("%s: u knjizi %+v", odluka, p)
+		}
+	}
+}
