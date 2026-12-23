@@ -18,7 +18,7 @@ func (d DioPropisa) Naziv() string {
 		naziv = naziviVrstaDijela[DioOdlomak]
 	}
 	broj := d.Broj
-	if d.Vrsta == DioPrilog && broj != "" && !strings.HasSuffix(broj, ".") {
+	if d.Vrsta == DioPrilog && broj != "" && !strings.Contains(broj, ".") {
 		broj += "."
 	}
 	switch {
