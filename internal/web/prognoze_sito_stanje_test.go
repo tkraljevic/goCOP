@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,6 +15,7 @@ import (
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/pomocnik"
 	"gocop/internal/prognoza"
 	"gocop/internal/repository"
 	"gocop/internal/service"
@@ -139,16 +143,21 @@ func TestSitoNeVrijediNakonPromjeneCekanja(t *testing.T) {
 	pitaj("novo čekanje zapamćeno", 6)
 }
 
-// pokvarenoSito ne zna prosijati.
-type pokvarenoSito struct{}
+// obaSitaSGreskom ne zna prosijati, ni za stranicu ni za izvoz.
+type obaSitaSGreskom struct{}
 
-func (pokvarenoSito) Prosij(context.Context, string, time.Time, time.Time) (prognoza.Prosijano, error) {
+func (obaSitaSGreskom) Prosij(context.Context, string, time.Time, time.Time) (prognoza.Prosijano, error) {
 	return prognoza.Prosijano{}, errors.New("sito se ne da pročitati")
 }
 
-// Graf u Excelu i „Zadnje mjerenje” odvojene letve gledaju mjerenja kao
-// stranica: sat koji sito izbaci (skok od 1400 cm) nije mjerenje, a kad se
-// sito ne da pročitati, vrijednosti nema.
+func (obaSitaSGreskom) ProsijOcitanja(context.Context, string, []models.Reading) (prognoza.Prosijano, error) {
+	return prognoza.Prosijano{}, errors.New("sito se ne da pročitati")
+}
+
+// Sat koji sito izbaci (skok od 1400 cm) nije mjerenje ni na grafu u
+// Excelu ni u „Zadnjem mjerenju” odvojene letve: graf ondje ima rupu.
+// Kad se sito ne da pročitati, vrijednosti nema. Graf gleda sito izvoza, a
+// zadnje mjerenje sito stranice.
 func TestIzvozBezIzbacenogSata(t *testing.T) {
 	izmisljeniSusjedi(t)
 	dan := time.Date(2026, 10, 12, 0, 0, 0, 0, models.Zagreb)
@@ -159,18 +168,22 @@ func TestIzvozBezIzbacenogSata(t *testing.T) {
 	r.upisi("srednja", izdano, 1400, models.ReadingSourceImport)
 	ctx := context.Background()
 	st := r.postaje["srednja"]
-	m := r.h.mjerenoSatno(ctx, st, izdano, 3)
-	if _, ima := m[0]; ima || m[-1] != 120 || m[-3] != 120 {
-		t.Errorf("graf: %v, želim 120 cm do 11 h i bez sata izdanja", m)
+	m, izbaceno := r.h.mjerenoSatno(ctx, st, izdano, 3)
+	if _, ima := m[0]; ima || m[-1] != 120 || m[-3] != 120 || !izbaceno[0] || len(izbaceno) != 1 {
+		t.Errorf("graf: %v, izbačeno %v, želim 120 cm do 11 h i rupu u satu izdanja", m, izbaceno)
 	}
 	if z := r.h.zadnjeMjerenje(ctx, st, izdano); !strings.HasPrefix(z, "Zadnje mjerenje: 120 cm") {
 		t.Errorf("zadnje mjerenje: %q", z)
 	}
 
-	r.h.SetSito(func() SitoOcitanja { return pokvarenoSito{} })
-	if m := r.h.mjerenoSatno(ctx, st, izdano, 3); len(m) != 0 {
-		t.Errorf("graf uz pokvareno sito: %v", m)
+	r.h.SetSitoIzvoza(func() SitoIzvoza { return obaSitaSGreskom{} })
+	if m, _ := r.h.mjerenoSatno(ctx, st, izdano, 3); len(m) != 0 {
+		t.Errorf("graf uz pokvareno sito izvoza: %v", m)
 	}
+	if z := r.h.zadnjeMjerenje(ctx, st, izdano); !strings.HasPrefix(z, "Zadnje mjerenje: 120 cm") {
+		t.Errorf("zadnje mjerenje gleda sito izvoza: %q", z)
+	}
+	r.h.SetSito(func() SitoOcitanja { return obaSitaSGreskom{} })
 	if z := r.h.zadnjeMjerenje(ctx, st, izdano); z != "" {
 		t.Errorf("zadnje mjerenje uz pokvareno sito: %q", z)
 	}
@@ -194,5 +207,218 @@ func TestPosluziteljDajeStanjeSita(t *testing.T) {
 	}
 	if _, err := s.prognozeH.stanjeSita(context.Background(), "x-letva"); err != nil {
 		t.Errorf("opis oznaka i čekanja: %v", err)
+	}
+}
+
+// Graf ne premošćuje sate koje je sito izbacilo: ravna crta „izmjereno”
+// preko kvara izgledala bi kao mjerenje. Sate koje uređaj nije javio
+// premošćuje kao i prije.
+func TestGrafNePremoscujeIzbaceneSate(t *testing.T) {
+	nan := math.NaN()
+	v := []float64{100, nan, nan, 130, nan, 150}
+	premosti(v, 3, map[int]bool{2: true})
+	if !math.IsNaN(v[1]) || !math.IsNaN(v[2]) || v[4] != 140 {
+		t.Errorf("premošćeno %v, želim rupu u 1–2 i 140 u 4", v)
+	}
+}
+
+// Izdanje je od prije sto dana, pa su očitanja Srednje oko njega samo u
+// arhivi (120 cm). U bazi je ostao lažni skok na 900 cm dva sata prije
+// izdanja. Sito izvoza ga prepoznaje uz očitanja iz arhive, pa ga graf u
+// Excelu ne crta, nego ondje ima rupu.
+func TestGrafRanijegIzdanjaBezSkoka(t *testing.T) {
+	r := novaRijekaSKvarom(t)
+	ctx := context.Background()
+	izdano := time.Now().UTC().Truncate(time.Hour).Add(-100 * 24 * time.Hour)
+	sat := func(h int) time.Time { return izdano.Add(time.Duration(h) * time.Hour) }
+	srednja := r.postaje["srednja"].ID.String()
+	cm := 900
+	if err := r.ocitanja.Create(ctx, &models.Reading{StationID: srednja, MeasuredAt: sat(-2), LevelCm: &cm,
+		Source: models.ReadingSourceImport, Origin: "hv-javno"}); err != nil {
+		t.Fatal(err)
+	}
+	var vrijednosti []string
+	for h := -48; h <= 10; h++ {
+		if h != -2 {
+			vrijednosti = append(vrijednosti, fmt.Sprintf("(1, %d, 120)", sat(h).Unix()))
+		}
+	}
+	arh := arhivaBrojki(t, []nizBrojki{{letva: "srednja", izvor: "hv-uzivo", velicina: "vodostaj", vrsta: "satni"}},
+		`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES `+strings.Join(vrijednosti, ", "))
+	r.ocitanja.PostaviJavnaIzArhive(func() *repository.ArhivaRepository { return arh }, map[string]string{"hv-javno": "hv-uzivo"})
+	r.h.SetArhiva(func() *repository.ArhivaRepository { return arh })
+	t.Cleanup(func() {
+		// razdoblja zaborava pamte se u paketu; drugi testovi kreću bez njih
+		if _, err := r.baza.Exec(`DELETE FROM zaboravljena_javna`); err != nil {
+			t.Error(err)
+		}
+		if err := repository.UcitajZaboravljeno(context.Background(), r.baza); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := r.ocitanja.ZapamtiZaboravljeno(ctx, repository.ZaboravljenoRazdoblje{StationID: srednja, Origin: "hv-javno",
+		Od: sat(-72), Do: sat(11)}); err != nil {
+		t.Fatal(err)
+	}
+	m, izbaceno := r.h.mjerenoSatno(ctx, r.postaje["srednja"], izdano, 6)
+	if _, ima := m[-2]; ima || !izbaceno[-2] || m[-3] != 120 || m[-1] != 120 {
+		t.Errorf("graf ranijeg izdanja: %v, izbačeno %v", m, izbaceno)
+	}
+}
+
+// Vodočuvar je očitao Srednju u 11:00 (125 cm), a mjerni uređaj u 11:10
+// javlja 900 cm. Sito za sat uzima očitanje najbliže punom satu, ručno, pa
+// taj sat ne gleda kao automatski i uređaj ne izbaci. U istom satu ručno
+// ima prednost: „Zadnje mjerenje” i graf daju 125 cm, uz ručnu oznaku kvara
+// i kad uređaj čeka ručno očitanje. Isto je uz zdrav uređaj: ručno u 11:50
+// ima prednost pred uređajem u 12:00.
+func TestRucnoIUredjajUIstomSatu(t *testing.T) {
+	izmisljeniSusjedi(t)
+	dan := time.Date(2026, 10, 12, 0, 0, 0, 0, models.Zagreb)
+	izdano := dan.Add(12 * time.Hour)
+	for _, slucaj := range []string{"oznaka", "čekanje", "zdrav"} {
+		r := novaRijekaSKvarom(t)
+		ctx := context.Background()
+		rucno := func(kad time.Time, cm int) {
+			t.Helper()
+			if err := r.ocitanja.Create(ctx, &models.Reading{StationID: r.postaje["srednja"].ID.String(), MeasuredAt: kad,
+				LevelCm: &cm, Source: models.ReadingSourceManual, Quality: models.PouzdaneKvalitete[0],
+				VrstaBiljeske: models.PouzdaneVrsteRucnog[0]}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r.satno("gornja", dan.Add(-70*time.Hour), izdano, mirno(60))
+		sat := -1
+		switch slucaj {
+		case "oznaka":
+			r.satno("srednja", dan.Add(-70*time.Hour), izdano.Add(-2*time.Hour), mirno(120))
+			if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, do_, razlog, oznacio, created_at, updated_at)
+				VALUES ('o1', 'srednja', ?, NULL, 'plovak zapeo', 'Ana Anić', ?, ?)`, izdano.Add(-2*time.Hour), izdano, izdano); err != nil {
+				t.Fatal(err)
+			}
+		case "čekanje":
+			r.satno("srednja", dan.Add(-70*time.Hour), izdano.Add(-2*time.Hour), mirno(400))
+			rucno(izdano.Add(-30*time.Hour), 120)
+		case "zdrav":
+			r.satno("srednja", dan.Add(-70*time.Hour), izdano, mirno(120))
+			sat = 0
+		}
+		if sat == -1 {
+			r.upisi("srednja", izdano.Add(-50*time.Minute), 900, models.ReadingSourceImport)
+			rucno(izdano.Add(-time.Hour), 125)
+		} else {
+			rucno(izdano.Add(-10*time.Minute), 125)
+		}
+		st := r.postaje["srednja"]
+		if m, _ := r.h.mjerenoSatno(ctx, st, izdano, 3); m[sat] != 125 {
+			t.Errorf("%s: graf u satu %d %v, želim ručno 125", slucaj, sat, m[sat])
+		}
+		if z := r.h.zadnjeMjerenje(ctx, st, izdano); !strings.HasPrefix(z, "Zadnje mjerenje: 125 cm") {
+			t.Errorf("%s: %q", slucaj, z)
+		}
+	}
+}
+
+// brojiStanje broji koliko je puta opis oznaka i čekanja pročitan.
+type brojiStanje struct {
+	mu    sync.Mutex
+	letve map[string]int
+}
+
+func (b *brojiStanje) stanje(_ context.Context, letva string) (string, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.letve[letva]++
+	return "bez oznaka", nil
+}
+
+// Stranica za svaku letvu više puta pita sito (sada, srednjak, graf,
+// zadnje mjerenje). Opis oznaka i čekanja čita se jednom po letvi za cijeli
+// zahtjev, a sljedeći zahtjev ga čita iznova, pa nova oznaka vrijedi pri
+// idućem otvaranju. Kontekst prijave i vrata pomoćnika imaju mjesto za opis.
+func TestOpisOznakaJednomPoZahtjevu(t *testing.T) {
+	izmisljeniSusjedi(t)
+	dan := time.Date(2026, 10, 12, 0, 0, 0, 0, models.Zagreb)
+	izdano := dan.Add(11 * time.Hour)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", dan.Add(-70*time.Hour), izdano, mirno(120))
+	r.satno("gornja", dan.Add(-70*time.Hour), izdano, mirno(60))
+	b := &brojiStanje{letve: map[string]int{}}
+	r.h.SetStanjeSita(b.stanje)
+	otvori := func(ctx context.Context) {
+		t.Helper()
+		for _, kod := range []string{"srednja", "gornja"} {
+			st := r.postaje[kod]
+			if _, err := r.h.mjerenja(ctx, st, izdano.Add(-24*time.Hour), izdano); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.h.mjerenjaBezKvara(ctx, st, izdano.Add(-48*time.Hour), izdano); err != nil {
+				t.Fatal(err)
+			}
+			r.h.zadnjeMjerenje(ctx, st, izdano)
+		}
+	}
+	otvori(uzStanjeSita(context.Background()))
+	if b.letve["srednja"] != 1 || b.letve["gornja"] != 1 {
+		t.Errorf("u jednom zahtjevu opis pročitan %v puta, želim jednom po letvi", b.letve)
+	}
+	otvori(uzStanjeSita(context.Background()))
+	if b.letve["srednja"] != 2 {
+		t.Errorf("idući zahtjev ne čita opis iznova: %v", b.letve)
+	}
+	otvori(context.Background())
+	if b.letve["srednja"] != 5 {
+		t.Errorf("bez mjesta u zahtjevu opis se čita pri svakom pitanju: %v", b.letve)
+	}
+	for ime, ctx := range map[string]context.Context{
+		"prijava":  kontekstPrijave(context.Background(), &service.SessionView{}, models.Visibility{}, false, uuid.Nil),
+		"pomoćnik": kontekstMCP(context.Background(), pomocnik.Korisnik{}),
+	} {
+		if _, ima := ctx.Value(kljucStanjaSita{}).(*stanjaZahtjeva); !ima {
+			t.Errorf("%s: zahtjev nema mjesta za opis oznaka", ime)
+		}
+	}
+}
+
+// Na grafu Srednje u Excelu sat sa skokom od 1400 cm dva sata prije
+// izdanja ostaje rupa: nije premošćen crtom od 120 do 120 cm.
+func TestGrafIzvozaImaRupuNaSkoku(t *testing.T) {
+	izmisljeniSusjedi(t)
+	dan := time.Date(2026, 10, 12, 0, 0, 0, 0, models.Zagreb)
+	izdano := dan.Add(12 * time.Hour)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", dan.Add(-70*time.Hour), izdano, func(kad time.Time) int {
+		if kad.Equal(izdano.Add(-2 * time.Hour)) {
+			return 1400
+		}
+		return 120
+	})
+	r.satno("gornja", dan.Add(-70*time.Hour), izdano, mirno(60))
+	izdanoH := izdano.Unix() / 3600
+	data := PrognozePageData{IzdanoSat: izdanoH,
+		Tablice:  []TablicaPrognoza{{Letve: []LetvaPrognoze{{Kod: "srednja", Naziv: "Letva srednja", Racuna: "vodostaj"}}}},
+		postajeM: r.postaje,
+		prikaz:   map[string]nizPrikaza{"srednja": prikazLetve(0, PregledLetve{Letva: "srednja"}, nil, nil, izdanoH)},
+	}
+	g := r.h.nizoviGrafova(context.Background(), data)
+	if len(g) != 1 {
+		t.Fatalf("grafova %d", len(g))
+	}
+	i := GrafUnatragSati
+	if v := g[0].izmjereno; !math.IsNaN(v[i-2]) || v[i-1] != 120 || v[i-3] != 120 {
+		t.Errorf("izmjereno oko skoka %v %v %v, želim 120, rupu, 120", v[i-3], v[i-2], v[i-1])
+	}
+}
+
+// Srednjoj mjerni uređaj zadnjih 14 sati javlja 1400 cm, a Gornja ne javlja
+// ništa, pa kvar ne potvrđuje nijedna susjedna letva i lanac ga uzima.
+// „Zadnje mjerenje” ga ne pokazuje, kao ni „sada”: zadnje je 120 cm.
+func TestZadnjeMjerenjeBezKvaraKojiLanacUzima(t *testing.T) {
+	izmisljeniSusjedi(t)
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano, uKvaru(izdano.Add(-13*time.Hour), izdano))
+	if z := r.h.zadnjeMjerenje(context.Background(), r.postaje["srednja"], izdano); !strings.HasPrefix(z, "Zadnje mjerenje: 120 cm") {
+		t.Errorf("zadnje mjerenje uz kvar koji lanac uzima: %q", z)
 	}
 }

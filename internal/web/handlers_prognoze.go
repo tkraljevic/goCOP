@@ -590,8 +590,9 @@ func (h *PrognozeHandler) nacini(ctx context.Context) models.Opcije {
 }
 
 // zadnjaMjerenjaOdvojenih upisuje zadnje mjerenje s vremenom letvama iz zapisa
-// modela koje u satu izdanja nisu izmjerene. Evidencija ne zna što je račun
-// izbacio kao lažni skok ili kvar, pa uz takvu letvu to i piše.
+// modela koje u satu izdanja nisu izmjerene. Zadnje mjerenje je prosijano
+// kao „sada” (mjerenjaBezKvara); kad je račun poslije izbacio lažni skok ili
+// kvar, uz njega piše da kasnije vrijednosti uređaja nisu uzete.
 func (h *PrognozeHandler) zadnjaMjerenjaOdvojenih(ctx context.Context, opisane []LetvaPrognoze, letve []PregledLetve, postaje map[string]models.Station, izdano time.Time, u []prognoza.Upozorenje) {
 	if h.readings == nil {
 		return
@@ -603,7 +604,7 @@ func (h *PrognozeHandler) zadnjaMjerenjaOdvojenih(ctx context.Context, opisane [
 		}
 		opisane[i].ZadnjeMjerenje = h.zadnjeMjerenje(ctx, st, izdano)
 		if opisane[i].ZadnjeMjerenje != "" && imaIzbacenih(u, st.Code) {
-			opisane[i].ZadnjeMjerenje += ". Prognoza ga možda ne uzima, vidi napomene."
+			opisane[i].ZadnjeMjerenje += ". Kasnije vrijednosti mjernog uređaja nisu uzete, vidi napomene."
 		}
 	}
 }
@@ -617,10 +618,10 @@ func imaIzbacenih(u []prognoza.Upozorenje, letva string) bool {
 
 // zadnjeMjerenje opisuje zadnje mjerenje letve do izdanja, npr. „Zadnje
 // mjerenje: 120 cm, 6. 11. u 9 h”; prazno kad ga u zadnja dva tjedna nema.
-// Očitanje koje sito izbaci nije mjerenje (mjerenja), a kad se sito ne da
-// pročitati, opisa nema.
+// Kao za „sada”, očitanje koje sito izbaci ili vidi u kvaru nije mjerenje
+// (mjerenjaBezKvara), a kad se sito ne da pročitati, opisa nema.
 func (h *PrognozeHandler) zadnjeMjerenje(ctx context.Context, st models.Station, izdano time.Time) string {
-	rs, err := h.mjerenja(ctx, st, izdano.Add(-prognoza.Unatrag), izdano)
+	rs, err := h.mjerenjaBezKvara(ctx, st, izdano.Add(-prognoza.Unatrag), izdano)
 	if err != nil {
 		return ""
 	}

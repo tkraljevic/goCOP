@@ -199,7 +199,7 @@ func TestOdvojeniNaKartici(t *testing.T) {
 }
 
 // Račun je izbacio očitanje kao lažni skok: broj ostaje na kartici, jer je mjeren,
-// ali uz njega piše da ga prognoza možda ne uzima.
+// ali uz njega piše da kasnije vrijednosti mjernog uređaja nisu uzete.
 func TestZadnjeMjerenjeUzIzbacenoOcitanje(t *testing.T) {
 	izdano := time.Date(2026, 9, 23, 5, 0, 0, 0, time.UTC)
 	h, upisi := rukovateljPotoka(t, bazaPrognoza(t, izdano.Unix()/3600), izdano)
@@ -214,8 +214,8 @@ func TestZadnjeMjerenjeUzIzbacenoOcitanje(t *testing.T) {
 		u    prognoza.Upozorenje
 		zeli string
 	}{
-		{prognoza.Upozorenje{Vrsta: prognoza.VrstaSkok, Letva: "potok-dole"}, "Prognoza ga možda ne uzima"},
-		{prognoza.Upozorenje{Vrsta: prognoza.VrstaKvarMjerila, Letva: "potok-dole"}, "Prognoza ga možda ne uzima"},
+		{prognoza.Upozorenje{Vrsta: prognoza.VrstaSkok, Letva: "potok-dole"}, "Kasnije vrijednosti mjernog uređaja nisu uzete"},
+		{prognoza.Upozorenje{Vrsta: prognoza.VrstaKvarMjerila, Letva: "potok-dole"}, "Kasnije vrijednosti mjernog uređaja nisu uzete"},
 		{prognoza.Upozorenje{Vrsta: prognoza.VrstaSkok, Letva: "druga"}, ""},
 	} {
 		opisane := []LetvaPrognoze{{Kod: "potok-dole"}}
@@ -224,7 +224,7 @@ func TestZadnjeMjerenjeUzIzbacenoOcitanje(t *testing.T) {
 		if !strings.HasPrefix(z, "Zadnje mjerenje: 830 cm") {
 			t.Errorf("%q", z)
 		}
-		if strings.Contains(z, "Prognoza") != (s.zeli != "") {
+		if strings.Contains(z, "Kasnije vrijednosti") != (s.zeli != "") {
 			t.Errorf("%+v: %q", s.u, z)
 		}
 	}

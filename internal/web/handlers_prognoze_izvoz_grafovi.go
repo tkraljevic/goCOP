@@ -82,10 +82,15 @@ func (h *PrognozeHandler) nizoviGrafova(ctx context.Context, data PrognozePageDa
 		ime, _ := imeIDrzava(x.Naziv)
 		g := letvaGrafa{kod: x.Kod, ime: ime, st: data.postajeM[x.Kod],
 			izmjereno: prazno(), prognoza: prazno(), dolje: prazno(), gore: prazno()}
-		for sat, v := range h.mjerenoSatno(ctx, g.st, izdano, GrafUnatragSati) {
+		mjereno, izbaceno := h.mjerenoSatno(ctx, g.st, izdano, GrafUnatragSati)
+		for sat, v := range mjereno {
 			g.izmjereno[sat+GrafUnatragSati] = v
 		}
-		premosti(g.izmjereno, GrafPopunaSati)
+		rupe := map[int]bool{}
+		for sat := range izbaceno {
+			rupe[sat+GrafUnatragSati] = true
+		}
+		premosti(g.izmjereno, GrafPopunaSati, rupe)
 		niz := data.prikaz[x.Kod].Cm
 		for sat := 1; sat <= GrafNaprijedSati && sat < len(niz); sat++ {
 			v := niz[sat]
@@ -107,14 +112,16 @@ func (h *PrognozeHandler) nizoviGrafova(ctx context.Context, data PrognozePageDa
 	return out
 }
 
-// premosti popunjava pravocrtno rupe do najviše sati između dviju vrijednosti.
-func premosti(v []float64, najvise int) {
+// premosti popunjava pravocrtno rupe do najviše sati između dviju
+// vrijednosti. Rupu sa satom iz ne (sat koji je sito izbacilo) ostavlja: ravna
+// crta „izmjereno” preko kvara izgledala bi kao mjerenje.
+func premosti(v []float64, najvise int, ne map[int]bool) {
 	zadnji := -1
 	for i, x := range v {
 		if math.IsNaN(x) {
 			continue
 		}
-		if zadnji >= 0 && i-zadnji > 1 && i-zadnji <= najvise {
+		if zadnji >= 0 && i-zadnji > 1 && i-zadnji <= najvise && !imaRupu(ne, zadnji, i) {
 			a, b := v[zadnji], x
 			for j := zadnji + 1; j < i; j++ {
 				v[j] = a + (b-a)*float64(j-zadnji)/float64(i-zadnji)
@@ -124,27 +131,44 @@ func premosti(v []float64, najvise int) {
 	}
 }
 
+// imaRupu javlja je li koji sat između a i b (bez njih) u ne
+func imaRupu(ne map[int]bool, a, b int) bool {
+	for j := a + 1; j < b; j++ {
+		if ne[j] {
+			return true
+		}
+	}
+	return false
+}
+
 // mjerenoSatno čita vodostaje letve unatrag od izdanja, po satu prema
 // izdanju (0 je sat izdanja); kad očitanja nisu na puni sat, uzima se
-// najbliže punom satu. Kao na stranici, sat koji sito izbaci ne ulazi
-// (mjerenja), a kad se sito ne da pročitati, graf nema izmjerenog.
-func (h *PrognozeHandler) mjerenoSatno(ctx context.Context, st models.Station, izdano time.Time, unatrag int) map[int]float64 {
+// najbliže punom satu. Kao mjere točnosti izvoza (mjerenjaIzvoza), sat koji
+// sito izbaci ili vidi u kvaru ne ulazi, nego ide u izbaceno, a u istom
+// satu ručno ima prednost. Kad se sito ne da pročitati, graf nema
+// izmjerenog.
+func (h *PrognozeHandler) mjerenoSatno(ctx context.Context, st models.Station, izdano time.Time, unatrag int) (out map[int]float64, izbaceno map[int]bool) {
 	if h.readings == nil || st.Code == "" {
-		return nil
+		return nil, nil
 	}
 	od := izdano.Add(-time.Duration(unatrag)*time.Hour - 30*time.Minute)
-	rs, err := h.mjerenja(ctx, st, od, izdano.Add(30*time.Minute))
+	rs, _, izbaceni, err := h.mjerenjaIzvozaSIzbacenima(ctx, st, od, izdano.Add(30*time.Minute))
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	out := map[int]float64{}
+	satIzdanja := func(t time.Time) int { return int(math.Round(t.Sub(izdano).Hours())) }
+	izbaceno = map[int]bool{}
+	for _, rd := range izbaceni {
+		izbaceno[satIzdanja(rd.MeasuredAt)] = true
+	}
+	out = map[int]float64{}
 	odmak := map[int]time.Duration{}
-	for _, rd := range rs {
+	for _, rd := range bezAutomatskihUzRucno(rs) {
 		if rd.LevelCm == nil {
 			continue
 		}
 		razmak := rd.MeasuredAt.Sub(izdano)
-		sat := int(math.Round(razmak.Hours()))
+		sat := satIzdanja(rd.MeasuredAt)
 		if sat > 0 || sat < -unatrag {
 			continue
 		}
@@ -153,7 +177,7 @@ func (h *PrognozeHandler) mjerenoSatno(ctx context.Context, st models.Station, i
 			out[sat], odmak[sat] = float64(*rd.LevelCm), o
 		}
 	}
-	return out
+	return out, izbaceno
 }
 
 // pragGrafa je prag letve kao vodoravna crta na grafu, s oznakom kao u

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -60,9 +61,11 @@ const ProzorSita = 4 * 24 * time.Hour
 
 // SitoVrijedi je koliko se odgovor sita pamti. Prepoznavanje kvara traje
 // nekoliko milisekunda po letvi (uči letvu i gleda susjede), a stranica ga
-// pita za svaku letvu profila triput, pri svakom otvaranju. Očitanje koje
-// je stiglo poslije zapamćenog odgovora traži novi i prije isteka, kao i
+// pita za svaku letvu profila triput, pri svakom otvaranju. Novi odgovor
+// prije isteka traži očitanje iz sata koji sito još nije vidjelo, i
 // promjena ručnih oznaka kvara ili čekanja ručnog očitanja (StanjeSita).
+// Ostalo što sito gleda smije kasniti: gornja granica letve do 15 minuta,
+// stanje susjedne letve do 5.
 const SitoVrijedi = 5 * time.Minute
 
 // prosijanoLetve je zapamćen odgovor sita za jednu letvu.
@@ -80,6 +83,8 @@ type prosijanoLetve struct {
 // kvara i čekanje ručnog očitanja. Zapamćen odgovor sita vrijedi samo dok
 // je opis isti, pa oznaka stavljena ovdje ili stigla razmjenom, zatvorena
 // ili obrisana, i ručno očitanje koje završi čekanje traže novi odgovor.
+// Opis se čita jednom po letvi za cijeli zahtjev (uzStanjeSita); gornja
+// granica letve i susjedi u njemu nisu, pa kasne kako piše uz SitoVrijedi.
 type StanjeSita func(ctx context.Context, letva string) (string, error)
 
 // SetStanjeSita daje stranici opis onoga što sito uzima osim očitanja;
@@ -156,6 +161,7 @@ func (h *PrognozeHandler) mjerenjaBezKvara(ctx context.Context, st models.Statio
 func (h *PrognozeHandler) prosijanaMjerenja(ctx context.Context, st models.Station, od, do time.Time,
 	ne func(prognoza.Prosijano, time.Time) bool) ([]models.Reading, error) {
 	rs, p, err := h.ocitanjaISito(ctx, st, od, do)
+	rs = bezAutomatskihUzRucno(rs)
 	if p == nil {
 		return rs, err
 	}
@@ -190,6 +196,24 @@ func bezAutomatskih(rs []models.Reading, ne func(time.Time) bool) []models.Readi
 	})
 }
 
+// bezAutomatskihUzRucno miče automatska očitanja iz sati u kojima je i
+// ručno: u istom satu ručno ima prednost, a sito sat s ručnim ne gleda kao
+// automatski, pa bi automatsko iz kvara prošlo kao mjerenje.
+func bezAutomatskihUzRucno(rs []models.Reading) []models.Reading {
+	rucni := map[int64]bool{}
+	for _, rd := range rs {
+		if rd.Source == models.ReadingSourceManual && rd.LevelCm != nil {
+			rucni[satOcitanjaWeb(rd.MeasuredAt)] = true
+		}
+	}
+	return slices.DeleteFunc(rs, func(rd models.Reading) bool {
+		return rd.Source != models.ReadingSourceManual && rucni[satOcitanjaWeb(rd.MeasuredAt)]
+	})
+}
+
+// satOcitanjaWeb je puni sat najbliži trenutku t, kao sat očitanja u lancu.
+func satOcitanjaWeb(t time.Time) int64 { return int64(math.Round(float64(t.Unix()) / 3600)) }
+
 // rucnoZaRacun razdvoji očitanja po pravilu za ručno, kao lanac
 // (prognoza.ocistiRucno). U ostaju su automatska i ručna koja ulaze kakva
 // jesu (models.RucnoUlazi). U samoProtok su, bez vodostaja, ručna kojima
@@ -220,16 +244,29 @@ func rucnoZaRacun(rs []models.Reading) (ostaju, samoProtok []models.Reading) {
 // očitanja, kad se kvar ne da provjeriti i kad izvoz nema svoje sito, a
 // stranica ima (errSitoBezIzvoza).
 func (h *PrognozeHandler) mjerenjaIzvoza(ctx context.Context, st models.Station, od, do time.Time) (rs, samoProtok []models.Reading, err error) {
+	rs, samoProtok, _, err = h.mjerenjaIzvozaSIzbacenima(ctx, st, od, do)
+	return rs, samoProtok, err
+}
+
+// mjerenjaIzvozaSIzbacenima su mjerenjaIzvoza i uz njih automatska
+// očitanja od od do do koja je sito izbacilo ili vidi u kvaru.
+func (h *PrognozeHandler) mjerenjaIzvozaSIzbacenima(ctx context.Context, st models.Station, od, do time.Time) (rs, samoProtok, izbaceni []models.Reading, err error) {
 	sva, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: od.Add(-OkoSita), To: do.Add(OkoSita)})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	p, err := h.prosijanoZaIzvoz(ctx, st, sva)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	rs, samoProtok = rucnoZaRacun(sva)
-	return slices.DeleteFunc(rs, izvanIzvoza(p, od, do)), slices.DeleteFunc(samoProtok, izvanIzvoza(nil, od, do)), nil
+	izvan := izvanIzvoza(p, od, do)
+	for _, rd := range rs {
+		if !rd.MeasuredAt.Before(od) && !rd.MeasuredAt.After(do) && izvan(rd) {
+			izbaceni = append(izbaceni, rd)
+		}
+	}
+	return slices.DeleteFunc(rs, izvan), slices.DeleteFunc(samoProtok, izvanIzvoza(nil, od, do)), izbaceni, nil
 }
 
 // izvanIzvoza javlja da očitanje ne ide u mjere točnosti: izvan je od do do,
@@ -310,13 +347,49 @@ func (z prosijanoLetve) vrijedi(sito SitoOcitanja, stanje string, od time.Time, 
 }
 
 // stanjeZaSito je opis oznaka i čekanja letve (StanjeSita) i smije li se
-// odgovor sita pamtiti: ne smije kad se opis ne da pročitati.
+// odgovor sita pamtiti: ne smije kad se opis ne da pročitati. U zahtjevu
+// sa uzStanjeSita opis se čita jednom po letvi.
 func (h *PrognozeHandler) stanjeZaSito(ctx context.Context, letva string) (string, bool) {
 	if h.stanjeSita == nil {
 		return "", true
 	}
+	z, uZahtjevu := ctx.Value(kljucStanjaSita{}).(*stanjaZahtjeva)
+	if uZahtjevu {
+		z.mu.Lock()
+		defer z.mu.Unlock()
+		if x, ima := z.letve[letva]; ima {
+			return x.opis, x.pamti
+		}
+	}
 	s, err := h.stanjeSita(ctx, letva)
+	if uZahtjevu {
+		z.letve[letva] = stanjeLetve{opis: s, pamti: err == nil}
+	}
 	return s, err == nil
+}
+
+// stanjaZahtjeva pamti opis oznaka i čekanja po letvi za jedan zahtjev
+type stanjaZahtjeva struct {
+	mu    sync.Mutex
+	letve map[string]stanjeLetve
+}
+
+// stanjeLetve je opis za jednu letvu i je li se dao pročitati
+type stanjeLetve struct {
+	opis  string
+	pamti bool
+}
+
+type kljucStanjaSita struct{}
+
+// uzStanjeSita daje zahtjevu mjesto za opis oznaka i čekanja (StanjeSita):
+// stranica pita sito za svaku letvu više puta, a opis se tada čita jednom.
+// Novi zahtjev čita ga iznova, pa nova oznaka vrijedi pri idućem otvaranju.
+func uzStanjeSita(ctx context.Context) context.Context {
+	if _, ima := ctx.Value(kljucStanjaSita{}).(*stanjaZahtjeva); ima {
+		return ctx
+	}
+	return context.WithValue(ctx, kljucStanjaSita{}, &stanjaZahtjeva{letve: map[string]stanjeLetve{}})
 }
 
 // sitoKrajnosti daje krajnostima iz očitanja sito prognoze

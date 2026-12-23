@@ -439,8 +439,9 @@ func TestRucnaProcjenaNijeMjerenje(t *testing.T) {
 			r.h.SetSito(func() SitoOcitanja { return nil })
 		}
 		rs, err := r.h.mjerenja(ctx, r.postaje["srednja"], izdano.Add(-7*time.Hour), izdano)
-		if err != nil || len(rs) != 10 {
-			t.Errorf("sito %v: mjerenja %d (%v), želim osam sati uređaja, pouzdano ručno i uvezenu rekonstrukciju", sito, len(rs), err)
+		if err != nil || len(rs) != 9 {
+			t.Errorf("sito %v: mjerenja %d (%v), želim sedam sati uređaja (bez sata s pouzdanim ručnim), ručno i uvezenu rekonstrukciju",
+				sito, len(rs), err)
 		}
 		for _, rd := range rs {
 			if rd.LevelCm == nil || *rd.LevelCm == procjena {
