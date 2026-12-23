@@ -34,26 +34,26 @@ var errSporIzvor = errors.New("izvor u ovom krugu ne odgovara, letva je preskoč
 // sljedećeg kruga; letva tada ide na rezervu, ako je ima.
 //
 // Rok teče od poziva i pripada samo ovom izvoru. Kad je istekao ili prekinut
-// cijeli krug, izvor nije kriv, pa mu se to ne broji.
-func (u *Uvoznik) ocitanjaIzvora(krug context.Context, rok time.Duration, izvor Izvor, adresa string) ([]Redak, error) {
+// cijeli krug, izvor nije kriv, pa mu se to ne broji. ponovljen javlja da je
+// prvom upitu isteklo čekanje, i kad je drugi uspio.
+func (u *Uvoznik) ocitanjaIzvora(krug context.Context, rok time.Duration, izvor Izvor, adresa string) (redci []Redak, ponovljen bool, err error) {
 	naziv := izvor.Naziv()
 	if u.sporIzvor(naziv) {
-		return nil, errSporIzvor
+		return nil, false, errSporIzvor
 	}
 	ctx, otkazi := context.WithTimeout(krug, rok)
 	defer otkazi()
-	var redci []Redak
-	var err error
 	uzOznakuIzvora(ctx, naziv, func(ctx context.Context) {
 		redci, err = izvor.Ocitanja(ctx, adresa)
 		if err != nil && isteklo(err) && ctx.Err() == nil {
+			ponovljen = true
 			redci, err = izvor.Ocitanja(ctx, adresa)
 		}
 	})
 	if krug.Err() == nil {
 		u.zabiljeziOdziv(naziv, err)
 	}
-	return redci, err
+	return redci, ponovljen, err
 }
 
 // uzOznakuIzvora radi posao pod oznakom izvora, pa se u snimci potrošnje vidi

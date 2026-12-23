@@ -18,47 +18,98 @@ const (
 	// rokProtoka je koliko rezerva čeka stranicu protoka jedne letve. Protok
 	// je dodatak uz vodostaj, pa se na njega čeka kratko i samo jednom.
 	rokProtoka = 5 * time.Second
+	// rezervaVrijedi je koliko vodostaj s DanubeHIS-a smije biti star da se
+	// zbog njega vizugy.hu ni ne pita. DanubeHIS je sat-dva iza mjerenja.
+	rezervaVrijedi = 3 * time.Hour
 )
 
-// rezervaKruga je koliko je rezerva u ovom krugu već čekala
+// rezervaKruga je što se u ovom krugu već zna o vizugy.hu i njegovoj rezervi
 type rezervaKruga struct {
-	trajala      time.Duration
-	protokIsteka int // koliko je puta stranica protoka premašila rokProtoka
+	trajala      time.Duration      // koliko je rezerva već čekala
+	protokIsteka int                // koliko je puta stranica protoka premašila rokProtoka
+	vizugyIsteka int                // na koliko je letvi vizugy.hu istekao, i kad je ponovljeni upit uspio
+	procitano    map[string][]Redak // vodostaji DanubeHIS-a po oznaci; prazno kad ih nije dao
+}
+
+// uRoku radi posao rezerve do kraja roka kruga i pribraja koliko je trajao.
+// Istek tog roka nije krivnja izvora, pa mu ga ocitanjaIzvora ne broji.
+func (k *rezervaKruga) uRoku(ctx context.Context, posao func(context.Context)) {
+	pocetak := time.Now()
+	defer func() { k.trajala += time.Since(pocetak) }()
+	ctx, otkazi := context.WithTimeout(ctx, rokRezerveKruga-k.trajala)
+	defer otkazi()
+	posao(ctx)
+}
+
+// dohvatiVizugy čita mađarsku letvu s vizugy.hu i dopuni je rezervom. Kad
+// vizugy.hu u krugu istekne na SporIzvorNakon letvi, makar između njih i
+// odgovorio, prvo ide DanubeHIS, a vizugy.hu samo ako on nema svjež
+// vodostaj. Izvor koji odgovori svaki drugi ili treći put nikad ne istekne
+// dvaput zaredom, pa bi krug inače čekao minutu na svakoj drugoj letvi.
+func (u *Uvoznik) dohvatiVizugy(ctx context.Context, st *models.Station, izvor Izvor, adresa string, krug *rezervaKruga) (dohvaceno, error) {
+	if krug.vizugyIsteka >= SporIzvorNakon && svjezaRezerva(u.satiRezerve(ctx, st, krug)) {
+		return u.dopuniRezervom(ctx, st, dohvaceno{}, errSporIzvor, krug)
+	}
+	redci, ponovljen, err := u.ocitanjaIzvora(ctx, rokIzvora, izvor, adresa)
+	if ponovljen {
+		krug.vizugyIsteka++
+	}
+	return u.dopuniRezervom(ctx, st, dohvaceno{redci: redci}, err, krug)
+}
+
+// svjezaRezerva javlja ima li DanubeHIS vodostaj zbog kojeg vizugy.hu ne
+// treba pitati. Redci su složeni od najstarijeg.
+func svjezaRezerva(redci []Redak) bool {
+	return len(redci) > 0 && time.Since(redci[len(redci)-1].Kad) <= rezervaVrijedi
 }
 
 // rezervaDanubeHIS vraća sate s DanubeHIS-a kasnije od zadnjeg očitanja s
 // vizugy.hu, kad je ono starije od RezervaNakon (ili ga nema). Letva bez
-// oznake na DanubeHIS-u ne dobiva ništa, a ni letva koja dođe na red kad je
-// rezerva potrošila rokRezerveKruga.
+// oznake na DanubeHIS-u ne dobiva ništa.
 func (u *Uvoznik) rezervaDanubeHIS(ctx context.Context, st *models.Station, zadnje time.Time, krug *rezervaKruga) []Redak {
-	oznaka, ima := RezervaDanubeHIS[st.Code]
-	if !ima || (!zadnje.IsZero() && time.Since(zadnje) <= RezervaNakon) {
-		return nil
-	}
-	pocetak := time.Now()
-	defer func() { krug.trajala += time.Since(pocetak) }()
-	// istek ovog roka nije krivnja izvora, pa mu ga ocitanjaIzvora ne broji
-	ctx, otkazi := context.WithTimeout(ctx, rokRezerveKruga-krug.trajala)
-	defer otkazi()
-	if ctx.Err() != nil {
-		u.Zapisnik("javni vodostaji: %s: rezerva DanubeHIS: vrijeme za rezervu u ovom krugu je potrošeno, letva je preskočena", st.Name)
-		return nil
-	}
-	redci, err := u.ocitanjaIzvora(ctx, rokRezerve, DanubeHIS{Client: u.Client, BezProtoka: true}, AdresaDanubeHIS(oznaka))
-	if err != nil {
-		u.Zapisnik("javni vodostaji: %s: rezerva DanubeHIS: %v", st.Name, err)
+	if !zadnje.IsZero() && time.Since(zadnje) <= RezervaNakon {
 		return nil
 	}
 	var out []Redak
-	for _, r := range redci {
+	for _, r := range u.satiRezerve(ctx, st, krug) {
 		if r.Kad.After(zadnje) {
 			out = append(out, r)
 		}
 	}
 	if len(out) > 0 {
-		u.protokRezerve(ctx, oznaka, out, krug)
+		krug.uRoku(ctx, func(ctx context.Context) { u.protokRezerve(ctx, RezervaDanubeHIS[st.Code], out, krug) })
 	}
 	return out
+}
+
+// satiRezerve su vodostaji letve s DanubeHIS-a, najstariji prvi; ništa kad ih
+// nije dao ili kad je rezerva potrošila rokRezerveKruga. DanubeHIS se za
+// jednu letvu pita jednom u krugu, i kad ne odgovori.
+func (u *Uvoznik) satiRezerve(ctx context.Context, st *models.Station, krug *rezervaKruga) []Redak {
+	oznaka, ima := RezervaDanubeHIS[st.Code]
+	if !ima {
+		return nil
+	}
+	if redci, bilo := krug.procitano[oznaka]; bilo {
+		return redci
+	}
+	var redci []Redak
+	krug.uRoku(ctx, func(ctx context.Context) {
+		if ctx.Err() != nil {
+			u.Zapisnik("javni vodostaji: %s: rezerva DanubeHIS: vrijeme za rezervu u ovom krugu je potrošeno, letva je preskočena", st.Name)
+			return
+		}
+		var err error
+		redci, _, err = u.ocitanjaIzvora(ctx, rokRezerve, DanubeHIS{Client: u.Client, BezProtoka: true}, AdresaDanubeHIS(oznaka))
+		if err != nil {
+			u.Zapisnik("javni vodostaji: %s: rezerva DanubeHIS: %v", st.Name, err)
+		}
+	})
+	if krug.procitano == nil {
+		krug.procitano = map[string][]Redak{}
+	}
+	krug.procitano[oznaka] = redci
+	return redci
 }
 
 // protokRezerve dodaje protok uz sate rezerve. Kad stranica protoka u krugu

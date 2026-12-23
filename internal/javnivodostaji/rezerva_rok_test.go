@@ -3,8 +3,10 @@ package javnivodostaji
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -26,8 +28,8 @@ import (
 type mreza struct {
 	suti     map[string]time.Duration // poslužitelj → rok njegova klijenta
 	stranica http.HandlerFunc
-	// traje, kad je zadano, kaže koliko traje odgovor na upit; od
-	// rokUpita dalje upit istekne
+	// traje, kad je zadano, kaže koliko traje odgovor na upit; od roka
+	// klijenta (rokKlijenta) dalje upit istekne
 	traje func(*http.Request) time.Duration
 	mu    sync.Mutex
 	upita map[string]int // po poslužitelju i po putanji
@@ -46,8 +48,9 @@ func (m *mreza) RoundTrip(r *http.Request) (*http.Response, error) {
 		rok = time.Second
 		if m.traje != nil {
 			rok = m.traje(r)
-			suti = rok >= rokUpita
-			rok = min(rok, rokUpita)
+			najvise := rokKlijenta(r.URL.Host)
+			suti = rok >= najvise
+			rok = min(rok, najvise)
 		}
 	}
 	cekaj := time.NewTimer(rok)
@@ -65,8 +68,13 @@ func (m *mreza) RoundTrip(r *http.Request) (*http.Response, error) {
 	return rec.Result(), nil
 }
 
-// rokUpita je koliko zadaniKlijent čeka jedan odgovor
-const rokUpita = 20 * time.Second
+// rokKlijenta je koliko se čeka jedan odgovor: vizugyKlijent i zadaniKlijent
+func rokKlijenta(host string) time.Duration {
+	if host == hostVizugy {
+		return 30 * time.Second
+	}
+	return 20 * time.Second
+}
 
 const (
 	hostVizugy    = "www.vizugy.hu"
@@ -236,11 +244,7 @@ func TestRezervaNeOtezeKrug(t *testing.T) {
 						}
 						return s.vodostaj
 					}}
-				var letve []models.Station
-				for sifra := range RezervaDanubeHIS {
-					letve = append(letve, models.Station{ID: uuid.New(), Name: sifra, Code: sifra, JavniUvoz: true,
-						JavniURL: AdresaVizugy("16496059-97AB-11D4-BB62-00508BA24287")})
-				}
+				letve := sveSRezervom()
 				uv, _, dnevnik := uvoznikNaMrezi(m, letve)
 				pocetak := time.Now()
 				n := uv.PreuzmiSve(context.Background())
@@ -260,6 +264,94 @@ func TestRezervaNeOtezeKrug(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Kad vizugy.hu odgovori svaki drugi ili treći put, nikad ne istekne dvaput
+// zaredom, pa ga krug ne preskoči. Poslije dvije letve na kojima je istekao
+// prvo se pita DanubeHIS, a vizugy.hu samo ako on nema svjež vodostaj; ni tada
+// se DanubeHIS za istu letvu ne pita dvaput.
+func TestVizugyKojiOdgovaraPovremeno(t *testing.T) {
+	for _, s := range []struct {
+		ime               string
+		svaki             int // vizugy.hu odgovori na svaki toliki upit
+		kasni             int // koliko je sati star vodostaj na DanubeHIS-u
+		krug              time.Duration
+		vizugy, danubeHIS int // upiti: vizugy.hu, i vodostaji na DanubeHIS-u
+		sVizugyja         int // letve s vodostajem s vizugy.hu
+	}{
+		// letva s vizugy.hu čeka 31 ili 61 s, a s DanubeHIS-a 2 s
+		{"svaki drugi upit", 2, 1, 2*31*time.Second + 8*2*time.Second, 4, 8, 2},
+		{"svaki treći upit", 3, 1, 2*time.Minute + time.Second + 9*2*time.Second, 5, 9, 1},
+		{"svaki drugi upit, DanubeHIS stoji", 2, 30, 10*31*time.Second + 8*time.Second, 20, 8, 10},
+	} {
+		t.Run(s.ime, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				upit := 0
+				m := &mreza{stranica: jedanSat(s.kasni), traje: func(r *http.Request) time.Duration {
+					if r.URL.Host != hostVizugy {
+						return time.Second
+					}
+					if upit++; upit%s.svaki == 0 {
+						return time.Second
+					}
+					return time.Hour
+				}}
+				letve := sveSRezervom()
+				uv, sp, dnevnik := uvoznikNaMrezi(m, letve)
+				pocetak := time.Now()
+				uv.PreuzmiSve(context.Background())
+				if d := time.Since(pocetak); d != s.krug {
+					t.Errorf("krug je trajao %s, želim %s", d, s.krug)
+				}
+				sLetve, sVizugyja := map[string]bool{}, 0
+				for _, o := range sp.upisano {
+					sLetve[o.StationID] = true
+					if o.Origin == PodrijetloVizugy {
+						sVizugyja++
+					}
+				}
+				if len(sLetve) != len(letve) || sVizugyja != s.sVizugyja {
+					t.Errorf("vodostaj ima %d letvi od %d, s vizugy.hu %d, želim %d", len(sLetve), len(letve), sVizugyja, s.sVizugyja)
+				}
+				danubeHIS := 0
+				for _, oznaka := range RezervaDanubeHIS {
+					danubeHIS += m.upita["/results/"+oznaka+"/h"]
+				}
+				if m.upita[hostVizugy] != s.vizugy || danubeHIS != s.danubeHIS {
+					t.Errorf("upita prema vizugy.hu %d, želim %d; prema DanubeHIS-u %d, želim %d", m.upita[hostVizugy], s.vizugy, danubeHIS, s.danubeHIS)
+				}
+				if t.Failed() {
+					t.Log(strings.Join(*dnevnik, "\n"))
+				}
+			})
+		})
+	}
+}
+
+// jedanSat: stranica DanubeHIS-a nosi samo vodostaj star toliko sati koliko je
+// zadano, a stranica vizugy.hu onaj zadnjeg punog sata
+func jedanSat(kasni int) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		sat := time.Now().In(models.Zagreb).Truncate(time.Hour)
+		if r.URL.Host == hostVizugy {
+			fmt.Fprintf(w, "Vizallas = new Array(77);\nIdopont = new Array('%s');", sat.Format("2006.01.02. 15:04"))
+			return
+		}
+		fmt.Fprintf(w, `<td class="views-field views-field-time" >%s</td><td class="views-field views-field-value x" >55</td>`+
+			`<td class="views-field views-field-unit" >cm</td><td class="views-field views-field-description" >Current water level</td>`,
+			sat.Add(-time.Duration(kasni)*time.Hour).Format("2006-01-02 15:04"))
+	}
+}
+
+// sveSRezervom su sve letve koje imaju rezervu na DanubeHIS-u, po nazivu, kao
+// iz baze
+func sveSRezervom() []models.Station {
+	var letve []models.Station
+	for _, sifra := range slices.Sorted(maps.Keys(RezervaDanubeHIS)) {
+		letve = append(letve, models.Station{ID: uuid.New(), Name: sifra, Code: sifra, JavniUvoz: true,
+			JavniURL: AdresaVizugy("16496059-97AB-11D4-BB62-00508BA24287")})
+	}
+	return letve
 }
 
 // Krug koji istekne ili se prekine usred upita ne broji se izvoru: iduća

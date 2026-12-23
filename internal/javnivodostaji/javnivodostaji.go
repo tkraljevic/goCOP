@@ -1028,12 +1028,13 @@ func (d dohvaceno) ocjenaPopisa(sada time.Time) (poruka string, uspjelo bool) {
 }
 
 // dohvatiLetvu čita letvu s njezina izvora, a kad on zakaže ili kasni, iz
-// rezerve: s popisa postaja Hrvatskih voda ili s DanubeHIS-a.
+// rezerve: s popisa postaja Hrvatskih voda ili s DanubeHIS-a (dohvatiVizugy).
 func (u *Uvoznik) dohvatiLetvu(ctx context.Context, st *models.Station, izvor Izvor, adresa string, krug *krugLetvi) (dohvaceno, error) {
-	var d dohvaceno
-	var err error
-	d.redci, err = u.ocitanjaIzvora(ctx, rokIzvora, izvor, adresa)
-	if err != nil || len(d.redci) == 0 {
+	if izvor.Naziv() == PodrijetloVizugy {
+		return u.dohvatiVizugy(ctx, st, izvor, adresa, &krug.rezerva)
+	}
+	redci, _, err := u.ocitanjaIzvora(ctx, rokIzvora, izvor, adresa)
+	if err != nil || len(redci) == 0 {
 		// Kad stranica postaje pukne, vrijednost se uzme s popisa. Ondje je
 		// samo zadnje očitanje, ali bolje jedno na sat nego nijedno — i ne
 		// stoji greška u dnevniku za nešto što je zapravo riješeno.
@@ -1041,10 +1042,7 @@ func (u *Uvoznik) dohvatiLetvu(ctx context.Context, st *models.Station, izvor Iz
 			return dohvaceno{redci: []Redak{r}, sPopisa: true, prazna: err == nil || errors.Is(err, errPraznaTablica)}, nil
 		}
 	}
-	if izvor.Naziv() == PodrijetloVizugy {
-		return u.dopuniRezervom(ctx, st, d, err, &krug.rezerva)
-	}
-	return d, err
+	return dohvaceno{redci: redci}, err
 }
 
 // dopuniRezervom: mađarskoj letvi kojoj vizugy.hu kasni ili ne odgovara sati
