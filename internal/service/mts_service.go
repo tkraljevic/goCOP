@@ -707,8 +707,9 @@ func kolicinaTekst(v float64) string {
 	return znak + b.String()
 }
 
-// Promet vraća knjigu prometa po filtru, za prikaz: oblik je onaj u kojem se
-// vrsta sada vodi, isti kao u stanju. Zapis u bazi ostaje kakav jest.
+// Promet vraća knjigu prometa po filtru, za prikaz. Uz redak stoji oblik koji
+// je zapisan, a redak bez oblika je prazno dok se vrsta vodi prazno i
+// napunjeno. Zapis u bazi ostaje kakav jest.
 func (s *MtsService) Promet(ctx context.Context, f repository.FiltarPrometa) ([]models.Promet, error) {
 	promet, err := s.repo.ListPromet(ctx, f)
 	if err != nil {
@@ -720,7 +721,7 @@ func (s *MtsService) Promet(ctx context.Context, f repository.FiltarPrometa) ([]
 	}
 	for i := range promet {
 		if v, uKatalogu := vrste[promet[i].VrstaID]; uKatalogu {
-			promet[i].Oblik = v.VodiKao(promet[i].Oblik)
+			promet[i].Oblik = v.OblikZapisa(promet[i].Oblik)
 		}
 	}
 	return promet, nil

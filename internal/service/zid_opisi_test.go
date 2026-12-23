@@ -481,7 +481,7 @@ func TestZidOpisiPrometSredstava(t *testing.T) {
 	naTeren := models.Promet{Vrsta: models.PrometIzdano, Sektor: "B", UserName: "Ana Anić", VrstaID: "vrece-50x80", Kolicina: 4000,
 		AreaID: 34, SectionCode: "B.34.1"}
 	lopate := primka
-	lopate.VrstaID, lopate.Oblik = "lopata", models.OblikPrazno // upisano dok se vrsta vodila prazno i napunjeno
+	lopate.VrstaID, lopate.Oblik = "lopata", models.OblikPunjeno // upisano dok se vrsta vodila prazno i napunjeno
 	nestalo := primka
 	nestalo.SkladisteID, nestalo.VrstaID = "nestalo", "nepoznata"
 	bezPodrucja := primka
@@ -503,9 +503,9 @@ func TestZidOpisiPrometSredstava(t *testing.T) {
 			d.Sektor, d.Tko, d.Naslov, d.AreaID = "B", "Ana Anić", "Primka", 34
 			d.Tekst, d.Link = "12,5 kom Vreće 50x80 cm (prazno) · Centralno skladište Osijek", "/sredstva/skladista/sk-os"
 		}},
-		{"vrsta koja se vodi zajedno", verzijaZida(t, e, lopate), true, ModulSredstva, func(d *Dogadjaj) {
+		{"oblik ostaje i kad se vrsta vodi zajedno", verzijaZida(t, e, lopate), true, ModulSredstva, func(d *Dogadjaj) {
 			d.Sektor, d.Tko, d.Naslov, d.AreaID = "B", "Ana Anić", "Primka", 34
-			d.Tekst, d.Link = "12,5 kom Lopata · Centralno skladište Osijek", "/sredstva/skladista/sk-os"
+			d.Tekst, d.Link = "12,5 kom Lopata (napunjeno) · Centralno skladište Osijek", "/sredstva/skladista/sk-os"
 		}},
 		{"skladište bez područja", verzijaZida(t, e, bezPodrucja), true, ModulSredstva, func(d *Dogadjaj) {
 			d.Sektor, d.Tko, d.Naslov = "B", "Ana Anić", "Primka"

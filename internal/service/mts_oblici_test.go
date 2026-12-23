@@ -140,7 +140,8 @@ const krajPoruke = "Kad vrste više nigdje nema, isključi „Vodi se prazno i n
 
 // Vrsta koja se vodi prazno i napunjeno ne može se početi voditi zajedno dok
 // je ima u skladištu, na terenu ili na putu. Poruka kaže gdje je i što
-// napraviti; kad se sve raščisti, izmjena prolazi i ostaje poslije pokretanja.
+// napraviti; kad se sve raščisti, izmjena prolazi i ostaje poslije pokretanja,
+// a knjiga prometa i dalje pokazuje oblike kako su zapisani.
 func TestMtsPodjelaSeNeIskljucujeDokRobeIma(t *testing.T) {
 	r := novoRacunalo(t, "ured")
 	naTeren := func(vrsta, vrstaID, oblik string, k float64) Zahvat {
@@ -182,10 +183,15 @@ func TestMtsPodjelaSeNeIskljucujeDokRobeIma(t *testing.T) {
 			mora("neispravno u skladištu „Centralno skladište Osijek” 4 " + v.Jedinica)
 			r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometOtpis, VrstaID: id, Oblik: models.OblikNeispravno, Kolicina: 4})
 
+			knjiga, err := r.s.Promet(r.ctx, repository.FiltarPrometa{VrstaID: id})
+			moraProci(t, err)
 			moraProci(t, r.podjela(t, id, false))
 			moraProci(t, r.s.repo.OsigurajKatalog(r.ctx))
 			if v, err := r.s.Vrsta(r.ctx, id); err != nil || v.ImaOblike() {
 				t.Errorf("isključena podjela se vratila: %+v, %v", v, err)
+			}
+			if ima, err := r.s.Promet(r.ctx, repository.FiltarPrometa{VrstaID: id}); err != nil || !reflect.DeepEqual(ima, knjiga) {
+				t.Errorf("knjiga prometa poslije isključivanja:\n%+v\nprije:\n%+v, %v", ima, knjiga, err)
 			}
 			r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: id, Kolicina: 7})
 			r.moraStajati(t, "poslije isključivanja", r.sk, id, map[string]float64{models.OblikOsnovni: 7})

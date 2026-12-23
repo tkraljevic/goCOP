@@ -1016,7 +1016,7 @@ func (c *opisivac) kolicinaPrometa(p models.Promet) string {
 	kol := kolicinaTekst(absF(p.Kolicina)) + " " + c.jedinica(p.VrstaID) + " " + c.vrsta(p.VrstaID)
 	oblik := p.Oblik
 	if v := c.vrste[p.VrstaID]; v != nil {
-		oblik = v.VodiKao(oblik) // kao u knjizi prometa: kako se vrsta sada vodi
+		oblik = v.OblikZapisa(oblik) // kao u knjizi prometa
 	}
 	if oblik != "" {
 		kol += " (" + models.OblikNaziv(oblik) + ")"

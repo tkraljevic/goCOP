@@ -681,7 +681,7 @@ func TestKatalogSredstava(t *testing.T) {
 	}
 	_, poruka := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/katalog", url.Values{
 		"grupa": {models.GrupaMaterijal}, "naziv": {"Vreće 40x60 cm"}, "jedinica": {"kom"}, "oblici": {"vrece"}}), "success")
-	if poruka != "Vrsta „Vreće 40x60 cm“ je upisana." {
+	if poruka != "Vrsta „Vreće 40x60 cm” je upisana." {
 		t.Errorf("nova vrsta: %q", poruka)
 	}
 	var nova *models.VrstaSredstva

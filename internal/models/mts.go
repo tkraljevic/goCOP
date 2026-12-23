@@ -123,6 +123,16 @@ func (v VrstaSredstva) VodiKao(oblik string) string {
 	return oblik
 }
 
+// OblikZapisa kaže koji se oblik pokazuje uz zapisani promet: onaj koji je
+// upisan, i kad se vrsta danas vodi drukčije, jer je potvrda možda već
+// ispisana i potpisana. Samo zapis bez oblika čita se po katalogu (VodiKao).
+func (v VrstaSredstva) OblikZapisa(oblik string) string {
+	if oblik != OblikOsnovni {
+		return oblik
+	}
+	return v.VodiKao(oblik)
+}
+
 // Skladiste je mjesto na kojem sredstva stoje. Vezuje se na branjeno
 // područje, a kad stoji u tuđem krugu ili u našem objektu, i na firmu
 // odnosno objekt iz registra — pa se adresa i kontakt ne prepisuju.

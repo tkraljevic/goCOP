@@ -46,6 +46,20 @@ func TestObliciVrsteSredstva(t *testing.T) {
 	}
 }
 
+// Uz promet se pokazuje oblik koji je zapisan, i kad se vrsta više tako ne
+// vodi. Zapis bez oblika je prazno samo dok se vrsta vodi prazno i napunjeno.
+func TestOblikZapisa(t *testing.T) {
+	zajedno, odvojeno := VrstaSredstva{}, VrstaSredstva{Oblici: []string{OblikPrazno, OblikPunjeno}}
+	for _, oblik := range []string{OblikPrazno, OblikPunjeno, OblikPostavljeno, OblikNeispravno} {
+		if a, b := zajedno.OblikZapisa(oblik), odvojeno.OblikZapisa(oblik); a != oblik || b != oblik {
+			t.Errorf("zapisano %q pokazuje se kao %q i %q", oblik, a, b)
+		}
+	}
+	if a, b := zajedno.OblikZapisa(OblikOsnovni), odvojeno.OblikZapisa(OblikOsnovni); a != OblikOsnovni || b != OblikPrazno {
+		t.Errorf("zapis bez oblika pokazuje se kao %q i %q", a, b)
+	}
+}
+
 func TestPunNazivSkladista(t *testing.T) {
 	if got := (Skladiste{Naziv: "Nemetin"}).PunNaziv(); got != "Nemetin" {
 		t.Errorf("bez područja %q", got)

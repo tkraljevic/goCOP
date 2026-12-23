@@ -995,7 +995,7 @@ func (h *MtsHandler) HandleSaveVrsta(w http.ResponseWriter, r *http.Request) {
 // porukaUpisaneVrste kaže da je vrsta upisana, a uz to upozori ako je po
 // knjizi negdje ima manje od nule
 func (h *MtsHandler) porukaUpisaneVrste(ctx context.Context, v *models.VrstaSredstva) string {
-	poruka := "Vrsta „" + v.Naziv + "“ je upisana."
+	poruka := "Vrsta „" + v.Naziv + "” je upisana."
 	upozorenje, err := h.svc().UpozorenjeManjeOdNule(ctx, v)
 	if err != nil {
 		return poruka + " Stanje po skladištima nije se dalo pročitati, pa provjeri je li negdje manje od nule."

@@ -126,6 +126,74 @@ func TestStariPrometPokazujeSeKaoPrazno(t *testing.T) {
 	}
 }
 
+// Potvrda je možda već ispisana i potpisana. Kad se vrsta počne voditi
+// zajedno, stari zahvati u knjizi prometa, na potvrdi i u Excelu izgledaju
+// isto kao prije: izdano napunjeno ostaje napunjeno.
+func TestStaraPotvrdaIstaKadSePodjelaIskljuci(t *testing.T) {
+	o := novaOkolinaSredstava(t)
+	o.h.tmpl = func(stranica string) *template.Template { return predlozakStranice(t, stranica) }
+	ctx := context.Background()
+	veze := map[string]string{}
+	zahvat := func(vrsta, oblik string, k float64, naTeren bool) {
+		t.Helper()
+		z := service.Zahvat{Vrsta: vrsta, SkladisteID: o.sk.ID, VrstaID: "vrece-50x80", Oblik: oblik, Kolicina: k}
+		if naTeren {
+			z.AreaID, z.SectionCode = 34, "B.34.1"
+		}
+		redci, err := o.svc.Provedi(ctx, o.osoba, upravaSredstava(), z)
+		if err != nil {
+			t.Fatal(err)
+		}
+		veze[vrsta] = redci[0].VezaID
+	}
+	zahvat(models.PrometPunjenje, "", 40, false)
+	zahvat(models.PrometIzdano, models.OblikPunjeno, 40, true)
+	if _, err := o.svc.Zaprimi(ctx, o.osoba, upravaSredstava(), service.Zaprimanje{VezaID: veze[models.PrometIzdano], Kolicina: 40}); err != nil {
+		t.Fatal(err)
+	}
+	zahvat(models.PrometUtrosak, models.OblikPunjeno, 40, true)
+	zahvat(models.PrometOtpis, models.OblikPrazno, 60, false)
+
+	ispisi := func() map[string]string {
+		t.Helper()
+		out := map[string]string{"Excel prometa": o.redciExcela(t, "/sredstva/promet.xlsx?sektor=B&vrsta=vrece-50x80")}
+		for ime, adresa := range map[string]string{"knjiga prometa": "/sredstva/promet?sektor=B&vrsta=vrece-50x80", "PDF potvrde": "/sredstva/promet/" + veze[models.PrometIzdano] + "/potvrda.pdf"} {
+			w := o.zovi(t, upravaSredstava(), http.MethodGet, adresa, nil)
+			if w.Code != http.StatusOK {
+				t.Fatalf("%s: %d", ime, w.Code)
+			}
+			out[ime] = w.Body.String()
+		}
+		out["PDF potvrde"] = tekstPotvrde(t, []byte(out["PDF potvrde"]))
+		for vrsta, veza := range veze {
+			out["potvrda "+vrsta] = o.redciExcela(t, "/sredstva/promet/"+veza+"/potvrda.xlsx")
+		}
+		return out
+	}
+	prije := ispisi()
+	if g := o.uKatalogu(t, "vrece-50x80", false); g != "" {
+		t.Fatal(g)
+	}
+	poslije := ispisi()
+	for ime, tekst := range prije {
+		if poslije[ime] != tekst {
+			t.Errorf("%s nije isto kao prije isključivanja podjele:\n%s\nprije:\n%s", ime, poslije[ime], tekst)
+		}
+	}
+	for ime, sadrzi := range map[string]string{
+		"potvrda " + models.PrometIzdano: "1.|Vreće 50x80 cm|napunjeno|kom|40",
+		"Excel prometa":                  "|Vreće 50x80 cm|napunjeno|-40|kom",
+		"knjiga prometa":                 `Vreće 50x80 cm <span class="reg-card-sub">napunjeno</span>`,
+	} {
+		if !strings.Contains(poslije[ime], sadrzi) {
+			t.Errorf("%s nema %q:\n%s", ime, sadrzi, poslije[ime])
+		}
+	}
+	if pdf := poslije["PDF potvrde"]; pdf != "" && !strings.Contains(pdf, "1. Vreće 50x80 cm napunjeno kom 40") {
+		t.Errorf("PDF potvrde:\n%s", pdf)
+	}
+}
+
 // Kad se podjela opet uključi, a praznih je u međuvremenu otpisano više nego
 // što ih je bilo, vrsta se upiše, a poruka kaže gdje je minus i što napraviti
 func TestKatalogUpozoravaNaManjeOdNule(t *testing.T) {
@@ -141,7 +209,7 @@ func TestKatalogUpozoravaNaManjeOdNule(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if p := uspjeh(true); p != "Vrsta „Lopata“ je upisana." {
+	if p := uspjeh(true); p != "Vrsta „Lopata” je upisana." {
 		t.Errorf("poruka bez minusa: %q", p)
 	}
 	zahvat(models.PrometPunjenje, 5)
@@ -149,7 +217,7 @@ func TestKatalogUpozoravaNaManjeOdNule(t *testing.T) {
 		t.Fatal(err)
 	}
 	zahvat(models.PrometOtpis, 12)
-	if p := uspjeh(true); p != "Vrsta „Lopata“ je upisana. Stanje je po knjizi manje od nule: u skladištu „Skladište Bilje” prazno -5 kom. "+
+	if p := uspjeh(true); p != "Vrsta „Lopata” je upisana. Stanje je po knjizi manje od nule: u skladištu „Skladište Bilje” prazno -5 kom. "+
 		"Riješi to inventurom: upiši koliko je u skladištu stvarno prebrojano i zaključi je." {
 		t.Errorf("poruka uz minus: %q", p)
 	}
@@ -159,7 +227,7 @@ func TestKatalogUpozoravaNaManjeOdNule(t *testing.T) {
 	if _, err := o.baza.Exec(`ALTER TABLE mts_promet RENAME TO mts_promet_drugo`); err != nil {
 		t.Fatal(err)
 	}
-	if p := uspjeh(true); p != "Vrsta „Lopata“ je upisana. Stanje po skladištima nije se dalo pročitati, pa provjeri je li negdje manje od nule." {
+	if p := uspjeh(true); p != "Vrsta „Lopata” je upisana. Stanje po skladištima nije se dalo pročitati, pa provjeri je li negdje manje od nule." {
 		t.Errorf("poruka bez stanja: %q", p)
 	}
 }
