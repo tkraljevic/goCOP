@@ -789,13 +789,18 @@ func (r *Recorder) Compact(ctx context.Context, olderThan time.Time, zadrzi ...Z
 // koji drži dva potpisa. Pravila zadrzi čuvaju i druge verzije entiteta
 // (ZadrziPo).
 func (r *Recorder) CompactOsim(ctx context.Context, olderThan time.Time, cuvaj []string, zadrzi ...ZadrziPo) (int64, error) {
-	return r.CompactIn(ctx, r.db, olderThan, cuvaj, zadrzi...)
+	return r.CompactIn(ctx, r.db, olderThan, cuvaj, nil, zadrzi...)
 }
 
-// CompactIn je CompactOsim u transakciji pozivatelja (tx), za popis cuvaj
-// koji se ne smije promijeniti između čitanja i brisanja
-func (r *Recorder) CompactIn(ctx context.Context, tx Execer, olderThan time.Time, cuvaj []string, zadrzi ...ZadrziPo) (int64, error) {
+// CompactIn je CompactOsim u transakciji pozivatelja (tx), za popise koji se
+// ne smiju promijeniti između čitanja i brisanja. Uz zapise cuvaj ne dira ni
+// verzije s oznakama verzije.
+func (r *Recorder) CompactIn(ctx context.Context, tx Execer, olderThan time.Time, cuvaj, verzije []string, zadrzi ...ZadrziPo) (int64, error) {
 	uvjet, args := sazimljive(olderThan, cuvaj, zadrzi)
+	if len(verzije) > 0 {
+		popis, _ := json.Marshal(verzije) // popis nizova uvijek se da zapisati
+		uvjet, args = uvjet+` AND version_id NOT IN (SELECT value FROM json_each(?))`, append(args, string(popis))
+	}
 	res, err := tx.ExecContext(ctx, `DELETE FROM record_versions WHERE `+uvjet, args...)
 	if err != nil {
 		return 0, fmt.Errorf("sažimanje knjige: %w", err)

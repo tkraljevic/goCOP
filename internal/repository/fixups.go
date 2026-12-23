@@ -410,8 +410,7 @@ func (e *preskoceniError) Unwrap() error { return e.prvi }
 // potvrdi (ili, kad je odustao cijeli, vrati), ali se ne bilježi kao
 // izveden, pa se pokuša iznova kad se program ažurira.
 func RunFixups(ctx context.Context, db *sql.DB, rec *ledger.Recorder) error {
-	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS data_fixups (
-		name TEXT PRIMARY KEY, applied_at DATETIME NOT NULL, changed INTEGER NOT NULL DEFAULT 0)`); err != nil {
+	if err := stvoriPopisPopravaka(ctx, db); err != nil {
 		return err
 	}
 	for _, f := range fixups {
@@ -456,4 +455,11 @@ func RunFixups(ctx context.Context, db *sql.DB, rec *ledger.Recorder) error {
 		}
 	}
 	return nil
+}
+
+// stvoriPopisPopravaka stvara tablicu data_fixups, kad je još nema
+func stvoriPopisPopravaka(ctx context.Context, db *sql.DB) error {
+	_, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS data_fixups (
+		name TEXT PRIMARY KEY, applied_at DATETIME NOT NULL, changed INTEGER NOT NULL DEFAULT 0)`)
+	return err
 }

@@ -382,13 +382,36 @@ func TestPotvrdaKljucemStaraPravaNeVrijede(t *testing.T) {
 	u.IsGlobalAdmin = false
 	nuzno(t, m.racuni(k).UpdateUser(&u))
 	posalji(t, k, c)
-	sAdminom.Phone = "099 9"
+	sAdminom.Phone, sAdminom.UpdatedAt = "099 9", time.Now()
 	v := tudjiRacun(t, sAdminom)
 	primi(t, c, []ledger.Version{v})
 	if stupacRacuna(t, c, u.ID, "is_global_admin") != "0" {
 		t.Fatal("stara potvrda je vratila zastavicu")
 	}
 	jedinaCeka(t, c, v)
+}
+
+// Ista prava iz prijave na računalu koje oduzimanje nije primilo: prijava ne
+// mijenja račun, pa ništa ni ne čeka
+func TestPotvrdaKljucemStaraPravaIzPrijave(t *testing.T) {
+	m := novaMreza(t, laptopMreze)
+	k, c := m.kljucem, m.ostala[0]
+	uzDrugogAdministratora(t, k)
+	u := noviAdmin("mmarkic")
+	nuzno(t, m.racuni(k).CreateUser(&u, nil))
+	sAdminom := u
+	time.Sleep(2 * time.Millisecond)
+	u.IsGlobalAdmin = false
+	nuzno(t, m.racuni(k).UpdateUser(&u))
+	posalji(t, k, c)
+	sAdminom.Phone = "099 9"
+	primi(t, c, []ledger.Version{tudjiRacun(t, sAdminom)})
+	if stupacRacuna(t, c, u.ID, "is_global_admin") != "0" || stupacRacuna(t, c, u.ID, "phone") == "099 9" {
+		t.Fatal("prijava sa starim podacima promijenila je račun")
+	}
+	if ceka := cekaju(t, c); len(ceka) != 0 {
+		t.Errorf("prijava sa starim podacima čeka potvrdu: %+v", ceka)
+	}
 }
 
 // (d) Obnova površine pri pokretanju: potvrda koja je u knjizi, a promjena

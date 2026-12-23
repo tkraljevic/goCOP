@@ -191,10 +191,11 @@ type DBMaintPageData struct {
 	Channels          []peers.ChannelStat
 	Compactable       int // verzija koje bi sažimanje maknulo uz zadani rok
 	KeepDays          int
-	Spomenika         int           // arhiviranih verzija (spomenika)
-	Neispravnih       int           // verzija u knjizi koje razmjena danas ne bi primila
-	BrisanjePovijesti bool          // prekidač uključen
-	Opcije            models.Opcije // dio „Pohrana”: rok čuvanja fotografija s terena
+	Spomenika         int                         // arhiviranih verzija (spomenika)
+	Neispravnih       int                         // verzija u knjizi koje razmjena danas ne bi primila
+	Vraceni           []repository.VracenaIzmjena // računi kojima je nadogradnja vratila izmjenu; samo globalnom administratoru
+	BrisanjePovijesti bool                        // prekidač uključen
+	Opcije            models.Opcije               // dio „Pohrana”: rok čuvanja fotografija s terena
 	Readings          int
 	Journals          int
 	Sessions          int
@@ -219,6 +220,19 @@ func (h *DBMaintHandler) pageData(r *http.Request) DBMaintPageData {
 		SuccessMessage: r.URL.Query().Get("success"), ErrorMessage: r.URL.Query().Get("error"),
 		ActiveNav: "admin", ViewAsBanner: viewBanner(r),
 	}
+}
+
+// vraceniRacuni je popis računa kojima je nadogradnja vratila izmjenu, samo
+// za globalnog administratora; bez popisa se dio stranice ne pokaže
+func vraceniRacuni(ctx context.Context, db *sql.DB, perms *models.UserPermissions) []repository.VracenaIzmjena {
+	if perms == nil || !perms.IsGlobalAdmin {
+		return nil
+	}
+	popis, err := repository.VraceneIzmjene(ctx, db)
+	if err != nil {
+		log.Printf("Održavanje baze: popis računa s vraćenim izmjenama nije pročitan: %v", err)
+	}
+	return popis
 }
 
 // ShowMaintenance prikazuje stanje baze i radnje
@@ -253,6 +267,7 @@ func (h *DBMaintHandler) ShowMaintenance(w http.ResponseWriter, r *http.Request)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readings`).Scan(&data.Readings)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM journals`).Scan(&data.Journals)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions`).Scan(&data.Sessions)
+		data.Vraceni = vraceniRacuni(ctx, db, data.Permissions)
 	}
 
 	if err := h.tmpl.ExecuteTemplate(w, "baza.html", data); err != nil {

@@ -742,9 +742,10 @@ func naciniDostave() []nacinDostave {
 // lokalneTablice drži svaki čvor za sebe; ne putuju razmjenom i ne
 // uspoređuju se
 var lokalneTablice = map[string]string{
-	"record_versions": "knjiga verzija, ne površina",
-	"akti_brojac":     "najveći broj akta koji je dao ovaj čvor",
-	"prava_vlastite":  "verzije računa i dužnosti koje je napisao ovaj čvor",
+	"record_versions":        "knjiga verzija, ne površina",
+	"akti_brojac":            "najveći broj akta koji je dao ovaj čvor",
+	"prava_vlastite":         "verzije računa i dužnosti koje je napisao ovaj čvor",
+	"vracene_izmjene_racuna": "popis za administratora ovog čvora",
 }
 
 // preskociStupce su stupci koji se namjerno ne uspoređuju, sa zašto

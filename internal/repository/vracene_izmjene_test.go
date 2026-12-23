@@ -1,0 +1,193 @@
+package repository
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"gocop/internal/ledger"
+	"gocop/internal/models"
+	"gocop/internal/razmjena"
+
+	"github.com/google/uuid"
+)
+
+// pregazen je račun kakav je ostavio stariji program: u knjizi je iza izmjene
+// prijava sa starim podacima, a na površini stoje podaci iz prijave
+func pregazen(t *testing.T, c *cvor, ime string, n int, izmjena func(*models.User), brisanje bool) {
+	t.Helper()
+	u := noviRacun(ime)
+	u.FullName, u.PasswordHash = ime, "stara"
+	pregaziRacun(t, c, u, n, izmjena, brisanje)
+}
+
+func pregaziRacun(t *testing.T, c *cvor, u models.User, n int, izmjena func(*models.User), brisanje bool) ledger.Version {
+	t.Helper()
+	sat := time.Now().Add(-time.Hour)
+	nova := verzijaRacuna(t, u, sat.Add(time.Minute), sat.Add(time.Minute), n+1, izmjena)
+	nova.Archived = brisanje
+	prijava := verzijaRacuna(t, u, sat.Add(2*time.Minute), sat.Add(-time.Minute), n+2, nil)
+	_, err := c.rec.Apply(ctxRaz, []ledger.Version{verzijaRacuna(t, u, sat, sat, n, nil), nova, prijava})
+	nuzno(t, err)
+	tx, err := c.db.Begin()
+	nuzno(t, err)
+	defer tx.Rollback()
+	nuzno(t, primijeniKorisnika(ctxRaz, tx, prijava))
+	nuzno(t, tx.Commit())
+	return prijava
+}
+
+func obnoviPrviPut(c *cvor) ([]VracenaIzmjena, error) {
+	return ObnoviRacunePrviPut(ctxRaz, c.db, func() error {
+		_, err := ReplaySurface(ctxRaz, c.db, c.rec)
+		return err
+	})
+}
+
+// Prvo pokretanje vrati izmjene koje je prijava pregazila i kaže kome se što
+// vratilo; drugo ne slaže popis iznova
+func TestPrvoPokretanjeVracaPregazeneIzmjene(t *testing.T) {
+	c := noviCvor(t, "ured-proba")
+	pregazen(t, c, "Ana", 10, func(u *models.User) { u.PasswordHash = "nova" }, false)
+	pregazen(t, c, "Berta", 20, func(u *models.User) { u.IsActive = false }, false)
+	pregazen(t, c, "Cvita", 30, func(u *models.User) { u.Phone, u.MustChangePassword = "2", true }, false)
+	pregazen(t, c, "Dora", 40, nil, true)
+	pregazen(t, c, "Ema", 50, nil, false) // izmjena bez razlike
+	uredan := noviRacun("Franka")
+	nuzno(t, NewUserRepository(c.db, c.rec).CreateUser(&uredan, nil))
+
+	vracene, err := obnoviPrviPut(c)
+	nuzno(t, err)
+	treba := map[string][]string{"Ana": {"lozinka"}, "Berta": {"račun je opet isključen"}, "Cvita": {"lozinka", "ostali podaci"},
+		"Dora": {"račun je opet obrisan"}}
+	provjeri := func(popis []VracenaIzmjena) {
+		t.Helper()
+		if len(popis) != len(treba) {
+			t.Fatalf("popis %+v", popis)
+		}
+		for _, v := range popis {
+			if !slices.Equal(v.Vraceno, treba[v.Ime]) || v.Pregledati || v.Kad.IsZero() {
+				t.Errorf("%+v, a treba %v", v, treba[v.Ime])
+			}
+		}
+	}
+	provjeri(vracene)
+	upisane, err := VraceneIzmjene(ctxRaz, c.db)
+	nuzno(t, err)
+	provjeri(upisane)
+
+	pregazen(t, c, "Goga", 60, func(u *models.User) { u.PasswordHash = "nova" }, false)
+	if vracene, err = obnoviPrviPut(c); err != nil || len(vracene) != 0 {
+		t.Errorf("drugo pokretanje: %+v, %v", vracene, err)
+	}
+	upisane, err = VraceneIzmjene(ctxRaz, c.db)
+	nuzno(t, err)
+	provjeri(upisane)
+	if n := brojRedaka(t, c.db, `SELECT COUNT(*) FROM users WHERE username = 'Goga' AND password_hash = 'nova'`); n != 1 {
+		t.Error("drugo pokretanje nije obnovilo račun")
+	}
+}
+
+// Račun kojem je opet uključen pristup vidi se kao uključen
+func TestStoSeVratilo(t *testing.T) {
+	ukljucen, iskljucen := noviRacun("ana"), noviRacun("ana")
+	iskljucen.ID, iskljucen.CreatedAt, iskljucen.IsActive = ukljucen.ID, ukljucen.CreatedAt, false
+	if ima := stoSeVratilo(iskljucen, ukljucen); !slices.Equal(ima, []string{"račun je opet uključen"}) {
+		t.Errorf("%v", ima)
+	}
+}
+
+// Prijava s oduzetim pravima o kojoj je ključ mreže već odlučio: prava ostaju
+// po odluci, a račun ide na popis da ga administrator pregleda
+func TestPotpisanaPrijavaIdeNaPregled(t *testing.T) {
+	for odluka, uprava := range map[string]string{razmjena.OdlukaPotvrdeno: "1", razmjena.OdlukaOdbijeno: "0"} {
+		m := novaMreza(t, laptopMreze)
+		k := m.kljucem
+		u := noviAdmin("ana.anic")
+		prijava := pregaziRacun(t, k, u, 10, func(u *models.User) { u.IsGlobalAdmin = false }, false)
+		tx, err := k.db.Begin()
+		nuzno(t, err)
+		nuzno(t, potpisiOdluku(ctxRaz, tx, k.rec, m.potpis, prijava, odluka, razmjena.NacinIzmjena, ""))
+		nuzno(t, tx.Commit())
+		vracene, err := obnoviPrviPut(k)
+		nuzno(t, err)
+		if len(vracene) != 1 || !vracene[0].Pregledati || vracene[0].Ime != u.FullName {
+			t.Errorf("%s: %+v", odluka, vracene)
+		}
+		if upisane, err := VraceneIzmjene(ctxRaz, k.db); err != nil || len(upisane) != 1 || !upisane[0].Pregledati ||
+			!slices.Equal(upisane[0].Vraceno, vracene[0].Vraceno) {
+			t.Errorf("%s, upisano: %+v, %v", odluka, upisane, err)
+		}
+		if ima := stupacRacuna(t, k, u.ID, "is_global_admin"); ima != uprava {
+			t.Errorf("%s: uprava %q, a treba %q", odluka, ima, uprava)
+		}
+	}
+}
+
+// Kad je poslije potpisane prijave račun opet mijenjan, na njemu nema što
+// pregledati
+func TestPotpisanaStaraPrijavaNijeNaPopisu(t *testing.T) {
+	m := novaMreza(t, laptopMreze)
+	k := m.kljucem
+	u := noviRacun("ana.anic")
+	prijava := pregaziRacun(t, k, u, 10, nil, false)
+	tx, err := k.db.Begin()
+	nuzno(t, err)
+	nuzno(t, potpisiOdluku(ctxRaz, tx, k.rec, m.potpis, prijava, razmjena.OdlukaPotvrdeno, razmjena.NacinIzmjena, ""))
+	nuzno(t, tx.Commit())
+	nuzno(t, m.racuni(k).ChangePassword(u.ID, "zadnja"))
+	if vracene, err := obnoviPrviPut(k); err != nil || len(vracene) != 0 {
+		t.Errorf("popis %+v, %v", vracene, err)
+	}
+}
+
+// Kad obnova javi grešku, popis se pri sljedećem pokretanju slaže iznova, a
+// greška baze ne prolazi tiho
+func TestPopisVracenihUzGresku(t *testing.T) {
+	c := noviCvor(t, "ured-proba")
+	pregazen(t, c, "Ana", 10, func(u *models.User) { u.PasswordHash = "nova" }, false)
+	pala := errors.New("obnova je pala")
+	if vracene, err := ObnoviRacunePrviPut(ctxRaz, c.db, func() error { return pala }); !errors.Is(err, pala) || len(vracene) != 0 {
+		t.Errorf("greška obnove: %+v, %v", vracene, err)
+	}
+	if vracene, err := obnoviPrviPut(c); err != nil || len(vracene) != 1 {
+		t.Errorf("sljedeće pokretanje: %+v, %v", vracene, err)
+	}
+
+	for naziv, kvar := range map[string]string{
+		"popis popravaka": `ALTER TABLE data_fixups RENAME COLUMN name TO naziv`,
+		"knjiga":          `ALTER TABLE record_versions RENAME TO nema_knjige`,
+		"popis":           `DROP TABLE vracene_izmjene_racuna`,
+	} {
+		c := noviCvor(t, "ured-proba")
+		pregazen(t, c, "Ana", 10, func(u *models.User) { u.PasswordHash = "nova" }, false)
+		nuzno(t, stvoriPopisPopravaka(ctxRaz, c.db))
+		obnovljeno := false
+		uBazi(t, c, kvar)
+		_, err := ObnoviRacunePrviPut(ctxRaz, c.db, func() error {
+			obnovljeno = true
+			uBazi(t, c, `UPDATE users SET password_hash = 'nova'`)
+			return nil
+		})
+		if err == nil || !obnovljeno {
+			t.Errorf("%s: greška %v, obnova pokrenuta %v", naziv, err, obnovljeno)
+		}
+	}
+	otkazan, stani := context.WithCancel(ctxRaz)
+	stani()
+	if _, err := usporediRacune(otkazan, c.db, []racunPrije{{id: uuid.NewString()}}); err == nil {
+		t.Error("usporedba bez baze ne javlja grešku")
+	}
+	if err := zapisiVracene(otkazan, c.db, nil, true); err == nil {
+		t.Error("upis bez baze ne javlja grešku")
+	}
+	if _, _, err := pregazeniRacuni(otkazan, c.db); err == nil {
+		t.Error("čitanje bez baze ne javlja grešku")
+	}
+	uBazi(t, c, `DROP TABLE vracene_izmjene_racuna`)
+	if _, err := VraceneIzmjene(ctxRaz, c.db); err == nil {
+		t.Error("popis bez tablice ne javlja grešku")
+	}
+}

@@ -165,10 +165,7 @@ func zapisObrisan(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, er
 	if err != nil || ima {
 		return false, err
 	}
-	var arhiviran bool
-	var sadrzaj string
-	err = tx.QueryRowContext(ctx, `SELECT archived, payload FROM record_versions
-		WHERE entity = ? AND entity_id = ? ORDER BY version_id DESC LIMIT 1`, entitet, id).Scan(&arhiviran, &sadrzaj)
+	arhiviran, sadrzaj, err := zadnjeStanjeTx(ctx, tx, entitet, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -176,6 +173,21 @@ func zapisObrisan(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, er
 		return arhiviran, err
 	}
 	return roditeljObrisan(ctx, tx, entitet, []byte(sadrzaj))
+}
+
+// zadnjeStanjeTx javlja briše li zapis verzija koja o njemu odlučuje, i njezin
+// sadržaj; sql.ErrNoRows kad je nema
+func zadnjeStanjeTx(ctx context.Context, tx *sql.Tx, entitet, id string) (arhiviran bool, sadrzaj string, err error) {
+	if entitet == EntityUsers {
+		v, err := zadnjaIspravnaTx(ctx, tx, entitet, id)
+		if errors.Is(err, ledger.ErrNoVersion) {
+			err = sql.ErrNoRows
+		}
+		return v.Archived, string(v.Payload), err
+	}
+	err = tx.QueryRowContext(ctx, `SELECT archived, payload FROM record_versions
+		WHERE entity = ? AND entity_id = ? ORDER BY version_id DESC LIMIT 1`, entitet, id).Scan(&arhiviran, &sadrzaj)
+	return arhiviran, sadrzaj, err
 }
 
 // naPovrsini javlja ima li zapisa na površini. Prazan identitet nije zapis:

@@ -588,29 +588,19 @@ func (r *UserRepository) CreateUser(u *models.User, initialDuty *models.Duty) er
 
 // UpdateUser ažurira profil korisnika
 func (r *UserRepository) UpdateUser(u *models.User) error {
-	now := time.Now().UTC()
-	u.UpdatedAt = now
-
-	isActiveInt := 0
-	if u.IsActive {
-		isActiveInt = 1
-	}
-	isAdminInt := 0
-	if u.IsGlobalAdmin {
-		isAdminInt = 1
-	}
+	isActiveInt, isAdminInt := boolToInt(u.IsActive), boolToInt(u.IsGlobalAdmin)
 	// Oznaka obavezne promjene ide sa zapisom: lozinku tuđeg računa
 	// postavljenu u obrascu osoba mora zamijeniti, kao i poništenu
-	mustChangeInt := 0
-	if u.MustChangePassword {
-		mustChangeInt = 1
-	}
+	mustChangeInt := boolToInt(u.MustChangePassword)
 
 	tx, err := r.pocniIzmjenu(context.Background(), EntityUsers, u.ID.String())
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if u.UpdatedAt, err = vrijemeNoveIzmjene(context.Background(), tx, u.ID.String()); err != nil {
+		return err
+	}
 
 	var query string
 	var args []any
@@ -673,9 +663,13 @@ func (r *UserRepository) UpdateUser(u *models.User) error {
 // verzija u knjizi ga briše. Račun koji još nije stigao s drugog računala,
 // ili je u knjizi, a još nije među računima, nije obrisan.
 func (r *UserRepository) RacunObrisan(id uuid.UUID) (bool, error) {
-	var obrisan bool
-	err := r.db.QueryRow(`SELECT NOT EXISTS (SELECT 1 FROM users WHERE id = ?) AND COALESCE((SELECT archived FROM record_versions
-		WHERE entity = ? AND entity_id = ? ORDER BY version_id DESC LIMIT 1), 0)`, id.String(), EntityUsers, id.String()).Scan(&obrisan)
+	ctx := context.Background()
+	obrisan := false
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err == nil {
+		defer tx.Rollback()
+		obrisan, err = zapisObrisan(ctx, tx, EntityUsers, id.String())
+	}
 	if err != nil {
 		return false, fmt.Errorf("greška pri provjeri brisanja korisnika: %w", err)
 	}
@@ -1068,57 +1062,36 @@ func (r *UserRepository) ListAreas(sectorID string) ([]models.Area, error) {
 
 // ChangePassword ažurira lozinku korisnika i postavlja must_change_password na 0
 func (r *UserRepository) ChangePassword(userID uuid.UUID, newPasswordHash string) error {
-	ctx := context.Background()
-	tx, err := r.pocniIzmjenu(ctx, EntityUsers, userID.String())
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	if _, err := tx.Exec(`
-		UPDATE users
-		SET password_hash = ?, must_change_password = 0, updated_at = ?
-		WHERE id = ?
-	`, newPasswordHash, time.Now().UTC(), userID.String()); err != nil {
-		return fmt.Errorf("greška pri ažuriranju lozinke u bazi: %w", err)
-	}
-
-	// Lozinka mora stići i na druge čvorove — korisnik se prijavljuje bilo gdje
-	saved, err := getUserTx(ctx, tx, userID.String())
-	if err != nil {
-		return err
-	}
-	if _, err := r.zapisi(ctx, tx, EntityUsers, userID.String(), versionOfUser(saved)); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return r.upisiLozinku(userID, newPasswordHash, false)
 }
 
 // ResetPassword upisuje privremenu lozinku i zaključava račun na promjenu:
 // osoba koja se njome prijavi mora odmah postaviti svoju. Suprotno od
 // ChangePassword, koji oznaku gasi jer je lozinku postavio sam korisnik.
 func (r *UserRepository) ResetPassword(userID uuid.UUID, newPasswordHash string) error {
+	return r.upisiLozinku(userID, newPasswordHash, true)
+}
+
+// upisiLozinku upisuje novu lozinku računa i mora li je osoba promijeniti.
+// Lozinka mora stići i na druge čvorove — korisnik se prijavljuje bilo gdje.
+func (r *UserRepository) upisiLozinku(userID uuid.UUID, sazetak string, promijeniti bool) error {
 	ctx := context.Background()
-	tx, err := r.pocniIzmjenu(ctx, EntityUsers, userID.String())
+	id := userID.String()
+	tx, err := r.pocniIzmjenu(ctx, EntityUsers, id)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-
-	if _, err := tx.Exec(`
-		UPDATE users
-		SET password_hash = ?, must_change_password = 1, updated_at = ?
-		WHERE id = ?
-	`, newPasswordHash, time.Now().UTC(), userID.String()); err != nil {
-		return fmt.Errorf("greška pri poništavanju lozinke: %w", err)
+	sad, err := vrijemeNoveIzmjene(ctx, tx, id)
+	if err == nil {
+		_, err = tx.ExecContext(ctx, `UPDATE users SET password_hash = ?, must_change_password = ?, updated_at = ? WHERE id = ?`,
+			sazetak, boolToInt(promijeniti), sad, id)
 	}
-
-	saved, err := getUserTx(ctx, tx, userID.String())
+	if err == nil {
+		err = r.zapisiRacun(ctx, tx, id)
+	}
 	if err != nil {
-		return err
-	}
-	if _, err := r.zapisi(ctx, tx, EntityUsers, userID.String(), versionOfUser(saved)); err != nil {
-		return err
+		return fmt.Errorf("greška pri ažuriranju lozinke u bazi: %w", err)
 	}
 	return tx.Commit()
 }

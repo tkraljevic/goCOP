@@ -48,14 +48,19 @@ func SazmiKnjigu(ctx context.Context, db *sql.DB, rec *ledger.Recorder, olderTha
 	return n, nil
 }
 
-// sazmiOsimPrava sažima knjigu u transakciji pozivatelja, bez zapisa cuvaj i
-// bez onih o čijim se pravima odlučuje
+// sazmiOsimPrava sažima knjigu u transakciji pozivatelja, bez zapisa cuvaj,
+// bez onih o čijim se pravima odlučuje i bez verzija po kojima se zna zadnja
+// prava izmjena računa
 func sazmiOsimPrava(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, olderThan time.Time, cuvaj []string) (int64, error) {
 	prava, err := sOdlukomOPravima(ctx, tx)
+	var racuni []string
+	if err == nil {
+		racuni, err = verzijeRacunaZaCuvanje(ctx, tx)
+	}
 	if err != nil {
 		return 0, err
 	}
-	return rec.CompactIn(ctx, tx, olderThan, append(cuvaj, prava...), pravilaSazimanja...)
+	return rec.CompactIn(ctx, tx, olderThan, append(cuvaj, prava...), racuni, pravilaSazimanja...)
 }
 
 // sOdlukomOPravima su računi i dužnosti s promjenom prava koja čeka ili je

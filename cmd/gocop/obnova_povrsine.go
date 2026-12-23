@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"log"
+	"strings"
 	"time"
 
 	"gocop/internal/ledger"
@@ -45,7 +46,12 @@ func obnoviPovrsinu(ctx context.Context, baza *sql.DB, rec *ledger.Recorder) {
 // pri svakom pokretanju. Ponašanje obnove se ne mijenja.
 func obnovaPriPokretanju(ctx context.Context, baza *sql.DB, rec *ledger.Recorder) {
 	pocetak := time.Now()
-	n, err := repository.ReplaySurface(ctx, baza, rec)
+	n := 0
+	vracene, err := repository.ObnoviRacunePrviPut(ctx, baza, func() (err error) {
+		n, err = repository.ReplaySurface(ctx, baza, rec)
+		return err
+	})
+	javiVraceneIzmjene(vracene)
 	if err != nil {
 		log.Printf("Obnova površine iz knjige (%d zapisa): %v", n, err)
 	}
@@ -58,6 +64,20 @@ func obnovaPriPokretanju(ctx context.Context, baza *sql.DB, rec *ledger.Recorder
 	obnoviPovrsinu(ctx, baza, rec)
 	log.Printf("Obnova površine pri pokretanju: zadnja verzija %d zapisa za %s, ponovna primjena zapisa s više verzija (od toga %d očitanja) za %s",
 		n, zadnje.Round(time.Millisecond), ocitanja, time.Since(pocetak).Round(time.Millisecond))
+}
+
+// javiVraceneIzmjene upisuje u dnevnik račune kojima je prvo pokretanje
+// vratilo izmjenu koju je prije pregazila prijava s drugog računala. Isti
+// popis je na Održavanju baze.
+func javiVraceneIzmjene(vracene []repository.VracenaIzmjena) {
+	for _, v := range vracene {
+		if len(v.Vraceno) > 0 {
+			log.Printf("Računi: %s ima opet zadnju izmjenu koju je prijava s drugog računala bila pregazila (%s)", v.Ime, strings.Join(v.Vraceno, ", "))
+		}
+		if v.Pregledati {
+			log.Printf("Računi: %s ima potvrđena prava prema starijim podacima; neka ih globalni administrator pregleda", v.Ime)
+		}
+	}
 }
 
 // ocitanjaSViseVerzija broji očitanja s više od jedne verzije u knjizi. Upit

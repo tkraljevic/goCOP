@@ -111,6 +111,12 @@ func TestStariZapisKorisnikaBezPotvrde(t *testing.T) {
 	if !korisnikNa(t, b, id).PotvrdaAdreseVrijedi() {
 		t.Fatal("potvrda nije upisana")
 	}
+	// prijava sa starim podacima potvrdu ne skida, a izmjena je skida
+	primi(t, b, []ledger.Version{stara("ivo@bistra.hr")})
+	if !korisnikNa(t, b, id).PotvrdaAdreseVrijedi() {
+		t.Fatal("prijava sa starim podacima skinula je potvrdu")
+	}
+	kad = time.Now().UTC()
 	primi(t, b, []ledger.Version{stara("ivo@bistra.hr")})
 	if u := korisnikNa(t, b, id); u.PINAdresaPotvrdena != "" || u.PINAdresaPotvrdenaKad != nil {
 		t.Fatalf("zapis bez potvrde ostavio je potvrdu: %+v", u)

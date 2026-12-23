@@ -347,9 +347,17 @@ func opisOdluke(ctx context.Context, tx *sql.Tx, p razmjena.PotvrdaPrava) string
 
 // ---- verzije iz knjige u transakciji ----
 
-// verzijeZapisaTx su verzije zapisa redom oznaka, samo one koje po oznaci
-// idu na površinu (istaOznaka)
+// verzijeZapisaTx su verzije koje odlučuju o zapisu, redom oznaka: samo one
+// koje po oznaci idu na površinu, a za račun bez zastarjelih (poIzmjeni)
 func verzijeZapisaTx(ctx context.Context, tx *sql.Tx, entitet, id string) ([]ledger.Version, error) {
+	sve, err := sveVerzijeTx(ctx, tx, entitet, id)
+	vrijede, _ := poIzmjeni(entitet, sve)
+	return vrijede, err
+}
+
+// sveVerzijeTx su verzije zapisa redom oznaka, samo one koje po oznaci idu
+// na površinu (istaOznaka)
+func sveVerzijeTx(ctx context.Context, tx *sql.Tx, entitet, id string) ([]ledger.Version, error) {
 	var out []ledger.Version
 	err := citajRedove(ctx, tx, `SELECT version_id, node_id, supersedes, archived, payload, created_at, schema_version, channel
 		FROM record_versions WHERE entity = ? AND entity_id = ? ORDER BY version_id`, []any{entitet, id}, func(rows *sql.Rows) error {

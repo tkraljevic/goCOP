@@ -251,3 +251,42 @@ func TestPrijavaNaCekanjuBezRacuna(t *testing.T) {
 		t.Fatalf("PIN za račun kojeg nema: %v", err)
 	}
 }
+
+// Osoba se prijavila sa starim podacima na računalu koje promjenu njezina
+// računa još nije primilo. Kad promjena stigne, prijava se gasi, i kad je
+// račun isključen i kad mu je promijenjena lozinka.
+func TestPrijavaSaStarimPodacimaSeGasi(t *testing.T) {
+	for naziv, promjena := range map[string]func(t *testing.T, a *cvor, u *models.User){
+		"isključen račun": func(t *testing.T, a *cvor, u *models.User) {
+			u.IsActive = false
+			nuzno(t, a.repo.UpdateUser(u))
+		},
+		"nova lozinka": func(t *testing.T, a *cvor, u *models.User) {
+			nuzno(t, a.repo.ChangePassword(u.ID, "drugi-sazetak"))
+		},
+	} {
+		t.Run(naziv, func(t *testing.T) {
+			a, b := noviCvor(t, "cvor-a"), noviCvor(t, "cvor-b")
+			u, err := a.repo.GetUserByUsername("aanic")
+			nuzno(t, err)
+			hash, err := a.auth.HashPassword("stara-lozinka-2026")
+			nuzno(t, err)
+			nuzno(t, a.repo.ChangePassword(u.ID, hash))
+			prenesiKorisnika(t, a, b, u.ID)
+			time.Sleep(2 * time.Millisecond)
+			u, err = a.repo.GetUserByID(u.ID)
+			nuzno(t, err)
+			promjena(t, a, u)
+			time.Sleep(2 * time.Millisecond)
+			prijava, _, err := b.auth.Login("aanic", "stara-lozinka-2026", "198.51.100.7", "laptop")
+			nuzno(t, err)
+			if !sesijaVrijedi(t, b, prijava.ID) {
+				t.Fatal("prijava ne vrijedi ni prije nego što je promjena stigla")
+			}
+			prenesiKorisnika(t, a, b, u.ID)
+			if _, err := b.auth.AuthenticateSessionView(prijava.ID); err == nil {
+				t.Error("prijava sa starim podacima i dalje vrijedi")
+			}
+		})
+	}
+}

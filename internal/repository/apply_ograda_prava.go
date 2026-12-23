@@ -562,7 +562,7 @@ func PromjenePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, odlu
 	}
 	kljuc, err := kljucMreze(ctx, baza)
 	for i := range ceka {
-		top, e := rec.Latest(ctx, ceka[i].Entitet, ceka[i].Zapis)
+		top, e := vazecaVerzija(ctx, rec, ceka[i].Entitet, ceka[i].Zapis)
 		ceka[i].Zadnja = e == nil && top.VersionID == ceka[i].VersionID
 		ceka[i].Potvrdiva = ceka[i].Zadnja || kljuc != nil
 		if !errors.Is(e, ledger.ErrNoVersion) {

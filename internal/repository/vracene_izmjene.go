@@ -1,0 +1,198 @@
+package repository
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"gocop/internal/models"
+)
+
+// Kad ovo računalo prvi put krene s pravilom o zadnjoj pravoj izmjeni
+// (apply_racun_izmjena.go), obnova površine vrati izmjene računa koje je
+// prije pregazila prijava s drugog računala. Administrator to mora vidjeti:
+// nekome opet vrijedi druga lozinka, a netko je opet isključen. Popis je samo
+// na ovom računalu i ne nosi ni lozinke ni njihove sažetke.
+
+// oznakaVracenih je ime pod kojim data_fixups pamti da je popis složen
+const oznakaVracenih = "racuni-zadnja-prava-izmjena"
+
+// VracenaIzmjena je račun kojem je prvo pokretanje vratilo pregaženu izmjenu
+type VracenaIzmjena struct {
+	Racun string
+	Ime   string
+	// Vraceno kaže što se promijenilo, riječima za administratora
+	Vraceno []string
+	// Pregledati: zastarjela prijava ima potpisanu odluku o pravima, pa prava
+	// ostaju po njoj
+	Pregledati bool
+	Kad        time.Time
+}
+
+// racunPrije je račun s površine prije obnove
+type racunPrije struct {
+	id      string
+	u       models.User
+	potpisi bool
+}
+
+// ObnoviRacunePrviPut je obnova površine (obnovi) pri pokretanju. Prvi put
+// uspoređuje pregažene račune prije i poslije nje i upiše što se vratilo;
+// kasnije samo obnovi. Popis je i kad obnova javi grešku, ali se tada pri
+// sljedećem pokretanju slaže iznova.
+func ObnoviRacunePrviPut(ctx context.Context, db *sql.DB, obnovi func() error) ([]VracenaIzmjena, error) {
+	prije, prviPut, err := pregazeniRacuni(ctx, db)
+	greska := obnovi()
+	if err != nil || !prviPut {
+		return nil, errors.Join(greska, err)
+	}
+	vracene, err := usporediRacune(ctx, db, prije)
+	if err == nil {
+		err = zapisiVracene(ctx, db, vracene, greska == nil)
+	}
+	return vracene, errors.Join(greska, err)
+}
+
+// pregazeniRacuni su računi kojima je zadnja verzija u knjizi zastarjela,
+// kakvi su na površini; false kad je popis na ovom računalu već složen
+func pregazeniRacuni(ctx context.Context, db *sql.DB) ([]racunPrije, bool, error) {
+	if err := stvoriPopisPopravaka(ctx, db); err != nil {
+		return nil, false, err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	defer tx.Rollback()
+	var slozen int
+	err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM data_fixups WHERE name = ?`, oznakaVracenih).Scan(&slozen)
+	if err != nil || slozen > 0 {
+		return nil, false, err
+	}
+	racuni, err := idsOf(ctx, tx, `SELECT id FROM users ORDER BY username`)
+	var out []racunPrije
+	for _, id := range racuni {
+		if err == nil {
+			out, err = dodajPregazen(ctx, tx, out, id)
+		}
+	}
+	return out, true, err
+}
+
+// dodajPregazen dodaje račun id kad mu je zadnja verzija u knjizi zastarjela
+func dodajPregazen(ctx context.Context, tx *sql.Tx, out []racunPrije, id string) ([]racunPrije, error) {
+	verzije, err := sveVerzijeTx(ctx, tx, EntityUsers, id)
+	_, stare := poIzmjeni(EntityUsers, verzije)
+	if err != nil || len(stare) == 0 || stare[len(stare)-1].v.VersionID != verzije[len(verzije)-1].VersionID {
+		return out, err
+	}
+	p := racunPrije{id: id}
+	p.u, err = getUserTx(ctx, tx, id)
+	if err == nil {
+		p.potpisi, err = imaOdluku(ctx, tx, id, stare)
+	}
+	return append(out, p), err
+}
+
+// imaOdluku: ključ mreže je potpisao odluku o nekoj od zastarjelih verzija
+func imaOdluku(ctx context.Context, tx *sql.Tx, id string, stare []zastarjela) (bool, error) {
+	odluke, _, err := odlukeZaStanje(ctx, tx, EntityUsers, id)
+	for _, z := range stare {
+		_, potvrdeno := odluke.potvrde[z.v.VersionID]
+		_, odbijeno := odluke.odbijanja[z.v.VersionID]
+		if potvrdeno || odbijeno {
+			return true, err
+		}
+	}
+	return false, err
+}
+
+// usporediRacune javlja što je obnova promijenila na računima iz prije
+func usporediRacune(ctx context.Context, db *sql.DB, prije []racunPrije) ([]VracenaIzmjena, error) {
+	var out []VracenaIzmjena
+	kad := time.Now().UTC()
+	for _, p := range prije {
+		poslije, err := getUserTx(ctx, db, p.id)
+		obrisan := errors.Is(err, sql.ErrNoRows)
+		if err != nil && !obrisan {
+			return out, err
+		}
+		v := VracenaIzmjena{Racun: p.id, Ime: p.u.FullName, Pregledati: p.potpisi, Kad: kad, Vraceno: stoSeVratilo(p.u, poslije)}
+		if obrisan {
+			v.Vraceno = []string{"račun je opet obrisan"}
+		}
+		if len(v.Vraceno) > 0 || v.Pregledati {
+			out = append(out, v)
+		}
+	}
+	return out, nil
+}
+
+// stoSeVratilo su razlike dvaju stanja računa, riječima
+func stoSeVratilo(prije, poslije models.User) []string {
+	var out []string
+	if prije.PasswordHash != poslije.PasswordHash || prije.MustChangePassword != poslije.MustChangePassword {
+		out = append(out, "lozinka")
+	}
+	if prije.IsActive != poslije.IsActive {
+		out = append(out, map[bool]string{true: "račun je opet uključen", false: "račun je opet isključen"}[poslije.IsActive])
+	}
+	if ostaliPodaci(prije) != ostaliPodaci(poslije) {
+		out = append(out, "ostali podaci")
+	}
+	return out
+}
+
+// ostaliPodaci su podaci računa bez lozinke, uključenosti i vremena upisa,
+// za usporedbu
+func ostaliPodaci(u models.User) string {
+	u.PasswordHash, u.MustChangePassword, u.IsActive, u.LastLoginAt, u.UpdatedAt = "", false, false, nil, time.Time{}
+	s, _ := json.Marshal(u) // račun iz baze uvijek se da zapisati
+	return string(s)
+}
+
+// zapisiVracene upisuje popis za Održavanje baze; dovrseno: popis se više ne
+// slaže
+func zapisiVracene(ctx context.Context, db *sql.DB, vracene []VracenaIzmjena, dovrseno bool) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, v := range vracene {
+		if err == nil {
+			_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO vracene_izmjene_racuna (racun, ime, vraceno, pregledati, kad) VALUES (?, ?, ?, ?, ?)`,
+				v.Racun, v.Ime, strings.Join(v.Vraceno, ", "), boolToInt(v.Pregledati), v.Kad)
+		}
+	}
+	if err == nil && dovrseno {
+		_, err = tx.ExecContext(ctx, `INSERT INTO data_fixups (name, applied_at, changed) VALUES (?, ?, ?)`, oznakaVracenih, time.Now().UTC(), len(vracene))
+	}
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// VraceneIzmjene je popis računa kojima je prvo pokretanje vratilo pregaženu
+// izmjenu, po imenu
+func VraceneIzmjene(ctx context.Context, db *sql.DB) ([]VracenaIzmjena, error) {
+	rows, err := db.QueryContext(ctx, `SELECT racun, ime, vraceno, pregledati, kad FROM vracene_izmjene_racuna ORDER BY ime, racun`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []VracenaIzmjena
+	for err == nil && rows.Next() {
+		var v VracenaIzmjena
+		var vraceno string
+		if err = rows.Scan(&v.Racun, &v.Ime, &vraceno, &v.Pregledati, &v.Kad); vraceno != "" {
+			v.Vraceno = strings.Split(vraceno, ", ")
+		}
+		out = append(out, v)
+	}
+	return out, errors.Join(err, rows.Err())
+}

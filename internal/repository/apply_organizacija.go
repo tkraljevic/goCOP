@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"time"
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
@@ -109,10 +110,17 @@ func primijeniKorisnika(ctx context.Context, tx *sql.Tx, v ledger.Version) error
 	}
 	u := uv.User
 	u.PasswordHash = uv.PasswordHash
+	izmijenjen := u.UpdatedAt
+	if najvise, ima := ledger.VrijemeOznake(v.VersionID); ima && izmijenjen.Truncate(time.Millisecond).After(najvise) {
+		izmijenjen = najvise
+	}
 	// Lozinka: verzije zapisane prije nego što je sažetak počeo putovati
 	// nemaju ga, pa se u tom slučaju čuva onaj koji na ovom čvoru već
 	// stoji — inače bi sinkronizacija zaključala korisnika.
-	// Prijava: uzima se kasnija od dviju, jer je svaki čvor vidio svoje.
+	// Prijava: najkasnija koju knjiga zna (upisiNajkasnijuPrijavu), jer je
+	// svaki čvor vidio svoje.
+	// Vrijeme izmjene: najviše vrijeme oznake (vrijemeIzmjene), da sljedeća
+	// izmjena bude poslije njega.
 	// Potvrda adrese za PIN ide s verzijom kakva jest: verzija bez nje
 	// (zapisana prije nego što je postojala ili s uklonjenom potvrdom)
 	// ostavlja račun bez potvrde.
@@ -138,9 +146,12 @@ func primijeniKorisnika(ctx context.Context, tx *sql.Tx, v ledger.Version) error
 			odlazak = excluded.odlazak, odlazak_dan = excluded.odlazak_dan
 	`, u.ID.String(), u.Username, u.PasswordHash, u.FullName, u.Title, boolToInt(u.IsGlobalAdmin),
 		boolToInt(u.MustChangePassword), string(u.OrgType), u.OrgName, u.Phone, u.MobilePhone, u.ShortPhone, u.ShortMobile, u.Email,
-		boolToInt(u.IsActive), nullTime(u.LastLoginAt), u.CreatedAt.UTC(), u.UpdatedAt.UTC(),
+		boolToInt(u.IsActive), nullTime(u.LastLoginAt), u.CreatedAt.UTC(), izmijenjen.UTC(),
 		u.PINAdresaPotvrdena, u.PINAdresuPotvrdio, nullTime(u.PINAdresaPotvrdenaKad),
 		string(u.Odlazak), nullTime(u.OdlazakDan))
+	if err == nil {
+		err = upisiNajkasnijuPrijavu(ctx, tx, u.ID.String())
+	}
 	return err
 }
 
@@ -230,5 +241,16 @@ func primijeniIzdavateljaPotpisa(ctx context.Context, tx *sql.Tx, v ledger.Versi
 		return err
 	}
 	_, err := tx.ExecContext(ctx, izdavateljUpsert, i.Cvor, i.Cert, i.CreatedAt.UTC())
+	return err
+}
+
+// upisiNajkasnijuPrijavu: zadnja prijava računa je najkasnija iz svih
+// njegovih verzija u knjizi, i zastarjelih
+func upisiNajkasnijuPrijavu(ctx context.Context, tx *sql.Tx, id string) error {
+	verzije, err := sveVerzijeTx(ctx, tx, EntityUsers, id)
+	if v, ima := najkasnijaPrijava(verzije); err == nil && ima {
+		kad := zadnjaPrijava(v).UTC()
+		_, err = tx.ExecContext(ctx, `UPDATE users SET last_login_at = ? WHERE id = ? AND (last_login_at IS NULL OR last_login_at < ?)`, kad, id, kad)
+	}
 	return err
 }
