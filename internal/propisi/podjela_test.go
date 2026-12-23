@@ -1,6 +1,7 @@
 package propisi
 
 import (
+	"cmp"
 	"reflect"
 	"strings"
 	"testing"
@@ -428,5 +429,50 @@ func TestPrilogRimskimBrojem(t *testing.T) {
 	}
 	if o := razvrstajTekst([]Odlomak{{Tekst: "Članak 1."}, {Tekst: "Tekst."}, {Tekst: "PRILOG II."}, {Tekst: "Drugi."}}); o[2].Klasa != klasaPrilog {
 		t.Errorf("zalijepljeni „PRILOG II.” ima klasu %q", o[2].Klasa)
+	}
+}
+
+// Slučajevi pravila za točke pod podstavkom, s oznakom mijenja li se
+// podjela prema čitaču 3. Izmišljeni tekst; uvlaka su dva razmaka po razini.
+func TestNabrajanjePodPodstavkom(t *testing.T) {
+	for _, c := range []struct {
+		ime   string
+		retci []string
+		zeli  string
+	}{
+		// isto kao čitač 3: bez dvotočke točka ne ide pod podstavak
+		{"točka pod podstavkom bez dvotočke", []string{"– podstavak", "1. točka"}, "–podstavak\n1.točka\n"},
+		// novo: točka „1.” ide pod podstavak, a podstavci pod nju; čitač 3
+		// stavljao je „1.” i „2.” uz podstavak
+		{"podstavak pod točkom pod podstavkom", []string{"– sliv dijelove:", "1. županije i to:", "– grad", "– drugi grad", "2. druga županija", "– drugi sliv"},
+			"–sliv dijelove:\n  1.županije i to:\n    –grad\n    –drugi grad\n  2.druga županija\n–drugi sliv\n"},
+		// novo: slovo pod podstavkom s dvotočkom; čitač 3 stavljao ga je uz
+		// podstavak
+		{"slovo pod podstavkom s dvotočkom", []string{"– podstavak:", "a) slovo", "b) slovo", "– drugi podstavak"},
+			"–podstavak:\n  a)slovo\n  b)slovo\n–drugi podstavak\n"},
+		// isto kao čitač 3: ista vrsta ne ide pod samu sebe
+		{"dvije razine podstavka", []string{"– prvi:", "– drugi"}, "–prvi:\n–drugi\n"},
+		{"dvije razine broja", []string{"1. prvi:", "1. drugi", "2. treći"}, "1.prvi:\n1.drugi\n2.treći\n"},
+	} {
+		o := []Odlomak{od("", "(1) Uvod:")}
+		for _, r := range c.retci {
+			o = append(o, od("", r))
+		}
+		s := slozStavke(o)
+		var b strings.Builder
+		var ispis func([]models.TockaPropisa, string)
+		ispis = func(tocke []models.TockaPropisa, uvlaka string) {
+			for _, x := range tocke {
+				b.WriteString(uvlaka + cmp.Or(x.Oznaka, "–") + x.Tekst + "\n")
+				ispis(x.Tocke, uvlaka+"  ")
+			}
+		}
+		if len(s) != 1 {
+			t.Fatalf("%s: %d stavaka", c.ime, len(s))
+		}
+		ispis(s[0].Tocke, "")
+		if b.String() != c.zeli {
+			t.Errorf("%s:\n%s\nželi\n%s", c.ime, b.String(), c.zeli)
+		}
 	}
 }

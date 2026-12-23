@@ -151,30 +151,31 @@ func (s *slaganjeStavaka) umetni(nova models.TockaPropisa, razina int) {
 	s.stog = append(s.stog, otvorenaTocka{tocka: &(*popis)[len(*popis)-1], razina: razina})
 }
 
-// smijePod javlja smije li nova točka pod zadnju otvorenu točku. Točka
-// vrste koja je već otvorena ide uz tu točku, a ne pod točke ispod nje.
-// Uz stalne razine (broj, slovo, podstavak) točka smije i pod točku više
-// razine koja završava dvotočkom, kad roditelj nema podtočaka ili su mu
-// podtočke iste vrste: Pravilnik o granicama podslivova (NN 121/2025,
-// Prilog 3.) ima podstavak „– područje malog sliva … koje obuhvaća
-// dijelove:”, a ispod njega točke „1.” i „2.”. Točka „2.” iza podstavaka
-// pod slovom „d) …:” i dalje ide uz slovo.
+// smijePod javlja smije li nova točka pod zadnju otvorenu točku: točku
+// „2.” za podtočku „2.1.”, ili točku koja završava dvotočkom. Uz stalne
+// razine (broj, slovo, podstavak) točka smije i pod točku više razine, ako
+// roditelj nema podtočaka ili su mu podtočke iste vrste: Pravilnik o
+// granicama podslivova (NN 121/2025, Prilog 3.) ima podstavak „– područje
+// malog sliva … koje obuhvaća dijelove:”, a ispod njega točke „1.” i „2.”.
+// Točka vrste koja je već otvorena ide pod roditelja samo kad on nema
+// podtočaka ili su mu podtočke te vrste; inače ide uz otvorenu točku te
+// vrste. Tako sljedeći mali sliv
+// ne upada pod zadnju županiju, a točka „2.” iza podstavaka pod slovom
+// „d) …:” i dalje ide uz slovo.
 func smijePod(otvorene []otvorenaTocka, nova models.TockaPropisa, razina int) bool {
 	roditelj := otvorene[len(otvorene)-1]
-	if vrstaOtvorena(otvorene, nova.Vrsta) {
-		return false
-	}
 	if roditelj.razina < razina && nova.Vrsta == models.TockaPodbroj && strings.HasPrefix(nova.Oznaka, roditelj.tocka.Oznaka) {
 		return true
 	}
 	if !strings.HasSuffix(roditelj.tocka.Tekst, ":") {
 		return false
 	}
+	otvorena, djeca := vrstaOtvorena(otvorene, nova.Vrsta), roditelj.tocka.Tocke
+	istaVrsta := len(djeca) == 0 || djeca[0].Vrsta == nova.Vrsta
 	if roditelj.razina < razina {
-		return true
+		return !otvorena || istaVrsta
 	}
-	djeca := roditelj.tocka.Tocke
-	return len(djeca) == 0 || djeca[0].Vrsta == nova.Vrsta
+	return !otvorena && istaVrsta
 }
 
 // vrstaOtvorena javlja ima li među otvorenim točkama točka te vrste

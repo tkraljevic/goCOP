@@ -40,8 +40,8 @@ var (
 // vrstaNaslova javlja je li odlomak naslov ili oznaka dijela: glava
 // („I. OPĆE ODREDBE”), odjeljak („1. Pravni status voda”), dio Plana,
 // naslov iznad članka, članak („Članak 97.a”), točka Plana („XXIII.”) ili
-// prilog („PRILOG 1.”, „PRILOG III.a”, ili „PRILOG” kad ga je samo jedan). Vrsta se gleda
-// po klasi NN, a broj po tekstu.
+// prilog („PRILOG 1.”, „PRILOG III.a”, ili „PRILOG” kad ga je samo jedan).
+// Vrsta se gleda po klasi NN, a broj po tekstu.
 // Naslov t-10-9-sred bez broja vraća glavu bez broja.
 func vrstaNaslova(o Odlomak) (vrsta, broj string, ok bool) {
 	switch {
