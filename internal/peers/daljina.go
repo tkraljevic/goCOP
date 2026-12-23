@@ -181,14 +181,16 @@ func (s *Service) NapraviZahtjev() ([]byte, string, error) {
 	return b, kod, nil
 }
 
-// PostaviPraviloImena zadaje pravilo za ime računala u zahtjevu za
-// primanje na daljinu. ProcitajZahtjev ga provjerava nakon oblika zahtjeva,
-// a prije potpisa, i grešku pravila omota u „ime čvora u zahtjevu: …”.
-// Bez pravila se ime ne provjerava, pa zahtjev ide ravno na potpis.
+// PostaviPraviloImena zadaje pravilo za ime računala koje se prima u mrežu,
+// uparivanjem ili na daljinu. Obnova članstva ga ne gleda, pa računalo koje
+// je već član zadržava ime. ProcitajZahtjev ga provjerava nakon oblika
+// zahtjeva, a prije potpisa, i grešku pravila omota u „ime čvora u
+// zahtjevu: …”. Uparivanje je vraća u PairOutcome.Greska
+// (provjeriImeNovog). Bez pravila se ime ne provjerava.
 func (s *Service) PostaviPraviloImena(f func(ime string) error) { s.praviloImena.Store(&f) }
 
-// provjeriImeZahtjeva zove pravilo zadano s PostaviPraviloImena
-func (s *Service) provjeriImeZahtjeva(ime string) error {
+// praviloZaIme zove pravilo zadano s PostaviPraviloImena
+func (s *Service) praviloZaIme(ime string) error {
 	f := s.praviloImena.Load()
 	if f == nil || *f == nil {
 		return nil
@@ -206,7 +208,7 @@ func (s *Service) ProcitajZahtjev(raw []byte) (Zahtjev, error) {
 	if err := json.Unmarshal(raw, &z); err != nil || z.V != verzijaZahtjeva {
 		return z, ErrNijeZahtjev
 	}
-	if err := s.provjeriImeZahtjeva(z.Cvor); err != nil {
+	if err := s.praviloZaIme(z.Cvor); err != nil {
 		return z, fmt.Errorf("ime čvora u zahtjevu: %w", err)
 	}
 	return z, z.provjeriPotpis()
@@ -280,7 +282,7 @@ func (s *Service) PrimiZahtjev(ctx context.Context, raw []byte, kod string, sOvl
 	network := s.network
 	s.mu.Unlock()
 	if network == nil {
-		return nil, errors.New("ovaj čvor nije ni u jednoj mreži")
+		return nil, errNemaMreze
 	}
 	pub, _ := razmjena.ParsePublicKey(z.Kljuc) // ProcitajZahtjev ga je provjerio
 	ovlast, cvorovi, err := s.prijeUpisaPrimljenog(ctx, *network, z.Cvor, pub, sOvlascu)
@@ -394,13 +396,15 @@ func (s *Service) cvoroviZaPotvrdu(ctx context.Context) ([]CvorPotvrde, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.mu.Lock()
-	network := s.network
-	s.mu.Unlock()
+	poznata, err := s.ucitajClanstva(ctx)
+	if err != nil {
+		return nil, err
+	}
+	clanstva := poznata.svaIzabrana(ctx)
 
 	var izlozeni, lokalni []CvorPotvrde
 	for _, p := range append([]Peer{self}, ostali...) {
-		c, ok := s.cvorZaPotvrdu(ctx, network.Public, p)
+		c, ok := cvorZaPotvrdu(clanstva[p.NodeID], p)
 		switch {
 		case !ok:
 		case p.IsBootstrap:
@@ -412,18 +416,11 @@ func (s *Service) cvoroviZaPotvrdu(ctx context.Context) ([]CvorPotvrde, error) {
 	return append(izlozeni, lokalni...), nil
 }
 
-// cvorZaPotvrdu: čvor ide u potvrdu ako ima adresu i važeće članstvo
-// (novi čvor mu tako vjeruje prije prve razmjene); bilješke o razmjeni ne
-func (s *Service) cvorZaPotvrdu(ctx context.Context, mrezni ed25519.PublicKey, p Peer) (CvorPotvrde, bool) {
-	if len(p.Addresses) == 0 {
-		return CvorPotvrde{}, false
-	}
-	pub, err := razmjena.ParsePublicKey(p.PublicKey)
-	if err != nil {
-		return CvorPotvrde{}, false
-	}
-	m, err := s.getMembership(ctx, p.NodeID)
-	if err != nil || m == nil || s.provjeriClanstvo(ctx, mrezni, *m, pub) != nil {
+// cvorZaPotvrdu: čvor ide u potvrdu ako ima adresu i članstvo m koje vrijedi
+// za ključ iz njegova zapisa (novi čvor mu tako vjeruje prije prve
+// razmjene); bilješke o razmjeni ne
+func cvorZaPotvrdu(m *razmjena.Membership, p Peer) (CvorPotvrde, bool) {
+	if len(p.Addresses) == 0 || m == nil || m.DeviceKey != p.PublicKey {
 		return CvorPotvrde{}, false
 	}
 	p.LastSeen, p.LastSync, p.LastSyncNote = nil, nil, ""

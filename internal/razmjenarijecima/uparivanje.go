@@ -18,7 +18,13 @@ func Uparivanje(o peers.PairOutcome) string {
 		return "Čvor je već član naše mreže."
 	case peers.IshodPrimio:
 		return fmt.Sprintf("Računalo %s je primljeno u mrežu %q (otisak %s).", o.Racunalo, o.Mreza, o.OtisakMreze)
+	case peers.IshodPrimljenPrekid:
+		return fmt.Sprintf("Računalo %s je upisano u mrežu %q, ali se veza prekinula, pa možda nije dobilo članstvo. Upari ga ponovno. "+
+			"Ako ga ne želiš u mreži, opozovi mu članstvo.", o.Racunalo, o.Mreza)
 	case peers.IshodNijeClan:
+		if o.Greska != nil {
+			return fmt.Sprintf("Čvor %s je uparen, ali NIJE član mreže: %s.", o.Racunalo, o.Greska)
+		}
 		return fmt.Sprintf("Čvor %s je uparen, ali NIJE član mreže — primiti ga može samo nositelj mrežnog ključa ili ovlašteni primatelj.", o.Racunalo)
 	case peers.IshodOdbijeno:
 		return "Uparivanje odbijeno ili nepotvrđeno s druge strane."

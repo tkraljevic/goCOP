@@ -4,6 +4,7 @@ package peers
 // uspije i rečenice za pločicu.
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -181,6 +182,19 @@ func mustClanstvo(t *testing.T, a, b *Service) razmjena.Membership {
 	return *m
 }
 
+// getMembership je red tablice članstava za čvor nodeID, ili nil. Program
+// članstvo bira iz knjige i tablice (izabranoClanstvo, myMembership).
+func (s *Service) getMembership(ctx context.Context, nodeID string) (*razmjena.Membership, error) {
+	m, err := scanMembership(s.db.QueryRowContext(ctx, `SELECT `+stupciClanstva+` FROM memberships WHERE node_id = ?`, nodeID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &m, nil
+}
+
 // Svježa ovlast se na zahtjev ne obnavlja; opozvana i ona s pokvarenim
 // potpisom nisu za obnovu ni za pločicu. Red tablice s pokvarenim potpisom
 // ne zaklanja valjanu ovlast iz knjige.
@@ -265,7 +279,13 @@ func TestUpozorenjaRokova(t *testing.T) {
 	b, c, d := rubniCvor(t, "laptop-baranja"), rubniCvor(t, "laptop-vinkovci"), rubniCvor(t, "laptop-ilok")
 	uMrezuSRokom(t, a, b, 10*dan)
 	uMrezuSRokom(t, a, c, -5*dan)
-	uMrezuSRokom(t, a, d, -40*dan)
+	// članstvo izdano prije isteka: računalo svoje isteklo članstvo zna samo
+	// kad mu je potpis u trenutku izdavanja vrijedio
+	isteklo, err := a.network.AdmitOd(d.node.ID, d.javni(), a.node.ID, sada.Add(-100*dan), 60*dan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uMrezuS(t, a, d, isteklo)
 	clanovi, err := a.ListMembers(ctxRub)
 	if err != nil {
 		t.Fatal(err)

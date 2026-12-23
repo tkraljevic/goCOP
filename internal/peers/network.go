@@ -221,10 +221,14 @@ func (s *Service) upisiMrezu(ctx context.Context, naziv, kljuc string, kad time.
 	return err
 }
 
-// myMembership vraća potvrdu ovog čvora, ako je ima
+// myMembership vraća potvrdu ovog čvora, ako je ima: onu koja vrijedi, a
+// kad takve nema, zadnju potpisanu, i isteklu (vlastito)
 func (s *Service) myMembership(ctx context.Context) *razmjena.Membership {
-	m, _ := s.getMembership(ctx, s.node.ID)
-	return m
+	p, err := s.ucitajClanstva(ctx)
+	if err != nil {
+		return nil
+	}
+	return p.vlastito(ctx)
 }
 
 // stupciClanstva su stupci tablice memberships redom koji čita scanMembership
@@ -256,17 +260,6 @@ func primateljJSON(m razmjena.Membership) string {
 	}
 	b, _ := json.Marshal(m.Primatelj.UTC())
 	return string(b)
-}
-
-func (s *Service) getMembership(ctx context.Context, nodeID string) (*razmjena.Membership, error) {
-	m, err := scanMembership(s.db.QueryRowContext(ctx, `SELECT `+stupciClanstva+` FROM memberships WHERE node_id = ?`, nodeID))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &m, nil
 }
 
 // saveMembership upisuje potvrdu i ostavlja verziju — članstva se
@@ -325,14 +318,21 @@ func (s *Service) RevokeMembership(ctx context.Context, nodeID string) ([]string
 		return nil, err
 	}
 	var pogodjeni []string
-	err = s.uTransakciji(ctx, func(tx *sql.Tx) error {
+	if o.mrezni {
+		if pogodjeni, err = s.primljeniKljucevima(ctx, o.kljucevi); err != nil {
+			return nil, err
+		}
+		pogodjeni = slices.DeleteFunc(pogodjeni, func(id string) bool { return id == nodeID })
+	}
+	if err := s.uTransakciji(ctx, func(tx *sql.Tx) error {
 		if err := s.opozoviClanstvaTx(ctx, tx, nodeID, o); err != nil || !o.mrezni {
 			return err
 		}
-		pogodjeni, err = s.opozoviOvlastiTx(ctx, tx, nodeID, o.kljucevi, o.ovlasti, o.priv)
-		return err
-	})
-	return pogodjeni, err
+		return s.opozoviOvlastiTx(ctx, tx, nodeID, o.kljucevi, o.ovlasti, o.priv)
+	}); err != nil {
+		return nil, err
+	}
+	return pogodjeni, nil
 }
 
 // opozivClana je ono što opoziv člana zapisuje: valjana članstva tog imena,
@@ -377,7 +377,7 @@ func trenuciOpozivaClanstva(sada time.Time, kljucevi []string, clanstva []razmje
 func (s *Service) zaOpozivClana(ctx context.Context, nodeID string) (opozivClana, error) {
 	p, err := s.ucitajClanstva(ctx)
 	if errors.Is(err, errNijeClan) {
-		return opozivClana{}, fmt.Errorf("ovaj čvor nije ni u jednoj mreži")
+		return opozivClana{}, errNemaMreze
 	}
 	if err != nil {
 		return opozivClana{}, err
@@ -645,40 +645,51 @@ func (s *Service) nevaljano(network *razmjena.NetworkKey, m razmjena.Membership,
 	return Nevazenje{ZastoNevazi: NevaziIsteklo, Do: m.ExpiresAt}
 }
 
-// welcomeFor sastavlja paket dobrodošlice za uparenog čvora; potvrdu
-// članstva izdaje samo kad je primi (ovlašten čovjek potvrđuje) i kad ovaj
-// čvor smije primati (ključ mreže ili ovlast za primanje).
-// Paket bez potvrde je isti kao onaj čvora bez ključa mreže, pa ga i stariji
-// programi razumiju.
-func (s *Service) welcomeFor(ctx context.Context, peerID string, peerKey ed25519.PublicKey, primi bool) *welcomePack {
+// paketMreze je paket dobrodošlice bez potvrde za drugoga: mreža i vlastito
+// članstvo. Isti je kao onaj čvora bez ključa mreže, pa ga i stariji
+// programi razumiju; nil kad ovaj čvor nije ni u jednoj mreži.
+func (s *Service) paketMreze(ctx context.Context) *welcomePack {
 	s.mu.Lock()
 	network := s.network
 	s.mu.Unlock()
 	if network == nil {
 		return nil
 	}
-	pack := &welcomePack{
+	return &welcomePack{
 		NetworkName: network.Name,
 		NetworkKey:  razmjena.PublicKeyString(network.Public),
 		Mine:        s.myMembership(ctx),
 	}
-	if primi {
-		if m, err := s.izdajClanstvo(ctx, peerID, peerKey); err == nil {
-			pack.ForYou = &m
-		}
+}
+
+// procitajDobrodoslicu čita paket druge strane; bez paketa je prazan
+func procitajDobrodoslicu(raw json.RawMessage) (p welcomePack, err error) {
+	if len(raw) == 0 {
+		return p, nil
 	}
-	return pack
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return p, fmt.Errorf("paket dobrodošlice se ne može pročitati: %w", err)
+	}
+	return p, nil
+}
+
+// pokazaoClanstvo javlja nosi li paket druge strane, računala id s ključem
+// kljuc, njezino valjano članstvo ove mreže pod tim imenom
+func (s *Service) pokazaoClanstvo(ctx context.Context, p welcomePack, id string, kljuc ed25519.PublicKey) bool {
+	s.mu.Lock()
+	network := s.network
+	s.mu.Unlock()
+	return network != nil && p.Mine != nil && p.Mine.DeviceID == id && s.provjeriClanstvo(ctx, network.Public, *p.Mine, kljuc) == nil
 }
 
 // acceptWelcome obrađuje paket druge strane nakon uspješnog uparivanja.
 // Vraća je li drugi čvor sada član naše mreže, je li ga upravo primilo ovo
-// računalo (Primljen), i ishod za ekran. Paired postavlja pozivatelj.
+// računalo (Primljen), i ishod za ekran. Paired postavlja pozivatelj. Članstvo
+// iz given.ForYou već je zapisano, prije slanja (primiNakonPotvrde).
 func (s *Service) acceptWelcome(ctx context.Context, raw json.RawMessage, peerID string, peerKey ed25519.PublicKey, given *welcomePack) (PairOutcome, error) {
-	var theirs welcomePack
-	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &theirs); err != nil {
-			return PairOutcome{}, fmt.Errorf("paket dobrodošlice se ne može pročitati: %w", err)
-		}
+	theirs, err := procitajDobrodoslicu(raw)
+	if err != nil {
+		return PairOutcome{}, err
 	}
 
 	s.mu.Lock()
@@ -703,14 +714,11 @@ func (s *Service) acceptWelcome(ctx context.Context, raw json.RawMessage, peerID
 	if theirs.NetworkKey != "" && theirs.NetworkKey != ourKey {
 		return PairOutcome{}, fmt.Errorf("čvor %s pripada drugoj mreži (%q) — ne može biti član naše", peerID, theirs.NetworkName)
 	}
-	if theirs.Mine != nil && s.provjeriClanstvo(ctx, network.Public, *theirs.Mine, peerKey) == nil {
+	if s.pokazaoClanstvo(ctx, theirs, peerID, peerKey) {
 		_ = s.saveMembership(ctx, *theirs.Mine) // već je član; potvrda stiže i razmjenom
 		return PairOutcome{Member: true, Ishod: IshodVecClan}, nil
 	}
 	if given != nil && given.ForYou != nil {
-		if err := s.saveMembership(ctx, *given.ForYou); err != nil {
-			return PairOutcome{}, err
-		}
 		return PairOutcome{Member: true, Primljen: true, Ishod: IshodPrimio, Racunalo: peerID, Mreza: network.Name}, nil
 	}
 	return PairOutcome{Ishod: IshodNijeClan, Racunalo: peerID}, nil

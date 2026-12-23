@@ -8,7 +8,9 @@ import (
 )
 
 // Rečenice uparivanja prepisane su iz peers prije seljenja (master
-// b622c507, nakon 0.0.85-alfa) i moraju ostati iste slovo po slovo
+// b622c507, nakon 0.0.85-alfa) i moraju ostati iste slovo po slovo.
+// Poslije su dodani razlog zašto računalo nije primljeno i prekid nakon
+// upisa.
 func TestRecenicaUparivanja(t *testing.T) {
 	otisak := "AB12 CD34 EF56"
 	for ime, z := range map[string]struct {
@@ -23,6 +25,11 @@ func TestRecenicaUparivanja(t *testing.T) {
 			`Računalo laptop-vinkovci je primljeno u mrežu "Hrvatske vode" (otisak AB12 CD34 EF56).`},
 		"nije član": {peers.PairOutcome{Ishod: peers.IshodNijeClan, Racunalo: "tablet-zupanja"},
 			"Čvor tablet-zupanja je uparen, ali NIJE član mreže — primiti ga može samo nositelj mrežnog ključa ili ovlašteni primatelj."},
+		"nije član, s razlogom": {peers.PairOutcome{Ishod: peers.IshodNijeClan, Racunalo: "tablet-zupanja", Greska: errors.New("ovaj čvor ne smije primati članove")},
+			"Čvor tablet-zupanja je uparen, ali NIJE član mreže: ovaj čvor ne smije primati članove."},
+		"primljen, veza pukla": {peers.PairOutcome{Ishod: peers.IshodPrimljenPrekid, Racunalo: "tablet-zupanja", Mreza: "Hrvatske vode", Greska: errors.New("read tcp 192.0.2.7:4711")},
+			`Računalo tablet-zupanja je upisano u mrežu "Hrvatske vode", ali se veza prekinula, pa možda nije dobilo članstvo. Upari ga ponovno. ` +
+				`Ako ga ne želiš u mreži, opozovi mu članstvo.`},
 		"odbijeno":       {peers.PairOutcome{Ishod: peers.IshodOdbijeno}, "Uparivanje odbijeno ili nepotvrđeno s druge strane."},
 		"greška":         {peers.PairOutcome{Ishod: peers.IshodGreska, Greska: errors.New("čvor x pripada drugoj mreži")}, "čvor x pripada drugoj mreži"},
 		"greška bez err": {peers.PairOutcome{Ishod: peers.IshodGreska}, ""},
