@@ -193,26 +193,35 @@ func (s *ReadingService) KrajnostiBezKvara(ctx context.Context, stationID string
 	if s == nil || s.repo == nil {
 		return nil, 0, 0, false, nil
 	}
+	kand, k, izbaceni, najmanje, err := s.prosijaniKandidati(ctx, stationID)
+	if err != nil {
+		return nil, 0, 0, false, err
+	}
+	cekaju = s.cekajuMedju(ctx, stationID, izbaceni)
+	return k, kand.IzvanRaspona + len(izbaceni) - cekaju, cekaju, najmanje, nil
+}
+
+// prosijaniKandidati čita kandidate krajnosti letve i prosije ih sitom:
+// kad sito izbaci sve pročitane kandidate jedne strane, čita ih
+// četverostruko više, do NajviseKandidataKrajnosti. Vraća zadnje pročitane
+// kandidate, krajnosti, izbačene kandidate (letva s malo očitanja ima isto
+// očitanje na obje strane) i jesu li izbačeni svi pročitani jedne strane.
+// Greška sita prekida čitanje.
+func (s *ReadingService) prosijaniKandidati(ctx context.Context, stationID string) (kand repository.KandidatiKrajnosti,
+	k []models.KrajnostIzNiza, izbaceni map[time.Time]bool, najmanje bool, err error) {
 	n := s.kandidataKrajnosti()
-	var kand repository.KandidatiKrajnosti
 	var izbaceno func(repository.KandidatKrajnosti) (bool, error)
-	var izbaceni map[time.Time]bool // letva s malo očitanja ima isto očitanje na obje strane
 	for {
 		kand = s.repo.KandidatiKrajnosti(ctx, stationID, n)
 		if izbaceno == nil {
 			izbaceno = s.izbacenoKrajnosti(ctx, stationID, kand.Letva)
 		}
 		k, izbaceni, najmanje, err = nadjiKrajnosti(kand, n, izbaceno)
-		if err != nil {
-			return nil, 0, 0, false, err
-		}
-		if !najmanje || n >= NajviseKandidataKrajnosti {
-			break
+		if err != nil || !najmanje || n >= NajviseKandidataKrajnosti {
+			return kand, k, izbaceni, najmanje, err
 		}
 		n *= 4 // sito je izbacilo sve pročitane kandidate jedne strane
 	}
-	cekaju = s.cekajuMedju(ctx, stationID, izbaceni)
-	return k, kand.IzvanRaspona + len(izbaceni) - cekaju, cekaju, najmanje, nil
 }
 
 // NajviseKandidataKrajnosti je koliko kandidata jedne strane krajnosti

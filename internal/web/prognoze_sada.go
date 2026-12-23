@@ -302,9 +302,7 @@ func bezKvaraPrijeZdravog(sva []models.Reading, p prognoza.Prosijano, izdano, na
 	satIzdanja := satOcitanjaWeb(izdano)
 	zadnjiZdrav, ima := int64(0), false
 	for _, rd := range sva {
-		if sat := satOcitanjaWeb(rd.MeasuredAt); rd.LevelCm != nil && sat < satIzdanja &&
-			!rd.CreatedAt.After(nastalo) && !rd.UpdatedAt.After(nastalo) &&
-			!izKvara(rd, p, rucni) && (!ima || sat > zadnjiZdrav) {
+		if sat := satOcitanjaWeb(rd.MeasuredAt); zdravoKojeLanacVidi(rd, p, rucni, satIzdanja, nastalo) && (!ima || sat > zadnjiZdrav) {
 			zadnjiZdrav, ima = sat, true
 		}
 	}
@@ -314,6 +312,15 @@ func bezKvaraPrijeZdravog(sva []models.Reading, p prognoza.Prosijano, izdano, na
 	return slices.DeleteFunc(slices.Clone(sva), func(rd models.Reading) bool {
 		return izKvara(rd, p, rucni) && satOcitanjaWeb(rd.MeasuredAt) < zadnjiZdrav
 	})
+}
+
+// zdravoKojeLanacVidi javlja je li rd dobro očitanje s vodostajem iz sata
+// prije sata izdanja satIzdanja koje ni upisano ni mijenjano nije poslije
+// nastanka izdanja (nastalo), pa ga je lanac mogao uzeti kao polazište
+// (bezKvaraPrijeZdravog)
+func zdravoKojeLanacVidi(rd models.Reading, p prognoza.Prosijano, rucni map[int64][]int, satIzdanja int64, nastalo time.Time) bool {
+	return rd.LevelCm != nil && satOcitanjaWeb(rd.MeasuredAt) < satIzdanja &&
+		!rd.CreatedAt.After(nastalo) && !rd.UpdatedAt.After(nastalo) && !izKvara(rd, p, rucni)
 }
 
 // bliziRacunu javlja je li a bliže broju lanca racun od b; od jednako
