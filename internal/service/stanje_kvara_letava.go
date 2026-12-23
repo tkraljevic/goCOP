@@ -110,8 +110,86 @@ func (p *ProvjeraKvara) Uredjaji(ctx context.Context, sifre []string) map[string
 	return out
 }
 
+// jedanRok je rok i već pročitano stanje kvara označenih letava za jedan
+// prikaz (SJednimRokom).
+type jedanRok struct {
+	mu        sync.Mutex
+	do        time.Time
+	razdoblja map[string]UredjajLetve
+}
+
+type kljucJednogRoka struct{}
+
+// SJednimRokom daje ctx u kojem svi pozivi UzKvar i Uredjaji zajedno
+// čekaju stanje mjernih uređaja najviše jedan RokUredjaja, od prvog
+// čekanja. Stanje označenih letava čita se jednom, a sljedeći poziv uzme
+// pročitano. Za stranicu koja stanje kvara čita više puta (popis Očitanja).
+func SJednimRokom(ctx context.Context) context.Context {
+	return context.WithValue(ctx, kljucJednogRoka{}, &jedanRok{razdoblja: map[string]UredjajLetve{}})
+}
+
+func jedanRokIz(ctx context.Context) *jedanRok {
+	r, _ := ctx.Value(kljucJednogRoka{}).(*jedanRok)
+	return r
+}
+
+// cekanje je koliko uRoku još smije čekati: RokUredjaja, a uz SJednimRokom
+// ostatak roka koji je počeo s prvim čekanjem.
+func cekanjeUredjaja(ctx context.Context) time.Duration {
+	r := jedanRokIz(ctx)
+	if r == nil {
+		return RokUredjaja
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.do.IsZero() {
+		r.do = time.Now().Add(RokUredjaja)
+	}
+	return max(0, time.Until(r.do))
+}
+
+// procitanoRazdoblje je stanje označene letve sifra koje je već pročitao
+// raniji poziv istog prikaza.
+func procitanoRazdoblje(ctx context.Context, sifra string) (UredjajLetve, bool) {
+	r := jedanRokIz(ctx)
+	if r == nil {
+		return UredjajLetve{}, false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	u, ima := r.razdoblja[sifra]
+	return u, ima
+}
+
+// procitanaRazdoblja je stanje označenih letava koje je prikaz već
+// pročitao, i šifre onih koje tek treba pročitati.
+func procitanaRazdoblja(ctx context.Context, oznacene map[string]bool) (map[string]UredjajLetve, []string) {
+	out := map[string]UredjajLetve{}
+	var citati []string
+	for s := range oznacene {
+		if u, ima := procitanoRazdoblje(ctx, s); ima {
+			out[s] = u
+		} else {
+			citati = append(citati, s)
+		}
+	}
+	return out, citati
+}
+
+// zapamtiRazdoblja pamti stanje označenih letava za ostatak prikaza.
+func zapamtiRazdoblja(ctx context.Context, razdoblja map[string]UredjajLetve) {
+	r := jedanRokIz(ctx)
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	maps.Copy(r.razdoblja, razdoblja)
+}
+
 // uRoku radi posao za svaku šifru, istodobnihUredjaja odjednom, i čeka
-// najviše RokUredjaja, a kad ctx ima raniji rok, do njega. Šifre čiji posao ne stigne nema u rezultatu, a posao
+// najviše RokUredjaja (uz SJednimRokom ostatak zajedničkog roka), a kad
+// ctx ima raniji rok, do njega. Šifre čiji posao ne stigne nema u rezultatu, a posao
 // se nastavlja u pozadini (najviše rokPozadine), pa ga sljedeći prikaz nađe
 // u pamćenju prepoznavanja.
 func uRoku(ctx context.Context, sifre []string, posao func(context.Context, string) UredjajLetve) map[string]UredjajLetve {
@@ -142,12 +220,12 @@ func uRoku(ctx context.Context, sifre []string, posao func(context.Context, stri
 		wg.Wait()
 		close(kraj)
 	}()
-	rok := time.NewTimer(RokUredjaja)
+	rok := time.NewTimer(cekanjeUredjaja(ctx))
 	defer rok.Stop()
 	select {
 	case <-kraj:
 	case <-rok.C:
-		log.Printf("stanje mjernih uređaja nije stiglo za %v; letve bez njega vrijede kao neprovjerene", RokUredjaja)
+		log.Printf("stanje mjernih uređaja nije stiglo u roku od %v; letve bez njega vrijede kao neprovjerene", RokUredjaja)
 	case <-ctx.Done():
 	}
 	mu.Lock()
@@ -278,7 +356,8 @@ func (p *ProvjeraKvara) uredjajiIRazdoblja(ctx context.Context, letve []models.G
 			poslovi = append(poslovi, "u|"+s)
 		}
 	}
-	for s := range oznacene {
+	razdoblja, citati := procitanaRazdoblja(ctx, oznacene)
+	for _, s := range citati {
 		poslovi = append(poslovi, "r|"+s)
 	}
 	gotovo := map[string]UredjajLetve{}
@@ -302,10 +381,10 @@ func (p *ProvjeraKvara) uredjajiIRazdoblja(ctx context.Context, letve []models.G
 			uredjaji[s] = stigao("u|" + s)
 		}
 	}
-	razdoblja := map[string]UredjajLetve{}
-	for s := range oznacene {
+	for _, s := range citati {
 		razdoblja[s] = stigao("r|" + s)
 	}
+	zapamtiRazdoblja(ctx, razdoblja)
 	return uredjaji, razdoblja
 }
 

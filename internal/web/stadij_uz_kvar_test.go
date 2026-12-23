@@ -526,18 +526,71 @@ func (dobraSGreskom) ZadnjeZaStadijGdje(context.Context, string, time.Time, func
 	return nil, errors.New("baza je zaključana")
 }
 
-// sporaMjerila: kvarovi razdoblja stignu tek kad test pusti.
+// sporaMjerila: kvarovi razdoblja stignu tek kad test pusti; uz samo
+// samo za tu letvu.
 type sporaMjerila struct {
 	*kvaroviZadani
 	pusti chan struct{}
+	samo  string
 }
 
 func (s *sporaMjerila) KvaroviRazdoblja(ctx context.Context, sifra string, od, do time.Time) ([]plato.Kvar, error) {
+	if s.samo != "" && sifra != s.samo {
+		return s.kvaroviZadani.KvaroviRazdoblja(ctx, sifra, od, do)
+	}
 	select {
 	case <-s.pusti:
 	case <-ctx.Done():
 	}
 	return s.kvaroviZadani.KvaroviRazdoblja(ctx, sifra, od, do)
+}
+
+// Stanje označene letve koje je stiglo u prvom prolazu popisa ostaje i u
+// drugom, iako je rok potrošila druga označena letva.
+func TestPopisPamtiStanjeOznacenih(t *testing.T) {
+	kv := &kvaroviZadani{}
+	p := novaPostavaStadija(t, kv)
+	ctx := context.Background()
+	brod := &models.Station{ID: uuid.New(), Code: "primjerski-brod", Name: "Primjerski Brod",
+		Prep: models.Threshold{Cm: cmPtr(300)}, Regular: models.Threshold{Cm: cmPtr(350)}, Emergency: models.Threshold{Cm: cmPtr(400)}}
+	if err := p.stanice.CreateStation(ctx, brod); err != nil {
+		t.Fatal(err)
+	}
+	dobro, uKvaru := 360, 380
+	if _, err := p.ocitanja.ImportBatch(ctx, []models.Reading{
+		{ID: uuid.New(), StationID: brod.ID.String(), MeasuredAt: p.sat.Add(-5 * time.Hour), LevelCm: &dobro, Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"},
+		{ID: uuid.New(), StationID: brod.ID.String(), MeasuredAt: p.sat.Add(-time.Hour), LevelCm: &uKvaru, Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.oznake.Oznaci(ctx, &models.KvarUredjaja{Letva: brod.Code, Od: p.sat.Add(-3 * time.Hour), Oznacio: "Ana Anić", Razlog: "uređaj stoji"}, p.sad); err != nil {
+		t.Fatal(err)
+	}
+	spori := &sporaMjerila{kvaroviZadani: kv, pusti: make(chan struct{}), samo: p.luka.Code}
+	defer close(spori.pusti)
+	prov := service.NovaProvjeraKvara(spori, p.oznake.ZaLetvu, p.ocitanja).UzPopise(p.oznake.PoLetvama, p.ocitanja)
+	p.h.SetProvjeraKvara(func() *service.ProvjeraKvara { return prov })
+	p.oznaci(t)
+	rok := service.RokUredjaja
+	service.RokUredjaja = 200 * time.Millisecond
+	t.Cleanup(func() { service.RokUredjaja = rok })
+	popis := zoviKao(t, p.mux, "/readings")
+	_, poslije, _ := strings.Cut(popis, "Primjerski Brod")
+	z := znackaPopisaRe.FindStringSubmatch(poslije)
+	if z == nil || !strings.HasPrefix(z[1], "Redovna obrana (iz očitanja ") || strings.Contains(z[1], "nije provjereno") {
+		t.Errorf("Primjerski Brod: %q", z)
+	}
+}
+
+// sporaSvaMjerila: ni stanje uređaja ne stigne dok test ne pusti.
+type sporaSvaMjerila struct{ sporaMjerila }
+
+func (s *sporaSvaMjerila) Stanje(ctx context.Context, sifra string) (*plato.Kvar, error) {
+	select {
+	case <-s.pusti:
+	case <-ctx.Done():
+	}
+	return s.kvaroviZadani.Stanje(ctx, sifra)
 }
 
 // bezKvara: zadnje očitanje je dobro i svako mjesto pokazuje njegov stadij
@@ -839,6 +892,41 @@ func TestPopisOznacenaNaPrvojStranici(t *testing.T) {
 			t.Errorf("oznake pročitane %d puta", poziva)
 		}
 	})
+}
+
+// Popis čita stanje kvara dvaput, prije i poslije dijeljenja na stranice,
+// ali uređaj koji ne odgovara čeka se najviše jedan rok za cijeli prikaz:
+// stanje označene letve čita prvi prolaz, a uređaj letve iznad praga
+// drugi.
+func TestPopisCekaJedanRok(t *testing.T) {
+	kv := &kvaroviZadani{}
+	p := novaPostavaStadija(t, kv)
+	brod := &models.Station{ID: uuid.New(), Code: "primjerski-brod", Name: "Primjerski Brod",
+		Prep: models.Threshold{Cm: cmPtr(300)}, Regular: models.Threshold{Cm: cmPtr(350)}, Emergency: models.Threshold{Cm: cmPtr(400)}}
+	if err := p.stanice.CreateStation(context.Background(), brod); err != nil {
+		t.Fatal(err)
+	}
+	cm := 380
+	if _, err := p.ocitanja.ImportBatch(context.Background(), []models.Reading{{ID: uuid.New(), StationID: brod.ID.String(),
+		MeasuredAt: p.sat.Add(-time.Hour), LevelCm: &cm, Source: models.ReadingSourceImport, Origin: "hdv.voda.hr"}}); err != nil {
+		t.Fatal(err)
+	}
+	spori := &sporaSvaMjerila{sporaMjerila{kvaroviZadani: kv, pusti: make(chan struct{})}}
+	defer close(spori.pusti)
+	prov := service.NovaProvjeraKvara(spori, p.oznake.ZaLetvu, p.ocitanja).UzPopise(p.oznake.PoLetvama, p.ocitanja)
+	p.h.SetProvjeraKvara(func() *service.ProvjeraKvara { return prov })
+	p.oznaci(t)
+	rok := service.RokUredjaja
+	service.RokUredjaja = 200 * time.Millisecond
+	t.Cleanup(func() { service.RokUredjaja = rok })
+	pocetak := time.Now()
+	popis := zoviKao(t, p.mux, "/readings")
+	if d := time.Since(pocetak); d > 350*time.Millisecond {
+		t.Errorf("popis je čekao %v, a rok je %v", d, service.RokUredjaja)
+	}
+	if z := znackaPopisaRe.FindStringSubmatch(popis); z == nil || !strings.HasPrefix(z[1], "Redovna obrana (iz očitanja ") || !strings.HasSuffix(z[1], " · nije provjereno") {
+		t.Errorf("letva čiji kvar nije stigao nije neprovjerena: %q", znackaPopisaRe.FindStringSubmatch(popis))
+	}
 }
 
 // Ručni upis usred kvara nije s uređaja: ni sumnjivo ručno očitanje ni
