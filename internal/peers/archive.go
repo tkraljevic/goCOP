@@ -162,14 +162,18 @@ func (s *Service) ImportFile(ctx context.Context, path string) (ImportReport, er
 	// prijeđe, pa se verzije koje čekaju bilježe u svima (zaCekanje). Rupa u
 	// kanalu koji se ne prati ne traži se (trazim), ali drugima za nju čvor
 	// ne jamči.
-	stiglo := versions
+	rep.Applied, err = s.primiArhivu(ctx, in, versions)
+	return rep, err
+}
+
+// primiArhivu primi verzije iz arhive in i vraća koliko ih je novih u knjizi
+func (s *Service) primiArhivu(ctx context.Context, in *sql.DB, stiglo []ledger.Version) (int, error) {
 	versions, _, cekaju := s.preskociNeispravne(ctx, prijem{put: "uvoz"}, stiglo)
 	if err := s.upisiPotvrdeIzPoruke(ctx, stiglo, versions, s.uzmiBravu); err != nil {
-		return rep, err
+		return 0, err
 	}
 	odluke := odlukeUvoza{ograda: s.ogradaSada(), cekaju: cekaju}
-	rep.Applied, err = s.uveziSRupama(ctx, versions, s.promjenaUvoza(ctx, versions, odluke, rupeIzArhive(ctx, in, versions)))
-	return rep, err
+	return s.uveziSRupama(ctx, versions, s.promjenaUvoza(ctx, versions, odluke, rupeIzArhive(ctx, in, versions)))
 }
 
 // potpisiUArhivi su stupci potpisa autora za čitanje arhive: arhiva
