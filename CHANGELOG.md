@@ -73,7 +73,8 @@ Propise, poslije nadogradnje učitaj ih ponovno.
   računalu. Prilike se ne upisuju na list koji je u međuvremenu potvrđen.
   Napomena nadzora iz akta tada ide na novi list tog dana. Kad vodostaji
   nisu osvježeni, poruka kaže zašto: nema očitanja, na naslovnici nema
-  letve ili letve nema u registru.
+  letve ili letve nema u registru. Kad vremenska usluga ne odgovori, list
+  to kaže kratko i na hrvatskom, i da pokušaš ponovno za nekoliko minuta.
 - **Dnevnik: rukom upisani vodostaji.** Vodostaje upisane ili ispravljene
   rukom program više ne mijenja, ni kad se pritisne „Povuci vrijeme i
   vodostaje”. To vrijedi i za broj koji još nije spremljen: gumb ga
@@ -102,7 +103,8 @@ Propise, poslije nadogradnje učitaj ih ponovno.
   čitač provjeren takvih točaka nema.
 - **Letve i poveznice.** Letva uz kotu nule prima samo visinski sustav
   TRST ili HVRS71. Poveznica u opisu objekta vodi samo na web, e-poštu,
-  telefon ili stranicu u programu.
+  telefon ili stranicu u programu. U historijatu letve oznaka visinskog
+  sustava uz staru kotu ostaje kakva je upisana dok je ne promijeniš.
 - **Prianjanje na karti.** Isključeno prianjanje sad vrijedi i za
   povučeni vrh, i kad ga isključiš usred uređivanja ili vratiš crtu s
   Ctrl+Z. Nova crta tada se ne spaja s krajem postojeće.
@@ -110,6 +112,10 @@ Propise, poslije nadogradnje učitaj ih ponovno.
   očitanje, zašto letva nema prognozu i zašto je sat praga baš taj. Broj
   bez mjerenja alati ne daju kao mjerenje. Alat za dio propisa daje i
   rečenicu iza podtočaka.
+- **Natpisi.** Umjesto „faza obrane” piše stadij obrane, umjesto „mjerač”
+  mjerni uređaj. Način prikaza prognoza mijenja globalni administrator, i
+  sad tako i piše. Pregled ispravaka iz datoteke više ne obećava da se
+  pamti ime onoga tko je ispravio očitanje.
 - **Pomoć.** Ispravljena su četiri mjesta gdje je tvrdila suprotno od
   programa. Opisuje gumb „Povuci vrijeme i vodostaje” i natpis „nije
   izmjereno” na kartici Prognoze. Slike su snimljene s izmišljenim

@@ -987,8 +987,8 @@
       kanalu.</p>
 
     <h3 id="dionica-obrana">Proglašavanje obrane</h3>
-    <p>Obranu proglašava i prekida <strong>čovjek</strong>, aktom. Sam program obranu ne
-      proglašava.</p>
+    <p>Obranu proglašava i prekida <strong>rukovoditelj obrane</strong>, aktom. Sam program obranu
+      ne proglašava.</p>
     <p>Na stranici očitanja mjerodavne letve gumb <em>Proglasi / prekini</em> otvara nacrt
       rješenja ili obavijesti o stadiju obrane. Gumb vidi samo onaj tko nacrt sastavlja: Centar
       obrane od poplava sektora i rukovoditelj područja letve ili njegov zamjenik (vidi
@@ -2023,8 +2023,8 @@
     <p>Pri ulaganju se točno razgraničuje:</p>
     <ul>
       <li>dojava ide u izvor <code>cop</code>,</li>
-      <li>ručno očitano na letvi ide u <code>cop-rucno</code>, jer je čovjek pred letvom neovisna
-        kontrola telemetrije i ne stapa se s njom,</li>
+      <li>ručno očitano na letvi ide u <code>cop-rucno</code>, jer je očitanje mjeritelja ili
+        vodočuvara neovisna kontrola telemetrije i ne stapa se s njom,</li>
       <li>rekonstruirano očitanje koje nije ručno ide u <code>preracun-cop</code>,</li>
       <li>sumnjiva očitanja se ne ulažu, a ni ručno očitanje označeno kao preračunato,</li>
       <li>uz bilješku „procjena, nije očitano”, „nepouzdano očitanje”, „voda preko letve” ili
@@ -2054,7 +2054,8 @@
     <p>Izvori su postavka ovog računala, pa ih globalni administrator mijenja samo s ovog računala
       ili iz lokalne mreže. Izvana ih samo vidi.</p>
     <p>Red povjerenja svrstava izvor u tri skupine: <em>ovjereno</em> (službeni revidirani nizovi),
-      <em>s letve</em> (ono što je čovjek očitao) i <em>operativno</em> (dojave automatike).
+      <em>s letve</em> (ono što je očitao mjeritelj ili vodočuvar) i <em>operativno</em> (dojave
+      automatike).
       Preračuni nose oznaku <em>preračun</em>.</p>
 
     <h3 id="arhiva-administrator">Za administratora</h3>
@@ -2112,7 +2113,7 @@
       Administracija → Telemetrija. Uzimaju se svi zapisivači postaje i dopunjuju zatečeni
       niz.</p>
     <p><strong>Ispravci ostaju.</strong> Ispravci upisani kroz sučelje stoje odvojeno od arhive, pa
-      ponovna gradnja ne briše ono što je čovjek ispravio.</p>
+      ponovna gradnja ne briše ono što je operater ispravio.</p>
 
     <h4 id="arhiva-krivulje">Krivulje protoka pri gradnji</h4>
     <p>Krivulje protoka iz HIS-2000 pri uvozu se ne zamjenjuju cijele. Izvoz dodaje nova razdoblja i
@@ -6198,7 +6199,8 @@
         vrijedi u svom rasponu vodostaja. Izvan tog raspona protok se ne računa — DHMZ ga
         objavljuje s razlogom. Krivulja se postavlja iznova, najčešće svake godine.</dd>
       <dt>Stadiji obrane</dt><dd>Pripremno stanje, redovna obrana, izvanredna obrana,
-        izvanredno stanje. Obranu proglašava čovjek; prijelaz praga je povod, ne odluka.</dd>
+        izvanredno stanje. Obranu proglašava rukovoditelj obrane; prijelaz praga je povod, ne
+        odluka.</dd>
       <dt>Preventivna i aktivna obrana</dt><dd>Bez otvorenog dnevnika COP-a sektor je u
         preventivnoj obrani. Otvaranjem dnevnika počinje aktivna obrana u kojoj se vode
         dežurstva, proglašavaju stadiji i izrađuju izvješća. Dionica na kojoj nije proglašen
