@@ -126,8 +126,7 @@ func primiSlikePrijave(ctx context.Context, tx *sql.Tx, p *models.PrijavaSTerena
 	}
 	trazi := true
 	if p.ObjavljenoAt != nil {
-		dani := cuvanjeSlikaDana(ctx, tx)
-		trazi = p.ObjavljenoAt.After(time.Now().AddDate(0, 0, -dani))
+		trazi = uRokuCuvanja(ctx, tx, *p.ObjavljenoAt)
 	}
 	for _, sl := range p.Slike {
 		if sl.Sadrzaj == "" {
@@ -143,17 +142,32 @@ func primiSlikePrijave(ctx context.Context, tx *sql.Tx, p *models.PrijavaSTerena
 	}
 }
 
-// cuvanjeSlikaDana čita rok čuvanja fotografija iz općih opcija
-func cuvanjeSlikaDana(ctx context.Context, tx *sql.Tx) int {
+// uRokuCuvanja javlja čuvaju li se još fotografije prijave objavljene u
+// zadano vrijeme. Kad se rok ne da pročitati, fotografije se traže: suvišne
+// obriše dnevno brisanje, a one koje se ne zatraže ovdje nikad ne stignu.
+func uRokuCuvanja(ctx context.Context, tx *sql.Tx, objavljeno time.Time) bool {
+	dani, err := cuvanjeSlikaDana(ctx, tx)
+	if err != nil {
+		log.Printf("fotografije primljene prijave: rok čuvanja nije pročitan, pa se traže sve: %v", err)
+		return true
+	}
+	return objavljeno.After(time.Now().AddDate(0, 0, -dani))
+}
+
+// cuvanjeSlikaDana čita rok čuvanja fotografija iz općih opcija; zadani je
+// samo kad opcije još nitko nije spremio
+func cuvanjeSlikaDana(ctx context.Context, tx *sql.Tx) (int, error) {
 	var vrijednost string
-	if err := tx.QueryRowContext(ctx, `SELECT vrijednost FROM postavke WHERE id = ?`, PostavkaOpcije).Scan(&vrijednost); err != nil {
-		return models.Opcije{}.CuvanjeSlika()
+	err := tx.QueryRowContext(ctx, `SELECT vrijednost FROM postavke WHERE id = ?`, PostavkaOpcije).Scan(&vrijednost)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && vrijednost == "" {
+		return models.Opcije{}.CuvanjeSlika(), nil
+	}
+	if err != nil {
+		return 0, err
 	}
 	var o models.Opcije
-	if json.Unmarshal([]byte(vrijednost), &o) != nil {
-		return models.Opcije{}.CuvanjeSlika()
-	}
-	return o.CuvanjeSlika()
+	err = json.Unmarshal([]byte(vrijednost), &o)
+	return o.CuvanjeSlika(), err
 }
 
 // ---- jednokratno seljenje izvornika u spremište ----
