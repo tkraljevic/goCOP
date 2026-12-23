@@ -948,7 +948,9 @@ func countRows(r *http.Request, nameKey, nKey string) ([]models.Count, error) {
 		}
 		key := strings.ToUpper(name)
 		if j, ok := idx[key]; ok {
-			out[j].N += n
+			if out[j].N += n; out[j].N > najviseURetku {
+				return nil, losBroj{naziv: out[j].Name, broj: strconv.Itoa(out[j].N), prevelik: true}
+			}
 			continue
 		}
 		idx[key] = len(out)

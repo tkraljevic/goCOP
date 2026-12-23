@@ -359,6 +359,18 @@ func TestNeispravanBrojOsobljaNeBriseRedak(t *testing.T) {
 	if !regexp.MustCompile(`name="machine_name" value="VREĆE"[^<]*</div><div class="form-group"><label class="form-label">Komada</label><input type="number" min="0" name="machine_n" value="15000" max="999999"`).MatchString(w.Body.String()) {
 		t.Error("15.000 vreća nije na listu")
 	}
+	// dva ista naziva: ni zbroj ne smije prijeći granicu
+	f["machine_name"], f["machine_n"] = []string{"VREĆE", "vreće"}, []string{"600000", "500000"}
+	if m := porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "error"); m != "Uvjeti nisu spremljeni: broj komada uz „VREĆE” može biti najviše 999.999, a upisano je „1100000”. Ispravi broj i spremi ponovno." {
+		t.Errorf("zbroj istih naziva: %q", m)
+	}
+	// naziv s dvotočkom ostaje na listu
+	f["machine_name"], f["machine_n"] = []string{"BAGER: veliki"}, []string{"2"}
+	porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "success")
+	w = p.posluzi(t, httptest.NewRequest(http.MethodGet, p.put, nil))
+	if !strings.Contains(w.Body.String(), `name="machine_name" value="BAGER: veliki"`) {
+		t.Error("naziv s dvotočkom nije na listu")
+	}
 	f.Set("machine_n", "")
 	f.Set("staff_n", "")
 	porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "success")
