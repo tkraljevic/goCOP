@@ -406,18 +406,13 @@ func kvaroviZaArhivu(sito *prognoza.Sito) func(letva string, od, do time.Time) (
 	}
 }
 
-// skokoviZaArhivu daje svježoj arhivi sate koje lanac prognoze ne uzima zbog
-// pravila skoka; nil bez sita.
-func skokoviZaArhivu(sito *prognoza.Sito) func(letva string, od, do time.Time) ([]svjeza.KvarLetve, error) {
+// skokoviZaArhivu daje svježoj arhivi sud o vodostajima koje lanac prognoze
+// ne uzima zbog pravila skoka; nil bez sita.
+func skokoviZaArhivu(sito *prognoza.Sito) func(letva string, od, do time.Time) (svjeza.SudSkoka, error) {
 	if sito == nil {
 		return nil
 	}
-	return func(letva string, od, do time.Time) ([]svjeza.KvarLetve, error) {
-		sati, err := sito.Skokovi(context.Background(), letva, od, do)
-		out := make([]svjeza.KvarLetve, 0, len(sati))
-		for _, s := range sati {
-			out = append(out, svjeza.KvarLetve{Od: s.Od, Do: s.Do})
-		}
-		return out, err
+	return func(letva string, od, do time.Time) (svjeza.SudSkoka, error) {
+		return sito.Skokovi(context.Background(), letva, od, do)
 	}
 }

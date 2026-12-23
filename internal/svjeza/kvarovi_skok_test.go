@@ -22,14 +22,89 @@ func skokoviSita(u *Ulagac) {
 	sito := prognoza.NovoSito(u.Baza, nil, nil).SGranicom(func(context.Context, string) (models.GranicaLetve, bool) {
 		return models.GranicaLetve{Cm: 700 + models.IznadNajvisegCm}, true
 	})
-	u.Skokovi = func(letva string, od, do time.Time) ([]KvarLetve, error) {
-		sati, err := sito.Skokovi(context.Background(), letva, od, do)
-		var out []KvarLetve
-		for _, s := range sati {
-			out = append(out, KvarLetve{Od: s.Od, Do: s.Do})
-		}
-		return out, err
+	u.Skokovi = func(letva string, od, do time.Time) (SudSkoka, error) {
+		return sito.Skokovi(context.Background(), letva, od, do)
 	}
+}
+
+// Letva isti sat zna imati iz dva izvora, kad ih preuzmu dva računala. Redak
+// skoka dobije samo niz čije je očitanje krivo: dobro iz drugog izvora ostaje
+// u arhivi, a krivo ne ostaje zato što je prvi izvor bio dobar.
+func TestSkokSamoKrivogIzvora(t *testing.T) {
+	for _, s := range []struct {
+		ime              string
+		hv, geolux       map[int]int // krive vrijednosti po satu; inače je 300
+		pomak            time.Duration
+		hvKvar, luxKvar  []string
+		spoj             []string
+		vodostajaUPopisu int
+	}{
+		{"prvi kriv", map[int]int{10: 440}, nil, 0, []string{"09=440"}, nil, zapisiSati(0, 22, 300), 1},
+		{"drugi kriv", nil, map[int]int{10: 440}, 0, nil, []string{"09=440"}, zapisiSati(0, 22, 300), 1},
+		{"drugi izvan punog sata, iznad granice", nil, map[int]int{10: 1900, 11: 1900, 12: 1900}, 5 * time.Minute,
+			nil, []string{"09=1900", "10=1900", "11=1900"}, zapisiSati(0, 22, 300), 1},
+	} {
+		u, koren := cvor(t)
+		skokoviSita(u)
+		for h := 1; h < 24; h++ {
+			for _, i := range []struct {
+				podrijetlo string
+				krivi      map[int]int
+				pomak      time.Duration
+			}{{javnivodostaji.Podrijetlo, s.hv, 0}, {javnivodostaji.PodrijetloHidroView, s.geolux, s.pomak}} {
+				cm, kriv := i.krivi[h]
+				if !kriv {
+					cm = 300
+				}
+				upisi(t, u, "proba", i.podrijetlo, zg(2026, 11, 24, h).Add(i.pomak), cm, nil, nil, "")
+			}
+		}
+		if _, err := u.Ulozi(zg(2026, 11, 25, 0).Add(10*time.Minute), true, false); err != nil {
+			t.Fatal(err)
+		}
+		v := vrijednostiArhive(t, koren, "proba")
+		if !slices.Equal(v["hv-uzivo-kvar"], s.hvKvar) || !slices.Equal(v["geolux-uzivo-kvar"], s.luxKvar) || !slices.Equal(slices.Compact(v["spoj"]), s.spoj) {
+			t.Errorf("%s: %v", s.ime, v)
+		}
+		if popis := popisPrograma(t, koren); len(popis) != s.vodostajaUPopisu {
+			t.Errorf("%s: popis %+v", s.ime, popis)
+		}
+	}
+}
+
+// Sudi se o vodostaju koji uzima prognoza. Kad je vrijednost uređaja
+// ispravljena po ručnom očitanju, to je ispravljena: krivih 440 uz ispravljenih
+// 300 nije skok, pa sat ostaje u arhivi s ispravljenim vodostajem.
+func TestSkokGledaIspravljenVodostaj(t *testing.T) {
+	u, koren := cvor(t)
+	skokoviSita(u)
+	for h := 1; h < 24; h++ {
+		var sirovo *int
+		if h == 10 {
+			sirovo = new(int)
+			*sirovo = 440
+		}
+		upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, h), 300, sirovo, nil, "")
+	}
+	if _, err := u.Ulozi(zg(2026, 11, 25, 0).Add(10*time.Minute), true, false); err != nil {
+		t.Fatal(err)
+	}
+	v := vrijednostiArhive(t, koren, "proba")
+	if popis := popisPrograma(t, koren); len(popis) != 0 || !slices.Equal(v["spoj"], zapisiSati(0, 22, 300)) || !slices.Contains(v["hv-uzivo"], "09=440") {
+		t.Errorf("popis %+v, arhiva %v", popis, v)
+	}
+}
+
+// sudZadani ne uzima vodostaje zadanog sata.
+type sudZadani struct {
+	sat    time.Time
+	greska error
+}
+
+func (s *sudZadani) sud(string, time.Time, time.Time) (SudSkoka, error) { return s, s.greska }
+
+func (s *sudZadani) Odbacuje(kad time.Time, _ float64) bool {
+	return kad.Truncate(time.Hour).Equal(s.sat)
 }
 
 // Vrijednosti koje prognoza ne uzima zbog pravila skoka ne ulaze ni u
@@ -119,14 +194,14 @@ func TestRetciSkokovaPoNocima(t *testing.T) {
 		}
 	}
 	provjeri("bez pravila skoka", star, rubni, drugaLetva)
-	p := &prepoznavacZadani{greska: errors.New("baza zauzeta")}
-	u.Skokovi = p.kvar
+	p := &sudZadani{greska: errors.New("baza zauzeta")}
+	u.Skokovi = p.sud
 	provjeri("greška pravila skoka", star, rubni, drugaLetva)
 	p.greska = nil
 	provjeri("bez skoka", star, drugaLetva)
-	p.kvarovi = map[string][]KvarLetve{"proba": {{Od: zg(2026, 11, 20, 13), Do: zg(2026, 11, 20, 13)}}}
+	p.sat = zg(2026, 11, 20, 13)
 	out, err := u.retciSkokova(sada, []string{"proba"}, stari)
-	if err != nil || len(out) != 5 || out[2].Izvor != "geolux-uzivo" || out[3].Velicina != "protok" || out[4].Izvor != "hv-uzivo" ||
+	if err != nil || len(out) != 5 || out[2].Izvor != "hv-uzivo" || out[3].Velicina != "protok" || out[4].Izvor != "geolux-uzivo" ||
 		out[4].Napomena != napomenaSkoka || !out[4].Od.Equal(zg(2026, 11, 20, 12).Add(pola)) {
 		t.Errorf("nov skok: %+v (%v)", out, err)
 	}

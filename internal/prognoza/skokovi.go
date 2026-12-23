@@ -135,7 +135,7 @@ func (o *Osvjezivac) bezSkokova(ctx context.Context, letva string, sati map[int6
 	odluke := skok.ProcijeniDoSmirenja(tocke, prag, granica.Najvise())
 	z := -1
 	for i, odl := range odluke {
-		if odl == skok.Prihvaceno || (odl == skok.CekaIduca && time.Since(tocke[i].Kad) > skok.NajduljeCekanje) {
+		if ulaziUPrognozu(odl, tocke[i].Kad) {
 			z = i
 			continue
 		}
@@ -150,6 +150,13 @@ func (o *Osvjezivac) bezSkokova(ctx context.Context, letva string, sati map[int6
 		s.OdPraga = granicaOdPraga(granica)
 		zabiljeziSkok(ctx, s)
 	}
+}
+
+// ulaziUPrognozu javlja uzima li se vrijednost iz trenutka kad uz odluku
+// pravila: prihvaćena, ili ona kojoj iduće ni nakon skok.NajduljeCekanje
+// nije stiglo.
+func ulaziUPrognozu(o skok.Odluka, kad time.Time) bool {
+	return o == skok.Prihvaceno || (o == skok.CekaIduca && time.Since(kad) > skok.NajduljeCekanje)
 }
 
 // granicaZa je gornja granica letve; nil kad je nema.

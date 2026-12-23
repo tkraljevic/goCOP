@@ -291,9 +291,20 @@ func TestLanacIstiUzPrepoznavacKojiPada(t *testing.T) {
 	}
 }
 
-// Svježa arhiva dobiva sate koje pravilo skoka ne pušta u lanac, uzastopne
-// zajedno. Skok u prvom satu razdoblja mjeri se od razine prije njega, a
-// sati prije razdoblja se ne javljaju.
+// odbaceniSati su sati od od nadalje čiji vodostaj, po redu iz cm, sud ne
+// uzima.
+func odbaceniSati(sud *SudSkoka, od int, cm []int) []int {
+	var out []int
+	for i, v := range cm {
+		if sud.Odbacuje(satDB(od+i), float64(v)) {
+			out = append(out, od+i)
+		}
+	}
+	return out
+}
+
+// Svježa arhiva dobiva sud o vodostajima koje pravilo skoka ne pušta u
+// lanac. Skok u prvom satu razdoblja mjeri se od razine prije njega.
 func TestSitoSkokovi(t *testing.T) {
 	ctx := context.Background()
 	sito := donjiBrodUKvaru(t, nil).SGranicom(func(context.Context, string) (models.GranicaLetve, bool) {
@@ -303,14 +314,21 @@ func TestSitoSkokovi(t *testing.T) {
 	if _, err := sito.o.Ocitanja.Exec(`UPDATE readings SET level_cm = 650 WHERE measured_at = ?`, satDB(9).UTC()); err != nil {
 		t.Fatal(err)
 	}
-	for od, want := range map[int][]int{0: {3, 3, 9, 15}, 4: {9, 15}, 9: {9, 15}, 12: {12, 15}, 16: nil} {
-		skokovi, err := sito.Skokovi(ctx, "donji-brod", satDB(od), satDB(23))
-		var got []int
-		for _, s := range skokovi {
-			got = append(got, s.Od.In(models.Zagreb).Hour(), s.Do.In(models.Zagreb).Hour())
+	uredjaj := make([]int, 24) // kao u donjiBrodUKvaru
+	for h := range uredjaj {
+		uredjaj[h] = 400 + h
+		if h >= 10 && h <= 15 {
+			uredjaj[h] = 1500 + h
 		}
-		if err != nil || !slices.Equal(got, want) {
-			t.Errorf("od %d h: %v (%v), želim %v", od, got, err, want)
+	}
+	uredjaj[3], uredjaj[9] = 900, 650
+	for od, want := range map[int][]int{0: {3, 9, 10, 11, 12, 13, 14, 15}, 4: {9, 10, 11, 12, 13, 14, 15}, 9: {9, 10, 11, 12, 13, 14, 15}, 12: {12, 13, 14, 15}, 16: nil} {
+		sud, err := sito.Skokovi(ctx, "donji-brod", satDB(od), satDB(23))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := odbaceniSati(sud, od, uredjaj[od:]); !slices.Equal(got, want) {
+			t.Errorf("od %d h: %v, želim %v", od, got, want)
 		}
 	}
 	if _, err := NovoSito(zatvorenaArhiva(t), nil, nil).Skokovi(ctx, "donji-brod", satDB(0), satDB(23)); err == nil {

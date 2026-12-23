@@ -88,9 +88,9 @@ func TestSkokoviZaArhivu(t *testing.T) {
 		t.Fatal(err)
 	}
 	daj := skokoviZaArhivu(sitoArhive(baza, nil, ovisnostiPrognoze{kvarovi: kvaroviArhiveZadani{}}))
-	skokovi, err := daj("donji-brod", sat(0), sat(6))
-	if err != nil || len(skokovi) != 1 || !skokovi[0].Od.Equal(sat(3)) || !skokovi[0].Do.Equal(sat(3)) || skokovi[0].Susjed != "" {
-		t.Errorf("skokovi za arhivu %+v (%v), želim samo 3 h", skokovi, err)
+	sud, err := daj("donji-brod", sat(0), sat(6))
+	if err != nil || !sud.Odbacuje(sat(3), 900) || sud.Odbacuje(sat(4), 304) {
+		t.Errorf("sud o skokovima za arhivu %+v (%v), želim odbačeno samo 3 h", sud, err)
 	}
 }
 

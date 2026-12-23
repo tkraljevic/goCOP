@@ -36,7 +36,7 @@ const DanaKvarova = 30
 // zadnje očitanje.
 type KvarLetve struct {
 	Od, Do time.Time
-	Susjed string // šifra susjedne letve koja je kvar potvrdila; prazna uz skok
+	Susjed string // šifra susjedne letve koja je kvar potvrdila
 }
 
 // popisiKvarove napiše popis kvarova programa iznova: ručne oznake iz baze
@@ -414,34 +414,21 @@ const pola = 30 * time.Minute
 func (u *Ulagac) potvrdjeniLetve(letva string, sada time.Time) ([]arhiva.KvarPrograma, error) {
 	od := sada.AddDate(0, 0, -DanaKvarova)
 	kvarovi, err := u.Kvarovi(letva, od, sada)
-	if err != nil {
+	if err != nil || len(kvarovi) == 0 {
 		return nil, err
-	}
-	return u.retciSati(letva, od, sada, kvarovi, func(k KvarLetve) arhiva.KvarPrograma {
-		return arhiva.KvarPrograma{Napomena: arhiva.NapomenaSusjeda + k.Susjed, Razlog: arhiva.RazlogSusjed}
-	})
-}
-
-// retciSati su retci za sate letve u kojima uređaj nije mjerio vodu, za
-// svaki niz vodostaja i protoka s očitanjem u njima; opis daje razlog i
-// napomenu retka.
-func (u *Ulagac) retciSati(letva string, od, sada time.Time, sati []KvarLetve, opis func(KvarLetve) arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
-	if len(sati) == 0 {
-		return nil, nil
 	}
 	ocitanja, err := u.ocitanja(letva, od.Add(-pola), sada)
 	if err != nil {
 		return nil, err
 	}
 	var out []arhiva.KvarPrograma
-	for _, k := range sati {
+	for _, k := range kvarovi {
 		// Sat kvara pokriva očitanja do pola sata prije i poslije punog sata,
 		// jer ih prepoznavanje tako svodi na sat (plato.PoSatu).
 		k.Od, k.Do = k.Od.Add(-pola), k.Do.Add(pola-time.Minute)
 		for _, n := range nizoviUKvaru(ocitanja, k) {
-			r := opis(k)
-			r.Letva, r.Izvor, r.Velicina, r.Od, r.Do = letva, n.izvor, n.velicina, k.Od, &k.Do
-			out = append(out, r.KaoUPopisu())
+			out = append(out, arhiva.KvarPrograma{Letva: letva, Izvor: n.izvor, Velicina: n.velicina, Od: k.Od, Do: &k.Do,
+				Napomena: arhiva.NapomenaSusjeda + k.Susjed, Razlog: arhiva.RazlogSusjed}.KaoUPopisu())
 		}
 	}
 	return out, nil

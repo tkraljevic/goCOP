@@ -57,7 +57,7 @@ func vrijednostiArhive(t *testing.T, koren, letva string) map[string][]string {
 		t.Fatal(err)
 	}
 	out := map[string][]string{"spoj": spoj}
-	for _, izvor := range []string{"hv-uzivo", "hv-uzivo-kvar", "hv-uzivo-ispravljeno", "hv-uzivo-ispravljeno-kvar"} {
+	for _, izvor := range []string{"hv-uzivo", "hv-uzivo-kvar", "hv-uzivo-ispravljeno", "hv-uzivo-ispravljeno-kvar", "geolux-uzivo", "geolux-uzivo-kvar"} {
 		v, err := stupac(a, `SELECT strftime('%H', o.vrijeme, 'unixepoch') || '=' || CAST(o.vrijednost AS INTEGER)
 			FROM ocitanja o JOIN nizovi n ON n.id = o.niz
 			WHERE n.letva = ? AND n.izvor = ? AND n.velicina = 'vodostaj' AND n.vrsta = 'satni' ORDER BY o.vrijeme`, letva, izvor)

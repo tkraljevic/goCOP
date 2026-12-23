@@ -46,14 +46,14 @@ func TestSitoSkokoviDavnaRazina(t *testing.T) {
 		ime         string
 		cm          []int // od 0 h dalje
 		uBazi, uArh bool  // gdje je razina od prije stotinjak sati
-		zelim       []int // sati skokova, početak i kraj
+		zelim       []int // sati koje sud ne uzima
 	}{
-		{"krivo, razina u bazi", []int{390, 1400, 1400, 250, 250}, true, false, []int{0, 2}},
-		{"krivo, razina u arhivi", []int{390, 1400, 1400, 250, 250}, false, true, []int{0, 2}},
+		{"krivo, razina u bazi", []int{390, 1400, 1400, 250, 250}, true, false, []int{0, 1, 2}},
+		{"krivo, razina u arhivi", []int{390, 1400, 1400, 250, 250}, false, true, []int{0, 1, 2}},
 		{"krivo, bez razine", []int{390, 1400, 1400, 250, 250}, false, false, []int{1, 2}},
 		{"dobro, razina u bazi", []int{255, 480, 480, 480}, true, false, nil},
 		{"dobro, razina u arhivi", []int{255, 480, 480, 480}, false, true, nil},
-		{"dobro, bez razine", []int{255, 480, 480, 480}, false, false, []int{0, 0}},
+		{"dobro, bez razine", []int{255, 480, 480, 480}, false, false, []int{0}},
 	} {
 		db := praznaOcitanjaRacuna(t)
 		upisi := func(h, cm int) { dodajOcitanje(t, db, "donji-brod", satDB(h).UTC(), cm, nil) }
@@ -73,13 +73,12 @@ func TestSitoSkokoviDavnaRazina(t *testing.T) {
 		if s.uArh {
 			sito.SArhivom(arhivaSamoZaCitanje(t, put), put)
 		}
-		skokovi, err := sito.Skokovi(ctx, "donji-brod", satDB(0), satDB(23))
-		var got []int
-		for _, x := range skokovi {
-			got = append(got, x.Od.In(models.Zagreb).Hour(), x.Do.In(models.Zagreb).Hour())
+		sud, err := sito.Skokovi(ctx, "donji-brod", satDB(0), satDB(23))
+		if err != nil {
+			t.Fatal(err)
 		}
-		if err != nil || !slices.Equal(got, s.zelim) {
-			t.Errorf("%s: %v (%v), želim %v", s.ime, got, err, s.zelim)
+		if got := odbaceniSati(sud, 0, s.cm); !slices.Equal(got, s.zelim) {
+			t.Errorf("%s: %v, želim %v", s.ime, got, s.zelim)
 		}
 	}
 }
@@ -96,8 +95,8 @@ func TestSitoRazinaIzArhiveRubovi(t *testing.T) {
 	}
 	put := arhivaSRazinom(t, satDB(5))
 	arhiva := arhivaSamoZaCitanje(t, put)
-	if skokovi, err := NovoSito(db, nil, nil).SArhivom(arhiva, put).Skokovi(ctx, "donji-brod", satDB(0), satDB(23)); err != nil || skokovi != nil {
-		t.Errorf("razina poslije očitanja: %v %v", skokovi, err)
+	if sud, err := NovoSito(db, nil, nil).SArhivom(arhiva, put).Skokovi(ctx, "donji-brod", satDB(0), satDB(23)); err != nil || odbaceniSati(sud, 0, []int{390, 395}) != nil {
+		t.Errorf("razina poslije očitanja: %+v %v", sud, err)
 	}
 	nema := filepath.Join(t.TempDir(), "nema.db")
 	if _, err := NovoSito(db, nil, nil).SArhivom(arhivaSamoZaCitanje(t, nema), nema).Skokovi(ctx, "donji-brod", satDB(0), satDB(23)); err != nil {
