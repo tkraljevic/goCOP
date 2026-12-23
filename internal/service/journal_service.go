@@ -549,34 +549,57 @@ func (s *JournalService) fillWeather(ctx context.Context, sh *models.JournalShee
 // dok list nije potvrđen. Prilike i vodostaje najprije povuče, a onda ih
 // upiše na list kakav je tada u bazi (IzmijeniList), pa ne briše ništa što
 // je upisano dok je čekao Open-Meteo, ni potvrdu. Opis uvjeta upiše samo
-// kad je prazan, a vodostaje samo kad je našao barem jedno očitanje; tada
-// vraća vodostaji = true.
-func (s *JournalService) RefreshWeather(ctx context.Context, perms *models.UserPermissions, o models.Opseg, j *models.Journal, sh *models.JournalSheet) (vodostaji bool, err error) {
+// kad je prazan, a vodostaje samo kad je našao barem jedno očitanje.
+// Vraća što je bilo s vodostajima.
+func (s *JournalService) RefreshWeather(ctx context.Context, perms *models.UserPermissions, o models.Opseg, j *models.Journal, sh *models.JournalSheet) (VodostajiNaListu, error) {
 	if err := bezListova(j); err != nil {
-		return false, err
+		return 0, err
 	}
 	if !s.CanWrite(perms, o) {
-		return false, errors.New("nemaš pravo pisati u ovaj dnevnik")
+		return 0, errors.New("nemaš pravo pisati u ovaj dnevnik")
 	}
 	cur, err := s.listZaIzmjenu(ctx, sh.ID)
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 	if j.Latitude == nil || j.Longitude == nil {
-		return false, errors.New("na naslovnici dnevnika nema koordinata za vremenske prilike")
+		return 0, errors.New("na naslovnici dnevnika nema koordinata za vremenske prilike")
 	}
 	povuceno := models.JournalSheet{Date: cur.Date}
 	if err := s.fillWeather(ctx, &povuceno, *j.Latitude, *j.Longitude); err != nil {
-		return false, err
+		return 0, err
 	}
-	razine := s.waterLevels(ctx, j, cur.Date)
+	razine, errCitanja := s.vodostajiDana(ctx, j, cur.Date)
+	stanje := VodostajiOsvjezeni
+	switch {
+	case errCitanja != nil:
+		stanje = VodostajiNeCitaju // razine su tada prazne, pa ostaju stare
+	case razine == "":
+		stanje = VodostajiBezOcitanja
+	}
 	novi, err := s.repo.IzmijeniList(ctx, sh.ID, upisiPovuceno(&povuceno, razine))
 	if err != nil {
-		return false, poNestalomListu(err)
+		return 0, poNestalomListu(err)
 	}
 	*sh = *novi
-	return razine != "", nil
+	return stanje, nil
 }
+
+// VodostajiNaListu kaže što je osvježavanje prilika napravilo s vodostajima
+// lista.
+type VodostajiNaListu int
+
+const (
+	// VodostajiOsvjezeni: barem jedna letva s naslovnice ima očitanje, pa su
+	// vodostaji na listu zamijenjeni
+	VodostajiOsvjezeni VodostajiNaListu = iota + 1
+	// VodostajiBezOcitanja: nijedna letva nema očitanja (ili ih naslovnica
+	// nema), pa su vodostaji ostali kakvi su bili
+	VodostajiBezOcitanja
+	// VodostajiNeCitaju: letve ili očitanja se sad ne daju pročitati, pa su
+	// vodostaji ostali kakvi su bili
+	VodostajiNeCitaju
+)
 
 // upisiPovuceno je izmjena lista koja upiše povučene prilike i vodostaje
 // razine na list kakav je sad u bazi, dok nije potvrđen. Opis uvjeta upiše
@@ -629,18 +652,29 @@ const porukaPotvrdenList = "list je potvrđen s obje strane i više se ne mijenj
 // očitanje tog dana, a kad ga nema, zadnje prije njega, s datumom da se vidi
 // da je starije
 func (s *JournalService) waterLevels(ctx context.Context, j *models.Journal, day time.Time) string {
+	razine, _ := s.vodostajiDana(ctx, j, day)
+	return razine
+}
+
+// vodostajiDana je waterLevels s greškom: kad se letva ili njezina očitanja
+// ne daju pročitati, vraća grešku, a ne prazno, pa se zna da očitanja možda
+// ima.
+func (s *JournalService) vodostajiDana(ctx context.Context, j *models.Journal, day time.Time) (string, error) {
 	var parts []string
 	dayStart := time.Date(day.In(models.Zagreb).Year(), day.In(models.Zagreb).Month(), day.In(models.Zagreb).Day(), 0, 0, 0, 0, models.Zagreb)
 	from := dayStart.Add(-400 * 24 * time.Hour)
 	to := dayStart.AddDate(0, 0, 1)
 	for _, code := range j.GaugeCodes() {
 		st, err := s.stations.GetStationByCode(ctx, code)
-		if err != nil || st == nil {
+		if err != nil {
+			return "", err
+		}
+		if st == nil {
 			continue
 		}
 		rds, err := s.readings.ListForGauges(ctx, []string{st.ID.String()}, nil, from.UTC(), to.UTC())
-		if err != nil || len(rds) == 0 {
-			continue
+		if err != nil {
+			return "", err
 		}
 		var best *models.Reading
 		for i := range rds {
@@ -665,7 +699,7 @@ func (s *JournalService) waterLevels(ctx context.Context, j *models.Journal, day
 		}
 		parts = append(parts, fmt.Sprintf("%s: %d cm%s", name, *best.LevelCm, when))
 	}
-	return strings.Join(parts, ", ")
+	return strings.Join(parts, ", "), nil
 }
 
 // UpdateSheet mijenja uvjete, osoblje i strojeve na listu; potvrde se ne diraju
@@ -710,23 +744,27 @@ func (s *JournalService) ConfirmSheet(ctx context.Context, u *models.User, perms
 	if u == nil || !s.CanWrite(perms, o) {
 		return errors.New("nemaš pravo potvrditi list")
 	}
+	// prava se računaju prije transakcije: nadzor čita imenik drugom vezom,
+	// a ona bi čekala pravo pisanja koje drži IzmijeniList
+	izvodjac, nadzor := IsContractor(u), s.CanSupervise(u, perms, o, j)
 	_, err := s.repo.IzmijeniList(ctx, sheetID, func(sh *models.JournalSheet) error {
-		return s.potvrdiStranu(u, perms, o, j, sh)
+		return potvrdiStranu(u, izvodjac, nadzor, sh)
 	})
 	return poNestalomListu(err)
 }
 
 // potvrdiStranu upisuje potvrdu lista sh za stranu osobe: izvođača ili
-// nadzora. Svaka strana list potvrđuje jednom, pa se potvrda ne prepisuje.
-func (s *JournalService) potvrdiStranu(u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, sh *models.JournalSheet) error {
+// nadzora (izvodjac i nadzor su prava osobe u dnevniku). Svaka strana list
+// potvrđuje jednom, pa se potvrda ne prepisuje.
+func potvrdiStranu(u *models.User, izvodjac, nadzor bool, sh *models.JournalSheet) error {
 	now := time.Now().UTC()
 	switch {
-	case IsContractor(u):
+	case izvodjac:
 		if sh.ContractorConfirmedAt != nil {
 			return fmt.Errorf("list je za izvođača već potvrdio %s", sh.ContractorConfirmedBy)
 		}
 		sh.ContractorConfirmedBy, sh.ContractorConfirmedAt = u.FullName, &now
-	case s.CanSupervise(u, perms, o, j):
+	case nadzor:
 		if sh.SupervisorConfirmedAt != nil {
 			return fmt.Errorf("list je za nadzor već potvrdio %s", sh.SupervisorConfirmedBy)
 		}

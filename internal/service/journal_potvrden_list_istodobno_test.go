@@ -238,6 +238,7 @@ func TestIstodobnePotvrdeIUredjivanje(t *testing.T) {
 
 // Kad za letve s naslovnice nema nijednog očitanja, ručno upisani vodostaji
 // ostaju i poruka ne kaže da su osvježeni. Kad očitanje postoji, upiše se.
+// Kad se očitanja ne daju pročitati, vodostaji ostaju, a poruka to kaže.
 // Opis uvjeta upisan rukom ostaje, a prazan se popuni. Letva, očitanje i
 // prilike su izmišljeni.
 func TestVodostajiSamoIzOcitanja(t *testing.T) {
@@ -264,7 +265,7 @@ func TestVodostajiSamoIzOcitanja(t *testing.T) {
 
 	kopija := models.JournalSheet{ID: list.ID}
 	vodostaji, err := p.s.RefreshWeather(ctx, perms, p.oUB, j, &kopija)
-	if err != nil || vodostaji {
+	if err != nil || vodostaji != VodostajiBezOcitanja {
 		t.Fatalf("bez očitanja: vodostaji %v, %v", vodostaji, err)
 	}
 	if sh := p.list(t, list.ID); sh.WaterLevels != "upisano rukom" || sh.Conditions != "magla" {
@@ -281,12 +282,24 @@ func TestVodostajiSamoIzOcitanja(t *testing.T) {
 		t.Fatal(err)
 	}
 	vodostaji, err = p.s.RefreshWeather(ctx, perms, p.oUB, j, &kopija)
-	if err != nil || !vodostaji {
+	if err != nil || vodostaji != VodostajiOsvjezeni {
 		t.Fatalf("s očitanjem: vodostaji %v, %v", vodostaji, err)
 	}
 	sh := p.list(t, list.ID)
 	if sh.WaterLevels != "Primjerica - Primjerovo: 321 cm" || sh.Conditions == "" || kopija.WaterLevels != sh.WaterLevels {
 		t.Errorf("s očitanjem: vodostaji %q, uvjeti %q, kopija %q", sh.WaterLevels, sh.Conditions, kopija.WaterLevels)
+	}
+
+	// očitanja se ne daju pročitati: vodostaji ostaju, a ne kaže se da ih nema
+	if _, err := p.baza.ExecContext(ctx, "ALTER TABLE readings RENAME TO readings_drugdje"); err != nil {
+		t.Fatal(err)
+	}
+	vodostaji, err = p.s.RefreshWeather(ctx, perms, p.oUB, j, &kopija)
+	if err != nil || vodostaji != VodostajiNeCitaju {
+		t.Fatalf("bez čitanja: vodostaji %v, %v", vodostaji, err)
+	}
+	if sh := p.list(t, list.ID); sh.WaterLevels != "Primjerica - Primjerovo: 321 cm" {
+		t.Errorf("bez čitanja: vodostaji %q", sh.WaterLevels)
 	}
 }
 
@@ -368,5 +381,143 @@ func TestUpisIIspravakNaPotvrdenomListu(t *testing.T) {
 	}
 	if e := p.upis(t, nalog.ID); !strings.Contains(e.Text, "pokositi nasip") || e.Text != nalog.Text {
 		t.Errorf("upis s potvrđenog lista promijenjen: %q", e.Text)
+	}
+}
+
+// Trideset listova uprava potvrdi u isto vrijeme, dok za područje nema
+// ovlaštenika, pa nadzor čita imenik iz baze. Sve potvrde prolaze: imenik
+// se čita prije nego što potvrda uzme pravo pisanja.
+func TestIstodobnePotvrdeUprave(t *testing.T) {
+	p := novaUpisiProba(t)
+	ctx := context.Background()
+	p.s.SetImaOvlastenika(func(int, string) (bool, error) {
+		var n int
+		err := p.baza.QueryRowContext(ctx, `SELECT COUNT(*) FROM journal_sheets`).Scan(&n)
+		return false, err
+	})
+	u, perms := ovlastenik(15, models.RoleContractOfficerA2)
+	var listovi []string
+	for i := range 30 {
+		sh, err := p.s.NewSheet(ctx, u, perms, p.oUB, p.uslugaB, p.pocetak.AddDate(0, 0, i), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		listovi = append(listovi, sh.ID)
+	}
+	rukovoditelj, ovlRuk := osobaUSektoruB(models.RoleAreaLeader, models.ScopeArea, 15)
+	var wg sync.WaitGroup
+	greske := make([]error, len(listovi))
+	for i, id := range listovi {
+		wg.Go(func() { greske[i] = p.s.ConfirmSheet(ctx, rukovoditelj, ovlRuk, p.oUB, p.uslugaB, id) })
+	}
+	wg.Wait()
+	for i, err := range greske {
+		if err != nil {
+			t.Errorf("list %d: %v", i, err)
+		} else if p.list(t, listovi[i]).SupervisorConfirmedAt == nil {
+			t.Errorf("list %d: potvrda nadzora nije upisana", i)
+		}
+	}
+}
+
+// potvrdiDrugomVezom glumi drugi program koji piše u bazu: druga veza uzme
+// pravo pisanja (BEGIN IMMEDIATE), upiše obje potvrde lista id i drži bazu
+// 350 ms. Vraća kad veza drži bazu; kanal javlja kraj.
+func (p *upisiProba) potvrdiDrugomVezom(t *testing.T, id string) <-chan error {
+	t.Helper()
+	ctx := context.Background()
+	veza, err := p.baza.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := veza.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
+		t.Fatal(err)
+	}
+	sad := time.Now().UTC()
+	if _, err := veza.ExecContext(ctx, `UPDATE journal_sheets SET contractor_confirmed_by = 'Iva Izvođačić', contractor_confirmed_at = ?,
+		supervisor_confirmed_by = 'Nina Nadzorić', supervisor_confirmed_at = ? WHERE id = ?`, sad, sad, id); err != nil {
+		t.Fatal(err)
+	}
+	gotovo := make(chan error, 1)
+	go func() {
+		defer veza.Close()
+		time.Sleep(350 * time.Millisecond)
+		_, err := veza.ExecContext(ctx, `COMMIT`)
+		gotovo <- err
+	}()
+	return gotovo
+}
+
+// Obrazac lista otvoren je prije potvrde, a drugi program potvrdi list s
+// obje strane i drži bazu dok se obrazac sprema. Spremanje pričeka i odbije
+// izmjenu, potvrde ostaju, a ponovni pokušaj odbije se isto.
+func TestIzmjenaListaDokGaDrugaVezaPotvrdi(t *testing.T) {
+	p := novaUpisiProba(t)
+	ctx := context.Background()
+	list, _ := p.nalog(t, p.uslugaB, p.oUB)
+	_, perms := sektorski("B")
+	upd := *p.list(t, list.ID)
+	upd.Staff = "nova ekipa"
+
+	gotovo := p.potvrdiDrugomVezom(t, list.ID)
+	if err := p.s.UpdateSheet(ctx, perms, p.oUB, p.uslugaB, &upd); err == nil || err.Error() != porukaPotvrdenList {
+		t.Errorf("izmjena dok druga veza potvrđuje: %v", err)
+	}
+	if err := <-gotovo; err != nil {
+		t.Fatal(err)
+	}
+	if err := p.s.UpdateSheet(ctx, perms, p.oUB, p.uslugaB, &upd); err == nil || err.Error() != porukaPotvrdenList {
+		t.Errorf("ponovni pokušaj izmjene: %v", err)
+	}
+	if sh := p.list(t, list.ID); !sh.IsConfirmed() || sh.Staff == "nova ekipa" {
+		t.Errorf("list: potvrđen %v, osoblje %q", sh.IsConfirmed(), sh.Staff)
+	}
+}
+
+// Napomena nadzora iz akta stiže dok drugi program potvrđuje list tog dana
+// i drži bazu. Na potvrđeni list ne ide; upiše se točno jednom, na novi
+// list istog dana. Ponovna napomena ide na taj novi list, bez trećeg lista.
+// Akt i osobe su izmišljeni.
+func TestNapomenaIzAktaDokDrugaVezaPotvrdi(t *testing.T) {
+	p := novaUpisiProba(t)
+	ctx := context.Background()
+	list, _ := p.nalog(t, p.uslugaB, p.oUB)
+	dan := pocetakDana(list.Date.In(models.Zagreb))
+	akt := &models.Akt{OvjerioID: uuid.NewString(), Ovjerio: "Nina Nadzorić"}
+
+	gotovo := p.potvrdiDrugomVezom(t, list.ID)
+	if err := p.s.NapomenaNadzoraIzAkta(ctx, p.uslugaB, dan, akt, "redovna obrana"); err != nil {
+		t.Fatalf("napomena dok druga veza potvrđuje: %v", err)
+	}
+	if err := <-gotovo; err != nil {
+		t.Fatal(err)
+	}
+	if err := p.s.NapomenaNadzoraIzAkta(ctx, p.uslugaB, dan, akt, "izvanredna obrana"); err != nil {
+		t.Fatalf("ponovna napomena: %v", err)
+	}
+
+	listovi, err := p.repo.ListSheets(ctx, p.uslugaB.ID)
+	if err != nil || len(listovi) != 2 {
+		t.Fatalf("listova %d, želim stari i jedan novi: %v", len(listovi), err)
+	}
+	napomene := map[string][]string{}
+	for _, sh := range listovi {
+		upisi, err := p.s.EntriesForSheet(ctx, sh.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range upisi {
+			if strings.HasPrefix(e.Text, "Obrana od poplava: ") {
+				napomene[sh.ID] = append(napomene[sh.ID], e.Text)
+			}
+		}
+	}
+	if len(napomene[list.ID]) != 0 {
+		t.Errorf("na potvrđenom listu su napomene %v", napomene[list.ID])
+	}
+	for id, n := range napomene {
+		if id != list.ID && strings.Join(n, "|") != "Obrana od poplava: redovna obrana|Obrana od poplava: izvanredna obrana" {
+			t.Errorf("na novom listu napomene %v, želim svaku točno jednom", n)
+		}
 	}
 }

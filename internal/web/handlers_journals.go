@@ -887,21 +887,24 @@ func (h *JournalsHandler) HandleSheetWeather(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	_, perms := h.base(r)
-	vodostaji, err := h.journals.RefreshWeather(r.Context(), perms, h.opseg(j, area), j, sh)
+	stanje, err := h.journals.RefreshWeather(r.Context(), perms, h.opseg(j, area), j, sh)
 	if err != nil {
 		redirectWith(w, r, sheetPath(j, sh), "error", err.Error())
 		return
 	}
-	redirectWith(w, r, sheetPath(j, sh), "success", porukaOsvjezenja(vodostaji))
+	redirectWith(w, r, sheetPath(j, sh), "success", porukaOsvjezenja(stanje))
 }
 
 // porukaOsvjezenja kaže što je povlačenje prilika promijenilo: vodostaji su
 // osvježeni samo kad je za letve s naslovnice nađeno očitanje
-func porukaOsvjezenja(vodostaji bool) string {
-	if vodostaji {
+func porukaOsvjezenja(stanje service.VodostajiNaListu) string {
+	switch stanje {
+	case service.VodostajiOsvjezeni:
 		return "Vremenske prilike i vodostaji su osvježeni."
+	case service.VodostajiNeCitaju:
+		return "Vremenske prilike su osvježene. Vodostaji se sad ne daju pročitati, pa nisu mijenjani. Pokušaj ponovno malo kasnije."
 	}
-	return "Vremenske prilike su osvježene. Za letve s naslovnice nema očitanja, pa vodostaji nisu mijenjani."
+	return "Vremenske prilike su osvježene. Vodostaji nisu mijenjani jer za njih nema očitanja."
 }
 
 // HandleConfirmSheet potvrđuje list za stranu koja potvrđuje
