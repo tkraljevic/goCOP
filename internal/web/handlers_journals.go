@@ -887,11 +887,46 @@ func (h *JournalsHandler) HandleSheetWeather(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	_, perms := h.base(r)
-	if err := h.journals.RefreshWeather(r.Context(), perms, h.opseg(j, area), j, sh); err != nil {
+	vodostaji, err := h.journals.RefreshWeather(r.Context(), perms, h.opseg(j, area), j, sh)
+	if err != nil {
 		redirectWith(w, r, sheetPath(j, sh), "error", err.Error())
 		return
 	}
-	redirectWith(w, r, sheetPath(j, sh), "success", "Vremenske prilike i vodostaji su osvježeni.")
+	redirectWith(w, r, sheetPath(j, sh), "success", porukaOsvjezenja(vodostaji))
+}
+
+// porukaOsvjezenja kaže što je povlačenje prilika promijenilo: vodostaji su
+// osvježeni samo kad je za letve s naslovnice nađeno očitanje. Šifre s
+// naslovnice kojih nema u registru navodi uvijek, i kad su druge letve
+// osvježene.
+func porukaOsvjezenja(v service.Vodostaji) string {
+	var p string
+	switch v.Stanje {
+	case service.VodostajiOsvjezeni:
+		p = "Vremenske prilike i vodostaji su osvježeni."
+	case service.VodostajiNeCitaju:
+		p = "Vremenske prilike su osvježene. Vodostaji se sad ne daju pročitati, pa nisu mijenjani. Pokušaj ponovno malo kasnije."
+	case service.VodostajiBezLetve:
+		p = "Vremenske prilike su osvježene. Vodostaji nisu mijenjani jer na naslovnici nema letve."
+	case service.VodostajiBezRegistra:
+		p = "Vremenske prilike su osvježene. Vodostaji nisu mijenjani."
+	default:
+		p = "Vremenske prilike su osvježene. Vodostaji nisu mijenjani jer za letve s naslovnice nema očitanja."
+	}
+	return p + bezRegistraRijecima(v.BezRegistra)
+}
+
+// bezRegistraRijecima je rečenica o šiframa s naslovnice kojih nema u
+// registru, s razmakom ispred; prazno kad ih nema.
+func bezRegistraRijecima(sifre []string) string {
+	switch len(sifre) {
+	case 0:
+		return ""
+	case 1:
+		return " Letve sa šifrom " + sifre[0] + " nema u registru. Provjeri naslovnicu."
+	}
+	zadnja := len(sifre) - 1
+	return " Letava sa šiframa " + strings.Join(sifre[:zadnja], ", ") + " i " + sifre[zadnja] + " nema u registru. Provjeri naslovnicu."
 }
 
 // HandleConfirmSheet potvrđuje list za stranu koja potvrđuje

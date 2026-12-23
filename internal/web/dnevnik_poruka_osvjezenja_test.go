@@ -1,0 +1,36 @@
+package web
+
+import (
+	"strings"
+	"testing"
+
+	"gocop/internal/service"
+)
+
+// Poruka nakon povlačenja prilika kaže da su vodostaji osvježeni samo kad
+// je očitanje nađeno, a kad se očitanja ne daju pročitati, ne kaže da ih
+// nema. Kad je greška na naslovnici (nema letve ili šifre nema u
+// registru), kaže to, i kad su druge letve osvježene. Šifre su izmišljene.
+func TestPorukaOsvjezenja(t *testing.T) {
+	v := func(s service.VodostajiNaListu, bez ...string) service.Vodostaji {
+		return service.Vodostaji{Stanje: s, BezRegistra: bez}
+	}
+	for _, s := range []struct {
+		v     service.Vodostaji
+		zelim string
+	}{
+		{v(service.VodostajiOsvjezeni), "Vremenske prilike i vodostaji su osvježeni."},
+		{v(service.VodostajiBezOcitanja), "Vremenske prilike su osvježene. Vodostaji nisu mijenjani jer za letve s naslovnice nema očitanja."},
+		{v(service.VodostajiBezLetve), "Vremenske prilike su osvježene. Vodostaji nisu mijenjani jer na naslovnici nema letve."},
+		{v(service.VodostajiBezRegistra, "PRIMJER"), "Vremenske prilike su osvježene. Vodostaji nisu mijenjani. Letve sa šifrom PRIMJER nema u registru. Provjeri naslovnicu."},
+		{v(service.VodostajiOsvjezeni, "DRUGA"), "Vremenske prilike i vodostaji su osvježeni. Letve sa šifrom DRUGA nema u registru. Provjeri naslovnicu."},
+		{v(service.VodostajiBezOcitanja, "DRUGA", "TRECA", "CETVRTA"), "Vremenske prilike su osvježene. Vodostaji nisu mijenjani jer za letve s naslovnice nema očitanja. Letava sa šiframa DRUGA, TRECA i CETVRTA nema u registru. Provjeri naslovnicu."},
+	} {
+		if p := porukaOsvjezenja(s.v); p != s.zelim {
+			t.Errorf("%+v: %q", s.v, p)
+		}
+	}
+	if p := porukaOsvjezenja(v(service.VodostajiNeCitaju)); !strings.Contains(p, "sad ne daju pročitati") || strings.Contains(p, "nema očitanja") {
+		t.Errorf("bez čitanja: %q", p)
+	}
+}
