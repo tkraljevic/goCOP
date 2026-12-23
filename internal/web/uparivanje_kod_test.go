@@ -140,7 +140,8 @@ globalThis.document = {getElementById: element, addEventListener() {}, querySele
   querySelectorAll: (s) => s === '[data-poziv]' ? [nazovi] : []};
 globalThis.window = globalThis;
 globalThis.location = {search: '', hash: '', pathname: '/'};
-globalThis.odziv = {gumb: () => () => {}, ponovno() {}};
+let zauzeto = 0; // gumbi postavki koji čekaju odgovor
+globalThis.odziv = {gumb: () => { let ceka = true; zauzeto++; return () => { if (ceka) { ceka = false; zauzeto--; } }; }, ponovno() {}};
 globalThis.alert = (p) => { throw new Error('alert: ' + p); };
 let otkucaj = null;
 globalThis.setInterval = (f) => { otkucaj = f; return 1; };
@@ -217,6 +218,60 @@ await neuspio();`)
 			zeli := []string{"Čeka se", "Veza nije uspostavljena. Ovo računalo više ne čeka poziv.", "Čeka se", "Čekanje je prekinuto.", "Veza nije uspostavljena."}
 			if got := pokreniSkriptu(t, c.stranica, c.oznaka, koraci); !slices.Equal(got, zeli) {
 				t.Errorf("poruke:\n%q\nočekivano\n%q", got, zeli)
+			}
+		})
+	}
+}
+
+// Novo čekanje prekine poziv koji traje: „Nazovi” se odmah otključa, a kasna
+// greška starog poziva ne piše ni iznad koda koji čeka odluku, ni umjesto
+// novog poziva, ni poslije njih.
+func TestKasnaGreskaPozivaSeNePokazuje(t *testing.T) {
+	carobnjak, postavke := straniceUparivanja(t)
+	for ime, c := range map[string]struct{ stranica, oznaka, status, adresa, kod, zovi, cekaj string }{
+		"čarobnjak": {carobnjak, "function show(st)", "status", "addr", "sas", "dial", "listen"},
+		"postavke":  {postavke, "function showPairStatus(st)", "pair-status", "pair-addr", "pair-sas", "pairDial", "pairListen"},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			koraci := strings.NewReplacer("STATUS", c.status, "ADRESA", c.adresa, "KOD", c.kod, "ZOVI", c.zovi, "CEKAJ", c.cekaj).Replace(`
+const status = element('STATUS');
+const slika = (p) => izlaz.push(p + ': ' + status.textContent.slice(0, 18) + ' | zaključano ' + (nazovi.disabled || zauzeto > 0));
+const nazoviAdresu = async (a) => { element('ADRESA').value = a; const gotov = ZOVI(); await mir(); await osvjezi(); return {gotov, zavrsi}; };
+const naOdluci = {pending: true, sas: '123456', peer: {name: 'laptop-ana', deviceId: 'laptop-ana'}};
+
+const prvi = await nazoviAdresu('192.0.2.7'); slika('zove');
+await CEKAJ(); slika('čekanje');
+stanje = naOdluci; await osvjezi(); slika('kod ' + element('KOD').textContent);
+prvi.zavrsi('Poziv je prekinut.'); await prvi.gotov; slika('kasna greška'); await osvjezi(); slika('osvježeno');
+stanje = {waiting: false}; await osvjezi(); slika('nakon odluke');
+
+const drugi = await nazoviAdresu('192.0.2.7'); await CEKAJ();
+const treci = await nazoviAdresu('192.0.2.8');
+drugi.zavrsi('Poziv je prekinut.'); await drugi.gotov; await osvjezi(); slika('novi poziv');
+stanje = naOdluci; treci.zavrsi('Uparivanje već traje.'); await treci.gotov; slika('uz kod');
+stanje = {waiting: false}; await osvjezi(); slika('bez koda');
+
+let pusti = null;
+globalThis.fetch = ((stari) => (url) => url.endsWith('/listen') ? new Promise((r) => { pusti = () => r(stari(url)); }) : stari(url))(fetch);
+const cetvrti = await nazoviAdresu('192.0.2.7');
+const cekanje = CEKAJ(); await mir();
+cetvrti.zavrsi('Poziv je prekinut.'); await cetvrti.gotov; pusti(); await cekanje; slika('čeka');
+stanje = {waiting: false, error: 'Port je zauzet.'}; await osvjezi(); slika('greška čekanja');`)
+			zeli := []string{
+				"zove: Zovem 192.0.2.7… | zaključano true",
+				"čekanje: Čeka se da " + map[string]string{"čarobnjak": "ured na", "postavke": "drugo r"}[ime] + " | zaključano false",
+				"kod 123456:  | zaključano false",
+				"kasna greška:  | zaključano false",
+				"osvježeno:  | zaključano false",
+				"nakon odluke:  | zaključano false",
+				"novi poziv: Zovem 192.0.2.8… | zaključano true",
+				"uz kod:  | zaključano false",
+				"bez koda:  | zaključano false",
+				"čeka: Čeka se da " + map[string]string{"čarobnjak": "ured na", "postavke": "drugo r"}[ime] + " | zaključano false",
+				"greška čekanja: Port je zauzet. | zaključano false",
+			}
+			if got := pokreniSkriptu(t, c.stranica, c.oznaka, koraci); !slices.Equal(got, zeli) {
+				t.Errorf("stranica:\n%s\nočekivano\n%s", strings.Join(got, "\n"), strings.Join(zeli, "\n"))
 			}
 		})
 	}

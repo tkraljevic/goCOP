@@ -127,6 +127,7 @@ function postaviPoziv(broj) {
 function show(st) {
   const status = $('status');
   ceka = !!st.waiting;
+  if (st.pending) greskaPoziva = ''; // iznad koda koji vrijedi ne piše da je poziv propao
   if (zove && !st.pending) { /* „Zovem…” ostaje dok poziv traje */ }
   else if (greskaPoziva && !st.waiting) { status.innerHTML = '<span class="err">' + escPronadjeno(greskaPoziva) + '</span>'; }
   else if (st.error) { status.innerHTML = '<span class="err">' + escPronadjeno(st.error) + '</span>'; }
@@ -154,6 +155,7 @@ async function listen() {
   try {
     const st = await api('/api/uparivanje/listen', {});
     postaviPoziv(0); // novo čekanje prekida poziv koji traje
+    greskaPoziva = '';
     show(st);
   } catch (e) { $('status').innerHTML = '<span class="err">' + escPronadjeno(e.message) + '</span>'; }
 }

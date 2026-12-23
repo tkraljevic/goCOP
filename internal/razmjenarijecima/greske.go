@@ -30,7 +30,8 @@ var recenicaGreske = map[error]string{
 	peers.ErrNijePotvrda:         "to nije potvrda primanja u goCOP mrežu (ili je iz drugog izdanja programa)",
 	peers.ErrNijeKopijaKljuca:    "to nije kopija ključa goCOP mreže",
 	peers.ErrUparivanjeUTijeku:   "Jedno uparivanje već traje. Prvo potvrdi ili odbij kod na ekranu, ili prekini čekanje.",
-	peers.ErrUparivanjePrekinuto: "Poziv je prekinut jer je na ovom računalu u međuvremenu počelo novo čekanje ili novi poziv. Nazovi ponovno.",
+	peers.ErrPozivTraje:          "Poziv na tu adresu već traje. Pričekaj da završi.",
+	peers.ErrUparivanjePrekinuto: "Poziv je prekinut jer se na ovom računalu u međuvremenu nešto promijenilo. Nazovi ponovno.",
 	peers.ErrNemaUparivanja:      "Nema uparivanja za potvrdu. Možda je već potvrđeno ili odbijeno. Pokreni ga ponovno.",
 	peers.ErrDrugiKod:            "Uparivanje nije potvrđeno: kod na ekranu više ne vrijedi. Ponovno učitaj stranicu, usporedi kod na oba računala i tek onda potvrdi.",
 }
@@ -39,7 +40,7 @@ var recenicaGreske = map[error]string{
 // uparivanja na ovom računalu. U njoj nema adresa ni drugih pojedinosti
 // veze, pa se smije pokazati i izvana. Za ostale greške ok je false.
 func GreskaUparivanja(err error) (recenica string, ok bool) {
-	for _, g := range []error{peers.ErrUparivanjeUTijeku, peers.ErrUparivanjePrekinuto, peers.ErrNemaUparivanja, peers.ErrDrugiKod} {
+	for _, g := range []error{peers.ErrUparivanjeUTijeku, peers.ErrPozivTraje, peers.ErrUparivanjePrekinuto, peers.ErrNemaUparivanja, peers.ErrDrugiKod} {
 		if errors.Is(err, g) {
 			return recenicaGreske[g], true
 		}

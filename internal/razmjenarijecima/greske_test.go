@@ -24,7 +24,8 @@ func TestRecenicaGreske(t *testing.T) {
 		{peers.ErrNijePotvrda, "to nije potvrda primanja u goCOP mrežu (ili je iz drugog izdanja programa)"},
 		{fmt.Errorf("kopija: %w", peers.ErrNijeKopijaKljuca), "kopija: to nije kopija ključa goCOP mreže"},
 		{peers.ErrUparivanjeUTijeku, "Jedno uparivanje već traje. Prvo potvrdi ili odbij kod na ekranu, ili prekini čekanje."},
-		{peers.ErrUparivanjePrekinuto, "Poziv je prekinut jer je na ovom računalu u međuvremenu počelo novo čekanje ili novi poziv. Nazovi ponovno."},
+		{peers.ErrPozivTraje, "Poziv na tu adresu već traje. Pričekaj da završi."},
+		{peers.ErrUparivanjePrekinuto, "Poziv je prekinut jer se na ovom računalu u međuvremenu nešto promijenilo. Nazovi ponovno."},
 		{peers.ErrNemaUparivanja, "Nema uparivanja za potvrdu. Možda je već potvrđeno ili odbijeno. Pokreni ga ponovno."},
 		{peers.ErrDrugiKod, "Uparivanje nije potvrđeno: kod na ekranu više ne vrijedi. Ponovno učitaj stranicu, usporedi kod na oba računala i tek onda potvrdi."},
 		{&peers.NovijiPaketError{Inacica: 5, CitaDo: 4}, "paket je izdao noviji program (inačica 5, ovaj čita do 4) — nadogradi goCOP"},
@@ -40,7 +41,7 @@ func TestRecenicaGreske(t *testing.T) {
 // Greška o stanju uparivanja ima rečenicu koja se smije pokazati i izvana,
 // i kad je omotana. Greška veze nosi adresu, pa je ovdje nema.
 func TestGreskaUparivanjaSamoStanje(t *testing.T) {
-	for _, g := range []error{peers.ErrUparivanjeUTijeku, peers.ErrUparivanjePrekinuto, peers.ErrNemaUparivanja, peers.ErrDrugiKod} {
+	for _, g := range []error{peers.ErrUparivanjeUTijeku, peers.ErrPozivTraje, peers.ErrUparivanjePrekinuto, peers.ErrNemaUparivanja, peers.ErrDrugiKod} {
 		if got, ok := GreskaUparivanja(fmt.Errorf("poziv 192.0.2.7: %w", g)); !ok || got == "" || got != Greska(g) {
 			t.Errorf("%v: %q, %v", g, got, ok)
 		}
