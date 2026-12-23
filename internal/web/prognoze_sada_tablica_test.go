@@ -33,8 +33,9 @@ import (
 // je 123 cm, unutar točnosti uređaja, a usred kvara 130 cm. Ručno usred
 // kvara se od uređaja razlikuje više od 150 cm, pa vrijednosti uređaja
 // nakon njega čekaju novo ručno očitanje; ona prije njega i u istom
-// trenutku su kvar. Ručno se upisuje
-// poslije očitanja uređaja, osim u retku „ručno upisano prvo”: od dva
+// trenutku su kvar. Kad je kvar označio operater, ručno iz kvara se ne
+// uspoređuje s uređajem, pa su i vrijednosti nakon njega kvar. Ručno se
+// upisuje poslije očitanja uređaja, osim u retku „ručno upisano prvo”: od dva
 // očitanja u istom trenutku sito i lanac uzimaju prije upisano.
 
 // rucnoTablice je trenutak ručnog očitanja prema zadnjem očitanju uređaja
@@ -78,7 +79,7 @@ var tablicaSada = []redTablice{
 	{"kvar koji lanac uzima", "u isti trenutak, ručno upisano prvo", "ručno", "", "izračunato"},
 	{"kvar koji lanac uzima", "starije od kvara", "lanac", "nije izmjereno", "nije izmjereno"},
 	{"kvar izbačen poslije izdanja", "", "zdravo", "kvar", "kvar"},
-	{"kvar izbačen poslije izdanja", "ranije u istom satu", "ručno", "čeka", "čeka"},
+	{"kvar izbačen poslije izdanja", "ranije u istom satu", "ručno", "kvar", "kvar"},
 	{"kvar izbačen poslije izdanja", "ranije, bliže punom satu", "ručno", "", "izračunato"},
 	{"kvar izbačen poslije izdanja", "ranije, jednako daleko", "ručno", "", "izračunato"},
 	{"kvar izbačen poslije izdanja", "kasnije u istom satu", "ručno", "kvar", "kvar"},
@@ -276,7 +277,8 @@ func TestTablicaSada(t *testing.T) {
 // poslije ručnog očitanja čekaju novo ručno, a uređaj kasni 3 h, zadnje što
 // lanac uzima je ručno, prestaro za izdanje.
 func vrhBezIzdanja(red redTablice, kasni time.Duration) bool {
-	return red.uredjaj == "kvar koji lanac uzima" || kasni > 0 && red.natpis == "čeka"
+	ceka := red.rucno == "ranije u istom satu" && red.uredjaj != "zdrav"
+	return red.uredjaj == "kvar koji lanac uzima" || kasni > 0 && ceka
 }
 
 // provjeriRedTablice gleda broj, vrijeme i protok u „sada”, natpis uz
