@@ -1,7 +1,9 @@
 package weather
 
 import (
+	"bytes"
 	"context"
+	"log"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -85,18 +87,20 @@ func TestFetchStariDanIdeNaArhivu(t *testing.T) {
 	}
 }
 
-// Usluga koja odbije upit javlja svoj razlog; nečitljiv odgovor je greška.
+// Kad usluga odbije upit ili vrati nečitljiv odgovor, korisnik dobije kratku
+// poruku na hrvatskom, a razlog usluge ide u dnevnik programa.
 func TestFetchGreskeUsluge(t *testing.T) {
 	slucajevi := []struct {
 		ime    string
 		status int
 		tijelo string
 		zelim  string
+		zapis  string // što piše u dnevniku; prazno = ništa
 	}{
-		{"razlog", http.StatusBadRequest, `{"error":true,"reason":" Latitude must be in range "}`, "vremenska usluga: Latitude must be in range"},
-		{"nečitljivo", http.StatusBadGateway, `<html>`, "neočekivan odgovor"},
-		{"bez sati", http.StatusOK, `{"hourly":{"time":[]}}`, "nema podataka za taj dan"},
-		{"nepotpuno", http.StatusOK, `{"hourly":{"time":["2023-08-21T12:00"],"temperature_2m":[]}}`, "nema podataka za taj dan"},
+		{"razlog", http.StatusBadRequest, `{"error":true,"reason":" Latitude must be in range "}`, "vremenska usluga nije dala podatke; pokušaj ponovno za nekoliko minuta", `400 Bad Request: "Latitude must be in range"`},
+		{"nečitljivo", http.StatusBadGateway, `<html>`, "vremenska usluga vratila je neispravan odgovor; pokušaj ponovno za nekoliko minuta", "502 Bad Gateway: invalid character"},
+		{"bez sati", http.StatusOK, `{"hourly":{"time":[]}}`, "vremenska usluga nema podataka za taj dan", ""},
+		{"nepotpuno", http.StatusOK, `{"hourly":{"time":["2023-08-21T12:00"],"temperature_2m":[]}}`, "vremenska usluga nema podataka za taj dan", ""},
 	}
 	for _, s := range slucajevi {
 		t.Run(s.ime, func(t *testing.T) {
@@ -105,20 +109,40 @@ func TestFetchGreskeUsluge(t *testing.T) {
 				w.Write([]byte(s.tijelo))
 			}))
 			defer srv.Close()
+			zapis := hvatajDnevnik(t)
 			c := &Client{BaseURL: srv.URL, Archive: srv.URL}
 			_, err := c.Fetch(context.Background(), 45, 18, time.Date(2023, 8, 21, 0, 0, 0, 0, time.UTC), 12)
-			if err == nil || !strings.Contains(err.Error(), s.zelim) {
+			if err == nil || err.Error() != s.zelim {
 				t.Fatalf("greška %v, želim %q", err, s.zelim)
+			}
+			if z := zapis.String(); !strings.Contains(z, s.zapis) || (z == "") != (s.zapis == "") {
+				t.Errorf("dnevnik %q, želim %q", z, s.zapis)
 			}
 		})
 	}
 }
 
+// hvatajDnevnik preusmjeri dnevnik programa u međuspremnik do kraja testa
+func hvatajDnevnik(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var zapis bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&zapis)
+	t.Cleanup(func() { log.SetOutput(stari) })
+	return &zapis
+}
+
+// Bez veze korisnik ne vidi englesku grešku ni adresu upita. Razlog je u
+// dnevniku programa, bez adrese s koordinatama.
 func TestFetchBezVeze(t *testing.T) {
+	zapis := hvatajDnevnik(t)
 	c := &Client{BaseURL: "http://prognoza.test", Archive: "http://arhiva.test", HTTP: &http.Client{Transport: prekinutaVeza{}}}
 	_, err := c.Fetch(context.Background(), 45, 18, time.Date(2023, 8, 21, 0, 0, 0, 0, time.UTC), 12)
-	if err == nil || !strings.Contains(err.Error(), "nije dostupna") {
+	if err == nil || err.Error() != "vremenska usluga nije odgovorila; pokušaj ponovno za nekoliko minuta" {
 		t.Fatalf("greška %v", err)
+	}
+	if z := zapis.String(); !strings.Contains(z, "vremenska usluga nije odgovorila: ") || !strings.Contains(z, "veza prekinuta") || strings.Contains(z, "latitude") {
+		t.Errorf("dnevnik: %q", z)
 	}
 }
 

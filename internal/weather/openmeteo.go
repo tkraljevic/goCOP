@@ -6,8 +6,10 @@ package weather
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"net/http"
 	"net/url"
@@ -86,17 +88,29 @@ func (c *Client) Fetch(ctx context.Context, lat, lon float64, day time.Time, hou
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("vremenska usluga nije dostupna: %w", err)
+		return nil, neuspjeh("nije odgovorila", err)
 	}
 	defer resp.Body.Close()
 	var r response
 	if err := json.NewDecoder(io.LimitReader(resp.Body, najveciOdgovor)).Decode(&r); err != nil {
-		return nil, fmt.Errorf("vremenska usluga: neočekivan odgovor: %w", err)
+		return nil, neuspjeh("vratila je neispravan odgovor", fmt.Errorf("%s: %w", resp.Status, err))
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("vremenska usluga: %s", strings.TrimSpace(r.Reason))
+		return nil, neuspjeh("nije dala podatke", fmt.Errorf("%s: %q", resp.Status, strings.TrimSpace(r.Reason)))
 	}
 	return summarize(r, hour)
+}
+
+// neuspjeh vraća poruku za korisnika, a razlog upisuje u dnevnik programa:
+// razlog je na engleskom, a greška veze nosi i cijelu adresu upita s
+// koordinatama, pa se u dnevnik upisuje bez nje
+func neuspjeh(sto string, razlog error) error {
+	var veza *url.Error
+	if errors.As(razlog, &veza) {
+		razlog = veza.Err
+	}
+	log.Printf("vremenska usluga %s: %v", sto, razlog)
+	return errors.New("vremenska usluga " + sto + "; pokušaj ponovno za nekoliko minuta")
 }
 
 // najveciOdgovor je granica odgovora usluge. Jedan dan po satima je nekoliko
@@ -123,7 +137,7 @@ func provjeriSate(vremena []string, temperature []float64) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("vremenska usluga je vratila vrijeme u neočekivanom obliku")
+	return neuspjeh("vratila je neispravan odgovor", fmt.Errorf("vrijeme %q nije u očekivanom obliku", vremena[0]))
 }
 
 func summarize(r response, hour int) (*Day, error) {

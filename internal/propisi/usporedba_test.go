@@ -293,13 +293,14 @@ func svedenoIzvorno(p *models.Propis, oznaka string) string {
 	return ""
 }
 
-// Rečenica iza nabrajanja i ćelije tablice su retci za sebe.
+// Rečenica iza nabrajanja je redak za sebe, a redak tablice jedan redak s
+// ćelijama odvojenima s „|”, i praznima.
 func TestTekstZaUsporedbu(t *testing.T) {
 	d := models.DioPropisa{Stavci: []models.StavakPropisa{
 		{Oznaka: "(1)", Tekst: "Obrazac ima stupce:", Tocke: []models.TockaPropisa{{Oznaka: "a)", Tekst: "postaja", Tocke: []models.TockaPropisa{{Tekst: "ime"}}}},
-			Nastavak: "Obrazac se predaje.", Tablica: &models.TablicaPropisa{Retci: [][]models.CelijaTablice{{{Tekst: "Postaja"}, {Tekst: " "}}, {{Tekst: "Osijek"}}}}},
+			Nastavak: "Obrazac se predaje.", Tablica: &models.TablicaPropisa{Retci: [][]models.CelijaTablice{{{Tekst: "Postaja"}, {Tekst: " "}, {Tekst: "7 m"}}, {{Tekst: "Osijek"}}, {{Tekst: " "}, {}}}}},
 	}}
-	const zeli = "(1) Obrazac ima stupce:\na) postaja\nime\nObrazac se predaje.\nPostaja\nOsijek"
+	const zeli = "(1) Obrazac ima stupce:\na) postaja\nime\nObrazac se predaje.\nPostaja | | 7 m\nOsijek"
 	if got := tekstZaUsporedbu(d); got != zeli {
 		t.Errorf("got %q, želi %q", got, zeli)
 	}

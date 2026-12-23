@@ -67,6 +67,11 @@ jobs:
       # testovi padaju, ne preskaču se (trebaRscript u internal/web).
       - name: R za mjere.R
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends r-base-core
+      # Node za probu skripte lista dnevnika (TestSkriptaListaUNodeu): u
+      # CI-u bez njega test pada, ne preskače se.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
       - run: make quality-tools quality-test
       # Prvi prolaz ponovno mjeri ISTI prihvaćeni commit na platformi CI-a.
       # Ne uspoređujemo Linux s macOS baselineom niti novi kod sa samim sobom.
@@ -153,6 +158,12 @@ jobs:
       - name: R za mjere.R
         if: matrix.dio == 'race-ostali'
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends r-base-core
+      # Node za probu skripte lista dnevnika (TestSkriptaListaUNodeu): u
+      # CI-u bez njega test pada, ne preskače se.
+      - uses: actions/setup-node@v4
+        if: matrix.dio == 'race-ostali'
+        with:
+          node-version: '20'
       - name: Testovi pod race nadzorom
         run: make quality-race RACE_DIO=${{ matrix.dio }}
       - name: Zapisi testova (i kada padnu)
@@ -211,6 +222,11 @@ jobs:
       # testovi padaju, ne preskaču se (trebaRscript u internal/web).
       - name: R za mjere.R
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends r-base-core
+      # Node za probu skripte lista dnevnika (TestSkriptaListaUNodeu): u
+      # CI-u bez njega test pada, ne preskače se.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
       - run: make quality-puni-race
       - name: Zapis testova (i kada padnu)
         if: always()

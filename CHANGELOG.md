@@ -51,7 +51,11 @@ Propise, poslije nadogradnje učitaj ih ponovno.
 - **Najviši i najniži vodostaj.** Za javne letve krajnosti se čitaju i iz
   arhive, ne samo iz zadnjih dana koje baza drži. Očitanja koja su kvar
   ili čekaju ručno očitanje u njih ne ulaze, a kad se to ne da provjeriti,
-  piše „Najviši i najniži vodostaj sad se ne daju provjeriti.”
+  piše „Najviši i najniži vodostaj sad se ne daju provjeriti.” Datum
+  krajnosti na kartici letve i na stranici dionice piše se kao i ostali
+  datumi u programu, s razmacima. Isti oblik dobila su razdoblja u Excelu
+  letve i na stranicama računa prognoze. Vodostaj u „Što stoji u
+  podacima” na mobitelu se više ne lomi u dva retka.
 - **Arhiva.** Dnevni vodostaji prije 1970. stoje u svom danu. Jutarnje
   očitanje više ne pada u idući dan, a srednjak dana računa se iz sati tog
   dana. Na računalu se to vidi kad se arhiva letve ponovno složi, npr. kad
@@ -60,7 +64,10 @@ Propise, poslije nadogradnje učitaj ih ponovno.
   popisu letava, na karti, u izvješću i u alatima protok od 10 m³/s piše
   se kao cijeli broj, od 1 do 10 s jednom decimalom, a ispod 1 s dvije.
 - **Uzdužni profil.** Voda zadnjih 30 dana sad svaki dan broji jednako, pa
-  letva s danima samo jutarnjeg očitanja više ne crta udubinu.
+  letva s danima samo jutarnjeg očitanja više ne crta udubinu. Natpis u
+  kutu za svaku vodu koja ne stane u crtež kaže je li iznad ili ispod
+  njega, a vodu koju letve nemaju ne spominje. Na osi visine i u grafu
+  očitanja više ne piše „-0”.
 - **Jače oborine.** Kad kiša u sljedeća 72 h prelazi viši prag od boje
   međusliva, kartica to piše u retku međusliva.
 - **Dnevnik: potvrda lista.** Povlačenje prilika, spremanje uvjeta i
@@ -68,15 +75,22 @@ Propise, poslije nadogradnje učitaj ih ponovno.
   računalu. Prilike se ne upisuju na list koji je u međuvremenu potvrđen.
   Napomena nadzora iz akta tada ide na novi list tog dana. Kad vodostaji
   nisu osvježeni, poruka kaže zašto: nema očitanja, na naslovnici nema
-  letve ili letve nema u registru.
+  letve ili letve nema u registru. Kad vremenska usluga ne odgovori, list
+  to kaže kratko i na hrvatskom, i da pokušaš ponovno za nekoliko minuta.
 - **Dnevnik: rukom upisani vodostaji.** Vodostaje upisane ili ispravljene
   rukom program više ne mijenja, ni kad se pritisne „Povuci vrijeme i
   vodostaje”. To vrijedi i za broj koji još nije spremljen: gumb ga
   najprije spremi, pa ostaje i kad se vremenske prilike ne uspiju povući.
   Za nova očitanja isprazni polje Vodostaji i opet pritisni gumb. Obrazac
   otvoren ranije, u kojem je mijenjana samo ekipa, više ne vraća stare
-  vodostaje. „Potvrdi list”, „Upiši” i „Novi list za ovaj dan” i
-  dalje ne spremaju upisane uvjete, pa ih prije toga spremi.
+  vodostaje.
+- **Dnevnik: nespremljeni uvjeti.** Kad pritisneš „Upiši”, a uvjeti nisu
+  spremljeni, program pita treba li ih spremiti zajedno s upisom. Ostali
+  gumbi pitaju prije nego što nešto odbace. „Spremi uvjete” više ne briše
+  započet upis. Kad spremanje ne uspije ili veza pukne, piše zašto, a ono
+  što si upisao ostaje. Broj osoba ili komada mora biti cijeli broj do
+  999.999, i kad se isti naziv upiše dvaput. Naziv s dvotočkom ili
+  točkom-zarezom, npr. „BAGER: veliki”, više se ne gubi.
 - **Uloga Analitičar.** Vidi isto što i Gost i ništa ne upisuje, a smije
   preuzeti R skriptu i opis modela s „O prognozi”. Uloga koju računalo ne
   poznaje sad vidi samo ono što i Gost.
@@ -87,13 +101,33 @@ Propise, poslije nadogradnje učitaj ih ponovno.
 - **Propisi.** Čitač prepoznaje priloge s rimskim brojem i slovom, pa
   Pravilnik NN 26/2020 dobiva svoje priloge. U Prilogu 3. Pravilnika NN
   121/2025 točke stoje pod pravim podstavkom. PDF propisa ispisuje i tekst
-  i tablice priloga.
+  i tablice priloga. „Ispravi” bez izmjene više ne mijenja brojeve točaka,
+  a nabrajanje koje bi promijenio uređuje se u polju. „Pokaži promjene”
+  pokazuje i promjene u prilogu, a točke iza tablice stoje iza nje.
+  Zamjena, brisanje i dodavanje riječi mijenjaju i tablice. Što program ne
+  može promijeniti sam, npr. riječ pisanu velikim slovima, uputa traži da
+  se provjeri. Raspored točaka iza tablice u već učitanom propisu mijenja
+  se tek kad se propis ponovno učita. U dvanaest propisa na kojima je
+  čitač provjeren takvih točaka nema.
 - **Letve i poveznice.** Letva uz kotu nule prima samo visinski sustav
   TRST ili HVRS71. Poveznica u opisu objekta vodi samo na web, e-poštu,
-  telefon ili stranicu u programu.
+  telefon ili stranicu u programu. U historijatu letve oznaka visinskog
+  sustava uz staru kotu ostaje kakva je upisana dok je ne promijeniš.
+- **Dionica: tekst iz Plana.** Naziv letve ili uputa, pragovi, opis
+  poddionice i ugroženo područje prepisani iz Plana mogu se ispraviti u
+  obrascu dionice. Letvu iz registra koju ondje upišeš program pri
+  spremanju pridruži dionici.
+- **Prianjanje na karti.** Isključeno prianjanje sad vrijedi i za
+  povučeni vrh, i kad ga isključiš usred uređivanja ili vratiš crtu s
+  Ctrl+Z. Nova crta tada se ne spaja s krajem postojeće.
 - **Letvica.** Alati kažu kad je mjerni uređaj u kvaru ili čeka ručno
   očitanje, zašto letva nema prognozu i zašto je sat praga baš taj. Broj
-  bez mjerenja alati ne daju kao mjerenje.
+  bez mjerenja alati ne daju kao mjerenje. Alat za dio propisa daje i
+  rečenicu iza podtočaka.
+- **Natpisi.** Umjesto „faza obrane” piše stadij obrane, umjesto „mjerač”
+  mjerni uređaj. Način prikaza prognoza mijenja globalni administrator, i
+  sad tako i piše. Pregled ispravaka iz datoteke više ne obećava da se
+  pamti ime onoga tko je ispravio očitanje.
 - **Pomoć.** Ispravljena su četiri mjesta gdje je tvrdila suprotno od
   programa. Opisuje gumb „Povuci vrijeme i vodostaje” i natpis „nije
   izmjereno” na kartici Prognoze. Slike su snimljene s izmišljenim

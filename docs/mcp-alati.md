@@ -93,8 +93,7 @@ korisnik. Ako model ipak pita alat koji ti ne pripada, goCOP ga odbije i to
 zapiše.
 
 **Čitanje i upis.** Novi ključ samo čita. Na ključu možeš uključiti upis.
-Tek tada program s modelom dobiva i alate za upis. Letvica, pomoćnik u
-samom programu, uvijek samo čita.
+Tek tada program s modelom dobiva i alate za upis.
 
 **Upis uvijek u dva koraka.** Alat za upis prvi put ništa ne upisuje, nego
 složi prijedlog: što piše sada, a što bi pisalo poslije. Program s modelom

@@ -458,14 +458,16 @@ type Count struct {
 	N    int
 }
 
-// ParseCounts čita "ULOGA:broj;ULOGA:broj"
+// ParseCounts čita "ULOGA:broj;ULOGA:broj". Broj je iza zadnje dvotočke,
+// jer dvotočku smije imati i naziv („BAGER: veliki:2”).
 func ParseCounts(s string) []Count {
 	var out []Count
 	for _, p := range strings.Split(s, ";") {
-		name, n, ok := strings.Cut(p, ":")
-		if !ok {
+		i := strings.LastIndex(p, ":")
+		if i < 0 {
 			continue
 		}
+		name, n := p[:i], p[i+1:]
 		v, err := strconv.Atoi(strings.TrimSpace(n))
 		if err != nil || v <= 0 {
 			continue
@@ -475,12 +477,13 @@ func ParseCounts(s string) []Count {
 	return out
 }
 
-// JoinCounts slaže stavke natrag u tekst; nule se ispuštaju
+// JoinCounts slaže stavke natrag u tekst; nule se ispuštaju. Točka-zarez
+// dijeli stavke, pa u nazivu postaje zarez.
 func JoinCounts(counts []Count) string {
 	var parts []string
 	for _, c := range counts {
 		if c.N > 0 && c.Name != "" {
-			parts = append(parts, c.Name+":"+strconv.Itoa(c.N))
+			parts = append(parts, strings.ReplaceAll(c.Name, ";", ",")+":"+strconv.Itoa(c.N))
 		}
 	}
 	return strings.Join(parts, ";")

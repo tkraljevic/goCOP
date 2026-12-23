@@ -2130,13 +2130,17 @@ textarea {
 }
 .rows-ograda .ograda-row { margin-bottom: 0.4rem; }
 .rows-ograda .rows-head > div, .rows-ograda .ograda-row > div { min-width: 0; }
-.rows-head, .emb-row, .obj-row { display: grid; gap: 0.4rem; grid-template-columns: var(--cols); align-items: center; }
+.rows-gauge { --cols: minmax(11rem, 2fr) repeat(5, minmax(6rem, 1fr)) minmax(6rem, 1fr) 2.25rem; margin-top: 0.4rem; }
+.rows-gauge[hidden], .emb-row [data-role][hidden] { display: none; }
+.redak-iz-plana { grid-column: 1 / -1; font-size: 0.8rem; color: var(--text-secondary); }
+.gauge-row textarea, .redak-iz-plana textarea { resize: vertical; field-sizing: content; min-height: 0; width: 100%; font-family: inherit; }
+.rows-head, .emb-row, .obj-row, .gauge-row { display: grid; gap: 0.4rem; grid-template-columns: var(--cols); align-items: center; }
 .rows-head { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary); margin-bottom: 0.25rem; }
-.rows-head > div, .emb-row > div, .obj-row > div { min-width: 0; }
-.emb-row, .obj-row { margin-bottom: 0.4rem; }
+.rows-head > div, .emb-row > div, .obj-row > div, .gauge-row > div { min-width: 0; }
+.emb-row, .obj-row, .gauge-row { margin-bottom: 0.4rem; }
 .emb-row .mono, .obj-row .mono { text-align: right; font-variant-numeric: tabular-nums; }
 .emb-row [data-field=length_km] { text-align: right; font-variant-numeric: tabular-nums; }
-.emb-row .btn, .obj-row .btn { width: 2.25rem; height: 2.25rem; min-height: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.emb-row .btn, .obj-row .btn, .gauge-row .btn { width: 2.25rem; height: 2.25rem; min-height: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .obj-row [data-role=obj-extra] { grid-column: 1 / -1; display: flex; gap: 0.4rem; align-items: center; font-size: 0.8rem; color: var(--text-secondary); }
 .obj-row [data-role=obj-extra] select { width: auto; }
 .obj-row [data-role=obj-novi], .obj-row [data-role=obj-prijedlog] { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; font-size: 0.8rem; color: var(--text-secondary); }
@@ -2149,8 +2153,8 @@ textarea {
    kartica uska. */
 @container (max-width: 52rem) {
   .rows-head { display: none; }
-  .emb-row, .obj-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); align-items: end; }
-  .emb-row [data-label]::before, .obj-row [data-label]::before {
+  .emb-row, .obj-row, .gauge-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); align-items: end; }
+  .emb-row [data-label]::before, .obj-row [data-label]::before, .gauge-row [data-label]::before {
     content: attr(data-label); display: block;
     font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary);
   }
@@ -3524,6 +3528,8 @@ body.karta-puni-zaslon-otvoren { overflow: hidden; }
 .ex-vrsta { color: var(--text-secondary); font-size: 0.85rem; }
 .ex-vrijednost { font-size: 1.05rem; font-variant-numeric: tabular-nums; color: var(--text-strong); }
 .ex-datum { font-size: 0.85rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+/* datum s razmacima (21. 2. 1987.) ne lomi se usred; raspon se lomi kod crtice */
+.datum { white-space: nowrap; }
 .ex-izvor { font-size: 0.85rem; margin-top: 0.2rem; }
 
 /* Odabrani redak niza i kartica koja tada pokazuje njega, a ne posljednju
@@ -3578,10 +3584,15 @@ body.karta-puni-zaslon-otvoren { overflow: hidden; }
 
 .krajnosti-iz-niza > div {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 0.4rem;
   font-variant-numeric: tabular-nums;
 }
+
+/* Vodostaj s jedinicom ne lomi se ni na uskom zaslonu („640 cm”); redak
+   radije prijeđe u novi red. */
+.krajnosti-iz-niza > div > strong { white-space: nowrap; }
 
 /* Izvori arhive: svaki izvor je zasebna kartica i zaseban obrazac, pa
    promjena jednog ne dira ostale. Tablica je ovdje bila kriva dvaput —
@@ -11634,7 +11645,7 @@ td .odr-sitno { margin-top: 2px; }
 .propis-dio { padding: 12px 0; border-bottom: 1px solid var(--md-sys-color-outline-variant); scroll-margin-top: calc(var(--vrh-visina, 4rem) + 1rem); }
 .propis-dio:last-of-type { border-bottom: 0; }
 .propis-naslov-cjeline { margin: 8px 0; font-size: 1.125rem; font-weight: 500; }
-.propis-naslov-cjeline span { display: block; font-size: 0.9375rem; }
+.propis-naslov-cjeline > span { display: block; font-size: 0.9375rem; }
 .propis-naslov-iznad { margin: 0 0 4px; font-style: italic; color: var(--md-sys-color-on-surface-variant); text-align: center; }
 .propis-naslov { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0 0 8px; font-size: 1rem; font-weight: 500; }
 .propis-stalna { display: inline-flex; color: var(--md-sys-color-on-surface-variant); }

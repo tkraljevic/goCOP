@@ -136,8 +136,8 @@ func dioPropisaPDF(d *pdfw.Doc, dio service.DioNaStranici) {
 // ima stavke i tablice kao članak
 func cjelinaPDF(d *pdfw.Doc, dio service.DioNaStranici) {
 	naziv := dio.Naziv()
-	if dio.Broj != "" && dio.Naslov != "" {
-		naziv += " " + dio.Naslov
+	if n := dio.NaslovIzaNaziva(); n != "" {
+		naziv += " " + n
 	}
 	d.Razmak(8)
 	d.Osiguraj(48)
@@ -175,15 +175,21 @@ func naslovDijelaPDF(d *pdfw.Doc, naziv string) {
 }
 
 // promjeneDijelaPDF crta dio s promjenama kao propisPromjene: izbrisano
-// prekriženo, dodano isprekidano podcrtano, iza promjene oznaka izmjene
+// prekriženo, dodano isprekidano podcrtano, iza promjene oznaka izmjene.
+// Prilog ima naslov cjeline: naziv i naslov priloga, s promjenama naslova.
 func promjeneDijelaPDF(d *pdfw.Doc, dio service.DioNaStranici) {
 	pr := dio.Promjene
-	if pr.Naslov != nil && dio.Vrsta == models.DioClanak {
+	switch {
+	case dio.Cjelina():
+		naslovCjelineSPromjenamaPDF(d, dio.Naziv(), pr.Naslov)
+	case pr.Naslov != nil && dio.Vrsta == models.DioClanak:
 		d.Razmak(6)
 		d.Osiguraj(48)
 		d.OdlomakKomada(d.Lijevo, d.Sirina(), komadiUPDF(pr.Naslov.Komadi, true), velicinaPropisa, pdfw.Sredina)
+		naslovDijelaPDF(d, dio.Naziv())
+	default:
+		naslovDijelaPDF(d, dio.Naziv())
 	}
-	naslovDijelaPDF(d, dio.Naziv())
 	if pr.Brisan != "" {
 		d.OdlomakKomada(d.Lijevo, d.Sirina(), []pdfw.Komad{{Tekst: tvrdiRazmak(pr.Brisan), Boja: pdfw.BojaIzmjene(pr.Boja), Sitno: true}}, velicinaPropisa, pdfw.Lijevo)
 	}
@@ -192,6 +198,19 @@ func promjeneDijelaPDF(d *pdfw.Doc, dio service.DioNaStranici) {
 		d.OdlomakKomada(d.Lijevo+x, d.Sirina()-x, komadiUPDF(r.Komadi, false), velicinaPropisa, pdfw.Lijevo)
 		d.Razmak(3)
 	}
+}
+
+// naslovCjelineSPromjenamaPDF je naslov priloga kao u cjelinaPDF („Prilog I.
+// POPIS …”), a naslov ima promjene u boji izmjene
+func naslovCjelineSPromjenamaPDF(d *pdfw.Doc, naziv string, naslov *service.RedakPromjena) {
+	komadi := []pdfw.Komad{{Tekst: naziv, Podebljano: true}}
+	if naslov != nil {
+		komadi = append(append(komadi, pdfw.Komad{Tekst: " ", Podebljano: true}), komadiUPDF(naslov.Komadi, true)...)
+	}
+	d.Razmak(8)
+	d.Osiguraj(48)
+	d.OdlomakKomada(d.Lijevo, d.Sirina(), komadi, 12, pdfw.Sredina)
+	d.Razmak(4)
 }
 
 // komadiUPDF su komadi retka s promjenama (propisKomadi): boja izmjene,

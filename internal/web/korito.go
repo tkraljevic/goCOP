@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"gocop/internal/models"
@@ -476,15 +475,10 @@ func crtajKoritoP(p models.ProfilKorita, vodostajCm int, o KoritoPostavke) *Kori
 	return c
 }
 
-// datumHR ispisuje datum snimke onako kako se kod nas piše. U arhivi stoji
-// kao 2020-08-18, jer se tako i sortira.
-func datumHR(s string) string {
-	t, err := time.Parse("2006-01-02", s)
-	if err != nil {
-		return s
-	}
-	return t.Format("2.1.2006.")
-}
+// datumHR ispisuje datum onako kako se kod nas piše (models.DatumHR),
+// 18. 8. 2020., u izvješću letve, snimkama korita i računima prognoze. U
+// arhivi stoji kao 2020-08-18, jer se tako i sortira.
+func datumHR(s string) string { return models.DatumHR(s) }
 
 // nize vraća nižu od dvije kote
 func nize(a, b float64) float64 {

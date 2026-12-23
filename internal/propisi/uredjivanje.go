@@ -156,13 +156,25 @@ func (sl *slaganjeRedaka) redak(n int, r string) error {
 			sl.trenutni = &models.StavakPropisa{}
 		}
 		sl.redovi = append(sl.redovi, red)
-	case sl.trenutni != nil && len(sl.redovi) > 0 && !sl.redovi[len(sl.redovi)-1].nastavak:
-		sl.redovi = append(sl.redovi, redakUredjivaca{nastavak: true, tekst: red.tekst})
+	case sl.trenutni != nil && sl.trenutni.Oznaka != "" && len(sl.redovi) > 0:
+		sl.nastavak(red.tekst)
 	default:
 		sl.zatvori()
 		sl.trenutni = &models.StavakPropisa{Tekst: red.tekst}
 	}
 	return nil
+}
+
+// nastavak dodaje rečenicu iza nabrajanja stavka s oznakom. Druga rečenica
+// zaredom ide u novi redak iste rečenice iza nabrajanja, kao kod čitača.
+// Rečenica iza nabrajanja stavka bez oznake je novi stavak, jer je i čitač
+// tako slaže; inače bi „Ispravi” bez izmjene promijenio broj stavaka.
+func (sl *slaganjeRedaka) nastavak(tekst string) {
+	if z := &sl.redovi[len(sl.redovi)-1]; z.nastavak {
+		z.tekst += "\n" + tekst
+		return
+	}
+	sl.redovi = append(sl.redovi, redakUredjivaca{nastavak: true, tekst: tekst})
 }
 
 // tablica stavlja sljedeću tablicu osnove kao zaseban stavak

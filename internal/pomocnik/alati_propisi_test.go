@@ -89,7 +89,7 @@ func planProbe() *models.Propis {
 			{Oznaka: "xxiii", Vrsta: models.DioTocka, Broj: "XXIII.", Roditelj: "dio-1", Stavci: []models.StavakPropisa{{
 				Tekst: "U pripremnom stanju:",
 				Tocke: []models.TockaPropisa{{Vrsta: models.TockaBroj, Oznaka: "1.", Tekst: "dežura se u centru,",
-					Tocke: []models.TockaPropisa{{Vrsta: models.TockaPodstavak, Tekst: "danju i noću"}}}},
+					Tocke: []models.TockaPropisa{{Vrsta: models.TockaPodstavak, Tekst: "danju i noću"}}, Nastavak: "uz dežurnog u sektoru,\ni uz ophodara,"}},
 				Nastavak: "do opoziva.",
 				Tablica:  &models.TablicaPropisa{Retci: [][]models.CelijaTablice{{{Tekst: "Stadij"}, {Tekst: "Tko"}}}},
 			}}},
@@ -295,7 +295,7 @@ func TestGetRegulationPart(t *testing.T) {
 	// plan bez izmjena: točka s nabrajanjem i tablicom, rimski broj
 	plan := pozovi[OdgovorDijelaPropisa](t, s, k, "get_regulation_part", `{"regulation":"plan","part":"XXIII.","max_chars":1000}`)
 	if plan.Version.Label != "izvorni tekst NN 5/26 (propis nema učitanih izmjena)" || plan.Version.Consolidated ||
-		plan.Part.Text != "U pripremnom stanju:\n  1. dežura se u centru,\n    – danju i noću\ndo opoziva.\nStadij | Tko" ||
+		plan.Part.Text != "U pripremnom stanju:\n  1. dežura se u centru,\n    – danju i noću\n  uz dežurnog u sektoru,\n  i uz ophodara,\ndo opoziva.\nStadij | Tko" ||
 		plan.Part.Truncated || plan.Previous == nil || plan.Previous.Name != "Točka II." {
 		t.Errorf("plan: %+v", plan)
 	}

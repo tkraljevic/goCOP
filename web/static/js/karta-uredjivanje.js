@@ -249,12 +249,25 @@
       function prianjanjeUkljuceno() {
         try { return localStorage.getItem(PRIANJANJE) !== '0'; } catch (e) { return true; }
       }
+      function prianja() { return prianjanjeUkljuceno() && !alt; }
+      // Geoman novom sloju (nacrtanom, učitanom ili vraćenom s Ctrl+Z) da
+      // svoje zadano prianjanje, a ne ono s gumba
+      function prianjanjeSloja(l) { if (l && l.pm) l.pm.setOptions({ snappable: prianja() }); }
       function primijeniPrianjanje() {
-        karta.pm.setGlobalOptions({ snappable: prianjanjeUkljuceno() && !alt });
+        karta.pm.setGlobalOptions({ snappable: prianja() });
       }
       function prianjanje(da) {
         try { localStorage.setItem(PRIANJANJE, da ? '1' : '0'); } catch (e) { /* samo za ovaj pogled */ }
         primijeniPrianjanje();
+        if (da || !grupa) return;
+        // Geoman prianjanje veže na vrhove kad se uređivanje uključi, a kad
+        // se prianjanje isključi, s vrhova ga ne skida. Zato se slojevi koji
+        // se upravo uređuju uključe iznova, s novim vrhovima.
+        slojeviGrupe(function (l) { return l.pm && l.pm.enabled(); }).forEach(function (l) {
+          var o = l.pm.options;
+          l.pm.disable();
+          l.pm.enable(o);
+        });
       }
       document.addEventListener('keydown', function (e) {
         if (e.key === 'Alt' && aktivno && !alt) { alt = true; primijeniPrianjanje(); }
@@ -317,10 +330,11 @@
       // Nova crta koja počne ili završi na kraju postojeće spaja se s njom u
       // jednu crtu, umjesto novog dijela. Kraj se broji do 8 točaka zaslona
       // (najmanje 5 m), jer prianjanje zna sjesti na susjednu crtu tik uz
-      // vrh; spojena crta preuzme točan kraj postojeće, bez praznine.
+      // vrh; spojena crta preuzme točan kraj postojeće, bez praznine. Uz
+      // isključeno prianjanje (gumb ili Alt) crte se ne spajaju.
       function nastavi(nova) {
         var t = nova.getLatLngs(), d = window.mjera.udaljenost, spojeno = false;
-        if (t.length < 2) return false;
+        if (t.length < 2 || !prianja()) return false;
         var prag = Math.max(5, d(karta.containerPointToLatLng([0, 0]), karta.containerPointToLatLng([8, 0])));
         var prvi = t[0], zadnji = t[t.length - 1], obrnuto = t.slice().reverse();
         crteGrupe().forEach(function (l) {
@@ -586,7 +600,7 @@
           return 'Alatom „Novi poligon” klikni točku po točku uz obalu, a površinu zatvori klikom na prvu točku. Vrh pomičeš povlačenjem, a brišeš desnim klikom ili alatom Briši vrhove. Ctrl+Z poništava.';
         }
         var u = CRTE[a.vrstaObjekta]
-          ? 'Alatom „Nova crta” klikni točku po točku, a zadnju dvaput ili „Završi”. Novu crtu počni na kraju postojeće i nastavit će je. Vrh pomičeš povlačenjem, a brišeš desnim klikom ili alatom Briši vrhove. Ctrl+Z poništava.'
+          ? 'Alatom „Nova crta” klikni točku po točku, a zadnju dvaput ili „Završi”. Novu crtu počni na kraju postojeće i nastavit će je, ako je prianjanje uključeno. Vrh pomičeš povlačenjem, a brišeš desnim klikom ili alatom Briši vrhove. Ctrl+Z poništava.'
           : 'Alatom „Nova točka” postavi objekt, a „Novi poligon” crta površinu. Točku pomičeš povlačenjem.';
         if (S_KM[a.vrstaObjekta]) u += ' „Nova točka” pita za km stacionaže.';
         return u;
@@ -626,6 +640,7 @@
         karta.pm.Toolbar.toggleButton('prianjanje', prianjanjeUkljuceno(), false);
         primijeniPrianjanje();
         if (window.mjeraKarte) window.mjeraKarte.prati(karta, grupa);
+        grupa.on('layeradd', function (e) { prianjanjeSloja(e.layer); });
         grupa.on('pm:edit pm:dragend pm:markerdragend pm:vertexremoved pm:remove layeradd layerremove', osvjeziMjeru);
         grupa.on('pm:edit pm:dragend pm:markerdragend pm:vertexremoved pm:remove pm:cut layeradd layerremove', zabiljezi);
         pocniPovijest();
@@ -903,6 +918,7 @@
         var l = e.layer;
         l.options.pmIgnore = false;
         L.PM.reInitLayer(l);
+        prianjanjeSloja(l);
         if (l instanceof L.Polyline && !(l instanceof L.Polygon) && nastavi(l)) { osvjeziMjeru(); return; }
         if (l instanceof L.Marker && S_KM[aktivno.vrstaObjekta]) {
           var km = (window.prompt('Km stacionaže za ovu točku (npr. 1+250). Ostavi prazno za običnu točku.', '') || '').trim();

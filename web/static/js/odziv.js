@@ -198,11 +198,12 @@
 
   // Za skripte: odziv.idi(adresa) i odziv.ponovno() otvaraju stranicu uz
   // traku; odziv.gumb(natpis) čeka na gumbu pritisnutom u zadnje dvije
-  // sekunde, a odziv.traka() samo s trakom (sloj karte, popis).
+  // sekunde, ili na zadanom (odziv.gumb(natpis, gumb), npr. nakon pitanja),
+  // a odziv.traka() samo s trakom (sloj karte, popis).
   window.odziv = {
     idi: function (adresa) { pocni('ucitavanje'); location.href = adresa; },
     ponovno: function () { pocni('ucitavanje'); location.reload(); },
-    gumb: function (natpis) { return cekaj(zadnji && Date.now() - zadnjiKad < 2000 ? zadnji : null, natpis); },
+    gumb: function (natpis, gumb) { return cekaj(gumb || (zadnji && Date.now() - zadnjiKad < 2000 ? zadnji : null), natpis); },
     traka: function () { return cekaj(null); }
   };
 

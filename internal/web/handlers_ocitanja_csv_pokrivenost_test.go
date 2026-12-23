@@ -373,7 +373,7 @@ func TestPotvrdaIspravkaOcitanja(t *testing.T) {
 	}
 	putanja, poruka := porukaPreusmjerenja(t, p.obrazac("vodočuvar", put, forma), "success")
 	if putanja != "/readings/station/"+p.letva.ID.String()+"/uvoz-izvoz" ||
-		poruka != "Ispravljeno 1 očitanje, obrisano 1 očitanje. Svaka izmjena stoji u knjizi verzija s tvojim imenom." {
+		poruka != "Ispravljeno 1 očitanje, obrisano 1 očitanje. Svaka izmjena ostaje zapisana." {
 		t.Errorf("potvrda: %s %q", putanja, poruka)
 	}
 	nakon, err := p.ocitanja.Get(ctx, krivo.ID)
@@ -426,7 +426,7 @@ func TestPotvrdaIspravkaPoPravuRetka(t *testing.T) {
 		"obrisi":   {"", "da", ""},
 	}
 	_, poruka := porukaPreusmjerenja(t, p.obrazac("dežurni", "/readings/station/"+p.letva.ID.String()+"/ocitanja/potvrdi", forma), "success")
-	if poruka != "Ispravljeno 1 očitanje. Svaka izmjena stoji u knjizi verzija s tvojim imenom. 2 retka nisu prošla: nemaš pravo brisati ovo očitanje" {
+	if poruka != "Ispravljeno 1 očitanje. Svaka izmjena ostaje zapisana. 2 retka nisu prošla: nemaš pravo brisati ovo očitanje" {
 		t.Errorf("poruka: %q", poruka)
 	}
 	if rd, err := p.ocitanja.Get(context.Background(), tudje.ID); err != nil || rd == nil {

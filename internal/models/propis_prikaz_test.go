@@ -27,6 +27,25 @@ func TestNazivDijela(t *testing.T) {
 	}
 }
 
+// Naslov iza naziva: prilog bez broja nosi naslov iza riječi „Prilog”, a
+// glava bez broja već ga nosi u nazivu, pa ga se ne piše dvaput.
+func TestNaslovIzaNaziva(t *testing.T) {
+	for _, c := range []struct {
+		d    DioPropisa
+		want string
+	}{
+		{DioPropisa{Vrsta: DioPrilog, Naslov: "POPIS PROBNIH VODA"}, "POPIS PROBNIH VODA"},
+		{DioPropisa{Vrsta: DioPrilog, Broj: "1", Naslov: "POPIS PROBNIH VODA"}, "POPIS PROBNIH VODA"},
+		{DioPropisa{Vrsta: DioPrilog, Broj: "1"}, ""},
+		{DioPropisa{Vrsta: DioGlava, Naslov: "ZAVRŠNE ODREDBE"}, ""},
+		{DioPropisa{Vrsta: DioGlava, Broj: "VII.", Naslov: "ČUVANJE NASIPA"}, "ČUVANJE NASIPA"},
+	} {
+		if got := c.d.NaslovIzaNaziva(); got != c.want {
+			t.Errorf("%+v: %q, a treba %q", c.d, got, c.want)
+		}
+	}
+}
+
 // Glava, odjeljak, dio Plana i prilog imaju svoju stranicu s dijelovima pod
 // sobom; članak, točka, uvod i završetak čitaju se sami
 func TestCjelinaPropisa(t *testing.T) {

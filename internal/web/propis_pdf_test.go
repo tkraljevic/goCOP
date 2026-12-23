@@ -257,3 +257,29 @@ func TestPDFPrilogaSTekstomITablicom(t *testing.T) {
 		}
 	}
 }
+
+// Prilog bez broja ima samo naslov (NN 116/2025): naslov se ispisuje i na
+// stranici priloga, i u sadržaju, i u PDF-u, a ne samo „Prilog”.
+func TestPrilogBezBrojaImaNaslov(t *testing.T) {
+	o := novaOkolinaPropisa(t)
+	zakon := zakonZaRute()
+	zakon.Dijelovi = append(zakon.Dijelovi, models.DioPropisa{Oznaka: "prilog", Vrsta: models.DioPrilog, Naslov: "KARTA PROBNIH VODA",
+		Stavci: []models.StavakPropisa{{Tekst: "Karta je u izvorniku."}}})
+	if err := o.repo.Spremi(context.Background(), zakon); err != nil {
+		t.Fatal(err)
+	}
+	stranica := o.get("/propisi/"+zakon.Adresa+"/prilog", o.vodocuvar).Body.String()
+	if !strings.Contains(stranica, "Prilog <span>KARTA PROBNIH VODA</span>") {
+		t.Errorf("stranica priloga nema naslov")
+	}
+	if !strings.Contains(o.get("/propisi/"+zakon.Adresa, o.vodocuvar).Body.String(), "Prilog KARTA PROBNIH VODA") {
+		t.Errorf("sadržaj propisa nema naslov priloga")
+	}
+	if tekst := tekstPDFa(t, o.get("/propisi/"+zakon.Adresa+"/pdf", o.vodocuvar).Body.Bytes()); !strings.Contains(tekst, "Prilog KARTA PROBNIH VODA") {
+		t.Errorf("PDF nema naslov priloga:\n%s", tekst)
+	}
+	glava := models.DioPropisa{Vrsta: models.DioGlava, Naslov: "UVODNE ODREDBE"}
+	if glava.Naziv() != "UVODNE ODREDBE" || glava.NaslovIzaNaziva() != "" {
+		t.Errorf("glava bez broja: %q, %q", glava.Naziv(), glava.NaslovIzaNaziva())
+	}
+}

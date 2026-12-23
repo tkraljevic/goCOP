@@ -273,11 +273,11 @@ func TestRazdobljeOgradeIKrajnosti(t *testing.T) {
 
 func TestSazetakINapomenaEkstrema(t *testing.T) {
 	st := Station{Extremes: []StationExtreme{
-		{Kind: ExtremeMax, OnDate: "1926", Note: "provjeriti"},
-		{Kind: ExtremeMax, LevelCm: ptr(775), OnDate: "2013-06-14", Note: "provjeriti"},
-		{Kind: ExtremeMin, LevelCm: ptr(-100), Note: "provjeriti"},
+		{Kind: ExtremeMax, OnDate: "1938", Note: "provjeriti"},
+		{Kind: ExtremeMax, LevelCm: ptr(912), OnDate: "2010-03-17", Note: "provjeriti"},
+		{Kind: ExtremeMin, LevelCm: ptr(-63), Note: "provjeriti"},
 	}}
-	if got := st.SazetakEkstrema(); got != "najviši +775 cm (2013-06-14) · najniži -100 cm" {
+	if got := st.SazetakEkstrema(); got != "najviši +912 cm (17. 3. 2010.) · najniži -63 cm" {
 		t.Errorf("sažetak %q", got)
 	}
 	if got := st.ZajednickaNapomenaEkstrema(); got != "provjeriti" {
