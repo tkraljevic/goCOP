@@ -234,9 +234,14 @@ func TestSredstvaKrozRute(t *testing.T) {
 	mora(zovi(http.MethodGet, "/sredstva?sektor=B", nil), http.StatusOK, "pregled sa stanjem", "96 000", "95 000", "1 000")
 
 	// popis: predložak nosi knjižno, spremi se s prebrojanim i potrebama, zaključi
-	mora(zovi(http.MethodGet, "/sredstva/skladista/"+sk+"/popis?dan="+danas, nil), http.StatusOK, "popis predložak", "Inventura · ", "Prebrojano je unaprijed jednako knjižnom", `name="u:vrece-50x80:PRAZNO"`, `value="95000"`)
-	obrazac := url.Values{"skladiste": {sk}, "dan": {danas}, "u:vrece-50x80:PRAZNO": {"94 990"}, "k:vrece-50x80:PRAZNO": {"95000"},
-		"u:vrece-50x80:PUNJENO": {"1000"}, "k:vrece-50x80:PUNJENO": {"1000"}, "n:vrece-50x80:PRAZNO": {"10 poderanih"}}
+	predlozak := zovi(http.MethodGet, "/sredstva/skladista/"+sk+"/popis?dan="+danas, nil)
+	mora(predlozak, http.StatusOK, "popis predložak", "Inventura · ", "Prebrojano je unaprijed jednako knjižnom", `name="u:vrece-50x80:PRAZNO"`, `value="95000"`)
+	obrazac := poljaInventure(predlozak.Body.String()) // potpun obrazac, kakav šalje preglednik
+	if obrazac.Get("skladiste") != sk || obrazac.Get("dan") != danas || obrazac.Get("u:vrece-50x80:PUNJENO") != "1000" || !obrazac.Has("u:lopata:") {
+		t.Fatalf("polja obrasca inventure: %v", obrazac)
+	}
+	obrazac.Set("u:vrece-50x80:PRAZNO", "94 990")
+	obrazac.Set("n:vrece-50x80:PRAZNO", "10 poderanih")
 	kamo = odredište(zovi(http.MethodPost, "/sredstva/popisi", obrazac), "spremanje popisa")
 	popis := strings.SplitN(strings.TrimPrefix(kamo, "/sredstva/popisi/"), "?", 2)[0]
 	mora(zovi(http.MethodGet, "/sredstva/popisi/"+popis, nil), http.StatusOK, "popis nacrt", "nacrt", "94 990", "−10", "10 poderanih", "Zaključi")
@@ -276,7 +281,7 @@ func TestSredstvaKrozRute(t *testing.T) {
 			sve = append(sve, strings.Join(x, "|"))
 		}
 		list := strings.Join(sve, "\n")
-		for _, want := range []string{"INVENTURA SREDSTAVA ZA OBRANU OD POPLAVA NA DAN", "zaključena", "1.|Vreće 50x80 cm|kom|prazno|95000|94990|-10|||10 poderanih", "|Vreće 50x80 cm|kom|napunjeno|1000|1000|"} {
+		for _, want := range []string{"INVENTURA SREDSTAVA ZA OBRANU OD POPLAVA NA DAN", "zaključena", "9.|Vreće 50x80 cm|kom|prazno|95000|94990|-10|||10 poderanih", "|Vreće 50x80 cm|kom|napunjeno|1000|1000|"} {
 			if !strings.Contains(list, want) {
 				t.Errorf("inventura nema %q\n%s", want, list)
 			}
