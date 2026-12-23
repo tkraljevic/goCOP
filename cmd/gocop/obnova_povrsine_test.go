@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/peers"
 	"gocop/internal/repository"
 )
 
@@ -119,5 +121,31 @@ func TestObnovaPriPokretanjuJavljaTrajanjeIBroj(t *testing.T) {
 	obnovaPriPokretanju(ctx, baza, rec)
 	if !strings.Contains(zapis.String(), "očitanja s više verzija nisu prebrojena") {
 		t.Errorf("greška brojanja nije u dnevniku:\n%s", zapis.String())
+	}
+}
+
+// Zapis bez zapisa na koji se oslanja (ovdje list bez dnevnika) program
+// razmjeni javlja kao zapis bez oslonca, pa ga brisanje kanala ne prikaže
+// kao grešku; druga greška ostaje greška
+func TestPrimljenoBezOslonca(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "gocop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	rec := ledger.New(baza, "cop-proba")
+	list := ledger.Version{VersionID: "01a00000-0000-7000-8000-000000000001", Entity: repository.EntityJournalSheets, EntityID: "l-1",
+		NodeID: "cop-ured", Payload: []byte(`{"id":"l-1","journal_id":"nema","date":"2026-03-02T00:00:00Z"}`), SchemaVersion: ledger.SchemaVersion}
+	if _, err := rec.Apply(ctx, []ledger.Version{list}); err != nil {
+		t.Fatal(err)
+	}
+	if err := primljeno(ctx, baza, rec, nil, []ledger.Version{list}); !errors.Is(err, peers.ErrBezOslonca) {
+		t.Errorf("list bez dnevnika: %v", err)
+	}
+	if err := baza.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := primljeno(ctx, baza, rec, nil, []ledger.Version{list}); err == nil || errors.Is(err, peers.ErrBezOslonca) {
+		t.Errorf("zatvorena baza: %v", err)
 	}
 }

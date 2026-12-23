@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"sort"
@@ -13,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	dbpkg "gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
@@ -300,12 +302,14 @@ func ApplyVersions(ctx context.Context, db *sql.DB, rec *ledger.Recorder, versio
 	for _, key := range primijenjeni {
 		delete(nedovrseni.kljucevi, key)
 	}
+	bezRoditelja := true
 	for _, f := range failed {
 		nedovrseni.kljucevi[f.v.Entity+"|"+f.v.EntityID] = true
+		bezRoditelja = bezRoditelja && dbpkg.BezRoditelja(f.err)
 	}
 	nedovrseni.Unlock()
 	if len(failed) > 0 {
-		return &greskaNedovrsenih{broj: len(failed), prva: failed[0].v, err: failed[0].err}
+		return &greskaNedovrsenih{broj: len(failed), prva: failed[0].v, err: failed[0].err, bezRoditelja: bezRoditelja}
 	}
 	return nil
 }
@@ -323,10 +327,18 @@ func potvrdiPrimjenu(ctx context.Context, tx *sql.Tx, paket []ledger.Version) er
 // greskaNedovrsenih javlja da dio verzija nije prošao na površinu; ostale
 // jesu i potvrđene su, a neuspjele čekaju među nedovršenima
 type greskaNedovrsenih struct {
-	broj int
-	prva ledger.Version
-	err  error
+	broj         int
+	prva         ledger.Version
+	err          error
+	bezRoditelja bool // svima nedostaje zapis na koji se oslanjaju
 }
+
+// ErrBezRoditelja: sve je primijenjeno osim zapisa kojima nedostaje zapis
+// na koji se oslanjaju, npr. upisa čiji dnevnik nije na ovom računalu
+var ErrBezRoditelja = errors.New("nedostaje zapis na koji se zapis oslanja")
+
+// Is javlja da je greška ErrBezRoditelja
+func (g *greskaNedovrsenih) Is(cilj error) bool { return cilj == ErrBezRoditelja && g.bezRoditelja }
 
 func (g *greskaNedovrsenih) Error() string {
 	return fmt.Sprintf("%d %s na površinu, ostale jesu i pokušat će se iznova sa sljedećom razmjenom; prva: %s/%s: %v",

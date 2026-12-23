@@ -211,12 +211,12 @@ func (r *Recorder) ArchiveIn(ctx context.Context, tx Execer, channel, entity, en
 }
 
 // ArchiveNakon uklanja zapis s površine verzijom koja u poretku stoji odmah
-// iza zadane verzije, ne s današnjim vremenom. Za brisanje koje ponavlja
-// tuđe brisanje (brisanje kanala, Odluke (13. 10. 2026.)): verzija s
-// današnjim vremenom bila bi novija od svega što je drugi čvor u
-// međuvremenu napisao, a ovaj čvor nije primio, pa bi razmjenom obrisala i
-// to. Ovako ima prednost samo pred onim pred čim je prednost imalo i
-// brisanje koje ponavlja.
+// iza zadane verzije, ne s današnjim vremenom. Za brisanje kanala, koje
+// zapis obrisan na drugom čvoru ostavlja obrisanim (Odluke (13. 10.
+// 2026.)): verzija s današnjim vremenom bila bi novija od svega što je
+// drugi čvor u međuvremenu napisao, a ovaj čvor nije primio, pa bi
+// razmjenom obrisala i to. Ovako ima prednost samo pred verzijom iza koje
+// stoji i onima prije nje.
 func (r *Recorder) ArchiveNakon(ctx context.Context, tx Execer, channel, entity, entityID string, payload any, nakon string) (string, error) {
 	if nakon == "" {
 		return "", fmt.Errorf("brisanje %s/%s: nije zadana verzija iza koje se upisuje", entity, entityID)
@@ -570,13 +570,58 @@ func (r *Recorder) query(ctx context.Context, query string, args ...any) ([]Vers
 	return out, rows.Err()
 }
 
-// procitajVerziju čita jedan redak upita sa stupcima columns
-func procitajVerziju(rows *sql.Rows) (Version, error) {
+// Vlastita je verzija pod imenom ovog računala. BezPrimanja kaže da nema
+// vremena primanja: upisana je ovdje bez potpisa ili je iz izdanja prije
+// 0.0.70, pa se ne vidi tko ju je napisao.
+type Vlastita struct {
+	Version
+	BezPrimanja bool
+}
+
+// VlastiteZapisa vraća verzije zapisa pod imenom ovog računala, od
+// najnovije, unutar transakcije pozivatelja. Ime samo ne znači da su
+// napisane ovdje; to provjerava pozivatelj.
+func (r *Recorder) VlastiteZapisa(ctx context.Context, tx *sql.Tx, entity, entityID string) ([]Vlastita, error) {
+	// plus ispred node_id drži upit na indeksu po zapisu
+	rows, err := tx.QueryContext(ctx, `SELECT `+columns+`, primljeno IS NULL FROM record_versions
+		WHERE entity = ? AND entity_id = ? AND +node_id = ? ORDER BY version_id DESC`, entity, entityID, r.nodeID)
+	if err != nil {
+		return nil, fmt.Errorf("greška pri čitanju vlastitih verzija: %w", err)
+	}
+	defer rows.Close()
+	var out []Vlastita
+	for rows.Next() {
+		var bezPrimanja bool
+		v, err := procitajVerziju(rows, &bezPrimanja)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Vlastita{Version: v, BezPrimanja: bezPrimanja})
+	}
+	return out, rows.Err()
+}
+
+// VerzijaU čita jednu verziju unutar transakcije pozivatelja
+func (r *Recorder) VerzijaU(ctx context.Context, tx *sql.Tx, versionID string) (Version, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT `+columns+` FROM record_versions WHERE version_id = ?`, versionID)
+	if err != nil {
+		return Version{}, fmt.Errorf("greška pri čitanju verzije %.80q: %w", versionID, err)
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		return Version{}, errors.Join(fmt.Errorf("verzije %.80q nema u knjizi", versionID), rows.Err())
+	}
+	return procitajVerziju(rows)
+}
+
+// procitajVerziju čita jedan redak upita sa stupcima columns; dodatni su
+// odredišta stupaca koje upit ima iza njih
+func procitajVerziju(rows *sql.Rows, dodatni ...any) (Version, error) {
 	var v Version
 	var archived int
 	var payload string
-	if err := rows.Scan(&v.VersionID, &v.Entity, &v.EntityID, &v.NodeID, &v.Supersedes,
-		&archived, &payload, &v.CreatedAt, &v.SchemaVersion, &v.Channel, &v.Potpis, &v.KljucAutora); err != nil {
+	if err := rows.Scan(append([]any{&v.VersionID, &v.Entity, &v.EntityID, &v.NodeID, &v.Supersedes,
+		&archived, &payload, &v.CreatedAt, &v.SchemaVersion, &v.Channel, &v.Potpis, &v.KljucAutora}, dodatni...)...); err != nil {
 		return Version{}, err
 	}
 	v.Archived = archived != 0
