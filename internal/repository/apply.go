@@ -177,15 +177,13 @@ func PoznatiEntiteti() []string {
 // površinu. Služi kad je primjena primljenih verzija jednom zapela: knjiga je
 // istina, površina se iz nje uvijek može obnoviti.
 func ReplaySurface(ctx context.Context, db *sql.DB, rec *ledger.Recorder) (int, error) {
-	if err := makniOstatke(ctx, db); err != nil {
-		return 0, err
+	var versions []ledger.Version
+	err := makniOstatke(ctx, db)
+	if err == nil {
+		versions, err = rec.LatestOf(ctx, SurfaceEntities)
 	}
-	versions, err := rec.LatestOf(ctx, SurfaceEntities)
-	if err != nil {
+	if err != nil || len(versions) == 0 {
 		return 0, err
-	}
-	if len(versions) == 0 {
-		return 0, nil
 	}
 	return len(versions), ApplyVersions(ctx, db, rec, versions)
 }
