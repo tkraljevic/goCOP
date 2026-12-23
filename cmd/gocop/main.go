@@ -633,7 +633,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	ledger.PoznatiEntiteti(append(repository.PoznatiEntiteti(),
 		peers.EntityPeers, peers.EntityMemberships, peers.EntityZahtjeviObnove, peers.EntityObavijestiRoka, peers.EntityDogadjajiKljuca,
 		prognoza.EntitetIzdanja, prognoza.EntitetModela, EntitetArhive)...)
-	ledger.BezPrijenosaPolja(peers.EntityMemberships, peers.EntityZahtjeviObnove, prognoza.EntitetIzdanja, prognoza.EntitetModela,
+	ledger.BezPrijenosaPolja(peers.EntityMemberships, peers.EntityOvlasti, peers.EntityOpozivi, peers.EntityZahtjeviObnove, prognoza.EntitetIzdanja, prognoza.EntitetModela,
 		repository.EntityPotvrdePrava)
 	recorder.NaNovost(func(n ledger.Novost) {
 		log.Printf("razmjena: %s — nadogradi goCOP", n)

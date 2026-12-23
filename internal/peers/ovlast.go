@@ -99,6 +99,13 @@ func (s *Service) ListOpozivi(ctx context.Context) ([]Opoziv, error) {
 	return out, rows.Err()
 }
 
+// opozivUKnjizi: knjiga ima ispravan opoziv te oznake. Pod istom oznakom
+// zapisa može stajati i nešto drugo.
+func (s *Service) opozivUKnjizi(ctx context.Context, id string) (bool, error) {
+	verzije, err := sadrzajiVerzija[Opoziv](ctx, s.db, `SELECT payload FROM record_versions WHERE entity = ? AND entity_id = ?`, EntityOpozivi, id)
+	return slices.ContainsFunc(verzije, func(op Opoziv) bool { return op.ID == id && op.Ispravan() }), err
+}
+
 // zapisiOpoziv potpiše opoziv zadanim ključem, upiše ga i ostavi verziju.
 // Oznaka uključuje sažetak potpisa (razmjena.Opoziv.Oznaka). Redak iste
 // oznake se zamijeni, pa je opoziv u tablici točno onaj koji je upravo
@@ -111,8 +118,11 @@ func (s *Service) zapisiOpoziv(ctx context.Context, tx *sql.Tx, priv ed25519.Pri
 	return s.upisiOpoziv(ctx, tx, op)
 }
 
-// upisiOpoziv upiše potpisan opoziv u tablicu i ostavi verziju
+// upisiOpoziv upiše potpisan opoziv u tablicu i ostavi verziju. Vremena
+// idu u UTC-u (potpis pokriva sekunde, ne zonu): iz druge zone baza ih ne bi
+// znala pročitati.
 func (s *Service) upisiOpoziv(ctx context.Context, tx *sql.Tx, op Opoziv) error {
+	op.IssuedAt, op.OpozvanoAt = op.IssuedAt.UTC(), op.OpozvanoAt.UTC()
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO opozivi (`+stupciOpoziva+`)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -204,13 +214,19 @@ func (s *Service) provjeriClanstvo(ctx context.Context, networkPub ed25519.Publi
 // opozivClanstva je greška ErrOpozvano kad je članstvo m opozvano, ili
 // ovlast njegova primatelja; inače nil. Rok i potpis se ovdje ne gledaju.
 func (s *Service) opozivClanstva(ctx context.Context, networkPub ed25519.PublicKey, m razmjena.Membership) error {
-	if s.opozvano(ctx, OpozivClanstva, m.DeviceKey, pokrivenoOd(m), opozivateljiClanstva(networkPub, m)...) {
+	if s.clanstvoOpozvano(ctx, networkPub, m) {
 		return fmt.Errorf("%w: članstvo čvora %s", ErrOpozvano, m.DeviceID)
 	}
 	if o := m.Primatelj; o != nil && s.opozvano(ctx, OpozivOvlasti, o.DeviceKey, o.IssuedAt, networkPub) {
 		return fmt.Errorf("%w: ovlast primatelja %s, koji je primio %s", ErrOpozvano, o.DeviceID, m.DeviceID)
 	}
 	return nil
+}
+
+// clanstvoOpozvano: opozvano je samo članstvo m. Ovlast njegova primatelja
+// se ne gleda.
+func (s *Service) clanstvoOpozvano(ctx context.Context, networkPub ed25519.PublicKey, m razmjena.Membership) bool {
+	return s.opozvano(ctx, OpozivClanstva, m.DeviceKey, pokrivenoOd(m), opozivateljiClanstva(networkPub, m)...)
 }
 
 // pokrivenoOd je trenutak od kojeg opoziv pokriva članstvo m. Članstvo

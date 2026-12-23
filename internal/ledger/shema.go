@@ -23,6 +23,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"sort"
 	"strings"
@@ -145,6 +146,9 @@ var ErrNovijaShema = &NovijaShemaError{}
 
 // spojiNepoznata vraća tijelo nove verzije dopunjeno poljima prethodne
 // verzije koja program ne poznaje. Kad nema što dopuniti, vraća tijelo kako je.
+// Ime koje se od poznatog razlikuje samo veličinom slova nije nepoznato:
+// JSON se čita bez obzira na nju, pa bi se uz novu vrijednost prenijela i
+// stara vrijednost istog polja.
 func spojiNepoznata(entity string, prethodna, tijelo []byte, payload any) []byte {
 	if len(prethodna) == 0 {
 		return tijelo
@@ -165,9 +169,10 @@ func spojiNepoznata(entity string, prethodna, tijelo []byte, payload any) []byte
 	if json.Unmarshal(prethodna, &stara) != nil || json.Unmarshal(tijelo, &nova) != nil || nova == nil {
 		return tijelo
 	}
+	nase := maps.Clone(nova) // bez prenesenih: dva prenesena smiju se razlikovati samo veličinom slova
 	dopunjeno := false
 	for k, v := range stara {
-		if _, ima := nova[k]; ima || poznata[k] || ukinuta[k] {
+		if imaIme(nase, k) || imaIme(poznata, k) || imaIme(ukinuta, k) {
 			continue
 		}
 		nova[k] = v
@@ -181,6 +186,20 @@ func spojiNepoznata(entity string, prethodna, tijelo []byte, payload any) []byte
 		return tijelo
 	}
 	return b
+}
+
+// imaIme javlja ima li mapa polje tog imena, bez obzira na veličinu slova,
+// kako ga traži i encoding/json
+func imaIme[V any](polja map[string]V, ime string) bool {
+	if _, ima := polja[ime]; ima {
+		return true
+	}
+	for p := range polja {
+		if strings.EqualFold(p, ime) {
+			return true
+		}
+	}
+	return false
 }
 
 var poljaPoTipu sync.Map // reflect.Type → map[string]bool

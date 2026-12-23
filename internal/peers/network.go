@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"os"
 	"path/filepath"
@@ -682,6 +683,24 @@ func (s *Service) pokazaoClanstvo(ctx context.Context, p welcomePack, id string,
 	return network != nil && p.Mine != nil && p.Mine.DeviceID == id && s.provjeriClanstvo(ctx, network.Public, *p.Mine, kljuc) == nil
 }
 
+// spremiNovijeVlastito zapiše članstvo koje je drugi čvor pri uparivanju
+// izdao ovom čvoru, a već je u toj mreži: kad vrijedi za ovo ime i ključ, a
+// novije je od onoga što ovaj čvor ima. Bez zapisa bi stiglo tek razmjenom,
+// koju čvor bez valjanog članstva ne može započeti.
+func (s *Service) spremiNovijeVlastito(ctx context.Context, mreza ed25519.PublicKey, m razmjena.Membership) {
+	if m.DeviceID != s.node.ID || s.provjeriClanstvo(ctx, mreza, m, s.node.key.Public().(ed25519.PublicKey)) != nil {
+		return
+	}
+	if ima, err := s.izabranoClanstvo(ctx, s.node.ID); err == nil && ima.DeviceKey == m.DeviceKey && !ima.IssuedAt.Before(m.IssuedAt) {
+		return
+	}
+	if err := s.saveMembership(ctx, m); err != nil {
+		log.Printf("uparivanje: novo članstvo ovog računala nije spremljeno: %v", err) // stiže i razmjenom
+		return
+	}
+	s.javiPromjenuClanstva()
+}
+
 // acceptWelcome obrađuje paket druge strane nakon uspješnog uparivanja.
 // Vraća je li drugi čvor sada član naše mreže, je li ga upravo primilo ovo
 // računalo (Primljen), i ishod za ekran. Paired postavlja pozivatelj. Članstvo
@@ -713,6 +732,9 @@ func (s *Service) acceptWelcome(ctx context.Context, raw json.RawMessage, peerID
 	ourKey := razmjena.PublicKeyString(network.Public)
 	if theirs.NetworkKey != "" && theirs.NetworkKey != ourKey {
 		return PairOutcome{}, fmt.Errorf("čvor %s pripada drugoj mreži (%q) — ne može biti član naše", peerID, theirs.NetworkName)
+	}
+	if theirs.ForYou != nil {
+		s.spremiNovijeVlastito(ctx, network.Public, *theirs.ForYou)
 	}
 	if s.pokazaoClanstvo(ctx, theirs, peerID, peerKey) {
 		_ = s.saveMembership(ctx, *theirs.Mine) // već je član; potvrda stiže i razmjenom

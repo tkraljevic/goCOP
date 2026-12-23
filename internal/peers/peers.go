@@ -235,6 +235,9 @@ type Service struct {
 	// dva računala s valjanim članstvom pod istim imenom, već zapisana u
 	// dnevnik (javiSukob)
 	javljenSukob sync.Map
+	// javljenaShema su potvrde koje su upisane samo u tablicu, jer je njihov
+	// zapis u knjizi novije sheme (usprkosNovijojShemi), već u dnevniku
+	javljenaShema sync.Map
 	// neispravne su version_id verzija iz vlastite knjige koje razmjena ne
 	// šalje (zaSlanje); broj se vidi na ploči. Primljene neispravne su u
 	// preskocene.
@@ -374,6 +377,9 @@ func NewService(db *sql.DB, rec *ledger.Recorder, node *Node, ports Ports) (*Ser
 	s.ogradaPorta.KadOdbije(s.naVratima(PutVrataPort))
 	s.ogradaTunela.KadOdbije(s.naVratima(PutVrataTunel))
 	s.ogradaWeb.KadOdbije(s.naVratima(PutVrataWeb))
+	// Potpis pokriva samo polja koja program zna, pa se tuđa polja iz ranije
+	// verzije istog zapisa ne smiju prepisati u novu
+	ledger.BezPrijenosaPolja(EntityOpozivi, EntityMemberships, EntityOvlasti, EntityZahtjeviObnove)
 	if err := s.loadNetwork(); err != nil {
 		return nil, err
 	}
@@ -1205,8 +1211,8 @@ func (s *Service) primiUparenog(ctx context.Context, res *razmjena.PairResult, o
 	return &m, nil, nil
 }
 
-// opoziviPrijema su potpisi opoziva članstva ključa kljuc koji vrijede za
-// ovaj čvor: potpisao ih je ključ mreže ili ovaj čvor
+// opoziviPrijema su oznake (Opoziv.Oznaka) opoziva članstva ključa kljuc koji
+// vrijede za ovaj čvor: potpisao ih je ključ mreže ili ovaj čvor
 func (s *Service) opoziviPrijema(ctx context.Context, kljuc ed25519.PublicKey) ([]string, error) {
 	s.mu.Lock()
 	network := s.network
@@ -1218,7 +1224,7 @@ func (s *Service) opoziviPrijema(ctx context.Context, kljuc ed25519.PublicKey) (
 	var out []string
 	for _, op := range opozivi {
 		if op.Potpisao(network.Public, s.node.key.Public().(ed25519.PublicKey)) {
-			out = append(out, op.Potpis)
+			out = append(out, op.Oznaka())
 		}
 	}
 	return out, nil
@@ -1234,6 +1240,9 @@ func (s *Service) provjeriNoviOpoziv(ctx context.Context, id string, kljuc ed255
 	}
 	for _, op := range sada {
 		if !slices.Contains(prije, op) {
+			if !s.DrziKljucMreze() {
+				return fmt.Errorf("članstvo računala %s opozvano je dok se čekala potvrda; ponovno ga može primiti samo računalo s ključem mreže", id)
+			}
 			return fmt.Errorf("članstvo računala %s opozvano je dok se čekala potvrda; ako ga ipak treba primiti, upari ga ponovno", id)
 		}
 	}
@@ -1242,8 +1251,9 @@ func (s *Service) provjeriNoviOpoziv(ctx context.Context, id string, kljuc ed255
 
 // provjeriImeNovog zove pravilo za ime (PostaviPraviloImena) kad se
 // računalo tek prima. Računalo kojem je pod tim imenom i ključem članstvo
-// već izdano, i kad je isteklo, zadržava ime i kad ono ne prolazi pravilo;
-// nakon opoziva prima se kao novo.
+// već izdano zadržava ime i kad ono ne prolazi pravilo: i kad je članstvo
+// isteklo, i kad je ovlast oduzeta onome tko ga je izdao. Nakon opoziva
+// samog članstva prima se kao novo.
 func (s *Service) provjeriImeNovog(ctx context.Context, id string, kljuc ed25519.PublicKey) error {
 	greska := s.praviloZaIme(id)
 	if greska == nil {
@@ -1255,7 +1265,7 @@ func (s *Service) provjeriImeNovog(ctx context.Context, id string, kljuc ed25519
 	}
 	k := razmjena.PublicKeyString(kljuc)
 	izdana := slices.DeleteFunc(p.potpisanaImena(id), func(m razmjena.Membership) bool { return m.DeviceKey != k })
-	if p.neopozvana(ctx, izdana) > 0 {
+	if slices.ContainsFunc(izdana, func(m razmjena.Membership) bool { return !s.clanstvoOpozvano(ctx, p.mreza, m) }) {
 		return nil
 	}
 	return fmt.Errorf("ime drugog računala: %w", greska)
