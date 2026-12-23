@@ -162,7 +162,9 @@ func TestBezOcitanjaNemaPrognoze(t *testing.T) {
 // imaju sve ulazne letve, a dežurni mora vidjeti koliko je to star podatak.
 func TestIshodBrojiLetveIZaostatak(t *testing.T) {
 	postavi(t, &PoluvijekIspravka, 0)
-	zadnji := time.Now().UTC().Truncate(time.Hour).Add(-3 * time.Hour)
+	// zaostatak se mjeri od istog sata od kojeg su složena očitanja
+	sada := time.Now()
+	zadnji := sada.UTC().Truncate(time.Hour).Add(-3 * time.Hour)
 	o := probniOsvjezivac(t, probneOcitanja(t, 48, zadnji))
 	ishod, err := o.Osvjezi(context.Background())
 	if err != nil {
@@ -173,7 +175,7 @@ func TestIshodBrojiLetveIZaostatak(t *testing.T) {
 	if n := ishod.Letvi(); n != 2 {
 		t.Errorf("%d letvi, očekivane dvije (prognozirana i usidrena)", n)
 	}
-	if z := ishod.Zaostatak(time.Now()); z != 3*time.Hour {
+	if z := ishod.Zaostatak(sada); z != 3*time.Hour {
 		t.Errorf("zaostatak %v, očekivano 3h", z)
 	}
 }
