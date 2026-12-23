@@ -1567,6 +1567,7 @@ func InitSchema(database *sql.DB) error {
 			precipitation REAL,
 			weather_source TEXT NOT NULL DEFAULT '',
 			water_levels TEXT NOT NULL DEFAULT '',
+			vodostaji_programa TEXT NOT NULL DEFAULT '',
 			rating INTEGER NOT NULL DEFAULT 0,
 			rating_note TEXT NOT NULL DEFAULT '',
 			staff TEXT NOT NULL DEFAULT '',
@@ -1847,6 +1848,9 @@ func migrateSchema(database *sql.DB) error {
 		{"watercourses", "notes", "TEXT NOT NULL DEFAULT ''"},
 		{"watercourses", "geometry", "TEXT NOT NULL DEFAULT ''"},
 		{"journal_sheets", "label", "TEXT NOT NULL DEFAULT ''"},
+		// tekst vodostaja koji je program sam upisao; prazno na starim
+		// listovima, pa su njihovi vodostaji ručni
+		{"journal_sheets", "vodostaji_programa", "TEXT NOT NULL DEFAULT ''"},
 		{"journal_entries", "side", "TEXT NOT NULL DEFAULT ''"},
 		// Dnevnik COP-a bilježi dvije stvari koje građevinski ne treba.
 		//

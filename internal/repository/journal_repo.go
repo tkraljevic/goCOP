@@ -379,7 +379,7 @@ func (r *JournalRepository) JournalIzvornik(ctx context.Context, journalID strin
 
 const sheetColumns = `id, journal_id, number, date, label, conditions, temperature, wind_from, wind_to, pressure, precipitation,
 	weather_source, water_levels, rating, rating_note, staff, machines, contractor_confirmed_by, contractor_confirmed_at,
-	supervisor_confirmed_by, supervisor_confirmed_at, created_by, created_at, updated_at`
+	supervisor_confirmed_by, supervisor_confirmed_at, created_by, created_at, updated_at, vodostaji_programa`
 
 func scanSheet(row rowScanner) (models.JournalSheet, error) {
 	var s models.JournalSheet
@@ -387,7 +387,7 @@ func scanSheet(row rowScanner) (models.JournalSheet, error) {
 	var cAt, sAt sql.NullTime
 	err := row.Scan(&s.ID, &s.JournalID, &s.Number, &date, &s.Label, &s.Conditions, &s.Temperature, &s.WindFrom, &s.WindTo, &s.Pressure,
 		&s.Precipitation, &s.WeatherSource, &s.WaterLevels, &s.Rating, &s.RatingNote, &s.Staff, &s.Machines,
-		&s.ContractorConfirmedBy, &cAt, &s.SupervisorConfirmedBy, &sAt, &s.CreatedBy, &s.CreatedAt, &s.UpdatedAt)
+		&s.ContractorConfirmedBy, &cAt, &s.SupervisorConfirmedBy, &sAt, &s.CreatedBy, &s.CreatedAt, &s.UpdatedAt, &s.VodostajiPrograma)
 	s.Date = parseDay(date)
 	if cAt.Valid {
 		t := cAt.Time
@@ -403,11 +403,12 @@ func scanSheet(row rowScanner) (models.JournalSheet, error) {
 func sheetArgs(s *models.JournalSheet) []any {
 	return []any{s.ID, s.JournalID, s.Number, dayKey(s.Date), s.Label, s.Conditions, s.Temperature, s.WindFrom, s.WindTo, s.Pressure,
 		s.Precipitation, s.WeatherSource, s.WaterLevels, s.Rating, s.RatingNote, s.Staff, s.Machines,
-		s.ContractorConfirmedBy, nullTime(s.ContractorConfirmedAt), s.SupervisorConfirmedBy, nullTime(s.SupervisorConfirmedAt), s.CreatedBy, s.CreatedAt.UTC(), s.UpdatedAt.UTC()}
+		s.ContractorConfirmedBy, nullTime(s.ContractorConfirmedAt), s.SupervisorConfirmedBy, nullTime(s.SupervisorConfirmedAt), s.CreatedBy, s.CreatedAt.UTC(), s.UpdatedAt.UTC(),
+		s.VodostajiPrograma}
 }
 
 const sheetUpsert = `INSERT INTO journal_sheets (` + sheetColumns + `)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO UPDATE SET
 		number = excluded.number, date = excluded.date, label = excluded.label, conditions = excluded.conditions, temperature = excluded.temperature,
 		wind_from = excluded.wind_from, wind_to = excluded.wind_to, pressure = excluded.pressure, precipitation = excluded.precipitation,
@@ -415,7 +416,7 @@ const sheetUpsert = `INSERT INTO journal_sheets (` + sheetColumns + `)
 		rating_note = excluded.rating_note, staff = excluded.staff, machines = excluded.machines,
 		contractor_confirmed_by = excluded.contractor_confirmed_by, contractor_confirmed_at = excluded.contractor_confirmed_at,
 		supervisor_confirmed_by = excluded.supervisor_confirmed_by, supervisor_confirmed_at = excluded.supervisor_confirmed_at,
-		updated_at = excluded.updated_at`
+		updated_at = excluded.updated_at, vodostaji_programa = excluded.vodostaji_programa`
 
 // ListSheets vraća listove dnevnika, najnoviji prvi
 func (r *JournalRepository) ListSheets(ctx context.Context, journalID string) ([]models.JournalSheet, error) {
