@@ -288,14 +288,35 @@ func (m mjesto) zamijeniCvor(novi []*cvor) {
 }
 
 // umetniIza stavlja nove čvorove iza čvora i iza čvorova koje je izmjena
-// već dodala iza njega, da dodano ostane redom kojim je dodavano.
+// već dodala iza njega, da dodano ostane redom kojim je dodavano. Novi
+// stavak ide i iza tablice stavka i točaka iza nje, jer su dio stavka.
 func (m mjesto) umetniIza(novi []*cvor) {
-	i := m.polozaj() + 1
+	i := m.polozaj() + 1 + m.prateci()
 	p := *m.popis
 	for i < len(p) && p[i].novi {
 		i++
 	}
 	*m.popis = append(append(append([]*cvor(nil), p[:i]...), novi...), p[i:]...)
+}
+
+// prateci je broj čvorova iza stavka koji su po uzStavakIznad njegov dio:
+// tablica stavka i stavak bez oznake s točkama iza nje. Točka ih nema.
+func (m mjesto) prateci() int {
+	if m.c.tocka {
+		return 0
+	}
+	p := *m.popis
+	i := m.polozaj()
+	n := 0
+	for j := i + 1; j < len(p) && !p[j].novi && uzStavakIznad(p[j], p[j-1]); j++ {
+		n++
+	}
+	return n
+}
+
+// uzTablicu javlja ima li stavak tablicu, svoju ili iza sebe.
+func (m mjesto) uzTablicu() bool {
+	return !m.c.tocka && (m.c.tablica != nil || m.prateci() > 0)
 }
 
 // ukloni miče čvor iz njegova popisa.

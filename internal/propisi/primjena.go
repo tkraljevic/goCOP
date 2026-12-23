@@ -39,6 +39,8 @@ const (
 	napomenaPostoji      = "Dio s tom oznakom već postoji u tekstu."
 	napomenaPreoznaka    = "Program ne preoznačuje članke sam."
 	napomenaUvod         = "U tekstu nema jedne uvodne rečenice nabrajanja na koju se odredba odnosi."
+	// uputa je primijenjena, ali tablica stavka ostala je gdje je bila
+	napomenaTablicaUzStavak = "Uz stavak je tablica. Provjeri je li na pravom mjestu."
 )
 
 // Primijeni primjenjuje upute jedne izmjene na tekst propisa, redom kojim

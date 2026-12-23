@@ -121,3 +121,46 @@ func TestUputaZaTockuStavkaIzaTabliceSeNePrimjenjuje(t *testing.T) {
 		t.Errorf("točka 2. je obrisana:\n%s", got)
 	}
 }
+
+// Brisanje i novi tekst stavka uz koji stoji tablica: program tablicu ne
+// premješta, nego kaže da je treba provjeriti, pa članak čeka potvrdu.
+func TestIzmjenaStavkaSTablicomDajeNapomenu(t *testing.T) {
+	upute := [][]string{
+		{"U članku 1. stavak 1. briše se."},
+		{"U članku 1. stavak 1. mijenja se i glasi:", "»(1) Popis voda vodi čuvar.«."},
+	}
+	for _, osnova := range []struct{ ispred, tablica int }{{1, 1}, {0, 1}, {1, 2}} {
+		for _, retci := range upute {
+			p := primijeniIzmjenu(t, osnovaSTablicom(t, osnova.ispred, osnova.tablica), retci)
+			if len(p.Ishodi) != 1 || p.Ishodi[0].Primijenjena || p.Ishodi[0].Napomena != napomenaTablicaUzStavak {
+				t.Errorf("%v %s: ishodi %+v", osnova, retci[0], p.Ishodi)
+			}
+		}
+	}
+}
+
+// „Iza stavka 1. dodaje se” stavlja novi stavak iza tablice i točaka iza
+// nje, jer su dio stavka (1).
+func TestNoviStavakIdeIzaTabliceStavka(t *testing.T) {
+	for _, osnova := range []struct{ ispred, tablica int }{{1, 1}, {0, 1}, {1, 2}} {
+		p := primijeniIzmjenu(t, osnovaSTablicom(t, osnova.ispred, osnova.tablica),
+			[]string{"U članku 1. iza stavka 1. dodaje se novi stavak 1.a koji glasi:", "»(1.a) Čuvar ima zamjenika.«."})
+		sveUputePrimijenjene(t, p, 1)
+		cl := dioPoOznaci(t, p.Dijelovi, "clanak-1")
+		if got := ispisDijela(cl); !strings.Contains(got, "  3. kanal Probni\n(1.a) Čuvar ima zamjenika.\n(2) Popis vodi čuvar.") {
+			t.Errorf("%v:\n%s", osnova, got)
+		}
+		zadnjaTablica, novi := -1, -1
+		for i, s := range cl.Stavci {
+			if s.Tablica != nil {
+				zadnjaTablica = i
+			}
+			if strings.Contains(s.Tekst, "Čuvar ima zamjenika") {
+				novi = i
+			}
+		}
+		if novi < zadnjaTablica {
+			t.Errorf("%v: novi stavak je %d., tablica %d.", osnova, novi, zadnjaTablica)
+		}
+	}
+}
