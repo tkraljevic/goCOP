@@ -1056,7 +1056,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// vrijedi i u prognozi.
 	javniUvoznik.Granica = kvarovi.GornjaGranica
 	// Iz sati kvara ne izvodi se ispravak po ručnom očitanju.
-	javniUvoznik.Kvarovi = kvaroviZaIspravak(sitoIzvoza(*dbPath, pragovi, kvarovi, nil))
+	javniUvoznik.Kvarovi = kvaroviZaIspravak(sitoIspravka(*dbPath, pragovi, kvarovi))
 	// Što prognoza ne uzima kao mjerenje (lažni skok, vrijednost iznad
 	// granice letve, kvar koji potvrđuje susjedna letva), ne uzima ni
 	// stranica Prognoze kad sama čita očitanja.

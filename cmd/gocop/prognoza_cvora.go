@@ -7,8 +7,11 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
+	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -86,7 +89,12 @@ func krivuljeLetvi(arhivaPut string) javnivodostaji.KrivuljeLetve {
 func kvaroviMjerila(dbPath, arhivaPut string, pragovi *skok.Pragovi) *plato.Procjenitelj {
 	ocitanja, _ := sql.Open("sqlite", db.SamoZaCitanje(dbPath))  // upravljač postoji, pa ne pada
 	arhiva, _ := sql.Open("sqlite", db.SamoZaCitanje(arhivaPut)) // isto; bez arhive zadane vrijednosti
-	return plato.Novi(ocitanja, arhiva, pragovi, prognoza.SusjediKvara())
+	p := plato.Novi(ocitanja, arhiva, pragovi, prognoza.SusjediKvara())
+	p.PostaviArhivu(func() bool {
+		_, err := os.Stat(arhivaPut)
+		return !errors.Is(err, fs.ErrNotExist)
+	})
+	return p
 }
 
 // sitoPrognoze daje stranici Prognoze ista pravila kojima lanac izbacuje
@@ -146,6 +154,15 @@ func sitoIzvoza(dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitel
 		SCekanjemRucnog(cekanjeLetve(cekanje))
 }
 
+// sitoIspravka je sito po kojem ispravak po ručnom očitanju i čekanje
+// ručnog znaju kad je uređaj bio u kvaru: kao sito izvoza, ali vraća grešku
+// kad se arhiva ne da pročitati (plato.Strogo). Ispravak tada taj krug ne
+// računa, umjesto da kvar previdi i prepiše već upisane sate.
+func sitoIspravka(dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitelj) *prognoza.Sito {
+	ocitanja, _ := sql.Open("sqlite", db.SamoZaCitanje(dbPath)) // upravljač postoji, pa ne pada
+	return prognoza.NovoSito(ocitanja, pragovi, plato.Strogo{P: kvarovi}).SGranicom(kvarovi.GornjaGranica)
+}
+
 // sitaPosluzitelja su sita koja poslužitelj predaje stranici i izvozu.
 type sitaPosluzitelja interface {
 	SetSitoPrognoze(web.SitoOcitanja)
@@ -164,7 +181,7 @@ type sitaPosluzitelja interface {
 func spojiSita(s sitaPosluzitelja, ocitanja *repository.ReadingRepository, dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitelj) cekanjeRucnog {
 	kvarovi.PostaviStaraOcitanja(ocitanja.JavnaIzArhive)
 	ocitanja.PostaviPrepoznateKvarove(kvaroviZaIspravak(sitoPrognoze(dbPath, pragovi, kvarovi, nil)))
-	strpljivo := ocitanja.SPrepoznatimKvarovima(kvaroviZaIspravak(sitoIzvoza(dbPath, pragovi, kvarovi, nil)))
+	strpljivo := ocitanja.SPrepoznatimKvarovima(kvaroviZaIspravak(sitoIspravka(dbPath, pragovi, kvarovi)))
 	s.SetSitoPrognoze(sitoPrognoze(dbPath, pragovi, kvarovi, ocitanja))
 	s.SetSitoIzvoza(sitoIzvoza(dbPath, pragovi, kvarovi, strpljivo))
 	return strpljivo

@@ -42,7 +42,10 @@ const (
 type Procjenitelj struct {
 	ocitanja *sql.DB // baza čvora: readings, stations, structures
 	arhiva   *sql.DB // arhiva vodostaja; nil kad je nema
-	pragovi  *skok.Pragovi
+	// imaArhivu javlja postoji li datoteka arhive (PostaviArhivu); nil kad
+	// arhiva koja je zadana sigurno postoji.
+	imaArhivu func() bool
+	pragovi   *skok.Pragovi
 	// dodatni su susjedi koje registar ne zna (druga obala, rekonstrukcija
 	// prognoze), po šifri letve.
 	dodatni map[string][]string
@@ -183,16 +186,22 @@ func (p *Procjenitelj) susjediLetve(sifra string, stanice []Stanica) []string {
 // idući put pokuša opet. Kad se arhiva promijeni, uči se iznova
 // (provjeriArhivu).
 func (p *Procjenitelj) Svojstva(ctx context.Context, sifra string) (Svojstva, error) {
+	s, _, err := p.svojstvaIUcenje(ctx, sifra) // bez arhive vrijede zadana svojstva, a pokuša se opet
+	return s, err
+}
+
+// svojstvaIUcenje su Svojstva s greškom učenja (uciSvojstva), za onoga tko
+// uz zadana svojstva ne smije ništa zaključiti.
+func (p *Procjenitelj) svojstvaIUcenje(ctx context.Context, sifra string) (s Svojstva, ucenje, err error) {
 	if s, ima := p.zapamcena(p.svojstva, sifra); ima {
-		return s, nil
+		return s, nil, nil
 	}
 	p.uciMu.Lock()
 	defer p.uciMu.Unlock()
 	if s, ima := p.zapamcena(p.svojstva, sifra); ima {
-		return s, nil
+		return s, nil, nil
 	}
-	s, _, err := p.uciSvojstva(ctx, sifra) // bez arhive vrijede zadana svojstva, a pokuša se opet
-	return s, err
+	return p.uciSvojstva(ctx, sifra)
 }
 
 // uciSvojstva uči svojstva letve iz arhive i pamti ih kad se arhiva i
@@ -584,24 +593,32 @@ func staroZaDopunu(rd models.Reading, od, do time.Time) bool {
 // kvarova. Uz njih su kvarovi po ručnim oznakama (sOznakama), i na izuzetoj
 // letvi.
 func (p *Procjenitelj) Kvarovi(ctx context.Context, sifra string, tocke []Tocka) ([]Kvar, error) {
+	return p.kvaroviUz(ctx, sifra, tocke, p.Svojstva)
+}
+
+// kvaroviUz su Kvarovi uz svojstva letve koja daje svojstva.
+func (p *Procjenitelj) kvaroviUz(ctx context.Context, sifra string, tocke []Tocka, svojstva dajeSvojstva) ([]Kvar, error) {
 	oznake, err := p.oznake(ctx, sifra)
 	if err != nil {
 		return nil, err
 	}
-	kvarovi, err := p.automatski(ctx, sifra, tocke)
+	kvarovi, err := p.automatski(ctx, sifra, tocke, svojstva)
 	if err != nil {
 		return nil, err
 	}
 	return sOznakama(kvarovi, oznake, tocke, p.sada()), nil
 }
 
+// dajeSvojstva daje svojstva letve ili grešku, uz koju se kvar ne traži.
+type dajeSvojstva func(ctx context.Context, sifra string) (Svojstva, error)
+
 // automatski su kvarovi koje Prepoznaj nađe u točkama letve.
-func (p *Procjenitelj) automatski(ctx context.Context, sifra string, tocke []Tocka) ([]Kvar, error) {
+func (p *Procjenitelj) automatski(ctx context.Context, sifra string, tocke []Tocka, svojstva dajeSvojstva) ([]Kvar, error) {
 	st, err := p.stanica(ctx, sifra)
 	if err != nil || len(tocke) == 0 || st.Izuzeta() {
 		return nil, err
 	}
-	s, err := p.Svojstva(ctx, sifra)
+	s, err := svojstva(ctx, sifra)
 	if err != nil {
 		return nil, err
 	}

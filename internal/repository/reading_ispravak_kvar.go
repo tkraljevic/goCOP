@@ -2,6 +2,8 @@ package repository
 
 import (
 	"context"
+	"log"
+	"slices"
 	"time"
 
 	"gocop/internal/models"
@@ -28,6 +30,23 @@ func (r *ReadingRepository) SPrepoznatimKvarovima(f PrepoznatiKvarovi) *ReadingR
 	drugi := *r
 	drugi.prepoznati = f
 	return &drugi
+}
+
+// uzPrepoznate je stanje letve kad se uz označene gledaju i prepoznati
+// kvarovi: ono od s i stanja bez ručnih iz njih po kojem se čeka dulje. Što
+// čeka i bez prepoznatih kvarova, čeka i kad se oni ne daju pročitati.
+func (r *ReadingRepository) uzPrepoznate(ctx context.Context, l letvaStanja, s models.StanjeIspravka) (models.StanjeIspravka, error) {
+	prepoznati, err := r.prepoznatiZaStanje(ctx, l, s)
+	if err != nil && s.Cekanje().Ceka() {
+		log.Printf("čekanje ručnog letve %s: prepoznati kvarovi se ne daju pročitati: %v", l.id, err)
+		return s, nil
+	}
+	if err != nil || len(prepoznati) == 0 {
+		return s, err
+	}
+	l.kvar = slices.Concat(l.kvar, prepoznati)
+	bezPrepoznatih, err := r.stanjeUz(ctx, l)
+	return s.IliDulje(bezPrepoznatih), err
 }
 
 // uvodKvara je koliko prije ručnog očitanja se čitaju očitanja uređaja da se

@@ -201,6 +201,13 @@ func TestPrepoznatiZaStanje(t *testing.T) {
 	greske = nil
 	o.rucno(o.bara, k.sat(95), 300)
 	provjeri("razlika čeka", nil, najranije)
+	// što čeka i bez prepoznatih kvarova, čeka i kad se oni ne daju pročitati
+	greske = []error{kvarCitanja}
+	provjeri("greška dok razlika čeka", nil, najranije)
+	if c, err := o.readings.CekanjeRucnog(o.ctx, "bara", k.sat(100)); err != nil || !c.Od.Equal(k.sat(95)) {
+		t.Errorf("greška dok razlika čeka: %+v (%v)", c, err)
+	}
+	greske = nil
 
 	// ručno starije od očitanja koja baza sigurno ima se ne provjerava
 	trazeno = nil

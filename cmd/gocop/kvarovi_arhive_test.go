@@ -27,6 +27,13 @@ func (k kvaroviArhiveZadani) Kvarovi(context.Context, string, []plato.Tocka) ([]
 // od ponoći (satBroda).
 func bazaDonjegBroda(t *testing.T) *sql.DB {
 	t.Helper()
+	_, baza := putDonjegBroda(t)
+	return baza
+}
+
+// putDonjegBroda je bazaDonjegBroda sa stazom datoteke.
+func putDonjegBroda(t *testing.T) (string, *sql.DB) {
+	t.Helper()
 	put := filepath.Join(t.TempDir(), "gocop.db")
 	if err := db.UpisiPredlozak(put); err != nil {
 		t.Fatal(err)
@@ -47,7 +54,7 @@ func bazaDonjegBroda(t *testing.T) *sql.DB {
 			t.Fatal(err)
 		}
 	}
-	return baza
+	return put, baza
 }
 
 func satBroda(h int) time.Time { return time.Date(2026, 11, 20, h, 0, 0, 0, models.Zagreb) }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"slices"
 	"time"
 
 	"gocop/internal/models"
@@ -51,29 +50,32 @@ func (r *ReadingRepository) IspravciTelemetrije(ctx context.Context) (map[string
 // models.RokCekanjaRucnogDana dana gleda se u trenutku sada: tada vrijednosti
 // uređaja više ne čekaju novo ručno (Odluke (22. 12. 2026.)).
 func (r *ReadingRepository) StanjeIspravka(ctx context.Context, stationID string, sada time.Time) (models.StanjeIspravka, error) {
-	var pomak sql.NullInt64
-	err := r.db.QueryRowContext(ctx, `SELECT level_cm - COALESCE(sirovo_cm, level_cm) FROM readings
-		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND NOT `+models.UvjetZamijenjenog("readings")+`
-		ORDER BY measured_at DESC LIMIT 1`, stationID, models.ReadingSourceImport).Scan(&pomak)
-	if err != nil && err != sql.ErrNoRows {
+	pomak, err := r.zadnjiPomak(ctx, stationID)
+	if err != nil {
 		return models.StanjeIspravka{}, err
 	}
 	oznaceni, err := razdobljaKvara(ctx, r.db, stationID)
 	if err != nil {
 		return models.StanjeIspravka{}, err
 	}
-	l := letvaStanja{id: stationID, sada: sada, pomak: int(pomak.Int64), kvar: oznaceni}
+	l := letvaStanja{id: stationID, sada: sada, pomak: pomak, kvar: oznaceni}
 	s, err := r.stanjeUz(ctx, l)
 	if err != nil {
 		return s, err
 	}
-	prepoznati, err := r.prepoznatiZaStanje(ctx, l, s)
-	if err != nil || len(prepoznati) == 0 {
-		return s, err
+	return r.uzPrepoznate(ctx, l, s)
+}
+
+// zadnjiPomak je ispravak zadnjeg preuzetog očitanja letve; nula bez njega.
+func (r *ReadingRepository) zadnjiPomak(ctx context.Context, stationID string) (int, error) {
+	var pomak int
+	err := r.db.QueryRowContext(ctx, `SELECT level_cm - COALESCE(sirovo_cm, level_cm) FROM readings
+		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND NOT `+models.UvjetZamijenjenog("readings")+`
+		ORDER BY measured_at DESC LIMIT 1`, stationID, models.ReadingSourceImport).Scan(&pomak)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
 	}
-	l.kvar = slices.Concat(oznaceni, prepoznati)
-	bezPrepoznatih, err := r.stanjeUz(ctx, l)
-	return s.IliDulje(bezPrepoznatih), err
+	return pomak, err
 }
 
 // letvaStanja je letva kojoj se računa stanje ispravka u trenutku sada, s
