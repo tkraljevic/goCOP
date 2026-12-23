@@ -99,10 +99,10 @@ func (s *Service) ListOpozivi(ctx context.Context) ([]Opoziv, error) {
 	return out, rows.Err()
 }
 
-// opozivUKnjizi: knjiga ima ispravan opoziv te oznake. Pod istom oznakom
-// zapisa može stajati i nešto drugo.
+// opozivUKnjizi: knjiga u zajedničkom kanalu, koji ide svima, ima ispravan
+// opoziv te oznake. Pod istom oznakom zapisa može stajati i nešto drugo.
 func (s *Service) opozivUKnjizi(ctx context.Context, id string) (bool, error) {
-	verzije, err := sadrzajiVerzija[Opoziv](ctx, s.db, `SELECT payload FROM record_versions WHERE entity = ? AND entity_id = ?`, EntityOpozivi, id)
+	verzije, err := sadrzajiVerzija[Opoziv](ctx, s.db, `SELECT payload FROM record_versions WHERE entity = ? AND entity_id = ? AND channel = ''`, EntityOpozivi, id)
 	return slices.ContainsFunc(verzije, func(op Opoziv) bool { return op.ID == id && op.Ispravan() }), err
 }
 

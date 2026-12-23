@@ -78,6 +78,12 @@ func (s *Service) clanstvaUKnjizi(ctx context.Context) ([]razmjena.Membership, e
 	return sadrzajiVerzija[razmjena.Membership](ctx, s.db, `SELECT payload FROM record_versions WHERE entity = ? ORDER BY version_id`, EntityMemberships)
 }
 
+// clanstvaKojaIdu su članstva iz verzija u knjizi koje razmjena daje svima,
+// dakle iz zajedničkog kanala
+func (s *Service) clanstvaKojaIdu(ctx context.Context) ([]razmjena.Membership, error) {
+	return sadrzajiVerzija[razmjena.Membership](ctx, s.db, `SELECT payload FROM record_versions WHERE entity = ? AND channel = '' ORDER BY version_id`, EntityMemberships)
+}
+
 // sadrzajiVerzija su sadržaji verzija iz upita koji vraća samo payload,
 // redom upita. Sadržaj koji se ne da pročitati kao T se preskače: poslati
 // ga može bilo koji član.
