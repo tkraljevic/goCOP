@@ -799,8 +799,9 @@ func obliciObrasca(r *http.Request, v models.VrstaSredstva) []string {
 
 // ponoviObrazacPopisa vraća obrazac inventure s upisanim vrijednostima i
 // porukom. Upisano je u recima kakvi su sada, i kad je obrazac otvoren prije
-// nego što se u katalogu promijenilo kako se vrsta vodi. Inventura bez skladišta ili dana nema što pokazati, pa se vraća
-// na obrazac kao prije, samo s porukom.
+// nego što se u katalogu promijenilo kako se vrsta vodi. Inventura bez
+// skladišta ili dana nema što pokazati, pa se vraća na obrazac kao prije, samo
+// s porukom.
 func (h *MtsHandler) ponoviObrazacPopisa(w http.ResponseWriter, r *http.Request, data MtsPageData, p *models.Popis, u *upisaniBrojevi, poruka string) {
 	natrag := "/sredstva/skladista/" + p.SkladisteID + "/popis?dan=" + strings.TrimSpace(r.FormValue("dan"))
 	if p.ID != "" {
