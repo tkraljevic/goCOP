@@ -25,14 +25,39 @@ import (
 // vodočuvara složene iz povijesti upiše kao nove verzije; uz to čuva i
 // verzije koje traže pravilaSazimanja (ovjere akta). Zapis lista koji
 // drži dva potpisa (isti list predan na dva čvora) ne sažima se: oba
-// predana lista su potpisani dokumenti. Kad upis ne uspije, knjiga se ne
-// sažima.
+// predana lista su potpisani dokumenti. Ne sažima se ni račun ni dužnost o
+// kojima ovdje čeka ili je odbijena promjena prava (sOdlukomOPravima). Kad
+// upis ne uspije, knjiga se ne sažima.
 func SazmiKnjigu(ctx context.Context, db *sql.DB, rec *ledger.Recorder, olderThan time.Time) (int64, error) {
 	_, cuvaj, err := NewVodocuvarRepository(db, rec).pripremiSazimanje(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("dnevni listovi vodočuvara prije sažimanja: %w", err)
 	}
-	return rec.CompactOsim(ctx, olderThan, cuvaj, pravilaSazimanja...)
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	prava, err := sOdlukomOPravima(ctx, tx)
+	var n int64
+	if err == nil {
+		n, err = rec.CompactIn(ctx, tx, olderThan, append(cuvaj, prava...), pravilaSazimanja...)
+	}
+	if err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+// sOdlukomOPravima su računi i dužnosti s promjenom prava koja čeka ili je
+// odbijena. Prava im tada nosi neka ranija verzija, a ne zadnja, i
+// obična verzija za to nema potpisanu potvrdu. Bez cijele povijesti račun
+// bi pri sljedećem pokretanju ostao bez prava i nestao s popisa.
+func sOdlukomOPravima(ctx context.Context, tx *sql.Tx) ([]string, error) {
+	return idsOf(ctx, tx, `SELECT DISTINCT entity_id FROM prava_na_potvrdi WHERE stanje IN (?, ?)`, PravaCeka, PravaOdbijeno)
 }
 
 // UpisiSlozeneListove upisuje kao novu verziju svaki dnevni list vodočuvara
