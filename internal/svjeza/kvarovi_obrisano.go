@@ -176,13 +176,14 @@ func (u *Ulagac) dodajObrisana(m maknuta, stari []arhiva.KvarPrograma) error {
 }
 
 // upitIspraznjenih su preuzeta očitanja koja nisu pouzdana i ona koja su
-// poslije upisa mijenjana, a vodostaja ili protoka nemaju. Očitanje koje
-// vrijednost nikad nije imalo nije mijenjano, pa ne ulazi.
-var upitIspraznjenih = `SELECT s.code, r.origin, r.measured_at, r.level_cm IS NULL AND r.sirovo_cm IS NULL, r.flow_m3s IS NULL,
+// poslije upisa mijenjana, a vodostaja ili protoka nemaju. Očitanje bez
+// vodostaja je ispražnjeno i kad je vrijednost uređaja uz njega ostala.
+// Očitanje koje vrijednost nikad nije imalo nije mijenjano, pa ne ulazi.
+var upitIspraznjenih = `SELECT s.code, r.origin, r.measured_at, r.level_cm IS NULL, r.flow_m3s IS NULL,
 		r.quality IN (` + mjesta(len(models.PouzdaneKvalitete)) + `) AS pouzdano
 	FROM readings r JOIN stations s ON s.id = r.station_id
 	WHERE r.source = ? AND r.origin IN (` + mjesta(len(IzvoriUzivo)) + `) AND (NOT pouzdano
-		OR (r.updated_at <> r.created_at AND (r.flow_m3s IS NULL OR (r.level_cm IS NULL AND r.sirovo_cm IS NULL))))`
+		OR (r.updated_at <> r.created_at AND (r.flow_m3s IS NULL OR r.level_cm IS NULL)))`
 
 // dodajIspraznjena doda vrijednosti kojih u očitanju iz baze više nema, a
 // uz očitanje koje nije pouzdano obje.

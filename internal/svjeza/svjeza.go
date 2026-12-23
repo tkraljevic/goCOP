@@ -557,20 +557,23 @@ type redakOcitanja struct {
 // prije ispravka po ručnom očitanju: arhiva drži što je izvor rekao, a
 // ručno očitanje ima svoj izvor ispred dojava. SirovoCm je vrijednost
 // uređaja prije umjerenja i ispravka; bez njega očitanje nije ni umjereno
-// ni ispravljeno, pa vrijedi upisani vodostaj. Protok koji je goCOP
+// ni ispravljeno, pa vrijedi upisani vodostaj. Očitanje kojem je vodostaj
+// ispražnjen nema ga ni kad je vrijednost uređaja uz njega ostala: maknuo ga
+// je čovjek jer nije dobar. Protok koji je goCOP
 // izračunao našom krivuljom nije podatak izvora, pa se ne ulaže; uz
 // ispravljeni vodostaj ulaže se protok koji je izvor dao uz vrijednost
 // uređaja (models.ProtokIzvora).
 func (r redakOcitanja) ocitanje(letva string) ocitanje {
 	o := ocitanje{letva: letva, izvor: IzvoriUzivo[r.podrijetlo], kad: r.kad}
 	switch {
+	case !r.razina.Valid:
 	case r.sirovo.Valid:
 		st := models.Station{UmjerenjeOdsjecak: nullBroj(r.odsjecak), UmjerenjeNagib: nullBroj(r.nagib)}
 		o.vodostaj = broj(float64(st.Umjeri(int(r.sirovo.Int64))))
-		if r.razina.Valid && float64(r.razina.Int64) != *o.vodostaj {
+		if float64(r.razina.Int64) != *o.vodostaj {
 			o.ispravljeno = broj(float64(r.razina.Int64))
 		}
-	case r.razina.Valid:
+	default:
 		o.vodostaj = broj(float64(r.razina.Int64))
 	}
 	o.protok = models.ProtokIzvora(nullBroj(r.protok), r.metoda, r.biljeska)
