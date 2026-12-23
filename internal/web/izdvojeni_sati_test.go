@@ -417,9 +417,9 @@ func TestNatpisSkokaIObrisanog(t *testing.T) {
 	h.SetStabloArhive(func() string { return stablo })
 	od := func(a, b int) string { return "od " + satOznake(sat(a)) + " do " + satOznake(sat(b)) }
 	want := []string{
-		"Iz arhive su izdvojena 2 sata, " + od(20, 21) + ": vrijednost uređaja naglo je odskočila ili je previsoka za ovu letvu." + nisuObrisani,
-		"Iz arhive su izdvojena 3 sata, " + od(10, 12) + ": očitanje je u programu obrisano ili označeno kao nepouzdano. Prognoza iz njih ne uči.",
-		"Iz arhive je izdvojen 1 sat, " + satOznake(sat(0)) + ": očitanje je u programu obrisano ili označeno kao nepouzdano. Prognoza iz njega ne uči.",
+		"Iz arhive su izdvojena 2 sata, " + od(20, 21) + ": vrijednost uređaja naglo je odskočila, previsoka je za ovu letvu ili čeka da je potvrdi iduće očitanje." + nisuObrisani,
+		"Iz arhive su izdvojena 3 sata, " + od(10, 12) + ": očitanje je u programu obrisano, ostalo bez vodostaja ili označeno kao nepouzdano. Prognoza iz njih ne uči.",
+		"Iz arhive je izdvojen 1 sat, " + satOznake(sat(0)) + ": očitanje je u programu obrisano, ostalo bez vodostaja ili označeno kao nepouzdano. Prognoza iz njega ne uči.",
 	}
 	if g := h.izdvojeniSati(context.Background(), &models.Station{Code: "proba"}, nil, true, models.CekanjeRucnog{}, time.Now()); !slices.Equal(g, want) {
 		t.Errorf("natpis:\n%s\nželim:\n%s", strings.Join(g, "\n"), strings.Join(want, "\n"))

@@ -35,14 +35,14 @@ const razlogUredjaja = "mjerni uređaj je bio u kvaru"
 // razlogRucnog piše se za izdvojeno ručno očitanje (arhiva.RucniIzvor).
 const razlogRucnog = "ručno očitanje nije izmjereno ili nije pouzdano"
 
-// razlogObrisanog piše se za očitanje koje je u programu obrisano ili
-// označeno kao loše. Uz njega ne piše da sat nije obrisan (krajNatpisa).
-const razlogObrisanog = "očitanje je u programu obrisano ili označeno kao nepouzdano"
+// razlogObrisanog piše se za očitanje koje je u programu obrisano,
+// ispražnjeno ili označeno kao loše. Uz njega ne piše da sat nije obrisan (krajNatpisa).
+const razlogObrisanog = "očitanje je u programu obrisano, ostalo bez vodostaja ili označeno kao nepouzdano"
 
 // razloziPopisa su tekstovi razloga iz popisa kvarova programa koji ne
 // ovise ni o čemu drugom.
 var razloziPopisa = map[string]string{
-	arhiva.RazlogSkok:     "vrijednost uređaja naglo je odskočila ili je previsoka za ovu letvu",
+	arhiva.RazlogSkok:     "vrijednost uređaja naglo je odskočila, previsoka je za ovu letvu ili čeka da je potvrdi iduće očitanje",
 	arhiva.RazlogObrisano: razlogObrisanog,
 }
 

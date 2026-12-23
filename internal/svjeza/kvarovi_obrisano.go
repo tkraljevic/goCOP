@@ -20,8 +20,8 @@ import (
 // popis kvarova programa izdvaja u niz kvara.
 
 // napomenaObrisanog stoji u popisu uz sate čijih vrijednosti u bazi više
-// nema.
-const napomenaObrisanog = "očitanje je u bazi obrisano, ostalo bez te vrijednosti ili nije pouzdano"
+// nema i uz protok koji je izvor dao uz vodostaj koji je poslije ispravljen.
+const napomenaObrisanog = "očitanje je u bazi obrisano, ostalo bez te vrijednosti, nije pouzdano ili mu je ispravljen vodostaj"
 
 // retciObrisanih su retci za uložene vrijednosti živih izvora kojih u bazi
 // više nema. Pišu se iznova svaki put, bez obzira na starost i na to je li
