@@ -1,9 +1,13 @@
 package web
 
 import (
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -12,10 +16,9 @@ import (
 )
 
 // Svaki gumb na listu je zaseban obrazac. Stranica zato učita skriptu koja
-// pita prije nego što drugi obrazac odbaci nespremljene uvjete ili novi
-// upis, a između uvjeta i novog upisa čuva nespremljeno u pregledniku.
-// Potvrda lista nema svoje pitanje u onsubmit, nego ga skripta spoji s
-// upozorenjem, da se ne pita dvaput.
+// uvjete sprema u pozadini i pita prije nego što drugi obrazac odbaci
+// nespremljeno. „Potvrdi list” pita i bez skripte; skripta to pitanje
+// makne i spoji ga s upozorenjem, da se ne pita dvaput.
 func TestListUcitavaSkriptuZaNespremljeno(t *testing.T) {
 	p := novaListProba(t)
 	w := p.posluzi(t, httptest.NewRequest(http.MethodGet, p.put, nil))
@@ -24,59 +27,57 @@ func TestListUcitavaSkriptuZaNespremljeno(t *testing.T) {
 	}
 	b := w.Body.String()
 	skripta := regexp.MustCompile(`<script src="[^"]*js/dnevnik-list\.js[^"]*"[^>]*>`).FindString(b)
-	if skripta == "" {
-		t.Fatal("stranica lista ne učitava dnevnik-list.js")
-	}
-	for _, dio := range []string{`data-dnevnik="` + p.j.ID + `"`, `data-list="`, `data-korisnik="` + p.osoba.ID.String() + `"`} {
-		if !strings.Contains(skripta, dio) {
-			t.Errorf("skripta lista nema %s: %s", dio, skripta)
-		}
-	}
-	if !strings.Contains(p.put, regexp.MustCompile(`data-list="([^"]+)"`).FindStringSubmatch(skripta + ` data-list=""`)[1]) {
-		t.Errorf("data-list nije list sa stranice %s: %s", p.put, skripta)
+	if !strings.Contains(skripta, `data-dnevnik="`+p.j.ID+`"`) {
+		t.Errorf("stranica lista ne učitava dnevnik-list.js s dnevnikom: %q", skripta)
 	}
 	potvrdi := regexp.MustCompile(`<form[^>]*class="lista-potvrdi"[^>]*>`).FindString(b)
-	if !strings.Contains(potvrdi, `data-potvrda="Potvrditi list 1 za izvođača?"`) || strings.Contains(potvrdi, "onsubmit") {
-		t.Errorf("potvrda lista mora pitati samo kroz skriptu: %s", potvrdi)
+	if !strings.Contains(potvrdi, `data-potvrda="Potvrditi list 1 za izvođača?"`) || !strings.Contains(potvrdi, `onsubmit="return confirm(this.dataset.potvrda)"`) {
+		t.Errorf("potvrda lista mora pitati i bez skripte: %s", potvrdi)
+	}
+	for _, klasa := range []string{"lista-uvjeti", "lista-novi-upis"} {
+		if !regexp.MustCompile(`<form[^>]*class="[^"]*\b` + klasa + `\b`).MatchString(b) {
+			t.Errorf("stranica nema obrazac %s koji skripta traži", klasa)
+		}
 	}
 }
 
-// Dijelovi skripte o kojima ovisi da korisnik ništa ne izgubi. Ponašanje u
-// pregledniku provjereno je ručno; ovaj test pazi da se pri izmjeni ne izgube.
-func TestSkriptaListaCuvaNespremljeno(t *testing.T) {
-	sadrzaj, err := fs.ReadFile(webassets.Files, "static/js/dnevnik-list.js")
+// Ponašanje skripte lista u Nodeu, s najmanjim lažnim DOM-om
+// (testdata/dnevnik_list_proba.js): spremanje uvjeta u pozadini i njegovi
+// neuspjesi, „Upiši” uz nespremljene uvjete, pitanja ostalih gumba,
+// prijelom retka i zauzeti gumbi. Bez Nodea test se preskače.
+func TestSkriptaListaUNodeu(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nije dostupan; skripta lista se ne izvodi")
+	}
+	skripta, err := fs.ReadFile(webassets.Files, "static/js/dnevnik-list.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := string(sadrzaj)
-	for _, dio := range []string{
-		"e.value !== e.defaultValue",
-		"e.checked !== e.defaultChecked",
-		"e.selectedIndex !== izvorniIzbor(e)",
-		`e.type === "hidden") return false`,
-		// u nacrt idu samo mijenjana polja, s rednim mjestom
-		"if (!poljeMijenjano(e)) return;",
-		"polja.push([e.name, i,",
-		`if (prilike && f.elements.namedItem("weather_edited"))`,
-		`!mijenjan(upis) || spremiNacrt("upis", upis) || window.confirm(pitanje(f, false, true))`,
-		`!mijenjan(uvjeti) || spremiNacrt("uvjeti", uvjeti) || window.confirm(pitanje(f, true, false))`,
-		"return PREFIKS + korisnik + \":\" + list + \":\" + ime;",
-		"pocistiNacrte();",
-		`if (k.indexOf(PREFIKS + korisnik + ":") !== 0 || !zapis || Date.now() - zapis.kad > ROK_NACRTA)`,
-		`if (nacrtUvjeta && uvjeti) vratiNacrt("uvjeti", uvjeti, nacrtUvjeta)`,
-		`if (nacrtUpisa && upis) vratiNacrt("upis", upis, nacrtUpisa)`,
-		"if (nacrtUpisa && !upis) pokaziTekstUpisa(nacrtUpisa)",
-		"if (vraceno) natpis(ime, f);",
-		`if (mijenjan(upis)) natpis("upis", upis);`,
-		`uvjeti: "Uvjeti još nisu spremljeni."`,
-		`upis: "Novi upis još nije spremljen."`,
-		"Uvjeti i novi upis nisu spremljeni i izgubit će se.",
-		"Uvjeti na listu nisu spremljeni i izgubit će se.",
-		"Novi upis nije spremljen i izgubit će se.",
-		"e.stopPropagation();\n    }\n  }, true);",
-	} {
-		if !strings.Contains(s, dio) {
-			t.Errorf("dnevnik-list.js nema %q", dio)
-		}
+	proba, err := os.ReadFile("testdata/dnevnik_list_proba.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := filepath.Join(t.TempDir(), "list.js")
+	kod := string(proba) + "\nfunction SKRIPTA() {\n" + string(skripta) + "\n}\n"
+	if err := os.WriteFile(put, []byte(kod), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	izlaz, err := exec.Command(node, put).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, izlaz)
+	}
+	var ishod struct {
+		Slucajeva int      `json:"slucajeva"`
+		Greske    []string `json:"greske"`
+	}
+	if err := json.Unmarshal(izlaz, &ishod); err != nil {
+		t.Fatalf("izlaz probe: %v\n%s", err, izlaz)
+	}
+	if ishod.Slucajeva < 14 {
+		t.Errorf("proba je prošla samo %d slučajeva", ishod.Slucajeva)
+	}
+	for _, g := range ishod.Greske {
+		t.Error(g)
 	}
 }

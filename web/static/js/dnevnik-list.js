@@ -2,34 +2,39 @@
 // samo svoja polja. Uvjeti i novi upis koji nisu spremljeni tako bi se tiho
 // izgubili kad se pritisne nešto drugo.
 //
-// - „Spremi uvjete” i „Povuci” čuvaju započet novi upis, a „Upiši” čuva
-//   nespremljene uvjete: mijenjana polja spreme se u pregledniku i vrate
-//   nakon učitavanja istog lista, uz natpis da još nisu spremljena.
-// - Svaki drugi obrazac lista prije slanja pita kad bi se nešto izgubilo,
-//   a pita i kad se nacrt ne da spremiti.
+// - „Spremi uvjete” dok je započet novi upis šalje uvjete u pozadini:
+//   stranica se ne učitava ponovno, pa novi upis ostaje kakav jest.
+// - „Upiši” dok uvjeti nisu spremljeni pita treba li ih spremiti zajedno s
+//   upisom; uvjeti se tada spreme u pozadini, a upis se šalje tek kad oni
+//   prođu.
+// - Svaki drugi obrazac lista pita prije nego što nešto odbaci.
 //
 // Izmjena se gleda prema onome što je poslužitelj poslao (defaultValue i
-// srodni), pa natrag i naprijed u pregledniku ne prevare provjeru. Vraćaju
-// se samo polja koja je korisnik mijenjao, da staro polje ne pregazi ono
-// što je netko drugi u međuvremenu upisao.
+// srodni), pa natrag i naprijed u pregledniku ne prevare provjeru. Bez
+// skripte „Potvrdi list” pita svojim onsubmit.
 (function () {
   "use strict";
 
   var skripta = document.currentScript;
-  var list = skripta && skripta.dataset.list;
   var dnevnik = skripta && skripta.dataset.dnevnik;
-  var korisnik = skripta && skripta.dataset.korisnik;
-  if (!list || !dnevnik || !korisnik) return;
+  if (!dnevnik) return;
 
-  var ROK_NACRTA = 10 * 60 * 1000;
-  var PREFIKS = "dnevnik-list-nacrt:";
-  // Polja prilika: uz njih se vraća i weather_edited, da se ručno upisane
-  // prilike ne zamijene povučenima.
-  var PRILIKE = { temperature: true, wind_from: true, wind_to: true, pressure: true, precipitation: true };
-  var NATPIS = { uvjeti: "Uvjeti još nisu spremljeni.", upis: "Novi upis još nije spremljen." };
+  // „Povuci vrijeme i vodostaje” šalje i polje Vodostaji, pa se ono tada
+  // ne gubi.
+  var VODOSTAJI = "water_levels";
+  var SPREMLJENO = "Uvjeti na listu su spremljeni.";
+  var ISTEKLA = "Uvjeti nisu spremljeni: prijava je istekla. Prijavi se u drugoj kartici, pa ih spremi ponovno; upisano je ostalo na stranici.";
+  var PREKID = "Uvjeti nisu spremljeni: veza s poslužiteljem je prekinuta. Upisano je ostalo na stranici; pokušaj ponovno.";
+  var CUDNO = "Uvjeti nisu spremljeni: poslužitelj nije odgovorio kako treba. Upisano je ostalo na stranici; pokušaj ponovno.";
 
-  function obrazac(klasa) {
-    return document.querySelector("form." + klasa);
+  var uvjeti = document.querySelector("form.lista-uvjeti");
+  var upis = document.querySelector("form.lista-novi-upis");
+  var potvrdi = document.querySelector("form.lista-potvrdi");
+  // Skripta pita sama, zajedno s upozorenjem, pa onsubmit ne smije pitati
+  // drugi put.
+  if (potvrdi) {
+    potvrdi.onsubmit = null;
+    potvrdi.removeAttribute("onsubmit");
   }
 
   function izvorniIzbor(s) {
@@ -39,194 +44,174 @@
     return s.options.length ? 0 : -1;
   }
 
+  // Jednoredno polje izbaci prijelom retka iz vrijednosti, a defaultValue
+  // ga zadrži; textarea prijelom \r\n pretvori u \n.
+  function bezPrijeloma(e, v) {
+    return e.tagName === "TEXTAREA" ? String(v).replace(/\r\n?/g, "\n") : String(v).replace(/[\r\n]+/g, "");
+  }
+
   function poljeMijenjano(e) {
-    if (!e.name || e.disabled || e.type === "hidden") return false;
+    if (!e.name || e.disabled || e.type === "hidden" || e.tagName === "BUTTON") return false;
     if (e.type === "checkbox" || e.type === "radio") return e.checked !== e.defaultChecked;
     if (e.tagName === "SELECT") return e.selectedIndex !== izvorniIzbor(e);
-    if (e.tagName === "BUTTON") return false;
-    return e.value !== e.defaultValue;
+    return bezPrijeloma(e, e.value) !== bezPrijeloma(e, e.defaultValue);
   }
 
-  function mijenjan(f) {
-    return !!f && Array.prototype.some.call(f.elements, poljeMijenjano);
-  }
-
-  function kljuc(ime) {
-    return PREFIKS + korisnik + ":" + list + ":" + ime;
-  }
-
-  // Samo mijenjana polja, svako s rednim mjestom među poljima istog imena,
-  // da se retci osoblja i strojeva ne pomaknu.
-  function mijenjanaPolja(f) {
-    var polja = [];
-    var redom = {};
-    var prilike = false;
-    Array.prototype.forEach.call(f.elements, function (e) {
-      if (!e.name) return;
-      var i = redom[e.name] || 0;
-      redom[e.name] = i + 1;
-      if (!poljeMijenjano(e)) return;
-      if (PRILIKE[e.name]) prilike = true;
-      polja.push([e.name, i, e.type === "checkbox" || e.type === "radio" ? e.checked : e.value]);
+  function mijenjan(f, osim) {
+    return !!f && Array.prototype.some.call(f.elements, function (e) {
+      return e.name !== osim && poljeMijenjano(e);
     });
-    if (prilike && f.elements.namedItem("weather_edited")) polja.push(["weather_edited", 0, "1"]);
-    return polja;
   }
 
-  // Vraća false kad se nacrt ne da spremiti (bez spremišta, puno).
-  function spremiNacrt(ime, f) {
-    try {
-      sessionStorage.setItem(kljuc(ime), JSON.stringify({ kad: Date.now(), polja: mijenjanaPolja(f) }));
-      return true;
-    } catch (greska) {
-      return false;
-    }
-  }
-
-  // Nacrt koji nitko neće preuzeti (istekao, drugog korisnika) se briše.
-  function pocistiNacrte() {
-    try {
-      for (var i = sessionStorage.length - 1; i >= 0; i--) {
-        var k = sessionStorage.key(i);
-        if (!k || k.indexOf(PREFIKS) !== 0) continue;
-        var zapis = null;
-        try { zapis = JSON.parse(sessionStorage.getItem(k)); } catch (greska) { zapis = null; }
-        if (k.indexOf(PREFIKS + korisnik + ":") !== 0 || !zapis || Date.now() - zapis.kad > ROK_NACRTA) {
-          sessionStorage.removeItem(k);
+  // Dok slanje traje, gumbi uvjeta i novog upisa su zauzeti, pa dvostruki
+  // klik i spor odgovor ne pošalju isto dvaput.
+  var zauzeto = false;
+  function zauzmi(da) {
+    zauzeto = da;
+    [uvjeti, upis].forEach(function (f) {
+      if (!f) return;
+      Array.prototype.forEach.call(f.querySelectorAll("button"), function (b) {
+        if (da) {
+          b.dataset.biloZauzeto = b.disabled ? "1" : "";
+          b.disabled = true;
+        } else if ("biloZauzeto" in b.dataset) {
+          b.disabled = b.dataset.biloZauzeto === "1";
+          delete b.dataset.biloZauzeto;
         }
-      }
-    } catch (greska) {
-      // bez spremišta nema ni nacrta
-    }
-  }
-
-  function uzmiNacrt(ime) {
-    try {
-      var zapis = JSON.parse(sessionStorage.getItem(kljuc(ime)) || "null");
-      sessionStorage.removeItem(kljuc(ime));
-      return zapis && zapis.polja ? zapis : null;
-    } catch (greska) {
-      return null;
-    }
-  }
-
-  // Dodatni retci osoblja i strojeva dodaju se prije vraćanja, istom
-  // funkcijom kao gumb „+ Još jedan redak”.
-  function dodajRetke(f, polja) {
-    var treba = {};
-    polja.forEach(function (p) { treba[p[0]] = Math.max(treba[p[0]] || 0, p[1] + 1); });
-    [["staff-rows", "staff_name", "staff_n", "uloge"], ["machine-rows", "machine_name", "machine_n", "strojevi"]].forEach(function (r) {
-      var trazi = Math.max(treba[r[1]] || 0, treba[r[2]] || 0);
-      while (typeof window.addCountRow === "function" && f.querySelectorAll('[name="' + r[1] + '"]').length < trazi) {
-        window.addCountRow(r[0], r[1], r[2], r[3]);
-      }
+      });
     });
   }
 
-  function natpis(ime, f) {
-    if (!f || f.querySelector(".lista-nacrt")) return;
+  function poruka(f, tekst, uspjeh) {
+    var stara = f.querySelector(".lista-poruka");
+    if (stara) stara.remove();
     var n = document.createElement("div");
-    n.className = "alert alert-warning lista-nacrt";
-    n.setAttribute("role", "status");
-    n.textContent = NATPIS[ime];
+    n.className = "alert " + (uspjeh ? "alert-success" : "alert-danger") + " lista-poruka";
+    n.setAttribute("role", uspjeh ? "status" : "alert");
+    n.textContent = tekst;
     var naslov = f.querySelector("h2");
     if (naslov) naslov.after(n); else f.prepend(n);
   }
 
-  function vratiNacrt(ime, f, zapis) {
-    dodajRetke(f, zapis.polja);
-    var vraceno = false;
-    zapis.polja.forEach(function (p) {
-      var e = f.querySelectorAll('[name="' + p[0] + '"]')[p[1]];
-      if (!e) return;
-      if (e.type === "checkbox" || e.type === "radio") {
-        e.checked = p[2] === true;
-      } else {
-        e.value = p[2];
-      }
-      if (e.tagName === "SELECT") e.dispatchEvent(new Event("change"));
-      vraceno = true;
-    });
-    if (vraceno) natpis(ime, f);
+  // Šalje uvjete u pozadini. Uspjeh je samo preusmjerenje natrag na list
+  // s porukom o uspjehu: tada obrazac uvjeta postane onaj iz odgovora (s
+  // pravim vodostaji_prije). Inače se pokaže poruka i ništa se ne mijenja.
+  // Vraća obećanje s true kad su uvjeti spremljeni.
+  function spremiUvjete() {
+    var f = uvjeti;
+    zauzmi(true);
+    // Tijelo kao kod običnog slanja (application/x-www-form-urlencoded):
+    // poslužitelj čita obrazac s ParseForm, koji multipart ne čita, pa bi
+    // FormData spremio prazne uvjete.
+    return fetch(f.action, { method: "POST", body: new URLSearchParams(new FormData(f)), credentials: "same-origin" })
+      .then(function (odg) {
+        var adresa = new URL(odg.url, location.href);
+        if (adresa.pathname === "/login") return { greska: ISTEKLA };
+        if (!odg.ok || adresa.pathname !== location.pathname) return { greska: CUDNO };
+        if (adresa.searchParams.get("error")) return { greska: adresa.searchParams.get("error") };
+        if (!adresa.searchParams.get("success")) return { greska: CUDNO };
+        return odg.text().then(function (html) {
+          return { uspjeh: adresa.searchParams.get("success"), html: html };
+        });
+      }, function () {
+        return { greska: PREKID };
+      })
+      .then(function (ishod) {
+        zauzmi(false);
+        if (ishod.greska) {
+          poruka(f, ishod.greska, false);
+          return false;
+        }
+        var novi = new DOMParser().parseFromString(ishod.html, "text/html").querySelector("form.lista-uvjeti");
+        if (novi) {
+          novi = document.importNode(novi, true);
+          f.replaceWith(novi);
+          uvjeti = novi;
+        }
+        poruka(uvjeti, ishod.uspjeh || SPREMLJENO, true);
+        return true;
+      });
   }
 
-  // List je u međuvremenu potvrđen ili pun, pa obrasca za novi upis nema:
-  // tekst se pokaže da se može kopirati.
-  function pokaziTekstUpisa(zapis) {
-    var tekst = zapis.polja.filter(function (p) { return p[0] === "text"; }).map(function (p) { return p[2]; }).join("");
-    var odjeljak = document.getElementById("upisi");
-    if (!tekst || !odjeljak) return;
-    var okvir = document.createElement("div");
-    okvir.className = "alert alert-warning lista-nacrt";
-    okvir.setAttribute("role", "status");
-    var p = document.createElement("p");
-    p.textContent = "Novi upis nije spremljen: list je u međuvremenu potvrđen ili pun. Tekst upisa možeš kopirati:";
-    var polje = document.createElement("textarea");
-    polje.className = "form-control";
-    polje.readOnly = true;
-    polje.rows = 4;
-    polje.value = tekst;
-    okvir.append(p, polje);
-    odjeljak.append(okvir);
+  // Šalje obrazac mimo provjere: provjera je već pitala.
+  var propusti = null;
+  function posalji(f, gumb) {
+    propusti = f;
+    if (gumb && gumb.form === f) f.requestSubmit(gumb); else f.requestSubmit();
   }
 
   function pitanje(f, uvjetiMijenjani, upisMijenjan) {
     var potvrda = f.dataset.potvrda || "";
     var sto;
-    var kako;
     if (uvjetiMijenjani && upisMijenjan) {
-      sto = "Uvjeti i novi upis nisu spremljeni i izgubit će se.";
-      kako = "Za spremanje odustani i pritisni „Spremi uvjete”, pa „Upiši”.";
+      sto = "Uvjeti na listu i novi upis nisu spremljeni i izgubit će se.";
     } else if (uvjetiMijenjani) {
       sto = "Uvjeti na listu nisu spremljeni i izgubit će se.";
-      kako = "Za spremanje odustani i pritisni „Spremi uvjete”.";
     } else if (upisMijenjan) {
       sto = "Novi upis nije spremljen i izgubit će se.";
-      kako = "Za spremanje odustani i pritisni „Upiši”.";
     } else {
       return potvrda;
     }
-    var nastavak = potvrda ? potvrda.replace(/\?$/, " bez toga?") : "Nastaviti bez toga?";
-    return sto + " " + nastavak + " " + kako;
+    return sto + " " + (potvrda ? potvrda.replace(/\?$/, " bez spremanja?") : "Nastaviti bez spremanja?");
   }
 
-  var uvjeti = obrazac("lista-uvjeti");
-  var upis = obrazac("lista-novi-upis");
-  pocistiNacrte();
-  var nacrtUvjeta = uzmiNacrt("uvjeti");
-  var nacrtUpisa = uzmiNacrt("upis");
-  if (nacrtUvjeta && uvjeti) vratiNacrt("uvjeti", uvjeti, nacrtUvjeta);
-  if (nacrtUpisa && upis) vratiNacrt("upis", upis, nacrtUpisa);
-  if (nacrtUpisa && !upis) pokaziTekstUpisa(nacrtUpisa);
-  // Natrag i naprijed vrate upisano bez nacrta: natpis i tada kaže da nije
-  // spremljeno. pageshow dolazi nakon što preglednik vrati polja.
-  window.addEventListener("pageshow", function () {
-    if (mijenjan(uvjeti)) natpis("uvjeti", uvjeti);
-    if (mijenjan(upis)) natpis("upis", upis);
-  });
-
-  // Prije slanja: drugi obrazac se sprema u nacrt, a kad to ne ide, pita se.
-  function smijePoslati(f) {
-    if (f === uvjeti) {
-      return !mijenjan(upis) || spremiNacrt("upis", upis) || window.confirm(pitanje(f, false, true));
-    }
-    if (f === upis) {
-      return !mijenjan(uvjeti) || spremiNacrt("uvjeti", uvjeti) || window.confirm(pitanje(f, true, false));
-    }
-    var p = pitanje(f, mijenjan(uvjeti), mijenjan(upis));
-    return !p || window.confirm(p);
+  function zaustavi(e) {
+    e.preventDefault();
+    e.stopPropagation();
   }
 
   var put = "/dnevnici/" + dnevnik + "/";
+  function obrazacLista(f) {
+    return !!f && (f.method || "").toLowerCase() === "post" && new URL(f.action, location.href).pathname.indexOf(put) === 0;
+  }
+
   // Faza hvatanja: pitanje ide prije prompta za razlog poništenja, a uz
   // „Odustani” se prompt i ne otvori.
   document.addEventListener("submit", function (e) {
     var f = e.target;
-    if (e.defaultPrevented || !f || (f.method || "").toLowerCase() !== "post") return;
-    if (new URL(f.action, location.href).pathname.indexOf(put) !== 0) return;
-    if (!smijePoslati(f)) {
-      e.preventDefault();
-      e.stopPropagation();
+    if (e.defaultPrevented || !obrazacLista(f)) return;
+    if (propusti === f) {
+      propusti = null;
+      return;
     }
+    if (zauzeto) {
+      zaustavi(e);
+      return;
+    }
+    var gumb = e.submitter;
+    var povuci = f === uvjeti && gumb && gumb.hasAttribute("formaction");
+    if (f === uvjeti && !povuci) {
+      if (mijenjan(upis)) {
+        zaustavi(e);
+        spremiUvjete();
+      }
+      return;
+    }
+    if (f === upis && mijenjan(uvjeti)) {
+      zaustavi(e);
+      if (window.confirm("Uvjeti na listu nisu spremljeni. Spremiti ih zajedno s upisom?")) {
+        spremiUvjete().then(function (spremljeno) {
+          if (spremljeno) posalji(upis, gumb);
+        });
+      } else if (window.confirm(pitanje(f, true, false).replace("Nastaviti bez spremanja?", "Upisati bez njih?"))) {
+        posalji(upis, gumb);
+      }
+      return;
+    }
+    var p = f === upis ? "" : pitanje(f, mijenjan(uvjeti, povuci ? VODOSTAJI : ""), mijenjan(upis));
+    if (p && !window.confirm(p)) zaustavi(e);
   }, true);
+
+  // Obrazac koji odlazi zauzme gumbe tek nakon što su svi slušači rekli
+  // svoje (prompt za razlog, pitanje), i tek iza ovog trenutka, da gumb
+  // koji je poslao obrazac još uđe u poslano.
+  document.addEventListener("submit", function (e) {
+    if (!e.defaultPrevented && (e.target === uvjeti || e.target === upis)) {
+      setTimeout(function () { zauzmi(true); }, 0);
+    }
+  });
+  // Natrag u pregledniku vrati stranicu iz predmemorije sa zauzetim gumbima.
+  window.addEventListener("pageshow", function () {
+    if (zauzeto) zauzmi(false);
+  });
 })();
