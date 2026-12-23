@@ -21,9 +21,6 @@ type NestaoIspravak struct {
 	// onakav kakav je na površini: list vodočuvara složen iz povijesti,
 	// račun i dužnost bez promjene koja čeka potvrdu.
 	Vidljiva ledger.Version
-	// IzPovijesti: zapis se slaže iz cijele povijesti, pa pregledana oznaka
-	// samo miče ispravak s popisa, a sažimanje i dalje ima svoja pravila
-	IzPovijesti bool
 }
 
 // bezPopisaIspravaka su zapisi koje ne uređuje čovjek ili vrijede sami za
@@ -33,14 +30,6 @@ var bezPopisaIspravaka = map[string]bool{
 	"memberships": true, "ovlasti": true, entitetOpozivi: true, "zahtjevi_obnove": true,
 	"dogadjaji_kljuca": true, "obavijesti_roka": true,
 	EntityPotpisniIzdavatelji: true, EntityPotvrdePrava: true,
-}
-
-// slozeniIzPovijesti su zapisi kojima površina ne ovisi samo o zadnjoj
-// verziji. Dnevnog lista vodočuvara ovdje nema: kad je ispravak pregledan,
-// sažimanje list upiše kakav vrijedi i ispravak smije obrisati.
-var slozeniIzPovijesti = map[string]bool{
-	EntityAkti: true, EntityJournals: true, EntityJournalSheets: true, EntityJournalEntries: true, EntityDezurstva: true,
-	EntityVodocuvarskiIzvornici: true,
 }
 
 // NestaliIspravci su nepregledani nestali ispravci koje administrator može
@@ -63,9 +52,52 @@ func NestaliIspravci(ctx context.Context, db *sql.DB, rec *ledger.Recorder) ([]N
 		if vrijedi || istiZapis(v, vidljiva) {
 			continue
 		}
-		out = append(out, NestaoIspravak{Ispravak: v, Vidljiva: vidljiva, IzPovijesti: slozeniIzPovijesti[v.Entity]})
+		out = append(out, NestaoIspravak{Ispravak: v, Vidljiva: vidljiva})
 	}
 	return out, nil
+}
+
+// pregledaoProgram stoji uz oznaku pregledanog ispravka kad ju je upisao
+// program, a ne čovjek
+const pregledaoProgram = "program"
+
+// OznaciPrazneIspravke označi pregledanima nestale ispravke koji ne mijenjaju
+// ništa (prazanIspravak). Na popisu ih nema, pa ih čovjek ne može označiti, a
+// brisanje bi ih svejedno čekalo. Vraća koliko ih je označeno; ispravak koji
+// se ne da usporediti ostaje neoznačen, a razlog je u grešci.
+func OznaciPrazneIspravke(ctx context.Context, db *sql.DB, rec *ledger.Recorder) (int, error) {
+	svi, err := rec.NepregledaniIspravci(ctx)
+	greske := []error{err}
+	n := 0
+	for _, v := range svi {
+		prazan, err := prazanIspravak(ctx, db, rec, v)
+		if prazan {
+			err = rec.OznaciPregledanim(ctx, v.VersionID, pregledaoProgram)
+		}
+		if prazan && err == nil {
+			n++
+		}
+		greske = append(greske, err)
+	}
+	return n, errors.Join(greske...)
+}
+
+// prazanIspravak javlja da nestao ispravak nosi isto što i zadnja verzija
+// zapisa, a popis ga zato ne pokazuje. Nije prazan zapis koji popis ne vodi
+// (bezPopisaIspravaka), ispravak koji se ne da pročitati ni ispravak verzije
+// predaleko ispred sata: nju čišćenje knjige smije obrisati, a tada vrijedi
+// ispravak.
+func prazanIspravak(ctx context.Context, db *sql.DB, rec *ledger.Recorder, v ledger.Version) (bool, error) {
+	if bezPopisaIspravaka[v.Entity] || !ledger.StaneIza(v.Supersedes) || !v.Archived && poljaZapisa(v) == nil {
+		return false, nil
+	}
+	zadnja, err := rec.Latest(ctx, v.Entity, v.EntityID)
+	if err != nil || !istiZapis(v, *zadnja) {
+		return false, err
+	}
+	// račun i dužnost smiju čekati potvrdu, pa program ne pokazuje zadnju
+	vidljiva, vrijedi, err := vidljivaUz(ctx, db, rec, v)
+	return err == nil && (vrijedi || istiZapis(v, vidljiva)), err
 }
 
 // ponovljenoBrisanje je spomenik koji je program upisao u poretku iza tuđeg

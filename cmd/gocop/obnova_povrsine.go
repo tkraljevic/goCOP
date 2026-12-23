@@ -58,6 +58,19 @@ func obnovaPriPokretanju(ctx context.Context, baza *sql.DB, rec *ledger.Recorder
 	obnoviPovrsinu(ctx, baza, rec)
 	log.Printf("Obnova površine pri pokretanju: zadnja verzija %d zapisa za %s, ponovna primjena zapisa s više verzija (od toga %d očitanja) za %s",
 		n, zadnje.Round(time.Millisecond), ocitanja, time.Since(pocetak).Round(time.Millisecond))
+	oznaciPrazneIspravke(ctx, baza, rec)
+}
+
+// oznaciPrazneIspravke miče s čekanja na pregled ispravke koji ne mijenjaju
+// ništa (repository.OznaciPrazneIspravke)
+func oznaciPrazneIspravke(ctx context.Context, baza *sql.DB, rec *ledger.Recorder) {
+	n, err := repository.OznaciPrazneIspravke(ctx, baza, rec)
+	if n > 0 {
+		log.Printf("Ispravci koji se ne vide: %d ne mijenja ništa, pa ih ne treba pregledati", n)
+	}
+	if err != nil {
+		log.Printf("Ispravci koji se ne vide: oni koji ne mijenjaju ništa nisu svi označeni pregledanima: %v", err)
+	}
 }
 
 // ocitanjaSViseVerzija broji očitanja s više od jedne verzije u knjizi. Upit

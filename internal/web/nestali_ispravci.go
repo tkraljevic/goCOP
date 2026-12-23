@@ -154,7 +154,6 @@ type RedakNestalog struct {
 	Vrsta, Ime   string
 	Vidi, Pisalo []string // redci usporedbe, isti broj polja s obje strane
 	Kad, Cvor    string
-	SamoPopis    bool // oznaka samo miče ispravak s popisa
 	SatNaprijed  bool // vidljiva verzija je više od dana ispred sata, pa umjesto gumba stoji uputa
 }
 
@@ -213,7 +212,7 @@ func slozeniPopis(ctx context.Context, db *sql.DB, rec *ledger.Recorder, sada ti
 
 func redakNestalog(n repository.NestaoIspravak, imena imenaOznaka, sada time.Time) RedakNestalog {
 	v := n.Ispravak
-	r := RedakNestalog{VersionID: v.VersionID, Vrsta: vrstaIspravka(v.Entity), Kad: satRacunala(v.CreatedAt), Cvor: v.NodeID, SamoPopis: n.IzPovijesti}
+	r := RedakNestalog{VersionID: v.VersionID, Vrsta: vrstaIspravka(v.Entity), Kad: satRacunala(v.CreatedAt), Cvor: v.NodeID}
 	oznaka, _ := ledger.VrijemeOznake(v.Supersedes) // oznaka iz knjige je ispravna
 	r.SatNaprijed = oznaka.After(sada.Add(24 * time.Hour))
 	r.Ime = imeIspravka(n, imena)
@@ -243,7 +242,7 @@ func imeIspravka(n repository.NestaoIspravak, imena imenaOznaka) string {
 func usporedba(n repository.NestaoIspravak, imena imenaOznaka) (vidi, pisalo []string) {
 	switch {
 	case n.Ispravak.Archived:
-		return nil, []string{"Zapis je bio obrisan."}
+		return []string{"Zapis se vidi."}, []string{"Zapis je bio obrisan."}
 	case n.Vidljiva.Archived:
 		vidi = []string{"Zapis je obrisan."}
 	}

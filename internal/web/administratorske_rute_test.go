@@ -94,7 +94,7 @@ func TestOdrzavanjeBazeIClanoveMrezeVidiSamoAdministrator(t *testing.T) {
 	// ispravke koji se ne vide javlja Stanje razmjene, a pregledanima ih
 	// označava samo administrator
 	s.db = baza
-	nestaoZapis(t, baza, repository.EntityStations, letvaIspravka, letvaSNazivom("Batina"), letvaSNazivom("Batina gornja"), time.Hour)
+	nestaoZapis(t, baza, repository.EntityStations, letvaIspravka, letvaSNazivom("Vrbik"), letvaSNazivom("Vrbik gornji"), time.Hour)
 	for sesija, vidi := range map[string]bool{sesijaAne: false, sesijaIve: true} {
 		if w := zahtjev("/sinkronizacija", sesija); w.Code != http.StatusOK || strings.Contains(w.Body.String(), glavnoIspravaka(1)) != vidi {
 			t.Errorf("Stanje razmjene: %d, administrator %v", w.Code, vidi)

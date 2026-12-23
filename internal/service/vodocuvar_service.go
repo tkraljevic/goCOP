@@ -632,8 +632,7 @@ func (s *VodocuvarService) SpremiSPorukom(ctx context.Context, u *models.User, d
 		return nil, "", err
 	}
 	// vodočuvarov upis: nacrt s drugog čvora bez njega ne prepisuje ovaj tekst
-	napisano := time.Now()
-	l.NapisanoAt = &napisano
+	l.NapisanoAt = vrijemeUpisa(l.NapisanoAt, time.Now())
 	// svaki list nosi redni broj od prvog spremanja, kao stranica u knjizi;
 	// nacrt za budući dan broj dobiva tek kad njegov dan počne
 	if err := s.dodijeliBroj(ctx, l); err != nil {
@@ -646,6 +645,18 @@ func (s *VodocuvarService) SpremiSPorukom(ctx context.Context, u *models.User, d
 		return nil, "", err
 	}
 	return l, "", nil
+}
+
+// vrijemeUpisa je vrijeme vodočuvarova upisa: sada, a kad je prethodni upis
+// istog nacrta spremljen dok je sat bio naprijed, milisekundu iza njega.
+// Inače bi pri slaganju lista vrijedio stariji tekst. Upis više od dana
+// ispred sata ne vuče novi za sobom: takav je ispravak na popisu ispravaka
+// koji se ne vide.
+func vrijemeUpisa(prethodni *time.Time, sada time.Time) *time.Time {
+	if prethodni != nil && !prethodni.Before(sada) && !prethodni.After(sada.Add(24*time.Hour)) {
+		sada = prethodni.Add(time.Millisecond)
+	}
+	return &sada
 }
 
 // pripremiZaSpremanje je Pripremi za spremanje obrasca. List za dan koji je

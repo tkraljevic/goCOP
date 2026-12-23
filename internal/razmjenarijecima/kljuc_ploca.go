@@ -22,12 +22,23 @@ func upozorenjeKljucaISata(u peers.Upozorenje) string {
 		return fmt.Sprintf("Članstvo ovih računala opozvalo je računalo s ovlašću za primanje, a njihova ovlast za primanje i dalje vrijedi: %s. Ovlast oduzima samo računalo s ključem mreže: na stranici Ovo računalo i mreža, pod Mreža, klikni Oduzmi ovlast za primanje uz svako od njih.",
 			strings.Join(u.Imena, ", "))
 	case peers.UpozorenjeSatOdstupa:
-		return fmt.Sprintf("Sat računala %s ili ovog računala odstupa više od %d minuta, pa njegove nove podatke ovo računalo prima sa zakašnjenjem. Provjeri sat na oba računala.",
+		return fmt.Sprintf("Sat računala %s ili ovog računala odstupa više od %d minuta, pa njegove nove podatke ovo računalo prima sa zakašnjenjem. Provjeri sat na oba računala. Gdje sat ispraviš, ponovno pokreni program.",
 			u.Racunalo, int(ledger.NajviseUnaprijed/time.Minute))
+	case peers.UpozorenjeStariSat:
+		return stariSat(u.Racunalo)
 	case peers.UpozorenjeSatRazlika:
 		return razlikaSatova(u.Racunalo, u.Razlika)
 	}
 	return ""
+}
+
+// stariSat je rečenica o programu koji nakon ispravka sata nije ponovno
+// pokrenut; bez imena računala to je ovaj program
+func stariSat(racunalo string) string {
+	if racunalo == "" {
+		return "Sat ovog računala je ispravljen, a program još piše po starom vremenu, pa drugi njegove nove podatke primaju sa zakašnjenjem. Ponovno pokreni program."
+	}
+	return fmt.Sprintf("Satovi se slažu, ali dio novih podataka s računala %s još nosi vrijeme iz budućnosti, pa ih ovo računalo prima sa zakašnjenjem. Ako je sat ondje ispravljen, ponovno pokreni program na računalu %[1]s.", racunalo)
 }
 
 // razlikaSatova je rečenica o razlici sata ovog računala i zadanog. Ne kaže

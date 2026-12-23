@@ -2,8 +2,10 @@ package web
 
 import (
 	"database/sql"
+	"html"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -95,28 +97,82 @@ func TestCiscenjeKnjigeOsvjeziPopisOdbijenog(t *testing.T) {
 	}
 }
 
-// Zapisi iz budućnosti s dva računala znače da prije kasni ovaj sat: gumb ne
-// briše ništa, a poruka kaže što sat pokazuje i što treba napraviti
+// Kad sat ovog računala možda kasni, prvi klik ne briše ništa, nego uputi na
+// podatke za provjeru sata. Briše tek zasebna potvrda da je sat točan.
 func TestCiscenjeKnjigeUzSatKojiKasni(t *testing.T) {
-	_, rec, baza := cvorZaUvoz(t, "cop-primjer")
-	h := &DBMaintHandler{db: func() *sql.DB { return baza }, rec: rec}
+	ps, rec, baza := cvorZaUvoz(t, "cop-primjer")
+	h := &DBMaintHandler{db: func() *sql.DB { return baza }, rec: rec, peers: ps, dbPath: func() string { return "" }, tmpl: predlozakStranice(t, "baza.html")}
 	for i, autor := range []string{"laptop-a", "laptop-b"} {
 		if _, err := baza.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel)
 			VALUES (?, 'stations', 's1', ?, '', 0, '{}', '2026-10-30T10:00:00Z', 1, '')`, "fffffffe-0000-7000-8000-00000000000"+string(rune('1'+i)), autor); err != nil {
 			t.Fatal(err)
 		}
 	}
-	prije := satRacunala(time.Now())
-	w := httptest.NewRecorder()
-	h.HandleOcistiKnjigu(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/ocisti-knjigu", nil, kaoAdmin))
-	_, upit := preusmjerenje(t, w)
-	poruka := upit.Get("error")
-	if !strings.HasPrefix(poruka, "Ništa nije obrisano. ") || !strings.HasSuffix(poruka, " zatim ponovno pokreni program.") ||
-		!strings.Contains(poruka, prije) && !strings.Contains(poruka, satRacunala(time.Now())) {
-		t.Errorf("poruka %q", poruka)
+	klik := func(polja url.Values) url.Values {
+		w := httptest.NewRecorder()
+		h.HandleOcistiKnjigu(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/ocisti-knjigu", polja, kaoAdmin))
+		put, upit := preusmjerenje(t, w)
+		if put != "/administracija/baza" {
+			t.Errorf("put %q", put)
+		}
+		return upit
 	}
-	if n, _, err := rec.NeispravneUKnjizi(t.Context(), time.Now(), 0); err != nil || n != 2 {
-		t.Errorf("u knjizi je ostalo %d neispravnih (%v), očekivano 2", n, err)
+	stranica := func(upit url.Values, u uvjetiZahtjeva) string {
+		w := httptest.NewRecorder()
+		h.ShowMaintenance(w, zahtjevPostavki(http.MethodGet, "/administracija/baza?"+upit.Encode(), nil, u))
+		return html.UnescapeString(w.Body.String())
+	}
+	ostalo := func(zelim int) {
+		t.Helper()
+		if n, _, err := rec.NeispravneUKnjizi(t.Context(), time.Now(), 0); err != nil || n != zelim {
+			t.Errorf("u knjizi je %d neispravnih (%v), očekivano %d", n, err, zelim)
+		}
+	}
+	const potvrda = `name="sat" value="tocan"`
+	if strings.Contains(stranica(nil, kaoAdmin), potvrda) {
+		t.Error("druga potvrda stoji i prije prvog klika")
+	}
+	upit := klik(nil)
+	if !strings.HasPrefix(upit.Get("error"), "Ništa nije obrisano. ") {
+		t.Errorf("prvi klik: %v", upit)
+	}
+	ostalo(2)
+	s := stranica(upit, kaoAdmin)
+	b, err := rec.VerzijeIzBuducnosti(t.Context(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dio := range []string{potvrda, "Provjerio sam, sat je točan", "poslije toga: 2, od " + satRacunala(b.Od) + " do " + satRacunala(b.Do), "na računalima: laptop-a, laptop-b."} {
+		if !strings.Contains(s, dio) {
+			t.Errorf("na stranici nema %q", dio)
+		}
+	}
+	if strings.Contains(stranica(upit, uvjetiZahtjeva{perms: &models.UserPermissions{}, adresa: adresaLokalno, korisnik: adminIvic}), "laptop-b") {
+		t.Error("podatke vidi i tko nije globalni administrator")
+	}
+	for _, p := range []*models.UserPermissions{nil, {}} {
+		var data DBMaintPageData
+		data.Permissions = p
+		if h.dodajProvjeruSata(httptest.NewRequest(http.MethodGet, "/administracija/baza?provjera=sat", nil), time.Now(), &data); data.ProvjeraSata != nil {
+			t.Error("podaci za provjeru sata pripremljeni su i za nekoga tko nije globalni administrator")
+		}
+	}
+	if upit := klik(url.Values{"sat": {"1"}}); upit.Get("error") == "" {
+		t.Errorf("nepoznata potvrda: %v", upit)
+	}
+	ostalo(2)
+	if upit := klik(url.Values{"sat": {"tocan"}}); !strings.HasPrefix(upit.Get("success"), "Iz knjige je obrisano 2 neispravne verzije") {
+		t.Errorf("drugi klik: %v", upit)
+	}
+	ostalo(0)
+	if strings.Contains(stranica(upit, kaoAdmin), potvrda) {
+		t.Error("potvrda stoji i kad nema što obrisati")
+	}
+	if _, err := baza.Exec(`DROP TABLE record_versions`); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stranica(upit, kaoAdmin), "Zapisi s vremenom iz budućnosti sada se ne mogu prikazati: "+popisSeNeCita) {
+		t.Error("greška čitanja se ne vidi")
 	}
 }
 

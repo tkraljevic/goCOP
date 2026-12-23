@@ -52,7 +52,7 @@ func nestaoZapis(t *testing.T, baza *sql.DB, entitet, zapis, vidi, pisalo string
 const letvaIspravka = "0199b000-0000-7000-8000-000000000001"
 
 func letvaSNazivom(ime string) string {
-	return `{"id":"` + letvaIspravka + `","code":"batina","name":"` + ime + `"}`
+	return `{"id":"` + letvaIspravka + `","code":"vrbik","name":"` + ime + `"}`
 }
 
 // stranicaBaze je Održavanje baze kakvo vidi globalni administrator
@@ -73,9 +73,9 @@ func TestIspravakKojiSeNeVidiNaStranici(t *testing.T) {
 	if s := stranicaBaze(t, h); strings.Contains(s, naslov) {
 		t.Fatal("prazan popis stoji na stranici")
 	}
-	ispravak := nestaoZapis(t, baza, repository.EntityStations, letvaIspravka, letvaSNazivom("Batina"), letvaSNazivom("Batina gornja"), time.Hour)
+	ispravak := nestaoZapis(t, baza, repository.EntityStations, letvaIspravka, letvaSNazivom("Vrbik"), letvaSNazivom("Vrbik gornja"), time.Hour)
 	s := stranicaBaze(t, h)
-	for _, dio := range []string{naslov, "<b>Batina</b>", "Naziv: Batina gornja", "5. 10. 2026. u 10:00", "laptop-a", ispravak, "Označi pregledanim", "program poslije smije trajno obrisati ovaj ispravak.", "Pregledava se na svakom računalu zasebno."} {
+	for _, dio := range []string{naslov, "<b>Vrbik</b>", "Naziv: Vrbik gornja", "5. 10. 2026. u 10:00", "laptop-a", ispravak, "Označi pregledanim", "program poslije smije trajno obrisati ovaj ispravak.", "Pregledava se na svakom računalu zasebno, a označava ga globalni administrator"} {
 		if !strings.Contains(s, dio) {
 			t.Errorf("na stranici nema %q", dio)
 		}
@@ -108,7 +108,7 @@ func TestIspravakKojiSeNeVidiNaStranici(t *testing.T) {
 		t.Errorf("odgovor %v", upit)
 	}
 	if z := zapisnik.String(); !strings.Contains(z, "označio pregledanim ispravak: "+naziviVrstaKnjige[repository.EntityStations]+", 5. 10. 2026. u 10:00") ||
-		strings.Contains(z, "Batina") || strings.Contains(z, ispravak) {
+		strings.Contains(z, "Vrbik") || strings.Contains(z, ispravak) {
 		t.Errorf("zapisnik o pregledu: %q", z)
 	}
 	if o := h.opisZaZapisnik(t.Context(), "nema-je"); o != "vrsta zapisa se ne da pročitati" {
@@ -121,11 +121,11 @@ func TestIspravakKojiSeNeVidiNaStranici(t *testing.T) {
 		t.Errorf("drugi put: %v", upit)
 	}
 
-	nestaoZapis(t, baza, repository.EntityStations, letvaIspravka, letvaSNazivom("Batina"), letvaSNazivom("Batina donja"), 2*time.Hour)
-	if !strings.Contains(stranicaBaze(t, h), "Batina donja") {
+	nestaoZapis(t, baza, repository.EntityStations, letvaIspravka, letvaSNazivom("Vrbik"), letvaSNazivom("Vrbik donja"), 2*time.Hour)
+	if !strings.Contains(stranicaBaze(t, h), "Vrbik donja") {
 		t.Fatal("novi ispravak nije na stranici")
 	}
-	if _, err := rec.Record(t.Context(), baza, repository.EntityStations, letvaIspravka, json.RawMessage(letvaSNazivom("Batina donja"))); err != nil {
+	if _, err := rec.Record(t.Context(), baza, repository.EntityStations, letvaIspravka, json.RawMessage(letvaSNazivom("Vrbik donja"))); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(stranicaBaze(t, h), naslov) {
@@ -171,7 +171,7 @@ func TestUpozorenjeNaIspravke(t *testing.T) {
 		}
 	}
 	provjeri("bez ispravaka", false)
-	ispravak := nestaoZapis(t, baza, repository.EntityStations, letvaIspravka, letvaSNazivom("Batina"), letvaSNazivom("Batina gornja"), time.Hour)
+	ispravak := nestaoZapis(t, baza, repository.EntityStations, letvaIspravka, letvaSNazivom("Vrbik"), letvaSNazivom("Vrbik gornja"), time.Hour)
 	provjeri("nepregledan", true)
 	if err := rec.OznaciPregledanim(t.Context(), ispravak, "Ana Anić"); err != nil {
 		t.Fatal(err)
@@ -238,7 +238,7 @@ func TestRedakIspravkaPokazujeSamoDopusteno(t *testing.T) {
 	imena := imenaOznaka{ctx: t.Context(), db: baza}
 	const osoba = "0199b000-0000-7000-8000-000000000002"
 	for _, q := range []string{
-		`INSERT INTO stations (id, code, name, created_at, updated_at) VALUES ('` + letvaIspravka + `', 'batina', 'Batina', '2026-01-01', '2026-01-01')`,
+		`INSERT INTO stations (id, code, name, created_at, updated_at) VALUES ('` + letvaIspravka + `', 'vrbik', 'Vrbik', '2026-01-01', '2026-01-01')`,
 		`INSERT INTO users (id, username, password_hash, full_name, org_type, created_at, updated_at) VALUES ('` + osoba + `', 'aanic', 'x', 'Ana Anić', 'HRVATSKE_VODE', '2026-01-01', '2026-01-01')`,
 	} {
 		if _, err := baza.Exec(q); err != nil {
@@ -254,14 +254,14 @@ func TestRedakIspravkaPokazujeSamoDopusteno(t *testing.T) {
 	}{
 		{"očitanje", repository.EntityReadings, `{"station_id":"` + letvaIspravka + `","measured_at":"2026-10-05T05:00:00Z","level_cm":120,"temp_c":7.5}`,
 			`{"station_id":"` + letvaIspravka + `","measured_at":"2026-10-05T05:00:00Z","level_cm":125}`, false, false,
-			"Batina, 5. 10. 2026. u 07:00", []string{"Vodostaj (cm): 120", "Temperatura vode (°C): 7,5"}, []string{"Vodostaj (cm): 125", "Temperatura vode (°C): nije upisano"}},
+			"Vrbik, 5. 10. 2026. u 07:00", []string{"Vodostaj (cm): 120", "Temperatura vode (°C): 7,5"}, []string{"Vodostaj (cm): 125", "Temperatura vode (°C): nije upisano"}},
 		{"lozinka", repository.EntityUsers, `{"full_name":"Ana Anić","password_hash":"tajna1","is_active":true}`, `{"full_name":"Ana Anić","password_hash":"tajna2"}`, false, false,
 			"Ana Anić", []string{"Račun je aktivan: da"}, []string{"Račun je aktivan: ne", skriveno}},
 		{"dužnost", repository.EntityDuties, `{"user_id":"` + osoba + `","title":"dežurni","area_id":16}`, `{"user_id":"nema je","title":"dežurni","area_id":16}`, false, false,
 			"Ana Anić, dežurni", []string{"Osoba: Ana Anić"}, []string{"Osoba: nije upisano"}},
-		{"brisanje", repository.EntityStations, letvaSNazivom("Batina"), "", true, false, "Batina", nil, []string{"Zapis je bio obrisan."}},
-		{"vidljiva obrisana", repository.EntityStations, "", letvaSNazivom("Batina"), false, true, "Batina",
-			[]string{"Zapis je obrisan."}, []string{"Naziv: Batina", "Oznaka: batina"}},
+		{"brisanje", repository.EntityStations, letvaSNazivom("Vrbik"), "", true, false, "Vrbik", []string{"Zapis se vidi."}, []string{"Zapis je bio obrisan."}},
+		{"vidljiva obrisana", repository.EntityStations, "", letvaSNazivom("Vrbik"), false, true, "Vrbik",
+			[]string{"Zapis je obrisan."}, []string{"Naziv: Vrbik", "Oznaka: vrbik"}},
 		{"nepoznata vrsta", "potpisni_kljucevi", `{"kljuc":"tajni1"}`, `{"kljuc":"tajni2"}`, false, false, "", nil, []string{"Razlikuju se podaci koji se ovdje ne pokazuju."}},
 		{"dan", repository.EntityMtsPromet, `{"datum":"2026-10-05T00:00:00Z","kolicina":1000000}`, `{"datum":"5.10.","kolicina":2}`, false, false,
 			"5. 10. 2026.", []string{"Datum: 5. 10. 2026.", "Količina: 1000000"}, []string{"Datum: 5.10.", "Količina: 2"}},
@@ -296,6 +296,19 @@ func TestPoljaIspravkaBezTajni(t *testing.T) {
 					t.Errorf("%s: polje %s ne smije na popis", entitet, p.kljuc)
 				}
 			}
+		}
+	}
+}
+
+// Potvrda za svaku vrstu zapisa kaže da ispravak poslije smije biti trajno
+// obrisan
+func TestPotvrdaPregledaKazeDaSeBrise(t *testing.T) {
+	for _, entitet := range []string{repository.EntityStations, repository.EntityAkti, repository.EntityJournalEntries} {
+		ps, rec, baza := cvorZaUvoz(t, "laptop-c")
+		h := &DBMaintHandler{db: func() *sql.DB { return baza }, rec: rec, peers: ps, dbPath: func() string { return "" }, tmpl: predlozakStranice(t, "baza.html")}
+		nestaoZapis(t, baza, entitet, letvaIspravka, letvaSNazivom("Vrbik"), letvaSNazivom("Vrbik gornji"), time.Hour)
+		if s := stranicaBaze(t, h); strings.Count(s, "a program poslije smije trajno obrisati ovaj ispravak.") != 1 {
+			t.Errorf("%s: u potvrdi ne piše da se ispravak poslije smije obrisati", entitet)
 		}
 	}
 }

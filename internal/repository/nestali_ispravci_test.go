@@ -2,6 +2,7 @@ package repository
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -39,6 +40,16 @@ func (p parVerzija) upisi(t *testing.T, c *cvor, n int) (ispravak string) {
 	return ispravak
 }
 
+// noviUpisAutora upiše noviju letvu autora ispravka u zajednički kanal:
+// zadnja verzija autora u kanalu ostaje uvijek, pa to ne smije biti ispravak
+func noviUpisAutora(t *testing.T, c *cvor) {
+	t.Helper()
+	letva := uuid.NewString()
+	_, err := c.db.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, payload, created_at, channel) VALUES (?, ?, ?, 'laptop-a', ?, ?, '')`,
+		oznakaU(time.Now().Add(-time.Hour), 9), EntityStations, letva, `{"id":"`+letva+`"}`, time.Now().UTC())
+	nuzno(t, err)
+}
+
 func nestaliNa(t *testing.T, c *cvor) []NestaoIspravak {
 	t.Helper()
 	n, err := NestaliIspravci(ctxRaz, c.db, c.rec)
@@ -55,23 +66,22 @@ func TestNestaliIspravciZaPopis(t *testing.T) {
 		return `{"id":"` + akt + `","status":"` + status + `","napomena":"` + status + `"}`
 	}
 	for ime, p := range map[string]struct {
-		par         parVerzija
-		naPopisu    bool
-		izPovijesti bool
+		par      parVerzija
+		naPopisu bool
 	}{
-		"drugi naziv letve":                 {parVerzija{entitet: EntityStations, zapis: letva, vidi: letvaS("Batina"), pisalo: letvaS("Batina 2")}, true, false},
-		"brisanje":                          {parVerzija{entitet: EntityStations, zapis: letva, vidi: letvaS("Batina"), pisalo: letvaS("Batina"), brisanje: true}, true, false},
-		"ispravak nakon brisanja":           {parVerzija{entitet: EntityStations, zapis: letva, vidi: letvaS("Batina"), pisalo: letvaS("Batina"), obrisano: true}, true, false},
-		"isti sadržaj":                      {parVerzija{entitet: EntityStations, zapis: letva, vidi: letvaS("Batina"), pisalo: letvaS("Batina")}, false, false},
-		"oba brisanja":                      {parVerzija{entitet: EntityStations, zapis: letva, vidi: letvaS("Batina"), pisalo: letvaS("B"), obrisano: true, brisanje: true}, false, false},
-		"samo vrijeme izmjene":              {parVerzija{entitet: EntitySluzbe, zapis: sluzba, vidi: `{"id":"` + sluzba + `","updated_at":"2026-10-05T10:00:00Z","last_login_at":"2026-10-05T10:00:00Z"}`, pisalo: `{"id":"` + sluzba + `","updated_at":"2026-10-05T11:00:00Z"}`}, false, false},
-		"isto vrijeme u drugoj zoni":        {parVerzija{entitet: EntitySluzbe, zapis: sluzba, vidi: `{"id":"` + sluzba + `","x":"2026-10-05T10:00:00Z"}`, pisalo: `{"id":"` + sluzba + `","x":"2026-10-05T12:00:00+02:00"}`}, false, false},
-		"prazno polje":                      {parVerzija{entitet: EntitySluzbe, zapis: sluzba, vidi: `{"id":"` + sluzba + `","a":"","b":[],"c":{},"d":null,"e":0}`, pisalo: `{"id":"` + sluzba + `"}`}, false, false},
-		"sadržaj druge oznake":              {parVerzija{entitet: EntityStations, zapis: letva, vidi: letvaS("Batina"), pisalo: `{"id":"` + sluzba + `","name":"B"}`}, false, false},
-		"model prognoze":                    {parVerzija{entitet: "prognoza_model", zapis: "x", vidi: `{"a":1}`, pisalo: `{"a":2}`}, false, false},
-		"brisanje ponovljeno iza tuđeg":     {parVerzija{entitet: EntityStations, zapis: letva, vidi: letvaS("Batina"), pisalo: letvaS("Batina"), brisanje: true, nastao: time.Hour}, false, false},
-		"nacrt akta ispred ovjerenog":       {parVerzija{entitet: EntityAkti, zapis: akt, vidi: aktS("OVJEREN"), pisalo: aktS("NACRT")}, true, true},
-		"ovjeren akt koji program pokazuje": {parVerzija{entitet: EntityAkti, zapis: akt, vidi: aktS("NACRT"), pisalo: aktS("OVJEREN")}, false, true},
+		"drugi naziv letve":                 {parVerzija{entitet: EntityStations, zapis: letva, vidi: letvaS("Vrbik"), pisalo: letvaS("Vrbik 2")}, true},
+		"brisanje":                          {parVerzija{entitet: EntityStations, zapis: letva, vidi: letvaS("Vrbik"), pisalo: letvaS("Vrbik"), brisanje: true}, true},
+		"ispravak nakon brisanja":           {parVerzija{entitet: EntityStations, zapis: letva, vidi: letvaS("Vrbik"), pisalo: letvaS("Vrbik"), obrisano: true}, true},
+		"isti sadržaj":                      {parVerzija{entitet: EntityStations, zapis: letva, vidi: letvaS("Vrbik"), pisalo: letvaS("Vrbik")}, false},
+		"oba brisanja":                      {parVerzija{entitet: EntityStations, zapis: letva, vidi: letvaS("Vrbik"), pisalo: letvaS("B"), obrisano: true, brisanje: true}, false},
+		"samo vrijeme izmjene":              {parVerzija{entitet: EntitySluzbe, zapis: sluzba, vidi: `{"id":"` + sluzba + `","updated_at":"2026-10-05T10:00:00Z","last_login_at":"2026-10-05T10:00:00Z"}`, pisalo: `{"id":"` + sluzba + `","updated_at":"2026-10-05T11:00:00Z"}`}, false},
+		"isto vrijeme u drugoj zoni":        {parVerzija{entitet: EntitySluzbe, zapis: sluzba, vidi: `{"id":"` + sluzba + `","x":"2026-10-05T10:00:00Z"}`, pisalo: `{"id":"` + sluzba + `","x":"2026-10-05T12:00:00+02:00"}`}, false},
+		"prazno polje":                      {parVerzija{entitet: EntitySluzbe, zapis: sluzba, vidi: `{"id":"` + sluzba + `","a":"","b":[],"c":{},"d":null,"e":0}`, pisalo: `{"id":"` + sluzba + `"}`}, false},
+		"sadržaj druge oznake":              {parVerzija{entitet: EntityStations, zapis: letva, vidi: letvaS("Vrbik"), pisalo: `{"id":"` + sluzba + `","name":"B"}`}, false},
+		"model prognoze":                    {parVerzija{entitet: "prognoza_model", zapis: "x", vidi: `{"a":1}`, pisalo: `{"a":2}`}, false},
+		"brisanje ponovljeno iza tuđeg":     {parVerzija{entitet: EntityStations, zapis: letva, vidi: letvaS("Vrbik"), pisalo: letvaS("Vrbik"), brisanje: true, nastao: time.Hour}, false},
+		"nacrt akta ispred ovjerenog":       {parVerzija{entitet: EntityAkti, zapis: akt, vidi: aktS("OVJEREN"), pisalo: aktS("NACRT")}, true},
+		"ovjeren akt koji program pokazuje": {parVerzija{entitet: EntityAkti, zapis: akt, vidi: aktS("NACRT"), pisalo: aktS("OVJEREN")}, false},
 	} {
 		c := noviCvor(t, "laptop-c")
 		ispravak := p.par.upisi(t, c, 1)
@@ -82,7 +92,7 @@ func TestNestaliIspravciZaPopis(t *testing.T) {
 			}
 			continue
 		}
-		if len(n) != 1 || n[0].Ispravak.VersionID != ispravak || n[0].Vidljiva.NodeID != "laptop-b" || n[0].IzPovijesti != p.izPovijesti {
+		if len(n) != 1 || n[0].Ispravak.VersionID != ispravak || n[0].Vidljiva.NodeID != "laptop-b" {
 			t.Errorf("%s: %+v", ime, n)
 		}
 	}
@@ -142,7 +152,7 @@ func TestNestaliIspravciLista(t *testing.T) {
 		if len(n) != p.ocekivano {
 			t.Errorf("%+v: %+v", p, n)
 		}
-		if len(n) == 1 && (n[0].Vidljiva.Archived != p.obrisano || n[0].IzPovijesti) {
+		if len(n) == 1 && n[0].Vidljiva.Archived != p.obrisano {
 			t.Errorf("%+v: vidljiva %+v", p, n[0])
 		}
 	}
@@ -274,5 +284,133 @@ func TestNestaliIspravciGreske(t *testing.T) {
 	}
 	if _, _, err := vidljivaUz(ctxRaz, c.db, c.rec, v); err == nil {
 		t.Error("zapis bez baze: bez greške")
+	}
+}
+
+// nepregledanihNa broji ispravke koji čekaju pregled u zajedničkom kanalu,
+// kako ih vidi brisanje kanala
+func nepregledanihNa(t *testing.T, c *cvor) int {
+	t.Helper()
+	n, err := c.rec.NepregledanihUKanalu(ctxRaz, c.db, "")
+	nuzno(t, err)
+	return n
+}
+
+// Ispravak koji ne mijenja ništa program sam označi pregledanim, pa ga
+// brisanje više ne čeka, a broj uz kanal jednak je popisu. Ostali čekaju.
+func TestPrazniIspravciNeCekajuPregled(t *testing.T) {
+	letva := uuid.NewString()
+	letvaS := func(ime string) string { return `{"id":"` + letva + `","name":"` + ime + `"}` }
+	par := func(vidi, pisalo string) parVerzija {
+		return parVerzija{entitet: EntityStations, zapis: letva, vidi: vidi, pisalo: pisalo}
+	}
+	brisanja := par(letvaS("Vrbik"), letvaS("Vrbik gornji"))
+	brisanja.obrisano, brisanja.brisanje = true, true
+	clanstvo := parVerzija{entitet: "memberships", zapis: "laptop-x", vidi: `{"a":1}`, pisalo: `{"a":1}`}
+	for ime, p := range map[string]struct {
+		par      parVerzija
+		naprijed time.Duration // koliko je zamijenjena verzija ispred sata
+		ceka     int
+		naPopisu int
+	}{
+		"isti sadržaj":            {par(letvaS("Vrbik"), letvaS("Vrbik")), 0, 0, 0},
+		"oba brisanja":            {brisanja, 0, 0, 0},
+		"drugi sadržaj":           {par(letvaS("Vrbik"), letvaS("Vrbik gornji")), 0, 1, 1},
+		"isti, 300 dana naprijed": {par(letvaS("Vrbik"), letvaS("Vrbik")), 300 * 24 * time.Hour, 1, 0},
+		"članstvo":                {clanstvo, 0, 1, 0},
+		"nečitljiv":               {par(`[1]`, `[2]`), 0, 1, 0},
+	} {
+		c := noviCvor(t, "laptop-c")
+		ispravak := p.par.upisi(t, c, 1)
+		if p.naprijed > 0 {
+			nova := oznakaU(time.Now().Add(p.naprijed), 2)
+			_, err := c.db.Exec(`UPDATE record_versions SET version_id = ? WHERE supersedes = ''`, nova)
+			nuzno(t, err)
+			_, err = c.db.Exec(`UPDATE record_versions SET supersedes = ? WHERE version_id = ?`, nova, ispravak)
+			nuzno(t, err)
+		}
+		noviUpisAutora(t, c)
+		if n := nepregledanihNa(t, c); n != 1 {
+			t.Fatalf("%s: prije označavanja čeka %d", ime, n)
+		}
+		n, err := OznaciPrazneIspravke(ctxRaz, c.db, c.rec)
+		if err != nil || n != 1-p.ceka || nepregledanihNa(t, c) != p.ceka || len(nestaliNa(t, c)) != p.naPopisu {
+			t.Errorf("%s: označeno %d, čeka %d, na popisu %d: %v", ime, n, nepregledanihNa(t, c), len(nestaliNa(t, c)), err)
+		}
+		var zelim error
+		if p.ceka == 1 {
+			zelim = ledger.ErrNepregledanIspravak
+		}
+		if err := c.rec.DeleteVersion(ctxRaz, ispravak); !errors.Is(err, zelim) {
+			t.Errorf("%s: brisanje %v, očekivano %v", ime, err, zelim)
+		}
+		if n, err := OznaciPrazneIspravke(ctxRaz, c.db, c.rec); n != 0 || err != nil {
+			t.Errorf("%s: drugi put označeno %d: %v", ime, n, err)
+		}
+	}
+}
+
+// Ispravak računa jednak zadnjoj verziji ostaje na popisu dok program
+// pokazuje nešto treće, jer zadnja čeka potvrdu. Nečitljiva površina ne
+// zaustavlja označavanje ostalih.
+func TestPrazanIspravakRacunaKojiCeka(t *testing.T) {
+	c := noviCvor(t, "laptop-c")
+	id := osnovaKorisnik.String()
+	u, err := getUserTx(ctxRaz, c.db, id)
+	nuzno(t, err)
+	x := versionOfUser(u)
+	x.FullName = "Čeka Potvrdu"
+	b, err := json.Marshal(x)
+	nuzno(t, err)
+	parVerzija{entitet: EntityUsers, zapis: id, vidi: string(b), pisalo: string(b)}.upisi(t, c, 1)
+	if n, err := OznaciPrazneIspravke(ctxRaz, c.db, c.rec); n != 0 || err != nil || len(nestaliNa(t, c)) != 1 {
+		t.Errorf("označeno %d: %v", n, err)
+	}
+	// ni ispravak jednak onomu što program pokazuje nije prazan dok zadnja
+	// čeka: kad je potvrde, ispravak se više ne vidi
+	d := noviCvor(t, "laptop-d")
+	povrsina, err := json.Marshal(versionOfUser(u))
+	nuzno(t, err)
+	parVerzija{entitet: EntityUsers, zapis: id, vidi: string(b), pisalo: string(povrsina)}.upisi(t, d, 1)
+	if n, err := OznaciPrazneIspravke(ctxRaz, d.db, d.rec); n != 0 || err != nil || nepregledanihNa(t, d) != 1 {
+		t.Errorf("jednak površini: označeno %d: %v", n, err)
+	}
+	letva := uuid.NewString()
+	parVerzija{entitet: EntityStations, zapis: letva, vidi: `{"id":"` + letva + `"}`, pisalo: `{"id":"` + letva + `"}`}.upisi(t, c, 2)
+	_, err = c.db.Exec(`ALTER TABLE users RENAME COLUMN full_name TO x`)
+	nuzno(t, err)
+	if n, err := OznaciPrazneIspravke(ctxRaz, c.db, c.rec); n != 1 || err == nil {
+		t.Errorf("uz nečitljive račune označeno %d: %v", n, err)
+	}
+	nuzno(t, c.db.Close())
+	if n, err := OznaciPrazneIspravke(ctxRaz, c.db, c.rec); n != 0 || err == nil {
+		t.Errorf("bez baze označeno %d: %v", n, err)
+	}
+}
+
+// Dok ispravak nije pregledan, sažimanje ga čuva, a poslije ga smije
+// obrisati: i kod zapisa koji se slažu iz cijele povijesti
+func TestSazimanjePoslijePregledaBriseIspravak(t *testing.T) {
+	for _, entitet := range []string{EntityStations, EntityAkti, EntityJournals, EntityJournalSheets, EntityJournalEntries, EntityDezurstva} {
+		c := noviCvor(t, "laptop-c")
+		zapis := uuid.NewString()
+		s := func(tekst string) string {
+			return `{"id":"` + zapis + `","journal_id":"d-1","status":"NACRT","napomena":"` + tekst + `"}`
+		}
+		ispravak := parVerzija{entitet: entitet, zapis: zapis, vidi: s("prije"), pisalo: s("ispravljeno")}.upisi(t, c, 1)
+		noviUpisAutora(t, c)
+		stoji := func() (n int) {
+			_, err := SazmiKnjigu(ctxRaz, c.db, c.rec, time.Now().Add(time.Hour))
+			nuzno(t, err)
+			nuzno(t, c.db.QueryRow(`SELECT COUNT(*) FROM record_versions WHERE version_id = ?`, ispravak).Scan(&n))
+			return n
+		}
+		if stoji() != 1 {
+			t.Errorf("%s: sažimanje je obrisalo nepregledan ispravak", entitet)
+		}
+		nuzno(t, c.rec.OznaciPregledanim(ctxRaz, ispravak, "Ana Anić"))
+		if stoji() != 0 {
+			t.Errorf("%s: pregledan ispravak je ostao i nakon sažimanja", entitet)
+		}
 	}
 }

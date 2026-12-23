@@ -277,6 +277,14 @@ func TestDogadjajiPrijave(t *testing.T) {
 		{"ispravak koji nije zavrijedio ne znači brisanje s ploče", []ledger.Version{
 			vc("u2", "g", `{"status":"RIJESENA","urbroj":"1",`+objavljeno+`}`, "ured", kanal),
 			vc("p", "z", `{"status":"NACRT"}`, "ured", kanal)}, "", "u2"},
+		{"nacrt iz budućnosti ovdje nije stigao: objava se vidi", []ledger.Version{
+			vc("p", "z", `{"status":"OBJAVLJENA",`+objavljeno+`}`, "teren", kanal)}, "p", ""},
+		{"nacrt iz budućnosti ovdje nije stigao: objava i rješenje iz ureda", []ledger.Version{
+			vc("u", "p", `{"status":"RIJESENA",`+objavljeno+`}`, "ured", kanal),
+			vc("p", "z", `{"status":"OBJAVLJENA",`+objavljeno+`}`, "teren", kanal)}, "p", "u"},
+		{"nacrt iz budućnosti ovdje nije stigao, a stariji jest", []ledger.Version{
+			vc("p", "z", `{"status":"OBJAVLJENA",`+objavljeno+`}`, "teren", kanal),
+			vc("d", "", `{"status":"NACRT"}`, "teren", kanal)}, "p", ""},
 		{"arhivirana i neispravna verzija se preskaču", []ledger.Version{
 			v("3", "2", `{"status":"OBJAVLJENA",`+objavljeno+`}`, true),
 			v("2", "", `nije json`, false)}, "", ""},
