@@ -663,6 +663,9 @@ func ispravakJa(s models.StanjeIspravka) *IspravakJa {
 	}
 	out := &IspravakJa{OffsetCm: s.PomakCm, NeedsFieldCheck: s.TrebaTeren(), AwaitingConfirmation: s.CekaPotvrdu(),
 		AwaitingManualAfterOutage: s.CekaRucnoNakonIspada(), AwaitingManualText: s.TekstNakonIspada()}
+	if out.AwaitingManualText != "" {
+		out.AwaitingManualText += s.TekstUKvaru()
+	}
 	if s.ImaRucno {
 		kad := s.RucnoKad.In(models.Zagreb)
 		out.LastManualAt, out.LastManualCm, out.DeviceCm = &kad, &s.RucnoCm, &s.SirovoCm

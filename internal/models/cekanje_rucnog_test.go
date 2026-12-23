@@ -83,9 +83,9 @@ func TestStanjaCekanja(t *testing.T) {
 				"Dok ne stigne ručno očitanje, prognoza ne uzima vrijednosti uređaja."},
 		{CekaDrugoRucno, "razlika prema mjernom uređaju čeka drugo ručno očitanje",
 			"Zadnje ručno očitanje dalo je novu razliku prema mjernom uređaju, a ona čeka potvrdu drugim ručnim očitanjem. " +
-				"Dok ne stigne drugo ručno očitanje, prognoza ne uzima vrijednosti uređaja."},
+				"Dok ne stigne drugo ručno očitanje, prognoza ne uzima vrijednosti uređaja. Čekanje završava i kad se označi da je uređaj tada bio u kvaru."},
 		{RazlikaVecaOd150, "ručno očitanje i mjerni uređaj razlikuju se za više od 150 cm",
-			"Ručno očitanje i mjerni uređaj razlikuju se za više od 150 cm. Dok se opet ne slože, prognoza ne uzima vrijednosti uređaja."},
+			"Ručno očitanje i mjerni uređaj razlikuju se za više od 150 cm. Dok se opet ne slože, prognoza ne uzima vrijednosti uređaja. Čekanje završava i kad se označi da je uređaj tada bio u kvaru."},
 	} {
 		if !JeCekanje(string(c.s)) || c.s.Napomena() != c.napomena {
 			t.Errorf("%s: napomena %q", c.s, c.s.Napomena())

@@ -109,11 +109,16 @@ func (c CekanjeRucnog) Recenica() string {
 		return "Mjerni uređaj javlja se od " + DanSat(c.Od) + " poslije ispada, a ispravak od prije ispada čeka potvrdu ručnim očitanjem." + dok
 	case c.Stanje == CekaDrugoRucno:
 		return "Zadnje ručno očitanje dalo je novu razliku prema mjernom uređaju, a ona čeka potvrdu drugim ručnim očitanjem." +
-			" Dok ne stigne drugo ručno očitanje, prognoza ne uzima vrijednosti uređaja."
+			" Dok ne stigne drugo ručno očitanje, prognoza ne uzima vrijednosti uređaja." + OznakaZavrsava
 	}
 	return fmt.Sprintf("Ručno očitanje i mjerni uređaj razlikuju se za više od %d cm.", NajveciIspravak) +
-		" Dok se opet ne slože, prognoza ne uzima vrijednosti uređaja."
+		" Dok se opet ne slože, prognoza ne uzima vrijednosti uređaja." + OznakaZavrsava
 }
+
+// OznakaZavrsava kaže da razlika prema uređaju prestaje čekati i kad je
+// operater označi kao kvar: ručno iz kvara koji je prepoznao samo program i
+// dalje čeka drugo ručno (Odluke (23. 12. 2026.)).
+const OznakaZavrsava = " Čekanje završava i kad se označi da je uređaj tada bio u kvaru."
 
 // DanSat je trenutak po našem vremenu kao „19. 12. u 07:00”.
 func DanSat(t time.Time) string {

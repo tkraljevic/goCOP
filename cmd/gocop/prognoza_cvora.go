@@ -157,10 +157,17 @@ type sitaPosluzitelja interface {
 // susjede, kao i samu letvu, za sate koje baza čvora više nema čita iz
 // arhive: bez toga izvoz izdanja starijeg od roka brisanja ne bi vidio kvar
 // koji potvrđuje samo susjed.
-func spojiSita(s sitaPosluzitelja, ocitanja *repository.ReadingRepository, dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitelj) {
+//
+// I samo čekanje zna za prepoznate kvarove (Odluke (23. 12. 2026.)): ručno
+// iz kvara ga ne završava. Stranice pritom ne čekaju učenje svojstava letve,
+// a izvoz, lanac i svježa arhiva čekaju; njihovo čekanje spojiSita vraća.
+func spojiSita(s sitaPosluzitelja, ocitanja *repository.ReadingRepository, dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitelj) cekanjeRucnog {
 	kvarovi.PostaviStaraOcitanja(ocitanja.JavnaIzArhive)
+	ocitanja.PostaviPrepoznateKvarove(kvaroviZaIspravak(sitoPrognoze(dbPath, pragovi, kvarovi, nil)))
+	strpljivo := ocitanja.SPrepoznatimKvarovima(kvaroviZaIspravak(sitoIzvoza(dbPath, pragovi, kvarovi, nil)))
 	s.SetSitoPrognoze(sitoPrognoze(dbPath, pragovi, kvarovi, ocitanja))
-	s.SetSitoIzvoza(sitoIzvoza(dbPath, pragovi, kvarovi, ocitanja))
+	s.SetSitoIzvoza(sitoIzvoza(dbPath, pragovi, kvarovi, strpljivo))
+	return strpljivo
 }
 
 // sitoArhive je sito po kojem svježa arhiva izdvaja sate kvara iz arhive:

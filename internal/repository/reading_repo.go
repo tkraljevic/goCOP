@@ -32,6 +32,9 @@ type ReadingRepository struct {
 	db    *sql.DB
 	rec   *ledger.Recorder
 	javna *javnaIzArhive // dopuna obrisanih javnih očitanja iz arhive
+	// prepoznati su kvarovi koje je prepoznao program, za čekanje ručnog
+	// (StanjeIspravka); nil bez prepoznavanja
+	prepoznati PrepoznatiKvarovi
 }
 
 func NewReadingRepository(db *sql.DB, rec *ledger.Recorder) *ReadingRepository {

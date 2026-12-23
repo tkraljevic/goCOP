@@ -1060,7 +1060,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// Što prognoza ne uzima kao mjerenje (lažni skok, vrijednost iznad
 	// granice letve, kvar koji potvrđuje susjedna letva), ne uzima ni
 	// stranica Prognoze kad sama čita očitanja.
-	spojiSita(server, readingRepo, *dbPath, pragovi, kvarovi)
+	cekanje := spojiSita(server, readingRepo, *dbPath, pragovi, kvarovi)
 	go potrosnja.Radi(syncCtx, potrosnja.KvaroviMjerila, func(ctx context.Context) { pripremiKvarove(ctx, kvarovi) })
 	// procesor zadnjih 10 minuta za stranicu Potrošnja resursa
 	go potrosnja.Uzorkuj(syncCtx)
@@ -1107,7 +1107,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		podaci: z.podaci, nazivCvora: nazivCvora,
 		ulogePostavljene: ulogePostavljene, ulogeErr: ulogeErr,
 		obrana:  obranaUAktima(zid.ObranaTraje, aktService.StanjaSektora, aktService.Get),
-		cekanje: readingRepo,
+		cekanje: cekanje,
 	})
 	mjerilo.korak("razmjena arhive, nadzor diska i priprema prognoze")
 	go pokreniBrisanjeJavnih(syncCtx, &brisanjeJavnih{zaboravi: readingRepo.ZaboraviJavna,

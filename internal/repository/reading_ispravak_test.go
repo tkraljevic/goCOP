@@ -408,10 +408,10 @@ func TestStanjeIspravkaIzvanKvara(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ceka := func(kada string, htio bool) {
+	ceka := func(kada string, htio bool, uKvaru time.Time) {
 		t.Helper()
-		if s, err := readings.StanjeIspravka(ctx, id, sada); err != nil || s.CekaPotvrdu() != htio || s.ImaRucno != htio || s.RucnoCm != 300 {
-			t.Errorf("%s: %+v (%v), želim čekanje %v", kada, s, err, htio)
+		if s, err := readings.StanjeIspravka(ctx, id, sada); err != nil || s.CekaPotvrdu() != htio || s.ImaRucno != htio || !s.RucnoUKvaru.Equal(uKvaru) {
+			t.Errorf("%s: %+v (%v), želim čekanje %v i ručno iz kvara %v", kada, s, err, htio, uKvaru)
 		}
 	}
 	oznaci := func(letva string, od, do time.Time) {
@@ -420,15 +420,16 @@ func TestStanjeIspravkaIzvanKvara(t *testing.T) {
 		}
 	}
 	rucno(sat(-20))
-	ceka("bez oznake", true)
+	ceka("bez oznake", true, time.Time{})
 	oznaci("druga-letva", sat(-25), sat(0))
-	ceka("oznaka druge letve", true)
+	ceka("oznaka druge letve", true, time.Time{})
 	oznaci("jezero", sat(-25), sat(-15))
-	ceka("ručno u kvaru", false)
-	rucno(sat(-15).Add(20 * time.Minute))
-	ceka("ručno odmah iza kvara", false)
+	ceka("ručno u kvaru", false, sat(-20))
+	odmahIza := sat(-15).Add(20 * time.Minute)
+	rucno(odmahIza)
+	ceka("ručno odmah iza kvara", false, odmahIza)
 	rucno(sat(-10))
-	ceka("ručno poslije kvara", true)
+	ceka("ručno poslije kvara", true, sat(-20))
 
 	kvar, err := sp.OznakeKvara(ctx, id)
 	if err != nil || len(kvar) != 1 || !kvar[0].Od.Equal(sat(-25)) || !kvar[0].Do.Equal(sat(-15)) {
