@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -16,6 +17,7 @@ import (
 // lista i četiri upisa, dnevnik obrane s rupama u brojevima te dva dnevnika
 // COP-a (sektor B uz područje 34, sektor A bez područja)
 type dnevniciProbe struct {
+	baza                           *sql.DB
 	repo                           *JournalRepository
 	odrzavanje, obrana, copB, copA *models.Journal
 	list1, list2                   *models.JournalSheet
@@ -49,7 +51,7 @@ func noviDnevniciProbe(t *testing.T) *dnevniciProbe {
 	wi := &models.WorkItem{AreaID: 34, Number: "225", Description: "košnja trave", Unit: "ha", Active: true}
 	nuzno(t, mr.SaveItem(ctx, wi))
 
-	p := &dnevniciProbe{repo: NewJournalRepository(baza, rec)}
+	p := &dnevniciProbe{baza: baza, repo: NewJournalRepository(baza, rec)}
 	dan := func(m, d int) time.Time { return time.Date(2026, time.Month(m), d, 0, 0, 0, 0, models.Zagreb) }
 	pocetakB, pocetakA := dan(3, 1), dan(2, 1)
 	podrucje := 34

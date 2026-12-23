@@ -379,7 +379,7 @@ func (r *JournalRepository) JournalIzvornik(ctx context.Context, journalID strin
 
 const sheetColumns = `id, journal_id, number, date, label, conditions, temperature, wind_from, wind_to, pressure, precipitation,
 	weather_source, water_levels, rating, rating_note, staff, machines, contractor_confirmed_by, contractor_confirmed_at,
-	supervisor_confirmed_by, supervisor_confirmed_at, created_by, created_at, updated_at`
+	supervisor_confirmed_by, supervisor_confirmed_at, created_by, created_at, updated_at, vodostaji_programa`
 
 func scanSheet(row rowScanner) (models.JournalSheet, error) {
 	var s models.JournalSheet
@@ -387,7 +387,7 @@ func scanSheet(row rowScanner) (models.JournalSheet, error) {
 	var cAt, sAt sql.NullTime
 	err := row.Scan(&s.ID, &s.JournalID, &s.Number, &date, &s.Label, &s.Conditions, &s.Temperature, &s.WindFrom, &s.WindTo, &s.Pressure,
 		&s.Precipitation, &s.WeatherSource, &s.WaterLevels, &s.Rating, &s.RatingNote, &s.Staff, &s.Machines,
-		&s.ContractorConfirmedBy, &cAt, &s.SupervisorConfirmedBy, &sAt, &s.CreatedBy, &s.CreatedAt, &s.UpdatedAt)
+		&s.ContractorConfirmedBy, &cAt, &s.SupervisorConfirmedBy, &sAt, &s.CreatedBy, &s.CreatedAt, &s.UpdatedAt, &s.VodostajiPrograma)
 	s.Date = parseDay(date)
 	if cAt.Valid {
 		t := cAt.Time
@@ -403,11 +403,12 @@ func scanSheet(row rowScanner) (models.JournalSheet, error) {
 func sheetArgs(s *models.JournalSheet) []any {
 	return []any{s.ID, s.JournalID, s.Number, dayKey(s.Date), s.Label, s.Conditions, s.Temperature, s.WindFrom, s.WindTo, s.Pressure,
 		s.Precipitation, s.WeatherSource, s.WaterLevels, s.Rating, s.RatingNote, s.Staff, s.Machines,
-		s.ContractorConfirmedBy, nullTime(s.ContractorConfirmedAt), s.SupervisorConfirmedBy, nullTime(s.SupervisorConfirmedAt), s.CreatedBy, s.CreatedAt.UTC(), s.UpdatedAt.UTC()}
+		s.ContractorConfirmedBy, nullTime(s.ContractorConfirmedAt), s.SupervisorConfirmedBy, nullTime(s.SupervisorConfirmedAt), s.CreatedBy, s.CreatedAt.UTC(), s.UpdatedAt.UTC(),
+		s.VodostajiPrograma}
 }
 
 const sheetUpsert = `INSERT INTO journal_sheets (` + sheetColumns + `)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO UPDATE SET
 		number = excluded.number, date = excluded.date, label = excluded.label, conditions = excluded.conditions, temperature = excluded.temperature,
 		wind_from = excluded.wind_from, wind_to = excluded.wind_to, pressure = excluded.pressure, precipitation = excluded.precipitation,
@@ -415,7 +416,7 @@ const sheetUpsert = `INSERT INTO journal_sheets (` + sheetColumns + `)
 		rating_note = excluded.rating_note, staff = excluded.staff, machines = excluded.machines,
 		contractor_confirmed_by = excluded.contractor_confirmed_by, contractor_confirmed_at = excluded.contractor_confirmed_at,
 		supervisor_confirmed_by = excluded.supervisor_confirmed_by, supervisor_confirmed_at = excluded.supervisor_confirmed_at,
-		updated_at = excluded.updated_at`
+		updated_at = excluded.updated_at, vodostaji_programa = excluded.vodostaji_programa`
 
 // ListSheets vraća listove dnevnika, najnoviji prvi
 func (r *JournalRepository) ListSheets(ctx context.Context, journalID string) ([]models.JournalSheet, error) {
@@ -484,6 +485,53 @@ func (r *JournalRepository) SaveSheet(ctx context.Context, s *models.JournalShee
 		return err
 	}
 	return tx.Commit()
+}
+
+// ErrListNijePronaden javlja da lista koji se mijenja nema u bazi
+var ErrListNijePronaden = errors.New("list nije pronađen")
+
+// IzmijeniList u jednoj transakciji pročita list id kakav je sad u bazi,
+// preda ga izmjeni i spremi s verzijom u knjizi. Kad izmjena vrati grešku,
+// ništa se ne sprema. Tako se ne gubi ono što je netko drugi u međuvremenu
+// upisao (potvrda, osoblje, strojevi): spremanje cijele ranije pročitane
+// kopije to bi prepisalo. Vraća spremljeni list.
+func (r *JournalRepository) IzmijeniList(ctx context.Context, id string, izmjena func(*models.JournalSheet) error) (*models.JournalSheet, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	s, err := listUTx(ctx, tx, id)
+	if err == nil {
+		err = izmjena(s)
+	}
+	if err == nil {
+		err = r.upisiListUTx(ctx, tx, s)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s, tx.Commit()
+}
+
+// listUTx čita list id unutar transakcije tx
+func listUTx(ctx context.Context, tx *sql.Tx, id string) (*models.JournalSheet, error) {
+	s, err := scanSheet(tx.QueryRowContext(ctx, `SELECT `+sheetColumns+` FROM journal_sheets WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrListNijePronaden
+	}
+	return &s, err
+}
+
+// upisiListUTx sprema list s na površinu i njegovu verziju u knjigu, u
+// transakciji tx
+func (r *JournalRepository) upisiListUTx(ctx context.Context, tx *sql.Tx, s *models.JournalSheet) error {
+	s.UpdatedAt = time.Now().UTC()
+	if _, err := tx.ExecContext(ctx, sheetUpsert, sheetArgs(s)...); err != nil {
+		return fmt.Errorf("greška pri upisu lista: %w", err)
+	}
+	_, err := r.rec.RecordIn(ctx, tx, channelOfJournal(ctx, tx, s.JournalID), EntityJournalSheets, s.ID, s)
+	return err
 }
 
 // --- upis ---
@@ -623,13 +671,17 @@ func (r *JournalRepository) GetEntry(ctx context.Context, id string) (*models.Jo
 // SaveEntry upisuje upis; novi dobiva sljedeći redni broj u dnevniku. Upisi se
 // ne brišu — storniranje je izmjena s razlogom.
 func (r *JournalRepository) SaveEntry(ctx context.Context, e *models.JournalEntry) error {
+	return r.SaveEntryNaListu(ctx, e, nil)
+}
+
+// SaveEntryNaListu upisuje upis kao SaveEntry, a prije toga, u istoj
+// transakciji, preda list upisa kakav je sad u bazi provjeri. Kad provjera
+// vrati grešku, upis se ne sprema; tako upis ne prođe na list koji je
+// netko potvrdio trenutak prije. Bez provjere je isto što i SaveEntry.
+func (r *JournalRepository) SaveEntryNaListu(ctx context.Context, e *models.JournalEntry, provjera func(*models.JournalSheet) error) error {
 	now := time.Now().UTC()
 	if e.ID == "" {
-		id, err := uuid.NewV7()
-		if err != nil {
-			return err
-		}
-		e.ID = id.String()
+		e.ID = uuid.Must(uuid.NewV7()).String()
 	}
 	if e.CreatedAt.IsZero() {
 		e.CreatedAt = now
@@ -640,6 +692,30 @@ func (r *JournalRepository) SaveEntry(ctx context.Context, e *models.JournalEntr
 		return err
 	}
 	defer tx.Rollback()
+	if provjera != nil {
+		err = provjeriListUTx(ctx, tx, e.SheetID, provjera)
+	}
+	if err == nil {
+		err = r.upisiUpisUTx(ctx, tx, e)
+	}
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// provjeriListUTx preda list id kakav je u transakciji tx provjeri
+func provjeriListUTx(ctx context.Context, tx *sql.Tx, id string, provjera func(*models.JournalSheet) error) error {
+	sh, err := listUTx(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	return provjera(sh)
+}
+
+// upisiUpisUTx daje upisu e broj kad ga nema, pa ga sprema na površinu i
+// njegovu verziju u knjigu, u transakciji tx
+func (r *JournalRepository) upisiUpisUTx(ctx context.Context, tx *sql.Tx, e *models.JournalEntry) error {
 	if e.Number == 0 {
 		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(number), 0) + 1 FROM journal_entries WHERE journal_id = ?`, e.JournalID).Scan(&e.Number); err != nil {
 			return err
@@ -648,10 +724,8 @@ func (r *JournalRepository) SaveEntry(ctx context.Context, e *models.JournalEntr
 	if _, err := tx.ExecContext(ctx, entryUpsert, entryArgs(e)...); err != nil {
 		return fmt.Errorf("greška pri upisu u dnevnik: %w", err)
 	}
-	if _, err := r.rec.RecordIn(ctx, tx, channelOfJournal(ctx, tx, e.JournalID), EntityJournalEntries, e.ID, e); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := r.rec.RecordIn(ctx, tx, channelOfJournal(ctx, tx, e.JournalID), EntityJournalEntries, e.ID, e)
+	return err
 }
 
 // PisaoUDnevnik javlja je li osoba u dnevniku otvorila list ili upisala

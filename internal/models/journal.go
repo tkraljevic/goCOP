@@ -360,6 +360,13 @@ type JournalSheet struct {
 	Rating        int      `json:"rating"`                  // 5 odlični … 1 nemogući, 0 neocijenjeno
 	RatingNote    string   `json:"rating_note"`             // obrazloženje, obvezno kad su uvjeti nemogući
 
+	// VodostajiPrograma je tekst vodostaja koji je program zadnji put sam
+	// upisao na list. Kad se WaterLevels od njega razlikuje, vodostaje je
+	// netko upisao ili promijenio rukom (RucniVodostaji). Spremanje lista
+	// koje polje isprazni ili promijeni briše ga, pa ni isti tekst upisan
+	// poslije rukom nije programski. Ne prikazuje se.
+	VodostajiPrograma string `json:"vodostaji_programa,omitempty"`
+
 	// Struktura osoblja i strojeva: "ULOGA:broj;ULOGA:broj"
 	Staff    string `json:"staff"`
 	Machines string `json:"machines"`
@@ -376,6 +383,17 @@ type JournalSheet struct {
 
 	// Izvedeno pri čitanju
 	EntryCount int `json:"-"`
+}
+
+// RucniVodostaji javlja jesu li vodostaje na listu upisali ili promijenili
+// rukom: polje nije prazno, a razlikuje se od teksta koji je program zadnji
+// put sam upisao (VodostajiPrograma). Razmaci i prijelomi redaka se ne
+// gledaju, jer ih obrazac smije promijeniti. List na kojem se to ne zna
+// (stari list, list sa starijeg programa) nema teksta programa, pa su mu
+// vodostaji ručni.
+func (s JournalSheet) RucniVodostaji() bool {
+	upisano := strings.Join(strings.Fields(s.WaterLevels), " ")
+	return upisano != "" && upisano != strings.Join(strings.Fields(s.VodostajiPrograma), " ")
 }
 
 // DateKey je dan lista u obliku 2006-01-02

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,6 +19,8 @@ import (
 // upisiProba je baza sa sektorima B i D, dnevnikom COP-a svakog od njih i
 // dnevnikom usluge na po jednom području
 type upisiProba struct {
+	baza             *sql.DB
+	rec              *ledger.Recorder
 	s                *JournalService
 	repo             *repository.JournalRepository
 	copB, copD       *models.Journal
@@ -42,7 +45,8 @@ func novaUpisiProba(t *testing.T) *upisiProba {
 			t.Fatal(err)
 		}
 	}
-	p := &upisiProba{repo: repository.NewJournalRepository(baza, ledger.New(baza, "test"))}
+	rec := ledger.New(baza, "test")
+	p := &upisiProba{baza: baza, rec: rec, repo: repository.NewJournalRepository(baza, rec)}
 	p.s = NewJournalService(p.repo, nil, nil)
 	p.pocetak = time.Date(2026, 10, 1, 0, 0, 0, 0, models.Zagreb)
 	podrucja := []models.Area{{ID: 15, SectorID: "B"}, {ID: 30, SectorID: "D"}}
@@ -216,7 +220,7 @@ func TestDnevnikCOPaNemaListova(t *testing.T) {
 	if err := p.s.UpdateSheet(ctx, perms, p.oB, p.copB, sh); err == nil || !strings.Contains(err.Error(), nema) {
 		t.Errorf("uvjeti na listu dnevnika COP-a: %v", err)
 	}
-	if err := p.s.RefreshWeather(ctx, perms, p.oB, p.copB, sh); err == nil || !strings.Contains(err.Error(), nema) {
+	if _, err := p.s.RefreshWeather(ctx, perms, p.oB, p.copB, sh); err == nil || !strings.Contains(err.Error(), nema) {
 		t.Errorf("vrijeme na listu dnevnika COP-a: %v", err)
 	}
 	if err := p.s.ConfirmSheet(ctx, u, perms, p.oB, p.copB, sh.ID); err == nil || !strings.Contains(err.Error(), nema) {
@@ -237,7 +241,7 @@ func TestDnevnikCOPaNemaListova(t *testing.T) {
 	if err := p.s.UpdateSheet(ctx, perms, p.oUB, p.uslugaB, &upd); err != nil {
 		t.Errorf("uvjeti na listu usluge: %v", err)
 	}
-	if err := p.s.RefreshWeather(ctx, perms, p.oUB, p.uslugaB, list); err == nil || !strings.Contains(err.Error(), "koordinata") {
+	if _, err := p.s.RefreshWeather(ctx, perms, p.oUB, p.uslugaB, list); err == nil || !strings.Contains(err.Error(), "koordinata") {
 		t.Errorf("vrijeme na listu usluge bez koordinata: %v", err)
 	}
 	ou, op := ovlastenik(15, models.RoleContractOfficerA2)
