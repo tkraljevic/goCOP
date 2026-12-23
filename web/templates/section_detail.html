@@ -99,7 +99,7 @@
   {{if .Ponovljena}}
   <p class="dio-letva"><a href="/stations/{{.Station.ID}}">{{.Station.Name}}</a> <span class="form-help">ista letva kao gore</span></p>
   {{else}}
-  <p class="dio-letva"><a href="/stations/{{.Station.ID}}">{{.Station.Name}}</a>{{$b := .}}{{with .Redak}} · <span{{with $b.NaslovRetka}} title="{{.}}"{{end}}>{{.}}</span>{{end}}
+  <p class="dio-letva"><a href="/stations/{{.Station.ID}}">{{.Station.Name}}</a>{{$b := .}}{{with .Redak}} · <span{{with $b.NaslovRetka}} title="{{.}}"{{end}}>{{bezPrelomaDatuma .}}</span>{{end}}
     {{if .Station.NeedsReview}} <span class="oznaka-stanja" title="{{.Station.ReviewNote}}">za provjeru</span>{{end}}</p>
   <details class="dio-pragovi letva-blokovi">
     <summary>Pragovi i kota nule</summary>

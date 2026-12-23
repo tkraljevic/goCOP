@@ -134,9 +134,9 @@ func TestPopisPoddionica(t *testing.T) {
 func TestPoddioniceJednaPoJedna(t *testing.T) {
 	duljina, nasip := 2.971, 1.85
 	od, do := 0.0, 2.971
-	letva := models.Station{ID: uuid.MustParse("9f1c0b2e-0000-7000-8000-000000000003"), Name: "Branjin Vrh",
-		Stationing: "pkm 23,37", Prep: models.Threshold{Cm: cm(120)}, State: models.Threshold{Cm: cm(300)},
-		Extremes: []models.StationExtreme{{Kind: models.ExtremeMax, LevelCm: cm(338), OnDate: "2010-06-04"}}}
+	letva := models.Station{ID: uuid.MustParse("9f1c0b2e-0000-7000-8000-000000000003"), Name: "Gornja Ravnica",
+		Stationing: "pkm 14,62", Prep: models.Threshold{Cm: cm(150)}, State: models.Threshold{Cm: cm(410)},
+		Extremes: []models.StationExtreme{{Kind: models.ExtremeMax, LevelCm: cm(457), OnDate: "2012-05-16"}}}
 	prva := models.SectionPart{Seq: 1, WatercourseName: "kanal Travnik", Bank: "LD", Extent: "Ušće u p. Karašicu - državna granica",
 		StationingKind: "kkm", KmFrom: &od, KmTo: &do, LengthKm: &duljina,
 		Embankments: []models.PartEmbankment{{Name: "Usporni nasip uz l.o. K. Travnik", LengthKm: &nasip}},
@@ -162,8 +162,10 @@ func TestPoddioniceJednaPoJedna(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Ušće u p. Karašicu - državna granica · kkm 0&#43;000 – 2&#43;971 · 2,971 km · 1 nasip · 1 objekt",
-		"Branjin Vrh</a> · <span title=\"P: pripremno stanje · IS: izvanredno stanje\">pkm 23,37 · P 120 · IS 300 cm · najviši &#43;338 cm (2010-06-04)</span>",
+		"Gornja Ravnica</a> · <span title=\"P: pripremno stanje · IS: izvanredno stanje\">pkm 14,62 · P 150 · IS 410 cm · najviši +457 cm (<span class=\"datum\">16. 5. 2012.</span>)</span>",
 		"<summary>Pragovi i kota nule</summary>",
+		// sklopljeni sažetak ekstrema: datum se ni ondje ne lomi usred
+		`<summary>najviši +457 cm (<span class="datum">16. 5. 2012.</span>)</summary>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("na kartici nema %q", want)

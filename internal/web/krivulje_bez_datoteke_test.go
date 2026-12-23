@@ -24,7 +24,7 @@ func TestKrivuljeBezDatotekeSeVideNaPopisu(t *testing.T) {
 	}
 	html := iscrtaj(t, "uvoz_niza.html", d)
 	for _, want := range []string{"Nizovi bez datoteke u stablu", "snimke korita i krivulje protoka kojima je",
-		"krivulje protoka od 1.1.2001.", "2 krivulje", "5 krivulja", "/administracija/uvoz-niza/makni-krivulje",
+		`krivulje protoka od <span class="datum">1. 1. 2001.</span>`, "2 krivulje", "5 krivulja", "/administracija/uvoz-niza/makni-krivulje",
 		`name="letva" value="vodograd"`, "Maknuti krivulje protoka za vodograd iz arhive?"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("stranica nema %q", want)

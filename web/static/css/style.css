@@ -3524,6 +3524,8 @@ body.karta-puni-zaslon-otvoren { overflow: hidden; }
 .ex-vrsta { color: var(--text-secondary); font-size: 0.85rem; }
 .ex-vrijednost { font-size: 1.05rem; font-variant-numeric: tabular-nums; color: var(--text-strong); }
 .ex-datum { font-size: 0.85rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+/* datum s razmacima (21. 2. 1987.) ne lomi se usred; raspon se lomi kod crtice */
+.datum { white-space: nowrap; }
 .ex-izvor { font-size: 0.85rem; margin-top: 0.2rem; }
 
 /* Odabrani redak niza i kartica koja tada pokazuje njega, a ne posljednju

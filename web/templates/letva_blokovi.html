@@ -54,7 +54,7 @@
   {{/* Na kartici dionice stoje sklopljeni: prag i kota se gledaju tijekom
        obrane, ekstrem kad se piše izvješće. Na kartici letve su predmet i
        ostaju otvoreni. */}}
-  {{if .Sazeto}}<details class="ekstremi-sklop"><summary>{{.Station.SazetakEkstrema}}</summary>{{end}}
+  {{if .Sazeto}}<details class="ekstremi-sklop"><summary>{{bezPrelomaDatuma .Station.SazetakEkstrema}}</summary>{{end}}
   {{/* Pločice kao u dizajnu (goCOP-m3, Kartica letve): svaki ekstrem svoja
        kartica, vodostaj krupno, ispod datum, podrijetlo i izvor. Način i
        napomena znaju biti dugi pa stoje sklopljeni na dnu pločice. */}}

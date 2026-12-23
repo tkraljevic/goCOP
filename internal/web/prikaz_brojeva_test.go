@@ -732,8 +732,8 @@ func TestKarticaRazdvajaIzmjereniOdZabiljezenog(t *testing.T) {
 	// oznakom podrijetla. Uz pragove su nekad stajale i kao pilule, pa se ista
 	// brojka čitala dvaput.
 	for _, want := range []string{
-		"&#43;642 cm", "3.5.2011.", "izmjereno",
-		"&#43;668 cm", "19.4.1971.", "rekonstruirano",
+		"&#43;642 cm", "3. 5. 2011.", "izmjereno",
+		"&#43;668 cm", "19. 4. 1971.", "rekonstruirano",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("na kartici nema %q", want)
@@ -1862,14 +1862,14 @@ func TestSluzbenaKrivuljaPoOdsjeccima(t *testing.T) {
 // inače se čita kao jedna rečenica.
 func TestZabiljezeniEkstremiRazlikujuPodrijetlo(t *testing.T) {
 	cm := func(v int) *int { return &v }
-	st := models.Station{ID: uuid.New(), Name: "Batina", Code: "batina",
+	st := models.Station{ID: uuid.New(), Name: "Ravnica", Code: "ravnica",
 		Extremes: []models.StationExtreme{
-			{Kind: models.ExtremeMax, LevelCm: cm(775), OnDate: "2013-06-14",
+			{Kind: models.ExtremeMax, LevelCm: cm(581), OnDate: "1997-07-09",
 				Quality: models.QualityMeasured, Source: "DHMZ"},
-			{Kind: models.ExtremeMin, LevelCm: cm(-127), OnDate: "1909-01-07",
-				Quality: models.QualityReconstructed, Source: "postaja Bezdan",
-				Method: "preračun iz vodostaja Bezdana", Note: "Bezdan je 740 m uzvodno."},
-			{Kind: models.ExtremeMin, LevelCm: cm(-151), OnDate: "2026-08-22",
+			{Kind: models.ExtremeMin, LevelCm: cm(-88), OnDate: "1912-03-05",
+				Quality: models.QualityReconstructed, Source: "postaja Uzvodna",
+				Method: "preračun iz vodostaja Uzvodne", Note: "Uzvodna je 600 m uzvodno."},
+			{Kind: models.ExtremeMin, LevelCm: cm(-103), OnDate: "2022-09-17",
 				Quality: models.QualityMeasured, Source: "telemetrija, DHMZ",
 				Method: "satno očitanje u 4 sata"},
 		}}
@@ -1879,17 +1879,17 @@ func TestZabiljezeniEkstremiRazlikujuPodrijetlo(t *testing.T) {
 		Station:     st,
 	})
 	for _, want := range []string{
-		"14.6.2013.", "7.1.1909.", "22.8.2026.", // datumi hrvatski
-		"-151 cm", "-127 cm",
+		"9. 7. 1997.", "5. 3. 1912.", "17. 9. 2022.", // datumi hrvatski
+		"-103 cm", "-88 cm",
 		"izmjereno", "rekonstruirano",
-		"preračun iz vodostaja Bezdana",
+		"preračun iz vodostaja Uzvodne",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("u ekstremima nema %q", want)
 		}
 	}
 	// način i napomena ne smiju se slijepiti u jednu rečenicu
-	if strings.Contains(html, "Bezdana Bezdan je") {
+	if strings.Contains(html, "Uzvodne Uzvodna je") {
 		t.Error("način i napomena su slijepljeni")
 	}
 	// Svaki ekstrem je jedna pločica, isti oblik na svim zaslonima.
@@ -1910,24 +1910,24 @@ func TestZabiljezeniEkstremiRazlikujuPodrijetlo(t *testing.T) {
 }
 
 // Uz najviše stoje i najniži vodostaji, i to oba: izmjereni i rekonstruirani.
-// Batina ih ima dva različita svijeta — -151 cm izmjeren u kolovozu 2026. i
-// -127 cm preračunat za 7.1.1909., kad letva nije ni postojala.
+// Letva ih zna imati iz dva različita svijeta: jedan izmjeren nedavno, drugi
+// preračunat za vrijeme kad letva nije ni postojala. Letva i brojke su izmišljeni.
 func TestNajniziVodostajiStojeJedanUzDrugi(t *testing.T) {
 	cm := func(v int) *int { return &v }
-	st := models.Station{ID: uuid.New(), Name: "Batina", Code: "batina",
-		Prep: models.Threshold{Cm: cm(300)},
+	st := models.Station{ID: uuid.New(), Name: "Ravnica", Code: "ravnica",
+		Prep: models.Threshold{Cm: cm(240)},
 		Extremes: []models.StationExtreme{
-			{Kind: models.ExtremeMax, LevelCm: cm(775), OnDate: "2013-06-14",
+			{Kind: models.ExtremeMax, LevelCm: cm(581), OnDate: "1997-07-09",
 				Quality: models.QualityMeasured, Source: "DHMZ"},
-			{Kind: models.ExtremeMin, LevelCm: cm(-127), OnDate: "1909-01-07",
-				Quality: models.QualityReconstructed, Source: "postaja Bezdan"},
-			{Kind: models.ExtremeMin, LevelCm: cm(-151), OnDate: "2026-08-22",
+			{Kind: models.ExtremeMin, LevelCm: cm(-88), OnDate: "1912-03-05",
+				Quality: models.QualityReconstructed, Source: "postaja Uzvodna"},
+			{Kind: models.ExtremeMin, LevelCm: cm(-103), OnDate: "2022-09-17",
 				Quality: models.QualityMeasured, Source: "telemetrija, DHMZ"},
 		}}
-	if iz := st.NajnizeIzmjereno(); iz == nil || *iz.LevelCm != -151 {
+	if iz := st.NajnizeIzmjereno(); iz == nil || *iz.LevelCm != -103 {
 		t.Errorf("najniži izmjereni: %v", iz)
 	}
-	if re := st.NajnizeRekonstruirano(); re == nil || *re.LevelCm != -127 {
+	if re := st.NajnizeRekonstruirano(); re == nil || *re.LevelCm != -88 {
 		t.Errorf("najniži rekonstruirani: %v", re)
 	}
 	// rekonstruirani se ne smije proglasiti izmjerenim ni obrnuto
@@ -1943,8 +1943,8 @@ func TestNajniziVodostajiStojeJedanUzDrugi(t *testing.T) {
 	// Oba najniža stoje u tablici ekstrema, svaki sa svojim datumom i
 	// podrijetlom — izmjereni i rekonstruirani ne smiju se stopiti u jedan.
 	for _, want := range []string{
-		"-151 cm", "22.8.2026.", "izmjereno",
-		"-127 cm", "7.1.1909.", "rekonstruirano",
+		"-103 cm", "17. 9. 2022.", "izmjereno",
+		"-88 cm", "5. 3. 1912.", "rekonstruirano",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("na kartici nema %q", want)
@@ -2205,17 +2205,22 @@ func TestEkstremNeGubiNapomenuKrozObrazac(t *testing.T) {
 	}
 }
 
-// Datum se u bazi vodi kao 2024-09-10, ali elaborat zna nositi samo mjesec
+// Datum se u bazi vodi kao 2019-09-10, ali elaborat zna nositi samo mjesec
 // ili samo godinu. Prikaz mora podnijeti sve tri, a nepoznat oblik ostaviti
-// kakav jest umjesto da ga izmisli.
+// kakav jest umjesto da ga izmisli. Pročitan datum stoji u <span class="datum">,
+// da se na uskom zaslonu ne prelomi usred; nepročitan tekst lomi se normalno.
 func TestDatumHRPodnosiNepotpunDatum(t *testing.T) {
-	f := templateFuncs()["datumHR"].(func(string) string)
-	for _, p := range []struct{ ulaz, zeli string }{
-		{"2024-09-10", "10.9.2024."},
-		{"2025-01", "1.2025."},
-		{"1965", "1965."},
+	f := templateFuncs()["datumHR"].(func(string) template.HTML)
+	for _, p := range []struct {
+		ulaz string
+		zeli template.HTML
+	}{
+		{"2019-09-10", `<span class="datum">10. 9. 2019.</span>`},
+		{"2020-01", `<span class="datum">1. 2020.</span>`},
+		{"1919", `<span class="datum">1919.</span>`},
 		{"", ""},
 		{"prije rata", "prije rata"},
+		{"<b>", "&lt;b&gt;"},
 	} {
 		if got := f(p.ulaz); got != p.zeli {
 			t.Errorf("datumHR(%q) = %q, očekivano %q", p.ulaz, got, p.zeli)
@@ -2321,26 +2326,26 @@ func TestOznakeSpojenogNiza(t *testing.T) {
 	}
 }
 
-// Datumi se u bazi vode kao 2013-06-14, a na stranici se čitaju hrvatski.
+// Datumi se u bazi vode kao 1997-07-09, a na stranici se čitaju hrvatski.
 // Sirovi ISO oblik ostao je na šest mjesta na kartici letve i primijetio ga
 // je korisnik, ne ja — pa se odsad traži da ga nigdje nema.
 func TestKarticaLetveNemaSirovihDatuma(t *testing.T) {
 	cm := func(v int) *int { return &v }
 	kota := func(v float64) *float64 { return &v }
-	st := models.Station{ID: uuid.New(), Name: "Batina", Code: "batina",
-		ZeroDatum: kota(80.450), ZeroDatumSystem: "TRST",
-		ZeroDatumNew: kota(80.189), ZeroDatumNewSystem: "HVRS71",
-		ZeroDatumSource: "Geodetski elaborat", ZeroDatumSurveyDate: "2024-09-10",
-		ZeroDatumDocumentDate: "2025-01",
-		Prep:                  models.Threshold{Cm: cm(300)},
+	st := models.Station{ID: uuid.New(), Name: "Ravnica", Code: "ravnica",
+		ZeroDatum: kota(91.230), ZeroDatumSystem: "TRST",
+		ZeroDatumNew: kota(90.968), ZeroDatumNewSystem: "HVRS71",
+		ZeroDatumSource: "Geodetski elaborat", ZeroDatumSurveyDate: "2019-09-10",
+		ZeroDatumDocumentDate: "2020-01",
+		Prep:                  models.Threshold{Cm: cm(240)},
 		Extremes: []models.StationExtreme{
-			{Kind: models.ExtremeMax, LevelCm: cm(775), OnDate: "2013-06-14",
+			{Kind: models.ExtremeMax, LevelCm: cm(581), OnDate: "1997-07-09",
 				Quality: models.QualityMeasured, Source: "DHMZ"},
-			{Kind: models.ExtremeMin, LevelCm: cm(-151), OnDate: "2026-08-22",
+			{Kind: models.ExtremeMin, LevelCm: cm(-103), OnDate: "2022-09-17",
 				Quality: models.QualityMeasured, Source: "telemetrija, DHMZ"},
 		},
 		ZeroDatumHistory: []models.ZeroDatumChange{
-			{ValidFrom: "2001-03-09", Datum: kota(80.450), System: "TRST", Note: "prva izmjera"},
+			{ValidFrom: "2004-05-11", Datum: kota(91.230), System: "TRST", Note: "prva izmjera"},
 		},
 	}
 	podaci := StationPageData{
@@ -2359,12 +2364,12 @@ func TestKarticaLetveNemaSirovihDatuma(t *testing.T) {
 			t.Errorf("na %s je ostao sirovi datum: %q", ime, nasao[0])
 		}
 	}
-	for _, want := range []string{"14.6.2013.", "22.8.2026."} {
+	for _, want := range []string{"9. 7. 1997.", "17. 9. 2022."} {
 		if !strings.Contains(kartica, want) {
 			t.Errorf("na kartici nema hrvatskog datuma %q", want)
 		}
 	}
-	if !strings.Contains(povijest, "9.3.2001.") {
+	if !strings.Contains(povijest, "11. 5. 2004.") {
 		t.Error("u historijatu nema hrvatskog datuma promjene kote nule")
 	}
 }
@@ -2475,12 +2480,12 @@ func TestPovratniVodostajiIzObrasca(t *testing.T) {
 // nesigurna. Brojka bez toga izgleda kao mjerenje, a nije.
 func TestKarticaLetvePokazujePovratneVodostaje(t *testing.T) {
 	cm := func(v int) *int { return &v }
-	st := models.Station{ID: uuid.New(), Name: "Batina", Code: "batina",
+	st := models.Station{ID: uuid.New(), Name: "Ravnica", Code: "ravnica",
 		ReturnLevels: []models.StationReturnLevel{
-			{Years: 100, LevelCm: cm(795), LowCm: cm(762), HighCm: cm(813),
-				Method: "POT, generalizirana Pareto", Series: "1902.–2026.",
-				Source: "COP", ComputedOn: "2026-09-08"},
-			{Years: 25, LevelCm: cm(755), Method: "POT, generalizirana Pareto", Series: "1902.–2026."},
+			{Years: 100, LevelCm: cm(612), LowCm: cm(580), HighCm: cm(655),
+				Method: "POT, generalizirana Pareto", Series: "1921.–2025.",
+				Source: "COP", ComputedOn: "2025-11-04"},
+			{Years: 25, LevelCm: cm(571), Method: "POT, generalizirana Pareto", Series: "1921.–2025."},
 		}}
 	html := iscrtaj(t, "station_history.html", StationPageData{
 		CurrentUser: &models.User{FullName: "P"},
@@ -2488,9 +2493,9 @@ func TestKarticaLetvePokazujePovratneVodostaje(t *testing.T) {
 		Station:     st, PragoviKote: pragoviUKotama(st),
 	})
 	for _, want := range []string{
-		"Povratni vodostaji", "100 godina", "25 godina", "&#43;795 cm", "&#43;755 cm",
-		"&#43;762 do &#43;813 cm", "1 % svake godine", "4 % svake godine",
-		"POT, generalizirana Pareto", "1902.–2026.", "8.9.2026.",
+		"Povratni vodostaji", "100 godina", "25 godina", "&#43;612 cm", "&#43;571 cm",
+		"&#43;580 do &#43;655 cm", "1 % svake godine", "4 % svake godine",
+		"POT, generalizirana Pareto", "1921.–2025.", "4. 11. 2025.",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("na kartici nema %q", want)
