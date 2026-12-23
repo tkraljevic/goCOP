@@ -73,20 +73,80 @@ func dodajNaKraj(d *radniDio, u models.UputaIzmjene) string {
 }
 
 // cijeliTekst zamjenjuje riječi u cijelom tekstu propisa, i u naslovima
-// članaka. Kad ih uputa mijenja i u drugim padežima, program ih ne dira,
-// jer drugi padež ne zna složiti.
+// članaka i u ćelijama tablica. Kad ih uputa mijenja i u drugim padežima,
+// program ih ne dira, jer drugi padež ne zna složiti. Ćeliju u kojoj riječi
+// stoje velikim slovima ili prelaze u novi redak ćelije program ne mijenja,
+// nego to kaže napomenom.
 func (t *tekstURadu) cijeliTekst(u models.UputaIzmjene) string {
 	if strings.Contains(u.Tekst, "padež") {
 		return napomenaPadezi
 	}
-	var svi []*string
+	var svi, celije []*string
 	for _, d := range t.dijelovi {
 		svi = append(append(svi, &d.dio.Naslov), tekstoviCvorova(d.stavci, false)...)
+		celije = append(celije, celijeTablica(d.stavci)...)
 	}
-	if zamijeniUSvima(svi, u.Stari, u.Novi) == 0 {
+	nesigurne := 0
+	for _, c := range celije {
+		if nesigurnaCelija(*c, u.Stari) {
+			nesigurne++
+		} else {
+			svi = append(svi, c)
+		}
+	}
+	n := zamijeniUSvima(svi, u.Stari, u.Novi)
+	switch {
+	case nesigurne > 0:
+		return napomenaTablice(u.Stari)
+	case n == 0:
 		return nemaRijeci(u.Stari)
 	}
 	return ""
+}
+
+// celijeTablica su tekstovi ćelija svih tablica u stavcima, redom.
+func celijeTablica(stavci []*cvor) []*string {
+	var out []*string
+	for _, c := range stavci {
+		if c.tablica == nil {
+			continue
+		}
+		for i := range c.tablica.Retci {
+			for j := range c.tablica.Retci[i] {
+				out = append(out, &c.tablica.Retci[i][j].Tekst)
+			}
+		}
+	}
+	return out
+}
+
+// nesigurnaCelija javlja stoje li riječi u ćeliji onako kako ih zamjena ne
+// pogađa: velikim slovima („UPRAVA” u zaglavlju) ili prelomljene u dva
+// retka ćelije. Takvu ćeliju program ne mijenja ni djelomično.
+func nesigurnaCelija(s, stari string) bool {
+	if stari == "" {
+		return false
+	}
+	_, doslovno := zamijeni(s, stari, stari)
+	_, veliko := zamijeni(s, velikoPrvo(stari), velikoPrvo(stari))
+	_, uRetku := zamijeni(strings.Join(strings.Fields(s), " "), stari, stari)
+	_, velikoURetku := zamijeni(strings.Join(strings.Fields(s), " "), velikoPrvo(stari), velikoPrvo(stari))
+	if uRetku+velikoURetku > doslovno+veliko {
+		return true
+	}
+	gore := strings.ToUpper(stari)
+	if gore == stari || gore == velikoPrvo(stari) {
+		return false
+	}
+	_, n := zamijeni(strings.Join(strings.Fields(s), " "), gore, gore)
+	return n > 0
+}
+
+// napomenaTablice: zamjena u cijelom tekstu nije mogla promijeniti sve
+// ćelije tablica.
+func napomenaTablice(stari string) string {
+	return "U tablici riječi »" + stari + "« stoje velikim slovima ili su prelomljene u dva retka ćelije, " +
+		"pa ih program ondje nije zamijenio. Ostale su zamijenjene. Provjeri tablicu."
 }
 
 // uTekstovima zamjenjuje izraz u tekstovima cilja upute, u svakom članku

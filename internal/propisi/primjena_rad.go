@@ -57,13 +57,26 @@ func radniDioIz(d models.DioPropisa, novi bool) *radniDio {
 	r := &radniDio{dio: d, novi: novi}
 	for _, s := range stavci {
 		r.stavci = append(r.stavci, &cvor{oznaka: s.Oznaka, tekst: s.Tekst, nastavak: s.Nastavak,
-			tablica: s.Tablica, navod: s.Navod, djeca: cvoroviTocaka(s.Tocke)})
+			tablica: kopijaTablice(s.Tablica), navod: s.Navod, djeca: cvoroviTocaka(s.Tocke)})
 	}
 	numeriraj(r.stavci)
 	if novi {
 		oznaciNovo(r.stavci)
 	}
 	return r
+}
+
+// kopijaTablice je tablica s vlastitim ćelijama: zamjena u cijelom tekstu
+// mijenja ćelije, a tekst propisa iz kojeg se primjenjuje ostaje isti.
+func kopijaTablice(t *models.TablicaPropisa) *models.TablicaPropisa {
+	if t == nil {
+		return nil
+	}
+	k := &models.TablicaPropisa{Retci: make([][]models.CelijaTablice, len(t.Retci))}
+	for i, r := range t.Retci {
+		k.Retci[i] = slices.Clone(r)
+	}
+	return k
 }
 
 // oznaciNovo označi čvorove i sve ispod njih kao dodane ovom izmjenom.
