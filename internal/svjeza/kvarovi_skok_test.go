@@ -274,3 +274,77 @@ func TestSkokoviOstajuKadSeMjereNeDajuProcitati(t *testing.T) {
 		}
 	}
 }
+
+// Tri kriva sata izdvojena su kao skok. Poslije 40 dana operater ispravi
+// srednji: on se vrati u arhivu, a susjedna dva ostaju izdvojena. Kad je i
+// nova vrijednost kriva, ostaju sva tri.
+func TestStariSkokVratiSeKadSeOcitanjeIspravi(t *testing.T) {
+	for _, x := range []struct {
+		novo   int
+		spoj   []string
+		izdvoj []string
+	}{
+		{302, append(append(zapisiSati(0, 8, 300), "10=302"), zapisiSati(12, 22, 300)...), []string{"09=1300", "11=1300"}},
+		{1290, append(zapisiSati(0, 8, 300), zapisiSati(12, 22, 300)...), []string{"09=1300", "10=1290", "11=1300"}},
+	} {
+		u, koren := cvor(t)
+		skokoviSita(u)
+		protok := 900.0
+		for h := 1; h < 24; h++ {
+			cm := 300
+			if h >= 10 && h <= 12 {
+				cm = 1300
+			}
+			upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, h), cm, nil, &protok, "")
+		}
+		izmijeni(t, u, `UPDATE readings SET created_at = ?, updated_at = ?`, zg(2026, 11, 24, 23).UTC(), zg(2026, 11, 24, 23).UTC())
+		ulozi(t, u, 25)
+		ulozi(t, u, 25+40)
+		if v := vrijednostiArhive(t, koren, "proba"); !slices.Equal(v["hv-uzivo-kvar"], zapisiSati(9, 11, 1300)) {
+			t.Fatalf("prije ispravka: %v", v)
+		}
+		izmijeni(t, u, `UPDATE readings SET level_cm = ?, updated_at = ? WHERE measured_at = ?`, x.novo, zg(2026, 11, 25+40, 9).UTC(), zg(2026, 11, 24, 11).UTC())
+		for noc := range 2 {
+			ulozi(t, u, 25+41+noc)
+			v := vrijednostiArhive(t, koren, "proba")
+			if !slices.Equal(v["spoj"], x.spoj) || !slices.Equal(v["hv-uzivo-kvar"], x.izdvoj) {
+				t.Errorf("ispravljeno na %d: %v\nželim spoj %v, izdvojeno %v", x.novo, v, x.spoj, x.izdvoj)
+			}
+			if q, zelim := len(protokSpoja(t, koren)), len(x.spoj); q != zelim {
+				t.Errorf("ispravljeno na %d: protok u %d sati, želim %d", x.novo, q, zelim)
+			}
+		}
+	}
+}
+
+// Kad se očitanja starog retka ne daju pročitati ili se skokovi za
+// ispravljeni sat ne daju izračunati, retci letve ostaju, a greška se javi.
+func TestStariSkokOstajeUzGresku(t *testing.T) {
+	u, _ := cvor(t)
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 10), 300, nil, nil, "")
+	izmijeni(t, u, `UPDATE readings SET updated_at = ?`, zg(2027, 1, 4, 9).UTC())
+	do := zg(2026, 11, 24, 10).Add(pola - time.Minute)
+	stari := []arhiva.KvarPrograma{{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: zg(2026, 11, 24, 10).Add(-pola), Do: &do,
+		Napomena: napomenaSkoka, Razlog: arhiva.RazlogSkok}}
+	ostaju := func(kada string) {
+		t.Helper()
+		out, err := u.retciSkokova(zg(2027, 1, 5, 1), []string{"proba"}, stari)
+		if err == nil || !slices.EqualFunc(out, stari, arhiva.KvarPrograma.IstiUPopisu) {
+			t.Errorf("%s: %+v (%v)", kada, out, err)
+		}
+	}
+	poziva := 0
+	u.Skokovi = func(string, time.Time, time.Time) (SudSkoka, error) {
+		if poziva++; poziva > 1 {
+			return nil, errors.New("arhiva zauzeta")
+		}
+		return &sudZadani{}, nil
+	}
+	ostaju("skokovi ispravljenog sata")
+	u.Skokovi = (&sudZadani{}).sud
+	if out, err := u.retciSkokova(zg(2027, 1, 5, 1), []string{"proba"}, stari); err != nil || len(out) > 0 {
+		t.Fatalf("ispravljen sat: %+v (%v)", out, err)
+	}
+	izmijeni(t, u, `UPDATE readings SET updated_at = 'sutra'`)
+	ostaju("krivo vrijeme promjene")
+}

@@ -1,12 +1,14 @@
 package svjeza
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
 	"time"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/models"
 )
 
 // napomenaSkoka stoji u popisu uz sate koje prognoza ne uzima zbog pravila
@@ -22,8 +24,9 @@ type SudSkoka interface {
 // retciSkokova su retci za sate koje prognoza ne uzima zbog pravila skoka.
 // Uloženoj letvi zadnjih DanaKvarova dana piše se iznova, jer se odluka
 // smije promijeniti: vrijednost koja je noćas čekala iduće očitanje sutra je
-// potvrđena, pa se sat vrati u arhivu. Stariji retci ostaju, kao i svi retci
-// letve koja noćas nije uložena ili joj se skokovi ne daju izračunati.
+// potvrđena, pa se sat vrati u arhivu. Stariji retci ostaju, osim sati
+// kojima je očitanje poslije ispravljeno (bezIspravljenih). Ostaju i svi
+// retci letve koja noćas nije uložena ili joj se skokovi ne daju izračunati.
 func (u *Ulagac) retciSkokova(sada time.Time, letve []string, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
 	out := slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool { return k.Razlog != arhiva.RazlogSkok || !ziv(k.Izvor) })
 	if u.Skokovi == nil {
@@ -32,17 +35,101 @@ func (u *Ulagac) retciSkokova(sada time.Time, letve []string, stari []arhiva.Kva
 	od := sada.AddDate(0, 0, -DanaKvarova)
 	var greske error
 	for _, letva := range letve {
-		novi, err := u.skokoviLetve(letva, od, sada)
+		retci, err := u.noviSkokoviLetve(letva, od, sada, out)
 		if err != nil {
 			greske = errors.Join(greske, fmt.Errorf("skokovi letve %s: %w", letva, err))
 			continue
 		}
-		out = slices.DeleteFunc(out, func(k arhiva.KvarPrograma) bool { return k.Letva == letva && !k.Od.Before(od.Add(-pola)) })
-		for _, k := range novi {
-			out = produlji(out, k)
-		}
+		out = retci
 	}
 	return out, greske
+}
+
+// noviSkokoviLetve su retci skokova u kojima su letvi oni od trenutka od
+// napisani iznova, a stariji pregledani zbog ispravljenih očitanja.
+func (u *Ulagac) noviSkokoviLetve(letva string, od, sada time.Time, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
+	novi, err := u.skokoviLetve(letva, od, sada)
+	if err != nil {
+		return nil, err
+	}
+	var out []arhiva.KvarPrograma
+	for _, k := range stari {
+		if k.Letva != letva {
+			out = append(out, k)
+			continue
+		}
+		if !k.Od.Before(od.Add(-pola)) {
+			continue
+		}
+		dijelovi, err := u.bezIspravljenih(k, sada)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, dijelovi...)
+	}
+	for _, k := range novi {
+		out = produlji(out, k)
+	}
+	return out, nil
+}
+
+// bezIspravljenih su dijelovi starog retka skoka bez sati kojima je očitanje
+// promijenjeno otkad se redak više ne piše iznova, a novu vrijednost
+// prognoza uzima. Bez toga bi ispravljen vodostaj ostao izvan arhive.
+func (u *Ulagac) bezIspravljenih(k arhiva.KvarPrograma, sada time.Time) ([]arhiva.KvarPrograma, error) {
+	sati, err := u.promijenjeniSati(k)
+	if err != nil {
+		return nil, err
+	}
+	var uzima []time.Time
+	for _, sat := range sati {
+		skokovi, err := u.skokoviLetve(k.Letva, sat, minVrijeme(sada, sat.AddDate(0, 0, preklop)))
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(skokovi, func(s arhiva.KvarPrograma) bool { return s.Izvor == k.Izvor && s.Od.Equal(sat.Add(-pola)) }) {
+			uzima = append(uzima, sat)
+		}
+	}
+	return izrezi(k, uzima), nil
+}
+
+// izrezi su dijelovi retka koji ostanu kad se iz njega maknu puni sati,
+// zadani redom.
+func izrezi(k arhiva.KvarPrograma, sati []time.Time) []arhiva.KvarPrograma {
+	var out []arhiva.KvarPrograma
+	for _, sat := range sati {
+		if pocetak := sat.Add(-pola); k.Od.Before(pocetak) {
+			prije, do := k, pocetak.Add(-time.Minute)
+			prije.Do = &do
+			out = append(out, prije)
+		}
+		k.Od = sat.Add(pola)
+	}
+	if k.Od.Before(*k.Do) {
+		out = append(out, k)
+	}
+	return out
+}
+
+// promijenjeniSati su puni sati retka u kojima je očitanje njegova izvora
+// promijenjeno kasnije od DanaKvarova dana poslije mjerenja, uz preklop.
+// Ranije promjene pregledane su dok se redak još pisao iznova.
+func (u *Ulagac) promijenjeniSati(k arhiva.KvarPrograma) ([]time.Time, error) {
+	var out []time.Time
+	args := append([]any{k.Letva, models.ReadingSourceImport, k.Od.UTC(), k.Do.UTC()}, podrijetla()...)
+	err := zaRetke(u.Baza, `SELECT r.measured_at, r.updated_at, r.origin FROM readings r JOIN stations s ON s.id = r.station_id
+		WHERE s.code = ? AND r.source = ? AND r.measured_at >= ? AND r.measured_at <= ? AND r.origin IN (`+mjesta(len(IzvoriUzivo))+`)
+		ORDER BY r.measured_at`, args, func(r *sql.Rows) error {
+		var kad, promijenjeno time.Time
+		var podrijetlo string
+		err := r.Scan(&kad, &promijenjeno, &podrijetlo)
+		if IzvoriUzivo[podrijetlo] == k.Izvor && !promijenjeno.Before(kad.AddDate(0, 0, DanaKvarova-preklop)) {
+			out = append(out, ocitanje{kad: kad}.punSat())
+		}
+		return err
+	})
+	return slices.CompactFunc(out, time.Time.Equal), err
 }
 
 // skokoviLetve su retci skokova jedne letve od od do sada, za svako
