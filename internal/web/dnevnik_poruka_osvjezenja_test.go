@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -33,6 +34,25 @@ func TestPorukaOsvjezenja(t *testing.T) {
 	}
 	if p := porukaOsvjezenja(v(service.VodostajiNeCitaju), false); !strings.Contains(p, "sad ne daju pročitati") || strings.Contains(p, "nema očitanja") {
 		t.Errorf("bez čitanja: %q", p)
+	}
+}
+
+// Kad povlačenje ne uspije, poruka kaže i što je s vodostajima koje je
+// osoba prije toga upisala ili ispraznila; kad ih nije dirala, samo grešku.
+func TestPorukaNeuspjelogPovlacenja(t *testing.T) {
+	greska := errors.New("vremenska usluga ne odgovara")
+	for _, s := range []struct {
+		dirani  bool
+		upisano string
+		zelim   string
+	}{
+		{false, "Primjerovo: 300 cm", "vremenska usluga ne odgovara"},
+		{true, "Primjerovo: 300 cm", "Vodostaji su spremljeni, ali vremenske prilike nisu povučene: vremenska usluga ne odgovara"},
+		{true, "", "Polje Vodostaji sad je prazno. Vremenske prilike i nova očitanja nisu povučeni: vremenska usluga ne odgovara"},
+	} {
+		if p := porukaNeuspjelogPovlacenja(greska, s.dirani, s.upisano); p != s.zelim {
+			t.Errorf("dirani %v, %q: %q", s.dirani, s.upisano, p)
+		}
 	}
 }
 

@@ -46,7 +46,7 @@ func novaSporaPrognoza(t *testing.T, s *JournalService) *sporaPrognoza {
 			r.URL.Query().Get("start_date"), n)
 	}))
 	t.Cleanup(srv.Close)
-	s.weather = &weather.Client{BaseURL: srv.URL, Archive: srv.URL}
+	s.SetWeather(&weather.Client{BaseURL: srv.URL, Archive: srv.URL})
 	return sp
 }
 
