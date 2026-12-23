@@ -116,8 +116,20 @@ func brisanjeBezOvjere(dijete []ledger.Version, ovjera time.Time, dnevnik []ledg
 	if dodanRazlogIspravka(dijete) {
 		return false
 	}
-	kad, _ := ledger.VrijemeOznake(b.VersionID) // knjiga prima samo ispravne oznake
-	return kad.After(ovjera) || sBrisanjemDnevnika(b, dnevnik)
+	return kadJeNapisana(b).After(ovjera) || sBrisanjemDnevnika(b, dnevnik)
+}
+
+// kadJeNapisana je vrijeme u koje je verzija napisana: ranije od vremena
+// oznake i vremena nastanka, na milisekundu. Oznaka može biti ispred kad
+// verzija stoji iza druge kojoj je sat bio naprijed, a vrijeme nastanka je
+// kasnije kad ovo računalo ponovi tuđe brisanje (ledger.ArchiveNakon). Bez
+// vremena nastanka vrijedi oznaka.
+func kadJeNapisana(v ledger.Version) time.Time {
+	oznaka, _ := ledger.VrijemeOznake(v.VersionID) // knjiga prima samo ispravne oznake
+	if nastala := v.CreatedAt.Truncate(time.Millisecond); !v.CreatedAt.IsZero() && nastala.Before(oznaka) {
+		return nastala
+	}
+	return oznaka
 }
 
 // dodanRazlogIspravka javlja nosi li brisanje dežurstva razlog ispravka
@@ -140,9 +152,9 @@ func brojRazloga(v ledger.Version) int {
 // dnevnika: ArhivirajDnevnik u istoj transakciji briše djecu pa dnevnik, pa
 // brisanje dnevnika s istog čvora stoji najviše minutu iza
 func sBrisanjemDnevnika(b ledger.Version, dnevnik []ledger.Version) bool {
-	kad, _ := ledger.VrijemeOznake(b.VersionID) // knjiga prima samo ispravne oznake
+	kad := kadJeNapisana(b)
 	for _, x := range dnevnik {
-		t, _ := ledger.VrijemeOznake(x.VersionID)
+		t := kadJeNapisana(x)
 		if x.Archived && x.NodeID == b.NodeID && !t.Before(kad) && t.Sub(kad) <= time.Minute {
 			return true
 		}
@@ -198,7 +210,7 @@ func vratiObrisanoDijete(ctx context.Context, tx *sql.Tx, id, entitet string, dn
 // povijestTx su verzije zapisa iz knjige koje po oznaci idu na površinu, od
 // najnovije, čitane u transakciji primjene
 func povijestTx(ctx context.Context, tx *sql.Tx, entitet, id string) ([]ledger.Version, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT version_id, node_id, archived, payload, channel, schema_version FROM record_versions
+	rows, err := tx.QueryContext(ctx, `SELECT version_id, node_id, archived, payload, channel, schema_version, created_at FROM record_versions
 		WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id DESC`, entitet, id)
 	if err != nil {
 		return nil, err
@@ -208,7 +220,7 @@ func povijestTx(ctx context.Context, tx *sql.Tx, entitet, id string) ([]ledger.V
 	for err == nil && rows.Next() {
 		v := ledger.Version{Entity: entitet, EntityID: id}
 		var sadrzaj string
-		err = rows.Scan(&v.VersionID, &v.NodeID, &v.Archived, &sadrzaj, &v.Channel, &v.SchemaVersion)
+		err = rows.Scan(&v.VersionID, &v.NodeID, &v.Archived, &sadrzaj, &v.Channel, &v.SchemaVersion, &ledger.VrijemeIzBaze{T: &v.CreatedAt})
 		v.Payload = json.RawMessage(sadrzaj)
 		out = append(out, v)
 	}

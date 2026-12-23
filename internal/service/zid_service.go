@@ -325,7 +325,15 @@ func (s *ZidService) skupi(ctx context.Context, perms *models.UserPermissions, f
 			break
 		}
 	}
+	poVremenu(sk.out)
 	return sk.out, sk.prije, nil
+}
+
+// poVremenu slaže događaje po vremenu koje piše uz redak, najnoviji prvi.
+// Knjiga ih daje redom oznaka, a verzija koja stoji iza druge kojoj je sat
+// bio naprijed ima oznaku ispred svog vremena.
+func poVremenu(d []Dogadjaj) {
+	slices.SortStableFunc(d, func(a, b Dogadjaj) int { return b.Kad.Compare(a.Kad) })
 }
 
 // skupljacZida skuplja vidljive događaje kroz komade knjige
