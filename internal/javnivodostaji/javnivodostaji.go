@@ -446,11 +446,14 @@ type Spremiste interface {
 	ZabiljeziOdbacene(ctx context.Context, odbacene []models.OdbacenaVrijednost) error
 	// Vodostaji vraća vodostaje koje letva ima u razdoblju, zadnji preuzeti
 	// prije njega i zadnje ručno iz deset dana prije njega s prvim preuzetim
-	// prije i poslije njega: iz njih se računa ispravak po ručnom očitanju
+	// prije i poslije njega: iz njih se računa ispravak po ručnom očitanju.
+	// Ručna koja za ispravak više ne vrijede vraća kao poništena
+	// (UpisanoOcitanje.Ponisteno), da se skine i ispravak koji su dala
 	Vodostaji(ctx context.Context, stationID string, od, do time.Time) ([]models.UpisanoOcitanje, error)
 	// OdbaceniSati vraća trenutke (UTC, unix) u razdoblju za koje je letvi
-	// odbačen vodostaj (izvan raspona, skok, iznad granice letve): iz takve
-	// vrijednosti uređaja ispravak po ručnom očitanju se ne izvodi
+	// odbačen vodostaj (izvan raspona, skok, iznad granice letve, uklonjen
+	// kao kvar ili zamijenjen ispravnim): iz takve vrijednosti uređaja
+	// ispravak po ručnom očitanju se ne izvodi
 	OdbaceniSati(ctx context.Context, stationID string, od, do time.Time) (map[int64]bool, error)
 	// OznakeKvara su razdoblja u kojima je operater označio da je mjerni
 	// uređaj letve u kvaru
