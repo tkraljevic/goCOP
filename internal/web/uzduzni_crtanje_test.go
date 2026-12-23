@@ -5,9 +5,13 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"gocop/internal/models"
 )
 
 // Testovi koji opisuju kako crtajUzduzni danas slaže crtež: koji natpis ide u
@@ -129,7 +133,7 @@ func zaokruziZapis(s string) string {
 
 var reDecimalni = regexp.MustCompile(`-?\d+\.\d+(e[-+]\d+)?`)
 
-const sazetakDrave = "5ed8521165104fe508e2e5cd6be09b1015bb22e7f611e3529788005e28b7173b"
+const sazetakDrave = "6459dcd16495f609ef3c962fee1c62fb3851591da59b8f7eba8fad36e3ca481f"
 
 // letveDunava slaže Dunav od Bratislave do Bačke Palanke pri visokoj vodi, s
 // pragovima blizu vala: bez ušća i akumulacije, pa pragovi ulaze u crtež.
@@ -187,7 +191,7 @@ func TestUzduzniProfilDunavaOstajeIsti(t *testing.T) {
 	}
 }
 
-const sazetakDunava = "dbde45a9e163fd4e93c24a53e967eaadeaf2a15bb0454d429ed49264cf60ecb1"
+const sazetakDunava = "ee4d5c9993372def66d3ddfea13836c9c4705ccb465414ef4da0fd7c41a803b9"
 
 // Nula, uobičajena voda i srednjak koji ne stanu u crtež pišu se u kutu, svaki
 // sa svoje strane. Jedna stvar „je”, više njih „su”, a čega nema ne piše se.
@@ -211,14 +215,14 @@ func TestUzduzniNapomenaIzvanCrteza(t *testing.T) {
 		{"letve bez dugogodišnjih vrijednosti", 450, 50, 0, 0, false, false, false, "↓ " + mjesec + " je ispod crteža"},
 	} {
 		t.Run(c.ime, func(t *testing.T) {
-			a, b := letvaProfila("Batina", 1425, 80, c.voda), letvaProfila("Ilok", 1299, 74, c.voda)
+			a, b := letvaProfila("Gornja letva", 200, 120, c.voda), letvaProfila("Donja letva", 100, 80, c.voda)
 			for _, l := range []*LetvaProfila{&a, &b} {
 				l.UobicajenoCm, l.DugiMedijanCm, l.SrednjakCm = c.uob, c.dugi, c.srednjak
 				l.Pragovi = nil
 			}
 			p := crtajUzduzni("Dunav", []LetvaProfila{a, b}, nil)
-			if p.NulaNapomena != c.napomena {
-				t.Errorf("napomena %q, treba %q", p.NulaNapomena, c.napomena)
+			if p.NulaNapomena() != c.napomena {
+				t.Errorf("napomena %q, treba %q", p.NulaNapomena(), c.napomena)
 			}
 			if p.NulaUSlici != c.nula || (p.DugiPut != "") != c.imaDugi || (p.SrednjakPut != "") != c.sv {
 				t.Errorf("nula %v, dugi %q, SV %q", p.NulaUSlici, p.DugiPut, p.SrednjakPut)
@@ -233,7 +237,7 @@ func TestUzduzniNapomenaIzvanCrteza(t *testing.T) {
 // Nula daleko od vala ipak je u crtežu kad ga pragovi rastegnu preko nje. Tada
 // se crta, a u kutu ne piše da je izvan crteža.
 func TestUzduzniNulaIzmeduValaIPraga(t *testing.T) {
-	a, b := letvaProfila("Batina", 1425, 80, 100), letvaProfila("Ilok", 1299, 74, 100)
+	a, b := letvaProfila("Gornja letva", 200, 120, 100), letvaProfila("Donja letva", 100, 80, 100)
 	for _, l := range []*LetvaProfila{&a, &b} {
 		l.UobicajenoCm, l.Pragovi = 220, map[string]float64{"prep": 270}
 	}
@@ -241,8 +245,8 @@ func TestUzduzniNulaIzmeduValaIPraga(t *testing.T) {
 	if len(p.Pragovi) != 1 {
 		t.Fatalf("pragova na crtežu %d, treba jedan", len(p.Pragovi))
 	}
-	if !p.NulaUSlici || p.NulaNapomena != "" || p.NulaY <= p.Vrh || p.NulaY >= p.DnoY() {
-		t.Errorf("nula %v na %.1f, crtež od %.1f do %.1f, napomena %q", p.NulaUSlici, p.NulaY, p.Vrh, p.DnoY(), p.NulaNapomena)
+	if !p.NulaUSlici || p.NulaNapomena() != "" || p.NulaY <= p.Vrh || p.NulaY >= p.DnoY() {
+		t.Errorf("nula %v na %.1f, crtež od %.1f do %.1f, napomena %q", p.NulaUSlici, p.NulaY, p.Vrh, p.DnoY(), p.NulaNapomena())
 	}
 }
 
@@ -257,9 +261,68 @@ func TestStranaReferencePoLetvama(t *testing.T) {
 		{nil, uCrtezu}, {[]float64{-50, 50}, uCrtezu}, {[]float64{0, 51}, iznadCrteza}, {[]float64{-51, 0}, ispodCrteza},
 		{[]float64{-60, 90}, iznadCrteza}, {[]float64{-90, 60}, ispodCrteza},
 	} {
-		if s := r.strana(referenca{odmaci: c.odmaci}); s != c.strana {
+		if s := r.strana(referenca{letve: c.odmaci}); s != c.strana {
 			t.Errorf("%v: strana %d, treba %d", c.odmaci, s, c.strana)
 		}
+	}
+}
+
+// Točka ušća nosi vrijednosti druge rijeke. Natpis kaže gdje je voda na
+// letvama; ušće se gleda tek kad na svakoj letvi stane, jer se crta ni tada
+// ne povlači.
+func TestUzduzniStranaPremaLetvamaNeUscu(t *testing.T) {
+	for _, c := range []struct {
+		ime             string
+		naLetvi, naUscu float64 // srednji vodostaj, cm od nule
+		napomena        string
+		crta            bool
+	}{
+		{"letve ispod, ušće više iznad", -140, 200, "↓ srednji vodostaj je ispod crteža", false},
+		{"letve iznad, ušće više ispod", 140, -200, "↑ srednji vodostaj je iznad crteža", false},
+		{"strši samo ušće", 10, 200, "↑ srednji vodostaj je iznad crteža", false},
+		{"stane svuda", 10, -10, "", true},
+	} {
+		t.Run(c.ime, func(t *testing.T) {
+			letve := []LetvaProfila{letvaProfila("Gornja letva", 200, 120, 300), letvaProfila("Donja letva", 100, 80, 300), letvaProfila("ušće", 0, 77, 300)}
+			letve[2].Usce = true
+			for i := range letve {
+				letve[i].Pragovi, letve[i].SrednjakCm = nil, 300+c.naLetvi
+			}
+			letve[2].SrednjakCm = 300 + c.naUscu
+			p := crtajUzduzni("Drava", letve, nil)
+			if p.NulaNapomena() != c.napomena || (p.SrednjakPut != "") != c.crta {
+				t.Errorf("napomena %q, treba %q; crta %q", p.NulaNapomena(), c.napomena, p.SrednjakPut)
+			}
+		})
+	}
+}
+
+// Nula koja upadne tek u rub crteža crta se uz sam vrh ili dno. Natpis tada
+// ne smije leći na natpise letvi, a oznaka ušća ostaje odmaknuta od ruba.
+func TestUzduzniNulaUzSamRub(t *testing.T) {
+	for _, c := range []struct {
+		ime        string
+		nula, prag float64
+		usce       func(p *UzduzniProfil) float64
+		natpis     string // odmak natpisa od crte nule
+	}{
+		{"uz vrh", 258, 246, func(p *UzduzniProfil) float64 { return p.Vrh + 18 }, `dy="14"`},
+		{"uz dno", 2, 14, func(p *UzduzniProfil) float64 { return p.DnoY() - 18 }, `dy="-5"`},
+		{"dalje od ruba", 100, 246, func(p *UzduzniProfil) float64 { return p.NulaY }, `dy="-5"`},
+	} {
+		t.Run(c.ime, func(t *testing.T) {
+			a, b := letvaProfila("Gornja letva", 200, 120, 100), letvaProfila("Donja letva", 100, 80, 100)
+			for _, l := range []*LetvaProfila{&a, &b} {
+				l.UobicajenoCm, l.Pragovi = c.nula, map[string]float64{"prep": c.prag}
+			}
+			p := crtajUzduzni("Drava", []LetvaProfila{a, b}, nil)
+			if !p.NulaUSlici || p.NulaY < p.Vrh || p.NulaY > p.DnoY() || p.UsceY != c.usce(p) {
+				t.Errorf("nula %v na %.1f, ušće na %.1f, crtež od %.1f do %.1f", p.NulaUSlici, p.NulaY, p.UsceY, p.Vrh, p.DnoY())
+			}
+			if natpis := fmt.Sprintf(`y="%.1f" %s text-anchor="end">voda zadnjih 30 dana (medijan)`, p.NulaY, c.natpis); !strings.Contains(svgProfila(t, p), natpis) {
+				t.Errorf("na crtežu nema natpisa %s", natpis)
+			}
+		})
 	}
 }
 
@@ -300,6 +363,22 @@ func TestPodjeleOsiPogodeNulu(t *testing.T) {
 		if zadnja := podjele[len(podjele)-1]; !nula || zadnja > c.do || zadnja+c.korak <= c.do {
 			t.Errorf("os od %v do %v po %v: %v", c.od, c.do, c.korak, podjele)
 		}
+	}
+}
+
+// Graf očitanja koristi iste podjele: temperatura oko nule na osi ima „0,0”,
+// a nigdje „-0,0”.
+func TestGrafOcitanjaKrozNulu(t *testing.T) {
+	var niz []models.SpojenaVrijednost
+	for i, v := range []float64{-0.4, 0.1, 0.4} {
+		niz = append(niz, models.SpojenaVrijednost{Kad: time.Date(2026, 1, 10+i, 7, 0, 0, 0, models.Zagreb), Vrijednost: v})
+	}
+	var natpisi []string
+	for _, o := range crtajNiz(niz, "temperatura", nil, nil).YTicks {
+		natpisi = append(natpisi, o.Label)
+	}
+	if !slices.Contains(natpisi, "0,0") || slices.Contains(natpisi, "-0,0") {
+		t.Errorf("na osi piše %q", natpisi)
 	}
 }
 

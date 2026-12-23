@@ -102,8 +102,7 @@ type UzduzniProfil struct {
 	DugiPut                 string  // uobičajena voda (medijan deset godina) svake letve
 	SrednjakPut             string  // srednji vodostaj (SV) deset godina svake letve
 	NulaUSlici              bool    // crta nule (voda zadnjih 30 dana) stane u crtež
-	NulaNapomena            string  // što ne stane u crtež i gdje je: „↑ uobičajena voda (10 g.) … iznad crteža”
-	UsceY                   float64 // visina oznake ušća: na nuli, ili pri vrhu kad nule nema
+	UsceY                   float64 // visina oznake ušća (visinaUsca)
 	Opis                    string
 	Pad                     string // koliko voda pada od prve do zadnje letve
 	Usca                    []UsceProfila
@@ -111,6 +110,7 @@ type UzduzniProfil struct {
 	Niz                     template.JS // vrijednosti letvi po terminu, za oblačić
 	Odabrano                int         // doseg odabranog termina: ta crta se vidi, ostale su skrivene
 	NulaKratko              string      // razdoblje nule: „zadnjih 30 dana” ili „od 20. 9.”
+	strane                  straneVoda  // što stane u crtež, a što je iznad ili ispod njega
 	Izostavljeno            []string    // letve koje nisu na crtežu i zašto: „Siga — mjerni uređaj stoji …”
 	// Letve su letve na crtežu nizvodno, s točkama ušća, kakve ih crtež
 	// čita; alati pomoćnika iz njih daju brojke profila
@@ -123,6 +123,54 @@ func (p *UzduzniProfil) NulaNaziv() string {
 		return fmt.Sprintf("voda zadnjih %d dana", MjesecDana)
 	}
 	return "voda " + p.NulaKratko
+}
+
+// straneVoda kaže gdje su prema crtežu nula, uobičajena voda i srednjak.
+type straneVoda struct{ nula, dugi, sv stranaCrteza }
+
+// NulaNapomena kaže što ne stane u crtež i gdje je: „↑ srednji vodostaj je
+// iznad crteža · ↓ uobičajena voda (10 g.) je ispod crteža”. Kad sve stane,
+// napomene nema. Nulu zove kao i legenda; razdoblje joj se upiše tek nakon
+// crtanja (NulaProfila.opisi).
+func (p *UzduzniProfil) NulaNapomena() string {
+	nazivi := map[stranaCrteza][]string{}
+	for _, v := range []struct {
+		strana stranaCrteza
+		naziv  string
+	}{{p.strane.nula, p.NulaNaziv() + " (0)"}, {p.strane.dugi, "uobičajena voda (10 g.)"}, {p.strane.sv, "srednji vodostaj"}} {
+		nazivi[v.strana] = append(nazivi[v.strana], v.naziv)
+	}
+	var dijelovi []string
+	for _, d := range []struct {
+		strana     stranaCrteza
+		znak, gdje string
+	}{{iznadCrteza, "↑", "iznad"}, {ispodCrteza, "↓", "ispod"}} {
+		n := nazivi[d.strana]
+		if len(n) == 0 {
+			continue
+		}
+		glagol := "je"
+		if len(n) > 1 {
+			glagol = "su"
+		}
+		dijelovi = append(dijelovi, d.znak+" "+spojiIli(n)+" "+glagol+" "+d.gdje+" crteža")
+	}
+	return strings.Join(dijelovi, " · ")
+}
+
+// NulaNatpisDolje: natpis nule ide ispod crte kad bi iznad nje legao na
+// natpise letvi, koji stoje uz vrh crteža.
+func (p *UzduzniProfil) NulaNatpisDolje() bool { return p.NulaY < p.Vrh+21 }
+
+// visinaUsca je visina oznake ušća: na nuli, a kad nule nema, pri vrhu. Od
+// ruba crteža je odmaknuta, da gore ne legne na natpise letvi, a dolje da se
+// crta do natpisa ušća vidi.
+func (p *UzduzniProfil) visinaUsca() float64 {
+	const odmak = 18
+	if !p.NulaUSlici {
+		return p.Vrh + odmak
+	}
+	return math.Max(p.Vrh+odmak, math.Min(p.DnoY()-odmak, p.NulaY))
 }
 
 func (p *UzduzniProfil) LijevoX() float64 { return p.Lijevo }
@@ -320,14 +368,11 @@ func crtajUzduzni(ime string, letve []LetvaProfila, usca []UsceUlaz, brane ...Br
 	uscaUSlici, odRkm, doRkm := odaberiUsca(usca, prva.Rkm, zadnja.Rkm)
 	xOf := osRazmaka(cvoroviOsi(korisne, uscaUSlici, prva.Rkm, zadnja.Rkm), p.Lijevo, plotW)
 	yOf := func(cm float64) float64 { return p.Vrh + (najDo-cm)/(najDo-najOd)*plotH }
-	p.NulaUSlici = r.strana(nula) == uCrtezu
+	p.strane = straneVoda{r.strana(nula), r.strana(dugi), r.strana(sv)}
+	p.NulaUSlici = p.strane.nula == uCrtezu
 	p.NulaY = yOf(0)
-	p.UsceY = p.NulaY
-	if !p.NulaUSlici {
-		p.UsceY = p.Vrh + 18
-	}
-	p.NulaNapomena = napomenaIzvan(r, nula, dugi, sv)
-	referentneCrte(p, korisne, xOf, yOf, r.strana(dugi) == uCrtezu, r.strana(sv) == uCrtezu)
+	p.UsceY = p.visinaUsca()
+	referentneCrte(p, korisne, xOf, yOf)
 	p.Crte = crteDosega(korisne, xOf, yOf)
 	p.Pragovi = crtePragova(korisne, uSlici, xOf, yOf)
 
@@ -393,26 +438,33 @@ func (r *rasponCrteza) uzmi(cm ...float64) {
 
 // referenca je voda s kojom se val uspoređuje: nula, uobičajena voda ili
 // srednjak. Crta se kad stane u visinu crteža, inače u kutu piše gdje je.
+// Brojevi su cm iznad ili ispod nule.
 type referenca struct {
-	naziv  string
-	odmaci []float64 // cm iznad ili ispod nule, po letvi koja je ima
+	letve []float64 // po letvi koja je ima
+	usce  []float64 // u točki ušća, koja nosi vrijednosti druge rijeke
+}
+
+// dodaj pamti odmak reference na letvi ili ušću; 0 znači da je ondje nema.
+func (ref *referenca) dodaj(l LetvaProfila, cm float64) {
+	switch {
+	case cm == 0:
+	case l.Usce:
+		ref.usce = append(ref.usce, cm-l.UobicajenoCm)
+	default:
+		ref.letve = append(ref.letve, cm-l.UobicajenoCm)
+	}
 }
 
 // referenceProfila slaže nulu (voda zadnjih 30 dana), dugogodišnji medijan i
 // srednjak. Akumulacija ih nema na crtežu.
 func referenceProfila(korisne []LetvaProfila) (nula, dugi, sv referenca) {
-	nula = referenca{"voda zadnjih 30 dana (0)", []float64{0}}
-	dugi.naziv, sv.naziv = "uobičajena voda (10 g.)", "srednji vodostaj"
+	nula.letve = []float64{0}
 	for _, l := range korisne {
 		if l.Akumulacija {
 			continue
 		}
-		if l.DugiMedijanCm != 0 {
-			dugi.odmaci = append(dugi.odmaci, l.DugiMedijanCm-l.UobicajenoCm)
-		}
-		if l.SrednjakCm != 0 {
-			sv.odmaci = append(sv.odmaci, l.SrednjakCm-l.UobicajenoCm)
-		}
+		dugi.dodaj(l, l.DugiMedijanCm)
+		sv.dodaj(l, l.SrednjakCm)
 	}
 	return nula, dugi, sv
 }
@@ -426,12 +478,21 @@ const (
 	ispodCrteza
 )
 
-// strana kaže stane li referenca u raspon na svakoj letvi, a kad ne stane, je
-// li iznad ili ispod njega. Strši li na jednoj letvi gore, a na drugoj dolje,
-// vrijedi strana na kojoj strši više.
+// strana kaže stane li referenca u raspon, a kad ne stane, je li iznad ili
+// ispod njega. Sude letve; ušće nije letva, pa se gleda tek kad na svakoj
+// letvi stane: ni tada se ne crta, jer bi crta ondje izašla iz crteža.
 func (r rasponCrteza) strana(ref referenca) stranaCrteza {
+	if s := r.stranaOdmaka(ref.letve); s != uCrtezu {
+		return s
+	}
+	return r.stranaOdmaka(ref.usce)
+}
+
+// stranaOdmaka: strši li jedan odmak gore, a drugi dolje, vrijedi strana na
+// kojoj strši više.
+func (r rasponCrteza) stranaOdmaka(odmaci []float64) stranaCrteza {
 	gore, dolje := 0.0, 0.0
-	for _, o := range ref.odmaci {
+	for _, o := range odmaci {
 		gore, dolje = math.Max(gore, o-r.najDo), math.Max(dolje, r.najOd-o)
 	}
 	switch {
@@ -466,7 +527,8 @@ func visinaCrteza(korisne []LetvaProfila, reference ...referenca) (r rasponCrtez
 	blizu := rasponCrteza{valOd - dopustNule, valDo + dopustNule}
 	for _, ref := range reference {
 		if blizu.strana(ref) == uCrtezu {
-			r.uzmi(ref.odmaci...)
+			r.uzmi(ref.letve...)
+			r.uzmi(ref.usce...)
 		}
 	}
 	return r, uSlici
@@ -575,45 +637,18 @@ func cvoroviOsi(korisne []LetvaProfila, usca []UsceUlaz, prvaRkm, zadnjaRkm floa
 	return cvorovi
 }
 
-// napomenaIzvan kaže što ne stane u crtež i gdje je: „↑ srednji vodostaj je
-// iznad crteža · ↓ uobičajena voda (10 g.) je ispod crteža”. Kad sve stane,
-// napomene nema.
-func napomenaIzvan(r rasponCrteza, reference ...referenca) string {
-	nazivi := map[stranaCrteza][]string{}
-	for _, ref := range reference {
-		s := r.strana(ref)
-		nazivi[s] = append(nazivi[s], ref.naziv)
-	}
-	var dijelovi []string
-	for _, d := range []struct {
-		strana     stranaCrteza
-		znak, gdje string
-	}{{iznadCrteza, "↑", "iznad"}, {ispodCrteza, "↓", "ispod"}} {
-		n := nazivi[d.strana]
-		if len(n) == 0 {
-			continue
-		}
-		glagol := "je"
-		if len(n) > 1 {
-			glagol = "su"
-		}
-		dijelovi = append(dijelovi, d.znak+" "+spojiIli(n)+" "+glagol+" "+d.gdje+" crteža")
-	}
-	return strings.Join(dijelovi, " · ")
-}
-
 // referentneCrte povlači jutarnju crtu te dugogodišnji medijan i srednjak kad
 // su u slici. Dugogodišnji medijan i srednjak razine akumulacije nisu voda
 // rijeke: u crte ne ulaze.
-func referentneCrte(p *UzduzniProfil, korisne []LetvaProfila, xOf, yOf func(float64) float64, dugiUSlici, svUSlici bool) {
+func referentneCrte(p *UzduzniProfil, korisne []LetvaProfila, xOf, yOf func(float64) float64) {
 	p.JutroPut = crtaOdstupanja(korisne, xOf, yOf,
 		func(l LetvaProfila) (float64, bool) { return l.JutroCm - l.UobicajenoCm, true })
-	if dugiUSlici {
+	if p.strane.dugi == uCrtezu {
 		p.DugiPut = crtaOdstupanja(korisne, xOf, yOf, func(l LetvaProfila) (float64, bool) {
 			return l.DugiMedijanCm - l.UobicajenoCm, l.DugiMedijanCm != 0
 		})
 	}
-	if svUSlici {
+	if p.strane.sv == uCrtezu {
 		p.SrednjakPut = crtaOdstupanja(korisne, xOf, yOf, func(l LetvaProfila) (float64, bool) {
 			return l.SrednjakCm - l.UobicajenoCm, l.SrednjakCm != 0
 		})
