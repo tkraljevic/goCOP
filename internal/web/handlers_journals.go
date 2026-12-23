@@ -907,6 +907,24 @@ func porukaBroja(sto string, err error) string {
 	return fmt.Sprintf("Uvjeti nisu spremljeni: %s uz „%s” mora biti cijeli broj, 0 ili veći, a upisano je „%s”. Ispravi broj i spremi ponovno.", sto, lb.naziv, lb.broj)
 }
 
+// brojRetka je broj osoba ili komada u retku naziva name; prazan broj je
+// 0, a broj koji nije cijeli, manji je od nule ili veći od najviseURetku
+// je greška (losBroj).
+func brojRetka(name, upisano string) (int, error) {
+	broj := strings.TrimSpace(upisano)
+	if broj == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(broj)
+	switch {
+	case n > najviseURetku && (err == nil || errors.Is(err, strconv.ErrRange)): // golem broj Atoi javi kao ErrRange
+		return 0, losBroj{naziv: name, broj: broj, prevelik: true}
+	case err != nil || n < 0:
+		return 0, losBroj{naziv: name, broj: broj}
+	}
+	return n, nil
+}
+
 // countRows čita retke "naziv, broj" iz obrasca; prazni nazivi, prazan
 // broj i nule se preskaču, isti naziv dvaput se zbraja. Broj koji nije
 // cijeli, manji je od nule ili veći od najviseURetku je greška (losBroj), a
@@ -921,16 +939,9 @@ func countRows(r *http.Request, nameKey, nKey string) ([]models.Count, error) {
 		if name == "" || i >= len(ns) {
 			continue
 		}
-		broj := strings.TrimSpace(ns[i])
-		if broj == "" {
-			continue
-		}
-		n, err := strconv.Atoi(broj)
-		switch {
-		case n > najviseURetku && (err == nil || errors.Is(err, strconv.ErrRange)): // golem broj Atoi javi kao ErrRange
-			return nil, losBroj{naziv: name, broj: broj, prevelik: true}
-		case err != nil || n < 0:
-			return nil, losBroj{naziv: name, broj: broj}
+		n, err := brojRetka(name, ns[i])
+		if err != nil {
+			return nil, err
 		}
 		if n == 0 {
 			continue

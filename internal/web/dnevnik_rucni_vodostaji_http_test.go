@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	stdhtml "html"
 	"html/template"
@@ -363,5 +364,16 @@ func TestNeispravanBrojOsobljaNeBriseRedak(t *testing.T) {
 	porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "success")
 	if got := osoblje(); got != "" {
 		t.Errorf("prazan broj miče redak, a ostalo je %q", got)
+	}
+}
+
+// Greška koja nije neispravan broj ide u poruku kakva jest, a neispravan
+// broj kao greška kaže uz koji redak je.
+func TestPorukaBrojaBezRetka(t *testing.T) {
+	if got := porukaBroja("broj osoba", errors.New("obrazac je prazan")); got != "Uvjeti nisu spremljeni: obrazac je prazan" {
+		t.Errorf("poruka: %q", got)
+	}
+	if got := (losBroj{naziv: "STROJAR", broj: "dva"}).Error(); got != "neispravan broj uz STROJAR: dva" {
+		t.Errorf("greška: %q", got)
 	}
 }
