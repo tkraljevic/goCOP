@@ -81,8 +81,13 @@ Propise, poslije nadogradnje učitaj ih ponovno.
   najprije spremi, pa ostaje i kad se vremenske prilike ne uspiju povući.
   Za nova očitanja isprazni polje Vodostaji i opet pritisni gumb. Obrazac
   otvoren ranije, u kojem je mijenjana samo ekipa, više ne vraća stare
-  vodostaje. „Potvrdi list”, „Upiši” i „Novi list za ovaj dan” i
-  dalje ne spremaju upisane uvjete, pa ih prije toga spremi.
+  vodostaje.
+- **Dnevnik: nespremljeni uvjeti.** Kad pritisneš „Upiši”, a uvjeti nisu
+  spremljeni, program pita treba li ih spremiti zajedno s upisom. Ostali
+  gumbi pitaju prije nego što nešto odbace. „Spremi uvjete” više ne briše
+  započet upis. Kad spremanje ne uspije ili veza pukne, piše zašto, a ono
+  što si upisao ostaje. Broj osoba ili komada mora biti cijeli broj do
+  999.999, a naziv s dvotočkom, npr. „BAGER: veliki”, više se ne gubi.
 - **Uloga Analitičar.** Vidi isto što i Gost i ništa ne upisuje, a smije
   preuzeti R skriptu i opis modela s „O prognozi”. Uloga koju računalo ne
   poznaje sad vidi samo ono što i Gost.
