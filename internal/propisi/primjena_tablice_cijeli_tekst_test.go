@@ -124,3 +124,34 @@ func TestZamjenaUCijelomTekstuNesigurnaCelija(t *testing.T) {
 		t.Errorf("prilog ne čeka potvrdu: %s", oznakeCekanja(s.Cekaju))
 	}
 }
+
+// Propis složen prije popravka: potvrda članka s tablicom ostaje važeća i
+// stanje zadržava potvrđeni tekst, s tablicom kakva je bila. Program je ne
+// poništava. Prilog koji je samo tablica nije bio na potvrdi, pa sad čeka,
+// a stanje nije potvrđeno dok ga administrator ne potvrdi.
+func TestPotvrdaPrijePopravkaOstaje(t *testing.T) {
+	p := propisSTablicama(t, "rukovoditelj")
+	iz := izmjenaZaStanje(t, p, nnStanjaA, "2026-06-01", "", []string{uputaRukovoditelj})
+	s := SloziStanje(p, []models.IzmjenaPropisa{iz}, nil, 1)
+	var potvrde []models.PotvrdaClanka
+	for _, pt := range prihvati(s.Cekaju, p.ID) {
+		if pt.Oznaka == "prilog-1" {
+			continue // stari program prilog nije stavio na potvrdu
+		}
+		if pt.Oznaka == "clanak-4" {
+			pt.Dio.Stavci[len(pt.Dio.Stavci)-1].Tablica.Retci[1][0].Tekst = "Rukovoditelj obrane" // stari prijedlog
+		}
+		potvrde = append(potvrde, pt)
+	}
+	s = SloziStanje(p, []models.IzmjenaPropisa{iz}, potvrde, 1)
+	if s.Potvrdeno || oznakeCekanja(s.Cekaju) != "prilog-1" {
+		t.Fatalf("potvrđeno %v, čekaju %s; želi da čeka samo prilog-1", s.Potvrdeno, oznakeCekanja(s.Cekaju))
+	}
+	for _, d := range s.Dijelovi {
+		if d.Dio.Oznaka == "clanak-4" {
+			if got := celijeDijela(d.Dio); got[2] != "Rukovoditelj obrane" {
+				t.Errorf("članak 4. u stanju: %q, želi potvrđeni tekst", got)
+			}
+		}
+	}
+}
