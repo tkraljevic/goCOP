@@ -208,6 +208,37 @@ func TestNaslovnaVodiUKnjiguNepredanih(t *testing.T) {
 	}
 }
 
+// Isto vrijedi za listove koji čekaju ovjeru i parafu: list predan u siječnju
+// za prosinac rukovoditelj nalazi preko retka na Naslovnoj
+func TestNaslovnaVodiUKnjiguListovaZaOvjeru(t *testing.T) {
+	o := novaOkolinaDnevnika(t)
+	prosinac, predan := *o.nacrtLista(t, silvestrovo24), uRoku
+	prosinac.PredanoAt = &predan
+	if err := o.repo.Save(t.Context(), &prosinac); err != nil {
+		t.Fatal(err)
+	}
+	sijecanj := models.VodocuvarskiList{Ime: "Pero Perić", Datum: uRoku}
+	for _, c := range []struct {
+		listovi []models.VodocuvarskiList
+		dodatak string
+	}{{[]models.VodocuvarskiList{sijecanj, prosinac}, "&godina=2024"}, {[]models.VodocuvarskiList{sijecanj}, ""}} {
+		h := &DashboardHandler{izvori: IzvoriNaslovne{CekajuParafu: func(context.Context, *models.UserPermissions, int) ([]models.VodocuvarskiList, error) {
+			return c.listovi, nil
+		}}}
+		for sto, r := range map[string]RedakKartice{
+			"ovjera": karticaZaRijesitiPodrucja(1, "P", stavkePodrucja{Ovjera: c.listovi}, uRoku).Redovi[0],
+			"parafa": h.zaRijesitiNaPodrucju(t.Context(), nil, "P", 1, uRoku)[0],
+		} {
+			if r.URL != "/vodocuvar?sektor=P&podrucje=1&ceka=1"+c.dodatak {
+				t.Errorf("%s: %s", sto, r.URL)
+			}
+			if na := strings.Contains(o.stranica(t, o.rukovodi, r.URL), prosinac.ID); na != (c.dodatak != "") {
+				t.Errorf("%s: list za 31. 12. na stranici: %v", sto, na)
+			}
+		}
+	}
+}
+
 // Nacrt prijave iz prošle godine kaže do kada se može objaviti
 func TestNacrtPrijaveKazeRok(t *testing.T) {
 	o := novaOkolinaDnevnika(t)

@@ -777,7 +777,7 @@ func redoviNepredanih(poSektoru map[string][]models.VodocuvarskiList, sad time.T
 		out = append(out, RedakKartice{Ikona: "notebook-pen",
 			Glavno:   fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dnevni list nije predan", "dnevna lista nisu predana", "dnevnih listova nije predano")),
 			Sporedno: fmt.Sprintf("Sektor %s · najstariji od %d. %d.", s, najstariji.Day(), int(najstariji.Month())),
-			URL:      knjigaNepredanih("/vodocuvar?sektor="+s, l, sad)})
+			URL:      knjigaListova("/vodocuvar?sektor="+s, l, sad)})
 	}
 	return out
 }
