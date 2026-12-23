@@ -123,17 +123,19 @@ func (u *Uvoznik) ispraviPoRucnom(ctx context.Context, st *models.Station, podri
 	// Plan se slaže samo iz valjanih vrijednosti uređaja, a ispravlja sve
 	// retke izvora; upisano očitanje s vrijednošću uređaja iznad granice
 	// letve ostaje kakvo jest.
-	valjani, sva := zaIspravak(st, redci, z.upisana, z.odbaceni, u.granicaZa(ctx, st.Code).Najvise())
-	upisana := izvanKvara(z.kvar, sva, valjani, podrijetlo, st.Umjeri)
-	plan := sloziPlanIspravka(upisana, valjani, podrijetlo, z.pocetak, st.Umjeri, z.preuzimanja)
+	granica := u.granicaZa(ctx, st.Code).Najvise()
+	slozi := func(p ulazPlana) (planIspravka, []models.UpisanoOcitanje) {
+		valjani, sva := zaIspravak(st, redci, p.upisana, z.odbaceni, granica)
+		upisana := izvanKvara(p.kvar, sva, valjani, podrijetlo, st.Umjeri)
+		return sloziPlanIspravka(upisana, valjani, podrijetlo, p.pocetak, st.Umjeri, z.preuzimanja), upisana
+	}
+	plan, upisana := slozi(z.ulazPlana)
+	if z.bezPrepoznatih != nil {
+		drugi, _ := slozi(*z.bezPrepoznatih)
+		upisana = plan.istoKao(drugi, upisana)
+	}
 	for i := range redci {
 		ispraviRedak(&redci[i], plan.pomakU(redci[i].Kad))
-	}
-	// Prepoznati kvar drugo računalo možda ne vidi, a oznaka operatera stigne
-	// svima. Kad ručno ne vrijedi samo zbog prepoznatog, već upisano ostaje,
-	// da dva računala ne vraćaju jedno drugome isti zapis.
-	if !istaRucna(upisana, izvanKvara(z.oznaceni, sva, valjani, podrijetlo, st.Umjeri)) {
-		return nil
 	}
 	promjene := plan.zaUpisana(upisana, podrijetlo, st.Umjeri)
 	if len(promjene) == 0 {
@@ -497,26 +499,38 @@ func (p planIspravka) uskladiOd() time.Time {
 	return od
 }
 
-// zaUpisana su već upisana preuzeta očitanja kojima se vrijednost mijenja:
-// ona poslije uskladiOd koja ne nose ispravak iz plana, pa i kad je ručno
-// koje im ga je dalo obrisano ili više ne vrijedi. Starija ostaju kakva
-// jesu, jer se po njima zna koji je ispravak vrijedio, a ostaju i ona iz
-// kvara, jer se ionako ne uzimaju.
-func (p planIspravka) zaUpisana(upisana []models.UpisanoOcitanje, podrijetlo string, umjeri func(int) int) []models.IspravljenoOcitanje {
+// uskladjuje javlja usklađuje li se s planom očitanje upisano za trenutak t:
+// ono poslije uskladiOd. U nesigurnom odsječku već upisano ostaje kakvo
+// jest: računalo koje zna za ispad upisalo je drukčiji ispravak, pa bi ga
+// ovo vraćalo.
+func (p planIspravka) uskladjuje(t time.Time) bool {
 	od := p.uskladiOd()
-	if od.IsZero() {
-		return nil
-	}
+	return !od.IsZero() && t.After(od) && !p.odsjecakU(t).nesigurno
+}
+
+// istoKao ostavlja upisana očitanja za koja i drugi plan daje isti ispravak.
+// drugi je plan bez kvarova koje je prepoznao program: drugo računalo ih
+// možda ne vidi, a oznaka operatera stigne svima. Da se usklađuju i ostala,
+// dva bi računala bez kraja vraćala jedno drugome isti zapis.
+func (p planIspravka) istoKao(drugi planIspravka, upisana []models.UpisanoOcitanje) []models.UpisanoOcitanje {
+	return slices.DeleteFunc(slices.Clone(upisana), func(o models.UpisanoOcitanje) bool {
+		return !drugi.uskladjuje(o.Kad) || p.pomakU(o.Kad) != drugi.pomakU(o.Kad)
+	})
+}
+
+// zaUpisana su već upisana preuzeta očitanja kojima se vrijednost mijenja:
+// ona koja se usklađuju (uskladjuje), a ne nose ispravak iz plana, pa i kad
+// je ručno koje im ga je dalo obrisano ili više ne vrijedi. Starija ostaju
+// kakva jesu, jer se po njima zna koji je ispravak vrijedio, a ostaju i ona
+// iz kvara, jer se ionako ne uzimaju.
+func (p planIspravka) zaUpisana(upisana []models.UpisanoOcitanje, podrijetlo string, umjeri func(int) int) []models.IspravljenoOcitanje {
 	_, preuzeta := razvrstajUpisana(upisana, podrijetlo)
 	var out []models.IspravljenoOcitanje
 	for _, o := range preuzeta {
-		// u nesigurnom odsječku već upisano ostaje kakvo jest: računalo koje
-		// zna za ispad upisalo je drukčiji ispravak, pa bi ga ovo vraćalo
-		vrijedi := p.odsjecakU(o.Kad)
-		if !o.Kad.After(od) || o.UKvaru || vrijedi.nesigurno {
+		if o.UKvaru || !p.uskladjuje(o.Kad) {
 			continue
 		}
-		if i, promijenjeno := uskladjeno(o, vrijedi.pomak, umjeri); promijenjeno {
+		if i, promijenjeno := uskladjeno(o, p.pomakU(o.Kad), umjeri); promijenjeno {
 			out = append(out, i)
 		}
 	}

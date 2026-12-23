@@ -83,7 +83,7 @@ func odKadaIznova(upisana, ranija []models.UpisanoOcitanje, uredjaj []time.Time)
 // poništenog nema očitanja koje sigurno nosi ispravak valjanog (sva su iz
 // kvara ili poslije rupe), plan kreće od tog valjanog, pa se čita i ručno
 // prije njega, koje ga potvrđuje. Inače ostaje kako jest.
-func (z ulazIspravka) prijePonistenog(podrijetlo string, od time.Time, umjeri func(int) int) (citaj, pocetak time.Time) {
+func (z ulazPlana) prijePonistenog(podrijetlo string, od time.Time, umjeri func(int) int) (citaj, pocetak time.Time) {
 	upisana := izvanKvara(z.kvar, z.upisana, nil, podrijetlo, umjeri)
 	rucna, preuzeta := razvrstajUpisana(upisana, podrijetlo)
 	ranija := rucna[:prvoURasponu(rucna, z.pocetak)]

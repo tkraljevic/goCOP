@@ -137,7 +137,8 @@ func TestPonistenoRucnoSkidaIspravak(t *testing.T) {
 // ispravak −100 prije nego što se za kvar znalo. Kad kvar označi operater,
 // ispravak se skida s očitanja poslije kvara, a ona iz kvara ostaju kakva
 // jesu. Kvar koji je prepoznao samo program drugo računalo možda ne vidi,
-// pa se tada već upisano ne dira, da ga računala ne vraćaju jedno drugome.
+// pa se tada sati u kojima bi ono imalo drukčiji ispravak ne diraju, da ih
+// računala ne vraćaju jedno drugome.
 func TestIspravakIzKvaraSkidaSeOznakom(t *testing.T) {
 	const krug = 72
 	novo := func(t *testing.T) *preuzimanjeUBazu {

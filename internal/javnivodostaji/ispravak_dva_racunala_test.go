@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"gocop/internal/db"
 	"gocop/internal/ledger"
@@ -109,5 +110,43 @@ func TestObrisanoRucnoNaDrugomRacunalu(t *testing.T) {
 	if n := upisuje.broj(t, `SELECT COUNT(*) FROM record_versions WHERE node_id = 'cvor-d' AND entity = 'readings' AND json_extract(payload, '$.source') = ?`,
 		models.ReadingSourceImport); n != 0 {
 		t.Errorf("računalo koje ne preuzima napisalo je %d verzija očitanja uređaja", n)
+	}
+}
+
+// Vodostaje preuzimaju oba računala, a kvar od 24. do 48. sata prepoznalo je
+// samo jedno. Dva ručna iz kvara zato samo na drugom daju ispravak −100, a
+// dva poslije kvara na oba potvrde −42. Računalo koje kvar vidi uskladi sate
+// oko kojih se oba slažu i kad je u rasponu ručno iz kvara, a ostale ne dira,
+// pa poslije prvog kruga nema novih verzija.
+func TestPrepoznatKvarVidiJednoRacunalo(t *testing.T) {
+	const krug = 100
+	vidi := racunalo{novoPreuzimanjeUBazu(t), nil}
+	vidi.knjiga = ledger.New(vidi.baza, "cvor-p")
+	vidi.u.Kvarovi = func(context.Context, string, time.Time, time.Time) (models.RazdobljaKvara, error) {
+		return kvarOd(24, 48), nil
+	}
+	neVidi := drugoRacunalo(t, vidi.st)
+	razmijeni := func() int { return vidi.posalji(t, neVidi) + neVidi.posalji(t, vidi) }
+
+	vidi.upisiUredjaj(t, 0, krug, stalno(355), stalno(0))
+	for h, cm := range map[int]int{30: 255, 40: 255, 60: 313, 84: 313} {
+		vidi.upisiRucno(t, h, cm)
+	}
+	razmijeni()
+	if got := vidi.ispravakNovih(t, krug, 355); got != -42 {
+		t.Errorf("ispravak novih %d, želim -42", got)
+	}
+	if prije, poslije := vidi.ispravciPo(t, 0, 84), vidi.ispravciPo(t, 85, krug); !slices.Equal(prije, []int{0}) || !slices.Equal(poslije, []int{-42}) {
+		t.Errorf("usklađeno: do zadnjeg ručnog %v, poslije %v", prije, poslije)
+	}
+	neVidi.ispravakNovih(t, krug, 355)
+	razmijeni()
+	for i := range 3 {
+		vidi.ispravakNovih(t, krug, 355)
+		n := razmijeni()
+		neVidi.ispravakNovih(t, krug, 355)
+		if n += razmijeni(); n != 0 {
+			t.Errorf("krug %d: %d novih verzija, a ništa se nije promijenilo", i+1, n)
+		}
 	}
 }

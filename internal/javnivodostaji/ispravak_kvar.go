@@ -27,21 +27,28 @@ import (
 	"gocop/internal/models"
 )
 
-// ulazIspravka je što račun ispravka uzima iz baze.
+// ulazIspravka je što račun ispravka uzima iz baze. Kad je program prepoznao
+// kvar, plan se slaže dvaput: uz sve kvarove i samo uz one koje je označio
+// operater, kao na računalu koje prepoznati ne vidi (istoKao).
 type ulazIspravka struct {
-	upisana     []models.UpisanoOcitanje
-	pocetak     time.Time // od kada ručna očitanja mijenjaju plan
-	odbaceni    map[int64]bool
-	preuzimanja []models.Preuzimanje
-	kvar        models.RazdobljaKvara // označeni i prepoznati
-	oznaceni    models.RazdobljaKvara // samo oni koje je označio operater
+	ulazPlana
+	bezPrepoznatih *ulazPlana // nil kad program nije prepoznao kvar
+	odbaceni       map[int64]bool
+	preuzimanja    []models.Preuzimanje
+}
+
+// ulazPlana su očitanja za plan ispravka uz jedan skup kvarova uređaja.
+type ulazPlana struct {
+	upisana []models.UpisanoOcitanje
+	pocetak time.Time // od kada ručna očitanja mijenjaju plan
+	kvar    models.RazdobljaKvara
 }
 
 // zaRacunIspravka čita upisana očitanja letve od trenutka pocetak do
 // trenutka do, a kad treba i starija (dopuniRanijim), odbačene sate, uspješna
 // preuzimanja i kvarove uređaja.
 func (u *Uvoznik) zaRacunIspravka(ctx context.Context, st *models.Station, podrijetlo string, pocetak, do time.Time) (ulazIspravka, error) {
-	z := ulazIspravka{pocetak: pocetak}
+	z := ulazIspravka{ulazPlana: ulazPlana{pocetak: pocetak}}
 	var err error
 	id := st.ID.String()
 	if z.upisana, err = u.Spremiste.Vodostaji(ctx, id, pocetak, do); err != nil {
@@ -49,7 +56,7 @@ func (u *Uvoznik) zaRacunIspravka(ctx context.Context, st *models.Station, podri
 	}
 	od := pocetak
 	if imaIspravka(z.upisana) {
-		if od, err = u.dopuniRanijim(ctx, st, podrijetlo, pocetak, do, &z); err != nil {
+		if od, err = u.uzKvarove(ctx, st, podrijetlo, do, &z); err != nil {
 			return z, err
 		}
 	}
@@ -66,12 +73,12 @@ func imaIspravka(upisana []models.UpisanoOcitanje) bool {
 	return slices.ContainsFunc(upisana, func(o models.UpisanoOcitanje) bool { return vrijediRucno(o) || o.SirovoCm != nil })
 }
 
-// dopuniRanijim dodaje ulazu kvarove uređaja i čita starija upisana očitanja
-// dok god učitano počinje usred kvara ili se po njemu ne zna ispravak prije
-// poništenog ručnog (prijePonistenog). Vraća od kada je čitano.
-// Kad se ne zna je li uređaj bio u kvaru, ručna očitanja se ne gledaju: do
-// idućeg preuzimanja vrijedi ispravak zadnjeg preuzetog.
-func (u *Uvoznik) dopuniRanijim(ctx context.Context, st *models.Station, podrijetlo string, od, do time.Time, z *ulazIspravka) (time.Time, error) {
+// uzKvarove dodaje ulazu kvarove uređaja i starija očitanja koja zbog njih
+// treba pročitati. Vraća od kada je čitano. Kad se ne zna je li uređaj bio u
+// kvaru, ručna očitanja se ne gledaju: do idućeg preuzimanja vrijedi
+// ispravak zadnjeg preuzetog.
+func (u *Uvoznik) uzKvarove(ctx context.Context, st *models.Station, podrijetlo string, do time.Time, z *ulazIspravka) (time.Time, error) {
+	od := z.pocetak
 	oznaceni, err := u.Spremiste.OznakeKvara(ctx, st.ID.String())
 	if err != nil {
 		return od, err
@@ -82,7 +89,23 @@ func (u *Uvoznik) dopuniRanijim(ctx context.Context, st *models.Station, podrije
 		_, z.upisana = razvrstajUpisana(z.upisana, podrijetlo)
 		return od, nil
 	}
-	z.kvar, z.oznaceni = slices.Concat(oznaceni, prepoznati), oznaceni
+	z.kvar = oznaceni
+	if len(prepoznati) > 0 {
+		samoOznaceni := z.ulazPlana
+		z.bezPrepoznatih, z.kvar = &samoOznaceni, slices.Concat(oznaceni, prepoznati)
+		if od, err = u.dopuniRanijim(ctx, st, podrijetlo, do, &samoOznaceni); err != nil {
+			return od, err
+		}
+	}
+	citano, err := u.dopuniRanijim(ctx, st, podrijetlo, do, &z.ulazPlana)
+	return ranije(od, citano), err
+}
+
+// dopuniRanijim čita starija upisana očitanja dok god učitano počinje usred
+// kvara ili se po njemu ne zna ispravak prije poništenog ručnog
+// (prijePonistenog). Vraća od kada je čitano.
+func (u *Uvoznik) dopuniRanijim(ctx context.Context, st *models.Station, podrijetlo string, do time.Time, z *ulazPlana) (time.Time, error) {
+	od := z.pocetak
 	for {
 		citaj, pocetak := z.prijePonistenog(podrijetlo, od, st.Umjeri)
 		citaj = ranije(citaj, ranijiPocetak(z.kvar, z.upisana, podrijetlo, od, st.Umjeri))
@@ -90,6 +113,7 @@ func (u *Uvoznik) dopuniRanijim(ctx context.Context, st *models.Station, podrije
 			return od, nil
 		}
 		od, z.pocetak = citaj, pocetak
+		var err error
 		if z.upisana, err = u.Spremiste.Vodostaji(ctx, st.ID.String(), od, do); err != nil {
 			return od, err
 		}
@@ -159,11 +183,6 @@ func izvanKvara(kvar models.RazdobljaKvara, upisana []models.UpisanoOcitanje, re
 
 // vrijediRucno javlja da je očitanje ručno i da za ispravak vrijedi.
 func vrijediRucno(o models.UpisanoOcitanje) bool { return o.Rucno && !o.Ponisteno }
-
-// istaRucna javlja da u oba popisa istih očitanja vrijede ista ručna.
-func istaRucna(a, b []models.UpisanoOcitanje) bool {
-	return slices.EqualFunc(a, b, func(x, y models.UpisanoOcitanje) bool { return vrijediRucno(x) == vrijediRucno(y) })
-}
 
 // prijeKvara su preuzeta očitanja prije prvog kvara među njima: ispravak
 // zadnjeg od njih vrijedi i poslije kvara. Očitanja iz kvara i poslije njega

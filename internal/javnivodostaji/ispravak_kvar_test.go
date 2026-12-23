@@ -295,4 +295,34 @@ func TestKvaroviSamoKadIhTreba(t *testing.T) {
 	if err := u.ispraviPoRucnom(context.Background(), &st, probnoPodrijetlo, satniRedci(1, 6, 355)); !errors.Is(err, sp.greskaVodostaja) || err == nil || pitano != 1 {
 		t.Errorf("greška starijih očitanja: %v, pitano %d", err, pitano)
 	}
+	// i kad je raniji početak imao već kvar koji je označio operater
+	sp.greskaVodostaja, sp.oznake = nil, models.RazdobljaKvara{{Od: uSat(-30, 0)}}
+	if err := u.ispraviPoRucnom(context.Background(), &st, probnoPodrijetlo, satniRedci(1, 6, 355)); !errors.Is(err, sp.greskaVodostaja) || err == nil {
+		t.Errorf("greška starijih očitanja uz oznaku: %v", err)
+	}
+}
+
+// Od dva plana, uz prepoznate kvarove i bez njih, ostaju samo sati koje bi
+// drugo računalo i samo uskladilo, i to na isti ispravak.
+func TestIstoKao(t *testing.T) {
+	plan := planIspravka{{iznova: uSat(0, 10)}, {od: uSat(0, 20), pomak: -42}}
+	upisana := []models.UpisanoOcitanje{preuzeto(0, 5, 355, 355), preuzeto(0, 15, 355, 355), preuzeto(0, 25, 355, 355)}
+	for ime, s := range map[string]struct {
+		drugi planIspravka
+		sati  []int
+	}{
+		"isti":                          {plan, []int{15, 25}},
+		"drukčiji od ručnog u 20 sati":  {planIspravka{{iznova: uSat(0, 10)}, {od: uSat(0, 20), pomak: -100}}, []int{15}},
+		"nesiguran od ručnog u 20 sati": {planIspravka{{iznova: uSat(0, 10)}, {od: uSat(0, 20), pomak: -42, nesigurno: true}}, []int{15}},
+		"kreće tek od ručnog u 20 sati": {planIspravka{{iznova: uSat(0, 20)}, {od: uSat(0, 20), pomak: -42}}, []int{25}},
+		"bez ručnih":                    {planIspravka{{pomak: -42}}, nil},
+	} {
+		var sati []int
+		for _, o := range plan.istoKao(s.drugi, upisana) {
+			sati = append(sati, int(o.Kad.Sub(uSat(0, 0)).Hours()))
+		}
+		if !slices.Equal(sati, s.sati) {
+			t.Errorf("%s: sati %v, želim %v", ime, sati, s.sati)
+		}
+	}
 }
