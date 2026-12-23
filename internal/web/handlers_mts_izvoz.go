@@ -209,7 +209,7 @@ type potvrdaZahvata struct {
 // ne postoji javlja kao nepostojeću stranicu
 func (h *MtsHandler) ucitajPotvrdu(w http.ResponseWriter, r *http.Request) (*potvrdaZahvata, bool) {
 	data := h.pageData(r)
-	redci, err := h.svc().Promet(r.Context(), repository.FiltarPrometa{VezaID: r.PathValue("veza")})
+	redci, err := h.svc().PrometPotvrde(r.Context(), r.PathValue("veza"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return nil, false

@@ -91,8 +91,9 @@ func (o *okolinaSredstava) redciExcela(t *testing.T, adresa string) string {
 }
 
 // Promet upisan prije nego što se vrsta počela voditi prazno i napunjeno
-// pokazuje se kao prazno u knjizi prometa, na potvrdi i u Excelu, isto kao u
-// stanju skladišta
+// pokazuje se kao prazno u knjizi prometa i u Excelu, isto kao u stanju
+// skladišta. Potvrda ostaje kakva je bila, bez oblika, i kad se roba zaprimi
+// poslije izmjene.
 func TestStariPrometPokazujeSeKaoPrazno(t *testing.T) {
 	o := novaOkolinaSredstava(t)
 	o.h.tmpl = func(stranica string) *template.Template { return predlozakStranice(t, stranica) }
@@ -108,6 +109,18 @@ func TestStariPrometPokazujeSeKaoPrazno(t *testing.T) {
 		}
 		return w.Body.String()
 	}
+	potvrda := func() string {
+		adresa := "/sredstva/promet/" + izdano[0].VezaID + "/potvrda"
+		pdf := o.zovi(t, upravaSredstava(), http.MethodGet, adresa+".pdf", nil)
+		if pdf.Code != http.StatusOK {
+			t.Fatalf("PDF potvrde: %d", pdf.Code)
+		}
+		return o.redciExcela(t, adresa+".xlsx") + "\n" + tekstPotvrde(t, pdf.Body.Bytes())
+	}
+	ispisana := potvrda()
+	if !strings.Contains(ispisana, "1.|Lopata||kom|2") {
+		t.Errorf("potvrda dok se vrsta vodi zajedno:\n%s", ispisana)
+	}
 	const uKnjizi = `Lopata <span class="reg-card-sub">prazno</span>`
 	if strings.Contains(knjiga(), uKnjizi) {
 		t.Error("vrsta koja se vodi zajedno ima oblik u knjizi prometa")
@@ -121,8 +134,14 @@ func TestStariPrometPokazujeSeKaoPrazno(t *testing.T) {
 	if excel := o.redciExcela(t, "/sredstva/promet.xlsx?sektor=B&vrsta=lopata"); !strings.Contains(excel, "|Lopata|prazno|-2|kom") || !strings.Contains(excel, "|Lopata|prazno|12|kom") {
 		t.Errorf("Excel prometa:\n%s", excel)
 	}
-	if potvrda := o.redciExcela(t, "/sredstva/promet/"+izdano[0].VezaID+"/potvrda.xlsx"); !strings.Contains(potvrda, "1.|Lopata|prazno|kom|2") {
-		t.Errorf("potvrda:\n%s", potvrda)
+	if p := potvrda(); p != ispisana {
+		t.Errorf("potvrda poslije izmjene:\n%s\nprije:\n%s", p, ispisana)
+	}
+	if _, err := o.svc.Zaprimi(context.Background(), o.osoba, upravaSredstava(), service.Zaprimanje{VezaID: izdano[0].VezaID, Kolicina: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if p := potvrda(); strings.Count(p, "|Lopata|") != 1 || !strings.Contains(p, "1.|Lopata||kom|2") || strings.Contains(p, "prazno") {
+		t.Errorf("stavka potvrde poslije zaprimanja:\n%s", p)
 	}
 }
 

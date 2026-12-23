@@ -727,6 +727,13 @@ func (s *MtsService) Promet(ctx context.Context, f repository.FiltarPrometa) ([]
 	return promet, nil
 }
 
+// PrometPotvrde vraća retke jednog zahvata točno kako su zapisani. Potvrda
+// ispisana ponovno mora biti ista kao ona koja je možda već potpisana, pa ne
+// ovisi o tome kako se vrsta danas vodi.
+func (s *MtsService) PrometPotvrde(ctx context.Context, veza string) ([]models.Promet, error) {
+	return s.repo.ListPromet(ctx, repository.FiltarPrometa{VezaID: veza})
+}
+
 // BrojZahvata broji zahvate u knjizi prometa po filtru
 func (s *MtsService) BrojZahvata(ctx context.Context, f repository.FiltarPrometa) (int, error) {
 	return s.repo.BrojZahvata(ctx, f)

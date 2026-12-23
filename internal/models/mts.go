@@ -123,9 +123,10 @@ func (v VrstaSredstva) VodiKao(oblik string) string {
 	return oblik
 }
 
-// OblikZapisa kaže koji se oblik pokazuje uz zapisani promet: onaj koji je
-// upisan, i kad se vrsta danas vodi drukčije, jer je potvrda možda već
-// ispisana i potpisana. Samo zapis bez oblika čita se po katalogu (VodiKao).
+// OblikZapisa kaže koji se oblik pokazuje uz promet u knjizi, Događanjima i
+// Excelu prometa: onaj koji je upisan, i kad se vrsta danas vodi drukčije.
+// Samo zapis bez oblika čita se po katalogu (VodiKao). Potvrda ni to ne čini,
+// nego pokazuje što je zapisano.
 func (v VrstaSredstva) OblikZapisa(oblik string) string {
 	if oblik != OblikOsnovni {
 		return oblik
