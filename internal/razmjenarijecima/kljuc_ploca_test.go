@@ -27,7 +27,7 @@ func TestRecenicePloceOKljucuISatu(t *testing.T) {
 		{peers.Upozorenje{Vrsta: peers.UpozorenjeStariSat, Racunalo: "Ured Primjer"},
 			"Satovi se slažu, ali dio novih podataka s računala Ured Primjer još nosi vrijeme iz budućnosti, pa ih ovo računalo prima sa zakašnjenjem. Ako je sat ondje ispravljen, ponovno pokreni program na računalu Ured Primjer."},
 		{peers.Upozorenje{Vrsta: peers.UpozorenjeStariSat},
-			"Sat ovog računala je ispravljen, a program još piše po starom vremenu, pa drugi njegove nove podatke primaju sa zakašnjenjem. Ponovno pokreni program."},
+			"Sat ovog računala vraćen je unatrag, a program još piše po vremenu prije toga, pa drugi njegove nove podatke primaju sa zakašnjenjem. Provjeri je li sat točan, pa ponovno pokreni program."},
 		{peers.Upozorenje{Vrsta: peers.UpozorenjeSatRazlika, Racunalo: "COP Osijek", Razlika: 12*time.Minute + 10*time.Second},
 			"Sat ovog računala ide oko 12 minuta ispred sata računala COP Osijek, pa COP Osijek nove podatke odavde prima sa zakašnjenjem. Ne zna se koji je sat točan: provjeri datum, vrijeme i vremensku zonu na oba računala. Gdje sat ispraviš, ponovno pokreni program."},
 		{peers.Upozorenje{Vrsta: peers.UpozorenjeSatRazlika, Racunalo: "COP Osijek", Razlika: -72 * time.Hour},

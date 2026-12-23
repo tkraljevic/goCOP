@@ -32,11 +32,12 @@ func upozorenjeKljucaISata(u peers.Upozorenje) string {
 	return ""
 }
 
-// stariSat je rečenica o programu koji nakon ispravka sata nije ponovno
-// pokrenut; bez imena računala to je ovaj program
+// stariSat je rečenica o programu koji nakon vraćanja sata unatrag nije
+// ponovno pokrenut; bez imena računala to je ovaj program. Je li sat sada
+// točan, program ne zna.
 func stariSat(racunalo string) string {
 	if racunalo == "" {
-		return "Sat ovog računala je ispravljen, a program još piše po starom vremenu, pa drugi njegove nove podatke primaju sa zakašnjenjem. Ponovno pokreni program."
+		return "Sat ovog računala vraćen je unatrag, a program još piše po vremenu prije toga, pa drugi njegove nove podatke primaju sa zakašnjenjem. Provjeri je li sat točan, pa ponovno pokreni program."
 	}
 	return fmt.Sprintf("Satovi se slažu, ali dio novih podataka s računala %s još nosi vrijeme iz budućnosti, pa ih ovo računalo prima sa zakašnjenjem. Ako je sat ondje ispravljen, ponovno pokreni program na računalu %[1]s.", racunalo)
 }
