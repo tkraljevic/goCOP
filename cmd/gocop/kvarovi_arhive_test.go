@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"gocop/internal/db"
 	"gocop/internal/models"
 	"gocop/internal/plato"
+	"gocop/internal/skok"
 	"gocop/internal/svjeza"
 )
 
@@ -21,6 +23,10 @@ type kvaroviArhiveZadani []plato.Kvar
 
 func (k kvaroviArhiveZadani) Kvarovi(context.Context, string, []plato.Tocka) ([]plato.Kvar, error) {
 	return k, nil
+}
+
+func (k kvaroviArhiveZadani) MjereSkoka(context.Context, string) (plato.MjereSkoka, error) {
+	return plato.MjereSkoka{Prag: skok.ZadaniPrag}, nil
 }
 
 // bazaDonjegBroda je baza čvora s letvom donji-brod i šest satnih očitanja
@@ -70,7 +76,7 @@ func TestKvaroviZaArhivu(t *testing.T) {
 		{Vrsta: plato.Zaglavljen, Od: sat(1), Do: sat(2), Cm: 301, Susjed: &plato.Pomak{Letva: "gornji-brod", Cm: 20}},
 		{Vrsta: plato.Zaglavljen, Od: sat(3), Do: sat(4), Cm: 303, Skokom: true},
 	}
-	kvarovi, err := kvaroviZaArhivu(sitoArhive(baza, nil, ovisnostiPrognoze{kvarovi: k}))("donji-brod", sat(0), sat(6))
+	kvarovi, err := kvaroviZaArhivu(sitoArhive(baza, nil, ovisnostiPrognoze{strogo: k}))("donji-brod", sat(0), sat(6))
 	if err != nil || len(kvarovi) != 1 || kvarovi[0].Susjed != "gornji-brod" ||
 		!kvarovi[0].Od.Equal(sat(1)) || !kvarovi[0].Do.Equal(sat(2)) {
 		t.Errorf("kvarovi za arhivu %+v %v, želim samo onaj koji je potvrdio Gornji Brod", kvarovi, err)
@@ -87,10 +93,19 @@ func TestSkokoviZaArhivu(t *testing.T) {
 	if _, err := baza.Exec(`UPDATE readings SET level_cm = 900 WHERE measured_at = ?`, sat(3).UTC()); err != nil {
 		t.Fatal(err)
 	}
-	daj := skokoviZaArhivu(sitoArhive(baza, nil, ovisnostiPrognoze{kvarovi: kvaroviArhiveZadani{}}))
+	daj := skokoviZaArhivu(sitoArhive(baza, nil, ovisnostiPrognoze{strogo: kvaroviArhiveZadani{}}))
 	sud, err := daj("donji-brod", sat(0), sat(6))
 	if err != nil || !sud.Odbacuje(sat(3), 900) || sud.Odbacuje(sat(4), 304) {
 		t.Errorf("sud o skokovima za arhivu %+v (%v), želim odbačeno samo 3 h", sud, err)
+	}
+	// arhiva postoji, ali se ne da pročitati: greška, a ne sud po zadanom pragu
+	put := filepath.Join(t.TempDir(), "vodostaji.db")
+	if err := os.WriteFile(put, []byte("ovo nije baza, nego obična datoteka"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	strogo := plato.Strogo{P: kvaroviMjerila("", put, pragoviSkoka(put))}
+	if _, err := skokoviZaArhivu(sitoArhive(baza, nil, ovisnostiPrognoze{strogo: strogo}))("donji-brod", sat(0), sat(6)); err == nil {
+		t.Error("nečitljiva arhiva prošla je bez greške")
 	}
 }
 
@@ -104,7 +119,7 @@ func TestKvaroviZaIspravak(t *testing.T) {
 		{Vrsta: plato.Zaglavljen, Od: sat(3), Do: sat(3), Cm: 303, Skokom: true},
 		{Vrsta: plato.Zaglavljen, Od: sat(4), Do: sat(5), Cm: 304, Susjed: susjed, Traje: true},
 	}
-	daj := kvaroviZaIspravak(sitoArhive(baza, nil, ovisnostiPrognoze{kvarovi: k}))
+	daj := kvaroviZaIspravak(sitoArhive(baza, nil, ovisnostiPrognoze{strogo: k}))
 	kvarovi, err := daj(context.Background(), "donji-brod", sat(0), sat(6))
 	if err != nil || len(kvarovi) != 2 || !kvarovi[0].Od.Equal(sat(1).Add(-pola)) || !kvarovi[0].Do.Equal(sat(2).Add(pola)) ||
 		!kvarovi[1].Od.Equal(sat(4).Add(-pola)) || !kvarovi[1].Do.IsZero() {

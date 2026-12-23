@@ -335,3 +335,27 @@ func TestSitoSkokovi(t *testing.T) {
 		t.Error("baza koja se ne da čitati prošla je bez greške")
 	}
 }
+
+// Sito sa strogim mjerama skoka radi po njima, a kad se ne daju pročitati,
+// ni skokovi ni potvrđeni kvarovi se ne računaju, nego se vrati greška.
+func TestSitoStrogeMjere(t *testing.T) {
+	ctx := context.Background()
+	var greska error
+	sito := donjiBrodUKvaru(t, &kvaroviZadani{}).SaStrogimMjerama(func(context.Context, string) (plato.MjereSkoka, error) {
+		return plato.MjereSkoka{Prag: 100, Granica: &models.GranicaLetve{Cm: 800}}, greska
+	})
+	sud, err := sito.Skokovi(ctx, "donji-brod", satDB(0), satDB(23))
+	if err != nil || !sud.Odbacuje(satDB(20), 801) || sud.Odbacuje(satDB(20), 420) {
+		t.Errorf("po strogim mjerama: %+v %v", sud, err)
+	}
+	if _, err := sito.PotvrdjeniKvarovi(ctx, "donji-brod", satDB(0), satDB(23)); err != nil {
+		t.Errorf("kvarovi: %v", err)
+	}
+	greska = errors.New("registar zauzet")
+	if _, err := sito.Skokovi(ctx, "donji-brod", satDB(0), satDB(23)); !errors.Is(err, greska) {
+		t.Errorf("skokovi uz grešku mjera: %v", err)
+	}
+	if _, err := sito.PotvrdjeniKvarovi(ctx, "donji-brod", satDB(0), satDB(23)); !errors.Is(err, greska) {
+		t.Errorf("kvarovi uz grešku mjera: %v", err)
+	}
+}

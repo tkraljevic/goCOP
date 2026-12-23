@@ -2,6 +2,7 @@ package plato
 
 import (
 	"context"
+	"errors"
 	"fmt"
 )
 
@@ -27,6 +28,25 @@ func (s Strogo) svojstva(ctx context.Context, sifra string) (Svojstva, error) {
 		return out, err
 	}
 	return out, fmt.Errorf("svojstva letve %s se ne daju naučiti iz arhive: %w", sifra, ucenje)
+}
+
+// MjereSkoka su prag skoka i gornja granica letve. Kad se arhiva ili registar
+// ne daju pročitati, vraća grešku, a ne zadani prag i letvu bez granice: svježa
+// arhiva bi po njima iz popisa kvarova maknula retke koji vrijede.
+func (s Strogo) MjereSkoka(ctx context.Context, sifra string) (MjereSkoka, error) {
+	prag, err := s.P.pragovi.IzArhive(sifra)
+	if s.P.nemaArhive() {
+		err = nil
+	}
+	st, errRegistra := s.P.stanica(ctx, sifra)
+	if err = errors.Join(err, errRegistra); err != nil {
+		return MjereSkoka{}, fmt.Errorf("prag i gornja granica letve %s se ne daju pročitati: %w", sifra, err)
+	}
+	m := MjereSkoka{Prag: prag}
+	if g, ima := st.GornjaGranica(); ima {
+		m.Granica = &g
+	}
+	return m, nil
 }
 
 func (p *Procjenitelj) nemaArhive() bool { return p.imaArhivu != nil && !p.imaArhivu() }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/plato"
 	"gocop/internal/skok"
 )
 
@@ -29,12 +30,12 @@ func (s *Sito) SArhivom(arhiva *sql.DB, put string) *Sito {
 // kojima se zna zadnja dobra razina (skok.UvodDovoljan). Dok uređaj radi, za
 // to je dosta uvodSkoka. Kad je šutio ili bio u kvaru dulje, čitaju se sva
 // ranija očitanja letve, a kad razine nema ni u njima, dopuni je arhiva.
-func (s *Sito) satiSUvodom(ctx context.Context, letva string, od, do time.Time) (map[int64]sirovoOcitanje, error) {
+func (s *Sito) satiSUvodom(ctx context.Context, letva string, od, do time.Time, mjere plato.MjereSkoka) (map[int64]sirovoOcitanje, error) {
 	var sati map[int64]sirovoOcitanje
 	for _, pocetak := range []time.Time{od.Add(-uvodSkoka), time.Unix(0, 0)} {
 		var err error
 		sati, err = s.o.citajSate(ctx, letva, pocetak.UTC(), do.UTC())
-		if err != nil || s.uvodDovoljan(ctx, letva, sati, od) {
+		if err != nil || uvodDovoljan(letva, sati, od, mjere) {
 			return sati, err
 		}
 	}
@@ -43,9 +44,9 @@ func (s *Sito) satiSUvodom(ctx context.Context, letva string, od, do time.Time) 
 
 // uvodDovoljan javlja zna li se iz očitanja prije trenutka od zadnja dobra
 // razina letve.
-func (s *Sito) uvodDovoljan(ctx context.Context, letva string, sati map[int64]sirovoOcitanje, od time.Time) bool {
+func uvodDovoljan(letva string, sati map[int64]sirovoOcitanje, od time.Time, mjere plato.MjereSkoka) bool {
 	_, tocke := tockeSirovih(sati, models.JeLetvaAkumulacijeHEP(letva))
-	return skok.UvodDovoljan(tocke, od, s.o.Pragovi.Za(letva), s.o.granicaZa(ctx, letva).Najvise())
+	return skok.UvodDovoljan(tocke, od, mjere.Prag, mjere.Granica.Najvise())
 }
 
 // dopuniRazinom doda satima letve zadnji satni vodostaj iz arhive prije

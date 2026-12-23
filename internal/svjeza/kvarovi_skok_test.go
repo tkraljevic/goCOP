@@ -11,6 +11,7 @@ import (
 	"gocop/internal/arhiva"
 	"gocop/internal/javnivodostaji"
 	"gocop/internal/models"
+	"gocop/internal/plato"
 	"gocop/internal/prognoza"
 )
 
@@ -239,6 +240,37 @@ func TestPrviSatPoslijeIspadaKrozNoci(t *testing.T) {
 			if izdvojen == s.uSpoju {
 				t.Errorf("%s, noć %s: sat izdvojen iz arhive: %v", s.ime, noc.Format("2. 1."), izdvojen)
 			}
+		}
+	}
+}
+
+// Kad se jednu noć registar ili arhiva ne daju pročitati, gornja granica
+// letve se ne zna. Pet sati iznad nje te noći ostaje u popisu i izvan
+// arhive, a greška se javi; iduću noć popis je isti.
+func TestSkokoviOstajuKadSeMjereNeDajuProcitati(t *testing.T) {
+	u, koren := cvor(t)
+	var greska error
+	sito := prognoza.NovoSito(u.Baza, nil, nil).SaStrogimMjerama(func(context.Context, string) (plato.MjereSkoka, error) {
+		return plato.MjereSkoka{Prag: 100, Granica: &models.GranicaLetve{Cm: 700 + models.IznadNajvisegCm}}, greska
+	})
+	u.Skokovi = func(letva string, od, do time.Time) (SudSkoka, error) {
+		return sito.Skokovi(context.Background(), letva, od, do)
+	}
+	for h := 1; h < 24; h++ {
+		cm := 300
+		if h >= 10 && h <= 14 {
+			cm = 900
+		}
+		upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, h), cm, nil, nil, "")
+	}
+	for noc, g := range []error{nil, errors.New("registar zauzet"), nil} {
+		greska = g
+		upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 25+noc, 0), 300, nil, nil, "")
+		if _, err := u.Ulozi(zg(2026, 11, 25+noc, 0).Add(10*time.Minute), true, false); !errors.Is(err, g) {
+			t.Errorf("%d. noć: %v, želim %v", noc+1, err, g)
+		}
+		if v := vrijednostiArhive(t, koren, "proba"); !slices.Equal(v["hv-uzivo-kvar"], zapisiSati(9, 13, 900)) {
+			t.Errorf("%d. noć, izdvojeno: %v", noc+1, v["hv-uzivo-kvar"])
 		}
 	}
 }

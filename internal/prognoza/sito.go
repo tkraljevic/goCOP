@@ -31,6 +31,9 @@ type Sito struct {
 	// razinu koje u bazi čvora više nema (SArhivom); nil bez arhive
 	arhiva    *sql.DB
 	arhivaPut string
+	// stroge su prag skoka i gornja granica letve uz grešku kad se ne daju
+	// pročitati (SaStrogimMjerama); nil vrijede one iz lanca
+	stroge func(ctx context.Context, letva string) (plato.MjereSkoka, error)
 }
 
 // NovoSito čita očitanja iz baze čvora, s pragovima skoka i prepoznavačem
@@ -45,6 +48,23 @@ func NovoSito(ocitanja *sql.DB, pragovi *skok.Pragovi, kvarovi PrepoznavacKvarov
 func (s *Sito) SGranicom(granica func(ctx context.Context, letva string) (models.GranicaLetve, bool)) *Sito {
 	s.o.Granica = granica
 	return s
+}
+
+// SaStrogimMjerama daje situ prag skoka i gornju granicu letve koji se ne
+// zamjenjuju zadanima kad se arhiva ili registar ne daju pročitati
+// (plato.Strogo.MjereSkoka): Skokovi i PotvrdjeniKvarovi tada vrate grešku.
+// Vraća isto sito.
+func (s *Sito) SaStrogimMjerama(mjere func(ctx context.Context, letva string) (plato.MjereSkoka, error)) *Sito {
+	s.stroge = mjere
+	return s
+}
+
+// mjere su prag skoka i gornja granica letve po kojima sito sudi.
+func (s *Sito) mjere(ctx context.Context, letva string) (plato.MjereSkoka, error) {
+	if s.stroge != nil {
+		return s.stroge(ctx, letva)
+	}
+	return s.o.mjereSkoka(ctx, letva), nil
 }
 
 // SCekanjemRucnog daje situ čekanje ručnog očitanja kakvo ima i lanac
@@ -180,23 +200,21 @@ func (s *Sito) PotvrdjeniKvarovi(ctx context.Context, letva string, od, do time.
 	if s.o.Kvarovi == nil {
 		return nil, nil
 	}
+	mjere, err := s.mjere(ctx, letva)
+	if err != nil {
+		return nil, err
+	}
 	sati, err := s.o.citajSate(ctx, letva, od.UTC(), do.UTC())
 	if err != nil {
 		return nil, err
 	}
-	s.o.bezSkokova(ctx, letva, sati)
+	izbaciSkokove(ctx, letva, sati, mjere)
 	_, tocke := automatskiSati(sati)
 	kvarovi, err := s.o.Kvarovi.Kvarovi(ctx, letva, tocke)
 	if err != nil {
 		return nil, err
 	}
-	var out []plato.Kvar
-	for _, k := range kvarovi {
-		if !k.CijeliUredjaj() && k.BezPrognoze() {
-			out = append(out, k)
-		}
-	}
-	return out, nil
+	return slices.DeleteFunc(slices.Clone(kvarovi), func(k plato.Kvar) bool { return k.CijeliUredjaj() || !k.BezPrognoze() }), nil
 }
 
 // satiUKvaru su automatski sati unutar nekog od kvarova.

@@ -33,6 +33,7 @@ import (
 	"gocop/internal/mletva"
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/plato"
 	"gocop/internal/pomocnik"
 	"gocop/internal/posta"
 	"gocop/internal/potrosnja"
@@ -1104,6 +1105,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		baza: database, knjiga: recorder, mreza: peersService, cvor: node, posluzitelj: server,
 		uvoznik: javniUvoznik, razmjenaArh: razmjenaArh, ctx: syncCtx,
 		dbPath: *dbPath, prognozePut: prognozePut, arhivaPut: arhivaPut, pragovi: pragovi, kvarovi: kvarovi, granica: kvarovi.GornjaGranica,
+		strogo: plato.Strogo{P: kvarovi},
 		podaci: z.podaci, nazivCvora: nazivCvora,
 		ulogePostavljene: ulogePostavljene, ulogeErr: ulogeErr,
 		obrana:  obranaUAktima(zid.ObranaTraje, aktService.StanjaSektora, aktService.Get),

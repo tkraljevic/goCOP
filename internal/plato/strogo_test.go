@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"gocop/internal/models"
+	"gocop/internal/skok"
 )
 
 // Donji Brod se osam sati držao na 1400 cm umjesto 100, a Gornji Brod je
@@ -51,5 +52,43 @@ func TestStrogoPrepoznavanje(t *testing.T) {
 				t.Errorf("strogo %+v, obično %+v", strogo, obicno)
 			}
 		})
+	}
+}
+
+// Prag skoka i gornja granica letve čitaju se strogo: kad se arhiva ili
+// registar ne daju pročitati, to je greška, a ne zadani prag i letva bez
+// granice. Računalo koje arhivu nema radi sa zadanim pragom.
+func TestStrogeMjereSkoka(t *testing.T) {
+	ctx := context.Background()
+	baza := probnaBaza(t)
+	if _, err := baza.Exec(`UPDATE stations SET record_cm = 700 WHERE code = 'donji-brod'`); err != nil {
+		t.Fatal(err)
+	}
+	necitljiva, zatvorena := probnaArhiva(t, nil), probnaBaza(t)
+	if _, err := necitljiva.Exec(`DROP TABLE spoj`); err != nil {
+		t.Fatal(err)
+	}
+	zatvorena.Close()
+	arhiva := probnaArhiva(t, map[string][]Tocka{"donji-brod": godisnji(2020, 100, 5, 0)})
+	postoji := func(ima bool) func() bool { return func() bool { return ima } }
+	for ime, s := range map[string]struct {
+		p      *Procjenitelj
+		ima    bool
+		prag   float64
+		greska bool
+	}{
+		"arhiva čitljiva":    {Novi(baza, arhiva, skok.NoviPragovi(arhiva), nil), true, skok.NajmanjiPrag, false},
+		"arhive nema":        {Novi(baza, necitljiva, skok.NoviPragovi(necitljiva), nil), false, skok.ZadaniPrag, false},
+		"arhiva nečitljiva":  {Novi(baza, necitljiva, skok.NoviPragovi(necitljiva), nil), true, 0, true},
+		"registar nečitljiv": {Novi(zatvorena, arhiva, skok.NoviPragovi(arhiva), nil), true, 0, true},
+	} {
+		s.p.PostaviArhivu(postoji(s.ima))
+		m, err := Strogo{P: s.p}.MjereSkoka(ctx, "donji-brod")
+		if (err != nil) != s.greska || m.Prag != s.prag || (m.Granica != nil) == s.greska {
+			t.Errorf("%s: %+v (%v)", ime, m, err)
+		}
+		if m, err := (Strogo{P: s.p}).MjereSkoka(ctx, "gornji-brod"); !s.greska && (err != nil || m.Granica != nil) {
+			t.Errorf("%s, letva bez najvišeg vodostaja: %+v (%v)", ime, m, err)
+		}
 	}
 }

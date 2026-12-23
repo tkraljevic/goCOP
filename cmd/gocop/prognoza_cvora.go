@@ -50,6 +50,9 @@ type ovisnostiPrognoze struct {
 	kvarovi     prognoza.PrepoznavacKvarova // kvar mjerila, isti kao na stranici letve; nil bez provjere
 	// granica je gornja granica letve za automatske izvore, ista kao pri preuzimanju; nil bez granice
 	granica func(ctx context.Context, sifra string) (models.GranicaLetve, bool)
+	// strogo je isto prepoznavanje i ista mjera skoka, ali uz grešku kad se
+	// arhiva ili registar ne daju pročitati, za svježu arhivu; nil bez provjere
+	strogo strogoPrepoznavanje
 
 	dbPath, prognozePut, arhivaPut string
 	podaci, nazivCvora             string
@@ -63,6 +66,13 @@ type ovisnostiPrognoze struct {
 	// cekanje kaže koje letve čekaju ručno očitanje (stanje ispravka po
 	// ručnom očitanju); nil kad se ne gleda
 	cekanje cekanjeRucnog
+}
+
+// strogoPrepoznavanje kaže kad je uređaj letve bio u kvaru i po čemu se vidi
+// skok, a kad to ne može pročitati, vraća grešku (plato.Strogo).
+type strogoPrepoznavanje interface {
+	prognoza.PrepoznavacKvarova
+	MjereSkoka(ctx context.Context, sifra string) (plato.MjereSkoka, error)
 }
 
 // pragoviSkoka su pragovi lažnog skoka iz arhive, kroz vlastitu vezu samo
@@ -190,12 +200,14 @@ func spojiSita(s sitaPosluzitelja, ocitanja *repository.ReadingRepository, dbPat
 // sitoArhive je sito po kojem svježa arhiva izdvaja sate kvara iz arhive:
 // ista pravila i isti prepoznavač kvara kao lanac. Ulaganje ide noću, pa
 // smije pričekati da se svojstva letve nauče. Iz arhive uzme zadnju dobru
-// razinu letve kad je u bazi više nema. nil bez prepoznavača kvara.
+// razinu letve kad je u bazi više nema. Kad se arhiva ili registar ne daju
+// pročitati, vraća grešku, pa u popisu kvarova ostaju stari retci letve. nil
+// bez prepoznavača kvara.
 func sitoArhive(ocitanja, arhiva *sql.DB, o ovisnostiPrognoze) *prognoza.Sito {
-	if o.kvarovi == nil {
+	if o.strogo == nil {
 		return nil
 	}
-	return prognoza.NovoSito(ocitanja, o.pragovi, o.kvarovi).SGranicom(o.granica).SArhivom(arhiva, o.arhivaPut)
+	return prognoza.NovoSito(ocitanja, o.pragovi, o.strogo).SaStrogimMjerama(o.strogo.MjereSkoka).SArhivom(arhiva, o.arhivaPut)
 }
 
 // kvaroviZaIspravak daje preuzimanju vodostaja kvarove mjernog uređaja koje

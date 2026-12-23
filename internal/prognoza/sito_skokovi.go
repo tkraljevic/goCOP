@@ -30,14 +30,17 @@ type SudSkoka struct {
 // razdoblja, koliko god bila stara (satiSUvodom), pa se odluka o satu ne
 // mijenja samo zato što je prošlo vrijeme.
 func (s *Sito) Skokovi(ctx context.Context, letva string, od, do time.Time) (*SudSkoka, error) {
-	sati, err := s.satiSUvodom(ctx, letva, od, do)
+	mjere, err := s.mjere(ctx, letva)
 	if err != nil {
 		return nil, err
 	}
-	sud := &SudSkoka{prag: s.o.Pragovi.Za(letva), granica: s.o.granicaZa(ctx, letva).Najvise(),
-		kota: models.JeLetvaAkumulacijeHEP(letva), izbaceni: map[int64]float64{}}
+	sati, err := s.satiSUvodom(ctx, letva, od, do, mjere)
+	if err != nil {
+		return nil, err
+	}
+	sud := &SudSkoka{prag: mjere.Prag, granica: mjere.Granica.Najvise(), kota: models.JeLetvaAkumulacijeHEP(letva), izbaceni: map[int64]float64{}}
 	redom, tocke := tockeSirovih(sati, sud.kota)
-	s.o.bezSkokova(ctx, letva, sati)
+	izbaciSkokove(ctx, letva, sati, mjere)
 	for i, sat := range redom {
 		if _, ostao := sati[sat]; !ostao {
 			sud.izbaceni[sat] = tocke[i].Cm
