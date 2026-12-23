@@ -107,7 +107,8 @@ type KrajnostiLetve struct {
 	PreracunVodostaja, PreracunProtoka *PreracunNiza
 	// Izostavljeno je rečenica o očitanjima koja krajnosti nisu uzele jer su
 	// kvar mjernog uređaja (izvan općeg raspona ili ih prognoza ne uzima);
-	// prazna kad takvih nema
+	// prazna kad takvih nema. Kad se kvar ne da provjeriti, krajnosti nema,
+	// a rečenica kaže da se ne daju provjeriti.
 	Izostavljeno string
 }
 

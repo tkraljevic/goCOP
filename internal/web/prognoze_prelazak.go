@@ -56,12 +56,18 @@ func terminiRazina(lp LetvaPrognoze, st models.Station, doDana []int) []terminRa
 // vodostaja, i ta faza. Termini se uspoređuju po satu, ne po redu na
 // kartici: prvi dan (7 h) može doći prije +6 h ili između +6 h i +12 h.
 // Bez sadašnjeg vodostaja nema s čime usporediti, a razini akumulacije
-// (kota nad morem) pragovi letve ne pripadaju.
+// (kota nad morem) pragovi letve ne pripadaju. Kad u „sada” nije mjerenje
+// (SadaRazlogDugi), sadašnja faza je nepoznata i uzima se najniža: oznaka
+// tada kaže od kada prognoza prelazi prag, pa krivo visok broj ne sakrije
+// upozorenje.
 func oznakaPrelaska(lp LetvaPrognoze, st models.Station, doDana []int) *Prelazak {
 	if lp.SadaCmV == nil || lp.SadaJed != "" {
 		return nil
 	}
-	sada := redFaze[razinaObrane(st, *lp.SadaCmV)]
+	sada := 0
+	if lp.SadaRazlogDugi == "" {
+		sada = redFaze[razinaObrane(st, *lp.SadaCmV)]
+	}
 	var prvi *terminRazine
 	for _, t := range terminiRazina(lp, st, doDana) {
 		if redFaze[t.razina] > sada && (prvi == nil || t.sat < prvi.sat) {
