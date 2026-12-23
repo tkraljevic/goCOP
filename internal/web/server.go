@@ -484,6 +484,8 @@ func templateFuncs() template.FuncMap {
 		"brojHR":  brojHR,
 		"brojHRf": brojHRf,
 		"brojHRd": brojHRd,
+		// protok zaokružen kao u alatima (brojProtoka); prazno bez protoka
+		"brojProtoka": protokUPredlosku,
 		// pragovi letve u popisu postaja: „120 · 200 · 250 · —”
 		"pragoviPopisa": pragoviPopisa,
 		// „Nije ucrtano” na popisu vodotoka vodi na Kartu
@@ -2287,10 +2289,11 @@ func (s *Server) SetKvaroviMjerila(k KvaroviMjerila) { s.kvarovi = k }
 // uzima kao mjerenje, ne ulazi ni u srednjak dana letvi iz susjeda ni u
 // jutro i mjerilo uzdužnog profila.
 // Isto sito čisti i krajnosti iz očitanja na stranici letve i u
-// get_station.
+// get_station, i one iz arhive (s očitanjima iz arhive).
 func (s *Server) SetSitoPrognoze(k SitoOcitanja) {
 	s.sito = k
 	s.readingService.SetSitoKrajnosti(sitoKrajnosti(s.trenutnoSito))
+	s.readingService.SetSitoArhive(sitoKrajnostiArhive(s.trenutnoSito))
 }
 
 // SetSitoIzvoza daje izvozu izdanja sito koje čeka da se svojstva letve

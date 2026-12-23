@@ -941,7 +941,7 @@ func (h *ReadingsHandler) koritoUzGraf(ctx context.Context, data *ReadingHistory
 	// krivulje na izvoru), inače iz naše krivulje
 	natpis := ""
 	if zadnji.FlowM3s != nil {
-		natpis = "Q " + brojHRf(*zadnji.FlowM3s, 0) + " m³/s " + kratkoPodrijetlo(zadnji.FlowMethod)
+		natpis = "Q " + brojProtoka(*zadnji.FlowM3s) + " m³/s " + kratkoPodrijetlo(zadnji.FlowMethod)
 	} else if q, izvan := protokIzKrivulje(data.Krivulje, zadnji.LocalTime(), zadnji.LevelCm); q != "" {
 		natpis = "Q ≈ " + q + " m³/s iz krivulje"
 		if izvan {
@@ -1239,8 +1239,9 @@ func decimalaIzObrasca(s string) (*float64, error) {
 }
 
 // protokIzKrivulje je procjena protoka po HQ krivulji koja je vrijedila u
-// trenutku očitanja, ispisana bez decimala; prazno kad krivulje nema ili
-// vodostaj pada dalje od dopuštenog produljenja njezinih odsječaka. Izvan
+// trenutku očitanja, ispisana po pravilu protoka (brojProtoka); prazno kad
+// krivulje nema ili vodostaj pada dalje od dopuštenog produljenja njezinih
+// odsječaka. Izvan
 // javlja da je procjena produljenje krivulje preko umjerenog raspona.
 func protokIzKrivulje(krivulje []models.HQKrivulja, kad time.Time, cm *int) (q string, izvan bool) {
 	if cm == nil {
@@ -1254,7 +1255,7 @@ func protokIzKrivulje(krivulje []models.HQKrivulja, kad time.Time, cm *int) (q s
 	if !ok {
 		return "", false
 	}
-	return brojHRf(v, 0), izvan
+	return brojProtoka(v), izvan
 }
 
 // UpozorenjeIzvanKrivulje je natpis uz procjenu koja je produljenje krivulje
@@ -1274,7 +1275,7 @@ func (h *ReadingsHandler) protokLetve(ctx context.Context, g models.GaugeSummary
 		return ProtokLetve{}
 	}
 	if g.Latest.FlowM3s != nil {
-		return ProtokLetve{Q: brojHRf(*g.Latest.FlowM3s, 0), Izmjeren: true}
+		return ProtokLetve{Q: brojProtoka(*g.Latest.FlowM3s), Izmjeren: true}
 	}
 	a := h.arh()
 	if a == nil || g.Latest.LevelCm == nil {

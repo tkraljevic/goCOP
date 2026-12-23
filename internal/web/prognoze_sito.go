@@ -254,6 +254,58 @@ func (h *PrognozeHandler) prosijano(ctx context.Context, sito SitoOcitanja, letv
 	return p, nil
 }
 
+// sitoKrajnostiArhive je sitoKrajnosti za kandidate iz arhive: isti
+// prozori, a očitanja daje citaj, pa sito vidi i sate koje je baza
+// zaboravila (prognoza.Sito.ProsijOcitanja). Sito bez toga ne izbacuje
+// ništa, kao i bez sita. Greška čitanja ili sita vraća se kao kod
+// sitoKrajnosti.
+func sitoKrajnostiArhive(sito func() SitoOcitanja) service.SitoArhive {
+	return func(ctx context.Context, letva string, citaj func(od, do time.Time) ([]models.Reading, error)) func(time.Time) (bool, error) {
+		s, ok := sito().(SitoIzvoza)
+		if !ok {
+			return func(time.Time) (bool, error) { return false, nil }
+		}
+		return uProzorima(func(od, do time.Time) (prognoza.Prosijano, error) {
+			rs, err := citaj(od, do)
+			if err != nil {
+				return prognoza.Prosijano{}, err
+			}
+			return s.ProsijOcitanja(ctx, letva, rs)
+		})
+	}
+}
+
+// uProzorima kaže je li sat izbačen, prosijavajući ProzorSita oko njega
+// (uz OkoSita sa svake strane) i pamteći prosijane prozore. Kad se prozor ne
+// da prosijati, vraća grešku i pamti je: sito se za to traženje više ne
+// pita.
+func uProzorima(prosij func(od, do time.Time) (prognoza.Prosijano, error)) func(time.Time) (bool, error) {
+	type prozor struct {
+		od, do time.Time
+		p      prognoza.Prosijano
+	}
+	var prozori []prozor
+	var greska error
+	return func(kad time.Time) (bool, error) {
+		if greska != nil {
+			return false, greska
+		}
+		for _, pr := range prozori {
+			if !kad.Before(pr.od) && !kad.After(pr.do) {
+				return pr.p.Izbaceno(kad), nil
+			}
+		}
+		od, do := kad.Add(-ProzorSita/2), kad.Add(ProzorSita/2)
+		p, err := prosij(od.Add(-OkoSita), do.Add(OkoSita))
+		if err != nil {
+			greska = err
+			return false, err
+		}
+		prozori = append(prozori, prozor{od: od, do: do, p: p})
+		return p.Izbaceno(kad), nil
+	}
+}
+
 // sitoKrajnosti daje krajnostima iz očitanja sito prognoze
 // (service.SitoKrajnosti). Kandidat krajnosti gleda se u prozoru
 // ProzorSita oko sebe, s OkoSita na oba kraja; kandidat koji pada u već
@@ -267,29 +319,8 @@ func sitoKrajnosti(sito func() SitoOcitanja) service.SitoKrajnosti {
 		if s == nil {
 			return func(time.Time) (bool, error) { return false, nil }
 		}
-		type prozor struct {
-			od, do time.Time
-			p      prognoza.Prosijano
-		}
-		var prozori []prozor
-		var greska error
-		return func(kad time.Time) (bool, error) {
-			if greska != nil {
-				return false, greska
-			}
-			for _, pr := range prozori {
-				if !kad.Before(pr.od) && !kad.After(pr.do) {
-					return pr.p.Izbaceno(kad), nil
-				}
-			}
-			od, do := kad.Add(-ProzorSita/2), kad.Add(ProzorSita/2)
-			p, err := s.Prosij(ctx, letva, od.Add(-OkoSita), do.Add(OkoSita))
-			if err != nil {
-				greska = err
-				return false, err
-			}
-			prozori = append(prozori, prozor{od: od, do: do, p: p})
-			return p.Izbaceno(kad), nil
-		}
+		return uProzorima(func(od, do time.Time) (prognoza.Prosijano, error) {
+			return s.Prosij(ctx, letva, od, do)
+		})
 	}
 }

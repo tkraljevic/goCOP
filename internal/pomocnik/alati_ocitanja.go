@@ -387,7 +387,7 @@ func (iz IzvoriOcitanja) ocitanjeJa(st *models.Station, rd models.Reading) Ocita
 		o.NoteKind = models.NazivVrsteBiljeske(rd.VrstaBiljeske)
 	}
 	if rd.FlowM3s != nil {
-		q := zaokruziProtok(*rd.FlowM3s)
+		q := models.ZaokruziProtok(*rd.FlowM3s)
 		o.FlowM3s, o.FlowHow = &q, models.OpisProtoka(rd.FlowMethod, rd.FlowNote)
 	}
 	o.Threshold = iz.pragOcitanja(st, rd)
@@ -553,7 +553,7 @@ func zadnjeJa(l letvaUzSazetak, sad time.Time) ZadnjeJa {
 		AgeHours: sati, Stale: kasni, TimeNote: upitno, Source: vrstaIzvora(rd),
 		Origin: rd.OriginLabel(), Quality: models.QualityLabel(rd.Quality), ChangeCm: l.g.Trend(), Threshold: dosegnutiPrag(l.g.Phase)}
 	if rd.LevelCm == nil && rd.FlowM3s != nil {
-		q := zaokruziProtok(*rd.FlowM3s)
+		q := models.ZaokruziProtok(*rd.FlowM3s)
 		z.FlowM3s, z.FlowHow = &q, models.OpisProtoka(rd.FlowMethod, rd.FlowNote)
 	}
 	return z

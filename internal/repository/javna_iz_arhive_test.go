@@ -26,8 +26,8 @@ func satJavni(d, h int) time.Time { return time.Date(2026, 3, d, h, 0, 0, 0, tim
 // bazaSJavnim složi bazu s letvom, jednim javnim i jednim ručnim očitanjem
 // i arhivu s javnim vodostajem 1.–3. 3. 2026. u 6 h i protokom 2. 3. Vodostaj
 // 3. 3. ispravljen je po ručnom očitanju na 143, a 2. 3. u 8 h izdvojen je u
-// niz kvarova.
-func bazaSJavnim(t *testing.T) (*ReadingRepository, *ArhivaRepository) {
+// niz kvarova. Dodatno su naredbe koje arhivi dodaju još vrijednosti.
+func bazaSJavnim(t *testing.T, dodatno ...string) (*ReadingRepository, *ArhivaRepository) {
 	t.Helper()
 	// razdoblja zaborava drže se u memoriji paketa; svaki test kreće bez njih
 	zaboravljenaJavna.Store(nil)
@@ -51,7 +51,7 @@ func bazaSJavnim(t *testing.T) (*ReadingRepository, *ArhivaRepository) {
 	if _, err := repo.ImportBatch(context.Background(), []models.Reading{javno, rucno}); err != nil {
 		t.Fatal(err)
 	}
-	arh := slozArhivu(t, nil, `CREATE TABLE nizovi (id INTEGER PRIMARY KEY, zona TEXT NOT NULL DEFAULT '', sliv TEXT NOT NULL,
+	arh := slozArhivu(t, nil, append([]string{`CREATE TABLE nizovi (id INTEGER PRIMARY KEY, zona TEXT NOT NULL DEFAULT '', sliv TEXT NOT NULL,
 			letva TEXT NOT NULL, izvor TEXT NOT NULL, velicina TEXT NOT NULL,
 			vrsta TEXT NOT NULL, po_danu INTEGER NOT NULL DEFAULT 0,
 			od TEXT NOT NULL DEFAULT '', do_ TEXT NOT NULL DEFAULT '',
@@ -66,14 +66,14 @@ func bazaSJavnim(t *testing.T) (*ReadingRepository, *ArhivaRepository) {
 			(5, 'drava', 'lipovac', 'hv-uzivo-ispravljeno', 'vodostaj', 'satni'),
 			(6, 'drava', 'lipovac', 'hv-uzivo-kvar', 'vodostaj', 'satni')`,
 		`INSERT INTO ocitanja VALUES
-			(1, `+itoa64(satJavni(1, 6).Unix())+`, 120.4),
-			(1, `+itoa64(satJavni(2, 6).Unix())+`, 130),
-			(1, `+itoa64(satJavni(3, 6).Unix())+`, 140),
-			(2, `+itoa64(satJavni(2, 6).Unix())+`, 55.5),
-			(4, `+itoa64(satJavni(2, 6).Unix())+`, 7.5),
-			(3, `+itoa64(satJavni(1, 0).Unix())+`, 999),
-			(5, `+itoa64(satJavni(3, 6).Unix())+`, 143),
-			(6, `+itoa64(satJavni(2, 8).Unix())+`, 999)`)
+			(1, ` + itoa64(satJavni(1, 6).Unix()) + `, 120.4),
+			(1, ` + itoa64(satJavni(2, 6).Unix()) + `, 130),
+			(1, ` + itoa64(satJavni(3, 6).Unix()) + `, 140),
+			(2, ` + itoa64(satJavni(2, 6).Unix()) + `, 55.5),
+			(4, ` + itoa64(satJavni(2, 6).Unix()) + `, 7.5),
+			(3, ` + itoa64(satJavni(1, 0).Unix()) + `, 999),
+			(5, ` + itoa64(satJavni(3, 6).Unix()) + `, 143),
+			(6, ` + itoa64(satJavni(2, 8).Unix()) + `, 999)`}, dodatno...)...)
 	repo.PostaviJavnaIzArhive(func() *ArhivaRepository { return arh }, map[string]string{podrijetloJ: "hv-uzivo"})
 	return repo, arh
 }

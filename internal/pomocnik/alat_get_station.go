@@ -354,7 +354,7 @@ func (iz IzvoriOcitanja) preracunProtokaJa(ctx context.Context, k *KrajnostPrera
 	if k == nil {
 		return nil
 	}
-	return &PreracunProtokaJa{FlowM3s: zaokruziProtok(k.Vrijednost), PreracunJa: iz.preracunJa(ctx, k, razdoblje)}
+	return &PreracunProtokaJa{FlowM3s: models.ZaokruziProtok(k.Vrijednost), PreracunJa: iz.preracunJa(ctx, k, razdoblje)}
 }
 
 // preracunJa iz izvora („preracun-mohacs”, „preracun-hq”, s nastavkom
@@ -474,7 +474,7 @@ func protokJa(p *ProtokOcitanja) (*float64, string) {
 	if p == nil {
 		return nil, ""
 	}
-	q := zaokruziProtok(p.M3s)
+	q := models.ZaokruziProtok(p.M3s)
 	switch {
 	case p.Izmjeren:
 		return &q, ProtokIzmjeren
@@ -490,7 +490,7 @@ func vodostajJa(k *KrajnostVodostaja, razdoblje string) *VodostajJa {
 	}
 	out := &VodostajJa{LevelCm: k.Cm, Date: k.Dan, Period: razdoblje, Source: k.Izvor, From: k.Odakle}
 	if k.Q != nil {
-		q := zaokruziProtok(*k.Q)
+		q := models.ZaokruziProtok(*k.Q)
 		out.FlowM3s = &q
 	}
 	return out
@@ -500,29 +500,16 @@ func protokNizaJa(k *KrajnostProtoka, razdoblje string) *ProtokNizJa {
 	if k == nil {
 		return nil
 	}
-	return &ProtokNizJa{FlowM3s: zaokruziProtok(k.M3s), Date: k.Dan, Period: razdoblje, Source: k.Izvor}
+	return &ProtokNizJa{FlowM3s: models.ZaokruziProtok(k.M3s), Date: k.Dan, Period: razdoblje, Source: k.Izvor}
 }
 
-// zaokruziProtok je jedino zaokruženje protoka u alatima: od 10 m³/s
-// naviše na cijeli m³/s, od 1 do 10 na desetinku, a ispod 1 na stotinku,
-// da mali vodotok ne padne na nulu
-func zaokruziProtok(q float64) float64 {
-	switch a := math.Abs(q); {
-	case a >= 10:
-		return math.Round(q)
-	case a >= 1:
-		return math.Round(q*10) / 10
-	}
-	return math.Round(q*100) / 100
-}
-
-// zaokruzenProtok je zaokruziProtok za protok koji može izostati; nil
+// zaokruzenProtok je models.ZaokruziProtok za protok koji može izostati; nil
 // ostaje nil
 func zaokruzenProtok(q *float64) *float64 {
 	if q == nil {
 		return nil
 	}
-	return new(zaokruziProtok(*q))
+	return new(models.ZaokruziProtok(*q))
 }
 
 // osnovaLetve je ono što stoji u zapisu letve: kote, pragovi, izvor
