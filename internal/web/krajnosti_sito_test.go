@@ -89,7 +89,7 @@ func TestKrajnostiBezKvaraMjerila(t *testing.T) {
 // Bez sita (čvor bez provjere kvara) provjera krajnosti ne izbacuje ništa.
 func TestSitoKrajnostiBezSita(t *testing.T) {
 	var f service.SitoKrajnosti = sitoKrajnosti(func() SitoOcitanja { return nil })
-	if iz, err := f(context.Background(), "letva")(time.Now()); iz || err != nil {
+	if iz, err := f(context.Background(), "letva")(time.Now()); iz != service.KrajnostMjerenje || err != nil {
 		t.Errorf("bez sita izbačeno %v, greška %v", iz, err)
 	}
 }
@@ -230,7 +230,7 @@ func TestKrajnostiIzArhiveKrozSito(t *testing.T) {
 // i drugi put arhivu više ne pita.
 func TestSitoKrajnostiArhiveBezSita(t *testing.T) {
 	citaj := func(od, do time.Time) ([]models.Reading, error) { return nil, nil }
-	if iz, err := sitoKrajnostiArhive(func() SitoOcitanja { return nil })(context.Background(), "letva", citaj)(time.Now()); iz || err != nil {
+	if iz, err := sitoKrajnostiArhive(func() SitoOcitanja { return nil })(context.Background(), "letva", citaj)(time.Now()); iz != service.KrajnostMjerenje || err != nil {
 		t.Errorf("bez sita: izbačeno %v, %v", iz, err)
 	}
 	r := novaRijekaSKvarom(t)
@@ -239,7 +239,7 @@ func TestSitoKrajnostiArhiveBezSita(t *testing.T) {
 	pokvareno := func(od, do time.Time) ([]models.Reading, error) { citano++; return nil, nece }
 	f := sitoKrajnostiArhive(func() SitoOcitanja { return r.sito })(context.Background(), "srednja", pokvareno)
 	for range 2 {
-		if iz, err := f(time.Now()); iz || !errors.Is(err, nece) {
+		if iz, err := f(time.Now()); iz != service.KrajnostMjerenje || !errors.Is(err, nece) {
 			t.Errorf("uz pokvarenu arhivu: izbačeno %v, %v", iz, err)
 		}
 	}
@@ -290,5 +290,31 @@ func TestKrajnostiIzArhiveViseOd50Izbacenih(t *testing.T) {
 	}
 	if n < 70 {
 		t.Errorf("izostavljeno %d, želim bar 70 sati pod oznakom", n)
+	}
+}
+
+// Kandidat iz arhive u satu koji je sito vodilo kao ručni nema suda: sito
+// arhive ga ne pušta kao krajnost i ne broji ga kao kvar. Sat prije njega je
+// mjerenje. Brojevi su izmišljeni.
+func TestSitoKrajnostiArhiveBezSudaURucnomSatu(t *testing.T) {
+	r := novaRijekaSKvarom(t)
+	kraj := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	r.satno("gornja", kraj.Add(-47*time.Hour), kraj, mirno(60))
+	cm := func(v int) *int { return &v }
+	var rs []models.Reading
+	for kad := kraj.Add(-47 * time.Hour); kad.Before(kraj); kad = kad.Add(time.Hour) {
+		rs = append(rs, models.Reading{MeasuredAt: kad, LevelCm: cm(120), Source: models.ReadingSourceImport})
+	}
+	rs = append(rs,
+		models.Reading{MeasuredAt: kraj, LevelCm: cm(125), Source: models.ReadingSourceManual,
+			Quality: models.PouzdaneKvalitete[0], VrstaBiljeske: models.PouzdaneVrsteRucnog[0]},
+		models.Reading{MeasuredAt: kraj, LevelCm: cm(126), Source: models.ReadingSourceImport})
+	citaj := func(od, do time.Time) ([]models.Reading, error) { return rs, nil }
+	f := sitoKrajnostiArhive(func() SitoOcitanja { return r.sito })(context.Background(), "srednja", citaj)
+	if sud, err := f(kraj); sud != service.KrajnostBezSuda || err != nil {
+		t.Errorf("uređaj iz ručnog sata: sud %v, %v", sud, err)
+	}
+	if sud, err := f(kraj.Add(-5 * time.Hour)); sud != service.KrajnostMjerenje || err != nil {
+		t.Errorf("sat bez ručnog: sud %v, %v", sud, err)
 	}
 }

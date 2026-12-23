@@ -12,6 +12,7 @@ package web
 // minutu dobiva 429.
 
 import (
+	"context"
 	"errors"
 	"log"
 	"math"
@@ -94,7 +95,7 @@ func (s *Server) posluziMCP(w http.ResponseWriter, r *http.Request) {
 	if err := p.Kljucevi.Upotrijebljen(r.Context(), kljuc.ID); err != nil {
 		log.Printf("pomoćnik: zadnja upotreba ključa nije upisana: %v", err)
 	}
-	p.MCP.ServeHTTP(w, r.WithContext(pomocnik.SKorisnikom(r.Context(), k)))
+	p.MCP.ServeHTTP(w, r.WithContext(kontekstMCP(r.Context(), k)))
 }
 
 // odbijKljuc odgovara na ključ koji ne vrijedi: 401, a 429 kad je s iste
@@ -218,4 +219,10 @@ func (o *ogranicenjeUpita) novProzor() time.Time {
 		o.pocetak, o.brojevi, o.sviUpit = sad, map[string]int{}, 0
 	}
 	return sad
+}
+
+// kontekstMCP nosi korisnika ključa i mjesto za opis oznaka kvara letava
+// (uzStanjeSita), koji se tada čita jednom po letvi za cijeli upit.
+func kontekstMCP(ctx context.Context, k pomocnik.Korisnik) context.Context {
+	return uzStanjeSita(pomocnik.SKorisnikom(ctx, k))
 }

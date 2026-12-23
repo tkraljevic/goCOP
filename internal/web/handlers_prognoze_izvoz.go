@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"gocop/internal/models"
 	"gocop/internal/prognoza"
@@ -285,7 +287,7 @@ func napomenaDnevnih(letve []LetvaPrognoze) string {
 		ime, _ := imeIDrzava(x.Naziv)
 		imena = append(imena, ime)
 		if x.SadaCmV == nil && x.ZadnjeMjerenje != "" {
-			zadnja = append(zadnja, ime+": "+strings.Replace(x.ZadnjeMjerenje, "Zadnje mjerenje:", "zadnje mjerenje", 1))
+			zadnja = append(zadnja, ime+": "+uNapomeni(x.ZadnjeMjerenje))
 		}
 	}
 	if len(imena) == 0 {
@@ -296,6 +298,16 @@ func napomenaDnevnih(letve []LetvaPrognoze) string {
 		s += " U satu izdanja nisu izmjereni, pa je redak „Sada” prazan. " + strings.Join(zadnja, "; ") + "."
 	}
 	return s
+}
+
+// uNapomeni je rečenica „Zadnje mjerenje” kako stoji iza imena letve u
+// napomeni: malim slovom i bez točke na kraju, jer točku stavlja napomena.
+func uNapomeni(z string) string {
+	z = strings.TrimSuffix(strings.Replace(z, "Zadnje mjerenje:", "zadnje mjerenje", 1), ".")
+	if r, n := utf8.DecodeRuneInString(z); n > 0 {
+		z = string(unicode.ToLower(r)) + z[n:]
+	}
+	return z
 }
 
 // zaglavljeIzvoza skuplja vrh i dno dokumenta: logotip i naziv organizacije,

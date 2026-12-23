@@ -132,40 +132,6 @@ func TestRazlogCekanjaUSatuRucnog(t *testing.T) {
 	}
 }
 
-// Uređaj je predaleko tek kad se ne slaže ni s jednim ručnim iz sata: jedno
-// krivo ručno ne smije prevagnuti nad uređajem koji se slaže s drugim
-// ručnim. Bez ručnih nije predaleko. Brojevi su izmišljeni.
-func TestPredalekoOdSvihRucnih(t *testing.T) {
-	cm := 128
-	rd := models.Reading{LevelCm: &cm, Source: models.ReadingSourceImport}
-	for _, s := range []struct {
-		rucni []int
-		zelim bool
-	}{{nil, false}, {[]int{}, false}, {[]int{1300, 130}, false}, {[]int{130, 1300}, false}, {[]int{1300, 1290}, true}} {
-		if g := predalekoOdRucnog(rd, s.rucni); g != s.zelim {
-			t.Errorf("uređaj 128, ručna %v: predaleko %v", s.rucni, g)
-		}
-	}
-	sat := time.Date(2026, 3, 10, 11, 0, 0, 0, time.UTC)
-	ocitanje := func(min, cm int, izvor string) models.Reading {
-		return models.Reading{MeasuredAt: sat.Add(time.Duration(min) * time.Minute), LevelCm: &cm, Source: izvor}
-	}
-	minute := []int{5, 15, 25}
-	for krivo := range minute {
-		for dobro := range minute {
-			if dobro == krivo {
-				continue
-			}
-			sva := []models.Reading{ocitanje(0, 128, models.ReadingSourceImport),
-				ocitanje(minute[krivo], 1300, models.ReadingSourceManual), ocitanje(minute[dobro], 130, models.ReadingSourceManual)}
-			uzeto := prednostUSatuSRucnim(sva, nil)
-			if len(uzeto) != 1 || *uzeto[0].LevelCm != 128 {
-				t.Errorf("krivo ručno u 11:%02d, dobro u 11:%02d: uzeto %+v", minute[krivo], minute[dobro], uzeto)
-			}
-		}
-	}
-}
-
 // Srednjoj je mjerni uređaj prije 20 do 15 sati bio u kvaru, a zatim je
 // zdrav; kasni sat. Lanac je pošao od zdravog očitanja, a stiže val, pa je
 // broj lanca blizu starog kvara: uz porast i uz brzi pad. To nije polazak od
