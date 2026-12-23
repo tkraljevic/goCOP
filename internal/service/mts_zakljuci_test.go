@@ -97,22 +97,21 @@ func TestMtsZakljucivanjeOdbija(t *testing.T) {
 // Inventura u kojoj je sve nula ne zaključuje se dok po knjizi robe ima.
 // Zaključi se kad je u knjizi ostao samo minus, jer ga tada ispravlja.
 func TestProvjeriPraznuInventuru(t *testing.T) {
-	nula := &models.Popis{Stavke: []models.PopisnaStavka{{VrstaID: "vrece", Oblik: models.OblikPrazno}}}
 	for _, sl := range []struct {
 		ime     string
-		popis   *models.Popis
+		prazna  bool
 		knjizno map[string]float64
 		prolazi bool
 	}{
-		{"nešto prebrojano", &models.Popis{Stavke: []models.PopisnaStavka{{VrstaID: "vrece", Utvrdjeno: 1}}}, map[string]float64{"vrece|PRAZNO": 5}, true},
-		{"knjiga bez ičega", nula, map[string]float64{"vrece|PRAZNO": 0, "lopata|": 0}, false},
-		{"roba po knjizi", nula, map[string]float64{"vrece|PRAZNO": 5}, false},
-		{"minus i plus iste vrste, ukupno nula", nula, map[string]float64{"vrece|PRAZNO": -20, "vrece|PUNJENO": 20, "lopata|": 0}, true},
-		{"samo minus", nula, map[string]float64{"vrece|PRAZNO": -20}, true},
-		{"minus, a robe ukupno ima", nula, map[string]float64{"vrece|PRAZNO": -20, "vrece|PUNJENO": 25}, false},
-		{"minus jedne vrste, roba druge", nula, map[string]float64{"vrece|PRAZNO": -20, "lopata|": 12}, false},
+		{"nešto prebrojano", false, map[string]float64{"vrece|PRAZNO": 5}, true},
+		{"knjiga bez ičega", true, map[string]float64{"vrece|PRAZNO": 0, "lopata|": 0}, false},
+		{"roba po knjizi", true, map[string]float64{"vrece|PRAZNO": 5}, false},
+		{"minus i plus iste vrste, ukupno nula", true, map[string]float64{"vrece|PRAZNO": -20, "vrece|PUNJENO": 20, "lopata|": 0}, true},
+		{"samo minus", true, map[string]float64{"vrece|PRAZNO": -20}, true},
+		{"minus, a robe ukupno ima", true, map[string]float64{"vrece|PRAZNO": -20, "vrece|PUNJENO": 25}, false},
+		{"minus jedne vrste, roba druge", true, map[string]float64{"vrece|PRAZNO": -20, "lopata|": 12}, false},
 	} {
-		if err := provjeriPraznu(sl.popis, sl.knjizno); (err == nil) != sl.prolazi {
+		if err := provjeriPraznu(sl.prazna, sl.knjizno); (err == nil) != sl.prolazi {
 			t.Errorf("%s: %v, očekivano da prolazi: %v", sl.ime, err, sl.prolazi)
 		}
 	}

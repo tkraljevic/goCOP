@@ -756,7 +756,7 @@ func (s *MtsService) PredlozakPopisa(ctx context.Context, skladisteID string, da
 		return nil, err
 	}
 	for _, sv := range stanje {
-		for _, o := range sv.Vrsta.SviOblici() {
+		for _, o := range obliciPopisa(sv) {
 			k := sv.PoOblicima[o]
 			p.Stavke = append(p.Stavke, models.PopisnaStavka{VrstaID: sv.Vrsta.ID, Oblik: o, Utvrdjeno: k, Knjizno: k,
 				VrstaNaziv: sv.Vrsta.Naziv, Jedinica: sv.Vrsta.Jedinica, Grupa: sv.Vrsta.Grupa, RedniBroj: sv.Vrsta.Redoslijed})
@@ -766,14 +766,17 @@ func (s *MtsService) PredlozakPopisa(ctx context.Context, skladisteID string, da
 }
 
 // dopuniPopis puni nazive vrsta na spremljenom popisu, a nacrtu slaže stavke
-// po oblicima u kojima se vrste sada vode
+// po oblicima u kojima se vrste sada vode i dodaje retke za neispravno
 func (s *MtsService) dopuniPopis(ctx context.Context, p *models.Popis) (*models.Popis, error) {
-	po, err := s.vrstePoOznaci(ctx)
+	var po map[string]models.VrstaSredstva
+	var err error
+	if p.Zakljucen() {
+		po, err = s.vrstePoOznaci(ctx)
+	} else {
+		po, _, err = s.sloziStavke(ctx, p)
+	}
 	if err != nil {
 		return nil, err
-	}
-	if !p.Zakljucen() {
-		p.Stavke = stavkePoOblicima(p.Stavke, po)
 	}
 	for i := range p.Stavke {
 		if v, ok := po[p.Stavke[i].VrstaID]; ok {
@@ -873,11 +876,12 @@ func (s *MtsService) ZakljuciPopis(ctx context.Context, u *models.User, perms *m
 	}
 	// knjižno stanje se čita iznova u trenutku zaključenja: između sastavljanja
 	// i zaključenja mogao je netko upisati promet ili promijeniti katalog
+	prazna := p.Prazan() // prije redaka koje slaganje doda s količinom iz knjige
 	_, knjizno, err := s.sloziStavke(ctx, p)
 	if err != nil {
 		return err
 	}
-	if err := provjeriPraznu(p, knjizno); err != nil {
+	if err := provjeriPraznu(prazna, knjizno); err != nil {
 		return err
 	}
 	var redci []models.Promet
@@ -904,8 +908,8 @@ func (s *MtsService) ZakljuciPopis(ctx context.Context, u *models.User, perms *m
 // izbrisala bi svu robu koju knjiga (ključ "vrsta|oblik") pokazuje. Prolazi
 // samo kad robe ni po knjizi nema, a nekog oblika ima manje od nule; tada
 // nule ispravljaju knjigu.
-func provjeriPraznu(p *models.Popis, knjizno map[string]float64) error {
-	if !p.Prazan() || samoManjeOdNule(knjizno) {
+func provjeriPraznu(prazna bool, knjizno map[string]float64) error {
+	if !prazna || samoManjeOdNule(knjizno) {
 		return nil
 	}
 	return errors.New("Prazna inventura se ne zaključuje: upiši prebrojano stanje.")

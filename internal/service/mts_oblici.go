@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -116,14 +117,48 @@ func (s *MtsService) vrstePoOznaci(ctx context.Context) (map[string]models.Vrsta
 }
 
 // sloziStavke slaže stavke inventure koja nije zaključena po oblicima u kojima
-// se vrste sada vode, i vraća katalog i knjižno stanje na dan inventure
+// se vrste sada vode, s recima za neispravno, i vraća katalog i knjižno stanje
+// na dan inventure
 func (s *MtsService) sloziStavke(ctx context.Context, p *models.Popis) (vrste map[string]models.VrstaSredstva, knjizno map[string]float64, err error) {
 	if vrste, err = s.vrstePoOznaci(ctx); err != nil {
 		return nil, nil, err
 	}
-	p.Stavke = stavkePoOblicima(p.Stavke, vrste)
-	knjizno, err = s.knjiznoNaDan(ctx, p)
-	return vrste, knjizno, err
+	if knjizno, err = s.knjiznoNaDan(ctx, p); err != nil {
+		return nil, nil, err
+	}
+	p.Stavke = dodajNeispravno(stavkePoOblicima(p.Stavke, vrste), knjizno)
+	return vrste, knjizno, nil
+}
+
+// obliciPopisa su oblici u kojima inventura broji vrstu. Neispravno se broji
+// samo kad ga po knjizi ima: bez svog retka netko bi ga ubrojio u ispravno, a
+// u knjizi bi ostalo i kao neispravno.
+func obliciPopisa(sv models.StanjeVrste) []string {
+	oblici := sv.Vrsta.SviOblici()
+	if math.Abs(sv.PoOblicima[models.OblikNeispravno]) > 1e-9 && !slices.Contains(oblici, models.OblikNeispravno) {
+		oblici = append(slices.Clone(oblici), models.OblikNeispravno)
+	}
+	return oblici
+}
+
+// dodajNeispravno dodaje nacrtu inventure retke za neispravno koje nema, a po
+// knjizi (ključ "vrsta|oblik") ga ima. Nacrt može biti stariji od te robe.
+// Prebrojano je unaprijed jednako knjižnom, kao i u novoj inventuri.
+func dodajNeispravno(stavke []models.PopisnaStavka, knjizno map[string]float64) []models.PopisnaStavka {
+	zadnja, ima := map[string]int{}, map[string]bool{}
+	for i, st := range stavke {
+		zadnja[st.VrstaID] = i
+		ima[st.VrstaID] = ima[st.VrstaID] || st.Oblik == models.OblikNeispravno
+	}
+	out := make([]models.PopisnaStavka, 0, len(stavke))
+	for i, st := range stavke {
+		out = append(out, st)
+		k := knjizno[st.VrstaID+"|"+models.OblikNeispravno]
+		if i == zadnja[st.VrstaID] && !ima[st.VrstaID] && math.Abs(k) > 1e-9 {
+			out = append(out, models.PopisnaStavka{VrstaID: st.VrstaID, Oblik: models.OblikNeispravno, Utvrdjeno: k, Knjizno: k})
+		}
+	}
+	return out
 }
 
 // stavkePoOblicima slaže stavke inventure koja nije zaključena po oblicima u

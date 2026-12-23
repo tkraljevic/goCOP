@@ -1,15 +1,18 @@
 package web
 
 import (
+	"context"
 	"html/template"
 	"net/http"
 	"net/url"
 	"reflect"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/service"
 )
 
 // stavkeVrste su stavke inventure jedne vrste u zadanim oblicima
@@ -133,5 +136,50 @@ func TestInventuraPrethodnaPoRecimaOve(t *testing.T) {
 		if !reflect.DeepEqual(ima, sl.ocekivano) {
 			t.Errorf("%s: %v, očekivano %v", sl.ime, ima, sl.ocekivano)
 		}
+	}
+}
+
+// Neispravna roba ima svoj redak u obrascu inventure, na ispisu i u Excelu.
+// Upisano u njega se i pročita, i kad se obrazac vrati zbog krivog broja.
+func TestInventuraIspisujeICitaNeispravno(t *testing.T) {
+	o := novaOkolinaSredstava(t)
+	o.h.tmpl = func(stranica string) *template.Template { return predlozakStranice(t, stranica) }
+	if _, err := o.svc.Provedi(context.Background(), o.osoba, upravaSredstava(), service.Zahvat{Vrsta: models.PrometPrimka, SkladisteID: o.sk.ID, VrstaID: "vrece-50x80",
+		Oblik: models.OblikNeispravno, Kolicina: 10, Datum: time.Date(2025, 5, 1, 0, 0, 0, 0, models.Zagreb)}); err != nil {
+		t.Fatal(err)
+	}
+	stranica := func(adresa string, dijelovi ...string) {
+		t.Helper()
+		w := o.zovi(t, upravaSredstava(), http.MethodGet, adresa, nil)
+		for _, d := range dijelovi {
+			if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), d) {
+				t.Errorf("%s: %d, nema %q", adresa, w.Code, d)
+			}
+		}
+	}
+	const polje = `name="u:vrece-50x80:NEISPRAVNO"`
+	stranica("/sredstva/skladista/"+o.sk.ID+"/popis?dan=2025-12-31", polje, `<span class="reg-card-sub">neispravno</span>`)
+
+	obrazac := url.Values{"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "u:lopata:": {"12"},
+		"u:vrece-50x80:PRAZNO": {"104"}, "u:vrece-50x80:PUNJENO": {""}, "u:vrece-50x80:NEISPRAVNO": {"6 kom"}}
+	if w := o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/popisi", obrazac); w.Code != http.StatusOK ||
+		!strings.Contains(w.Body.String(), "Vreće 50x80 cm (neispravno)") || !strings.Contains(w.Body.String(), `value="6 kom"`) {
+		t.Errorf("krivi broj neispravnih: %d", w.Code)
+	}
+	obrazac.Set("u:vrece-50x80:NEISPRAVNO", "6")
+	nacrt, g := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/popisi", obrazac), "error")
+	if g != "" {
+		t.Fatal(g)
+	}
+	stranica(nacrt+"/uredi", polje)
+	if _, g := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, nacrt+"/zakljuci", url.Values{}), "error"); g != "" {
+		t.Fatal(g)
+	}
+	if z := o.zaliha(t, "vrece-50x80"); z[models.OblikPrazno] != 104 || z[models.OblikNeispravno] != 6 {
+		t.Errorf("poslije inventure: %v, prebrojano 104 prazne i 6 neispravnih", z)
+	}
+	stranica(nacrt, `<span class="reg-card-sub">neispravno</span>`)
+	if excel := o.redciExcela(t, nacrt+"/inventura.xlsx"); !strings.Contains(excel, "|Vreće 50x80 cm|kom|neispravno|10|6|-4|") {
+		t.Errorf("Excel inventure:\n%s", excel)
 	}
 }

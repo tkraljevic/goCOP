@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -594,6 +595,85 @@ func TestMtsIzmjenaVrsteNeVracaObrisanoUskladjenje(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// neispravnoUSkladistu su vreće od kojih je 100 praznih i 10 neispravnih
+func neispravnoUSkladistu(t *testing.T, r *racunalo, dan time.Time) string {
+	t.Helper()
+	id := vrsteZaPodjelu(t, r, praznoINapunjeno())[1]
+	r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: id, Oblik: models.OblikPrazno, Kolicina: 100, Datum: dan})
+	r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: id, Oblik: models.OblikNeispravno, Kolicina: 10, Datum: dan})
+	return id
+}
+
+// Inventura broji neispravnu robu u zasebnom retku kad je po knjizi ima, pa
+// se ista roba ne upisuje i kao ispravna i kao neispravna
+func TestMtsInventuraBrojiNeispravno(t *testing.T) {
+	danas := pocetakDana(time.Now().In(models.Zagreb))
+	r := novoRacunalo(t, "ured")
+	id := neispravnoUSkladistu(t, r, danas.AddDate(0, 0, -10))
+
+	p, err := r.s.PredlozakPopisa(r.ctx, r.sk.ID, danas.AddDate(0, 0, -2))
+	moraProci(t, err)
+	if ima := prebrojanoVrste(p, id); !reflect.DeepEqual(ima, map[string]float64{models.OblikPrazno: 100, models.OblikPunjeno: 0, models.OblikNeispravno: 10}) {
+		t.Errorf("nova inventura nudi %v", ima)
+	}
+	if ima := prebrojanoVrste(p, "jumbo-vrece"); len(ima) != 2 {
+		t.Errorf("vrsta bez neispravne robe: %v", ima)
+	}
+	p = r.inventura(t, r.sk, id, p.Dan, map[string]float64{models.OblikPrazno: 104, models.OblikNeispravno: 6})
+	moraProci(t, r.s.ZakljuciPopis(r.ctx, r.u, r.prava, p.ID))
+	r.moraStajati(t, "poslije inventure", r.sk, id, map[string]float64{models.OblikPrazno: 104, models.OblikNeispravno: 6})
+
+	p = r.inventura(t, r.sk, id, danas, map[string]float64{models.OblikPrazno: 110, models.OblikNeispravno: 0})
+	moraProci(t, r.s.ZakljuciPopis(r.ctx, r.u, r.prava, p.ID))
+	r.moraStajati(t, "sve je popravljeno", r.sk, id, map[string]float64{models.OblikPrazno: 110})
+}
+
+// Nacrt stariji od neispravne robe dobiva redak za nju s knjižnom količinom.
+// Zaključen bez izmjene ništa ne mijenja, a prazan se i dalje ne zaključuje.
+func TestMtsNacrtDobivaRedakZaNeispravno(t *testing.T) {
+	danas := pocetakDana(time.Now().In(models.Zagreb))
+	for _, prebrojano := range []float64{95, 0} {
+		r := novoRacunalo(t, "ured")
+		id := neispravnoUSkladistu(t, r, danas.AddDate(0, 0, -10))
+		p, err := r.s.PredlozakPopisa(r.ctx, r.sk.ID, danas)
+		moraProci(t, err)
+		p.Stavke = slices.DeleteFunc(p.Stavke, func(st models.PopisnaStavka) bool { return st.Oblik == models.OblikNeispravno })
+		postaviPrebrojano(t, p, id, models.OblikPrazno, prebrojano)
+		moraProci(t, r.s.SpremiPopis(r.ctx, r.u, r.prava, p))
+
+		nacrt, err := r.s.Popis(r.ctx, p.ID)
+		moraProci(t, err)
+		if ima := prebrojanoVrste(nacrt, id); !reflect.DeepEqual(ima, map[string]float64{models.OblikPrazno: prebrojano, models.OblikPunjeno: 0, models.OblikNeispravno: 10}) {
+			t.Errorf("nacrt: %v", ima)
+		}
+		err = r.s.ZakljuciPopis(r.ctx, r.u, r.prava, p.ID)
+		if prebrojano == 0 {
+			if err == nil {
+				t.Error("prazna inventura je zaključena i izbrisala je robu")
+			}
+			r.moraStajati(t, "prazna inventura", r.sk, id, map[string]float64{models.OblikPrazno: 100, models.OblikNeispravno: 10})
+			continue
+		}
+		moraProci(t, err)
+		r.moraStajati(t, "poslije zaključenja", r.sk, id, map[string]float64{models.OblikPrazno: 95, models.OblikNeispravno: 10})
+	}
+}
+
+// Redak za neispravno dolazi iza ostalih redaka svoje vrste, i to samo kad
+// ga po knjizi ima, a nacrt ga još nema
+func TestDodajNeispravno(t *testing.T) {
+	s := func(vrsta, oblik string, k float64) models.PopisnaStavka {
+		return models.PopisnaStavka{VrstaID: vrsta, Oblik: oblik, Utvrdjeno: k, Knjizno: k}
+	}
+	prazno, napunjeno, neispravno := models.OblikPrazno, models.OblikPunjeno, models.OblikNeispravno
+	stavke := []models.PopisnaStavka{s("a", prazno, 1), s("a", napunjeno, 2), s("b", prazno, 3), s("c", prazno, 4), s("c", neispravno, 0), s("d", "", 5)}
+	ima := dodajNeispravno(stavke, map[string]float64{"a|" + neispravno: 7, "b|" + neispravno: 0, "c|" + neispravno: 8, "nema|" + neispravno: 9, "d|": 5})
+	ocekivano := []models.PopisnaStavka{s("a", prazno, 1), s("a", napunjeno, 2), s("a", neispravno, 7), s("b", prazno, 3), s("c", prazno, 4), s("c", neispravno, 0), s("d", "", 5)}
+	if !reflect.DeepEqual(ima, ocekivano) {
+		t.Errorf("%+v, očekivano %+v", ima, ocekivano)
 	}
 }
 

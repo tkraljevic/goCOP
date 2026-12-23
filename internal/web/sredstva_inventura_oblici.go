@@ -8,7 +8,7 @@ import "gocop/internal/models"
 
 // obliciInventure su oblici za koje obrazac inventure može imati polja, po
 // starom ili po novom
-var obliciInventure = []string{models.OblikOsnovni, models.OblikPrazno, models.OblikPunjeno}
+var obliciInventure = []string{models.OblikOsnovni, models.OblikPrazno, models.OblikPunjeno, models.OblikNeispravno}
 
 // vodeSeUStavkama kaže kako se vode vrste u stavkama inventure: svaka ima
 // oblike u kojima joj inventura ima retke
