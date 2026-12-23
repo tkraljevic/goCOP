@@ -133,3 +133,37 @@ func TestRetciSkokovaPoNocima(t *testing.T) {
 	_ = u.Baza.Close() // namjerno zatvorena: čitanje očitanja mora javiti grešku
 	provjeri("greška čitanja očitanja", star, rubni, drugaLetva)
 }
+
+// Odluka o prvom satu poslije ispada duljeg od dva dana ne mijenja se kad
+// razina prije ispada izađe iz razdoblja koje se svake noći računa iznova.
+// Krivih 390 cm, iza kojih su vrijednosti iznad granice, ostaje izvan arhive,
+// a dobrih 255 cm, iza kojih je voda narasla na 480, ostaje u njoj.
+func TestPrviSatPoslijeIspadaKrozNoci(t *testing.T) {
+	for _, s := range []struct {
+		ime    string
+		poslje []int // vodostaj od 9. 11. u 9 h, zadnji traje
+		uSpoju bool
+	}{
+		{"krivo", []int{390, 1400, 1400, 1400, 250}, false},
+		{"dobro", []int{255, 480}, true},
+	} {
+		u, koren := cvor(t)
+		skokoviSita(u)
+		dani(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 1, 0), 250, 250, 250, 250)
+		kad := zg(2026, 11, 9, 9)
+		for h := range 24 * 5 {
+			upisi(t, u, "proba", javnivodostaji.Podrijetlo, kad.Add(time.Duration(h)*time.Hour), s.poslje[min(h, len(s.poslje)-1)], nil, nil, "")
+		}
+		for _, noc := range []time.Time{zg(2026, 11, 14, 1), zg(2026, 12, 7, 1), zg(2026, 12, 9, 1), zg(2026, 12, 12, 1)} {
+			if iz, err := u.Ulozi(noc, true, false); err != nil || len(iz.Preskocene) > 0 {
+				t.Fatalf("%s: ulaganje %v %v", s.ime, err, iz.Preskocene)
+			}
+			izdvojen := slices.ContainsFunc(popisPrograma(t, koren), func(k arhiva.KvarPrograma) bool {
+				return k.Razlog == arhiva.RazlogSkok && k.Velicina == "vodostaj" && !kad.Before(k.Od) && !kad.After(*k.Do)
+			})
+			if izdvojen == s.uSpoju {
+				t.Errorf("%s, noć %s: sat izdvojen iz arhive: %v", s.ime, noc.Format("2. 1."), izdvojen)
+			}
+		}
+	}
+}

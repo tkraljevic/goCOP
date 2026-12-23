@@ -62,7 +62,7 @@ func satBroda(h int) time.Time { return time.Date(2026, 11, 20, h, 0, 0, 0, mode
 // Svježa arhiva dobiva samo kvarove koje je potvrdila susjedna letva, sa
 // šifrom te letve; bez prepoznavača kvara ne dobiva ništa.
 func TestKvaroviZaArhivu(t *testing.T) {
-	if kvaroviZaArhivu(sitoArhive(nil, ovisnostiPrognoze{})) != nil {
+	if kvaroviZaArhivu(sitoArhive(nil, nil, ovisnostiPrognoze{})) != nil {
 		t.Error("bez prepoznavača kvara svježa arhiva ipak traži kvarove")
 	}
 	baza, sat := bazaDonjegBroda(t), satBroda
@@ -70,7 +70,7 @@ func TestKvaroviZaArhivu(t *testing.T) {
 		{Vrsta: plato.Zaglavljen, Od: sat(1), Do: sat(2), Cm: 301, Susjed: &plato.Pomak{Letva: "gornji-brod", Cm: 20}},
 		{Vrsta: plato.Zaglavljen, Od: sat(3), Do: sat(4), Cm: 303, Skokom: true},
 	}
-	kvarovi, err := kvaroviZaArhivu(sitoArhive(baza, ovisnostiPrognoze{kvarovi: k}))("donji-brod", sat(0), sat(6))
+	kvarovi, err := kvaroviZaArhivu(sitoArhive(baza, nil, ovisnostiPrognoze{kvarovi: k}))("donji-brod", sat(0), sat(6))
 	if err != nil || len(kvarovi) != 1 || kvarovi[0].Susjed != "gornji-brod" ||
 		!kvarovi[0].Od.Equal(sat(1)) || !kvarovi[0].Do.Equal(sat(2)) {
 		t.Errorf("kvarovi za arhivu %+v %v, želim samo onaj koji je potvrdio Gornji Brod", kvarovi, err)
@@ -80,14 +80,14 @@ func TestKvaroviZaArhivu(t *testing.T) {
 // Svježa arhiva dobiva i sate koje lanac ne uzima zbog skoka; bez
 // prepoznavača kvara nema ni njih, pa upisani retci ostaju.
 func TestSkokoviZaArhivu(t *testing.T) {
-	if skokoviZaArhivu(sitoArhive(nil, ovisnostiPrognoze{})) != nil {
+	if skokoviZaArhivu(sitoArhive(nil, nil, ovisnostiPrognoze{})) != nil {
 		t.Error("bez prognoze svježa arhiva ipak traži skokove")
 	}
 	baza, sat := bazaDonjegBroda(t), satBroda
 	if _, err := baza.Exec(`UPDATE readings SET level_cm = 900 WHERE measured_at = ?`, sat(3).UTC()); err != nil {
 		t.Fatal(err)
 	}
-	daj := skokoviZaArhivu(sitoArhive(baza, ovisnostiPrognoze{kvarovi: kvaroviArhiveZadani{}}))
+	daj := skokoviZaArhivu(sitoArhive(baza, nil, ovisnostiPrognoze{kvarovi: kvaroviArhiveZadani{}}))
 	skokovi, err := daj("donji-brod", sat(0), sat(6))
 	if err != nil || len(skokovi) != 1 || !skokovi[0].Od.Equal(sat(3)) || !skokovi[0].Do.Equal(sat(3)) || skokovi[0].Susjed != "" {
 		t.Errorf("skokovi za arhivu %+v (%v), želim samo 3 h", skokovi, err)
@@ -104,7 +104,7 @@ func TestKvaroviZaIspravak(t *testing.T) {
 		{Vrsta: plato.Zaglavljen, Od: sat(3), Do: sat(3), Cm: 303, Skokom: true},
 		{Vrsta: plato.Zaglavljen, Od: sat(4), Do: sat(5), Cm: 304, Susjed: susjed, Traje: true},
 	}
-	daj := kvaroviZaIspravak(sitoArhive(baza, ovisnostiPrognoze{kvarovi: k}))
+	daj := kvaroviZaIspravak(sitoArhive(baza, nil, ovisnostiPrognoze{kvarovi: k}))
 	kvarovi, err := daj(context.Background(), "donji-brod", sat(0), sat(6))
 	if err != nil || len(kvarovi) != 2 || !kvarovi[0].Od.Equal(sat(1).Add(-pola)) || !kvarovi[0].Do.Equal(sat(2).Add(pola)) ||
 		!kvarovi[1].Od.Equal(sat(4).Add(-pola)) || !kvarovi[1].Do.IsZero() {

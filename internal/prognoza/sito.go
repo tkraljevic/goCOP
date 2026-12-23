@@ -25,7 +25,13 @@ import (
 //
 // Uz to javlja sate svakog kvara koji prepoznavač nađe (Prosijano.UKvaru),
 // i onoga koji lanac uzima, za srednjak dana.
-type Sito struct{ o *Osvjezivac }
+type Sito struct {
+	o *Osvjezivac
+	// arhiva i arhivaPut su arhiva i staza njezine datoteke, za zadnju dobru
+	// razinu koje u bazi čvora više nema (SArhivom); nil bez arhive
+	arhiva    *sql.DB
+	arhivaPut string
+}
 
 // NovoSito čita očitanja iz baze čvora, s pragovima skoka i prepoznavačem
 // kvarova kakve ima i lanac. Bez prepoznavača (nil) izbacuje samo skokove.
@@ -193,10 +199,6 @@ func (s *Sito) PotvrdjeniKvarovi(ctx context.Context, letva string, od, do time.
 	return out, nil
 }
 
-// uvodSkoka je koliko prije traženog razdoblja Skokovi čita očitanja: skok
-// se mjeri od zadnje dobre razine, a ona je prije prvog traženog sata.
-const uvodSkoka = 48 * time.Hour
-
 // SatiSkoka su uzastopni puni sati, od prvog do zadnjeg, čija automatska
 // očitanja pravilo skoka ne pušta u prognozu.
 type SatiSkoka struct{ Od, Do time.Time }
@@ -205,9 +207,12 @@ type SatiSkoka struct{ Od, Do time.Time }
 // (bezSkokova): lažan skok, vrijednost iznad gornje granice letve, očitanja
 // poslije ispada dok se uređaj ne smiri i vrijednost koja još čeka iduće
 // očitanje. Po njima svježa arhiva te sate izdvaja iz arhive, pa isto
-// pravilo ne stoji na dva mjesta. Ručnih očitanja među njima nema.
+// pravilo ne stoji na dva mjesta. Ručnih očitanja među njima nema. Skok se
+// mjeri od zadnje dobre razine prije razdoblja, koliko god bila stara
+// (satiSUvodom), pa se odluka o satu ne mijenja samo zato što je prošlo
+// vrijeme.
 func (s *Sito) Skokovi(ctx context.Context, letva string, od, do time.Time) ([]SatiSkoka, error) {
-	sati, err := s.o.citajSate(ctx, letva, od.Add(-uvodSkoka).UTC(), do.UTC())
+	sati, err := s.satiSUvodom(ctx, letva, od, do)
 	if err != nil {
 		return nil, err
 	}

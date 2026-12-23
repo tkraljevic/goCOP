@@ -189,12 +189,13 @@ func spojiSita(s sitaPosluzitelja, ocitanja *repository.ReadingRepository, dbPat
 
 // sitoArhive je sito po kojem svježa arhiva izdvaja sate kvara iz arhive:
 // ista pravila i isti prepoznavač kvara kao lanac. Ulaganje ide noću, pa
-// smije pričekati da se svojstva letve nauče. nil bez prepoznavača kvara.
-func sitoArhive(ocitanja *sql.DB, o ovisnostiPrognoze) *prognoza.Sito {
+// smije pričekati da se svojstva letve nauče. Iz arhive uzme zadnju dobru
+// razinu letve kad je u bazi više nema. nil bez prepoznavača kvara.
+func sitoArhive(ocitanja, arhiva *sql.DB, o ovisnostiPrognoze) *prognoza.Sito {
 	if o.kvarovi == nil {
 		return nil
 	}
-	return prognoza.NovoSito(ocitanja, o.pragovi, o.kvarovi).SGranicom(o.granica)
+	return prognoza.NovoSito(ocitanja, o.pragovi, o.kvarovi).SGranicom(o.granica).SArhivom(arhiva, o.arhivaPut)
 }
 
 // kvaroviZaIspravak daje preuzimanju vodostaja kvarove mjernog uređaja koje
@@ -313,7 +314,7 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 	svjezaArh.ulagac.Arhiva = arhivaRO // sliv nove mape i zaštita nizova koje arhiva već drži
 	// sati kvara koje je potvrdila susjedna letva i sati koje lanac ne uzima
 	// zbog skoka ne ulaze u arhivu (Odluke (19. 12. 2026.))
-	sitoArh := sitoArhive(ocitanjaRO, o)
+	sitoArh := sitoArhive(ocitanjaRO, arhivaRO, o)
 	svjezaArh.ulagac.Kvarovi, svjezaArh.ulagac.Skokovi = kvaroviZaArhivu(sitoArh), skokoviZaArhivu(sitoArh)
 	// ni sati koji čekaju ručno očitanje
 	uzCekanje(osvjezivac, svjezaArh.ulagac, o.cekanje)
