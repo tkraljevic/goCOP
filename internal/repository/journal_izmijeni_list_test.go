@@ -37,8 +37,8 @@ func TestIzmijeniList(t *testing.T) {
 	}); !errors.Is(err, odbij) {
 		t.Errorf("odbijena izmjena: %v", err)
 	}
-	if l, _ := p.repo.GetSheet(ctx, p.list1.ID); l.Machines != "kosilica" {
-		t.Errorf("odbijena izmjena je spremljena: %q", l.Machines)
+	if l, err := p.repo.GetSheet(ctx, p.list1.ID); err != nil || l == nil || l.Machines != "kosilica" {
+		t.Errorf("odbijena izmjena je spremljena: %+v, %v", l, err)
 	}
 	if _, err := p.repo.IzmijeniList(ctx, "nepostojeci", func(*models.JournalSheet) error { return nil }); !errors.Is(err, ErrListNijePronaden) {
 		t.Errorf("list kojeg nema: %v", err)
@@ -110,8 +110,8 @@ func TestIzmjenaListaIUpisUzKvarBaze(t *testing.T) {
 	if err := p.repo.SaveEntry(ctx, upis); err == nil {
 		t.Error("upis bez knjige verzija prošao")
 	}
-	if l, _ := p.repo.GetSheet(ctx, p.list1.ID); l == nil || l.Machines != "" {
-		t.Errorf("list napola spremljen: %+v", l)
+	if l, err := p.repo.GetSheet(ctx, p.list1.ID); err != nil || l == nil || l.Machines != "" {
+		t.Errorf("list napola spremljen: %+v, %v", l, err)
 	}
 	if err := p.baza.Close(); err != nil {
 		t.Fatal(err)

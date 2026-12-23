@@ -159,7 +159,10 @@ func TestPotvrdenListStigneRazmjenomDokPrilikeCekaju(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	oznaka, _ := uuid.NewV7()
+	oznaka, err := uuid.NewV7()
+	if err != nil {
+		t.Fatal(err)
+	}
 	stigla := *zadnja
 	stigla.VersionID, stigla.NodeID, stigla.Supersedes = oznaka.String(), "drugo-racunalo", zadnja.VersionID
 	stigla.Payload, stigla.CreatedAt = sadrzaj, time.Now().UTC()
@@ -179,8 +182,8 @@ func TestPotvrdenListStigneRazmjenomDokPrilikeCekaju(t *testing.T) {
 	if !sh.IsConfirmed() || sh.SupervisorConfirmedBy != "Nadzor s drugog računala" || sh.Temperature == nil || *sh.Temperature != 1 {
 		t.Errorf("list nakon povlačenja: %+v", sh)
 	}
-	if v, _ := p.rec.Latest(ctx, repository.EntityJournalSheets, list.ID); v == nil || v.VersionID != stigla.VersionID {
-		t.Errorf("nastala je nova verzija lista preko one koja je stigla: %+v", v)
+	if v, err := p.rec.Latest(ctx, repository.EntityJournalSheets, list.ID); err != nil || v == nil || v.VersionID != stigla.VersionID {
+		t.Errorf("nastala je nova verzija lista preko one koja je stigla: %+v, %v", v, err)
 	}
 }
 
