@@ -1,6 +1,7 @@
 package propisi
 
 import (
+	"cmp"
 	"reflect"
 	"strings"
 	"testing"
@@ -370,5 +371,176 @@ func TestNastavakTocke(t *testing.T) {
 	s = slozStavke([]Odlomak{od("", "(1) Uvod:"), od("", "1. prvo:"), od("", "a) slovo"), od("", "Rečenica."), od("", "(2) Drugi."), od("", "1. točka")})
 	if len(s) != 2 || s[0].Nastavak != "Rečenica." || s[0].Tocke[0].Nastavak != "" {
 		t.Errorf("novi stavak %+v", s)
+	}
+}
+
+// Pod podstavkom koji završava dvotočkom smiju točke „1.” i podtočke „1.1.”
+// (Pravilnik o granicama podslivova, NN 121/2025, Prilog 3.). Točka „2.”
+// iza podstavaka pod slovom „d) …:” i dalje ide uz slovo, ne pod njega.
+// Primjer je izmišljen.
+func TestTockePodPodstavkomSDvotockom(t *testing.T) {
+	s := slozStavke([]Odlomak{
+		od("", "(1) U sektoru »Z« su:"), od("", "– mali sliv »Prvi« koji obuhvaća dijelove:"), od("", "1. Probne županije i to:"),
+		od("", "1.1. grad Primjerovo i"), od("", "1.2. općine: Probnovo, Izmišljeno"), od("", "2. Druge županije i to dio općine Nigdje"),
+		od("", "– mali sliv »Drugi« koji obuhvaća Treću županiju u cijelosti"), od("", "– mali sliv »Treći« koji obuhvaća:"),
+		od("", "1. grad Probograd"),
+	})
+	if len(s) != 1 || len(s[0].Tocke) != 3 {
+		t.Fatalf("stavci %+v", s)
+	}
+	prvi, drugi, treci := s[0].Tocke[0], s[0].Tocke[1], s[0].Tocke[2]
+	if len(prvi.Tocke) != 2 || prvi.Tocke[0].Oznaka != "1." || len(prvi.Tocke[0].Tocke) != 2 || prvi.Tocke[1].Oznaka != "2." {
+		t.Errorf("prvi mali sliv %+v", prvi)
+	}
+	if len(drugi.Tocke) != 0 || len(treci.Tocke) != 1 || treci.Tocke[0].Oznaka != "1." {
+		t.Errorf("drugi %+v, treći %+v", drugi, treci)
+	}
+
+	s = slozStavke([]Odlomak{
+		od("", "Vode su:"), od("", "1. KOPNENE VODE"), od("", "d) akumulacije:"), od("", "– akumulacija Proba;"), od("", "2. MORSKE VODE"),
+	})
+	if len(s) != 1 || len(s[0].Tocke) != 3 || s[0].Tocke[2].Oznaka != "2." || len(s[0].Tocke[1].Tocke) != 1 {
+		t.Errorf("točka iza podstavaka pod slovom %+v", s)
+	}
+}
+
+// Prilog s rimskim brojem i slovom („PRILOG I.”, „PRILOG III.a”) prilog je
+// kao i „PRILOG 1.”, i s klasom „Prilog-39” (NN 26/2020); nepravilan rimski
+// broj nije.
+func TestPrilogRimskimBrojem(t *testing.T) {
+	p := Podijeli([]Odlomak{
+		od("clanak", "Članak 1."), od("t-9-8", "Tekst."),
+		od("prilog-39", "PRILOG I."), od("t-9-8", "Prvi."), od("prilog", "PRILOG III.a"), od("t-9-8", "Treći a."),
+		od("prilog", "Prilog 4"), od("t-9-8", "Četvrti."),
+	})
+	zeli := []string{"clanak-1", "prilog-i", "prilog-iiia", "prilog-4"}
+	if got := oznake(p.Dijelovi); !reflect.DeepEqual(got, zeli) || len(p.Upozorenja) != 0 {
+		t.Fatalf("oznake %v (upozorenja %+v), želi %v", got, p.Upozorenja, zeli)
+	}
+	for oznaka, naziv := range map[string]string{"prilog-i": "Prilog I.", "prilog-iiia": "Prilog III.a", "prilog-4": "Prilog 4."} {
+		if d := dio(t, p, oznaka); d.Naziv() != naziv {
+			t.Errorf("%s: naziv %q, želi %q", oznaka, d.Naziv(), naziv)
+		}
+	}
+	for _, s := range []string{"PRILOG IIII.", "PRILOG i.", "PRILOG 3.A"} {
+		if _, _, ok := vrstaNaslova(Odlomak{Klasa: klasaPrilog, Tekst: s}); ok {
+			t.Errorf("%q je prilog", s)
+		}
+	}
+	if o := razvrstajTekst([]Odlomak{{Tekst: "Članak 1."}, {Tekst: "Tekst."}, {Tekst: "PRILOG II."}, {Tekst: "Drugi."}}); o[2].Klasa != klasaPrilog {
+		t.Errorf("zalijepljeni „PRILOG II.” ima klasu %q", o[2].Klasa)
+	}
+}
+
+// Slučajevi pravila za točke pod podstavkom, s oznakom mijenja li se
+// podjela prema čitaču 3. Izmišljeni tekst; uvlaka su dva razmaka po razini.
+func TestNabrajanjePodPodstavkom(t *testing.T) {
+	for _, c := range []struct {
+		ime   string
+		retci []string
+		zeli  string
+	}{
+		// isto kao čitač 3: bez dvotočke točka ne ide pod podstavak
+		{"točka pod podstavkom bez dvotočke", []string{"– podstavak", "1. točka"}, "–podstavak\n1.točka\n"},
+		// novo: točka „1.” ide pod podstavak, a podstavci pod nju; čitač 3
+		// stavljao je „1.” i „2.” uz podstavak
+		{"podstavak pod točkom pod podstavkom", []string{"– sliv dijelove:", "1. županije i to:", "– grad", "– drugi grad", "2. druga županija", "– drugi sliv"},
+			"–sliv dijelove:\n  1.županije i to:\n    –grad\n    –drugi grad\n  2.druga županija\n–drugi sliv\n"},
+		// novo: slovo pod podstavkom s dvotočkom; čitač 3 stavljao ga je uz
+		// podstavak
+		{"slovo pod podstavkom s dvotočkom", []string{"– podstavak:", "a) slovo", "b) slovo", "– drugi podstavak"},
+			"–podstavak:\n  a)slovo\n  b)slovo\n–drugi podstavak\n"},
+		// isto kao čitač 3: ista vrsta ne ide pod samu sebe
+		{"dvije razine podstavka", []string{"– prvi:", "– drugi"}, "–prvi:\n–drugi\n"},
+		{"dvije razine broja", []string{"1. prvi:", "1. drugi", "2. treći"}, "1.prvi:\n1.drugi\n2.treći\n"},
+		// isto kao čitač 3: bez dvotočke iza „1.” slova idu uz nju, a „2.”
+		// ne upada pod „b) adresa:”
+		{"podnositelj i građevina", []string{"1. Podaci o podnositelju", "a) ime i prezime:", "b) adresa:", "2. Podaci o građevini"},
+			"1.Podaci o podnositelju\na)ime i prezime:\nb)adresa:\n2.Podaci o građevini\n"},
+		{"slovo s dvotočkom iza naslova točke", []string{"1. KOPNENE VODE", "a) rijeke:", "2. MORSKE VODE"},
+			"1.KOPNENE VODE\na)rijeke:\n2.MORSKE VODE\n"},
+		// novo: sljedeći podstavak ide na vrh, a ne pod podtočku; čitač 3
+		// stavljao je „1.” uz „– A:”, a „– B” pod nju
+		{"podstavak iza podtočke", []string{"– A:", "1. x:", "1.1. a", "– B"}, "–A:\n  1.x:\n    1.1.a\n–B\n"},
+		// podtočka ide pod točku s istim početkom broja, a ne pod drugu
+		{"podtočka pod svojom točkom", []string{"2. Radovi", "2.1. zemljani", "3. Nadzor"}, "2.Radovi\n  2.1.zemljani\n3.Nadzor\n"},
+		{"podtočka pod tuđom točkom", []string{"2. Radovi", "3.1. zemljani"}, "2.Radovi\n3.1.zemljani\n"},
+		// novo: nabrajanje koje počinje oznakom „1.” ide pod podstavak s
+		// dvotočkom i kad su iznad već točke iste vrste, npr. iza podstavka
+		// kojem je izostala dvotočka
+		{"točke iza točaka na vrhu", []string{"1. prva", "2. druga", "– sliv B koji obuhvaća:", "1. treća", "2. četvrta"},
+			"1.prva\n2.druga\n–sliv B koji obuhvaća:\n  1.treća\n  2.četvrta\n"},
+		// nabrajanje koje ne počinje prvom oznakom ide pod podstavak kad u
+		// popisu još nema točke te vrste (npr. izvadak u izmjeni)
+		{"nabrajanje koje ne počinje prvom oznakom", []string{"– podstavak:", "2. druga"}, "–podstavak:\n  2.druga\n"},
+		// broj ne ide pod slovo koje stoji pod brojem
+		{"broj iza slova pod brojem", []string{"1. prva:", "a) slovo:", "2. druga"}, "1.prva:\n  a)slovo:\n2.druga\n"},
+		// podstavak pod slovom ne prima sljedeće slovo
+		{"slovo iza podstavka pod slovom", []string{"1. prva:", "a) ime", "– napomena:", "b) adresa"},
+			"1.prva:\n  a)ime\n  –napomena:\n  b)adresa\n"},
+		// slovo pod podstavkom ne prima broj
+		{"broj iza slova pod podstavkom", []string{"– A:", "a) slovo", "1. broj"}, "–A:\n  a)slovo\n1.broj\n"},
+	} {
+		o := []Odlomak{od("", "(1) Uvod:")}
+		for _, r := range c.retci {
+			o = append(o, od("", r))
+		}
+		s := slozStavke(o)
+		var b strings.Builder
+		var ispis func([]models.TockaPropisa, string)
+		ispis = func(tocke []models.TockaPropisa, uvlaka string) {
+			for _, x := range tocke {
+				b.WriteString(uvlaka + cmp.Or(x.Oznaka, "–") + x.Tekst + "\n")
+				ispis(x.Tocke, uvlaka+"  ")
+			}
+		}
+		if len(s) != 1 {
+			t.Fatalf("%s: %d stavaka", c.ime, len(s))
+		}
+		ispis(s[0].Tocke, "")
+		if b.String() != c.zeli {
+			t.Errorf("%s:\n%s\nželi\n%s", c.ime, b.String(), c.zeli)
+		}
+	}
+}
+
+// Redak s klasom priloga čiji se broj ne da pročitati („PRILOG I.A”) ostaje
+// u prethodnom prilogu, ali uz upozorenje. Oblike priloga ne širimo dok se
+// ne vidi stvaran primjer.
+func TestPrilogKojiSeNePrepozna(t *testing.T) {
+	p := Podijeli([]Odlomak{
+		od("clanak", "Članak 1."), od("t-9-8", "Tekst."),
+		od("prilog", "PRILOG I."), od("t-9-8", "Prvi."), od("prilog", "PRILOG I.A"), od("t-9-8", "Drugi."),
+	})
+	if got := oznake(p.Dijelovi); !reflect.DeepEqual(got, []string{"clanak-1", "prilog-i"}) {
+		t.Fatalf("oznake %v", got)
+	}
+	zeli := []Upozorenje{{Vrsta: UpozorenjePrilog, Dio: "prilog-i", Sto: "Prilog nije prepoznat: „PRILOG I.A”. Taj redak i tekst iza njega ostali su u dijelu ispred njega (Prilog I.)."}}
+	if !reflect.DeepEqual(p.Upozorenja, zeli) {
+		t.Errorf("upozorenja %+v", p.Upozorenja)
+	}
+}
+
+// Izmjena koja donosi novi prilog u navodnicima ostavlja redak „»PRILOG 1.”
+// u svom članku namjerno, pa upozorenja „Prilog nije prepoznat” nema.
+func TestPrilogUNavodnicimaBezUpozorenja(t *testing.T) {
+	p := Podijeli([]Odlomak{
+		od("clanak", "Članak 1."), od("t-9-8", "Prilog 1. mijenja se i glasi:"),
+		od("prilog", "»PRILOG 1."), od("t-9-8", "Novi tekst priloga."),
+		od("prilog", "PRILOG 2."), od("t-9-8", "Drugi novi prilog.«."),
+		od("clanak", "Članak 2."), od("t-9-8", "Ovaj Pravilnik stupa na snagu osmoga dana."),
+	})
+	if len(p.Upozorenja) != 0 {
+		t.Errorf("upozorenja %+v", p.Upozorenja)
+	}
+}
+
+// Popis roditelja je nabrajanje stavka kad je otvorena samo jedna točka, a
+// prazan kad stavaka još nema.
+func TestPopisRoditeljaBezStavaka(t *testing.T) {
+	tocka := models.TockaPropisa{Oznaka: "1.", Tekst: "prva:"}
+	s := slaganjeStavaka{stog: []otvorenaTocka{{tocka: &tocka}}}
+	if p := s.popisRoditelja(); p != nil {
+		t.Errorf("popis %+v", p)
 	}
 }

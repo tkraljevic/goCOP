@@ -171,3 +171,40 @@ func TestUvodnaRecenicaBezNabrajanja(t *testing.T) {
 		t.Fatalf("ishodi %+v", p.Ishodi)
 	}
 }
+
+// Uputa „točka 2. briše se” traži samo točke s oznakom. Kad su točke pod
+// podstavkom, na vrhu stavka su samo podstavci, pa uputa ne smije obrisati
+// drugi podstavak, nego javlja da točke nema. Primjer je izmišljen.
+func TestUputaZaTockuNePogadjaPodstavak(t *testing.T) {
+	osnova := &models.Propis{Naziv: "Pravilnik o probnim slivovima", Dijelovi: Podijeli(ProcitajTekst(`PRAVILNIK O PROBNIM SLIVOVIMA
+Članak 5.
+(1) Probni slivovi su:
+– sliv A koji obuhvaća:
+1. prva
+2. druga
+– sliv B
+– sliv C`).Odlomci).Dijelovi}
+	p := primijeniIzmjenu(t, osnova, []string{"U članku 5. stavku 1. točka 2. briše se."})
+	if len(p.Ishodi) != 1 || p.Ishodi[0].Primijenjena || p.Ishodi[0].Napomena != "U tekstu nema točke 2." {
+		t.Errorf("ishodi %+v", p.Ishodi)
+	}
+	if got := ispisDijela(dioPoOznaci(t, p.Dijelovi, "clanak-5")); !strings.Contains(got, "sliv B") || !strings.Contains(got, "druga") {
+		t.Errorf("uputa je nešto obrisala:\n%s", got)
+	}
+}
+
+// Točka koja nakon izmjene počinje crticom zadrži oznaku, pa je sljedeća
+// uputa iste izmjene i dalje nađe kao točku. Primjer je izmišljen.
+func TestTockaSCrticomOstajeTocka(t *testing.T) {
+	osnova := &models.Propis{Naziv: "Zakon o čuvanju nasipa", Dijelovi: Podijeli(ProcitajTekst(zakonSNabrajanjem).Odlomci).Dijelovi}
+	p := primijeniIzmjenu(t, osnova, []string{"U članku 3. točka 2. mijenja se i glasi:", "»– Ustava je građevina.«.",
+		"U članku 3. točki 2. riječ: »građevina« zamjenjuje se riječju: »zgrada«."})
+	for _, x := range p.Ishodi {
+		if !x.Primijenjena {
+			t.Errorf("uputa %d nije primijenjena: %s", x.Redni, x.Napomena)
+		}
+	}
+	if got := ispisDijela(dioPoOznaci(t, p.Dijelovi, "clanak-3")); !strings.Contains(got, "zgrada") {
+		t.Errorf("dobiveno:\n%s", got)
+	}
+}
