@@ -270,13 +270,15 @@ func TestGrafRanijegIzdanjaBezSkoka(t *testing.T) {
 // javlja 900 cm. Sito za sat uzima očitanje najbliže punom satu, ručno, pa
 // taj sat ne gleda kao automatski i uređaj ne izbaci. U istom satu ručno
 // ima prednost: „Zadnje mjerenje” i graf daju 125 cm, uz ručnu oznaku kvara
-// i kad uređaj čeka ručno očitanje. Isto je uz zdrav uređaj: ručno u 11:50
-// ima prednost pred uređajem u 12:00.
+// i kad uređaj čeka ručno očitanje, a uz oznaku i kad je uređaj u 11:00,
+// ručno u 11:10. Uz zdrav uređaj vrijedi što i u lancu:
+// prednost ima očitanje bliže punom satu, ručno u 11:55 pred uređajem u
+// 11:45, a uređaj u 11:05 pred kasnijim ručnim u 11:20.
 func TestRucnoIUredjajUIstomSatu(t *testing.T) {
 	izmisljeniSusjedi(t)
 	dan := time.Date(2026, 10, 12, 0, 0, 0, 0, models.Zagreb)
 	izdano := dan.Add(12 * time.Hour)
-	for _, slucaj := range []string{"oznaka", "čekanje", "zdrav"} {
+	for _, slucaj := range []string{"oznaka", "oznaka, uređaj bliže", "čekanje", "zdrav, ručno bliže", "zdrav, uređaj bliže"} {
 		r := novaRijekaSKvarom(t)
 		ctx := context.Background()
 		rucno := func(kad time.Time, cm int) {
@@ -288,9 +290,9 @@ func TestRucnoIUredjajUIstomSatu(t *testing.T) {
 			}
 		}
 		r.satno("gornja", dan.Add(-70*time.Hour), izdano, mirno(60))
-		sat := -1
+		sat, zelim := -1, 125
 		switch slucaj {
-		case "oznaka":
+		case "oznaka", "oznaka, uređaj bliže":
 			r.satno("srednja", dan.Add(-70*time.Hour), izdano.Add(-2*time.Hour), mirno(120))
 			if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, do_, razlog, oznacio, created_at, updated_at)
 				VALUES ('o1', 'srednja', ?, NULL, 'plovak zapeo', 'Ana Anić', ?, ?)`, izdano.Add(-2*time.Hour), izdano, izdano); err != nil {
@@ -299,21 +301,31 @@ func TestRucnoIUredjajUIstomSatu(t *testing.T) {
 		case "čekanje":
 			r.satno("srednja", dan.Add(-70*time.Hour), izdano.Add(-2*time.Hour), mirno(400))
 			rucno(izdano.Add(-30*time.Hour), 120)
-		case "zdrav":
-			r.satno("srednja", dan.Add(-70*time.Hour), izdano, mirno(120))
+		case "zdrav, ručno bliže":
+			r.satno("srednja", dan.Add(-70*time.Hour), izdano.Add(-time.Hour), mirno(120))
+			r.upisi("srednja", izdano.Add(-15*time.Minute), 120, models.ReadingSourceImport)
+			rucno(izdano.Add(-5*time.Minute), 125)
 			sat = 0
+		case "zdrav, uređaj bliže":
+			r.satno("srednja", dan.Add(-70*time.Hour), izdano.Add(-2*time.Hour), mirno(120))
+			r.upisi("srednja", izdano.Add(-55*time.Minute), 120, models.ReadingSourceImport)
+			rucno(izdano.Add(-40*time.Minute), 125)
+			zelim = 120
 		}
-		if sat == -1 {
+		switch {
+		case slucaj == "zdrav, uređaj bliže":
+		case slucaj == "oznaka, uređaj bliže":
+			r.upisi("srednja", izdano.Add(-time.Hour), 900, models.ReadingSourceImport)
+			rucno(izdano.Add(-50*time.Minute), 125)
+		case sat == -1:
 			r.upisi("srednja", izdano.Add(-50*time.Minute), 900, models.ReadingSourceImport)
 			rucno(izdano.Add(-time.Hour), 125)
-		} else {
-			rucno(izdano.Add(-10*time.Minute), 125)
 		}
 		st := r.postaje["srednja"]
-		if m, _ := r.h.mjerenoSatno(ctx, st, izdano, 3); m[sat] != 125 {
-			t.Errorf("%s: graf u satu %d %v, želim ručno 125", slucaj, sat, m[sat])
+		if m, _ := r.h.mjerenoSatno(ctx, st, izdano, 3); m[sat] != float64(zelim) {
+			t.Errorf("%s: graf u satu %d %v, želim %d", slucaj, sat, m[sat], zelim)
 		}
-		if z := r.h.zadnjeMjerenje(ctx, st, izdano); !strings.HasPrefix(z, "Zadnje mjerenje: 125 cm") {
+		if z := r.h.zadnjeMjerenje(ctx, st, izdano); !strings.HasPrefix(z, fmt.Sprintf("Zadnje mjerenje: %d cm", zelim)) {
 			t.Errorf("%s: %q", slucaj, z)
 		}
 	}
@@ -335,7 +347,8 @@ func (b *brojiStanje) stanje(_ context.Context, letva string) (string, error) {
 // Stranica za svaku letvu više puta pita sito (sada, srednjak, graf,
 // zadnje mjerenje). Opis oznaka i čekanja čita se jednom po letvi za cijeli
 // zahtjev, a sljedeći zahtjev ga čita iznova, pa nova oznaka vrijedi pri
-// idućem otvaranju. Kontekst prijave i vrata pomoćnika imaju mjesto za opis.
+// idućem otvaranju. Kontekst prijave i vrata pomoćnika imaju mjesto za opis,
+// a zahtjev koji ga već ima zadržava ga.
 func TestOpisOznakaJednomPoZahtjevu(t *testing.T) {
 	izmisljeniSusjedi(t)
 	dan := time.Date(2026, 10, 12, 0, 0, 0, 0, models.Zagreb)
@@ -366,8 +379,14 @@ func TestOpisOznakaJednomPoZahtjevu(t *testing.T) {
 	if b.letve["srednja"] != 2 {
 		t.Errorf("idući zahtjev ne čita opis iznova: %v", b.letve)
 	}
+	jedan := uzStanjeSita(context.Background())
+	otvori(jedan)
+	otvori(uzStanjeSita(jedan)) // vrata pomoćnika unutar prijavljenog zahtjeva
+	if b.letve["srednja"] != 3 {
+		t.Errorf("drugo mjesto u istom zahtjevu čita opis iznova: %v", b.letve)
+	}
 	otvori(context.Background())
-	if b.letve["srednja"] != 5 {
+	if b.letve["srednja"] != 6 {
 		t.Errorf("bez mjesta u zahtjevu opis se čita pri svakom pitanju: %v", b.letve)
 	}
 	for ime, ctx := range map[string]context.Context{

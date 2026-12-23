@@ -161,7 +161,7 @@ func (h *PrognozeHandler) mjerenjaBezKvara(ctx context.Context, st models.Statio
 func (h *PrognozeHandler) prosijanaMjerenja(ctx context.Context, st models.Station, od, do time.Time,
 	ne func(prognoza.Prosijano, time.Time) bool) ([]models.Reading, error) {
 	rs, p, err := h.ocitanjaISito(ctx, st, od, do)
-	rs = bezAutomatskihUzRucno(rs)
+	rs = prednostUSatuSRucnim(rs, p)
 	if p == nil {
 		return rs, err
 	}
@@ -196,19 +196,65 @@ func bezAutomatskih(rs []models.Reading, ne func(time.Time) bool) []models.Readi
 	})
 }
 
-// bezAutomatskihUzRucno miče automatska očitanja iz sati u kojima je i
-// ručno: u istom satu ručno ima prednost, a sito sat s ručnim ne gleda kao
-// automatski, pa bi automatsko iz kvara prošlo kao mjerenje.
-func bezAutomatskihUzRucno(rs []models.Reading) []models.Reading {
+// prednostUSatuSRucnim ostavlja u svakom satu u kojem je ručno očitanje
+// samo jedno, ono s prednošću, kao lanac. Ručno ima prednost kad je bliže
+// punom satu (jednako daleko: ranije) ili kad je automatsko u kvaru,
+// izbačeno ili čeka ručno očitanje (p). Inače prednost ima automatsko, i u
+// istom trenutku, jer ga lanac tada uzima prvog: lanac polazi od njega, pa
+// ga i „sada” pokazuje, s protokom, a ne kasnije ručno uz broj lanca kao
+// izračunat. Sito sat s bližim ručnim ne gleda kao automatski, pa bi bez
+// ovoga automatsko iz kvara prošlo kao mjerenje. Sati bez ručnog ostaju
+// kakvi jesu.
+func prednostUSatuSRucnim(rs []models.Reading, p *prognoza.Prosijano) []models.Reading {
+	kvar := func(rd models.Reading) bool {
+		return rd.Source != models.ReadingSourceManual && p != nil && (p.Izbaceno(rd.MeasuredAt) || p.UKvaru(rd.MeasuredAt))
+	}
 	rucni := map[int64]bool{}
 	for _, rd := range rs {
 		if rd.Source == models.ReadingSourceManual && rd.LevelCm != nil {
 			rucni[satOcitanjaWeb(rd.MeasuredAt)] = true
 		}
 	}
-	return slices.DeleteFunc(rs, func(rd models.Reading) bool {
-		return rd.Source != models.ReadingSourceManual && rucni[satOcitanjaWeb(rd.MeasuredAt)]
-	})
+	prednost := map[int64]int{} // sat s ručnim → očitanje s prednošću
+	for i, rd := range rs {
+		sat := satOcitanjaWeb(rd.MeasuredAt)
+		if !rucni[sat] || rd.LevelCm == nil || kvar(rd) {
+			continue
+		}
+		if j, ima := prednost[sat]; !ima || imaPrednost(rd, rs[j], sat) {
+			prednost[sat] = i
+		}
+	}
+	var out []models.Reading
+	for i, rd := range rs {
+		if sat := satOcitanjaWeb(rd.MeasuredAt); !rucni[sat] || prednost[sat] == i {
+			out = append(out, rd)
+		}
+	}
+	return out
+}
+
+// imaPrednost javlja ima li u satu sat očitanje a prednost pred b: bliže je
+// punom satu, a jednako daleko ranije, kao u lancu. U istom trenutku
+// prednost ima automatsko.
+func imaPrednost(a, b models.Reading, sat int64) bool {
+	da, db := odPunogSata(a.MeasuredAt, sat), odPunogSata(b.MeasuredAt, sat)
+	switch {
+	case da != db:
+		return da < db
+	case a.MeasuredAt.Equal(b.MeasuredAt):
+		return a.Source != models.ReadingSourceManual && b.Source == models.ReadingSourceManual
+	}
+	return a.MeasuredAt.Before(b.MeasuredAt)
+}
+
+// odPunogSata je koliko je trenutak t daleko od punog sata sat.
+func odPunogSata(t time.Time, sat int64) time.Duration {
+	d := t.Sub(time.Unix(sat*3600, 0))
+	if d < 0 {
+		return -d
+	}
+	return d
 }
 
 // satOcitanjaWeb je puni sat najbliži trenutku t, kao sat očitanja u lancu.

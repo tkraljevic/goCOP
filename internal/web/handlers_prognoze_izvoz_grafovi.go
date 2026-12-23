@@ -143,10 +143,10 @@ func imaRupu(ne map[int]bool, a, b int) bool {
 
 // mjerenoSatno čita vodostaje letve unatrag od izdanja, po satu prema
 // izdanju (0 je sat izdanja); kad očitanja nisu na puni sat, uzima se
-// najbliže punom satu. Kao mjere točnosti izvoza (mjerenjaIzvoza), sat koji
-// sito izbaci ili vidi u kvaru ne ulazi, nego ide u izbaceno, a u istom
-// satu ručno ima prednost. Kad se sito ne da pročitati, graf nema
-// izmjerenog.
+// najbliže punom satu, a od ručnog i automatskog ono s prednošću, kao u
+// lancu (imaPrednost). Kao mjere točnosti izvoza (mjerenjaIzvoza), sat koji
+// sito izbaci ili vidi u kvaru ne ulazi, nego ide u izbaceno. Kad se sito
+// ne da pročitati, graf nema izmjerenog.
 func (h *PrognozeHandler) mjerenoSatno(ctx context.Context, st models.Station, izdano time.Time, unatrag int) (out map[int]float64, izbaceno map[int]bool) {
 	if h.readings == nil || st.Code == "" {
 		return nil, nil
@@ -161,21 +161,19 @@ func (h *PrognozeHandler) mjerenoSatno(ctx context.Context, st models.Station, i
 	for _, rd := range izbaceni {
 		izbaceno[satIzdanja(rd.MeasuredAt)] = true
 	}
-	out = map[int]float64{}
-	odmak := map[int]time.Duration{}
-	for _, rd := range bezAutomatskihUzRucno(rs) {
-		if rd.LevelCm == nil {
-			continue
-		}
-		razmak := rd.MeasuredAt.Sub(izdano)
+	najbolje := map[int]models.Reading{}
+	for _, rd := range rs {
 		sat := satIzdanja(rd.MeasuredAt)
-		if sat > 0 || sat < -unatrag {
+		if rd.LevelCm == nil || sat > 0 || sat < -unatrag {
 			continue
 		}
-		o := (razmak - time.Duration(sat)*time.Hour).Abs()
-		if prije, bio := odmak[sat]; !bio || o < prije {
-			out[sat], odmak[sat] = float64(*rd.LevelCm), o
+		if b, bio := najbolje[sat]; !bio || imaPrednost(rd, b, satOcitanjaWeb(rd.MeasuredAt)) {
+			najbolje[sat] = rd
 		}
+	}
+	out = map[int]float64{}
+	for sat, rd := range najbolje {
+		out[sat] = float64(*rd.LevelCm)
 	}
 	return out, izbaceno
 }
