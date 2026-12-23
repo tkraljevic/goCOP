@@ -59,24 +59,27 @@ func ponistiLozinkuSKonzole(dbPath, cvor, protokol, ime string, aktiviraj bool, 
 	return 0
 }
 
-// ispisiBezKljuca upozori na konzoli da je lozinka poništena bez ključa
-// računala, pa je druga računala možda ne prime, i kaže što napraviti;
-// kljuc je staza na kojoj datoteka ključa treba biti
-func ispisiBezKljuca(w io.Writer, kljuc string) {
-	_, _ = fmt.Fprintf(w, `
+// upozorenjeBezKljuca kaže da je lozinka poništena bez ključa računala, pa je
+// druga računala možda ne prime, i što napraviti; prima stazu na kojoj
+// datoteka ključa treba biti
+const upozorenjeBezKljuca = `
 UPOZORENJE: nema ključa ovog računala. Trebao bi biti u datoteci
     %s
 Nova lozinka vrijedi na ovom računalu, a druga je računala možda neće primiti.
 Vrati tu datoteku iz sigurnosne kopije i ponovno pokreni program. Zatim se
 prijavi na ovom računalu i postavi svoju lozinku.
-`, kljuc) // ispis na konzolu; neuspio ispis ne mijenja poništenje
+`
+
+// ispisiBezKljuca ispisuje to upozorenje na konzolu
+func ispisiBezKljuca(w io.Writer, kljuc string) {
+	_, _ = fmt.Fprintf(w, upozorenjeBezKljuca, kljuc) // ispis na konzolu; neuspio ispis ne mijenja poništenje
 }
 
 // stazaKljuca je puna staza datoteke ključa računala uz bazu
 func stazaKljuca(dbPath string) string {
 	staza := filepath.Join(filepath.Dir(dbPath), peers.KeyFileName)
 	if puna, err := filepath.Abs(staza); err == nil {
-		return puna
+		staza = puna
 	}
 	return staza
 }

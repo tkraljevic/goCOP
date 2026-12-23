@@ -229,7 +229,7 @@ func PonistiLozinkuNaCvoru(database *sql.DB, cvor string, potpis ledger.Potpisni
 			return nil, fmt.Errorf("baza se ne može pročitati: %w", err)
 		}
 		if n == 0 {
-			return nil, fmt.Errorf("u bazi nema tablice %s: to nije baza programa ili ju je pripremilo starije izdanje — pokreni program ovim izdanjem pa ponovi", t)
+			return nil, fmt.Errorf("lozinka nije promijenjena: ovo nije baza programa, ili ju je zadnje otvorilo starije izdanje. Provjeri stazu do baze. Ako je dobra, pokreni program ovim izdanjem, pričekaj da se otvori, pa ponovi naredbu (nema tablice %s)", t)
 		}
 	}
 	// i stupce koje naredba čita i piše: baza starijeg izdanja ima tablice,

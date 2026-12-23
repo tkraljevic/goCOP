@@ -339,7 +339,7 @@ func TestPonistenjeSKonzoleBezBaze(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer prazna.Close()
-	if _, err := service.PonistiLozinkuNaCvoru(prazna, cvorKonzole, nil, "admin", false); err == nil || !strings.Contains(err.Error(), "nema tablice") {
+	if _, err := service.PonistiLozinkuNaCvoru(prazna, cvorKonzole, nil, "admin", false); err == nil || !strings.HasPrefix(err.Error(), "lozinka nije promijenjena") || !strings.Contains(err.Error(), "nema tablice users") {
 		t.Errorf("prazna baza: %v", err)
 	}
 	var n int
