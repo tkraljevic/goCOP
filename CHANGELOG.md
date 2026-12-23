@@ -51,7 +51,9 @@ Propise, poslije nadogradnje učitaj ih ponovno.
 - **Najviši i najniži vodostaj.** Za javne letve krajnosti se čitaju i iz
   arhive, ne samo iz zadnjih dana koje baza drži. Očitanja koja su kvar
   ili čekaju ručno očitanje u njih ne ulaze, a kad se to ne da provjeriti,
-  piše „Najviši i najniži vodostaj sad se ne daju provjeriti.”
+  piše „Najviši i najniži vodostaj sad se ne daju provjeriti.” Datum
+  krajnosti na kartici letve i na stranici dionice piše se kao i ostali
+  datumi u programu, s razmacima.
 - **Arhiva.** Dnevni vodostaji prije 1970. stoje u svom danu. Jutarnje
   očitanje više ne pada u idući dan, a srednjak dana računa se iz sati tog
   dana. Na računalu se to vidi kad se arhiva letve ponovno složi, npr. kad
@@ -60,7 +62,10 @@ Propise, poslije nadogradnje učitaj ih ponovno.
   popisu letava, na karti, u izvješću i u alatima protok od 10 m³/s piše
   se kao cijeli broj, od 1 do 10 s jednom decimalom, a ispod 1 s dvije.
 - **Uzdužni profil.** Voda zadnjih 30 dana sad svaki dan broji jednako, pa
-  letva s danima samo jutarnjeg očitanja više ne crta udubinu.
+  letva s danima samo jutarnjeg očitanja više ne crta udubinu. Natpis u
+  kutu za svaku vodu koja ne stane u crtež kaže je li iznad ili ispod
+  njega, a vodu koju letve nemaju ne spominje. Na osi visine i u grafu
+  očitanja više ne piše „-0”.
 - **Jače oborine.** Kad kiša u sljedeća 72 h prelazi viši prag od boje
   međusliva, kartica to piše u retku međusliva.
 - **Dnevnik: potvrda lista.** Povlačenje prilika, spremanje uvjeta i
@@ -87,13 +92,20 @@ Propise, poslije nadogradnje učitaj ih ponovno.
 - **Propisi.** Čitač prepoznaje priloge s rimskim brojem i slovom, pa
   Pravilnik NN 26/2020 dobiva svoje priloge. U Prilogu 3. Pravilnika NN
   121/2025 točke stoje pod pravim podstavkom. PDF propisa ispisuje i tekst
-  i tablice priloga.
+  i tablice priloga. „Ispravi” bez izmjene više ne mijenja brojeve točaka,
+  a nabrajanje koje bi promijenio uređuje se u polju. „Pokaži promjene”
+  pokazuje i promjene u prilogu, a točke iza tablice stoje iza nje.
+  Zamjena, brisanje i dodavanje riječi mijenjaju i tablice. Što program ne
+  može promijeniti sam, npr. riječ pisanu velikim slovima, uputa traži da
+  se provjeri. Propis učitan prije nadogradnje zadržava stari raspored
+  točaka dok se ponovno ne učita.
 - **Letve i poveznice.** Letva uz kotu nule prima samo visinski sustav
   TRST ili HVRS71. Poveznica u opisu objekta vodi samo na web, e-poštu,
   telefon ili stranicu u programu.
 - **Letvica.** Alati kažu kad je mjerni uređaj u kvaru ili čeka ručno
   očitanje, zašto letva nema prognozu i zašto je sat praga baš taj. Broj
-  bez mjerenja alati ne daju kao mjerenje.
+  bez mjerenja alati ne daju kao mjerenje. Alat za dio propisa daje i
+  rečenicu iza podtočaka.
 - **Pomoć.** Ispravljena su četiri mjesta gdje je tvrdila suprotno od
   programa. Opisuje gumb „Povuci vrijeme i vodostaje” i natpis „nije
   izmjereno” na kartici Prognoze. Slike su snimljene s izmišljenim
