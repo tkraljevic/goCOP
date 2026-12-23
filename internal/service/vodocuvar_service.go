@@ -412,6 +412,17 @@ func (s *VodocuvarService) upisiOcitanja(ctx context.Context, l *models.Vodocuva
 // noviList slaže nov list vodočuvara u za dan, iz njegove terenske dužnosti
 // d: radno vrijeme, prilike, očitanja i otvoreni zadaci
 func (s *VodocuvarService) noviList(ctx context.Context, u *models.User, d *models.Duty, dan time.Time) (*models.VodocuvarskiList, error) {
+	l, err := s.noviListBezPrilika(ctx, u, d, dan)
+	if err != nil {
+		return nil, err
+	}
+	l.Prilike = s.prilike(ctx, l)
+	return l, nil
+}
+
+// noviListBezPrilika je noviList bez vremenskih prilika, koje se dohvaćaju s
+// interneta
+func (s *VodocuvarService) noviListBezPrilika(ctx context.Context, u *models.User, d *models.Duty, dan time.Time) (*models.VodocuvarskiList, error) {
 	l := &models.VodocuvarskiList{UserID: u.ID.String(), Ime: u.FullName, Datum: dan, Od: "07:30", Do: "15:30", Cvor: s.cvor}
 	if s.radnoVrijeme != nil {
 		if od, do := s.radnoVrijeme(ctx); od != "" && do != "" {
@@ -424,7 +435,6 @@ func (s *VodocuvarService) noviList(ctx context.Context, u *models.User, d *mode
 	if d.AreaID != nil {
 		l.AreaID = *d.AreaID
 	}
-	l.Prilike = s.prilike(ctx, l)
 	l.Ocitanja = s.ocitanja(ctx, u.ID.String(), dan)
 	zadaci, err := s.zadaciNaListu(ctx, u.ID.String(), dan, nil)
 	if err != nil {
@@ -684,7 +694,7 @@ func (s *VodocuvarService) predaj(ctx context.Context, l *models.VodocuvarskiLis
 		if serr := s.spremi(ctx, l); serr != nil {
 			return nil, "", serr
 		}
-		return nil, "", fmt.Errorf("%w; upisano je spremljeno kao nacrt", err)
+		return nil, "", fmt.Errorf("%w; %w", err, ErrOstaoNacrt)
 	}
 	s.upisiOcitanja(ctx, l, dan)
 	kad := time.Now()

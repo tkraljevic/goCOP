@@ -174,6 +174,9 @@ type VodocuvarPageData struct {
 	// Otvoreno je potpisani trenutak otvaranja obrasca za list koji još ne
 	// postoji (oznakeOtvaranja)
 	Otvoreno string
+	// Vracen: spremanje ili predaja nije uspjela, pa stranica vraća obrazac sa
+	// svime što je upisano (vratiObrazac)
+	Vracen bool
 }
 
 // stanjeKnjige upisuje je li knjiga godine zaključena i do kada se u nju
@@ -451,11 +454,7 @@ func (h *VodocuvarHandler) prikazi(w http.ResponseWriter, r *http.Request, d Vod
 	s := h.svc()
 	d.List, d.Moj = l, moj
 	d.stanjeKnjige(s, l.Datum.In(models.Zagreb).Year())
-	if moj && l.ID == "" {
-		// list koji još ne postoji: obrazac nosi kad je otvoren, da se
-		// spremi na svoj dan i kad ga vodočuvar spremi poslije ponoći
-		d.Otvoreno = h.otvaranje.oznaka(l.UserID, l.Datum, time.Now())
-	}
+	h.oznaciOtvaranje(&d)
 	d.SmijeOvjeriti, d.OvjeraUmjesto = ponudaOvjere(r.Context(), s, perms, l)
 	if h.potpis != nil && perms != nil {
 		if ps := h.potpis(); ps != nil {
@@ -512,15 +511,7 @@ func (h *VodocuvarHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	dan := danIzObrasca(r.FormValue("datum"))
-	unos := service.UnosLista{Od: r.FormValue("od"), Do: r.FormValue("do"), Prilike: r.FormValue("prilike"), Naredbe: r.FormValue("naredbe"), Opis: r.FormValue("opis"), Zapazanja: r.FormValue("zapazanja"),
-		Zadaci: map[string]service.UnosZadatka{}}
-	_ = r.ParseForm()
-	for k, v := range r.Form {
-		if strings.HasPrefix(k, "zadatak_status_") && len(v) > 0 {
-			id := strings.TrimPrefix(k, "zadatak_status_")
-			unos.Zadaci[id] = service.UnosZadatka{Status: v[0], Obavljeno: r.FormValue("zadatak_obavljeno_" + id)}
-		}
-	}
+	unos := unosLista(r)
 	unos.Otvoreno = h.otvaranje.otvoreno(r.FormValue("otvoreno"), u.ID.String(), dan)
 	predaj := r.FormValue("radnja") == "predaj"
 	var potpisnik *potpis.Potpisnik
@@ -528,13 +519,13 @@ func (h *VodocuvarHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) 
 		// ključ se otključava prije predaje, da kriva lozinka ne ostavi list predan bez potpisa
 		var err error
 		if potpisnik, err = h.potpisnikZa(r, u, r.FormValue("lozinka")); err != nil {
-			redirectWith(w, r, "/vodocuvar/dan?datum="+dan.Format("2006-01-02"), "error", err.Error())
+			h.vratiObrazac(w, r, dan, unos, err)
 			return
 		}
 	}
 	l, napomena, err := s.SpremiSPorukom(r.Context(), u, dan, unos, predaj)
 	if err != nil {
-		redirectWith(w, r, "/vodocuvar/dan?datum="+dan.Format("2006-01-02"), "error", err.Error())
+		h.vratiObrazac(w, r, dan, unos, err)
 		return
 	}
 	if l.Predan() {

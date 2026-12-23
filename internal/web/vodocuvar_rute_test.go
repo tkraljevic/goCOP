@@ -255,19 +255,19 @@ func TestVodocuvarskiDnevnikKrozRute(t *testing.T) {
 	forma := url.Values{"datum": {danas}, "od": {"08:00"}, "do": {"16:00"}, "prilike": {"sunčano, vruće"}, "opis": {"- obilazak deponije pijeska u Batini\n- obilazak vodotoka"}, "zapazanja": {"Bilje: +114 (d.o.)"},
 		"zadatak_status_" + z1: {"OBAVLJEN"}, "zadatak_obavljeno_" + z1: {"obiđeno, deponija u redu"}, "zadatak_status_" + z2: {"OTVOREN"}, "radnja": {"predaj"}}
 	// s ključem predaja prvo traži lozinku, i to pravu; list dotad ostaje nepredan
-	if l := loc(zovi(markic, http.MethodPost, "/vodocuvar/spremi", forma)); !strings.Contains(l, "lozinku") {
+	if l := ishodSpremanja(zovi(markic, http.MethodPost, "/vodocuvar/spremi", forma)); !strings.Contains(l, "lozinku") {
 		t.Fatalf("predaja bez lozinke: %s", l)
 	}
 	forma.Set("lozinka", "kriva")
-	if l := loc(zovi(markic, http.MethodPost, "/vodocuvar/spremi", forma)); !strings.Contains(l, "error") {
+	if l := ishodSpremanja(zovi(markic, http.MethodPost, "/vodocuvar/spremi", forma)); !strings.Contains(l, "ne otključava") {
 		t.Fatalf("predaja krivom lozinkom: %s", l)
 	}
 	forma.Set("lozinka", "tajnammarkic")
-	if l := loc(zovi(markic, http.MethodPost, "/vodocuvar/spremi", forma)); !strings.Contains(l, "obrazloži") {
+	if l := ishodSpremanja(zovi(markic, http.MethodPost, "/vodocuvar/spremi", forma)); !strings.Contains(l, "obrazloži") {
 		t.Fatalf("predaja bez obrazloženja: %s", l)
 	}
 	forma.Set("zadatak_obavljeno_"+z2, "nije stigao, sutra")
-	l := loc(zovi(markic, http.MethodPost, "/vodocuvar/spremi", forma))
+	l := ishodSpremanja(zovi(markic, http.MethodPost, "/vodocuvar/spremi", forma))
 	if !strings.Contains(l, "predan") {
 		t.Fatalf("predaja: %s", l)
 	}
@@ -279,7 +279,7 @@ func TestVodocuvarskiDnevnikKrozRute(t *testing.T) {
 		}
 	}
 	// predan list se ne mijenja
-	if l := loc(zovi(markic, http.MethodPost, "/vodocuvar/spremi", forma)); !strings.Contains(l, "više se ne mijenja") {
+	if l := ishodSpremanja(zovi(markic, http.MethodPost, "/vodocuvar/spremi", forma)); !strings.Contains(l, "više se ne mijenja") {
 		t.Errorf("predan list: %s", l)
 	}
 	// neobavljeni zadatak je na sutrašnjem listu, obavljeni nije
@@ -368,7 +368,7 @@ func TestVodocuvarskiDnevnikKrozRute(t *testing.T) {
 	// ne nastaje, jer se list za dan koji je prošao više ne otvara (Odluke
 	// (8. 10. 2026.), pitanje 6; dotad je poruka bila „arhivirana”)
 	lani := time.Date(godina-1, 6, 1, 0, 0, 0, 0, models.Zagreb).Format("2006-01-02")
-	if l := loc(zovi(markic, http.MethodPost, "/vodocuvar/spremi", url.Values{"datum": {lani}, "od": {"08:00"}, "do": {"16:00"}, "opis": {"x"}, "radnja": {"spremi"}})); !strings.Contains(l, "više se ne otvara") {
+	if l := ishodSpremanja(zovi(markic, http.MethodPost, "/vodocuvar/spremi", url.Values{"datum": {lani}, "od": {"08:00"}, "do": {"16:00"}, "opis": {"x"}, "radnja": {"spremi"}})); !strings.Contains(l, "više se ne otvara") {
 		t.Errorf("upis u arhiviranu knjigu: %s", l)
 	}
 	// pretprošla: knjiga prošle godine zaključuje se tek nakon 15. siječnja
@@ -426,7 +426,7 @@ func TestVodocuvarskiDnevnikKrozRute(t *testing.T) {
 	formaJucer := url.Values{"datum": {jucer}, "od": {"07:30"}, "do": {"15:30"}, "opis": {"proba simulacije"}, "radnja": {"predaj"}}
 	// Bez opcije gledanje tuđim očima ne smije potpisati ni kad promatrana
 	// osoba ima pravi ključ: samo izričita simulacija stvara testni potpis.
-	if l := loc(tudjim(markic, http.MethodPost, "/vodocuvar/spremi", formaJucer)); !strings.Contains(l, "nije dopu") {
+	if l := ishodSpremanja(tudjim(markic, http.MethodPost, "/vodocuvar/spremi", formaJucer)); !strings.Contains(l, "nije dopu") {
 		t.Fatalf("tuđim očima bez simulacije: %s", l)
 	}
 	if listovi, _ := vod.Moji(ctx, markic, time.Now().In(models.Zagreb).Year()); len(listovi) != 1 {
@@ -443,7 +443,7 @@ func TestVodocuvarskiDnevnikKrozRute(t *testing.T) {
 	if s := tudjim(markic, http.MethodGet, "/vodocuvar/dan?datum="+jucer, nil).Body.String(); !strings.Contains(s, "simuliranim ključem") {
 		t.Error("obrazac ne najavljuje simulaciju")
 	}
-	lJucer := loc(tudjim(markic, http.MethodPost, "/vodocuvar/spremi", formaJucer))
+	lJucer := ishodSpremanja(tudjim(markic, http.MethodPost, "/vodocuvar/spremi", formaJucer))
 	if !strings.Contains(lJucer, "predan") {
 		t.Fatalf("predaja simulacijom: %s", lJucer)
 	}

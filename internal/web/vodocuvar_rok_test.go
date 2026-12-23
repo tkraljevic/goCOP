@@ -99,9 +99,9 @@ func TestObrazacOtvorenNaStaruGodinuKrozRute(t *testing.T) {
 		"otvoreno": {o.vodH.otvaranje.oznaka(o.vodocuvar.ID.String(), silvestrovo24, silvestrovo24.Add(23*time.Hour+50*time.Minute))}}
 	spremi := func(sada time.Time) string {
 		o.vod.SetSat(func() time.Time { return sada })
-		return mustUnescape(o.zovi(t, o.vodocuvar, http.MethodPost, "/vodocuvar/spremi", forma).Header().Get("Location"))
+		return ishodSpremanja(o.zovi(t, o.vodocuvar, http.MethodPost, "/vodocuvar/spremi", forma))
 	}
-	if kamo := spremi(poslijeRoka); !strings.Contains(kamo, "list nije spremljen: knjiga za 2024. zaključena je nakon 15. siječnja 2025.") {
+	if kamo := spremi(poslijeRoka); !strings.Contains(kamo, "List nije spremljen: knjiga za 2024. zaključena je nakon 15. siječnja 2025.") {
 		t.Errorf("16. siječnja: %s", kamo)
 	}
 	if kamo := spremi(silvestrovo24.Add(24*time.Hour + 20*time.Minute)); !strings.Contains(kamo, "List je spremljen") {
