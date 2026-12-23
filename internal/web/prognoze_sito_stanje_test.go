@@ -468,3 +468,17 @@ func TestImaPrednostUSatu(t *testing.T) {
 		}
 	}
 }
+
+// Očitanje uređaja bez vodostaja (samo protok) ne istiskuje ručno u istom
+// satu, ni kad je bliže punom satu.
+func TestPrednostUSatuBezVodostaja(t *testing.T) {
+	sat := time.Date(2026, 10, 12, 11, 0, 0, 0, models.Zagreb)
+	cm, q := 125, 60.0
+	rs := []models.Reading{
+		{MeasuredAt: sat, FlowM3s: &q, Source: models.ReadingSourceImport},
+		{MeasuredAt: sat.Add(10 * time.Minute), LevelCm: &cm, Source: models.ReadingSourceManual},
+	}
+	if out := prednostUSatuSRucnim(rs, nil); len(out) != 1 || out[0].Source != models.ReadingSourceManual {
+		t.Errorf("u satu ostaje %+v, želim ručno", out)
+	}
+}
