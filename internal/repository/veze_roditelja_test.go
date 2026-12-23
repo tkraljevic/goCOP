@@ -14,7 +14,7 @@ import (
 func TestStraniKljuceviImajuPraviloBrisanja(t *testing.T) {
 	iznimke := map[string]string{
 		"duties.assigned_by→users": "korisnik koji je dodijelio dužnost ne da se obrisati ni na izvoru: " +
-			"strani ključ je bez kaskade, pa brisanje javi grešku",
+			"strani ključ je bez kaskade, pa brisanje javi grešku; primljeno brisanje račun ostavi isključen (ostaviIskljucen)",
 		"section_stations.section_code→sections":    "kazalo dionice odlazi s dionicom (ON DELETE CASCADE)",
 		"section_structures.section_code→sections":  "kazalo dionice odlazi s dionicom (ON DELETE CASCADE)",
 		"section_territories.section_code→sections": "kazalo dionice odlazi s dionicom (ON DELETE CASCADE)",

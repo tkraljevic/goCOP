@@ -43,7 +43,8 @@ var (
 // i kazala dionice na teritorij (kazalo ne putuje, nego se slaže iz dionice;
 // obnova kazala vezu na obrisanu jedinicu preskače, db.zivURegistru).
 // Dodjelitelj dužnosti (assigned_by) nije na popisu: korisnik koji je
-// dodijelio dužnost ne može se obrisati ni na izvoru.
+// dodijelio dužnost ne može se obrisati ni na izvoru, a primljeno brisanje
+// i odbijen račun ostave ga isključenog i bez prava (ostaviIskljucen).
 var vezeNaRoditelje = []vezaNaRoditelja{
 	{EntityAreas, "sector_id", EntitySectors},
 	{EntitySections, "area_id", EntityAreas},
@@ -197,6 +198,11 @@ func makniSDjecom(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 	}
 	if err := makniDjecu(ctx, tx, v.Entity, v.EntityID); err != nil {
 		return err
+	}
+	if v.Entity == EntityUsers {
+		if ostaje, err := ostaviIskljucen(ctx, tx, v.EntityID); err != nil || ostaje {
+			return err
+		}
 	}
 	return applyOne(ctx, tx, v)
 }

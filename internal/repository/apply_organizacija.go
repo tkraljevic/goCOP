@@ -144,6 +144,19 @@ func primijeniKorisnika(ctx context.Context, tx *sql.Tx, v ledger.Version) error
 	return err
 }
 
+// ostaviIskljucen: račun koji je nekome dodijelio dužnost ne da se maknuti s
+// površine dok te dužnosti ima (assigned_by), pa ostaje isključen i bez
+// uprave; false kad račun nikome nije dodijelio dužnost. S površine ga makne
+// obnova pri pokretanju kad dužnosti više ne bude.
+func ostaviIskljucen(ctx context.Context, tx *sql.Tx, id string) (bool, error) {
+	var dodijelio bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM duties WHERE assigned_by = ?)`, id).Scan(&dodijelio)
+	if err == nil && dodijelio {
+		_, err = tx.ExecContext(ctx, `UPDATE users SET is_global_admin = 0, is_active = 0 WHERE id = ?`, id)
+	}
+	return dodijelio, err
+}
+
 // primijeniDuznost stavlja primljenu dužnost na površinu
 func primijeniDuznost(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 	var d models.Duty
