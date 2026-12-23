@@ -221,13 +221,18 @@ func TestIspravakUzSatDanNaprijed(t *testing.T) {
 	if err != nil || len(p.Redci) != 1 || !p.Redci[0].SatNaprijed {
 		t.Fatalf("%+v, %v", p, err)
 	}
-	var b bytes.Buffer
-	if err := predlozakStranice(t, "baza.html").ExecuteTemplate(&b, "baza.html", DBMaintPageData{CurrentUser: adminIvic, Ispravci: p,
-		Permissions: &models.UserPermissions{User: *adminIvic, IsGlobalAdmin: true}}); err != nil {
-		t.Fatal(err)
-	}
-	if s := b.String(); strings.Contains(s, "Označi pregledanim") || !strings.Contains(s, "pokreni Obriši neispravne zapise i ovaj će ispravak ponovno vrijediti") {
-		t.Error("uz sat dan naprijed treba stajati uputa, a ne gumb")
+	for ponovno, uputa := range map[bool]string{
+		false: "prepiši što je pisalo u ispravku, jer ga nakon brisanja ovdje više neće biti, i pokreni Obriši neispravne zapise",
+		true:  "Najprije ponovno pokreni program, kako piše gore.",
+	} {
+		var b bytes.Buffer
+		if err := predlozakStranice(t, "baza.html").ExecuteTemplate(&b, "baza.html", DBMaintPageData{CurrentUser: adminIvic, Ispravci: p, PonovnoPokreni: ponovno,
+			Permissions: &models.UserPermissions{User: *adminIvic, IsGlobalAdmin: true}}); err != nil {
+			t.Fatal(err)
+		}
+		if s := b.String(); strings.Contains(s, "Označi pregledanim") || !strings.Contains(s, uputa) {
+			t.Errorf("uz sat dan naprijed (ponovno pokretanje: %v) treba stajati uputa, a ne gumb", ponovno)
+		}
 	}
 }
 

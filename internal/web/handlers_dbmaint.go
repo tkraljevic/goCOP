@@ -34,6 +34,7 @@ import (
 // rukovatelj čita kroz zatvarače, ne pri stvaranju
 type DBMaintHandler struct {
 	db     func() *sql.DB
+	knjiga func() time.Time // vrijeme po kojem program piše u knjigu; nil je ledger.Sada
 	rec    *ledger.Recorder
 	peers  *peers.Service
 	dbPath func() string
@@ -194,6 +195,7 @@ type DBMaintPageData struct {
 	KeepDays          int
 	Spomenika         int            // arhiviranih verzija (spomenika)
 	Neispravnih       int            // verzija u knjizi koje razmjena ne bi primila
+	PonovnoPokreni    bool           // sat je vraćen unatrag, pa se ne briše dok se program ponovno ne pokrene
 	SatRacunala       string         // što sad pokazuje sat ovog računala, uz Neispravnih
 	ProvjeraSata      *ProvjeraSata  // nakon odbijenog brisanja neispravnih: što provjeriti prije potvrde
 	Ispravci          PopisIspravaka // ispravci koji se ne vide jer sat na jednom od računala nije bio točan
@@ -247,6 +249,7 @@ func (h *DBMaintHandler) ShowMaintenance(w http.ResponseWriter, r *http.Request)
 	data.Prostor = prostorDatoteka(data.DBPath, h.arhiva())
 	sada := time.Now()
 	data.SatRacunala = satRacunala(sada)
+	data.PonovnoPokreni = h.trebaPonovnoPokrenuti(sada)
 	data.Neispravnih, _, _ = h.rec.NeispravneUKnjizi(ctx, sada, 0) // bez broja se gumb za čišćenje ne pokaže
 	if st, err := h.rec.Stats(ctx); err == nil {
 		data.Stats = st
@@ -331,12 +334,17 @@ func satRacunala(sada time.Time) string {
 // s ovog računala ili iz lokalne mreže (ruta je iza samoNaCvoru), a dnevnik
 // programa zapiše tko je to napravio i odakle. Kad sat ovog računala možda
 // kasni, prvi klik ne briše ništa, nego pokaže što provjeriti (ProvjeraSata);
-// briše tek zasebna potvrda da je sat točan.
+// briše tek zasebna potvrda da je sat točan. Dok program nakon vraćanja sata
+// nije ponovno pokrenut, ne briše ni uz potvrdu.
 func (h *DBMaintHandler) HandleOcistiKnjigu(w http.ResponseWriter, r *http.Request) {
-	satJeTocan := r.FormValue("sat") == "tocan"
-	n, err := h.rec.ObrisiNeispravne(r.Context(), time.Now(), satJeTocan)
+	sada, satJeTocan := time.Now(), r.FormValue("sat") == "tocan"
+	if h.trebaPonovnoPokrenuti(sada) {
+		redirectWith(w, r, "/administracija/baza", "error", "Ništa nije obrisano. Sat ovog računala vraćen je unatrag, a program još piše po vremenu prije toga. Provjeri je li sat točan, ponovno pokreni program, pa pokušaj ponovno.")
+		return
+	}
+	n, err := h.rec.ObrisiNeispravne(r.Context(), sada, satJeTocan)
 	if errors.Is(err, ledger.ErrSatKasni) {
-		redirectWith(w, r, stranicaProvjereSata, "error", "Ništa nije obrisano. Sat ovog računala možda kasni ili je prije išao naprijed. Provjeri ga prije brisanja, u dijelu Knjiga verzija.")
+		redirectWith(w, r, stranicaProvjereSata, "error", "Ništa nije obrisano. Sat ovog računala možda kasni ili je prije išao naprijed. Što treba provjeriti, piše niže, u dijelu Knjiga verzija.")
 		return
 	}
 	if err != nil {
@@ -348,7 +356,7 @@ func (h *DBMaintHandler) HandleOcistiKnjigu(w http.ResponseWriter, r *http.Reque
 		log.Printf("Knjiga verzija: broj zapisa koji se ne šalju drugima nije osvježen: %v", err)
 	}
 	obrisano := fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "neispravna verzija", "neispravne verzije", "neispravnih verzija"))
-	vrsta, poruka := "success", "Iz knjige je obrisano "+obrisano+", a zapisi su obnovljeni iz knjige."
+	vrsta, poruka := "success", "Iz knjige je obrisano "+obrisano+". Dio zapisa odmah je obnovljen iz knjige. Očitanja, listovi i upisi dnevnika, dežurstva i propisi nisu, pa provjeri jesu li točni."
 	if _, err := repository.ReplaySurface(r.Context(), h.db(), h.rec); err != nil {
 		vrsta, poruka = "error", fmt.Sprintf("Obrisano je %s, ali zapisi se nisu obnovili iz knjige: %v. Pokreni Obnovi zapise iz knjige.", obrisano, err)
 	}

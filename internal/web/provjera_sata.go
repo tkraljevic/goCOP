@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"gocop/internal/ledger"
 )
 
 // stranicaProvjereSata je Održavanje baze s podacima za provjeru sata, nakon
@@ -19,10 +21,22 @@ type ProvjeraSata struct {
 	Od, Do   string
 }
 
+// trebaPonovnoPokrenuti kaže da je sat vraćen unatrag, a program još piše po
+// vremenu prije toga. I novi zapisi ovog računala tada nose vrijeme iz
+// budućnosti, pa brisanje čeka ponovno pokretanje.
+func (h *DBMaintHandler) trebaPonovnoPokrenuti(sada time.Time) bool {
+	knjiga := ledger.Sada
+	if h.knjiga != nil {
+		knjiga = h.knjiga
+	}
+	return knjiga().Sub(sada) > ledger.NajviseUnaprijed
+}
+
 // dodajProvjeruSata stavi na stranicu podatke za provjeru sata; vidi ih samo
-// globalni administrator, i to tek kad ga brisanje na njih uputi
+// globalni administrator, i to tek kad ga brisanje na njih uputi i kad ne
+// treba prije toga ponovno pokrenuti program
 func (h *DBMaintHandler) dodajProvjeruSata(r *http.Request, sada time.Time, data *DBMaintPageData) {
-	if data.Permissions == nil || !data.Permissions.IsGlobalAdmin || r.URL.Query().Get("provjera") != "sat" {
+	if data.PonovnoPokreni || data.Permissions == nil || !data.Permissions.IsGlobalAdmin || r.URL.Query().Get("provjera") != "sat" {
 		return
 	}
 	b, err := h.rec.VerzijeIzBuducnosti(r.Context(), sada)

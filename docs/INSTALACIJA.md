@@ -876,13 +876,17 @@ nema potpis, pa se uvozi samo na računalu koje je već u mreži, i to samo s
 tog računala ili iz lokalne mreže. Kad u knjizi ima zapisa koje razmjena
 ne prima, npr. s vremenom više od jednog dana u budućnosti, stranica to
 kaže i nudi gumb *Obriši neispravne zapise*; briše samo globalni
-administrator, s tog računala ili iz lokalne mreže, a zapisi se zatim obnove
-iz knjige. Prije brisanja provjeri sat računala, koji piše uz gumb: ako
+administrator, s tog računala ili iz lokalne mreže. Dio zapisa zatim se
+obnovi iz knjige, a očitanja, listove i upise dnevnika, dežurstva i propise
+poslije treba provjeriti. Prije brisanja provjeri sat računala, koji piše uz gumb: ako
 kasni, i uredni zapisi izgledaju kao da su iz budućnosti. Kad program ne
 može znati jesu li krivi zapisi ili sat, prvi klik ne briše ništa. Stranica
 tada pokaže što sat pokazuje, koliko je takvih zapisa, na kojim su
 računalima napisani i iz kojeg su vremena. Briše tek druga potvrda, *Provjerio
-sam, sat je točan. Obriši zapise*. U
+sam, sat je točan. Obriši zapise*. Brisanjem nestaje i ono što je u tim
+zapisima upisano, pa što treba ostati, upiši ponovno. Kad je sat vraćen
+unatrag, a program nije ponovno pokrenut, stranica najprije traži da ga
+ponovno pokreneš i dotad ne nudi brisanje. U
 dijelu *Pohrana* je rok čuvanja fotografija s terena. Na stranici prijave stoji kontakt
 glavnog administratora iz registra (mobitel, e-pošta) i centar iz
 `gocop.toml` (odjeljak `[kontakt]`).
