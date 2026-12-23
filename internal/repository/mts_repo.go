@@ -250,29 +250,39 @@ func (r *MtsRepository) SaveVrsta(ctx context.Context, v *models.VrstaSredstva) 
 }
 
 // OsigurajKatalog puni prazan katalog propisanim popisom sredstava. Radi se
-// pri pokretanju prvog čvora; svaki sljedeći katalog dobiva sinkronizacijom,
-// pa se ovdje ništa ne prepisuje.
+// pri prvom pokretanju svakog računala, prije nego što uđe u mrežu. U mreži
+// zato vrijedi ono što je ondje promijenjeno, ugašeno ili obrisano, a zadano
+// samo dok ga nitko nije mijenjao (upisiZadano).
 func (r *MtsRepository) OsigurajKatalog(ctx context.Context) error {
-	var n int
-	if err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM mts_vrste`).Scan(&n); err != nil {
+	prazan, err := praznaTablica(ctx, r.db, EntityMtsVrste)
+	if err != nil {
 		return err
 	}
-	if n > 0 {
-		if err := r.osigurajOblike(ctx); err != nil {
-			return err
-		}
-		if err := r.osigurajPodrucjaTerena(ctx); err != nil {
-			return err
-		}
-		return r.osigurajPotrebeIzInventura(ctx)
+	if prazan {
+		return r.upisiKatalog(ctx)
 	}
+	if err := r.osigurajOblike(ctx); err != nil {
+		return err
+	}
+	if err := r.osigurajPodrucjaTerena(ctx); err != nil {
+		return err
+	}
+	return r.osigurajPotrebeIzInventura(ctx)
+}
+
+// upisiKatalog upisuje propisani popis sredstava kao zadani
+func (r *MtsRepository) upisiKatalog(ctx context.Context) error {
+	sada := time.Now().UTC()
+	var zapisi []zadaniZapis
 	for _, v := range models.KatalogSredstava() {
-		kopija := v
-		if err := r.SaveVrsta(ctx, &kopija); err != nil {
+		v.UpdatedAt = sada
+		args, err := vrstaArgs(&v)
+		if err != nil {
 			return err
 		}
+		zapisi = append(zapisi, zadaniZapis{id: v.ID, sadrzaj: v, args: args})
 	}
-	return nil
+	return upisiZadano(ctx, r.db, r.rec, EntityMtsVrste, vrstaUpsert, zapisi)
 }
 
 // osigurajOblike dopunjuje oblike vrstama koje su ih u propisanom popisu
