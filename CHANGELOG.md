@@ -11,13 +11,13 @@ izvoz kažu kad prognoza polazi od broja koji nije izmjeren, a nova oznaka
 kvara vrijedi odmah. Na listu dnevnika potvrda i rukom upisani vodostaji
 više se ne gube. Dodana je uloga Analitičar.
 
-List dnevnika dobiva novo polje koje putuje razmjenom. Računalo sa
-starijim programom ga čuva, ali dok se ne nadogradi, osvježavanje prilika
-na njemu i dalje može prepisati rukom upisane vodostaje. Zato prvo
-nadogradi računalo koje izdaje prognozu, a ostala isti dan. Ulogu Analitičar
-dodijeli tek kad su sva računala na 0.0.93. Ako su Pravilnik NN 121/2025 i
-Pravilnik NN 26/2020 već učitani u Propise, poslije nadogradnje učitaj ih
-ponovno.
+Sva računala nadogradi isti dan, prvo ono koje izdaje prognozu. List
+dnevnika dobiva novo polje koje putuje razmjenom. Računalo sa starijim
+programom ga čuva, ali na njemu „Povuci vrijeme i vodostaje” i dalje može
+prepisati rukom upisane vodostaje. Zato rukom upisani vodostaji vrijede do
+kraja tek kad su sva računala na 0.0.93. Ulogu Analitičar dodijeli tek
+tada. Ako su Pravilnik NN 121/2025 i Pravilnik NN 26/2020 već učitani u
+Propise, poslije nadogradnje učitaj ih ponovno.
 
 - **Broj bez mjerenja na kartici Prognoze.** Kad letva u zadnja 24 h nema
   mjerenja, kad joj je mjerni uređaj u kvaru ili vrijednosti čekaju ručno
@@ -28,13 +28,17 @@ ponovno.
   Excel te letve navodi u napomeni.
 - **Ručno očitanje i uređaj.** Kad se ručno očitanje i mjerni uređaj iz
   istog sata razlikuju više od 150 cm, uz ručno piše „mjerni uređaj javlja
-  … cm, ne slaže se s ručnim očitanjem”.
+  … cm, ne slaže se s ručnim očitanjem”. Kartica, graf u Excelu i „Zadnje
+  mjerenje” u istom satu biraju isto: ručno očitanje ima prednost kad je
+  bliže punom satu, kad je uređaj u kvaru ili se od ručnog razlikuje više
+  od 150 cm.
 - **Nova oznaka kvara vrijedi odmah.** Stranica Prognoze pamtila je do pet
   minuta stari odgovor o kvaru. Sad oznaka stavljena ovdje ili primljena s
   drugog računala, zatvorena ili obrisana vrijedi već pri idućem otvaranju
   stranice, izvoza ili pitanju pomoćniku.
 - **Graf u Excelu.** Graf više ne crta sate koje je prognoza izbacila. Na
   njihovu mjestu ostaje rupa, a dva ručna očitanja i dalje spaja crta.
+  „Zadnje mjerenje” u izvozu izostavlja kvar, kao i kartica.
 - **Kvar koji je već prošao.** Obrazac „Označi kvar uređaja” ima polje „Do
   kada”. Tako se može isključiti i nekoliko krivih sati u prošlosti. Dok
   uređaj ima otvorenu oznaku, ispod nje se može označiti i raniji kvar.
@@ -55,14 +59,17 @@ ponovno.
 - **Dnevnik: potvrda lista.** Povlačenje prilika, spremanje uvjeta i
   potvrda više ne prepisuju potvrdu, osoblje ni list potvrđen na drugom
   računalu. Prilike se ne upisuju na list koji je u međuvremenu potvrđen.
+  Napomena nadzora iz akta tada ide na novi list tog dana. Kad vodostaji
+  nisu osvježeni, poruka kaže zašto: nema očitanja, na naslovnici nema
+  letve ili letve nema u registru.
 - **Dnevnik: rukom upisani vodostaji.** Vodostaje upisane ili ispravljene
   rukom program više ne mijenja, ni kad se pritisne „Povuci vrijeme i
   vodostaje”. To vrijedi i za broj koji još nije spremljen: gumb ga
   najprije spremi, pa ostaje i kad se vremenske prilike ne uspiju povući.
   Za nova očitanja isprazni polje Vodostaji i opet pritisni gumb. Obrazac
   otvoren ranije, u kojem je mijenjana samo ekipa, više ne vraća stare
-  vodostaje. „Potvrdi list”, „Upiši” i „Novi list” i dalje ne spremaju
-  upisane uvjete, pa ih prije toga spremi.
+  vodostaje. „Potvrdi list”, „Upiši” i „Novi list za ovaj dan” i
+  dalje ne spremaju upisane uvjete, pa ih prije toga spremi.
 - **Uloga Analitičar.** Vidi isto što i Gost i ništa ne upisuje, a smije
   preuzeti R skriptu i opis modela s „O prognozi”. Uloga koju računalo ne
   poznaje sad vidi samo ono što i Gost.
@@ -82,7 +89,9 @@ ponovno.
   se svuda zaokružuje istim pravilom, a broj bez mjerenja alati ne daju
   kao mjerenje.
 - **Pomoć.** Ispravljena su četiri mjesta gdje je tvrdila suprotno od
-  programa. Slike su snimljene s izmišljenim podacima.
+  programa. Opisuje gumb „Povuci vrijeme i vodostaje” i natpis „nije
+  izmjereno” na kartici Prognoze. Slike su snimljene s izmišljenim
+  podacima.
 
 ## 0.0.92-alfa — 20. 12. 2026.
 
