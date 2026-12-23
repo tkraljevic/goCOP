@@ -4,7 +4,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,7 +52,8 @@ func (u *Ulagac) odZaostalih(sliv, letva string, od time.Time) (time.Time, error
 // njega. Inače bi obrisana vrijednost koju je izvor poslije dao ispravnu
 // izašla iz popisa kvarova, a u stablu bi ostala stara, kriva. Promjena se
 // traži i preklop dana prije zadnjeg ulaganja, jer očitanje s drugog računala
-// zna stići kasnije nego što je promijenjeno.
+// zna stići kasnije nego što je promijenjeno. Kad stigne još kasnije, početak
+// pomiče sat iz popisa kvarova (odIzdvojenih).
 func (u *Ulagac) odPromijenjenih(letva string, z zapis) (time.Time, error) {
 	od := z.pocetak()
 	args := append([]any{letva, models.ReadingSourceImport}, podrijetla()...)
@@ -59,10 +62,81 @@ func (u *Ulagac) odPromijenjenih(letva string, z zapis) (time.Time, error) {
 	err := u.Baza.QueryRow(`SELECT r.measured_at FROM readings r JOIN stations s ON s.id = r.station_id
 		WHERE s.code = ? AND r.source = ? AND r.origin IN (`+mjesta(len(IzvoriUzivo))+`)
 			AND r.measured_at < ? AND r.updated_at >= ? ORDER BY r.measured_at LIMIT 1`, args...).Scan(&kad)
-	if errors.Is(err, sql.ErrNoRows) {
+	switch {
+	case err == nil:
+		od = kad
+	case !errors.Is(err, sql.ErrNoRows):
+		return od, err
+	}
+	return u.odIzdvojenih(letva, od)
+}
+
+// odIzdvojenih je početak ulaganja od, a ranije kad popis kvarova programa
+// izdvaja stariji sat letve za koji baza sad ima drugu vrijednost nego
+// stablo. Redak popisa piše se prema bazi, pa bi nestao, a u arhivu bi se iz
+// stabla vratila stara, kriva vrijednost.
+func (u *Ulagac) odIzdvojenih(letva string, od time.Time) (time.Time, error) {
+	izdvojeni := u.izdvojeniPrije(letva, od)
+	najstariji := od
+	for _, m := range izdvojeni {
+		prvi, _ := m.razdoblje()
+		najstariji = minVrijeme(najstariji, prvi)
+	}
+	if najstariji.Equal(od) {
 		return od, nil
 	}
-	return kad, err
+	uBazi, err := u.vrijednostiBaze(letva, najstariji, od)
+	if err != nil {
+		return od, err
+	}
+	pocetak := od
+	for n, m := range izdvojeni {
+		prvi, err := u.prviRazlicit(n, m, uBazi[n], od)
+		if err != nil {
+			return od, err
+		}
+		pocetak = minVrijeme(pocetak, prvi)
+	}
+	return pocetak, nil
+}
+
+// izdvojeniPrije su nizovi letve koje popis kvarova programa izdvaja prije
+// trenutka od, s retcima popisa. Kad se popis ne da pročitati, nema ih:
+// tada se popis ni ne piše iznova, a grešku javlja popisiKvarove.
+func (u *Ulagac) izdvojeniPrije(letva string, od time.Time) map[niz]*maknutiNiz {
+	popis, err := arhiva.CitajKvarovePrograma(u.Koren)
+	if err != nil {
+		popis = nil
+	}
+	m := maknuta{}
+	for _, k := range popis {
+		if k.Letva == letva && k.Od.Before(od) && zivRedak(k) {
+			n := m.niz(niz{letva, k.Izvor, k.Velicina})
+			n.popis = append(n.popis, k)
+		}
+	}
+	return m[letva]
+}
+
+// zivRedak javlja je li redak popisa program sam napisao za živi niz.
+func zivRedak(k arhiva.KvarPrograma) bool {
+	return k.Do != nil && ziv(k.Izvor) && razlogPrograma(k.Razlog)
+}
+
+// prviRazlicit je prvi izdvojeni trenutak niza u kojem baza ima vrijednost,
+// ali drukčiju od one u stablu; bez njega je od.
+func (u *Ulagac) prviRazlicit(n niz, m *maknutiNiz, uBazi map[int64][]float64, od time.Time) (time.Time, error) {
+	prvi := od
+	pocetak, kraj := m.razdoblje()
+	_, err := arhiva.DijeloviNiza(u.Koren, arhiva.KvarPrograma{Letva: n.letva, Izvor: n.izvor, Velicina: n.velicina, Od: pocetak, Do: &kraj},
+		func(t int64, v float64) bool {
+			ista := slices.ContainsFunc(uBazi[t], func(x float64) bool { return math.Abs(x-v) < istiZapis })
+			if len(uBazi[t]) > 0 && !ista && m.uPopisu(t) {
+				prvi = minVrijeme(prvi, time.Unix(t, 0))
+			}
+			return false
+		})
+	return prvi, err
 }
 
 func minVrijeme(a, b time.Time) time.Time {

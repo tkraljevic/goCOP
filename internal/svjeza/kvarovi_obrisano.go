@@ -61,7 +61,15 @@ func stariObrisani(stari []arhiva.KvarPrograma, letva string) []arhiva.KvarProgr
 // retciObrisanihLetve su retci jedne letve: po jedan za svaki neprekinut dio
 // niza u stablu čijih vrijednosti u bazi više nema.
 func (u *Ulagac) retciObrisanihLetve(letva string, nizovi map[niz]*maknutiNiz) ([]arhiva.KvarPrograma, error) {
-	vrijede, err := u.vrijedeUBazi(letva, nizovi)
+	var od, do time.Time
+	for _, m := range nizovi {
+		o, d := m.razdoblje()
+		if od.IsZero() || o.Before(od) {
+			od = o
+		}
+		do = maxVrijeme(do, d)
+	}
+	uBazi, err := u.vrijednostiBaze(letva, od, do.Add(time.Second))
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +80,7 @@ func (u *Ulagac) retciObrisanihLetve(letva string, nizovi map[niz]*maknutiNiz) (
 		dijelovi, err := arhiva.DijeloviNiza(u.Koren, arhiva.KvarPrograma{Letva: n.letva, Izvor: n.izvor, Velicina: n.velicina,
 			Od: od, Do: &do, Napomena: napomenaObrisanog, Razlog: arhiva.RazlogObrisano},
 			func(t int64, v float64) bool {
-				maknuta, err := u.jeMaknuta(n, nizovi[n], vrijede[n], t, v)
+				maknuta, err := u.jeMaknuta(n, nizovi[n], len(uBazi[n][t]) > 0, t, v)
 				greske = errors.Join(greske, err)
 				return maknuta
 			})
@@ -84,41 +92,34 @@ func (u *Ulagac) retciObrisanihLetve(letva string, nizovi map[niz]*maknutiNiz) (
 	return out, nil
 }
 
-// vrijedeUBazi su trenuci u kojima baza za nizove letve ima pouzdanu
-// vrijednost izvora, bez obzira na oznaku zapisa očitanja. Gledaju se samo
-// razdoblja obrisanih očitanja i upisanih redaka.
-func (u *Ulagac) vrijedeUBazi(letva string, nizovi map[niz]*maknutiNiz) (map[niz]map[int64]bool, error) {
-	var od, do time.Time
-	for _, m := range nizovi {
-		o, d := m.razdoblje()
-		if od.IsZero() || o.Before(od) {
-			od = o
-		}
-		do = maxVrijeme(do, d)
-	}
-	ocitanja, err := u.ocitanja(letva, od, do.Add(time.Second))
+// vrijednostiBaze su pouzdane vrijednosti izvora koje baza ima za letvu od
+// trenutka od do trenutka do, koji ne ulazi: po nizu i trenutku.
+func (u *Ulagac) vrijednostiBaze(letva string, od, do time.Time) (map[niz]map[int64][]float64, error) {
+	ocitanja, err := u.ocitanja(letva, od, do)
 	redci := map[niz][]arhiva.Redak{}
 	for _, o := range ocitanja {
 		dodajOcitanje(redci, o)
 	}
-	out := map[niz]map[int64]bool{}
+	out := map[niz]map[int64][]float64{}
 	for n, r := range redci {
-		out[n] = map[int64]bool{}
+		out[n] = map[int64][]float64{}
 		for _, x := range r {
-			out[n][x.Vrijeme.Unix()] = true
+			t := x.Vrijeme.Unix()
+			out[n][t] = append(out[n][t], x.Vrijednost)
 		}
 	}
 	return out, err
 }
 
 // jeMaknuta javlja je li vrijednost v iz stabla u trenutku t ona koje u bazi
-// više nema. Protok stabla ne mora biti iz očitanja, jer u isti niz ulaze i
+// više nema; uBazi kaže ima li baza za taj trenutak pouzdanu vrijednost, bez
+// obzira na oznaku zapisa očitanja. Protok stabla ne mora biti iz očitanja, jer u isti niz ulaze i
 // uvezene datoteke, pa se izdvaja samo onaj koji je izvor dao uz očitanje.
-func (u *Ulagac) jeMaknuta(n niz, m *maknutiNiz, vrijede map[int64]bool, t int64, v float64) (bool, error) {
+func (u *Ulagac) jeMaknuta(n niz, m *maknutiNiz, uBazi bool, t int64, v float64) (bool, error) {
 	oznake, prazno := m.prazna[t]
 	if !prazno {
 		var obrisano bool
-		if oznake, obrisano = m.obrisana[t]; vrijede[t] || (!obrisano && !m.uPopisu(t)) {
+		if oznake, obrisano = m.obrisana[t]; uBazi || (!obrisano && !m.uPopisu(t)) {
 			return false, nil
 		}
 	}
@@ -144,13 +145,13 @@ func (u *Ulagac) protokOcitanja(m *maknutiNiz, t int64, q float64, oznake []stri
 		var metoda, biljeska string
 		err := r.Scan(&protok, &metoda, &biljeska)
 		if dao := models.ProtokIzvora(nullBroj(protok), metoda, biljeska); dao != nil {
-			ima, isti = true, isti || math.Abs(*dao-q) < istiProtok
+			ima, isti = true, isti || math.Abs(*dao-q) < istiZapis
 		}
 		return err
 	})
 	return isti || (!ima && m.vrijednostUPopisu(t, q)), err
 }
 
-// istiProtok je najveća razlika do koje su dva zapisa istog protoka jednaka;
-// bilješka protoka izvora drži šest decimala.
-const istiProtok = 1e-5
+// istiZapis je najveća razlika do koje su dva zapisa iste vrijednosti
+// jednaka: stablo i bilješka protoka izvora drže šest decimala.
+const istiZapis = 1e-5

@@ -1,12 +1,14 @@
 package svjeza
 
 import (
+	"context"
 	"database/sql"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gocop/internal/arhiva"
 	"gocop/internal/javnivodostaji"
@@ -149,4 +151,78 @@ func TestNizKojiSeNeDaZapisati(t *testing.T) {
 	if sad, err := os.ReadFile(niz); err != nil || string(sad) != string(prije) {
 		t.Errorf("zatečeni niz se promijenio: %v", err)
 	}
+}
+
+// Kriva vrijednost je u stablu, a popis je izdvaja. Ispravna stigne s drugog
+// računala tek poslije pet dana, pa ju ni zadnji dani ni nedavne promjene ne
+// obuhvate. U arhivu ide ispravna, a kriva iz stabla se ne vraća: ni kad je
+// očitanje bilo obrisano (4 h) ni kad je izdvojeno kao skok (10 h).
+func TestKasnoIspravljenoUlaziUmjestoKrivoga(t *testing.T) {
+	u, koren, repo := letvaIzPreuzimanja(t)
+	skokoviSita(u)
+	izmijeni(t, u, `UPDATE readings SET level_cm = 1300 WHERE id = ?`, preuzeto(10, 300).ID.String())
+	ulozi(t, u, 25)
+	if err := repo.Delete(context.Background(), preuzeto(4, 300).ID); err != nil {
+		t.Fatal(err)
+	}
+	ulozi(t, u, 28)
+	if v := vrijednostiArhive(t, koren, "proba"); !slices.Equal(v["hv-uzivo-kvar"], []string{"03=300", "09=1300"}) {
+		t.Fatalf("prije ispravka: %v", v)
+	}
+	ulozi(t, u, 30)
+
+	ispravno := preuzeto(4, 310)
+	ispravno.UpdatedAt = zg(2026, 11, 25, 10)
+	preuzmi(t, repo, ispravno)
+	izmijeni(t, u, `UPDATE readings SET level_cm = 302, updated_at = ? WHERE id = ?`, zg(2026, 11, 25, 10).UTC(), preuzeto(10, 300).ID.String())
+	ostaju, _ := bezSati()
+	ostaju[4], ostaju[10] = "03=310", "09=302"
+	for _, dan := range []int{31, 32} {
+		ulozi(t, u, dan)
+		if v := vrijednostiArhive(t, koren, "proba"); !slices.Equal(v["spoj"], ostaju) || len(v["hv-uzivo-kvar"]) > 0 {
+			t.Errorf("%d. noć: %v\nželim %v", dan, v, ostaju)
+		}
+	}
+}
+
+// Sat iz popisa ne pomiče početak kad baza ima istu vrijednost kao stablo, a
+// ne pomiče ga ni sat između dva retka popisa, koji nije izdvojen.
+// Nečitljiv popis ga ne pomiče, a nečitljivo stablo i baza su greška.
+func TestIzdvojeniPocetakUlaganja(t *testing.T) {
+	u, koren := cvor(t)
+	upisiNiz(t, koren, "hv-uzivo", "vodostaj", arhiva.Redak{Vrijeme: zg(2026, 11, 20, 5).UTC(), Vrijednost: 200},
+		arhiva.Redak{Vrijeme: zg(2026, 11, 20, 10).UTC(), Vrijednost: 900})
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 20, 5), 207, nil, nil, "")
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 20, 10), 900, nil, nil, "")
+	var retci []arhiva.KvarPrograma
+	for _, h := range []int{1, 9} {
+		do := zg(2026, 11, 20, h+2)
+		retci = append(retci, arhiva.KvarPrograma{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: zg(2026, 11, 20, h), Do: &do, Razlog: arhiva.RazlogSkok})
+	}
+	if err := arhiva.PisiKvarovePrograma(koren, retci); err != nil {
+		t.Fatal(err)
+	}
+	od := zg(2026, 11, 24, 0)
+	provjeri := func(kada string, zelim time.Time, greska bool) {
+		t.Helper()
+		if p, err := u.odIzdvojenih("proba", od); (err != nil) != greska || !p.Equal(zelim) {
+			t.Errorf("%s: početak %v (%v), želim %v", kada, p, err, zelim)
+		}
+	}
+	provjeri("ista vrijednost", od, false)
+	izmijeni(t, u, `UPDATE readings SET level_cm = 305`)
+	provjeri("druga vrijednost", zg(2026, 11, 20, 10), false)
+	izmijeni(t, u, `UPDATE readings SET temp_c = 'toplo'`)
+	provjeri("nečitljivo očitanje", od, true)
+	izmijeni(t, u, `UPDATE readings SET temp_c = NULL`)
+
+	stablo := filepath.Join(koren, "dunav", "proba", "proba_hv-uzivo_vodostaj_satni_2026.csv")
+	if err := os.WriteFile(stablo, []byte("vrijeme_utc;vodostaj_cm\nnije vrijeme;900\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	provjeri("nečitljivo stablo", od, true)
+	if err := os.WriteFile(filepath.Join(koren, "kvarovi-programa.csv"), []byte("letva;izvor\n\"proba;hv\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	provjeri("nečitljiv popis", od, false)
 }
