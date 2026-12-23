@@ -105,6 +105,7 @@ func TestProvjeraPostavkiKarte(t *testing.T) {
 		{PostavkeKarte{VelicinaTocke: 19}, "veličina točke je od 20 do 48 px"},
 		{podloga(func(x *PodlogaKarte) { x.Naziv = "" }), "1. podloga: upiši naziv podloge"},
 		{podloga(func(x *PodlogaKarte) { x.Naziv = strings.Repeat("a", 41) }), "naziv je dulji od 40 znakova"},
+		{podloga(func(x *PodlogaKarte) { x.Naziv = "<i>Topo</i>" }), "naziv je običan tekst"},
 		{podloga(func(x *PodlogaKarte) { x.Vrsta = "ftp" }), "vrsta podloge"},
 		{podloga(func(x *PodlogaKarte) { x.Zasluge = "<b>Esri</b>" }), "običan tekst"},
 		{podloga(func(x *PodlogaKarte) { x.Kljuc = "a b" }), "ključ ne smije"},
@@ -117,6 +118,21 @@ func TestProvjeraPostavkiKarte(t *testing.T) {
 		if _, err := c.p.Provjeri(); err == nil || !strings.Contains(err.Error(), c.zeli) {
 			t.Errorf("greška %v, želi %q", err, c.zeli)
 		}
+	}
+}
+
+// Naziv podloge ispisuje se na karti, pa podloga s oznakama HTML-a u nazivu
+// ne ulazi ni kad postavke stignu s drugog računala; ostale podloge ostaju.
+func TestPrimljenaPodlogaSOznakamaSeIzostavlja(t *testing.T) {
+	zapis, err := json.Marshal(PostavkeKarte{Podloge: []PodlogaKarte{
+		{Naziv: "<img src=x>", Vrsta: PodlogaXYZ, URL: "https://t.example/{z}/{x}/{y}.png"},
+		{Naziv: "Topo", Vrsta: PodlogaXYZ, URL: "https://t.example/{z}/{x}/{y}.png"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := CitajPostavkeKarte(string(zapis)).Podloge; len(p) != 1 || p[0].Naziv != "Topo" {
+		t.Errorf("podloge nakon primitka: %+v", p)
 	}
 }
 
