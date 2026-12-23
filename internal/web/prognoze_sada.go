@@ -80,11 +80,21 @@ func (h *PrognozeHandler) sadaLetve(ctx context.Context, st models.Station, l *P
 		if x := uredjajUzRucno(sva, *z, p); x != nil {
 			l.UredjajNeSlaze = fmt.Sprintf("mjerni uređaj javlja %d cm, ne slaže se s ručnim očitanjem", *x.LevelCm)
 		}
-		if r, racuna := l.Izracunato["vodostaj"]; racuna && p != nil {
-			if x := lanacIzKvara(bezKvaraPrijeZdravog(sva, *p, nastalo), *p, r, l.Sada["vodostaj"]); x != nil {
-				l.PolaziOdKvara = h.razlogPolaska(ctx, st, *x, *p, do)
-			}
-		}
+		h.polazakOdKvara(ctx, st, l, sva, p, do, nastalo)
+	}
+}
+
+// polazakOdKvara upisuje u l zašto lanac polazi od očitanja uređaja iz
+// kvara (lanacIzKvara) kad je u „sada” mjerenje, a uz njega izračunati
+// broj; inače ništa.
+func (h *PrognozeHandler) polazakOdKvara(ctx context.Context, st models.Station, l *PregledLetve, sva []models.Reading,
+	p *prognoza.Prosijano, do, nastalo time.Time) {
+	r, racuna := l.Izracunato["vodostaj"]
+	if !racuna || p == nil {
+		return
+	}
+	if x := lanacIzKvara(bezKvaraPrijeZdravog(sva, *p, nastalo), *p, r, l.Sada["vodostaj"]); x != nil {
+		l.PolaziOdKvara = h.razlogPolaska(ctx, st, *x, *p, do)
 	}
 }
 
