@@ -85,32 +85,45 @@ func (h *PrognozeHandler) sadaLetve(ctx context.Context, st models.Station, l *P
 // ovoga automatsko iz kvara prošlo kao mjerenje. Sati bez ručnog ostaju
 // kakvi jesu.
 func prednostUSatuSRucnim(rs []models.Reading, p *prognoza.Prosijano) []models.Reading {
-	kvar := func(rd models.Reading) bool {
-		return rd.Source != models.ReadingSourceManual && p != nil && (p.Izbaceno(rd.MeasuredAt) || p.UKvaru(rd.MeasuredAt))
+	prednost := prednostPoSatu(rs, p)
+	var out []models.Reading
+	for i, rd := range rs {
+		if j, sRucnim := prednost[satOcitanjaWeb(rd.MeasuredAt)]; !sRucnim || j == i {
+			out = append(out, rd)
+		}
 	}
+	return out
+}
+
+// prednostPoSatu je za svaki sat s ručnim očitanjem redni broj očitanja s
+// prednošću. Ručno je uvijek kandidat, pa ga svaki takav sat ima.
+func prednostPoSatu(rs []models.Reading, p *prognoza.Prosijano) map[int64]int {
 	rucni := map[int64]bool{}
 	for _, rd := range rs {
 		if rd.Source == models.ReadingSourceManual && rd.LevelCm != nil {
 			rucni[satOcitanjaWeb(rd.MeasuredAt)] = true
 		}
 	}
-	prednost := map[int64]int{} // sat s ručnim → očitanje s prednošću
+	prednost := map[int64]int{}
 	for i, rd := range rs {
 		sat := satOcitanjaWeb(rd.MeasuredAt)
-		if !rucni[sat] || rd.LevelCm == nil || kvar(rd) {
+		if !rucni[sat] || !kandidatPrednosti(rd, p) {
 			continue
 		}
 		if j, ima := prednost[sat]; !ima || imaPrednost(rd, rs[j], sat) {
 			prednost[sat] = i
 		}
 	}
-	var out []models.Reading
-	for i, rd := range rs {
-		if sat := satOcitanjaWeb(rd.MeasuredAt); !rucni[sat] || prednost[sat] == i {
-			out = append(out, rd)
-		}
+	return prednost
+}
+
+// kandidatPrednosti javlja smije li očitanje rd imati prednost u svom satu:
+// ima vodostaj i nije automatsko koje je sito p izbacilo ili vidi u kvaru.
+func kandidatPrednosti(rd models.Reading, p *prognoza.Prosijano) bool {
+	if rd.LevelCm == nil {
+		return false
 	}
-	return out
+	return rd.Source == models.ReadingSourceManual || p == nil || !p.Izbaceno(rd.MeasuredAt) && !p.UKvaru(rd.MeasuredAt)
 }
 
 // imaPrednost javlja ima li u satu sat očitanje a prednost pred b: bliže je
@@ -151,13 +164,7 @@ func satOcitanjaWeb(t time.Time) int64 { return int64(math.Round(float64(t.Unix(
 func lanacIzKvara(sva []models.Reading, p prognoza.Prosijano, racun, mjereno float64, od time.Time) *models.Reading {
 	var x *models.Reading
 	for i := range sva {
-		rd := &sva[i]
-		if rd.Source == models.ReadingSourceManual || rd.LevelCm == nil || rd.MeasuredAt.Before(od) ||
-			!(p.Izbaceno(rd.MeasuredAt) || p.UKvaru(rd.MeasuredAt)) {
-			continue
-		}
-		if x == nil || math.Abs(float64(*rd.LevelCm)-racun) <= math.Abs(float64(*x.LevelCm)-racun) &&
-			rd.MeasuredAt.After(x.MeasuredAt) || math.Abs(float64(*rd.LevelCm)-racun) < math.Abs(float64(*x.LevelCm)-racun) {
+		if rd := &sva[i]; izKvaraOd(*rd, p, od) && (x == nil || bliziRacunu(*rd, *x, racun)) {
 			x = rd
 		}
 	}
@@ -165,6 +172,20 @@ func lanacIzKvara(sva []models.Reading, p prognoza.Prosijano, racun, mjereno flo
 		return nil
 	}
 	return x
+}
+
+// izKvaraOd javlja je li rd očitanje uređaja s vodostajem od od nadalje
+// koje je sito p izbacilo ili vidi u kvaru.
+func izKvaraOd(rd models.Reading, p prognoza.Prosijano, od time.Time) bool {
+	return rd.Source != models.ReadingSourceManual && rd.LevelCm != nil && !rd.MeasuredAt.Before(od) &&
+		(p.Izbaceno(rd.MeasuredAt) || p.UKvaru(rd.MeasuredAt))
+}
+
+// bliziRacunu javlja je li a bliže broju lanca racun od b; od jednako
+// bliskih kasnije.
+func bliziRacunu(a, b models.Reading, racun float64) bool {
+	da, db := math.Abs(float64(*a.LevelCm)-racun), math.Abs(float64(*b.LevelCm)-racun)
+	return da < db || da == db && a.MeasuredAt.After(b.MeasuredAt)
 }
 
 // Razlozi zbog kojih u „sada” letve stoji broj lanca, a ne mjerenje

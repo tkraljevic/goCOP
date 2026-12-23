@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"math"
 	"path/filepath"
 	"strings"
@@ -878,6 +879,14 @@ func TestKrajnostiKadSitoIzbaciSveKandidate(t *testing.T) {
 	}
 	if n != KandidataKrajnosti || !najmanje {
 		t.Errorf("izostavljeno %d, najmanje %v", n, najmanje)
+	}
+	// sito koje se ne da pročitati: krajnosti nema, a greška ide dalje
+	pokvareno := errors.New("sito se ne da pročitati")
+	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) (bool, error) {
+		return func(time.Time) (bool, error) { return false, pokvareno }
+	})
+	if k, n, cekaju, najmanje, err := o.rs.KrajnostiBezKvara(ctx, id); !errors.Is(err, pokvareno) || k != nil || n != 0 || cekaju != 0 || najmanje {
+		t.Errorf("uz grešku sita: %+v, %d, %d, %v, %v", k, n, cekaju, najmanje, err)
 	}
 }
 
