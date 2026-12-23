@@ -81,6 +81,7 @@ type ArhivaRazmjene struct {
 	Ugradjeno   int
 	Ceka        int
 	CekaBajtova int64
+	Stiglo      int // stigli su, a još nisu ugrađeni
 	NePrati     int
 	Odbijeno    int
 	Trenutno    string
@@ -204,6 +205,9 @@ var razmjenaTmpl = template.Must(template.New("razmjena").Funcs(template.FuncMap
 		return prije(*t)
 	},
 	"zbroj": func(a, b int) int { return a + b },
+	"cekajuUgradnju": func(n int) string {
+		return strconv.Itoa(n) + " " + models.UzBrojHR(n, "paket čeka ugradnju", "paketa čekaju ugradnju", "paketa čeka ugradnju")
+	},
 	"icon": func(name string) template.HTML {
 		return template.HTML(`<svg class="icon" aria-hidden="true"><use href="/static/img/icons.svg#` + template.HTMLEscapeString(name) + `"/></svg>`)
 	},
@@ -245,7 +249,7 @@ var razmjenaTmpl = template.Must(template.New("razmjena").Funcs(template.FuncMap
     <strong>Arhiva vodostaja</strong>
     {{if or .Ceka .Ugradjeno}}
     <div class="razmjena-traka" role="progressbar" aria-valuenow="{{$.ArhivaPostotak}}" aria-valuemin="0" aria-valuemax="100"><span style="width:{{$.ArhivaPostotak}}%"></span></div>
-    <div class="reg-card-sub">ugrađeno {{.Ugradjeno}} od {{zbroj .Ugradjeno .Ceka}} paketa{{if .CekaBajtova}} · još se dohvaća {{mb .CekaBajtova}}{{end}}{{if .Trenutno}} · upravo: {{.Trenutno}}{{end}}{{if .NePrati}} · {{.NePrati}} ne prati (pretplata){{end}}{{if .Odbijeno}} · {{.Odbijeno}} se ne da ugraditi (vidi dnevnik){{end}}</div>
+    <div class="reg-card-sub">ugrađeno {{.Ugradjeno}} od {{zbroj .Ugradjeno .Ceka}} paketa{{if .CekaBajtova}} · još se dohvaća {{mb .CekaBajtova}}{{end}}{{if .Stiglo}} · {{cekajuUgradnju .Stiglo}}{{end}}{{if .Trenutno}} · upravo: {{.Trenutno}}{{end}}{{if .NePrati}} · {{.NePrati}} ne prati (pretplata){{end}}{{if .Odbijeno}} · {{.Odbijeno}} se ne da ugraditi (vidi dnevnik){{end}}</div>
     {{else}}
     <div class="reg-card-sub">{{.UKazalu}} paketa u kazalu{{if .Vlastitih}}, {{.Vlastitih}} izdalo ovo računalo{{end}}{{if .NePrati}}; {{.NePrati}} ne prati (pretplata){{end}}</div>
     {{end}}
