@@ -330,7 +330,8 @@ func satRacunala(sada time.Time) string {
 }
 
 // HandleOcistiKnjigu briše iz knjige verzije koje razmjena ne bi
-// primila i zatim obnovi zapise iz knjige. Smije samo globalni administrator
+// primila i zatim te zapise vrati na ono što je u knjizi ostalo
+// (repository.ObnoviNakonBrisanja). Smije samo globalni administrator
 // s ovog računala ili iz lokalne mreže (ruta je iza samoNaCvoru), a dnevnik
 // programa zapiše tko je to napravio i odakle. Kad sat ovog računala možda
 // kasni, prvi klik ne briše ništa, nego pokaže što provjeriti (ProvjeraSata);
@@ -342,7 +343,7 @@ func (h *DBMaintHandler) HandleOcistiKnjigu(w http.ResponseWriter, r *http.Reque
 		redirectWith(w, r, "/administracija/baza", "error", "Ništa nije obrisano. Sat ovog računala vraćen je unatrag, a program još piše po vremenu prije toga. Provjeri je li sat točan, ponovno pokreni program, pa pokušaj ponovno.")
 		return
 	}
-	n, err := h.rec.ObrisiNeispravne(r.Context(), sada, satJeTocan)
+	obrisane, err := h.rec.ObrisiNeispravne(r.Context(), sada, satJeTocan)
 	if errors.Is(err, ledger.ErrSatKasni) {
 		redirectWith(w, r, stranicaProvjereSata, "error", "Ništa nije obrisano. Sat ovog računala možda kasni ili je prije išao naprijed. Što treba provjeriti, piše niže, u dijelu Knjiga verzija.")
 		return
@@ -351,15 +352,14 @@ func (h *DBMaintHandler) HandleOcistiKnjigu(w http.ResponseWriter, r *http.Reque
 		redirectWith(w, r, "/administracija/baza", "error", "Knjiga nije očišćena: "+err.Error())
 		return
 	}
-	log.Printf("Knjiga verzija: %s je s adrese %s obrisao %d neispravnih verzija (potvrda da je sat točan: %v)", opisOsobe(prijavljeni(r)), klijentIz(r), n, satJeTocan)
-	if err := h.peers.PrebrojiNeispravne(r.Context()); err != nil {
+	log.Printf("Knjiga verzija: %s je s adrese %s obrisao %d neispravnih verzija (potvrda da je sat točan: %v)", opisOsobe(prijavljeni(r)), klijentIz(r), len(obrisane), satJeTocan)
+	// brisanje je gotovo, pa obnova ide do kraja i kad preglednik prekine vezu
+	ctx := context.WithoutCancel(r.Context())
+	if err := h.peers.PrebrojiNeispravne(ctx); err != nil {
 		log.Printf("Knjiga verzija: broj zapisa koji se ne šalju drugima nije osvježen: %v", err)
 	}
-	obrisano := fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "neispravna verzija", "neispravne verzije", "neispravnih verzija"))
-	vrsta, poruka := "success", "Iz knjige je obrisano "+obrisano+". Dio zapisa odmah je obnovljen iz knjige. Očitanja, listovi i upisi dnevnika, dežurstva i propisi nisu, pa provjeri jesu li točni."
-	if _, err := repository.ReplaySurface(r.Context(), h.db(), h.rec); err != nil {
-		vrsta, poruka = "error", fmt.Sprintf("Obrisano je %s, ali zapisi se nisu obnovili iz knjige: %v. Pokreni Obnovi zapise iz knjige.", obrisano, err)
-	}
+	obnova, err := repository.ObnoviNakonBrisanja(ctx, h.db(), h.rec, obrisane)
+	vrsta, poruka := porukaNakonBrisanja(len(obrisane), obnova, err)
 	redirectWith(w, r, "/administracija/baza", vrsta, poruka)
 }
 

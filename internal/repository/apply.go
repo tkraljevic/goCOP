@@ -305,7 +305,11 @@ func ApplyVersions(ctx context.Context, db *sql.DB, rec *ledger.Recorder, versio
 	}
 	nedovrseni.Unlock()
 	if len(failed) > 0 {
-		return &greskaNedovrsenih{broj: len(failed), prva: failed[0].v, err: failed[0].err}
+		g := &greskaNedovrsenih{broj: len(failed), prva: failed[0].v, err: failed[0].err}
+		for _, f := range failed {
+			g.zapisi = append(g.zapisi, f.v.Entity+"|"+f.v.EntityID)
+		}
+		return g
 	}
 	return nil
 }
@@ -323,9 +327,10 @@ func potvrdiPrimjenu(ctx context.Context, tx *sql.Tx, paket []ledger.Version) er
 // greskaNedovrsenih javlja da dio verzija nije prošao na površinu; ostale
 // jesu i potvrđene su, a neuspjele čekaju među nedovršenima
 type greskaNedovrsenih struct {
-	broj int
-	prva ledger.Version
-	err  error
+	broj   int
+	zapisi []string // ključevi neuspjelih, kao u nedovrseni
+	prva   ledger.Version
+	err    error
 }
 
 func (g *greskaNedovrsenih) Error() string {

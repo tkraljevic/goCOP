@@ -876,9 +876,9 @@ nema potpis, pa se uvozi samo na računalu koje je već u mreži, i to samo s
 tog računala ili iz lokalne mreže. Kad u knjizi ima zapisa koje razmjena
 ne prima, npr. s vremenom više od jednog dana u budućnosti, stranica to
 kaže i nudi gumb *Obriši neispravne zapise*; briše samo globalni
-administrator, s tog računala ili iz lokalne mreže. Dio zapisa zatim se
-obnovi iz knjige, a očitanja, listove i upise dnevnika, dežurstva i propise
-poslije treba provjeriti. Prije brisanja provjeri sat računala, koji piše uz gumb: ako
+administrator, s tog računala ili iz lokalne mreže. Program zatim te zapise
+vrati na zadnje ispravno stanje iz knjige. Ako neki ne može vratiti, poruka
+kaže koliko ih je, pa njih provjeri. Prije brisanja provjeri sat računala, koji piše uz gumb: ako
 kasni, i uredni zapisi izgledaju kao da su iz budućnosti. Kad program ne
 može znati jesu li krivi zapisi ili sat, prvi klik ne briše ništa. Stranica
 tada pokaže što sat pokazuje, koliko je takvih zapisa, na kojim su

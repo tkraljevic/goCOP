@@ -222,7 +222,7 @@ func TestIspravakUzSatDanNaprijed(t *testing.T) {
 		t.Fatalf("%+v, %v", p, err)
 	}
 	for ponovno, uputa := range map[bool]string{
-		false: "prepiši što je pisalo u ispravku, jer ga nakon brisanja ovdje više neće biti, i pokreni Obriši neispravne zapise",
+		false: "pokreni Obriši neispravne zapise i ovaj će ispravak ponovno vrijediti",
 		true:  "Najprije ponovno pokreni program, kako piše gore.",
 	} {
 		var b bytes.Buffer
