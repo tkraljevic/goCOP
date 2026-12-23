@@ -161,8 +161,8 @@ func TestObrazacDioniceImaZaglavljeIPrijepis(t *testing.T) {
 			Kind: models.StructureKindEmbankment, AreaID: 34,
 		}},
 	})
-	if n := strings.Count(html, `class="rows-head"`); n != 2 {
-		t.Errorf("zaglavlja stupaca ima %d, očekivano 2 (nasipi i objekti)", n)
+	if n := strings.Count(html, `class="rows-head"`); n != 3 {
+		t.Errorf("zaglavlja stupaca ima %d, očekivano 3 (nasipi, objekti i letve iz Plana)", n)
 	}
 	if strings.Count(html, "Prepiši iz dokumentacije") != 2 {
 		t.Error("nema gumba za prijepis u oba bloka")
