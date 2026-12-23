@@ -26,8 +26,11 @@ import (
 type mreza struct {
 	suti     map[string]time.Duration // poslužitelj → rok njegova klijenta
 	stranica http.HandlerFunc
-	mu       sync.Mutex
-	upita    map[string]int // po poslužitelju i po putanji
+	// traje, kad je zadano, kaže koliko traje odgovor na upit; od
+	// rokUpita dalje upit istekne
+	traje func(*http.Request) time.Duration
+	mu    sync.Mutex
+	upita map[string]int // po poslužitelju i po putanji
 }
 
 func (m *mreza) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -41,6 +44,11 @@ func (m *mreza) RoundTrip(r *http.Request) (*http.Response, error) {
 	rok, suti := m.suti[r.URL.Host]
 	if !suti {
 		rok = time.Second
+		if m.traje != nil {
+			rok = m.traje(r)
+			suti = rok >= rokUpita
+			rok = min(rok, rokUpita)
+		}
 	}
 	cekaj := time.NewTimer(rok)
 	defer cekaj.Stop()
@@ -56,6 +64,9 @@ func (m *mreza) RoundTrip(r *http.Request) (*http.Response, error) {
 	m.stranica(rec, r)
 	return rec.Result(), nil
 }
+
+// rokUpita je koliko zadaniKlijent čeka jedan odgovor
+const rokUpita = 20 * time.Second
 
 const (
 	hostVizugy    = "www.vizugy.hu"
@@ -188,6 +199,58 @@ func TestKrugKadSuteObaIzvora(t *testing.T) {
 			t.Errorf("zabilježeno %d preuzimanja, a nijedan izvor nije odgovorio", len(sp.preuzimanja))
 		}
 	})
+}
+
+// Kad vizugy.hu šuti, a DanubeHIS odgovara, ali sporo, rezerva svih letvi
+// zajedno traje najviše dvije minute, a stranica protoka koja dvaput ne
+// odgovori za pet sekundi više se ne čita.
+func TestRezervaNeOtezeKrug(t *testing.T) {
+	for _, s := range []struct {
+		ime               string
+		vodostaj, protok  time.Duration
+		krug              time.Duration
+		opskrbljeno, puta int // letve koje dobiju sate i upiti stranici protoka
+	}{
+		{"stranica protoka šuti", time.Second, time.Hour, 2*time.Minute + 20*time.Second, 10, 2},
+		{"stranica protoka spora", time.Second, 6 * time.Second, 2*time.Minute + 20*time.Second, 10, 2},
+		{"sve stranice spore", 19 * time.Second, 19 * time.Second, 4 * time.Minute, 5, 2},
+		{"sve radi", time.Second, time.Second, 2*time.Minute + 20*time.Second, 10, 10},
+	} {
+		t.Run(s.ime, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				protoka := 0
+				m := &mreza{suti: map[string]time.Duration{hostVizugy: 30 * time.Second}, stranica: satiDanubeHIS,
+					traje: func(r *http.Request) time.Duration {
+						if r.URL.RawQuery != "" {
+							protoka++
+							return s.protok
+						}
+						return s.vodostaj
+					}}
+				var letve []models.Station
+				for sifra := range RezervaDanubeHIS {
+					letve = append(letve, models.Station{ID: uuid.New(), Name: sifra, Code: sifra, JavniUvoz: true,
+						JavniURL: AdresaVizugy("16496059-97AB-11D4-BB62-00508BA24287")})
+				}
+				uv, _, dnevnik := uvoznikNaMrezi(m, letve)
+				pocetak := time.Now()
+				n := uv.PreuzmiSve(context.Background())
+				if d := time.Since(pocetak); d != s.krug {
+					t.Errorf("krug je trajao %s, želim %s", d, s.krug)
+				}
+				if n != 3*s.opskrbljeno || protoka != s.puta {
+					t.Errorf("upisano %d, želim %d; stranica protoka čitana %d puta, želim %d", n, 3*s.opskrbljeno, protoka, s.puta)
+				}
+				z := strings.Join(*dnevnik, "\n")
+				if preskoceno := strings.Count(z, "vrijeme za rezervu u ovom krugu je potrošeno"); preskoceno != max(0, len(letve)-s.opskrbljeno-1) {
+					t.Errorf("preskočeno %d letvi:\n%s", preskoceno, z)
+				}
+				if uv.sporIzvor(PodrijetloDanubeHIS) {
+					t.Error("DanubeHIS koji odgovara smatra se izvorom koji šuti")
+				}
+			})
+		})
+	}
 }
 
 // Krug koji istekne ili se prekine usred upita ne broji se izvoru: iduća

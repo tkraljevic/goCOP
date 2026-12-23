@@ -20,7 +20,7 @@ const SporIzvorNakon = 2
 // izvora koji šuti čeka najviše dva takva roka.
 const (
 	rokIzvora  = 60 * time.Second // dva pokušaja po 30 s (vizugyKlijent)
-	rokRezerve = 40 * time.Second // dva pokušaja po 20 s (zadaniKlijent)
+	rokRezerve = 40 * time.Second // dva pokušaja po 20 s (zadaniKlijent), samo za vodostaje
 )
 
 // errSporIzvor je stanje letve koju krug preskače jer joj izvor ne odgovara
@@ -44,17 +44,22 @@ func (u *Uvoznik) ocitanjaIzvora(krug context.Context, rok time.Duration, izvor 
 	defer otkazi()
 	var redci []Redak
 	var err error
-	// u snimci potrošnje vidi se koji izvor je koliko radio
-	potrosnja.Oznaci(ctx, func(ctx context.Context) {
+	uzOznakuIzvora(ctx, naziv, func(ctx context.Context) {
 		redci, err = izvor.Ocitanja(ctx, adresa)
 		if err != nil && isteklo(err) && ctx.Err() == nil {
 			redci, err = izvor.Ocitanja(ctx, adresa)
 		}
-	}, potrosnja.KljucKoraka, potrosnja.KorakUvozVodostaja, potrosnja.KljucIzvora, naziv)
+	})
 	if krug.Err() == nil {
 		u.zabiljeziOdziv(naziv, err)
 	}
 	return redci, err
+}
+
+// uzOznakuIzvora radi posao pod oznakom izvora, pa se u snimci potrošnje vidi
+// koji izvor je koliko radio
+func uzOznakuIzvora(ctx context.Context, naziv string, posao func(context.Context)) {
+	potrosnja.Oznaci(ctx, posao, potrosnja.KljucKoraka, potrosnja.KorakUvozVodostaja, potrosnja.KljucIzvora, naziv)
 }
 
 // sporIzvor javlja preskače li ovaj krug izvor
