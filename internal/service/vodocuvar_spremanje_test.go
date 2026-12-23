@@ -376,6 +376,15 @@ func TestZakljucenListSeNeMijenja(t *testing.T) {
 	vdGreska(t, err, "je predan i više se ne mijenja")
 	_, err = o.vs.Spremi(ctx, u, dan, vdUnos("drugi opis"), true)
 	vdGreska(t, err, "je predan i više se ne mijenja")
+	ponovljena := (*PonovljenaPredaja)(nil)
+	if errors.As(err, &ponovljena) {
+		t.Error("predaja s drugim opisom smatra se ponovljenom")
+	}
+	_, err = o.vs.Spremi(ctx, u, dan, vdUnos("obilazak nasipa"), true)
+	vdGreska(t, err, "je predan i više se ne mijenja")
+	if !errors.As(err, &ponovljena) || ponovljena.List.ID != predan.ID {
+		t.Errorf("ista predaja poslana dvaput: %v", err)
+	}
 	if l := o.vdListIzBaze(t, u, dan); l.Opis != "obilazak nasipa" || !l.PredanoAt.Equal(*predan.PredanoAt) {
 		t.Errorf("predan list promijenjen: %q %v", l.Opis, l.PredanoAt)
 	}

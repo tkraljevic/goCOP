@@ -189,3 +189,46 @@ func TestKrivaLozinkaVracaUpisano(t *testing.T) {
 		t.Errorf("list je upisan: %+v %v", l, err)
 	}
 }
+
+// Predaja poslana dvaput, npr. osvježavanjem stranice, otvara predani list s
+// porukom da je već predan i ništa ne mijenja. Kad je na obrascu nešto drugo,
+// ili kad se list samo sprema, vodočuvar i dalje dobiva upozorenje i upisano.
+func TestPonovljenaPredaja(t *testing.T) {
+	dan := time.Date(2025, 6, 11, 0, 0, 0, 0, models.Zagreb)
+	o := novaOkolinaDnevnika(t)
+	o.vod.SetSat(func() time.Time { return dan.Add(16 * time.Hour) })
+	zadatak := o.zadatakPeri(t, dan)
+	forma := upisanList(dan, zadatak)
+	forma.Set("radnja", "predaj")
+	forma.Set("od", "7:15")
+	forma.Set("opis", forma.Get("opis")+"\n")
+	posalji := func(f url.Values) *httptest.ResponseRecorder {
+		return o.zovi(t, o.vodocuvar, http.MethodPost, "/vodocuvar/spremi", f)
+	}
+	if s := ishodSpremanja(posalji(forma)); !strings.Contains(s, "je potpisan i predan") {
+		t.Fatalf("predaja: %s", s)
+	}
+	predan, err := o.repo.ZaDan(t.Context(), o.vodocuvar.ID.String(), dan)
+	if err != nil || predan == nil {
+		t.Fatalf("predan list: %v", err)
+	}
+	if w := posalji(forma); w.Code != http.StatusSeeOther || ishodSpremanja(w) != "/vodocuvar/"+predan.ID+"?success=List 1 je već predan." {
+		t.Errorf("ponovljena predaja: %d %s", w.Code, ishodSpremanja(w))
+	}
+	const upozorenje = "List nije spremljen: list od 11.06.2025. je predan i više se ne mijenja. Upisano je ostalo na stranici."
+	for polje, v := range map[string]string{"opis": "dopunjen opis", "od": "08:00", "do": "", "zapazanja": "", "radnja": "spremi",
+		"zadatak_status_" + zadatak: models.ZadatakOdbacen, "zadatak_obavljeno_" + zadatak: "brava popravljena", "zadatak_status_drugi": models.ZadatakOtvoren} {
+		drukcija := url.Values{}
+		for k := range forma {
+			drukcija.Set(k, forma.Get(k))
+		}
+		drukcija.Set(polje, v)
+		if w := posalji(drukcija); w.Code != http.StatusUnprocessableEntity || ishodSpremanja(w) != upozorenje {
+			t.Errorf("drukčije polje %s: %d %s", polje, w.Code, ishodSpremanja(w))
+		}
+	}
+	poslije, err := o.repo.ZaDan(t.Context(), o.vodocuvar.ID.String(), dan)
+	if err != nil || !poslije.UpdatedAt.Equal(predan.UpdatedAt) || poslije.Opis != predan.Opis {
+		t.Errorf("predani list je promijenjen: %+v %v", poslije, err)
+	}
+}

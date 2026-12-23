@@ -278,7 +278,11 @@ func TestVodocuvarskiDnevnikKrozRute(t *testing.T) {
 			t.Errorf("predani list nema %q", x)
 		}
 	}
-	// predan list se ne mijenja
+	// ponovljena predaja otvara predani list, a drukčiji sadržaj ga ne mijenja
+	if l := ishodSpremanja(zovi(markic, http.MethodPost, "/vodocuvar/spremi", forma)); !strings.HasSuffix(l, "success=List 1 je već predan.") {
+		t.Errorf("ponovljena predaja: %s", l)
+	}
+	forma.Set("opis", "nešto drugo")
 	if l := ishodSpremanja(zovi(markic, http.MethodPost, "/vodocuvar/spremi", forma)); !strings.Contains(l, "više se ne mijenja") {
 		t.Errorf("predan list: %s", l)
 	}

@@ -517,7 +517,7 @@ func (h *VodocuvarHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) 
 	}
 	l, napomena, err := s.SpremiSPorukom(r.Context(), u, dan, unos, predaj)
 	if err != nil {
-		h.vratiObrazac(w, r, dan, unos, err)
+		h.nijeSpremljen(w, r, dan, unos, err)
 		return
 	}
 	if l.Predan() {

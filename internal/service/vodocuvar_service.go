@@ -618,21 +618,14 @@ func (s *VodocuvarService) SpremiSPorukom(ctx context.Context, u *models.User, d
 		return nil, "", fmt.Errorf("list od %s prenesen je iz ranije evidencije i ne uređuje se", l.Datum.In(models.Zagreb).Format("02.01.2006."))
 	}
 	if l.Predan() {
-		return nil, "", fmt.Errorf("list od %s je predan i više se ne mijenja", l.Datum.In(models.Zagreb).Format("02.01.2006."))
+		return nil, "", vecPredan(l, unos, predaj)
 	}
 	if err := s.provjeriKnjigu(dan, "list nije spremljen"); err != nil {
 		return nil, "", err
 	}
-	// radno vrijeme se sprema kao SS:MM, i kad je upisano „7:00”
-	var sati [2]string
-	for i, v := range []string{unos.Od, unos.Do} {
-		t, err := time.Parse("15:04", strings.TrimSpace(v))
-		if err != nil {
-			return nil, "", fmt.Errorf("radno vrijeme upiši kao sate i minute, npr. 08:00")
-		}
-		sati[i] = t.Format("15:04")
+	if l.Od, l.Do, err = radnoVrijeme(unos); err != nil {
+		return nil, "", err
 	}
-	l.Od, l.Do = sati[0], sati[1]
 	l.Prilike, l.Naredbe, l.Opis, l.Zapazanja = strings.TrimSpace(unos.Prilike), strings.TrimSpace(unos.Naredbe), strings.TrimSpace(unos.Opis), strings.TrimSpace(unos.Zapazanja)
 	// zadaci: stanje s obrasca
 	if l.Zadaci, err = s.zadaciNaListu(ctx, u.ID.String(), dan, l.Zadaci); err != nil {

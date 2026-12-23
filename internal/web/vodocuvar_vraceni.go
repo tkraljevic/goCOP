@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,6 +24,16 @@ func unosLista(r *http.Request) service.UnosLista {
 		}
 	}
 	return unos
+}
+
+// nijeSpremljen odgovara kad spremanje ili predaja ne uspije. Predaju koju je
+// vodočuvar samo ponovio, npr. osvježavanjem stranice, vodi na predani list.
+func (h *VodocuvarHandler) nijeSpremljen(w http.ResponseWriter, r *http.Request, dan time.Time, unos service.UnosLista, err error) {
+	if p := (*service.PonovljenaPredaja)(nil); errors.As(err, &p) {
+		redirectWith(w, r, "/vodocuvar/"+p.List.ID, "success", "List "+strconv.Itoa(p.List.Broj)+" je već predan.")
+		return
+	}
+	h.vratiObrazac(w, r, dan, unos, err)
 }
 
 // vratiObrazac pokaže isti obrazac sa svime što je upisano i s razlogom zašto

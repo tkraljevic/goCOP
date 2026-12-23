@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"gocop/internal/models"
@@ -13,6 +15,66 @@ import (
 // ErrOstaoNacrt stoji uz grešku predaje kad list nije predan, a upisano je
 // ipak spremljeno kao nacrt
 var ErrOstaoNacrt = errors.New("upisano je spremljeno kao nacrt")
+
+// PonovljenaPredaja je greška predaje lista koji je isti vodočuvar već predao
+// s istim sadržajem: osvježio je stranicu ili dvaput pritisnuo gumb. Ništa
+// nije izgubljeno, pa mu se pokaže predani list.
+type PonovljenaPredaja struct{ List *models.VodocuvarskiList }
+
+func (p *PonovljenaPredaja) Error() string { return porukaPredanog(p.List) }
+
+func porukaPredanog(l *models.VodocuvarskiList) string {
+	return fmt.Sprintf("list od %s je predan i više se ne mijenja", l.Datum.In(models.Zagreb).Format("02.01.2006."))
+}
+
+// vecPredan je greška spremanja ili predaje lista koji je već predan
+func vecPredan(l *models.VodocuvarskiList, unos UnosLista, predaj bool) error {
+	if predaj && istiSadrzaj(l, unos) {
+		return &PonovljenaPredaja{List: l}
+	}
+	return errors.New(porukaPredanog(l))
+}
+
+// istiSadrzaj javlja nosi li obrazac isto što i spremljeni list. Zadatak čiji
+// je odgovor pri predaji zamijenjen onim iz evidencije nije isti.
+func istiSadrzaj(l *models.VodocuvarskiList, unos UnosLista) bool {
+	od, do, err := radnoVrijeme(unos)
+	if err != nil || od != l.Od || do != l.Do {
+		return false
+	}
+	upisano := [4]string{unos.Prilike, unos.Naredbe, unos.Opis, unos.Zapazanja}
+	for i := range upisano {
+		upisano[i] = strings.TrimSpace(upisano[i])
+	}
+	return upisano == [4]string{l.Prilike, l.Naredbe, l.Opis, l.Zapazanja} && istiZadaci(l.Zadaci, unos.Zadaci)
+}
+
+// istiZadaci javlja nose li zadaci lista stanja i odgovore s obrasca
+func istiZadaci(zadaci []models.ZadatakNaListu, unos map[string]UnosZadatka) bool {
+	naListu := map[string]UnosZadatka{}
+	for _, z := range zadaci {
+		naListu[z.ID] = UnosZadatka{Status: z.Status, Obavljeno: z.Obavljeno}
+	}
+	for id, un := range unos {
+		if z, ima := naListu[id]; !ima || z.Status != un.Status || z.Obavljeno != strings.TrimSpace(un.Obavljeno) {
+			return false
+		}
+	}
+	return true
+}
+
+// radnoVrijeme je radno vrijeme s obrasca kao SS:MM, i kad je upisano „7:00”
+func radnoVrijeme(unos UnosLista) (od, do string, err error) {
+	var sati [2]string
+	for i, v := range []string{unos.Od, unos.Do} {
+		t, err := time.Parse("15:04", strings.TrimSpace(v))
+		if err != nil {
+			return "", "", fmt.Errorf("radno vrijeme upiši kao sate i minute, npr. 08:00")
+		}
+		sati[i] = t.Format("15:04")
+	}
+	return sati[0], sati[1], nil
+}
 
 // ListSUpisanim je list za obrazac koji se vraća vodočuvaru jer spremanje ili
 // predaja nije uspjela: list kakav je u bazi, ili nov kad ga nema, a preko
