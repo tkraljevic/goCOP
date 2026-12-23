@@ -84,6 +84,9 @@ func (p Prosijano) Izbacenih() int { return len(p.izbaceni) }
 // Prosij gleda automatska očitanja letve od od do do i kaže koja prognoza ne
 // uzima. Ručno upisano očitanje sito ne dira. Pravila gledaju i razinu prije
 // i očitanja poslije, pa razdoblje treba biti šire od onoga što se pokazuje.
+// Kad se kvar ili čekanje ručnog ne da provjeriti, vraća grešku, kao
+// ProsijOcitanja: stranica tada vrijednost iz kvara ne smije pokazati kao
+// mjerenje. Lanac i dalje računa s onim što se dalo pročitati.
 func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Prosijano, error) {
 	// u bazi čvora vrijeme očitanja stoji u UTC-u
 	sati, err := s.o.citajSate(ctx, letva, od.UTC(), do.UTC())
@@ -92,7 +95,10 @@ func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Pros
 	}
 	p, automatski := gledaniSati(sati)
 	s.o.bezSkokova(ctx, letva, sati)
-	kvarovi := s.o.bezZaglavljenih(ctx, letva, sati)
+	kvarovi, err := s.o.kvaroviIIzbaci(ctx, letva, sati)
+	if err != nil {
+		return Prosijano{}, err
+	}
 	for sat, auto := range automatski {
 		if _, ostao := sati[sat]; auto && !ostao {
 			p.izbaceni[sat] = true
@@ -105,9 +111,9 @@ func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Pros
 // ProsijOcitanja je Prosij nad zadanim očitanjima letve, a ne nad živom
 // tablicom: izvoz izdanja treba i očitanja koja su već u arhivi
 // (ReadingRepository.List). Sat očitanja, skokovi i kvarovi idu istim
-// pravilima. Za razliku od Prosij, greška prepoznavanja kvarova se vraća:
-// izvoz tada ne smije uzeti sat u kvaru kao mjerenje. Očitanja idu redom
-// upisa, kao iz tablice, pa od dva u istom trenutku sito i ovdje uzme prije
+// pravilima, a greška prepoznavanja kvarova se vraća, kao u Prosij: izvoz
+// tada ne smije uzeti sat u kvaru kao mjerenje. Očitanja idu redom upisa,
+// kao iz tablice, pa od dva u istom trenutku sito i ovdje uzme prije
 // upisano.
 func (s *Sito) ProsijOcitanja(ctx context.Context, letva string, rs []models.Reading) (Prosijano, error) {
 	rs = slices.Clone(rs)

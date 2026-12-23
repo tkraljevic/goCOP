@@ -31,8 +31,9 @@ type ZaboravljenoRazdoblje struct {
 // javnaIzArhive zna odakle se čitaju obrisana javna očitanja: trenutni
 // čitač arhive i arhivski izvor svakog živog podrijetla.
 type javnaIzArhive struct {
-	arhiva func() *ArhivaRepository
-	izvori map[string]string
+	arhiva    func() *ArhivaRepository
+	izvori    map[string]string
+	krajnosti zapamceneKrajnosti // krajnosti iz arhive po letvi (krajnosti_iz_arhive.go)
 }
 
 // PostaviJavnaIzArhive uključuje dopunu popisa očitanja iz arhive. Arhiva se

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"slices"
 	"strings"
@@ -33,8 +34,9 @@ type SitoOcitanja interface {
 
 // SitoIzvoza prosije zadana očitanja letve (prognoza.Sito.ProsijOcitanja).
 // Izvoz izdanja njime gleda i očitanja koja su već u arhivi, a greška
-// prepoznavanja kvarova mu se vraća. Za razliku od sita stranice čeka da se
-// svojstva letve nauče, pa vidi i kvar koji prepoznavač tek treba naučiti.
+// prepoznavanja kvarova mu se vraća, kao i situ stranice. Za razliku od sita
+// stranice čeka da se svojstva letve nauče, pa vidi i kvar koji
+// prepoznavač tek treba naučiti.
 type SitoIzvoza interface {
 	ProsijOcitanja(ctx context.Context, letva string, rs []models.Reading) (prognoza.Prosijano, error)
 }
@@ -157,20 +159,11 @@ func (h *PrognozeHandler) mjerenjaBezKvara(ctx context.Context, st models.Statio
 // iz mjerenja uzima samo vodostaj, pa joj ručni protok bez vodostaja ne
 // treba. Iz sata koji je sito uzelo kao ručni miču se i automatska
 // (prosijano). Inače u satu s ručnim očitanjem ostaju sva očitanja: jutro
-// profila ima svoje pravilo za ručno, a „sada” bira jedno (jednoUSatu).
+// profila ima svoje pravilo za ručno, a „sada” bira jedno (sadaLetve).
 func (h *PrognozeHandler) prosijanaMjerenja(ctx context.Context, st models.Station, od, do time.Time,
 	ne func(prognoza.Prosijano, time.Time) bool) ([]models.Reading, error) {
 	rs, p, err := h.ocitanjaISito(ctx, st, od, do)
 	return prosijano(rs, p, ne), err
-}
-
-// jednoUSatu su mjerenja letve kao prosijanaMjerenja, ali u satu s ručnim
-// očitanjem ostaje samo očitanje s prednošću, kao u lancu
-// (prednostUSatuSRucnim). Za „sada”.
-func (h *PrognozeHandler) jednoUSatu(ctx context.Context, st models.Station, od, do time.Time,
-	ne func(prognoza.Prosijano, time.Time) bool) ([]models.Reading, error) {
-	rs, p, err := h.ocitanjaISito(ctx, st, od, do)
-	return prosijano(prednostUSatuSRucnim(rs, p), p, ne), err
 }
 
 // prosijano su očitanja rs bez automatskih kojima sito p kaže da ne valjaju
@@ -203,6 +196,9 @@ func (h *PrognozeHandler) ocitanjaISito(ctx context.Context, st models.Station, 
 	}
 	p, err := h.prosijano(ctx, sito, st.Code, rs, od, do)
 	if err != nil {
+		if !errors.Is(err, context.Canceled) {
+			log.Printf("prognoze: sito letve %s se ne da pročitati: %v", st.Code, err)
+		}
 		return nil, nil, err
 	}
 	return rs, &p, nil
@@ -520,37 +516,74 @@ func uzStanjeSita(ctx context.Context) context.Context {
 	return context.WithValue(ctx, kljucStanjaSita{}, &stanjaZahtjeva{letve: map[string]stanjeLetve{}})
 }
 
+// sitoKrajnostiArhive je sitoKrajnosti za kandidate iz arhive: isti
+// prozori, a očitanja daje citaj, pa sito vidi i sate koje je baza
+// zaboravila (prognoza.Sito.ProsijOcitanja). Sito bez toga ne izbacuje
+// ništa, kao i bez sita. Greška čitanja ili sita vraća se kao kod
+// sitoKrajnosti.
+func sitoKrajnostiArhive(sito func() SitoOcitanja) service.SitoArhive {
+	return func(ctx context.Context, letva string, citaj func(od, do time.Time) ([]models.Reading, error)) func(time.Time) (service.SudKrajnosti, error) {
+		s, ok := sito().(SitoIzvoza)
+		if !ok {
+			return func(time.Time) (service.SudKrajnosti, error) { return service.KrajnostMjerenje, nil }
+		}
+		return uProzorima(func(od, do time.Time) (prognoza.Prosijano, error) {
+			rs, err := citaj(od, do)
+			if err != nil {
+				return prognoza.Prosijano{}, err
+			}
+			return s.ProsijOcitanja(ctx, letva, rs)
+		})
+	}
+}
+
+// uProzorima kaže što sito kaže o satu (sudKrajnosti), prosijavajući ProzorSita oko njega
+// (uz OkoSita sa svake strane) i pamteći prosijane prozore. Kad se prozor ne
+// da prosijati, vraća grešku i pamti je: sito se za to traženje više ne
+// pita.
+func uProzorima(prosij func(od, do time.Time) (prognoza.Prosijano, error)) func(time.Time) (service.SudKrajnosti, error) {
+	type prozor struct {
+		od, do time.Time
+		p      prognoza.Prosijano
+	}
+	var prozori []prozor
+	var greska error
+	return func(kad time.Time) (service.SudKrajnosti, error) {
+		if greska != nil {
+			return service.KrajnostMjerenje, greska
+		}
+		for _, pr := range prozori {
+			if !kad.Before(pr.od) && !kad.After(pr.do) {
+				return sudKrajnosti(pr.p, kad), nil
+			}
+		}
+		od, do := kad.Add(-ProzorSita/2), kad.Add(ProzorSita/2)
+		p, err := prosij(od.Add(-OkoSita), do.Add(OkoSita))
+		if err != nil {
+			greska = err
+			return service.KrajnostMjerenje, err
+		}
+		prozori = append(prozori, prozor{od: od, do: do, p: p})
+		return sudKrajnosti(p, kad), nil
+	}
+}
+
 // sitoKrajnosti daje krajnostima iz očitanja sito prognoze
 // (service.SitoKrajnosti). Kandidat krajnosti gleda se u prozoru
 // ProzorSita oko sebe, s OkoSita na oba kraja; kandidat koji pada u već
-// prosijan prozor ne pita sito ponovno. Kad se sito ne da pročitati,
-// očitanje ostaje: vrijednosti izvan općeg raspona krajnosti su već
-// izostavile.
+// prosijan prozor ne pita sito ponovno. Kad se sito ne da pročitati (i
+// kad se ne da pročitati čekanje ručnog očitanja), vraća grešku i pamti je:
+// sito se za to traženje više ne pita, a krajnosti se ne prikazuju, jer
+// kvar ne smije stajati kao najviši vodostaj.
 func sitoKrajnosti(sito func() SitoOcitanja) service.SitoKrajnosti {
-	return func(ctx context.Context, letva string) func(time.Time) service.SudKrajnosti {
+	return func(ctx context.Context, letva string) func(time.Time) (service.SudKrajnosti, error) {
 		s := sito()
 		if s == nil {
-			return func(time.Time) service.SudKrajnosti { return service.KrajnostMjerenje }
+			return func(time.Time) (service.SudKrajnosti, error) { return service.KrajnostMjerenje, nil }
 		}
-		type prozor struct {
-			od, do time.Time
-			p      prognoza.Prosijano
-		}
-		var prozori []prozor
-		return func(kad time.Time) service.SudKrajnosti {
-			for _, pr := range prozori {
-				if !kad.Before(pr.od) && !kad.After(pr.do) {
-					return sudKrajnosti(pr.p, kad)
-				}
-			}
-			od, do := kad.Add(-ProzorSita/2), kad.Add(ProzorSita/2)
-			p, err := s.Prosij(ctx, letva, od.Add(-OkoSita), do.Add(OkoSita))
-			if err != nil {
-				return service.KrajnostMjerenje
-			}
-			prozori = append(prozori, prozor{od: od, do: do, p: p})
-			return sudKrajnosti(p, kad)
-		}
+		return uProzorima(func(od, do time.Time) (prognoza.Prosijano, error) {
+			return s.Prosij(ctx, letva, od, do)
+		})
 	}
 }
 

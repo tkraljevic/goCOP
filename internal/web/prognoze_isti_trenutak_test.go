@@ -194,7 +194,7 @@ func TestSadaRucnoUzNeprepoznatKvar(t *testing.T) {
 	r.satno("srednja", izdano.Add(-47*time.Hour), izdano.Add(-4*time.Hour), mirno(120))
 	r.satno("srednja", izdano.Add(-3*time.Hour), izdano.Add(-time.Hour), mirno(1400))
 	r.rucnoNaSrednju(izdano.Add(-70*time.Minute), 125)
-	r.h.sadaMjerenjem(context.Background(), r.postaje, u.pregled, izdano)
+	r.h.sadaMjerenjem(context.Background(), r.postaje, u.pregled, izdano, time.Time{})
 	if l := u.pregled[1]; l.Sada["vodostaj"] != 125 || !l.SadaKad.Equal(izdano.Add(-70*time.Minute)) {
 		t.Errorf("sada %v u %s, želim ručnih 125 cm", l.Sada, l.SadaKad)
 	}
@@ -374,7 +374,7 @@ func TestIstiTrenutakSadaIGrafJednako(t *testing.T) {
 			zelim = 131
 		}
 		letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": zelim}}}
-		r.h.sadaMjerenjem(ctx, r.postaje, letve, jedanaest)
+		r.h.sadaMjerenjem(ctx, r.postaje, letve, jedanaest, time.Time{})
 		m, _, _ := r.h.mjerenoSatno(ctx, r.postaje["srednja"], jedanaest, 3)
 		if letve[0].Sada["vodostaj"] != zelim || m[0] != zelim {
 			t.Errorf("ručno upisano prvo %v: sada %v, graf %v, želim %v", rucnoPrvo, letve[0].Sada["vodostaj"], m[0], zelim)

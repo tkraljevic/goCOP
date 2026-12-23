@@ -111,9 +111,9 @@ func TestKrajnostiBezUredjajaIzRucnogSata(t *testing.T) {
 		}
 		rs := r.h.readings
 		rs.SetSitoKrajnosti(sitoKrajnosti(func() SitoOcitanja { return r.sito }))
-		k, n, _, _ := rs.KrajnostiBezKvara(context.Background(), r.postaje["srednja"].ID.String())
-		if len(k) == 0 || k[0].LevelCm != s.najvisi || n != s.kvarova {
-			t.Errorf("kvar %v, ručno prvo %v: najviši %+v, izostavljeno %d; želim %d i %d", s.kvar, s.rucnoPrvo, k, n, s.najvisi, s.kvarova)
+		k, n, _, _, err := rs.KrajnostiBezKvara(context.Background(), r.postaje["srednja"].ID.String())
+		if err != nil || len(k) == 0 || k[0].LevelCm != s.najvisi || n != s.kvarova {
+			t.Errorf("kvar %v, ručno prvo %v: najviši %+v, izostavljeno %d, %v; želim %d i %d", s.kvar, s.rucnoPrvo, k, n, err, s.najvisi, s.kvarova)
 		}
 	}
 }
@@ -135,7 +135,7 @@ func TestSadaIGrafKadRucnoStigneRazmjenom(t *testing.T) {
 		t.Fatal(err)
 	}
 	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 999}}}
-	r.h.sadaMjerenjem(ctx, r.postaje, letve, jedanaest)
+	r.h.sadaMjerenjem(ctx, r.postaje, letve, jedanaest, time.Time{})
 	m, _, _ := r.h.mjerenoSatno(ctx, r.postaje["srednja"], jedanaest, 3)
 	if letve[0].Sada["vodostaj"] != 131 || m[0] != 131 {
 		t.Errorf("sada %v, graf %v, želim ručno 131", letve[0].Sada["vodostaj"], m[0])

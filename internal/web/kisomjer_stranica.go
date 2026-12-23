@@ -35,6 +35,15 @@ type KisomjerStranicaHandler struct {
 	mjerenja func() *kisomjeri.Spremiste
 	tmpl     func(string) *template.Template
 	snijeg   func() *snijeg.Izvor // snijeg na tlu u alpskim slivovima; nil ili nil izvor bez njega
+	sat      func() time.Time     // nil: time.Now; test ga zamijeni
+}
+
+// sad je sadašnje vrijeme po satu stranice
+func (h *KisomjerStranicaHandler) sad() time.Time {
+	if h.sat != nil {
+		return h.sat()
+	}
+	return time.Now()
 }
 
 // RedKise je jedna vrijednost u popisu: sat (ili 12 sati) koji završava u
@@ -226,7 +235,7 @@ func (h *KisomjerStranicaHandler) ShowOcitanja(w http.ResponseWriter, r *http.Re
 			p.Korak = "dnevni"
 		}
 	}
-	sada := time.Now()
+	sada := h.sad()
 	od := sada.Add(-time.Duration(dana) * 24 * time.Hour)
 	satni, dnevni := h.nizKise(r.Context(), p.Tocka, od, sada)
 	h.snijegUNizu(r.Context(), p, satni, dnevni, od, sada)

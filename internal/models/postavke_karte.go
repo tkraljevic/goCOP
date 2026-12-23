@@ -393,6 +393,7 @@ func (p PodlogaKarte) provjere() []struct {
 	}{
 		{p.Naziv == "", "upiši naziv podloge"},
 		{len([]rune(p.Naziv)) > 40, "naziv je dulji od 40 znakova"},
+		{strings.ContainsAny(p.Naziv, "<>"), "naziv je običan tekst, bez znakova < i >"},
 		{p.Vrsta != PodlogaXYZ && p.Vrsta != PodlogaWMS, "vrsta podloge je pločice (XYZ) ili WMS"},
 		{strings.ContainsAny(p.Zasluge, "<>"), "natpis o podrijetlu je običan tekst, bez znakova < i >"},
 		{strings.ContainsAny(p.Kljuc, " \t\r\n\"'<>"), "ključ ne smije imati razmake ni navodnike"},

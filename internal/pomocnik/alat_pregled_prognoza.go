@@ -76,6 +76,9 @@ type PrognozaUkratko struct {
 	NowLevelCm    *float64   `json:"now_level_cm,omitempty"`
 	NowMeasuredAt *time.Time `json:"now_measured_at,omitempty"`
 	ComputedNowCm *float64   `json:"computed_now_cm,omitempty"`
+	NotMeasured   string     `json:"now_not_measured,omitempty"`
+	ComputedNote  string     `json:"computed_now_note,omitempty"`
+	DeviceNote    string     `json:"now_device_note,omitempty"`
 	NowFlowM3s    *float64   `json:"now_flow_m3s,omitempty"`
 	Screen        redom      `json:"screen"`
 	Threshold     string     `json:"threshold_reached,omitempty"`
@@ -87,7 +90,12 @@ type PrognozaUkratko struct {
 // kakoCitatiPregled kaže modelu kako čitati sažete vrijednosti
 const kakoCitatiPregled = "Letve su po vodama, redom kao na stranici Prognoze. screen je vodostaj u cm u " +
 	"terminima iz terms, u zagradi pojas nesigurnosti (nije najniži ni najviši vodostaj). now_level_cm je mjerenje; letva koja u satu izdanja još nije " +
-	"izmjerena ima now_measured_at i computed_now_cm (izračunato, nije mjerenje). peak je vrh vala na zaslonu. no_forecast kaže zašto naše prognoze za letvu nema i, kad postoji, upućuje na tuđu u compare_forecasts. " +
+	"izmjerena ima now_measured_at i computed_now_cm (izračunato, nije mjerenje); uz computed_now_note broj nije izračunat, " +
+	"nego dolazi od očitanja mjernog uređaja od kojeg prognoza polazi (kad se ne slaže s ručnim, provjeriti treba oba). " +
+	"Uz now_device_note je now_level_cm ručno očitanje, a mjerni uređaj iz istog sata javlja nešto što se od njega razlikuje " +
+	"više od 150 cm. Letva koja u zadnja 24 h nema mjerenja, čiji kvar " +
+	"mjernog uređaja prognoza uzima, kojoj vrijednosti čekaju ručno očitanje ili kojoj se mjerenja sad ne daju provjeriti, nema " +
+	"now_level_cm, nego samo computed_now_cm, a now_not_measured kaže zašto. peak je vrh vala na zaslonu. no_forecast kaže zašto naše prognoze za letvu nema i, kad postoji, upućuje na tuđu u compare_forecasts. " +
 	"Za model kojim je termin računat, protok, satni lanac i dnevni model jedne letve zovi get_forecast."
 
 // getForecastsSummary: izdanje za sve letve koje prolaze filtre, redom kao na
@@ -233,7 +241,7 @@ func prognozaUkratko(p prognozaLetve) PrognozaUkratko {
 	izd := p.izd
 	out := PrognozaUkratko{Name: p.st.Name, NotConnected: izd.Nepovezana,
 		NowLevelCm: zaokruzeno(izd.SadaCm), NowMeasuredAt: uNasem(izd.SadaKad), ComputedNowCm: zaokruzeno(izd.SadaRacun),
-		NowFlowM3s: zaokruzenProtok(izd.SadaQ), Screen: redom{}, Doubtful: izd.Upitno, Variant: izd.Rezerva}
+		NotMeasured: izd.nijeIzmjereno(), ComputedNote: izd.racunIzKvara(), DeviceNote: izd.UredjajNeSlaze, NowFlowM3s: zaokruzenProtok(izd.SadaQ), Screen: redom{}, Doubtful: izd.Upitno, Variant: izd.Rezerva}
 	if izd.Racuna == "protok" {
 		out.ComputesIn = izd.Racuna
 	}

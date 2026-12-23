@@ -185,10 +185,12 @@
         {{if .SadaCm}}<div class="prog-sad-cm">{{.SadaCm}} <span class="prog-jed">{{if .SadaJed}}{{.SadaJed}}{{else}}cm{{end}}</span></div>{{end}}
         {{if .SadaQ}}<div class="prog-druga">{{.SadaQ}} m³/s</div>{{end}}
         {{if .SadaIzmjereno}}<div class="prog-druga">{{.SadaIzmjereno}}</div>{{end}}
-        {{if .SadaIzracunato}}<div class="prog-druga" title="Letva u satu izdanja još nije javila mjerenje. Ovaj broj je izračunat iz letvi uzvodno.">{{.SadaIzracunato}}</div>{{end}}
+        {{if .SadaUredjaj}}<div class="prog-druga prog-polazi" title="Lanac polazi od ručnog očitanja. Provjeri i ručno očitanje i mjerni uređaj.">{{.SadaUredjaj}}</div>{{end}}
+        {{if .SadaIzracunato}}<div class="prog-druga{{if .SadaPolaziOdKvara}} prog-polazi{{end}}" title="{{.SadaIzracunatoOblacic}}">{{.SadaIzracunato}}</div>{{end}}
+        {{if .SadaBezMjerenja}}<div class="prog-druga prog-bez-mjerenja" title="{{.SadaOblacic}}">{{.SadaBezMjerenja}}<br>{{.SadaRazlog}}</div>{{end}}
         {{if .ZadnjeMjerenje}}<div class="prog-druga">{{.ZadnjeMjerenje}}</div>{{end}}
         {{with .Prelazak}}<span class="prog-prelazak prelazak-{{.Razina}}"
-          title="Prvi termin u kojem prognoza doseže višu fazu obrane nego sada">{{.Tekst}}</span>{{end}}
+          title="Prvi termin u kojem prognoza prelazi ovaj prag">{{.Tekst}}</span>{{end}}
       </div>
     </header>
     {{if .Nepovezana}}<p class="prog-traka prog-nepovezana">{{icon "info"}}<span>{{.Nepovezana}}</span></p>{{end}}
@@ -422,7 +424,7 @@
       });
       oko.insertAdjacentHTML('beforeend', svg.outerHTML);
       [legenda, pad + '.'].forEach(function (t) { var el = document.createElement('p'); el.textContent = t; oko.appendChild(el); });
-      w.document.write('<!DOCTYPE html><html lang="hr" data-theme="light"><head><meta charset="utf-8"><title>' + naslov + '</title>' +
+      w.document.write('<!DOCTYPE html><html lang="hr" data-theme="light"><head><meta charset="utf-8">' +
         (css ? '<link rel="stylesheet" href="' + css.getAttribute('href') + '">' : '') +
         (tema ? '<link rel="stylesheet" href="' + tema.getAttribute('href') + '">' : '') +
         '<style>html,body{background:#fff !important;color:#111 !important;margin:0}body{padding:10mm;font-family:system-ui,sans-serif}' +
@@ -431,6 +433,7 @@
         oko.innerHTML +
         '<p class="ne-ispisuj"><button onclick="window.print()">Ispiši</button></p></body></html>');
       w.document.close();
+      w.document.title = naslov; // naziv vode ide kao tekst, ne kao HTML
       w.addEventListener('load', function () { w.setTimeout(function () { w.focus(); w.print(); }, 250); });
     });
 
@@ -444,6 +447,17 @@
       var b = Math.round(v - jutro);
       return (b > 0 ? '+' : (b < 0 ? '−' : '±')) + Math.abs(b) + ' od jutra';
     }
+    // Redak oblačića je tekst ili popis dijelova (tekst i oznake). Naziv
+    // letve i ostalo iz podataka ulazi kao tekst, nikad kao HTML.
+    function jako(t) { var el = document.createElement('strong'); el.textContent = t; return el; }
+    function znak(vrsta) { var el = document.createElement('span'); el.className = 'uzd-znak ' + vrsta; return el; }
+    function napuniOblacic(redci) {
+      oblacic.textContent = '';
+      redci.filter(Boolean).forEach(function (r, k) {
+        if (k) { oblacic.appendChild(document.createElement('br')); }
+        [].concat(r).forEach(function (d) { oblacic.appendChild(typeof d === 'string' ? document.createTextNode(d) : d); });
+      });
+    }
     function pokazi(ev) {
       var okvir = svg.getBoundingClientRect();
       var mx = (ev.clientX - okvir.left) / okvir.width * svg.viewBox.baseVal.width;
@@ -453,13 +467,15 @@
       var jutro = niz.jutro[naj], sada = niz.sada[naj];
       var redci = [];
       if (niz.akum && niz.akum[naj]) {
-        redci.push('<strong>' + niz.letve[naj] + '</strong>', 'jutro ' + (jutro / 100).toFixed(2).replace('.', ',') + ' m n. m.');
+        redci.push([jako(niz.letve[naj])], 'jutro ' + (jutro / 100).toFixed(2).replace('.', ',') + ' m n. m.');
         if (sada !== null && sada !== undefined) { redci.push('sada ' + (sada / 100).toFixed(2).replace('.', ',') + ' m n. m.'); }
       } else {
-        redci.push('<strong>' + niz.letve[naj] + '</strong> · ' + (panel.dataset.nula || 'zadnjih 30 dana') + ' ' + cm(niz.uob[naj]),
+        redci.push([jako(niz.letve[naj]), ' · ' + (panel.dataset.nula || 'zadnjih 30 dana') + ' ' + cm(niz.uob[naj])],
           (niz.dugi && niz.dugi[naj] ? 'uobičajeno (10 g.) ' + cm(niz.dugi[naj]) : '') + (niz.sv && niz.sv[naj] ? ' · SV ' + cm(niz.sv[naj]) : ''),
-          '<span class="uzd-znak jutro"></span> jutro ' + cm(jutro));
-        if (sada !== null && sada !== undefined) {
+          [znak('jutro'), ' jutro ' + cm(jutro)]);
+        if (sada !== null && sada !== undefined && niz.bez && niz.bez[naj]) {
+          redci.push('sada ' + cm(sada) + ' · ' + niz.bez[naj]);
+        } else if (sada !== null && sada !== undefined) {
           var kad = niz.sada_kad && niz.sada_kad[naj] ? ' (' + niz.sada_kad[naj] + ')' : '';
           redci.push('sada ' + cm(sada) + kad + ' · ' + odJutra(sada, jutro));
           if (niz.racun && niz.racun[naj]) { redci.push(niz.racun[naj]); }
@@ -468,10 +484,10 @@
         var i = cip ? niz.sati.indexOf(Number(cip.dataset.doseg)) : -1;
         var v = i >= 0 ? niz.v[naj][i] : null;
         if (cip && cip.dataset.termin !== 'sada' && v !== null && v !== undefined) {
-          redci.push('<span class="uzd-znak odabrano"></span> ' + cip.textContent + ': ' + cm(v) + ' · ' + odJutra(v, jutro));
+          redci.push([znak('odabrano'), ' ' + cip.textContent + ': ' + cm(v) + ' · ' + odJutra(v, jutro)]);
         }
       }
-      oblacic.innerHTML = redci.filter(Boolean).join('<br>');
+      napuniOblacic(redci);
       oblacic.hidden = false;
       // položaj u .uzd-pomak, unutar dijela koji se vidi i kad je pomaknuta
       var kont = pomak || svg.parentNode;
@@ -497,8 +513,8 @@
   <h2>{{icon "info"}} O prognozi{{if .Izdaje}} — {{.Izdaje}}{{end}}</h2>
   <dl>
     <dt>Kako čitati karticu</dt>
-    <dd>Kartica je jedna postaja. Gore je mjerenje sada, ispod prognoza za +6 i +12 sati i za šest dana
-      u 7 h. Uz vodostaj u centimetrima stoji raspon, a gdje postaja ima krivulju protoka i protok u m³/s.</dd>
+    <dd>Kartica je jedna postaja. Gore je zadnje mjerenje, a kad ga nema, broj od kojeg prognoza polazi
+      uz natpis „nije izmjereno” i razlog. Ispod je prognoza za +6 i +12 sati i za šest dana u 7 h. Uz vodostaj u centimetrima stoji raspon, a gdje postaja ima krivulju protoka i protok u m³/s.</dd>
 
     <dt>Oznake</dt>
     <dd><sup class="prog-oznaka">s</sup> je satni lanac, <sup class="prog-oznaka">d</sup> dnevni model,

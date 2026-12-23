@@ -57,6 +57,34 @@ type postajaSazetka struct {
 	Postaja     models.Station
 	ImaPostaju  bool
 	Upozorenje  string // zašto je prognoza postaje u ovom izdanju upitna
+	// BezMjerenja je razlog kad u Sada nije mjerenje, nego broj od kojeg
+	// prognoza polazi (LetvaPrognoze.SadaRazlogDugi): od njega se ne računa
+	// kretanje, a Napomena kaže zašto.
+	BezMjerenja string
+	// PolaziOdKvara je razlog kad je u Sada mjerenje, a prognoza je krenula
+	// od očitanja uređaja u kvaru: ni od Sada se tada ne računa kretanje.
+	PolaziOdKvara string
+	// UredjajNeSlaze je rečenica kad je u Sada ručno očitanje, a mjerni
+	// uređaj se s njim ne slaže (LetvaPrognoze.SadaUredjaj).
+	UredjajNeSlaze string
+}
+
+// napomenaBezMjerenja je „nije izmjereno: razlog” za stupac Napomena kad u
+// Sada nije mjerenje (bezMjerenjaRecenica), a kad prognoza polazi od
+// očitanja uređaja u kvaru, to s razlogom. Uz ručno očitanje s kojim se
+// mjerni uređaj ne slaže dodaje i to.
+func (p postajaSazetka) napomenaBezMjerenja() []string {
+	var out []string
+	switch {
+	case p.BezMjerenja != "":
+		out = append(out, bezMjerenjaRecenica(p.BezMjerenja))
+	case p.PolaziOdKvara != "":
+		out = append(out, "prognoza polazi od očitanja mjernog uređaja, a ne od mjerenja: "+p.PolaziOdKvara)
+	}
+	if p.UredjajNeSlaze != "" {
+		out = append(out, p.UredjajNeSlaze)
+	}
+	return out
 }
 
 // kraj vraća zadnji dan s vrijednošću i njegov indeks
@@ -67,6 +95,33 @@ func (p postajaSazetka) kraj() (float64, int, bool) {
 		}
 	}
 	return 0, 0, false
+}
+
+// kretanje je stupac Sažetka: koliko voda do zadnjeg dana prognoze raste ili
+// pada od sadašnjeg mjerenja; „—” kad prognoze ili mjerenja nema.
+func (p postajaSazetka) kretanje() string {
+	d, ok := p.promjena()
+	if !ok {
+		return "—"
+	}
+	switch {
+	case d >= 3:
+		return "↑ raste " + cmS(d) + " cm"
+	case d <= -3:
+		return "↓ pada " + cmS(-d) + " cm"
+	}
+	return "→ stagnacija"
+}
+
+// promjena je koliko se voda do zadnjeg dana prognoze promijeni od
+// sadašnjeg mjerenja; ne kad prognoze ili mjerenja nema (BezMjerenja) ni
+// kad prognoza polazi od kvara (PolaziOdKvara).
+func (p postajaSazetka) promjena() (float64, bool) {
+	k, _, ok := p.kraj()
+	if !ok || p.Sada == nil || p.BezMjerenja != "" || p.PolaziOdKvara != "" {
+		return 0, false
+	}
+	return k - *p.Sada, true
 }
 
 // najniziNajvisi vraća najnižu i najvišu prognoziranu vrijednost i dan
@@ -156,7 +211,8 @@ func protokSaSusjednih(out map[string][]postajaSazetka, po map[string]LetvaProgn
 func postajaIzLetve(x LetvaPrognoze) postajaSazetka {
 	ime, _ := imeIDrzava(x.Naziv)
 	p := postajaSazetka{Kod: x.Kod, Ime: ime, Sada: x.SadaCmV, SadaQ: x.SadaQV, Min: x.KrajMin, Max: x.KrajMax,
-		Upozorenje: x.Upozorenje}
+		Upozorenje: x.Upozorenje, BezMjerenja: x.SadaRazlogDugi, PolaziOdKvara: x.SadaPolaziOdKvara,
+		UredjajNeSlaze: x.SadaUredjaj}
 	for _, d := range x.Dani {
 		p.Dani = append(p.Dani, d.CmV)
 		p.DaniQ = append(p.DaniQ, d.QV)
@@ -226,11 +282,10 @@ func recenicaRijeke(voda string, postaje []postajaSazetka) string {
 	var najvecaPromjena float64
 	for i := range postaje {
 		p := &postaje[i]
-		k, _, ok := p.kraj()
-		if p.Sada == nil || !ok {
+		pr, ok := p.promjena()
+		if !ok {
 			continue
 		}
-		pr := k - *p.Sada
 		zbroj += pr
 		n++
 		if najveca == nil || math.Abs(pr) > math.Abs(najvecaPromjena) {
@@ -500,18 +555,7 @@ func (h *PrognozeHandler) listSazetka(ctx context.Context, k *xlsxw.Knjiga, z Za
 		l.Dodaj(red...)
 		l.Spoji(0, r, stupaca-1, r)
 		for _, p := range postaje {
-			kretanje := "—"
-			if k, _, ok := p.kraj(); ok && p.Sada != nil {
-				d := k - *p.Sada
-				switch {
-				case d >= 3:
-					kretanje = "↑ raste " + cmS(d) + " cm"
-				case d <= -3:
-					kretanje = "↓ pada " + cmS(-d) + " cm"
-				default:
-					kretanje = "→ stagnacija"
-				}
-			}
+			kretanje := p.kretanje()
 			stanje, stilStanja := "—", xlsxw.TablicaTekst
 			mn, mx, imn, _, ok := p.najniziNajvisi()
 			if ok && p.ImaPostaju {
@@ -539,6 +583,7 @@ func (h *PrognozeHandler) listSazetka(ctx context.Context, k *xlsxw.Knjiga, z Za
 					p.Ime, genitivPostaje(p.QPrema), genitivPostaje(p.Ime)))
 			}
 			napomena = append(napomena, neprazno(p.Upozorenje)...)
+			napomena = append(napomena, p.napomenaBezMjerenja()...)
 			tekstNapomene := strings.Join(napomena, "; ")
 			redaka := 1
 			for _, c := range []struct {

@@ -40,6 +40,15 @@ type brisanjeJavnih struct {
 	obrana   func(context.Context) (string, bool)
 	dan      string // dan zadnjeg uspješnog brisanja
 	pamti    *pamcenjeDana
+	sat      func() time.Time // nil: time.Now; test ga zamijeni
+}
+
+// sad je sadašnje vrijeme po satu posla
+func (b *brisanjeJavnih) sad() time.Time {
+	if b.sat != nil {
+		return b.sat()
+	}
+	return time.Now()
 }
 
 // granicaJavnih je ponoć dana prije DrziJavnaDana dana, po zagrebačkom
@@ -102,7 +111,7 @@ func pokreniBrisanjeJavnih(ctx context.Context, b *brisanjeJavnih) {
 	t := time.NewTicker(razmakBrisanjaJavnih)
 	defer t.Stop()
 	for {
-		b.jednomDnevno(ctx, time.Now())
+		b.jednomDnevno(ctx, b.sad())
 		select {
 		case <-ctx.Done():
 			return

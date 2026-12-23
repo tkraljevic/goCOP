@@ -48,7 +48,7 @@
 {{end}}
 
 {{define "letva-ekstremi"}}
-{{if or .Station.Extremes .KrajnostiIzNiza}}
+{{if or .Station.Extremes .KrajnostiIzNiza .KrajnostiIzostavljeno}}
 <section class="detail-section">
   <h2>{{icon "chart-column"}} Zabilježeni ekstremi</h2>
   {{/* Na kartici dionice stoje sklopljeni: prag i kota se gledaju tijekom
@@ -83,7 +83,7 @@
        zabilježeni ekstrem je tvrdnja s podrijetlom, ovo je najveće što u nizu
        stoji. Kod Batine se razilaze — niz kaže 797 cm 1956., ali preračunato
        iz Mohácsa, a zabilježeno je 775 cm izmjereno. */}}
-  {{if .KrajnostiIzNiza}}
+  {{if or .KrajnostiIzNiza .KrajnostiIzostavljeno}}
   <div class="reg-card" style="padding:0.75rem 1rem; margin-top:0.75rem;">
     <div class="part-label" style="margin:0 0 0.4rem;">Što stoji u podacima</div>
     <div class="krajnosti-iz-niza">
@@ -104,7 +104,7 @@
       {{$.VisiVrh.Kad}}, i drži se iznad spojenog niza {{$.VisiVrh.Sati}} {{uzBroj $.VisiVrh.Sati "sat" "sata" "sati"}}.
       Ovjereni niz vrh vala zna zagladiti, pa zabilježeni ekstrem može biti viši od onoga što ovdje piše.</p>
     {{end}}
-    {{if not $.Station.Extremes}}
+    {{if and $.KrajnostiIzNiza (not $.Station.Extremes)}}
     <p class="reading-meta mt-2 mb-0">Zabilježeni ekstremi nisu upisani. Ovo je najveće i
       najmanje što program ima u podacima — upisani ekstrem je službeni zapis i može se od toga razlikovati.</p>
     {{end}}

@@ -3,10 +3,12 @@ package web
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -353,5 +355,58 @@ func TestLetvaUzduznog(t *testing.T) {
 	l = letvaUzduznog(LetvaProfila{Letva: "p", Cm: map[int]float64{0: 58}, sadaKad: kad, sadaRacun: new(94.0)})
 	if l.SadaKad == nil || !l.SadaKad.Equal(kad) || *l.SadaRacunCm != 94 {
 		t.Errorf("nije izmjereno: %v %v", l.SadaKad, l.SadaRacunCm)
+	}
+}
+
+// Letva profila kojoj u „sada” nije mjerenje nema faze obrane od tog broja,
+// oblačić kaže da nije izmjereno, a alat dobiva razlog. Letve i brojevi su
+// izmišljeni.
+func TestProfilSadaBezMjerenja(t *testing.T) {
+	kota, prag := 80.0, 200
+	postaje := map[string]models.Station{}
+	for kod, km := range map[string]string{"x-gornja": "rkm 200,0", "x-donja": "rkm 100,0"} {
+		postaje[kod] = models.Station{ID: uuid.New(), Code: kod, Name: "Letva " + kod, Watercourse: "Primjerica",
+			WatercourseCode: "primjerica", Stationing: km, ZeroDatum: &kota, Prep: models.Threshold{Cm: &prag}}
+	}
+	izdano := time.Date(2026, 10, 12, 5, 0, 0, 0, time.UTC)
+	letve := []PregledLetve{
+		{Letva: "x-gornja", Sada: map[string]float64{"vodostaj": 1400}, BezMjerenja: BezMjerenjaKvar},
+		{Letva: "x-donja", Sada: map[string]float64{"vodostaj": 300}},
+	}
+	jutro := Jutro{Cm: map[string]float64{"x-gornja": 120, "x-donja": 280}}
+	nula := NulaProfila{Cm: map[string]float64{"x-gornja": 110, "x-donja": 270}}
+	profili := uzduzniProfili(postaje, letve, map[string]nizPrikaza{}, izdano, nil, nil, nil, nula, jutro, nil)
+	if len(profili) != 1 {
+		t.Fatalf("%d profila", len(profili))
+	}
+	var gornja, donja *LetvaProfila
+	for i := range profili[0].Letve {
+		switch l := &profili[0].Letve[i]; l.Letva {
+		case "x-gornja":
+			gornja = l
+		case "x-donja":
+			donja = l
+		}
+	}
+	if gornja == nil || donja == nil {
+		t.Fatalf("letve profila: %+v", profili[0].Letve)
+	}
+	if gornja.Razina != "" || gornja.SadaBezMjerenja != BezMjerenjaKvar || donja.Razina != "prep" || donja.SadaBezMjerenja != "" {
+		t.Errorf("razina %q/%q, bez %q/%q", gornja.Razina, donja.Razina, gornja.SadaBezMjerenja, donja.SadaBezMjerenja)
+	}
+	var n nizProfila
+	if err := json.Unmarshal([]byte(profili[0].Niz), &n); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(n.Bez, "nije izmjereno: "+BezMjerenjaKvar) || !slices.Contains(n.Bez, "") {
+		t.Errorf("oblačić: %q", n.Bez)
+	}
+	if l := letvaUzduznog(*gornja); l.BezMjerenja != BezMjerenjaKvar || l.Razina != "" {
+		t.Errorf("za alat: %+v", l)
+	}
+	// bez ijedne takve letve niza nema
+	letve[0].BezMjerenja = ""
+	if p := uzduzniProfili(postaje, letve, map[string]nizPrikaza{}, izdano, nil, nil, nil, nula, jutro, nil); strings.Contains(string(p[0].Niz), `"bez"`) {
+		t.Errorf("niz bez letve bez mjerenja: %s", p[0].Niz)
 	}
 }

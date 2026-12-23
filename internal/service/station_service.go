@@ -374,13 +374,19 @@ func (s *StationService) provjeriNovu(ctx context.Context, station *models.Stati
 	if err := s.validate(station); err != nil {
 		return err
 	}
+	if err := urediSustave(station, &models.Station{}); err != nil {
+		return err
+	}
 	return s.provjeriPracenje(ctx, station, nil)
 }
 
-// provjeriIzmjenuIPracenje traži ovlast nad postajom i provjerava sektore i
-// područja koji je prate
+// provjeriIzmjenuIPracenje traži ovlast nad postajom i provjerava oznake
+// visinskog sustava te sektore i područja koji je prate
 func (s *StationService) provjeriIzmjenuIPracenje(ctx context.Context, perms *models.UserPermissions, station, existing *models.Station) error {
 	if err := s.ProvjeriIzmjenu(perms, existing); err != nil {
+		return err
+	}
+	if err := urediSustave(station, existing); err != nil {
 		return err
 	}
 	return s.provjeriPracenje(ctx, station, existing)
@@ -443,6 +449,38 @@ func (s *StationService) validate(station *models.Station) error {
 	}
 
 	return provjeriUmjerenje(station)
+}
+
+// visinskiSustavi su oznake visinskog sustava kote nule s kojima program
+// računa. Baltička kota ima vlastitu oznaku i ovdje ne ulazi.
+var visinskiSustavi = map[string]bool{models.ZeroDatumSystemOld: true, models.ZeroDatumSystemNew: true}
+
+// urediSustave provjerava oznake visinskog sustava uz obje kote nule prema
+// zatečenom zapisu; za novu letvu zatečeno je prazno. Oznaka se ispisuje uz
+// kotu vode, pa nepoznata ne ulazi, ali letva koja je već ima i dalje se
+// može spremiti.
+func urediSustave(st, staro *models.Station) error {
+	var err error
+	if st.ZeroDatumSystem, err = sustavKote(st.ZeroDatumSystem, staro.ZeroDatumSystem); err != nil {
+		return err
+	}
+	st.ZeroDatumNewSystem, err = sustavKote(st.ZeroDatumNewSystem, staro.ZeroDatumNewSystem)
+	return err
+}
+
+// sustavKote vraća oznaku koja se sprema. Poznata se piše velikim slovima
+// („Trst” postaje TRST), a prazna i nepromijenjena ostavljaju zatečenu: bez
+// toga bi kota druge oznake prešla u zadani sustav, a da nitko ne zna.
+func sustavKote(oznaka, zatecena string) (string, error) {
+	oznaka = strings.TrimSpace(oznaka)
+	if velika := strings.ToUpper(oznaka); visinskiSustavi[velika] {
+		return velika, nil
+	}
+	if oznaka == "" || oznaka == strings.TrimSpace(zatecena) {
+		return zatecena, nil
+	}
+	return oznaka, fmt.Errorf("visinski sustav kote nule može biti samo %s ili %s",
+		models.ZeroDatumSystemOld, models.ZeroDatumSystemNew)
 }
 
 // provjeriUmjerenje traži oba broja umjerenja ili nijedan, i nagib u kojem je

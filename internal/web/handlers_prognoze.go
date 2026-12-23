@@ -173,7 +173,7 @@ type LetvaPrognoze struct {
 	// se njezin stupanj ne čita kao obrana u tom sektoru (Odluke 5. 11. 2026.)
 	TudjiSektor string
 	Pragovi     []PragKartice
-	Prelazak    *Prelazak // od kojeg termina prognoza doseže višu fazu obrane nego sada
+	Prelazak    *Prelazak // prvi termin u kojem prognoza prelazi prag
 	// Najniži i najviši zabilježeni vodostaj kao brojevi, za sažetak izvoza
 	KrajMin, KrajMax *Krajnost
 	// ZadnjeMjerenje stoji umjesto „sada” letvi iz zapisa modela koja u satu
@@ -183,6 +183,21 @@ type LetvaPrognoze struct {
 	// izdanja nije izmjerena: kad je izmjereno ono što piše i koliko je za
 	// sat izdanja izračunato (opisiSada).
 	SadaIzmjereno, SadaIzracunato string
+	// SadaBezMjerenja i SadaRazlog su dva retka uz „sada” kad je ondje broj
+	// lanca jer letva nema mjerenja (bezMjerenjaNatpis); SadaRazlogDugi je
+	// isti razlog cijelom rečenicom, za izvoz.
+	SadaBezMjerenja string
+	SadaRazlog      string
+	SadaRazlogDugi  string
+	// SadaPolaziOdKvara je razlog kad je u „sada” mjerenje, a lanac je
+	// krenuo od očitanja uređaja u kvaru (PregledLetve.PolaziOdKvara)
+	SadaPolaziOdKvara string
+	// SadaUredjaj je rečenica uz ručno očitanje u „sada” kad se mjerni
+	// uređaj s njim ne slaže (PregledLetve.UredjajNeSlaze)
+	SadaUredjaj string
+	// SadaOblacic i SadaIzracunatoOblacic su oblačići uz te natpise
+	// (bezMjerenjaOblacic, izracunatoOblacic).
+	SadaOblacic, SadaIzracunatoOblacic string
 	// Odvojena: letva pripada računu iz zapisa modela. Svoje Ulazi pokazuje samo
 	// na kartici, a poredak glavnih letvi po njima se ne mijenja (ulaziLanca).
 	Odvojena bool
@@ -778,7 +793,7 @@ func (h *PrognozeHandler) podaci(r *http.Request, nacin string) PrognozePageData
 	data.IzdanoSat = izdano.Unix() / 3600
 	data.IzdaoCvor = c.Izdavac()
 	postaje := h.postaje(r.Context())
-	h.sadaMjerenjem(r.Context(), postaje, letve, izdano)
+	h.sadaIzdanja(r.Context(), postaje, letve, c, izdano)
 	data.Letve = h.opisiLetve(postaje, letve)
 	opisiSada(data.Letve, letve, izdano)
 	upozorenja, _ := c.Upozorenja(izdano)
@@ -1111,6 +1126,19 @@ type PregledLetve struct {
 	// zadnje mjerenje (sadaMjerenjem).
 	SadaKad    time.Time
 	Izracunato map[string]float64
+	// BezMjerenja kaže zašto je u Sada broj lanca, a ne mjerenje: letva u
+	// zadnja 24 h nema mjerenja ili je zadnje iz kvara mjernog uređaja
+	// (sadaMjerenjem). Prazno kad je u Sada mjerenje ili se nije gledalo.
+	BezMjerenja string
+	// PolaziOdKvara je razlog kad je u Sada mjerenje, a lanac je krenuo od
+	// očitanja uređaja koje je u kvaru, čeka ručno očitanje ili se ne slaže
+	// s ručnim (polazakOdKvara). Izracunato je tada broj lanca, a ne račun
+	// iz uzvodnih letvi.
+	PolaziOdKvara string
+	// UredjajNeSlaze je rečenica kad je u Sada ručno očitanje, a mjerni
+	// uređaj iz istog sata javlja broj koji se od njega razlikuje više od
+	// models.NajveciIspravak (uredjajUzRucno).
+	UredjajNeSlaze string
 }
 
 // Pregled čita najnovije izdanje: za svaku letvu vrijednost u satu izdavanja i
@@ -1315,8 +1343,11 @@ func uzduzniProfili(postaje map[string]models.Station, letve []PregledLetve,
 		lp.JutroCm, lp.ImaJutro = jutro.Cm[l.Letva]
 		if v, ima := l.Sada["vodostaj"]; ima {
 			lp.SadaCm, lp.ImaSada = v, true
-			lp.Razina = razinaObrane(st, v)
 			lp.Cm[0] = v // termin „sada”: zadnje mjerenje
+			// broj koji nije izmjeren ne daje fazu obrane
+			if lp.SadaBezMjerenja = l.BezMjerenja; lp.SadaBezMjerenja == "" {
+				lp.Razina = razinaObrane(st, v)
+			}
 			lp.SadaIzmjereno, lp.SadaIzracunato = izmjerenoKad(l, izdano), izracunatoZa(l, izdano)
 			if lp.SadaIzmjereno != "" {
 				r, ima := l.Izracunato["vodostaj"]
@@ -1435,7 +1466,8 @@ func samoIzbora(letve []LetvaProfila, samo map[string]bool) []LetvaProfila {
 // u njega ulijevaju, s kilometrom ušća iz geometrije ili iz opisa ušća u
 // registru. Na tok ide oznaka s vodostajem zadnje letve pritoke, a na pritoku
 // oznaka na njezinu kraju s vodostajem najbliže letve toka — tako Osijek i
-// Aljmaš stoje jedan uz drugoga ondje gdje se Drava i Dunav sastaju.
+// Aljmaš stoje jedan uz drugoga ondje gdje se Drava i Dunav sastaju. Uz
+// broj letve koja nema mjerenja stoji „nije izmjereno” (bezMjerenjaNatpis).
 func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.Station,
 	letve []PregledLetve) map[string][]UsceUlaz {
 	if h.watercourses == nil {
@@ -1452,6 +1484,7 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 	type letvaToka struct {
 		sifra, naziv string
 		rkm, sada    float64
+		bez          string // „nije izmjereno”, kad u sada nije mjerenje
 	}
 	poToku := map[string][]letvaToka{}
 	for _, l := range letve {
@@ -1467,7 +1500,8 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 		if !ima {
 			continue
 		}
-		poToku[st.Watercourse] = append(poToku[st.Watercourse], letvaToka{l.Letva, st.Name, rkm, sada})
+		bez, _ := bezMjerenjaNatpis(l)
+		poToku[st.Watercourse] = append(poToku[st.Watercourse], letvaToka{l.Letva, st.Name, rkm, sada, bez})
 	}
 	geometrije := map[string]*geoTok{}
 	geometrija := func(code string) (geoTok, bool) {
@@ -1491,10 +1525,7 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 		}
 		return kilometarIzOpisa(pritoka.Mouth)
 	}
-	vodostaj := func(l letvaToka) string {
-		ime, _ := imeIDrzava(l.naziv) // „Letenye (Mađarska)” → „Letenye”; država je u oblačiću letve
-		return ime + " " + brojHRf(l.sada, 0) + " cm"
-	}
+	vodostaj := func(l letvaToka) string { return natpisNaUscu(l.naziv, l.sada, l.bez) }
 	out := map[string][]UsceUlaz{}
 	for ime := range poToku {
 		glavni, ima := poImenu[ime]
@@ -1535,6 +1566,17 @@ func (h *PrognozeHandler) usca(ctx context.Context, postaje map[string]models.St
 		}
 	}
 	return out
+}
+
+// natpisNaUscu je vodostaj letve na oznaci ušća: „Ime 120 cm”, a kad broj
+// nije mjerenje, uz njega bez („nije izmjereno”). Država ide u oblačić
+// letve, pa „Letenye (Mađarska)” ostaje „Letenye”.
+func natpisNaUscu(naziv string, sada float64, bez string) string {
+	ime, _ := imeIDrzava(naziv)
+	if bez != "" {
+		return ime + " " + brojHRf(sada, 0) + " cm, " + bez
+	}
+	return ime + " " + brojHRf(sada, 0) + " cm"
 }
 
 // opisDnevnogCilja kaže iz čega dnevni model računa letvu koja nema satni
