@@ -121,8 +121,8 @@ func TestUredjivacNastavakTocke(t *testing.T) {
 // oznake je novi stavak, a dvije rečenice zaredom ostaju jedna uz drugu.
 func TestUredjivacRecenicaIzaNabrajanjaKaoCitac(t *testing.T) {
 	for ime, tekst := range map[string]string{
-		"stavak bez oznake": "Članak 1.\nPopis voda je:\n1. rijeka Primjerica\n2. potok Ogledni\nPopis vodi čuvar.\nPopis se predaje svake godine.",
-		"dvije rečenice iza podtočaka": "Članak 1.\n(1) Popis voda:\n1. rijeke:\na) Primjerica\nb) Oglednica\nRijeke se obilaze.\nObilazak traje dan.\n2. potoci\n(2) Popis vodi čuvar.",
+		"stavak bez oznake":                    "Članak 1.\nPopis voda je:\n1. rijeka Primjerica\n2. potok Ogledni\nPopis vodi čuvar.\nPopis se predaje svake godine.",
+		"dvije rečenice iza podtočaka":         "Članak 1.\n(1) Popis voda:\n1. rijeke:\na) Primjerica\nb) Oglednica\nRijeke se obilaze.\nObilazak traje dan.\n2. potoci\n(2) Popis vodi čuvar.",
 		"dvije rečenice iza nabrajanja stavka": "Članak 1.\n(1) Popis voda:\n1. rijeka Primjerica\n2. potok Ogledni\nPopis vodi čuvar.\nPopis se predaje svake godine.\n(2) Kraj popisa.",
 	} {
 		t.Run(ime, func(t *testing.T) {

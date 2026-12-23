@@ -51,7 +51,7 @@ func osnovaSTablicom(t *testing.T, ispred, tablica int) *models.Propis {
 // pogađa, ni kad tablica stoji ispred prve točke ni kad su dvije zaredom.
 func TestUputaZaStavakNePogadjaTockeIzaTablice(t *testing.T) {
 	osnove := []struct {
-		ime              string
+		ime             string
 		ispred, tablica int
 	}{
 		{"tablica usred nabrajanja", 1, 1},
