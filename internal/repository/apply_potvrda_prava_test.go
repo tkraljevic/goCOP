@@ -621,7 +621,7 @@ func TestProvjeraPotvrde(t *testing.T) {
 	}
 }
 
-// Sažimanje čuva svaku potvrdu po potpisu, i kad pod istom oznakom postoji
+// Sažimanje čuva svaku potvrdu po cijelom sadržaju, i kad pod istom oznakom postoji
 // novija verzija s drugim sadržajem: što vrijedi, računa se iz svih
 func TestSazimanjeCuvaPotvrdePrava(t *testing.T) {
 	m := novaMrezaBezPrijelaza(t, laptopMreze)
@@ -651,4 +651,51 @@ func TestSazimanjeCuvaPotvrdePrava(t *testing.T) {
 	if valjanih != 1 || len(ostale) != 2 {
 		t.Errorf("nakon sažimanja valjanih %d od %d, očekivano 1 od 2", valjanih, len(ostale))
 	}
+}
+
+// Oduzeta prava ostaju oduzeta i nakon sažimanja: verzija s istim potpisom i
+// drugim sadržajem, koju je poslije pod oznakom potvrde napisalo treće
+// računalo, ne zamjenjuje valjanu
+func TestSazimanjeNeVracaOduzetaPrava(t *testing.T) {
+	m := novaMreza(t, laptopMreze)
+	k, b := m.kljucem, m.ostala[0]
+	u := noviAdmin("mmarkic")
+	nuzno(t, m.racuni(k).CreateUser(&u, nil))
+	u.IsGlobalAdmin = false
+	nuzno(t, m.racuni(k).UpdateUser(&u))
+	nuzno(t, m.racuni(k).MarkLogin(u.ID, time.Now()))
+	posalji(t, k, b)
+	potvrde := potvrdeUKnjizi(t, b, u.ID.String())
+	if len(potvrde) != 2 {
+		t.Fatalf("potvrda %d, očekivane 2", len(potvrde))
+	}
+	var druge []ledger.Version
+	for i, p := range potvrde {
+		p.Potvrdio = "netko drugi"
+		druge = append(druge, verzijaTrecega(t, i, EntityPotvrdePrava, p.ID, p))
+	}
+	primi(t, b, append(druge, verzijaTrecega(t, len(druge), "probni", "p-1", map[string]string{"id": "p-1"})))
+	_, err := SazmiKnjigu(ctxRaz, b.db, b.rec, time.Now().Add(time.Hour))
+	nuzno(t, err)
+	_, err = ReplaySurface(ctxRaz, b.db, b.rec)
+	nuzno(t, err)
+	valjanih := 0
+	for _, p := range potvrdeUKnjizi(t, b, u.ID.String()) {
+		if p.Vrijedi(m.potpis.kljuc.Public) {
+			valjanih++
+		}
+	}
+	if z := stupacRacuna(t, b, u.ID, "is_global_admin"); z != "0" || valjanih != 2 {
+		t.Errorf("nakon sažimanja: zastavica %q, valjanih potvrda %d", z, valjanih)
+	}
+}
+
+// verzijaTrecega je verzija računala treceRacunalo s oznakom i+1 sekundi
+// ispred sata, pa je novija od svih dosadašnjih
+func verzijaTrecega(t *testing.T, i int, entitet, zapis string, sadrzaj any) ledger.Version {
+	t.Helper()
+	b, err := json.Marshal(sadrzaj)
+	nuzno(t, err)
+	return ledger.Version{VersionID: oznakaPoslije(t, time.Duration(i+1)*time.Second), Entity: entitet, EntityID: zapis, NodeID: treceRacunalo,
+		Payload: b, CreatedAt: time.Now().UTC(), SchemaVersion: 1}
 }

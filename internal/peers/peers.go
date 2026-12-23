@@ -235,9 +235,6 @@ type Service struct {
 	// dva računala s valjanim članstvom pod istim imenom, već zapisana u
 	// dnevnik (javiSukob)
 	javljenSukob sync.Map
-	// javljenaShema su potvrde koje su upisane samo u tablicu, jer je njihov
-	// zapis u knjizi novije sheme (usprkosNovijojShemi), već u dnevniku
-	javljenaShema sync.Map
 	// neispravne su version_id verzija iz vlastite knjige koje razmjena ne
 	// šalje (zaSlanje); broj se vidi na ploči. Primljene neispravne su u
 	// preskocene.

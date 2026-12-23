@@ -16,6 +16,7 @@ import (
 	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/peers"
+	"gocop/internal/repository"
 )
 
 // Nakon prijave kanal očitanja se da pregledati za brisanje, a paket
@@ -60,6 +61,9 @@ func TestPrijavaBrisanjaKanala(t *testing.T) {
 	}
 	if err := prijaviPotvrdePrava(s, baza); !errors.Is(err, peers.ErrEntitetPrijavljen) {
 		t.Errorf("druga prijava potvrda: %v", err)
+	}
+	if err := s.PrijaviSamostalne(repository.EntityPotvrdePrava, repository.ProvjeraPotvrde(baza)); !errors.Is(err, peers.ErrEntitetPrijavljen) {
+		t.Errorf("potvrde prava nisu prijavljene: %v", err)
 	}
 }
 

@@ -149,9 +149,11 @@ func TestPotvrdaPravaKrozRazmjenu(t *testing.T) {
 
 // Potvrda vrijedi po potpisu ključem mreže: kad je oznaka njezine verzije na
 // drugom računalu već zauzeta, računalo koje potvrde prijavi razmjeni primi je
-// svejedno, i ona ide dalje. Bez prijave promjena čeka.
+// svejedno, i ona ide dalje. Isto je i kad pod oznakom potvrde stoji zapis
+// novije sheme. Bez prijave promjena čeka.
 func TestPotvrdaPravaKadJeOznakaZauzeta(t *testing.T) {
-	for _, prijavljeno := range []bool{true, false} {
+	for _, p := range []struct{ prijavljeno, novijaShema bool }{{true, false}, {true, true}, {false, false}} {
+		prijavljeno := p.prijavljeno
 		cv := mrezaSKljucem(t, nil, "cop-osijek", "laptop-baranja", "windows-ured")
 		k, b, c := cv[0], cv[1], cv[2]
 		if prijavljeno {
@@ -175,11 +177,23 @@ func TestPotvrdaPravaKadJeOznakaZauzeta(t *testing.T) {
 		if n, err := r.RowsAffected(); n != 1 || err != nil {
 			t.Fatalf("zauzeto oznaka: %d, %v", n, err)
 		}
+		if p.novijaShema {
+			var potvrda string
+			if err := k.db.QueryRow(`SELECT entity_id FROM record_versions WHERE entity = ? AND entity_id LIKE ?`,
+				repository.EntityPotvrdePrava, "%:"+u.ID.String()+":%").Scan(&potvrda); err != nil {
+				t.Fatal(err)
+			}
+			novija := potpisanaProbe(t, nil, "laptop-dalj", repository.EntityPotvrdePrava, potvrda, `{"novo":1}`)
+			novija.SchemaVersion = 99
+			if n, err := b.rec.Apply(ctxRub, []ledger.Version{novija}); n != 1 || err != nil {
+				t.Fatalf("zapis novije sheme: %d, %v", n, err)
+			}
+		}
 		razgovaraj(t, b, k)
 		razgovaraj(t, c, b)
 		for _, s := range []*Service{b, c} {
 			if zastavica(t, s, u.ID) != prijavljeno || (len(cekaNa(t, s)) == 0) != prijavljeno {
-				t.Errorf("prijavljeno %v, %s: zastavica %v, čeka %d", prijavljeno, s.node.ID, zastavica(t, s, u.ID), len(cekaNa(t, s)))
+				t.Errorf("%+v, %s: zastavica %v, čeka %d", p, s.node.ID, zastavica(t, s, u.ID), len(cekaNa(t, s)))
 			}
 		}
 	}
