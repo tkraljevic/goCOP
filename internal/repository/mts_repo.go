@@ -285,6 +285,16 @@ func (r *MtsRepository) upisiKatalog(ctx context.Context) error {
 	return upisiZadano(ctx, r.db, r.rec, EntityMtsVrste, vrstaUpsert, zapisi)
 }
 
+// obliciUvedeni je dan od kojeg propisani popis nosi oblike box barijera
+var obliciUvedeni = time.Date(2026, 9, 18, 0, 0, 0, 0, time.UTC)
+
+// trebaOblike javlja da je vrsta bez oblika zato što je upisana prije njih.
+// Vrsta upisana poslije toga dana ostaje kakva je: u katalogu joj je
+// isključeno da se vodi prazno i napunjeno.
+func trebaOblike(v *models.VrstaSredstva) bool {
+	return v != nil && len(v.Oblici) == 0 && v.UpdatedAt.Before(obliciUvedeni)
+}
+
 // osigurajOblike dopunjuje oblike vrstama koje su ih u propisanom popisu
 // dobile poslije prvog sijanja (box barijere). Postojeći promet bez oblika
 // prelazi u „prazno“, jer je to ono što je u skladištu i bilo.
@@ -294,7 +304,7 @@ func (r *MtsRepository) osigurajOblike(ctx context.Context) error {
 			continue
 		}
 		v, err := r.GetVrsta(ctx, k.ID)
-		if err != nil || v == nil || len(v.Oblici) > 0 {
+		if err != nil || !trebaOblike(v) {
 			continue
 		}
 		v.Oblici = k.Oblici
