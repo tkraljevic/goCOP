@@ -137,6 +137,21 @@ func (t *tekstURadu) uClancima(u models.UputaIzmjene, radi func(d *radniDio) str
 	return ""
 }
 
+// uClancimaSUpozorenjem je uClancima za radnju koja uz napomenu daje i
+// upozorenje: radnja je napravljena, ali tekst treba provjeriti. Upozorenje
+// ne zaustavlja radnju u ostalim člancima, a ide iza napomene.
+func (t *tekstURadu) uClancimaSUpozorenjem(u models.UputaIzmjene, radi func(d *radniDio) (string, string)) string {
+	var upozorenja []string
+	napomena := t.uClancima(u, func(d *radniDio) string {
+		n, upozorenje := radi(d)
+		if upozorenje != "" && !slices.Contains(upozorenja, upozorenje) {
+			upozorenja = append(upozorenja, upozorenje)
+		}
+		return n
+	})
+	return spojiNapomene(append([]string{napomena}, upozorenja...)...)
+}
+
 // preoznakaIzRecenice preoznačuje dosadašnji stavak, točku ili članak iz
 // rečenice „U dosadašnjem stavku 3., koji postaje stavak 4., …”. Čitač
 // uputa iz takve rečenice uzima samo radnju, a ne i novi broj.

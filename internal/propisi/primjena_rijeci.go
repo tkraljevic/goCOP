@@ -105,7 +105,7 @@ func (z *zamjenaRijeci) tekstovi(tt []*string) {
 
 func (z *zamjenaRijeci) celije(tt []*string) {
 	for _, p := range tt {
-		if nesigurno(*p, z.stari) {
+		if z.nesigurno(*p) {
 			z.uTablici = true
 		} else {
 			z.tekstovi([]*string{p})
@@ -114,11 +114,19 @@ func (z *zamjenaRijeci) celije(tt []*string) {
 }
 
 func (z *zamjenaRijeci) naslov(p *string) {
-	if nesigurno(*p, z.stari) {
+	if z.nesigurno(*p) {
 		z.uNaslovu = true
 	} else {
 		z.tekstovi([]*string{p})
 	}
+}
+
+// nesigurno: riječi stoje onako kako ih zamjena ne pogađa. Brisanje ne
+// briše riječi s velikim početnim slovom (zamijeniUSvima), pa je i takva
+// ćelija ili naslov nesiguran.
+func (z *zamjenaRijeci) nesigurno(s string) bool {
+	v := velikoPrvo(z.stari)
+	return nesigurno(s, z.stari) || z.novi == "" && v != z.stari && brojPogodaka(s, v) > 0
 }
 
 // napomena je prazna kad je sve zamijenjeno. Rečenica da su ostale riječi
@@ -136,6 +144,9 @@ func (z *zamjenaRijeci) napomena() string {
 		return nemaRijeci(z.stari)
 	default:
 		return ""
+	}
+	if z.novi == "" {
+		kako = " ili s velikim početnim slovom" + kako
 	}
 	s := gdje + " riječi »" + z.stari + "« stoje velikim slovima" + kako + ", pa ih program ondje nije zamijenio."
 	if z.zamijenjeno > 0 {
@@ -191,17 +202,9 @@ func brojPogodaka(s, izraz string) int {
 
 // uTekstovima zamjenjuje izraz u tekstovima cilja upute, u svakom članku
 // cilja. Bez ijednog pogotka u članku vraća napomenu. Napomena o tablici
-// ne zaustavlja zamjenu u ostalim člancima.
+// ili naslovu ne zaustavlja zamjenu u ostalim člancima.
 func (t *tekstURadu) uTekstovima(u models.UputaIzmjene, stari, novi string) string {
-	var tablice []string
-	napomena := t.uClancima(u, func(d *radniDio) string {
-		n, uTablici := zamijeniUDijelu(d, u.Cilj, stari, novi)
-		if uTablici != "" && !slices.Contains(tablice, uTablici) {
-			tablice = append(tablice, uTablici)
-		}
-		return n
-	})
-	return strings.Join(slices.DeleteFunc(append([]string{napomena}, tablice...), func(s string) bool { return s == "" }), " ")
+	return t.uClancimaSUpozorenjem(u, func(d *radniDio) (string, string) { return zamijeniUDijelu(d, u.Cilj, stari, novi) })
 }
 
 // zamijeniUDijelu zamjenjuje izraz u cilju upute unutar jednog dijela.
@@ -221,10 +224,11 @@ func zamijeniUDijelu(d *radniDio, c models.CiljUpute, stari, novi string) (strin
 		if !c.UvodnaRecenica {
 			z.celije(celijeTablica(d.stavci))
 		}
+		naslov := naslovPriloga(d, stari)
 		if z.uTablici {
-			return "", z.napomena()
+			return "", spojiNapomene(z.napomena(), naslov)
 		}
-		return z.napomena(), ""
+		return z.napomena(), naslov
 	}
 	ukupno := 0
 	var bez []string
@@ -244,6 +248,21 @@ func zamijeniUDijelu(d *radniDio, c models.CiljUpute, stari, novi string) (strin
 			", pa ondje nisu zamijenjene. Provjeri odredbu.", tablica
 	}
 	return "", tablica
+}
+
+// naslovPriloga je napomena kad su riječi i u naslovu priloga na koji se
+// uputa odnosi. Naslov je dio priloga, ali ga program uz uputu ne mijenja.
+// Naslov iznad članka nije dio članka, pa za članak napomene nema.
+func naslovPriloga(d *radniDio, stari string) string {
+	if d.dio.Vrsta != models.DioPrilog || pogoci(d.dio.Naslov, stari) == 0 && !nesigurno(d.dio.Naslov, stari) {
+		return ""
+	}
+	return "Riječi »" + stari + "« ima i u naslovu priloga, a njega program uz ovu odredbu ne mijenja. Provjeri naslov."
+}
+
+// spojiNapomene spaja napomene koje nisu prazne.
+func spojiNapomene(nn ...string) string {
+	return strings.Join(slices.DeleteFunc(nn, func(s string) bool { return s == "" }), " ")
 }
 
 // tablicaUzMjesta je napomena kad su riječi i u tablici stavka na koji

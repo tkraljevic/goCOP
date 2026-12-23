@@ -236,3 +236,39 @@ func TestNapomenaBezIjedneZamjene(t *testing.T) {
 		t.Fatalf("ishodi: %+v", pr.Ishodi)
 	}
 }
+
+// Brisanje riječi ne briše riječ s velikim početnim slovom, pa ćelija
+// „Rukovoditelj obrane” ostaje ista, a uputa to kaže.
+func TestBrisanjeRijeciUTabliciSVelikimSlovom(t *testing.T) {
+	p := propisSTablicama(t, "x")
+	pr := primijeniIzmjenu(t, &p, []string{"U članku 4. riječ: »rukovoditelj« briše se."})
+	zeli := "U tablici riječi »rukovoditelj« stoje velikim slovima ili s velikim početnim slovom ili su prelomljene u dva retka ćelije, " +
+		"pa ih program ondje nije zamijenio. Ostale su zamijenjene. Provjeri tablicu."
+	if len(pr.Ishodi) != 1 || pr.Ishodi[0].Primijenjena || pr.Ishodi[0].Napomena != zeli {
+		t.Fatalf("ishodi: %+v", pr.Ishodi)
+	}
+	if got := celijeDijela(dioPoOznaci(t, pr.Dijelovi, "clanak-4")); got[2] != "Rukovoditelj obrane" {
+		t.Errorf("ćelija %q", got[2])
+	}
+}
+
+// Uputa za prilog ne mijenja naslov priloga, ali kaže da su riječi i u
+// njemu.
+func TestUputaZaPrilogJaviNaslov(t *testing.T) {
+	p := propisSTablicama(t, "rukovoditelj")
+	for i := range p.Dijelovi {
+		if p.Dijelovi[i].Oznaka == "prilog-1" {
+			p.Dijelovi[i].Naslov = "Popis: rukovoditelj obrane"
+		}
+	}
+	pr := Primijeni(p.Dijelovi, []models.UputaIzmjene{{Redni: 1, Vrsta: models.UputaZamjenaRijeci,
+		Cilj: models.CiljUpute{Clanci: []string{"prilog-1"}}, Stari: "rukovoditelj", Novi: "voditelj"}})
+	zeli := "Riječi »rukovoditelj« ima i u naslovu priloga, a njega program uz ovu odredbu ne mijenja. Provjeri naslov."
+	if len(pr.Ishodi) != 1 || pr.Ishodi[0].Primijenjena || pr.Ishodi[0].Napomena != zeli {
+		t.Fatalf("ishodi: %+v", pr.Ishodi)
+	}
+	pd := dioPoOznaci(t, pr.Dijelovi, "prilog-1")
+	if pd.Naslov != "Popis: rukovoditelj obrane" || celijeDijela(pd)[0] != "voditelj" {
+		t.Errorf("prilog: naslov %q, ćelije %q", pd.Naslov, celijeDijela(pd))
+	}
+}
