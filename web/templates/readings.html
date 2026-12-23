@@ -91,6 +91,7 @@
             {{else if .IzvanStadijaZa}}<span class="ocitanja-opis">{{.IzvanStadijaZa}}</span>
             {{else}}<span class="ocitanja-opis">Još nema očitanja{{with .G.Sub}} · {{.}}{{end}}</span>{{end}}
             {{with .Stadij}}<span class="badge {{.Razred}} ocitanja-faza">{{.Tekst}}</span>{{end}}
+            {{with .BezDobrog}}<span class="badge badge-inactive ocitanja-faza" data-bez-dobrog>{{.}}</span>{{end}}
             {{with .G.Latest}}{{with .VrstaIzvanRacuna}}<span class="badge badge-inactive ocitanja-faza" data-vrsta-zadnjeg>{{.}}</span>{{end}}{{end}}
             {{if .IzvanStadija}}<span class="badge badge-inactive ocitanja-faza" title="{{.IzvanStadijaZa}}" data-izvan-stadija>{{.IzvanStadija}}</span>{{end}}
             {{if .Kvar}}<span class="ocitanja-kvar" title="{{.KvarZa}}" data-znak-kvara>{{.Kvar}}</span>{{end}}

@@ -312,12 +312,14 @@ type ReadingHistoryData struct {
 	// pod ručnom oznakom (siva značka umjesto stadija), DodatakStadija
 	// „ · nije potvrđeno” ili „ · nije provjereno” iza stadija, VrhKvara
 	// rečenica ispod vrha, a VrhIzDobrog kaže da je vrh zadnje dobro
-	// očitanje, a ne zadnje očitanje
+	// očitanje, a ne zadnje očitanje. VrhBezDobrog: uređaj je označen u
+	// kvaru, a dobrog očitanja nema, pa vrh umjesto broja piše „—”
 	KvarOcitanja   map[uuid.UUID]service.StanjeOcitanja
 	UKvaru         map[uuid.UUID]bool
 	DodatakStadija map[uuid.UUID]string
 	VrhKvara       string
 	VrhIzDobrog    bool
+	VrhBezDobrog   bool
 
 	// Presjek korita ispod grafa: gdje se voda nalazi u koritu. Ne pod istu
 	// os kao graf — korito je na Batini 1.643 cm, a graf niske vode 16 —

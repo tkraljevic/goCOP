@@ -115,6 +115,6 @@ func recenicaIzuzetih(imena []string) string {
 	if n > najviseImenaIzuzetih {
 		popis += fmt.Sprintf(" i još %d", n-najviseImenaIzuzetih)
 	}
-	return fmt.Sprintf("Kvar mjernog uređaja ne provjerava se za %d %s na ovom popisu (elektrane i akumulacije): %s.",
+	return fmt.Sprintf("Kvar mjernog uređaja ne provjerava se za %d %s na ovom popisu: %s.",
 		n, models.UzBrojHR(n, "letvu", "letve", "letava"), popis)
 }

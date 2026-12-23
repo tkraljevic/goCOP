@@ -38,6 +38,10 @@ type RedakLetve struct {
 	Stadij *ZnackaStadija
 	// Neprovjereno: stadij je slučaj C, provjera kvara trenutno ne radi
 	Neprovjereno bool
+	// BezDobrog je siva značka u A kad dobrog očitanja nema (ili se ne da
+	// provjeriti); vodostaj u retku je tada „—”, jer je zadnji broj s
+	// uređaja u kvaru
+	BezDobrog string
 }
 
 // SkupinaLetava su letve iste vode; objekti s letvom imaju svoju skupinu
@@ -105,7 +109,10 @@ func redakOcitanja(g models.GaugeSummary, protok ProtokLetve, znak ZnakLetve, sa
 	}
 	r.Kad = kadOcitano(l.MeasuredAt, sad)
 	r.Opis = opisOcitanja(*l, protok)
+	r.BezDobrog = bezDobrogURetku(g.Kvar)
 	switch {
+	case r.BezDobrog != "":
+		r.Vrijed = "—"
 	case l.LevelCm != nil:
 		r.Vrijed = fmt.Sprintf("%d cm", *l.LevelCm)
 	case l.Level2Cm != nil:
@@ -116,6 +123,18 @@ func redakOcitanja(g models.GaugeSummary, protok ProtokLetve, znak ZnakLetve, sa
 		r.Vrijed = "nije očitan"
 	}
 	return r
+}
+
+// bezDobrogURetku je siva značka letve u A bez dobrog očitanja; prazno
+// inače. Kad se zadnje dobro nije dalo pročitati, ne zna se da ga nema.
+func bezDobrogURetku(k *models.StadijUzKvar) string {
+	switch {
+	case k == nil || !k.Oznacen || k.Dobro != nil:
+		return ""
+	case k.Neprovjereno:
+		return "nije provjereno"
+	}
+	return nemaDobrogUProzoru
 }
 
 // izvanStadijaURetku je siva značka uz letvu kojoj najnovije očitanje ima
