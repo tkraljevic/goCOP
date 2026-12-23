@@ -103,6 +103,8 @@ func TestPonistenoRucnoSkidaIspravak(t *testing.T) {
 		{"jedino ostalo bez vodostaja", map[int]int{36: 354}, -42, []int{-42, 0},
 			promijeni(36, func(r *models.Reading) { r.LevelCm, r.TempC = nil, floatPtr(4) }), -42},
 		{"obrisano ono koje je ispravak ukinulo", map[int]int{36: 354}, -42, []int{-42, 0}, obrisi(36), -42},
+		{"ispravljen datum onog koje je ispravak ukinulo", map[int]int{36: 354}, -42, []int{-42, 0},
+			promijeni(36, func(r *models.Reading) { r.MeasuredAt = uSat(-30, 12) }), -42},
 		{"obrisana tipkarska greška", map[int]int{36: 200}, -42, []int{-42}, obrisi(36), -42},
 	} {
 		t.Run(s.ime, func(t *testing.T) {

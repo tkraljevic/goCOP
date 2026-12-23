@@ -104,9 +104,10 @@ func (s *JavniSpremiste) Razine(ctx context.Context, stationID string, od, do ti
 // koliki je ispravak vrijedio na početku razdoblja, i zadnje pouzdano ručno iz deset dana prije razdoblja
 // sa svim preuzetima od njega do razdoblja, po kojima se zna je li prvo ručno
 // u razdoblju potvrdilo ispravak i je li uređaj u međuvremenu bio u ispadu.
-// Ručno čiji vodostaj ne smije u račun (models.UvjetRucnogZaRacun) i ono
-// koje je u razdoblju obrisano ne daju ispravak, pa se od njih, kad je letva
-// uopće ispravljana, vraća samo kad su bila (Ponisteno), iza ostalih.
+// Ručno čiji vodostaj ne smije u račun (models.UvjetRucnogZaRacun), ono koje
+// je u razdoblju obrisano i staro vrijeme onog kojem je vrijeme ispravljeno
+// ne daju ispravak, pa se od njih, kad je letva uopće ispravljana, vraća samo
+// kad su bila (Ponisteno), iza ostalih.
 func (s *JavniSpremiste) Vodostaji(ctx context.Context, stationID string, od, do time.Time) ([]models.UpisanoOcitanje, error) {
 	zamijenjeno := models.UvjetZamijenjenog("readings")
 	vodostaji := `SELECT id, measured_at, level_cm, sirovo_cm, source, origin, ` + zamijenjeno + ` FROM readings
@@ -156,26 +157,35 @@ var upitNepouzdanih = `SELECT measured_at FROM readings
 	WHERE station_id = ? AND source = ? AND measured_at BETWEEN ? AND ?
 		AND (NOT ` + models.UvjetRucnogZaRacun("") + ` OR (level_cm IS NULL AND updated_at <> created_at))`
 
-// upitObrisanihRucnih su obrisana ručna očitanja letve. Brisanja su rijetka
-// i imaju svoj indeks; bez njega upit prolazi sve verzije očitanja.
-const upitObrisanihRucnih = `SELECT json_extract(v.payload, '$.measured_at')
-	FROM record_versions v INDEXED BY idx_versions_arhivirane
-	WHERE v.entity = 'readings' AND v.archived = 1 AND json_extract(v.payload, '$.station_id') = ?
-		AND json_extract(v.payload, '$.source') = ? AND NOT EXISTS (SELECT 1 FROM readings r WHERE r.id = v.entity_id)`
+// upitNapustenihRucnih su vremena iz svih verzija ručnih očitanja letve koja
+// su obrisana ili su mijenjana od zadanog trenutka, uz vrijeme koje očitanje
+// ima sada (prazno za obrisano). Mijenjanih i obrisanih je malo, pa se čitaju
+// samo njihove verzije: obrisana imaju svoj indeks, bez kojeg upit prolazi
+// sve verzije očitanja, a CROSS JOIN drži taj redoslijed.
+const upitNapustenihRucnih = `WITH dirana AS (
+		SELECT id FROM readings WHERE station_id = ?1 AND source = ?2 AND updated_at >= ?3 AND updated_at <> created_at
+		UNION SELECT entity_id FROM record_versions INDEXED BY idx_versions_arhivirane
+			WHERE entity = 'readings' AND archived = 1 AND json_extract(payload, '$.station_id') = ?1
+				AND json_extract(payload, '$.source') = ?2)
+	SELECT DISTINCT json_extract(v.payload, '$.measured_at'), r.measured_at
+	FROM dirana CROSS JOIN record_versions v ON v.entity = 'readings' AND v.entity_id = dirana.id
+	LEFT JOIN readings r ON r.id = dirana.id
+	WHERE json_extract(v.payload, '$.station_id') = ?1 AND json_extract(v.payload, '$.source') = ?2`
 
 // ponistenaRucna su ručna očitanja letve iz razdoblja koja za ispravak više
-// ne vrijede: nepouzdana, ostala bez vodostaja i obrisana.
+// ne vrijede: nepouzdana, ostala bez vodostaja, obrisana i ona kojima je
+// ispravljeno vrijeme, u starom vremenu.
 func (s *JavniSpremiste) ponistenaRucna(ctx context.Context, stationID string, od, do time.Time) ([]models.UpisanoOcitanje, error) {
-	nepouzdana, err := trenuci(ctx, s.db, upitNepouzdanih, stationID, models.ReadingSourceManual, od.UTC(), do.UTC())
+	nepouzdana, err := s.nepouzdanaRucna(ctx, stationID, od, do)
 	if err != nil {
 		return nil, err
 	}
-	obrisana, err := trenuci(ctx, s.db, upitObrisanihRucnih, stationID, models.ReadingSourceManual)
+	napustena, err := s.napustenaRucna(ctx, stationID, od)
 	if err != nil {
 		return nil, err
 	}
 	var out []models.UpisanoOcitanje
-	for _, kad := range append(nepouzdana, obrisana...) {
+	for _, kad := range append(nepouzdana, napustena...) {
 		if !kad.Before(od) && !kad.After(do) {
 			out = append(out, models.UpisanoOcitanje{Kad: kad, Rucno: true, Ponisteno: true})
 		}
@@ -183,25 +193,48 @@ func (s *JavniSpremiste) ponistenaRucna(ctx context.Context, stationID string, o
 	return out, nil
 }
 
-// trenuci čita stupac vremena: iz tablice kao vrijeme, a iz sadržaja verzije
-// kao tekst.
-func trenuci(ctx context.Context, db *sql.DB, upit string, args ...any) ([]time.Time, error) {
-	rows, err := db.QueryContext(ctx, upit, args...)
+// nepouzdanaRucna su vremena iz upitNepouzdanih.
+func (s *JavniSpremiste) nepouzdanaRucna(ctx context.Context, stationID string, od, do time.Time) ([]time.Time, error) {
+	rows, err := s.db.QueryContext(ctx, upitNepouzdanih, stationID, models.ReadingSourceManual, od.UTC(), do.UTC())
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []time.Time
 	for err == nil && rows.Next() {
-		var v any
-		err = rows.Scan(&v)
-		t, vrijeme := v.(time.Time)
-		if tekst, _ := v.(string); err == nil && !vrijeme {
-			t, err = time.Parse(time.RFC3339Nano, tekst)
-		}
+		var t time.Time
+		err = rows.Scan(&t)
 		out = append(out, t.UTC())
 	}
 	return procitano(out, rows, err)
+}
+
+// napustenaRucna su vremena u kojima ručnog očitanja letve više nema, jer je
+// obrisano ili mu je od trenutka od ispravljeno vrijeme. Čitaju se iz ranijih
+// verzija, koje imaju sva računala. Kad knjigu netko sažme, staro vrijeme se
+// više ne zna.
+func (s *JavniSpremiste) napustenaRucna(ctx context.Context, stationID string, od time.Time) ([]time.Time, error) {
+	rows, err := s.db.QueryContext(ctx, upitNapustenihRucnih, stationID, models.ReadingSourceManual, od.UTC())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []time.Time
+	for rows.Next() {
+		var tekst string
+		var sada sql.NullTime
+		if err := rows.Scan(&tekst, &sada); err != nil {
+			return nil, err
+		}
+		kad, err := time.Parse(time.RFC3339Nano, tekst)
+		if err != nil {
+			return nil, err
+		}
+		if !sada.Valid || !sada.Time.Equal(kad) {
+			out = append(out, kad.UTC())
+		}
+	}
+	return out, rows.Err()
 }
 
 // OdbaceniSati vraća trenutke (UTC, unix) u razdoblju za koje je letvi

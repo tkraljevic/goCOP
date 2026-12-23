@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -48,7 +49,7 @@ func TestVodostajiPonistenaRucna(t *testing.T) {
 		}
 	}
 	rucno(jezero, -5, models.QualityUncertain)
-	rucno(jezero, -3, "")
+	zadnje := rucno(jezero, -3, "")
 	ponistena := func() []time.Time {
 		t.Helper()
 		v, err := sp.Vodostaji(ctx, jezero.ID.String(), sat(-10), sat(0))
@@ -74,6 +75,36 @@ func TestVodostajiPonistenaRucna(t *testing.T) {
 		t.Errorf("poništena ručna: %v, želim nepouzdano pa obrisano", v)
 	}
 
+	// ručnom iz trećeg sata ispravljeno je vrijeme dvaput: stara vremena ne
+	// vrijede, a novo da; vraćeno na prvo, ne vrijede ostala
+	premjesti := func(id uuid.UUID, h int) {
+		t.Helper()
+		rd, err := readings.Get(ctx, id)
+		if err != nil || rd == nil {
+			t.Fatalf("ručno: %v", err)
+		}
+		rd.MeasuredAt = sat(h)
+		if err := readings.Update(ctx, rd); err != nil {
+			t.Fatal(err)
+		}
+	}
+	premjesti(zadnje, -2)
+	premjesti(zadnje, -1)
+	if v := ponistena(); !slices.EqualFunc(v, []time.Time{sat(-5), sat(-8), sat(-3), sat(-2)}, time.Time.Equal) {
+		t.Errorf("ispravljeno vrijeme: %v", v)
+	}
+	premjesti(zadnje, -3)
+	if v := ponistena(); !slices.EqualFunc(v, []time.Time{sat(-5), sat(-8), sat(-2), sat(-1)}, time.Time.Equal) {
+		t.Errorf("vrijeme vraćeno na prvo: %v", v)
+	}
+	// obrisano poslije ispravka vremena: ne vrijedi nijedno
+	if err := readings.Delete(ctx, zadnje); err != nil {
+		t.Fatal(err)
+	}
+	if v := ponistena(); !slices.EqualFunc(v, []time.Time{sat(-5), sat(-8), sat(-3), sat(-2), sat(-1)}, time.Time.Equal) {
+		t.Errorf("obrisano poslije ispravka vremena: %v", v)
+	}
+
 	// greške: vrijeme koje se ne da pročitati i baza bez tablice
 	greska := func(sto, upit string) {
 		t.Helper()
@@ -85,5 +116,7 @@ func TestVodostajiPonistenaRucna(t *testing.T) {
 		}
 	}
 	greska("krivo vrijeme", `UPDATE record_versions SET payload = json_set(payload, '$.measured_at', 'jučer') WHERE entity = 'readings' AND archived = 1`)
+	greska("bez vremena", `UPDATE record_versions SET payload = json_remove(payload, '$.measured_at') WHERE entity = 'readings' AND archived = 1`)
+	greska("bez knjige", `ALTER TABLE record_versions RENAME COLUMN payload TO sadrzaj`)
 	greska("bez stupca", `ALTER TABLE readings RENAME COLUMN created_at TO nastalo`)
 }
