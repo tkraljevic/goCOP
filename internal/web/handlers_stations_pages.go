@@ -322,11 +322,17 @@ func krajnostiIzSazetka(sazetak []models.SazetakVelicine) []models.KrajnostIzNiz
 // ekstreme događa se upravo u njoj. Kartica ih pokazuje, obrazac nudi na
 // preuzimanje; zato nastaju na jednom mjestu. Izostavljeno je rečenica o
 // očitanjima izostavljenima kao kvar mjernog uređaja, prazna kad ih nema.
+// Kad se kvar ne da provjeriti (sito), krajnosti nema, ni iz arhive, a
+// rečenica to kaže (KrajnostiNeProvjerene).
 func (h *StationsHandler) krajnostiLetve(ctx context.Context, st models.Station, sazetak []models.SazetakVelicine) (k []models.KrajnostIzNiza, izostavljeno string) {
 	arhiva := krajnostiIzSazetka(sazetak)
 	k = arhiva
 	if h.readingService != nil {
-		operativa, kvar, cekaju, najmanje := h.readingService.KrajnostiBezKvara(ctx, st.ID.String())
+		operativa, kvar, cekaju, najmanje, err := h.readingService.KrajnostiBezKvara(ctx, st.ID.String())
+		if err != nil {
+			log.Printf("krajnosti letve %s nisu provjerene: %v", st.Name, err)
+			return nil, KrajnostiNeProvjerene
+		}
 		k = spojiKrajnosti(arhiva, operativa)
 		// Rečenica vrijedi samo kad krajnosti iz očitanja stoje na kartici:
 		// uz krajnosti iz arhive izostavljena očitanja ništa ne mijenjaju.
@@ -336,6 +342,10 @@ func (h *StationsHandler) krajnostiLetve(ctx context.Context, st models.Station,
 	}
 	return k, izostavljeno
 }
+
+// KrajnostiNeProvjerene stoji uz letvu umjesto najvišeg i najnižeg
+// vodostaja kad se ne da provjeriti jesu li očitanja kvar mjernog uređaja.
+const KrajnostiNeProvjerene = "Najviši i najniži vodostaj sad se ne daju provjeriti."
 
 // visiVrhIzSazetka vadi upozorenje o zaglađenom vrhu, ako ga za vodostaj ima.
 func visiVrhIzSazetka(sazetak []models.SazetakVelicine) *models.VisiVrh {

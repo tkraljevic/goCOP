@@ -27,6 +27,10 @@ kada: kad korisnik pita kad je zadnji put bilo ovoliko vode, koliko je rijetka n
   izmjerena na toj letvi nego preračunata iz susjedne postaje (niz seže
   dalje unatrag nego što letva postoji). Takvu vrijednost nikad ne
   predstavljaj kao mjerenje.
+- `extremes_note` kaže koliko je očitanja izostavljeno kao kvar mjernog
+  uređaja, ili da se najviši i najniži vodostaj sad ne daju provjeriti.
+  Tada `extremes_from_series` nema, jer se ne zna jesu li očitanja kvar:
+  reci to, ne navodi krajnosti napamet.
 - Kad se zabilježeni ekstrem i ekstrem iz niza razlikuju, navedi oba i
   reci odakle je koji. Ne biraj sam koji je točan.
 - `higher_peak_in_source` je upozorenje: jedan izvorni niz drži vrh vala
@@ -80,6 +84,10 @@ po vodostaju počeo i završio koji stadij. To nije proglašena obrana, nego
   `high_cm`.
 - `threshold_reached` je prag letve koji vodostaj doseže („prag redovne
   obrane”), ne proglašena obrana; proglašenu daje `get_defense_status`.
+- U terminu sada `level_cm` je mjerenje. Letva bez mjerenja (nijedno u
+  zadnja 24 h, mjerni uređaj u kvaru) nema `level_cm` ni
+  `threshold_reached`, nego `computed_cm`, a `not_measured` kaže zašto.
+  Taj broj nije mjerenje vode; ne računaj od njega ni val ni prag.
 - Uz `reservoir_elevation` broj je kota vodnog lica akumulacije nad morem,
   ne vodostaj; ne uspoređuj ga s drugim letvama.
 - `omitted` su letve koje stranica ne crta i zašto (npr. mjerni uređaj

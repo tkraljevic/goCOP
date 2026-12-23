@@ -206,7 +206,7 @@ func ocitanjaDonjegBroda() []models.Reading {
 
 // Sito nad zadanim očitanjima kaže isto što i nad živom tablicom, i kad tih
 // očitanja u tablici nema (stara očitanja su u arhivi). Greška prepoznavanja
-// kvarova se vraća, a Prosij je, kao lanac, samo zapiše.
+// kvarova vraća se iz oba.
 func TestSitoProsijOcitanjaKaoProsij(t *testing.T) {
 	ctx := context.Background()
 	k := &kvaroviZadani{kvarovi: []plato.Kvar{
@@ -244,8 +244,8 @@ func TestSitoProsijOcitanjaKaoProsij(t *testing.T) {
 	if _, err := prazna.ProsijOcitanja(ctx, "donji-brod", ocitanjaDonjegBroda()); err == nil {
 		t.Error("greška prepoznavanja nije vraćena")
 	}
-	if _, err := donjiBrodUKvaru(t, k).Prosij(ctx, "donji-brod", satDB(0), satDB(23)); err != nil {
-		t.Errorf("Prosij grešku prepoznavanja vraća: %v", err)
+	if _, err := donjiBrodUKvaru(t, k).Prosij(ctx, "donji-brod", satDB(0), satDB(23)); err == nil {
+		t.Error("Prosij grešku prepoznavanja nije vratio")
 	}
 }
 

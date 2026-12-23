@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"log"
 	"slices"
 	"sync"
 	"time"
@@ -30,8 +31,9 @@ type SitoOcitanja interface {
 
 // SitoIzvoza prosije zadana očitanja letve (prognoza.Sito.ProsijOcitanja).
 // Izvoz izdanja njime gleda i očitanja koja su već u arhivi, a greška
-// prepoznavanja kvarova mu se vraća. Za razliku od sita stranice čeka da se
-// svojstva letve nauče, pa vidi i kvar koji prepoznavač tek treba naučiti.
+// prepoznavanja kvarova mu se vraća, kao i situ stranice. Za razliku od sita
+// stranice čeka da se svojstva letve nauče, pa vidi i kvar koji
+// prepoznavač tek treba naučiti.
 type SitoIzvoza interface {
 	ProsijOcitanja(ctx context.Context, letva string, rs []models.Reading) (prognoza.Prosijano, error)
 }
@@ -127,6 +129,9 @@ func (h *PrognozeHandler) ocitanjaISito(ctx context.Context, st models.Station, 
 	}
 	p, err := h.prosijano(ctx, sito, st.Code, rs, od, do)
 	if err != nil {
+		if !errors.Is(err, context.Canceled) {
+			log.Printf("prognoze: sito letve %s se ne da pročitati: %v", st.Code, err)
+		}
 		return nil, nil, err
 	}
 	return rs, &p, nil
@@ -252,12 +257,13 @@ func (h *PrognozeHandler) prosijano(ctx context.Context, sito SitoOcitanja, letv
 // sitoKrajnostiArhive je sitoKrajnosti za kandidate iz arhive: isti
 // prozori, a očitanja daje citaj, pa sito vidi i sate koje je baza
 // zaboravila (prognoza.Sito.ProsijOcitanja). Sito bez toga ne izbacuje
-// ništa, kao i bez sita.
+// ništa, kao i bez sita. Greška čitanja ili sita vraća se kao kod
+// sitoKrajnosti.
 func sitoKrajnostiArhive(sito func() SitoOcitanja) service.SitoArhive {
-	return func(ctx context.Context, letva string, citaj func(od, do time.Time) ([]models.Reading, error)) func(time.Time) bool {
+	return func(ctx context.Context, letva string, citaj func(od, do time.Time) ([]models.Reading, error)) func(time.Time) (bool, error) {
 		s, ok := sito().(SitoIzvoza)
 		if !ok {
-			return func(time.Time) bool { return false }
+			return func(time.Time) (bool, error) { return false, nil }
 		}
 		return uProzorima(func(od, do time.Time) (prognoza.Prosijano, error) {
 			rs, err := citaj(od, do)
@@ -270,41 +276,48 @@ func sitoKrajnostiArhive(sito func() SitoOcitanja) service.SitoArhive {
 }
 
 // uProzorima kaže je li sat izbačen, prosijavajući ProzorSita oko njega
-// (uz OkoSita sa svake strane) i pamteći prosijane prozore. Prozor koji se ne
-// da prosijati ne izbacuje ništa.
-func uProzorima(prosij func(od, do time.Time) (prognoza.Prosijano, error)) func(time.Time) bool {
+// (uz OkoSita sa svake strane) i pamteći prosijane prozore. Kad se prozor ne
+// da prosijati, vraća grešku i pamti je: sito se za to traženje više ne
+// pita.
+func uProzorima(prosij func(od, do time.Time) (prognoza.Prosijano, error)) func(time.Time) (bool, error) {
 	type prozor struct {
 		od, do time.Time
 		p      prognoza.Prosijano
 	}
 	var prozori []prozor
-	return func(kad time.Time) bool {
+	var greska error
+	return func(kad time.Time) (bool, error) {
+		if greska != nil {
+			return false, greska
+		}
 		for _, pr := range prozori {
 			if !kad.Before(pr.od) && !kad.After(pr.do) {
-				return pr.p.Izbaceno(kad)
+				return pr.p.Izbaceno(kad), nil
 			}
 		}
 		od, do := kad.Add(-ProzorSita/2), kad.Add(ProzorSita/2)
 		p, err := prosij(od.Add(-OkoSita), do.Add(OkoSita))
 		if err != nil {
-			return false
+			greska = err
+			return false, err
 		}
 		prozori = append(prozori, prozor{od: od, do: do, p: p})
-		return p.Izbaceno(kad)
+		return p.Izbaceno(kad), nil
 	}
 }
 
 // sitoKrajnosti daje krajnostima iz očitanja sito prognoze
 // (service.SitoKrajnosti). Kandidat krajnosti gleda se u prozoru
 // ProzorSita oko sebe, s OkoSita na oba kraja; kandidat koji pada u već
-// prosijan prozor ne pita sito ponovno. Kad se sito ne da pročitati,
-// očitanje ostaje: vrijednosti izvan općeg raspona krajnosti su već
-// izostavile.
+// prosijan prozor ne pita sito ponovno. Kad se sito ne da pročitati (i
+// kad se ne da pročitati čekanje ručnog očitanja), vraća grešku i pamti je:
+// sito se za to traženje više ne pita, a krajnosti se ne prikazuju, jer
+// kvar ne smije stajati kao najviši vodostaj.
 func sitoKrajnosti(sito func() SitoOcitanja) service.SitoKrajnosti {
-	return func(ctx context.Context, letva string) func(time.Time) bool {
+	return func(ctx context.Context, letva string) func(time.Time) (bool, error) {
 		s := sito()
 		if s == nil {
-			return func(time.Time) bool { return false }
+			return func(time.Time) (bool, error) { return false, nil }
 		}
 		return uProzorima(func(od, do time.Time) (prognoza.Prosijano, error) {
 			return s.Prosij(ctx, letva, od, do)

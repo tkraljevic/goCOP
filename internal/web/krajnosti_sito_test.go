@@ -41,13 +41,16 @@ func TestKrajnostiBezKvaraMjerila(t *testing.T) {
 	id := r.postaje["srednja"].ID.String()
 
 	rs := r.h.readings
-	if k, n, _, _ := rs.KrajnostiBezKvara(ctx, id); n != 1 || len(k) != 2 || k[0].LevelCm != 1400 {
+	if k, n, _, _, err := rs.KrajnostiBezKvara(ctx, id); err != nil || n != 1 || len(k) != 2 || k[0].LevelCm != 1400 {
 		t.Fatalf("bez sita: %+v, izostavljeno %d", k, n)
 	}
 
 	b := &brojiSito{s: r.sito}
 	rs.SetSitoKrajnosti(sitoKrajnosti(func() SitoOcitanja { return b }))
-	k, n, _, najmanje := rs.KrajnostiBezKvara(ctx, id)
+	k, n, _, najmanje, err := rs.KrajnostiBezKvara(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(k) != 2 || k[0].Kind != models.ExtremeMax || k[0].LevelCm != 120 || k[1].LevelCm != 120 {
 		t.Errorf("sa sitom: %+v", k)
 	}
@@ -67,7 +70,7 @@ func TestKrajnostiBezKvaraMjerila(t *testing.T) {
 	if k, izost := sh.krajnostiLetve(ctx, r.postaje["srednja"], arhiva); izost != "" || len(k) != 2 {
 		t.Errorf("uz krajnosti iz arhive: %+v, %q", k, izost)
 	}
-	if k, n, _, _ := rs.KrajnostiBezKvara(ctx, r.postaje["gornja"].ID.String()); len(k) != 2 || k[0].LevelCm != 60 || n != 0 {
+	if k, n, _, _, err := rs.KrajnostiBezKvara(ctx, r.postaje["gornja"].ID.String()); err != nil || len(k) != 2 || k[0].LevelCm != 60 || n != 0 {
 		t.Errorf("mirna letva: %+v, izostavljeno %d", k, n)
 	}
 	// Kartice Prognoze traže krajnosti za sve letve odjednom, pa ne pitaju
@@ -78,7 +81,7 @@ func TestKrajnostiBezKvaraMjerila(t *testing.T) {
 
 	// Ručno upisano očitanje sito ne dira.
 	r.upisi("srednja", kraj.Add(-20*time.Minute), 1500, models.ReadingSourceManual)
-	if k, _, _, _ := rs.KrajnostiBezKvara(ctx, id); len(k) == 0 || k[0].LevelCm != 1500 {
+	if k, _, _, _, err := rs.KrajnostiBezKvara(ctx, id); err != nil || len(k) == 0 || k[0].LevelCm != 1500 {
 		t.Errorf("ručno upisano: %+v", k)
 	}
 }
@@ -86,8 +89,37 @@ func TestKrajnostiBezKvaraMjerila(t *testing.T) {
 // Bez sita (čvor bez provjere kvara) provjera krajnosti ne izbacuje ništa.
 func TestSitoKrajnostiBezSita(t *testing.T) {
 	var f service.SitoKrajnosti = sitoKrajnosti(func() SitoOcitanja { return nil })
-	if f(context.Background(), "letva")(time.Now()) {
-		t.Error("bez sita izbačeno")
+	if iz, err := f(context.Background(), "letva")(time.Now()); iz || err != nil {
+		t.Errorf("bez sita izbačeno %v, greška %v", iz, err)
+	}
+}
+
+// Kad se sito ne da pročitati, ne zna se je li kandidat kvar: stranica
+// letve tada ne pokazuje krajnosti, ni uz zdravu letvu, nego rečenicu da se
+// ne daju provjeriti, a ne broj izostavljenih. Očitanje iz kvara (1400 cm)
+// ne stoji kao najviši vodostaj, a sito se nakon prve greške više ne pita.
+func TestSitoKrajnostiKadSeSitoNeDaProcitati(t *testing.T) {
+	r := novaRijekaSKvarom(t)
+	ctx := context.Background()
+	kraj := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	r.satno("srednja", kraj.Add(-47*time.Hour), kraj, uKvaru(kraj.Add(-14*time.Hour), kraj.Add(-3*time.Hour)))
+	r.satno("gornja", kraj.Add(-47*time.Hour), kraj, mirno(60))
+	rs := r.h.readings
+	b := &brojiSito{s: pokvarenoSito{}}
+	rs.SetSitoKrajnosti(sitoKrajnosti(func() SitoOcitanja { return b }))
+	sh := &StationsHandler{readingService: rs}
+	arhiva := []models.SazetakVelicine{{Velicina: "vodostaj", Max: 2000, MaxNa: "1965-06-20", Min: -500, MinNa: "2003-08-30"}}
+	for _, letva := range []string{"srednja", "gornja"} {
+		b.pitano = 0
+		k, _, _, _, err := rs.KrajnostiBezKvara(ctx, r.postaje[letva].ID.String())
+		if k != nil || err == nil || b.pitano != 1 {
+			t.Errorf("%s: krajnosti %+v, greška %v, sito pitano %d puta", letva, k, err, b.pitano)
+		}
+		for _, sazetak := range [][]models.SazetakVelicine{nil, arhiva} {
+			if k, izost := sh.krajnostiLetve(ctx, r.postaje[letva], sazetak); k != nil || izost != KrajnostiNeProvjerene {
+				t.Errorf("%s, arhiva %v: kartica %+v, %q", letva, sazetak != nil, k, izost)
+			}
+		}
 	}
 }
 
@@ -159,8 +191,8 @@ func TestKrajnostiIzArhiveKrozSito(t *testing.T) {
 		t.Fatal(err)
 	}
 	rs := r.h.readings
-	if k, _, _, _ := rs.KrajnostiBezKvara(ctx, id); len(k) == 0 || k[0].LevelCm != 1400 {
-		t.Fatalf("bez sita: %+v, proba ne pokazuje kvar iz arhive", k)
+	if k, _, _, _, err := rs.KrajnostiBezKvara(ctx, id); err != nil || len(k) == 0 || k[0].LevelCm != 1400 {
+		t.Fatalf("bez sita: %+v, %v, proba ne pokazuje kvar iz arhive", k, err)
 	}
 	// kartica Prognoze traži jednog kandidata; zapamćeno iz arhive ipak
 	// mora dati situ sve
@@ -169,7 +201,10 @@ func TestKrajnostiIzArhiveKrozSito(t *testing.T) {
 	}
 	rs.SetSitoKrajnosti(sitoKrajnosti(func() SitoOcitanja { return r.sito }))
 	rs.SetSitoArhive(sitoKrajnostiArhive(func() SitoOcitanja { return r.sito }))
-	k, n, _, _ := rs.KrajnostiBezKvara(ctx, id)
+	k, n, _, _, err := rs.KrajnostiBezKvara(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(k) != 2 || k[0].Kind != models.ExtremeMax || k[0].LevelCm != 120 || k[1].LevelCm != 120 {
 		t.Errorf("sa sitom: %+v", k)
 	}
@@ -185,22 +220,31 @@ func TestKrajnostiIzArhiveKrozSito(t *testing.T) {
 		VALUES ('o2', 'srednja', ?, ?, 'mulj', 'Ana Anić', ?, ?)`, od, ispad, ispad, ispad); err != nil {
 		t.Fatal(err)
 	}
-	if k, n2, _, _ := rs.KrajnostiBezKvara(ctx, id); len(k) != 2 || k[0].LevelCm != 120 || k[0].OnDate != "2026-03-02" || n2 < n+24 {
+	if k, n2, _, _, err := rs.KrajnostiBezKvara(ctx, id); err != nil || len(k) != 2 || k[0].LevelCm != 120 || k[0].OnDate != "2026-03-02" || n2 < n+24 {
 		t.Errorf("nakon oznake 1. 3.: %+v, izostavljeno %d", k, n2)
 	}
 }
 
-// Bez sita koje prosijava zadana očitanja i kad se očitanja ne daju
-// pročitati, sito arhive ne izbacuje ništa.
+// Bez sita koje prosijava zadana očitanja sito arhive ne izbacuje ništa.
+// Kad se očitanja iz arhive ne daju pročitati, javlja grešku, kao sito baze,
+// i drugi put arhivu više ne pita.
 func TestSitoKrajnostiArhiveBezSita(t *testing.T) {
 	citaj := func(od, do time.Time) ([]models.Reading, error) { return nil, nil }
-	if sitoKrajnostiArhive(func() SitoOcitanja { return nil })(context.Background(), "letva", citaj)(time.Now()) {
-		t.Error("bez sita izbačeno")
+	if iz, err := sitoKrajnostiArhive(func() SitoOcitanja { return nil })(context.Background(), "letva", citaj)(time.Now()); iz || err != nil {
+		t.Errorf("bez sita: izbačeno %v, %v", iz, err)
 	}
 	r := novaRijekaSKvarom(t)
-	pokvareno := func(od, do time.Time) ([]models.Reading, error) { return nil, errors.New("arhiva se ne da pročitati") }
-	if sitoKrajnostiArhive(func() SitoOcitanja { return r.sito })(context.Background(), "srednja", pokvareno)(time.Now()) {
-		t.Error("uz pokvarenu arhivu izbačeno")
+	citano := 0
+	nece := errors.New("arhiva se ne da pročitati")
+	pokvareno := func(od, do time.Time) ([]models.Reading, error) { citano++; return nil, nece }
+	f := sitoKrajnostiArhive(func() SitoOcitanja { return r.sito })(context.Background(), "srednja", pokvareno)
+	for range 2 {
+		if iz, err := f(time.Now()); iz || !errors.Is(err, nece) {
+			t.Errorf("uz pokvarenu arhivu: izbačeno %v, %v", iz, err)
+		}
+	}
+	if citano != 1 {
+		t.Errorf("pokvarena arhiva čitana %d puta, želim jednom", citano)
 	}
 }
 
@@ -237,7 +281,10 @@ func TestKrajnostiIzArhiveViseOd50Izbacenih(t *testing.T) {
 	rs := r.h.readings
 	rs.SetSitoKrajnosti(sitoKrajnosti(func() SitoOcitanja { return r.sito }))
 	rs.SetSitoArhive(sitoKrajnostiArhive(func() SitoOcitanja { return r.sito }))
-	k, n, _, _ := rs.KrajnostiBezKvara(ctx, id)
+	k, n, _, _, err := rs.KrajnostiBezKvara(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(k) == 0 || k[0].Kind != models.ExtremeMax || k[0].LevelCm != 150 || k[0].OnDate != "2026-03-01" {
 		t.Errorf("najviši: %+v", k)
 	}
