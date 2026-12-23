@@ -2,6 +2,7 @@ package repository
 
 import (
 	"database/sql"
+	"strings"
 	"testing"
 
 	"gocop/internal/ledger"
@@ -152,7 +153,13 @@ func TestLetvaZaVerzijuUzNemoguceVrijeme(t *testing.T) {
 	}
 	izravnoUKnjigu(t, c.db, neispravnogSadrzaja(t, verzijaZa(t, EntityStations, letva, vid(9), sadrzaj)))
 	preskace(false)
-	izravnoUKnjigu(t, c.db, verzijaZa(t, EntityStations, letva, vid(8), sadrzaj))
+	drugaSifra := verzijaZa(t, EntityStations, letva, vid(8), map[string]any{"id": letva, "code": "promijenjena", "created_at": vrijemePunila})
+	izravnoUKnjigu(t, c.db, drugaSifra)
+	preskace(true)
+	_, err := c.db.Exec(`DELETE FROM record_versions WHERE version_id = ?`, drugaSifra.VersionID)
+	nuzno(t, err)
+	preskace(false)
+	izravnoUKnjigu(t, c.db, verzijaZa(t, EntityStations, bezLetve, vid(7), map[string]any{"id": bezLetve, "code": "proba-letva", "created_at": vrijemePunila}))
 	preskace(true)
 }
 
@@ -179,5 +186,81 @@ func TestZadnjaZaPovrsinu(t *testing.T) {
 	nuzno(t, c.db.Close())
 	if _, err := ZadnjaZaPovrsinu(ctxRaz, c.rec, vazeca); err == nil {
 		t.Error("zatvorena baza ne javlja grešku")
+	}
+}
+
+// Letva ostaje na zadnjoj ispravnoj verziji kad joj je neispravna pod oznakom
+// koja je na površini, a novija ispravna pod drugom oznakom iste šifre, kojim
+// god redom stignu i nakon ponovnog pokretanja.
+func TestLetvaPodDvijeOznakeUzNemoguceVrijeme(t *testing.T) {
+	const prva, druga = "01900000-0000-7000-8000-00000000b001", "01900000-0000-7000-8000-00000000b002"
+	verzija := func(id, versionID, naziv string) ledger.Version {
+		return verzijaZa(t, EntityStations, id, versionID, map[string]any{"id": id, "code": "nova-letva", "name": naziv, "created_at": vrijemePunila})
+	}
+	starija, novija := verzija(prva, vid(1), "starija"), verzija(druga, vid(2), "novija")
+	losa := neispravnogSadrzaja(t, verzija(prva, vid(3), "neispravna"))
+	for ime, red := range map[string][]ledger.Version{
+		"redom":             {starija, novija, losa},
+		"neispravna prije":  {starija, losa, novija},
+		"starija zadnja":    {novija, losa, starija},
+		"neispravna prva":   {losa, starija, novija},
+		"novija pa starija": {losa, novija, starija},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			c := noviCvor(t, "ured")
+			for _, v := range red {
+				primi(t, c, []ledger.Version{v})
+			}
+			for _, kad := range []string{"nakon primanja", "nakon obnove"} {
+				if id, naziv := letvaPoSifri(t, c, "nova-letva"); naziv != "novija" {
+					t.Errorf("%s: letva %s je %q", kad, id, naziv)
+				}
+				_, err := ReplaySurface(ctxRaz, c.db, c.rec)
+				nuzno(t, err)
+			}
+		})
+	}
+}
+
+// Starija verzija koja stigne kasno ne vraća letvu unatrag kad je novija pod
+// drugom oznakom iste šifre, ni kad je letva pod njom otad obrisana. Promjena
+// šifre ide na površinu i kad je staru šifru poslije preuzela druga letva.
+func TestKasnaVerzijaLetvePodIstomOznakom(t *testing.T) {
+	const prva, druga = "01900000-0000-7000-8000-00000000b001", "01900000-0000-7000-8000-00000000b002"
+	verzija := func(id, versionID, sifra, naziv string) ledger.Version {
+		return verzijaZa(t, EntityStations, id, versionID, map[string]any{"id": id, "code": sifra, "name": naziv, "created_at": vrijemePunila})
+	}
+	c := noviCvor(t, "ured")
+	primi(t, c, []ledger.Version{verzija(prva, vid(1), "nova-letva", "prva")})
+	primi(t, c, []ledger.Version{verzija(druga, vid(4), "nova-letva", "zadnja")})
+	primi(t, c, []ledger.Version{verzija(prva, vid(2), "nova-letva", "kasna")})
+	if id, naziv := letvaPoSifri(t, c, "nova-letva"); id != prva || naziv != "zadnja" {
+		t.Errorf("nakon kasne verzije letva %s je %q", id, naziv)
+	}
+	primi(t, c, []ledger.Version{spomenikOd(verzija(druga, vid(5), "nova-letva", "zadnja"))})
+	primi(t, c, []ledger.Version{verzija(prva, vid(3), "nova-letva", "kasna")})
+	if id, naziv := letvaPoSifri(t, c, "nova-letva"); id != "" {
+		t.Errorf("obrisana letva se vratila: %s %q", id, naziv)
+	}
+
+	c = noviCvor(t, "teren")
+	primi(t, c, []ledger.Version{verzija(prva, vid(1), "stara-sifra", "prva")})
+	primi(t, c, []ledger.Version{verzija(prva, vid(2), "druga-sifra", "prva"), verzija(druga, vid(3), "stara-sifra", "druga")})
+	for sifra, treba := range map[string]string{"druga-sifra": prva, "stara-sifra": druga} {
+		if id, _ := letvaPoSifri(t, c, sifra); id != treba {
+			t.Errorf("šifra %s je na letvi %q, očekivano %s", sifra, id, treba)
+		}
+	}
+}
+
+// Traženje novije verzije letve po šifri ide kazalom: primjena ga zove za
+// svaku letvu, a bez kazala svaki put čita sve novije verzije svih letava.
+func TestNovijaLetvaPoSifriIdeKazalom(t *testing.T) {
+	c := noviCvor(t, "ured")
+	var id, roditelj, nista int
+	var korak string
+	nuzno(t, c.db.QueryRow(`EXPLAIN QUERY PLAN SELECT payload FROM record_versions WHERE `+novijaPoSifri, "nova-letva", vid(1)).Scan(&id, &roditelj, &nista, &korak))
+	if !strings.Contains(korak, "USING INDEX idx_versions_sifra_letve (<expr>=? AND version_id>?)") {
+		t.Errorf("plan upita: %s", korak)
 	}
 }

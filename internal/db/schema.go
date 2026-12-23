@@ -2309,6 +2309,9 @@ func migrateSchema(database *sql.DB) error {
 		// (stotine tisuća) da bi uzeo najnovije; s njim za svaki entitet čita
 		// samo vrh i staje kad ima dovoljno
 		`CREATE INDEX IF NOT EXISTS idx_versions_entitet_verzija ON record_versions(entity, version_id)`,
+		// verzije letve po šifri, pod kojom god oznakom: primjena svake letve
+		// pita ima li noviju, a bez kazala čita sve novije verzije svih letava
+		`CREATE INDEX IF NOT EXISTS idx_versions_sifra_letve ON record_versions(` + SifraVerzijeLetve + `, version_id) WHERE entity = 'stations'`,
 		`CREATE INDEX IF NOT EXISTS idx_readings_channel ON readings(channel)`,
 		// roba na putu: slanja koja čekaju zaprimanje (Odluke 16. 11. 2026., Na putu)
 		`CREATE INDEX IF NOT EXISTS idx_mts_promet_prema ON mts_promet(prema_skladiste_id, prema_area_id) WHERE kolicina < 0`,
