@@ -1,10 +1,12 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -265,7 +267,7 @@ func TestVodostajiSamoIzOcitanja(t *testing.T) {
 
 	kopija := models.JournalSheet{ID: list.ID}
 	vodostaji, err := p.s.RefreshWeather(ctx, perms, p.oUB, j, &kopija)
-	if err != nil || vodostaji != VodostajiBezOcitanja {
+	if err != nil || vodostaji.Stanje != VodostajiBezOcitanja {
 		t.Fatalf("bez očitanja: vodostaji %v, %v", vodostaji, err)
 	}
 	if sh := p.list(t, list.ID); sh.WaterLevels != "upisano rukom" || sh.Conditions != "magla" {
@@ -282,7 +284,7 @@ func TestVodostajiSamoIzOcitanja(t *testing.T) {
 		t.Fatal(err)
 	}
 	vodostaji, err = p.s.RefreshWeather(ctx, perms, p.oUB, j, &kopija)
-	if err != nil || vodostaji != VodostajiOsvjezeni {
+	if err != nil || vodostaji.Stanje != VodostajiOsvjezeni {
 		t.Fatalf("s očitanjem: vodostaji %v, %v", vodostaji, err)
 	}
 	sh := p.list(t, list.ID)
@@ -295,7 +297,7 @@ func TestVodostajiSamoIzOcitanja(t *testing.T) {
 		t.Fatal(err)
 	}
 	vodostaji, err = p.s.RefreshWeather(ctx, perms, p.oUB, j, &kopija)
-	if err != nil || vodostaji != VodostajiNeCitaju {
+	if err != nil || vodostaji.Stanje != VodostajiNeCitaju {
 		t.Fatalf("bez čitanja: vodostaji %v, %v", vodostaji, err)
 	}
 	if sh := p.list(t, list.ID); sh.WaterLevels != "Primjerica - Primjerovo: 321 cm" {
@@ -385,11 +387,13 @@ func TestUpisIIspravakNaPotvrdenomListu(t *testing.T) {
 }
 
 // Trideset listova uprava potvrdi u isto vrijeme, dok za područje nema
-// ovlaštenika, pa nadzor čita imenik iz baze. Sve potvrde prolaze: imenik
-// se čita prije nego što potvrda uzme pravo pisanja.
+// ovlaštenika, pa nadzor čita imenik iz baze. Baza ima jednu vezu, kao kad
+// sve slobodne veze drže potvrde koje čekaju upis. Sve potvrde prolaze:
+// imenik se čita prije nego što potvrda uzme vezu za upis.
 func TestIstodobnePotvrdeUprave(t *testing.T) {
 	p := novaUpisiProba(t)
-	ctx := context.Background()
+	ctx, odustani := context.WithTimeout(context.Background(), 10*time.Second)
+	defer odustani()
 	p.s.SetImaOvlastenika(func(int, string) (bool, error) {
 		var n int
 		err := p.baza.QueryRowContext(ctx, `SELECT COUNT(*) FROM journal_sheets`).Scan(&n)
@@ -405,6 +409,7 @@ func TestIstodobnePotvrdeUprave(t *testing.T) {
 		listovi = append(listovi, sh.ID)
 	}
 	rukovoditelj, ovlRuk := osobaUSektoruB(models.RoleAreaLeader, models.ScopeArea, 15)
+	p.baza.SetMaxOpenConns(1)
 	var wg sync.WaitGroup
 	greske := make([]error, len(listovi))
 	for i, id := range listovi {
@@ -422,7 +427,8 @@ func TestIstodobnePotvrdeUprave(t *testing.T) {
 
 // potvrdiDrugomVezom glumi drugi program koji piše u bazu: druga veza uzme
 // pravo pisanja (BEGIN IMMEDIATE), upiše obje potvrde lista id i drži bazu
-// 350 ms. Vraća kad veza drži bazu; kanal javlja kraj.
+// dok spremanje ne počne čekati (spremanjeCeka). Vraća kad veza drži bazu;
+// kanal javlja kraj, i grešku kad spremanje nije počelo čekati.
 func (p *upisiProba) potvrdiDrugomVezom(t *testing.T, id string) <-chan error {
 	t.Helper()
 	ctx := context.Background()
@@ -441,11 +447,35 @@ func (p *upisiProba) potvrdiDrugomVezom(t *testing.T, id string) <-chan error {
 	gotovo := make(chan error, 1)
 	go func() {
 		defer veza.Close()
-		time.Sleep(350 * time.Millisecond)
+		ceka := p.spremanjeCeka()
 		_, err := veza.ExecContext(ctx, `COMMIT`)
+		if err == nil && !ceka {
+			err = errors.New("spremanje nije počelo čekati drugu vezu")
+		}
 		gotovo <- err
 	}()
 	return gotovo
+}
+
+// spremanjeCeka čeka dok uz vezu koja drži bazu ne bude zauzeta još jedna,
+// u dva pogleda zaredom: tada spremanje drži vezu i čeka pravo pisanja.
+// Kratko čitanje prije transakcije ne traje tako dugo. Javlja false kad se
+// to ne vidi za 4 s, prije nego što spremanju istekne čekanje baze (5 s).
+func (p *upisiProba) spremanjeCeka() bool {
+	rok := time.Now().Add(4 * time.Second)
+	zaredom := 0
+	for time.Now().Before(rok) {
+		if p.baza.Stats().InUse >= 2 {
+			zaredom++
+		} else {
+			zaredom = 0
+		}
+		if zaredom == 2 {
+			return true
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return false
 }
 
 // Obrazac lista otvoren je prije potvrde, a drugi program potvrdi list s
@@ -525,7 +555,8 @@ func TestNapomenaIzAktaDokDrugaVezaPotvrdi(t *testing.T) {
 // Na naslovnici su dvije letve, a očitanja jedne se ne daju pročitati.
 // Novi list i dalje dobije vodostaj druge letve, kao i prije. Osvježavanje
 // ne mijenja ništa i kaže da se vodostaji sad ne daju pročitati, jer bi
-// nepotpuni vodostaji obrisali onaj koji se ne čita. Letve i očitanja su
+// nepotpuni vodostaji obrisali onaj koji se ne čita, a u dnevnik programa
+// zapiše šifru letve koja se ne čita. Letve i očitanja su
 // izmišljeni.
 func TestVodostajiKadSeJednaLetvaNeCita(t *testing.T) {
 	p := novaUpisiProba(t)
@@ -553,7 +584,7 @@ func TestVodostajiKadSeJednaLetvaNeCita(t *testing.T) {
 	}
 	j := p.dnevnikSKoordinatama()
 	j.Gauges = "DRUGA,PRIMJER"
-	if _, err := p.s.vodostajiDana(ctx, j, p.pocetak); err == nil {
+	if _, _, err := p.s.vodostajiDana(ctx, j, p.pocetak); err == nil {
 		t.Fatal("proba: očitanja druge letve se daju pročitati")
 	}
 
@@ -568,8 +599,17 @@ func TestVodostajiKadSeJednaLetvaNeCita(t *testing.T) {
 		t.Fatal(err)
 	}
 	kopija := models.JournalSheet{ID: list.ID}
-	if stanje, err := p.s.RefreshWeather(ctx, perms, p.oUB, j, &kopija); err != nil || stanje != VodostajiNeCitaju {
+	var zapis bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&zapis)
+	t.Cleanup(func() { log.SetOutput(stari) })
+	stanje, err := p.s.RefreshWeather(ctx, perms, p.oUB, j, &kopija)
+	log.SetOutput(stari)
+	if err != nil || stanje.Stanje != VodostajiNeCitaju {
 		t.Fatalf("osvježavanje: %v, %v", stanje, err)
+	}
+	if z := zapis.String(); !strings.Contains(z, "letve DRUGA se ne da pročitati") || strings.Contains(z, "PRIMJER") {
+		t.Errorf("zapis u dnevniku programa: %q; želim šifru letve koja se ne čita", z)
 	}
 	if sh := p.list(t, list.ID); sh.WaterLevels != upd.WaterLevels {
 		t.Errorf("osvježavanje promijenilo vodostaje: %q", sh.WaterLevels)

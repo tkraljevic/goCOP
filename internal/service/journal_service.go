@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"strings"
 	"time"
@@ -551,38 +552,59 @@ func (s *JournalService) fillWeather(ctx context.Context, sh *models.JournalShee
 // je upisano dok je čekao Open-Meteo, ni potvrdu. Opis uvjeta upiše samo
 // kad je prazan, a vodostaje samo kad je našao barem jedno očitanje.
 // Vraća što je bilo s vodostajima.
-func (s *JournalService) RefreshWeather(ctx context.Context, perms *models.UserPermissions, o models.Opseg, j *models.Journal, sh *models.JournalSheet) (VodostajiNaListu, error) {
+func (s *JournalService) RefreshWeather(ctx context.Context, perms *models.UserPermissions, o models.Opseg, j *models.Journal, sh *models.JournalSheet) (Vodostaji, error) {
 	if err := bezListova(j); err != nil {
-		return 0, err
+		return Vodostaji{}, err
 	}
 	if !s.CanWrite(perms, o) {
-		return 0, errors.New("nemaš pravo pisati u ovaj dnevnik")
+		return Vodostaji{}, errors.New("nemaš pravo pisati u ovaj dnevnik")
 	}
 	cur, err := s.listZaIzmjenu(ctx, sh.ID)
 	if err != nil {
-		return 0, err
+		return Vodostaji{}, err
 	}
 	if j.Latitude == nil || j.Longitude == nil {
-		return 0, errors.New("na naslovnici dnevnika nema koordinata za vremenske prilike")
+		return Vodostaji{}, errors.New("na naslovnici dnevnika nema koordinata za vremenske prilike")
 	}
 	povuceno := models.JournalSheet{Date: cur.Date}
 	if err := s.fillWeather(ctx, &povuceno, *j.Latitude, *j.Longitude); err != nil {
-		return 0, err
+		return Vodostaji{}, err
 	}
-	razine, errCitanja := s.vodostajiDana(ctx, j, cur.Date)
-	stanje := VodostajiOsvjezeni
-	switch {
-	case errCitanja != nil:
-		razine, stanje = "", VodostajiNeCitaju // nepotpune se ne upisuju, ostaju stare
-	case razine == "":
-		stanje = VodostajiBezOcitanja
+	razine, bezRegistra, errCitanja := s.vodostajiDana(ctx, j, cur.Date)
+	v := Vodostaji{Stanje: stanjeVodostaja(len(j.GaugeCodes()), len(bezRegistra), razine, errCitanja), BezRegistra: bezRegistra}
+	if v.Stanje != VodostajiOsvjezeni {
+		razine = "" // nepotpune se ne upisuju, ostaju stare
 	}
 	novi, err := s.repo.IzmijeniList(ctx, sh.ID, upisiPovuceno(&povuceno, razine))
 	if err != nil {
-		return 0, poNestalomListu(err)
+		return Vodostaji{}, poNestalomListu(err)
 	}
 	*sh = *novi
-	return stanje, nil
+	return v, nil
+}
+
+// stanjeVodostaja je što osvježavanje radi s vodostajima lista kad
+// naslovnica ima letava šifara, od kojih bezRegistra nema u registru, a
+// pročitani su vodostaji razine uz grešku čitanja.
+func stanjeVodostaja(letava, bezRegistra int, razine string, errCitanja error) VodostajiNaListu {
+	switch {
+	case errCitanja != nil:
+		return VodostajiNeCitaju
+	case letava == 0:
+		return VodostajiBezLetve
+	case razine != "":
+		return VodostajiOsvjezeni
+	case bezRegistra == letava:
+		return VodostajiBezRegistra
+	}
+	return VodostajiBezOcitanja
+}
+
+// Vodostaji je ishod osvježavanja vodostaja lista: Stanje i šifre s
+// naslovnice kojih nema u registru, i kad su druge letve osvježene.
+type Vodostaji struct {
+	Stanje      VodostajiNaListu
+	BezRegistra []string
 }
 
 // VodostajiNaListu kaže što je osvježavanje prilika napravilo s vodostajima
@@ -593,12 +615,16 @@ const (
 	// VodostajiOsvjezeni: barem jedna letva s naslovnice ima očitanje, pa su
 	// vodostaji na listu zamijenjeni
 	VodostajiOsvjezeni VodostajiNaListu = iota + 1
-	// VodostajiBezOcitanja: nijedna letva nema očitanja (ili ih naslovnica
-	// nema), pa su vodostaji ostali kakvi su bili
+	// VodostajiBezOcitanja: letve s naslovnice nemaju očitanja, pa su
+	// vodostaji ostali kakvi su bili
 	VodostajiBezOcitanja
 	// VodostajiNeCitaju: letve ili očitanja se sad ne daju pročitati, pa su
 	// vodostaji ostali kakvi su bili
 	VodostajiNeCitaju
+	// VodostajiBezLetve: na naslovnici nema letve
+	VodostajiBezLetve
+	// VodostajiBezRegistra: nijedne letve s naslovnice nema u registru
+	VodostajiBezRegistra
 )
 
 // upisiPovuceno je izmjena lista koja upiše povučene prilike i vodostaje
@@ -652,16 +678,17 @@ const porukaPotvrdenList = "list je potvrđen s obje strane i više se ne mijenj
 // očitanje tog dana, a kad ga nema, zadnje prije njega, s datumom da se vidi
 // da je starije
 func (s *JournalService) waterLevels(ctx context.Context, j *models.Journal, day time.Time) string {
-	razine, _ := s.vodostajiDana(ctx, j, day)
+	razine, _, _ := s.vodostajiDana(ctx, j, day)
 	return razine
 }
 
 // vodostajiDana je waterLevels s greškom: letvu ili očitanja koja se ne
-// daju pročitati preskoči kao i prije, vrati ono što je pročitala i uz to
-// prvu grešku, pa se zna da su vodostaji možda nepotpuni.
-func (s *JournalService) vodostajiDana(ctx context.Context, j *models.Journal, day time.Time) (string, error) {
+// daju pročitati preskoči kao i prije i zapiše u dnevnik programa sa
+// šifrom letve, vrati ono što je pročitala i uz to prvu grešku, pa se zna
+// da su vodostaji možda nepotpuni. bezRegistra su šifre s naslovnice kojih
+// nema u registru.
+func (s *JournalService) vodostajiDana(ctx context.Context, j *models.Journal, day time.Time) (razine string, bezRegistra []string, prva error) {
 	var parts []string
-	var prva error
 	dayStart := time.Date(day.In(models.Zagreb).Year(), day.In(models.Zagreb).Month(), day.In(models.Zagreb).Day(), 0, 0, 0, 0, models.Zagreb)
 	from := dayStart.Add(-400 * 24 * time.Hour)
 	to := dayStart.AddDate(0, 0, 1)
@@ -674,11 +701,17 @@ func (s *JournalService) vodostajiDana(ctx context.Context, j *models.Journal, d
 				parts = append(parts, vodostajLetve(st, rds, dayStart, to)...)
 			}
 		}
-		if err != nil && prva == nil {
-			prva = err
+		switch {
+		case err != nil:
+			log.Printf("dnevnik %s: vodostaj letve %s se ne da pročitati: %v", j.ID, code, err)
+			if prva == nil {
+				prva = err
+			}
+		case st == nil:
+			bezRegistra = append(bezRegistra, code)
 		}
 	}
-	return strings.Join(parts, ", "), prva
+	return strings.Join(parts, ", "), bezRegistra, prva
 }
 
 // vodostajLetve je vodostaj letve st za list: zadnje očitanje do kraja
@@ -751,7 +784,9 @@ func (s *JournalService) ConfirmSheet(ctx context.Context, u *models.User, perms
 		return errors.New("nemaš pravo potvrditi list")
 	}
 	// prava se računaju prije transakcije: nadzor čita imenik drugom vezom,
-	// a ona bi čekala pravo pisanja koje drži IzmijeniList
+	// a u transakciji bi se veze potrošile. Baza ih daje najviše 25, pa uz
+	// toliko istodobnih potvrda sve drže potvrde koje čekaju upis, a
+	// čitanje imenika nema slobodne veze.
 	izvodjac, nadzor := IsContractor(u), s.CanSupervise(u, perms, o, j)
 	_, err := s.repo.IzmijeniList(ctx, sheetID, func(sh *models.JournalSheet) error {
 		return potvrdiStranu(u, izvodjac, nadzor, sh)
