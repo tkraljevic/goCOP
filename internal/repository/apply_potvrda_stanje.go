@@ -58,7 +58,7 @@ func (i ishodVerzije) zaPopis() bool {
 // stanjePrava je stanje zapisa izračunato iz knjige i odluka
 type stanjePrava struct {
 	prava   string          // prava koja vrijede; prazno kad zapisa nema
-	tocka   string          // oznaka verzije zadnje potvrde ili vlastite verzije
+	tocka   string          // mjesto zadnje potvrde ili vlastite verzije u redoslijedu
 	zadnja  *ledger.Version // zadnja živa verzija koja se da pročitati
 	verzije []ishodVerzije
 }
@@ -116,7 +116,7 @@ func izracunajStanje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id
 	var s stanjePrava
 	for _, d := range z.dogadjaji(verzije) {
 		if d.v == nil {
-			s.postavi(d.potvrda.VersionID, d.potvrda.Prava)
+			s.postavi(d.id, d.potvrda.Prava)
 			continue
 		}
 		if err := z.korak(ctx, tx, &s, *d.v); err != nil {
@@ -126,7 +126,8 @@ func izracunajStanje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id
 	return s, nil
 }
 
-// dogadjaj je verzija iz knjige ili potvrda verzije koje u knjizi nema
+// dogadjaj je verzija iz knjige ili potvrda verzije koje u knjizi nema; id
+// je mjesto u redoslijedu
 type dogadjaj struct {
 	id      string
 	v       *ledger.Version
@@ -143,11 +144,30 @@ func (z *izracun) dogadjaji(verzije []ledger.Version) []dogadjaj {
 	}
 	for id, p := range z.odluke.potvrde {
 		if !ima[id] && !z.odluke.odbijena(id) {
-			out = append(out, dogadjaj{id: id, potvrda: p})
+			out = append(out, dogadjaj{id: mjestoOdluke(p), potvrda: p})
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].id < out[j].id })
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		return a.id < b.id || a.id == b.id && a.potvrda.VersionID < b.potvrda.VersionID
+	})
 	return out
+}
+
+// mjestoOdluke je mjesto odluke o verziji koje u knjizi nema: oznaka te
+// verzije. Verzija napisana dok je sat bio kriv može nositi oznaku iz
+// budućnosti, a obriše se kao neispravna; odluka o njoj tada stoji na
+// vremenu odluke, da ne nadjača ono što je o pravima odlučeno poslije nje.
+// Vrijeme odluke je u potpisu (na sekundu), pa je mjesto isto na svakom
+// računalu.
+func mjestoOdluke(p razmjena.PotvrdaPrava) string {
+	kad := p.Kad.Truncate(time.Second)
+	t, ima := ledger.VrijemeOznake(p.VersionID)
+	if !ima || !t.After(kad.Add(ledger.NajviseUnaprijed)) {
+		return p.VersionID
+	}
+	_, mjesto := ledger.OznakeGranice(kad.Add(-ledger.NajviseUnaprijed)) // najveća oznaka s vremenom kad
+	return mjesto
 }
 
 // pripremi skuplja potvrde koje vrijede i odbijanja po razdobljima između
@@ -168,9 +188,9 @@ func (z *izracun) pripremi(verzije []ledger.Version) {
 // potvrdeBezVerzije dodaje potvrde verzija kojih u knjizi nema, osim onih o
 // kojima postoji i odbijanje, i slaže potvrde redom
 func (z *izracun) potvrdeBezVerzije(ima map[string]ledger.Version) {
-	for id := range z.odluke.potvrde {
+	for id, p := range z.odluke.potvrde {
 		if _, u := ima[id]; !u && !z.odluke.odbijena(id) {
-			z.potvrde = append(z.potvrde, id)
+			z.potvrde = append(z.potvrde, mjestoOdluke(p))
 		}
 	}
 	sort.Strings(z.potvrde)
@@ -181,13 +201,15 @@ func (z *izracun) potvrdeBezVerzije(ima map[string]ledger.Version) {
 func (z *izracun) odbijenjaPoRazdobljima(ima map[string]ledger.Version) {
 	z.odbijenja = map[int]map[string]razmjena.PotvrdaPrava{}
 	for id, p := range z.odluke.odbijanja {
-		if v, u := ima[id]; !u || razmjena.OtisakVerzije(v.Archived, v.Payload) == p.Otisak {
+		if v, u := ima[id]; !u {
+			z.odbij(mjestoOdluke(p), p)
+		} else if razmjena.OtisakVerzije(v.Archived, v.Payload) == p.Otisak {
 			z.odbij(id, p)
 		}
 	}
 }
 
-// odbij bilježi odbijena prava u razdoblju verzije versionID
+// odbij bilježi odbijena prava u razdoblju mjesta versionID
 func (z *izracun) odbij(versionID string, p razmjena.PotvrdaPrava) {
 	r := z.razdoblje(versionID)
 	if z.odbijenja[r] == nil {
