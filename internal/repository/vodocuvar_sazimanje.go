@@ -34,14 +34,10 @@ func SazmiKnjigu(ctx context.Context, db *sql.DB, rec *ledger.Recorder, olderTha
 		return 0, fmt.Errorf("dnevni listovi vodočuvara prije sažimanja: %w", err)
 	}
 	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, err
-	}
-	defer tx.Rollback()
-	prava, err := sOdlukomOPravima(ctx, tx)
 	var n int64
 	if err == nil {
-		n, err = rec.CompactIn(ctx, tx, olderThan, append(cuvaj, prava...), pravilaSazimanja...)
+		defer tx.Rollback()
+		n, err = sazmiOsimPrava(ctx, tx, rec, olderThan, cuvaj)
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -50,6 +46,16 @@ func SazmiKnjigu(ctx context.Context, db *sql.DB, rec *ledger.Recorder, olderTha
 		return 0, err
 	}
 	return n, nil
+}
+
+// sazmiOsimPrava sažima knjigu u transakciji pozivatelja, bez zapisa cuvaj i
+// bez onih o čijim se pravima odlučuje
+func sazmiOsimPrava(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, olderThan time.Time, cuvaj []string) (int64, error) {
+	prava, err := sOdlukomOPravima(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	return rec.CompactIn(ctx, tx, olderThan, append(cuvaj, prava...), pravilaSazimanja...)
 }
 
 // sOdlukomOPravima su računi i dužnosti s promjenom prava koja čeka ili je
