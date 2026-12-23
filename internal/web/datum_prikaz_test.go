@@ -17,6 +17,11 @@ func TestStilDatumaBraniPrelom(t *testing.T) {
 	if !regexp.MustCompile(`(?m)^\.datum\s*\{[^}]*white-space:\s*nowrap`).Match(css) {
 		t.Error("u style.css nema pravila .datum { white-space: nowrap }")
 	}
+	// „640 cm” u „Što stoji u podacima” na kartici letve na 375 px lomio
+	// se u dva retka
+	if !regexp.MustCompile(`(?m)^\.krajnosti-iz-niza > div > strong\s*\{[^}]*white-space:\s*nowrap`).Match(css) {
+		t.Error("vodostaj u „Što stoji u podacima” nema white-space: nowrap")
+	}
 }
 
 // Sažetak ekstrema je gotova rečenica. Svaki datum u njoj ide u

@@ -180,10 +180,10 @@ func TestExcelHistorijataNosiOstaleOdjeljkeStranice(t *testing.T) {
 		StartedAt: time.Date(2024, 6, 3, 8, 0, 0, 0, time.UTC), EndedAt: &kraj}}
 	s := tekstKnjigeLetve(t, iz)
 	for _, want := range []string{
-		"Promjene kote nule", "od početka mjerenja", "1.3.2015.", "HVRS71", "novi elaborat",
-		"Niz mjerenja", "Vodostaj", "1.1.1950. – 30.9.2026.",
+		"Promjene kote nule", "od početka mjerenja", "1. 3. 2015.", "HVRS71", "novi elaborat",
+		"Niz mjerenja", "Vodostaj", "1. 1. 1950. – 30. 9. 2026.",
 		"Odakle podaci dolaze", "dnevni", models.NazivIzvora("his2000"),
-		"Krivulje protoka", "1.1.2010. – 31.12.2019.", "1.1.2020. – do danas", "-100 do 300 cm\n300 do 900 cm",
+		"Krivulje protoka", "1. 1. 2010. – 31. 12. 2019.", "1. 1. 2020. – do danas", "-100 do 300 cm\n300 do 900 cm",
 		"Proglašene obrane", "P.1.1", "03.06.2024. 10:00", "09.06.2024. 12:00", models.PhaseRegular.Label(),
 	} {
 		if !strings.Contains(s, want) {

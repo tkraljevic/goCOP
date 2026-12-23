@@ -3584,10 +3584,15 @@ body.karta-puni-zaslon-otvoren { overflow: hidden; }
 
 .krajnosti-iz-niza > div {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 0.4rem;
   font-variant-numeric: tabular-nums;
 }
+
+/* Vodostaj s jedinicom ne lomi se ni na uskom zaslonu („640 cm”); redak
+   radije prijeđe u novi red. */
+.krajnosti-iz-niza > div > strong { white-space: nowrap; }
 
 /* Izvori arhive: svaki izvor je zasebna kartica i zaseban obrazac, pa
    promjena jednog ne dira ostale. Tablica je ovdje bila kriva dvaput —
