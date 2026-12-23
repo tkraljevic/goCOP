@@ -310,7 +310,9 @@ func TestOznacenKvarBliziOdNajvecegIspravka(t *testing.T) {
 		st := r.postaje["srednja"]
 		if rucno == 20*time.Minute {
 			// sud sita bez ručnog ostaje zapamćen: ručno je u satu koji je već gledan
-			_, _, _ = r.h.ocitanjaISito(ctx, st, jedanaest.Add(-SadaUnatrag), jedanaest.Add(30*time.Minute))
+			if _, _, err := r.h.ocitanjaISito(ctx, st, jedanaest.Add(-SadaUnatrag), jedanaest.Add(30*time.Minute)); err != nil {
+				t.Fatal(err)
+			}
 		}
 		r.rucnoNaSrednju(jedanaest.Add(rucno), 125)
 		sva, p, err := r.h.ocitanjaISito(ctx, st, jedanaest.Add(-SadaUnatrag), jedanaest.Add(30*time.Minute))
