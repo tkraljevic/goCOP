@@ -435,7 +435,7 @@ func TestSpremanjeNacinaPrikazaPrognoze(t *testing.T) {
 		}
 		return "success", u.Query().Get("success")
 	}
-	if k, p := posalji(admin, "prognoza_prikaz=dnevni"); k != "error" || p != "Način prikaza mijenja uprava organizacije." {
+	if k, p := posalji(admin, "prognoza_prikaz=dnevni"); k != "error" || p != "Način prikaza mijenja globalni administrator." {
 		t.Errorf("bez izmjene opcija: %s %q", k, p)
 	}
 
@@ -449,7 +449,7 @@ func TestSpremanjeNacinaPrikazaPrognoze(t *testing.T) {
 			izmjena(&opcije)
 			return nil
 		})
-	if k, p := posalji(&models.UserPermissions{}, "prognoza_prikaz=dnevni"); k != "error" || p != "Način prikaza mijenja uprava organizacije." ||
+	if k, p := posalji(&models.UserPermissions{}, "prognoza_prikaz=dnevni"); k != "error" || p != "Način prikaza mijenja globalni administrator." ||
 		opcije.PrognozaPrikaz != models.PrognozaSatni {
 		t.Errorf("bez uprave: %s %q %+v", k, p, opcije)
 	}

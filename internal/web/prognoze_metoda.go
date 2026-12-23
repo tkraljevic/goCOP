@@ -159,7 +159,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"ds — satni lanac i dnevni model zajedno (Budimpešta, Batina, Aljmaš, Vukovar i Ilok do 144. sata, Komárom do 96.);",
 				"p — iz susjednih letvi s dnevnim modelom, s rasponom procijenjenim iz susjeda; protok samo gdje letva ima krivulju (Novo Virje, Szentborbás, Vrbovka, Moslavina i Drávaszabolcs na Dravi, a na Dunavu mađarske letve od Esztergoma do Mohácsa te Siga, Petreš, Bogojevo, Dalj, Sotin i Mohovo)."),
 			tekstM("Svjetlije pisana vrijednost nije u provjeri bila bolja od pretpostavke da se ništa neće promijeniti; "+
-				"ondje je bolje vjerovati zadnjem mjerenju. Termin obojen bojom faze obrane doseže prag, a obrubljen "+
+				"ondje je bolje vjerovati zadnjem mjerenju. Termin obojen bojom stadija obrane doseže prag, a obrubljen "+
 				"ga doseže tek gornjom granicom raspona."),
 			tekstM("Sitno ispod stoje tuđe prognoze za isti termin: HU mađarska, RS srpska, AT austrijska. U naš račun "+
 				"ne ulaze, nego stoje samo radi usporedbe."),
@@ -483,7 +483,7 @@ func OpisMetode(udio int, izdaje string) []OdjeljakMetode {
 				"(medijan, crtkano) i srednji vodostaj (SV, točkasto) crtaju se kad su blizu vode. Pad vodnog lica "+
 				"računa se u Trstu; mađarske kote preračunate su dodavanjem 0,675 m."),
 			tekstM("Letve stoje redom niz tok, ali razmak nije u mjerilu, da gusto posađene letve dobiju mjesta za "+
-				"natpis. Iznad letve piše jutarnji vodostaj, a boja točke je faza obrane. Prije 7 h stoji zadnje "+
+				"natpis. Iznad letve piše jutarnji vodostaj, a boja točke pokazuje stadij obrane. Prije 7 h stoji zadnje "+
 				"očitanje od 4 h. Ručno očitanje oko 7 h ima prednost pred automatskim, a očitanje koje prognoza ne "+
 				"uzima zbog kvara mjernog uređaja nije jutro. Peti i šesti dan daje dnevni model; letva bez njega uzima te dane od susjeda, a "+
 				"gdje nema ni toga, crta prestaje. Pragovi obrane ucrtaju se kad im se voda približi. Oko "+
