@@ -2,6 +2,7 @@ package javnivodostaji
 
 import (
 	"fmt"
+	"time"
 
 	"gocop/internal/models"
 )
@@ -25,6 +26,13 @@ func redakLetve(ime string, s StanjeLetve) string {
 		return ime + ": " + brojNovihOcitanja(s.Novih)
 	}
 	return ime + ": ništa novo"
+}
+
+// porukaStarogPopisa je stanje letve čija stranica ne radi, a popis postaja
+// nosi samo stari vodostaj
+func porukaStarogPopisa(kad time.Time) string {
+	return "stranica postaje ne radi, a zadnji vodostaj na popisu Hrvatskih voda je od " +
+		kad.In(models.Zagreb).Format("2. 1. 2006. u 15:04")
 }
 
 // opisPreuzetih je ishod preuzimanja svih letvi kruga, npr. „1 letva,

@@ -184,13 +184,14 @@ func TestSPopisa(t *testing.T) {
 	u := NoviUvoznik(&probnoSpremiste{}, nil)
 	podmetni(u, hvStranice)
 	ctx := context.Background()
-	r, ok := u.SPopisa(ctx, AdresaPostaje(Postaja{ID: 424}))
-	if !ok || len(r) != 1 || *r[0].LevelCm != -120 || !r[0].Kad.Equal(time.Date(2026, 9, 18, 7, 0, 0, 0, time.UTC)) {
+	popis := &popisKruga{}
+	r, ok := u.sPopisa(ctx, popis, AdresaPostaje(Postaja{ID: 424}))
+	if !ok || *r.LevelCm != -120 || !r.Kad.Equal(time.Date(2026, 9, 18, 7, 0, 0, 0, time.UTC)) {
 		t.Errorf("Batina s popisa: %+v %v", r, ok)
 	}
 	for _, a := range []string{"https://mvodostaji.voda.hr/", AdresaPostaje(Postaja{ID: 900}), AdresaPostaje(Postaja{ID: 901}), AdresaPostaje(Postaja{ID: 77}),
 		"https://mvodostaji.voda.hr/?postajaID=99999999999999999999"} {
-		if r, ok := u.SPopisa(ctx, a); ok {
+		if r, ok := u.sPopisa(ctx, popis, a); ok {
 			t.Errorf("%s: %+v", a, r)
 		}
 	}
@@ -221,7 +222,14 @@ func TestPreuzmiSPopisaKadStranicaPukne(t *testing.T) {
 	st := models.Station{ID: uuid.New(), Name: "Batina", Code: "batina", JavniURL: AdresaPostaje(Postaja{ID: 424, Sektor: 2})}
 	sp := &probnoSpremiste{postojeca: map[int64]bool{}}
 	u := NoviUvoznik(sp, nil)
-	podmetni(u, hvStranice)
+	podmetni(u, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == putPopisa {
+			sat := time.Now().In(models.Zagreb).Truncate(time.Hour).Format("02.01.2006. 15:04")
+			_, _ = w.Write([]byte(strings.Replace(popisHV, "18.09.2026. 09:00", sat, 1)))
+			return
+		}
+		hvStranice(w, r)
+	})
 	s := u.Preuzmi(context.Background(), &st)
 	if s.Greska != "" || s.Novih != 1 || s.Preuzeto != 1 || len(sp.upisano) != 1 || *sp.upisano[0].LevelCm != -120 {
 		t.Errorf("stanje %+v, upisano %+v", s, sp.upisano)
