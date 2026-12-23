@@ -518,9 +518,9 @@ func uzStanjeSita(ctx context.Context) context.Context {
 
 // sitoKrajnostiArhive je sitoKrajnosti za kandidate iz arhive: isti
 // prozori, a očitanja daje citaj, pa sito vidi i sate koje je baza
-// zaboravila (prognoza.Sito.ProsijOcitanja). Sito bez toga ne izbacuje
-// ništa, kao i bez sita. Greška čitanja ili sita vraća se kao kod
-// sitoKrajnosti.
+// zaboravila (prognoza.Sito.ProsijOcitanja). Uz sito koje to ne zna, kao
+// i bez sita, svaki je kandidat mjerenje. Greška čitanja ili sita vraća se
+// kao kod sitoKrajnosti.
 func sitoKrajnostiArhive(sito func() SitoOcitanja) service.SitoArhive {
 	return func(ctx context.Context, letva string, citaj func(od, do time.Time) ([]models.Reading, error)) func(time.Time) (service.SudKrajnosti, error) {
 		s, ok := sito().(SitoIzvoza)
@@ -537,10 +537,10 @@ func sitoKrajnostiArhive(sito func() SitoOcitanja) service.SitoArhive {
 	}
 }
 
-// uProzorima kaže što sito kaže o satu (sudKrajnosti), prosijavajući ProzorSita oko njega
-// (uz OkoSita sa svake strane) i pamteći prosijane prozore. Kad se prozor ne
-// da prosijati, vraća grešku i pamti je: sito se za to traženje više ne
-// pita.
+// uProzorima daje sud sita o satu (sudKrajnosti). Prosijava ProzorSita oko
+// njega, uz OkoSita sa svake strane, i pamti prosijane prozore. Kad se
+// prozor ne da prosijati, vraća grešku i pamti je: sito se za to traženje
+// više ne pita.
 func uProzorima(prosij func(od, do time.Time) (prognoza.Prosijano, error)) func(time.Time) (service.SudKrajnosti, error) {
 	type prozor struct {
 		od, do time.Time

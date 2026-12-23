@@ -31,18 +31,22 @@ func (h *PrognozeHandler) sadaIzdanja(ctx context.Context, postaje map[string]mo
 // mjerenje, pa ostaje u Izracunato, a u Sada ide mjerenje s vremenom
 // (SadaKad).
 //
-// Očitanja koja prognoza izbacuje (sito) ne ulaze, a u istom satu ručno ima
-// prednost pred automatskim kad je bliže punom satu, kad ga je sito
-// uzelo umjesto automatskog, kad je automatsko iz kvara ili kad se od
-// ručnog razlikuje više od models.NajveciIspravak (prednostUSatuSRucnim). Kad u zadnja 24 h nema nijednog mjerenja koje
-// prognoza uzima, ili je zadnje iz sata u kojem je sito prepoznalo kvar
-// mjernog uređaja (i kvar koji lanac uzima), „sada” ostaje broj lanca, a
-// BezMjerenja kaže zašto (razlogBezMjerenja). Isto je kad se očitanja ili
-// sito ne daju pročitati. Kad je u „sada” mjerenje, a lanac polazi od
-// očitanja uređaja koje je sito poslije izbacilo (izdanje starije od
-// oznake kvara), PolaziOdKvara kaže zašto. Letva bez očitanja u registru i
-// akumulacija ostaju kakve jesu. nastalo je kad je izdanje napravljeno
-// (nastaloIzdanja); nula kad se ne zna.
+// Očitanja koja prognoza izbacuje (sito) ne ulaze, ni automatska iz sata
+// koji je sito vodilo kao ručni, jer o njima sito nije sudilo (prosijano).
+// U istom satu ručno ima prednost pred automatskim kad je bliže punom
+// satu, kad ga je sito uzelo umjesto automatskog, kad je automatsko iz
+// kvara ili kad se od ručnog razlikuje više od models.NajveciIspravak
+// (prednostUSatuSRucnim).
+//
+// Kad u zadnja 24 h nema nijednog mjerenja koje prognoza uzima, ili je
+// zadnje iz sata u kojem je sito prepoznalo kvar mjernog uređaja (i kvar
+// koji lanac uzima), „sada” ostaje broj lanca, a BezMjerenja kaže zašto
+// (razlogBezMjerenja). Isto je kad se očitanja ili sito ne daju pročitati.
+// Kad je u „sada” mjerenje, a lanac polazi od očitanja uređaja koje je
+// sito poslije izbacilo (izdanje starije od oznake kvara), PolaziOdKvara
+// kaže zašto. Letva bez očitanja u registru i akumulacija ostaju kakve
+// jesu. nastalo je kad je izdanje napravljeno (nastaloIzdanja); nula kad
+// se ne zna.
 func (h *PrognozeHandler) sadaMjerenjem(ctx context.Context, postaje map[string]models.Station,
 	letve []PregledLetve, izdano, nastalo time.Time) {
 	if h.readings == nil {
@@ -74,10 +78,7 @@ func (h *PrognozeHandler) sadaLetve(ctx context.Context, st models.Station, l *P
 		l.BezMjerenja = BezMjerenjaNeProvjereno
 		return
 	}
-	uzima := prednostUSatuSRucnim(sva, p)
-	if p != nil {
-		uzima = bezAutomatskih(uzima, p.Izbaceno)
-	}
+	uzima := prosijano(prednostUSatuSRucnim(sva, p), p, prognoza.Prosijano.Izbaceno)
 	switch z := zadnjeSVodostajem(uzima); {
 	case z == nil:
 		l.BezMjerenja = h.razlogBezMjerenja(ctx, st, sva, do)

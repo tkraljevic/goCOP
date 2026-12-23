@@ -410,4 +410,3 @@ func TestLanacIzKvaraOdabir(t *testing.T) {
 		t.Errorf("lanac 131 cm polazi od %+v: ručno nije kvar, a 1400 je dalje od mjerenja", x)
 	}
 }
-
