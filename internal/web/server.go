@@ -1058,6 +1058,7 @@ func (s *Server) setupRoutes() {
 	prognozeH.SetReadings(s.readingService)
 	prognozeH.SetSito(func() SitoOcitanja { return s.sito })
 	prognozeH.SetSitoIzvoza(func() SitoIzvoza { return s.sitoIzvoza })
+	prognozeH.SetStanjeSita(stanjeOznaka(s.oznakeKvara, s.readingService.CekanjeRucnog))
 	prognozeH.kisa = func() KisaSlivovaFunc { return s.kisaSlivova }
 	prognozeH.SetWatercourses(s.watercourseService)
 	prognozeH.SetArhiva(s.Arhiva)

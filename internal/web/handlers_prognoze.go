@@ -53,6 +53,9 @@ type PrognozeHandler struct {
 	sitoIzvoza func() SitoIzvoza
 	// prosijana pamti zadnji odgovor sita po letvi (SitoVrijedi)
 	prosijana zapamcenoSito
+	// stanjeSita opisuje ručne oznake kvara i čekanje letve; nil kad ih
+	// stranica ne gleda
+	stanjeSita StanjeSita
 
 	watercourses *service.WatercourseService // geometrija tokova, za ušća na profilu
 
@@ -612,10 +615,12 @@ func imaIzbacenih(u []prognoza.Upozorenje, letva string) bool {
 	})
 }
 
-// zadnjeMjerenje opisuje zadnje očitanje letve do izdanja, npr. „Zadnje
+// zadnjeMjerenje opisuje zadnje mjerenje letve do izdanja, npr. „Zadnje
 // mjerenje: 120 cm, 6. 11. u 9 h”; prazno kad ga u zadnja dva tjedna nema.
+// Očitanje koje sito izbaci nije mjerenje (mjerenja), a kad se sito ne da
+// pročitati, opisa nema.
 func (h *PrognozeHandler) zadnjeMjerenje(ctx context.Context, st models.Station, izdano time.Time) string {
-	rs, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: izdano.Add(-prognoza.Unatrag), To: izdano})
+	rs, err := h.mjerenja(ctx, st, izdano.Add(-prognoza.Unatrag), izdano)
 	if err != nil {
 		return ""
 	}

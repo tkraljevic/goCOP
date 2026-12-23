@@ -126,13 +126,14 @@ func premosti(v []float64, najvise int) {
 
 // mjerenoSatno čita vodostaje letve unatrag od izdanja, po satu prema
 // izdanju (0 je sat izdanja); kad očitanja nisu na puni sat, uzima se
-// najbliže punom satu.
+// najbliže punom satu. Kao na stranici, sat koji sito izbaci ne ulazi
+// (mjerenja), a kad se sito ne da pročitati, graf nema izmjerenog.
 func (h *PrognozeHandler) mjerenoSatno(ctx context.Context, st models.Station, izdano time.Time, unatrag int) map[int]float64 {
 	if h.readings == nil || st.Code == "" {
 		return nil
 	}
 	od := izdano.Add(-time.Duration(unatrag)*time.Hour - 30*time.Minute)
-	rs, err := h.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: od, To: izdano.Add(30 * time.Minute)})
+	rs, err := h.mjerenja(ctx, st, od, izdano.Add(30*time.Minute))
 	if err != nil {
 		return nil
 	}

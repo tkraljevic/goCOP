@@ -120,6 +120,15 @@ func (s *ReadingService) CekanjaRucnog(ctx context.Context, sada time.Time) map[
 	return cekanja
 }
 
+// CekanjeRucnog vraća čekaju li vrijednosti mjernog uređaja letve (po
+// šifri) ručno očitanje i od kada (repository.CekanjeRucnog).
+func (s *ReadingService) CekanjeRucnog(ctx context.Context, sifra string, sada time.Time) (models.CekanjeRucnog, error) {
+	if s == nil || s.repo == nil {
+		return models.CekanjeRucnog{}, nil
+	}
+	return s.repo.CekanjeRucnog(ctx, sifra, sada)
+}
+
 // hasAnyWriteRight javlja upisuje li osoba igdje (UserPermissions.UpisujeIgdje)
 func hasAnyWriteRight(perms *models.UserPermissions) bool { return perms.UpisujeIgdje() }
 

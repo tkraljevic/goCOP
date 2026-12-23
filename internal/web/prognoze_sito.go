@@ -3,7 +3,9 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -59,7 +61,8 @@ const ProzorSita = 4 * 24 * time.Hour
 // SitoVrijedi je koliko se odgovor sita pamti. Prepoznavanje kvara traje
 // nekoliko milisekunda po letvi (uči letvu i gleda susjede), a stranica ga
 // pita za svaku letvu profila triput, pri svakom otvaranju. Očitanje koje
-// je stiglo poslije zapamćenog odgovora traži novi i prije isteka.
+// je stiglo poslije zapamćenog odgovora traži novi i prije isteka, kao i
+// promjena ručnih oznaka kvara ili čekanja ručnog očitanja (StanjeSita).
 const SitoVrijedi = 5 * time.Minute
 
 // prosijanoLetve je zapamćen odgovor sita za jednu letvu.
@@ -67,7 +70,54 @@ type prosijanoLetve struct {
 	sito SitoOcitanja
 	od   time.Time // od kada je sito gledalo
 	kad  time.Time // kad je pitano
-	p    prognoza.Prosijano
+	// stanje su ručne oznake kvara i čekanje ručnog očitanja letve u
+	// trenutku pitanja (StanjeSita)
+	stanje string
+	p      prognoza.Prosijano
+}
+
+// StanjeSita opisuje ono što sito letve uzima osim očitanja: ručne oznake
+// kvara i čekanje ručnog očitanja. Zapamćen odgovor sita vrijedi samo dok
+// je opis isti, pa oznaka stavljena ovdje ili stigla razmjenom, zatvorena
+// ili obrisana, i ručno očitanje koje završi čekanje traže novi odgovor.
+type StanjeSita func(ctx context.Context, letva string) (string, error)
+
+// SetStanjeSita daje stranici opis onoga što sito uzima osim očitanja;
+// bez njega zapamćen odgovor vrijedi do isteka (SitoVrijedi).
+func (h *PrognozeHandler) SetStanjeSita(f StanjeSita) { h.stanjeSita = f }
+
+// stanjeOznaka je StanjeSita iz ručnih oznaka kvara letve i čekanja ručnog
+// očitanja. Vrijeme izmjene oznake je u opisu, pa ga mijenja i oznaka koja
+// je razmjenom stigla izmijenjena (kao plato.otisakOznaka). Bez
+// repozitorija oznaka opisuje samo čekanje.
+func stanjeOznaka(oznake func() *repository.KvarUredjajaRepository,
+	ceka func(ctx context.Context, letva string, sada time.Time) (models.CekanjeRucnog, error)) StanjeSita {
+	return func(ctx context.Context, letva string) (string, error) {
+		var b strings.Builder
+		if repo := oznake(); repo != nil {
+			oz, err := repo.ZaLetvu(ctx, letva)
+			if err != nil {
+				return "", err
+			}
+			for _, o := range oz {
+				fmt.Fprintf(&b, "%s %d %d %d;", o.ID, o.Od.Unix(), krajOznakeZaSito(o), o.UpdatedAt.UnixNano())
+			}
+		}
+		c, err := ceka(ctx, letva, time.Now())
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(&b, "čeka %d %v", c.Od.Unix(), c.Stanje)
+		return b.String(), nil
+	}
+}
+
+// krajOznakeZaSito je kraj oznake u sekundama, a -1 dok je otvorena.
+func krajOznakeZaSito(o models.KvarUredjaja) int64 {
+	if o.Do == nil {
+		return -1
+	}
+	return o.Do.Unix()
 }
 
 // zapamcenoSito pamti zadnji odgovor sita po letvi.
@@ -218,35 +268,48 @@ func (h *PrognozeHandler) prosijanoZaIzvoz(ctx context.Context, st models.Statio
 }
 
 // prosijano vraća odgovor sita za očitanja rs letve, zapamćen ili nov.
-// Zapamćeni vrijedi dok je svjež, seže dovoljno unatrag i dok je sito
-// vidjelo svako očitanje iz rs.
+// Zapamćeni vrijedi dok je svjež, seže dovoljno unatrag, dok je sito
+// vidjelo svako očitanje iz rs i dok se ručne oznake kvara i čekanje nisu
+// promijenili. Kad se to ne da pročitati, pita se sito, a odgovor se ne
+// pamti.
 func (h *PrognozeHandler) prosijano(ctx context.Context, sito SitoOcitanja, letva string,
 	rs []models.Reading, od, do time.Time) (prognoza.Prosijano, error) {
 	od = od.Add(-OkoSita)
+	stanje, pamti := h.stanjeZaSito(ctx, letva)
 	z := &h.prosijana
 	z.mu.Lock()
 	stari, ima := z.letve[letva]
 	z.mu.Unlock()
-	if ima && stari.sito == sito && time.Since(stari.kad) < SitoVrijedi && !stari.od.After(od) &&
-		!slices.ContainsFunc(rs, func(rd models.Reading) bool {
-			return rd.LevelCm != nil && !stari.p.Gledano(rd.MeasuredAt)
-		}) {
+	if pamti && ima && stari.sito == sito && stari.stanje == stanje && time.Since(stari.kad) < SitoVrijedi &&
+		!stari.od.After(od) && !slices.ContainsFunc(rs, func(rd models.Reading) bool {
+		return rd.LevelCm != nil && !stari.p.Gledano(rd.MeasuredAt)
+	}) {
 		return stari.p, nil
 	}
 	if pocetak := do.Add(-ProzorSita); pocetak.Before(od) {
 		od = pocetak
 	}
 	p, err := sito.Prosij(ctx, letva, od, do.Add(OkoSita))
-	if err != nil {
-		return prognoza.Prosijano{}, err
+	if err != nil || !pamti {
+		return p, err
 	}
 	z.mu.Lock()
 	if z.letve == nil {
 		z.letve = map[string]prosijanoLetve{}
 	}
-	z.letve[letva] = prosijanoLetve{sito: sito, od: od, kad: time.Now(), p: p}
+	z.letve[letva] = prosijanoLetve{sito: sito, od: od, kad: time.Now(), stanje: stanje, p: p}
 	z.mu.Unlock()
 	return p, nil
+}
+
+// stanjeZaSito je opis oznaka i čekanja letve (StanjeSita) i smije li se
+// odgovor sita pamtiti: ne smije kad se opis ne da pročitati.
+func (h *PrognozeHandler) stanjeZaSito(ctx context.Context, letva string) (string, bool) {
+	if h.stanjeSita == nil {
+		return "", true
+	}
+	s, err := h.stanjeSita(ctx, letva)
+	return s, err == nil
 }
 
 // sitoKrajnosti daje krajnostima iz očitanja sito prognoze
