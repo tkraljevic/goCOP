@@ -73,6 +73,19 @@ func TestOznakaPrelaska(t *testing.T) {
 	}
 }
 
+// Kad u „sada” nije mjerenje, sadašnja faza je nepoznata: oznaka kaže od
+// kada prognoza prelazi prag, isto za krivo visok i krivo nizak broj.
+func TestOznakaPrelaskaBezMjerenja(t *testing.T) {
+	want := &Prelazak{Razina: "regular", Tekst: "↑ redovna obrana od +6 h"}
+	for _, sada := range []float64{1400, 0} {
+		lp := karticaPrelaska(uCm(sada), [2]*float64{uCm(305), uCm(310)}, "regular")
+		lp.SadaRazlogDugi = BezMjerenjaKvar
+		if got := oznakaPrelaska(lp, letvaPrelaska, izdanoU8); got == nil || *got != *want {
+			t.Errorf("neizmjereno %v: %+v, želim %+v", sada, got, want)
+		}
+	}
+}
+
 // Prvo jutro nije uvijek iza +12 h: izdano u 20 h ono je +11 h, a izdano u
 // 4 h +3 h, prije +6 h. Termini se zato uspoređuju po satu, a ne po redu na
 // kartici; u istom satu ostaje bliski doseg, a dan bez sata ide iza svih.

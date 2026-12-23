@@ -58,6 +58,9 @@ type LetvaProfila struct {
 	// SadaIzmjereno i SadaIzracunato su natpisi uz „sada” letve koja u satu
 	// izdanja nije izmjerena (izmjerenoKad, izracunatoZa).
 	SadaIzmjereno, SadaIzracunato string
+	// SadaBezMjerenja je razlog kad u „sada” nije mjerenje, nego broj od
+	// kojeg prognoza polazi (PregledLetve.BezMjerenja); tada nema ni Razina.
+	SadaBezMjerenja string
 	// isto kao brojevi, za alat profila: nula i nil kad je letva izmjerena u
 	// satu izdanja
 	sadaKad   time.Time
@@ -858,6 +861,26 @@ type nizProfila struct {
 	// nizova nema, pa je oblačić kao prije.
 	SadaKad []string `json:"sada_kad,omitempty"`
 	Racun   []string `json:"racun,omitempty"`
+	// Bez je po letvi razlog kad „sada” nije izmjereno; bez ijedne takve
+	// letve niza nema.
+	Bez []string `json:"bez,omitempty"`
+}
+
+// natpisBez je natpis oblačića za letvu bez mjerenja (bezMjerenjaRecenica);
+// prazno kad je u „sada” mjerenje.
+func natpisBez(razlog string) string {
+	if razlog == "" {
+		return ""
+	}
+	return bezMjerenjaRecenica(razlog)
+}
+
+// barJedan je niz natpisa po letvi, ili nil kad su svi prazni
+func barJedan(natpisi []string) []string {
+	if !slices.ContainsFunc(natpisi, func(s string) bool { return s != "" }) {
+		return nil
+	}
+	return natpisi
 }
 
 func nizZaOblacic(korisne []LetvaProfila, crte []ProfilCrta, xOf func(float64) float64) template.JS {
@@ -884,6 +907,7 @@ func nizZaOblacic(korisne []LetvaProfila, crte []ProfilCrta, xOf func(float64) f
 		n.Sada = append(n.Sada, sada)
 		n.SadaKad = append(n.SadaKad, l.SadaIzmjereno)
 		n.Racun = append(n.Racun, l.SadaIzracunato)
+		n.Bez = append(n.Bez, natpisBez(l.SadaBezMjerenja))
 		red := make([]*float64, len(n.Sati))
 		for i, d := range n.Sati {
 			if v, ima := l.Cm[d]; ima {
@@ -896,6 +920,7 @@ func nizZaOblacic(korisne []LetvaProfila, crte []ProfilCrta, xOf func(float64) f
 	if !slices.ContainsFunc(n.SadaKad, func(s string) bool { return s != "" }) {
 		n.SadaKad, n.Racun = nil, nil
 	}
+	n.Bez = barJedan(n.Bez)
 	b, err := json.Marshal(n)
 	if err != nil {
 		return "null"

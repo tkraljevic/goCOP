@@ -97,16 +97,20 @@ type ZadnjiPut struct {
 // iz izvornog niza, sadašnji vodostaj, zadnji put na razini i valovi obrane
 // izračunati iz niza (najnoviji prvi)
 type PovijestLetve struct {
-	ImaArhive   bool
-	Niz         *NizArhive
-	Krajnosti   []models.KrajnostIzNiza
-	VisiVrh     *models.VisiVrh
-	Sada        *VrijednostLetve
-	Razina      *float64
-	ZadnjiPut   []ZadnjiPut
-	Valovi      []models.Val
-	NizValova   models.RazdobljeNiza
-	ZbrojValova []models.ZbrojStupnja
+	ImaArhive bool
+	Niz       *NizArhive
+	Krajnosti []models.KrajnostIzNiza
+	// KrajnostiNapomena je rečenica uz krajnosti iz niza kao na kartici
+	// letve: koliko je očitanja izostavljeno kao kvar ili da se krajnosti
+	// sad ne daju provjeriti
+	KrajnostiNapomena string
+	VisiVrh           *models.VisiVrh
+	Sada              *VrijednostLetve
+	Razina            *float64
+	ZadnjiPut         []ZadnjiPut
+	Valovi            []models.Val
+	NizValova         models.RazdobljeNiza
+	ZbrojValova       []models.ZbrojStupnja
 }
 
 // najviseValova je koliko najnovijih valova get_history daje
@@ -147,6 +151,7 @@ type OdgovorPovijesti struct {
 	RecordedExtremes []EkstremJa      `json:"recorded_extremes"`
 	Record           *PragJa          `json:"record,omitempty"`
 	FromSeries       []KrajnostJa     `json:"extremes_from_series"`
+	ExtremesNote     string           `json:"extremes_note,omitempty"`
 	HigherPeak       *VisiVrhJa       `json:"higher_peak_in_source,omitempty"`
 	ReturnLevels     []PovratniJa     `json:"return_levels,omitempty"`
 	Now              *VrijednostJa    `json:"now,omitempty"`
@@ -282,7 +287,7 @@ func (iz IzvoriPovijesti) getHistory(ctx context.Context, _ Korisnik, ulaz json.
 	}
 	out := OdgovorPovijesti{Station: letvaKratko(*st), Page: "/stations/" + st.ID.String() + "/historijat",
 		HasArchive: p.ImaArhive, RecordedExtremes: ekstremiJa(st.Extremes), Record: pragJa("najviši zabilježeni vodostaj", st.Record),
-		FromSeries: krajnostiJa(p.Krajnosti, p.Niz), HigherPeak: visiVrhJa(p.VisiVrh), ReturnLevels: povratniJa(st.ReturnLevels),
+		FromSeries: krajnostiJa(p.Krajnosti, p.Niz), ExtremesNote: p.KrajnostiNapomena, HigherPeak: visiVrhJa(p.VisiVrh), ReturnLevels: povratniJa(st.ReturnLevels),
 		Now: vrijednostJa(p.Sada, iz.Sat()), LastTime: zadnjiPutJa(p, upit), Waves: valoviJa(p)}
 	if !p.ImaArhive {
 		out.Note = "Letva nema niz vodostaja u arhivi na ovom računalu: nema zadnjeg puta na razini ni valova iz " +
@@ -500,6 +505,9 @@ type LetvaUzduznog struct {
 	// prognoza za sat izdanja izračunala (nil kad se ne razlikuje)
 	SadaKad     *time.Time
 	SadaRacunCm *float64
+	// BezMjerenja je razlog kad u terminu 0 nije mjerenje, nego broj od
+	// kojeg prognoza polazi (kao IzdanjeLetve.BezMjerenja); tada Razina nema.
+	BezMjerenja string
 }
 
 // VrijednostTermina je vrijednost letve u terminu (0 je zadnje mjerenje)
@@ -514,7 +522,9 @@ func alatGetLongitudinalProfile(iz IzvoriPovijesti) Alat {
 		Opis: "Zovi za val uzduž rijeke, npr. Drave ili Dunava: letve redom nizvodno, sada ili u terminu prognoze. " +
 			"Nula (zero_cm, vs_zero_cm) je medijan vode zadnjih dana, ne nula letve. Za stanje letava bez " +
 			"redoslijeda uz rijeku get_latest_readings. U terminu sada level_cm je mjerenje; letva koja u satu " +
-			"izdanja još nije izmjerena ima measured_at (kad je izmjereno) i computed_cm (izračunato, nije mjerenje).",
+			"izdanja još nije izmjerena ima measured_at (kad je izmjereno) i computed_cm (izračunato, nije mjerenje). " +
+			"Letva bez mjerenja (nijedno u zadnja 24 h, mjerni uređaj u kvaru) u terminu sada nema level_cm ni " +
+			"threshold_reached, nego computed_cm, a not_measured kaže zašto.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
 			`"water":{"type":"string","description":"vodotok, npr. Drava ili Dunav"},` +
@@ -573,6 +583,8 @@ type LetvaProfilaJa struct {
 	// samo u terminu sada, kad letva u satu izdanja nije izmjerena
 	MeasuredAt *time.Time `json:"measured_at,omitempty"`
 	ComputedCm *int       `json:"computed_cm,omitempty"`
+	// samo u terminu sada, kad letva nema mjerenja: zašto
+	NotMeasured string `json:"not_measured,omitempty"`
 }
 
 // getLongitudinalProfile: profil vodotoka u izdanju i terminu
@@ -646,6 +658,12 @@ func letvaProfilaJa(l LetvaUzduznog, doseg int) LetvaProfilaJa {
 		if l.SadaRacunCm != nil {
 			out.ComputedCm = ptrCijeli(*l.SadaRacunCm)
 		}
+	}
+	if doseg == 0 && l.BezMjerenja != "" {
+		// broj od kojeg prognoza polazi ide samo kao izračunat
+		out.ComputedCm, out.LevelCm, out.VsZeroCm, out.VsMedian10yCm = out.LevelCm, nil, nil, nil
+		out.LowCm, out.HighCm, out.Threshold = nil, nil, ""
+		out.NotMeasured = recenicaBezMjerenja(l.BezMjerenja)
 	}
 	return out
 }

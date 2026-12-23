@@ -110,7 +110,7 @@ func (p PrognozePomocnika) osnovaIzdanja(ctx context.Context, sat time.Time) (os
 	}
 	h := p.s.prognozeH
 	o := osnovaIzdanja{letve: letve, postaje: h.postaje(ctx), izbor: c.Izbor(izdano), zapisi: h.zapisiModela()}
-	h.sadaMjerenjem(ctx, o.postaje, letve, izdano)
+	h.sadaIzdanja(ctx, o.postaje, letve, c, izdano)
 	o.n = h.nizoviIzdanja(ctx, c, izdano, letve, o.postaje)
 	o.u, _ = c.Upozorenja(izdano)
 	o.pis = pisacUpozorenja{postaje: o.postaje, dani: o.n.naslovi}
@@ -210,11 +210,17 @@ func (p PrognozePomocnika) letvaIzdanja(out *pomocnik.IzdanjeLetve, l PregledLet
 		out.Nepovezana = porukaNepovezane(l, postaje)
 	}
 	out.SadaCm, out.SadaQ = vrijednostSada(l.Sada, "vodostaj"), vrijednostSada(l.Sada, "protok")
+	if l.BezMjerenja != "" {
+		// u Sada je broj prognoze, ne mjerenje
+		out.SadaRacun, out.SadaCm, out.SadaQ, out.BezMjerenja = out.SadaCm, nil, nil, l.BezMjerenja
+	}
 	if v, ima := l.Izracunato["vodostaj"]; ima || izmjerenoKad(l, out.Izdano) != "" {
 		kad := l.SadaKad
 		out.SadaKad = &kad
 		out.SadaRacun = ptr(v, ima)
+		out.RacunIzKvara = l.PolaziOdKvara
 	}
+	out.UredjajNeSlaze = l.UredjajNeSlaze
 	niz := n.nizovi[l.Letva]
 	out.Zaslon, out.ZaslonQ = satiZaslona(niz.Cm), satiZaslona(niz.Q)
 	out.Satni = satiLanca(l.Satno, out.Izdano)
