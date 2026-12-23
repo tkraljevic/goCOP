@@ -135,8 +135,9 @@ func (s *ReadingService) PrvoOcitanje(ctx context.Context, stationID string) (ti
 // trenutka kad kvar koji prognoza ne uzima kao mjerenje (prognoza.Sito):
 // lažni skok, vrijednost iznad gornje granice letve, kvar mjernog uređaja
 // koji potvrđuje susjed. Provjera vrijedi za jedno traženje krajnosti, pa
-// smije pamtiti što je pročitala.
-type SitoKrajnosti func(ctx context.Context, letva string) func(kad time.Time) bool
+// smije pamtiti što je pročitala, i grešku. Kad se sito ne da pročitati,
+// vraća grešku: tada se ne zna je li očitanje mjerenje.
+type SitoKrajnosti func(ctx context.Context, letva string) func(kad time.Time) (bool, error)
 
 // KandidataKrajnosti je koliko najviših i najnižih očitanja krajnosti
 // pogleda kroz sito prije nego odustane. Sito izbacuje kratke kvarove, a
@@ -170,24 +171,29 @@ func (s *ReadingService) Krajnosti(ctx context.Context, stationID string) []mode
 // očitanja izvan općeg raspona i automatska očitanja koja prognoza ne uzima
 // kao mjerenje. Do 5. 12. 2026. Vladislavci su kao najniži pokazivali
 // vrijednost uređaja u kvaru. Kad sito izbaci sve kandidate jedne strane,
-// ta krajnost izostaje: bolje ništa nego kvar prikazan kao voda.
-func (s *ReadingService) KrajnostiBezKvara(ctx context.Context, stationID string) (k []models.KrajnostIzNiza, kvar, cekaju int, najmanje bool) {
+// ta krajnost izostaje: bolje ništa nego kvar prikazan kao voda. Kad se
+// sito ne da pročitati, krajnosti nema, a greška se vraća: sito se tada
+// više ne pita.
+func (s *ReadingService) KrajnostiBezKvara(ctx context.Context, stationID string) (k []models.KrajnostIzNiza, kvar, cekaju int, najmanje bool, err error) {
 	if s == nil || s.repo == nil {
-		return nil, 0, 0, false
+		return nil, 0, 0, false, nil
 	}
 	n := s.kandidataKrajnosti()
 	kand := s.repo.KandidatiKrajnosti(ctx, stationID, n)
 	izbaceno := s.izbacenoKrajnosti(ctx, kand.Letva)
 	izbaceni := map[time.Time]bool{} // letva s malo očitanja ima isto očitanje na obje strane
 	for _, niz := range [][]repository.KandidatKrajnosti{kand.Najvisa, kand.Najniza} {
-		c, nadjena := prvaBezKvara(niz, izbaceno, izbaceni)
+		c, nadjena, err := prvaBezKvara(niz, izbaceno, izbaceni)
+		if err != nil {
+			return nil, 0, 0, false, err
+		}
 		if nadjena {
 			k = append(k, c)
 		}
 		najmanje = najmanje || sviKandidatiIzbaceni(nadjena, len(niz), n)
 	}
 	cekaju = s.cekajuMedju(ctx, stationID, izbaceni)
-	return k, kand.IzvanRaspona + len(izbaceni) - cekaju, cekaju, najmanje
+	return k, kand.IzvanRaspona + len(izbaceni) - cekaju, cekaju, najmanje, nil
 }
 
 // cekajuMedju je koliko izbačenih očitanja letve čeka ručno očitanje: ona
@@ -217,23 +223,30 @@ func (s *ReadingService) kandidataKrajnosti() int {
 
 // izbacenoKrajnosti kaže je li očitanje letve u trenutku izbačeno kao kvar;
 // bez sita ili šifre letve nijedno nije.
-func (s *ReadingService) izbacenoKrajnosti(ctx context.Context, letva string) func(time.Time) bool {
+func (s *ReadingService) izbacenoKrajnosti(ctx context.Context, letva string) func(time.Time) (bool, error) {
 	if s.sito == nil || letva == "" {
-		return func(time.Time) bool { return false }
+		return func(time.Time) (bool, error) { return false, nil }
 	}
 	return s.sito(ctx, letva)
 }
 
 // prvaBezKvara je prvi kandidat koji nije izbačen kao kvar (ručno očitanje
-// nikad nije); izbačene pamti u izbaceni.
-func prvaBezKvara(niz []repository.KandidatKrajnosti, izbaceno func(time.Time) bool, izbaceni map[time.Time]bool) (models.KrajnostIzNiza, bool) {
+// nikad nije); izbačene pamti u izbaceni. Staje na prvoj grešci sita.
+func prvaBezKvara(niz []repository.KandidatKrajnosti, izbaceno func(time.Time) (bool, error), izbaceni map[time.Time]bool) (models.KrajnostIzNiza, bool, error) {
 	for _, c := range niz {
-		if c.Rucno || !izbaceno(c.Kad) {
-			return c.KrajnostIzNiza, true
+		if c.Rucno {
+			return c.KrajnostIzNiza, true, nil
+		}
+		iz, err := izbaceno(c.Kad)
+		if err != nil {
+			return models.KrajnostIzNiza{}, false, err
+		}
+		if !iz {
+			return c.KrajnostIzNiza, true, nil
 		}
 		izbaceni[c.Kad] = true
 	}
-	return models.KrajnostIzNiza{}, false
+	return models.KrajnostIzNiza{}, false, nil
 }
 
 // sviKandidatiIzbaceni: pročitano je svih n kandidata i svi su u kvaru, pa

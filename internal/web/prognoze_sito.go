@@ -258,32 +258,38 @@ func (h *PrognozeHandler) prosijano(ctx context.Context, sito SitoOcitanja, letv
 // (service.SitoKrajnosti). Kandidat krajnosti gleda se u prozoru
 // ProzorSita oko sebe, s OkoSita na oba kraja; kandidat koji pada u već
 // prosijan prozor ne pita sito ponovno. Kad se sito ne da pročitati (i
-// kad se ne da pročitati čekanje ručnog očitanja), kandidat se ne
-// prikazuje: kvar ne smije stajati kao najviši vodostaj.
+// kad se ne da pročitati čekanje ručnog očitanja), vraća grešku i pamti je:
+// sito se za to traženje više ne pita, a krajnosti se ne prikazuju, jer
+// kvar ne smije stajati kao najviši vodostaj.
 func sitoKrajnosti(sito func() SitoOcitanja) service.SitoKrajnosti {
-	return func(ctx context.Context, letva string) func(time.Time) bool {
+	return func(ctx context.Context, letva string) func(time.Time) (bool, error) {
 		s := sito()
 		if s == nil {
-			return func(time.Time) bool { return false }
+			return func(time.Time) (bool, error) { return false, nil }
 		}
 		type prozor struct {
 			od, do time.Time
 			p      prognoza.Prosijano
 		}
 		var prozori []prozor
-		return func(kad time.Time) bool {
+		var greska error
+		return func(kad time.Time) (bool, error) {
+			if greska != nil {
+				return false, greska
+			}
 			for _, pr := range prozori {
 				if !kad.Before(pr.od) && !kad.After(pr.do) {
-					return pr.p.Izbaceno(kad)
+					return pr.p.Izbaceno(kad), nil
 				}
 			}
 			od, do := kad.Add(-ProzorSita/2), kad.Add(ProzorSita/2)
 			p, err := s.Prosij(ctx, letva, od.Add(-OkoSita), do.Add(OkoSita))
 			if err != nil {
-				return true
+				greska = err
+				return false, err
 			}
 			prozori = append(prozori, prozor{od: od, do: do, p: p})
-			return p.Izbaceno(kad)
+			return p.Izbaceno(kad), nil
 		}
 	}
 }

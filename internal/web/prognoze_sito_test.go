@@ -245,14 +245,16 @@ func TestSadaBezOcitanjaIzKvara(t *testing.T) {
 	if g := izracunatoOblacic(l); !strings.Contains(g, "izračunat iz letvi uzvodno") {
 		t.Errorf("bez kvara: oblačić %q", g)
 	}
-	// Lanac je uzeo baš zdravo očitanje uređaja iz sata izdanja, a u „sada”
-	// je ručno iz istog sata, koje ima prednost. To nije polazak od kvara.
+	// Lanac je uzeo zdravo očitanje uređaja iz sata izdanja, koje je bliže
+	// punom satu od ručnog deset minuta prije. Ono ostaje i u „sada”, bez
+	// natpisa: ručno ima prednost samo kad je bliže ili kad je uređaj u kvaru.
 	r = novaRijekaSKvarom(t)
 	r.satno("srednja", izdano.Add(-71*time.Hour), izdano, mirno(120))
 	r.rucno(izdano.Add(-10*time.Minute), 130)
 	letve = []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 120}}}
 	r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano)
-	if l := letve[0]; l.Sada["vodostaj"] != 130 || l.PolaziOdKvara != "" || izracunatoZa(l, izdano) != "izračunato za 11:00: 120 cm" {
+	if l := letve[0]; l.Sada["vodostaj"] != 120 || !l.SadaKad.Equal(izdano) || l.Izracunato != nil || l.PolaziOdKvara != "" ||
+		izracunatoZa(l, izdano) != "" {
 		t.Errorf("bez kvara, ručno u istom satu: %+v", l)
 	}
 }
@@ -293,8 +295,8 @@ func (r *rijekaSKvarom) rucno(kad time.Time, cm int) {
 
 // Mjerni uređaj Srednje je u kvaru (1400 cm), a vodočuvar je očitao letvu
 // deset minuta prije izdanja (130 cm), u istom satu u kojem je uređaj javio
-// kvar. Sito taj sat gleda kao ručni, pa automatsko očitanje iz kvara ne
-// izbaci. U istom satu ručno ima prednost: u „sada” je 130 cm, a ne 1400.
+// kvar. Uređaj je bliže punom satu, ali je u kvaru, pa ručno ima prednost:
+// u „sada” je 130 cm, a ne 1400.
 func TestSadaRucnoIAutomatskoUIstomSatu(t *testing.T) {
 	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
 	r := novaRijekaSKvarom(t)

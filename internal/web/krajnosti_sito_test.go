@@ -37,13 +37,13 @@ func TestKrajnostiBezKvaraMjerila(t *testing.T) {
 	id := r.postaje["srednja"].ID.String()
 
 	rs := r.h.readings
-	if k, n, _, _ := rs.KrajnostiBezKvara(ctx, id); n != 1 || len(k) != 2 || k[0].LevelCm != 1400 {
+	if k, n, _, _, _ := rs.KrajnostiBezKvara(ctx, id); n != 1 || len(k) != 2 || k[0].LevelCm != 1400 {
 		t.Fatalf("bez sita: %+v, izostavljeno %d", k, n)
 	}
 
 	b := &brojiSito{s: r.sito}
 	rs.SetSitoKrajnosti(sitoKrajnosti(func() SitoOcitanja { return b }))
-	k, n, _, najmanje := rs.KrajnostiBezKvara(ctx, id)
+	k, n, _, najmanje, _ := rs.KrajnostiBezKvara(ctx, id)
 	if len(k) != 2 || k[0].Kind != models.ExtremeMax || k[0].LevelCm != 120 || k[1].LevelCm != 120 {
 		t.Errorf("sa sitom: %+v", k)
 	}
@@ -63,7 +63,7 @@ func TestKrajnostiBezKvaraMjerila(t *testing.T) {
 	if k, izost := sh.krajnostiLetve(ctx, r.postaje["srednja"], arhiva); izost != "" || len(k) != 2 {
 		t.Errorf("uz krajnosti iz arhive: %+v, %q", k, izost)
 	}
-	if k, n, _, _ := rs.KrajnostiBezKvara(ctx, r.postaje["gornja"].ID.String()); len(k) != 2 || k[0].LevelCm != 60 || n != 0 {
+	if k, n, _, _, _ := rs.KrajnostiBezKvara(ctx, r.postaje["gornja"].ID.String()); len(k) != 2 || k[0].LevelCm != 60 || n != 0 {
 		t.Errorf("mirna letva: %+v, izostavljeno %d", k, n)
 	}
 	// Kartice Prognoze traže krajnosti za sve letve odjednom, pa ne pitaju
@@ -74,7 +74,7 @@ func TestKrajnostiBezKvaraMjerila(t *testing.T) {
 
 	// Ručno upisano očitanje sito ne dira.
 	r.upisi("srednja", kraj.Add(-20*time.Minute), 1500, models.ReadingSourceManual)
-	if k, _, _, _ := rs.KrajnostiBezKvara(ctx, id); len(k) == 0 || k[0].LevelCm != 1500 {
+	if k, _, _, _, _ := rs.KrajnostiBezKvara(ctx, id); len(k) == 0 || k[0].LevelCm != 1500 {
 		t.Errorf("ručno upisano: %+v", k)
 	}
 }
@@ -82,24 +82,36 @@ func TestKrajnostiBezKvaraMjerila(t *testing.T) {
 // Bez sita (čvor bez provjere kvara) provjera krajnosti ne izbacuje ništa.
 func TestSitoKrajnostiBezSita(t *testing.T) {
 	var f service.SitoKrajnosti = sitoKrajnosti(func() SitoOcitanja { return nil })
-	if f(context.Background(), "letva")(time.Now()) {
-		t.Error("bez sita izbačeno")
+	if iz, err := f(context.Background(), "letva")(time.Now()); iz || err != nil {
+		t.Errorf("bez sita izbačeno %v, greška %v", iz, err)
 	}
 }
 
-// Kad se sito ne da pročitati, ne zna se je li kandidat kvar, pa se ne
-// prikazuje: očitanje iz kvara (1400 cm) ne smije stajati kao najviši
-// vodostaj letve.
+// Kad se sito ne da pročitati, ne zna se je li kandidat kvar: stranica
+// letve tada ne pokazuje krajnosti, ni uz zdravu letvu, nego rečenicu da se
+// ne daju provjeriti, a ne broj izostavljenih. Očitanje iz kvara (1400 cm)
+// ne stoji kao najviši vodostaj, a sito se nakon prve greške više ne pita.
 func TestSitoKrajnostiKadSeSitoNeDaProcitati(t *testing.T) {
 	r := novaRijekaSKvarom(t)
+	ctx := context.Background()
 	kraj := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
 	r.satno("srednja", kraj.Add(-47*time.Hour), kraj, uKvaru(kraj.Add(-14*time.Hour), kraj.Add(-3*time.Hour)))
+	r.satno("gornja", kraj.Add(-47*time.Hour), kraj, mirno(60))
 	rs := r.h.readings
-	rs.SetSitoKrajnosti(sitoKrajnosti(func() SitoOcitanja { return pokvarenoSito{} }))
-	k, _, _, _ := rs.KrajnostiBezKvara(context.Background(), r.postaje["srednja"].ID.String())
-	for _, k := range k {
-		if k.LevelCm == 1400 {
-			t.Errorf("uz pokvareno sito krajnost je očitanje iz kvara: %+v", k)
+	b := &brojiSito{s: pokvarenoSito{}}
+	rs.SetSitoKrajnosti(sitoKrajnosti(func() SitoOcitanja { return b }))
+	sh := &StationsHandler{readingService: rs}
+	arhiva := []models.SazetakVelicine{{Velicina: "vodostaj", Max: 2000, MaxNa: "1965-06-20", Min: -500, MinNa: "2003-08-30"}}
+	for _, letva := range []string{"srednja", "gornja"} {
+		b.pitano = 0
+		k, _, _, _, err := rs.KrajnostiBezKvara(ctx, r.postaje[letva].ID.String())
+		if k != nil || err == nil || b.pitano != 1 {
+			t.Errorf("%s: krajnosti %+v, greška %v, sito pitano %d puta", letva, k, err, b.pitano)
+		}
+		for _, sazetak := range [][]models.SazetakVelicine{nil, arhiva} {
+			if k, izost := sh.krajnostiLetve(ctx, r.postaje[letva], sazetak); k != nil || izost != KrajnostiNeProvjerene {
+				t.Errorf("%s, arhiva %v: kartica %+v, %q", letva, sazetak != nil, k, izost)
+			}
 		}
 	}
 }
