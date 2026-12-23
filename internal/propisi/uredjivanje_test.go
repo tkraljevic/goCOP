@@ -114,3 +114,30 @@ func TestUredjivacNastavakTocke(t *testing.T) {
 		t.Fatalf("natrag:\n%+v\nželjeno:\n%+v", natrag, d)
 	}
 }
+
+// Pregled 23. 12. 2026.: „Ispravi” bez izmjene mijenjao je podjelu kad iza
+// nabrajanja stoji rečenica bez oznake. Članak kako ga složi čitač mora se
+// kroz retke uređivača vratiti isti: rečenica iza nabrajanja stavka bez
+// oznake je novi stavak, a dvije rečenice zaredom ostaju jedna uz drugu.
+func TestUredjivacRecenicaIzaNabrajanjaKaoCitac(t *testing.T) {
+	for ime, tekst := range map[string]string{
+		"stavak bez oznake": "Članak 1.\nPopis voda je:\n1. rijeka Primjerica\n2. potok Ogledni\nPopis vodi čuvar.\nPopis se predaje svake godine.",
+		"dvije rečenice iza podtočaka": "Članak 1.\n(1) Popis voda:\n1. rijeke:\na) Primjerica\nb) Oglednica\nRijeke se obilaze.\nObilazak traje dan.\n2. potoci\n(2) Popis vodi čuvar.",
+		"dvije rečenice iza nabrajanja stavka": "Članak 1.\n(1) Popis voda:\n1. rijeka Primjerica\n2. potok Ogledni\nPopis vodi čuvar.\nPopis se predaje svake godine.\n(2) Kraj popisa.",
+	} {
+		t.Run(ime, func(t *testing.T) {
+			p := Podijeli(ProcitajTekst(tekst).Odlomci)
+			if len(p.Dijelovi) != 1 {
+				t.Fatalf("dijelovi: %+v", p.Dijelovi)
+			}
+			d := p.Dijelovi[0]
+			natrag, err := DioIzRedaka(d, d.Naslov, RetciDijela(d))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(natrag, d) {
+				t.Errorf("retci:\n%s\nnatrag:\n%+v\nčitač:\n%+v", RetciDijela(d), natrag.Stavci, d.Stavci)
+			}
+		})
+	}
+}
