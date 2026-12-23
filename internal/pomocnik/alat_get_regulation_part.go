@@ -314,8 +314,9 @@ func oznakaJa(o service.OznakaIzmjene) OznakaJa {
 }
 
 // tekstDijela je tekst dijela kako stoji na stranici: stavci s oznakom,
-// nabrajanje uvučeno po razinama, rečenica iza nabrajanja i tablica redak
-// po redak (ćelije odvojene s „ | ”). Naslov iznad članka je zasebno.
+// nabrajanje uvučeno po razinama, rečenica iza nabrajanja (stavka ili
+// točke) i tablica redak po redak (ćelije odvojene s „ | ”). Naslov iznad
+// članka je zasebno.
 func tekstDijela(d models.DioPropisa) string {
 	var redci []string
 	dodaj := func(uvlaka int, oznaka, tekst string) {
@@ -349,5 +350,6 @@ func tockeTeksta(tocke []models.TockaPropisa, uvlaka int, dodaj func(int, string
 		}
 		dodaj(uvlaka, oznaka, t.Tekst)
 		tockeTeksta(t.Tocke, uvlaka+1, dodaj)
+		dodaj(uvlaka, "", t.Nastavak)
 	}
 }
