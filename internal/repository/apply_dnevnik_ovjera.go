@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
@@ -169,12 +170,15 @@ func uskladiDjecuOvjerenog(ctx context.Context, tx *sql.Tx, id string) error {
 	return err
 }
 
+// obrisanaDjeca su zapisi entiteta s brisanjem u knjizi koje nosi zadani
+// dnevnik (kazalo idx_versions_brisanja_dnevnika)
+const obrisanaDjeca = `SELECT DISTINCT entity_id FROM record_versions
+	WHERE entity = ? AND archived = 1 AND ` + db.DnevnikVerzije + ` = ?`
+
 // uskladiObrisanuDjecu usklađuje djecu entiteta za uskladiDjecuOvjerenog:
 // zapise s brisanjem u knjizi koje nosi dnevnik id
 func uskladiObrisanuDjecu(ctx context.Context, tx *sql.Tx, entitet, id string, dnevnik []ledger.Version) error {
-	ids, err := idsOf(ctx, tx, `SELECT DISTINCT w.entity_id FROM record_versions w
-		WHERE w.entity = ? AND w.archived = 1
-			AND CASE WHEN json_valid(w.payload) THEN CAST(json_extract(w.payload, '$.journal_id') AS TEXT) = ? END`, entitet, id)
+	ids, err := idsOf(ctx, tx, obrisanaDjeca, entitet, id)
 	for _, d := range ids {
 		if err == nil {
 			err = uskladiObrisanoDijete(ctx, tx, d, entitet, dnevnik)

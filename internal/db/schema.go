@@ -2312,6 +2312,10 @@ func migrateSchema(database *sql.DB) error {
 		// verzije letve po šifri, pod kojom god oznakom: primjena svake letve
 		// pita ima li noviju, a bez kazala čita sve novije verzije svih letava
 		`CREATE INDEX IF NOT EXISTS idx_versions_sifra_letve ON record_versions(` + SifraVerzijeLetve + `, version_id) WHERE entity = 'stations'`,
+		// obrisani upisi, listovi i dežurstva po dnevniku: primjena svakog
+		// ovjerenog dnevnika ih usklađuje s ovjerom, a bez kazala čita sva
+		// brisanja te vrste
+		`CREATE INDEX IF NOT EXISTS idx_versions_brisanja_dnevnika ON record_versions(entity, ` + DnevnikVerzije + `, entity_id) WHERE archived = 1`,
 		`CREATE INDEX IF NOT EXISTS idx_readings_channel ON readings(channel)`,
 		// roba na putu: slanja koja čekaju zaprimanje (Odluke 16. 11. 2026., Na putu)
 		`CREATE INDEX IF NOT EXISTS idx_mts_promet_prema ON mts_promet(prema_skladiste_id, prema_area_id) WHERE kolicina < 0`,

@@ -269,6 +269,18 @@ func TestOvjeraNakonBrisanjaDaIstuPovrsinu(t *testing.T) {
 	}
 }
 
+// Obrisani zapisi dnevnika traže se kazalom: obnova pri pokretanju to radi za
+// svaki ovjeren dnevnik, a bez kazala svaki put čita sva brisanja te vrste
+func TestObrisanaDjecaIduKazalom(t *testing.T) {
+	c := noviCvor(t, "cop-kazalo")
+	var id, roditelj, nista int
+	var korak string
+	nuzno(t, c.db.QueryRow(`EXPLAIN QUERY PLAN `+obrisanaDjeca, EntityDezurstva, "dn-1").Scan(&id, &roditelj, &nista, &korak))
+	if !strings.Contains(korak, "INDEX idx_versions_brisanja_dnevnika (entity=? AND <expr>=?)") {
+		t.Errorf("plan upita: %s", korak)
+	}
+}
+
 // Sažimanje knjige ne briše ovjeru dnevnika ni zadnju živu verziju zapisa
 // koje brisanje s čvora bez ovjere nije odnijelo
 func TestSazimanjeCuvaOvjerenDnevnik(t *testing.T) {
