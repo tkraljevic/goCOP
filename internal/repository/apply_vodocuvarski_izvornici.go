@@ -167,9 +167,7 @@ func listoviIzvornika(id string, s slozeniListovi, zadnje map[string]*verzijaIzv
 // upisiDvojnika) ravna se po njemu.
 func upisiIzvornikLista(ctx context.Context, tx *sql.Tx, id, listID string, v *verzijaIzvornika) error {
 	if listID != id {
-		var vlastitih int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at"),
-			EntityVodocuvarskiIzvornici, listID).Scan(&vlastitih); err != nil || vlastitih > 0 {
+		if ima, err := vlastitiZapis(ctx, tx, EntityVodocuvarskiIzvornici, listID); err != nil || ima {
 			return err
 		}
 	}

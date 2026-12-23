@@ -104,17 +104,16 @@ func letvaPoPovijestiSifara(ctx context.Context, tx *sql.Tx, id, _ string) (stri
 
 // letvaZaVerziju vraća letvu na površini na koju ide verzija letve s oznakom
 // id i šifrom. preskoci je istina kad bi verzija išla na letvu pod drugom
-// oznakom koja u knjizi već ima noviju verziju: starija verzija koja stigne
-// kasno ne vraća površinu unatrag, ni pod drugom oznakom.
+// oznakom koja u knjizi već ima noviju verziju koja ide na površinu: starija
+// verzija koja stigne kasno ne vraća površinu unatrag, ni pod drugom oznakom.
 func letvaZaVerziju(ctx context.Context, tx *sql.Tx, v ledger.Version, id, sifra string) (cilj string, preskoci bool, err error) {
 	cilj, err = letvaNaPovrsini(ctx, tx, id, sifra)
 	if err != nil || cilj == id {
 		return cilj, false, err
 	}
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM record_versions
-		WHERE entity = ? AND version_id > ? AND `+ledger.UvjetVremena("created_at")+` AND (entity_id = ?
-			OR CASE WHEN json_valid(payload) THEN json_extract(payload, '$.code') END = (SELECT code FROM stations WHERE id = ?)))`,
-		EntityStations, v.VersionID, cilj, cilj).Scan(&preskoci)
+	preskoci, err = imaIspravnu(ctx, tx, `entity = ? AND version_id > ? AND (entity_id = ?
+		OR CASE WHEN json_valid(payload) THEN json_extract(payload, '$.code') END = (SELECT code FROM stations WHERE id = ?))`,
+		EntityStations, v.VersionID, cilj, cilj)
 	return cilj, preskoci, err
 }
 

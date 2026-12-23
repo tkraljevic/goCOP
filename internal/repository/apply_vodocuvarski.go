@@ -58,10 +58,12 @@ type verzijaLista struct {
 const vodocuvarskiIzPovijesti = vodocuvarskiUpsert + `, created_at = excluded.created_at`
 
 // primijeniListIzPovijesti slaže površinu lista iz svih njegovih verzija u
-// knjizi, unutar transakcije primjene
+// knjizi, unutar transakcije primjene. Zapis bez ijedne verzije koja ulazi u
+// list površinu ne dira: pod njegovom oznakom može stajati drugi predani
+// list, složen iz drugog zapisa (upisiDvojnika).
 func primijeniListIzPovijesti(ctx context.Context, tx *sql.Tx, id string) error {
 	verzije, err := verzijeListaTx(ctx, tx, id)
-	if err != nil {
+	if err != nil || len(verzije) == 0 {
 		return err
 	}
 	s := slozi(id, verzije)

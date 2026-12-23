@@ -1,0 +1,157 @@
+package repository
+
+import (
+	"database/sql"
+	"testing"
+
+	"gocop/internal/ledger"
+	"gocop/internal/models"
+)
+
+// Verzija s nemogućim vremenom u sadržaju ne odlučuje ni o zapisu na koji
+// djeluje posredno: o ovjeri akta, drugom predanom listu, obrisanom
+// roditelju i letvi pod drugom oznakom.
+
+// neispravnogSadrzaja je verzija kojoj su sva vremena u sadržaju nemoguća
+func neispravnogSadrzaja(t *testing.T, v ledger.Version) ledger.Version {
+	t.Helper()
+	var n int
+	if v.Payload, n = sNemogucimVremenima(t, v.Payload); n == 0 {
+		t.Fatalf("u sadržaju nema vremena: %s", v.Payload)
+	}
+	return v
+}
+
+// Ovjeren akt ostaje kakav jest uz starije brisanje iste ovjere koje nosi
+// poništenje ili zamjenu skena s nemogućim vremenom, kojim god redom stignu;
+// poništenje s ispravnim vremenom i dalje vrijedi.
+func TestAktOstajeUzBrisanjeSNemogucimVremenom(t *testing.T) {
+	pravi, _ := ovjerenAktIDrugaOznaka(t)
+	a := *teret[models.Akt](t, pravi.Payload)
+	a.OvjeraKod = "KOD-1"
+	pravi = verzijaZa(t, EntityAkti, a.ID, vid(9), a)
+	ponisten, zamijenjen := a, a
+	ponisten.Storno = &models.StornoAkta{Ponistio: "Ana Anić", PonistenoAt: vrijemePunila, Razlog: "krivo izdan"}
+	zamijenjen.ZamjeneSkena = []models.ZamjenaSkena{{StariSazetak: "aa", NoviSazetak: "bb", Zamijenio: "Ivo Ivić", ZamijenjenoAt: vrijemePunila}}
+	for ime, x := range map[string]struct {
+		akt      models.Akt
+		ispravno bool
+	}{"poništenje": {ponisten, false}, "zamjena skena": {zamijenjen, false}, "ispravno poništenje": {ponisten, true}} {
+		brisanje := spomenikOd(verzijaZa(t, EntityAkti, a.ID, vid(5), x.akt))
+		if !x.ispravno {
+			brisanje = neispravnogSadrzaja(t, brisanje)
+		}
+		for red, paketi := range map[string][][]ledger.Version{
+			"ovjera prva":    {{pravi}, {brisanje}},
+			"brisanje prvo":  {{brisanje}, {pravi}},
+			"jednim paketom": {{brisanje, pravi}},
+		} {
+			t.Run(ime+", "+red, func(t *testing.T) {
+				baza, repo := bazaAkata(t)
+				c := &cvor{db: baza, rec: repo.rec}
+				provjeri := func(kad string) {
+					t.Helper()
+					ostajeOvjeren(t, repo, kad)
+					if y, err := repo.GetAkt(ctxRaz, a.ID); err != nil || y != nil && (y.Storniran() != x.ispravno || len(y.ZamjeneSkena) != 0) {
+						t.Errorf("%s: poništen %v, zamjena skena %d (%v)", kad, y.Storniran(), len(y.ZamjeneSkena), err)
+					}
+				}
+				for _, p := range paketi {
+					primi(t, c, p)
+				}
+				provjeri("nakon primanja")
+				_, err := ReplaySurface(ctxRaz, baza, repo.rec)
+				nuzno(t, err)
+				provjeri("nakon obnove površine")
+			})
+		}
+	}
+}
+
+// Drugi predani list istog dana i njegov izvornik ostaju na površini kad pod
+// njegovom oznakom stignu verzije s nemogućim vremenom, i kad su stigle
+// prije lista. Upis na taj list i dalje ide u zapis prvog.
+func TestDrugiPredaniListUzNemoguceVrijeme(t *testing.T) {
+	spremisteZaProbu(t)
+	a, b := noviCvor(t, "posluzitelj"), noviCvor(t, "laptop")
+	x := models.IDListaVodocuvara(ivoIvic, danIve)
+	predajIvu(t, a, "predan na poslužitelju")
+	izvornikIve(t, a, x, "%PDF poslužitelj")
+	drugi := predajIvu(t, b, "predan na laptopu")
+	izvornikIve(t, b, x, "%PDF laptop")
+	y := models.IDDvostrukogLista(x, *drugi.PredanoAt)
+	kriv := *drugi
+	kriv.ID, kriv.Opis = y, "s nemogućim vremenom"
+	neispravne := []ledger.Version{
+		neispravnogSadrzaja(t, verzijaZa(t, EntityVodocuvarski, y, noviVid(t), kriv)),
+		neispravnogSadrzaja(t, verzijaZa(t, EntityVodocuvarskiIzvornici, y, noviVid(t), models.IzvornikLista{ListID: y, Otisak: "o", UpdatedAt: vrijemePunila, PredanoAt: drugi.PredanoAt})),
+	}
+	primi(t, a, neispravne) // prije drugog lista
+	razmijeniSve(t, a, b)
+	primi(t, b, neispravne) // nakon njega
+	provjeri := func(kad string, ovjeren bool) {
+		t.Helper()
+		for _, n := range []*cvor{a, b} {
+			prvi, dvojnik := listoviPoOznaci(t, n, x, y)
+			if prvi.Opis != "predan na poslužitelju" || dvojnik.Opis != "predan na laptopu" || dvojnik.Potvrden() != ovjeren {
+				t.Errorf("%s, čvor %s: prvi %+v\ndrugi %+v", kad, n.ime, prvi, dvojnik)
+			}
+			if p, d := pdfIve(t, n, x), pdfIve(t, n, y); p != "%PDF poslužitelj" || d != "%PDF laptop" {
+				t.Errorf("%s, čvor %s: izvornici %q, %q", kad, n.ime, p, d)
+			}
+		}
+	}
+	provjeri("nakon razmjene", false)
+	for _, n := range []*cvor{a, b} {
+		_, err := ReplaySurface(ctxRaz, n.db, n.rec)
+		nuzno(t, err)
+	}
+	provjeri("nakon obnove površine", false)
+	ovjeriIvu(t, a, y)
+	if n := brojRedaka(t, a.db, `SELECT COUNT(*) FROM record_versions WHERE entity = 'vodocuvarski_listovi' AND entity_id = '`+y+`'`); n != 1 {
+		t.Errorf("pod oznakom drugog lista %d verzija, očekivana samo neispravna", n)
+	}
+	razmijeniSve(t, a, b)
+	provjeri("nakon ovjere", true)
+}
+
+// Je li zapis obrisan kaže zadnja verzija koja ide na površinu.
+func TestZapisObrisanUzNemoguceVrijeme(t *testing.T) {
+	c := noviCvor(t, "ured")
+	akt := models.Akt{ID: "akt-1", Vrijedi: vrijemePunila}
+	ziva := verzijaZa(t, EntityAkti, akt.ID, noviVid(t), akt)
+	brisanje := spomenikOd(verzijaZa(t, EntityAkti, akt.ID, noviVid(t), akt))
+	izravnoUKnjigu(t, c.db, ziva, brisanje, neispravnogSadrzaja(t, verzijaZa(t, EntityAkti, akt.ID, noviVid(t), akt)),
+		neispravnogSadrzaja(t, verzijaZa(t, EntityAkti, "samo-neispravna", noviVid(t), akt)))
+	nuzno(t, uTransakciji(t, c, func(tx *sql.Tx) error {
+		for id, treba := range map[string]bool{akt.ID: true, "samo-neispravna": false} {
+			if obrisan, err := zapisObrisan(ctxRaz, tx, EntityAkti, id); err != nil || obrisan != treba {
+				t.Errorf("%s: obrisan %v (%v), očekivano %v", id, obrisan, err, treba)
+			}
+		}
+		return nil
+	}))
+}
+
+// Starija verzija letve pod drugom oznakom zaostaje samo za novijom koja ide
+// na površinu.
+func TestLetvaZaVerzijuUzNemoguceVrijeme(t *testing.T) {
+	c := noviCvor(t, "ured")
+	letva := osnovaLetva.String()
+	sadrzaj := map[string]any{"id": letva, "code": "proba-letva", "created_at": vrijemePunila}
+	const bezLetve = "01900000-0000-7000-8000-00000000b002"
+	preskace := func(treba bool) {
+		t.Helper()
+		nuzno(t, uTransakciji(t, c, func(tx *sql.Tx) error {
+			cilj, preskoci, err := letvaZaVerziju(ctxRaz, tx, ledger.Version{VersionID: vid(5)}, bezLetve, "proba-letva")
+			if err != nil || cilj != letva || preskoci != treba {
+				t.Errorf("letva %q, preskoči %v (%v), očekivano %v", cilj, preskoci, err, treba)
+			}
+			return nil
+		}))
+	}
+	izravnoUKnjigu(t, c.db, neispravnogSadrzaja(t, verzijaZa(t, EntityStations, letva, vid(9), sadrzaj)))
+	preskace(false)
+	izravnoUKnjigu(t, c.db, verzijaZa(t, EntityStations, letva, vid(8), sadrzaj))
+	preskace(true)
+}
