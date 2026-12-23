@@ -470,6 +470,9 @@ func TestNabrajanjePodPodstavkom(t *testing.T) {
 		// kojem je izostala dvotočka
 		{"točke iza točaka na vrhu", []string{"1. prva", "2. druga", "– sliv B koji obuhvaća:", "1. treća", "2. četvrta"},
 			"1.prva\n2.druga\n–sliv B koji obuhvaća:\n  1.treća\n  2.četvrta\n"},
+		// nabrajanje koje ne počinje prvom oznakom ide pod podstavak kad u
+		// popisu još nema točke te vrste (npr. izvadak u izmjeni)
+		{"nabrajanje koje ne počinje prvom oznakom", []string{"– podstavak:", "2. druga"}, "–podstavak:\n  2.druga\n"},
 		// broj ne ide pod slovo koje stoji pod brojem
 		{"broj iza slova pod brojem", []string{"1. prva:", "a) slovo:", "2. druga"}, "1.prva:\n  a)slovo:\n2.druga\n"},
 		// podstavak pod slovom ne prima sljedeće slovo
@@ -529,5 +532,15 @@ func TestPrilogUNavodnicimaBezUpozorenja(t *testing.T) {
 	})
 	if len(p.Upozorenja) != 0 {
 		t.Errorf("upozorenja %+v", p.Upozorenja)
+	}
+}
+
+// Popis roditelja je nabrajanje stavka kad je otvorena samo jedna točka, a
+// prazan kad stavaka još nema.
+func TestPopisRoditeljaBezStavaka(t *testing.T) {
+	tocka := models.TockaPropisa{Oznaka: "1.", Tekst: "prva:"}
+	s := slaganjeStavaka{stog: []otvorenaTocka{{tocka: &tocka}}}
+	if p := s.popisRoditelja(); p != nil {
+		t.Errorf("popis %+v", p)
 	}
 }

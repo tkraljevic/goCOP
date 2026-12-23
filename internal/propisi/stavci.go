@@ -168,20 +168,32 @@ func (s *slaganjeStavaka) umetni(nova models.TockaPropisa, razina int) {
 //     a točka „2.” ne upada pod „b) adresa:” iza „1. Podaci”. Podstavak bez
 //     dvotočke tako ne kvari sljedeće podstavke u istom popisu.
 func (s *slaganjeStavaka) smijePod(nova models.TockaPropisa, razina int) bool {
-	otvorene := s.stog
-	roditelj := otvorene[len(otvorene)-1]
-	if roditelj.razina < razina && nova.Vrsta == models.TockaPodbroj && strings.HasPrefix(nova.Oznaka, roditelj.tocka.Oznaka) {
+	roditelj := s.stog[len(s.stog)-1]
+	if roditelj.razina < razina && podtockaOd(nova, *roditelj.tocka) {
 		return true
 	}
 	if !strings.HasSuffix(roditelj.tocka.Tekst, ":") {
 		return false
 	}
-	otvorena, djeca := vrstaOtvorena(otvorene, nova.Vrsta), roditelj.tocka.Tocke
+	otvorena, djeca := vrstaOtvorena(s.stog, nova.Vrsta), roditelj.tocka.Tocke
 	istaVrsta := len(djeca) == 0 || djeca[0].Vrsta == nova.Vrsta
 	if roditelj.razina < razina {
 		return !otvorena || istaVrsta
 	}
-	return !otvorena && istaVrsta && (len(djeca) > 0 || prvaOznaka[nova.Oznaka] || !imaVrstu(s.popisRoditelja(), nova.Vrsta))
+	return !otvorena && istaVrsta && s.pocinjeIliNastavlja(nova, djeca)
+}
+
+// podtockaOd javlja je li nova točka podtočka roditelja: „2.1.” pod „2.”
+func podtockaOd(nova, roditelj models.TockaPropisa) bool {
+	return nova.Vrsta == models.TockaPodbroj && strings.HasPrefix(nova.Oznaka, roditelj.Oznaka)
+}
+
+// pocinjeIliNastavlja javlja smije li nova točka pod roditelja iste ili
+// više razine: kad se nabrajanje pod njim nastavlja, kad nova točka ima
+// oznaku kojom nabrajanje počinje, ili kad u popisu u kojem stoji
+// roditelj još nema točke te vrste
+func (s *slaganjeStavaka) pocinjeIliNastavlja(nova models.TockaPropisa, djeca []models.TockaPropisa) bool {
+	return len(djeca) > 0 || prvaOznaka[nova.Oznaka] || !imaVrstu(s.popisRoditelja(), nova.Vrsta)
 }
 
 // prvaOznaka su oznake kojima nabrajanje počinje
