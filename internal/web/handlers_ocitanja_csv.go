@@ -609,7 +609,7 @@ func (h *ReadingsHandler) HandleOcitanjaPotvrda(w http.ResponseWriter, r *http.R
 	if obrisano > 0 {
 		poruka += fmt.Sprintf(", obrisano %s", ocitanja(obrisano))
 	}
-	poruka += ". Svaka izmjena stoji u knjizi verzija s tvojim imenom."
+	poruka += ". Svaka izmjena ostaje zapisana."
 	if len(greske) > 0 {
 		poruka += fmt.Sprintf(" %d %s: %s", len(greske), models.UzBrojHR(len(greske), "redak nije prošao", "retka nisu prošla", "redaka nije prošlo"), greske[0])
 	}

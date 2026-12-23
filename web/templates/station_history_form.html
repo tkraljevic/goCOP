@@ -99,10 +99,15 @@
   <script>
   const ZERO_HISTORY = {{.ZeroDatumHistoryJSON}};
   function addZeroRow(c) {
+    // upisana oznaka ostaje i kad je nema na izborniku ili nije upisana; novi redak nudi Trst
+    let oznaka = c ? (c.system || '').trim() : 'TRST';
     c = c || {}; const row = document.getElementById('tpl-zero').content.firstElementChild.cloneNode(true);
     row.querySelector('[data-field=valid_from]').value = c.valid_from || '';
     row.querySelector('[data-field=datum]').value = c.datum != null ? String(c.datum).replace('.', ',') : '';
-    row.querySelector('[data-field=system]').value = c.system || 'TRST';
+    const sustav = row.querySelector('[data-field=system]');
+    if ([...sustav.options].some(o => o.value === oznaka.toUpperCase())) oznaka = oznaka.toUpperCase();
+    else sustav.add(new Option(oznaka || 'nije upisan', oznaka));
+    sustav.value = oznaka;
     row.querySelector('[data-field=note]').value = c.note || '';
     document.getElementById('zero-rows').appendChild(row);
   }
@@ -123,7 +128,7 @@
   <section class="list-kartica">
   <h3>Ograde uz nizove ({{len .Station.OgradeNiza}})</h3>
   <p class="form-help">
-    Što o nizu znaš, a iz brojki se ne vidi — zaleđen mjerač, sumnjiva zima, prekid u mjerenju.
+    Što o nizu znaš, a iz brojki se ne vidi — zaleđen mjerni uređaj, sumnjiva zima, prekid u mjerenju.
     Stoji uz niz i ide u izvješće. Prazna veličina znači sve veličine tog izvora.
     <strong>Ispod</strong> i <strong>Iznad</strong> sužavaju ogradu na raspon vrijednosti: tlačna sonda ne laže
     cijelo vrijeme nego tek kad joj voda pobjegne ispod usisa, pa bi ograda bez granice obezvrijedila i ono
@@ -145,7 +150,7 @@
       <div data-label="Do"><input type="date" class="form-control" data-field="do" aria-label="Do"></div>
       <div data-label="Ispod"><input type="text" inputmode="numeric" class="form-control mono" data-field="ispod" placeholder="—" aria-label="Vrijedi ispod vrijednosti"></div>
       <div data-label="Iznad"><input type="text" inputmode="numeric" class="form-control mono" data-field="iznad" placeholder="—" aria-label="Vrijedi iznad vrijednosti"></div>
-      <div data-label="Što treba znati" data-siroko><input type="text" class="form-control" data-field="tekst" placeholder="mjerač zaleđen, vrijednosti nepouzdane" aria-label="Ograda"></div>
+      <div data-label="Što treba znati" data-siroko><input type="text" class="form-control" data-field="tekst" placeholder="mjerni uređaj zaleđen, vrijednosti nepouzdane" aria-label="Ograda"></div>
       <button type="button" class="btn btn-sm btn-secondary" onclick="this.closest('.ograda-row').remove()" aria-label="Ukloni">×</button>
     </div>
   </template>

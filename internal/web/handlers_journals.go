@@ -940,7 +940,7 @@ func porukaNeuspjelogPovlacenja(err error, dirani bool, upisano string) string {
 	case dirani:
 		return "Vodostaji su spremljeni, ali vremenske prilike nisu povučene: " + err.Error()
 	}
-	return err.Error()
+	return "Vremenske prilike i nova očitanja nisu povučeni: " + err.Error()
 }
 
 // porukaOsvjezenja kaže što je povlačenje prilika promijenilo: vodostaji su

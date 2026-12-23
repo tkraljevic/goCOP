@@ -38,7 +38,7 @@ func TestPorukaOsvjezenja(t *testing.T) {
 }
 
 // Kad povlačenje ne uspije, poruka kaže i što je s vodostajima koje je
-// osoba prije toga upisala ili ispraznila; kad ih nije dirala, samo grešku.
+// osoba prije toga upisala ili ispraznila.
 func TestPorukaNeuspjelogPovlacenja(t *testing.T) {
 	greska := errors.New("vremenska usluga ne odgovara")
 	for _, s := range []struct {
@@ -46,7 +46,7 @@ func TestPorukaNeuspjelogPovlacenja(t *testing.T) {
 		upisano string
 		zelim   string
 	}{
-		{false, "Primjerovo: 300 cm", "vremenska usluga ne odgovara"},
+		{false, "Primjerovo: 300 cm", "Vremenske prilike i nova očitanja nisu povučeni: vremenska usluga ne odgovara"},
 		{true, "Primjerovo: 300 cm", "Vodostaji su spremljeni, ali vremenske prilike nisu povučene: vremenska usluga ne odgovara"},
 		{true, "", "Polje Vodostaji sad je prazno. Vremenske prilike i nova očitanja nisu povučeni: vremenska usluga ne odgovara"},
 	} {

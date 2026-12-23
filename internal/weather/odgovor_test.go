@@ -26,7 +26,7 @@ func TestVrijemeUKrivomObliku(t *testing.T) {
 		srv := posluzi(t, `{"hourly":{"time":[`+vrijeme+`],"temperature_2m":[1]}}`)
 		c := &Client{BaseURL: srv.URL, Archive: srv.URL}
 		d, err := c.Fetch(context.Background(), 45.55, 18.69, dan, 12)
-		if err == nil || !strings.Contains(err.Error(), "neočekivanom obliku") {
+		if err == nil || !strings.Contains(err.Error(), "neispravan odgovor; pokušaj ponovno") {
 			t.Errorf("vrijeme %s: %+v %v", vrijeme, d, err)
 		}
 	}

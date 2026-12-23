@@ -1165,6 +1165,18 @@ func parseOgradeNiza(raw string) []models.OgradaNiza {
 	return out
 }
 
+// oznakaPromjeneKote sprema poznatu oznaku visinskog sustava velikim slovima,
+// a drugu kakva je upisana: inače bi se spremanjem historijata promijenila, a
+// da je nitko nije dirao.
+func oznakaPromjeneKote(oznaka string) string {
+	oznaka = strings.TrimSpace(oznaka)
+	switch velika := strings.ToUpper(oznaka); velika {
+	case models.ZeroDatumSystemOld, models.ZeroDatumSystemNew:
+		return velika
+	}
+	return oznaka
+}
+
 func parseZeroDatumHistory(raw string) []models.ZeroDatumChange {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || raw == "[]" {
@@ -1182,7 +1194,7 @@ func parseZeroDatumHistory(raw string) []models.ZeroDatumChange {
 	var out []models.ZeroDatumChange
 	for _, r := range in {
 		c := models.ZeroDatumChange{ValidFrom: strings.TrimSpace(r.ValidFrom), Datum: parseOptionalFloat(r.Datum),
-			System: strings.ToUpper(strings.TrimSpace(r.System)), Note: strings.TrimSpace(r.Note)}
+			System: oznakaPromjeneKote(r.System), Note: strings.TrimSpace(r.Note)}
 		if c.Datum == nil && c.ValidFrom == "" {
 			continue
 		}

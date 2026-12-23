@@ -724,7 +724,7 @@ func jeDnevniCilj(letva string) bool {
 func (h *PrognozeHandler) SpremiPostavke(w http.ResponseWriter, r *http.Request) {
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 	if h.izmijeniOpcije == nil || perms == nil || !perms.IsGlobalAdmin {
-		redirectWith(w, r, "/prognoze/postavke#prikaz", "error", "Način prikaza mijenja uprava organizacije.")
+		redirectWith(w, r, "/prognoze/postavke#prikaz", "error", "Način prikaza mijenja globalni administrator.")
 		return
 	}
 	valjan := func(s string) string {
