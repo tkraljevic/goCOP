@@ -4,6 +4,86 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.93-alfa — 24. 12. 2026.
+
+Broj bez mjerenja više ne izgleda kao mjerenje. Kartica Prognoze, alati i
+izvoz kažu kad prognoza polazi od broja koji nije izmjeren, a nova oznaka
+kvara vrijedi odmah. Na listu dnevnika potvrda i rukom upisani vodostaji
+više se ne gube. Dodana je uloga Analitičar.
+
+List dnevnika dobiva novo polje koje putuje razmjenom. Računalo sa
+starijim programom ga čuva, ali dok se ne nadogradi, osvježavanje prilika
+na njemu i dalje može prepisati rukom upisane vodostaje. Zato prvo
+nadogradi računalo koje izdaje prognozu, a ostala isti dan. Ulogu Analitičar
+dodijeli tek kad su sva računala na 0.0.93. Ako su Pravilnik NN 121/2025 i
+Pravilnik NN 26/2020 već učitani u Propise, poslije nadogradnje učitaj ih
+ponovno.
+
+- **Broj bez mjerenja na kartici Prognoze.** Kad letva u zadnja 24 h nema
+  mjerenja, kad joj je mjerni uređaj u kvaru ili vrijednosti čekaju ručno
+  očitanje, ispod broja od kojeg prognoza polazi piše „nije izmjereno” i
+  razlog. Kad prognoza polazi od očitanja uređaja u kvaru, natpis kaže
+  „prognoza polazi od … cm, mjerni uređaj je u kvaru”. Uzdužni profil od
+  takvog broja više ne računa prag, Sažetak ne računa kretanje, a izvoz u
+  Excel te letve navodi u napomeni.
+- **Ručno očitanje i uređaj.** Kad se ručno očitanje i mjerni uređaj iz
+  istog sata razlikuju više od 150 cm, uz ručno piše „mjerni uređaj javlja
+  … cm, ne slaže se s ručnim očitanjem”.
+- **Nova oznaka kvara vrijedi odmah.** Stranica Prognoze pamtila je do pet
+  minuta stari odgovor o kvaru. Sad oznaka stavljena ovdje ili primljena s
+  drugog računala, zatvorena ili obrisana vrijedi već pri idućem otvaranju
+  stranice, izvoza ili pitanju pomoćniku.
+- **Graf u Excelu.** Graf više ne crta sate koje je prognoza izbacila. Na
+  njihovu mjestu ostaje rupa, a dva ručna očitanja i dalje spaja crta.
+- **Kvar koji je već prošao.** Obrazac „Označi kvar uređaja” ima polje „Do
+  kada”. Tako se može isključiti i nekoliko krivih sati u prošlosti. Dok
+  uređaj ima otvorenu oznaku, ispod nje se može označiti i raniji kvar.
+- **Čekanje ručnog očitanja.** Kad je uređaj satima slao samo vrijednosti
+  koje program odbaci, to se sad broji kao ispad, pa poslije njega
+  vrijednosti čekaju ručno očitanje. Ručno očitanje čeka se najdulje 10
+  dana: na letvi koju nitko nije ručno očitao dulje od toga vrijednosti
+  ulaze s dosadašnjim ispravkom, a okvir na stranici letve kaže zašto.
+  Razlika veća od 150 cm čeka i dalje.
+- **Najviši i najniži vodostaj.** Za javne letve krajnosti se čitaju i iz
+  arhive, ne samo iz zadnjih dana koje baza drži. Očitanja koja su kvar
+  ili čekaju ručno očitanje u njih ne ulaze, a kad se to ne da provjeriti,
+  piše „Najviši i najniži vodostaj sad se ne daju provjeriti.”
+- **Uzdužni profil.** Voda zadnjih 30 dana sad svaki dan broji jednako, pa
+  letva s danima samo jutarnjeg očitanja više ne crta udubinu.
+- **Jače oborine.** Kad kiša u sljedeća 72 h prelazi viši prag od boje
+  međusliva, kartica to piše u retku međusliva.
+- **Dnevnik: potvrda lista.** Povlačenje prilika, spremanje uvjeta i
+  potvrda više ne prepisuju potvrdu, osoblje ni list potvrđen na drugom
+  računalu. Prilike se ne upisuju na list koji je u međuvremenu potvrđen.
+- **Dnevnik: rukom upisani vodostaji.** Vodostaje upisane ili ispravljene
+  rukom program više ne mijenja, ni kad se pritisne „Povuci vrijeme i
+  vodostaje”. To vrijedi i za broj koji još nije spremljen: gumb ga
+  najprije spremi, pa ostaje i kad se vremenske prilike ne uspiju povući.
+  Za nova očitanja isprazni polje Vodostaji i opet pritisni gumb. Obrazac
+  otvoren ranije, u kojem je mijenjana samo ekipa, više ne vraća stare
+  vodostaje. „Potvrdi list”, „Upiši” i „Novi list” i dalje ne spremaju
+  upisane uvjete, pa ih prije toga spremi.
+- **Uloga Analitičar.** Vidi isto što i Gost i ništa ne upisuje, a smije
+  preuzeti R skriptu i opis modela s „O prognozi”. Uloga koju računalo ne
+  poznaje sad vidi samo ono što i Gost.
+- **Naslovna vodočuvara.** Vodočuvar s dužnošću u više branjenih područja
+  vidi stanje obrane svakog od njih, a u „Nazovi” uz ime stoji dionica
+  tog područja.
+- **Akti.** Zaglavlje akta na zaslonu isto je kao u PDF-u.
+- **Propisi.** Čitač prepoznaje priloge s rimskim brojem i slovom, pa
+  Pravilnik NN 26/2020 dobiva svoje priloge. U Prilogu 3. Pravilnika NN
+  121/2025 točke stoje pod pravim podstavkom. PDF propisa ispisuje i tekst
+  i tablice priloga.
+- **Letve i poveznice.** Letva uz kotu nule prima samo visinski sustav
+  TRST ili HVRS71. Poveznica u opisu objekta vodi samo na web, e-poštu,
+  telefon ili stranicu u programu.
+- **Letvica.** Alati kažu kad je mjerni uređaj u kvaru ili čeka ručno
+  očitanje, zašto letva nema prognozu i zašto je sat praga baš taj. Protok
+  se svuda zaokružuje istim pravilom, a broj bez mjerenja alati ne daju
+  kao mjerenje.
+- **Pomoć.** Ispravljena su četiri mjesta gdje je tvrdila suprotno od
+  programa. Slike su snimljene s izmišljenim podacima.
+
 ## 0.0.92-alfa — 20. 12. 2026.
 
 Ručno očitanje koje nije izmjereno ili nije pouzdano sad izlazi i iz
