@@ -242,8 +242,8 @@ func TestNapomenaBezIjedneZamjene(t *testing.T) {
 func TestBrisanjeRijeciUTabliciSVelikimSlovom(t *testing.T) {
 	p := propisSTablicama(t, "x")
 	pr := primijeniIzmjenu(t, &p, []string{"U članku 4. riječ: »rukovoditelj« briše se."})
-	zeli := "U tablici riječi »rukovoditelj« stoje velikim slovima ili s velikim početnim slovom ili su prelomljene u dva retka ćelije, " +
-		"pa ih program ondje nije zamijenio. Ostale su zamijenjene. Provjeri tablicu."
+	zeli := "U tablici riječi »rukovoditelj« počinju velikim slovom, pisane su velikim slovima ili su prelomljene u dva retka, " +
+		"pa ih program ondje nije obrisao. Ostale su obrisane. Provjeri tablicu."
 	if len(pr.Ishodi) != 1 || pr.Ishodi[0].Primijenjena || pr.Ishodi[0].Napomena != zeli {
 		t.Fatalf("ishodi: %+v", pr.Ishodi)
 	}
@@ -270,5 +270,33 @@ func TestUputaZaPrilogJaviNaslov(t *testing.T) {
 	pd := dioPoOznaci(t, pr.Dijelovi, "prilog-1")
 	if pd.Naslov != "Popis: rukovoditelj obrane" || celijeDijela(pd)[0] != "voditelj" {
 		t.Errorf("prilog: naslov %q, ćelije %q", pd.Naslov, celijeDijela(pd))
+	}
+}
+
+// Dodavanje riječi kaže da riječi nisu dodane, a ne da nisu zamijenjene.
+func TestDodavanjeRijeciUTabliciNapomena(t *testing.T) {
+	p := propisSTablicama(t, "RUKOVODITELJ", "rukovoditelj")
+	pr := Primijeni(p.Dijelovi, []models.UputaIzmjene{{Redni: 1, Vrsta: models.UputaDodavanjeRijeci,
+		Cilj: models.CiljUpute{Clanci: []string{"prilog-1"}}, Stari: "rukovoditelj", Novi: "obrane"}})
+	zeli := "U tablici riječi »rukovoditelj« stoje velikim slovima ili su prelomljene u dva retka ćelije, " +
+		"pa program ondje nije dodao riječi. Na ostalim mjestima su dodane. Provjeri tablicu."
+	if len(pr.Ishodi) != 1 || pr.Ishodi[0].Primijenjena || pr.Ishodi[0].Napomena != zeli {
+		t.Fatalf("ishodi: %+v", pr.Ishodi)
+	}
+	if got := celijeDijela(dioPoOznaci(t, pr.Dijelovi, "prilog-1")); got[0] != "RUKOVODITELJ" || got[1] != "rukovoditelj obrane" {
+		t.Errorf("ćelije %q", got)
+	}
+}
+
+// Napomena o naslovu kod brisanja ne spominje dva retka, a kad ništa nije
+// obrisano, ne kaže da su ostale obrisane.
+func TestBrisanjeRijeciUNaslovuNapomena(t *testing.T) {
+	z := zamjenaRijeci{stari: "rukovoditelj", vrsta: models.UputaBrisanjeRijeci}
+	naslov := "POPIS: Rukovoditelj"
+	z.naslov(&naslov)
+	zeli := "U naslovu riječi »rukovoditelj« počinju velikim slovom ili su pisane velikim slovima, " +
+		"pa ih program ondje nije obrisao. Provjeri naslov."
+	if got := z.napomena(); got != zeli || naslov != "POPIS: Rukovoditelj" {
+		t.Errorf("napomena %q, naslov %q", got, naslov)
 	}
 }

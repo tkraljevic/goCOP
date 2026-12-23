@@ -80,7 +80,7 @@ func (t *tekstURadu) cijeliTekst(u models.UputaIzmjene) string {
 	if strings.Contains(u.Tekst, "padež") {
 		return napomenaPadezi
 	}
-	z := zamjenaRijeci{stari: u.Stari, novi: u.Novi}
+	z := zamjenaRijeci{stari: u.Stari, novi: u.Novi, vrsta: u.Vrsta}
 	for _, d := range t.dijelovi {
 		z.naslov(&d.dio.Naslov)
 		z.tekstovi(tekstoviCvorova(d.stavci, false))
@@ -95,6 +95,7 @@ func (t *tekstURadu) cijeliTekst(u models.UputaIzmjene) string {
 // novi redak ćelije ne mijenja, nego to kaže napomenom.
 type zamjenaRijeci struct {
 	stari, novi        string
+	vrsta              string // models.Uputa*: o njoj ovisi tekst napomene
 	zamijenjeno        int
 	uTablici, uNaslovu bool // ondje su riječi ostale nezamijenjene
 }
@@ -132,12 +133,12 @@ func (z *zamjenaRijeci) nesigurno(s string) bool {
 // napomena je prazna kad je sve zamijenjeno. Rečenica da su ostale riječi
 // zamijenjene ide samo kad je nešto stvarno zamijenjeno.
 func (z *zamjenaRijeci) napomena() string {
-	var gdje, provjeri, kako string
+	var gdje, provjeri string
 	switch {
 	case z.uTablici && z.uNaslovu:
-		gdje, provjeri, kako = "U tablici i naslovu", "tablicu i naslov", " ili su prelomljene u dva retka ćelije"
+		gdje, provjeri = "U tablici i naslovu", "tablicu i naslov"
 	case z.uTablici:
-		gdje, provjeri, kako = "U tablici", "tablicu", " ili su prelomljene u dva retka ćelije"
+		gdje, provjeri = "U tablici", "tablicu"
 	case z.uNaslovu:
 		gdje, provjeri = "U naslovu", "naslov"
 	case z.zamijenjeno == 0:
@@ -145,14 +146,34 @@ func (z *zamjenaRijeci) napomena() string {
 	default:
 		return ""
 	}
-	if z.novi == "" {
-		kako = " ili s velikim početnim slovom" + kako
-	}
-	s := gdje + " riječi »" + z.stari + "« stoje velikim slovima" + kako + ", pa ih program ondje nije zamijenio."
+	kako, radnja, ostale := z.recenice()
+	s := gdje + " riječi »" + z.stari + "« " + kako + ", pa " + radnja + "."
 	if z.zamijenjeno > 0 {
-		s += " Ostale su zamijenjene."
+		s += " " + ostale + "."
 	}
 	return s + " Provjeri " + provjeri + "."
+}
+
+// recenice su dijelovi napomene po vrsti upute: kako riječi stoje, što
+// program nije napravio i što je napravio na ostalim mjestima.
+func (z *zamjenaRijeci) recenice() (kako, radnja, ostale string) {
+	switch z.vrsta {
+	case models.UputaBrisanjeRijeci:
+		kako = "počinju velikim slovom ili su pisane velikim slovima"
+		if z.uTablici {
+			kako = "počinju velikim slovom, pisane su velikim slovima ili su prelomljene u dva retka"
+		}
+		return kako, "ih program ondje nije obrisao", "Ostale su obrisane"
+	case models.UputaDodavanjeRijeci:
+		radnja, ostale = "program ondje nije dodao riječi", "Na ostalim mjestima su dodane"
+	default:
+		radnja, ostale = "ih program ondje nije zamijenio", "Ostale su zamijenjene"
+	}
+	kako = "stoje velikim slovima"
+	if z.uTablici {
+		kako += " ili su prelomljene u dva retka ćelije"
+	}
+	return kako, radnja, ostale
 }
 
 // celijeTablica su tekstovi ćelija svih tablica u stavcima, redom.
@@ -204,7 +225,7 @@ func brojPogodaka(s, izraz string) int {
 // cilja. Bez ijednog pogotka u članku vraća napomenu. Napomena o tablici
 // ili naslovu ne zaustavlja zamjenu u ostalim člancima.
 func (t *tekstURadu) uTekstovima(u models.UputaIzmjene, stari, novi string) string {
-	return t.uClancimaSUpozorenjem(u, func(d *radniDio) (string, string) { return zamijeniUDijelu(d, u.Cilj, stari, novi) })
+	return t.uClancimaSUpozorenjem(u, func(d *radniDio) (string, string) { return zamijeniUDijelu(d, u, stari, novi) })
 }
 
 // zamijeniUDijelu zamjenjuje izraz u cilju upute unutar jednog dijela.
@@ -213,13 +234,14 @@ func (t *tekstURadu) uTekstovima(u models.UputaIzmjene, stari, novi string) stri
 // mijenja i ćelije njegovih tablica, istim pravilom kao u cijelom tekstu.
 // Tablicu uz stavak ili točku program ne mijenja, nego napomenom (druga
 // vrijednost) kaže da je treba provjeriti kad su riječi i u njoj.
-func zamijeniUDijelu(d *radniDio, c models.CiljUpute, stari, novi string) (string, string) {
+func zamijeniUDijelu(d *radniDio, u models.UputaIzmjene, stari, novi string) (string, string) {
+	c := u.Cilj
 	m, napomena := d.mjesta(c)
 	if napomena != "" {
 		return napomena, ""
 	}
 	if m == nil {
-		z := zamjenaRijeci{stari: stari, novi: novi}
+		z := zamjenaRijeci{stari: stari, novi: novi, vrsta: u.Vrsta}
 		z.tekstovi(tekstoviCvorova(d.stavci, c.UvodnaRecenica))
 		if !c.UvodnaRecenica {
 			z.celije(celijeTablica(d.stavci))
