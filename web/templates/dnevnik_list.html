@@ -24,7 +24,7 @@
     <a href="/dnevnici/{{.Journal.ID}}/ispis?od={{.Sheet.DateKey}}&do={{.Sheet.DateKey}}" class="btn btn-link" target="_blank">Ispis lista</a>
     {{if and .CanWrite (or .IsContractor .CanSupervise) (not .Sheet.IsConfirmed)}}
     <form method="POST" action="/dnevnici/{{.Journal.ID}}/listovi/{{.Sheet.ID}}/potvrdi" class="lista-potvrdi"
-          onsubmit="return confirm('Potvrditi list {{.Sheet.Number}} za {{if .IsContractor}}izvođača{{else}}nadzor{{end}}?')">
+          data-potvrda="Potvrditi list {{.Sheet.Number}} za {{if .IsContractor}}izvođača{{else}}nadzor{{end}}?">
       <button type="submit" class="btn btn-primary" {{if .IsContractor}}{{if .Sheet.ContractorConfirmedAt}}disabled{{end}}{{else}}{{if .Sheet.SupervisorConfirmedAt}}disabled{{end}}{{end}}>Potvrdi list</button>
     </form>
     {{end}}
@@ -281,3 +281,5 @@
   {{end}}
 </section>
 {{end}}
+
+{{define "scripts"}}<script src="{{statika "js/dnevnik-list.js"}}" data-dnevnik="{{.Journal.ID}}" data-list="{{.Sheet.ID}}" data-korisnik="{{.CurrentUser.ID}}" defer></script>{{end}}
