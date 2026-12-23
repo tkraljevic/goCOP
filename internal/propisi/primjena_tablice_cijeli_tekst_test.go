@@ -300,3 +300,16 @@ func TestBrisanjeRijeciUNaslovuNapomena(t *testing.T) {
 		t.Errorf("napomena %q, naslov %q", got, naslov)
 	}
 }
+
+// Kad su riječi nezamijenjene i u tablici i u naslovu, napomena kaže oboje.
+func TestNapomenaTabliceINaslova(t *testing.T) {
+	z := zamjenaRijeci{stari: "rukovoditelj", novi: "voditelj", vrsta: models.UputaCijeliTekst}
+	celija, naslov := "RUKOVODITELJ", "POPIS: RUKOVODITELJ"
+	z.celije([]*string{&celija})
+	z.naslov(&naslov)
+	zeli := "U tablici i naslovu riječi »rukovoditelj« stoje velikim slovima ili su prelomljene u dva retka ćelije, " +
+		"pa ih program ondje nije zamijenio. Provjeri tablicu i naslov."
+	if got := z.napomena(); got != zeli {
+		t.Errorf("napomena %q", got)
+	}
+}
