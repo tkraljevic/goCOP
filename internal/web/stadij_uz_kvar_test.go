@@ -711,3 +711,43 @@ func TestBezKvaraIstiIzlaz(t *testing.T) {
 		t.Errorf("kartica Vodostaji:\n%+v\n%+v", uz.Redovi, bez.Redovi)
 	}
 }
+
+// Kartica Vodostaji područja, sektora i dionice: označena letva ostaje i
+// kad je zadnje dobro ispod praga ili ga nema, dok je zadnje dobro ili
+// zadnje očitanje uređaja svježe; uređaj koji šuti dulje od 3 dana nema
+// retka. Državna kartica ostaje kakva je. Letva i brojevi su izmišljeni.
+func TestKarticaMjestaOznacenaIspodPraga(t *testing.T) {
+	sad := time.Date(2026, 3, 10, 12, 0, 0, 0, models.Zagreb)
+	cm := func(v int) *int { return &v }
+	letva := func(zadnje time.Time, dobro *models.Reading) models.GaugeSummary {
+		return models.GaugeSummary{StationID: "l1", Sifra: "primjer", Name: "Primjerska Luka", URL: "/readings/station/l1",
+			Latest: &models.Reading{MeasuredAt: zadnje, LevelCm: cm(20)},
+			Kvar:   &models.StadijUzKvar{Oznacen: true, Razlog: "mjerni uređaj je u kvaru", Faza: models.PhaseNormal, Dobro: dobro}}
+	}
+	slucajevi := []struct {
+		ime                  string
+		g                    models.GaugeSummary
+		vrijednost, sporedno string
+	}{
+		{"dobro ispod praga prije 5 h", letva(sad.Add(-time.Hour), &models.Reading{MeasuredAt: sad.Add(-5 * time.Hour), LevelCm: cm(210)}),
+			"210 cm", "07:00 · mjerni uređaj je u kvaru"},
+		{"bez dobrog", letva(sad.Add(-time.Hour), nil), "—", "nema dobrog očitanja · mjerni uređaj je u kvaru"},
+		{"uređaj šuti 4 dana", letva(sad.Add(-4*24*time.Hour), nil), "", ""},
+	}
+	for _, s := range slucajevi {
+		k := karticaVodostajaMjesta([]models.GaugeSummary{s.g}, bezPrije, nil, "prazno", sad)
+		if s.vrijednost == "" {
+			if len(k.Redovi) != 0 || k.Prazno == nil {
+				t.Errorf("%s: %+v", s.ime, k.Redovi)
+			}
+			continue
+		}
+		if len(k.Redovi) != 1 || k.Redovi[0].Vrijednost != s.vrijednost || k.Redovi[0].Sporedno != s.sporedno ||
+			k.Redovi[0].Oznaka != nil || k.Redovi[0].Hitno {
+			t.Errorf("%s: %+v", s.ime, k.Redovi)
+		}
+		if d := karticaVodostaja([]models.GaugeSummary{s.g}, bezPrije, sad); len(d.Redovi) != 0 {
+			t.Errorf("%s: državna kartica %+v", s.ime, d.Redovi)
+		}
+	}
+}
