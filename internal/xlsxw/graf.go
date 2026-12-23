@@ -33,6 +33,9 @@ type NizGrafa struct {
 	Debljina   float64 // u točkama; 0 = 1,5
 	Crtkano    bool
 	BezLegende bool
+	// Tocke su redni brojevi točaka koje dobiju malu oznaku: točka bez
+	// susjedne vrijednosti nema crte, pa se bez oznake ne bi vidjela.
+	Tocke []int
 }
 
 // chartXML piše graf kao DrawingML chartSpace.
@@ -57,6 +60,7 @@ func (g Graf) chartXML() string {
 			b.WriteString(`<a:prstDash val="dash"/>`)
 		}
 		b.WriteString(`<a:round/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>`)
+		b.WriteString(oznakeTocaka(n.Tocke, boja(n.Boja)))
 		b.WriteString(`<c:xVal>` + brojevi(n.XRef, n.X) + `</c:xVal><c:yVal>` + brojevi(n.YRef, n.Y) + `</c:yVal>`)
 		b.WriteString(`<c:smooth val="0"/></c:ser>`)
 	}
@@ -97,6 +101,16 @@ func (g Graf) chartXML() string {
 	b.WriteString(`<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="900"><a:latin typeface="Arial"/></a:defRPr></a:pPr><a:endParaRPr lang="hr-HR"/></a:p></c:txPr>`)
 	b.WriteString(`</c:chartSpace>`)
 	return b.String()
+}
+
+// oznakeTocaka je mali krug boje b na točkama tocke (c:dPt).
+func oznakeTocaka(tocke []int, b string) string {
+	var s strings.Builder
+	for _, i := range tocke {
+		fmt.Fprintf(&s, `<c:dPt><c:idx val="%d"/><c:marker><c:symbol val="circle"/><c:size val="4"/>`+
+			`<c:spPr><a:solidFill><a:srgbClr val="%s"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:marker><c:bubble3D val="0"/></c:dPt>`, i, b)
+	}
+	return s.String()
 }
 
 // mjerilo je <c:scaling>; bez granica Excel bira sam.

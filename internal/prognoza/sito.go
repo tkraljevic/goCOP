@@ -53,6 +53,7 @@ func (s *Sito) SCekanjemRucnog(ceka func(ctx context.Context, letva string) (mod
 // satima (od epohe). Sat očitanja je isti kao u lancu: najbliži puni.
 type Prosijano struct {
 	gledani  map[int64]bool // sati u kojima je sito vidjelo očitanje
+	rucni    map[int64]bool // gledani sati koje je sito vodilo kao ručne
 	izbaceni map[int64]bool // sati čije automatsko očitanje prognoza ne uzima
 	uKvaru   map[int64]bool // sati automatskog očitanja unutar prepoznatog kvara mjerila
 }
@@ -63,6 +64,12 @@ func (p Prosijano) Izbaceno(t time.Time) bool { return p.izbaceni[satOcitanja(t.
 // Gledano javlja je li sito vidjelo očitanje iz sata trenutka t. Očitanje
 // koje nije vidjelo stiglo je poslije, pa o njemu ne govori ništa.
 func (p Prosijano) Gledano(t time.Time) bool { return p.gledani[satOcitanja(t.Unix())] }
+
+// Rucni javlja je li sito sat trenutka t vodilo kao ručni. O automatskom
+// očitanju iz takvog sata sito ne kaže ništa: nije ga gledalo, pa ga ni ne
+// izbacuje. Od dva očitanja u istom satu sito i lanac uzimaju ono bliže
+// punom satu, a u istom trenutku ono koje je prije upisano.
+func (p Prosijano) Rucni(t time.Time) bool { return p.rucni[satOcitanja(t.Unix())] }
 
 // UKvaru javlja je li automatsko očitanje iz trenutka t unutar kvara mjerila
 // koji je prepoznavač našao, i kad ga lanac uzima: susjedna letva kvar ne
@@ -77,20 +84,21 @@ func (p Prosijano) Izbacenih() int { return len(p.izbaceni) }
 // Prosij gleda automatska očitanja letve od od do do i kaže koja prognoza ne
 // uzima. Ručno upisano očitanje sito ne dira. Pravila gledaju i razinu prije
 // i očitanja poslije, pa razdoblje treba biti šire od onoga što se pokazuje.
+// Kad se kvar ili čekanje ručnog ne da provjeriti, vraća grešku, kao
+// ProsijOcitanja: stranica tada vrijednost iz kvara ne smije pokazati kao
+// mjerenje. Lanac i dalje računa s onim što se dalo pročitati.
 func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Prosijano, error) {
 	// u bazi čvora vrijeme očitanja stoji u UTC-u
 	sati, err := s.o.citajSate(ctx, letva, od.UTC(), do.UTC())
 	if err != nil {
 		return Prosijano{}, err
 	}
-	p := Prosijano{gledani: map[int64]bool{}, izbaceni: map[int64]bool{}}
-	automatski := map[int64]bool{}
-	for sat, x := range sati {
-		p.gledani[sat] = true
-		automatski[sat] = !x.rucno
-	}
+	p, automatski := gledaniSati(sati)
 	s.o.bezSkokova(ctx, letva, sati)
-	kvarovi := s.o.bezZaglavljenih(ctx, letva, sati)
+	kvarovi, err := s.o.kvaroviIIzbaci(ctx, letva, sati)
+	if err != nil {
+		return Prosijano{}, err
+	}
 	for sat, auto := range automatski {
 		if _, ostao := sati[sat]; auto && !ostao {
 			p.izbaceni[sat] = true
@@ -103,9 +111,13 @@ func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Pros
 // ProsijOcitanja je Prosij nad zadanim očitanjima letve, a ne nad živom
 // tablicom: izvoz izdanja treba i očitanja koja su već u arhivi
 // (ReadingRepository.List). Sat očitanja, skokovi i kvarovi idu istim
-// pravilima. Za razliku od Prosij, greška prepoznavanja kvarova se vraća:
-// izvoz tada ne smije uzeti sat u kvaru kao mjerenje.
+// pravilima, a greška prepoznavanja kvarova se vraća, kao u Prosij: izvoz
+// tada ne smije uzeti sat u kvaru kao mjerenje. Očitanja idu redom upisa,
+// kao iz tablice, pa od dva u istom trenutku sito i ovdje uzme prije
+// upisano.
 func (s *Sito) ProsijOcitanja(ctx context.Context, letva string, rs []models.Reading) (Prosijano, error) {
+	rs = slices.Clone(rs)
+	slices.SortStableFunc(rs, func(a, b models.Reading) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	sati := satiOcitanja(rs)
 	p, automatski := gledaniSati(sati)
 	s.o.bezSkokova(ctx, letva, sati)
@@ -144,10 +156,10 @@ func satiOcitanja(rs []models.Reading) map[int64]sirovoOcitanje {
 // gledaniSati je prosijano u kojem je svaki sat gledan, a nijedan još
 // izbačen, i koji su od tih sati automatski.
 func gledaniSati(sati map[int64]sirovoOcitanje) (Prosijano, map[int64]bool) {
-	p := Prosijano{gledani: map[int64]bool{}, izbaceni: map[int64]bool{}}
+	p := Prosijano{gledani: map[int64]bool{}, rucni: map[int64]bool{}, izbaceni: map[int64]bool{}}
 	automatski := map[int64]bool{}
 	for sat, x := range sati {
-		p.gledani[sat], automatski[sat] = true, !x.rucno
+		p.gledani[sat], p.rucni[sat], automatski[sat] = true, x.rucno, !x.rucno
 	}
 	return p, automatski
 }

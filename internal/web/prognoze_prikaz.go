@@ -469,7 +469,7 @@ func (u ulazPrikaza) susjedPrikaza(po map[string]PregledLetve, nizovi map[string
 		return susjedPrikaza{}, false
 	}
 	s := susjedPrikaza{niz: nizovi[kod].Cm, dnevne: u.dnevne[kod]}
-	s.sada, s.imaSada = l.Sada["vodostaj"]
+	s.sada, s.imaSada = l.polazisteLanca("vodostaj")
 	s.nula, s.imaNulu = danNula(s.dnevne)
 	return s, true
 }

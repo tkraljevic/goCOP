@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"math"
 	"path/filepath"
 	"strings"
@@ -839,42 +840,71 @@ func TestSazetakKvarovaBezKvarova(t *testing.T) {
 	}
 }
 
-// Kad sito izbaci svih KandidataKrajnosti najviših očitanja, najviši
-// izostaje, a broj izostavljenih je samo donja granica. Brojevi su
-// izmišljeni.
+// Kad sito izbaci svih KandidataKrajnosti najviših očitanja, čitaju se
+// sljedeći kandidati, pa je najviši prvi koji sito pusti. Kad sito izbaci
+// i NajviseKandidataKrajnosti, najviši izostaje, a broj izostavljenih je
+// samo donja granica. Brojevi su izmišljeni.
 func TestKrajnostiKadSitoIzbaciSveKandidate(t *testing.T) {
 	o := novaOkolinaCitanja(t)
 	ctx := context.Background()
 	id := o.primjerovo.ID.String()
 	pocetak := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
 	kvar := map[time.Time]bool{}
-	for i := 0; i < KandidataKrajnosti+10; i++ {
-		kad := pocetak.Add(time.Duration(i) * time.Hour)
-		kvar[kad] = true
-		o.upisi(t, models.Reading{StationID: id, MeasuredAt: kad, LevelCm: cmP(900), Source: models.ReadingSourceImport})
+	satni := func(od, broj, cm int) {
+		rs := make([]models.Reading, 0, broj)
+		for i := od; i < od+broj; i++ {
+			kad := pocetak.Add(time.Duration(i) * time.Hour)
+			kvar[kad] = true
+			rs = append(rs, models.Reading{ID: uuid.New(), StationID: id, MeasuredAt: kad, LevelCm: cmP(cm), Source: models.ReadingSourceImport})
+		}
+		if _, err := o.readings.ImportBatch(ctx, rs); err != nil {
+			t.Fatal(err)
+		}
 	}
-	o.upisi(t, models.Reading{StationID: id, MeasuredAt: pocetak.AddDate(0, 0, 10), LevelCm: cmP(40), Source: models.ReadingSourceImport})
+	satni(0, KandidataKrajnosti+10, 900)
+	o.upisi(t, models.Reading{StationID: id, MeasuredAt: pocetak.AddDate(0, 0, -10), LevelCm: cmP(40), Source: models.ReadingSourceImport})
+	o.upisi(t, models.Reading{StationID: id, MeasuredAt: pocetak.AddDate(0, 0, -11), LevelCm: cmP(60), Source: models.ReadingSourceImport})
 	// bez sita su krajnosti prvi kandidati
-	if k, n, _, najmanje := o.rs.KrajnostiBezKvara(ctx, id); len(k) != 2 || k[0].LevelCm != 900 || n != 0 || najmanje {
-		t.Errorf("bez sita: %+v, izostavljeno %d, najmanje %v", k, n, najmanje)
+	if k, n, _, najmanje, err := o.rs.KrajnostiBezKvara(ctx, id); err != nil || len(k) != 2 || k[0].LevelCm != 900 || n != 0 || najmanje {
+		t.Errorf("bez sita: %+v, izostavljeno %d, najmanje %v, %v", k, n, najmanje, err)
 	}
 	var bezUsluge *ReadingService
-	if k, n, _, najmanje := bezUsluge.KrajnostiBezKvara(ctx, id); k != nil || n != 0 || najmanje {
-		t.Errorf("bez usluge: %+v %d %v", k, n, najmanje)
+	if k, n, _, najmanje, err := bezUsluge.KrajnostiBezKvara(ctx, id); err != nil || k != nil || n != 0 || najmanje {
+		t.Errorf("bez usluge: %+v %d %v %v", k, n, najmanje, err)
 	}
-	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) bool {
-		return func(kad time.Time) bool { return kvar[kad.UTC()] }
+	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) (SudKrajnosti, error) {
+		return func(kad time.Time) (SudKrajnosti, error) { return sudIz(kvar[kad.UTC()]), nil }
 	})
 	// letva koje nema u registru nema ni krajnosti
-	if k, n, _, _ := o.rs.KrajnostiBezKvara(ctx, "nepostojeca"); k != nil || n != 0 {
-		t.Errorf("nepostojeća letva: %+v %d", k, n)
+	if k, n, _, _, err := o.rs.KrajnostiBezKvara(ctx, "nepostojeca"); err != nil || k != nil || n != 0 {
+		t.Errorf("nepostojeća letva: %+v %d %v", k, n, err)
 	}
-	k, n, _, najmanje := o.rs.KrajnostiBezKvara(ctx, id)
-	if len(k) != 1 || k[0].Kind != models.ExtremeMin || k[0].LevelCm != 40 {
+	k, n, _, najmanje, err := o.rs.KrajnostiBezKvara(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(k) != 2 || k[0].Kind != models.ExtremeMax || k[0].LevelCm != 60 || k[1].LevelCm != 40 {
 		t.Errorf("krajnosti: %+v", k)
 	}
-	if n != KandidataKrajnosti || !najmanje {
+	if n != KandidataKrajnosti+10 || najmanje {
 		t.Errorf("izostavljeno %d, najmanje %v", n, najmanje)
+	}
+
+	satni(KandidataKrajnosti+10, NajviseKandidataKrajnosti, 800)
+	k, n, _, najmanje, err = o.rs.KrajnostiBezKvara(ctx, id)
+	if err != nil || len(k) != 1 || k[0].Kind != models.ExtremeMin || k[0].LevelCm != 40 {
+		t.Errorf("uz više kvara nego što se čita: %+v, %v", k, err)
+	}
+	if n != NajviseKandidataKrajnosti || !najmanje {
+		t.Errorf("uz više kvara izostavljeno %d, najmanje %v", n, najmanje)
+	}
+	// sito koje se ne da pročitati: krajnosti nema, a greška ide dalje
+	pokvareno := errors.New("sito se ne da pročitati")
+	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) (SudKrajnosti, error) {
+		return func(time.Time) (SudKrajnosti, error) { return KrajnostMjerenje, pokvareno }
+	})
+	if k, n, cekaju, najmanje, err := o.rs.KrajnostiBezKvara(ctx, id); !errors.Is(err, pokvareno) || k != nil || n != 0 || cekaju != 0 || najmanje {
+		t.Errorf("uz grešku sita: %+v, %d, %d, %v, %v", k, n, cekaju, najmanje, err)
 	}
 }
 
@@ -893,10 +923,13 @@ func TestKrajnostiBrojeCekanjeRucnog(t *testing.T) {
 		o.upisi(t, models.Reading{StationID: id, MeasuredAt: kad, LevelCm: cmP(412), Source: models.ReadingSourceImport})
 	}
 	o.upisi(t, models.Reading{StationID: id, MeasuredAt: sat.Add(-4 * time.Hour), LevelCm: cmP(432), Source: models.ReadingSourceManual})
-	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) bool {
-		return func(kad time.Time) bool { return izbaceno[kad.UTC()] }
+	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) (SudKrajnosti, error) {
+		return func(kad time.Time) (SudKrajnosti, error) { return sudIz(izbaceno[kad.UTC()]), nil }
 	})
-	k, kvar, cekaju, _ := o.rs.KrajnostiBezKvara(ctx, id)
+	k, kvar, cekaju, _, err := o.rs.KrajnostiBezKvara(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(k) != 2 || k[0].LevelCm != 432 || kvar != 1 || cekaju != 2 {
 		t.Errorf("krajnosti %+v, kvar %d, čekaju %d", k, kvar, cekaju)
 	}
@@ -922,6 +955,13 @@ func TestCekanjaRucnogPoLetvi(t *testing.T) {
 	if len(c) != 1 || c[id].Stanje != models.CekaDrugoRucno || !c[id].Od.Equal(sat.Add(-4*time.Hour)) {
 		t.Errorf("čekanja: %+v", c)
 	}
+	// isto čekanje za jednu letvu po šifri, a servis bez baze ne čeka ništa
+	if j, err := o.rs.CekanjeRucnog(ctx, o.primjerovo.Code, sat); err != nil || j != c[id] {
+		t.Errorf("čekanje letve: %+v, %v", j, err)
+	}
+	if j, err := (&ReadingService{}).CekanjeRucnog(ctx, o.primjerovo.Code, sat); err != nil || j.Ceka() {
+		t.Errorf("servis bez baze: %+v, %v", j, err)
+	}
 	otkazan, odustani := context.WithCancel(ctx)
 	odustani()
 	if c := o.rs.CekanjaRucnog(otkazan, sat); len(c) != 0 {
@@ -932,5 +972,73 @@ func TestCekanjaRucnogPoLetvi(t *testing.T) {
 	}
 	if c := o.rs.CekanjaRucnog(ctx, sat); len(c) != 0 {
 		t.Errorf("bez baze: %+v", c)
+	}
+}
+
+// sudIz je sud sita krajnosti iz toga je li očitanje izbačeno.
+func sudIz(izbaceno bool) SudKrajnosti {
+	if izbaceno {
+		return KrajnostKvar
+	}
+	return KrajnostMjerenje
+}
+
+// Očitanje o kojem sito ne sudi (sat je vodilo kao ručni) ne može biti
+// krajnost, a ne broji se ni kao kvar. Brojevi su izmišljeni.
+func TestKrajnostiPreskacuOcitanjeBezSuda(t *testing.T) {
+	niz := []repository.KandidatKrajnosti{
+		{KrajnostIzNiza: models.KrajnostIzNiza{LevelCm: 900}, Kad: time.Unix(3*3600, 0)},
+		{KrajnostIzNiza: models.KrajnostIzNiza{LevelCm: 800}, Kad: time.Unix(2*3600, 0)},
+		{KrajnostIzNiza: models.KrajnostIzNiza{LevelCm: 126}, Kad: time.Unix(3600, 0)},
+	}
+	sud := map[int64]SudKrajnosti{3: KrajnostBezSuda, 2: KrajnostKvar, 1: KrajnostMjerenje}
+	izbaceni := map[time.Time]bool{}
+	c, ima, err := prvaBezKvara(niz, func(k repository.KandidatKrajnosti) (SudKrajnosti, error) { return sud[k.Kad.Unix()/3600], nil }, izbaceni)
+	if err != nil || !ima || c.LevelCm != 126 || len(izbaceni) != 1 || !izbaceni[time.Unix(2*3600, 0)] {
+		t.Errorf("krajnost %+v (%v), izbačeni %v", c, ima, izbaceni)
+	}
+}
+
+// Kandidat iz arhive ide kroz sito arhive, koje očitanja oko sebe čita
+// kroz popis letve; kandidat iz baze ide kroz obično sito. Bez sita arhive
+// i kandidat iz arhive ide kroz obično sito.
+func TestSitoArhiveZaKandidateIzArhive(t *testing.T) {
+	o := novaOkolinaCitanja(t)
+	ctx := context.Background()
+	id := o.primjerovo.ID.String()
+	kad := time.Date(2026, 2, 1, 6, 0, 0, 0, time.UTC)
+	o.upisi(t, models.Reading{StationID: id, MeasuredAt: kad, LevelCm: cmP(120), Source: models.ReadingSourceImport})
+	var bez *ReadingService
+	bez.SetSitoArhive(nil)
+	o.rs.SetSitoKrajnosti(func(context.Context, string) func(time.Time) (SudKrajnosti, error) {
+		return func(time.Time) (SudKrajnosti, error) { return KrajnostMjerenje, nil }
+	})
+	if iz, err := o.rs.izbacenoKrajnosti(ctx, id, "primjerovo")(repository.KandidatKrajnosti{IzArhive: true}); iz != KrajnostMjerenje || err != nil {
+		t.Errorf("bez sita arhive kandidat iz arhive izbačen %v, %v", iz, err)
+	}
+	procitano := -1
+	nece := errors.New("sito arhive se ne da pročitati")
+	o.rs.SetSitoArhive(func(_ context.Context, _ string, citaj func(od, do time.Time) ([]models.Reading, error)) func(time.Time) (SudKrajnosti, error) {
+		return func(k time.Time) (SudKrajnosti, error) {
+			rs, err := citaj(k.Add(-time.Hour), k.Add(time.Hour))
+			if err != nil {
+				return KrajnostMjerenje, err
+			}
+			procitano = len(rs)
+			if k.IsZero() {
+				return KrajnostMjerenje, nece
+			}
+			return KrajnostKvar, nil
+		}
+	})
+	f := o.rs.izbacenoKrajnosti(ctx, id, "primjerovo")
+	if iz, err := f(repository.KandidatKrajnosti{IzArhive: true, Kad: kad}); iz != KrajnostKvar || err != nil || procitano != 1 {
+		t.Errorf("kandidat iz arhive: pročitano %d, %v", procitano, err)
+	}
+	if iz, err := f(repository.KandidatKrajnosti{Kad: kad}); iz != KrajnostMjerenje || err != nil {
+		t.Errorf("kandidat iz baze prošao kroz sito arhive: %v, %v", iz, err)
+	}
+	if _, err := f(repository.KandidatKrajnosti{IzArhive: true}); !errors.Is(err, nece) {
+		t.Errorf("greška sita arhive: %v", err)
 	}
 }

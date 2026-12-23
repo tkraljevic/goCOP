@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -147,12 +148,12 @@ func TestKvarMjerilaDoIzdanjaNijeSada(t *testing.T) {
 	ctx := context.Background()
 
 	bez, _ := probaMedjuletve(t)
-	(&PrognozeHandler{readings: r.h.readings}).sadaMjerenjem(ctx, r.postaje, bez.pregled, izdano)
+	(&PrognozeHandler{readings: r.h.readings}).sadaMjerenjem(ctx, r.postaje, bez.pregled, izdano, time.Time{})
 	if v := bez.pregled[1].Sada["vodostaj"]; v != 1400 {
 		t.Fatalf("bez sita sada %g: proba ne pokazuje grešku", v)
 	}
 
-	r.h.sadaMjerenjem(ctx, r.postaje, u.pregled, izdano)
+	r.h.sadaMjerenjem(ctx, r.postaje, u.pregled, izdano, time.Time{})
 	l := u.pregled[1]
 	if l.Sada["vodostaj"] != 120 || !l.SadaKad.Equal(izdano.Add(-15*time.Hour)) || l.Izracunato["vodostaj"] != 100 {
 		t.Fatalf("sada %v u %s, izračunato %v: želim 120 cm 15 sati prije izdanja i lanac 100",
@@ -210,30 +211,290 @@ func TestSrednjakDanaPreskaceKvarKojiLanacUzima(t *testing.T) {
 	}
 }
 
-// Srednjoj mjerni uređaj zadnjih 14 sati, i u satu izdanja, javlja 1400 cm,
-// a nijedna susjedna letva kvar ne potvrđuje. „Sada” tada ostaje broj lanca
-// (125 cm), bez vremena mjerenja: očitanje iz kvara nije mjerenje vode. Bez
-// kvara u „sada” ide mjerenje iz sata izdanja (120 cm), a broj lanca uz
-// oznaku.
+// Srednjoj mjerni uređaj zadnjih 14 sati javlja 1400 cm, a nijedna susjedna
+// letva kvar ne potvrđuje, pa lanac polazi od 1400. U „sada” tada ostaje
+// broj lanca uz „nije izmjereno”, i kad uređaj u kvaru kasni nekoliko sati:
+// natpis ne smije reći da je broj izračunat. Bez kvara u „sada” ide
+// mjerenje iz sata izdanja, a broj lanca uz oznaku izračunatog.
 func TestSadaBezOcitanjaIzKvara(t *testing.T) {
 	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
-	for _, s := range []struct {
-		opis       string
-		cm         func(time.Time) int
-		sada       float64
-		izracunato bool
-	}{
-		{"u kvaru", uKvaru(izdano.Add(-13*time.Hour), izdano), 125, false},
-		{"bez kvara", mirno(120), 120, true},
+	for _, kasni := range []time.Duration{0, 3 * time.Hour} {
+		r := novaRijekaSKvarom(t)
+		r.satno("srednja", izdano.Add(-71*time.Hour), izdano.Add(-kasni), uKvaru(izdano.Add(-13*time.Hour-kasni), izdano))
+		letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 1400}}}
+		r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano, time.Time{})
+		l := letve[0]
+		if l.Sada["vodostaj"] != 1400 || l.Izracunato != nil || l.BezMjerenja != BezMjerenjaKvar {
+			t.Errorf("u kvaru, kasni %s: sada %v, izračunato %v, bez %q", kasni, l.Sada, l.Izracunato, l.BezMjerenja)
+		}
+		if g := izracunatoZa(l, izdano); g != "" {
+			t.Errorf("u kvaru, kasni %s: natpis %q", kasni, g)
+		}
+	}
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano, mirno(120))
+	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 125}}}
+	r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano, time.Time{})
+	l := letve[0]
+	if l.Sada["vodostaj"] != 120 || l.Izracunato["vodostaj"] != 125 || !l.SadaKad.Equal(izdano) || l.BezMjerenja != "" {
+		t.Errorf("bez kvara: sada %v, izračunato %v, izmjereno %s, bez %q", l.Sada, l.Izracunato, l.SadaKad, l.BezMjerenja)
+	}
+	if g := izracunatoZa(l, izdano); g != "izračunato za 11:00: 125 cm" {
+		t.Errorf("bez kvara: natpis %q", g)
+	}
+	if g := izracunatoOblacic(l); !strings.Contains(g, "izračunat iz letvi uzvodno") {
+		t.Errorf("bez kvara: oblačić %q", g)
+	}
+	// Lanac je uzeo zdravo očitanje uređaja iz sata izdanja, koje je bliže
+	// punom satu od ručnog deset minuta prije. Ono ostaje i u „sada”, bez
+	// natpisa: ručno ima prednost samo kad je bliže ili kad je uređaj u kvaru.
+	r = novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano, mirno(120))
+	r.rucno(izdano.Add(-10*time.Minute), 130)
+	letve = []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 120}}}
+	r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano, time.Time{})
+	if l := letve[0]; l.Sada["vodostaj"] != 120 || !l.SadaKad.Equal(izdano) || l.Izracunato != nil || l.PolaziOdKvara != "" ||
+		izracunatoZa(l, izdano) != "" {
+		t.Errorf("bez kvara, ručno u istom satu: %+v", l)
+	}
+}
+
+// Ručno očitanje 20 minuta prije izdanja ostaje u „sada” i kad je mjerni
+// uređaj u kvaru: sito izbacuje samo automatska očitanja. Ručno se od
+// uređaja razlikuje više od 150 cm, pa vrijednosti uređaja čekaju ručno.
+func TestSadaRucnoUzKvar(t *testing.T) {
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano, uKvaru(izdano.Add(-13*time.Hour), izdano))
+	cm := 130
+	if err := r.ocitanja.Create(context.Background(), &models.Reading{StationID: r.postaje["srednja"].ID.String(),
+		MeasuredAt: izdano.Add(-20 * time.Minute), LevelCm: &cm, Source: models.ReadingSourceManual,
+		Quality: models.PouzdaneKvalitete[0], VrstaBiljeske: models.PouzdaneVrsteRucnog[0]}); err != nil {
+		t.Fatal(err)
+	}
+	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 1400}}}
+	r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano, time.Time{})
+	if l := letve[0]; l.Sada["vodostaj"] != 130 || !l.SadaKad.Equal(izdano.Add(-20*time.Minute)) || l.BezMjerenja != "" ||
+		l.PolaziOdKvara != BezMjerenjaCekaRucno {
+		t.Errorf("ručno uz kvar: %+v", l)
+	}
+	if g := izracunatoZa(letve[0], izdano); g != "prognoza polazi od 1.400 cm, mjerni uređaj čeka ručno očitanje" {
+		t.Errorf("natpis %q", g)
+	}
+}
+
+// rucno upisuje pouzdano ručno očitanje Srednje
+func (r *rijekaSKvarom) rucno(kad time.Time, cm int) {
+	r.t.Helper()
+	if err := r.ocitanja.Create(context.Background(), &models.Reading{StationID: r.postaje["srednja"].ID.String(),
+		MeasuredAt: kad, LevelCm: &cm, Source: models.ReadingSourceManual,
+		Quality: models.PouzdaneKvalitete[0], VrstaBiljeske: models.PouzdaneVrsteRucnog[0]}); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// Mjerni uređaj Srednje je u kvaru (1400 cm), a vodočuvar je očitao letvu
+// deset minuta prije izdanja (130 cm), u istom satu u kojem je uređaj javio
+// kvar. Uređaj je bliže punom satu, ali je u kvaru, pa ručno ima prednost:
+// u „sada” je 130 cm, a ne 1400.
+func TestSadaRucnoIAutomatskoUIstomSatu(t *testing.T) {
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano, uKvaru(izdano.Add(-13*time.Hour), izdano))
+	r.rucno(izdano.Add(-10*time.Minute), 130)
+	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 130}}}
+	r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano, time.Time{})
+	if l := letve[0]; l.Sada["vodostaj"] != 130 || !l.SadaKad.Equal(izdano.Add(-10*time.Minute)) || l.BezMjerenja != "" ||
+		l.PolaziOdKvara != "" {
+		t.Errorf("ručno i automatsko u istom satu: %+v", l)
+	}
+}
+
+// Izdanje je starije od ručne oznake kvara, mjerni uređaj kasni tri sata,
+// a vodočuvar je letvu očitao dva sata prije izdanja, pa lanac polazi od
+// ručnog (130 cm). Ručno očitanje nije očitanje uređaja iz kvara, i kad ga
+// oznaka pokriva: natpis ne smije reći da prognoza polazi od kvara.
+func TestSadaRucnoPodOznakomNijeKvar(t *testing.T) {
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano.Add(-3*time.Hour), uKvaru(izdano.Add(-4*time.Hour), izdano))
+	oznaka := izdano.Add(-4 * time.Hour)
+	if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, do_, razlog, oznacio, created_at, updated_at)
+		VALUES ('o1', 'srednja', ?, NULL, 'plovak zapeo', 'Ana Anić', ?, ?)`, oznaka, izdano.Add(time.Hour), izdano.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	r.rucno(izdano.Add(-2*time.Hour), 130)
+	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 130}}}
+	r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano, time.Time{})
+	if l := letve[0]; l.Sada["vodostaj"] != 130 || l.PolaziOdKvara != "" || izracunatoZa(l, izdano) != "" {
+		t.Errorf("ručno pod oznakom: %+v, natpis %q", l, izracunatoZa(l, izdano))
+	}
+}
+
+// Mjerni uređaj u satu izdanja javi jedan skok od 1400 cm, koji ni lanac
+// ne uzima, pa je broj lanca (125) izračunat: natpis ga tako i zove. Kad je
+// broj lanca baš skok (izdanje starije od pravila), natpis kaže da prognoza
+// polazi od očitanja iz kvara.
+func TestSadaSkokUSatuIzdanja(t *testing.T) {
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	for racun, natpis := range map[float64]string{
+		125:  "izračunato za 11:00: 125 cm",
+		1400: "prognoza polazi od 1.400 cm, mjerni uređaj je u kvaru",
 	} {
 		r := novaRijekaSKvarom(t)
-		r.satno("srednja", izdano.Add(-71*time.Hour), izdano, s.cm)
-		letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 125}}}
-		r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano)
+		r.satno("srednja", izdano.Add(-71*time.Hour), izdano, uKvaru(izdano, izdano))
+		letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": racun}}}
+		r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano, time.Time{})
 		l := letve[0]
-		if l.Sada["vodostaj"] != s.sada || (l.Izracunato != nil) != s.izracunato || l.SadaKad.IsZero() == s.izracunato {
-			t.Errorf("%s: sada %v, izračunato %v, izmjereno %s", s.opis, l.Sada, l.Izracunato, l.SadaKad)
+		if l.Sada["vodostaj"] != 120 || !l.SadaKad.Equal(izdano.Add(-time.Hour)) {
+			t.Errorf("lanac %v: %+v", racun, l)
 		}
+		if g := izracunatoZa(l, izdano); g != natpis {
+			t.Errorf("lanac %v: natpis %q, želim %q", racun, g, natpis)
+		}
+	}
+}
+
+// Izdanje je izdano prije ručne oznake kvara, pa je lanac uzeo 1400 cm kao
+// mjerenje. Oznaka sad pokriva sat izdanja, pa uz broj lanca piše da
+// prognoza polazi od očitanja iz kvara.
+func TestSadaIzdanjeStarijeOdOznake(t *testing.T) {
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano, uKvaru(izdano.Add(-time.Hour), izdano))
+	oznaka := izdano.Add(-time.Hour)
+	if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, do_, razlog, oznacio, created_at, updated_at)
+		VALUES ('o1', 'srednja', ?, NULL, 'plovak zapeo', 'Ana Anić', ?, ?)`, oznaka, izdano.Add(time.Hour), izdano.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 1400}}}
+	r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano, time.Time{})
+	l := letve[0]
+	if l.Sada["vodostaj"] != 120 || l.PolaziOdKvara != BezMjerenjaKvar || l.BezMjerenja != "" {
+		t.Errorf("izdanje starije od oznake: %+v", l)
+	}
+	if g := izracunatoZa(l, izdano); g != "prognoza polazi od 1.400 cm, mjerni uređaj je u kvaru" {
+		t.Errorf("natpis %q", g)
+	}
+	if g := izracunatoOblacic(l); !strings.Contains(g, "nije izračunat ni izmjeren") {
+		t.Errorf("oblačić %q", g)
+	}
+	opisane := make([]LetvaPrognoze, 1)
+	opisiSada(opisane, letve, izdano)
+	if o := opisane[0]; o.SadaIzracunatoOblacic != izracunatoOblacic(l) || o.SadaPolaziOdKvara != BezMjerenjaKvar ||
+		o.SadaBezMjerenja != "" {
+		t.Errorf("kartica: %+v", o)
+	}
+}
+
+// Isto, a mjerni uređaj kasni tri sata: zadnje očitanje (1400 cm) je od
+// tri sata prije izdanja, i od njega je lanac krenuo. Natpis i tada kaže
+// da prognoza polazi od očitanja iz kvara, a ne da je broj izračunat.
+func TestSadaIzdanjeStarijeOdOznakeUredjajKasni(t *testing.T) {
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano.Add(-3*time.Hour), uKvaru(izdano.Add(-4*time.Hour), izdano))
+	if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, do_, razlog, oznacio, created_at, updated_at)
+		VALUES ('o1', 'srednja', ?, NULL, 'plovak zapeo', 'Ana Anić', ?, ?)`, izdano.Add(-4*time.Hour), izdano.Add(time.Hour), izdano.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 1400}}}
+	r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano, time.Time{})
+	l := letve[0]
+	if l.Sada["vodostaj"] != 120 || !l.SadaKad.Equal(izdano.Add(-5*time.Hour)) || l.PolaziOdKvara != BezMjerenjaKvar {
+		t.Errorf("uređaj kasni: %+v", l)
+	}
+	if g := izracunatoZa(l, izdano); g != "prognoza polazi od 1.400 cm, mjerni uređaj je u kvaru" {
+		t.Errorf("natpis %q", g)
+	}
+}
+
+// Ručna oznaka kvara Srednje počela je 30 sati prije izdanja, a mjerni
+// uređaj i dalje javlja svaki sat. Sito izbaci cijeli prozor od 24 h, pa u
+// „sada” ostaje broj lanca, a razlog je kvar, ne „nema mjerenja”.
+func TestSadaPodOznakomDuljomOdDana(t *testing.T) {
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano, mirno(120))
+	oznaka := izdano.Add(-30 * time.Hour)
+	if _, err := r.baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, do_, razlog, oznacio, created_at, updated_at)
+		VALUES ('o1', 'srednja', ?, NULL, 'plovak zapeo', 'Ana Anić', ?, ?)`, oznaka, oznaka, oznaka); err != nil {
+		t.Fatal(err)
+	}
+	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 125}}}
+	r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano, time.Time{})
+	if l := letve[0]; l.BezMjerenja != BezMjerenjaKvar || l.Sada["vodostaj"] != 125 || !l.SadaKad.IsZero() {
+		t.Errorf("pod oznakom: %+v", l)
+	}
+}
+
+// Ručno očitanje Srednje 30 sati prije izdanja od mjernog uređaja se
+// razlikuje za 280 cm, pa njegove vrijednosti čekaju novo ručno očitanje i
+// sito ih izbacuje. U „sada” ostaje broj lanca, a razlog je čekanje.
+func TestSadaKadUredjajCekaRucno(t *testing.T) {
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano, mirno(120))
+	cm := 400
+	if err := r.ocitanja.Create(context.Background(), &models.Reading{StationID: r.postaje["srednja"].ID.String(),
+		MeasuredAt: izdano.Add(-30 * time.Hour), LevelCm: &cm, Source: models.ReadingSourceManual,
+		Quality: models.PouzdaneKvalitete[0], VrstaBiljeske: models.PouzdaneVrsteRucnog[0]}); err != nil {
+		t.Fatal(err)
+	}
+	r.sito.SCekanjemRucnog(func(ctx context.Context, letva string) (models.CekanjeRucnog, error) {
+		return r.ocitanja.CekanjeRucnog(ctx, letva, izdano)
+	})
+	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 125}}}
+	r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano, time.Time{})
+	if l := letve[0]; l.BezMjerenja != BezMjerenjaCekaRucno || l.Sada["vodostaj"] != 125 {
+		t.Errorf("čeka ručno: %+v", l)
+	}
+}
+
+// pokvarenoSito ne zna prosijati očitanja.
+type pokvarenoSito struct{}
+
+func (pokvarenoSito) Prosij(context.Context, string, time.Time, time.Time) (prognoza.Prosijano, error) {
+	return prognoza.Prosijano{}, errors.New("sito se ne da pročitati")
+}
+
+// Kad se sito ne da pročitati, broj lanca ne ide kao mjerenje: razlog kaže
+// da se mjerenja sad ne daju provjeriti.
+func TestSadaKadSeSitoNeDaProcitati(t *testing.T) {
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano, mirno(120))
+	r.h.SetSito(func() SitoOcitanja { return pokvarenoSito{} })
+	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 125}}}
+	r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano, time.Time{})
+	if l := letve[0]; l.BezMjerenja != BezMjerenjaNeProvjereno || l.Sada["vodostaj"] != 125 {
+		t.Errorf("sito se ne da pročitati: %+v", l)
+	}
+}
+
+// S pravim sitom: kad se čekanje ručnog ne da pročitati, vrijednost
+// uređaja ne ide kao mjerenje, a sljedeće čitanje pita sito ponovno.
+func TestSadaKadSeOznakeNeDajuProcitati(t *testing.T) {
+	izdano := time.Date(2026, 10, 12, 9, 0, 0, 0, time.UTC)
+	r := novaRijekaSKvarom(t)
+	r.satno("srednja", izdano.Add(-71*time.Hour), izdano, mirno(120))
+	pokvareno := true
+	r.sito.SCekanjemRucnog(func(context.Context, string) (models.CekanjeRucnog, error) {
+		if pokvareno {
+			return models.CekanjeRucnog{}, errors.New("stanje se ne da pročitati")
+		}
+		return models.CekanjeRucnog{}, nil
+	})
+	letve := []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 125}}}
+	r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano, time.Time{})
+	if l := letve[0]; l.BezMjerenja != BezMjerenjaNeProvjereno || l.Sada["vodostaj"] != 125 {
+		t.Errorf("oznake se ne daju pročitati: %+v", l)
+	}
+	pokvareno = false
+	letve = []PregledLetve{{Letva: "srednja", Sada: map[string]float64{"vodostaj": 125}}}
+	r.h.sadaMjerenjem(context.Background(), r.postaje, letve, izdano, time.Time{})
+	if l := letve[0]; l.BezMjerenja != "" || l.Sada["vodostaj"] != 120 {
+		t.Errorf("greška je zapamćena: %+v", l)
 	}
 }
 

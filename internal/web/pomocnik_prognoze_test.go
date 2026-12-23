@@ -263,6 +263,35 @@ func TestNepovezanaZaPomocnika(t *testing.T) {
 	}
 }
 
+// Letva bez mjerenja ide pomoćniku bez vodostaja i protoka: broj lanca samo
+// kao izračunat, uz razlog. Brojevi su izmišljeni.
+func TestSadaBezMjerenjaZaPomocnika(t *testing.T) {
+	izdano := time.Date(2026, 12, 5, 6, 0, 0, 0, time.UTC)
+	out := pomocnik.IzdanjeLetve{Izdanje: pomocnik.Izdanje{Izdano: izdano}}
+	PrognozePomocnika{}.letvaIzdanja(&out, PregledLetve{Letva: "p-donja", Sada: map[string]float64{"vodostaj": 94, "protok": 12},
+		BezMjerenja: BezMjerenja24h}, nizoviIzdanja{}, nil)
+	if out.SadaCm != nil || out.SadaQ != nil || out.SadaRacun == nil || *out.SadaRacun != 94 || out.SadaKad != nil ||
+		out.BezMjerenja != BezMjerenja24h {
+		t.Errorf("bez mjerenja: %+v", out)
+	}
+	// lanac polazi od očitanja iz kvara: razlog ide uz broj prognoze
+	out = pomocnik.IzdanjeLetve{Izdanje: pomocnik.Izdanje{Izdano: izdano}}
+	PrognozePomocnika{}.letvaIzdanja(&out, PregledLetve{Letva: "p-donja", Sada: map[string]float64{"vodostaj": 94},
+		SadaKad: izdano.Add(-3 * time.Hour), Izracunato: map[string]float64{"vodostaj": 1400},
+		PolaziOdKvara: BezMjerenjaKvar}, nizoviIzdanja{}, nil)
+	if out.SadaCm == nil || *out.SadaCm != 94 || out.SadaRacun == nil || *out.SadaRacun != 1400 || out.RacunIzKvara != BezMjerenjaKvar {
+		t.Errorf("polazi od kvara: %+v", out)
+	}
+	// u „sada” je ručno, a mjerni uređaj se s njim ne slaže
+	uz := "mjerni uređaj javlja 128 cm, ne slaže se s ručnim očitanjem"
+	out = pomocnik.IzdanjeLetve{Izdanje: pomocnik.Izdanje{Izdano: izdano}}
+	PrognozePomocnika{}.letvaIzdanja(&out, PregledLetve{Letva: "p-donja", Sada: map[string]float64{"vodostaj": 400},
+		UredjajNeSlaze: uz}, nizoviIzdanja{}, nil)
+	if out.UredjajNeSlaze != uz {
+		t.Errorf("uz ručno: %q", out.UredjajNeSlaze)
+	}
+}
+
 // Letva odvojenog računa koje u izdanju nema stoji među letvama bez
 // prognoze s napomenom izdavača; letva koja u izdanju jest (satni lanac bez
 // dnevnog) i ostale napomene odvojenog računa ne ulaze.

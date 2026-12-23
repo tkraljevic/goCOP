@@ -310,6 +310,22 @@ func TestUscaNaProfilu(t *testing.T) {
 		t.Errorf("ušća: %+v", out)
 	}
 
+	// broj koji nije mjerenje ne stoji na ušću kao vodostaj
+	letve[1].BezMjerenja, letve[3].BezMjerenja = BezMjerenjaNeProvjereno, BezMjerenjaKvar
+	letve[0].BezMjerenja = BezMjerenja24h
+	bez := h.usca(ctx, postaje, letve)
+	for _, u := range bez["Primjerica"] {
+		if u.Naziv == "ušće Malice" && u.Tekst != "Malo Donje 73 cm, nije izmjereno" {
+			t.Errorf("ušće Malice bez mjerenja: %q", u.Tekst)
+		}
+	}
+	if m := bez["Malica"]; len(m) != 1 || m[0].Tekst != "Gornje 120 cm, nije izmjereno" {
+		t.Errorf("kraj Malice bez mjerenja: %+v", m)
+	}
+	letve[0].BezMjerenja = BezMjerenjaNeProvjereno
+	if m := h.usca(ctx, postaje, letve)["Malica"]; len(m) != 1 || m[0].Tekst != "Gornje 120 cm, nije provjereno" {
+		t.Errorf("kraj Malice neprovjeren: %+v", m)
+	}
 	if (&PrognozeHandler{}).usca(ctx, postaje, letve) != nil {
 		t.Error("bez registra vodotoka ima ušća")
 	}

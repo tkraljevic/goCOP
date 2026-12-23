@@ -13,9 +13,10 @@ instalira, što dolazi i kakav je kod.
   računa stanje obrane.
 - [Alati pomoćnika (MCP)](mcp-alati.md): što program s modelom može
   pročitati i upisati u goCOP, alat po alat.
-- Podaci i metode: [rekonstrukcija nizova vodostaja](rekonstrukcija-nizova.md),
-  [kote nule i baltičke kote](balticke-kote.md),
-  [riječni kilometri prema ENC kartama](stacionaza-enc.md).
+- Podaci i metode: [riječni kilometri prema ENC kartama](stacionaza-enc.md).
+  Kako se nizovi vodostaja produljuju preračunom sa susjednih letvi i kako
+  se vode baltičke kote, tim opisuje izvan javnog repozitorija, jer uz
+  opis idu stvarne kote i vodostaji.
 
 ## Instalacija
 

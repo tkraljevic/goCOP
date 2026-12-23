@@ -182,13 +182,10 @@ func TestGreskaJednogDijelaNeBacaDrugi(t *testing.T) {
 	if kv := kvaroviIzdanja(ctx); len(kv) != 2 {
 		t.Errorf("kvarovi izdanja uz grešku čekanja: %+v", kv)
 	}
-	// sito svježe arhive isto: sati kvara su izbačeni i u kvaru
-	p, err := donjiBrodUKvaru(t, k).SCekanjemRucnog(o.CekanjeRucnog).Prosij(context.Background(), "donji-brod", satDB(0), satDB(23))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !p.Izbaceno(satDB(16)) || !p.UKvaru(satDB(16)) {
-		t.Errorf("sito uz grešku čekanja: sat pod oznakom izbačen %v, u kvaru %v", p.Izbaceno(satDB(16)), p.UKvaru(satDB(16)))
+	// sito svježe arhive grešku čekanja ne prešuti: bez nje se ne zna što
+	// je u kvaru, pa mjerenje ne smije proći kao provjereno
+	if _, err := donjiBrodUKvaru(t, k).SCekanjemRucnog(o.CekanjeRucnog).Prosij(context.Background(), "donji-brod", satDB(0), satDB(23)); err == nil {
+		t.Error("sito uz grešku čekanja nije vratilo grešku")
 	}
 
 	k.kvarovi, k.greska = nil, errors.New("arhiva zauzeta")
@@ -209,5 +206,21 @@ func TestProsijOcitanjaVracaGreskuCekanja(t *testing.T) {
 		SCekanjemRucnog(cekaOd(satDB(20), models.NakonIspada, errors.New("vodostaj nije cijeli broj")))
 	if _, err := s.ProsijOcitanja(context.Background(), "donji-brod", ocitanjaDonjegBroda()); err == nil {
 		t.Error("greška čekanja nije vraćena")
+	}
+}
+
+// Stranice pitaju sito što je izmjereno. Kad se čekanje ručnog ili kvar ne
+// da provjeriti, sito vraća grešku, pa vrijednost iz kvara ne ispadne
+// izmjerena.
+func TestProsijVracaGreskuCekanjaIKvara(t *testing.T) {
+	ctx := context.Background()
+	cekanje := donjiBrodUKvaru(t, &kvaroviZadani{}).
+		SCekanjemRucnog(cekaOd(satDB(20), models.NakonIspada, errors.New("vodostaj nije cijeli broj")))
+	if _, err := cekanje.Prosij(ctx, "donji-brod", satDB(0), satDB(23)); err == nil {
+		t.Error("greška čekanja nije vraćena")
+	}
+	kvar := donjiBrodUKvaru(t, &kvaroviZadani{greska: errors.New("susjed se ne da pročitati")})
+	if _, err := kvar.Prosij(ctx, "donji-brod", satDB(0), satDB(23)); err == nil {
+		t.Error("greška prepoznavanja kvara nije vraćena")
 	}
 }

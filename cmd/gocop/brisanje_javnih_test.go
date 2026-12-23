@@ -90,7 +90,8 @@ func TestBrisanjeJavnihIskljuceno(t *testing.T) {
 	}
 }
 
-// Pozadinski posao briše nakon odgode i staje s kontekstom.
+// Pozadinski posao briše nakon odgode i staje s kontekstom. Sat je zadan: s
+// pravim bi test pao noću, kad brisanje čeka da prođe termin sažimanja.
 func TestPokreniBrisanjeJavnih(t *testing.T) {
 	ukljuceno, odgoda, razmak := brisanjeJavnihUkljuceno, odgodaBrisanjaJavnih, razmakBrisanjaJavnih
 	t.Cleanup(func() {
@@ -100,21 +101,26 @@ func TestPokreniBrisanjeJavnih(t *testing.T) {
 	brisanjeJavnihUkljuceno = true
 
 	ctx, stani := context.WithCancel(context.Background())
-	pozvano := make(chan struct{}, 1)
+	podne := time.Date(2026, 12, 3, 12, 0, 0, 0, models.Zagreb)
+	pozvano := make(chan time.Time, 1)
 	b := &brisanjeJavnih{
-		zaboravi: func(context.Context, time.Time) (repository.IshodZaborava, error) {
+		zaboravi: func(_ context.Context, granica time.Time) (repository.IshodZaborava, error) {
 			select {
-			case pozvano <- struct{}{}:
+			case pozvano <- granica:
 			default:
 			}
 			return repository.IshodZaborava{}, nil
 		},
 		obrana: func(context.Context) (string, bool) { return "", false },
+		sat:    func() time.Time { return podne },
 	}
 	gotovo := make(chan struct{})
 	go func() { pokreniBrisanjeJavnih(ctx, b); close(gotovo) }()
 	select {
-	case <-pozvano:
+	case g := <-pozvano:
+		if !g.Equal(granicaJavnih(podne)) {
+			t.Errorf("granica %v nije po satu posla", g)
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("brisanje nije pokrenuto")
 	}
@@ -125,6 +131,20 @@ func TestPokreniBrisanjeJavnih(t *testing.T) {
 	stani2()
 	odgodaBrisanjaJavnih = time.Hour
 	pokreniBrisanjeJavnih(ctx2, b) // vraća se prije odgode
+}
+
+// Bez zadanog sata brisanje i prepoznavanje gledaju pravi: testovi petlji sat
+// zadaju, pa ovo provjerava da u radu ne stoji.
+func TestSatDnevnihPoslova(t *testing.T) {
+	for ime, sat := range map[string]func() time.Time{
+		"brisanje": (&brisanjeJavnih{}).sad, "prepoznavanje": (&prepoznavanjeDogadaja{}).sad,
+	} {
+		prije := time.Now()
+		sad := sat()
+		if poslije := time.Now(); sad.Before(prije) || sad.After(poslije) {
+			t.Errorf("%s: sat %v, a mora biti između %v i %v", ime, sad, prije, poslije)
+		}
+	}
 }
 
 // Dnevnik nabraja obrisano po podrijetlu, abecedom.

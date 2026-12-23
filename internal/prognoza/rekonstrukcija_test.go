@@ -216,7 +216,8 @@ func bazaLetvi(t *testing.T, letve map[string]map[int64]int64) *sql.DB {
 	if _, err := db.Exec(`CREATE TABLE stations (id TEXT PRIMARY KEY, code TEXT);
 		CREATE TABLE readings (station_id TEXT, measured_at DATETIME, level_cm INTEGER, flow_m3s REAL, source TEXT NOT NULL DEFAULT 'RUČNO',
 			quality TEXT NOT NULL DEFAULT '', vrsta_biljeske TEXT NOT NULL DEFAULT '',
-			flow_method TEXT NOT NULL DEFAULT '', flow_note TEXT NOT NULL DEFAULT '');`); err != nil {
+			flow_method TEXT NOT NULL DEFAULT '', flow_note TEXT NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP);`); err != nil {
 		t.Fatal(err)
 	}
 	for kod, sati := range letve {
