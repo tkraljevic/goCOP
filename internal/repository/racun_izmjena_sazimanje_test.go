@@ -27,14 +27,25 @@ func razmijeniPoGranici(t *testing.T, racunala ...*cvor) {
 // sazmiSve sažme cijelu knjigu; obriše se točno onoliko koliko je najavljeno
 func sazmiSve(t *testing.T, c *cvor) {
 	t.Helper()
-	rok := time.Now().Add(time.Hour)
-	najava, err := ZaSazimanje(ctxRaz, c.rec, rok)
+	sazmiSNajavom(t, c, time.Now().Add(time.Hour))
+}
+
+// sazmiSNajavom sažme knjigu i vraća koliko je obrisala. Najava sama ne
+// mijenja knjigu.
+func sazmiSNajavom(t *testing.T, c *cvor, rok time.Time) int {
+	t.Helper()
+	prije := brojVerzijaUKnjizi(t, c)
+	najava, err := ZaSazimanje(ctxRaz, c.db, c.rec, rok)
 	nuzno(t, err)
+	if ima := brojVerzijaUKnjizi(t, c); ima != prije {
+		t.Errorf("%s: najava je promijenila knjigu, verzija %d umjesto %d", c.ime, ima, prije)
+	}
 	obrisano, err := SazmiKnjigu(ctxRaz, c.db, c.rec, rok)
 	nuzno(t, err)
 	if int64(najava) != obrisano {
 		t.Errorf("%s: najavljeno %d, a obrisano %d", c.ime, najava, obrisano)
 	}
+	return najava
 }
 
 // pricekaj: sljedeća verzija ima kasnije vrijeme

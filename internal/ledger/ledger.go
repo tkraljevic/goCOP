@@ -820,9 +820,15 @@ func (r *Recorder) CompactOsim(ctx context.Context, olderThan time.Time, cuvaj [
 
 // Compactable broji verzije koje bi Compact obrisao, za pregled prije radnje
 func (r *Recorder) Compactable(ctx context.Context, olderThan time.Time, zadrzi ...ZadrziPo) (int, error) {
+	return r.CompactableIn(ctx, r.db, olderThan, nil, zadrzi...)
+}
+
+// CompactableIn broji verzije koje bi uz isti popis cuvaj obrisao
+// CompactOsim, po stanju u transakciji pozivatelja
+func (r *Recorder) CompactableIn(ctx context.Context, tx Execer, olderThan time.Time, cuvaj []string, zadrzi ...ZadrziPo) (int, error) {
 	var n int
-	uvjet, args := sazimljive(olderThan, nil, zadrzi)
-	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM record_versions WHERE `+uvjet, args...).Scan(&n)
+	uvjet, args := sazimljive(olderThan, cuvaj, zadrzi)
+	err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM record_versions WHERE `+uvjet, args...).Scan(&n)
 	return n, err
 }
 
