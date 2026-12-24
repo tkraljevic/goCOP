@@ -46,6 +46,22 @@ func TestObliciVrsteSredstva(t *testing.T) {
 	}
 }
 
+// Vrsta koja se vodi zajedno broji se u jednom retku, kako god je zapisana. Dok
+// se vodi prazno i napunjeno, svaki oblik ostaje svoj, a stari zapis bez oblika
+// broji se kao prazno.
+func TestVodiKao(t *testing.T) {
+	zajedno, odvojeno := VrstaSredstva{}, VrstaSredstva{Oblici: []string{OblikPrazno, OblikPunjeno}}
+	for zapisano, kaoOdvojeno := range map[string]string{OblikOsnovni: OblikPrazno, OblikPrazno: OblikPrazno,
+		OblikPunjeno: OblikPunjeno, OblikNeispravno: OblikNeispravno} {
+		if o := zajedno.VodiKao(zapisano); o != OblikOsnovni {
+			t.Errorf("zajedno, zapisano %q: broji se kao %q", zapisano, o)
+		}
+		if o := odvojeno.VodiKao(zapisano); o != kaoOdvojeno {
+			t.Errorf("odvojeno, zapisano %q: broji se kao %q, želim %q", zapisano, o, kaoOdvojeno)
+		}
+	}
+}
+
 // Uz promet se pokazuje oblik koji je zapisan, i kad se vrsta više tako ne
 // vodi. Zapis bez oblika je prazno samo dok se vrsta vodi prazno i napunjeno.
 func TestOblikZapisa(t *testing.T) {
