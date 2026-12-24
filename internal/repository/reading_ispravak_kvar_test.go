@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -214,6 +215,16 @@ func TestPrepoznatiZaStanje(t *testing.T) {
 	staro := letvaStanja{id: o.bara.ID.String(), sada: k.sat(50).AddDate(0, 0, models.DrziPreuzimanjaDana+1)}
 	if _, err := o.readings.prepoznatiZaStanje(o.ctx, staro, models.StanjeIspravka{RucnoKad: k.sat(50)}); err != nil || trazeno != nil {
 		t.Errorf("staro ručno: traženo %v (%v)", trazeno, err)
+	}
+	// oko ručnog starijeg od uvodKvara čita se samo do uvodKvara iza njega
+	o.readings.PostaviPrepoznateKvarove(func(_ context.Context, _ string, od, do time.Time) (models.RazdobljaKvara, error) {
+		trazeno = append(trazeno, od, do)
+		return nil, nil
+	})
+	staro.sada = k.sat(50).Add(2 * uvodKvara)
+	if _, err := o.readings.prepoznatiZaStanje(o.ctx, staro, models.StanjeIspravka{RucnoKad: k.sat(50)}); err != nil ||
+		!slices.Equal(trazeno, []time.Time{k.sat(50).Add(-uvodKvara), k.sat(50).Add(uvodKvara)}) {
+		t.Errorf("ručno staro dvadeset dana: traženo %v (%v)", trazeno, err)
 	}
 	trazeno = []time.Time{k.sat(0)}
 	drugi := o.readings.SPrepoznatimKvarovima(nil)

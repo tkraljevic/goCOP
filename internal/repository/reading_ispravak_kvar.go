@@ -49,8 +49,10 @@ func (r *ReadingRepository) uzPrepoznate(ctx context.Context, l letvaStanja, s m
 	return s.IliDulje(bezPrepoznatih), err
 }
 
-// uvodKvara je koliko prije ručnog očitanja se čitaju očitanja uređaja da se
-// vidi je li tada bio u kvaru: kvar se prepoznaje po satima prije njega.
+// uvodKvara je koliko prije i poslije ručnog očitanja se čitaju očitanja
+// uređaja da se vidi je li tada bio u kvaru: kvar se prepoznaje po satima
+// oko njega. Sva očitanja do danas bi za ručno staro dva mjeseca tražila
+// dvostruko dulje, a popis Očitanja pita za svaku letvu.
 const uvodKvara = 10 * 24 * time.Hour
 
 // prepoznatiZaStanje su prepoznati kvarovi koji mogu promijeniti stanje s
@@ -79,7 +81,11 @@ func (r *ReadingRepository) prepoznatiZaStanje(ctx context.Context, l letvaStanj
 // rucnoUPrepoznatom javlja je li ručno očitanje, ili vrijednost uređaja uz
 // njega, iz kvara koji je prepoznao program.
 func (r *ReadingRepository) rucnoUPrepoznatom(ctx context.Context, l letvaStanja, sifra string, rucno time.Time) (bool, error) {
-	kvar, err := r.prepoznati(ctx, sifra, rucno.Add(-uvodKvara), l.sada)
+	do := rucno.Add(uvodKvara)
+	if do.After(l.sada) {
+		do = l.sada
+	}
+	kvar, err := r.prepoznati(ctx, sifra, rucno.Add(-uvodKvara), do)
 	if err != nil {
 		return false, err
 	}
