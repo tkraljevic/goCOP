@@ -113,4 +113,28 @@ func TestFillWeatherBezPodatkaNeUpisujeNulu(t *testing.T) {
 	if sh.Pressure != nil {
 		t.Errorf("prazan tlak je upisan kao %v", *sh.Pressure)
 	}
+
+	// samo temperatura: vjetar i oborina ne postaju nula, a ono što je na
+	// listu već pisalo ostaje
+	samoTemp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"hourly":{"time":["2026-12-24T12:00"],"temperature_2m":[11],"wind_speed_10m":[null],"surface_pressure":[null],"precipitation":[null],"weather_code":[null]}}`))
+	}))
+	t.Cleanup(samoTemp.Close)
+	s.weather = &weather.Client{BaseURL: samoTemp.URL, Archive: samoTemp.URL}
+	sh = &models.JournalSheet{Date: dan}
+	if err := s.fillWeather(context.Background(), sh, 45.55, 18.69); err != nil {
+		t.Fatalf("samo temperatura: %v", err)
+	}
+	if sh.WindFrom != nil || sh.WindTo != nil || sh.Precipitation != nil {
+		t.Errorf("vjetar ili oborina bez podatka: %+v", sh)
+	}
+	vjetar, tlak, stara := 3.0, 1012.0, 5.0
+	l := &models.JournalSheet{Temperature: &stara, WindFrom: &vjetar, WindTo: &vjetar, Pressure: &tlak}
+	var rucni bool
+	if err := upisiPovuceno(sh, "", &rucni)(l); err != nil {
+		t.Fatal(err)
+	}
+	if *l.Temperature != 11 || l.WindFrom != &vjetar || l.WindTo != &vjetar || l.Pressure != &tlak || l.Precipitation != nil {
+		t.Errorf("list nakon povlačenja: %+v", l)
+	}
 }

@@ -37,6 +37,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -260,9 +261,24 @@ func meteoObilazaka(orgRepo *repository.OrgRepository) func(ctx context.Context,
 		if err != nil || dnevno == nil {
 			return ""
 		}
-		return strings.ReplaceAll(fmt.Sprintf("%.0f°C, vjetar %.0f–%.0f m/s, tlak %.0f hPa, oborine %.1f mm · Open-Meteo, naknadno",
-			dnevno.Temperature, dnevno.WindFrom, dnevno.WindTo, dnevno.Pressure, dnevno.Precipitation), ".", ",")
+		return tekstPrilika(dnevno)
 	}
+}
+
+// tekstPrilika je redak prilika za preneseni obilazak; ono čega usluga nema
+// se izostavi
+func tekstPrilika(d *weather.Day) string {
+	t := fmt.Sprintf("%.0f°C", d.Temperature)
+	if !math.IsNaN(d.WindFrom) {
+		t += fmt.Sprintf(", vjetar %.0f–%.0f m/s", d.WindFrom, d.WindTo)
+	}
+	if !math.IsNaN(d.Pressure) {
+		t += fmt.Sprintf(", tlak %.0f hPa", d.Pressure)
+	}
+	if !math.IsNaN(d.Precipitation) {
+		t += fmt.Sprintf(", oborine %.1f mm", d.Precipitation)
+	}
+	return strings.ReplaceAll(t, ".", ",") + " · Open-Meteo, naknadno"
 }
 
 // uveziDnevnikeBP16 rekonstruira dnevnike iz stare evidencije

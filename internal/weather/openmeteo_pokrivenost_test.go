@@ -147,7 +147,7 @@ func TestFetchBezVeze(t *testing.T) {
 }
 
 // Kad traženog sata nema, uzima se sredina dana; bez vjetra u radnom danu
-// vjetar je nula, a ne beskonačno; nepotpuni nizovi ne ruše sažetak.
+// i kiše oboje je nepoznato, a ne nula; nepotpuni nizovi ne ruše sažetak.
 func TestSazetakBezTrazenogSata(t *testing.T) {
 	f := func(v float64) *float64 { return &v }
 	var r response
@@ -162,7 +162,7 @@ func TestSazetakBezTrazenogSata(t *testing.T) {
 	if d.Temperature != 16 || !math.IsNaN(d.Pressure) {
 		t.Errorf("sredina dana: %+v", d)
 	}
-	if d.WindFrom != 0 || d.WindTo != 0 || d.Precipitation != 0 {
+	if !math.IsNaN(d.WindFrom) || !math.IsNaN(d.WindTo) || !math.IsNaN(d.Precipitation) {
 		t.Errorf("bez vjetra i kiše: %+v", d)
 	}
 	if d.Description != "" {

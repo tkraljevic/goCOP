@@ -17,7 +17,8 @@ import (
 	"time"
 )
 
-// Day su prilike jednog dana na jednom mjestu, sažete kako ih list traži
+// Day su prilike jednog dana na jednom mjestu, sažete kako ih list traži.
+// Vjetar, tlak i oborina su NaN kad ih usluga za taj dan nema.
 type Day struct {
 	Temperature   float64 // °C u podne (ili u zadani sat)
 	WindFrom      float64 // m/s, najmanja brzina kroz radni dan
@@ -152,7 +153,7 @@ func summarize(r response, hour int) (*Day, error) {
 		return math.NaN()
 	}
 	d := &Day{Source: "OPEN_METEO", WindFrom: math.Inf(1), WindTo: math.Inf(-1)}
-	idx := -1
+	idx, imaOborine := -1, false
 	codes := map[int]int{}
 	for i, ts := range h.Time {
 		hh, ok := satIzVremena(ts)
@@ -163,7 +164,7 @@ func summarize(r response, hour int) (*Day, error) {
 			idx = i
 		}
 		if p := at(h.Precip, i); !math.IsNaN(p) {
-			d.Precipitation += p
+			d.Precipitation, imaOborine = d.Precipitation+p, true
 		}
 		// radni dan: vjetar i vrijeme od 6 do 18
 		if hh >= 6 && hh <= 18 {
@@ -189,11 +190,14 @@ func summarize(r response, hour int) (*Day, error) {
 	}
 	d.Pressure = at(h.Pressure, idx)
 	if math.IsInf(d.WindFrom, 1) {
-		d.WindFrom, d.WindTo = 0, 0
+		d.WindFrom, d.WindTo = math.NaN(), math.NaN()
 	}
 	d.WindFrom = math.Round(d.WindFrom)
 	d.WindTo = math.Round(d.WindTo)
 	d.Precipitation = math.Round(d.Precipitation*10) / 10
+	if !imaOborine {
+		d.Precipitation = math.NaN()
+	}
 	d.Description = describe(codes, d.Temperature, d.WindTo)
 	return d, nil
 }
