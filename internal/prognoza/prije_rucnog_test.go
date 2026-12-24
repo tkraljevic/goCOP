@@ -89,9 +89,12 @@ func (p *prijeRucnog) preuzeto(sifra string, cm func(h int) (int, bool)) {
 
 // rucno upiše ručno očitanje letve „srednja” 25 minuta iza punog sata h, pa
 // taj sat bez čekanja pripada uređaju.
-func (p *prijeRucnog) rucno(h, cm int) *models.Reading {
+func (p *prijeRucnog) rucno(h, cm int) *models.Reading { p.t.Helper(); return p.rucnoU(h, 25, cm) }
+
+// rucnoU je rucno u zadanoj minuti iza punog sata h.
+func (p *prijeRucnog) rucnoU(h, minuta, cm int) *models.Reading {
 	p.t.Helper()
-	r := &models.Reading{ID: uuid.New(), StationID: p.letve["srednja"].ID.String(), MeasuredAt: p.kad(h).Add(25 * time.Minute),
+	r := &models.Reading{ID: uuid.New(), StationID: p.letve["srednja"].ID.String(), MeasuredAt: p.kad(h).Add(time.Duration(minuta) * time.Minute),
 		LevelCm: &cm, Source: models.ReadingSourceManual, Origin: models.ReadingOriginGoCOP, Observer: "Pero Perić"}
 	if err := p.ocitano.Create(context.Background(), r); err != nil {
 		p.t.Fatal(err)
@@ -222,17 +225,97 @@ func TestPrijeRucnogKratakRazmak(t *testing.T) {
 }
 
 // I prethodno ručno smije biti ono koje se s uređajem ne slaže. Drugo s novom
-// razlikom pomakne čekanje na sebe, a sati uređaja između njih svejedno ne
-// ulaze.
+// razlikom pomakne čekanje na sebe, a sati uređaja ne ulaze ni između njih ni
+// prije prvog od njih.
 func TestPrijeRucnogPoslijeNeslaganja(t *testing.T) {
 	p := novaPrijeRucnog(t, svaki)
 	p.rucno(31, 100)
 	p.rucno(55, 149)
+	prije := p.ulaz()
 	p.rucno(58, 170)
 	ulaz := p.ulaz()
+	for h := range 56 {
+		if ulaz[h] != prije[h] {
+			t.Errorf("%d. sat %v, a prije drugog ručnog koje se ne slaže bio je %v", h, ulaz[h], prije[h])
+		}
+	}
 	_, ima56 := ulaz[56]
 	_, ima57 := ulaz[57]
 	if ima56 || ima57 || ulaz[55] != 149 || ulaz[58] != 170 {
+		t.Errorf("sati 55–58: %v, %v, %v, %v", ulaz[55], ulaz[56], ulaz[57], ulaz[58])
+	}
+}
+
+// Drugo ručno je razliku potvrdilo i uređaj se od njega ispravlja, pa niz
+// ručnih koja se ne slažu počinje tek iza njega. Sati prije njega ostaju
+// kakvi jesu.
+func TestPrijeRucnogStaneNaPotvrdjenom(t *testing.T) {
+	p := novaPrijeRucnog(t, svaki)
+	p.rucno(52, 148)
+	p.rucno(55, 149)
+	if _, err := p.baza.Exec(`UPDATE readings SET sirovo_cm = level_cm, level_cm = level_cm + 49
+		WHERE station_id = ? AND source = ? AND measured_at > ?`,
+		p.letve["srednja"].ID.String(), models.ReadingSourceImport, p.kad(55)); err != nil {
+		t.Fatal(err)
+	}
+	bez := p.ulaz()
+	if bez[54] != 100 || bez[55] != 100 || bez[56] != 149 {
+		t.Fatalf("uz potvrđenu razliku sati 54–56: %v, %v, %v", bez[54], bez[55], bez[56])
+	}
+	p.rucno(59, 190)
+	ulaz := p.ulaz()
+	for h := range 55 {
+		if ulaz[h] != bez[h] {
+			t.Errorf("%d. sat %v, želim %v kao prije novog ručnog", h, ulaz[h], bez[h])
+		}
+	}
+	for h := 56; h < 59; h++ {
+		if v, ima := ulaz[h]; ima {
+			t.Errorf("%d. sat %v, želim ga prazna", h, v)
+		}
+	}
+	if ulaz[55] != 149 || ulaz[59] != 190 {
+		t.Errorf("u satima ručnih %v i %v", ulaz[55], ulaz[59])
+	}
+}
+
+// Uz razliku veću od 150 cm čeka se od prvog takvog ručnog. Ispred njega je
+// ručno s manjom razlikom, koju nitko nije potvrdio.
+func TestPrijeRucnogUzVelikuRazliku(t *testing.T) {
+	p := novaPrijeRucnog(t, svaki)
+	p.rucno(40, 101)
+	p.rucno(43, 180)
+	p.rucno(46, 260)
+	p.rucno(49, 275)
+	ulaz := p.ulaz()
+	for h := 41; h < 49; h++ {
+		if v, ima := ulaz[h]; ima && h != 43 && h != 46 {
+			t.Errorf("%d. sat %v, želim ga prazna", h, v)
+		}
+	}
+	if ulaz[39] != 100 || ulaz[40] != 101 || ulaz[43] != 180 || ulaz[46] != 260 || ulaz[49] != 275 {
+		t.Errorf("sati 39, 40, 43, 46 i 49: %v, %v, %v, %v, %v", ulaz[39], ulaz[40], ulaz[43], ulaz[46], ulaz[49])
+	}
+}
+
+// Kad jedan od razmaka nema tko popuniti, uređaj ostaje od njega unatrag, a
+// kasniji razmak i dalje je bez uređaja. Na prijelazu je jedan skok, a ne dva.
+func TestPrijeRucnogStaneBezSusjeda(t *testing.T) {
+	p := novaPrijeRucnog(t, svaki)
+	Rekonstrukcije = map[string][]Susjed{}
+	p.rucno(40, 110)
+	p.rucno(43, 125)
+	p.rucno(55, 140) // 11 sati: predugo za račun, a susjeda nema
+	p.rucno(58, 155)
+	ulaz := p.ulaz()
+	for h := range 55 {
+		if ulaz[h] != 100 {
+			t.Errorf("%d. sat %v, želim 100 s uređaja", h, ulaz[h])
+		}
+	}
+	_, ima56 := ulaz[56]
+	_, ima57 := ulaz[57]
+	if ima56 || ima57 || ulaz[55] != 140 || ulaz[58] != 155 {
 		t.Errorf("sati 55–58: %v, %v, %v, %v", ulaz[55], ulaz[56], ulaz[57], ulaz[58])
 	}
 }
@@ -417,7 +500,7 @@ func TestPrijeRucnogSamoOdRucnogVodostaja(t *testing.T) {
 	protok := sql.NullFloat64{Float64: 90, Valid: true}
 	sati := map[int64]sirovoOcitanje{p.kad(55).Unix() / 3600: {q: protok, rucno: true}}
 	oznaciNeslaganje(sati, plato.Kvar{Od: p.kad(55), CekaRucno: models.CekaDrugoRucno})
-	if _, ima := satNeslaganja(sati); ima {
+	if _, ima := zadnjeNeslaganje(sati); ima {
 		t.Error("ručni protok bez vodostaja vodi se kao ručno koje se ne slaže")
 	}
 }
@@ -457,5 +540,66 @@ func TestOpisSatiPrijeRucnog(t *testing.T) {
 		"(23 h), a vodostaj je izračunat iz letve gornja u istom satu; u provjeri na starim mjerenjima 95 % procjena bilo je unutar ±3 cm"
 	if got := rupe[0].Opis(); got != zelim {
 		t.Errorf("opis %q", got)
+	}
+}
+
+// najveciSkok je najveća promjena u jednom satu koju račun vidi od sata od
+// do sata do, s premošćenim rupama (Niz.U).
+func najveciSkok(t *testing.T, ulaz map[int]float64, od, do int) float64 {
+	t.Helper()
+	racun := map[int64]float64{}
+	for h, v := range ulaz {
+		racun[int64(h)] = v
+	}
+	n, najveci := NoviNiz(racun), 0.0
+	for h := od + 1; h <= do; h++ {
+		a, imaA := n.U(int64(h - 1))
+		b, imaB := n.U(int64(h))
+		if !imaA || !imaB {
+			t.Fatalf("račun nema vrijednosti u %d. ili %d. satu", h-1, h)
+		}
+		najveci = max(najveci, math.Abs(b-a))
+	}
+	return najveci
+}
+
+// Uređaj stoji, voda raste, a svako ručno očitanje da novu razliku. Tada se
+// ni ranija ručna s njim nisu slagala, pa sati uređaja ne ulaze ni između
+// njih, sve do ručnog koje se s uređajem složilo.
+func TestPrijeRucnogViseZaredom(t *testing.T) {
+	for ime, x := range map[string]struct {
+		sati       []int
+		rast       int // cm na sat
+		skok       float64
+		bezSusjeda bool
+	}{
+		"svaki sat":                {[]int{60, 61, 62, 63, 64}, 12, 12, true},
+		"svaka 3 sata":             {[]int{40, 43, 46, 49, 52, 55}, 4, 4, true},
+		"svaka 3 sata, uz susjeda": {[]int{40, 43, 46, 49, 52, 55}, 4, 4, false},
+		"dugi razmaci":             {[]int{50, 62, 76}, 2, 8, false}, // val susjeda od 6 cm
+		"dugi pa kratki":           {[]int{31, 55, 58}, 2, 8, false},
+		"kratki pa dugi":           {[]int{31, 37, 61}, 2, 8, false},
+	} {
+		p := novaPrijeRucnog(t, svaki)
+		if x.bezSusjeda {
+			Rekonstrukcije = map[string][]Susjed{}
+		}
+		prvo := x.sati[0]
+		for i, h := range x.sati {
+			cm := 100 + x.rast*(h-prvo)
+			p.rucno(h, cm)
+			ulaz := p.ulaz()
+			if skok := najveciSkok(t, ulaz, prvo-5, h); skok > x.skok {
+				t.Errorf("%s: poslije %d. ručnog skok od %v cm u satu, želim najviše %v", ime, i+1, skok, x.skok)
+			}
+			if i > 0 && ulaz[h] != float64(cm) {
+				t.Errorf("%s: u satu %d. ručnog %v, želim %d", ime, i+1, ulaz[h], cm)
+			}
+			for h := range prvo {
+				if ulaz[h] != 100 {
+					t.Errorf("%s: %d. sat, prije ručnog koje se slaže: %v, želim 100", ime, h, ulaz[h])
+				}
+			}
+		}
 	}
 }

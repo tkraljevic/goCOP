@@ -3,7 +3,6 @@ package prognoza
 import (
 	"maps"
 
-	"gocop/internal/models"
 	"gocop/internal/plato"
 )
 
@@ -17,85 +16,91 @@ import (
 // sati, ti sati ostanu prazni, a račun ih premosti kao i svaku kratku rupu
 // (Odluke (24. 12. 2026.)).
 //
+// Kad se ni prethodno ručno nije slagalo s uređajem, isto vrijedi i za sate
+// prije njega, i tako redom do ručnog koje se slagalo. Inače bi se skok samo
+// preselio na ranije ručno.
+//
 // Vrijedi samo u računu prognoze: evidencija, arhiva i ono što se pokazuje
 // kao izmjereno ostaju s vrijednostima uređaja.
 
-// neSlazeSeSRucnim javlja je li čekanje uređaja pokrenulo ručno očitanje
-// koje se s njim ne slaže. Čekanje poslije ispada počinje od uređaja, a ne
-// od ručnog.
-func neSlazeSeSRucnim(k plato.Kvar) bool {
-	return k.CekaRucno == models.CekaDrugoRucno || k.CekaRucno == models.RazlikaVecaOd150
+// imaRucniVodostaj javlja da je u satu ručno očitan vodostaj, i kad je sat
+// pripao uređaju.
+func (s sirovoOcitanje) imaRucniVodostaj() bool {
+	return s.rucno && s.cm.Valid || s.istisnuto.cm.Valid
 }
 
-// oznaciNeslaganje označi ručno očitanje koje je pokrenulo čekanje k.
+// oznaciNeslaganje označi ručna očitanja koja se s uređajem ne slažu, od
+// prvog u nizu (plato.Kvar.RucnaOd) do onoga koje je pokrenulo čekanje k.
 func oznaciNeslaganje(sati map[int64]sirovoOcitanje, k plato.Kvar) {
-	sat := k.Od.Unix() / 3600
-	if s := sati[sat]; neSlazeSeSRucnim(k) && s.rucno && s.cm.Valid {
-		s.neSlazeSe = true
-		sati[sat] = s
+	if k.RucnaOd.IsZero() {
+		return
 	}
-}
-
-// satNeslaganja je sat ručnog očitanja koje je pokrenulo čekanje.
-func satNeslaganja(letva map[int64]sirovoOcitanje) (int64, bool) {
-	for t, s := range letva {
-		if s.neSlazeSe {
-			return t, true
+	for t := satOcitanja(k.RucnaOd.Unix()); t <= k.Od.Unix()/3600; t++ {
+		if s := sati[t]; s.imaRucniVodostaj() {
+			s.neSlazeSe = true
+			sati[t] = s
 		}
 	}
-	return 0, false
+}
+
+// zadnjeNeslaganje je sat zadnjeg ručnog očitanja koje se s uređajem ne
+// slaže: od njega uređaj čeka.
+func zadnjeNeslaganje(letva map[int64]sirovoOcitanje) (int64, bool) {
+	zadnji, ima := int64(0), false
+	for t, s := range letva {
+		if s.neSlazeSe && (!ima || t > zadnji) {
+			zadnji, ima = t, true
+		}
+	}
+	return zadnji, ima
 }
 
 // prethodnoRucno je sat zadnjeg ručnog vodostaja prije sata b, i kad je taj
 // sat pripao uređaju.
 func prethodnoRucno(letva map[int64]sirovoOcitanje, b int64) (int64, bool) {
 	for t := b - 1; t >= b-1-RekonstrukcijaProsla; t-- {
-		if s := letva[t]; s.rucno && s.cm.Valid || s.istisnuto.cm.Valid {
+		if letva[t].imaRucniVodostaj() {
 			return t, true
 		}
 	}
 	return 0, false
 }
 
-// rucnaOkoNeslaganja su sat prethodnog ručnog i sat ručnog koje se s
-// uređajem ne slaže.
-func rucnaOkoNeslaganja(letva map[int64]sirovoOcitanje) (a, b int64, ima bool) {
-	if b, ima = satNeslaganja(letva); !ima {
-		return 0, 0, false
-	}
-	a, ima = prethodnoRucno(letva, b)
-	return a, b, ima
-}
-
-// izbaciUredjajIzmedju miče sate uređaja od sata a do sata b. Sat a tada
-// pripada ručnom.
-func izbaciUredjajIzmedju(letva map[int64]sirovoOcitanje, a, b int64) {
-	for t := a; t < b; t++ {
-		if !letva[t].rucno {
-			izbaciUredjaj(letva, t)
+// popuniPrijeRucnih zamijeni sate uređaja prije ručnih očitanja koja se s
+// uređajem ne slažu, razmak po razmak od zadnjeg takvog ručnog unatrag.
+// Vraća razmake koje je popunila rekonstrukcija. Stane na ručnom koje se
+// slagalo, kad je prethodno ručno starije od RekonstrukcijaProsla i kad
+// susjedi ne daju dovoljno sati: od tog razmaka unatrag ostaje uređaj.
+func popuniPrijeRucnih(letva map[int64]sirovoOcitanje, susjedi []Susjed, nizovi map[string]map[int64]sirovoOcitanje) []RekonstruiranaRupa {
+	var out []RekonstruiranaRupa
+	b, dalje := zadnjeNeslaganje(letva)
+	for dalje {
+		a, ima := prethodnoRucno(letva, b)
+		if !ima {
+			break
 		}
+		dalje = letva[a].neSlazeSe // čita se prije nego što sat a pripadne ručnom
+		r, ok := popuniIzmedjuRucnih(letva, a, b, susjedi, nizovi)
+		if !ok {
+			break
+		}
+		if r.Sati > 0 {
+			out = append(out, r)
+		}
+		b = a
 	}
+	return out
 }
 
-// izostaviKratko izostavi sate uređaja prije ručnog koje se s njim ne slaže
-// kad je od prethodnog ručnog najviše RekonstrukcijaOd sati. Rekonstrukcija
-// takvu rupu ne popunjava, nego je premosti račun, pravcem između dva ručna
-// (Niz.U). Zato ovdje susjed ne treba.
-func izostaviKratko(letva map[int64]sirovoOcitanje) {
-	if a, b, ima := rucnaOkoNeslaganja(letva); ima && b-a-1 <= RekonstrukcijaOd {
+// popuniIzmedjuRucnih zamijeni sate uređaja između ručnih očitanja iz sati a
+// i b. Kratak razmak (najviše RekonstrukcijaOd sati) ostane prazan i premosti
+// ga račun, pravcem između dva ručna (Niz.U), pa ondje susjed ne treba. Dulji
+// popuni rekonstrukcija, a letva ostaje kakva jest kad susjedi ne daju
+// dovoljno sati (premoscivo).
+func popuniIzmedjuRucnih(letva map[int64]sirovoOcitanje, a, b int64, susjedi []Susjed, nizovi map[string]map[int64]sirovoOcitanje) (RekonstruiranaRupa, bool) {
+	if b-a-1 <= RekonstrukcijaOd {
 		izbaciUredjajIzmedju(letva, a, b)
-	}
-}
-
-// popuniPrijeRucnog zamijeni sate uređaja između prethodnog ručnog i ručnog
-// koje se s uređajem ne slaže rekonstrukcijom. Letva ostaje kakva jest kad
-// takvog ručnog nema, kad je prethodno starije od RekonstrukcijaProsla, kad
-// je razmak kratak (izostaviKratko) i kad susjedi ne daju dovoljno sati
-// (premoscivo).
-func popuniPrijeRucnog(letva map[int64]sirovoOcitanje, susjedi []Susjed, nizovi map[string]map[int64]sirovoOcitanje) (RekonstruiranaRupa, bool) {
-	a, b, ima := rucnaOkoNeslaganja(letva)
-	if !ima {
-		return RekonstruiranaRupa{}, false
+		return RekonstruiranaRupa{}, true
 	}
 	bez := maps.Clone(letva)
 	izbaciUredjajIzmedju(bez, a, b)
@@ -107,6 +112,16 @@ func popuniPrijeRucnog(letva map[int64]sirovoOcitanje, susjedi []Susjed, nizovi 
 	maps.Copy(letva, bez)
 	r.PrijeRucnog = true
 	return r, true
+}
+
+// izbaciUredjajIzmedju miče sate uređaja od sata a do sata b. Sat a tada
+// pripada ručnom.
+func izbaciUredjajIzmedju(letva map[int64]sirovoOcitanje, a, b int64) {
+	for t := a; t < b; t++ {
+		if !letva[t].rucno {
+			izbaciUredjaj(letva, t)
+		}
+	}
 }
 
 // premoscivo javlja da niz između sati a i b nema rupe koju račun ne bi sam

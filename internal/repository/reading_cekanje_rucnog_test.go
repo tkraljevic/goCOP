@@ -275,3 +275,56 @@ func TestCekanjeJedneLetveNeZaustavljaOstale(t *testing.T) {
 		t.Errorf("po postaji %v (%v)", poPostaji, err)
 	}
 }
+
+// Od kojeg se ručnog niz s uređajem ne slaže: samo račun prognoze gleda i
+// ručna ispred onoga od kojega se čeka. Niz prekida ručno koje je razliku
+// potvrdilo i ručno uz koje uređaj nije javljao.
+func TestRucnaZaredomNeSlazuSe(t *testing.T) {
+	pocetak := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	sat := func(h float64) time.Time { return pocetak.Add(time.Duration(h * float64(time.Hour))) }
+	type ocitano struct {
+		h  float64
+		cm int
+	}
+	for ime, x := range map[string]struct {
+		rucna     []ocitano
+		potvrda   int    // od tog sata uređaj je ispravljen za +30
+		rupa      [2]int // sati u kojima uređaj šuti
+		od, prvo  float64
+		stanje    models.StanjeCekanja
+		bezRanije bool
+	}{
+		"samo zadnje":     {rucna: []ocitano{{10, 271}, {20, 300}}, od: 20, prvo: 20, stanje: models.CekaDrugoRucno, bezRanije: true},
+		"jedino":          {rucna: []ocitano{{20, 300}}, od: 20, prvo: 20, stanje: models.CekaDrugoRucno, bezRanije: true},
+		"tri zaredom":     {rucna: []ocitano{{5, 290}, {10, 271}, {20, 300}, {23, 320}, {26, 340}}, od: 26, prvo: 20, stanje: models.CekaDrugoRucno},
+		"potvrda prekida": {rucna: []ocitano{{10, 271}, {20, 300}, {23, 302}, {26, 330}}, potvrda: 24, od: 26, prvo: 26, stanje: models.CekaDrugoRucno, bezRanije: true},
+		"uređaj je šutio": {rucna: []ocitano{{17, 300}, {20.5, 320}, {26, 340}}, rupa: [2]int{19, 22}, od: 26, prvo: 26, stanje: models.CekaDrugoRucno, bezRanije: true},
+		"veća od 150":     {rucna: []ocitano{{10, 271}, {17, 300}, {20, 440}, {23, 460}}, od: 20, prvo: 17, stanje: models.RazlikaVecaOd150},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			o, kraj := novaOkolinaCekanja(t)
+			defer kraj()
+			for h := range 30 {
+				pomak := 0
+				if x.potvrda > 0 && h >= x.potvrda {
+					pomak = 30
+				}
+				if x.rupa == [2]int{} || h < x.rupa[0] || h > x.rupa[1] {
+					o.preuzeto(o.bara, pomak, sat(float64(h)))
+				}
+			}
+			for _, r := range x.rucna {
+				o.rucno(o.bara, sat(r.h), r.cm)
+			}
+			c, err := o.readings.CekanjeRucnog(o.ctx, o.bara.Code, sat(30))
+			if err != nil || !c.Od.Equal(sat(x.od)) || c.Stanje != x.stanje || !c.PrvoRucno().Equal(sat(x.prvo)) || c.NeSlazuSeOd.IsZero() != x.bezRanije {
+				t.Errorf("%+v (%v)", c, err)
+			}
+			ctx, otkazi := context.WithCancel(o.ctx)
+			otkazi()
+			if _, err := o.readings.neSlazuSeOd(ctx, o.bara.ID.String(), sat(x.od)); !errors.Is(err, context.Canceled) {
+				t.Errorf("prekinuto čitanje: %v", err)
+			}
+		})
+	}
+}

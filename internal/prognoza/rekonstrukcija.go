@@ -194,7 +194,7 @@ type RekonstruiranaRupa struct {
 	// očitanje (models.CekanjeRucnog), a ne pravi kvar.
 	CekaRucno bool
 	// PrijeRucnog: rupu su ostavili sati uređaja između dva ručna očitanja,
-	// jer se drugo ne slaže s uređajem (popuniPrijeRucnog).
+	// jer se drugo ne slaže s uređajem (popuniPrijeRucnih).
 	PrijeRucnog bool
 }
 
@@ -313,12 +313,9 @@ func opisZastoja(z int64) string {
 
 // Rekonstruiraj popunjava rupe letve iz susjeda (šifra → sati susjeda) i
 // vraća što je popunila. Vlastito mjerenje se ne dira (izmjeren), osim sati
-// uređaja prije ručnog očitanja koje se s njim ne slaže (popuniPrijeRucnog).
+// uređaja prije ručnih očitanja koja se s njim ne slažu (popuniPrijeRucnih).
 func Rekonstruiraj(letva map[int64]sirovoOcitanje, susjedi []Susjed, nizovi map[string]map[int64]sirovoOcitanje) []RekonstruiranaRupa {
-	var out []RekonstruiranaRupa
-	if r, ok := popuniPrijeRucnog(letva, susjedi, nizovi); ok {
-		out = append(out, r)
-	}
+	out := popuniPrijeRucnih(letva, susjedi, nizovi)
 	sati := izmjereniSati(letva)
 	for i := 1; i < len(sati); i++ {
 		if r, ok := popuniProslu(letva, sati[i-1], sati[i], susjedi, nizovi); ok {
@@ -475,12 +472,10 @@ func oznaciIzvan(rupe []RekonstruiranaRupa, letva map[int64]sirovoOcitanje, rasp
 }
 
 // rekonstruiraj popunjava letvi rupe iz njezinih susjeda; susjedu prije toga
-// sate popuni druga obala.
+// sate popuni druga obala. Letva bez susjeda ostaje kakva jest, osim kratkih
+// razmaka prije ručnih koja se s uređajem ne slažu (popuniPrijeRucnih).
 func (o *Osvjezivac) rekonstruiraj(ctx context.Context, letva string, sirovo map[int64]sirovoOcitanje, od time.Time) []RekonstruiranaRupa {
-	susjedi, ima := Rekonstrukcije[letva]
-	if !ima {
-		return nil
-	}
+	susjedi := Rekonstrukcije[letva]
 	nizovi := map[string]map[int64]sirovoOcitanje{}
 	for _, s := range susjedi {
 		n, err := o.ucitajSirovo(ctx, s.Letva, od)
@@ -507,11 +502,9 @@ func (o *Osvjezivac) dopuniDrugomObalom(ctx context.Context, letva string, sirov
 }
 
 // popuniRupe popunjava sate koji letvi nedostaju: prvo s druge obale, pa
-// dulje rupe iz susjeda. Sate uređaja između dva bliska ručna izostavi kad
-// se drugo s njim ne slaže (izostaviKratko). Samo za račun prognoze.
+// dulje rupe iz susjeda. Samo za račun prognoze.
 func (o *Osvjezivac) popuniRupe(ctx context.Context, letva string, sirovo map[int64]sirovoOcitanje, od time.Time) []RekonstruiranaRupa {
 	o.dopuniDrugomObalom(ctx, letva, sirovo, od)
-	izostaviKratko(sirovo)
 	return o.rekonstruiraj(ctx, letva, sirovo, od)
 }
 

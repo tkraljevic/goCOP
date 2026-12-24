@@ -75,6 +75,27 @@ func (s StanjeCekanja) Napomena() string {
 type CekanjeRucnog struct {
 	Od     time.Time
 	Stanje StanjeCekanja
+	// NeSlazuSeOd je prvo od uzastopnih ručnih očitanja koja se s uređajem
+	// ne slažu, a završavaju onim od kojega se čeka; nula kad ispred njega
+	// takvih nema. Čekanje ne pomiče: treba samo računu prognoze, koji
+	// između takvih ručnih ne uzima uređaj. Daje ga samo upit za jednu
+	// letvu (ReadingRepository.CekanjeRucnog).
+	NeSlazuSeOd time.Time
+}
+
+// PrvoRucno je prvo ručno očitanje u nizu koji se s uređajem ne slaže: ono
+// od kojega se čeka, ili NeSlazuSeOd kad takvih ima i ispred njega.
+func (c CekanjeRucnog) PrvoRucno() time.Time {
+	if !c.NeSlazuSeOd.IsZero() {
+		return c.NeSlazuSeOd
+	}
+	return c.Od
+}
+
+// CekaRazliku javlja da čekanje traje zbog razlike ručnog očitanja i
+// uređaja. Čekanje poslije ispada počinje od uređaja, a ne od ručnog.
+func (c CekanjeRucnog) CekaRazliku() bool {
+	return c.Stanje == CekaDrugoRucno || c.Stanje == RazlikaVecaOd150
 }
 
 // Ceka javlja čekaju li vrijednosti uređaja ručno očitanje.

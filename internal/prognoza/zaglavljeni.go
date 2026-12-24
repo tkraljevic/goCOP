@@ -191,7 +191,11 @@ func (o *Osvjezivac) cekanjeRucnog(ctx context.Context, letva string) (plato.Kva
 		return plato.Kvar{}, false, nil
 	}
 	od := time.Unix(satOcitanja(c.Od.Unix())*3600, 0).UTC()
-	return plato.Kvar{Od: od, Do: od, Traje: true, CekaRucno: c.Stanje}, true, nil
+	k := plato.Kvar{Od: od, Do: od, Traje: true, CekaRucno: c.Stanje}
+	if c.CekaRazliku() {
+		k.RucnaOd = c.PrvoRucno()
+	}
+	return k, true, nil
 }
 
 // doZadnjegSata produlji otvorenu ručnu oznaku i čekanje ručnog do
