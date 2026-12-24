@@ -281,3 +281,65 @@ func TestDionicaSNejasnomStacionazomObjekta(t *testing.T) {
 		}
 	}
 }
+
+// Popunjen redak nasipa ili objekta bez naziva zaustavi spremanje dionice, a
+// potpuno prazan otpadne
+func TestDionicaSRetkomBezNaziva(t *testing.T) {
+	o := novaOkolinaDionica(t)
+	forma := func(sto string) url.Values {
+		return url.Values{"code": {"E.3.8"}, "area_id": {"3"}, "sector_id": {"E"},
+			"parts_json": {`[{"bank":"L","watercourse_code":"rijeka-primjerica",` + sto + `}]`}}
+	}
+	for sto, zeli := range map[string]string{
+		`"embankments":[{"name":" ","water_from":1.2}]`:              "stoji nasip bez naziva",
+		`"embankments":[{"name":"","length_km":0}]`:                  "stoji nasip bez naziva",
+		`"embankments":[{"name":"","data":"Nasip iz Plana"}]`:        "stoji nasip bez naziva",
+		`"embankments":[{"name":"","ugrozeno_poddionice":true}]`:     "stoji nasip bez naziva",
+		`"objects":[{"name":"","stationing_text":"rkm 1+825"}]`:      "stoji objekt bez naziva",
+		`"objects":[{"name":"","watercourse_code":"potok-probni"}]`:  "stoji objekt bez naziva",
+		`"objects":[{"name":"","on_embankment":"Nasip Izmišljeni"}]`: "stoji objekt bez naziva",
+	} {
+		if l := kamoVodiObrazac(t, o.h.HandleCreateSection, nil, o.peroOvl, forma(sto)); !strings.Contains(l, zeli) {
+			t.Errorf("%s: %s", sto, l)
+		}
+	}
+	if l := kamoVodiObrazac(t, o.h.HandleCreateSection, nil, o.peroOvl, forma(`"embankments":[{"name":""}],"objects":[{"name":"","bank":""}]`)); !strings.Contains(l, "success=") {
+		t.Fatalf("prazni retci: %s", l)
+	}
+	sec, err := o.h.sectionService.GetSectionWithDetails("E.3.8")
+	if err != nil || sec == nil || len(sec.Parts[0].Embankments)+len(sec.Parts[0].Objects) != 0 {
+		t.Errorf("prazni retci nisu otpali: %+v %v", sec, err)
+	}
+}
+
+// Poruka u obrascu kaže u kojoj je poddionici redak bez naziva i što u njemu piše
+func TestRedakBezNazivaUNodeu(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nije dostupan; skripta obrasca se ne izvodi")
+	}
+	kod := "function upisanoUNasip(" + dioDatoteke(t, "../../web/templates/section_form.html", "function upisanoUNasip(", "function collectParts(") + `
+const redak = p => ({querySelector: s => { if (s.includes('obj-extra')) return {hidden: Boolean(p.skriveno)}; const v = p[/=([a-z_]+)/.exec(s)[1]] || ''; return {value: v === true ? '' : v, checked: v === true, selectedOptions: [{textContent: ' ' + v + ' '}]}; }});
+const stani = (el, poruka) => { throw poruka; };
+const poruka = (...a) => { try { bezNaziva(null, 1, ...a); return ''; } catch (e) { return e; } };
+console.log(JSON.stringify([
+  [{}, {water_to: '0+855'}, {length_km: ' '}, {data: 'Nasip iz Plana'}, {ugrozeno_poddionice: true}, {embankment_choice: "__new__"}].map(p => upisanoUNasip(redak(p))),
+  [{}, {stationing_text: 'rkm 1+825'}, {veza: 'CS Probna'}, {on_embankment: 'Nasip'}, {bank: 'lijeva'}, {bank: 'lijeva', skriveno: true}, {veza: '__novi_objekt__', novi_naziv: 'CS Nova'}].map(p => upisanoUObjekt(redak(p))),
+  poruka('0+855', 'nije odabran nasip ili brana', 'Odaberi ga iz popisa'), poruka('', 'x', 'y'), poruka('x'.repeat(200), 'a', 'b').length < 150,
+]));`
+	izlaz, err := exec.Command(node, "-e", kod).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, izlaz)
+	}
+	const zeli = `[["","0+855","","Nasip iz Plana","Vrijedi i ugroženo područje cijele poddionice","+ Novi nasip ili brana"],["","rkm 1+825","CS Probna","Nasip","lijeva","","CS Nova"],"Dionica nije spremljena: u poddionici 2, u retku u kojem piše „0+855”, nije odabran nasip ili brana. Odaberi ga iz popisa ili ukloni redak.","",true]`
+	if s := strings.TrimSpace(string(izlaz)); s != zeli {
+		t.Errorf("%s\nželim %s", s, zeli)
+	}
+	// provjera vrijedi samo ako je slaganje poddionica i zove
+	slaganje := dioDatoteke(t, "../../web/templates/section_form.html", "function collectParts(", "\n}\n")
+	for _, poziv := range []string{"bezNaziva(el, i, upisanoUNasip(row)", "bezNaziva(el, i, upisanoUObjekt(row)"} {
+		if !strings.Contains(slaganje, poziv) {
+			t.Errorf("collectParts ne provjerava redak bez naziva: %s", poziv)
+		}
+	}
+}

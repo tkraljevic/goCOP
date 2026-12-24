@@ -792,6 +792,7 @@ function spremiDionicu() {
 function stani(el, poruka, polje) {
   otvoriPoddionicu(el);
   alert(poruka);
+  for (let d = polje && polje.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; // i sklopljen blok nasipa ili objekata
   if (polje) polje.focus();
   const e = new Error(poruka); e.javljeno = true; throw e;
 }
@@ -826,6 +827,28 @@ function provjeriKm(el, i) {
   const natpis = p.getAttribute('aria-label') || p.parentElement.querySelector('.form-label').textContent;
   stani(el, 'Dionica nije spremljena: u poddionici ' + (i + 1) + ', u polju „' + natpis + '”, piše „' + p.value.trim() + '”. ' + zastoKm(p.value.trim()), p);
 }
+// upisanoUNasip i upisanoUObjekt kažu što je u retku upisano, iako naziva
+// nema; prazno znači da redak smije otpasti
+function upisanoUNasip(row) {
+  const g = f => row.querySelector('[data-field=' + f + ']');
+  const km = ['water_from', 'water_to', 'emb_from', 'emb_to', 'length_km'].map(f => g(f).value.trim()).find(Boolean);
+  const plan = ['data', 'protected_text'].map(p => row.querySelector('[data-plan=' + p + ']').value.trim()).find(Boolean);
+  const izbor = g('ugrozeno_poddionice').checked ? 'Vrijedi i ugroženo područje cijele poddionice' : g('embankment_choice').value === '__new__' ? '+ Novi nasip ili brana' : '';
+  return km || plan || izbor;
+}
+function upisanoUObjekt(row) {
+  const g = f => row.querySelector('[data-field=' + f + ']');
+  const odabrano = f => g(f).value && g(f).selectedOptions[0] ? g(f).selectedOptions[0].textContent.trim() : '';
+  const upisano = g('stationing_text').value.trim() || (g('veza').value.startsWith('__') && g('novi_naziv').value.trim()) || odabrano('veza') || odabrano('on_embankment');
+  // skrivena obala je ona s poddionice, pa je korisnik u retku ne vidi
+  return upisano || (row.querySelector('[data-role=obj-extra]').hidden ? '' : odabrano('bank') || odabrano('stationing_kind'));
+}
+// bezNaziva zaustavi spremanje kad je redak popunjen, a naziva nema
+function bezNaziva(el, i, upisano, sto, kako, polje) {
+  if (!upisano) return;
+  const kratko = upisano.length > 60 ? upisano.slice(0, 60) + '…' : upisano;
+  stani(el, 'Dionica nije spremljena: u poddionici ' + (i + 1) + ', u retku u kojem piše „' + kratko + '”, ' + sto + '. ' + kako + ' ili ukloni redak.', polje);
+}
 function collectParts() {
   const parts = [...document.querySelectorAll('#parts .part-edit')].map((el, i) => {
     const v = f => el.querySelector('[data-field=' + f + ']').value.trim();
@@ -837,7 +860,13 @@ function collectParts() {
     if (a !== null) p.km_from = a; if (b !== null) p.km_to = b; if (l !== null) p.length_km = l;
     if (!p.watercourse_code && !p.description) stani(el, 'Dionica nije spremljena: poddionica ' + (i + 1) + ' nema vodotok.', el.querySelector('[data-field=watercourse_code]'));
     for (const row of el.querySelectorAll('.emb-row')) {
-      const g = f => row.querySelector('[data-field=' + f + ']').value.trim(); const name = g('name'); if (!name) continue;
+      const g = f => row.querySelector('[data-field=' + f + ']').value.trim(); const name = g('name');
+      if (!name) {
+        const izbor = row.querySelector('[data-field=embankment_choice]'), novi = izbor.value === '__new__';
+        if (novi) bezNaziva(el, i, upisanoUNasip(row), 'nije upisan naziv novog nasipa ili brane', 'Upiši ga', row.querySelector('[data-field=name]'));
+        else bezNaziva(el, i, upisanoUNasip(row), 'nije odabran nasip ili brana', 'Odaberi ga iz popisa', izbor);
+        continue;
+      }
       const known = EMBANKMENTS.find(x => x.name === name);
       const e = { name: name, structure_id: known ? known.id : (g('structure_id') || ''), water_kind: zatecenaVrsta(row, p), data: izTekstaPlana(row.querySelector('[data-plan=data]')), protected_text: izTekstaPlana(row.querySelector('[data-plan=protected_text]')) };
       const wf = kmOf(g('water_from')), wt = kmOf(g('water_to')), ef = kmOf(g('emb_from')), et = kmOf(g('emb_to')), lk = kmOf(g('length_km'));
@@ -846,7 +875,11 @@ function collectParts() {
       p.embankments.push(e);
     }
     for (const row of el.querySelectorAll('.obj-row')) {
-      const g = f => row.querySelector('[data-field=' + f + ']').value.trim(); const name = g('name'); if (!name) continue;
+      const g = f => row.querySelector('[data-field=' + f + ']').value.trim(); const name = g('name');
+      if (!name) {
+        bezNaziva(el, i, upisanoUObjekt(row), 'prazno je polje „Naziv iz plana”', 'Upiši naziv', row.querySelector('[data-field=name]'));
+        continue;
+      }
       const veza = g('veza');
       const o = { name: name, bank: g('bank'), stationing_kind: g('stationing_kind'), stationing_text: g('stationing_text'), on_embankment: g('on_embankment') };
       if (veza.startsWith('s:')) o.structure_id = veza.slice(2);

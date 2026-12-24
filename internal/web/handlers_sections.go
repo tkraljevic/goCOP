@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -157,11 +158,12 @@ func sectionFromForm(r *http.Request) (*models.Section, error) {
 		p.Bank = strings.ToUpper(strings.TrimSpace(p.Bank))
 		p.Extent = strings.TrimSpace(p.Extent)
 		p.WatercourseCode = strings.TrimSpace(p.WatercourseCode)
-		// prazan zapis nema što nositi
+		// Prazan redak nema što nositi. Popunjen redak bez naziva ostaje, pa ga
+		// spremanje odbije uz objašnjenje, umjesto da nestane.
 		objs := p.Objects[:0]
 		for _, o := range p.Objects {
 			o.Name = strings.TrimSpace(o.Name)
-			if o.Name != "" || o.StructureID != "" {
+			if o.Name != "" || !prazanObjekt(o) {
 				objs = append(objs, o)
 			}
 		}
@@ -169,7 +171,7 @@ func sectionFromForm(r *http.Request) (*models.Section, error) {
 		embs := p.Embankments[:0]
 		for _, e := range p.Embankments {
 			e.Name = strings.TrimSpace(e.Name)
-			if e.Name != "" || e.StructureID != "" {
+			if e.Name != "" || !prazanNasip(e) {
 				embs = append(embs, e)
 			}
 		}
@@ -222,6 +224,18 @@ func (h *SectionsHandler) stacionazeObjekata(code string) map[string]bool {
 		}
 	}
 	return out
+}
+
+// prazanObjekt kaže da u retku objekta bez naziva nema ničega drugog
+func prazanObjekt(o models.PartObject) bool {
+	return o.StructureID == "" && o.WatercourseCode == "" && o.NewRecord == nil && o.OnEmbankment == "" &&
+		o.Stationing == nil && strings.TrimSpace(o.StationingText) == ""
+}
+
+// prazanNasip kaže da u retku nasipa bez naziva nema ničega drugog
+func prazanNasip(e models.PartEmbankment) bool {
+	return e.StructureID == "" && !e.UgrozenoPoddionice && strings.TrimSpace(e.Data+e.ProtectedText) == "" &&
+		!slices.ContainsFunc([]*float64{e.WaterFrom, e.WaterTo, e.EmbFrom, e.EmbTo, e.LengthKm}, func(km *float64) bool { return km != nil })
 }
 
 // HandleCreateSection kreira novu dionicu
