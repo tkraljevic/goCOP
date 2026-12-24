@@ -22,7 +22,7 @@ func TestPotpisStanjaPravaUDnevnik(t *testing.T) {
 	}
 	zabiljeziPotpisStanja(2, nil)
 	zabiljeziPotpisStanja(0, errors.New("kvar"))
-	if s := ispis.String(); !strings.Contains(s, "potpisano 2 potvrda") || !strings.Contains(s, "nisu potpisane: kvar") {
+	if s := ispis.String(); !strings.Contains(s, "potpisano 2 potvrda") || !strings.Contains(s, "nisu sve potpisane: kvar") {
 		t.Errorf("dnevnik: %q", s)
 	}
 }

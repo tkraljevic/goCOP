@@ -42,12 +42,12 @@ func TestVracenaVerzijaIzBuducnostiNeVracaPrava(t *testing.T) {
 			posalji(t, k, b)
 
 			u.IsGlobalAdmin = true
-			dolazi := time.Now().Add(ledger.NajviseUnaprijed + 4*time.Second)
+			dolazi := time.Now().Add(ledger.NajviseIzaPrethodne + 10*time.Second)
 			v := verzijaZa(t, EntityUsers, u.ID.String(), oznakaU(dolazi, 1), versionOfUser(u))
 			primi(t, k, []ledger.Version{v})
 			primi(t, b, []ledger.Version{v})
 			novaSekunda()
-			nuzno(t, PotvrdiPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, v.VersionID, tkoOdlucuje))
+			odlukaRanijegPrograma(t, m, v)
 			posalji(t, k, b)
 
 			uBazi(t, k, `DELETE FROM record_versions WHERE version_id = ?`, v.VersionID) // samo k čisti knjigu
@@ -72,7 +72,8 @@ func TestVracenaVerzijaIzBuducnostiNeVracaPrava(t *testing.T) {
 			}
 			provjeri("prije nego što joj dođe vrijeme")
 
-			time.Sleep(time.Until(dolazi.Add(-ledger.NajviseUnaprijed + 100*time.Millisecond)))
+			zadnjaKnjige.Store(dolazi.UnixMilli()) // vrijeme iz oznake je došlo (ledger.Sada)
+			defer noviProces()
 			pokreniIznova(t, b)
 			posalji(t, b, k)
 			provjeri("vraćena verzija")

@@ -181,15 +181,18 @@ func (z *izracun) mjesto(v ledger.Version) string {
 
 // mjestoOdluke je mjesto odluke u redoslijedu: oznaka verzije o kojoj je.
 // Verzija napisana dok je sat bio kriv može nositi oznaku iz budućnosti;
-// odluka o njoj stoji na vremenu odluke, da ne nadjača ono što je o pravima
-// odlučeno poslije nje. Tako je i dok je ta verzija u knjizi: jedno je
-// računalo može obrisati kao neispravnu, a drugo zadržati i poslije vratiti.
-// Vrijeme odluke je u potpisu (na sekundu), pa je mjesto isto na svakom
-// računalu.
+// kad je ta dalje od ledger.NajviseIzaPrethodne ispred vremena odluke, odluka
+// stoji na vremenu odluke, da ne nadjača ono što je o pravima odlučeno poslije
+// nje. Do te granice nova verzija staje iza prethodne, pa se mjesto ne seli.
+// Tako je i dok je ta verzija u knjizi: jedno je računalo može obrisati kao
+// neispravnu, a drugo zadržati i poslije vratiti. Vrijeme odluke je u potpisu
+// (na sekundu, odbačenih dijelova), pa je mjesto isto na svakom računalu.
+// Današnji program odluku o takvoj verziji ne potpisuje (provjeriSatOdluke);
+// ovo vrijedi za ranije potpisane.
 func mjestoOdluke(p razmjena.PotvrdaPrava) string {
 	kad := p.Kad.Truncate(time.Second)
 	t, ima := ledger.VrijemeOznake(p.VersionID)
-	if !ima || !t.After(kad.Add(ledger.NajviseUnaprijed)) {
+	if !ima || t.Before(kad.Add(ledger.NajviseIzaPrethodne+time.Second)) {
 		return p.VersionID
 	}
 	_, mjesto := ledger.OznakeGranice(kad.Add(-ledger.NajviseUnaprijed)) // najveća oznaka s vremenom kad

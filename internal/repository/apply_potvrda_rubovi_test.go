@@ -230,6 +230,12 @@ func TestStanjePravaGreskeIzracuna(t *testing.T) {
 	if _, err := izracunajStanje(ctxRaz, tx, o, EntityUsers, u.ID.String(), odlukeZapisa{}, nil, nil); err == nil {
 		t.Error("izračun bez knjige")
 	}
+	if _, err := zadnjeMjesto(ctxRaz, tx, EntityUsers, u.ID.String()); err == nil {
+		t.Error("zadnje mjesto bez knjige")
+	}
+	if _, err := uzVlastituKljucem(ctxRaz, tx, o, EntityUsers, u.ID.String(), odlukeZapisa{}, nil, stanjePrava{}); err == nil {
+		t.Error("vlastita verzija bez knjige")
+	}
 
 	prazno := novaMrezaBezPrijelaza(t)
 	_, err = prazno.kljucem.db.Exec(`UPDATE network SET public_key = 'nije-kljuc'`)

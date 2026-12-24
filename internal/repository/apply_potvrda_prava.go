@@ -283,10 +283,10 @@ func uzVlastituKljucem(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, 
 	for v := range vlastite {
 		delete(sve, v)
 	}
-	if err != nil || s.vlastitaZaPotpis(sve) == nil {
-		return s, err
+	var z vlastitaPrava
+	if err == nil && s.vlastitaZaPotpis(sve) != nil {
+		z, err = zaPotpis(ctx, tx, entitet, id, odluke, sve)
 	}
-	z, err := zaPotpis(ctx, tx, entitet, id, odluke, sve)
 	if err != nil || z.v == nil {
 		return s, err
 	}
@@ -448,10 +448,14 @@ func potpisiOdluku(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis
 }
 
 // potpisiSPravima zapisuje odluku o verziji v s pravima koja vrijede nakon
-// nje
+// nje. Kad sat ne odgovara povijesti zapisa, ne potpisuje (ErrSatOdluke).
 func potpisiSPravima(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, v ledger.Version, prava, odluka, nacin, tko string) error {
+	sada := satOdluke()
+	if err := provjeriSatOdluke(ctx, tx, v.Entity, v.EntityID, sada); err != nil {
+		return err
+	}
 	p, ok := potpis.PotpisiPotvrdu(razmjena.PotvrdaPrava{Odluka: odluka, VersionID: v.VersionID, Entitet: v.Entity, Zapis: v.EntityID,
-		Otisak: razmjena.OtisakVerzije(v.Archived, v.Payload), Prava: prava, Nacin: nacin, Potvrdio: tko})
+		Otisak: razmjena.OtisakVerzije(v.Archived, v.Payload), Prava: prava, Nacin: nacin, Potvrdio: tko, Kad: sada})
 	if !ok {
 		return razmjena.ErrBezKljucaMreze
 	}
@@ -462,15 +466,20 @@ func potpisiSPravima(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potp
 // potvrdiIzmjenu: na računalu s ključem mreže upravo upisana verzija
 // (oznaka) dobiva potvrdu potpisanu ključem mreže, kad bi drugdje čekala.
 // Verzija koja ne mijenja prava (npr. prijava) potvrdu ne treba. Zove se
-// nakon lokalne izmjene, u njezinoj transakciji.
+// nakon lokalne izmjene, u njezinoj transakciji. Izmjena prava koja zbog
+// krivog sata ne bi vrijedila ne prolazi (provjeriMjestoIzmjene).
 func potvrdiIzmjenu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, oznaka string) error {
 	if !drziKljuc(potpis) {
 		return nil
 	}
 	v, err := verzijaTx(ctx, tx, oznaka)
-	treba := false
+	var drugdje stanjePrava
 	if err == nil {
-		treba, err = drugdjeCeka(ctx, tx, v)
+		drugdje, err = stanjeDrugdje(ctx, tx, ogradePrava[v.Entity], v.Entity, v.EntityID)
+	}
+	treba := drugdje.ceka(v.VersionID)
+	if err == nil {
+		err = provjeriMjestoIzmjene(ctx, tx, v, drugdje)
 	}
 	if err == nil && treba {
 		err = potpisiOdluku(ctx, tx, rec, potpis, v, razmjena.OdlukaPotvrdeno, razmjena.NacinIzmjena, "")
@@ -478,13 +487,10 @@ func potvrdiIzmjenu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpi
 	return err
 }
 
-// drugdjeCeka: verzija bi na računalu koje je nije napisalo čekala ili bila
-// odbijena, po odlukama iz knjige, bez vlastitih verzija ovog računala
-func drugdjeCeka(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
-	o := ogradePrava[v.Entity]
-	drugdje, err := stanjeDrugdje(ctx, tx, o, v.Entity, v.EntityID)
-	i, ima := drugdje.ishod(v.VersionID)
-	return ima && i.stanje != "" && i.stanje != PravaPotvrdeno, err
+// ceka: verzija po ovom stanju čeka ili je odbijena
+func (s stanjePrava) ceka(versionID string) bool {
+	i, ima := s.ishod(versionID)
+	return ima && i.stanje != "" && i.stanje != PravaPotvrdeno
 }
 
 // stanjeDrugdje je stanje zapisa kakvo računa računalo koje nema vlastitih
@@ -506,7 +512,9 @@ func stanjeDrugdje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id s
 // prije nego što je dobilo ključ ili oporavkom lozinke dok program nije
 // radio (potpisiVlastitu). Verzija s imenom ovog računala koja je stigla
 // razmjenom nije vlastita i ne potpisuje se. Zove se pri pokretanju i kad
-// računalo dobije ključ mreže. Vraća koliko je potvrda zapisa potpisano.
+// računalo dobije ključ mreže. Vraća koliko je potvrda zapisa potpisano. Uz
+// ErrSatOdluke ostalo je potpisano, a zapisi kojima vrijeme ne odgovara satu i
+// prijelaz čekaju sljedeće pokretanje.
 func PotpisiStanjePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze) (int, error) {
 	if !drziKljuc(potpis) {
 		return 0, nil
@@ -517,27 +525,36 @@ func PotpisiStanjePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder,
 		defer tx.Rollback()
 		n, err = potpisiSve(ctx, tx, rec, potpis)
 	}
-	if err == nil {
-		err = tx.Commit()
+	satKriv := errors.Is(err, ErrSatOdluke)
+	if err == nil || satKriv {
+		err = errors.Join(err, tx.Commit())
 	}
-	if err != nil {
+	if err != nil && !satKriv {
 		return 0, err
 	}
-	return n, nil
+	return n, err
 }
 
 // potpisiSve potpisuje polazno stanje i vlastite izmjene svih računa i
 // dužnosti, pa prijelaz kad ga još nema; vraća koliko je potvrda zapisa
-// potpisano
+// potpisano. Zapis kojem vrijeme ne odgovara satu preskače, a prijelaz tada
+// čeka: poslije njega bi taj zapis bez potpisa promijenio prava.
 func potpisiSve(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) (int, error) {
 	zapisi, err := zapisiPrava(ctx, tx)
 	n := 0
+	var sat error
 	for _, z := range zapisi {
 		if err == nil {
 			var k int
 			k, err = potpisiZapis(ctx, tx, rec, potpis, z[0], z[1])
 			n += k
 		}
+		if errors.Is(err, ErrSatOdluke) {
+			sat, err = uZapisu(z, err), nil
+		}
+	}
+	if err == nil {
+		err = sat
 	}
 	if err == nil {
 		err = dovrsiPrijelaz(ctx, tx, rec, potpis, zapisi)
@@ -621,7 +638,8 @@ func potpisiPolaziste(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, pot
 	if err != nil || v == nil {
 		return false, err
 	}
-	return true, potpisiSPravima(ctx, tx, rec, potpis, *v, povrsina, razmjena.OdlukaPotvrdeno, razmjena.NacinStanje, "")
+	err = potpisiSPravima(ctx, tx, rec, potpis, *v, povrsina, razmjena.OdlukaPotvrdeno, razmjena.NacinStanje, "")
+	return err == nil, err
 }
 
 // pravaZaPolaziste su prava s površine kad zapis treba potvrdu stanja, uz

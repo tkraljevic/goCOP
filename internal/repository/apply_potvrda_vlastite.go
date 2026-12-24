@@ -43,7 +43,8 @@ func potpisiVlastitu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potp
 	if err != nil || z.v == nil || z.ceka {
 		return false, err
 	}
-	return true, potpisiSPravima(ctx, tx, rec, potpis, *z.v, z.prava, razmjena.OdlukaPotvrdeno, razmjena.NacinIzmjena, "")
+	err = potpisiSPravima(ctx, tx, rec, potpis, *z.v, z.prava, razmjena.OdlukaPotvrdeno, razmjena.NacinIzmjena, "")
+	return err == nil, err
 }
 
 // zaPotpis je vlastita verzija kojoj treba potpis, s pravima

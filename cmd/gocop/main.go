@@ -1315,10 +1315,10 @@ func nakonPopisaLozinki(database *sql.DB, upisi func(context.Context) (int, erro
 // zabiljeziPotpisStanja upisuje u dnevnik koliko je potvrda stanja prava
 // potpisano, ili zašto nisu
 func zabiljeziPotpisStanja(n int, err error) {
-	switch {
-	case err != nil:
-		log.Printf("razmjena: potvrde stanja prava ključem mreže nisu potpisane: %v", err)
-	case n > 0:
+	if err != nil {
+		log.Printf("razmjena: potvrde stanja prava ključem mreže nisu sve potpisane: %v", err)
+	}
+	if n > 0 {
 		log.Printf("razmjena: potpisano %d potvrda stanja prava ključem mreže", n)
 	}
 }
