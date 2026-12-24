@@ -50,6 +50,10 @@ const (
 	// svjezaKopija: kopija mlađa od ovoga znači da je bazu upravo kopirala
 	// Postava ili instalacija, dok čvor nije radio
 	svjezaKopija = 10 * time.Minute
+	// najviseUnaprijed: toliko datum svježe kopije smije biti ispred sata
+	// računala. Kopija s datumom dalje u budućnosti nastala je dok je sat bio
+	// kriv, pa ne govori ništa o tome je li baza upravo kopirana.
+	najviseUnaprijed = time.Minute
 )
 
 // kopijaUzPokretanje je kopija baze prije prvog pokretanja ovog izdanja,
@@ -139,7 +143,7 @@ func kopirajBazu(baza, ime, staro string, sada time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if slices.ContainsFunc(kopije, func(k kopijaBaze) bool { return sada.Sub(k.kad) < svjezaKopija && potpunaKopija(k.put, baza) }) {
+	if slices.ContainsFunc(kopije, func(k kopijaBaze) bool { return jeSvjeza(k.kad, sada) && potpunaKopija(k.put, baza) }) {
 		return "", nil
 	}
 	put := filepath.Join(mapa, fmt.Sprintf("%s-%s-%s.db", ime, sada.Format("20060102-150405"), imeIzdanja(staro)))
@@ -147,6 +151,12 @@ func kopirajBazu(baza, ime, staro string, sada time.Time) (string, error) {
 		return "", err
 	}
 	return put, ostaviNajnovije(mapa, ime)
+}
+
+// jeSvjeza javlja je li kopija nastala upravo prije sada
+func jeSvjeza(kad, sada time.Time) bool {
+	prije := sada.Sub(kad)
+	return prije < svjezaKopija && prije >= -najviseUnaprijed
 }
 
 // sloziKopiju slaže kopiju baze pod privremenim imenom i tek je na kraju

@@ -262,6 +262,32 @@ func TestSpojiWALBezKopije(t *testing.T) {
 	}
 }
 
+// Kopija nastala dok je sat računala bio naprijed ne računa se kao svježa kad
+// se sat ispravi, inače se do tog datuma baza ne bi kopirala ni prije jedne
+// nadogradnje. Razlika do minute se dopušta.
+func TestKopijaIzBuducnostiNijeSvjeza(t *testing.T) {
+	sada := time.Now()
+	for unaprijed, nova := range map[time.Duration]bool{
+		60 * 24 * time.Hour: true, 2 * time.Minute: true, 30 * time.Second: false, -9 * time.Minute: false, -11 * time.Minute: true,
+	} {
+		baza := bazaZaKopiju(t)
+		mapa := filepath.Join(filepath.Dir(baza), mapaKopija)
+		if err := os.Mkdir(mapa, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		ranija := filepath.Join(mapa, "gocop-20270301-080000-0.0.80-alfa.db")
+		if err := os.WriteFile(ranija, []byte("ranija kopija"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(ranija, sada.Add(unaprijed), sada.Add(unaprijed)); err != nil {
+			t.Fatal(err)
+		}
+		if kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.93-alfa", sada); err != nil || (kopija != "") != nova {
+			t.Errorf("uz kopiju s datumom %s od sada: nova kopija %q, %v", unaprijed, kopija, err)
+		}
+	}
+}
+
 // Potpuna kopija od Postave ima WAL uz sebe ili ga baza nije ni imala
 func TestPotpunaKopijaOdPostave(t *testing.T) {
 	mapa := t.TempDir()
