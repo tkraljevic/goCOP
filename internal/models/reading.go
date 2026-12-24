@@ -396,6 +396,11 @@ type GaugeSummary struct {
 	// dva očitanja koja ga dižu. Objekt zadrži najnovije očitanje u
 	// Latest, jer nosi stanje objekta, a stadij mu je iz zadnjeg pouzdanog.
 	IzvanStadija *Reading
+	// BezVodostaja je najnovije očitanje letve kad nema vodostaja (samo
+	// temperatura vode, led), a letva je u zadnjih 14 dana bila iznad
+	// praga. Takav upis ne mijenja stadij: Latest i Previous su tada zadnja
+	// dva očitanja koja ga dižu
+	BezVodostaja *Reading
 	// Kvar je kvar mjernog uređaja zadnjeg očitanja, kako ga vidi stadij
 	// letve; nil bez kvara ili kad se ne gleda
 	Kvar *StadijUzKvar

@@ -114,19 +114,27 @@ func redakOcitanja(g models.GaugeSummary, protok ProtokLetve, znak ZnakLetve, sa
 	}
 	r.Kad = kadOcitano(l.MeasuredAt, sad)
 	r.Opis = opisOcitanja(*l, protok)
-	switch {
-	case r.BezDobrog != "":
+	if n := novijiUpis(g.BezVodostaja, sad); n != "" {
+		r.Opis += " · " + n
+	}
+	r.Vrijed = vrijednostRetka(*l)
+	if r.BezDobrog != "" {
 		r.Vrijed = "—"
-	case l.LevelCm != nil:
-		r.Vrijed = fmt.Sprintf("%d cm", *l.LevelCm)
-	case l.Level2Cm != nil:
-		r.Vrijed = "—"
-	case l.ImaLed():
-		r.Vrijed = models.NazivLeda(l.Led) // letva pod ledom: samo ledena pojava
-	default:
-		r.Vrijed = "nije očitan"
 	}
 	return r
+}
+
+// vrijednostRetka je vodostaj desno u retku popisa
+func vrijednostRetka(l models.Reading) string {
+	switch {
+	case l.LevelCm != nil:
+		return fmt.Sprintf("%d cm", *l.LevelCm)
+	case l.Level2Cm != nil:
+		return "—"
+	case l.ImaLed():
+		return models.NazivLeda(l.Led) // letva pod ledom: samo ledena pojava
+	}
+	return "nije očitan"
 }
 
 // ocitanjeRetka je očitanje koje redak popisa pokazuje, s protokom. Kad je
@@ -167,6 +175,30 @@ func izvanStadijaURetku(rd *models.Reading, sad time.Time) (znacka, kad string) 
 		znacka = models.QualityLabel(rd.Quality)
 	}
 	return znacka, fmt.Sprintf("%s · %d cm", kadOcitano(rd.MeasuredAt, sad), *rd.LevelCm)
+}
+
+// novijiUpis opisuje upis bez vodostaja noviji od onoga koji redak ili vrh
+// stranice letve pokazuje: „noviji upis 12:00 bez vodostaja: temperatura
+// vode 4,5 °C, ledostaj”; prazno kad ga nema.
+func novijiUpis(rd *models.Reading, sad time.Time) string {
+	if rd == nil {
+		return ""
+	}
+	var ima []string
+	if rd.TempC != nil {
+		ima = append(ima, "temperatura vode "+brojHRf(*rd.TempC, 1)+" °C")
+	}
+	if rd.FlowM3s != nil {
+		ima = append(ima, "protok "+brojProtoka(*rd.FlowM3s)+" m³/s")
+	}
+	if led := rd.OpisLeda(); led != "" {
+		ima = append(ima, led)
+	}
+	s := "noviji upis " + kadOcitano(rd.MeasuredAt, sad) + " bez vodostaja"
+	if len(ima) > 0 {
+		s += ": " + strings.Join(ima, ", ")
+	}
+	return s
 }
 
 // opisOcitanja: kako je očitano i tko, uz nizvodnu stranu, protok,

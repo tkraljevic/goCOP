@@ -321,8 +321,12 @@ type ReadingHistoryData struct {
 	VrhIzDobrog    bool
 	VrhBezDobrog   bool
 	// VrhStadij je značka stadija na vrhu kad je u B iz zadnjeg dobrog
-	// očitanja, a ne iz zadnjeg (vrhUB); nil inače
+	// očitanja, a ne iz zadnjeg (vrhUB), ili siva „nije provjereno” kad se
+	// za označenu letvu ne zna ima li dobrog (vrhUA); nil inače
 	VrhStadij *ZnackaStadija
+	// NovijiUpis je rečenica o upisu bez vodostaja (temperatura vode, led)
+	// novijem od očitanja na vrhu (postaviVrh); prazno inače
+	NovijiUpis string
 
 	// Presjek korita ispod grafa: gdje se voda nalazi u koritu. Ne pod istu
 	// os kao graf — korito je na Batini 1.643 cm, a graf niske vode 16 —
@@ -817,7 +821,7 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 	postaviFaze(all, func(cm *int) models.DefensePhase { return h.readingService.PhaseFor(thresholdStation, cm) })
 	// Zadnje očitanje se uzima tek kad su faze izračunate, inače zaglavlje
 	// stranice ne zna je li koja faza obrane na snazi
-	data.Latest = zadnjeZaVrh(all, structure != nil)
+	data.postaviVrh(all, structure != nil)
 	h.kvarNaStranici(ctx, &data, station, all)
 
 	years := map[int]bool{}
@@ -1763,6 +1767,44 @@ func zadnjeZaZaglavlje(ocitanja []models.Reading) *models.Reading {
 	for _, rd := range ocitanja {
 		if !rd.VodostajIzvanStadija() {
 			return &rd
+		}
+	}
+	return nil
+}
+
+// postaviVrh upisuje očitanje za vrh stranice (zadnjeZaVrh). Kad najnovije
+// očitanje letve nema vodostaja (samo temperatura vode ili led), a letva je
+// u zadnjih 14 dana bila iznad praga, na vrhu ostaje zadnji vodostaj sa
+// stadijem, a o novijem upisu piše rečenica (NovijiUpis), kao u popisu
+// Očitanja.
+func (data *ReadingHistoryData) postaviVrh(ocitanja []models.Reading, objekt bool) {
+	data.Latest = zadnjeZaVrh(ocitanja, objekt)
+	if objekt || data.Latest == nil || data.Latest.LevelCm != nil {
+		return
+	}
+	if v := ranijiVodostaj(ocitanja, data.Latest.MeasuredAt); v != nil {
+		data.NovijiUpis = velikoSlovo(novijiUpis(data.Latest, time.Now())) + "."
+		data.Latest = v
+	}
+}
+
+// ranijiVodostaj je zadnje očitanje čiji vodostaj diže stadij, kad je letva
+// u service.ProzorDobrog prije kad bila iznad praga; inače nil. Isto pravilo
+// kao u pregledu letava (service.ReadingService.Overview).
+func ranijiVodostaj(ocitanja []models.Reading, kad time.Time) *models.Reading {
+	var zadnje *models.Reading
+	for _, o := range ocitanja {
+		if kad.Sub(o.MeasuredAt) > service.ProzorDobrog {
+			break
+		}
+		if o.LevelCm == nil || o.VodostajIzvanStadija() {
+			continue
+		}
+		if zadnje == nil {
+			zadnje = &o
+		}
+		if o.Phase.InForce() {
+			return zadnje
 		}
 	}
 	return nil
