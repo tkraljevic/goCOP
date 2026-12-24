@@ -161,7 +161,7 @@ func PDFVodocuvarskaKnjiga(listovi []models.VodocuvarskiList, ime string, godina
 		}
 		d.TekstSredina(d.W/2, d.Y, 9, false, prvi.Datum.In(models.Zagreb).Format("02.01.2006.")+" – "+zadnji.Datum.In(models.Zagreb).Format("02.01.2006."))
 	}
-	d.TekstBoja(d.Lijevo, d.H-d.Dolje, 6.5, false, "Knjiga je zaključena istekom godine i čuva se u goCOP-u; ispis iz programa, listovi nose potpise kako su dani u programu.", sivaTekst)
+	d.TekstBoja(d.Lijevo, d.H-d.Dolje, 6.5, false, "Knjiga se zaključuje nakon 15. siječnja iduće godine i čuva se u goCOP-u; ispis iz programa, listovi nose potpise kako su dani u programu.", sivaTekst)
 	// listovi od najstarijeg, po broju; nacrti bez broja na kraju
 	poredani := append([]models.VodocuvarskiList{}, listovi...)
 	for i := 0; i < len(poredani); i++ {

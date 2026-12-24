@@ -198,8 +198,8 @@ func danZaslona(t *time.Time) string {
 	return t.In(Zagreb).Format("2. 1. 2006.")
 }
 
-// DanaObrane je broj kalendarskih dana od početka dnevnika do kraja, a dok
-// traje do danas, oba dana uključena. Bez početka je nula.
+// DanaObrane je broj dana u kalendaru od početka dnevnika do kraja, a dok
+// traje do danas, oba dana uključena (BrojDanaObrane). Bez početka je nula.
 func (j Journal) DanaObrane(danas time.Time) int {
 	if j.StartedAt == nil {
 		return 0
@@ -208,14 +208,7 @@ func (j Journal) DanaObrane(danas time.Time) int {
 	if j.EndedAt != nil {
 		kraj = *j.EndedAt
 	}
-	od := j.StartedAt.In(Zagreb)
-	do := kraj.In(Zagreb)
-	a := time.Date(od.Year(), od.Month(), od.Day(), 12, 0, 0, 0, time.UTC)
-	b := time.Date(do.Year(), do.Month(), do.Day(), 12, 0, 0, 0, time.UTC)
-	if b.Before(a) {
-		return 0
-	}
-	return int(b.Sub(a).Hours()/24) + 1
+	return BrojDanaObrane(*j.StartedAt, kraj)
 }
 
 // ZapisNakonOvjere javlja je li zapis upisan nakon ovjere dnevnika. Ovjeren

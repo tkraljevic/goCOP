@@ -160,7 +160,7 @@ func TestProvjeraLozinkeNovomVezom(t *testing.T) {
 	if p.ewsKlijentZa(ja) == pin.ewsKlijentZa(ja) {
 		t.Error("račun sustava i osobni sandučić dijele klijent")
 	}
-	if svjeza.ewsKlijentZa(ja) == svjeza.ewsKlijentZa(ja) {
+	if prvi, drugi := svjeza.ewsKlijentZa(ja), svjeza.ewsKlijentZa(ja); prvi == drugi {
 		t.Error("nova veza ne smije doći iz skupa")
 	}
 }

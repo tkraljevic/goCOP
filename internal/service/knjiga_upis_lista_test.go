@@ -13,7 +13,7 @@ import (
 // premjestiPeru premješta Peru Perića izmjenom zaduženja u mjestu na
 // dionicu P.2.1 područja 2; zaduženje na P.1.1 stoji od prije mjesec dana
 // do izmjene, sada. Vraća dan prije dva dana, kad je čuvao P.1.1; kad taj
-// dan pada u prošlu godinu (knjiga arhivirana), test se preskače.
+// dan pada u prošlu godinu, test se preskače.
 func (k *knjigaProba) premjestiPeru(t *testing.T) time.Time {
 	t.Helper()
 	sad := time.Now().In(models.Zagreb)

@@ -14,8 +14,9 @@ import (
 // ulazi kad mu je dan prošao (od 00:00 idućeg dana, po hrvatskom vremenu), a
 // još nije predan; to vrijedi i za nacrt otvoren unaprijed kad mu dan prođe.
 // Ne ulaze nacrti za danas i za buduće dane, predani listovi ni listovi
-// preneseni iz ranije evidencije (BP16), a ni knjiga arhivirana istekom
-// godine: u nju se više ne upisuje, pa se ni list iz nje ne može predati.
+// preneseni iz ranije evidencije (BP16), a ni listovi iz zaključene knjige:
+// oni se više ne mogu predati. Listovi prošle godine ulaze do 15. siječnja,
+// dok im rok ne prođe (RokKnjige).
 // Ne ulazi ni list koji je otvorio samo program (akt, upis rukovoditelja),
 // a vodočuvar na njemu nije ništa upisao (vodocuvarPisao).
 
@@ -24,18 +25,22 @@ import (
 func (s *VodocuvarService) SetSat(f func() time.Time) { s.sad = f }
 
 // NepredaniListovi vraća, redom dana, listove osobe koje nije potpisala i
-// predala, a dan im je prošao (nepredaniListovi), iz knjige tekuće godine
-// po satu servisa. Tko ne vodi dnevnik nema ni lista koji bi mogao predati.
+// predala, a dan im je prošao (nepredaniListovi), iz knjiga koje se još
+// predaju (godineZaPredaju). Tko ne vodi dnevnik nema ni lista koji bi mogao
+// predati.
 func (s *VodocuvarService) NepredaniListovi(ctx context.Context, u *models.User) ([]models.VodocuvarskiList, error) {
 	if !VodiDnevnik(u) {
 		return nil, nil
 	}
-	sad := s.sada()
-	knjiga, err := s.repo.List(ctx, repository.FiltarListova{UserID: u.ID.String(), Godina: sad.In(models.Zagreb).Year()})
-	if err != nil {
-		return nil, err
+	var listovi []models.VodocuvarskiList
+	for _, godina := range s.godineZaPredaju() {
+		knjiga, err := s.repo.List(ctx, repository.FiltarListova{UserID: u.ID.String(), Godina: godina})
+		if err != nil {
+			return nil, err
+		}
+		listovi = append(listovi, knjiga...)
 	}
-	return nepredaniListovi(knjiga, sad), nil
+	return nepredaniListovi(listovi, s.sada()), nil
 }
 
 // nepredaniListovi su, redom dana, nacrti iz knjige čiji je dan prošao: po
@@ -76,15 +81,17 @@ func vodocuvarPisao(l models.VodocuvarskiList) bool {
 // NepredaniUSektoru vraća nepredane listove svih vodočuvara sektora koje
 // osoba smije čitati, po istom pravilu kao NepredaniListovi za jednu osobu
 func (s *VodocuvarService) NepredaniUSektoru(ctx context.Context, perms *models.UserPermissions, sektor string) ([]models.VodocuvarskiList, error) {
-	sad := s.sada()
-	svi, err := s.Tudji(ctx, perms, repository.FiltarListova{Sektor: sektor, Godina: sad.In(models.Zagreb).Year()})
-	if err != nil {
-		return nil, err
-	}
 	poOsobi := map[string][]models.VodocuvarskiList{}
-	for _, l := range svi {
-		poOsobi[l.UserID] = append(poOsobi[l.UserID], l)
+	for _, godina := range s.godineZaPredaju() {
+		svi, err := s.Tudji(ctx, perms, repository.FiltarListova{Sektor: sektor, Godina: godina})
+		if err != nil {
+			return nil, err
+		}
+		for _, l := range svi {
+			poOsobi[l.UserID] = append(poOsobi[l.UserID], l)
+		}
 	}
+	sad := s.sada()
 	var out []models.VodocuvarskiList
 	for _, knjiga := range poOsobi {
 		out = append(out, nepredaniListovi(knjiga, sad)...)

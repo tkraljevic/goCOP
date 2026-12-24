@@ -267,10 +267,12 @@ func (s *MtsService) provjeriZaprimanje(ctx context.Context, perms *models.UserP
 	return nil
 }
 
-// dolazak slaže redak na odredištu pošiljke
+// dolazak slaže redak na odredištu pošiljke. Oblik je onaj koji je zapisan pri
+// slanju, i kad se u katalogu u međuvremenu promijenilo kako se vrsta vodi:
+// inače bi dva retka iste pošiljke imala različit oblik.
 func dolazak(p models.Posiljka, u *models.User, dan time.Time, kolicina float64, vrsta, napomena string) models.Promet {
 	sl := p.Slanje
-	return models.Promet{Datum: dan, VrstaID: sl.VrstaID, Oblik: sl.Oblik, Kolicina: kolicina, Vrsta: vrsta, Sektor: p.PremaSektor,
+	return models.Promet{Datum: dan, VrstaID: sl.VrstaID, Oblik: p.ZapisanOblik, Kolicina: kolicina, Vrsta: vrsta, Sektor: p.PremaSektor,
 		SkladisteID: sl.PremaSkladisteID, AreaID: sl.PremaAreaID, SectionCode: sl.PremaSectionCode, StructureID: sl.PremaStructureID, Mjesto: sl.PremaMjesto,
 		VezaID: sl.VezaID, JournalID: sl.JournalID, Nalozio: sl.Nalozio, Dokument: sl.Dokument, Napomena: napomena,
 		UserID: u.ID.String(), UserName: u.FullName}

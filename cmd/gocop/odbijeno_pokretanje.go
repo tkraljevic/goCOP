@@ -20,8 +20,9 @@ import (
 // migracije: ključ čvora (provjeriKljuc), pa ime protokola mreže pod kojim
 // je baza ušla u mrežu (peers.ProvjeriProtokolMreze). Kopirana mapa
 // podataka pokrenuta s drugim [sync] protokol ne kreće, da testna simulacija
-// ne radi s pravim članstvom. Obje provjere bazu samo čitaju. Tekst za
-// korisnika daje porukaPokretanja, ovdje i nigdje drugdje.
+// ne radi s pravim članstvom. Obje provjere iz baze samo čitaju, ali SQLite
+// pri zatvaranju u nju upiše WAL koji je ostao od prekinutog rada i obriše ga.
+// Tekst za korisnika daje porukaPokretanja, ovdje i nigdje drugdje.
 func provjeriPokretanje(cfg config.Config, cfgFrom string, dopustiNovi bool) error {
 	if err := provjeriKljuc(cfg, cfgFrom, dopustiNovi); err != nil {
 		return porukaPokretanja(err)
@@ -30,7 +31,9 @@ func provjeriPokretanje(cfg config.Config, cfgFrom string, dopustiNovi bool) err
 		return porukaPokretanja(err)
 	}
 	// prvo pokretanje novog izdanja kopira bazu prije nego je promijeni, i
-	// bez Postave (slika za Docker, ručno pokretanje); bazu ne dira
+	// bez Postave (slika za Docker, ručno pokretanje). Kopija bazu ne dira.
+	// Glavna je baza ovdje u pravilu već bez WAL-a, jer su ga provjere iznad
+	// upisale u nju; uz bazu sadržaja WAL može još stajati.
 	return kopijaUzPokretanje(cfg.DB)
 }
 

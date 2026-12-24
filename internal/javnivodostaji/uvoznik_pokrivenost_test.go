@@ -31,14 +31,15 @@ import (
 // Javni popis Hrvatskih voda, sektori postaja, preuzimanje jedne letve kad
 // izvor zakaže, i čitači s prijavom (HydroView, mletva).
 
-// popisHV je popis postaja kakav vraća karta Hrvatskih voda
-const popisHV = `[{"PostajaID":425,"Sifra":"7044","Naziv":"Dalj","ZadnjeOcitanjeVrijednost":210,"ZadnjeOcitanje":"18.09.2026. 10:00 h"},` +
-	`{"PostajaID":424,"Sifra":"7041","Naziv":"Batina","ZadnjeOcitanjeVrijednost":-120,"ZadnjeOcitanje":"18.09.2026. 09:00 h"},` +
-	`{"PostajaID":900,"Sifra":"9","Naziv":"Siga","ZadnjeOcitanjeVrijednost":15,"ZadnjeOcitanje":"nepoznato"},` +
-	`{"PostajaID":901,"Sifra":"10","Naziv":"Mohovo","ZadnjeOcitanjeVrijednost":null,"ZadnjeOcitanje":"18.09.2026. 10:00 h"}]`
+// popisHV je popis postaja u obliku koji vraća karta Hrvatskih voda; postaje
+// i brojke su izmišljene
+const popisHV = `[{"PostajaID":912,"Sifra":"0001","Naziv":"Gornje Primjerovo","ZadnjeOcitanjeVrijednost":37,"ZadnjeOcitanje":"03.04.2001. 10:00 h"},` +
+	`{"PostajaID":911,"Sifra":"0002","Naziv":"Donje Primjerovo","ZadnjeOcitanjeVrijednost":-12,"ZadnjeOcitanje":"03.04.2001. 09:00 h"},` +
+	`{"PostajaID":913,"Sifra":"0003","Naziv":"Srednje Primjerovo","ZadnjeOcitanjeVrijednost":15,"ZadnjeOcitanje":"nepoznato"},` +
+	`{"PostajaID":914,"Sifra":"0004","Naziv":"Zadnje Primjerovo","ZadnjeOcitanjeVrijednost":null,"ZadnjeOcitanje":"03.04.2001. 10:00 h"}]`
 
 // hvStranice: popis, sektori A i B s postajama, ostali sektori prazni;
-// stranica postaje 424 javlja grešku, kao kod postaja izvan sektora
+// stranica postaje 911 javlja grešku, kao kod postaja izvan sektora
 func hvStranice(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodPost && r.URL.Path == "/Mapa/DohvatiPostajeZaMapu":
@@ -50,9 +51,9 @@ func hvStranice(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Host == "mvodostaji.voda.hr" && r.URL.Path == "/Home/PregledVodostaja":
 		switch r.URL.Query().Get("sektorID") {
 		case "1":
-			_, _ = w.Write([]byte(`<a href="/Home/PregledVodostajaPostaje?sektorID=1&bpID=3&postajaID=425">Dalj</a>`))
+			_, _ = w.Write([]byte(`<a href="/Home/PregledVodostajaPostaje?sektorID=1&bpID=3&postajaID=912">Gornje Primjerovo</a>`))
 		case "2":
-			_, _ = w.Write([]byte(`<a href="?postajaID=424">Batina</a><a href="?postajaID=0">ništa</a>`))
+			_, _ = w.Write([]byte(`<a href="?postajaID=911">Donje Primjerovo</a><a href="?postajaID=0">ništa</a>`))
 		default:
 			_, _ = w.Write([]byte(`<p>prazno</p>`))
 		}
@@ -83,15 +84,15 @@ func TestPostajeSaSektorima(t *testing.T) {
 	for _, x := range postaje {
 		redom = append(redom, x.Naziv+":"+strconv.Itoa(x.Sektor))
 	}
-	if got := strings.Join(redom, ","); got != "Batina:2,Dalj:1,Mohovo:0,Siga:0" {
+	if got := strings.Join(redom, ","); got != "Donje Primjerovo:2,Gornje Primjerovo:1,Srednje Primjerovo:0,Zadnje Primjerovo:0" {
 		t.Errorf("postaje: %s", got)
 	}
 	n := len(p.zahtjevi())
-	if s, err := c.NadjiSektor(context.Background(), 425); err != nil || s != 1 {
-		t.Errorf("sektor Dalja: %d %v", s, err)
+	if s, err := c.NadjiSektor(context.Background(), 912); err != nil || s != 1 {
+		t.Errorf("sektor Gornjeg Primjerova: %d %v", s, err)
 	}
-	if _, err := c.NadjiSektor(context.Background(), 900); err == nil || !strings.Contains(err.Error(), "postaje 900 nema") {
-		t.Errorf("Siga nije ni u jednom sektoru: %v", err)
+	if _, err := c.NadjiSektor(context.Background(), 913); err == nil || !strings.Contains(err.Error(), "postaje 913 nema") {
+		t.Errorf("Srednje Primjerovo nije ni u jednom sektoru: %v", err)
 	}
 	if len(p.zahtjevi()) != n {
 		t.Error("sektori se ne smiju čitati iznova unutar dana")
@@ -115,7 +116,7 @@ func TestPostajeBezSektora(t *testing.T) {
 	if err != nil || len(postaje) != 4 || postaje[0].Sektor != 0 {
 		t.Errorf("bez sektora: %+v %v", postaje, err)
 	}
-	if _, err := c.NadjiSektor(context.Background(), 424); err == nil || !strings.Contains(err.Error(), "503") {
+	if _, err := c.NadjiSektor(context.Background(), 911); err == nil || !strings.Contains(err.Error(), "503") {
 		t.Errorf("greška sektora: %v", err)
 	}
 
@@ -130,7 +131,7 @@ func TestPostajeBezSektora(t *testing.T) {
 	if _, err := odbijen.Postaje(context.Background()); err == nil || err.Error() != "/Mapa/DohvatiPostajeZaMapu: 403 Forbidden" {
 		t.Errorf("odbijen popis: %v", err)
 	}
-	if _, err := odbijen.Ocitanja(context.Background(), 424); err == nil || !strings.Contains(err.Error(), "403") {
+	if _, err := odbijen.Ocitanja(context.Background(), 911); err == nil || !strings.Contains(err.Error(), "403") {
 		t.Errorf("odbijena očitanja: %v", err)
 	}
 }
@@ -139,7 +140,7 @@ func TestPostajeBezSektora(t *testing.T) {
 // lokalni poslužitelj.
 func TestClientOsnovaIZadaniKlijent(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/Home/PregledPodatakaPostaje" || r.URL.Query().Get("id") != "424" {
+		if r.URL.Path != "/Home/PregledPodatakaPostaje" || r.URL.Query().Get("id") != "911" {
 			http.NotFound(w, r)
 			return
 		}
@@ -147,7 +148,7 @@ func TestClientOsnovaIZadaniKlijent(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	c := &Client{Base: srv.URL + "/", HTTP: srv.Client()} // zadani klijent na lokalnu adresu ne ide
-	r, err := c.OcitanjaSAdrese(context.Background(), AdresaPostaje(Postaja{ID: 424, Sektor: 2}))
+	r, err := c.OcitanjaSAdrese(context.Background(), AdresaPostaje(Postaja{ID: 911, Sektor: 2}))
 	if err != nil || len(r) != 3 {
 		t.Errorf("očitanja: %+v %v", r, err)
 	}
@@ -184,13 +185,14 @@ func TestSPopisa(t *testing.T) {
 	u := NoviUvoznik(&probnoSpremiste{}, nil)
 	podmetni(u, hvStranice)
 	ctx := context.Background()
-	r, ok := u.SPopisa(ctx, AdresaPostaje(Postaja{ID: 424}))
-	if !ok || len(r) != 1 || *r[0].LevelCm != -120 || !r[0].Kad.Equal(time.Date(2026, 9, 18, 7, 0, 0, 0, time.UTC)) {
-		t.Errorf("Batina s popisa: %+v %v", r, ok)
+	popis := &popisKruga{}
+	r, ok := u.sPopisa(ctx, popis, AdresaPostaje(Postaja{ID: 911}))
+	if !ok || *r.LevelCm != -12 || !r.Kad.Equal(time.Date(2001, 4, 3, 7, 0, 0, 0, time.UTC)) {
+		t.Errorf("Donje Primjerovo s popisa: %+v %v", r, ok)
 	}
-	for _, a := range []string{"https://mvodostaji.voda.hr/", AdresaPostaje(Postaja{ID: 900}), AdresaPostaje(Postaja{ID: 901}), AdresaPostaje(Postaja{ID: 77}),
+	for _, a := range []string{"https://mvodostaji.voda.hr/", AdresaPostaje(Postaja{ID: 913}), AdresaPostaje(Postaja{ID: 914}), AdresaPostaje(Postaja{ID: 77}),
 		"https://mvodostaji.voda.hr/?postajaID=99999999999999999999"} {
-		if r, ok := u.SPopisa(ctx, a); ok {
+		if r, ok := u.sPopisa(ctx, popis, a); ok {
 			t.Errorf("%s: %+v", a, r)
 		}
 	}
@@ -218,12 +220,19 @@ func TestUvoznikPostaje(t *testing.T) {
 // Kad stranica postaje Hrvatskih voda javi grešku, upisuje se zadnje
 // očitanje s popisa, bez greške na letvi.
 func TestPreuzmiSPopisaKadStranicaPukne(t *testing.T) {
-	st := models.Station{ID: uuid.New(), Name: "Batina", Code: "batina", JavniURL: AdresaPostaje(Postaja{ID: 424, Sektor: 2})}
+	st := models.Station{ID: uuid.New(), Name: "Donje Primjerovo", Code: "donje-primjerovo", JavniURL: AdresaPostaje(Postaja{ID: 911, Sektor: 2})}
 	sp := &probnoSpremiste{postojeca: map[int64]bool{}}
 	u := NoviUvoznik(sp, nil)
-	podmetni(u, hvStranice)
+	podmetni(u, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == putPopisa {
+			sat := time.Now().In(models.Zagreb).Truncate(time.Hour).Format("02.01.2006. 15:04")
+			_, _ = w.Write([]byte(strings.Replace(popisHV, "03.04.2001. 09:00", sat, 1)))
+			return
+		}
+		hvStranice(w, r)
+	})
 	s := u.Preuzmi(context.Background(), &st)
-	if s.Greska != "" || s.Novih != 1 || s.Preuzeto != 1 || len(sp.upisano) != 1 || *sp.upisano[0].LevelCm != -120 {
+	if s.Greska != "" || s.Novih != 1 || s.Preuzeto != 1 || len(sp.upisano) != 1 || *sp.upisano[0].LevelCm != -12 {
 		t.Errorf("stanje %+v, upisano %+v", s, sp.upisano)
 	}
 }
@@ -283,9 +292,10 @@ func TestPreuzmiRubovi(t *testing.T) {
 // Mađarska letva: kad vizugy.hu ima starije sate, noviji dolaze s
 // DanubeHIS-a; kad ni DanubeHIS ne odgovara, letva nosi grešku vizugyja.
 func TestPreuzmiVizugySRezervom(t *testing.T) {
-	st := models.Station{ID: uuid.New(), Name: "Mohács", Code: "mohacs", JavniURL: "proba://mohacs"}
+	// šifra je iz RezervaDanubeHIS, da letva ima rezervu; ostalo je izmišljeno
+	st := models.Station{ID: uuid.New(), Name: "Primjerovo", Code: "mohacs", JavniURL: "proba://primjerovo"}
 	ctx := context.Background()
-	vizugy := stalniIzvor{naziv: PodrijetloVizugy, redci: []Redak{{Kad: time.Date(2026, 9, 30, 4, 0, 0, 0, time.UTC), LevelCm: intPtr(-38)}}}
+	vizugy := stalniIzvor{naziv: PodrijetloVizugy, redci: []Redak{{Kad: time.Date(2001, 4, 3, 7, 0, 0, 0, time.UTC), LevelCm: intPtr(12)}}}
 
 	sp := &probnoSpremiste{postojeca: map[int64]bool{}}
 	u := NoviUvoznik(sp, nil)
@@ -361,14 +371,14 @@ func TestProtociRubovi(t *testing.T) {
 		t.Error(a)
 	}
 	c, p := klijentIz(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`<td>18.09.26.</td><td>10:00</td><td>1234,5</td>`))
+		_, _ = w.Write([]byte(`<td>03.04.01.</td><td>10:00</td><td>1234,5</td>`))
 	})
 	c.Base = "http://lokalno"
-	r, err := c.Protoci(context.Background(), Postaja{ID: 424, Sektor: 0})
+	r, err := c.Protoci(context.Background(), Postaja{ID: 911, Sektor: 0})
 	if err != nil || len(r) != 1 || *r[0].FlowM3s != 1234.5 {
 		t.Errorf("protoci: %+v %v", r, err)
 	}
-	if z := p.zahtjevi(); z[0] != "GET http://lokalno/Home/PregledProtokaPostaje?sektorID=1&bpID=0&postajaID=424" {
+	if z := p.zahtjevi(); z[0] != "GET http://lokalno/Home/PregledProtokaPostaje?sektorID=1&bpID=0&postajaID=911" {
 		t.Errorf("zahtjev %v", z)
 	}
 	c404, _ := klijentIz(stranice(nil))

@@ -108,6 +108,32 @@ func (v VrstaSredstva) SviOblici() []string {
 // ImaOblike javlja vodi li se vrsta u više oblika
 func (v VrstaSredstva) ImaOblike() bool { return len(v.Oblici) > 0 }
 
+// VodiKao kaže u kojem se obliku vrsta broji kad je zapisana u zadanom.
+// Zapis može biti stariji od izmjene kataloga ili doći s računala koje za nju
+// još nije znalo. Dok se vrsta vodi prazno i napunjeno, zapis bez oblika je
+// prazno; dok se vodi zajedno, oblik se ne gleda. Isto pravilo za promet
+// provodi baza (oblikPrometaSQL).
+func (v VrstaSredstva) VodiKao(oblik string) string {
+	if !v.ImaOblike() {
+		return OblikOsnovni
+	}
+	if oblik == OblikOsnovni {
+		return OblikPrazno
+	}
+	return oblik
+}
+
+// OblikZapisa kaže koji se oblik pokazuje uz promet u knjizi, Događanjima i
+// Excelu prometa: onaj koji je upisan, i kad se vrsta danas vodi drukčije.
+// Samo zapis bez oblika čita se po katalogu (VodiKao). Potvrda ni to ne čini,
+// nego pokazuje što je zapisano.
+func (v VrstaSredstva) OblikZapisa(oblik string) string {
+	if oblik != OblikOsnovni {
+		return oblik
+	}
+	return v.VodiKao(oblik)
+}
+
 // Skladiste je mjesto na kojem sredstva stoje. Vezuje se na branjeno
 // područje, a kad stoji u tuđem krugu ili u našem objektu, i na firmu
 // odnosno objekt iz registra — pa se adresa i kontakt ne prepisuju.
@@ -301,9 +327,10 @@ func (p Promet) PremaNaziv() string {
 // Posiljka je roba na putu: redak slanja i koliko je od njega zaprimljeno
 // ili otpisano kao manjak pri prijevozu
 type Posiljka struct {
-	Slanje      Promet
-	Zaprimljeno float64
-	PremaSektor string // sektor odredišnog skladišta; za teren sektor skladišta koje je poslalo
+	Slanje       Promet // oblik je onaj u kojem se vrsta sada vodi, kao u stanju
+	ZapisanOblik string // oblik kako je upisan pri slanju; s njim se upisuje i dolazak
+	Zaprimljeno  float64
+	PremaSektor  string // sektor odredišnog skladišta; za teren sektor skladišta koje je poslalo
 }
 
 // NaPutu je količina koja još nije stigla
@@ -490,10 +517,21 @@ type PopisnaStavka struct {
 	Jedinica   string `json:"-"`
 	Grupa      string `json:"-"`
 	RedniBroj  int    `json:"-"` // redni broj vrste u katalogu, za stupac „R. br.”
+	// Dodano: retka u spremljenom nacrtu nema, nego ga je program dodao pri
+	// otvaranju s količinom po knjizi, pa ga tek treba prebrojati
+	Dodano bool `json:"-"`
+	// KnjiznoPrije je knjižno stanje koje je nacrt pokazivao kad je spremljen,
+	// a poslije se promijenilo, pa redak treba ponovno prebrojati. Kad promjene
+	// nema, prazno je.
+	KnjiznoPrije *float64 `json:"-"`
 }
 
 // Razlika je koliko popis odstupa od knjige: pozitivno višak, negativno manjak
 func (s PopisnaStavka) Razlika() float64 { return s.Utvrdjeno - s.Knjizno }
+
+// UKnjizi javlja ima li retka u knjizi. Redak kojem se knjižno stanje
+// promijenilo broji se i kad je sada nula, da ne ostane skriven.
+func (s PopisnaStavka) UKnjizi() bool { return s.Knjizno != 0 || s.KnjiznoPrije != nil }
 
 // Zakljucen javlja je li inventura zaključena i proknjižen
 func (p Popis) Zakljucen() bool { return p.ZakljucenoAt != nil }

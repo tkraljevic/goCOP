@@ -73,13 +73,13 @@ func TestListNakonPonociKrozRute(t *testing.T) {
 	forma := func(otvoreno string) url.Values {
 		return url.Values{"datum": {jucer}, "od": {"07:30"}, "do": {"15:30"}, "opis": {"obilazak nasipa do mraka"}, "otvoreno": {otvoreno}}
 	}
-	if w := o.zovi(t, o.vodocuvar, http.MethodPost, "/vodocuvar/spremi", forma("")); !strings.Contains(mustUnescape(w.Header().Get("Location")), "više se ne otvara") {
-		t.Errorf("bez oznake jučerašnji list se otvorio: %s", mustUnescape(w.Header().Get("Location")))
+	if s := ishodSpremanja(o.zovi(t, o.vodocuvar, http.MethodPost, "/vodocuvar/spremi", forma(""))); !strings.Contains(s, "više se ne otvara") {
+		t.Errorf("bez oznake jučerašnji list se otvorio: %s", s)
 	}
 	ozn := o.vodH.otvaranje.oznaka(o.vodocuvar.ID.String(), dan, dan.Add(23*time.Hour+50*time.Minute))
 	w := o.zovi(t, o.vodocuvar, http.MethodPost, "/vodocuvar/spremi", forma(ozn))
-	if strings.Contains(mustUnescape(w.Header().Get("Location")), "error") {
-		t.Fatalf("jučerašnji list s oznakom: %s", mustUnescape(w.Header().Get("Location")))
+	if s := ishodSpremanja(w); !strings.Contains(s, "List je spremljen") {
+		t.Fatalf("jučerašnji list s oznakom: %s", s)
 	}
 	l, err := o.repo.ZaDan(t.Context(), o.vodocuvar.ID.String(), dan)
 	if err != nil || l == nil || l.Opis != "obilazak nasipa do mraka" {

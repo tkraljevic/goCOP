@@ -83,7 +83,7 @@ func TestTrajanjeEpizodeUDanima(t *testing.T) {
 		kraj time.Time
 		dana int
 	}{
-		// dani se broje kao pune 24 h plus jedan, a ne kalendarski
+		// početak je 2. 3. u 0 h po hrvatskom vremenu; broje se dani u kalendaru
 		{pocetak.Add(2 * time.Hour), 1},
 		{pocetak.Add(23*time.Hour + 59*time.Minute), 1},
 		{pocetak.Add(24 * time.Hour), 2},

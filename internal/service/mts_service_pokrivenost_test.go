@@ -116,8 +116,8 @@ func TestMtsBrojSkladistaBrojiAktivna(t *testing.T) {
 	}
 }
 
-// Kad katalog vrsti makne oblike, promet u starom obliku ne smije nestati
-// iz stanja
+// Kad vrsta izgubi oblike dok je ima (izmjena s drugog računala), promet u
+// starom obliku ne smije nestati iz stanja: vodi se zajedno
 func TestMtsStanjeCuvaOblikKojegKatalogViseNema(t *testing.T) {
 	s, sk, ctx, u, uprava := pripremiMts(t)
 	vrece := "vrece-50x80"
@@ -130,7 +130,7 @@ func TestMtsStanjeCuvaOblikKojegKatalogViseNema(t *testing.T) {
 		t.Fatal(err)
 	}
 	v.Oblici = nil
-	if err := s.SpremiVrstu(ctx, v); err != nil {
+	if err := s.repo.SaveVrsta(ctx, v); err != nil {
 		t.Fatal(err)
 	}
 	st, err := s.StanjeSkladista(ctx, sk.ID, nil)
@@ -141,7 +141,7 @@ func TestMtsStanjeCuvaOblikKojegKatalogViseNema(t *testing.T) {
 		if sv.Vrsta.ID != vrece {
 			continue
 		}
-		if sv.Ukupno != 700 || sv.PoOblicima[models.OblikPrazno] != 700 || sv.PoOblicima[models.OblikOsnovni] != 0 {
+		if sv.Ukupno != 700 || sv.PoOblicima[models.OblikOsnovni] != 700 || len(sv.PoOblicima) != 1 {
 			t.Errorf("stanje vreća bez oblika u katalogu: ukupno %v, po oblicima %v", sv.Ukupno, sv.PoOblicima)
 		}
 		return

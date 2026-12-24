@@ -103,7 +103,12 @@ var katalogPribor = []katalogRedak{
 }
 
 // KatalogSredstava vraća propisani popis kao vrste, s rednim brojevima
-// unutar skupine kakve obrazac ima
+// unutar skupine kakve obrazac ima.
+//
+// Popis se upisuje samo u praznu tablicu, pa nova stavka kataloga ne stigne na
+// računala koja već rade. Računalo ponovno postavljeno pod istim imenom upiše
+// je sebi, ali je ne pošalje drugima. Zato se nova stavka uvodi posebnom
+// dopunom, a ne samo izmjenom ovog popisa.
 func KatalogSredstava() []VrstaSredstva {
 	var out []VrstaSredstva
 	for _, g := range []struct {

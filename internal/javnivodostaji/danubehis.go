@@ -21,6 +21,7 @@
 package javnivodostaji
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log"
@@ -82,6 +83,9 @@ const RezervaNakon = 2 * time.Hour
 type DanubeHIS struct {
 	Client *Client
 	Base   string // prazno znači prava stranica; test podmeće svoju
+	// BezProtoka: samo vodostaji. Rezerva protok čita zasebno, sa svojim
+	// rokom (protokRezerve).
+	BezProtoka bool
 }
 
 // Naziv je danubehis.org
@@ -120,15 +124,11 @@ func (d DanubeHIS) Ocitanja(ctx context.Context, adresa string) ([]Redak, error)
 	if oznaka == "" {
 		return nil, fmt.Errorf("adresa nema oznaku postaje (…/results/XX…_HYDRO)")
 	}
-	vodostaji, protoci := AdresaDanubeHIS(oznaka), AdresaDanubeHISProtok(oznaka)
+	vodostaji := AdresaDanubeHIS(oznaka)
 	if d.Base != "" {
-		vodostaji, protoci = d.Base+"/results/"+oznaka+"/h", d.Base+"/results/"+oznaka+upitProtoka
+		vodostaji = d.Base + "/results/" + oznaka + "/h"
 	}
-	c := d.Client
-	if c == nil {
-		c = &Client{}
-	}
-	b, err := c.dohvati(ctx, vodostaji)
+	b, err := d.klijent().dohvati(ctx, vodostaji)
 	if err != nil {
 		return nil, err
 	}
@@ -136,19 +136,33 @@ func (d DanubeHIS) Ocitanja(ctx context.Context, adresa string) ([]Redak, error)
 	if err != nil {
 		return nil, err
 	}
-	// protok je dodatak: kad ga postaja nema ili se stranica ne javi,
-	// vodostaj i dalje vrijedi, a dnevnik to jednom zabilježi
-	b, err = c.dohvati(ctx, protoci)
+	if !d.BezProtoka {
+		_ = d.dodajProtok(ctx, oznaka, out) // vodostaj vrijedi i bez protoka, a dnevnik je razlog već zabilježio
+	}
+	return out, nil
+}
+
+func (d DanubeHIS) klijent() *Client { return cmp.Or(d.Client, &Client{}) }
+
+// dodajProtok upisuje uz vodostaje protok istog sata sa stranice protoka.
+// Protok je dodatak: kad ga postaja nema ili se stranica ne javi, dnevnik to
+// jednom zabilježi. Greška kaže samo da se stranica ne javlja.
+func (d DanubeHIS) dodajProtok(ctx context.Context, oznaka string, redci []Redak) error {
+	protoci := AdresaDanubeHISProtok(oznaka)
+	if d.Base != "" {
+		protoci = d.Base + "/results/" + oznaka + upitProtoka
+	}
+	b, err := d.klijent().dohvati(ctx, protoci)
 	if err != nil {
 		javiBezProtoka(oznaka, fmt.Sprintf("stranica protoka se ne javlja (%v)", err))
-		return out, nil
+		return err
 	}
 	q := CitajDanubeHISProtok(string(b))
 	if len(q) == 0 {
 		javiBezProtoka(oznaka, "na stranici protoka nema tablice protoka; je li se stranica promijenila?")
 	}
-	dodajProtokDanubeHIS(out, q)
-	return out, nil
+	dodajProtokDanubeHIS(redci, q)
+	return nil
 }
 
 // bezProtoka pamti postaje za koje je dnevnik već javio da protoka nema,

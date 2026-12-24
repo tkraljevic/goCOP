@@ -304,6 +304,12 @@ type Koeficijenti map[Mjesto]map[Razred]float64
 
 // IORS2026 su koeficijenti iz lista Obrazac_Obračuna. Ured u redovnom
 // radnom vremenu nosi 0: to je plaća, ne prekovremeni.
+//
+// Upisuju se samo u praznu tablicu. Koeficijent kojeg ondje nema obračun uzima
+// odavde, ali promijenjen iznos ne stigne na računala koja već rade: njima u
+// tablici ostaje stari. Računalo ponovno postavljeno pod istim imenom upiše
+// novi iznos sebi, ali ga ne pošalje drugima. Zato se izmjena uvodi posebnom
+// dopunom, a ne samo ovdje.
 var IORS2026 = Koeficijenti{
 	Ured:  {RRV: 0, DRD: 1.5, NRD: 1.85, VID: 1.85, VIN: 2.2, BLD: 2, BLN: 2.35},
 	Teren: {RRV: 0.2, DRD: 1.7, NRD: 2.05, VID: 2.05, VIN: 2.4, BLD: 2.2, BLN: 2.55},

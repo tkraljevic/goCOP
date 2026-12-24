@@ -14,7 +14,7 @@ import (
 // nije potpisao neki list i predao ga dobije upozorenje”. List ulazi kad mu
 // je dan prošao (od 00:00 idućeg dana), a nije predan, i kad je nacrt
 // otvoren unaprijed; ne ulaze današnji i budući nacrti, predani i preneseni
-// listovi, dan s predanim listom, knjiga arhivirana istekom godine ni tuđi
+// listovi, dan s predanim listom, zaključena knjiga ni tuđi
 // listovi. Osobe su izmišljene: vodočuvari Pero Perić i Ivo Ivić.
 
 // danKnjige2026 je dan u knjizi 2026.; sat servisa u ovim testovima stoji

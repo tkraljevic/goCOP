@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -35,6 +36,11 @@ func posluziteljTablica(t *testing.T) *httptest.Server {
 		case "prazno":
 			_, _ = fmt.Fprint(w, "<html></html>")
 			return
+		case "bez-drave", "bez-dunava":
+			if strings.HasPrefix(r.URL.RawQuery, "bez-dr") == strings.HasSuffix(r.URL.Path, "/draelotH.html") {
+				http.Error(w, "nema", http.StatusServiceUnavailable)
+				return
+			}
 		case "neuredno", "obje":
 			if r.URL.RawQuery == "obje" || strings.HasSuffix(r.URL.Path, "/draelotH.html") {
 				_, _ = fmt.Fprint(w, strings.Replace(ispisDunava, "22.09. 07h", "21.09. 07h", 1))
@@ -69,6 +75,7 @@ func TestDohvatiHydroinfo(t *testing.T) {
 	if strings.Join(imena, ",") != "Baja,Belišće,Osijek" || letve[0].Rijeka != "Danube" || letve[0].Dani[0].Cm != 305 {
 		t.Errorf("letve %+v", letve)
 	}
+	slices.SortFunc(put.trazeno, func(a, b *http.Request) int { return -strings.Compare(a.URL.Path, b.URL.Path) })
 	if len(put.trazeno) != 2 || put.trazeno[0].URL.String() != AdresaDunav || put.trazeno[1].URL.String() != AdresaDrava ||
 		!strings.HasPrefix(put.trazeno[0].Header.Get("User-Agent"), "goCOP") {
 		t.Errorf("zahtjevi %v", put.trazeno)
@@ -99,6 +106,31 @@ func TestDohvatiHydroinfo(t *testing.T) {
 	srv.Close()
 	if _, err := Dohvati(context.Background(), klijent); err == nil {
 		t.Error("nedostupan poslužitelj: bez greške")
+	}
+}
+
+// Kad jedna tablica ne odgovori, stiže druga, a greška kaže koja nije i zašto.
+// Kad ne odgovori nijedna, letava nema.
+func TestDohvatiJednuTablicuBezDruge(t *testing.T) {
+	srv := posluziteljTablica(t)
+	for upit, zelim := range map[string]struct{ letve, greska string }{
+		"bez-drave":  {"Baja", "dravska tablica nije pročitana: " + AdresaDrava + ": 503 Service Unavailable"},
+		"bez-dunava": {"Belišće,Osijek", "dunavska tablica nije pročitana: " + AdresaDunav + ": 503 Service Unavailable"},
+		"nema": {"", "dunavska tablica nije pročitana: " + AdresaDunav + ": 503 Service Unavailable\n" +
+			"dravska tablica nije pročitana: " + AdresaDrava + ": 503 Service Unavailable"},
+	} {
+		k, _ := klijentPrema(t, srv, upit)
+		letve, err := Dohvati(context.Background(), k)
+		var imena []string
+		for _, l := range letve {
+			imena = append(imena, l.Naziv)
+		}
+		if got := strings.Join(imena, ","); got != zelim.letve || err == nil || err.Error() != zelim.greska {
+			t.Errorf("%s: letve %q, greška %v", upit, got, err)
+		}
+		if n := NeprocitaneIz(err); len(n) != strings.Count(zelim.greska, "nije pročitana") || len(NeuredneIz(err)) != 0 {
+			t.Errorf("%s: nepročitane %v", upit, n)
+		}
 	}
 }
 

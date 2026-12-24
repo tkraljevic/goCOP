@@ -24,18 +24,6 @@
   ],
   "exceptions": [
     {
-      "key": "lint:staticcheck:internal/poslovi/poslovi_test.go:SA5000: assignment to nil map",
-      "reason": "TestPanikaUPosluNeRusiProgram namjerno izaziva paniku upisom u nil mapu kako bi provjerio oporavak pozadinskog posla; pregledano 2026-10-04.",
-      "owner": "održavatelj goCOP-a",
-      "expires": "2027-01-04"
-    },
-    {
-      "key": "lint:staticcheck:internal/posta/svjeza_veza_test.go:SA4000: identical expressions on the left and right side of the '==' operator",
-      "reason": "TestProvjeraLozinkeNovomVezom uspoređuje dva poziva tvorničke metode: uz SvjezaVeza=true svaki poziv mora vratiti drugi HTTP klijent. Izrazi jesu tekstualno isti, ali namjerno ne smiju imati istu vrijednost.",
-      "owner": "održavatelj goCOP-a",
-      "expires": "2027-01-04"
-    },
-    {
       "key": "complexity:internal/importer/bp16/bp16.go::(HTTPSource).Items",
       "reason": "Uvoz iz BP16 je privremen (Odluke (13. 10. 2026.)): ne pojednostavljuje se, briše se kad BP16 prestane.",
       "owner": "održavatelj goCOP-a",

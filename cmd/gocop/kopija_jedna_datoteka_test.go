@@ -83,20 +83,50 @@ func provjeriJednuDatoteku(t *testing.T, kopija string, redaka int) {
 	}
 }
 
-// Datoteka koja nije baza kopira se kakva jest, a dnevnik kaže da kopija
-// nije jedna datoteka.
+// Datoteka koja nije baza kopira se kakva jest, a dnevnik kaže da je SQLite
+// nije uredio. WAL uz takvu kopiju SQLite obriše, pa se ne kaže da stoji uz nju.
 func TestKopijaKojaNijeBaza(t *testing.T) {
 	dnevnik := zapisDnevnika(t)
 	baza := bazaZaKopiju(t)
-	kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.68-alfa", time.Now())
+	kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.68-alfa", "0.0.94-alfa", time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(kopija); err != nil || string(b) != "baza" {
 		t.Errorf("kopija: %q %v", b, err)
 	}
-	if !strings.Contains(dnevnik.String(), "ostaje s WAL-om uz sebe") {
+	if !strings.Contains(dnevnik.String(), "nema WAL uz sebe, a SQLite je nije uspio urediti") {
 		t.Errorf("dnevnik: %q", dnevnik)
+	}
+	if err := os.WriteFile(kopija+"-wal", []byte("wal"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if pise := nespojena(kopija); pise != "ostaje s WAL-om uz sebe, bez njega nije potpuna" {
+		t.Errorf("kopija s WAL-om uz sebe: %q", pise)
+	}
+}
+
+// Kopija baze koja WAL nije ni imala, a SQLite je ne može urediti: dnevnik ne
+// govori o WAL-u kojeg uz kopiju nema.
+func TestDnevnikNeSpominjeWALKojegNema(t *testing.T) {
+	dnevnik := zapisDnevnika(t)
+	baza := filepath.Join(t.TempDir(), "gocop.db")
+	upisiBazuSWalom(t, baza, 5)
+	if err := os.Remove(baza + "-wal"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(baza, 50); err != nil { // ostane samo početak zaglavlja
+		t.Fatal(err)
+	}
+	kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.93-alfa", "0.0.94-alfa", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(kopija + "-wal"); err == nil {
+		t.Fatal("uz kopiju stoji WAL")
+	}
+	if pise := dnevnik.String(); strings.Contains(pise, "ostaje s WAL-om") || !strings.Contains(pise, "nema WAL uz sebe, a SQLite je nije uspio urediti") {
+		t.Errorf("dnevnik: %q", pise)
 	}
 }
 
@@ -113,7 +143,7 @@ func TestCiscenjeBrisePomocneBezKopije(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := ostaviNajnovije(mapa, imeKopijeBaze); err != nil {
+	if err := ostaviNajnovije(mapa, imeKopijeBaze, ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, ime := range ostaju {

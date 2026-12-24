@@ -64,17 +64,11 @@ func stranePrognoze() []stranaPrognoza {
 // preuzmiStranuPrognozu dohvati jednu tuđu prognozu i zapiše što je novo.
 // Tablica s neurednim datumima zapiše se do prvog neurednog, a baza
 // prognoza to pamti za upozorenje izdanja dok tablica ne bude ispravljena.
+// Kad se ne da pročitati samo jedna od tablica izvora, zapiše se druga.
 func preuzmiStranuPrognozu(ctx context.Context, uvoznik *javnivodostaji.Uvoznik, pb *sql.DB, iz stranaPrognoza) {
 	letve, err := iz.dohvati(ctx, nil)
-	neuredne := prognoza.NeuredneIz(err)
-	if err != nil && len(neuredne) == 0 {
-		log.Printf("%s: %v", iz.podrijetlo, err)
-		uvoznik.Redak("%s: %v", iz.podrijetlo, err)
+	if !javiGreskuCitanja(uvoznik, iz.podrijetlo, err, len(letve)) {
 		return
-	}
-	for _, nd := range neuredne {
-		log.Printf("%s: %v", iz.podrijetlo, nd)
-		uvoznik.Redak("%s: %v", iz.podrijetlo, nd)
 	}
 	n, greska := prognoza.SpremiTude(pb, iz.podrijetlo, letve, iz.sifra)
 	if greska != nil {
@@ -91,6 +85,32 @@ func preuzmiStranuPrognozu(ctx context.Context, uvoznik *javnivodostaji.Uvoznik,
 		log.Printf("%s: zapisano %d novih vrijednosti", iz.podrijetlo, n)
 	}
 	uvoznik.Redak("%s: %s", iz.podrijetlo, opisStranePrognoze(len(letve), n))
+}
+
+// javiGreskuCitanja javi grešku čitanja tuđe prognoze u dnevnik i u redak
+// kruga i kaže smije li se pročitano ipak zapisati: smije uz neuredne datume i
+// kad se od više tablica izvora nije dala pročitati samo jedna.
+func javiGreskuCitanja(uvoznik *javnivodostaji.Uvoznik, podrijetlo string, err error, letava int) bool {
+	if err == nil {
+		return true
+	}
+	var greske []error
+	for _, n := range prognoza.NeprocitaneIz(err) {
+		greske = append(greske, n)
+	}
+	neuredne := prognoza.NeuredneIz(err)
+	for _, nd := range neuredne {
+		greske = append(greske, nd)
+	}
+	if len(greske) == 0 {
+		greske = []error{err}
+		letava = 0
+	}
+	for _, g := range greske {
+		log.Printf("%s: %v", podrijetlo, g)
+		uvoznik.Redak("%s: %v", podrijetlo, g)
+	}
+	return len(neuredne) > 0 || letava > 0
 }
 
 // uloziKisomjere uloži mjerenja kišomjera u arhivsko stablo; testovi ga

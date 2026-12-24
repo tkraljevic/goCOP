@@ -100,7 +100,7 @@ func TestKopijaSvjezaITriNajnovije(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(mapa, "gocop-20261103-000000-0.0.62-alfa.db-wal"), []byte("w"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.68-alfa", sada)
+	kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.68-alfa", "0.0.94-alfa", sada)
 	if err != nil || kopija == "" {
 		t.Fatalf("kopija %q, %v", kopija, err)
 	}
@@ -108,7 +108,7 @@ func TestKopijaSvjezaITriNajnovije(t *testing.T) {
 	if len(k) != cuvajKopija || strings.Contains(strings.Join(k, " "), "0.0.60-alfa") {
 		t.Errorf("kopije nakon čišćenja: %v", k)
 	}
-	if kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.68-alfa", sada.Add(time.Minute)); err != nil || kopija != "" {
+	if kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.68-alfa", "0.0.94-alfa", sada.Add(time.Minute)); err != nil || kopija != "" {
 		t.Errorf("svježa kopija postoji, a radi se nova: %q %v", kopija, err)
 	}
 }
@@ -171,7 +171,7 @@ func TestKopijaRubovi(t *testing.T) {
 	if err := os.WriteFile(baza, []byte("baza"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	kopija, err := kopirajBazu(baza, imeKopijeBaze, "", time.Now())
+	kopija, err := kopirajBazu(baza, imeKopijeBaze, "", "0.0.94-alfa", time.Now())
 	if err != nil || !strings.HasSuffix(kopija, "-nepoznato.db") {
 		t.Fatalf("kopija bez WAL-a: %q %v", kopija, err)
 	}
@@ -186,7 +186,7 @@ func TestKopijaRubovi(t *testing.T) {
 	if err := os.Mkdir(pokvarena+"-wal", 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := kopirajBazu(pokvarena, imeKopijeBaze, "0.0.68-alfa", time.Now()); err == nil {
+	if _, err := kopirajBazu(pokvarena, imeKopijeBaze, "0.0.68-alfa", "0.0.94-alfa", time.Now()); err == nil {
 		t.Error("kopija s WAL-om koji se ne da pročitati prošla je")
 	}
 }
@@ -213,7 +213,7 @@ func TestIzdanjePrograma(t *testing.T) {
 }
 
 func TestOstaviNajnovijeBezMape(t *testing.T) {
-	if err := ostaviNajnovije(filepath.Join(t.TempDir(), "nema"), imeKopijeBaze); err == nil {
+	if err := ostaviNajnovije(filepath.Join(t.TempDir(), "nema"), imeKopijeBaze, ""); err == nil {
 		t.Error("čišćenje nepostojeće mape prošlo je")
 	}
 }
@@ -262,10 +262,10 @@ func TestKopijaBazeSadrzaja(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(filepath.Dir(losa), izdanjeBazeDatoteka)); err == nil {
 		t.Error("izdanje je zapamćeno iako kopije sadržaja nema")
 	}
-	if _, err := kopirajAkoPostoji(filepath.Join(losa, "ispod-datoteke"), imeKopijeSadrzaja, "", sada); err == nil {
+	if _, err := kopirajAkoPostoji(filepath.Join(losa, "ispod-datoteke"), imeKopijeSadrzaja, "", "0.0.70-alfa", sada); err == nil {
 		t.Error("baza ispod datoteke prošla je")
 	}
-	if kopija, err := kopirajAkoPostoji(filepath.Join(filepath.Dir(losa), "nema.db"), imeKopijeSadrzaja, "", sada); err != nil || kopija != "" {
+	if kopija, err := kopirajAkoPostoji(filepath.Join(filepath.Dir(losa), "nema.db"), imeKopijeSadrzaja, "", "0.0.70-alfa", sada); err != nil || kopija != "" {
 		t.Errorf("baza koje nema: %q %v", kopija, err)
 	}
 }

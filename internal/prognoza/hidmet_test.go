@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -50,11 +51,14 @@ func TestCitaSrpskuPrognozu(t *testing.T) {
 type premaPosluzitelju struct {
 	cilj    *url.URL
 	upit    string
+	mu      sync.Mutex // mađarske tablice čitaju se usporedno
 	trazeno []*http.Request
 }
 
 func (p *premaPosluzitelju) RoundTrip(r *http.Request) (*http.Response, error) {
+	p.mu.Lock()
 	p.trazeno = append(p.trazeno, r)
+	p.mu.Unlock()
 	r2 := r.Clone(r.Context())
 	r2.URL.Scheme, r2.URL.Host, r2.URL.RawQuery, r2.Host = p.cilj.Scheme, p.cilj.Host, p.upit, ""
 	return http.DefaultTransport.RoundTrip(r2)

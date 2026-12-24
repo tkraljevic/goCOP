@@ -344,7 +344,7 @@ type FiltarListova struct {
 	Sektor      string
 	AreaID      int
 	Godina      int
-	CekaPotvrdu bool
+	CekaPotvrdu bool // predani, a neovjereni; preneseni iz ranije evidencije ne čekaju ništa
 	Limit       int
 }
 
@@ -364,7 +364,7 @@ func (r *VodocuvarRepository) List(ctx context.Context, f FiltarListova) ([]mode
 		where, args = append(where, "substr(datum, 1, 4) = ?"), append(args, fmt.Sprint(f.Godina))
 	}
 	if f.CekaPotvrdu {
-		where = append(where, "predano_at IS NOT NULL AND potvrdeno_at IS NULL")
+		where = append(where, "predano_at IS NOT NULL AND potvrdeno_at IS NULL AND rekonstrukcija = 0")
 	}
 	q := `SELECT ` + vodocuvarskiColumns + ` FROM vodocuvarski_listovi WHERE ` + strings.Join(where, " AND ") + ` ORDER BY datum DESC, broj DESC`
 	if f.Limit > 0 {

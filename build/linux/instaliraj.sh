@@ -251,8 +251,22 @@ spremi_kopiju_baze() {
 		kopija="$podaci/kopije/gocop-$oznaka.db"
 		echo "→ spremam kopiju baze u $kopija"
 		install -d -m 0700 "$podaci/kopije"
-		# kopija prekinuta ranije ostala je pod privremenim imenom
-		rm -f "$podaci"/kopije/gocop-*.dio
+		# kopija prekinuta ranije ostala je pod privremenim imenom. Uz ostatak
+		# WAL-a i kopija pravog imena nije dovršena, pa se prvo briše ona: ako
+		# se ne da obrisati, ostatak ostaje, jer se po njemu vidi da ne vrijedi
+		for ostatak in "$podaci"/kopije/gocop-*.dio; do
+			case "$ostatak" in
+			*.db-wal.dio)
+				nedovrsena=${ostatak%-wal.dio}
+				if rm -f "$nedovrsena"; then
+					rm -f "$ostatak"
+				else
+					echo "→ kopija $nedovrsena nije dovršena i ne da se obrisati, pa se ne računa kao kopija"
+				fi
+				;;
+			*) rm -f "$ostatak" ;;
+			esac
+		done
 		# kopira se pod privremenim imenom i tek cijela dobiva pravo ime, da
 		# prekinuta kopija (pun disk, gašenje) ne izgleda kao dobra
 		cp -p "$podaci/gocop.db" "$kopija.dio"
@@ -260,9 +274,11 @@ spremi_kopiju_baze() {
 		sync
 		[ ! -f "$kopija-wal.dio" ] || mv -f "$kopija-wal.dio" "$kopija-wal"
 		mv -f "$kopija.dio" "$kopija"
-		# zadržava zadnje tri kopije, pa briše pomoćne datoteke SQLite-a
-		# (WAL, -shm, dnevnik) kojima kopije više nema
-		ls -1t "$podaci"/kopije/gocop-*.db 2>/dev/null | tail -n +$((zadrzi + 1)) |
+		# zadržava zadnje tri dovršene kopije, pa briše pomoćne datoteke
+		# SQLite-a (WAL, -shm, dnevnik) kojima kopije više nema
+		ls -1t "$podaci"/kopije/gocop-*.db 2>/dev/null |
+			while read -r jedna; do [ -e "$jedna-wal.dio" ] || echo "$jedna"; done |
+			tail -n +$((zadrzi + 1)) |
 			while read -r stara; do rm -f "$stara"; done
 		for pomocna in "$podaci"/kopije/gocop-*.db-wal "$podaci"/kopije/gocop-*.db-shm "$podaci"/kopije/gocop-*.db-journal; do
 			[ ! -e "$pomocna" ] || [ -e "${pomocna%-*}" ] || rm -f "$pomocna"

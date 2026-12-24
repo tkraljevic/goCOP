@@ -130,11 +130,8 @@ func (h *ReadingsHandler) HandlePreuzmiJavno(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	s := u.Preuzmi(r.Context(), station)
-	if s.Greska != "" {
-		redirectWith(w, r, back, "error", letva+"Preuzimanje s javne stranice nije uspjelo: "+s.Greska)
-		return
-	}
-	redirectWith(w, r, back, "success", letva+porukaPreuzimanja(s))
+	vrsta, poruka := ishodPreuzimanja(s)
+	redirectWith(w, r, back, vrsta, letva+poruka)
 }
 
 // natragPreuzimanja je kamo se vraća ručno preuzimanje i čime počinje
@@ -145,6 +142,19 @@ func natragPreuzimanja(r *http.Request, station *models.Station) (back, letva st
 		return "/administracija/telemetrija", station.Name + ": "
 	}
 	return "/readings/station/" + station.ID.String(), ""
+}
+
+// ishodPreuzimanja je vrsta poruke i poruka nakon ručnog preuzimanja. Greška
+// uz upisano očitanje znači da stranica postaje nije dala ništa, a upisan je
+// stari vodostaj s popisa postaja; od kada je, piše u samoj greški.
+func ishodPreuzimanja(s javnivodostaji.StanjeLetve) (vrsta, poruka string) {
+	switch {
+	case s.Greska == "":
+		return "success", porukaPreuzimanja(s)
+	case s.Novih > 0:
+		return "success", "Upisan je star vodostaj: " + s.Greska + "."
+	}
+	return "error", "Preuzimanje s javne stranice nije uspjelo: " + s.Greska
 }
 
 // porukaPreuzimanja javlja ishod preuzimanja jedne letve; odbačene

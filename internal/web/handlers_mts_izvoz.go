@@ -122,12 +122,7 @@ func KnjigaInventure(p *models.Popis, sk *models.Skladiste, prosla *models.Popis
 		}
 		return xlsxw.N(v, stil)
 	}
-	proslo := map[string]float64{}
-	if prosla != nil {
-		for _, st := range prosla.Stavke {
-			proslo[st.VrstaID+"|"+st.Oblik] = st.Utvrdjeno
-		}
-	}
+	proslo := prebrojanoPrije(p, prosla)
 	var zbrojRazlika int
 	for _, g := range models.GrupeSredstava {
 		red := make([]xlsxw.Celija, stupaca)
@@ -163,7 +158,7 @@ func KnjigaInventure(p *models.Popis, sk *models.Skladiste, prosla *models.Popis
 			}
 			l.Dodaj(B(rb, xlsxw.TablicaSredina), B(st.VrstaNaziv, xlsxw.Tablica), B(st.Jedinica, xlsxw.TablicaSredina), B(oblik, xlsxw.TablicaSredina),
 				broj(st.Knjizno, xlsxw.TablicaBroj), broj(st.Utvrdjeno, xlsxw.TablicaBrojPod), broj(razlika, xlsxw.TablicaBroj), prije, promjena,
-				B(st.Napomena, xlsxw.TablicaTekst))
+				B(napomenaStavke(st), xlsxw.TablicaTekst))
 		}
 	}
 	napomenaLista(l, fmt.Sprintf("Knjižno je stanje iz prometa na dan inventure; razlika je prebrojano manje knjižno i zaključenjem se proknjižava kao usklađenje. Redaka s razlikom: %d. Izradio: %s, %s.%s Potrebe za nabavom vode se odvojeno, po godini. Iz programa goCOP.",
@@ -214,7 +209,7 @@ type potvrdaZahvata struct {
 // ne postoji javlja kao nepostojeću stranicu
 func (h *MtsHandler) ucitajPotvrdu(w http.ResponseWriter, r *http.Request) (*potvrdaZahvata, bool) {
 	data := h.pageData(r)
-	redci, err := h.svc().Promet(r.Context(), repository.FiltarPrometa{VezaID: r.PathValue("veza")})
+	redci, err := h.svc().PrometPotvrde(r.Context(), r.PathValue("veza"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return nil, false

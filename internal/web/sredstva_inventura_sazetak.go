@@ -32,7 +32,7 @@ func (d MtsPageData) SazetakPopisa() SazetakPopisa {
 func (g GrupaStavki) BrojIma() int {
 	n := 0
 	for _, st := range g.Stavke {
-		if st.Knjizno != 0 || st.Utvrdjeno != 0 {
+		if st.UKnjizi() || st.Utvrdjeno != 0 {
 			n++
 		}
 	}
@@ -43,7 +43,7 @@ func (g GrupaStavki) BrojIma() int {
 func (g GrupaStavki) BrojUKnjizi() int {
 	n := 0
 	for _, st := range g.Stavke {
-		if st.Knjizno != 0 {
+		if st.UKnjizi() {
 			n++
 		}
 	}

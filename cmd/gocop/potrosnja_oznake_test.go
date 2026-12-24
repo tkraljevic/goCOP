@@ -108,9 +108,12 @@ type lazneFotografije struct {
 	dani     chan int
 	obrisano int64
 	greska   error
+	opcije   error // greška čitanja opcija
 }
 
-func (*lazneFotografije) Opcije(context.Context) models.Opcije { return models.Opcije{} }
+func (f *lazneFotografije) ProcitajOpcije(context.Context) (models.Opcije, error) {
+	return models.Opcije{}, f.opcije
+}
 func (f *lazneFotografije) ObrisiStareSlike(_ context.Context, dani int) (int64, error) {
 	select {
 	case f.dani <- dani:
@@ -140,6 +143,22 @@ func TestCiscenjeIBrisanjeUzGreske(t *testing.T) {
 		if len(f.dani) != 1 {
 			t.Fatal("prvi prolaz nije pokrenut")
 		}
+	}
+}
+
+// Kad se rok čuvanja ne da pročitati, taj se prolaz ne briše ništa, a dnevnik
+// kaže zašto. Zadani rok od 180 dana može biti kraći od postavljenog.
+func TestBrisanjeFotografijaBezProcitanogRoka(t *testing.T) {
+	dnevnik := zapisDnevnika(t)
+	ctx, stani := context.WithCancel(context.Background())
+	stani() // poslije prvog prolaza ne čeka dan
+	f := &lazneFotografije{dani: make(chan int, 1), opcije: errors.New("baza zaključana")}
+	brisiStareFotografije(ctx, f, f, time.Hour)
+	if len(f.dani) != 0 {
+		t.Errorf("rok nije pročitan, a brisalo se starije od %d dana", <-f.dani)
+	}
+	if !strings.Contains(dnevnik.String(), "rok čuvanja nije pročitan, pa se danas ne briše ništa: baza zaključana") {
+		t.Errorf("dnevnik: %q", dnevnik)
 	}
 }
 

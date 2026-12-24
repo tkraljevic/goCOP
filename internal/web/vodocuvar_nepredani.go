@@ -22,6 +22,12 @@ type UpozorenjeNepredanih struct {
 	Ukupno int
 	Dani   []DanNepredanog // prvih najviseNepredanihDana, redom dana
 	Jos    int             // koliko ih ima iza nabrojanih
+	// Listovi iz prošle godine: Godina je ta godina, a Rok do kada se
+	// predaju, npr. „15. siječnja 2027.”; bez njih 0 i prazno. JosGodina je
+	// godina knjige u kojoj su dani iza nabrojanih, kad to nije tekuća.
+	Godina    int
+	Rok       string
+	JosGodina int
 }
 
 // DanNepredanog je jedan dan u nabrajanju, s poveznicom na list
@@ -49,6 +55,27 @@ func upozorenjeNepredanih(listovi []models.VodocuvarskiList) *UpozorenjeNepredan
 	return u
 }
 
+// dodajRok upisuje do kada se predaju listovi iz prošle godine, kad ih među
+// nepredanima ima; uPredaji javlja je li to prošla godina kojoj rok nije
+// prošao (service.ProslaUPredaji). Popis bez godine otvara tekuću knjigu, pa
+// poveznica na ostale dane nosi godinu kad su iz prošle.
+func (u *UpozorenjeNepredanih) dodajRok(listovi []models.VodocuvarskiList, uPredaji func(godina int) bool) {
+	if u == nil {
+		return
+	}
+	g := godinaLista(listovi[0])
+	if !uPredaji(g) {
+		return
+	}
+	u.Godina, u.Rok = g, service.RokKnjigeTekst(g)
+	if u.Jos > 0 && godinaLista(listovi[len(u.Dani)]) == g {
+		u.JosGodina = g
+	}
+}
+
+// godinaLista je godina knjige u kojoj je list
+func godinaLista(l models.VodocuvarskiList) int { return l.Datum.In(models.Zagreb).Year() }
+
 // razdjelnikDana stoji ispred i-tog od n nabrojanih datuma: zarez, a ispred
 // zadnjeg „i” kad iza njega ne slijedi „i još …”
 func razdjelnikDana(i, n, jos int) string {
@@ -69,5 +96,7 @@ func nepredaniZa(ctx context.Context, s *service.VodocuvarService, u *models.Use
 		return nil
 	}
 	listovi, _ := s.NepredaniListovi(ctx, u)
-	return upozorenjeNepredanih(listovi)
+	out := upozorenjeNepredanih(listovi)
+	out.dodajRok(listovi, s.ProslaUPredaji)
+	return out
 }

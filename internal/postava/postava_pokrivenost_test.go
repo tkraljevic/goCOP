@@ -395,6 +395,36 @@ func TestPocistiOstavljaNajnovije(t *testing.T) {
 	}
 }
 
+// Kopija koju program nije dovršio (uz nju je ostatak WAL-a) ne zauzima
+// mjesto dobroj i ne briše se umjesto nje; nju i ostatak miče program
+func TestPocistiNeBrojiNedovrsene(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{
+		"gocop-20261001-000000-a.db", "gocop-20261002-000000-b.db", "gocop-20261003-000000-c.db",
+		"gocop-20260901-000000-d.db", "gocop-20260901-000000-d.db-wal.dio", // starija od svih
+		"gocop-20261004-000000-e.db", "gocop-20261004-000000-e.db-wal.dio", // novija od svih
+	} {
+		zapisi(t, filepath.Join(dir, n), "x")
+	}
+	if err := pocisti(dir, 2); err != nil {
+		t.Fatal(err)
+	}
+	stavke, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var imena []string
+	for _, s := range stavke {
+		imena = append(imena, s.Name())
+	}
+	zelim := "gocop-20260901-000000-d.db gocop-20260901-000000-d.db-wal.dio " +
+		"gocop-20261002-000000-b.db gocop-20261003-000000-c.db " +
+		"gocop-20261004-000000-e.db gocop-20261004-000000-e.db-wal.dio"
+	if strings.Join(imena, " ") != zelim {
+		t.Errorf("ostalo %v", imena)
+	}
+}
+
 func TestIzdanjaGreskeGitHuba(t *testing.T) {
 	odgovor := http.StatusOK
 	tijelo := "["
@@ -481,5 +511,28 @@ func TestKljuceviUgradeniIliZadani(t *testing.T) {
 	z := (Ugradnja{Kljucevi: []ed25519.PublicKey{javni}}).kljucevi()
 	if len(z) != 1 || !z[0].Equal(javni) {
 		t.Errorf("zadani ključ se ne poštuje: %d ključeva", len(z))
+	}
+}
+
+// Kopija baze čiji se WAL ne da kopirati ne ostaje pod imenom kopije, da je
+// program ne uzme kao dobru; isto kad WAL prođe, a baza ne
+func TestKopirajBazuNedovrsena(t *testing.T) {
+	for _, losa := range []string{"-wal", ""} {
+		m := MjestaU(t.TempDir())
+		for _, nastavak := range []string{"", "-wal"} {
+			if nastavak == losa {
+				if err := os.MkdirAll(m.BazaCvora()+nastavak, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				continue
+			}
+			zapisi(t, m.BazaCvora()+nastavak, "x")
+		}
+		if err := KopirajBazu(m, "0.0.93-alfa", time.Date(2026, 12, 24, 8, 0, 0, 0, time.UTC)); err == nil {
+			t.Errorf("%q: kopija koja nije uspjela prošla je", losa)
+		}
+		if stavke, err := os.ReadDir(m.Kopije()); err != nil || len(stavke) != 0 {
+			t.Errorf("%q: poslije neuspjele kopije u mapi je %v (%v)", losa, stavke, err)
+		}
 	}
 }

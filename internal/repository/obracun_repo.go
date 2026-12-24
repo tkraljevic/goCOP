@@ -56,6 +56,10 @@ func blagdanArgs(p obracun.Pravilo, kad time.Time) []any {
 const koeficijentUpsert = `INSERT INTO koeficijenti (id, mjesto, razred, k, updated_at) VALUES (?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO UPDATE SET mjesto = excluded.mjesto, razred = excluded.razred, k = excluded.k, updated_at = excluded.updated_at`
 
+func koeficijentArgs(k Koeficijent, kad time.Time) []any {
+	return []any{k.ID, k.Mjesto, k.Razred, k.K, kad.UTC()}
+}
+
 type ObracunRepository struct {
 	db  *sql.DB
 	rec *ledger.Recorder
@@ -66,33 +70,46 @@ func NewObracunRepository(db *sql.DB, rec *ledger.Recorder) *ObracunRepository {
 }
 
 // Osiguraj puni prazne tablice zadanim: hrvatskim zakonom i koeficijentima
-// obrasca IORS 2026. Radi se pri pokretanju prvog čvora; svaki sljedeći
-// popis dobiva sinkronizacijom, pa se ovdje ništa ne prepisuje.
+// obrasca IORS 2026. Radi se pri prvom pokretanju svakog računala, prije nego
+// što uđe u mrežu. U mreži zato vrijedi ono što je ondje promijenjeno ili
+// obrisano, a zadano samo dok ga nitko nije mijenjao (upisiZadano).
 func (r *ObracunRepository) Osiguraj(ctx context.Context) error {
-	var n int
-	if err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM blagdani`).Scan(&n); err != nil {
+	sada := time.Now().UTC()
+	if err := r.osigurajPopis(ctx, EntityBlagdani, blagdanUpsert, zadaniBlagdani(sada)); err != nil {
 		return err
 	}
-	if n == 0 {
-		for _, p := range obracun.ZakonskiBlagdani() {
-			if err := r.SaveBlagdan(ctx, p); err != nil {
-				return err
-			}
-		}
-	}
-	if err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM koeficijenti`).Scan(&n); err != nil {
+	return r.osigurajPopis(ctx, EntityKoeficijenti, koeficijentUpsert, zadaniKoeficijenti(sada))
+}
+
+// osigurajPopis upisuje zadani popis kad mu je tablica prazna; tablica se
+// zove kao entitet
+func (r *ObracunRepository) osigurajPopis(ctx context.Context, entitet, upsert string, zapisi []zadaniZapis) error {
+	prazna, err := praznaTablica(ctx, r.db, entitet)
+	if err != nil || !prazna {
 		return err
 	}
-	if n == 0 {
-		for mjesto, po := range obracun.IORS2026 {
-			for razred, k := range po {
-				if err := r.SaveKoeficijent(ctx, Koeficijent{ID: KoeficijentID(mjesto, razred), Mjesto: string(mjesto), Razred: string(razred), K: k}); err != nil {
-					return err
-				}
-			}
+	return upisiZadano(ctx, r.db, r.rec, entitet, upsert, zapisi)
+}
+
+// zadaniBlagdani su blagdani po zakonu
+func zadaniBlagdani(sada time.Time) []zadaniZapis {
+	var out []zadaniZapis
+	for _, p := range obracun.ZakonskiBlagdani() {
+		out = append(out, zadaniZapis{id: p.ID, sadrzaj: p, args: blagdanArgs(p, sada)})
+	}
+	return out
+}
+
+// zadaniKoeficijenti su koeficijenti obrasca IORS 2026
+func zadaniKoeficijenti(sada time.Time) []zadaniZapis {
+	var out []zadaniZapis
+	for mjesto, po := range obracun.IORS2026 {
+		for razred, iznos := range po {
+			k := Koeficijent{ID: KoeficijentID(mjesto, razred), Mjesto: string(mjesto), Razred: string(razred), K: iznos}
+			out = append(out, zadaniZapis{id: k.ID, sadrzaj: k, args: koeficijentArgs(k, sada)})
 		}
 	}
-	return nil
+	return out
 }
 
 // Blagdani vraća pravila redom kojim padaju u godini: stalni po datumu,
@@ -205,7 +222,7 @@ func (r *ObracunRepository) SaveKoeficijent(ctx context.Context, k Koeficijent) 
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, koeficijentUpsert, k.ID, k.Mjesto, k.Razred, k.K, time.Now().UTC()); err != nil {
+	if _, err := tx.ExecContext(ctx, koeficijentUpsert, koeficijentArgs(k, time.Now())...); err != nil {
 		return fmt.Errorf("upis koeficijenta: %w", err)
 	}
 	if _, err := r.rec.Record(ctx, tx, EntityKoeficijenti, k.ID, k); err != nil {

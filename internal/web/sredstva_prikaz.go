@@ -51,7 +51,7 @@ func (d MtsPageData) PrikazPopisa() PrikazRedaka {
 			if st.Razlika() != 0 {
 				razlike++
 			}
-			if st.Knjizno != 0 || st.Utvrdjeno != 0 {
+			if st.UKnjizi() || st.Utvrdjeno != 0 {
 				ima++
 			}
 		}
@@ -66,7 +66,7 @@ func (d MtsPageData) PrikazObrascaPopisa() PrikazRedaka {
 	if d.Popis != nil {
 		for _, st := range d.Popis.Stavke {
 			sve++
-			if st.Knjizno != 0 {
+			if st.UKnjizi() {
 				ima++
 			}
 		}

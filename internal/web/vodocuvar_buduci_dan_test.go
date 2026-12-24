@@ -169,8 +169,8 @@ func TestBuduciDanKrozRute(t *testing.T) {
 		t.Error("napomena o budućem danu: datum s dvije točke ili bez nastavka rečenice")
 	}
 	forma := url.Values{"datum": {prekosutra}, "od": {"07:00"}, "do": {"15:00"}, "opis": {"plan obilaska"}, "radnja": {"predaj"}}
-	l = mustUnescape(o.zovi(t, o.vodocuvar, http.MethodPost, "/vodocuvar/spremi", forma).Header().Get("Location"))
-	if !strings.Contains(l, "error") || !strings.Contains(l, "tek kad taj dan počne") {
+	l = ishodSpremanja(o.zovi(t, o.vodocuvar, http.MethodPost, "/vodocuvar/spremi", forma))
+	if !strings.Contains(l, "List nije predan: ") || !strings.Contains(l, "tek kad taj dan počne") {
 		t.Errorf("predaja budućeg lista: %s", l)
 	}
 	if spremljen, err := o.repo.ZaDan(context.Background(), o.vodocuvar.ID.String(), dan); err != nil || spremljen == nil || spremljen.Predan() || spremljen.Broj != 0 || spremljen.Opis != "plan obilaska" {

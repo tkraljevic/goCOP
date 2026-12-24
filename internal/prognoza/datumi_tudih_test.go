@@ -187,6 +187,15 @@ func TestZapamtiNeuredne(t *testing.T) {
 		!strings.HasPrefix(got[2].Opis, "mađarska prognoza (hydroinfo.hu), dunavska tablica, od 24. 10.: ") {
 		t.Errorf("mađarske tablice: %+v", got)
 	}
+	// dunavska se nije dala pročitati, pa se ne zna je li ispravljena i njezino
+	// upozorenje ostaje; dravska je pročitana uredno, pa njezinog više nema
+	if err := ZapamtiNeuredne(db, Podrijetlo, &NeprocitanaTablica{Tablica: "dunavska tablica", Err: errors.New("503")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := upozorenjaTudih(db, sat); len(got) != 2 || !strings.HasPrefix(got[0].Opis, "srpska") ||
+		!strings.HasPrefix(got[1].Opis, "mađarska prognoza (hydroinfo.hu), dunavska tablica, ") {
+		t.Errorf("nakon nepročitane dunavske: %+v", got)
+	}
 	if err := ZapamtiNeuredne(db, Podrijetlo, nil); err != nil {
 		t.Fatal(err)
 	}

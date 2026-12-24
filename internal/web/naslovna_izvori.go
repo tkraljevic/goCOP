@@ -85,7 +85,7 @@ func (s *Server) cekajuParafuNaslovne(ctx context.Context, perms *models.UserPer
 	if s.vodocuvar == nil {
 		return nil, errDnevnikZatvoren
 	}
-	return s.vodocuvar.CekajuParafu(ctx, perms, area)
+	return s.vodocuvar.CekajuParafu(ctx, perms, repository.FiltarListova{AreaID: area, Limit: najviseListova})
 }
 
 // errDnevnikZatvoren je greška izvora dok vodočuvarski dnevnik ili prijave

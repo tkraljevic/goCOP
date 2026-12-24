@@ -8,13 +8,15 @@ import (
 )
 
 // Čipovi broje retke; tablica se otvara na „ima”, a kad takvih nema, na
-// zadnjem čipu koji pokazuje sve.
+// zadnjem čipu koji pokazuje sve. Redak kojem se knjižno promijenilo u nulu
+// računa se kao da ga ima.
 func TestCipoviPrikaza(t *testing.T) {
+	bilo := 6.0
 	d := MtsPageData{
 		Stanje:  []models.StanjeVrste{{Vrsta: models.VrstaSredstva{ID: "a"}, Ukupno: 3}, {Vrsta: models.VrstaSredstva{ID: "b"}}, {Vrsta: models.VrstaSredstva{ID: "c"}, Potrebno: 2}},
 		Potrebe: map[string]models.Potreba{"b": {Kolicina: 5}, "c": {Kolicina: 0}},
 		Popis: &models.Popis{Stavke: []models.PopisnaStavka{
-			{Knjizno: 7, Utvrdjeno: 7}, {Knjizno: 10, Utvrdjeno: 0}, {Utvrdjeno: 4}, {},
+			{Knjizno: 7, Utvrdjeno: 7}, {Knjizno: 10, Utvrdjeno: 0}, {Utvrdjeno: 4}, {}, {KnjiznoPrije: &bilo},
 		}},
 	}
 	broj := func(p PrikazRedaka) []int {
@@ -32,8 +34,8 @@ func TestCipoviPrikaza(t *testing.T) {
 	}{
 		"stanje":          {d.PrikazStanja(), "sr-stanje", "ima", []int{2, 3}},
 		"potrebe":         {d.PrikazPotreba(), "sr-potrebe", "ima", []int{1, 3}},
-		"dokument":        {d.PrikazPopisa(), "sr-stavke", "ima", []int{2, 3, 4}},
-		"obrazac":         {d.PrikazObrascaPopisa(), "sr-stavke", "ima", []int{2, 4}},
+		"dokument":        {d.PrikazPopisa(), "sr-stavke", "ima", []int{2, 4, 5}},
+		"obrazac":         {d.PrikazObrascaPopisa(), "sr-stavke", "ima", []int{3, 5}},
 		"potrebe prazno":  {MtsPageData{Stanje: d.Stanje}.PrikazPotreba(), "sr-potrebe", "sve", []int{0, 3}},
 		"bez inventure":   {MtsPageData{}.PrikazPopisa(), "sr-stavke", "sve", []int{0, 0, 0}},
 		"obrazac bez nje": {MtsPageData{}.PrikazObrascaPopisa(), "sr-stavke", "sve", []int{0, 0}},

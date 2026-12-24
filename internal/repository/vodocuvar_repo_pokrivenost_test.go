@@ -57,15 +57,18 @@ func TestPopisListovaVodocuvara(t *testing.T) {
 	luka := &models.VodocuvarskiList{UserID: vodocuvarLuka, Ime: "Luka Lukić", Sektor: "C", AreaID: 20,
 		Datum: time.Date(2026, 3, 8, 0, 0, 0, 0, models.Zagreb), Broj: 7}
 	nuzno(t, repo.Save(ctx, luka))
+	prenesen := listMarka(time.Date(2024, 5, 6, 0, 0, 0, 0, models.Zagreb), 0)
+	prenesen.PredanoAt, prenesen.Rekonstrukcija = &predano, true // ne čeka ovjeru
+	nuzno(t, repo.Save(ctx, prenesen))
 
 	slucajevi := []struct {
 		ime  string
 		f    FiltarListova
 		htio []int
 	}{
-		{"svi, najnoviji prvi", FiltarListova{}, []int{3, 2, 7, 1}},
+		{"svi, najnoviji prvi", FiltarListova{}, []int{3, 2, 7, 1, 0}},
 		{"osoba", FiltarListova{UserID: vodocuvarLuka}, []int{7}},
-		{"sektor", FiltarListova{Sektor: "B"}, []int{3, 2, 1}},
+		{"sektor", FiltarListova{Sektor: "B"}, []int{3, 2, 1, 0}},
 		{"područje", FiltarListova{AreaID: 20}, []int{7}},
 		{"godina", FiltarListova{Godina: 2025}, []int{1}},
 		{"čeka potvrdu", FiltarListova{CekaPotvrdu: true}, []int{2}},

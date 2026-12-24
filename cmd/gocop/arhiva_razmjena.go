@@ -410,7 +410,8 @@ func (r *razmjenaArhive) upisiUKazalo(ctx context.Context, p arhiva.UPaketu, b [
 }
 
 // primi prolazi kazalo u knjizi: što ovaj čvor prati, a nema u tom izdanju,
-// zatraži od drugih čvorova; što je stiglo, ugradi.
+// zatraži od drugih čvorova; što je stiglo, ugradi. Kad arhivu drži drugi
+// posao, ostali paketi tog kruga čekaju idući, da se za svaki ne čeka iznova.
 func (r *razmjenaArhive) primi(ctx context.Context) {
 	if r.sp == nil || r.arhivaPut == "" {
 		return
@@ -426,7 +427,7 @@ func (r *razmjenaArhive) primi(ctx context.Context) {
 			defer ro.Close()
 		}
 	}
-	trazeno, ugradjeno := 0, 0
+	trazeno, ugradjeno, zauzeta := 0, 0, false
 	for _, v := range verzije {
 		if v.NodeID == r.rec.Cvor() || v.Archived {
 			continue
@@ -457,20 +458,11 @@ func (r *razmjenaArhive) primi(ctx context.Context) {
 			}
 			continue
 		}
-		kljuc := fmt.Sprintf("%s|%d", p.Letva, p.Izdanje)
-		if r.jeJavljeno("neuspjelo:" + kljuc) {
+		if zauzeta {
 			continue
 		}
-		b, _, err := r.sp.Citaj(ctx, p.Sadrzaj)
-		if err != nil {
-			continue
-		}
-		odbijen, err := r.ugradiPaket(ro, v.NodeID, p, b)
-		if odbijen {
-			continue
-		}
-		if err != nil {
-			r.javiJednom("neuspjelo:"+kljuc, "arhiva: paket %s v%d nije ugrađen: %v", p.Letva, p.Izdanje, err)
+		var gotov bool
+		if gotov, zauzeta = r.ugradiStigli(ctx, ro, v.NodeID, p); !gotov {
 			continue
 		}
 		ugradjeno++
@@ -492,6 +484,29 @@ func (r *razmjenaArhive) primi(ctx context.Context) {
 			nakon()
 		}
 	}
+}
+
+// ugradiStigli ugradi paket koji je već stigao i javi je li ugrađen. Paket
+// koji nije uspio pamti se kao odbijen i više se ne pokušava, osim kad arhivu
+// upravo drži drugi posao: tada je zauzeta istina, a paket čeka idući krug.
+func (r *razmjenaArhive) ugradiStigli(ctx context.Context, ro *sql.DB, autor string, p paketUKnjizi) (ugradjen, zauzeta bool) {
+	kljuc := fmt.Sprintf("%s|%d", p.Letva, p.Izdanje)
+	if r.jeJavljeno("neuspjelo:" + kljuc) {
+		return false, false
+	}
+	b, _, err := r.sp.Citaj(ctx, p.Sadrzaj)
+	if err != nil {
+		return false, false
+	}
+	odbijen, err := r.ugradiPaket(ro, autor, p, b)
+	switch {
+	case arhiva.JeZauzeta(err):
+		r.javiJednom("zauzeto:"+kljuc, "arhiva: paket letve %s (v%d) čeka idući krug, jer arhivu sad drži drugi posao: %v", p.Letva, p.Izdanje, err)
+		return false, true
+	case err != nil:
+		r.javiJednom("neuspjelo:"+kljuc, "arhiva: paket %s v%d nije ugrađen: %v", p.Letva, p.Izdanje, err)
+	}
+	return !odbijen && err == nil, false
 }
 
 // ugradiPaket čita primljeni paket b, koji je u kazalo upisalo računalo
@@ -593,6 +608,7 @@ type stanjeArhive struct {
 	Ugradjeno   int    // primljeni i ugrađeni, ili letva sagrađena ovdje
 	Ceka        int    // prati ih, a još nisu ugrađeni
 	CekaBajtova int64  // od toga još nisu ni stigli
+	Stiglo      int    // od onih koji čekaju, toliko ih je stiglo i čeka samo ugradnju
 	NePrati     int    // pretplata ih ne pokriva
 	Odbijeno    int    // nisu se dali ugraditi
 	Trenutno    string // posao koji upravo drži arhivu
@@ -668,7 +684,9 @@ func (r *razmjenaArhive) stanje(ctx context.Context) stanjeArhive {
 		st.Ceka++
 		if r.sp != nil && !r.sp.Ima(ctx, p.Sadrzaj) {
 			st.CekaBajtova += p.Bajtova
+			continue
 		}
+		st.Stiglo++
 	}
 	st.Trenutno = arhiva.PosaoUTijeku(r.arhivaPut)
 	st.Zapele = r.zapeleRedom()
@@ -883,7 +901,7 @@ func stanjeRazmjene(ctx context.Context, p *peers.Service, rec *ledger.Recorder,
 	}
 	a := ra.stanje(ctx)
 	out.Arhiva = web.ArhivaRazmjene{UKazalu: a.UKazalu, Vlastitih: a.Vlastitih, Ugradjeno: a.Ugradjeno, Ceka: a.Ceka,
-		CekaBajtova: a.CekaBajtova, NePrati: a.NePrati, Odbijeno: a.Odbijeno, Trenutno: a.Trenutno}
+		CekaBajtova: a.CekaBajtova, Stiglo: a.Stiglo, NePrati: a.NePrati, Odbijeno: a.Odbijeno, Trenutno: a.Trenutno}
 	out.Arhiva.Zapele, out.Arhiva.ZapeleJos = najviseZapelih(ra.zapeleRijecima(ctx, a.Zapele, naziviCvorova(st.Peers)))
 	if sp != nil {
 		if s, err := sp.Stanje(ctx); err == nil {

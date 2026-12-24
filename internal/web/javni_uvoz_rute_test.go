@@ -142,11 +142,12 @@ func TestPreuzimanjeSJavneStraniceKrozRute(t *testing.T) {
 		{ID: "a", Naziv: "Radarska", Uvoz: true, DohvatZnan: true, Dohvat: javnivodostaji.StanjeLetve{Kad: time.Now(), Novih: 3}},
 		{ID: "b", Naziv: "Tlačna", DohvatZnan: true, Dohvat: javnivodostaji.StanjeLetve{Kad: time.Now(), Greska: "prijava odbijena"}},
 		{ID: "c", Naziv: "Nova"},
+		{ID: "d", Naziv: "Stara", DohvatZnan: true, Dohvat: javnivodostaji.StanjeLetve{Kad: time.Now(), Novih: 1, Greska: "vodostaj je od jučer"}},
 	}}
 	if err := tmpl("administracija_telemetrija.html").ExecuteTemplate(&b, "base.html", d); err != nil {
 		t.Fatal(err)
 	}
-	for _, mora := range []string{"novih 3", "nije uspjelo</span> <span class=\"muted\">prijava odbijena", "nije preuzimana od pokretanja programa", `action="/readings/station/a/javni"`, `name="natrag" value="telemetrija"`} {
+	for _, mora := range []string{"novih 3", "nije uspjelo</span> <span class=\"muted\">prijava odbijena", "upisan je star vodostaj</span> <span class=\"muted\">vodostaj je od jučer", "nije preuzimana od pokretanja programa", `action="/readings/station/a/javni"`, `name="natrag" value="telemetrija"`} {
 		if !strings.Contains(b.String(), mora) {
 			t.Errorf("Telemetrija nema %q", mora)
 		}

@@ -49,7 +49,9 @@ func TestOdrzavanjeBazeBrisanjeSpomenika(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := NewDBMaintHandler(func() *sql.DB { return baza }, rec, nil, nil, nil)
-	h.SetOpcije(func(context.Context) models.Opcije { return models.Opcije{BrisanjePovijestiVerzija: true} })
+	h.SetOpcije(func(context.Context) (models.Opcije, error) {
+		return models.Opcije{BrisanjePovijestiVerzija: true}, nil
+	})
 	var dnevnik bytes.Buffer
 	stari := log.Writer()
 	log.SetOutput(&dnevnik)

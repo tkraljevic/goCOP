@@ -13,6 +13,7 @@
 package javnivodostaji
 
 import (
+	"cmp"
 	"context"
 	"crypto/x509"
 	"encoding/json"
@@ -121,31 +122,91 @@ func AdresaPostaje(p Postaja) string {
 		"&bpID=0&postajaID=" + strconv.Itoa(p.ID)
 }
 
-// SPopisa vraća zadnje očitanje postaje s javnog popisa. Stranice nekih
+// krugLetvi je ono što letve jednog kruga dijele
+type krugLetvi struct {
+	popis   popisKruga
+	rezerva rezervaKruga
+}
+
+// popisKruga je popis postaja Hrvatskih voda kakav vrijedi za očitanja jednog
+// kruga. Čita se jednom; kad čitanje na početku kruga ne uspije, pokuša se još
+// jednom kad ga prva letva zatreba. Više od toga ne, da krug ne čeka popis
+// iznova za svaku letvu.
+type popisKruga struct {
+	procitan bool
+	pokusaja int
+	kad      time.Time // kad je zatražen; vodostaj za kasniji sat još nije konačan
+	postaje  []Postaja
+}
+
+// pokusajaPopisa je koliko se najviše puta u krugu traži popis
+const pokusajaPopisa = 2
+
+// procitajPopis čita popis na početku kruga koji ima letvu s njega. Krug zna
+// trajati minutama, a popis oko :49 nosi već idući puni sat: pročitan tek
+// kad neka stranica zakaže, ne bi dao ništa za upis.
+func (u *Uvoznik) procitajPopis(ctx context.Context, letve []models.Station, popis *popisKruga) {
+	for i := range letve {
+		if _, ok := brojNaPopisu(adresaPreuzimanja(&letve[i])); ok {
+			u.postajeKruga(ctx, popis)
+			return
+		}
+	}
+}
+
+// popisVrijedi je koliko vodostaj s popisa smije biti star da preuzimanje
+// vrijedi kao uspješno
+const popisVrijedi = 2 * time.Hour
+
+// rokPopisa je koliko se čeka popis postaja
+const rokPopisa = 8 * time.Second
+
+// postajeKruga čita popis pri prvom pozivu u krugu, i pri drugom ako prvi put
+// nije uspjelo
+func (u *Uvoznik) postajeKruga(ctx context.Context, popis *popisKruga) []Postaja {
+	if popis.procitan || popis.pokusaja >= pokusajaPopisa {
+		return popis.postaje
+	}
+	popis.pokusaja++
+	ctx, otkazi := context.WithTimeout(ctx, rokPopisa)
+	defer otkazi()
+	popis.kad = time.Now()
+	postaje, err := u.Client.popis(ctx)
+	if err != nil {
+		u.Zapisnik("javni vodostaji: popis postaja Hrvatskih voda: %v", err)
+	}
+	popis.procitan, popis.postaje = err == nil, postaje
+	return postaje
+}
+
+// sPopisa vraća zadnje očitanje postaje s javnog popisa. Stranice nekih
 // postaja pucaju — Sotin, Mohovo, Siga i Petreš, jedine četiri koje nisu ni u
 // jednom sektoru obrane, javljaju grešku u svih šest sektora — a popis im
 // vrijednost ipak nosi. Jedno očitanje na sat dovoljno je da se letva u
 // prognozi ispravi prema mjerenju; niza unatrag odande nema.
-func (u *Uvoznik) SPopisa(ctx context.Context, adresa string) ([]Redak, bool) {
-	m := reStranicaPostaje.FindStringSubmatch(adresa)
-	if m == nil {
-		return nil, false
+func (u *Uvoznik) sPopisa(ctx context.Context, popis *popisKruga, adresa string) (Redak, bool) {
+	id, ok := brojNaPopisu(adresa)
+	if !ok {
+		return Redak{}, false
 	}
-	id, err := strconv.Atoi(m[1])
-	if err != nil {
-		return nil, false
-	}
-	for _, p := range u.Postaje(ctx) {
+	for _, p := range u.postajeKruga(ctx, popis) {
 		if p.ID != id || p.ZadnjeCm == nil {
 			continue
 		}
 		kad, ok := vrijemeSPopisa(p.Zadnje)
-		if !ok {
-			return nil, false
-		}
-		return []Redak{{Kad: kad, LevelCm: p.ZadnjeCm}}, true
+		return Redak{Kad: kad, LevelCm: p.ZadnjeCm}, ok
 	}
-	return nil, false
+	return Redak{}, false
+}
+
+// brojNaPopisu je broj postaje iz adrese letve, pod kojim je i na popisu
+func brojNaPopisu(adresa string) (int, bool) {
+	m := reStranicaPostaje.FindStringSubmatch(adresa)
+	if m == nil {
+		return 0, false
+	}
+	id, err := strconv.Atoi(m[1])
+	return id, err == nil
 }
 
 // reVrijemePopisa čita "23.09.2026. 12:00 h" kako popis piše vrijeme.
@@ -347,8 +408,8 @@ func (c *Client) post(ctx context.Context, put string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 }
 
-// Postaje vraća javni popis postaja, poredan po nazivu
-func (c *Client) Postaje(ctx context.Context) ([]Postaja, error) {
+// popis čita javni popis postaja sa zadnjim vodostajima, bez sektora
+func (c *Client) popis(ctx context.Context) ([]Postaja, error) {
 	b, err := c.post(ctx, "/Mapa/DohvatiPostajeZaMapu")
 	if err != nil {
 		return nil, err
@@ -356,6 +417,15 @@ func (c *Client) Postaje(ctx context.Context) ([]Postaja, error) {
 	var out []Postaja
 	if err := json.Unmarshal(b, &out); err != nil {
 		return nil, fmt.Errorf("popis postaja nije JSON: %w", err)
+	}
+	return out, nil
+}
+
+// Postaje vraća javni popis postaja sa sektorima, poredan po nazivu
+func (c *Client) Postaje(ctx context.Context) ([]Postaja, error) {
+	out, err := c.popis(ctx)
+	if err != nil {
+		return nil, err
 	}
 	// sektor treba samo adresi stranice; kad se popis ne pročita, adresa
 	// ostaje stara i preuzimanje i dalje radi
@@ -381,6 +451,9 @@ func (c *Client) Ocitanja(ctx context.Context, postajaID int) ([]Redak, error) {
 // Trend se ne čita: izvodi se iz vrijednosti.
 var reRedak = regexp.MustCompile(`<td>\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\.\s*</td>\s*<td>\s*(\d{1,2}):(\d{2})\s*h\s*</td>\s*<td>\s*(-?\d+)\s*cm\s*</td>`)
 
+// errPraznaTablica: stranica postaje radi, ali na njoj nema nijednog očitanja
+var errPraznaTablica = errors.New("tablica je prazna")
+
 // CitajTablicu čita HTML tablicu očitanja. Vrijeme na stranici je lokalno,
 // kao i na letvi, pa se pretvara u UTC jednako kao zalijepljeni ispis.
 func CitajTablicu(html string) ([]Redak, error) {
@@ -400,7 +473,7 @@ func CitajTablicu(html string) ([]Redak, error) {
 	}
 	if len(out) == 0 {
 		if strings.Contains(html, "VODOSTAJ") {
-			return nil, fmt.Errorf("tablica je prazna")
+			return nil, errPraznaTablica
 		}
 		return nil, fmt.Errorf("na stranici nema tablice očitanja — je li se stranica promijenila?")
 	}
@@ -613,28 +686,6 @@ func (h hvIzvor) Ocitanja(ctx context.Context, adresa string) ([]Redak, error) {
 	return redci, nil
 }
 
-// rezervaDanubeHIS vraća sate s DanubeHIS-a kasnije od zadnjeg očitanja s
-// vizugy.hu, kad je ono starije od RezervaNakon (ili ga nema). Letva bez
-// oznake na DanubeHIS-u ne dobiva ništa.
-func (u *Uvoznik) rezervaDanubeHIS(ctx context.Context, st *models.Station, zadnje time.Time) []Redak {
-	oznaka, ima := RezervaDanubeHIS[st.Code]
-	if !ima || (!zadnje.IsZero() && time.Since(zadnje) <= RezervaNakon) {
-		return nil
-	}
-	redci, err := u.ocitanjaIzvora(ctx, DanubeHIS{Client: u.Client}, AdresaDanubeHIS(oznaka))
-	if err != nil {
-		u.Zapisnik("javni vodostaji: %s: rezerva DanubeHIS: %v", st.Name, err)
-		return nil
-	}
-	var out []Redak
-	for _, r := range redci {
-		if r.Kad.After(zadnje) {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
 // IzvorZa bira čitač po adresi; nil kad nijedan ne prepoznaje adresu
 func (u *Uvoznik) IzvorZa(adresa string) Izvor {
 	for _, iz := range u.Izvori {
@@ -674,8 +725,9 @@ func (u *Uvoznik) Stanje(stationID string) (StanjeLetve, bool) {
 	return s, ok
 }
 
-// Postaje vraća javni popis, predmemoriran jedan dan; prazno kad stranica
-// nije dostupna, da obrazac letve radi i bez interneta
+// Postaje vraća javni popis za obrazac letve, predmemoriran jedan dan; prazno
+// kad stranica nije dostupna, da obrazac radi i bez interneta. Vodostaji s
+// njega su zato stari do dana; očitanja se uzimaju iz popisa kruga (sPopisa).
 func (u *Uvoznik) Postaje(ctx context.Context) []Postaja {
 	u.mu.Lock()
 	if u.postaje != nil && time.Since(u.popisOd) < 24*time.Hour {
@@ -683,7 +735,7 @@ func (u *Uvoznik) Postaje(ctx context.Context) []Postaja {
 		return u.postaje
 	}
 	u.mu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, rokPopisa)
 	defer cancel()
 	p, err := u.Client.Postaje(ctx)
 	if err != nil {
@@ -783,7 +835,7 @@ func (u *Uvoznik) preuzmiSve(ctx context.Context) int {
 		u.zavrsiKrug(pocetak, 0, 0, "popis letvi nije uspio: "+err.Error())
 		return 0
 	}
-	letve = u.letveKruga(letve)
+	letve = u.redomRezerve(ctx, u.letveKruga(letve))
 	ukupno, sve := u.preuzmiLetve(ctx, letve)
 	if sve {
 		u.zapamtiPreuzimanje(pocetak)
@@ -824,9 +876,10 @@ func (u *Uvoznik) preuzmiLetve(ctx context.Context, letve []models.Station) (int
 		zaLetve, otkazi = context.WithDeadline(ctx, time.Now().Add(time.Until(rok)*2/3))
 	}
 	defer otkazi()
-	ukupno := 0
+	ukupno, krug := 0, &krugLetvi{}
+	u.procitajPopis(zaLetve, letve, &krug.popis)
 	for i := range letve {
-		s := u.Preuzmi(zaLetve, &letve[i])
+		s := u.preuzmi(zaLetve, &letve[i], krug)
 		ukupno += s.Novih
 		u.mu.Lock()
 		u.napredak.Gotovo, u.napredak.Novih = i+1, ukupno
@@ -871,6 +924,11 @@ func (u *Uvoznik) ZadnjiKrug() (Krug, bool) {
 // koji letva već ima, iz bilo kojeg izvora, ne dira se: ono što je čovjek
 // upisao ili zalijepio ostaje.
 func (u *Uvoznik) Preuzmi(ctx context.Context, st *models.Station) StanjeLetve {
+	return u.preuzmi(ctx, st, &krugLetvi{})
+}
+
+// preuzmi je Preuzmi uz ono što letve jednog kruga dijele
+func (u *Uvoznik) preuzmi(ctx context.Context, st *models.Station, krug *krugLetvi) StanjeLetve {
 	s := StanjeLetve{Kad: time.Now()}
 	prije, _ := u.Stanje(st.ID.String())
 	s.UkupnoNovo = prije.UkupnoNovo
@@ -879,12 +937,7 @@ func (u *Uvoznik) Preuzmi(ctx context.Context, st *models.Station) StanjeLetve {
 		u.stanja[st.ID.String()] = s
 		u.mu.Unlock()
 	}()
-	// Letva prebačena na telemetriju čita se odande, bez obzira ima li i
-	// javnu stranicu: sklopku je netko namjerno prebacio.
-	adresa := strings.TrimSpace(st.JavniURL)
-	if st.TelemetrijaUvoz && strings.TrimSpace(st.TelemetrijaSite) != "" {
-		adresa = AdresaHidroView(strings.TrimSpace(st.TelemetrijaSite))
-	}
+	adresa := adresaPreuzimanja(st)
 	if adresa == "" {
 		s.Greska = "letva nema adresu javne stranice"
 		return s
@@ -894,57 +947,60 @@ func (u *Uvoznik) Preuzmi(ctx context.Context, st *models.Station) StanjeLetve {
 		s.Greska = "nijedan čitač ne prepoznaje adresu " + adresa
 		return s
 	}
-	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
-	defer cancel()
-	redci, err := u.ocitanjaIzvora(cctx, izvor, adresa)
-	if err != nil || len(redci) == 0 {
-		// Kad stranica postaje pukne, vrijednost se uzme s popisa. Ondje je
-		// samo zadnje očitanje, ali bolje jedno na sat nego nijedno — i ne
-		// stoji greška u dnevniku za nešto što je zapravo riješeno.
-		if sp, ok := u.SPopisa(cctx, adresa); ok {
-			redci, err = sp, nil
-		}
-	}
-	// Mađarska letva kojoj vizugy.hu kasni ili ne odgovara: sati iza
-	// zadnjeg njegova očitanja koje bi se upisalo uzimaju se s DanubeHIS-a.
-	var rezerva []Redak
-	if izvor.Naziv() == PodrijetloVizugy {
-		var zadnje time.Time
-		if err == nil {
-			zadnje = zadnjeUpisivo(st, redci, izvor.Naziv(), time.Now())
-		}
-		rezerva = u.rezervaDanubeHIS(cctx, st, zadnje)
-		if len(rezerva) > 0 && (err != nil || len(redci) == 0) {
-			u.Zapisnik("javni vodostaji: %s: vizugy.hu ne odgovara (%v), sati s DanubeHIS-a", st.Name, err)
-			err = nil
-		}
-	}
+	d, err := u.dohvatiLetvu(ctx, st, izvor, adresa, krug)
 	if err != nil {
 		s.Greska = err.Error()
 		u.Zapisnik("javni vodostaji: %s: %v", st.Name, err)
 		return s
 	}
+	redci, rezerva := d.redci, d.rezerva
 	if len(redci) == 0 && len(rezerva) == 0 {
-		u.zabiljeziPreuzimanje(cctx, st, s.Kad)
+		u.zabiljeziPreuzimanje(ctx, st, s.Kad)
 		s.Greska = "izvor trenutačno nema valjano očitanje"
 		return s
 	}
 	// preuzimanje se bilježi iza ispravka, kad su retci umjereni i
 	// ispravljeni kako ih vidi upis
-	err = u.ispraviPoRucnom(cctx, st, izvor.Naziv(), redci)
-	u.zabiljeziPreuzimanje(cctx, st, s.Kad, redci, rezerva)
+	err = u.ispraviPoRucnom(ctx, st, izvor.Naziv(), redci)
+	procitano := cmp.Or(d.procitano, s.Kad)
+	poruka, uspjelo := d.ocjenaPopisa(procitano)
+	if poruka != "" {
+		s.Greska = poruka
+		u.Zapisnik("javni vodostaji: %s: %s", st.Name, poruka)
+	}
+	if uspjelo {
+		u.zabiljeziPreuzimanje(ctx, st, s.Kad, redci, rezerva)
+	}
 	if err != nil {
 		s.Greska = err.Error()
 		u.Zapisnik("javni vodostaji: %s: ispravak po ručnom očitanju: %v", st.Name, err)
 		return s
 	}
-	u.protokIzKrivulje(cctx, st, redci, rezerva)
+	u.protokIzKrivulje(ctx, st, redci, rezerva)
 	s.Preuzeto = len(redci) + len(rezerva)
-	svi := retciZaUpis(redci, izvor.Naziv(), rezerva, s.Kad)
+	svi := retciZaUpis(redci, izvor.Naziv(), rezerva, procitano)
 	if len(svi) == 0 {
 		return s
 	}
-	od, do := svi[0].r.Kad, svi[0].r.Kad
+	od, do := razdobljeRedaka(svi)
+	s.ZadnjeKad = do
+	u.upisiNovo(ctx, st, svi, od, do, &s)
+	return s
+}
+
+// adresaPreuzimanja je adresa s koje se letva čita. Letva prebačena na
+// telemetriju čita se odande, bez obzira ima li i javnu stranicu: sklopku je
+// netko namjerno prebacio.
+func adresaPreuzimanja(st *models.Station) string {
+	if site := strings.TrimSpace(st.TelemetrijaSite); st.TelemetrijaUvoz && site != "" {
+		return AdresaHidroView(site)
+	}
+	return strings.TrimSpace(st.JavniURL)
+}
+
+// razdobljeRedaka su trenuci najstarijeg i najnovijeg retka; redaka mora biti
+func razdobljeRedaka(svi []izRedak) (od, do time.Time) {
+	od, do = svi[0].r.Kad, svi[0].r.Kad
 	for _, x := range svi {
 		if x.r.Kad.Before(od) {
 			od = x.r.Kad
@@ -953,9 +1009,72 @@ func (u *Uvoznik) Preuzmi(ctx context.Context, st *models.Station) StanjeLetve {
 			do = x.r.Kad
 		}
 	}
-	s.ZadnjeKad = do
-	u.upisiNovo(ctx, st, svi, od, do, &s)
-	return s
+	return od, do
+}
+
+// dohvaceno je što je preuzimanje dobilo za jednu letvu
+type dohvaceno struct {
+	redci   []Redak // s izvora letve, ili jedan s popisa postaja
+	rezerva []Redak // s DanubeHIS-a
+	sPopisa bool    // redci su s popisa postaja
+	prazna  bool    // uz sPopisa: stranica postaje radi, ali nema očitanja
+	// procitano je uz sPopisa vrijeme čitanja popisa. Čita se na početku
+	// kruga, pa letva zna doći na red tek poslije punog sata čiji je
+	// vodostaj popis nosio prije nego što je bio konačan.
+	procitano time.Time
+}
+
+// ocjenaPopisa kaže što je s vodostajem s popisa postaja: poruku za letvu
+// (prazno kad je vodostaj svjež) i broji li se preuzimanje kao uspješno. Kad
+// stranica postaje ne radi, popis koji stoji ili nosi idući sat ne kaže radi
+// li uređaj. Kad stranica radi, a prazna je, izvor je odgovorio. Mjeri se
+// prema vremenu kad je popis pročitan.
+func (d dohvaceno) ocjenaPopisa(procitano time.Time) (poruka string, uspjelo bool) {
+	if !d.sPopisa {
+		return "", true
+	}
+	kad := d.redci[0].Kad
+	switch {
+	case kad.After(procitano):
+		return porukaBuducegPopisa(d.prazna, kad), false
+	case procitano.Sub(kad) > popisVrijedi:
+		return porukaStarogPopisa(d.prazna, kad), d.prazna
+	}
+	return "", true
+}
+
+// dohvatiLetvu čita letvu s njezina izvora, a kad on zakaže ili kasni, iz
+// rezerve: s popisa postaja Hrvatskih voda ili s DanubeHIS-a (dohvatiVizugy).
+func (u *Uvoznik) dohvatiLetvu(ctx context.Context, st *models.Station, izvor Izvor, adresa string, krug *krugLetvi) (dohvaceno, error) {
+	if izvor.Naziv() == PodrijetloVizugy {
+		return u.dohvatiVizugy(ctx, st, izvor, adresa, &krug.rezerva)
+	}
+	redci, _, err := u.ocitanjaIzvora(ctx, rokIzvora, izvor, adresa)
+	if err != nil || len(redci) == 0 {
+		// Kad stranica postaje pukne, vrijednost se uzme s popisa. Ondje je
+		// samo zadnje očitanje, ali bolje jedno na sat nego nijedno — i ne
+		// stoji greška u dnevniku za nešto što je zapravo riješeno.
+		if r, ok := u.sPopisa(ctx, &krug.popis, adresa); ok {
+			return dohvaceno{redci: []Redak{r}, sPopisa: true, prazna: err == nil || errors.Is(err, errPraznaTablica),
+				procitano: krug.popis.kad}, nil
+		}
+	}
+	return dohvaceno{redci: redci}, err
+}
+
+// dopuniRezervom: mađarskoj letvi kojoj vizugy.hu kasni ili ne odgovara sati
+// iza zadnjeg njegova očitanja koje bi se upisalo uzimaju se s DanubeHIS-a.
+func (u *Uvoznik) dopuniRezervom(ctx context.Context, st *models.Station, d dohvaceno, err error, krug *rezervaKruga) (dohvaceno, error) {
+	var zadnje time.Time
+	if err == nil {
+		zadnje = zadnjeUpisivo(st, d.redci, PodrijetloVizugy, time.Now())
+	}
+	d.rezerva = u.rezervaDanubeHIS(ctx, st, zadnje, krug)
+	if len(d.rezerva) > 0 && (err != nil || len(d.redci) == 0) {
+		u.Zapisnik("javni vodostaji: %s: vizugy.hu ne odgovara (%v), sati s DanubeHIS-a", st.Name, err)
+		err = nil
+	}
+	return d, err
 }
 
 // zabiljeziPreuzimanje bilježi da je izvor odgovorio i koje je najnovije
@@ -1029,15 +1148,15 @@ type izRedak struct {
 }
 
 // retciZaUpis su retci izvora i rezerve, svaki uz svoje podrijetlo, bez
-// onih s vremenom iza sada. Takav redak nije konačan: Hrvatske vode oko :49
+// onih s vremenom iza trenutka kad su pročitani. Takav redak nije konačan: Hrvatske vode oko :49
 // objave vrijednost idućeg punog sata, pa je poslije isprave (18. 10. 2026.
 // osam od 75 postaja, za 1–3 cm). Upisan sat se više ne mijenja, zato ga
 // uzme idući krug.
-func retciZaUpis(redci []Redak, izvor string, rezerva []Redak, sada time.Time) []izRedak {
+func retciZaUpis(redci []Redak, izvor string, rezerva []Redak, procitano time.Time) []izRedak {
 	var svi []izRedak
 	dodaj := func(rr []Redak, podrijetlo string) {
 		for _, r := range rr {
-			if !r.Kad.After(sada) {
+			if !r.Kad.After(procitano) {
 				svi = append(svi, izRedak{r, podrijetlo})
 			}
 		}

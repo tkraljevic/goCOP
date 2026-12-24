@@ -81,11 +81,11 @@ func TestPohranaOdbijaBezPrava(t *testing.T) {
 // Održavanje baze čita opće prekidače; bez izvora sve je isključeno
 func TestOdrzavanjeBazeCitaOpcije(t *testing.T) {
 	h := &DBMaintHandler{}
-	if h.citajOpcije(context.Background()) != (models.Opcije{}) || h.brisanjePovijesti(context.Background()) {
+	if o, err := h.citajOpcije(context.Background()); o != (models.Opcije{}) || err != nil || h.brisanjePovijesti(context.Background()) {
 		t.Error("bez izvora opcije moraju biti isključene")
 	}
-	h.SetOpcije(func(context.Context) models.Opcije {
-		return models.Opcije{CuvanjeSlikaDana: 20, BrisanjePovijestiVerzija: true}
+	h.SetOpcije(func(context.Context) (models.Opcije, error) {
+		return models.Opcije{CuvanjeSlikaDana: 20, BrisanjePovijestiVerzija: true}, nil
 	})
 	r := httptest.NewRequest(http.MethodGet, "/administracija/baza", nil)
 	if d := h.pageData(r); d.Opcije.CuvanjeSlika() != 20 || !h.brisanjePovijesti(r.Context()) {

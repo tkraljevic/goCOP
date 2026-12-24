@@ -304,8 +304,9 @@ func zamijeni(iz, u string) error {
 }
 
 // KopirajBazu sprema bazu čvora (i njezin WAL) u data/kopije prije
-// nadogradnje; čvor je tada zaustavljen pa je kopija dosljedna. Čuva tri
-// najnovije.
+// nadogradnje; čvor je tada zaustavljen pa je kopija dosljedna. WAL se kopira
+// prvi, a baza zadnja: dok je nema pod njezinim imenom, kopije nema, pa ona
+// koja nije uspjela do kraja ne izgleda kao dobra. Čuva tri najnovije.
 func KopirajBazu(m Mjesta, izdanjeBaze string, sad time.Time) error {
 	if _, err := os.Stat(m.BazaCvora()); errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -316,13 +317,14 @@ func KopirajBazu(m Mjesta, izdanjeBaze string, sad time.Time) error {
 	if izdanjeBaze == "" {
 		izdanjeBaze = "nepoznato"
 	}
-	ime := fmt.Sprintf("gocop-%s-%s.db", sad.Format("20060102-150405"), izdanjeBaze)
-	for _, nastavak := range []string{"", "-wal"} {
+	kopija := filepath.Join(m.Kopije(), fmt.Sprintf("gocop-%s-%s.db", sad.Format("20060102-150405"), izdanjeBaze))
+	for _, nastavak := range []string{"-wal", ""} {
 		iz := m.BazaCvora() + nastavak
-		if _, err := os.Stat(iz); err != nil {
+		if _, err := os.Stat(iz); errors.Is(err, os.ErrNotExist) {
 			continue
 		}
-		if err := kopiraj(iz, filepath.Join(m.Kopije(), ime+nastavak)); err != nil {
+		if err := kopiraj(iz, kopija+nastavak); err != nil {
+			_ = os.Remove(kopija + "-wal") // ako ostane, briše ga sljedeće čišćenje (pocisti)
 			return err
 		}
 	}
@@ -339,16 +341,12 @@ func kopiraj(iz, u string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(dst, src); err != nil {
-		dst.Close()
-		os.Remove(u + ".dio")
-		return err
+	_, err = io.Copy(dst, src)
+	if errZ := trajno.SpustiIZatvori(dst); err == nil {
+		err = errZ
 	}
-	if err := trajno.SpustiDatoteku(dst); err != nil {
-		dst.Close()
-		return err
-	}
-	if err := dst.Close(); err != nil {
+	if err != nil {
+		_ = os.Remove(u + ".dio") // ako ostane, nema ime kopije, a program ga briše pri sljedećem kopiranju
 		return err
 	}
 	return trajno.Preimenuj(u+".dio", u)
@@ -357,29 +355,44 @@ func kopiraj(iz, u string) error {
 // pocisti ostavlja n najnovijih kopija, pa briše pomoćne datoteke SQLite-a
 // (WAL, -shm, dnevnik) kojima kopije više nema. -shm nastane kad netko
 // kopiju otvori, a čišćenje je brisalo samo kopiju i WAL; na kućnom Windowsu
-// tako su ostale datoteke -shm kopija od 0.0.64 do 0.0.70.
+// tako su ostale datoteke -shm kopija od 0.0.64 do 0.0.70. Kopija koju
+// program nije dovršio ne broji se i ne briše: nju s ostatkom miče program.
 func pocisti(dir string, n int) error {
 	stavke, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
-	var baze []string
-	for _, s := range stavke {
-		if strings.HasPrefix(s.Name(), "gocop-") && strings.HasSuffix(s.Name(), ".db") {
-			baze = append(baze, s.Name())
-		}
-	}
-	sort.Sort(sort.Reverse(sort.StringSlice(baze))) // ime počinje datumom
-	for i, b := range baze {
+	for i, b := range dovrseneKopije(stavke) {
 		if i < n {
 			continue
 		}
-		_ = os.Remove(filepath.Join(dir, b))
+		_ = os.Remove(filepath.Join(dir, b)) // ako ostane, briše je sljedeće čišćenje
 	}
 	for _, s := range stavke {
 		pocistiPomocnu(dir, s.Name())
 	}
 	return nil
+}
+
+// dovrseneKopije vraća imena kopija gocop-*.db među stavkama mape, od
+// najnovije. Kopija uz koju je ostao gocop-*.db-wal.dio nema cijeli WAL, pa
+// nije među njima.
+func dovrseneKopije(stavke []os.DirEntry) []string {
+	ostaci := map[string]bool{}
+	for _, s := range stavke {
+		if kopija, jest := strings.CutSuffix(s.Name(), "-wal.dio"); jest {
+			ostaci[kopija] = true
+		}
+	}
+	var baze []string
+	for _, s := range stavke {
+		ime := s.Name()
+		if strings.HasPrefix(ime, "gocop-") && strings.HasSuffix(ime, ".db") && !ostaci[ime] {
+			baze = append(baze, ime)
+		}
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(baze))) // ime počinje datumom
+	return baze
 }
 
 // pocistiPomocnu briše pomoćnu datoteku SQLite-a imena ime ako kopije
