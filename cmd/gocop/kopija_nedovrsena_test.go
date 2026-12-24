@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -9,6 +10,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gocop/internal/config"
+	"gocop/internal/sadrzaj"
 )
 
 var errPunDisk = errors.New("na disku nema mjesta")
@@ -142,6 +146,71 @@ func TestNepotpunaKopijaRanijegIzdanja(t *testing.T) {
 				t.Errorf("uz potpunu svježu kopiju radi se nova: %q %v", kopija, err)
 			}
 		})
+	}
+}
+
+// ostaviWAL zatvori spremište kao da se program srušio: baza sadržaja ostaje
+// s WAL-om u kojem su zadnji upisi
+func ostaviWAL(t *testing.T, sp *sadrzaj.Spremiste) {
+	t.Helper()
+	for _, nastavak := range []string{"", "-wal"} {
+		if err := kopirajDatoteku(sp.Put()+nastavak, sp.Put()+nastavak+".s"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if st, err := os.Stat(sp.Put() + "-wal"); err != nil || st.Size() == 0 {
+		t.Fatalf("baza sadržaja nema WAL sa zapisima: %v", err)
+	}
+	if err := sp.Zatvori(); err != nil {
+		t.Fatal(err)
+	}
+	for _, nastavak := range []string{"", "-wal"} {
+		if err := os.Rename(sp.Put()+nastavak+".s", sp.Put()+nastavak); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Novo izdanje kopira uredno zatvorenu bazu, upiše sadržaj i padne. Kad se
+// odmah zatim vrati prethodno izdanje, ono kreće i na punom disku: kopija od
+// prije minutu je potpuna, iako je baza poslije nje dobila WAL.
+func TestVracenoIzdanjeNePraviDruguKopiju(t *testing.T) {
+	dnevnikTesta(t)
+	staro := version
+	t.Cleanup(func() { version, prepisi = staro, io.Copy })
+	cfg := config.Default()
+	cfg.DB = mapa0039(t)
+	mapa := filepath.Dir(cfg.DB)
+	otvori := func(slika string) *sadrzaj.Spremiste {
+		sp, err := sadrzaj.Otvori(putSadrzaja(cfg.DB))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sp.Upisi(context.Background(), "image/jpeg", []byte(slika), ""); err != nil {
+			t.Fatal(err)
+		}
+		return sp
+	}
+	if err := otvori("izmišljena slika").Zatvori(); err != nil {
+		t.Fatal(err)
+	}
+	version = "0.0.95-alfa"
+	if err := provjeriPokretanje(cfg, filepath.Join(mapa, config.FileName), false); err != nil {
+		t.Fatal(err)
+	}
+	kopije := imenaU(t, filepath.Join(mapa, mapaKopija))
+	if len(kopije) != 2 {
+		t.Fatalf("poslije novog izdanja u mapi kopija je %q", kopije)
+	}
+	ostaviWAL(t, otvori("druga izmišljena slika"))
+
+	version = "0.0.94-alfa"
+	prepisi = func(io.Writer, io.Reader) (int64, error) { return 0, errPunDisk }
+	if err := provjeriPokretanje(cfg, filepath.Join(mapa, config.FileName), false); err != nil {
+		t.Errorf("vraćeno izdanje ne kreće: %v", err)
+	}
+	if imena := imenaU(t, filepath.Join(mapa, mapaKopija)); !slices.Equal(imena, kopije) {
+		t.Errorf("u mapi kopija je %q, želim samo prve dvije %q", imena, kopije)
 	}
 }
 

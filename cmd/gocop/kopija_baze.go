@@ -226,7 +226,7 @@ func makniOstatke(mapa, ime string) {
 // potpunaKopija javlja ima li kopija sve što i baza. Kopija nije potpuna kad
 // baza ima WAL sa zapisima, a kopija ga nema uz sebe, iako je u obliku koji ga
 // traži: tako je ostala kad se kopiranje WAL-a do izdanja 0.0.93 nije uspjelo.
-// Kopija u koju je WAL već upisan više nije u tom obliku.
+// Potpuna kopija koju je složio program više nije u tom obliku (spojiWAL).
 func potpunaKopija(kopija, baza string) bool {
 	st, err := os.Stat(baza + "-wal")
 	if errors.Is(err, fs.ErrNotExist) || err == nil && st.Size() == 0 {
@@ -259,9 +259,13 @@ func uOblikuWAL(put string) bool {
 // bazu: baza se prije nadogradnje ne dira ni čitanjem, jer SQLite pri
 // zatvaranju briše WAL koji ne prepozna. Kad upis ne uspije, kopija ostaje
 // s WAL-om, kakva je bila i dosad.
+//
+// I kopija uredno zatvorene baze, koja WAL-a nema, prelazi na običan dnevnik.
+// Po tome je potpunaKopija razlikuje od kopije kojoj WAL nedostaje, i kad baza
+// WAL dobije tek poslije nje.
 func spojiWAL(put string) error {
-	if _, err := os.Stat(put + "-wal"); err != nil {
-		return nil // bez WAL-a kopija je već jedna datoteka
+	if _, err := os.Stat(put + "-wal"); err != nil && !uOblikuWAL(put) {
+		return nil // kopija je već jedna datoteka
 	}
 	// Prelaskom s WAL-a na običan dnevnik SQLite upiše WAL u kopiju i
 	// obriše ga, a kopija se poslije da otvoriti i samo za čitanje.
