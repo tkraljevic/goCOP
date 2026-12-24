@@ -649,3 +649,33 @@ func TestBrisanjeSNemogucimNastankomVrijedi(t *testing.T) {
 		t.Errorf("na drugom računalu %s", ima)
 	}
 }
+
+// Račun administratora koji je računalo s ključem mreže odbilo ne ostaje ni
+// na računalu na kojem je otvoren, i kad mu se vrijeme u knjizi ne da
+// pročitati
+func TestOdbijenAdministratorSNecitljivimVremenom(t *testing.T) {
+	for _, los := range []string{"0000-06-01T00:00:00Z", nemoguceVrijeme} {
+		m := novaMreza(t, laptopMreze, treceRacunalo)
+		k, b, c := m.kljucem, m.ostala[0], m.ostala[1]
+		u := noviAdmin("ana")
+		nuzno(t, m.racuni(b).CreateUser(&u, nil))
+		_, err := b.db.Exec(`UPDATE record_versions SET payload = json_set(payload, '$.updated_at', ?) WHERE entity_id = ?`, los, u.ID.String())
+		nuzno(t, err)
+		posaljiKanalom(t, b, k, "")
+		ceka := cekajuVerzije(t, k)
+		if len(ceka) != 1 {
+			t.Fatalf("%s: čeka %v", los, ceka)
+		}
+		nuzno(t, OdbijPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, ceka[0], "iva"))
+		for _, r := range []*cvor{b, c} {
+			posaljiKanalom(t, k, r, "")
+		}
+		for _, r := range []*cvor{k, b, c} {
+			kakoPriPokretanju(t, r, func(kad string) {
+				if ima := stanjeRacuna(t, r, u.ID); ima != "nema" {
+					t.Errorf("%s, %s, %s: %s", los, r.ime, kad, ima)
+				}
+			})
+		}
+	}
+}

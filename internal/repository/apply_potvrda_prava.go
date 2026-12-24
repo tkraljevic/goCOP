@@ -312,10 +312,12 @@ func (s stanjePrava) uzTragIsteka(ctx context.Context, tx *sql.Tx, o ogradaPrava
 
 // trebaMaknuti: zapis je na površini, a po stanju iz knjige ga nema. Dok
 // knjiga o zapisu ima samo verzije s nečitljivim vremenom, ostaje s pravima
-// koja ima, osim kad je brisanje potpisano.
+// koja ima, osim kad je brisanje potpisano ili je zadnja živa verzija
+// potpisano odbijena.
 func trebaMaknuti(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id string, s stanjePrava) (bool, error) {
 	ima, err := naPovrsiniJe(ctx, tx, o, id)
-	if err != nil || !ima || s.prava == pravaObrisanog {
+	odbijena := s.zadnja != nil && s.odluke.odbijena(s.zadnja.VersionID)
+	if err != nil || !ima || odbijena || s.prava == pravaObrisanog {
 		return ima, err
 	}
 	necitljive, err := samoNecitljiveTx(ctx, tx, entitet, id)

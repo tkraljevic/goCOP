@@ -14,6 +14,7 @@ import (
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/razmjena"
 )
 
 // Vremena koja je stariji program mogao upisati, a iz baze se ne daju
@@ -678,7 +679,11 @@ func TestNecitljivZapisMiceSamoOdlukaIzKnjige(t *testing.T) {
 	nuzno(t, err)
 	bezIspravneVerzije(t, c, EntityUsers, racun)
 	verzija := verzijaZa(t, EntityUsers, racun, noviVid(t), map[string]string{"id": racun})
-	izravnoUKnjigu(t, c.db, uzNemogucuIzmjenu(t, verzija))
+	losa := uzNemogucuIzmjenu(t, verzija)
+	izravnoUKnjigu(t, c.db, losa)
+	odbijanje := func(oznaka string) odlukeZapisa {
+		return odlukeZapisa{odbijanja: map[string]razmjena.PotvrdaPrava{oznaka: {}}}
+	}
 	for _, s := range []struct {
 		opis   string
 		stanje stanjePrava
@@ -686,6 +691,8 @@ func TestNecitljivZapisMiceSamoOdlukaIzKnjige(t *testing.T) {
 	}{
 		{"samo nečitljive verzije", stanjePrava{}, false},
 		{"potpisano brisanje", stanjePrava{prava: pravaObrisanog}, true},
+		{"odbijena ranija verzija", stanjePrava{zadnja: &losa, odluke: odbijanje("ranija")}, false},
+		{"odbijena zadnja verzija", stanjePrava{zadnja: &losa, odluke: odbijanje(losa.VersionID)}, true},
 		{"ima ispravnu verziju", stanjePrava{}, true},
 	} {
 		if s.opis == "ima ispravnu verziju" {
