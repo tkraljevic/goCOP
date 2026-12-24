@@ -105,14 +105,19 @@ func (h *AdminHandler) pageData(r *http.Request) AdminPageData {
 	}
 }
 
+// imaKontaktPomoci javlja zna li stranica prijave kome uputiti osobu kojoj
+// treba pomoć: kontakt iz Naziva ili administrator iz registra
+func (h *AdminHandler) imaKontaktPomoci() bool {
+	_, _, _, ok := h.users.GlobalAdminContact()
+	return ok || models.Terms().Pomoc.Upisan()
+}
+
 // ShowAdmin prikazuje ulaznu stranicu administracije
 func (h *AdminHandler) ShowAdmin(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	data := h.pageData(r)
 	g := h.dodajUstroj(ctx, &data)
-	if _, _, _, ok := h.users.GlobalAdminContact(); !ok {
-		data.NoContact = true
-	}
+	data.NoContact = !h.imaKontaktPomoci()
 	if h.drugiKorak != nil {
 		dk := h.drugiKorak()
 		data.PINBezPosiljatelja = dk.BezPosiljatelja(ctx)

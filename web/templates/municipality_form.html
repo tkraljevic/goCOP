@@ -17,7 +17,7 @@
   </div>
 </div>
 
-<form class="form-page form-wide" method="POST" action="{{if .IsEdit}}/territories/municipality/update{{else}}/territories/municipality/create{{end}}">
+<form class="form-page form-wide" data-zadrzi-upisano method="POST" action="{{if .IsEdit}}/territories/municipality/update{{else}}/territories/municipality/create{{end}}">
   {{if .IsEdit}}<input type="hidden" name="id" value="{{.Municipality.ID}}">{{end}}
   <section class="list-kartica">
   <h3>Osnovno</h3>
@@ -48,11 +48,11 @@
     </div>
     <div class="form-group">
       <label class="form-label" for="area_sqkm">Površina (km²)</label>
-      <input type="text" inputmode="decimal" id="area_sqkm" name="area_sqkm" class="form-control" value="{{if gt .Municipality.AreaSqKm 0.0}}{{unos .Municipality.AreaSqKm 1}}{{end}}">
+      <input type="text" inputmode="decimal" id="area_sqkm" name="area_sqkm" data-broj="broj" class="form-control" value="{{if gt .Municipality.AreaSqKm 0.0}}{{unos .Municipality.AreaSqKm 1}}{{end}}">
     </div>
     <div class="form-group">
       <label class="form-label" for="population">Stanovnika</label>
-      <input type="text" inputmode="numeric" id="population" name="population" class="form-control" value="{{if gt .Municipality.Population 0}}{{.Municipality.Population}}{{end}}">
+      <input type="text" inputmode="numeric" id="population" name="population" data-broj="cijeli" class="form-control" value="{{if gt .Municipality.Population 0}}{{.Municipality.Population}}{{end}}">
     </div>
   </div>
   <div class="form-row">
@@ -92,7 +92,7 @@
     <tr>
       <td><input type="text" name="name" value="{{.Name}}" class="form-control" required aria-label="Naziv naselja" form="naselje-{{.ID}}"></td>
       <td data-stupac="Poštanski broj"><input type="text" name="postal_code" value="{{.PostalCode}}" class="form-control opc-kratko" inputmode="numeric" aria-label="Poštanski broj" form="naselje-{{.ID}}"></td>
-      <td data-stupac="Stanovnika"><input type="text" name="population" value="{{if gt .Population 0}}{{.Population}}{{end}}" class="form-control opc-kratko" inputmode="numeric" aria-label="Broj stanovnika" form="naselje-{{.ID}}"></td>
+      <td data-stupac="Stanovnika"><input type="text" name="population" data-broj="cijeli" value="{{if gt .Population 0}}{{.Population}}{{end}}" class="form-control opc-kratko" inputmode="numeric" aria-label="Broj stanovnika" form="naselje-{{.ID}}"></td>
       <td class="text-right nowrap">
         <button type="submit" form="naselje-{{.ID}}" class="btn btn-sm btn-secondary">Spremi</button>
         <button type="submit" form="obrisi-naselje-{{.ID}}" class="btn btn-sm btn-link btn-opasno">Obriši</button>
@@ -109,7 +109,7 @@
     <div class="form-group mb-0"><label class="form-label" for="new-postal">Poštanski broj</label>
       <input type="text" id="new-postal" name="postal_code" class="form-control" inputmode="numeric" form="novo-naselje"></div>
     <div class="form-group mb-0"><label class="form-label" for="new-pop">Stanovnika</label>
-      <input type="text" id="new-pop" name="population" class="form-control" inputmode="numeric" form="novo-naselje"></div>
+      <input type="text" id="new-pop" name="population" data-broj="cijeli" class="form-control" inputmode="numeric" form="novo-naselje"></div>
   </div>
   <div class="opc-dodaj"><button type="submit" form="novo-naselje" class="btn btn-secondary">Dodaj naselje</button></div>
   {{else}}

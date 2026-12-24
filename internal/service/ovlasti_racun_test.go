@@ -177,7 +177,7 @@ func TestCertifikatNosiKorisnickoIme(t *testing.T) {
 	if _, err := o.ps.Novi(ctx, kao, "lozinka-vod"); err != nil {
 		t.Fatal(err)
 	}
-	if k := o.ps.Zapis(ctx, vod.ID.String()); k == nil || k.Ime != "Ivan Horvat (vod)" {
+	if k, err := o.ps.Zapis(ctx, vod.ID.String()); err != nil || k == nil || k.Ime != "Ivan Horvat (vod)" {
 		t.Errorf("zapis ključa: %+v", k)
 	}
 	p, err := o.ps.Potpisnik(ctx, kao, "lozinka-vod")

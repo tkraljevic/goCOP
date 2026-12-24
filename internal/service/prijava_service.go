@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -280,6 +281,31 @@ func (s *PrijavaService) Slike(ctx context.Context, p *models.PrijavaSTerena) ma
 	return out
 }
 
+// ProvjeriFotografije javlja koje fotografije prijave nisu na ovom računalu.
+// Objavljena prijava više se ne mijenja, pa bi u njezinu PDF-u ostale trajno
+// nedostupne. sto je početak poruke, kao kod ProvjeriRokObjave.
+func ProvjeriFotografije(p *models.PrijavaSTerena, slike map[string][]byte, sto string) error {
+	var nema []string
+	for i, sl := range p.Slike {
+		if len(slike[sl.ID]) > 0 {
+			continue
+		}
+		koja := strconv.Itoa(i + 1)
+		if sl.Naziv != "" {
+			koja += " (" + sl.Naziv + ")"
+		}
+		nema = append(nema, koja)
+	}
+	switch n := len(nema); n {
+	case 0:
+		return nil
+	case 1:
+		return fmt.Errorf("%s: na ovom računalu nema fotografije %s. Pričekaj da stigne razmjenom ili prijavu objavi na računalu na kojem je dodana. Ako ne stigne, ukloni je s nacrta i dodaj ponovno.", sto, nema[0])
+	default:
+		return fmt.Errorf("%s: na ovom računalu nema fotografija %s i %s. Pričekaj da stignu razmjenom ili prijavu objavi na računalu na kojem su dodane. Ako ne stignu, ukloni ih s nacrta i dodaj ponovno.", sto, strings.Join(nema[:n-1], ", "), nema[n-1])
+	}
+}
+
 // Objavi objavljuje nacrt: dodijeli broj, upiše prijavu na dnevni list
 // vodočuvara za dan događaja (za prošli dan bez lista ili s listom prenesenim
 // iz ranije evidencije na današnji) i spremi potpisani PDF kao izvornik; PDF
@@ -302,6 +328,9 @@ func (s *PrijavaService) Objavi(ctx context.Context, u *models.User, id string, 
 	if err := s.ProvjeriRokObjave(p, "prijava nije objavljena"); err != nil {
 		return nil, "", err
 	}
+	if err := ProvjeriFotografije(p, s.Slike(ctx, p), "Prijava nije objavljena"); err != nil {
+		return nil, "", err
+	}
 	// list dana: postojeći ili novi, s brojem; list za dan koji još nije
 	// počeo ostaje nacrt bez broja. Za dan koji je prošao list se više ne
 	// otvara: bez lista tog dana, ili kad je list tog dana prenesen iz
@@ -311,6 +340,9 @@ func (s *PrijavaService) Objavi(ctx context.Context, u *models.User, id string, 
 	l, _, err := s.vodocuvar.listZaUpisPrograma(ctx, cijeli, dan)
 	if err != nil {
 		return nil, "", err
+	}
+	if len(l.Necitljivo) > 0 { // objava se ne ponavlja, pa bi prijava ostala bez upisa na listu
+		return nil, "", fmt.Errorf("prijava nije objavljena: %w", l.Necitljivo.Greska("dnevnog lista od "+pocetakDana(l.Datum).Format("02.01.2006.")))
 	}
 	if err := s.vodocuvar.dodijeliBroj(ctx, l); err != nil {
 		return nil, "", err

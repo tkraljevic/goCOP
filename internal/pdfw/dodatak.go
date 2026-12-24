@@ -102,6 +102,13 @@ func tekstUTF16(s string) string {
 	return b.String()
 }
 
+// ImaRazlog javlja nosi li PDF potpis ili pečat ovog programa čiji razlog
+// počinje zadanim tekstom ili ga sadrži
+func ImaRazlog(pdf []byte, razlog string) bool {
+	trazi := strings.TrimSuffix(strings.TrimPrefix(tekstUTF16(razlog), "<FEFF"), ">")
+	return bytes.Contains(pdf, []byte(trazi))
+}
+
 // Dodaj dopisuje dokumentu dodatak kao inkrementalnu izmjenu: stari sadržaj
 // ostaje bajt za bajt, pa raniji potpisi vrijede i dalje. Kad je Potpisnik
 // zadan, dodatak je polje potpisa (PAdES, odvojeni CMS) s ByteRange preko

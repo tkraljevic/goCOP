@@ -127,10 +127,13 @@ func (h *MtsHandler) HandleZaprimi(w http.ResponseWriter, r *http.Request) {
 	if t, err := time.ParseInLocation("2006-01-02", u.tekst("datum"), models.Zagreb); err == nil {
 		z.Datum = t
 	}
-	k, ok := parseBroj(u.tekst("kolicina"))
-	if !ok {
-		u.Neispravno["kolicina"] = true
-		data.vratiUpisano(u, "Količina nije broj; upiši je brojkama, npr. 480.")
+	jedinica := data.Posiljka.Slanje.Jedinica
+	if u.tekst("kolicina") == kolicinaPlain(data.Posiljka.NaPutu()) {
+		jedinica = "" // cijela pošiljka zaprima se i kad je poslana s decimalama
+	}
+	k, krivo := u.kolicina("kolicina", "Stiglo", jedinica, "480")
+	if krivo != "" {
+		data.vratiUpisano(u, krivo)
 		h.render(w, "zaprimi.html", data)
 		return
 	}

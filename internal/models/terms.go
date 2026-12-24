@@ -36,6 +36,8 @@ type OrgTerms struct {
 	LogoMime  string `json:"logo_mime,omitempty"` // image/svg+xml, image/png…
 	Logo      []byte `json:"logo,omitempty"`      // sam znak, najviše LogoMaxBytes
 	LoginInfo string `json:"login_info"`          // upute ispod obrasca prijave
+	// Pomoc je kontakt za pomoć korisnicima, na stranici prijave i u Pomoći
+	Pomoc KontaktPomoci `json:"pomoc,omitzero"`
 
 	// nazivi sudionika obrane po šifri uloge; prazno = zadani naziv
 	RoleLabels map[string]string `json:"role_labels,omitempty"`
@@ -110,7 +112,7 @@ func (t OrgTerms) Filled() OrgTerms {
 		Area: pick(t.Area, d.Area), Areas: pick(t.Areas, d.Areas), AreaShort: pick(t.AreaShort, d.AreaShort),
 		AreaOffice: pick(t.AreaOffice, d.AreaOffice), AreaOfficeShort: pick(t.AreaOfficeShort, d.AreaOfficeShort),
 		Subcenter: pick(t.Subcenter, d.Subcenter), UpdatedAt: t.UpdatedAt,
-		LogoMime: t.LogoMime, Logo: t.Logo, LoginInfo: strings.TrimSpace(t.LoginInfo),
+		LogoMime: t.LogoMime, Logo: t.Logo, LoginInfo: strings.TrimSpace(t.LoginInfo), Pomoc: t.Pomoc.Uredi(),
 		RoleLabels: cleanLabels(t.RoleLabels),
 	}
 }

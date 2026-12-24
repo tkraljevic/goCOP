@@ -267,12 +267,12 @@ func validateParts(sec *models.Section) error {
 		}
 		for j := range p.Objects {
 			if strings.TrimSpace(p.Objects[j].Name) == "" && p.Objects[j].StructureID == "" {
-				return fmt.Errorf("poddionica %d: objekt bez naziva", i+1)
+				return fmt.Errorf("dionica nije spremljena: u poddionici %d stoji objekt bez naziva; upiši mu naziv ili ukloni redak", i+1)
 			}
 		}
 		for j := range p.Embankments {
 			if strings.TrimSpace(p.Embankments[j].Name) == "" && p.Embankments[j].StructureID == "" {
-				return fmt.Errorf("poddionica %d: nasip bez naziva", i+1)
+				return fmt.Errorf("dionica nije spremljena: u poddionici %d stoji nasip bez naziva; odaberi nasip ili ukloni redak", i+1)
 			}
 		}
 	}

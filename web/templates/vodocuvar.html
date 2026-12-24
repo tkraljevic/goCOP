@@ -29,7 +29,7 @@
   {{if .Sektori}}<label class="knjige-izbor"><span>{{term "sektor"}}</span>
     <select name="sektor" onchange="this.form.podrucje.value=''; this.form.submit()"><option value="" {{if not .Filtar.Sektor}}selected{{end}}>svi sektori</option>{{range .Sektori}}<option value="{{.ID}}" title="{{.Name}}" {{if eq .ID $.Filtar.Sektor}}selected{{end}}>{{.ID}}</option>{{end}}</select></label>{{end}}
   <label class="knjige-izbor knjige-izbor-bp"><span>{{term "podrucje"}}</span>
-    <select name="podrucje" onchange="this.form.submit()" {{if not .Podrucja}}disabled{{end}}><option value="">sva branjena područja</option>{{range .Podrucja}}<option value="{{.ID}}" {{if eq .ID $.Filtar.AreaID}}selected{{end}}>BP {{.ID}}: {{.Name}}</option>{{end}}</select></label>
+    <select name="podrucje" onchange="this.form.submit()" {{if not (or .Podrucja .PodrucjaNisuProcitana)}}disabled{{end}}>{{if .PodrucjaNisuProcitana}}<option value="{{with .Filtar.AreaID}}{{.}}{{end}}" selected>područja nisu pročitana</option>{{end}}<option value="">sva branjena područja</option>{{range .Podrucja}}<option value="{{.ID}}" {{if eq .ID $.Filtar.AreaID}}selected{{end}}>BP {{.ID}}: {{.Name}}</option>{{end}}</select></label>
   <label class="checkbox-label knjige-ceka"><input type="checkbox" name="ceka" value="{{.VrijednostCeka}}" {{if .Ceka}}checked{{end}} onchange="this.form.submit()"> {{.NatpisCeka}}</label>
 </form>
 
@@ -45,7 +45,8 @@
 {{if .Vodocuvari}}
 <section class="detail-section knjige-odjeljak knjige-zadaj" id="zadaj-zadatak">
   <h2>Zadaj zadatak vodočuvaru</h2>
-  <form method="POST" action="/vodocuvar/zadatak" class="knjige-zadaj-obrazac">
+  <form method="POST" action="/vodocuvar/zadatak" class="knjige-zadaj-obrazac" data-zadrzi-upisano>
+    <input type="hidden" name="natrag" value="/vodocuvar?sektor={{.Filtar.Sektor}}&amp;podrucje={{with .Filtar.AreaID}}{{.}}{{end}}">
     <label class="knjige-polje"><span>Vodočuvar</span>
       <select name="vodocuvar" required>
         <option value="">odaberi vodočuvara</option>
@@ -54,7 +55,7 @@
     <label class="knjige-polje knjige-polje-tekst"><span>Što treba obići, provjeriti ili napraviti</span>
       <input name="tekst" required placeholder="upiši zadatak"></label>
     <label class="knjige-polje knjige-polje-dan"><span>Za koji dan</span>
-      <input type="date" name="za" value="{{.Danas}}" min="{{.Danas}}"></label>
+      <input type="date" name="za" value="{{.Danas}}" min="{{.Danas}}" max="{{.NajdaljeDan}}"></label>
     <button type="submit" class="btn btn-primary">Zadaj</button>
   </form>
   <p class="knjige-napomena">Zadatak se pojavi na listu vodočuvara za odabrani dan, do 30 dana unaprijed. Dok ga ne obavi, prenosi se na svaki novi list.</p>
@@ -172,7 +173,7 @@
     {{end}}
     </ul>
   </details>
-  {{else}}<p class="form-help">U {{.Godina}}. još nema listova. Klikni „Današnji list”.</p>
+  {{else}}{{if .MojiNisuProcitani}}<p class="form-help">Tvoji listovi za {{.Godina}}. sada se ne mogu prikazati.</p>{{else}}<p class="form-help">U {{.Godina}}. još nema listova. Klikni „Današnji list”.</p>{{end}}
   {{end}}
 {{end}}
 

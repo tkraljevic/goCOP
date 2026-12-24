@@ -10,13 +10,14 @@
 <div class="list-stranica">
 <a href="/prijave" class="povratna-poveznica">← {{if .VodiDnevnik}}Moje prijave{{else}}Prijave s terena{{end}}</a>
 
+{{with $p.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ove prijave"}}</div>{{end}}
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>{{if $p.ID}}Nacrt prijave{{else}}Nova prijava{{end}}</h1>
   </div>
 </div>
 
-<form method="POST" action="/prijave" enctype="multipart/form-data" class="vodocuvar-obrazac obrazac-prijave">
+<form method="POST" action="/prijave" enctype="multipart/form-data" class="vodocuvar-obrazac obrazac-prijave" data-zadrzi-upisano>
   <input type="hidden" name="id" value="{{$p.ID}}">
   <fieldset class="vrste-prijave">
     <legend>Vrsta</legend>
@@ -50,8 +51,8 @@
         <button type="button" class="btn btn-secondary" id="ocisti-tocku">Ukloni točku</button>
       </div>
       <div class="list-dva">
-        <div class="form-group list-polje"><label class="form-label" for="lat">Širina</label><input class="form-control" id="lat" name="lat" inputmode="decimal" value="{{if $p.ImaKoordinate}}{{.Lat}}{{end}}" placeholder="45.5"></div>
-        <div class="form-group list-polje"><label class="form-label" for="lon">Dužina</label><input class="form-control" id="lon" name="lon" inputmode="decimal" value="{{if $p.ImaKoordinate}}{{.Lon}}{{end}}" placeholder="18.7"></div>
+        <div class="form-group list-polje"><label class="form-label" for="lat">Širina</label><input class="form-control" id="lat" name="lat" data-broj="koordinata" inputmode="decimal" value="{{if $p.ImaKoordinate}}{{.Lat}}{{end}}" placeholder="45.5"></div>
+        <div class="form-group list-polje"><label class="form-label" for="lon">Dužina</label><input class="form-control" id="lon" name="lon" data-broj="koordinata" inputmode="decimal" value="{{if $p.ImaKoordinate}}{{.Lon}}{{end}}" placeholder="18.7"></div>
       </div>
     </div>
     <div class="polja-prijave">

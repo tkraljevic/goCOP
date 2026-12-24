@@ -21,6 +21,7 @@ type AuthHandler struct {
 	limiter      *loginLimiter
 	support      SupportContact
 	adminContact func() (name, phone, email string, ok bool)
+	upisan       func() models.KontaktPomoci                                 // kontakt za pomoć sa stranice Nazivi; nil = ne čita se
 	fresh        func() bool                                                 // čvor bez djelatnika: prijava nudi uparivanje s uredom
 	prekljucaj   func(ctx context.Context, userID, stara, nova string) error // potpisni ključ prati lozinku
 	drugiKorak   func() *service.DrugiKorak                                  // PIN za prijavu izvana; nil = nema ga
@@ -35,8 +36,9 @@ func (h *AuthHandler) SetPrekljucaj(f func(ctx context.Context, userID, stara, n
 	h.prekljucaj = f
 }
 
-// SupportContact je kontakt za pomoć oko prijave. Osoba je glavni
-// administrator iz registra djelatnika, pa se mijenja s njim; centar i
+// SupportContact je kontakt za pomoć oko prijave. Osoba je ona koju je
+// administrator upisao na stranici Nazivi, a kad je nema, glavni administrator iz
+// registra djelatnika, pa se mijenja s njim; centar i
 // njegov telefon su postavke čvora, jer program pokriva cijelu Hrvatsku, a
 // dežurni operater je uvijek operater jednog centra
 type SupportContact struct {
@@ -47,6 +49,8 @@ type SupportContact struct {
 	Center      string
 	CenterPhone string
 	CenterLink  string
+	// Upisan: osobu je administrator upisao u Nazivima i ne mora biti administrator
+	Upisan bool
 }
 
 // HasPerson javlja ima li čvor upisanu osobu za pomoć oko prijave
@@ -112,10 +116,19 @@ func (h *AuthHandler) SetAdminContact(f func() (name, phone, email string, ok bo
 	h.adminContact = f
 }
 
-// supportNow slaže kontakt za stranicu prijave: osoba iz registra u ovom
-// trenutku, centar iz postavki
+// SetKontaktPomoci daje rukovatelju izvor kontakta upisanog u Nazivima
+func (h *AuthHandler) SetKontaktPomoci(f func() models.KontaktPomoci) { h.upisan = f }
+
+// supportNow slaže kontakt za stranicu prijave i Pomoć: osoba iz Naziva,
+// a kad nije upisana, iz registra u ovom trenutku; centar iz postavki
 func (h *AuthHandler) supportNow() SupportContact {
 	c := h.support
+	if h.upisan != nil {
+		if k := h.upisan(); k.Upisan() {
+			c.Name, c.Phone, c.PhoneLink, c.Email, c.Upisan = k.Ime, k.Telefon, TelLink(k.Telefon), k.Eposta, true
+			return c
+		}
+	}
 	if h.adminContact != nil {
 		if name, phone, email, ok := h.adminContact(); ok {
 			c.Name, c.Phone, c.PhoneLink, c.Email = name, phone, TelLink(phone), email
@@ -313,7 +326,7 @@ func (h *AuthHandler) HandleChangePassword(w http.ResponseWriter, r *http.Reques
 	}
 	if h.prekljucaj != nil {
 		if err := h.prekljucaj(ctx, currUser.ID.String(), currentPassword, newPassword); err != nil {
-			redirectWith(w, r, returnURL, "error", "potpisni ključ se ne da prekljucati: "+err.Error())
+			redirectWith(w, r, returnURL, "error", "Lozinka nije promijenjena: "+err.Error())
 			return
 		}
 	}

@@ -22,11 +22,12 @@
   <script src="{{statika "js/mjera.js"}}" defer></script>
   <script src="{{statika "js/ravnalo-karte.js"}}" defer></script>
   {{/* odziv.js prvi: ostale skripte zovu window.odziv već pri pokretanju */}}
+  <script src="{{statika "js/brojevi.js"}}" defer></script>
   <script src="{{statika "js/odziv.js"}}" defer></script>
   <script src="{{statika "js/app.js"}}" defer></script>
   <script src="{{statika "js/ocitanja-okno.js"}}" defer></script>
 </head>
-<body class="skoljka">
+<body class="skoljka"{{with .CurrentUser}} data-osoba="{{.ID}}"{{end}}>
   <!-- Navigacija -->
   {{/* Školjka: izbornik sa strane (na mobitelu ispod), gornja traka i sadržaj.
        Stavke i redoslijed su iz sustava dizajna (Odluke (31. 10. 2026.)):

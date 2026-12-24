@@ -14,8 +14,7 @@
   </div>
 </div>
 
-{{if .ErrorMessage}}<div class="alert alert-error">{{.ErrorMessage}}</div>{{end}}
-{{if .SuccessMessage}}<div class="alert alert-success">{{.SuccessMessage}}{{if .Potvrda}} <a href="/sredstva/promet/{{.Potvrda}}/potvrda.pdf" target="_blank" class="btn btn-secondary btn-sm sr-potvrda">{{icon "printer"}} Ispiši potvrdu</a> <a href="/sredstva/promet/{{.Potvrda}}/potvrda.xlsx" class="btn btn-link btn-sm">{{icon "download"}} Excel</a>{{end}}</div>{{end}}
+{{if .Potvrda}}<div class="sr-zahvati"><a href="/sredstva/promet/{{.Potvrda}}/potvrda.pdf" target="_blank" class="btn btn-secondary btn-sm sr-potvrda">{{icon "printer"}} Ispiši potvrdu</a> <a href="/sredstva/promet/{{.Potvrda}}/potvrda.xlsx" class="btn btn-link btn-sm">{{icon "download"}} Excel</a></div>{{end}}
 
 {{/* Zahvat po crtežu 19a (3): vrsta zahvata kao pločice (na mobitelu
      izbornik), polja u karticama. Skripta niže pokazuje i skriva kartice
@@ -63,7 +62,7 @@
       </div>
       <div class="form-group">
         <label class="form-label" for="kolicina">Količina * <span class="reg-card-sub" id="jed"></span></label>
-        <input type="text" id="kolicina" name="kolicina" class="form-control mono" inputmode="decimal" required placeholder="npr. 4 200"{{if $.VratiUpisano}} value="{{index $.Upisano "kolicina"}}"{{end}}{{if index $.Neispravno "kolicina"}} aria-invalid="true"{{end}}>
+        <input type="text" id="kolicina" name="kolicina" class="form-control mono" inputmode="decimal" required placeholder="npr. 4200"{{if $.VratiUpisano}} value="{{index $.Upisano "kolicina"}}"{{end}}{{if index $.Neispravno "kolicina"}} aria-invalid="true"{{end}}>
       </div>
       <div class="form-group" id="p-osteceno">
         <label class="form-label" for="osteceno">Od toga oštećeno</label>

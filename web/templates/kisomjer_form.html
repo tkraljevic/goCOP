@@ -16,7 +16,6 @@
   </div>
 </div>
 
-{{if .ErrorMessage}}<div class="alert alert-danger">{{.ErrorMessage}}</div>{{end}}
 
 <form class="form-page form-wide" method="POST" action="{{if .IsEdit}}/api/slivovi/kisomjer/update{{else}}/api/slivovi/kisomjer/create{{end}}">
   <section class="list-kartica">

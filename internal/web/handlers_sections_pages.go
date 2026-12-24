@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -332,6 +333,19 @@ func (h *SectionsHandler) predloziSifru(data *SectionPageData, sektor string, po
 	data.PredlozenaSifra = sifra
 }
 
+// dopuniNasipima dodaje u nasipe one koji su na dionici (naDionici), a nisu iz
+// njezina područja: bez njih bi ih obrazac pokazao kao nove
+func dopuniNasipima(nasipi, svi []models.Structure, naDionici []string) []models.Structure {
+	for _, s := range svi {
+		jeNasip := s.Kind == models.StructureKindEmbankment || s.Kind == models.StructureKindDam
+		vec := slices.ContainsFunc(nasipi, func(n models.Structure) bool { return n.ID == s.ID })
+		if jeNasip && !vec && slices.Contains(naDionici, s.ID.String()) {
+			nasipi = append(nasipi, s)
+		}
+	}
+	return nasipi
+}
+
 func (h *SectionsHandler) ShowSectionForm(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	data := h.pageData(r)
@@ -403,6 +417,7 @@ func (h *SectionsHandler) ShowSectionForm(w http.ResponseWriter, r *http.Request
 					data.Structures = append(data.Structures, s)
 				}
 			}
+			data.Embankments = dopuniNasipima(data.Embankments, all, data.Section.AllStructureIDs())
 		}
 	}
 	for _, k := range models.StructureKinds {

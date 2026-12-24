@@ -84,6 +84,9 @@ type GaugeItem struct {
 // izvedeni iz prve poddionice radi popisa i pretrage; pišu se pri svakom
 // upisu i nitko ih ne uređuje zasebno.
 type Section struct {
+	// Necitljivo su dijelovi zapisa koji se nisu dali pročitati; takav se ne sprema
+	Necitljivo Necitljivo `json:"-"`
+
 	Code     string `json:"code"`      // npr. "B.15.1" (primarni ključ)
 	AreaID   int    `json:"area_id"`   // npr. 15
 	SectorID string `json:"sector_id"` // izveden iz područja

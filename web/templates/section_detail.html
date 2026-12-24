@@ -8,6 +8,7 @@
      Karta dionice dolazi kasnije, na vrh lijevog stupca. Ispod oko 1280 px sve je u jednom stupcu. */}}
 <div class="list-stranica list-stranica-ploca dio-stranica">
 <a href="/sections" class="povratna-poveznica">← Dionice</a>
+{{with .Section.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ove dionice"}}</div>{{end}}
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice="Dionica {{.Section.Code}}">{{.Section.Code}}</h1>

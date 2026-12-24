@@ -5,8 +5,6 @@
 {{define "content"}}
 <a class="povratna-poveznica" href="/posta?mapa={{.Mapa | urlquery}}">← {{.NazivMape}}</a>
 
-{{if .SuccessMessage}}<div class="alert alert-success">{{.SuccessMessage}}</div>{{end}}
-{{if .ErrorMessage}}<div class="alert alert-error">{{.ErrorMessage}}</div>{{end}}
 {{if .TrebaLozinku}}<div class="alert alert-warning">Upiši lozinku e-pošte: <a href="/profile/posta">Profil › Lozinka e-pošte</a>.</div>{{end}}
 {{if .LozinkaOdbijena}}<div class="alert alert-error">Poslužitelj je odbio tvoju lozinku e-pošte; <a href="/profile/posta">upiši novu</a>.</div>{{end}}
 

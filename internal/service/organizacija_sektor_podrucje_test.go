@@ -245,3 +245,34 @@ func (o *okolinaFirmi) brojVerzija(t *testing.T, entitet string) int {
 	}
 	return n
 }
+
+// Nazive razina i kontakt za pomoć sprema samo globalni administrator; kontakt
+// koji nije ispravan i greška baze ne mijenjaju ništa
+func TestSpremiNazive(t *testing.T) {
+	prije := models.Terms()
+	t.Cleanup(func() { models.SetTerms(prije) })
+	o := novaOkolinaFirmi(t)
+	ctx := context.Background()
+	kontakt := models.KontaktPomoci{Ime: "Služba za pomoć", Telefon: "031 000 111"}
+	if err := o.svc.SaveTerms(ctx, firmeSektorF, models.OrgTerms{Pomoc: kontakt}); err == nil {
+		t.Error("nazive je spremila uprava sektora")
+	}
+	if err := o.svc.SaveTerms(ctx, firmeGlobalni, models.OrgTerms{Pomoc: models.KontaktPomoci{Ime: "Proba", Telefon: "nije broj"}}); err == nil {
+		t.Error("spremljen je kontakt s neispravnim telefonom")
+	}
+	if d := o.zadnjiDogadjaj(); d != "" || models.Terms().Pomoc != prije.Pomoc {
+		t.Errorf("odbijeno spremanje: događaj %q, kontakt %+v", d, models.Terms().Pomoc)
+	}
+	if err := o.svc.SaveTerms(ctx, firmeGlobalni, models.OrgTerms{Pomoc: kontakt}); err != nil {
+		t.Fatal(err)
+	}
+	if d := o.zadnjiDogadjaj(); !strings.HasPrefix(d, "organization_changed:") || models.Terms().Pomoc.Ime != kontakt.Ime {
+		t.Errorf("spremanje: događaj %q, kontakt %+v", d, models.Terms().Pomoc)
+	}
+	if _, err := o.baza.Exec(`DROP TABLE org_terms`); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.svc.SaveTerms(ctx, firmeGlobalni, models.OrgTerms{}); err == nil {
+		t.Error("spremanje bez tablice prošlo je")
+	}
+}

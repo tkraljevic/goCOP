@@ -1,11 +1,13 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -541,13 +543,21 @@ func (s *JournalService) fillWeather(ctx context.Context, sh *models.JournalShee
 	if err != nil {
 		return err
 	}
-	t, wf, wt, p, pr := d.Temperature, d.WindFrom, d.WindTo, d.Pressure, d.Precipitation
-	sh.Temperature, sh.WindFrom, sh.WindTo, sh.Pressure, sh.Precipitation = &t, &wf, &wt, &p, &pr
+	sh.Temperature, sh.WindFrom, sh.WindTo = izmjereno(d.Temperature), izmjereno(d.WindFrom), izmjereno(d.WindTo)
+	sh.Pressure, sh.Precipitation = izmjereno(d.Pressure), izmjereno(d.Precipitation)
 	sh.WeatherSource = d.Source
 	if sh.Conditions == "" {
 		sh.Conditions = d.Description
 	}
 	return nil
+}
+
+// izmjereno je vrijednost vremenske usluge za list; nil kad je usluga nema
+func izmjereno(v float64) *float64 {
+	if math.IsNaN(v) {
+		return nil
+	}
+	return &v
 }
 
 // RefreshWeather ponovno povlači prilike i vodostaje za list, na zahtjev,
@@ -640,7 +650,8 @@ const (
 )
 
 // upisiPovuceno je izmjena lista koja upiše povučene prilike i vodostaje
-// razine na list kakav je sad u bazi, dok nije potvrđen. Opis uvjeta upiše
+// razine na list kakav je sad u bazi, dok nije potvrđen. Vjetar, tlak i
+// oborina kojih usluga nema ostaju kakvi su bili. Opis uvjeta upiše
 // samo kad je na listu prazan, a vodostaje samo kad ih je našao i kad na
 // listu nisu ručni; tada javi rucni. Upisane vodostaje pamti kao tekst
 // programa.
@@ -649,8 +660,9 @@ func upisiPovuceno(povuceno *models.JournalSheet, razine string, rucni *bool) fu
 		if l.IsConfirmed() {
 			return errors.New(porukaPotvrdenList)
 		}
-		l.Temperature, l.WindFrom, l.WindTo = povuceno.Temperature, povuceno.WindFrom, povuceno.WindTo
-		l.Pressure, l.Precipitation, l.WeatherSource = povuceno.Pressure, povuceno.Precipitation, povuceno.WeatherSource
+		l.Temperature, l.WeatherSource = povuceno.Temperature, povuceno.WeatherSource
+		l.WindFrom, l.WindTo = cmp.Or(povuceno.WindFrom, l.WindFrom), cmp.Or(povuceno.WindTo, l.WindTo)
+		l.Pressure, l.Precipitation = cmp.Or(povuceno.Pressure, l.Pressure), cmp.Or(povuceno.Precipitation, l.Precipitation)
 		if l.Conditions == "" {
 			l.Conditions = povuceno.Conditions
 		}

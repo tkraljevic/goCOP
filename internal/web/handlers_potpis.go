@@ -34,16 +34,18 @@ func NewPotpisHandler(svc func() *service.PotpisService, users *service.UserServ
 type PodaciKljuca struct {
 	// UserID i Racun: čiji je ključ i je li mu prijava uključena (stupac
 	// Stanje računa u Administraciji › Potpisi); Racun je prazan kad se ne zna
-	UserID   string
-	Racun    string
-	Ima      bool
-	Ime      string
-	Funkcija string
-	Sektor   string
-	Izdao    string
-	Otisak   string
-	Od, Do   time.Time
-	Istekao  bool
+	UserID string
+	Racun  string
+	Ima    bool
+	// Necitljiv: ne zna se ima li osoba ključ, pa profil ne nudi novi
+	Necitljiv bool
+	Ime       string
+	Funkcija  string
+	Sektor    string
+	Izdao     string
+	Otisak    string
+	Od, Do    time.Time
+	Istekao   bool
 }
 
 // Podaci vraća podatke o ključu osobe za profil; Ima je false kad ga nema
@@ -52,7 +54,10 @@ func (h *PotpisHandler) Podaci(ctx context.Context, userID string) PodaciKljuca 
 	if s == nil {
 		return PodaciKljuca{}
 	}
-	k := s.Zapis(ctx, userID)
+	k, err := s.Zapis(ctx, userID)
+	if err != nil {
+		return PodaciKljuca{Necitljiv: true}
+	}
 	if k == nil {
 		return PodaciKljuca{}
 	}

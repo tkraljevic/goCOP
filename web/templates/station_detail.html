@@ -23,6 +23,7 @@
   {{template "letvaIzbornik" .}}
 </div>
 
+{{with .Station.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ove letve"}}</div>{{end}}
 {{if .Station.NeedsReview}}<div class="alert alert-warning">{{.Station.ReviewNote}}</div>{{end}}
 
 {{/* Kartica letve u pločama (goCOP-m3, 12 · Očitanja), dosadašnjim redom:

@@ -404,7 +404,10 @@ func (h *StationsHandler) HandleCreateStationAPI(w http.ResponseWriter, r *http.
 		return
 	}
 	station := form.toStation()
-	err = h.vodotokIzRegistra(ctx, &station, form.WatercourseCode)
+	err = form.provjeriBrojeve(nil)
+	if err == nil {
+		err = h.vodotokIzRegistra(ctx, &station, form.WatercourseCode)
+	}
 	if err == nil {
 		err = h.unesiLetvu(ctx, perms, &station, form.SectionCode)
 	}
@@ -465,6 +468,10 @@ func (h *StationsHandler) HandleUpdateStationAPI(w http.ResponseWriter, r *http.
 		odbijIzmjenuPostaje(w, r, form.obrazacPostaje(stationID), err)
 		return
 	}
+	if err := form.provjeriBrojeve(postojeca); err != nil {
+		odbijUnos(w, r, form.obrazacPostaje(stationID), err)
+		return
+	}
 	station := *postojeca
 	form.primijeni(&station)
 	station.ID = stationID
@@ -477,11 +484,7 @@ func (h *StationsHandler) HandleUpdateStationAPI(w http.ResponseWriter, r *http.
 		upozorenjeRacuna = h.namjestiTelemetriju(ctx, &station, form)
 	}
 	if err := h.spremiLetvu(ctx, perms, &station, postojeca); err != nil {
-		if wantsPage(r) {
-			redirectWith(w, r, form.obrazacPostaje(stationID), "error", err.Error())
-			return
-		}
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		odbijUnos(w, r, form.obrazacPostaje(stationID), err)
 		return
 	}
 
@@ -1069,17 +1072,21 @@ func (f stationForm) toStation() models.Station {
 	return st
 }
 
-// parseThresholdInput prihvaća prag u centimetrima, a svaki drugi zapis
-// (kota, uputa iz pravilnika) zadržava kao tekst izvan automatskog izračuna
+// parseThresholdInput prihvaća prag u centimetrima („350”, „350 cm”), a svaki
+// drugi zapis (kota, uputa iz pravilnika) zadržava kao tekst izvan
+// automatskog izračuna. Novi takav prag odbija provjeriBrojeve.
 func parseThresholdInput(value string) models.Threshold {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
 		return models.Threshold{}
 	}
 
-	cleaned := strings.ReplaceAll(strings.TrimPrefix(trimmed, "+"), " ", "")
-	if parsed, err := strconv.Atoi(cleaned); err == nil {
-		return models.Threshold{Cm: &parsed, Raw: trimmed}
+	if cm := centimetriIzUnosa(trimmed); cm != nil {
+		raw := trimmed
+		if strings.HasSuffix(strings.ToLower(raw), "cm") {
+			raw = strings.TrimSpace(raw[:len(raw)-2])
+		}
+		return models.Threshold{Cm: cm, Raw: raw}
 	}
 
 	return models.Threshold{Raw: trimmed}
@@ -1227,21 +1234,14 @@ func parseReturnLevels(raw string) []models.StationReturnLevel {
 	if err := json.Unmarshal([]byte(raw), &in); err != nil {
 		return nil
 	}
-	cm := func(v string) *int {
-		n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(v), "+"))
-		if err != nil {
-			return nil
-		}
-		return &n
-	}
 	var out []models.StationReturnLevel
 	for _, r := range in {
 		god, err := strconv.Atoi(strings.TrimSpace(r.Years))
 		if err != nil || god <= 0 {
 			continue
 		}
-		p := models.StationReturnLevel{Years: god, LevelCm: cm(r.LevelCm),
-			LowCm: cm(r.LowCm), HighCm: cm(r.HighCm),
+		p := models.StationReturnLevel{Years: god, LevelCm: centimetriIzUnosa(r.LevelCm),
+			LowCm: centimetriIzUnosa(r.LowCm), HighCm: centimetriIzUnosa(r.HighCm),
 			Method: strings.TrimSpace(r.Method), Series: strings.TrimSpace(r.Series),
 			Source: strings.TrimSpace(r.Source), Note: strings.TrimSpace(r.Note),
 			ComputedOn: strings.TrimSpace(r.ComputedOn)}
@@ -1279,9 +1279,7 @@ func parseExtremes(raw string) []models.StationExtreme {
 			OnDate: strings.TrimSpace(r.OnDate), Quality: strings.ToUpper(strings.TrimSpace(r.Quality)),
 			Source: strings.TrimSpace(r.Source), Method: strings.TrimSpace(r.Method),
 			Note: strings.TrimSpace(r.Note)}
-		if n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(r.LevelCm), "+")); err == nil {
-			e.LevelCm = &n
-		}
+		e.LevelCm = centimetriIzUnosa(r.LevelCm)
 		if e.Kind != models.ExtremeMin {
 			e.Kind = models.ExtremeMax
 		}

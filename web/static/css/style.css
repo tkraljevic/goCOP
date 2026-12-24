@@ -10857,7 +10857,8 @@ td .odr-sitno { margin-top: 2px; }
 .fir-cip input { margin: 0; accent-color: var(--md-sys-color-primary); }
 
 /* Sredstva, pregled (crtež 19a, 1): stanje lijevo, skladišta desno; ispod
-   1024 px skladišta idu iznad stanja */
+   1024 px skladišta idu iznad stanja, a u pregledu sektora već ispod 1280 px,
+   jer uz šest stupaca ne ostane mjesta za naziv vrste */
 .sr-stupci { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .sr-desno { display: flex; flex-direction: column; }
 .sr-opis { margin: -4px 0 10px; color: var(--text-muted); font-size: 0.8125rem; }
@@ -10891,7 +10892,7 @@ td .odr-sitno { margin-top: 2px; }
 .sr-redak.sr-prazno { color: var(--text-muted); }
 .sr-glava .br, .sr-redak .br { text-align: right; }
 /* pregled sektora: uz ukupno i dio koji je na putu (Odluke 16. 11., Na putu) */
-.sr-glava-put, .sr-redak-put { grid-template-columns: 44px minmax(0, 1fr) 56px 72px 96px 96px 20px; }
+.sr-glava-put, .sr-redak-put { grid-template-columns: 32px minmax(0, 1fr) 48px 64px 80px 80px 20px; }
 .sr-redak .sr-na-putu { color: var(--text-muted); }
 .sr-podrucje { margin: 10px 0 0; color: var(--text-muted); font-size: 0.75rem; font-weight: 600; }
 .sr-skladiste small { display: block; color: var(--text-muted); font-size: 0.75rem; }
@@ -10912,6 +10913,10 @@ td .odr-sitno { margin-top: 2px; }
 /* na mobitelu je naziv vrste naslov kartice, a redni broj se ne ponavlja */
 .table-responsive.tablica-kartice .sr-promet td.sr-rbr { display: none; }
 .table-responsive.tablica-kartice .sr-promet td.naslov::before { content: none; }
+@media (max-width: 1279px) {
+  .sr-stupci:has(.sr-redak-put) { grid-template-columns: minmax(0, 1fr); }
+  .sr-stupci:has(.sr-redak-put) > .sr-desno { order: -1; }
+}
 @media (max-width: 1023px) {
   .sr-stupci { grid-template-columns: minmax(0, 1fr); }
   .sr-desno { order: -1; }

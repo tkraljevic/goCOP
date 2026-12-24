@@ -104,6 +104,17 @@ func TestParseKm(t *testing.T) {
 		{"1424,85", 1424.85},
 		{"19,10", 19.1},
 		{"0+000", 0},
+		// točka je tisućica samo ispred točno tri znamenke, inače decimala
+		{"19.1", 19.1},
+		{"271.9", 271.9},
+		{"1424.85", 1424.85},
+		{"1.424", 1424},
+		{"12.500", 12500},
+		{"0.620", 0.62},
+		{"1.424+850", 1424.85},
+		{"1,424.85", 1424.85},
+		{"271+900.", 271.9},
+		{"19,55.", 19.55},
 	}
 
 	for _, tc := range tests {
@@ -115,6 +126,33 @@ func TestParseKm(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("ParseKm(%q) = %v, očekivano %v", tc.raw, got, tc.want)
 		}
+	}
+}
+
+// Zapis koji nije kilometar ne smije postati broj na krivom mjestu rijeke
+func TestParseKmOdbijaNejasno(t *testing.T) {
+	for _, raw := range []string{"", ".", "+", "abc", "12.5+100", "12.50,5", "1.2.3", "12+", "+500", "12+a"} {
+		if got, ok := ParseKm(raw); ok {
+			t.Errorf("ParseKm(%q) = %v, a nije kilometar", raw, got)
+		}
+	}
+}
+
+func TestDvosmislenKm(t *testing.T) {
+	for zapis, zeli := range map[string][2]string{
+		"rkm 12.500": {"rkm 12500", "rkm 12,5"}, "ušće u Primjericu, rkm 1.424.": {"rkm 1424", "rkm 1,424"}, "km 100.000": {"km 100000", "km 100"},
+		"rkm 19.1": {}, "rkm 12+500": {}, "rkm 1.424,85": {}, "rkm 0.620": {}, "rkm 1.424+850": {}, "12.500": {}, "": {},
+	} {
+		km, dec, da := DvosmislenKm(zapis)
+		if da != (zeli[0] != "") || km != zeli[0] || dec != zeli[1] {
+			t.Errorf("%q: %q %q %v, želim %v", zapis, km, dec, da, zeli)
+		}
+	}
+	if km, ok := ParseStationingKm("rkm 19.1"); !ok || km != 19.1 {
+		t.Errorf("rkm 19.1: %v %v", km, ok)
+	}
+	if lo, hi, ok := ParseRange("rkm 212.5 - 230.7"); !ok || lo != 212.5 || hi != 230.7 {
+		t.Errorf("raspon s decimalnom točkom: %v %v %v", lo, hi, ok)
 	}
 }
 

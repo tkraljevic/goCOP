@@ -137,7 +137,7 @@ func usceNaToku(pritoka, glavni geoTok) (float64, bool) {
 	return kalibracija.RKM(kraj)
 }
 
-var reRkmUOpisu = regexp.MustCompile(`(?i)rkm\s*[0-9]+(?:[+.,][0-9]+)?`)
+var reRkmUOpisu = regexp.MustCompile(`(?i)rkm\s*[0-9][0-9.,+]*`)
 
 // kilometarIzOpisa vadi kilometar iz opisa ušća u registru vodotoka, npr.
 // „ušće u Dravu kod Petrijevaca, rkm 22+400”. Bez kilometra ušća nema.

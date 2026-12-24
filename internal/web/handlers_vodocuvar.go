@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"log"
 	"net/http"
 	"net/url"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -40,6 +42,7 @@ type VodocuvarHandler struct {
 	potpis              func() *service.PotpisService                                // elektronički potpisi; prazno bez servisa
 	opcije              func(ctx context.Context) models.Opcije                      // opće opcije (simulacija ključa)
 	otvaranje           *oznakeOtvaranja                                             // potpisani trenutak otvaranja obrasca lista
+	slazePDF            sync.Map                                                     // brave listova kojima nastaje PDF (zakljucajList)
 }
 
 // SetOpcije daje rukovatelju čitanje općih opcija
@@ -126,6 +129,8 @@ type VodocuvarPageData struct {
 	Podrucja    []models.Area
 	Sektori     []models.Sector
 	Filtar      repository.FiltarListova
+	// što se nije dalo pročitati (javiNeprocitano)
+	MojiNisuProcitani, TudjiNisuProcitani, PodrucjaNisuProcitana bool
 	// Ceka sužava knjige na listove koji nešto čekaju (cekaOvjeru…); prazno
 	// kad su svi. SveGodine: ti listovi su iz svih godina, a Godina je tekuća
 	Ceka        string
@@ -197,6 +202,9 @@ func (h *VodocuvarHandler) base(r *http.Request) (*models.User, *models.UserPerm
 		SuccessMessage: q.Get("success"), ErrorMessage: q.Get("error"), Danas: time.Now().In(models.Zagreb).Format("2006-01-02"),
 		NajdaljeDan: time.Now().In(models.Zagreb).AddDate(0, 0, models.NajdaljePlaniranje).Format("2006-01-02")}
 	if u != nil {
+		// osoba iz prijave već nosi dužnosti: kad se ne da ponovno pročitati,
+		// vodočuvaru ne smije nestati njegov dnevnik
+		d.VodiDnevnik = service.VodiDnevnik(u)
 		if cijeli, err := h.users.GetUserByID(u.ID); err == nil && cijeli != nil {
 			d.VodiDnevnik = service.VodiDnevnik(cijeli)
 			d.CurrentUser = cijeli
@@ -239,12 +247,8 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	// granice: prijenosom starije evidencije knjige sežu unatrag
 	d.Godine = godineKnjiga(time.Now(), h.najstarijaGodina(r.Context()))
 	d.stanjeKnjige(s, d.Godina)
-	if d.VodiDnevnik {
-		d.Moji, _ = s.Moji(r.Context(), u, d.Godina)
-	}
-	if d.Filtar.Sektor != "" {
-		d.Podrucja, _ = h.users.ListAreas(d.Filtar.Sektor)
-	}
+	d.procitajMoje(r.Context(), s, u)
+	d.procitajPodrucja(h.users)
 	d.procitajTudje(r.Context(), s, perms)
 	// obrazac bilješke uz knjigu nudi današnji dan, pa se pokazuje po
 	// današnjem pravu, a ne po najnovijem listu u knjizi
@@ -304,6 +308,7 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	// dobiva samo svoju knjigu: filtri i tuđe knjige mu ništa ne znače, a
 	// svaki suvišan gumb je razlog manje da program uopće otvori.
 	d.SamoMoj = d.VodiDnevnik && len(d.Knjige) == 0 && len(d.Vodocuvari) == 0
+	d.javiNeprocitano()
 	if err := h.tmplPopis.ExecuteTemplate(w, "vodocuvar.html", d); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
@@ -413,7 +418,7 @@ func (h *VodocuvarHandler) izvornikNaStranici(ctx context.Context, s *service.Vo
 	if l.ID == "" || !l.Predan() {
 		return
 	}
-	d.Izvornik = h.provjeriIzvornik(ctx, s, perms, l.ID)
+	d.Izvornik = h.provjeriIzvornik(ctx, s, perms, d.CurrentUser, l)
 	if d.Izvornik.NijeOvdje && d.SmijeOvjeriti {
 		d.SmijeOvjeriti, d.OvjeraUmjesto, d.OvjeraCekaIzvornik = false, false, true
 	}
@@ -515,14 +520,23 @@ func (h *VodocuvarHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	l, napomena, err := s.SpremiSPorukom(r.Context(), u, dan, unos, predaj)
+	ctx := r.Context()
+	if predaj {
+		// predan list mora dobiti PDF i kad se veza s mobitelom prekine
+		var gotovo context.CancelFunc
+		ctx, gotovo = service.NakonUpisa(ctx)
+		defer gotovo()
+	}
+	l, napomena, err := s.SpremiSPorukom(ctx, u, dan, unos, predaj)
 	if err != nil {
 		h.nijeSpremljen(w, r, dan, unos, err)
 		return
 	}
 	if l.Predan() {
-		if err := h.izvornikPredaje(r.Context(), s, l, potpisnik); err != nil {
-			redirectWith(w, r, "/vodocuvar/"+l.ID, "error", "List je predan, ali izvornik nije potpisan: "+err.Error())
+		defer h.zakljucajList(l.ID)()
+		if err := h.izvornikPredaje(ctx, s, l, potpisnik, *l.PredanoAt); err != nil {
+			log.Printf("vodočuvarski dnevnik: PDF predanog lista %s nije nastao: %v", l.ID, err)
+			redirectWith(w, r, "/vodocuvar/"+l.ID, "error", porukaBezPDF)
 			return
 		}
 		poruka := "List " + strconv.Itoa(l.Broj) + " je potpisan i predan; čeka ovjeru rukovoditelja."
@@ -569,6 +583,8 @@ func (h *VodocuvarHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) 
 			redirectWith(w, r, natrag, "success", err.Error())
 			return
 		}
+	case "potpisi-ponovno":
+		poruka, err = h.potpisiListPonovno(r, s, perms, u, id)
 	case "parafiraj":
 		if !h.pristup(w, u) {
 			return
@@ -594,14 +610,22 @@ func (h *VodocuvarHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) 
 func (h *VodocuvarHandler) ovjeriList(r *http.Request, s *service.VodocuvarService, perms *models.UserPermissions, u *models.User, id string) (string, error) {
 	potpisnik, err := h.potpisnikZa(r, u, r.FormValue("lozinka"))
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("List nije ovjeren: %w", err)
 	}
-	l, err := s.Ovjeri(r.Context(), perms, u, id, r.FormValue("umjesto") == "1")
+	// ovjeren list mora dobiti ovjeru u PDF-u i kad se veza prekine
+	ctx, gotovo := service.NakonUpisa(r.Context())
+	defer gotovo()
+	defer h.zakljucajList(id)()
+	if err := provjeriPDFPredaje(ctx, r, s, perms, id); err != nil {
+		return "", fmt.Errorf("List nije ovjeren: %w", err)
+	}
+	l, err := s.Ovjeri(ctx, perms, u, id, r.FormValue("umjesto") == "1")
 	if err != nil {
 		return "", err
 	}
-	if err := h.izvornikOvjere(r.Context(), s, perms, l, potpisnik); err != nil {
-		return "", err
+	if err := h.izvornikOvjere(ctx, s, perms, l, potpisnik, *l.PotvrdenoAt); err != nil {
+		log.Printf("vodočuvarski dnevnik: ovjera lista %s nije upisana u PDF: %v", l.ID, err)
+		return "", errors.New(porukaBezOvjere)
 	}
 	if potpisnik != nil {
 		return "List je ovjeren i elektronički potpisan tvojim ključem.", nil

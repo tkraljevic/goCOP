@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -403,10 +404,10 @@ func TestPrilikePodrucja(t *testing.T) {
 		t.Errorf("prilike bez opisa: %q", p)
 	}
 
-	// nula stupnjeva i bez oborine: samo opis
+	// nula stupnjeva je podatak i stoji na listu
 	vedro := probnaPrognoza(t, http.StatusOK, []string{"2026-03-10T12:00"}, []float64{0}, []float64{0}, []int{0})
 	o.vs.SetWeather(&weather.Client{BaseURL: vedro.URL, Archive: vedro.URL})
-	if p := o.vs.prilike(ctx, list); p != "sunčano, hladno" {
+	if p := o.vs.prilike(ctx, list); p != "sunčano, hladno, 0 °C" {
 		t.Errorf("prilike na nuli: %q", p)
 	}
 
@@ -430,6 +431,24 @@ func TestPrilikePodrucja(t *testing.T) {
 	o.vs.SetWeather(nil)
 	if p := o.vs.prilike(ctx, list); p != "" {
 		t.Errorf("bez klijenta: %q", p)
+	}
+}
+
+// Oko nule nema „-0 °C”, slaba oborina nije „0 mm”, a oborina koje usluga
+// nema izostane.
+func TestTekstPrilikaOkoNule(t *testing.T) {
+	for _, s := range []struct {
+		temp, oborina float64
+		zeli          string
+	}{
+		{-0.4, 0, "oblačno, 0 °C"},
+		{-0.6, 0.4, "oblačno, -1 °C, oborina 0,4 mm"},
+		{0.4, 1, "oblačno, 0 °C, oborina 1 mm"},
+		{3, math.NaN(), "oblačno, 3 °C"},
+	} {
+		if p := tekstPrilika(&weather.Day{Description: "oblačno", Temperature: s.temp, Precipitation: s.oborina}); p != s.zeli {
+			t.Errorf("%v °C i %v mm: %q, treba %q", s.temp, s.oborina, p, s.zeli)
+		}
 	}
 }
 

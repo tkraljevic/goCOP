@@ -16,8 +16,6 @@
   {{if .Dionice}}<a href="/izvjesca/novo{{if .Sifra}}?dionica={{.Sifra}}{{end}}" class="btn btn-primary">{{icon "plus"}} Novo izvješće</a>{{end}}
 </div>
 
-{{if .SuccessMessage}}<div class="alert alert-success">{{.SuccessMessage}}</div>{{end}}
-{{if .ErrorMessage}}<div class="alert alert-error">{{.ErrorMessage}}</div>{{end}}
 
 <nav class="kartice-stranice izv-kartice" aria-label="Dnevna izvješća">
   {{if eq .Prikaz "dan"}}<span class="kartica-stranice" aria-current="page">Dan</span>{{else}}<a class="kartica-stranice" href="{{.KarticaDan}}">Dan</a>{{end}}

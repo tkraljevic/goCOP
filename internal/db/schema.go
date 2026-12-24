@@ -1074,7 +1074,8 @@ func InitSchema(database *sql.DB) error {
 			role_labels TEXT NOT NULL DEFAULT '',
 			org_legal_form TEXT NOT NULL DEFAULT '',
 			org_registry_no TEXT NOT NULL DEFAULT '',
-			org_tax_id TEXT NOT NULL DEFAULT ''
+			org_tax_id TEXT NOT NULL DEFAULT '',
+			pomoc TEXT NOT NULL DEFAULT ''
 		);`,
 
 		// Pretplate: koje kanale (vrsta/područje/godina) ovo računalo prati.
@@ -1733,7 +1734,8 @@ func migrateSchema(database *sql.DB) error {
 	}
 
 	// Prijave otprije kanala: verzije dobiju kanal "prijave/područje/godina"
-	// iz tablice, da ih pretplata može birati kao dnevnike.
+	// iz tablice, da ih pretplata može birati kao dnevnike. Zapis čiji se
+	// sadržaj ne da pročitati preskače se: bez toga program ne bi krenuo.
 	for _, q := range []string{
 		`UPDATE record_versions SET channel = (SELECT 'prijave/' || p.area_id || '/' || substr(p.datum, 1, 4) FROM prijave p WHERE p.id = record_versions.entity_id)
 		 WHERE entity IN ('prijave', 'prijave_izvornici') AND channel = '' AND potpis = ''
@@ -1744,15 +1746,15 @@ func migrateSchema(database *sql.DB) error {
 			'$.rijesio', json_extract(podaci, '$.arhivirao'),
 			'$.rijeseno_at', json_extract(podaci, '$.arhivirano_at')),
 			'$.arhivirao_id', '$.arhivirao', '$.arhivirano_at')
-		 WHERE json_extract(podaci, '$.arhivirao_id') IS NOT NULL`,
+		 WHERE CASE WHEN json_valid(podaci) THEN json_extract(podaci, '$.arhivirao_id') END IS NOT NULL`,
 		`UPDATE record_versions SET payload = json_set(payload, '$.status', 'RIJESENA')
-		 WHERE entity = 'prijave' AND potpis = '' AND json_extract(payload, '$.status') = 'ARHIVIRANA'`,
+		 WHERE entity = 'prijave' AND potpis = '' AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.status') END = 'ARHIVIRANA'`,
 		`UPDATE record_versions SET payload = json_remove(json_set(payload,
 			'$.rijesio_id', json_extract(payload, '$.arhivirao_id'),
 			'$.rijesio', json_extract(payload, '$.arhivirao'),
 			'$.rijeseno_at', json_extract(payload, '$.arhivirano_at')),
 			'$.arhivirao_id', '$.arhivirao', '$.arhivirano_at')
-		 WHERE entity = 'prijave' AND potpis = '' AND json_extract(payload, '$.arhivirao_id') IS NOT NULL`,
+		 WHERE entity = 'prijave' AND potpis = '' AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.arhivirao_id') END IS NOT NULL`,
 	} {
 		if _, err := database.Exec(uKnjigu(q)); err != nil {
 			return fmt.Errorf("prijave: arhivirana u riješena: %w", err)
@@ -1964,6 +1966,7 @@ func migrateSchema(database *sql.DB) error {
 		{"org_terms", "org_legal_form", "TEXT NOT NULL DEFAULT ''"},
 		{"org_terms", "org_registry_no", "TEXT NOT NULL DEFAULT ''"},
 		{"org_terms", "org_tax_id", "TEXT NOT NULL DEFAULT ''"},
+		{"org_terms", "pomoc", "TEXT NOT NULL DEFAULT ''"},
 		{"readings", "channel", "TEXT NOT NULL DEFAULT ''"},
 		// Izdanje arhive u koje je očitanje uloženo. Prazno dok nije uloženo.
 		// Uloženo očitanje prestaje se sinkronizirati i smije se zaboraviti —

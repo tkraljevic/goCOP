@@ -331,11 +331,27 @@ func structureFromForm(r *http.Request) models.Structure {
 	return st
 }
 
+// provjeriBrojeveObjekta javlja koja su polja objekta popunjena, a nisu broj
+func provjeriBrojeveObjekta(r *http.Request) error {
+	p := &provjeraBrojeva{}
+	p.broj("Kota „0” letve", r.FormValue("zero_datum"))
+	if r.FormValue("ima_sifon") == "1" {
+		p.centimetri("Najniži vodostaj vanjske strane za sifon", r.FormValue("sifon_min_cm"))
+	}
+	p.broj("Zemljopisna širina", r.FormValue("latitude"))
+	p.broj("Zemljopisna dužina", r.FormValue("longitude"))
+	return p.greska("Objekt nije spremljen")
+}
+
 // HandleCreate upisuje novi objekt
 func (h *StructuresHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 	_, perms := h.base(r)
 	if err := r.ParseForm(); err != nil {
 		redirectWith(w, r, "/structures/new", "error", "Neispravan zahtjev")
+		return
+	}
+	if err := provjeriBrojeveObjekta(r); err != nil {
+		redirectWith(w, r, "/structures/new", "error", err.Error())
 		return
 	}
 	st := structureFromForm(r)
@@ -362,6 +378,10 @@ func (h *StructuresHandler) HandleUpdate(w http.ResponseWriter, r *http.Request)
 	}
 	st := structureFromForm(r)
 	st.ID = id
+	if err := provjeriBrojeveObjekta(r); err != nil {
+		redirectWith(w, r, st.Path()+"/edit", "error", err.Error())
+		return
+	}
 	staro, _ := h.structureService.Get(r.Context(), id) // bez starog obrazac bez kvačica ostavlja praćenje prazno
 	pracenjeObjektaIzObrasca(r.Form, &st, staro)
 	h.fillSector(&st)

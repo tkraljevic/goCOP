@@ -11,6 +11,7 @@
 {{$potpisan := false}}{{range .Izvornik.Potpisi}}{{if and .Valjan (not .Simulacija)}}{{$potpisan = true}}{{end}}{{end}}
 <div class="prijava-terena">
 <a href="/prijave" class="povratna-poveznica">← {{if .Moja}}Moje prijave{{else}}Prijave s terena{{end}}</a>
+{{with $p.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ove prijave"}}</div>{{end}}
 <div class="page-header list-glava">
   <div>
     {{/* Nacrt nema broja, a riječ „nacrt” stoji u oznaci. */}}

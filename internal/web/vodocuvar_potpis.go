@@ -19,6 +19,9 @@ type potpisiIzvornika struct {
 	// NijeOvdje: izvornik postoji, ali PDF nije na ovom računalu, pa se
 	// potpisi ne mogu provjeriti (models.IzvornikLista.NijeOvdje)
 	NijeOvdje bool
+	// BezPredaje i BezOvjere: potpis je upisan na list, ali nije u PDF-u
+	// (manjkaUIzvorniku); Ponovno: gledatelj ga smije dovršiti
+	BezPredaje, BezOvjere, Ponovno bool
 }
 
 // porukaPDFNijeOvdje: izvornik lista postoji, a PDF nije na ovom računalu.
@@ -40,7 +43,8 @@ func (h *VodocuvarHandler) simulacijaKljuca(r *http.Request) bool {
 }
 
 // potpisnikZa otključava ključ osobe kad ga ima; bez ključa vraća nil, pa
-// se list predaje odnosno ovjerava bez elektroničkog potpisa. Tuđim očima
+// se list predaje odnosno ovjerava bez elektroničkog potpisa. Ključ koji se
+// ne da pročitati nije isto što i ključ kojeg nema: tada stane. Tuđim očima
 // uz uključenu simulaciju daje jednokratni simulirani ključ, bez lozinke.
 func (h *VodocuvarHandler) potpisnikZa(r *http.Request, u *models.User, lozinka string) (*potpis.Potpisnik, error) {
 	if h.potpis == nil {
@@ -62,8 +66,8 @@ func (h *VodocuvarHandler) potpisnikZa(r *http.Request, u *models.User, lozinka 
 	if viewing, _ := ctx.Value(contextKeyViewing).(bool); viewing {
 		return nil, fmt.Errorf("gledanjem tuđim očima nije dopušteno potpisivanje; za test uključi Simulaciju ključa u postavkama")
 	}
-	if !ps.Ima(ctx, u.ID.String()) {
-		return nil, nil
+	if k, err := ps.Zapis(ctx, u.ID.String()); err != nil || k == nil {
+		return nil, err
 	}
 	if lozinka == "" {
 		return nil, fmt.Errorf("upiši lozinku: njome otključavaš svoj potpisni ključ")
@@ -136,17 +140,20 @@ func potpisiIzvornik(pdf []byte, p *potpis.Potpisnik, dod pdfw.Dodatak) ([]byte,
 
 // izvornikPredaje sastavlja PDF predanog lista: vodočuvar ga potpiše svojim
 // ključem ako ga ima, inače blok stoji nacrtan; mjesto rukovoditelja ostaje
-// prazno za ovjeru
-func (h *VodocuvarHandler) izvornikPredaje(ctx context.Context, s *service.VodocuvarService, l *models.VodocuvarskiList, p *potpis.Potpisnik) error {
+// prazno za ovjeru. potpisano je trenutak samog potpisa: kad se list potpisuje
+// ponovno, kasniji je od predaje.
+func (h *VodocuvarHandler) izvornikPredaje(ctx context.Context, s *service.VodocuvarService, l *models.VodocuvarskiList, p *potpis.Potpisnik, potpisano time.Time) error {
 	if l.PredanoAt == nil {
 		return nil
 	}
 	area := h.podrucje(ctx, l)
 	otisci := h.otisakPotpisnika(ctx, l.UserID, p)
-	pdf, m := pdfLista(l, models.Terms(), area, otisci, crtanjeBlokova{vodocuvar: p == nil, rukovoditelj: true}, PrilogListaPDF{Slike: h.priloziLista(ctx, s, l)})
+	pdf, m := pdfLista(l, models.Terms(), area, otisci, crtanjeBlokova{vodocuvar: p == nil, rukovoditelj: !l.Potvrden()}, PrilogListaPDF{Slike: h.priloziLista(ctx, s, l)})
 	if p != nil {
+		dod := h.dodatakPotpisa(m, m.xVodocuvar, l, l.Ime, *l.PredanoAt, l.KodPredaje(), razlogPredaje, oznakaPredaje, otisci[l.UserID], p)
+		dod.Kad = potpisano
 		var err error
-		pdf, err = potpisiIzvornik(pdf, p, h.dodatakPotpisa(m, m.xVodocuvar, l, l.Ime, *l.PredanoAt, l.KodPredaje(), "Predaja dnevnog lista,", oznakaPredaje, otisci[l.UserID], p))
+		pdf, err = potpisiIzvornik(pdf, p, dod)
 		if err != nil {
 			return err
 		}
@@ -159,7 +166,7 @@ func (h *VodocuvarHandler) izvornikPredaje(ctx context.Context, s *service.Vodoc
 // izvornika predaje list se iscrta iznova. Izvornik koji postoji, a nije
 // ovdje, ne crta se iznova: novi izvornik bi zamijenio potpisani na svim
 // računalima. s.Ovjeri zato takvu ovjeru odbije prije upisa.
-func (h *VodocuvarHandler) izvornikOvjere(ctx context.Context, s *service.VodocuvarService, perms *models.UserPermissions, l *models.VodocuvarskiList, p *potpis.Potpisnik) error {
+func (h *VodocuvarHandler) izvornikOvjere(ctx context.Context, s *service.VodocuvarService, perms *models.UserPermissions, l *models.VodocuvarskiList, p *potpis.Potpisnik, potpisano time.Time) error {
 	if l.PotvrdenoAt == nil {
 		return nil
 	}
@@ -180,7 +187,8 @@ func (h *VodocuvarHandler) izvornikOvjere(ctx context.Context, s *service.Vodocu
 	} else {
 		pdf, m = pdfLista(l, models.Terms(), area, otisci, crtanjeBlokova{vodocuvar: true, rukovoditelj: false}, PrilogListaPDF{Slike: h.priloziLista(ctx, s, l)})
 	}
-	dod := h.dodatakPotpisa(m, m.xRuk, l, l.Potvrdio, *l.PotvrdenoAt, l.KodOvjere(), "Ovjera dnevnog lista,", oznakaOvjere, otisci[l.PotvrdioID], p)
+	dod := h.dodatakPotpisa(m, m.xRuk, l, l.Potvrdio, *l.PotvrdenoAt, l.KodOvjere(), razlogOvjere, oznakaOvjere, otisci[l.PotvrdioID], p)
+	dod.Kad = potpisano
 	pdf, err = potpisiIzvornik(pdf, p, dod)
 	if err != nil {
 		return err
@@ -196,16 +204,22 @@ func (h *VodocuvarHandler) podrucje(ctx context.Context, l *models.VodocuvarskiL
 	return nil
 }
 
-// potpisiIzvornika provjerava potpise u izvorniku lista za prikaz
-func (h *VodocuvarHandler) provjeriIzvornik(ctx context.Context, s *service.VodocuvarService, perms *models.UserPermissions, id string) potpisiIzvornika {
-	iz, _ := s.Izvornik(ctx, perms, id)
-	if iz == nil {
+// provjeriIzvornik provjerava potpise u izvorniku lista za prikaz. Izvornik
+// koji se ne da pročitati ne javlja se kao da ga nema.
+func (h *VodocuvarHandler) provjeriIzvornik(ctx context.Context, s *service.VodocuvarService, perms *models.UserPermissions, u *models.User, l *models.VodocuvarskiList) potpisiIzvornika {
+	iz, err := s.Izvornik(ctx, perms, l.ID)
+	if err != nil {
 		return potpisiIzvornika{}
+	}
+	bezPredaje, bezOvjere := manjkaUIzvorniku(l, iz)
+	svojuPredaju, svojuOvjeru := potpisujePonovno(ctx, u, l, bezPredaje, bezOvjere)
+	if iz == nil {
+		return potpisiIzvornika{BezPredaje: bezPredaje, BezOvjere: bezOvjere, Ponovno: svojuPredaju || svojuOvjeru}
 	}
 	if iz.NijeOvdje() {
 		return potpisiIzvornika{Ima: true, NijeOvdje: true}
 	}
-	out := potpisiIzvornika{Ima: true}
+	out := potpisiIzvornika{Ima: true, BezPredaje: bezPredaje, BezOvjere: bezOvjere, Ponovno: svojuPredaju || svojuOvjeru}
 	if h.potpis != nil {
 		if ps := h.potpis(); ps != nil {
 			out.Potpisi = ps.Provjeri(ctx, iz.PDF)

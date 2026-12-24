@@ -3,6 +3,7 @@ package web
 import (
 	"strconv"
 	"strings"
+	"unicode"
 
 	"gocop/internal/models"
 )
@@ -26,8 +27,8 @@ func parseBroj(s string) (float64, bool) {
 	s = strings.TrimSpace(s)
 	// Razdjelnici tisućica koje ubacuju Excel i LibreOffice: obični razmak,
 	// tvrdi razmak i uski tvrdi razmak.
-	s = strings.NewReplacer(" ", "", "\u00a0", "", "\u202f", "").Replace(s)
-	if s == "" {
+	s = strings.NewReplacer(" ", "", "\u00a0", "", "\u202f", "", "−", "-").Replace(s)
+	if s == "" || imaSlova(s) {
 		return 0, false
 	}
 
@@ -55,6 +56,12 @@ func parseBroj(s string) (float64, bool) {
 
 	f, err := strconv.ParseFloat(s, 64)
 	return f, err == nil
+}
+
+// imaSlova javlja ima li u zapisu slova koje broj ne nosi. Dopušten je samo
+// eksponent („1,5E+03” iz Excela); bez ove provjere prošli bi „NaN” i „Inf”.
+func imaSlova(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return unicode.IsLetter(r) && r != 'e' && r != 'E' })
 }
 
 // spojiTisucice miče razdjelnike tisućica iz cijelog dijela broja. Skupine

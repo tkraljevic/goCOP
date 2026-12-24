@@ -65,32 +65,64 @@ func Slug(name string) string {
 	return strings.Trim(slug, "-")
 }
 
+// Zapisi kilometra. Točka je oznaka tisućica samo ispred točno tri znamenke;
+// broj koji počinje nulom nema tisućica, pa je „0.620” decimalni.
+var (
+	reTisuce     = regexp.MustCompile(`^-?[1-9][0-9]{0,2}(\.[0-9]{3})+$`)
+	reCijeliKm   = regexp.MustCompile(`^-?[0-9]+$`)
+	reDecimalni  = regexp.MustCompile(`^(-?(?:[0-9]+|[1-9][0-9]{0,2}(?:[.,][0-9]{3})+))[.,]([0-9]+)$`)
+	reMetri      = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?$`)
+	reDvosmislen = regexp.MustCompile(`^([1-9][0-9]{0,2})\.([0-9]{3})$`)
+	bezOdvajanja = strings.NewReplacer(".", "", ",", "")
+)
+
 // ParseKm pretvara zapis stacionaže u kilometre: "271+900" → 271.9,
-// "1.424,85" → 1424.85, "19,10" → 19.1
+// "1.424,85" → 1424.85, "19,10" i "19.1" → 19.1, a "1.424" → 1424. Zapis
+// koji nije ni jedno od toga ("12.50,5") nije kilometar. Točka ili zarez na
+// kraju pripadaju rečenici, a ne broju.
 func ParseKm(raw string) (float64, bool) {
-	raw = strings.TrimSpace(raw)
+	raw = strings.TrimRight(strings.TrimSpace(raw), ".,")
 
 	// "271+900" — kilometri i metri
-	if km, meters, found := strings.Cut(raw, "+"); found {
-		whole, err := strconv.ParseFloat(strings.ReplaceAll(km, ".", ""), 64)
-		if err != nil {
+	if km, metri, ima := strings.Cut(raw, "+"); ima {
+		if reTisuce.MatchString(km) {
+			km = bezOdvajanja.Replace(km)
+		}
+		if !reCijeliKm.MatchString(km) || !reMetri.MatchString(metri) {
 			return 0, false
 		}
-		part, err := strconv.ParseFloat(meters, 64)
-		if err != nil {
-			return 0, false
-		}
-		return whole + part/1000, true
+		whole, errKm := strconv.ParseFloat(km, 64)
+		part, errM := strconv.ParseFloat(metri, 64)
+		return whole + part/1000, errKm == nil && errM == nil
 	}
 
-	// "1.424,85" — točka je razdjelnik tisućica, zarez decimalni
-	normalized := strings.ReplaceAll(raw, ".", "")
-	normalized = strings.ReplaceAll(normalized, ",", ".")
-	value, err := strconv.ParseFloat(normalized, 64)
-	if err != nil {
+	switch m := reDecimalni.FindStringSubmatch(raw); {
+	case reTisuce.MatchString(raw):
+		raw = bezOdvajanja.Replace(raw)
+	case m != nil:
+		raw = bezOdvajanja.Replace(m[1]) + "." + m[2]
+	case !reCijeliKm.MatchString(raw):
 		return 0, false
 	}
-	return value, true
+	value, err := strconv.ParseFloat(raw, 64)
+	return value, err == nil
+}
+
+// DvosmislenKm javlja da se kilometar iz teksta s oznakom ("rkm 12.500") može
+// pročitati na dva načina i vraća oba zapisa, s istom oznakom i bez točke:
+// "rkm 12500" i "rkm 12,5". ParseKm uzima prvi; obrazac traži da se upiše
+// jedan od njih. Oznaka ostaje jer se kilometar bez nje ne čita.
+func DvosmislenKm(stationing string) (tisuce, decimalno string, da bool) {
+	m := reStationingValue.FindStringSubmatch(stationing)
+	if m == nil {
+		return "", "", false
+	}
+	z := reDvosmislen.FindStringSubmatch(strings.TrimRight(m[1], ".,"))
+	if z == nil {
+		return "", "", false
+	}
+	oznaka := strings.TrimSpace(strings.TrimSuffix(m[0], m[1])) + " "
+	return oznaka + z[1] + z[2], oznaka + strings.TrimRight(strings.TrimRight(z[1]+","+z[2], "0"), ","), true
 }
 
 // ParseStationingKm čita stacionažu iz teksta s oznakom ("rkm 271+900") u kilometre

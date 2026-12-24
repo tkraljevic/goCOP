@@ -20,6 +20,9 @@ import (
 // COP-a nemaju klasu ni urudžbeni broj, pa ga nema ni ovdje; akt nosi redni
 // broj u godini po sektoru, da se u popisu i u razgovoru zna o kojem je riječ.
 type Akt struct {
+	// Necitljivo su dijelovi zapisa koji se nisu dali pročitati; takav se ne sprema
+	Necitljivo Necitljivo `json:"-"`
+
 	ID     string `json:"id"`
 	Sektor string `json:"sektor"`
 	AreaID int    `json:"area_id"`

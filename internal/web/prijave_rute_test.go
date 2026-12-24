@@ -291,6 +291,26 @@ func TestPrijaveSTerenaKrozRute(t *testing.T) {
 		t.Error("rukovoditelj objavio tuđi nacrt")
 	}
 
+	// dok fotografija nije na ovom računalu, stranica umjesto gumba kaže koja
+	// nedostaje, a objava ne prolazi
+	drugaSlika, err := prijaveRepo.Slika(ctx, p.Slike[1].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := prijaveRepo.DeleteSlika(ctx, id, p.Slike[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	const bezDruge = "na ovom računalu nema fotografije 2 (brava.png)"
+	if s := get(ivic, "/prijave/"+id).Body.String(); !strings.Contains(s, "Prijava se još ne može objaviti: "+bezDruge) || strings.Contains(s, `value="objavi"`) {
+		t.Error("nacrt bez fotografije: stranica nudi objavu ili ne kaže zašto je nema")
+	}
+	if l := loc(forma(ivic, http.MethodPost, "/prijave/"+id+"/radnja", url.Values{"radnja": {"objavi"}})); !strings.Contains(l, "error=Prijava nije objavljena: "+bezDruge) {
+		t.Errorf("objava bez fotografije: %s", l)
+	}
+	if err := prijaveRepo.SaveSlika(ctx, p.Slike[1].ID, id, drugaSlika); err != nil {
+		t.Fatal(err)
+	}
+
 	// objava: s ključem traži lozinku; potpisani PDF je izvornik, upis na listu
 	if _, err := potpisi.Novi(ctx, ivic, "tajnaiivic"); err != nil {
 		t.Fatal(err)

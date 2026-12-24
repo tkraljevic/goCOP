@@ -53,6 +53,9 @@ func (s *OrgService) SaveTerms(ctx context.Context, perms *models.UserPermission
 	if err := requireGlobalAdmin(perms, "uređivanje naziva razina"); err != nil {
 		return err
 	}
+	if err := t.Pomoc.Uredi().Provjeri(); err != nil {
+		return err
+	}
 	if err := s.repo.SaveTerms(ctx, t); err != nil {
 		return err
 	}

@@ -23,8 +23,7 @@
   </div>
 </div>
 
-{{if .SuccessMessage}}<div class="alert alert-success">{{.SuccessMessage}}{{if .Potvrda}} <a href="/sredstva/promet/{{.Potvrda}}/potvrda.pdf" target="_blank" class="btn btn-secondary btn-sm sr-potvrda">{{icon "printer"}} Ispiši potvrdu / otpremnicu</a> <a href="/sredstva/promet/{{.Potvrda}}/potvrda.xlsx" class="btn btn-link btn-sm">{{icon "download"}} Excel</a>{{end}}</div>{{end}}
-{{if .ErrorMessage}}<div class="alert alert-error">{{.ErrorMessage}}</div>{{end}}
+{{if .Potvrda}}<div class="sr-zahvati"><a href="/sredstva/promet/{{.Potvrda}}/potvrda.pdf" target="_blank" class="btn btn-secondary btn-sm sr-potvrda">{{icon "printer"}} Ispiši potvrdu / otpremnicu</a> <a href="/sredstva/promet/{{.Potvrda}}/potvrda.xlsx" class="btn btn-link btn-sm">{{icon "download"}} Excel</a></div>{{end}}
 
 {{if .SmijePisati}}
 <div class="sr-zahvati">

@@ -17,7 +17,6 @@
   </div>
 </div>
 
-{{if .ErrorMessage}}<div class="alert alert-error">{{.ErrorMessage}}</div>{{end}}
 
 {{/* Obrazac inventure po crtežu 19b (8a): tablica s poljima u kartici; na
      mobitelu kartica po vrsti s velikim poljem „Prebrojano” */}}
@@ -36,7 +35,7 @@
       <tr class="mts-grupa" data-skupina><td>{{.Rimski}}</td><td colspan="6">{{.Naziv}}<span class="sr-skupina-broj">{{.BrojUKnjizi}} od {{len .Stavke}} {{uzBroj (len .Stavke) "retka" "retka" "redaka"}}</span></td></tr>
       {{range .Stavke}}
       {{$k := printf "%s:%s" .VrstaID .Oblik}}
-      <tr data-ima="{{if .UKnjizi}}1{{else}}0{{end}}" data-red>
+      <tr data-ima="{{if or .UKnjizi (and $.VratiUpisano (index $.Upisano (printf "u:%s" $k)))}}1{{else}}0{{end}}" data-red>
         <td class="mono sr-inv-rbr">{{if .RedniBroj}}{{.RedniBroj}}.{{end}}</td>
         <td class="sr-inv-naziv">{{.VrstaNaziv}}{{if .Oblik}}<span class="reg-card-sub">{{oblik .Oblik}}</span>{{end}}{{with index $.OznakeRedaka $k}}<span class="reg-card-sub">{{.}}</span>{{end}}</td>
         <td class="sr-inv-jed">{{.Jedinica}}</td>

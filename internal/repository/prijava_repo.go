@@ -87,7 +87,7 @@ func scanPrijava(row rowScanner) (*models.PrijavaSTerena, error) {
 		p.ObjavljenoAt = &t
 	}
 	var x podaciPrijave
-	_ = json.Unmarshal([]byte(pod), &x)
+	citajDio(&p.Necitljivo, pod, "mjesto, fotografije i urudžba", &x)
 	p.VodotokCode, p.Vodotok, p.DionicaCode, p.ObjektID, p.Objekt = x.VodotokCode, x.Vodotok, x.DionicaCode, x.ObjektID, x.Objekt
 	p.Latitude, p.Longitude, p.Stacionaza, p.Slike = x.Latitude, x.Longitude, x.Stacionaza, x.Slike
 	p.Element, p.Vaznost, p.Klasa, p.Urbroj, p.PrimljenoAt = x.Element, x.Vaznost, x.Klasa, x.Urbroj, x.PrimljenoAt
@@ -120,8 +120,20 @@ func NewPrijavaRepository(db *sql.DB, rec *ledger.Recorder) *PrijavaRepository {
 	return &PrijavaRepository{db: db, rec: rec}
 }
 
+// smijeSeSpremiti odbija upis prijave kojoj se dio u bazi ne da pročitati
+func (r *PrijavaRepository) smijeSeSpremiti(ctx context.Context, id string) error {
+	p, err := scanPrijava(r.db.QueryRowContext(ctx, `SELECT `+prijavaColumns+` FROM prijave WHERE id = ?`, id))
+	if err != nil {
+		return smijeSePrepisati(nil, err, "prijave")
+	}
+	return smijeSePrepisati(p.Necitljivo, nil, "prijave")
+}
+
 // Save sprema prijavu, s verzijom u knjizi
 func (r *PrijavaRepository) Save(ctx context.Context, p *models.PrijavaSTerena) error {
+	if err := r.smijeSeSpremiti(ctx, p.ID); err != nil {
+		return err
+	}
 	now := time.Now().UTC()
 	if p.ID == "" {
 		p.ID = uuid.Must(uuid.NewV7()).String()
@@ -142,11 +154,23 @@ func (r *PrijavaRepository) Save(ctx context.Context, p *models.PrijavaSTerena) 
 	return tx.Commit()
 }
 
+// smijeSeObjaviti odbija objavu kad se zatečeni zapis ne da pročitati ili
+// izvornik nije PDF
+func (r *PrijavaRepository) smijeSeObjaviti(ctx context.Context, id string, pdf []byte) error {
+	if err := r.smijeSeSpremiti(ctx, id); err != nil {
+		return err
+	}
+	if len(pdf) < 8 || string(pdf[:4]) != "%PDF" {
+		return fmt.Errorf("izvornik nije PDF")
+	}
+	return nil
+}
+
 // Objavi sprema objavljenu prijavu i njezin potpisani izvornik u jednoj
 // transakciji: ili oboje, ili ništa
 func (r *PrijavaRepository) Objavi(ctx context.Context, p *models.PrijavaSTerena, pdf []byte, sazetak string) error {
-	if len(pdf) < 8 || string(pdf[:4]) != "%PDF" {
-		return fmt.Errorf("izvornik nije PDF")
+	if err := r.smijeSeObjaviti(ctx, p.ID, pdf); err != nil {
+		return err
 	}
 	now := time.Now().UTC()
 	p.UpdatedAt = now
@@ -190,6 +214,9 @@ func (r *PrijavaRepository) Objavi(ctx context.Context, p *models.PrijavaSTerena
 // Urudzbiraj sprema klasu i urbroj na objavljenu prijavu i, kad je zadan,
 // izvornik dopunjen bilješkom urudžbe, u jednoj transakciji
 func (r *PrijavaRepository) Urudzbiraj(ctx context.Context, p *models.PrijavaSTerena, pdf []byte, sazetak string) error {
+	if err := r.smijeSeSpremiti(ctx, p.ID); err != nil {
+		return err
+	}
 	now := time.Now().UTC()
 	p.UpdatedAt = now
 	var iz models.IzvornikLista

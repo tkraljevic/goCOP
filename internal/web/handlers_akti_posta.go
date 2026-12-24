@@ -254,6 +254,27 @@ func (h *AktiHandler) slanjeZaStranicu(r *http.Request, s *service.AktService, p
 	return d
 }
 
+// porukaKriveAdrese kaže koje dodatne adrese ne valjaju, kad akt zbog njih
+// nije poslan
+func porukaKriveAdrese(krive []string) string {
+	ovo, nju := "ovo nije ispravna adresa", "je"
+	if len(krive) > 1 {
+		ovo, nju = "ovo nisu ispravne adrese", "ih"
+	}
+	return "Akt nije poslan nikome, jer " + ovo + ": „" + strings.Join(krive, "”, „") + "”. Ispravi " + nju +
+		" ili ukloni, pa pošalji ponovno. Upiši samo adrese, bez imena, i odvoji ih zarezom."
+}
+
+// natragPoslijeGreske je stranica akta kad slanje nije prošlo. Kad je dio
+// primatelja akt već dobio ili ga upravo dobiva, djelomicno kaže obrascu da
+// označene ne vraća (initZadrziUpisano), da im se akt ne pošalje dvaput.
+func natragPoslijeGreske(natrag string, ishod *service.IshodSlanja, err error) string {
+	if errors.Is(err, service.ErrSlanjeUTijeku) || ishod != nil && ishod.Poslano > 0 {
+		return natrag + "?djelomicno=1"
+	}
+	return natrag
+}
+
 // porukaSlanja je poruka nakon slanja akta oznake oznaka. Probno pismo ide
 // samo pošiljatelju, pa proba nije prošla kad ga poslužitelj nije primio.
 // Uz traženu kopiju poruka kaže je li kopija stigla. Adrese koje nisu
@@ -299,24 +320,24 @@ func (h *AktiHandler) HandlePosalji(w http.ResponseWriter, r *http.Request) {
 	// privitak je izvornik; crtež bez skena potpisa šalje se samo kad akt
 	// izvornika nema, a izvornik koji nije ovdje servis crtežom ne zamjenjuje
 	por.PDF = PDFAktaSaZigom(a, models.Terms(), ust, s.OtisciIspisa(r.Context(), a))
-	dodatne := posta.Adrese(r.FormValue("dodatne"))
-	if r.FormValue("dodatne") != "" && len(dodatne) == 0 {
-		redirectWith(w, r, natrag+"#slanje", "error", "Dodatne adrese nisu ispravne: "+r.FormValue("dodatne"))
-		return
-	}
+	dodatne, krive := posta.DodatneAdrese(r.FormValue("dodatne"))
 	kopija := r.FormValue("kopija") == "1" || r.FormValue("proba") == "1"
 	adrese := r.Form["adresa"]
 	if r.FormValue("proba") == "1" {
-		adrese, dodatne = nil, nil // probno slanje ide samo pošiljatelju
+		adrese, dodatne, krive = nil, nil, nil // probno slanje ide samo pošiljatelju
+	}
+	if len(krive) > 0 {
+		redirectWith(w, r, natrag+"#slanje", "error", porukaKriveAdrese(krive))
+		return
 	}
 	ishod, err := s.PosaljiNaZnanje(r.Context(), perms, u, a.ID, adrese, dodatne, kopija, por)
 	if err != nil && ishod == nil {
-		redirectWith(w, r, natrag+"#slanje", "error", err.Error())
+		redirectWith(w, r, natragPoslijeGreske(natrag, ishod, err)+"#slanje", "error", err.Error())
 		return
 	}
 	poruka, prosla := porukaSlanja(a.Oznaka(), r.FormValue("proba") == "1", kopija, ishod, err)
 	if !prosla {
-		redirectWith(w, r, natrag+"#slanje", "error", poruka)
+		redirectWith(w, r, natragPoslijeGreske(natrag, ishod, err)+"#slanje", "error", poruka)
 		return
 	}
 	redirectWith(w, r, natrag+"#slanje", "success", poruka)

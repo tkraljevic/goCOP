@@ -216,7 +216,11 @@ func (u *upisaniBrojevi) prenesi(iz, uPolje string, spoji func(a, b string) stri
 	if v == "" {
 		return
 	}
-	if prije := u.Upisano[uPolje]; prije != "" {
+	switch prije := u.Upisano[uPolje]; {
+	case prije == "":
+	case u.Neispravno[iz] || u.Neispravno[uPolje]:
+		v = prije + " + " + v // „1.500” se ne zbraja kao 1,5: vide se oba upisa
+	default:
 		v = spoji(prije, v)
 	}
 	u.Upisano[uPolje] = v

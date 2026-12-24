@@ -11,8 +11,6 @@
   <div class="page-actions"><a href="/posta/novo" class="btn btn-primary">Novo pismo</a></div>
 </div>
 
-{{if .SuccessMessage}}<div class="alert alert-success">{{.SuccessMessage}}</div>{{end}}
-{{if .ErrorMessage}}<div class="alert alert-error">{{.ErrorMessage}}</div>{{end}}
 {{if .NijeUkljuceno}}<div class="alert alert-warning">E-pošta nije uključena: administrator upisuje poslužitelj u <a href="/administracija/posta">Administraciji › E-pošta</a>.</div>{{end}}
 {{if .TrebaLozinku}}<div class="alert alert-warning">Za čitanje sandučića upiši lozinku e-pošte: <a href="/profile/posta">Profil › Lozinka e-pošte</a>. Nakon promjene ili poništenja lozinke računa u goCOP-u spremljena lozinka e-pošte se briše, pa je treba upisati ponovno.</div>{{end}}
 {{if .LozinkaOdbijena}}<div class="alert alert-error">Poslužitelj je odbio tvoju lozinku e-pošte. Ako je promijenjena, <a href="/profile/posta">upiši novu</a>.</div>{{end}}

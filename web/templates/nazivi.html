@@ -15,12 +15,12 @@
   <div class="page-header">
     <div>
       <h1 class="page-title" data-naziv-stranice>Nazivi</h1>
-      <p class="page-desc">Naziv organizacije, znak, tekst na stranici prijave i riječi kojima program zove razine ustroja. Druga organizacija iste razine može ih zvati drukčije. Šifre dionica i ovlasti se ne mijenjaju.</p>
+      <p class="page-desc">Naziv organizacije, znak, tekst na stranici prijave, kontakt za pomoć i riječi kojima program zove razine ustroja. Druga organizacija iste razine može ih zvati drukčije. Šifre dionica i ovlasti se ne mijenjaju.</p>
       <span class="adm-doseg" title="Vrijedi na svim računalima u mreži; promjena ide razmjenom.">M · cijela mreža</span>
     </div>
   </div>
 
-  <form class="adm-obrazac" method="POST" action="/administracija/nazivi" enctype="multipart/form-data">
+  <form class="adm-obrazac" method="POST" action="/administracija/nazivi" enctype="multipart/form-data" data-zadrzi-upisano>
     <section class="adm-kartica" aria-labelledby="naz-org">
       <h2 id="naz-org">Organizacija</h2>
       <div class="adm-polja dva">
@@ -55,8 +55,18 @@
           <span id="t-login-pregled">{{with .Terms.LoginInfo}}{{.}}{{else}}Prijavljuješ se korisničkim imenom iz imenika djelatnika.{{end}}</span>
         </div>
       </div>
-      <p class="form-help">Stoji ispod obrasca prijave, iznad kontakta administratora. Prazno daje kratku zadanu uputu.</p>
-      <a class="adm-poveznica" href="/profile">Kontakt za zaboravljenu lozinku upisuje globalni administrator na svom profilu {{icon "arrow-right"}}</a>
+      <p class="form-help">Stoji ispod obrasca prijave, iznad kontakta za pomoć. Prazno daje kratku zadanu uputu.</p>
+    </section>
+
+    <section class="adm-kartica" id="kontakt-pomoci" aria-labelledby="naz-pomoc">
+      <h2 id="naz-pomoc">Kontakt za pomoć</h2>
+      <p class="form-help">Osoba ili služba kojoj se korisnici javljaju kad im treba pomoć, npr. za zaboravljenu lozinku. Vidi se na stranici prijave i na vrhu Pomoći. Stranicu prijave vidi i onaj tko nema račun, pa upiši broj koji smije biti javan.</p>
+      <div class="adm-polja tri">
+      <div class="form-group list-polje">{{icon "user"}}<label class="form-label" for="t-pomoc-ime">Ime i prezime ili služba</label><input type="text" id="t-pomoc-ime" name="pomoc_ime" class="form-control" value="{{.Terms.Pomoc.Ime}}" maxlength="80" placeholder="npr. Pero Perić" autocomplete="off"></div>
+      <div class="form-group list-polje">{{icon "phone"}}<label class="form-label" for="t-pomoc-telefon">Telefon</label><input type="tel" id="t-pomoc-telefon" name="pomoc_telefon" class="form-control" value="{{.Terms.Pomoc.Telefon}}" maxlength="30" placeholder="npr. 031 123 456" autocomplete="off"></div>
+      <div class="form-group list-polje">{{icon "mail"}}<label class="form-label" for="t-pomoc-eposta">E-pošta</label><input type="email" id="t-pomoc-eposta" name="pomoc_eposta" class="form-control" value="{{.Terms.Pomoc.Eposta}}" maxlength="120" placeholder="npr. pomoc@primjer.hr" autocomplete="off"></div>
+      </div>
+      <p class="form-help">Kad su sva tri polja prazna, ondje piše globalni administrator, s mobitelom i e-poštom sa svog <a href="/profile">profila</a>.</p>
     </section>
 
     <section class="adm-kartica" aria-labelledby="naz-r1">
@@ -106,7 +116,10 @@
 (function () {
   var t = document.getElementById('t-login-info'), p = document.getElementById('t-login-pregled');
   var zadano = 'Prijavljuješ se korisničkim imenom iz imenika djelatnika.';
-  t.addEventListener('input', function () { p.textContent = t.value.trim() || zadano; });
+  function pokazi() { p.textContent = t.value.trim() || zadano; }
+  t.addEventListener('input', pokazi);
+  // poslije odbijenog spremanja upisano se vrati u polje bez događaja „input”
+  window.addEventListener('load', pokazi);
   var f = document.getElementById('t-logo'), ime = document.getElementById('t-logo-ime');
   f.addEventListener('change', function () { ime.textContent = f.files.length ? f.files[0].name : ''; });
 })();

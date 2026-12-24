@@ -126,18 +126,10 @@ func scanStation(scanner interface{ Scan(...any) error }) (models.Station, error
 	st.ZeroDatum = nullFloatPtr(zeroDatum)
 	st.ZeroDatumNew = nullFloatPtr(zeroNew)
 	st.ZeroDatumBaltic = nullFloatPtr(zeroBaltic)
-	if history != "" && history != "[]" {
-		_ = json.Unmarshal([]byte(history), &st.ZeroDatumHistory)
-	}
-	if ograde != "" && ograde != "[]" {
-		_ = json.Unmarshal([]byte(ograde), &st.OgradeNiza)
-	}
-	if extremes != "" && extremes != "[]" {
-		_ = json.Unmarshal([]byte(extremes), &st.Extremes)
-	}
-	if povratni != "" && povratni != "[]" {
-		_ = json.Unmarshal([]byte(povratni), &st.ReturnLevels)
-	}
+	citajDio(&st.Necitljivo, history, "povijest kote nule", &st.ZeroDatumHistory)
+	citajDio(&st.Necitljivo, ograde, "ograde niza", &st.OgradeNiza)
+	citajDio(&st.Necitljivo, extremes, "zabilježeni ekstremi", &st.Extremes)
+	citajDio(&st.Necitljivo, povratni, "povratni vodostaji", &st.ReturnLevels)
 	st.Latitude = nullFloatPtr(lat)
 	st.Longitude = nullFloatPtr(lon)
 	st.Prep.Cm = nullIntPtr(prepCm)
@@ -431,6 +423,15 @@ func (r *StationRepository) CreateStation(ctx context.Context, st *models.Statio
 
 // UpdateStation mijenja podatke postaje
 func (r *StationRepository) UpdateStation(ctx context.Context, st *models.Station) error {
+	dosad, err := getStationTx(ctx, r.db, st.ID.String())
+	if err := smijeSePrepisati(dosad.Necitljivo, err, "letve"); err != nil {
+		return err
+	}
+	return r.izmijeniLetvu(ctx, st)
+}
+
+// izmijeniLetvu upisuje izmjenu letve i njezinu verziju u jednoj transakciji
+func (r *StationRepository) izmijeniLetvu(ctx context.Context, st *models.Station) error {
 	st.UpdatedAt = time.Now().UTC()
 
 	tx, err := r.db.BeginTx(ctx, nil)

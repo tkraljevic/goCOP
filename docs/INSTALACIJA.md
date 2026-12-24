@@ -878,8 +878,9 @@ danas ne bi primila, npr. s vremenom iz budućnosti, stranica to kaže i
 nudi gumb *Obriši neispravne zapise*; briše samo globalni administrator, s
 tog računala ili iz lokalne mreže, a zapisi se zatim obnove iz knjige. U
 dijelu *Pohrana* je rok čuvanja fotografija s terena. Na stranici prijave stoji kontakt
-glavnog administratora iz registra (mobitel, e-pošta) i centar iz
-`gocop.toml` (odjeljak `[kontakt]`).
+za pomoć iz *Administracija › Nazivi*, a dok nije upisan, glavni administrator
+iz registra (mobitel, e-pošta). Uz njega stoji centar iz `gocop.toml`
+(odjeljak `[kontakt]`).
 
 `gocop.toml` — adresa web sučelja; putanje baze, arhive vodostaja, izvornog
 stabla, skenova i paketa; identifikator i naziv računala; portovi i razmak

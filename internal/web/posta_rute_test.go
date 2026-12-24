@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"mime/multipart"
@@ -260,11 +261,27 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 	if sl, _ := aktiRepo.ListSlanja(ctx, id); len(sl) != 0 {
 		t.Error("probno slanje se ne bilježi kao slanje primateljima")
 	}
+	// kriva dodatna adresa, i bez znaka @, zaustavi slanje svima
+	for dodatne, poruka := range map[string]string{
+		"dodatni@primjer.hr, ivo.primjer.hr": "ovo nije ispravna adresa: „ivo.primjer.hr”. Ispravi je",
+		"ivo.primjer.hr; mara@":              "ovo nisu ispravne adrese: „ivo.primjer.hr”, „mara@”. Ispravi ih",
+	} {
+		loc := post("/akti/"+id+"/posalji", url.Values{"adresa": {"osjecko-baranjska@policija.hr"}, "dodatne": {dodatne}})
+		if !strings.Contains(mustUnescape(loc), "Akt nije poslan nikome, jer "+poruka) {
+			t.Fatalf("kriva dodatna adresa %q: %s", dodatne, mustUnescape(loc))
+		}
+	}
+	if sl, err := aktiRepo.ListSlanja(ctx, id); err != nil || len(sl) != 0 || len(srv.Poruke()) != 1 {
+		t.Fatalf("akt je uz krivu dodatnu adresu ipak poslan: %+v %v", sl, err)
+	}
 	// stvarno slanje: označene adrese i dodatna, jedna odbijena
-	sve := url.Values{"adresa": {"osjecko-baranjska@policija.hr", "kapetanija.osijek@mmpi.hr", "nema@primjer.hr", "tudja@adresa.hr"}, "dodatne": {"dodatni@primjer.hr, kriva adresa"}, "kopija": {"1"}}
+	sve := url.Values{"adresa": {"osjecko-baranjska@policija.hr", "kapetanija.osijek@mmpi.hr", "nema@primjer.hr", "tudja@adresa.hr"}, "dodatne": {"Dodatni Primatelj <dodatni@primjer.hr>"}, "kopija": {"1"}}
 	loc := post("/akti/"+id+"/posalji", sve)
 	if !strings.Contains(loc, "poslan je na 3 adrese") || !strings.Contains(loc, "nema@primjer.hr") || !strings.Contains(loc, "Kopija") {
 		t.Fatalf("ishod slanja: %s", loc)
+	}
+	if !strings.Contains(loc, "djelomicno=1") {
+		t.Errorf("poslije djelomičnog slanja obrazac bi opet ponudio iste primatelje: %s", loc)
 	}
 	prim := srv.Poruke()[1:] // prva je probna
 	if len(prim) != 4 {
@@ -663,5 +680,24 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 	}
 	if n := 0; baza.QueryRow(`SELECT COUNT(*) FROM posta_racuni`).Scan(&n) != nil || n != 0 {
 		t.Errorf("lozinka e-pošte ostala: %d", n)
+	}
+}
+
+// Poslije slanja koje je dijelu primatelja stiglo, ili još traje, obrazac ne
+// vraća označene primatelje
+func TestNatragPoslijeGreske(t *testing.T) {
+	for _, x := range []struct {
+		ishod *service.IshodSlanja
+		err   error
+		zeli  string
+	}{
+		{nil, service.ErrSlanjeUTijeku, "/akti/a?djelomicno=1"},
+		{&service.IshodSlanja{Poslano: 1}, nil, "/akti/a?djelomicno=1"},
+		{&service.IshodSlanja{}, nil, "/akti/a"},
+		{nil, fmt.Errorf("odaberi barem jednu adresu"), "/akti/a"},
+	} {
+		if got := natragPoslijeGreske("/akti/a", x.ishod, x.err); got != x.zeli {
+			t.Errorf("%+v, %v: %s, želim %s", x.ishod, x.err, got, x.zeli)
+		}
 	}
 }
