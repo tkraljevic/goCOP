@@ -391,10 +391,11 @@ func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod,
 	if err != nil {
 		return err
 	}
-	if err := u.izracunajSkokove(letva, sada, iz); err != nil {
+	ulaze := o.uzmi(ocitanja)
+	if err := u.izracunajSkokove(letva, ulaze, sada, iz); err != nil {
 		return err
 	}
-	nizovi := poNizovima(o.uzmi(ocitanja))
+	nizovi := poNizovima(ulaze)
 	sliv, nova, err := u.slivZa(letva, sliv, false, nizovi, iz)
 	if err != nil || sliv == "" {
 		return err
