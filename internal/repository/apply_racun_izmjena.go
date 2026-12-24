@@ -20,7 +20,8 @@ import (
 //
 // O računu tako odlučuje kasnija po oznaci od dviju verzija: živa s
 // najkasnijim vremenom izmjene (od više istih zadnja) i zadnji spomenik. Ishod
-// zato ovisi samo o skupu verzija, a sažimanje smije zadržati samo njih
+// zato ovisi samo o skupu verzija. Sažimanje zadrži te dvije i one po kojima
+// se zastarjela prijava prepozna i kad stigne poslije njega
 // (verzijeRacunaZaCuvanje).
 
 // izmjenaVrijediOd je trenutak od kojeg pravilo vrijedi: verzija napisana
@@ -137,8 +138,9 @@ func vrijemeNoveIzmjene(ctx context.Context, tx *sql.Tx, id string) (time.Time, 
 
 // verzijeRacunaZaCuvanje su verzije računa koje sažimanje ne smije obrisati,
 // uz one koje čuva i inače: zadnja prava izmjena, zadnji spomenik, najkasnija
-// prijava i izmjena zbog koje je neka verzija zastarjela. Bez zadnje bi
-// zastarjela prijava, ako sama ostane, opet izgledala kao izmjena.
+// prijava, izmjena zbog koje je neka verzija zastarjela i svaka izmjena prava
+// s potpisanom potvrdom. Bez njih bi zastarjela prijava, i ona koja stigne tek
+// poslije sažimanja, opet izgledala kao izmjena.
 func verzijeRacunaZaCuvanje(ctx context.Context, tx *sql.Tx) ([]string, error) {
 	racuni, err := idsOf(ctx, tx, `SELECT entity_id FROM record_versions WHERE entity = ? GROUP BY entity_id HAVING COUNT(*) > 1`, EntityUsers)
 	var out []string
@@ -148,6 +150,13 @@ func verzijeRacunaZaCuvanje(ctx context.Context, tx *sql.Tx) ([]string, error) {
 			verzije, err = sveVerzijeTx(ctx, tx, EntityUsers, id)
 		}
 		out = append(out, zaCuvanje(verzije)...)
+		var odluke odlukeZapisa
+		if err == nil {
+			odluke, _, err = odlukeZaStanje(ctx, tx, EntityUsers, id)
+		}
+		for potvrdjena := range odluke.potvrde {
+			out = append(out, potvrdjena)
+		}
 	}
 	return out, err
 }
