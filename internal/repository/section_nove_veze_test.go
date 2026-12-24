@@ -184,3 +184,35 @@ func TestSpremanjeDioniceJavljaNoveVeze(t *testing.T) {
 		t.Errorf("ponovno spremanje: %+v", veze)
 	}
 }
+
+// Objekt i voda nastali uz dionicu upisuju se u knjigu; kad zapisa nema ili
+// ga knjiga ne primi, greška se vraća
+func TestZabiljeziNastaloUzDionicu(t *testing.T) {
+	baza := bazaNovihVeza(t)
+	ctx := context.Background()
+	nuzno(t, NewWatercourseRepository(baza, ledger.New(baza, "cvor")).CreateWatercourse(ctx, &models.Watercourse{Code: "potok-proba", OfficialName: "potok Proba", Name: "Proba"}))
+	repo := NewSectionRepository(baza, ledger.New(baza, "cvor"))
+	zabiljezi := func(kvar string, objekti, vode []string) error {
+		tx, err := baza.BeginTx(ctx, nil)
+		nuzno(t, err)
+		defer tx.Rollback()
+		if kvar != "" {
+			_, err := tx.Exec(kvar)
+			nuzno(t, err)
+		}
+		return repo.zabiljeziNastalo(ctx, tx, objekti, vode)
+	}
+	const neprima = `CREATE TRIGGER kvar BEFORE INSERT ON record_versions BEGIN SELECT RAISE(ABORT, 'knjiga ne prima'); END`
+	objekt, voda := []string{"ustava-1"}, []string{"potok-proba"}
+	nuzno(t, zabiljezi("", objekt, voda))
+	for ime, err := range map[string]error{
+		"objekta nema":            zabiljezi("", []string{"nema"}, nil),
+		"vode nema":               zabiljezi("", nil, []string{"nema"}),
+		"knjiga ne prima objekt":  zabiljezi(neprima, objekt, nil),
+		"knjiga ne prima ni vodu": zabiljezi(neprima, nil, voda),
+	} {
+		if err == nil {
+			t.Errorf("%s: bez greške", ime)
+		}
+	}
+}

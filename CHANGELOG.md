@@ -6,8 +6,9 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
 ## 0.0.94-alfa — u pripremi
 
-Upisano se više ne gubi kad se spremanje ne uspije: dnevni list vodočuvara i
-inventura vraćaju se s onim što je u njih već upisano. Listovi iz prosinca
+Upisano se više ne gubi kad spremanje ne uspije: dnevni list, prijava s
+terena, inventura i obrasci registara vraćaju se s onim što je u njih već
+upisano. Listovi iz prosinca
 mogu se predati do 15. siječnja. Kad mađarska stranica ne radi, vodostaji
 njezinih letvi stižu iz drugog izvora.
 
@@ -68,6 +69,42 @@ nije upareno, kreni s praznom mapom podataka.
   listu vodočuvara više ne izostane.
 - **Traženje koordinata područja.** Naziv mjesta od više riječi više se ne
   skraćuje, a bez interneta poruka je na hrvatskom.
+- **Upisano se vraća i u ostale obrasce.** Kad program ne primi zadatak
+  vodočuvaru, prijavu s terena, dionicu, objekt, vodu, letvu, sektor,
+  područje, firmu, županiju ili općinu, upisano ostane u obrascu, zajedno s
+  poddionicama i ostalim retcima. Isto vrijedi kad te program u međuvremenu
+  odjavi: poslije prijave ponudi ti da nastaviš. Samo fotografije treba
+  dodati ponovno.
+- **Krivo utipkan broj** više ne briše staru vrijednost. Obrazac letve,
+  dionice, objekta, vode, prijave s terena, područja, županije, općine i
+  naselja ne pošalje se, a poruka kaže koje polje ne valja.
+- **Kilometar s točkom.** „rkm 19.1” čita se kao 19,1 km, a ne 191. Za
+  „rkm 12.500” obrazac letve, vode i dionice pita misliš li 12,5 ili 12500.
+- **Količina s točkom.** U Sredstvima se „4.200” više ne čita kao 4,2:
+  program traži da upišeš „4200” ili „4,2”. Roba koja se broji na komade ili
+  parove ne prima decimale.
+- **Dnevni list bez PDF-a.** Predan ili ovjeren list kojem PDF nije nastao
+  ima gumb „Potpiši ponovno”. PDF se dovrši i kad se veza s mobitelom
+  prekine.
+- **Potpisni ključ koji se ne da pročitati.** List se tada ne predaje i ne
+  ovjerava bez potpisa, a ni lozinka se ne mijenja. Program kaže zašto i da
+  pokušaš ponovno.
+- **Prijava s terena bez fotografije.** Objavljuje se tek kad su na računalu
+  sve njezine fotografije, a stranica nacrta kaže koje nedostaju.
+- **Slanje akta.** Kad je jedna dodatna adresa krivo upisana, akt se ne
+  šalje nikome, a poruka kaže koja adresa ne valja.
+- **Nasip na dionici.** Nasip ili objekt bez naziva više ne nestane pri
+  spremanju: program stane i pokaže redak. Nasip koji je u registru prešao u
+  drugo područje ostaje vezan uz dionicu, a novi, prazan nasip istog naziva
+  više se ne upisuje.
+- **Oštećen zapis.** Kad se dio letve, vode, dionice, akta, dnevnog lista
+  ili prijave ne da pročitati, stranica to kaže i spremanje odbije, da se
+  stari sadržaj ne izgubi. Jedna oštećena prijava s terena više ne
+  sprječava pokretanje programa. Vodočuvarski dnevnik kaže kad listovi ili
+  područja nisu pročitani.
+- **Pregled Sredstava** na manjem zaslonu više ne ispisuje jedinicu preko
+  naziva vrste. Poruka o uspjehu ili grešci više se ne ponavlja dvaput, u
+  Sredstvima, pošti, izvješćima i Administraciji.
 
 ## 0.0.93-alfa — 24. 12. 2026.
 

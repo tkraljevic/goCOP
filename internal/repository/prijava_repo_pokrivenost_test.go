@@ -206,3 +206,22 @@ func TestBrisanjeNacrtaSFotografijom(t *testing.T) {
 		t.Errorf("fotografija je ostala: %q, %v", b, err)
 	}
 }
+
+// Prijava se ne objavljuje s izvornikom koji nije PDF ni kad se njezin
+// zapis ne da pročitati; ostaje kakva je bila
+func TestObjavaPrijaveKojaNeSmijeProci(t *testing.T) {
+	baza, repo := bazaPrenesenih(t)
+	ctx := context.Background()
+	p := objavljenaPrijava("objava-1", 5, time.Date(2026, 4, 4, 10, 0, 0, 0, models.Zagreb))
+	nuzno(t, repo.Save(ctx, p))
+	for _, pdf := range []string{"", "%PDF", "običan tekst"} {
+		if err := repo.smijeSeObjaviti(ctx, p.ID, []byte(pdf)); err == nil {
+			t.Errorf("prošao je izvornik %q", pdf)
+		}
+	}
+	nuzno(t, repo.smijeSeObjaviti(ctx, p.ID, []byte("%PDF-1.7 proba")))
+	baza.Close()
+	if err := repo.smijeSeObjaviti(ctx, p.ID, []byte("%PDF-1.7 proba")); err == nil {
+		t.Error("prošla je prijava koja se ne da pročitati")
+	}
+}
