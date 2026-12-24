@@ -423,7 +423,7 @@ func (x listLetve) ocitanja(iz IzvjesceLetve) {
 		if odakle == "" {
 			odakle = o.Source
 		}
-		napomena, stadij := iz.napomenaOcitanja(o), iz.stadijOcitanja(o)
+		napomena, stadij := iz.napomenaExcela(o), iz.stadijOcitanja(o)
 		iStadij := len(row)
 		row = append(row,
 			xlsxw.T(stadij, xlsxw.TablicaTekst),

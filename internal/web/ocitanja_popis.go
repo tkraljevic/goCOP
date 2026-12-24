@@ -36,7 +36,8 @@ type RedakLetve struct {
 	// mjernog uređaja u A je iz zadnjeg dobrog očitanja, a u B i C s
 	// dodatkom (znackaPopisa).
 	Stadij *ZnackaStadija
-	// Neprovjereno: stadij je slučaj C, provjera kvara trenutno ne radi
+	// Neprovjereno: uz redak piše „nije provjereno” (slučaj C), pa ispod
+	// piše i zašto: provjera kvara trenutno ne radi
 	Neprovjereno bool
 	// BezDobrog je siva značka u A kad dobrog očitanja nema (ili se ne da
 	// provjeriti); vodostaj u retku je tada „—”, jer je zadnji broj s
@@ -101,28 +102,53 @@ func redakOcitanja(g models.GaugeSummary, protok ProtokLetve, znak ZnakLetve, sa
 	r := RedakLetve{G: g, Trend: smjerTrenda(g), Skokova: znak.Skokova, KvarZa: znak.Kvar, Teren: znak.Teren, CekaRucno: znak.CekaRucno,
 		Kvar: kvarUPopisu(znak)}
 	r.IzvanStadija, r.IzvanStadijaZa = izvanStadijaURetku(g.IzvanStadija, sad)
-	r.Stadij = znackaPopisa(g, sad)
-	r.Neprovjereno = r.Stadij != nil && g.Kvar != nil && g.Kvar.Neprovjereno
-	l := g.Latest
+	r.Stadij, r.BezDobrog = znackaPopisa(g, sad), bezDobrogURetku(g.Kvar)
+	r.Neprovjereno = g.Kvar != nil && g.Kvar.Neprovjereno && (r.Stadij != nil || r.BezDobrog != "")
+	l, protok := ocitanjeRetka(g, protok)
 	if l == nil {
 		return r
 	}
+	if l != g.Latest {
+		// i title s točnim vremenom i oznaka starog očitanja su iz njega
+		r.G.Latest, r.Trend = l, ""
+	}
 	r.Kad = kadOcitano(l.MeasuredAt, sad)
 	r.Opis = opisOcitanja(*l, protok)
-	r.BezDobrog = bezDobrogURetku(g.Kvar)
-	switch {
-	case r.BezDobrog != "":
+	if n := novijiUpis(g.BezVodostaja, sad); n != "" {
+		r.Opis += " · " + n
+	}
+	r.Vrijed = vrijednostRetka(*l)
+	if r.BezDobrog != "" {
 		r.Vrijed = "—"
-	case l.LevelCm != nil:
-		r.Vrijed = fmt.Sprintf("%d cm", *l.LevelCm)
-	case l.Level2Cm != nil:
-		r.Vrijed = "—"
-	case l.ImaLed():
-		r.Vrijed = models.NazivLeda(l.Led) // letva pod ledom: samo ledena pojava
-	default:
-		r.Vrijed = "nije očitan"
 	}
 	return r
+}
+
+// vrijednostRetka je vodostaj desno u retku popisa
+func vrijednostRetka(l models.Reading) string {
+	switch {
+	case l.LevelCm != nil:
+		return fmt.Sprintf("%d cm", *l.LevelCm)
+	case l.Level2Cm != nil:
+		return "—"
+	case l.ImaLed():
+		return models.NazivLeda(l.Led) // letva pod ledom: samo ledena pojava
+	}
+	return "nije očitan"
+}
+
+// ocitanjeRetka je očitanje koje redak popisa pokazuje, s protokom. Kad je
+// uređaj pod ručnom oznakom kvara (A), to je zadnje dobro očitanje, bez
+// protoka: broj i protok uređaja u kvaru ne stoje kao vodostaj. Bez dobrog
+// redak ima crticu (bezDobrogURetku), pa ni tada nema protoka.
+func ocitanjeRetka(g models.GaugeSummary, protok ProtokLetve) (*models.Reading, ProtokLetve) {
+	if g.Kvar == nil || !g.Kvar.Oznacen {
+		return g.Latest, protok
+	}
+	if g.Kvar.Dobro != nil {
+		return g.Kvar.Dobro, ProtokLetve{}
+	}
+	return g.Latest, ProtokLetve{}
 }
 
 // bezDobrogURetku je siva značka letve u A bez dobrog očitanja; prazno
@@ -132,7 +158,7 @@ func bezDobrogURetku(k *models.StadijUzKvar) string {
 	case k == nil || !k.Oznacen || k.Dobro != nil:
 		return ""
 	case k.Neprovjereno:
-		return "nije provjereno"
+		return znackaNeprovjereno().Tekst
 	}
 	return nemaDobrogUProzoru
 }
@@ -149,6 +175,30 @@ func izvanStadijaURetku(rd *models.Reading, sad time.Time) (znacka, kad string) 
 		znacka = models.QualityLabel(rd.Quality)
 	}
 	return znacka, fmt.Sprintf("%s · %d cm", kadOcitano(rd.MeasuredAt, sad), *rd.LevelCm)
+}
+
+// novijiUpis opisuje upis bez vodostaja noviji od onoga koji redak ili vrh
+// stranice letve pokazuje: „noviji upis 12:00 bez vodostaja: temperatura
+// vode 4,5 °C, ledostaj”; prazno kad ga nema.
+func novijiUpis(rd *models.Reading, sad time.Time) string {
+	if rd == nil {
+		return ""
+	}
+	var ima []string
+	if rd.TempC != nil {
+		ima = append(ima, "temperatura vode "+brojHRf(*rd.TempC, 1)+" °C")
+	}
+	if rd.FlowM3s != nil {
+		ima = append(ima, "protok "+brojProtoka(*rd.FlowM3s)+" m³/s")
+	}
+	if led := rd.OpisLeda(); led != "" {
+		ima = append(ima, led)
+	}
+	s := "noviji upis " + kadOcitano(rd.MeasuredAt, sad) + " bez vodostaja"
+	if len(ima) > 0 {
+		s += ": " + strings.Join(ima, ", ")
+	}
+	return s
 }
 
 // opisOcitanja: kako je očitano i tko, uz nizvodnu stranu, protok,

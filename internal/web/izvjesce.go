@@ -65,6 +65,9 @@ type IzvjesceLetve struct {
 	// KvarOcitanja je slučaj kvara mjernog uređaja očitanja, kao na stranici
 	// letve (kvarNaStranici); prazno bez kvara
 	KvarOcitanja map[uuid.UUID]service.StanjeOcitanja
+	// TraziKvar: program sam traži kvar mjernog uređaja ove letve (nije
+	// izuzeta, a računalo ima prepoznavanje kvara)
+	TraziKvar bool
 }
 
 // stadijOcitanja je stupac „Stadij obrane”: naziv stadija, u B i C s
@@ -93,6 +96,19 @@ func (iz IzvjesceLetve) napomenaOcitanja(o models.Reading) string {
 	return k.Razlog
 }
 
+// napomenaExcela je stupac „Napomena” u Excelu: kao napomenaOcitanja, a uz
+// vrijednost uređaja koja nije potvrđena (B) ili provjerena (C) i kratki
+// razlog. U C samo uz stadij, jer „nije provjereno” govori o njemu; u B
+// uvijek, jer uređaj koji stoji prenisko može skrivati visoku vodu.
+func (iz IzvjesceLetve) napomenaExcela(o models.Reading) string {
+	k := iz.KvarOcitanja[o.ID]
+	switch {
+	case k.Slucaj == service.KvarNepotvrden, k.Slucaj == service.KvarNeprovjeren && o.Phase.InForce():
+		return strings.TrimSuffix(k.Razlog+" · "+strings.TrimSpace(o.Note), " · ")
+	}
+	return iz.napomenaOcitanja(o)
+}
+
 const (
 	izvjesceKartica    = "kartica"
 	izvjesceHistorijat = "historijat"
@@ -106,8 +122,12 @@ const valovaUIzvjescu = 25
 
 // napomenaStarihKvara je rečenica ispod tablice očitanja kad u njoj ima
 // očitanja starijih od plato.NajdaljeUnatrag: za njih program kvar
-// mjernog uređaja sam ne traži, a ručna oznaka vrijedi. Prazno inače.
+// mjernog uređaja sam ne traži, a ručna oznaka vrijedi. Prazno inače, i
+// kad program kvar ove letve ne traži ni za novija očitanja.
 func (iz IzvjesceLetve) napomenaStarihKvara() string {
+	if !iz.TraziKvar {
+		return ""
+	}
 	granica := iz.Kad.Add(-plato.NajdaljeUnatrag)
 	for _, o := range iz.Ocitanja {
 		if o.MeasuredAt.Before(granica) {

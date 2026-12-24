@@ -2,10 +2,24 @@ package web
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"gocop/internal/models"
 )
+
+// agoVrh je starost zadnjeg očitanja na vrhu stranice letve: humanAgo, a za
+// očitanje starije od 14 dana, kojem on piše samo datum, datum i sat.
+func agoVrh(t time.Time) string {
+	if !t.IsZero() && time.Since(t) >= 14*24*time.Hour {
+		return t.In(models.Zagreb).Format("02.01.2006 15:04")
+	}
+	return humanAgo(t)
+}
+
+// agoSaSatom javlja da agoVrh već piše sat očitanja („danas 17:00”, „jučer
+// 17:00”, „02.01.2026 17:00”), pa ga pokraj ne treba ponavljati s datumom.
+func agoSaSatom(t time.Time) bool { return strings.Contains(agoVrh(t), ":") }
 
 // humanAgo kaže koliko je trenutak star, kako bi to rekao dežurni:
 // „prije 20 min“, „danas 07:25“, „jučer 07:10“, „prije 3 d“, inače datum

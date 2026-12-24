@@ -43,37 +43,44 @@ func satDobrog(t, sad time.Time) string {
 	return models.DanSat(t)
 }
 
-// dodatakStadija je što stoji iza naziva stadija: u A odakle je stadij
-// („ (iz očitanja u 04:00, 398 cm)”), u B i C „ · nije potvrđeno” ili
-// „ · nije provjereno”; prazno bez kvara.
+// dodatakStadija je što stoji iza naziva stadija: odakle je stadij kad je
+// iz zadnjeg dobrog očitanja („ (iz očitanja u 04:00, 398 cm)”), u A
+// uvijek, a u B kad je viši od stadija zadnjeg očitanja; zatim
+// „ · nije potvrđeno” ili „ · nije provjereno”. Prazno bez kvara.
 func dodatakStadija(k *models.StadijUzKvar, sad time.Time) string {
-	switch {
-	case k == nil:
+	if k == nil {
 		return ""
-	case k.Oznacen:
-		var s string
-		if k.Dobro != nil && k.Dobro.LevelCm != nil {
-			s = fmt.Sprintf(" (iz očitanja %s, %d cm)", satDobrog(k.Dobro.MeasuredAt, sad), *k.Dobro.LevelCm)
-		}
-		if k.Dodatak != "" {
-			// kvar se nije dao provjeriti, pa ni to da je očitanje dobro
-			s += " · " + k.Dodatak
-		}
-		return s
-	case k.Dodatak != "":
-		return " · " + k.Dodatak
 	}
-	return ""
+	var s string
+	if k.Dobro != nil && k.Dobro.LevelCm != nil {
+		s = fmt.Sprintf(" (iz očitanja %s, %d cm)", satDobrog(k.Dobro.MeasuredAt, sad), *k.Dobro.LevelCm)
+	}
+	if k.Dodatak != "" {
+		s += " · " + k.Dodatak
+	}
+	return s
 }
 
 // znackaPopisa je značka stadija u retku popisa Očitanja; nil kad letva
-// nije iznad praga.
+// nije iznad praga. Kad se stadij nije dao odrediti, siva je i kaže samo
+// „nije provjereno”.
 func znackaPopisa(g models.GaugeSummary, sad time.Time) *ZnackaStadija {
 	f := g.FazaUzKvar()
-	if g.Latest == nil || !f.InForce() {
+	switch {
+	case g.Latest == nil:
+		return nil
+	case stadijSeNeZna(g.Kvar):
+		return znackaNeprovjereno()
+	case !f.InForce():
 		return nil
 	}
 	return &ZnackaStadija{Tekst: f.Label() + dodatakStadija(g.Kvar, sad), Razred: f.BadgeClass()}
+}
+
+// znackaNeprovjereno je siva značka „nije provjereno”, kad stadija nema jer
+// se kvar uređaja ili zadnje dobro očitanje ne da provjeriti.
+func znackaNeprovjereno() *ZnackaStadija {
+	return &ZnackaStadija{Tekst: service.StanjeOcitanja{Slucaj: service.KvarNeprovjeren}.Dodatak(), Razred: "badge-inactive"}
 }
 
 // bezProvjereKvara je rečenica ispod popisa kad se za letve na njemu iznad

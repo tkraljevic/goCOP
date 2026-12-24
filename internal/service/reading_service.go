@@ -875,10 +875,36 @@ func fill(g *models.GaugeSummary, latest map[string][]models.Reading, counts map
 // diže stadij (vodostajZaStadij), po pragovima letve; bez pragova ili
 // vodostaja stadij je nepoznat.
 func (s *ReadingService) postaviStadij(ctx context.Context, g *models.GaugeSummary, pragovi *models.Station) error {
-	vodostaj, err := s.vodostajZaStadij(ctx, g)
 	g.Phase = models.PhaseUnknown
+	if err := s.zadrziVodostaj(ctx, g, pragovi); err != nil {
+		return err
+	}
+	vodostaj, err := s.vodostajZaStadij(ctx, g)
 	if pragovi != nil && vodostaj != nil && vodostaj.LevelCm != nil {
 		g.Phase = pragovi.CalculateDefensePhase(*vodostaj.LevelCm)
+	}
+	return err
+}
+
+// zadrziVodostaj vraća letvi zadnji vodostaj kad ga najnovije očitanje nema
+// (samo temperatura vode ili led), a letva je u ProzorDobrog prije njega
+// bila iznad praga. Takav upis o vodostaju ništa ne kaže, pa ne smije
+// maknuti stadij: Latest i Previous postanu zadnja dva očitanja koja dižu
+// stadij, a najnovije ide u BezVodostaja. Letva koja nije bila iznad praga
+// i objekt ostaju kakvi jesu.
+func (s *ReadingService) zadrziVodostaj(ctx context.Context, g *models.GaugeSummary, pragovi *models.Station) error {
+	if pragovi == nil || g.StructureID != "" || g.Latest == nil || g.Latest.LevelCm != nil {
+		return nil
+	}
+	iznad, err := s.repo.ZadnjeZaStadijGdje(ctx, g.StationID, g.Latest.MeasuredAt.Add(-ProzorDobrog), func(rd models.Reading) bool {
+		return rd.LevelCm != nil && pragovi.CalculateDefensePhase(*rd.LevelCm).InForce()
+	})
+	if err != nil || iznad == nil {
+		return err
+	}
+	zadnja, err := s.repo.ZadnjaZaStadij(ctx, *g.Latest)
+	if prvo, drugo := prvaDva(zadnja); prvo != nil {
+		g.BezVodostaja, g.Latest, g.Previous = g.Latest, prvo, drugo
 	}
 	return err
 }
@@ -887,7 +913,8 @@ func (s *ReadingService) postaviStadij(ctx context.Context, g *models.GaugeSumma
 // očitanje ima vodostaj izvan stadija (procjena, nepouzdano), ono ide u
 // IzvanStadija, a stadij je iz zadnjeg očitanja koje ga diže
 // (models.Reading.VodostajZaStadij). Letvi tada zadnje i prethodno postanu
-// zadnja dva takva očitanja, pa i vodostaj i trend idu iz njih. Objekt zadrži najnovije očitanje, jer nosi stanje objekta.
+// zadnja dva takva očitanja, pa i vodostaj i trend idu iz njih. Objekt
+// zadrži najnovije očitanje, jer nosi stanje objekta.
 func (s *ReadingService) vodostajZaStadij(ctx context.Context, g *models.GaugeSummary) (*models.Reading, error) {
 	if !trebaZadnjaZaStadij(g.Latest, g.Previous) {
 		return g.Latest, nil

@@ -262,13 +262,37 @@ func (r *ReadingRepository) ZadnjaZaStadij(ctx context.Context, rd models.Readin
 	return procitajOcitanja(rows)
 }
 
+// LetveIznadPragaOd su letve (ID postaje) koje od od imaju očitanje čiji
+// vodostaj diže stadij i doseže barem najniži prag letve. Jedan upit za sve
+// letve: samo za njih popisi traže zadnje dobro očitanje kad mjerni uređaj
+// javlja nepotvrđenu vrijednost.
+func (r *ReadingRepository) LetveIznadPragaOd(ctx context.Context, od time.Time) (map[string]bool, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT s.id FROM stations s WHERE EXISTS (SELECT 1 FROM readings r
+		WHERE r.station_id = s.id AND +r.structure_id = '' AND r.measured_at >= ? AND r.level_cm IS NOT NULL
+		AND (r.level_cm >= s.prep_cm OR r.level_cm >= s.regular_cm OR r.level_cm >= s.emergency_cm OR r.level_cm >= s.state_cm)
+		AND `+models.UvjetVodostajaZaStadij("r")+`)`, od.UTC())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
 // ZadnjeZaStadijGdje je najnovije očitanje letve od od čiji vodostaj diže
 // stadij i koje prolazi dobro; nil kad ga nema. Očitanja se čitaju od
 // najnovijeg i čitanje stane na prvom dobrom.
 func (r *ReadingRepository) ZadnjeZaStadijGdje(ctx context.Context, stationID string, od time.Time, dobro func(models.Reading) bool) (*models.Reading, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT `+readingColumns+` FROM readings WHERE station_id = ? AND +structure_id = ''
 		AND level_cm IS NOT NULL AND measured_at >= ? AND `+models.UvjetVodostajaZaStadij("")+`
-		ORDER BY measured_at DESC, created_at DESC`, stationID, od)
+		ORDER BY measured_at DESC, created_at DESC`, stationID, od.UTC())
 	if err != nil {
 		return nil, err
 	}

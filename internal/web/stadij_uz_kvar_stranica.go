@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,9 +40,24 @@ func (h *ReadingsHandler) kvarNaStranici(ctx context.Context, data *ReadingHisto
 		return
 	}
 	data.VrhKvara = velikoSlovo(s.Razlog) + "."
-	if s.Slucaj == service.KvarOznacen {
-		data.vrhUA(zadnjeDobroNaStranici(sva, k, sad))
+	switch s.Slucaj {
+	case service.KvarOznacen:
+		data.vrhUA(zadnjeDobroNaStranici(sva, k, sad), k.Neprovjeren())
+	case service.KvarNepotvrden:
+		data.vrhUB(zadnjeDobroNaStranici(sva, k, sad), s, sad)
 	}
+}
+
+// vrhUB je stadij na vrhu stranice u slučaju B: viši od dvaju, iz zadnjeg
+// očitanja i iz zadnjeg dobrog d (Odluke (23. 12. 2026.)). Kad je viši iz
+// d, uz njega piše iz kojeg očitanja i „nije potvrđeno”, a broj na vrhu
+// ostaje zadnje očitanje uređaja.
+func (data *ReadingHistoryData) vrhUB(d *models.Reading, s service.StanjeOcitanja, sad time.Time) {
+	if d == nil || d.Phase.Severity() <= data.Latest.Phase.Severity() || !d.Phase.InForce() {
+		return
+	}
+	k := &models.StadijUzKvar{Dobro: d, Dodatak: s.Dodatak()}
+	data.VrhStadij = &ZnackaStadija{Tekst: d.Phase.Label() + dodatakStadija(k, sad), Razred: d.Phase.BadgeClass()}
 }
 
 // stanjeVrha je slučaj kvara zadnjeg očitanja za vrh stranice; false kad
@@ -59,8 +75,10 @@ func stanjeVrha(k service.KvarLetve, stanja map[uuid.UUID]service.StanjeOcitanja
 }
 
 // vrhUA je vrh stranice u slučaju A: zadnje dobro očitanje d i stadij iz
-// njega, a bez d „—” umjesto broja uređaja u kvaru.
-func (data *ReadingHistoryData) vrhUA(d *models.Reading) {
+// njega, a bez d „—” umjesto broja uređaja u kvaru. Kad se kvar ne da
+// provjeriti, ne zna se je li dobrog stvarno nema, pa uz „—” stoji siva
+// značka „nije provjereno”, a rečenica kaže zašto, isto kao na popisu.
+func (data *ReadingHistoryData) vrhUA(d *models.Reading, neprovjereno bool) {
 	if d != nil {
 		data.Latest, data.VrhIzDobrog = d, true
 		return
@@ -70,6 +88,11 @@ func (data *ReadingHistoryData) vrhUA(d *models.Reading) {
 	vrh := *data.Latest
 	vrh.Phase = models.PhaseUnknown
 	data.Latest, data.VrhBezDobrog = &vrh, true
+	if neprovjereno {
+		data.VrhStadij = znackaNeprovjereno()
+		data.VrhKvara += " " + velikoSlovo(service.RazlogProvjeraNeRadi) + "."
+		return
+	}
 	data.VrhKvara += " " + velikoSlovo(nemaDobrogUProzoru) + "."
 }
 
@@ -77,10 +100,18 @@ func (data *ReadingHistoryData) vrhUA(d *models.Reading) {
 // dobrog očitanja nema u service.ProzorDobrog (14 dana).
 const nemaDobrogUProzoru = "nema dobrog očitanja u zadnjih 14 dana"
 
-// bezPonavljanjaOkvira miče rečenicu ispod stadija u slučaju B kad isto već
-// piše u okviru prepoznatog kvara na vrhu stranice (KvarMjerila). Bez
-// okvira, npr. kad uređaj čeka ručno očitanje, rečenica ostaje.
+// bezPonavljanjaOkvira miče rečenicu ispod stadija kad isto već piše u
+// okviru na vrhu stranice: u A „Mjerni uređaj je u kvaru.” uz okvir ručne
+// oznake (OznakaKvara), a u B razlog uz okvir prepoznatog kvara
+// (KvarMjerila). Bez okvira, npr. kad uređaj čeka ručno očitanje, rečenica
+// ostaje.
 func bezPonavljanjaOkvira(data *ReadingHistoryData) {
+	if data.OznakaKvara != nil {
+		uKvaru := velikoSlovo(service.RazlogKvaraOperatera) + "."
+		if ostatak, ima := strings.CutPrefix(data.VrhKvara, uKvaru); ima {
+			data.VrhKvara = strings.TrimSpace(ostatak)
+		}
+	}
 	if data.KvarMjerila == nil || data.Latest == nil {
 		return
 	}
