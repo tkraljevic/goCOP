@@ -342,6 +342,46 @@ func TestRucnaZaredomNeSlazuSe(t *testing.T) {
 	}
 }
 
+// Niz ručnih ispred traži se samo kad letva čeka zbog razlike. Letva koja
+// čeka poslije ispada, koja ne čeka ili koje nema daje račun prognoze isto
+// čekanje kao i inače, a greška čitanja se javlja.
+func TestCekanjeZaPrognozuBezRazlike(t *testing.T) {
+	o, kraj := novaOkolinaCekanja(t)
+	defer kraj()
+	pocetak := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	sat := func(h int) time.Time { return pocetak.Add(time.Duration(h) * time.Hour) }
+	for h := range 28 {
+		if h > 12 && h < 21 {
+			continue // ispad
+		}
+		pomak := -30
+		if h == 11 {
+			pomak = 0 // ispravak iza ručnog u 10 h još nije vrijedio
+		}
+		o.preuzeto(o.jezero, pomak, sat(h))
+		o.preuzeto(o.bara, 0, sat(h))
+	}
+	o.rucno(o.jezero, sat(10), 270)
+	o.dokaz(o.jezero, sat(20), sat(12))
+	for letva, zelim := range map[string]models.CekanjeRucnog{
+		"jezero":  {Od: sat(21), Stanje: models.NakonIspada},
+		"bara":    {},
+		"nema-je": {},
+	} {
+		c, err := o.readings.CekanjeRucnogZaPrognozu(o.ctx, letva, sat(28))
+		if err != nil || !jednakoCekanje(c, zelim) || !c.NeSlazuSeOd.IsZero() {
+			t.Errorf("%s: %+v (%v), želim %+v", letva, c, err, zelim)
+		}
+		if b, err := o.readings.CekanjeRucnog(o.ctx, letva, sat(28)); err != nil || !jednakoCekanje(b, c) {
+			t.Errorf("%s: čekanje %+v (%v), a za prognozu %+v", letva, b, err, c)
+		}
+	}
+	kraj()
+	if _, err := o.readings.CekanjeRucnogZaPrognozu(o.ctx, "jezero", sat(28)); err == nil {
+		t.Error("zatvorena baza nije javila grešku")
+	}
+}
+
 // Kad se ranija ručna očitanja ne daju pročitati, letva i dalje čeka: gubi
 // se samo podatak o nizu ispred, a greška ide u dnevnik. Neispravan redak
 // ne smije proći kao ručno od nula centimetara. Neispravno ručno je dublje
