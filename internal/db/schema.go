@@ -1074,7 +1074,8 @@ func InitSchema(database *sql.DB) error {
 			role_labels TEXT NOT NULL DEFAULT '',
 			org_legal_form TEXT NOT NULL DEFAULT '',
 			org_registry_no TEXT NOT NULL DEFAULT '',
-			org_tax_id TEXT NOT NULL DEFAULT ''
+			org_tax_id TEXT NOT NULL DEFAULT '',
+			pomoc TEXT NOT NULL DEFAULT ''
 		);`,
 
 		// Pretplate: koje kanale (vrsta/područje/godina) ovo računalo prati.
@@ -1964,6 +1965,7 @@ func migrateSchema(database *sql.DB) error {
 		{"org_terms", "org_legal_form", "TEXT NOT NULL DEFAULT ''"},
 		{"org_terms", "org_registry_no", "TEXT NOT NULL DEFAULT ''"},
 		{"org_terms", "org_tax_id", "TEXT NOT NULL DEFAULT ''"},
+		{"org_terms", "pomoc", "TEXT NOT NULL DEFAULT ''"},
 		{"readings", "channel", "TEXT NOT NULL DEFAULT ''"},
 		// Izdanje arhive u koje je očitanje uloženo. Prazno dok nije uloženo.
 		// Uloženo očitanje prestaje se sinkronizirati i smije se zaboraviti —

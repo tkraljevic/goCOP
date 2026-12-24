@@ -13,12 +13,16 @@ import (
 // stranici s koje se došlo, a ipak otvara pravo mjesto.
 
 type PomocHandler struct {
-	tmpl *template.Template
+	tmpl    *template.Template
+	kontakt func() SupportContact // kome se javiti za pomoć; nil = ne pokazuje se
 }
 
 func NewPomocHandler(tmpl *template.Template) *PomocHandler {
 	return &PomocHandler{tmpl: tmpl}
 }
+
+// SetKontakt daje stranici osobu kojoj se korisnici javljaju za pomoć
+func (h *PomocHandler) SetKontakt(f func() SupportContact) { h.kontakt = f }
 
 type PomocPageData struct {
 	CurrentUser *models.User
@@ -36,6 +40,9 @@ type PomocPageData struct {
 	VidiOcitanja       bool
 	// VidiVodocuvarskiDnevnik: vodočuvar, rukovoditelji i uprava koji dnevnik vode ili čitaju
 	VidiVodocuvarskiDnevnik bool
+
+	// Kontakt je osoba za pomoć, ista kao na stranici prijave
+	Kontakt SupportContact
 }
 
 func (h *PomocHandler) ShowPomoc(w http.ResponseWriter, r *http.Request) {
@@ -50,6 +57,9 @@ func (h *PomocHandler) ShowPomoc(w http.ResponseWriter, r *http.Request) {
 	data.VidiDokumente = moduli.Sees(models.ModuleJournals)
 	data.VidiOcitanja = moduli.Sees(models.ModuleReadings)
 	data.VidiVodocuvarskiDnevnik = u != nil && u.VidiVodocuvarskiDnevnik()
+	if h.kontakt != nil {
+		data.Kontakt = h.kontakt()
+	}
 	if err := h.tmpl.ExecuteTemplate(w, "pomoc.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}

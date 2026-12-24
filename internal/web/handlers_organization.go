@@ -842,6 +842,7 @@ func (h *OrgHandler) HandleSaveTerms(w http.ResponseWriter, r *http.Request) {
 		Center: f("center"), CenterShort: f("center_short"),
 		Area: f("area"), Areas: f("areas"), AreaShort: f("area_short"), AreaOffice: f("area_office"), AreaOfficeShort: f("area_office_short"),
 		Subcenter: f("subcenter"),
+		Pomoc:     models.KontaktPomoci{Ime: f("pomoc_ime"), Telefon: f("pomoc_telefon"), Eposta: f("pomoc_eposta")},
 	}
 	if r.FormValue("logo_remove") == "1" {
 		t.LogoMime, t.Logo = "", nil

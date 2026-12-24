@@ -35,6 +35,8 @@
     <h1 class="page-title">Pomoć</h1>
     <p class="page-desc">Što koja stranica radi i zašto je napravljena tako.
       Znak <strong>?</strong> u gornjoj traci svake stranice vodi ravno na njezin odjeljak ovdje.</p>
+    {{if .Kontakt.HasPerson}}<p class="page-desc" id="pomoc-kontakt">Ne možeš naći odgovor? Javi se:
+      <strong>{{.Kontakt.Name}}</strong>{{if .Kontakt.Phone}} · <a class="nowrap" href="tel:{{.Kontakt.PhoneLink}}">{{.Kontakt.Phone}}</a>{{end}}{{if .Kontakt.Email}} · <a href="mailto:{{.Kontakt.Email}}">{{.Kontakt.Email}}</a>{{end}}</p>{{end}}
   </div>
 </div>
 
@@ -5178,7 +5180,9 @@
         u programu i na ispisima. Tu su naziv organizacije s pravnim oblikom, matičnim brojem i
         OIB-om, znak i tekst na stranici prijave. Znak se vidi u zaglavlju, na prijavi, pri
         uparivanju i na izvješćima. Ovdje su i riječi za razine ustroja: jedinice, centre i
-        kratice.</li>
+        kratice. U <em>Kontakt za pomoć</em> upiši ime, telefon i e-poštu osobe ili službe kojoj
+        se korisnici javljaju. Vidi se na stranici prijave i na vrhu Pomoći. Stranicu prijave vidi
+        i onaj tko nema račun, pa upiši broj koji smije biti javan.</li>
       <li id="admin-uvozi"><strong>Uvozi podataka</strong> — kako podaci ulaze u prazno računalo.
         Uvoz treba samo prvom računalu u mreži. Stranica nudi razmjenu s uparenim računalom, CSV
         izvoz i uvoz registara, datoteke u mapi <code>data/</code> pri prvom pokretanju, ugovor

@@ -69,11 +69,11 @@
       <section class="prijava-pomoc" aria-labelledby="prijava-pomoc-naslov">
         <h2 class="prijava-pomoc-naslov" id="prijava-pomoc-naslov">{{icon "circle-question-mark"}} Pomoć oko prijave</h2>
         <p class="prijava-pomoc-uvod">{{with term "prijava"}}{{.}}{{else}}Prijavljuješ se korisničkim imenom iz imenika djelatnika.{{end}}
-          {{if .Support.HasPerson}}Početnu lozinku daje:{{else}}Početnu lozinku daje administrator tvog centra ({{term "cop_k"}}).{{end}}</p>
+          {{if .Support.Upisan}}Za početnu lozinku i pomoć javi se:{{else if .Support.HasPerson}}Početnu lozinku daje:{{else}}Početnu lozinku daje administrator tvog centra ({{term "cop_k"}}).{{end}}</p>
         {{if .Support.HasPerson}}
         <div class="prijava-redak">
           {{icon "user"}}
-          <div><div class="prijava-redak-glavno">{{.Support.Name}}</div><div class="prijava-redak-sporedno">administrator centra</div></div>
+          <div><div class="prijava-redak-glavno">{{.Support.Name}}</div><div class="prijava-redak-sporedno">{{if .Support.Upisan}}pomoć korisnicima{{else}}administrator centra{{end}}</div></div>
         </div>
         {{if .Support.Phone}}
         <a class="prijava-redak" href="tel:{{.Support.PhoneLink}}">
