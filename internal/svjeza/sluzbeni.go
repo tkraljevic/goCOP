@@ -177,8 +177,26 @@ func (s satiStabla) niz(n niz) (map[int64]float64, error) {
 	v := map[int64]float64{}
 	_, err := arhiva.DijeloviNiza(s.u.Koren, arhiva.KvarPrograma{Letva: n.letva, Izvor: n.izvor, Velicina: n.velicina, Od: s.od, Do: &s.do},
 		func(t int64, x float64) bool { v[t] = x; return false })
-	s.nizovi[n] = v
+	if err == nil {
+		s.nizovi[n] = v
+	}
 	return v, err
+}
+
+// drukcijiVodostaj javlja je li upisani vodostaj očitanja drukčiji od onoga
+// u stablu, i u kojem ga nizu stablo drži: ispravljenom, a bez njega u onom s
+// uređaja. Kad ga za taj trenutak nema, vodostaj je drukčiji, a izvor prazan.
+func (s satiStabla) drukcijiVodostaj(o ocitanje) (bool, string, error) {
+	for _, izvor := range []string{arhiva.Ispravljeni(o.izvor), o.izvor} {
+		stablo, err := s.niz(niz{o.letva, izvor, "vodostaj"})
+		if err != nil {
+			return false, "", err
+		}
+		if v, ima := stablo[o.kad.Unix()]; ima {
+			return drukcija([]float64{o.upisaniVodostaj()}, v), izvor, nil
+		}
+	}
+	return true, "", nil
 }
 
 // mijenjaVodostaj javlja je li upisani vodostaj očitanja drukčiji od onoga
@@ -186,20 +204,11 @@ func (s satiStabla) niz(n niz) (map[int64]float64, error) {
 // uređaja. Služba je u stablu mogla zamijeniti vrijednost uređaja svojom, pa
 // za njezin niz to kaže raspon retka skoka u popisu.
 func (s satiStabla) mijenjaVodostaj(o ocitanje, popis []arhiva.KvarPrograma) (bool, error) {
-	vodostaj := o.upisaniVodostaj()
-	for _, izvor := range []string{arhiva.Ispravljeni(o.izvor), o.izvor} {
-		if arhiva.Sluzbeni(izvor) {
-			return !slices.ContainsFunc(popis, func(k arhiva.KvarPrograma) bool {
-				return k.Velicina == "vodostaj" && k.Pogada(izvor, o.kad, vodostaj)
-			}), nil
-		}
-		stablo, err := s.niz(niz{o.letva, izvor, "vodostaj"})
-		if err != nil {
-			return false, err
-		}
-		if v, ima := stablo[o.kad.Unix()]; ima {
-			return drukcija([]float64{vodostaj}, v), nil
-		}
+	drukciji, izvor, err := s.drukcijiVodostaj(o)
+	if err != nil || !arhiva.Sluzbeni(o.izvor) || izvor == arhiva.Ispravljeni(o.izvor) {
+		return drukciji, err
 	}
-	return true, nil
+	return !slices.ContainsFunc(popis, func(k arhiva.KvarPrograma) bool {
+		return k.Velicina == "vodostaj" && k.Pogada(o.izvor, o.kad, o.upisaniVodostaj())
+	}), nil
 }
