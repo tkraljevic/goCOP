@@ -245,7 +245,7 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	if d.Filtar.Sektor != "" {
 		d.Podrucja, _ = h.users.ListAreas(d.Filtar.Sektor)
 	}
-	d.Tudji, _ = tudjiListovi(r.Context(), s, perms, d.Filtar, d.Ceka)
+	d.procitajTudje(r.Context(), s, perms)
 	// obrazac bilješke uz knjigu nudi današnji dan, pa se pokazuje po
 	// današnjem pravu, a ne po najnovijem listu u knjizi
 	zaBiljesku := s.VodocuvariZaBiljesku(r.Context(), perms)

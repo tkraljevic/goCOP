@@ -2,9 +2,11 @@ package web
 
 import (
 	"context"
+	"log"
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"gocop/internal/models"
@@ -67,6 +69,21 @@ func (d VodocuvarPageData) VrijednostCeka() string {
 		return cekaOvjeru
 	}
 	return d.Ceka
+}
+
+// tudjiNisuProcitani piše na vrhu popisa kad se listovi ne daju pročitati
+const tudjiNisuProcitani = "Dnevni listovi vodočuvara nisu pročitani, pa ih u knjigama nema, ni onih koji čekaju ovjeru. Učitaj stranicu ponovno."
+
+// procitajTudje čita tuđe listove za knjige na popisu. Kad se ne daju
+// pročitati, stranica to kaže: uz prazne knjige bez poruke izgledalo bi da
+// nijedan list ne čeka.
+func (d *VodocuvarPageData) procitajTudje(ctx context.Context, s *service.VodocuvarService, perms *models.UserPermissions) {
+	listovi, err := tudjiListovi(ctx, s, perms, d.Filtar, d.Ceka)
+	if err != nil {
+		log.Printf("popis dnevnih listova: %v", err)
+		d.ErrorMessage = strings.TrimSpace(d.ErrorMessage + " " + tudjiNisuProcitani)
+	}
+	d.Tudji = listovi
 }
 
 // tudjiListovi su tuđi listovi po izboru iznad knjiga, najnoviji prvi. Listove

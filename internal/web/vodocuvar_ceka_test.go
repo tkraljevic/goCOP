@@ -96,6 +96,25 @@ func TestNaslovnaIPopisImajuJednakoListova(t *testing.T) {
 		[]string{`name="ceka" value="1"  onchange`, "samo listovi koji čekaju ovjeru"}, []string{"sve godine", `<li><a class="moj-list`})
 }
 
+// Kad se listovi ne daju pročitati, popis to kaže. Prije su knjige bile prazne
+// bez ikakve poruke, kao da nijedan list ne čeka ovjeru.
+func TestPopisKazeDaListoviNisuProcitani(t *testing.T) {
+	const poruka = "Dnevni listovi vodočuvara nisu pročitani, pa ih u knjigama nema, ni onih koji čekaju ovjeru."
+	o := novaOkolinaDnevnika(t)
+	o.nacrtLista(t, time.Date(2025, 1, 9, 0, 0, 0, 0, models.Zagreb))
+	odabiri := []string{"", "?ceka=1", "?ceka=parafa", "?ceka=predaja"}
+	for _, odabir := range odabiri {
+		ocekuj(t, "pročitani "+odabir, o.stranica(t, o.rukovodi, "/vodocuvar"+odabir), nil, []string{poruka})
+	}
+	if _, err := o.baza.Exec(`ALTER TABLE vodocuvarski_listovi RENAME TO vodocuvarski_listovi_nema`); err != nil {
+		t.Fatal(err)
+	}
+	for _, odabir := range odabiri {
+		ocekuj(t, "nepročitani "+odabir, o.stranica(t, o.rukovodi, "/vodocuvar"+odabir), []string{poruka}, nil)
+	}
+	ocekuj(t, "uz drugu poruku", o.stranica(t, o.rukovodi, "/vodocuvar?error=zadatak+nije+zadan"), []string{"zadatak nije zadan " + poruka}, nil)
+}
+
 // dozvole su prava osobe, kako ih vidi prijava
 func dozvole(t *testing.T, o *okolinaDnevnika, u *models.User) *models.UserPermissions {
 	t.Helper()
