@@ -213,6 +213,10 @@ func (p PopravakVremena) String() string { return strings.Join(p.redci, "; ") }
 // popravakVremena je oznaka obavljenog popravka očitanja u data_fixups
 const popravakVremena = "vremena-izvan-godina"
 
+// ErrNastanakNijePopravljen: u knjizi su ostale verzije računa ili dužnosti s
+// nemogućim vremenom nastanka
+var ErrNastanakNijePopravljen = errors.New("promjene računa i dužnosti s nemogućim vremenom nisu popravljene")
+
 // PopraviNecitljivaVremena popravi vremena na površini koja se ne daju
 // pročitati. Očitanja, kojih je najviše, pregledaju se jednom po bazi, jer
 // nova takva vremena knjiga i primjena više ne primaju. Ostale su tablice
@@ -222,15 +226,21 @@ const popravakVremena = "vremena-izvan-godina"
 // pokretanju.
 //
 // Najprije se u knjizi popravi vrijeme nastanka verzija računa i dužnosti
-// (ledger.Recorder.PopraviNastanak), jer se iz njih slaže sve ostalo.
+// (ledger.Recorder.PopraviNastanak), jer se iz njih slaže sve ostalo. Kad to
+// ne uspije, tablice se ne diraju i vraća se ErrNastanakNijePopravljen:
+// obnova iz takve knjige vratila bi ranije stanje računa i dužnosti, pa se s
+// pokretanjem ne smije nastaviti.
 func PopraviNecitljivaVremena(ctx context.Context, baza *sql.DB, rec *ledger.Recorder) (PopravakVremena, error) {
 	var p PopravakVremena
-	greske := []error{p.popraviNastanak(ctx, rec)}
+	if err := p.popraviNastanak(ctx, rec); err != nil {
+		return p, fmt.Errorf("%w: %w", ErrNastanakNijePopravljen, err)
+	}
 	ocitanjaGotova, err := popravakObavljen(ctx, baza, popravakVremena)
 	if err != nil {
-		return p, errors.Join(append(greske, err)...)
+		return p, err
 	}
 	sad := time.Now().UTC()
+	var greske []error
 	for _, t := range tabliceVremena {
 		if ocitanjaGotova && t.tablica == EntityReadings {
 			continue

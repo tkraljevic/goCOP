@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 
 	"gocop/internal/db"
 	"gocop/internal/ledger"
@@ -126,7 +129,8 @@ func TestObnovaPriPokretanjuJavljaTrajanjeIBroj(t *testing.T) {
 }
 
 // Popravak nečitljivih vremena pri pokretanju u dnevnik piše tablicu i
-// oznaku zapisa, bez imena. Greška ide u dnevnik, a pokretanje ide dalje.
+// oznaku zapisa, bez imena. Greška u tablici ide u dnevnik, a pokretanje ide
+// dalje. Greška popravka u knjizi zaustavi pokretanje.
 func TestPopravakVremenaPriPokretanju(t *testing.T) {
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "vremena.db"))
 	if err != nil {
@@ -142,50 +146,67 @@ func TestPopravakVremenaPriPokretanju(t *testing.T) {
 	log.SetOutput(&zapis)
 	t.Cleanup(func() { log.SetOutput(stari) })
 
-	popraviVremena(context.Background(), baza, ledger.New(baza, "ured"))
+	pokreni := func() error {
+		zapis.Reset()
+		return popraviVremena(context.Background(), baza, ledger.New(baza, "ured"))
+	}
+	if err := pokreni(); err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(zapis.String(), "zapisa po tablici: users 1 (racun-1)") || strings.Contains(zapis.String(), "Iva") {
 		t.Errorf("dnevnik:\n%s", zapis.String())
 	}
-	zapis.Reset()
-	popraviVremena(context.Background(), baza, ledger.New(baza, "ured"))
-	if zapis.Len() != 0 {
-		t.Errorf("drugo pokretanje nije trebalo ništa javiti:\n%s", zapis.String())
+	if err := pokreni(); err != nil || zapis.Len() != 0 {
+		t.Errorf("drugo pokretanje nije trebalo ništa javiti: %v\n%s", err, zapis.String())
 	}
-	baza.Close()
-	popraviVremena(context.Background(), baza, ledger.New(baza, "ured"))
-	if !strings.Contains(zapis.String(), "nije dovršen, pokušat će se iznova") {
-		t.Errorf("greška nije u dnevniku:\n%s", zapis.String())
+	if _, err := baza.Exec(`ALTER TABLE duties RENAME COLUMN expires_at TO x`); err != nil {
+		t.Fatal(err)
+	}
+	if err := pokreni(); err != nil || !strings.Contains(zapis.String(), "nije dovršen, pokušat će se iznova") {
+		t.Errorf("greška tablice: %v, dnevnik:\n%s", err, zapis.String())
+	}
+	if _, err := baza.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, payload, created_at)
+		VALUES (?, 'users', 'racun-1', 'ured', '{}', ?)`, uuid.Must(uuid.NewV7()).String(), los); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`CREATE TRIGGER kvar BEFORE UPDATE ON record_versions BEGIN SELECT RAISE(ABORT, 'kvar'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := pokreni(); !errors.Is(err, repository.ErrNastanakNijePopravljen) || !strings.Contains(err.Error(), "kvar") {
+		t.Errorf("greška popravka u knjizi: %v", err)
 	}
 }
 
 // Pokretanje (run) popravi nečitljiva vremena prije svega što čita zapise, pa
-// obnovi površinu, a prava potpisuje tek nad obnovljenom
+// obnovi površinu, a prava potpisuje tek nad obnovljenom. Kad popravak ne
+// uspije, stane. Razmjena zna kojim zapisima vrijeme popravlja prije nego što
+// računalo potpiše stare zapise i počne razmjenjivati.
 func TestPokretanjePopravljaVremenaPrijeObnove(t *testing.T) {
 	f, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	mjesto := map[string]token.Pos{}
+	mjesto, stane := map[string]token.Pos{}, false
 	ast.Inspect(f, func(n ast.Node) bool {
 		fn, jest := n.(*ast.FuncDecl)
 		if jest && fn.Name.Name != "run" {
 			return false
 		}
+		if uvjet, ok := n.(*ast.IfStmt); ok && uvjet.Init != nil && zove(uvjet.Init, "popraviVremena") {
+			stane = zove(uvjet.Body, "Fatalf")
+		}
 		if c, ok := n.(*ast.CallExpr); ok {
-			ime := ""
-			switch x := c.Fun.(type) {
-			case *ast.Ident:
-				ime = x.Name
-			case *ast.SelectorExpr:
-				ime = x.Sel.Name
-			}
+			ime := imePoziva(c)
 			if mjesto[ime] == token.NoPos {
 				mjesto[ime] = c.Pos()
 			}
 		}
 		return true
 	})
-	red := []string{"popraviVremena", "RunFixups", "obnovaPriPokretanju", "upisiPunjenjeUKnjigu", "potpisiStanjePrava"}
+	if !stane {
+		t.Error("run nastavlja i kad popravak vremena u knjizi ne uspije")
+	}
+	red := []string{"popraviVremena", "RunFixups", "PostaviPopravakNastanka", "PotpisiVlastiteStare", "obnovaPriPokretanju", "upisiPunjenjeUKnjigu", "potpisiStanjePrava", "Serve"}
 	for i, ime := range red {
 		if mjesto[ime] == token.NoPos {
 			t.Errorf("run ne zove %s", ime)
@@ -193,4 +214,25 @@ func TestPokretanjePopravljaVremenaPrijeObnove(t *testing.T) {
 			t.Errorf("run zove %s prije %s", ime, red[i-1])
 		}
 	}
+}
+
+// imePoziva je ime pozvane funkcije ili metode, bez paketa
+func imePoziva(c *ast.CallExpr) string {
+	switch x := c.Fun.(type) {
+	case *ast.Ident:
+		return x.Name
+	case *ast.SelectorExpr:
+		return x.Sel.Name
+	}
+	return ""
+}
+
+// zove javlja ima li u dijelu koda poziv funkcije tog imena
+func zove(dio ast.Node, ime string) (ima bool) {
+	ast.Inspect(dio, func(n ast.Node) bool {
+		c, jest := n.(*ast.CallExpr)
+		ima = ima || jest && imePoziva(c) == ime
+		return !ima
+	})
+	return ima
 }

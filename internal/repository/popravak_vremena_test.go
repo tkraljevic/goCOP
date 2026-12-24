@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -667,6 +668,30 @@ func TestPopravakVremenaGreskaVracaTablicu(t *testing.T) {
 		if d, err := NewUserRepository(c.db, c.rec).GetDuty(uuid.MustParse(duznost)); err != nil || d.ExpiresAt == nil {
 			t.Errorf("%s: dužnost %+v (%v)", opis, d, err)
 		}
+	}
+}
+
+// Kad se vrijeme u knjizi ne da popraviti, tablice se ne diraju, a greška
+// kaže da se s pokretanjem ne smije nastaviti. Poslije se popravi sve.
+func TestPopravakNastankaGreskaZaustaviPopravak(t *testing.T) {
+	c := noviCvor(t, "ured")
+	racun, _ := racunIDuznost(t, c, nil)
+	v := verzijaZa(t, EntityUsers, racun, noviVid(t), map[string]string{"id": racun})
+	v.CreatedAt = godina10000
+	izravnoUKnjigu(t, c.db, v)
+	pokvariVremena(t, c, praviloZa(t, EntityStations), osnovaLetva.String(), godina10000, "created_at")
+	lose := func() int {
+		return brojRedaka(t, c.db, `SELECT count(*) FROM stations WHERE NOT (`+ledger.UvjetVremena("created_at")+`)`)
+	}
+	_, err := c.db.Exec(`CREATE TRIGGER kvar BEFORE UPDATE ON record_versions BEGIN SELECT RAISE(ABORT, 'kvar'); END`)
+	nuzno(t, err)
+	if p, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec); !errors.Is(err, ErrNastanakNijePopravljen) || p.String() != "" || lose() != 1 {
+		t.Errorf("popravak %q, letvi s lošim vremenom %d (%v)", p, lose(), err)
+	}
+	_, err = c.db.Exec(`DROP TRIGGER kvar`)
+	nuzno(t, err)
+	if _, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec); err != nil || lose() != 0 {
+		t.Errorf("poslije kvara: letvi s lošim vremenom %d (%v)", lose(), err)
 	}
 }
 

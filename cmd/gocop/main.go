@@ -667,7 +667,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	mjerilo.korak("ključ čvora")
 
 	// prije svega što čita zapise: redak s nečitljivim vremenom zaustavio bi ga
-	popraviVremena(context.Background(), database, recorder)
+	if err := popraviVremena(context.Background(), database, recorder); err != nil {
+		log.Fatalf("Program se nije pokrenuo, jer bi se računima i dužnostima moglo vratiti ranije stanje. Provjeri ima li mjesta na disku i smije li program pisati u bazu, pa ga pokreni ponovno. Razlog: %v", err)
+	}
 
 	// Jednokratni popravci podataka koji moraju ostaviti verziju u knjizi
 	if err := repository.RunFixups(context.Background(), database, recorder); err != nil {
