@@ -171,8 +171,10 @@ func procitajOdluku(versionID, sadrzaj string, kljuc ed25519.PublicKey) (razmjen
 // ProvjeraPotvrde je provjera potvrde prava za razmjenu
 // (peers.PrijaviSamostalne): vrijedi samo potvrda pod svojom oznakom koju je
 // potpisao ključ mreže ovog računala. Tko je napisao verziju koja je nosi,
-// svejedno je, i spomenik je i dalje nosi (valjaneOdluke). Vraća je u obliku u
-// kojem je piše računalo s ključem. Izvan mreže ne vrijedi nijedna.
+// svejedno je, i spomenik je i dalje nosi (valjaneOdluke). Potvrda potpisana
+// dok je sat išao naprijed (odlukaIzBuducnosti) ne vrijedi dok joj ne dođe
+// vrijeme, kao ni verzija. Vraća je u obliku u kojem je piše računalo s
+// ključem. Izvan mreže ne vrijedi nijedna.
 func ProvjeraPotvrde(baza *sql.DB) func(context.Context, ledger.Version) (json.RawMessage, bool) {
 	return func(ctx context.Context, v ledger.Version) (json.RawMessage, bool) {
 		var p razmjena.PotvrdaPrava
@@ -183,12 +185,19 @@ func ProvjeraPotvrde(baza *sql.DB) func(context.Context, ledger.Version) (json.R
 		if err != nil {
 			log.Printf("razmjena: potvrda prava %.80q nije provjerena: %v", v.EntityID, err)
 		}
-		if kljuc == nil || !p.Vrijedi(kljuc) {
+		if kljuc == nil || !p.Vrijedi(kljuc) || odlukaIzBuducnosti(p) {
 			return nil, false
 		}
 		b, err := json.Marshal(p.UIzdanomObliku())
 		return b, err == nil
 	}
+}
+
+// odlukaIzBuducnosti: vrijeme odluke je dalje ispred sata nego što se prima i
+// vrijeme verzije. Kad bi takva odluka ušla u knjigu, računalo s ključem ne bi
+// moglo potpisati novu o istom zapisu ni kad mu se sat popravi (ErrSatOdluke).
+func odlukaIzBuducnosti(p razmjena.PotvrdaPrava) bool {
+	return p.Kad.After(ledger.Sada().Add(ledger.NajviseUnaprijed))
 }
 
 // najviseProvjera je koliko se ishoda provjere potpisa pamti; preko toga

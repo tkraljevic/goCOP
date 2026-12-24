@@ -589,6 +589,12 @@ func TestProvjeraPotvrde(t *testing.T) {
 	drugi, err := razmjena.NewNetwork("Druga mreža")
 	nuzno(t, err)
 	tudja, _ := kljucTesta{cvor: racunaloSKljucem, kljuc: drugi}.PotpisiPotvrdu(p)
+	potpisanaU := func(kad time.Time) ledger.Version {
+		q := p
+		q.Kad = kad
+		q, _ = m.potpis.PotpisiPotvrdu(q)
+		return verzija(q)
+	}
 	drugaOznaka, spomenik := verzija(p), verzija(p)
 	drugaOznaka.EntityID += "x"
 	spomenik.Archived = true
@@ -610,6 +616,18 @@ func TestProvjeraPotvrde(t *testing.T) {
 		if vrijedi != x.vrijedi || vrijedi && string(b) != string(izdana) {
 			t.Errorf("%s: %v %s", x.ime, vrijedi, b)
 		}
+	}
+	for pomak, prima := range map[time.Duration]bool{ledger.NajviseUnaprijed - time.Minute: true, ledger.NajviseUnaprijed + time.Minute: false, 365 * 24 * time.Hour: false} {
+		v := potpisanaU(time.Now().Add(pomak))
+		if _, vrijedi := ProvjeraPotvrde(c.db)(ctxRaz, v); vrijedi != prima {
+			t.Errorf("potvrda %s ispred sata: vrijedi %v, a treba %v", pomak, vrijedi, prima)
+		}
+		uzSat(0, func() {
+			zadnjaKnjige.Store(time.Now().Add(pomak).UnixMilli())
+			if _, vrijedi := ProvjeraPotvrde(c.db)(ctxRaz, v); !vrijedi {
+				t.Errorf("potvrda %s ispred sata ne vrijedi ni kad joj dođe vrijeme", pomak)
+			}
+		})
 	}
 	sam := noviCvor(t, treceRacunalo)
 	if _, vrijedi := ProvjeraPotvrde(sam.db)(ctxRaz, verzija(p)); vrijedi {
