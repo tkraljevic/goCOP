@@ -91,3 +91,56 @@ func TestKvaroviRazdoblja(t *testing.T) {
 		t.Errorf("nakon učenja u pozadini %+v %v", kv, err)
 	}
 }
+
+// Dugo razdoblje dokumenta gleda se najviše NajdaljeUnatrag od kraja: kvar
+// od prije toga nije na popisu, a onaj unutar granice jest.
+func TestKvaroviRazdobljaDugogDokumenta(t *testing.T) {
+	ctx := context.Background()
+	baza := probnaBaza(t)
+	arhiva := probnaArhiva(t, map[string][]Tocka{
+		"donji-brod":  godisnjiSvakih(2020, 400, 30, 8, 100),
+		"gornji-brod": godisnji(2020, 320, 1, 0),
+	})
+	dana := int(NajdaljeUnatrag/(24*time.Hour)) + 30
+	// uređaj dvaput stoji na 412 dok susjed raste: na početku i pri kraju
+	for _, h := range []int{0, 24 * dana} {
+		upisiNiz(t, baza, "d", h, spoji([]float64{404, 406, 408, 410}, isto(412, 20), od(380, 2, 10))...)
+		upisiNiz(t, baza, "g", h, od(300, 2, 34)...)
+	}
+	p := Novi(baza, arhiva, nil, nil)
+	kraj := sat(24*dana + 33)
+	p.sada = func() time.Time { return kraj }
+	kv, err := p.KvaroviRazdoblja(ctx, "donji-brod", sat(0), kraj)
+	if err != nil || len(kv) != 1 || !kv[0].U(sat(24*dana+20)) || kv[0].U(sat(20)) {
+		t.Errorf("kvarovi dugog razdoblja: %+v, %v", kv, err)
+	}
+	// i prvi je kvar, kad je razdoblje dokumenta oko njega
+	if kv, err := p.KvaroviRazdoblja(ctx, "donji-brod", sat(0), sat(33)); err != nil || len(kv) != 1 || !kv[0].U(sat(20)) {
+		t.Errorf("prvi kvar u svom razdoblju: %+v, %v", kv, err)
+	}
+}
+
+// Kad se očitanja ne daju pročitati ili korisnik odustane dok se letva uči,
+// kvar se ne da provjeriti: vraća se greška, a ne prazan popis kvarova.
+func TestKvaroviRazdobljaKadSeNeDajuProvjeriti(t *testing.T) {
+	baza := probnaBaza(t)
+	arhiva := probnaArhiva(t, map[string][]Tocka{"donji-brod": godisnji(2020, 400, 1, 0)})
+	p := Novi(baza, arhiva, nil, nil)
+	odustao, odustani := context.WithCancel(context.Background())
+	odustani()
+	p.uciMu.Lock() // arhivu upravo uči netko drugi
+	if kv, err := p.KvaroviRazdoblja(odustao, "donji-brod", sat(0), sat(33)); !errors.Is(err, ErrNijeNauceno) || !errors.Is(err, context.Canceled) || kv != nil {
+		t.Errorf("odustajanje: %+v, %v", kv, err)
+	}
+	p.uciMu.Unlock()
+
+	if _, err := p.Svojstva(context.Background(), "donji-brod"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`ALTER TABLE readings RENAME TO nema_readings`); err != nil {
+		t.Fatal(err)
+	}
+	if kv, err := p.KvaroviRazdoblja(context.Background(), "donji-brod", sat(0), sat(33)); err == nil || errors.Is(err, ErrNijeNauceno) || kv != nil {
+		t.Errorf("očitanja se ne daju pročitati: %+v, %v", kv, err)
+	}
+}

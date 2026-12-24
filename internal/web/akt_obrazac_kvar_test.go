@@ -2,16 +2,23 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"html/template"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"gocop/internal/db"
+	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/repository"
 	"gocop/internal/service"
 	webassets "gocop/web"
 )
@@ -24,7 +31,10 @@ import (
 // „Vrijedi od”. Bez kvara je zadano zadnje, kao i prije. Letva i brojevi su
 // izmišljeni.
 func TestObrazacAktaKadZadnjeNijePotvrdeno(t *testing.T) {
-	templatesFS, _ := fs.Sub(webassets.Files, "templates")
+	templatesFS, err := fs.Sub(webassets.Files, "templates")
+	if err != nil {
+		t.Fatal(err)
+	}
 	tp, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(templatesFS, DijeloviPredloska("akt_form.html")...)
 	if err != nil {
 		t.Fatal(err)
@@ -79,6 +89,15 @@ func TestObrazacAktaKadZadnjeNijePotvrdeno(t *testing.T) {
 		t.Error("A bez dobrog očitanja kaže da letva nema očitanja")
 	}
 
+	// izbor se nije dao pročitati: nijedno očitanje nije zadano, a kad jest,
+	// zadano je ono koje kaže izbor
+	if i := (AktiPageData{}).ZadanoOcitanje(); i != -1 {
+		t.Errorf("bez pročitanog izbora zadano je očitanje %d", i)
+	}
+	if i := (AktiPageData{IzborUcitan: true, Izbor: service.IzborAkta{Zadano: 1}}).ZadanoOcitanje(); i != 1 {
+		t.Errorf("zadano je očitanje %d, želim 1", i)
+	}
+
 	s = obrazac(service.IzborAkta{Ocitanja: []service.OcitanjeZaAkt{dobro}}, UnosObrasca{})
 	if strings.Contains(s, "bez očitanja") || strings.Contains(s, "bez_ocitanja") || !odabrano(s, dobro) {
 		t.Error("bez kvara zadano nije zadnje očitanje")
@@ -131,5 +150,33 @@ func TestZahtjevAktaBezOcitanja(t *testing.T) {
 	}
 	if z := zahtjevIzObrasca(url.Values{"ocitanje_id": {"o-1"}, "bez_ocitanja": {"1"}, "vrijedi": {"2026-12-23T08:00"}}); z.OcitanjeID != "o-1" || z.Vrijedi.IsZero() {
 		t.Errorf("izabrano očitanje: %+v", z)
+	}
+}
+
+// Obrazac koji se ne da pročitati vraća na novi akt s porukom i ne sastavlja
+// ništa; dok akti nisu dostupni, program to kaže i ne ruši se.
+func TestNacrtAktaIzNeispravnogObrasca(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "obrazac.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	userRepo := repository.NewUserRepository(baza, ledger.New(baza, "cop"))
+	users := service.NewUserService(userRepo, service.NewAuthService(userRepo, repository.NewSessionRepository(baza)), service.NewSSEBroker())
+	zovi := func(akti *service.AktService) *httptest.ResponseRecorder {
+		h := NewAktiHandler(func() *service.AktService { return akti }, users, nil, nil, nil, nil, nil)
+		r := httptest.NewRequest(http.MethodPost, "/akti/novi", strings.NewReader("station_id=%zz"))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		ctx := context.WithValue(r.Context(), contextKeyUser, &models.User{ID: uuid.New(), FullName: "Dežurni Primjer"})
+		w := httptest.NewRecorder()
+		h.HandleCreate(w, r.WithContext(context.WithValue(ctx, contextKeyPerms, &models.UserPermissions{})))
+		return w
+	}
+	w := zovi(&service.AktService{})
+	if l := w.Header().Get("Location"); !strings.HasPrefix(l, "/akti/novi?") || !strings.Contains(l, "error=Neispravan") {
+		t.Errorf("neispravan obrazac: %d, %q", w.Code, l)
+	}
+	if w := zovi(nil); w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "akti nisu dostupni") {
+		t.Errorf("bez servisa akata: %d, %q", w.Code, w.Body)
 	}
 }

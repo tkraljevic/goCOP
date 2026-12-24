@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"gocop/internal/models"
@@ -237,35 +238,33 @@ func uvijekMjerenje(repository.KandidatKrajnosti) (SudKrajnosti, error) { return
 // podOznakom kaže je li automatsko očitanje kandidata pod ručnom oznakom
 // kvara letve, kao sito prognoze: očitanje pripada najbližem punom satu, a
 // sat je pod oznakom od njezina početka do kraja, uključivo. Ručno upisano
-// očitanje uvijek je mjerenje, i pod oznakom. Oznake čita
-// jednom, tek kad zatreba; greška čitanja se vraća. Bez šifre letve svaki je
-// kandidat mjerenje.
+// očitanje uvijek je mjerenje, i pod oznakom. Oznake čita jednom, tek kad
+// zatreba; greška čitanja se vraća. Bez šifre letve svaki je kandidat
+// mjerenje.
 func (s *ReadingService) podOznakom(ctx context.Context, letva string) func(repository.KandidatKrajnosti) (SudKrajnosti, error) {
 	if letva == "" {
 		return uvijekMjerenje
 	}
-	var oznake []models.KvarUredjaja
-	var greska error
-	procitano := false
+	oznakeLetve := sync.OnceValues(func() ([]models.KvarUredjaja, error) { return s.oznake(ctx, letva) })
 	return func(c repository.KandidatKrajnosti) (SudKrajnosti, error) {
-		if !procitano {
-			oznake, greska = s.oznake(ctx, letva)
-			procitano = true
+		oznake, err := oznakeLetve()
+		if err != nil {
+			return KrajnostMjerenje, fmt.Errorf("%w: oznake kvara: %w", ErrKrajnostiNeCitaju, err)
 		}
-		if greska != nil {
-			return KrajnostMjerenje, fmt.Errorf("%w: oznake kvara: %w", ErrKrajnostiNeCitaju, greska)
-		}
-		if c.Rucno {
-			return KrajnostMjerenje, nil
-		}
-		sat := c.Kad.Add(30 * time.Minute).Truncate(time.Hour)
-		for _, o := range oznake {
-			if !sat.Before(o.Od) && (o.Do == nil || !sat.After(*o.Do)) {
-				return KrajnostKvar, nil
-			}
+		if !c.Rucno && satPodOznakom(oznake, c.Kad) {
+			return KrajnostKvar, nil
 		}
 		return KrajnostMjerenje, nil
 	}
+}
+
+// satPodOznakom javlja je li puni sat kojem pripada trenutak kad pod nekom
+// od oznaka kvara, od njezina početka do kraja, uključivo.
+func satPodOznakom(oznake []models.KvarUredjaja, kad time.Time) bool {
+	sat := kad.Add(30 * time.Minute).Truncate(time.Hour)
+	return slices.ContainsFunc(oznake, func(o models.KvarUredjaja) bool {
+		return !sat.Before(o.Od) && (o.Do == nil || !sat.After(*o.Do))
+	})
 }
 
 // KrajnostiBezKvara vraća najviše i najniže operativno očitanje letve koje
