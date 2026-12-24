@@ -72,18 +72,20 @@ func TestZadnjiAdministratorOstaje(t *testing.T) {
 func TestTkoStalnoImaUpravu(t *testing.T) {
 	za := time.Now().Add(time.Hour)
 	for ime, sl := range map[string]struct {
-		uloga     models.Role
-		rok       *time.Time
-		zastavica bool
-		iskljucen bool
-		opozvana  bool
-		ima       bool
+		uloga      models.Role
+		rok        *time.Time
+		zastavica  bool
+		iskljucen  bool
+		opozvana   bool
+		privremena bool
+		ima        bool
 	}{
 		"zastavica":              {uloga: models.RoleGuest, zastavica: true, ima: true},
 		"isključen račun":        {uloga: models.RoleNationalLeader, zastavica: true, iskljucen: true},
 		"dužnost uprave":         {uloga: models.RoleNationalLeader, ima: true},
 		"dužnost uprave s rokom": {uloga: models.RoleNationalLeader, rok: &za},
 		"opozvana dužnost":       {uloga: models.RoleNationalLeader, opozvana: true},
+		"privremena bez roka":    {uloga: models.RoleNationalLeader, privremena: true},
 		"dužnost bez uprave":     {uloga: models.RoleGuest},
 	} {
 		t.Run(ime, func(t *testing.T) {
@@ -93,7 +95,7 @@ func TestTkoStalnoImaUpravu(t *testing.T) {
 			u := noviRacun("ppetric")
 			u.IsGlobalAdmin = sl.zastavica
 			nuzno(t, racuni.CreateUser(&u, nil))
-			d := models.Duty{UserID: u.ID, Role: sl.uloga, ScopeType: models.ScopeAll, Title: "Dužnost", ExpiresAt: sl.rok}
+			d := models.Duty{UserID: u.ID, Role: sl.uloga, ScopeType: models.ScopeAll, Title: "Dužnost", ExpiresAt: sl.rok, IsTemporary: sl.privremena}
 			nuzno(t, racuni.AddDuty(&d))
 			if sl.opozvana {
 				nuzno(t, racuni.RevokeDuty(d.ID))

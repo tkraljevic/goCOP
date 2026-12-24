@@ -666,12 +666,13 @@ func ostajeAdministrator(ctx context.Context, tx *sql.Tx) error {
 }
 
 // imaAdministratora javlja ima li na površini uključen račun koji stalno ima
-// upravu: zastavicom ili dužnošću uprave organizacije bez roka, kao
-// models.NewUserPermissions. Dužnost s rokom ne broji se, jer istekne sama.
+// upravu: zastavicom ili dužnošću uprave organizacije, kao
+// models.NewUserPermissions. Privremena dužnost i dužnost s rokom ne broje se:
+// prva traje do opoziva ili kraja obrane, a druga istekne sama.
 func imaAdministratora(ctx context.Context, tx *sql.Tx) (bool, error) {
 	ima := false
 	err := citajRedove(ctx, tx, `SELECT u.is_global_admin, COALESCE(d.role, '') FROM users u
-		LEFT JOIN duties d ON d.user_id = u.id AND d.is_active = 1 AND d.expires_at IS NULL
+		LEFT JOIN duties d ON d.user_id = u.id AND d.is_active = 1 AND d.is_temporary = 0 AND d.expires_at IS NULL
 		WHERE u.is_active = 1`, nil, func(rows *sql.Rows) error {
 		var zastavica bool
 		var uloga models.Role
