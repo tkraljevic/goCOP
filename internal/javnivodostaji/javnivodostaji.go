@@ -551,6 +551,8 @@ type Uvoznik struct {
 	// prvi put stiglo, po ID-u postaje (bezSkokova). Samo u memoriji: nakon
 	// ponovnog pokretanja izvor ih obično opet vrati, pa se odluči iznova.
 	cekaju map[string]cekanjeLetve
+	// neprovjereni su letve, po ID-u postaje, s KvarNeprovjeren
+	neprovjereni sync.Map
 
 	// spori broji, po izvoru, koliko je letvi zaredom u ovom krugu isteklo
 	// čekanje (sporIzvor); briše se na početku kruga

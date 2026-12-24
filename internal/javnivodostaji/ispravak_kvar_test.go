@@ -235,8 +235,8 @@ func TestPrijeKvaraIzaRucnog(t *testing.T) {
 
 // Kad se oznake kvara ne daju pročitati, preuzimanje letve se prekida, kao i
 // kod drugih grešaka baze. Kad se ne zna je li program prepoznao kvar,
-// ispravak ostaje kakav je bio, a dnevnik kaže zašto; već upisano se ne
-// dira.
+// ispravak ostaje kakav je bio, a dnevnik i stranica letve kažu zašto; već
+// upisano se ne dira. Kad se kvar opet da provjeriti, poruke više nema.
 func TestIspravakKadSeKvarNeZna(t *testing.T) {
 	st := models.Station{ID: uuid.New(), Name: "Jezero", Code: "jezero"}
 	sp := &probnoSpremiste{greskaOznaka: errors.New("oznake se ne daju pročitati"),
@@ -258,8 +258,15 @@ func TestIspravakKadSeKvarNeZna(t *testing.T) {
 	if got := *redci[5].LevelCm; got != 335 || len(sp.ispravljeno) != 0 {
 		t.Errorf("vodostaj %d, usklađeno %d; želim dosadašnji ispravak i ništa usklađeno", got, len(sp.ispravljeno))
 	}
-	if len(dnevnik) != 1 || !strings.Contains(dnevnik[0], "ostaje kakav je bio") {
+	if len(dnevnik) != 1 || !strings.Contains(dnevnik[0], "nije uveden i ostaje kakav je bio") {
 		t.Errorf("dnevnik: %v", dnevnik)
+	}
+	if !u.KvarNeprovjeren(st.ID.String()) || u.KvarNeprovjeren(uuid.NewString()) {
+		t.Error("neprovjereni kvar vrijedi samo za letvu kojoj se nije dao provjeriti")
+	}
+	u.Kvarovi = nil
+	if err := u.ispraviPoRucnom(context.Background(), &st, probnoPodrijetlo, redci); err != nil || u.KvarNeprovjeren(st.ID.String()) {
+		t.Errorf("poslije uspjele provjere: %v, neprovjeren %v", err, u.KvarNeprovjeren(st.ID.String()))
 	}
 }
 

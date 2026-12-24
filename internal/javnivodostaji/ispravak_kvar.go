@@ -52,6 +52,7 @@ func (u *Uvoznik) zaRacunIspravka(ctx context.Context, st *models.Station, podri
 	z := ulazIspravka{ulazPlana: ulazPlana{pocetak: pocetak}}
 	var err error
 	id := st.ID.String()
+	u.neprovjereni.Delete(id)
 	if z.upisana, err = u.Spremiste.Vodostaji(ctx, id, pocetak, do); err != nil {
 		return z, err
 	}
@@ -77,7 +78,7 @@ func imaIspravka(upisana []models.UpisanoOcitanje) bool {
 // uzKvarove dodaje ulazu kvarove uređaja i starija očitanja koja zbog njih
 // treba pročitati. Vraća od kada je čitano. Kad se ne zna je li uređaj bio u
 // kvaru, ručna očitanja se ne gledaju: do idućeg preuzimanja vrijedi
-// ispravak zadnjeg preuzetog.
+// ispravak zadnjeg preuzetog, a stranica letve to kaže (KvarNeprovjeren).
 func (u *Uvoznik) uzKvarove(ctx context.Context, st *models.Station, podrijetlo string, do time.Time, z *ulazIspravka) (time.Time, error) {
 	od := z.pocetak
 	oznaceni, err := u.Spremiste.OznakeKvara(ctx, st.ID.String())
@@ -86,7 +87,8 @@ func (u *Uvoznik) uzKvarove(ctx context.Context, st *models.Station, podrijetlo 
 	}
 	prepoznati, err := u.prepoznatiKvarovi(ctx, st.Code, od.Add(-rasponIspravka), do)
 	if err != nil {
-		u.Zapisnik("javni vodostaji: %s: ispravak po ručnom očitanju ostaje kakav je bio, jer se ne zna je li uređaj u kvaru: %v", st.Name, err)
+		u.neprovjereni.Store(st.ID.String(), true)
+		u.Zapisnik("javni vodostaji: %s: ne može se provjeriti je li uređaj bio u kvaru, pa novi ispravak po ručnom očitanju nije uveden i ostaje kakav je bio: %v", st.Name, err)
 		_, z.upisana = razvrstajUpisana(z.upisana, podrijetlo)
 		return od, nil
 	}
@@ -100,6 +102,14 @@ func (u *Uvoznik) uzKvarove(ctx context.Context, st *models.Station, podrijetlo 
 	}
 	citano, err := u.dopuniRanijim(ctx, st, podrijetlo, do, &z.ulazPlana)
 	return ranije(od, citano), err
+}
+
+// KvarNeprovjeren javlja da zadnje preuzimanje letve nije moglo provjeriti
+// je li uređaj bio u kvaru, pa novi ispravak po ručnom očitanju nije uveden.
+// Zna to samo računalo koje letvu preuzima.
+func (u *Uvoznik) KvarNeprovjeren(stationID string) bool {
+	_, ima := u.neprovjereni.Load(stationID)
+	return ima
 }
 
 // dopuniRanijim čita starija upisana očitanja dok god učitano počinje usred

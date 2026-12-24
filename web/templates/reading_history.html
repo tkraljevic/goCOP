@@ -86,6 +86,14 @@
   <strong>{{icon "triangle-alert"}} {{.Naslov}}</strong>{{if .Ceka}} <span class="badge badge-pending">čeka potvrdu</span>{{end}} {{.Tekst}}
 </div>
 {{end}}
+{{if .KvarNeprovjeren}}
+<div class="alert alert-warning" data-kvar-neprovjeren>
+  <strong>{{icon "triangle-alert"}} Ispravak po ručnom očitanju zasad se ne mijenja.</strong>
+  Program ne može provjeriti je li mjerni uređaj bio u kvaru, najčešće zato što ne može pročitati arhivu vodostaja.
+  Zato novi ispravak nije uveden, a ako je letva već imala ispravak, on i dalje vrijedi. Program će pokušati ponovno pri sljedećem preuzimanju.
+  Ako poruka ne nestane do sutra, javi administratoru. Razlog piše u dnevniku programa.
+</div>
+{{end}}
 {{with .CestiSkokovi}}
 <div class="alert alert-warning" data-cesti-skokovi>
   <strong>{{icon "triangle-alert"}} Mjerni uređaj često odskoči.</strong> Broj lažnih skokova u zadnjih {{.Dana}} dana: {{.Broj}}.

@@ -197,6 +197,7 @@ func (h *ReadingsHandler) upozorenjaMjerila(ctx context.Context, data *ReadingHi
 	if u := umjerenjeLetve(st); u != nil {
 		data.Ispravak = u
 	}
+	data.KvarNeprovjeren = h.kvarNeprovjeren(st)
 	m := h.mjerila()
 	k := stanjeMjerila(ctx, m, st.Code)
 	// ručnu oznaku smije imati i izuzeta letva (elektrana), kad je prognoza čita
@@ -208,6 +209,13 @@ func (h *ReadingsHandler) upozorenjaMjerila(ctx context.Context, data *ReadingHi
 		data.KvarMjerila = okvirKvara(ctx, m, k)
 	}
 	data.CestiSkokovi = h.cestiSkokovi(ctx, data.GaugeKey, time.Now())
+}
+
+// kvarNeprovjeren javlja da preuzimanje na ovom računalu nije moglo
+// provjeriti kvar uređaja letve; netočno na računalu koje ne preuzima.
+func (h *ReadingsHandler) kvarNeprovjeren(st *models.Station) bool {
+	u := h.uvoznik()
+	return u != nil && u.KvarNeprovjeren(st.ID.String())
 }
 
 // kvarLetve je kvar mjerila koji traje na letvi; nil kad ga nema ili se ne
