@@ -468,7 +468,7 @@ func (iz IzvoriOcitanja) pragoviUzKvar(ctx context.Context, st models.Station, r
 	if k.UredjajOznacen(*rd, sad) {
 		// i uređaj koji od oznake šuti, kao na zaslonu
 		d, err := iz.zadnjeDobro(ctx, st, k)
-		return pragoviIzDobrog(st, d, izDobrog(service.RazlogKvaraOperatera, d, k.Neprovjeren() || err != nil))
+		return pragoviIzDobrog(st, d, izDobrog(service.RazlogKvaraOperatera, d, err != nil || k.DobroNeprovjereno(d)))
 	}
 	faza := iz.Ocitanja.PhaseFor(&st, rd.LevelCm)
 	if s.Slucaj == service.KvarNepotvrden {

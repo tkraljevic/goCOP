@@ -525,6 +525,16 @@ func (p *ProvjeraKvara) uredjajiIRazdoblja(ctx context.Context, sifre []string, 
 	return uredjaji, razdoblja
 }
 
+// DobroNeprovjereno javlja da uz zadnje dobro očitanje d letve u A piše
+// „nije provjereno”: ono je vrijednost uređaja čiji se kvar ne da
+// provjeriti, ili ga nema, a ne zna se nema li ga stvarno.
+func (k KvarLetve) DobroNeprovjereno(d *models.Reading) bool {
+	if d == nil {
+		return k.greska
+	}
+	return k.Za(*d).Slucaj == KvarNeprovjeren
+}
+
 // stadijIzDobrog je stadij letve u slučaju A: iz zadnjeg dobrog očitanja,
 // po pragovima letve. k zna kvarove u ProzorDobrog. Uz stadij piše „nije
 // provjereno” kad se zadnje dobro ne da pročitati, kad je vrijednost
@@ -535,11 +545,11 @@ func (p *ProvjeraKvara) uredjajiIRazdoblja(ctx context.Context, sifre []string, 
 func (s *ReadingService) stadijIzDobrog(ctx context.Context, p *ProvjeraKvara, g models.GaugeSummary, k KvarLetve) *models.StadijUzKvar {
 	d, err := p.ZadnjeDobro(ctx, g.StationID, k)
 	out := &models.StadijUzKvar{Oznacen: true, Razlog: RazlogKvaraOperatera, Faza: models.PhaseUnknown, Dobro: d}
-	neprovjereno := err != nil || d == nil && k.greska
+	neprovjereno := err != nil || k.DobroNeprovjereno(d)
 	if d != nil && d.LevelCm != nil {
 		f, errPraga := s.fazaLetve(ctx, g.StationID, *d.LevelCm)
 		out.Faza, out.StadijNepoznat = f, errPraga != nil
-		neprovjereno = neprovjereno || errPraga != nil || k.Za(*d).Slucaj == KvarNeprovjeren
+		neprovjereno = neprovjereno || errPraga != nil
 	}
 	if neprovjereno {
 		out.Neprovjereno, out.Dodatak = true, StanjeOcitanja{Slucaj: KvarNeprovjeren}.Dodatak()

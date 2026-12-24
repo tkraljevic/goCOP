@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -145,6 +147,23 @@ func TestAlatiBezDobrogBezVodostaja(t *testing.T) {
 	}
 	if v.izvan == nil || v.izvan.Reason != service.RazlogKvaraOperatera || v.izvan.Threshold != "" || v.poredu != nil || v.bez != bez {
 		t.Errorf("izvan poretka %+v, u poretku %+v, bez praga %d (prije %d)", v.izvan, v.poredu, v.bez, bez)
+	}
+}
+
+// Kad je zadnje dobro očitanje ručno, provjereno je i dok provjera kvara ne
+// radi: ni jedan alat uz prag iz njega ne piše „nije provjereno”, kao ni
+// zaslon.
+func TestAlatiUARucnoDobroJeProvjereno(t *testing.T) {
+	kv := &kvaroviZadani{greska: errors.New("baza je zaključana")}
+	p := novaPostavaStadija(t, kv)
+	p.zamijeniOcitanja(t, []models.Reading{p.rucnoU(p.sat.Add(-3*time.Hour), 398), p.uredjajU(p.sat.Add(-time.Hour), 412)})
+	p.oznaciOd(t, p.sat.Add(-2*time.Hour))
+	want := "prag redovne obrane|from_last_good|" + service.RazlogKvaraOperatera
+	if v := p.alati(t, p.prov); v.zadnje != want || v.letva != want {
+		t.Errorf("get_latest_readings %q, get_station %q; treba %q", v.zadnje, v.letva, want)
+	}
+	if v := p.prikaz(t); strings.Contains(v.popis, "nije provjereno") {
+		t.Errorf("popis %q", v.popis)
 	}
 }
 
