@@ -191,17 +191,29 @@ function prikaziLetve() {
   for (const id of dodatne) { const l = letva(id); box.appendChild(cipLetve(l, 'na drugoj vodi' + (l.imeVode ? ' (' + l.imeVode + ')' : ''), () => { dodatne = dodatne.filter(x => x !== id); prikaziLetve(); })); }
   if (!box.children.length) { const e = document.createElement('span'); e.className = 'reading-meta'; e.textContent = 'Nijedna letva.'; box.appendChild(e); }
 }
-function dodajLetvu() {
-  const unos = document.getElementById('letva-unos'); const v = unos.value.trim(); if (!v) return;
-  const l = SVE_LETVE.find(x => x.oznaka === v) || SVE_LETVE.find(x => x.naziv.toLowerCase() === v.toLowerCase());
-  if (!l) { alert('Letva nije u registru: ' + v); return; }
-  if (VLASTITE.includes(l.id) || zaVezati.includes(l.id) || dodatne.includes(l.id)) { unos.value = ''; return; }
-  if (l.voda === OVA_VODA) VLASTITE.push(l.id);
-  else if (!l.voda) zaVezati.push(l.id);
-  else dodatne.push(l.id);
+// letvaIzPolja prebaci letvu iz polja na popis; vraća zašto nije mogla
+function letvaIzPolja() {
+  const unos = document.getElementById('letva-unos'); const v = unos.value.trim(); if (!v) return '';
+  const upisano = v.toLowerCase(), oznaka = SVE_LETVE.filter(x => x.oznaka.toLowerCase() === upisano);
+  const nadene = oznaka.length ? oznaka : SVE_LETVE.filter(x => x.naziv.toLowerCase() === upisano);
+  if (!nadene.length) return 'Letve „' + v + '” nema u registru. Provjeri naziv i izaberi letvu iz popisa koji se pojavi dok pišeš, ili isprazni polje.';
+  if (!oznaka.length && nadene.length > 1) return 'U registru je više letava s nazivom „' + v + '”. Izaberi pravu iz popisa, uz naziv piše i voda.';
+  const l = nadene.find(x => ![...VLASTITE, ...zaVezati, ...dodatne].includes(x.id)); // od dviju s istom oznakom ona koje još nema
+  if (l) {
+    if (l.voda === OVA_VODA) VLASTITE.push(l.id);
+    else if (!l.voda) zaVezati.push(l.id);
+    else dodatne.push(l.id);
+  }
   unos.value = ''; prikaziLetve();
+  return '';
+}
+function dodajLetvu() {
+  const zasto = letvaIzPolja();
+  if (zasto) alert(zasto);
 }
 function spremiLetve() {
+  const zasto = letvaIzPolja(); // i letva za koju nije kliknuto „Dodaj”
+  if (zasto) { alert('Voda nije spremljena: upisana letva nije dodana. ' + zasto); document.getElementById('letva-unos').focus(); return false; }
   document.getElementById('extra_station_ids').value = JSON.stringify(dodatne);
   document.getElementById('link_station_ids').value = JSON.stringify(zaVezati);
   return true;
