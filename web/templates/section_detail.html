@@ -245,7 +245,7 @@
   {{range .NaloziIzvodjaca}}
   <a class="redak" href="/dnevnici/{{.JournalID}}/listovi/{{.SheetID}}">{{icon "clipboard-list"}}
     <span class="redak-tekst"><span class="redak-glavno">{{.What}}</span>
-    <span class="redak-sporedno">{{if .Firma}}{{.Firma}} · {{end}}{{.KindLabel}}: {{.DaoNalog}} · {{formatDate .Date}} · {{.StatusLabel}}{{with .OdgovorLabel}} · {{.}}{{end}}</span></span>{{icon "chevron-right"}}</a>
+    <span class="redak-sporedno">{{if .Firma}}{{.Firma}} · {{end}}{{.KindLabel}}: {{.DaoNalog}} · {{(localTime .Date).Format "02.01.2006."}} · {{.StatusLabel}}{{with .OdgovorLabel}} · {{.}}{{end}}</span></span>{{icon "chevron-right"}}</a>
   {{end}}
 </section>
 {{end}}

@@ -168,7 +168,7 @@
 {{end}}
 </div>
 {{if and .Journal.EndedAt (not (and .CanWrite .AllowedKinds (not .Journal.Ovjeren)))}}
-<p class="reading-meta cop-kraj-napomena">Dnevnik je zaključen {{.Journal.EndedAt.Format "2. 1. 2006."}} i više se u njega ne piše.</p>
+<p class="reading-meta cop-kraj-napomena">Dnevnik je zaključen {{(localTime .Journal.EndedAt).Format "2. 1. 2006."}} i više se u njega ne piše.</p>
 {{end}}
 {{end}}
 
@@ -178,7 +178,7 @@
 {{if .IzvornikCOP.Ispravan}}
 <div class="alert alert-success cop-ovjera">
   {{icon "lock"}}
-  <p><strong>Dnevnik je ovjeren.</strong> Zaključio i potpisao {{.Journal.Zakljucio}}, {{.Journal.ZakljucenoAt.Format "2. 1. 2006. u 15:04"}}.
+  <p><strong>Dnevnik je ovjeren.</strong> Zaključio i potpisao {{.Journal.Zakljucio}}, {{(localTime .Journal.ZakljucenoAt).Format "2. 1. 2006. u 15:04"}}.
     Rukovoditelj sektora dobiva zaključeni dnevnik na znanje. Izvornik je ispravan.</p>
   <a href="/dnevnici/{{.Journal.ID}}/dnevnik.pdf" class="btn btn-link" title="Izvornik, SHA-256 {{printf "%.16s" .IzvornikCOP.Sazetak}}…">Potpisani PDF</a>
 </div>
@@ -187,23 +187,23 @@
      tu nema što popraviti. */}}
 <div class="alert alert-warning cop-ovjera">
   {{icon "lock"}}
-  <p><strong>Dnevnik je ovjeren.</strong> Zaključio i potpisao {{.Journal.Zakljucio}}, {{.Journal.ZakljucenoAt.Format "2. 1. 2006. u 15:04"}}.
+  <p><strong>Dnevnik je ovjeren.</strong> Zaključio i potpisao {{.Journal.Zakljucio}}, {{(localTime .Journal.ZakljucenoAt).Format "2. 1. 2006. u 15:04"}}.
     Izvornik dnevnika, PDF kakav je ovjeren, nije na ovom računalu, pa se ovdje ne može otvoriti ni provjeriti.
     Ovo računalo ga traži razmjenom; ako ti treba sada, otvori ga na računalu na kojem je dnevnik ovjeren.</p>
 </div>
 {{else if .IzvornikCOP.NijeProcitan}}
 {{/* Izvornik se nije dao pročitati: ne zna se je li neispravan, pa se to
      i ne tvrdi. */}}
-<div class="alert alert-error">{{icon "x"}} <strong>Dnevnik je ovjeren ({{.Journal.Zakljucio}}, {{.Journal.ZakljucenoAt.Format "2. 1. 2006. u 15:04"}}), ali se izvornik dnevnika nije dao pročitati</strong>, pa se ovdje ne može otvoriti ni provjeriti. Pokušaj ponovno; ako se ponovi, javi administratoru.</div>
+<div class="alert alert-error">{{icon "x"}} <strong>Dnevnik je ovjeren ({{.Journal.Zakljucio}}, {{(localTime .Journal.ZakljucenoAt).Format "2. 1. 2006. u 15:04"}}), ali se izvornik dnevnika nije dao pročitati</strong>, pa se ovdje ne može otvoriti ni provjeriti. Pokušaj ponovno; ako se ponovi, javi administratoru.</div>
 {{else}}
-<div class="alert alert-error">{{icon "x"}} <strong>Dnevnik je ovjeren ({{.Journal.Zakljucio}}, {{.Journal.ZakljucenoAt.Format "2. 1. 2006. u 15:04"}}), ali izvornik nije ispravan:</strong> {{.IzvornikCOP.Greska}}. Javi administratoru: ispravan izvornik stiže razmjenom s drugog računala.</div>
+<div class="alert alert-error">{{icon "x"}} <strong>Dnevnik je ovjeren ({{.Journal.Zakljucio}}, {{(localTime .Journal.ZakljucenoAt).Format "2. 1. 2006. u 15:04"}}), ali izvornik nije ispravan:</strong> {{.IzvornikCOP.Greska}}. Javi administratoru: ispravan izvornik stiže razmjenom s drugog računala.</div>
 {{end}}
 {{else if and .Journal.EndedAt (or .VoditeljCOP (not .Journal.Reconstruction))}}
 {{/* Zaključen, a još neovjeren: ovjeru radi voditelj COP-a ili zamjenik,
      lozinkom svog potpisnog ključa. Ostali vide samo da ovjera čeka, osim u
      prijepisu, koji ima svoju traku. */}}
 <div class="list-kartica cop-ovjera-ceka">
-  <p class="cop-ovjera-naslov">{{icon "lock"}} Kraj obrane upisan je {{.Journal.EndedAt.Format "2. 1. 2006."}}</p>
+  <p class="cop-ovjera-naslov">{{icon "lock"}} Kraj obrane upisan je {{(localTime .Journal.EndedAt).Format "2. 1. 2006."}}</p>
   {{if .VoditeljCOP}}
   <p class="reading-meta">Još treba ovjeriti dnevnik. Dnevnik se zaključi, pretvori u PDF i potpiše tvojim potpisnim ključem. Nakon toga se više ne mijenja. Rukovoditelj sektora dobiva ga na znanje.</p>
   <form method="POST" action="/dnevnici/{{.Journal.ID}}/ovjera" class="cop-ovjera-obrazac" onsubmit="return confirm('Zaključiti dnevnik, pretvoriti ga u PDF i elektronički potpisati? Nakon toga se više ne mijenja.');">

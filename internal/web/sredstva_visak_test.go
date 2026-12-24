@@ -15,6 +15,33 @@ import (
 	webassets "gocop/web"
 )
 
+// stvarneStraniceSredstava otvara stranicu skladišta ili Na terenu s pravim
+// predloškom, kao uprava sektora
+func stvarneStraniceSredstava(t *testing.T, o *okolinaSredstava) func(put string) string {
+	t.Helper()
+	predlosci, err := fs.Sub(webassets.Files, "templates")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewMtsHandler(func() *service.MtsService { return o.svc }, o.h.users, nil, nil, func(ime string) *template.Template {
+		return template.Must(template.New("base.html").Funcs(templateFuncs()).ParseFS(predlosci, DijeloviPredloska(ime)...))
+	})
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /sredstva/skladista/{id}", h.ShowSkladiste)
+	mux.HandleFunc("GET /sredstva/na-terenu", h.ShowNaTerenu)
+	return func(put string) string {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, put, nil)
+		c := context.WithValue(context.WithValue(r.Context(), contextKeyUser, o.osoba), contextKeyPerms, upravaSredstava())
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r.WithContext(c))
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", put, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+}
+
 // Pošiljka kojoj je zaprimljeno više nego što je poslano stoji na stranici
 // oba skladišta, s obje količine; otpis viška nudi samo odredište
 func TestStranicaPokazujeVisakPosiljke(t *testing.T) {
@@ -48,26 +75,7 @@ func TestStranicaPokazujeVisakPosiljke(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	predlosci, err := fs.Sub(webassets.Files, "templates")
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := NewMtsHandler(func() *service.MtsService { return o.svc }, o.h.users, nil, nil, func(ime string) *template.Template {
-		return template.Must(template.New("base.html").Funcs(templateFuncs()).ParseFS(predlosci, DijeloviPredloska(ime)...))
-	})
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /sredstva/skladista/{id}", h.ShowSkladiste)
-	mux.HandleFunc("GET /sredstva/na-terenu", h.ShowNaTerenu)
-	stranica := func(put string) string {
-		r := httptest.NewRequest(http.MethodGet, put, nil)
-		c := context.WithValue(context.WithValue(r.Context(), contextKeyUser, o.osoba), contextKeyPerms, upravaSredstava())
-		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, r.WithContext(c))
-		if w.Code != http.StatusOK {
-			t.Fatalf("%s: %d %s", put, w.Code, w.Body.String())
-		}
-		return w.Body.String()
-	}
+	stranica := stvarneStraniceSredstava(t, o)
 	kolicine := []string{"Zaprimljeno više nego što je poslano", "poslano 5 kom", "zaprimljeno 10 kom", "višak 5 kom"}
 	const gumb = "Otpiši višak"
 	ocekuj(t, "odredište", stranica("/sredstva/skladista/"+darda.ID), append([]string{gumb, "/promet/novo?vrsta=OTPIS&amp;sredstvo=lopata"}, kolicine...), []string{"Stiže · "})

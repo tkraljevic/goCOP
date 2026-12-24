@@ -233,7 +233,7 @@ func TestKopijaKljucaUPostavkama(t *testing.T) {
 		ima  []string
 	}{
 		{"bez kopije", SettingsPageData{Network: ured.NetworkInfo()}, []string{"spremiKopijuKljuca()", "Kopija još nije spremljena.", `id="kopija-racun"`}},
-		{"s kopijom", SettingsPageData{Network: ured.NetworkInfo(), KopijaKljuca: time.Date(2026, 10, 23, 15, 4, 0, 0, time.Local)}, []string{"Kopija postoji: zadnji put spremljena ili učitana 23.10.2026 15:04."}},
+		{"s kopijom", SettingsPageData{Network: ured.NetworkInfo(), KopijaKljuca: time.Date(2026, 10, 23, 15, 4, 0, 0, models.Zagreb)}, []string{"Kopija postoji: zadnji put spremljena ili učitana 23.10.2026 15:04."}},
 		{"bez ključa", SettingsPageData{Network: bezKljuca.NetworkInfo()}, []string{"ucitajKopijuKljuca()", `id="kljuc-datoteka"`}},
 	} {
 		c.data.CurrentUser, c.data.Permissions = adminIvic, admin

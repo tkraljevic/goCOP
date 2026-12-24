@@ -404,7 +404,7 @@ func templateFuncs() template.FuncMap {
 			if t.IsZero() {
 				return "-"
 			}
-			return t.Format("02.01.2006 15:04")
+			return t.In(models.Zagreb).Format("02.01.2006 15:04")
 		},
 		"istekDuznosti":  istekDuznosti,
 		"istekPrijasnje": istekPrijasnje,

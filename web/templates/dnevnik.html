@@ -34,8 +34,8 @@
     {{if $j.Supervisor}}<div><dt>{{if $j.IsDefense}}Nadzorni inženjer{{else}}Ovlaštenik{{end}}</dt><dd>{{$j.Supervisor}}</dd></div>{{end}}
     {{if $j.SupervisorDeputy}}<div><dt>Zamjenik</dt><dd>{{$j.SupervisorDeputy}}</dd></div>{{end}}
     {{if $j.Contract}}<div><dt>Ugovor</dt><dd>{{$j.Contract}}</dd></div>{{end}}
-    {{if $j.StartedAt}}<div><dt>Početak</dt><dd>{{$j.StartedAt.Format "2. 1. 2006."}}</dd></div>{{end}}
-    {{if $j.EndedAt}}<div><dt>Završetak</dt><dd>{{$j.EndedAt.Format "2. 1. 2006."}}</dd></div>{{end}}
+    {{if $j.StartedAt}}<div><dt>Početak</dt><dd>{{(localTime $j.StartedAt).Format "2. 1. 2006."}}</dd></div>{{end}}
+    {{if $j.EndedAt}}<div><dt>Završetak</dt><dd>{{(localTime $j.EndedAt).Format "2. 1. 2006."}}</dd></div>{{end}}
   </dl>
   {{if and (not $j.Contractor) .CanManage}}<p class="usluga-prazna-naslovnica">Naslovnica je prazna: upiši izvođača i nadzor.</p>{{end}}
 </section>
