@@ -366,7 +366,7 @@ func pocisti(dir string, n int) error {
 		if i < n {
 			continue
 		}
-		_ = os.Remove(filepath.Join(dir, b))
+		_ = os.Remove(filepath.Join(dir, b)) // ako ostane, briše je sljedeće čišćenje
 	}
 	for _, s := range stavke {
 		pocistiPomocnu(dir, s.Name())
