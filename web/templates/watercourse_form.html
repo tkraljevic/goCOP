@@ -17,7 +17,7 @@
   </div>
 </div>
 
-<form class="form-page form-wide"{{if .IsEdit}} onsubmit="return spremiLetve()"{{end}} method="POST" action="{{if .IsEdit}}/api/watercourses/update{{else}}/api/watercourses/create{{end}}">
+<form class="form-page form-wide"{{if .IsEdit}} onsubmit="return spremiLetve()"{{end}} method="POST" action="{{if .IsEdit}}/api/watercourses/update{{else}}/api/watercourses/create{{end}}" data-zadrzi-upisano>
   {{if .IsEdit}}<input type="hidden" name="code" value="{{.Water.Code}}">{{end}}
 
   <section class="list-kartica">
@@ -139,8 +139,8 @@
       <button type="button" class="btn btn-sm btn-secondary" onclick="dodajLetvu()">{{icon "plus"}} Dodaj</button>
     </div>
     <datalist id="sve-letve">{{range .SveLetve}}<option value="{{.Name}}{{if .Watercourse}} · {{.Watercourse}}{{end}}">{{end}}</datalist>
-    <input type="hidden" name="extra_station_ids" id="extra_station_ids">
-    <input type="hidden" name="link_station_ids" id="link_station_ids">
+    <input type="hidden" name="extra_station_ids" id="extra_station_ids" data-zadrzi>
+    <input type="hidden" name="link_station_ids" id="link_station_ids" data-zadrzi>
   </div>
   {{end}}
   </section>
@@ -206,6 +206,9 @@ function spremiLetve() {
   return true;
 }
 document.getElementById('letva-unos').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); dodajLetvu(); } });
+// letve vraćene poslije odbijenog spremanja (initZadrziUpisano)
+document.getElementById('extra_station_ids').addEventListener('change', e => { dodatne = JSON.parse(e.target.value || '[]'); prikaziLetve(); });
+document.getElementById('link_station_ids').addEventListener('change', e => { zaVezati = JSON.parse(e.target.value || '[]').filter(id => !VLASTITE.includes(id)); prikaziLetve(); });
 prikaziLetve();
 </script>
 {{end}}
