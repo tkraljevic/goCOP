@@ -140,6 +140,55 @@ func TestPotpisanaPrijavaIdeNaPregled(t *testing.T) {
 	}
 }
 
+// Na pregled ide samo račun kojem su prava poslije obnove drukčija nego u
+// verziji koja odlučuje. Kad su ista, nema se što pregledati ni uz potvrđenu
+// prijavu. Kad je poslije potvrđene prijave stigla još jedna, s točnim
+// podacima, prava su i dalje po potvrđenoj. Kad je odbijena sama izmjena,
+// prava su drukčija jer je tako odlučeno.
+func TestNaPregledSamoDrugaPrava(t *testing.T) {
+	bezUprave := func(u *models.User) { u.IsGlobalAdmin = false }
+	for ime, s := range map[string]struct {
+		izmjena     func(*models.User)
+		jos, odbije bool // poslije prijave stigne prijava s točnim podacima; izmjena je odbijena
+		pregledati  bool
+	}{
+		"ista prava":          {izmjena: func(u *models.User) { u.Phone = "2" }},
+		"druga prava":         {izmjena: bezUprave, pregledati: true},
+		"stigla je i točna":   {izmjena: bezUprave, jos: true, pregledati: true},
+		"izmjena je odbijena": {izmjena: bezUprave, odbije: true},
+		"druga lozinka":       {izmjena: func(u *models.User) { u.PasswordHash = "nova" }, pregledati: true},
+	} {
+		m := novaMreza(t, laptopMreze)
+		k := m.kljucem
+		u := noviAdmin("ana.anic")
+		prijava := pregaziRacun(t, k, u, 10, s.izmjena, false)
+		povijest, err := k.rec.History(ctxRaz, EntityUsers, u.ID.String())
+		nuzno(t, err)
+		izmjena := povijest[1]
+		if s.jos {
+			kad := time.Now().Add(-57 * time.Minute)
+			_, err := k.rec.Apply(ctxRaz, []ledger.Version{verzijaRacuna(t, u, kad, vrijemeIzmjene(izmjena), 13, s.izmjena)})
+			nuzno(t, err)
+		}
+		tx, err := k.db.Begin()
+		nuzno(t, err)
+		nuzno(t, potpisiOdluku(ctxRaz, tx, k.rec, m.potpis, prijava, razmjena.OdlukaPotvrdeno, razmjena.NacinIzmjena, ""))
+		if s.odbije {
+			nuzno(t, potpisiOdluku(ctxRaz, tx, k.rec, m.potpis, izmjena, razmjena.OdlukaOdbijeno, razmjena.NacinOdluka, "ana"))
+		}
+		nuzno(t, tx.Commit())
+		vracene, err := obnoviPrviPut(k)
+		nuzno(t, err)
+		ima := false
+		for _, v := range vracene {
+			ima = ima || v.Pregledati
+		}
+		if ima != s.pregledati {
+			t.Errorf("%s: na pregledu %v, a treba %v: %+v, račun %s", ime, ima, s.pregledati, vracene, stupacRacuna(t, k, u.ID, "is_global_admin"))
+		}
+	}
+}
+
 // Izmjena s laptopa stigla je prije prijave na uredskom računalu, a poslije
 // nje je upisana prijava koja izmjenu ima. Na površini su stari podaci iako
 // zadnja verzija nije zastarjela, pa se račun vrati i ide na popis.

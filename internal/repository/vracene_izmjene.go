@@ -28,16 +28,19 @@ type VracenaIzmjena struct {
 	// Vraceno kaže što se promijenilo, riječima za administratora
 	Vraceno []string
 	// Pregledati: prava iz zastarjele prijave potvrđena su ključem mreže, pa
-	// ostaju po njoj
+	// su ostala drukčija nego u zadnjoj izmjeni
 	Pregledati bool
 	Kad        time.Time
 }
 
-// racunPrije je račun s površine prije obnove
+// racunPrije je račun s površine prije obnove. potvrdjeno: prava mogu ostati
+// po zastarjeloj prijavi (imaPotvrdu), pa se nakon obnove uspoređuju s onima iz
+// verzije koja odlučuje (vazeca).
 type racunPrije struct {
-	id      string
-	u       models.User
-	potpisi bool
+	id         string
+	u          models.User
+	potvrdjeno bool
+	vazeca     ledger.Version
 }
 
 // ObnoviRacunePrviPut je obnova površine (obnovi) pri pokretanju. Prvi put
@@ -84,26 +87,30 @@ func pregazeniRacuni(ctx context.Context, db *sql.DB) ([]racunPrije, bool, error
 }
 
 // dodajPregazen dodaje račun id kad u knjizi ima zastarjelu verziju, i kad ona
-// nije zadnja: stariji program ju je mogao ostaviti na površini. Prava po njoj
-// gledaju se samo dok je zadnja, jer je poslije o njima odlučeno iznova.
+// nije zadnja: stariji program ju je mogao ostaviti na površini
 func dodajPregazen(ctx context.Context, tx *sql.Tx, out []racunPrije, id string) ([]racunPrije, error) {
 	verzije, err := sveVerzijeTx(ctx, tx, EntityUsers, id)
-	_, stare := poIzmjeni(EntityUsers, verzije)
+	vrijede, stare := poIzmjeni(EntityUsers, verzije)
 	if err != nil || len(stare) == 0 {
 		return out, err
 	}
-	p := racunPrije{id: id}
+	p := racunPrije{id: id, vazeca: vrijede[len(vrijede)-1]}
 	p.u, err = getUserTx(ctx, tx, id)
-	if err == nil && stare[len(stare)-1].VersionID == verzije[len(verzije)-1].VersionID {
-		p.potpisi, err = imaPotvrdu(ctx, tx, id, stare)
+	if err == nil {
+		p.potvrdjeno, err = imaPotvrdu(ctx, tx, p.vazeca, stare)
 	}
 	return append(out, p), err
 }
 
-// imaPotvrdu: ključ mreže je potvrdio neku od zastarjelih verzija. Odbijena
-// ne mijenja prava, pa nju ne treba pregledati.
-func imaPotvrdu(ctx context.Context, tx *sql.Tx, id string, stare []ledger.Version) (bool, error) {
-	odluke, _, err := odlukeZaStanje(ctx, tx, EntityUsers, id)
+// imaPotvrdu: ključ mreže je potvrdio neku od zastarjelih verzija računa.
+// Zastarjela koju je odbio ne mijenja prava. Kad je odbio verziju koja
+// odlučuje, prava su drukčija jer je tako odlučeno, pa ni to ne treba
+// pregledati.
+func imaPotvrdu(ctx context.Context, tx *sql.Tx, vazeca ledger.Version, stare []ledger.Version) (bool, error) {
+	odluke, _, err := odlukeZaStanje(ctx, tx, EntityUsers, vazeca.EntityID)
+	if odluke.odbijena(vazeca.VersionID) {
+		return false, err
+	}
 	for _, z := range stare {
 		if _, potvrdeno := odluke.potvrde[z.VersionID]; potvrdeno {
 			return true, err
@@ -122,7 +129,7 @@ func usporediRacune(ctx context.Context, db *sql.DB, prije []racunPrije) ([]Vrac
 		if err != nil && !obrisan {
 			return out, err
 		}
-		v := VracenaIzmjena{Racun: p.id, Ime: p.u.FullName, Pregledati: p.potpisi, Kad: kad, Vraceno: stoSeVratilo(p.u, poslije)}
+		v := VracenaIzmjena{Racun: p.id, Ime: p.u.FullName, Pregledati: p.potvrdjeno && !obrisan && drugaPrava(p.vazeca, poslije), Kad: kad, Vraceno: stoSeVratilo(p.u, poslije)}
 		if obrisan {
 			v.Vraceno = []string{"račun je opet obrisan"}
 		}
@@ -131,6 +138,13 @@ func usporediRacune(ctx context.Context, db *sql.DB, prije []racunPrije) ([]Vrac
 		}
 	}
 	return out, nil
+}
+
+// drugaPrava javlja da račun nema prava, uključenost ili lozinku iz verzije v
+func drugaPrava(v ledger.Version, u models.User) bool {
+	var iz userVersion
+	err := json.Unmarshal(v.Payload, &iz)
+	return err != nil || u.IsGlobalAdmin != iz.IsGlobalAdmin || u.IsActive != iz.IsActive || u.PasswordHash != iz.PasswordHash
 }
 
 // vracenaLozinka ne kaže da je lozinka stara ili nova: administrator to ne može
