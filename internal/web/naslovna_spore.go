@@ -310,22 +310,12 @@ func karticaVodostaja(letve []models.GaugeSummary, prije func(models.GaugeSummar
 	k := glavaKartice(kVodostaji)
 	k.HitnoNaziv = "iznad praga"
 	for _, g := range letve {
-		// vodostaj upisan preko objekta stoji na letvi objekta, pa bi redak
-		// objekta bio ista letva još jednom
-		if g.Kvar != nil && g.Kvar.Oznacen {
-			if r, ok := redakOznacenog(g, sad); ok && g.StructureID == "" {
-				k.Redovi = append(k.Redovi, r)
-			}
-			continue
+		if len(k.Redovi) >= NajviseRedaka {
+			prije = bezPrije
 		}
-		if g.StructureID != "" || g.Latest == nil || g.Latest.LevelCm == nil || !g.FazaUzKvar().InForce() || sad.Sub(g.Latest.MeasuredAt) > NeaktualnoOcitanje {
-			continue
+		if r, ok := redakIznadPraga(g, prije, sad); ok {
+			k.Redovi = append(k.Redovi, r)
 		}
-		var p *int
-		if len(k.Redovi) < NajviseRedaka && g.Kvar == nil {
-			p = prije(g)
-		}
-		k.Redovi = append(k.Redovi, redakLetve(g, p, sad))
 	}
 	// letva u kvaru bez dobrog očitanja u 3 dana ne broji se, pa ide iza
 	slices.SortStableFunc(k.Redovi, func(a, b RedakKartice) int { return cmp.Compare(boolBroj(b.Hitno), boolBroj(a.Hitno)) })
@@ -335,22 +325,48 @@ func karticaVodostaja(letve []models.GaugeSummary, prije func(models.GaugeSummar
 	return k
 }
 
+// redakIznadPraga je redak letve na državnoj kartici Vodostaji; false kad
+// letva nije iznad praga ili joj je zadnje očitanje staro. Letva kojoj se
+// stadij nije dao odrediti (StadijUzKvar.StadijNepoznat) ostaje na kartici,
+// bez stadija. Objekt nema retka: vodostaj upisan preko objekta stoji na
+// letvi objekta, pa bi to bila ista letva još jednom.
+func redakIznadPraga(g models.GaugeSummary, prije func(models.GaugeSummary) *int, sad time.Time) (RedakKartice, bool) {
+	if g.StructureID != "" {
+		return RedakKartice{}, false
+	}
+	if g.Kvar != nil && g.Kvar.Oznacen {
+		return redakOznacenog(g, sad)
+	}
+	if !svjeze(g, sad) || g.Latest.LevelCm == nil {
+		return RedakKartice{}, false
+	}
+	if !g.FazaUzKvar().InForce() && !stadijSeNeZna(g.Kvar) {
+		return RedakKartice{}, false
+	}
+	return redakLetve(g, prije, sad), true
+}
+
 // redakLetve: ime, vrijeme očitanja i promjena u 24 h, vodostaj desno i
-// stupanj obrane ispod. U B stadij može biti iz zadnjeg dobrog očitanja,
-// pa uz njega piše iz kojeg.
-func redakLetve(g models.GaugeSummary, prije *int, sad time.Time) RedakKartice {
+// stupanj obrane ispod, kad je letva iznad praga. U B stadij može biti iz
+// zadnjeg dobrog očitanja, pa uz njega piše iz kojeg.
+func redakLetve(g models.GaugeSummary, prije func(models.GaugeSummary) *int, sad time.Time) RedakKartice {
 	cm, f := *g.Latest.LevelCm, g.FazaUzKvar()
 	r := RedakKartice{Ikona: "minus", Glavno: g.Name, Sporedno: satOcitanja(g.Latest.MeasuredAt, sad), Vrijednost: fmt.Sprintf("%d cm", cm),
-		URL: g.URL, Hitno: true, Oznaka: &OznakaRetka{Tekst: f.Label(), Razred: f.PillClass()}, Letva: g.StationID,
-		Staro: sad.Sub(g.Latest.MeasuredAt) > StaroOcitanje}
+		URL: g.URL, Letva: g.StationID, Staro: sad.Sub(g.Latest.MeasuredAt) > StaroOcitanje}
+	if f.InForce() {
+		r.Hitno, r.Oznaka = true, &OznakaRetka{Tekst: f.Label() + dodatakStadija(g.Kvar, sad), Razred: f.PillClass()}
+	}
 	if g.Kvar != nil {
-		// B i C: umjesto promjene u 24 h razlog, a iza stadija dodatak
+		// B i C: umjesto promjene u 24 h razlog, a iza stadija dodatak; bez
+		// stadija dodatak je ovdje
+		if stadijSeNeZna(g.Kvar) {
+			r.Sporedno += " · " + g.Kvar.Dodatak
+		}
 		r.Sporedno += " · " + g.Kvar.Razlog
-		r.Oznaka.Tekst += dodatakStadija(g.Kvar, sad)
 		return r
 	}
-	if prije != nil {
-		d := cm - *prije
+	if p := prije(g); p != nil {
+		d := cm - *p
 		r.Sporedno += fmt.Sprintf(" · %+d cm u 24 h", d)
 		r.Ikona = map[bool]string{true: "trending-up", false: "trending-down"}[d >= 0]
 	}
@@ -398,11 +414,9 @@ func redakOznacenog(g models.GaugeSummary, sad time.Time) (RedakKartice, bool) {
 	return r, true
 }
 
-// stadijSeNeZna javlja da letva u A ima zadnje dobro očitanje, ali se
-// njegov stadij ne zna jer se pragovi letve nisu dali pročitati.
-func stadijSeNeZna(k *models.StadijUzKvar) bool {
-	return k.Faza == models.PhaseUnknown && k.Neprovjereno
-}
+// stadijSeNeZna javlja da se stadij letve uz kvar uređaja nije dao
+// odrediti, pa ona ostaje na kartici s brojem i „nije provjereno”.
+func stadijSeNeZna(k *models.StadijUzKvar) bool { return k != nil && k.StadijNepoznat }
 
 // StaroOcitanje je koliko staro očitanje kartica pokazuje sivo: letva
 // koja se očitava jednom na dan ima ga dan ranije

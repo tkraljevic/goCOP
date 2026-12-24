@@ -62,13 +62,25 @@ func dodatakStadija(k *models.StadijUzKvar, sad time.Time) string {
 }
 
 // znackaPopisa je značka stadija u retku popisa Očitanja; nil kad letva
-// nije iznad praga.
+// nije iznad praga. Kad se stadij nije dao odrediti, siva je i kaže samo
+// „nije provjereno”.
 func znackaPopisa(g models.GaugeSummary, sad time.Time) *ZnackaStadija {
 	f := g.FazaUzKvar()
-	if g.Latest == nil || !f.InForce() {
+	switch {
+	case g.Latest == nil:
+		return nil
+	case stadijSeNeZna(g.Kvar):
+		return znackaNeprovjereno()
+	case !f.InForce():
 		return nil
 	}
 	return &ZnackaStadija{Tekst: f.Label() + dodatakStadija(g.Kvar, sad), Razred: f.BadgeClass()}
+}
+
+// znackaNeprovjereno je siva značka „nije provjereno”, kad stadija nema jer
+// se kvar uređaja ili zadnje dobro očitanje ne da provjeriti.
+func znackaNeprovjereno() *ZnackaStadija {
+	return &ZnackaStadija{Tekst: service.StanjeOcitanja{Slucaj: service.KvarNeprovjeren}.Dodatak(), Razred: "badge-inactive"}
 }
 
 // bezProvjereKvara je rečenica ispod popisa kad se za letve na njemu iznad

@@ -410,25 +410,12 @@ func karticaVodostajaMjesta(letve []models.GaugeSummary, prije func(models.Gauge
 	k := glavaKartice(kVodostaji)
 	k.HitnoNaziv = "iznad praga"
 	for _, g := range letve {
-		if g.Kvar != nil && g.Kvar.Oznacen {
-			if r, ok := redakOznacenogMjesta(g, sad); ok {
-				if d := dionice[g.StationID]; d != "" {
-					r.Sporedno += " · za " + d
-				}
-				k.Redovi = append(k.Redovi, r)
-			}
+		if len(k.Redovi) >= NajviseRedaka {
+			prije = bezPrije
+		}
+		r, ok := redakMjesta(g, prije, sad)
+		if !ok {
 			continue
-		}
-		if !svjeze(g, sad) || g.Latest.LevelCm == nil {
-			continue
-		}
-		var p *int
-		if len(k.Redovi) < NajviseRedaka && g.Kvar == nil {
-			p = prije(g)
-		}
-		r := redakLetve(g, p, sad)
-		if !g.FazaUzKvar().InForce() {
-			r.Oznaka, r.Hitno = nil, false
 		}
 		if d := dionice[g.StationID]; d != "" {
 			r.Sporedno += " · za " + d
@@ -440,6 +427,18 @@ func karticaVodostajaMjesta(letve []models.GaugeSummary, prije func(models.Gauge
 		k.Prazno = &PraznaKartica{Vrsta: PraznoCeka, Tekst: prazno}
 	}
 	return k
+}
+
+// redakMjesta je redak letve na kartici područja, sektora ili dionice;
+// false bez svježeg očitanja s vodostajem.
+func redakMjesta(g models.GaugeSummary, prije func(models.GaugeSummary) *int, sad time.Time) (RedakKartice, bool) {
+	if g.Kvar != nil && g.Kvar.Oznacen {
+		return redakOznacenogMjesta(g, sad)
+	}
+	if !svjeze(g, sad) || g.Latest.LevelCm == nil {
+		return RedakKartice{}, false
+	}
+	return redakLetve(g, prije, sad), true
 }
 
 // redakOznacenogMjesta je redak letve pod ručnom oznakom kvara na kartici

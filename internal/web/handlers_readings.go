@@ -578,12 +578,12 @@ func (h *ReadingsHandler) ShowOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	shown := filtrirajLetve(all, &data, moje)
 	data.Okno, data.Odabrana = q.Get("okno") == "1", q.Get("odabrana")
-	// letva u A ide po stadiju zadnjeg dobrog već pri dijeljenju na
-	// stranice, inače bi letva u obrani ostala na drugoj stranici; stanje
-	// uređaja čita se poslije, samo za letve stranice; oba čitanja zajedno
-	// čekaju najviše jedan rok
+	// letva kojoj je stadij iz zadnjeg dobrog očitanja ide po njemu već pri
+	// dijeljenju na stranice, inače bi letva u obrani ostala na drugoj
+	// stranici; stanje uređaja ostalih čita se poslije, samo za letve
+	// stranice; oba čitanja zajedno čekaju najviše jedan rok
 	ctxKvara := service.SJednimRokom(ctx)
-	poKvaru := h.readingService.UzKvar(ctxKvara, h.provjeraKvara(), shown, map[string]service.UredjajLetve{})
+	poKvaru := h.readingService.UzKvarZaPoredak(ctxKvara, h.provjeraKvara(), shown)
 	data.Gauges, data.Pager = paginate(poKvaru, r, poStraniciPopisa(data.Okno))
 	data.Protok = map[string]ProtokLetve{}
 	for _, g := range data.Gauges {

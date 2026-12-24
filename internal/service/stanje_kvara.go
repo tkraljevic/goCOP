@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -263,8 +264,9 @@ func vodostajUzKvar(rds []models.Reading, k KvarLetve, trenutak StanjeOcitanja,
 	return nil, kvar
 }
 
-// Dobro javlja je li očitanje o dobro za stadij letve u A: nije ni A ni B,
-// isto pravilo kao kad dokument bira broj (vodostajUzKvar).
+// Dobro javlja je li očitanje o dobro za stadij letve čiji je uređaj u
+// kvaru: samo nije ni A ni B, isto pravilo kao kad dokument bira broj
+// (vodostajUzKvar).
 func (k KvarLetve) Dobro(o models.Reading) bool { return !k.Za(o).preskace() }
 
 // UredjajOznacen javlja je li uređaj letve pod ručnom oznakom kvara, gledano
@@ -469,6 +471,25 @@ func (p *ProvjeraKvara) uredjaj(ctx context.Context, sifra string) UredjajLetve 
 		u.greska = true
 	} else if kv != nil && kv.Oznaka == nil {
 		u.kvarovi = []prepoznatKvar{{od: kv.Pocetak(), razlog: razlogPrepoznatog(*kv)}}
+	}
+	return u
+}
+
+// uredjajPopisa je uredjaj, a letvi u B i svi kvarovi koje je program
+// prepoznao u ProzorDobrog: iz njih se traži zadnje dobro očitanje, pa
+// popis i stranica letve (Trenutno) nađu isto. Kvar koji traje javlja se
+// odmah; kad se ostali ne daju pročitati ili ne stignu, vrijedi samo on.
+func (p *ProvjeraKvara) uredjajPopisa(ctx context.Context, sifra string, javi func(UredjajLetve)) UredjajLetve {
+	u := p.uredjaj(ctx, sifra)
+	nepotvrden := len(u.kvarovi) > 0 || !u.cekaOd.IsZero()
+	if !nepotvrden || u.greska || p.naucenost(ctx, sifra) != plato.Naucena {
+		return u
+	}
+	javi(u)
+	sada := p.sada()
+	r := p.uredjajRazdoblja(ctx, sifra, sada.Add(-ProzorDobrog), sada)
+	if !r.greska {
+		u.kvarovi = slices.Concat(u.kvarovi, r.kvarovi)
 	}
 	return u
 }

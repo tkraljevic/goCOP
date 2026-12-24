@@ -11,17 +11,24 @@ type StadijUzKvar struct {
 	Dodatak string
 	// Neprovjereno: slučaj C, provjera kvara trenutno ne radi
 	Neprovjereno bool
+	// StadijNepoznat: stadij se nije dao odrediti, jer se zadnje dobro
+	// očitanje (B) ili pragovi letve (A i B) nisu dali pročitati. Letva
+	// ostaje na popisima uz „nije provjereno”, bez stadija
+	StadijNepoznat bool
 	// Razlog je kratki razlog malim slovom („mjerni uređaj je u kvaru”)
 	Razlog string
-	// Dobro je u A zadnje dobro očitanje; nil kad ga nema u zadnjih 14 dana
+	// Dobro je u A zadnje dobro očitanje; nil kad ga nema u zadnjih 14
+	// dana. U B je zadano samo kad je njegov stadij viši od stadija zadnjeg
+	// očitanja
 	Dobro *Reading
-	// Faza je u A stadij iz Dobro (PhaseUnknown bez njega), a u B i C
-	// stadij zadnjeg očitanja
+	// Faza je u A stadij iz Dobro (PhaseUnknown bez njega), u B viši od
+	// dvaju, iz zadnjeg i iz zadnjeg dobrog očitanja, a u C stadij zadnjeg
+	// očitanja
 	Faza DefensePhase
 }
 
 // FazaUzKvar je stadij letve za prikaz: bez kvara stadij zadnjeg očitanja,
-// u A stadij zadnjeg dobrog.
+// a uz kvar StadijUzKvar.Faza.
 func (g GaugeSummary) FazaUzKvar() DefensePhase {
 	if g.Kvar == nil {
 		return g.Phase
