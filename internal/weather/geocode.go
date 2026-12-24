@@ -101,8 +101,9 @@ func koordinate(sirina, duzina string) (lat, lon float64, ok bool) {
 	return lat, lon, true
 }
 
-// MjestoIzNaziva vadi grad iz "VGI Vuka, Osijek" ili "Podcentar Osijek":
-// ono iza zadnjeg zareza, inače zadnja riječ
+// MjestoIzNaziva vadi grad iz naziva ispostave ili podcentra: ono iza
+// zadnjeg zareza, a bez zareza sve iza poznatog početka („VGI”, „Podcentar”,
+// „Ispostava”).
 func MjestoIzNaziva(s string) string {
 	s = strings.TrimSpace(s)
 	if i := strings.LastIndex(s, ","); i >= 0 {
@@ -112,5 +113,9 @@ func MjestoIzNaziva(s string) string {
 	if len(dijelovi) == 0 {
 		return ""
 	}
-	return dijelovi[len(dijelovi)-1]
+	switch strings.ToLower(dijelovi[0]) {
+	case "vgi", "podcentar", "ispostava":
+		dijelovi = dijelovi[1:]
+	}
+	return strings.Join(dijelovi, " ")
 }
