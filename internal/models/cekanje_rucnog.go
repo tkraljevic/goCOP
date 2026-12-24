@@ -78,8 +78,8 @@ type CekanjeRucnog struct {
 	// NeSlazuSeOd je prvo od uzastopnih ručnih očitanja koja se s uređajem
 	// ne slažu, a završavaju onim od kojega se čeka; nula kad ispred njega
 	// takvih nema. Čekanje ne pomiče: treba samo računu prognoze, koji
-	// između takvih ručnih ne uzima uređaj. Daje ga samo upit za jednu
-	// letvu (ReadingRepository.CekanjeRucnog).
+	// između takvih ručnih ne uzima uređaj. Daje ga samo upit za račun
+	// prognoze (ReadingRepository.CekanjeRucnogZaPrognozu).
 	NeSlazuSeOd time.Time
 }
 

@@ -106,7 +106,7 @@ func (p *prijeRucnog) rucnoU(h, minuta, cm int) *models.Reading {
 
 func (p *prijeRucnog) osvjezivac() *Osvjezivac {
 	return &Osvjezivac{Ocitanja: p.baza, CekanjeRucnog: func(ctx context.Context, letva string) (models.CekanjeRucnog, error) {
-		return p.ocitano.CekanjeRucnog(ctx, letva, p.sada)
+		return p.ocitano.CekanjeRucnogZaPrognozu(ctx, letva, p.sada)
 	}}
 }
 
@@ -473,7 +473,10 @@ func neMijenjaEvidenciju(t *testing.T, prethodno int) {
 		t.Error("račun je promijenio arhivu")
 	}
 	uredjajDo(t, "izmjereno", p.niz((*Osvjezivac).ucitajIzmjereni), 55, 149)
-	s, err := NovoSito(p.baza, nil, nil).SCekanjemRucnog(o.CekanjeRucnog).Prosij(context.Background(), "srednja", p.pocetak, p.sada)
+	ceka := func(ctx context.Context, letva string) (models.CekanjeRucnog, error) {
+		return p.ocitano.CekanjeRucnog(ctx, letva, p.sada)
+	}
+	s, err := NovoSito(p.baza, nil, nil).SCekanjemRucnog(ceka).Prosij(context.Background(), "srednja", p.pocetak, p.sada)
 	if err != nil {
 		t.Fatal(err)
 	}

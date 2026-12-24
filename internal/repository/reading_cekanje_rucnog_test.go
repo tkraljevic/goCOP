@@ -1,10 +1,13 @@
 package repository
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log"
 	"maps"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -316,14 +319,59 @@ func TestRucnaZaredomNeSlazuSe(t *testing.T) {
 			for _, r := range x.rucna {
 				o.rucno(o.bara, sat(r.h), r.cm)
 			}
-			c, err := o.readings.CekanjeRucnog(o.ctx, o.bara.Code, sat(30))
+			c, err := o.readings.CekanjeRucnogZaPrognozu(o.ctx, o.bara.Code, sat(30))
 			if err != nil || !c.Od.Equal(sat(x.od)) || c.Stanje != x.stanje || !c.PrvoRucno().Equal(sat(x.prvo)) || c.NeSlazuSeOd.IsZero() != x.bezRanije {
 				t.Errorf("%+v (%v)", c, err)
+			}
+			if b, err := o.readings.CekanjeRucnog(o.ctx, o.bara.Code, sat(30)); err != nil || !b.Od.Equal(c.Od) || b.Stanje != c.Stanje || !b.NeSlazuSeOd.IsZero() {
+				t.Errorf("čekanje bez niza ispred: %+v (%v)", b, err)
 			}
 			ctx, otkazi := context.WithCancel(o.ctx)
 			otkazi()
 			if _, err := o.readings.neSlazuSeOd(ctx, o.bara.ID.String(), sat(x.od)); !errors.Is(err, context.Canceled) {
 				t.Errorf("prekinuto čitanje: %v", err)
+			}
+		})
+	}
+}
+
+// Kad se ranija ručna očitanja ne daju pročitati, letva i dalje čeka: gubi
+// se samo podatak o nizu ispred, a greška ide u dnevnik. Neispravan redak
+// ne smije proći kao ručno od nula centimetara. Neispravno ručno je dublje
+// od dvadeset zadnjih, koja čita i stanje ispravka.
+func TestCekanjeOstajeKadRanijaRucnaNeProcita(t *testing.T) {
+	pocetak := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	sat := func(h int) time.Time { return pocetak.Add(time.Duration(h) * time.Hour) }
+	for ime, x := range map[string]struct {
+		izvor string
+		h     int // sat čiji vodostaj nije cijeli broj
+	}{
+		"ručno":           {models.ReadingSourceManual, 3},
+		"uređaj uz ručno": {models.ReadingSourceImport, 10},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			o, kraj := novaOkolinaCekanja(t)
+			defer kraj()
+			for h := range 30 {
+				o.preuzeto(o.bara, 0, sat(h))
+			}
+			for h := 3; h <= 24; h++ {
+				o.rucno(o.bara, sat(h), 300)
+			}
+			if _, err := o.readings.db.Exec(`UPDATE readings SET level_cm = 290.5 WHERE station_id = ? AND source = ? AND measured_at = ?`,
+				o.bara.ID.String(), x.izvor, sat(x.h)); err != nil {
+				t.Fatal(err)
+			}
+			var dnevnik bytes.Buffer
+			prije := log.Writer()
+			log.SetOutput(&dnevnik)
+			defer log.SetOutput(prije)
+			c, err := o.readings.CekanjeRucnogZaPrognozu(o.ctx, o.bara.Code, sat(30))
+			if zelim := (models.CekanjeRucnog{Od: sat(24), Stanje: models.CekaDrugoRucno}); err != nil || !c.Od.Equal(zelim.Od) || c.Stanje != zelim.Stanje || !c.NeSlazuSeOd.IsZero() {
+				t.Errorf("%+v (%v), želim %+v", c, err, zelim)
+			}
+			if !strings.Contains(dnevnik.String(), o.bara.Code) {
+				t.Errorf("dnevnik bez greške: %q", dnevnik.String())
 			}
 		})
 	}

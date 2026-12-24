@@ -103,10 +103,22 @@ func sitoPrognoze(dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenit
 // (repository.ReadingRepository, models.CekanjeRucnog).
 type cekanjeRucnog interface {
 	CekanjeRucnog(ctx context.Context, sifra string, sada time.Time) (models.CekanjeRucnog, error)
+	CekanjeRucnogZaPrognozu(ctx context.Context, sifra string, sada time.Time) (models.CekanjeRucnog, error)
 	CekanjaRucnog(ctx context.Context, sada time.Time) (map[string]models.CekanjeRucnog, error)
 }
 
-// cekanjeLetve daje lancu i stranici Prognoze čekanje ručnog očitanja
+// cekanjeLanca daje lancu čekanje ručnog očitanja letve sada, s početkom
+// niza ručnih koja se s uređajem ne slažu; nil bez stanja.
+func cekanjeLanca(p cekanjeRucnog) func(context.Context, string) (models.CekanjeRucnog, error) {
+	if p == nil {
+		return nil
+	}
+	return func(ctx context.Context, letva string) (models.CekanjeRucnog, error) {
+		return p.CekanjeRucnogZaPrognozu(ctx, letva, time.Now())
+	}
+}
+
+// cekanjeLetve daje stranici Prognoze i izvozu čekanje ručnog očitanja
 // letve sada; nil bez stanja.
 func cekanjeLetve(p cekanjeRucnog) func(context.Context, string) (models.CekanjeRucnog, error) {
 	if p == nil {
@@ -131,7 +143,7 @@ func cekanjaLetvi(p cekanjeRucnog) func(time.Time) (map[string]models.CekanjeRuc
 // uzCekanje daje lancu i svježoj arhivi čekanje ručnog očitanja: lanac ne
 // uzima vrijednosti uređaja koje čekaju, a svježa arhiva ih izdvaja.
 func uzCekanje(osvjezivac *prognoza.Osvjezivac, ulagac *svjeza.Ulagac, p cekanjeRucnog) {
-	osvjezivac.CekanjeRucnog = cekanjeLetve(p)
+	osvjezivac.CekanjeRucnog = cekanjeLanca(p)
 	ulagac.CekanjaRucnog = cekanjaLetvi(p)
 }
 

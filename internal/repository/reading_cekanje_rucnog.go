@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log"
 	"time"
 
 	"gocop/internal/models"
@@ -19,20 +20,39 @@ import (
 // CekanjeRucnog vraća čekaju li vrijednosti mjernog uređaja letve ručno
 // očitanje i od kada; nula kad ne čekaju ili letve nema.
 func (r *ReadingRepository) CekanjeRucnog(ctx context.Context, sifra string, sada time.Time) (models.CekanjeRucnog, error) {
-	var id string
-	err := r.db.QueryRowContext(ctx, `SELECT id FROM stations WHERE code = ?`, sifra).Scan(&id)
+	_, c, err := r.cekanjeLetve(ctx, sifra, sada)
+	return c, err
+}
+
+// CekanjeRucnogZaPrognozu je CekanjeRucnog s početkom niza ručnih koja se s
+// uređajem ne slažu (NeSlazuSeOd). Treba ga samo račun prognoze. Kad se
+// ranija ručna ne daju pročitati, letva i dalje čeka, a greška se zapiše:
+// uređaj koji čeka ne smije zbog toga ući u račun.
+func (r *ReadingRepository) CekanjeRucnogZaPrognozu(ctx context.Context, sifra string, sada time.Time) (models.CekanjeRucnog, error) {
+	id, c, err := r.cekanjeLetve(ctx, sifra, sada)
+	if err != nil || !c.CekaRazliku() {
+		return c, err
+	}
+	prvo, err := r.neSlazuSeOd(ctx, id, c.Od)
+	if err != nil {
+		log.Printf("ranija ručna očitanja letve %s se ne daju pročitati: %v", sifra, err)
+		return c, nil
+	}
+	c.NeSlazuSeOd = prvo
+	return c, nil
+}
+
+// cekanjeLetve je čekanje letve po šifri i njezin id; prazno kad letve nema.
+func (r *ReadingRepository) cekanjeLetve(ctx context.Context, sifra string, sada time.Time) (id string, c models.CekanjeRucnog, err error) {
+	err = r.db.QueryRowContext(ctx, `SELECT id FROM stations WHERE code = ?`, sifra).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return models.CekanjeRucnog{}, nil
+		return "", c, nil
 	}
 	if err != nil {
-		return models.CekanjeRucnog{}, err
+		return "", c, err
 	}
 	s, err := r.StanjeIspravka(ctx, id, sada)
-	c := s.Cekanje()
-	if err == nil && c.CekaRazliku() {
-		c.NeSlazuSeOd, err = r.neSlazuSeOd(ctx, id, c.Od)
-	}
-	return c, err
+	return id, s.Cekanje(), err
 }
 
 // najviseRucnihPrijeCekanja je koliko se ručnih očitanja najviše čita prije
@@ -47,6 +67,9 @@ const najviseRucnihPrijeCekanja = 240
 func (r *ReadingRepository) neSlazuSeOd(ctx context.Context, stationID string, od time.Time) (time.Time, error) {
 	var prvo time.Time
 	rucna, err := r.rucnaPrije(ctx, stationID, od)
+	if err != nil {
+		return prvo, err
+	}
 	for _, o := range rucna {
 		s := models.StanjeIspravka{RucnoCm: o.cm, PomakCm: o.pomak}
 		if s.SirovoCm, _, s.ImaRucno, err = r.uredjajUz(ctx, stationID, o.kad); err != nil || !s.NeSlazeSe() {
@@ -54,7 +77,7 @@ func (r *ReadingRepository) neSlazuSeOd(ctx context.Context, stationID string, o
 		}
 		prvo = o.kad
 	}
-	return prvo, err
+	return prvo, nil
 }
 
 // rucnoSPomakom je ručno očitanje letve i ispravak prvog preuzetog očitanja
