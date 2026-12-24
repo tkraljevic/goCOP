@@ -113,7 +113,12 @@ func (p *prijeRucnog) ulaz() map[int]float64 { p.t.Helper(); return p.niz((*Osvj
 
 func (p *prijeRucnog) niz(citaj func(*Osvjezivac, context.Context, Izvor, time.Time) (Niz, error)) map[int]float64 {
 	p.t.Helper()
-	n, err := citaj(p.osvjezivac(), context.Background(), Izvor{Letva: "srednja", Velicina: "vodostaj"}, p.pocetak)
+	return p.nizLetve("srednja", citaj)
+}
+
+func (p *prijeRucnog) nizLetve(letva string, citaj func(*Osvjezivac, context.Context, Izvor, time.Time) (Niz, error)) map[int]float64 {
+	p.t.Helper()
+	n, err := citaj(p.osvjezivac(), context.Background(), Izvor{Letva: letva, Velicina: "vodostaj"}, p.pocetak)
 	if err != nil {
 		p.t.Fatal(err)
 	}
@@ -632,5 +637,35 @@ func TestPrijeRucnogUPolaSata(t *testing.T) {
 		if ulaz[sat] != float64(x.cmB) {
 			t.Errorf("%s: u satu ručnog %v, želim %d", ime, ulaz[sat], x.cmB)
 		}
+	}
+}
+
+// Letva koja ne javlja popunjava se iz susjeda ili s druge obale. Kad se
+// ondje ručno ne slaže s uređajem, razlika ne smije ni kroz popunu ući kao
+// skok u jednom satu.
+func TestPrijeRucnogNaSusjedu(t *testing.T) {
+	for ime, namjesti := range map[string]func(){
+		"susjed":      func() { Rekonstrukcije = map[string][]Susjed{"gornja": {{Letva: "srednja", Prosla: 3, Traje: 5}}} },
+		"druga obala": func() { Rekonstrukcije = map[string][]Susjed{}; ParoviObala = [][2]string{{"gornja", "srednja"}} },
+	} {
+		t.Run(ime, func(t *testing.T) {
+			postavi(t, &ParoviObala, nil)
+			p := novaPrijeRucnog(t, func(h int) bool { return h <= 70 })
+			namjesti()
+			// uređaj prije rupe nije posve miran, inače se susjed ne uzima (zivi)
+			if _, err := p.baza.Exec(`UPDATE readings SET level_cm = 104 WHERE station_id = ? AND measured_at = ?`,
+				p.letve["srednja"].ID.String(), p.kad(66)); err != nil {
+				t.Fatal(err)
+			}
+			p.rucno(74, 104)
+			p.rucno(79, 148)
+			ulaz := p.nizLetve("gornja", (*Osvjezivac).ucitajNiz)
+			if skok := najveciSkok(t, ulaz, 71, 79); skok > 9 {
+				t.Errorf("skok od %v cm u satu, želim najviše 9", skok)
+			}
+			if v := ulaz[79] - ulaz[73]; v != 48 {
+				t.Errorf("od 73. do 79. sata porast %v, želim 48 kao na ručnom", v)
+			}
+		})
 	}
 }

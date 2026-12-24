@@ -2,6 +2,7 @@ package prognoza
 
 import (
 	"maps"
+	"math"
 	"slices"
 
 	"gocop/internal/plato"
@@ -72,9 +73,10 @@ func prethodnoRucno(letva map[int64]sirovoOcitanje, b int64) (int64, bool) {
 
 // popuniPrijeRucnih zamijeni sate uređaja prije ručnih očitanja koja se s
 // uređajem ne slažu, razmak po razmak od zadnjeg takvog ručnog unatrag.
-// Vraća razmake koje je popunila rekonstrukcija. Stane na ručnom koje se
-// slagalo, kad je prethodno ručno starije od RekonstrukcijaProsla i kad
-// susjedi ne daju dovoljno sati: od tog razmaka unatrag ostaje uređaj.
+// Vraća te razmake; kratak je bez popunjenih sati (Sati je nula). Stane na
+// ručnom koje se slagalo, kad je prethodno ručno starije od
+// RekonstrukcijaProsla i kad susjedi ne daju dovoljno sati: od tog razmaka
+// unatrag ostaje uređaj.
 func popuniPrijeRucnih(letva map[int64]sirovoOcitanje, susjedi []Susjed, nizovi map[string]map[int64]sirovoOcitanje) []RekonstruiranaRupa {
 	var out []RekonstruiranaRupa
 	b, dalje := zadnjeNeslaganje(letva)
@@ -88,12 +90,25 @@ func popuniPrijeRucnih(letva map[int64]sirovoOcitanje, susjedi []Susjed, nizovi 
 		if !ok {
 			break
 		}
-		if r.Sati > 0 {
-			out = append(out, r)
-		}
+		out = append(out, r)
 		b = a
 	}
 	return out
+}
+
+// premostiPrijeRucnih priprema letvu iz koje se popunjava druga (susjed ili
+// letva s druge obale), da njezina razlika između uređaja i ručnog ne uđe u
+// drugu letvu kao skok. Kratak razmak prije ručnog koje se s uređajem ne
+// slaže zamijeni pravac između dva ručna, a u duljem ostaje uređaj, jer se
+// susjedi susjeda ne čitaju.
+func premostiPrijeRucnih(letva map[int64]sirovoOcitanje) {
+	for _, r := range popuniPrijeRucnih(letva, nil, nil) {
+		a, b := letva[r.Zadnje].cm.Int64, letva[r.Sljedece].cm.Int64
+		for t := r.Zadnje + 1; t < r.Sljedece; t++ {
+			udio := float64(t-r.Zadnje) / float64(r.Sljedece-r.Zadnje)
+			upisiCm(letva, t, a+int64(math.Round(float64(b-a)*udio)))
+		}
+	}
 }
 
 // popuniIzmedjuRucnih zamijeni sate uređaja između ručnih očitanja iz sati a
@@ -104,7 +119,7 @@ func popuniPrijeRucnih(letva map[int64]sirovoOcitanje, susjedi []Susjed, nizovi 
 func popuniIzmedjuRucnih(letva map[int64]sirovoOcitanje, a, b int64, susjedi []Susjed, nizovi map[string]map[int64]sirovoOcitanje) (RekonstruiranaRupa, bool) {
 	if b-a-1 <= RekonstrukcijaOd {
 		izbaciUredjajIzmedju(letva, a, b)
-		return RekonstruiranaRupa{}, true
+		return RekonstruiranaRupa{Zadnje: a, Sljedece: b}, true
 	}
 	bez := maps.Clone(letva)
 	izbaciUredjajIzmedju(bez, a, b)

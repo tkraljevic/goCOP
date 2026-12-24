@@ -315,7 +315,7 @@ func opisZastoja(z int64) string {
 // vraća što je popunila. Vlastito mjerenje se ne dira (izmjeren), osim sati
 // uređaja prije ručnih očitanja koja se s njim ne slažu (popuniPrijeRucnih).
 func Rekonstruiraj(letva map[int64]sirovoOcitanje, susjedi []Susjed, nizovi map[string]map[int64]sirovoOcitanje) []RekonstruiranaRupa {
-	out := popuniPrijeRucnih(letva, susjedi, nizovi)
+	out := slices.DeleteFunc(popuniPrijeRucnih(letva, susjedi, nizovi), func(r RekonstruiranaRupa) bool { return r.Sati == 0 })
 	sati := izmjereniSati(letva)
 	for i := 1; i < len(sati); i++ {
 		if r, ok := popuniProslu(letva, sati[i-1], sati[i], susjedi, nizovi); ok {
@@ -483,6 +483,7 @@ func (o *Osvjezivac) rekonstruiraj(ctx context.Context, letva string, sirovo map
 			continue
 		}
 		o.dopuniDrugomObalom(ctx, s.Letva, n, od)
+		premostiPrijeRucnih(n)
 		nizovi[s.Letva] = n
 	}
 	rupe := Rekonstruiraj(sirovo, susjedi, nizovi)
@@ -497,6 +498,7 @@ func (o *Osvjezivac) dopuniDrugomObalom(ctx context.Context, letva string, sirov
 		return
 	}
 	if drugo, err := o.ucitajSirovo(ctx, druga, od); err == nil {
+		premostiPrijeRucnih(drugo)
 		PopuniSirovo(sirovo, drugo)
 	}
 }
