@@ -84,12 +84,12 @@ func neprovedeno(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, kljuc ed
 	if err != nil || len(prije) == 0 {
 		return nil, err
 	}
-	v, err := verzijaTx(ctx, tx, p.VersionID)
-	if err != nil {
-		return nil, err
-	}
 	o := ogradePrava[p.Entitet]
-	sada, err := o.promjena(ctx, tx, v)
+	v, err := verzijaTx(ctx, tx, p.VersionID)
+	var sada promjenaPrava
+	if err == nil {
+		sada, err = o.promjena(ctx, tx, v)
+	}
 	ostaje := zajednicko(promjeneIz(p.Promjene), sada.promjene)
 	for _, d := range poslije {
 		if err == nil {
@@ -97,10 +97,10 @@ func neprovedeno(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, kljuc ed
 			ostaje = zajednicko(ostaje, sada.promjene)
 		}
 	}
-	if err != nil {
-		return nil, err
+	if err == nil {
+		ostaje, err = bezPrenesene(ctx, tx, p, ostaje)
 	}
-	return bezPrenesene(ctx, tx, p, ostaje)
+	return ostaje, err
 }
 
 // bezPrenesene iz promjena miče lozinku koju promjena p nije postavila, nego

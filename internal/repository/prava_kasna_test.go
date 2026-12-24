@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"database/sql"
 	"errors"
 	"slices"
 	"testing"
@@ -364,4 +365,33 @@ func zadnjaVerzijaRacuna(t *testing.T, c *cvor, id uuid.UUID) ledger.Version {
 	v, err := c.rec.Latest(ctxRaz, EntityUsers, id.String())
 	nuzno(t, err)
 	return *v
+}
+
+// Greška pri čitanju ili upisu ide dalje: popis nije prazan samo zato što se
+// ne da pročitati
+func TestKasnaGreskaIdeDalje(t *testing.T) {
+	m, u := kasnoOduzimanje(t, false, func(u *models.User) { u.IsGlobalAdmin = false })
+	k := m.kljucem
+	m.jednaKasna(t, opisOduzetaZastavica, true)
+	r := &UserRepository{rec: k.rec, potpis: m.potpis}
+	nuzno(t, uTransakciji(t, k, func(tx *sql.Tx) error {
+		if err := r.oduzmiRacunu(ctxRaz, tx, uuid.NewString(), true, false); !errors.Is(err, sql.ErrNoRows) {
+			t.Errorf("oduzimanje računu kojeg nema: %v", err)
+		}
+		return nil
+	}))
+	uBazi(t, k, `ALTER TABLE users RENAME COLUMN updated_at TO x`)
+	nuzno(t, uTransakciji(t, k, func(tx *sql.Tx) error {
+		if err := r.oduzmiRacunu(ctxRaz, tx, u.ID.String(), true, false); err == nil {
+			t.Error("oduzimanje bez greške, a računi se ne daju mijenjati")
+		}
+		return nil
+	}))
+	if ceka, _, err := PromjenePrava(ctxRaz, k.db, k.rec, 10); err == nil {
+		t.Errorf("popis bez greške, a računi se ne daju pročitati: %+v", ceka)
+	}
+	nuzno(t, k.db.Close())
+	if _, err := kasnePromjeneBaze(ctxRaz, k.db, k.rec, m.potpis.kljuc.Public); err == nil {
+		t.Error("popis bez greške, a baza je zatvorena")
+	}
 }
