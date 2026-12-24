@@ -28,6 +28,7 @@ type ObnovaNakonBrisanja struct {
 	BezVerzije map[string]int // zapisi bez ijedne verzije za površinu, po entitetu
 	Neuspjelo  int            // zapisi kojima primjena nije prošla; čekaju među nedovršenima
 	NaPotvrdi  int            // računi i dužnosti čija promjena prava čeka potvrdu
+	Ostaci     bool           // ostaci obrisanih verzija nisu maknuti (makniOstatke); ostalo je obnovljeno
 }
 
 // zapisKnjige je identitet zapisa u knjizi
@@ -57,6 +58,7 @@ func obnoviObrisane(ctx context.Context, db *sql.DB, rec *ledger.Recorder, obris
 		err = makniTragoveObrisanih(ctx, db, obrisane)
 	}
 	if err == nil {
+		o.Ostaci = !maknutiOstaci(ctx, db)
 		err = o.bezVerzije(ctx, db, bez)
 	}
 	if err != nil {
@@ -241,8 +243,8 @@ func neuspjeliMedju(zapisi []zapisKnjige, err error) (int, error) {
 }
 
 // makniTragoveObrisanih miče ono što je uz obrisane verzije ostalo na ovom
-// računalu, a primjena to ne bi maknula: potvrde prava i dvojnike listova
-// (i makniOstatke)
+// računalu, a primjena to ne bi maknula: promjene prava koje su čekale
+// potvrdu. Ostalo miče makniOstatke.
 func makniTragoveObrisanih(ctx context.Context, db *sql.DB, obrisane []ledger.Version) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -257,10 +259,17 @@ func makniTragoveObrisanih(ctx context.Context, db *sql.DB, obrisane []ledger.Ve
 			return fmt.Errorf("ostatak obrisane verzije: %w", err)
 		}
 	}
-	if err := makniOstatkeTx(ctx, tx); err != nil {
-		return err
-	}
 	return tx.Commit()
+}
+
+// maknutiOstaci miče ostatke (makniOstatke). Greška se zapiše u dnevnik i ne
+// zaustavlja obnovu, da zapisi obrisanih verzija ne ostanu neobnovljeni.
+func maknutiOstaci(ctx context.Context, db *sql.DB) bool {
+	err := makniOstatke(ctx, db)
+	if err != nil {
+		log.Printf("Obnova nakon brisanja neispravnih verzija: %v", err)
+	}
+	return err == nil
 }
 
 // makniOstatke miče ostatke verzija kojih u knjizi više nema i kad se popis
@@ -321,7 +330,8 @@ func makniPotvrduObrisane(ctx context.Context, tx *sql.Tx, v ledger.Version) err
 // (models.IDDvostrukogLista) čiji potpis nije ni u jednoj verziji tog lista,
 // a u knjizi je ostala neka verzija. Primjena zna samo za potpise iz knjige
 // (upisiDvojnike), pa bi takav dvojnik ostao, a drugo računalo s istom
-// knjigom ga ne bi imalo.
+// knjigom ga ne bi imalo. List kojem se neka verzija ne da pročitati
+// preskoči se: o njemu se ne zna, a ostali ne ovise o njemu.
 func makniDvojnikeBezPotpisa(ctx context.Context, tx *sql.Tx) error {
 	type par struct {
 		dvojnik, list string
@@ -340,10 +350,21 @@ func makniDvojnikeBezPotpisa(ctx context.Context, tx *sql.Tx) error {
 	})
 	for _, p := range parovi {
 		if err == nil {
-			err = makniDvojnikBezPotpisa(ctx, tx, p.list, p.dvojnik, p.predan)
+			err = preskociNecitljivList(makniDvojnikBezPotpisa(ctx, tx, p.list, p.dvojnik, p.predan))
 		}
 	}
 	return err
+}
+
+// preskociNecitljivList zapiše u dnevnik list koji se ne da pročitati, a
+// drugu grešku vraća
+func preskociNecitljivList(err error) error {
+	var g greskaVerzijeLista
+	if !errors.As(err, &g) {
+		return err
+	}
+	log.Printf("Dvojnik dnevnog lista nije provjeren: %v", g)
+	return nil
 }
 
 func makniDvojnikBezPotpisa(ctx context.Context, tx *sql.Tx, id, dvojnik string, predan time.Time) error {

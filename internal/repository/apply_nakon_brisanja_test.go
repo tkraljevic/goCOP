@@ -1,9 +1,12 @@
 package repository
 
 import (
+	"bytes"
 	"encoding/json"
+	"log"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,7 +55,7 @@ func ocisti(t *testing.T, c *cvor, n int) ObnovaNakonBrisanja {
 // zeliObnovu uspoređuje ishod s očekivanim
 func zeliObnovu(t *testing.T, opis string, o, zeli ObnovaNakonBrisanja) {
 	t.Helper()
-	if o.Obnovljeno != zeli.Obnovljeno || o.Neuspjelo != zeli.Neuspjelo || o.NaPotvrdi != zeli.NaPotvrdi || !maps.Equal(o.BezVerzije, zeli.BezVerzije) {
+	if o.Obnovljeno != zeli.Obnovljeno || o.Neuspjelo != zeli.Neuspjelo || o.NaPotvrdi != zeli.NaPotvrdi || o.Ostaci != zeli.Ostaci || !maps.Equal(o.BezVerzije, zeli.BezVerzije) {
 		t.Errorf("%s: %+v, očekivano %+v", opis, o, zeli)
 	}
 }
@@ -396,10 +399,9 @@ func TestObnovaNakonBrisanjaGreskeBaze(t *testing.T) {
 		entitet string
 		kvar    string
 	}{
-		"knjiga":             {EntityReadings, `DROP TABLE record_versions`},
-		"potvrde prava":      {EntityUsers, `DROP TABLE prava_na_potvrdi`},
-		"čitanje listova":    {EntityVodocuvarski, `UPDATE record_versions SET payload = '{' WHERE entity = '` + EntityVodocuvarski + `'`},
-		"brisanje izvornika": {EntityVodocuvarski, `DROP TABLE vodocuvarski_izvornici`},
+		"knjiga":         {EntityReadings, `DROP TABLE record_versions`},
+		"potvrde prava":  {EntityUsers, `DROP TABLE prava_na_potvrdi`},
+		"čitanje knjige": {EntityVodocuvarski, `ALTER TABLE record_versions RENAME COLUMN channel TO x`},
 	} {
 		t.Run(opis, func(t *testing.T) {
 			sNedovrsenima(t)
@@ -760,7 +762,7 @@ func TestOstaciObrisanihGreskeBaze(t *testing.T) {
 		"potvrde":  `DROP TABLE prava_na_potvrdi`,
 		"listovi":  `DROP TABLE vodocuvarski_listovi`,
 		"izvornik": `DROP TABLE vodocuvarski_izvornici`,
-		"verzije":  `UPDATE record_versions SET payload = '{' WHERE entity = '` + EntityVodocuvarski + `'`,
+		"verzije":  `ALTER TABLE record_versions RENAME COLUMN channel TO x`,
 	} {
 		sNedovrsenima(t)
 		c := noviCvor(t, "ured")
@@ -777,5 +779,68 @@ func TestOstaciObrisanihGreskeBaze(t *testing.T) {
 		if err := makniOstatke(ctxRaz, c.db); err == nil {
 			t.Errorf("%s: greška nije javljena", opis)
 		}
+	}
+}
+
+// List kojem se jedna verzija ne da pročitati ne zaustavlja obnovu ostalih,
+// ni pri pokretanju ni nakon brisanja neispravnih zapisa; ostaje kakav jest i
+// piše u dnevniku. Isto je i kad se ostaci ne daju maknuti.
+func TestObnovaUzNecitljivList(t *testing.T) {
+	const necitljiva = "nečitljiva verzija"
+	for opis, kvar := range map[string]string{
+		necitljiva: `UPDATE record_versions SET payload = '{' WHERE version_id = (SELECT MIN(version_id) FROM record_versions WHERE entity = '` + EntityVodocuvarski + `')`,
+		"ostaci":   `CREATE TRIGGER zatvoreno BEFORE DELETE ON prava_na_potvrdi BEGIN SELECT RAISE(ABORT, 'zabranjeno'); END`,
+	} {
+		t.Run(opis, func(t *testing.T) {
+			sNedovrsenima(t)
+			c, b := noviCvor(t, "ured"), noviCvor(t, "laptop")
+			predajIvu(t, c, "prvi")
+			predajIvu(t, b, "drugi")
+			posalji(t, b, c)
+			prije := len(listoviIve(t, c))
+			if prije != 2 {
+				t.Fatalf("listova %d, a trebaju dva potpisa", prije)
+			}
+			dobro, krivo := 1, 999
+			o := probnoOcitanje(&dobro)
+			nuzno(t, primiPaket(t, c, verzijaZa(t, EntityReadings, o.ID.String(), vid(1), o)))
+			o.LevelCm = &krivo
+			nuzno(t, primiPaket(t, c, izBuducnosti(t, EntityReadings, o.ID.String(), 1, o)))
+			letva := models.Station{Code: "PRB-9", Name: "Proba"}
+			nuzno(t, NewStationRepository(c.db, c.rec).CreateStation(ctxRaz, &letva))
+			// promjena koja čeka, a verzije nema, ostatak je koji treba maknuti
+			_, err := c.db.Exec(`INSERT INTO prava_na_potvrdi (version_id, entity, entity_id, node_id, racun, promjene, otisak, stanje, stiglo)
+				VALUES ('nema', 'users', 'nema', 'x', 'x', 'x', '', ?, '2026-01-01')`, PravaCeka)
+			nuzno(t, err)
+			_, err = c.db.Exec(kvar)
+			nuzno(t, err)
+			var dnevnik bytes.Buffer
+			izlaz := log.Writer()
+			log.SetOutput(&dnevnik)
+			t.Cleanup(func() { log.SetOutput(izlaz) })
+
+			obrisane, err := c.rec.ObrisiNeispravne(ctxRaz, time.Now(), true)
+			nuzno(t, err)
+			ishod, err := ObnoviNakonBrisanja(ctxRaz, c.db, c.rec, obrisane)
+			if s := vodostajZapisa(t, c, o.ID); err != nil || ishod.Obnovljeno != 1 || s != "1" || ishod.Ostaci == (opis == necitljiva) {
+				t.Errorf("nakon brisanja %+v (%v), očitanje %s", ishod, err, s)
+			}
+			if !strings.Contains(dnevnik.String(), "dnevnog lista nije provjeren") && !strings.Contains(dnevnik.String(), "zabranjeno") {
+				t.Errorf("dnevnik: %s", dnevnik.String())
+			}
+
+			_, err = c.db.Exec(`UPDATE stations SET name = 'zastarjelo' WHERE id = ?`, letva.ID)
+			nuzno(t, err)
+			n, err := ReplaySurface(ctxRaz, c.db, c.rec)
+			if ime := tekstIz(t, c, `SELECT name FROM stations WHERE id = ?`, letva.ID); ime != "Proba" || n == 0 {
+				t.Errorf("pri pokretanju obnovljeno %d, letva %q", n, ime)
+			}
+			if err == nil {
+				t.Error("obnova nije javila zapis koji nije prošao")
+			}
+			if n := len(listoviIve(t, c)); n != prije {
+				t.Errorf("listova %d, a bilo ih je %d", n, prije)
+			}
+		})
 	}
 }

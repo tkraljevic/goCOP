@@ -29,6 +29,10 @@ func porukaNakonBrisanja(obrisano int, o repository.ObnovaNakonBrisanja, err err
 		dijelovi = append(dijelovi, fmt.Sprintf("%d %s. Program će pokušati ponovno uz sljedeću razmjenu, a dotad provjeri što se vidi.",
 			n, models.UzBrojHR(n, "zapis nije obnovljen", "zapisa nisu obnovljena", "zapisa nije obnovljeno")))
 	}
+	if o.Ostaci {
+		vrsta = "error"
+		dijelovi = append(dijelovi, "Na ovom računalu možda je ostao zapis kojeg u knjizi više nema. Pokreni Obnovi zapise iz knjige.")
+	}
 	if n, vrste := bezVerzije(o.BezVerzije); n > 0 {
 		dijelovi = append(dijelovi, fmt.Sprintf("Bez ijedne ispravne verzije u knjizi ostalo je %d %s (%s). Program ih nije mijenjao, a drugim računalima ne idu dok ih netko ponovno ne spremi. Provjeri ih.",
 			n, models.UzBrojHR(n, "zapis", "zapisa", "zapisa"), vrste))

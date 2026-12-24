@@ -123,6 +123,16 @@ func upisiSlozeni(ctx context.Context, tx *sql.Tx, id string, l *models.Vodocuva
 	return err
 }
 
+// greskaVerzijeLista: neka verzija lista nema sadržaj koji se da pročitati
+type greskaVerzijeLista struct {
+	id  string
+	err error
+}
+
+func (g greskaVerzijeLista) Error() string { return fmt.Sprintf("verzija lista %s: %v", g.id, g.err) }
+
+func (g greskaVerzijeLista) Unwrap() error { return g.err }
+
 // verzijeListaTx čita sve verzije lista iz knjige, od najstarije, bez žive
 // verzije koja u sadržaju nosi list druge oznake (listPodOznakom) ili
 // vrijeme koje baza ne zna pročitati (vremenaIspravna)
@@ -143,7 +153,7 @@ func verzijeListaTx(ctx context.Context, tx *sql.Tx, id string) ([]verzijaLista,
 		}
 		v.arhivirana = arhivirana != 0
 		if err := json.Unmarshal([]byte(payload), &v.list); err != nil {
-			return nil, fmt.Errorf("verzija lista %s: %w", id, err)
+			return nil, greskaVerzijeLista{id, err}
 		}
 		s := sadrzajZapisa{oznaka: v.list.ID, vremena: vremenaIspravna(&v.list)}
 		if v.arhivirana || ulaziUSlaganje(verzijaZaDnevnik(EntityVodocuvarski, id, v.cvor, v.verzija), s, listPodOznakom(id, v.list)) {

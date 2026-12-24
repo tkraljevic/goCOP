@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"sort"
@@ -177,15 +178,12 @@ func PoznatiEntiteti() []string {
 // površinu. Služi kad je primjena primljenih verzija jednom zapela: knjiga je
 // istina, površina se iz nje uvijek može obnoviti.
 func ReplaySurface(ctx context.Context, db *sql.DB, rec *ledger.Recorder) (int, error) {
-	var versions []ledger.Version
-	err := makniOstatke(ctx, db)
-	if err == nil {
-		versions, err = rec.LatestOf(ctx, SurfaceEntities)
+	ostaci := makniOstatke(ctx, db) // ne zaustavlja obnovu ostalih zapisa
+	versions, err := rec.LatestOf(ctx, SurfaceEntities)
+	if err == nil && len(versions) > 0 {
+		err = ApplyVersions(ctx, db, rec, versions)
 	}
-	if err != nil || len(versions) == 0 {
-		return 0, err
-	}
-	return len(versions), ApplyVersions(ctx, db, rec, versions)
+	return len(versions), errors.Join(ostaci, err)
 }
 
 // nedovrseni su zapisi čija se zadnja verzija nije dala primijeniti jer joj

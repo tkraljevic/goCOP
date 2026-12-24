@@ -31,6 +31,8 @@ func TestPorukaNakonBrisanja(t *testing.T) {
 			repository.ObnovaNakonBrisanja{Obnovljeno: 1, BezVerzije: map[string]int{"stations": 1, "readings": 2, "nepoznato": 1}}, nil},
 		{"dio nije prošao", "error", "Iz knjige je obrisano 3 neispravne verzije. Promjena prava čeka potvrdu za 1 račun ili dužnost i dotad ne vrijedi. " +
 			"2 zapisa nisu obnovljena. Program će pokušati ponovno uz sljedeću razmjenu, a dotad provjeri što se vidi.", 3, repository.ObnovaNakonBrisanja{Neuspjelo: 2, NaPotvrdi: 1}, nil},
+		{"ostaci", "error", "Iz knjige je obrisano 1 neispravna verzija. Zapisi su obnovljeni iz knjige. Na ovom računalu možda je ostao zapis kojeg u knjizi više nema. Pokreni Obnovi zapise iz knjige.", 1,
+			repository.ObnovaNakonBrisanja{Obnovljeno: 1, Ostaci: true}, nil},
 		{"greška", "error", "Obrisano je 1 neispravna verzija, ali zapisi nisu obnovljeni iz knjige: baza je zauzeta. Pokreni Obnovi zapise iz knjige.", 1,
 			repository.ObnovaNakonBrisanja{}, errors.New("baza je zauzeta")},
 	} {
