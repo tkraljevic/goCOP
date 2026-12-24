@@ -272,13 +272,23 @@ const WATER_KINDS = [{{range .WaterKinds}}{{.}},{{end}}];
 const CAN_ADD_WATER = {{.CanAddWater}};
 const EMBANKMENTS = [{{range .Embankments}}{id:{{.ID.String}}, name:{{.Name}}, area:{{.AreaID}}, kind:{{.KindLabel}}, prate:[{{range $i, $a := .PratePodrucja}}{{if $i}},{{end}}{{$a}}{{end}}]},{{end}}];
 
+// kmOf čita kilometar istim pravilom kao program (hydro.ParseKm): 12+450,
+// 12,45, 1.424,85, 19.1; točka je oznaka tisućica samo ispred točno tri
+// znamenke. Ispred smije stajati oznaka vrste ("rkm 1428+010"). null kad
+// zapis nije kilometar.
 function kmOf(text) {
-  // stacionaža dolazi i s oznakom vrste ("rkm 1428+010"); parseFloat na njoj
-  // vrati NaN, pa bi broj tiho ispao i ostao bi samo tekst
-  const t = (text || '').trim().replace(/^[A-Za-zČĆĐŠŽčćđšž]+\s*/, '').replace(',', '.');
-  if (!t) return null;
-  if (t.includes('+')) { const [k, m] = t.split('+'); const v = parseFloat(k) + parseFloat(m || 0) / 1000; return isNaN(v) ? null : v; }
-  const v = parseFloat(t); return isNaN(v) ? null : v;
+  const t = (text || '').trim().replace(/^[rpkbn]?km\s*/i, '');
+  let m = /^(-?\d+|[1-9]\d{0,2}(?:\.\d{3})+)\s*\+\s*(\d+(?:[.,]\d+)?)$/.exec(t);
+  if (m) return Number(m[1].replace(/\./g, '')) + Number(m[2].replace(',', '.')) / 1000;
+  if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t)) return Number(t.replace(/\./g, ''));
+  m = /^(-?(?:\d+|[1-9]\d{0,2}(?:[.,]\d{3})+))(?:[.,](\d+))?$/.exec(t);
+  return m ? Number(m[1].replace(/[.,]/g, '') + '.' + (m[2] || '0')) : null;
+}
+// kmObjekta čita kilometar na početku zapisa objekta; iza njega smije stajati
+// opis ("1428+010 (most)")
+function kmObjekta(text) {
+  const m = /^(?:[a-zčćđšž]+\.?\s+|[rpkbn]?km\s*)?(\d[\d.,]*(?:\s*\+\s*\d+(?:[.,]\d+)?)?)(?=$|[\s;(,–—-])/i.exec((text || '').trim());
+  return m ? kmOf(m[1].replace(/[.,]+$/, '')) : null;
 }
 function kmText(v) { if (v === null || v === undefined) return ''; const w = Math.floor(v); const m = Math.round((v - w) * 1000); return w + '+' + String(m).padStart(3, '0'); }
 function num(v) { if (v === null || v === undefined) return ''; return String(v).replace('.', ','); }
@@ -656,6 +666,7 @@ function addObject(btn, o, poslije) {
   const partBank = el.querySelector('[data-field=bank]').value, partKind = el.querySelector('[data-field=stationing_kind]').value;
   const text = o.stationing_text || (o.stationing != null ? kmText(o.stationing) : '');
   row.querySelector('[data-field=stationing_text]').value = text;
+  row.dataset.zatecena = text; row.dataset.km = o.stationing != null ? o.stationing : '';
   row.querySelector('[data-field=name]').value = o.name || '';
   fillVeza(row, o.structure_id ? 's:' + o.structure_id : (o.watercourse_code ? 'w:' + o.watercourse_code : ''));
   fillEmbankmentSelect(row.querySelector('[data-field=on_embankment]'), embankmentNames(el), PO_STACIONAZI, o.on_embankment || '');
@@ -779,14 +790,36 @@ function stani(el, poruka, polje) {
   if (polje) polje.focus();
   const e = new Error(poruka); e.javljeno = true; throw e;
 }
-// nijeKm: u polju nešto piše, a kmOf bi to pročitao krivo ili kao prazno
-function nijeKm(text) { return !!text && !/^([rpkbn]?km\s*)?-?(\d+([.,]\d+)?|\d+\s*\+\s*\d+([.,]\d+)?)$/i.test(text); }
+// zastoKm kaže zašto se upisani kilometar ne prima; prazno kad je u redu.
+// porukaKm je u brojevi.js i čita kilometar s oznakom, a ova polja je nemaju.
+function zastoKm(text) {
+  const nejasno = porukaKm(/km/i.test(text) ? text : 'km ' + text);
+  if (nejasno) return nejasno;
+  return text && kmOf(text) === null ? 'Program to ne može pročitati. Upiši stacionažu ili broj, npr. 12+450 ili 12,45.' : '';
+}
+// zastoStacionaze je isto za objekt. Njegov zapis je tekst iz Plana, pa se
+// provjerava samo kad je mijenjan: nejasan kilometar gdje god stoji, a
+// nečitljiv kad njime zapis počinje.
+function zastoStacionaze(row, text) {
+  if (text === row.dataset.zatecena) return '';
+  const pocinje = /^([rpkbn]?km\s*)?\d/i.test(text);
+  const nejasno = porukaKm(pocinje && !/^[rpkbn]?km/i.test(text) ? 'km ' + text : text);
+  return nejasno || (pocinje && kmObjekta(text) === null ? zastoKm(text) : '');
+}
+// kmRetka je km objekta za spremanje. Netaknut zapis koji nije jasan ili se ne
+// da pročitati zadržava broj koji je uz njega već spremljen.
+function kmRetka(row, text) {
+  const spremljen = row.dataset.km ? Number(row.dataset.km) : null;
+  const km = kmObjekta(text);
+  if (text !== row.dataset.zatecena || spremljen === null) return km;
+  return km === null || porukaKm(/km/i.test(text) ? text : 'km ' + text) ? spremljen : km;
+}
 function provjeriKm(el, i) {
   const polja = [...el.querySelectorAll('[data-field=km_from], [data-field=km_to], [data-field=length_km], [data-field=water_from], [data-field=water_to], [data-field=emb_from], [data-field=emb_to]')];
-  const p = polja.find(x => nijeKm(x.value.trim()));
+  const p = polja.find(x => zastoKm(x.value.trim()));
   if (!p) return;
   const natpis = p.getAttribute('aria-label') || p.parentElement.querySelector('.form-label').textContent;
-  stani(el, 'Dionica nije spremljena: u poddionici ' + (i + 1) + ', u polju „' + natpis + '”, piše „' + p.value.trim() + '”, a program to ne može pročitati. Upiši stacionažu ili broj, npr. 12+450 ili 12,45.', p);
+  stani(el, 'Dionica nije spremljena: u poddionici ' + (i + 1) + ', u polju „' + natpis + '”, piše „' + p.value.trim() + '”. ' + zastoKm(p.value.trim()), p);
 }
 function collectParts() {
   const parts = [...document.querySelectorAll('#parts .part-edit')].map((el, i) => {
@@ -818,7 +851,9 @@ function collectParts() {
         if (!nn) stani(el, 'Dionica nije spremljena: u poddionici ' + (i + 1) + ' novi zapis uz „' + name + '” nema naziva u registru.', row.querySelector('[data-field=novi_naziv]'));
         o.new_record = { registry: veza === '__nova_voda__' ? 'voda' : 'objekt', kind: g('novi_vrsta'), name: nn };
       }
-      const st = kmOf(g('stationing_text')); if (st !== null) o.stationing = st;
+      const zasto = zastoStacionaze(row, o.stationing_text);
+      if (zasto) stani(el, 'Dionica nije spremljena: u poddionici ' + (i + 1) + ', uz „' + name + '”, piše stacionaža „' + o.stationing_text + '”. ' + zasto, row.querySelector('[data-field=stationing_text]'));
+      const st = kmRetka(row, o.stationing_text); if (st !== null) o.stationing = st;
       // vrsta stacionaže: upisana u retku, iz zapisa ("rkm 1428+010") ili
       // zatečena; inače ostaje prazna, a prikaz uzima vrstu poddionice
       const m = /^([a-z]+)\s/i.exec(o.stationing_text); if (!o.stationing_kind) o.stationing_kind = m ? m[1].toLowerCase() : zatecenaVrsta(row, p);

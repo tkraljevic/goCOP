@@ -3,11 +3,14 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"html/template"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
+	"gocop/internal/hydro"
 	"gocop/internal/models"
 	"gocop/internal/service"
 )
@@ -175,12 +178,50 @@ func sectionFromForm(r *http.Request) (*models.Section, error) {
 	return sec, nil
 }
 
-// provjeriBrojeveDionice javlja koje duljine dionice nisu broj
-func provjeriBrojeveDionice(r *http.Request) error {
+// provjeriBrojeveDionice javlja koje duljine dionice nisu broj i koje
+// stacionaže objekata nisu jasne. Zapisi koji na dionici već stoje se ne diraju.
+func (h *SectionsHandler) provjeriBrojeveDionice(r *http.Request, sec *models.Section) error {
 	p := &provjeraBrojeva{}
 	p.broj("Ukupna duljina (km)", r.FormValue("length_km"))
 	p.broj("Ukupno nasipa (km)", r.FormValue("embankment_km"))
+	var zateceno map[string]bool
+	for i, dio := range sec.Parts {
+		for _, o := range dio.Objects {
+			if _, _, nejasno := hydro.DvosmislenKm(o.StationingText); !nejasno {
+				continue
+			}
+			if zateceno == nil {
+				zateceno = h.stacionazeObjekata(sec.Code)
+			}
+			if !zateceno[bezOznakeKm(o.StationingText)] {
+				p.stacionaza(fmt.Sprintf("Stacionaža, %d. poddionica, %s", i+1, o.Name), o.StationingText, "")
+			}
+		}
+	}
 	return p.greska("Dionica nije spremljena")
+}
+
+var reOznakaKm = regexp.MustCompile(`(?i)^\s*[rpkbn]?km\s*`)
+
+// bezOznakeKm je zapis stacionaže bez vrste ispred broja: obrazac zapisu bez
+// nje dopiše vrstu objekta, pa bi se inače netaknut zapis činio novim
+func bezOznakeKm(s string) string {
+	return strings.TrimSpace(reOznakaKm.ReplaceAllString(s, ""))
+}
+
+// stacionazeObjekata su zapisi stacionaže koji na spremljenoj dionici već stoje
+func (h *SectionsHandler) stacionazeObjekata(code string) map[string]bool {
+	out := map[string]bool{}
+	sec, err := h.sectionService.GetSectionWithDetails(code)
+	if err != nil || sec == nil {
+		return out // nova dionica; grešku čitanja javi spremanje
+	}
+	for _, dio := range sec.Parts {
+		for _, o := range dio.Objects {
+			out[bezOznakeKm(o.StationingText)] = true
+		}
+	}
+	return out
 }
 
 // HandleCreateSection kreira novu dionicu
@@ -195,7 +236,7 @@ func (h *SectionsHandler) HandleCreateSection(w http.ResponseWriter, r *http.Req
 		redirectWith(w, r, "/sections/new", "error", "Poddionice nisu čitljive: "+err.Error())
 		return
 	}
-	if err := provjeriBrojeveDionice(r); err != nil {
+	if err := h.provjeriBrojeveDionice(r, sec); err != nil {
 		redirectWith(w, r, "/sections/new?area="+strconv.Itoa(sec.AreaID), "error", err.Error())
 		return
 	}
@@ -227,7 +268,7 @@ func (h *SectionsHandler) HandleUpdateSection(w http.ResponseWriter, r *http.Req
 		redirectWith(w, r, "/sections", "error", "Poddionice nisu čitljive: "+err.Error())
 		return
 	}
-	if err := provjeriBrojeveDionice(r); err != nil {
+	if err := h.provjeriBrojeveDionice(r, sec); err != nil {
 		redirectWith(w, r, "/sections/"+sec.Code+"/edit", "error", err.Error())
 		return
 	}

@@ -3,7 +3,7 @@
 // provjeru radi i program pri spremanju (brojevi_obrasca.go).
 //
 // data-broj: "broj" (34,5), "koordinata" (45,55), "cijeli" (1200), "godine",
-// "cm" (350 ili 350 cm) i "prag", koji je cm, ali uz spremljeni broj smije
+// "km" (tekst s kilometrom, npr. rkm 12+500), "cm" (350 ili 350 cm) i "prag", koji je cm, ali uz spremljeni broj smije
 // nositi opis.
 var PORUKE_BROJA = {
   broj: 'Upiši samo broj, bez slova i mjerne jedinice, npr. 34,5.',
@@ -30,6 +30,19 @@ function brojIzPolja(tekst) {
   return Number((m[1] === '-' ? '-' : '') + (cijeli || '0') + '.' + (decimale || '0'));
 }
 
+// nejasanKm nalazi u tekstu kilometar kao „rkm 12.500”, koji može biti 12,5 ili
+// 12500 km, i vraća oba zapisa; null kad je jasan (hydro.DvosmislenKm)
+function nejasanKm(tekst) {
+  var m = /((?:r|p|k)?km)\s*(\d[\d.,+]*)/i.exec(tekst || '');
+  var z = m && /^([1-9]\d{0,2})\.(\d{3})$/.exec(m[2].replace(/[.,]+$/, ''));
+  return z ? [m[1] + ' ' + (z[1] + ',' + z[2]).replace(/,?0+$/, ''), m[1] + ' ' + z[1] + z[2]] : null;
+}
+
+function porukaKm(tekst) {
+  var d = nejasanKm(tekst);
+  return d ? 'Ne zna se je li to „' + d[0] + '” ili „' + d[1] + '”. Upiši kilometar na jedan od ta dva načina.' : '';
+}
+
 function jeCijeli(tekst) {
   return /^\d{1,3}([.,]\d{3})+$/.test(tekst.replace(/\s/g, '')) || Number.isInteger(brojIzPolja(tekst));
 }
@@ -39,6 +52,7 @@ function jeCijeli(tekst) {
 function porukaBroja(vrsta, upisano, zadano) {
   var v = upisano.trim(), z = (zadano || '').trim();
   if (!v || v === z) return '';
+  if (vrsta === 'km') return porukaKm(v);
   if (vrsta === 'prag' && /^[-+]?\d+$/.test(z)) {
     var broj = z.replace(/^\+/, ''), bez = v.replace(/^\+/, '');
     if (bez.indexOf(broj + ' ') === 0 || bez.indexOf(broj + '(') === 0) return '';

@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gocop/internal/hydro"
 	"gocop/internal/models"
 )
 
@@ -98,6 +99,7 @@ func TestLetvaSKrivimBrojemSeNeSprema(t *testing.T) {
 		zeli  string
 	}{
 		{url.Values{"zero_datum": {"81,25O"}}, uredi + "Kota „0”, Trst” piše „81,25O”, a to nije broj. Ispravi to polje i spremi ponovno."},
+		{url.Values{"stationing": {"rkm 1.424"}}, uredi + "Stacionaža” piše „rkm 1.424”, a ne zna se je li to „rkm 1,424” ili „rkm 1424”."},
 		{url.Values{"latitude": {"45,55 N"}}, uredi + "Geografska širina” piše „45,55 N”"},
 		{url.Values{"umjerenje_nagib": {"0,85x"}}, uredi + "Umjerenje, nagib” piše"},
 		{url.Values{"umjerenje_odsjecak": {"x"}}, uredi + "Umjerenje, odsječak” piše"},
@@ -131,14 +133,15 @@ func TestLetvaSKrivimBrojemSeNeSprema(t *testing.T) {
 // upiše. Servisa u ovoj probi nema, pa bi se svaki pokušaj upisa vidio.
 func TestRegistriSKrivimBrojemSeNeSpremaju(t *testing.T) {
 	id := uuid.NewString()
-	voda, objekt, dionica, org, kraj := &WatercoursesHandler{}, &StructuresHandler{}, &SectionsHandler{}, &OrgHandler{}, &TerritoriesHandler{}
+	voda, objekt, dionica, org, kraj := &WatercoursesHandler{watercourseService: novaLetvaSPravima(t).waters}, &StructuresHandler{}, &SectionsHandler{}, &OrgHandler{}, &TerritoriesHandler{}
 	for ime, s := range map[string]struct {
 		h     http.HandlerFunc
 		forma url.Values
 		zeli  string
 	}{
 		"nova voda":       {voda.HandleCreateWatercourseAPI, url.Values{"length_km": {"133 km"}}, "/watercourses/new?error=Voda nije spremljena: u polju „Duljina (km)” piše „133 km”"},
-		"voda":            {voda.HandleUpdateWatercourseAPI, url.Values{"code": {"potok-proba"}, "basin_km2": {"x"}, "avg_flow_m3s": {"y"}}, "/watercourses/potok-proba/edit?error=Voda nije spremljena: u polju „Površina sliva (km²)” piše „x”, a to nije broj; u polju „Prosječni protok"},
+		"voda":            {voda.HandleUpdateWatercourseAPI, url.Values{"code": {"rijeka-primjerica"}, "basin_km2": {"x"}, "avg_flow_m3s": {"y"}}, "/watercourses/rijeka-primjerica/edit?error=Voda nije spremljena: u polju „Površina sliva (km²)” piše „x”, a to nije broj; u polju „Prosječni protok"},
+		"ušće":            {voda.HandleUpdateWatercourseAPI, url.Values{"code": {"rijeka-primjerica"}, "mouth": {"ušće u Drugu, rkm 12.500"}}, "u polju „Ušće” piše „ušće u Drugu, rkm 12.500”, a ne zna se je li to „rkm 12,5” ili „rkm 12500”. Upiši kilometar na jedan od ta dva načina."},
 		"novi objekt":     {objekt.HandleCreate, url.Values{"latitude": {"45,6 N"}}, "/structures/new?error=Objekt nije spremljen: u polju „Zemljopisna širina”"},
 		"sifon":           {objekt.HandleCreate, url.Values{"ima_sifon": {"1"}, "sifon_min_cm": {"oko 250"}}, "Najniži vodostaj vanjske strane za sifon”"},
 		"objekt":          {objekt.HandleUpdate, url.Values{"id": {id}, "zero_datum": {"82,06m"}}, id + "/edit?error=Objekt nije spremljen: u polju „Kota „0” letve”"},
@@ -178,12 +181,6 @@ func TestSkriptaBrojevaUNodeu(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// kilometri poddionice idu istim putem, ali s vlastitim zapisom
-	km := "function nijeKm(" + dioDatoteke(t, "../../web/templates/section_form.html", "function nijeKm(", "function provjeriKm(") +
-		`;console.log(JSON.stringify(['', '12+450', 'rkm 1424+850', '12,45', '0 + 235', '-1+500'].filter(nijeKm).concat(['12abc', 'dvanaest', '12+', 'l2+450', '1.424,85', '1.424+850', '12,4,5'].filter(x => !nijeKm(x)))));`
-	if izlaz, err := exec.Command(node, "-e", km).Output(); err != nil || strings.TrimSpace(string(izlaz)) != "[]" {
-		t.Errorf("kilometri krivo prosuđeni: %s %v", izlaz, err)
-	}
 	kod := "const document = {addEventListener: () => {}};\n" + dioDatoteke(t, "../../web/static/js/brojevi.js", "", "function neispravnaPoljaBroja") +
 		"\nconsole.log(JSON.stringify(" + string(ulaz) + ".filter(r => (porukaBroja(r[0], r[1], r[2]) !== '') !== (r[3] !== ''))));"
 	izlaz, err := exec.Command(node, "-e", kod).Output()
@@ -206,5 +203,81 @@ func TestSkriptaBrojevaUNodeu(t *testing.T) {
 	}
 	if s := strings.TrimSpace(string(izlaz)); s != "[]" {
 		t.Errorf("krivo prosuđeno: %s", s)
+	}
+}
+
+// Kilometar u obrascu dionice čita se kao u programu, a nejasan zaustavi
+// spremanje. Zapis objekta iz Plana koji nitko nije dirao prolazi.
+func TestKilometriDioniceUNodeu(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nije dostupan; skripta obrasca se ne izvodi")
+	}
+	const obrazac = "../../web/templates/section_form.html"
+	kod := "const document = {addEventListener: () => {}};\n" + dioDatoteke(t, "../../web/static/js/brojevi.js", "", "function neispravnaPoljaBroja") +
+		"\nfunction kmOf(" + dioDatoteke(t, obrazac, "function kmOf(", "function kmText(") + "\nfunction zastoKm(" + dioDatoteke(t, obrazac, "function zastoKm(", "function provjeriKm(")
+	izvrsi := func(izraz string) string {
+		t.Helper()
+		izlaz, err := exec.Command(node, "-e", kod+"\nconsole.log(JSON.stringify("+izraz+"));").CombinedOutput()
+		if err != nil {
+			t.Fatalf("node: %v\n%s", err, izlaz)
+		}
+		return strings.TrimSpace(string(izlaz))
+	}
+	for _, v := range []string{"12+450", "12,45", "19.1", "1.424,85", "1.424+850", "1424.85", "0.620", "1.424", "12.500", "-1+500", "12+", "12abc", "12,4,5", "l2+450", "12.5+100"} {
+		zeli := "null"
+		if km, ok := hydro.ParseKm(v); ok {
+			zeli = strconv.FormatFloat(km, 'f', -1, 64)
+		}
+		if got := izvrsi("kmOf('" + v + "')"); got != zeli {
+			t.Errorf("%q: obrazac %s, program %s", v, got, zeli)
+		}
+	}
+	for izraz, zeli := range map[string]string{
+		`["", "rkm 12+450", "19.1", "1.424,85"].filter(zastoKm)`: "[]",
+		`zastoKm("12.500")`: `"Ne zna se je li to „km 12,5” ili „km 12500”. Upiši kilometar na jedan od ta dva načina."`,
+		`["12+45O", "l2+450", "dvanaest", "rkm 12.500"].map(x => zastoKm(x) !== "")`:                                                                                           "[true,true,true,true]",
+		`["rkm 1428+010 (most)", "1428+010 l.o.", "stac. 5+000", "12+000-13+000", "rkm 12+45O", "uz most"].map(kmObjekta)`:                                                     "[1428.01,1428.01,5,12,null,null]",
+		`["rkm 12.500", "12+45O"].map(x => zastoStacionaze({dataset: {zatecena: x}}, x))`:                                                                                      `["",""]`,
+		`["rkm 12.500", "12.500", "rkm 12.500 (most)", "rkm 12.500 - 13.200", "uz most, rkm 12.500", "12+45O"].map(x => zastoStacionaze({dataset: {zatecena: ""}}, x) !== "")`: "[true,true,true,true,true,true]",
+		`["12+000 - 13+000", "uz most", "", "rkm 5+000 (most)"].map(x => zastoStacionaze({dataset: {}}, x)).join("")`:                                                          `""`,
+		// netaknut zapis: broj uz nejasan ostaje, a krivi uz „19.1” se ispravi
+		`[["rkm 12.500", "12.5"], ["12.500", "12.5"], ["uz most", "3"], ["rkm 19.1", "191"], ["rkm 5+000", ""]].map(x => kmRetka({dataset: {zatecena: x[0], km: x[1]}}, x[0]))`: "[12.5,12.5,3,19.1,5]",
+		`kmRetka({dataset: {zatecena: "rkm 12.500", km: "12.5"}}, "rkm 13+000")`:                                                                                                "13",
+		`["rkm 12.500", "ušće u Drugu, rkm 12.500", "rkm 12+500", ""].map(x => porukaBroja("km", x, "") !== "")`:                                                                "[true,true,false,false]",
+		`porukaBroja("km", "rkm 12.500", "rkm 12.500")`:                                                                                                                         `""`,
+	} {
+		if got := izvrsi(izraz); got != zeli {
+			t.Errorf("%s\n%s, želim %s", izraz, got, zeli)
+		}
+	}
+}
+
+// Nejasna stacionaža objekta zaustavi spremanje dionice, a zapis koji na njoj
+// već stoji prolazi
+func TestDionicaSNejasnomStacionazomObjekta(t *testing.T) {
+	o := novaOkolinaDionica(t)
+	forma := func(stacionaza string) url.Values {
+		return url.Values{"code": {"E.3.7"}, "area_id": {"3"}, "sector_id": {"E"},
+			"parts_json": {`[{"bank":"L","watercourse_code":"rijeka-primjerica","objects":[{"name":"most Probni","stationing_text":"` + stacionaza + `"}]}]`}}
+	}
+	if l := kamoVodiObrazac(t, o.h.HandleCreateSection, nil, o.peroOvl, forma("rkm 12.500")); !strings.Contains(l, "error=Dionica nije spremljena: u polju „Stacionaža, 1. poddionica, most Probni” piše „rkm 12.500”") {
+		t.Errorf("nova dionica: %s", l)
+	}
+	if l := kamoVodiObrazac(t, o.h.HandleCreateSection, nil, o.peroOvl, forma("rkm 12+500")); !strings.Contains(l, "success=") {
+		t.Fatalf("jasna stacionaža: %s", l)
+	}
+	sec, err := o.h.sectionService.GetSectionWithDetails("E.3.7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sec.Parts[0].Objects[0].StationingText = "rkm 12.500"
+	if err := o.h.sectionService.SaveSection(t.Context(), o.peroOvl, sec, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, zapis := range []string{"rkm 12.500", "12.500", "nkm 12.500"} { // obrazac zapisu bez vrste vrstu dopiše
+		if l := kamoVodiObrazac(t, o.h.HandleUpdateSection, nil, o.peroOvl, forma(zapis)); !strings.Contains(l, "success=") {
+			t.Errorf("zapis koji već stoji, %s: %s", zapis, l)
+		}
 	}
 }

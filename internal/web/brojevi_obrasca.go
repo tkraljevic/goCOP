@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"gocop/internal/hydro"
 	"gocop/internal/models"
 )
 
@@ -71,6 +72,17 @@ func (p *provjeraBrojeva) prag(polje, upisano string, spremljeno models.Threshol
 	}
 }
 
+// stacionaza provjerava polje ili tekst s kilometrom koji čita hydro. Zapis
+// koji je već spremljen ostaje dok ga nitko ne promijeni.
+func (p *provjeraBrojeva) stacionaza(polje, upisano, spremljeno string) {
+	if strings.TrimSpace(upisano) == strings.TrimSpace(spremljeno) {
+		return
+	}
+	if tisuce, decimalno, da := hydro.DvosmislenKm(upisano); da {
+		p.dodaj(polje, upisano, "a ne zna se je li to „"+decimalno+"” ili „"+tisuce+"”. Upiši kilometar na jedan od ta dva načina")
+	}
+}
+
 // greska je poruka zašto obrazac nije spremljen; nil kad su sva polja u redu.
 // sto je početak poruke, npr. „Letva nije spremljena”.
 func (p *provjeraBrojeva) greska(sto string) error {
@@ -113,6 +125,7 @@ func (f stationForm) provjeriBrojeve(stara *models.Station) error {
 		// nova letva iz jednog zahtjeva nosi i historijat
 		f.provjeriHistorijat(p)
 	}
+	p.stacionaza("Stacionaža", f.Stationing, stara.Stationing)
 	p.prag("Pripremno stanje (P)", f.Prep, stara.Prep)
 	p.prag("Redovna obrana (R)", f.Regular, stara.Regular)
 	p.prag("Izvanredna obrana (I)", f.Emergency, stara.Emergency)

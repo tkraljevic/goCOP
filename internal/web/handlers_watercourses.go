@@ -169,12 +169,14 @@ func (f watercourseForm) toWatercourse() models.Watercourse {
 	}
 }
 
-// provjeriBrojeve javlja koja su polja vode popunjena, a nisu broj
-func (f watercourseForm) provjeriBrojeve() error {
+// provjeriBrojeve javlja koja su polja vode popunjena, a nisu broj. usce je
+// spremljeni opis ušća, prazan za novu vodu.
+func (f watercourseForm) provjeriBrojeve(usce string) error {
 	p := &provjeraBrojeva{}
 	p.broj("Duljina (km)", f.LengthKm)
 	p.broj("Površina sliva (km²)", f.BasinKm2)
 	p.broj("Prosječni protok (m³/s)", f.AvgFlowM3S)
+	p.stacionaza("Ušće", f.Mouth, usce)
 	return p.greska("Voda nije spremljena")
 }
 
@@ -232,7 +234,7 @@ func (h *WatercoursesHandler) HandleCreateWatercourseAPI(w http.ResponseWriter, 
 	}
 
 	water := form.toWatercourse()
-	err = form.provjeriBrojeve()
+	err = form.provjeriBrojeve("")
 	if err == nil {
 		err = h.watercourseService.CreateWatercourse(ctx, perms, &water)
 	}
@@ -268,7 +270,12 @@ func (h *WatercoursesHandler) HandleUpdateWatercourseAPI(w http.ResponseWriter, 
 		return
 	}
 
-	if err := form.provjeriBrojeve(); err != nil {
+	existing, errStare := h.watercourseService.GetWatercourse(ctx, code)
+	usce := ""
+	if errStare == nil && existing != nil {
+		usce = existing.Mouth
+	}
+	if err := form.provjeriBrojeve(usce); err != nil {
 		if wantsPage(r) {
 			redirectWith(w, r, "/watercourses/"+code+"/edit", "error", err.Error())
 			return
@@ -280,7 +287,7 @@ func (h *WatercoursesHandler) HandleUpdateWatercourseAPI(w http.ResponseWriter, 
 	water := form.toWatercourse()
 	// Sačuvaj postojeću geometriju ako obrazac ne šalje novu, a dodatne letve
 	// ako ih ne šalje
-	if existing, err := h.watercourseService.GetWatercourse(ctx, code); err == nil && existing != nil {
+	if errStare == nil && existing != nil {
 		water.Geometry = existing.Geometry
 		water.ExtraStationIDs = existing.ExtraStationIDs
 		water.Red = redIzObrasca(*existing, water)
