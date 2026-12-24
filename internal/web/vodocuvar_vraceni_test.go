@@ -168,7 +168,10 @@ func TestKrivaLozinkaVracaUpisano(t *testing.T) {
 	o := novaOkolinaDnevnika(t)
 	dan := time.Date(2025, 6, 11, 0, 0, 0, 0, models.Zagreb)
 	o.vod.SetSat(func() time.Time { return dan.Add(16 * time.Hour) })
-	_, kljucCvora, _ := ed25519.GenerateKey(nil)
+	_, kljucCvora, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	potpisi := service.NewPotpisService(repository.NewPotpisRepository(o.baza, o.rec), o.users, "cop-primjer", kljucCvora, nil)
 	if err := potpisi.Pokreni(t.Context()); err != nil {
 		t.Fatal(err)

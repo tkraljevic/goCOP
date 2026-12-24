@@ -89,7 +89,7 @@ func TestStranicaListaIzProsleGodine(t *testing.T) {
 	// predaja kroz obrazac, do kraja; predan list više nema obavijest o roku
 	odgovor := o.zovi(t, o.vodocuvar, http.MethodPost, "/vodocuvar/spremi", url.Values{"datum": {"2024-12-31"}, "od": {"07:00"}, "do": {"15:00"},
 		"opis": {"obilazak nasipa"}, "radnja": {"predaj"}})
-	if kamo, _ := url.QueryUnescape(odgovor.Header().Get("Location")); !strings.Contains(kamo, "je potpisan i predan") {
+	if kamo := mustUnescape(odgovor.Header().Get("Location")); !strings.Contains(kamo, "je potpisan i predan") {
 		t.Fatalf("predaja 15. siječnja u 23:59: %d %s", odgovor.Code, kamo)
 	}
 	ocekuj(t, "predan list", o.stranica(t, o.vodocuvar, putanja), []string{"List je predan i više se ne mijenja."}, []string{rokNaListu, prosaoRok})
@@ -252,12 +252,17 @@ func TestNacrtPrijaveKojiSeNeceObjaviti(t *testing.T) {
 		var tijelo bytes.Buffer
 		m := multipart.NewWriter(&tijelo)
 		for polje, v := range map[string]string{"vrsta": models.PrijavaObavijest, "naslov": "Oštećena rampa", "opis": "odrezana brava", "datum": c.datum} {
-			_ = m.WriteField(polje, v)
+			if err := m.WriteField(polje, v); err != nil {
+				t.Fatal(err)
+			}
 		}
 		_ = m.Close()
 		r := httptest.NewRequest(http.MethodPost, "/prijave", &tijelo)
 		r.Header.Set("Content-Type", m.FormDataContentType())
-		cijeli, _ := o.users.GetUserByID(o.vodocuvar.ID)
+		cijeli, err := o.users.GetUserByID(o.vodocuvar.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
 		w := httptest.NewRecorder()
 		o.mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), contextKeyUser, cijeli)))
 		putanja, poruka, _ := strings.Cut(mustUnescape(w.Header().Get("Location")), "?")

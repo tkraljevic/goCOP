@@ -40,7 +40,7 @@ func (d *VodocuvarPageData) izborPopisa(q url.Values, u *models.User) {
 	if _, ima := natpisiCeka[q.Get("ceka")]; ima {
 		d.Ceka = q.Get("ceka")
 	}
-	d.Godina, _ = strconv.Atoi(q.Get("godina"))
+	d.Godina, _ = strconv.Atoi(q.Get("godina")) // prazno ili neispravno je 0, a to je bez odabrane godine
 	d.SveGodine = d.Godina == 0 && d.Ceka != ""
 	d.Filtar = repository.FiltarListova{Sektor: q.Get("sektor"), Godina: d.Godina, Limit: najviseListova}
 	if d.Godina == 0 {
@@ -49,7 +49,7 @@ func (d *VodocuvarPageData) izborPopisa(q url.Values, u *models.User) {
 	if !d.SveGodine {
 		d.Filtar.Godina = d.Godina
 	}
-	d.Filtar.AreaID, _ = strconv.Atoi(q.Get("podrucje"))
+	d.Filtar.AreaID, _ = strconv.Atoi(q.Get("podrucje")) // prazno ili neispravno je 0, a to su sva područja
 	if _, ima := q["sektor"]; !ima {
 		// zadano: sektor osobe po glavnom zaduženju
 		if pd := u.PrimaryDuty(); pd != nil && pd.SectorID != nil {
