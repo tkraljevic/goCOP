@@ -402,6 +402,20 @@ func TestPrijavaIzProsincaNaListDana(t *testing.T) {
 	}
 }
 
+// Dan lista prošao je od ponoći, po satu servisa
+func TestDanProsaoPoSatuServisa(t *testing.T) {
+	s := &VodocuvarService{}
+	for sad, zelim := range map[time.Time]bool{
+		silvestrovo26.Add(23*time.Hour + 59*time.Minute): false,
+		silvestrovo26.AddDate(0, 0, 1):                   true,
+	} {
+		s.SetSat(func() time.Time { return sad })
+		if got := s.DanProsao(silvestrovo26); got != zelim {
+			t.Errorf("%s: dan prošao %v", sad, got)
+		}
+	}
+}
+
 // Poslije roka prijava iz prošle godine se ne objavljuje, a dok rok traje ne
 // objavljuje se ona koja je napisana tek u siječnju. Nacrt ostaje.
 func TestPrijavaIzProsleGodineSeNeObjavljuje(t *testing.T) {
@@ -426,14 +440,22 @@ func TestPrijavaIzProsleGodineSeNeObjavljuje(t *testing.T) {
 		if got := o.prijave.ObjavaDo(p); got != "" {
 			t.Errorf("nacrt koji se ne može objaviti ima rok %q", got)
 		}
+		if got, zelim := o.prijave.RazlogBezObjave(p), strings.Replace(c.rijec, "prijava nije objavljena", "Prijava se ne može objaviti", 1)+"."; got != zelim {
+			t.Errorf("razlog na stranici %q, a treba %q", got, zelim)
+		}
 	}
 	if n := o.verzijeListova(t); n != 0 {
 		t.Errorf("odbijena objava zapisala je listove: %d verzija", n)
 	}
 	// prijava iz tekuće godine nema roka
 	o.uTrenutku(petiSijecnja27)
-	if got := o.prijave.ObjavaDo(o.nacrt(t, petiSijecnja27, petiSijecnja27)); got != "" {
-		t.Errorf("prijava iz tekuće godine ima rok %q", got)
+	tekuca := o.nacrt(t, petiSijecnja27, petiSijecnja27)
+	if got := o.prijave.ObjavaDo(tekuca) + o.prijave.RazlogBezObjave(tekuca); got != "" {
+		t.Errorf("prijava iz tekuće godine ima rok ili razlog %q", got)
+	}
+	// ni objavljena iz zaključene godine ne kaže zašto se ne može objaviti
+	if got := o.prijave.RazlogBezObjave(&models.PrijavaSTerena{ObjavljenoAt: &petiSijecnja27, Datum: silvestrovo26.AddDate(-1, 0, 0)}); got != "" {
+		t.Errorf("objavljena prijava ima razlog %q", got)
 	}
 }
 

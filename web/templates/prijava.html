@@ -94,6 +94,10 @@
 <div class="prijava-stupac">
 {{if and .Moja (not $p.Objavljena)}}
 <section class="detail-section list-kartica ploca-stranice prijava-radnja prijava-objava">
+  {{with .RazlogBezObjave}}
+  <h2>Objava</h2>
+  <p class="page-desc list-objasnjenje">{{.}}</p>
+  {{else}}
   <h2>Objavi i potpiši</h2>
   <p class="page-desc list-objasnjenje">Objavom prijava dobiva broj, PDF s fotografijama postaje izvornik{{if .Simulacija}} potpisan simuliranim ključem{{else if .ImaKljuc}} potpisan tvojim ključem{{else}} bez elektroničkog potpisa{{end}}, a upis ide na tvoj dnevni list{{if not $p.Datum.IsZero}} za {{$p.Datum.Format "2. 1. 2006."}}{{else}}.{{end}} Ako za taj dan, koji je prošao, nemaš lista ili je prenesen, upis ide na današnji. Poslije objave se ne mijenja.</p>
   {{with .ObjavaDo}}<p class="page-desc list-objasnjenje">Prijava je iz prošle godine. Možeš je objaviti do {{.}}</p>{{end}}
@@ -102,6 +106,7 @@
     {{if .Simulacija}}<p class="form-help">simulirani ključ, bez lozinke</p>{{else if .ImaKljuc}}<div class="form-group list-polje">{{icon "lock"}}<label class="form-label" for="lozinka">Lozinka za potpis</label><input type="password" class="form-control" id="lozinka" name="lozinka" autocomplete="current-password" required></div>{{end}}
     <div class="list-radnje"><button type="submit" class="btn btn-primary">Objavi i potpiši</button></div>
   </form>
+  {{end}}
   <form method="POST" action="/prijave/{{$p.ID}}/radnja" class="prijava-brisanje" onsubmit="return confirm('Obrisati nacrt?')"><input type="hidden" name="radnja" value="obrisi"><button type="submit" class="btn btn-link btn-opasno">Obriši nacrt</button></form>
 </section>
 {{end}}

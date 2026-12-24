@@ -83,6 +83,19 @@ func (s *PrijavaService) ObjavaDo(p *models.PrijavaSTerena) string {
 	return RokKnjigeTekst(godina)
 }
 
+// RazlogBezObjave kaže zašto se nacrt ne može objaviti, kao cijela rečenica
+// za stranicu prijave i istim riječima kao greška pri objavi; prazno kad se
+// može objaviti i za već objavljenu prijavu
+func (s *PrijavaService) RazlogBezObjave(p *models.PrijavaSTerena) string {
+	if p.Objavljena() {
+		return ""
+	}
+	if err := s.ProvjeriRokObjave(p, "Prijava se ne može objaviti"); err != nil {
+		return err.Error() + "."
+	}
+	return ""
+}
+
 // ProvjeriRokObjave odbija objavu prijave s terena iz zaključene godine, a u
 // siječnju i prijavu o događaju iz prošle godine koja je napisana tek poslije
 // Nove godine: rok vrijedi samo za prijave koje su već bile napisane. Greška

@@ -114,6 +114,9 @@ type PrijavePageData struct {
 	UrudzbaCekaIzvornik bool
 	// ObjavaDo je rok za objavu nacrta iz prošle godine; prazno bez roka
 	ObjavaDo string
+	// RazlogBezObjave kaže zašto se nacrt ne može objaviti; tada nema ni gumba
+	// ni polja za lozinku
+	RazlogBezObjave string
 	// DnevniList je list na kojem je prijava, s brojem kakav sada ima
 	DnevniList *models.VodocuvarskiList
 	Lat, Lon   string
@@ -373,7 +376,7 @@ func (h *PrijaveHandler) ShowPrijava(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.Simulacija = h.vod.simulacijaKljuca(r)
-	d.ObjavaDo = s.ObjavaDo(p)
+	d.ObjavaDo, d.RazlogBezObjave = s.ObjavaDo(p), s.RazlogBezObjave(p)
 	if p.Objavljena() {
 		d.DnevniList = s.ListPrijave(r.Context(), p)
 		h.izvornikNaStranici(r.Context(), s, perms, p, &d)

@@ -533,7 +533,21 @@ func (h *VodocuvarHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) 
 		redirectWith(w, r, "/vodocuvar/"+l.ID, "success", strings.TrimSpace(poruka+" "+napomena))
 		return
 	}
-	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", "List je spremljen; predaj ga kad je dan gotov.")
+	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", porukaSpremljenog(s, l.Datum))
+}
+
+// porukaSpremljenog je poruka poslije spremanja lista koji nije predan. Dan
+// koji je prošao već je gotov, pa se list samo još predaje, a list iz prošle
+// godine do roka.
+func porukaSpremljenog(s *service.VodocuvarService, dan time.Time) string {
+	godina := dan.In(models.Zagreb).Year()
+	switch {
+	case s.ProslaUPredaji(godina):
+		return "List je spremljen; predaj ga do " + service.RokKnjigeTekst(godina)
+	case s.DanProsao(dan):
+		return "List je spremljen; još ga trebaš predati."
+	}
+	return "List je spremljen; predaj ga kad je dan gotov."
 }
 
 // HandleRadnja: ovjeri, parafiraj ili obriši

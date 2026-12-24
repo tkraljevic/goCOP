@@ -193,23 +193,77 @@ func TestRokUUpozorenju(t *testing.T) {
 	bez.dodajRok(nil, prosla) // bez nepredanih listova ništa
 }
 
-// Nacrt prijave iz prošle godine kaže do kada se može objaviti
+// Poruka poslije spremanja: današnji i budući list predaju se kad dan bude
+// gotov, list za dan koji je prošao samo se još predaje, a onaj iz prošle
+// godine do 15. siječnja
+func TestPorukaSpremljenogLista(t *testing.T) {
+	o := novaOkolinaDnevnika(t)
+	o.nacrtLista(t, silvestrovo24)
+	navecer := silvestrovo24.Add(20 * time.Hour)
+	const kadBudeGotov = "List je spremljen; predaj ga kad je dan gotov."
+	for _, c := range []struct {
+		sto    string
+		sad    time.Time
+		poruka string
+	}{
+		{"budući dan", navecer.AddDate(0, 0, -1), kadBudeGotov},
+		{"današnji dan", navecer, kadBudeGotov},
+		{"prošla godina", silvestrovo24.Add(24 * time.Hour), "List je spremljen; predaj ga do 15. siječnja 2025."},
+		{"zadnji dan roka", uRoku, "List je spremljen; predaj ga do 15. siječnja 2025."},
+	} {
+		o.spremiIPogledaj(t, c.sto, silvestrovo24, c.sad, c.poruka)
+	}
+	jucer := silvestrovo24.AddDate(0, 0, -1)
+	o.nacrtLista(t, jucer)
+	o.spremiIPogledaj(t, "jučerašnji dan", jucer, navecer, "List je spremljen; još ga trebaš predati.")
+}
+
+// spremiIPogledaj sprema list za dan u trenutku sad i traži točnu poruku
+func (o *okolinaDnevnika) spremiIPogledaj(t *testing.T, sto string, dan, sad time.Time, poruka string) {
+	t.Helper()
+	o.vod.SetSat(func() time.Time { return sad })
+	w := o.zovi(t, o.vodocuvar, http.MethodPost, "/vodocuvar/spremi", url.Values{"datum": {dan.Format("2006-01-02")}, "od": {"07:00"}, "do": {"15:00"},
+		"opis": {"obilazak nasipa"}, "radnja": {"spremi"}})
+	if _, ishod, _ := strings.Cut(mustUnescape(w.Header().Get("Location")), "?"); ishod != "success="+poruka {
+		t.Errorf("%s: %d %q, a treba %q", sto, w.Code, ishod, poruka)
+	}
+}
+
+// Nacrt prijave iz prošle godine kaže do kada se može objaviti, a kad se ne
+// može, umjesto gumba stoji zašto
 func TestNacrtPrijaveKazeRok(t *testing.T) {
 	o := novaOkolinaDnevnika(t)
 	repo := repository.NewPrijavaRepository(o.baza, ledger.New(o.baza, "cop-primjer"))
 	prijave := service.NewPrijavaService(repo, o.users, o.vod, "cop-primjer")
 	h := NewPrijaveHandler(func() *service.PrijavaService { return prijave }, o.users, o.vodH, o.tmpl("prijave.html"), o.tmpl("prijava_form.html"), o.tmpl("prijava.html"))
 	o.mux.HandleFunc("GET /prijave/{id}", h.ShowPrijava)
-	p := &models.PrijavaSTerena{ID: uuid.Must(uuid.NewV7()).String(), UserID: o.vodocuvar.ID.String(), Ime: "Pero Perić", Sektor: "P", AreaID: 1,
-		Vrsta: models.PrijavaObavijest, Naslov: "Oštećena rampa", Opis: "odrezana brava", Datum: silvestrovo24, Status: models.PrijavaNacrt, CreatedAt: silvestrovo24.Add(9 * time.Hour)}
-	if err := repo.Save(context.Background(), p); err != nil {
-		t.Fatal(err)
+	nacrt := func(napisan time.Time) string {
+		p := &models.PrijavaSTerena{ID: uuid.Must(uuid.NewV7()).String(), UserID: o.vodocuvar.ID.String(), Ime: "Pero Perić", Sektor: "P", AreaID: 1,
+			Vrsta: models.PrijavaObavijest, Naslov: "Oštećena rampa", Opis: "odrezana brava", Datum: silvestrovo24, Status: models.PrijavaNacrt, CreatedAt: napisan}
+		if err := repo.Save(context.Background(), p); err != nil {
+			t.Fatal(err)
+		}
+		return "/prijave/" + p.ID
 	}
-	const rok = "Prijava je iz prošle godine. Možeš je objaviti do 15. siječnja 2025.</p>"
-	o.vod.SetSat(func() time.Time { return uRoku })
-	ocekuj(t, "u roku", o.stranica(t, o.vodocuvar, "/prijave/"+p.ID), []string{rok}, nil)
-	o.vod.SetSat(func() time.Time { return poslijeRoka })
-	ocekuj(t, "poslije roka", o.stranica(t, o.vodocuvar, "/prijave/"+p.ID), []string{"Objavi i potpiši"}, []string{"Možeš je objaviti do"})
+	uProsincu, uSijecnju := nacrt(silvestrovo24.Add(9*time.Hour)), nacrt(silvestrovo24.Add(33*time.Hour))
+	const (
+		rok         = "Prijava je iz prošle godine. Možeš je objaviti do 15. siječnja 2025.</p>"
+		zakljucenaJ = ">Prijava se ne može objaviti: knjiga za 2024. zaključena je nakon 15. siječnja 2025. i u nju se više ne upisuje.</p>"
+		tekSad      = ">Prijava se ne može objaviti: događaj je iz 2024., a prijava je napisana tek 2025. Do 15. siječnja objavljuju se samo prijave napisane u godini događaja.</p>"
+		objavi      = `name="radnja" value="objavi"`
+	)
+	for _, c := range []struct {
+		sto, putanja string
+		sad          time.Time
+		ima, nema    []string
+	}{
+		{"u roku", uProsincu, uRoku, []string{rok, objavi, "Objavi i potpiši", "Obriši nacrt"}, []string{"Prijava se ne može objaviti"}},
+		{"poslije roka", uProsincu, poslijeRoka, []string{zakljucenaJ, "Obriši nacrt"}, []string{objavi, "Objavi i potpiši", "Možeš je objaviti do", "Objavom prijava dobiva broj"}},
+		{"napisana u siječnju", uSijecnju, uRoku, []string{tekSad, "Obriši nacrt"}, []string{objavi, "Objavi i potpiši", "Možeš je objaviti do"}},
+	} {
+		o.vod.SetSat(func() time.Time { return c.sad })
+		ocekuj(t, c.sto, o.stranica(t, o.vodocuvar, c.putanja), c.ima, c.nema)
+	}
 }
 
 // Naslovna stranica ispisane knjige kaže kad se knjiga zaključuje
