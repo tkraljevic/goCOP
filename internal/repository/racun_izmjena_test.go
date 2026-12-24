@@ -208,7 +208,7 @@ func racunIzVerzije(t *testing.T, v ledger.Version) models.User {
 	return u
 }
 
-// Sažimanje zadrži ono po čemu se zna zadnja izmjena, a ostalo briše
+// Sažimanje ne dira povijest računa, pa zadnja izmjena vrijedi i poslije njega
 func TestSazimanjeCuvaZadnjuIzmjenuRacuna(t *testing.T) {
 	c := noviCvor(t, "ured-proba")
 	u := noviRacun("ana.anic")
@@ -231,7 +231,7 @@ func TestSazimanjeCuvaZadnjuIzmjenuRacuna(t *testing.T) {
 	for _, v := range verzijeZapisa(t, c, func(v ledger.Version) bool { return v.Entity == EntityUsers && v.EntityID == u.ID.String() }) {
 		ostale = append(ostale, v.VersionID)
 	}
-	if treba := []string{spomenik.VersionID, zadnja.VersionID, kasna.VersionID, jos.VersionID}; !slices.Equal(ostale, treba) {
+	if treba := []string{stara.VersionID, medju.VersionID, spomenik.VersionID, zadnja.VersionID, kasna.VersionID, jos.VersionID}; !slices.Equal(ostale, treba) {
 		t.Errorf("ostalo %v, a treba %v", ostale, treba)
 	}
 	pokreniIznova(t, c)
@@ -434,8 +434,8 @@ func TestPrijavaNeZamjenjujePromjenuKojaCeka(t *testing.T) {
 	}
 }
 
-// Sažimanje poslije brisanja računa zadrži i zadnju izmjenu prije njega:
-// prijava sa starijim podacima koja stigne poslije sažimanja ne vraća račun
+// Prijava sa starijim podacima koja stigne poslije brisanja računa i sažimanja
+// ne vraća račun
 func TestSazimanjeObrisanogRacuna(t *testing.T) {
 	c := noviCvor(t, "ured-proba")
 	u := noviRacun("ana.anic")
@@ -446,8 +446,8 @@ func TestSazimanjeObrisanogRacuna(t *testing.T) {
 		verzijaRacuna(t, u, sat.Add(time.Minute), sat.Add(time.Minute), 3, nil), spomenik})
 	n, err := SazmiKnjigu(ctxRaz, c.db, c.rec, time.Now().Add(time.Hour))
 	nuzno(t, err)
-	if n != 1 {
-		t.Errorf("sažimanje je obrisalo %d verzija, a treba samo prvu", n)
+	if n != 0 {
+		t.Errorf("sažimanje je obrisalo %d verzija računa", n)
 	}
 	primi(t, c, []ledger.Version{verzijaRacuna(t, u, sat.Add(3*time.Minute), sat, 9, nil)})
 	if ime := stupacRacuna(t, c, u.ID, "username"); ime != "" {

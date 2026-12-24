@@ -61,7 +61,7 @@ func TestSazimanjeKnjigeURukovateljuCuvaOvjeruAkta(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/administracija/baza/sazmi", strings.NewReader(url.Values{"days": {"90"}}.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r = r.WithContext(context.WithValue(r.Context(), contextKeyPerms, &models.UserPermissions{IsGlobalAdmin: true}))
-	if n, err := repository.ZaSazimanje(ctx, baza, rec, time.Now().AddDate(0, 0, -90)); err != nil || n != 1 {
+	if n, err := repository.ZaSazimanje(ctx, rec, time.Now().AddDate(0, 0, -90)); err != nil || n != 1 {
 		t.Fatalf("pregled prije sažimanja: %d verzija, %v", n, err)
 	}
 	w := httptest.NewRecorder()

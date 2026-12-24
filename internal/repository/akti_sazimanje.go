@@ -1,6 +1,11 @@
 package repository
 
-import "gocop/internal/ledger"
+import (
+	"context"
+	"time"
+
+	"gocop/internal/ledger"
+)
 
 // pravilaSazimanja čuvaju pri sažimanju knjige i verzije koje nisu zadnje, a
 // površina ih treba. Akt zadržava zadnju verziju svake svoje ovjere: na
@@ -39,7 +44,14 @@ import "gocop/internal/ledger"
 // Potvrda prava ostaje svaka, po cijelom sadržaju: što vrijedi, računa se iz svih
 // verzija zapisa (valjaneOdluke). Kad bi ostala samo zadnja, potvrdu bi mogla
 // zamijeniti kasnija verzija pod istom oznakom koja ne vrijedi.
+//
+// Računi i dužnosti ne sažimaju se uopće, ni na jednom računalu: po cijeloj
+// njihovoj povijesti odlučuje se koja prava vrijede. Ista izmjena može početi
+// čekati odluku tek kad osoba poslije dobije upravu, pa se unaprijed ne zna
+// koja će ranija verzija trebati. Povijest im je mala.
 var pravilaSazimanja = []ledger.ZadrziPo{
+	{Entity: EntityUsers},
+	{Entity: EntityDuties},
 	{Entity: EntityAkti, Kljuc: "$.ovjera_kod"},
 	{Entity: EntityAkti, Kljuc: "$.storno"},
 	{Entity: EntityAkti, Kljuc: "$.zamjene_skena"},
@@ -56,4 +68,10 @@ var pravilaSazimanja = []ledger.ZadrziPo{
 	// drugačijim tekstom dijelova
 	{Entity: EntityPropisi, Kljuc: "$.otisak"},
 	{Entity: EntityPropisiIzmjene, Kljuc: "$.otisak"},
+}
+
+// ZaSazimanje broji verzije koje bi SazmiKnjigu obrisala, za pregled prije
+// radnje
+func ZaSazimanje(ctx context.Context, rec *ledger.Recorder, rok time.Time) (int, error) {
+	return rec.Compactable(ctx, rok, pravilaSazimanja...)
 }

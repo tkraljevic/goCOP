@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -93,7 +94,7 @@ func dodajPregazen(ctx context.Context, tx *sql.Tx, out []racunPrije, id string)
 	}
 	p := racunPrije{id: id}
 	p.u, err = getUserTx(ctx, tx, id)
-	if err == nil && stare[len(stare)-1].v.VersionID == verzije[len(verzije)-1].VersionID {
+	if err == nil && stare[len(stare)-1].VersionID == verzije[len(verzije)-1].VersionID {
 		p.potpisi, err = imaPotvrdu(ctx, tx, id, stare)
 	}
 	return append(out, p), err
@@ -101,10 +102,10 @@ func dodajPregazen(ctx context.Context, tx *sql.Tx, out []racunPrije, id string)
 
 // imaPotvrdu: ključ mreže je potvrdio neku od zastarjelih verzija. Odbijena
 // ne mijenja prava, pa nju ne treba pregledati.
-func imaPotvrdu(ctx context.Context, tx *sql.Tx, id string, stare []zastarjela) (bool, error) {
+func imaPotvrdu(ctx context.Context, tx *sql.Tx, id string, stare []ledger.Version) (bool, error) {
 	odluke, _, err := odlukeZaStanje(ctx, tx, EntityUsers, id)
 	for _, z := range stare {
-		if _, potvrdeno := odluke.potvrde[z.v.VersionID]; potvrdeno {
+		if _, potvrdeno := odluke.potvrde[z.VersionID]; potvrdeno {
 			return true, err
 		}
 	}

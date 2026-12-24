@@ -20,9 +20,8 @@ import (
 //
 // O računu tako odlučuje kasnija po oznaci od dviju verzija: živa s
 // najkasnijim vremenom izmjene (od više istih zadnja) i zadnji spomenik. Ishod
-// zato ovisi samo o skupu verzija. Sažimanje zadrži te dvije i one po kojima
-// se zastarjela prijava prepozna i kad stigne poslije njega
-// (verzijeRacunaZaCuvanje).
+// zato ovisi samo o skupu verzija, a računi se ne sažimaju (pravilaSazimanja),
+// pa se zastarjela prijava prepozna kad god stigne.
 
 // izmjenaVrijediOd je trenutak od kojeg pravilo vrijedi: verzija napisana
 // prije njega odlučuje po oznaci, kao prije. Nulto vrijeme znači da vrijedi i
@@ -47,29 +46,24 @@ func vrijemeIzmjene(v ledger.Version) time.Time {
 	return izmjena
 }
 
-// zastarjela je verzija računa koja ne odlučuje i verzija zbog koje je tako
-type zastarjela struct {
-	v, zbog ledger.Version
-}
-
 // poIzmjeni dijeli verzije računa (redom oznaka) na one koje vrijede i
 // zastarjele. Prva živa i svaki spomenik vrijede uvijek, pa od barem jedne
 // verzije barem jedna i vrijedi. Verzije drugih zapisa vrijede sve.
-func poIzmjeni(entitet string, verzije []ledger.Version) (vrijede []ledger.Version, stare []zastarjela) {
+func poIzmjeni(entitet string, verzije []ledger.Version) (vrijede []ledger.Version, stare []ledger.Version) {
 	if entitet != EntityUsers {
 		return verzije, nil
 	}
 	var zadnja time.Time
-	var izmjena ledger.Version
+	ziva := false
 	for _, v := range verzije {
 		t := vrijemeIzmjene(v)
 		switch {
 		case v.Archived:
-		case izmjena.VersionID != "" && t.Before(zadnja):
-			stare = append(stare, zastarjela{v: v, zbog: izmjena})
+		case ziva && t.Before(zadnja):
+			stare = append(stare, v)
 			continue
 		default:
-			zadnja, izmjena = t, v
+			zadnja, ziva = t, true
 		}
 		vrijede = append(vrijede, v)
 	}
@@ -151,69 +145,4 @@ func vrijemeNoveIzmjene(ctx context.Context, tx *sql.Tx, id string) (time.Time, 
 		sad = prva
 	}
 	return sad, err
-}
-
-// verzijeRacunaZaCuvanje su verzije računa koje sažimanje ne smije obrisati,
-// uz one koje čuva i inače: zadnja prava izmjena, zadnji spomenik, najkasnija
-// prijava, sama izmjena kad su je poslije ponovile prijave, izmjena zbog koje
-// je neka verzija zastarjela i svaka izmjena prava s potpisanom potvrdom. Bez
-// njih bi zastarjela prijava, i ona koja stigne tek poslije sažimanja, opet
-// izgledala kao izmjena.
-func verzijeRacunaZaCuvanje(ctx context.Context, tx *sql.Tx) ([]string, error) {
-	racuni, err := idsOf(ctx, tx, `SELECT entity_id FROM record_versions WHERE entity = ? GROUP BY entity_id HAVING COUNT(*) > 1`, EntityUsers)
-	var out []string
-	for _, id := range racuni {
-		var verzije []ledger.Version
-		if err == nil {
-			verzije, err = sveVerzijeTx(ctx, tx, EntityUsers, id)
-		}
-		out = append(out, zaCuvanje(verzije)...)
-		var odluke odlukeZapisa
-		if err == nil {
-			odluke, _, err = odlukeZaStanje(ctx, tx, EntityUsers, id)
-		}
-		for potvrdjena := range odluke.potvrde {
-			out = append(out, potvrdjena)
-		}
-	}
-	return out, err
-}
-
-// zaCuvanje su oznake verzija jednog računa za verzijeRacunaZaCuvanje
-func zaCuvanje(verzije []ledger.Version) []string {
-	var out []string
-	vrijede, stare := poIzmjeni(EntityUsers, verzije)
-	for _, brisanje := range []bool{false, true} {
-		zadnja := ""
-		for _, v := range vrijede {
-			if v.Archived == brisanje {
-				zadnja = v.VersionID
-			}
-		}
-		out = append(out, zadnja)
-	}
-	for _, z := range stare {
-		out = append(out, z.zbog.VersionID)
-	}
-	out = append(out, prvaZadnjeIzmjene(vrijede))
-	prijava, _ := najkasnijaPrijava(verzije)
-	return append(out, prijava.VersionID)
-}
-
-// prvaZadnjeIzmjene je oznaka prve od živih verzija s najkasnijim vremenom
-// izmjene. To je sama izmjena, a ostale su prijave koje je ponavljaju. Kad
-// poslije sažimanja stigne izmjena nastala između njih, ona ih učini
-// zastarjelima, pa bez prve od računa ne bi ostalo ništa što vrijedi.
-func prvaZadnjeIzmjene(vrijede []ledger.Version) string {
-	prva := ""
-	var kad time.Time
-	for _, v := range vrijede {
-		if v.Archived {
-			continue
-		}
-		if t := vrijemeIzmjene(v); prva == "" || t.After(kad) {
-			prva, kad = v.VersionID, t
-		}
-	}
-	return prva
 }

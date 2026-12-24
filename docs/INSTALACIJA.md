@@ -866,7 +866,7 @@ i od čega, sažima knjigu verzija (svaki zapis zadržava zadnju verziju, a
 obrisani svoj nadgrobni spomenik; starije verzije brišu se nakon zadanog
 roka; od 0.0.24-alfa čuva i zadnju verziju
 koju je svaki čvor upisao u kanal, a akt i zadnju verziju svake svoje
-ovjere), vraća prostor na disku, te izdaje kanal
+ovjere; računi i dužnosti se ne sažimaju), vraća prostor na disku, te izdaje kanal
 kao potpisan `.cop` paket (npr. `gocop-ocitanja-bp16-2024_v1.cop`, po izboru s PDF-ovima i slikama;
 stari oblik `.db` i dalje se može izvesti) i ugrađuje ga u računalo iste
 mreže: arhiva na disku ili prijenos bez mreže. Pakete ugrađuje globalni

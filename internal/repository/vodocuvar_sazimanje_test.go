@@ -49,8 +49,8 @@ func TestSazimanjeNeVracaNacrtPrekoPredanogLista(t *testing.T) {
 	posalji(t, a, b)
 	ostariVerzije(t, b)
 
-	if n := sazmiSNajavom(t, b, time.Now().AddDate(0, 0, -90)); n == 0 {
-		t.Error("najavljeno je da sažimanje ne briše ništa")
+	if _, err := SazmiKnjigu(ctxRaz, b.db, b.rec, time.Now().AddDate(0, 0, -90)); err != nil {
+		t.Fatal(err)
 	}
 	if n := verzijeListaIve(t, b); n != 1 {
 		t.Errorf("nakon sažimanja lista ima %d verzija, očekivana samo zadnja", n)

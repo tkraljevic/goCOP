@@ -60,7 +60,7 @@ func TestSazimanjeKnjigeCuvaOvjereAkta(t *testing.T) {
 	}
 
 	rok := time.Now().AddDate(0, 0, -90)
-	zaBrisanje, err := ZaSazimanje(ctx, baza, repo.rec, rok)
+	zaBrisanje, err := ZaSazimanje(ctx, repo.rec, rok)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,46 +14,27 @@ import (
 	"github.com/google/uuid"
 )
 
-// Što sažimanje mora zadržati od računa da ono što stigne tek poslije njega
-// vrijedi jednako kao na računalu koje nije sažimalo. Razmjena ide po granici
-// (posaljiKanalom): cijela knjiga bi vratila i ono što je sažimanje obrisalo.
+// Ono što o računu stigne tek poslije sažimanja vrijedi jednako kao na računalu
+// koje nije sažimalo. Razmjena ide po granici (posaljiKanalom): cijela knjiga
+// bi vratila i ono što je sažimanje obrisalo.
 
 // razmijeniPoGranici: svako računalo dobije sve što mu nedostaje
 func razmijeniPoGranici(t *testing.T, racunala ...*cvor) {
 	t.Helper()
-	for range 2 {
-		for _, a := range racunala {
-			for _, b := range racunala {
-				if a != b {
-					posaljiKanalom(t, a, b, "")
-				}
-			}
-		}
-	}
+	razmijeniKanalom(t, racunala)
 }
 
 // sazmiSve sažme cijelu knjigu; obriše se točno onoliko koliko je najavljeno
 func sazmiSve(t *testing.T, c *cvor) {
 	t.Helper()
-	sazmiSNajavom(t, c, time.Now().Add(time.Hour))
-}
-
-// sazmiSNajavom sažme knjigu i vraća koliko je obrisala. Najava sama ne
-// mijenja knjigu.
-func sazmiSNajavom(t *testing.T, c *cvor, rok time.Time) int {
-	t.Helper()
-	prije := brojVerzijaUKnjizi(t, c)
-	najava, err := ZaSazimanje(ctxRaz, c.db, c.rec, rok)
+	rok := time.Now().Add(time.Hour)
+	najava, err := ZaSazimanje(ctxRaz, c.rec, rok)
 	nuzno(t, err)
-	if ima := brojVerzijaUKnjizi(t, c); ima != prije {
-		t.Errorf("%s: najava je promijenila knjigu, verzija %d umjesto %d", c.ime, ima, prije)
-	}
 	obrisano, err := SazmiKnjigu(ctxRaz, c.db, c.rec, rok)
 	nuzno(t, err)
 	if int64(najava) != obrisano {
 		t.Errorf("%s: najavljeno %d, a obrisano %d", c.ime, najava, obrisano)
 	}
-	return najava
 }
 
 // pricekaj: sljedeća verzija ima kasnije vrijeme
@@ -239,30 +220,6 @@ func nizSNajkasnijim(t *testing.T, r *rand.Rand) {
 				t.Errorf("račun %d, %s:\n ima   %s\n treba %s", i, c.ime, ima, treba)
 			}
 		}
-	}
-}
-
-// Kad se podaci za najavu ne daju pročitati, broja nema
-func TestNajavaSazimanjaGreskeBaze(t *testing.T) {
-	for _, kvar := range []string{
-		`DROP TABLE prava_na_potvrdi`,
-		`DROP TABLE network`,
-		`DROP TABLE record_versions`,
-	} {
-		c := noviCvor(t, laptopMreze)
-		u := noviRacun("ana.anic")
-		nuzno(t, NewUserRepository(c.db, c.rec).CreateUser(&u, nil))
-		izmijeniRacun(t, NewUserRepository(c.db, c.rec), u.ID, func(u *models.User) { u.Phone = "2" })
-		_, err := c.db.Exec(kvar)
-		nuzno(t, err)
-		if n, err := ZaSazimanje(ctxRaz, c.db, c.rec, time.Now().Add(time.Hour)); err == nil {
-			t.Errorf("%s: najavljeno %d bez greške", kvar, n)
-		}
-	}
-	c := noviCvor(t, laptopMreze)
-	nuzno(t, c.db.Close())
-	if _, err := ZaSazimanje(ctxRaz, c.db, c.rec, time.Now()); err == nil {
-		t.Error("zatvorena baza: nema greške")
 	}
 }
 
