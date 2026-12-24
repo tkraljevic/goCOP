@@ -28,7 +28,7 @@ function otvori(put, osoba, obrasci) {
   const [pathname, upit] = put.split("?");
   window = { sessionStorage, location: { pathname, search: upit ? "?" + upit : "" } };
   document = {
-    body: { dataset: { osoba } }, querySelectorAll: () => obrasci, querySelector: (s) => (/alert-danger/.test(s) ? (upit && /error/.test(upit) ? { append: (e) => vrh.push(e) } : null) : { prepend: (e) => vrh.push(e) }),
+    body: { dataset: { osoba } }, querySelectorAll: () => obrasci, querySelector: (s) => (/alert-danger/.test(s) ? (upit && /error/.test(upit) ? { textContent: "Zadatak nije spremljen", append: (e) => vrh.push(e) } : null) : { prepend: (e) => vrh.push(e) }),
     createElement: () => ({ dijelovi: [], append(...e) { this.dijelovi.push(...e); }, addEventListener(v, r) { this.klik = r; }, remove() { this.maknuto = true; } }),
     getElementById: () => null,
   };
@@ -71,7 +71,7 @@ function pokreni() {
     let slozeno = "";
     n.p.redci.slusaci.push((p) => { slozeno = p.value; });
     n.p.redak1.slusaci.push(() => { n.p.redak2.value = "pregaženo"; });
-    jednako("uz grešku piše da je vraćeno", otvori("/prijave/a/uredi?error=x", "pero", [n.f]), [" Upisano je vraćeno u obrazac."]);
+    jednako("uz grešku piše da je vraćeno", otvori("/prijave/a/uredi?error=x", "pero", [n.f]), [". Upisano je vraćeno u obrazac."]);
     jednako("greška vraća upisano", stanje(n), PUNO);
     jednako("skripta retka dobije popis", slozeno, "[1,2]");
     jednako("uz fotografije", n.napomene, ["Fotografije (2) nisu spremljene. Snimi ih ili dodaj ponovno."]);
@@ -95,6 +95,17 @@ function pokreni() {
     otvori("/prijave/a/uredi", "pero", [n.f]);
     n.f.posalji(true);
     jednako("zaustavljeno slanje se ne pamti", spremljeno.size, 0);
+  });
+  proba("polje se ne vraća", () => {
+    const n = nacrt("a");
+    n.p.naslov.atributi["data-ne-vracaj"] = "";
+    otvori("/prijave/a/uredi?error=x", "pero", [n.f]);
+    jednako("polje s data-ne-vracaj ostaje kakvo je", [n.p.naslov.value, n.p.redak1.value], ["", "prvi"]);
+  });
+  proba("dio posla je obavljen", () => {
+    const n = nacrt("a");
+    otvori("/prijave/a/uredi?djelomicno=1&error=x", "pero", [n.f]);
+    jednako("djelomično obavljeno se ne vraća", stanje(n), PRAZNO);
   });
   proba("bez greške", () => {
     const n = nacrt("a");
@@ -120,7 +131,7 @@ function pokreni() {
     const vrh = otvori("/", "pero", []);
     jednako("jedna poveznica na obrazac", vrh.map((e) => e.dijelovi.filter((d) => d.href).map((d) => d.href)), [["/prijave/a/uredi"]]);
     const n = nacrt("a");
-    jednako("poruka na obrascu", otvori("/prijave/a/uredi", "pero", [n.f])[0].dijelovi.join(""), "Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i spremi.");
+    jednako("poruka na obrascu", otvori("/prijave/a/uredi", "pero", [n.f])[0].dijelovi.join(""), "Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno.");
     jednako("vraćeno poslije prijave", stanje(n), PUNO);
     n.f.posalji();
     otvori("/prijave/a", "pero", []);

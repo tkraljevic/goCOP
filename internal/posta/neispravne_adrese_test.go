@@ -16,3 +16,24 @@ func TestNeispravneAdrese(t *testing.T) {
 		t.Errorf("ispravne adrese javljene kao krive: %q", g)
 	}
 }
+
+func TestDodatneAdrese(t *testing.T) {
+	for _, x := range []struct {
+		upisano         string
+		ispravne, krive []string
+	}{
+		{"", nil, nil},
+		{" , ;", nil, nil},
+		{"ana@primjer.hr, Ivo@Primjer.hr; ana@primjer.hr", []string{"ana@primjer.hr", "ivo@primjer.hr"}, nil},
+		{"Ana Anić <ana@primjer.hr>; Tvrtka d.o.o. <ured@primjer.hr>, <ivo@primjer.hr>", []string{"ana@primjer.hr", "ured@primjer.hr", "ivo@primjer.hr"}, nil},
+		{"ana@primjer.hr ivo@primjer.hr\nmara@primjer.hr", []string{"ana@primjer.hr", "ivo@primjer.hr", "mara@primjer.hr"}, nil},
+		{"ana@primjer.hr, ivo.primjer.hr, ivo@@primjer.hr", []string{"ana@primjer.hr"}, []string{"ivo.primjer.hr", "ivo@@primjer.hr"}},
+		{"ana@primjer.hr ivo", nil, []string{"ana@primjer.hr ivo"}},
+		{"kriva adresa, Ana <ana>", nil, []string{"kriva adresa", "<ana>"}},
+	} {
+		ispravne, krive := DodatneAdrese(x.upisano)
+		if !slices.Equal(ispravne, x.ispravne) || !slices.Equal(krive, x.krive) {
+			t.Errorf("%q: ispravne %q, krive %q", x.upisano, ispravne, krive)
+		}
+	}
+}

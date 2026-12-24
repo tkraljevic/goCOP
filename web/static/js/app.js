@@ -157,7 +157,8 @@ function initProfilOkvir() {
 // sve ispočetka. Lozinke se ne pamte, a izabrane datoteke preglednik ne da
 // vratiti, pa uz njih piše da ih treba dodati ponovno. Skriveno polje pamti se
 // samo kad je označeno s data-zadrzi: takvo nosi retke koje skripta stranice
-// slaže, i na promjenu ih složi iznova.
+// slaže, i na promjenu ih složi iznova. Polje s data-ne-vracaj ostaje kakvo je
+// na stranici: primatelj kojem je akt u međuvremenu poslan ne označi se opet.
 const UPISANO = "upisano:";
 
 function spremisteUpisanog(radi) {
@@ -169,7 +170,7 @@ function spremisteUpisanog(radi) {
 function poljaZaPamcenje(f) {
   const vidjeno = {};
   return Array.from(f.elements).filter((p) => p.name && !["password", "submit", "button", "file"].includes(p.type) &&
-    (p.type !== "hidden" || p.hasAttribute("data-zadrzi"))).map((p) => {
+    !p.hasAttribute("data-ne-vracaj") && (p.type !== "hidden" || p.hasAttribute("data-zadrzi"))).map((p) => {
     const kvacica = p.type === "checkbox" || p.type === "radio";
     let ime = kvacica ? "☑" + p.name + "=" + p.value : p.name;
     vidjeno[ime] = (vidjeno[ime] || 0) + 1;
@@ -231,8 +232,8 @@ function porukaNaVrhu(...dijelovi) {
 // to stoji u poruci o njoj, a poslije isteka prijave je zasebno.
 function javiVraceno(upisano) {
   const greska = document.querySelector("main.main-content > .alert-danger");
-  if (upisano.istekla) porukaNaVrhu("Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i spremi.");
-  else if (greska) greska.append(" Upisano je vraćeno u obrazac.");
+  if (upisano.istekla) porukaNaVrhu("Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno.");
+  else if (greska) greska.append((/[.!?]\s*$/.test(greska.textContent) ? "" : ".") + " Upisano je vraćeno u obrazac.");
 }
 
 // javiSacuvano nudi obrazac koji nije spremljen jer je prijava istekla;
@@ -250,7 +251,9 @@ function javiSacuvano(upisano, zaboravi) {
 }
 
 function initZadrziUpisano() {
-  const greska = new URLSearchParams(window.location.search).has("error");
+  const upit = new URLSearchParams(window.location.search);
+  // djelomicno: akt je dijelu primatelja već poslan, pa se isti izbor ne nudi ponovno
+  const greska = upit.has("error") && !upit.has("djelomicno");
   const osoba = document.body.dataset.osoba || "";
   const procitaj = (kljuc) => spremisteUpisanog((s) => JSON.parse(s.getItem(kljuc)));
   const makni = (kljuc) => spremisteUpisanog((s) => s.removeItem(kljuc));

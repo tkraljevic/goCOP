@@ -484,6 +484,36 @@ func NeispravneAdrese(s string) []string {
 	return out
 }
 
+// DodatneAdrese čita dodatne primatelje akta. Za razliku od Adrese vraća i
+// sve što nije adresa, i kad nema @, da se akt ne pošalje samo nekima. Između
+// zareza ili točke-zareza smije stajati adresa, ime s adresom
+// („Ana Anić <ana@primjer.hr>”) ili više adresa odvojenih razmakom.
+func DodatneAdrese(s string) (ispravne, krive []string) {
+	for _, dio := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == '\n' || r == '\r' }) {
+		for _, n := range adreseDijela(strings.TrimSpace(dio)) {
+			a, err := mail.ParseAddress(strings.Trim(n, "<>"))
+			if err != nil {
+				krive = append(krive, n)
+			} else if adr := strings.ToLower(a.Address); !slices.Contains(ispravne, adr) {
+				ispravne = append(ispravne, adr)
+			}
+		}
+	}
+	return ispravne, krive
+}
+
+// adreseDijela vraća adrese iz jednog dijela popisa: bez imena ispred adrese,
+// a više adresa odvojenih razmakom svaku zasebno
+func adreseDijela(dio string) []string {
+	if i := strings.LastIndex(dio, "<"); i > 0 && strings.HasSuffix(dio, ">") && !strings.Contains(dio[:i], "@") {
+		return []string{dio[i:]}
+	}
+	if dio == "" || strings.Count(dio, "@") > 1 {
+		return strings.Fields(dio)
+	}
+	return []string{dio}
+}
+
 // Ispitaj provjeri poslužitelj bez lozinke: je li dostupan, nudi li prijavu
 // i koju domenu objavljuje. Vraća opis za administratora.
 func Ispitaj(ctx context.Context, p Postavke) (string, error) {
