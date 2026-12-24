@@ -550,8 +550,8 @@ func (s *MtsService) Provedi(ctx context.Context, u *models.User, perms *models.
 	veza := uuid.New().String()
 	osnova.VezaID = veza
 
-	// mjesto na terenu, kad ga zahvat ima; povrat i utrošak bez obrane
-	// dobivaju obranu robe koja ondje stoji
+	// mjesto na terenu, kad ga zahvat ima; povrat, utrošak, punjenje i
+	// pražnjenje bez obrane dobivaju obranu robe koja ondje stoji
 	naTeren := z.AreaID > 0 || z.SectionCode != "" || z.StructureID != "" || strings.TrimSpace(z.Mjesto) != ""
 	var teren models.MjestoTerena
 	switch z.Vrsta {

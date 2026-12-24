@@ -45,6 +45,7 @@ type robaPoObranama struct {
 	obrana    int     // broj obrana s robom na mjestu
 	jedina    string  // obrana robe, kad je obrana samo jedna
 	bezObrane float64 // roba izdana bez obrane
+	ukupno    float64 // sva roba na mjestu, i s minusima starijih upisa bez obrane
 }
 
 // kljucRetkaTerena je ključ retka na terenu: mjesto, vrsta i oblik
@@ -60,14 +61,15 @@ func (s *MtsService) obraneNaTerenu(ctx context.Context, sektor string) (map[str
 	}
 	out := map[string]*robaPoObranama{}
 	for _, st := range stanja {
-		if st.Kolicina <= 1e-9 {
-			continue
-		}
 		k := kljucRetkaTerena(st.Teren(), st.VrstaID, st.Oblik)
 		r := out[k]
 		if r == nil {
 			r = &robaPoObranama{}
 			out[k] = r
+		}
+		r.ukupno += st.Kolicina
+		if st.Kolicina <= 1e-9 {
+			continue
 		}
 		r.obrana++
 		r.jedina = st.JournalID
@@ -90,8 +92,8 @@ func (s *MtsService) dodajObranu(ctx context.Context, stanja []models.Stanje, se
 	}
 }
 
-// terenZahvata dopunjuje mjesto na terenu, a povratu i utrošku bez obrane i
-// obranu robe koja ondje stoji
+// terenZahvata dopunjuje mjesto na terenu, a zahvatu koji ondje skida robu ili
+// joj mijenja oblik, kad obrana nije odabrana, i obranu robe koja ondje stoji
 func (s *MtsService) terenZahvata(ctx context.Context, z *Zahvat, sektor string) (models.MjestoTerena, error) {
 	teren, err := s.mjestoTerena(ctx, *z)
 	if err != nil {
@@ -101,28 +103,62 @@ func (s *MtsService) terenZahvata(ctx context.Context, z *Zahvat, sektor string)
 	return teren, err
 }
 
-// obranaSkidanja bira obranu povratu ili utrošku bez odabrane obrane. Roba
-// izdana bez obrane skida se bez obrane kad je ima dovoljno; inače se
-// preuzima obrana robe na mjestu, kad je samo jedna. Kad ih je više, zahvat
-// se ne upisuje: bez obrane bi se zaliha brojala preko svih obrana, a roba
-// bi obrani i dalje stajala na terenu, pa bi se mogla vratiti još jednom.
+// oblikSkidanja je oblik iz kojeg zahvat skida robu na terenu; ima je false
+// kad zahvat s terena ništa ne skida
+func oblikSkidanja(z Zahvat) (oblik string, ima bool) {
+	switch z.Vrsta {
+	case models.PrometPovrat, models.PrometUtrosak:
+		return z.Oblik, true
+	case models.PrometPraznjenje:
+		return models.OblikPunjeno, true
+	case models.PrometPunjenje:
+		if z.Oblik == "" {
+			return models.OblikPrazno, true
+		}
+		return z.Oblik, true
+	}
+	return "", false
+}
+
+// obranaSkidanja bira obranu povratu, utrošku, punjenju ili pražnjenju na
+// terenu bez odabrane obrane. Roba izdana bez obrane skida se bez obrane kad
+// je ima dovoljno; inače se preuzima obrana robe na mjestu, kad je samo jedna.
+// Kad ih je više, zahvat se ne upisuje: bez obrane bi se zaliha brojala preko
+// svih obrana, a roba bi obrani i dalje stajala na terenu, pa bi se mogla
+// vratiti još jednom. Kad na mjestu ni ukupno nema dovoljno, obrana se ne
+// preuzima, pa zahvat odbije provjera zalihe: starije punjenje bez obrane
+// ostavilo je obrani robu koje više nema.
 func (s *MtsService) obranaSkidanja(ctx context.Context, teren models.MjestoTerena, sektor string, z Zahvat) (string, error) {
-	if z.JournalID != "" || (z.Vrsta != models.PrometPovrat && z.Vrsta != models.PrometUtrosak) {
+	oblik, skida := oblikSkidanja(z)
+	if z.JournalID != "" || !skida {
 		return z.JournalID, nil
 	}
 	obrane, err := s.obraneNaTerenu(ctx, sektor)
 	if err != nil {
 		return "", err
 	}
-	r := obrane[kljucRetkaTerena(teren, z.VrstaID, z.Oblik)]
-	switch {
-	case r == nil || r.bezObrane+1e-9 >= z.Kolicina:
+	r := obrane[kljucRetkaTerena(teren, z.VrstaID, oblik)]
+	if r == nil || r.bezObrane+1e-9 >= z.Kolicina || r.ukupno+1e-9 < z.Kolicina {
 		return "", nil
-	case r.obrana == 1:
-		return r.jedina, nil
 	}
-	return "", fmt.Errorf("%s nije upisan: na tom mjestu stoji roba više obrana, pa se ne zna s koje se skida. Odaberi obranu i spremi ponovno.",
-		models.PrometNaziv(z.Vrsta))
+	if r.obrana > 1 {
+		return "", fmt.Errorf("%s: ništa nije upisano, jer roba na tom mjestu nije sva uz istu obranu. Odaberi obranu kojoj roba pripada i upiši ponovno. Ako uz nju nema dovoljno, upiši svaki dio posebno.",
+			models.PrometNaziv(z.Vrsta))
+	}
+	return r.jedina, nil
+}
+
+// ObraneSRobom su obrane uz koje u sektoru na terenu još stoji roba. Roba
+// ostane i kad obrana završi, pa se mora moći odabrati.
+func (s *MtsService) ObraneSRobom(ctx context.Context, sektor string) map[string]bool {
+	stanja, _ := s.repo.StanjeNaTerenuPoObranama(ctx, sektor) // nečitljivo: izbornik nudi obrane koje traju
+	out := map[string]bool{}
+	for _, st := range stanja {
+		if st.JournalID != "" && st.Kolicina > 1e-9 {
+			out[st.JournalID] = true
+		}
+	}
+	return out
 }
 
 // nazivSkladista je naziv skladišta, pročitan jednom po pozivu stranice;

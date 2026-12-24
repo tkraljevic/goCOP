@@ -455,28 +455,36 @@ func (h *MtsHandler) ShowPrometForm(w http.ResponseWriter, r *http.Request) {
 }
 
 // popuniObrazacPrometa skuplja što obrazac nudi: vrste, druga skladišta,
-// dionice sektora i otvorene obrane
+// dionice sektora i obrane
 func (h *MtsHandler) popuniObrazacPrometa(r *http.Request, data *MtsPageData, sk *models.Skladiste) {
 	data.Vrste, _ = h.svc().Vrste(r.Context())
 	data.Skladista, _ = h.svc().Skladista(r.Context(), "", 0, false)
 	if h.sections != nil {
 		data.Dionice, _ = h.sections.ListSections(sk.Sektor, 0, "")
 	}
-	if h.journals != nil {
-		if sve, err := h.journals.ListCOPJournals(r.Context(), sk.Sektor); err == nil {
-			for _, j := range sve {
-				if j.EndedAt == nil && !j.Reconstruction {
-					data.Obrane = append(data.Obrane, j)
-				}
-			}
-		}
-	}
+	data.Obrane = h.obraneObrasca(r.Context(), sk.Sektor)
 	data.Podrucja, _ = h.users.ListAreas(sk.Sektor)
 	if h.structures != nil {
 		data.Objekti, _ = h.structures.ListMaticne(r.Context(), sk.Sektor, 0, "", "") // bez registra izbornik ostaje prazan
 	}
 	data.MjestaNa = h.svc().MjestaNaTerenu(r.Context(), "", sk.Sektor)
 	h.receniceObrasca(r, data, sk)
+}
+
+// obraneObrasca su obrane koje obrazac zahvata nudi: one koje traju i
+// završene uz koje na terenu još stoji roba
+func (h *MtsHandler) obraneObrasca(ctx context.Context, sektor string) []models.Journal {
+	if h.journals == nil {
+		return nil
+	}
+	sve, err := h.journals.ListCOPJournals(ctx, sektor)
+	if err != nil {
+		return nil
+	}
+	sRobom := h.svc().ObraneSRobom(ctx, sektor)
+	return slices.DeleteFunc(sve, func(j models.Journal) bool {
+		return (j.EndedAt != nil || j.Reconstruction) && !sRobom[j.ID]
+	})
 }
 
 // HandleSavePromet provodi zahvat
