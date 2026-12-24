@@ -185,42 +185,50 @@ func (k KvarLetve) UTrenutku(t time.Time) StanjeOcitanja {
 // prazan, i kad je očitanja uopće nema.
 func vodostajUzKvar(rds []models.Reading, k KvarLetve, trenutak StanjeOcitanja,
 	bolje func(a, b *models.Reading) bool, uRazdoblju func(*models.Reading) bool) (izbor *models.Reading, uz StanjeOcitanja) {
-	prvo := func(uzmi func(*models.Reading, StanjeOcitanja) bool) (*models.Reading, StanjeOcitanja) {
-		var best *models.Reading
-		var stanje StanjeOcitanja
-		for i := range rds {
-			r := &rds[i]
-			if r.LevelCm == nil {
-				continue
-			}
-			if s := k.Za(*r); uzmi(r, s) && (best == nil || bolje(r, best)) {
-				best, stanje = r, s
-			}
-		}
-		return best, stanje
-	}
-	kandidat, s := prvo(func(*models.Reading, StanjeOcitanja) bool { return true })
-	kvar := s
-	if kandidat == nil || (!s.preskace() && trenutak.preskace()) {
-		kvar = trenutak
-	}
+	kandidat, s := prvoOcitanje(rds, k, bolje, func(*models.Reading, StanjeOcitanja) bool { return true })
+	kvar := kvarIzbora(kandidat, s, trenutak)
 	if kvar.Slucaj == BezKvara {
 		return kandidat, StanjeOcitanja{}
 	}
-	if r, _ := prvo(func(r *models.Reading, s StanjeOcitanja) bool {
+	rucno, _ := prvoOcitanje(rds, k, bolje, func(r *models.Reading, s StanjeOcitanja) bool {
 		return r.Source == models.ReadingSourceManual && s.Slucaj == BezKvara && uRazdoblju(r)
-	}); r != nil {
-		return r, StanjeOcitanja{}
-	}
-	switch kvar.Slucaj {
-	case KvarNeprovjeren:
+	})
+	switch {
+	case rucno != nil:
+		return rucno, StanjeOcitanja{}
+	case kvar.Slucaj == KvarNeprovjeren:
 		return kandidat, kvar
-	case KvarOznacen:
-		if r, _ := prvo(func(r *models.Reading, s StanjeOcitanja) bool { return !s.preskace() && uRazdoblju(r) }); r != nil {
-			return r, kvar // dobro očitanje uređaja prije ili poslije oznake kvara
+	case kvar.Slucaj == KvarNepotvrden:
+		return nil, kvar
+	}
+	// dobro očitanje uređaja prije ili poslije ručne oznake kvara
+	dobro, _ := prvoOcitanje(rds, k, bolje, func(r *models.Reading, s StanjeOcitanja) bool { return !s.preskace() && uRazdoblju(r) })
+	return dobro, kvar
+}
+
+// kvarIzbora je kvar po kojem dokument bira vodostaj: kvar očitanja
+// kandidat, a kad kandidata nema ili je dobar, kvar trenutka dokumenta.
+func kvarIzbora(kandidat *models.Reading, s, trenutak StanjeOcitanja) StanjeOcitanja {
+	if kandidat == nil || (!s.preskace() && trenutak.preskace()) {
+		return trenutak
+	}
+	return s
+}
+
+// prvoOcitanje je prvo očitanje po bolje među onima s vodostajem koja uzmi
+// prima, i njegovo stanje kvara; nil kad takvog nema.
+func prvoOcitanje(rds []models.Reading, k KvarLetve, bolje func(a, b *models.Reading) bool,
+	uzmi func(*models.Reading, StanjeOcitanja) bool) (prvo *models.Reading, stanje StanjeOcitanja) {
+	for i := range rds {
+		r := &rds[i]
+		if r.LevelCm == nil {
+			continue
+		}
+		if s := k.Za(*r); uzmi(r, s) && (prvo == nil || bolje(r, prvo)) {
+			prvo, stanje = r, s
 		}
 	}
-	return nil, kvar
+	return prvo, stanje
 }
 
 // preskace javlja da dokument broj ne uzima sam: A ili B.

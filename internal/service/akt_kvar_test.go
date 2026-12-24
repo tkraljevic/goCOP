@@ -307,3 +307,41 @@ func TestAktNalaziDobraOcitanjaIzaDugeOznake(t *testing.T) {
 		t.Fatalf("izbor iza duge oznake: %d očitanja %+v, %v", len(izbor.Ocitanja), izbor.Ocitanja, err)
 	}
 }
+
+// Kad se očitanja prije oznake kvara ne daju pročitati, akt se ne sastavlja
+// kao da letva dobrih očitanja nema, nego javi grešku. Dojavljen vodostaj i
+// tada ulazi u akt.
+func TestAktKadSeStarijaOcitanjaNeDajuProcitati(t *testing.T) {
+	o := novaOkolinaAkta(t)
+	ctx := context.Background()
+	sad := time.Now()
+	o.uredjaj(t, 390, sad.Add(-30*time.Minute), models.ReadingSourceAutomatic)
+	oznake := func(ctx context.Context, letva string) ([]models.KvarUredjaja, error) {
+		// popis je pročitan, a prije nastavka unatrag baza prestane raditi
+		if _, err := o.baza.Exec(`ALTER TABLE readings RENAME TO nema_readings`); err != nil {
+			t.Error(err)
+		}
+		return oznakeOd(sad.Add(-time.Hour))(ctx, letva)
+	}
+	vrati := func() {
+		t.Helper()
+		if _, err := o.baza.Exec(`ALTER TABLE nema_readings RENAME TO readings`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o.akti.SetProvjeraKvara(service.NovaProvjeraKvara(nil, oznake, nil))
+	if izbor, err := o.akti.IzborOcitanja(ctx, o.letva, 0); err == nil || izbor.Zadano != -1 {
+		t.Errorf("izbor bez starijih očitanja: %+v, %v", izbor, err)
+	}
+	vrati()
+	if a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, o.zahtjev("")); err == nil {
+		t.Errorf("akt bez starijih očitanja: %+v", a)
+	}
+	vrati()
+	cm := 395
+	z := o.zahtjev("")
+	z.RucniCm, z.RucnoKad = &cm, sad.Add(-10*time.Minute)
+	if a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, z); err != nil || a.VodostajCm == nil || *a.VodostajCm != 395 {
+		t.Errorf("dojavljen vodostaj: %+v, %v", a, err)
+	}
+}

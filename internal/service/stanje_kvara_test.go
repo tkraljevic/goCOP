@@ -94,6 +94,7 @@ func TestSlucajKvaraPoOcitanju(t *testing.T) {
 		{"prepoznat kvar", kvarLetveIz(&probnaMjerila{kvarovi: kvarOd(uSat(6, 0))}, nil, nil), uredjaja(412, uSat(7, 0)), KvarNepotvrden, RazlogVjerojatnogKvara},
 		{"prije prepoznatog kvara", kvarLetveIz(&probnaMjerila{kvarovi: kvarOd(uSat(6, 0))}, nil, nil), uredjaja(400, uSat(5, 0)), BezKvara, ""},
 		{"voda ispod dosega", kvarLetveIz(&probnaMjerila{kvarovi: []plato.Kvar{{Od: uSat(6, 0), Do: uSat(23, 0), NaDnu: true}}}, nil, nil), uredjaja(12, uSat(7, 0)), KvarNepotvrden, RazlogVodeIspodDosega},
+		{"uređaj se vratio poslije kvara", kvarLetveIz(&probnaMjerila{kvarovi: []plato.Kvar{{Od: uSat(6, 0), Do: uSat(23, 0), CekaRucno: models.NakonIspada}}}, nil, nil), uredjaja(412, uSat(7, 0)), KvarNepotvrden, RazlogCekanjaRucnog},
 		{"čeka ručno", kvarLetveIz(&probnaMjerila{}, nil, probnoCekanje{c: models.CekanjeRucnog{Od: uSat(6, 0), Stanje: models.NakonIspada}}), uredjaja(412, uSat(7, 0)), KvarNepotvrden, RazlogCekanjaRucnog},
 		{"ručno uz čekanje", kvarLetveIz(&probnaMjerila{}, nil, probnoCekanje{c: models.CekanjeRucnog{Od: uSat(6, 0)}}), rucno(405, uSat(7, 0)), BezKvara, ""},
 		{"provjera ne radi", kvarLetveIz(&probnaMjerila{err: errors.New("arhiva")}, nil, nil), uredjaja(412, uSat(7, 0)), KvarNeprovjeren, RazlogProvjeraNeRadi},
@@ -179,6 +180,25 @@ func TestVodostajNaListuKadJeUredjajUKvaru(t *testing.T) {
 		}
 		if got != s.tko {
 			t.Errorf("%s: %q, očekivano %q", s.ime, got, s.tko)
+		}
+	}
+}
+
+// Napomena koju dokument piše uz kvar prepoznaje se u sva tri slučaja, a
+// tekst koji je netko sam upisao nije takva napomena, ni kad spominje kvar.
+func TestNapomenaKvaraNijeUpisanTekst(t *testing.T) {
+	for _, s := range []StanjeOcitanja{
+		{Slucaj: KvarOznacen, Razlog: RazlogKvaraOperatera},
+		{Slucaj: KvarNepotvrden, Razlog: RazlogCekanjaRucnog},
+		{Slucaj: KvarNeprovjeren, Razlog: RazlogProvjeraNeRadi},
+	} {
+		if n := s.Napomena(); !NapomenaKvara(n) {
+			t.Errorf("napomena programa %q nije prepoznata", n)
+		}
+	}
+	for _, n := range []string{"", StanjeOcitanja{}.Napomena(), "uređaj stoji od jutra", "nije potvrđeno", "mjerni uređaj je u kvaru od jučer"} {
+		if NapomenaKvara(n) {
+			t.Errorf("upisan tekst %q prepoznat kao napomena programa", n)
 		}
 	}
 }
