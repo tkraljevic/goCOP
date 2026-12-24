@@ -69,9 +69,11 @@ func TestKontaktiZadrzavajuUpisanoNakonGreske(t *testing.T) {
 var obrasciKojiPamte = map[string]string{
 	"prijava_form.html": `action="/prijave"`,
 	"vodocuvar.html":    `action="/vodocuvar/zadatak"`, "vodocuvar_kalendar.html": `action="/vodocuvar/zadatak"`,
-	"section_form.html":     `/sections/update{{else}}/sections/create`,
-	"structure_form.html":   `/structures/update{{else}}/structures/create`,
-	"watercourse_form.html": `/api/watercourses/update{{else}}/api/watercourses/create`,
+	"section_form.html":         `/sections/update{{else}}/sections/create`,
+	"structure_form.html":       `/structures/update{{else}}/structures/create`,
+	"watercourse_form.html":     `/api/watercourses/update{{else}}/api/watercourses/create`,
+	"station_form.html":         `/api/stations/update{{else}}/api/stations/create`,
+	"station_history_form.html": `action="/api/stations/update"`,
 }
 
 var rePamceno = regexp.MustCompile(`<input type="hidden"[^>]* id="([^"]+)"[^>]* data-zadrzi>`)

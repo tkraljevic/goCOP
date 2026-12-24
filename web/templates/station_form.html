@@ -18,7 +18,7 @@
   </div>
 </div>
 
-<form class="form-page form-wide" id="station-form" method="POST" action="{{if .IsEdit}}/api/stations/update{{else}}/api/stations/create{{end}}">
+<form class="form-page form-wide" id="station-form" method="POST" action="{{if .IsEdit}}/api/stations/update{{else}}/api/stations/create{{end}}" data-zadrzi-upisano>
   {{if .IsEdit}}<input type="hidden" name="id" value="{{.Station.ID}}">{{end}}
   <input type="hidden" name="obrazac" value="kartica">
   <input type="hidden" name="code" value="{{.Station.Code}}">
@@ -195,7 +195,7 @@
     </div>
     <div class="form-group"></div>
   </div>
-  <input type="hidden" name="extremes" id="extremes">
+  <input type="hidden" name="extremes" id="extremes" data-zadrzi>
   <div class="rows-extreme">
     <div class="rows-head"><div>Vrsta</div><div>Vodostaj (cm)</div><div>Datum</div><div>Podrijetlo</div><div>Izvor</div><div>Način</div><div>Napomena</div><div></div></div>
     <div id="extreme-rows"></div>
@@ -259,6 +259,11 @@
     return true;
   }
   (EXTREMES || []).forEach(addExtremeRow);
+  // retci vraćeni poslije odbijenog spremanja (initZadrziUpisano)
+  document.getElementById('extremes').addEventListener('change', e => {
+    document.getElementById('extreme-rows').innerHTML = '';
+    JSON.parse(e.target.value || '[]').forEach(addExtremeRow);
+  });
   document.getElementById('station-form') && document.getElementById('station-form').addEventListener('submit', collectExtremes);
   </script>
   </section>
