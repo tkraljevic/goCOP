@@ -78,15 +78,14 @@ func TestVraceniObrazacInventureCuvaPrebrojano(t *testing.T) {
 		t.Fatal(g)
 	}
 	obrazac := url.Values{"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "zakljuci": {"1"},
-		"u:lopata:": {"11"}, "k:lopata:": {"12"}, "n:lopata:": {"jedna slomljena"}, "u:vrece-50x80:PRAZNO": {"1oo"}, "u:vrece-50x80:PUNJENO": {""}}
+		"u:lopata:": {"11"}, "k:lopata:": {"12"}, "n:lopata:": {"jedna slomljena"},
+		"u:vrece-50x80:PRAZNO": {"1oo"}, "k:vrece-50x80:PRAZNO": {"100"}, "u:vrece-50x80:PUNJENO": {""}}
 	w := o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/popisi", obrazac)
 	if w.Code != http.StatusOK {
 		t.Fatalf("obrazac nije vraćen: %d", w.Code)
 	}
-	vraceno := url.Values{"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "zakljuci": {"1"}}
-	for _, m := range regexp.MustCompile(`name="([un]:[^"]*)"[^>]*value="([^"]*)"`).FindAllStringSubmatch(w.Body.String(), -1) {
-		vraceno.Set(m[1], m[2])
-	}
+	vraceno := poljaInventure(w.Body.String())
+	vraceno.Set("zakljuci", "1")
 	if vraceno.Get("n:lopata:PRAZNO") != "jedna slomljena" || vraceno.Get("u:vrece-50x80:PRAZNO") != "1oo" {
 		t.Errorf("vraćena polja: %v", vraceno)
 	}
@@ -185,7 +184,8 @@ func TestVraceniObrazacInventureCuvaPristiglo(t *testing.T) {
 		o := novaOkolinaSredstava(t)
 		o.h.tmpl = func(stranica string) *template.Template { return predlozakStranice(t, stranica) }
 		put := "/sredstva/popisi"
-		obrazac := url.Values{"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "u:lopata:": {"12"}, "u:vrece-50x80:PRAZNO": {"100"}, "u:vrece-50x80:PUNJENO": {""}}
+		obrazac := url.Values{"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "u:lopata:": {"12"}, "k:lopata:": {"12"},
+			"u:vrece-50x80:PRAZNO": {"100"}, "k:vrece-50x80:PRAZNO": {"100"}, "u:vrece-50x80:PUNJENO": {""}}
 		if nacrt { // nacrt spremljen prije nego što je roba stigla
 			spremljen, g := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, put, obrazac), "error")
 			if g != "" {
@@ -225,10 +225,8 @@ func TestVraceniObrazacInventureCuvaPristiglo(t *testing.T) {
 		if n := strings.Count(stranica, oznakaDodano); n != 2 {
 			t.Errorf("nacrt %v: dodanih redaka %d, očekivano 2", nacrt, n)
 		}
-		vraceno := url.Values{"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "zakljuci": {"1"}}
-		for _, m := range regexp.MustCompile(`name="([un]:[^"]*)"[^>]*value="([^"]*)"`).FindAllStringSubmatch(stranica, -1) {
-			vraceno.Set(m[1], m[2])
-		}
+		vraceno := poljaInventure(stranica)
+		vraceno.Set("zakljuci", "1")
 		vraceno.Set("u:vrece-50x80:PRAZNO", "100")
 		if _, g := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, put, vraceno), "error"); g != "" {
 			t.Fatal(g)
@@ -402,8 +400,9 @@ func TestInventuraIspisujeICitaNeispravno(t *testing.T) {
 	const polje = `name="u:vrece-50x80:NEISPRAVNO"`
 	stranica("/sredstva/skladista/"+o.sk.ID+"/popis?dan=2025-12-31", polje, `<span class="reg-card-sub">neispravno</span>`)
 
-	obrazac := url.Values{"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "u:lopata:": {"12"},
-		"u:vrece-50x80:PRAZNO": {"104"}, "u:vrece-50x80:PUNJENO": {""}, "u:vrece-50x80:NEISPRAVNO": {"6 kom"}}
+	obrazac := url.Values{"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "u:lopata:": {"12"}, "k:lopata:": {"12"},
+		"u:vrece-50x80:PRAZNO": {"104"}, "k:vrece-50x80:PRAZNO": {"100"}, "u:vrece-50x80:PUNJENO": {""},
+		"u:vrece-50x80:NEISPRAVNO": {"6 kom"}, "k:vrece-50x80:NEISPRAVNO": {"10"}}
 	if w := o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/popisi", obrazac); w.Code != http.StatusOK ||
 		!strings.Contains(w.Body.String(), "Vreće 50x80 cm (neispravno)") || !strings.Contains(w.Body.String(), `value="6 kom"`) {
 		t.Errorf("krivi broj neispravnih: %d", w.Code)

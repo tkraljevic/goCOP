@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -713,7 +714,7 @@ func (h *MtsHandler) ucitajPopis(w http.ResponseWriter, r *http.Request, data *M
 	data.Popis, data.Skladiste, data.Sektor = p, sk, sk.Sektor
 	data.SmijePisati = h.svc().SmijePisati(data.Permissions, sk)
 	data.SmijeOtkljucati = h.svc().SmijeOtkljucati(data.Permissions)
-	data.OznakeRedaka = oznakeDodanih(p.Stavke)
+	data.OznakeRedaka = oznakeRedaka(p.Stavke)
 	return p, true
 }
 
@@ -759,7 +760,9 @@ func (h *MtsHandler) HandleSavePopis(w http.ResponseWriter, r *http.Request) {
 	for _, v := range vrste {
 		for _, o := range obliciObrasca(r, v) {
 			kljuc := v.ID + ":" + o
-			kn, _ := parseBroj(f("k:" + kljuc)) // knjižno je skriveno polje koje je program sam upisao
+			// Sprema se knjižno koje je obrazac pokazao, a ne sadašnje. Inače
+			// zaključenje ne bi vidjelo da se u međuvremenu promijenilo.
+			kn, _ := parseBroj(f("k:" + kljuc)) // skriveno polje koje je program sam upisao
 			st := models.PopisnaStavka{VrstaID: v.ID, Oblik: o, Utvrdjeno: u.broj("u:"+kljuc, redakVrste(v, o)), Knjizno: kn, Napomena: u.tekst("n:" + kljuc)}
 			p.Stavke = append(p.Stavke, st)
 		}
@@ -829,8 +832,10 @@ func (h *MtsHandler) ponoviObrazacPopisa(w http.ResponseWriter, r *http.Request,
 	data.IsEdit = prikaz.ID != ""
 	u.uRetkeInventure(prikaz.Stavke)
 	oznake, dodano := u.dopuniRetke(prikaz.Stavke, stanje)
-	data.OznakeRedaka = oznake
-	data.vratiUpisano(u, poruka+dodano)
+	promijenjeno := u.promijenjenoKnjizno(prikaz.Stavke, oznake)
+	data.OznakeRedaka = oznakeRedaka(prikaz.Stavke)
+	maps.Copy(data.OznakeRedaka, oznake)
+	data.vratiUpisano(u, poruka+dodano+promijenjeno)
 	h.render(w, "popis_form.html", data)
 }
 

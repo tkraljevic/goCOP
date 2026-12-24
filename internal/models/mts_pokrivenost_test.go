@@ -334,3 +334,22 @@ func TestKratkoImeSkladista(t *testing.T) {
 		t.Errorf("bez kratkog: %q", k)
 	}
 }
+
+// Redak inventure ima u knjizi i kad mu se knjižno stanje promijenilo u nulu,
+// jer ga treba ponovno prebrojati
+func TestStavkaUKnjizi(t *testing.T) {
+	bilo := 0.0
+	for ime, s := range map[string]struct {
+		st  PopisnaStavka
+		ima bool
+	}{
+		"ima":                 {PopisnaStavka{Knjizno: 3}, true},
+		"manje od nule":       {PopisnaStavka{Knjizno: -3}, true},
+		"samo prebrojano":     {PopisnaStavka{Utvrdjeno: 3}, false},
+		"promijenjeno u nulu": {PopisnaStavka{KnjiznoPrije: &bilo}, true},
+	} {
+		if s.st.UKnjizi() != s.ima {
+			t.Errorf("%s: %v, očekivano %v", ime, !s.ima, s.ima)
+		}
+	}
+}

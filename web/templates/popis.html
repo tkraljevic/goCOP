@@ -44,7 +44,7 @@
     {{range .StavkePoGrupama}}
     <tr class="mts-grupa" data-skupina><td>{{.Rimski}}</td><td colspan="6">{{.Naziv}}<span class="sr-skupina-broj">{{.BrojIma}} od {{len .Stavke}} {{uzBroj (len .Stavke) "retka" "retka" "redaka"}}</span></td></tr>
     {{range .Stavke}}
-    <tr{{if and (not .Utvrdjeno) (not .Knjizno)}} class="mts-prazno"{{end}} data-ima="{{if or .Utvrdjeno .Knjizno}}1{{else}}0{{end}}" data-razlika="{{if .Razlika}}1{{else}}0{{end}}">
+    <tr{{if and (not .Utvrdjeno) (not .UKnjizi)}} class="mts-prazno"{{end}} data-ima="{{if or .Utvrdjeno .UKnjizi}}1{{else}}0{{end}}" data-razlika="{{if .Razlika}}1{{else}}0{{end}}">
       <td class="mono">{{if .RedniBroj}}{{.RedniBroj}}.{{end}}</td>
       <td>{{.VrstaNaziv}}{{if .Oblik}}<span class="reg-card-sub">{{oblik .Oblik}}</span>{{end}}{{with index $.OznakeRedaka (printf "%s:%s" .VrstaID .Oblik)}}<span class="reg-card-sub">{{.}}</span>{{end}}</td>
       <td>{{.Jedinica}}</td>

@@ -520,10 +520,18 @@ type PopisnaStavka struct {
 	// Dodano: retka u spremljenom nacrtu nema, nego ga je program dodao pri
 	// otvaranju s količinom po knjizi, pa ga tek treba prebrojati
 	Dodano bool `json:"-"`
+	// KnjiznoPrije je knjižno stanje koje je nacrt pokazivao kad je spremljen,
+	// a poslije se promijenilo, pa redak treba ponovno prebrojati. Kad promjene
+	// nema, prazno je.
+	KnjiznoPrije *float64 `json:"-"`
 }
 
 // Razlika je koliko popis odstupa od knjige: pozitivno višak, negativno manjak
 func (s PopisnaStavka) Razlika() float64 { return s.Utvrdjeno - s.Knjizno }
+
+// UKnjizi javlja ima li retka u knjizi. Redak kojem se knjižno stanje
+// promijenilo broji se i kad je sada nula, da ne ostane skriven.
+func (s PopisnaStavka) UKnjizi() bool { return s.Knjizno != 0 || s.KnjiznoPrije != nil }
 
 // Zakljucen javlja je li inventura zaključena i proknjižen
 func (p Popis) Zakljucen() bool { return p.ZakljucenoAt != nil }

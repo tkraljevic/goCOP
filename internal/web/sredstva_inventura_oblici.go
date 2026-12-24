@@ -61,25 +61,39 @@ func (u *upisaniBrojevi) uRetkeInventure(stavke []models.PopisnaStavka) {
 // oznakaDodano stoji uz redak inventure kojeg prije nije bilo
 const oznakaDodano = "redak je dodan, prebroji ga"
 
-// oznakeDodanih su oznake uz retke koje je program dodao pri otvaranju nacrta
-// (ključ "vrsta:oblik")
-func oznakeDodanih(stavke []models.PopisnaStavka) map[string]string {
+// oznakaRetka kaže zašto redak nacrta treba prebrojati: program ga je dodao pri
+// otvaranju, ili mu se od spremanja promijenilo knjižno stanje. Prazna je kad
+// je redak u redu.
+func oznakaRetka(st models.PopisnaStavka) string {
+	switch {
+	case st.Dodano:
+		return oznakaDodano
+	case st.KnjiznoPrije != nil:
+		return "knjižno je bilo " + kolicinaHR(*st.KnjiznoPrije) + ", prebroji ponovno"
+	}
+	return ""
+}
+
+// oznakeRedaka su oznake uz retke nacrta koje treba prebrojati (ključ
+// "vrsta:oblik")
+func oznakeRedaka(stavke []models.PopisnaStavka) map[string]string {
 	out := map[string]string{}
 	for _, st := range stavke {
-		if st.Dodano {
-			out[st.VrstaID+":"+st.Oblik] = oznakaDodano
+		if oznaka := oznakaRetka(st); oznaka != "" {
+			out[st.VrstaID+":"+st.Oblik] = oznaka
 		}
 	}
 	return out
 }
 
-// napomenaStavke je napomena uz redak inventure u Excelu; uz redak koji još
-// nije prebrojan piše to
+// napomenaStavke je napomena uz redak inventure u Excelu; uz redak koji treba
+// prebrojati prvo piše to
 func napomenaStavke(st models.PopisnaStavka) string {
-	if st.Dodano {
-		return oznakaDodano
+	oznaka := oznakaRetka(st)
+	if oznaka == "" || st.Napomena == "" {
+		return oznaka + st.Napomena
 	}
-	return st.Napomena
+	return oznaka + "; " + st.Napomena
 }
 
 // dopuniRetke u vraćenom obrascu inventure nalazi retke kojih u poslanom nije
@@ -116,6 +130,46 @@ func (u *upisaniBrojevi) dopuniRetke(stavke []models.PopisnaStavka, stanje []mod
 		return oznake, ""
 	}
 	return oznake, " U obrazac je u međuvremenu dodano, s količinom po knjizi: " + strings.Join(imena, ", ") + ". Prebroji i to."
+}
+
+// promijenjenoKnjizno u vraćenom obrascu inventure nalazi retke kojima se
+// knjižno stanje promijenilo otkad je obrazac otvoren. Vraćeni obrazac nosi novo
+// stanje, pa bi se bez oznake prebrojano usporedilo s njim, a nitko ne bi
+// primijetio. Retke koje je označio dopuniRetke preskače. Vraća rečenicu za
+// poruku, praznu kad promjene nema.
+func (u *upisaniBrojevi) promijenjenoKnjizno(stavke []models.PopisnaStavka, oznake map[string]string) string {
+	var promjene []string
+	pokazano := u.pokazanoKnjizno(stavke)
+	for i := range stavke {
+		st := &stavke[i]
+		kljuc := st.VrstaID + ":" + st.Oblik
+		prije, bilo := pokazano[kljuc]
+		if !bilo || oznake[kljuc] != "" || math.Abs(st.Knjizno-prije) <= 1e-9 {
+			continue
+		}
+		st.KnjiznoPrije = &prije
+		promjene = append(promjene, redakVrste(models.VrstaSredstva{Naziv: st.VrstaNaziv}, st.Oblik)+
+			" bilo "+kolicinaHR(prije)+", sada "+kolicinaHR(st.Knjizno)+" "+st.Jedinica)
+	}
+	if len(promjene) == 0 {
+		return ""
+	}
+	return " Knjižno stanje se u međuvremenu promijenilo: " + strings.Join(promjene, "; ") + ". Prebroji te retke ponovno."
+}
+
+// pokazanoKnjizno je knjižno stanje koje je poslani obrazac pokazao (skrivena
+// polja "k:"), po recima kakvi su sada (ključ "vrsta:oblik")
+func (u *upisaniBrojevi) pokazanoKnjizno(stavke []models.PopisnaStavka) map[string]float64 {
+	out := map[string]float64{}
+	for vrsta, v := range vodeSeUStavkama(stavke) {
+		for _, o := range obliciInventure {
+			if polje := "k:" + vrsta + ":" + o; u.r.Form.Has(polje) {
+				k, _ := parseBroj(u.r.Form.Get(polje)) // polje je upisao program
+				out[vrsta+":"+v.VodiKao(o)] += k
+			}
+		}
+	}
+	return out
 }
 
 // odbijDodano od količine prebrojane dok se vrsta vodila zajedno odbija ono što

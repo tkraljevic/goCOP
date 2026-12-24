@@ -60,7 +60,7 @@ func TestInventuraOtvorenaPrijeUkljucivanjaPodjele(t *testing.T) {
 	}
 	_, greska := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/popisi", url.Values{
 		"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "zakljuci": {"1"}, "u:lopata:": {"11"}, "k:lopata:": {"12"},
-		"u:vrece-50x80:PRAZNO": {"100"}, "u:vrece-50x80:PUNJENO": {""}}), "error")
+		"u:vrece-50x80:PRAZNO": {"100"}, "k:vrece-50x80:PRAZNO": {"100"}, "u:vrece-50x80:PUNJENO": {""}}), "error")
 	if greska != "" {
 		t.Fatal(greska)
 	}

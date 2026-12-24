@@ -53,10 +53,13 @@ func zakljuciNacrt(z *repository.Zakljucenje, sk *models.Skladiste, u *models.Us
 		return nil, fmt.Errorf("U nacrtu nisu upisane vrste kojih po knjizi ima: %s. Klikni „Uredi”, prebroji dodane retke i spremi, pa inventuru zaključi ponovno.",
 			strings.Join(kolicine(izvan, razlicitoOdNule), ", "))
 	}
-	knjizno := knjiznoPoOblicima(naDan)
-	p.Stavke = stavkeNacrta(p.Stavke, poOznaci(z.Vrste), knjizno)
-	if prazna {
+	knjizno, vrste := knjiznoPoOblicima(naDan), poOznaci(z.Vrste)
+	p.Stavke = stavkeNacrta(p.Stavke, vrste, knjizno)
+	if prazna { // stanje se smjelo promijeniti: praznaInventura jamči da poslije nje ničega nema
 		p.Stavke = samoNule(p.Stavke, naDan)
+	} else if promjene := promjeneKnjiznog(p.Stavke, vrste, knjizno); len(promjene) > 0 {
+		return nil, fmt.Errorf("Otkad je nacrt spremljen, promijenilo se knjižno stanje: %s. Klikni „Uredi”, prebroji te retke i spremi, pa inventuru zaključi ponovno.",
+			strings.Join(promjene, "; "))
 	}
 	var redci []models.Promet
 	for i := range p.Stavke {
@@ -72,6 +75,36 @@ func zakljuciNacrt(z *repository.Zakljucenje, sk *models.Skladiste, u *models.Us
 	}
 	p.ZakljucenoAt = &sad
 	return redci, nil
+}
+
+// promjeneKnjiznog nabraja retke nacrta kojima se knjižno stanje promijenilo
+// otkad je nacrt spremljen: koliko je bilo i koliko je sada. Prebrojano je
+// uspoređeno sa starim stanjem, pa bi se nova roba otpisala kao manjak, a
+// izdana upisala kao višak.
+func promjeneKnjiznog(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredstva, knjizno map[string]float64) []string {
+	var out []string
+	for _, st := range uzSadasnjeKnjizno(stavke, vrste, knjizno) {
+		if v := vrste[st.VrstaID]; st.KnjiznoPrije != nil {
+			out = append(out, fmt.Sprintf("%s bilo %s, sada %s %s", nazivRetka(v, st.Oblik), kolicinaTekst(*st.KnjiznoPrije), kolicinaTekst(st.Knjizno), v.Jedinica))
+		}
+	}
+	return out
+}
+
+// uzSadasnjeKnjizno vraća retke nacrta sa sadašnjim knjižnim stanjem (ključ
+// "vrsta|oblik"). Redak kojem se ono promijenilo pamti i koliko je bilo.
+// Prebrojano ostaje kako je upisano. Vrsta koje u katalogu nema ostaje kakva
+// jest, jer se njezino stanje ne vidi.
+func uzSadasnjeKnjizno(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredstva, knjizno map[string]float64) []models.PopisnaStavka {
+	out := slices.Clone(stavke)
+	for i := range out {
+		st := &out[i]
+		k, prije := knjizno[st.VrstaID+"|"+st.Oblik], st.Knjizno
+		if _, uKatalogu := vrste[st.VrstaID]; uKatalogu && razlicitoOdNule(k-prije) {
+			st.Knjizno, st.KnjiznoPrije = k, &prije
+		}
+	}
+	return out
 }
 
 // nistaPrebrojano javlja da u inventuri nijedna prebrojana količina nije veća
@@ -190,14 +223,18 @@ func kolicine(stanje []models.StanjeVrste, uvjet func(k float64) bool) []string 
 			if !uvjet(k) {
 				continue
 			}
-			ime := sv.Vrsta.Naziv
-			if o != models.OblikOsnovni {
-				ime += " (" + models.OblikNaziv(o) + ")"
-			}
-			out = append(out, ime+" "+kolicinaTekst(k)+" "+sv.Vrsta.Jedinica)
+			out = append(out, nazivRetka(sv.Vrsta, o)+" "+kolicinaTekst(k)+" "+sv.Vrsta.Jedinica)
 		}
 	}
 	return out
+}
+
+// nazivRetka je ime retka inventure za poruku: vrsta i, kad ga ima, oblik
+func nazivRetka(v models.VrstaSredstva, oblik string) string {
+	if oblik == models.OblikOsnovni {
+		return v.Naziv
+	}
+	return v.Naziv + " (" + models.OblikNaziv(oblik) + ")"
 }
 
 // prvihNekoliko spaja prva tri dijela popisa, da poruka o punom skladištu

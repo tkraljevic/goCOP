@@ -774,9 +774,9 @@ func (s *MtsService) PredlozakPopisa(ctx context.Context, skladisteID string, da
 }
 
 // dopuniPopis puni nazive vrsta na spremljenom popisu, a nacrtu slaže stavke
-// po oblicima u kojima se vrste sada vode i dodaje retke za neispravno i za
-// vrste kojih u njemu nema, a po knjizi ih ima. Zaključena inventura ostaje
-// kakva jest.
+// po oblicima u kojima se vrste sada vode, upisuje im sadašnje knjižno stanje i
+// dodaje retke za neispravno i za vrste kojih u njemu nema, a po knjizi ih ima.
+// Zaključena inventura ostaje kakva jest.
 func (s *MtsService) dopuniPopis(ctx context.Context, p *models.Popis) (*models.Popis, error) {
 	var po map[string]models.VrstaSredstva
 	var err error
@@ -785,7 +785,7 @@ func (s *MtsService) dopuniPopis(ctx context.Context, p *models.Popis) (*models.
 	} else {
 		var stanje []models.StanjeVrste
 		po, stanje, err = s.sloziStavke(ctx, p)
-		p.Stavke = dodajVrste(p.Stavke, stanje)
+		p.Stavke = dodajVrste(uzSadasnjeKnjizno(p.Stavke, po, knjiznoPoOblicima(stanje)), stanje)
 	}
 	if err != nil {
 		return nil, err
