@@ -14,7 +14,7 @@
   </div>
 </div>
 
-<form class="form-page form-wide dio-obrazac" method="POST" action="{{if .IsEdit}}/sections/update{{else}}/sections/create{{end}}" id="section-form" onsubmit="return collectParts()">
+<form class="form-page form-wide dio-obrazac" method="POST" action="{{if .IsEdit}}/sections/update{{else}}/sections/create{{end}}" id="section-form" onsubmit="return spremiDionicu()">
   <input type="hidden" name="parts_json" id="parts_json">
   <section class="list-kartica">
     <h2>Osnovno</h2>
@@ -58,11 +58,11 @@
     <div class="form-row">
       <div class="form-group">
         <label class="form-label" for="length_km">Ukupna duljina (km)</label>
-        <input type="text" inputmode="decimal" id="length_km" name="length_km" class="form-control" value="{{if .Section.LengthKm}}{{unosD .Section.LengthKm 3}}{{end}}" placeholder="zbroj poddionica">
+        <input type="text" inputmode="decimal" id="length_km" name="length_km" data-broj="broj" class="form-control" value="{{if .Section.LengthKm}}{{unosD .Section.LengthKm 3}}{{end}}" placeholder="zbroj poddionica">
       </div>
       <div class="form-group">
         <label class="form-label" for="embankment_km">Ukupno nasipa (km)</label>
-        <input type="text" inputmode="decimal" id="embankment_km" name="embankment_km" class="form-control" value="{{if .Section.EmbankmentKm}}{{unosD .Section.EmbankmentKm 3}}{{end}}" placeholder="zbroj nasipa">
+        <input type="text" inputmode="decimal" id="embankment_km" name="embankment_km" data-broj="broj" class="form-control" value="{{if .Section.EmbankmentKm}}{{unosD .Section.EmbankmentKm 3}}{{end}}" placeholder="zbroj nasipa">
       </div>
     </div>
     <p class="form-help">Prazno polje znači zbroj; broj se upisuje samo kad dokumentacija navodi drukčiji.</p>
@@ -764,15 +764,40 @@ function refreshDescription() {
   });
   d.value = parts.join(' · ');
 }
+// spremiDionicu pušta slanje samo kad su sve poddionice složene. Greška u
+// onsubmit ne zaustavlja obrazac: otišao bi bez poddionica.
+function spremiDionicu() {
+  try { return collectParts(); } catch (e) {
+    if (!e.javljeno) alert('Dionica nije spremljena: program nije uspio pročitati poddionice. Zapiši sa strane što si promijenio, osvježi stranicu i upiši ponovno.');
+    return false;
+  }
+}
+// stani javi što ne valja, otvori poddionicu i vrati na polje
+function stani(el, poruka, polje) {
+  otvoriPoddionicu(el);
+  alert(poruka);
+  if (polje) polje.focus();
+  const e = new Error(poruka); e.javljeno = true; throw e;
+}
+// nijeKm: u polju nešto piše, a kmOf bi to pročitao krivo ili kao prazno
+function nijeKm(text) { return !!text && !/^([rpkbn]?km\s*)?-?(\d+([.,]\d+)?|\d+\s*\+\s*\d+([.,]\d+)?)$/i.test(text); }
+function provjeriKm(el, i) {
+  const polja = [...el.querySelectorAll('[data-field=km_from], [data-field=km_to], [data-field=length_km], [data-field=water_from], [data-field=water_to], [data-field=emb_from], [data-field=emb_to]')];
+  const p = polja.find(x => nijeKm(x.value.trim()));
+  if (!p) return;
+  const natpis = p.getAttribute('aria-label') || p.parentElement.querySelector('.form-label').textContent;
+  stani(el, 'Dionica nije spremljena: u poddionici ' + (i + 1) + ', u polju „' + natpis + '”, piše „' + p.value.trim() + '”, a program to ne može pročitati. Upiši stacionažu ili broj, npr. 12+450 ili 12,45.', p);
+}
 function collectParts() {
   const parts = [...document.querySelectorAll('#parts .part-edit')].map((el, i) => {
     const v = f => el.querySelector('[data-field=' + f + ']').value.trim();
     const p = { seq: i + 1, watercourse_code: v('watercourse_code'), bank: v('bank'), stationing_kind: v('stationing_kind'), extent: v('extent'),
       description: izTekstaPlana(el.querySelector('[data-field=description]')), protected_text: izTekstaPlana(el.querySelector('[data-field=ugrozeno_plana]')), unaligned: el.dataset.unaligned === '1',
       gauges: retciPlana(el), station_ids: JSON.parse(el.dataset.stations), territories: JSON.parse(el.dataset.territories), embankments: [], objects: [] };
+    provjeriKm(el, i);
     const a = kmOf(v('km_from')), b = kmOf(v('km_to')), l = kmOf(v('length_km'));
     if (a !== null) p.km_from = a; if (b !== null) p.km_to = b; if (l !== null) p.length_km = l;
-    if (!p.watercourse_code && !p.description) { alert('Poddionica ' + (i + 1) + ' nema vodotok.'); throw new Error('bez vode'); }
+    if (!p.watercourse_code && !p.description) stani(el, 'Dionica nije spremljena: poddionica ' + (i + 1) + ' nema vodotok.', el.querySelector('[data-field=watercourse_code]'));
     for (const row of el.querySelectorAll('.emb-row')) {
       const g = f => row.querySelector('[data-field=' + f + ']').value.trim(); const name = g('name'); if (!name) continue;
       const known = EMBANKMENTS.find(x => x.name === name);
@@ -790,7 +815,7 @@ function collectParts() {
       else if (veza.startsWith('w:')) o.watercourse_code = veza.slice(2);
       else if (veza === '__novi_objekt__' || veza === '__nova_voda__') {
         const nn = g('novi_naziv');
-        if (!nn) { alert('Poddionica ' + (i + 1) + ': novi zapis uz „' + name + '” nema naziva u registru.'); throw new Error('bez naziva'); }
+        if (!nn) stani(el, 'Dionica nije spremljena: u poddionici ' + (i + 1) + ' novi zapis uz „' + name + '” nema naziva u registru.', row.querySelector('[data-field=novi_naziv]'));
         o.new_record = { registry: veza === '__nova_voda__' ? 'voda' : 'objekt', kind: g('novi_vrsta'), name: nn };
       }
       const st = kmOf(g('stationing_text')); if (st !== null) o.stationing = st;

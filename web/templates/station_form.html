@@ -97,26 +97,26 @@
   <h3>Pragovi obrane od poplava</h3>
   <p class="form-help mt-0 mb-2">
     Broj se čita kao centimetri na letvi i ulazi u izračun stadija obrane.
-    Svaki drugi zapis (npr. „206,30 m n. m.") čuva se kao tekst i ne ulazi u izračun.
+    Kota u metrima nad morem (npr. „206,30 m n. m.") ne prima se, jer se po njoj stadij ne može odrediti.
   </p>
   <div class="form-row">
     <div class="form-group">
       <label class="form-label" for="prep">Pripremno stanje (P) · cm</label>
-      <input type="text" inputmode="numeric" id="prep" name="prep" class="form-control" value="{{thresholdInput .Station.Prep}}" placeholder="+600">
+      <input type="text" inputmode="numeric" id="prep" name="prep" data-broj="prag" class="form-control" value="{{thresholdInput .Station.Prep}}" placeholder="+600">
     </div>
     <div class="form-group">
       <label class="form-label" for="regular">Redovna obrana (R) · cm</label>
-      <input type="text" inputmode="numeric" id="regular" name="regular" class="form-control" value="{{thresholdInput .Station.Regular}}" placeholder="+880">
+      <input type="text" inputmode="numeric" id="regular" name="regular" data-broj="prag" class="form-control" value="{{thresholdInput .Station.Regular}}" placeholder="+880">
     </div>
   </div>
   <div class="form-row">
     <div class="form-group">
       <label class="form-label" for="emergency">Izvanredna obrana (I) · cm</label>
-      <input type="text" inputmode="numeric" id="emergency" name="emergency" class="form-control" value="{{thresholdInput .Station.Emergency}}" placeholder="+980">
+      <input type="text" inputmode="numeric" id="emergency" name="emergency" data-broj="prag" class="form-control" value="{{thresholdInput .Station.Emergency}}" placeholder="+980">
     </div>
     <div class="form-group">
       <label class="form-label" for="state">Izvanredno stanje (IS) · cm</label>
-      <input type="text" inputmode="numeric" id="state" name="state" class="form-control" value="{{thresholdInput .Station.State}}" placeholder="+1080">
+      <input type="text" inputmode="numeric" id="state" name="state" data-broj="prag" class="form-control" value="{{thresholdInput .Station.State}}" placeholder="+1080">
     </div>
   </div>
 
@@ -127,20 +127,20 @@
   <div class="form-row">
     <div class="form-group">
       <label class="form-label" for="zero_datum_new">Kota „0“ — HVRS71 (m)</label>
-      <input type="text" inputmode="decimal" id="zero_datum_new" name="zero_datum_new" class="form-control"
+      <input type="text" inputmode="decimal" id="zero_datum_new" name="zero_datum_new" data-broj="broj" class="form-control"
              value="{{if .Station.ZeroDatumNew}}{{unosD .Station.ZeroDatumNew 3}}{{end}}" placeholder="80,189">
       <div class="form-help">Ne preračunava se iz stare kote.</div>
     </div>
     <div class="form-group">
       <label class="form-label" for="zero_datum">Kota „0“ — Trst (m)</label>
-      <input type="text" inputmode="decimal" id="zero_datum" name="zero_datum" class="form-control"
+      <input type="text" inputmode="decimal" id="zero_datum" name="zero_datum" data-broj="broj" class="form-control"
              value="{{if .Station.ZeroDatum}}{{unosD .Station.ZeroDatum 3}}{{end}}" placeholder="80,450">
     </div>
   </div>
   <div class="form-row">
     <div class="form-group">
       <label class="form-label" for="zero_datum_baltic">Kota „0“ — Baltička (m)</label>
-      <input type="text" inputmode="decimal" id="zero_datum_baltic" name="zero_datum_baltic" class="form-control" value="{{if .Station.ZeroDatumBaltic}}{{unosD .Station.ZeroDatumBaltic 3}}{{end}}">
+      <input type="text" inputmode="decimal" id="zero_datum_baltic" name="zero_datum_baltic" data-broj="broj" class="form-control" value="{{if .Station.ZeroDatumBaltic}}{{unosD .Station.ZeroDatumBaltic 3}}{{end}}">
       <div class="form-help">Izvorna kota. Ne preračunava se automatski u Trst ili HVRS71.</div>
     </div>
     <div class="form-group">
@@ -212,7 +212,7 @@
   <template id="tpl-extreme">
     <div class="extreme-row">
       <div data-label="Vrsta"><select class="form-control" data-field="kind" aria-label="Vrsta ekstrema"><option value="MAX">najviši</option><option value="MIN">najniži</option></select></div>
-      <div data-label="Vodostaj (cm)"><input type="text" inputmode="numeric" class="form-control mono" data-field="level_cm" placeholder="+775" aria-label="Vodostaj u centimetrima"></div>
+      <div data-label="Vodostaj (cm)"><input type="text" inputmode="numeric" class="form-control mono" data-field="level_cm" data-broj="cm" placeholder="+775" aria-label="Vodostaj u centimetrima"></div>
       <div data-label="Datum"><input type="text" class="form-control mono" data-field="on_date" placeholder="1965-06-24" aria-label="Datum" title="YYYY-MM-DD, ili samo godina"></div>
       <div data-label="Podrijetlo"><select class="form-control" data-field="quality" aria-label="Podrijetlo vrijednosti"><option value="IZMJERENO">izmjereno</option><option value="REKONSTRUIRANO">rekonstruirano</option><option value="SUMNJIVO">sumnjivo</option></select></div>
       <div data-label="Izvor"><input type="text" class="form-control" data-field="source" placeholder="DHMZ, letva Bezdan…" aria-label="Izvor"></div>
@@ -272,12 +272,12 @@
   <div class="form-row">
     <div class="form-group">
       <label class="form-label" for="latitude">Geografska širina</label>
-      <input type="text" inputmode="decimal" id="latitude" name="latitude" class="form-control mono"
+      <input type="text" inputmode="decimal" id="latitude" name="latitude" data-broj="koordinata" class="form-control mono"
              value="{{if .Station.Latitude}}{{unosD .Station.Latitude 6}}{{end}}" placeholder="45,845833">
     </div>
     <div class="form-group">
       <label class="form-label" for="longitude">Geografska dužina</label>
-      <input type="text" inputmode="decimal" id="longitude" name="longitude" class="form-control mono"
+      <input type="text" inputmode="decimal" id="longitude" name="longitude" data-broj="koordinata" class="form-control mono"
              value="{{if .Station.Longitude}}{{unosD .Station.Longitude 6}}{{end}}" placeholder="18,854722">
     </div>
   </div>
@@ -390,12 +390,12 @@
   <div class="form-row">
     <div class="form-group">
       <label for="umjerenje_odsjecak">Odsječak (cm)</label>
-      <input type="text" inputmode="decimal" id="umjerenje_odsjecak" name="umjerenje_odsjecak" class="form-control"
+      <input type="text" inputmode="decimal" id="umjerenje_odsjecak" name="umjerenje_odsjecak" data-broj="broj" class="form-control"
              value="{{if .Station.UmjerenjeOdsjecak}}{{unosD .Station.UmjerenjeOdsjecak 1}}{{end}}" placeholder="npr. 120,0">
     </div>
     <div class="form-group">
       <label for="umjerenje_nagib">Nagib</label>
-      <input type="text" inputmode="decimal" id="umjerenje_nagib" name="umjerenje_nagib" class="form-control"
+      <input type="text" inputmode="decimal" id="umjerenje_nagib" name="umjerenje_nagib" data-broj="broj" class="form-control"
              value="{{if .Station.UmjerenjeNagib}}{{unosD .Station.UmjerenjeNagib 4}}{{end}}" placeholder="npr. 0,85">
     </div>
   </div>

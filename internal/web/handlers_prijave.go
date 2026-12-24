@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"gocop/internal/models"
@@ -270,16 +269,12 @@ func (h *PrijaveHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func brojIzObrasca(s string) *float64 {
-	s = strings.TrimSpace(strings.ReplaceAll(s, ",", "."))
-	if s == "" {
-		return nil
-	}
-	v, err := strconv.ParseFloat(s, 64)
-	if err != nil {
-		return nil
-	}
-	return &v
+// provjeriKoordinatePrijave javlja koja koordinata nije broj
+func provjeriKoordinatePrijave(r *http.Request) error {
+	p := &provjeraBrojeva{}
+	p.broj("Širina", r.FormValue("lat"))
+	p.broj("Dužina", r.FormValue("lon"))
+	return p.greska("Nacrt nije spremljen")
 }
 
 // HandleSpremi sprema nacrt iz obrasca i priložene fotografije
@@ -298,7 +293,7 @@ func (h *PrijaveHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 		VodotokCode: r.FormValue("vodotok_code"), Vodotok: r.FormValue("vodotok"), DionicaCode: r.FormValue("dionica"),
 		ObjektID: r.FormValue("objekt_id"), Objekt: r.FormValue("objekt"), Stacionaza: r.FormValue("stacionaza"),
 		Element: r.FormValue("element"), Vaznost: r.FormValue("vaznost"),
-		Latitude: brojIzObrasca(r.FormValue("lat")), Longitude: brojIzObrasca(r.FormValue("lon"))}
+		Latitude: parseOptionalFloat(r.FormValue("lat")), Longitude: parseOptionalFloat(r.FormValue("lon"))}
 	if r.FormValue("vodotok_code") != "" && unos.Vodotok == "" {
 		unos.Vodotok = r.FormValue("vodotok_code")
 	}
@@ -308,6 +303,10 @@ func (h *PrijaveHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 	natrag := "/prijave/nova"
 	if id != "" {
 		natrag = "/prijave/" + id + "/uredi"
+	}
+	if err := provjeriKoordinatePrijave(r); err != nil {
+		redirectWith(w, r, natrag, "error", err.Error())
+		return
 	}
 	p, err := s.Spremi(r.Context(), u, id, unos)
 	if err != nil {

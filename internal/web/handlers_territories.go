@@ -425,6 +425,19 @@ func (h *TerritoriesHandler) HandleGetSectionTerritoriesAPI(w http.ResponseWrite
 	})
 }
 
+// provjeriStanovnistvo javlja koja brojka županije, općine ili naselja nije
+// broj. Površina županije je cijeli broj, a naselje je nema.
+func provjeriStanovnistvo(r *http.Request, sto string, cijelaPovrsina bool) error {
+	p := &provjeraBrojeva{}
+	if cijelaPovrsina {
+		p.cijeli("Površina (km²)", r.FormValue("area_sqkm"))
+	} else {
+		p.broj("Površina (km²)", r.FormValue("area_sqkm"))
+	}
+	p.cijeli("Stanovnika", r.FormValue("population"))
+	return p.greska(sto)
+}
+
 // HandleCreateCounty stvara novu županiju
 func (h *TerritoriesHandler) HandleCreateCounty(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
@@ -447,7 +460,11 @@ func (h *TerritoriesHandler) HandleCreateCounty(w http.ResponseWriter, r *http.R
 		Website:    strings.TrimSpace(r.FormValue("website")),
 	}
 
-	if err := h.territoryService.CreateCounty(r.Context(), perms, c); err != nil {
+	err := provjeriStanovnistvo(r, "Županija nije spremljena", true)
+	if err == nil {
+		err = h.territoryService.CreateCounty(r.Context(), perms, c)
+	}
+	if err != nil {
 		redirectWith(w, r, "/territories/counties/new", "error", err.Error())
 		return
 	}
@@ -478,7 +495,11 @@ func (h *TerritoriesHandler) HandleUpdateCounty(w http.ResponseWriter, r *http.R
 		Website:    strings.TrimSpace(r.FormValue("website")),
 	}
 
-	if err := h.territoryService.UpdateCounty(r.Context(), perms, c); err != nil {
+	err := provjeriStanovnistvo(r, "Županija nije spremljena", true)
+	if err == nil {
+		err = h.territoryService.UpdateCounty(r.Context(), perms, c)
+	}
+	if err != nil {
 		redirectWith(w, r, fmt.Sprintf("/territories/counties/%d/edit", c.ID), "error", err.Error())
 		return
 	}
@@ -526,7 +547,11 @@ func (h *TerritoriesHandler) HandleCreateMunicipality(w http.ResponseWriter, r *
 		Website:    strings.TrimSpace(r.FormValue("website")),
 	}
 
-	if err := h.territoryService.CreateMunicipality(r.Context(), perms, m); err != nil {
+	err := provjeriStanovnistvo(r, "Grad ili općina nije spremljena", false)
+	if err == nil {
+		err = h.territoryService.CreateMunicipality(r.Context(), perms, m)
+	}
+	if err != nil {
 		redirectWith(w, r, fmt.Sprintf("/territories/municipalities/new?county_id=%d", countyID), "error", err.Error())
 		return
 	}
@@ -560,7 +585,11 @@ func (h *TerritoriesHandler) HandleUpdateMunicipality(w http.ResponseWriter, r *
 		Website:    strings.TrimSpace(r.FormValue("website")),
 	}
 
-	if err := h.territoryService.UpdateMunicipality(r.Context(), perms, m); err != nil {
+	err := provjeriStanovnistvo(r, "Grad ili općina nije spremljena", false)
+	if err == nil {
+		err = h.territoryService.UpdateMunicipality(r.Context(), perms, m)
+	}
+	if err != nil {
 		redirectWith(w, r, fmt.Sprintf("/territories/municipalities/%d/edit", m.ID), "error", err.Error())
 		return
 	}
@@ -621,7 +650,11 @@ func (h *TerritoriesHandler) HandleCreateSettlementAPI(w http.ResponseWriter, r 
 	}
 
 	back := fmt.Sprintf("/territories/municipalities/%d", s.MunicipalityID)
-	if err := h.territoryService.CreateSettlement(r.Context(), perms, s); err != nil {
+	err := provjeriStanovnistvo(r, "Naselje nije spremljeno", false)
+	if err == nil {
+		err = h.territoryService.CreateSettlement(r.Context(), perms, s)
+	}
+	if err != nil {
 		if wantsPage(r) {
 			redirectWith(w, r, back, "error", err.Error())
 			return
@@ -674,7 +707,11 @@ func (h *TerritoriesHandler) HandleUpdateSettlementAPI(w http.ResponseWriter, r 
 		Population: req.Population,
 	}
 
-	if err := h.territoryService.UpdateSettlement(r.Context(), perms, s); err != nil {
+	err := provjeriStanovnistvo(r, "Naselje nije spremljeno", false)
+	if err == nil {
+		err = h.territoryService.UpdateSettlement(r.Context(), perms, s)
+	}
+	if err != nil {
 		if wantsPage(r) {
 			redirectWith(w, r, backToMunicipality(r), "error", err.Error())
 			return

@@ -175,6 +175,14 @@ func sectionFromForm(r *http.Request) (*models.Section, error) {
 	return sec, nil
 }
 
+// provjeriBrojeveDionice javlja koje duljine dionice nisu broj
+func provjeriBrojeveDionice(r *http.Request) error {
+	p := &provjeraBrojeva{}
+	p.broj("Ukupna duljina (km)", r.FormValue("length_km"))
+	p.broj("Ukupno nasipa (km)", r.FormValue("embankment_km"))
+	return p.greska("Dionica nije spremljena")
+}
+
 // HandleCreateSection kreira novu dionicu
 func (h *SectionsHandler) HandleCreateSection(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
@@ -185,6 +193,10 @@ func (h *SectionsHandler) HandleCreateSection(w http.ResponseWriter, r *http.Req
 	sec, err := sectionFromForm(r)
 	if err != nil {
 		redirectWith(w, r, "/sections/new", "error", "Poddionice nisu čitljive: "+err.Error())
+		return
+	}
+	if err := provjeriBrojeveDionice(r); err != nil {
+		redirectWith(w, r, "/sections/new?area="+strconv.Itoa(sec.AreaID), "error", err.Error())
 		return
 	}
 	if err := h.sectionService.SaveSection(r.Context(), perms, sec, true); err != nil {
@@ -213,6 +225,10 @@ func (h *SectionsHandler) HandleUpdateSection(w http.ResponseWriter, r *http.Req
 	sec, err := sectionFromForm(r)
 	if err != nil {
 		redirectWith(w, r, "/sections", "error", "Poddionice nisu čitljive: "+err.Error())
+		return
+	}
+	if err := provjeriBrojeveDionice(r); err != nil {
+		redirectWith(w, r, "/sections/"+sec.Code+"/edit", "error", err.Error())
 		return
 	}
 	if err := h.sectionService.SaveSection(r.Context(), perms, sec, false); err != nil {

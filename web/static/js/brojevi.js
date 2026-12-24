@@ -1,0 +1,84 @@
+// Polje s data-broj prima samo broj. Dok u njemu piše nešto drugo, obrazac se
+// ne šalje, poruka stoji uz to polje, a sve upisano ostaje na stranici. Istu
+// provjeru radi i program pri spremanju (brojevi_obrasca.go).
+//
+// data-broj: "broj" (34,5), "koordinata" (45,55), "cijeli" (1200), "godine",
+// "cm" (350 ili 350 cm) i "prag", koji je cm, ali uz spremljeni broj smije
+// nositi opis.
+var PORUKE_BROJA = {
+  broj: 'Upiši samo broj, bez slova i mjerne jedinice, npr. 34,5.',
+  koordinata: 'Upiši samo broj stupnjeva, npr. 45,555, bez slova i znaka °.',
+  cijeli: 'Upiši cijeli broj, npr. 1200.',
+  godine: 'Upiši cijeli broj godina, npr. 100.',
+  cm: 'Upiši samo broj centimetara, npr. 350.',
+  prag: 'Prag je broj centimetara na letvi, npr. 350. Kota u metrima nad morem ne ulazi u stadij obrane.'
+};
+
+// brojIzPolja čita broj istim pravilom kao parseBroj u programu: zadnja
+// točka ili zarez odvaja decimale, a ispred njih smiju stajati samo skupine
+// od tri znamenke. null kad zapis nije broj.
+function brojIzPolja(tekst) {
+  var m = /^([-+]?)([\d.,]+)$/.exec(tekst.replace(/\s/g, '').replace('−', '-'));
+  if (!m) return null;
+  var i = Math.max(m[2].lastIndexOf('.'), m[2].lastIndexOf(','));
+  var cijeli = i < 0 ? m[2] : m[2].slice(0, i), decimale = i < 0 ? '' : m[2].slice(i + 1);
+  if (/[.,]/.test(cijeli)) {
+    if (!/^\d{1,3}([.,]\d{3})+$/.test(cijeli)) return null;
+    cijeli = cijeli.replace(/[.,]/g, '');
+  }
+  if (cijeli + decimale === '') return null;
+  return Number((m[1] === '-' ? '-' : '') + (cijeli || '0') + '.' + (decimale || '0'));
+}
+
+function jeCijeli(tekst) {
+  return /^\d{1,3}([.,]\d{3})+$/.test(tekst.replace(/\s/g, '')) || Number.isInteger(brojIzPolja(tekst));
+}
+
+// porukaBroja je poruka za upisano, prazna kad je u redu. zadano je što je u
+// polju pisalo pri otvaranju: to se ne dira ni kad nije broj.
+function porukaBroja(vrsta, upisano, zadano) {
+  var v = upisano.trim(), z = (zadano || '').trim();
+  if (!v || v === z) return '';
+  if (vrsta === 'prag' && /^[-+]?\d+$/.test(z)) {
+    var broj = z.replace(/^\+/, ''), bez = v.replace(/^\+/, '');
+    if (bez.indexOf(broj + ' ') === 0 || bez.indexOf(broj + '(') === 0) return '';
+  }
+  var valja;
+  if (vrsta === 'cm' || vrsta === 'prag') valja = /^[-+−]?[\d\s]*\d\s*(cm)?$/i.test(v);
+  else if (vrsta === 'godine') valja = /^\d+$/.test(v);
+  else if (vrsta === 'cijeli') valja = jeCijeli(v);
+  else valja = brojIzPolja(v) !== null;
+  return valja ? '' : PORUKE_BROJA[vrsta];
+}
+
+function neispravnaPoljaBroja(obrazac) {
+  return Array.prototype.filter.call(obrazac.elements, function (p) {
+    // skriveno polje čovjek ne vidi i ne može ispraviti; provjeri ga program
+    if (!p.dataset || !p.dataset.broj || p.disabled || p.closest('[hidden]')) return false;
+    var poruka = porukaBroja(p.dataset.broj, p.value, p.defaultValue);
+    p.setCustomValidity(poruka);
+    return poruka !== '';
+  });
+}
+
+document.addEventListener('submit', function (e) {
+  var krivo = neispravnaPoljaBroja(e.target);
+  if (!krivo.length) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  for (var d = krivo[0].closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+  krivo[0].reportValidity();
+}, true);
+
+// Poruka nestane čim se polje ispravlja, a prije svakog slanja provjera ide
+// ispočetka: polje se može ispraviti i bez tipkanja, npr. klikom na kartu.
+document.addEventListener('input', function (e) {
+  if (e.target.dataset && e.target.dataset.broj) e.target.setCustomValidity('');
+}, true);
+document.addEventListener('click', function (e) {
+  var gumb = e.target.closest && e.target.closest('button, input[type=submit]');
+  if (!gumb || !gumb.form) return;
+  Array.prototype.forEach.call(gumb.form.elements, function (p) {
+    if (p.dataset && p.dataset.broj) p.setCustomValidity('');
+  });
+}, true);

@@ -50,8 +50,8 @@
         <button type="button" class="btn btn-secondary" id="ocisti-tocku">Ukloni točku</button>
       </div>
       <div class="list-dva">
-        <div class="form-group list-polje"><label class="form-label" for="lat">Širina</label><input class="form-control" id="lat" name="lat" inputmode="decimal" value="{{if $p.ImaKoordinate}}{{.Lat}}{{end}}" placeholder="45.5"></div>
-        <div class="form-group list-polje"><label class="form-label" for="lon">Dužina</label><input class="form-control" id="lon" name="lon" inputmode="decimal" value="{{if $p.ImaKoordinate}}{{.Lon}}{{end}}" placeholder="18.7"></div>
+        <div class="form-group list-polje"><label class="form-label" for="lat">Širina</label><input class="form-control" id="lat" name="lat" data-broj="koordinata" inputmode="decimal" value="{{if $p.ImaKoordinate}}{{.Lat}}{{end}}" placeholder="45.5"></div>
+        <div class="form-group list-polje"><label class="form-label" for="lon">Dužina</label><input class="form-control" id="lon" name="lon" data-broj="koordinata" inputmode="decimal" value="{{if $p.ImaKoordinate}}{{.Lon}}{{end}}" placeholder="18.7"></div>
       </div>
     </div>
     <div class="polja-prijave">

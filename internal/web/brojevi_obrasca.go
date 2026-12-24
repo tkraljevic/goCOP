@@ -1,0 +1,178 @@
+package web
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"gocop/internal/models"
+)
+
+// provjeraBrojeva skuplja polja obrasca koja su popunjena, a ne daju se
+// pročitati kao broj. Takav obrazac se ne sprema: inače bi se pročitala kao
+// prazna i obrisala ono što je bilo upisano.
+type provjeraBrojeva struct {
+	krivo []string
+	// necitljivi su popisi iz obrasca koji nisu stigli cijeli (retci)
+	necitljivi []string
+}
+
+func (p *provjeraBrojeva) dodaj(polje, upisano, zasto string) {
+	p.krivo = append(p.krivo, fmt.Sprintf("u polju „%s” piše „%s”, %s", polje, strings.TrimSpace(upisano), zasto))
+}
+
+// broj provjerava polje koje čita parseBroj
+func (p *provjeraBrojeva) broj(polje, upisano string) {
+	if strings.TrimSpace(upisano) == "" {
+		return
+	}
+	if _, ok := parseBroj(upisano); !ok {
+		p.dodaj(polje, upisano, "a to nije broj")
+	}
+}
+
+// cijeli provjerava polje koje čita atoi
+func (p *provjeraBrojeva) cijeli(polje, upisano string) {
+	if strings.TrimSpace(upisano) == "" {
+		return
+	}
+	v, ok := parseBroj(upisano)
+	if n := atoi(upisano); !ok && n == 0 || ok && v != float64(int(v)) && n == int(v) {
+		p.dodaj(polje, upisano, "a treba cijeli broj")
+	}
+}
+
+// centimetri provjerava polje koje čita centimetriIzUnosa
+func (p *provjeraBrojeva) centimetri(polje, upisano string) {
+	if strings.TrimSpace(upisano) == "" || centimetriIzUnosa(upisano) != nil {
+		return
+	}
+	p.dodaj(polje, upisano, "a treba cijeli broj centimetara, npr. 350")
+}
+
+// reMetriNadMorem prepoznaje kotu upisanu u polje praga: „206,30 m n. m.”,
+// „206,30 mnm”, „206,30 m”
+var reMetriNadMorem = regexp.MustCompile(`(?i)[0-9]\s*m(\s*\.?\s*n|\s*$)`)
+
+// prag provjerava prag obrane. Prag koji je već tako zapisan, npr. uputa iz
+// Plana, ostaje dok ga nitko ne promijeni.
+func (p *provjeraBrojeva) prag(polje, upisano string, spremljeno models.Threshold) {
+	upisano = strings.TrimSpace(upisano)
+	switch {
+	case upisano == "" || centimetriIzUnosa(upisano) != nil || spremljeno.Cm == nil && upisano == strings.TrimSpace(spremljeno.Raw):
+	case spremljeno.Cm != nil && pocinjeBrojem(upisano, *spremljeno.Cm):
+	case reMetriNadMorem.MatchString(upisano):
+		p.dodaj(polje, upisano, "a to su metri nad morem. Prag se uspoređuje s vodostajem na letvi, pa po koti nema stadija obrane: upiši prag u centimetrima na letvi, npr. 350")
+	default:
+		p.dodaj(polje, upisano, "a prag je cijeli broj centimetara na letvi, npr. 350")
+	}
+}
+
+// greska je poruka zašto obrazac nije spremljen; nil kad su sva polja u redu.
+// sto je početak poruke, npr. „Letva nije spremljena”.
+func (p *provjeraBrojeva) greska(sto string) error {
+	if len(p.necitljivi) > 0 {
+		return errors.New(sto + " jer popis " + strings.Join(p.necitljivi, " ni ") + " nije stigao cijeli. Ništa nije promijenjeno. Osvježi stranicu i upiši izmjene ponovno.")
+	}
+	switch len(p.krivo) {
+	case 0:
+		return nil
+	case 1:
+		return errors.New(sto + ": " + p.krivo[0] + ". Ispravi to polje i spremi ponovno.")
+	}
+	return errors.New(sto + ": " + strings.Join(p.krivo, "; ") + ". Ispravi ta polja i spremi ponovno.")
+}
+
+// centimetriIzUnosa čita vodostaj u cijelim centimetrima: „350”, „+350”,
+// „350 cm”; nil kad to nije
+func centimetriIzUnosa(s string) *int {
+	s = strings.Join(strings.Fields(strings.ReplaceAll(s, "−", "-")), "")
+	if len(s) > 2 && strings.EqualFold(s[len(s)-2:], "cm") {
+		s = s[:len(s)-2]
+	}
+	n, err := strconv.Atoi(strings.TrimPrefix(s, "+"))
+	if err != nil {
+		return nil
+	}
+	return &n
+}
+
+// provjeriBrojeve javlja koja su polja letve popunjena, a nisu broj. stara je
+// letva kakva je spremljena, nil za novu.
+func (f stationForm) provjeriBrojeve(stara *models.Station) error {
+	p := &provjeraBrojeva{}
+	if f.Obrazac == obrazacHistorijat {
+		f.provjeriHistorijat(p)
+		return p.greska("Historijat letve nije spremljen")
+	}
+	if stara == nil {
+		stara = &models.Station{}
+		// nova letva iz jednog zahtjeva nosi i historijat
+		f.provjeriHistorijat(p)
+	}
+	p.prag("Pripremno stanje (P)", f.Prep, stara.Prep)
+	p.prag("Redovna obrana (R)", f.Regular, stara.Regular)
+	p.prag("Izvanredna obrana (I)", f.Emergency, stara.Emergency)
+	p.prag("Izvanredno stanje (IS)", f.State, stara.State)
+	p.broj("Kota „0”, HVRS71", f.ZeroDatumNew)
+	p.broj("Kota „0”, Trst", f.ZeroDatum)
+	p.broj("Kota „0”, Baltička", f.ZeroDatumBaltic)
+	retci(p, "Zabilježeni ekstremi", f.Extremes, func(red string, r struct {
+		LevelCm string `json:"level_cm"`
+	}) {
+		p.centimetri(red+"Vodostaj", r.LevelCm)
+	})
+	p.broj("Geografska širina", f.Latitude)
+	p.broj("Geografska dužina", f.Longitude)
+	if f.UmjerenjeOdsjecak != nil {
+		p.broj("Umjerenje, odsječak", *f.UmjerenjeOdsjecak)
+	}
+	if f.UmjerenjeNagib != nil {
+		p.broj("Umjerenje, nagib", *f.UmjerenjeNagib)
+	}
+	return p.greska("Letva nije spremljena")
+}
+
+func (f stationForm) provjeriHistorijat(p *provjeraBrojeva) {
+	retci(p, "Povratni vodostaji", f.ReturnLevels, func(red string, r struct {
+		Years   string `json:"years"`
+		LevelCm string `json:"level_cm"`
+		LowCm   string `json:"low_cm"`
+		HighCm  string `json:"high_cm"`
+	}) {
+		if god := strings.TrimSpace(r.Years); god != "" {
+			if n, err := strconv.Atoi(god); err != nil || n <= 0 {
+				p.dodaj(red+"Jednom u (god.)", god, "a treba cijeli broj godina, npr. 100")
+			}
+		}
+		p.centimetri(red+"Vodostaj", r.LevelCm)
+		p.centimetri(red+"Donja", r.LowCm)
+		p.centimetri(red+"Gornja", r.HighCm)
+	})
+	retci(p, "Promjene kote nule", f.ZeroDatumHistory, func(red string, r struct {
+		Datum string `json:"datum"`
+	}) {
+		p.broj(red+"Kota „0”", r.Datum)
+	})
+	retci(p, "Ograde uz nizove", f.OgradeNiza, func(string, models.OgradaNiza) {})
+}
+
+// retci prolazi redove popisa koje obrazac šalje kao JSON. Popis koji se ne da
+// pročitati nije prazan popis: spremanje bi obrisalo sve što u njemu stoji.
+func retci[T any](p *provjeraBrojeva, popis, raw string, red func(red string, r T)) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return
+	}
+	var in []T
+	if err := json.Unmarshal([]byte(raw), &in); err != nil {
+		p.necitljivi = append(p.necitljivi, "„"+popis+"”")
+		return
+	}
+	for i, r := range in {
+		red(fmt.Sprintf("%s, %d. redak, ", popis, i+1), r)
+	}
+}
