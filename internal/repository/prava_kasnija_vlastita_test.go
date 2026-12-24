@@ -44,6 +44,11 @@ func TestPotvrdaOstajeNakonPokretanja(t *testing.T) {
 			prijava, map[string]string{"username": ""}},
 		"lozinka": {true, func(r *UserRepository, u *models.User) error { return r.ChangePassword(u.ID, "nova") },
 			prijava, map[string]string{"password_hash": "nova", "is_global_admin": "1"}},
+		"lozinka, a telefon promijenjen uz ključ": {true, func(r *UserRepository, u *models.User) error { return r.ChangePassword(u.ID, "nova") },
+			func(m mrezaRacunala, u models.User) error {
+				u.Phone = "12"
+				return m.racuni(m.kljucem).UpdateUser(&u)
+			}, map[string]string{"password_hash": "nova", "phone": "12", "is_global_admin": "1"}},
 		"dodjela, a lozinka promijenjena uz ključ": {false,
 			func(r *UserRepository, u *models.User) error { u.IsGlobalAdmin = true; return r.UpdateUser(u) },
 			func(m mrezaRacunala, u models.User) error {
