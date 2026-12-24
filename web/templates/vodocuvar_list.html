@@ -63,9 +63,25 @@
 {{/* Na širokom list i kartice ispod njega stoje lijevo, a ploča desno. Na uskom idu redom iz koda: list, ploča, zadaci, prilozi. */}}
 <div{{if $ploca}} class="stupci-stranice list-stupci"{{end}}>
 {{if $obrazac}}
+{{with .Zatecen}}
+<section class="detail-section list-kartica">
+  <h2>Tekst koji je sada na listu{{with .NapisanoAt}} (spremljen {{vrijemeLista (derefTime .)}}){{end}}</h2>
+  <dl class="vodocuvar-dl">
+    <dt>Radno vrijeme</dt><dd>od {{.Od}} do {{.Do}}</dd>
+    {{with .Prilike}}<dt>Vremenske prilike</dt><dd>{{.}}</dd>{{end}}
+    {{range .Zadaci}}<dt>{{.Tekst}}</dt><dd><span class="zadatak-oznaka {{.Status}}">{{.Oznaka}}</span>{{with .Odgovor}} {{.}}{{end}}</dd>{{end}}
+    {{with .Naredbe}}<dt>Ostale naredbe</dt><dd class="upisano-tekst">{{.}}</dd>{{end}}
+    {{with .Opis}}<dt>Opis radnih aktivnosti</dt><dd class="upisano-tekst">{{.}}</dd>{{end}}
+    {{with .Zapazanja}}<dt>Posebna zapažanja</dt><dd class="upisano-tekst">{{.}}</dd>{{end}}
+  </dl>
+</section>
+{{end}}
 {{/* Odbijeno spremanje vrati poslužitelj (Vracen), a data-zadrzi-upisano služi kad prijava istekne. data-stranica: vraćeni obrazac stoji na adresi koja se ne može ponovno otvoriti, a uz oznaku otvaranja novi se list otvori i poslije ponoći. */}}
 <form method="POST" action="/vodocuvar/spremi" class="vodocuvar-obrazac" data-zadrzi-upisano data-stranica="/vodocuvar/dan?datum={{$l.Datum.Format "2006-01-02"}}{{with .Otvoreno}}&amp;otvoreno={{.}}{{end}}">
   <input type="hidden" name="datum" value="{{$l.Datum.Format "2006-01-02"}}">
+  {{/* data-zadrzi: tekst vraćen poslije isteka prijave i dalje nosi ono što je zatekao kad je pisan */}}
+  <input type="hidden" name="napisano" value="{{.Napisano}}" data-zadrzi>
+  {{if .Zatecen}}<input type="hidden" name="drugi_tekst" value="1" data-nije-zapis>{{end}}
   {{if .Otvoreno}}<input type="hidden" name="otvoreno" value="{{.Otvoreno}}" data-nije-zapis>{{end}}
   <div class="list-dva">
     <div class="form-group list-polje">{{icon "clock"}}<label class="form-label" for="od">Početak rada</label><input class="form-control" id="od" name="od" value="{{$l.Od}}" placeholder="07:30" inputmode="numeric" required></div>

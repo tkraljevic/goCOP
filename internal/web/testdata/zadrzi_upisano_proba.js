@@ -20,7 +20,7 @@ function polje(name, value, vise) {
 }
 function obrazac(action, elements, atributi) {
   const slusaci = [];
-  return { elements, posalji: (zaustavljeno) => slusaci.forEach((s) => s({ defaultPrevented: Boolean(zaustavljeno) })), getAttribute: (a) => (a === "action" ? action : (atributi || {})[a] || null), addEventListener: (v, s) => slusaci.push(s) };
+  return { elements, dataset: {}, posalji: (zaustavljeno) => slusaci.forEach((s) => s({ defaultPrevented: Boolean(zaustavljeno) })), getAttribute: (a) => (a === "action" ? action : (atributi || {})[a] || null), addEventListener: (v, s) => slusaci.push(s) };
 }
 // otvori izvrši skriptu na novoj stranici i vrati što je dodala na vrh
 function otvori(put, osoba, obrasci) {
@@ -157,6 +157,25 @@ function pokreni() {
     const opet = list("podne");
     otvori("/vodocuvar/dan?datum=2026-01-05", "pero", [opet.f]);
     jednako("vraća se i u kasnije otvoren obrazac", opet.opis.value, "obilazak nasipa");
+  });
+  proba("tekst koji je vratio preglednik", () => {
+    const list = (upisano) => {
+      const opis = polje("opis", upisano, { type: "textarea", defaultValue: "noviji tekst" });
+      const napisano = polje("napisano", "novo", { type: "hidden", defaultValue: "novo", atributi: { "data-zadrzi": "" } });
+      return { opis, napisano, f: obrazac("/vodocuvar/spremi", [napisano, opis]) };
+    };
+    const natrag = list("stari tekst"), svjez = list("noviji tekst");
+    otvori("/vodocuvar/x", "pero", [natrag.f]);
+    otvori("/vodocuvar/x", "pero", [svjez.f]);
+    jednako("uz stari tekst polje se isprazni", [natrag.napisano.value, svjez.napisano.value], ["", "novo"]);
+    const pisan = list("noviji tekst");
+    otvori("/vodocuvar/x", "pero", [pisan.f]);
+    pisan.opis.value = "stari tekst";
+    pisan.f.posalji();
+    PRIJAVA();
+    const vracen = list("noviji tekst");
+    otvori("/vodocuvar/x", "pero", [vracen.f]);
+    jednako("tekst vraćen poslije isteka nosi svoje", [vracen.opis.value, vracen.napisano.value], ["stari tekst", "novo"]);
   });
   proba("obrasca više nema", () => {
     const prikaz = (e) => e.dijelovi.find((d) => d.dijelovi && d.dijelovi.length);

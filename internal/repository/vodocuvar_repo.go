@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -251,12 +252,38 @@ func dopuniSPovrsine(ctx context.Context, tx *sql.Tx, l *models.VodocuvarskiList
 	if len(p.Necitljivo) > 0 {
 		return p.Necitljivo.Greska("dnevnog lista")
 	}
+	if prepisaoBiTekst(l, &p) {
+		return ErrListIzmijenjen
+	}
 	povrsina := []verzijaLista{{list: p}}
 	l.Upisi = spojiUpise(l.Upisi, p.Upisi)
 	l.Prijave = spojiPrijave(l.Prijave, p.Prijave)
 	l.Parafe = parafeVerzija(l.Parafe, povrsina)
 	ovjeraIzVerzija(l, povrsina)
 	return nil
+}
+
+// ErrListIzmijenjen: vodočuvar je na listu u međuvremenu spremio drukčiji
+// tekst, na drugom računalu ili u drugoj kartici, pa ga stariji obrazac ne
+// prepisuje
+var ErrListIzmijenjen = errors.New("na listu je u međuvremenu spremljen drukčiji tekst")
+
+// prepisaoBiTekst javlja je li na površini tekst koji vodočuvar nije vidio kad
+// je otvorio obrazac. Isti tekst nije sukob: gumb je pritisnut dvaput. Predan
+// list odbija upis sam, svojom porukom.
+func prepisaoBiTekst(l, povrsina *models.VodocuvarskiList) bool {
+	if l.ZatekaoNapisano == nil || povrsina.NapisanoAt == nil || povrsina.Predan() || povrsina.NapisanoAt.Equal(*l.ZatekaoNapisano) {
+		return false
+	}
+	return tekstLista(l) != tekstLista(povrsina) || !slices.EqualFunc(l.Zadaci, povrsina.Zadaci, istiOdgovor)
+}
+
+func tekstLista(l *models.VodocuvarskiList) [6]string {
+	return [6]string{l.Od, l.Do, l.Prilike, l.Naredbe, l.Opis, l.Zapazanja}
+}
+
+func istiOdgovor(a, b models.ZadatakNaListu) bool {
+	return a.ID == b.ID && a.Status == b.Status && a.Obavljeno == b.Obavljeno
 }
 
 // ErrListPredan: list je u međuvremenu predan (istodobna predaja iz druge

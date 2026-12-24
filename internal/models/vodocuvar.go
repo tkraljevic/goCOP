@@ -67,14 +67,18 @@ type VodocuvarskiList struct {
 	// stanje zadataka. Upis rukovoditelja, akta ili prijave ga prenosi kakav
 	// jest, pa nacrt koji je nastao bez vodočuvarova upisa (npr. „Upiši” na
 	// čvoru koji njegov list još nema) ne prepisuje njegov tekst pri razmjeni.
-	NapisanoAt  *time.Time `json:"napisano_at,omitempty"`
-	PredanoAt   *time.Time `json:"predano_at,omitempty"` // potpis vodočuvara
-	PotvrdioID  string     `json:"potvrdio_id,omitempty"`
-	Potvrdio    string     `json:"potvrdio,omitempty"`
-	PotvrdenoAt *time.Time `json:"potvrdeno_at,omitempty"` // potpis rukovoditelja VGI
-	Cvor        string     `json:"cvor,omitempty"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
+	NapisanoAt *time.Time `json:"napisano_at,omitempty"`
+	// ZatekaoNapisano je NapisanoAt koji je vodočuvar zatekao kad je otvorio
+	// obrazac, a nula kad na listu još nije pisao. Kad na listu poslije toga
+	// nastane drukčiji tekst, spremanje ga ne prepiše. Nil se ne provjerava.
+	ZatekaoNapisano *time.Time `json:"-"`
+	PredanoAt       *time.Time `json:"predano_at,omitempty"` // potpis vodočuvara
+	PotvrdioID      string     `json:"potvrdio_id,omitempty"`
+	Potvrdio        string     `json:"potvrdio,omitempty"`
+	PotvrdenoAt     *time.Time `json:"potvrdeno_at,omitempty"` // potpis rukovoditelja VGI
+	Cvor            string     `json:"cvor,omitempty"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
 }
 
 // IDListaVodocuvara je unutarnja oznaka novog dnevnog lista, izvedena iz

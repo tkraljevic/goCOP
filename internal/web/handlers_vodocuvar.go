@@ -186,6 +186,10 @@ type VodocuvarPageData struct {
 	// Vracen: spremanje ili predaja nije uspjela, pa stranica vraća obrazac sa
 	// svime što je upisano (vratiObrazac)
 	Vracen bool
+	// Napisano je polje obrasca lista (napisanoNaListu). Zatecen je list kakav
+	// je spremljen u međuvremenu, kad ga spremanje nije prepisalo.
+	Napisano string
+	Zatecen  *models.VodocuvarskiList
 }
 
 // stanjeKnjige upisuje je li knjiga godine zaključena i do kada se u nju

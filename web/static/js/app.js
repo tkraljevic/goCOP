@@ -214,6 +214,7 @@ function zapamtiUpisano(f, kljuc, osoba) {
 }
 
 function vratiUpisano(f, upisano) {
+  f.dataset.vraceno = "1";
   const polja = poljaZaPamcenje(f).filter((x) => x.ime in upisano.polja);
   const promijenjena = polja.filter((x) => x.p[x.vrijednost] !== upisano.polja[x.ime]);
   polja.forEach((x) => {
@@ -333,6 +334,20 @@ function initZadrziUpisano() {
     else makni(kljuc);
   });
 }
+
+// Na „Natrag” preglednik sam vrati ranije upisani tekst u svježe otvoren
+// dnevni list, a polje napisano, po kojem se vidi je li na listu u međuvremenu
+// spremljen drugi tekst, ostane novo. Tada se isprazni, pa program taj drugi
+// tekst pokaže umjesto da ga prepiše.
+function initTekstIzPreglednika() {
+  document.querySelectorAll("form.vodocuvar-obrazac").forEach((f) => {
+    const napisano = Array.from(f.elements).find((p) => p.name === "napisano");
+    if (!napisano || f.dataset.vraceno) return;
+    const polja = Array.from(f.elements).filter((p) => p.type === "text" || p.type === "textarea");
+    if (polja.some((p) => p.value !== p.defaultValue)) napisano.value = "";
+  });
+}
+window.addEventListener("load", initTekstIzPreglednika);
 
 // Obrazac zaduženja pokazuje samo polja dosega koja odabrana uloga traži
 // (Odluke (16. 11. 2026.), Djelatnici 6): uloga sektora sektor, uloga

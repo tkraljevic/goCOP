@@ -92,6 +92,13 @@ func (s *VodocuvarService) ListSUpisanim(ctx context.Context, u *models.User, da
 	return l
 }
 
+// SpremljeniList je list osobe za dan kakav je u bazi; nil kad ga nema ili se
+// ne da pročitati
+func (s *VodocuvarService) SpremljeniList(ctx context.Context, u *models.User, dan time.Time) *models.VodocuvarskiList {
+	l, _ := s.repo.ZaDan(ctx, u.ID.String(), dan) // bez njega stranica pokaže samo upisano
+	return l
+}
+
 // listZaVracanje je list iz baze za taj dan, a kad ga nema nov list po
 // terenskoj dužnosti. Osoba bez te dužnosti dobiva list samo sa svojim imenom
 // i danom. Prognoza se za nov list ne dohvaća, jer su prilike s obrasca.

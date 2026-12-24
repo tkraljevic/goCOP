@@ -557,6 +557,8 @@ type UnosLista struct {
 	// potvrdio potpisom; nula kad ga nema. Obrazac otvoren prije ponoći
 	// sprema se na svoj dan i poslije nje (PripremiOtvoren).
 	Otvoreno time.Time
+	// Zatekao je models.VodocuvarskiList.ZatekaoNapisano; nil kad se ne zna
+	Zatekao *time.Time
 }
 
 // UnosZadatka je kako je vodočuvar označio zadatak na listu
@@ -643,7 +645,7 @@ func (s *VodocuvarService) SpremiSPorukom(ctx context.Context, u *models.User, d
 	}
 	// vodočuvarov upis: nacrt s drugog čvora bez njega ne prepisuje ovaj tekst
 	napisano := time.Now()
-	l.NapisanoAt = &napisano
+	l.NapisanoAt, l.ZatekaoNapisano = &napisano, unos.Zatekao
 	// svaki list nosi redni broj od prvog spremanja, kao stranica u knjizi;
 	// nacrt za budući dan broj dobiva tek kad njegov dan počne
 	if err := s.dodijeliBroj(ctx, l); err != nil {

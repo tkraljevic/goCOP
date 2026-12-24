@@ -41,7 +41,7 @@ func TestKontaktiZadrzavajuUpisanoNakonGreske(t *testing.T) {
 		t.Error("upisano se vraća prije nego što se karta pokrene")
 	}
 	pamti := js[strings.Index(js, "const UPISANO ="):]
-	pamti = pamti[:strings.Index(pamti, "\n// Obrazac zaduženja pokazuje")]
+	pamti = pamti[:strings.Index(pamti, "\nwindow.addEventListener(\"load\", initTekstIzPreglednika);")]
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node nije dostupan; skripta se ne izvodi")
@@ -55,7 +55,7 @@ func TestKontaktiZadrzavajuUpisanoNakonGreske(t *testing.T) {
 		t.Fatal(err)
 	}
 	put := filepath.Join(t.TempDir(), "proba.js")
-	if err := os.WriteFile(put, []byte(string(proba)+"\nfunction SKRIPTA() {\n"+pamti+"\ninitZadrziUpisano();\n}\nfunction PRIJAVA() {\n"+string(prijava)+"\n}\n"), 0o600); err != nil {
+	if err := os.WriteFile(put, []byte(string(proba)+"\nfunction SKRIPTA() {\n"+pamti+"\ninitZadrziUpisano();\ninitTekstIzPreglednika();\n}\nfunction PRIJAVA() {\n"+string(prijava)+"\n}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	izlaz, err := exec.Command(node, put).CombinedOutput()
