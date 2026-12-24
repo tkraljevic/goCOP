@@ -17,6 +17,7 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/repository"
+	"gocop/internal/service"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -138,6 +139,7 @@ func TestRazlogNeupisaneLozinke(t *testing.T) {
 	}{
 		{fmt.Errorf("greška pri hashiranju: %w", preduga), "jer je nova preduga"},
 		{fmt.Errorf("upis: %w", repository.ErrRacunCekaPotvrdu), "Zamoli globalnog administratora"},
+		{fmt.Errorf("trenutna lozinka: %w", service.ErrKrivaLozinka), "maloprije promijenjena"},
 		{errors.New("SQL logic error"), "nije uspjelo spremiti"},
 	} {
 		if got := razlogNeupisaneLozinke(x.err).Error(); !strings.Contains(got, x.zeli) || strings.Contains(got, "SQL") {

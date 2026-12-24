@@ -379,6 +379,8 @@ func razlogNeupisaneLozinke(err error) error {
 	switch {
 	case errors.Is(err, bcrypt.ErrPasswordTooLong):
 		return errors.New("Lozinka nije promijenjena jer je nova preduga. Upiši kraću: najviše 72 znaka, a slova č, ć, đ, š i ž broje se kao dva.")
+	case errors.Is(err, service.ErrKrivaLozinka):
+		return errors.New("Nova lozinka nije spremljena jer je tvoja lozinka maloprije promijenjena, npr. u drugoj kartici ili na drugom računalu. Vrijedi lozinka upisana ondje. Ako to nisi bio ti, odmah javi administratoru.")
 	case errors.Is(err, repository.ErrRacunCekaPotvrdu):
 		return errors.New("Lozinka nije promijenjena, vrijedi dosadašnja. Za tvoj račun čeka potvrda promjene prava. " +
 			"Zamoli globalnog administratora da o njoj odluči na stranici Stanje razmjene, pa ponovno promijeni lozinku.")
