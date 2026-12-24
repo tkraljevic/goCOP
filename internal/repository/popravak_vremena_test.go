@@ -517,7 +517,7 @@ func TestPopravakVremenaIdeJednom(t *testing.T) {
 	if p, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec); err != nil || p.String() != "" {
 		t.Errorf("popravak bez posla: %q (%v)", p, err)
 	}
-	_, err = c.db.Exec(`ALTER TABLE data_fixups RENAME TO data_fixups_sklonjeno`)
+	_, err = c.db.Exec(`ALTER TABLE data_fixups RENAME COLUMN name TO x`)
 	nuzno(t, err)
 	if _, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec); err == nil || errors.Is(err, ErrNastanakNijePopravljen) {
 		t.Errorf("greška čitanja oznake: %v", err)
