@@ -473,8 +473,9 @@ func oznaciIzvan(rupe []RekonstruiranaRupa, letva map[int64]sirovoOcitanje, rasp
 }
 
 // rekonstruiraj popunjava letvi rupe iz njezinih susjeda; susjedu prije toga
-// sate popuni druga obala, i one koje mu je maknuo premostiPrijeRucnih. Letva bez susjeda ostaje kakva jest, osim kratkih
-// razmaka prije ručnih koja se s uređajem ne slažu (popuniPrijeRucnih).
+// sate popuni druga obala, i one koje mu je maknuo premostiPrijeRucnih.
+// Letva bez susjeda ostaje kakva jest, osim kratkih razmaka prije ručnih
+// koja se s uređajem ne slažu (popuniPrijeRucnih).
 func (o *Osvjezivac) rekonstruiraj(ctx context.Context, letva string, sirovo map[int64]sirovoOcitanje, od time.Time) []RekonstruiranaRupa {
 	susjedi := Rekonstrukcije[letva]
 	nizovi := map[string]map[int64]sirovoOcitanje{}

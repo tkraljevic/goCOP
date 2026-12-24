@@ -213,6 +213,7 @@ func (o *Osvjezivac) zamjenaNaKraju(ctx context.Context, letva string, od time.T
 	if err != nil {
 		return Zamjena{}, false
 	}
+	premostiPrijeRucnih(drugo) // kao u dopuniDrugomObalom
 	var zadnji int64
 	for t, s := range vlastito {
 		if s.cm.Valid && t > zadnji {

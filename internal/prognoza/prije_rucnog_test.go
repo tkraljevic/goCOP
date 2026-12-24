@@ -761,6 +761,18 @@ func TestPrijeRucnogDugRazmakSusjedSDrugomObalom(t *testing.T) {
 	}
 }
 
+// Kartica broji samo sate koje je druga obala stvarno dala, bez ručnog koje
+// se ondje ne slaže s uređajem.
+func TestPrijeRucnogNapomenaDrugeObale(t *testing.T) {
+	postavi(t, &ParoviObala, [][2]string{{"gornja", "srednja"}})
+	p := novaPrijeRucnog(t, func(h int) bool { return h <= 66 })
+	p.rucno(60, 104)
+	p.rucno(79, 148)
+	if z, ima := p.osvjezivac().zamjenaNaKraju(context.Background(), "gornja", p.pocetak); !ima || z.Sati != 12 {
+		t.Errorf("napomena %+v (%v), želim 12 sati, od 67. do 78.", z, ima)
+	}
+}
+
 // Kad je drugo ručno sedam sati iza prvog, račun rupu još premosti
 // (TestPrijeRucnogKratakRazmak). Od osam sati naviše bez susjeda ostaje uređaj.
 func TestPrijeRucnogGranicaBezSusjeda(t *testing.T) {
