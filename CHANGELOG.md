@@ -59,6 +59,15 @@ nije upareno, kreni s praznom mapom podataka.
   pročitano, da se ne spremi krivo preko dobrog.
 - **Paket arhive** koji stigne dok je arhiva zauzeta čeka i ugradi se sam, a
   na Naslovnoj piše koliko ih čeka.
+- **Kontakt za pomoć.** Administrator u Administraciji, na stranici Nazivi,
+  upisuje kome se korisnici javljaju za pomoć. Kontakt se vidi na stranici
+  prijave i na vrhu Pomoći. Dok nije upisan, ondje piše administrator iz
+  registra djelatnika.
+- **Vremenske prilike.** Kad usluga nema temperaturu, vjetar, tlak ili
+  oborinu, na list se više ne upisuje nula. Temperatura od 0 °C na dnevnom
+  listu vodočuvara više ne izostane.
+- **Traženje koordinata područja.** Naziv mjesta od više riječi više se ne
+  skraćuje, a bez interneta poruka je na hrvatskom.
 
 ## 0.0.93-alfa — 24. 12. 2026.
 
