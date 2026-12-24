@@ -23,8 +23,6 @@
   <div class="page-actions"><a href="/karta" class="btn btn-link">Otvori Kartu</a><button type="submit" form="karte-obrazac" name="radnja" value="zadano" class="btn btn-link" formnovalidate onclick="return confirm('Vratiti zadane boje, ikone i podloge na svim računalima? Učitane ikone se brišu.')">Vrati zadano</button></div>
 </div>
 
-{{if .SuccessMessage}}<div class="alert alert-success">{{.SuccessMessage}}</div>{{end}}
-{{if .ErrorMessage}}<div class="alert alert-error">{{.ErrorMessage}}</div>{{end}}
 
 <form method="POST" action="/administracija/karte" id="karte-obrazac"></form>
 {{range .Vlastite}}<form method="POST" action="/administracija/karte/ikona/obrisi" id="ikona-obrisi-{{.Ime}}" hidden onsubmit="return confirm('Maknuti ikonu „{{.Naziv}}”? Vrste koje je koriste dobit će zadanu ikonu.')"><input type="hidden" name="ime" value="{{.Ime}}"></form>{{end}}

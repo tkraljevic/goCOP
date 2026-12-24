@@ -23,8 +23,6 @@
   <div class="page-actions"><a href="/profile/posta" class="btn btn-link">Moja lozinka e-pošte</a><a href="/posta" class="btn btn-link">Sandučić</a></div>
 </div>
 
-{{if .SuccessMessage}}<div class="alert alert-success">{{.SuccessMessage}}</div>{{end}}
-{{if .ErrorMessage}}<div class="alert alert-error">{{.ErrorMessage}}</div>{{end}}
 {{if .Nalaz}}<div class="mod-napomena">{{icon "info"}}<span>{{.Nalaz}}</span></div>{{end}}
 {{if not .Spremljene}}{{if .Postavke.Podesena}}<div class="mod-napomena">{{icon "info"}}<span>Postavke su zasad iz datoteke <span class="mono">gocop.toml</span> ovog računala. Spremi ih ovdje da vrijede svugdje.</span></div>{{end}}{{end}}
 

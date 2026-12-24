@@ -50,8 +50,6 @@
   {{end}}
 </div>
 
-{{if .SuccessMessage}}<div class="alert alert-success">{{.SuccessMessage}}</div>{{end}}
-{{if .ErrorMessage}}<div class="alert alert-danger">{{.ErrorMessage}}</div>{{end}}
 
 <p class="dio-podnozje sli-brojevi">{{len .Slivovi}} {{uzBroj (len .Slivovi) "međusliv" "međusliva" "međuslivova"}} · {{.Izvedenih}} {{uzBroj .Izvedenih "izvedena točka" "izvedene točke" "izvedenih točaka"}} · {{.Stvarnih}} {{uzBroj .Stvarnih "pravi kišomjer" "prava kišomjera" "pravih kišomjera"}} · {{.UPrognozi}} u prognozi</p>
 
