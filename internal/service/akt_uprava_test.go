@@ -90,8 +90,8 @@ func pokvariTablicu(t *testing.T, o *okolinaAkta, tablica string) {
 func TestOpcijeSpremaSamoUpravaOrganizacije(t *testing.T) {
 	o := novaOkolinaAkta(t)
 	ctx := context.Background()
-	if got := o.akti.Opcije(ctx); got != (models.Opcije{}) {
-		t.Fatalf("bez spremljenih opcija: %+v", got)
+	if got, err := o.akti.ProcitajOpcije(ctx); got != (models.Opcije{}) || err != nil {
+		t.Fatalf("bez spremljenih opcija: %+v %v", got, err)
 	}
 	ukljuceno := models.Opcije{BrisanjeOvjerenihAkata: true, CuvanjeSlikaDana: 30}
 	if err := o.akti.SpremiOpcije(ctx, upravaOrganizacije, ukljuceno); err != nil {
@@ -120,9 +120,15 @@ func TestOpcijeSpremaSamoUpravaOrganizacije(t *testing.T) {
 	if got := o.akti.Opcije(ctx); got != (models.Opcije{}) {
 		t.Errorf("neispravan zapis: %+v", got)
 	}
+	if _, err := o.akti.ProcitajOpcije(ctx); err == nil {
+		t.Error("neispravan zapis pročitan je bez greške")
+	}
 	pokvariTablicu(t, o, "postavke")
 	if got := o.akti.Opcije(ctx); got != (models.Opcije{}) {
 		t.Errorf("postavka se ne da pročitati: %+v", got)
+	}
+	if _, err := o.akti.ProcitajOpcije(ctx); err == nil {
+		t.Error("nedostupna postavka pročitana je bez greške")
 	}
 	if err := o.akti.SpremiOpcije(ctx, upravaOrganizacije, ukljuceno); err == nil {
 		t.Error("spremanje u nedostupnu postavku javilo je uspjeh")

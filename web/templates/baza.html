@@ -101,6 +101,7 @@
 <section class="adm-kartica" id="pohrana" aria-labelledby="baz-pohrana">
   <h2 id="baz-pohrana">Pohrana <span class="rac-doseg" title="Vrijedi na svim računalima u mreži; promjena ide razmjenom.">M</span></h2>
   <p class="form-help">Fotografije s terena program odmah smanji (najdulja stranica 1 000 px, JPEG) i pri objavi ugradi u potpisani PDF prijave, koji ostaje trajno i putuje među računalima. Izvorne smanjene slike ostaju na računalu onoliko dana koliko je zadano niže, za pregled na stranici, a zatim se brišu. Vrijedi na svim računalima, a promjena ostaje u knjizi verzija.</p>
+  {{if .RokNeprocitan}}<div class="alert alert-error" id="rok-neprocitan">Rok čuvanja fotografija nije pročitan, pa ovdje piše zadani rok, a ne onaj koji je spremljen. Učitaj stranicu ponovno prije nego što išta spremiš: uz kraći rok fotografije se brišu ranije i ne mogu se vratiti. Ako se poruka ponovi, upiši rok iznova i spremi ga.</div>{{end}}
   {{if .Permissions.IsGlobalAdmin}}
   <form method="POST" action="/administracija/baza/pohrana" class="form-page">
     <div class="form-group">

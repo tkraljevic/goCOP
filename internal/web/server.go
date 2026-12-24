@@ -1625,7 +1625,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /administracija/baza/obnovi", s.authMiddleware(http.HandlerFunc(dbH.HandleReplay)))
 	s.mux.Handle("POST /administracija/baza/ocisti-knjigu", s.authMiddleware(samoNaCvoru(zaKnjigu, http.HandlerFunc(dbH.HandleOcistiKnjigu))))
 	s.mux.Handle("POST /administracija/baza/spomenici", s.authMiddleware(http.HandlerFunc(dbH.HandlePurgeTombstones)))
-	dbH.SetOpcije(s.opcije)
+	dbH.SetOpcije(s.procitajOpcije)
 	dbH.SetPregledPaketa(s.templates["baza_paket.html"])
 	dbH.SetArhivaPut(func() string { return s.arhivaPut })
 	dbH.SetIzmjenaOpcija(s.izmijeniOpcije)
@@ -1722,6 +1722,14 @@ func (s *Server) opcije(ctx context.Context) models.Opcije {
 		return models.Opcije{}
 	}
 	return s.akti.Opcije(ctx)
+}
+
+// procitajOpcije su opcije s greškom čitanja, za stranicu koja ih uređuje
+func (s *Server) procitajOpcije(ctx context.Context) (models.Opcije, error) {
+	if s.akti == nil {
+		return models.Opcije{}, nil
+	}
+	return s.akti.ProcitajOpcije(ctx)
 }
 
 // napomenaPodataka vraća napomenu sa stranice Prognoze; dok servis akata nije

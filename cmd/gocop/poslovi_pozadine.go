@@ -51,7 +51,7 @@ func cistiSesije(ctx context.Context, sesije cistacSesija, drugiKorak cistacDrug
 }
 
 type opcijeCuvanja interface {
-	Opcije(ctx context.Context) models.Opcije
+	ProcitajOpcije(ctx context.Context) (models.Opcije, error)
 }
 
 type brisacFotografija interface {
@@ -60,11 +60,18 @@ type brisacFotografija interface {
 
 // brisiStareFotografije odmah i zatim svaki razmak briše izvorne
 // fotografije s terena starije od roka iz opcija (PDF ih nosi trajno), dok
-// ctx traje
+// ctx traje. Kad se rok ne da pročitati, tog se prolaza ne briše ništa:
+// zadani rok može biti kraći od postavljenog, a obrisana fotografija se ne
+// vraća.
 func brisiStareFotografije(ctx context.Context, opcije opcijeCuvanja, prijave brisacFotografija, razmak time.Duration) {
 	for {
 		potrosnja.Radi(ctx, potrosnja.BrisanjeFotografija, func(ctx context.Context) {
-			dani := opcije.Opcije(ctx).CuvanjeSlika()
+			o, err := opcije.ProcitajOpcije(ctx)
+			if err != nil {
+				log.Printf("brisanje starih fotografija: rok čuvanja nije pročitan, pa se danas ne briše ništa: %v", err)
+				return
+			}
+			dani := o.CuvanjeSlika()
 			if n, err := prijave.ObrisiStareSlike(ctx, dani); err != nil {
 				log.Printf("brisanje starih fotografija: %v", err)
 			} else if n > 0 {

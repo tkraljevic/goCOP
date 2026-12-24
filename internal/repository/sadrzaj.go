@@ -143,7 +143,12 @@ func primiSlikePrijave(ctx context.Context, tx *sql.Tx, p *models.PrijavaSTerena
 	}
 }
 
-// cuvanjeSlikaDana čita rok čuvanja fotografija iz općih opcija
+// cuvanjeSlikaDana čita rok čuvanja fotografija iz općih opcija. Kad se rok
+// ne da pročitati, vrijedi zadani, da se ne traže fotografije koje su sva
+// računala odavno obrisala: takve bi zauvijek ostale na popisu za dohvat. Ako
+// je pravi rok dulji, fotografije koje su zato izostale zatraži iduće
+// pokretanje programa (ReplaySurface), čim je rok opet čitljiv. Dnevno
+// brisanje po zadanom roku ne smije raditi, pa rok čita samo.
 func cuvanjeSlikaDana(ctx context.Context, tx *sql.Tx) int {
 	var vrijednost string
 	if err := tx.QueryRowContext(ctx, `SELECT vrijednost FROM postavke WHERE id = ?`, PostavkaOpcije).Scan(&vrijednost); err != nil {
