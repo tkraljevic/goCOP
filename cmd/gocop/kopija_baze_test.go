@@ -213,7 +213,7 @@ func TestIzdanjePrograma(t *testing.T) {
 }
 
 func TestOstaviNajnovijeBezMape(t *testing.T) {
-	if err := ostaviNajnovije(filepath.Join(t.TempDir(), "nema"), imeKopijeBaze); err == nil {
+	if err := ostaviNajnovije(filepath.Join(t.TempDir(), "nema"), imeKopijeBaze, ""); err == nil {
 		t.Error("čišćenje nepostojeće mape prošlo je")
 	}
 }

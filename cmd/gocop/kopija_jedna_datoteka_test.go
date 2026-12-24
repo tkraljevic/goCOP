@@ -113,7 +113,7 @@ func TestCiscenjeBrisePomocneBezKopije(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := ostaviNajnovije(mapa, imeKopijeBaze); err != nil {
+	if err := ostaviNajnovije(mapa, imeKopijeBaze, ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, ime := range ostaju {

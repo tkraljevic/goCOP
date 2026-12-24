@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -332,6 +333,43 @@ func TestKopijaIzBuducnostiNijeSvjeza(t *testing.T) {
 		}
 		if kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.93-alfa", sada); err != nil || (kopija != "") != nova {
 			t.Errorf("uz kopiju s datumom %s od sada: nova kopija %q, %v", unaprijed, kopija, err)
+		}
+	}
+}
+
+// Kopija koju je program upravo napravio ostaje i kad sve ranije nose datum u
+// budućnosti; od njih ostaju dvije najnovije.
+func TestNovaKopijaOstajeUzKopijeIzBuducnosti(t *testing.T) {
+	sada := time.Now()
+	for ranijih := range 6 {
+		baza := bazaZaKopiju(t)
+		mapa := filepath.Join(filepath.Dir(baza), mapaKopija)
+		if err := os.Mkdir(mapa, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		var ostaju []string
+		for i := range ranijih {
+			ime := fmt.Sprintf("gocop-2027030%d-080000-0.0.80-alfa.db", i+1)
+			kad := sada.AddDate(0, 2, i)
+			if err := errors.Join(os.WriteFile(filepath.Join(mapa, ime), []byte("ranija kopija"), 0o600), os.Chtimes(filepath.Join(mapa, ime), kad, kad)); err != nil {
+				t.Fatal(err)
+			}
+			if i >= ranijih-2 {
+				ostaju = append(ostaju, ime)
+			}
+		}
+		kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.93-alfa", sada)
+		if err != nil || kopija == "" {
+			t.Fatalf("uz %d ranijih: kopija %q, %v", ranijih, kopija, err)
+		}
+		ostaju = append(ostaju, filepath.Base(kopija))
+		slices.Sort(ostaju)
+		var imena []string
+		for _, put := range kopijeBaze(t, baza) {
+			imena = append(imena, filepath.Base(put))
+		}
+		if !slices.Equal(imena, ostaju) {
+			t.Errorf("uz %d ranijih u mapi je %q, želim %q", ranijih, imena, ostaju)
 		}
 	}
 }

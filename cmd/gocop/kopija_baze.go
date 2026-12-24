@@ -150,7 +150,7 @@ func kopirajBazu(baza, ime, staro string, sada time.Time) (string, error) {
 	if err := sloziKopiju(baza, put); err != nil {
 		return "", err
 	}
-	return put, ostaviNajnovije(mapa, ime)
+	return put, ostaviNajnovije(mapa, ime, put)
 }
 
 // jeSvjeza javlja je li kopija nastala upravo prije sada
@@ -303,13 +303,17 @@ func spojiWAL(put string) error {
 }
 
 // ostaviNajnovije briše sve kopije tog imena u mapi osim tri najnovije, pa
-// pomoćne datoteke kojima kopije više nema
-func ostaviNajnovije(mapa, ime string) error {
+// pomoćne datoteke kojima kopije više nema. Kopija nova, koju je program
+// upravo napravio, jedna je od te tri i kad ostale nose datum u budućnosti,
+// od vremena dok je sat računala bio kriv.
+func ostaviNajnovije(mapa, ime, nova string) error {
 	kopije, err := kopijeU(mapa, ime)
 	if err != nil {
 		return err
 	}
-	for _, k := range kopije[min(cuvajKopija, len(kopije)):] {
+	ranije := slices.DeleteFunc(slices.Clone(kopije), func(k kopijaBaze) bool { return k.put == nova })
+	cuvaj := cuvajKopija - (len(kopije) - len(ranije))
+	for _, k := range ranije[min(cuvaj, len(ranije)):] {
 		_ = os.Remove(k.put) // stara kopija; ako ostane, briše je sljedeće čišćenje
 	}
 	makniPomocneBezKopije(mapa, ime)
