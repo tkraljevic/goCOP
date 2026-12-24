@@ -230,9 +230,17 @@ func (s *PrijavaService) spremiSFotografijama(ctx context.Context, p *models.Pri
 	}
 	if err := s.repo.Save(ctx, p); err != nil {
 		s.makniNespremljene(ctx, p.ID, nove)
-		return err
+		return porukaNacrta(err)
 	}
 	return nil
+}
+
+// porukaNacrta: nacrt je promijenjen dok se spremao
+func porukaNacrta(err error) error {
+	if errors.Is(err, repository.ErrPrijavaIzmijenjena) {
+		return porukaError{"Nacrt nije spremljen jer je u međuvremenu promijenjen, npr. u drugoj kartici. U novoj kartici otvori Prijave i pogledaj što je spremljeno. Ovdje dopuni što treba pa ponovno spremi.", err}
+	}
+	return err
 }
 
 // dodajFotografiju stavlja fotografiju na nacrt. Fotografija zna gdje je
@@ -264,6 +272,15 @@ func podaciFotoaparata(e slike.Podaci) (*time.Time, float64, float64, string) {
 	return kad, e.Lat, e.Lon, e.Uredjaj
 }
 
+// porukaError je cijela poruka korisniku, a razlog ostaje za usporedbu
+type porukaError struct {
+	poruka string
+	razlog error
+}
+
+func (e porukaError) Error() string { return e.poruka }
+func (e porukaError) Unwrap() error { return e.razlog }
+
 // ErrSlikaNijeNaNacrtu: briše se samo fotografija koja je na tom nacrtu;
 // javlja se i kad je fotografija već maknuta (dvaput poslan obrazac)
 var ErrSlikaNijeNaNacrtu = errors.New("te fotografije nema na ovom nacrtu, možda je već maknuta. Otvori nacrt ponovno da vidiš koje su na njemu")
@@ -280,7 +297,11 @@ func (s *PrijavaService) ObrisiSliku(ctx context.Context, u *models.User, id, sl
 		return nil, ErrSlikaNijeNaNacrtu
 	}
 	p.Slike = ostale
-	if err := s.repo.Save(ctx, p); err != nil {
+	err = s.repo.Save(ctx, p)
+	if errors.Is(err, repository.ErrPrijavaIzmijenjena) {
+		return nil, porukaError{"Fotografija nije uklonjena jer je nacrt u međuvremenu promijenjen. Pogledaj ga i pokušaj ponovno.", err}
+	}
+	if err != nil {
 		return nil, err
 	}
 	_ = s.repo.DeleteSlika(ctx, p.ID, slikaID) // nacrt je već bez nje; ostatak u spremištu samo zauzima mjesto
@@ -440,13 +461,21 @@ func (s *PrijavaService) objaviSBrojem(ctx context.Context, p *models.PrijavaSTe
 		}
 		h := sha256.Sum256(pdf)
 		err = s.repo.Objavi(ctx, p, pdf, hex.EncodeToString(h[:]))
-		if errors.Is(err, repository.ErrPrijavaIzmijenjena) {
-			return fmt.Errorf("Prijava nije objavljena: %w", err)
-		}
 		if !errors.Is(err, repository.ErrBrojPrijaveZauzet) || pokusaj == pokusajaObjave {
-			return err
+			return porukaObjave(err)
 		}
 	}
+}
+
+// porukaObjave: nacrt je promijenjen ili objavljen dok se objavljivao
+func porukaObjave(err error) error {
+	switch {
+	case errors.Is(err, repository.ErrPrijavaIzmijenjena):
+		return porukaError{"Prijava nije objavljena jer je nacrt u međuvremenu promijenjen. Pročitaj ga ovdje pa ponovno objavi.", err}
+	case errors.Is(err, repository.ErrPrijavaObjavljena):
+		return porukaError{"Prijava je već objavljena. Ne moraš je objavljivati ponovno.", err}
+	}
+	return err
 }
 
 // pokusajaObjave je koliko puta objava pokuša s novim brojem

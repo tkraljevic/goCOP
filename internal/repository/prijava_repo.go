@@ -132,7 +132,7 @@ func (r *PrijavaRepository) smijeSeSpremiti(ctx context.Context, id string) erro
 // Nacrt je između čitanja i upisa promijenjen ili obrisan, odnosno objavljen,
 // u drugoj kartici ili razmjenom; ništa se ne upisuje
 var (
-	ErrPrijavaIzmijenjena = errors.New("prijava je u međuvremenu promijenjena. Otvori je ponovno i provjeri.")
+	ErrPrijavaIzmijenjena = errors.New("nacrt je u međuvremenu promijenjen")
 	ErrPrijavaObjavljena  = errors.New("prijava je u međuvremenu objavljena i više se ne mijenja")
 )
 

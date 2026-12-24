@@ -36,7 +36,7 @@ func TestSpremanjePoslijeObjaveNeVracaNacrt(t *testing.T) {
 	if err := o.prijave.spremiSFotografijama(ctx, star, foto); !errors.Is(err, repository.ErrPrijavaObjavljena) {
 		t.Errorf("spremanje poslije objave: %v", err)
 	}
-	if b, _ := o.repo.Slika(ctx, foto[0].opis.ID); b != nil {
+	if b, err := o.repo.Slika(ctx, foto[0].opis.ID); err != nil || b != nil {
 		t.Error("fotografija nespremljenog nacrta ostala je u spremištu")
 	}
 	u, err := o.repo.Get(ctx, p.ID)
@@ -62,7 +62,7 @@ func TestIzmjenaZaVrijemeObjave(t *testing.T) {
 		_, err := o.prijave.Spremi(ctx, o.pero, p.ID, unosRampe("novi opis"))
 		return []byte("%PDF-1.4\n%%EOF\n"), err
 	})
-	if !errors.Is(err, repository.ErrPrijavaIzmijenjena) || !strings.HasPrefix(err.Error(), "Prijava nije objavljena: ") {
+	if !errors.Is(err, repository.ErrPrijavaIzmijenjena) || !strings.HasPrefix(err.Error(), "Prijava nije objavljena jer") {
 		t.Errorf("objava: %v", err)
 	}
 	if u, err := o.repo.Get(ctx, p.ID); err != nil || u.Status != models.PrijavaNacrt || u.Opis != "novi opis" {
@@ -81,16 +81,19 @@ func TestDvijeFotografijeIstodobno(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, _ := o.prijave.nacrtZaUnos(ctx, o.pero, p.ID)
-	b, _ := o.prijave.nacrtZaUnos(ctx, o.pero, p.ID)
+	a, errA := o.prijave.nacrtZaUnos(ctx, o.pero, p.ID)
+	b, errB := o.prijave.nacrtZaUnos(ctx, o.pero, p.ID)
+	if errA != nil || errB != nil {
+		t.Fatal(errA, errB)
+	}
 	if err := o.prijave.spremiSFotografijama(ctx, a, probneFotografije(t, "prva.png")); err != nil {
 		t.Fatal(err)
 	}
 	druga := probneFotografije(t, "druga.png")
-	if err := o.prijave.spremiSFotografijama(ctx, b, druga); !errors.Is(err, repository.ErrPrijavaIzmijenjena) {
+	if err := o.prijave.spremiSFotografijama(ctx, b, druga); !errors.Is(err, repository.ErrPrijavaIzmijenjena) || !strings.HasPrefix(err.Error(), "Nacrt nije spremljen jer") {
 		t.Errorf("drugo spremanje: %v", err)
 	}
-	if s, _ := o.repo.Slika(ctx, druga[0].opis.ID); s != nil {
+	if s, err := o.repo.Slika(ctx, druga[0].opis.ID); err != nil || s != nil {
 		t.Error("nespremljena fotografija ostala je u spremištu")
 	}
 	if u, err := o.prijave.Spremi(ctx, o.pero, p.ID, unosRampe("brava odrezana"), probneFotografije(t, "druga.png")...); err != nil || len(u.Slike) != 2 {

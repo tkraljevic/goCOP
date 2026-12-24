@@ -314,7 +314,10 @@ func nacrtNijeSpremljen(w http.ResponseWriter, r *http.Request, s *service.Prija
 			natrag = "/?nesacuvano=1"
 		}
 	}
-	redirectWith(w, r, natrag, "error", "Nacrt nije spremljen: "+zasto)
+	if !strings.HasPrefix(zasto, "Nacrt nije spremljen ") {
+		zasto = "Nacrt nije spremljen: " + zasto
+	}
+	redirectWith(w, r, natrag, "error", zasto)
 }
 
 // provjeriKoordinatePrijave javlja koja koordinata nije broj
