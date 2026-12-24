@@ -33,7 +33,8 @@ import (
 // je 123 cm, unutar točnosti uređaja, a usred kvara 130 cm. Ručno usred
 // kvara se od uređaja razlikuje više od 150 cm, pa vrijednosti uređaja
 // nakon njega čekaju novo ručno očitanje; ona prije njega i u istom
-// trenutku su kvar. Ručno se upisuje
+// trenutku su kvar. Uređaj koji čeka lanac izbaci iz sata, pa polazi od
+// ručnog iz istog sata i kad je uređaj bliže punom satu. Ručno se upisuje
 // poslije očitanja uređaja, osim u retku „ručno upisano prvo”: od dva
 // očitanja u istom trenutku sito i lanac uzimaju prije upisano.
 
@@ -70,7 +71,7 @@ var tablicaSada = []redTablice{
 	{"zdrav", "u isti trenutak, ručno upisano prvo", "ručno", "", "izračunato"},
 	{"zdrav", "starije od kvara", "uređaj", "", "izračunato"},
 	{"kvar koji lanac uzima", "", "lanac", "nije izmjereno", "nije izmjereno"},
-	{"kvar koji lanac uzima", "ranije u istom satu", "ručno", "čeka", "čeka"},
+	{"kvar koji lanac uzima", "ranije u istom satu", "ručno", "", "izračunato"},
 	{"kvar koji lanac uzima", "ranije, bliže punom satu", "ručno", "", "izračunato"},
 	{"kvar koji lanac uzima", "ranije, jednako daleko", "ručno", "", "izračunato"},
 	{"kvar koji lanac uzima", "kasnije u istom satu", "ručno", "kvar", "kvar"},
@@ -78,14 +79,14 @@ var tablicaSada = []redTablice{
 	{"kvar koji lanac uzima", "u isti trenutak, ručno upisano prvo", "ručno", "", "izračunato"},
 	{"kvar koji lanac uzima", "starije od kvara", "lanac", "nije izmjereno", "nije izmjereno"},
 	{"kvar izbačen poslije izdanja", "", "zdravo", "kvar", "kvar"},
-	{"kvar izbačen poslije izdanja", "ranije u istom satu", "ručno", "čeka", "čeka"},
+	{"kvar izbačen poslije izdanja", "ranije u istom satu", "ručno", "", "izračunato"},
 	{"kvar izbačen poslije izdanja", "ranije, bliže punom satu", "ručno", "", "izračunato"},
 	{"kvar izbačen poslije izdanja", "ranije, jednako daleko", "ručno", "", "izračunato"},
 	{"kvar izbačen poslije izdanja", "kasnije u istom satu", "ručno", "kvar", "kvar"},
 	{"kvar izbačen poslije izdanja", "u isti trenutak", "ručno", "kvar", "kvar"},
 	{"kvar izbačen poslije izdanja", "u isti trenutak, ručno upisano prvo", "ručno", "", "izračunato"},
 	{"kvar izbačen poslije izdanja", "starije od kvara", "zdravo", "kvar", "kvar"},
-	{"kvar koji program ne prepoznaje", "ranije u istom satu", "ručno", "čeka", "čeka"},
+	{"kvar koji program ne prepoznaje", "ranije u istom satu", "ručno", "", "izračunato"},
 	{"kvar koji program ne prepoznaje", "kasnije u istom satu", "ručno", "razlika", "razlika"},
 	{"kvar koji program ne prepoznaje", "u isti trenutak", "ručno", "razlika", "razlika"},
 	{"kvar koji program ne prepoznaje", "u isti trenutak, ručno upisano prvo", "ručno", "", "izračunato"},
@@ -98,7 +99,7 @@ type slucajTablice struct {
 	racun, rucnoCm                           float64
 	izdano, zadnje, zdravo, kvarOd, rucnoKad time.Time
 	prognoze                                 *CitacPrognoza // izdanje s trenutkom nastanka
-	uredjaj                                  string         // stupac uređaja iz reda
+	uredjaj, rucno                           string         // stupci uređaja i ručnog iz reda
 }
 
 // sloziTablicu upisuje očitanja reda, računa lanac i, za kvar izbačen
@@ -108,7 +109,7 @@ func sloziTablicu(t *testing.T, red redTablice, kasni time.Duration, sredina boo
 	r := novaRijekaSKvarom(t)
 	ctx := context.Background()
 	pocetak := time.Now().UTC().Truncate(time.Hour).Add(-3 * time.Hour)
-	s := slucajTablice{r: r, zadnje: pocetak.Add(-kasni + 5*time.Minute), uredjaj: red.uredjaj}
+	s := slucajTablice{r: r, zadnje: pocetak.Add(-kasni + 5*time.Minute), uredjaj: red.uredjaj, rucno: red.rucno}
 	kvarOd := s.zadnje.Add(-2 * time.Hour)
 	switch red.uredjaj {
 	case "zdrav":
@@ -317,9 +318,10 @@ func provjeriRedTablice(t *testing.T, s slucajTablice, sada, natpis string) {
 		t.Errorf("polazi od kvara %q, želim %q", l.PolaziOdKvara, zelimIz)
 	}
 	// natpis o uređaju kad je u „sada” ručno, a uređaj u tom satu javlja
-	// kvar; nikad uz polazak od kvara ni uz uređaj koji čeka ručno
+	// kvar; nikad uz polazak od kvara ni uz uređaj koji čeka ručno (javio
+	// se iza ručnog iz istog sata, pa ga je sito izbacilo)
 	zelimUredjaj := ""
-	if sada == "ručno" && (natpis == "" || natpis == "izračunato") && s.uredjaj != "zdrav" {
+	if sada == "ručno" && (natpis == "" || natpis == "izračunato") && s.uredjaj != "zdrav" && s.rucno != "ranije u istom satu" {
 		zelimUredjaj = "mjerni uređaj javlja 1.400 cm, ne slaže se s ručnim očitanjem"
 	}
 	if l.UredjajNeSlaze != zelimUredjaj {
