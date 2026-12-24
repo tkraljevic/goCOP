@@ -100,9 +100,11 @@ func TestStoSeVratilo(t *testing.T) {
 }
 
 // Prijava s oduzetim pravima o kojoj je ključ mreže već odlučio: prava ostaju
-// po odluci, a račun ide na popis da ga administrator pregleda
+// po odluci. Kad je prijava potvrđena, administrator račun mora pregledati, a
+// kad je odbijena, vrijedi zadnja izmjena i nema se što pregledati.
 func TestPotpisanaPrijavaIdeNaPregled(t *testing.T) {
 	for odluka, uprava := range map[string]string{razmjena.OdlukaPotvrdeno: "1", razmjena.OdlukaOdbijeno: "0"} {
+		pregledati := odluka == razmjena.OdlukaPotvrdeno
 		m := novaMreza(t, laptopMreze)
 		k := m.kljucem
 		u := noviAdmin("ana.anic")
@@ -113,10 +115,10 @@ func TestPotpisanaPrijavaIdeNaPregled(t *testing.T) {
 		nuzno(t, tx.Commit())
 		vracene, err := obnoviPrviPut(k)
 		nuzno(t, err)
-		if len(vracene) != 1 || !vracene[0].Pregledati || vracene[0].Ime != u.FullName {
+		if len(vracene) != 1 || vracene[0].Pregledati != pregledati || vracene[0].Ime != u.FullName {
 			t.Errorf("%s: %+v", odluka, vracene)
 		}
-		if upisane, err := VraceneIzmjene(ctxRaz, k.db); err != nil || len(upisane) != 1 || !upisane[0].Pregledati ||
+		if upisane, err := VraceneIzmjene(ctxRaz, k.db); err != nil || len(upisane) != 1 || upisane[0].Pregledati != pregledati ||
 			!slices.Equal(upisane[0].Vraceno, vracene[0].Vraceno) {
 			t.Errorf("%s, upisano: %+v, %v", odluka, upisane, err)
 		}

@@ -26,7 +26,7 @@ type VracenaIzmjena struct {
 	Ime   string
 	// Vraceno kaže što se promijenilo, riječima za administratora
 	Vraceno []string
-	// Pregledati: zastarjela prijava ima potpisanu odluku o pravima, pa prava
+	// Pregledati: prava iz zastarjele prijave potvrđena su ključem mreže, pa
 	// ostaju po njoj
 	Pregledati bool
 	Kad        time.Time
@@ -92,18 +92,17 @@ func dodajPregazen(ctx context.Context, tx *sql.Tx, out []racunPrije, id string)
 	p := racunPrije{id: id}
 	p.u, err = getUserTx(ctx, tx, id)
 	if err == nil {
-		p.potpisi, err = imaOdluku(ctx, tx, id, stare)
+		p.potpisi, err = imaPotvrdu(ctx, tx, id, stare)
 	}
 	return append(out, p), err
 }
 
-// imaOdluku: ključ mreže je potpisao odluku o nekoj od zastarjelih verzija
-func imaOdluku(ctx context.Context, tx *sql.Tx, id string, stare []zastarjela) (bool, error) {
+// imaPotvrdu: ključ mreže je potvrdio neku od zastarjelih verzija. Odbijena
+// ne mijenja prava, pa nju ne treba pregledati.
+func imaPotvrdu(ctx context.Context, tx *sql.Tx, id string, stare []zastarjela) (bool, error) {
 	odluke, _, err := odlukeZaStanje(ctx, tx, EntityUsers, id)
 	for _, z := range stare {
-		_, potvrdeno := odluke.potvrde[z.v.VersionID]
-		_, odbijeno := odluke.odbijanja[z.v.VersionID]
-		if potvrdeno || odbijeno {
+		if _, potvrdeno := odluke.potvrde[z.v.VersionID]; potvrdeno {
 			return true, err
 		}
 	}
