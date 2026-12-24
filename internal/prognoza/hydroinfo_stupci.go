@@ -24,19 +24,19 @@ const (
 )
 
 var (
-	reImeOznake = regexp.MustCompile(`^<(/?[A-Za-z]+)`)
+	reImeOznake = regexp.MustCompile(`^</?[A-Za-z]+`)
 	reDioRetka  = regexp.MustCompile(`[\x01-\x04]|[^\x01-\x04]+`)
-	graniceHTML = map[string]string{"td": granicaCelije, "th": granicaCelije, "tr": granicaRetka, "/tr": granicaRetka,
-		"table": pocetakTablice, "/table": krajTablice}
+	graniceHTML = map[string]string{"<td": granicaCelije, "<th": granicaCelije, "<tr": granicaRetka, "</tr": granicaRetka,
+		"<table": pocetakTablice, "</table": krajTablice}
+	// promjenaDubine je za koliko oznaka mijenja dubinu tablice u tablici
+	promjenaDubine = map[string]int{pocetakTablice: 1, krajTablice: -1}
 )
 
-// oznakeUGranice je tekst stranice bez HTML oznaka, s granicama ćelija
+// oznakeUGranice je tekst stranice bez HTML oznaka, s granicama ćelija.
+// Komentar i vrsta dokumenta (<!…>) brišu se kao i druge oznake bez granice.
 func oznakeUGranice(stranica string) string {
 	tekst := reOznake.ReplaceAllStringFunc(stranica, func(oznaka string) string {
-		if m := reImeOznake.FindStringSubmatch(oznaka); m != nil {
-			return " " + graniceHTML[strings.ToLower(m[1])] + " "
-		}
-		return " "
+		return " " + graniceHTML[strings.ToLower(reImeOznake.FindString(oznaka))] + " "
 	})
 	return strings.Join(strings.Fields(tekst), " ")
 }
@@ -60,29 +60,24 @@ func stupciReda(red string) []stupac {
 	_, red, _ = strings.Cut(red, granicaCelije)
 	out, dubina := []stupac{{raspon: -1}}, 0
 	for _, dio := range reDioRetka.FindAllString(red, -1) {
-		zadnji := &out[len(out)-1]
 		switch {
-		case dio == pocetakTablice:
-			dubina++
-			zadnji.okvir = true
-		case dubina > 0 && dio == krajTablice:
-			dubina--
-		case dubina > 0:
-			zadnji.dodaj(dio)
-		case dio == granicaCelije:
-			out = append(out, stupac{raspon: -1})
-		case dio == granicaRetka || dio == krajTablice:
+		case dubina == 0 && (dio == granicaRetka || dio == krajTablice):
 			return spojiRaspone(out)
+		case dubina == 0 && dio == granicaCelije:
+			out = append(out, stupac{raspon: -1})
 		default:
-			zadnji.dodaj(dio)
+			out[len(out)-1].dodaj(dio)
+			dubina += promjenaDubine[dio]
 		}
 	}
 	return spojiRaspone(out)
 }
 
-// dodaj upiše u stupac broj i raspon iz teksta njegove ćelije
-func (s *stupac) dodaj(tekst string) {
-	for _, m := range reVrijednost.FindAllStringSubmatch(tekst, -1) {
+// dodaj upiše u stupac dio njegove ćelije: broj i raspon iz teksta, a od
+// oznaka samo to da u ćeliji počinje zasebna tablica
+func (s *stupac) dodaj(dio string) {
+	s.okvir = s.okvir || dio == pocetakTablice
+	for _, m := range reVrijednost.FindAllStringSubmatch(dio, -1) {
 		switch {
 		case m[1] != "":
 			s.raspon = broj(m[1])

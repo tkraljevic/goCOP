@@ -150,6 +150,16 @@ func TestCitajMadjarskuPraznaCelijaPrijeJutra(t *testing.T) {
 	}
 }
 
+// Vrsta dokumenta i komentar u stranici nisu ćelije, ni kad komentar spominje
+// ćeliju, pa dani ostaju na svojem mjestu.
+func TestCitajMadjarskuKomentarNijeCelija(t *testing.T) {
+	red := `<td>50</td><!-- <td> --><!--td-->` + uOkviru("100", "&plusmn; 6") + `<!---->` + uOkviru("200", "&plusmn; 11")
+	l, err := Citaj(`<!DOCTYPE html>` + madjarskaTablica(red))
+	if err != nil || len(l) != 1 || opisLetve(l[0]) != "50 | 22. 100±6 | 23. 200±11" {
+		t.Errorf("%+v %v", l, err)
+	}
+}
+
 // Naziv i brojevi čitaju se i kad je zaglavlje letve u svojoj tablici, kad su
 // oznake velikim slovima i kad redak nije zatvoren.
 func TestCitajMadjarskuDrukcijeOznake(t *testing.T) {

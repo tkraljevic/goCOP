@@ -159,10 +159,7 @@ func dohvatiTablicu(ctx context.Context, klijent *http.Client, adresa string) ([
 }
 
 func dohvatiStranicu(ctx context.Context, klijent *http.Client, adresa string) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, adresa, nil)
-	if err != nil {
-		return "", err
-	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, adresa, nil) // greška je samo neispravna adresa, a obje su stalne
 	req.Header.Set("User-Agent", "goCOP (usporedba prognoza vodostaja)")
 	resp, err := klijent.Do(req)
 	if err != nil {
