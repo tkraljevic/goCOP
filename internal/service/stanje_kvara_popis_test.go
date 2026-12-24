@@ -396,6 +396,19 @@ func TestPopisUJednomRoku(t *testing.T) {
 	if p.dobra.iznad != 1 {
 		t.Errorf("letve iznad praga pročitane su %d puta", p.dobra.iznad)
 	}
+	// i stanje označene letve čita se jednom: drugi put bi kvar razdoblja
+	// (700 cm) vrijedio kao dobro očitanje
+	p.uredjaj(t, p.primjerovo, 4, 700)
+	p.mjerila.raniji = map[string][]plato.Kvar{p.primjerovo.Code: {{Vrsta: plato.Zaglavljen, Od: p.sada.Add(-5 * time.Hour), Do: p.sada.Add(-3 * time.Hour), Cm: 700}}}
+	p.oznake = map[string][]models.KvarUredjaja{p.primjerovo.Code: {{Letva: p.primjerovo.Code, Od: p.sada.Add(-2 * time.Hour)}}}
+	ctx, letve = SJednimRokom(context.Background()), p.pregled(t)
+	for i := range 2 {
+		k := letvaPopisa(t, p.rs.UzKvar(ctx, prov, letve, nil), p.primjerovo).Kvar
+		if k == nil || k.Dobro == nil || *k.Dobro.LevelCm != 520 {
+			t.Errorf("označena letva, čitanje %d: %+v", i+1, k)
+		}
+		p.mjerila.raniji = nil
+	}
 	// potrošeni rok se zbraja kroz pozive
 	spora := &mjerilaPopisa{naucenost: plato.Naucena, cekaTraje: map[string]time.Duration{p.primjerovo.Code: 5 * time.Second}}
 	prov = NovaProvjeraKvara(spora, nil, nil).UzPopise(nil, p.dobra)
@@ -458,12 +471,13 @@ func TestBezProvjereKvara(t *testing.T) {
 		p     *ProvjeraKvara
 		treba string
 	}{
-		"bez provjere":   {bez, RazlogRacunaloBezProvjere},
-		"bez mjerila":    {NovaProvjeraKvara(nil, nil, nil), RazlogRacunaloBezProvjere},
-		"izuzeta letva":  {NovaProvjeraKvara(&mjerilaPopisa{izuzeta: true}, nil, nil), RazlogIzuzeteLetve},
-		"bez arhive":     {NovaProvjeraKvara(&mjerilaPopisa{naucenost: plato.BezArhive}, nil, nil), RazlogRacunaloBezProvjere},
-		"provjerava se":  {NovaProvjeraKvara(&mjerilaPopisa{naucenost: plato.Naucena}, nil, nil), ""},
-		"još nije učena": {NovaProvjeraKvara(&mjerilaPopisa{naucenost: plato.Nenaucena}, nil, nil), ""},
+		"bez provjere":      {bez, RazlogRacunaloBezProvjere},
+		"bez mjerila":       {NovaProvjeraKvara(nil, nil, nil), RazlogRacunaloBezProvjere},
+		"izuzeta letva":     {NovaProvjeraKvara(&mjerilaPopisa{izuzeta: true}, nil, nil), RazlogIzuzeteLetve},
+		"bez arhive":        {NovaProvjeraKvara(&mjerilaPopisa{naucenost: plato.BezArhive}, nil, nil), RazlogRacunaloBezProvjere},
+		"provjerava se":     {NovaProvjeraKvara(&mjerilaPopisa{naucenost: plato.Naucena}, nil, nil), ""},
+		"još nije učena":    {NovaProvjeraKvara(&mjerilaPopisa{naucenost: plato.Nenaucena}, nil, nil), ""},
+		"ne kaže naučenost": {NovaProvjeraKvara(sporaMjerila{}, nil, nil), ""},
 	} {
 		if r := s.p.BezProvjere(context.Background(), "ravnica"); r != s.treba {
 			t.Errorf("%s: %q; treba %q", ime, r, s.treba)
