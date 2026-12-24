@@ -76,8 +76,8 @@ func stanjeVrha(k service.KvarLetve, stanja map[uuid.UUID]service.StanjeOcitanja
 
 // vrhUA je vrh stranice u slučaju A: zadnje dobro očitanje d i stadij iz
 // njega, a bez d „—” umjesto broja uređaja u kvaru. Kad se kvar ne da
-// provjeriti, ne zna se je li dobrog stvarno nema, pa rečenica kaže to, kao
-// značka „nije provjereno” na popisu.
+// provjeriti, ne zna se je li dobrog stvarno nema, pa uz „—” stoji siva
+// značka „nije provjereno”, a rečenica kaže zašto, isto kao na popisu.
 func (data *ReadingHistoryData) vrhUA(d *models.Reading, neprovjereno bool) {
 	if d != nil {
 		data.Latest, data.VrhIzDobrog = d, true
@@ -89,6 +89,7 @@ func (data *ReadingHistoryData) vrhUA(d *models.Reading, neprovjereno bool) {
 	vrh.Phase = models.PhaseUnknown
 	data.Latest, data.VrhBezDobrog = &vrh, true
 	if neprovjereno {
+		data.VrhStadij = znackaNeprovjereno()
 		data.VrhKvara += " " + velikoSlovo(service.RazlogProvjeraNeRadi) + "."
 		return
 	}

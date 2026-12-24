@@ -36,7 +36,8 @@ type RedakLetve struct {
 	// mjernog uređaja u A je iz zadnjeg dobrog očitanja, a u B i C s
 	// dodatkom (znackaPopisa).
 	Stadij *ZnackaStadija
-	// Neprovjereno: stadij je slučaj C, provjera kvara trenutno ne radi
+	// Neprovjereno: uz redak piše „nije provjereno” (slučaj C), pa ispod
+	// piše i zašto: provjera kvara trenutno ne radi
 	Neprovjereno bool
 	// BezDobrog je siva značka u A kad dobrog očitanja nema (ili se ne da
 	// provjeriti); vodostaj u retku je tada „—”, jer je zadnji broj s
@@ -101,18 +102,18 @@ func redakOcitanja(g models.GaugeSummary, protok ProtokLetve, znak ZnakLetve, sa
 	r := RedakLetve{G: g, Trend: smjerTrenda(g), Skokova: znak.Skokova, KvarZa: znak.Kvar, Teren: znak.Teren, CekaRucno: znak.CekaRucno,
 		Kvar: kvarUPopisu(znak)}
 	r.IzvanStadija, r.IzvanStadijaZa = izvanStadijaURetku(g.IzvanStadija, sad)
-	r.Stadij = znackaPopisa(g, sad)
-	r.Neprovjereno = r.Stadij != nil && g.Kvar != nil && g.Kvar.Neprovjereno
+	r.Stadij, r.BezDobrog = znackaPopisa(g, sad), bezDobrogURetku(g.Kvar)
+	r.Neprovjereno = g.Kvar != nil && g.Kvar.Neprovjereno && (r.Stadij != nil || r.BezDobrog != "")
 	l, protok := ocitanjeRetka(g, protok)
 	if l == nil {
 		return r
 	}
 	if l != g.Latest {
-		r.Trend = ""
+		// i title s točnim vremenom i oznaka starog očitanja su iz njega
+		r.G.Latest, r.Trend = l, ""
 	}
 	r.Kad = kadOcitano(l.MeasuredAt, sad)
 	r.Opis = opisOcitanja(*l, protok)
-	r.BezDobrog = bezDobrogURetku(g.Kvar)
 	switch {
 	case r.BezDobrog != "":
 		r.Vrijed = "—"
@@ -149,7 +150,7 @@ func bezDobrogURetku(k *models.StadijUzKvar) string {
 	case k == nil || !k.Oznacen || k.Dobro != nil:
 		return ""
 	case k.Neprovjereno:
-		return "nije provjereno"
+		return znackaNeprovjereno().Tekst
 	}
 	return nemaDobrogUProzoru
 }

@@ -314,7 +314,8 @@ func TestVrhUABezPonavljanja(t *testing.T) {
 }
 
 // Kad „danas 17:00” ili „jučer 17:00” već kaže sat, vrh stranice ga ne
-// ponavlja s datumom; starije očitanje ima datum.
+// ponavlja s datumom; „prije 2 d” ima uz sebe datum, a očitanje starije od
+// 14 dana samo jedan datum, sa satom.
 func TestAgoSaSatom(t *testing.T) {
 	sad := time.Now()
 	for _, c := range []struct {
@@ -324,10 +325,14 @@ func TestAgoSaSatom(t *testing.T) {
 		{sad.Add(-10 * time.Minute), false},
 		{sad.Add(-50 * time.Hour), false},
 		{sad.AddDate(0, 0, -1), true},
+		{sad.AddDate(0, 0, -20), true},
 	} {
 		if got := agoSaSatom(c.t); got != c.want {
-			t.Errorf("%v (%q): %v", c.t, humanAgo(c.t), got)
+			t.Errorf("%v (%q): %v", c.t, agoVrh(c.t), got)
 		}
+	}
+	if staro := sad.AddDate(0, 0, -20); agoVrh(staro) != staro.In(models.Zagreb).Format("02.01.2006 15:04") {
+		t.Errorf("prije 20 dana: %q", agoVrh(staro))
 	}
 	if danas := time.Date(sad.Year(), sad.Month(), sad.Day(), 0, 30, 0, 0, models.Zagreb); sad.Sub(danas) > time.Hour && !agoSaSatom(danas) {
 		t.Errorf("danas u 00:30: %q", humanAgo(danas))

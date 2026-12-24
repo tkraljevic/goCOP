@@ -558,6 +558,7 @@ func templateFuncs() template.FuncMap {
 		},
 		"ago":             humanAgo,
 		"agoSaSatom":      agoSaSatom,
+		"agoVrh":          agoVrh,
 		"journalKind":     models.JournalKindLabel,
 		"maintenanceKind": models.MaintenanceKindLabel,
 		"entryKind":       models.EntryKindLabel,

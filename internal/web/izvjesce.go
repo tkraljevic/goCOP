@@ -96,6 +96,19 @@ func (iz IzvjesceLetve) napomenaOcitanja(o models.Reading) string {
 	return k.Razlog
 }
 
+// napomenaExcela je stupac „Napomena” u Excelu: kao napomenaOcitanja, a uz
+// vrijednost uređaja koja nije potvrđena (B) ili provjerena (C) i kratki
+// razlog. U C samo uz stadij, jer „nije provjereno” govori o njemu; u B
+// uvijek, jer uređaj koji stoji prenisko može skrivati visoku vodu.
+func (iz IzvjesceLetve) napomenaExcela(o models.Reading) string {
+	k := iz.KvarOcitanja[o.ID]
+	switch {
+	case k.Slucaj == service.KvarNepotvrden, k.Slucaj == service.KvarNeprovjeren && o.Phase.InForce():
+		return strings.TrimSuffix(k.Razlog+" · "+strings.TrimSpace(o.Note), " · ")
+	}
+	return iz.napomenaOcitanja(o)
+}
+
 const (
 	izvjesceKartica    = "kartica"
 	izvjesceHistorijat = "historijat"

@@ -112,7 +112,7 @@
     </div>{{with .VrhKvara}}
     <div class="reading-meta" data-vrh-kvara><strong>{{.}}</strong></div>{{end}}
     <div class="reading-meta letva-kad">
-      {{if .VrhIzDobrog}}zadnje dobro očitanje{{else if .VrhBezDobrog}}zadnje očitanje uređaja{{else}}zadnje očitanje{{end}} {{ago .Latest.MeasuredAt}}{{if zastarjelo .Latest.LocalTime}}
+      {{if .VrhIzDobrog}}zadnje dobro očitanje{{else if .VrhBezDobrog}}zadnje očitanje uređaja{{else}}zadnje očitanje{{end}} {{agoVrh .Latest.MeasuredAt}}{{if zastarjelo .Latest.LocalTime}}
       <span class="badge badge-inactive" title="Nema novijeg očitanja više od dana">{{icon "triangle-alert"}} kasni</span>{{end}}{{if not (agoSaSatom .Latest.MeasuredAt)}} · {{formatDate .Latest.LocalTime}}{{end}}
       {{if .Latest.TempC}} · voda <strong>{{brojHRf (deref .Latest.TempC) 1}} °C</strong>{{end}}
       {{if .Latest.RainMm}} · kiša <strong>{{brojHRf (deref .Latest.RainMm) 1}} mm</strong>{{end}}
