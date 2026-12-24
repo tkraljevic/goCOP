@@ -669,3 +669,73 @@ func TestPrijeRucnogNaSusjedu(t *testing.T) {
 		})
 	}
 }
+
+// Kad je drugo ručno sedam sati iza prvog, račun rupu još premosti
+// (TestPrijeRucnogKratakRazmak). Od osam sati naviše bez susjeda ostaje uređaj.
+func TestPrijeRucnogGranicaBezSusjeda(t *testing.T) {
+	for _, razmak := range []int{8, 9, 12} {
+		p := novaPrijeRucnog(t, svaki)
+		Rekonstrukcije = map[string][]Susjed{}
+		p.rucno(80-razmak, 104)
+		p.rucno(80, 148)
+		uredjajDo(t, fmt.Sprintf("razmak %d h", razmak), p.ulaz(), 80, 148)
+	}
+}
+
+// Letvi s drugom obalom sati bez uređaja popunjava ona. Sati između dva
+// ručna ne vrate se s druge obale na razinu uređaja: kratak razmak premosti
+// račun, a dulji popuni rekonstrukcija. Dok uređaj čeka, sate iza ručnog
+// daje druga obala, kao i dosad.
+func TestPrijeRucnogUzDruguObalu(t *testing.T) {
+	for ime, x := range map[string]struct {
+		a    int
+		skok float64
+	}{"kratak razmak": {75, 9}, "dug razmak": {56, 9}} {
+		postavi(t, &ParoviObala, [][2]string{{"srednja", "gornja"}})
+		p := novaPrijeRucnog(t, svaki)
+		p.rucno(x.a, 104)
+		p.rucno(80, 148)
+		ulaz := p.ulaz()
+		if skok := najveciSkok(t, ulaz, x.a-5, 80); skok > x.skok {
+			t.Errorf("%s: skok od %v cm u satu, želim najviše %v", ime, skok, x.skok)
+		}
+		if ulaz[x.a] != 104 || ulaz[80] != 148 {
+			t.Errorf("%s: u satima ručnih %v i %v", ime, ulaz[x.a], ulaz[80])
+		}
+		if _, ima := ulaz[76]; ima != (ime == "dug razmak") {
+			t.Errorf("%s: 76. sat popunjen: %v", ime, ima)
+		}
+		if a, b := ulaz[81], ulaz[90]; b-a != float64(susjedCm(90)-susjedCm(81)) {
+			t.Errorf("%s: iza ručnog 81. sat %v, 90. sat %v, a druga obala %d i %d", ime, a, b, susjedCm(81), susjedCm(90))
+		}
+	}
+}
+
+// Kvar koji je operater označio usred niza ne prekida ga: ručno iz kvara
+// ostaje u računu, a uređaj se ne uzima ni prije njega.
+func TestPrijeRucnogKvarUNizu(t *testing.T) {
+	p := novaPrijeRucnog(t, svaki)
+	Rekonstrukcije = map[string][]Susjed{}
+	p.rucno(37, 101)
+	p.rucno(43, 125)
+	p.rucno(46, 140)
+	p.rucno(49, 160)
+	kvar := plato.Kvar{Od: p.kad(44), Do: p.kad(47), Oznaka: &plato.Oznaka{ID: "o", Od: p.kad(44), Do: p.kad(47)}}
+	o := p.osvjezivac()
+	o.Kvarovi = kvaroviPoLetvi{"srednja": {kvar}}
+	n, err := o.ucitajNiz(context.Background(), Izvor{Letva: "srednja", Velicina: "vodostaj"}, p.pocetak)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zelim := map[int]float64{37: 101, 43: 125, 46: 140, 49: 160}
+	for h := range 37 {
+		zelim[h] = 100
+	}
+	ulaz := map[int]float64{}
+	for i, s := range n.Sati {
+		ulaz[int(s-p.pocetak.Unix()/3600)] = n.Iznosi[i]
+	}
+	if !maps.Equal(ulaz, zelim) {
+		t.Errorf("ulaz %v, želim %v", ulaz, zelim)
+	}
+}
