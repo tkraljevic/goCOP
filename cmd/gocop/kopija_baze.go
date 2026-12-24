@@ -280,7 +280,7 @@ func makniOstatke(mapa, ime string) {
 			continue
 		}
 		if bezWALa {
-			_ = os.Remove(filepath.Join(mapa, kopija+".db"))
+			_ = os.Remove(filepath.Join(mapa, kopija+".db")) // ako ostane, potpunaKopija je odbije dok baza ima WAL
 		}
 		if err := os.Remove(filepath.Join(mapa, s.Name())); err == nil {
 			log.Printf("Obrisan je ostatak kopije baze koja nije dovršena: %s", s.Name())

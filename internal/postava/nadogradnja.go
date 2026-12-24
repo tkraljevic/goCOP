@@ -324,7 +324,7 @@ func KopirajBazu(m Mjesta, izdanjeBaze string, sad time.Time) error {
 			continue
 		}
 		if err := kopiraj(iz, kopija+nastavak); err != nil {
-			os.Remove(kopija + "-wal")
+			_ = os.Remove(kopija + "-wal") // ako ostane, briše ga sljedeće čišćenje (pocisti)
 			return err
 		}
 	}
@@ -346,7 +346,7 @@ func kopiraj(iz, u string) error {
 		err = errZ
 	}
 	if err != nil {
-		os.Remove(u + ".dio")
+		_ = os.Remove(u + ".dio") // ako ostane, nema ime kopije, a program ga briše pri sljedećem kopiranju
 		return err
 	}
 	return trajno.Preimenuj(u+".dio", u)

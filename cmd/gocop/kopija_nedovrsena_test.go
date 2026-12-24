@@ -76,7 +76,9 @@ func TestNedovrsenaKopijaSeNeRacuna(t *testing.T) {
 
 				sada := time.Now()
 				func() {
-					defer func() { _ = recover() }() // ugašen program ne stigne počistiti za sobom
+					defer func() {
+						_ = recover() // ugašen program ne stigne počistiti za sobom
+					}()
 					naKopiranju(t, broj, func() error {
 						if ostaci {
 							panic("ugašeno")
@@ -350,8 +352,8 @@ func TestKopijaUzDvaPokretanjaUIstojSekundi(t *testing.T) {
 					pola, err := io.CopyN(u, iz, 2000)
 					close(drugoNaPola)
 					<-prvoGotovo
-					ostatak, _ := io.Copy(u, iz)
-					return pola + ostatak, err
+					ostatak, errOstatka := io.Copy(u, iz)
+					return pola + ostatak, errors.Join(err, errOstatka)
 				}
 				go func() {
 					defer close(drugoGotovo)
