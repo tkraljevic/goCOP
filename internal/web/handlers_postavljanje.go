@@ -301,6 +301,15 @@ func (h *PostavljanjeHandler) Zahtjev(w http.ResponseWriter, r *http.Request) {
 // najvecaPotvrdaObrasca ograđuje učitanu potvrdu
 const najvecaPotvrdaObrasca = 2 << 20
 
+// zapisiUvozPotvrde zapisuje uvezenu potvrdu u dnevnik rada, i podatke o
+// kojim računalima pritom nisu dopunjeni
+func zapisiUvozPotvrde(u peers.UvozPotvrde) {
+	log.Printf("Postavljanje: primljeno u mrežu %q na daljinu (potvrda od %s); sinkronizacija s %v", u.Mreza, u.Izdao, u.Cvorovi)
+	if len(u.NovijiProgram) > 0 {
+		log.Printf("Postavljanje: podatke o računalima %v zapisalo je novije izdanje, pa ih potvrda nije dopunila", u.NovijiProgram)
+	}
+}
+
 // Potvrda je POST /postavljanje/potvrda: učitana potvrda (provjerena kodom
 // za primanje ovog računala) uvodi čvor u mrežu i pokreće sinkronizaciju
 func (h *PostavljanjeHandler) Potvrda(w http.ResponseWriter, r *http.Request) {
@@ -345,7 +354,7 @@ func (h *PostavljanjeHandler) Potvrda(w http.ResponseWriter, r *http.Request) {
 		greska(razmjenarijecima.Greska(err))
 		return
 	}
-	log.Printf("Postavljanje: primljeno u mrežu %q na daljinu (potvrda od %s); sinkronizacija s %v", uvoz.Mreza, uvoz.Izdao, uvoz.Cvorovi)
+	zapisiUvozPotvrde(uvoz)
 	go potrosnja.Radi(context.Background(), peers.PosaoSlanje, func(ctx context.Context) { h.peers.SyncAll(ctx) })
 	d.UMrezi, d.OtisakMreze = uvoz.Mreza, h.peers.NetworkInfo().Otisak()
 	d.KodPrimanja = ""

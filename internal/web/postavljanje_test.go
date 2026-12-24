@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"html/template"
+	"log"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -333,10 +335,16 @@ func TestPostavljanjeNaDaljinu(t *testing.T) {
 }
 
 // Uz potvrdu se kaže i kojim računalima podatke nije smjelo dopuniti, jer ih
-// je zapisalo novije izdanje.
+// je zapisalo novije izdanje. To upozorenje ostaje na stranici dok ga čovjek
+// ne zatvori: stranica tada ne ide sama dalje. Zapiše se i u dnevnik rada.
 func TestPostavljanjeUzPodatkeNovijegIzdanja(t *testing.T) {
 	for _, novije := range []bool{false, true} {
 		o, ured := novaOkolinaPostavljanja(t), primateljNaDaljinu(t)
+		stranice := map[string]*template.Template{}
+		if err := ucitajSamostalne(os.DirFS("../../web/templates"), templateFuncs(), stranice); err != nil {
+			t.Fatal(err)
+		}
+		o.h.tmpl = stranice["postavljanje.html"]
 		if _, err := ured.PublicAddress(t.Context(), "cop-osijek", "cop-osijek.example.hr", ""); err != nil {
 			t.Fatal(err)
 		}
@@ -355,9 +363,19 @@ func TestPostavljanjeUzPodatkeNovijegIzdanja(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		w := o.postPotvrdu(lokalno, potvrda, url.Values{})
-		if tekst := w.Body.String(); w.Code != http.StatusOK || strings.Contains(tekst, "smije mijenjati: cop-osijek.") != novije {
+		var dnevnik bytes.Buffer
+		log.SetOutput(&dnevnik)
+		w := o.postPotvrdu(lokalno, potvrda, url.Values{"kod": {"7KQ4-M2XD"}})
+		log.SetOutput(os.Stderr)
+		tekst := w.Body.String()
+		if w.Code != http.StatusOK || strings.Contains(tekst, "smije mijenjati: cop-osijek.") != novije {
 			t.Errorf("novije izdanje %v: %d %q", novije, w.Code, tekst)
+		}
+		if strings.Contains(tekst, "setTimeout") == novije || strings.Contains(tekst, `href="/postavljanje?kod=7KQ4-M2XD">Zatvori upozorenje`) != novije {
+			t.Errorf("novije izdanje %v: stranica ide sama dalje ili nema gumba: %q", novije, tekst)
+		}
+		if strings.Contains(dnevnik.String(), "računalima [cop-osijek] zapisalo je novije izdanje") != novije {
+			t.Errorf("novije izdanje %v, dnevnik: %s", novije, dnevnik.String())
 		}
 	}
 }

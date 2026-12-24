@@ -38,9 +38,13 @@
 
     <div class="alert alert-success">Ovo računalo je primljeno u mrežu <b>{{.Uvezeno.Mreza}}</b>{{with .OtisakMreze}} (otisak <span class="mono otisak-mreze">{{.}}</span>){{end}}{{if .Uvezeno.Ovlast}}, s ovlašću da i samo prima računala{{end}}.{{if .OtisakMreze}} Provjeri da računalo koje ga je primilo pokazuje isti otisak. Ako se razlikuje, ne upisuj ništa na ovo računalo i javi administratoru.{{end}}</div>
     <p class="upar-uvod">Sinkronizacija je krenula{{with .Uvezeno.Cvorovi}} s {{range $i, $c := .}}{{if $i}}, {{end}}<b>{{$c}}</b>{{end}}{{else}}, ali potvrda nije navela nijedno računalo s adresom. Kad se prijaviš, upiši adresu ureda u Administraciji › Ovo računalo i mreža, pod Adrese{{end}}.
-    Djelatnici, registri i podaci stižu od tamo; kad stignu, ova stranica sama vodi na prijavu, a prijavljuješ se svojim računom.</p>
-    {{with .UvezenoNovije}}<div class="alert alert-warning">{{.}}</div>{{end}}
+    Djelatnici, registri i podaci stižu od tamo; kad stignu, {{if .UvezenoNovije}}program vodi{{else}}ova stranica sama vodi{{end}} na prijavu, a prijavljuješ se svojim računom.</p>
+    {{if .UvezenoNovije}}
+    <div class="alert alert-warning">{{.UvezenoNovije}}</div>
+    <div class="actions upar-desno"><a class="btn btn-primary" href="/postavljanje{{if .Kod}}?kod={{.Kod}}{{end}}">Zatvori upozorenje i nastavi</a></div>
+    {{else}}
     <script>setTimeout(function () { location.href = '/postavljanje{{if .Kod}}?kod={{.Kod}}{{end}}'; }, 15000);</script>
+    {{end}}
 
     {{else if .UMrezi}}
 
