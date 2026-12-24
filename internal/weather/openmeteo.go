@@ -17,7 +17,8 @@ import (
 	"time"
 )
 
-// Day su prilike jednog dana na jednom mjestu, sažete kako ih list traži
+// Day su prilike jednog dana na jednom mjestu, sažete kako ih list traži.
+// Vjetar, tlak i oborina su NaN kad ih usluga za taj dan nema.
 type Day struct {
 	Temperature   float64 // °C u podne (ili u zadani sat)
 	WindFrom      float64 // m/s, najmanja brzina kroz radni dan
@@ -42,13 +43,13 @@ const (
 
 type response struct {
 	Hourly struct {
-		Time        []string  `json:"time"`
-		Temperature []float64 `json:"temperature_2m"`
-		Wind        []float64 `json:"wind_speed_10m"`
-		Gusts       []float64 `json:"wind_gusts_10m"`
-		Pressure    []float64 `json:"surface_pressure"`
-		Precip      []float64 `json:"precipitation"`
-		Code        []int     `json:"weather_code"`
+		Time        []string   `json:"time"`
+		Temperature []*float64 `json:"temperature_2m"`
+		Wind        []*float64 `json:"wind_speed_10m"`
+		Gusts       []*float64 `json:"wind_gusts_10m"`
+		Pressure    []*float64 `json:"surface_pressure"`
+		Precip      []*float64 `json:"precipitation"`
+		Code        []*int     `json:"weather_code"`
 	} `json:"hourly"`
 	Reason string `json:"reason"`
 }
@@ -128,7 +129,7 @@ func satIzVremena(ts string) (int, bool) {
 
 // provjeriSate javlja grešku kad podataka nema ili kad nijedno vrijeme nije
 // u očekivanom obliku
-func provjeriSate(vremena []string, temperature []float64) error {
+func provjeriSate(vremena []string, temperature []*float64) error {
 	if len(vremena) == 0 || len(temperature) != len(vremena) {
 		return fmt.Errorf("vremenska usluga nema podataka za taj dan")
 	}
@@ -145,14 +146,14 @@ func summarize(r response, hour int) (*Day, error) {
 	if err := provjeriSate(h.Time, h.Temperature); err != nil {
 		return nil, err
 	}
-	at := func(vals []float64, i int) float64 {
-		if i < len(vals) {
-			return vals[i]
+	at := func(vals []*float64, i int) float64 {
+		if i < len(vals) && vals[i] != nil {
+			return *vals[i]
 		}
 		return math.NaN()
 	}
 	d := &Day{Source: "OPEN_METEO", WindFrom: math.Inf(1), WindTo: math.Inf(-1)}
-	idx := -1
+	idx, imaOborine := -1, false
 	codes := map[int]int{}
 	for i, ts := range h.Time {
 		hh, ok := satIzVremena(ts)
@@ -163,7 +164,7 @@ func summarize(r response, hour int) (*Day, error) {
 			idx = i
 		}
 		if p := at(h.Precip, i); !math.IsNaN(p) {
-			d.Precipitation += p
+			d.Precipitation, imaOborine = d.Precipitation+p, true
 		}
 		// radni dan: vjetar i vrijeme od 6 do 18
 		if hh >= 6 && hh <= 18 {
@@ -175,8 +176,8 @@ func summarize(r response, hour int) (*Day, error) {
 			if g := at(h.Gusts, i); !math.IsNaN(g) {
 				d.WindTo = math.Max(d.WindTo, g/3.6)
 			}
-			if i < len(h.Code) {
-				codes[h.Code[i]]++
+			if i < len(h.Code) && h.Code[i] != nil {
+				codes[*h.Code[i]]++
 			}
 		}
 	}
@@ -184,13 +185,19 @@ func summarize(r response, hour int) (*Day, error) {
 		idx = len(h.Time) / 2
 	}
 	d.Temperature = at(h.Temperature, idx)
+	if math.IsNaN(d.Temperature) {
+		return nil, errors.New("vremenska usluga nema podataka za taj dan")
+	}
 	d.Pressure = at(h.Pressure, idx)
 	if math.IsInf(d.WindFrom, 1) {
-		d.WindFrom, d.WindTo = 0, 0
+		d.WindFrom, d.WindTo = math.NaN(), math.NaN()
 	}
 	d.WindFrom = math.Round(d.WindFrom)
 	d.WindTo = math.Round(d.WindTo)
 	d.Precipitation = math.Round(d.Precipitation*10) / 10
+	if !imaOborine {
+		d.Precipitation = math.NaN()
+	}
 	d.Description = describe(codes, d.Temperature, d.WindTo)
 	return d, nil
 }
