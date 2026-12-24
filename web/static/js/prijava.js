@@ -13,3 +13,17 @@
     gumb.setAttribute('aria-label', pokazi ? 'Sakrij lozinku' : 'Pokaži lozinku');
   });
 })();
+
+// Stranica prijave umjesto odgovora na poslan obrazac znači da je prijava
+// istekla i da obrazac nije spremljen. Skripta aplikacije (initZadrziUpisano)
+// ga po ovoj oznaci poslije prijave ponudi istoj osobi.
+(function () {
+  try {
+    var s = window.sessionStorage;
+    Object.keys(s).filter(function (k) { return k.indexOf('upisano:') === 0; }).forEach(function (k) {
+      var upisano = JSON.parse(s.getItem(k));
+      upisano.istekla = true;
+      s.setItem(k, JSON.stringify(upisano));
+    });
+  } catch (e) { /* bez spremišta nema što ponuditi */ }
+})();

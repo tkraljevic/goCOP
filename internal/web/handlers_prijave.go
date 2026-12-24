@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -277,6 +278,17 @@ func provjeriKoordinatePrijave(r *http.Request) error {
 	return p.greska("Nacrt nije spremljen")
 }
 
+var rePutNacrta = regexp.MustCompile(`^/prijave/[0-9a-f-]{36}/uredi$`)
+
+// obrazacNacrta je obrazac s kojeg je zahtjev poslan. Koristi se kad se sam
+// obrazac ne da pročitati, pa se ne zna je li to novi nacrt ili stari.
+func obrazacNacrta(r *http.Request) string {
+	if u, err := url.Parse(r.Referer()); err == nil && rePutNacrta.MatchString(u.Path) {
+		return u.Path
+	}
+	return "/prijave/nova"
+}
+
 // HandleSpremi sprema nacrt iz obrasca i priložene fotografije
 func (h *PrijaveHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 	u, _, _ := h.base(r)
@@ -285,7 +297,7 @@ func (h *PrijaveHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseMultipartForm(64 << 20); err != nil {
-		redirectWith(w, r, "/prijave/nova", "error", "Obrazac je prevelik ili neispravan (fotografije do 20 MB svaka)")
+		redirectWith(w, r, obrazacNacrta(r), "error", "Nacrt nije spremljen: fotografije su prevelike ili nisu stigle cijele. Svaka smije imati do 20 MB; dodaj ih manje odjednom.")
 		return
 	}
 	id := r.FormValue("id")
@@ -310,7 +322,7 @@ func (h *PrijaveHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := s.Spremi(r.Context(), u, id, unos)
 	if err != nil {
-		redirectWith(w, r, natrag, "error", err.Error())
+		redirectWith(w, r, natrag, "error", "Nacrt nije spremljen: "+err.Error())
 		return
 	}
 	dodano := 0

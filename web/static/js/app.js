@@ -107,7 +107,6 @@ document.addEventListener("DOMContentLoaded", () => {
   initSSE();
   initSectorAreaChangers();
   initLiveSearch();
-  initZadrziUpisano();
   initDosegPoUlozi();
   initProfilOkvir();
 });
@@ -153,33 +152,116 @@ function initProfilOkvir() {
 }
 
 // Obrazac s data-zadrzi-upisano pamti upisano dok se šalje. Kad se stranica
-// vrati s greškom (?error=), upisano se vrati u polja, da čovjek ne mora sve
-// ispočetka; lozinke i skrivena polja se ne pamte. Kvačica pamti je li
-// uključena, a polje javi promjenu, da se otvori ono što o njoj ovisi.
+// vrati s greškom (?error=), ili kad je umjesto spremanja došla stranica
+// prijave jer je prijava istekla, upisano se vrati u polja, da čovjek ne mora
+// sve ispočetka. Lozinke se ne pamte, a izabrane datoteke preglednik ne da
+// vratiti, pa uz njih piše da ih treba dodati ponovno. Skriveno polje pamti se
+// samo kad je označeno s data-zadrzi: takvo nosi retke koje skripta stranice
+// slaže, i na promjenu ih složi iznova.
+const UPISANO = "upisano:";
+
+function spremisteUpisanog(radi) {
+  try { return radi(window.sessionStorage); } catch (e) { return null; } // bez njega obrazac radi kao prije
+}
+
+// poljaZaPamcenje su polja obrasca s imenom pod kojim se pamte; polja istog
+// imena razlikuju se po redu, a kvačice po vrijednosti
+function poljaZaPamcenje(f) {
+  const vidjeno = {};
+  return Array.from(f.elements).filter((p) => p.name && !["password", "submit", "button", "file"].includes(p.type) &&
+    (p.type !== "hidden" || p.hasAttribute("data-zadrzi"))).map((p) => {
+    const kvacica = p.type === "checkbox" || p.type === "radio";
+    let ime = kvacica ? "☑" + p.name + "=" + p.value : p.name;
+    vidjeno[ime] = (vidjeno[ime] || 0) + 1;
+    if (vidjeno[ime] > 1) ime += "#" + vidjeno[ime];
+    return { p, ime, vrijednost: kvacica ? "checked" : "value" };
+  });
+}
+
+// kljucUpisanog: isti obrazac služi svim zapisima iste vrste, a kojem pripada
+// kažu skrivena polja kakva su pri otvaranju. Upisano u jedan zapis ne vraća se u drugi.
+function kljucUpisanog(f) {
+  const zapis = Array.from(f.elements).filter((p) => p.type === "hidden" && p.name && !p.hasAttribute("data-zadrzi"));
+  return UPISANO + f.getAttribute("action") + " " + zapis.map((p) => p.name + "=" + p.value).join("&");
+}
+
+function zapamtiUpisano(f, kljuc, osoba) {
+  const q = new URLSearchParams(window.location.search);
+  q.delete("error");
+  q.delete("success");
+  const upisano = { osoba, stranica: window.location.pathname + (q.toString() ? "?" + q.toString() : ""), polja: {}, datoteka: 0 };
+  poljaZaPamcenje(f).forEach((x) => { upisano.polja[x.ime] = x.p[x.vrijednost]; });
+  Array.from(f.elements).filter((p) => p.type === "file").forEach((p) => { upisano.datoteka += p.files.length; });
+  spremisteUpisanog((s) => s.setItem(kljuc, JSON.stringify(upisano)));
+}
+
+function vratiUpisano(f, upisano) {
+  const polja = poljaZaPamcenje(f).filter((x) => x.ime in upisano.polja);
+  const promijenjena = polja.filter((x) => x.p[x.vrijednost] !== upisano.polja[x.ime]);
+  polja.forEach((x) => {
+    x.p[x.vrijednost] = upisano.polja[x.ime];
+    x.p.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  // promjena jednog polja zna drugo prepisati ili mu tek složiti izbor
+  polja.forEach((x) => { x.p[x.vrijednost] = upisano.polja[x.ime]; });
+  // što je vraćeno mora se i vidjeti, i kad je odjeljak bio sklopljen
+  promijenjena.forEach((x) => {
+    for (let d = x.p.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
+  });
+  const datoteke = Array.from(f.elements).find((p) => p.type === "file");
+  if (!upisano.datoteka || !datoteke) return;
+  const napomena = document.createElement("p");
+  napomena.className = "alert alert-warning";
+  napomena.textContent = upisano.datoteka === 1 ? "Fotografija nije spremljena. Snimi je ili dodaj ponovno." : "Fotografije (" + upisano.datoteka + ") nisu spremljene. Snimi ih ili dodaj ponovno.";
+  datoteke.parentElement.before(napomena);
+}
+
+// javiSacuvano na vrhu stranice kaže što je s obrascem koji nije spremljen jer
+// je prijava istekla. zaboravi briše upisano; bez njega obrazac je već otvoren.
+function javiSacuvano(upisano, zaboravi) {
+  const sadrzaj = document.querySelector("main.main-content");
+  if (!sadrzaj) return;
+  const poruka = document.createElement("div");
+  poruka.className = "alert alert-warning";
+  poruka.textContent = "Upisano nije spremljeno jer te program u međuvremenu odjavio. ";
+  if (zaboravi) {
+    poruka.append("Sačuvano je na ovom uređaju dok ne zatvoriš karticu. ");
+    const veza = document.createElement("a");
+    veza.href = upisano.stranica;
+    veza.textContent = "Otvori obrazac";
+    const gumb = document.createElement("button");
+    gumb.type = "button";
+    gumb.className = "btn btn-sm btn-link";
+    gumb.textContent = "Odbaci upisano";
+    gumb.addEventListener("click", () => { zaboravi(); poruka.remove(); });
+    poruka.append(veza, " ", gumb);
+  } else {
+    poruka.append("Vraćeno je u obrazac: provjeri ga i spremi.");
+  }
+  sadrzaj.prepend(poruka);
+}
+
 function initZadrziUpisano() {
   const greska = new URLSearchParams(window.location.search).has("error");
-  const pamti = (p) => p.name && !["password", "hidden", "submit", "button", "file"].includes(p.type);
+  const osoba = document.body.dataset.osoba || "";
+  const procitaj = (kljuc) => spremisteUpisanog((s) => JSON.parse(s.getItem(kljuc)));
+  const makni = (kljuc) => spremisteUpisanog((s) => s.removeItem(kljuc));
   document.querySelectorAll("form[data-zadrzi-upisano]").forEach((f) => {
-    const kljuc = "upisano:" + f.getAttribute("action");
-    let spremljeno = null;
-    try {
-      spremljeno = JSON.parse(sessionStorage.getItem(kljuc));
-      sessionStorage.removeItem(kljuc);
-    } catch (e) { /* bez sessionStoragea obrazac radi kao prije */ }
-    const kvacica = (p) => p.type === "checkbox" || p.type === "radio";
-    const ime = (p) => (kvacica(p) ? "☑" + p.name + "=" + p.value : p.name);
-    if (greska && spremljeno) {
-      Array.from(f.elements).filter(pamti).forEach((p) => {
-        if (!(ime(p) in spremljeno)) return;
-        if (kvacica(p)) p.checked = spremljeno[ime(p)]; else p.value = spremljeno[ime(p)];
-        p.dispatchEvent(new Event("change"));
-      });
+    const kljuc = kljucUpisanog(f), upisano = procitaj(kljuc);
+    makni(kljuc);
+    if (upisano && (greska || upisano.istekla) && upisano.osoba === osoba) {
+      vratiUpisano(f, upisano);
+      if (upisano.istekla) javiSacuvano(upisano);
     }
-    f.addEventListener("submit", () => {
-      const upisano = {};
-      Array.from(f.elements).filter(pamti).forEach((p) => { upisano[ime(p)] = kvacica(p) ? p.checked : p.value; });
-      try { sessionStorage.setItem(kljuc, JSON.stringify(upisano)); } catch (e) { /* ništa */ }
-    });
+    f.addEventListener("submit", () => zapamtiUpisano(f, kljuc, osoba));
+  });
+  // što je ostalo pripada drugom obrascu: spremljen je, pa se zaboravlja,
+  // osim onoga kojem je prijava istekla prije spremanja (prijava.js)
+  const ostalo = spremisteUpisanog((s) => Object.keys(s).filter((k) => k.startsWith(UPISANO))) || [];
+  ostalo.forEach((kljuc) => {
+    const upisano = procitaj(kljuc);
+    if (upisano && upisano.istekla && upisano.osoba === osoba) javiSacuvano(upisano, () => makni(kljuc));
+    else makni(kljuc);
   });
 }
 
@@ -1799,6 +1881,7 @@ function dodajKontroleKarte(karta, platno, opcije) {
       function izPolja() {
         var la = parseFloat(uLat.value.replace(',', '.')), lo = parseFloat(uLon.value.replace(',', '.'));
         if (!isNaN(la) && !isNaN(lo)) postavi(la, lo, true);
+        else if (tocka && !uLat.value.trim() && !uLon.value.trim()) { karta.removeLayer(tocka); tocka = null; }
       }
       uLat.addEventListener('change', izPolja); uLon.addEventListener('change', izPolja);
       var gps = document.getElementById('gps');
@@ -4158,3 +4241,9 @@ document.addEventListener('click', function (e) {
     gumb.form.querySelectorAll('input[type=datetime-local]').forEach(bezSekundi);
   }, true);
 })();
+
+// Upisano se vraća tek kad su se karta i ostale skripte stranice pokrenule:
+// karta na početku upiše spremljenu točku, a polja prate tek od tada.
+document.addEventListener("DOMContentLoaded", () => {
+  initZadrziUpisano();
+});

@@ -1,0 +1,125 @@
+// Proba pamćenja upisanog (initZadrziUpisano u app.js) s najmanjim lažnim
+// DOM-om. SKRIPTA je kod iz app.js, a PRIJAVA iz prijava.js, koje dopiše test. Spremište kartice
+// preživi otvaranje nove stranice, a obrazac nastaje iznova.
+const greske = [];
+const jednako = (sto, je, zeli) => { if (JSON.stringify(je) !== JSON.stringify(zeli)) greske.push(sto + ": " + JSON.stringify(je) + ", želim " + JSON.stringify(zeli)); };
+
+const spremljeno = new Map();
+const sessionStorage = new Proxy({
+  getItem: (k) => (spremljeno.has(k) ? spremljeno.get(k) : null), setItem: (k, v) => spremljeno.set(k, String(v)), removeItem: (k) => spremljeno.delete(k),
+}, { ownKeys: () => [...spremljeno.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) });
+class Event { constructor(vrsta) { this.type = vrsta; } }
+let window = { sessionStorage }, document = { querySelector: () => null, getElementById: () => null };
+const sklopljeno = () => ({ open: false, parentElement: { closest: () => null } });
+
+function polje(name, value, vise) {
+  return Object.assign({ name, value, type: "text", checked: false, files: [], slusaci: [], atributi: {},
+    details: null, closest() { return this.details; },
+    hasAttribute(a) { return a in this.atributi; },
+    dispatchEvent() { this.slusaci.forEach((s) => s(this)); } }, vise);
+}
+function obrazac(action, elements) {
+  const slusaci = [];
+  return { elements, posalji: () => slusaci.forEach((s) => s()), getAttribute: () => action, addEventListener: (v, s) => slusaci.push(s) };
+}
+// otvori izvrši skriptu na novoj stranici i vrati što je dodala na vrh
+function otvori(put, osoba, obrasci) {
+  const vrh = [];
+  const [pathname, upit] = put.split("?");
+  window = { sessionStorage, location: { pathname, search: upit ? "?" + upit : "" } };
+  document = {
+    body: { dataset: { osoba } }, querySelectorAll: () => obrasci, querySelector: () => ({ prepend: (e) => vrh.push(e) }),
+    createElement: () => ({ dijelovi: [], append(...e) { this.dijelovi.push(...e); }, addEventListener(v, r) { this.klik = r; }, remove() { this.maknuto = true; } }),
+    getElementById: () => null,
+  };
+  SKRIPTA();
+  return vrh;
+}
+const nacrt = (id) => {
+  const napomene = [];
+  const p = {
+    id: polje("id", id, { type: "hidden" }), naslov: polje("naslov", ""), lozinka: polje("lozinka", "", { type: "password" }),
+    obavijest: polje("vrsta", "OBAVIJEST", { type: "radio", checked: true }), prijava: polje("vrsta", "PRIJAVA", { type: "radio" }),
+    redak1: polje("redak", ""), redak2: polje("redak", ""), sklopljen: polje("dionica", "", { details: sklopljeno() }), nedirnut: polje("vaznost", "", { details: sklopljeno() }),
+    redci: polje("redci", "[]", { type: "hidden", atributi: { "data-zadrzi": "" } }),
+    sat: polje("sat", "stari", { type: "hidden" }),
+    slike: polje("slike", "", { type: "file", parentElement: { before: (e) => napomene.push(e.textContent) } }),
+  };
+  return { p, napomene, f: obrazac("/prijave", Object.values(p)) };
+};
+const upisi = (n) => {
+  n.p.naslov.value = "Oštećena rampa"; n.p.lozinka.value = "tajna"; n.p.prijava.checked = true; n.p.obavijest.checked = false;
+  n.p.redak1.value = "prvi"; n.p.redak2.value = "drugi"; n.p.sklopljen.value = "P.1.1"; n.p.redci.value = "[1,2]"; n.p.sat.value = "novi"; n.p.slike.files = [1, 2];
+  n.f.posalji();
+};
+const stanje = (n) => [n.p.naslov.value, n.p.lozinka.value, n.p.prijava.checked, n.p.obavijest.checked, n.p.redak1.value, n.p.redak2.value, n.p.redci.value, n.p.sat.value];
+const PUNO = ["Oštećena rampa", "", true, false, "prvi", "drugi", "[1,2]", "stari"];
+const PRAZNO = ["", "", false, true, "", "", "[]", "stari"];
+
+function proba(sto, poslije) {
+  spremljeno.clear();
+  const n = nacrt("a");
+  otvori("/prijave/a/uredi", "pero", [n.f]);
+  upisi(n);
+  if (/tajna/.test([...spremljeno.values()].join())) greske.push(sto + ": lozinka je zapamćena");
+  poslije();
+}
+
+function pokreni() {
+  proba("greška", () => {
+    const n = nacrt("a");
+    let slozeno = "";
+    n.p.redci.slusaci.push((p) => { slozeno = p.value; });
+    n.p.redak1.slusaci.push(() => { n.p.redak2.value = "pregaženo"; });
+    otvori("/prijave/a/uredi?error=x", "pero", [n.f]);
+    jednako("greška vraća upisano", stanje(n), PUNO);
+    jednako("skripta retka dobije popis", slozeno, "[1,2]");
+    jednako("uz fotografije", n.napomene, ["Fotografije (2) nisu spremljene. Snimi ih ili dodaj ponovno."]);
+    jednako("otvoren je samo odjeljak s vraćenim poljem", [n.p.sklopljen.details.open, n.p.nedirnut.details.open], [true, false]);
+    const opet = nacrt("a");
+    otvori("/prijave/a/uredi?error=y", "pero", [opet.f]);
+    jednako("vraća se samo jednom", stanje(opet), PRAZNO);
+  });
+  proba("bez greške", () => {
+    const n = nacrt("a");
+    otvori("/prijave/a/uredi", "pero", [n.f]);
+    jednako("spremljen obrazac se ne vraća", stanje(n), PRAZNO);
+  });
+  proba("drugi zapis", () => {
+    const n = nacrt("b");
+    otvori("/prijave/b/uredi?error=x", "pero", [n.f]);
+    jednako("upisano ne ide u drugi zapis", stanje(n), PRAZNO);
+  });
+  proba("spremljeno", () => {
+    jednako("poslije spremanja nema poruke", otvori("/prijave/a", "pero", []).length, 0);
+    jednako("poslije spremanja je zaboravljeno", spremljeno.size, 0);
+  });
+  proba("istekla prijava", () => {
+    PRIJAVA();
+    // drugi nacrt i drugi, spremljen obrazac ne diraju ono što čeka
+    otvori("/prijave/b/uredi", "pero", [nacrt("b").f]);
+    const drugi = obrazac("/profile/update", [polje("telefon", "")]);
+    otvori("/profile", "pero", [drugi]);
+    drugi.posalji();
+    const vrh = otvori("/", "pero", []);
+    jednako("jedna poveznica na obrazac", vrh.map((e) => e.dijelovi.filter((d) => d.href).map((d) => d.href)), [["/prijave/a/uredi"]]);
+    const n = nacrt("a");
+    const poruka = otvori("/prijave/a/uredi", "pero", [n.f])[0];
+    jednako("poruka na obrascu", poruka.textContent + poruka.dijelovi.join(""), "Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i spremi.");
+    jednako("vraćeno poslije prijave", stanje(n), PUNO);
+    jednako("ništa više ne čeka", spremljeno.size, 0);
+  });
+  proba("odbačeno", () => {
+    PRIJAVA();
+    const poruka = otvori("/", "pero", [])[0];
+    poruka.dijelovi.find((d) => d.klik).klik();
+    jednako("odbačeno se zaboravlja", [spremljeno.size, poruka.maknuto], [0, true]);
+  });
+  proba("druga osoba", () => {
+    PRIJAVA();
+    jednako("druga osoba ne vidi ništa", otvori("/", "ana", []).length, 0);
+    jednako("i upisano je obrisano", spremljeno.size, 0);
+  });
+  console.log(greske.length ? greske.join("\n") : "sve u redu");
+}
+setTimeout(pokreni);
