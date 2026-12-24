@@ -182,6 +182,23 @@ func TestUpozorenjePoslijePrestankaZaduzenja(t *testing.T) {
 	if s := stranica(&pet); !strings.Contains(s, "i još 2 dana.") || strings.Contains(s, "<a ") {
 		t.Errorf("ostali dani: %s", s)
 	}
+	if s := stranica(nepredaniZa(t.Context(), o.vod, bivsi, true)); strings.Contains(s, "ne daju pročitati") {
+		t.Errorf("čitljivi listovi javljeni kao nečitljivi: %s", s)
+	}
+	if _, err := o.baza.Exec(`ALTER TABLE vodocuvarski_listovi RENAME TO listovi_sa_strane`); err != nil {
+		t.Fatal(err)
+	}
+	for ime, u := range map[string]*models.User{"bivši vodočuvar": bivsi, "vodočuvar": o.vodocuvar} {
+		if s := stranica(nepredaniZa(t.Context(), o.vod, u, true)); !strings.Contains(s, "sada se ne daju pročitati") || strings.Contains(s, "Nije potpisan") {
+			t.Errorf("%s, nečitljivi listovi: %s", ime, s)
+		}
+	}
+	if n := nepredaniZa(t.Context(), o.vod, &models.User{ID: uuid.New(), IsActive: true}, true); n != nil {
+		t.Errorf("tko vodočuvar nije bio, dobiva upozorenje: %+v", n)
+	}
+	if _, err := o.baza.Exec(`ALTER TABLE listovi_sa_strane RENAME TO vodocuvarski_listovi`); err != nil {
+		t.Fatal(err)
+	}
 	o.vod.SetSakrivenDnevnik(func(context.Context, string) bool { return true })
 	if s := stranica(nepredaniZa(t.Context(), o.vod, bivsi, false)); strings.Contains(s, "<a ") || !strings.Contains(s, "Javi se administratoru programa") {
 		t.Errorf("sakriven dnevnik: %s", s)

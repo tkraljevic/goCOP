@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"log"
 	"slices"
 	"time"
 
@@ -38,18 +39,29 @@ func (s *VodocuvarService) zatvorenDnevnik(ctx context.Context, u *models.User) 
 
 // StariListovi su listovi koje osoba bez zaduženja vodočuvara još smije sama
 // otvoriti i predati, redom dana. Isključen račun i račun kojem je dnevnik
-// sakriven nemaju nijedan, a ni kad se zaduženja ili knjiga ne daju pročitati.
-func (s *VodocuvarService) StariListovi(ctx context.Context, u *models.User) []models.VodocuvarskiList {
+// sakriven nemaju nijedan. Uz grešku čitanja ne otvara se ništa.
+func (s *VodocuvarService) StariListovi(ctx context.Context, u *models.User) ([]models.VodocuvarskiList, error) {
 	if VodiDnevnik(u) || s.zatvorenDnevnik(ctx, u) {
-		return nil
+		return nil, nil
 	}
-	listovi, _ := s.NepredaniListovi(ctx, u) // nečitljivo: ne otvara se ništa
-	return listovi
+	return s.NepredaniListovi(ctx, u)
+}
+
+// VodioDnevnik javlja je li osoba ikad imala zaduženje vodočuvara, pa može
+// imati nepredanih listova. Kad se povijest zaduženja ne da pročitati, uzima se
+// da jest.
+func (s *VodocuvarService) VodioDnevnik(u *models.User) bool {
+	if VodiDnevnik(u) || u == nil || s.users == nil {
+		return u != nil
+	}
+	povijest, err := s.users.PovijestZaduzenja(u.ID)
+	return err != nil || slices.ContainsFunc(povijest, func(v models.VerzijaZaduzenja) bool { return v.Duty.Role == models.RoleWaterGuard })
 }
 
 // SmijeStari javlja je li list s oznakom id među starim listovima osobe
 func (s *VodocuvarService) SmijeStari(ctx context.Context, u *models.User, id string) bool {
-	return id != "" && slices.ContainsFunc(s.StariListovi(ctx, u), func(l models.VodocuvarskiList) bool { return l.ID == id })
+	listovi, _ := s.StariListovi(ctx, u) // nečitljivo: ne otvara se ništa
+	return id != "" && slices.ContainsFunc(listovi, func(l models.VodocuvarskiList) bool { return l.ID == id })
 }
 
 // PokusajStarog javlja smije li osoba poslati obrazac za dan: ima koji stari
@@ -57,7 +69,8 @@ func (s *VodocuvarService) SmijeStari(ctx context.Context, u *models.User, id st
 // list biti predan na drugom računalu, dok je pisala. Spremanje tada odbija
 // provjeriStari, ali upisano ostaje na stranici.
 func (s *VodocuvarService) PokusajStarog(ctx context.Context, u *models.User, dan time.Time) bool {
-	return !s.zatvorenDnevnik(ctx, u) && (len(s.StariListovi(ctx, u)) > 0 || s.bioVodocuvarNaDan(u, dan))
+	listovi, _ := s.StariListovi(ctx, u) // grešku javlja spremanje
+	return !s.zatvorenDnevnik(ctx, u) && (len(listovi) > 0 || s.bioVodocuvarNaDan(u, dan))
 }
 
 // zaDanOsobe je list osobe za dan. Osoba kojoj su otvoreni samo stari listovi
@@ -69,11 +82,15 @@ func (s *VodocuvarService) zaDanOsobe(ctx context.Context, u *models.User, dan t
 	if err != nil || l == nil || !samoStari(u) {
 		return l, err
 	}
-	if slices.ContainsFunc(s.StariListovi(ctx, u), func(x models.VodocuvarskiList) bool { return istiDan(x.Datum, l.Datum) }) {
+	listovi, err := s.StariListovi(ctx, u)
+	if slices.ContainsFunc(listovi, func(x models.VodocuvarskiList) bool { return istiDan(x.Datum, l.Datum) }) {
 		return l, nil
 	}
-	return nil, nil
+	return nil, err
 }
+
+// errStariNecitljivi: ne zna se koji su osobi stari listovi još otvoreni
+var errStariNecitljivi = errors.New("tvoji nepredani listovi sada se ne daju pročitati. Pokušaj malo kasnije, a ako se ponovi, javi se administratoru programa")
 
 // provjeriStari odbija dan za koji osoba kojoj su otvoreni samo stari listovi
 // takva lista nema, i kaže zašto
@@ -81,8 +98,11 @@ func (s *VodocuvarService) provjeriStari(ctx context.Context, u *models.User, da
 	if u == nil || !samoStari(u) {
 		return nil
 	}
-	if l, err := s.zaDanOsobe(ctx, u, dan); err != nil || l != nil {
-		return err
+	if l, err := s.zaDanOsobe(ctx, u, dan); err != nil {
+		log.Printf("dnevnik vodočuvara: nepredani listovi osobe %s ne daju se pročitati: %v", u.ID, err)
+		return errStariNecitljivi
+	} else if l != nil {
+		return nil
 	}
 	if !s.PokusajStarog(ctx, u, dan) {
 		return ErrNijeVodocuvar

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"gocop/internal/models"
 )
 
@@ -34,8 +36,8 @@ func TestStariListoviUServisu(t *testing.T) {
 	}
 	o.vs.sad = dan(1)
 	u := o.osobaIzBaze(t, pero)
-	if l := o.vs.StariListovi(ctx, u); l != nil {
-		t.Errorf("tko zaduženje ima, vodi dnevnik i bez toga: %+v", l)
+	if l, err := o.vs.StariListovi(ctx, u); l != nil || err != nil {
+		t.Errorf("tko zaduženje ima, vodi dnevnik i bez toga: %+v %v", l, err)
 	}
 	if _, err := o.baza.Exec(`UPDATE duties SET is_temporary = 1, expires_at = ? WHERE user_id = ?`, time.Now().Add(-2*time.Second).UTC(), pero.ID.String()); err != nil {
 		t.Fatal(err)
@@ -78,8 +80,8 @@ func TestStariListoviUServisu(t *testing.T) {
 
 	zatvoreno := func(sto string, x *models.User) {
 		t.Helper()
-		if l := o.vs.StariListovi(ctx, x); len(l) != 0 {
-			t.Errorf("%s: otvoreno %d listova", sto, len(l))
+		if l, err := o.vs.StariListovi(ctx, x); len(l) != 0 || err != nil {
+			t.Errorf("%s: otvoreno %d listova, %v", sto, len(l), err)
 		}
 	}
 	iskljucen := *u
@@ -100,8 +102,20 @@ func TestStariListoviUServisu(t *testing.T) {
 	if l := o.vs.VecPredanStari(ctx, u, danas, vdUnos("obilazak nasipa")); l == nil || l.ID != danasnji.ID {
 		t.Errorf("ponovljena predaja: %+v", l)
 	}
+	if _, err := o.vs.Spremi(ctx, u, danas, vdUnos("još nešto"), false); !errors.Is(err, ErrStariPredan) {
+		t.Errorf("spremanje predanog lista: %v", err)
+	}
+	if o.vs.VodioDnevnik(nil) || !o.vs.VodioDnevnik(u) || o.vs.VodioDnevnik(&models.User{ID: uuid.New(), IsActive: true}) {
+		t.Error("dnevnik je vodio samo tko je bio vodočuvar")
+	}
 	o.baza.Close()
-	if err := o.vs.provjeriStari(ctx, u, danas); err == nil {
-		t.Error("nečitljiva knjiga prolazi")
+	if err := o.vs.provjeriStari(ctx, u, danas); !errors.Is(err, errStariNecitljivi) {
+		t.Errorf("nečitljiva knjiga: %v", err)
+	}
+	if _, err := o.vs.StariListovi(ctx, u); err == nil {
+		t.Error("nečitljiva knjiga javljena kao prazna")
+	}
+	if !o.vs.VodioDnevnik(u) {
+		t.Error("uz nečitljivu povijest zaduženja upozorenje bi izostalo")
 	}
 }

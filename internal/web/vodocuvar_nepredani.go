@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"log"
 
 	"gocop/internal/models"
 	"gocop/internal/service"
@@ -34,6 +35,8 @@ type UpozorenjeNepredanih struct {
 	// Zatvoren: uz to je administrator računu sakrio dnevnik, pa se ni ovi
 	// listovi ne otvaraju
 	Zatvoren bool
+	// Necitljivo: listovi se sada ne daju pročitati, pa se ne zna ima li ih
+	Necitljivo bool
 }
 
 // DanNepredanog je jedan dan u nabrajanju, s poveznicom na list
@@ -95,20 +98,38 @@ func razdjelnikDana(i, n, jos int) string {
 }
 
 // nepredaniZa je upozorenje osobi na njezine nepredane listove; nil kad ih
-// nema ili kad dnevnik nije spreman. Kad se
-// knjiga ne može pročitati, upozorenje izostaje, a stranica se prikazuje.
-// otvaraDokumente javlja vidi li osoba modul u kojem je dnevnik; vodočuvar
-// svoj otvara i bez njega.
+// nema ili kad dnevnik nije spreman. Kad se listovi ne daju pročitati, a osoba
+// ih može imati, upozorenje to kaže: kome je zaduženje prestalo, do svojih
+// listova drugog puta nema. otvaraDokumente javlja vidi li osoba modul u kojem
+// je dnevnik; vodočuvar svoj otvara i bez njega.
 func nepredaniZa(ctx context.Context, s *service.VodocuvarService, u *models.User, otvaraDokumente bool) *UpozorenjeNepredanih {
 	if s == nil {
 		return nil
 	}
-	listovi, _ := s.NepredaniListovi(ctx, u)
+	listovi, err := s.NepredaniListovi(ctx, u)
+	if err != nil {
+		return necitljiviNepredani(s, u, err)
+	}
 	out := upozorenjeNepredanih(listovi)
 	out.dodajRok(listovi, s.ProslaUPredaji)
-	if out != nil {
-		out.BezKnjige = !service.VodiDnevnik(u)
-		out.Zatvoren = out.BezKnjige && !(otvaraDokumente && u.VidiVodocuvarskiDnevnik()) && len(s.StariListovi(ctx, u)) == 0
+	if out == nil || service.VodiDnevnik(u) {
+		return out
 	}
+	stari, err := s.StariListovi(ctx, u)
+	if err != nil {
+		return necitljiviNepredani(s, u, err)
+	}
+	out.BezKnjige = true
+	out.Zatvoren = !(otvaraDokumente && u.VidiVodocuvarskiDnevnik()) && len(stari) == 0
 	return out
+}
+
+// necitljiviNepredani je upozorenje kad se nepredani listovi ne daju pročitati;
+// nil osobi koja vodočuvar nije bila
+func necitljiviNepredani(s *service.VodocuvarService, u *models.User, err error) *UpozorenjeNepredanih {
+	log.Printf("nepredani dnevni listovi: %v", err)
+	if !s.VodioDnevnik(u) {
+		return nil
+	}
+	return &UpozorenjeNepredanih{Necitljivo: true}
 }
