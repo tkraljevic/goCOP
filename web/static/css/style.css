@@ -9210,7 +9210,7 @@ summary.ocitanja-cip { padding-right: 8px; }
 .akt-ovjera .checkbox-label { margin: 0 0 12px; }
 .akt-ovjera form { margin-bottom: 8px; }
 .akt-panel:not(:target) { display: none; }
-.akt-panel { scroll-margin-top: 80px; }
+.akt-panel, .akt-slanje { scroll-margin-top: 80px; }
 .akt-panel h2 { margin: 0 0 8px; }
 .akt-panel.akt-brisanje:target { display: block; }
 .akt-ploca:has(.akt-panel:target) .akt-ovjera, .akt-ploca:has(.akt-panel:target) #primatelji { display: none; }

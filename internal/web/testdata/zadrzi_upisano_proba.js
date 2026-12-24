@@ -20,7 +20,7 @@ function polje(name, value, vise) {
 }
 function obrazac(action, elements, atributi) {
   const slusaci = [];
-  return { elements, dataset: {}, posalji: (zaustavljeno) => slusaci.forEach((s) => s({ defaultPrevented: Boolean(zaustavljeno) })), getAttribute: (a) => (a === "action" ? action : (atributi || {})[a] || null), addEventListener: (v, s) => slusaci.push(s) };
+  return { elements, dataset: {}, posalji: (zaustavljeno, gumb) => slusaci.forEach((s) => s({ defaultPrevented: Boolean(zaustavljeno), submitter: gumb && { name: gumb } })), getAttribute: (a) => (a === "action" ? action : (atributi || {})[a] || null), addEventListener: (v, s) => slusaci.push(s) };
 }
 // otvori izvrši skriptu na novoj stranici i vrati što je dodala na vrh
 function otvori(put, osoba, obrasci) {
@@ -106,6 +106,16 @@ function pokreni() {
     const n = nacrt("a");
     otvori("/prijave/a/uredi?djelomicno=1&error=x", "pero", [n.f]);
     jednako("djelomično obavljeno se ne vraća", stanje(n), PRAZNO);
+  });
+  proba("poslije probe akta", () => {
+    const slanje = nacrt("a");
+    otvori("/prijave/a/uredi?vrati=1&success=x", "pero", [slanje.f]);
+    jednako("poslije pravog slanja se ne vraća", stanje(slanje), PRAZNO);
+    upisi(slanje);
+    slanje.f.posalji(false, "proba");
+    const n = nacrt("a");
+    otvori("/prijave/a/uredi?vrati=1&success=x", "pero", [n.f]);
+    jednako("izbor i adrese ostaju", [n.p.naslov.value, spremljeno.size], ["Oštećena rampa", 1]);
   });
   proba("bez greške", () => {
     const n = nacrt("a");

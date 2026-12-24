@@ -203,11 +203,14 @@ function tekstUpisanog(f) {
   }).filter(Boolean).join("\n");
 }
 
-function zapamtiUpisano(f, kljuc, osoba) {
+// Uz proba (poslana je samo proba akta) vrati u adresi vraća upisano; poslije
+// pravog slanja s iste stranice ne, da akt ne ode dvaput.
+function zapamtiUpisano(f, kljuc, osoba, proba) {
   const q = new URLSearchParams(window.location.search);
   q.delete("error");
   q.delete("success");
-  const upisano = { osoba, tekst: tekstUpisanog(f), stranica: f.getAttribute("data-stranica") || window.location.pathname + (q.toString() ? "?" + q.toString() : ""), polja: {}, datoteka: 0 };
+  q.delete("vrati");
+  const upisano = { osoba, proba, tekst: tekstUpisanog(f), stranica: f.getAttribute("data-stranica") || window.location.pathname + (q.toString() ? "?" + q.toString() : ""), polja: {}, datoteka: 0 };
   poljaZaPamcenje(f).forEach((x) => { upisano.polja[x.ime] = x.p[x.vrijednost]; });
   Array.from(f.elements).filter((p) => p.type === "file").forEach((p) => { upisano.datoteka += p.files.length; });
   spremisteUpisanog((s) => s.setItem(kljuc, JSON.stringify(upisano)));
@@ -310,14 +313,14 @@ function initZadrziUpisano() {
   const zadrzi = {}; // vraćeno ostaje sačuvano dok se obrazac ne spremi: mobitel zna stranicu učitati ponovno
   document.querySelectorAll("form[data-zadrzi-upisano]").forEach((f) => {
     const kljuc = kljucUpisanog(f), upisano = procitaj(kljuc);
-    if (upisano && (greska || upisano.istekla || upisano.bezObrasca) && upisano.osoba === osoba) {
+    if (upisano && (greska || upisano.proba && upit.has("vrati") || upisano.istekla || upisano.bezObrasca) && upisano.osoba === osoba) {
       // isti obrazac zna na stranici stajati dvaput, za uski i široki zaslon
       if (!zadrzi[kljuc]) javiVraceno(upisano);
       zadrzi[kljuc] = true;
       vratiUpisano(f, upisano);
     }
     // slanje koje je stranica zaustavila ne pamti se: skrivena polja tada nose stare retke
-    f.addEventListener("submit", (e) => { if (!e.defaultPrevented) zapamtiUpisano(f, kljuc, osoba); });
+    f.addEventListener("submit", (e) => { if (!e.defaultPrevented) zapamtiUpisano(f, kljuc, osoba, Boolean(e.submitter && e.submitter.name === "proba")); });
   });
   // što je ostalo pripada drugom obrascu: spremljen je, pa se zaboravlja,
   // osim onoga kojem je prijava istekla prije spremanja (prijava.js)

@@ -20,7 +20,7 @@ func TestPorukaSlanja(t *testing.T) {
 		prosla        bool
 	}{
 		{true, true, service.IshodSlanja{}, nil, "Probno pismo s aktom B-7/2026 nije poslano: poslužitelj pošte ga nije primio. Pokušaj ponovno za koji trenutak; ako ni tada ne prođe, javi to kukcem.", false},
-		{true, true, service.IshodSlanja{Kopija: true}, nil, "Probno pismo s aktom B-7/2026 poslano je samo tebi; primateljima nije otišlo ništa.", true},
+		{true, true, service.IshodSlanja{Kopija: true}, nil, "Probno pismo s aktom B-7/2026 poslano je samo tebi; primateljima nije otišlo ništa. Označeni primatelji i upisane adrese ostali su u obrascu.", true},
 		{false, true, service.IshodSlanja{Poslano: 3, Kopija: true}, nil, "Akt B-7/2026 poslan je na 3 adrese. Kopija je poslana i tebi.", true},
 		{false, true, service.IshodSlanja{Poslano: 1}, nil, "Akt B-7/2026 poslan je na 1 adresu. Kopija tebi nije poslana: poslužitelj pošte ju nije primio.", true},
 		{false, false, service.IshodSlanja{Poslano: 5}, nil, "Akt B-7/2026 poslan je na 5 adresa.", true},

@@ -163,6 +163,7 @@
   {{if $a.Storniran}}
   <section class="list-kartica akt-slanje" id="slanje">
     <h2>Poslano prije poništenja</h2>
+    {{with .Greska}}<div class="alert alert-danger">{{.}}</div>{{end}}{{with .Uspjeh}}<div class="alert alert-success">{{.}}</div>{{end}}
     {{if .ZapisiNeCitaju}}<p class="form-help mt-0">Zapisi slanja sada se ne mogu pročitati, pa se ne zna kome je akt poslan prije poništenja. Osvježi stranicu za koji trenutak.</p>
     {{else}}{{with .PoslanoPrije}}
     <table class="table akt-slanje-tablica">
@@ -180,6 +181,7 @@
        neuspjeli na vrhu, pet primatelja pa „Još N” u istom obrascu, broj označenih na gumbu. Ništa nije označeno unaprijed. */}}
   <section class="list-kartica akt-slanje" id="slanje">
     <div class="akt-slanje-glava"><h2>Slanje na znanje</h2>{{if .Adresati}}<span class="akt-slanje-broj">{{.BrojPoslanih}} od {{len .Adresati}}</span>{{end}}</div>
+    {{with .Greska}}<div class="alert alert-danger">{{.}}</div>{{end}}{{with .Uspjeh}}<div class="alert alert-success">{{.}}</div>{{end}}
     {{if not .Podesena}}<div class="alert alert-warning">E-pošta nije uključena: administrator upisuje poslužitelj u <a href="/administracija/posta">Administraciji › E-pošta</a>.</div>
     {{else if not .Posiljatelj}}<div class="alert alert-warning">U tvom profilu nema adrese e-pošte; s nje se akt šalje.</div>
     {{else if not .Racun}}<div class="alert alert-warning">Za slanje upiši lozinku e-pošte: <a href="/profile/posta">Profil › Lozinka e-pošte</a>.</div>{{end}}
