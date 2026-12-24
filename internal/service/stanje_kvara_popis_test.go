@@ -525,6 +525,20 @@ func TestBezProvjereKvara(t *testing.T) {
 	}
 }
 
+// Letvi izuzetoj iz provjere (elektrana) raniji kvarovi se ne čitaju ni za
+// zid: nema ni kvara ni greške, pa uz nju ne piše „nije provjereno”.
+func TestIzuzetaLetvaNaZidu(t *testing.T) {
+	sad := time.Now()
+	m := &mjerilaPopisa{naucenost: plato.Naucena, raniji: map[string][]plato.Kvar{"elektrana": {{Vrsta: plato.Zaglavljen, Od: sad.Add(-5 * time.Hour), Do: sad, Cm: 700}}}}
+	for _, izuzeta := range []bool{false, true} {
+		m.izuzeta = izuzeta
+		u := NovaProvjeraKvara(m, nil, nil).UredjajiRazdoblja(context.Background(), []string{"elektrana"})["elektrana"]
+		if u.nepotvrden() == izuzeta || u.Neprovjereno() {
+			t.Errorf("izuzeta %v: %+v", izuzeta, u)
+		}
+	}
+}
+
 // Bez provjere popis ostaje kakav je bio, a zadnjeg dobrog nema.
 func TestPopisBezProvjere(t *testing.T) {
 	p := noviPopisStanja(t)
