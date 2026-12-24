@@ -42,10 +42,12 @@ func zapisiVerzija(verzije []ledger.Version) (out []string) {
 	return out
 }
 
-// Nepotpisana primljena verzija entiteta kojem se vrijeme nastanka popravlja
-// ulazi s vremenom iz oznake, živa i brisanje, i ne ide među odbijene ni u
-// rupe. Potpisana se odbije, i kad joj potpis vrijedi, kao i verzija drugog
-// entiteta. S računala koje potpis ne prenosi ista stigne bez njega, pa uđe.
+// Primljena verzija entiteta kojem se vrijeme nastanka popravlja ulazi s
+// vremenom iz oznake, živa i brisanje, i ne ide među odbijene ni u rupe.
+// Potpisana ulazi samo kad potpis vrijedi nad onim što je stiglo, i to bez
+// potpisa, pa je u knjizi ista kao kad stigne s računala koje potpis ne
+// prenosi. S krivim ili napola upisanim potpisom odbije se, kao i verzija
+// drugog entiteta. Ispravnoj se ne mijenja ništa.
 func TestPrimanjePopravljaNastanak(t *testing.T) {
 	for _, nastala := range []time.Time{nakraj, time.Date(0, 6, 1, 0, 0, 0, 0, time.UTC)} {
 		osn, cl := mrezaPotvrda(t, "laptop-b")
@@ -53,25 +55,31 @@ func TestPrimanjePopravljaNastanak(t *testing.T) {
 		b.PostaviPopravakNastanka("users", "duties")
 		racun, brisanje := probaNastanka(t, osn, "users", "u1", false, nastala), probaNastanka(t, osn, "duties", "d1", false, nastala)
 		brisanje.Archived = true
-		potpisana, letva := probaNastanka(t, osn, "users", "u2", true, nastala), probaNastanka(t, osn, "stations", "s1", false, nastala)
+		potpisana, letva := probaNastanka(t, osn, "users", "u2", true, nastala), probaNastanka(t, osn, "stations", "s1", true, nastala)
+		ispravna := probaNastanka(t, osn, "users", "u3", true, time.Now().UTC().Add(-time.Hour).Truncate(time.Second))
+		// potpis nad drugim vremenom, i verzija s jednim od dvoga
+		kriva, bezKljuca, bezPotpisa1 := probaNastanka(t, osn, "users", "k1", true, nastala), probaNastanka(t, osn, "users", "k2", true, nastala), probaNastanka(t, osn, "users", "k3", true, nastala)
+		kriva.CreatedAt, bezKljuca.KljucAutora, bezPotpisa1.Potpis = nastala.AddDate(0, 0, 1), "", ""
 
 		uzOznaku := prijem{put: "razmjena", strogo: true}
-		ispravne, krive, cekaju := b.preskociNeispravne(ctxRub, uzOznaku, []ledger.Version{racun, brisanje, potpisana, letva})
-		if !slices.Equal(zapisiVerzija(ispravne), []string{"u1", "d1"}) || !slices.Equal(zapisiVerzija(krive), []string{"u2", "s1"}) || len(cekaju) != 0 {
+		ispravne, krive, cekaju := b.preskociNeispravne(ctxRub, uzOznaku, []ledger.Version{racun, brisanje, potpisana, letva, ispravna, kriva, bezKljuca, bezPotpisa1})
+		if !slices.Equal(zapisiVerzija(ispravne), []string{"u1", "d1", "u2", "u3"}) || !slices.Equal(zapisiVerzija(krive), []string{"s1", "k1", "k2", "k3"}) || len(cekaju) != 0 {
 			t.Fatalf("prolaze %v, odbijene %v, čekaju %v", zapisiVerzija(ispravne), zapisiVerzija(krive), zapisiVerzija(cekaju))
 		}
-		if n := odbijenoVrijeme(t, b); n != 2 {
-			t.Errorf("odbijeno zbog vremena %d, a trebaju potpisana i letva", n)
+		if n := odbijenoVrijeme(t, b); n != 1 {
+			t.Errorf("odbijeno zbog vremena %d, a treba samo letva", n)
 		}
-		// potpisana ne ulazi ni kad pošiljatelj nije javio da potpise prenosi
-		if prolaze, krive, _ := b.preskociNeispravne(ctxRub, prijem{put: "razmjena"}, []ledger.Version{potpisana}); len(prolaze) != 0 || len(krive) != 1 {
-			t.Errorf("potpisana bez oznake pošiljatelja: prolazi %d, odbijeno %d", len(prolaze), len(krive))
+		if u := ispravne[3]; !u.CreatedAt.Equal(ispravna.CreatedAt) || u.Potpis != ispravna.Potpis || u.KljucAutora != ispravna.KljucAutora {
+			t.Errorf("ispravna verzija promijenjena: %+v", u)
 		}
 		bez, krive, _ := b.preskociNeispravne(ctxRub, prijem{put: "razmjena"}, bezPotpisa([]ledger.Version{potpisana}))
 		if len(bez) != 1 || len(krive) != 0 {
 			t.Fatalf("bez oznake prolazi %v, odbijeno %v", zapisiVerzija(bez), zapisiVerzija(krive))
 		}
-		if n, err := b.primijeniPodBravom(ctxRub, append(ispravne, bez...), nil); n != 3 || err != nil {
+		if !bez[0].CreatedAt.Equal(ispravne[2].CreatedAt) || bez[0].Potpis != ispravne[2].Potpis || bez[0].KljucAutora != ispravne[2].KljucAutora {
+			t.Errorf("s potpisom i bez njega nije isto: %+v, %+v", ispravne[2], bez[0])
+		}
+		if n, err := b.primijeniPodBravom(ctxRub, append(ispravne, bez...), nil); n != 4 || err != nil {
 			t.Fatalf("upisano %d (%v)", n, err)
 		}
 		for _, v := range []ledger.Version{racun, brisanje, potpisana} {
