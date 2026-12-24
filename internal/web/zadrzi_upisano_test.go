@@ -3,6 +3,7 @@ package web
 import (
 	"html"
 	"io/fs"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -125,6 +126,18 @@ func TestObrazacNacrta(t *testing.T) {
 		if got := obrazacNacrta(r); got != zeli {
 			t.Errorf("%q: %s, želim %s", referer, got, zeli)
 		}
+	}
+}
+
+// Fotografija koju program ne može pročitati s diska zaustavi spremanje, a ne preskoči se
+func TestFotografijaKojaNijeStiglaCijela(t *testing.T) {
+	r := httptest.NewRequest(http.MethodPost, "/prijave", nil)
+	if f, err := fotografijeIzObrasca(r); err != nil || len(f) != 0 {
+		t.Errorf("obrazac bez fotografija: %v %v", f, err)
+	}
+	r.MultipartForm = &multipart.Form{File: map[string][]*multipart.FileHeader{"slike": {{Filename: "rampa.png"}}}}
+	if _, err := fotografijeIzObrasca(r); err == nil || err.Error() != "fotografija rampa.png nije stigla cijela. Pokušaj ponovno." {
+		t.Errorf("nečitljiva fotografija: %v", err)
 	}
 }
 

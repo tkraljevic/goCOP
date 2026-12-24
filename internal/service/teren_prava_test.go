@@ -30,10 +30,10 @@ func TestFotografijaSeMiceSamoSVlastitogNacrta(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if nacrtAne, err = prijave.DodajSliku(ctx, k.ana, nacrtAne.ID, "nozica.png", sivaFotografija(t)); err != nil {
+	if nacrtAne, err = dodajSliku(ctx, prijave, k.ana, nacrtAne.ID, "nozica.png", sivaFotografija(t)); err != nil {
 		t.Fatal(err)
 	}
-	if nacrtAne, err = prijave.DodajSliku(ctx, k.ana, nacrtAne.ID, "kruna.png", sivaFotografija(t)); err != nil {
+	if nacrtAne, err = dodajSliku(ctx, prijave, k.ana, nacrtAne.ID, "kruna.png", sivaFotografija(t)); err != nil {
 		t.Fatal(err)
 	}
 	sid, druga := nacrtAne.Slike[0].ID, nacrtAne.Slike[1].ID

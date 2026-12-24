@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"gocop/internal/pdfw"
 	"gocop/internal/repository"
 	"gocop/internal/service"
+	"gocop/internal/slike"
 )
 
 // PrijaveHandler vodi prijave i obavijesti s terena: vodočuvar ih sastavlja
@@ -320,34 +322,50 @@ func (h *PrijaveHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, natrag, "error", err.Error())
 		return
 	}
-	p, err := s.Spremi(r.Context(), u, id, unos)
+	nove, err := fotografijeIzObrasca(r)
 	if err != nil {
 		redirectWith(w, r, natrag, "error", "Nacrt nije spremljen: "+err.Error())
 		return
 	}
-	dodano := 0
-	if r.MultipartForm != nil {
-		for _, fh := range r.MultipartForm.File["slike"] {
-			f, err := fh.Open()
-			if err != nil {
-				continue
-			}
-			podaci, _ := io.ReadAll(io.LimitReader(f, 20<<20+1))
-			f.Close()
-			if len(podaci) == 0 {
-				continue
-			}
-			sa, err := s.DodajSliku(r.Context(), u, p.ID, fh.Filename, podaci)
-			if err != nil {
-				redirectWith(w, r, "/prijave/"+p.ID, "error", "Nacrt je spremljen, ali fotografija "+fh.Filename+" nije: "+err.Error())
-				return
-			}
-			p = sa
-			dodano++
-		}
+	p, err := s.Spremi(r.Context(), u, id, unos, nove...)
+	if err != nil {
+		redirectWith(w, r, natrag, "error", "Nacrt nije spremljen: "+err.Error())
+		return
 	}
-	kljuc, poruka := porukaNacrta(s, p, dodano)
+	kljuc, poruka := porukaNacrta(s, p, len(nove))
 	redirectWith(w, r, "/prijave/"+p.ID, kljuc, poruka)
+}
+
+// fotografijeIzObrasca smanjuje fotografije poslane s obrascem, a da ništa ne
+// sprema. Kad jedna ne valja, kaže koja, i nacrt se ne sprema ni s ostalima.
+func fotografijeIzObrasca(r *http.Request) ([]service.NovaFotografija, error) {
+	if r.MultipartForm == nil {
+		return nil, nil
+	}
+	var nove []service.NovaFotografija
+	for _, fh := range r.MultipartForm.File["slike"] {
+		podaci, err := procitajFotografiju(fh)
+		if err != nil {
+			return nil, fmt.Errorf("fotografija %s nije stigla cijela. Pokušaj ponovno.", fh.Filename)
+		}
+		f, err := service.PripremiFotografiju(fh.Filename, podaci)
+		if err != nil {
+			return nil, fmt.Errorf("fotografija %s ne može se dodati: %w.", fh.Filename, err)
+		}
+		nove = append(nove, f)
+	}
+	return nove, nil
+}
+
+// procitajFotografiju čita poslanu fotografiju; od prevelike samo toliko da se
+// vidi da je prevelika
+func procitajFotografiju(fh *multipart.FileHeader) ([]byte, error) {
+	f, err := fh.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, slike.NajveciUlaz+1))
 }
 
 // porukaNacrta je poruka poslije spremanja nacrta s toliko novih fotografija.

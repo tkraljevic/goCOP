@@ -248,7 +248,15 @@ func TestPrijaveSTerenaKrozRute(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	fw, err := mw.CreateFormFile("slike", "golema.png")
+	// ni dobra fotografija uz nju
+	fw, err := mw.CreateFormFile("slike", "dobra.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fw.Write(probnaSlika(40, 30, color.RGBA{30, 200, 30, 255})); err != nil {
+		t.Fatal(err)
+	}
+	fw, err = mw.CreateFormFile("slike", "golema.png")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +268,7 @@ func TestPrijaveSTerenaKrozRute(t *testing.T) {
 	}
 	r = httptest.NewRequest(http.MethodPost, "/prijave", &tijelo)
 	r.Header.Set("Content-Type", mw.FormDataContentType())
-	if l := loc(zovi(ivic, r)); !strings.Contains(l, "error") || !strings.Contains(l, "golema.png nije: slika je prevelika (previše točaka)") {
+	if l := loc(zovi(ivic, r)); !strings.Contains(l, "error") || !strings.HasPrefix(l, "/prijave/"+id+"/uredi") || !strings.Contains(l, "Nacrt nije spremljen: fotografija golema.png ne može se dodati: slika je prevelika (previše točaka)") {
 		t.Errorf("fotografija s previše točaka: %s", l)
 	}
 	if p, err = prijave.Get(ctx, kao(ivic), id); err != nil || p == nil || len(p.Slike) != 2 {
@@ -307,7 +315,7 @@ func TestPrijaveSTerenaKrozRute(t *testing.T) {
 	if l := loc(forma(ivic, http.MethodPost, "/prijave/"+id+"/radnja", url.Values{"radnja": {"objavi"}})); !strings.Contains(l, "error=Prijava nije objavljena: "+bezDruge) {
 		t.Errorf("objava bez fotografije: %s", l)
 	}
-	if err := prijaveRepo.SaveSlika(ctx, p.Slike[1].ID, id, drugaSlika); err != nil {
+	if err := prijaveRepo.SaveSlika(ctx, p.Slike[1].ID, p, drugaSlika); err != nil {
 		t.Fatal(err)
 	}
 

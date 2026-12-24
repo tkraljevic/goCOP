@@ -15,7 +15,7 @@ func TestPrijavaSeNeObjavljujeBezSvihFotografija(t *testing.T) {
 	sad := time.Now()
 	p := o.nacrt(t, sad, sad)
 	for _, naziv := range []string{"rampa.png", "brava.png", ""} {
-		if _, err := o.prijave.DodajSliku(ctx, o.pero, p.ID, naziv, sivaFotografija(t)); err != nil {
+		if _, err := dodajSliku(ctx, o.prijave, o.pero, p.ID, naziv, sivaFotografija(t)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -47,7 +47,7 @@ func TestPrijavaSeNeObjavljujeBezSvihFotografija(t *testing.T) {
 		t.Errorf("odbijena objava otvorila je dnevni list: %+v %v", l, err)
 	}
 	for _, id := range []string{druga, treca} {
-		if err := o.repo.SaveSlika(ctx, id, p.ID, bajtovi); err != nil {
+		if err := o.repo.SaveSlika(ctx, id, p, bajtovi); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -64,7 +64,7 @@ func TestProvjeriFotografije(t *testing.T) {
 	if err := ProvjeriFotografije(p, nil, "x"); err != nil {
 		t.Errorf("prijava bez fotografija: %v", err)
 	}
-	p, err := o.prijave.DodajSliku(t.Context(), o.pero, p.ID, "rampa.png", sivaFotografija(t))
+	p, err := dodajSliku(t.Context(), o.prijave, o.pero, p.ID, "rampa.png", sivaFotografija(t))
 	if err != nil {
 		t.Fatal(err)
 	}

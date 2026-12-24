@@ -137,6 +137,8 @@ func (r *PrijavaRepository) Save(ctx context.Context, p *models.PrijavaSTerena) 
 	now := time.Now().UTC()
 	if p.ID == "" {
 		p.ID = uuid.Must(uuid.NewV7()).String()
+	}
+	if p.CreatedAt.IsZero() { // nova prijava s fotografijama oznaku ima i prije upisa
 		p.CreatedAt = now
 	}
 	p.UpdatedAt = now
@@ -475,10 +477,11 @@ func arhivirajUKanalimaZapisa(ctx context.Context, tx *sql.Tx, rec *ledger.Recor
 // ---- slike: lokalno, s rokom ----
 
 // SaveSlika sprema smanjenu fotografiju u spremište sadržaja, vezanu uz
-// prijavu. Otisak je otisak samih bajtova, pa ga pozivatelj zna i unaprijed.
-func (r *PrijavaRepository) SaveSlika(ctx context.Context, id, prijavaID string, jpg []byte) error {
+// prijavu, koja još ne mora biti u bazi. Otisak je otisak samih bajtova, pa
+// ga pozivatelj zna i unaprijed.
+func (r *PrijavaRepository) SaveSlika(ctx context.Context, id string, p *models.PrijavaSTerena, jpg []byte) error {
 	_, err := spremiSadrzaj(ctx, "image/jpeg", jpg, sadrzaj.Veza{
-		Entitet: EntityPrijave, EntitetID: prijavaID, Uloga: ulogaSlike(id), Kanal: kanalPrijaveIz(ctx, r.db, prijavaID)})
+		Entitet: EntityPrijave, EntitetID: p.ID, Uloga: ulogaSlike(id), Kanal: prijavaChannel(p)})
 	return err
 }
 
