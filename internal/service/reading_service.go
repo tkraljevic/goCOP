@@ -892,11 +892,11 @@ func (s *ReadingService) postaviStadij(ctx context.Context, g *models.GaugeSumma
 // stadij, a najnovije ide u BezVodostaja. Letva koja nije bila iznad praga
 // i objekt ostaju kakvi jesu.
 func (s *ReadingService) zadrziVodostaj(ctx context.Context, g *models.GaugeSummary, pragovi *models.Station) error {
-	if pragovi == nil || g.StructureID != "" || g.Latest == nil || g.Latest.LevelCm != nil {
+	if pragovi == nil || !zadnjeBezVodostaja(g) {
 		return nil
 	}
 	iznad, err := s.repo.ZadnjeZaStadijGdje(ctx, g.StationID, g.Latest.MeasuredAt.Add(-ProzorDobrog), func(rd models.Reading) bool {
-		return rd.LevelCm != nil && pragovi.CalculateDefensePhase(*rd.LevelCm).InForce()
+		return pragovi.CalculateDefensePhase(*rd.LevelCm).InForce()
 	})
 	if err != nil || iznad == nil {
 		return err
@@ -906,6 +906,12 @@ func (s *ReadingService) zadrziVodostaj(ctx context.Context, g *models.GaugeSumm
 		g.BezVodostaja, g.Latest, g.Previous = g.Latest, prvo, drugo
 	}
 	return err
+}
+
+// zadnjeBezVodostaja javlja da najnovije očitanje letve nema vodostaj;
+// objekt se ne gleda.
+func zadnjeBezVodostaja(g *models.GaugeSummary) bool {
+	return g.StructureID == "" && g.Latest != nil && g.Latest.LevelCm == nil
 }
 
 // vodostajZaStadij je očitanje iz kojeg je stadij letve. Kad najnovije

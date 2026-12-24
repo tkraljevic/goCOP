@@ -30,7 +30,8 @@ const (
 	// KvarNepotvrden: vrijednost uređaja u kvaru koji je prepoznao program,
 	// ili koja čeka ručno očitanje (slučaj B)
 	KvarNepotvrden
-	// KvarNeprovjeren: kvar se trenutno ne da provjeriti (slučaj C)
+	// KvarNeprovjeren: kvar nije provjeren, jer provjera ne radi ili nije
+	// stigla u roku (slučaj C)
 	KvarNeprovjeren
 )
 
@@ -40,7 +41,7 @@ const (
 	RazlogVjerojatnogKvara = "mjerni uređaj je vjerojatno u kvaru"
 	RazlogVodeIspodDosega  = "voda je vjerojatno ispod dosega mjernog uređaja"
 	RazlogCekanjaRucnog    = "mjerni uređaj čeka ručno očitanje"
-	RazlogProvjeraNeRadi   = "provjera kvara trenutno ne radi"
+	RazlogProvjeraNeRadi   = "kvar mjernog uređaja nije provjeren"
 )
 
 // StanjeOcitanja je slučaj jednog očitanja i kratki razlog.
@@ -91,6 +92,8 @@ type KvarLetve struct {
 	kvarovi    []prepoznatKvar // kvarovi koje je prepoznao program u razdoblju dokumenta, i oni koji su prestali
 	cekaOd     time.Time       // od kada vrijednosti uređaja čekaju ručno očitanje; nula kad ne čekaju
 	greska     bool
+	// prijeNepoznato: vidi UredjajLetve
+	prijeNepoznato bool
 }
 
 // prepoznatKvar su puni sati od od do do u kojima je program prepoznao
@@ -112,20 +115,30 @@ type UredjajLetve struct {
 	kvarovi []prepoznatKvar
 	cekaOd  time.Time
 	greska  bool
+	// nepotpuno: vrijedi ono što se dotad znalo, a ostatak nije stigao u
+	// roku ili se nije dao pročitati (uredjajPopisa)
+	nepotpuno bool
+	// prijeNepoznato: ne zna se ni je li letva u ProzorDobrog bila iznad
+	// praga (letveZaUredjaj)
+	prijeNepoznato bool
 }
 
 // nestiglo je stanje uređaja koje nije stiglo u roku: slučaj C.
 var nestiglo = UredjajLetve{greska: true}
 
-// Neprovjereno javlja da se stanje uređaja nije dalo provjeriti (nije
-// stiglo u roku, letva još nije naučena ili se nije dalo pročitati), pa je
-// letva slučaj C; idući put može biti drukčije.
-func (u UredjajLetve) Neprovjereno() bool { return u.greska }
+// Neprovjereno javlja da se stanje uređaja nije dalo do kraja provjeriti
+// (nije stiglo u roku, letva još nije naučena ili se nije dalo pročitati),
+// pa idući put može biti drukčije i ne smije se dugo pamtiti.
+func (u UredjajLetve) Neprovjereno() bool { return u.greska || u.nepotpuno || u.prijeNepoznato }
+
+// nepotvrden javlja da uređaj ima kvar koji je prepoznao program ili čeka
+// ručno očitanje (slučaj B).
+func (u UredjajLetve) nepotvrden() bool { return len(u.kvarovi) > 0 || !u.cekaOd.IsZero() }
 
 // KvarIz slaže stanje kvara letve iz ručnih oznaka i stanja uređaja;
 // greskaOznaka javlja da se ručne oznake nisu dale pročitati.
 func KvarIz(oznake []models.KvarUredjaja, greskaOznaka bool, u UredjajLetve) KvarLetve {
-	return KvarLetve{provjereno: true, oznake: oznake, kvarovi: u.kvarovi, cekaOd: u.cekaOd, greska: greskaOznaka || u.greska}
+	return KvarLetve{provjereno: true, oznake: oznake, kvarovi: u.kvarovi, cekaOd: u.cekaOd, greska: greskaOznaka || u.greska, prijeNepoznato: u.prijeNepoznato}
 }
 
 // Neprovjeren javlja da se kvar letve ne da provjeriti (oznake ili stanje
@@ -364,7 +377,12 @@ func (p *ProvjeraKvara) Letve(ctx context.Context, st *models.Station, od, do ti
 // program, i oni koji su prestali. Nenaučenu letvu uči (najviše
 // plato.UcenjeZaDokument), pa ga popisi čitaju samo unutar roka.
 func (p *ProvjeraKvara) uredjajRazdoblja(ctx context.Context, sifra string, od, do time.Time) UredjajLetve {
-	u := p.cekanje(ctx, sifra)
+	return p.uzKvaroveRazdoblja(ctx, sifra, od, do, p.cekanje(ctx, sifra))
+}
+
+// uzKvaroveRazdoblja je stanje u s dodanim kvarovima koje je program
+// prepoznao u očitanjima letve od od do do.
+func (p *ProvjeraKvara) uzKvaroveRazdoblja(ctx context.Context, sifra string, od, do time.Time, u UredjajLetve) UredjajLetve {
 	if !p.provjerava(ctx, sifra) {
 		return u
 	}
@@ -391,16 +409,12 @@ func (p *ProvjeraKvara) Trenutno(ctx context.Context, st *models.Station, od tim
 		return KvarLetve{}
 	}
 	oz, greska := p.oznakeLetve(ctx, st.Code)
-	sada := p.sada()
-	var u UredjajLetve
+	u := p.cekanje(ctx, st.Code)
 	switch p.naucenost(ctx, st.Code) {
 	case plato.Naucena:
-		u = p.uredjajRazdoblja(ctx, st.Code, od, sada)
+		u = p.uzKvaroveRazdoblja(ctx, st.Code, od, p.sada(), u)
 	case plato.Nenaucena:
-		u = p.cekanje(ctx, st.Code)
 		u.greska = true
-	default:
-		u = p.cekanje(ctx, st.Code)
 	}
 	return KvarIz(oz, greska, u)
 }
@@ -460,12 +474,10 @@ func (p *ProvjeraKvara) cekanje(ctx context.Context, sifra string) UredjajLetve 
 	return u
 }
 
-// uredjaj je stanje uređaja letve bez ručnih oznaka za popise letava:
-// čekanje ručnog očitanja i kvar koji je prepoznao program i traje. Letva
-// koja još nije naučena je slučaj C; računalo bez arhive kvar ne
-// prepoznaje (BezProvjere).
-func (p *ProvjeraKvara) uredjaj(ctx context.Context, sifra string) UredjajLetve {
-	u := p.cekanje(ctx, sifra)
+// uzKvarKojiTraje je stanje u s dodanim kvarom koji je prepoznao program i
+// koji traje. Letva koja još nije naučena je slučaj C; računalo bez arhive
+// kvar ne prepoznaje (BezProvjere).
+func (p *ProvjeraKvara) uzKvarKojiTraje(ctx context.Context, sifra string, u UredjajLetve) UredjajLetve {
 	switch p.naucenost(ctx, sifra) {
 	case plato.BezArhive:
 		return u
@@ -483,23 +495,61 @@ func (p *ProvjeraKvara) uredjaj(ctx context.Context, sifra string) UredjajLetve 
 	return u
 }
 
-// uredjajPopisa je uredjaj, a letvi u B i svi kvarovi koje je program
-// prepoznao u ProzorDobrog: iz njih se traži zadnje dobro očitanje, pa
-// popis i stranica letve (Trenutno) nađu isto. Kvar koji traje javlja se
-// odmah; kad se ostali ne daju pročitati ili ne stignu, vrijedi samo on.
+// uredjajPopisa je stanje uređaja letve bez ručnih oznaka za popise letava:
+// čekanje ručnog očitanja, kvar koji traje, a letvi u B i svi kvarovi koje
+// je program prepoznao u ProzorDobrog. Iz njih se traži zadnje dobro
+// očitanje, pa popis i stranica letve (Trenutno) nađu isto. Što se već zna
+// javlja se odmah: najprije da letva čeka ručno očitanje, pa kvar koji
+// traje. Ako ostatak ne stigne u roku, vrijedi to. Letva koja čeka ručno
+// očitanje tako ne ostane bez stadija zadnjeg dobrog očitanja ni kad
+// provjera kvara kasni.
 func (p *ProvjeraKvara) uredjajPopisa(ctx context.Context, sifra string, javi func(UredjajLetve)) UredjajLetve {
-	u := p.uredjaj(ctx, sifra)
-	nepotvrden := len(u.kvarovi) > 0 || !u.cekaOd.IsZero()
-	if !nepotvrden || u.greska || p.naucenost(ctx, sifra) != plato.Naucena {
+	u := p.uredjajSada(ctx, sifra, javi)
+	if !u.nepotvrden() {
 		return u
 	}
+	return p.uzRanijeKvarove(ctx, sifra, u, javi)
+}
+
+// uredjajZida je uredjajPopisa koji ranije kvarove čita svakoj letvi, i
+// onoj čiji uređaj sada radi: svako očitanje na zidu ima svoj slučaj.
+func (p *ProvjeraKvara) uredjajZida(ctx context.Context, sifra string, javi func(UredjajLetve)) UredjajLetve {
+	return p.uzRanijeKvarove(ctx, sifra, p.uredjajSada(ctx, sifra, javi), javi)
+}
+
+// uredjajSada je stanje uređaja letve bez ručnih oznaka i bez kvarova koji
+// su prestali: čekanje ručnog očitanja, koje javi odmah, i kvar koji traje.
+func (p *ProvjeraKvara) uredjajSada(ctx context.Context, sifra string, javi func(UredjajLetve)) UredjajLetve {
+	u := p.cekanje(ctx, sifra)
+	p.javiCekanje(u, javi)
+	return p.uzKvarKojiTraje(ctx, sifra, u)
+}
+
+// uzRanijeKvarove je stanje u s dodanim svim kvarovima koje je program
+// prepoznao u ProzorDobrog. Dok ih čita, i kad se ne daju pročitati,
+// vrijedi u, označeno kao nepotpuno.
+func (p *ProvjeraKvara) uzRanijeKvarove(ctx context.Context, sifra string, u UredjajLetve, javi func(UredjajLetve)) UredjajLetve {
+	if u.greska || p.naucenost(ctx, sifra) != plato.Naucena {
+		return u
+	}
+	u.nepotpuno = true
 	javi(u)
 	sada := p.sada()
-	r := p.uredjajRazdoblja(ctx, sifra, sada.Add(-ProzorDobrog), sada)
-	if !r.greska {
-		u.kvarovi = slices.Concat(u.kvarovi, r.kvarovi)
+	r := p.uzKvaroveRazdoblja(ctx, sifra, sada.Add(-ProzorDobrog), sada, UredjajLetve{})
+	if r.greska {
+		return u
 	}
+	u.kvarovi, u.nepotpuno = slices.Concat(u.kvarovi, r.kvarovi), false
 	return u
+}
+
+// javiCekanje javlja da letva čeka ručno očitanje prije nego što se zna
+// ima li uređaj i kvar; dotad su ostale njegove vrijednosti slučaj C.
+func (p *ProvjeraKvara) javiCekanje(u UredjajLetve, javi func(UredjajLetve)) {
+	if !u.cekaOd.IsZero() {
+		u.greska, u.nepotpuno = true, true
+		javi(u)
+	}
 }
 
 // krajCitanja je do kada se čitaju očitanja za kvar dokumenta koji

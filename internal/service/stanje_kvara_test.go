@@ -218,7 +218,7 @@ func TestNapomenaVodostajaUSektorskomTekstu(t *testing.T) {
 		{Postaja: "Ravna – Brdo", Sat: "07:00"},
 		{Postaja: "Ravna – Most", Sat: "07:00", Vrijednost: "+250", Jedinica: "cm"},
 	})
-	want := "Ravna – Ravnica 07:00 +412 cm (nije provjereno: provjera kvara trenutno ne radi); Ravna – Dolac — (mjerni uređaj je u kvaru); Ravna – Most 07:00 +250 cm"
+	want := "Ravna – Ravnica 07:00 +412 cm (nije provjereno: kvar mjernog uređaja nije provjeren); Ravna – Dolac — (mjerni uređaj je u kvaru); Ravna – Most 07:00 +250 cm"
 	if got != want {
 		t.Errorf("tekst:\n%q\n%q", got, want)
 	}
