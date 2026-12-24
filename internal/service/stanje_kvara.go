@@ -294,39 +294,59 @@ func (p *ProvjeraKvara) Letve(ctx context.Context, st *models.Station, od, do ti
 	if p == nil || st == nil || st.Code == "" {
 		return KvarLetve{}
 	}
-	k := KvarLetve{provjereno: true}
-	sifra := st.Code
-	if p.oznake != nil {
-		oz, err := p.oznake(ctx, sifra)
-		if err != nil {
-			log.Printf("oznake kvara letve %s se ne daju pročitati: %v", sifra, err)
-			k.greska = true
-		}
-		k.oznake = oz
+	oznake, bezOznaka := p.oznakeLetve(ctx, st.Code)
+	cekaOd, bezCekanja := p.cekanjeOd(ctx, st.Code)
+	kvarovi, bezKvarova := p.prepoznatiKvarovi(ctx, st.Code, od, krajCitanja(do, p.sada()))
+	return KvarLetve{provjereno: true, oznake: oznake, kvarovi: kvarovi, cekaOd: cekaOd, greska: bezOznaka || bezCekanja || bezKvarova}
+}
+
+// oznakeLetve su ručne oznake kvara letve i je li ih se dalo pročitati.
+func (p *ProvjeraKvara) oznakeLetve(ctx context.Context, sifra string) ([]models.KvarUredjaja, bool) {
+	if p.oznake == nil {
+		return nil, false
 	}
-	if p.cekanja != nil {
-		c, err := p.cekanja.CekanjeRucnog(ctx, sifra, p.sada())
-		if err != nil {
-			log.Printf("čekanje ručnog očitanja letve %s se ne da pročitati: %v", sifra, err)
-			k.greska = true
-		} else if c.Ceka() {
-			k.cekaOd = c.Od
-		}
+	oz, err := p.oznake(ctx, sifra)
+	if err != nil {
+		log.Printf("oznake kvara letve %s se ne daju pročitati: %v", sifra, err)
+		return nil, true
 	}
+	return oz, false
+}
+
+// cekanjeOd je od kada vrijednosti uređaja letve čekaju ručno očitanje; nula
+// kad ne čekaju. greska javlja da se čekanje nije dalo pročitati.
+func (p *ProvjeraKvara) cekanjeOd(ctx context.Context, sifra string) (od time.Time, greska bool) {
+	if p.cekanja == nil {
+		return time.Time{}, false
+	}
+	c, err := p.cekanja.CekanjeRucnog(ctx, sifra, p.sada())
+	if err != nil {
+		log.Printf("čekanje ručnog očitanja letve %s se ne da pročitati: %v", sifra, err)
+		return time.Time{}, true
+	}
+	if !c.Ceka() {
+		return time.Time{}, false
+	}
+	return c.Od, false
+}
+
+// prepoznatiKvarovi su kvarovi letve koje je prepoznao program u očitanjima
+// od od do do, bez ručnih oznaka; greska javlja da se kvar nije dao
+// provjeriti.
+func (p *ProvjeraKvara) prepoznatiKvarovi(ctx context.Context, sifra string, od, do time.Time) (out []prepoznatKvar, greska bool) {
 	if p.mjerila == nil || p.mjerila.Izuzeta(ctx, sifra) {
-		return k
+		return nil, false
 	}
-	kv, err := p.mjerila.KvaroviRazdoblja(ctx, sifra, od, krajCitanja(do, p.sada()))
+	kv, err := p.mjerila.KvaroviRazdoblja(ctx, sifra, od, do)
 	if err != nil {
 		log.Printf("kvar mjernog uređaja letve %s se ne da provjeriti: %v", sifra, err)
-		k.greska = true
 	}
 	for _, x := range kv {
 		if x.Oznaka == nil {
-			k.kvarovi = append(k.kvarovi, prepoznatKvar{od: x.Od, do: x.Do, razlog: razlogPrepoznatog(x)})
+			out = append(out, prepoznatKvar{od: x.Od, do: x.Do, razlog: razlogPrepoznatog(x)})
 		}
 	}
-	return k
+	return out, err != nil
 }
 
 // krajCitanja je do kada se čitaju očitanja za kvar dokumenta koji
