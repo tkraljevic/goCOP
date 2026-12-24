@@ -16,7 +16,7 @@
   </div>
 </div>
 
-<form class="form-page form-wide" method="POST" action="{{if .IsEdit}}/structures/update{{else}}/structures/create{{end}}">
+<form class="form-page form-wide" method="POST" action="{{if .IsEdit}}/structures/update{{else}}/structures/create{{end}}" data-zadrzi-upisano>
   {{if .IsEdit}}<input type="hidden" name="id" value="{{.Structure.ID}}"><input type="hidden" name="code" value="{{.Structure.Code}}">{{end}}
   {{/* Sustav kote šalje se kakav jest: za novi objekt rukovatelj već upisuje TRST, a stari zapis bez
        sustava ne smije ga dobiti samim spremanjem. */}}
@@ -237,6 +237,7 @@
       </div>
       <div class="urednik-polje form-control" id="notes-visual" contenteditable="true" spellcheck="true">{{renderMarkdown .Structure.Notes}}</div>
       <textarea id="notes" name="notes" class="form-control mono" rows="14" hidden>{{.Structure.Notes}}</textarea>
+      <input type="hidden" id="notes-prikaz" name="notes_prikaz" data-zadrzi>
     </div>
     <div class="form-help">Sprema se kao Markdown. Vizualni prikaz podržava naslove, podebljano, kurziv, popise i poveznice; gumb Markdown otvara izvorni tekst.</div>
   </div>
@@ -333,6 +334,19 @@
     });
     form.addEventListener('submit', function () {
       if (source.hidden) source.value = markdown();
+    });
+    // Opis vraćen poslije odbijenog spremanja (initZadrziUpisano). Vraća se
+    // prikaz kakav je bio: iz Markdowna bi se složio drukčije i takav spremio.
+    // Polje počinje s „prikaz:”, a kad je bio otvoren izvorni tekst, piše „izvor”.
+    var prikaz = document.getElementById('notes-prikaz');
+    form.addEventListener('submit', function () { prikaz.value = source.hidden ? 'prikaz:' + visual.innerHTML : 'izvor'; });
+    prikaz.addEventListener('change', function () {
+      if (!prikaz.value) return;
+      var vizualno = prikaz.value.indexOf('prikaz:') === 0;
+      if (vizualno) visual.innerHTML = prikaz.value.slice('prikaz:'.length);
+      visual.hidden = !vizualno;
+      source.hidden = vizualno;
+      toggle.textContent = vizualno ? 'Markdown' : 'Vizualno';
     });
   })();
 </script>
