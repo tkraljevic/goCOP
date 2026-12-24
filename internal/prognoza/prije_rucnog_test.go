@@ -640,6 +640,26 @@ func TestPrijeRucnogUPolaSata(t *testing.T) {
 	}
 }
 
+// Ručno na puni sat slagalo se s uređajem, a ono pola sata poslije nije.
+// Oba su u istom satu računa, ali se zbog drugog ne čiste sati prije prvog.
+func TestPrijeRucnogUPolaSataPoslijeDobrog(t *testing.T) {
+	for _, prethodno := range []int{73, 56} {
+		p := novaPrijeRucnog(t, svaki)
+		p.rucno(prethodno, 101)
+		p.rucnoU(80, 0, 102)
+		p.rucnoU(80, 30, 148)
+		ulaz := p.ulaz()
+		for h := prethodno; h < 80; h++ {
+			if ulaz[h] != 100 {
+				t.Errorf("prethodno u %d. satu: %d. sat %v, želim uređaj, 100", prethodno, h, ulaz[h])
+			}
+		}
+		if ulaz[80] != 102 || ulaz[81] != 148 {
+			t.Errorf("prethodno u %d. satu: ručna u nizu %v i %v", prethodno, ulaz[80], ulaz[81])
+		}
+	}
+}
+
 // Letva koja ne javlja popunjava se iz susjeda ili s druge obale. Kad se
 // ondje ručno ne slaže s uređajem, razlika ne smije ni kroz popunu ući kao
 // skok u jednom satu.

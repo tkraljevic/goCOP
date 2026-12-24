@@ -35,13 +35,14 @@ func (s sirovoOcitanje) imaRucniVodostaj() bool {
 // prvog u nizu (plato.Kvar.RucnaOd) do onoga koje je pokrenulo čekanje k.
 // Očitanje točno u pola sata stoji i u satu prije (poSatu), pa se označi i
 // taj sat: inače bi ručno bilo samo sebi prethodno, a uređaj prije njega
-// ostao u računu.
+// ostao u računu. Kad je u satu prije drugo, ranije ručno, ono se slagalo.
 func oznaciNeslaganje(sati map[int64]sirovoOcitanje, k plato.Kvar) {
 	if k.RucnaOd.IsZero() {
 		return
 	}
-	for t := slices.Min(SatiZaOcitanje(k.RucnaOd.Unix())); t <= k.Od.Unix()/3600; t++ {
-		if s := sati[t]; s.imaRucniVodostaj() {
+	od := k.RucnaOd.Unix()
+	for t := slices.Min(SatiZaOcitanje(od)); t <= k.Od.Unix()/3600; t++ {
+		if s := sati[t]; s.imaRucniVodostaj() && s.rucnoKad >= od {
 			s.neSlazeSe = true
 			sati[t] = s
 		}

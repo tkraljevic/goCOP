@@ -1226,6 +1226,9 @@ type sirovoOcitanje struct {
 	// je bliže punom satu. U račun ulazi tek kad se uređaj iz tog sata
 	// izbaci (izbaciUredjaj).
 	istisnuto istisnutoRucno
+	// rucnoKad je sekunda ručnog vodostaja iz tog sata, svojeg ili
+	// istisnutog; nula kad ga nema. Ručno u pola sata stoji u dva sata.
+	rucnoKad int64
 	// umjestoUredjaja: sat je ručnom pripao tek kad je uređaj izbačen
 	umjestoUredjaja bool
 	// neSlazeSe: ručno očitanje iz tog sata ne slaže se s uređajem, a od
@@ -1257,7 +1260,7 @@ type istisnutoRucno struct {
 // očitanju kad ga u tom satu ima, a inače ostaje bez vrijednosti.
 func izbaciUredjaj(sati map[int64]sirovoOcitanje, sat int64) {
 	if r := sati[sat].istisnuto; r.cm.Valid || r.q.Valid {
-		sati[sat] = sirovoOcitanje{cm: r.cm, q: r.q, rucno: true, umjestoUredjaja: true}
+		sati[sat] = sirovoOcitanje{cm: r.cm, q: r.q, rucno: true, rucnoKad: sati[sat].rucnoKad, umjestoUredjaja: true}
 		return
 	}
 	delete(sati, sat)
@@ -1366,6 +1369,11 @@ func (p ocitanjaPoSatu) vrijednosti() map[int64]sirovoOcitanje {
 			s.istisnuto = istisnutoRucno{cm: r.cm, q: r.q}
 			sati[sat] = s
 		}
+	}
+	for sat, kad := range p.rucna.kad {
+		s := sati[sat]
+		s.rucnoKad = kad
+		sati[sat] = s
 	}
 	return sati
 }
