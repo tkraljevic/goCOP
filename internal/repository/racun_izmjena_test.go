@@ -491,3 +491,50 @@ func TestIzmjenaSamoZaRacune(t *testing.T) {
 		t.Errorf("vrijede %d, zastarjele %d", len(vrijede), len(stare))
 	}
 }
+
+// Prijava s vremenom iz budućnosti, s računala kojem sat žuri ili sa stare
+// površine, ne ostaje zauvijek zadnja: vrijedi najviše vrijeme oznake, pa je
+// sljedeća prava prijava kasnija i vidi se na oba računala.
+func TestPrijavaIzBuducnostiNeOstaje(t *testing.T) {
+	for _, krivo := range []string{time.Now().AddDate(1, 0, 0).Format(time.RFC3339), "9999-12-31T23:30:00-05:00"} {
+		a, b := noviCvor(t, "ured-a"), noviCvor(t, "ured-b")
+		prekjucer := time.Now().Add(-48 * time.Hour)
+		v := sPoljem(t, verzijaRacuna(t, noviRacun("ana.anic"), prekjucer, prekjucer, 1, nil), "last_login_at", krivo)
+		oznaka, _ := ledger.VrijemeOznake(v.VersionID)
+		id := uuid.MustParse(v.EntityID)
+		primi(t, a, []ledger.Version{v})
+		primi(t, b, []ledger.Version{v})
+		uBazi(t, b, `UPDATE users SET last_login_at = ?`, time.Now().AddDate(1, 0, 0).UTC()) // kako je upisao stariji program
+		pokreniIznova(t, a, b)
+		for _, c := range []*cvor{a, b} {
+			if ima := korisnikNa(t, c, id).LastLoginAt; ima == nil || !ima.Equal(oznaka) {
+				t.Errorf("%s, %s: prijava %v, a treba %v", krivo, c.ime, ima, oznaka)
+			}
+		}
+		prijava := time.Now()
+		nuzno(t, NewUserRepository(b.db, b.rec).MarkLogin(id, prijava))
+		posalji(t, b, a)
+		pokreniIznova(t, a, b)
+		for _, c := range []*cvor{a, b} {
+			if ima := korisnikNa(t, c, id).LastLoginAt; ima == nil || !ima.Equal(prijava) {
+				t.Errorf("%s, %s: poslije prijave %v, a treba %v", krivo, c.ime, ima, prijava)
+			}
+		}
+	}
+}
+
+// Prijava na računalu kojem sat kasni ne zamjenjuje kasniju koja je već
+// poznata, i ne upisuje se u knjigu
+func TestRanijaPrijavaSeNeBiljezi(t *testing.T) {
+	c := noviCvor(t, "ured")
+	r := NewUserRepository(c.db, c.rec)
+	u := noviRacun("ana.anic")
+	nuzno(t, r.CreateUser(&u, nil))
+	prijava := time.Now()
+	nuzno(t, r.MarkLogin(u.ID, prijava))
+	prije := brojVerzijaUKnjizi(t, c)
+	nuzno(t, r.MarkLogin(u.ID, prijava.Add(-72*time.Hour)))
+	if ima := korisnikNa(t, c, u.ID).LastLoginAt; !ima.Equal(prijava) || brojVerzijaUKnjizi(t, c) != prije {
+		t.Errorf("prijava %v, a treba %v; verzija %d, a treba %d", ima, prijava, brojVerzijaUKnjizi(t, c), prije)
+	}
+}

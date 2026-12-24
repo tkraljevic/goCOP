@@ -108,12 +108,17 @@ func vazecaVerzija(ctx context.Context, rec *ledger.Recorder, entitet, id string
 	return &odlucuje, err
 }
 
-// zadnjaPrijava je vrijeme prijave iz verzije računa; nulto kad je nema
+// zadnjaPrijava je vrijeme prijave iz verzije računa, najviše vrijeme iz njezine
+// oznake: prijava s računala kojem sat žuri inače bi zauvijek ostala zadnja.
+// Nulto je kad prijave nema.
 func zadnjaPrijava(v ledger.Version) time.Time {
 	var p struct {
 		Prijava time.Time `json:"last_login_at"`
 	}
 	_ = json.Unmarshal(v.Payload, &p) // verzija koja se ne da pročitati nema prijavu
+	if oznaka, _ := ledger.VrijemeOznake(v.VersionID); p.Prijava.Truncate(time.Millisecond).After(oznaka) {
+		return oznaka
+	}
 	return p.Prijava
 }
 

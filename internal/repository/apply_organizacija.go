@@ -110,6 +110,9 @@ func primijeniKorisnika(ctx context.Context, tx *sql.Tx, v ledger.Version) error
 	}
 	u := uv.User
 	u.PasswordHash = uv.PasswordHash
+	if prijava := zadnjaPrijava(v); !prijava.IsZero() {
+		u.LastLoginAt = &prijava
+	}
 	izmijenjen := u.UpdatedAt
 	if vrijedi := vrijemeIzmjene(v); !vrijedi.IsZero() && !vrijedi.Equal(izmijenjen.Truncate(time.Millisecond)) {
 		izmijenjen = vrijedi
@@ -245,12 +248,13 @@ func primijeniIzdavateljaPotpisa(ctx context.Context, tx *sql.Tx, v ledger.Versi
 }
 
 // upisiNajkasnijuPrijavu: zadnja prijava računa je najkasnija iz svih
-// njegovih verzija u knjizi, i zastarjelih
+// njegovih verzija u knjizi, i zastarjelih. Prijavu iz budućnosti, koju je na
+// površini mogao ostaviti stariji program, zamjenjuje i kad je kasnija.
 func upisiNajkasnijuPrijavu(ctx context.Context, tx *sql.Tx, id string) error {
 	verzije, err := sveVerzijeTx(ctx, tx, EntityUsers, id)
 	if v, ima := najkasnijaPrijava(verzije); err == nil && ima {
 		kad := zadnjaPrijava(v).UTC()
-		_, err = tx.ExecContext(ctx, `UPDATE users SET last_login_at = ? WHERE id = ? AND (last_login_at IS NULL OR last_login_at < ?)`, kad, id, kad)
+		_, err = tx.ExecContext(ctx, `UPDATE users SET last_login_at = ? WHERE id = ? AND (last_login_at IS NULL OR last_login_at < ? OR last_login_at > ?)`, kad, id, kad, time.Now().UTC())
 	}
 	return err
 }

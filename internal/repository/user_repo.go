@@ -1102,7 +1102,7 @@ func (r *UserRepository) upisiLozinku(userID uuid.UUID, sazetak string, promijen
 // svaka prijava pisala verziju, sinkronizacija bi prenosila stotine zapisa
 // dnevno bez ijednog novog podatka. Točnost na dan je dovoljna za pitanje
 // zbog kojeg se ovo bilježi — tko je preuzeo račun i tko program stvarno
-// koristi.
+// koristi. Prijava ranija od poznate ne bilježi se: računalu kasni sat.
 func (r *UserRepository) MarkLogin(userID uuid.UUID, at time.Time) error {
 	at = at.UTC()
 	ctx := context.Background()
@@ -1119,7 +1119,7 @@ func (r *UserRepository) MarkLogin(userID uuid.UUID, at time.Time) error {
 	if err := tx.QueryRow("SELECT last_login_at FROM users WHERE id = ?", userID.String()).Scan(&last); err != nil {
 		return err
 	}
-	if last.Valid && sameDay(last.Time.UTC(), at) {
+	if last.Valid && (sameDay(last.Time.UTC(), at) || at.Before(last.Time)) {
 		return nil
 	}
 
