@@ -125,7 +125,7 @@ func TestListKojemuIzvornikNijeOvdje(t *testing.T) {
 		t.Fatal(err)
 	}
 	perms := models.NewUserPermissions(*rukovodi)
-	if err := o.vodH.izvornikOvjere(ctx, o.vod, perms, &ovjeren, nil); err != service.ErrIzvornikNijeOvdje {
+	if err := o.vodH.izvornikOvjere(ctx, o.vod, perms, &ovjeren, nil, time.Now()); err != service.ErrIzvornikNijeOvdje {
 		t.Errorf("izvornikOvjere bez izvornika ovdje: %v", err)
 	}
 	if iz, err := o.repo.GetIzvornik(ctx, l.ID); err != nil || iz == nil || iz.Otisak != otisak {

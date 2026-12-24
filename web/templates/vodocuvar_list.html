@@ -43,6 +43,22 @@
 {{with .ObjasnjenjeNaVrhu}}<p class="page-desc list-objasnjenje">{{.}}</p>{{end}}
 {{end}}
 
+{{/* List je predan ili ovjeren, a potpis nije dospio u PDF: dovršava ga tko ga je dao, ostali samo vide da manjka. */}}
+{{with .Izvornik}}{{if or .BezPredaje .BezOvjere}}
+<section class="list-kartica">
+  <h2>{{icon "triangle-alert"}} {{if .BezPredaje}}Potpisani PDF ovog lista nije nastao{{else}}Ovjera nije upisana u PDF ovog lista{{end}}</h2>
+  {{if .Ponovno}}
+  <p class="list-ploca-tekst">List ostaje {{if $l.Potvrden}}ovjeren{{else}}predan{{end}} i ništa ne upisuješ iznova, samo ga još jednom potpiši. Ako si to već učinio na drugom računalu, PDF možda još stiže, pa prvo pričekaj razmjenu.{{if and .BezPredaje (not $.Moj)}} Pričekaj i da se prvo potpiše vodočuvar: ako potpišeš prije njega, on svoj potpis više neće moći dodati.{{end}}</p>
+  <form method="POST" action="/vodocuvar/{{$l.ID}}/radnja" class="list-ovjera">
+    <input type="hidden" name="radnja" value="potpisi-ponovno">
+    {{if $.ImaKljuc}}<div class="form-group list-polje">{{icon "lock"}}<label class="form-label" for="lozinka-ponovno">Lozinka za potpis</label><input type="password" class="form-control" id="lozinka-ponovno" name="lozinka" autocomplete="current-password" placeholder="upiši lozinku" required></div>{{end}}
+    {{if and .BezPredaje (not $.Moj)}}<label class="checkbox-label"><input type="checkbox" name="bez_predaje" value="1" required> Upisujem ovjeru bez potpisa vodočuvara</label>{{end}}
+    <button type="submit" class="btn btn-primary">Potpiši ponovno</button>
+  </form>
+  {{else}}<p class="list-ploca-tekst">Ponovno ga potpisuje {{if .BezPredaje}}{{$l.Ime}}{{else}}{{$l.Potvrdio}}{{end}}, na stranici ovog lista.</p>{{end}}
+</section>
+{{end}}{{end}}
+
 {{/* Na širokom list i kartice ispod njega stoje lijevo, a ploča desno. Na uskom idu redom iz koda: list, ploča, zadaci, prilozi. */}}
 <div{{if $ploca}} class="stupci-stranice list-stupci"{{end}}>
 {{if $obrazac}}
@@ -167,6 +183,8 @@
       {{if .Simulacija}}<span class="form-help">simulirani ključ, bez lozinke</span>
       {{else if .ImaKljuc}}<div class="form-group list-polje">{{icon "lock"}}<label class="form-label" for="lozinka-ovjera">Lozinka za potpis</label><input type="password" class="form-control" id="lozinka-ovjera" name="lozinka" autocomplete="current-password" placeholder="upiši lozinku" required></div>{{end}}
       {{if .OvjeraUmjesto}}<label class="checkbox-label"><input type="checkbox" name="umjesto" value="1" required> Ovjeravam umjesto rukovoditelja branjenog područja</label>{{end}}
+      {{if .Izvornik.BezPredaje}}<span class="form-help">Potpis vodočuvara još nije u PDF-u. Ako list ovjeriš sada, on ga više neće moći dodati.</span>
+      <label class="checkbox-label"><input type="checkbox" name="bez_predaje" value="1" required> Ovjeravam bez potpisa vodočuvara</label>{{end}}
       <button type="submit" class="btn btn-primary">Ovjeri list</button>
     </form>
     {{end}}

@@ -42,7 +42,7 @@ func TestOvjerenListSeNeOvjeravaPonovno(t *testing.T) {
 	if err := o.repo.Save(ctx, l); err != nil {
 		t.Fatal(err)
 	}
-	if err := o.vodH.izvornikPredaje(ctx, o.vod, l, nil); err != nil {
+	if err := o.vodH.izvornikPredaje(ctx, o.vod, l, nil, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 
