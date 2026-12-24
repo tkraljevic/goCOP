@@ -104,6 +104,18 @@ func verzijaRacuna(t *testing.T, u models.User, kad, izmjena time.Time, n int, u
 	return v
 }
 
+// sPoljem je verzija v s drugom vrijednošću jednog polja u sadržaju
+func sPoljem(t *testing.T, v ledger.Version, polje string, vrijednost any) ledger.Version {
+	t.Helper()
+	sadrzaj := map[string]any{}
+	nuzno(t, json.Unmarshal(v.Payload, &sadrzaj))
+	sadrzaj[polje] = vrijednost
+	var err error
+	v.Payload, err = json.Marshal(sadrzaj)
+	nuzno(t, err)
+	return v
+}
+
 // slucajnaPovijest su verzije jednog računa: izmjene, prijave sa starim
 // podacima, izmjene s računala kojem sat kasni i brisanja
 func slucajnaPovijest(t *testing.T, r *rand.Rand, u models.User) []ledger.Version {
@@ -283,6 +295,43 @@ func TestVrijemeIzmjeneRacuna(t *testing.T) {
 	pokreniIznova(t, c)
 	if l := stupacRacuna(t, c, u.ID, "password_hash"); l != "nova" {
 		t.Errorf("izmjena poslije vremena iz budućnosti ne vrijedi: %q", l)
+	}
+}
+
+// Račun s vremenom izmjene prije početka računanja vremena primi se i obnovi
+// pri pokretanju kao svaki drugi, izvan mreže i u njoj, i kad je sam i kad
+// prije njega ima ispravnu verziju. O njemu odlučuje oznaka.
+func TestVrijemeIzmjenePrijePocetka(t *testing.T) {
+	sat := time.Now().Add(-time.Hour).Truncate(time.Millisecond)
+	for _, kad := range []string{"0000-06-01T00:00:00Z", "0001-01-01T00:00:00+02:00", "0001-01-01T00:00:00Z", "0001-01-01T00:00:00.0004Z"} {
+		u := noviRacun("ana.anic")
+		cudna := sPoljem(t, verzijaRacuna(t, u, sat.Add(time.Minute), sat, 1, func(u *models.User) { u.Phone = "cudna" }), "updated_at", kad)
+		if ima := vrijemeIzmjene(cudna); !ima.Equal(sat.Add(time.Minute)) {
+			t.Errorf("%s: vrijeme izmjene %v, a treba vrijeme oznake", kad, ima)
+		}
+		for naziv, povijest := range map[string][]ledger.Version{
+			"sama":            {cudna},
+			"poslije druge":   {verzijaRacuna(t, u, sat, sat, 0, nil), cudna},
+			"prije spomenika": {cudna, verzijaRacuna(t, u, sat.Add(2*time.Minute), sat, 2, nil)},
+		} {
+			telefon := "cudna"
+			if naziv == "prije spomenika" {
+				povijest[1].Archived, telefon = true, ""
+			}
+			m := novaMreza(t, laptopMreze)
+			for _, c := range []*cvor{noviCvor(t, "bez-mreze"), m.kljucem, m.ostala[0]} {
+				primi(t, c, povijest)
+				pokreniIznova(t, c)
+				if ima := stupacRacuna(t, c, u.ID, "phone"); ima != telefon {
+					t.Errorf("%s, %s, %s: telefon %q, a treba %q", kad, naziv, c.ime, ima, telefon)
+				} else if ima != "" && !korisnikNa(t, c, u.ID).UpdatedAt.Equal(sat.Add(time.Minute)) {
+					t.Errorf("%s, %s, %s: na površini vrijeme izmjene %v", kad, naziv, c.ime, korisnikNa(t, c, u.ID).UpdatedAt)
+				}
+			}
+		}
+	}
+	if v := vazeciRacun(nil); v.VersionID != "" {
+		t.Errorf("iz prazne povijesti odlučuje %s", v.VersionID)
 	}
 }
 

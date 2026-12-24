@@ -111,16 +111,16 @@ func primijeniKorisnika(ctx context.Context, tx *sql.Tx, v ledger.Version) error
 	u := uv.User
 	u.PasswordHash = uv.PasswordHash
 	izmijenjen := u.UpdatedAt
-	if najvise, ima := ledger.VrijemeOznake(v.VersionID); ima && izmijenjen.Truncate(time.Millisecond).After(najvise) {
-		izmijenjen = najvise
+	if vrijedi := vrijemeIzmjene(v); !vrijedi.IsZero() && !vrijedi.Equal(izmijenjen.Truncate(time.Millisecond)) {
+		izmijenjen = vrijedi
 	}
 	// Lozinka: verzije zapisane prije nego što je sažetak počeo putovati
 	// nemaju ga, pa se u tom slučaju čuva onaj koji na ovom čvoru već
 	// stoji — inače bi sinkronizacija zaključala korisnika.
 	// Prijava: najkasnija koju knjiga zna (upisiNajkasnijuPrijavu), jer je
 	// svaki čvor vidio svoje.
-	// Vrijeme izmjene: najviše vrijeme oznake (vrijemeIzmjene), da sljedeća
-	// izmjena bude poslije njega.
+	// Vrijeme izmjene: ono po kojem se odlučuje (vrijemeIzmjene), da sljedeća
+	// izmjena bude poslije njega, a prijava ga prenese.
 	// Potvrda adrese za PIN ide s verzijom kakva jest: verzija bez nje
 	// (zapisana prije nego što je postojala ili s uklonjenom potvrdom)
 	// ostavlja račun bez potvrde.

@@ -31,18 +31,19 @@ var izmjenaVrijediOd time.Time
 
 // vrijemeIzmjene je vrijeme zadnje prave izmjene računa u verziji, najviše
 // vrijeme iz njezine oznake: verzija s vremenom iz budućnosti inače bi
-// zaustavila sve kasnije izmjene. Kad se vrijeme izmjene ne da pročitati,
-// vrijedi vrijeme oznake.
+// zaustavila sve kasnije izmjene. Kad se vrijeme izmjene ne da pročitati ili
+// je prije početka računanja vremena (godina 1), vrijedi vrijeme oznake.
 func vrijemeIzmjene(v ledger.Version) time.Time {
 	oznaka, _ := ledger.VrijemeOznake(v.VersionID)
 	var p struct {
 		UpdatedAt time.Time `json:"updated_at"`
 	}
 	err := json.Unmarshal(v.Payload, &p)
-	if err != nil || p.UpdatedAt.IsZero() || p.UpdatedAt.After(oznaka) || oznaka.Before(izmjenaVrijediOd) {
+	izmjena := p.UpdatedAt.Truncate(time.Millisecond) // kao u oznaci
+	if err != nil || !izmjena.After(time.Time{}) || izmjena.After(oznaka) || oznaka.Before(izmjenaVrijediOd) {
 		return oznaka
 	}
-	return p.UpdatedAt.Truncate(time.Millisecond) // kao u oznaci
+	return izmjena
 }
 
 // zastarjela je verzija računa koja ne odlučuje i verzija zbog koje je tako
@@ -51,7 +52,8 @@ type zastarjela struct {
 }
 
 // poIzmjeni dijeli verzije računa (redom oznaka) na one koje vrijede i
-// zastarjele. Verzije drugih zapisa vrijede sve.
+// zastarjele. Prva živa i svaki spomenik vrijede uvijek, pa od barem jedne
+// verzije barem jedna i vrijedi. Verzije drugih zapisa vrijede sve.
 func poIzmjeni(entitet string, verzije []ledger.Version) (vrijede []ledger.Version, stare []zastarjela) {
 	if entitet != EntityUsers {
 		return verzije, nil
@@ -62,7 +64,7 @@ func poIzmjeni(entitet string, verzije []ledger.Version) (vrijede []ledger.Versi
 		t := vrijemeIzmjene(v)
 		switch {
 		case v.Archived:
-		case t.Before(zadnja):
+		case izmjena.VersionID != "" && t.Before(zadnja):
 			stare = append(stare, zastarjela{v: v, zbog: izmjena})
 			continue
 		default:
@@ -74,11 +76,14 @@ func poIzmjeni(entitet string, verzije []ledger.Version) (vrijede []ledger.Versi
 }
 
 // vazeciRacun je verzija računa koja odlučuje, iz povijesti od najnovije
-// prema najstarijoj
+// prema najstarijoj; prazna kad je povijest prazna
 func vazeciRacun(povijest []ledger.Version) ledger.Version {
 	redom := slices.Clone(povijest)
 	slices.Reverse(redom)
 	vrijede, _ := poIzmjeni(EntityUsers, redom)
+	if len(vrijede) == 0 {
+		return ledger.Version{}
+	}
 	return vrijede[len(vrijede)-1]
 }
 
