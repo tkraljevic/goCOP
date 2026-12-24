@@ -345,6 +345,20 @@
 <script src="{{statika "js/sredstva-prikaz.js"}}" defer></script>
 {{end}}
 
+{{/* Pošiljke kojima je zaprimljeno više nego što je poslano; argument je
+     stranica Sredstava. Program ih samo pokaže, a višak ispravlja odredište. */}}
+{{define "viskoviPosiljaka"}}{{if .Viskovi}}
+<section class="os-kartica" aria-labelledby="sr-visak-naslov">
+  <h2 id="sr-visak-naslov">Zaprimljeno više nego što je poslano</h2>
+  <p class="sr-opis">Zaprimanje je upisano više puta, npr. na dva računala koja još nisu bila povezana. Zato u stanju odredišta piše više nego što je poslano. Program to ne ispravlja sam, a pošiljka ostaje na ovom popisu i kad se stanje ispravi. Provjeri koliko je stvarno stiglo i je li višak već ispravljen. Ako nije, u skladištu ga otpisuje skladištar ili uprava, a na terenu ga kao utrošak upisuje skladište koje je robu izdalo. Ako to nisi ti, javi im.</p>
+  {{range .Viskovi}}{{$s := .Slanje}}
+  <div class="dez-plan sr-posiljka-redak"><span>{{.Odakle}} → {{.Kamo}} · {{$s.VrstaNaziv}}{{if and $s.Oblik (ne $s.Oblik "OSNOVNI")}}, {{oblik $s.Oblik}}{{end}}
+    <small>poslano {{kolicina .Poslano}} {{$s.Jedinica}}, {{$s.Datum.Format "2.1.2006."}} · zaprimljeno {{kolicina .Zaprimljeno}} {{$s.Jedinica}} · višak {{kolicina .Visak}} {{$s.Jedinica}}</small></span>
+    {{if and $.SmijePisati $.Skladiste}}{{if eq $s.PremaSkladisteID $.Skladiste.ID}}<a href="/sredstva/skladista/{{$s.PremaSkladisteID}}/promet/novo?vrsta=OTPIS&amp;sredstvo={{$s.VrstaID}}&amp;oblik={{$s.Oblik}}" class="btn btn-secondary btn-sm">Otpiši višak</a>{{end}}{{end}}</div>
+  {{end}}
+</section>
+{{end}}{{end}}
+
 {{define "sredstvaTraka"}}
 {{with .CipoviSektora}}
 <div class="ocitanja-cipovi cipovi-stranice akti-sektori" role="group" aria-label="{{term "sektor"}}">

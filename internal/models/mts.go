@@ -350,6 +350,9 @@ type Posiljka struct {
 // NaPutu je količina koja još nije stigla
 func (p Posiljka) NaPutu() float64 { return -p.Slanje.Kolicina - p.Zaprimljeno }
 
+// Visak je količina zaprimljena preko poslanog
+func (p Posiljka) Visak() float64 { return -p.NaPutu() }
+
 // MjestoTerena je mjesto na terenu kako ga promet nosi; isti skup polja
 // znači isto mjesto, pa se po njemu zbraja što je gdje
 type MjestoTerena struct {

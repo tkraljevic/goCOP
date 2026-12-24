@@ -40,6 +40,12 @@ func (s *MtsService) NaPutu(ctx context.Context, f repository.FiltarPosiljki) ([
 	return s.repo.ListPosiljke(ctx, f)
 }
 
+// Viskovi vraća pošiljke kojima je zaprimljeno više nego što je poslano,
+// najstariju prvu. Program ih samo pokaže, a višak ispravlja odredište.
+func (s *MtsService) Viskovi(ctx context.Context, f repository.FiltarPosiljki) ([]models.Posiljka, error) {
+	return s.repo.ListViskovi(ctx, f)
+}
+
 // dodajNaPutu pribraja stanju sektora robu na putu prema njemu (Odluke
 // 16. 11. 2026., Na putu, 4): vidi se zasebno i uključena je u zbroj. Roba
 // iz drugog sektora broji se odredištu, a roba prema terenu sektoru koji ju

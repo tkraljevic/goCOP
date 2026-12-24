@@ -114,6 +114,7 @@ type MtsPageData struct {
 	// roba na putu (sredstva_na_putu.go): na skladištu što stiže i što je
 	// poslano; obrazac zaprimanja jedne pošiljke
 	Stize, Poslano []PosiljkaNaPutu
+	Viskovi        []PosiljkaNaPutu // zaprimljeno više nego što je poslano
 	Posiljka       *PosiljkaNaPutu
 
 	Kartica string // kartica modula na kojoj se stoji (sredstva_traka.go)

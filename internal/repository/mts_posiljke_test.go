@@ -75,6 +75,16 @@ func TestListPosiljke(t *testing.T) {
 	if p, err := repo.ListPosiljke(ctx, FiltarPosiljki{VezaID: "v2"}); err != nil || len(p) != 1 || p[0].PremaSektor != "B" {
 		t.Errorf("teren nosi sektor skladišta koje je poslalo: %+v %v", p, err)
 	}
+	if v, err := repo.ListViskovi(ctx, FiltarPosiljki{}); err != nil || len(v) != 0 {
+		t.Errorf("višak prije drugog zaprimanja: %+v %v", v, err)
+	}
+	// v3 zaprimljena još jednom, na drugom računalu
+	if err := repo.SavePromet(ctx, []models.Promet{{VrstaID: "lopata", Vrsta: models.PrometPrijenos, Sektor: "D", SkladisteID: "sava", Kolicina: 2, VezaID: "v3"}}); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := repo.ListViskovi(ctx, FiltarPosiljki{PremaSkladisteID: "sava"}); err != nil || len(v) != 1 || v[0].Slanje.VezaID != "v3" || v[0].Zaprimljeno != 4 || v[0].Visak() != 2 {
+		t.Errorf("višak: %+v %v", v, err)
+	}
 	if err := baza.Close(); err != nil {
 		t.Fatal(err)
 	}
