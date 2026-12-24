@@ -169,7 +169,7 @@
     <table class="table akt-slanje-tablica">
       <thead><tr><th>Primatelj</th><th>Adresa</th><th>Poslano</th></tr></thead>
       <tbody>
-      {{range .}}<tr><td>{{if .Naziv}}{{.Naziv}}{{with .Skupina}} <span class="form-help">· {{.}}</span>{{end}}{{else}}dodatno upisano{{end}}</td><td class="mono">{{.Adresa}}</td><td>{{formatDate (localTime .Kad)}}, {{.Poslao}}</td></tr>{{end}}
+      {{range .}}<tr><td>{{if .Naziv}}{{.Naziv}}{{with .Skupina}} <span class="form-help">· {{.}}</span>{{end}}{{else}}dodatno upisano{{end}}</td><td class="mono">{{.Adresa}}</td><td>{{if .BezPotvrde}}<span class="badge badge-warning">nije potvrđeno</span> {{end}}{{formatDate (localTime .Kad)}}, {{.Poslao}}</td></tr>{{end}}
       </tbody>
     </table>
     {{else}}<p class="form-help mt-0">Akt prije poništenja nije poslan nikome.</p>{{end}}{{end}}
@@ -202,10 +202,10 @@
         <tbody>
         {{range .PrviPrimatelji}}
           <tr>
-            <td><input type="checkbox" name="adresa" value="{{.Adresa}}" data-poslano="{{if .Poslano}}1{{else}}0{{end}}"{{if .Poslano}} data-ne-vracaj{{end}} {{if or (not $.Slanje.SmijeSlati) $.Slanje.Zabrana}}disabled{{end}}></td>
+            <td><input type="checkbox" name="adresa" value="{{.Adresa}}" data-poslano="{{if .Poslano}}1{{else if .BezPotvrde}}?{{else}}0{{end}}"{{if or .Poslano .BezPotvrde}} data-ne-vracaj{{end}} {{if or (not $.Slanje.SmijeSlati) $.Slanje.Zabrana}}disabled{{end}}></td>
             <td>{{.Naziv}}{{with .Skupina}} <span class="form-help">· {{.}}</span>{{end}}</td>
             <td class="mono">{{.Adresa}}</td>
-            <td>{{with .Zadnje}}{{if .Uspjelo}}<span class="badge badge-active">poslano</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}{{else}}<span class="badge badge-danger">nije prošlo</span> {{.Greska}}{{end}}{{else}}—{{end}}</td>
+            <td>{{with .Zadnje}}{{if .Uspjelo}}<span class="badge badge-active">poslano</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}{{else if .BezPotvrde}}<span class="badge badge-warning">nije potvrđeno</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}. {{.Greska}}{{else}}<span class="badge badge-danger">nije prošlo</span> {{.Greska}}{{end}}{{else}}—{{end}}</td>
           </tr>
         {{end}}
         </tbody>
@@ -218,10 +218,10 @@
           <tbody>
           {{range .}}
           <tr>
-            <td><input type="checkbox" name="adresa" value="{{.Adresa}}" data-poslano="{{if .Poslano}}1{{else}}0{{end}}"{{if .Poslano}} data-ne-vracaj{{end}} {{if or (not $.Slanje.SmijeSlati) $.Slanje.Zabrana}}disabled{{end}}></td>
+            <td><input type="checkbox" name="adresa" value="{{.Adresa}}" data-poslano="{{if .Poslano}}1{{else if .BezPotvrde}}?{{else}}0{{end}}"{{if or .Poslano .BezPotvrde}} data-ne-vracaj{{end}} {{if or (not $.Slanje.SmijeSlati) $.Slanje.Zabrana}}disabled{{end}}></td>
             <td>{{.Naziv}}{{with .Skupina}} <span class="form-help">· {{.}}</span>{{end}}</td>
             <td class="mono">{{.Adresa}}</td>
-            <td>{{with .Zadnje}}{{if .Uspjelo}}<span class="badge badge-active">poslano</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}{{else}}<span class="badge badge-danger">nije prošlo</span> {{.Greska}}{{end}}{{else}}—{{end}}</td>
+            <td>{{with .Zadnje}}{{if .Uspjelo}}<span class="badge badge-active">poslano</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}{{else if .BezPotvrde}}<span class="badge badge-warning">nije potvrđeno</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}. {{.Greska}}{{else}}<span class="badge badge-danger">nije prošlo</span> {{.Greska}}{{end}}{{else}}—{{end}}</td>
           </tr>
           {{end}}
           </tbody>

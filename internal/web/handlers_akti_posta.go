@@ -74,16 +74,21 @@ func (d *SlanjeData) OstaliPrimatelji() []service.Adresat {
 }
 
 // PoslanoPrije su adrese na koje je akt stigao do poslužitelja, svaka jednom,
-// uz prvo uspješno slanje: na poništenom aktu to je trag slanja do poništenja
+// uz prvo uspješno slanje, i one za koje se ne zna je li stigao: na poništenom
+// aktu to je trag slanja do poništenja
 func (d *SlanjeData) PoslanoPrije() []models.SlanjeAkta {
 	var out []models.SlanjeAkta
 	vidjeno := map[string]bool{}
-	for _, s := range d.Slanja {
-		if s.Uspjelo && !vidjeno[s.Adresa] {
-			vidjeno[s.Adresa] = true
-			out = append(out, s)
+	dodaj := func(ide func(models.SlanjeAkta) bool) {
+		for _, s := range d.Slanja {
+			if ide(s) && !vidjeno[s.Adresa] {
+				vidjeno[s.Adresa] = true
+				out = append(out, s)
+			}
 		}
 	}
+	dodaj(func(s models.SlanjeAkta) bool { return s.Uspjelo })
+	dodaj(models.SlanjeAkta.BezPotvrde)
 	return out
 }
 
@@ -164,6 +169,10 @@ func (h *AktiHandler) HandleProbnoPismo(w http.ResponseWriter, r *http.Request) 
 		Tekst: "Ovo je probno pismo iz goCOP-a, poslano iz Administracije › E-pošta.\n\n" +
 			"Slanje s tvog računa radi. Istim putem goCOP šalje ovjerene akte primateljima „na znanje”.",
 	})
+	if errors.Is(err, posta.ErrNeZnaSeJeLiPoslano) {
+		redirectWith(w, r, "/administracija/posta", "error", "Ne zna se je li probno pismo otišlo, jer je veza prekinuta prije potvrde poslužitelja. Pogledaj je li ti stiglo.")
+		return
+	}
 	if err != nil {
 		redirectWith(w, r, "/administracija/posta", "error", "Probno pismo nije poslano: "+err.Error())
 		return
@@ -275,7 +284,7 @@ func porukaKriveAdrese(krive []string) string {
 // primatelja akt već dobio ili ga upravo dobiva, djelomicno kaže obrascu da
 // označene ne vraća (initZadrziUpisano), da im se akt ne pošalje dvaput.
 func natragPoslijeGreske(natrag string, ishod *service.IshodSlanja, err error) string {
-	if errors.Is(err, service.ErrSlanjeUTijeku) || ishod != nil && ishod.Poslano > 0 {
+	if errors.Is(err, service.ErrSlanjeUTijeku) || ishod != nil && ishod.Poslano+len(ishod.Nepotvrdjeno) > 0 {
 		return natrag + "&djelomicno=1"
 	}
 	return natrag
@@ -287,26 +296,48 @@ func natragPoslijeGreske(natrag string, ishod *service.IshodSlanja, err error) s
 // primile pismo i greška nakon predaje pisama (npr. zapis slanja nije
 // spremljen) stoje u istoj poruci, pa slanje tada nije prošlo.
 func porukaSlanja(oznaka string, proba, kopija bool, ishod *service.IshodSlanja, greska error) (poruka string, prosla bool) {
-	if proba && !ishod.Kopija {
-		return "Probno pismo s aktom " + oznaka + " nije poslano: poslužitelj pošte ga nije primio. Pokušaj ponovno za koji trenutak; ako ni tada ne prođe, javi to kukcem.", false
-	}
 	if proba {
-		return "Probno pismo s aktom " + oznaka + " poslano je samo tebi; primateljima nije otišlo ništa. Označeni primatelji i upisane adrese ostali su u obrascu.", true
+		return porukaProbe(oznaka, ishod)
 	}
-	poruka = fmt.Sprintf("Akt %s poslan je na %d %s.", oznaka, ishod.Poslano, models.UzBrojHR(ishod.Poslano, "adresu", "adrese", "adresa"))
-	switch {
-	case kopija && ishod.Kopija:
-		poruka += " Kopija je poslana i tebi."
-	case kopija:
-		poruka += " Kopija tebi nije poslana: poslužitelj pošte ju nije primio."
+	if ishod.Poslano > 0 || len(ishod.Nepotvrdjeno) == 0 {
+		poruka = fmt.Sprintf("Akt %s poslan je na %d %s.", oznaka, ishod.Poslano, models.UzBrojHR(ishod.Poslano, "adresu", "adrese", "adresa"))
 	}
+	poruka += porukaKopije(kopija, ishod)
 	if len(ishod.Greske) > 0 {
 		poruka += " Nije prošlo: " + strings.Join(ishod.Greske, "; ") + ". Pokušaj ponovno za te adrese."
+	}
+	if len(ishod.Nepotvrdjeno) > 0 {
+		poruka += " Ne zna se je li akt " + oznaka + " otišao na: " + strings.Join(ishod.Nepotvrdjeno, "; ") + ", jer je veza prekinuta prije potvrde poslužitelja. " +
+			"Prije ponovnog slanja pitaj primatelja je li ga dobio."
 	}
 	if greska != nil {
 		poruka += " " + velikoSlovo(strings.TrimSuffix(greska.Error(), ".")) + "."
 	}
-	return poruka, len(ishod.Greske) == 0 && greska == nil
+	return strings.TrimSpace(poruka), len(ishod.Greske)+len(ishod.Nepotvrdjeno) == 0 && greska == nil
+}
+
+// porukaProbe je poruka poslije probnog slanja, koje ide samo pošiljatelju
+func porukaProbe(oznaka string, ishod *service.IshodSlanja) (poruka string, prosla bool) {
+	switch {
+	case ishod.KopijaNepotvrdjena:
+		return "Ne zna se je li probno pismo s aktom " + oznaka + " otišlo, jer je veza prekinuta prije potvrde poslužitelja. Pogledaj je li ti stiglo. Primateljima nije otišlo ništa.", false
+	case !ishod.Kopija:
+		return "Probno pismo s aktom " + oznaka + " nije poslano: poslužitelj pošte ga nije primio. Pokušaj ponovno za koji trenutak; ako ni tada ne prođe, javi to kukcem.", false
+	}
+	return "Probno pismo s aktom " + oznaka + " poslano je samo tebi; primateljima nije otišlo ništa. Označeni primatelji i upisane adrese ostali su u obrascu, osim onih koji su akt već dobili ili im slanje nije potvrđeno. Njih po potrebi označi ponovno.", true
+}
+
+// porukaKopije kaže je li pošiljatelju otišla kopija koju je tražio
+func porukaKopije(kopija bool, ishod *service.IshodSlanja) string {
+	switch {
+	case !kopija:
+		return ""
+	case ishod.Kopija:
+		return " Kopija je poslana i tebi."
+	case ishod.KopijaNepotvrdjena:
+		return " Ne zna se je li otišla kopija tebi."
+	}
+	return " Kopija tebi nije poslana: poslužitelj pošte ju nije primio."
 }
 
 // errProbaUzSlanje: proba zatražena dok se isti akt šalje, npr. dvostrukim dodirom
@@ -348,11 +379,12 @@ func (h *AktiHandler) HandlePosalji(w http.ResponseWriter, r *http.Request) {
 // stranicaPoslijeSlanja vraća adresu na koju se ide poslije slanja, vrstu i
 // tekst poruke
 func stranicaPoslijeSlanja(natrag, oznaka string, proba, kopija bool, ishod *service.IshodSlanja, err error) (kamo, vrsta, poruka string) {
-	if proba && errors.Is(err, service.ErrSlanjeUTijeku) {
-		err = errProbaUzSlanje // proba nije poslala ništa, pa izbor ostaje
-	}
 	if err != nil && ishod == nil {
-		return natragPoslijeGreske(natrag, ishod, err), "error", err.Error()
+		kamo = natragPoslijeGreske(natrag, ishod, err) // akt koji se upravo šalje označeni možda dobivaju
+		if proba && errors.Is(err, service.ErrSlanjeUTijeku) {
+			err = errProbaUzSlanje
+		}
+		return kamo, "error", err.Error()
 	}
 	poruka, prosla := porukaSlanja(oznaka, proba, kopija, ishod, err)
 	if !prosla {

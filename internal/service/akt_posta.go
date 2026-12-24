@@ -452,6 +452,9 @@ type Adresat struct {
 // Poslano javlja je li akt na ovu adresu već stigao do poslužitelja
 func (a Adresat) Poslano() bool { return a.Zadnje != nil && a.Zadnje.Uspjelo }
 
+// BezPotvrde javlja da se za zadnje pismo na ovu adresu ne zna je li otišlo
+func (a Adresat) BezPotvrde() bool { return a.Zadnje != nil && a.Zadnje.BezPotvrde() }
+
 // ErrZapisiSlanjaNeCitaju: zapisi dosadašnjih slanja akta ne daju se
 // pročitati, pa se ne zna kome je akt već stigao; tada se akt ne šalje, da
 // primatelji ne dobiju isto pismo dvaput
@@ -513,6 +516,10 @@ type IshodSlanja struct {
 	Poslano int
 	Greske  []string // "adresa: razlog"
 	Kopija  bool     // kopija je stigla pošiljatelju
+	// Nepotvrdjeno su adrese za koje se ne zna je li pismo otišlo; nisu u Greske
+	Nepotvrdjeno []string
+	// KopijaNepotvrdjena: isto za kopiju pošiljatelju
+	KopijaNepotvrdjena bool
 }
 
 // PosaljiNaZnanje šalje izvornik akta odabranim adresama s popisa "na znanje"
@@ -612,7 +619,7 @@ func (s *AktService) predajPisma(ctx context.Context, pp posta.Postavke, racun p
 	var nezapisano error
 	_, err := posta.PosaljiRedom(ctx, pp, racun, poruke, func(i int, greska error) {
 		if i >= len(odabrani) {
-			ishod.Kopija = greska == nil
+			ishod.Kopija, ishod.KopijaNepotvrdjena = greska == nil, errors.Is(greska, posta.ErrNeZnaSeJeLiPoslano)
 			if greska != nil {
 				log.Printf("akt %s: kopija pošiljatelju nije poslana: %v", a.Oznaka(), greska)
 			}
@@ -639,13 +646,18 @@ func (s *AktService) predajPisma(ctx context.Context, pp posta.Postavke, racun p
 func (s *AktService) zapisiPismo(ctx context.Context, u *models.User, a *models.Akt, x Adresat, greska error, ishod *IshodSlanja) error {
 	z := models.SlanjeAkta{AktID: a.ID, Adresa: x.Adresa, Naziv: x.Naziv, Skupina: x.Skupina, PoslaoID: u.ID.String(), Poslao: u.FullName,
 		Posiljatelj: u.Email, Kad: time.Now(), Uspjelo: greska == nil, Cvor: s.cvor}
-	if greska != nil {
+	switch {
+	case errors.Is(greska, posta.ErrNeZnaSeJeLiPoslano):
+		z.Greska = models.SlanjeBezPotvrde
+		ishod.Nepotvrdjeno = append(ishod.Nepotvrdjeno, x.Adresa)
+	case greska != nil:
 		z.Greska = greska.Error()
 		ishod.Greske = append(ishod.Greske, x.Adresa+": "+z.Greska)
-	} else {
+	default:
 		ishod.Poslano++
 	}
-	if err := s.repo.SaveSlanja(ctx, []models.SlanjeAkta{z}); err != nil {
+	// pismo je već predano, pa se zapis sprema i kad je slanju istekao rok
+	if err := s.repo.SaveSlanja(context.WithoutCancel(ctx), []models.SlanjeAkta{z}); err != nil {
 		log.Printf("akt %s: zapis slanja na %s nije spremljen (uspjelo: %v): %v", a.Oznaka(), x.Adresa, greska == nil, err)
 		return err
 	}

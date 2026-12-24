@@ -698,6 +698,12 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 		t.Errorf("probno pismo mora otići samo meni: %+v", prim[prije:])
 	}
 
+	srv.NakonPrimitka = func() { panic(http.ErrAbortHandler) }
+	if loc := post("/administracija/posta/proba", nil); !strings.Contains(loc, "Ne zna se je li probno pismo otišlo") || strings.Contains(loc, "nije poslano") {
+		t.Errorf("probno pismo bez potvrde: %s", loc)
+	}
+	srv.NakonPrimitka = nil
+
 	// lozinka e-pošte briše se s ovog računala, bez brojanja upisa
 	if loc := post("/profile/posta", url.Values{"obrisi": {"1"}}); !strings.Contains(loc, "obrisana") {
 		t.Errorf("brisanje lozinke e-pošte: %s", loc)
@@ -730,7 +736,8 @@ func TestNatragPoslijeGreske(t *testing.T) {
 	}
 }
 
-// Proba zatražena dok se isti akt šalje ne briše označene primatelje
+// Primatelji se vraćaju označeni samo kad im akt sigurno nije otišao: ne dok se
+// isti akt još šalje, ni kad se to ne zna
 func TestStranicaPoslijeSlanja(t *testing.T) {
 	for _, x := range []struct {
 		proba bool
@@ -739,7 +746,9 @@ func TestStranicaPoslijeSlanja(t *testing.T) {
 		kamo  string
 		vrsta string
 	}{
-		{true, nil, service.ErrSlanjeUTijeku, "/akti/a?uz=slanje", "error"},
+		{true, nil, service.ErrSlanjeUTijeku, "/akti/a?uz=slanje&djelomicno=1", "error"},
+		{true, &service.IshodSlanja{KopijaNepotvrdjena: true}, nil, "/akti/a?uz=slanje", "error"},
+		{false, &service.IshodSlanja{Nepotvrdjeno: []string{"dvd@probni.test"}}, nil, "/akti/a?uz=slanje&djelomicno=1", "error"},
 		{false, nil, service.ErrSlanjeUTijeku, "/akti/a?uz=slanje&djelomicno=1", "error"},
 		{true, &service.IshodSlanja{Kopija: true}, nil, "/akti/a?uz=slanje&vrati=1", "success"},
 		{true, &service.IshodSlanja{}, nil, "/akti/a?uz=slanje", "error"},

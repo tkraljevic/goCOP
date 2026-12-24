@@ -251,6 +251,12 @@ func ntlmAuthenticate(negotiate, challenge []byte, z *ntlmIzazov, korisnik, lozi
 	return b, nil
 }
 
+// errBezTijela: veza je pukla u koraku prijave koji tijelo zahtjeva ne nosi, pa
+// poslužitelj pismo sigurno nije primio
+type errBezTijela struct{ error }
+
+func (e errBezTijela) Unwrap() error { return e.error }
+
 // ntlmDo šalje HTTP zahtjev s prijavom NTLM: prazno → izazov → odgovor.
 // Vraća i izazov, iz kojeg se vidi domena poslužitelja.
 func ntlmDo(ctx context.Context, c *http.Client, url, contentType string, tijelo []byte, r Racun) (*http.Response, *ntlmIzazov, error) {
@@ -310,7 +316,7 @@ func ntlmDo(ctx context.Context, c *http.Client, url, contentType string, tijelo
 	neg := ntlmNegotiate()
 	res, err = posalji(shema+" "+base64.StdEncoding.EncodeToString(neg), false)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, errBezTijela{err}
 	}
 	var izazovB []byte
 	for _, h := range res.Header.Values("Www-Authenticate") {

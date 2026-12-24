@@ -295,7 +295,8 @@ func Posalji(ctx context.Context, p Postavke, r Racun, poruke []Poruka) ([]error
 
 // PosaljiRedom je Posalji koji ishod svake poruke javi čim se zna (javi,
 // smije biti nil), pa pozivatelj zapis o predanom pismu ne čeka do kraja
-// slanja. Za grešku veze ili prijave, kad nije poslano ništa, ne javlja.
+// slanja. Pismo bez potvrde poslužitelja ima grešku ErrNeZnaSeJeLiPoslano. Za
+// grešku veze ili prijave, kad nije poslano ništa, ne javlja.
 func PosaljiRedom(ctx context.Context, p Postavke, r Racun, poruke []Poruka, javi func(i int, err error)) ([]error, error) {
 	if javi == nil {
 		javi = func(int, error) {}
@@ -341,7 +342,17 @@ func predaj(c *smtp.Client, m Poruka) error {
 	if _, err := w.Write(Sastavi(m)); err != nil {
 		return err
 	}
-	return w.Close()
+	return potvrdaPrimitka(w.Close())
+}
+
+// potvrdaPrimitka: pismo je predano, a odgovor na njega nije odbijanje nego
+// prekid veze, pa se ne zna je li primljeno
+func potvrdaPrimitka(err error) error {
+	var odbijeno *textproto.Error
+	if err == nil || errors.As(err, &odbijeno) {
+		return err
+	}
+	return ErrNeZnaSeJeLiPoslano
 }
 
 func spoji(ctx context.Context, p Postavke, r Racun) (*smtp.Client, error) {
@@ -516,9 +527,10 @@ func adreseDijela(dio string) []string {
 }
 
 // reAdresaBezZnaka je riječ koja sliči adresi bez znaka @, npr.
-// ana.primjer.hr: točka u sredini i poznata domena na kraju. Traži se domena,
-// da se titule (dipl.ing) i imena (I.Rak) ne uzmu za krivu adresu.
-var reAdresaBezZnaka = regexp.MustCompile(`(?i)^[^\s.]\S*\.(hr|com|net|org|eu|info|ba|rs|si|hu|at|de|it|me)$`)
+// ana.primjer.hr: poznata domena na kraju i ispred nje bar još jedna točka. Tako
+// se titule (dipl.ing), imena (I.Rak) i nazivi (Portal Primjer.hr) ne uzmu za
+// krivu adresu.
+var reAdresaBezZnaka = regexp.MustCompile(`(?i)^[^\s.]\S*\.\S+\.(hr|com|net|org|eu|info|ba|rs|si|hu|at|de|it|me)$`)
 
 // adreseBezZnaka su riječi ispred adrese u šiljastim zagradama koje sliče
 // krivo upisanoj adresi: uzete kao ime, nestale bi bez poruke. Domena te iste
