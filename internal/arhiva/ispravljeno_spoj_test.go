@@ -132,6 +132,28 @@ func TestIspravljeniNecitljivZaustaviSpoj(t *testing.T) {
 	greska("bez tablice očitanja", `ALTER TABLE ocitanja RENAME TO drugdje`)
 }
 
+// Kad se samo ispravljeni vodostaj ne da pročitati, a izvorni niz da, letva
+// ostaje sa starim spojem: novi bi uzeo vrijednost uređaja kao da ispravka
+// nema.
+func TestNecitljivIspravakOstavljaStariSpoj(t *testing.T) {
+	db := praznaArhiva(t)
+	dan := time.Date(2024, 9, 14, 0, 0, 0, 0, time.UTC)
+	upisiSatniNiz(t, db, "vodograd", "hv-uzivo", "vodostaj", dan, 100)
+	upisiSatniNiz(t, db, "vodograd", Ispravljeni("hv-uzivo"), "vodostaj", dan, 90)
+	if _, err := Spoji(db, "vodograd"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE ocitanja SET vrijednost = 'x' WHERE niz IN (SELECT id FROM nizovi WHERE izvor = ?)`, Ispravljeni("hv-uzivo")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Spoji(db, "vodograd"); err == nil {
+		t.Error("spoj uz nečitljiv ispravak prošao je bez greške")
+	}
+	if v := satniSpojen(t, db, "vodograd", "vodostaj"); !slices.Equal(v, []string{"00:00=90 hv-uzivo-ispravljeno"}) {
+		t.Errorf("poslije greške u spoju je %v", v)
+	}
+}
+
 // Ukinuti ispravak odlazi iz arhive zajedno s ponovnim spajanjem letve: kad
 // spajanje ne uspije, niz ostaje, pa ga idući put opet ima što maknuti.
 func TestMakniIspravljeniSpajaIliOstaje(t *testing.T) {
