@@ -618,6 +618,8 @@ function selectedAreaID() {
 }
 // objekt je u području dionice kad mu je ono matično ili ga prati
 function uPodrucju(x, area) { return x.area === area || x.prate.includes(area); }
+// Nasip s kojim je redak vezan ostaje u izborniku i kad je iz drugog područja;
+// inače bi se veza izgubila, a spremanje upisalo nov nasip istog naziva.
 function fillEmbankmentChoices(row) {
   const sel = row.querySelector('[data-field=embankment_choice]');
   const input = row.querySelector('[data-field=name]');
@@ -625,16 +627,22 @@ function fillEmbankmentChoices(row) {
   const area = selectedAreaID();
   const currentID = hidden.value;
   const currentName = input.value.trim();
-  const choices = EMBANKMENTS.filter(e => !area || uPodrucju(e, area));
+  const choices = EMBANKMENTS.filter(e => !area || uPodrucju(e, area) || e.id === currentID);
+  // veza na zapis koji popis ne nosi (obrisan nasip) ostaje, kao kod objekata
+  if (currentID && !choices.some(e => e.id === currentID)) choices.push({id: currentID, name: currentName, kind: 'više nije među nasipima u registru', area: area, prate: []});
+  // u izmjeni dionice područje je stalno i nema izbornika
+  const tudji = e => { const nase = area || SECTION.area_id; return !!nase && !uPodrucju(e, nase); };
   sel.innerHTML = '';
   const first = document.createElement('option'); first.value = ''; first.textContent = choices.length ? '— odaberi postojeći —' : '— nema postojećih u ovom području —'; sel.appendChild(first);
   for (const e of choices) {
-    const o = document.createElement('option'); o.value = e.id; o.textContent = e.name + (e.kind ? ' · ' + e.kind : ''); sel.appendChild(o);
+    const o = document.createElement('option'); o.value = e.id; o.naziv = e.name; o.textContent = e.name + (e.kind ? ' · ' + e.kind : '') + (tudji(e) && AREAS[e.area] ? ' · ' + AREAS[e.area] : ''); sel.appendChild(o);
   }
   const novi = document.createElement('option'); novi.value = '__new__'; novi.textContent = '+ Novi nasip ili brana'; sel.appendChild(novi);
   const known = choices.find(e => e.id === currentID) || (!currentID && choices.find(e => e.name.toLowerCase() === currentName.toLowerCase()));
   if (known) {
-    sel.value = known.id; hidden.value = known.id; input.value = known.name; input.hidden = true;
+    sel.value = known.id; hidden.value = known.id; input.hidden = true;
+    // naziv na dionici spaja nasip s njegovim naseljima i objektima, pa ga tuđi nasip zadržava
+    if (!tudji(known) || !currentName) input.value = known.name;
   } else if (currentName) {
     sel.value = '__new__'; hidden.value = ''; input.hidden = false;
   } else {
@@ -649,8 +657,7 @@ function embankmentChoice(sel) {
     if (hidden.value) input.value = '';
     hidden.value = ''; input.hidden = false; input.focus();
   } else if (sel.value) {
-    const e = EMBANKMENTS.find(x => x.id === sel.value);
-    hidden.value = sel.value; input.value = e ? e.name : ''; input.hidden = true;
+    hidden.value = sel.value; input.value = sel.selectedOptions[0].naziv; input.hidden = true;
   } else {
     hidden.value = ''; input.value = ''; input.hidden = true;
   }
@@ -869,7 +876,7 @@ function collectParts() {
         continue;
       }
       const known = EMBANKMENTS.find(x => x.name === name);
-      const e = { name: name, structure_id: known ? known.id : (g('structure_id') || ''), water_kind: zatecenaVrsta(row, p), data: izTekstaPlana(row.querySelector('[data-plan=data]')), protected_text: izTekstaPlana(row.querySelector('[data-plan=protected_text]')) };
+      const e = { name: name, structure_id: g('structure_id') || (known ? known.id : ''), water_kind: zatecenaVrsta(row, p), data: izTekstaPlana(row.querySelector('[data-plan=data]')), protected_text: izTekstaPlana(row.querySelector('[data-plan=protected_text]')) };
       const wf = kmOf(g('water_from')), wt = kmOf(g('water_to')), ef = kmOf(g('emb_from')), et = kmOf(g('emb_to')), lk = kmOf(g('length_km'));
       if (row.querySelector('[data-field=ugrozeno_poddionice]').checked) e.ugrozeno_poddionice = true;
       if (wf !== null) e.water_from = wf; if (wt !== null) e.water_to = wt; if (ef !== null) e.emb_from = ef; if (et !== null) e.emb_to = et; if (lk !== null) e.length_km = lk;
