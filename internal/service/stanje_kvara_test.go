@@ -105,6 +105,7 @@ func TestSlucajKvaraPoOcitanju(t *testing.T) {
 		{"ručno uz čekanje", kvarLetveIz(&probnaMjerila{}, nil, probnoCekanje{c: models.CekanjeRucnog{Od: uSat(6, 0)}}), rucno(405, uSat(7, 0)), BezKvara, ""},
 		{"provjera ne radi", kvarLetveIz(&probnaMjerila{err: errors.New("arhiva")}, nil, nil), uredjaja(412, uSat(7, 0)), KvarNeprovjeren, RazlogProvjeraNeRadi},
 		{"čekanje se ne da pročitati", kvarLetveIz(&probnaMjerila{}, nil, probnoCekanje{err: errors.New("baza")}), uredjaja(412, uSat(7, 0)), KvarNeprovjeren, RazlogProvjeraNeRadi},
+		{"oznake se ne daju pročitati", kvarLetveIz(&probnaMjerila{}, func(context.Context, string) ([]models.KvarUredjaja, error) { return nil, errors.New("baza") }, nil), uredjaja(412, uSat(7, 0)), KvarNeprovjeren, RazlogProvjeraNeRadi},
 		{"ručno kad provjera ne radi", kvarLetveIz(&probnaMjerila{err: errors.New("arhiva")}, nil, nil), rucno(405, uSat(7, 0)), BezKvara, ""},
 		{"izuzeta letva", kvarLetveIz(&probnaMjerila{kvarovi: kvarOd(uSat(6, 0)), izuzeta: true}, nil, nil), uredjaja(412, uSat(7, 0)), BezKvara, ""},
 		{"oznaka kao prepoznat kvar", kvarLetveIz(&probnaMjerila{kvarovi: []plato.Kvar{{Od: uSat(6, 0), Do: uSat(23, 0), Oznaka: &plato.Oznaka{}}}}, nil, nil), uredjaja(412, uSat(7, 0)), BezKvara, ""},
