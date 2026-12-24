@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -492,12 +493,18 @@ func (s *VodocuvarService) prilike(ctx context.Context, l *models.VodocuvarskiLi
 	if err != nil || d == nil {
 		return ""
 	}
-	t := d.Description
-	if d.Temperature != 0 {
-		t += fmt.Sprintf(", %.0f °C", d.Temperature)
-	}
-	if d.Precipitation > 0 {
+	return tekstPrilika(d)
+}
+
+// tekstPrilika je redak prilika na dnevnom listu. Temperatura stoji i kad je
+// nula, a oborina ispod milimetra ima decimalu, da ne piše „0 mm”.
+func tekstPrilika(d *weather.Day) string {
+	t := fmt.Sprintf("%s, %d °C", d.Description, int(math.Round(d.Temperature)))
+	switch {
+	case d.Precipitation >= 1:
 		t += fmt.Sprintf(", oborina %.0f mm", d.Precipitation)
+	case d.Precipitation > 0:
+		t += ", oborina " + strings.Replace(fmt.Sprintf("%.1f mm", d.Precipitation), ".", ",", 1)
 	}
 	return strings.TrimPrefix(t, ", ")
 }
