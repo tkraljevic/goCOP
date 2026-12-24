@@ -282,8 +282,9 @@ func uOblikuWAL(put string) bool {
 // spojiWAL upisuje WAL kopije u samu kopiju i briše ga. Na kućnom Windowsu
 // kopija baze sadržaja imala je uz sebe WAL od 4 MB bez kojeg nije bila
 // potpuna, a tko kopiju vraća lako uzme samo nju. SQLite otvara kopiju, a ne
-// bazu: baza se prije nadogradnje ne dira ni čitanjem, jer SQLite pri
-// zatvaranju briše WAL koji ne prepozna. Kad upis ne uspije, kopija ostaje
+// bazu: kopiranje bazu ne dira ni čitanjem, jer SQLite pri zatvaranju briše
+// WAL koji ne prepozna. (Glavnu bazu provjere pokretanja otvore prije kopije,
+// pa njezin WAL dotad u pravilu više ne postoji.) Kad upis ne uspije, kopija ostaje
 // s WAL-om, kakva je bila i dosad.
 //
 // I kopija uredno zatvorene baze, koja WAL-a nema, prelazi na običan dnevnik.
