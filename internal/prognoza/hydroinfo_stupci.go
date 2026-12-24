@@ -109,17 +109,24 @@ func spojiRaspone(red []stupac) []stupac {
 	return out
 }
 
+// imaRaspon javlja stoji li u retku uz ijedan broj raspon pogreške
+func imaRaspon(red []stupac) bool {
+	return slices.ContainsFunc(red, func(s stupac) bool { return s.raspon >= 0 })
+}
+
 // prviBroj je prvi stupac s brojem; -1 kad ga nema
 func prviBroj(red []stupac) int {
 	return slices.IndexFunc(red, func(s stupac) bool { return s.ima })
 }
 
 // jutarnjiStupac je stupac u kojem u ovoj tablici stoji jutrošnji vodostaj:
-// onaj u kojem je kod najviše letava prvi broj, i to bez raspona.
+// onaj u kojem je kod najviše letava prvi broj, i to bez raspona. Letva kojoj
+// raspon nije naveden ni za jedan dan ne broji se, jer se iz njezina retka ne
+// vidi je li prvi broj jutro ili već prognoza.
 func jutarnjiStupac(redovi [][]stupac) int {
 	jutro, puta := 0, map[int]int{}
 	for _, red := range redovi {
-		if p := prviBroj(red); p >= 0 && red[p].raspon < 0 {
+		if p := prviBroj(red); p >= 0 && red[p].raspon < 0 && imaRaspon(red) {
 			if puta[p]++; puta[p] > puta[jutro] {
 				jutro = p
 			}
@@ -129,23 +136,25 @@ func jutarnjiStupac(redovi [][]stupac) int {
 }
 
 // bezJutra javlja da letva nema jutrošnjeg vodostaja: prvi broj u retku, u
-// stupcu p, nosi raspon, dakle već je prognoza. Služba koja letvi raspon ne
-// navodi ni za jedan dan prepozna se po tome što je jutarnji stupac prazan.
-func bezJutra(red []stupac, p, jutro int) bool {
-	bezRaspona := !slices.ContainsFunc(red, func(s stupac) bool { return s.raspon >= 0 })
-	return red[p].raspon >= 0 || bezRaspona && p > jutro
+// stupcu p, nosi raspon, dakle već je prognoza. Kad raspon uz njega nije
+// naveden, prepozna se po praznom jutarnjem stupcu: ili raspona u retku uopće
+// nema, ili iza prvog broja ima manje stupaca nego dana u zaglavlju (dana), pa
+// je i on jedan od dana.
+func bezJutra(red []stupac, p, jutro, dana int) bool {
+	return red[p].raspon >= 0 || p > jutro && (!imaRaspon(red) || len(red)-1-p < dana)
 }
 
 // upisiStupce upiše letvi jutrošnji vodostaj i dane iz stupaca retka; false
 // kad u retku nema nijednog broja. Stupac bez broja je dan bez vrijednosti, a
-// stupci iza datumi ne upisuju se.
-func (l *Letva) upisiStupce(red []stupac, jutro int, datumi []time.Time) bool {
+// stupci iza datumi ne upisuju se. Zaglavlje ima dana dana, a datumi su samo
+// uredni među njima.
+func (l *Letva) upisiStupce(red []stupac, jutro, dana int, datumi []time.Time) bool {
 	p := prviBroj(red)
 	if p < 0 {
 		return false
 	}
 	danas := p
-	if bezJutra(red, p, jutro) {
+	if bezJutra(red, p, jutro, dana) {
 		danas = min(jutro, p-1) // p-1 kad ni ćelije za jutro nema
 	}
 	for i, s := range red {

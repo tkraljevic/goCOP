@@ -68,7 +68,8 @@ var (
 // grešku *NeuredniDatumi.
 func Citaj(stranica string) ([]Letva, error) {
 	tekst := oznakeUGranice(popraviZnakove(html.UnescapeString(izISO88592(stranica))))
-	datumi, neuredno := urednoZaglavlje(danoviZaglavlja(tekst, time.Now()), Podrijetlo, false)
+	dani := danoviZaglavlja(tekst, time.Now())
+	datumi, neuredno := urednoZaglavlje(dani, Podrijetlo, false)
 	zaglavlja := reLetva.FindAllStringSubmatchIndex(tekst, -1)
 
 	redovi := make([][]stupac, len(zaglavlja))
@@ -82,7 +83,7 @@ func Citaj(stranica string) ([]Letva, error) {
 	jutro := jutarnjiStupac(redovi)
 	var out []Letva
 	for i, z := range zaglavlja {
-		if l := letvaZaglavlja(tekst, z); l.upisiStupce(redovi[i], jutro, datumi) {
+		if l := letvaZaglavlja(tekst, z); l.upisiStupce(redovi[i], jutro, len(dani), datumi) {
 			out = append(out, l)
 		}
 	}

@@ -80,6 +80,43 @@ func TestCitajMadjarskuPoStupcima(t *testing.T) {
 	}
 }
 
+// Jutra nema, a uz prvi broj ne stoji raspon: ni tada prognoza za sutra nije
+// jutrošnji vodostaj. Letve kojima raspon nije naveden ni za jedan dan ne
+// odlučuju u kojem je stupcu jutro, koliko god ih bilo i gdje god stajale.
+func TestCitajMadjarskuBezJutraIBezRaspona(t *testing.T) {
+	const r11, r12 = "&plusmn; 11", "&plusmn; 12"
+	for oblik, dan := range map[string]func(string, string) string{"okvir": uOkviru, "ravno": ravno} {
+		dani := dan("100", "&plusmn; 6") + dan("200", r11) + dan("300", r12)
+		redovi := map[rune]struct{ red, zelim string }{
+			'p': {`<td>50</td>` + dani, "50 | 22. 100±6 | 23. 200±11 | 24. 300±12"},
+			'j': {`<td>-</td>` + dani, "nema | 22. 100±6 | 23. 200±11 | 24. 300±12"},
+			'b': {`<td>-</td><td>100</td><td>200</td><td>300</td>`, "nema | 22. 100±0 | 23. 200±0 | 24. 300±0"},
+			'1': {`<td>-</td>` + dan("100", "") + dan("200", r11) + dan("300", r12), "nema | 22. 100±0 | 23. 200±11 | 24. 300±12"},
+		}
+		// svako slovo je jedan redak tablice
+		for _, tablica := range []string{"bbp", "bp", "pb", "bj", "jb", "p1p", "pb1p"} {
+			var stranica []string
+			for _, r := range tablica {
+				stranica = append(stranica, redovi[r].red)
+			}
+			l, err := Citaj(madjarskaTablica(stranica...))
+			if err != nil || len(l) != len(tablica) {
+				t.Fatalf("%s, %s: %+v %v", oblik, tablica, l, err)
+			}
+			for i, r := range tablica {
+				if got := opisLetve(l[i]); got != redovi[r].zelim {
+					t.Errorf("%s, %s, %d. letva:\n%s\nželim\n%s", oblik, tablica, i+1, got, redovi[r].zelim)
+				}
+			}
+		}
+		// i kad zadnji datum zaglavlja nije ispravan, pa se zadnji dan ne upisuje
+		l, err := Citaj(strings.Replace(madjarskaTablica(redovi['p'].red, redovi['1'].red), "24.09.", "23.09.", 1))
+		if len(NeuredneIz(err)) != 1 || len(l) != 2 || opisLetve(l[1]) != "nema | 22. 100±0 | 23. 200±11" {
+			t.Errorf("%s, neuredno zaglavlje: %+v %v", oblik, l, err)
+		}
+	}
+}
+
 // Dan kojem uz crticu stoji samo raspon ostaje svoj stupac, i kad u cijeloj
 // tablici jutrošnjih vrijednosti nema.
 func TestCitajMadjarskuBezJutraUCijelojTablici(t *testing.T) {
