@@ -42,3 +42,16 @@ func TestPremaNaziv(t *testing.T) {
 		}
 	}
 }
+
+// Oznaka usklađenja mora ostati ista: po njoj računala prepoznaju isti redak
+func TestIDUskladjenja(t *testing.T) {
+	if id := IDUskladjenja("popis-1", "lopata", OblikOsnovni); id != "855fec3c-eff4-53ac-bce6-d562d9a69e95" {
+		t.Errorf("oznaka usklađenja: %s", id)
+	}
+	if IDUskladjenja("p", "vreca", OblikPrazno) == IDUskladjenja("p", "vreca", OblikPunjeno) {
+		t.Error("dva oblika imaju istu oznaku")
+	}
+	if IDUskladjenja("p", "vreca", OblikPrazno) != IDUskladjenja("p", "vreca", OblikOsnovni) {
+		t.Error("prazno i bez oblika moraju biti isti redak")
+	}
+}

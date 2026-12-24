@@ -12,7 +12,11 @@ const uskladjenjaPopisaSQL = `SELECT ` + prometColumns + prometFrom + ` WHERE p.
 // UskladjenjaPopisa vraća usklađenja koja je zaključenje popisa upisalo u
 // promet; prazno kad ih nema
 func (r *MtsRepository) UskladjenjaPopisa(ctx context.Context, popisID string) ([]models.Promet, error) {
-	rows, err := r.db.QueryContext(ctx, uskladjenjaPopisaSQL, popisID, models.PrometPopis)
+	return uskladjenjaPopisa(ctx, r.db, popisID)
+}
+
+func uskladjenjaPopisa(ctx context.Context, q upitnik, popisID string) ([]models.Promet, error) {
+	rows, err := q.QueryContext(ctx, uskladjenjaPopisaSQL, popisID, models.PrometPopis)
 	if err != nil {
 		return nil, err
 	}

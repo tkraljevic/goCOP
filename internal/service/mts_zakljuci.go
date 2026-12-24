@@ -54,6 +54,10 @@ func zakljuciNacrt(z *repository.Zakljucenje, sk *models.Skladiste, u *models.Us
 			strings.Join(kolicine(izvan, razlicitoOdNule), ", "))
 	}
 	knjizno, vrste := knjiznoPoOblicima(naDan), poOznaci(z.Vrste)
+	if bez := bezRetka(p.Stavke, vrste, z.Upisana); len(bez) > 0 {
+		return nil, fmt.Errorf("Ova je inventura već zaključena na drugom računalu, a u ovom nacrtu nema redaka koji su ondje prebrojani: %s. Klikni „Uredi”, prebroji ih i spremi, pa inventuru zaključi ponovno.",
+			strings.Join(bez, ", "))
+	}
 	p.Stavke = stavkeNacrta(p.Stavke, vrste, knjizno)
 	if prazna { // stanje se smjelo promijeniti: praznaInventura jamči da poslije nje ničega nema
 		p.Stavke = samoNule(p.Stavke, naDan)
@@ -66,7 +70,7 @@ func zakljuciNacrt(z *repository.Zakljucenje, sk *models.Skladiste, u *models.Us
 		st := &p.Stavke[i]
 		st.Knjizno = knjizno[st.VrstaID+"|"+st.Oblik]
 		razlika := st.Utvrdjeno - st.Knjizno
-		if razlika == 0 {
+		if !razlicitoOdNule(razlika) {
 			continue
 		}
 		redci = append(redci, models.Promet{Datum: p.Dan, VrstaID: st.VrstaID, Oblik: st.Oblik, Kolicina: razlika,
@@ -75,6 +79,24 @@ func zakljuciNacrt(z *repository.Zakljucenje, sk *models.Skladiste, u *models.Us
 	}
 	p.ZakljucenoAt = &sad
 	return redci, nil
+}
+
+// bezRetka nabraja vrste i oblike za koje je inventura već upisala usklađenje, a
+// u nacrtu ih nema: nacrt je stariji od zaključenja na drugom računalu. Novo
+// zaključenje to bi usklađenje izbrisalo, iako taj redak nitko nije pogledao.
+func bezRetka(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredstva, upisana []models.Promet) []string {
+	ima := map[string]bool{}
+	for _, st := range stavkePoOblicima(slices.Clone(stavke), vrste) {
+		ima[st.VrstaID+"|"+st.Oblik] = true
+	}
+	var out []string
+	for _, x := range upisana {
+		v := vrste[x.VrstaID]
+		if o := v.VodiKao(x.Oblik); !ima[x.VrstaID+"|"+o] {
+			out = append(out, nazivRetka(v, o))
+		}
+	}
+	return out
 }
 
 // promjeneKnjiznog nabraja retke nacrta kojima se knjižno stanje promijenilo

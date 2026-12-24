@@ -142,7 +142,7 @@ func TestMtsOtkljucanaInventuraRacunaRazlikuIznova(t *testing.T) {
 		t.Errorf("usklađenje za vreće, a prebrojano je jednako knjizi: %+v", x)
 	}
 	novo := uskladjenjaVrste(t, s, p.ID, lopata)
-	if len(novo) != 1 || novo[0].Kolicina != -2 || novo[0].ID == staro[0].ID {
+	if len(novo) != 1 || novo[0].Kolicina != -2 || novo[0].ID != staro[0].ID {
 		t.Errorf("usklađenje lopata poslije ponovnog zaključenja: %+v", novo)
 	}
 	if k := kolicinaU(t, s, ctx, sk.ID, lopata); k != 44 {

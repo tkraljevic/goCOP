@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // Materijalno-tehnička sredstva za obranu od poplava: što stoji po
@@ -322,6 +324,18 @@ func (p Promet) PremaNaziv() string {
 		return "skladište"
 	}
 	return "teren · " + nazivTerena(p.PremaAreaID, p.PremaAreaName, p.PremaSectionCode, "", p.PremaMjesto)
+}
+
+// IDUskladjenja je oznaka usklađenja koje inventura upisuje za jednu vrstu i
+// oblik (UUID v5), jednaka na svim računalima. Kad istu inventuru zaključe dva
+// računala prije razmjene, oba upišu isti redak, pa vrijedi kasniji, a ne
+// zbroj. Prazno i bez oblika imaju istu oznaku, jer jedno računalo vrstu može
+// već voditi prazno i napunjeno, a drugo još ne. Oznaka se ne smije mijenjati.
+func IDUskladjenja(popisID, vrstaID, oblik string) string {
+	if oblik == OblikPrazno {
+		oblik = OblikOsnovni
+	}
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("gocop:mts_promet:uskladjenje:"+popisID+"|"+vrstaID+"|"+oblik)).String()
 }
 
 // Posiljka je roba na putu: redak slanja i koliko je od njega zaprimljeno

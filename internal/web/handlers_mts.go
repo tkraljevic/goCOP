@@ -867,7 +867,7 @@ func (h *MtsHandler) ponoviObrazacPopisa(w http.ResponseWriter, r *http.Request,
 		redirectWith(w, r, natrag, "error", poruka)
 		return
 	}
-	stanje, err := h.svc().StanjeSkladista(r.Context(), sk.ID, &p.Dan)
+	stanje, err := h.svc().StanjeZaPopis(r.Context(), prikaz)
 	if err != nil {
 		redirectWith(w, r, natrag, "error", poruka)
 		return
