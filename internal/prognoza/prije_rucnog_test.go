@@ -7,6 +7,7 @@ import (
 	"maps"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +25,8 @@ import (
 // brojevi su izmišljeni, a čekanje ručnog računa se iz pravih upisa.
 
 // prijeRucnog je letva „srednja” kojoj uređaj stoji na 100 cm, a susjedna
-// „gornja” raste 2 cm na sat, uz val od 6 cm u svakom desetom satu.
+// „gornja” raste 2 cm na sat, uz val od 6 cm u svakom desetom satu. Letva
+// „nasuprot” nema očitanja dok ih test ne upiše.
 type prijeRucnog struct {
 	t       *testing.T
 	baza    *sql.DB
@@ -56,7 +58,7 @@ func novaPrijeRucnog(t *testing.T, susjed func(h int) bool) *prijeRucnog {
 	pocetak := time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)
 	p := &prijeRucnog{t: t, baza: baza, ocitano: repository.NewReadingRepository(baza, rec), pocetak: pocetak,
 		letve: map[string]*models.Station{}, sada: pocetak.Add((satiProbe + 1) * time.Hour)}
-	for i, sifra := range []string{"srednja", "gornja"} {
+	for i, sifra := range []string{"srednja", "gornja", "nasuprot"} {
 		st := &models.Station{ID: uuid.New(), Code: sifra, Name: sifra, JavniUvoz: true,
 			JavniURL: fmt.Sprintf("https://vodostaji.voda.hr/Home/PregledVodostajaPostaje?postajaID=%d", i+1)}
 		if err := repository.NewStationRepository(baza, rec).CreateStation(context.Background(), st); err != nil {
@@ -687,6 +689,72 @@ func TestPrijeRucnogNaSusjedu(t *testing.T) {
 				t.Errorf("od 73. do 79. sata porast %v, želim 48 kao na ručnom", v)
 			}
 		})
+	}
+}
+
+// Dug razmak na letvi iz koje se druga popunjava ne da se premostiti, pa
+// ondje ostaje uređaj. Ručno na kraju takvog razmaka i ono iza njega zato ne
+// ulaze u drugu letvu: ona vidi samo uređaj, bez skoka.
+func TestPrijeRucnogDugRazmakNaSusjedu(t *testing.T) {
+	for ime, x := range map[string]struct {
+		rucna  [][2]int
+		obala  bool // popunjava druga obala, a ne susjed
+		zadnji int  // zadnji popunjeni sat
+	}{
+		"susjed":                  {rucna: [][2]int{{60, 104}, {79, 148}}, zadnji: 78},
+		"druga obala":             {rucna: [][2]int{{60, 104}, {79, 148}}, obala: true, zadnji: 78},
+		"bez prethodnog":          {rucna: [][2]int{{79, 148}}, zadnji: 78},
+		"kratak iza dugog":        {rucna: [][2]int{{60, 104}, {76, 140}, {79, 152}}, zadnji: 75},
+		"kratak iza dugog, obala": {rucna: [][2]int{{60, 104}, {76, 140}, {79, 152}}, obala: true, zadnji: 75},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			postavi(t, &ParoviObala, nil)
+			p := novaPrijeRucnog(t, func(h int) bool { return h <= 66 })
+			Rekonstrukcije = map[string][]Susjed{"gornja": {{Letva: "srednja", Prosla: 3, Traje: 5}}}
+			if x.obala {
+				Rekonstrukcije, ParoviObala = map[string][]Susjed{}, [][2]string{{"gornja", "srednja"}}
+			}
+			// uređaj prije rupe nije posve miran, inače se susjed ne uzima (zivi)
+			if _, err := p.baza.Exec(`UPDATE readings SET level_cm = 104 WHERE station_id = ? AND measured_at = ?`,
+				p.letve["srednja"].ID.String(), p.kad(62)); err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range x.rucna {
+				p.rucno(r[0], r[1])
+			}
+			ulaz := p.nizLetve("gornja", (*Osvjezivac).ucitajNiz)
+			if zadnji := slices.Max(slices.Collect(maps.Keys(ulaz))); zadnji != x.zadnji {
+				t.Errorf("zadnji sat %d, želim %d", zadnji, x.zadnji)
+			}
+			if skok := najveciSkok(t, ulaz, 67, x.zadnji); skok > 9 {
+				t.Errorf("skok od %v cm u satu, želim najviše 9", skok)
+			}
+			if v := ulaz[x.zadnji] - ulaz[67]; v != 0 {
+				t.Errorf("od 67. do %d. sata porast %v, a uređaj na susjedu stoji", x.zadnji, v)
+			}
+		})
+	}
+}
+
+// Kad susjed ima svoju drugu obalu, sate koji mu se maknu iza dugog razmaka
+// daje ona, na razini njegova uređaja, pa popuna ne stane na ručnom.
+func TestPrijeRucnogDugRazmakSusjedSDrugomObalom(t *testing.T) {
+	postavi(t, &ParoviObala, [][2]string{{"srednja", "nasuprot"}})
+	p := novaPrijeRucnog(t, func(h int) bool { return h <= 66 })
+	Rekonstrukcije = map[string][]Susjed{"gornja": {{Letva: "srednja", Prosla: 3, Traje: 5}}}
+	p.preuzeto("nasuprot", func(int) (int, bool) { return 200, true })
+	// uređaj prije rupe nije posve miran, inače se susjed ne uzima (zivi)
+	if _, err := p.baza.Exec(`UPDATE readings SET level_cm = 104 WHERE station_id = ? AND measured_at = ?`,
+		p.letve["srednja"].ID.String(), p.kad(62)); err != nil {
+		t.Fatal(err)
+	}
+	p.rucno(60, 104)
+	p.rucno(79, 148)
+	ulaz := p.nizLetve("gornja", (*Osvjezivac).ucitajNiz)
+	for h := 67; h <= 66+RekonstrukcijaTraje; h++ {
+		if ulaz[h] != ulaz[66] {
+			t.Errorf("%d. sat %v, želim %v: voda na susjedu stoji", h, ulaz[h], ulaz[66])
+		}
 	}
 }
 

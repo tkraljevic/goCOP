@@ -315,7 +315,8 @@ func opisZastoja(z int64) string {
 // vraća što je popunila. Vlastito mjerenje se ne dira (izmjeren), osim sati
 // uređaja prije ručnih očitanja koja se s njim ne slažu (popuniPrijeRucnih).
 func Rekonstruiraj(letva map[int64]sirovoOcitanje, susjedi []Susjed, nizovi map[string]map[int64]sirovoOcitanje) []RekonstruiranaRupa {
-	out := slices.DeleteFunc(popuniPrijeRucnih(letva, susjedi, nizovi), func(r RekonstruiranaRupa) bool { return r.Sati == 0 })
+	razmaci, _, _ := popuniPrijeRucnih(letva, susjedi, nizovi)
+	out := slices.DeleteFunc(razmaci, func(r RekonstruiranaRupa) bool { return r.Sati == 0 })
 	sati := izmjereniSati(letva)
 	for i := 1; i < len(sati); i++ {
 		if r, ok := popuniProslu(letva, sati[i-1], sati[i], susjedi, nizovi); ok {
@@ -472,7 +473,7 @@ func oznaciIzvan(rupe []RekonstruiranaRupa, letva map[int64]sirovoOcitanje, rasp
 }
 
 // rekonstruiraj popunjava letvi rupe iz njezinih susjeda; susjedu prije toga
-// sate popuni druga obala. Letva bez susjeda ostaje kakva jest, osim kratkih
+// sate popuni druga obala, i one koje mu je maknuo premostiPrijeRucnih. Letva bez susjeda ostaje kakva jest, osim kratkih
 // razmaka prije ručnih koja se s uređajem ne slažu (popuniPrijeRucnih).
 func (o *Osvjezivac) rekonstruiraj(ctx context.Context, letva string, sirovo map[int64]sirovoOcitanje, od time.Time) []RekonstruiranaRupa {
 	susjedi := Rekonstrukcije[letva]
@@ -482,8 +483,8 @@ func (o *Osvjezivac) rekonstruiraj(ctx context.Context, letva string, sirovo map
 		if err != nil {
 			continue
 		}
-		o.dopuniDrugomObalom(ctx, s.Letva, n, od)
 		premostiPrijeRucnih(n)
+		o.dopuniDrugomObalom(ctx, s.Letva, n, od)
 		nizovi[s.Letva] = n
 	}
 	rupe := Rekonstruiraj(sirovo, susjedi, nizovi)

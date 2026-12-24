@@ -77,33 +77,39 @@ func prethodnoRucno(letva map[int64]sirovoOcitanje, b int64) (int64, bool) {
 // Vraća te razmake; kratak je bez popunjenih sati (Sati je nula). Stane na
 // ručnom koje se slagalo, kad je prethodno ručno starije od
 // RekonstrukcijaProsla i kad susjedi ne daju dovoljno sati: od tog razmaka
-// unatrag ostaje uređaj.
-func popuniPrijeRucnih(letva map[int64]sirovoOcitanje, susjedi []Susjed, nizovi map[string]map[int64]sirovoOcitanje) []RekonstruiranaRupa {
-	var out []RekonstruiranaRupa
+// unatrag ostaje uređaj. U zadnja dva slučaja uredjaj je true, a b je sat
+// ručnog pred kojim je uređaj ostao.
+func popuniPrijeRucnih(letva map[int64]sirovoOcitanje, susjedi []Susjed, nizovi map[string]map[int64]sirovoOcitanje) (out []RekonstruiranaRupa, b int64, uredjaj bool) {
 	b, dalje := zadnjeNeslaganje(letva)
 	for dalje {
 		a, ima := prethodnoRucno(letva, b)
 		if !ima {
-			break
+			return out, b, true
 		}
 		dalje = letva[a].neSlazeSe // čita se prije nego što sat a pripadne ručnom
 		r, ok := popuniIzmedjuRucnih(letva, a, b, susjedi, nizovi)
 		if !ok {
-			break
+			return out, b, true
 		}
 		out = append(out, r)
 		b = a
 	}
-	return out
+	return out, b, false
 }
 
 // premostiPrijeRucnih priprema letvu iz koje se popunjava druga (susjed ili
 // letva s druge obale), da njezina razlika između uređaja i ručnog ne uđe u
 // drugu letvu kao skok. Kratak razmak prije ručnog koje se s uređajem ne
 // slaže zamijeni pravac između dva ručna, a u duljem ostaje uređaj, jer se
-// susjedi susjeda ne čitaju.
+// susjedi susjeda ne čitaju. Ručno na kraju takvog razmaka i sve iza njega
+// tada se miče, pa druga letva vidi samo uređaj.
 func premostiPrijeRucnih(letva map[int64]sirovoOcitanje) {
-	for _, r := range popuniPrijeRucnih(letva, nil, nil) {
+	razmaci, prvo, uredjaj := popuniPrijeRucnih(letva, nil, nil)
+	if uredjaj {
+		maps.DeleteFunc(letva, func(t int64, _ sirovoOcitanje) bool { return t >= prvo })
+		return
+	}
+	for _, r := range razmaci {
 		a, b := letva[r.Zadnje].cm.Int64, letva[r.Sljedece].cm.Int64
 		for t := r.Zadnje + 1; t < r.Sljedece; t++ {
 			udio := float64(t-r.Zadnje) / float64(r.Sljedece-r.Zadnje)
