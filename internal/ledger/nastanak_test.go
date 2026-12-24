@@ -15,7 +15,9 @@ import (
 // Popravak mijenja samo vrijeme nastanka, i to samo zadanim entitetima i
 // samo kad je izvan godina od 1. do 9999.: živoj verziji i brisanju. Novo je
 // vrijeme iz oznake. Vlastitoj mijenja i vrijeme primanja, pa je naknadni
-// potpis prepozna; potpisanoj skida potpis i javi je.
+// potpis prepozna; potpisanoj skida potpis i javi je. Verzija koja je pod
+// imenom ovog računala stigla izvana ne potpiše se ni kad joj je vrijeme
+// primanja jednako onome iz oznake.
 func TestPopraviNastanak(t *testing.T) {
 	uzNemoguca(t, func(t *testing.T, nemoguce time.Time) {
 		ctx, db := context.Background(), openTestDB(t)
@@ -35,6 +37,9 @@ func TestPopraviNastanak(t *testing.T) {
 		potpisana := upisi(4, "duties", "laptop-a", "UA==", false, nemoguce, prije)
 		ispravna := upisi(5, "users", "laptop-a", "UA==", false, prije, prije)
 		druga := upisi(6, "stations", "laptop-a", "", false, nemoguce, prije)
+		// pod imenom ovog računala stigla izvana, i to baš u trenutku iz oznake
+		stigla := upisi(7, "users", "cop-osijek", "", false, nemoguce, prije.Add(7*time.Second))
+		tudjaJednaka := upisi(8, "users", "laptop-a", "", false, nemoguce, nemoguce)
 		tekst := func(id, stupac string) (v string) {
 			if err := db.QueryRow(`SELECT CAST(`+stupac+` AS TEXT) FROM record_versions WHERE version_id = ?`, id).Scan(&v); err != nil {
 				t.Fatal(err)
@@ -42,18 +47,18 @@ func TestPopraviNastanak(t *testing.T) {
 			return v
 		}
 		ostalo := `entity || entity_id || node_id || supersedes || archived || payload || schema_version || channel`
-		sve := []string{vlastita, tudja, brisanje, potpisana, ispravna, druga}
+		sve := []string{vlastita, tudja, brisanje, potpisana, ispravna, druga, stigla, tudjaJednaka}
 		bilo, primljeno := map[string]string{}, map[string]string{}
 		for _, id := range sve {
 			bilo[id], primljeno[id] = tekst(id, ostalo), tekst(id, "primljeno")
 		}
 		nedirnuto := tekst(ispravna, "created_at") + tekst(ispravna, "potpis") + tekst(druga, "created_at")
 
-		if n, bez, err := PopraviNastanak(ctx, db); n != 0 || bez != nil || err != nil {
+		if n, bez, err := rec.PopraviNastanak(ctx); n != 0 || bez != nil || err != nil {
 			t.Errorf("bez entiteta: %d %v %v", n, bez, err)
 		}
-		n, bez, err := PopraviNastanak(ctx, db, "users", "duties")
-		if err != nil || n != 4 || !slices.Equal(bez, []string{potpisana}) {
+		n, bez, err := rec.PopraviNastanak(ctx, "users", "duties")
+		if err != nil || n != 6 || !slices.Equal(bez, []string{potpisana}) {
 			t.Fatalf("popravljeno %d, bez potpisa %v (%v)", n, bez, err)
 		}
 		for i, id := range sve[:4] {
@@ -73,7 +78,10 @@ func TestPopraviNastanak(t *testing.T) {
 		if tekst(ispravna, "created_at")+tekst(ispravna, "potpis")+tekst(druga, "created_at") != nedirnuto {
 			t.Error("promijenjena je ispravna verzija ili verzija drugog entiteta")
 		}
-		if n, bez, err := PopraviNastanak(ctx, db, "users", "duties"); n != 0 || bez != nil || err != nil {
+		if tekst(stigla, "primljeno") == tekst(stigla, "created_at") || tekst(tudjaJednaka, "primljeno") != primljeno[tudjaJednaka] {
+			t.Errorf("vrijeme primanja: stigla %s, tuđa %s", tekst(stigla, "primljeno"), tekst(tudjaJednaka, "primljeno"))
+		}
+		if n, bez, err := rec.PopraviNastanak(ctx, "users", "duties"); n != 0 || bez != nil || err != nil {
 			t.Errorf("drugi put: %d %v %v", n, bez, err)
 		}
 
@@ -88,6 +96,9 @@ func TestPopraviNastanak(t *testing.T) {
 		})
 		if n, err := rec.PotpisiVlastiteStare(ctx, []string{"users", "duties"}, nil); n != 1 || err != nil {
 			t.Fatalf("potpisano %d (%v)", n, err)
+		}
+		if redakStarih(t, rec, stigla).Potpis != "" {
+			t.Error("potpisana je verzija koja je stigla izvana")
 		}
 		v := redakStarih(t, rec, vlastita)
 		drugdje := v
@@ -121,6 +132,7 @@ func TestPopraviNastanakGreske(t *testing.T) {
 		"čitanje": `ALTER TABLE record_versions RENAME COLUMN potpis TO x`,
 	} {
 		db := openTestDB(t)
+		rec := New(db, "a")
 		for i, z := range []string{"z1", "z2"} {
 			if _, err := db.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, payload, created_at) VALUES (?, 'users', ?, 'a', '{}', ?)`,
 				oznakaU(time.Now(), fmt.Sprintf("%012d", i)), z, time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil {
@@ -130,7 +142,7 @@ func TestPopraviNastanakGreske(t *testing.T) {
 		if _, err := db.Exec(kvar); err != nil {
 			t.Fatal(err)
 		}
-		if n, _, err := PopraviNastanak(ctx, db, "users"); err == nil || n != 0 {
+		if n, _, err := rec.PopraviNastanak(ctx, "users"); err == nil || n != 0 {
 			t.Errorf("%s: %d, %v", opis, n, err)
 		}
 		var ostalo int
@@ -140,7 +152,7 @@ func TestPopraviNastanakGreske(t *testing.T) {
 		if err := db.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := PopraviNastanak(ctx, db, "users"); err == nil {
+		if _, _, err := rec.PopraviNastanak(ctx, "users"); err == nil {
 			t.Error("zatvorena baza bez greške")
 		}
 	}

@@ -34,7 +34,7 @@ func primijeniSve(t *testing.T, c *cvor) {
 
 func popravi(t *testing.T, c *cvor) {
 	t.Helper()
-	_, err := PopraviNecitljivaVremena(ctxRaz, c.db)
+	_, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec)
 	nuzno(t, err)
 }
 
@@ -634,7 +634,7 @@ func TestBrisanjeSNemogucimNastankomVrijedi(t *testing.T) {
 	izravnoUKnjigu(t, a.db, spomenik)
 	_, err := a.db.Exec(`UPDATE record_versions SET potpis = 'UA==', kljuc_autora = 'Sw==' WHERE version_id = ?`, spomenik.VersionID)
 	nuzno(t, err)
-	p, err := PopraviNecitljivaVremena(ctxRaz, a.db)
+	p, err := PopraviNecitljivaVremena(ctxRaz, a.db, a.rec)
 	nuzno(t, err)
 	if opis := p.String(); !strings.Contains(opis, "u knjizi 1") || !strings.Contains(opis, spomenik.VersionID) {
 		t.Errorf("dnevnik: %q", opis)

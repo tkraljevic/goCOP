@@ -667,7 +667,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	mjerilo.korak("ključ čvora")
 
 	// prije svega što čita zapise: redak s nečitljivim vremenom zaustavio bi ga
-	popraviVremena(context.Background(), database)
+	popraviVremena(context.Background(), database, recorder)
 
 	// Jednokratni popravci podataka koji moraju ostaviti verziju u knjizi
 	if err := repository.RunFixups(context.Background(), database, recorder); err != nil {

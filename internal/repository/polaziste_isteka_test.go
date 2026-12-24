@@ -150,7 +150,7 @@ func TestPopravakVremenaJavljaGreskeBaze(t *testing.T) {
 			pokvariVremena(t, c, praviloZa(t, s.tablica), id, godina10000, s.stupac)
 			_, err := c.db.Exec(s.kvar)
 			nuzno(t, err)
-			if _, err := PopraviNecitljivaVremena(ctxRaz, c.db); err == nil {
+			if _, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec); err == nil {
 				t.Fatal("greška nije javljena")
 			}
 			if redak := tekstRetka(t, c, s.tablica, "id", id); redak == nil || redak[s.stupac] != godina10000.String() {

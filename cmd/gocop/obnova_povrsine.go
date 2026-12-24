@@ -41,8 +41,8 @@ func obnoviPovrsinu(ctx context.Context, baza *sql.DB, rec *ledger.Recorder) {
 // popraviVremena popravi zapise s vremenom koje se ne da pročitati. U
 // dnevnik idu samo tablice, brojevi i oznake zapisa. Greška ne zaustavlja
 // pokretanje.
-func popraviVremena(ctx context.Context, baza *sql.DB) {
-	p, err := repository.PopraviNecitljivaVremena(ctx, baza)
+func popraviVremena(ctx context.Context, baza *sql.DB, rec *ledger.Recorder) {
+	p, err := repository.PopraviNecitljivaVremena(ctx, baza, rec)
 	if opis := p.String(); opis != "" {
 		log.Printf("Popravak nečitljivih vremena, zapisa po tablici: %s", opis)
 	}

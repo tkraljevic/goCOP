@@ -142,17 +142,17 @@ func TestPopravakVremenaPriPokretanju(t *testing.T) {
 	log.SetOutput(&zapis)
 	t.Cleanup(func() { log.SetOutput(stari) })
 
-	popraviVremena(context.Background(), baza)
+	popraviVremena(context.Background(), baza, ledger.New(baza, "ured"))
 	if !strings.Contains(zapis.String(), "zapisa po tablici: users 1 (racun-1)") || strings.Contains(zapis.String(), "Iva") {
 		t.Errorf("dnevnik:\n%s", zapis.String())
 	}
 	zapis.Reset()
-	popraviVremena(context.Background(), baza)
+	popraviVremena(context.Background(), baza, ledger.New(baza, "ured"))
 	if zapis.Len() != 0 {
 		t.Errorf("drugo pokretanje nije trebalo ništa javiti:\n%s", zapis.String())
 	}
 	baza.Close()
-	popraviVremena(context.Background(), baza)
+	popraviVremena(context.Background(), baza, ledger.New(baza, "ured"))
 	if !strings.Contains(zapis.String(), "nije dovršen, pokušat će se iznova") {
 		t.Errorf("greška nije u dnevniku:\n%s", zapis.String())
 	}

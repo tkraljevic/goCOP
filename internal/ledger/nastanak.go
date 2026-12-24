@@ -38,22 +38,20 @@ func SNastankomIzOznake(v Version) Version {
 
 // PopraviNastanak u knjizi popravi vrijeme nastanka verzija zadanih entiteta,
 // živih i brisanja, kojima je izvan godina od 1. do 9999. (SNastankomIzOznake).
-// Vlastitoj verziji (primljeno jednako vremenu nastanka, potpis_starih.go)
-// mijenja oboje, da je računalo i dalje prepozna i potpiše. Zove se pri
-// pokretanju, prije svega što knjigu čita ili potpisuje. Vraća koliko je
-// verzija popravljeno i kojima je pritom skinut potpis.
-func PopraviNastanak(ctx context.Context, db *sql.DB, entiteti ...string) (popravljeno int, bezPotpisa []string, err error) {
+// Zove se pri pokretanju, prije svega što knjigu čita ili potpisuje. Vraća
+// koliko je verzija popravljeno i kojima je pritom skinut potpis.
+func (r *Recorder) PopraviNastanak(ctx context.Context, entiteti ...string) (popravljeno int, bezPotpisa []string, err error) {
 	if len(entiteti) == 0 {
 		return 0, nil, nil
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, nil, err
 	}
 	defer tx.Rollback()
 	verzije, err := sNemogucimNastankom(ctx, tx, entiteti)
 	if err == nil {
-		bezPotpisa, err = upisiNastanak(ctx, tx, verzije)
+		bezPotpisa, err = r.upisiNastanak(ctx, tx, verzije)
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -65,12 +63,20 @@ func PopraviNastanak(ctx context.Context, db *sql.DB, entiteti ...string) (popra
 }
 
 // upisiNastanak upisuje verzijama vrijeme iz oznake; vraća one kojima je
-// skinut potpis
-func upisiNastanak(ctx context.Context, tx *sql.Tx, verzije []Version) ([]string, error) {
+// skinut potpis. Verziju ovog računala prepoznaje se po tome što joj je
+// vrijeme primanja jednako vremenu nastanka (PotpisiVlastiteStare), pa mora
+// ostati prepoznata: ako je bilo jednako prije popravka, mijenja se i ono.
+// Ako nije bilo, verzija je pod imenom ovog računala stigla izvana i ne smije
+// se potpisati ni kad je primljena baš u trenutku iz oznake; tada se vrijeme
+// primanja pomakne za milisekundu.
+func (r *Recorder) upisiNastanak(ctx context.Context, tx *sql.Tx, verzije []Version) ([]string, error) {
 	var bezPotpisa []string
 	for _, v := range verzije {
+		nastanak := NastanakIzOznake(v.VersionID)
 		if _, err := tx.ExecContext(ctx, `UPDATE record_versions SET created_at = ?1, potpis = '', kljuc_autora = '',
-			primljeno = CASE WHEN primljeno = created_at THEN ?1 ELSE primljeno END WHERE version_id = ?2`, NastanakIzOznake(v.VersionID), v.VersionID); err != nil {
+			primljeno = CASE WHEN node_id <> ?2 THEN primljeno WHEN primljeno = created_at THEN ?1
+				WHEN primljeno = ?1 THEN ?3 ELSE primljeno END WHERE version_id = ?4`,
+			nastanak, r.nodeID, nastanak.Add(time.Millisecond), v.VersionID); err != nil {
 			return nil, err
 		}
 		if v.Potpis != "" {

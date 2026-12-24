@@ -69,7 +69,7 @@ func TestPopravakVremenaProvjeravaUpisano(t *testing.T) {
 	_, err := c.db.Exec(`CREATE TRIGGER opet_lose AFTER UPDATE OF created_at ON stations WHEN new.created_at NOT LIKE '10000%'
 		BEGIN UPDATE stations SET created_at = '10000-01-01 04:30:00 +0000 UTC' WHERE id = new.id; END`)
 	nuzno(t, err)
-	p, err := PopraviNecitljivaVremena(ctxRaz, c.db)
+	p, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec)
 	if err == nil || !strings.Contains(err.Error(), "ni nakon popravka") || p.String() != "stations 1" {
 		t.Errorf("popravak %q, greška %v", p, err)
 	}
@@ -290,7 +290,7 @@ func TestPopravakVremenaPreskaceSadrzajKojiNijeZapis(t *testing.T) {
 		v := verzijaZa(t, EntityUsers, racun, noviVid(t), models.User{})
 		v.Payload = json.RawMessage(`[]`)
 		izravnoUKnjigu(t, c.db, v)
-		if p, err := PopraviNecitljivaVremena(ctxRaz, c.db); err != nil || !strings.Contains(p.String(), "users 1") {
+		if p, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec); err != nil || !strings.Contains(p.String(), "users 1") {
 			t.Errorf("prethodna %v: popravak %q (%v)", imaPrethodnu, p, err)
 		}
 		if !strings.Contains(zapis.String(), v.VersionID) {
@@ -313,7 +313,7 @@ func TestPopravakVremenaNeMiceIspravanRedakIsteOznake(t *testing.T) {
 			nuzno(t, err)
 		}
 	}
-	_, err := PopraviNecitljivaVremena(ctxRaz, c.db)
+	_, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec)
 	nuzno(t, err)
 	if n := brojRedaka(t, c.db, `SELECT count(*) FROM odbacena_ocitanja`); n != 2 {
 		t.Errorf("ostalo je %d redaka, a ispravna su dva", n)
@@ -325,7 +325,7 @@ func TestPopravakVremenaNeMiceIspravanRedakIsteOznake(t *testing.T) {
 func TestPopravljenaDuznostOdmahNeVrijedi(t *testing.T) {
 	c := noviCvor(t, "ured")
 	racun, duznost := racunIDuznost(t, c, nil)
-	_, err := PopraviNecitljivaVremena(ctxRaz, c.db)
+	_, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec)
 	nuzno(t, err)
 	d, err := NewUserRepository(c.db, c.rec).GetDutiesForUser(uuid.MustParse(racun))
 	nuzno(t, err)
@@ -372,7 +372,7 @@ func TestPopravljenRacunIstaPrava(t *testing.T) {
 	}
 	_, err := c.db.Exec(`UPDATE users SET is_active = 0 WHERE id = ?`, drugi.ID.String())
 	nuzno(t, err)
-	_, err = PopraviNecitljivaVremena(ctxRaz, c.db)
+	_, err = PopraviNecitljivaVremena(ctxRaz, c.db, c.rec)
 	nuzno(t, err)
 	popis, err := PopravljenaVremena(ctxRaz, c.db)
 	nuzno(t, err)

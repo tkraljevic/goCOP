@@ -247,7 +247,7 @@ func TestPopravljenIstekSeNeProduljujeSam(t *testing.T) {
 	if _, err := o.baza.Exec(`UPDATE duties SET expires_at = ? WHERE user_id = ?`, time.Date(10000, 1, 1, 4, 30, 0, 0, time.UTC), o.vodocuv.ID.String()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repository.PopraviNecitljivaVremena(context.Background(), o.baza); err != nil {
+	if _, err := repository.PopraviNecitljivaVremena(context.Background(), o.baza, ledger.New(o.baza, "test")); err != nil {
 		t.Fatal(err)
 	}
 	if err := o.users.UskladiPrivremene(); err != nil {

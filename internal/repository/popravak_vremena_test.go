@@ -116,7 +116,7 @@ func pokvariVremena(t *testing.T, c *cvor, p tablicaVremena, id string, los time
 // pokreni je ono što program radi pri pokretanju
 func pokreni(t *testing.T, c *cvor) string {
 	t.Helper()
-	p, err := PopraviNecitljivaVremena(ctxRaz, c.db)
+	p, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec)
 	nuzno(t, err)
 	_, err = ReplaySurface(ctxRaz, c.db, c.rec)
 	nuzno(t, err)
@@ -281,7 +281,7 @@ func TestPopravakVremenaVezaDionice(t *testing.T) {
 		nuzno(t, err)
 		_, err = c.db.Exec(druga, osnovaDionica, godina10000)
 		nuzno(t, err)
-		if _, err := PopraviNecitljivaVremena(ctxRaz, c.db); err != nil {
+		if _, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec); err != nil {
 			t.Fatal(err)
 		}
 		if n := brojRedaka(t, c.db, `SELECT count(*) FROM `+tablica+` WHERE `+ledger.UvjetVremena("created_at")); n != 1 {
@@ -472,7 +472,7 @@ func TestPopravakVremenaOznakaIzBuducnosti(t *testing.T) {
 			nuzno(t, err)
 		}
 		pokvariVremena(t, c, praviloZa(t, EntityStations), osnovaLetva.String(), godina10000, "created_at")
-		_, err := PopraviNecitljivaVremena(ctxRaz, c.db)
+		_, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec)
 		nuzno(t, err)
 		var kad time.Time
 		nuzno(t, c.db.QueryRow(`SELECT created_at FROM stations WHERE id = ?`, osnovaLetva.String()).Scan(&kad))
@@ -500,26 +500,26 @@ func TestPopravakVremenaIdeJednom(t *testing.T) {
 	pokvari()
 	_, err := c.db.Exec(`ALTER TABLE users RENAME TO users_sklonjeno`)
 	nuzno(t, err)
-	if _, err := PopraviNecitljivaVremena(ctxRaz, c.db); err == nil || !strings.Contains(err.Error(), "vremena u users") || !stanica() {
+	if _, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec); err == nil || !strings.Contains(err.Error(), "vremena u users") || !stanica() {
 		t.Errorf("greška %v, letva popravljena %v", err, stanica())
 	}
 	_, err = c.db.Exec(`ALTER TABLE users_sklonjeno RENAME TO users`)
 	nuzno(t, err)
 	pokvari()
-	if p, err := PopraviNecitljivaVremena(ctxRaz, c.db); err != nil || p.String() != "stations 1" || !stanica() {
+	if p, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec); err != nil || p.String() != "stations 1" || !stanica() {
 		t.Errorf("popravak nakon greške nije ponovljen: %q (%v)", p, err)
 	}
 	pokvari()
 	ocitanje("kasnije")
-	if p, err := PopraviNecitljivaVremena(ctxRaz, c.db); err != nil || p.String() != "stations 1" || !stanica() {
+	if p, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec); err != nil || p.String() != "stations 1" || !stanica() {
 		t.Errorf("mala tablica mora se pregledati pri svakom pokretanju, a očitanja jednom: %q (%v)", p, err)
 	}
-	if p, err := PopraviNecitljivaVremena(ctxRaz, c.db); err != nil || p.String() != "" {
+	if p, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec); err != nil || p.String() != "" {
 		t.Errorf("popravak bez posla: %q (%v)", p, err)
 	}
 	prekinut, prekini := context.WithCancel(ctxRaz)
 	prekini()
-	if _, err := PopraviNecitljivaVremena(prekinut, c.db); err == nil {
+	if _, err := PopraviNecitljivaVremena(prekinut, c.db, c.rec); err == nil {
 		t.Error("greška čitanja oznake nije javljena")
 	}
 }
@@ -651,7 +651,7 @@ func TestPopravakVremenaGreskaVracaTablicu(t *testing.T) {
 		nuzno(t, err)
 		_, err = c.db.Exec(kvar[0])
 		nuzno(t, err)
-		if _, err := PopraviNecitljivaVremena(ctxRaz, c.db); err == nil {
+		if _, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec); err == nil {
 			t.Errorf("%s: greška nije javljena", opis)
 		}
 		_, err = c.db.Exec(kvar[1])
@@ -660,7 +660,7 @@ func TestPopravakVremenaGreskaVracaTablicu(t *testing.T) {
 			ledger.UvjetVremena("expires_at")+`)) OR EXISTS (SELECT 1 FROM readings WHERE id = p.zapis)`); n != 0 {
 			t.Errorf("%s: ostao je trag popravka koji nije proveden", opis)
 		}
-		p, err := PopraviNecitljivaVremena(ctxRaz, c.db)
+		p, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec)
 		if err != nil || p.String() == "" || imaRedak(t, c, "readings", "rucno") {
 			t.Errorf("%s: popravak nije ponovljen: %q (%v)", opis, p, err)
 		}
@@ -675,7 +675,7 @@ func TestPopravakVremenaGreskaVracaTablicu(t *testing.T) {
 func TestNecitljivZapisMiceSamoOdlukaIzKnjige(t *testing.T) {
 	c := noviCvor(t, "ured")
 	racun, _ := racunIDuznost(t, c, nil)
-	_, err := PopraviNecitljivaVremena(ctxRaz, c.db)
+	_, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec)
 	nuzno(t, err)
 	bezIspravneVerzije(t, c, EntityUsers, racun)
 	verzija := verzijaZa(t, EntityUsers, racun, noviVid(t), map[string]string{"id": racun})
@@ -726,7 +726,7 @@ func TestPopravakVremenaPrijeObnove(t *testing.T) {
 		VALUES ('rucno', 'proba-letva', ?, 142, 'RUČNO', ?, ?)`, vrijemePunila, godina10000, vrijemePunila)
 	nuzno(t, err)
 
-	p, err := PopraviNecitljivaVremena(ctxRaz, c.db)
+	p, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec)
 	nuzno(t, err)
 	if opis := p.String(); !strings.Contains(opis, "readings 1") || strings.Contains(opis, "rucno") || !imaRedak(t, c, "readings", "rucno") {
 		t.Errorf("očitanje s ispravnim vremenom mjerenja: %q", opis)

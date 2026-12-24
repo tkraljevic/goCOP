@@ -222,10 +222,10 @@ const popravakVremena = "vremena-izvan-godina"
 // pokretanju.
 //
 // Najprije se u knjizi popravi vrijeme nastanka verzija računa i dužnosti
-// (ledger.PopraviNastanak), jer se iz njih slaže sve ostalo.
-func PopraviNecitljivaVremena(ctx context.Context, baza *sql.DB) (PopravakVremena, error) {
+// (ledger.Recorder.PopraviNastanak), jer se iz njih slaže sve ostalo.
+func PopraviNecitljivaVremena(ctx context.Context, baza *sql.DB, rec *ledger.Recorder) (PopravakVremena, error) {
 	var p PopravakVremena
-	greske := []error{p.popraviNastanak(ctx, baza)}
+	greske := []error{p.popraviNastanak(ctx, rec)}
 	ocitanjaGotova, err := popravakObavljen(ctx, baza, popravakVremena)
 	if err != nil {
 		return p, errors.Join(append(greske, err)...)
@@ -247,8 +247,8 @@ func PopraviNecitljivaVremena(ctx context.Context, baza *sql.DB) (PopravakVremen
 }
 
 // popraviNastanak popravi vrijeme nastanka verzija računa i dužnosti u knjizi
-func (p *PopravakVremena) popraviNastanak(ctx context.Context, baza *sql.DB) error {
-	n, bezPotpisa, err := ledger.PopraviNastanak(ctx, baza, EntitetiPrava()...)
+func (p *PopravakVremena) popraviNastanak(ctx context.Context, rec *ledger.Recorder) error {
+	n, bezPotpisa, err := rec.PopraviNastanak(ctx, EntitetiPrava()...)
 	if n > 0 {
 		p.redci = append(p.redci, fmt.Sprintf("vrijeme nastanka verzija računa i dužnosti u knjizi %d", n))
 	}

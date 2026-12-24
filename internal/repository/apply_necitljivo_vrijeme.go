@@ -32,9 +32,9 @@ func nosiPrava(entitet string) bool {
 }
 
 // EntitetiPrava su entiteti čijim se verzijama nečitljivo vrijeme nastanka
-// popravlja, pri pokretanju u knjizi (ledger.PopraviNastanak) i pri primanju
-// (peers.PostaviPopravakNastanka). Preskočena, takva bi verzija vratila
-// ranija prava, a preskočeno brisanje obrisan račun.
+// popravlja: pri pokretanju u knjizi (ledger.Recorder.PopraviNastanak), a
+// nepotpisanima i pri primanju (peers.PostaviPopravakNastanka). Preskočena,
+// takva bi verzija vratila ranija prava, a preskočeno brisanje obrisan račun.
 func EntitetiPrava() []string { return []string{EntityUsers, EntityDuties} }
 
 // ideNaPovrsinu javlja odlučuje li verzija o površini: istaOznaka, a za

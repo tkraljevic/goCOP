@@ -187,8 +187,9 @@ type prijem struct {
 
 // PostaviPopravakNastanka zadaje entitete čija se primljena verzija s
 // nemogućim vremenom nastanka ne odbija, nego ulazi s vremenom iz oznake.
-// Aplikacija iste entitete popravi i u knjizi (ledger.PopraviNastanak), pa
-// je verzija svugdje ista, i kad stigne s računala koje je nije popravilo.
+// Aplikacija iste entitete popravi i u knjizi
+// (ledger.Recorder.PopraviNastanak), pa je verzija svugdje ista, i kad stigne
+// s računala koje je nije popravilo.
 func (s *Service) PostaviPopravakNastanka(entiteti ...string) {
 	s.popravljivNastanak = make(map[string]bool, len(entiteti))
 	for _, e := range entiteti {
@@ -197,9 +198,10 @@ func (s *Service) PostaviPopravakNastanka(entiteti ...string) {
 }
 
 // zaKnjigu je primljena verzija onakva kakva ide u knjigu
-// (PostaviPopravakNastanka)
+// (PostaviPopravakNastanka). Potpisanoj se vrijeme ne popravlja, jer potpis
+// tada ne bi vrijedio: takva se odbije.
 func (s *Service) zaKnjigu(v ledger.Version) ledger.Version {
-	if s.popravljivNastanak[v.Entity] && !ledger.IspravnoVrijeme(v.CreatedAt) {
+	if s.popravljivNastanak[v.Entity] && razmjena.Nepotpisana(v.Potpis, v.KljucAutora) && !ledger.IspravnoVrijeme(v.CreatedAt) {
 		return ledger.SNastankomIzOznake(v)
 	}
 	return v
@@ -232,12 +234,12 @@ func (s *Service) preskociNeispravne(ctx context.Context, pr prijem, verzije []l
 	potpisi := s.novaProvjeraPotpisa(ctx, verzije, pr.strogo)
 	r := razvrstano{s: s, put: pr.put, ispravne: make([]ledger.Version, 0, len(verzije))}
 	for _, v := range verzije {
-		uKnjigu := s.zaKnjigu(v)
-		zasto := ledger.ProvjeriPrimljenu(uKnjigu, s.node.ID, sada)
+		v = s.zaKnjigu(v)
+		zasto := ledger.ProvjeriPrimljenu(v, s.node.ID, sada)
 		if zasto == nil {
-			zasto = potpisi.provjeri(v) // potpis pokriva vrijeme s kojim je stigla
+			zasto = potpisi.provjeri(v)
 		}
-		r.dodaj(uKnjigu, zasto)
+		r.dodaj(v, zasto)
 	}
 	s.zabiljeziKasne(pr.put, r.kasne)
 	s.zabiljeziCekaju(pr.put, r.cekaju)

@@ -54,7 +54,7 @@ func TestPopravljenIstekNeKruziMeduRacunalima(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err := repository.PopraviNecitljivaVremena(context.Background(), c.db); err != nil {
+		if _, err := repository.PopraviNecitljivaVremena(context.Background(), c.db, c.rec); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(1100 * time.Millisecond) // popravak na drugom računalu ide kasnije, u drugoj sekundi
