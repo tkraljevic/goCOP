@@ -254,7 +254,7 @@ func TestTablicaSada(t *testing.T) {
 	for _, red := range tablicaSada {
 		for _, kasni := range []time.Duration{0, 3 * time.Hour} {
 			for _, sredina := range []bool{false, true} {
-				if !sredina && vrhBezIzdanja(red, kasni) {
+				if !sredina && vrhBezIzdanja(red) {
 					continue
 				}
 				ime := fmt.Sprintf("%s/ručno %q/kasni %s/sredina %v", red.uredjaj, red.rucno, kasni, sredina)
@@ -273,12 +273,8 @@ func TestTablicaSada(t *testing.T) {
 }
 
 // vrhBezIzdanja javlja da Srednja kao vrh lanca u redu nema izdanja: kvar
-// koji lanac uzima lanac pri izdavanju zaobilazi, a kad vrijednosti uređaja
-// poslije ručnog očitanja čekaju novo ručno, a uređaj kasni 3 h, zadnje što
-// lanac uzima je ručno, prestaro za izdanje.
-func vrhBezIzdanja(red redTablice, kasni time.Duration) bool {
-	return red.uredjaj == "kvar koji lanac uzima" || kasni > 0 && red.natpis == "čeka"
-}
+// koji lanac uzima lanac pri izdavanju zaobilazi.
+func vrhBezIzdanja(red redTablice) bool { return red.uredjaj == "kvar koji lanac uzima" }
 
 // provjeriRedTablice gleda broj, vrijeme i protok u „sada”, natpis uz
 // njega, kretanje u Sažetku i polja alata.

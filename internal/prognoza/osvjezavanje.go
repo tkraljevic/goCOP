@@ -1226,6 +1226,21 @@ type sirovoOcitanje struct {
 	// je bliže punom satu. U račun ulazi tek kad se uređaj iz tog sata
 	// izbaci (izbaciUredjaj).
 	istisnuto istisnutoRucno
+	// umjestoUredjaja: sat je ručnom pripao tek kad je uređaj izbačen
+	umjestoUredjaja bool
+}
+
+// izmjeren javlja da se sat ne popunjava s druge obale ni iz susjeda. Ručni
+// protok bez vodostaja iz sata izbačenog uređaja nije dovoljan: bez uređaja
+// bi taj sat bio rupa, pa se vodostaj i dalje računa.
+func (s sirovoOcitanje) izmjeren() bool {
+	return s.cm.Valid || s.q.Valid && !s.umjestoUredjaja
+}
+
+// upisiCm upisuje popunjeni vodostaj u sat letve; protok izmjeren u tom
+// satu ostaje.
+func upisiCm(letva map[int64]sirovoOcitanje, sat, cm int64) {
+	letva[sat] = sirovoOcitanje{cm: sql.NullInt64{Int64: cm, Valid: true}, q: letva[sat].q}
 }
 
 // istisnutoRucno su vrijednosti ručnog očitanja iz sata koji je pripao
@@ -1239,7 +1254,7 @@ type istisnutoRucno struct {
 // očitanju kad ga u tom satu ima, a inače ostaje bez vrijednosti.
 func izbaciUredjaj(sati map[int64]sirovoOcitanje, sat int64) {
 	if r := sati[sat].istisnuto; r.cm.Valid || r.q.Valid {
-		sati[sat] = sirovoOcitanje{cm: r.cm, q: r.q, rucno: true}
+		sati[sat] = sirovoOcitanje{cm: r.cm, q: r.q, rucno: true, umjestoUredjaja: true}
 		return
 	}
 	delete(sati, sat)
@@ -1296,8 +1311,8 @@ func (o *Osvjezivac) citajSate(ctx context.Context, letva string, od, do time.Ti
 	return sati.vrijednosti(), r.Err()
 }
 
-// ocitanjaPoSatu su očitanja po satima i, odvojeno, sama ručna te ručna od
-// kojih je ostao samo izmjereni protok.
+// ocitanjaPoSatu su očitanja po satima i, odvojeno, sama ručna s vodostajem
+// te ručna samo s izmjerenim protokom.
 type ocitanjaPoSatu struct{ sati, rucna, samoProtok poSatu[sirovoOcitanje] }
 
 // noviSatiOcitanja su prazna očitanja po satima.
@@ -1306,7 +1321,8 @@ func noviSatiOcitanja() ocitanjaPoSatu {
 }
 
 // dodaj svede očitanje na puni sat isto kao namještanje iz arhive (poSatu);
-// očitanje bez ijedne vrijednosti preskoči.
+// očitanje bez ijedne vrijednosti preskoči. Ručno samo s protokom ide
+// odvojeno i kad je bliže punom satu, da ne istisne ručni vodostaj istog sata.
 func (p ocitanjaPoSatu) dodaj(t time.Time, s sirovoOcitanje, bezVodostaja bool) {
 	switch {
 	case !s.cm.Valid && !s.q.Valid:
@@ -1315,9 +1331,17 @@ func (p ocitanjaPoSatu) dodaj(t time.Time, s sirovoOcitanje, bezVodostaja bool) 
 	default:
 		p.sati.dodaj(t.Unix(), s)
 		if s.rucno {
-			p.rucna.dodaj(t.Unix(), s)
+			p.rucnaZa(s).dodaj(t.Unix(), s)
 		}
 	}
+}
+
+// rucnaZa bira kamo ide ručno očitanje s: s vodostajem ili samo s protokom.
+func (p ocitanjaPoSatu) rucnaZa(s sirovoOcitanje) poSatu[sirovoOcitanje] {
+	if s.cm.Valid {
+		return p.rucna
+	}
+	return p.samoProtok
 }
 
 // vrijednosti su očitanja po satima; ručni protok bez vodostaja samo u

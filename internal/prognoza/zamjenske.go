@@ -28,7 +28,6 @@ package prognoza
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"math"
 	"sort"
@@ -190,10 +189,10 @@ func PopuniSirovo(letva, druga map[int64]sirovoOcitanje) (int, Zamjena) {
 		if !d.cm.Valid {
 			continue
 		}
-		if s, ima := letva[t]; ima && (s.cm.Valid || s.q.Valid) {
+		if letva[t].izmjeren() {
 			continue
 		}
-		letva[t] = sirovoOcitanje{cm: sql.NullInt64{Int64: d.cm.Int64 + pomak, Valid: true}}
+		upisiCm(letva, t, d.cm.Int64+pomak)
 		n++
 	}
 	return n, Zamjena{Pomak: pomak, Zajed: zajed}
