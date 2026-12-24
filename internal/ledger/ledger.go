@@ -38,7 +38,7 @@ type Version struct {
 	Entity        string          `json:"entity"`     // naziv tablice: stations, sections…
 	EntityID      string          `json:"entity_id"`  // identifikator zapisa
 	NodeID        string          `json:"node_id"`    // čvor na kojem je verzija nastala
-	Supersedes    string          `json:"supersedes"` // verzija koja je bila na površini kad je ova nastala
+	Supersedes    string          `json:"supersedes"` // verzija koja je o zapisu odlučivala kad je ova nastala
 	Archived      bool            `json:"archived"`   // zapis je uklonjen s površine
 	Payload       json.RawMessage `json:"payload"`    // cijeli zapis kako ga vidi aplikacija
 	CreatedAt     time.Time       `json:"created_at"` // zidni sat čvora — informativno, ne za redoslijed
@@ -119,6 +119,7 @@ func SplitFrontierKey(key string) (nodeID, channel string) {
 type Execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
 // Recorder upisuje verzije u ime jednog čvora
@@ -288,31 +289,45 @@ func (r *Recorder) upisi(ctx context.Context, tx Execer, channel, entity, entity
 		return "", err
 	}
 
-	// Verzija koja je bila na površini — bilo čijeg čvora — postaje
-	// prethodnica. Iz nje se prepisuju polja koja ovaj program ne poznaje, a
+	// Iz prethodne verzije prepisuju se polja koja ovaj program ne poznaje, a
 	// zapis koji je zadnji izmijenio noviji program ovaj ne smije prepisati.
-	var supersedes, prethodna string
-	var prethodnaShema int
-	err = tx.QueryRowContext(ctx, `
-		SELECT version_id, payload, schema_version FROM record_versions
-		WHERE entity = ? AND entity_id = ?
-		ORDER BY version_id DESC LIMIT 1
-	`, entity, entityID).Scan(&supersedes, &prethodna, &prethodnaShema)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	prethodna, err := prethodnaVerzija(ctx, tx, entity, entityID)
+	if err != nil {
 		return "", fmt.Errorf("greška pri traženju prethodne verzije: %w", err)
 	}
 	shema := ShemaEntiteta(entity)
-	if !smijeIza(prethodnaShema, shema, potpisan) {
-		return "", &NovijaShemaError{Entity: entity, EntityID: entityID, Shema: prethodnaShema, Lokalna: shema, Program: r.ImeAplikacije()}
+	if !smijeIza(prethodna.SchemaVersion, shema, potpisan) {
+		return "", &NovijaShemaError{Entity: entity, EntityID: entityID, Shema: prethodna.SchemaVersion, Lokalna: shema, Program: r.ImeAplikacije()}
 	}
-	body = spojiNepoznata(entity, []byte(prethodna), body, payload)
+	body = spojiNepoznata(entity, prethodna.Payload, body, payload)
 
-	v := Version{VersionID: id, Entity: entity, EntityID: entityID, NodeID: r.nodeID, Supersedes: supersedes,
+	v := Version{VersionID: id, Entity: entity, EntityID: entityID, NodeID: r.nodeID, Supersedes: prethodna.VersionID,
 		Archived: archived, Payload: body, CreatedAt: time.Now().UTC(), SchemaVersion: shema, Channel: channel}
 	if err := r.upisiVlastitu(ctx, tx, v); err != nil {
 		return "", err
 	}
 	return id, nil
+}
+
+// prethodnaVerzija je verzija iza koje se upisuje nova, bilo čijeg čvora:
+// zadnja verzija zapisa, a uz PostaviPrethodnu ona koju pravilo izabere (kad
+// ne izabere nijednu, opet zadnja). Prazna je kad zapisa u knjizi nema.
+func prethodnaVerzija(ctx context.Context, tx Execer, entity, entityID string) (Version, error) {
+	izbor, granica := izborPrethodne(entity), ""
+	if izbor == nil {
+		granica = " LIMIT 1"
+	}
+	verzije, err := citajVerzije(ctx, tx, `SELECT `+columns+` FROM record_versions
+		WHERE entity = ? AND entity_id = ? ORDER BY version_id DESC`+granica, entity, entityID)
+	if err != nil || len(verzije) == 0 {
+		return Version{}, err
+	}
+	if izbor != nil {
+		if v := izbor(verzije); v.VersionID != "" {
+			return v, nil
+		}
+	}
+	return verzije[0], nil
 }
 
 // smijeIza javlja smije li ovaj program svoju verziju (shema) upisati iza
@@ -573,7 +588,12 @@ func (r *Recorder) Count(ctx context.Context) (map[string]int, error) {
 const columns = `version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel, potpis, kljuc_autora`
 
 func (r *Recorder) query(ctx context.Context, query string, args ...any) ([]Version, error) {
-	rows, err := r.db.QueryContext(ctx, query, args...)
+	return citajVerzije(ctx, r.db, query, args...)
+}
+
+// citajVerzije čita verzije upita sa stupcima columns
+func citajVerzije(ctx context.Context, q Execer, query string, args ...any) ([]Version, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("greška pri čitanju verzija: %w", err)
 	}

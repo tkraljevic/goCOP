@@ -88,6 +88,15 @@ func vazeciRacun(povijest []ledger.Version) ledger.Version {
 	return vrijede[len(vrijede)-1]
 }
 
+// Nova verzija računa nastavlja se na onu koja odlučuje, a ne na zastarjelu
+// prijavu iza nje: Događanja uspoređuju te dvije, a iz prethodne se prenose i
+// polja novijeg programa.
+func init() {
+	ledger.PostaviPrethodnu(EntityUsers, func(povijest []ledger.Version) ledger.Version {
+		return vazeciRacun(sIstomOznakom(povijest))
+	})
+}
+
 // vazecaVerzija je verzija koja odlučuje o zapisu: za račun zadnja prava
 // izmjena, a inače zadnja verzija u knjizi
 func vazecaVerzija(ctx context.Context, rec *ledger.Recorder, entitet, id string) (*ledger.Version, error) {
