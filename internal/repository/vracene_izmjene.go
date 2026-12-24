@@ -14,8 +14,8 @@ import (
 // Kad ovo računalo prvi put krene s pravilom o zadnjoj pravoj izmjeni
 // (apply_racun_izmjena.go), obnova površine vrati izmjene računa koje je
 // prije pregazila prijava s drugog računala. Administrator to mora vidjeti:
-// nekome opet vrijedi druga lozinka, a netko je opet isključen ili bez uprave. Popis je samo
-// na ovom računalu i ne nosi ni lozinke ni njihove sažetke.
+// nekome opet vrijedi druga lozinka, a netko je opet isključen ili bez uprave.
+// Popis je samo na ovom računalu i ne nosi ni lozinke ni njihove sažetke.
 
 // oznakaVracenih je ime pod kojim data_fixups pamti da je popis složen
 const oznakaVracenih = "racuni-zadnja-prava-izmjena"
