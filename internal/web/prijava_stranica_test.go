@@ -158,6 +158,16 @@ func TestObjavaKazeStoBivaSPotpisom(t *testing.T) {
 	}
 }
 
+// Nacrt koji se ne može objaviti umjesto gumba i lozinke kaže zašto, i kad
+// vodočuvar ima ključ; obrisati ga i dalje može
+func TestNacrtKojiSeNeMozeObjaviti(t *testing.T) {
+	const razlog = "Prijava se ne može objaviti: knjiga je zaključena."
+	for _, simulacija := range []bool{false, true} {
+		s := stranicaPrijave(t, PrijavePageData{Prijava: prijavaZaStranicu("PRIJAVA", models.PrijavaNacrt), Moja: true, ImaKljuc: true, Simulacija: simulacija, RazlogBezObjave: razlog})
+		ocekuj(t, "nacrt", s, []string{"<h2>Objava</h2>", razlog + "</p>", "Obriši nacrt"}, []string{"Objavi i potpiši", `value="objavi"`, `name="lozinka"`, "simulirani ključ"})
+	}
+}
+
 // Izvornik i vrijeme objave: svako stanje potpisa ostaje na stranici. Riječ
 // „potpisani” i izostanak retka „Objavljeno” vrijede samo uz valjan pravi potpis.
 func TestIzvornikPrijavePoStanjuPotpisa(t *testing.T) {

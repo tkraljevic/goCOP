@@ -1,0 +1,106 @@
+package web
+
+import (
+	"context"
+	"log"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"gocop/internal/models"
+	"gocop/internal/repository"
+	"gocop/internal/service"
+)
+
+// Popis samo onih dnevnih listova koji nešto čekaju. Naslovna kaže koliko ih
+// je („6 dnevnih listova čeka ovjeru”), a poveznica otvara baš te listove, iz
+// svih godina, pa ih na popisu mora biti jednako.
+
+// Što listovi čekaju, kako stoji u adresi (ceka=…)
+const (
+	cekaOvjeru  = "1"
+	cekaParafu  = "parafa"  // parafu osobe koja gleda
+	cekaPredaju = "predaja" // dan je prošao, a vodočuvar list nije predao
+)
+
+// natpisiCeka su natpisi uz kvačicu iznad knjiga
+var natpisiCeka = map[string]string{
+	cekaOvjeru:  "samo listovi koji čekaju ovjeru",
+	cekaParafu:  "samo listovi koji čekaju tvoju parafu",
+	cekaPredaju: "samo listovi koji nisu predani",
+}
+
+// najviseListova je koliko listova popis čita odjednom. Naslovna broji uz istu
+// granicu, da brojevi budu isti.
+const najviseListova = 4000
+
+// izborPopisa čita iz adrese što je odabrano iznad knjiga. Bez godine se
+// otvara tekuća, a listovi koji nešto čekaju pokazuju se iz svih godina.
+func (d *VodocuvarPageData) izborPopisa(q url.Values, u *models.User) {
+	if _, ima := natpisiCeka[q.Get("ceka")]; ima {
+		d.Ceka = q.Get("ceka")
+	}
+	d.Godina, _ = strconv.Atoi(q.Get("godina")) // prazno ili neispravno je 0, a to je bez odabrane godine
+	d.SveGodine = d.Godina == 0 && d.Ceka != ""
+	d.Filtar = repository.FiltarListova{Sektor: q.Get("sektor"), Godina: d.Godina, Limit: najviseListova}
+	if d.Godina == 0 {
+		d.Godina = time.Now().In(models.Zagreb).Year()
+	}
+	if !d.SveGodine {
+		d.Filtar.Godina = d.Godina
+	}
+	d.Filtar.AreaID, _ = strconv.Atoi(q.Get("podrucje")) // prazno ili neispravno je 0, a to su sva područja
+	if _, ima := q["sektor"]; !ima {
+		// zadano: sektor osobe po glavnom zaduženju
+		if pd := u.PrimaryDuty(); pd != nil && pd.SectorID != nil {
+			d.Filtar.Sektor = *pd.SectorID
+		}
+	}
+}
+
+// NatpisCeka je natpis uz kvačicu: što listovi čekaju, a bez odabira ovjeru
+func (d VodocuvarPageData) NatpisCeka() string { return natpisiCeka[d.VrijednostCeka()] }
+
+// VrijednostCeka je vrijednost kvačice u adresi
+func (d VodocuvarPageData) VrijednostCeka() string {
+	if d.Ceka == "" {
+		return cekaOvjeru
+	}
+	return d.Ceka
+}
+
+// tudjiNisuProcitani piše na vrhu popisa kad se listovi ne daju pročitati
+const tudjiNisuProcitani = "Dnevni listovi vodočuvara nisu pročitani, pa ih u knjigama nema, ni onih koji čekaju ovjeru. Učitaj stranicu ponovno."
+
+// procitajTudje čita tuđe listove za knjige na popisu. Kad se ne daju
+// pročitati, stranica to kaže: uz prazne knjige bez poruke izgledalo bi da
+// nijedan list ne čeka.
+func (d *VodocuvarPageData) procitajTudje(ctx context.Context, s *service.VodocuvarService, perms *models.UserPermissions) {
+	listovi, err := tudjiListovi(ctx, s, perms, d.Filtar, d.Ceka)
+	if err != nil {
+		log.Printf("popis dnevnih listova: %v", err)
+		d.ErrorMessage = strings.TrimSpace(d.ErrorMessage + " " + tudjiNisuProcitani)
+	}
+	d.Tudji = listovi
+}
+
+// tudjiListovi su tuđi listovi po izboru iznad knjiga, najnoviji prvi. Listove
+// koji čekaju parafu ili predaju nalazi isti račun kao za Naslovnu.
+func tudjiListovi(ctx context.Context, s *service.VodocuvarService, perms *models.UserPermissions, f repository.FiltarListova, ceka string) ([]models.VodocuvarskiList, error) {
+	switch ceka {
+	case cekaOvjeru:
+		f.CekaPotvrdu = true
+	case cekaParafu:
+		return s.CekajuParafu(ctx, perms, f)
+	case cekaPredaju:
+		l, err := s.NepredaniUSektoru(ctx, perms, f.Sektor)
+		l = slices.DeleteFunc(l, func(x models.VodocuvarskiList) bool {
+			return f.AreaID > 0 && x.AreaID != f.AreaID || f.Godina > 0 && godinaLista(x) != f.Godina
+		})
+		slices.SortStableFunc(l, func(a, b models.VodocuvarskiList) int { return b.Datum.Compare(a.Datum) })
+		return l, err
+	}
+	return s.Tudji(ctx, perms, f)
+}

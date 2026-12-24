@@ -259,7 +259,7 @@ func TestUpisiNaListGreske(t *testing.T) {
 		{"oznaka koja nije oznaka osobe", "nije-oznaka", "obilazak", "nepoznat vodočuvar", dan},
 		{"nepoznata osoba", uuid.NewString(), "obilazak", "nepoznat vodočuvar", dan},
 		{"osoba bez zaduženja vodočuvara", ana.ID.String(), "obilazak", "nema zaduženje vodočuvara", dan},
-		{"arhivirana godina", pero.ID.String(), "obilazak", "je arhivirana", dan.AddDate(-1, 0, 0)},
+		{"arhivirana godina", pero.ID.String(), "obilazak", "bilješka nije upisana: knjiga za", dan.AddDate(-1, 0, 0)},
 	} {
 		_, err := o.vs.UpisiNaList(ctx, perms, rukovoditeljica, s.vodocuvar, s.dan, "", s.tekst)
 		vdGreska(t, err, s.greska)

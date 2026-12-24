@@ -51,6 +51,11 @@ func danProsao(dan, sad time.Time) bool {
 	return !pocetakDana(dan).AddDate(0, 0, 1).After(sad)
 }
 
+// DanProsao javlja je li dan lista prošao, po satu servisa
+func (s *VodocuvarService) DanProsao(dan time.Time) bool {
+	return danProsao(dan, s.sada())
+}
+
 // istiDan javlja jesu li dva trenutka istog dana po hrvatskom vremenu
 func istiDan(a, b time.Time) bool {
 	return pocetakDana(a).Equal(pocetakDana(b))

@@ -92,7 +92,7 @@ func TestMojaKnjigaStanjaIzvanCrteza(t *testing.T) {
 	o := novaOkolinaDnevnika(t)
 	s := o.zovi(t, o.vodocuvar, http.MethodGet, "/vodocuvar?godina=2020&error=nema+lista", nil).Body.String()
 	for _, x := range []string{
-		"U 2020. još nema listova.", `<span class="oznaka-stanja">arhiva</span>`, "je zaključena istekom godine",
+		"U 2020. još nema listova.", `<span class="oznaka-stanja">arhiva</span>`, "Knjiga za 2020. je zaključena: u nju se više ne upisuje",
 		`<div class="alert alert-danger">nema lista</div>`, `href="/vodocuvar/knjiga.pdf?godina=2020"`,
 	} {
 		if !strings.Contains(s, x) {

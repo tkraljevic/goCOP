@@ -126,11 +126,20 @@ type VodocuvarPageData struct {
 	Podrucja    []models.Area
 	Sektori     []models.Sector
 	Filtar      repository.FiltarListova
+	// Ceka sužava knjige na listove koji nešto čekaju (cekaOvjeru…); prazno
+	// kad su svi. SveGodine: ti listovi su iz svih godina, a Godina je tekuća
+	Ceka        string
+	SveGodine   bool
 	MojiMjeseci []MjesecKnjige // vlastiti listovi po mjesecima
 	SamoMoj     bool           // vodočuvar bez tuđih knjiga: zaslon bez filtara
 	Danas       string
 	NajdaljeDan string // zadnji dan za koji se list priprema unaprijed (30 dana)
-	Arhivirana  bool   // odabrana godina je zaključena
+	// Knjiga odabrane godine, a na stranici lista godine lista: Arhivirana je
+	// zaključena, a UPredaji je knjiga prošle godine čiji se nepredani listovi
+	// još smiju predati do RokKnjige, npr. „15. siječnja 2027.”
+	Arhivirana bool
+	UPredaji   bool
+	RokKnjige  string
 	// Dvostruki su dani s više dnevnih listova istog vodočuvara, za
 	// rukovoditelja branjenog područja i administratora; Dvojnici su uz
 	// predan list brojevi drugih predanih listova istog dana
@@ -169,6 +178,15 @@ type VodocuvarPageData struct {
 	// Otvoreno je potpisani trenutak otvaranja obrasca za list koji još ne
 	// postoji (oznakeOtvaranja)
 	Otvoreno string
+	// Vracen: spremanje ili predaja nije uspjela, pa stranica vraća obrazac sa
+	// svime što je upisano (vratiObrazac)
+	Vracen bool
+}
+
+// stanjeKnjige upisuje je li knjiga godine zaključena i do kada se u nju
+// predaje
+func (d *VodocuvarPageData) stanjeKnjige(s *service.VodocuvarService, godina int) {
+	d.Arhivirana, d.UPredaji, d.RokKnjige = s.Arhivirana(godina), s.ProslaUPredaji(godina), service.RokKnjigeTekst(godina)
 }
 
 func (h *VodocuvarHandler) base(r *http.Request) (*models.User, *models.UserPermissions, VodocuvarPageData) {
@@ -216,30 +234,18 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	if !h.pristup(w, u) {
 		return
 	}
-	q := r.URL.Query()
-	d.Godina, _ = strconv.Atoi(q.Get("godina"))
-	if d.Godina == 0 {
-		d.Godina = time.Now().In(models.Zagreb).Year()
-	}
+	d.izborPopisa(r.URL.Query(), u)
 	// godine idu do najstarijeg lista koji čvor ima, a ne do proizvoljne
 	// granice: prijenosom starije evidencije knjige sežu unatrag
 	d.Godine = godineKnjiga(time.Now(), h.najstarijaGodina(r.Context()))
-	d.Arhivirana = service.Arhivirana(d.Godina)
+	d.stanjeKnjige(s, d.Godina)
 	if d.VodiDnevnik {
 		d.Moji, _ = s.Moji(r.Context(), u, d.Godina)
-	}
-	d.Filtar = repository.FiltarListova{Sektor: q.Get("sektor"), Godina: d.Godina, CekaPotvrdu: q.Get("ceka") == "1", Limit: 4000}
-	d.Filtar.AreaID, _ = strconv.Atoi(q.Get("podrucje"))
-	if _, ima := q["sektor"]; !ima {
-		// zadano: sektor osobe po glavnom zaduženju
-		if pd := u.PrimaryDuty(); pd != nil && pd.SectorID != nil {
-			d.Filtar.Sektor = *pd.SectorID
-		}
 	}
 	if d.Filtar.Sektor != "" {
 		d.Podrucja, _ = h.users.ListAreas(d.Filtar.Sektor)
 	}
-	d.Tudji, _ = s.Tudji(r.Context(), perms, d.Filtar)
+	d.procitajTudje(r.Context(), s, perms)
 	// obrazac bilješke uz knjigu nudi današnji dan, pa se pokazuje po
 	// današnjem pravu, a ne po najnovijem listu u knjizi
 	zaBiljesku := s.VodocuvariZaBiljesku(r.Context(), perms)
@@ -439,11 +445,8 @@ func vrijemeLista(t time.Time) string {
 func (h *VodocuvarHandler) prikazi(w http.ResponseWriter, r *http.Request, d VodocuvarPageData, perms *models.UserPermissions, l *models.VodocuvarskiList, moj bool) {
 	s := h.svc()
 	d.List, d.Moj = l, moj
-	if moj && l.ID == "" {
-		// list koji još ne postoji: obrazac nosi kad je otvoren, da se
-		// spremi na svoj dan i kad ga vodočuvar spremi poslije ponoći
-		d.Otvoreno = h.otvaranje.oznaka(l.UserID, l.Datum, time.Now())
-	}
+	d.stanjeKnjige(s, l.Datum.In(models.Zagreb).Year())
+	h.oznaciOtvaranje(&d)
 	d.SmijeOvjeriti, d.OvjeraUmjesto = ponudaOvjere(r.Context(), s, perms, l)
 	if h.potpis != nil && perms != nil {
 		if ps := h.potpis(); ps != nil {
@@ -500,15 +503,7 @@ func (h *VodocuvarHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	dan := danIzObrasca(r.FormValue("datum"))
-	unos := service.UnosLista{Od: r.FormValue("od"), Do: r.FormValue("do"), Prilike: r.FormValue("prilike"), Naredbe: r.FormValue("naredbe"), Opis: r.FormValue("opis"), Zapazanja: r.FormValue("zapazanja"),
-		Zadaci: map[string]service.UnosZadatka{}}
-	_ = r.ParseForm()
-	for k, v := range r.Form {
-		if strings.HasPrefix(k, "zadatak_status_") && len(v) > 0 {
-			id := strings.TrimPrefix(k, "zadatak_status_")
-			unos.Zadaci[id] = service.UnosZadatka{Status: v[0], Obavljeno: r.FormValue("zadatak_obavljeno_" + id)}
-		}
-	}
+	unos := unosLista(r)
 	unos.Otvoreno = h.otvaranje.otvoreno(r.FormValue("otvoreno"), u.ID.String(), dan)
 	predaj := r.FormValue("radnja") == "predaj"
 	var potpisnik *potpis.Potpisnik
@@ -516,13 +511,13 @@ func (h *VodocuvarHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) 
 		// ključ se otključava prije predaje, da kriva lozinka ne ostavi list predan bez potpisa
 		var err error
 		if potpisnik, err = h.potpisnikZa(r, u, r.FormValue("lozinka")); err != nil {
-			redirectWith(w, r, "/vodocuvar/dan?datum="+dan.Format("2006-01-02"), "error", err.Error())
+			h.vratiObrazac(w, r, dan, unos, err)
 			return
 		}
 	}
 	l, napomena, err := s.SpremiSPorukom(r.Context(), u, dan, unos, predaj)
 	if err != nil {
-		redirectWith(w, r, "/vodocuvar/dan?datum="+dan.Format("2006-01-02"), "error", err.Error())
+		h.nijeSpremljen(w, r, dan, unos, err)
 		return
 	}
 	if l.Predan() {
@@ -538,7 +533,21 @@ func (h *VodocuvarHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) 
 		redirectWith(w, r, "/vodocuvar/"+l.ID, "success", strings.TrimSpace(poruka+" "+napomena))
 		return
 	}
-	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", "List je spremljen; predaj ga kad je dan gotov.")
+	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", porukaSpremljenog(s, l.Datum))
+}
+
+// porukaSpremljenog je poruka poslije spremanja lista koji nije predan. Dan
+// koji je prošao već je gotov, pa se list samo još predaje, a list iz prošle
+// godine do roka.
+func porukaSpremljenog(s *service.VodocuvarService, dan time.Time) string {
+	godina := dan.In(models.Zagreb).Year()
+	switch {
+	case s.ProslaUPredaji(godina):
+		return "List je spremljen; predaj ga do " + service.RokKnjigeTekst(godina)
+	case s.DanProsao(dan):
+		return "List je spremljen; još ga trebaš predati."
+	}
+	return "List je spremljen; predaj ga kad je dan gotov."
 }
 
 // HandleRadnja: ovjeri, parafiraj ili obriši
