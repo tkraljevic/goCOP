@@ -20,7 +20,7 @@ func TestVraceniRacuniNaOdrzavanjuBaze(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = baza.Close() }) // samo testna baza
 	if _, err := baza.Exec(`INSERT INTO vracene_izmjene_racuna (racun, ime, vraceno, pregledati, kad) VALUES
-		('1', 'Ana Anić', 'lozinka, ostali podaci', 0, '2026-12-24 08:00:00+00:00'), ('2', 'Iva Ivić', '', 1, '2026-12-24 08:00:00+00:00')`); err != nil {
+		('1', 'Ana Anić', 'osoba više nije globalni administrator, ostali podaci', 0, '2026-12-24 08:00:00+00:00'), ('2', 'Iva Ivić', '', 1, '2026-12-24 08:00:00+00:00')`); err != nil {
 		t.Fatal(err)
 	}
 	stranica := predlozakStranice(t, "baza.html")
@@ -38,7 +38,7 @@ func TestVraceniRacuniNaOdrzavanjuBaze(t *testing.T) {
 	}
 	admin := &models.UserPermissions{IsGlobalAdmin: true}
 	html := iscrtaj(admin, true)
-	for _, treba := range []string{`id="vraceni-racuni"`, "<td>Ana Anić</td><td>lozinka, ostali podaci</td>", "<td>Iva Ivić</td><td>Prava su potvrđena prema starijim podacima."} {
+	for _, treba := range []string{`id="vraceni-racuni"`, "<td>24. 12. 2026.</td><td>Ana Anić</td><td>osoba više nije globalni administrator, ostali podaci</td>", "<td>Iva Ivić</td><td>Prava su potvrđena prema starijim podacima."} {
 		if !strings.Contains(html, treba) {
 			t.Errorf("na stranici nema %q", treba)
 		}

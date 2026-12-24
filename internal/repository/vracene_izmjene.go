@@ -14,7 +14,7 @@ import (
 // Kad ovo računalo prvi put krene s pravilom o zadnjoj pravoj izmjeni
 // (apply_racun_izmjena.go), obnova površine vrati izmjene računa koje je
 // prije pregazila prijava s drugog računala. Administrator to mora vidjeti:
-// nekome opet vrijedi druga lozinka, a netko je opet isključen. Popis je samo
+// nekome opet vrijedi druga lozinka, a netko je opet isključen ili bez uprave. Popis je samo
 // na ovom računalu i ne nosi ni lozinke ni njihove sažetke.
 
 // oznakaVracenih je ime pod kojim data_fixups pamti da je popis složen
@@ -132,11 +132,18 @@ func usporediRacune(ctx context.Context, db *sql.DB, prije []racunPrije) ([]Vrac
 	return out, nil
 }
 
+// vracenaLozinka ne kaže da je lozinka stara ili nova: administrator to ne može
+// znati, a osoba zna koju je zadnju postavila
+const vracenaLozinka = "vrijedi zadnja postavljena lozinka"
+
 // stoSeVratilo su razlike dvaju stanja računa, riječima
 func stoSeVratilo(prije, poslije models.User) []string {
 	var out []string
+	if prije.IsGlobalAdmin != poslije.IsGlobalAdmin {
+		out = append(out, map[bool]string{true: "osoba je opet globalni administrator", false: "osoba više nije globalni administrator"}[poslije.IsGlobalAdmin])
+	}
 	if prije.PasswordHash != poslije.PasswordHash || prije.MustChangePassword != poslije.MustChangePassword {
-		out = append(out, "lozinka")
+		out = append(out, vracenaLozinka)
 	}
 	if prije.IsActive != poslije.IsActive {
 		out = append(out, map[bool]string{true: "račun je opet uključen", false: "račun je opet isključen"}[poslije.IsActive])
@@ -147,10 +154,10 @@ func stoSeVratilo(prije, poslije models.User) []string {
 	return out
 }
 
-// ostaliPodaci su podaci računa bez lozinke, uključenosti i vremena upisa,
-// za usporedbu
+// ostaliPodaci su podaci računa bez lozinke, uprave, uključenosti i vremena
+// upisa, za usporedbu
 func ostaliPodaci(u models.User) string {
-	u.PasswordHash, u.MustChangePassword, u.IsActive, u.LastLoginAt, u.UpdatedAt = "", false, false, nil, time.Time{}
+	u.PasswordHash, u.MustChangePassword, u.IsGlobalAdmin, u.IsActive, u.LastLoginAt, u.UpdatedAt = "", false, false, false, nil, time.Time{}
 	s, _ := json.Marshal(u) // račun iz baze uvijek se da zapisati
 	return string(s)
 }

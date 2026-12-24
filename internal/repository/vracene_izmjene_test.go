@@ -60,7 +60,7 @@ func TestPrvoPokretanjeVracaPregazeneIzmjene(t *testing.T) {
 
 	vracene, err := obnoviPrviPut(c)
 	nuzno(t, err)
-	treba := map[string][]string{"Ana": {"lozinka"}, "Berta": {"račun je opet isključen"}, "Cvita": {"lozinka", "ostali podaci"},
+	treba := map[string][]string{"Ana": {vracenaLozinka}, "Berta": {"račun je opet isključen"}, "Cvita": {vracenaLozinka, "ostali podaci"},
 		"Dora": {"račun je opet obrisan"}}
 	provjeri := func(popis []VracenaIzmjena) {
 		t.Helper()
@@ -90,12 +90,24 @@ func TestPrvoPokretanjeVracaPregazeneIzmjene(t *testing.T) {
 	}
 }
 
-// Račun kojem je opet uključen pristup vidi se kao uključen
+// Promjena uprave i uključenosti piše se zasebno i u oba smjera, a ne kao
+// „ostali podaci”
 func TestStoSeVratilo(t *testing.T) {
-	ukljucen, iskljucen := noviRacun("ana"), noviRacun("ana")
-	iskljucen.ID, iskljucen.CreatedAt, iskljucen.IsActive = ukljucen.ID, ukljucen.CreatedAt, false
-	if ima := stoSeVratilo(iskljucen, ukljucen); !slices.Equal(ima, []string{"račun je opet uključen"}) {
-		t.Errorf("%v", ima)
+	racun := noviRacun("ana")
+	iskljucen, uprava := racun, racun
+	iskljucen.IsActive, uprava.IsGlobalAdmin = false, true
+	for _, s := range []struct {
+		prije, poslije models.User
+		treba          string
+	}{
+		{iskljucen, racun, "račun je opet uključen"},
+		{racun, iskljucen, "račun je opet isključen"},
+		{uprava, racun, "osoba više nije globalni administrator"},
+		{racun, uprava, "osoba je opet globalni administrator"},
+	} {
+		if ima := stoSeVratilo(s.prije, s.poslije); !slices.Equal(ima, []string{s.treba}) {
+			t.Errorf("%v, a treba %q", ima, s.treba)
+		}
 	}
 }
 

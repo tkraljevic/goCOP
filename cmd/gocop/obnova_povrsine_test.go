@@ -160,7 +160,7 @@ func TestDnevnikVracenihIzmjena(t *testing.T) {
 	t.Cleanup(func() { log.SetOutput(stari) })
 	obnovaPriPokretanju(ctx, baza, rec)
 	javiVraceneIzmjene([]repository.VracenaIzmjena{{Ime: "Iva Ivić", Pregledati: true}})
-	for _, treba := range []string{"Računi: Ana Anić ima opet zadnju izmjenu", "(lozinka)", "Računi: Iva Ivić ima potvrđena prava prema starijim podacima"} {
+	for _, treba := range []string{"Računi: Ana Anić ima opet zadnju izmjenu", "(vrijedi zadnja postavljena lozinka)", "Računi: Iva Ivić ima potvrđena prava prema starijim podacima"} {
 		if !strings.Contains(zapis.String(), treba) {
 			t.Errorf("u dnevniku nema %q:\n%s", treba, zapis.String())
 		}

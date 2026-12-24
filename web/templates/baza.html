@@ -101,11 +101,11 @@
 {{if and .Permissions.IsGlobalAdmin .Vraceni}}
 <section class="adm-kartica" id="vraceni-racuni" aria-labelledby="baz-vraceni">
   <h2 id="baz-vraceni">Računi s vraćenim izmjenama <span class="rac-doseg" title="Vrijedi samo na ovom računalu i ne ide razmjenom.">R</span></h2>
-  <p class="form-help">Prijava na računalu koje još nije primilo izmjenu računa znala je vratiti stare podatke. Nakon nadogradnje opet vrijedi zadnja izmjena. Osobi kojoj se vratila lozinka vrijedi ona koju je zadnju postavila; ako je ne zna, postavi joj novu.</p>
+  <p class="form-help">Prijava na računalu koje još nije primilo izmjenu računa znala je vratiti stare podatke. Nakon nadogradnje opet vrijedi zadnja izmjena. Gdje piše da vrijedi zadnja postavljena lozinka, osoba se prijavljuje njome; ako je ne zna, postavi joj novu.</p>
   <table class="data-table">
-    <thead><tr><th scope="col">Osoba</th><th scope="col">Što se vratilo</th></tr></thead>
+    <thead><tr><th scope="col">Datum</th><th scope="col">Osoba</th><th scope="col">Što se promijenilo</th></tr></thead>
     <tbody>
-    {{range .Vraceni}}<tr><td>{{.Ime}}</td><td>{{range $i, $v := .Vraceno}}{{if $i}}, {{end}}{{$v}}{{end}}{{if .Pregledati}}{{if .Vraceno}}. {{end}}Prava su potvrđena prema starijim podacima. Provjeri ih na stranici Djelatnici i dežurstva.{{end}}</td></tr>
+    {{range .Vraceni}}<tr><td>{{datumDana .Kad}}</td><td>{{.Ime}}</td><td>{{range $i, $v := .Vraceno}}{{if $i}}, {{end}}{{$v}}{{end}}{{if .Pregledati}}{{if .Vraceno}}. {{end}}Prava su potvrđena prema starijim podacima. Provjeri ih na stranici Djelatnici i dežurstva.{{end}}</td></tr>
     {{end}}</tbody>
   </table>
 </section>
