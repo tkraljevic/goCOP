@@ -72,13 +72,13 @@ func (d VodocuvarPageData) VrijednostCeka() string {
 }
 
 // tudjiNisuProcitani piše na vrhu popisa kad se listovi ne daju pročitati
-const tudjiNisuProcitani = "Dnevni listovi vodočuvara nisu pročitani, pa ih u knjigama nema, ni onih koji čekaju ovjeru. Učitaj stranicu ponovno."
+const tudjiNisuProcitani = "Dnevni listovi vodočuvara nisu pročitani, pa ih u knjigama nema, ni onih koji čekaju ovjeru."
 
 // Što piše na vrhu popisa kad se vlastiti listovi ili područja u filtru ne
 // daju pročitati
 const (
-	mojiNisuProcitani     = "Tvoji dnevni listovi sada se ne mogu prikazati. To ne znači da su obrisani. Učitaj stranicu ponovno."
-	podrucjaNisuProcitana = "Branjena područja za filtar nisu pročitana. Učitaj stranicu ponovno."
+	mojiNisuProcitani     = "Tvoji dnevni listovi sada se ne mogu prikazati. To ne znači da su obrisani."
+	podrucjaNisuProcitana = "Branjena područja za filtar nisu pročitana."
 )
 
 // javiNeprocitano dodaje na vrh popisa što se nije dalo pročitati. Tko vidi
@@ -95,7 +95,9 @@ func (d *VodocuvarPageData) javiNeprocitano() {
 	if d.PodrucjaNisuProcitana && !d.SamoMoj {
 		poruke = append(poruke, podrucjaNisuProcitana)
 	}
-	d.ErrorMessage = strings.TrimSpace(d.ErrorMessage + " " + strings.Join(poruke, " "))
+	if poruke = append(poruke, d.Neprocitano...); len(poruke) > 0 {
+		d.ErrorMessage = strings.TrimSpace(d.ErrorMessage + " " + strings.Join(append(poruke, ucitajPonovno), " "))
+	}
 }
 
 // procitajMoje čita vlastite listove osobe koja vodi dnevnik

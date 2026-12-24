@@ -269,7 +269,7 @@ func TestZadajZadatakOdbija(t *testing.T) {
 			t.Errorf("%s: očekivano %q, dobiveno %v", s.naziv, s.poruka, err)
 		}
 	}
-	if z := o.vs.Zadaci(ctx, pero.ID.String()); len(z) != 0 {
+	if z := procitano(o.vs.Zadaci(ctx, pero.ID.String())); len(z) != 0 {
 		t.Errorf("odbijeni zadaci su upisani: %+v", z)
 	}
 }

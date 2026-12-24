@@ -171,7 +171,7 @@ func TestKnjigaVodocuvaraKrozRutePoOdlukama(t *testing.T) {
 	}
 
 	l, _ := vodRepo.ZaDan(ctx, vodocuvar.ID.String(), list.Datum)
-	if l == nil || len(l.Parafe) != 0 || len(l.Upisi) != 1 || len(vod.Zadaci(ctx, vodocuvar.ID.String())) != 0 {
+	if l == nil || len(l.Parafe) != 0 || len(l.Upisi) != 1 || len(bezGreske(vod.Zadaci(ctx, vodocuvar.ID.String()))) != 0 {
 		t.Fatalf("list nakon pokušaja: %+v", l)
 	}
 }

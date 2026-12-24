@@ -225,7 +225,7 @@ func TestVodocuvarskiDnevnikKrozRute(t *testing.T) {
 		t.Errorf("na današnjem listu su samo dva zadatka, ne i planirani za prekosutra: %d", strings.Count(dan.Body.String(), `name="zadatak_obavljeno_`))
 	}
 	// zadatak ID-ovi iz obrasca
-	zadaci := vod.Zadaci(ctx, markic.ID.String())
+	zadaci := bezGreske(vod.Zadaci(ctx, markic.ID.String()))
 	if len(zadaci) != 3 {
 		t.Fatalf("zadataka: %d", len(zadaci))
 	}

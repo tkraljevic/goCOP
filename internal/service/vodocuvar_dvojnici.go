@@ -26,10 +26,10 @@ type DvostrukiDan struct {
 // DvostrukiListovi vraća dane na kojima vodočuvar ima više dnevnih
 // listova, rukovoditelju branjenog područja tih listova i administratoru
 // (prijavaDvojnika)
-func (s *VodocuvarService) DvostrukiListovi(ctx context.Context, perms *models.UserPermissions) []DvostrukiDan {
+func (s *VodocuvarService) DvostrukiListovi(ctx context.Context, perms *models.UserPermissions) ([]DvostrukiDan, error) {
 	svi, err := s.repo.Dvojnici(ctx)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var out []DvostrukiDan
 	for _, d := range poDanima(svi) {
@@ -37,7 +37,7 @@ func (s *VodocuvarService) DvostrukiListovi(ctx context.Context, perms *models.U
 			out = append(out, d)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // poDanima skuplja listove iste osobe za isti dan; listovi dolaze složeni
@@ -79,13 +79,13 @@ func rukovodiPodrucjem(perms *models.UserPermissions, podrucje int) bool {
 
 // DrugiPredani vraća druge predane listove iste osobe za isti dan, uz
 // predan list; nepredan list ih nema
-func (s *VodocuvarService) DrugiPredani(ctx context.Context, l *models.VodocuvarskiList) []models.VodocuvarskiList {
+func (s *VodocuvarService) DrugiPredani(ctx context.Context, l *models.VodocuvarskiList) ([]models.VodocuvarskiList, error) {
 	if l == nil || !l.Predan() {
-		return nil
+		return nil, nil
 	}
 	svi, err := s.repo.ListoviDana(ctx, l.UserID, l.Datum)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var out []models.VodocuvarskiList
 	for _, x := range svi {
@@ -93,7 +93,7 @@ func (s *VodocuvarService) DrugiPredani(ctx context.Context, l *models.Vodocuvar
 			out = append(out, x)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // OznakeDvostrukih vraća za svaki predan list koji ima dvojnika brojeve
@@ -101,12 +101,12 @@ func (s *VodocuvarService) DrugiPredani(ctx context.Context, l *models.Vodocuvar
 // – vidi i list br. …” na popisu listova. Gleda sve listove na čvoru, a ne
 // samo one u pregledu, pa oznaka stoji i u suženom pregledu (npr. „čeka
 // ovjeru”) kad drugi list u njemu nije.
-func (s *VodocuvarService) OznakeDvostrukih(ctx context.Context) map[string][]int {
+func (s *VodocuvarService) OznakeDvostrukih(ctx context.Context) (map[string][]int, error) {
 	svi, err := s.repo.Dvojnici(ctx)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	return BrojeviDvostrukih(svi)
+	return BrojeviDvostrukih(svi), nil
 }
 
 // BrojeviDvostrukih vraća za svaki predan list brojeve drugih predanih

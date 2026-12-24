@@ -849,9 +849,8 @@ func (s *VodocuvarService) ZadajZadatak(ctx context.Context, perms *models.UserP
 
 // Zadaci vraća zadatke vodočuvara, najnoviji prvo: sve otvorene i najviše
 // 100 zaključenih
-func (s *VodocuvarService) Zadaci(ctx context.Context, vodocuvarID string) []models.Zadatak {
-	z, _ := s.repo.ZadaciVodocuvara(ctx, vodocuvarID, 100)
-	return z
+func (s *VodocuvarService) Zadaci(ctx context.Context, vodocuvarID string) ([]models.Zadatak, error) {
+	return s.repo.ZadaciVodocuvara(ctx, vodocuvarID, 100)
 }
 
 // CekajuParafu su od listova po filtru oni predani, a neovjereni koje osoba
@@ -876,8 +875,12 @@ func (s *VodocuvarService) CekajuParafu(ctx context.Context, perms *models.UserP
 // zadatke: otvoreni i oni zaključeni od trenutka od, najstariji prvo, uz
 // imena vodočuvara po oznaci
 func (s *VodocuvarService) ZadaciPodrucja(ctx context.Context, perms *models.UserPermissions, area int, od time.Time) ([]models.Zadatak, map[string]string, error) {
+	vodocuvari, err := s.Vodocuvari(ctx, perms)
+	if err != nil {
+		return nil, nil, err
+	}
 	imena := map[string]string{}
-	for _, v := range s.Vodocuvari(ctx, perms) {
+	for _, v := range vodocuvari {
 		imena[v.ID.String()] = v.FullName
 	}
 	svi, err := s.repo.ZadaciPodrucja(ctx, area, od)
@@ -896,23 +899,23 @@ func (s *VodocuvarService) ZadaciPodrucja(ctx context.Context, perms *models.Use
 // Vodocuvari vraća osobe s terenskim zaduženjem kojima osoba smije zadavati
 // zadatke. Isključeni računi ne ulaze; vodočuvar koji se još nije prijavio
 // ulazi, zadatak ga čeka.
-func (s *VodocuvarService) Vodocuvari(ctx context.Context, perms *models.UserPermissions) []models.User {
+func (s *VodocuvarService) Vodocuvari(ctx context.Context, perms *models.UserPermissions) ([]models.User, error) {
 	return s.vodocuvariZa(ctx, perms, radnjaZadatak)
 }
 
 // VodocuvariZaBiljesku su vodočuvari u čije knjige osoba danas smije
 // upisati bilješku, kao Vodocuvari; njihova knjiga postoji i kad je još
 // prazna. Pravo se gleda za današnji dan, kao kod upisa (Upisi) za danas.
-func (s *VodocuvarService) VodocuvariZaBiljesku(ctx context.Context, perms *models.UserPermissions) []models.User {
+func (s *VodocuvarService) VodocuvariZaBiljesku(ctx context.Context, perms *models.UserPermissions) ([]models.User, error) {
 	return s.vodocuvariZa(ctx, perms, radnjaBiljeska)
 }
 
 // vodocuvariZa su vodočuvari s aktivnim računom za koje osoba smije radnju
 // danas: probni list nosi današnji dan, koji zadatak ne gleda
-func (s *VodocuvarService) vodocuvariZa(ctx context.Context, perms *models.UserPermissions, r radnjaUKnjizi) []models.User {
+func (s *VodocuvarService) vodocuvariZa(ctx context.Context, perms *models.UserPermissions, r radnjaUKnjizi) ([]models.User, error) {
 	svi, err := s.users.ListUsers("", 0, "", "", "")
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	// akti sektora i registar dionica čitaju se jednom za cijeli popis
 	ctx = sPamcenjem(ctx)
@@ -928,7 +931,7 @@ func (s *VodocuvarService) vodocuvariZa(ctx context.Context, perms *models.UserP
 			out = append(out, svi[i])
 		}
 	}
-	return out
+	return out, nil
 }
 
 // ErrIzvornikNijeOvdje: izvornik predaje postoji, a njegov PDF nije na ovom

@@ -120,7 +120,7 @@
     {{end}}
   </details>
   {{end}}
-  {{else}}<p class="form-help">U odabranom sektoru i području nema vodočuvara s terenskim zaduženjem, ni njihovih listova.</p>{{end}}
+  {{else}}{{if not (or .VodocuvariNisuProcitani .TudjiNisuProcitani)}}<p class="form-help">U odabranom sektoru i području nema vodočuvara s terenskim zaduženjem, ni njihovih listova.</p>{{end}}{{end}}
 </section>
 {{end}}
 {{end}}

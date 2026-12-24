@@ -275,7 +275,7 @@ func (h *DashboardHandler) karticaKnjige(r *http.Request, id string) KarticaNasl
 		return nedostupna(id, "Dnevnik trenutačno nije dostupan.")
 	}
 	if id == kZadaci {
-		return karticaZadataka(vs.Zadaci(r.Context(), u.ID.String()), sad)
+		return karticaZadatakaOsobe(r.Context(), vs, u, sad)
 	}
 	l, err := vs.DanasnjiList(r.Context(), u)
 	if err != nil {

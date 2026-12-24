@@ -130,12 +130,12 @@ func TestParafaUpisIZadatakSamoSDnevnikom(t *testing.T) {
 		if _, err := vod.ZadajZadatak(ctx, perms, cijeli, vodocuvar.ID.String(), "kroz servis", time.Time{}); err == nil {
 			t.Errorf("%s zadaje zadatak kroz servis", u.FullName)
 		}
-		if len(vod.Vodocuvari(ctx, perms)) != 0 {
+		if len(bezGreske(vod.Vodocuvari(ctx, perms))) != 0 {
 			t.Errorf("%s dobiva popis vodočuvara za zadatke", u.FullName)
 		}
 	}
 	l, _ := vodRepo.Get(ctx, list.ID)
-	if len(l.Parafe) != 0 || len(l.Upisi) != 0 || len(vod.Zadaci(ctx, vodocuvar.ID.String())) != 0 {
+	if len(l.Parafe) != 0 || len(l.Upisi) != 0 || len(bezGreske(vod.Zadaci(ctx, vodocuvar.ID.String()))) != 0 {
 		t.Fatalf("list nakon pokušaja gosta i preglednika: parafe %d, upisi %d", len(l.Parafe), len(l.Upisi))
 	}
 
@@ -149,11 +149,11 @@ func TestParafaUpisIZadatakSamoSDnevnikom(t *testing.T) {
 	if l := mustUnescape(posalji(rukovoditelj, "/vodocuvar/zadatak", zadatak).Header().Get("Location")); !strings.Contains(l, "success") {
 		t.Errorf("zadatak rukovoditelja: %s", l)
 	}
-	if _, perms := kao(rukovoditelj); len(vod.Vodocuvari(ctx, perms)) != 1 {
+	if _, perms := kao(rukovoditelj); len(bezGreske(vod.Vodocuvari(ctx, perms))) != 1 {
 		t.Error("rukovoditelj ne dobiva vodočuvara za zadatke")
 	}
 	l, _ = vodRepo.Get(ctx, list.ID)
-	if len(l.Parafe) != 1 || len(l.Upisi) != 1 || len(vod.Zadaci(ctx, vodocuvar.ID.String())) != 1 {
+	if len(l.Parafe) != 1 || len(l.Upisi) != 1 || len(bezGreske(vod.Zadaci(ctx, vodocuvar.ID.String()))) != 1 {
 		t.Fatalf("list nakon rukovoditelja: parafe %d, upisi %d", len(l.Parafe), len(l.Upisi))
 	}
 }

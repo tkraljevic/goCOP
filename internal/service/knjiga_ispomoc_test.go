@@ -88,17 +88,17 @@ func TestIspomocNaDrugomPodrucju(t *testing.T) {
 		ime   string
 		perms *models.UserPermissions
 	}{{"rukovoditelj područja ispomoći", rukovoditelj2}, {"rukovoditelj dionice ispomoći", dionicar21}} {
-		if got := imenaOsoba(vs.Vodocuvari(ctx, x.perms)); got != "Pero Perić" {
+		if got := imenaOsoba(procitano(vs.Vodocuvari(ctx, x.perms))); got != "Pero Perić" {
 			t.Errorf("%s zadaje zadatke: %q", x.ime, got)
 		}
 		if _, err := vs.ZadajZadatak(ctx, x.perms, &x.perms.User, k.pero.ID.String(), "pregledati propust na P.2.1", time.Time{}); err != nil {
 			t.Errorf("%s zadaje zadatak: %v", x.ime, err)
 		}
-		if got := imenaOsoba(vs.VodocuvariZaBiljesku(ctx, x.perms)); got != "Pero Perić" {
+		if got := imenaOsoba(procitano(vs.VodocuvariZaBiljesku(ctx, x.perms))); got != "Pero Perić" {
 			t.Errorf("%s upisuje bilješke: %q", x.ime, got)
 		}
 	}
-	if got := imenaOsoba(vs.Vodocuvari(ctx, dionicar22)); got != "" {
+	if got := imenaOsoba(procitano(vs.Vodocuvari(ctx, dionicar22))); got != "" {
 		t.Errorf("rukovoditelj druge dionice zadaje zadatke: %q", got)
 	}
 	if _, err := vs.Upisi(ctx, dionicar21, &dionicar21.User, k.pero.ID.String(), danas, "javljeno s P.2.1"); err != nil {
@@ -138,7 +138,7 @@ func TestIspomocNaDrugomPodrucju(t *testing.T) {
 		t.Fatal(err)
 	}
 	k.provjeri(t, "rukovoditelj dionice nakon opoziva ispomoći", dionicar21, list(danas), ocekivanjeKnjige{vidi: true, parafira: true, biljeska: true})
-	if got := imenaOsoba(vs.Vodocuvari(ctx, rukovoditelj2)); got != "" {
+	if got := imenaOsoba(procitano(vs.Vodocuvari(ctx, rukovoditelj2))); got != "" {
 		t.Errorf("nakon opoziva ispomoći rukovoditelj područja 2 zadaje: %q", got)
 	}
 }
