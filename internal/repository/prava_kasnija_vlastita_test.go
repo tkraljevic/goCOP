@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/razmjena"
 )
 
 // istoNaSvima: na svim računalima stupci računa su kakvi trebaju i ništa ne
@@ -229,21 +231,80 @@ func TestPravaVlastite(t *testing.T) {
 	osoba := pravaDuznostiZapis{Racun: "a", Uloga: "GUEST", Aktivna: true}
 	uprava := pravaDuznostiZapis{Racun: "a", Uloga: "GLOBAL_ADMIN", Aktivna: true, Istek: s(5)}
 	drugi := pravaDuznostiZapis{Racun: "b", Uloga: "GUEST", Aktivna: true}
+	drugaUloga := pravaDuznostiZapis{Racun: "a", Uloga: "SECTION_LEADER", Aktivna: true}
+	ovisi := "z"
+	ispomoc := pravaDuznostiZapis{Racun: "a", Uloga: "GUEST", Aktivna: true, Privremena: true, Rok: s(7), SObranom: true, OvisiO: &ovisi}
+	ispomocUprave := ispomoc
+	ispomocUprave.Uloga = "GLOBAL_ADMIN"
+	stalnaUprava := uprava
+	stalnaUprava.Istek = nil
 	for ime, x := range map[string]struct{ entitet, prije, potvrdjeno, kasnije, treba string }{
 		"račun, ništa promijenjeno": {EntityUsers, r(pravaRacuna{Lozinka: "1"}), r(pravaRacuna{Lozinka: "2", Zastavica: true}), r(pravaRacuna{Lozinka: "1"}),
 			r(pravaRacuna{Lozinka: "2", Zastavica: true})},
 		"račun, lozinka s obaveznom promjenom": {EntityUsers, r(pravaRacuna{Lozinka: "1"}), r(pravaRacuna{Lozinka: "2", Zastavica: true}),
 			r(pravaRacuna{Lozinka: "3", ObaveznaPromjena: true}), r(pravaRacuna{Lozinka: "3", ObaveznaPromjena: true, Zastavica: true})},
+		"račun, skinuta zastavica": {EntityUsers, r(pravaRacuna{Lozinka: "1", Zastavica: true}), r(pravaRacuna{Lozinka: "2", Zastavica: true}),
+			r(pravaRacuna{Lozinka: "1"}), r(pravaRacuna{Lozinka: "2"})},
 		"dužnost, ništa promijenjeno": {EntityDuties, d(osoba), d(uprava), d(osoba), d(uprava)},
 		"dužnost, ugašena i s rokom": {EntityDuties, d(osoba), d(uprava), d(pravaDuznostiZapis{Racun: "a", Uloga: "GUEST", Istek: s(3)}),
 			d(pravaDuznostiZapis{Racun: "a", Uloga: "GLOBAL_ADMIN", Istek: s(3)})},
-		"dužnost, drugi račun": {EntityDuties, d(osoba), d(uprava), d(drugi), d(drugi)},
-		"prije nije bilo":      {EntityDuties, "", d(uprava), d(osoba), d(uprava)},
-		"potvrđeno brisanje":   {EntityDuties, d(osoba), pravaObrisanog, d(drugi), pravaObrisanog},
-		"kasnije obrisano":     {EntityDuties, d(osoba), d(uprava), pravaObrisanog, pravaObrisanog},
+		"dužnost, drugi račun":       {EntityDuties, d(osoba), d(uprava), d(drugi), d(drugi)},
+		"dužnost, druga uloga":       {EntityDuties, d(osoba), d(uprava), d(drugaUloga), d(drugaUloga)},
+		"dužnost, privremena na rok": {EntityDuties, d(osoba), d(stalnaUprava), d(ispomoc), d(ispomocUprave)},
+		"prije nije bilo":            {EntityDuties, "", d(uprava), d(osoba), d(uprava)},
+		"potvrđeno brisanje":         {EntityDuties, d(osoba), pravaObrisanog, d(drugi), pravaObrisanog},
+		"kasnije obrisano":           {EntityDuties, d(osoba), d(uprava), pravaObrisanog, pravaObrisanog},
 	} {
 		if ima := ogradePrava[x.entitet].pravaVlastite(x.prije, x.potvrdjeno, x.kasnije); ima != x.treba {
 			t.Errorf("%s: %s, a treba %s", ime, ima, x.treba)
+		}
+	}
+}
+
+// Uz vlastitu izmjenu gleda se tuđa promjena koja stoji ispred nje i čeka, a
+// prava su joj drukčija. Kad su ista, izmjena je već nosi, pa ne čeka zbog nje.
+func TestPrvaTudjaCeka(t *testing.T) {
+	ishod := func(oznaka, stanje, prava string) ishodVerzije {
+		return ishodVerzije{v: ledger.Version{VersionID: oznaka}, stanje: stanje, prava: prava}
+	}
+	s := stanjePrava{verzije: []ishodVerzije{ishod("1", PravaPotvrdeno, "a"), ishod("2", PravaCeka, "b"), ishod("3", PravaCeka, "c"),
+		ishod("4", PravaCeka, "d"), ishod("6", PravaCeka, "e")}}
+	for _, x := range []struct {
+		ime, versionID, osim, treba string
+		vlastite                    map[string]bool
+	}{
+		{"prva koja čeka", "5", "", "2", nil},
+		{"ista prava ne smetaju", "5", "b", "3", nil},
+		{"vlastita se preskače", "5", "b", "4", map[string]bool{"3": true}},
+		{"ona iza se ne gleda", "2", "", "", nil},
+	} {
+		ima := ""
+		if i := s.prvaTudjaCeka(x.versionID, x.vlastite, x.osim); i != nil {
+			ima = i.v.VersionID
+		}
+		if ima != x.treba {
+			t.Errorf("%s: verzija %q, a treba %q", x.ime, ima, x.treba)
+		}
+	}
+}
+
+// Potpis treba samo vlastita izmjena koja čeka ili je odbijena, a o njoj nema
+// potpisane odluke. O onoj koju je administrator odbio ne odlučuje se ponovno.
+func TestBezOdluke(t *testing.T) {
+	odluka := &razmjena.PotvrdaPrava{}
+	for _, x := range []struct {
+		ime   string
+		i     ishodVerzije
+		treba bool
+	}{
+		{"čeka", ishodVerzije{stanje: PravaCeka}, true},
+		{"odbijena bez odluke", ishodVerzije{stanje: PravaOdbijeno}, true},
+		{"odbijena odlukom", ishodVerzije{stanje: PravaOdbijeno, odluka: odluka}, false},
+		{"potvrđena odlukom", ishodVerzije{stanje: PravaPotvrdeno, odluka: odluka}, false},
+		{"ne mijenja prava", ishodVerzije{}, false},
+	} {
+		if ima := x.i.bezOdluke() != nil; ima != x.treba {
+			t.Errorf("%s: %v, a treba %v", x.ime, ima, x.treba)
 		}
 	}
 }
