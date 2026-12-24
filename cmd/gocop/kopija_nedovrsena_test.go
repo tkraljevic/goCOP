@@ -214,6 +214,54 @@ func TestVracenoIzdanjeNePraviDruguKopiju(t *testing.T) {
 	}
 }
 
+// Program pokrenut dvaput: drugo pokretanje obriše kopiju koju prvo još slaže
+// i napravi svoju. Prvo tada javlja grešku, a ne kopiju koje nema, i za njim ne
+// ostaje prazna datoteka s imenom kopije.
+func TestKopijaUzDvaPokretanja(t *testing.T) {
+	for ime, sWALom := range map[string]bool{"baza s WAL-om": true, "baza bez WAL-a": false} {
+		t.Run(ime, func(t *testing.T) {
+			baza := filepath.Join(t.TempDir(), "gocop.db")
+			upisiBazuSWalom(t, baza, 50)
+			if !sWALom {
+				if err := spojiWAL(baza); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var druge []string
+			sada := time.Now()
+			naKopiranju(t, 0, func() error {
+				prepisi = io.Copy
+				var err error
+				if druge, err = kopijaPrijeNadogradnje(baza, "0.0.94-alfa", sada.Add(time.Second)); err != nil || len(druge) != 1 {
+					t.Errorf("drugo pokretanje: %q %v", druge, err)
+				}
+				return nil
+			})
+			if kopije, err := kopijaPrijeNadogradnje(baza, "0.0.94-alfa", sada); !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "možda je program pokrenut dvaput") || len(kopije) != 0 {
+				t.Errorf("prvo pokretanje: %q %v", kopije, err)
+			}
+			if imena := imenaU(t, filepath.Join(filepath.Dir(baza), mapaKopija)); len(imena) != 1 || imena[0] != filepath.Base(druge[0]) {
+				t.Fatalf("u mapi kopija je %q, želim samo %q", imena, druge)
+			}
+			provjeriJednuDatoteku(t, druge[0], 50)
+		})
+	}
+}
+
+// Kopija koje više nema ne nastaje kao prazna baza kad joj treba upisati WAL
+func TestSpojiWALBezKopije(t *testing.T) {
+	put := filepath.Join(t.TempDir(), "gocop.db"+nastavakRadne)
+	if err := os.WriteFile(put+"-wal", []byte("ostatak"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := spojiWAL(put); err == nil {
+		t.Error("spajanje kopije koje nema prošlo je")
+	}
+	if _, err := os.Stat(put); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("nastala je prazna kopija: %v", err)
+	}
+}
+
 // Potpuna kopija od Postave ima WAL uz sebe ili ga baza nije ni imala
 func TestPotpunaKopijaOdPostave(t *testing.T) {
 	mapa := t.TempDir()

@@ -154,25 +154,41 @@ func kopirajBazu(baza, ime, staro string, sada time.Time) (string, error) {
 // upisuje u kopiju (spojiWAL), pa je kopija jedna datoteka. Kad WAL ostane uz
 // kopiju, ime dobiva prije nje: dok baza nema svoje ime, kopije nema. Kad išta
 // ne uspije, briše se sve što je dotad napravljeno.
+//
+// Kad se program pokrene dvaput, drugo pokretanje obriše ono što prvo još
+// slaže (makniOstatke). Prvo tada javlja grešku, jer svoje kopije nema.
 func sloziKopiju(baza, put string) error {
 	radna := put + nastavakRadne
-	if err := kopirajSWalom(baza, radna); err != nil {
+	err := kopirajSWalom(baza, radna)
+	if err == nil {
+		if _, err = os.Stat(radna); err != nil {
+			err = fmt.Errorf("nedovršene kopije više nema, možda je program pokrenut dvaput: %w", err)
+		}
+	}
+	if err == nil {
+		if greska := spojiWAL(radna); greska != nil {
+			log.Printf("Kopija %s ostaje s WAL-om uz sebe, bez njega nije potpuna: %v", filepath.Base(put), greska)
+		}
+		err = dajIme(radna, put)
+	}
+	if err != nil {
 		makniRadnu(radna)
-		return err
 	}
-	if err := spojiWAL(radna); err != nil {
-		log.Printf("Kopija %s ostaje s WAL-om uz sebe, bez njega nije potpuna: %v", filepath.Base(put), err)
-	}
-	for _, nastavak := range slices.Concat(pomocneDatoteke, []string{""}) {
+	return err
+}
+
+// dajIme preimenuje dovršenu kopiju i datoteke uz nju u put; baza dolazi
+// zadnja, i mora postojati
+func dajIme(radna, put string) error {
+	for _, nastavak := range pomocneDatoteke {
 		if _, err := os.Stat(radna + nastavak); errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err := trajno.Preimenuj(radna+nastavak, put+nastavak); err != nil {
-			makniRadnu(radna)
 			return err
 		}
 	}
-	return nil
+	return trajno.Preimenuj(radna, put)
 }
 
 // kopirajSWalom kopira bazu i njezin WAL. WAL kojeg nema se preskače, a onaj
@@ -268,8 +284,9 @@ func spojiWAL(put string) error {
 		return nil // kopija je već jedna datoteka
 	}
 	// Prelaskom s WAL-a na običan dnevnik SQLite upiše WAL u kopiju i
-	// obriše ga, a kopija se poslije da otvoriti i samo za čitanje.
-	veza, _ := sql.Open("sqlite", db.ZaPisanje(put)) // upravljač je upisan, a adresu provjerava tek prva naredba
+	// obriše ga, a kopija se poslije da otvoriti i samo za čitanje. Uz
+	// mode=rw kopija koje u međuvremenu više nema ne nastaje kao prazna baza.
+	veza, _ := sql.Open("sqlite", db.ZaPisanje(put, "mode=rw")) // upravljač je upisan, a adresu provjerava tek prva naredba
 	_, err := veza.Exec(`PRAGMA journal_mode=DELETE`)
 	return errors.Join(err, veza.Close())
 }
