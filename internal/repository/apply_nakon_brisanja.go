@@ -95,16 +95,20 @@ func saVerzijom(ctx context.Context, rec *ledger.Recorder, obrisane []ledger.Ver
 		if !naPovrsini || vidjen[z] {
 			continue
 		}
-		vidjen[z] = true
 		povijest, err := rec.History(ctx, z.entitet, z.id)
 		if err != nil {
 			return nil, nil, err
 		}
 		if slices.ContainsFunc(povijest, ispravnaZaPovrsinu) {
 			ima = append(ima, z)
-		} else if v.Entity == z.entitet { // brisanje potvrde računu ne uzima verziju
+		} else if v.Entity == z.entitet {
 			nema = append(nema, v)
+		} else {
+			// brisanje potvrde računu ne uzima verziju; broji se tek kad je
+			// obrisana i njegova, a ona je starija od potvrde
+			continue
 		}
+		vidjen[z] = true
 	}
 	return ima, nema, nil
 }

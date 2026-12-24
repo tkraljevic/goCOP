@@ -510,6 +510,34 @@ func TestObnovaNakonBrisanjaPotvrdenogRacunaBezVerzije(t *testing.T) {
 	}
 }
 
+// Isto i kad su iz budućnosti i račun ili dužnost i potvrda njihovih prava,
+// npr. jer je računalu s ključem mreže sat bio naprijed: administrator dobije
+// koliko je zapisa ostalo bez verzije, svaki jednom.
+func TestObnovaNakonBrisanjaRacunaIPotvrde(t *testing.T) {
+	m := novaMreza(t, laptopMreze)
+	k, b := m.kljucem, m.ostala[0]
+	u := noviAdmin("ppetric")
+	nuzno(t, m.racuni(k).CreateUser(&u, nil))
+	d := upravaZa(u.ID)
+	nuzno(t, m.racuni(k).AddDuty(&d))
+	uvjet := `entity_id IN (?, ?) OR (entity = '` + EntityPotvrdePrava + `' AND (entity_id LIKE ? OR entity_id LIKE ?))`
+	args := []any{u.ID.String(), d.ID.String(), "%:" + u.ID.String() + ":%", "%:" + d.ID.String() + ":%"}
+	n := brojRedaka(t, k.db, `SELECT count(*) FROM record_versions WHERE `+uvjet, args...)
+	if n != 4 {
+		t.Fatalf("verzija računa, dužnosti i potvrda ima %d", n)
+	}
+	pomakniU3Dana(t, k, uvjet, args...)
+	zeliObnovu(t, "račun i dužnost", ocisti(t, k, n), ObnovaNakonBrisanja{BezVerzije: map[string]int{EntityUsers: 1, EntityDuties: 1}})
+	if stupacRacuna(t, k, u.ID, "is_global_admin") != "1" || !duznostUPovrsini(t, k, d.ID) {
+		t.Error("račun ili dužnost maknuti su s površine")
+	}
+	nuzno(t, m.racuni(k).UpdateUser(&u))
+	posalji(t, k, b)
+	if stupacRacuna(t, b, u.ID, "is_global_admin") != "1" {
+		t.Error("ponovno spremljen račun nije stigao na drugo računalo")
+	}
+}
+
 // pomakniU3Dana daje verzijama koje ispunjavaju uvjet oznake tri dana ispred
 // sata, kao da ih je program napisao dok je sat bio kriv
 func pomakniU3Dana(t *testing.T, c *cvor, uvjet string, args ...any) {
