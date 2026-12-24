@@ -276,14 +276,24 @@ function pokaziUpisano(upisano) {
 // javiVraceno kaže da su polja popunjena onim što je bilo upisano. Uz grešku
 // to stoji u poruci o njoj, a poslije isteka prijave je zasebno. Ista poruka
 // stoji jednom, i kad je vraćeno više obrazaca iste stranice (receno).
-function javiVraceno(upisano, receno) {
+// Uz poruku je gumb odbaci, za onoga tko isti obrazac želi prazan.
+function javiVraceno(upisano, receno, odbaci) {
   const vrsta = upisano.bezObrasca ? "bez obrasca" : upisano.istekla ? "istekla" : "greška";
   if (receno.has(vrsta)) return;
   receno.add(vrsta);
   const greska = document.querySelector("main.main-content > .alert-danger");
-  if (upisano.bezObrasca) porukaNaVrhu("Ovo ranije nije spremljeno. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno.");
-  else if (upisano.istekla) porukaNaVrhu("Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno.");
-  else if (greska) greska.append((/[.!?]\s*$/.test(greska.textContent) ? "" : ".") + " Upisano je vraćeno u obrazac.");
+  if (upisano.bezObrasca) porukaNaVrhu("Ovo ranije nije spremljeno. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
+  else if (upisano.istekla) porukaNaVrhu("Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
+  else if (greska) greska.append((/[.!?]\s*$/.test(greska.textContent) ? "" : ".") + " Upisano je vraćeno u obrazac. ", gumbOdbaci(odbaci));
+}
+
+// odbaciVraceno zaboravi upisano i ponovno otvori stranicu bez poruke o grešci
+function odbaciVraceno(kljucevi) {
+  if (!window.confirm("Odbaciti sve što je upisano u obrazac? To se ne može vratiti.")) return;
+  spremisteUpisanog((s) => kljucevi.forEach((k) => s.removeItem(k)));
+  const q = new URLSearchParams(window.location.search);
+  ["error", "success", "vrati", "nesacuvano"].forEach((ime) => q.delete(ime));
+  window.location.replace(window.location.pathname + (q.toString() ? "?" + q.toString() : ""));
 }
 
 // javiSacuvano nudi obrazac koji nije spremljen jer je prijava istekla;
@@ -332,7 +342,7 @@ function initZadrziUpisano() {
     const kljuc = kljucUpisanog(f), upisano = procitaj(kljuc);
     if (upisano && (greska || upisano.proba && upit.has("vrati") || upisano.istekla || upisano.bezObrasca) && upisano.osoba === osoba) {
       // isti obrazac zna na stranici stajati dvaput, za uski i široki zaslon
-      if (!zadrzi[kljuc]) javiVraceno(upisano, receno);
+      if (!zadrzi[kljuc]) javiVraceno(upisano, receno, () => odbaciVraceno(Object.keys(zadrzi)));
       zadrzi[kljuc] = true;
       vratiUpisano(f, upisano);
     }

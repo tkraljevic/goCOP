@@ -5,6 +5,7 @@ const greske = [];
 const jednako = (sto, je, zeli) => { if (JSON.stringify(je) !== JSON.stringify(zeli)) greske.push(sto + ": " + JSON.stringify(je) + ", želim " + JSON.stringify(zeli)); };
 
 const spremljeno = new Map();
+let otvoreno = "", odgovor = true;
 const sessionStorage = new Proxy({
   getItem: (k) => (spremljeno.has(k) ? spremljeno.get(k) : null), setItem: (k, v) => spremljeno.set(k, String(v)), removeItem: (k) => spremljeno.delete(k),
 }, { ownKeys: () => [...spremljeno.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) });
@@ -29,9 +30,9 @@ const BEZ_SATA = (t) => t.replace(/\d\d:\d\d/, "SAT");
 function otvori(put, osoba, obrasci) {
   const vrh = [];
   const [pathname, upit] = put.split("?");
-  window = { sessionStorage, location: { pathname, search: upit ? "?" + upit : "" } };
+  window = { sessionStorage, confirm: () => odgovor, location: { pathname, search: upit ? "?" + upit : "", replace: (kamo) => { otvoreno = kamo; } } };
   document = {
-    body: { dataset: { osoba } }, querySelectorAll: () => obrasci, querySelector: (s) => (/naziv-stranice/.test(s) ? naslov(pathname) : /alert-danger/.test(s) ? (upit && /error/.test(upit) ? { textContent: "Zadatak nije spremljen", after() {}, append: (e) => vrh.push(e) } : null) : { prepend: (e) => vrh.push(e) }),
+    body: { dataset: { osoba } }, querySelectorAll: () => obrasci, querySelector: (s) => (/naziv-stranice/.test(s) ? naslov(pathname) : /alert-danger/.test(s) ? (upit && /error/.test(upit) ? { textContent: "Zadatak nije spremljen", after() {}, append: (...e) => vrh.push(...e) } : null) : { prepend: (e) => vrh.push(e) }),
     createElement: () => ({ dijelovi: [], append(...e) { this.dijelovi.push(...e); }, addEventListener(v, r) { this.klik = r; }, remove() { this.maknuto = true; } }),
     getElementById: () => null,
   };
@@ -74,7 +75,7 @@ function pokreni() {
     let slozeno = "";
     n.p.redci.slusaci.push((p) => { slozeno = p.value; });
     n.p.redak1.slusaci.push(() => { n.p.redak2.value = "pregaženo"; });
-    jednako("uz grešku piše da je vraćeno", otvori("/prijave/a/uredi?error=x", "pero", [n.f]), [". Upisano je vraćeno u obrazac."]);
+    jednako("uz grešku piše da je vraćeno", otvori("/prijave/a/uredi?error=x", "pero", [n.f])[0], ". Upisano je vraćeno u obrazac. ");
     jednako("greška vraća upisano", stanje(n), PUNO);
     jednako("skripta retka dobije popis", slozeno, "[1,2]");
     jednako("uz fotografije", n.napomene, ["Fotografije (2) nisu spremljene. Snimi ih ili dodaj ponovno."]);
@@ -86,6 +87,17 @@ function pokreni() {
     const poslije = nacrt("a");
     otvori("/prijave/a/uredi?error=y", "pero", [poslije.f]);
     jednako("poslije spremanja se ne vraća", stanje(poslije), PRAZNO);
+  });
+  proba("odbacivanje vraćenog", () => {
+    const n = nacrt("a");
+    const gumb = otvori("/prijave/a/uredi?za=1&error=x", "pero", [n.f])[1];
+    jednako("natpis gumba", gumb.textContent, "Odbaci upisano");
+    odgovor = false;
+    gumb.klik();
+    jednako("bez potvrde se ništa ne briše", [spremljeno.size, otvoreno], [1, ""]);
+    odgovor = true;
+    gumb.klik();
+    jednako("upisano je zaboravljeno, a stranica se otvara bez greške", [spremljeno.size, otvoreno], [0, "/prijave/a/uredi?za=1"]);
   });
   proba("isti obrazac dvaput na stranici", () => {
     const uzak = nacrt("a"), sirok = nacrt("a");
@@ -144,7 +156,7 @@ function pokreni() {
     const vrh = otvori("/", "pero", []);
     jednako("jedna poveznica na obrazac", vrh.map((e) => e.dijelovi.filter((d) => d.href).map((d) => d.href)), [["/prijave/a/uredi"]]);
     const n = nacrt("a");
-    jednako("poruka na obrascu", otvori("/prijave/a/uredi", "pero", [n.f])[0].dijelovi.join(""), "Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno.");
+    jednako("poruka na obrascu", otvori("/prijave/a/uredi", "pero", [n.f])[0].dijelovi[0].trim(), "Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno.");
     jednako("vraćeno poslije prijave", stanje(n), PUNO);
     n.f.posalji();
     otvori("/prijave/a", "pero", []);

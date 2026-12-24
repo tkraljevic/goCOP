@@ -112,7 +112,7 @@ func porukaDrugogTeksta(predaja bool) string {
 	if predaja {
 		nije, opet = "List nije predan ni spremljen", "predaj"
 	}
-	return nije + " jer je u međuvremenu na njemu spremljen drukčiji tekst, npr. na drugom računalu ili u drugoj kartici. " +
+	return nije + " jer je u međuvremenu na njemu spremljen drukčiji tekst, npr. na drugom računalu, u drugoj kartici ili s ranije otvorene stranice. " +
 		"Taj je tekst iznad obrasca, a ono što si upisao ostalo je u obrascu. Prepiši u obrazac što ti od njega treba i ponovno " + opet + ". Što ne prepišeš, neće ostati na listu."
 }
 
