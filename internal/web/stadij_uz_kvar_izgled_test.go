@@ -93,6 +93,7 @@ func TestNapomenaExcelaUzBiC(t *testing.T) {
 		{"C u obrani", c, models.PhaseRegular, "", "kvar mjernog uređaja nije provjeren", ""},
 		{"C ispod praga", c, models.PhaseNormal, "led uz letvu", "led uz letvu", "led uz letvu"},
 		{"A", a, models.PhaseUnknown, "", "mjerni uređaj je u kvaru", "mjerni uređaj je u kvaru"},
+		{"A s bilješkom", a, models.PhaseUnknown, "led uz letvu", "mjerni uređaj je u kvaru · led uz letvu", "mjerni uređaj je u kvaru · led uz letvu"},
 		{"bez kvara", service.StanjeOcitanja{}, models.PhaseRegular, "led uz letvu", "led uz letvu", "led uz letvu"},
 	} {
 		cm := 380
