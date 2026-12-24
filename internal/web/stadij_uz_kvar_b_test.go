@@ -293,7 +293,7 @@ func TestVrhUABezPonavljanja(t *testing.T) {
 		{ime: "s dobrim, uz okvir", recenica: "", dobro: true, okvir: true},
 		{ime: "s dobrim, bez okvira", recenica: "Mjerni uređaj je u kvaru.", dobro: true},
 		{ime: "bez dobrog, uz okvir", recenica: "Nema dobrog očitanja u zadnjih 14 dana.", okvir: true},
-		{ime: "bez dobrog, provjera ne radi", recenica: "Mjerni uređaj je u kvaru. Provjera kvara trenutno ne radi.", greska: errors.New("baza je zaključana")},
+		{ime: "bez dobrog, provjera ne radi", recenica: "Mjerni uređaj je u kvaru. Kvar mjernog uređaja nije provjeren.", greska: errors.New("baza je zaključana")},
 	} {
 		t.Run(tc.ime, func(t *testing.T) {
 			kv := &kvaroviZadani{greska: tc.greska}

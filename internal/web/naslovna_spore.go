@@ -317,7 +317,7 @@ func karticaVodostaja(letve []models.GaugeSummary, prije func(models.GaugeSummar
 			k.Redovi = append(k.Redovi, r)
 		}
 	}
-	// letva u kvaru bez dobrog očitanja u 3 dana ne broji se, pa ide iza
+	// letva kojoj se stadij ne zna ne broji se, pa ide iza
 	slices.SortStableFunc(k.Redovi, func(a, b RedakKartice) int { return cmp.Compare(boolBroj(b.Hitno), boolBroj(a.Hitno)) })
 	if len(k.Redovi) == 0 {
 		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Nijedna letva nije iznad praga."}
@@ -374,11 +374,11 @@ func redakLetve(g models.GaugeSummary, prije func(models.GaugeSummary) *int, sad
 }
 
 // redakOznacenog je redak letve pod ručnom oznakom kvara (slučaj A):
-// odlučuje samo zadnje dobro očitanje. Kad je iznad praga i nije starije od
-// NeaktualnoOcitanje, redak je kao za svaku letvu iznad praga, s vodostajem
-// i stadijem iz njega. Starije (do 14 dana) ostaje bez oznake stadija i ne
-// broji se u „iznad praga”, jer se stadij više ne zna. Kad je zadnje dobro
-// ispod praga ili ga nema, letve na kartici nema, ma što uređaj pokazivao.
+// odlučuje samo zadnje dobro očitanje. Kad je iznad praga, redak je kao za
+// svaku letvu iznad praga, s vodostajem i stadijem iz njega. Vrijedi do 14
+// dana (service.ProzorDobrog), kao na popisu Očitanja i na stranici letve,
+// a uz staro očitanje piše datum. Kad je zadnje dobro ispod praga ili ga
+// nema, letve na kartici nema, ma što uređaj pokazivao.
 // Kad se kvar ili zadnje dobro nisu dali provjeriti, uz stadij piše „nije
 // provjereno”, a letva bez pročitanog dobrog stoji s crticom. Kad se ne daju
 // pročitati pragovi letve, redak ostaje s brojem i „nije provjereno”, bez
@@ -397,9 +397,6 @@ func redakOznacenog(g models.GaugeSummary, sad time.Time) (RedakKartice, bool) {
 		return r, true
 	case !k.Faza.InForce() && !stadijSeNeZna(k):
 		return RedakKartice{}, false
-	case sad.Sub(d.MeasuredAt) > NeaktualnoOcitanje:
-		r.Sporedno, r.Vrijednost, r.Staro = "nema dobrog očitanja u zadnja 3 dana · "+k.Razlog, "—", true
-		return r, true
 	}
 	r.Sporedno = satOcitanja(d.MeasuredAt, sad) + " · " + k.Razlog
 	r.Vrijednost, r.Staro = fmt.Sprintf("%d cm", *d.LevelCm), sad.Sub(d.MeasuredAt) > StaroOcitanje
