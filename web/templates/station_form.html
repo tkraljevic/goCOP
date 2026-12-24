@@ -251,8 +251,21 @@
       });
     });
   }
-  function collectExtremes() {
-    const rows = [...document.querySelectorAll('#extreme-rows .extreme-row')].map(r => {
+  // priSlanju slaže popis za slanje. Kad skripta s provjerom nije stigla ili
+  // popis pukne, obrazac ne smije otići: prazan popis obrisao bi spremljeno.
+  function priSlanju(slozi) {
+    document.getElementById('station-form').addEventListener('submit', e => {
+      try { slozi(e); } catch (greska) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        alert('Izmjene nisu spremljene jer se stranica nije učitala do kraja. Pričekaj trenutak i spremi ponovno, a ako se ponovi, osvježi stranicu.');
+      }
+    });
+  }
+  function collectExtremes(e) {
+    const retci = [...document.querySelectorAll('#extreme-rows .extreme-row')];
+    if (nepotpunRedak(e, 'Zabilježeni ekstremi', retci, g =>
+      !g('level_cm') && !g('on_date') && ['source', 'method', 'note'].some(g) ? ['level_cm', 'upiši barem „Vodostaj (cm)” ili „Datum”, ili ukloni redak.'] : null)) return false;
+    const rows = retci.map(r => {
       const g = f => r.querySelector('[data-field=' + f + ']').value.trim();
       return { kind: g('kind'), level_cm: g('level_cm'), on_date: g('on_date'), quality: g('quality'), source: g('source'), method: g('method'), note: g('note') };
     }).filter(x => x.level_cm || x.on_date);
@@ -265,7 +278,7 @@
     document.getElementById('extreme-rows').innerHTML = '';
     JSON.parse(e.target.value || '[]').forEach(addExtremeRow);
   });
-  document.getElementById('station-form') && document.getElementById('station-form').addEventListener('submit', collectExtremes);
+  priSlanju(collectExtremes);
   </script>
   </section>
 

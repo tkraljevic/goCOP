@@ -44,7 +44,7 @@ func spremiHistorijatKota(t *testing.T, upisano []models.ZeroDatumChange, jos st
 	}
 	kod := probniObrazacKote + "function addZeroRow(c) {" +
 		dioDatoteke(t, "../../web/templates/station_history_form.html", "function addZeroRow(c) {", "(ZERO_HISTORY || [])") +
-		string(jsonZaObrazac(upisano)) + ".forEach(addZeroRow);\n" + jos + "\ncollectZeroHistory();\nconsole.log(izlaz.value);\n"
+		string(jsonZaObrazac(upisano)) + ".forEach(addZeroRow);\n" + jos + "\nconst nepotpunRedak = () => false;\ncollectZeroHistory();\nconsole.log(izlaz.value);\n"
 	skripta := filepath.Join(t.TempDir(), "historijat.js")
 	if err := os.WriteFile(skripta, []byte(kod), 0o600); err != nil {
 		t.Fatal(err)

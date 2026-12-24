@@ -1184,17 +1184,20 @@ func oznakaPromjeneKote(oznaka string) string {
 	return oznaka
 }
 
+// redakPromjeneKote je redak popisa „Promjene kote nule” kako ga obrazac pošalje
+type redakPromjeneKote struct {
+	ValidFrom string `json:"valid_from"`
+	Datum     string `json:"datum"`
+	System    string `json:"system"`
+	Note      string `json:"note"`
+}
+
 func parseZeroDatumHistory(raw string) []models.ZeroDatumChange {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || raw == "[]" {
 		return nil
 	}
-	var in []struct {
-		ValidFrom string `json:"valid_from"`
-		Datum     string `json:"datum"`
-		System    string `json:"system"`
-		Note      string `json:"note"`
-	}
+	var in []redakPromjeneKote
 	if err := json.Unmarshal([]byte(raw), &in); err != nil {
 		return nil
 	}
@@ -1211,6 +1214,19 @@ func parseZeroDatumHistory(raw string) []models.ZeroDatumChange {
 	return out
 }
 
+// redakPovratnog je redak popisa „Povratni vodostaji” kako ga obrazac pošalje
+type redakPovratnog struct {
+	Years      string `json:"years"`
+	LevelCm    string `json:"level_cm"`
+	LowCm      string `json:"low_cm"`
+	HighCm     string `json:"high_cm"`
+	Method     string `json:"method"`
+	Series     string `json:"series"`
+	Source     string `json:"source"`
+	Note       string `json:"note"`
+	ComputedOn string `json:"computed_on"`
+}
+
 // parseReturnLevels čita povratne vodostaje iz obrasca. Redak bez povratnog
 // razdoblja je prazan i preskače se — vodostaj bez broja godina ne znači ništa.
 // Granice pouzdanosti se uzimaju samo u paru: jedna sama tvrdila bi interval
@@ -1220,17 +1236,7 @@ func parseReturnLevels(raw string) []models.StationReturnLevel {
 	if raw == "" || raw == "[]" {
 		return nil
 	}
-	var in []struct {
-		Years      string `json:"years"`
-		LevelCm    string `json:"level_cm"`
-		LowCm      string `json:"low_cm"`
-		HighCm     string `json:"high_cm"`
-		Method     string `json:"method"`
-		Series     string `json:"series"`
-		Source     string `json:"source"`
-		Note       string `json:"note"`
-		ComputedOn string `json:"computed_on"`
-	}
+	var in []redakPovratnog
 	if err := json.Unmarshal([]byte(raw), &in); err != nil {
 		return nil
 	}
@@ -1254,6 +1260,17 @@ func parseReturnLevels(raw string) []models.StationReturnLevel {
 	return out
 }
 
+// redakEkstrema je redak popisa „Zabilježeni ekstremi” kako ga obrazac pošalje
+type redakEkstrema struct {
+	Kind    string `json:"kind"`
+	LevelCm string `json:"level_cm"`
+	OnDate  string `json:"on_date"`
+	Quality string `json:"quality"`
+	Source  string `json:"source"`
+	Method  string `json:"method"`
+	Note    string `json:"note"`
+}
+
 // parseExtremes čita zabilježene ekstreme iz obrasca. Redak bez vodostaja i
 // bez datuma je prazan i preskače se.
 func parseExtremes(raw string) []models.StationExtreme {
@@ -1261,15 +1278,7 @@ func parseExtremes(raw string) []models.StationExtreme {
 	if raw == "" || raw == "[]" {
 		return nil
 	}
-	var in []struct {
-		Kind    string `json:"kind"`
-		LevelCm string `json:"level_cm"`
-		OnDate  string `json:"on_date"`
-		Quality string `json:"quality"`
-		Source  string `json:"source"`
-		Method  string `json:"method"`
-		Note    string `json:"note"`
-	}
+	var in []redakEkstrema
 	if err := json.Unmarshal([]byte(raw), &in); err != nil {
 		return nil
 	}

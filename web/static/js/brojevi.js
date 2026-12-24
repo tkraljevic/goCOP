@@ -96,3 +96,20 @@ document.addEventListener('click', function (e) {
     if (p.dataset && p.dataset.broj) p.setCustomValidity('');
   });
 }, true);
+
+// nepotpunRedak zaustavlja slanje kad u popisu ima redak kojem nešto
+// nedostaje: spremanjem bi nestao. nedostaje dobiva čitač polja u retku i vraća
+// polje na koje treba stati i rečenicu za korisnika, a null kad je redak u redu.
+function nepotpunRedak(e, popis, retci, nedostaje) {
+  for (var i = 0; i < retci.length; i++) {
+    var polje = function (ime) { return retci[i].querySelector('[data-field=' + ime + ']'); };
+    var nalaz = nedostaje(function (ime) { return polje(ime).value.trim(); });
+    if (!nalaz) continue;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    alert('Izmjene nisu spremljene. ' + popis + ', ' + (i + 1) + '. redak: ' + nalaz[1]);
+    polje(nalaz[0]).focus();
+    return true;
+  }
+  return false;
+}
