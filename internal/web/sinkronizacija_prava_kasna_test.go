@@ -105,3 +105,43 @@ func TestKasnoOduzimanjeNaStanjuRazmjene(t *testing.T) {
 		t.Errorf("provođenje oduzimanja: %s", l)
 	}
 }
+
+// Dok prijelaz mreže čeka zbog zapisa s vremenom koje još nije došlo, stranica
+// kaže o čijem se računu radi i što napraviti. Drugi korisnik to ne vidi.
+func TestPrijelazCekaNaStanjuRazmjene(t *testing.T) {
+	s, baza := cvorIBazaZaWeb(t, "cop-osijek")
+	if err := s.CreateNetwork(context.Background(), "Hrvatske vode"); err != nil {
+		t.Fatal(err)
+	}
+	rec := ledger.New(baza, "cop-osijek")
+	h := NewSyncHandler(s, predlozakStranice(t, "sinkronizacija.html"))
+	h.prava = &potvrdePrava{baza: func() *sql.DB { return baza }, rec: rec, potpis: s}
+	stranica := func(u uvjetiZahtjeva) string {
+		w := httptest.NewRecorder()
+		h.ShowDashboard(w, zahtjevPostavki(http.MethodGet, "/sinkronizacija", nil, u))
+		return w.Body.String()
+	}
+	u := models.User{ID: uuid.New(), Username: "ana.anic", FullName: "Ana Anić", PasswordHash: "s", IsActive: true, IsGlobalAdmin: true}
+	if err := repository.NewUserRepository(baza, rec).CreateUser(&u, nil); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stranica(kaoAdmin), `id="prava-prijelaz"`) {
+		t.Error("napomena stoji i kad ništa ne čeka")
+	}
+	buducnost := []byte(uuid.Must(uuid.NewV7()).String())
+	copy(buducnost, "7") // vrijeme daleko ispred sata
+	if _, err := baza.Exec(`UPDATE record_versions SET version_id = ? WHERE entity = 'users' AND entity_id = ?`, string(buducnost), u.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	str := stranica(kaoAdmin)
+	for _, ima := range []string{`id="prava-prijelaz"`, "vremenom koje još nije došlo: Ana Anić (ana.anic).", "Provjeri datum i vrijeme", `href="/administracija/baza"`} {
+		if !strings.Contains(str, ima) {
+			t.Errorf("na stranici nema %q", ima)
+		}
+	}
+	drugi := kaoAdmin
+	drugi.perms = &models.UserPermissions{User: models.User{ID: uuid.New()}}
+	if strings.Contains(stranica(drugi), `id="prava-prijelaz"`) {
+		t.Error("napomenu vidi i korisnik koji nije globalni administrator")
+	}
+}

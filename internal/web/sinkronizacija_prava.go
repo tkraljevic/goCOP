@@ -57,6 +57,9 @@ type PravaPrikaz struct {
 	Nudi         bool   // gumbi Potvrdi i Odbij: globalni administrator svojim očima
 	TraziLozinku bool   // izvana odluka traži lozinku računa
 	Zabrana      string // zašto gumba nema
+	// PrijelazCeka su računi zbog kojih ovo računalo još nije potpisalo
+	// prava za cijelu mrežu (repository.PrijelazCeka)
+	PrijelazCeka []string
 	Greska       string
 }
 
@@ -102,10 +105,11 @@ func (h *SyncHandler) dodajPrava(r *http.Request, data *SyncPageData) {
 	p.Nacin = nacin
 	p.Nudi = p.Zabrana == "" && err == nil && nacin != repository.OdlukaDrugdje
 	ceka, odluke, e := repository.PromjenePrava(r.Context(), h.prava.baza(), h.prava.rec, odlukaPravaNaStranici)
-	if err = errors.Join(err, e); err != nil {
+	prijelaz, ep := repository.PrijelazCeka(r.Context(), h.prava.baza(), h.prava.potpis)
+	if err = errors.Join(err, e, ep); err != nil {
 		p.Greska = "Promjene prava nisu pročitane: " + err.Error()
 	}
-	p.Ceka, p.Odluke = ceka, odluke
+	p.Ceka, p.Odluke, p.PrijelazCeka = ceka, odluke, prijelaz
 	data.Prava = p
 }
 

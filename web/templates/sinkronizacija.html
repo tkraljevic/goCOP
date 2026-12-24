@@ -109,6 +109,7 @@
 {{else if .Drugdje}}<p class="muted">Promjenu potvrđuje ili odbija globalni administrator na računalu koje drži ključ mreže. Kad ondje odluči, odluka stigne ovamo razmjenom i ovdje vrijedi bez nove potvrde.</p>
 {{else if .Ovdje}}<p class="muted">Ovo računalo još nije u mreži, pa odluka vrijedi samo na njemu.</p>{{end}}
 {{with .Greska}}<div class="alert alert-warning">{{.}}</div>{{end}}
+{{if .PrijelazCeka}}<div class="alert alert-warning" id="prava-prijelaz">Ovo računalo još nije potpisalo prava za cijelu mrežu, jer u povijesti ovih računa stoji zapis s vremenom koje još nije došlo: {{range $i, $r := .PrijelazCeka}}{{if $i}}, {{end}}{{$r}}{{end}}. Provjeri datum i vrijeme na računalu. Ako nisu točni, namjesti ih i ponovno pokreni program. Ako su točni, ponovno pokreni program, na stranici <a href="/administracija/baza">Održavanje baze</a> odaberi „Obriši neispravne zapise”, pa program pokreni još jednom.</div>{{end}}
 {{if .Ceka}}
 {{with .Zabrana}}<p class="muted">{{.}}</p>{{end}}
 <div class="table-card"><div class="table-responsive">
