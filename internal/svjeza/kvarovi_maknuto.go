@@ -48,6 +48,19 @@ func (m *maknutiNiz) uPopisu(t int64) bool {
 	return slices.ContainsFunc(m.popis, func(k arhiva.KvarPrograma) bool { return k.Od.Unix() <= t && t <= k.Do.Unix() })
 }
 
+// maknuto javlja je li uložena vrijednost trenutka t možda ona koje u bazi
+// više nema, i vraća oznake tih očitanja. Kad baza za taj trenutak ima
+// pouzdanu vrijednost, dalo ju je drugo očitanje istog izvora, pa vrijedi ona.
+// Protok ni tada ne mora vrijediti: uz ispravljen vodostaj ostaje u bazi, a
+// iz arhive izlazi (upitIspraznjenih).
+func (m *maknutiNiz) maknuto(velicina string, uBazi bool, t int64) (oznake []string, je bool) {
+	if oznake, je = m.prazna[t]; je {
+		return oznake, !uBazi || velicina == "protok"
+	}
+	oznake, je = m.obrisana[t]
+	return oznake, !uBazi && (je || m.uPopisu(t))
+}
+
 // vrijednostUPopisu javlja je li vrijednost v već u popisu kao obrisana.
 func (m *maknutiNiz) vrijednostUPopisu(t int64, v float64) bool {
 	return slices.ContainsFunc(m.popis, func(k arhiva.KvarPrograma) bool { return k.Pogada(k.Izvor, time.Unix(t, 0), v) })

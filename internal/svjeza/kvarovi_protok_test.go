@@ -91,7 +91,7 @@ func TestSluzbeniProtokOstajeUzPromijenjenoOcitanje(t *testing.T) {
 			}
 		}
 		// verzije očitanja sažete u knjizi: vrijedi što je u popisu već bilo
-		izmijeni(t, u, `UPDATE record_versions SET payload = json_remove(payload, '$.flow_m3s')`)
+		izmijeni(t, u, `DELETE FROM record_versions WHERE version_id NOT IN (SELECT max(version_id) FROM record_versions GROUP BY entity_id)`)
 		ulozi(t, u, 28)
 		if q := protokSpoja(t, koren); !slices.Equal(q, x.zelim) {
 			t.Errorf("%s, bez starih verzija: protok %v, želim %v", x.ime, q, x.zelim)

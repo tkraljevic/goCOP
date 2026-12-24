@@ -134,7 +134,8 @@ func (u *Ulagac) promijenjeniSati(k arhiva.KvarPrograma) ([]time.Time, error) {
 
 // skokoviLetve su retci skokova jedne letve od od do sada, za svako
 // očitanje koje prognoza ne bi uzela: njegov niz vodostaja i protok uz njega.
-// Drugi izvori istog sata ostaju, svaki prema svojoj vrijednosti. Redak
+// Drugi izvori istog sata ostaju, svaki prema svojoj vrijednosti, a ostaje i
+// uvezena službena vrijednost koju stablo drži umjesto tog očitanja. Redak
 // pokriva pola sata prije i poslije punog sata, kao i uz kvar.
 func (u *Ulagac) skokoviLetve(letva string, od, sada time.Time) ([]arhiva.KvarPrograma, error) {
 	sud, err := u.Skokovi(letva, od, sada)
@@ -145,19 +146,38 @@ func (u *Ulagac) skokoviLetve(letva string, od, sada time.Time) ([]arhiva.KvarPr
 	if err != nil {
 		return nil, err
 	}
+	stablo := satiStabla{u: u, od: od.Add(-pola), do: sada, nizovi: map[niz]map[int64]float64{}}
 	var out []arhiva.KvarPrograma
 	for _, o := range ocitanjaSata(ocitanja) {
-		sat := o.punSat()
-		if sat.Before(od) || !sud.Odbacuje(o.kad, o.upisaniVodostaj()) {
+		if o.punSat().Before(od) || !sud.Odbacuje(o.kad, o.upisaniVodostaj()) {
 			continue
 		}
-		do := sat.Add(pola - time.Minute)
-		r := arhiva.KvarPrograma{Letva: letva, Izvor: o.izvor, Velicina: "vodostaj", Od: sat.Add(-pola), Do: &do,
-			Napomena: napomenaSkoka, Razlog: arhiva.RazlogSkok}.KaoUPopisu()
-		out = append(out, r)
-		if o.protok != nil {
-			r.Velicina = "protok"
-			out = append(out, r)
+		retci, err := retciSkoka(o, stablo)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, retci...)
+	}
+	return out, nil
+}
+
+// retciSkoka su retci jednog očitanja koje prognoza ne uzima: vodostaj i
+// protok uz njega, osim onoga umjesto kojeg stablo drži službenu vrijednost.
+func retciSkoka(o ocitanje, stablo satiStabla) ([]arhiva.KvarPrograma, error) {
+	sat := o.punSat()
+	do := sat.Add(pola - time.Minute)
+	var out []arhiva.KvarPrograma
+	for _, velicina := range []string{"vodostaj", "protok"} {
+		if o.vrijednost(velicina) == nil {
+			continue
+		}
+		sluzbena, err := stablo.drziSluzbenu(o, velicina)
+		if err != nil {
+			return nil, err
+		}
+		if !sluzbena {
+			out = append(out, arhiva.KvarPrograma{Letva: o.letva, Izvor: o.izvor, Velicina: velicina, Od: sat.Add(-pola), Do: &do,
+				Napomena: napomenaSkoka, Razlog: arhiva.RazlogSkok}.KaoUPopisu())
 		}
 	}
 	return out, nil

@@ -1,16 +1,13 @@
 package svjeza
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"maps"
-	"math"
 	"slices"
 	"time"
 
 	"gocop/internal/arhiva"
-	"gocop/internal/models"
 )
 
 // Obrisana očitanja uređaja. Ulaganje stablo samo dopunjuje, pa vrijednost
@@ -113,43 +110,16 @@ func (u *Ulagac) vrijednostiBaze(letva string, od, do time.Time) (map[niz]map[in
 
 // jeMaknuta javlja je li vrijednost v iz stabla u trenutku t ona koje u bazi
 // više nema; uBazi kaže ima li baza za taj trenutak pouzdanu vrijednost, bez
-// obzira na oznaku zapisa očitanja. Protok stabla ne mora biti iz očitanja, jer u isti niz ulaze i
-// uvezene datoteke, pa se izdvaja samo onaj koji je izvor dao uz očitanje.
+// obzira na oznaku zapisa očitanja. Protok ni vrijednost službenog niza ne
+// moraju biti iz očitanja, jer u isti niz ulaze i uvezene datoteke, pa se
+// izdvaja samo ono što je izvor dao uz očitanje (odakle).
 func (u *Ulagac) jeMaknuta(n niz, m *maknutiNiz, uBazi bool, t int64, v float64) (bool, error) {
-	oznake, prazno := m.prazna[t]
-	if !prazno {
-		var obrisano bool
-		if oznake, obrisano = m.obrisana[t]; uBazi || (!obrisano && !m.uPopisu(t)) {
-			return false, nil
-		}
+	oznake, maknuto := m.maknuto(n.velicina, uBazi, t)
+	if !maknuto || (n.velicina != "protok" && !arhiva.Sluzbeni(n.izvor)) {
+		return maknuto, nil
 	}
-	if n.velicina != "protok" {
-		return true, nil
-	}
-	return u.protokOcitanja(m, t, v, oznake)
-}
-
-// protokOcitanja javlja je li protok q iz stabla onaj koji je izvor dao uz
-// očitanje: stoji u nekoj verziji očitanja u knjizi. Kad u knjizi nema
-// verzije s protokom, vrijedi ono što je u popisu već bilo.
-func (u *Ulagac) protokOcitanja(m *maknutiNiz, t int64, q float64, oznake []string) (bool, error) {
-	ima, isti := false, false
-	var args []any
-	for _, id := range oznake {
-		args = append(args, id)
-	}
-	err := zaRetke(u.Baza, `SELECT json_extract(payload, '$.flow_m3s'), COALESCE(json_extract(payload, '$.flow_method'), ''),
-			COALESCE(json_extract(payload, '$.flow_note'), '')
-		FROM record_versions WHERE entity = 'readings' AND entity_id IN (`+mjesta(len(oznake))+`)`, args, func(r *sql.Rows) error {
-		var protok sql.NullFloat64
-		var metoda, biljeska string
-		err := r.Scan(&protok, &metoda, &biljeska)
-		if dao := models.ProtokIzvora(nullBroj(protok), metoda, biljeska); dao != nil {
-			ima, isti = true, isti || math.Abs(*dao-q) < istiZapis
-		}
-		return err
-	})
-	return isti || (!ima && m.vrijednostUPopisu(t, q)), err
+	tko, err := u.odakle(n.velicina, t, v, oznake, m)
+	return tko == izZivog, err
 }
 
 // istiZapis je najveća razlika do koje su dva zapisa iste vrijednosti

@@ -160,3 +160,30 @@ func (u *Ulagac) uPovijesti(velicina string, v float64, oznake []string) (stoji,
 	})
 	return stoji, sve, err
 }
+
+// satiStabla su vrijednosti službenih nizova letve u stablu od od do do;
+// svaki se niz pročita jednom, kad zatreba.
+type satiStabla struct {
+	u      *Ulagac
+	od, do time.Time
+	nizovi map[niz]map[int64]float64
+}
+
+// drziSluzbenu javlja drži li stablo u trenutku očitanja drugu vrijednost, a
+// nije ju dalo to očitanje.
+func (s satiStabla) drziSluzbenu(o ocitanje, velicina string) (bool, error) {
+	n := niz{o.letva, o.izvor, velicina}
+	if !arhiva.Sluzbeni(n.izvor) {
+		return false, nil
+	}
+	if s.nizovi[n] == nil {
+		s.nizovi[n] = map[int64]float64{}
+		if _, err := arhiva.DijeloviNiza(s.u.Koren, arhiva.KvarPrograma{Letva: n.letva, Izvor: n.izvor, Velicina: velicina, Od: s.od, Do: &s.do},
+			func(t int64, v float64) bool { s.nizovi[n][t] = v; return false }); err != nil {
+			return false, err
+		}
+	}
+	tko, err := s.u.zateceno(n, arhiva.Redak{Vrijeme: o.kad, Vrijednost: *o.vrijednost(velicina)}, s.nizovi[n],
+		map[satIzvora][]string{{o.izvor, o.kad.Unix()}: {o.id}}, &maknutiNiz{})
+	return tko != izZivog, err
+}

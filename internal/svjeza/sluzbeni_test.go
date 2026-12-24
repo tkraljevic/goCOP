@@ -43,10 +43,13 @@ func sluzbenaLetva(t *testing.T) (*Ulagac, string, *repository.ReadingRepository
 }
 
 // uvezi uveze službene vrijednosti (305 cm, 1200 m³/s, 6 °C) od dana od do
-// dana do u studenome, koji ne ulazi.
-func uvezi(t *testing.T, koren string, od, do int) {
+// dana do u studenome, koji ne ulazi. Bez navedenih veličina uveze sve tri.
+func uvezi(t *testing.T, koren string, od, do int, velicine ...string) {
 	t.Helper()
 	for velicina, v := range map[string]float64{"vodostaj": 305, "protok": 1200, "temperatura": 6} {
+		if len(velicine) > 0 && !slices.Contains(velicine, velicina) {
+			continue
+		}
 		var r []arhiva.Redak
 		for kad := zg(2026, 11, od, 0); kad.Before(zg(2026, 11, do, 0)); kad = kad.Add(time.Hour) {
 			r = append(r, arhiva.Redak{Vrijeme: kad.UTC(), Vrijednost: v})
@@ -193,5 +196,97 @@ func TestSluzbeniNizGreske(t *testing.T) {
 	nizovi := map[niz][]arhiva.Redak{{"proba", "vituki", "vodostaj"}: {{Vrijeme: zg(2026, 11, 25, 5), Vrijednost: 300}}}
 	if err := u.cuvajSluzbene("dunav", "proba", nizovi, nil, zg(2026, 11, 26, 0), &Ishod{}); err == nil {
 		t.Error("nečitljivo stablo prošlo je bez greške")
+	}
+}
+
+// uPopisu javlja izdvaja li popis kvarova programa vrijednost v niza u
+// trenutku kad.
+func uPopisu(t *testing.T, koren, izvor, velicina string, kad time.Time, v float64) bool {
+	t.Helper()
+	return slices.ContainsFunc(popisPrograma(t, koren), func(k arhiva.KvarPrograma) bool {
+		return k.Velicina == velicina && k.Pogada(izvor, kad, v)
+	})
+}
+
+// Živo očitanje obrisano kao krivo izlazi iz arhive. Kad služba za taj sat
+// poslije da svoj vodostaj i protok, oni ostaju, iako očitanja u bazi nema.
+func TestUvezenoOstajeKadJeZivoObrisano(t *testing.T) {
+	u, koren, repo := sluzbenaLetva(t)
+	kad := zg(2026, 11, 10, 5)
+	if err := repo.Delete(context.Background(), uSluzbenom(kad, 300).ID); err != nil {
+		t.Fatal(err)
+	}
+	ulozi(t, u, 26)
+	if !uPopisu(t, koren, "vituki", "vodostaj", kad, 300) || !uPopisu(t, koren, "vituki", "protok", kad, 900) {
+		t.Fatalf("obrisano očitanje nije u popisu: %+v", popisPrograma(t, koren))
+	}
+	uvezi(t, koren, 8, 12)
+	ulozi(t, u, 27)
+	if uPopisu(t, koren, "vituki", "vodostaj", kad, 305) || uPopisu(t, koren, "vituki", "protok", kad, 1200) {
+		t.Errorf("uvezeno je u popisu: %+v", popisPrograma(t, koren))
+	}
+}
+
+// Kad prognoza živo očitanje ne uzme zbog skoka, u popis ne ide veličina za
+// koju stablo umjesto njega drži službenu vrijednost. Protok koji nije uvezen
+// i dalje ide.
+func TestSkokNeIzdvajaUvezeno(t *testing.T) {
+	kad := zg(2026, 11, 20, 5)
+	for _, x := range []struct {
+		ime              string
+		uvezeno          []string
+		vodostaj, protok bool // je li u popisu
+	}{
+		{"ništa uvezeno", nil, true, true},
+		{"uvezen vodostaj", []string{"vodostaj"}, false, true},
+		{"uvezeno oboje", []string{"vodostaj", "protok"}, false, false},
+	} {
+		u, koren := cvor(t)
+		skokoviSita(u)
+		var sva []models.Reading
+		for h := zg(2026, 11, 18, 0); h.Before(zg(2026, 11, 23, 0)); h = h.Add(time.Hour) {
+			cm := 300
+			if h.Equal(kad) {
+				cm = 650
+			}
+			sva = append(sva, uSluzbenom(h, cm))
+		}
+		preuzmi(t, repository.NewReadingRepository(u.Baza, ledger.New(u.Baza, "proba")), sva...)
+		ulozi(t, u, 23)
+		if x.uvezeno != nil {
+			uvezi(t, koren, 18, 23, x.uvezeno...)
+		}
+		ulozi(t, u, 24)
+		if v, q := uPopisu(t, koren, "vituki", "vodostaj", kad, 305), uPopisu(t, koren, "vituki", "protok", kad, 1200); v != x.vodostaj || q != x.protok {
+			t.Errorf("%s: vodostaj u popisu %v, protok %v; želim %v, %v", x.ime, v, q, x.vodostaj, x.protok)
+		}
+	}
+}
+
+// Nečitljivo stablo službenog niza je greška i pri pisanju skokova, da se
+// redak ne napiše uz službenu vrijednost koja se nije dala pročitati.
+func TestSkokUzNecitljivoStablo(t *testing.T) {
+	u, koren := cvor(t)
+	if err := os.WriteFile(filepath.Join(koren, "dunav", "proba", "proba_vituki_vodostaj_satni_2026.csv"), []byte("vrijeme_utc;vodostaj_cm\nnije vrijeme;1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	kad := zg(2026, 11, 20, 5)
+	s := satiStabla{u: u, od: kad.Add(-pola), do: kad.Add(pola), nizovi: map[niz]map[int64]float64{}}
+	if r, err := retciSkoka(ocitanje{letva: "proba", izvor: "vituki", kad: kad, vodostaj: broj(650)}, s); err == nil {
+		t.Errorf("bez greške: %+v", r)
+	}
+}
+
+// Isti sat istog izvora zna u bazi stajati dvaput, a jedno od očitanja može
+// ostati bez vodostaja. Dobro očitanje tada ostaje u arhivi.
+func TestPrazanDvojnikNeIzdvajaDobroOcitanje(t *testing.T) {
+	u, koren, _ := letvaIzPreuzimanja(t)
+	ulozi(t, u, 25)
+	kad := zg(2026, 11, 24, 5)
+	izmijeni(t, u, `INSERT INTO readings (id, station_id, measured_at, source, origin, created_at, updated_at) VALUES ('dvojnik', 'st-proba', ?, ?, ?, ?, ?)`,
+		kad.UTC(), models.ReadingSourceImport, javnivodostaji.Podrijetlo, kad.UTC(), kad.Add(time.Hour).UTC())
+	ulozi(t, u, 25)
+	if uPopisu(t, koren, "hv-uzivo", "vodostaj", kad, 300) {
+		t.Errorf("dobro očitanje je u popisu: %+v", popisPrograma(t, koren))
 	}
 }
