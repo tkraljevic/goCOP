@@ -1138,7 +1138,7 @@
     {{template "pomocSlika" (list "letva-pragovi" "Ploča Pragovi obrane od poplava na kartici letve: pripremno stanje 500 cm, redovna obrana 600 cm i izvanredna obrana 700 cm, a ispod svakog praga njegova kota vodne plohe u metrima, na primjer 85,00 m Trst." "728")}}
     <p><strong>Prag zapisan samo tekstom.</strong> Prag zapisan samo tekstom („93,40 m n. m.“)
       čuva se kakav jest, ali ne ulazi u izračun. Iz njega se ne da računati, a nagađanjem bi se
-      izmislio prijelaz kojeg nema.</p>
+      izmislio prijelaz kojeg nema. Novi prag upisuje se samo u centimetrima na letvi, npr. 350.</p>
     <p><strong>Letva bez pragova.</strong> Letva bez ijednog praga u centimetrima to i kaže,
       umjesto da javi „preventivna obrana“.</p>
 
@@ -3445,6 +3445,9 @@
     <p><strong>Kad predaja nije dopuštena.</strong> Predaja nije dopuštena kad fali opis rada ili
       kad neobavljeni zadatak koji se prenosi nije obrazložen. Tada upisano ostaje spremljeno kao
       nacrt, a poruka kaže što treba dopuniti.</p>
+    <p><strong>Kad PDF ne nastane.</strong> List tada ostaje predan ili ovjeren, a na njegovoj stranici
+      stoji gumb <em>Potpiši ponovno</em>. Pritišće ga onaj čiji potpis nedostaje. Rukovoditelj neka
+      pričeka vodočuvara, jer se on poslije ovjere više ne može potpisati.</p>
     <p><strong>Zadatak bez upisa.</strong> Zadatak označen kao obavljen, ili kao neobavljen koji se
       ne prenosi, traži upis u polje <em>Što je napravljeno ili zašto nije</em>. Ako je to polje
       prazno, list se ne sprema ni ne predaje. Upisano ostaje na stranici: dopuni polje i ponovi.</p>
@@ -3672,6 +3675,9 @@
     {{template "pomocSlika" (list "prijave-nova" "Nova prijava na mobitelu: odabrana vrsta Prijava s objašnjenjem šteta, otpad, provala, dan događaja 23. 12. 2026., naslov o rupi od divljači i razrovanoj zemlji u kosini nasipa i opis štete nizvodno od Ustave Primjer." "359")}}
     <p>Nacrt vidiš samo ti. Dok nije objavljen, možeš ga urediti (<em>Uredi</em>), ukloniti
       pojedinu fotografiju ili ga obrisati (<em>Obriši nacrt</em>).</p>
+    <p>Prijava se objavljuje tek kad su na računalu sve njezine fotografije. Ako koja nedostaje,
+      stranica nacrta kaže koja: pričekaj razmjenu ili prijavu objavi na računalu na kojem je
+      dodana. Ako ne stigne, ukloni je s nacrta i dodaj ponovno.</p>
     {{template "pomocSlika" (list "prijave-objava" "Nacrt prijave o otpadu uz nasip kod CS Primjer: poveznice PDF (pregled nacrta) i Uredi, a ispod ploča Objavi i potpiši s gumbom za objavu i poveznicom Obriši nacrt." "359")}}
 
     <h4 id="prijave-fotografije">Fotografije i položaj</h4>
@@ -4229,6 +4235,9 @@
       <li><strong>Gdje ima</strong> pokazuje zalihu odabrane vrste kroz sva dostupna skladišta.</li>
     </ul>
     {{template "pomocSlika" (list "sredstva-pregled" "Pregled Sredstava za sektor B: kartice Pregled, Knjiga prometa, Na terenu, Inventura, Potrebe za nabavom i Katalog vrsta. Lijevo je stanje sektora po vrstama, zbrojeno iz dva skladišta, a desno popis skladišta i kartica Tablica za Glavni centar s gumbom Excel za GCOP." "736")}}
+    <p><strong>Kako upisati količinu.</strong> Tisuće piši bez točke, <em>4200</em> ili
+      <em>4 200</em>, a decimale zarezom, <em>4,2</em>. Zapis <em>4.200</em> program ne prima, jer
+      može značiti oboje. Roba koja se broji u komadima nema decimala.</p>
     <p>Inventura skladišta uspoređuje prebrojano s knjižnim stanjem. Zaključivanjem se razlika
       knjiži i dokument se više ne mijenja. Ako se poslije spremanja nacrta promijeni knjižno
       stanje nekog retka, inventuru možeš zaključiti tek kad klikneš <em>Uredi</em>, taj redak

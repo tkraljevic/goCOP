@@ -485,7 +485,7 @@ func TestSpremanjeZahvata(t *testing.T) {
 
 	mora(t, o.zovi(t, upravaSredstava(), http.MethodPost, put, url.Values{
 		"vrsta": {models.PrometPrimka}, "sredstvo": {"lopata"}, "kolicina": {"tri"}}).Body.String(),
-		"količina slovima", "VratiUpisano=true;", "Sredstvo=lopata;", "Greska=Količina nije broj")
+		"količina slovima", "VratiUpisano=true;", "Sredstvo=lopata;", "Greska=„Količina” nije broj")
 	mora(t, o.zovi(t, upravaSredstava(), http.MethodPost, put, url.Values{
 		"vrsta": {models.PrometPrimka}, "sredstvo": {"lopata"}, "kolicina": {"0"}, "datum": {"2025-05-01"}}).Body.String(),
 		"nula", "Vrsta=PRIMKA;", "Greska=Količina mora biti veća od nule.;")

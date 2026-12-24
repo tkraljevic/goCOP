@@ -11,6 +11,7 @@
      Ispod oko 1280 px širine stranice sve je u jednom stupcu: papir, pa ploča. Radnje i obrasci su isti kao prije. */}}
 <div class="akt-stranica">
 <a href="/akti" class="povratna-poveznica">← Rješenja i obavijesti</a>
+{{with $a.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ovog akta"}}</div>{{end}}
 <div class="page-header list-glava akt-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice="Akt">{{$a.KratkiNaslov}}
@@ -188,7 +189,7 @@
     {{if $.UpozoriNaOznaku}}<div class="alert alert-info akt-slanje-sukob">{{icon "triangle-alert"}} <span>Akt ima istu oznaku kao drugi akt. Možeš ga poslati, ali primatelje upozori na to.</span></div>{{end}}
     <details class="akt-slanje-popis"{{if .ImaPokusaja}} open{{end}}>
     <summary class="btn btn-secondary">Otvori popis primatelja</summary>
-    <form method="POST" action="/akti/{{$a.ID}}/posalji" id="akt-slanje-obrazac">
+    <form method="POST" action="/akti/{{$a.ID}}/posalji" id="akt-slanje-obrazac" data-zadrzi-upisano>
       <div class="alert alert-info akt-slanje-uputa">{{icon "triangle-alert"}} <span>Ništa se ne šalje dok ne označiš primatelje. Za probu koristi „Probno samo meni”.</span></div>
       <p class="form-help akt-slanje-odabir">
         <a href="#" data-odaberi="sve">označi sve</a> · <a href="#" data-odaberi="nista">ništa</a> · <a href="#" data-odaberi="neposlane">samo one kojima još nije poslano</a>
@@ -199,7 +200,7 @@
         <tbody>
         {{range .PrviPrimatelji}}
           <tr>
-            <td><input type="checkbox" name="adresa" value="{{.Adresa}}" data-poslano="{{if .Poslano}}1{{else}}0{{end}}" {{if or (not $.Slanje.SmijeSlati) $.Slanje.Zabrana}}disabled{{end}}></td>
+            <td><input type="checkbox" name="adresa" value="{{.Adresa}}" data-poslano="{{if .Poslano}}1{{else}}0{{end}}"{{if .Poslano}} data-ne-vracaj{{end}} {{if or (not $.Slanje.SmijeSlati) $.Slanje.Zabrana}}disabled{{end}}></td>
             <td>{{.Naziv}}{{with .Skupina}} <span class="form-help">· {{.}}</span>{{end}}</td>
             <td class="mono">{{.Adresa}}</td>
             <td>{{with .Zadnje}}{{if .Uspjelo}}<span class="badge badge-active">poslano</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}{{else}}<span class="badge badge-danger">nije prošlo</span> {{.Greska}}{{end}}{{else}}—{{end}}</td>
@@ -215,7 +216,7 @@
           <tbody>
           {{range .}}
           <tr>
-            <td><input type="checkbox" name="adresa" value="{{.Adresa}}" data-poslano="{{if .Poslano}}1{{else}}0{{end}}" {{if or (not $.Slanje.SmijeSlati) $.Slanje.Zabrana}}disabled{{end}}></td>
+            <td><input type="checkbox" name="adresa" value="{{.Adresa}}" data-poslano="{{if .Poslano}}1{{else}}0{{end}}"{{if .Poslano}} data-ne-vracaj{{end}} {{if or (not $.Slanje.SmijeSlati) $.Slanje.Zabrana}}disabled{{end}}></td>
             <td>{{.Naziv}}{{with .Skupina}} <span class="form-help">· {{.}}</span>{{end}}</td>
             <td class="mono">{{.Adresa}}</td>
             <td>{{with .Zadnje}}{{if .Uspjelo}}<span class="badge badge-active">poslano</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}{{else}}<span class="badge badge-danger">nije prošlo</span> {{.Greska}}{{end}}{{else}}—{{end}}</td>
@@ -263,6 +264,7 @@
           });
           kv.forEach(function (k) { k.addEventListener('change', osvjezi); });
           dodatne.addEventListener('input', osvjezi);
+          dodatne.addEventListener('change', osvjezi); // vraćeno poslije odbijenog slanja
           var pritisnut = '';
           f.querySelectorAll('button[type="submit"]').forEach(function (b) { b.addEventListener('click', function () { pritisnut = b.name || ''; }); });
           f.addEventListener('submit', function (e) {

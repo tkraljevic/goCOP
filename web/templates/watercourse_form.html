@@ -8,6 +8,7 @@
 <div class="lob-stranica">
 {{if .IsEdit}}<a href="/watercourses/{{.Water.Code}}" class="povratna-poveznica">← {{.Water.Name}}</a>
 {{else}}<a href="/watercourses" class="povratna-poveznica">← Vodotoci</a>{{end}}
+{{with .Water.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ove vode"}}</div>{{end}}
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>{{if .IsEdit}}Uredi vodno tijelo{{else}}Novo vodno tijelo{{end}}</h1>
@@ -17,7 +18,7 @@
   </div>
 </div>
 
-<form class="form-page form-wide"{{if .IsEdit}} onsubmit="return spremiLetve()"{{end}} method="POST" action="{{if .IsEdit}}/api/watercourses/update{{else}}/api/watercourses/create{{end}}">
+<form class="form-page form-wide"{{if .IsEdit}} onsubmit="return spremiLetve()"{{end}} method="POST" action="{{if .IsEdit}}/api/watercourses/update{{else}}/api/watercourses/create{{end}}" data-zadrzi-upisano>
   {{if .IsEdit}}<input type="hidden" name="code" value="{{.Water.Code}}">{{end}}
 
   <section class="list-kartica">
@@ -80,7 +81,7 @@
     </div>
     <div class="form-group">
       <label class="form-label" for="mouth">Ušće</label>
-      <input type="text" id="mouth" name="mouth" class="form-control" value="{{.Water.Mouth}}">
+      <input type="text" id="mouth" name="mouth" data-broj="km" class="form-control" value="{{.Water.Mouth}}">
     </div>
   </div>
 
@@ -105,17 +106,17 @@
   <div class="form-row">
     <div class="form-group">
       <label class="form-label" for="length_km">Duljina (km)</label>
-      <input type="text" inputmode="decimal" id="length_km" name="length_km" class="form-control"
+      <input type="text" inputmode="decimal" id="length_km" name="length_km" data-broj="broj" class="form-control"
              value="{{if .Water.LengthKm}}{{unosD .Water.LengthKm 1}}{{end}}" placeholder="133">
     </div>
     <div class="form-group">
       <label class="form-label" for="basin_km2">Površina sliva (km²)</label>
-      <input type="text" inputmode="decimal" id="basin_km2" name="basin_km2" class="form-control"
+      <input type="text" inputmode="decimal" id="basin_km2" name="basin_km2" data-broj="broj" class="form-control"
              value="{{if .Water.BasinKm2}}{{unosD .Water.BasinKm2 0}}{{end}}" placeholder="596">
     </div>
     <div class="form-group">
       <label class="form-label" for="avg_flow_m3s">Prosječni protok (m³/s)</label>
-      <input type="text" inputmode="decimal" id="avg_flow_m3s" name="avg_flow_m3s" class="form-control"
+      <input type="text" inputmode="decimal" id="avg_flow_m3s" name="avg_flow_m3s" data-broj="broj" class="form-control"
              value="{{if .Water.AvgFlowM3S}}{{unosD .Water.AvgFlowM3S 1}}{{end}}" placeholder="620">
     </div>
   </div>
@@ -139,8 +140,8 @@
       <button type="button" class="btn btn-sm btn-secondary" onclick="dodajLetvu()">{{icon "plus"}} Dodaj</button>
     </div>
     <datalist id="sve-letve">{{range .SveLetve}}<option value="{{.Name}}{{if .Watercourse}} · {{.Watercourse}}{{end}}">{{end}}</datalist>
-    <input type="hidden" name="extra_station_ids" id="extra_station_ids">
-    <input type="hidden" name="link_station_ids" id="link_station_ids">
+    <input type="hidden" name="extra_station_ids" id="extra_station_ids" data-zadrzi>
+    <input type="hidden" name="link_station_ids" id="link_station_ids" data-zadrzi>
   </div>
   {{end}}
   </section>
@@ -206,6 +207,9 @@ function spremiLetve() {
   return true;
 }
 document.getElementById('letva-unos').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); dodajLetvu(); } });
+// letve vraćene poslije odbijenog spremanja (initZadrziUpisano)
+document.getElementById('extra_station_ids').addEventListener('change', e => { dodatne = JSON.parse(e.target.value || '[]'); prikaziLetve(); });
+document.getElementById('link_station_ids').addEventListener('change', e => { zaVezati = JSON.parse(e.target.value || '[]').filter(id => !VLASTITE.includes(id)); prikaziLetve(); });
 prikaziLetve();
 </script>
 {{end}}

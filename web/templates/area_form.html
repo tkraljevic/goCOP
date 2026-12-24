@@ -18,7 +18,7 @@
   </div>
 </div>
 
-<form class="form-page form-wide" method="POST" action="/organizacija/podrucja/save">
+<form class="form-page form-wide" data-zadrzi-upisano method="POST" action="/organizacija/podrucja/save">
   <input type="hidden" name="is_new" value="{{if .IsEdit}}0{{else}}1{{end}}">
 
   <section class="list-kartica">
@@ -95,11 +95,11 @@
   <div class="form-row">
     <div class="form-group">
       <label class="form-label" for="latitude">Zemljopisna širina</label>
-      <input type="text" inputmode="decimal" id="latitude" name="latitude" class="form-control" value="{{if .Area.Latitude}}{{unos .Area.Latitude -1}}{{end}}" placeholder="45,5550">
+      <input type="text" inputmode="decimal" id="latitude" name="latitude" data-broj="koordinata" class="form-control" value="{{if .Area.Latitude}}{{unos .Area.Latitude -1}}{{end}}" placeholder="45,5550">
     </div>
     <div class="form-group">
       <label class="form-label" for="longitude">Zemljopisna dužina</label>
-      <input type="text" inputmode="decimal" id="longitude" name="longitude" class="form-control" value="{{if .Area.Longitude}}{{unos .Area.Longitude -1}}{{end}}" placeholder="18,6955">
+      <input type="text" inputmode="decimal" id="longitude" name="longitude" data-broj="koordinata" class="form-control" value="{{if .Area.Longitude}}{{unos .Area.Longitude -1}}{{end}}" placeholder="18,6955">
     </div>
   </div>
   <div class="afo-geokod">

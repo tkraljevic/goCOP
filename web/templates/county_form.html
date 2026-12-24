@@ -17,7 +17,7 @@
   </div>
 </div>
 
-<form class="form-page form-wide" method="POST" action="{{if .IsEdit}}/territories/county/update{{else}}/territories/county/create{{end}}">
+<form class="form-page form-wide" data-zadrzi-upisano method="POST" action="{{if .IsEdit}}/territories/county/update{{else}}/territories/county/create{{end}}">
   {{if .IsEdit}}<input type="hidden" name="id" value="{{.County.ID}}">{{end}}
   <section class="list-kartica">
   <h3>Osnovno</h3>
@@ -38,11 +38,11 @@
     </div>
     <div class="form-group">
       <label class="form-label" for="area_sqkm">Površina (km²)</label>
-      <input type="text" inputmode="numeric" id="area_sqkm" name="area_sqkm" class="form-control" value="{{if gt .County.AreaSqKm 0}}{{.County.AreaSqKm}}{{end}}">
+      <input type="text" inputmode="numeric" id="area_sqkm" name="area_sqkm" data-broj="cijeli" class="form-control" value="{{if gt .County.AreaSqKm 0}}{{.County.AreaSqKm}}{{end}}">
     </div>
     <div class="form-group">
       <label class="form-label" for="population">Stanovnika</label>
-      <input type="text" inputmode="numeric" id="population" name="population" class="form-control" value="{{if gt .County.Population 0}}{{.County.Population}}{{end}}">
+      <input type="text" inputmode="numeric" id="population" name="population" data-broj="cijeli" class="form-control" value="{{if gt .County.Population 0}}{{.County.Population}}{{end}}">
     </div>
   </div>
   <div class="form-group">

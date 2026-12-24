@@ -301,7 +301,7 @@ func TestPoSatuIBezSkokova(t *testing.T) {
 
 // Km iz stacionaže, susjedi iz registra.
 func TestKmISusjediIzRegistra(t *testing.T) {
-	for in, want := range map[string]float64{"rkm 1.380,30": 1380.30, "rkm 1424+850": 1424.85, "km 4,045": 4.045, "pkm 23,37": 23.37, "rkm 12": 12, " RKM 7,5 ": 7.5} {
+	for in, want := range map[string]float64{"rkm 1.380,30": 1380.30, "rkm 1424+850": 1424.85, "km 4,045": 4.045, "pkm 23,37": 23.37, "rkm 12": 12, "rkm 19.1": 19.1, "rkm 1424.85": 1424.85, " RKM 7,5 ": 7.5} {
 		if got, ok := Km(in); !ok || got != want {
 			t.Errorf("%q: %v %v", in, got, ok)
 		}

@@ -3,13 +3,14 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"html/template"
 	"io"
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"gocop/internal/models"
@@ -269,16 +270,23 @@ func (h *PrijaveHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func brojIzObrasca(s string) *float64 {
-	s = strings.TrimSpace(strings.ReplaceAll(s, ",", "."))
-	if s == "" {
-		return nil
+// provjeriKoordinatePrijave javlja koja koordinata nije broj
+func provjeriKoordinatePrijave(r *http.Request) error {
+	p := &provjeraBrojeva{}
+	p.broj("Širina", r.FormValue("lat"))
+	p.broj("Dužina", r.FormValue("lon"))
+	return p.greska("Nacrt nije spremljen")
+}
+
+var rePutNacrta = regexp.MustCompile(`^/prijave/[0-9a-f-]{36}/uredi$`)
+
+// obrazacNacrta je obrazac s kojeg je zahtjev poslan. Koristi se kad se sam
+// obrazac ne da pročitati, pa se ne zna je li to novi nacrt ili stari.
+func obrazacNacrta(r *http.Request) string {
+	if u, err := url.Parse(r.Referer()); err == nil && rePutNacrta.MatchString(u.Path) {
+		return u.Path
 	}
-	v, err := strconv.ParseFloat(s, 64)
-	if err != nil {
-		return nil
-	}
-	return &v
+	return "/prijave/nova"
 }
 
 // HandleSpremi sprema nacrt iz obrasca i priložene fotografije
@@ -289,7 +297,7 @@ func (h *PrijaveHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseMultipartForm(64 << 20); err != nil {
-		redirectWith(w, r, "/prijave/nova", "error", "Obrazac je prevelik ili neispravan (fotografije do 20 MB svaka)")
+		redirectWith(w, r, obrazacNacrta(r), "error", "Nacrt nije spremljen: fotografije su prevelike ili nisu stigle cijele. Svaka smije imati do 20 MB; dodaj ih manje odjednom.")
 		return
 	}
 	id := r.FormValue("id")
@@ -297,7 +305,7 @@ func (h *PrijaveHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 		VodotokCode: r.FormValue("vodotok_code"), Vodotok: r.FormValue("vodotok"), DionicaCode: r.FormValue("dionica"),
 		ObjektID: r.FormValue("objekt_id"), Objekt: r.FormValue("objekt"), Stacionaza: r.FormValue("stacionaza"),
 		Element: r.FormValue("element"), Vaznost: r.FormValue("vaznost"),
-		Latitude: brojIzObrasca(r.FormValue("lat")), Longitude: brojIzObrasca(r.FormValue("lon"))}
+		Latitude: parseOptionalFloat(r.FormValue("lat")), Longitude: parseOptionalFloat(r.FormValue("lon"))}
 	if r.FormValue("vodotok_code") != "" && unos.Vodotok == "" {
 		unos.Vodotok = r.FormValue("vodotok_code")
 	}
@@ -308,9 +316,13 @@ func (h *PrijaveHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 	if id != "" {
 		natrag = "/prijave/" + id + "/uredi"
 	}
+	if err := provjeriKoordinatePrijave(r); err != nil {
+		redirectWith(w, r, natrag, "error", err.Error())
+		return
+	}
 	p, err := s.Spremi(r.Context(), u, id, unos)
 	if err != nil {
-		redirectWith(w, r, natrag, "error", err.Error())
+		redirectWith(w, r, natrag, "error", "Nacrt nije spremljen: "+err.Error())
 		return
 	}
 	dodano := 0
@@ -377,6 +389,11 @@ func (h *PrijaveHandler) ShowPrijava(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Simulacija = h.vod.simulacijaKljuca(r)
 	d.ObjavaDo, d.RazlogBezObjave = s.ObjavaDo(p), s.RazlogBezObjave(p)
+	if d.Moja && !p.Objavljena() && d.RazlogBezObjave == "" {
+		if err := service.ProvjeriFotografije(p, s.Slike(r.Context(), p), "Prijava se još ne može objaviti"); err != nil {
+			d.RazlogBezObjave = err.Error()
+		}
+	}
 	if p.Objavljena() {
 		d.DnevniList = s.ListPrijave(r.Context(), p)
 		h.izvornikNaStranici(r.Context(), s, perms, p, &d)
@@ -502,12 +519,15 @@ func (h *PrijaveHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) {
 	case "objavi":
 		potpisnik, e := h.vod.potpisnikZa(r, u, r.FormValue("lozinka"))
 		if e != nil {
-			err = e
+			err = fmt.Errorf("Prijava nije objavljena: %w", e)
 			break
 		}
 		var upozorenje string
 		_, upozorenje, err = s.Objavi(r.Context(), u, id, func(p *models.PrijavaSTerena) ([]byte, error) {
 			pr := h.prilog(r.Context(), r, s, p)
+			if err := service.ProvjeriFotografije(p, pr.Slike, "Prijava nije objavljena"); err != nil {
+				return nil, err
+			}
 			pr.Otisci = h.vod.otisakPotpisnika(r.Context(), p.UserID, potpisnik)
 			otisci := pr.Otisci
 			pdf, m := pdfPrijave(p, pr, models.Terms(), potpisnik == nil)

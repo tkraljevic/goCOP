@@ -5,10 +5,10 @@ import (
 	"math"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode"
 
+	"gocop/internal/hydro"
 	"gocop/internal/models"
 )
 
@@ -83,13 +83,7 @@ func Km(stacionaza string) (float64, bool) {
 	if m == nil || m[1] == "n" {
 		return 0, false
 	}
-	cijeli := strings.ReplaceAll(m[2], ".", "")
-	broj := cijeli
-	if m[3] != "" { // 1424+850 (km i metri) ili 1.380,30
-		broj = cijeli + "." + m[4]
-	}
-	v, err := strconv.ParseFloat(broj, 64)
-	return v, err == nil
+	return hydro.ParseKm(m[2] + m[3] + m[4]) // 1424+850, 1.380,30 ili 19.1
 }
 
 // SusjediIzRegistra su šifre susjeda letve iz registra: najbliže uzvodno pa

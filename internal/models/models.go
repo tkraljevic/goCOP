@@ -65,6 +65,9 @@ func (t Threshold) Label() string {
 // Jedna postaja mjerodavna je za više štićenih dionica — veza se drži u
 // tablici section_stations, a SectionCodes popunjava repozitorij pri čitanju.
 type Station struct {
+	// Necitljivo su dijelovi zapisa koji se nisu dali pročitati; takav se ne sprema
+	Necitljivo Necitljivo `json:"-"`
+
 	ID   uuid.UUID `json:"id"`
 	Code string    `json:"code"`
 	Name string    `json:"name"`

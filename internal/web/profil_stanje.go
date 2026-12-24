@@ -55,6 +55,8 @@ func (d UserPageData) StanjePotpisa() string {
 		sken = "sken spremljen"
 	}
 	switch {
+	case d.Kljuc.Necitljiv:
+		return sken + " · ključ nije pročitan"
 	case !d.Kljuc.Ima:
 		return sken + " · bez ključa"
 	case d.Kljuc.Istekao:

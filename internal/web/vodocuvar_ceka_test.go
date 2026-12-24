@@ -1,6 +1,9 @@
 package web
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -113,6 +116,39 @@ func TestPopisKazeDaListoviNisuProcitani(t *testing.T) {
 		ocekuj(t, "nepročitani "+odabir, o.stranica(t, o.rukovodi, "/vodocuvar"+odabir), []string{poruka}, nil)
 	}
 	ocekuj(t, "uz drugu poruku", o.stranica(t, o.rukovodi, "/vodocuvar?error=zadatak+nije+zadan"), []string{"zadatak nije zadan " + poruka}, nil)
+}
+
+// Vlastiti listovi i područja u filtru koji se ne daju pročitati ne izgledaju
+// kao da ih nema
+func TestPopisKazeDaVlastitiListoviIPodrucjaNisuProcitani(t *testing.T) {
+	const (
+		listovi  = "Tvoji dnevni listovi sada se ne mogu prikazati. To ne znači da su obrisani."
+		podrucja = "Branjena područja za filtar nisu pročitana."
+		prazno   = "još nema listova"
+		pocetna  = "/vodocuvar?sektor=P&podrucje=1"
+	)
+	o := novaOkolinaDnevnika(t)
+	ocekuj(t, "prazna knjiga", o.stranica(t, o.vodocuvar, pocetna), []string{prazno}, []string{listovi, podrucja})
+	preimenuj := func(iz, u string) {
+		t.Helper()
+		if _, err := o.baza.Exec(`ALTER TABLE ` + iz + ` RENAME TO ` + u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	preimenuj("vodocuvarski_listovi", "listovi_nema")
+	ocekuj(t, "nepročitani listovi", o.stranica(t, o.vodocuvar, pocetna), []string{listovi}, []string{prazno, podrucja, "Dnevni listovi vodočuvara nisu pročitani"})
+	preimenuj("listovi_nema", "vodocuvarski_listovi")
+	r := httptest.NewRequest(http.MethodGet, pocetna, nil)
+	perms := dozvole(t, o, o.vodocuvar)
+	preimenuj("duties", "duties_nema")
+	w := httptest.NewRecorder()
+	o.mux.ServeHTTP(w, r.WithContext(context.WithValue(context.WithValue(r.Context(), contextKeyUser, &perms.User), contextKeyPerms, perms)))
+	ocekuj(t, "račun se ne da ponovno pročitati", w.Body.String(), []string{"Današnji list"}, nil)
+	preimenuj("duties_nema", "duties")
+	preimenuj("areas", "areas_nema")
+	ocekuj(t, "vodočuvar bez filtra", o.stranica(t, o.vodocuvar, pocetna), []string{prazno}, []string{podrucja})
+	ocekuj(t, "nepročitana područja", o.stranica(t, o.rukovodi, pocetna),
+		[]string{podrucja, `<option value="1" selected>područja nisu pročitana</option>`}, []string{listovi, `name="podrucje" onchange="this.form.submit()" disabled`})
 }
 
 // dozvole su prava osobe, kako ih vidi prijava

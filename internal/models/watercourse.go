@@ -12,6 +12,9 @@ import (
 // kategoriju i razlikuje vode istog imena ("potok Karašica (Baranja)" nije
 // "rijeka Karašica (miholjačka)"). Vode koje nisu I. reda ulaze bez kategorije.
 type Watercourse struct {
+	// Necitljivo su dijelovi zapisa koji se nisu dali pročitati; takav se ne sprema
+	Necitljivo Necitljivo `json:"-"`
+
 	Code         string `json:"code"`
 	OfficialName string `json:"official_name"` // naziv kako stoji u Odluci
 	Name         string `json:"name"`          // bez vrste ("Drava", ne "rijeka Drava")

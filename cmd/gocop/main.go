@@ -937,10 +937,10 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	go brisiStareFotografije(ctx, aktService, prijavaService, razmakBrisanjaFotografija)
 	potpisService := service.NewPotpisService(repository.NewPotpisRepository(database, recorder), userService, node.ID, node.PrivateKey(), authService.CheckPassword)
 	if err := potpisService.Pokreni(context.Background()); err != nil {
-		log.Printf("elektronički potpis nije dostupan: %v", err)
-	} else {
-		server.SetPotpis(potpisService)
+		log.Printf("izdavatelj potpisa nije spreman, novi potpisni ključevi se ne izdaju: %v", err)
 	}
+	// i bez izdavatelja: osoba koja ključ ima ne smije predati list bez potpisa
+	server.SetPotpis(potpisService)
 	zid := service.NewZidService(recorder, journalRepo, sectionRepo, mtsRepo, userRepo, stationRepo, episodeRepo)
 	postaviZid(zid, aktService, prijavaService, journalService)
 	// karta bez interneta stiže razmjenom u dijelovima; dok traje obrana,

@@ -81,6 +81,7 @@
 </section>
 {{end}}
 
+{{with .Station.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ove letve"}}</div>{{end}}
 {{if .Station.NeedsReview}}
 <div class="alert alert-warning">
   {{icon "triangle-alert"}} <strong>Vrijednosti ove letve nose poznato odstupanje.</strong>
@@ -555,7 +556,7 @@
 
 {{/* Ekstremi su na kartici, ne ovdje — praznina historijata mjeri se onim što
      historijat i pokazuje. */}}
-{{if .HistorijatPrazan}}
+{{if and .HistorijatPrazan (not .Station.Necitljivo)}}
 <section class="detail-section">
   <div class="reg-empty">
     <p class="mt-0 mb-2">O ovoj letvi još nema zabilježene povijesti.</p>

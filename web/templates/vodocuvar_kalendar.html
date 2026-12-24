@@ -78,7 +78,7 @@
 </ul>{{end}}
 {{if .Zadaj}}<details class="kal-dodaj">
   <summary title="Zadaj zadatak za {{.DatumKratko}}" aria-label="Zadaj zadatak za {{.DatumKratko}}">{{icon "plus"}}</summary>
-  <form method="POST" action="/vodocuvar/zadatak">
+  <form method="POST" action="/vodocuvar/zadatak" data-zadrzi-upisano>
     <input type="hidden" name="vodocuvar" value="{{.VodocuvarID}}">
     <input type="hidden" name="za" value="{{.Kljuc}}">
     <input type="hidden" name="natrag" value="{{.Natrag}}">

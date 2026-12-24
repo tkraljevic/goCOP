@@ -16,6 +16,9 @@ import (
 // upis o prijavi ide na njegov dnevni list, jer je dnevnik dokaz rada.
 // Izvorne fotografije čuvaju se ograničeno vrijeme, pa se brišu: PDF ih nosi.
 type PrijavaSTerena struct {
+	// Necitljivo su dijelovi zapisa koji se nisu dali pročitati; takav se ne sprema
+	Necitljivo Necitljivo `json:"-"`
+
 	ID     string `json:"id"`
 	UserID string `json:"user_id"`
 	Ime    string `json:"ime"`

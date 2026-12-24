@@ -55,9 +55,7 @@ func scanSection(scanner interface{ Scan(...any) error }) (models.Section, error
 	}
 	sec.DescriptionCustom = custom != 0
 	sec.Notes = notes.String
-	if partsJSON.Valid && partsJSON.String != "" {
-		_ = json.Unmarshal([]byte(partsJSON.String), &sec.Parts)
-	}
+	citajDio(&sec.Necitljivo, partsJSON.String, "poddionice", &sec.Parts)
 	if sec.Parts == nil {
 		sec.Parts = []models.SectionPart{}
 	}
@@ -233,6 +231,10 @@ type VodomjerUzDionice struct {
 // pozove provjeri s novim vezama na objekte i vodomjere; kad ona vrati
 // grešku, ništa se ne upisuje
 func (r *SectionRepository) SaveSectionUzProvjeru(ctx context.Context, s *models.Section, provjeri func(NoveVezeDionice) error) error {
+	zateceno, err := getSectionTx(ctx, r.db, s.Code)
+	if err := smijeSePrepisati(zateceno.Necitljivo, err, "dionice"); err != nil {
+		return err
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

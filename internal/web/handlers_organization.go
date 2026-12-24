@@ -870,11 +870,18 @@ func sectorFromForm(r *http.Request) *models.Sector {
 		Address: f("address"), Phone: f("phone"), Email: f("email"), Level: level, VgoPhone: f("vgo_phone")}
 }
 
+// provjeriTockuPodrucja javlja koja koordinata za vremenske prilike nije broj
+func provjeriTockuPodrucja(r *http.Request) error {
+	p := &provjeraBrojeva{}
+	p.broj("Zemljopisna širina", r.FormValue("latitude"))
+	p.broj("Zemljopisna dužina", r.FormValue("longitude"))
+	return p.greska("Branjeno područje nije spremljeno")
+}
+
 func areaFromForm(r *http.Request) *models.Area {
 	f := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
 	id, _ := strconv.Atoi(f("id"))
-	lat, _ := strconv.ParseFloat(strings.ReplaceAll(f("latitude"), ",", "."), 64)
-	lon, _ := strconv.ParseFloat(strings.ReplaceAll(f("longitude"), ",", "."), 64)
+	lat, lon := atof(f("latitude")), atof(f("longitude"))
 	return &models.Area{ID: id, SectorID: f("sector_id"), Name: f("name"), VgiName: f("vgi_name"), VgiPhone: f("vgi_phone"),
 		Subcenter: f("subcenter"), DirectToSector: r.FormValue("direct_to_sector") == "1", Latitude: lat, Longitude: lon,
 		VgiAddress: f("vgi_address"), SubcenterAddress: f("subcenter_address"), SubcenterPhone: f("subcenter_phone"), SubcenterEmail: f("subcenter_email")}
@@ -923,7 +930,11 @@ func (h *OrgHandler) HandleSaveArea(w http.ResponseWriter, r *http.Request) {
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
 	a := areaFromForm(r)
 	isNew := r.FormValue("is_new") == "1"
-	if err := h.org.SaveArea(r.Context(), perms, a, isNew); err != nil {
+	err := provjeriTockuPodrucja(r)
+	if err == nil {
+		err = h.org.SaveArea(r.Context(), perms, a, isNew)
+	}
+	if err != nil {
 		back := "/organizacija/podrucja/new?sector=" + a.SectorID
 		if !isNew {
 			back = "/organizacija/podrucja/" + strconv.Itoa(a.ID) + "/edit"

@@ -12,6 +12,7 @@
 {{$w := .Water}}
 <div class="list-stranica list-stranica-ploca obj-stranica">
 <a href="/watercourses" class="povratna-poveznica">← Vodotoci</a>
+{{with $w.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ove vode"}}</div>{{end}}
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>{{$w.OfficialName}}</h1>

@@ -496,15 +496,8 @@ func (h *MtsHandler) HandleSavePromet(w http.ResponseWriter, r *http.Request) {
 	if t, err := time.ParseInLocation("2006-01-02", f("datum"), models.Zagreb); err == nil {
 		z.Datum = t
 	}
-	k, ok := parseBroj(u.tekst("kolicina"))
-	if !ok {
-		u.Neispravno["kolicina"] = true
-		h.ponoviObrazacZahvata(w, r, data, z, u, "Količina nije broj; upiši je brojkama, npr. 4 200.")
-		return
-	}
-	z.Kolicina = k
-	if z.Osteceno = u.broj("osteceno", "Od toga oštećeno"); u.Neispravno["osteceno"] {
-		h.ponoviObrazacZahvata(w, r, data, z, u, "„Od toga oštećeno” nije broj; upiši ga brojkama ili ostavi prazno.")
+	if krivo := h.kolicineZahvata(r, u, &z); krivo != "" {
+		h.ponoviObrazacZahvata(w, r, data, z, u, krivo)
 		return
 	}
 	redci, err := h.svc().Provedi(r.Context(), data.CurrentUser, data.Permissions, z)
@@ -526,6 +519,50 @@ func (h *MtsHandler) HandleSavePromet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirectWith(w, r, "/sredstva/skladista/"+id+"?potvrda="+veza, "success", poruka+" je upisano."+upozorenje)
+}
+
+// kolicineZahvata čita količinu i oštećeno, a vraća poruku kad se neko ne
+// prima. Oba se polja čitaju uvijek: obrazac se vraća s oba upisana.
+func (h *MtsHandler) kolicineZahvata(r *http.Request, u *upisaniBrojevi, z *service.Zahvat) string {
+	jedinica := h.jedinicaVrste(r.Context(), z.VrstaID)
+	naTerenu := jedinica
+	if h.skidaSveSTerena(r.Context(), z, u.tekst("kolicina")) {
+		naTerenu = ""
+	}
+	var poruke []string
+	k, krivo := u.kolicina("kolicina", "Količina", naTerenu, "4200")
+	if z.Kolicina = k; krivo != "" {
+		poruke = append(poruke, krivo)
+	}
+	if u.tekst("osteceno") != "" {
+		if z.Osteceno, krivo = u.kolicina("osteceno", "Od toga oštećeno", jedinica, "3 ili ostavi prazno"); krivo != "" {
+			poruke = append(poruke, krivo)
+		}
+	}
+	return strings.Join(poruke, " ")
+}
+
+// skidaSveSTerena javlja vraća li se ili troši točno ono što na terenu stoji.
+// Ondje mogu stajati i decimale komada iz starijih upisa, a inventura ih ne
+// ispravlja, pa ih se mora moći skinuti.
+func (h *MtsHandler) skidaSveSTerena(ctx context.Context, z *service.Zahvat, upisano string) bool {
+	if z.Vrsta != models.PrometPovrat && z.Vrsta != models.PrometUtrosak {
+		return false
+	}
+	stoji, err := h.svc().NaTerenu(ctx, "", "")
+	return err == nil && slices.ContainsFunc(stoji, func(s models.Stanje) bool {
+		return s.VrstaID == z.VrstaID && kolicinaPlain(s.Kolicina) == upisano
+	})
+}
+
+// jedinicaVrste je jedinica u kojoj se vrsta vodi; prazna kad vrste nema ili
+// se katalog ne da pročitati, a tada zahvat odbije servis
+func (h *MtsHandler) jedinicaVrste(ctx context.Context, vrstaID string) string {
+	v, err := h.svc().Vrsta(ctx, vrstaID)
+	if err != nil || v == nil {
+		return ""
+	}
+	return v.Jedinica
 }
 
 // ponoviObrazacZahvata vraća obrazac zahvata s upisanim i porukom; tko u
@@ -763,7 +800,7 @@ func (h *MtsHandler) HandleSavePopis(w http.ResponseWriter, r *http.Request) {
 			// Sprema se knjižno koje je obrazac pokazao, a ne sadašnje. Inače
 			// zaključenje ne bi vidjelo da se u međuvremenu promijenilo.
 			kn, _ := parseBroj(f("k:" + kljuc)) // skriveno polje koje je program sam upisao
-			st := models.PopisnaStavka{VrstaID: v.ID, Oblik: o, Utvrdjeno: u.broj("u:"+kljuc, redakVrste(v, o)), Knjizno: kn, Napomena: u.tekst("n:" + kljuc)}
+			st := models.PopisnaStavka{VrstaID: v.ID, Oblik: o, Utvrdjeno: u.broj("u:"+kljuc, redakVrste(v, o), v.Jedinica), Knjizno: kn, Napomena: u.tekst("n:" + kljuc)}
 			p.Stavke = append(p.Stavke, st)
 		}
 	}
@@ -1085,7 +1122,7 @@ func (h *MtsHandler) HandleSavePotrebe(w http.ResponseWriter, r *http.Request) {
 	vrste, _ := h.svc().Vrste(r.Context()) // bez kataloga nema ni redaka potreba
 	var potrebe []models.Potreba
 	for _, v := range vrste {
-		potrebe = append(potrebe, models.Potreba{VrstaID: v.ID, Kolicina: u.broj("pt:"+v.ID, v.Naziv), Napomena: u.tekst("pn:" + v.ID)})
+		potrebe = append(potrebe, models.Potreba{VrstaID: v.ID, Kolicina: u.broj("pt:"+v.ID, v.Naziv, v.Jedinica), Napomena: u.tekst("pn:" + v.ID)})
 	}
 	poruka := u.Poruka("Potrebno")
 	if poruka == "" {

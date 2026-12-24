@@ -7,6 +7,7 @@
      stanjem. Skrivena polja, retci i skripte su isti. */}}
 <div class="lob-stranica">
 <a href="/stations/{{.Station.ID}}/historijat" class="povratna-poveznica">← {{.Station.Name}} · historijat</a>
+{{with .Station.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ove letve"}}</div>{{end}}
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>Uredi historijat</h1>
@@ -15,7 +16,7 @@
   </div>
 </div>
 
-<form class="form-page form-wide" id="station-form" method="POST" action="/api/stations/update">
+<form class="form-page form-wide" id="station-form" method="POST" action="/api/stations/update" data-zadrzi-upisano>
   <input type="hidden" name="id" value="{{.Station.ID}}">
   <input type="hidden" name="obrazac" value="historijat">
 
@@ -26,7 +27,7 @@
     Granice pouzdanosti idu u paru ili nikako.
     <span class="reg-card-sub">Ne ulaze u pragove obrane: prag je propisan, povratni vodostaj proračunat.</span>
   </p>
-  <input type="hidden" name="return_levels" id="return_levels">
+  <input type="hidden" name="return_levels" id="return_levels" data-zadrzi>
   <div class="rows-return">
     <div class="rows-head"><div>Jednom u (god.)</div><div>Vodostaj (cm)</div><div>Donja (cm)</div><div>Gornja (cm)</div><div>Metoda</div><div>Niz</div><div>Izvor</div><div>Izračunato</div><div>Napomena</div><div></div></div>
     <div id="return-rows"></div>
@@ -35,10 +36,10 @@
   <button type="button" class="btn btn-sm btn-secondary" onclick="addReturnRow()">{{icon "plus"}} Dodaj povratni vodostaj</button>
   <template id="tpl-return">
     <div class="return-row">
-      <div data-label="Jednom u (god.)"><input type="text" inputmode="numeric" class="form-control mono" data-field="years" placeholder="100" aria-label="Povratno razdoblje u godinama"></div>
-      <div data-label="Vodostaj (cm)"><input type="text" inputmode="numeric" class="form-control mono" data-field="level_cm" placeholder="+795" aria-label="Procijenjeni vodostaj u centimetrima"></div>
-      <div data-label="Donja (cm)"><input type="text" inputmode="numeric" class="form-control mono" data-field="low_cm" placeholder="+762" aria-label="Donja granica pouzdanosti"></div>
-      <div data-label="Gornja (cm)"><input type="text" inputmode="numeric" class="form-control mono" data-field="high_cm" placeholder="+813" aria-label="Gornja granica pouzdanosti"></div>
+      <div data-label="Jednom u (god.)"><input type="text" inputmode="numeric" class="form-control mono" data-field="years" data-broj="godine" placeholder="100" aria-label="Povratno razdoblje u godinama"></div>
+      <div data-label="Vodostaj (cm)"><input type="text" inputmode="numeric" class="form-control mono" data-field="level_cm" data-broj="cm" placeholder="+795" aria-label="Procijenjeni vodostaj u centimetrima"></div>
+      <div data-label="Donja (cm)"><input type="text" inputmode="numeric" class="form-control mono" data-field="low_cm" data-broj="cm" placeholder="+762" aria-label="Donja granica pouzdanosti"></div>
+      <div data-label="Gornja (cm)"><input type="text" inputmode="numeric" class="form-control mono" data-field="high_cm" data-broj="cm" placeholder="+813" aria-label="Gornja granica pouzdanosti"></div>
       <div data-label="Metoda" data-siroko><input type="text" class="form-control" data-field="method" placeholder="POT, gen. Pareto, L-momenti" aria-label="Metoda proračuna"></div>
       <div data-label="Niz"><input type="text" class="form-control" data-field="series" placeholder="1902.–2026." aria-label="Niz na kojem je računato"></div>
       <div data-label="Izvor"><input type="text" class="form-control" data-field="source" placeholder="tko je računao" aria-label="Izvor"></div>
@@ -67,7 +68,15 @@
     document.getElementById('return_levels').value = JSON.stringify(rows);
     return true;
   }
+  // slozi retke iznova, kad se upisano vraća poslije odbijenog spremanja (initZadrziUpisano)
+  function vratiRetke(polje, retci, dodaj) {
+    document.getElementById(polje).addEventListener('change', e => {
+      document.getElementById(retci).innerHTML = '';
+      JSON.parse(e.target.value || '[]').forEach(dodaj);
+    });
+  }
   (RETURN_LEVELS || []).forEach(addReturnRow);
+  vratiRetke('return_levels', 'return-rows', addReturnRow);
   document.getElementById('station-form') && document.getElementById('station-form').addEventListener('submit', collectReturnLevels);
   </script>
   </section>
@@ -79,7 +88,7 @@
     <span class="reg-card-sub">Vodostaji u bazi svedeni su na zadnju kotu; povijest govori što je koja starija
     evidencija mjerila.</span>
   </p>
-  <input type="hidden" name="zero_datum_history" id="zero_datum_history">
+  <input type="hidden" name="zero_datum_history" id="zero_datum_history" data-zadrzi>
   <div class="rows-zero">
     <div class="rows-head"><div>Vrijedi od</div><div>Kota „0“ (m)</div><div>Sustav</div><div>Napomena</div><div></div></div>
     <div id="zero-rows"></div>
@@ -90,7 +99,7 @@
   <template id="tpl-zero">
     <div class="zero-row">
       <div data-label="Vrijedi od"><input type="date" class="form-control" data-field="valid_from" aria-label="Vrijedi od"></div>
-      <div data-label="Kota „0“ (m)"><input type="text" inputmode="decimal" class="form-control" data-field="datum" placeholder="80,450" aria-label="Kota nule u metrima"></div>
+      <div data-label="Kota „0“ (m)"><input type="text" inputmode="decimal" class="form-control" data-field="datum" data-broj="broj" placeholder="80,450" aria-label="Kota nule u metrima"></div>
       <div data-label="Sustav"><select class="form-control" data-field="system" aria-label="Visinski sustav"><option value="TRST">Trst</option><option value="HVRS71">HVRS71</option></select></div>
       <div data-label="Napomena" data-siroko><input type="text" class="form-control" data-field="note" placeholder="premještaj letve, novi elaborat…" aria-label="Napomena"></div>
       <button type="button" class="btn btn-sm btn-secondary" onclick="this.closest('.zero-row').remove()" title="Ukloni">{{icon "x"}}</button>
@@ -120,6 +129,7 @@
     return true;
   }
   (ZERO_HISTORY || []).forEach(addZeroRow);
+  vratiRetke('zero_datum_history', 'zero-rows', addZeroRow);
   document.getElementById('station-form') && document.getElementById('station-form').addEventListener('submit', collectZeroHistory);
   </script>
   </section>
@@ -135,7 +145,7 @@
     što je niz dobro izmjerio.
     <span class="reg-card-sub">Ograda označena „iz izdanja" stiže s paketom i ovdje se ne uređuje.</span>
   </p>
-  <input type="hidden" name="ograde_niza" id="ograde_niza">
+  <input type="hidden" name="ograde_niza" id="ograde_niza" data-zadrzi>
   <div class="rows-ograda">
     <div class="rows-head"><div>Izvor</div><div>Veličina</div><div>Od</div><div>Do</div><div>Ispod</div><div>Iznad</div><div>Što treba znati</div><div></div></div>
     <div id="ograda-rows"></div>
@@ -148,8 +158,8 @@
       <div data-label="Veličina"><input type="text" class="form-control" data-field="velicina" placeholder="sve" aria-label="Veličina"></div>
       <div data-label="Od"><input type="date" class="form-control" data-field="od" aria-label="Od"></div>
       <div data-label="Do"><input type="date" class="form-control" data-field="do" aria-label="Do"></div>
-      <div data-label="Ispod"><input type="text" inputmode="numeric" class="form-control mono" data-field="ispod" placeholder="—" aria-label="Vrijedi ispod vrijednosti"></div>
-      <div data-label="Iznad"><input type="text" inputmode="numeric" class="form-control mono" data-field="iznad" placeholder="—" aria-label="Vrijedi iznad vrijednosti"></div>
+      <div data-label="Ispod"><input type="text" inputmode="numeric" class="form-control mono" data-field="ispod" data-broj="broj" placeholder="—" aria-label="Vrijedi ispod vrijednosti"></div>
+      <div data-label="Iznad"><input type="text" inputmode="numeric" class="form-control mono" data-field="iznad" data-broj="broj" placeholder="—" aria-label="Vrijedi iznad vrijednosti"></div>
       <div data-label="Što treba znati" data-siroko><input type="text" class="form-control" data-field="tekst" placeholder="mjerni uređaj zaleđen, vrijednosti nepouzdane" aria-label="Ograda"></div>
       <button type="button" class="btn btn-sm btn-secondary" onclick="this.closest('.ograda-row').remove()" aria-label="Ukloni">×</button>
     </div>
@@ -170,7 +180,7 @@
   function collectOgrade() {
     const rows = [...document.querySelectorAll('#ograda-rows .ograda-row')].map(r => {
       const g = f => r.querySelector('[data-field=' + f + ']').value.trim();
-      const broj = f => { const v = g(f).replace(',', '.'); return v === '' ? null : Number(v); };
+      const broj = f => brojIzPolja(g(f)); // brojevi.js; što nije broj ne pusti ni slanje
       return { izvor: g('izvor'), velicina: g('velicina'), od: g('od'), do: g('do'),
                ispod: broj('ispod'), iznad: broj('iznad'), tekst: g('tekst') };
     }).filter(x => x.izvor && x.tekst);
@@ -178,6 +188,7 @@
     return true;
   }
   (OGRADE || []).forEach(addOgradaRow);
+  vratiRetke('ograde_niza', 'ograda-rows', addOgradaRow);
   document.getElementById('station-form') && document.getElementById('station-form').addEventListener('submit', collectOgrade);
   </script>
   </section>

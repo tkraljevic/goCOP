@@ -42,7 +42,7 @@ func TestRobaNaPutuKrozStranice(t *testing.T) {
 		t.Errorf("nepoznata pošiljka: %s %q", p, poruka)
 	}
 
-	for _, k := range []struct{ kolicina, poruka string }{{"tri", "nije broj"}, {"10", "Na putu je 5"}} {
+	for _, k := range []struct{ kolicina, poruka string }{{"tri", "nije broj"}, {"2,5", "na cijele komade ili parove"}, {"3.000", "U polju „Stiglo” piše"}, {"10", "Na putu je 5"}} {
 		w := o.zovi(t, upravaSredstava(), http.MethodPost, put, url.Values{"kolicina": {k.kolicina}, "datum": {"2026-01-01"}})
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "VratiUpisano=true;") || !strings.Contains(w.Body.String(), k.poruka) {
 			t.Errorf("zaprimanje %q: %d %s", k.kolicina, w.Code, w.Body.String())
