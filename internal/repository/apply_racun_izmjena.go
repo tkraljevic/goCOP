@@ -21,13 +21,9 @@ import (
 // O računu tako odlučuje kasnija po oznaci od dviju verzija: živa s
 // najkasnijim vremenom izmjene (od više istih zadnja) i zadnji spomenik. Ishod
 // zato ovisi samo o skupu verzija, a računi se ne sažimaju (pravilaSazimanja),
-// pa se zastarjela prijava prepozna kad god stigne.
-
-// izmjenaVrijediOd je trenutak od kojeg pravilo vrijedi: verzija napisana
-// prije njega odlučuje po oznaci, kao prije. Nulto vrijeme znači da vrijedi i
-// za sve stare verzije, pa prvo pokretanje vrati izmjene koje je prijava
-// pregazila (ObnoviRacunePrviPut). Mora biti isto na svim računalima.
-var izmjenaVrijediOd time.Time
+// pa se zastarjela prijava prepozna kad god stigne. Pravilo vrijedi i za sve
+// stare verzije: prvo pokretanje vrati izmjene koje je prijava pregazila
+// (ObnoviRacunePrviPut).
 
 // vrijemeIzmjene je vrijeme zadnje prave izmjene računa u verziji, najviše
 // vrijeme iz njezine oznake: verzija s vremenom iz budućnosti inače bi
@@ -40,7 +36,7 @@ func vrijemeIzmjene(v ledger.Version) time.Time {
 	}
 	err := json.Unmarshal(v.Payload, &p)
 	izmjena := p.UpdatedAt.Truncate(time.Millisecond) // kao u oznaci
-	if err != nil || !izmjena.After(time.Time{}) || izmjena.After(oznaka) || oznaka.Before(izmjenaVrijediOd) {
+	if err != nil || !izmjena.After(time.Time{}) || izmjena.After(oznaka) {
 		return oznaka
 	}
 	return izmjena

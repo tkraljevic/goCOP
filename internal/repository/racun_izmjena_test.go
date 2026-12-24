@@ -335,29 +335,6 @@ func TestVrijemeIzmjenePrijePocetka(t *testing.T) {
 	}
 }
 
-// Pravilo se može uključiti tek od nekog trenutka: verzije napisane prije
-// njega odlučuju po oznaci, kao prije, a novije po zadnjoj izmjeni
-func TestPravilaPrijaveOdTrenutka(t *testing.T) {
-	t.Cleanup(func() { izmjenaVrijediOd = time.Time{} })
-	sat := time.Now().Add(-time.Hour)
-	u := noviRacun("ana.anic")
-	verzije := []ledger.Version{
-		verzijaRacuna(t, u, sat, sat, 0, nil),
-		verzijaRacuna(t, u, sat.Add(time.Minute), sat.Add(time.Minute), 1, nil),
-		verzijaRacuna(t, u, sat.Add(2*time.Minute), sat, 2, nil),
-	}
-	for _, s := range []struct {
-		od    time.Time
-		treba int
-	}{{time.Time{}, 1}, {sat.Add(90 * time.Second), 1}, {sat.Add(time.Hour), 2}} {
-		izmjenaVrijediOd = s.od
-		vrijede, _ := poIzmjeni(EntityUsers, verzije)
-		if ima := vrijede[len(vrijede)-1].VersionID; ima != verzije[s.treba].VersionID {
-			t.Errorf("od %v: odlučuje %s, a treba %s", s.od, ima, verzije[s.treba].VersionID)
-		}
-	}
-}
-
 // Svaka metoda koja piše verziju računa mora pomaknuti updated_at, i kad sat
 // kasni, a prijava ga ne smije dirati: po njemu se zna koja izmjena vrijedi.
 func TestSvakaIzmjenaRacunaMijenjaVrijeme(t *testing.T) {
