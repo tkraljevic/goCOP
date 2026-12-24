@@ -365,7 +365,7 @@
   {{if .SmijeUreditiNacrt}}
   <section class="list-kartica akt-panel akt-uredi" id="uredi">
     <h2>Ispravi tekst nacrta</h2>
-    <form method="POST" action="/akti/{{$a.ID}}/tekst" class="form-page">
+    <form method="POST" action="/akti/{{$a.ID}}/tekst" class="form-page" data-zadrzi-upisano data-stranica="/akti/{{$a.ID}}#uredi">
       <div class="form-group">
         <label class="form-label" for="uvod">Uvod: pravna osnova i vodostaj</label>
         <textarea id="uvod" name="uvod" class="form-control" rows="5" required>{{$a.TekstUvoda}}</textarea>

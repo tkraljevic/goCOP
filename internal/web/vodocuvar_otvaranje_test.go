@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/base64"
+	"html"
 	"net/http"
 	"net/url"
 	"strings"
@@ -77,6 +78,17 @@ func TestListNakonPonociKrozRute(t *testing.T) {
 		t.Errorf("bez oznake jučerašnji list se otvorio: %s", s)
 	}
 	ozn := o.vodH.otvaranje.oznaka(o.vodocuvar.ID.String(), dan, dan.Add(23*time.Hour+50*time.Minute))
+	// obrazac poslije isteka prijave: s oznakom se opet otvori na svoj dan
+	adresa := "/vodocuvar/dan?datum=" + jucer + "&otvoreno=" + ozn
+	s := html.UnescapeString(o.zovi(t, o.vodocuvar, http.MethodGet, adresa, nil).Body.String())
+	for _, zeli := range []string{`data-stranica="` + adresa + `"`, `name="otvoreno" value="` + ozn + `" data-nije-zapis>`} {
+		if !strings.Contains(s, zeli) {
+			t.Errorf("ponovno otvoren jučerašnji obrazac nema %s", zeli)
+		}
+	}
+	if w := o.zovi(t, o.vodocuvar, http.MethodGet, "/vodocuvar/dan?datum="+jucer+"&otvoreno=x", nil); w.Code != http.StatusSeeOther {
+		t.Errorf("jučerašnji obrazac s krivom oznakom: %d", w.Code)
+	}
 	w := o.zovi(t, o.vodocuvar, http.MethodPost, "/vodocuvar/spremi", forma(ozn))
 	if s := ishodSpremanja(w); !strings.Contains(s, "List je spremljen") {
 		t.Fatalf("jučerašnji list s oznakom: %s", s)

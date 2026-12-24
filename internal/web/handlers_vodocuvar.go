@@ -385,10 +385,17 @@ func (h *VodocuvarHandler) ShowDan(w http.ResponseWriter, r *http.Request) {
 	if s == nil || u == nil {
 		return
 	}
-	l, err := s.Pripremi(r.Context(), u, danIzObrasca(r.URL.Query().Get("datum")))
+	// obrazac otvoren prije ponoći, a vraćen jer je prijava istekla, nosi
+	// oznaku otvaranja, pa se list otvara na svoj dan
+	dan, oznaka := danIzObrasca(r.URL.Query().Get("datum")), r.URL.Query().Get("otvoreno")
+	otvoreno := h.otvaranje.otvoreno(oznaka, u.ID.String(), dan)
+	l, err := s.PripremiOtvoren(r.Context(), u, dan, otvoreno)
 	if err != nil {
 		redirectWith(w, r, "/vodocuvar", "error", err.Error())
 		return
+	}
+	if !otvoreno.IsZero() && l.ID == "" {
+		d.Otvoreno = oznaka
 	}
 	h.prikazi(w, r, d, perms, l, true)
 }

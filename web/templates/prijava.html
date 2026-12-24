@@ -72,7 +72,7 @@
   <h2>Urudžbeni zapisnik</h2>
   <p class="page-desc list-objasnjenje">Jedino prijava ide iz kuće: ispisana i vlastoručno potpisana ulazi u urudžbeni zapisnik kao dolazni akt. Klasu i urudžbeni broj koje da pisarnica upiši ovdje{{if .Izvornik.Ima}} pa se dopišu na PDF kao bilješka, bez ičijeg parafa{{end}}.{{if .SmijeRijesiti}} „Pregledano, riješeno” potvrđuje da je pregledana i riješena.{{end}}</p>
   {{/* Oba gumba su u istoj formi: rješavanje čita i polja urudžbe. */}}
-  <form method="POST" action="/prijave/{{$p.ID}}/radnja" class="prijava-terena-obrazac">
+  <form method="POST" action="/prijave/{{$p.ID}}/radnja" class="prijava-terena-obrazac" data-zadrzi-upisano>
     <div class="form-group list-polje"><label class="form-label" for="klasa">KLASA</label><input class="form-control" id="klasa" name="klasa" value="{{$p.Klasa}}" placeholder="325-02/24-01/0000513"></div>
     <div class="list-dva">
       <div class="form-group list-polje"><label class="form-label" for="urbroj">URBROJ</label><input class="form-control" id="urbroj" name="urbroj" value="{{$p.Urbroj}}" placeholder="374-24-274"></div>

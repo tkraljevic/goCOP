@@ -886,6 +886,7 @@ a:hover { color: var(--accent); }
   font-size: 0.875rem;
   line-height: 20px;
 }
+.upisano-tekst { margin: var(--space-12) 0 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .alert:has(> .icon:first-child) { position: relative; padding-left: calc(var(--space-16) + 24px + var(--space-12)); }
 .alert:has(> .icon:first-child) > .icon:first-child { position: absolute; left: var(--space-16); top: 10px; width: 24px; height: 24px; }
 

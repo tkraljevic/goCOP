@@ -555,7 +555,7 @@ type UnosLista struct {
 	Zadaci                                    map[string]UnosZadatka // po ID-u zadatka
 	// Otvoreno je kad je vodočuvar otvorio obrazac lista, kako ga je web
 	// potvrdio potpisom; nula kad ga nema. Obrazac otvoren prije ponoći
-	// sprema se na svoj dan i poslije nje (pripremiZaSpremanje).
+	// sprema se na svoj dan i poslije nje (PripremiOtvoren).
 	Otvoreno time.Time
 }
 
@@ -617,7 +617,7 @@ func (s *VodocuvarService) Spremi(ctx context.Context, u *models.User, dan time.
 // vodočuvaru: pri predaji javlja zadatke koje je u evidenciji već zaključio
 // drugi list
 func (s *VodocuvarService) SpremiSPorukom(ctx context.Context, u *models.User, dan time.Time, unos UnosLista, predaj bool) (*models.VodocuvarskiList, string, error) {
-	l, err := s.pripremiZaSpremanje(ctx, u, dan, unos.Otvoreno)
+	l, err := s.PripremiOtvoren(ctx, u, dan, unos.Otvoreno)
 	if err != nil {
 		return nil, "", err
 	}
@@ -658,14 +658,15 @@ func (s *VodocuvarService) SpremiSPorukom(ctx context.Context, u *models.User, d
 	return l, "", nil
 }
 
-// pripremiZaSpremanje je Pripremi za spremanje obrasca. List za dan koji je
+// PripremiOtvoren je Pripremi za obrazac otvoren u trenutku otvoreno, pri
+// spremanju i kad se obrazac ponovno otvori. List za dan koji je
 // prošao, a nema ga, otvara se samo kad je obrazac otvoren na taj dan: tko
 // ga je otvorio prije ponoći, a spremio poslije nje, list jest otvorio na
 // njegov dan, pa se upisano ne gubi (Odluke (11. 10. 2026.)). Broj dobiva
 // kao svaki list kojemu je dan počeo. Isto vrijedi i na Staru godinu: list je
 // otvoren u staroj godini, pa se sprema u njezinu knjigu dok ona nije
 // zaključena (Odluke (23. 12. 2026.)); poslije roka ga odbija provjeriKnjigu.
-func (s *VodocuvarService) pripremiZaSpremanje(ctx context.Context, u *models.User, dan, otvoreno time.Time) (*models.VodocuvarskiList, error) {
+func (s *VodocuvarService) PripremiOtvoren(ctx context.Context, u *models.User, dan, otvoreno time.Time) (*models.VodocuvarskiList, error) {
 	l, err := s.Pripremi(ctx, u, dan)
 	if !errors.Is(err, ErrProsliDan) || otvoreno.IsZero() || !istiDan(otvoreno, dan) {
 		return l, err

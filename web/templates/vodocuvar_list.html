@@ -63,9 +63,10 @@
 {{/* Na širokom list i kartice ispod njega stoje lijevo, a ploča desno. Na uskom idu redom iz koda: list, ploča, zadaci, prilozi. */}}
 <div{{if $ploca}} class="stupci-stranice list-stupci"{{end}}>
 {{if $obrazac}}
-<form method="POST" action="/vodocuvar/spremi" class="vodocuvar-obrazac">
+{{/* Odbijeno spremanje vrati poslužitelj (Vracen), a data-zadrzi-upisano služi kad prijava istekne. data-stranica: vraćeni obrazac stoji na adresi koja se ne može ponovno otvoriti, a uz oznaku otvaranja novi se list otvori i poslije ponoći. */}}
+<form method="POST" action="/vodocuvar/spremi" class="vodocuvar-obrazac" data-zadrzi-upisano data-stranica="/vodocuvar/dan?datum={{$l.Datum.Format "2006-01-02"}}{{with .Otvoreno}}&amp;otvoreno={{.}}{{end}}">
   <input type="hidden" name="datum" value="{{$l.Datum.Format "2006-01-02"}}">
-  {{if .Otvoreno}}<input type="hidden" name="otvoreno" value="{{.Otvoreno}}">{{end}}
+  {{if .Otvoreno}}<input type="hidden" name="otvoreno" value="{{.Otvoreno}}" data-nije-zapis>{{end}}
   <div class="list-dva">
     <div class="form-group list-polje">{{icon "clock"}}<label class="form-label" for="od">Početak rada</label><input class="form-control" id="od" name="od" value="{{$l.Od}}" placeholder="07:30" inputmode="numeric" required></div>
     <div class="form-group list-polje">{{icon "clock"}}<label class="form-label" for="do">Svršetak rada</label><input class="form-control" id="do" name="do" value="{{$l.Do}}" placeholder="15:30" inputmode="numeric" required></div>
@@ -200,7 +201,7 @@
   {{if $upis}}
   <section class="list-kartica">
     <h2>Upis u dnevnik: {{$l.Ime}}, {{$l.Datum.Format "2. 1. 2006."}}</h2>
-    <form method="POST" action="/vodocuvar/upis" class="list-upis">
+    <form method="POST" action="/vodocuvar/upis" class="list-upis" data-zadrzi-upisano>
       <input type="hidden" name="vodocuvar" value="{{$l.UserID}}">
       <input type="hidden" name="datum" value="{{$l.Datum.Format "2006-01-02"}}">
       <input type="hidden" name="list" value="{{$l.ID}}">

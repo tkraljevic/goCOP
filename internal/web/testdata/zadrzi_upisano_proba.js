@@ -18,9 +18,9 @@ function polje(name, value, vise) {
     hasAttribute(a) { return a in this.atributi; },
     dispatchEvent() { this.slusaci.forEach((s) => s(this)); } }, vise);
 }
-function obrazac(action, elements) {
+function obrazac(action, elements, atributi) {
   const slusaci = [];
-  return { elements, posalji: (zaustavljeno) => slusaci.forEach((s) => s({ defaultPrevented: Boolean(zaustavljeno) })), getAttribute: () => action, addEventListener: (v, s) => slusaci.push(s) };
+  return { elements, posalji: (zaustavljeno) => slusaci.forEach((s) => s({ defaultPrevented: Boolean(zaustavljeno) })), getAttribute: (a) => (a === "action" ? action : (atributi || {})[a] || null), addEventListener: (v, s) => slusaci.push(s) };
 }
 // otvori izvrši skriptu na novoj stranici i vrati što je dodala na vrh
 function otvori(put, osoba, obrasci) {
@@ -136,6 +136,27 @@ function pokreni() {
     n.f.posalji();
     otvori("/prijave/a", "pero", []);
     jednako("poslije spremanja ništa više ne čeka", spremljeno.size, 0);
+  });
+  proba("dnevni list", () => {
+    const natpis = (t) => ({ labels: [{ textContent: t, querySelector: () => null }] });
+    const list = (otvoreno) => {
+      const opis = polje("opis", "", natpis("Opis radnih\n aktivnosti *"));
+      const stanje = polje("status", "OBAVLJEN", { type: "radio", checked: true, ...natpis(" obavljeno") });
+      return { opis, f: obrazac("/vodocuvar/spremi", [polje("datum", "2026-01-05", { type: "hidden" }), polje("otvoreno", otvoreno, { type: "hidden", atributi: { "data-nije-zapis": "" } }), opis, stanje, polje("status", "OTVOREN", { type: "radio", ...natpis("prenosi se") }), polje("lozinka", "tajna", { type: "password" }), polje("do", "15:30")], { "data-stranica": "/vodocuvar/dan?datum=2026-01-05" }) };
+    };
+    spremljeno.clear();
+    const prvi = list("jutro");
+    otvori("/vodocuvar/spremi", "pero", [prvi.f]);
+    prvi.opis.value = "obilazak nasipa";
+    prvi.f.posalji();
+    PRIJAVA();
+    const poruka = otvori("/", "pero", [])[0].dijelovi;
+    jednako("upisano se može pročitati i kopirati", poruka[poruka.length - 1].dijelovi.map((d) => d.textContent), ["Pokaži upisano", "Opis radnih aktivnosti: obilazak nasipa\nobavljeno\n15:30"]);
+    jednako("poveznica vodi na list, a ne na adresu spremanja", poruka.filter((d) => d.href).map((d) => d.href), ["/vodocuvar/dan?datum=2026-01-05"]);
+    jednako("na stranici bez obrasca nema poveznice", otvori("/vodocuvar/dan?datum=2026-01-05", "pero", [])[0].dijelovi.filter((d) => d.href || /ne može otvoriti/.test(d.textContent)).map((d) => d.href || "kopiraj"), ["kopiraj"]);
+    const opet = list("podne");
+    otvori("/vodocuvar/dan?datum=2026-01-05", "pero", [opet.f]);
+    jednako("vraća se i u kasnije otvoren obrazac", opet.opis.value, "obilazak nasipa");
   });
   proba("odbačeno", () => {
     PRIJAVA();

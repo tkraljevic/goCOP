@@ -12,7 +12,7 @@ import (
 // godine, uključujući taj dan, po hrvatskom vremenu. Vrijedi samo za listove
 // koji već postoje; novi list za prošlu godinu ne otvara se ni u roku.
 // Obrazac otvoren 31. prosinca, a prvi put spremljen poslije ponoći, nije
-// novi list: otvoren je na svoj dan (pripremiZaSpremanje), pa vrijedi isti
+// novi list: otvoren je na svoj dan (PripremiOtvoren), pa vrijedi isti
 // rok. Rok vrijedi i za prijave s terena koje su napisane u godini događaja, a
 // nisu objavljene. Rok se gleda po godini lista, pa vrijedi i za ranije nepredane
 // listove iste godine. Od 16. siječnja knjiga je zaključena. Parafa i ovjera

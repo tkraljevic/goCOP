@@ -1,6 +1,7 @@
 package web
 
 import (
+	"html"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -66,26 +67,30 @@ func TestKontaktiZadrzavajuUpisanoNakonGreske(t *testing.T) {
 }
 
 // obrasciKojiPamte su obrasci koji poslije odbijenog spremanja vrate upisano
-var obrasciKojiPamte = map[string]string{
-	"akt.html":          `/posalji"`,
-	"prijava_form.html": `action="/prijave"`,
-	"vodocuvar.html":    `action="/vodocuvar/zadatak"`, "vodocuvar_kalendar.html": `action="/vodocuvar/zadatak"`,
-	"section_form.html":         `/sections/update{{else}}/sections/create`,
-	"structure_form.html":       `/structures/update{{else}}/structures/create`,
-	"watercourse_form.html":     `/api/watercourses/update{{else}}/api/watercourses/create`,
-	"station_form.html":         `/api/stations/update{{else}}/api/stations/create`,
-	"station_history_form.html": `action="/api/stations/update"`,
-	"sector_form.html":          `action="/organizacija/sektori/save"`,
-	"area_form.html":            `action="/organizacija/podrucja/save"`,
-	"contractor_form.html":      `action="/firme/save"`,
-	"county_form.html":          `/territories/county/update{{else}}/territories/county/create`,
-	"municipality_form.html":    `/territories/municipality/update{{else}}/territories/municipality/create`,
+var obrasciKojiPamte = []struct{ predlozak, trazi string }{
+	{"akt.html", `/posalji"`}, {"akt.html", `/tekst" class="form-page" data-zadrzi-upisano data-stranica="/akti/{{$a.ID}}#uredi"`},
+	{"prijava_form.html", `action="/prijave"`},
+	{"prijava.html", `class="prijava-terena-obrazac" data`}, // urudžba; objava nosi samo lozinku
+	{"vodocuvar.html", `action="/vodocuvar/zadatak"`}, {"vodocuvar_kalendar.html", `action="/vodocuvar/zadatak"`},
+	{"vodocuvar.html", `action="/vodocuvar/upis"`}, {"vodocuvar_list.html", `action="/vodocuvar/upis"`},
+	{"vodocuvar_list.html", `action="/vodocuvar/spremi"`},
+	{"section_form.html", `/sections/update{{else}}/sections/create`},
+	{"structure_form.html", `/structures/update{{else}}/structures/create`},
+	{"watercourse_form.html", `/api/watercourses/update{{else}}/api/watercourses/create`},
+	{"station_form.html", `/api/stations/update{{else}}/api/stations/create`},
+	{"station_history_form.html", `action="/api/stations/update"`},
+	{"sector_form.html", `action="/organizacija/sektori/save"`},
+	{"area_form.html", `action="/organizacija/podrucja/save"`},
+	{"contractor_form.html", `action="/firme/save"`},
+	{"county_form.html", `/territories/county/update{{else}}/territories/county/create`},
+	{"municipality_form.html", `/territories/municipality/update{{else}}/territories/municipality/create`},
 }
 
 var rePamceno = regexp.MustCompile(`<input type="hidden"[^>]* id="([^"]+)"[^>]* data-zadrzi>`)
 
 func TestObrasciPamteUpisano(t *testing.T) {
-	for predlozak, trazi := range obrasciKojiPamte {
+	for _, o := range obrasciKojiPamte {
+		predlozak, trazi := o.predlozak, o.trazi
 		b, err := fs.ReadFile(webassets.Files, "templates/"+predlozak)
 		if err != nil {
 			t.Fatal(err)
@@ -119,6 +124,21 @@ func TestObrazacNacrta(t *testing.T) {
 		r.Header.Set("Referer", referer)
 		if got := obrazacNacrta(r); got != zeli {
 			t.Errorf("%q: %s, želim %s", referer, got, zeli)
+		}
+	}
+}
+
+// Bilješka uz knjigu vraća na isti izbor, jer bez knjige nema ni obrasca u koji bi se upisano vratilo
+func TestBiljeskaUzKnjiguVracaNaIstiIzbor(t *testing.T) {
+	o := novaOkolinaDnevnika(t)
+	for izbor, zeli := range map[string]string{
+		"sektor=P&podrucje=1&godina=2025": "/vodocuvar?sektor=P&podrucje=1&godina=2025",
+		"sektor=P&podrucje=&ceka=1":       "/vodocuvar?sektor=P&podrucje=&ceka=1",
+	} {
+		s := html.UnescapeString(o.zovi(t, o.rukovodi, http.MethodGet, "/vodocuvar?"+izbor, nil).Body.String())
+		_, obrazac, _ := strings.Cut(s, `action="/vodocuvar/upis"`)
+		if !strings.Contains(obrazac, `name="natrag" value="`+zeli+`"`) {
+			t.Errorf("%s: bilješka ne vraća na %s", izbor, zeli)
 		}
 	}
 }
