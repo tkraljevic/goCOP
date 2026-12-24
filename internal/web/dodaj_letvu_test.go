@@ -39,9 +39,10 @@ func usporediRetke(t *testing.T, dobiveno string, want []string) {
 func TestDionicaDodajeUpisanoBezKlika(t *testing.T) {
 	const obrazac = "../../web/templates/section_form.html"
 	kod := `
-const STATIONS = [{id: 'a', name: 'Prva', label: 'Prva · Rijeka'}, {id: 'b', name: 'Ista', label: 'Ista · Rijeka'}, {id: 'c', name: 'Ista', label: 'Ista · Potok'}];
+const STATIONS = [{id: 'a', code: '1', name: 'Prva', label: 'Prva · Rijeka'}, {id: 'b', code: '2', name: 'Ista', label: 'Ista · Rijeka'}, {id: 'c', code: '3', name: 'Ista', label: 'Ista · Potok'}, {id: 'f', code: '6', name: 'Ista', label: 'Ista'}];
 const renderChips = () => {}, stani = (el, poruka) => { throw new Error(poruka); };
-STATIONS.push({id: 'd', name: 'Par', label: 'Par · Rijeka'}, {id: 'e', name: 'Par', label: 'Par · Rijeka'});
+STATIONS.push({id: 'd', code: '4', name: 'Par', label: 'Par · Rijeka'}, {id: 'e', code: '5', name: 'Par', label: 'Par · Rijeka'});
+function razlikujLetve(letve) {` + dioDatoteke(t, obrazac, "function razlikujLetve(letve) {", "document.getElementById('stations-list')") + `
 const TERR_LABELS = {}, kljucPodrucja = t => JSON.stringify(t), istoPodrucje = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const obrazac = (letva, opcina, naselja, podrucja, nasip) => {
   const polja = {'st-input': {value: letva}, 'terr-emb': {value: nasip || ''}, county: {value: opcina && '1', selectedIndex: 0, options: [{textContent: 'Prva županija'}]},
@@ -65,9 +66,9 @@ proba(obrazac('ista · potok', ''));
 proba(obrazac(' prva ', ''));
 proba(obrazac('Nepoznata', ''));
 proba(obrazac('ista', ''));
-const par = proba(obrazac('Par · Rijeka', ''));
-par.polja['st-input'].value = 'Par · Rijeka';
-proba(par);
+proba(obrazac('Ista · bez vode', ''));
+proba(obrazac('Par · Rijeka', ''));
+proba(obrazac('Par · Rijeka · 5', ''));
 const dodano = proba(obrazac('', '7', ['9'], '', 'Nasip'));
 proba(dodano);
 dodano.polja['terr-emb'].value = '';
@@ -81,9 +82,10 @@ proba(obrazac('', '7', null, '[{"municipality_id":7,"settlement_id":9}]'));`
 		`["a","c"] [] |u redu`,
 		`["a"] [] |u redu`,
 		`["a"] [] Nepoznata|` + uvod + `upisana letva nije dodana. Letve „Nepoznata” nema u registru. Provjeri naziv i izaberi letvu iz popisa koji se pojavi dok pišeš, ili isprazni polje.`,
-		`["a"] [] ista|` + uvod + `upisana letva nije dodana. U registru je više letava s nazivom „ista”. Izaberi pravu iz popisa, uz naziv piše i voda.`,
-		`["a","d"] [] |u redu`,
-		`["a","d","e"] [] |u redu`,
+		`["a"] [] ista|` + uvod + `upisana letva nije dodana. U registru je više letava s nazivom „ista”. Izaberi pravu iz popisa, uz naziv piše i voda, a po potrebi i šifra.`,
+		`["a","f"] [] |u redu`,
+		`["a"] [] Par · Rijeka|` + uvod + `upisana letva nije dodana. U registru je više letava s nazivom „Par · Rijeka”. Izaberi pravu iz popisa, uz naziv piše i voda, a po potrebi i šifra.`,
+		`["a","e"] [] |u redu`,
 		`["a"] ` + selo + ` |u redu`,
 		`["a"] ` + selo + ` |u redu`, // izbor je ostao, a već je dodan
 		`["a"] ` + selo + ` |` + opcina,

@@ -257,7 +257,7 @@
   </div>
 </template>
 
-<datalist id="stations-list">{{range .Stations}}<option value="{{.Name}}{{if .HasWatercourse}} · {{.Watercourse}}{{end}}">{{end}}</datalist>
+<datalist id="stations-list"></datalist>
 
 <script>
 // Obrazac slaže poddionice u JSON kakav program vodi. Registri su preneseni
@@ -267,7 +267,17 @@ const TERR_LABELS = {{.TerritoryLabels}};
 // Objekt bez odabranog nasipa program sam stavi uz nasip po stacionaži.
 const PO_STACIONAZI = '— po stacionaži —';
 const WATERS = [{{range .Watercourses}}{code:{{.Code}}, name:{{.OfficialName}}, kind:{{.Kind}}},{{end}}];
-const STATIONS = [{{range .Stations}}{id:{{.ID.String}}, name:{{.Name}}, label:{{.Name}}{{if .HasWatercourse}} + " · " + {{.Watercourse}}{{end}}},{{end}}];
+const STATIONS = [{{range .Stations}}{id:{{.ID.String}}, code:{{.Code}}, name:{{.Name}}, label:{{.Name}}{{if .HasWatercourse}} + " · " + {{.Watercourse}}{{end}}},{{end}}];
+// razlikujLetve dopuni oznake letava koje bi u popisu bile iste ili nepotpune:
+// uz naziv koji ima više letava piše i da je letva bez vode, a uz istu vodu šifra
+function razlikujLetve(letve) {
+  const koliko = (polje, v) => letve.filter(x => x[polje].toLowerCase() === v.toLowerCase()).length;
+  letve.filter(x => x.label === x.name && koliko('name', x.name) > 1).forEach(x => { x.label += ' · bez vode'; });
+  letve.filter(x => koliko('label', x.label) > 1).forEach(x => { x.sifra = true; });
+  letve.filter(x => x.sifra).forEach(x => { x.label += ' · ' + x.code; });
+}
+razlikujLetve(STATIONS);
+document.getElementById('stations-list').append(...STATIONS.map(x => { const o = document.createElement('option'); o.value = x.label; return o; }));
 const STRUCTURES = [{{range .Structures}}{id:{{.ID.String}}, name:{{.Name}}, kind:{{.KindLabel}}, area:{{.AreaID}}, prate:[{{range $i, $a := .PratePodrucja}}{{if $i}},{{end}}{{$a}}{{end}}]},{{end}}];
 const AREAS = {};{{range .Areas}} AREAS[{{.ID}}] = {{.Name}};{{end}}
 const OBJECT_KINDS = [{{range .ObjectKinds}}{code:{{.Code}}, label:{{.Label}}},{{end}}];
@@ -558,11 +568,10 @@ function addStation(btn) {
 function dodajLetvu(el) {
   const input = el.querySelector('[data-role=st-input]'); const v = input.value.trim(); if (!v) return '';
   const st = JSON.parse(el.dataset.stations), upisano = v.toLowerCase();
-  const oznaka = STATIONS.filter(x => x.label.toLowerCase() === upisano), nadene = oznaka.length ? oznaka : STATIONS.filter(x => x.name.toLowerCase() === upisano);
+  const oznaka = STATIONS.filter(x => x.label.toLowerCase() === upisano), nadene = oznaka.length ? oznaka : STATIONS.filter(x => x.name.toLowerCase() === upisano || x.label.toLowerCase().startsWith(upisano + ' · '));
   if (!nadene.length) return 'Letve „' + v + '” nema u registru. Provjeri naziv i izaberi letvu iz popisa koji se pojavi dok pišeš, ili isprazni polje.';
-  if (!oznaka.length && nadene.length > 1) return 'U registru je više letava s nazivom „' + v + '”. Izaberi pravu iz popisa, uz naziv piše i voda.';
-  const nova = nadene.find(x => !st.includes(x.id)); // od dviju s istom oznakom ona koje još nema
-  if (nova) st.push(nova.id);
+  if (nadene.length > 1) return 'U registru je više letava s nazivom „' + v + '”. Izaberi pravu iz popisa, uz naziv piše i voda, a po potrebi i šifra.';
+  if (!st.includes(nadene[0].id)) st.push(nadene[0].id);
   el.dataset.stations = JSON.stringify(st); input.value = ''; renderChips(el);
   return '';
 }
