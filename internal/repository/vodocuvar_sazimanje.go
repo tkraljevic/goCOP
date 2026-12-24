@@ -52,15 +52,57 @@ func SazmiKnjigu(ctx context.Context, db *sql.DB, rec *ledger.Recorder, olderTha
 // bez onih o čijim se pravima odlučuje i bez verzija po kojima se zna zadnja
 // prava izmjena računa
 func sazmiOsimPrava(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, olderThan time.Time, cuvaj []string) (int64, error) {
-	prava, err := sOdlukomOPravima(ctx, tx)
-	var racuni []string
-	if err == nil {
-		racuni, err = verzijeRacunaZaCuvanje(ctx, tx)
-	}
+	prava, racuni, err := cuvaSeZbogPrava(ctx, tx)
 	if err != nil {
 		return 0, err
 	}
 	return rec.CompactIn(ctx, tx, olderThan, append(cuvaj, prava...), racuni, pravilaSazimanja...)
+}
+
+// cuvaSeZbogPrava su zapisi o čijim se pravima odlučuje i verzije po kojima se
+// zna zadnja prava izmjena računa
+func cuvaSeZbogPrava(ctx context.Context, tx *sql.Tx) (zapisi, verzije []string, err error) {
+	if zapisi, err = sOdlukomOPravima(ctx, tx); err == nil {
+		verzije, err = verzijeRacunaZaCuvanje(ctx, tx)
+	}
+	return zapisi, verzije, err
+}
+
+// ZaSazimanje broji verzije koje bi SazmiKnjigu obrisala, za pregled prije
+// radnje. Broji se samo čitanjem. Tek kad bi sažimanje prije brisanja upisalo
+// složene listove vodočuvara, i ovdje se upišu, da se zna što bi poslije njih
+// bilo višak, a na kraju se sve poništi.
+func ZaSazimanje(ctx context.Context, db *sql.DB, rec *ledger.Recorder, olderThan time.Time) (int, error) {
+	r := NewVodocuvarRepository(db, rec)
+	n, listova, err := r.brojZaSazimanje(ctx, olderThan, true)
+	if err == nil && listova > 0 {
+		n, _, err = r.brojZaSazimanje(ctx, olderThan, false)
+	}
+	return n, err
+}
+
+// brojZaSazimanje vraća broj verzija za ZaSazimanje i broj listova koje bi
+// sažimanje upisalo; uz samoCitanje ih ne upiše, pa broj uz njih ne vrijedi
+func (r *VodocuvarRepository) brojZaSazimanje(ctx context.Context, olderThan time.Time, samoCitanje bool) (int, int, error) {
+	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: samoCitanje})
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+	listovi, cuvaj, err := listoviZaSazimanje(ctx, tx)
+	if samoCitanje && len(listovi) > 0 || err != nil {
+		return 0, len(listovi), err
+	}
+	err = r.upisiListove(ctx, tx, listovi)
+	var prava, racuni []string
+	if err == nil {
+		prava, racuni, err = cuvaSeZbogPrava(ctx, tx)
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	n, err := r.rec.CompactableIn(ctx, tx, olderThan, append(cuvaj, prava...), racuni, pravilaSazimanja...)
+	return n, len(listovi), err
 }
 
 // sOdlukomOPravima su računi i dužnosti s promjenom prava koja čeka ili je
@@ -123,39 +165,52 @@ func (r *VodocuvarRepository) UpisiSlozeneListove(ctx context.Context) (int, err
 	return n, err
 }
 
-// pripremiSazimanje je UpisiSlozeneListove koji vraća i oznake zapisa koji
-// drže dva potpisa, da ih sažimanje ne dira; uz zapis lista to je i zapis
-// njegovih izvornika, koji ima istu oznaku
+// pripremiSazimanje je UpisiSlozeneListove koji vraća i oznake zapisa koje
+// sažimanje ne dira (listoviZaSazimanje)
 func (r *VodocuvarRepository) pripremiSazimanje(ctx context.Context) (int, []string, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, nil, err
 	}
 	defer tx.Rollback()
-	ids, err := idsOf(ctx, tx, `SELECT entity_id FROM record_versions WHERE entity = ?
-		GROUP BY entity_id HAVING COUNT(DISTINCT node_id) > 1 ORDER BY entity_id`, EntityVodocuvarski)
+	listovi, cuvaj, err := listoviZaSazimanje(ctx, tx)
+	if err == nil {
+		err = r.upisiListove(ctx, tx, listovi)
+	}
 	if err != nil {
 		return 0, nil, err
 	}
-	n := 0
-	var cuvaj []string
+	return len(listovi), cuvaj, tx.Commit()
+}
+
+// listoviZaSazimanje su listovi koje prije sažimanja treba upisati kakvi
+// vrijede, i oznake zapisa koji drže dva potpisa, da ih sažimanje ne dira; uz
+// zapis lista to je i zapis njegovih izvornika, koji ima istu oznaku
+func listoviZaSazimanje(ctx context.Context, tx *sql.Tx) (listovi []*models.VodocuvarskiList, cuvaj []string, err error) {
+	ids, err := idsOf(ctx, tx, `SELECT entity_id FROM record_versions WHERE entity = ?
+		GROUP BY entity_id HAVING COUNT(DISTINCT node_id) > 1 ORDER BY entity_id`, EntityVodocuvarski)
 	for _, id := range ids {
 		s, upisati, err := slozeniZaSazimanje(ctx, tx, id)
 		if err != nil {
-			return 0, nil, err
+			return nil, nil, err
 		}
 		if len(s.dvojnici) > 0 {
 			cuvaj = append(cuvaj, id)
 		}
-		if !upisati {
-			continue
+		if upisati {
+			listovi = append(listovi, s.glavni)
 		}
-		if err := r.upisiList(ctx, tx, s.glavni); err != nil {
-			return 0, nil, err
-		}
-		n++
 	}
-	return n, cuvaj, tx.Commit()
+	return listovi, cuvaj, err
+}
+
+func (r *VodocuvarRepository) upisiListove(ctx context.Context, tx *sql.Tx, listovi []*models.VodocuvarskiList) error {
+	for _, l := range listovi {
+		if err := r.upisiList(ctx, tx, l); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // slozeniZaSazimanje slaže listove zapisa iz povijesti i javlja treba li

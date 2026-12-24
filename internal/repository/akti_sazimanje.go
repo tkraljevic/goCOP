@@ -1,11 +1,6 @@
 package repository
 
-import (
-	"context"
-	"time"
-
-	"gocop/internal/ledger"
-)
+import "gocop/internal/ledger"
 
 // pravilaSazimanja čuvaju pri sažimanju knjige i verzije koje nisu zadnje, a
 // površina ih treba. Akt zadržava zadnju verziju svake svoje ovjere: na
@@ -61,10 +56,4 @@ var pravilaSazimanja = []ledger.ZadrziPo{
 	// drugačijim tekstom dijelova
 	{Entity: EntityPropisi, Kljuc: "$.otisak"},
 	{Entity: EntityPropisiIzmjene, Kljuc: "$.otisak"},
-}
-
-// ZaSazimanje broji verzije koje bi SazmiKnjigu obrisala, za pregled prije
-// radnje
-func ZaSazimanje(ctx context.Context, rec *ledger.Recorder, rok time.Time) (int, error) {
-	return rec.Compactable(ctx, rok, pravilaSazimanja...)
 }

@@ -816,11 +816,7 @@ func (r *Recorder) CompactOsim(ctx context.Context, olderThan time.Time, cuvaj [
 // ne smiju promijeniti između čitanja i brisanja. Uz zapise cuvaj ne dira ni
 // verzije s oznakama verzije.
 func (r *Recorder) CompactIn(ctx context.Context, tx Execer, olderThan time.Time, cuvaj, verzije []string, zadrzi ...ZadrziPo) (int64, error) {
-	uvjet, args := sazimljive(olderThan, cuvaj, zadrzi)
-	if len(verzije) > 0 {
-		popis, _ := json.Marshal(verzije) // popis nizova uvijek se da zapisati
-		uvjet, args = uvjet+` AND version_id NOT IN (SELECT value FROM json_each(?))`, append(args, string(popis))
-	}
+	uvjet, args := sazimljive(olderThan, cuvaj, verzije, zadrzi)
 	res, err := tx.ExecContext(ctx, `DELETE FROM record_versions WHERE `+uvjet, args...)
 	if err != nil {
 		return 0, fmt.Errorf("sažimanje knjige: %w", err)
@@ -831,9 +827,14 @@ func (r *Recorder) CompactIn(ctx context.Context, tx Execer, olderThan time.Time
 
 // Compactable broji verzije koje bi Compact obrisao, za pregled prije radnje
 func (r *Recorder) Compactable(ctx context.Context, olderThan time.Time, zadrzi ...ZadrziPo) (int, error) {
+	return r.CompactableIn(ctx, r.db, olderThan, nil, nil, zadrzi...)
+}
+
+// CompactableIn broji verzije koje bi uz iste popise obrisao CompactIn
+func (r *Recorder) CompactableIn(ctx context.Context, tx Execer, olderThan time.Time, cuvaj, verzije []string, zadrzi ...ZadrziPo) (int, error) {
 	var n int
-	uvjet, args := sazimljive(olderThan, nil, zadrzi)
-	err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM record_versions WHERE `+uvjet, args...).Scan(&n)
+	uvjet, args := sazimljive(olderThan, cuvaj, verzije, zadrzi)
+	err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM record_versions WHERE `+uvjet, args...).Scan(&n)
 	return n, err
 }
 
@@ -853,9 +854,9 @@ type ZadrziPo struct {
 // sazimljive je uvjet za verzije koje sažimanje briše, s argumentima: starije
 // od roka, nisu zadnja verzija zapisa ni zadnja verzija autora u kanalu (ni
 // zadnja od koje se slaže granica, najveceUGranici), nisu
-// verzije zapisa koje se čuvaju cijele (cuvaj), ni zadnja verzija koju čuva
-// neko od pravila zadrzi
-func sazimljive(olderThan time.Time, cuvaj []string, zadrzi []ZadrziPo) (string, []any) {
+// verzije zapisa koje se čuvaju cijele (cuvaj), ni verzije s navedenim
+// oznakama (verzije), ni zadnja verzija koju čuva neko od pravila zadrzi
+func sazimljive(olderThan time.Time, cuvaj, verzije []string, zadrzi []ZadrziPo) (string, []any) {
 	uvjet := `created_at < ?
 		  AND version_id <> (SELECT MAX(v.version_id) FROM record_versions v
 		                     WHERE v.entity = record_versions.entity AND v.entity_id = record_versions.entity_id)
@@ -869,6 +870,10 @@ func sazimljive(olderThan time.Time, cuvaj []string, zadrzi []ZadrziPo) (string,
 		for _, id := range cuvaj {
 			args = append(args, id)
 		}
+	}
+	if len(verzije) > 0 {
+		popis, _ := json.Marshal(verzije) // popis nizova uvijek se da zapisati
+		uvjet, args = uvjet+` AND version_id NOT IN (SELECT value FROM json_each(?))`, append(args, string(popis))
 	}
 	for _, z := range zadrzi {
 		uvjet += `

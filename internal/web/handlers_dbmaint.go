@@ -262,8 +262,8 @@ func (h *DBMaintHandler) ShowMaintenance(w http.ResponseWriter, r *http.Request)
 		data.ErrorMessage = err.Error()
 	}
 	data.Channels, _ = h.peers.Channels(ctx)
-	data.Compactable, _ = repository.ZaSazimanje(ctx, h.rec, time.Now().AddDate(0, 0, -data.KeepDays))
 	if db := h.db(); db != nil {
+		data.Compactable, _ = repository.ZaSazimanje(ctx, db, h.rec, time.Now().AddDate(0, 0, -data.KeepDays)) // bez broja je gumb isključen
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readings`).Scan(&data.Readings)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM journals`).Scan(&data.Journals)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions`).Scan(&data.Sessions)
