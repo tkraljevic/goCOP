@@ -397,6 +397,56 @@ func TestOstaciKopijaSvihOblika(t *testing.T) {
 	}
 }
 
+// Nepotpuna kopija koja se ne da obrisati (npr. drži je antivirus) ostaje, a s
+// njom i ostatak WAL-a po kojem se vidi da nije potpuna. Dotad ne vrijedi kao
+// svježa kopija, ni kad baza nema WAL, i ne istiskuje nijednu od tri dobre.
+// Čim se da obrisati, sljedeće kopiranje makne oboje. Datoteku koja se ne da
+// obrisati glumi mapa koja nije prazna.
+func TestNepotpunaKopijaKojaSeNeDaObrisati(t *testing.T) {
+	dnevnik := dnevnikTesta(t)
+	baza := bazaZaKopiju(t)
+	if err := os.Remove(baza + "-wal"); err != nil {
+		t.Fatal(err)
+	}
+	mapa, sada := filepath.Join(filepath.Dir(baza), mapaKopija), time.Now()
+	const nepotpuna = "gocop-20261224-055900-0.0.92-alfa.db"
+	drzi := filepath.Join(mapa, nepotpuna, "drzi")
+	if err := errors.Join(os.MkdirAll(drzi, 0o700), os.WriteFile(filepath.Join(mapa, nepotpuna+"-wal.dio"), []byte("pola WAL-a"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	dobre := []string{"gocop-20261201-060000-0.0.89-alfa.db", "gocop-20261202-060000-0.0.90-alfa.db", "gocop-20261203-060000-0.0.91-alfa.db"}
+	for i, ime := range dobre {
+		put, kad := filepath.Join(mapa, ime), sada.AddDate(0, 0, i-20)
+		if err := errors.Join(os.WriteFile(put, []byte("dobra kopija"), 0o600), os.Chtimes(put, kad, kad)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	nova, err := kopirajBazu(baza, imeKopijeBaze, "0.0.92-alfa", "0.0.94-alfa", sada)
+	if err != nil || nova == "" {
+		t.Fatalf("nepotpuna kopija vrijedi kao svježa: %q %v", nova, err)
+	}
+	zelim := []string{dobre[1], dobre[2], nepotpuna, nepotpuna + "-wal.dio", filepath.Base(nova)}
+	slices.Sort(zelim)
+	if imena := imenaU(t, mapa); !slices.Equal(imena, zelim) {
+		t.Errorf("dok se nepotpuna ne da obrisati u mapi je %q, želim %q", imena, zelim)
+	}
+	if pise := dnevnik.String(); !strings.Contains(pise, "ne da se obrisati, pa se ne računa kao kopija") || strings.Contains(pise, "Obrisan je ostatak") {
+		t.Errorf("dnevnik: %s", pise)
+	}
+
+	if err := os.Remove(drzi); err != nil {
+		t.Fatal(err)
+	}
+	if kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.92-alfa", "0.0.94-alfa", sada.Add(time.Minute)); err != nil || kopija != "" {
+		t.Errorf("uz dobru svježu kopiju radi se nova: %q %v", kopija, err)
+	}
+	zelim = slices.DeleteFunc(zelim, func(ime string) bool { return strings.HasPrefix(ime, nepotpuna) })
+	if imena := imenaU(t, mapa); !slices.Equal(imena, zelim) {
+		t.Errorf("poslije sljedećeg kopiranja u mapi je %q, želim %q", imena, zelim)
+	}
+}
+
 // Kopija koje više nema ne nastaje kao prazna baza kad joj treba upisati WAL
 func TestSpojiWALBezKopije(t *testing.T) {
 	put := filepath.Join(t.TempDir(), "gocop.db"+nastavakRadne)

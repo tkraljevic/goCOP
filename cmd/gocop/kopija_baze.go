@@ -257,6 +257,11 @@ func kopirajSWalom(baza, u string) error {
 // instalacija za Linux
 const nastavakRadne = ".dio"
 
+// ostatakWALa stoji uz kopiju baze čiji WAL nije dovršen. Do izdanja 0.0.93
+// baza je ime kopije dobila prije nego je WAL bio kopiran, pa kopija uz koju je
+// takav ostatak nije potpuna.
+const ostatakWALa = "-wal" + nastavakRadne
+
 // makniRadnu briše nedovršenu kopiju i datoteke uz nju
 func makniRadnu(radna string) {
 	for _, nastavak := range slices.Concat(pomocneDatoteke, []string{""}) {
@@ -265,27 +270,35 @@ func makniRadnu(radna string) {
 }
 
 // makniOstatke briše ostatke kopija koje nisu dovršene: sve što je ostalo pod
-// privremenim imenom, od programa, od Postave i od instalacije. Do izdanja
-// 0.0.93 baza je ime kopije dobila prije nego je WAL bio kopiran. Takva
-// kopija, uz koju je WAL još pod privremenim imenom, nije potpuna, pa se briše
-// i ona.
+// privremenim imenom, od programa, od Postave i od instalacije, i kopiju uz
+// koju je ostatak WAL-a. Što se sad ne da obrisati, briše sljedeće kopiranje.
 func makniOstatke(mapa, ime string) {
 	stavke, _ := os.ReadDir(mapa) // grešku čitanja mape javlja kopijeU odmah zatim
 	for _, s := range stavke {
 		if !strings.HasPrefix(s.Name(), ime+"-") {
 			continue
 		}
-		kopija, bezWALa := strings.CutSuffix(s.Name(), ".db-wal"+nastavakRadne)
 		if _, izaBaze, _ := strings.Cut(s.Name(), ".db"); !strings.Contains(izaBaze, nastavakRadne) {
 			continue
 		}
-		if bezWALa {
-			_ = os.Remove(filepath.Join(mapa, kopija+".db")) // ako ostane, potpunaKopija je odbije dok baza ima WAL
-		}
-		if err := os.Remove(filepath.Join(mapa, s.Name())); err == nil {
+		if err := makniOstatak(filepath.Join(mapa, s.Name())); err == nil {
 			log.Printf("Obrisan je ostatak kopije baze koja nije dovršena: %s", s.Name())
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			log.Printf("Kopija baze koja nije dovršena ne da se obrisati, pa se ne računa kao kopija: %v", err)
 		}
 	}
+}
+
+// makniOstatak briše ostatak na putu put. Uz ostatak WAL-a prvo se briše
+// kopija: dok se ona ne da obrisati (npr. drži je antivirus), ostaje i ostatak,
+// jer se samo po njemu vidi da kopija nije potpuna (kopijeU).
+func makniOstatak(put string) error {
+	if kopija, bezWALa := strings.CutSuffix(put, ".db"+ostatakWALa); bezWALa {
+		if err := os.Remove(kopija + ".db"); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return os.Remove(put)
 }
 
 // potpunaKopija javlja ima li kopija sve što i baza. Kopija nije potpuna kad
@@ -404,7 +417,9 @@ type kopijaBaze struct {
 	kad time.Time
 }
 
-// kopijeU su kopije baze u mapi (<ime>-*.db), najnovija prva
+// kopijeU su kopije baze u mapi (<ime>-*.db), najnovija prva. Kopija uz koju
+// je ostatak WAL-a nije potpuna, pa se ne broji: ne smije zamijeniti novu, ni
+// zauzeti mjesto jedne od tri koje ostaju.
 func kopijeU(mapa, ime string) ([]kopijaBaze, error) {
 	stavke, err := os.ReadDir(mapa)
 	if err != nil {
@@ -415,8 +430,12 @@ func kopijeU(mapa, ime string) ([]kopijaBaze, error) {
 		if !strings.HasPrefix(s.Name(), ime+"-") || !strings.HasSuffix(s.Name(), ".db") {
 			continue
 		}
+		put := filepath.Join(mapa, s.Name())
+		if _, err := os.Lstat(put + ostatakWALa); !errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if info, err := s.Info(); err == nil {
-			out = append(out, kopijaBaze{put: filepath.Join(mapa, s.Name()), kad: info.ModTime()})
+			out = append(out, kopijaBaze{put: put, kad: info.ModTime()})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].kad.After(out[j].kad) })
