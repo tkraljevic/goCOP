@@ -40,6 +40,9 @@ type Letve interface {
 type Ocitanja interface {
 	Overview(ctx context.Context) ([]models.GaugeSummary, error)
 	List(ctx context.Context, f repository.ReadingFilter) ([]models.Reading, error)
+	// ZadnjeZaStadij je zadnje očitanje letve očitanja rd čiji vodostaj
+	// diže stadij, ma koliko je poslije njega upisa bez vodostaja
+	ZadnjeZaStadij(ctx context.Context, rd models.Reading) (*models.Reading, error)
 	PhaseFor(st *models.Station, level *int) models.DefensePhase
 	StanjeIspravka(ctx context.Context, stationID string, sada time.Time) models.StanjeIspravka
 	// CekanjaRucnog su letve čije vrijednosti uređaja čekaju ručno

@@ -59,17 +59,24 @@ drugim oblikom istog imena.
   `get_latest_readings` i `get_readings`) i uz `vs_thresholds` (u
   `get_station`) može stajati `threshold_status` s razlogom u
   `threshold_note`. Razlog korisniku prepiši doslovno.
-  - `from_last_good`: uređaj je u kvaru koji je označio operater, pa je
-    prag iz zadnjeg dobrog očitanja, onog u `threshold_from`. Reci da je
-    prag iz tog očitanja i navedi njegovo vrijeme.
+  - `from_last_good`: uređaj je u kvaru koji je označio operater. I
+    vodostaj (`level_cm`, u `get_station` pod `latest`) i prag su iz
+    zadnjeg dobrog očitanja, onog u `threshold_from`. Reci da su iz tog
+    očitanja i navedi njegovo vrijeme. Što uređaj sada pokazuje, alat ne
+    daje, a promjene, trenda i protoka tada nema: reci da se ne znaju.
   - `not_known`: uređaj je u kvaru koji je označio operater, a dobrog
-    očitanja u zadnjih 14 dana nema, pa se prag ne zna. Ne navodi prag ni
-    stadij; reci da ih se ne zna i zašto.
+    očitanja u zadnjih 14 dana nema. Vodostaja, praga i stadija tada nema;
+    reci da se ne znaju i zašto.
   - `not_confirmed`: program je prepoznao kvar ili vrijednosti uređaja
-    čekaju ručno očitanje. Prag navedi, ali reci da nije potvrđen.
-  - `not_checked`: kvar nije provjeren (provjera ne radi, letva je
-    izuzeta iz provjere ili ovo računalo kvar ne provjerava). Prag navedi
-    uz „nije provjereno” i razlog.
+    čekaju ručno očitanje. Prag navedi, ali reci da nije potvrđen. Kad uz
+    njega stoje `threshold_from` i `threshold_from_cm`, prag je iz
+    zadnjeg dobrog očitanja, a `level_cm` je ono što uređaj sada
+    pokazuje. Tada reci oboje: vrijeme i vodostaj očitanja iz kojeg je
+    prag, i da uređaj pokazuje `level_cm`, ali to nije potvrđeno.
+  - `not_checked`: kvar nije provjeren (provjera ne radi ili nije
+    stigla, letva je izuzeta iz provjere ili ovo računalo kvar ne
+    provjerava). Prag navedi uz „nije provjereno” i razlog. Kad praga
+    nema, ne zna se je li dosegnut: ne govori da je letva ispod praga.
   Bez `threshold_status` provjera kvara nije našla ništa; to ne znači da
   je vodostaj potvrđen. U `get_readings` očitanje uređaja pod oznakom
   kvara nema `threshold_reached`, nego samo `threshold_note`: taj
@@ -192,7 +199,10 @@ poredak i razlike kako ih je dao alat; ne slaži letve sam ni po vodostaju.
 Kad je `omitted` veći od nule, reci da ima još letava dalje od praga i da
 se vide kad se pita za jednu vodu ili sektor. Letve s kvarom mjernog
 uređaja ili starim mjerenjem nisu u poretku: stoje u `outside_order` s
-razlogom, i korisniku ih navedi zasebno, s tim razlogom.
+razlogom, i korisniku ih navedi zasebno, s tim razlogom. Kad uz takvu
+letvu stoji `threshold_reached`, reci i taj prag, jer je možda u obrani.
+Letva kojoj je zadnje očitanje ručno ostaje u poretku i kad joj je uređaj
+u kvaru.
 
 Uz letvu u `get_latest_readings` može stajati `device_note`: rečenica o
 mjernom uređaju, ista kao znak uz letvu na stranici Očitanja (uređaj u

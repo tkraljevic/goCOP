@@ -159,19 +159,21 @@ func (iz IzvoriOcitanja) premaPragu(ctx context.Context, out *OdgovorZadnjih, le
 	out.Note = napomenaPremaPragu(*out)
 }
 
-// razlogIzvanPoretka kaže zašto vodostaj letve nije za poredak: staro ili
-// upitno mjerenje, kvar uređaja ili vrijednosti uređaja koje čekaju ručno
-// očitanje; prazno kad je za poredak. Ručno očitanje je za poredak i kad je
+// razlogIzvanPoretka kaže zašto vodostaj letve nije za poredak: ručna oznaka
+// kvara, staro ili upitno mjerenje, kvar uređaja ili vrijednosti uređaja
+// koje čekaju ručno očitanje; prazno kad je za poredak. Uz ručnu oznaku je
+// razlog uvijek kvar, i kad je zadnje dobro očitanje ručno ili staro, jer
+// sadašnjeg vodostaja nema. Zadnje ručno očitanje je za poredak i kad je
 // uređaj u kvaru, jer vodostaj nije iz uređaja. Kad se kvar ne da
 // provjeriti, letva ostaje u poretku.
 func (iz IzvoriOcitanja) razlogIzvanPoretka(ctx context.Context, st models.Station, z ZadnjeJa) string {
 	switch {
+	case z.oznacen:
+		return razlogKvara(KvarJa{oznacen: true})
 	case z.Stale:
 		return fmt.Sprintf(razlogStaro, z.AgeHours)
 	case z.TimeNote != "":
 		return razlogUpitnoVrijeme
-	case z.LevelCm == nil && z.ThresholdStatus != "":
-		return razlogKvara(KvarJa{oznacen: true}) // A bez dobrog očitanja
 	case z.Source == IzvorRucno:
 		return ""
 	}

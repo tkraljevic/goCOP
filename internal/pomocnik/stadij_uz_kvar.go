@@ -115,7 +115,10 @@ func stadijUzKvar(s service.StanjeOcitanja, rd models.Reading, bez string, dosez
 func izDobrog(razlog string, d *models.Reading, neprovjereno bool) StadijUzKvarJa {
 	switch {
 	case d == nil && neprovjereno:
-		return StadijUzKvarJa{ThresholdStatus: PragNeprovjeren, ThresholdNote: razlog + uzNeprovjereno}
+		if razlog != service.RazlogProvjeraNeRadi { // taj razlog to već kaže
+			razlog += uzNeprovjereno
+		}
+		return StadijUzKvarJa{ThresholdStatus: PragNeprovjeren, ThresholdNote: razlog}
 	case d == nil:
 		return StadijUzKvarJa{ThresholdStatus: PragNepoznat, ThresholdNote: napomenaBezDobrog}
 	case neprovjereno:

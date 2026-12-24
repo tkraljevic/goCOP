@@ -66,7 +66,8 @@ func alatGetLatestReadings(iz IzvoriOcitanja) Alat {
 			"nekog stadija zadaj threshold: tada dolazi najviše 15 letava najbližih pragu, svaka s vs_threshold " +
 			"(koliko do praga nedostaje ili za koliko je iznad), već poredanih; poredak i razlike prepiši, ne " +
 			"računaj. Letve s kvarom mjernog uređaja ili starim mjerenjem nisu u poretku nego u outside_order, " +
-			"s razlogom. device_note je rečenica o mjernom uređaju letve (kvar, ispravak na terenu, vrijednosti " +
+			"s razlogom i pragom na kojem su (threshold_reached); letva sa zadnjim ručnim očitanjem ostaje u " +
+			"poretku. Uz threshold_status from_last_good level_cm i at su iz zadnjeg dobrog očitanja. device_note je rečenica o mjernom uređaju letve (kvar, ispravak na terenu, vrijednosti " +
 			"koje čekaju ručno očitanje), ista kao znak uz letvu na stranici. Uz kvar ili čekanje ručnog očitanja " +
 			"vodostaj uređaja ne navodi kao pouzdan, a uz vodu ispod dosega uređaja prava voda je niža od level_cm. " +
 			"Uz ispravak na terenu level_cm je već ispravljen: navedi ga i reci da je ispravljen, ne oduzimaj " +
@@ -401,10 +402,11 @@ func (iz IzvoriOcitanja) ocitanjeJa(st *models.Station, rd models.Reading) Ocita
 
 // uzKvar dodaje očitanju stanje praga uz kvar mjernog uređaja (s), kao
 // tablica stranice letve: vrijednost uređaja pod ručnom oznakom nema prag,
-// nego samo razlog, a u B i C prag ostaje uz threshold_status.
+// nego samo razlog, a u B i C prag ostaje uz threshold_status. Upis bez
+// vodostaja (samo temperatura vode ili led) o uređaju ne govori ništa.
 func (o *OcitanjeJa) uzKvar(s service.StanjeOcitanja, rd models.Reading, bez string, sad time.Time) {
 	switch {
-	case neprovjerenoStaro(s, rd, sad):
+	case rd.LevelCm == nil, neprovjerenoStaro(s, rd, sad):
 		return
 	case s.Slucaj == service.KvarOznacen:
 		o.Threshold, o.StadijUzKvarJa = "", StadijUzKvarJa{ThresholdNote: s.Razlog}
@@ -509,6 +511,8 @@ type ZadnjeJa struct {
 	DeviceNote string `json:"device_note,omitempty"`
 	// VsThreshold je vodostaj prema pragu iz ulaza threshold
 	VsThreshold *PragLetveJa `json:"vs_threshold,omitempty"`
+	// oznacen: uređaj je pod ručnom oznakom kvara (A)
+	oznacen bool
 }
 
 // upitZadnjih je ulaz alata get_latest_readings
@@ -582,14 +586,22 @@ func zadnjeJa(l letvaUzSazetak, sad time.Time) ZadnjeJa {
 
 // zadnjeUzKvar je zadnje očitanje letve sa stanjem praga uz kvar mjernog
 // uređaja; prag je onaj sa zaslona (FazaUzKvar), pa u A i B može biti iz
-// zadnjeg dobrog očitanja. U A bez dobrog očitanja nema ni vodostaja: na
-// zaslonu je tada crtica, a ne broj uređaja u kvaru.
+// zadnjeg dobrog očitanja. Pod ručnom oznakom kvara (A) i vodostaj je iz
+// zadnjeg dobrog, bez promjene, a bez dobrog ga nema: broj uređaja u kvaru
+// se ne daje, kao ni na zaslonu.
 func (iz IzvoriOcitanja) zadnjeUzKvar(ctx context.Context, l letvaUzSazetak, sad time.Time) ZadnjeJa {
+	oznacen, imaDobro := l.g.Kvar != nil && l.g.Kvar.Oznacen, false
+	if oznacen && l.g.Kvar.Dobro != nil {
+		l.g.Latest, imaDobro = l.g.Kvar.Dobro, true
+	}
 	z := zadnjeJa(l, sad)
 	z.StadijUzKvarJa = iz.stadijPopisa(ctx, l)
 	z.Threshold = dosegnutiPrag(l.g.FazaUzKvar())
-	if k := l.g.Kvar; k != nil && k.Oznacen && k.Dobro == nil {
-		z.LevelCm, z.ChangeCm, z.FlowM3s, z.FlowHow = nil, nil, nil, ""
+	if oznacen {
+		z.oznacen, z.ChangeCm, z.FlowM3s, z.FlowHow = true, nil, nil, ""
+		if !imaDobro {
+			z.LevelCm = nil
+		}
 	}
 	return z
 }

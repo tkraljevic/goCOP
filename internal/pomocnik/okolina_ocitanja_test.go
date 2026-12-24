@@ -97,6 +97,12 @@ func novaOkolinaOcitanja(t *testing.T) *okolinaOcitanja {
 	return o
 }
 
+// dodajTemperaturu upisuje Ravnici ručni upis samo s temperaturom vode
+func (o *okolinaOcitanja) dodajTemperaturu(kad time.Time) error {
+	return repository.NewReadingRepository(o.baza, ledger.New(o.baza, "cvor-p")).Create(context.Background(),
+		&models.Reading{StationID: o.ravnica.ID.String(), MeasuredAt: kad, TempC: new(4.5), Source: models.ReadingSourceManual, Observer: "vodočuvar"})
+}
+
 // letva upisuje izmišljenu letvu u registar, po izboru na dionicu
 func (o *okolinaOcitanja) letva(t *testing.T, postaje *repository.StationRepository, st models.Station, dionica string) *models.Station {
 	t.Helper()
@@ -179,6 +185,7 @@ type laznaOcitanja struct {
 	pregled, popis error
 	cekanja        map[string]models.CekanjeRucnog
 	ispravci       map[string]int
+	zadnje         *models.Reading // zadnje čiji vodostaj diže stadij
 }
 
 func (l laznaOcitanja) Overview(context.Context) ([]models.GaugeSummary, error) {
@@ -186,6 +193,9 @@ func (l laznaOcitanja) Overview(context.Context) ([]models.GaugeSummary, error) 
 }
 func (l laznaOcitanja) List(context.Context, repository.ReadingFilter) ([]models.Reading, error) {
 	return nil, l.popis
+}
+func (l laznaOcitanja) ZadnjeZaStadij(context.Context, models.Reading) (*models.Reading, error) {
+	return l.zadnje, l.popis
 }
 func (l laznaOcitanja) PhaseFor(*models.Station, *int) models.DefensePhase {
 	return models.PhaseUnknown

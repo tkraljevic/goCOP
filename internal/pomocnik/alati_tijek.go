@@ -59,8 +59,8 @@ type TijekJa struct {
 	Change24hFromAt  *time.Time `json:"change_24h_from_at,omitempty"`
 	Change24hBasis   string     `json:"change_24h_basis,omitempty"`
 	Change24hUnknown string     `json:"change_24h_unknown,omitempty"`
-	Trend            string     `json:"trend"`
-	TrendBasis       string     `json:"trend_basis"`
+	Trend            string     `json:"trend,omitempty"` // prazno samo uz ručnu oznaku kvara
+	TrendBasis       string     `json:"trend_basis,omitempty"`
 }
 
 // VodostajUJa je vodostaj u jednom trenutku (najviši ili najniži u
