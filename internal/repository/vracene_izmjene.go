@@ -129,9 +129,9 @@ func usporediRacune(ctx context.Context, db *sql.DB, prije []racunPrije) ([]Vrac
 		if err != nil && !obrisan {
 			return out, err
 		}
-		v := VracenaIzmjena{Racun: p.id, Ime: p.u.FullName, Pregledati: p.potvrdjeno && !obrisan && drugaPrava(p.vazeca, poslije), Kad: kad, Vraceno: stoSeVratilo(p.u, poslije)}
+		v := VracenaIzmjena{Racun: p.id, Ime: p.u.FullName, Pregledati: p.pregledati(poslije), Kad: kad, Vraceno: stoSeVratilo(p.u, poslije)}
 		if obrisan {
-			v.Vraceno = []string{"račun je opet obrisan"}
+			v.Vraceno, v.Pregledati = []string{"račun je opet obrisan"}, false
 		}
 		if len(v.Vraceno) > 0 || v.Pregledati {
 			out = append(out, v)
@@ -140,10 +140,14 @@ func usporediRacune(ctx context.Context, db *sql.DB, prije []racunPrije) ([]Vrac
 	return out, nil
 }
 
-// drugaPrava javlja da račun nema prava, uključenost ili lozinku iz verzije v
-func drugaPrava(v ledger.Version, u models.User) bool {
+// pregledati javlja da su uprava, uključenost ili lozinka na računu nakon
+// obnove ostale po potvrđenoj prijavi, a ne po verziji koja odlučuje
+func (p racunPrije) pregledati(u models.User) bool {
+	if !p.potvrdjeno {
+		return false
+	}
 	var iz userVersion
-	err := json.Unmarshal(v.Payload, &iz)
+	err := json.Unmarshal(p.vazeca.Payload, &iz)
 	return err != nil || u.IsGlobalAdmin != iz.IsGlobalAdmin || u.IsActive != iz.IsActive || u.PasswordHash != iz.PasswordHash
 }
 
