@@ -87,11 +87,7 @@ func TestPosaoKojiPadneJavljaZasto(t *testing.T) {
 // Panika u poslu ruši dretvu, a s njom i cijeli program — osim ako je uhvaćena.
 func TestPanikaUPosluNeRusiProgram(t *testing.T) {
 	r := NoviRegistar()
-	p := r.Pokreni("proba", "covjek", "", func(p *Posao) error {
-		var m map[string]int
-		m["pukni"] = 1
-		return nil
-	})
+	p := r.Pokreni("proba", "covjek", "", func(*Posao) error { panic("pukni") })
 	s := cekajKraj(t, p)
 	if s.Stanje != Pao {
 		t.Fatalf("stanje %q", s.Stanje)
