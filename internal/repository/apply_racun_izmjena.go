@@ -138,7 +138,7 @@ func vrijemeNoveIzmjene(ctx context.Context, tx *sql.Tx, id string) (time.Time, 
 
 // verzijeRacunaZaCuvanje su verzije računa koje sažimanje ne smije obrisati,
 // uz one koje čuva i inače: zadnja prava izmjena, zadnji spomenik, najkasnija
-// prijava, izmjena zbog koje je neka verzija zastarjela i svaka izmjena prava
+// prijava, sama izmjena kad su je poslije ponovile prijave, izmjena zbog koje je neka verzija zastarjela i svaka izmjena prava
 // s potpisanom potvrdom. Bez njih bi zastarjela prijava, i ona koja stigne tek
 // poslije sažimanja, opet izgledala kao izmjena.
 func verzijeRacunaZaCuvanje(ctx context.Context, tx *sql.Tx) ([]string, error) {
@@ -177,6 +177,25 @@ func zaCuvanje(verzije []ledger.Version) []string {
 	for _, z := range stare {
 		out = append(out, z.zbog.VersionID)
 	}
+	out = append(out, prvaZadnjeIzmjene(vrijede))
 	prijava, _ := najkasnijaPrijava(verzije)
 	return append(out, prijava.VersionID)
+}
+
+// prvaZadnjeIzmjene je oznaka prve od živih verzija s najkasnijim vremenom
+// izmjene. To je sama izmjena, a ostale su prijave koje je ponavljaju. Kad
+// poslije sažimanja stigne izmjena nastala između njih, ona ih učini
+// zastarjelima, pa bez prve od računa ne bi ostalo ništa što vrijedi.
+func prvaZadnjeIzmjene(vrijede []ledger.Version) string {
+	prva := ""
+	var kad time.Time
+	for _, v := range vrijede {
+		if v.Archived {
+			continue
+		}
+		if t := vrijemeIzmjene(v); prva == "" || t.After(kad) {
+			prva, kad = v.VersionID, t
+		}
+	}
+	return prva
 }

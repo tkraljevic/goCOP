@@ -1,10 +1,17 @@
 package repository
 
 import (
+	"fmt"
+	"math/rand"
+	"os"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 
 	"gocop/internal/models"
+
+	"github.com/google/uuid"
 )
 
 // Što sažimanje mora zadržati od računa da ono što stigne tek poslije njega
@@ -75,6 +82,143 @@ func TestPrijavaKojaStignePoslijeSazimanja(t *testing.T) {
 				if ceka := cekajuVerzije(t, c); len(ceka) != 0 {
 					t.Errorf("%s, %s: čeka %v", naziv, c.ime, ceka)
 				}
+			}
+		}
+	}
+}
+
+// Račun nastao prije roka sažimanja dobije upravu na računalu bez veze, a
+// ured u međuvremenu zabilježi prijavu i sažme knjigu. Kad promjena stigne i
+// odbije se, račun i njegova dužnost ostaju u uredu kakvi su bili.
+func TestSazimanjeCuvaIzmjenuIspredPrijave(t *testing.T) {
+	m := novaMreza(t, laptopMreze, treceRacunalo)
+	k, kasni, ured := m.kljucem, m.ostala[0], m.ostala[1]
+	u := noviRacun("ana.anic")
+	nuzno(t, m.racuni(k).CreateUser(&u, &models.Duty{Role: models.RoleNationalDeputy, ScopeType: models.ScopeAll, IsActive: true}))
+	razmijeniPoGranici(t, k, kasni, ured)
+	pricekaj()
+	izmijeniRacun(t, m.racuni(kasni), u.ID, func(u *models.User) { u.IsGlobalAdmin = true })
+	pricekaj()
+	nuzno(t, m.racuni(ured).MarkLogin(u.ID, time.Now()))
+	drugi := noviRacun("ivo.ivic") // da zadnji upis računala s ključem ne bude račun o kojem je riječ
+	nuzno(t, m.racuni(k).CreateUser(&drugi, nil))
+	razmijeniPoGranici(t, k, ured)
+	sazmiSve(t, ured)
+	razmijeniPoGranici(t, k, kasni, ured)
+	provjeri := func(kada string) {
+		t.Helper()
+		for _, c := range []*cvor{k, ured} {
+			if a, d := stupacRacuna(t, c, u.ID, "is_global_admin"), brojRedaka(t, c.db, `SELECT COUNT(*) FROM duties WHERE user_id = ?`, u.ID.String()); a != "0" || d != 1 {
+				t.Errorf("%s, %s: uprava %q, a treba 0; dužnosti %d, a treba 1", kada, c.ime, a, d)
+			}
+		}
+	}
+	provjeri("dok promjena čeka")
+	for _, v := range cekajuVerzije(t, k) {
+		nuzno(t, OdbijPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, v, tkoOdlucuje))
+	}
+	razmijeniPoGranici(t, k, kasni, ured)
+	pokreniIznova(t, k, kasni, ured)
+	provjeri("poslije odbijanja")
+}
+
+// slikaRacuna je ono što računalo pokazuje o računu i što od njega čeka
+func slikaRacuna(t *testing.T, c *cvor, id uuid.UUID) string {
+	t.Helper()
+	var ceka []string
+	for _, p := range cekaju(t, c) {
+		if p.Zapis == id.String() {
+			ceka = append(ceka, p.VersionID)
+		}
+	}
+	slices.Sort(ceka)
+	out := fmt.Sprintf("dužnosti %d, čeka %v", brojRedaka(t, c.db, `SELECT COUNT(*) FROM duties WHERE user_id = ?`, id.String()), ceka)
+	for _, s := range []string{"password_hash", "phone", "is_active", "is_global_admin", "COALESCE(last_login_at, '')"} {
+		out += ", " + s + " " + stupacRacuna(t, c, id, s)
+	}
+	return out
+}
+
+// U slučajnim nizovima izmjena i prijava dva računala sažimaju kad stignu,
+// jedno je cijelo vrijeme bez veze i javi se tek na kraju, a jedno samo prima
+// i nikad ne sažima. Kad računalo s ključem odbije što je kasno stiglo, sva
+// poslije ponovnog pokretanja pokazuju isto što i ono koje nije sažimalo.
+func TestSazimanjeINajkasnijeRacunalo(t *testing.T) {
+	nizova := 20
+	if n, err := strconv.Atoi(os.Getenv("GOCOP_NIZOVA")); err == nil {
+		nizova = n
+	}
+	for sjeme := range nizova {
+		t.Run(strconv.Itoa(sjeme), func(t *testing.T) { nizSNajkasnijim(t, rand.New(rand.NewSource(int64(sjeme)))) })
+	}
+}
+
+func nizSNajkasnijim(t *testing.T, r *rand.Rand) {
+	m := novaMreza(t, laptopMreze, treceRacunalo, "ured-bez-sazimanja")
+	k, kasni, ured, cijelo := m.kljucem, m.ostala[0], m.ostala[1], m.ostala[2]
+	sva := []*cvor{k, kasni, ured, cijelo}
+	for _, c := range sva {
+		uzDrugogAdministratora(t, c)
+	}
+	var racuni []uuid.UUID
+	for i, u := range []models.User{noviRacun("ana.anic"), noviAdmin("iva.ivic")} {
+		var d *models.Duty
+		if i == 0 {
+			d = &models.Duty{Role: models.RoleNationalDeputy, ScopeType: models.ScopeAll, IsActive: true}
+		}
+		nuzno(t, m.racuni(k).CreateUser(&u, d))
+		racuni = append(racuni, u.ID)
+	}
+	razmijeniPoGranici(t, sva...)
+	odluci := func(potvrdi bool) {
+		for _, v := range cekajuVerzije(t, k) {
+			odluka := OdbijPromjenuPrava
+			if potvrdi && r.Intn(2) == 0 {
+				odluka = PotvrdiPromjenuPrava
+			}
+			_ = odluka(ctxRaz, k.db, k.rec, m.potpis, v, tkoOdlucuje) // prethodna odluka smije ukinuti ovu
+		}
+	}
+	for n := range 25 {
+		pricekaj()
+		c, id := []*cvor{k, kasni, ured}[r.Intn(3)], racuni[r.Intn(2)]
+		switch q := r.Intn(12); {
+		case q < 4: // račun koji čeka odluku izmjenu odbije, što ovdje ne smeta
+			if u, err := m.racuni(c).GetUserByID(id); err == nil && u != nil {
+				[]func(){
+					func() { u.Phone = strconv.Itoa(n) },
+					func() { u.PasswordHash = "l" + strconv.Itoa(n) },
+					func() { u.IsActive = !u.IsActive },
+					func() { u.IsGlobalAdmin = !u.IsGlobalAdmin },
+				}[r.Intn(4)]()
+				_ = m.racuni(c).UpdateUser(u)
+			}
+		case q < 7:
+			_ = m.racuni(c).MarkLogin(id, time.Now().Add(time.Duration(n)*25*time.Hour))
+		case q < 9:
+			razmijeniPoGranici(t, k, ured, cijelo)
+		case q < 11:
+			if c != kasni {
+				sazmiSve(t, c)
+			}
+		default:
+			odluci(true)
+		}
+	}
+	razmijeniPoGranici(t, k, ured, cijelo)
+	sazmiSve(t, ured)
+	razmijeniPoGranici(t, []*cvor{k, ured}[r.Intn(2)], kasni)
+	razmijeniPoGranici(t, sva...)
+	for n := 0; len(cekajuVerzije(t, k)) > 0 && n < 10; n++ {
+		odluci(false)
+		razmijeniPoGranici(t, sva...)
+	}
+	pokreniIznova(t, sva...)
+	for i, id := range racuni {
+		treba := slikaRacuna(t, cijelo, id)
+		for _, c := range []*cvor{k, kasni, ured} {
+			if ima := slikaRacuna(t, c, id); ima != treba {
+				t.Errorf("račun %d, %s:\n ima   %s\n treba %s", i, c.ime, ima, treba)
 			}
 		}
 	}
