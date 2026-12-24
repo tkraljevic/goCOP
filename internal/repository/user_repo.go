@@ -665,7 +665,7 @@ func (r *UserRepository) UpdateUser(u *models.User) error {
 func (r *UserRepository) RacunObrisan(id uuid.UUID) (bool, error) {
 	ctx := context.Background()
 	obrisan := false
-	tx, err := r.db.BeginTx(ctx, nil)
+	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true}) // ne čeka tuđi upis
 	if err == nil {
 		defer tx.Rollback()
 		obrisan, err = zapisObrisan(ctx, tx, EntityUsers, id.String())
