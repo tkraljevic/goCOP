@@ -261,7 +261,7 @@ func (s *PotpisService) Simulirani(ctx context.Context, u *models.User) (*potpis
 }
 
 // Prekljucaj zaključava ključ novom lozinkom kad osoba mijenja lozinku
-// računa; bez ključa nema što raditi
+// računa; bez ključa, ili kad ga nova već otvara, nema što raditi
 func (s *PotpisService) Prekljucaj(ctx context.Context, userID, stara, nova string) error {
 	if s == nil {
 		return nil
@@ -272,7 +272,11 @@ func (s *PotpisService) Prekljucaj(ctx context.Context, userID, stara, nova stri
 	}
 	z, err := potpis.Prekljucaj(zapisUPotpis(k), stara, nova)
 	if errors.Is(err, potpis.ErrLozinka) {
-		return errors.New("tvoj potpisni ključ zaključan je nekom ranijom lozinkom. Na profilu napravi novi ključ, pa ponovno promijeni lozinku; ako ne možeš, zamoli administratora da ti poništi lozinku")
+		// ostalo od promjene lozinke koja nije uspjela do kraja
+		if _, e := potpis.Otkljucaj(zapisUPotpis(k), nova); e == nil {
+			return nil
+		}
+		return errors.New("tvoj potpisni ključ zaključan je nekom ranijom lozinkom. Ako ti promjena lozinke maloprije nije uspjela, upiši istu novu lozinku kao tada. Inače na profilu napravi novi ključ, pa ponovno promijeni lozinku; ako ne možeš, zamoli administratora da ti poništi lozinku")
 	}
 	if err != nil {
 		return err
