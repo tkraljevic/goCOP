@@ -133,3 +133,23 @@ func TestPrvoRucno(t *testing.T) {
 		}
 	}
 }
+
+// Ručno se s uređajem ne slaže kad ispravak ne prati razliku, bilo da ona
+// čeka potvrdu ili je veća od najvećeg ispravka.
+func TestNeSlazeSe(t *testing.T) {
+	for ime, x := range map[string]struct {
+		s     StanjeIspravka
+		zelim bool
+	}{
+		"slaže se":             {StanjeIspravka{RucnoCm: 301, SirovoCm: 300, ImaRucno: true}, false},
+		"nova razlika":         {StanjeIspravka{RucnoCm: 340, SirovoCm: 300, ImaRucno: true}, true},
+		"potvrđena razlika":    {StanjeIspravka{RucnoCm: 340, SirovoCm: 300, PomakCm: 40, ImaRucno: true}, false},
+		"velika razlika":       {StanjeIspravka{RucnoCm: 301 + NajveciIspravak, SirovoCm: 300, ImaRucno: true}, true},
+		"velika prema dolje":   {StanjeIspravka{RucnoCm: 299 - NajveciIspravak, SirovoCm: 300, PomakCm: 40, ImaRucno: true}, true},
+		"bez uređaja uz ručno": {StanjeIspravka{RucnoCm: 340}, false},
+	} {
+		if g := x.s.NeSlazeSe(); g != x.zelim {
+			t.Errorf("%s: %v", ime, g)
+		}
+	}
+}

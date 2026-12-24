@@ -281,35 +281,42 @@ func TestCekanjeJedneLetveNeZaustavljaOstale(t *testing.T) {
 
 // Od kojeg se ručnog niz s uređajem ne slaže: samo račun prognoze gleda i
 // ručna ispred onoga od kojega se čeka. Niz prekida ručno koje je razliku
-// potvrdilo i ručno uz koje uređaj nije javljao.
+// potvrdilo i ručno uz koje uređaj nije javljao, a nepouzdano ručno ga ni
+// prekida ni produljuje. Razlika se mjeri prema ispravku koji je vrijedio
+// poslije tog ručnog, i kad je ispravak u međuvremenu ukinut.
 func TestRucnaZaredomNeSlazuSe(t *testing.T) {
 	pocetak := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	sat := func(h float64) time.Time { return pocetak.Add(time.Duration(h * float64(time.Hour))) }
 	type ocitano struct {
-		h  float64
-		cm int
+		h                float64
+		cm               int
+		kvaliteta, vrsta string
 	}
 	for ime, x := range map[string]struct {
 		rucna     []ocitano
-		potvrda   int    // od tog sata uređaj je ispravljen za +30
+		ispravak  [2]int // od prvog do drugog sata uređaj je ispravljen za +30
 		rupa      [2]int // sati u kojima uređaj šuti
 		od, prvo  float64
 		stanje    models.StanjeCekanja
 		bezRanije bool
 	}{
-		"samo zadnje":     {rucna: []ocitano{{10, 271}, {20, 300}}, od: 20, prvo: 20, stanje: models.CekaDrugoRucno, bezRanije: true},
-		"jedino":          {rucna: []ocitano{{20, 300}}, od: 20, prvo: 20, stanje: models.CekaDrugoRucno, bezRanije: true},
-		"tri zaredom":     {rucna: []ocitano{{5, 290}, {10, 271}, {20, 300}, {23, 320}, {26, 340}}, od: 26, prvo: 20, stanje: models.CekaDrugoRucno},
-		"potvrda prekida": {rucna: []ocitano{{10, 271}, {20, 300}, {23, 302}, {26, 330}}, potvrda: 24, od: 26, prvo: 26, stanje: models.CekaDrugoRucno, bezRanije: true},
-		"uređaj je šutio": {rucna: []ocitano{{17, 300}, {20.5, 320}, {26, 340}}, rupa: [2]int{19, 22}, od: 26, prvo: 26, stanje: models.CekaDrugoRucno, bezRanije: true},
-		"veća od 150":     {rucna: []ocitano{{10, 271}, {17, 300}, {20, 440}, {23, 460}}, od: 20, prvo: 17, stanje: models.RazlikaVecaOd150},
+		"samo zadnje":            {rucna: []ocitano{{h: 10, cm: 271}, {h: 20, cm: 300}}, od: 20, prvo: 20, stanje: models.CekaDrugoRucno, bezRanije: true},
+		"jedino":                 {rucna: []ocitano{{h: 20, cm: 300}}, od: 20, prvo: 20, stanje: models.CekaDrugoRucno, bezRanije: true},
+		"tri zaredom":            {rucna: []ocitano{{h: 5, cm: 290}, {h: 10, cm: 271}, {h: 20, cm: 300}, {h: 23, cm: 320}, {h: 26, cm: 340}}, od: 26, prvo: 20, stanje: models.CekaDrugoRucno},
+		"potvrda prekida":        {rucna: []ocitano{{h: 10, cm: 271}, {h: 20, cm: 300}, {h: 23, cm: 302}, {h: 26, cm: 330}}, ispravak: [2]int{24, 30}, od: 26, prvo: 26, stanje: models.CekaDrugoRucno, bezRanije: true},
+		"uređaj je šutio":        {rucna: []ocitano{{h: 17, cm: 300}, {h: 20.5, cm: 320}, {h: 26, cm: 340}}, rupa: [2]int{19, 22}, od: 26, prvo: 26, stanje: models.CekaDrugoRucno, bezRanije: true},
+		"veća od 150":            {rucna: []ocitano{{h: 10, cm: 271}, {h: 17, cm: 300}, {h: 20, cm: 440}, {h: 23, cm: 460}}, od: 20, prvo: 17, stanje: models.RazlikaVecaOd150},
+		"ukinut ispravak":        {rucna: []ocitano{{h: 10, cm: 271}, {h: 17, cm: 270}, {h: 20, cm: 440}, {h: 23, cm: 460}}, ispravak: [2]int{5, 24}, od: 20, prvo: 20, stanje: models.RazlikaVecaOd150, bezRanije: true},
+		"nepouzdano usred niza":  {rucna: []ocitano{{h: 10, cm: 271}, {h: 17, cm: 300}, {h: 20, cm: 271, vrsta: models.BiljeskaNepouzdano}, {h: 23, cm: 320}, {h: 26, cm: 340}}, od: 26, prvo: 17, stanje: models.CekaDrugoRucno},
+		"nepouzdano ispred niza": {rucna: []ocitano{{h: 10, cm: 271}, {h: 14, cm: 330, kvaliteta: models.QualityUncertain}, {h: 17, cm: 300}, {h: 20, cm: 320}}, od: 20, prvo: 17, stanje: models.CekaDrugoRucno},
+		"velika među manjima":    {rucna: []ocitano{{h: 10, cm: 271}, {h: 17, cm: 300}, {h: 20, cm: 440}, {h: 23, cm: 320}, {h: 26, cm: 340}}, od: 26, prvo: 17, stanje: models.CekaDrugoRucno},
 	} {
 		t.Run(ime, func(t *testing.T) {
 			o, kraj := novaOkolinaCekanja(t)
 			defer kraj()
 			for h := range 30 {
 				pomak := 0
-				if x.potvrda > 0 && h >= x.potvrda {
+				if h >= x.ispravak[0] && h < x.ispravak[1] {
 					pomak = 30
 				}
 				if x.rupa == [2]int{} || h < x.rupa[0] || h > x.rupa[1] {
@@ -317,7 +324,7 @@ func TestRucnaZaredomNeSlazuSe(t *testing.T) {
 				}
 			}
 			for _, r := range x.rucna {
-				o.rucno(o.bara, sat(r.h), r.cm)
+				o.rucnoS(o.bara, sat(r.h), r.cm, r.kvaliteta, r.vrsta)
 			}
 			c, err := o.readings.CekanjeRucnogZaPrognozu(o.ctx, o.bara.Code, sat(30))
 			if err != nil || !c.Od.Equal(sat(x.od)) || c.Stanje != x.stanje || !c.PrvoRucno().Equal(sat(x.prvo)) || c.NeSlazuSeOd.IsZero() != x.bezRanije {
