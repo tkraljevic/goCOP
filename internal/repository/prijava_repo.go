@@ -129,11 +129,52 @@ func (r *PrijavaRepository) smijeSeSpremiti(ctx context.Context, id string) erro
 	return smijeSePrepisati(p.Necitljivo, nil, "prijave")
 }
 
-// Save sprema prijavu, s verzijom u knjizi
-func (r *PrijavaRepository) Save(ctx context.Context, p *models.PrijavaSTerena) error {
+// Nacrt je između čitanja i upisa promijenjen ili obrisan, odnosno objavljen,
+// u drugoj kartici ili razmjenom; ništa se ne upisuje
+var (
+	ErrPrijavaIzmijenjena = errors.New("prijava je u međuvremenu promijenjena. Otvori je ponovno i provjeri.")
+	ErrPrijavaObjavljena  = errors.New("prijava je u međuvremenu objavljena i više se ne mijenja")
+)
+
+// vratiVrijemeIzmjene vraća prijavi vrijeme izmjene kad upis nije uspio, da se
+// ponovljeni pokušaj usporedi s onim što je pročitano
+func vratiVrijemeIzmjene(p *models.PrijavaSTerena, zateceno time.Time, err *error) {
+	if *err != nil {
+		p.UpdatedAt = zateceno
+	}
+}
+
+// nacrtKakavJeProcitan odbija upis preko nacrta koji nije onakav kakav je
+// pročitan u trenutku zateceno (nula: nov nacrt). Čita ga naredbom upisa koja
+// ga ne mijenja, pa ga do kraja transakcije nitko drugi ne mijenja.
+func nacrtKakavJeProcitan(ctx context.Context, tx *sql.Tx, id string, zateceno time.Time) error {
+	var objavljena bool
+	var izmijenjeno time.Time
+	err := tx.QueryRowContext(ctx, `UPDATE prijave SET updated_at = updated_at WHERE id = ? RETURNING objavljeno_at IS NOT NULL, updated_at`, id).
+		Scan(&objavljena, &izmijenjeno)
+	if errors.Is(err, sql.ErrNoRows) && zateceno.IsZero() {
+		return nil
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("čitanje prijave prije upisa: %w", err)
+	}
+	if objavljena {
+		return ErrPrijavaObjavljena
+	}
+	if err != nil || !izmijenjeno.Equal(zateceno) {
+		return ErrPrijavaIzmijenjena
+	}
+	return nil
+}
+
+// Save sprema prijavu, s verzijom u knjizi. Nacrt koji je poslije čitanja
+// promijenjen ili objavljen ne prepisuje (nacrtKakavJeProcitan).
+func (r *PrijavaRepository) Save(ctx context.Context, p *models.PrijavaSTerena) (err error) {
 	if err := r.smijeSeSpremiti(ctx, p.ID); err != nil {
 		return err
 	}
+	zateceno := p.UpdatedAt
+	defer vratiVrijemeIzmjene(p, zateceno, &err)
 	now := time.Now().UTC()
 	if p.ID == "" {
 		p.ID = uuid.Must(uuid.NewV7()).String()
@@ -147,6 +188,11 @@ func (r *PrijavaRepository) Save(ctx context.Context, p *models.PrijavaSTerena) 
 		return err
 	}
 	defer tx.Rollback()
+	if p.ObjavljenoAt == nil {
+		if err := nacrtKakavJeProcitan(ctx, tx, p.ID, zateceno); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.ExecContext(ctx, prijavaUpsert, prijavaArgs(p)...); err != nil {
 		return fmt.Errorf("upis prijave: %w", err)
 	}
@@ -169,11 +215,14 @@ func (r *PrijavaRepository) smijeSeObjaviti(ctx context.Context, id string, pdf 
 }
 
 // Objavi sprema objavljenu prijavu i njezin potpisani izvornik u jednoj
-// transakciji: ili oboje, ili ništa
-func (r *PrijavaRepository) Objavi(ctx context.Context, p *models.PrijavaSTerena, pdf []byte, sazetak string) error {
+// transakciji: ili oboje, ili ništa. Nacrt promijenjen dok se izrađivao PDF
+// ne objavljuje se (nacrtKakavJeProcitan): u PDF-u bi ostao stari tekst.
+func (r *PrijavaRepository) Objavi(ctx context.Context, p *models.PrijavaSTerena, pdf []byte, sazetak string) (err error) {
 	if err := r.smijeSeObjaviti(ctx, p.ID, pdf); err != nil {
 		return err
 	}
+	zateceno := p.UpdatedAt
+	defer vratiVrijemeIzmjene(p, zateceno, &err)
 	now := time.Now().UTC()
 	p.UpdatedAt = now
 	// bajtovi prvo u spremište (po otisku, ponovljivo), pa glavna baza u
@@ -188,9 +237,12 @@ func (r *PrijavaRepository) Objavi(ctx context.Context, p *models.PrijavaSTerena
 		return err
 	}
 	defer tx.Rollback()
-	// Broj se provjerava u istoj naredbi kojom se prijava objavljuje. To je
-	// prvi upis transakcije, pa druga objava između provjere i upisa ne može
-	// uzeti isti broj.
+	if err := nacrtKakavJeProcitan(ctx, tx, p.ID, zateceno); err != nil {
+		return err
+	}
+	// Broj se provjerava u istoj naredbi kojom se prijava objavljuje.
+	// Transakcija od čitanja nacrta drži bazu za upis, pa druga objava između
+	// provjere i upisa ne može uzeti isti broj.
 	res, err := tx.ExecContext(ctx, `UPDATE prijave SET broj = ?, godina = ?, status = ?, podaci = ?, objavljeno_at = ?, updated_at = ?
 		WHERE id = ? AND objavljeno_at IS NULL AND NOT EXISTS (`+brojPrijaveZauzet+`)`,
 		p.Broj, p.Godina, p.Status, prijavaArgs(p)[12], p.ObjavljenoAt.UTC(), now, p.ID,

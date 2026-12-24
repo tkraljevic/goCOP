@@ -440,6 +440,9 @@ func (s *PrijavaService) objaviSBrojem(ctx context.Context, p *models.PrijavaSTe
 		}
 		h := sha256.Sum256(pdf)
 		err = s.repo.Objavi(ctx, p, pdf, hex.EncodeToString(h[:]))
+		if errors.Is(err, repository.ErrPrijavaIzmijenjena) {
+			return fmt.Errorf("Prijava nije objavljena: %w", err)
+		}
 		if !errors.Is(err, repository.ErrBrojPrijaveZauzet) || pokusaj == pokusajaObjave {
 			return err
 		}
