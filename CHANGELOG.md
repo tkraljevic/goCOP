@@ -4,6 +4,62 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.94-alfa — u pripremi
+
+Upisano se više ne gubi kad se spremanje ne uspije: dnevni list vodočuvara i
+inventura vraćaju se s onim što je u njih već upisano. Listovi iz prosinca
+mogu se predati do 15. siječnja. Kad mađarska stranica ne radi, vodostaji
+njezinih letvi stižu iz drugog izvora.
+
+Nadogradi sva računala prije iduće inventure, jer je računalo sa starijim
+programom još broji po starom. Novo računalo prvi put pokreni ovim
+izdanjem. Ako je na njemu već pokretano starije izdanje, a računalo još
+nije upareno, kreni s praznom mapom podataka.
+
+- **Dnevni list koji se ne spremi.** Kad spremanje ili predaja ne uspije,
+  npr. zbog krive lozinke ili radnog vremena koje nije upisano, vodočuvar
+  dobiva natrag isti obrazac sa svim upisanim i s razlogom. Lozinka se ne
+  vraća. Ponovljena predaja otvara list koji je već predan.
+- **Listovi i prijave iz prosinca.** Nepredane listove iz prosinca vodočuvar
+  može dopuniti i predati do 15. siječnja. Do tada se objavljuju i prijave s
+  terena spremljene prošle godine. List za 31. prosinca otvoren prije ponoći
+  sprema se i poslije nje. Novi list za prošlu godinu i dalje se ne otvara.
+- **Listovi koji čekaju.** Broj na Naslovnoj i popis koji se otvori sad se
+  slažu, i kad su listovi iz različitih godina. Listovi iz ranije evidencije
+  više se ne broje među one koji čekaju ovjeru. Kad se listovi ne daju
+  pročitati, popis to kaže umjesto da bude prazan.
+- **Prijava s terena koja se ne može objaviti.** Nacrt to kaže već kad ga
+  spremiš, s razlogom, a gumba za objavu nema.
+- **Trajanje obrane.** Svugdje se broji po danima u kalendaru, s prvim i
+  zadnjim danom. Izvješće letve, Excel i stranice letve i dionice dosad su
+  brojili puna 24 sata, pa se njihov broj nije slagao s dnevnikom COP-a.
+- **Mađarske letve.** Kad vizugy.hu ne odgovara, vodostaji stižu s
+  DanubeHIS-a. Prva se čita letva s najstarijim vodostajem.
+- **Letva čija stranica Hrvatskih voda ne radi** dobiva vodostaj s popisa
+  postaja svaki sat, a ne jednom na dan. Kad je i taj vodostaj star, uz letvu
+  piše od kada je.
+- **Mađarska prognoza.** Bez jutrošnjeg vodostaja više nije pomaknuta za dan.
+  Kad jedna od dviju tablica, dunavska ili dravska, ne odgovori, zapiše se
+  druga.
+- **Inventura.** Neispravna roba broji se u svom retku. Kad se stanje
+  promijeni nakon spremanja nacrta, inventura se ne zaključuje, nego piše
+  koje retke treba ponovno prebrojiti. Roba koja je u međuvremenu stigla više
+  se ne otpisuje.
+- **Katalog sredstava.** „Vodi se prazno i napunjeno” ostaje isključeno kad
+  ga isključiš, a dok takve robe ima, program ga ne da isključiti i kaže gdje
+  je roba.
+- **Novo računalo u mreži** više ne vraća katalog sredstava, blagdane i
+  koeficijente obračuna na zadano.
+- **Kopija baze prije nadogradnje.** Nedovršena kopija više se ne računa kao
+  dobra, a njezin se ostatak briše. Vraćeno starije izdanje pokreće se i kad
+  na disku nema mjesta za novu kopiju. I drugo izdanje pokrenuto odmah
+  poslije prvog ima svoju kopiju baze.
+- **Fotografije s terena.** Kad se rok čuvanja ne da pročitati, program taj
+  dan ne briše ništa. Stranice Opcije i Pohrana kažu kad spremljeno nije
+  pročitano, da se ne spremi krivo preko dobrog.
+- **Paket arhive** koji stigne dok je arhiva zauzeta čeka i ugradi se sam, a
+  na Naslovnoj piše koliko ih čeka.
+
 ## 0.0.93-alfa — 24. 12. 2026.
 
 Broj bez mjerenja više ne izgleda kao mjerenje. Kartica Prognoze, alati i
