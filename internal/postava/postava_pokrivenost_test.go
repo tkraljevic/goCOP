@@ -395,6 +395,36 @@ func TestPocistiOstavljaNajnovije(t *testing.T) {
 	}
 }
 
+// Kopija koju program nije dovršio (uz nju je ostatak WAL-a) ne zauzima
+// mjesto dobroj i ne briše se umjesto nje; nju i ostatak miče program
+func TestPocistiNeBrojiNedovrsene(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{
+		"gocop-20261001-000000-a.db", "gocop-20261002-000000-b.db", "gocop-20261003-000000-c.db",
+		"gocop-20260901-000000-d.db", "gocop-20260901-000000-d.db-wal.dio", // starija od svih
+		"gocop-20261004-000000-e.db", "gocop-20261004-000000-e.db-wal.dio", // novija od svih
+	} {
+		zapisi(t, filepath.Join(dir, n), "x")
+	}
+	if err := pocisti(dir, 2); err != nil {
+		t.Fatal(err)
+	}
+	stavke, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var imena []string
+	for _, s := range stavke {
+		imena = append(imena, s.Name())
+	}
+	zelim := "gocop-20260901-000000-d.db gocop-20260901-000000-d.db-wal.dio " +
+		"gocop-20261002-000000-b.db gocop-20261003-000000-c.db " +
+		"gocop-20261004-000000-e.db gocop-20261004-000000-e.db-wal.dio"
+	if strings.Join(imena, " ") != zelim {
+		t.Errorf("ostalo %v", imena)
+	}
+}
+
 func TestIzdanjaGreskeGitHuba(t *testing.T) {
 	odgovor := http.StatusOK
 	tijelo := "["

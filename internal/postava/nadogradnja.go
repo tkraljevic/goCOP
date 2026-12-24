@@ -355,20 +355,14 @@ func kopiraj(iz, u string) error {
 // pocisti ostavlja n najnovijih kopija, pa briše pomoćne datoteke SQLite-a
 // (WAL, -shm, dnevnik) kojima kopije više nema. -shm nastane kad netko
 // kopiju otvori, a čišćenje je brisalo samo kopiju i WAL; na kućnom Windowsu
-// tako su ostale datoteke -shm kopija od 0.0.64 do 0.0.70.
+// tako su ostale datoteke -shm kopija od 0.0.64 do 0.0.70. Kopija koju
+// program nije dovršio ne broji se i ne briše: nju s ostatkom miče program.
 func pocisti(dir string, n int) error {
 	stavke, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
-	var baze []string
-	for _, s := range stavke {
-		if strings.HasPrefix(s.Name(), "gocop-") && strings.HasSuffix(s.Name(), ".db") {
-			baze = append(baze, s.Name())
-		}
-	}
-	sort.Sort(sort.Reverse(sort.StringSlice(baze))) // ime počinje datumom
-	for i, b := range baze {
+	for i, b := range dovrseneKopije(stavke) {
 		if i < n {
 			continue
 		}
@@ -378,6 +372,27 @@ func pocisti(dir string, n int) error {
 		pocistiPomocnu(dir, s.Name())
 	}
 	return nil
+}
+
+// dovrseneKopije vraća imena kopija gocop-*.db među stavkama mape, od
+// najnovije. Kopija uz koju je ostao gocop-*.db-wal.dio nema cijeli WAL, pa
+// nije među njima.
+func dovrseneKopije(stavke []os.DirEntry) []string {
+	ostaci := map[string]bool{}
+	for _, s := range stavke {
+		if kopija, jest := strings.CutSuffix(s.Name(), "-wal.dio"); jest {
+			ostaci[kopija] = true
+		}
+	}
+	var baze []string
+	for _, s := range stavke {
+		ime := s.Name()
+		if strings.HasPrefix(ime, "gocop-") && strings.HasSuffix(ime, ".db") && !ostaci[ime] {
+			baze = append(baze, ime)
+		}
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(baze))) // ime počinje datumom
+	return baze
 }
 
 // pocistiPomocnu briše pomoćnu datoteku SQLite-a imena ime ako kopije
