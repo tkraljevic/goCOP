@@ -74,14 +74,62 @@ func (d VodocuvarPageData) VrijednostCeka() string {
 // tudjiNisuProcitani piše na vrhu popisa kad se listovi ne daju pročitati
 const tudjiNisuProcitani = "Dnevni listovi vodočuvara nisu pročitani, pa ih u knjigama nema, ni onih koji čekaju ovjeru. Učitaj stranicu ponovno."
 
+// Što piše na vrhu popisa kad se vlastiti listovi ili područja u filtru ne
+// daju pročitati
+const (
+	mojiNisuProcitani     = "Tvoji dnevni listovi sada se ne mogu prikazati. To ne znači da su obrisani. Učitaj stranicu ponovno."
+	podrucjaNisuProcitana = "Branjena područja za filtar nisu pročitana. Učitaj stranicu ponovno."
+)
+
+// javiNeprocitano dodaje na vrh popisa što se nije dalo pročitati. Tko vidi
+// samo svoju knjigu nema filtar, pa ga se područja ne tiču, a uz poruku o
+// vlastitim listovima ne treba mu ni ona o tuđima.
+func (d *VodocuvarPageData) javiNeprocitano() {
+	var poruke []string
+	if d.MojiNisuProcitani {
+		poruke = append(poruke, mojiNisuProcitani)
+	}
+	if d.TudjiNisuProcitani && !(d.SamoMoj && d.MojiNisuProcitani) {
+		poruke = append(poruke, tudjiNisuProcitani)
+	}
+	if d.PodrucjaNisuProcitana && !d.SamoMoj {
+		poruke = append(poruke, podrucjaNisuProcitana)
+	}
+	d.ErrorMessage = strings.TrimSpace(d.ErrorMessage + " " + strings.Join(poruke, " "))
+}
+
+// procitajMoje čita vlastite listove osobe koja vodi dnevnik
+func (d *VodocuvarPageData) procitajMoje(ctx context.Context, s *service.VodocuvarService, u *models.User) {
+	if !d.VodiDnevnik {
+		return
+	}
+	var err error
+	if d.Moji, err = s.Moji(ctx, u, d.Godina); err != nil {
+		d.MojiNisuProcitani = true
+		log.Printf("popis vlastitih listova: %v", err)
+	}
+}
+
+// procitajPodrucja čita branjena područja odabranog sektora za filtar
+func (d *VodocuvarPageData) procitajPodrucja(users *service.UserService) {
+	if d.Filtar.Sektor == "" {
+		return
+	}
+	var err error
+	if d.Podrucja, err = users.ListAreas(d.Filtar.Sektor); err != nil {
+		d.PodrucjaNisuProcitana = true
+		log.Printf("filtar područja: %v", err)
+	}
+}
+
 // procitajTudje čita tuđe listove za knjige na popisu. Kad se ne daju
 // pročitati, stranica to kaže: uz prazne knjige bez poruke izgledalo bi da
 // nijedan list ne čeka.
 func (d *VodocuvarPageData) procitajTudje(ctx context.Context, s *service.VodocuvarService, perms *models.UserPermissions) {
 	listovi, err := tudjiListovi(ctx, s, perms, d.Filtar, d.Ceka)
 	if err != nil {
+		d.TudjiNisuProcitani = true
 		log.Printf("popis dnevnih listova: %v", err)
-		d.ErrorMessage = strings.TrimSpace(d.ErrorMessage + " " + tudjiNisuProcitani)
 	}
 	d.Tudji = listovi
 }

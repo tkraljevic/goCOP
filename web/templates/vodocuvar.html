@@ -29,7 +29,7 @@
   {{if .Sektori}}<label class="knjige-izbor"><span>{{term "sektor"}}</span>
     <select name="sektor" onchange="this.form.podrucje.value=''; this.form.submit()"><option value="" {{if not .Filtar.Sektor}}selected{{end}}>svi sektori</option>{{range .Sektori}}<option value="{{.ID}}" title="{{.Name}}" {{if eq .ID $.Filtar.Sektor}}selected{{end}}>{{.ID}}</option>{{end}}</select></label>{{end}}
   <label class="knjige-izbor knjige-izbor-bp"><span>{{term "podrucje"}}</span>
-    <select name="podrucje" onchange="this.form.submit()" {{if not .Podrucja}}disabled{{end}}><option value="">sva branjena područja</option>{{range .Podrucja}}<option value="{{.ID}}" {{if eq .ID $.Filtar.AreaID}}selected{{end}}>BP {{.ID}}: {{.Name}}</option>{{end}}</select></label>
+    <select name="podrucje" onchange="this.form.submit()" {{if not (or .Podrucja .PodrucjaNisuProcitana)}}disabled{{end}}>{{if .PodrucjaNisuProcitana}}<option value="{{with .Filtar.AreaID}}{{.}}{{end}}" selected>područja nisu pročitana</option>{{end}}<option value="">sva branjena područja</option>{{range .Podrucja}}<option value="{{.ID}}" {{if eq .ID $.Filtar.AreaID}}selected{{end}}>BP {{.ID}}: {{.Name}}</option>{{end}}</select></label>
   <label class="checkbox-label knjige-ceka"><input type="checkbox" name="ceka" value="{{.VrijednostCeka}}" {{if .Ceka}}checked{{end}} onchange="this.form.submit()"> {{.NatpisCeka}}</label>
 </form>
 
@@ -172,7 +172,7 @@
     {{end}}
     </ul>
   </details>
-  {{else}}<p class="form-help">U {{.Godina}}. još nema listova. Klikni „Današnji list”.</p>
+  {{else}}{{if .MojiNisuProcitani}}<p class="form-help">Tvoji listovi za {{.Godina}}. sada se ne mogu prikazati.</p>{{else}}<p class="form-help">U {{.Godina}}. još nema listova. Klikni „Današnji list”.</p>{{end}}
   {{end}}
 {{end}}
 

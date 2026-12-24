@@ -129,6 +129,8 @@ type VodocuvarPageData struct {
 	Podrucja    []models.Area
 	Sektori     []models.Sector
 	Filtar      repository.FiltarListova
+	// što se nije dalo pročitati (javiNeprocitano)
+	MojiNisuProcitani, TudjiNisuProcitani, PodrucjaNisuProcitana bool
 	// Ceka sužava knjige na listove koji nešto čekaju (cekaOvjeru…); prazno
 	// kad su svi. SveGodine: ti listovi su iz svih godina, a Godina je tekuća
 	Ceka        string
@@ -200,6 +202,9 @@ func (h *VodocuvarHandler) base(r *http.Request) (*models.User, *models.UserPerm
 		SuccessMessage: q.Get("success"), ErrorMessage: q.Get("error"), Danas: time.Now().In(models.Zagreb).Format("2006-01-02"),
 		NajdaljeDan: time.Now().In(models.Zagreb).AddDate(0, 0, models.NajdaljePlaniranje).Format("2006-01-02")}
 	if u != nil {
+		// osoba iz prijave već nosi dužnosti: kad se ne da ponovno pročitati,
+		// vodočuvaru ne smije nestati njegov dnevnik
+		d.VodiDnevnik = service.VodiDnevnik(u)
 		if cijeli, err := h.users.GetUserByID(u.ID); err == nil && cijeli != nil {
 			d.VodiDnevnik = service.VodiDnevnik(cijeli)
 			d.CurrentUser = cijeli
@@ -242,12 +247,8 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	// granice: prijenosom starije evidencije knjige sežu unatrag
 	d.Godine = godineKnjiga(time.Now(), h.najstarijaGodina(r.Context()))
 	d.stanjeKnjige(s, d.Godina)
-	if d.VodiDnevnik {
-		d.Moji, _ = s.Moji(r.Context(), u, d.Godina)
-	}
-	if d.Filtar.Sektor != "" {
-		d.Podrucja, _ = h.users.ListAreas(d.Filtar.Sektor)
-	}
+	d.procitajMoje(r.Context(), s, u)
+	d.procitajPodrucja(h.users)
 	d.procitajTudje(r.Context(), s, perms)
 	// obrazac bilješke uz knjigu nudi današnji dan, pa se pokazuje po
 	// današnjem pravu, a ne po najnovijem listu u knjizi
@@ -307,6 +308,7 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	// dobiva samo svoju knjigu: filtri i tuđe knjige mu ništa ne znače, a
 	// svaki suvišan gumb je razlog manje da program uopće otvori.
 	d.SamoMoj = d.VodiDnevnik && len(d.Knjige) == 0 && len(d.Vodocuvari) == 0
+	d.javiNeprocitano()
 	if err := h.tmplPopis.ExecuteTemplate(w, "vodocuvar.html", d); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
