@@ -399,7 +399,8 @@ func TestPopisUJednomRoku(t *testing.T) {
 	// i stanje označene letve čita se jednom: drugi put bi kvar razdoblja
 	// (700 cm) vrijedio kao dobro očitanje
 	p.uredjaj(t, p.primjerovo, 4, 700)
-	p.mjerila.raniji = map[string][]plato.Kvar{p.primjerovo.Code: {{Vrsta: plato.Zaglavljen, Od: p.sada.Add(-5 * time.Hour), Do: p.sada.Add(-3 * time.Hour), Cm: 700}}}
+	raniji := map[string][]plato.Kvar{p.primjerovo.Code: {{Vrsta: plato.Zaglavljen, Od: p.sada.Add(-5 * time.Hour), Do: p.sada.Add(-3 * time.Hour), Cm: 700}}}
+	p.mjerila.raniji = raniji
 	p.oznake = map[string][]models.KvarUredjaja{p.primjerovo.Code: {{Letva: p.primjerovo.Code, Od: p.sada.Add(-2 * time.Hour)}}}
 	ctx, letve = SJednimRokom(context.Background()), p.pregled(t)
 	for i := range 2 {
@@ -408,6 +409,17 @@ func TestPopisUJednomRoku(t *testing.T) {
 			t.Errorf("označena letva, čitanje %d: %+v", i+1, k)
 		}
 		p.mjerila.raniji = nil
+	}
+	// stanje kojem raniji kvarovi nisu pročitani drugi poziv čita ponovno
+	p.oznake, p.mjerila.raniji, p.mjerila.greskaRanije = nil, raniji, errors.New("arhiva je zaključana")
+	p.mjerila.traje = map[string]*plato.Kvar{p.primjerovo.Code: zaglavljenOd(p.sada.Add(-2*time.Hour), 120)}
+	ctx = SJednimRokom(context.Background())
+	for i, want := range []int{700, 520} {
+		k := letvaPopisa(t, p.rs.UzKvar(ctx, prov, letve, nil), p.primjerovo).Kvar
+		if k == nil || k.Dobro == nil || *k.Dobro.LevelCm != want {
+			t.Errorf("raniji kvarovi, čitanje %d: %+v; treba dobro od %d cm", i+1, k, want)
+		}
+		p.mjerila.greskaRanije = nil
 	}
 	// potrošeni rok se zbraja kroz pozive
 	spora := &mjerilaPopisa{naucenost: plato.Naucena, cekaTraje: map[string]time.Duration{p.primjerovo.Code: 5 * time.Second}}
@@ -419,6 +431,34 @@ func TestPopisUJednomRoku(t *testing.T) {
 	}
 	if d := time.Since(pocetak); d < RokUredjaja || d > RokUredjaja+2*najmanjeCekanje+200*time.Millisecond {
 		t.Errorf("tri čitanja čekala su %v; treba jedan rok i dva puta po %v", d, najmanjeCekanje)
+	}
+}
+
+// Čekanje svih poziva istog prikaza zbraja se u jedan rok, a kad je on
+// istekao, čitanje se više ne počinje i letva je neprovjerena.
+func TestRokSeZbraja(t *testing.T) {
+	kratkiRokUredjaja(t, 800*time.Millisecond)
+	ctx := SJednimRokom(context.Background())
+	for _, d := range []time.Duration{300 * time.Millisecond, 100 * time.Millisecond} {
+		cekao(ctx, d)
+	}
+	if d := cekanjeUredjaja(ctx); d != 400*time.Millisecond {
+		t.Errorf("poslije 300 i 100 ms ostaje %v; treba 400 ms", d)
+	}
+	istekao, prekini := context.WithCancel(ctx)
+	prekini()
+	poceto := make(chan string, 1)
+	u := stanjaURoku(istekao, []string{"primjer"}, func(_ context.Context, sifra string, _ func(UredjajLetve)) UredjajLetve {
+		poceto <- sifra
+		return UredjajLetve{}
+	})
+	if !u["primjer"].Neprovjereno() {
+		t.Errorf("rok je istekao, a letva je provjerena: %+v", u)
+	}
+	select {
+	case s := <-poceto:
+		t.Errorf("rok je istekao, a počelo je čitanje letve %s", s)
+	case <-time.After(100 * time.Millisecond):
 	}
 }
 
