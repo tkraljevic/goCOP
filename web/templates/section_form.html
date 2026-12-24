@@ -14,8 +14,10 @@
   </div>
 </div>
 
-<form class="form-page form-wide dio-obrazac" method="POST" action="{{if .IsEdit}}/sections/update{{else}}/sections/create{{end}}" id="section-form" onsubmit="return spremiDionicu()">
-  <input type="hidden" name="parts_json" id="parts_json">
+<form class="form-page form-wide dio-obrazac" method="POST" action="{{if .IsEdit}}/sections/update{{else}}/sections/create{{end}}" id="section-form" onsubmit="return spremiDionicu()" data-zadrzi-upisano>
+  {{/* data-zadrzi: poslije odbijenog spremanja poddionice i nazivi ugroženih područja slože se iznova iz ova dva polja */}}
+  <input type="hidden" name="nazivi_podrucja" id="nazivi_podrucja" data-zadrzi>
+  <input type="hidden" name="parts_json" id="parts_json" data-zadrzi>
   <section class="list-kartica">
     <h2>Osnovno</h2>
     {{if .IsEdit}}
@@ -310,6 +312,7 @@ function addPart(p) {
   el.querySelector('[data-field=length_km]').value = p.length_km != null ? num(p.length_km) : '';
   el.querySelector('[data-field=extent]').value = p.extent || '';
   if (p.length_km == null) lengthFrom(el);
+  else if (p.km_from == null || p.km_to == null || Math.abs(Math.abs(p.km_to - p.km_from) - p.length_km) > 0.0005) el.querySelector('[data-field=length_km]').dataset.manual = '1'; // upisana rukom, ne iz raspona
   tekstPlana(el.querySelector('[data-field=description]'), p.description);
   el.querySelector('[data-role=opis-plana]').hidden = !p.description;
   tekstPlana(el.querySelector('[data-field=ugrozeno_plana]'), p.protected_text);
@@ -668,7 +671,9 @@ function addObject(btn, o, poslije) {
   row.querySelector('[data-field=stationing_text]').value = text;
   row.dataset.zatecena = text; row.dataset.km = o.stationing != null ? o.stationing : '';
   row.querySelector('[data-field=name]').value = o.name || '';
-  fillVeza(row, o.structure_id ? 's:' + o.structure_id : (o.watercourse_code ? 'w:' + o.watercourse_code : ''));
+  const novo = o.new_record;
+  fillVeza(row, novo ? (novo.registry === 'voda' ? '__nova_voda__' : '__novi_objekt__') : o.structure_id ? 's:' + o.structure_id : (o.watercourse_code ? 'w:' + o.watercourse_code : ''));
+  if (novo) { row.querySelector('[data-field=novi_vrsta]').value = novo.kind || ''; row.querySelector('[data-field=novi_naziv]').value = novo.name || ''; }
   fillEmbankmentSelect(row.querySelector('[data-field=on_embankment]'), embankmentNames(el), PO_STACIONAZI, o.on_embankment || '');
   // Izbornik obale nosi upisanu obalu, i kad je ista kao obala poddionice, a
   // spremanje je uzima kakva jest: prazna obala (most, propust, ušće) ostaje
@@ -684,7 +689,7 @@ function addObject(btn, o, poslije) {
   if (poslije) poslije.after(row); else el.querySelector('[data-role=obj-rows]').appendChild(row);
   renderChips(el);
   if (novi) row.querySelector('[data-field=stationing_text]').focus();
-  if (!o.structure_id && !o.watercourse_code && o.name) predloziVezu(row);
+  if (!novo && !o.structure_id && !o.watercourse_code && o.name) predloziVezu(row);
 }
 
 // Veza retka objekta: objekt iz registra (i drugog područja — CS Budžak vodi
@@ -864,6 +869,7 @@ function collectParts() {
   });
   if (parts.length === 0) { alert('Dionica mora imati bar jednu poddionicu.'); return false; }
   document.getElementById('parts_json').value = JSON.stringify(parts);
+  document.getElementById('nazivi_podrucja').value = JSON.stringify(TERR_LABELS);
   refreshDescription();
   return true;
 }
@@ -876,8 +882,15 @@ document.addEventListener('input', e => { if (e.target.closest && e.target.close
 document.addEventListener('change', e => { if (e.target.closest && e.target.closest('#parts')) { refreshDescription(); osvjeziSazetke(); } });
 // dodani ili uklonjeni nasip i objekt mijenjaju broj u glavi poddionice
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#parts')) setTimeout(osvjeziSazetke); });
-(SECTION.parts && SECTION.parts.length ? SECTION.parts : [{}]).forEach(p => addPart(p));
-otvoriPoddionicu(document.querySelector('#parts .part-edit'));
-refreshDescription();
+function sloziPoddionice(parts) {
+  document.getElementById('parts').innerHTML = '';
+  (parts && parts.length ? parts : [{}]).forEach(p => addPart(p));
+  otvoriPoddionicu(document.querySelector('#parts .part-edit'));
+  refreshDescription();
+}
+// upisano koje se vraća poslije odbijenog spremanja (initZadrziUpisano)
+document.getElementById('nazivi_podrucja').addEventListener('change', e => Object.assign(TERR_LABELS, JSON.parse(e.target.value || '{}')));
+document.getElementById('parts_json').addEventListener('change', e => { if (e.target.value) sloziPoddionice(JSON.parse(e.target.value)); });
+sloziPoddionice(SECTION.parts);
 </script>
 {{end}}
