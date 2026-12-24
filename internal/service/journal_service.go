@@ -764,6 +764,13 @@ func vodostajLetve(st *models.Station, rds []models.Reading, dayStart, to time.T
 	if r == nil {
 		return []string{fmt.Sprintf("%s: — (%s)", name, uz.Napomena())}
 	}
+	return []string{fmt.Sprintf("%s: %d cm%s", name, *r.LevelCm, zagradaVodostaja(r, uz, dayStart))}
+}
+
+// zagradaVodostaja je dodatak u zagradi iza vodostaja na listu: datum kad je
+// očitanje starije od početka dana, i što uz broj piše zbog kvara; prazno
+// kad nema ni jednog ni drugog.
+func zagradaVodostaja(r *models.Reading, uz StanjeOcitanja, dayStart time.Time) string {
 	var zagrada []string
 	if r.MeasuredAt.Before(dayStart.UTC()) {
 		zagrada = append(zagrada, r.MeasuredAt.In(models.Zagreb).Format("02.01."))
@@ -774,11 +781,10 @@ func vodostajLetve(st *models.Station, rds []models.Reading, dayStart, to time.T
 	case KvarOznacen:
 		zagrada = append(zagrada, uz.Razlog) // dobro očitanje uređaja prije ili poslije oznake kvara
 	}
-	when := ""
-	if len(zagrada) > 0 {
-		when = " (" + strings.Join(zagrada, ", ") + ")"
+	if len(zagrada) == 0 {
+		return ""
 	}
-	return []string{fmt.Sprintf("%s: %d cm%s", name, *r.LevelCm, when)}
+	return " (" + strings.Join(zagrada, ", ") + ")"
 }
 
 // UpdateSheet mijenja uvjete, osoblje i strojeve na listu; potvrde se ne

@@ -42,8 +42,8 @@ func TestNapomenaVodostajaNeMijenjaOvjereneAkte(t *testing.T) {
 	if err := json.Unmarshal(staro, &procitan); err != nil {
 		t.Fatal(err)
 	}
-	if opet, _ := json.Marshal(procitan); !bytes.Equal(opet, staro) {
-		t.Errorf("stari akt se promijenio pri čitanju i spremanju:\n%s\n%s", staro, opet)
+	if opet, err := json.Marshal(procitan); err != nil || !bytes.Equal(opet, staro) {
+		t.Errorf("stari akt se promijenio pri čitanju i spremanju (%v):\n%s\n%s", err, staro, opet)
 	}
 	if service.ProvjeriPotpis(&procitan) != service.PotpisVrijedi {
 		t.Error("potpis starog akta više ne vrijedi")

@@ -81,30 +81,18 @@ func KnjigaIzvjesca(iz *models.DnevnoIzvjesce, sec *models.Section, z ZaglavljeI
 	naslov("VODOSTAJI (PROTOKE) — u 07:00 na mjerodavnoj letvi, i drugi važni tijekom dana")
 	red(map[int]xlsxw.Celija{0: B("letva", xlsxw.Zaglavlje), 5: B("sat", xlsxw.Zaglavlje), 6: B("vrijednost", xlsxw.Zaglavlje), 8: B("jedinica", xlsxw.Zaglavlje)},
 		[][2]int{{0, 4}, {6, 7}, {8, 9}})
-	redova := len(s.Vodostaji)
-	if redova < 3 {
-		redova = 3
-	}
-	for i := 0; i < redova; i++ {
-		celije := map[int]xlsxw.Celija{}
-		if i < len(s.Vodostaji) {
-			v := s.Vodostaji[i]
-			celije[0] = B(v.Postaja, xlsxw.Tablica)
-			celije[5] = B(v.Sat, xlsxw.TablicaSredina)
-			if n, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimPrefix(v.Vrijednost, "+"), ",", "."), 64); err == nil && !strings.ContainsAny(v.Vrijednost, " /") {
-				celije[6] = xlsxw.N(n, xlsxw.TablicaBroj)
-			} else {
-				celije[6] = B(v.Vrijednost, xlsxw.TablicaSredina)
-			}
-			celije[8] = B(v.Jedinica, xlsxw.TablicaSredina)
-		}
-		r = red(celije, [][2]int{{0, 4}, {6, 7}, {8, 9}})
+	for _, v := range s.Vodostaji {
+		r = red(celijeVodostaja(v), [][2]int{{0, 4}, {6, 7}, {8, 9}})
 		l.Visina(r, 18)
-		if i < len(s.Vodostaji) && s.Vodostaji[i].Napomena != "" {
-			napomena := "napomena: " + s.Vodostaji[i].Napomena
+		if v.Napomena != "" {
+			napomena := "napomena: " + v.Napomena
 			r = red(map[int]xlsxw.Celija{0: B(napomena, xlsxw.TablicaTekst)}, [][2]int{{0, stupaca - 1}})
 			l.Visina(r, visinaTeksta(napomena, 100, 18, 0))
 		}
+	}
+	for range 3 - len(s.Vodostaji) { // obrazac ima bar tri retka
+		r = red(nil, [][2]int{{0, 4}, {6, 7}, {8, 9}})
+		l.Visina(r, 18)
 	}
 	tend := make([]string, 0, 4)
 	for _, t := range models.Tendencije {
@@ -193,6 +181,16 @@ func KnjigaIzvjesca(iz *models.DnevnoIzvjesce, sec *models.Section, z ZaglavljeI
 	potpisiLista(l, zp, stupaca, []PotpisnikIzvoza{{Funkcija: "rukovoditelj / zamjenik rukovoditelja dionice " + sec.Code, Ime: iz.Izradio}})
 	napomenaLista(l, fmt.Sprintf("Izvješće se predaje do 08:00 u podcentar obrane od poplava. Zapisano u programu goCOP; %s.", z.Centar), stupaca, 14)
 	return k
+}
+
+// celijeVodostaja su ćelije retka vodostaja po stupcima: letva, sat,
+// vrijednost (kao broj kad je broj) i jedinica.
+func celijeVodostaja(v models.VodostajUIzvjescu) map[int]xlsxw.Celija {
+	vrijednost := xlsxw.T(v.Vrijednost, xlsxw.TablicaSredina)
+	if n, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimPrefix(v.Vrijednost, "+"), ",", "."), 64); err == nil && !strings.ContainsAny(v.Vrijednost, " /") {
+		vrijednost = xlsxw.N(n, xlsxw.TablicaBroj)
+	}
+	return map[int]xlsxw.Celija{0: xlsxw.T(v.Postaja, xlsxw.Tablica), 5: xlsxw.T(v.Sat, xlsxw.TablicaSredina), 6: vrijednost, 8: xlsxw.T(v.Jedinica, xlsxw.TablicaSredina)}
 }
 
 // visinaTeksta procjenjuje visinu retka u točkama za tekst koji se prelama

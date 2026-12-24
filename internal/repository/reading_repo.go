@@ -267,23 +267,18 @@ func (r *ReadingRepository) ZadnjaZaStadij(ctx context.Context, rd models.Readin
 // letve: samo za njih popisi traže zadnje dobro očitanje kad mjerni uređaj
 // javlja nepotvrđenu vrijednost.
 func (r *ReadingRepository) LetveIznadPragaOd(ctx context.Context, od time.Time) (map[string]bool, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT s.id FROM stations s WHERE EXISTS (SELECT 1 FROM readings r
+	ids, err := idsOf(ctx, r.db, `SELECT s.id FROM stations s WHERE EXISTS (SELECT 1 FROM readings r
 		WHERE r.station_id = s.id AND +r.structure_id = '' AND r.measured_at >= ? AND r.level_cm IS NOT NULL
 		AND (r.level_cm >= s.prep_cm OR r.level_cm >= s.regular_cm OR r.level_cm >= s.emergency_cm OR r.level_cm >= s.state_cm)
 		AND `+models.UvjetVodostajaZaStadij("r")+`)`, od.UTC())
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := map[string]bool{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
+	out := make(map[string]bool, len(ids))
+	for _, id := range ids {
 		out[id] = true
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // ZadnjeZaStadijGdje je najnovije očitanje letve od od čiji vodostaj diže

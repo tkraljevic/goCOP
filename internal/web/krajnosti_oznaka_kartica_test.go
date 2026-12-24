@@ -32,24 +32,26 @@ func TestKarticaBezOznacenogKvara(t *testing.T) {
 	rs := r.h.readings
 	st := r.postaje["srednja"]
 	id := st.ID.String()
-	najvisi := func() int {
+	krajnosti := func() (najvisi, najnizi int) {
 		t.Helper()
 		k, err := rs.Krajnosti(ctx, id)
 		if err != nil || len(k) != 2 || k[0].Kind != models.ExtremeMax {
 			t.Fatalf("krajnosti: %+v, %v", k, err)
 		}
-		return k[0].LevelCm
+		return k[0].LevelCm, k[1].LevelCm
+	}
+	najvisi := func() int {
+		t.Helper()
+		v, _ := krajnosti()
+		return v
 	}
 	if v := najvisi(); v != 1450 {
 		t.Fatalf("bez oznaka najviši %d, proba ne pokazuje kvar", v)
 	}
 
 	rs.SetOznakeKvara(repository.NewKvarUredjajaRepository(r.baza, nil).ZaLetvu)
-	if v := najvisi(); v != 120 {
-		t.Errorf("uz oznaku najviši %d, želim 120", v)
-	}
-	if k, _ := rs.Krajnosti(ctx, id); k[1].LevelCm != 120 {
-		t.Errorf("uz oznaku najniži %+v", k[1])
+	if v, n := krajnosti(); v != 120 || n != 120 {
+		t.Errorf("uz oznaku najviši %d i najniži %d, želim 120", v, n)
 	}
 	popis := map[string]models.Station{st.Code: st}
 	if got := r.h.opisiLetve(popis, []PregledLetve{{Letva: st.Code}}); len(got) != 1 || len(got[0].Pragovi) != 2 ||

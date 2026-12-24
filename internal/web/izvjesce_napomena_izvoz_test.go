@@ -31,7 +31,10 @@ func TestNapomenaVodostajaUExceluNijeOdrezana(t *testing.T) {
 		if m == nil {
 			t.Fatalf("redak %q nema visinu", tekst)
 		}
-		v, _ := strconv.ParseFloat(m[1], 64)
+		v, err := strconv.ParseFloat(m[1], 64)
+		if err != nil {
+			t.Fatalf("redak %q: visina %q", tekst, m[1])
+		}
 		return v
 	}
 	if v := visina("napomena: kratko"); v > 19 {
