@@ -41,7 +41,7 @@
         {{- else if .Racun}}{{if eq .Stanje "nema"}}Račun je u međuvremenu obrisan.{{else if .PravaIsta}}Popravljeno je samo vrijeme. Prava i lozinka su isti.{{else}}Vrijeme je popravljeno. Otvori račun i provjeri je li aktivan i kakva prava ima.{{end}}
         {{- else if .Duznost}}{{if .Drugdje}}Rok se nije dao pročitati, pa dužnost na ovom računalu ne vrijedi, a na drugima može još vrijediti. Zato <a href="/users/duties/{{.Zapis}}/edit">upiši novi rok</a>. Ako više ne treba, upiši jučerašnji dan. To može globalni administrator.{{else if eq .Stanje "isteklo"}}Dužnost ne vrijedi jer joj je rok istekao ili se nije dao pročitati. Ako i dalje treba, <a href="/users/duties/{{.Zapis}}/edit">upiši novi rok</a>. To može globalni administrator.{{else if eq .Stanje "nema"}}Dužnost je u međuvremenu ukinuta.{{else}}Dužnost vrijedi.{{end}}
         {{- else if .List}}{{if eq .Stanje "nema"}}Dnevni list je maknut. Vodočuvar ga treba ponovno upisati.{{else}}Dnevni list je ponovno upisan.{{end}}
-        {{- else if eq .Stanje "bezkraja"}}Kvar je i dalje označen, bez kraja. Ako uređaj opet radi, označi to na stranici letve.
+        {{- else if eq .Stanje "bezkraja"}}Kvar je i dalje označen, bez kraja. Ako uređaj opet radi, označi to na stranici letve. Ako još ne radi, ondje odaberi „Oznaka je pogrešna” i označi kvar ponovno, jer ovu oznaku druga računala možda nemaju.
         {{- else if eq .Stanje "nema"}}Zapis je maknut. Ako znaš pravo vrijeme, upiši ga ponovno.
         {{- else}}Vraćen je raniji upis s ispravnim vremenom. Provjeri je li to prava vrijednost.{{end}}</td>
     </tr>{{end}}

@@ -54,7 +54,7 @@ func TestOdrzavanjeBazePopravljenaVremena(t *testing.T) {
 		"Dužnost vrijedi.", "Dužnost je u međuvremenu ukinuta.",
 		"Izmišljena letva: vodostaj 142 cm", "10000-01-01 04:30:00", "Zapis je maknut.",
 		"Potvrdi prestanak na stranici", `<a href="/users/duties/d4/edit">upiši novi rok</a>`, "Promjena čeka potvrdu na stranici",
-		"Kvar je i dalje označen, bez kraja.", "<td>dnevni list za 10. 3. 2026.</td>", "Dnevni list je maknut. Vodočuvar ga treba ponovno upisati.",
+		"Kvar je i dalje označen, bez kraja.", "„Oznaka je pogrešna” i označi kvar ponovno", "<td>dnevni list za 10. 3. 2026.</td>", "Dnevni list je maknut. Vodočuvar ga treba ponovno upisati.",
 		`action="/administracija/baza/popravljena-vremena"`,
 	} {
 		if !strings.Contains(html, mora) {
