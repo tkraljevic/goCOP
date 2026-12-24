@@ -116,11 +116,12 @@ func TestNepredaniListovi(t *testing.T) {
 	o.vs.sad = func() time.Time { return listopad(11) }
 	usporediOznake(t, "11. 10. u 00:00", o.idNepredanih(t, pero), sPrijavom.ID, stariji.ID, osmi.ID, unaprijed.ID, jucer.ID)
 
-	// tko ne vodi dnevnik (zaduženje vodočuvara mu je isteklo) list više
-	// ne predaje, pa ni upozorenja nema
+	// tko tih dana nije bio vodočuvar list ne može predati, pa ni upozorenja
+	// nema; tko jest, a zaduženje mu je prestalo, u
+	// vodocuvar_prestanak_duznosti_test.go
 	bivsi := vdPperic(vdDuznost(models.RoleAreaLeader, 1, true))
 	bivsi.ID = pero.ID
-	usporediOznake(t, "bez zaduženja vodočuvara", o.idNepredanih(t, bivsi))
+	usporediOznake(t, "nikad vodočuvar", o.idNepredanih(t, bivsi))
 	usporediOznake(t, "bez osobe", o.idNepredanih(t, nil))
 }
 

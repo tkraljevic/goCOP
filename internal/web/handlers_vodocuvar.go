@@ -305,7 +305,7 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.MojiMjeseci = poMjesecima(d.Moji)
-	d.Nepredani = nepredaniZa(r.Context(), s, u)
+	d.Nepredani = nepredaniZa(r.Context(), s, u, true)
 	d.Dvostruki = s.DvostrukiListovi(r.Context(), perms)
 	d.Dvojnici = s.OznakeDvostrukih(r.Context())
 	// Vodočuvar koji ne vidi ničiji tuđi dnevnik i nikome ne zadaje zadatke

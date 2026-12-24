@@ -68,6 +68,12 @@ func TestNacrtSePredajeNakonPrestankaDuznosti(t *testing.T) {
 				t.Fatal("Pero i dalje ima zaduženje vodočuvara")
 			}
 
+			// upozorenje ostaje za list iz vremena zaduženja, ali ne i za dan
+			// poslije njega
+			o.vs.sad = func() time.Time { return sutra.AddDate(0, 0, 1).Add(10 * time.Hour) }
+			usporediOznake(t, "nepredani poslije prestanka", o.idNepredanih(t, bivsi), nacrt.ID)
+			o.vs.sad = time.Now
+
 			// današnji nacrt se otvara, dopunjuje i predaje
 			if l, err := o.vs.Pripremi(ctx, bivsi, danas); err != nil || l.ID != nacrt.ID {
 				t.Fatalf("današnji nacrt nakon prestanka zaduženja: %+v %v", l, err)

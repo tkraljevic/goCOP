@@ -381,9 +381,11 @@ func (s *VodocuvarService) bioVodocuvarNaDan(u *models.User, dan time.Time) bool
 		return false
 	}
 	povijest, err := s.users.PovijestZaduzenja(u.ID)
-	if err != nil {
-		return false
-	}
+	return err == nil && vodocuvarNaDan(povijest, dan)
+}
+
+// vodocuvarNaDan javlja je li po povijesti zaduženja osoba na dan bila vodočuvar
+func vodocuvarNaDan(povijest []models.VerzijaZaduzenja, dan time.Time) bool {
 	for _, d := range models.ZaduzenjaUDanu(povijest, dan) {
 		if d.Role == models.RoleWaterGuard {
 			return true

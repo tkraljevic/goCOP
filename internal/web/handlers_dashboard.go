@@ -36,11 +36,11 @@ func (h *DashboardHandler) SetVodocuvar(f func() *service.VodocuvarService) { h.
 
 // nepredani je upozorenje osobi na njezine nepredane listove; nil bez
 // vodočuvarskog dnevnika
-func (h *DashboardHandler) nepredani(ctx context.Context, u *models.User) *UpozorenjeNepredanih {
+func (h *DashboardHandler) nepredani(ctx context.Context, u *models.User, otvaraDokumente bool) *UpozorenjeNepredanih {
 	if h.vodocuvar == nil {
 		return nil
 	}
-	return nepredaniZa(ctx, h.vodocuvar(), u)
+	return nepredaniZa(ctx, h.vodocuvar(), u, otvaraDokumente)
 }
 
 func NewDashboardHandler(userService *service.UserService, tmpl, registriTmpl *template.Template) *DashboardHandler {
@@ -115,7 +115,7 @@ func (h *DashboardHandler) ShowDashboard(w http.ResponseWriter, r *http.Request)
 	h.stanjeIZid(r, perms, &data)
 	data.Kartice = h.kartice(r, perms, &data)
 	h.glavaNaslovne(r, perms, &data, time.Now())
-	data.Nepredani = h.nepredani(r.Context(), user)
+	data.Nepredani = h.nepredani(r.Context(), user, data.Modules.Sees(models.ModuleJournals))
 
 	// Stranica se prvo iscrta cijela, pa tek onda šalje. Predložak koji
 	// padne usred iscrtavanja tako dobije pravu grešku, a ne pola stranice s

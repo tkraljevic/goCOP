@@ -125,3 +125,65 @@ func TestUpozorenjeNepredanihKrozRute(t *testing.T) {
 		}
 	}
 }
+
+// Vodočuvar kojem je zaduženje prestalo vidi koji su mu listovi ostali
+// nepredani i kome se javiti. Poveznice nema dok dnevnik ne može otvoriti; tko
+// ga otvara po drugoj dužnosti, dobiva je.
+func TestUpozorenjePoslijePrestankaZaduzenja(t *testing.T) {
+	o := novaOkolinaDnevnika(t)
+	danas := time.Now().In(models.Zagreb)
+	dan := time.Date(danas.Year(), danas.Month(), danas.Day(), 0, 0, 0, 0, models.Zagreb)
+	l := &models.VodocuvarskiList{ID: uuid.NewString(), UserID: o.vodocuvar.ID.String(), Ime: "Pero Perić", Sektor: "P", AreaID: 1, Datum: dan, Od: "07:00", Do: "15:00", Opis: "obilazak nasipa"}
+	if err := o.repo.Save(t.Context(), l); err != nil {
+		t.Fatal(err)
+	}
+	// vodočuvar je bio od prije mjesec dana do maloprije
+	prije := danas.AddDate(0, 0, -30).UTC()
+	for q, kad := range map[string]time.Time{
+		`UPDATE record_versions SET created_at = ? WHERE entity = 'duties' AND entity_id IN (SELECT id FROM duties WHERE user_id = ?)`: prije,
+		`UPDATE duties SET created_at = ? WHERE user_id = ?`:                                                                           prije,
+		`UPDATE duties SET is_temporary = 1, expires_at = ? WHERE user_id = ?`:                                                         time.Now().Add(-2 * time.Second).UTC(),
+	} {
+		if _, err := o.baza.Exec(q, kad, o.vodocuvar.ID.String()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o.vod.SetSat(func() time.Time { return dan.AddDate(0, 0, 1).Add(10 * time.Hour) })
+	bivsi, err := o.users.GetUserByID(o.vodocuvar.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stranica := func(u *UpozorenjeNepredanih) string {
+		t.Helper()
+		var b strings.Builder
+		if err := o.tmpl("vodocuvar.html").ExecuteTemplate(&b, "nepredaniListovi", u); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	poveznica := `href="/vodocuvar/` + l.ID + `"`
+	if s := stranica(nepredaniZa(t.Context(), o.vod, bivsi, true)); !strings.Contains(s, "Nije potpisan i predan dnevni list za ") || !strings.Contains(s, "Zamoli rukovoditelja ili administratora programa") || strings.Contains(s, "<a ") {
+		t.Errorf("bez zaduženja: %s", s)
+	}
+	naslovna := NewDashboardHandler(o.users, o.tmpl("dashboard.html"), o.tmpl("registri.html"))
+	naslovna.SetVodocuvar(func() *service.VodocuvarService { return o.vod })
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	c := context.WithValue(context.WithValue(r.Context(), contextKeyUser, bivsi), contextKeyPerms, models.NewUserPermissions(*bivsi))
+	w := httptest.NewRecorder()
+	naslovna.ShowDashboard(w, r.WithContext(c))
+	if s := w.Body.String(); !strings.Contains(s, "nepredani-listovi") || strings.Contains(s, poveznica) {
+		t.Errorf("Naslovna: %d %s", w.Code, s)
+	}
+	podrucje := 1
+	bivsi.Duties = []models.Duty{{Role: models.RoleAreaLeader, AreaID: &podrucje, IsActive: true}}
+	if s := stranica(nepredaniZa(t.Context(), o.vod, bivsi, true)); !strings.Contains(s, poveznica) || strings.Contains(s, "Zamoli") {
+		t.Errorf("rukovoditelj područja: %s", s)
+	}
+	pet := UpozorenjeNepredanih{Ukupno: 7, Jos: 2, BezKnjige: true}
+	if s := stranica(&pet); !strings.Contains(s, "i još 2 dana.") || strings.Contains(s, "<a ") {
+		t.Errorf("ostali dani: %s", s)
+	}
+	if s := stranica(nepredaniZa(t.Context(), o.vod, bivsi, false)); strings.Contains(s, poveznica) {
+		t.Errorf("bez modula Dokumentacija: %s", s)
+	}
+}

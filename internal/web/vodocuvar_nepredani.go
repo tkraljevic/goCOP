@@ -28,6 +28,12 @@ type UpozorenjeNepredanih struct {
 	Godina    int
 	Rok       string
 	JosGodina int
+	// BezKnjige: zaduženje vodočuvara je prestalo, pa u dnevniku nema vlastite
+	// knjige i „još N dana” nema kamo voditi
+	BezKnjige bool
+	// Zatvoren: uz to osoba dnevnik više ne otvara, pa upozorenje nema ni
+	// poveznica na listove nego kaže kome se javiti
+	Zatvoren bool
 }
 
 // DanNepredanog je jedan dan u nabrajanju, s poveznicom na list
@@ -89,14 +95,20 @@ func razdjelnikDana(i, n, jos int) string {
 }
 
 // nepredaniZa je upozorenje osobi na njezine nepredane listove; nil kad ih
-// nema, kad osoba ne vodi dnevnik ili kad dnevnik nije spreman. Kad se
+// nema ili kad dnevnik nije spreman. Kad se
 // knjiga ne može pročitati, upozorenje izostaje, a stranica se prikazuje.
-func nepredaniZa(ctx context.Context, s *service.VodocuvarService, u *models.User) *UpozorenjeNepredanih {
+// otvaraDokumente javlja vidi li osoba modul u kojem je dnevnik; vodočuvar
+// svoj otvara i bez njega.
+func nepredaniZa(ctx context.Context, s *service.VodocuvarService, u *models.User, otvaraDokumente bool) *UpozorenjeNepredanih {
 	if s == nil {
 		return nil
 	}
 	listovi, _ := s.NepredaniListovi(ctx, u)
 	out := upozorenjeNepredanih(listovi)
 	out.dodajRok(listovi, s.ProslaUPredaji)
+	if out != nil {
+		out.BezKnjige = !service.VodiDnevnik(u)
+		out.Zatvoren = out.BezKnjige && !(otvaraDokumente && u.VidiVodocuvarskiDnevnik())
+	}
 	return out
 }
