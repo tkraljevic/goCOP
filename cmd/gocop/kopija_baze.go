@@ -206,7 +206,7 @@ func sloziKopiju(baza, put string) error {
 	}
 	if err == nil {
 		if greska := spojiWAL(radna); greska != nil {
-			log.Printf("Kopija %s ostaje s WAL-om uz sebe, bez njega nije potpuna: %v", filepath.Base(put), greska)
+			log.Printf("Kopija %s %s: %v", filepath.Base(put), nespojena(radna), greska)
 		}
 		err = dajIme(radna, put)
 	}
@@ -214,6 +214,15 @@ func sloziKopiju(baza, put string) error {
 		makniRadnu(radna)
 	}
 	return err
+}
+
+// nespojena kaže što je s kopijom u koju SQLite nije upisao WAL. WAL ne stoji
+// uvijek uz nju: baza ga nije ni imala, ili ga je SQLite obrisao.
+func nespojena(radna string) string {
+	if _, err := os.Stat(radna + "-wal"); err != nil {
+		return "nema WAL uz sebe, a SQLite je nije uspio urediti"
+	}
+	return "ostaje s WAL-om uz sebe, bez njega nije potpuna"
 }
 
 // dajIme preimenuje dovršenu kopiju i datoteke uz nju u put; baza dolazi
