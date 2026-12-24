@@ -111,6 +111,47 @@ func TestStranaPrognozaNeuredniDatumi(t *testing.T) {
 	}
 }
 
+// Kad se ne da pročitati jedna od dviju mađarskih tablica, zapiše se druga, a
+// greška se javi u retku kruga i u dnevniku. Što je za nepročitanu tablicu
+// zapamćeno o neurednim datumima ostaje, jer se ne zna je li ispravljena.
+func TestStranaPrognozaBezJedneTablice(t *testing.T) {
+	k, uvoznik := okolinaKruga(t, true)
+	dnevnik := dnevnikTesta(t)
+	izdano := time.Now().Truncate(time.Hour)
+	sutra := izdano.UTC().Add(24 * time.Hour)
+	neuredna := func(tablica string) error {
+		return &prognoza.NeuredniDatumi{Izvor: prognoza.Podrijetlo, Tablica: tablica, Izdano: izdano, Urednih: 1, Datumi: []time.Time{sutra, sutra}}
+	}
+	if err := prognoza.ZapamtiNeuredne(k.prognoze, prognoza.Podrijetlo, errors.Join(neuredna("dunavska tablica"), neuredna("dravska tablica"))); err != nil {
+		t.Fatal(err)
+	}
+	letve := []prognoza.Letva{{Naziv: "Mohács", Izdano: izdano, Dani: []prognoza.Dan{{Kad: sutra, Cm: 312}}}}
+	iz := stranaPrognoza{korak: "mađarska prognoza", postotak: 91, podrijetlo: prognoza.Podrijetlo, sifra: prognoza.Sifra,
+		dohvati: func(context.Context, *http.Client) ([]prognoza.Letva, error) {
+			return letve, &prognoza.NeprocitanaTablica{Tablica: "dravska tablica", Err: errors.New("503")}
+		}}
+	krug := func() []string {
+		prije := len(redciS(uvoznik.Napredak().Redci, prognoza.Podrijetlo))
+		preuzmiStranuPrognozu(context.Background(), uvoznik, k.prognoze, iz)
+		return redciS(uvoznik.Napredak().Redci, prognoza.Podrijetlo)[prije:]
+	}
+	const greska = prognoza.Podrijetlo + ": dravska tablica nije pročitana: 503"
+	if r := krug(); len(r) != 2 || r[0] != greska || r[1] != prognoza.Podrijetlo+": 1 letva, 1 nova vrijednost" {
+		t.Errorf("redci: %q", r)
+	}
+	if !strings.Contains(dnevnik.String(), greska) {
+		t.Errorf("dnevnik: %s", dnevnik)
+	}
+	var tablice string
+	if err := k.prognoze.QueryRow(`SELECT group_concat(tablica) FROM tude_neuredne`).Scan(&tablice); err != nil || tablice != "dravska tablica" {
+		t.Errorf("neuredne: %q %v, želim samo nepročitanu", tablice, err)
+	}
+	letve = nil
+	if r := krug(); len(r) != 1 || r[0] != greska {
+		t.Errorf("bez ijedne letve: %q", r)
+	}
+}
+
 // Postaja kojoj sati ne idu naprijed preskače se, a ostale postaje istog
 // izvora zapišu se i redak kruga kaže koliko.
 func TestStranaPrognozaPreskocenaPostaja(t *testing.T) {
