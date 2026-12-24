@@ -20,7 +20,7 @@ function polje(name, value, vise) {
 }
 function obrazac(action, elements) {
   const slusaci = [];
-  return { elements, posalji: () => slusaci.forEach((s) => s()), getAttribute: () => action, addEventListener: (v, s) => slusaci.push(s) };
+  return { elements, posalji: (zaustavljeno) => slusaci.forEach((s) => s({ defaultPrevented: Boolean(zaustavljeno) })), getAttribute: () => action, addEventListener: (v, s) => slusaci.push(s) };
 }
 // otvori izvrši skriptu na novoj stranici i vrati što je dodala na vrh
 function otvori(put, osoba, obrasci) {
@@ -28,7 +28,7 @@ function otvori(put, osoba, obrasci) {
   const [pathname, upit] = put.split("?");
   window = { sessionStorage, location: { pathname, search: upit ? "?" + upit : "" } };
   document = {
-    body: { dataset: { osoba } }, querySelectorAll: () => obrasci, querySelector: () => ({ prepend: (e) => vrh.push(e) }),
+    body: { dataset: { osoba } }, querySelectorAll: () => obrasci, querySelector: (s) => (/alert-danger/.test(s) ? (upit && /error/.test(upit) ? { append: (e) => vrh.push(e) } : null) : { prepend: (e) => vrh.push(e) }),
     createElement: () => ({ dijelovi: [], append(...e) { this.dijelovi.push(...e); }, addEventListener(v, r) { this.klik = r; }, remove() { this.maknuto = true; } }),
     getElementById: () => null,
   };
@@ -71,14 +71,30 @@ function pokreni() {
     let slozeno = "";
     n.p.redci.slusaci.push((p) => { slozeno = p.value; });
     n.p.redak1.slusaci.push(() => { n.p.redak2.value = "pregaženo"; });
-    otvori("/prijave/a/uredi?error=x", "pero", [n.f]);
+    jednako("uz grešku piše da je vraćeno", otvori("/prijave/a/uredi?error=x", "pero", [n.f]), [" Upisano je vraćeno u obrazac."]);
     jednako("greška vraća upisano", stanje(n), PUNO);
     jednako("skripta retka dobije popis", slozeno, "[1,2]");
     jednako("uz fotografije", n.napomene, ["Fotografije (2) nisu spremljene. Snimi ih ili dodaj ponovno."]);
     jednako("otvoren je samo odjeljak s vraćenim poljem", [n.p.sklopljen.details.open, n.p.nedirnut.details.open], [true, false]);
     const opet = nacrt("a");
-    otvori("/prijave/a/uredi?error=y", "pero", [opet.f]);
-    jednako("vraća se samo jednom", stanje(opet), PRAZNO);
+    otvori("/prijave/a/uredi?error=x", "pero", [opet.f]);
+    jednako("vraća se i kad se stranica ponovno učita", stanje(opet), PUNO);
+    otvori("/prijave/a", "pero", []);
+    const poslije = nacrt("a");
+    otvori("/prijave/a/uredi?error=y", "pero", [poslije.f]);
+    jednako("poslije spremanja se ne vraća", stanje(poslije), PRAZNO);
+  });
+  proba("isti obrazac dvaput na stranici", () => {
+    const uzak = nacrt("a"), sirok = nacrt("a");
+    otvori("/prijave/a/uredi?error=x", "pero", [uzak.f, sirok.f]);
+    jednako("vraća se u oba", [stanje(uzak), stanje(sirok)], [PUNO, PUNO]);
+  });
+  proba("zaustavljeno slanje", () => {
+    spremljeno.clear();
+    const n = nacrt("a");
+    otvori("/prijave/a/uredi", "pero", [n.f]);
+    n.f.posalji(true);
+    jednako("zaustavljeno slanje se ne pamti", spremljeno.size, 0);
   });
   proba("bez greške", () => {
     const n = nacrt("a");
@@ -104,10 +120,11 @@ function pokreni() {
     const vrh = otvori("/", "pero", []);
     jednako("jedna poveznica na obrazac", vrh.map((e) => e.dijelovi.filter((d) => d.href).map((d) => d.href)), [["/prijave/a/uredi"]]);
     const n = nacrt("a");
-    const poruka = otvori("/prijave/a/uredi", "pero", [n.f])[0];
-    jednako("poruka na obrascu", poruka.textContent + poruka.dijelovi.join(""), "Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i spremi.");
+    jednako("poruka na obrascu", otvori("/prijave/a/uredi", "pero", [n.f])[0].dijelovi.join(""), "Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i spremi.");
     jednako("vraćeno poslije prijave", stanje(n), PUNO);
-    jednako("ništa više ne čeka", spremljeno.size, 0);
+    n.f.posalji();
+    otvori("/prijave/a", "pero", []);
+    jednako("poslije spremanja ništa više ne čeka", spremljeno.size, 0);
   });
   proba("odbačeno", () => {
     PRIJAVA();

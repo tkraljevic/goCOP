@@ -45,7 +45,8 @@
 {{if .Vodocuvari}}
 <section class="detail-section knjige-odjeljak knjige-zadaj" id="zadaj-zadatak">
   <h2>Zadaj zadatak vodočuvaru</h2>
-  <form method="POST" action="/vodocuvar/zadatak" class="knjige-zadaj-obrazac">
+  <form method="POST" action="/vodocuvar/zadatak" class="knjige-zadaj-obrazac" data-zadrzi-upisano>
+    <input type="hidden" name="natrag" value="/vodocuvar?sektor={{.Filtar.Sektor}}&amp;podrucje={{with .Filtar.AreaID}}{{.}}{{end}}">
     <label class="knjige-polje"><span>Vodočuvar</span>
       <select name="vodocuvar" required>
         <option value="">odaberi vodočuvara</option>
@@ -54,7 +55,7 @@
     <label class="knjige-polje knjige-polje-tekst"><span>Što treba obići, provjeriti ili napraviti</span>
       <input name="tekst" required placeholder="upiši zadatak"></label>
     <label class="knjige-polje knjige-polje-dan"><span>Za koji dan</span>
-      <input type="date" name="za" value="{{.Danas}}" min="{{.Danas}}"></label>
+      <input type="date" name="za" value="{{.Danas}}" min="{{.Danas}}" max="{{.NajdaljeDan}}"></label>
     <button type="submit" class="btn btn-primary">Zadaj</button>
   </form>
   <p class="knjige-napomena">Zadatak se pojavi na listu vodočuvara za odabrani dan, do 30 dana unaprijed. Dok ga ne obavi, prenosi se na svaki novi list.</p>

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -67,7 +68,10 @@ func TestKontaktiZadrzavajuUpisanoNakonGreske(t *testing.T) {
 // obrasciKojiPamte su obrasci koji poslije odbijenog spremanja vrate upisano
 var obrasciKojiPamte = map[string]string{
 	"prijava_form.html": `action="/prijave"`,
+	"vodocuvar.html":    `action="/vodocuvar/zadatak"`, "vodocuvar_kalendar.html": `action="/vodocuvar/zadatak"`,
 }
+
+var rePamceno = regexp.MustCompile(`<input type="hidden"[^>]* id="([^"]+)"[^>]* data-zadrzi>`)
 
 func TestObrasciPamteUpisano(t *testing.T) {
 	for predlozak, trazi := range obrasciKojiPamte {
@@ -76,12 +80,18 @@ func TestObrasciPamteUpisano(t *testing.T) {
 			t.Fatal(err)
 		}
 		ima := false
-		for _, dio := range strings.Split(string(b), "<form ")[1:] {
-			zaglavlje, _, _ := strings.Cut(dio, "data-zadrzi-upisano>")
-			ima = ima || len(zaglavlje) < len(dio) && strings.Contains(zaglavlje, trazi) && !strings.Contains(zaglavlje, "\n")
+		for _, redak := range strings.Split(string(b), "\n") { // oznaka obrasca stoji u jednom retku
+			ima = ima || strings.Contains(redak, "<form ") && strings.Contains(redak, trazi) && strings.Contains(redak, " data-zadrzi-upisano")
 		}
 		if !ima {
 			t.Errorf("%s: obrazac %s ne pamti upisano", predlozak, trazi)
+		}
+		// skriveno polje koje se pamti mora na promjenu složiti svoje retke
+		for _, m := range rePamceno.FindAllStringSubmatch(string(b), -1) {
+			id := m[1]
+			if !strings.Contains(string(b), "getElementById('"+id+"').addEventListener('change'") && !strings.Contains(string(b), "vratiRetke('"+id+"'") && id != "notes-prikaz" {
+				t.Errorf("%s: vraćeno polje %s nitko ne pročita", predlozak, id)
+			}
 		}
 	}
 }

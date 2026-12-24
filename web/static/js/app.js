@@ -216,29 +216,37 @@ function vratiUpisano(f, upisano) {
   datoteke.parentElement.before(napomena);
 }
 
-// javiSacuvano na vrhu stranice kaže što je s obrascem koji nije spremljen jer
-// je prijava istekla. zaboravi briše upisano; bez njega obrazac je već otvoren.
-function javiSacuvano(upisano, zaboravi) {
+// porukaNaVrhu dodaje na vrh stranice poruku o upisanom
+function porukaNaVrhu(...dijelovi) {
   const sadrzaj = document.querySelector("main.main-content");
-  if (!sadrzaj) return;
+  if (!sadrzaj) return null;
   const poruka = document.createElement("div");
   poruka.className = "alert alert-warning";
-  poruka.textContent = "Upisano nije spremljeno jer te program u međuvremenu odjavio. ";
-  if (zaboravi) {
-    poruka.append("Sačuvano je na ovom uređaju dok ne zatvoriš karticu. ");
-    const veza = document.createElement("a");
-    veza.href = upisano.stranica;
-    veza.textContent = "Otvori obrazac";
-    const gumb = document.createElement("button");
-    gumb.type = "button";
-    gumb.className = "btn btn-sm btn-link";
-    gumb.textContent = "Odbaci upisano";
-    gumb.addEventListener("click", () => { zaboravi(); poruka.remove(); });
-    poruka.append(veza, " ", gumb);
-  } else {
-    poruka.append("Vraćeno je u obrazac: provjeri ga i spremi.");
-  }
+  poruka.append(...dijelovi);
   sadrzaj.prepend(poruka);
+  return poruka;
+}
+
+// javiVraceno kaže da su polja popunjena onim što je bilo upisano. Uz grešku
+// to stoji u poruci o njoj, a poslije isteka prijave je zasebno.
+function javiVraceno(upisano) {
+  const greska = document.querySelector("main.main-content > .alert-danger");
+  if (upisano.istekla) porukaNaVrhu("Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i spremi.");
+  else if (greska) greska.append(" Upisano je vraćeno u obrazac.");
+}
+
+// javiSacuvano nudi obrazac koji nije spremljen jer je prijava istekla;
+// zaboravi briše upisano
+function javiSacuvano(upisano, zaboravi) {
+  const veza = document.createElement("a");
+  veza.href = upisano.stranica;
+  veza.textContent = "Otvori obrazac";
+  const gumb = document.createElement("button");
+  gumb.type = "button";
+  gumb.className = "btn btn-sm btn-link";
+  gumb.textContent = "Odbaci upisano";
+  const poruka = porukaNaVrhu("Upisano nije spremljeno jer te program u međuvremenu odjavio. Sačuvano je na ovom uređaju dok ne zatvoriš karticu. ", veza, " ", gumb);
+  gumb.addEventListener("click", () => { zaboravi(); poruka.remove(); });
 }
 
 function initZadrziUpisano() {
@@ -246,19 +254,22 @@ function initZadrziUpisano() {
   const osoba = document.body.dataset.osoba || "";
   const procitaj = (kljuc) => spremisteUpisanog((s) => JSON.parse(s.getItem(kljuc)));
   const makni = (kljuc) => spremisteUpisanog((s) => s.removeItem(kljuc));
+  const zadrzi = {}; // vraćeno ostaje sačuvano dok se obrazac ne spremi: mobitel zna stranicu učitati ponovno
   document.querySelectorAll("form[data-zadrzi-upisano]").forEach((f) => {
     const kljuc = kljucUpisanog(f), upisano = procitaj(kljuc);
-    makni(kljuc);
     if (upisano && (greska || upisano.istekla) && upisano.osoba === osoba) {
+      // isti obrazac zna na stranici stajati dvaput, za uski i široki zaslon
+      if (!zadrzi[kljuc]) javiVraceno(upisano);
+      zadrzi[kljuc] = true;
       vratiUpisano(f, upisano);
-      if (upisano.istekla) javiSacuvano(upisano);
     }
-    f.addEventListener("submit", () => zapamtiUpisano(f, kljuc, osoba));
+    // slanje koje je stranica zaustavila ne pamti se: skrivena polja tada nose stare retke
+    f.addEventListener("submit", (e) => { if (!e.defaultPrevented) zapamtiUpisano(f, kljuc, osoba); });
   });
   // što je ostalo pripada drugom obrascu: spremljen je, pa se zaboravlja,
   // osim onoga kojem je prijava istekla prije spremanja (prijava.js)
   const ostalo = spremisteUpisanog((s) => Object.keys(s).filter((k) => k.startsWith(UPISANO))) || [];
-  ostalo.forEach((kljuc) => {
+  ostalo.filter((kljuc) => !zadrzi[kljuc]).forEach((kljuc) => {
     const upisano = procitaj(kljuc);
     if (upisano && upisano.istekla && upisano.osoba === osoba) javiSacuvano(upisano, () => makni(kljuc));
     else makni(kljuc);
