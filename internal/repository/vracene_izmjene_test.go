@@ -128,6 +128,34 @@ func TestPotpisanaPrijavaIdeNaPregled(t *testing.T) {
 	}
 }
 
+// Izmjena s laptopa stigla je prije prijave na uredskom računalu, a poslije
+// nje je upisana prijava koja izmjenu ima. Na površini su stari podaci iako
+// zadnja verzija nije zastarjela, pa se račun vrati i ide na popis.
+func TestVracenRacunKojemZadnjaVerzijaVrijedi(t *testing.T) {
+	c := noviCvor(t, "ured-proba")
+	u := noviRacun("ana.anic")
+	u.PasswordHash = "stara"
+	sat := time.Now().Add(-time.Hour)
+	nova := func(u *models.User) { u.PasswordHash = "nova" }
+	prijava := verzijaRacuna(t, u, sat.Add(2*time.Minute), sat, 3, nil)
+	_, err := c.rec.Apply(ctxRaz, []ledger.Version{verzijaRacuna(t, u, sat, sat, 1, nil), verzijaRacuna(t, u, sat.Add(time.Minute), sat.Add(time.Minute), 2, nova),
+		prijava, verzijaRacuna(t, u, sat.Add(3*time.Minute), sat.Add(time.Minute), 4, nova)})
+	nuzno(t, err)
+	tx, err := c.db.Begin()
+	nuzno(t, err)
+	defer tx.Rollback()
+	nuzno(t, primijeniKorisnika(ctxRaz, tx, prijava))
+	nuzno(t, tx.Commit())
+	vracene, err := obnoviPrviPut(c)
+	nuzno(t, err)
+	if len(vracene) != 1 || len(vracene[0].Vraceno) != 1 || vracene[0].Pregledati {
+		t.Errorf("popis %+v", vracene)
+	}
+	if ima := stupacRacuna(t, c, u.ID, "password_hash"); ima != "nova" {
+		t.Errorf("lozinka %q", ima)
+	}
+}
+
 // Kad je poslije potpisane prijave račun opet mijenjan, na njemu nema što
 // pregledati
 func TestPotpisanaStaraPrijavaNijeNaPopisu(t *testing.T) {

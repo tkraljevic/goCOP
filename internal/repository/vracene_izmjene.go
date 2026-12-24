@@ -56,8 +56,8 @@ func ObnoviRacunePrviPut(ctx context.Context, db *sql.DB, obnovi func() error) (
 	return vracene, errors.Join(greska, err)
 }
 
-// pregazeniRacuni su računi kojima je zadnja verzija u knjizi zastarjela,
-// kakvi su na površini; false kad je popis na ovom računalu već složen
+// pregazeniRacuni su računi sa zastarjelom verzijom u knjizi, kakvi su na
+// površini; false kad je popis na ovom računalu već složen
 func pregazeniRacuni(ctx context.Context, db *sql.DB) ([]racunPrije, bool, error) {
 	if err := stvoriPopisPopravaka(ctx, db); err != nil {
 		return nil, false, err
@@ -82,16 +82,18 @@ func pregazeniRacuni(ctx context.Context, db *sql.DB) ([]racunPrije, bool, error
 	return out, true, err
 }
 
-// dodajPregazen dodaje račun id kad mu je zadnja verzija u knjizi zastarjela
+// dodajPregazen dodaje račun id kad u knjizi ima zastarjelu verziju, i kad ona
+// nije zadnja: stariji program ju je mogao ostaviti na površini. Prava po njoj
+// gledaju se samo dok je zadnja, jer je poslije o njima odlučeno iznova.
 func dodajPregazen(ctx context.Context, tx *sql.Tx, out []racunPrije, id string) ([]racunPrije, error) {
 	verzije, err := sveVerzijeTx(ctx, tx, EntityUsers, id)
 	_, stare := poIzmjeni(EntityUsers, verzije)
-	if err != nil || len(stare) == 0 || stare[len(stare)-1].v.VersionID != verzije[len(verzije)-1].VersionID {
+	if err != nil || len(stare) == 0 {
 		return out, err
 	}
 	p := racunPrije{id: id}
 	p.u, err = getUserTx(ctx, tx, id)
-	if err == nil {
+	if err == nil && stare[len(stare)-1].v.VersionID == verzije[len(verzije)-1].VersionID {
 		p.potpisi, err = imaPotvrdu(ctx, tx, id, stare)
 	}
 	return append(out, p), err
