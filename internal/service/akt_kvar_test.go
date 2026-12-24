@@ -102,9 +102,9 @@ func TestAktNeUzimaSamNepotvrdenoOcitanje(t *testing.T) {
 
 	// ručno očitanje je novije od kvarnog: ono je zadano, kao i prije
 	rucno := o.uredjaj(t, 400, sad.Add(-5*time.Minute), models.ReadingSourceManual)
-	izbor, _ = o.akti.IzborOcitanja(ctx, o.letva, 0)
-	if izbor.Zadano != 0 || izbor.Ocitanja[0].ID != rucno {
-		t.Fatalf("zadnje ručno nije zadano: %+v", izbor)
+	izbor, err = o.akti.IzborOcitanja(ctx, o.letva, 0)
+	if err != nil || izbor.Zadano != 0 || izbor.Ocitanja[0].ID != rucno {
+		t.Fatalf("zadnje ručno nije zadano: %+v, %v", izbor, err)
 	}
 	if a, err = o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, o.zahtjev("")); err != nil || a.VodostajCm == nil || *a.VodostajCm != 400 {
 		t.Fatalf("zadnje ručno usred kvara: %v %+v", err, a)

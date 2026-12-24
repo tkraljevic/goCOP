@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -434,6 +435,41 @@ func (h *IzvjescaHandler) HandleObrisi(w http.ResponseWriter, r *http.Request) {
 	redirectWith(w, r, "/izvjesca", "success", "Izvješće je obrisano; u knjizi verzija ostaje arhivirano.")
 }
 
+// vodostajiIzObrasca čita retke vodostaja; redak bez letve i bez vrijednosti
+// ne ide u izvješće, a jedinica je centimetar kad je nema.
+func vodostajiIzObrasca(f url.Values) []models.VodostajUIzvjescu {
+	var out []models.VodostajUIzvjescu
+	for i := range f["vodostaj_postaja"] {
+		polje := func(ime string) string {
+			if vrijednosti := f["vodostaj_"+ime]; i < len(vrijednosti) {
+				return strings.TrimSpace(vrijednosti[i])
+			}
+			return ""
+		}
+		v := models.VodostajUIzvjescu{Postaja: polje("postaja"), Sat: polje("sat"), Vrijednost: polje("vrijednost"),
+			Jedinica: cmp.Or(polje("jedinica"), "cm"), StationID: polje("station"), Napomena: polje("napomena")}
+		if v.Postaja == "" && v.Vrijednost == "" {
+			continue
+		}
+		if tudjaNapomenaKvara(f, i, v) {
+			v.Napomena = ""
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// tudjaNapomenaKvara javlja da je uz redak i ostala napomena o kvaru koju je
+// predložio program, a broj je dežurni sam upisao: ta napomena ne ide uz
+// njegov broj. Napomenu koju je sam napisao ne dira.
+func tudjaNapomenaKvara(f url.Values, i int, v models.VodostajUIzvjescu) bool {
+	predlozeno, napomene := f["vodostaj_predlozeno"], f["vodostaj_predlozena_napomena"]
+	if i >= len(predlozeno) || i >= len(napomene) {
+		return false
+	}
+	return v.Napomena == napomene[i] && service.NapomenaKvara(v.Napomena) && v.Vrijednost != predlozeno[i]
+}
+
 // izvjesceIzObrasca čita obrazac iz zahtjeva; polja su nazvana po odjeljcima
 func izvjesceIzObrasca(r *http.Request) *models.DnevnoIzvjesce {
 	f := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
@@ -447,39 +483,7 @@ func izvjesceIzObrasca(r *http.Request) *models.DnevnoIzvjesce {
 	}
 	s := &iz.Sadrzaj
 	s.Vodotok, s.Tendencija = f("vodotok"), f("tendencija")
-	postaje, sati, vrijednosti, jedinice, ids := r.Form["vodostaj_postaja"], r.Form["vodostaj_sat"], r.Form["vodostaj_vrijednost"], r.Form["vodostaj_jedinica"], r.Form["vodostaj_station"]
-	napomene, predlozeno, predlozeneNapomene := r.Form["vodostaj_napomena"], r.Form["vodostaj_predlozeno"], r.Form["vodostaj_predlozena_napomena"]
-	for i := range postaje {
-		v := models.VodostajUIzvjescu{Postaja: strings.TrimSpace(postaje[i])}
-		if i < len(sati) {
-			v.Sat = strings.TrimSpace(sati[i])
-		}
-		if i < len(vrijednosti) {
-			v.Vrijednost = strings.TrimSpace(vrijednosti[i])
-		}
-		if i < len(jedinice) {
-			v.Jedinica = strings.TrimSpace(jedinice[i])
-		}
-		if i < len(ids) {
-			v.StationID = strings.TrimSpace(ids[i])
-		}
-		if i < len(napomene) {
-			v.Napomena = strings.TrimSpace(napomene[i])
-		}
-		// napomena o kvaru koju je predložio program ne ide uz broj koji je
-		// dežurni sam upisao; napomenu koju je sam napisao ne dira
-		if i < len(predlozeno) && i < len(predlozeneNapomene) && v.Napomena == predlozeneNapomene[i] &&
-			service.NapomenaKvara(v.Napomena) && v.Vrijednost != predlozeno[i] {
-			v.Napomena = ""
-		}
-		if v.Postaja == "" && v.Vrijednost == "" {
-			continue
-		}
-		if v.Jedinica == "" {
-			v.Jedinica = "cm"
-		}
-		s.Vodostaji = append(s.Vodostaji, v)
-	}
+	s.Vodostaji = vodostajiIzObrasca(r.Form)
 	s.Pregled, s.Radnje, s.Objekti = r.FormValue("pregled"), r.FormValue("radnje"), r.FormValue("objekti")
 	s.Vrece, s.Materijal, s.Nasipi, s.Crpke = f("vrece"), f("materijal"), f("nasipi"), f("crpke")
 	s.Pravne = models.SudioniciPravne{Ljudi: broj("pravne_ljudi"), Kamioni: broj("pravne_kamioni"), Bageri: broj("pravne_bageri"), KombStrojevi: broj("pravne_komb"),
