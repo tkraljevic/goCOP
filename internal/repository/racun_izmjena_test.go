@@ -500,6 +500,31 @@ func TestPrijavaIzBuducnostiNeOstaje(t *testing.T) {
 	}
 }
 
+// Kad iz knjige nestane jedina prijava, i to s vremenom iz budućnosti, obnova
+// je makne i s računa, pa se nova opet bilježi. Ranija prijava ostaje.
+func TestPrijavaIzBuducnostiBezKnjige(t *testing.T) {
+	c := noviCvor(t, "ured")
+	r := NewUserRepository(c.db, c.rec)
+	u := noviRacun("ana.anic")
+	nuzno(t, r.CreateUser(&u, nil))
+	jucer := time.Now().AddDate(0, 0, -1).UTC()
+	uBazi(t, c, `UPDATE users SET last_login_at = ?`, jucer)
+	pokreniIznova(t, c)
+	if ima := korisnikNa(t, c, u.ID).LastLoginAt; ima == nil || !ima.Equal(jucer) {
+		t.Errorf("ranija prijava: %v, a treba %v", ima, jucer)
+	}
+	uBazi(t, c, `UPDATE users SET last_login_at = ?`, time.Now().AddDate(1, 0, 0).UTC())
+	pokreniIznova(t, c)
+	if ima := korisnikNa(t, c, u.ID).LastLoginAt; ima != nil {
+		t.Errorf("prijava iz budućnosti ostala je: %v", ima)
+	}
+	prijava := time.Now()
+	nuzno(t, r.MarkLogin(u.ID, prijava))
+	if ima := korisnikNa(t, c, u.ID).LastLoginAt; ima == nil || !ima.Equal(prijava) {
+		t.Errorf("nova prijava: %v, a treba %v", ima, prijava)
+	}
+}
+
 // Prijava na računalu kojem sat kasni ne zamjenjuje kasniju koja je već
 // poznata, i ne upisuje se u knjigu
 func TestRanijaPrijavaSeNeBiljezi(t *testing.T) {
