@@ -17,8 +17,9 @@ import (
 )
 
 // Dok preuzimanje ne može provjeriti je li uređaj bio u kvaru, stranica te
-// letve kaže da novi ispravak zato nije uveden. Druge letve to ne pokazuju, a
-// ni ona sama kad se kvar opet da provjeriti (izmišljeni brojevi).
+// letve kaže da novi ispravak zato nije uveden i da program poslije pokretanja
+// možda još uči svojstva letve. Druge letve to ne pokazuju, a ni ona sama kad
+// se kvar opet da provjeriti (izmišljeni brojevi).
 func TestStranicaKazeDaKvarNijeProvjeren(t *testing.T) {
 	ctx := context.Background()
 	p := novaPostavaKvara(t, kvaroviZadani{})
@@ -42,7 +43,8 @@ func TestStranicaKazeDaKvarNijeProvjeren(t *testing.T) {
 	provjeri := func(korak string, st *models.Station, zelim bool) {
 		t.Helper()
 		html := zoviKao(t, p.mux, "/readings/station/"+st.ID.String())
-		if ima := strings.Contains(html, "data-kvar-neprovjeren") && strings.Contains(html, "Zato novi ispravak nije uveden"); ima != zelim {
+		if ima := strings.Contains(html, "data-kvar-neprovjeren") && strings.Contains(html, "Zato novi ispravak nije uveden") &&
+			strings.Contains(html, "možda još uči iz arhive"); ima != zelim {
 			t.Errorf("%s: poruka na stranici %v, želim %v", korak, ima, zelim)
 		}
 	}
