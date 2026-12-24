@@ -99,13 +99,13 @@ func (u *Ulagac) dodajIzdvojene(letva string, o opseg) error {
 	return nil
 }
 
-// dodajRazlicite doda u opseg izdvojene sate jednog niza u kojima baza ima
-// vrijednost, ali drukčiju od one u stablu.
+// dodajRazlicite doda u opseg sate jednog niza u kojima popis izdvaja
+// vrijednost iz stabla, a baza ima drugu.
 func (u *Ulagac) dodajRazlicite(n niz, m *maknutiNiz, uBazi map[int64][]float64, o opseg) error {
 	pocetak, kraj := m.razdoblje()
 	_, err := arhiva.DijeloviNiza(u.Koren, arhiva.KvarPrograma{Letva: n.letva, Izvor: n.izvor, Velicina: n.velicina, Od: pocetak, Do: &kraj},
 		func(t int64, v float64) bool {
-			if drukcija(uBazi[t], v) && m.uPopisu(t) {
+			if drukcija(uBazi[t], v) && m.vrijednostUPopisu(t, v) {
 				o.stari[satIzvora{n.izvor, t}] = true
 			}
 			return false

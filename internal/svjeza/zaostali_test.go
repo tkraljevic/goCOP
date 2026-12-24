@@ -214,6 +214,14 @@ func TestIzdvojeniSatiUlaganja(t *testing.T) {
 	provjeri("ista vrijednost", nil, false)
 	izmijeni(t, u, `UPDATE readings SET level_cm = 305`)
 	provjeri("druga vrijednost", map[satIzvora]bool{{"hv-uzivo", zg(2026, 11, 20, 10).Unix()}: true}, false)
+	uredjaj := 200.0 // popis izdvaja samo 200 cm s uređaja, a u stablu je službenih 900
+	for i := range retci {
+		retci[i].Najmanje, retci[i].Najvise = &uredjaj, &uredjaj
+	}
+	if err := arhiva.PisiKvarovePrograma(koren, retci); err != nil {
+		t.Fatal(err)
+	}
+	provjeri("vrijednost stabla nije u popisu", nil, false)
 	izmijeni(t, u, `UPDATE readings SET temp_c = 'toplo'`)
 	provjeri("nečitljivo očitanje", nil, true)
 	izmijeni(t, u, `UPDATE readings SET temp_c = NULL`)

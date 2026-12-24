@@ -227,19 +227,20 @@ func TestUvezenoOstajeKadJeZivoObrisano(t *testing.T) {
 	}
 }
 
-// Kad prognoza živo očitanje ne uzme zbog skoka, u popis ne ide veličina za
-// koju stablo umjesto njega drži službenu vrijednost. Protok koji nije uvezen
-// i dalje ide.
+// Kad prognoza živo očitanje ne uzme zbog skoka, u popis ide njegova
+// vrijednost, a službena koju stablo drži umjesto nje ostaje u arhivi. Protok
+// koji nije uvezen i dalje je izdvojen.
 func TestSkokNeIzdvajaUvezeno(t *testing.T) {
 	kad := zg(2026, 11, 20, 5)
 	for _, x := range []struct {
 		ime              string
 		uvezeno          []string
-		vodostaj, protok bool // je li u popisu
+		vodostaj, protok float64 // što stablo drži
+		izdvojeno        [2]bool // vodostaj, protok
 	}{
-		{"ništa uvezeno", nil, true, true},
-		{"uvezen vodostaj", []string{"vodostaj"}, false, true},
-		{"uvezeno oboje", []string{"vodostaj", "protok"}, false, false},
+		{"ništa uvezeno", nil, 650, 900, [2]bool{true, true}},
+		{"uvezen vodostaj", []string{"vodostaj"}, 305, 900, [2]bool{false, true}},
+		{"uvezeno oboje", []string{"vodostaj", "protok"}, 305, 1200, [2]bool{false, false}},
 	} {
 		u, koren := cvor(t)
 		skokoviSita(u)
@@ -257,23 +258,11 @@ func TestSkokNeIzdvajaUvezeno(t *testing.T) {
 			uvezi(t, koren, 18, 23, x.uvezeno...)
 		}
 		ulozi(t, u, 24)
-		if v, q := uPopisu(t, koren, "vituki", "vodostaj", kad, 305), uPopisu(t, koren, "vituki", "protok", kad, 1200); v != x.vodostaj || q != x.protok {
-			t.Errorf("%s: vodostaj u popisu %v, protok %v; želim %v, %v", x.ime, v, q, x.vodostaj, x.protok)
+		izdvojeno := [2]bool{uPopisu(t, koren, "vituki", "vodostaj", kad, x.vodostaj), uPopisu(t, koren, "vituki", "protok", kad, x.protok)}
+		if izdvojeno != x.izdvojeno {
+			t.Errorf("%s: u popisu vodostaj i protok %v, želim %v", x.ime, izdvojeno, x.izdvojeno)
 		}
-	}
-}
 
-// Nečitljivo stablo službenog niza je greška i pri pisanju skokova, da se
-// redak ne napiše uz službenu vrijednost koja se nije dala pročitati.
-func TestSkokUzNecitljivoStablo(t *testing.T) {
-	u, koren := cvor(t)
-	if err := os.WriteFile(filepath.Join(koren, "dunav", "proba", "proba_vituki_vodostaj_satni_2026.csv"), []byte("vrijeme_utc;vodostaj_cm\nnije vrijeme;1\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	kad := zg(2026, 11, 20, 5)
-	s := satiStabla{u: u, od: kad.Add(-pola), do: kad.Add(pola), nizovi: map[niz]map[int64]float64{}}
-	if r, err := retciSkoka(ocitanje{letva: "proba", izvor: "vituki", kad: kad, vodostaj: broj(650)}, s); err == nil {
-		t.Errorf("bez greške: %+v", r)
 	}
 }
 

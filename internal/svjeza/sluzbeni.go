@@ -169,23 +169,6 @@ type satiStabla struct {
 	nizovi map[niz]map[int64]float64
 }
 
-// drziSluzbenu javlja drži li stablo u trenutku očitanja drugu vrijednost, a
-// nije ju dalo to očitanje.
-func (s satiStabla) drziSluzbenu(o ocitanje, velicina string) (bool, error) {
-	n := niz{o.letva, o.izvor, velicina}
-	v := o.vrijednost(velicina)
-	if !arhiva.Sluzbeni(n.izvor) || v == nil {
-		return false, nil
-	}
-	stablo, err := s.niz(n)
-	if err != nil {
-		return false, err
-	}
-	tko, err := s.u.zateceno(n, arhiva.Redak{Vrijeme: o.kad, Vrijednost: *v}, stablo,
-		map[satIzvora][]string{{o.izvor, o.kad.Unix()}: {o.id}}, &maknutiNiz{})
-	return tko != izZivog, err
-}
-
 // niz su vrijednosti niza n u stablu, po trenutku.
 func (s satiStabla) niz(n niz) (map[int64]float64, error) {
 	if s.nizovi[n] != nil {
@@ -198,29 +181,24 @@ func (s satiStabla) niz(n niz) (map[int64]float64, error) {
 	return v, err
 }
 
-// trebaPregled javlja treba li za stari redak skoka zadane veličine ponovno
-// suditi o očitanju: stablo drži službenu vrijednost ili se vodostaj mijenja.
-func (s satiStabla) trebaPregled(o ocitanje, velicina string) (bool, error) {
-	if sluzbena, err := s.drziSluzbenu(o, velicina); err != nil || sluzbena {
-		return sluzbena, err
-	}
-	return s.mijenjaVodostaj(o)
-}
-
 // mijenjaVodostaj javlja je li upisani vodostaj očitanja drukčiji od onoga
-// koji je u stablo ušao s tim očitanjem: ispravljenog, a bez njega onog s
-// uređaja. Uz službenu vrijednost to se ne zna, pa javlja da nije.
-func (s satiStabla) mijenjaVodostaj(o ocitanje) (bool, error) {
-	if sluzbena, err := s.drziSluzbenu(o, "vodostaj"); err != nil || sluzbena {
-		return false, err
-	}
+// po kojem je sat izdvojen: ispravljenog iz stabla, a bez njega onog s
+// uređaja. Služba je u stablu mogla zamijeniti vrijednost uređaja svojom, pa
+// za njezin niz to kaže raspon retka skoka u popisu.
+func (s satiStabla) mijenjaVodostaj(o ocitanje, popis []arhiva.KvarPrograma) (bool, error) {
+	vodostaj := o.upisaniVodostaj()
 	for _, izvor := range []string{arhiva.Ispravljeni(o.izvor), o.izvor} {
+		if arhiva.Sluzbeni(izvor) {
+			return !slices.ContainsFunc(popis, func(k arhiva.KvarPrograma) bool {
+				return k.Velicina == "vodostaj" && k.Pogada(izvor, o.kad, vodostaj)
+			}), nil
+		}
 		stablo, err := s.niz(niz{o.letva, izvor, "vodostaj"})
 		if err != nil {
 			return false, err
 		}
 		if v, ima := stablo[o.kad.Unix()]; ima {
-			return drukcija([]float64{o.upisaniVodostaj()}, v), nil
+			return drukcija([]float64{vodostaj}, v), nil
 		}
 	}
 	return true, nil

@@ -41,8 +41,9 @@ type KvarPrograma struct {
 	Od                     time.Time
 	Do                     *time.Time // nil: bez kraja (oznaka koja traje)
 	// Najmanje i Najvise su raspon vrijednosti koje se odvajaju; nil: sve.
-	// Imaju ga retci preneseni na ostale dojave letve (PreneseniRetci) i
-	// retci obrisanih očitanja (DijeloviNiza).
+	// Imaju ga retci preneseni na ostale dojave letve (PreneseniRetci),
+	// retci obrisanih očitanja (DijeloviNiza) i skokovi u nizovima koji drže
+	// i službene vrijednosti (Sluzbeni).
 	Najmanje, Najvise *float64
 	Napomena, Razlog  string
 }
@@ -169,6 +170,12 @@ func BrojUPopisu(v *float64) string {
 		return ""
 	}
 	return strconv.FormatFloat(*v, 'f', -1, 64)
+}
+
+// KakoUStablu je vrijednost kakva se poslije upisa pročita iz stabla.
+func KakoUStablu(v float64) float64 {
+	z, _ := strconv.ParseFloat(brojUCSV(v), 64) // napisan broj uvijek se pročita
+	return z
 }
 
 // cistaNapomena je napomena bez znakova koji u ručnom popisu smetaju

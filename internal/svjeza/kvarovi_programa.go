@@ -451,17 +451,22 @@ func nizoviUKvaru(ocitanja []ocitanje, k KvarLetve) []niz {
 	return poredani(nadjeni)
 }
 
-// produlji spoji novi redak s upisanim kvarom istog niza koji se s njim
-// preklapa ili ga dodiruje, a inače ga doda.
+// produlji spoji novi redak s upisanim kvarom istog niza i raspona koji se s
+// njim preklapa ili ga dodiruje, a inače ga doda.
 func produlji(retci []arhiva.KvarPrograma, novi arhiva.KvarPrograma) []arhiva.KvarPrograma {
 	for i, r := range retci {
-		if r.Letva == novi.Letva && r.Izvor == novi.Izvor && r.Velicina == novi.Velicina && dodiruje(r, novi) {
+		if r.Letva == novi.Letva && r.Izvor == novi.Izvor && r.Velicina == novi.Velicina && istiRaspon(r, novi) && dodiruje(r, novi) {
 			do := maxVrijeme(*r.Do, *novi.Do)
 			retci[i].Od, retci[i].Do = minVrijeme(r.Od, novi.Od), &do
 			return retci
 		}
 	}
 	return append(retci, novi)
+}
+
+// istiRaspon javlja izdvajaju li dva retka iste vrijednosti.
+func istiRaspon(a, b arhiva.KvarPrograma) bool {
+	return arhiva.BrojUPopisu(a.Najmanje) == arhiva.BrojUPopisu(b.Najmanje) && arhiva.BrojUPopisu(a.Najvise) == arhiva.BrojUPopisu(b.Najvise)
 }
 
 // dodiruje: novi kvar počinje najkasnije sat nakon kraja upisanog i završava

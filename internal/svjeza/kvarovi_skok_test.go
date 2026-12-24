@@ -2,6 +2,7 @@ package svjeza
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/db"
 	"gocop/internal/javnivodostaji"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
@@ -410,30 +412,151 @@ func TestNapomenaNeVracaStariSkok(t *testing.T) {
 	}
 }
 
-// Kad služba za sat starog skoka da svoj vodostaj, on ulazi u arhivu, iako je
-// redak bez raspona vrijednosti. Protok koji nije uvezen ostaje vani.
-func TestUvezenoUzStariSkok(t *testing.T) {
-	kad := zg(2026, 11, 20, 5)
+// skokUSluzbenom je letva sa živim očitanjima iz mađarskog izvora od 18. do
+// 22. 11. (300 cm, 900 m³/s), a 20. 11. u 5 i 6 h je krivih −200 i 1300 cm.
+// Zadnji put je uložena 40 dana poslije, pa su retci skokova stari.
+func skokUSluzbenom(t *testing.T) (*Ulagac, string, *repository.ReadingRepository) {
+	t.Helper()
 	u, koren := cvor(t)
-	sud := &sudZadani{sat: kad}
-	u.Skokovi = sud.sud
+	skokoviSita(u)
+	repo := repository.NewReadingRepository(u.Baza, ledger.New(u.Baza, "proba"))
+	krivi := map[time.Time]int{zg(2026, 11, 20, 5): -200, zg(2026, 11, 20, 6): 1300}
 	var sva []models.Reading
 	for h := zg(2026, 11, 18, 0); h.Before(zg(2026, 11, 23, 0)); h = h.Add(time.Hour) {
-		sva = append(sva, uSluzbenom(h, 300))
+		cm, kriv := krivi[h]
+		if !kriv {
+			cm = 300
+		}
+		sva = append(sva, uSluzbenom(h, cm))
 	}
-	preuzmi(t, repository.NewReadingRepository(u.Baza, ledger.New(u.Baza, "proba")), sva...)
+	preuzmi(t, repo, sva...)
 	ulozi(t, u, 23)
 	ulozi(t, u, 23+40)
-	if !uPopisu(t, koren, "vituki", "vodostaj", kad, 300) {
-		t.Fatal("skok nije u popisu")
+	return u, koren, repo
+}
+
+// satUArhivi su vodostaj i protok sata u spojenom nizu; 0 kad ga nema.
+func satUArhivi(t *testing.T, koren string, kad time.Time) [2]float64 {
+	t.Helper()
+	put := filepath.Join(t.TempDir(), "vodostaji.db")
+	if _, err := arhiva.Izgradi(koren, put, "proba", nil); err != nil {
+		t.Fatal(err)
 	}
-	uvezi(t, koren, 18, 23, "vodostaj")
-	sud.sat = time.Time{} // danas bi prognoza uzela svaku vrijednost
-	for noc := range 2 {
-		ulozi(t, u, 23+41+noc)
-		if uPopisu(t, koren, "vituki", "vodostaj", kad, 305) || !uPopisu(t, koren, "vituki", "protok", kad, 900) {
-			t.Errorf("%d. noć: %+v", noc+1, popisPrograma(t, koren))
+	a, err := sql.Open("sqlite", db.SamoZaCitanje(put))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	var out [2]float64
+	for i, velicina := range []string{"vodostaj", "protok"} {
+		err := a.QueryRow(`SELECT vrijednost FROM spoj WHERE letva = 'proba' AND korak = 'satni' AND velicina = ? AND vrijeme = ?`, velicina, kad.Unix()).Scan(&out[i])
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			t.Fatal(err)
 		}
+	}
+	return out
+}
+
+// Kad služba za sat starog skoka da svoju vrijednost, ona ulazi u arhivu, i
+// kad je krivo očitanje u međuvremenu obrisano. Ostaje i kad se poslije
+// ispravi živo očitanje. Protok koji služba nije dala ostaje vani dok se
+// vodostaj ne ispravi. Službenih 305 cm je između krivih vrijednosti dvaju
+// susjednih sati, pa ih zajednički redak ne smije izdvojiti.
+func TestUvezenoUzStariSkok(t *testing.T) {
+	kad := zg(2026, 11, 20, 5)
+	for _, x := range []struct {
+		ime     string
+		obrisi  bool
+		ispravi int // novi vodostaj živog očitanja poslije uvoza
+		uvezeno []string
+		zelim   [2]float64
+	}{
+		{"uvezen vodostaj", false, 0, []string{"vodostaj"}, [2]float64{305, 0}},
+		{"uvezeno oboje", false, 0, []string{"vodostaj", "protok"}, [2]float64{305, 1200}},
+		{"obrisano pa uvezeno", true, 0, []string{"vodostaj", "protok"}, [2]float64{305, 1200}},
+		{"uvezeno pa ispravljeno", false, 301, []string{"vodostaj"}, [2]float64{305, 900}},
+		{"uvezeno pa ispravljeno na isto", false, 305, []string{"vodostaj"}, [2]float64{305, 900}},
+	} {
+		u, koren, repo := skokUSluzbenom(t)
+		if v := satUArhivi(t, koren, kad); v != [2]float64{} || !uPopisu(t, koren, "vituki", "vodostaj", kad, -200) ||
+			!uPopisu(t, koren, "vituki", "vodostaj", kad.Add(time.Hour), 1300) {
+			t.Fatalf("%s: skok je u arhivi: %v, popis %+v", x.ime, v, popisPrograma(t, koren))
+		}
+		if x.obrisi {
+			if err := repo.Delete(context.Background(), uSluzbenom(kad, -200).ID); err != nil {
+				t.Fatal(err)
+			}
+			ulozi(t, u, 23+41)
+		}
+		uvezi(t, koren, 20, 21, x.uvezeno...)
+		if x.ispravi > 0 {
+			ulozi(t, u, 23+42)
+			izmijeni(t, u, `UPDATE readings SET level_cm = ?, updated_at = ? WHERE measured_at = ?`, x.ispravi, zg(2026, 11, 23+42, 9).UTC(), kad.UTC())
+		}
+		for noc := range 2 {
+			ulozi(t, u, 23+43+noc)
+			if v := satUArhivi(t, koren, kad); v != x.zelim {
+				t.Errorf("%s, %d. noć: vodostaj i protok %v, želim %v; popis %+v", x.ime, noc+1, v, x.zelim, popisPrograma(t, koren))
+			}
+		}
+	}
+}
+
+// Promijenjena vrijednost starog skoka i dalje je izdvojena, i kad je iz
+// izvora čiji niz drži i službene vrijednosti: drugi protok uz isti vodostaj i
+// drugi krivi vodostaj. Stablo piše najviše šest decimala, pa tako i popis.
+// Iduće noći popis se više ne mijenja.
+func TestPromijenjenStariSkokOstajeIzdvojen(t *testing.T) {
+	kad := zg(2026, 11, 20, 5)
+	for _, promjena := range []string{`flow_m3s = 950.12345678`, `flow_m3s = 950.12345678, level_cm = 1290`} {
+		u, koren, _ := skokUSluzbenom(t)
+		izmijeni(t, u, `UPDATE readings SET `+promjena+`, updated_at = ? WHERE measured_at = ?`, zg(2026, 11, 23+40, 9).UTC(), kad.UTC())
+		ulozi(t, u, 23+41)
+		prije := popisPrograma(t, koren)
+		ulozi(t, u, 23+42)
+		if v := satUArhivi(t, koren, kad); v != [2]float64{} || !uPopisu(t, koren, "vituki", "protok", kad, 950.123457) {
+			t.Errorf("%s: skok je u arhivi: %v, popis %+v", promjena, v, popisPrograma(t, koren))
+		}
+		if poslije := popisPrograma(t, koren); !slices.EqualFunc(prije, poslije, arhiva.KvarPrograma.IstiUPopisu) {
+			t.Errorf("%s: popis se promijenio bez promjene: %+v\nprije %+v", promjena, poslije, prije)
+		}
+	}
+}
+
+// Stari redak skoka službenog niza zapisan bez raspona vrijednosti dobije
+// raspon onoga što stablo drži, pa vrijednost koju služba da poslije uđe u
+// arhivu. Kad se stablo ne da pročitati, redak ostaje, a greška se javi.
+func TestStariSkokBezRaspona(t *testing.T) {
+	kad := zg(2026, 11, 20, 5)
+	u, koren, repo := skokUSluzbenom(t)
+	if err := repo.Delete(context.Background(), uSluzbenom(kad, -200).ID); err != nil {
+		t.Fatal(err)
+	}
+	do := kad.Add(time.Hour + pola - time.Minute)
+	var stari []arhiva.KvarPrograma
+	for _, velicina := range []string{"vodostaj", "protok"} {
+		stari = append(stari, arhiva.KvarPrograma{Letva: "proba", Izvor: "vituki", Velicina: velicina, Od: kad.Add(-pola), Do: &do,
+			Napomena: napomenaSkoka, Razlog: arhiva.RazlogSkok})
+	}
+	if err := arhiva.PisiKvarovePrograma(koren, stari); err != nil {
+		t.Fatal(err)
+	}
+	upisi(t, u, "proba", javnivodostaji.PodrijetloVizugy, zg(2026, 11, 23+40, 5), 300, nil, nil, "") // bez novog očitanja letva se noćas ne ulaže
+	ulozi(t, u, 23+41)
+	if v := satUArhivi(t, koren, kad); v != [2]float64{} {
+		t.Errorf("skok je u arhivi: %v", v)
+	}
+	uvezi(t, koren, 20, 21)
+	ulozi(t, u, 23+42)
+	if v := satUArhivi(t, koren, kad); v != [2]float64{305, 1200} {
+		t.Errorf("službena vrijednost nije u arhivi: %v, popis %+v", v, popisPrograma(t, koren))
+	}
+
+	if err := os.WriteFile(filepath.Join(koren, "dunav", "proba", "proba_vituki_vodostaj_satni_2026.csv"), []byte("vrijeme_utc;vodostaj_cm\nnije vrijeme;1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := skokoviPopisa(t, u, zg(2027, 1, 5, 1), stari); err == nil || !slices.EqualFunc(out, stari, arhiva.KvarPrograma.IstiUPopisu) {
+		t.Errorf("nečitljivo stablo: %+v (%v)", out, err)
 	}
 }
 
