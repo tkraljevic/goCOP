@@ -131,6 +131,7 @@ func TestSazimanjeUzPromjenuPravaGreskeBaze(t *testing.T) {
 		c := noviCvor(t, laptopMreze)
 		u := noviRacun("aanic")
 		nuzno(t, NewUserRepository(c.db, c.rec).CreateUser(&u, nil))
+		pricekaj() // dvije izmjene u istoj milisekundi sažimanje zadrži obje
 		nuzno(t, NewUserRepository(c.db, c.rec).UpdateUser(&u))
 		prije := brojVerzijaUKnjizi(t, c)
 		_, err := c.db.Exec(kvar)
