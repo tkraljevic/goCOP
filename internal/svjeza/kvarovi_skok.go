@@ -178,10 +178,6 @@ func (o ocitanje) upisaniVodostaj() float64 {
 // ocitanjaSata su očitanja s vodostajem po kojima se sudi o satu: kad izvor
 // ima očitanje u puni sat, samo ono, jer se samo ono i ulaže (zaUlaganje).
 func ocitanjaSata(ocitanja []ocitanje) []ocitanje {
-	type satIzvora struct {
-		izvor string
-		sat   int64
-	}
 	puni := map[satIzvora]bool{}
 	for _, o := range ocitanja {
 		if punSat(o.kad) {

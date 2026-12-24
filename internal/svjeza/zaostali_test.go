@@ -3,12 +3,12 @@ package svjeza
 import (
 	"context"
 	"database/sql"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"gocop/internal/arhiva"
 	"gocop/internal/javnivodostaji"
@@ -185,10 +185,11 @@ func TestKasnoIspravljenoUlaziUmjestoKrivoga(t *testing.T) {
 	}
 }
 
-// Sat iz popisa ne pomiče početak kad baza ima istu vrijednost kao stablo, a
-// ne pomiče ga ni sat između dva retka popisa, koji nije izdvojen.
-// Nečitljiv popis ga ne pomiče, a nečitljivo stablo i baza su greška.
-func TestIzdvojeniPocetakUlaganja(t *testing.T) {
+// Stariji sat iz popisa ulaže se ponovno samo kad baza ima drugu vrijednost
+// nego stablo. Sat između dva retka popisa nije izdvojen, pa se ne ulaže ni
+// tada. Uz nečitljiv popis ne ulaže se nijedan, a nečitljivo stablo i baza su
+// greška.
+func TestIzdvojeniSatiUlaganja(t *testing.T) {
 	u, koren := cvor(t)
 	upisiNiz(t, koren, "hv-uzivo", "vodostaj", arhiva.Redak{Vrijeme: zg(2026, 11, 20, 5).UTC(), Vrijednost: 200},
 		arhiva.Redak{Vrijeme: zg(2026, 11, 20, 10).UTC(), Vrijednost: 900})
@@ -203,26 +204,27 @@ func TestIzdvojeniPocetakUlaganja(t *testing.T) {
 		t.Fatal(err)
 	}
 	od := zg(2026, 11, 24, 0)
-	provjeri := func(kada string, zelim time.Time, greska bool) {
+	provjeri := func(kada string, zelim map[satIzvora]bool, greska bool) {
 		t.Helper()
-		if p, err := u.odIzdvojenih("proba", od); (err != nil) != greska || !p.Equal(zelim) {
-			t.Errorf("%s: početak %v (%v), želim %v", kada, p, err, zelim)
+		o := opseg{od: od, stari: map[satIzvora]bool{}}
+		if err := u.dodajIzdvojene("proba", o); (err != nil) != greska || !maps.Equal(o.stari, zelim) {
+			t.Errorf("%s: sati %v (%v), želim %v", kada, o.stari, err, zelim)
 		}
 	}
-	provjeri("ista vrijednost", od, false)
+	provjeri("ista vrijednost", nil, false)
 	izmijeni(t, u, `UPDATE readings SET level_cm = 305`)
-	provjeri("druga vrijednost", zg(2026, 11, 20, 10), false)
+	provjeri("druga vrijednost", map[satIzvora]bool{{"hv-uzivo", zg(2026, 11, 20, 10).Unix()}: true}, false)
 	izmijeni(t, u, `UPDATE readings SET temp_c = 'toplo'`)
-	provjeri("nečitljivo očitanje", od, true)
+	provjeri("nečitljivo očitanje", nil, true)
 	izmijeni(t, u, `UPDATE readings SET temp_c = NULL`)
 
 	stablo := filepath.Join(koren, "dunav", "proba", "proba_hv-uzivo_vodostaj_satni_2026.csv")
 	if err := os.WriteFile(stablo, []byte("vrijeme_utc;vodostaj_cm\nnije vrijeme;900\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	provjeri("nečitljivo stablo", od, true)
+	provjeri("nečitljivo stablo", nil, true)
 	if err := os.WriteFile(filepath.Join(koren, "kvarovi-programa.csv"), []byte("letva;izvor\n\"proba;hv\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	provjeri("nečitljiv popis", od, false)
+	provjeri("nečitljiv popis", nil, false)
 }

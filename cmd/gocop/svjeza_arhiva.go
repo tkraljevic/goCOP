@@ -166,17 +166,19 @@ func (s *svjezaArhiva) ulozi(sada time.Time) (ulaze, gotovo bool, ulozene []stri
 
 // javiUlaganje zapisuje u dnevnik što je ulaganje napravilo.
 func javiUlaganje(iz svjeza.Ishod) {
-	if len(iz.NoveMape) > 0 {
-		log.Printf("svježa arhiva: %s", iz.NoveMapeUkratko())
-	}
-	if len(iz.BezMape) > 0 {
-		log.Printf("svježa arhiva: %s", iz.BezMapeUkratko())
-	}
-	if len(iz.Zateceni) > 0 {
-		log.Printf("svježa arhiva: %s", iz.ZateceniUkratko())
-	}
-	if len(iz.RucneBezMape) > 0 {
-		log.Printf("svježa arhiva: %s", iz.RucneBezMapeUkratko())
+	for _, p := range []struct {
+		koliko int
+		poruka func() string
+	}{
+		{len(iz.NoveMape), iz.NoveMapeUkratko},
+		{len(iz.BezMape), iz.BezMapeUkratko},
+		{len(iz.Zateceni), iz.ZateceniUkratko},
+		{len(iz.Neprovjereni), iz.NeprovjereniUkratko},
+		{len(iz.RucneBezMape), iz.RucneBezMapeUkratko},
+	} {
+		if p.koliko > 0 {
+			log.Printf("svježa arhiva: %s", p.poruka())
+		}
 	}
 	if len(iz.Preskocene) > 0 {
 		log.Printf("svježa arhiva: %d letvi i točaka nije uloženo zbog greške, pokušat će se sutra: %s", len(iz.Preskocene), iz.PreskoceneUkratko())
