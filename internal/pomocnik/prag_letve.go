@@ -97,12 +97,27 @@ const (
 	najviseIzvanPoretka = 40
 )
 
-// IzvanPoretkaJa je letva koja nije u poretku prema pragu, s razlogom
+// IzvanPoretkaJa je letva koja nije u poretku prema pragu, s razlogom. Kad
+// je uz kvar uređaja ipak na nekom pragu, uz nju stoji koji je to prag i
+// otkud je, da se ne previdi.
 type IzvanPoretkaJa struct {
-	Code   string `json:"code,omitempty"`
-	Name   string `json:"name"`
-	Water  string `json:"water,omitempty"`
-	Reason string `json:"reason"`
+	Code      string `json:"code,omitempty"`
+	Name      string `json:"name"`
+	Water     string `json:"water,omitempty"`
+	Reason    string `json:"reason"`
+	Threshold string `json:"threshold_reached,omitempty"`
+	StadijUzKvarJa
+}
+
+// izvanPoretka je letva z izvan poretka zbog razloga; threshold_note se
+// izostavlja, jer isto kaže razlog.
+func izvanPoretka(z ZadnjeJa, razlog string) IzvanPoretkaJa {
+	out := IzvanPoretkaJa{Code: z.Code, Name: z.Name, Water: z.Water, Reason: razlog}
+	if z.Threshold != "" && z.ThresholdStatus != "" {
+		out.Threshold, out.StadijUzKvarJa = z.Threshold, z.StadijUzKvarJa
+		out.ThresholdNote = ""
+	}
+	return out
 }
 
 // Razlozi zbog kojih letva nije u poretku prema pragu
@@ -121,13 +136,13 @@ func (iz IzvoriOcitanja) premaPragu(ctx context.Context, out *OdgovorZadnjih, le
 	for _, l := range letve {
 		z := iz.zadnjeUzKvar(ctx, l, sad)
 		z.DeviceNote = znak(ctx, l)
-		p := pragLetve(l.st, z.LevelCm, f)
+		p := pragLetve(l.st, l.g.Latest.LevelCm, f)
 		if p.Cm == nil {
 			out.WithoutThreshold++
 			continue
 		}
 		if razlog := iz.razlogIzvanPoretka(ctx, l.st, z); razlog != "" {
-			out.OutsideOrder = append(out.OutsideOrder, IzvanPoretkaJa{Code: z.Code, Name: z.Name, Water: z.Water, Reason: razlog})
+			out.OutsideOrder = append(out.OutsideOrder, izvanPoretka(z, razlog))
 			continue
 		}
 		z.VsThreshold = &p
@@ -153,12 +168,13 @@ func (iz IzvoriOcitanja) razlogIzvanPoretka(ctx context.Context, st models.Stati
 		return fmt.Sprintf(razlogStaro, z.AgeHours)
 	case z.TimeNote != "":
 		return razlogUpitnoVrijeme
+	case z.LevelCm == nil && z.ThresholdStatus != "":
+		return razlogKvara(KvarJa{oznacen: true}) // A bez dobrog očitanja
 	}
 	if k := iz.kvarLetve(ctx, st.Code); k.Active {
 		return razlogKvara(k)
 	}
-	switch {
-	case z.Source != IzvorRucno && iz.Ocitanja.StanjeIspravka(ctx, st.ID.String(), iz.Sat()).Cekanje().Ceka():
+	if z.Source != IzvorRucno && iz.Ocitanja.StanjeIspravka(ctx, st.ID.String(), iz.Sat()).Cekanje().Ceka() {
 		return razlogCekaRucno
 	}
 	return ""

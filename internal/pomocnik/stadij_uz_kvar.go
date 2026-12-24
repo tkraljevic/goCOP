@@ -36,7 +36,8 @@ const (
 	// očitanja (threshold_from)
 	PragIzDobrog = "from_last_good"
 	// PragNepotvrden: program je prepoznao kvar ili vrijednosti uređaja
-	// čekaju ručno očitanje
+	// čekaju ručno očitanje. Prag je viši od dvaju, iz zadnjeg i iz
+	// zadnjeg dobrog očitanja; kad je iz dobrog, uz njega je threshold_from
 	PragNepotvrden = "not_confirmed"
 	// PragNeprovjeren: kvar se ne da provjeriti, ne provjerava se na tom
 	// računalu ili je letva izuzeta iz provjere
@@ -55,10 +56,13 @@ const uzNeprovjereno = " · nije provjereno"
 
 // StadijUzKvarJa je stanje praga uz kvar mjernog uređaja. Bez kvara ga
 // nema: provjera tada ništa nije potvrdila, samo kvar nije našla.
+// ThresholdFrom i ThresholdFromCm su vrijeme i vodostaj zadnjeg dobrog
+// očitanja kad je prag iz njega, a ne iz zadnjeg.
 type StadijUzKvarJa struct {
 	ThresholdStatus string     `json:"threshold_status,omitempty"`
 	ThresholdNote   string     `json:"threshold_note,omitempty"`
 	ThresholdFrom   *time.Time `json:"threshold_from,omitempty"`
+	ThresholdFromCm *int       `json:"threshold_from_cm,omitempty"`
 }
 
 // kvarLetveZa je stanje kvara letve za očitanja od od (najmanje zadnjih
@@ -117,8 +121,14 @@ func izDobrog(razlog string, d *models.Reading, neprovjereno bool) StadijUzKvarJ
 	case neprovjereno:
 		razlog += uzNeprovjereno
 	}
+	return StadijUzKvarJa{ThresholdStatus: PragIzDobrog, ThresholdNote: razlog}.iz(d)
+}
+
+// iz dodaje vrijeme i vodostaj dobrog očitanja d iz kojeg je prag.
+func (s StadijUzKvarJa) iz(d *models.Reading) StadijUzKvarJa {
 	t := d.LocalTime()
-	return StadijUzKvarJa{ThresholdStatus: PragIzDobrog, ThresholdNote: razlog, ThresholdFrom: &t}
+	s.ThresholdFrom, s.ThresholdFromCm = &t, d.LevelCm
+	return s
 }
 
 // stadijPopisa je stanje praga zadnjeg očitanja letve na popisu, iz
@@ -129,12 +139,18 @@ func (iz IzvoriOcitanja) stadijPopisa(ctx context.Context, l letvaUzSazetak) Sta
 	switch {
 	case k == nil:
 		return stadijUzKvar(service.StanjeOcitanja{}, *l.g.Latest, iz.bezProvjereZa(ctx, l.st.Code), l.g.Phase.InForce())
+	case k.StadijNepoznat:
+		return izDobrog(k.Razlog, nil, true)
 	case k.Oznacen:
 		return izDobrog(k.Razlog, k.Dobro, k.Neprovjereno)
 	case k.Neprovjereno:
 		return StadijUzKvarJa{ThresholdStatus: PragNeprovjeren, ThresholdNote: k.Razlog}
 	}
-	return StadijUzKvarJa{ThresholdStatus: PragNepotvrden, ThresholdNote: k.Razlog}
+	out := StadijUzKvarJa{ThresholdStatus: PragNepotvrden, ThresholdNote: k.Razlog}
+	if k.Dobro != nil {
+		return out.iz(k.Dobro)
+	}
+	return out
 }
 
 // neprovjerenoStaro: „provjera ne radi” govori o današnjem stanju, a ne o

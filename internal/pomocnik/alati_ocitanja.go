@@ -581,12 +581,15 @@ func zadnjeJa(l letvaUzSazetak, sad time.Time) ZadnjeJa {
 }
 
 // zadnjeUzKvar je zadnje očitanje letve sa stanjem praga uz kvar mjernog
-// uređaja; u A je prag iz zadnjeg dobrog očitanja.
+// uređaja; prag je onaj sa zaslona (FazaUzKvar), pa u A i B može biti iz
+// zadnjeg dobrog očitanja. U A bez dobrog očitanja nema ni vodostaja: na
+// zaslonu je tada crtica, a ne broj uređaja u kvaru.
 func (iz IzvoriOcitanja) zadnjeUzKvar(ctx context.Context, l letvaUzSazetak, sad time.Time) ZadnjeJa {
 	z := zadnjeJa(l, sad)
 	z.StadijUzKvarJa = iz.stadijPopisa(ctx, l)
-	if l.g.Kvar != nil && l.g.Kvar.Oznacen {
-		z.Threshold = dosegnutiPrag(l.g.Kvar.Faza)
+	z.Threshold = dosegnutiPrag(l.g.FazaUzKvar())
+	if k := l.g.Kvar; k != nil && k.Oznacen && k.Dobro == nil {
+		z.LevelCm, z.ChangeCm, z.FlowM3s, z.FlowHow = nil, nil, nil, ""
 	}
 	return z
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,11 +31,9 @@ func pragAlata(prag string, s pomocnik.StadijUzKvarJa) string {
 	return prag + "|" + s.ThresholdStatus + "|" + s.ThresholdNote
 }
 
-// alati zove get_latest_readings, get_readings i get_station s istom
-// provjerom kvara koju imaju zasloni (prov); nil: alati bez provjere.
-func (p *postavaStadija) alati(t *testing.T, prov *service.ProvjeraKvara) prikazAlata {
-	t.Helper()
-	ctx := context.Background()
+// izvoriAlata su izvori alata s istom provjerom kvara koju imaju zasloni
+// (prov); nil: alati bez provjere.
+func (p *postavaStadija) izvoriAlata(prov *service.ProvjeraKvara) pomocnik.IzvoriOcitanja {
 	iz := pomocnik.IzvoriOcitanja{Letve: p.h.stationService, Ocitanja: p.h.readingService,
 		Ustroj: service.NewOrgService(repository.NewOrgRepository(p.baza, p.rec), nil), Moduli: sviModuli{}}
 	if prov != nil {
@@ -43,42 +42,53 @@ func (p *postavaStadija) alati(t *testing.T, prov *service.ProvjeraKvara) prikaz
 			return p.h.readingService.UzKvar(ctx, prov, l, nil)
 		}
 	}
+	return iz
+}
+
+// zoviAlat zove alat ime kao uprava i čita njegov JSON u out.
+func zoviAlat(t *testing.T, iz pomocnik.IzvoriOcitanja, ime, ulaz string, out any) {
+	t.Helper()
 	admin := &models.User{ID: uuid.New(), Username: "uprava", IsGlobalAdmin: true, IsActive: true}
 	k := pomocnik.Korisnik{User: admin, Perms: &models.UserPermissions{IsGlobalAdmin: true, User: *admin}}
-	alati := map[string]pomocnik.Alat{}
-	for _, a := range pomocnik.AlatiOcitanja(iz) {
-		alati[a.Ime] = a
+	alati := pomocnik.AlatiOcitanja(iz)
+	i := slices.IndexFunc(alati, func(a pomocnik.Alat) bool { return a.Ime == ime })
+	if i < 0 {
+		t.Fatalf("nema alata %s", ime)
 	}
-	zovi := func(ime, ulaz string, out any) {
-		t.Helper()
-		v, err := alati[ime].Izvedi(ctx, k, json.RawMessage(ulaz))
-		if err != nil {
-			t.Fatalf("%s: %v", ime, err)
-		}
-		b, err := json.Marshal(v)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := json.Unmarshal(b, out); err != nil {
-			t.Fatal(err)
-		}
+	v, err := alati[i].Izvedi(context.Background(), k, json.RawMessage(ulaz))
+	if err != nil {
+		t.Fatalf("%s: %v", ime, err)
 	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, out); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// alati zove get_latest_readings, get_readings i get_station s provjerom
+// kvara prov (izvoriAlata).
+func (p *postavaStadija) alati(t *testing.T, prov *service.ProvjeraKvara) prikazAlata {
+	t.Helper()
+	iz := p.izvoriAlata(prov)
 	var out prikazAlata
 	var zadnja pomocnik.OdgovorZadnjih
-	zovi("get_latest_readings", `{}`, &zadnja)
+	zoviAlat(t, iz, "get_latest_readings", `{}`, &zadnja)
 	for _, z := range zadnja.Stations {
 		if z.Code == p.luka.Code {
 			out.zadnje, out.odZadnje = pragAlata(z.Threshold, z.StadijUzKvarJa), z.ThresholdFrom != nil
 		}
 	}
 	var ocitanja pomocnik.OdgovorOcitanja
-	zovi("get_readings", `{"station":"`+p.luka.Code+`","hours":24}`, &ocitanja)
+	zoviAlat(t, iz, "get_readings", `{"station":"`+p.luka.Code+`","hours":24}`, &ocitanja)
 	if len(ocitanja.Readings) > 0 {
 		o := ocitanja.Readings[0]
 		out.ocitanje = pragAlata(o.Threshold, o.StadijUzKvarJa)
 	}
 	var letva pomocnik.LetvaJa
-	zovi("get_station", `{"station":"`+p.luka.Code+`"}`, &letva)
+	zoviAlat(t, iz, "get_station", `{"station":"`+p.luka.Code+`"}`, &letva)
 	if v := letva.VsThresholds; v != nil {
 		out.letva, out.odLetve, out.napomenaLetve = pragAlata(v.Reached, v.StadijUzKvarJa), v.ThresholdFrom != nil, v.Note
 	}

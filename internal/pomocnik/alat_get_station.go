@@ -302,8 +302,11 @@ func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, 
 	zadnjiDan := ""
 	out.VsThresholds = iz.pragoviUzKvar(ctx, st, rd)
 	if rd != nil {
-		if out.Latest, err = iz.sadaLetve(ctx, st, *rd); err != nil {
-			return err
+		// kad se prag ne zna, broj uređaja u kvaru nije sadašnji vodostaj
+		if out.VsThresholds.ThresholdStatus != PragNepoznat {
+			if out.Latest, err = iz.sadaLetve(ctx, st, *rd); err != nil {
+				return err
+			}
 		}
 		zadnjiDan = rd.LocalTime().Format(time.DateOnly)
 	}
@@ -450,7 +453,8 @@ func (iz IzvoriOcitanja) zadnjiVodostaj(ctx context.Context, st models.Station) 
 
 // pragoviUzKvar je zadnji vodostaj rd prema pragovima letve, uz stanje
 // praga uz kvar mjernog uređaja, kao vrh stranice letve: kad je rd pod
-// ručnom oznakom kvara, pragovi se gledaju prema zadnjem dobrom očitanju.
+// ručnom oznakom kvara, pragovi se gledaju prema zadnjem dobrom očitanju,
+// a kad kvar nije potvrđen, prema onom od dvaju čiji je stadij viši.
 func (iz IzvoriOcitanja) pragoviUzKvar(ctx context.Context, st models.Station, rd *models.Reading) *PragoviSadaJa {
 	if rd == nil {
 		return pragoviSada(st, nil)
@@ -463,25 +467,41 @@ func (iz IzvoriOcitanja) pragoviUzKvar(ctx context.Context, st models.Station, r
 	}
 	if k.UredjajOznacen(*rd, sad) {
 		// i uređaj koji od oznake šuti, kao na zaslonu
-		var d *models.Reading
-		var err error
-		if iz.Stadij != nil {
-			d, err = iz.Stadij.ZadnjeDobro(ctx, st.ID.String(), k)
+		d, err := iz.zadnjeDobro(ctx, st, k)
+		return pragoviIzDobrog(st, d, izDobrog(service.RazlogKvaraOperatera, d, k.Neprovjeren() || err != nil))
+	}
+	faza := iz.Ocitanja.PhaseFor(&st, rd.LevelCm)
+	if s.Slucaj == service.KvarNepotvrden {
+		d, err := iz.zadnjeDobro(ctx, st, k)
+		switch {
+		case err != nil && !faza.InForce():
+			return pragoviIzDobrog(st, nil, izDobrog(s.Razlog, nil, true))
+		case d != nil && iz.Ocitanja.PhaseFor(&st, d.LevelCm).Severity() > faza.Severity():
+			return pragoviIzDobrog(st, d, StadijUzKvarJa{ThresholdStatus: PragNepotvrden, ThresholdNote: s.Razlog}.iz(d))
 		}
-		var razina *int
-		if d != nil {
-			razina = d.LevelCm
-		}
-		out := pragoviSada(st, razina)
-		out.StadijUzKvarJa = izDobrog(service.RazlogKvaraOperatera, d, k.Neprovjeren() || err != nil)
-		if d == nil {
-			// očitanja ima, samo su u kvaru: to kaže threshold_note
-			out.Note = ""
-		}
-		return out
 	}
 	out := pragoviSada(st, rd.LevelCm)
-	out.StadijUzKvarJa = stadijUzKvar(s, *rd, bez, iz.Ocitanja.PhaseFor(&st, rd.LevelCm).InForce())
+	out.StadijUzKvarJa = stadijUzKvar(s, *rd, bez, faza.InForce())
+	return out
+}
+
+// zadnjeDobro je zadnje dobro očitanje letve (StadijKvara.ZadnjeDobro); nil
+// na računalu koje kvar ne provjerava.
+func (iz IzvoriOcitanja) zadnjeDobro(ctx context.Context, st models.Station, k service.KvarLetve) (*models.Reading, error) {
+	if iz.Stadij == nil {
+		return nil, nil
+	}
+	return iz.Stadij.ZadnjeDobro(ctx, st.ID.String(), k)
+}
+
+// pragoviIzDobrog su pragovi letve prema zadnjem dobrom očitanju d, uz
+// stanje praga s; bez d samo s, jer očitanja ima, ali ne vrijede za prag.
+func pragoviIzDobrog(st models.Station, d *models.Reading, s StadijUzKvarJa) *PragoviSadaJa {
+	if d == nil {
+		return &PragoviSadaJa{StadijUzKvarJa: s}
+	}
+	out := pragoviSada(st, d.LevelCm)
+	out.StadijUzKvarJa = s
 	return out
 }
 
