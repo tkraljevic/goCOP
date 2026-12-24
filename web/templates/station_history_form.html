@@ -7,6 +7,7 @@
      stanjem. Skrivena polja, retci i skripte su isti. */}}
 <div class="lob-stranica">
 <a href="/stations/{{.Station.ID}}/historijat" class="povratna-poveznica">← {{.Station.Name}} · historijat</a>
+{{with .Station.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ove letve"}}</div>{{end}}
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>Uredi historijat</h1>

@@ -129,22 +129,31 @@ func scanAkt(sc interface{ Scan(...any) error }) (models.Akt, error) {
 	}
 	if rucno != "" {
 		a.Rucno = &models.RucniPotpis{}
-		_ = json.Unmarshal([]byte(rucno), a.Rucno)
 	}
 	if storno != "" {
 		a.Storno = &models.StornoAkta{}
-		_ = json.Unmarshal([]byte(storno), a.Storno)
 	}
-	_ = json.Unmarshal([]byte(dionice), &a.Dionice)
-	_ = json.Unmarshal([]byte(primatelji), &a.Primatelji)
-	citajJSON(potvrde, &a.Potvrde)
-	citajJSON(upozorenja, &a.UpozorenjaPrimatelja)
-	citajJSON(zamjene, &a.ZamjeneSkena)
+	citajDio(&a.Necitljivo, rucno, "ručni potpis", a.Rucno)
+	citajDio(&a.Necitljivo, storno, "poništenje", a.Storno)
+	citajDio(&a.Necitljivo, dionice, "dionice", &a.Dionice)
+	citajDio(&a.Necitljivo, primatelji, "primatelji", &a.Primatelji)
+	citajDio(&a.Necitljivo, potvrde, "potvrde primitka", &a.Potvrde)
+	citajDio(&a.Necitljivo, upozorenja, "upozorenja uz primatelje", &a.UpozorenjaPrimatelja)
+	citajDio(&a.Necitljivo, zamjene, "zamjene skena", &a.ZamjeneSkena)
 	return a, nil
+}
+
+// smijeSeSpremiti odbija upis akta kojem se dio u bazi ne da pročitati
+func (r *AktiRepository) smijeSeSpremiti(ctx context.Context, id string) error {
+	a, err := scanAkt(r.db.QueryRowContext(ctx, `SELECT `+aktColumns+` FROM akti WHERE id = ?`, id))
+	return smijeSePrepisati(a.Necitljivo, err, "akta")
 }
 
 // SaveAkt upisuje akt, nov ili izmijenjen, s verzijom u knjizi
 func (r *AktiRepository) SaveAkt(ctx context.Context, a *models.Akt) error {
+	if err := r.smijeSeSpremiti(ctx, a.ID); err != nil {
+		return err
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -196,6 +205,9 @@ var ErrNijeNacrt = errors.New("akt je u međuvremenu ovjeren i ne mijenja se; is
 // nacrt i ne oslobađa njegov broj (Odluke (8. 10. 2026.), pitanje 4). Tada
 // vraća ErrNijeNacrt i ništa ne upisuje.
 func (r *AktiRepository) SaveNacrt(ctx context.Context, a *models.Akt) error {
+	if err := r.smijeSeSpremiti(ctx, a.ID); err != nil {
+		return err
+	}
 	if a.Status != models.AktNacrt || a.Broj != 0 {
 		return fmt.Errorf("upis nacrta: akt %s nije nacrt", a.Oznaka())
 	}
@@ -245,6 +257,9 @@ func (r *AktiRepository) OvjeriAkt(ctx context.Context, a *models.Akt, dovrsi fu
 // ga ima) sprema kao izvornik u istoj transakciji: sken postaje izvornik
 // samo ako ovjera uspije, a ovjera skenom uspijeva samo sa skenom.
 func (r *AktiRepository) OvjeriAktSaSkenom(ctx context.Context, a *models.Akt, dovrsi func(*models.Akt), sken *Izvornik) error {
+	if err := r.smijeSeSpremiti(ctx, a.ID); err != nil {
+		return err
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -812,6 +827,9 @@ func istaVerzija(ctx context.Context, tx *sql.Tx, id string, procitano time.Time
 // akt nije promijenio otkad je pročitan; procitano je njegov UpdatedAt iz
 // tog čitanja. Inače vraća ErrAktPromijenjen i ništa ne upisuje.
 func (r *AktiRepository) SaveAktIstuVerziju(ctx context.Context, a *models.Akt, procitano time.Time) error {
+	if err := r.smijeSeSpremiti(ctx, a.ID); err != nil {
+		return err
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -835,6 +853,9 @@ const UlogaZamijenjenogSkena = "zamijenjeni sken"
 // SaveAktIstuVerziju, ništa ne upisuje kad se akt promijenio otkad je
 // pročitan (procitano).
 func (r *AktiRepository) ZamijeniSken(ctx context.Context, a *models.Akt, iz *Izvornik, procitano time.Time) error {
+	if err := r.smijeSeSpremiti(ctx, a.ID); err != nil {
+		return err
+	}
 	n := len(a.ZamjeneSkena)
 	if n == 0 {
 		return fmt.Errorf("zamjena skena: akt %s nema zapis zamjene", a.Oznaka())

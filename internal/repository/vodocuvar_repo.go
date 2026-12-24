@@ -82,11 +82,11 @@ func scanVodocuvarski(sc interface{ Scan(...any) error }) (models.VodocuvarskiLi
 	}
 	l.Rekonstrukcija = rekonstrukcija != 0
 	l.Datum, _ = time.ParseInLocation("2006-01-02", datum[:10], models.Zagreb)
-	_ = json.Unmarshal([]byte(parafe), &l.Parafe)
-	_ = json.Unmarshal([]byte(zadaci), &l.Zadaci)
-	_ = json.Unmarshal([]byte(upisi), &l.Upisi)
-	_ = json.Unmarshal([]byte(prijave), &l.Prijave)
-	_ = json.Unmarshal([]byte(prilozi), &l.Prilozi)
+	citajDio(&l.Necitljivo, parafe, "parafe", &l.Parafe)
+	citajDio(&l.Necitljivo, zadaci, "zadaci", &l.Zadaci)
+	citajDio(&l.Necitljivo, upisi, "bilješke i naredbe", &l.Upisi)
+	citajDio(&l.Necitljivo, prijave, "prijave s terena", &l.Prijave)
+	citajDio(&l.Necitljivo, prilozi, "prilozi", &l.Prilozi)
 	l.PredanoAt, l.PotvrdenoAt, l.NapisanoAt = vrijemeIliNil(predano), vrijemeIliNil(potvrdeno), vrijemeIliNil(napisano)
 	return l, nil
 }
@@ -247,6 +247,9 @@ func dopuniSPovrsine(ctx context.Context, tx *sql.Tx, l *models.VodocuvarskiList
 	}
 	if err != nil {
 		return fmt.Errorf("čitanje lista prije upisa: %w", err)
+	}
+	if len(p.Necitljivo) > 0 {
+		return p.Necitljivo.Greska("dnevnog lista")
 	}
 	povrsina := []verzijaLista{{list: p}}
 	l.Upisi = spojiUpise(l.Upisi, p.Upisi)

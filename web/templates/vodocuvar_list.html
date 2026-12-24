@@ -19,6 +19,7 @@
 {{$ploca := or $ovjera $parafa $upis $drugi}}
 <div class="list-stranica{{if $ploca}} list-stranica-ploca{{end}}">
 <a href="/vodocuvar?godina={{$l.Datum.Year}}" class="povratna-poveznica">← {{if .Moj}}Moja knjiga{{else}}Vodočuvarski dnevnik{{end}}</a>
+{{with $l.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ovog lista"}}</div>{{end}}
 <div class="page-header list-glava{{if and $l.Potvrden (not $l.Rekonstrukcija)}} list-glava-ovjeren{{end}}">
   <div>
     <h1 class="page-title" data-naziv-stranice="Dnevni list">Dnevni list{{if $l.Broj}} {{$l.Broj}}{{else if $l.NacrtBezBroja}} · nacrt bez broja{{end}} {{template "oznaka-stanja-lista" $l}}{{if .DrugiPredani}} <span class="oznaka-stanja list-oznaka-dvostruki">dvostruki list</span>{{end}}</h1>

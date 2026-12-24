@@ -54,9 +54,7 @@ func scanWatercourse(scanner interface{ Scan(...any) error }) (models.Watercours
 	w.LengthKm = nullFloatPtr(length)
 	w.BasinKm2 = nullFloatPtr(basin)
 	w.AvgFlowM3S = nullFloatPtr(flow)
-	if extra != "" {
-		_ = json.Unmarshal([]byte(extra), &w.ExtraStationIDs)
-	}
+	citajDio(&w.Necitljivo, extra, "dodatne letve", &w.ExtraStationIDs)
 
 	return w, nil
 }
@@ -203,6 +201,10 @@ func (r *WatercourseRepository) CreateWatercourse(ctx context.Context, w *models
 // UpdateWatercourse mijenja podatke vodnog tijela. Šifra se ne mijenja jer na
 // nju pokazuju dionice i postaje.
 func (r *WatercourseRepository) UpdateWatercourse(ctx context.Context, w *models.Watercourse) error {
+	dosad, err := getWatercourseTx(ctx, r.db, w.Code)
+	if err := smijeSePrepisati(dosad.Necitljivo, err, "vode"); err != nil {
+		return err
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -271,6 +273,10 @@ func (r *WatercourseRepository) CountUsage(ctx context.Context, code string) (se
 // SetStationWatercourse pridružuje vodno tijelo postaji i upisuje naziv vode
 // te naznaku da je vodotok potvrđen ručno
 func (r *WatercourseRepository) SetStationWatercourse(ctx context.Context, stationID, watercourseCode, waterName, sourceLabel string) error {
+	dosad, err := getStationTx(ctx, r.db, stationID)
+	if err := smijeSePrepisati(dosad.Necitljivo, err, "letve"); err != nil {
+		return err
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

@@ -10,6 +10,7 @@
 <div class="list-stranica">
 <a href="/prijave" class="povratna-poveznica">← {{if .VodiDnevnik}}Moje prijave{{else}}Prijave s terena{{end}}</a>
 
+{{with $p.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ove prijave"}}</div>{{end}}
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>{{if $p.ID}}Nacrt prijave{{else}}Nova prijava{{end}}</h1>

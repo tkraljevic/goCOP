@@ -341,6 +341,9 @@ func (s *PrijavaService) Objavi(ctx context.Context, u *models.User, id string, 
 	if err != nil {
 		return nil, "", err
 	}
+	if len(l.Necitljivo) > 0 { // objava se ne ponavlja, pa bi prijava ostala bez upisa na listu
+		return nil, "", fmt.Errorf("prijava nije objavljena: %w", l.Necitljivo.Greska("dnevnog lista od "+pocetakDana(l.Datum).Format("02.01.2006.")))
+	}
 	if err := s.vodocuvar.dodijeliBroj(ctx, l); err != nil {
 		return nil, "", err
 	}

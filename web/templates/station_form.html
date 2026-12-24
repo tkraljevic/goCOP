@@ -9,6 +9,7 @@
 <div class="lob-stranica">
 {{if .IsEdit}}<a href="/stations/{{.Station.ID}}" class="povratna-poveznica">← {{.Station.Name}}</a>
 {{else}}<a href="/stations" class="povratna-poveznica">← Letve</a>{{end}}
+{{with .Station.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ove letve"}}</div>{{end}}
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>{{if .IsEdit}}Uredi letvu (vodomjernu postaju){{else}}Nova letva (vodomjerna postaja){{end}}</h1>

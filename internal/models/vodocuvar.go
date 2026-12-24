@@ -19,6 +19,9 @@ import (
 // dan), potpis vodočuvara i potvrda rukovoditelja VGI-ja. Knjiga je po
 // vodočuvaru; listovi nose redni broj po godini, kao stranice u knjizi.
 type VodocuvarskiList struct {
+	// Necitljivo su dijelovi zapisa koji se nisu dali pročitati; takav se ne sprema
+	Necitljivo Necitljivo `json:"-"`
+
 	ID        string    `json:"id"`
 	UserID    string    `json:"user_id"`
 	Ime       string    `json:"ime"` // vodočuvar, kako se zvao kad je list nastao

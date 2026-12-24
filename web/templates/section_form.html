@@ -7,6 +7,7 @@
      gumbi dolje. Imena polja, skrivena polja i skripta su isti; u izmjeni BP i šifra samo se pokazuju. */}}
 {{if .IsEdit}}<a href="/sections/{{.Section.Code}}" class="povratna-poveznica">← {{.Section.Code}}</a>
 {{else}}<a href="/sections" class="povratna-poveznica">← Dionice</a>{{end}}
+{{with .Section.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ove dionice"}}</div>{{end}}
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>{{if .IsEdit}}Uredi dionicu {{.Section.Code}}{{else}}Nova dionica{{end}}</h1>

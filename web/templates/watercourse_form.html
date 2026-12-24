@@ -8,6 +8,7 @@
 <div class="lob-stranica">
 {{if .IsEdit}}<a href="/watercourses/{{.Water.Code}}" class="povratna-poveznica">← {{.Water.Name}}</a>
 {{else}}<a href="/watercourses" class="povratna-poveznica">← Vodotoci</a>{{end}}
+{{with .Water.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ove vode"}}</div>{{end}}
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>{{if .IsEdit}}Uredi vodno tijelo{{else}}Novo vodno tijelo{{end}}</h1>

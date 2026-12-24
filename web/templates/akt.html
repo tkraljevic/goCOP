@@ -11,6 +11,7 @@
      Ispod oko 1280 px širine stranice sve je u jednom stupcu: papir, pa ploča. Radnje i obrasci su isti kao prije. */}}
 <div class="akt-stranica">
 <a href="/akti" class="povratna-poveznica">← Rješenja i obavijesti</a>
+{{with $a.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ovog akta"}}</div>{{end}}
 <div class="page-header list-glava akt-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice="Akt">{{$a.KratkiNaslov}}

@@ -204,7 +204,8 @@ func (s *VodocuvarService) brojNacrtimaRanijihDana(ctx context.Context, l *model
 // nacrtiRanijihDana su, redom dana, nacrti bez broja iz knjige čiji je dan
 // prije dana lista l: po jedan za dan (od dva stariji), i samo za dan na
 // kojem nijedan list nema broj, nije predan ni prenesen iz ranije
-// evidencije (preneseni listovi ostaju bez broja)
+// evidencije (preneseni listovi ostaju bez broja). Nacrt kojem se dio ne da
+// pročitati ne može se spremiti, pa se preskače, da ne zaustavi cijelu knjigu.
 func nacrtiRanijihDana(knjiga []models.VodocuvarskiList, l *models.VodocuvarskiList) []models.VodocuvarskiList {
 	sloziRedomDana(knjiga)
 	zauzet := map[string]bool{}
@@ -215,7 +216,7 @@ func nacrtiRanijihDana(knjiga []models.VodocuvarskiList, l *models.VodocuvarskiL
 	}
 	var out []models.VodocuvarskiList
 	for _, x := range knjiga {
-		if zauzet[kljucDana(x.Datum)] || !pocetakDana(x.Datum).Before(pocetakDana(l.Datum)) {
+		if len(x.Necitljivo) > 0 || zauzet[kljucDana(x.Datum)] || !pocetakDana(x.Datum).Before(pocetakDana(l.Datum)) {
 			continue
 		}
 		zauzet[kljucDana(x.Datum)] = true
