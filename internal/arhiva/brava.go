@@ -55,8 +55,20 @@ func (b *Brava) Preuzeta() (bool, string) {
 	if b == nil || b.preuzeta == nil {
 		return false, ""
 	}
-	return true, fmt.Sprintf("%s (%spid %d, od %s)", b.preuzeta.Sto, tkoUZagradi(b.preuzeta.Tko),
-		b.preuzeta.PID, b.preuzeta.Od.In(time.Local).Format("15:04:05"))
+	datum, sat := kadJeUzeta(b.preuzeta.Od)
+	return true, fmt.Sprintf("%s (%spid %d, od %s%s)", b.preuzeta.Sto, tkoUZagradi(b.preuzeta.Tko),
+		b.preuzeta.PID, datum, sat)
+}
+
+// kadJeUzeta je vrijeme brave za poruku: sat, a ispred njega datum kad brava
+// nije od danas. Bez datuma se brava prekinutog posla od prije nekoliko dana
+// ne razlikuje od posla koji baš traje.
+func kadJeUzeta(od time.Time) (datum, sat string) {
+	od = od.In(time.Local)
+	if od.Format(time.DateOnly) != time.Now().Format(time.DateOnly) {
+		datum = od.Format("2. 1. 2006. u ")
+	}
+	return datum, od.Format("15:04:05")
 }
 
 // tkoUZagradi je onaj tko je pokrenuo posao, sa zarezom, za početak zagrade;
@@ -81,8 +93,13 @@ func (z *Zauzeto) Error() string {
 	if z.Sto == "" { // tkoDrzi
 		return "arhiva je zauzeta: drugi je posao upravo počeo"
 	}
-	return fmt.Sprintf("arhiva je zauzeta: %s (%spokrenuo pid %d u %s)",
-		z.Sto, tkoUZagradi(z.Tko), z.PID, z.Od.In(time.Local).Format("15:04:05"))
+	datum, sat := kadJeUzeta(z.Od)
+	if datum == "" {
+		datum = " u "
+	} else {
+		datum = ", " + datum
+	}
+	return fmt.Sprintf("arhiva je zauzeta: %s (%spokrenuo pid %d%s%s)", z.Sto, tkoUZagradi(z.Tko), z.PID, datum, sat)
 }
 
 // Uzmi uzima bravu uz zadanu datoteku ili mapu.
