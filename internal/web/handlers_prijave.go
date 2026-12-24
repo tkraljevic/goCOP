@@ -378,6 +378,11 @@ func (h *PrijaveHandler) ShowPrijava(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Simulacija = h.vod.simulacijaKljuca(r)
 	d.ObjavaDo, d.RazlogBezObjave = s.ObjavaDo(p), s.RazlogBezObjave(p)
+	if d.Moja && !p.Objavljena() && d.RazlogBezObjave == "" {
+		if err := service.ProvjeriFotografije(p, s.Slike(r.Context(), p), "Prijava se još ne može objaviti"); err != nil {
+			d.RazlogBezObjave = err.Error()
+		}
+	}
 	if p.Objavljena() {
 		d.DnevniList = s.ListPrijave(r.Context(), p)
 		h.izvornikNaStranici(r.Context(), s, perms, p, &d)
@@ -509,6 +514,9 @@ func (h *PrijaveHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) {
 		var upozorenje string
 		_, upozorenje, err = s.Objavi(r.Context(), u, id, func(p *models.PrijavaSTerena) ([]byte, error) {
 			pr := h.prilog(r.Context(), r, s, p)
+			if err := service.ProvjeriFotografije(p, pr.Slike, "Prijava nije objavljena"); err != nil {
+				return nil, err
+			}
 			pr.Otisci = h.vod.otisakPotpisnika(r.Context(), p.UserID, potpisnik)
 			otisci := pr.Otisci
 			pdf, m := pdfPrijave(p, pr, models.Terms(), potpisnik == nil)
