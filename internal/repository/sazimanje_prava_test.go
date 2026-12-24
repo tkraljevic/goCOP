@@ -71,11 +71,61 @@ func TestSazimanjeUzPromjenuPrava(t *testing.T) {
 	}
 }
 
+// Računalo na kojem je promjena prava nastala sažme knjigu prije odluke, a
+// administrator promjenu zatim odbije. Računu ostaje ranije promijenjena
+// lozinka, a dužnosti ranija uloga, na oba računala. Razmjena ide po granici,
+// jer bi slanje cijele knjige vratilo ono što je sažimanje obrisalo.
+func TestSazimanjePrijeOdlukeNaIzvoru(t *testing.T) {
+	m := novaMreza(t, laptopMreze)
+	k, b := m.kljucem, m.ostala[0]
+	razmijeni := func() {
+		posaljiKanalom(t, b, k, "")
+		posaljiKanalom(t, k, b, "")
+	}
+	u, x := noviRacun("aanic"), noviRacun("bbanic")
+	nuzno(t, m.racuni(k).CreateUser(&u, nil))
+	nuzno(t, m.racuni(k).CreateUser(&x, nil))
+	d := upravaZa(x.ID)
+	d.Role, d.Title = models.RoleGuest, "Gost"
+	nuzno(t, m.racuni(k).AddDuty(&d))
+	razmijeni()
+	nd, err := m.racuni(b).GetDuty(d.ID)
+	nuzno(t, err)
+	for _, uprava := range []bool{false, true} {
+		m.izmijeniRacun(t, b, u.ID, func(r *models.User) { r.PasswordHash, r.IsGlobalAdmin = "nova", uprava })
+		nd.Role = map[bool]models.Role{false: models.RoleSectionLeader, true: models.RoleGlobalAdmin}[uprava]
+		nuzno(t, m.racuni(b).UpdateDuty(nd))
+	}
+	y := noviRacun("drugi") // da zadnja verzija u kanalu nije od ovih zapisa
+	nuzno(t, m.racuni(b).CreateUser(&y, nil))
+	razmijeni()
+	_, err = SazmiKnjigu(ctxRaz, b.db, b.rec, time.Now().Add(time.Hour))
+	nuzno(t, err)
+	ceka := cekajuVerzije(t, k)
+	if len(ceka) != 2 {
+		t.Fatalf("čeka %d promjena, treba 2", len(ceka))
+	}
+	for _, id := range ceka {
+		nuzno(t, OdbijPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, id, tkoOdlucuje))
+	}
+	razmijeni()
+	for _, c := range []*cvor{k, b} {
+		_, err := ReplaySurface(ctxRaz, c.db, c.rec)
+		nuzno(t, err)
+		z, l, r := stupacRacuna(t, c, u.ID, "is_global_admin"), stupacRacuna(t, c, u.ID, "password_hash"), ulogaDuznosti(t, c, d.ID)
+		if z != "0" || l != "nova" || r != string(models.RoleSectionLeader) {
+			t.Errorf("%s: zastavica %q, lozinka promijenjena %v, uloga %q", c.ime, z, l == "nova", r)
+		}
+	}
+}
+
 // Kad se popis promjena prava ne da pročitati ili brisanje ne uspije, knjiga
 // ostaje cijela.
 func TestSazimanjeUzPromjenuPravaGreskeBaze(t *testing.T) {
 	for _, kvar := range []string{
 		`DROP TABLE prava_na_potvrdi`,
+		`DROP TABLE prava_vlastite`,
+		`DROP TABLE network`,
 		`CREATE TRIGGER kvar BEFORE DELETE ON record_versions BEGIN SELECT RAISE(ABORT, 'kvar'); END`,
 	} {
 		c := noviCvor(t, laptopMreze)
