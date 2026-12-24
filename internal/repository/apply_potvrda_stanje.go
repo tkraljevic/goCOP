@@ -359,7 +359,7 @@ func zapisiIshod(ctx context.Context, tx *sql.Tx, entitet string, i ishodVerzije
 		otisak, preneseno, stanje, stiglo, odlucio, odluceno) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (version_id) DO UPDATE SET racun = excluded.racun, promjene = excluded.promjene, otisak = excluded.otisak,
 			preneseno = excluded.preneseno, stanje = excluded.stanje, odlucio = excluded.odlucio, odluceno = excluded.odluceno`,
-		i.v.VersionID, entitet, i.v.EntityID, i.v.NodeID, i.promjena.racun, strings.Join(i.promjena.promjene, "; "),
+		i.v.VersionID, entitet, i.v.EntityID, i.v.NodeID, i.promjena.racun, strings.Join(i.promjena.promjene, razmakPromjena),
 		i.promjena.otisak, boolToInt(preneseno), i.stanje, time.Now().UTC(), odlucio, odluceno)
 	return err
 }

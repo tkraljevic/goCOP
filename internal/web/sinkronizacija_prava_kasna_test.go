@@ -1,0 +1,107 @@
+package web
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"gocop/internal/ledger"
+	"gocop/internal/models"
+	"gocop/internal/repository"
+)
+
+// verzijaRacunaZaWeb je izmjena računa napravljena sada na drugom računalu
+func verzijaRacunaZaWeb(t *testing.T, u models.User) ledger.Version {
+	t.Helper()
+	time.Sleep(2 * time.Millisecond)
+	p, err := json.Marshal(struct {
+		models.User
+		PasswordHash string `json:"password_hash"`
+	}{u, u.PasswordHash})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ledger.Version{VersionID: uuid.Must(uuid.NewV7()).String(), Entity: repository.EntityUsers, EntityID: u.ID.String(),
+		NodeID: "laptop-baranja", Payload: p, CreatedAt: time.Now(), SchemaVersion: ledger.SchemaVersion}
+}
+
+// Oduzimanje prava koje stigne nakon novije odluke stoji na popisu s
+// napomenom i gumbom kojim se provodi; promjena lozinke koja čeka kaže da s
+// potvrdom vrijedi lozinka iz nje.
+func TestKasnoOduzimanjeNaStanjuRazmjene(t *testing.T) {
+	ctx := context.Background()
+	s, baza := cvorIBazaZaWeb(t, "cop-osijek")
+	if err := s.CreateNetwork(ctx, "Probna mreža"); err != nil {
+		t.Fatal(err)
+	}
+	rec := ledger.New(baza, "cop-osijek")
+	racuni := repository.NewUserRepository(baza, rec)
+	racuni.PostaviPotpisMreze(s)
+	u := models.User{ID: uuid.New(), Username: "prvi", FullName: "Račun prvi", PasswordHash: "s", IsActive: true, IsGlobalAdmin: true, OrgType: models.OrgHrvatskeVode}
+	drugi := u
+	drugi.ID, drugi.Username, drugi.FullName = uuid.New(), "drugi", "Račun drugi"
+	for _, r := range []*models.User{&u, &drugi} {
+		if err := racuni.CreateUser(r, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bez := u
+	bez.IsGlobalAdmin = false
+	kasna := verzijaRacunaZaWeb(t, bez)
+	u.PasswordHash = "nova"
+	lozinka := verzijaRacunaZaWeb(t, u)
+
+	h := NewSyncHandler(s, predlozakStranice(t, "sinkronizacija.html"))
+	h.prava = &potvrdePrava{baza: func() *sql.DB { return baza }, rec: rec, potpis: s}
+	stigne := func(v ledger.Version) string {
+		t.Helper()
+		if _, err := rec.Apply(ctx, []ledger.Version{v}); err != nil {
+			t.Fatal(err)
+		}
+		if err := repository.ApplyVersions(ctx, baza, rec, []ledger.Version{v}); err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		h.ShowDashboard(w, zahtjevPostavki(http.MethodGet, "/sinkronizacija", nil, kaoAdmin))
+		return w.Body.String()
+	}
+	odluci := func(odluka, verzija string) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.handleOdlukaPrava(w, zahtjevPostavki(http.MethodPost, "/sinkronizacija/prava", url.Values{"odluka": {odluka}, "verzija": {verzija}}, kaoAdmin))
+		l, err := url.QueryUnescape(w.Header().Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+
+	if str := stigne(lozinka); !strings.Contains(str, "vrijedi i lozinka iz te promjene") || strings.Contains(str, "nije provedena") {
+		t.Error("promjena koja čeka ne kaže što biva s lozinkom ili piše da je zakasnila")
+	}
+	if l := odluci("potvrdi", lozinka.VersionID); !strings.Contains(l, "success=") {
+		t.Fatalf("potvrda lozinke: %s", l)
+	}
+	str := stigne(kasna)
+	for _, ima := range []string{"oduzima zastavicu globalnog administratora", "Stigla je nakon novije odluke", ">Provedi oduzimanje</button>", ">Odbij</button>"} {
+		if !strings.Contains(str, ima) {
+			t.Errorf("uz zakašnjelo oduzimanje nema %q", ima)
+		}
+	}
+	for _, nema := range []string{">Potvrdi</button>", "vrijedi i lozinka iz te promjene", "Nijedna promjena prava ne čeka potvrdu"} {
+		if strings.Contains(str, nema) {
+			t.Errorf("uz zakašnjelo oduzimanje piše %q", nema)
+		}
+	}
+	if l := odluci("provedi", kasna.VersionID); !strings.Contains(l, "Oduzimanje je provedeno") || zastavicaRacuna(t, baza, "prvi") {
+		t.Errorf("provođenje oduzimanja: %s", l)
+	}
+}

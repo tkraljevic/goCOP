@@ -1,0 +1,367 @@
+package repository
+
+import (
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"gocop/internal/ledger"
+	"gocop/internal/models"
+	"gocop/internal/razmjena"
+)
+
+// Zakašnjele promjene prava (apply_potvrda_kasne.go): računalo koje dugo nije
+// bilo na mreži javi se s promjenom o kojoj je računalo s ključem u međuvremenu
+// odlučilo ne znajući za nju.
+
+// mrezaSUpravom je mreža triju računala u kojoj i osnovni račun ima upravu, pa
+// oduzimanje na drugom računu nije oduzimanje zadnjem administratoru
+func mrezaSUpravom(t *testing.T, jos ...string) (m mrezaRacunala, k, laptop, ured *cvor) {
+	t.Helper()
+	m = novaMreza(t, append([]string{laptopMreze, treceRacunalo}, jos...)...)
+	for _, c := range m.sva() {
+		uBazi(t, c, `UPDATE users SET is_global_admin = 1, is_active = 1 WHERE id = ?`, osnovaKorisnik.String())
+	}
+	return m, m.kljucem, m.ostala[0], m.ostala[1]
+}
+
+func (m mrezaRacunala) sva() []*cvor { return append([]*cvor{m.kljucem}, m.ostala...) }
+
+// stupciSvugdje: račun na svim računalima ima zadane vrijednosti
+func (m mrezaRacunala) stupciSvugdje(t *testing.T, kada string, u models.User, treba map[string]string) {
+	t.Helper()
+	for _, c := range m.sva() {
+		for stupac, vrijednost := range treba {
+			if ima := stupacRacuna(t, c, u.ID, stupac); ima != vrijednost {
+				t.Errorf("%s, %s: %s = %q, a treba %q", kada, c.ime, stupac, ima, vrijednost)
+			}
+		}
+	}
+}
+
+// novaMilisekunda odvaja izmjene u redoslijedu
+func novaMilisekunda() { time.Sleep(3 * time.Millisecond) }
+
+// izmijeniNa mijenja račun na jednom računalu, bez razmjene
+func (m mrezaRacunala) izmijeniNa(t *testing.T, c *cvor, id uuid.UUID, f func(*models.User)) {
+	t.Helper()
+	novaMilisekunda()
+	u, err := m.racuni(c).GetUserByID(id)
+	nuzno(t, err)
+	f(u)
+	nuzno(t, m.racuni(c).UpdateUser(u))
+	novaMilisekunda()
+}
+
+// potvrdiSve na računalu s ključem potvrđuje sve s popisa
+func (m mrezaRacunala) potvrdiSve(t *testing.T) {
+	t.Helper()
+	for _, p := range cekaju(t, m.kljucem) {
+		novaMilisekunda()
+		nuzno(t, PotvrdiPromjenuPrava(ctxRaz, m.kljucem.db, m.kljucem.rec, m.potpis, p.VersionID, tkoOdlucuje))
+	}
+	novaMilisekunda()
+}
+
+// jednaKasna traži da na računalu s ključem čeka jedna zakašnjela promjena s
+// opisom, a na ostalima nijedna
+func (m mrezaRacunala) jednaKasna(t *testing.T, opis string, provediva bool) PromjenaPrava {
+	t.Helper()
+	for _, c := range m.ostala {
+		if n := len(cekaju(t, c)); n != 0 {
+			t.Errorf("na računalu %s bez ključa mreže stoji %d promjena", c.ime, n)
+		}
+	}
+	cc := cekaju(t, m.kljucem)
+	if len(cc) != 1 || !cc[0].Kasna || cc[0].Promjene != opis || cc[0].Potvrdiva != provediva {
+		t.Fatalf("na popisu %+v, a treba jedna zakašnjela promjena „%s” (provediva %v)", cc, opis, provediva)
+	}
+	return cc[0]
+}
+
+// kasnoOduzimanje: ured promijeni lozinku, laptop bez veze poslije toga (ili
+// prije) oduzme, na K se osoba prijavi i lozinka se potvrdi; laptop stigne zadnji
+func kasnoOduzimanje(t *testing.T, prije bool, oduzmi func(*models.User)) (mrezaRacunala, models.User) {
+	t.Helper()
+	m, k, laptop, ured := mrezaSUpravom(t)
+	u := noviAdmin("iva.ivic")
+	u.PasswordHash = "stara"
+	nuzno(t, m.racuni(k).CreateUser(&u, nil))
+	razmijeniKanalom(t, m.sva())
+	if prije {
+		m.izmijeniNa(t, laptop, u.ID, oduzmi)
+	}
+	nuzno(t, m.racuni(ured).ChangePassword(u.ID, "nova"))
+	if !prije {
+		m.izmijeniNa(t, laptop, u.ID, oduzmi)
+	}
+	novaMilisekunda()
+	nuzno(t, m.racuni(k).MarkLogin(u.ID, time.Now()))
+	novaMilisekunda()
+	razmijeniKanalom(t, []*cvor{k, ured})
+	m.potvrdiSve(t)
+	razmijeniKanalom(t, m.sva())
+	m.pokreni(t)
+	razmijeniKanalom(t, m.sva())
+	return m, u
+}
+
+// Zakašnjelo oduzimanje stoji na popisu, a provođenje oduzima samo to: lozinka
+// koja je u međuvremenu promijenjena ostaje.
+func TestKasnoOduzimanjeSeProvodi(t *testing.T) {
+	bezZastavice := func(u *models.User) { u.IsGlobalAdmin = false }
+	iskljucen := func(u *models.User) { u.IsActive = false }
+	oboje := func(u *models.User) { u.IsGlobalAdmin, u.IsActive = false, false }
+	for ime, s := range map[string]struct {
+		prije               bool
+		oduzmi              func(*models.User)
+		opis                string
+		zastavica, ukljucen string
+	}{
+		"zastavica":               {false, bezZastavice, opisOduzetaZastavica, "0", "1"},
+		"isključen račun":         {false, iskljucen, opisIskljucen, "1", "0"},
+		"oboje":                   {false, oboje, opisOduzetaZastavica + razmakPromjena + opisIskljucen, "0", "0"},
+		"zastavica prije lozinke": {true, bezZastavice, opisOduzetaZastavica, "0", "1"},
+		"zastavica i lozinka": {false, func(u *models.User) { u.IsGlobalAdmin, u.PasswordHash = false, "s laptopa" },
+			opisOduzetaZastavica + razmakPromjena + opisLozinke, "0", "1"},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			m, u := kasnoOduzimanje(t, s.prije, s.oduzmi)
+			m.stupciSvugdje(t, "prije odluke", u, map[string]string{"is_global_admin": "1", "is_active": "1", "password_hash": "nova"})
+			p := m.jednaKasna(t, s.opis, true)
+			prije := brojVerzijaUKnjizi(t, m.kljucem)
+			nuzno(t, PotvrdiPromjenuPrava(ctxRaz, m.kljucem.db, m.kljucem.rec, m.potpis, p.VersionID, tkoOdlucuje))
+			if brojVerzijaUKnjizi(t, m.kljucem) == prije {
+				t.Error("provođenje nije zapisalo novu izmjenu")
+			}
+			if !slices.ContainsFunc(potvrdeUKnjizi(t, m.kljucem, u.ID.String()), func(d razmjena.PotvrdaPrava) bool {
+				return d.Potvrdio == tkoOdlucuje && d.Nacin == razmjena.NacinIzmjena
+			}) {
+				t.Error("u potvrdi izmjene ne piše tko je odlučio")
+			}
+			razmijeniKanalom(t, m.sva())
+			m.pokreni(t)
+			razmijeniKanalom(t, m.sva())
+			m.istoNaSvima(t, "poslije odluke", u, map[string]string{"is_global_admin": s.zastavica, "is_active": s.ukljucen, "password_hash": "nova"})
+		})
+	}
+}
+
+// Odbijeno zakašnjelo oduzimanje nestaje s popisa, a prava ostaju kakva jesu.
+func TestKasnoOduzimanjeSeOdbije(t *testing.T) {
+	m, u := kasnoOduzimanje(t, false, func(u *models.User) { u.IsGlobalAdmin = false })
+	p := m.jednaKasna(t, opisOduzetaZastavica, true)
+	nuzno(t, OdbijPromjenuPrava(ctxRaz, m.kljucem.db, m.kljucem.rec, m.potpis, p.VersionID, tkoOdlucuje))
+	razmijeniKanalom(t, m.sva())
+	m.pokreni(t)
+	m.istoNaSvima(t, "poslije odbijanja", u, map[string]string{"is_global_admin": "1", "is_active": "1", "password_hash": "nova"})
+	if e := PotvrdiPromjenuPrava(ctxRaz, m.kljucem.db, m.kljucem.rec, m.potpis, p.VersionID, tkoOdlucuje); !errors.Is(e, ErrNemaPromjenePrava) {
+		t.Errorf("odbijena promjena se još može provesti: %v", e)
+	}
+}
+
+// Što administrator poslije dolaska zakašnjele promjene odluči sam vrijedi: ni
+// oduzimanje pa ponovno davanje ne vraća zakašnjelu na popis.
+func TestKasnaNakonVlastiteIzmjeneNijeNaPopisu(t *testing.T) {
+	m, u := kasnoOduzimanje(t, false, func(u *models.User) { u.IsGlobalAdmin = false })
+	m.jednaKasna(t, opisOduzetaZastavica, true)
+	m.izmijeniNa(t, m.kljucem, u.ID, func(u *models.User) { u.Phone = "1" })
+	m.jednaKasna(t, opisOduzetaZastavica, true) // telefon nije odluka o pravima
+	for _, ima := range []bool{false, true} {
+		m.izmijeniNa(t, m.kljucem, u.ID, func(u *models.User) { u.IsGlobalAdmin = ima })
+		if c := cekaju(t, m.kljucem); len(c) != 0 {
+			t.Errorf("poslije vlastite izmjene (zastavica %v) na popisu je %+v", ima, c)
+		}
+	}
+}
+
+// Zadnjem administratoru ni zakašnjelo oduzimanje ne oduzima upravu.
+func TestKasnoOduzimanjeZadnjem(t *testing.T) {
+	m, u := kasnoOduzimanje(t, false, func(u *models.User) { u.IsGlobalAdmin = false })
+	uBazi(t, m.kljucem, `UPDATE users SET is_global_admin = 0 WHERE id = ?`, osnovaKorisnik.String())
+	p := m.jednaKasna(t, opisOduzetaZastavica, true)
+	if e := PotvrdiPromjenuPrava(ctxRaz, m.kljucem.db, m.kljucem.rec, m.potpis, p.VersionID, tkoOdlucuje); !errors.Is(e, ErrZadnjiAdministrator) {
+		t.Errorf("zadnjem administratoru oduzeta uprava: %v", e)
+	}
+	if z := stupacRacuna(t, m.kljucem, u.ID, "is_global_admin"); z != "1" {
+		t.Errorf("zastavica %q poslije odbijene odluke", z)
+	}
+	m.jednaKasna(t, opisOduzetaZastavica, true)
+}
+
+// Davanje s laptopa stigne preko ureda i potvrdi se, a laptop ga je dotad već
+// sam oduzeo: njegovo oduzimanje stoji na popisu.
+func TestKasnoOduzimanjePoslijeDavanja(t *testing.T) {
+	m, k, laptop, ured := mrezaSUpravom(t)
+	u := noviRacun("ana.anic")
+	nuzno(t, m.racuni(k).CreateUser(&u, nil))
+	razmijeniKanalom(t, m.sva())
+	m.izmijeniNa(t, laptop, u.ID, func(u *models.User) { u.IsGlobalAdmin = true })
+	razmijeniKanalom(t, []*cvor{laptop, ured})
+	m.izmijeniNa(t, laptop, u.ID, func(u *models.User) { u.IsGlobalAdmin = false })
+	nuzno(t, m.racuni(k).MarkLogin(u.ID, time.Now()))
+	novaMilisekunda()
+	razmijeniKanalom(t, []*cvor{k, ured})
+	m.potvrdiSve(t)
+	razmijeniKanalom(t, m.sva())
+	m.pokreni(t)
+	razmijeniKanalom(t, m.sva())
+	m.jednaKasna(t, opisOduzetaZastavica, true)
+}
+
+// Zakašnjelo brisanje i opoziv dužnosti provode se kao brisanje i opoziv na
+// računalu s ključem.
+func TestKasnoBrisanjeIOpoziv(t *testing.T) {
+	t.Run("brisanje", func(t *testing.T) {
+		m, k, laptop, ured := mrezaSUpravom(t)
+		u := noviAdmin("iva.ivic")
+		nuzno(t, m.racuni(k).CreateUser(&u, nil))
+		razmijeniKanalom(t, m.sva())
+		novaMilisekunda()
+		nuzno(t, m.racuni(laptop).DeleteUser(u.ID))
+		novaMilisekunda()
+		nuzno(t, m.racuni(k).ChangePassword(u.ID, "nova"))
+		novaMilisekunda()
+		razmijeniKanalom(t, []*cvor{k, ured, laptop})
+		p := m.jednaKasna(t, opisObrisan, true)
+		nuzno(t, PotvrdiPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, p.VersionID, tkoOdlucuje))
+		razmijeniKanalom(t, m.sva())
+		m.pokreni(t)
+		for _, c := range m.sva() {
+			if n := brojRedaka(t, c.db, `SELECT COUNT(*) FROM users WHERE id = ?`, u.ID.String()); n != 0 || len(cekaju(t, c)) != 0 {
+				t.Errorf("%s: računa %d, čeka %d", c.ime, n, len(cekaju(t, c)))
+			}
+		}
+	})
+	t.Run("opoziv dužnosti", func(t *testing.T) {
+		m, k, laptop, ured := mrezaSUpravom(t)
+		u := noviRacun("ana.anic")
+		nuzno(t, m.racuni(k).CreateUser(&u, nil))
+		d := upravaZa(u.ID)
+		do := time.Now().Add(24 * time.Hour)
+		d.ExpiresAt = &do
+		nuzno(t, m.racuni(k).AddDuty(&d))
+		razmijeniKanalom(t, m.sva())
+		novaMilisekunda()
+		nuzno(t, m.racuni(laptop).RevokeDuty(d.ID))
+		novaMilisekunda()
+		dulje := time.Now().Add(48 * time.Hour)
+		d.ExpiresAt = &dulje
+		nuzno(t, m.racuni(ured).UpdateDuty(&d))
+		novaMilisekunda()
+		razmijeniKanalom(t, []*cvor{k, ured})
+		m.potvrdiSve(t)
+		razmijeniKanalom(t, m.sva())
+		cc := cekaju(t, k)
+		if len(cc) != 1 || !cc[0].Kasna || !cc[0].Potvrdiva || !oduzimanje(cc[0].Promjene) {
+			t.Fatalf("na popisu %+v", cc)
+		}
+		nuzno(t, PotvrdiPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, cc[0].VersionID, tkoOdlucuje))
+		razmijeniKanalom(t, m.sva())
+		m.pokreni(t)
+		for _, c := range m.sva() {
+			if n := brojRedaka(t, c.db, `SELECT COUNT(*) FROM duties WHERE id = ? AND is_active = 0 AND expires_at IS NOT NULL`, d.ID.String()); n != 1 || len(cekaju(t, c)) != 0 {
+				t.Errorf("%s: opozvanih %d, čeka %d", c.ime, n, len(cekaju(t, c)))
+			}
+		}
+	})
+}
+
+// Zakašnjela lozinka stoji na popisu, ali se ne može provesti: vratila bi
+// staro. Može se odbiti.
+func TestKasnaLozinkaSamoSeOdbije(t *testing.T) {
+	m, k, laptop, ured := mrezaSUpravom(t)
+	u := noviAdmin("iva.ivic")
+	nuzno(t, m.racuni(k).CreateUser(&u, nil))
+	razmijeniKanalom(t, m.sva())
+	m.izmijeniNa(t, laptop, u.ID, func(u *models.User) { u.PasswordHash = "s laptopa" })
+	m.izmijeniNa(t, ured, u.ID, func(u *models.User) { u.IsActive = false })
+	razmijeniKanalom(t, []*cvor{k, ured})
+	m.potvrdiSve(t)
+	razmijeniKanalom(t, m.sva())
+	p := m.jednaKasna(t, opisLozinke, false)
+	if e := PotvrdiPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, p.VersionID, tkoOdlucuje); !errors.Is(e, ErrNemaPromjenePrava) {
+		t.Errorf("zakašnjela lozinka provedena: %v", e)
+	}
+	nuzno(t, OdbijPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, p.VersionID, tkoOdlucuje))
+	razmijeniKanalom(t, m.sva())
+	m.istoNaSvima(t, "poslije odbijanja", u, map[string]string{"is_active": "0", "password_hash": u.PasswordHash})
+}
+
+// Promjena koja je bila na popisu kad je odlučeno o novijoj izmjeni nije
+// zakasnila: administrator ju je vidio. Ni ranije odbijena izmjena to ne mijenja.
+func TestVidjenaPromjenaNijeKasna(t *testing.T) {
+	m, k, laptop, ured := mrezaSUpravom(t)
+	u := noviAdmin("iva.ivic")
+	nuzno(t, m.racuni(k).CreateUser(&u, nil))
+	razmijeniKanalom(t, m.sva())
+	m.izmijeniNa(t, laptop, u.ID, func(u *models.User) { u.IsGlobalAdmin = false })
+	nuzno(t, m.racuni(ured).ChangePassword(u.ID, "prva"))
+	novaMilisekunda()
+	razmijeniKanalom(t, []*cvor{k, ured})
+	nuzno(t, OdbijPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, jedinaCeka(t, k, zadnjaVerzijaRacuna(t, ured, u.ID)).VersionID, tkoOdlucuje))
+	razmijeniKanalom(t, []*cvor{k, ured})
+	nuzno(t, m.racuni(ured).ChangePassword(u.ID, "druga"))
+	razmijeniKanalom(t, m.sva())
+	druga := zadnjaVerzijaRacuna(t, ured, u.ID)
+	if n := len(cekaju(t, k)); n != 2 {
+		t.Fatalf("na popisu %d promjena, a trebaju oduzimanje i lozinka", n)
+	}
+	nuzno(t, PotvrdiPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, druga.VersionID, tkoOdlucuje))
+	if c := cekaju(t, k); len(c) != 0 {
+		t.Errorf("promjena koja je bila na popisu prikazuje se kao zakašnjela: %+v", c)
+	}
+}
+
+// Kad ključ mreže drže dva računala, zakašnjela promjena stoji na onom koje je
+// odlučilo, a nestaje kad drugo provede isto oduzimanje.
+func TestKasnaUzDvaKljuca(t *testing.T) {
+	m, k, laptop, ured := mrezaSUpravom(t, "laptop-sljuka")
+	cetvrto := m.ostala[2]
+	u := noviAdmin("iva.ivic")
+	nuzno(t, m.racuni(k).CreateUser(&u, nil))
+	razmijeniKanalom(t, m.sva())
+	m.izmijeniNa(t, laptop, u.ID, func(u *models.User) { u.IsGlobalAdmin = false })
+	nuzno(t, m.racuni(cetvrto).ChangePassword(u.ID, "nova"))
+	novaMilisekunda()
+	razmijeniKanalom(t, []*cvor{ured, cetvrto})
+	nuzno(t, PotvrdiPromjenuPrava(ctxRaz, ured.db, ured.rec, m.potpis, zadnjaVerzijaRacuna(t, cetvrto, u.ID).VersionID, tkoOdlucuje))
+	razmijeniKanalom(t, []*cvor{k, ured, cetvrto})
+	razmijeniKanalom(t, m.sva())
+	if c := cekaju(t, ured); len(c) != 1 || !c[0].Kasna {
+		t.Errorf("na računalu koje je odlučilo stoji %+v", c)
+	}
+	if c := cekaju(t, k); len(c) != 0 {
+		t.Errorf("na računalu koje nije odlučilo stoji %+v", c)
+	}
+	m.izmijeniNa(t, k, u.ID, func(u *models.User) { u.IsGlobalAdmin = false })
+	razmijeniKanalom(t, m.sva())
+	m.istoNaSvima(t, "poslije oduzimanja", u, map[string]string{"is_global_admin": "0", "password_hash": "nova"})
+}
+
+// Dok o istom računu čeka druga promjena, zakašnjelo oduzimanje se ne provodi.
+func TestKasnaDokDrugaCeka(t *testing.T) {
+	m, u := kasnoOduzimanje(t, false, func(u *models.User) { u.IsGlobalAdmin = false })
+	k, ured := m.kljucem, m.ostala[1]
+	kasna := m.jednaKasna(t, opisOduzetaZastavica, true)
+	nuzno(t, m.racuni(ured).ChangePassword(u.ID, "novija"))
+	razmijeniKanalom(t, m.sva())
+	if e := PotvrdiPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, kasna.VersionID, tkoOdlucuje); !errors.Is(e, ErrRacunCekaPotvrdu) {
+		t.Errorf("oduzimanje provedeno dok čeka druga promjena: %v", e)
+	}
+	nuzno(t, OdbijPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, zadnjaVerzijaRacuna(t, ured, u.ID).VersionID, tkoOdlucuje))
+	nuzno(t, PotvrdiPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, kasna.VersionID, tkoOdlucuje))
+	razmijeniKanalom(t, m.sva())
+	m.istoNaSvima(t, "poslije obje odluke", u, map[string]string{"is_global_admin": "0", "password_hash": "nova"})
+}
+
+// zadnjaVerzijaRacuna je zadnja verzija računa u knjizi računala c
+func zadnjaVerzijaRacuna(t *testing.T, c *cvor, id uuid.UUID) ledger.Version {
+	t.Helper()
+	v, err := c.rec.Latest(ctxRaz, EntityUsers, id.String())
+	nuzno(t, err)
+	return *v
+}

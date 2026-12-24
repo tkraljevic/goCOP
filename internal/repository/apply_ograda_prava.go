@@ -40,6 +40,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -246,7 +247,7 @@ func zapisiPromjenuPrava(ctx context.Context, tx *sql.Tx, v ledger.Version, p pr
 	if err == nil {
 		_, err = tx.ExecContext(ctx, `INSERT INTO prava_na_potvrdi (version_id, entity, entity_id, node_id, racun,
 			promjene, otisak, preneseno, stanje, stiglo, odlucio, odluceno) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			v.VersionID, v.Entity, v.EntityID, v.NodeID, p.racun, strings.Join(p.promjene, "; "), p.otisak,
+			v.VersionID, v.Entity, v.EntityID, v.NodeID, p.racun, strings.Join(p.promjene, razmakPromjena), p.otisak,
 			boolToInt(preneseno), z.stanje, time.Now().UTC(), z.odlucio, z.odluceno)
 	}
 	return z, err
@@ -319,6 +320,17 @@ type racunNaPovrsini struct {
 // uprave organizacije
 func (c racunNaPovrsini) globalni() bool { return c.ima && (c.zastavica || c.uprava) }
 
+// Opisi promjena koje oduzimaju prava, i razmak između opisa u popisu;
+// zakašnjelo oduzimanje po njima se prepoznaje (apply_potvrda_kasne.go)
+const (
+	opisOduzetaZastavica = "oduzima zastavicu globalnog administratora"
+	opisIskljucen        = "isključuje račun globalnog administratora"
+	opisObrisan          = "briše račun globalnog administratora"
+	opisOduzetaDuznost   = "oduzima dužnost uprave organizacije: "
+	opisLozinke          = "mijenja lozinku"
+	razmakPromjena       = "; "
+)
+
 // pravilaRacuna su promjene računa koje čekaju potvrdu
 var pravilaRacuna = []struct {
 	opis    string
@@ -327,13 +339,13 @@ var pravilaRacuna = []struct {
 	{"dobiva zastavicu globalnog administratora", func(c racunNaPovrsini, uv userVersion) bool {
 		return uv.IsGlobalAdmin && !c.zastavica
 	}},
-	{"oduzima zastavicu globalnog administratora", func(c racunNaPovrsini, uv userVersion) bool {
+	{opisOduzetaZastavica, func(c racunNaPovrsini, uv userVersion) bool {
 		return c.zastavica && !uv.IsGlobalAdmin
 	}},
-	{"mijenja lozinku", func(c racunNaPovrsini, uv userVersion) bool {
+	{opisLozinke, func(c racunNaPovrsini, uv userVersion) bool {
 		return (c.globalni() || c.ima && uv.IsGlobalAdmin) && uv.PasswordHash != "" && uv.PasswordHash != c.lozinka
 	}},
-	{"isključuje račun globalnog administratora", func(c racunNaPovrsini, uv userVersion) bool {
+	{opisIskljucen, func(c racunNaPovrsini, uv userVersion) bool {
 		return c.globalni() && c.aktivan && !uv.IsActive
 	}},
 	{"uključuje račun globalnog administratora", func(c racunNaPovrsini, uv userVersion) bool {
@@ -470,7 +482,7 @@ func oduzetaUprava(cur *models.Duty, bila bool) (string, uuid.UUID) {
 	if !bila {
 		return "", uuid.Nil
 	}
-	return "oduzima dužnost uprave organizacije: " + cur.Role.Label(), cur.UserID
+	return opisOduzetaDuznost + cur.Role.Label(), cur.UserID
 }
 
 // promjenaUprave kaže što se mijenja u dužnosti koja daje upravu
@@ -553,13 +565,22 @@ type PromjenaPrava struct {
 	Zadnja    bool // verzija je još zadnja verzija zapisa
 	// Potvrdiva: promjena se smije potvrditi. U mreži uvijek (odluka se
 	// potpisuje i stanje računa iz knjige), a računalo koje nije u mreži
-	// potvrđuje samo zadnju verziju zapisa.
+	// potvrđuje samo zadnju verziju zapisa. Od zakašnjelih samo oduzimanje.
 	Potvrdiva bool
+	// Kasna: stigla je nakon odluke ovog računala koja ju je zamijenila, pa
+	// nije provedena (apply_potvrda_kasne.go); Promjene su ono što još ne vrijedi
+	Kasna bool
+}
+
+// MijenjaLozinku: s potvrdom promjene vrijedi i lozinka koju ona nosi
+func (p PromjenaPrava) MijenjaLozinku() bool {
+	return slices.Contains(promjeneIz(p.Promjene), opisLozinke)
 }
 
 // PromjenePrava su primljene promjene prava: one koje čekaju i zadnje
 // odluke, najnovije prvo. Promjena koja čeka, a zapis je u međuvremenu dobio
-// noviju verziju, nosi Zadnja = false.
+// noviju verziju, nosi Zadnja = false. Iza onih koje čekaju idu zakašnjele
+// (Kasna), na računalu koje je odlučilo prije nego što su stigle.
 func PromjenePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, odluka int) (ceka, odluke []PromjenaPrava, err error) {
 	ceka, err = citajPromjenePrava(ctx, baza, `p.stanje = ? ORDER BY p.version_id DESC`, PravaCeka)
 	if err != nil {
@@ -574,12 +595,14 @@ func PromjenePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, odlu
 			err = errors.Join(err, e)
 		}
 	}
+	kasne, errKasne := kasnePromjeneBaze(ctx, baza, rec, kljuc)
+	ceka = append(ceka, kasne...)
 	odluke, e := citajPromjenePrava(ctx, baza, `p.stanje IN (?, ?) AND p.odluceno IS NOT NULL AND p.preneseno = 0
 		ORDER BY p.odluceno DESC LIMIT ?`, PravaPotvrdeno, PravaOdbijeno, odluka)
-	return ceka, odluke, errors.Join(err, e)
+	return ceka, odluke, errors.Join(err, errKasne, e)
 }
 
-func citajPromjenePrava(ctx context.Context, baza *sql.DB, uvjet string, args ...any) ([]PromjenaPrava, error) {
+func citajPromjenePrava(ctx context.Context, baza rowsQuerier, uvjet string, args ...any) ([]PromjenaPrava, error) {
 	rows, err := baza.QueryContext(ctx, `SELECT p.version_id, p.entity, p.entity_id, p.racun, p.promjene, p.node_id,
 		COALESCE(c.name, ''), p.stiglo, p.stanje, p.odlucio, p.odluceno
 		FROM prava_na_potvrdi p LEFT JOIN peers c ON c.node_id = p.node_id WHERE `+uvjet, args...)
@@ -602,6 +625,11 @@ func citajPromjenePrava(ctx context.Context, baza *sql.DB, uvjet string, args ..
 	return out, errors.Join(err, rows.Err())
 }
 
+// rowsQuerier čita retke iz baze ili u transakciji
+type rowsQuerier interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
 // PotvrdiPromjenuPrava stavlja promjenu koja čeka na površinu, bez nove
 // verzije promijenjenog zapisa (verzija je već u knjizi), i bilježi tko je
 // potvrdio. S računom dolaze i njegove dužnosti koje su čekale njega. Na
@@ -609,7 +637,9 @@ func citajPromjenePrava(ctx context.Context, baza *sql.DB, uvjet string, args ..
 // (odluciKljucem); na računalu u mreži bez ključa ne može se donijeti
 // (ErrOdlukaNaRacunaluSKljucem), a računalo koje nije u mreži odlučuje samo
 // za sebe i potvrđuje samo zadnju verziju zapisa. Odluka nakon koje nitko ne
-// bi imao upravu ne zapisuje se (ErrZadnjiAdministrator).
+// bi imao upravu ne zapisuje se (ErrZadnjiAdministrator). Zakašnjelo
+// oduzimanje provodi se novom izmjenom na računalu s ključem
+// (provediOduzimanje).
 func PotvrdiPromjenuPrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze, versionID, tko string) error {
 	return odluciOPravima(ctx, baza, rec, potpis, versionID, tko, PravaPotvrdeno)
 }

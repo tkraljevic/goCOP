@@ -126,7 +126,7 @@ func promjenaRacunaProtiv(c racunNaPovrsini, v ledger.Version) promjenaPrava {
 		if !c.globalni() {
 			return promjenaPrava{}
 		}
-		return promjenaPrava{racun: c.ime, promjene: []string{"briše račun globalnog administratora"}, otisak: otisakPrava(prava)}
+		return promjenaPrava{racun: c.ime, promjene: []string{opisObrisan}, otisak: otisakPrava(prava)}
 	}
 	var uv userVersion
 	if json.Unmarshal(v.Payload, &uv) != nil {

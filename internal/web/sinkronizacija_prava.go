@@ -120,6 +120,12 @@ var odlukePrava = map[string]struct {
 		repository.OdlukaOvdje:   "Promjena je potvrđena i vrijedi na ovom računalu.",
 		repository.OdlukaKljucem: "Promjena je potvrđena ključem mreže. Vrijedi ovdje, a na ostalim računalima čim im stigne razmjenom.",
 	}},
+	// zakašnjelo oduzimanje provodi se novom izmjenom, samo uz ključ mreže
+	"provedi": {func(p *potvrdePrava, r *http.Request, id, tko string) error {
+		return repository.PotvrdiPromjenuPrava(r.Context(), p.baza(), p.rec, p.potpis, id, tko)
+	}, map[string]string{
+		repository.OdlukaKljucem: "Oduzimanje je provedeno i potpisano ključem mreže. Vrijedi ovdje, a na ostalim računalima čim im stigne razmjenom.",
+	}},
 	"odbij": {func(p *potvrdePrava, r *http.Request, id, tko string) error {
 		return repository.OdbijPromjenuPrava(r.Context(), p.baza(), p.rec, p.potpis, id, tko)
 	}, map[string]string{

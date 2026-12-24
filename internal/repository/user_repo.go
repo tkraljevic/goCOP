@@ -33,6 +33,9 @@ type UserRepository struct {
 	// tko je osoba koja mijenja (Kao); verzije računa i zaduženja to nose u
 	// knjizi, za Događanja. Prazno kad mijenja program sam (istek roka).
 	tko uuid.UUID
+	// potvrdio je osoba koja provodi zakašnjelo oduzimanje prava s popisa
+	// promjena; ide u potpisanu potvrdu (apply_potvrda_kasne.go)
+	potvrdio string
 }
 
 // Kao vraća repozitorij čije verzije računa i zaduženja nose da ih je
@@ -73,7 +76,7 @@ func (r *UserRepository) uKnjigu(ctx context.Context, tx *sql.Tx, upis func(cont
 		err = zapamtiVlastitu(ctx, tx, oznaka, drziKljuc(r.potpis))
 	}
 	if err == nil {
-		err = potvrdiIzmjenu(ctx, tx, r.rec, r.potpis, oznaka)
+		err = potvrdiIzmjenu(ctx, tx, r.rec, r.potpis, oznaka, r.potvrdio)
 	}
 	return oznaka, err
 }
@@ -691,7 +694,14 @@ func (r *UserRepository) DeleteUser(id uuid.UUID) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err := r.obrisiKorisnika(ctx, tx, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// obrisiKorisnika je DeleteUser u transakciji pozivatelja
+func (r *UserRepository) obrisiKorisnika(ctx context.Context, tx *sql.Tx, id uuid.UUID) error {
 	current, err := getUserTx(ctx, tx, id.String())
 	if err == sql.ErrNoRows {
 		return fmt.Errorf("korisnik nije pronađen")
@@ -710,10 +720,8 @@ func (r *UserRepository) DeleteUser(id uuid.UUID) error {
 		return fmt.Errorf("greška pri brisanju korisnika: %w", err)
 	}
 
-	if _, err := r.arhiviraj(ctx, tx, EntityUsers, id.String(), versionOfUser(current)); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err = r.arhiviraj(ctx, tx, EntityUsers, id.String(), versionOfUser(current))
+	return err
 }
 
 // spomeniciDuznosti bilježi brisanje svih dužnosti korisnika: onih na
@@ -855,16 +863,19 @@ func (r *UserRepository) RevokeDuty(id uuid.UUID) error {
 	}
 	defer tx.Rollback()
 
-	_, err = tx.Exec("UPDATE duties SET is_active = 0 WHERE id = ?", id.String())
+	if err := r.opozoviDuznost(context.Background(), tx, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// opozoviDuznost je RevokeDuty u transakciji pozivatelja
+func (r *UserRepository) opozoviDuznost(ctx context.Context, tx *sql.Tx, id uuid.UUID) error {
+	_, err := tx.ExecContext(ctx, "UPDATE duties SET is_active = 0 WHERE id = ?", id.String())
 	if err != nil {
 		return err
 	}
-
-	if err := r.recordDuties(context.Background(), tx, []string{id.String()}); err != nil {
-		return err
-	}
-
-	return tx.Commit()
+	return r.recordDuties(ctx, tx, []string{id.String()})
 }
 
 // GetDutiesForUser dohvaća sve aktivne funkcije korisnika

@@ -116,13 +116,13 @@
     <thead><tr><th>Račun</th><th>Što se mijenja</th><th>S računala</th><th>Stiglo</th><th></th></tr></thead>
     <tbody>{{range .Ceka}}<tr>
       <td>{{.Racun}}</td>
-      <td>{{.Promjene}}{{if not .Potvrdiva}}<div class="muted">Račun je u međuvremenu promijenjen bez ove promjene, pa se ona može samo odbiti.</div>{{else if not .Zadnja}}<div class="muted">Račun je u međuvremenu dobio noviju izmjenu. Odluka vrijedi za ovu promjenu, a novija izmjena se zatim gleda prema njoj.</div>{{end}}</td>
+      <td>{{.Promjene}}{{if .Kasna}}<div class="muted">Stigla je nakon novije odluke o istom računu ili dužnosti, pa nije provedena. {{if .Potvrdiva}}Gumb Provedi oduzimanje provodi samo ono što se oduzima, isključuje ili briše. Lozinka i sve ostalo ostaju kakvi su sada.{{else}}Ako je potrebna, upiši je ponovno na ovom računalu, a ovu odbij.{{end}}</div>{{else if not .Potvrdiva}}<div class="muted">Račun je u međuvremenu promijenjen bez ove promjene, pa se ona može samo odbiti.</div>{{else if not .Zadnja}}<div class="muted">Račun je u međuvremenu dobio noviju izmjenu. Odluka vrijedi za ovu promjenu, a novija izmjena se zatim gleda prema njoj.</div>{{end}}{{if and .MijenjaLozinku (not .Kasna)}}<div class="muted">S potvrdom za ovaj račun vrijedi i lozinka iz te promjene. Ako je lozinka u međuvremenu promijenjena na drugom računalu, vraća se ona iz promjene.</div>{{end}}</td>
       <td>{{if .ImeCvora}}{{.ImeCvora}}{{else}}<span class="mono">{{.Cvor}}</span>{{end}}</td>
       <td>{{vrijemeHR .Stiglo}}</td>
       <td>{{if $.Prava.Nudi}}<form method="POST" action="/sinkronizacija/prava" class="actions">
         <input type="hidden" name="verzija" value="{{.VersionID}}">
         {{if $.Prava.TraziLozinku}}<input type="password" name="lozinka_racuna" autocomplete="current-password" placeholder="Lozinka tvog računa" aria-label="Lozinka tvog računa" required>{{end}}
-        {{if .Potvrdiva}}<button type="submit" name="odluka" value="potvrdi" class="btn btn-primary btn-sm" onclick="return confirm('Potvrditi promjenu za račun {{.Racun}}: {{.Promjene}}?')">Potvrdi</button>{{end}}
+        {{if and .Kasna .Potvrdiva}}<button type="submit" name="odluka" value="provedi" class="btn btn-primary btn-sm" onclick="return confirm('Provesti oduzimanje za račun {{.Racun}}? Lozinka se ne mijenja.')">Provedi oduzimanje</button>{{else if .Potvrdiva}}<button type="submit" name="odluka" value="potvrdi" class="btn btn-primary btn-sm" onclick="return confirm('Potvrditi promjenu za račun {{.Racun}}: {{.Promjene}}?')">Potvrdi</button>{{end}}
         <button type="submit" name="odluka" value="odbij" class="btn btn-secondary btn-sm">Odbij</button>
       </form>{{end}}</td>
     </tr>{{end}}</tbody>
