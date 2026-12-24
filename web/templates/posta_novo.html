@@ -15,7 +15,6 @@
   </div>
 </div>
 
-{{if .ErrorMessage}}<div class="alert alert-error">{{.ErrorMessage}}</div>{{end}}
 {{if .NijeUkljuceno}}<div class="alert alert-warning">E-pošta nije uključena: administrator upisuje poslužitelj u <a href="/administracija/posta">Administraciji › E-pošta</a>. Pismo se dotad ne može poslati.</div>{{end}}
 {{if .TrebaLozinku}}<div class="alert alert-warning">Prije slanja upiši lozinku e-pošte: <a href="/profile/posta">Profil › Lozinka e-pošte</a>.</div>{{end}}
 {{if .LozinkaOdbijena}}<div class="alert alert-error">Poslužitelj je odbio tvoju lozinku e-pošte; <a href="/profile/posta">upiši novu</a>.</div>{{end}}

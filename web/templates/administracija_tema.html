@@ -21,8 +21,6 @@
   <div class="page-actions"><button type="submit" form="tema-obrazac" name="radnja" value="zadano" class="btn btn-link" formnovalidate onclick="return confirm('Vratiti zadane boje Hrvatskih voda na svim računalima?')">Vrati zadane boje</button></div>
 </div>
 
-{{if .SuccessMessage}}<div class="alert alert-success">{{.SuccessMessage}}</div>{{end}}
-{{if .ErrorMessage}}<div class="alert alert-error">{{.ErrorMessage}}</div>{{end}}
 
 <form method="POST" action="/administracija/tema" id="tema-obrazac">
   <div class="tema-stupci">
