@@ -74,6 +74,7 @@ var obrasciKojiPamte = map[string]string{
 	"watercourse_form.html":     `/api/watercourses/update{{else}}/api/watercourses/create`,
 	"station_form.html":         `/api/stations/update{{else}}/api/stations/create`,
 	"station_history_form.html": `action="/api/stations/update"`,
+	"sector_form.html":          `action="/organizacija/sektori/save"`,
 }
 
 var rePamceno = regexp.MustCompile(`<input type="hidden"[^>]* id="([^"]+)"[^>]* data-zadrzi>`)
