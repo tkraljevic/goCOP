@@ -54,7 +54,7 @@ func TestPrimljeneFotografijePoRokuCuvanja(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer tx.Rollback() //nolint:errcheck // test samo čita
+			defer tx.Rollback() // test samo čita
 			objavljeno := time.Now().AddDate(0, 0, -200)
 			otisak := sadrzaj.Otisak([]byte("fotografija"))
 			primiSlikePrijave(context.Background(), tx, &models.PrijavaSTerena{ID: "p1", ObjavljenoAt: &objavljeno,
@@ -93,7 +93,7 @@ func TestPokretanjeSNecitljivimRokomNeTraziStareFotografije(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback() //nolint:errcheck // poslije Commita ne radi ništa
+	defer tx.Rollback() // poslije Commita ne radi ništa
 	for i := range 3 {
 		slika := fmt.Sprintf("izmišljena fotografija %d", i)
 		p := &models.PrijavaSTerena{ID: fmt.Sprintf("p%d", i), Sektor: "B", AreaID: 1, Datum: objavljeno, Naslov: "x", Opis: "y",
