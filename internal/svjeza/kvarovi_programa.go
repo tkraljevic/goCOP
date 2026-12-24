@@ -60,7 +60,7 @@ func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod, ostaci
 		return err
 	}
 	potvrdjeni, greske := u.retciPotvrdjenih(sada, letve, stari)
-	skokovi, grSkokova := u.retciSkokova(sada, letve, stari)
+	skokovi := retciSkokova(letve, stari, iz.skokovi)
 	obrisani, grObrisanih := u.retciObrisanih(stari)
 	zivi := slices.Concat(novi, potvrdjeni, skokovi, obrisani)
 	preneseni, gr := u.preneseni(zivi, stari)
@@ -70,7 +70,7 @@ func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod, ostaci
 		grBiljeski = nil
 	}
 	ostali, grOstalih := retciBezRazloga(stari)
-	return errors.Join(grOznaka, greske, grSkokova, grObrisanih, gr, grBiljeski, grOstalih,
+	return errors.Join(grOznaka, greske, grObrisanih, gr, grBiljeski, grOstalih,
 		u.zamijeniPopis(stari, slices.Concat(zivi, preneseni, biljeske, ostali), iz))
 }
 

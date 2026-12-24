@@ -178,6 +178,9 @@ type Ishod struct {
 	// RucneBezMape su letve koje imaju samo ručna očitanja, a u stablu
 	// nemaju mapu. Svježa im mapu ne pravi, pa se ne ulažu.
 	RucneBezMape []string
+	// skokovi su retci skokova uloženih letvi za popis kvarova programa,
+	// izračunati prije upisa u stablo (izracunajSkokove).
+	skokovi map[string][]arhiva.KvarPrograma
 }
 
 // Preskok je letva ili točka koja nije uložena i zašto.
@@ -372,24 +375,23 @@ func (u *Ulagac) uloziLetve(stablo map[string]string, kraj, sada time.Time, iz *
 	return nil
 }
 
-// uloziLetvu uloži očitanja jedne letve od zadnjeg uloženog dana (s
-// preklopom) do kraja, a od kraja datoteke kad neki niz u stablu zaostaje
-// (odZaostalih). Prije toga uloži samo pojedina očitanja (opseg). Letva bez
-// mape u stablu dobije novu mapu (slivZa).
+// uloziLetvu uloži očitanja jedne letve iz njezina opsega (opsegLetve) do
+// kraja. Letva kojoj se skokovi ne daju izračunati ne ulaže se
+// (izracunajSkokove), a letva bez mape u stablu dobije novu (slivZa).
 func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod, ostaci *error) error {
 	z, err := u.zapis(letva)
 	if err != nil {
 		return err
 	}
-	o, starije, err := u.odKada(letva, z)
+	o, starije, err := u.opsegLetve(sliv, letva, z)
 	if err != nil {
-		return err
-	}
-	if o.od, err = u.odZaostalih(sliv, letva, o.od); err != nil {
 		return err
 	}
 	ocitanja, err := u.ocitanja(letva, minVrijeme(o.od.AddDate(0, 0, -prethodnihDana), o.pocetak()), kraj)
 	if err != nil {
+		return err
+	}
+	if err := u.izracunajSkokove(letva, sada, iz); err != nil {
 		return err
 	}
 	nizovi := poNizovima(o.uzmi(ocitanja))
@@ -457,6 +459,15 @@ func (u *Ulagac) zabiljeziLetvu(iz *Ishod, letva string, velika bool, kraj, sada
 	}
 	_, err := u.Baza.Exec(`INSERT OR IGNORE INTO svjeza_starije (kljuc, ulozeno) VALUES (?, ?)`, letva, sada.Unix())
 	return err
+}
+
+// opsegLetve je ono što se ulaže u letvu (odKada), a kad neki njezin niz u
+// stablu zaostaje, sve od kraja njegove datoteke (odZaostalih).
+func (u *Ulagac) opsegLetve(sliv, letva string, z zapis) (o opseg, starije bool, err error) {
+	if o, starije, err = u.odKada(letva, z); err == nil {
+		o.od, err = u.odZaostalih(sliv, letva, o.od)
+	}
+	return o, starije, err
 }
 
 // odKada je ono što se ulaže u letvu: sve od zadnjeg uloženog dana s

@@ -2,7 +2,6 @@ package svjeza
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -22,31 +21,55 @@ type SudSkoka interface {
 }
 
 // retciSkokova su retci za sate koje prognoza ne uzima zbog pravila skoka.
-// Uloženoj letvi zadnjih DanaKvarova dana piše se iznova, jer se odluka
-// smije promijeniti: vrijednost koja je noćas čekala iduće očitanje sutra je
-// potvrđena, pa se sat vrati u arhivu. Stariji retci ostaju, osim sati
-// kojima je očitanje poslije ispravljeno (bezIspravljenih). Ostaju i svi
-// retci letve koja noćas nije uložena ili joj se skokovi ne daju izračunati.
-func (u *Ulagac) retciSkokova(sada time.Time, letve []string, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
-	out := slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool { return k.Razlog != arhiva.RazlogSkok || !ziv(k.Izvor) })
-	if u.Skokovi == nil {
-		return out, nil
-	}
-	od := sada.AddDate(0, 0, -DanaKvarova)
-	var greske error
+// Noćas uložena letva dobije retke izračunate prije upisa u stablo
+// (izracunajSkokove). Ostaju svi retci letve koja noćas nije uložena i letve
+// za koju skokovi nisu računati.
+func retciSkokova(letve []string, stari []arhiva.KvarPrograma, noci map[string][]arhiva.KvarPrograma) []arhiva.KvarPrograma {
+	out := slices.DeleteFunc(slices.Clone(stari), func(k arhiva.KvarPrograma) bool {
+		_, izracunato := noci[k.Letva]
+		return !redakSkoka(k) || (izracunato && slices.Contains(letve, k.Letva))
+	})
 	for _, letva := range letve {
-		retci, err := u.noviSkokoviLetve(letva, od, sada, out)
-		if err != nil {
-			greske = errors.Join(greske, fmt.Errorf("skokovi letve %s: %w", letva, err))
-			continue
-		}
-		out = retci
+		out = append(out, noci[letva]...)
 	}
-	return out, greske
+	return out
 }
 
-// noviSkokoviLetve su retci skokova u kojima su letvi oni od trenutka od
-// napisani iznova, a stariji pregledani zbog ispravljenih očitanja.
+// redakSkoka javlja je li redak popisa skok živog niza.
+func redakSkoka(k arhiva.KvarPrograma) bool { return k.Razlog == arhiva.RazlogSkok && ziv(k.Izvor) }
+
+// izracunajSkokove izračuna retke skokova letve i spremi ih u iz, za popis
+// koji se piše poslije ulaganja. Zove se prije upisa u stablo: kad se
+// registar, granica ili prag letve ne daju pročitati, krive vrijednosti te
+// noći ne bi bile u popisu, pa se letva tada ne ulaže nego čeka iduću noć.
+//
+// Zadnjih DanaKvarova dana piše se iznova, jer se odluka smije promijeniti:
+// vrijednost koja je noćas čekala iduće očitanje sutra je potvrđena, pa se
+// sat vrati u arhivu. Stariji retci ostaju, osim sati kojima je očitanje
+// poslije ispravljeno (bezIspravljenih). Kad se popis ne da pročitati, ni ne
+// piše se iznova (popisiKvarove).
+func (u *Ulagac) izracunajSkokove(letva string, sada time.Time, iz *Ishod) error {
+	if u.Skokovi == nil {
+		return nil
+	}
+	popis, err := arhiva.CitajKvarovePrograma(u.Koren)
+	if err != nil {
+		return nil
+	}
+	stari := slices.DeleteFunc(popis, func(k arhiva.KvarPrograma) bool { return k.Letva != letva || !redakSkoka(k) })
+	retci, err := u.noviSkokoviLetve(letva, sada.AddDate(0, 0, -DanaKvarova), sada, stari)
+	if err != nil {
+		return fmt.Errorf("skokovi: %w", err)
+	}
+	if iz.skokovi == nil {
+		iz.skokovi = map[string][]arhiva.KvarPrograma{}
+	}
+	iz.skokovi[letva] = retci
+	return nil
+}
+
+// noviSkokoviLetve su retci skokova letve: oni od trenutka od napisani
+// iznova, a stariji pregledani zbog ispravljenih očitanja.
 func (u *Ulagac) noviSkokoviLetve(letva string, od, sada time.Time, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
 	novi, err := u.skokoviLetve(letva, od, sada)
 	if err != nil {
@@ -54,10 +77,6 @@ func (u *Ulagac) noviSkokoviLetve(letva string, od, sada time.Time, stari []arhi
 	}
 	var out []arhiva.KvarPrograma
 	for _, k := range stari {
-		if k.Letva != letva {
-			out = append(out, k)
-			continue
-		}
 		if !k.Od.Before(od.Add(-pola)) {
 			continue
 		}

@@ -173,6 +173,18 @@ func TestSkokNeUlaziUArhivu(t *testing.T) {
 	}
 }
 
+// skokoviPopisa su retci skokova koji ostaju u popisu poslije noći u kojoj
+// je uložena letva „proba”, a u popisu su bili stari.
+func skokoviPopisa(t *testing.T, u *Ulagac, sada time.Time, stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
+	t.Helper()
+	if err := arhiva.PisiKvarovePrograma(u.Koren, stari); err != nil {
+		t.Fatal(err)
+	}
+	var iz Ishod
+	err := u.izracunajSkokove("proba", sada, &iz)
+	return retciSkokova([]string{"proba"}, stari, iz.skokovi), err
+}
+
 // Redak skoka stariji od razdoblja koje se računa ostaje, a noviji se piše
 // iznova. Kad se skokovi letve ne daju izračunati, ili letva noćas nije
 // uložena, svi njezini retci ostaju, a greška se javi.
@@ -189,7 +201,7 @@ func TestRetciSkokovaPoNocima(t *testing.T) {
 	stari := []arhiva.KvarPrograma{star, rubni, drugaLetva, redak("proba", "hv-uzivo", arhiva.RazlogSusjed, pocetak), redak("proba", "letva-hv", arhiva.RazlogSkok, pocetak)}
 	provjeri := func(kada string, want ...arhiva.KvarPrograma) {
 		t.Helper()
-		out, err := u.retciSkokova(sada, []string{"proba"}, stari)
+		out, err := skokoviPopisa(t, u, sada, stari)
 		if (err != nil) != strings.HasPrefix(kada, "greška") || !slices.EqualFunc(out, want, arhiva.KvarPrograma.IstiUPopisu) {
 			t.Errorf("%s: %+v (%v)\nželim %+v", kada, out, err, want)
 		}
@@ -199,9 +211,9 @@ func TestRetciSkokovaPoNocima(t *testing.T) {
 	u.Skokovi = p.sud
 	provjeri("greška pravila skoka", star, rubni, drugaLetva)
 	p.greska = nil
-	provjeri("bez skoka", star, drugaLetva)
+	provjeri("bez skoka", drugaLetva, star)
 	p.sat = zg(2026, 11, 20, 13)
-	out, err := u.retciSkokova(sada, []string{"proba"}, stari)
+	out, err := skokoviPopisa(t, u, sada, stari)
 	if err != nil || len(out) != 5 || out[2].Izvor != "hv-uzivo" || out[3].Velicina != "protok" || out[4].Izvor != "geolux-uzivo" ||
 		out[4].Napomena != napomenaSkoka || !out[4].Od.Equal(zg(2026, 11, 20, 12).Add(pola)) {
 		t.Errorf("nov skok: %+v (%v)", out, err)
@@ -245,9 +257,10 @@ func TestPrviSatPoslijeIspadaKrozNoci(t *testing.T) {
 }
 
 // Kad se jednu noć registar ili arhiva ne daju pročitati, gornja granica
-// letve se ne zna. Pet sati iznad nje te noći ostaje u popisu i izvan
-// arhive, a greška se javi; iduću noć popis je isti.
-func TestSkokoviOstajuKadSeMjereNeDajuProcitati(t *testing.T) {
+// letve se ne zna, pa se ne zna ni koje su vrijednosti iznad nje. Letva se te
+// noći ne ulaže, da krive ne uđu u arhivu. Iduću noć uloži se sve što je
+// preskočeno, a krive su izdvojene.
+func TestNocBezMjeraSkoka(t *testing.T) {
 	u, koren := cvor(t)
 	var greska error
 	sito := prognoza.NovoSito(u.Baza, nil, nil).SaStrogimMjerama(func(context.Context, string) (plato.MjereSkoka, error) {
@@ -256,21 +269,32 @@ func TestSkokoviOstajuKadSeMjereNeDajuProcitati(t *testing.T) {
 	u.Skokovi = func(letva string, od, do time.Time) (SudSkoka, error) {
 		return sito.Skokovi(context.Background(), letva, od, do)
 	}
-	for h := 1; h < 24; h++ {
+	for h := range 24 * 3 { // 24., 25. i 26. 11., svaki dan krivo od 10 do 14 h
 		cm := 300
-		if h >= 10 && h <= 14 {
+		if d := h % 24; d >= 10 && d <= 14 {
 			cm = 900
 		}
 		upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, h), cm, nil, nil, "")
 	}
-	for noc, g := range []error{nil, errors.New("registar zauzet"), nil} {
-		greska = g
-		upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 25+noc, 0), 300, nil, nil, "")
-		if _, err := u.Ulozi(zg(2026, 11, 25+noc, 0).Add(10*time.Minute), true, false); !errors.Is(err, g) {
-			t.Errorf("%d. noć: %v, želim %v", noc+1, err, g)
+	for noc, x := range []struct {
+		greska error
+		dana   int // koliko je dana u arhivi
+	}{{nil, 1}, {errors.New("registar zauzet"), 1}, {nil, 3}} {
+		greska = x.greska
+		iz, err := u.Ulozi(zg(2026, 11, 25+noc, 1), true, false)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if v := vrijednostiArhive(t, koren, "proba"); !slices.Equal(v["hv-uzivo-kvar"], zapisiSati(9, 13, 900)) {
-			t.Errorf("%d. noć, izdvojeno: %v", noc+1, v["hv-uzivo-kvar"])
+		if preskocena := len(iz.Preskocene) == 1 && errors.Is(iz.Preskocene[0].Greska, greska); preskocena != (greska != nil) || len(iz.Letve) != 1-len(iz.Preskocene) {
+			t.Errorf("%d. noć: uložene %v, preskočene %v", noc+1, iz.Letve, iz.Preskocene)
+		}
+		var spoj, izdvojeno []string
+		for range x.dana {
+			spoj = slices.Concat(spoj, zapisiSati(23, 23, 300), zapisiSati(0, 8, 300), zapisiSati(14, 22, 300))
+			izdvojeno = append(izdvojeno, zapisiSati(9, 13, 900)...)
+		}
+		if v := vrijednostiArhive(t, koren, "proba"); !slices.Equal(v["spoj"], spoj) || !slices.Equal(v["hv-uzivo-kvar"], izdvojeno) {
+			t.Errorf("%d. noć: %v\nželim spoj %v, izdvojeno %v", noc+1, v, spoj, izdvojeno)
 		}
 	}
 }
@@ -328,7 +352,7 @@ func TestStariSkokOstajeUzGresku(t *testing.T) {
 		Napomena: napomenaSkoka, Razlog: arhiva.RazlogSkok}}
 	ostaju := func(kada string) {
 		t.Helper()
-		out, err := u.retciSkokova(zg(2027, 1, 5, 1), []string{"proba"}, stari)
+		out, err := skokoviPopisa(t, u, zg(2027, 1, 5, 1), stari)
 		if err == nil || !slices.EqualFunc(out, stari, arhiva.KvarPrograma.IstiUPopisu) {
 			t.Errorf("%s: %+v (%v)", kada, out, err)
 		}
@@ -342,7 +366,7 @@ func TestStariSkokOstajeUzGresku(t *testing.T) {
 	}
 	ostaju("skokovi ispravljenog sata")
 	u.Skokovi = (&sudZadani{}).sud
-	if out, err := u.retciSkokova(zg(2027, 1, 5, 1), []string{"proba"}, stari); err != nil || len(out) > 0 {
+	if out, err := skokoviPopisa(t, u, zg(2027, 1, 5, 1), stari); err != nil || len(out) > 0 {
 		t.Fatalf("ispravljen sat: %+v (%v)", out, err)
 	}
 	izmijeni(t, u, `UPDATE readings SET updated_at = 'sutra'`)
