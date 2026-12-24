@@ -185,13 +185,33 @@ type prijem struct {
 	strogo bool
 }
 
+// PostaviPopravakNastanka zadaje entitete čija se primljena verzija s
+// nemogućim vremenom nastanka ne odbija, nego ulazi s vremenom iz oznake.
+// Aplikacija iste entitete popravi i u knjizi (ledger.PopraviNastanak), pa
+// je verzija svugdje ista, i kad stigne s računala koje je nije popravilo.
+func (s *Service) PostaviPopravakNastanka(entiteti ...string) {
+	s.popravljivNastanak = make(map[string]bool, len(entiteti))
+	for _, e := range entiteti {
+		s.popravljivNastanak[e] = true
+	}
+}
+
+// zaKnjigu je primljena verzija onakva kakva ide u knjigu
+// (PostaviPopravakNastanka)
+func (s *Service) zaKnjigu(v ledger.Version) ledger.Version {
+	if s.popravljivNastanak[v.Entity] && !ledger.IspravnoVrijeme(v.CreatedAt) {
+		return ledger.SNastankomIzOznake(v)
+	}
+	return v
+}
+
 // preskociNeispravne izostavi primljene verzije koje knjiga ovog računala
 // ne prima (ledger.ProvjeriPrimljenu): bez oznake, entiteta ili
 // identifikatora zapisa, s oznakom koja nije ispravnog oblika, sa znakom |
 // u imenu autora ili kanala, s vremenom nastanka izvan godina od 1. do
-// 9999., s oznakom predaleko u budućnosti, ili s imenom ovog računala i
-// oznakom ispred njegova sata. Zatim izostavi one
-// čiji potpis autora ne prolazi (provjeraPotpisa). Ostale prođu, a
+// 9999. (osim kad se ono popravlja, zaKnjigu), s oznakom predaleko u
+// budućnosti, ili s imenom ovog računala i oznakom ispred njegova sata.
+// Zatim izostavi one čiji potpis autora ne prolazi (provjeraPotpisa). Ostale prođu, a
 // razgovor zbog njih ne staje. Neispravnu zapiše u dnevnik jednom po
 // verziji, s putem kojim je stigla i razlogom; verzije preskočene samo
 // zbog vremena zapiše jednim retkom po autoru (zabiljeziKasne), jer ih uz
@@ -212,11 +232,12 @@ func (s *Service) preskociNeispravne(ctx context.Context, pr prijem, verzije []l
 	potpisi := s.novaProvjeraPotpisa(ctx, verzije, pr.strogo)
 	r := razvrstano{s: s, put: pr.put, ispravne: make([]ledger.Version, 0, len(verzije))}
 	for _, v := range verzije {
-		zasto := ledger.ProvjeriPrimljenu(v, s.node.ID, sada)
+		uKnjigu := s.zaKnjigu(v)
+		zasto := ledger.ProvjeriPrimljenu(uKnjigu, s.node.ID, sada)
 		if zasto == nil {
-			zasto = potpisi.provjeri(v)
+			zasto = potpisi.provjeri(v) // potpis pokriva vrijeme s kojim je stigla
 		}
-		r.dodaj(v, zasto)
+		r.dodaj(uKnjigu, zasto)
 	}
 	s.zabiljeziKasne(pr.put, r.kasne)
 	s.zabiljeziCekaju(pr.put, r.cekaju)

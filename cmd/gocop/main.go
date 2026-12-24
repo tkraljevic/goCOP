@@ -705,6 +705,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	peersService.PostaviStrogePotpise(repository.EntityUsers, repository.EntityDuties, repository.EntityRoleModules,
 		repository.EntityUserModules, repository.EntityPotvrdePrava, peers.EntityMemberships, peers.EntityOvlasti,
 		peers.EntityOpozivi, peers.EntityZahtjeviObnove)
+	// Računu i dužnosti nemoguće vrijeme nastanka popravi se i pri primanju,
+	// jednako kao u knjizi (popraviVremena), umjesto da se verzija odbije
+	peersService.PostaviPopravakNastanka(repository.EntitetiPrava()...)
 	// Stare vlastite verzije tih entiteta, napisane bez potpisa, potpišu se
 	// jednom, da ih novo računalo može primiti (Odluke (27. 11. 2026.)).
 	// Popis je onaj iz PostaviStrogePotpise, a poziv ide prije razmjene.

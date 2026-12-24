@@ -4,19 +4,20 @@ package repository
 // (23. 12. 2026.)). Za ostale zapise takva verzija ne odlučuje ni o čemu
 // (istaOznaka). Računu i dužnosti bi to vratilo ranija prava: isključen račun
 // opet bi radio, a stara lozinka opet vrijedila. Zato o njima odlučuje zadnja
-// živa verzija i kad joj se ne da pročitati samo vrijeme:
+// živa verzija i kad joj se ne da pročitati neko vrijeme u sadržaju:
 //
 //   - vrijeme se uzima iz oznake te verzije, pa je isto na svakom računalu;
 //   - dužnost s nečitljivim istekom je istekla (istekPoOznaci);
 //   - verzija prolazi istu ogradu kao svaka druga, a otisak za potpisanu
 //     odluku računa se iz sadržaja kakav je u knjizi.
 //
-// Spomenik s nečitljivim vremenom ni ovdje ne odlučuje.
+// Vrijeme nastanka verzije popravi se u samoj knjizi (EntitetiPrava).
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"gocop/internal/ledger"
@@ -30,21 +31,16 @@ func nosiPrava(entitet string) bool {
 	return ima
 }
 
-// uvjetPovrsine je uvjet za retke knjige (nadimak s točkom ili prazno) iz
-// kojih se slaže površina entiteta: ledger.UvjetVremena, a za račune i
-// dužnosti i žive verzije s nečitljivim vremenom nastanka
-func uvjetPovrsine(entitet, nadimak string) string {
-	uvjet := ledger.UvjetVremena(nadimak + "created_at")
-	if nosiPrava(entitet) {
-		return `(` + nadimak + `archived = 0 OR ` + uvjet + `)`
-	}
-	return uvjet
-}
+// EntitetiPrava su entiteti čijim se verzijama nečitljivo vrijeme nastanka
+// popravlja, pri pokretanju u knjizi (ledger.PopraviNastanak) i pri primanju
+// (peers.PostaviPopravakNastanka). Preskočena, takva bi verzija vratila
+// ranija prava, a preskočeno brisanje obrisan račun.
+func EntitetiPrava() []string { return []string{EntityUsers, EntityDuties} }
 
-// ideNaPovrsinu javlja odlučuje li verzija pročitana uz uvjetPovrsine o
-// površini: istaOznaka, a za račune i dužnosti bez obzira na vremena
+// ideNaPovrsinu javlja odlučuje li verzija o površini: istaOznaka, a za
+// račune i dužnosti bez obzira na vremena u sadržaju
 func ideNaPovrsinu(v ledger.Version) bool {
-	if !nosiPrava(v.Entity) {
+	if !nosiPrava(v.Entity) || !ledger.IspravnoVrijeme(v.CreatedAt) {
 		return istaOznaka(v)
 	}
 	s, provjerava := oznakaZaProvjeru(v)
@@ -123,14 +119,8 @@ func zamijeniNecitljiva(versionID string, vremena ...*time.Time) bool {
 // sIspravnimVremenima je verzija računa ili dužnosti s vremenima koja se daju
 // zapisati, za površinu; ostale verzije vraća kakve jesu
 func sIspravnimVremenima(v ledger.Version) (ledger.Version, error) {
-	if necitljivoVrijeme(&v.CreatedAt) {
-		v.CreatedAt = vrijemeIzOznake(v.VersionID)
-	}
-	if v.Archived {
-		return v, nil
-	}
 	sadrzaj := popravljenSadrzaj(v)
-	if sadrzaj == nil {
+	if v.Archived || sadrzaj == nil {
 		return v, nil
 	}
 	v, _, err := sDrugimSadrzajem(v, sadrzaj)
@@ -170,41 +160,15 @@ func zadnjaPrava(ctx context.Context, tx *sql.Tx, entitet, id string) (ledger.Ve
 	return v, err == nil, bezVerzije(err)
 }
 
-// samoNecitljivi su računi i dužnosti kojima knjiga ima samo verzije s
-// nečitljivim vremenom nastanka. LatestOf ih ne vraća, a na površinu idu, i
-// na računalu koje ih još nema.
-func samoNecitljivi(ctx context.Context, baza *sql.DB) ([]ledger.Version, error) {
-	var out []ledger.Version
-	err := citajRedove(ctx, baza, `SELECT entity, entity_id, MAX(version_id) FROM record_versions WHERE entity IN (?, ?)
-		GROUP BY entity, entity_id HAVING SUM(`+ledger.UvjetVremena("created_at")+`) = 0`, []any{EntityUsers, EntityDuties}, func(rows *sql.Rows) error {
-		var v ledger.Version
-		err := rows.Scan(&v.Entity, &v.EntityID, &v.VersionID)
-		out = append(out, v)
-		return err
-	})
-	return out, err
-}
-
-// samoNecitljiveTx: knjiga ima živu verziju zapisa kojoj se neko vrijeme ne
-// da pročitati, a nijednu ispravnu
+// samoNecitljiveTx: knjiga ima živu verziju zapisa kojoj se neko vrijeme u
+// sadržaju ne da pročitati, a nijednu ispravnu
 func samoNecitljiveTx(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, error) {
-	ispravnih, necitljivih := 0, 0
-	err := citajRedove(ctx, tx, `SELECT archived, payload, `+ledger.UvjetVremena("created_at")+` FROM record_versions
-		WHERE entity = ? AND entity_id = ? AND `+uvjetPovrsine(entitet, ""), []any{entitet, id}, func(rows *sql.Rows) error {
-		v := ledger.Version{Entity: entitet, EntityID: id}
-		var nastala bool
-		err := rows.Scan(&v.Archived, (*[]byte)(&v.Payload), &nastala)
-		s, _ := oznakaZaProvjeru(v)
-		switch {
-		case err != nil || !ideNaPovrsinu(v):
-		case nastala && s.vremena:
-			ispravnih++
-		default:
-			necitljivih++
-		}
-		return err
-	})
-	return necitljivih > 0 && ispravnih == 0, err
+	verzije, err := verzijeZapisaTx(ctx, tx, entitet, id)
+	ispravna := func(v ledger.Version) bool {
+		s, provjerava := oznakaZaProvjeru(v)
+		return !provjerava || s.vremena
+	}
+	return len(verzije) > 0 && !slices.ContainsFunc(verzije, ispravna), err
 }
 
 // ---- dužnost koju je popravak zatekao s nečitljivim istekom ----

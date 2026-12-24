@@ -220,13 +220,16 @@ const popravakVremena = "vremena-izvan-godina"
 // međuvremenu upisao stariji program. Svaka tablica ide u svojoj transakciji:
 // greška u jednoj ne zaustavlja ostale, a popravak se ponovi pri sljedećem
 // pokretanju.
+//
+// Najprije se u knjizi popravi vrijeme nastanka verzija računa i dužnosti
+// (ledger.PopraviNastanak), jer se iz njih slaže sve ostalo.
 func PopraviNecitljivaVremena(ctx context.Context, baza *sql.DB) (PopravakVremena, error) {
 	var p PopravakVremena
+	greske := []error{p.popraviNastanak(ctx, baza)}
 	ocitanjaGotova, err := popravakObavljen(ctx, baza, popravakVremena)
 	if err != nil {
-		return p, err
+		return p, errors.Join(append(greske, err)...)
 	}
-	var greske []error
 	sad := time.Now().UTC()
 	for _, t := range tabliceVremena {
 		if ocitanjaGotova && t.tablica == EntityReadings {
@@ -241,6 +244,18 @@ func PopraviNecitljivaVremena(ctx context.Context, baza *sql.DB) (PopravakVremen
 		}
 	}
 	return p, errors.Join(greske...)
+}
+
+// popraviNastanak popravi vrijeme nastanka verzija računa i dužnosti u knjizi
+func (p *PopravakVremena) popraviNastanak(ctx context.Context, baza *sql.DB) error {
+	n, bezPotpisa, err := ledger.PopraviNastanak(ctx, baza, EntitetiPrava()...)
+	if n > 0 {
+		p.redci = append(p.redci, fmt.Sprintf("vrijeme nastanka verzija računa i dužnosti u knjizi %d", n))
+	}
+	if len(bezPotpisa) > 0 {
+		p.redci = append(p.redci, "bez potpisa autora nakon popravka ostale su verzije "+strings.Join(bezPotpisa, ", "))
+	}
+	return err
 }
 
 // oznaciOcitanja bilježi, u transakciji popravka očitanja, da su pregledana

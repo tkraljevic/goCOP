@@ -178,14 +178,9 @@ func PoznatiEntiteti() []string {
 // istina, površina se iz nje uvijek može obnoviti.
 func ReplaySurface(ctx context.Context, db *sql.DB, rec *ledger.Recorder) (int, error) {
 	versions, err := rec.LatestOf(ctx, SurfaceEntities)
-	var necitljivi []ledger.Version
-	if err == nil {
-		necitljivi, err = samoNecitljivi(ctx, db)
-	}
 	if err != nil {
 		return 0, err
 	}
-	versions = append(versions, necitljivi...)
 	if len(versions) == 0 {
 		return 0, nil
 	}
@@ -207,8 +202,7 @@ var nedovrseni = struct {
 // verzijom iz knjige: možda je njihov oslonac upravo stigao. Zadnja verzija
 // ide i kad je razmjena upravo donijela stariju verziju istog zapisa (paketi
 // stižu po autoru, ne redom nastanka). Starija bi se preskočila kao
-// zastarjela, a najnovija ne bi došla na površinu nikad. Računu i dužnosti
-// dovoljna je oznaka: verziju bira zadnjaPrava, i kad Latest nema nijednu.
+// zastarjela, a najnovija ne bi došla na površinu nikad.
 func dodajNedovrsene(ctx context.Context, rec *ledger.Recorder, zapisi map[string]ledger.Version) {
 	nedovrseni.Lock()
 	defer nedovrseni.Unlock()
@@ -216,8 +210,6 @@ func dodajNedovrsene(ctx context.Context, rec *ledger.Recorder, zapisi map[strin
 		entity, id, _ := strings.Cut(key, "|")
 		if top, err := rec.Latest(ctx, entity, id); err == nil {
 			zapisi[key] = *top
-		} else if nosiPrava(entity) {
-			zapisi[key] = ledger.Version{Entity: entity, EntityID: id}
 		}
 	}
 }

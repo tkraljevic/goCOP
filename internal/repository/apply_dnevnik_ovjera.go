@@ -199,7 +199,7 @@ func vratiObrisanoDijete(ctx context.Context, tx *sql.Tx, id, entitet string, dn
 // najnovije, čitane u transakciji primjene
 func povijestTx(ctx context.Context, tx *sql.Tx, entitet, id string) ([]ledger.Version, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT version_id, node_id, archived, payload, channel, schema_version FROM record_versions
-		WHERE entity = ? AND entity_id = ? AND `+uvjetPovrsine(entitet, "")+` ORDER BY version_id DESC`, entitet, id)
+		WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id DESC`, entitet, id)
 	if err != nil {
 		return nil, err
 	}

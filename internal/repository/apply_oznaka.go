@@ -276,14 +276,14 @@ func zadnjaSIstomOznakom(ctx context.Context, rec *ledger.Recorder, v ledger.Ver
 	return v, false, nil
 }
 
-// verzijeKandidataUpit čita sve verzije zapisa entiteta (uvjetPovrsine) kojima bar jedna
+// verzijeKandidataUpit čita sve verzije zapisa entiteta kojima bar jedna
 // živa verzija zadovoljava uvjet (nad verzijom w), po zapisu i od najnovije,
 // za zadnjeZiveSIstomOznakom. Argumenti su entitet dvaput, pa argumenti
 // uvjeta.
-func verzijeKandidataUpit(entitet, uvjet string) string {
+func verzijeKandidataUpit(uvjet string) string {
 	return `SELECT v.version_id, v.entity_id, v.node_id, v.payload, v.channel, v.schema_version, v.archived
 	FROM record_versions v
-	WHERE v.entity = ? AND ` + uvjetPovrsine(entitet, "v.") + ` AND v.entity_id IN (SELECT w.entity_id FROM record_versions w
+	WHERE v.entity = ? AND ` + ledger.UvjetVremena("v.created_at") + ` AND v.entity_id IN (SELECT w.entity_id FROM record_versions w
 		WHERE w.entity = ? AND w.archived = 0 AND ` + uvjet + `)`
 }
 

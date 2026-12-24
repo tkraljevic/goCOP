@@ -124,6 +124,14 @@ func pokreni(t *testing.T, c *cvor) string {
 	return p.String()
 }
 
+// uzNemogucuIzmjenu je verzija s vremenom izmjene u sadržaju koje se ne da
+// pročitati
+func uzNemogucuIzmjenu(t *testing.T, v ledger.Version) ledger.Version {
+	t.Helper()
+	v.Payload = zamijeniPolje(t, v.Payload, "updated_at", nemoguceVrijeme)
+	return v
+}
+
 // bezIspravneVerzije kvari vrijeme nastanka svih verzija zapisa u knjizi
 func bezIspravneVerzije(t *testing.T, c *cvor, entitet, id string) {
 	t.Helper()
@@ -597,16 +605,16 @@ func TestNecitljivaVerzijaZadrzavaSamoSvojZapis(t *testing.T) {
 		{"bez verzija", func(_, _ ledger.Version) []ledger.Version { return nil }, false},
 		{"ispravna", func(ziva, _ ledger.Version) []ledger.Version { return []ledger.Version{ziva} }, false},
 		{"tuđa oznaka", func(_, tudja ledger.Version) []ledger.Version {
-			return []ledger.Version{sNemogucimNastankom(t, tudja)}
+			return []ledger.Version{uzNemogucuIzmjenu(t, tudja)}
 		}, false},
 		{"spomenik", func(ziva, _ ledger.Version) []ledger.Version {
-			return []ledger.Version{sNemogucimNastankom(t, spomenikOd(ziva))}
+			return []ledger.Version{spomenikOd(uzNemogucuIzmjenu(t, ziva))}
 		}, false},
-		{"nemoguć nastanak", func(ziva, _ ledger.Version) []ledger.Version {
-			return []ledger.Version{sNemogucimNastankom(t, ziva)}
+		{"nemoguće vrijeme", func(ziva, _ ledger.Version) []ledger.Version {
+			return []ledger.Version{uzNemogucuIzmjenu(t, ziva)}
 		}, true},
-		{"nemoguć nastanak uz ispravnu", func(ziva, _ ledger.Version) []ledger.Version {
-			los := sNemogucimNastankom(t, ziva)
+		{"nemoguće vrijeme uz ispravnu", func(ziva, _ ledger.Version) []ledger.Version {
+			los := uzNemogucuIzmjenu(t, ziva)
 			los.VersionID = noviVid(t)
 			return []ledger.Version{ziva, los}
 		}, false},
@@ -670,7 +678,7 @@ func TestNecitljivZapisMiceSamoOdlukaIzKnjige(t *testing.T) {
 	nuzno(t, err)
 	bezIspravneVerzije(t, c, EntityUsers, racun)
 	verzija := verzijaZa(t, EntityUsers, racun, noviVid(t), map[string]string{"id": racun})
-	izravnoUKnjigu(t, c.db, sNemogucimNastankom(t, verzija))
+	izravnoUKnjigu(t, c.db, uzNemogucuIzmjenu(t, verzija))
 	for _, s := range []struct {
 		opis   string
 		stanje stanjePrava

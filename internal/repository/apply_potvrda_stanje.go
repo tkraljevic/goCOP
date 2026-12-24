@@ -28,7 +28,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -330,23 +329,15 @@ func opisOdluke(ctx context.Context, tx *sql.Tx, p razmjena.PotvrdaPrava) string
 // ---- verzije iz knjige u transakciji ----
 
 // verzijeZapisaTx su verzije zapisa redom oznaka, samo one koje odlučuju o
-// površini (uvjetPovrsine, ideNaPovrsinu). Sadržaj je onakav kakav je u
-// knjizi, a vrijeme nastanka koje se ne da pročitati je iz oznake.
-func verzijeZapisaTx(ctx context.Context, tx citacRedaka, entitet, id string) ([]ledger.Version, error) {
+// površini (ideNaPovrsinu). Sadržaj je onakav kakav je u knjizi.
+func verzijeZapisaTx(ctx context.Context, tx *sql.Tx, entitet, id string) ([]ledger.Version, error) {
 	var out []ledger.Version
 	err := citajRedove(ctx, tx, `SELECT version_id, node_id, supersedes, archived, payload, created_at, schema_version, channel
-		FROM record_versions WHERE entity = ? AND entity_id = ? AND `+uvjetPovrsine(entitet, "")+` ORDER BY version_id`, []any{entitet, id}, func(rows *sql.Rows) error {
+		FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id`, []any{entitet, id}, func(rows *sql.Rows) error {
 		v := ledger.Version{Entity: entitet, EntityID: id}
 		var sadrzaj string
-		nastala := ledger.VrijemeIzBaze{T: &v.CreatedAt}
-		err := rows.Scan(&v.VersionID, &v.NodeID, &v.Supersedes, &v.Archived, &sadrzaj, &nastala, &v.SchemaVersion, &v.Channel)
+		err := rows.Scan(&v.VersionID, &v.NodeID, &v.Supersedes, &v.Archived, &sadrzaj, &v.CreatedAt, &v.SchemaVersion, &v.Channel)
 		v.Payload = json.RawMessage(sadrzaj)
-		switch {
-		case nastala.IzvanGodina():
-			v.CreatedAt = vrijemeIzOznake(v.VersionID)
-		case nastala.Necitljivo != "":
-			err = fmt.Errorf("verzija %s ima vrijeme nastanka %q", v.VersionID, nastala.Necitljivo)
-		}
 		if err == nil && ideNaPovrsinu(v) {
 			out = append(out, v)
 		}
@@ -375,7 +366,7 @@ func citajRedove(ctx context.Context, q citacRedaka, upit string, args []any, re
 }
 
 // zadnjaIspravnaTx je zadnja verzija zapisa koja po oznaci ide na površinu
-func zadnjaIspravnaTx(ctx context.Context, tx citacRedaka, entitet, id string) (ledger.Version, error) {
+func zadnjaIspravnaTx(ctx context.Context, tx *sql.Tx, entitet, id string) (ledger.Version, error) {
 	verzije, err := verzijeZapisaTx(ctx, tx, entitet, id)
 	if err == nil && len(verzije) == 0 {
 		err = ledger.ErrNoVersion

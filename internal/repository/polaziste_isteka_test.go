@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -161,18 +160,13 @@ func TestPopravakVremenaJavljaGreskeBaze(t *testing.T) {
 	}
 }
 
-// Vrijeme izmjene upisano u račun i vrijeme nastanka verzije zamjenjuju se
-// kao i ostala
+// Vrijeme izmjene upisano u račun zamjenjuje se kao i ostala
 func TestZamjenaVremenaIzmjeneRacuna(t *testing.T) {
 	id := noviVid(t)
 	kad, _ := ledger.VrijemeOznake(id)
 	uv := userVersion{User: models.User{CreatedAt: vrijemePunila, UpdatedAt: vrijemePunila}, Izmjena: &models.IzmjenaZapisa{Kad: godina10000}}
 	if !popraviVremenaRacuna(&uv, id) || !uv.Izmjena.Kad.Equal(kad) || !uv.CreatedAt.Equal(vrijemePunila) {
 		t.Errorf("račun nakon zamjene: %v, nastao %v", uv.Izmjena.Kad, uv.CreatedAt)
-	}
-	v, err := sIspravnimVremenima(ledger.Version{Entity: EntityUsers, VersionID: id, CreatedAt: godina10000, Archived: true})
-	if err != nil || !v.CreatedAt.Equal(kad) {
-		t.Errorf("verzija nakon zamjene: %v (%v)", v.CreatedAt, err)
 	}
 }
 
@@ -200,8 +194,8 @@ func TestTragIstekaGreske(t *testing.T) {
 	_, err := c.db.Exec(`UPDATE record_versions SET created_at = 'nije vrijeme' WHERE version_id = ?`, trag)
 	nuzno(t, err)
 	nuzno(t, uTransakciji(t, c, func(tx *sql.Tx) error {
-		if _, err := verzijeZapisaTx(ctxRaz, tx, EntityDuties, id); err == nil || !strings.Contains(err.Error(), trag) {
-			t.Errorf("greška %v", err)
+		if _, err := verzijeZapisaTx(ctxRaz, tx, EntityDuties, id); err == nil {
+			t.Error("vrijeme nastanka koje nije vrijeme nije javljeno")
 		}
 		return nil
 	}))
@@ -214,22 +208,5 @@ func TestTragIstekaGreske(t *testing.T) {
 	}
 	if _, err := ReplaySurface(ctxRaz, c.db, c.rec); err == nil {
 		t.Error("obnova nad zatvorenom bazom bez greške")
-	}
-}
-
-// Račun koji ranije nije prošao, a knjiga o njemu ima samo verziju s
-// nečitljivim vremenom, dolazi na površinu sa sljedećom primjenom
-func TestNedovrsenRacunUzNecitljivoVrijeme(t *testing.T) {
-	sNedovrsenima(t)
-	c := noviCvor(t, "ured")
-	u := noviRacun("iva")
-	izravnoUKnjigu(t, c.db, verzijaZa(t, EntityUsers, u.ID.String(), noviVid(t), userVersion{User: u}))
-	bezIspravneVerzije(t, c, EntityUsers, u.ID.String())
-	nedovrseni.Lock()
-	nedovrseni.kljucevi[EntityUsers+"|"+u.ID.String()] = true
-	nedovrseni.Unlock()
-	nuzno(t, ApplyVersions(ctxRaz, c.db, c.rec, nil))
-	if stupacRacuna(t, c, u.ID, "username") != "iva" || nedovrsen(EntityUsers+"|"+u.ID.String()) {
-		t.Error("račun i dalje čeka")
 	}
 }

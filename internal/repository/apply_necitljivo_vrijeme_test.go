@@ -1,7 +1,6 @@
 package repository
 
 import (
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -154,7 +153,12 @@ func TestNecitljivoVrijemePrava(t *testing.T) {
 				ima := redak(t, b, s, id)
 				delete(ima, "created_at")
 				if !reflect.DeepEqual(ima, prvi) {
-					t.Errorf("%s: spomenik s nečitljivim vremenom promijenio je zapis: %v", ime, ima)
+					t.Errorf("%s: brisanje je vrijedilo i prije popravka: %v", ime, ima)
+				}
+				popravi(t, b)
+				obnovi(t, b)
+				if ima := redak(t, b, s, id); ima != nil {
+					t.Errorf("%s: nakon popravka vremena nastanka brisanje ne vrijedi: %v", ime, ima)
 				}
 
 				primi(t, b, []ledger.Version{izvedena(top.Payload)})
@@ -396,6 +400,8 @@ func TestBrisanjeNeispravnihOstavljaPrava(t *testing.T) {
 	izravnoUKnjigu(t, b.db, v)
 	_, err := b.db.Exec(`UPDATE duties SET expires_at = ? WHERE id = ?`, godina0, d.ID.String())
 	nuzno(t, err)
+	letva := verzijaZa(t, EntityStations, "s-neispravna", noviVid(t), map[string]string{"id": "s-neispravna"})
+	izravnoUKnjigu(t, b.db, sNemogucimNastankom(t, letva))
 	_, err = b.db.Exec(`UPDATE record_versions SET created_at = ? WHERE entity_id IN (?, ?)
 		AND version_id IN (SELECT MAX(version_id) FROM record_versions GROUP BY entity_id)`, godina10000, admin.ID.String(), d.ID.String())
 	nuzno(t, err)
@@ -404,8 +410,8 @@ func TestBrisanjeNeispravnihOstavljaPrava(t *testing.T) {
 	treba := stanjeRacuna(t, b, admin.ID)
 	n, err := b.rec.ObrisiNeispravne(ctxRaz, time.Now())
 	nuzno(t, err)
-	if n < 2 {
-		t.Fatalf("obrisano %d", n)
+	if n != 1 {
+		t.Fatalf("obrisano %d, a neispravna je samo verzija letve", n)
 	}
 	obnovi(t, b)
 	if ima := stanjeRacuna(t, b, admin.ID); ima != treba || !strings.Contains(ima, "admin=1") {
@@ -425,17 +431,8 @@ func TestNovoRacunaloDobivaRacunSNecitljivimVremenom(t *testing.T) {
 		u := noviRacun("iva")
 		nuzno(t, m.racuni(k).CreateUser(&u, nil))
 		kvariKnjigu(t, k, uSadrzaju, "")
-		if uSadrzaju {
-			posalji(t, k, c)
-		} else {
-			// knjiga takvu verziju više ne prima; ovdje je ostala od ranije
-			var v ledger.Version
-			nuzno(t, uTransakciji(t, k, func(tx *sql.Tx) (err error) {
-				v, err = zadnjaIspravnaTx(ctxRaz, tx, EntityUsers, u.ID.String())
-				return err
-			}))
-			izravnoUKnjigu(t, c.db, sNemogucimNastankom(t, v))
-		}
+		popravi(t, k)
+		posalji(t, k, c)
 		obnovi(t, c)
 		if ima, treba := stanjeRacuna(t, c, u.ID), stanjeRacuna(t, k, u.ID); ima != treba || ima == "nema" {
 			t.Errorf("u sadržaju %v: %s, a treba %s", uSadrzaju, ima, treba)
@@ -510,6 +507,7 @@ func TestPotvrdaStanjaUzNecitljivoVrijeme(t *testing.T) {
 					}
 					kvariKnjigu(t, k, uSadrzaju, "")
 					kvariKnjigu(t, b, uSadrzaju, "")
+					popravi(t, b) // svako računalo pri pokretanju
 					for _, c := range racunala {
 						pokvariVremena(t, c, praviloZa(t, EntityUsers), u.ID.String(), godina10000, "created_at", "updated_at")
 						popravi(t, c)
@@ -560,6 +558,35 @@ func TestPotpisanoOduzimanjeUzNecitljivoVrijeme(t *testing.T) {
 	posalji(t, k, b)
 	obnovi(t, b)
 	if ima := stanjeRacuna(t, b, u.ID); !strings.HasPrefix(ima, "aktivan=0 admin=0") {
+		t.Errorf("na drugom računalu %s", ima)
+	}
+}
+
+// Brisanje računa s nemogućim vremenom nastanka vrijedi nakon popravka, na
+// računalu koje ga je imalo i na onom koje ga dobije od njega. U dnevniku
+// ostane koliko je verzija popravljeno i kojoj je skinut potpis.
+func TestBrisanjeSNemogucimNastankomVrijedi(t *testing.T) {
+	a, b := noviCvor(t, "ured"), noviCvor(t, "laptop")
+	u := noviRacun("iva")
+	r := NewUserRepository(a.db, a.rec)
+	nuzno(t, r.CreateUser(&u, nil))
+	posalji(t, a, b)
+	spomenik := sNemogucimNastankom(t, spomenikOd(verzijaZa(t, EntityUsers, u.ID.String(), noviVid(t), map[string]string{"id": u.ID.String()})))
+	izravnoUKnjigu(t, a.db, spomenik)
+	_, err := a.db.Exec(`UPDATE record_versions SET potpis = 'UA==', kljuc_autora = 'Sw==' WHERE version_id = ?`, spomenik.VersionID)
+	nuzno(t, err)
+	p, err := PopraviNecitljivaVremena(ctxRaz, a.db)
+	nuzno(t, err)
+	if opis := p.String(); !strings.Contains(opis, "u knjizi 1") || !strings.Contains(opis, spomenik.VersionID) {
+		t.Errorf("dnevnik: %q", opis)
+	}
+	obnovi(t, a)
+	if obrisan, err := r.RacunObrisan(u.ID); err != nil || !obrisan {
+		t.Errorf("račun obrisan %v (%v)", obrisan, err)
+	}
+	posalji(t, a, b)
+	obnovi(t, b)
+	if ima := stanjeRacuna(t, b, u.ID); ima != "nema" {
 		t.Errorf("na drugom računalu %s", ima)
 	}
 }

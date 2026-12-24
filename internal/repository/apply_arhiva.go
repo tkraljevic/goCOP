@@ -86,7 +86,7 @@ const ziviNaNizu = `CASE WHEN json_valid(w.payload) THEN json_extract(w.payload,
 // (zadnjeZiveSIstomOznakom). Vrijeme se uspoređuje kao trenutak, ne kao
 // tekst, jer ga sadržaj zna nositi u drugoj vremenskoj zoni.
 func ziviNaTrenutku(ctx context.Context, tx *sql.Tx, entitet string, t trenutakNiza) ([]zivNaTrenutku, error) {
-	rows, err := tx.QueryContext(ctx, verzijeKandidataUpit(entitet, ziviNaNizu)+redoslijedKandidata,
+	rows, err := tx.QueryContext(ctx, verzijeKandidataUpit(ziviNaNizu)+redoslijedKandidata,
 		entitet, entitet, t.letva, t.velicina, t.korak)
 	if err != nil {
 		return nil, err
