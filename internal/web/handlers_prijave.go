@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"html/template"
 	"io"
 	"net/http"
@@ -502,7 +503,7 @@ func (h *PrijaveHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) {
 	case "objavi":
 		potpisnik, e := h.vod.potpisnikZa(r, u, r.FormValue("lozinka"))
 		if e != nil {
-			err = e
+			err = fmt.Errorf("Prijava nije objavljena: %w", e)
 			break
 		}
 		var upozorenje string

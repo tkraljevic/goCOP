@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"log"
 	"slices"
 	"time"
@@ -89,18 +90,32 @@ func (s *PotpisService) Izdavatelji(ctx context.Context) []*x509.Certificate {
 	return out
 }
 
-// Zapis vraća ključ osobe; nil kad ga nema
-func (s *PotpisService) Zapis(ctx context.Context, userID string) *models.PotpisniKljuc {
+// ErrKljucNijeProcitan: ne zna se ima li osoba potpisni ključ. Tko potpisuje
+// ili mijenja lozinku mora stati, jer bi inače prošao kao osoba bez ključa.
+var ErrKljucNijeProcitan = fmt.Errorf("%w. Pokušaj ponovno; ako se ponovi, javi administratoru", errKljucNijeProcitan)
+
+// errKljucNijeProcitan je isti razlog bez upute, za poruke o tuđem ključu
+var errKljucNijeProcitan = errors.New("potpisni ključ nije se dao pročitati")
+
+// Zapis vraća ključ osobe; nil kad ga nema, ErrKljucNijeProcitan kad se to
+// ne može saznati
+func (s *PotpisService) Zapis(ctx context.Context, userID string) (*models.PotpisniKljuc, error) {
 	if s == nil {
-		return nil
+		return nil, nil
 	}
-	k, _ := s.repo.GetKljuc(ctx, userID)
-	return k
+	k, err := s.repo.GetKljuc(ctx, userID)
+	if err != nil {
+		log.Printf("potpis: potpisni ključ računa %s nije pročitan: %v", userID, err)
+		return nil, ErrKljucNijeProcitan
+	}
+	return k, nil
 }
 
-// Ima javlja ima li osoba potpisni ključ
+// Ima javlja traži li potpis te osobe lozinku. Nepročitan ključ računa se kao
+// da ga ima, da obrazac poslije greške i dalje nudi polje za lozinku.
 func (s *PotpisService) Ima(ctx context.Context, userID string) bool {
-	return s.Zapis(ctx, userID) != nil
+	k, err := s.Zapis(ctx, userID)
+	return err != nil || k != nil
 }
 
 // Svi vraća sve izdane ključeve, za administraciju
@@ -133,7 +148,7 @@ func (s *PotpisService) provjeriLozinku(u *models.User, lozinka string) error {
 // ključ, ako ga ima, prestaje vrijediti za nove potpise
 func (s *PotpisService) Novi(ctx context.Context, u *models.User, lozinka string) (*models.PotpisniKljuc, error) {
 	if s == nil || s.ca == nil {
-		return nil, errors.New("izdavatelj potpisa nije spreman")
+		return nil, errors.New("potpisni ključ nije napravljen: ovo računalo ga sada ne može izdati. Javi administratoru")
 	}
 	if u == nil {
 		return nil, ErrUnauthorized
@@ -178,7 +193,10 @@ func (s *PotpisService) UkloniKljuc(ctx context.Context, userID string) error {
 	if s == nil {
 		return nil
 	}
-	k := s.Zapis(ctx, userID)
+	k, err := s.Zapis(ctx, userID)
+	if err != nil {
+		return errKljucNijeProcitan // čita ga onaj tko je lozinku postavio
+	}
 	if k == nil {
 		return nil
 	}
@@ -194,7 +212,10 @@ func (s *PotpisService) Potpisnik(ctx context.Context, u *models.User, lozinka s
 	if s == nil || u == nil {
 		return nil, ErrUnauthorized
 	}
-	k := s.Zapis(ctx, u.ID.String())
+	k, err := s.Zapis(ctx, u.ID.String())
+	if err != nil {
+		return nil, err
+	}
 	if k == nil {
 		return nil, errors.New("nemaš potpisni ključ; napravi ga u profilu")
 	}
@@ -245,11 +266,14 @@ func (s *PotpisService) Prekljucaj(ctx context.Context, userID, stara, nova stri
 	if s == nil {
 		return nil
 	}
-	k := s.Zapis(ctx, userID)
-	if k == nil {
-		return nil
+	k, err := s.Zapis(ctx, userID)
+	if err != nil || k == nil {
+		return err
 	}
 	z, err := potpis.Prekljucaj(zapisUPotpis(k), stara, nova)
+	if errors.Is(err, potpis.ErrLozinka) {
+		return errors.New("tvoj potpisni ključ zaključan je nekom ranijom lozinkom. Na profilu napravi novi ključ, pa ponovno promijeni lozinku; ako ne možeš, zamoli administratora da ti poništi lozinku")
+	}
 	if err != nil {
 		return err
 	}

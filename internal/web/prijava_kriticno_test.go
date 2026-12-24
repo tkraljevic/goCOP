@@ -62,7 +62,7 @@ func TestPromjenaLozinkeGreske(t *testing.T) {
 		t.Errorf("neispravan obrazac: %q", loc)
 	}
 	o.authH.SetPrekljucaj(func(context.Context, string, string, string) error { return errors.New("ključ je oštećen") })
-	if loc := zovi(ana, nova); loc != "/?error=potpisni ključ se ne da prekljucati: ključ je oštećen" {
+	if loc := zovi(ana, nova); loc != "/?error=Lozinka nije promijenjena: ključ je oštećen" {
 		t.Errorf("ključ se ne da prekljucati: %q", loc)
 	}
 	if err := o.auth.ProvjeriLozinku(ana.ID, "anina-lozinka"); err != nil {

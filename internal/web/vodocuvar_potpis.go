@@ -40,7 +40,8 @@ func (h *VodocuvarHandler) simulacijaKljuca(r *http.Request) bool {
 }
 
 // potpisnikZa otključava ključ osobe kad ga ima; bez ključa vraća nil, pa
-// se list predaje odnosno ovjerava bez elektroničkog potpisa. Tuđim očima
+// se list predaje odnosno ovjerava bez elektroničkog potpisa. Ključ koji se
+// ne da pročitati nije isto što i ključ kojeg nema: tada stane. Tuđim očima
 // uz uključenu simulaciju daje jednokratni simulirani ključ, bez lozinke.
 func (h *VodocuvarHandler) potpisnikZa(r *http.Request, u *models.User, lozinka string) (*potpis.Potpisnik, error) {
 	if h.potpis == nil {
@@ -62,8 +63,8 @@ func (h *VodocuvarHandler) potpisnikZa(r *http.Request, u *models.User, lozinka 
 	if viewing, _ := ctx.Value(contextKeyViewing).(bool); viewing {
 		return nil, fmt.Errorf("gledanjem tuđim očima nije dopušteno potpisivanje; za test uključi Simulaciju ključa u postavkama")
 	}
-	if !ps.Ima(ctx, u.ID.String()) {
-		return nil, nil
+	if k, err := ps.Zapis(ctx, u.ID.String()); err != nil || k == nil {
+		return nil, err
 	}
 	if lozinka == "" {
 		return nil, fmt.Errorf("upiši lozinku: njome otključavaš svoj potpisni ključ")

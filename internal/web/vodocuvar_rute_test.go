@@ -247,7 +247,7 @@ func TestVodocuvarskiDnevnikKrozRute(t *testing.T) {
 			t.Fatalf("ključ za %s: %s", u.Username, l)
 		}
 	}
-	if k := potpisi.Zapis(ctx, markic.ID.String()); k == nil || k.Izdao != "cop-osijek" {
+	if k, err := potpisi.Zapis(ctx, markic.ID.String()); err != nil || k == nil || k.Izdao != "cop-osijek" {
 		t.Fatal("ključ vodočuvara nije spremljen")
 	}
 

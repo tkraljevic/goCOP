@@ -21,7 +21,11 @@ func (h *JournalsHandler) potpisnikCOP(r *http.Request, u *models.User) (*potpis
 		}
 		return nil, fmt.Errorf("gledanjem tuđim očima nije dopušteno potpisivanje; za test uključi Simulaciju ključa u postavkama")
 	}
-	if !h.potpis().Ima(r.Context(), u.ID.String()) {
+	k, err := h.potpis().Zapis(r.Context(), u.ID.String())
+	if err != nil {
+		return nil, err
+	}
+	if k == nil {
 		return nil, fmt.Errorf("prije ovjere izradi svoj potpisni ključ na profilu")
 	}
 	lozinka := r.FormValue("lozinka")
@@ -67,7 +71,7 @@ func (h *JournalsHandler) HandleOvjeraCOP(w http.ResponseWriter, r *http.Request
 	}
 	p, err := h.potpisnikCOP(r, u)
 	if err != nil {
-		redirectWith(w, r, back, "error", err.Error())
+		redirectWith(w, r, back, "error", "Dnevnik nije ovjeren: "+err.Error())
 		return
 	}
 	// Vrijeme ovjere uzima se prije čitanja zapisa: zapis spremljen između

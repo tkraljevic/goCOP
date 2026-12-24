@@ -307,7 +307,9 @@
       {{if .Viewing}}
       <p class="page-desc">Dok gledaš tuđim očima, potpisni ključ te osobe ne vidi se i ne mijenja.</p>
       {{else}}
-      {{if .Kljuc.Ima}}
+      {{if .Kljuc.Necitljiv}}
+      <div class="alert alert-warning">Potpisni ključ se sada ne da pročitati. Ne pravi novi; osvježi stranicu malo kasnije, a ako se ponovi, javi administratoru.</div>
+      {{else if .Kljuc.Ima}}
       <dl class="vodocuvar-dl mt-2">
         <dt>Certifikat</dt><dd>{{.Kljuc.Ime}}{{with .Kljuc.Funkcija}}, {{.}}{{end}}{{with .Kljuc.Sektor}}, Sektor {{.}}{{end}}</dd>
         <dt>Izdao</dt><dd>goCOP {{.Kljuc.Izdao}}</dd>

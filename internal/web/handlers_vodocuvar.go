@@ -594,7 +594,7 @@ func (h *VodocuvarHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) 
 func (h *VodocuvarHandler) ovjeriList(r *http.Request, s *service.VodocuvarService, perms *models.UserPermissions, u *models.User, id string) (string, error) {
 	potpisnik, err := h.potpisnikZa(r, u, r.FormValue("lozinka"))
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("List nije ovjeren: %w", err)
 	}
 	l, err := s.Ovjeri(r.Context(), perms, u, id, r.FormValue("umjesto") == "1")
 	if err != nil {

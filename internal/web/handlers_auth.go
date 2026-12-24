@@ -313,7 +313,7 @@ func (h *AuthHandler) HandleChangePassword(w http.ResponseWriter, r *http.Reques
 	}
 	if h.prekljucaj != nil {
 		if err := h.prekljucaj(ctx, currUser.ID.String(), currentPassword, newPassword); err != nil {
-			redirectWith(w, r, returnURL, "error", "potpisni ključ se ne da prekljucati: "+err.Error())
+			redirectWith(w, r, returnURL, "error", "Lozinka nije promijenjena: "+err.Error())
 			return
 		}
 	}
