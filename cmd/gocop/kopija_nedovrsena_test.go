@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"gocop/internal/config"
+	"gocop/internal/db"
 	"gocop/internal/sadrzaj"
 )
 
@@ -131,7 +133,7 @@ func TestNepotpunaKopijaRanijegIzdanja(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.92-alfa", sada)
+			kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.92-alfa", "0.0.94-alfa", sada)
 			if err != nil || kopija == "" {
 				t.Fatalf("nepotpuna kopija računa se kao svježa: %q %v", kopija, err)
 			}
@@ -143,7 +145,7 @@ func TestNepotpunaKopijaRanijegIzdanja(t *testing.T) {
 				t.Errorf("ostaci: %s", imena)
 			}
 			// nova je potpuna, pa se treća ne radi
-			if kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.92-alfa", sada.Add(time.Minute)); err != nil || kopija != "" {
+			if kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.92-alfa", "0.0.94-alfa", sada.Add(time.Minute)); err != nil || kopija != "" {
 				t.Errorf("uz potpunu svježu kopiju radi se nova: %q %v", kopija, err)
 			}
 		})
@@ -172,16 +174,14 @@ func ostaviWAL(t *testing.T, sp *sadrzaj.Spremiste) {
 	}
 }
 
-// Novo izdanje kopira uredno zatvorenu bazu, upiše sadržaj i padne. Kad se
-// odmah zatim vrati prethodno izdanje, ono kreće i na punom disku: kopija od
-// prije minutu je potpuna, iako je baza poslije nje dobila WAL.
-func TestVracenoIzdanjeNePraviDruguKopiju(t *testing.T) {
-	dnevnikTesta(t)
+// nadogradjenaMapa je mapa u kojoj je bazu zadnje otvorilo izdanje 0.0.94, pa
+// je novo 0.0.95 kopiralo uredno zatvorene baze, upisalo sliku i palo
+func nadogradjenaMapa(t *testing.T) (cfg config.Config, kopije []string) {
+	t.Helper()
 	staro := version
 	t.Cleanup(func() { version, prepisi = staro, io.Copy })
-	cfg := config.Default()
+	cfg = config.Default()
 	cfg.DB = mapa0039(t)
-	mapa := filepath.Dir(cfg.DB)
 	otvori := func(slika string) *sadrzaj.Spremiste {
 		sp, err := sadrzaj.Otvori(putSadrzaja(cfg.DB))
 		if err != nil {
@@ -195,23 +195,100 @@ func TestVracenoIzdanjeNePraviDruguKopiju(t *testing.T) {
 	if err := otvori("izmišljena slika").Zatvori(); err != nil {
 		t.Fatal(err)
 	}
-	version = "0.0.95-alfa"
-	if err := provjeriPokretanje(cfg, filepath.Join(mapa, config.FileName), false); err != nil {
+	mapa := filepath.Dir(cfg.DB)
+	if err := os.WriteFile(filepath.Join(mapa, izdanjeBazeDatoteka), []byte("0.0.94-alfa\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	kopije := imenaU(t, filepath.Join(mapa, mapaKopija))
+	if err := pokreniIzdanje(cfg, "0.0.95-alfa"); err != nil {
+		t.Fatal(err)
+	}
+	kopije = imenaU(t, filepath.Join(mapa, mapaKopija))
 	if len(kopije) != 2 {
 		t.Fatalf("poslije novog izdanja u mapi kopija je %q", kopije)
 	}
 	ostaviWAL(t, otvori("druga izmišljena slika"))
+	return cfg, kopije
+}
 
-	version = "0.0.94-alfa"
+// pokreniIzdanje prolazi provjere pokretanja, s kopijom baze, kao zadano izdanje
+func pokreniIzdanje(cfg config.Config, izdanje string) error {
+	version = izdanje
+	return provjeriPokretanje(cfg, filepath.Join(filepath.Dir(cfg.DB), config.FileName), false)
+}
+
+// Kad se poslije nadogradnje odmah vrati prethodno izdanje, ono kreće i na
+// punom disku: kopija od prije minutu je potpuna, iako je baza poslije nje
+// dobila WAL.
+func TestVracenoIzdanjeNePraviDruguKopiju(t *testing.T) {
+	dnevnikTesta(t)
+	cfg, kopije := nadogradjenaMapa(t)
 	prepisi = func(io.Writer, io.Reader) (int64, error) { return 0, errPunDisk }
-	if err := provjeriPokretanje(cfg, filepath.Join(mapa, config.FileName), false); err != nil {
+	if err := pokreniIzdanje(cfg, "0.0.94-alfa"); err != nil {
 		t.Errorf("vraćeno izdanje ne kreće: %v", err)
 	}
-	if imena := imenaU(t, filepath.Join(mapa, mapaKopija)); !slices.Equal(imena, kopije) {
+	if imena := imenaU(t, filepath.Join(filepath.Dir(cfg.DB), mapaKopija)); !slices.Equal(imena, kopije) {
 		t.Errorf("u mapi kopija je %q, želim samo prve dvije %q", imena, kopije)
+	}
+}
+
+// Kad poslije nadogradnje odmah krene treće izdanje, kopija od prije minutu
+// nema ono što je u baze upisalo drugo, pa se obje baze kopiraju opet.
+func TestTreceIzdanjePraviSvojuKopiju(t *testing.T) {
+	dnevnikTesta(t)
+	cfg, kopije := nadogradjenaMapa(t)
+	if err := pokreniIzdanje(cfg, "0.0.96-alfa"); err != nil {
+		t.Fatal(err)
+	}
+	mapa := filepath.Join(filepath.Dir(cfg.DB), mapaKopija)
+	nove := slices.DeleteFunc(imenaU(t, mapa), func(ime string) bool { return slices.Contains(kopije, ime) })
+	if len(nove) != 2 || !strings.HasPrefix(nove[0], "gocop-") || !strings.HasPrefix(nove[1], "sadrzaj-") {
+		t.Fatalf("prije trećeg izdanja kopirano je %q", nove)
+	}
+	for _, ime := range nove {
+		if !strings.HasSuffix(ime, "-0.0.95-alfa.db") {
+			t.Errorf("kopija %s nema u imenu izdanje koje je bazu zadnje otvorilo", ime)
+		}
+	}
+	if n := slikaU(t, filepath.Join(mapa, nove[1])); n != 2 {
+		t.Errorf("u kopiji baze sadržaja slika je %d, želim 2", n)
+	}
+}
+
+// slikaU je broj zapisa u kopiji baze sadržaja
+func slikaU(t *testing.T, kopija string) (n int) {
+	t.Helper()
+	veza, err := sql.Open("sqlite", db.SamoZaCitanje(kopija))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer veza.Close()
+	if err := veza.QueryRow(`SELECT count(*) FROM sadrzaj`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Svježa kopija vrijedi kad je u njezinu imenu izdanje koje je bazu zadnje
+// otvorilo ili ono koje sad kreće; ime je isto od programa, Postave i
+// instalacije.
+func TestSvjezaKopijaPremaIzdanju(t *testing.T) {
+	for ime, c := range map[string]struct {
+		kopija, staro, novo string
+		vrijedi             bool
+	}{
+		"Postava prije nadogradnje":  {"gocop-20261224-060000-0.0.93-alfa.db", "0.0.93-alfa", "0.0.94-alfa", true},
+		"vraćeno izdanje":            {"gocop-20261224-060000-0.0.93-alfa.db", "0.0.94-alfa", "0.0.93-alfa", true},
+		"treće izdanje":              {"gocop-20261224-060000-0.0.93-alfa.db", "0.0.94-alfa", "0.0.95-alfa", false},
+		"sličan broj":                {"gocop-20261224-060000-0.0.9.db", "0.0.93", "0.0.94", false},
+		"oznaka s više crtica":       {"gocop-20261224-060000-0.0.93-alfa-2.db", "0.0.93-alfa-2", "0.0.94-alfa", true},
+		"znakovi kojih u imenu nema": {"gocop-20261224-060000-0.0.93proba.db", "0.0.93+proba", "0.0.94-alfa", true},
+		"zadnje izdanje se ne zna":   {"gocop-20261224-060000-0.0.93-alfa.db", "", "0.0.95-alfa", true},
+		"kopija nepoznatog izdanja":  {"gocop-20261224-060000-nepoznato.db", "0.0.94-alfa", "0.0.95-alfa", false},
+		"ime bez izdanja":            {"gocop-rucna.db", "0.0.94-alfa", "0.0.95-alfa", false},
+	} {
+		if v := odgovara(izdanjeKopije(filepath.Join("kopije", c.kopija), imeKopijeBaze), c.staro, c.novo); v != c.vrijedi {
+			t.Errorf("%s: %v, želim %v", ime, v, c.vrijedi)
+		}
 	}
 }
 
@@ -372,7 +449,7 @@ func TestKopijaUzWALKojiSeNeDaPogledati(t *testing.T) {
 	if err := os.Symlink(baza+"-wal", baza+"-wal"); err != nil {
 		t.Skipf("poveznica se ovdje ne da napraviti: %v", err)
 	}
-	if kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.93-alfa", time.Now()); err == nil {
+	if kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.93-alfa", "0.0.94-alfa", time.Now()); err == nil {
 		t.Errorf("kopija bez WAL-a koji se ne da pogledati prošla je: %q", kopija)
 	}
 	if imena := imenaU(t, filepath.Join(filepath.Dir(baza), mapaKopija)); len(imena) != 0 {
@@ -393,14 +470,14 @@ func TestKopijaIzBuducnostiNijeSvjeza(t *testing.T) {
 		if err := os.Mkdir(mapa, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		ranija := filepath.Join(mapa, "gocop-20270301-080000-0.0.80-alfa.db")
+		ranija := filepath.Join(mapa, "gocop-20270301-080000-0.0.93-alfa.db")
 		if err := os.WriteFile(ranija, []byte("ranija kopija"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Chtimes(ranija, sada.Add(unaprijed), sada.Add(unaprijed)); err != nil {
 			t.Fatal(err)
 		}
-		if kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.93-alfa", sada); err != nil || (kopija != "") != nova {
+		if kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.93-alfa", "0.0.94-alfa", sada); err != nil || (kopija != "") != nova {
 			t.Errorf("uz kopiju s datumom %s od sada: nova kopija %q, %v", unaprijed, kopija, err)
 		}
 	}
@@ -427,7 +504,7 @@ func TestNovaKopijaOstajeUzKopijeIzBuducnosti(t *testing.T) {
 				ostaju = append(ostaju, ime)
 			}
 		}
-		kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.93-alfa", sada)
+		kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.93-alfa", "0.0.94-alfa", sada)
 		if err != nil || kopija == "" {
 			t.Fatalf("uz %d ranijih: kopija %q, %v", ranijih, kopija, err)
 		}

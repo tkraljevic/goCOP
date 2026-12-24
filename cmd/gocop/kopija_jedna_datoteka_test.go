@@ -88,7 +88,7 @@ func provjeriJednuDatoteku(t *testing.T, kopija string, redaka int) {
 func TestKopijaKojaNijeBaza(t *testing.T) {
 	dnevnik := zapisDnevnika(t)
 	baza := bazaZaKopiju(t)
-	kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.68-alfa", time.Now())
+	kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.68-alfa", "0.0.94-alfa", time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

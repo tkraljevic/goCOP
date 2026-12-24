@@ -7,7 +7,7 @@ package main
 // i sam program: kad bazu otvara drugo izdanje od onoga koje ju je zadnje
 // otvorilo, prvo je kopira u mapu kopije uz bazu, istim imenom i istim
 // brojem kopija kao Postava. Ako je Postava ili instalacija kopiju upravo
-// napravila, druga se ne radi. Uz glavnu bazu kopira se i baza sadržaja
+// napravila, druga se ne radi (odgovara). Uz glavnu bazu kopira se i baza sadržaja
 // (sadrzaj.db): izdanje koje je bajtove PDF-ova i slika preselilo u datoteke
 // ostavlja je takvu da prethodno izdanje u njoj više ne nalazi ništa.
 //
@@ -49,7 +49,8 @@ const (
 	// cuvajKopija: toliko najnovijih kopija ostaje, kao kod Postave
 	cuvajKopija = 3
 	// svjezaKopija: kopija mlađa od ovoga znači da je bazu upravo kopirala
-	// Postava ili instalacija, dok čvor nije radio
+	// Postava ili instalacija, dok čvor nije radio, ili sam program prije
+	// nadogradnje koja se odmah vraća
 	svjezaKopija = 10 * time.Minute
 	// najviseUnaprijed: toliko datum svježe kopije smije biti ispred sata
 	// računala. Kopija s datumom dalje u budućnosti nastala je dok je sat bio
@@ -100,7 +101,7 @@ func kopijaPrijeNadogradnje(baza, izdanje string, sada time.Time) (kopije []stri
 	}
 	za := []struct{ put, ime string }{{baza, imeKopijeBaze}, {putSadrzaja(baza), imeKopijeSadrzaja}}
 	for _, b := range za {
-		kopija, err := kopirajAkoPostoji(b.put, b.ime, staro, sada)
+		kopija, err := kopirajAkoPostoji(b.put, b.ime, staro, izdanje, sada)
 		if err != nil {
 			return nil, fmt.Errorf("kopija baze prije prvog pokretanja izdanja %s nije spremljena: %w", izdanje, err)
 		}
@@ -113,13 +114,13 @@ func kopijaPrijeNadogradnje(baza, izdanje string, sada time.Time) (kopije []stri
 
 // kopirajAkoPostoji kopira bazu koja postoji; za bazu koje još nema nema
 // što kopirati
-func kopirajAkoPostoji(baza, ime, staro string, sada time.Time) (string, error) {
+func kopirajAkoPostoji(baza, ime, staro, novo string, sada time.Time) (string, error) {
 	if _, err := os.Stat(baza); errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	} else if err != nil {
 		return "", err
 	}
-	return kopirajBazu(baza, ime, staro, sada)
+	return kopirajBazu(baza, ime, staro, novo, sada)
 }
 
 // procitajIzdanjeBaze je zapamćeno izdanje; "" kad ga još nema
@@ -131,10 +132,11 @@ func procitajIzdanjeBaze(oznaka string) (string, error) {
 	return strings.TrimSpace(string(b)), err
 }
 
-// kopirajBazu sprema bazu u mapu kopije uz nju, pod imenom koje počinje s
-// ime, i ostavlja tri najnovije takve; vraća put kopije, ili "" kad je
-// svježa i potpuna kopija već tu.
-func kopirajBazu(baza, ime, staro string, sada time.Time) (string, error) {
+// kopirajBazu sprema bazu, koju je zadnje otvorilo izdanje staro, a sad je
+// otvara novo, u mapu kopije uz nju, pod imenom koje počinje s ime, i ostavlja
+// tri najnovije takve; vraća put kopije, ili "" kad je svježa i potpuna kopija
+// već tu.
+func kopirajBazu(baza, ime, staro, novo string, sada time.Time) (string, error) {
 	mapa := filepath.Join(filepath.Dir(baza), mapaKopija)
 	if err := os.MkdirAll(mapa, 0o700); err != nil {
 		return "", err
@@ -144,7 +146,10 @@ func kopirajBazu(baza, ime, staro string, sada time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if slices.ContainsFunc(kopije, func(k kopijaBaze) bool { return jeSvjeza(k.kad, sada) && potpunaKopija(k.put, baza) }) {
+	vrijedi := func(k kopijaBaze) bool {
+		return jeSvjeza(k.kad, sada) && odgovara(izdanjeKopije(k.put, ime), staro, novo) && potpunaKopija(k.put, baza)
+	}
+	if slices.ContainsFunc(kopije, vrijedi) {
 		return "", nil
 	}
 	put := filepath.Join(mapa, fmt.Sprintf("%s-%s-%s.db", ime, sada.Format("20060102-150405"), imeIzdanja(staro)))
@@ -158,6 +163,27 @@ func kopirajBazu(baza, ime, staro string, sada time.Time) (string, error) {
 func jeSvjeza(kad, sada time.Time) bool {
 	prije := sada.Sub(kad)
 	return prije < svjezaKopija && prije >= -najviseUnaprijed
+}
+
+// odgovara javlja da kopija baze koju je zadnje otvorilo izdanje kopirano
+// može zamijeniti novu, kad je bazu zadnje otvorilo izdanje staro, a sad je
+// otvara novo. To je kopija koju je prije nadogradnje napravila Postava, ili
+// ona od prije nadogradnje s koje se program upravo vraća na novo. Kad se
+// odmah zatim pokrene neko treće izdanje, ranija kopija nema ono što je u bazu
+// upisalo staro, pa treba nova. Dok se staro ne zna, ime kopije nema s čime
+// usporediti, i vrijedi svaka.
+func odgovara(kopirano, staro, novo string) bool {
+	return staro == "" || kopirano == imeIzdanja(staro) || kopirano == imeIzdanja(novo)
+}
+
+// izdanjeKopije je izdanje iz imena kopije (<ime>-<datum>-<vrijeme>-<izdanje>.db);
+// "" kad ga u imenu nema
+func izdanjeKopije(put, ime string) string {
+	dijelovi := strings.SplitN(strings.TrimPrefix(filepath.Base(put), ime+"-"), "-", 3)
+	if len(dijelovi) < 3 {
+		return ""
+	}
+	return imeIzdanja(strings.TrimSuffix(dijelovi[2], ".db"))
 }
 
 // sloziKopiju slaže kopiju baze pod privremenim imenom i tek je na kraju
