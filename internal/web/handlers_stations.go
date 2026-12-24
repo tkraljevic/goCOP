@@ -469,11 +469,7 @@ func (h *StationsHandler) HandleUpdateStationAPI(w http.ResponseWriter, r *http.
 		return
 	}
 	if err := form.provjeriBrojeve(postojeca); err != nil {
-		if wantsPage(r) {
-			redirectWith(w, r, form.obrazacPostaje(stationID), "error", err.Error())
-			return
-		}
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		odbijUnos(w, r, form.obrazacPostaje(stationID), err)
 		return
 	}
 	station := *postojeca
@@ -488,11 +484,7 @@ func (h *StationsHandler) HandleUpdateStationAPI(w http.ResponseWriter, r *http.
 		upozorenjeRacuna = h.namjestiTelemetriju(ctx, &station, form)
 	}
 	if err := h.spremiLetvu(ctx, perms, &station, postojeca); err != nil {
-		if wantsPage(r) {
-			redirectWith(w, r, form.obrazacPostaje(stationID), "error", err.Error())
-			return
-		}
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		odbijUnos(w, r, form.obrazacPostaje(stationID), err)
 		return
 	}
 

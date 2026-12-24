@@ -151,7 +151,15 @@ func (r *AktiRepository) smijeSeSpremiti(ctx context.Context, id string) error {
 
 // SaveAkt upisuje akt, nov ili izmijenjen, s verzijom u knjizi
 func (r *AktiRepository) SaveAkt(ctx context.Context, a *models.Akt) error {
-	if err := r.smijeSeSpremiti(ctx, a.ID); err != nil {
+	return r.uzCitljivAkt(ctx, a.ID, func(tx *sql.Tx) error {
+		return r.upisiAkt(ctx, tx, a)
+	})
+}
+
+// uzCitljivAkt izvodi upis akta u jednoj transakciji, ali samo kad se
+// zatečeni zapis da pročitati
+func (r *AktiRepository) uzCitljivAkt(ctx context.Context, id string, upis func(tx *sql.Tx) error) error {
+	if err := r.smijeSeSpremiti(ctx, id); err != nil {
 		return err
 	}
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -159,7 +167,7 @@ func (r *AktiRepository) SaveAkt(ctx context.Context, a *models.Akt) error {
 		return err
 	}
 	defer tx.Rollback()
-	if err := r.upisiAkt(ctx, tx, a); err != nil {
+	if err := upis(tx); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -205,29 +213,21 @@ var ErrNijeNacrt = errors.New("akt je u međuvremenu ovjeren i ne mijenja se; is
 // nacrt i ne oslobađa njegov broj (Odluke (8. 10. 2026.), pitanje 4). Tada
 // vraća ErrNijeNacrt i ništa ne upisuje.
 func (r *AktiRepository) SaveNacrt(ctx context.Context, a *models.Akt) error {
-	if err := r.smijeSeSpremiti(ctx, a.ID); err != nil {
-		return err
-	}
 	if a.Status != models.AktNacrt || a.Broj != 0 {
 		return fmt.Errorf("upis nacrta: akt %s nije nacrt", a.Oznaka())
 	}
-	oznaciUpis(a)
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
+	return r.uzCitljivAkt(ctx, a.ID, func(tx *sql.Tx) error {
+		oznaciUpis(a)
+		res, err := tx.ExecContext(ctx, aktNacrtUpsert, aktArgs(a)...)
+		if err != nil {
+			return fmt.Errorf("upis nacrta: %w", err)
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return ErrNijeNacrt
+		}
+		_, err = r.rec.Record(ctx, tx, EntityAkti, a.ID, a)
 		return err
-	}
-	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, aktNacrtUpsert, aktArgs(a)...)
-	if err != nil {
-		return fmt.Errorf("upis nacrta: %w", err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNijeNacrt
-	}
-	if _, err := r.rec.Record(ctx, tx, EntityAkti, a.ID, a); err != nil {
-		return err
-	}
-	return tx.Commit()
+	})
 }
 
 // sljedeciBrojAkta je sljedeći redni broj akta u godini po sektoru (args:
@@ -827,21 +827,12 @@ func istaVerzija(ctx context.Context, tx *sql.Tx, id string, procitano time.Time
 // akt nije promijenio otkad je pročitan; procitano je njegov UpdatedAt iz
 // tog čitanja. Inače vraća ErrAktPromijenjen i ništa ne upisuje.
 func (r *AktiRepository) SaveAktIstuVerziju(ctx context.Context, a *models.Akt, procitano time.Time) error {
-	if err := r.smijeSeSpremiti(ctx, a.ID); err != nil {
-		return err
-	}
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := istaVerzija(ctx, tx, a.ID, procitano); err != nil {
-		return err
-	}
-	if err := r.upisiAkt(ctx, tx, a); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return r.uzCitljivAkt(ctx, a.ID, func(tx *sql.Tx) error {
+		if err := istaVerzija(ctx, tx, a.ID, procitano); err != nil {
+			return err
+		}
+		return r.upisiAkt(ctx, tx, a)
+	})
 }
 
 // UlogaZamijenjenogSkena je uloga u kojoj akt drži sken koji je zamijenjen:

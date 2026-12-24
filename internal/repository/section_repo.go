@@ -271,23 +271,8 @@ func (r *SectionRepository) SaveSectionUzProvjeru(ctx context.Context, s *models
 			return err
 		}
 	}
-	for _, id := range linker.Created {
-		st, err := getStructureTx(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if _, err := r.rec.Record(ctx, tx, EntityStructures, id, st); err != nil {
-			return err
-		}
-	}
-	for _, code := range linker.NoveVode {
-		w, err := getWatercourseTx(ctx, tx, code)
-		if err != nil {
-			return err
-		}
-		if _, err := r.rec.Record(ctx, tx, EntityWatercourses, code, w); err != nil {
-			return err
-		}
+	if err := r.zabiljeziNastalo(ctx, tx, linker.Created, linker.NoveVode); err != nil {
+		return err
 	}
 	s.UpdatedAt = "" // vlastiti upis nosi sadašnje vrijeme
 	if err := db.WriteSection(ctx, tx, s); err != nil {
@@ -301,6 +286,30 @@ func (r *SectionRepository) SaveSectionUzProvjeru(ctx context.Context, s *models
 		return err
 	}
 	return tx.Commit()
+}
+
+// zabiljeziNastalo zapisuje verzije objekata i voda koje je spremanje dionice
+// dodalo u registar
+func (r *SectionRepository) zabiljeziNastalo(ctx context.Context, tx *sql.Tx, objekti, vode []string) error {
+	for _, id := range objekti {
+		st, err := getStructureTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if _, err := r.rec.Record(ctx, tx, EntityStructures, id, st); err != nil {
+			return err
+		}
+	}
+	for _, code := range vode {
+		w, err := getWatercourseTx(ctx, tx, code)
+		if err != nil {
+			return err
+		}
+		if _, err := r.rec.Record(ctx, tx, EntityWatercourses, code, w); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // noveVezeDionice slaže objekte i vodomjere koji su uz dionicu s nakon

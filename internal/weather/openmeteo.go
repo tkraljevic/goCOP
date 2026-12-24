@@ -146,12 +146,6 @@ func summarize(r response, hour int) (*Day, error) {
 	if err := provjeriSate(h.Time, h.Temperature); err != nil {
 		return nil, err
 	}
-	at := func(vals []*float64, i int) float64 {
-		if i < len(vals) && vals[i] != nil {
-			return *vals[i]
-		}
-		return math.NaN()
-	}
 	d := &Day{Source: "OPEN_METEO", WindFrom: math.Inf(1), WindTo: math.Inf(-1)}
 	idx, imaOborine := -1, false
 	codes := map[int]int{}
@@ -163,19 +157,12 @@ func summarize(r response, hour int) (*Day, error) {
 		if hh == hour {
 			idx = i
 		}
-		if p := at(h.Precip, i); !math.IsNaN(p) {
+		if p := vrijednost(h.Precip, i); !math.IsNaN(p) {
 			d.Precipitation, imaOborine = d.Precipitation+p, true
 		}
 		// radni dan: vjetar i vrijeme od 6 do 18
 		if hh >= 6 && hh <= 18 {
-			if w := at(h.Wind, i); !math.IsNaN(w) {
-				w /= 3.6
-				d.WindFrom = math.Min(d.WindFrom, w)
-				d.WindTo = math.Max(d.WindTo, w)
-			}
-			if g := at(h.Gusts, i); !math.IsNaN(g) {
-				d.WindTo = math.Max(d.WindTo, g/3.6)
-			}
+			d.dodajVjetar(vrijednost(h.Wind, i), vrijednost(h.Gusts, i))
 			if i < len(h.Code) && h.Code[i] != nil {
 				codes[*h.Code[i]]++
 			}
@@ -184,11 +171,38 @@ func summarize(r response, hour int) (*Day, error) {
 	if idx < 0 {
 		idx = len(h.Time) / 2
 	}
-	d.Temperature = at(h.Temperature, idx)
+	d.Temperature = vrijednost(h.Temperature, idx)
 	if math.IsNaN(d.Temperature) {
 		return nil, errors.New("vremenska usluga nema podataka za taj dan")
 	}
-	d.Pressure = at(h.Pressure, idx)
+	d.Pressure = vrijednost(h.Pressure, idx)
+	d.zaokruzi(imaOborine)
+	d.Description = describe(codes, d.Temperature, d.WindTo)
+	return d, nil
+}
+
+// vrijednost je i-ti član niza, ili NaN kad ga usluga nije dala
+func vrijednost(niz []*float64, i int) float64 {
+	if i < len(niz) && niz[i] != nil {
+		return *niz[i]
+	}
+	return math.NaN()
+}
+
+// dodajVjetar širi raspon vjetra dana satnom brzinom i udarom, u km/h
+func (d *Day) dodajVjetar(brzina, udar float64) {
+	if !math.IsNaN(brzina) {
+		d.WindFrom = math.Min(d.WindFrom, brzina/3.6)
+		d.WindTo = math.Max(d.WindTo, brzina/3.6)
+	}
+	if !math.IsNaN(udar) {
+		d.WindTo = math.Max(d.WindTo, udar/3.6)
+	}
+}
+
+// zaokruzi svodi vjetar i oborinu na preciznost lista; čega usluga nema
+// postaje NaN, da se ne upiše nula
+func (d *Day) zaokruzi(imaOborine bool) {
 	if math.IsInf(d.WindFrom, 1) {
 		d.WindFrom, d.WindTo = math.NaN(), math.NaN()
 	}
@@ -198,8 +212,6 @@ func summarize(r response, hour int) (*Day, error) {
 	if !imaOborine {
 		d.Precipitation = math.NaN()
 	}
-	d.Description = describe(codes, d.Temperature, d.WindTo)
-	return d, nil
 }
 
 // describe svodi WMO oznake vremena kroz dan na riječi obrasca

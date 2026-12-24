@@ -427,6 +427,11 @@ func (r *StationRepository) UpdateStation(ctx context.Context, st *models.Statio
 	if err := smijeSePrepisati(dosad.Necitljivo, err, "letve"); err != nil {
 		return err
 	}
+	return r.izmijeniLetvu(ctx, st)
+}
+
+// izmijeniLetvu upisuje izmjenu letve i njezinu verziju u jednoj transakciji
+func (r *StationRepository) izmijeniLetvu(ctx context.Context, st *models.Station) error {
 	st.UpdatedAt = time.Now().UTC()
 
 	tx, err := r.db.BeginTx(ctx, nil)

@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -69,5 +70,51 @@ func TestIzmjenaOvjerenogAktaKadUpisNeProde(t *testing.T) {
 	}
 	if x, err := repo.GetAkt(ctx, a.ID); err != nil || x == nil || x.Storno != nil {
 		t.Errorf("akt nakon neuspjele izmjene: %+v %v", x, err)
+	}
+}
+
+// Upis nacrta i ovjera kad baza ne primi upis ili se prekine: greška se vraća,
+// a akt ostaje kakav je bio
+func TestUpisAktaKadBazaOdbije(t *testing.T) {
+	ctx := context.Background()
+	for _, x := range []struct{ ime, kvar, greska string }{
+		{"upis akta", `CREATE TRIGGER kvar BEFORE UPDATE ON akti WHEN NEW.napomena <> OLD.napomena BEGIN SELECT RAISE(ABORT, 'disk je pun'); END`, "disk je pun"},
+		{"zapis u knjigu", `CREATE TRIGGER kvar BEFORE INSERT ON record_versions BEGIN SELECT RAISE(ABORT, 'knjiga ne prima'); END`, "knjiga ne prima"},
+	} {
+		baza, repo := bazaAkata(t)
+		a := nacrtAkta(t, repo, "Primjerovo")
+		_, err := baza.Exec(x.kvar)
+		nuzno(t, err)
+		for ime, spremi := range map[string]func(context.Context, *models.Akt) error{"SaveAkt": repo.SaveAkt, "SaveNacrt": repo.SaveNacrt} {
+			izmjena := *a
+			izmjena.Napomena = "nova napomena"
+			if err := spremi(ctx, &izmjena); err == nil || !strings.Contains(err.Error(), x.greska) {
+				t.Errorf("%s, %s: %v", x.ime, ime, err)
+			}
+		}
+		if y, err := repo.GetAkt(ctx, a.ID); err != nil || y == nil || y.Napomena != a.Napomena {
+			t.Errorf("%s: akt nakon neuspjelog upisa: %+v %v", x.ime, y, err)
+		}
+	}
+}
+
+// Broj se ne dodijeli kad ga baza ne upiše ili ne upiše brojač
+func TestBrojAktaKadBazaOdbije(t *testing.T) {
+	ctx := context.Background()
+	for _, x := range []struct{ kvar, greska string }{
+		{`CREATE TRIGGER kvar BEFORE UPDATE OF broj ON akti BEGIN SELECT RAISE(ABORT, 'broj ne ide'); END`, "dodjela broja akta"},
+		{`CREATE TRIGGER kvar BEFORE INSERT ON akti_brojac BEGIN SELECT RAISE(ABORT, 'brojač ne ide'); END`, "brojač akata"},
+	} {
+		baza, repo := bazaAkata(t)
+		a := nacrtAkta(t, repo, "Primjerovo")
+		_, err := baza.Exec(x.kvar)
+		nuzno(t, err)
+		pokusaj := *a
+		if err := repo.OvjeriAkt(ctx, &pokusaj, ovjeren); err == nil || !strings.Contains(err.Error(), x.greska) {
+			t.Errorf("ovjera: %v, treba %q", err, x.greska)
+		}
+		if y, err := repo.GetAkt(ctx, a.ID); err != nil || y == nil || y.Broj != 0 || y.Ovjeren() {
+			t.Errorf("akt nakon neuspjele ovjere: %+v %v", y, err)
+		}
 	}
 }

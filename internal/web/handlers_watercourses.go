@@ -276,11 +276,7 @@ func (h *WatercoursesHandler) HandleUpdateWatercourseAPI(w http.ResponseWriter, 
 		usce = existing.Mouth
 	}
 	if err := form.provjeriBrojeve(usce); err != nil {
-		if wantsPage(r) {
-			redirectWith(w, r, "/watercourses/"+code+"/edit", "error", err.Error())
-			return
-		}
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		odbijUnos(w, r, "/watercourses/"+code+"/edit", err)
 		return
 	}
 
@@ -292,46 +288,17 @@ func (h *WatercoursesHandler) HandleUpdateWatercourseAPI(w http.ResponseWriter, 
 		water.ExtraStationIDs = existing.ExtraStationIDs
 		water.Red = redIzObrasca(*existing, water)
 	}
-	if form.ExtraStations != nil {
-		ids, err := popisLetvi(*form.ExtraStations)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		water.ExtraStationIDs = ids
+	zaVezati, err := form.dopuniVodu(&water)
+	if err != nil {
+		odbijUnos(w, r, "/watercourses/"+code+"/edit", err)
+		return
 	}
-	if form.NapomenaToka != nil && napomenaTokaUredljiva(water) && *form.NapomenaToka != service.NapomenaToka(water.Geometry) {
-		g, err := service.SNapomenomToka(water.Geometry, *form.NapomenaToka)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		water.Geometry = g
-	}
-	var zaVezati []string
-	if form.LinkStations != nil {
-		ids, err := popisLetvi(*form.LinkStations)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		zaVezati = ids
-	}
-
 	if err := h.watercourseService.UpdateWatercourse(ctx, perms, &water); err != nil {
-		if wantsPage(r) {
-			redirectWith(w, r, "/watercourses/"+water.Code+"/edit", "error", err.Error())
-			return
-		}
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		odbijUnos(w, r, "/watercourses/"+water.Code+"/edit", err)
 		return
 	}
 	if err := h.vezeLetve(ctx, perms, water, zaVezati); err != nil {
-		if wantsPage(r) {
-			redirectWith(w, r, "/watercourses/"+water.Code+"/edit", "error", err.Error())
-			return
-		}
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		odbijUnos(w, r, "/watercourses/"+water.Code+"/edit", err)
 		return
 	}
 
@@ -340,6 +307,29 @@ func (h *WatercoursesHandler) HandleUpdateWatercourseAPI(w http.ResponseWriter, 
 		return
 	}
 	writeJSON(w, map[string]any{"success": true, "watercourse": water})
+}
+
+// dopuniVodu upisuje u vodu dodatne letve i napomenu toka kad ih obrazac
+// šalje, i vraća letve koje poslije spremanja treba vezati na nju
+func (f watercourseForm) dopuniVodu(water *models.Watercourse) ([]string, error) {
+	if f.ExtraStations != nil {
+		ids, err := popisLetvi(*f.ExtraStations)
+		if err != nil {
+			return nil, err
+		}
+		water.ExtraStationIDs = ids
+	}
+	if f.NapomenaToka != nil && napomenaTokaUredljiva(*water) && *f.NapomenaToka != service.NapomenaToka(water.Geometry) {
+		g, err := service.SNapomenomToka(water.Geometry, *f.NapomenaToka)
+		if err != nil {
+			return nil, err
+		}
+		water.Geometry = g
+	}
+	if f.LinkStations == nil {
+		return nil, nil
+	}
+	return popisLetvi(*f.LinkStations)
 }
 
 // redIzObrasca je red koji se sprema iz obrasca. Zapis bez upisanog reda

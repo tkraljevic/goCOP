@@ -154,14 +154,23 @@ func (r *PrijavaRepository) Save(ctx context.Context, p *models.PrijavaSTerena) 
 	return tx.Commit()
 }
 
-// Objavi sprema objavljenu prijavu i njezin potpisani izvornik u jednoj
-// transakciji: ili oboje, ili ništa
-func (r *PrijavaRepository) Objavi(ctx context.Context, p *models.PrijavaSTerena, pdf []byte, sazetak string) error {
-	if err := r.smijeSeSpremiti(ctx, p.ID); err != nil {
+// smijeSeObjaviti odbija objavu kad se zatečeni zapis ne da pročitati ili
+// izvornik nije PDF
+func (r *PrijavaRepository) smijeSeObjaviti(ctx context.Context, id string, pdf []byte) error {
+	if err := r.smijeSeSpremiti(ctx, id); err != nil {
 		return err
 	}
 	if len(pdf) < 8 || string(pdf[:4]) != "%PDF" {
 		return fmt.Errorf("izvornik nije PDF")
+	}
+	return nil
+}
+
+// Objavi sprema objavljenu prijavu i njezin potpisani izvornik u jednoj
+// transakciji: ili oboje, ili ništa
+func (r *PrijavaRepository) Objavi(ctx context.Context, p *models.PrijavaSTerena, pdf []byte, sazetak string) error {
+	if err := r.smijeSeObjaviti(ctx, p.ID, pdf); err != nil {
+		return err
 	}
 	now := time.Now().UTC()
 	p.UpdatedAt = now

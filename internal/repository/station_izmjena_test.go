@@ -99,3 +99,25 @@ func TestPostajaCuvaPovijestIOpisVodokaza(t *testing.T) {
 		t.Error("povijest je izgubila prijelome redaka")
 	}
 }
+
+// Izmjena letve kad je baza zatvorena: greška se vraća i kad se zatečeni zapis
+// ne da pročitati i kad upis ne može početi
+func TestIzmjenaLetveUzZatvorenuBazu(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "gocop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := NewStationRepository(baza, ledger.New(baza, "cvor"))
+	ctx := context.Background()
+	st := &models.Station{Code: "proba", Name: "Proba", Watercourse: "Izmišljenica"}
+	if err := repo.CreateStation(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	baza.Close()
+	if err := repo.UpdateStation(ctx, st); err == nil || !strings.Contains(err.Error(), "čitanje letve prije upisa") {
+		t.Errorf("izmjena: %v", err)
+	}
+	if err := repo.izmijeniLetvu(ctx, st); err == nil {
+		t.Error("upis u zatvorenu bazu prošao je")
+	}
+}

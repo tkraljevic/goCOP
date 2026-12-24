@@ -30,3 +30,17 @@ func TestPotpisKojiZavrsavaNulomSeNeSkracuje(t *testing.T) {
 		t.Errorf("neodređena duljina: %d bajtova", len(got))
 	}
 }
+
+// Razlog potpisa u PDF-u stoji kao UTF-16; traži se točno taj tekst
+func TestImaRazlog(t *testing.T) {
+	pdf := []byte("%PDF-1.4 /Reason " + tekstUTF16("Predaja dnevnog lista č 12") + " kraj")
+	for razlog, zeli := range map[string]bool{
+		"Predaja dnevnog lista č 12": true,
+		"Predaja dnevnog lista":      true, // početak razloga; broj lista slijedi
+		"Ovjera dnevnog lista č 12":  false,
+	} {
+		if got := ImaRazlog(pdf, razlog); got != zeli {
+			t.Errorf("%q: %v", razlog, got)
+		}
+	}
+}

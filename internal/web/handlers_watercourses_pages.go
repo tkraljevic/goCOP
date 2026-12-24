@@ -290,3 +290,13 @@ func redirectWith(w http.ResponseWriter, r *http.Request, path, key, msg string)
 	}
 	http.Redirect(w, r, path+sep+q.Encode()+fragment, http.StatusSeeOther)
 }
+
+// odbijUnos vraća na obrazac s porukom kad je zahtjev poslan s njega, a
+// ostalima javlja neispravan zahtjev
+func odbijUnos(w http.ResponseWriter, r *http.Request, obrazac string, err error) {
+	if wantsPage(r) {
+		redirectWith(w, r, obrazac, "error", err.Error())
+		return
+	}
+	http.Error(w, err.Error(), http.StatusBadRequest)
+}
