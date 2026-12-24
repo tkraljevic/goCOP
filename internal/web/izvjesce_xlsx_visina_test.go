@@ -65,8 +65,9 @@ func TestVisinaUStupcu(t *testing.T) {
 }
 
 // Ispod tablice očitanja u Excelu i Wordu stoji da program kvar sam ne
-// traži za očitanja starija od 60 dana, ali samo kad ih u tablici ima.
-// Letva i brojevi su izmišljeni.
+// traži za očitanja starija od 60 dana, ali samo kad ih u tablici ima i
+// kad program kvar te letve inače traži (nije izuzeta, a računalo ima
+// prepoznavanje kvara). Letva i brojevi su izmišljeni.
 func TestNapomenaStarihKvara(t *testing.T) {
 	const recenica = "Za očitanja starija od 60 dana program ne traži sam kvar mjernog uređaja. Ručna oznaka kvara vrijedi i za njih."
 	kad := time.Date(2026, 3, 10, 12, 0, 0, 0, models.Zagreb)
@@ -87,13 +88,15 @@ func TestNapomenaStarihKvara(t *testing.T) {
 	for _, c := range []struct {
 		ime      string
 		ocitanja []models.Reading
+		trazi    bool
 		ima      bool
 	}{
-		{"sva mlađa od 60 dana", []models.Reading{ocitanje(1), ocitanje(59)}, false},
-		{"jedno starije od 60 dana", []models.Reading{ocitanje(1), ocitanje(61)}, true},
+		{"sva mlađa od 60 dana", []models.Reading{ocitanje(1), ocitanje(59)}, true, false},
+		{"jedno starije od 60 dana", []models.Reading{ocitanje(1), ocitanje(61)}, true, true},
+		{"kvar se ne traži", []models.Reading{ocitanje(1), ocitanje(61)}, false, false},
 	} {
 		iz := IzvjesceLetve{Station: models.Station{ID: uuid.New(), Code: "primjer", Name: "Primjerska Luka"}, Dio: izvjesceOcitanja,
-			Kad: kad, Ocitanja: c.ocitanja}
+			Kad: kad, Ocitanja: c.ocitanja, TraziKvar: c.trazi}
 		if got := excel(iz); got != c.ima {
 			t.Errorf("%s: Excel %v, treba %v", c.ime, got, c.ima)
 		}
