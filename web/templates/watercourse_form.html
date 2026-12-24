@@ -219,9 +219,10 @@ function spremiLetve() {
   return true;
 }
 document.getElementById('letva-unos').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); dodajLetvu(); } });
-// letve vraćene poslije odbijenog spremanja (initZadrziUpisano)
-document.getElementById('extra_station_ids').addEventListener('change', e => { dodatne = JSON.parse(e.target.value || '[]'); prikaziLetve(); });
-document.getElementById('link_station_ids').addEventListener('change', e => { zaVezati = JSON.parse(e.target.value || '[]').filter(id => !VLASTITE.includes(id)); prikaziLetve(); });
+// letve vraćene poslije odbijenog spremanja (initZadrziUpisano); prazno polje je s
+// nepotpune stranice, a prazan popis je „[]”
+document.getElementById('extra_station_ids').addEventListener('change', e => { if (e.target.value) { dodatne = JSON.parse(e.target.value); prikaziLetve(); } });
+document.getElementById('link_station_ids').addEventListener('change', e => { if (e.target.value) { zaVezati = JSON.parse(e.target.value).filter(id => !VLASTITE.includes(id)); prikaziLetve(); } });
 prikaziLetve();
 </script>
 {{end}}

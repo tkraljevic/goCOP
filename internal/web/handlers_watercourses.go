@@ -148,6 +148,8 @@ type watercourseForm struct {
 	LinkStations  *string `json:"link_station_ids,omitempty"`
 	// NapomenaToka je tekst uz crtu toka na karti; nil znači da ga obrazac ne šalje
 	NapomenaToka *string `json:"napomena_toka,omitempty"`
+
+	nijeUcitana bool // popis je stigao prazan (errStranicaNijeUcitana)
 }
 
 func (f watercourseForm) toWatercourse() models.Watercourse {
@@ -173,6 +175,9 @@ func (f watercourseForm) toWatercourse() models.Watercourse {
 // provjeriBrojeve javlja koja su polja vode popunjena, a nisu broj. usce je
 // spremljeni opis ušća, prazan za novu vodu.
 func (f watercourseForm) provjeriBrojeve(usce string) error {
+	if f.nijeUcitana {
+		return errStranicaNijeUcitana
+	}
 	p := &provjeraBrojeva{}
 	p.broj("Duljina (km)", f.LengthKm)
 	p.broj("Površina sliva (km²)", f.BasinKm2)
@@ -194,6 +199,7 @@ func decodeWatercourseForm(r *http.Request) (watercourseForm, error) {
 	if err := r.ParseForm(); err != nil {
 		return form, err
 	}
+	form.nijeUcitana = prazanPopis(r.Form, "extra_station_ids", "link_station_ids")
 	form.Code = r.FormValue("code")
 	form.OfficialName = r.FormValue("official_name")
 	form.Name = r.FormValue("name")

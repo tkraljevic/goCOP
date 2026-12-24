@@ -684,6 +684,8 @@ type stationForm struct {
 	// (23. 11. 2026.)). Nil znači da ga zahtjev ne nosi, pa ostaje kakvo je.
 	UmjerenjeOdsjecak *string `json:"umjerenje_odsjecak"`
 	UmjerenjeNagib    *string `json:"umjerenje_nagib"`
+
+	nijeUcitana bool // popis je stigao prazan (errStranicaNijeUcitana)
 }
 
 func decodeStationForm(r *http.Request) (stationForm, error) {
@@ -739,6 +741,7 @@ func decodeStationForm(r *http.Request) (stationForm, error) {
 	form.NeedsReview = r.FormValue("needs_review")
 	form.ReviewNote = r.FormValue("review_note")
 	form.JavniURL = r.FormValue("javni_url")
+	form.nijeUcitana = prazanPopis(r.Form, "extremes", "return_levels", "zero_datum_history", "ograde_niza")
 	form.JavniUvoz = r.FormValue("javni_uvoz")
 	form.TelemetrijaUvoz = r.FormValue("telemetrija_uvoz")
 	if _, ima := r.Form["telemetrija_site"]; ima {

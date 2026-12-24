@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -126,9 +128,23 @@ func centimetriIzUnosa(s string) *int {
 	return &n
 }
 
+// errStranicaNijeUcitana: skrivena polja s popisima puni skripta stranice, i
+// kad je popis prazan ([]). Prazno polje zato znači da skripta nije radila, a
+// spremanje bi obrisalo popise.
+var errStranicaNijeUcitana = errors.New("Ništa nije spremljeno jer se stranica nije učitala do kraja. Pričekaj da se učita i spremi ponovno")
+
+// prazanPopis javlja da je u obrascu stranice polje nekog od popisa poslano
+// prazno
+func prazanPopis(forma url.Values, popisi ...string) bool {
+	return slices.ContainsFunc(popisi, func(ime string) bool { return forma.Has(ime) && bezTeksta(forma.Get(ime)) })
+}
+
 // provjeriBrojeve javlja koja su polja letve popunjena, a nisu broj. stara je
 // letva kakva je spremljena, nil za novu.
 func (f stationForm) provjeriBrojeve(stara *models.Station) error {
+	if f.nijeUcitana {
+		return errStranicaNijeUcitana
+	}
 	p := &provjeraBrojeva{}
 	if f.Obrazac == obrazacHistorijat {
 		f.provjeriHistorijat(p)

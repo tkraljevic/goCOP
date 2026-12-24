@@ -79,6 +79,7 @@ func TestLetvaSKrivimBrojemSeNeSprema(t *testing.T) {
 	kota := 81.25
 	st.ZeroDatum, st.Prep = &kota, models.Threshold{Cm: cm(300), Raw: "+300"}
 	st.Regular = models.Threshold{Raw: "uputa iz pravilnika"}
+	st.Extremes = []models.StationExtreme{{Kind: "MAX", LevelCm: cm(710)}}
 	st.ReturnLevels = []models.StationReturnLevel{{Years: 100, LevelCm: cm(700)}}
 	if err := l.stationRepo.UpdateStation(t.Context(), &st); err != nil {
 		t.Fatal(err)
@@ -106,6 +107,8 @@ func TestLetvaSKrivimBrojemSeNeSprema(t *testing.T) {
 		{url.Values{"prep": {"206,30 m n. m."}}, uredi + "Pripremno stanje (P)” piše „206,30 m n. m.”, a to su metri nad morem."},
 		{url.Values{"extremes": {`[{"level_cm":"700"},{"level_cm":"7oo"}]`}}, uredi + "Zabilježeni ekstremi, 2. redak, Vodostaj” piše „7oo”"},
 		{url.Values{"extremes": {`[{`}}, "/stations/" + st.ID.String() + "/edit?error=Letva nije spremljena jer popis „Zabilježeni ekstremi” nije stigao cijeli. Ništa nije promijenjeno."},
+		{url.Values{"extremes": {""}}, "/stations/" + st.ID.String() + "/edit?error=Ništa nije spremljeno jer se stranica nije učitala do kraja."},
+		{url.Values{"obrazac": {obrazacHistorijat}, "return_levels": {" "}, "zero_datum_history": {"[]"}, "ograde_niza": {"[]"}}, "/historijat/uredi?error=Ništa nije spremljeno jer se stranica"},
 		{url.Values{"obrazac": {obrazacHistorijat}, "return_levels": {`[{"years":"sto","level_cm":"700","low_cm":"x","high_cm":""}]`}, "zero_datum_history": {`[{"datum":"8o"}]`}},
 			"/historijat/uredi?error=Historijat letve nije spremljen: u polju „Povratni vodostaji, 1. redak, Jednom u (god.)” piše „sto”, a treba cijeli broj godina, npr. 100; u polju „Povratni vodostaji, 1. redak, Donja” piše „x”, a treba cijeli broj centimetara, npr. 350; u polju „Promjene kote nule, 1. redak, Kota „0”” piše „8o”"},
 	} {
@@ -113,7 +116,7 @@ func TestLetvaSKrivimBrojemSeNeSprema(t *testing.T) {
 			t.Errorf("%v:\n%s\nželim:\n%s", s.polja, got, s.zeli)
 		}
 		sada := l.ucitaj(t)
-		if sada.ZeroDatum == nil || *sada.ZeroDatum != kota || sada.Prep.Cm == nil || *sada.Prep.Cm != 300 || len(sada.ReturnLevels) != 1 {
+		if sada.ZeroDatum == nil || *sada.ZeroDatum != kota || sada.Prep.Cm == nil || *sada.Prep.Cm != 300 || len(sada.ReturnLevels) != 1 || len(sada.Extremes) != 1 {
 			t.Fatalf("%v: stara vrijednost je promijenjena: %+v", s.polja, sada)
 		}
 	}

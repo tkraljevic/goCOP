@@ -87,8 +87,9 @@
   // slozi retke iznova, kad se upisano vraća poslije odbijenog spremanja (initZadrziUpisano)
   function vratiRetke(polje, retci, dodaj) {
     document.getElementById(polje).addEventListener('change', e => {
+      if (!e.target.value) return; // s nepotpune stranice; prazan popis je „[]”
       document.getElementById(retci).innerHTML = '';
-      JSON.parse(e.target.value || '[]').forEach(dodaj);
+      JSON.parse(e.target.value).forEach(dodaj);
     });
   }
   (RETURN_LEVELS || []).forEach(addReturnRow);

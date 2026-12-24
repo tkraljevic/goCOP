@@ -97,6 +97,26 @@ proba(obrazac('', '7', null, '[{"municipality_id":7,"settlement_id":9}]'));`
 	}
 }
 
+// Prazno polje s nepotpune stranice, vraćeno poslije odbijenog spremanja, ne
+// isprazni popis; prazan popis „[]” isprazni
+func TestPraznoPoljeNeBriseLetveVode(t *testing.T) {
+	kod := `
+const VLASTITE = [], prikaziLetve = () => {}, slusaci = {};
+let dodatne = ['a'], zaVezati = ['b'];
+const document = {getElementById: id => ({addEventListener: (v, s) => { slusaci[id] = s; }})};
+document.getElementById('extra_station_ids').addEventListener(` + dioDatoteke(t, "../../web/templates/watercourse_form.html", "document.getElementById('extra_station_ids').addEventListener(", "\nprikaziLetve();") + `
+for (const value of ['', '["c"]', '[]']) {
+  Object.values(slusaci).forEach(s => s({target: {value}}));
+  console.log(JSON.stringify(dodatne) + ' ' + JSON.stringify(zaVezati));
+}`
+	usporediRetke(t, izvrsiSkriptu(t, kod), []string{`["a"] ["b"]`, `["c"] ["c"]`, `[] []`})
+	for _, o := range []string{"station_form", "station_history_form"} {
+		if s := dioDatoteke(t, "../../web/templates/"+o+".html", "initZadrziUpisano)", "JSON.parse("); !strings.Contains(s, "if (!e.target.value) return;") {
+			t.Errorf("%s: prazno polje briše retke", o)
+		}
+	}
+}
+
 // Isto na obrascu vode: letva iz polja ide na popis i bez klika na „Dodaj”
 func TestVodaDodajeLetvuBezKlika(t *testing.T) {
 	kod := `
