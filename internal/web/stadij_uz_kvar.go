@@ -43,27 +43,22 @@ func satDobrog(t, sad time.Time) string {
 	return models.DanSat(t)
 }
 
-// dodatakStadija je što stoji iza naziva stadija: u A odakle je stadij
-// („ (iz očitanja u 04:00, 398 cm)”), u B i C „ · nije potvrđeno” ili
-// „ · nije provjereno”; prazno bez kvara.
+// dodatakStadija je što stoji iza naziva stadija: odakle je stadij kad je
+// iz zadnjeg dobrog očitanja („ (iz očitanja u 04:00, 398 cm)”), u A
+// uvijek, a u B kad je viši od stadija zadnjeg očitanja; zatim
+// „ · nije potvrđeno” ili „ · nije provjereno”. Prazno bez kvara.
 func dodatakStadija(k *models.StadijUzKvar, sad time.Time) string {
-	switch {
-	case k == nil:
+	if k == nil {
 		return ""
-	case k.Oznacen:
-		var s string
-		if k.Dobro != nil && k.Dobro.LevelCm != nil {
-			s = fmt.Sprintf(" (iz očitanja %s, %d cm)", satDobrog(k.Dobro.MeasuredAt, sad), *k.Dobro.LevelCm)
-		}
-		if k.Dodatak != "" {
-			// kvar se nije dao provjeriti, pa ni to da je očitanje dobro
-			s += " · " + k.Dodatak
-		}
-		return s
-	case k.Dodatak != "":
-		return " · " + k.Dodatak
 	}
-	return ""
+	var s string
+	if k.Dobro != nil && k.Dobro.LevelCm != nil {
+		s = fmt.Sprintf(" (iz očitanja %s, %d cm)", satDobrog(k.Dobro.MeasuredAt, sad), *k.Dobro.LevelCm)
+	}
+	if k.Dodatak != "" {
+		s += " · " + k.Dodatak
+	}
+	return s
 }
 
 // znackaPopisa je značka stadija u retku popisa Očitanja; nil kad letva

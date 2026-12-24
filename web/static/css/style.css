@@ -8279,7 +8279,7 @@ summary.ocitanja-cip { padding-right: 8px; }
 .ocitanja-tekst { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .ocitanja-ime { font-size: 1rem; line-height: 24px; }
 .ocitanja-opis { font-size: 0.875rem; line-height: 20px; color: var(--md-sys-color-on-surface-variant, var(--text-secondary)); }
-.ocitanja-faza { margin-top: 2px; }
+.ocitanja-faza { margin-top: 2px; text-align: left; text-wrap: balance; }
 .ocitanja-kvar { font-size: 0.875rem; line-height: 20px; color: var(--md-sys-color-error, #ba1a1a); }
 .ocitanja-vrijednost { flex: none; font-size: 1rem; line-height: 24px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* Moje letve na vrhu popisa: napredak obilaska, Nastavi obilazak i Upiši od 48 px */

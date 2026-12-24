@@ -111,22 +111,26 @@ type UredjajLetve struct {
 	kvarovi []prepoznatKvar
 	cekaOd  time.Time
 	greska  bool
-	// nijeStiglo: stanje nije stiglo u roku (greska je tada true)
-	nijeStiglo bool
 }
 
 // nestiglo je stanje uređaja koje nije stiglo u roku: slučaj C.
-var nestiglo = UredjajLetve{greska: true, nijeStiglo: true}
+var nestiglo = UredjajLetve{greska: true}
 
-// NijeStiglo javlja da stanje uređaja nije stiglo u roku, pa je letva
-// slučaj C samo zato; idući put može stići.
-func (u UredjajLetve) NijeStiglo() bool { return u.nijeStiglo }
+// Neprovjereno javlja da se stanje uređaja nije dalo provjeriti (nije
+// stiglo u roku, letva još nije naučena ili se nije dalo pročitati), pa je
+// letva slučaj C; idući put može biti drukčije.
+func (u UredjajLetve) Neprovjereno() bool { return u.greska }
 
 // KvarIz slaže stanje kvara letve iz ručnih oznaka i stanja uređaja;
 // greskaOznaka javlja da se ručne oznake nisu dale pročitati.
 func KvarIz(oznake []models.KvarUredjaja, greskaOznaka bool, u UredjajLetve) KvarLetve {
 	return KvarLetve{provjereno: true, oznake: oznake, kvarovi: u.kvarovi, cekaOd: u.cekaOd, greska: greskaOznaka || u.greska}
 }
+
+// Neprovjeren javlja da se kvar letve ne da provjeriti (oznake ili stanje
+// uređaja se nisu dali pročitati): vrijednosti uređaja izvan poznatog
+// kvara su tada slučaj C.
+func (k KvarLetve) Neprovjeren() bool { return k.greska }
 
 // PodOznakom javlja je li očitanje o vrijednost uređaja pod ručnom oznakom
 // kvara (slučaj A), po punom satu kao Za.

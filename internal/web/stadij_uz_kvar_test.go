@@ -526,6 +526,10 @@ func (dobraSGreskom) ZadnjeZaStadijGdje(context.Context, string, time.Time, func
 	return nil, errors.New("baza je zaključana")
 }
 
+func (dobraSGreskom) LetveIznadPragaOd(context.Context, time.Time) (map[string]bool, error) {
+	return nil, errors.New("baza je zaključana")
+}
+
 // sporaMjerila: kvarovi razdoblja stignu tek kad test pusti; uz samo
 // samo za tu letvu.
 type sporaMjerila struct {
@@ -895,9 +899,9 @@ func TestPopisOznacenaNaPrvojStranici(t *testing.T) {
 }
 
 // Popis čita stanje kvara dvaput, prije i poslije dijeljenja na stranice,
-// ali uređaj koji ne odgovara čeka se najviše jedan rok za cijeli prikaz:
-// stanje označene letve čita prvi prolaz, a uređaj letve iznad praga
-// drugi.
+// ali uređaj koji ne odgovara čeka se najviše jedan rok za cijeli prikaz i
+// kratko čekanje drugog prolaza (150 ms): stanje označene letve čita prvi
+// prolaz, a uređaj letve iznad praga drugi.
 func TestPopisCekaJedanRok(t *testing.T) {
 	kv := &kvaroviZadani{}
 	p := novaPostavaStadija(t, kv)
@@ -921,8 +925,8 @@ func TestPopisCekaJedanRok(t *testing.T) {
 	t.Cleanup(func() { service.RokUredjaja = rok })
 	pocetak := time.Now()
 	popis := zoviKao(t, p.mux, "/readings")
-	if d := time.Since(pocetak); d > 350*time.Millisecond {
-		t.Errorf("popis je čekao %v, a rok je %v", d, service.RokUredjaja)
+	if d := time.Since(pocetak); d > 500*time.Millisecond {
+		t.Errorf("popis je čekao %v, a rok je %v i 150 ms", d, service.RokUredjaja)
 	}
 	if z := znackaPopisaRe.FindStringSubmatch(popis); z == nil || !strings.HasPrefix(z[1], "Redovna obrana (iz očitanja ") || !strings.HasSuffix(z[1], " · nije provjereno") {
 		t.Errorf("letva čiji kvar nije stigao nije neprovjerena: %q", znackaPopisaRe.FindStringSubmatch(popis))
@@ -1032,8 +1036,11 @@ func TestBezDobrogURetku(t *testing.T) {
 // Ispod svih pragova rečenica o kvaru na vrhu stranice ostaje u B (uređaj
 // koji stoji prenisko ili čeka ručno očitanje može skrivati visoku vodu),
 // ali se ne ponavlja uz okvir prepoznatog kvara; u C je nema, jer „nije
-// provjereno” govori o stadiju.
+// provjereno” govori o stadiju. Stadij je u B iz zadnjeg dobrog (398 cm).
 func TestRecenicaIspodPragova(t *testing.T) {
+	izDobrog := func(p *postavaStadija) string {
+		return "Redovna obrana (iz očitanja " + satDobrog(p.sat.Add(-5*time.Hour), time.Now()) + ", 398 cm) · nije potvrđeno"
+	}
 	nisko := func(t *testing.T, p *postavaStadija) {
 		t.Helper()
 		cm := 250
@@ -1048,7 +1055,7 @@ func TestRecenicaIspodPragova(t *testing.T) {
 		p := novaPostavaStadija(t, kv)
 		nisko(t, p)
 		p.cekaRucno(kv)
-		if v := p.prikaz(t); v.vrh != "" || v.okvir || v.vrhKvara != "Mjerni uređaj čeka ručno očitanje." {
+		if v := p.prikaz(t); v.vrh != izDobrog(p) || v.okvir || v.vrhKvara != "Mjerni uređaj čeka ručno očitanje." {
 			t.Errorf("vrh %q, okvir %v, rečenica %q", v.vrh, v.okvir, v.vrhKvara)
 		}
 	})
@@ -1057,7 +1064,7 @@ func TestRecenicaIspodPragova(t *testing.T) {
 		p := novaPostavaStadija(t, kv)
 		nisko(t, p)
 		kv.stanje = map[string]*plato.Kvar{p.luka.Code: {Vrsta: plato.Zaglavljen, Od: p.sat.Add(-2 * time.Hour), Cm: 250, Traje: true}}
-		if v := p.prikaz(t); v.vrh != "" || !v.okvir || v.vrhKvara != "" {
+		if v := p.prikaz(t); v.vrh != izDobrog(p) || !v.okvir || v.vrhKvara != "" {
 			t.Errorf("vrh %q, okvir %v, rečenica %q", v.vrh, v.okvir, v.vrhKvara)
 		}
 	})

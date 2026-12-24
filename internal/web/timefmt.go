@@ -2,10 +2,18 @@ package web
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"gocop/internal/models"
 )
+
+// agoSaSatom javlja da humanAgo već piše sat očitanja („danas 17:00”,
+// „jučer 17:00”), pa ga pokraj ne treba ponavljati s datumom.
+func agoSaSatom(t time.Time) bool {
+	s := humanAgo(t)
+	return strings.HasPrefix(s, "danas ") || strings.HasPrefix(s, "jučer ")
+}
 
 // humanAgo kaže koliko je trenutak star, kako bi to rekao dežurni:
 // „prije 20 min“, „danas 07:25“, „jučer 07:10“, „prije 3 d“, inače datum

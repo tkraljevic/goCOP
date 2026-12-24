@@ -103,9 +103,12 @@ func redakOcitanja(g models.GaugeSummary, protok ProtokLetve, znak ZnakLetve, sa
 	r.IzvanStadija, r.IzvanStadijaZa = izvanStadijaURetku(g.IzvanStadija, sad)
 	r.Stadij = znackaPopisa(g, sad)
 	r.Neprovjereno = r.Stadij != nil && g.Kvar != nil && g.Kvar.Neprovjereno
-	l := g.Latest
+	l, protok := ocitanjeRetka(g, protok)
 	if l == nil {
 		return r
+	}
+	if l != g.Latest {
+		r.Trend = ""
 	}
 	r.Kad = kadOcitano(l.MeasuredAt, sad)
 	r.Opis = opisOcitanja(*l, protok)
@@ -123,6 +126,20 @@ func redakOcitanja(g models.GaugeSummary, protok ProtokLetve, znak ZnakLetve, sa
 		r.Vrijed = "nije očitan"
 	}
 	return r
+}
+
+// ocitanjeRetka je očitanje koje redak popisa pokazuje, s protokom. Kad je
+// uređaj pod ručnom oznakom kvara (A), to je zadnje dobro očitanje, bez
+// protoka: broj i protok uređaja u kvaru ne stoje kao vodostaj. Bez dobrog
+// redak ima crticu (bezDobrogURetku), pa ni tada nema protoka.
+func ocitanjeRetka(g models.GaugeSummary, protok ProtokLetve) (*models.Reading, ProtokLetve) {
+	if g.Kvar == nil || !g.Kvar.Oznacen {
+		return g.Latest, protok
+	}
+	if g.Kvar.Dobro != nil {
+		return g.Kvar.Dobro, ProtokLetve{}
+	}
+	return g.Latest, ProtokLetve{}
 }
 
 // bezDobrogURetku je siva značka letve u A bez dobrog očitanja; prazno

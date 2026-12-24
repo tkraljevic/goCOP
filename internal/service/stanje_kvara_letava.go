@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"log"
 	"maps"
 	"sort"
@@ -27,9 +28,11 @@ import (
 type SveOznakeKvara func(ctx context.Context) (map[string][]models.KvarUredjaja, error)
 
 // DobraOcitanja daju zadnje očitanje letve čiji vodostaj diže stadij i
-// koje prolazi dobro, od od (repository.ReadingRepository).
+// koje prolazi dobro, od od, i letve (ID postaje) koje su od od bile iznad
+// najnižeg praga (repository.ReadingRepository).
 type DobraOcitanja interface {
 	ZadnjeZaStadijGdje(ctx context.Context, stationID string, od time.Time, dobro func(models.Reading) bool) (*models.Reading, error)
+	LetveIznadPragaOd(ctx context.Context, od time.Time) (map[string]bool, error)
 }
 
 // ProzorDobrog je koliko se unatrag traži zadnje dobro očitanje letve pod
@@ -38,8 +41,15 @@ const ProzorDobrog = 14 * 24 * time.Hour
 
 // RokUredjaja je koliko popis letava čeka stanje mjernih uređaja. Letva čije
 // stanje do tada ne stigne vrijedi kao slučaj C, a čitanje se nastavlja u
-// pozadini, pa ga sljedeći prikaz nađe u pamćenju.
+// pozadini. Stanje kvara koji traje prepoznavanje pamti, pa ga sljedeći
+// prikaz nađe; kvarove razdoblja ne pamti.
 var RokUredjaja = 800 * time.Millisecond
+
+// najmanjeCekanje je koliko svaki sljedeći poziv istog prikaza smije
+// čekati i kad je raniji potrošio cijeli RokUredjaja (SJednimRokom): inače
+// spora označena letva u prvom pozivu ostavi drugom 0 ms, pa ispravne
+// letve dobiju „nije provjereno”.
+const najmanjeCekanje = 150 * time.Millisecond
 
 // rokPozadine je koliko čitanje stanja uređaja smije trajati u pozadini.
 const rokPozadine = 30 * time.Second
@@ -110,20 +120,22 @@ func (p *ProvjeraKvara) Uredjaji(ctx context.Context, sifre []string) map[string
 	return out
 }
 
-// jedanRok je rok i već pročitano stanje kvara označenih letava za jedan
-// prikaz (SJednimRokom).
+// jedanRok je koliko je jedan prikaz već čekao stanje uređaja i već
+// pročitano stanje kvara označenih letava (SJednimRokom).
 type jedanRok struct {
 	mu        sync.Mutex
-	do        time.Time
+	cekao     time.Duration
 	razdoblja map[string]UredjajLetve
 }
 
 type kljucJednogRoka struct{}
 
 // SJednimRokom daje ctx u kojem svi pozivi UzKvar i Uredjaji zajedno
-// čekaju stanje mjernih uređaja najviše jedan RokUredjaja, od prvog
-// čekanja. Stanje označenih letava čita se jednom, a sljedeći poziv uzme
-// pročitano. Za stranicu koja stanje kvara čita više puta (popis Očitanja).
+// čekaju stanje mjernih uređaja najviše jedan RokUredjaja; broji se samo
+// čekanje, ne i ono što prikaz radi između poziva. Svaki sljedeći poziv
+// čeka barem najmanjeCekanje. Stanje označenih letava čita se jednom, a
+// sljedeći poziv uzme pročitano. Za stranicu koja stanje kvara čita više
+// puta (popis Očitanja).
 func SJednimRokom(ctx context.Context) context.Context {
 	return context.WithValue(ctx, kljucJednogRoka{}, &jedanRok{razdoblja: map[string]UredjajLetve{}})
 }
@@ -133,8 +145,9 @@ func jedanRokIz(ctx context.Context) *jedanRok {
 	return r
 }
 
-// cekanje je koliko uRoku još smije čekati: RokUredjaja, a uz SJednimRokom
-// ostatak roka koji je počeo s prvim čekanjem.
+// cekanjeUredjaja je koliko uRoku smije čekati: RokUredjaja, a uz
+// SJednimRokom ono što od roka nije već čekao raniji poziv, ali najmanje
+// najmanjeCekanje (ni više od RokUredjaja).
 func cekanjeUredjaja(ctx context.Context) time.Duration {
 	r := jedanRokIz(ctx)
 	if r == nil {
@@ -142,10 +155,16 @@ func cekanjeUredjaja(ctx context.Context) time.Duration {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.do.IsZero() {
-		r.do = time.Now().Add(RokUredjaja)
+	return max(RokUredjaja-r.cekao, min(najmanjeCekanje, RokUredjaja))
+}
+
+// cekao bilježi koliko je uRoku čekao, uz SJednimRokom.
+func cekao(ctx context.Context, d time.Duration) {
+	if r := jedanRokIz(ctx); r != nil {
+		r.mu.Lock()
+		r.cekao += d
+		r.mu.Unlock()
 	}
-	return max(0, time.Until(r.do))
 }
 
 // procitanoRazdoblje je stanje označene letve sifra koje je već pročitao
@@ -188,10 +207,9 @@ func zapamtiRazdoblja(ctx context.Context, razdoblja map[string]UredjajLetve) {
 }
 
 // uRoku radi posao za svaku šifru, istodobnihUredjaja odjednom, i čeka
-// najviše RokUredjaja (uz SJednimRokom ostatak zajedničkog roka), a kad
-// ctx ima raniji rok, do njega. Šifre čiji posao ne stigne nema u rezultatu, a posao
-// se nastavlja u pozadini (najviše rokPozadine), pa ga sljedeći prikaz nađe
-// u pamćenju prepoznavanja.
+// najviše cekanjeUredjaja, a kad ctx ima raniji rok, do njega. Šifre čiji
+// posao ne stigne nema u rezultatu, a posao se nastavlja u pozadini
+// (najviše rokPozadine).
 func uRoku(ctx context.Context, sifre []string, posao func(context.Context, string) UredjajLetve) map[string]UredjajLetve {
 	var mu sync.Mutex
 	gotovo := map[string]UredjajLetve{}
@@ -220,6 +238,8 @@ func uRoku(ctx context.Context, sifre []string, posao func(context.Context, stri
 		wg.Wait()
 		close(kraj)
 	}()
+	pocetak := time.Now()
+	defer func() { cekao(ctx, time.Since(pocetak)) }()
 	rok := time.NewTimer(cekanjeUredjaja(ctx))
 	defer rok.Stop()
 	select {
@@ -250,11 +270,35 @@ func (p *ProvjeraKvara) ZadnjeDobro(ctx context.Context, stationID string, k Kva
 	return rd, nil
 }
 
-// UredjajiLetava je stanje uređaja letava popisa koje su iznad praga, po
-// šifri (Uredjaji). Samo njima B i C mijenjaju značku, pa se za ostale ne
-// čita. Rezultat se smije pamtiti uz popis; ručne oznake se ne pamte.
+// UredjajiLetava je stanje uređaja letava popisa koje su iznad praga ili su
+// to bile u ProzorDobrog, po šifri (Uredjaji). Samo njima B i C mijenjaju
+// značku, pa se za ostale ne čita. Rezultat se smije pamtiti uz popis;
+// ručne oznake se ne pamte.
 func (p *ProvjeraKvara) UredjajiLetava(ctx context.Context, letve []models.GaugeSummary) map[string]UredjajLetve {
-	return p.Uredjaji(ctx, sifreIznadPraga(letve))
+	return p.Uredjaji(ctx, p.sifreZaUredjaj(ctx, letve))
+}
+
+// sifreZaUredjaj su šifre letava popisa kojima se čita stanje uređaja: one
+// iznad praga i one koje su u ProzorDobrog bile iznad najnižeg praga. U B
+// stadij takve letve ne pada ispod stadija zadnjeg dobrog očitanja (Odluke
+// (23. 12. 2026.)), pa joj treba znati i uređaj koji javlja nisku
+// vrijednost. Kad se te letve ne daju pročitati, ostaju samo one iznad praga.
+func (p *ProvjeraKvara) sifreZaUredjaj(ctx context.Context, letve []models.GaugeSummary) []string {
+	sifre := sifreIznadPraga(letve)
+	if p.dobra == nil {
+		return sifre
+	}
+	bile, err := p.dobra.LetveIznadPragaOd(ctx, p.sada().Add(-ProzorDobrog))
+	if err != nil {
+		log.Printf("letve iznad praga u zadnjih 14 dana se ne daju pročitati: %v", err)
+		return sifre
+	}
+	for _, g := range letve {
+		if naPopisuKvara(g) && !g.Phase.InForce() && bile[g.StationID] {
+			sifre = append(sifre, g.Sifra)
+		}
+	}
+	return sifre
 }
 
 // sifreIznadPraga su šifre letava popisa čije je zadnje očitanje iznad praga.
@@ -294,7 +338,7 @@ func (s *ReadingService) UzKvar(ctx context.Context, p *ProvjeraKvara, letve []m
 		case oznacene[g.Sifra]:
 			out[i].Kvar = s.stadijIzDobrog(ctx, p, g, KvarIz(oznake[g.Sifra], greska, razdoblja[g.Sifra]))
 		case naPopisuKvara(g):
-			out[i].Kvar = kvarIznadPraga(g, KvarIz(oznake[g.Sifra], greska, uredjaji[g.Sifra]))
+			out[i].Kvar = s.kvarUredjaja(ctx, p, g, KvarIz(oznake[g.Sifra], greska, uredjaji[g.Sifra]))
 		}
 	}
 	if len(oznacene) > 0 {
@@ -321,14 +365,38 @@ func oznaceneLetve(letve []models.GaugeSummary, oznake map[string][]models.KvarU
 	return out
 }
 
-// kvarIznadPraga je kvar letve u B ili C uz stadij zadnjeg očitanja; nil
-// bez kvara i ispod svih pragova.
-func kvarIznadPraga(g models.GaugeSummary, k KvarLetve) *models.StadijUzKvar {
+// kvarUredjaja je kvar letve u B ili C; nil bez kvara i ispod svih pragova.
+// U C stadij je iz zadnjeg očitanja. U B je viši od dvaju: iz zadnjeg
+// očitanja i iz zadnjeg dobrog u ProzorDobrog, kao u A (Odluke
+// (23. 12. 2026.)). Uređaj koji javlja nisku vrijednost i čeka ručno
+// očitanje tako ne skine stadij; to smije samo ručna oznaka kvara ili novo
+// ručno očitanje. Kad je viši iz dobrog, Dobro je to očitanje.
+func (s *ReadingService) kvarUredjaja(ctx context.Context, p *ProvjeraKvara, g models.GaugeSummary, k KvarLetve) *models.StadijUzKvar {
 	st := k.Za(*g.Latest)
-	if st.Slucaj == BezKvara || !g.Phase.InForce() {
+	if st.Slucaj == BezKvara {
 		return nil
 	}
-	return &models.StadijUzKvar{Dodatak: st.Dodatak(), Neprovjereno: st.Slucaj == KvarNeprovjeren, Razlog: st.Razlog, Faza: g.Phase}
+	out := &models.StadijUzKvar{Dodatak: st.Dodatak(), Neprovjereno: st.Slucaj == KvarNeprovjeren, Razlog: st.Razlog, Faza: g.Phase}
+	if st.Slucaj == KvarNepotvrden {
+		s.visiIzDobrog(ctx, p, g, k, out)
+	}
+	if !out.Faza.InForce() {
+		return nil
+	}
+	return out
+}
+
+// visiIzDobrog diže stadij letve u B na stadij zadnjeg dobrog očitanja kad
+// je on viši. Zadnje dobro koje se ne da pročitati ostavlja stadij zadnjeg
+// očitanja.
+func (s *ReadingService) visiIzDobrog(ctx context.Context, p *ProvjeraKvara, g models.GaugeSummary, k KvarLetve, out *models.StadijUzKvar) {
+	d, err := p.ZadnjeDobro(ctx, g.StationID, k)
+	if err != nil || d == nil || d.LevelCm == nil {
+		return
+	}
+	if f, err := s.fazaLetve(ctx, g.StationID, *d.LevelCm); err == nil && f.Severity() > out.Faza.Severity() {
+		out.Faza, out.Dobro = f, d
+	}
 }
 
 // poStadijuUzKvar ponovno slaže popis po stadiju: pregled je poredan po
@@ -351,8 +419,10 @@ func (p *ProvjeraKvara) uredjajiIRazdoblja(ctx context.Context, letve []models.G
 	oznacene map[string]bool, sada time.Time) (map[string]UredjajLetve, map[string]UredjajLetve) {
 	var poslovi []string
 	citajUredjaje := uredjaji == nil
+	var sifre []string
 	if citajUredjaje {
-		for _, s := range sifreIznadPraga(letve) {
+		sifre = p.sifreZaUredjaj(ctx, letve)
+		for _, s := range sifre {
 			poslovi = append(poslovi, "u|"+s)
 		}
 	}
@@ -377,7 +447,7 @@ func (p *ProvjeraKvara) uredjajiIRazdoblja(ctx context.Context, letve []models.G
 	}
 	if citajUredjaje {
 		uredjaji = map[string]UredjajLetve{}
-		for _, s := range sifreIznadPraga(letve) {
+		for _, s := range sifre {
 			uredjaji[s] = stigao("u|" + s)
 		}
 	}
@@ -389,35 +459,47 @@ func (p *ProvjeraKvara) uredjajiIRazdoblja(ctx context.Context, letve []models.G
 }
 
 // stadijIzDobrog je stadij letve u slučaju A: iz zadnjeg dobrog očitanja,
-// po pragovima letve. k zna kvarove u ProzorDobrog. Kad se kvar ne da
-// provjeriti ili se zadnje dobro ne da pročitati, letva ostaje uz „nije
-// provjereno”, a ne nestane s popisa.
+// po pragovima letve. k zna kvarove u ProzorDobrog. Uz stadij piše „nije
+// provjereno” kad se zadnje dobro ne da pročitati, kad je vrijednost
+// uređaja čiji se kvar ne da provjeriti (C) ili kad se ne daju pročitati
+// pragovi letve; ručno očitanje je provjereno. Bez dobrog piše kad se kvar
+// ne da provjeriti, jer se ne zna je li dobrog stvarno nema. Letva tako
+// ostaje na popisu, a ne nestane.
 func (s *ReadingService) stadijIzDobrog(ctx context.Context, p *ProvjeraKvara, g models.GaugeSummary, k KvarLetve) *models.StadijUzKvar {
 	d, err := p.ZadnjeDobro(ctx, g.StationID, k)
-	out := &models.StadijUzKvar{Oznacen: true, Razlog: RazlogKvaraOperatera, Faza: models.PhaseUnknown, Dobro: d,
-		Neprovjereno: k.greska || err != nil}
-	if out.Neprovjereno {
-		out.Dodatak = StanjeOcitanja{Slucaj: KvarNeprovjeren}.Dodatak()
-	}
+	out := &models.StadijUzKvar{Oznacen: true, Razlog: RazlogKvaraOperatera, Faza: models.PhaseUnknown, Dobro: d}
+	neprovjereno := err != nil || d == nil && k.greska
 	if d != nil && d.LevelCm != nil {
-		out.Faza = s.fazaLetve(ctx, g.StationID, *d.LevelCm)
+		f, errPraga := s.fazaLetve(ctx, g.StationID, *d.LevelCm)
+		out.Faza = f
+		neprovjereno = neprovjereno || errPraga != nil || k.Za(*d).Slucaj == KvarNeprovjeren
+	}
+	if neprovjereno {
+		out.Neprovjereno, out.Dodatak = true, StanjeOcitanja{Slucaj: KvarNeprovjeren}.Dodatak()
 	}
 	return out
 }
 
-// fazaLetve je stadij vodostaja cm po pragovima letve; PhaseUnknown kad se
-// letva ne da pročitati.
-func (s *ReadingService) fazaLetve(ctx context.Context, stationID string, cm int) models.DefensePhase {
+// fazaLetve je stadij vodostaja cm po pragovima letve; uz grešku
+// PhaseUnknown, kad se letva ne da pročitati.
+func (s *ReadingService) fazaLetve(ctx context.Context, stationID string, cm int) (models.DefensePhase, error) {
 	if s == nil || s.stationRepo == nil {
-		return models.PhaseUnknown
+		return models.PhaseUnknown, errBezPragova
 	}
 	id, err := uuid.Parse(stationID)
 	if err != nil {
-		return models.PhaseUnknown
+		return models.PhaseUnknown, err
 	}
 	st, err := s.stationRepo.GetStationByID(ctx, id)
-	if err != nil || st == nil {
-		return models.PhaseUnknown
+	if err == nil && st == nil {
+		err = errBezPragova
 	}
-	return st.CalculateDefensePhase(cm)
+	if err != nil {
+		log.Printf("pragovi letve %s se ne daju pročitati: %v", stationID, err)
+		return models.PhaseUnknown, err
+	}
+	return st.CalculateDefensePhase(cm), nil
 }
+
+// errBezPragova: letva čiji se pragovi traže nije nađena.
+var errBezPragova = errors.New("letva nije nađena")

@@ -320,6 +320,9 @@ type ReadingHistoryData struct {
 	VrhKvara       string
 	VrhIzDobrog    bool
 	VrhBezDobrog   bool
+	// VrhStadij je značka stadija na vrhu kad je u B iz zadnjeg dobrog
+	// očitanja, a ne iz zadnjeg (vrhUB); nil inače
+	VrhStadij *ZnackaStadija
 
 	// Presjek korita ispod grafa: gdje se voda nalazi u koritu. Ne pod istu
 	// os kao graf — korito je na Batini 1.643 cm, a graf niske vode 16 —

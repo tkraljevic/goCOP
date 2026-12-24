@@ -427,7 +427,7 @@ func karticaVodostajaMjesta(letve []models.GaugeSummary, prije func(models.Gauge
 			p = prije(g)
 		}
 		r := redakLetve(g, p, sad)
-		if !g.Phase.InForce() {
+		if !g.FazaUzKvar().InForce() {
 			r.Oznaka, r.Hitno = nil, false
 		}
 		if d := dionice[g.StationID]; d != "" {
