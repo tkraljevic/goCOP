@@ -2,6 +2,7 @@ package prognoza
 
 import (
 	"maps"
+	"slices"
 
 	"gocop/internal/plato"
 )
@@ -31,11 +32,14 @@ func (s sirovoOcitanje) imaRucniVodostaj() bool {
 
 // oznaciNeslaganje označi ručna očitanja koja se s uređajem ne slažu, od
 // prvog u nizu (plato.Kvar.RucnaOd) do onoga koje je pokrenulo čekanje k.
+// Očitanje točno u pola sata stoji i u satu prije (poSatu), pa se označi i
+// taj sat: inače bi ručno bilo samo sebi prethodno, a uređaj prije njega
+// ostao u računu.
 func oznaciNeslaganje(sati map[int64]sirovoOcitanje, k plato.Kvar) {
 	if k.RucnaOd.IsZero() {
 		return
 	}
-	for t := satOcitanja(k.RucnaOd.Unix()); t <= k.Od.Unix()/3600; t++ {
+	for t := slices.Min(SatiZaOcitanje(k.RucnaOd.Unix())); t <= k.Od.Unix()/3600; t++ {
 		if s := sati[t]; s.imaRucniVodostaj() {
 			s.neSlazeSe = true
 			sati[t] = s

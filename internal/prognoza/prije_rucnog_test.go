@@ -572,13 +572,16 @@ func TestPrijeRucnogViseZaredom(t *testing.T) {
 		rast       int // cm na sat
 		skok       float64
 		bezSusjeda bool
+		minuta     int
 	}{
-		"svaki sat":                {[]int{60, 61, 62, 63, 64}, 12, 12, true},
-		"svaka 3 sata":             {[]int{40, 43, 46, 49, 52, 55}, 4, 4, true},
-		"svaka 3 sata, uz susjeda": {[]int{40, 43, 46, 49, 52, 55}, 4, 4, false},
-		"dugi razmaci":             {[]int{50, 62, 76}, 2, 8, false}, // val susjeda od 6 cm
-		"dugi pa kratki":           {[]int{31, 55, 58}, 2, 8, false},
-		"kratki pa dugi":           {[]int{31, 37, 61}, 2, 8, false},
+		"svaki sat":                 {[]int{60, 61, 62, 63, 64}, 12, 12, true, 25},
+		"svaka 3 sata":              {[]int{40, 43, 46, 49, 52, 55}, 4, 4, true, 25},
+		"svaka 3 sata, uz susjeda":  {[]int{40, 43, 46, 49, 52, 55}, 4, 4, false, 25},
+		"svaka 3 sata, u pola sata": {[]int{40, 43, 46, 49, 52, 55}, 4, 6, true, 30},
+		"dugi razmaci":              {[]int{50, 62, 76}, 2, 8, false, 25}, // val susjeda od 6 cm
+		"dugi razmaci, u pola sata": {[]int{50, 62, 76}, 2, 9, false, 30},
+		"dugi pa kratki":            {[]int{31, 55, 58}, 2, 8, false, 25},
+		"kratki pa dugi":            {[]int{31, 37, 61}, 2, 8, false, 25},
 	} {
 		p := novaPrijeRucnog(t, svaki)
 		if x.bezSusjeda {
@@ -587,9 +590,9 @@ func TestPrijeRucnogViseZaredom(t *testing.T) {
 		prvo := x.sati[0]
 		for i, h := range x.sati {
 			cm := 100 + x.rast*(h-prvo)
-			p.rucno(h, cm)
+			p.rucnoU(h, x.minuta, cm)
 			ulaz := p.ulaz()
-			if skok := najveciSkok(t, ulaz, prvo-5, h); skok > x.skok {
+			if skok := najveciSkok(t, ulaz, prvo-5, h+x.minuta/30); skok > x.skok {
 				t.Errorf("%s: poslije %d. ručnog skok od %v cm u satu, želim najviše %v", ime, i+1, skok, x.skok)
 			}
 			if i > 0 && ulaz[h] != float64(cm) {
@@ -600,6 +603,34 @@ func TestPrijeRucnogViseZaredom(t *testing.T) {
 					t.Errorf("%s: %d. sat, prije ručnog koje se slaže: %v, želim 100", ime, h, ulaz[h])
 				}
 			}
+		}
+	}
+}
+
+// Očitanje točno u pola sata pripada i satu prije i satu poslije. Nije samo
+// sebi prethodno, pa sati uređaja prije njega ne ulaze, ni kad je u pola sata
+// prethodno ručno.
+func TestPrijeRucnogUPolaSata(t *testing.T) {
+	for ime, x := range map[string]struct {
+		a, minutaA, cmA, b, minutaB, cmB int
+		skok                             float64
+	}{
+		"kratak razmak":        {76, 0, 104, 80, 30, 148, 11},
+		"dug razmak":           {56, 0, 100, 80, 30, 148, 9},
+		"i prethodno":          {76, 30, 104, 80, 30, 144, 14},
+		"samo prethodno":       {76, 30, 104, 80, 0, 140, 12},
+		"prethodno sat ranije": {79, 30, 104, 80, 30, 116, 12},
+	} {
+		p := novaPrijeRucnog(t, svaki)
+		p.rucnoU(x.a, x.minutaA, x.cmA)
+		p.rucnoU(x.b, x.minutaB, x.cmB)
+		ulaz := p.ulaz()
+		sat := x.b + x.minutaB/30 // pola sata ide gore
+		if skok := najveciSkok(t, ulaz, x.a-5, sat); skok > x.skok {
+			t.Errorf("%s: skok od %v cm u satu, želim najviše %v", ime, skok, x.skok)
+		}
+		if ulaz[sat] != float64(x.cmB) {
+			t.Errorf("%s: u satu ručnog %v, želim %d", ime, ulaz[sat], x.cmB)
 		}
 	}
 }
