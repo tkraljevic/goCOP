@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -110,10 +111,25 @@ func TestPunjenjeUzStariUpisBezObrane(t *testing.T) {
 	if _, err := puni(100); err == nil || !strings.Contains(err.Error(), "na terenu stoji 40") {
 		t.Errorf("punjenje vreća kojih nema: %v", err)
 	}
+	// ni uz odabranu obranu, kojoj i dalje piše 100
+	vrati := func(k float64) string {
+		_, err := s.Provedi(ctx, u, uprava, Zahvat{Vrsta: models.PrometPovrat, SkladisteID: sk.ID, VrstaID: mpVrece, Oblik: models.OblikPrazno, Kolicina: k, AreaID: 34, SectionCode: "B.34.1", JournalID: obrana})
+		return fmt.Sprint(err)
+	}
+	if p := vrati(60); !strings.Contains(p, "ukupno stoji 40, a upisano je 60") || !strings.Contains(p, "Upiši najviše 40.") {
+		t.Errorf("povrat vreća kojih nema, uz obranu: %s", p)
+	}
+	// kad ni uz obranu nema toliko, broj je krivo upisan i o starom se upisu ne govori
+	if p := vrati(400); p == "<nil>" || strings.Contains(p, "bez odabrane obrane") {
+		t.Errorf("povrat više od obrane: %s", p)
+	}
 	if redci, err := puni(40); err != nil || redci[0].JournalID != obrana {
 		t.Errorf("punjenje preostalih: %+v, %v", redci, err)
 	}
 	if _, err := puni(1); err == nil {
 		t.Error("napunjeno je više vreća nego što ih ima")
+	}
+	if p := vrati(1); !strings.Contains(p, "više nema te robe") {
+		t.Errorf("povrat kad robe više nema: %s", p)
 	}
 }

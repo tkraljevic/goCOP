@@ -46,6 +46,7 @@ type robaPoObranama struct {
 	jedina    string  // obrana robe, kad je obrana samo jedna
 	bezObrane float64 // roba izdana bez obrane
 	ukupno    float64 // sva roba na mjestu, i s minusima starijih upisa bez obrane
+	uzObranu  map[string]float64
 }
 
 // kljucRetkaTerena je ključ retka na terenu: mjesto, vrsta i oblik
@@ -64,10 +65,11 @@ func (s *MtsService) obraneNaTerenu(ctx context.Context, sektor string) (map[str
 		k := kljucRetkaTerena(st.Teren(), st.VrstaID, st.Oblik)
 		r := out[k]
 		if r == nil {
-			r = &robaPoObranama{}
+			r = &robaPoObranama{uzObranu: map[string]float64{}}
 			out[k] = r
 		}
 		r.ukupno += st.Kolicina
+		r.uzObranu[st.JournalID] += st.Kolicina
 		if st.Kolicina <= 1e-9 {
 			continue
 		}
@@ -127,10 +129,11 @@ func oblikSkidanja(z Zahvat) (oblik string, ima bool) {
 // svih obrana, a roba bi obrani i dalje stajala na terenu, pa bi se mogla
 // vratiti još jednom. Kad na mjestu ni ukupno nema dovoljno, obrana se ne
 // preuzima, pa zahvat odbije provjera zalihe: starije punjenje bez obrane
-// ostavilo je obrani robu koje više nema.
+// ostavilo je obrani robu koje više nema. Zato se ukupno gleda i kad je obrana
+// odabrana (imaNaMjestu).
 func (s *MtsService) obranaSkidanja(ctx context.Context, teren models.MjestoTerena, sektor string, z Zahvat) (string, error) {
 	oblik, skida := oblikSkidanja(z)
-	if z.JournalID != "" || !skida {
+	if !skida {
 		return z.JournalID, nil
 	}
 	obrane, err := s.obraneNaTerenu(ctx, sektor)
@@ -138,6 +141,9 @@ func (s *MtsService) obranaSkidanja(ctx context.Context, teren models.MjestoTere
 		return "", err
 	}
 	r := obrane[kljucRetkaTerena(teren, z.VrstaID, oblik)]
+	if z.JournalID != "" {
+		return z.JournalID, r.imaNaMjestu(z)
+	}
 	if r == nil || r.bezObrane+1e-9 >= z.Kolicina || r.ukupno+1e-9 < z.Kolicina {
 		return "", nil
 	}
@@ -146,6 +152,21 @@ func (s *MtsService) obranaSkidanja(ctx context.Context, teren models.MjestoTere
 			models.PrometNaziv(z.Vrsta))
 	}
 	return r.jedina, nil
+}
+
+// imaNaMjestu odbija skinuti uz obranu više nego što na mjestu ukupno stoji:
+// stariji upis bez obrane skinuo je robu, a obrani i dalje piše da je ondje.
+// Kad ni uz samu obranu nema toliko, zahvat odbija provjera zalihe.
+func (r *robaPoObranama) imaNaMjestu(z Zahvat) error {
+	if r == nil || r.ukupno+1e-9 >= z.Kolicina || r.uzObranu[z.JournalID]+1e-9 < z.Kolicina {
+		return nil
+	}
+	if r.ukupno <= 1e-9 {
+		return fmt.Errorf("%s: ništa nije upisano. Na tom mjestu više nema te robe. Uz obranu još piše jer je roba ranije skinuta bez odabrane obrane.", models.PrometNaziv(z.Vrsta))
+	}
+	ima := kolicinaTekst(r.ukupno)
+	return fmt.Errorf("%s: ništa nije upisano. Na tom mjestu ukupno stoji %s, a upisano je %s. Uz obranu piše više jer je dio ranije skinut bez odabrane obrane. Upiši najviše %s.",
+		models.PrometNaziv(z.Vrsta), ima, kolicinaTekst(z.Kolicina), ima)
 }
 
 // ObraneSRobom su obrane uz koje u sektoru na terenu još stoji roba. Roba
