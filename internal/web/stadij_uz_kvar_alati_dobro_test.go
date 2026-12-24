@@ -150,6 +150,26 @@ func TestAlatiBezDobrogBezVodostaja(t *testing.T) {
 	}
 }
 
+// „Provjera ne radi” govori o današnjem stanju: get_readings ga piše uz
+// očitanja zadnjih 14 dana, a uz starija samo prag, kao stranica letve.
+func TestAlatiProvjeraNeRadiStaraOcitanja(t *testing.T) {
+	kv := &kvaroviZadani{greska: errors.New("baza je zaključana")}
+	p := novaPostavaStadija(t, kv)
+	p.zamijeniOcitanja(t, []models.Reading{p.uredjajU(p.sat.Add(-20*24*time.Hour), 412), p.uredjajU(p.sat.Add(-time.Hour), 412)})
+	var o pomocnik.OdgovorOcitanja
+	zoviAlat(t, p.izvoriAlata(p.prov), "get_readings", `{"station":"`+p.luka.Code+`","days":30}`, &o)
+	if len(o.Readings) != 2 {
+		t.Fatalf("očitanja: %+v", o.Readings)
+	}
+	novo, staro := o.Readings[0], o.Readings[1]
+	if novo.ThresholdStatus != pomocnik.PragNeprovjeren || novo.ThresholdNote != service.RazlogProvjeraNeRadi {
+		t.Errorf("novo: %+v", novo)
+	}
+	if staro.Threshold != "prag izvanredne obrane" || staro.ThresholdStatus != "" || staro.ThresholdNote != "" {
+		t.Errorf("staro: %+v", staro)
+	}
+}
+
 // Kad je zadnje dobro očitanje ručno, provjereno je i dok provjera kvara ne
 // radi: ni jedan alat uz prag iz njega ne piše „nije provjereno”, kao ni
 // zaslon.

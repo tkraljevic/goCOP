@@ -460,6 +460,7 @@ func (iz IzvoriOcitanja) pragoviUzKvar(ctx context.Context, st models.Station, r
 		return pragoviSada(st, nil)
 	}
 	sad := iz.Sat()
+	// bez iz.Stadij k je prazan, pa nema ni A ni B
 	k, bez := iz.kvarLetveZa(ctx, &st, sad)
 	s := k.Za(*rd)
 	if neprovjerenoStaro(s, *rd, sad) {
@@ -467,12 +468,12 @@ func (iz IzvoriOcitanja) pragoviUzKvar(ctx context.Context, st models.Station, r
 	}
 	if k.UredjajOznacen(*rd, sad) {
 		// i uređaj koji od oznake šuti, kao na zaslonu
-		d, err := iz.zadnjeDobro(ctx, st, k)
+		d, err := iz.Stadij.ZadnjeDobro(ctx, st.ID.String(), k)
 		return pragoviIzDobrog(st, d, izDobrog(service.RazlogKvaraOperatera, d, err != nil || k.DobroNeprovjereno(d)))
 	}
 	faza := iz.Ocitanja.PhaseFor(&st, rd.LevelCm)
 	if s.Slucaj == service.KvarNepotvrden {
-		d, err := iz.zadnjeDobro(ctx, st, k)
+		d, err := iz.Stadij.ZadnjeDobro(ctx, st.ID.String(), k)
 		switch {
 		case err != nil && !faza.InForce():
 			return pragoviIzDobrog(st, nil, izDobrog(s.Razlog, nil, true))
@@ -483,15 +484,6 @@ func (iz IzvoriOcitanja) pragoviUzKvar(ctx context.Context, st models.Station, r
 	out := pragoviSada(st, rd.LevelCm)
 	out.StadijUzKvarJa = stadijUzKvar(s, *rd, bez, faza.InForce())
 	return out
-}
-
-// zadnjeDobro je zadnje dobro očitanje letve (StadijKvara.ZadnjeDobro); nil
-// na računalu koje kvar ne provjerava.
-func (iz IzvoriOcitanja) zadnjeDobro(ctx context.Context, st models.Station, k service.KvarLetve) (*models.Reading, error) {
-	if iz.Stadij == nil {
-		return nil, nil
-	}
-	return iz.Stadij.ZadnjeDobro(ctx, st.ID.String(), k)
 }
 
 // pragoviIzDobrog su pragovi letve prema zadnjem dobrom očitanju d, uz
