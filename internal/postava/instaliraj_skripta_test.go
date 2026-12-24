@@ -73,10 +73,14 @@ KAO_KORISNIK=gocop exec "$@"
 			t.Skipf("nema %s", ime)
 		}
 		// uz CP_PADA lažni cp napiše pola datoteke i javi grešku, kao kad
-		// se disk napuni
+		// se disk napuni, a uz RM_PADA lažni rm ne briše datoteku tog imena
 		pad := ""
-		if ime == "cp" {
+		switch ime {
+		case "cp":
 			pad = `if [ -n "$CP_PADA" ]; then for zadnji; do :; done; echo krnje >"$zadnji"; exit 1; fi
+`
+		case "rm":
+			pad = `for put; do if [ "${put##*/}" = "$RM_PADA" ]; then echo "rm: $put: ne da se obrisati" >&2; exit 1; fi; done
 `
 		}
 		pisi(ime, fmt.Sprintf(`[ "$KAO_KORISNIK" = gocop ] || echo "%s $*" >>"$ZAPISI/izvan.txt"
@@ -253,6 +257,52 @@ func TestInstalirajKopijaBaze(t *testing.T) {
 			t.Errorf("ostatak ranije prekinute kopije nije obrisan: %v", err)
 		}
 	})
+
+	// uz ostatak WAL-a kopija nije dovršena: briše se prije ostatka, a kad se
+	// ne da obrisati, ostatak ostaje, ne broji se među tri i instalacija ide dalje
+	for _, slucaj := range []struct{ ime, neDaSe, poruka, ostaje string }{
+		{"nedovršena kopija nestaje s ostatkom", "", "",
+			"gocop-b.db gocop-c.db gocop-novo.db gocop-novo.db-wal"},
+		{"nedovršena kopija koja se ne da obrisati", "gocop-d.db", "gocop-d.db nije dovršena i ne da se obrisati, pa se ne računa kao kopija\n",
+			"gocop-b.db gocop-c.db gocop-d.db gocop-d.db-wal.dio gocop-novo.db gocop-novo.db-wal"},
+	} {
+		t.Run(slucaj.ime, func(t *testing.T) {
+			podaci := novaMapa(t)
+			kopije := filepath.Join(podaci, "kopije")
+			if err := os.Mkdir(kopije, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			pisi(t, filepath.Join(podaci, "gocop.db"), "baza", 0)
+			pisi(t, filepath.Join(podaci, "gocop.db-wal"), "wal", 0)
+			for i, ime := range []string{"gocop-d.db", "gocop-c.db", "gocop-b.db", "gocop-a.db"} { // d je najnovija
+				pisi(t, filepath.Join(kopije, ime), ime, time.Duration(i+1)*time.Hour)
+			}
+			pisi(t, filepath.Join(kopije, "gocop-d.db-wal.dio"), "krnje", time.Hour)
+			pisi(t, filepath.Join(kopije, "gocop-e.db-wal.dio"), "bez kopije", time.Hour)
+			pisi(t, filepath.Join(kopije, "gocop-e.db.dio"), "krnje", time.Hour)
+			izlaz, izvan, _, err := pokreniKopiju(t, funkcija, podaci, "novo", "RM_PADA="+slucaj.neDaSe)
+			if err != nil {
+				t.Fatalf("%v: %s", err, izlaz)
+			}
+			if izvan != "" {
+				t.Errorf("izvan runusera: %s", izvan)
+			}
+			if jest := strings.Contains(izlaz, "nije dovršena"); jest != (slucaj.poruka != "") || !strings.Contains(izlaz, slucaj.poruka) {
+				t.Errorf("poruka: %q", izlaz)
+			}
+			ulazi, err := os.ReadDir(kopije)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var imena []string
+			for _, u := range ulazi {
+				imena = append(imena, u.Name())
+			}
+			if ima := strings.Join(imena, " "); ima != slucaj.ostaje {
+				t.Errorf("kopije: %s, a treba %s", ima, slucaj.ostaje)
+			}
+		})
+	}
 
 	t.Run("nečitljiva baza prekida", func(t *testing.T) {
 		if os.Geteuid() == 0 {
