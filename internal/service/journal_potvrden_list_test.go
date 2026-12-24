@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"gocop/internal/models"
 	"gocop/internal/weather"
@@ -75,5 +77,40 @@ func TestPotvrdenListNePrimaVrijemeIVodostaje(t *testing.T) {
 	}
 	if poziva.Load() != 2 { // pri otvaranju lista i jednom gumbom
 		t.Errorf("prilike povučene %d puta, želim dvaput", poziva.Load())
+	}
+}
+
+// Kad vremenska usluga za traženi sat nema temperaturu, na list se ništa ne
+// upisuje, a poruka kaže da podataka nema. Kad nema tlaka, tlak ostaje prazan.
+func TestFillWeatherBezPodatkaNeUpisujeNulu(t *testing.T) {
+	dan := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+
+	bezTemp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"hourly":{"time":["2026-12-24T12:00"],"temperature_2m":[null],"wind_speed_10m":[null],"surface_pressure":[null],"precipitation":[null],"weather_code":[null]}}`))
+	}))
+	t.Cleanup(bezTemp.Close)
+	s := &JournalService{weather: &weather.Client{BaseURL: bezTemp.URL, Archive: bezTemp.URL}}
+	sh := &models.JournalSheet{Date: dan}
+	if err := s.fillWeather(context.Background(), sh, 45.55, 18.69); err == nil || !strings.Contains(err.Error(), "nema podataka") {
+		t.Fatalf("bez temperature: greška %v", err)
+	}
+	if sh.Temperature != nil || sh.Pressure != nil || sh.WindFrom != nil || sh.Conditions != "" || sh.WeatherSource != "" {
+		t.Errorf("list je ipak popunjen: %+v", sh)
+	}
+
+	bezTlaka := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"hourly":{"time":["2026-12-24T12:00"],"temperature_2m":[11],"wind_speed_10m":[14.4],"surface_pressure":[null],"precipitation":[0],"weather_code":[3]}}`))
+	}))
+	t.Cleanup(bezTlaka.Close)
+	s.weather = &weather.Client{BaseURL: bezTlaka.URL, Archive: bezTlaka.URL}
+	sh = &models.JournalSheet{Date: dan}
+	if err := s.fillWeather(context.Background(), sh, 45.55, 18.69); err != nil {
+		t.Fatalf("bez tlaka: %v", err)
+	}
+	if sh.Temperature == nil || *sh.Temperature != 11 {
+		t.Errorf("temperatura: %v", sh.Temperature)
+	}
+	if sh.Pressure != nil {
+		t.Errorf("prazan tlak je upisan kao %v", *sh.Pressure)
 	}
 }

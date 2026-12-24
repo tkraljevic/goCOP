@@ -42,13 +42,13 @@ const (
 
 type response struct {
 	Hourly struct {
-		Time        []string  `json:"time"`
-		Temperature []float64 `json:"temperature_2m"`
-		Wind        []float64 `json:"wind_speed_10m"`
-		Gusts       []float64 `json:"wind_gusts_10m"`
-		Pressure    []float64 `json:"surface_pressure"`
-		Precip      []float64 `json:"precipitation"`
-		Code        []int     `json:"weather_code"`
+		Time        []string   `json:"time"`
+		Temperature []*float64 `json:"temperature_2m"`
+		Wind        []*float64 `json:"wind_speed_10m"`
+		Gusts       []*float64 `json:"wind_gusts_10m"`
+		Pressure    []*float64 `json:"surface_pressure"`
+		Precip      []*float64 `json:"precipitation"`
+		Code        []*int     `json:"weather_code"`
 	} `json:"hourly"`
 	Reason string `json:"reason"`
 }
@@ -128,7 +128,7 @@ func satIzVremena(ts string) (int, bool) {
 
 // provjeriSate javlja grešku kad podataka nema ili kad nijedno vrijeme nije
 // u očekivanom obliku
-func provjeriSate(vremena []string, temperature []float64) error {
+func provjeriSate(vremena []string, temperature []*float64) error {
 	if len(vremena) == 0 || len(temperature) != len(vremena) {
 		return fmt.Errorf("vremenska usluga nema podataka za taj dan")
 	}
@@ -145,9 +145,9 @@ func summarize(r response, hour int) (*Day, error) {
 	if err := provjeriSate(h.Time, h.Temperature); err != nil {
 		return nil, err
 	}
-	at := func(vals []float64, i int) float64 {
-		if i < len(vals) {
-			return vals[i]
+	at := func(vals []*float64, i int) float64 {
+		if i < len(vals) && vals[i] != nil {
+			return *vals[i]
 		}
 		return math.NaN()
 	}
@@ -175,8 +175,8 @@ func summarize(r response, hour int) (*Day, error) {
 			if g := at(h.Gusts, i); !math.IsNaN(g) {
 				d.WindTo = math.Max(d.WindTo, g/3.6)
 			}
-			if i < len(h.Code) {
-				codes[h.Code[i]]++
+			if i < len(h.Code) && h.Code[i] != nil {
+				codes[*h.Code[i]]++
 			}
 		}
 	}
@@ -184,6 +184,9 @@ func summarize(r response, hour int) (*Day, error) {
 		idx = len(h.Time) / 2
 	}
 	d.Temperature = at(h.Temperature, idx)
+	if math.IsNaN(d.Temperature) {
+		return nil, errors.New("vremenska usluga nema podataka za taj dan")
+	}
 	d.Pressure = at(h.Pressure, idx)
 	if math.IsInf(d.WindFrom, 1) {
 		d.WindFrom, d.WindTo = 0, 0

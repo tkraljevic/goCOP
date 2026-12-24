@@ -149,10 +149,11 @@ func TestFetchBezVeze(t *testing.T) {
 // Kad traženog sata nema, uzima se sredina dana; bez vjetra u radnom danu
 // vjetar je nula, a ne beskonačno; nepotpuni nizovi ne ruše sažetak.
 func TestSazetakBezTrazenogSata(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
 	var r response
 	r.Hourly.Time = []string{"2023-08-21T00:00", "2023-08-21T01:00", "2023-08-21T02:00", "2023-08-21T23:00"}
-	r.Hourly.Temperature = []float64{14, 15, 16, 17}
-	r.Hourly.Pressure = []float64{1001, 1002}
+	r.Hourly.Temperature = []*float64{f(14), f(15), f(16), f(17)}
+	r.Hourly.Pressure = []*float64{f(1001), f(1002)}
 	d, err := summarize(r, 12)
 	if err != nil {
 		t.Fatal(err)

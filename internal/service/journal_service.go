@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -541,8 +542,12 @@ func (s *JournalService) fillWeather(ctx context.Context, sh *models.JournalShee
 	if err != nil {
 		return err
 	}
-	t, wf, wt, p, pr := d.Temperature, d.WindFrom, d.WindTo, d.Pressure, d.Precipitation
-	sh.Temperature, sh.WindFrom, sh.WindTo, sh.Pressure, sh.Precipitation = &t, &wf, &wt, &p, &pr
+	t, wf, wt, pr := d.Temperature, d.WindFrom, d.WindTo, d.Precipitation
+	sh.Temperature, sh.WindFrom, sh.WindTo, sh.Precipitation = &t, &wf, &wt, &pr
+	if !math.IsNaN(d.Pressure) {
+		p := d.Pressure
+		sh.Pressure = &p
+	}
 	sh.WeatherSource = d.Source
 	if sh.Conditions == "" {
 		sh.Conditions = d.Description
