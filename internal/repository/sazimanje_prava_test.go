@@ -119,24 +119,68 @@ func TestSazimanjePrijeOdlukeNaIzvoru(t *testing.T) {
 	}
 }
 
-// Kad se popis promjena prava ne da pročitati ili brisanje ne uspije, knjiga
-// ostaje cijela.
-func TestSazimanjeUzPromjenuPravaGreskeBaze(t *testing.T) {
-	for _, kvar := range []string{
-		`DROP TABLE prava_na_potvrdi`,
-		`DROP TABLE prava_vlastite`,
-		`DROP TABLE network`,
-		`CREATE TRIGGER kvar BEFORE DELETE ON record_versions BEGIN SELECT RAISE(ABORT, 'kvar'); END`,
-	} {
-		c := noviCvor(t, laptopMreze)
-		u := noviRacun("aanic")
-		nuzno(t, NewUserRepository(c.db, c.rec).CreateUser(&u, nil))
-		nuzno(t, NewUserRepository(c.db, c.rec).UpdateUser(&u))
-		prije := brojVerzijaUKnjizi(t, c)
-		_, err := c.db.Exec(kvar)
-		nuzno(t, err)
-		if _, err := SazmiKnjigu(ctxRaz, c.db, c.rec, time.Now().Add(time.Hour)); err == nil || brojVerzijaUKnjizi(t, c) != prije {
-			t.Errorf("%s: greška %v, verzija %d od %d", kvar, err, brojVerzijaUKnjizi(t, c), prije)
+// Knjiga je sažeta dok je račun još bio običan, a tek poslije dobije upravu.
+// Ranija promjena lozinke tada počne čekati odluku. Kako god administrator
+// odluči, račun i dužnost ostaju i lozinka je ista na sva tri računala, i kad
+// je knjigu saželo računalo s ključem.
+func TestSazimanjePrijeUprave(t *testing.T) {
+	for sazima := range 3 {
+		for _, potvrdi := range []bool{false, true} {
+			m := novaMreza(t, laptopMreze, treceRacunalo)
+			k, b := m.kljucem, m.ostala[0]
+			svi := append([]*cvor{k}, m.ostala...)
+			u := noviRacun("aanic")
+			u.PasswordHash = "pocetna"
+			nuzno(t, m.racuni(k).CreateUser(&u, nil))
+			razmijeniKanalom(t, svi)
+			nuzno(t, m.racuni(b).ChangePassword(u.ID, "nova"))
+			for _, c := range []*cvor{k, b} { // da ta verzija nije zadnja u kanalu
+				y := noviRacun("drugi-" + c.ime)
+				nuzno(t, m.racuni(c).CreateUser(&y, nil))
+			}
+			razmijeniKanalom(t, svi)
+			c, rok := svi[sazima], time.Now().Add(time.Hour)
+			najava, err := ZaSazimanje(ctxRaz, c.rec, rok)
+			nuzno(t, err)
+			obrisano, err := SazmiKnjigu(ctxRaz, c.db, c.rec, rok)
+			if err != nil || obrisano != 0 || najava != 0 {
+				t.Errorf("%s: najavljeno %d, obrisano %d, %v", c.ime, najava, obrisano, err)
+			}
+			d := upravaZa(u.ID)
+			nuzno(t, m.racuni(k).AddDuty(&d))
+			razmijeniKanalom(t, svi)
+			m.pokreni(t)
+			razmijeniKanalom(t, svi)
+			for _, id := range cekajuVerzije(t, k) {
+				if potvrdi {
+					nuzno(t, PotvrdiPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, id, tkoOdlucuje))
+				} else {
+					nuzno(t, OdbijPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, id, tkoOdlucuje))
+				}
+			}
+			razmijeniKanalom(t, svi)
+			m.pokreni(t)
+			lozinka := stupacRacuna(t, k, u.ID, "password_hash")
+			for _, x := range svi {
+				l, uloga := stupacRacuna(t, x, u.ID, "password_hash"), ulogaDuznosti(t, x, d.ID)
+				if l == "" || l != lozinka || uloga != string(d.Role) || len(cekajuVerzije(t, x)) != 0 {
+					t.Errorf("sažeo %s, potvrđeno %v, %s: lozinka %q, uloga %q, čeka %d", c.ime, potvrdi, x.ime, l, uloga, len(cekajuVerzije(t, x)))
+				}
+			}
+		}
+	}
+}
+
+// razmijeniKanalom šalje svakom računalu samo ono što po granici još nema
+func razmijeniKanalom(t *testing.T, svi []*cvor) {
+	t.Helper()
+	for range 2 {
+		for _, a := range svi {
+			for _, b := range svi {
+				if a != b {
+					posaljiKanalom(t, a, b, "")
+				}
+			}
 		}
 	}
 }

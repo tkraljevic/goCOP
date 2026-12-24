@@ -789,14 +789,8 @@ func (r *Recorder) Compact(ctx context.Context, olderThan time.Time, zadrzi ...Z
 // koji drži dva potpisa. Pravila zadrzi čuvaju i druge verzije entiteta
 // (ZadrziPo).
 func (r *Recorder) CompactOsim(ctx context.Context, olderThan time.Time, cuvaj []string, zadrzi ...ZadrziPo) (int64, error) {
-	return r.CompactIn(ctx, r.db, olderThan, cuvaj, zadrzi...)
-}
-
-// CompactIn je CompactOsim u transakciji pozivatelja (tx), za popis cuvaj
-// koji se ne smije promijeniti između čitanja i brisanja
-func (r *Recorder) CompactIn(ctx context.Context, tx Execer, olderThan time.Time, cuvaj []string, zadrzi ...ZadrziPo) (int64, error) {
 	uvjet, args := sazimljive(olderThan, cuvaj, zadrzi)
-	res, err := tx.ExecContext(ctx, `DELETE FROM record_versions WHERE `+uvjet, args...)
+	res, err := r.db.ExecContext(ctx, `DELETE FROM record_versions WHERE `+uvjet, args...)
 	if err != nil {
 		return 0, fmt.Errorf("sažimanje knjige: %w", err)
 	}
@@ -819,7 +813,8 @@ func (r *Recorder) Compactable(ctx context.Context, olderThan time.Time, zadrzi 
 // koji ne prate svi ne zamjenjuje onu koja ide svima. Uz put "$", i kad
 // SQLite sadržaj ne može pročitati kao JSON (npr. dublji je od njegove
 // granice), uspoređuje se zapisani tekst sadržaja: ostaje po jedna verzija
-// svakoga različitog, da takva verzija ne zamijeni drugu.
+// svakoga različitog, da takva verzija ne zamijeni drugu. Bez puta (Kljuc
+// prazan) entitet se uopće ne sažima.
 type ZadrziPo struct {
 	Entity string
 	Kljuc  string
@@ -846,6 +841,11 @@ func sazimljive(olderThan time.Time, cuvaj []string, zadrzi []ZadrziPo) (string,
 		}
 	}
 	for _, z := range zadrzi {
+		if z.Kljuc == "" {
+			uvjet += ` AND entity <> ?`
+			args = append(args, z.Entity)
+			continue
+		}
 		uvjet += `
 		  AND version_id NOT IN (SELECT MAX(version_id) FROM record_versions WHERE entity = ?
 		                         GROUP BY entity_id, archived, channel, json_valid(payload),

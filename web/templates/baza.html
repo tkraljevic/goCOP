@@ -66,7 +66,7 @@
 
 <section class="adm-kartica" aria-labelledby="baz-knjiga">
   <h2 id="baz-knjiga">Knjiga verzija <span class="rac-doseg" title="Vrijedi samo na ovom računalu i ne ide razmjenom.">R</span></h2>
-  <p class="form-help">Svaka izmjena je nova verzija iznad prethodne; to se razmjenjuje. Svaki zapis zadržava svoju zadnju verziju, a obrisani zapisi svoj spomenik, da ih zakašnjelo računalo ne vrati. Sažimanje briše samo stariju povijest izmjena. Akt zadržava i zadnju verziju svake svoje ovjere. Dnevni list vodočuvara koji su pisala dva računala prije sažimanja se upisuje kao nova verzija kakav vrijedi, a list predan na dva računala se ne sažima.</p>
+  <p class="form-help">Svaka izmjena je nova verzija iznad prethodne; to se razmjenjuje. Svaki zapis zadržava svoju zadnju verziju, a obrisani zapisi svoj spomenik, da ih zakašnjelo računalo ne vrati. Sažimanje briše samo stariju povijest izmjena. Računi i dužnosti se ne sažimaju, jer se po njihovoj povijesti odlučuje o pravima. Akt zadržava i zadnju verziju svake svoje ovjere. Dnevni list vodočuvara koji su pisala dva računala prije sažimanja se upisuje kao nova verzija kakav vrijedi, a list predan na dva računala se ne sažima.</p>
   {{with .VrsteUKnjizi}}<ul class="baz-vrste">{{range .}}<li><span>{{.Naziv}}</span><span class="broj">{{.Broj}}</span></li>{{end}}</ul>{{end}}
   <form method="GET" action="/administracija/baza" class="baz-rok">
     <div class="form-group list-polje">{{icon "history"}}<label class="form-label" for="days">Ostavi povijest zadnjih (dana)</label><input type="text" inputmode="numeric" id="days" name="days" class="form-control" value="{{.KeepDays}}"></div>

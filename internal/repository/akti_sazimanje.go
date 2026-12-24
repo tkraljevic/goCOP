@@ -44,7 +44,14 @@ import (
 // Potvrda prava ostaje svaka, po cijelom sadržaju: što vrijedi, računa se iz svih
 // verzija zapisa (valjaneOdluke). Kad bi ostala samo zadnja, potvrdu bi mogla
 // zamijeniti kasnija verzija pod istom oznakom koja ne vrijedi.
+//
+// Računi i dužnosti ne sažimaju se uopće, ni na jednom računalu: po cijeloj
+// njihovoj povijesti odlučuje se koja prava vrijede. Ista izmjena može početi
+// čekati odluku tek kad osoba poslije dobije upravu, pa se unaprijed ne zna
+// koja će ranija verzija trebati. Povijest im je mala.
 var pravilaSazimanja = []ledger.ZadrziPo{
+	{Entity: EntityUsers},
+	{Entity: EntityDuties},
 	{Entity: EntityAkti, Kljuc: "$.ovjera_kod"},
 	{Entity: EntityAkti, Kljuc: "$.storno"},
 	{Entity: EntityAkti, Kljuc: "$.zamjene_skena"},
