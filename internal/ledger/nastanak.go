@@ -90,20 +90,22 @@ func (r *Recorder) upisiNastanak(ctx context.Context, tx *sql.Tx, verzije []Vers
 }
 
 // odvojiPrimljenu čuva razliku između verzije koju je napisalo ovo računalo i
-// one koja je pod njegovim imenom stigla izvana. Kad je takva stigla baš u
-// trenutku iz oznake, nakon popravka bila bi jednaka vlastitoj i računalo bi
-// je potpisalo. Vrijeme primanja joj se zato pomakne za milisekundu, pa
-// ostane bez potpisa, a u dnevnik se zapiše koja je.
+// one koja je pod njegovim imenom stigla izvana ili za koju se to ne zna. Kad
+// je takva stigla baš u trenutku iz oznake, nakon popravka bila bi jednaka
+// vlastitoj, a bez vremena primanja (otprije 0.0.70) brojila bi se među stare
+// vlastite, i računalo bi je potpisalo. Vrijeme primanja joj se zato upiše
+// milisekundu iza nastanka, pa ostane bez potpisa, a u dnevnik se zapiše
+// koja je.
 func (r *Recorder) odvojiPrimljenu(ctx context.Context, tx *sql.Tx, id string, nastanak time.Time) error {
 	res, err := tx.ExecContext(ctx, `UPDATE record_versions SET primljeno = ?
-		WHERE version_id = ? AND node_id = ? AND primljeno = ?`,
+		WHERE version_id = ? AND node_id = ? AND (primljeno IS NULL OR primljeno = ?)`,
 		nastanak.Add(time.Millisecond), id, r.nodeID, nastanak)
 	if err != nil {
 		return err
 	}
 	n, err := res.RowsAffected()
 	if n > 0 {
-		log.Printf("knjiga: verzija %s pod imenom ovog računala stigla je izvana; nakon popravka vremena nastanka ostaje bez potpisa", id)
+		log.Printf("knjiga: za verziju %s pod imenom ovog računala ne zna se je li napisana ovdje; nakon popravka vremena nastanka ostaje bez potpisa", id)
 	}
 	return err
 }

@@ -21,13 +21,13 @@ import (
 // vrijeme iz oznake. Vlastitoj mijenja i vrijeme primanja, pa je naknadni
 // potpis prepozna; potpisanoj skida potpis i javi je. Verzija koja je pod
 // imenom ovog računala stigla izvana ne potpiše se ni kad joj je vrijeme
-// primanja jednako onome iz oznake.
+// primanja jednako onome iz oznake, a ni ona koja vremena primanja nema.
 func TestPopraviNastanak(t *testing.T) {
 	uzNemoguca(t, func(t *testing.T, nemoguce time.Time) {
 		ctx, db := context.Background(), openTestDB(t)
 		rec := New(db, "cop-osijek")
 		prije := time.Now().UTC().Add(-48 * time.Hour).Truncate(time.Millisecond)
-		upisi := func(n int, entitet, autor, potpis string, spomenik bool, nastala, primljena time.Time) string {
+		upisi := func(n int, entitet, autor, potpis string, spomenik bool, nastala time.Time, primljena any) string {
 			id := oznakaU(prije.Add(time.Duration(n)*time.Second), fmt.Sprintf("%012d", n))
 			if _, err := db.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, archived, payload, created_at, primljeno, potpis, kljuc_autora)
 				VALUES (?, ?, ?, ?, ?, '{"a":1}', ?, ?, ?, ?)`, id, entitet, fmt.Sprint("z", n), autor, spomenik, nastala, primljena, potpis, potpis); err != nil {
@@ -44,14 +44,15 @@ func TestPopraviNastanak(t *testing.T) {
 		// pod imenom ovog računala stigla izvana, i to baš u trenutku iz oznake
 		stigla := upisi(7, "users", "cop-osijek", "", false, nemoguce, prije.Add(7*time.Second))
 		tudjaJednaka := upisi(8, "users", "laptop-a", "", false, nemoguce, nemoguce)
+		bezPrimanja := upisi(9, "duties", "cop-osijek", "", false, nemoguce, nil)
 		tekst := func(id, stupac string) (v string) {
-			if err := db.QueryRow(`SELECT CAST(`+stupac+` AS TEXT) FROM record_versions WHERE version_id = ?`, id).Scan(&v); err != nil {
+			if err := db.QueryRow(`SELECT COALESCE(CAST(`+stupac+` AS TEXT), '') FROM record_versions WHERE version_id = ?`, id).Scan(&v); err != nil {
 				t.Fatal(err)
 			}
 			return v
 		}
 		ostalo := `entity || entity_id || node_id || supersedes || archived || payload || schema_version || channel`
-		sve := []string{vlastita, tudja, brisanje, potpisana, ispravna, druga, stigla, tudjaJednaka}
+		sve := []string{vlastita, tudja, brisanje, potpisana, ispravna, druga, stigla, tudjaJednaka, bezPrimanja}
 		bilo, primljeno := map[string]string{}, map[string]string{}
 		for _, id := range sve {
 			bilo[id], primljeno[id] = tekst(id, ostalo), tekst(id, "primljeno")
@@ -65,10 +66,10 @@ func TestPopraviNastanak(t *testing.T) {
 		log.SetOutput(&dnevnik)
 		n, bez, err := rec.PopraviNastanak(ctx, "users", "duties")
 		log.SetOutput(os.Stderr)
-		if zapis := dnevnik.String(); strings.Count(zapis, "ostaje bez potpisa") != 1 || !strings.Contains(zapis, stigla) {
+		if zapis := dnevnik.String(); strings.Count(zapis, "ostaje bez potpisa") != 2 || !strings.Contains(zapis, stigla) || !strings.Contains(zapis, bezPrimanja) {
 			t.Errorf("dnevnik: %s", zapis)
 		}
-		if err != nil || n != 6 || !slices.Equal(bez, []string{potpisana}) {
+		if err != nil || n != 7 || !slices.Equal(bez, []string{potpisana}) {
 			t.Fatalf("popravljeno %d, bez potpisa %v (%v)", n, bez, err)
 		}
 		for i, id := range sve[:4] {
@@ -104,11 +105,13 @@ func TestPopraviNastanak(t *testing.T) {
 		rec.PostaviPotpisnika(func(v Version) (string, string, error) {
 			return razmjena.PotpisiVerziju(kljuc, protokolStarih, podaciStarih(v))
 		})
-		if n, err := rec.PotpisiVlastiteStare(ctx, []string{"users", "duties"}, nil); n != 1 || err != nil {
+		if n, err := rec.PotpisiVlastiteStare(ctx, []string{"users", "duties"}, func(Version) {}); n != 1 || err != nil {
 			t.Fatalf("potpisano %d (%v)", n, err)
 		}
-		if redakStarih(t, rec, stigla).Potpis != "" {
-			t.Error("potpisana je verzija koja je stigla izvana")
+		for _, id := range []string{stigla, bezPrimanja} {
+			if redakStarih(t, rec, id).Potpis != "" {
+				t.Errorf("potpisana je verzija %s, za koju se ne zna je li napisana ovdje", id)
+			}
 		}
 		v := redakStarih(t, rec, vlastita)
 		drugdje := v
