@@ -78,6 +78,7 @@ var obrasciKojiPamte = map[string]string{
 	"area_form.html":            `action="/organizacija/podrucja/save"`,
 	"contractor_form.html":      `action="/firme/save"`,
 	"county_form.html":          `/territories/county/update{{else}}/territories/county/create`,
+	"municipality_form.html":    `/territories/municipality/update{{else}}/territories/municipality/create`,
 }
 
 var rePamceno = regexp.MustCompile(`<input type="hidden"[^>]* id="([^"]+)"[^>]* data-zadrzi>`)
