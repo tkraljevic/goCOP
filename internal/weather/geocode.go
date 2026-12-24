@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -51,18 +52,18 @@ func (g *Geokoder) Nadji(ctx context.Context, upit string) (*Tocka, error) {
 	}
 	res, err := c.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("traženje koordinata nije uspjelo (nema interneta?): %w", err)
+		return nil, neuspjehGeokodera("traženje koordinata nije uspjelo (nema interneta?)", err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("OpenStreetMap je odgovorio %s", res.Status)
+		return nil, neuspjehGeokodera(fmt.Sprintf("OpenStreetMap je odgovorio %d", res.StatusCode), errors.New(res.Status))
 	}
 	var out []struct {
 		Lat, Lon    string
 		DisplayName string `json:"display_name"`
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, najveciOdgovor)).Decode(&out); err != nil {
-		return nil, fmt.Errorf("odgovor OpenStreetMapa nije čitljiv: %w", err)
+		return nil, neuspjehGeokodera("odgovor OpenStreetMapa nije čitljiv", err)
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("za „%s” nije nađeno mjesto; pokušaj samo s gradom", upit)
@@ -72,6 +73,17 @@ func (g *Geokoder) Nadji(ctx context.Context, upit string) (*Tocka, error) {
 		return nil, fmt.Errorf("OpenStreetMap je za „%s” vratio neispravne koordinate; pokušaj ponovno", upit)
 	}
 	return &Tocka{Lat: lat, Lon: lon, Naziv: out[0].DisplayName}, nil
+}
+
+// neuspjehGeokodera vraća hrvatsku poruku korisniku, a tehnički razlog
+// upisuje u dnevnik programa bez adrese upita
+func neuspjehGeokodera(poruka string, razlog error) error {
+	var veza *url.Error
+	if errors.As(razlog, &veza) {
+		razlog = veza.Err
+	}
+	log.Printf("%s: %v", poruka, razlog)
+	return errors.New(poruka)
 }
 
 // koordinate čita širinu i dužinu; ok je netočno kad nisu brojevi ili su

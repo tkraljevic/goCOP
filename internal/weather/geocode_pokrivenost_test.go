@@ -58,17 +58,20 @@ func (o odbijaSve) RoundTrip(*http.Request) (*http.Response, error) {
 	return nil, http.ErrNotSupported
 }
 
-// Greške usluge javljaju se riječima koje korisnik razumije.
+// Greške usluge javljaju se riječima koje korisnik razumije, bez engleskih
+// detalja iz knjižnice; tehnički razlog ide u dnevnik programa.
 func TestNadjiGreske(t *testing.T) {
 	slucajevi := []struct {
-		ime    string
-		status int
-		tijelo string
-		zelim  string
+		ime     string
+		status  int
+		tijelo  string
+		zelim   string
+		zabrani string
+		zapis   string
 	}{
-		{"status", http.StatusTooManyRequests, `[]`, "OpenStreetMap je odgovorio 429"},
-		{"nečitljivo", http.StatusOK, `<html>`, "nije čitljiv"},
-		{"ništa nađeno", http.StatusOK, `[]`, "za „Nigdjevac” nije nađeno mjesto"},
+		{"status", http.StatusTooManyRequests, `[]`, "OpenStreetMap je odgovorio 429", "Too Many Requests", "429 Too Many Requests"},
+		{"nečitljivo", http.StatusOK, `<html>`, "odgovor OpenStreetMapa nije čitljiv", "invalid character", "invalid character"},
+		{"ništa nađeno", http.StatusOK, `[]`, "za „Nigdjevac” nije nađeno mjesto", "", ""},
 	}
 	for _, s := range slucajevi {
 		t.Run(s.ime, func(t *testing.T) {
@@ -77,20 +80,32 @@ func TestNadjiGreske(t *testing.T) {
 				w.Write([]byte(s.tijelo))
 			}))
 			defer srv.Close()
+			zapis := hvatajDnevnik(t)
 			_, err := (&Geokoder{BaseURL: srv.URL}).Nadji(context.Background(), "Nigdjevac")
 			if err == nil || !strings.Contains(err.Error(), s.zelim) {
 				t.Fatalf("greška %v, želim %q", err, s.zelim)
+			}
+			if s.zabrani != "" && strings.Contains(err.Error(), s.zabrani) {
+				t.Errorf("korisnik vidi tehničku grešku: %q", err.Error())
+			}
+			if z := zapis.String(); !strings.Contains(z, s.zapis) || (z == "") != (s.zapis == "") {
+				t.Errorf("dnevnik %q, želim %q", z, s.zapis)
 			}
 		})
 	}
 }
 
-// Kad se poslužitelj ne javi, poruka pita za internet.
+// Kad se poslužitelj ne javi, korisnik dobije samo hrvatsku poruku bez
+// engleske greške i adrese upita, a razlog ide u dnevnik programa.
 func TestNadjiBezVeze(t *testing.T) {
+	zapis := hvatajDnevnik(t)
 	g := &Geokoder{BaseURL: "http://geokoder.test", HTTP: &http.Client{Transport: prekinutaVeza{}}}
 	_, err := g.Nadji(context.Background(), "Osijek")
-	if err == nil || !strings.Contains(err.Error(), "nema interneta") {
+	if err == nil || err.Error() != "traženje koordinata nije uspjelo (nema interneta?)" {
 		t.Fatalf("greška %v", err)
+	}
+	if z := zapis.String(); !strings.Contains(z, "veza prekinuta") || strings.Contains(z, "geokoder.test") {
+		t.Errorf("dnevnik: %q", z)
 	}
 }
 
