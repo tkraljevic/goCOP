@@ -249,6 +249,75 @@ func TestKopijaUzDvaPokretanja(t *testing.T) {
 	}
 }
 
+// Dva pokretanja u istoj sekundi: drugo je stiglo do pola svoje kopije kad
+// prvo završi kopiranje. Prvo tu polovicu ne smije uzeti za svoju, a kopija
+// drugoga na kraju je cijela.
+func TestKopijaUzDvaPokretanjaUIstojSekundi(t *testing.T) {
+	for ime, sWALom := range map[string]bool{"baza s WAL-om": true, "baza bez WAL-a": false} {
+		t.Run(ime, func(t *testing.T) {
+			baza := filepath.Join(t.TempDir(), "gocop.db")
+			upisiBazuSWalom(t, baza, 50)
+			if !sWALom {
+				if err := spojiWAL(baza); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sada := time.Now()
+			drugoNaPola, prvoGotovo, drugoGotovo := make(chan struct{}), make(chan struct{}), make(chan struct{})
+			var druge []string
+			var errDrugo error
+			t.Cleanup(func() { prepisi = io.Copy })
+			prepisi = func(u io.Writer, iz io.Reader) (int64, error) { // prvo pokretanje kopira bazu
+				prepisi = func(u io.Writer, iz io.Reader) (int64, error) { // drugo kopira bazu
+					prepisi = io.Copy
+					pola, err := io.CopyN(u, iz, 2000)
+					close(drugoNaPola)
+					<-prvoGotovo
+					ostatak, _ := io.Copy(u, iz)
+					return pola + ostatak, err
+				}
+				go func() {
+					defer close(drugoGotovo)
+					druge, errDrugo = kopijaPrijeNadogradnje(baza, "0.0.94-alfa", sada)
+				}()
+				<-drugoNaPola
+				return io.Copy(u, iz)
+			}
+			kopije, err := kopijaPrijeNadogradnje(baza, "0.0.94-alfa", sada)
+			if !errors.Is(err, os.ErrNotExist) || len(kopije) != 0 || len(kopijeBaze(t, baza)) != 0 {
+				t.Errorf("prvo pokretanje: %q %v, u mapi %q", kopije, err, kopijeBaze(t, baza))
+			}
+			close(prvoGotovo)
+			<-drugoGotovo
+			if errDrugo != nil || len(druge) != 1 {
+				t.Fatalf("drugo pokretanje: %q %v", druge, errDrugo)
+			}
+			provjeriJednuDatoteku(t, druge[0], 50)
+			if imena := imenaU(t, filepath.Join(filepath.Dir(baza), mapaKopija)); len(imena) != 1 {
+				t.Errorf("u mapi kopija je %q", imena)
+			}
+		})
+	}
+}
+
+// Ostaci se prepoznaju u svim oblicima: od programa, od njegovih ranijih
+// izdanja, od Postave i od instalacije. Gotove kopije i kopije druge baze ostaju.
+func TestOstaciKopijaSvihOblika(t *testing.T) {
+	mapa := t.TempDir()
+	const kopija = "gocop-20261224-060000-0.0.93-alfa.db"
+	ostaju := []string{kopija, kopija + "-shm", kopija + "-wal", "sadrzaj-20261224-060000-0.0.93-alfa.db.dio"}
+	const ranija = "gocop-20261223-060000-0.0.92-alfa.db"
+	for _, ime := range append([]string{ranija + ".dio", ranija + ".dio-wal", ranija + "-wal.dio", ranija + ".IZMISLJENO.dio", ranija + ".IZMISLJENO.dio-wal"}, ostaju...) {
+		if err := os.WriteFile(filepath.Join(mapa, ime), []byte("izmišljeno"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	makniOstatke(mapa, imeKopijeBaze)
+	if imena := imenaU(t, mapa); !slices.Equal(imena, ostaju) {
+		t.Errorf("ostalo je %q, želim %q", imena, ostaju)
+	}
+}
+
 // Kopija koje više nema ne nastaje kao prazna baza kad joj treba upisati WAL
 func TestSpojiWALBezKopije(t *testing.T) {
 	put := filepath.Join(t.TempDir(), "gocop.db"+nastavakRadne)

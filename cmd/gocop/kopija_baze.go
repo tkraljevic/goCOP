@@ -18,6 +18,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -166,9 +167,11 @@ func jeSvjeza(kad, sada time.Time) bool {
 // ne uspije, briše se sve što je dotad napravljeno.
 //
 // Kad se program pokrene dvaput, drugo pokretanje obriše ono što prvo još
-// slaže (makniOstatke). Prvo tada javlja grešku, jer svoje kopije nema.
+// slaže (makniOstatke). Prvo tada javlja grešku, jer svoje kopije nema. Zato
+// svako slaganje ima svoje privremeno ime: pod zajedničkim bi prvo pokretanje
+// iz iste sekunde uzelo za svoju kopiju onu koju drugo još slaže.
 func sloziKopiju(baza, put string) error {
-	radna := put + nastavakRadne
+	radna := put + "." + rand.Text() + nastavakRadne
 	err := kopirajSWalom(baza, radna)
 	if err == nil {
 		if _, err = os.Stat(radna); err != nil {
@@ -215,7 +218,8 @@ func kopirajSWalom(baza, u string) error {
 	return nil
 }
 
-// nastavakRadne nosi kopija dok nije dovršena
+// nastavakRadne nosi kopija dok nije dovršena; po njemu ostatke briše i
+// instalacija za Linux
 const nastavakRadne = ".dio"
 
 // makniRadnu briše nedovršenu kopiju i datoteke uz nju
@@ -237,7 +241,7 @@ func makniOstatke(mapa, ime string) {
 			continue
 		}
 		kopija, bezWALa := strings.CutSuffix(s.Name(), ".db-wal"+nastavakRadne)
-		if !bezWALa && !strings.Contains(s.Name(), ".db"+nastavakRadne) {
+		if _, izaBaze, _ := strings.Cut(s.Name(), ".db"); !strings.Contains(izaBaze, nastavakRadne) {
 			continue
 		}
 		if bezWALa {
