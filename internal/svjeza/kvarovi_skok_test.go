@@ -77,6 +77,22 @@ func TestSkokSamoKrivogIzvora(t *testing.T) {
 	}
 }
 
+// Izvor zna isti sat dati u puni sat i još jednom nekoliko minuta poslije. U
+// arhivu ide samo očitanje punog sata, pa krivo očitanje poslije njega ne
+// izdvaja dobro.
+func TestSkokMimoPunogSata(t *testing.T) {
+	u, koren := cvor(t)
+	skokoviSita(u)
+	for h := 1; h < 24; h++ {
+		upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, h), 300, nil, nil, "")
+	}
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 24, 10).Add(5*time.Minute), 1900, nil, nil, "")
+	ulozi(t, u, 25)
+	if v := vrijednostiArhive(t, koren, "proba"); !slices.Equal(v["spoj"], zapisiSati(0, 22, 300)) || len(popisPrograma(t, koren)) > 0 {
+		t.Errorf("arhiva %v, popis %+v", v["spoj"], popisPrograma(t, koren))
+	}
+}
+
 // Sudi se o vodostaju koji uzima prognoza. Kad je vrijednost uređaja
 // ispravljena po ručnom očitanju, to je ispravljena: krivih 440 uz ispravljenih
 // 300 nije skok, pa sat ostaje u arhivi s ispravljenim vodostajem.

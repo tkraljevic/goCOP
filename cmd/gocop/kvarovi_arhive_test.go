@@ -109,6 +109,33 @@ func TestSkokoviZaArhivu(t *testing.T) {
 	}
 }
 
+// Uređaj je dugo šutio, zatim javio dobrih 255 cm, a voda je onda narasla na
+// 480. Da je 255 dobro, zna se samo po razini prije ispada. Nje u bazi više
+// nema, pa je svježa arhiva uzme iz arhive vodostaja i taj sat uloži.
+func TestSkokoviZaArhivuUzRazinuIzArhive(t *testing.T) {
+	baza, sat := bazaDonjegBroda(t), satBroda
+	if _, err := baza.Exec(`UPDATE readings SET level_cm = CASE WHEN measured_at = ? THEN 255 ELSE 480 END`, sat(0).UTC()); err != nil {
+		t.Fatal(err)
+	}
+	put := filepath.Join(t.TempDir(), "vodostaji.db")
+	arhiva, err := sql.Open("sqlite", put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer arhiva.Close()
+	if _, err := arhiva.Exec(`CREATE TABLE spoj (letva TEXT, velicina TEXT, korak TEXT, vrijeme INTEGER, vrijednost REAL)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := arhiva.Exec(`INSERT INTO spoj VALUES ('donji-brod', 'vodostaj', 'satni', ?, 250)`, sat(-100).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	daj := skokoviZaArhivu(sitoArhive(baza, arhiva, ovisnostiPrognoze{strogo: kvaroviArhiveZadani{}, arhivaPut: put}))
+	sud, err := daj("donji-brod", sat(0), sat(6))
+	if err != nil || sud.Odbacuje(sat(0), 255) || sud.Odbacuje(sat(1), 480) {
+		t.Errorf("sud %+v (%v), želim da ništa nije odbačeno", sud, err)
+	}
+}
+
 // Preuzimanje vodostaja dobiva iste potvrđene kvarove, s pola sata oko
 // punih sati; kvar koji traje nema kraja. Greška čitanja se vraća.
 func TestKvaroviZaIspravak(t *testing.T) {
