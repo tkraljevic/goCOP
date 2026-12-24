@@ -99,19 +99,54 @@ func ewsPozovi(ctx context.Context, p Postavke, r Racun, tijelo string) (*ewsOdg
 	return o, err
 }
 
-// ewsPozoviSirovo vraća cijelo tijelo odgovora (za FindItem, GetItem…)
-func ewsPozoviSirovo(ctx context.Context, p Postavke, r Racun, tijelo string) ([]byte, error) {
-	_, _, podaci, err := ewsRazgovor(ctx, p, r, tijelo)
+// najvecaDatoteka je najveći privitak koji se preuzima i prosljeđuje, u MB
+const najvecaDatoteka = 50
+
+// granice odgovora poslužitelja: običan (popis, pismo) i s privitkom, koji u
+// odgovoru putuje kao base64 i s prijelomima redaka je za 37 % veći od datoteke
+const (
+	granicaOdgovora = 4 << 20
+	granicaPrivitka = najvecaDatoteka<<20*4/3*78/76 + 1<<20
+)
+
+// errPrevelikOdgovor: poslužitelj je poslao više od granice, a ostatak se ne čita
+var errPrevelikOdgovor = errors.New("pismo ili popis je prevelik za prikaz ovdje. Otvori ga u Outlooku")
+
+// procitajOdgovor čita cijelo tijelo odgovora. Odrezan odgovor je greška, a ne
+// kraći odgovor.
+func procitajOdgovor(r io.Reader, granica int64) ([]byte, error) {
+	podaci, err := io.ReadAll(io.LimitReader(r, granica+1))
+	if err != nil {
+		return nil, errors.New("odgovor poslužitelja pošte nije stigao do kraja, jer je veza prekinuta ili prespora. Pokušaj ponovno")
+	}
+	if int64(len(podaci)) > granica {
+		return nil, errPrevelikOdgovor
+	}
+	return podaci, nil
+}
+
+// greskaStatusa je greška za odgovor koji nije pročitan, po HTTP statusu
+func greskaStatusa(p Postavke, res *http.Response) error {
+	if res.StatusCode == http.StatusRequestEntityTooLarge {
+		return errors.New("poslužitelj pošte ne prima tako veliko pismo. Pošalji ga s manjim privitcima")
+	}
+	return fmt.Errorf("poslužitelj %s je odgovorio %s", p.Posluzitelj, res.Status)
+}
+
+// ewsPozoviSirovo vraća cijelo tijelo odgovora (za FindItem, GetItem…), do
+// zadane granice
+func ewsPozoviSirovo(ctx context.Context, p Postavke, r Racun, tijelo string, granica int64) ([]byte, error) {
+	_, _, podaci, err := ewsRazgovor(ctx, p, r, tijelo, granica)
 	return podaci, err
 }
 
 // ewsPozoviIzazov vraća i NTLM izazov poslužitelja, iz kojeg se čita domena
 func ewsPozoviIzazov(ctx context.Context, p Postavke, r Racun, tijelo string) (*ewsOdgovor, *ntlmIzazov, error) {
-	o, z, _, err := ewsRazgovor(ctx, p, r, tijelo)
+	o, z, _, err := ewsRazgovor(ctx, p, r, tijelo, granicaOdgovora)
 	return o, z, err
 }
 
-func ewsRazgovor(ctx context.Context, p Postavke, r Racun, tijelo string) (*ewsOdgovor, *ntlmIzazov, []byte, error) {
+func ewsRazgovor(ctx context.Context, p Postavke, r Racun, tijelo string, granica int64) (*ewsOdgovor, *ntlmIzazov, []byte, error) {
 	c := p.ewsKlijentZa(r)
 	if p.SvjezaVeza {
 		defer c.CloseIdleConnections()
@@ -133,14 +168,17 @@ func ewsRazgovor(ctx context.Context, p Postavke, r Racun, tijelo string) (*ewsO
 		return nil, z, nil, fmt.Errorf("poslužitelj %s nije dostupan: %w", p.Posluzitelj, err)
 	}
 	defer res.Body.Close()
-	podaci, _ := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	podaci, errCitanja := procitajOdgovor(res.Body, granica)
 	if res.StatusCode == http.StatusUnauthorized {
 		p.zaboraviEWSKlijent(r, c)
 		return nil, z, nil, ErrPrijava
 	}
+	if errCitanja != nil {
+		return nil, z, nil, errCitanja
+	}
 	o, err := citajEWS(podaci)
 	if err != nil || (res.StatusCode != http.StatusOK && o.Greska == "") {
-		return nil, z, podaci, fmt.Errorf("poslužitelj %s je odgovorio %s", p.Posluzitelj, res.Status)
+		return nil, z, podaci, greskaStatusa(p, res)
 	}
 	if o.Greska != "" {
 		return nil, z, podaci, fmt.Errorf("Exchange: %s", o.Greska)

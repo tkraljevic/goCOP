@@ -797,6 +797,16 @@ type NovoPismo struct {
 	OdgovorNa  string // Message-ID
 	Privitci   []posta.Privitak
 	Proslijedi []string // ID-ovi privitaka iz pisma koje se prosljeđuje
+	// ProslijediIme su njihova imena, istim redom; prazno je za sliku iz tijela
+	ProslijediIme []string
+}
+
+// ImeProslijedjenog je ime i-tog privitka iz Proslijedi; prazno kad ga nema
+func (n NovoPismo) ImeProslijedjenog(i int) string {
+	if i >= len(n.ProslijediIme) {
+		return ""
+	}
+	return n.ProslijediIme[i]
 }
 
 // primateljiPisma su adrese iz polja Za i Kopija. Neispravna adresa se javlja,
@@ -844,13 +854,11 @@ func (s *AktService) PosaljiPismo(ctx context.Context, u *models.User, n NovoPis
 	if m.Predmet == "" {
 		return fmt.Errorf("upiši predmet")
 	}
-	for _, id := range n.Proslijedi {
-		p, podaci, err := posta.PreuzmiPrivitak(ctx, pp, r, id)
-		if err != nil {
-			return fmt.Errorf("privitak za prosljeđivanje: %w", err)
-		}
-		m.Privitci = append(m.Privitci, posta.Privitak{Ime: p.Ime, Vrsta: p.Vrsta, Podaci: podaci})
+	proslijedjeni, err := preuzmiProslijedjene(ctx, pp, r, n)
+	if err != nil {
+		return err
 	}
+	m.Privitci = append(m.Privitci, proslijedjeni...)
 	greske, err := posta.Posalji(ctx, pp, r, []posta.Poruka{m})
 	if err != nil {
 		if errors.Is(err, posta.ErrPrijava) {
@@ -862,6 +870,23 @@ func (s *AktService) PosaljiPismo(ctx context.Context, u *models.User, n NovoPis
 		return greske[0]
 	}
 	return nil
+}
+
+// preuzmiProslijedjene preuzima privitke izvornog pisma koji idu uz novo
+func preuzmiProslijedjene(ctx context.Context, pp posta.Postavke, r posta.Racun, n NovoPismo) ([]posta.Privitak, error) {
+	var out []posta.Privitak
+	for i, id := range n.Proslijedi {
+		p, podaci, err := posta.PreuzmiPrivitak(ctx, pp, r, id)
+		if err != nil {
+			ime := "slika iz izvornog pisma"
+			if v := n.ImeProslijedjenog(i); v != "" {
+				ime = "privitak „" + v + "”"
+			}
+			return nil, fmt.Errorf("pismo nije poslano, jer se %s ne može preuzeti: %w", ime, err)
+		}
+		out = append(out, posta.Privitak{Ime: p.Ime, Vrsta: p.Vrsta, Podaci: podaci})
+	}
+	return out, nil
 }
 
 // Pismo otvara jedno pismo iz korisnikova sandučića

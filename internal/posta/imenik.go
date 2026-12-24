@@ -37,7 +37,7 @@ func Imenik(ctx context.Context, p Postavke, r Racun, upit string) ([]Kontakt, e
 	if !p.ews() {
 		return nil, fmt.Errorf("adresar se čita samo preko Exchange Web Services")
 	}
-	podaci, err := ewsPozoviSirovo(ctx, p, r, `<m:ResolveNames ReturnFullContactData="true" SearchScope="ActiveDirectory"><m:UnresolvedEntry>`+xmlAttr(upit)+`</m:UnresolvedEntry></m:ResolveNames>`)
+	podaci, err := ewsPozoviSirovo(ctx, p, r, `<m:ResolveNames ReturnFullContactData="true" SearchScope="ActiveDirectory"><m:UnresolvedEntry>`+xmlAttr(upit)+`</m:UnresolvedEntry></m:ResolveNames>`, granicaOdgovora)
 	if err != nil {
 		return nil, err
 	}

@@ -58,7 +58,7 @@ func SveMape(ctx context.Context, p Postavke, r Racun) ([]Mapa, error) {
 	for _, m := range Mape {
 		ids.WriteString(`<t:DistinguishedFolderId Id="` + m.ID + `"/>`)
 	}
-	podaci, err := ewsPozoviSirovo(ctx, p, r, `<m:GetFolder><m:FolderShape><t:BaseShape>Default</t:BaseShape></m:FolderShape><m:FolderIds>`+ids.String()+`</m:FolderIds></m:GetFolder>`)
+	podaci, err := ewsPozoviSirovo(ctx, p, r, `<m:GetFolder><m:FolderShape><t:BaseShape>Default</t:BaseShape></m:FolderShape><m:FolderIds>`+ids.String()+`</m:FolderIds></m:GetFolder>`, granicaOdgovora)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +85,7 @@ func SveMape(ctx context.Context, p Postavke, r Racun) ([]Mapa, error) {
 		}
 	}
 	// korisnikove mape prve razine
-	podaci, err = ewsPozoviSirovo(ctx, p, r, `<m:FindFolder Traversal="Shallow"><m:FolderShape><t:BaseShape>Default</t:BaseShape></m:FolderShape><m:ParentFolderIds><t:DistinguishedFolderId Id="msgfolderroot"/></m:ParentFolderIds></m:FindFolder>`)
+	podaci, err = ewsPozoviSirovo(ctx, p, r, `<m:FindFolder Traversal="Shallow"><m:FolderShape><t:BaseShape>Default</t:BaseShape></m:FolderShape><m:ParentFolderIds><t:DistinguishedFolderId Id="msgfolderroot"/></m:ParentFolderIds></m:FindFolder>`, granicaOdgovora)
 	if err != nil {
 		return out, nil
 	}
@@ -292,7 +292,12 @@ func xmlAttr(s string) string {
 
 // ewsSirovo pošalje zahtjev i vrati tijelo odgovora za vlastito čitanje
 func ewsSirovo(ctx context.Context, p Postavke, r Racun, tijelo string) ([]byte, error) {
-	podaci, err := ewsPozoviSirovo(ctx, p, r, tijelo)
+	return ewsSirovoDo(ctx, p, r, tijelo, granicaOdgovora)
+}
+
+// ewsSirovoDo je ewsSirovo uz zadanu granicu veličine odgovora
+func ewsSirovoDo(ctx context.Context, p Postavke, r Racun, tijelo string, granica int64) ([]byte, error) {
+	podaci, err := ewsPozoviSirovo(ctx, p, r, tijelo, granica)
 	if err != nil {
 		return nil, err
 	}
@@ -394,9 +399,15 @@ func ProcitajPismo(ctx context.Context, p Postavke, r Racun, id string) (*Pismo,
 	return &pismo, nil
 }
 
-// PreuzmiPrivitak vraća datoteku privitka
+// errPrevelikPrivitak je poruka za privitak veći od najvecaDatoteka
+var errPrevelikPrivitak = fmt.Errorf("prevelik je, a može imati najviše %d MB. Otvori pismo u Outlooku", najvecaDatoteka)
+
+// PreuzmiPrivitak vraća datoteku privitka; veći od najvecaDatoteka je greška
 func PreuzmiPrivitak(ctx context.Context, p Postavke, r Racun, id string) (*PrivitakPisma, []byte, error) {
-	podaci, err := ewsSirovo(ctx, p, r, `<m:GetAttachment><m:AttachmentIds><t:AttachmentId Id="`+xmlAttr(id)+`"/></m:AttachmentIds></m:GetAttachment>`)
+	podaci, err := ewsSirovoDo(ctx, p, r, `<m:GetAttachment><m:AttachmentIds><t:AttachmentId Id="`+xmlAttr(id)+`"/></m:AttachmentIds></m:GetAttachment>`, granicaPrivitka)
+	if errors.Is(err, errPrevelikOdgovor) {
+		return nil, nil, errPrevelikPrivitak
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -416,6 +427,9 @@ func PreuzmiPrivitak(ctx context.Context, p Postavke, r Racun, id string) (*Priv
 	b, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(o.Privitci[0].Content), ""))
 	if err != nil {
 		return nil, nil, fmt.Errorf("privitak nije čitljiv: %w", err)
+	}
+	if len(b) > najvecaDatoteka<<20 {
+		return nil, nil, errPrevelikPrivitak
 	}
 	return &PrivitakPisma{ID: id, Ime: o.Privitci[0].Name, Vrsta: o.Privitci[0].ContentType, Velicina: len(b)}, b, nil
 }

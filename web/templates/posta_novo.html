@@ -24,7 +24,6 @@
     <input type="hidden" name="odgovor_na" value="{{.Novo.OdgovorNa}}">
     <input type="hidden" name="nacin" value="{{.Nacin}}">
     <input type="hidden" name="mapa" value="{{.Mapa}}">
-    {{if not .Izvorno}}{{range .Novo.Proslijedi}}<input type="hidden" name="proslijedi" value="{{.}}">{{end}}{{end}}
     <div class="form-group adresa-polje">
       <label class="form-label" for="za">Za</label>
       <div class="adresa-red">
@@ -82,9 +81,11 @@
       <div class="posta-privitci-novi" id="privitci-novi">
         <label class="btn btn-secondary btn-sm posta-dodaj-datoteke" for="privitak">Dodaj datoteke</label>
         <input type="file" id="privitak" name="privitak" multiple class="posta-skriveni-unos">
-        {{with .Izvorno}}{{if eq $.Nacin "proslijedi"}}{{range .Privitci}}{{if .Ugradjen}}<input type="hidden" name="proslijedi" value="{{.ID}}">{{else}}<span class="posta-privitak-cip"><input type="hidden" name="proslijedi" value="{{.ID}}">{{.Ime}} · {{velicinaDatoteke .Velicina}}<button type="button" class="posta-makni" aria-label="Makni privitak {{.Ime}}">{{icon "x"}}</button></span>{{end}}{{end}}{{end}}{{end}}
+        {{with .Izvorno}}{{if eq $.Nacin "proslijedi"}}{{range .Privitci}}{{if .Ugradjen}}<input type="hidden" name="proslijedi" value="{{.ID}}"><input type="hidden" name="proslijedi_ime" value="">{{else}}<span class="posta-privitak-cip"><input type="hidden" name="proslijedi" value="{{.ID}}">{{.Ime}} · {{velicinaDatoteke .Velicina}}<input type="hidden" name="proslijedi_ime" value="{{.Ime}}"><button type="button" class="posta-makni" aria-label="Makni privitak {{.Ime}}">{{icon "x"}}</button></span>{{end}}{{end}}{{end}}{{else}}
+        {{/* pismo koje nije poslano: privitci izvornog pisma, svaki se može maknuti */}}
+        {{range $i, $id := .Novo.Proslijedi}}{{$ime := $.Novo.ImeProslijedjenog $i}}{{if $ime}}<span class="posta-privitak-cip"><input type="hidden" name="proslijedi" value="{{$id}}">{{$ime}}<input type="hidden" name="proslijedi_ime" value="{{$ime}}"><button type="button" class="posta-makni" aria-label="Makni privitak {{$ime}}">{{icon "x"}}</button></span>{{else}}<input type="hidden" name="proslijedi" value="{{$id}}"><input type="hidden" name="proslijedi_ime" value="">{{end}}{{end}}{{end}}
       </div>
-      <div class="form-help">Svaka datoteka do 32 MB.</div>
+      <div class="form-help">Datoteka koju dodaješ može imati do 32 MB, a privitak koji prosljeđuješ do 50 MB.</div>
     </div>
   </section>
   <div class="posta-novo-gumbi">

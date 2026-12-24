@@ -213,7 +213,7 @@ func (h *AktiHandler) Privitak(w http.ResponseWriter, r *http.Request) {
 	}
 	p, podaci, err := s.Privitak(r.Context(), u, r.URL.Query().Get("id"))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "Privitak nije preuzet: "+err.Error()+".", http.StatusBadGateway)
 		return
 	}
 	// vrstu bira pošiljatelj: u tijelu pisma (u=1) prikazuje se samo obična
@@ -408,7 +408,7 @@ func (h *AktiHandler) HandlePosaljiPismo(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	n := service.NovoPismo{Za: r.FormValue("za"), Kopija: r.FormValue("kopija"), Predmet: r.FormValue("predmet"), Tekst: r.FormValue("tekst"),
-		HTML: r.FormValue("html"), OdgovorNa: r.FormValue("odgovor_na"), Proslijedi: r.Form["proslijedi"]}
+		HTML: r.FormValue("html"), OdgovorNa: r.FormValue("odgovor_na"), Proslijedi: r.Form["proslijedi"], ProslijediIme: r.Form["proslijedi_ime"]}
 	if n.HTML != "" {
 		n.Tekst = "" // tekst se izvodi iz oblikovanog tijela
 	}

@@ -511,6 +511,23 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 	if !strings.Contains(poslano[len(poslano)-1].Podaci, `filename="obavijest.pdf"`) {
 		t.Error("proslijeđeno pismo nema izvorni privitak")
 	}
+	// kad pismo ne ode, uz svaki privitak izvornog pisma ostane gumb za micanje
+	var tijeloN bytes.Buffer
+	mwN := multipart.NewWriter(&tijeloN)
+	for _, p := range [][2]string{{"za", "kolega@voda.hr"}, {"predmet", "FW: Obavijest"}, {"proslijedi", "slika"}, {"proslijedi_ime", ""}, {"proslijedi", "veliki"}, {"proslijedi_ime", "sken.pdf"}} {
+		if err := mwN.WriteField(p[0], p[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := mwN.Close(); err != nil {
+		t.Fatal(err)
+	}
+	rN := httptest.NewRequest(http.MethodPost, "/posta/novo", &tijeloN)
+	rN.Header.Set("Content-Type", mwN.FormDataContentType())
+	if w := zovi(rN); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), `<input type="hidden" name="proslijedi" value="slika"><input type="hidden" name="proslijedi_ime" value="">`) ||
+		!strings.Contains(w.Body.String(), `<span class="posta-privitak-cip"><input type="hidden" name="proslijedi" value="veliki">sken.pdf<input type="hidden" name="proslijedi_ime" value="sken.pdf"><button type="button" class="posta-makni"`) {
+		t.Errorf("vraćeno pismo s privitcima: %d", w.Code)
+	}
 	// popis je u karticama s pregledom, mapama i korisnikovom mapom
 	popis = zovi(httptest.NewRequest(http.MethodGet, "/posta", nil)).Body.String()
 	if !strings.Contains(popis, "posta-kartica") || !strings.Contains(popis, "Dokument je potpisan.") || !strings.Contains(popis, "Projekti") || !strings.Contains(popis, `name="p" value="AAMk/2=|ck1"`) {
