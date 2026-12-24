@@ -412,6 +412,17 @@ func (s *VodocuvarService) upisiOcitanja(ctx context.Context, l *models.Vodocuva
 // noviList slaže nov list vodočuvara u za dan, iz njegove terenske dužnosti
 // d: radno vrijeme, prilike, očitanja i otvoreni zadaci
 func (s *VodocuvarService) noviList(ctx context.Context, u *models.User, d *models.Duty, dan time.Time) (*models.VodocuvarskiList, error) {
+	l, err := s.noviListBezPrilika(ctx, u, d, dan)
+	if err != nil {
+		return nil, err
+	}
+	l.Prilike = s.prilike(ctx, l)
+	return l, nil
+}
+
+// noviListBezPrilika je noviList bez vremenskih prilika, koje se dohvaćaju s
+// interneta
+func (s *VodocuvarService) noviListBezPrilika(ctx context.Context, u *models.User, d *models.Duty, dan time.Time) (*models.VodocuvarskiList, error) {
 	l := &models.VodocuvarskiList{UserID: u.ID.String(), Ime: u.FullName, Datum: dan, Od: "07:30", Do: "15:30", Cvor: s.cvor}
 	if s.radnoVrijeme != nil {
 		if od, do := s.radnoVrijeme(ctx); od != "" && do != "" {
@@ -424,7 +435,6 @@ func (s *VodocuvarService) noviList(ctx context.Context, u *models.User, d *mode
 	if d.AreaID != nil {
 		l.AreaID = *d.AreaID
 	}
-	l.Prilike = s.prilike(ctx, l)
 	l.Ocitanja = s.ocitanja(ctx, u.ID.String(), dan)
 	zadaci, err := s.zadaciNaListu(ctx, u.ID.String(), dan, nil)
 	if err != nil {
@@ -608,21 +618,14 @@ func (s *VodocuvarService) SpremiSPorukom(ctx context.Context, u *models.User, d
 		return nil, "", fmt.Errorf("list od %s prenesen je iz ranije evidencije i ne uređuje se", l.Datum.In(models.Zagreb).Format("02.01.2006."))
 	}
 	if l.Predan() {
-		return nil, "", fmt.Errorf("list od %s je predan i više se ne mijenja", l.Datum.In(models.Zagreb).Format("02.01.2006."))
+		return nil, "", vecPredan(l, unos, predaj)
 	}
-	if dan.In(models.Zagreb).Year() < time.Now().In(models.Zagreb).Year() {
-		return nil, "", fmt.Errorf("knjiga za %d. je arhivirana istekom godine i u nju se više ne upisuje", dan.In(models.Zagreb).Year())
+	if err := s.provjeriKnjigu(dan, "list nije spremljen"); err != nil {
+		return nil, "", err
 	}
-	// radno vrijeme se sprema kao SS:MM, i kad je upisano „7:00”
-	var sati [2]string
-	for i, v := range []string{unos.Od, unos.Do} {
-		t, err := time.Parse("15:04", strings.TrimSpace(v))
-		if err != nil {
-			return nil, "", fmt.Errorf("radno vrijeme upiši kao sate i minute, npr. 08:00")
-		}
-		sati[i] = t.Format("15:04")
+	if l.Od, l.Do, err = radnoVrijeme(unos); err != nil {
+		return nil, "", err
 	}
-	l.Od, l.Do = sati[0], sati[1]
 	l.Prilike, l.Naredbe, l.Opis, l.Zapazanja = strings.TrimSpace(unos.Prilike), strings.TrimSpace(unos.Naredbe), strings.TrimSpace(unos.Opis), strings.TrimSpace(unos.Zapazanja)
 	// zadaci: stanje s obrasca
 	if l.Zadaci, err = s.zadaciNaListu(ctx, u.ID.String(), dan, l.Zadaci); err != nil {
@@ -652,7 +655,9 @@ func (s *VodocuvarService) SpremiSPorukom(ctx context.Context, u *models.User, d
 // prošao, a nema ga, otvara se samo kad je obrazac otvoren na taj dan: tko
 // ga je otvorio prije ponoći, a spremio poslije nje, list jest otvorio na
 // njegov dan, pa se upisano ne gubi (Odluke (11. 10. 2026.)). Broj dobiva
-// kao svaki list kojemu je dan počeo.
+// kao svaki list kojemu je dan počeo. Isto vrijedi i na Staru godinu: list je
+// otvoren u staroj godini, pa se sprema u njezinu knjigu dok ona nije
+// zaključena (Odluke (23. 12. 2026.)); poslije roka ga odbija provjeriKnjigu.
 func (s *VodocuvarService) pripremiZaSpremanje(ctx context.Context, u *models.User, dan, otvoreno time.Time) (*models.VodocuvarskiList, error) {
 	l, err := s.Pripremi(ctx, u, dan)
 	if !errors.Is(err, ErrProsliDan) || otvoreno.IsZero() || !istiDan(otvoreno, dan) {
@@ -682,7 +687,7 @@ func (s *VodocuvarService) predaj(ctx context.Context, l *models.VodocuvarskiLis
 		if serr := s.spremi(ctx, l); serr != nil {
 			return nil, "", serr
 		}
-		return nil, "", fmt.Errorf("%w; upisano je spremljeno kao nacrt", err)
+		return nil, "", fmt.Errorf("%w; %w", err, ErrOstaoNacrt)
 	}
 	s.upisiOcitanja(ctx, l, dan)
 	kad := time.Now()
@@ -837,17 +842,18 @@ func (s *VodocuvarService) Zadaci(ctx context.Context, vodocuvarID string) []mod
 	return z
 }
 
-// CekajuParafu su predani, a neovjereni listovi područja koje osoba smije
-// parafirati i još ih nije parafirala, najnoviji prvi
-func (s *VodocuvarService) CekajuParafu(ctx context.Context, perms *models.UserPermissions, area int) ([]models.VodocuvarskiList, error) {
-	svi, err := s.repo.List(ctx, repository.FiltarListova{AreaID: area, CekaPotvrdu: true, Limit: 500})
+// CekajuParafu su od listova po filtru oni predani, a neovjereni koje osoba
+// smije parafirati i još ih nije parafirala, najnoviji prvi
+func (s *VodocuvarService) CekajuParafu(ctx context.Context, perms *models.UserPermissions, f repository.FiltarListova) ([]models.VodocuvarskiList, error) {
+	f.CekaPotvrdu = true
+	svi, err := s.repo.List(ctx, f)
 	if err != nil {
 		return nil, err
 	}
 	out := svi[:0]
 	for i := range svi {
 		l := &svi[i]
-		if !l.Rekonstrukcija && !l.Parafirao(perms.User.ID.String()) && s.SmijeParafirati(perms, l) {
+		if !l.Parafirao(perms.User.ID.String()) && s.SmijeParafirati(perms, l) {
 			out = append(out, *l)
 		}
 	}
@@ -1084,9 +1090,6 @@ func (s *VodocuvarService) Knjiga(ctx context.Context, perms *models.UserPermiss
 	return listovi, nil
 }
 
-// Arhivirana javlja je li knjiga te godine zaključena
-func Arhivirana(godina int) bool { return godina < time.Now().In(models.Zagreb).Year() }
-
 // Kalendar vraća zadatke vodočuvara po danima u mjesecu, za kalendarski pregled
 func (s *VodocuvarService) Kalendar(ctx context.Context, perms *models.UserPermissions, vodocuvarID string, mjesec time.Time) (map[string][]models.Zadatak, error) {
 	vid, err := uuid.Parse(vodocuvarID)
@@ -1174,8 +1177,8 @@ func (s *VodocuvarService) listZaBiljesku(ctx context.Context, perms *models.Use
 	if !s.smijeRadnju(ctx, perms, probni, v, radnjaBiljeska) {
 		return nil, false, ErrUnauthorized
 	}
-	if Arhivirana(dan.In(models.Zagreb).Year()) {
-		return nil, false, fmt.Errorf("knjiga za %d. je arhivirana", dan.In(models.Zagreb).Year())
+	if err := s.provjeriKnjigu(dan, "bilješka nije upisana"); err != nil {
+		return nil, false, err
 	}
 	if err := provjeriDanLista(dan, s.sada()); err != nil {
 		return nil, false, err

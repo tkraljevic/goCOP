@@ -212,20 +212,28 @@ func TestPosaoUTijekuPremaBravi(t *testing.T) {
 
 // Gradnja i micanje ne upisuju tko ih je pokrenuo. Poruka o zauzetoj arhivi
 // i opis preuzete brave tada nemaju prazno mjesto ni zagradu koja počinje
-// zarezom, a s upisanim imenom ono stoji na početku zagrade.
-func TestPorukaBraveBezImenaPokretaca(t *testing.T) {
-	od := time.Date(2026, 12, 5, 6, 48, 25, 0, time.Local)
-	for _, tc := range []struct{ tko, zauzeto, preuzeto string }{
-		{"", "arhiva je zauzeta: gradnja letve proba (pokrenuo pid 1 u 06:48:25)",
-			"gradnja letve proba (pid 1, od 06:48:25)"},
-		{"cop-osijek-node", "arhiva je zauzeta: gradnja letve proba (cop-osijek-node, pokrenuo pid 1 u 06:48:25)",
-			"gradnja letve proba (cop-osijek-node, pid 1, od 06:48:25)"},
+// zarezom, a s upisanim imenom ono stoji na početku zagrade. Brava koja nije
+// od danas nosi i datum: ostavio ju je posao koji je možda odavno prekinut.
+func TestPorukaBrave(t *testing.T) {
+	danas, ranije := time.Now(), time.Date(2026, 11, 5, 6, 48, 25, 0, time.Local)
+	sat := danas.Format("15:04:05")
+	for _, tc := range []struct {
+		tko               string
+		od                time.Time
+		zauzeto, preuzeto string
+	}{
+		{"", danas, "arhiva je zauzeta: gradnja letve proba (pokrenuo pid 1 u " + sat + ")",
+			"gradnja letve proba (pid 1, od " + sat + ")"},
+		{"cop-osijek-node", danas, "arhiva je zauzeta: gradnja letve proba (cop-osijek-node, pokrenuo pid 1 u " + sat + ")",
+			"gradnja letve proba (cop-osijek-node, pid 1, od " + sat + ")"},
+		{"", ranije, "arhiva je zauzeta: gradnja letve proba (pokrenuo pid 1, 5. 11. 2026. u 06:48:25)",
+			"gradnja letve proba (pid 1, od 5. 11. 2026. u 06:48:25)"},
 	} {
-		z := &Zauzeto{Sto: "gradnja letve proba", Tko: tc.tko, PID: 1, Od: od}
+		z := &Zauzeto{Sto: "gradnja letve proba", Tko: tc.tko, PID: 1, Od: tc.od}
 		if z.Error() != tc.zauzeto {
 			t.Errorf("zauzeto, tko %q: %q", tc.tko, z.Error())
 		}
-		b := &Brava{preuzeta: &stanjeBrave{Sto: "gradnja letve proba", Tko: tc.tko, PID: 1, Od: od}}
+		b := &Brava{preuzeta: &stanjeBrave{Sto: "gradnja letve proba", Tko: tc.tko, PID: 1, Od: tc.od}}
 		if _, opis := b.Preuzeta(); opis != tc.preuzeto {
 			t.Errorf("preuzeto, tko %q: %q", tc.tko, opis)
 		}

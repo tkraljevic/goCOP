@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -54,8 +55,20 @@ func (b *Brava) Preuzeta() (bool, string) {
 	if b == nil || b.preuzeta == nil {
 		return false, ""
 	}
-	return true, fmt.Sprintf("%s (%spid %d, od %s)", b.preuzeta.Sto, tkoUZagradi(b.preuzeta.Tko),
-		b.preuzeta.PID, b.preuzeta.Od.In(time.Local).Format("15:04:05"))
+	datum, sat := kadJeUzeta(b.preuzeta.Od)
+	return true, fmt.Sprintf("%s (%spid %d, od %s%s)", b.preuzeta.Sto, tkoUZagradi(b.preuzeta.Tko),
+		b.preuzeta.PID, datum, sat)
+}
+
+// kadJeUzeta je vrijeme brave za poruku: sat, a ispred njega datum kad brava
+// nije od danas. Bez datuma se brava prekinutog posla od prije nekoliko dana
+// ne razlikuje od posla koji baš traje.
+func kadJeUzeta(od time.Time) (datum, sat string) {
+	od = od.In(time.Local)
+	if od.Format(time.DateOnly) != time.Now().Format(time.DateOnly) {
+		datum = od.Format("2. 1. 2006. u ")
+	}
+	return datum, od.Format("15:04:05")
 }
 
 // tkoUZagradi je onaj tko je pokrenuo posao, sa zarezom, za početak zagrade;
@@ -77,8 +90,16 @@ type Zauzeto struct {
 }
 
 func (z *Zauzeto) Error() string {
-	return fmt.Sprintf("arhiva je zauzeta: %s (%spokrenuo pid %d u %s)",
-		z.Sto, tkoUZagradi(z.Tko), z.PID, z.Od.In(time.Local).Format("15:04:05"))
+	if z.Sto == "" { // tkoDrzi
+		return "arhiva je zauzeta: drugi je posao upravo počeo"
+	}
+	datum, sat := kadJeUzeta(z.Od)
+	if datum == "" {
+		datum = " u "
+	} else {
+		datum = ", " + datum
+	}
+	return fmt.Sprintf("arhiva je zauzeta: %s (%spokrenuo pid %d%s%s)", z.Sto, tkoUZagradi(z.Tko), z.PID, datum, sat)
 }
 
 // Uzmi uzima bravu uz zadanu datoteku ili mapu.
@@ -86,32 +107,65 @@ func (z *Zauzeto) Error() string {
 // Ne čeka. Posao koji naiđe na zauzeto mora to javiti čovjeku, a ne tiho stati
 // u red: red se ne vidi, pa izgleda kao da se ništa ne događa.
 func Uzmi(uz, sto, tko string) (*Brava, error) {
-	put := putBrave(uz)
-	b := &Brava{put: put}
-
-	f, err := os.OpenFile(put, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	b := &Brava{put: putBrave(uz)}
+	f, err := stvoriBravu(b.put)
 	if os.IsExist(err) {
-		staro, procitana := procitajBravu(put)
-		ovajProces := procitana && staro.PID == os.Getpid()
-		prijasnjiZivot := ovajProces && staro.Pokretanje != pokretanje
-		if procitana && ziv(staro.PID) && !prijasnjiZivot {
-			return nil, &Zauzeto{Sto: staro.Sto, Tko: staro.Tko, PID: staro.PID, Od: staro.Od}
-		}
-		// Proces kojeg više nema ne drži ništa. Brava se preuzima, ali se
-		// zapisuje čija je bila — prekinuti posao je mogao ostaviti nered.
-		if procitana {
-			b.preuzeta = staro
-		}
-		if err := os.Remove(put); err != nil {
+		if b.preuzeta, err = makniMrtvu(b.put); err != nil {
 			return nil, err
 		}
-		f, err = os.OpenFile(put, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		// Brave sad nema: bila je mrtva ili ju je drugi posao upravo pustio.
+		// Ako je opet tu, uzeo ju je netko brži.
+		if f, err = stvoriBravu(b.put); os.IsExist(err) {
+			return nil, tkoDrzi(b.put)
+		}
 	}
 	if err != nil {
 		return nil, err
 	}
 	stanje := stanjeBrave{Sto: sto, Tko: tko, PID: os.Getpid(), Od: time.Now(), Pokretanje: pokretanje}
 	return b, zapisiBravu(f, stanje)
+}
+
+// stvoriBravu stvara datoteku brave koje još nema; testovi je mijenjaju da
+// drugi posao bravu pusti ili uzme baš između dva koraka
+var stvoriBravu = func(put string) (*os.File, error) {
+	return os.OpenFile(put, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+}
+
+// makniMrtvu briše bravu koju više nitko ne drži i vraća čija je bila, jer je
+// prekinuti posao mogao ostaviti nered; nil kad se to ne zna ili kad je brave
+// u međuvremenu nestalo. Brava koju netko drži ostaje, a greška je *Zauzeto.
+func makniMrtvu(put string) (*stanjeBrave, error) {
+	staro, err := procitajBravu(put)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err == nil && staro.drzi() {
+		return nil, staro.zauzeto()
+	}
+	if err := os.Remove(put); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	return staro, nil
+}
+
+// drzi javlja drži li bravu posao koji još traje. Bravu s brojem ovog procesa,
+// a drugom oznakom pokretanja, ostavio je njegov prijašnji život.
+func (s *stanjeBrave) drzi() bool {
+	return ziv(s.PID) && (s.PID != os.Getpid() || s.Pokretanje == pokretanje)
+}
+
+func (s *stanjeBrave) zauzeto() *Zauzeto {
+	return &Zauzeto{Sto: s.Sto, Tko: s.Tko, PID: s.PID, Od: s.Od}
+}
+
+// tkoDrzi je greška za bravu koju je drugi posao upravo uzeo. Što radi ne zna
+// se ako je još nije zapisao ili ju je već pustio.
+func tkoDrzi(put string) *Zauzeto {
+	if s, err := procitajBravu(put); err == nil {
+		return s.zauzeto()
+	}
+	return &Zauzeto{}
 }
 
 // zapisiBravu upisuje tko drži bravu i zatvara datoteku. Brava koja se nije
@@ -144,16 +198,16 @@ func putBrave(uz string) string {
 	return uz + ImeBrave
 }
 
-func procitajBravu(put string) (*stanjeBrave, bool) {
+func procitajBravu(put string) (*stanjeBrave, error) {
 	b, err := os.ReadFile(put)
 	if err != nil {
-		return nil, false
+		return nil, err
 	}
 	var s stanjeBrave
 	if err := json.Unmarshal(b, &s); err != nil {
-		return nil, false
+		return nil, err
 	}
-	return &s, true
+	return &s, nil
 }
 
 // ziv javlja radi li proces s tim brojem.
@@ -176,7 +230,7 @@ func ziv(pid int) bool {
 // PosaoUTijeku kaže koji posao drži bravu uz arhivu (npr. „ugradnja paketa
 // osijek”), za prikaz napretka; prazno kad nijedan.
 func PosaoUTijeku(uz string) string {
-	if s, ok := procitajBravu(putBrave(uz)); ok {
+	if s, err := procitajBravu(putBrave(uz)); err == nil {
 		return s.Sto
 	}
 	return ""

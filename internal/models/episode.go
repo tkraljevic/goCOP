@@ -68,18 +68,18 @@ func (e DefenseEpisode) KratkiOpisDionice() string { return SkratiOpisDionice(e.
 // IsOpen govori traje li obrana još uvijek.
 func (e DefenseEpisode) IsOpen() bool { return e.EndedAt == nil }
 
-// Days je trajanje u danima, računajući i prvi i zadnji dan; otvorena epizoda
-// mjeri se do sada.
-func (e DefenseEpisode) Days() int {
-	kraj := time.Now()
+// Days je trajanje u danima kalendara, računajući i prvi i zadnji dan
+// (BrojDanaObrane); otvorena epizoda mjeri se do sada.
+func (e DefenseEpisode) Days() int { return e.danaDo(time.Now()) }
+
+// danaDo je trajanje epizode kad je sada trenutak sad. Najmanje je jedan dan,
+// i kad je kraj pogreškom upisan prije početka.
+func (e DefenseEpisode) danaDo(sad time.Time) int {
+	kraj := sad
 	if e.EndedAt != nil {
 		kraj = *e.EndedAt
 	}
-	d := int(kraj.Sub(e.StartedAt).Hours()/24) + 1
-	if d < 1 {
-		return 1
-	}
-	return d
+	return max(1, BrojDanaObrane(e.StartedAt, kraj))
 }
 
 // PeakLabel je vrh vala s predznakom, kako se vodostaj i piše.

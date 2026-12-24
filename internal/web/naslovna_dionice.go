@@ -393,7 +393,7 @@ func (h *DashboardHandler) zaRijesitiNaPodrucju(ctx context.Context, perms *mode
 		l, _ := h.izvori.CekajuParafu(ctx, perms, area) // bez dnevnika redak izostaje
 		if n := len(l); n > 0 {
 			out = append(out, redakListova(l, fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dnevni list čeka parafu", "dnevna lista čekaju parafu", "dnevnih listova čeka parafu")),
-				fmt.Sprintf("/vodocuvar?sektor=%s&podrucje=%d&ceka=1", sektor, area)))
+				fmt.Sprintf("/vodocuvar?sektor=%s&podrucje=%d&ceka=%s", sektor, area, cekaParafu)))
 		}
 	}
 	if h.izvori.Prijave != nil {

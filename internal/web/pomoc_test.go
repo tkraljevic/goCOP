@@ -327,7 +327,7 @@ func TestPomocKazeTkoParafiraList(t *testing.T) {
 	for _, da := range []string{
 		"Rukovoditelj branjenog područja, ovlaštenici i uprava parafiraju",
 		"Rukovoditelj dionice parafira i upisuje bilješku samo na list vodočuvara",
-		"Istekom godine knjiga prelazi u arhivu",
+		"Knjiga se zaključuje nakon 15. siječnja iduće godine i prelazi u arhivu",
 		"„dvostruki list: vidi i list br. …”",
 	} {
 		if !strings.Contains(h, da) {

@@ -560,14 +560,14 @@ func TestCekajuParafu(t *testing.T) {
 		return strings.Join(out, ", ")
 	}
 	// Ana čuva cijelo područje, pa njezin list parafira rukovoditelj svake dionice
-	if l, err := k.o.vs.CekajuParafu(ctx, dionicar, 1); err != nil || imena(l) != "Pero Perić 30. 10., Ana Anić 30. 10." {
+	if l, err := k.o.vs.CekajuParafu(ctx, dionicar, repository.FiltarListova{AreaID: 1}); err != nil || imena(l) != "Pero Perić 30. 10., Ana Anić 30. 10." {
 		t.Errorf("čekaju parafu: %s %v", imena(l), err)
 	}
-	if l, err := k.o.vs.CekajuParafu(ctx, k.dionicar(models.RoleSectionLeader, &k.p1, "P.1.2"), 1); err != nil || imena(l) != "Ana Anić 30. 10." {
+	if l, err := k.o.vs.CekajuParafu(ctx, k.dionicar(models.RoleSectionLeader, &k.p1, "P.1.2"), repository.FiltarListova{AreaID: 1}); err != nil || imena(l) != "Ana Anić 30. 10." {
 		t.Errorf("tuđa dionica: %s %v", imena(l), err)
 	}
 	k.o.baza.Close()
-	if _, err := k.o.vs.CekajuParafu(ctx, dionicar, 1); err == nil {
+	if _, err := k.o.vs.CekajuParafu(ctx, dionicar, repository.FiltarListova{AreaID: 1}); err == nil {
 		t.Error("bez baze bez greške")
 	}
 }

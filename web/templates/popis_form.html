@@ -36,9 +36,9 @@
       <tr class="mts-grupa" data-skupina><td>{{.Rimski}}</td><td colspan="6">{{.Naziv}}<span class="sr-skupina-broj">{{.BrojUKnjizi}} od {{len .Stavke}} {{uzBroj (len .Stavke) "retka" "retka" "redaka"}}</span></td></tr>
       {{range .Stavke}}
       {{$k := printf "%s:%s" .VrstaID .Oblik}}
-      <tr data-ima="{{if .Knjizno}}1{{else}}0{{end}}" data-red>
+      <tr data-ima="{{if .UKnjizi}}1{{else}}0{{end}}" data-red>
         <td class="mono sr-inv-rbr">{{if .RedniBroj}}{{.RedniBroj}}.{{end}}</td>
-        <td class="sr-inv-naziv">{{.VrstaNaziv}}{{if .Oblik}}<span class="reg-card-sub">{{oblik .Oblik}}</span>{{end}}</td>
+        <td class="sr-inv-naziv">{{.VrstaNaziv}}{{if .Oblik}}<span class="reg-card-sub">{{oblik .Oblik}}</span>{{end}}{{with index $.OznakeRedaka $k}}<span class="reg-card-sub">{{.}}</span>{{end}}</td>
         <td class="sr-inv-jed">{{.Jedinica}}</td>
         <td class="mono br sr-inv-knjizno" data-oznaka="knjižno" data-jed="{{.Jedinica}}">{{kolicina .Knjizno}}<input type="hidden" name="k:{{$k}}" value="{{.Knjizno}}"></td>
         <td class="br sr-inv-broj" data-oznaka="Prebrojano"><input type="text" name="u:{{$k}}" aria-label="Prebrojano: {{.VrstaNaziv}}" class="form-control mono mts-broj" inputmode="decimal"{{if index $.Neispravno (printf "u:%s" $k)}} aria-invalid="true"{{end}} value="{{if $.VratiUpisano}}{{index $.Upisano (printf "u:%s" $k)}}{{else if .Utvrdjeno}}{{kolicinaPlain .Utvrdjeno}}{{end}}"></td>

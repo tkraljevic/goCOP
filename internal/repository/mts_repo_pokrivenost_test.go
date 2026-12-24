@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -72,6 +73,8 @@ func TestOsigurajKatalogDopunjujeOblike(t *testing.T) {
 	n := noviCvor(t, "ured")
 	repo := NewMtsRepository(n.db, n.rec)
 	nuzno(t, repo.SaveVrsta(ctxRaz, &models.VrstaSredstva{ID: "box-barijera-1x1x1", Grupa: models.GrupaMaterijal, Naziv: "Box barijere 1x1x1", Jedinica: "m'", Aktivna: true}))
+	_, err := n.db.Exec(`UPDATE mts_vrste SET updated_at = ?`, obliciUvedeni.Add(-time.Hour)) // upisana je prije oblika
+	nuzno(t, err)
 	nuzno(t, repo.SaveVrsta(ctxRaz, &models.VrstaSredstva{ID: "lopata", Grupa: models.GrupaAlat, Naziv: "Lopata", Jedinica: "kom", Aktivna: true}))
 	sk := &models.Skladiste{Sektor: "B", AreaID: 16, Naziv: "Skladište Ribnjak", Aktivno: true}
 	nuzno(t, repo.SaveSkladiste(ctxRaz, sk))
@@ -86,9 +89,16 @@ func TestOsigurajKatalogDopunjujeOblike(t *testing.T) {
 	if len(v.Oblici) != 2 || v.Oblici[0] != models.OblikPrazno {
 		t.Fatalf("oblici barijere: %v", v.Oblici)
 	}
+	// barijere se u stanju čitaju kao prazne, a upisani promet ostaje kakav je
+	stanje, err := repo.Stanje(ctxRaz, sk.ID, "", nil)
+	nuzno(t, err)
+	barijere := slices.DeleteFunc(stanje, func(s models.Stanje) bool { return s.VrstaID != "box-barijera-1x1x1" })
+	if len(barijere) != 1 || barijere[0].Oblik != models.OblikPrazno || barijere[0].Kolicina != 20 {
+		t.Errorf("stanje barijera: %+v", barijere)
+	}
 	box, err := repo.ListPromet(ctxRaz, FiltarPrometa{VrstaID: "box-barijera-1x1x1"})
 	nuzno(t, err)
-	if len(box) != 1 || box[0].Oblik != models.OblikPrazno || box[0].Kolicina != 20 {
+	if len(box) != 1 || box[0].Oblik != models.OblikOsnovni || box[0].Kolicina != 20 {
 		t.Errorf("promet barijera: %+v", box)
 	}
 	lop, _ := repo.ListPromet(ctxRaz, FiltarPrometa{VrstaID: "lopata"}) // probni podaci su ispravni; kvar bi pokazala provjera niže
@@ -98,6 +108,27 @@ func TestOsigurajKatalogDopunjujeOblike(t *testing.T) {
 	// u katalogu nisu dodane ostale vrste
 	if sve, err := repo.ListVrste(ctxRaz, true); err != nil || len(sve) != 2 {
 		t.Errorf("katalog s postojećim vrstama: %d", len(sve))
+	}
+}
+
+// Vrsta kojoj je u katalogu isključeno da se vodi prazno i napunjeno ostaje
+// takva i poslije ponovnog pokretanja, na svakom računalu
+func TestIskljuceniObliciOstajuPoslijePokretanja(t *testing.T) {
+	staro, novo := noviCvor(t, "ured"), noviCvor(t, "novo")
+	pokreni(t, staro)
+	m := NewMtsRepository(staro.db, staro.rec)
+	v, err := m.GetVrsta(ctxRaz, "jumbo-vrece")
+	nuzno(t, err)
+	v.Oblici = nil
+	nuzno(t, m.SaveVrsta(ctxRaz, v))
+	pokreni(t, novo)
+	posaljiNovo(t, staro, novo)
+	pokreni(t, staro, novo)
+	posaljiNovo(t, novo, staro)
+	for _, c := range []*cvor{staro, novo} {
+		if v := procitajZadano(t, c).Vrste["jumbo-vrece"]; v.ID == "" || v.ImaOblike() {
+			t.Errorf("%s: isključeni oblici su se vratili: %+v", c.ime, v)
+		}
 	}
 }
 

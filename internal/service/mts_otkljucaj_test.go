@@ -245,7 +245,9 @@ func TestMtsOtkljucavanjeOdbija(t *testing.T) {
 
 // Dvije zaključene inventure istog skladišta, a promet upisan unatrag je
 // prije obje. Otključava se od novije prema starijoj, a ponovno zaključuje
-// od starije prema novijoj; obje tada razliku računaju s tim prometom.
+// od starije prema novijoj; obje tada razliku računaju s tim prometom. Starija
+// svojim usklađenjem promijeni knjižno stanje novije, pa se novija prije
+// zaključenja mora pregledati i ponovno spremiti.
 func TestMtsOtkljucavanjeDvijeInventure(t *testing.T) {
 	s, sk, ctx, u, uprava := pripremiMts(t)
 	admin := &models.User{ID: uuid.New(), FullName: "Marko Marić"}
@@ -294,10 +296,21 @@ func TestMtsOtkljucavanjeDvijeInventure(t *testing.T) {
 			t.Fatalf("otključavanje inventure na dan %s: %v", p.Dan.Format("2. 1. 2006."), err)
 		}
 	}
-	for _, p := range []*models.Popis{stara, nova} {
-		if err := s.ZakljuciPopis(ctx, u, uprava, p.ID); err != nil {
-			t.Fatal(err)
-		}
+	if err := s.ZakljuciPopis(ctx, u, uprava, stara.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ZakljuciPopis(ctx, u, uprava, nova.ID); err == nil || !strings.Contains(err.Error(), "Lopata bilo 48, sada 45 kom.") {
+		t.Fatalf("novija s promijenjenim knjižnim stanjem: %v", err)
+	}
+	pregledana, err := s.Popis(ctx, nova.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SpremiPopis(ctx, u, uprava, pregledana); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ZakljuciPopis(ctx, u, uprava, nova.ID); err != nil {
+		t.Fatal(err)
 	}
 	for _, c := range []struct {
 		p    *models.Popis

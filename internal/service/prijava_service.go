@@ -299,14 +299,15 @@ func (s *PrijavaService) Objavi(ctx context.Context, u *models.User, id string, 
 		return nil, "", ErrUnauthorized
 	}
 	dan := p.Datum.In(models.Zagreb)
-	if Arhivirana(dan.Year()) {
-		return nil, "", fmt.Errorf("knjiga za %d. je arhivirana", dan.Year())
+	if err := s.ProvjeriRokObjave(p, "prijava nije objavljena"); err != nil {
+		return nil, "", err
 	}
 	// list dana: postojeći ili novi, s brojem; list za dan koji još nije
 	// počeo ostaje nacrt bez broja. Za dan koji je prošao list se više ne
 	// otvara: bez lista tog dana, ili kad je list tog dana prenesen iz
 	// ranije evidencije, prijava ide na današnji list (Odluke (8. 10. 2026.),
-	// pitanje 6).
+	// pitanje 6). Tako i prijava od 31. prosinca objavljena u siječnju: broj
+	// joj ostaje u godini događaja, a novi list za prošlu godinu ne nastaje.
 	l, _, err := s.vodocuvar.listZaUpisPrograma(ctx, cijeli, dan)
 	if err != nil {
 		return nil, "", err

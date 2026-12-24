@@ -1905,13 +1905,24 @@ func vlastitiSkenPotpisa(ctx context.Context, u *models.User) error {
 
 // ---- opće opcije ----
 
-// Opcije vraća opće prekidače programa
+// Opcije vraća opće prekidače programa; one koje se ne daju pročitati su
+// isključene, odnosno zadane. Stranica koja opcije nudi na uređivanje čita ih
+// s ProcitajOpcije, da se zadano ne spremi preko spremljenog.
 func (s *AktService) Opcije(ctx context.Context) models.Opcije {
-	var o models.Opcije
-	if v, err := s.repo.GetPostavka(ctx, repository.PostavkaOpcije); err == nil && v != "" {
-		_ = json.Unmarshal([]byte(v), &o)
-	}
+	o, _ := s.ProcitajOpcije(ctx) // nepročitano je isključeno: takva opcija ništa ne briše i ne dopušta
 	return o
+}
+
+// ProcitajOpcije je Opcije koje javljaju i grešku čitanja. Treba ih svatko tko
+// po opciji nešto briše: zadani rok umjesto nepročitanog obrisao bi prerano.
+// Opcije koje još nitko nije spremio nisu greška, i tada vrijedi zadano.
+func (s *AktService) ProcitajOpcije(ctx context.Context) (models.Opcije, error) {
+	var o models.Opcije
+	v, err := s.repo.GetPostavka(ctx, repository.PostavkaOpcije)
+	if err == nil && v != "" {
+		err = json.Unmarshal([]byte(v), &o)
+	}
+	return o, err
 }
 
 // SpremiOpcije sprema prekidače; smije samo uprava organizacije

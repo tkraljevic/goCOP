@@ -85,7 +85,7 @@
     <div class="uv-glava tel-cetiri" role="row"><span role="columnheader">Letva</span><span role="columnheader">Preuzimanje</span><span role="columnheader">Zadnji dohvat</span><span role="columnheader"><span class="sr-only">Provjeri</span></span></div>
     {{range .Letve}}
     <div class="uv-redak tel-cetiri" role="row"><span role="cell"><a href="/stations/{{.ID}}">{{.Naziv}}</a></span><span role="cell">{{if .Uvoz}}<span class="rac-cip dobro">svaki sat</span>{{else}}<span class="rac-cip">isključeno</span>{{end}}</span>
-      <span role="cell" class="tel-dohvat">{{if not .DohvatZnan}}<span class="muted">nije preuzimana od pokretanja programa</span>{{else if .Dohvat.Greska}}<span class="rac-cip pozor">{{satHR .Dohvat.Kad}} nije uspjelo</span> <span class="muted">{{.Dohvat.Greska}}</span>{{else}}{{satHR .Dohvat.Kad}} · novih {{.Dohvat.Novih}}{{if not .Dohvat.ZadnjeKad.IsZero}} · najnovije {{formatDate (localTime .Dohvat.ZadnjeKad)}}{{end}}{{end}}</span>
+      <span role="cell" class="tel-dohvat">{{if not .DohvatZnan}}<span class="muted">nije preuzimana od pokretanja programa</span>{{else if .Dohvat.Greska}}<span class="rac-cip pozor">{{satHR .Dohvat.Kad}} {{if .Dohvat.Novih}}upisan je star vodostaj{{else}}nije uspjelo{{end}}</span> <span class="muted">{{.Dohvat.Greska}}</span>{{else}}{{satHR .Dohvat.Kad}} · novih {{.Dohvat.Novih}}{{if not .Dohvat.ZadnjeKad.IsZero}} · najnovije {{formatDate (localTime .Dohvat.ZadnjeKad)}}{{end}}{{end}}</span>
       <span role="cell"><form method="post" action="/readings/station/{{.ID}}/javni"><input type="hidden" name="natrag" value="telemetrija"><button type="submit" class="btn btn-link btn-sm">Provjeri sada</button></form></span></div>
     {{end}}
   </div>

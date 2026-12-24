@@ -2,6 +2,7 @@ package web
 
 import (
 	"html/template"
+	"log"
 	"net/http"
 
 	"gocop/internal/models"
@@ -19,6 +20,8 @@ type OpcijeData struct {
 	ErrorMessage   string
 
 	Opcije models.Opcije
+	// Neprocitane: opcije se nisu dale pročitati, pa obrazac pokazuje zadano
+	Neprocitane bool
 }
 
 // Ukljucene su imena uključenih testnih prekidača (traka na vrhu)
@@ -34,8 +37,12 @@ func (h *AktiHandler) ShowOpcije(w http.ResponseWriter, r *http.Request) {
 	if s == nil || u == nil {
 		return
 	}
+	o, err := s.ProcitajOpcije(r.Context())
+	if err != nil {
+		log.Printf("stranica Opcije: opcije nisu pročitane: %v", err)
+	}
 	d := OpcijeData{CurrentUser: u, Permissions: perms, ActiveNav: "admin", ViewAsBanner: viewBanner(r), SuccessMessage: base.SuccessMessage, ErrorMessage: base.ErrorMessage,
-		Opcije: s.Opcije(r.Context())}
+		Opcije: o, Neprocitane: err != nil}
 	if err := h.tmplOpcije.ExecuteTemplate(w, "administracija_opcije.html", d); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}

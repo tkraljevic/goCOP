@@ -39,7 +39,7 @@ type DBMaintHandler struct {
 	tmpl   *template.Template
 	// tmplPregled je stranica pregleda paketa prije ugradnje
 	tmplPregled *template.Template
-	opcije      func(ctx context.Context) models.Opcije // nil = sve isključeno
+	opcije      func(ctx context.Context) (models.Opcije, error) // nil = sve isključeno
 	// izmijeniOpcije sprema dio „Pohrana”: rok čuvanja fotografija s terena
 	// stoji u općim opcijama, pa se mijenjaju samo njegova polja
 	izmijeniOpcije func(ctx context.Context, p *models.UserPermissions, izmjena func(*models.Opcije)) error
@@ -114,8 +114,8 @@ func prostorDatoteka(dbPath, arhivaPut string) []DatotekaProstora {
 	return out
 }
 
-// SetOpcije daje rukovatelju uvid u opće prekidače
-func (h *DBMaintHandler) SetOpcije(f func(ctx context.Context) models.Opcije) { h.opcije = f }
+// SetOpcije daje rukovatelju uvid u opće prekidače, s greškom čitanja
+func (h *DBMaintHandler) SetOpcije(f func(ctx context.Context) (models.Opcije, error)) { h.opcije = f }
 
 // SetIzmjenaOpcija daje rukovatelju spremanje roka čuvanja fotografija
 func (h *DBMaintHandler) SetIzmjenaOpcija(f func(ctx context.Context, p *models.UserPermissions, izmjena func(*models.Opcije)) error) {
@@ -145,13 +145,14 @@ func (h *DBMaintHandler) HandlePohrana(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *DBMaintHandler) brisanjePovijesti(ctx context.Context) bool {
-	return h.citajOpcije(ctx).BrisanjePovijestiVerzija
+	o, _ := h.citajOpcije(ctx) // nepročitano je isključeno: povijest se tada ne briše
+	return o.BrisanjePovijestiVerzija
 }
 
 // citajOpcije su opći prekidači; bez izvora sve je isključeno
-func (h *DBMaintHandler) citajOpcije(ctx context.Context) models.Opcije {
+func (h *DBMaintHandler) citajOpcije(ctx context.Context) (models.Opcije, error) {
 	if h.opcije == nil {
-		return models.Opcije{}
+		return models.Opcije{}, nil
 	}
 	return h.opcije(ctx)
 }
@@ -195,6 +196,7 @@ type DBMaintPageData struct {
 	Neispravnih       int           // verzija u knjizi koje razmjena danas ne bi primila
 	BrisanjePovijesti bool          // prekidač uključen
 	Opcije            models.Opcije // dio „Pohrana”: rok čuvanja fotografija s terena
+	RokNeprocitan     bool          // opcije se nisu dale pročitati, pa Pohrana pokazuje zadani rok
 	Readings          int
 	Journals          int
 	Sessions          int
@@ -214,8 +216,12 @@ func (h *DBMaintHandler) pageData(r *http.Request) DBMaintPageData {
 	ctx := r.Context()
 	currUser, _ := ctx.Value(contextKeyUser).(*models.User)
 	perms, _ := ctx.Value(contextKeyPerms).(*models.UserPermissions)
+	o, err := h.citajOpcije(ctx)
+	if err != nil {
+		log.Printf("Održavanje baze: rok čuvanja fotografija nije pročitan: %v", err)
+	}
 	return DBMaintPageData{
-		CurrentUser: currUser, Permissions: perms, KeepDays: DefaultKeepDays, Opcije: h.citajOpcije(ctx),
+		CurrentUser: currUser, Permissions: perms, KeepDays: DefaultKeepDays, Opcije: o, RokNeprocitan: err != nil,
 		SuccessMessage: r.URL.Query().Get("success"), ErrorMessage: r.URL.Query().Get("error"),
 		ActiveNav: "admin", ViewAsBanner: viewBanner(r),
 	}
