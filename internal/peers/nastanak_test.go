@@ -63,6 +63,10 @@ func TestPrimanjePopravljaNastanak(t *testing.T) {
 		if n := odbijenoVrijeme(t, b); n != 2 {
 			t.Errorf("odbijeno zbog vremena %d, a trebaju potpisana i letva", n)
 		}
+		// potpisana ne ulazi ni kad pošiljatelj nije javio da potpise prenosi
+		if prolaze, krive, _ := b.preskociNeispravne(ctxRub, prijem{put: "razmjena"}, []ledger.Version{potpisana}); len(prolaze) != 0 || len(krive) != 1 {
+			t.Errorf("potpisana bez oznake pošiljatelja: prolazi %d, odbijeno %d", len(prolaze), len(krive))
+		}
 		bez, krive, _ := b.preskociNeispravne(ctxRub, prijem{put: "razmjena"}, bezPotpisa([]ledger.Version{potpisana}))
 		if len(bez) != 1 || len(krive) != 0 {
 			t.Fatalf("bez oznake prolazi %v, odbijeno %v", zapisiVerzija(bez), zapisiVerzija(krive))
@@ -78,44 +82,61 @@ func TestPrimanjePopravljaNastanak(t *testing.T) {
 	}
 }
 
-// Autor je vrijeme popravio i verziju potpisao. Potpis se dopiše računalu
-// koje je u svojoj knjizi vrijeme također popravilo; računalu koje još nije,
-// ne dopiše se, nego tek kad popravi.
+// Autor pri pokretanju popravi vrijeme i verziju ponovno potpiše. Kad stigne
+// potpisana, potpis se dopiše računalu koje je u svojoj knjizi vrijeme već
+// popravilo. Onome koje još nije dopiše se tek kad ga popravi i ponovno
+// primi istu verziju.
 func TestDopunaPotpisaPopravljenogNastanka(t *testing.T) {
-	osn, cl := mrezaPotvrda(t, "laptop-b", "laptop-c")
-	v := probaNastanka(t, osn, "users", "u1", false, nakraj)
-	for _, s := range cl {
-		if n, err := s.primijeniPodBravom(ctxRub, []ledger.Version{ledger.SNastankomIzOznake(v)}, nil); n != 1 || err != nil {
-			t.Fatalf("%s: upisano %d (%v)", s.node.ID, n, err)
+	for _, nastala := range []time.Time{nakraj, time.Date(0, 6, 1, 0, 0, 0, 0, time.UTC)} {
+		cv := clanovi(t, "cop-osijek", "laptop-b", "laptop-c")
+		autor, popravljeno, staro := cv[0], cv[1], cv[2]
+		autor.PostaviStrogePotpise("users")
+		v := zapisKorisnika(t, autor, "u1")
+		for _, s := range cv {
+			s.SetWantsAll(true)
+			if s != autor {
+				razgovaraj(t, s, autor)
+			}
 		}
-		nastalaU(t, s, v.VersionID, nakraj)
-	}
-	popravljeno, staro := cl[0], cl[1]
-	if n, _, err := popravljeno.rec.PopraviNastanak(ctxRub, "users"); n != 1 || err != nil {
-		t.Fatalf("popravljeno %d (%v)", n, err)
-	}
-	potpisana := probaNastanka(t, osn, "users", "u1", false, nakraj)
-	potpisana.VersionID, potpisana.CreatedAt = v.VersionID, ledger.NastanakIzOznake(v.VersionID)
-	var err error
-	if potpisana.Potpis, potpisana.KljucAutora, err = razmjena.PotpisiVerziju(osn.node.key, Protocol, PodaciVerzije(potpisana)); err != nil {
-		t.Fatal(err)
-	}
-	stigne := func(s *Service) string {
-		t.Helper()
-		ispravne, _, _ := s.preskociNeispravne(ctxRub, prijem{put: "razmjena", strogo: true}, []ledger.Version{potpisana})
-		if n, err := s.primijeniPodBravom(ctxRub, ispravne, nil); len(ispravne) != 1 || n != 0 || err != nil {
-			t.Fatalf("%s: prolazi %d, upisano %d (%v)", s.node.ID, len(ispravne), n, err)
+		for _, s := range cv {
+			nastalaU(t, s, v.VersionID, nastala)
 		}
-		return redakKnjige(t, s, v.VersionID).Potpis
-	}
-	if stigne(popravljeno) != potpisana.Potpis || stigne(staro) != "" {
-		t.Error("potpis mora ući samo u popravljen zapis")
-	}
-	if n, _, err := staro.rec.PopraviNastanak(ctxRub, "users"); n != 1 || err != nil {
-		t.Fatalf("poslije popravljeno %d (%v)", n, err)
-	}
-	if stigne(staro) != potpisana.Potpis {
-		t.Error("nakon popravka potpis nije dopisan")
+		if _, err := autor.db.Exec(`UPDATE record_versions SET primljeno = created_at WHERE version_id = ?`, v.VersionID); err != nil {
+			t.Fatal(err)
+		}
+		popravi := func(s *Service) {
+			t.Helper()
+			if n, _, err := s.rec.PopraviNastanak(ctxRub, "users"); n != 1 || err != nil {
+				t.Fatalf("%s: popravljeno %d (%v)", s.node.ID, n, err)
+			}
+		}
+		popravi(autor)
+		popravi(popravljeno)
+		autor.rec.PostaviPotpisnika(autor.node.PotpisnikVerzija(Protocol))
+		if n, err := autor.PotpisiVlastiteStare(ctxRub); n != 1 || err != nil {
+			t.Fatalf("autor je potpisao %d (%v)", n, err)
+		}
+		verzije, err := autor.rec.Verzije(ctxRub, []string{v.VersionID})
+		if err != nil || len(verzije) != 1 {
+			t.Fatal(verzije, err)
+		}
+		potpisana := verzije[0]
+		vrijediPotpis(t, autor, Protocol, potpisana)
+		stigne := func(s *Service) string {
+			t.Helper()
+			ispravne, _, _ := s.preskociNeispravne(ctxRub, prijem{put: "razmjena", strogo: true}, []ledger.Version{potpisana})
+			if n, err := s.primijeniPodBravom(ctxRub, ispravne, nil); len(ispravne) != 1 || n != 0 || err != nil {
+				t.Fatalf("%s: prolazi %d, upisano %d (%v)", s.node.ID, len(ispravne), n, err)
+			}
+			return redakKnjige(t, s, v.VersionID).Potpis
+		}
+		if stigne(popravljeno) != potpisana.Potpis || stigne(staro) != "" {
+			t.Error("potpis mora ući samo u popravljen zapis")
+		}
+		popravi(staro)
+		if stigne(staro) != potpisana.Potpis {
+			t.Error("nakon popravka potpis nije dopisan")
+		}
 	}
 }
 

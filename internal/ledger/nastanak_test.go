@@ -1,11 +1,15 @@
 package ledger
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"fmt"
+	"log"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -57,7 +61,13 @@ func TestPopraviNastanak(t *testing.T) {
 		if n, bez, err := rec.PopraviNastanak(ctx); n != 0 || bez != nil || err != nil {
 			t.Errorf("bez entiteta: %d %v %v", n, bez, err)
 		}
+		var dnevnik bytes.Buffer
+		log.SetOutput(&dnevnik)
 		n, bez, err := rec.PopraviNastanak(ctx, "users", "duties")
+		log.SetOutput(os.Stderr)
+		if zapis := dnevnik.String(); strings.Count(zapis, "ostaje bez potpisa") != 1 || !strings.Contains(zapis, stigla) {
+			t.Errorf("dnevnik: %s", zapis)
+		}
 		if err != nil || n != 6 || !slices.Equal(bez, []string{potpisana}) {
 			t.Fatalf("popravljeno %d, bez potpisa %v (%v)", n, bez, err)
 		}
@@ -128,14 +138,17 @@ func TestNastanakIzOznake(t *testing.T) {
 func TestPopraviNastanakGreske(t *testing.T) {
 	ctx := context.Background()
 	for opis, kvar := range map[string]string{
-		"upis":    `CREATE TRIGGER kvar BEFORE UPDATE ON record_versions WHEN old.entity_id = 'z2' BEGIN SELECT RAISE(ABORT, 'kvar'); END`,
+		"upis": `CREATE TRIGGER kvar BEFORE UPDATE ON record_versions WHEN old.entity_id = 'z2' AND new.created_at <> old.created_at BEGIN SELECT RAISE(ABORT, 'kvar'); END`,
+		"primanje": `CREATE TRIGGER kvar BEFORE UPDATE OF primljeno ON record_versions WHEN old.entity_id = 'z2' AND new.created_at = old.created_at
+			BEGIN SELECT RAISE(ABORT, 'kvar'); END`,
 		"čitanje": `ALTER TABLE record_versions RENAME COLUMN potpis TO x`,
 	} {
 		db := openTestDB(t)
 		rec := New(db, "a")
 		for i, z := range []string{"z1", "z2"} {
-			if _, err := db.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, payload, created_at) VALUES (?, 'users', ?, 'a', '{}', ?)`,
-				oznakaU(time.Now(), fmt.Sprintf("%012d", i)), z, time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+			id := oznakaU(time.Now(), fmt.Sprintf("%012d", i))
+			if _, err := db.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, payload, created_at, primljeno) VALUES (?, 'users', ?, 'a', '{}', ?, ?)`,
+				id, z, time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC), NastanakIzOznake(id)); err != nil {
 				t.Fatal(err)
 			}
 		}

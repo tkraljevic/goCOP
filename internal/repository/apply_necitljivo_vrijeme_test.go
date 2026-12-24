@@ -621,6 +621,46 @@ func TestPotpisanoOduzimanjeUzNecitljivoVrijeme(t *testing.T) {
 	}
 }
 
+// Popravak vremena nastanka ne mijenja što na računalu vrijedi, bila verzija
+// potpisana ili ne, a drugo pokretanje u knjizi ne mijenja više ništa
+func TestPopravakNastankaNeMijenjaStanje(t *testing.T) {
+	for _, nastala := range []any{godina0, godina10000} {
+		for _, potpis := range []string{"", "UA=="} {
+			c := noviCvor(t, "ured")
+			r, u := NewUserRepository(c.db, c.rec), noviRacun("iva")
+			nuzno(t, r.CreateUser(&u, nil))
+			d := models.Duty{UserID: u.ID, Title: "Voditelj", Role: models.RoleNationalDeputy, ScopeType: models.ScopeAll, IsActive: true}
+			nuzno(t, r.AddDuty(&d))
+			u.Phone = "12"
+			nuzno(t, r.UpdateUser(&u))
+			tekst := func(upit string, args ...any) (v string) {
+				t.Helper()
+				nuzno(t, c.db.QueryRow(upit, args...).Scan(&v))
+				return v
+			}
+			stanje := func() string {
+				return stanjeRacuna(t, c, u.ID) + tekst(`SELECT phone || is_active FROM users WHERE id = ?`, u.ID.String()) +
+					tekst(`SELECT role || scope_type || is_active FROM duties WHERE id = ?`, d.ID.String())
+			}
+			knjiga := func() string {
+				return tekst(`SELECT group_concat(version_id || archived || payload || created_at || potpis || kljuc_autora || primljeno, char(10)) FROM record_versions`)
+			}
+			bilo := stanje()
+			_, err := c.db.Exec(`UPDATE record_versions SET created_at = ?1, primljeno = ?1, potpis = ?2, kljuc_autora = ?2 WHERE entity IN ('users', 'duties')`, nastala, potpis)
+			nuzno(t, err)
+			kakoPriPokretanju(t, c, func(kad string) {
+				if ima := stanje(); ima != bilo {
+					t.Errorf("%v, potpis %q, %s: %s, a bilo je %s", nastala, potpis, kad, ima, bilo)
+				}
+			})
+			poslije := knjiga()
+			if p, err := PopraviNecitljivaVremena(ctxRaz, c.db, c.rec); err != nil || p.String() != "" || knjiga() != poslije {
+				t.Errorf("%v, potpis %q: drugo pokretanje %q (%v)", nastala, potpis, p.String(), err)
+			}
+		}
+	}
+}
+
 // Brisanje računa s nemogućim vremenom nastanka vrijedi nakon popravka, na
 // računalu koje ga je imalo i na onom koje ga dobije od njega. U dnevniku
 // ostane koliko je verzija popravljeno i kojoj je skinut potpis.

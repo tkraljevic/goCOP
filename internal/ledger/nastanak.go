@@ -8,14 +8,18 @@ package ledger
 // verzija je dalje obična. Oznaka, autor i sadržaj ostaju isti i ne nastaje
 // nova verzija.
 //
-// To je uz preseljenje sadržaja (PreseliSadrzaj u aplikaciji) druga iznimka
-// od pravila da se knjiga ne prepisuje. Vrijeme nastanka ne određuje
-// redoslijed, a otisak za odluke računa se iz sadržaja.
+// To je uz preseljenje sadržaja (PreseliSadrzaj u aplikaciji) iznimka od
+// pravila da se knjiga ne prepisuje, i to u dvoje: mijenja se vrijeme
+// nastanka, a potpisanoj se verziji skine potpis, jer pokriva staro vrijeme.
+// Autor svoju verziju nakon popravka potpiše ponovno (PotpisiVlastiteStare).
+// Vrijeme nastanka ne određuje redoslijed, a otisak za odluke računa se iz
+// sadržaja.
 
 import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 )
@@ -63,20 +67,19 @@ func (r *Recorder) PopraviNastanak(ctx context.Context, entiteti ...string) (pop
 }
 
 // upisiNastanak upisuje verzijama vrijeme iz oznake; vraća one kojima je
-// skinut potpis. Verziju ovog računala prepoznaje se po tome što joj je
-// vrijeme primanja jednako vremenu nastanka (PotpisiVlastiteStare), pa mora
-// ostati prepoznata: ako je bilo jednako prije popravka, mijenja se i ono.
-// Ako nije bilo, verzija je pod imenom ovog računala stigla izvana i ne smije
-// se potpisati ni kad je primljena baš u trenutku iz oznake; tada se vrijeme
-// primanja pomakne za milisekundu.
+// skinut potpis. Verzija koju je napisalo ovo računalo prepoznaje se po tome
+// što joj je vrijeme primanja jednako vremenu nastanka
+// (PotpisiVlastiteStare). Zato se njoj mijenja i ono.
 func (r *Recorder) upisiNastanak(ctx context.Context, tx *sql.Tx, verzije []Version) ([]string, error) {
 	var bezPotpisa []string
 	for _, v := range verzije {
 		nastanak := NastanakIzOznake(v.VersionID)
+		if err := r.odvojiPrimljenu(ctx, tx, v.VersionID, nastanak); err != nil {
+			return nil, err
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE record_versions SET created_at = ?1, potpis = '', kljuc_autora = '',
-			primljeno = CASE WHEN node_id <> ?2 THEN primljeno WHEN primljeno = created_at THEN ?1
-				WHEN primljeno = ?1 THEN ?3 ELSE primljeno END WHERE version_id = ?4`,
-			nastanak, r.nodeID, nastanak.Add(time.Millisecond), v.VersionID); err != nil {
+			primljeno = CASE WHEN node_id = ?2 AND primljeno = created_at THEN ?1 ELSE primljeno END WHERE version_id = ?3`,
+			nastanak, r.nodeID, v.VersionID); err != nil {
 			return nil, err
 		}
 		if v.Potpis != "" {
@@ -84,6 +87,25 @@ func (r *Recorder) upisiNastanak(ctx context.Context, tx *sql.Tx, verzije []Vers
 		}
 	}
 	return bezPotpisa, nil
+}
+
+// odvojiPrimljenu čuva razliku između verzije koju je napisalo ovo računalo i
+// one koja je pod njegovim imenom stigla izvana. Kad je takva stigla baš u
+// trenutku iz oznake, nakon popravka bila bi jednaka vlastitoj i računalo bi
+// je potpisalo. Vrijeme primanja joj se zato pomakne za milisekundu, pa
+// ostane bez potpisa, a u dnevnik se zapiše koja je.
+func (r *Recorder) odvojiPrimljenu(ctx context.Context, tx *sql.Tx, id string, nastanak time.Time) error {
+	res, err := tx.ExecContext(ctx, `UPDATE record_versions SET primljeno = ?
+		WHERE version_id = ? AND node_id = ? AND primljeno = ?`,
+		nastanak.Add(time.Millisecond), id, r.nodeID, nastanak)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if n > 0 {
+		log.Printf("knjiga: verzija %s pod imenom ovog računala stigla je izvana; nakon popravka vremena nastanka ostaje bez potpisa", id)
+	}
+	return err
 }
 
 // sNemogucimNastankom su oznaka i potpis verzija koje PopraviNastanak mijenja
