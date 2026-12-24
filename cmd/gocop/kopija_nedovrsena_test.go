@@ -262,6 +262,54 @@ func TestSpojiWALBezKopije(t *testing.T) {
 	}
 }
 
+// WAL koji je ostao uz kopiju dobiva ime prije baze: kad se WAL ne da
+// preimenovati, baze pod imenom kopije nema, jer bez njega nije potpuna.
+func TestKopijaDobivaImePoslijeWALa(t *testing.T) {
+	put := filepath.Join(t.TempDir(), "gocop-kopija.db")
+	radna := put + nastavakRadne
+	for _, nastavak := range []string{"", "-wal"} {
+		if err := os.WriteFile(radna+nastavak, []byte("izmišljeno"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(put+"-wal", "puna"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := dajIme(radna, put); err == nil {
+		t.Error("kopija bez svojeg WAL-a prošla je")
+	}
+	if _, err := os.Stat(put); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("baza bez WAL-a dobila je ime kopije: %v", err)
+	}
+	if err := os.RemoveAll(put + "-wal"); err != nil {
+		t.Fatal(err)
+	}
+	if err := dajIme(radna, put); err != nil {
+		t.Error(err)
+	}
+	if imena := imenaU(t, filepath.Dir(put)); !slices.Equal(imena, []string{"gocop-kopija.db", "gocop-kopija.db-wal"}) {
+		t.Errorf("u mapi kopija je %q", imena)
+	}
+}
+
+// WAL koji postoji, a ne da se ni pogledati, zaustavlja kopiju: preskočiti se
+// smije samo onaj kojeg nema.
+func TestKopijaUzWALKojiSeNeDaPogledati(t *testing.T) {
+	baza := bazaZaKopiju(t)
+	if err := os.Remove(baza + "-wal"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(baza+"-wal", baza+"-wal"); err != nil {
+		t.Skipf("poveznica se ovdje ne da napraviti: %v", err)
+	}
+	if kopija, err := kopirajBazu(baza, imeKopijeBaze, "0.0.93-alfa", time.Now()); err == nil {
+		t.Errorf("kopija bez WAL-a koji se ne da pogledati prošla je: %q", kopija)
+	}
+	if imena := imenaU(t, filepath.Join(filepath.Dir(baza), mapaKopija)); len(imena) != 0 {
+		t.Errorf("u mapi kopija je ostalo %q", imena)
+	}
+}
+
 // Kopija nastala dok je sat računala bio naprijed ne računa se kao svježa kad
 // se sat ispravi, inače se do tog datuma baza ne bi kopirala ni prije jedne
 // nadogradnje. Razlika do minute se dopušta.
