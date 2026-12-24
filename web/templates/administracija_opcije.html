@@ -27,6 +27,7 @@
 
 {{if .SuccessMessage}}<div class="alert alert-success">{{.SuccessMessage}}</div>{{end}}
 {{if .ErrorMessage}}<div class="alert alert-error">{{.ErrorMessage}}</div>{{end}}
+{{if .Neprocitane}}<div class="alert alert-error" id="opcije-neprocitane">Opcije nisu pročitane, pa ovdje možda piše isključeno i ono što je uključeno. Učitaj stranicu ponovno prije nego što išta spremiš. Ako se poruka ponovi, postavi sve opcije iznova i spremi ih.</div>{{end}}
 
 <form method="POST" action="/administracija/opcije" class="adm-obrazac" id="opcije-obrazac">
     <section class="adm-kartica opc-kartica">

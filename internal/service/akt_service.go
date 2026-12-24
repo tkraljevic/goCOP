@@ -1906,9 +1906,10 @@ func vlastitiSkenPotpisa(ctx context.Context, u *models.User) error {
 // ---- opće opcije ----
 
 // Opcije vraća opće prekidače programa; one koje se ne daju pročitati su
-// isključene, odnosno zadane
+// isključene, odnosno zadane. Stranica koja opcije nudi na uređivanje čita ih
+// s ProcitajOpcije, da se zadano ne spremi preko spremljenog.
 func (s *AktService) Opcije(ctx context.Context) models.Opcije {
-	o, _ := s.ProcitajOpcije(ctx)
+	o, _ := s.ProcitajOpcije(ctx) // nepročitano je isključeno: takva opcija ništa ne briše i ne dopušta
 	return o
 }
 
