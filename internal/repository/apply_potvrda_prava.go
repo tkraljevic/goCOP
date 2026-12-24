@@ -103,6 +103,7 @@ func kljucMreze(ctx context.Context, q rowQuerier) (ed25519.PublicKey, error) {
 // oznaci verzije
 type odlukeZapisa struct {
 	potvrde, odbijanja map[string]razmjena.PotvrdaPrava
+	upisane            map[string]string // oznaka verzije kojom je odluka upisana u knjigu, po potpisu
 }
 
 func (o odlukeZapisa) prazne() bool { return len(o.potvrde)+len(o.odbijanja) == 0 }
@@ -140,7 +141,7 @@ func (o *odlukeZapisa) dodaj(p razmjena.PotvrdaPrava) {
 // valjaneOdluke su odluke o zapisu entitet/zapis iz knjige, iz svih verzija
 // zapisa potvrda, koje je potpisao ključ mreže
 func valjaneOdluke(ctx context.Context, tx *sql.Tx, kljuc ed25519.PublicKey, entitet, zapis string) (odlukeZapisa, error) {
-	o := odlukeZapisa{potvrde: map[string]razmjena.PotvrdaPrava{}, odbijanja: map[string]razmjena.PotvrdaPrava{}}
+	o := odlukeZapisa{potvrde: map[string]razmjena.PotvrdaPrava{}, odbijanja: map[string]razmjena.PotvrdaPrava{}, upisane: map[string]string{}}
 	od := razmjena.PrefiksPotvrda(entitet, zapis)
 	do := od[:len(od)-1] + ";" // prvi niz iza svih koji počinju s od
 	err := citajRedove(ctx, tx, `SELECT version_id, payload FROM record_versions WHERE entity = ? AND entity_id >= ? AND entity_id < ?`,
@@ -149,6 +150,9 @@ func valjaneOdluke(ctx context.Context, tx *sql.Tx, kljuc ed25519.PublicKey, ent
 			err := rows.Scan(&id, &sadrzaj)
 			if p, ok := procitajOdluku(id, sadrzaj, kljuc); err == nil && ok && p.Entitet == entitet && p.Zapis == zapis {
 				o.dodaj(p)
+				if prva, ima := o.upisane[p.Potpis]; !ima || id < prva {
+					o.upisane[p.Potpis] = id
+				}
 			}
 			return err
 		})
@@ -264,8 +268,29 @@ func stanjeIzKnjige(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id 
 	if err != nil || !mjerodavno {
 		return stanjePrava{}, false, err
 	}
-	s, err := izracunajStanje(ctx, tx, o, entitet, id, odluke, vlastite)
+	s, err := izracunajStanje(ctx, tx, o, entitet, id, odluke, vlastite, nil)
+	if err == nil {
+		s, err = uzVlastituKljucem(ctx, tx, o, entitet, id, odluke, vlastite, s)
+	}
 	return s, err == nil, err
+}
+
+// uzVlastituKljucem: na računalu s ključem mreže vlastita verzija koja čeka
+// potpis vrijedi već prije njega, s pravima kakva će potpis nositi; promjene
+// s drugih računala koje čekaju ostaju na popisu
+func uzVlastituKljucem(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id string, odluke odlukeZapisa, vlastite map[string]bool, s stanjePrava) (stanjePrava, error) {
+	sve, err := vlastiteVerzije(ctx, tx, entitet, id)
+	for v := range vlastite {
+		delete(sve, v)
+	}
+	if err != nil || s.vlastitaZaPotpis(sve) == nil {
+		return s, err
+	}
+	z, err := zaPotpis(ctx, tx, entitet, id, odluke, sve)
+	if err != nil || z.v == nil {
+		return s, err
+	}
+	return izracunajStanje(ctx, tx, o, entitet, id, odluke, vlastite, &z)
 }
 
 // odlukeZaStanje su valjane odluke o zapisu i javlja odlučuju li one: u
@@ -383,7 +408,9 @@ func uSavepointu(ctx context.Context, tx *sql.Tx, f func() error, neuspjeh func(
 // odluciKljucem potpisuje odluku o promjeni koja čeka i stavlja na površinu
 // stanje koje iz nje slijedi. Zapis o kojem još nema potpisane odluke
 // najprije dobiva potvrdu stanja koje ovo računalo ima (potpisiPolaziste),
-// da se promjena drugdje uspoređuje s istim prava kao ovdje.
+// da se promjena drugdje uspoređuje s istim prava kao ovdje. Uz odluku se
+// potpisuje i kasnija verzija ovog računala (potpisiVlastitu), inače bi
+// drugdje čekala kao nova promjena i poništila odluku.
 func odluciKljucem(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, versionID, tko, stanje string) error {
 	var entitet, zapis string
 	err := tx.QueryRowContext(ctx, `SELECT entity, entity_id FROM prava_na_potvrdi WHERE version_id = ? AND stanje = ?`,
@@ -400,6 +427,9 @@ func odluciKljucem(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis
 	}
 	if err == nil {
 		err = potpisiOdluku(ctx, tx, rec, potpis, v, stanje, razmjena.NacinOdluka, tko)
+	}
+	if err == nil {
+		_, err = potpisiVlastitu(ctx, tx, rec, potpis, entitet, zapis)
 	}
 	if err == nil {
 		err = obnoviZapis(ctx, tx, entitet, zapis)
@@ -463,7 +493,7 @@ func stanjeDrugdje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id s
 	odluke, _, err := odlukeZaStanje(ctx, tx, entitet, id)
 	var s stanjePrava
 	if err == nil {
-		s, err = izracunajStanje(ctx, tx, o, entitet, id, odluke, nil)
+		s, err = izracunajStanje(ctx, tx, o, entitet, id, odluke, nil, nil)
 	}
 	return s, err
 }
@@ -604,7 +634,7 @@ func pravaZaPolaziste(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, i
 	povrsina, ima, err := o.pravaPovrsine(ctx, tx, id)
 	var drugdje stanjePrava
 	if err == nil && ima {
-		drugdje, err = izracunajStanje(ctx, tx, o, entitet, id, odlukeZapisa{}, nil)
+		drugdje, err = izracunajStanje(ctx, tx, o, entitet, id, odlukeZapisa{}, nil, nil)
 	}
 	if !ima || drugdje.prava == povrsina {
 		povrsina = ""
@@ -636,41 +666,6 @@ func polaziste(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id, povr
 		return ista, err
 	}
 	return zadnja, err
-}
-
-// potpisiVlastitu: zadnja vlastita verzija zapisa poslije zadnje potvrde,
-// koja bi drugdje čekala ili bila odbijena, dobiva potvrdu (NacinIzmjena)
-func potpisiVlastitu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, entitet, id string) (bool, error) {
-	vlastite, err := vlastiteVerzije(ctx, tx, entitet, id)
-	var drugdje stanjePrava
-	if err == nil && len(vlastite) > 0 {
-		drugdje, err = stanjeDrugdje(ctx, tx, ogradePrava[entitet], entitet, id)
-	}
-	v := drugdje.vlastitaZaPotpis(vlastite)
-	if err != nil || v == nil {
-		return false, err
-	}
-	return true, potpisiOdluku(ctx, tx, rec, potpis, *v, razmjena.OdlukaPotvrdeno, razmjena.NacinIzmjena, "")
-}
-
-// vlastitaZaPotpis je zadnja vlastita verzija poslije zadnje točke, kad bi
-// bez potpisa čekala ili bila odbijena; nil kad je nema ili ne treba potpis
-func (s stanjePrava) vlastitaZaPotpis(vlastite map[string]bool) *ledger.Version {
-	for j := len(s.verzije) - 1; j >= 0 && s.verzije[j].v.VersionID > s.tocka; j-- {
-		if vlastite[s.verzije[j].v.VersionID] {
-			return s.verzije[j].bezOdluke()
-		}
-	}
-	return nil
-}
-
-// bezOdluke je verzija koja čeka ili je odbijena bez potpisane odluke o
-// njoj; nil inače
-func (i ishodVerzije) bezOdluke() *ledger.Version {
-	if i.odluka != nil || i.stanje == "" {
-		return nil
-	}
-	return &i.v
 }
 
 // verzijaTx je verzija s oznakom versionID iz knjige, u transakciji

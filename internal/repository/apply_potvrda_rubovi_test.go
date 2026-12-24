@@ -222,12 +222,12 @@ func TestStanjePravaGreskeIzracuna(t *testing.T) {
 	}
 	_, err = tx.ExecContext(ctxRaz, `DROP TABLE duties`)
 	nuzno(t, err)
-	if _, err := izracunajStanje(ctxRaz, tx, o, EntityUsers, u.ID.String(), odlukeZapisa{}, nil); err == nil {
+	if _, err := izracunajStanje(ctxRaz, tx, o, EntityUsers, u.ID.String(), odlukeZapisa{}, nil, nil); err == nil {
 		t.Error("izračun bez tablice dužnosti")
 	}
 	_, err = tx.ExecContext(ctxRaz, `DROP TABLE record_versions`)
 	nuzno(t, err)
-	if _, err := izracunajStanje(ctxRaz, tx, o, EntityUsers, u.ID.String(), odlukeZapisa{}, nil); err == nil {
+	if _, err := izracunajStanje(ctxRaz, tx, o, EntityUsers, u.ID.String(), odlukeZapisa{}, nil, nil); err == nil {
 		t.Error("izračun bez knjige")
 	}
 

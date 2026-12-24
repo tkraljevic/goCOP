@@ -13,8 +13,8 @@ package repository
 //     verzija u knjizi ili ne;
 //   - verzija napisana na ovom računalu (prava_vlastite) ovdje vrijedi kao
 //     potvrđena, dok o njoj nije potpisano drukčije; na računalu s ključem
-//     mreže ne, jer ono svoje promjene prava potpisuje, pa ih računa kao i
-//     ostala računala i promjena koja čeka ostaje na popisu;
+//     mreže vrijedi s pravima s kojima će je potpisati, a promjena s drugog
+//     računala koja čeka ostaje na popisu (apply_potvrda_vlastite.go);
 //   - odbijena verzija ne mijenja ništa, a ni verzija s istim pravima između
 //     istih dviju potvrda (odbijanje je preneseno), i kad je napisana na
 //     ovom računalu;
@@ -43,7 +43,8 @@ import (
 
 // ishodVerzije je što izračun stanja kaže o jednoj verziji zapisa
 type ishodVerzije struct {
-	v ledger.Version
+	v            ledger.Version
+	prije, prava string // prava koja su vrijedila prije verzije i prava u njoj
 	// stanje je PravaCeka, PravaPotvrdeno, PravaOdbijeno ili
 	// PravaZamijenjeno; prazno kad verzija ne mijenja prava ili je vlastita
 	stanje    string
@@ -86,6 +87,17 @@ func (s *stanjePrava) postavi(versionID, prava string) {
 	}
 }
 
+// vrijedi su nova prava od vlastite verzije računala s ključem koja čeka
+// potpis; ne čekaju više samo promjene s istim pravima
+func (s *stanjePrava) vrijedi(prava string) {
+	s.prava = prava
+	for i := range s.verzije {
+		if s.verzije[i].stanje == PravaCeka && s.verzije[i].prava == prava {
+			s.verzije[i].stanje = PravaZamijenjeno
+		}
+	}
+}
+
 // ishod je ishod verzije versionID; false kad je u izračunu nema
 func (s stanjePrava) ishod(versionID string) (ishodVerzije, bool) {
 	for _, i := range s.verzije {
@@ -102,18 +114,20 @@ type izracun struct {
 	id        string
 	odluke    odlukeZapisa
 	vlastite  map[string]bool
+	kljucem   *vlastitaPrava                           // na računalu s ključem: vlastita verzija koja čeka potpis
 	potvrde   []string                                 // oznake potvrđenih verzija, redom; iste na svakom računalu
 	odbijenja map[int]map[string]razmjena.PotvrdaPrava // po razdoblju između potvrda: prava → odbijanje
 }
 
 // izracunajStanje računa stanje zapisa iz njegovih verzija (redom, samo one
-// s ispravnom oznakom), odluka i vlastitih verzija
-func izracunajStanje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id string, odluke odlukeZapisa, vlastite map[string]bool) (stanjePrava, error) {
+// s ispravnom oznakom), odluka i vlastitih verzija; kljucem je vlastita
+// verzija računala s ključem koja čeka potpis (nil kad je nema)
+func izracunajStanje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id string, odluke odlukeZapisa, vlastite map[string]bool, kljucem *vlastitaPrava) (stanjePrava, error) {
 	verzije, err := verzijeZapisaTx(ctx, tx, entitet, id)
 	if err != nil {
 		return stanjePrava{}, err
 	}
-	z := izracun{o: o, id: id, odluke: odluke, vlastite: vlastite}
+	z := izracun{o: o, id: id, odluke: odluke, vlastite: vlastite, kljucem: kljucem}
 	z.pripremi(verzije)
 	var s stanjePrava
 	for _, d := range z.dogadjaji(verzije) {
@@ -250,8 +264,15 @@ func (z *izracun) postavlja(versionID, prava string) bool {
 func (z *izracun) korak(ctx context.Context, tx *sql.Tx, s *stanjePrava, v ledger.Version) error {
 	prava, citljivo := z.o.prava(v)
 	s.zadnjaZiva(v, citljivo)
+	prije := s.prava
+	if z.kljucem != nil && z.kljucem.v.VersionID == v.VersionID {
+		s.vrijedi(z.kljucem.prava)
+		s.verzije = append(s.verzije, ishodVerzije{v: v, prije: prije, prava: prava})
+		return nil
+	}
 	odluka, tocna := z.odluke.tocna(v)
 	i, err := z.odluciVerziju(ctx, tx, s, v, prava, citljivo, tocna)
+	i.prije, i.prava = prije, prava
 	if tocna && odluka.Odluka == razmjena.OdlukaPotvrdeno {
 		s.postavi(mjestoOdluke(odluka), odluka.Prava)
 	}

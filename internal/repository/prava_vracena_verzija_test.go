@@ -129,7 +129,7 @@ func TestStanjePravaNeOvisiOZadrzanojVerziji(t *testing.T) {
 				t.Fatalf("u knjizi je %d od %d verzija", n, len(verzije))
 			}
 			nuzno(t, uTransakciji(t, c, func(tx *sql.Tx) (err error) {
-				s, err = izracunajStanje(ctxRaz, tx, ogradePrava[EntityUsers], EntityUsers, u.ID.String(), odluke, nil)
+				s, err = izracunajStanje(ctxRaz, tx, ogradePrava[EntityUsers], EntityUsers, u.ID.String(), odluke, nil, nil)
 				return err
 			}))
 			return s

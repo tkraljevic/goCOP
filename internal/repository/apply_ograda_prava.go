@@ -99,6 +99,9 @@ type ogradaPrava struct {
 	promjenaOd func(ctx context.Context, tx *sql.Tx, id, prava string, v ledger.Version) (promjenaPrava, error)
 	// sPravima je verzija s poljima prava iz zapisa prava
 	sPravima func(v ledger.Version, prava string) (ledger.Version, error)
+	// pravaVlastite su prava nakon kasnije vlastite verzije računala s
+	// ključem: što je sama promijenila, a ostalo kako je potvrđeno
+	pravaVlastite func(prije, potvrdjeno, kasnije string) string
 	// bezPrava je verzija s poljima prava s površine; false kad zapisa na
 	// površini nema, pa nema ni čega zadržati
 	bezPrava func(ctx context.Context, tx *sql.Tx, v ledger.Version) (ledger.Version, bool, error)
@@ -110,9 +113,11 @@ type ogradaPrava struct {
 
 var ogradePrava = map[string]ogradaPrava{
 	EntityUsers: {tablica: "users", prava: pravaVerzijeRacuna, pravaPovrsine: pravaRacunaSPovrsine, identitet: identitetRacuna,
-		promjenaOd: promjenaRacunaOd, sPravima: racunSPravima, bezPrava: racunBezPrava, cekaRoditelja: bezRoditelja},
+		promjenaOd: promjenaRacunaOd, sPravima: racunSPravima, bezPrava: racunBezPrava, cekaRoditelja: bezRoditelja,
+		pravaVlastite: spojenaPrava(pravaRacunaVlastite)},
 	EntityDuties: {tablica: "duties", prava: pravaVerzijeDuznosti, pravaPovrsine: pravaDuznostiSPovrsine, identitet: identitetDuznosti,
-		promjenaOd: promjenaDuznostiOd, sPravima: duznostSPravima, bezPrava: duznostBezPrava, cekaRoditelja: racunDuznostiCeka},
+		promjenaOd: promjenaDuznostiOd, sPravima: duznostSPravima, bezPrava: duznostBezPrava, cekaRoditelja: racunDuznostiCeka,
+		pravaVlastite: spojenaPrava(pravaDuznostiVlastite)},
 }
 
 // errNemaPrava: zapis prava se ne da pročitati
