@@ -231,7 +231,9 @@ func trenutak(s *int64, bio *time.Time) *time.Time {
 	return &t
 }
 
-// duznostSPravima je verzija dužnosti s poljima prava iz zapisa prava
+// duznostSPravima je verzija dužnosti s poljima prava iz zapisa prava. Istek
+// iz potvrde koju je potpisao raniji program može biti izvan godina od 1. do
+// 9999.; dužnost je tada istekla, kao i kad je takav u verziji.
 func duznostSPravima(v ledger.Version, prava string) (ledger.Version, error) {
 	var d models.Duty
 	v, err := sIspravnimVremenima(v)
@@ -247,6 +249,9 @@ func duznostSPravima(v ledger.Version, prava string) (ledger.Version, error) {
 	}
 	d.UserID, d.Role, d.IsActive, d.IsTemporary, d.IsticeSObranom, d.OvisiO = p.UserID, p.Role, p.IsActive, p.IsTemporary, p.IsticeSObranom, p.OvisiO
 	d.ExpiresAt, d.Rok = trenutak(sekunde(p.ExpiresAt), d.ExpiresAt), trenutak(sekunde(p.Rok), d.Rok)
+	if necitljivIstek(d) {
+		istekniDuznost(&d, istekPoOznaci(v.VersionID))
+	}
 	v, _, err = sDrugimSadrzajem(v, d)
 	return v, err
 }

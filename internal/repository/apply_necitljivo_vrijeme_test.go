@@ -12,6 +12,7 @@ import (
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/razmjena"
 )
 
 // obnovi i primijeniSve rade isto što i pokretanje programa i ponovno
@@ -298,6 +299,64 @@ func TestDuznostSNecitljivimIstekomOstajeIstekla(t *testing.T) {
 					})
 				})
 			}
+		}
+	}
+}
+
+// Raniji program potpisao je potvrdu dužnosti s istekom ili rokom izvan
+// godina od 1. do 9999. kakav je pročitao. Dužnost je po njoj istekla na
+// svakom računalu, i onom koje je dotad nije imalo, dok joj administrator ne
+// upiše novi rok.
+func TestPotvrdaRanijegProgramaSNemogucimIstekom(t *testing.T) {
+	for los, sekundi := range map[string]int64{"0000-06-01T00:00:00Z": godina0.Unix(), nemoguceVrijeme: 253402317000} {
+		for _, polje := range []string{"istek", "rok"} {
+			t.Run(polje+" "+los, func(t *testing.T) {
+				m := novaMreza(t, laptopMreze, treceRacunalo)
+				k, b, novo := m.kljucem, m.ostala[0], noviCvor(t, "novo")
+				u, d, v := losaDuznost(t, m, models.RoleNationalDeputy, false, los)
+				p := pravaDuznostiZapis{Racun: u.ID.String(), Uloga: string(d.Role), Aktivna: true, Privremena: true, Istek: sekunde(d.ExpiresAt), Rok: &sekundi}
+				if polje == "istek" {
+					p.Istek, p.Rok = &sekundi, sekunde(d.Rok)
+				}
+				izravnoUKnjigu(t, k.db, v)
+				tx, err := k.db.Begin()
+				nuzno(t, err)
+				defer tx.Rollback()
+				nuzno(t, potpisiSPravima(ctxRaz, tx, k.rec, m.potpis, v, uJSON(p), razmjena.OdlukaPotvrdeno, razmjena.NacinOdluka, "ana"))
+				nuzno(t, tx.Commit())
+				obnovi(t, k)
+				uMrezu(t, novo, m.potpis.kljuc.Public)
+				svi := []*cvor{k, b, m.ostala[1], novo}
+				for _, c := range svi {
+					if c != k {
+						posalji(t, k, c)
+					}
+					kakoPriPokretanju(t, c, func(kad string) {
+						if vrijediDuznost(t, c, u.ID) || len(cekaju(t, c)) != 0 {
+							t.Errorf("%s, %s: dužnost vrijedi ili čeka", c.ime, kad)
+						}
+						ima, err := NewUserRepository(c.db, c.rec).GetDuty(d.ID)
+						if err != nil || ima.ExpiresAt == nil || !ima.ExpiresAt.Equal(istekPoOznaci(v.VersionID)) || ima.Rok == nil || !ima.Rok.Equal(*ima.ExpiresAt) {
+							t.Errorf("%s, %s: dužnost %+v (%v)", c.ime, kad, ima, err)
+						}
+					})
+				}
+				if n, err := PotpisiStanjePrava(ctxRaz, k.db, k.rec, m.potpis); n != 0 || err != nil {
+					t.Errorf("ponovno potpisano %d (%v)", n, err)
+				}
+
+				novi := time.Now().AddDate(0, 1, 0).UTC().Truncate(time.Second)
+				d.ExpiresAt, d.Rok = &novi, &novi
+				nuzno(t, m.racuni(k).UpdateDuty(&d))
+				for _, c := range svi {
+					if c != k {
+						posalji(t, k, c)
+					}
+					if !vrijediDuznost(t, c, u.ID) {
+						t.Errorf("%s: dužnost s novim rokom ne vrijedi", c.ime)
+					}
+				}
+			})
 		}
 	}
 }
