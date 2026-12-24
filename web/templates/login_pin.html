@@ -71,7 +71,7 @@
       <div class="login-hint">
         Iz ureda (lokalna mreža) PIN se ne traži. Za prijavu izvana bez e-pošte napravi
         rezervne kodove unaprijed na svom profilu i čuvaj ih odvojeno od lozinke.
-        {{if .Support.HasPerson}}Privremeni kod za prijavu izvana daje:<br>
+        {{if .Support.HasPerson}}{{if .Support.Upisan}}Za privremeni kod javi se:{{else}}Privremeni kod za prijavu izvana daje:{{end}}<br>
         <strong>{{.Support.Name}}</strong>{{if .Support.Phone}} · <a href="tel:{{.Support.PhoneLink}}">{{.Support.Phone}}</a>{{end}}{{if .Support.Email}} ·
         <a href="mailto:{{.Support.Email}}">{{.Support.Email}}</a>{{end}}
         {{else}}Privremeni kod za prijavu izvana daje administrator tvog centra ({{term "cop_k"}}).{{end}}

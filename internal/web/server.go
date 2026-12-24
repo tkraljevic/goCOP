@@ -681,6 +681,7 @@ func (s *Server) setupRoutes() {
 	authH.stareLozinke = s.stareLozinke
 	authH.SetSupport(s.support)
 	authH.SetAdminContact(s.userService.GlobalAdminContact)
+	authH.SetKontaktPomoci(func() models.KontaktPomoci { return models.Terms().Pomoc })
 	authH.SetDrugiKorak(func() *service.DrugiKorak { return s.drugiKorak }, s.templates["login_pin.html"])
 	usersH := NewUsersHandler(s.userService, s.templates["users.html"])
 	usersH.stareLozinke = s.racuniSaStaromLozinkom
@@ -1022,6 +1023,7 @@ func (s *Server) setupRoutes() {
 	// Pomoć je otvorena svima koji su prijavljeni: nije ni u jednom modulu, jer
 	// objašnjava i ono što čitatelj ne vidi, pa zna da postoji.
 	pomocH := NewPomocHandler(s.templates["pomoc.html"])
+	pomocH.SetKontakt(authH.supportNow)
 	s.mux.Handle("GET /pomoc", s.authMiddleware(http.HandlerFunc(pomocH.ShowPomoc)))
 
 	prognozeH := NewPrognozeHandler(s.templates["prognoze.html"], s.Prognoze, s.stationService)

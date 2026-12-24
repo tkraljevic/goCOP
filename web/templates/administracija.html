@@ -40,8 +40,8 @@
   {{end}}
   {{if .NoContact}}
   <div class="dash-traka" role="status">
-    {{icon "triangle-alert"}}<span>Nijedan globalni administrator nema upisan mobitel ni e-poštu, pa stranica prijave ne zna kome uputiti osobu koja je zaboravila lozinku.</span>
-    <a href="/profile" class="btn btn-link">Upiši na profilu</a>
+    {{icon "triangle-alert"}}<span>Kontakt za pomoć nije upisan, a nijedan globalni administrator nema mobitel ni e-poštu. Stranica prijave zato ne zna kome uputiti osobu koja je zaboravila lozinku.</span>
+    <a href="/administracija/nazivi#kontakt-pomoci" class="btn btn-link">Upiši kontakt</a>
   </div>
   {{end}}
 
@@ -132,7 +132,7 @@
       </div>
       <div class="dash-card-body">
         <h2 class="dash-card-title">Nazivi</h2>
-        <p class="dash-card-desc">Naziv organizacije i znak, tekst na stranici prijave i riječi za razine ustroja.</p>
+        <p class="dash-card-desc">Naziv organizacije i znak, tekst na stranici prijave, kontakt za pomoć i riječi za razine ustroja.</p>
       </div>
       <div class="dash-card-footer"><a href="/administracija/nazivi" class="btn btn-link dash-btn">Otvori<span class="sr-only"> Nazive</span>{{icon "arrow-right"}}{{icon "chevron-right"}}</a></div>
     </div>{{end}}
