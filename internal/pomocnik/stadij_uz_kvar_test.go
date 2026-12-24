@@ -195,6 +195,8 @@ func TestGetLatestReadingsUzKvar(t *testing.T) {
 		{"C", &models.StadijUzKvar{Neprovjereno: true, Razlog: service.RazlogProvjeraNeRadi, Faza: models.PhaseRegular}, 410, redovna, PragNeprovjeren, service.RazlogProvjeraNeRadi, 0, ""},
 		{"stadij se ne zna", &models.StadijUzKvar{Neprovjereno: true, StadijNepoznat: true, Razlog: service.RazlogProvjeraNeRadi, Faza: models.PhaseNormal},
 			410, "", PragNeprovjeren, service.RazlogProvjeraNeRadi, 0, ""},
+		{"B, dobro se ne da pročitati", &models.StadijUzKvar{Neprovjereno: true, StadijNepoznat: true, Razlog: vjerojatno, Faza: models.PhaseNormal},
+			410, "", PragNeprovjeren, vjerojatno + uzNeprovjereno, 0, vjerojatno},
 		{"bez kvara, izuzeta", nil, 410, redovna, PragNeprovjeren, service.RazlogIzuzeteLetve, 0, ""},
 	} {
 		t.Run(s.ime, func(t *testing.T) {

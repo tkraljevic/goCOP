@@ -590,16 +590,17 @@ func zadnjeJa(l letvaUzSazetak, sad time.Time) ZadnjeJa {
 // zadnjeg dobrog, bez promjene, a bez dobrog ga nema: broj uređaja u kvaru
 // se ne daje, kao ni na zaslonu.
 func (iz IzvoriOcitanja) zadnjeUzKvar(ctx context.Context, l letvaUzSazetak, sad time.Time) ZadnjeJa {
-	oznacen, imaDobro := l.g.Kvar != nil && l.g.Kvar.Oznacen, false
-	if oznacen && l.g.Kvar.Dobro != nil {
-		l.g.Latest, imaDobro = l.g.Kvar.Dobro, true
+	k := l.g.Kvar
+	oznacen := k != nil && k.Oznacen
+	if oznacen && k.Dobro != nil {
+		l.g.Latest = k.Dobro
 	}
 	z := zadnjeJa(l, sad)
 	z.StadijUzKvarJa = iz.stadijPopisa(ctx, l)
 	z.Threshold = dosegnutiPrag(l.g.FazaUzKvar())
 	if oznacen {
 		z.oznacen, z.ChangeCm, z.FlowM3s, z.FlowHow = true, nil, nil, ""
-		if !imaDobro {
+		if k.Dobro == nil {
 			z.LevelCm = nil
 		}
 	}
