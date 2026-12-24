@@ -375,7 +375,7 @@ func (h *DashboardHandler) vodostajiDionica(ctx context.Context, dionice []model
 		}
 	}
 	if h.izvori.UzKvar != nil {
-		_, u, _ := h.pregledLetava(ctx)
+		_, u, _ := h.pregledLetava(ctx) // bez pregleda je u nil, pa stanje uređaja čita UzKvar
 		letve = h.izvori.UzKvar(ctx, letve, u)
 	}
 	var moje []models.GaugeSummary

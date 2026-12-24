@@ -37,7 +37,7 @@ type RedakLetve struct {
 	// dodatkom (znackaPopisa).
 	Stadij *ZnackaStadija
 	// Neprovjereno: uz redak piše „nije provjereno” (slučaj C), pa ispod
-	// piše i zašto: provjera kvara trenutno ne radi
+	// piše i zašto: kvar mjernog uređaja nije provjeren
 	Neprovjereno bool
 	// BezDobrog je siva značka u A kad dobrog očitanja nema (ili se ne da
 	// provjeriti); vodostaj u retku je tada „—”, jer je zadnji broj s

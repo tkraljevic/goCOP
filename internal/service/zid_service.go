@@ -352,6 +352,7 @@ type skupljacZida struct {
 // staje kad ih je f.Limit
 func (k *skupljacZida) komad(verzije []ledger.Version) {
 	k.c.ucitajBrisanjaOcitanja(verzije)
+	k.c.ucitajKvarove(verzije)
 	for i, v := range verzije {
 		k.prije = v.VersionID
 		d, ok := k.c.opisiPromjenu(v)
@@ -518,47 +519,68 @@ type opisivac struct {
 	// brisanjaOcitanja: po očitanju (identifikator zapisa u knjizi) njegovo
 	// brisanje, nil dok očitanje vrijedi (ucitajBrisanjaOcitanja)
 	brisanjaOcitanja map[string]*Ponistenje
-	// kvarovi: današnje stanje kvara mjernog uređaja po šifri letve, čita
-	// se jednom po iscrtavanju zida (kvarLetve)
+	// kvarovi: stanje kvara mjernog uređaja po šifri letve, sa svim
+	// kvarovima u ProzorDobrog, čita se jednom po iscrtavanju zida
+	// (ucitajKvarove); nil dok nijedno nije pročitano
 	kvarovi      map[string]KvarLetve
 	oznake       map[string][]models.KvarUredjaja
 	greskaOznaka bool
-	oznakeProc   bool
 	// rokKvara je zajednički rok za stanje uređaja svih letava jednog
-	// iscrtavanja zida: postavi ga prva letva, RokUredjaja od tada
+	// iscrtavanja zida: RokUredjaja od prvog čitanja
 	rokKvara time.Time
 }
 
-// kvarLetve je današnje stanje kvara mjernog uređaja letve st. Ručne
-// oznake svih letava čitaju se jednim upitom, a stanje uređaja svih letava
-// u jednom zajedničkom roku RokUredjaja; što ne stigne, slučaj je C.
-func (c *opisivac) kvarLetve(st *models.Station) (KvarLetve, bool) {
+// ucitajKvarove čita stanje kvara mjernih uređaja svih letava čije novo
+// očitanje iznad praga stoji u komadu knjige, sve odjednom: spora letva
+// tako ne potroši rok ostalima.
+func (c *opisivac) ucitajKvarove(verzije []ledger.Version) {
+	if c.s.provjeraKvara == nil {
+		return
+	}
+	var sifre []string
+	for _, v := range verzije {
+		if v.Entity != repository.EntityReadings {
+			continue
+		}
+		if r, ok := novoOcitanje(v, v.Supersedes == ""); ok {
+			if st, _ := c.letvaUObrani(r); st != nil && st.Code != "" {
+				sifre = append(sifre, st.Code)
+			}
+		}
+	}
+	c.procitajKvarove(sifre)
+}
+
+// procitajKvarove čita stanje kvara letava sifre koje zid još nije
+// pročitao. Ručne oznake svih letava čitaju se jednim upitom, a stanje
+// uređaja u zajedničkom roku RokUredjaja; što ne stigne, slučaj je C.
+func (c *opisivac) procitajKvarove(sifre []string) {
 	p := c.s.provjeraKvara
-	if p == nil || st.Code == "" {
-		return KvarLetve{}, false
-	}
-	if k, ima := c.kvarovi[st.Code]; ima {
-		return k, true
-	}
-	if !c.oznakeProc {
-		c.oznake, c.greskaOznaka = p.Oznake(c.ctx)
-		c.oznakeProc = true
+	slices.Sort(sifre)
+	nove := slices.DeleteFunc(slices.Compact(sifre), func(s string) bool { _, ima := c.kvarovi[s]; return ima })
+	if len(nove) == 0 {
+		return
 	}
 	if c.kvarovi == nil {
 		c.kvarovi = map[string]KvarLetve{}
-	}
-	if c.rokKvara.IsZero() {
+		c.oznake, c.greskaOznaka = p.Oznake(c.ctx)
 		c.rokKvara = time.Now().Add(RokUredjaja)
 	}
 	ctx, odustani := context.WithDeadline(c.ctx, c.rokKvara)
 	defer odustani()
-	u := nestiglo
-	if ctx.Err() == nil {
-		u = p.Uredjaji(ctx, []string{st.Code})[st.Code]
+	for s, u := range p.UredjajiRazdoblja(ctx, nove) {
+		c.kvarovi[s] = KvarIz(c.oznake[s], c.greskaOznaka, u)
 	}
-	k := KvarIz(c.oznake[st.Code], c.greskaOznaka, u)
-	c.kvarovi[st.Code] = k
-	return k, true
+}
+
+// kvarOcitanja je slučaj očitanja r letve st na zidu; bez provjere kvara
+// bez kvara.
+func (c *opisivac) kvarOcitanja(st *models.Station, r models.Reading) StanjeOcitanja {
+	if c.s.provjeraKvara == nil || st.Code == "" {
+		return StanjeOcitanja{}
+	}
+	c.procitajKvarove([]string{st.Code})
+	return c.kvarovi[st.Code].Za(r)
 }
 
 func (c *opisivac) journal(id string) *models.Journal {
@@ -1085,33 +1107,51 @@ func (c *opisivac) potrebaNabave(d *Dogadjaj, v ledger.Version, _ bool) bool {
 	return true
 }
 
+// letvaUObrani je letva očitanja r i njezin stadij po njemu; nil kad letve
+// nema ili nije ni u jednom stadiju obrane.
+func (c *opisivac) letvaUObrani(r models.Reading) (*models.Station, models.DefensePhase) {
+	st := c.postaja(r.StationID)
+	if st == nil {
+		return nil, models.PhaseUnknown
+	}
+	faza := st.CalculateDefensePhase(*r.LevelCm)
+	if !faza.InForce() {
+		return nil, faza
+	}
+	return st, faza
+}
+
+// stadijNaZidu je naziv stadija s onim što uz njega piše zbog kvara mjernog
+// uređaja: u B i razlog, a u C samo da nije provjereno.
+func stadijNaZidu(faza models.DefensePhase, s StanjeOcitanja) string {
+	switch s.Slucaj {
+	case KvarNepotvrden:
+		return faza.Label() + " · " + s.Napomena()
+	case KvarNeprovjeren:
+		return faza.Label() + " · " + s.Dodatak()
+	}
+	return faza.Label()
+}
+
 // ocitanjeIznadPraga: novo očitanje vodostaja na zidu je samo kad je letva
 // u nekom stadiju obrane; izvanredna obrana i stanje su istaknuti. Očitanje
-// čiji vodostaj ne ide u račun (procjena, nepouzdano) ne diže događaj.
+// čiji vodostaj ne ide u račun (procjena, nepouzdano) ne diže događaj, kao
+// ni vrijednost uređaja pod ručnom oznakom kvara.
 func (c *opisivac) ocitanjeIznadPraga(d *Dogadjaj, v ledger.Version, nova bool) bool {
 	r, ok := novoOcitanje(v, nova)
 	if !ok {
 		return false
 	}
-	st := c.postaja(r.StationID)
+	st, faza := c.letvaUObrani(r)
 	if st == nil {
 		return false
 	}
-	faza := st.CalculateDefensePhase(*r.LevelCm)
-	if faza == models.PhaseNormal || faza == models.PhaseUnknown {
+	kvar := c.kvarOcitanja(st, r)
+	if kvar.Slucaj == KvarOznacen {
 		return false
 	}
-	stadij := faza.Label()
-	if k, ima := c.kvarLetve(st); ima {
-		switch s := k.Za(r); s.Slucaj {
-		case KvarOznacen:
-			return false // vrijednost uređaja u kvaru ne javlja se kao očitanje iznad praga
-		case KvarNepotvrden, KvarNeprovjeren:
-			stadij += " · " + s.Dodatak()
-		}
-	}
 	d.Naslov, d.Vazno = "Očitanje iznad praga", faza.Severity() >= models.PhaseEmergency.Severity()
-	d.Tekst = fmt.Sprintf("%s: %s · %s · %s", st.Name, vodostajDogadaja(r), stadij, r.MeasuredAt.In(models.Zagreb).Format("2.1. 15:04"))
+	d.Tekst = fmt.Sprintf("%s: %s · %s · %s", st.Name, vodostajDogadaja(r), stadijNaZidu(faza, kvar), r.MeasuredAt.In(models.Zagreb).Format("2.1. 15:04"))
 	d.Link, d.Letva = "/stations/"+r.StationID, r.StationID
 	d.Tko = c.ime(r.UserID)
 	c.sektorLetve(d, st)

@@ -446,18 +446,18 @@ func redakMjesta(g models.GaugeSummary, prije func(models.GaugeSummary) *int, sa
 // to letva ostaje i kad je zadnje dobro ispod praga ili ga nema, ako je
 // zadnje dobro ili zadnje očitanje uređaja svježe (NeaktualnoOcitanje):
 // tko gleda svoje područje, treba vidjeti da je letva tu i da joj je
-// uređaj u kvaru. Uređaj koji šuti dulje od toga nema retka.
+// uređaj u kvaru. Uređaj koji ispod praga šuti dulje od toga nema retka.
 func redakOznacenogMjesta(g models.GaugeSummary, sad time.Time) (RedakKartice, bool) {
 	if r, ok := redakOznacenog(g, sad); ok {
 		return r, true
 	}
 	d := g.Kvar.Dobro
-	dobroSvjeze := d != nil && d.LevelCm != nil && sad.Sub(d.MeasuredAt) <= NeaktualnoOcitanje
-	if !dobroSvjeze && !svjeze(g, sad) {
+	imaDobro := d != nil && d.LevelCm != nil
+	if !svjeze(g, sad) && (!imaDobro || sad.Sub(d.MeasuredAt) > NeaktualnoOcitanje) {
 		return RedakKartice{}, false
 	}
 	r := RedakKartice{Ikona: "minus", Glavno: g.Name, URL: g.URL, Letva: g.StationID}
-	if !dobroSvjeze {
+	if !imaDobro {
 		r.Sporedno, r.Vrijednost, r.Staro = "nema dobrog očitanja · "+g.Kvar.Razlog, "—", true
 		return r, true
 	}

@@ -51,11 +51,11 @@ func TestBezDobrogNeprovjerenoIsto(t *testing.T) {
 	p := novaPostavaStadija(t, &kvaroviZadani{greska: errors.New("baza je zaključana")})
 	p.oznaciOd(t, p.sat.Add(-6*time.Hour))
 	redak := redakLetveUPopisu(zoviKao(t, p.mux, "/readings"), "Primjerska Luka")
-	if !strings.Contains(redak, "data-bez-dobrog>nije provjereno</span>") || !strings.Contains(redak, "Provjera kvara trenutno ne radi.") {
+	if !strings.Contains(redak, "data-bez-dobrog>nije provjereno</span>") || !strings.Contains(redak, "Kvar mjernog uređaja nije provjeren.") {
 		t.Errorf("popis: %s", strings.Join(strings.Fields(redak), " "))
 	}
 	v := p.prikaz(t)
-	if vrh := vrhStraniceRe.FindString(v.stranica); !strings.Contains(vrh, `badge-inactive">nije provjereno</span>`) || !strings.Contains(v.vrhKvara, "Provjera kvara trenutno ne radi.") {
+	if vrh := vrhStraniceRe.FindString(v.stranica); !strings.Contains(vrh, `badge-inactive">nije provjereno</span>`) || !strings.Contains(v.vrhKvara, "Kvar mjernog uređaja nije provjeren.") {
 		t.Errorf("letva: rečenica %q, vrh %s", v.vrhKvara, strings.Join(strings.Fields(vrh), " "))
 	}
 }
@@ -90,9 +90,10 @@ func TestNapomenaExcelaUzBiC(t *testing.T) {
 	}{
 		{"B u obrani", b, models.PhaseRegular, "", "mjerni uređaj čeka ručno očitanje", ""},
 		{"B ispod praga, s bilješkom", b, models.PhaseNormal, "led uz letvu", "mjerni uređaj čeka ručno očitanje · led uz letvu", "led uz letvu"},
-		{"C u obrani", c, models.PhaseRegular, "", "provjera kvara trenutno ne radi", ""},
+		{"C u obrani", c, models.PhaseRegular, "", "kvar mjernog uređaja nije provjeren", ""},
 		{"C ispod praga", c, models.PhaseNormal, "led uz letvu", "led uz letvu", "led uz letvu"},
 		{"A", a, models.PhaseUnknown, "", "mjerni uređaj je u kvaru", "mjerni uređaj je u kvaru"},
+		{"A s bilješkom", a, models.PhaseUnknown, "led uz letvu", "mjerni uređaj je u kvaru · led uz letvu", "mjerni uređaj je u kvaru · led uz letvu"},
 		{"bez kvara", service.StanjeOcitanja{}, models.PhaseRegular, "led uz letvu", "led uz letvu", "led uz letvu"},
 	} {
 		cm := 380

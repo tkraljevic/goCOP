@@ -407,17 +407,21 @@ func TestStadijUzKvarIstiSvuda(t *testing.T) {
 		p := novaPostavaStadija(t, &kvaroviZadani{})
 		p.unatrag(t, 4*24*time.Hour)
 		p.oznaciOd(t, p.sat.Add(-4*24*time.Hour))
-		// stadij se više ne zna, pa redak stoji bez njega i ne broji se,
-		// dok je zadnje dobro unutar 14 dana
+		// stadij iz zadnjeg dobrog vrijedi 14 dana, isto kao na popisu i na
+		// stranici letve, a uz vodostaj piše datum
 		for _, dana := range []int{4, 13} {
 			if dana == 13 {
 				p.unatrag(t, 9*24*time.Hour)
 			}
 			v := p.prikaz(t)
 			for ime, r := range map[string]*RedakKartice{"naslovna": v.naslovna, "područje": v.podrucje} {
-				if r == nil || r.Oznaka != nil || r.Vrijednost != "—" || r.Hitno || !strings.HasPrefix(r.Sporedno, "nema dobrog očitanja u zadnja 3 dana") {
+				if r == nil || r.Oznaka == nil || r.Oznaka.Tekst != "Izvanredna obrana" || r.Vrijednost != "412 cm" || !r.Hitno || !r.Staro ||
+					!strings.HasSuffix(r.Sporedno, " · mjerni uređaj je u kvaru") {
 					t.Errorf("%d dana, %s: %+v", dana, ime, r)
 				}
+			}
+			if !strings.HasPrefix(v.popis, "Izvanredna obrana (iz očitanja ") || v.vrh != "Izvanredna obrana" {
+				t.Errorf("%d dana: popis %q, vrh %q", dana, v.popis, v.vrh)
 			}
 		}
 		p.unatrag(t, 2*24*time.Hour)
@@ -447,7 +451,7 @@ func TestStadijUzKvarIstiSvuda(t *testing.T) {
 		kv := &kvaroviZadani{}
 		p := novaPostavaStadija(t, kv)
 		kv.greska = errors.New("baza je zaključana")
-		provjeriDodatak(t, p.prikaz(t), "nije provjereno", "Provjera kvara trenutno ne radi.", service.KvarNeprovjeren)
+		provjeriDodatak(t, p.prikaz(t), "nije provjereno", "Kvar mjernog uređaja nije provjeren.", service.KvarNeprovjeren)
 	})
 	t.Run("0: ručno očitanje usred kvara", func(t *testing.T) {
 		p := novaPostavaStadija(t, &kvaroviZadani{})
@@ -632,9 +636,10 @@ func provjeriDodatak(t *testing.T, v prikazStadija, dodatak, recenica string, sl
 	}
 }
 
-// Naslovna u A: odlučuje samo zadnje dobro očitanje. Iznad praga i do 72 h
-// letva je na kartici sa stadijem iz njega; od 72 h do 14 dana bez stadija
-// i ne broji se; dobro ispod praga ili bez dobrog letve nema.
+// Naslovna u A: odlučuje samo zadnje dobro očitanje. Kad je iznad praga,
+// letva je na kartici sa stadijem iz njega i broji se, i kad je staro
+// nekoliko dana (tada uz sat piše i datum); dobro ispod praga ili bez
+// dobrog letve nema.
 func TestNaslovnaKvarPoZadnjemDobrom(t *testing.T) {
 	sad := time.Date(2026, 12, 23, 12, 0, 0, 0, models.Zagreb)
 	letva := func(ime string, dobroPrije time.Duration, faza models.DefensePhase, ima bool) models.GaugeSummary {
@@ -657,14 +662,14 @@ func TestNaslovnaKvarPoZadnjemDobrom(t *testing.T) {
 	if len(k.Redovi) != 2 {
 		t.Fatalf("redaka %d: %+v", len(k.Redovi), k.Redovi)
 	}
-	novo, staro := k.Redovi[0], k.Redovi[1]
+	staro, novo := k.Redovi[0], k.Redovi[1]
 	if novo.Glavno != "Letva B" || novo.Vrijednost != "398 cm" || !novo.Hitno || novo.Oznaka == nil || novo.Oznaka.Tekst != "Redovna obrana" ||
 		novo.Sporedno != "07:00 · mjerni uređaj je u kvaru" {
 		t.Errorf("dobro u 72 h: %+v", novo)
 	}
-	if staro.Glavno != "Letva A" || staro.Hitno || staro.Oznaka != nil || staro.Vrijednost != "—" ||
-		staro.Sporedno != "nema dobrog očitanja u zadnja 3 dana · mjerni uređaj je u kvaru" {
-		t.Errorf("dobro starije od 72 h: %+v", staro)
+	if staro.Glavno != "Letva A" || !staro.Hitno || !staro.Staro || staro.Oznaka == nil || staro.Oznaka.Tekst != "Redovna obrana" ||
+		staro.Vrijednost != "398 cm" || staro.Sporedno != "19. 12. 12:00 · mjerni uređaj je u kvaru" {
+		t.Errorf("dobro staro 4 dana: %+v", staro)
 	}
 }
 
@@ -817,6 +822,9 @@ func TestKarticaMjestaOznacenaIspodPraga(t *testing.T) {
 	}{
 		{"dobro ispod praga prije 5 h", letva(sad.Add(-time.Hour), &models.Reading{MeasuredAt: sad.Add(-5 * time.Hour), LevelCm: cm(210)}),
 			"210 cm", "07:00 · mjerni uređaj je u kvaru"},
+		{"dobro ispod praga prije 5 dana", letva(sad.Add(-time.Hour), &models.Reading{MeasuredAt: sad.Add(-5 * 24 * time.Hour), LevelCm: cm(205)}),
+			"205 cm", "5. 3. 12:00 · mjerni uređaj je u kvaru"},
+		{"dobro ispod praga i uređaj šuti 5 dana", letva(sad.Add(-5*24*time.Hour), &models.Reading{MeasuredAt: sad.Add(-5 * 24 * time.Hour), LevelCm: cm(205)}), "", ""},
 		{"bez dobrog", letva(sad.Add(-time.Hour), nil), "—", "nema dobrog očitanja · mjerni uređaj je u kvaru"},
 		{"uređaj šuti 4 dana", letva(sad.Add(-4*24*time.Hour), nil), "", ""},
 	}

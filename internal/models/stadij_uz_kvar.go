@@ -9,7 +9,7 @@ type StadijUzKvar struct {
 	Oznacen bool
 	// Dodatak je u B „nije potvrđeno”, a u C „nije provjereno”
 	Dodatak string
-	// Neprovjereno: slučaj C, provjera kvara trenutno ne radi
+	// Neprovjereno: slučaj C, kvar mjernog uređaja nije provjeren
 	Neprovjereno bool
 	// StadijNepoznat: stadij se nije dao odrediti, jer se zadnje dobro
 	// očitanje (B) ili pragovi letve (A i B) nisu dali pročitati. Letva

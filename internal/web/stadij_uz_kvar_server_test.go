@@ -126,6 +126,11 @@ func TestStadijUzKvarKrozServer(t *testing.T) {
 	p := noviPosluziteljStadija(t)
 	ctx := context.Background()
 
+	if zadnje, err := p.readingRepo.ZadnjeZaStadijGdje(ctx, p.brod.ID.String(), p.sad.Add(-24*time.Hour), func(models.Reading) bool { return true }); err != nil || zadnje == nil ||
+		p.s.ProvjeraKvara().Trenutno(ctx, p.brod, p.sad.Add(-24*time.Hour)).Za(*zadnje).Slucaj != service.KvarNepotvrden {
+		t.Errorf("provjera kvara koju koriste alati nije ona zaslona: %v", err)
+	}
+
 	popis := string(p.dohvati(t, "/readings"))
 	if !strings.Contains(popis, "Redovna obrana (iz očitanja ") || !strings.Contains(popis, "Redovna obrana · nije potvrđeno") {
 		t.Error("popis letava bez stadija uz kvar")

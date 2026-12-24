@@ -45,7 +45,7 @@ func TestUredjajiURoku(t *testing.T) {
 	t.Cleanup(func() { RokUredjaja = stari })
 	p := NovaProvjeraKvara(sporaMjerila{cekaj: 2 * time.Second}, nil, nil)
 	pocetak := time.Now()
-	u := p.Uredjaji(context.Background(), []string{"ravnica", "brdo"})
+	u := p.UredjajiRazdoblja(context.Background(), []string{"ravnica", "brdo"})
 	if d := time.Since(pocetak); d > time.Second {
 		t.Fatalf("čitanje je čekalo %v", d)
 	}
@@ -57,7 +57,7 @@ func TestUredjajiURoku(t *testing.T) {
 	}
 	// stanje koje stigne na vrijeme vrijedi
 	brza := NovaProvjeraKvara(sporaMjerila{}, nil, nil)
-	if st := KvarIz(nil, false, brza.Uredjaji(context.Background(), []string{"ravnica"})["ravnica"]).Za(o); st.Slucaj != BezKvara {
+	if st := KvarIz(nil, false, brza.UredjajiRazdoblja(context.Background(), []string{"ravnica"})["ravnica"]).Za(o); st.Slucaj != BezKvara {
 		t.Errorf("brzo stanje: %+v", st)
 	}
 }
