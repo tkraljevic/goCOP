@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -84,12 +85,19 @@ func slozVeze(veze []vezaNaRoditelja) (poDjetetu, poRoditelju map[string][]vezaN
 	return poDjetetu, poRoditelju
 }
 
+// kljuceviZapisa su stupci s identitetom zapisa u tablicama entiteta kojima to
+// nije id (tablica se zove kao entitet)
+var kljuceviZapisa = map[string]string{
+	EntitySections: "code", EntityWatercourses: "code", EntityKisomjeri: "code", EntitySlivovi: "oznaka",
+	EntityZigovi: "sektor", EntitySprance: "sektor", EntityCuvaniDani: "dan", EntityRoleModules: "role",
+	EntityUserModules: "user_id", EntityPotpisi: "user_id", EntityPotpisniKljucevi: "user_id", EntityPotpisniIzdavatelji: "cvor",
+	EntityIzvornici: "akt_id", EntityJournalIzvornici: "journal_id", EntityPrijaveIzvornici: "prijava_id", EntityVodocuvarskiIzvornici: "list_id",
+	"peers": "node_id", "memberships": "node_id", "ovlasti": "node_id",
+}
+
 // kljucZapisa je stupac površine koji nosi identitet zapisa iz knjige
 func kljucZapisa(entitet string) string {
-	if entitet == EntitySections {
-		return "code"
-	}
-	return "id"
+	return cmp.Or(kljuceviZapisa[entitet], "id")
 }
 
 // primijeniVerziju stavlja primljenu verziju na površinu uz pravila oslonca

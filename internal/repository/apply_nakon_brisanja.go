@@ -127,17 +127,28 @@ func pogodjenZapis(v ledger.Version) (zapisKnjige, bool) {
 	return zapisKnjige{v.Entity, v.EntityID}, v.Entity != EntitySectionStations
 }
 
-// ostajeNakonSpomenika su entiteti kojima zapis može stajati na površini i kad
-// mu je zadnja verzija brisanje: opoziv se ne poništava, a ovjeren dnevnik i
-// akt brisanje ne miče
-var ostajeNakonSpomenika = map[string]bool{entitetOpozivi: true, EntityJournals: true, EntityAkti: true}
+// ostaoNaPovrsini kaže stoji li zapis obrisane verzije još na površini. Zapis
+// žive verzije se ne provjerava, a zapis entiteta koji površina ne zna ne
+// stoji.
+func ostaoNaPovrsini(ctx context.Context, db *sql.DB, v ledger.Version) (stoji bool, err error) {
+	if _, zna := primjene[v.Entity]; !zna || !v.Archived {
+		return !v.Archived, nil
+	}
+	err = db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM `+v.Entity+` WHERE `+kljucZapisa(v.Entity)+` = ?)`, v.EntityID).Scan(&stoji)
+	return stoji, err
+}
 
 // bezVerzije prebroji zapise kojima u knjizi nije ostalo ništa za površinu;
-// v je zadnja obrisana verzija svakog. Zapis koji je ona obrisala na površini
-// i ne stoji, pa se ne broji (osim ostajeNakonSpomenika).
+// v je zadnja obrisana verzija svakog. Kad je ona brisanje, zapis se broji
+// samo ako na površini još stoji: brisanje ne miče opoziv, ovjeren dnevnik i
+// akt ni predan dnevni list.
 func (o *ObnovaNakonBrisanja) bezVerzije(ctx context.Context, db *sql.DB, zadnje []ledger.Version) error {
 	for _, v := range zadnje {
-		if v.Archived && !ostajeNakonSpomenika[v.Entity] {
+		ostao, err := ostaoNaPovrsini(ctx, db, v)
+		if err != nil {
+			return err
+		}
+		if !ostao {
 			continue
 		}
 		vracen, err := vratiDrugiNaTrenutak(ctx, db, v)

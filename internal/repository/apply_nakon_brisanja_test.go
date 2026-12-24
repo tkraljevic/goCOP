@@ -613,11 +613,58 @@ func TestObnovaNakonBrisanjaSamoSpomenika(t *testing.T) {
 	pomakniU3Dana(t, c, `entity = ?`, EntityStations)
 	zeliObnovu(t, "nastala i obrisana", ocisti(t, c, 2), ObnovaNakonBrisanja{})
 
-	id := "clanstvo:izmisljen-kljuc:1"
-	sad := time.Now().UTC().Truncate(time.Second)
-	opoziv := razmjena.Opoziv{ID: id, Vrsta: "clanstvo", NodeID: "stari", PublicKey: "izmisljen-kljuc", IssuedAt: sad, OpozvanoAt: sad}
-	nuzno(t, primiPaket(t, c, izBuducnosti(t, entitetOpozivi, id, 1, opoziv), kaoBrisanje(izBuducnosti(t, entitetOpozivi, id, 2, opoziv))))
+	opoziv := opozivProbe("stari", "izmisljen-kljuc")
+	nuzno(t, primiPaket(t, c, izBuducnosti(t, entitetOpozivi, opoziv.ID, 1, opoziv), kaoBrisanje(izBuducnosti(t, entitetOpozivi, opoziv.ID, 2, opoziv))))
 	zeliObnovu(t, "opoziv", ocisti(t, c, 2), ObnovaNakonBrisanja{BezVerzije: map[string]int{entitetOpozivi: 1}})
+}
+
+// Predan dnevni list ostaje na površini i kad je zadnja obrisana verzija bila
+// brisanje nacrta istog dana s drugog računala, pa se broji. Nacrt koji je
+// napravljen i obrisan ne broji se.
+func TestObnovaNakonBrisanjaPredanogListaINacrta(t *testing.T) {
+	sNedovrsenima(t)
+	a, b, c, d := noviCvor(t, "laptop"), noviCvor(t, "posluzitelj"), noviCvor(t, "ured"), noviCvor(t, "drugi-ured")
+	predajIvu(t, a, "obilazak")
+	time.Sleep(2 * time.Millisecond) // nacrt je noviji od predanog lista
+	nacrti := NewVodocuvarRepository(b.db, b.rec)
+	nuzno(t, nacrti.Save(ctxRaz, listIve("nacrt")))
+	nuzno(t, nacrti.Delete(ctxRaz, models.IDListaVodocuvara(ivoIvic, danIve)))
+	posalji(t, a, c)
+	posalji(t, b, c)
+	posalji(t, b, d)
+	for _, n := range []*cvor{c, d} {
+		pomakniU3Dana(t, n, `entity = ?`, EntityVodocuvarski)
+	}
+
+	zeliObnovu(t, "predan list", ocisti(t, c, 3), ObnovaNakonBrisanja{BezVerzije: map[string]int{EntityVodocuvarski: 1}})
+	if l := jedanListIve(t, c); l.PredanoAt == nil || l.Opis != "obilazak" {
+		t.Errorf("list nakon brisanja: %+v", l)
+	}
+	zeliObnovu(t, "samo nacrt", ocisti(t, d, 2), ObnovaNakonBrisanja{})
+}
+
+// Zapis svakog entiteta nađe se na površini po svom ključu, a zapisa kojeg
+// ondje nema i entiteta koji površina ne zna nema
+func TestZapisObrisaneVerzijeNaPovrsini(t *testing.T) {
+	zaSlucajeveRazmjene(t)
+	for _, s := range slucajeviRazmjene() {
+		if s.tablica != s.entitet || s.kljuc != kljucZapisa(s.entitet) {
+			t.Errorf("%s: tablica %s, ključ %s", s.entitet, s.tablica, s.kljuc)
+		}
+		ostao, err := ostaoNaPovrsini(ctxRaz, noviCvor(t, "ured").db, ledger.Version{Entity: s.entitet, EntityID: "nema", Archived: true})
+		if err != nil || ostao {
+			t.Errorf("%s: zapis kojeg nema stoji %v (%v)", s.entitet, ostao, err)
+		}
+	}
+	c := noviCvor(t, "ured")
+	if ostao, err := ostaoNaPovrsini(ctxRaz, c.db, ledger.Version{Entity: "nepoznato", EntityID: "1", Archived: true}); err != nil || ostao {
+		t.Errorf("nepoznat entitet: %v (%v)", ostao, err)
+	}
+	nuzno(t, c.db.Close())
+	o := ObnovaNakonBrisanja{BezVerzije: map[string]int{}}
+	if err := o.bezVerzije(ctxRaz, c.db, []ledger.Version{{Entity: EntityStations, EntityID: "1", Archived: true}}); err == nil {
+		t.Error("zatvorena baza mora javiti grešku")
+	}
 }
 
 // Ispravak ili bilješka arhive samo iz budućnosti ustupa trenutak onome koji
