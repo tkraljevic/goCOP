@@ -362,6 +362,38 @@ func TestPrijaveSTerenaKrozRute(t *testing.T) {
 	if l := loc(get(ivic, "/prijave/"+id+"/uredi")); !strings.Contains(l, "error") {
 		t.Error("objavljena prijava se uređuje")
 	}
+	// spremanje iz obrasca otvorenog prije objave: obrasca više nema, pa
+	// popis uz poruku pokaže upisano; tko bez zaduženja ne otvara ni popis,
+	// to vidi na početnoj
+	posalji := func(u *models.User, id string) string {
+		var b bytes.Buffer
+		mw := multipart.NewWriter(&b)
+		for k, v := range map[string]string{"id": id, "vrsta": "PRIJAVA", "naslov": "Oštećena rampa", "opis": "dopisano poslije objave"} {
+			if err := mw.WriteField(k, v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := mw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(http.MethodPost, "/prijave", &b)
+		r.Header.Set("Content-Type", mw.FormDataContentType())
+		return loc(zovi(u, r))
+	}
+	if l := posalji(ivic, id); l != "/prijave?nesacuvano=1&error=Nacrt nije spremljen: "+zastoBezObrasca(service.ErrNijeNacrt) {
+		t.Errorf("spremanje objavljene prijave: %s", l)
+	}
+	if l := posalji(strojar, ""); l != "/?nesacuvano=1&error=Nacrt nije spremljen: "+zastoBezObrasca(service.ErrNijeVodocuvar) {
+		t.Errorf("nova prijava bez zaduženja: %s", l)
+	}
+	r = httptest.NewRequest(http.MethodPost, "/prijave", nil)
+	r.Header.Set("Referer", "https://primjer.hr/prijave/01a2a75d-e69b-7269-85ce-8533b17d879d/uredi")
+	if l := loc(zovi(ivic, r)); l != "/prijave?nesacuvano=1&error=Nacrt nije spremljen: "+errNacrtObrisan.Error() {
+		t.Errorf("spremanje obrisanog nacrta: %s", l)
+	}
+	if l := loc(forma(ivic, http.MethodPost, "/prijave", url.Values{})); l != "/prijave/nova?error=Nacrt nije spremljen: "+errFotografijeNisuStigle.Error() {
+		t.Errorf("obrazac koji nije stigao cijeli: %s", l)
+	}
 	if w := get(anic, "/prijave/"+id+"/prijava.pdf"); !bytes.Equal(w.Body.Bytes(), iz.PDF) {
 		t.Error("PDF s rute nije izvornik")
 	}

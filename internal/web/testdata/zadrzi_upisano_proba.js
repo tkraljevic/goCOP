@@ -28,7 +28,7 @@ function otvori(put, osoba, obrasci) {
   const [pathname, upit] = put.split("?");
   window = { sessionStorage, location: { pathname, search: upit ? "?" + upit : "" } };
   document = {
-    body: { dataset: { osoba } }, querySelectorAll: () => obrasci, querySelector: (s) => (/alert-danger/.test(s) ? (upit && /error/.test(upit) ? { textContent: "Zadatak nije spremljen", append: (e) => vrh.push(e) } : null) : { prepend: (e) => vrh.push(e) }),
+    body: { dataset: { osoba } }, querySelectorAll: () => obrasci, querySelector: (s) => (/alert-danger/.test(s) ? (upit && /error/.test(upit) ? { textContent: "Zadatak nije spremljen", after() {}, append: (e) => vrh.push(e) } : null) : { prepend: (e) => vrh.push(e) }),
     createElement: () => ({ dijelovi: [], append(...e) { this.dijelovi.push(...e); }, addEventListener(v, r) { this.klik = r; }, remove() { this.maknuto = true; } }),
     getElementById: () => null,
   };
@@ -157,6 +157,24 @@ function pokreni() {
     const opet = list("podne");
     otvori("/vodocuvar/dan?datum=2026-01-05", "pero", [opet.f]);
     jednako("vraća se i u kasnije otvoren obrazac", opet.opis.value, "obilazak nasipa");
+  });
+  proba("obrasca više nema", () => {
+    const prikaz = (e) => e.dijelovi.find((d) => d.dijelovi && d.dijelovi.length);
+    const tekst = (vrh) => vrh.map((e) => prikaz(e).dijelovi[1].textContent);
+    const popis = "/prijave?nesacuvano=1&error=x";
+    const vrh = otvori(popis, "pero", []);
+    jednako("ispod poruke stoji upisano", [tekst(vrh)[0].split("\n")[0], vrh[0].dijelovi[0], prikaz(vrh[0]).open], ["Oštećena rampa", "Ovo što si upisao nije spremljeno. Kopiraj što ti treba. Fotografije nisu spremljene. ", true]);
+    jednako("i kad se stranica ponovno učita", otvori(popis, "pero", []).length, 1);
+    const nova = nacrt("");
+    const uzNovu = otvori("/prijave/nova", "pero", [nova.f]);
+    jednako("ostaje uz novu prijavu, sklopljeno, a u nju se ne upiše", [uzNovu.length, prikaz(uzNovu[0]).open, stanje(nova)], [1, false, PRAZNO]);
+    const opet = nacrt("a");
+    otvori("/prijave/a/uredi", "pero", [opet.f]);
+    jednako("kad se obrazac opet otvori, vrati se", stanje(opet), PUNO);
+    otvori("/prijave", "pero", [])[0].dijelovi.find((d) => d.klik).klik();
+    jednako("odbačeno se zaboravlja", spremljeno.size, 0);
+    upisi(opet);
+    jednako("drugoj osobi ne", otvori(popis, "ana", []).length, 0);
   });
   proba("odbačeno", () => {
     PRIJAVA();

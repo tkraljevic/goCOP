@@ -115,15 +115,15 @@ func TestObrasciPamteUpisano(t *testing.T) {
 
 // Obrazac koji se ne da pročitati vraća na nacrt s kojeg je poslan, a ne na
 // novu prijavu, jer se upisano vraća samo u isti zapis
-func TestObrazacNacrta(t *testing.T) {
-	const nacrt = "/prijave/01a2a75d-e69b-7269-85ce-8533b17d879d/uredi"
+func TestOznakaNacrta(t *testing.T) {
+	const id = "01a2a75d-e69b-7269-85ce-8533b17d879d"
+	const nacrt = "https://primjer.hr/prijave/" + id + "/uredi"
 	for referer, zeli := range map[string]string{
-		"": "/prijave/nova", "https://primjer.hr" + nacrt: nacrt, "https://primjer.hr" + nacrt + "?error=x": nacrt,
-		"https://primjer.hr/prijave/nova": "/prijave/nova", "https://primjer.hr//zlo.hr/uredi": "/prijave/nova", "%zz": "/prijave/nova",
+		"": "", nacrt: id, nacrt + "?error=x": id, "https://primjer.hr/prijave/nova": "", "https://primjer.hr//zlo.hr/uredi": "", "%zz": "",
 	} {
 		r := httptest.NewRequest(http.MethodPost, "/prijave", nil)
 		r.Header.Set("Referer", referer)
-		if got := obrazacNacrta(r); got != zeli {
+		if got := oznakaNacrta(r); got != zeli {
 			t.Errorf("%q: %s, želim %s", referer, got, zeli)
 		}
 	}

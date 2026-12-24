@@ -261,7 +261,8 @@ function pokaziUpisano(upisano) {
 // to stoji u poruci o njoj, a poslije isteka prijave je zasebno.
 function javiVraceno(upisano) {
   const greska = document.querySelector("main.main-content > .alert-danger");
-  if (upisano.istekla) porukaNaVrhu("Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno.");
+  if (upisano.bezObrasca) porukaNaVrhu("Ovo ranije nije spremljeno. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno.");
+  else if (upisano.istekla) porukaNaVrhu("Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno.");
   else if (greska) greska.append((/[.!?]\s*$/.test(greska.textContent) ? "" : ".") + " Upisano je vraćeno u obrazac.");
 }
 
@@ -273,12 +274,29 @@ function javiSacuvano(upisano, zaboravi) {
   const veza = document.createElement(zatvoren ? "span" : "a");
   if (!zatvoren) veza.href = upisano.stranica;
   veza.textContent = zatvoren ? "Obrazac se više ne može otvoriti, a upisano možeš kopirati." : "Otvori obrazac";
+  const gumb = gumbOdbaci(() => { zaboravi(); poruka.remove(); });
+  const poruka = porukaNaVrhu("Upisano nije spremljeno jer te program u međuvremenu odjavio. Sačuvano je na ovom uređaju dok ne zatvoriš karticu. ", veza, " ", gumb, pokaziUpisano(upisano));
+}
+
+// javiBezObrasca pokaže upisano kad se obrazac više ne može otvoriti, npr. jer
+// je nacrt objavljen drugdje. Uz samu poruku o grešci stoji ispod nje, otvoreno,
+// a poslije na svakoj stranici dok se ne odbaci, da se može prepisati u novi obrazac.
+function javiBezObrasca(upisano, uzPoruku, zaboravi) {
+  const prikaz = pokaziUpisano(upisano);
+  prikaz.open = uzPoruku;
+  const gumb = gumbOdbaci(() => { zaboravi(); poruka.remove(); });
+  const poruka = porukaNaVrhu("Ovo što si upisao nije spremljeno. Kopiraj što ti treba. " + (upisano.datoteka ? "Fotografije nisu spremljene. " : ""), gumb, prikaz);
+  const greska = uzPoruku && document.querySelector("main.main-content > .alert-danger");
+  if (greska && poruka) greska.after(poruka);
+}
+
+function gumbOdbaci(radi) {
   const gumb = document.createElement("button");
   gumb.type = "button";
   gumb.className = "btn btn-sm btn-link";
   gumb.textContent = "Odbaci upisano";
-  const poruka = porukaNaVrhu("Upisano nije spremljeno jer te program u međuvremenu odjavio. Sačuvano je na ovom uređaju dok ne zatvoriš karticu. ", veza, " ", gumb, pokaziUpisano(upisano));
-  gumb.addEventListener("click", () => { zaboravi(); poruka.remove(); });
+  gumb.addEventListener("click", radi);
+  return gumb;
 }
 
 function initZadrziUpisano() {
@@ -291,7 +309,7 @@ function initZadrziUpisano() {
   const zadrzi = {}; // vraćeno ostaje sačuvano dok se obrazac ne spremi: mobitel zna stranicu učitati ponovno
   document.querySelectorAll("form[data-zadrzi-upisano]").forEach((f) => {
     const kljuc = kljucUpisanog(f), upisano = procitaj(kljuc);
-    if (upisano && (greska || upisano.istekla) && upisano.osoba === osoba) {
+    if (upisano && (greska || upisano.istekla || upisano.bezObrasca) && upisano.osoba === osoba) {
       // isti obrazac zna na stranici stajati dvaput, za uski i široki zaslon
       if (!zadrzi[kljuc]) javiVraceno(upisano);
       zadrzi[kljuc] = true;
@@ -305,7 +323,13 @@ function initZadrziUpisano() {
   const ostalo = spremisteUpisanog((s) => Object.keys(s).filter((k) => k.startsWith(UPISANO))) || [];
   ostalo.filter((kljuc) => !zadrzi[kljuc]).forEach((kljuc) => {
     const upisano = procitaj(kljuc);
-    if (upisano && upisano.istekla && upisano.osoba === osoba) javiSacuvano(upisano, () => makni(kljuc));
+    const uzPoruku = upit.has("nesacuvano") && !(upisano && upisano.istekla);
+    if (!upisano || upisano.osoba !== osoba) makni(kljuc);
+    else if (uzPoruku || upisano.bezObrasca) {
+      upisano.bezObrasca = true;
+      spremisteUpisanog((s) => s.setItem(kljuc, JSON.stringify(upisano)));
+      javiBezObrasca(upisano, uzPoruku, () => makni(kljuc));
+    } else if (upisano.istekla) javiSacuvano(upisano, () => makni(kljuc));
     else makni(kljuc);
   });
 }

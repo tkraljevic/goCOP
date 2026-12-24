@@ -77,3 +77,24 @@ func TestNaslovnaKadPredlozakPadne(t *testing.T) {
 		t.Errorf("dnevnik: %q", dnevnik.String())
 	}
 }
+
+// Tko zbog isteklog zaduženja ne može ni na popis, razlog zašto upisano nije
+// spremljeno vidi na početnoj stranici
+func TestNaslovnaPokazePorukuOGresci(t *testing.T) {
+	baza, err := db.OpenDB(filepath.Join(t.TempDir(), "naslovna.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	if err := db.InitSchema(baza); err != nil {
+		t.Fatal(err)
+	}
+	userRepo := repository.NewUserRepository(baza, ledger.New(baza, "test"))
+	users := service.NewUserService(userRepo, service.NewAuthService(userRepo, repository.NewSessionRepository(baza)), service.NewSSEBroker())
+	w := httptest.NewRecorder()
+	NewDashboardHandler(users, template.Must(template.New("dashboard.html").Parse(`{{.ErrorMessage}}`)), nil).
+		ShowDashboard(w, httptest.NewRequest(http.MethodGet, "/?error=nije+spremljeno", nil))
+	if w.Body.String() != "nije spremljeno" {
+		t.Errorf("naslovna bez poruke: %q", w.Body.String())
+	}
+}
