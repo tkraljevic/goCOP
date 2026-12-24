@@ -126,7 +126,8 @@ func primiSlikePrijave(ctx context.Context, tx *sql.Tx, p *models.PrijavaSTerena
 	}
 	trazi := true
 	if p.ObjavljenoAt != nil {
-		trazi = uRokuCuvanja(ctx, tx, *p.ObjavljenoAt)
+		dani := cuvanjeSlikaDana(ctx, tx)
+		trazi = p.ObjavljenoAt.After(time.Now().AddDate(0, 0, -dani))
 	}
 	for _, sl := range p.Slike {
 		if sl.Sadrzaj == "" {
@@ -142,32 +143,22 @@ func primiSlikePrijave(ctx context.Context, tx *sql.Tx, p *models.PrijavaSTerena
 	}
 }
 
-// uRokuCuvanja javlja čuvaju li se još fotografije prijave objavljene u
-// zadano vrijeme. Kad se rok ne da pročitati, fotografije se traže: suvišne
-// obriše dnevno brisanje, a one koje se ne zatraže ovdje nikad ne stignu.
-func uRokuCuvanja(ctx context.Context, tx *sql.Tx, objavljeno time.Time) bool {
-	dani, err := cuvanjeSlikaDana(ctx, tx)
-	if err != nil {
-		log.Printf("fotografije primljene prijave: rok čuvanja nije pročitan, pa se traže sve: %v", err)
-		return true
-	}
-	return objavljeno.After(time.Now().AddDate(0, 0, -dani))
-}
-
-// cuvanjeSlikaDana čita rok čuvanja fotografija iz općih opcija; zadani je
-// samo kad opcije još nitko nije spremio
-func cuvanjeSlikaDana(ctx context.Context, tx *sql.Tx) (int, error) {
+// cuvanjeSlikaDana čita rok čuvanja fotografija iz općih opcija. Kad se rok
+// ne da pročitati, vrijedi zadani, da se ne traže fotografije koje su sva
+// računala odavno obrisala: takve bi zauvijek ostale na popisu za dohvat. Ako
+// je pravi rok dulji, fotografije koje su zato izostale zatraži iduće
+// pokretanje programa (ReplaySurface), čim je rok opet čitljiv. Dnevno
+// brisanje po zadanom roku ne smije raditi, pa rok čita samo.
+func cuvanjeSlikaDana(ctx context.Context, tx *sql.Tx) int {
 	var vrijednost string
-	err := tx.QueryRowContext(ctx, `SELECT vrijednost FROM postavke WHERE id = ?`, PostavkaOpcije).Scan(&vrijednost)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && vrijednost == "" {
-		return models.Opcije{}.CuvanjeSlika(), nil
-	}
-	if err != nil {
-		return 0, err
+	if err := tx.QueryRowContext(ctx, `SELECT vrijednost FROM postavke WHERE id = ?`, PostavkaOpcije).Scan(&vrijednost); err != nil {
+		return models.Opcije{}.CuvanjeSlika()
 	}
 	var o models.Opcije
-	err = json.Unmarshal([]byte(vrijednost), &o)
-	return o.CuvanjeSlika(), err
+	if json.Unmarshal([]byte(vrijednost), &o) != nil {
+		return models.Opcije{}.CuvanjeSlika()
+	}
+	return o.CuvanjeSlika()
 }
 
 // ---- jednokratno seljenje izvornika u spremište ----
