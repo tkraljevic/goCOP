@@ -193,6 +193,9 @@ type RekonstruiranaRupa struct {
 	// CekaRucno: taj „kvar” su vrijednosti uređaja koje čekaju ručno
 	// očitanje (models.CekanjeRucnog), a ne pravi kvar.
 	CekaRucno bool
+	// PrijeRucnog: rupu su ostavili sati uređaja između dva ručna očitanja,
+	// jer se drugo ne slaže s uređajem (popuniPrijeRucnog).
+	PrijeRucnog bool
 }
 
 // dodaj bilježi sat t od susjeda.
@@ -228,10 +231,11 @@ func (r RekonstruiranaRupa) Opis() string {
 // zasto je početak opisa: zašto rupa postoji i otkad. Mjerenja u kvaru ima,
 // samo su kriva, pa rupa od kvara ne kaže „nema mjerenja”.
 func (r RekonstruiranaRupa) zasto() string {
-	if r.CekaRucno {
-		return r.zastoCekanje()
-	}
 	switch {
+	case r.PrijeRucnog:
+		return "ručno očitanje " + satOpisa(r.Sljedece) + " ne slaže se s mjernim uređajem, pa prognoza ne uzima vrijednosti uređaja od prethodnog ručnog očitanja " + satOpisa(r.Zadnje)
+	case r.CekaRucno:
+		return r.zastoCekanje()
 	case r.KvarOd > 0 && r.Sljedece == 0:
 		return "mjerni uređaj je u kvaru od " + satOpisa(r.KvarOd)
 	case r.KvarOd > 0:
@@ -308,16 +312,14 @@ func opisZastoja(z int64) string {
 }
 
 // Rekonstruiraj popunjava rupe letve iz susjeda (šifra → sati susjeda) i
-// vraća što je popunila. Vlastito mjerenje se ne dira (izmjeren).
+// vraća što je popunila. Vlastito mjerenje se ne dira (izmjeren), osim sati
+// uređaja prije ručnog očitanja koje se s njim ne slaže (popuniPrijeRucnog).
 func Rekonstruiraj(letva map[int64]sirovoOcitanje, susjedi []Susjed, nizovi map[string]map[int64]sirovoOcitanje) []RekonstruiranaRupa {
-	sati := make([]int64, 0, len(letva))
-	for t, s := range letva {
-		if s.izmjeren() {
-			sati = append(sati, t)
-		}
-	}
-	slices.Sort(sati)
 	var out []RekonstruiranaRupa
+	if r, ok := popuniPrijeRucnog(letva, susjedi, nizovi); ok {
+		out = append(out, r)
+	}
+	sati := izmjereniSati(letva)
 	for i := 1; i < len(sati); i++ {
 		if r, ok := popuniProslu(letva, sati[i-1], sati[i], susjedi, nizovi); ok {
 			out = append(out, r)
@@ -329,6 +331,19 @@ func Rekonstruiraj(letva map[int64]sirovoOcitanje, susjedi []Susjed, nizovi map[
 		}
 	}
 	return out
+}
+
+// izmjereniSati su sati letve koji se ne popunjavaju iz susjeda (izmjeren),
+// redom.
+func izmjereniSati(letva map[int64]sirovoOcitanje) []int64 {
+	sati := make([]int64, 0, len(letva))
+	for t, s := range letva {
+		if s.izmjeren() {
+			sati = append(sati, t)
+		}
+	}
+	slices.Sort(sati)
+	return sati
 }
 
 // popuniProslu popunjava rupu između mjerenja a i b.

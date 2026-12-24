@@ -1228,6 +1228,9 @@ type sirovoOcitanje struct {
 	istisnuto istisnutoRucno
 	// umjestoUredjaja: sat je ručnom pripao tek kad je uređaj izbačen
 	umjestoUredjaja bool
+	// neSlazeSe: ručno očitanje od kojega uređaj čeka, jer se s njim ne
+	// slaže (oznaciNeslaganje)
+	neSlazeSe bool
 }
 
 // izmjeren javlja da se sat ne popunjava s druge obale ni iz susjeda. Ručni

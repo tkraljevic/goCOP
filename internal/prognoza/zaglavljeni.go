@@ -140,6 +140,7 @@ func (o *Osvjezivac) kvaroviIIzbaci(ctx context.Context, letva string, sati map[
 		k := kvarovi[i]
 		if k.BezPrognoze() {
 			izbaciSate(sati, redom, k)
+			oznaciNeslaganje(sati, k)
 		}
 		rucni, rucniProtok := rucniUKvaru(sati, k)
 		zabiljeziKvar(ctx, KvarMjerila{Letva: letva, Kvar: k, Rucni: rucni, RucniProtok: rucniProtok})
