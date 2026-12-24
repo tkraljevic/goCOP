@@ -1,12 +1,15 @@
 // Obrazac inventure (crtež 19b, 8a): razlika prema knjizi računa se dok se
 // upisuje prebrojano, a ispod tablice piše koliko je redaka s razlikom.
 // Broj se čita kao na poslužitelju: razmaci se preskaču, zarez je decimalni.
+// Točka ispred tri znamenke ovdje je tisućica; „4.200” program ipak ne primi.
 (function () {
   var tablica = document.querySelector('.sr-inv-obrazac[data-razlike]');
   if (!tablica) return;
   var zbroj = document.querySelector('[data-zbroj-razlika]');
   function broj(v) {
-    var n = parseFloat(String(v || '').replace(/\s/g, '').replace(',', '.'));
+    var t = String(v || '').replace(/\s/g, '');
+    if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+    var n = parseFloat(t.replace(',', '.'));
     return isNaN(n) ? 0 : n;
   }
   function hr(n) {
