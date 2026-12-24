@@ -236,6 +236,10 @@ type niz struct {
 	// niza primio i upisuje uz svoje datoteke
 	pravila        []pravilo
 	losi, odvojeni []zapis
+	// odbijeni su retci skoka po kojima ispravljeni niz gubi vodostaje, a
+	// odbijeno koliko ih je izgubio (bezOdbijenih)
+	odbijeni []KvarPrograma
+	odbijeno int
 }
 
 // Zagreb je vremenska zona hrvatskih izvora.
@@ -874,7 +878,7 @@ func procitajNiz(n *niz) (dobri []zapis, poDanu bool, err error) {
 			return nil, false, err
 		}
 		poDanu = poDanu || d
-		z = odvojiKvarove(n, z)
+		z = bezOdbijenih(n, odvojiKvarove(n, z))
 		dobri = append(dobri, ocisti(n.velicina, z)...)
 	}
 	if len(n.odvojeni) > 0 {
@@ -889,14 +893,20 @@ func procitajNiz(n *niz) (dobri []zapis, poDanu bool, err error) {
 // zapis: popis kvarova u njemu više ništa ne pogađa, a takav niz nastaje samo
 // iz popisa, pa s njim i nestaje.
 func makniPrazanKvar(db *sql.DB, n *niz, zapisi io.Writer) error {
+	return makniPrazan(db, n, "popis kvarova u njemu više ništa ne pogađa", zapisi)
+}
+
+// makniPrazan briše iz arhive niz u koji gradnja nema što upisati, i u ispis
+// napiše zašto.
+func makniPrazan(db *sql.DB, n *niz, zasto string, zapisi io.Writer) error {
 	res, err := db.Exec(`DELETE FROM nizovi WHERE letva=? AND izvor=? AND velicina=? AND vrsta=?`,
 		n.letva, n.izvor, n.velicina, n.vrsta)
 	if err != nil {
 		return err
 	}
 	if b, _ := res.RowsAffected(); b > 0 {
-		_, _ = fmt.Fprintf(zapisi, "%-8s %-16s %-22s %-12s %-10s maknut — popis kvarova u njemu više ništa ne pogađa\n",
-			n.sliv, n.letva, n.izvor, n.velicina, n.vrsta)
+		_, _ = fmt.Fprintf(zapisi, "%-8s %-16s %-22s %-12s %-10s maknut — %s\n", // ispis gradnje je samo za čitanje
+			n.sliv, n.letva, n.izvor, n.velicina, n.vrsta, zasto)
 	}
 	return nil
 }
@@ -2425,8 +2435,10 @@ func upisiSpoj(db Izvrsitelj, letva, velicina string, satni, dnevni map[int64]sp
 // spojeni niz. Zove se samo kad čovjek to zatraži. Gradnja sama ne briše niz
 // kojemu je nestala datoteka, jer izvor s nedostupnom mapom izgleda isto kao
 // izvor kojeg više nema. Sama miče samo niz -kvar koji popis više ne traži
-// (makniPrazanKvar) i niz kojemu popis kvarova odvaja sve retke
-// (makniOdvojeneNizove); retci tog niza ostaju u datoteci i u nizu -kvar.
+// (makniPrazanKvar), niz kojemu popis kvarova odvaja sve retke
+// (makniOdvojeneNizove), a retci mu ostaju u datoteci i u nizu -kvar, i
+// ispravljeni niz kojemu su odbijeni svi vodostaji (ostaoPrazan), a oni
+// ostaju u datoteci.
 //
 // Arhiva se poslije ovoga i dalje da izgraditi iznova iz stabla: ondje te
 // datoteke nema, pa je i nema što vratiti.
