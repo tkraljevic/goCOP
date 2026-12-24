@@ -46,6 +46,36 @@ func TestObliciVrsteSredstva(t *testing.T) {
 	}
 }
 
+// Vrsta koja se vodi zajedno broji se u jednom retku, kako god je zapisana. Dok
+// se vodi prazno i napunjeno, svaki oblik ostaje svoj, a stari zapis bez oblika
+// broji se kao prazno.
+func TestVodiKao(t *testing.T) {
+	zajedno, odvojeno := VrstaSredstva{}, VrstaSredstva{Oblici: []string{OblikPrazno, OblikPunjeno}}
+	for zapisano, kaoOdvojeno := range map[string]string{OblikOsnovni: OblikPrazno, OblikPrazno: OblikPrazno,
+		OblikPunjeno: OblikPunjeno, OblikNeispravno: OblikNeispravno} {
+		if o := zajedno.VodiKao(zapisano); o != OblikOsnovni {
+			t.Errorf("zajedno, zapisano %q: broji se kao %q", zapisano, o)
+		}
+		if o := odvojeno.VodiKao(zapisano); o != kaoOdvojeno {
+			t.Errorf("odvojeno, zapisano %q: broji se kao %q, želim %q", zapisano, o, kaoOdvojeno)
+		}
+	}
+}
+
+// Uz promet se pokazuje oblik koji je zapisan, i kad se vrsta više tako ne
+// vodi. Zapis bez oblika je prazno samo dok se vrsta vodi prazno i napunjeno.
+func TestOblikZapisa(t *testing.T) {
+	zajedno, odvojeno := VrstaSredstva{}, VrstaSredstva{Oblici: []string{OblikPrazno, OblikPunjeno}}
+	for _, oblik := range []string{OblikPrazno, OblikPunjeno, OblikPostavljeno, OblikNeispravno} {
+		if a, b := zajedno.OblikZapisa(oblik), odvojeno.OblikZapisa(oblik); a != oblik || b != oblik {
+			t.Errorf("zapisano %q pokazuje se kao %q i %q", oblik, a, b)
+		}
+	}
+	if a, b := zajedno.OblikZapisa(OblikOsnovni), odvojeno.OblikZapisa(OblikOsnovni); a != OblikOsnovni || b != OblikPrazno {
+		t.Errorf("zapis bez oblika pokazuje se kao %q i %q", a, b)
+	}
+}
+
 func TestPunNazivSkladista(t *testing.T) {
 	if got := (Skladiste{Naziv: "Nemetin"}).PunNaziv(); got != "Nemetin" {
 		t.Errorf("bez područja %q", got)
@@ -302,5 +332,24 @@ func TestKratkoImeSkladista(t *testing.T) {
 	}
 	if k := (Skladiste{Naziv: "CS Draž"}).Kratko(); k != "CS Draž" {
 		t.Errorf("bez kratkog: %q", k)
+	}
+}
+
+// Redak inventure ima u knjizi i kad mu se knjižno stanje promijenilo u nulu,
+// jer ga treba ponovno prebrojati
+func TestStavkaUKnjizi(t *testing.T) {
+	bilo := 0.0
+	for ime, s := range map[string]struct {
+		st  PopisnaStavka
+		ima bool
+	}{
+		"ima":                 {PopisnaStavka{Knjizno: 3}, true},
+		"manje od nule":       {PopisnaStavka{Knjizno: -3}, true},
+		"samo prebrojano":     {PopisnaStavka{Utvrdjeno: 3}, false},
+		"promijenjeno u nulu": {PopisnaStavka{KnjiznoPrije: &bilo}, true},
+	} {
+		if s.st.UKnjizi() != s.ima {
+			t.Errorf("%s: %v, očekivano %v", ime, !s.ima, s.ima)
+		}
 	}
 }

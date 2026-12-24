@@ -507,7 +507,7 @@ func templateFuncs() template.FuncMap {
 		"kolicina":         kolicinaHR,
 		"smjeroviRada":     func() any { return models.SmjeroviRada },
 		"kolicinaZnak":     kolicinaSaZnakom,
-		"kolicinaPlain":    func(v float64) string { return strings.Replace(strconv.FormatFloat(v, 'f', -1, 64), ".", ",", 1) },
+		"kolicinaPlain":    kolicinaPlain,
 		"oblik":            models.OblikNaziv,
 		"promet":           models.PrometNaziv,
 		"strana":           models.StranaOznaka,

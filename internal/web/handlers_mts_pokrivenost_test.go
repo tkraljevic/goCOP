@@ -122,6 +122,7 @@ func rutaSredstava(h *MtsHandler) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /sredstva", h.ShowPregled)
 	mux.HandleFunc("GET /sredstva/promet", h.ShowPromet)
+	mux.HandleFunc("GET /sredstva/promet.xlsx", h.IzvoziPromet)
 	mux.HandleFunc("GET /sredstva/katalog", h.ShowKatalog)
 	mux.HandleFunc("POST /sredstva/katalog", h.HandleSaveVrsta)
 	mux.HandleFunc("POST /sredstva/katalog/{id}", h.HandleSaveVrsta)
@@ -149,6 +150,7 @@ func rutaSredstava(h *MtsHandler) *http.ServeMux {
 	mux.HandleFunc("POST /sredstva/popisi", h.HandleSavePopis)
 	mux.HandleFunc("GET /sredstva/popisi/{id}", h.ShowPopis)
 	mux.HandleFunc("GET /sredstva/popisi/{id}/uredi", h.ShowPopisUredi)
+	mux.HandleFunc("GET /sredstva/popisi/{id}/inventura.xlsx", h.IzvoziInventuru)
 	mux.HandleFunc("POST /sredstva/popisi/{id}", h.HandleSavePopis)
 	mux.HandleFunc("POST /sredstva/popisi/{id}/zakljuci", h.HandleZakljuciPopis)
 	return mux
@@ -615,7 +617,7 @@ func TestInventuraKrozRute(t *testing.T) {
 
 	// zaključenje iz obrasca
 	p, poruka = preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/popisi/"+id, url.Values{
-		"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "u:lopata:": {"11"}, "zakljuci": {"1"}}), "success")
+		"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "u:lopata:": {"11"}, "k:lopata:": {"12"}, "u:vrece-50x80:PRAZNO": {"100"}, "k:vrece-50x80:PRAZNO": {"100"}, "zakljuci": {"1"}}), "success")
 	if p != "/sredstva/popisi/"+id || !strings.HasPrefix(poruka, "Inventura je zaključena") {
 		t.Errorf("zaključenje: %s %q", p, poruka)
 	}
@@ -679,7 +681,7 @@ func TestKatalogSredstava(t *testing.T) {
 	}
 	_, poruka := preusmjerenjeSredstava(t, o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/katalog", url.Values{
 		"grupa": {models.GrupaMaterijal}, "naziv": {"Vreće 40x60 cm"}, "jedinica": {"kom"}, "oblici": {"vrece"}}), "success")
-	if poruka != "Vrsta „Vreće 40x60 cm“ je upisana." {
+	if poruka != "Vrsta „Vreće 40x60 cm” je upisana." {
 		t.Errorf("nova vrsta: %q", poruka)
 	}
 	var nova *models.VrstaSredstva

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -124,6 +125,9 @@ type MtsPageData struct {
 	VratiUpisano bool
 	Upisano      map[string]string
 	Neispravno   map[string]bool
+	// OznakeRedaka (ključ "vrsta:oblik") uz redak nacrta inventure kažu što
+	// još treba prebrojati (sredstva_inventura_oblici.go)
+	OznakeRedaka map[string]string
 
 	SuccessMessage string
 	ErrorMessage   string
@@ -710,6 +714,7 @@ func (h *MtsHandler) ucitajPopis(w http.ResponseWriter, r *http.Request, data *M
 	data.Popis, data.Skladiste, data.Sektor = p, sk, sk.Sektor
 	data.SmijePisati = h.svc().SmijePisati(data.Permissions, sk)
 	data.SmijeOtkljucati = h.svc().SmijeOtkljucati(data.Permissions)
+	data.OznakeRedaka = oznakeRedaka(p.Stavke)
 	return p, true
 }
 
@@ -753,9 +758,11 @@ func (h *MtsHandler) HandleSavePopis(w http.ResponseWriter, r *http.Request) {
 	}
 	vrste, _ := h.svc().SveVrste(r.Context()) // bez kataloga obrazac nema redaka, pa servis javi praznu inventuru
 	for _, v := range vrste {
-		for _, o := range v.SviOblici() {
+		for _, o := range obliciObrasca(r, v) {
 			kljuc := v.ID + ":" + o
-			kn, _ := parseBroj(f("k:" + kljuc)) // knjižno je skriveno polje koje je program sam upisao
+			// Sprema se knjižno koje je obrazac pokazao, a ne sadašnje. Inače
+			// zaključenje ne bi vidjelo da se u međuvremenu promijenilo.
+			kn, _ := parseBroj(f("k:" + kljuc)) // skriveno polje koje je program sam upisao
 			st := models.PopisnaStavka{VrstaID: v.ID, Oblik: o, Utvrdjeno: u.broj("u:"+kljuc, redakVrste(v, o)), Knjizno: kn, Napomena: u.tekst("n:" + kljuc)}
 			p.Stavke = append(p.Stavke, st)
 		}
@@ -779,9 +786,27 @@ func (h *MtsHandler) HandleSavePopis(w http.ResponseWriter, r *http.Request) {
 	redirectWith(w, r, "/sredstva/popisi/"+p.ID, "success", "Inventura je spremljena kao nacrt.")
 }
 
+// obliciObrasca su oblici za koje obrazac inventure nosi prebrojano. Kad se u
+// katalogu promijeni kako se vrsta vodi dok je obrazac otvoren, polja su po
+// starom; čitaju se takva, a servis ih složi po novom kad inventuru pokaže
+// ili zaključi. Vrsta za koju obrazac nema nijedno polje, jer je u katalog
+// dodana poslije, nije brojana, pa se ne upisuje. Ako je po knjizi ima, servis
+// je pri zaključenju navede kao vrstu koja nedostaje.
+func obliciObrasca(r *http.Request, v models.VrstaSredstva) []string {
+	var out []string
+	for _, o := range obliciInventure {
+		if r.Form.Has("u:" + v.ID + ":" + o) {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
 // ponoviObrazacPopisa vraća obrazac inventure s upisanim vrijednostima i
-// porukom. Inventura bez skladišta ili dana nema što pokazati, pa se vraća
-// na obrazac kao prije, samo s porukom.
+// porukom. Upisano je u recima kakvi su sada, i kad je obrazac otvoren prije
+// nego što se u katalogu promijenilo kako se vrsta vodi. Inventura bez
+// skladišta ili dana nema što pokazati, pa se vraća na obrazac kao prije, samo
+// s porukom.
 func (h *MtsHandler) ponoviObrazacPopisa(w http.ResponseWriter, r *http.Request, data MtsPageData, p *models.Popis, u *upisaniBrojevi, poruka string) {
 	natrag := "/sredstva/skladista/" + p.SkladisteID + "/popis?dan=" + strings.TrimSpace(r.FormValue("dan"))
 	if p.ID != "" {
@@ -797,10 +822,20 @@ func (h *MtsHandler) ponoviObrazacPopisa(w http.ResponseWriter, r *http.Request,
 		redirectWith(w, r, natrag, "error", poruka)
 		return
 	}
+	stanje, err := h.svc().StanjeSkladista(r.Context(), sk.ID, &p.Dan)
+	if err != nil {
+		redirectWith(w, r, natrag, "error", poruka)
+		return
+	}
 	data.Skladiste, data.Sektor, data.Popis = sk, sk.Sektor, prikaz
 	data.SmijePisati = h.svc().SmijePisati(data.Permissions, sk)
 	data.IsEdit = prikaz.ID != ""
-	data.vratiUpisano(u, poruka)
+	u.uRetkeInventure(prikaz.Stavke)
+	oznake, dodano := u.dopuniRetke(prikaz.Stavke, stanje)
+	promijenjeno := u.promijenjenoKnjizno(prikaz.Stavke, oznake)
+	data.OznakeRedaka = oznakeRedaka(prikaz.Stavke)
+	maps.Copy(data.OznakeRedaka, oznake)
+	data.vratiUpisano(u, poruka+dodano+promijenjeno)
 	h.render(w, "popis_form.html", data)
 }
 
@@ -877,6 +912,11 @@ func kolicinaHR(v float64) string {
 		out = "−" + out
 	}
 	return out
+}
+
+// kolicinaPlain je količina za polje obrasca: svi decimali, bez razmaka
+func kolicinaPlain(v float64) string {
+	return strings.Replace(strconv.FormatFloat(v, 'f', -1, 64), ".", ",", 1)
 }
 
 // kolicinaSaZnakom piše količinu s predznakom, za knjigu prometa
@@ -970,7 +1010,21 @@ func (h *MtsHandler) HandleSaveVrsta(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/sredstva/katalog", "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/sredstva/katalog", "success", "Vrsta „"+v.Naziv+"“ je upisana.")
+	redirectWith(w, r, "/sredstva/katalog", "success", h.porukaUpisaneVrste(r.Context(), v))
+}
+
+// porukaUpisaneVrste kaže da je vrsta upisana, a uz to upozori ako je po
+// knjizi negdje ima manje od nule
+func (h *MtsHandler) porukaUpisaneVrste(ctx context.Context, v *models.VrstaSredstva) string {
+	poruka := "Vrsta „" + v.Naziv + "” je upisana."
+	upozorenje, err := h.svc().UpozorenjeManjeOdNule(ctx, v)
+	if err != nil {
+		return poruka + " Stanje po skladištima nije se dalo pročitati, pa provjeri je li negdje manje od nule."
+	}
+	if upozorenje != "" {
+		poruka += " " + upozorenje
+	}
+	return poruka
 }
 
 // HandleObrisiVrstu miče nekorištenu vrstu iz kataloga
