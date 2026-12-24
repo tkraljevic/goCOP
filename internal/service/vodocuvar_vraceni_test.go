@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -38,6 +39,82 @@ func TestListSUpisanimZadrzavaOdgovoreNaZadatke(t *testing.T) {
 		}
 		if uBazi, err := o.vs.repo.ZaDan(t.Context(), u.ID.String(), dan); err != nil || uBazi != nil {
 			t.Errorf("%s: vraćanje obrasca spremilo je list: %+v %v", ime, uBazi, err)
+		}
+	}
+}
+
+// Kad je nacrt za taj dan već spremljen, vraćeni obrazac je taj list, a preko
+// njega ono što je upisano. Zadatak kojeg na obrascu nije bilo ostaje kakav je
+// spremljen, a novi otvoreni zadatak dođe na list. Nacrt u bazi se ne mijenja.
+func TestListSUpisanimPrekoSpremljenogNacrta(t *testing.T) {
+	o := novaOkolinaVodocuvara(t)
+	u, dan := vdVodocuvar(), vdDan(time.March, 10)
+	o.naDan(dan)
+	rampa, propust := o.vdZadatak(t, u, "popraviti rampu", dan), o.vdZadatak(t, u, "očistiti propust", dan)
+	prvi := vdUnos("obilazak nasipa")
+	prvi.Zadaci = map[string]UnosZadatka{
+		rampa.ID:   {Status: models.ZadatakOtvoren, Obavljeno: "čekam bravu"},
+		propust.ID: {Status: models.ZadatakObavljen, Obavljeno: "propust čist"},
+	}
+	nacrt, err := o.vs.Spremi(t.Context(), u, dan, prvi, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	novi := o.vdZadatak(t, u, "obići ustavu", dan)
+
+	unos := vdUnos("obilazak nasipa i ustave")
+	unos.Zadaci = map[string]UnosZadatka{rampa.ID: {Status: models.ZadatakObavljen, Obavljeno: "brava zamijenjena"}}
+	l := o.vs.ListSUpisanim(t.Context(), u, dan, unos)
+	if l.ID != nacrt.ID || l.Broj != nacrt.Broj || l.Opis != "obilazak nasipa i ustave" || len(l.Zadaci) != 3 {
+		t.Fatalf("vraćeni list: %+v", l)
+	}
+	for id, zelim := range map[string]UnosZadatka{
+		rampa.ID:   {Status: models.ZadatakObavljen, Obavljeno: "brava zamijenjena"},
+		propust.ID: {Status: models.ZadatakObavljen, Obavljeno: "propust čist"},
+		novi.ID:    {Status: models.ZadatakOtvoren},
+	} {
+		if z := vdNaListu(l, id); z == nil || z.Status != zelim.Status || z.Obavljeno != zelim.Obavljeno {
+			t.Errorf("zadatak na vraćenom listu: %+v, želim %+v", z, zelim)
+		}
+	}
+	if b := o.vdListIzBaze(t, u, dan); b.Opis != "obilazak nasipa" || len(b.Zadaci) != 2 || vdNaListu(b, rampa.ID).Obavljeno != "čekam bravu" {
+		t.Errorf("nacrt u bazi je promijenjen: %+v", b)
+	}
+}
+
+// Predaja poslana dvaput je ponovljena samo kad su i odgovori na zadatke isti.
+// Drugi odgovor, drugo stanje ili zadatak kojeg na predanom listu nema znače da
+// je vodočuvar upisao nešto novo, pa ne smije dobiti poruku da je sve predano.
+func TestPonovljenaPredajaGledaZadatke(t *testing.T) {
+	o := novaOkolinaVodocuvara(t)
+	u, dan := vdVodocuvar(), vdDan(time.March, 10)
+	o.naDan(dan)
+	rampa := o.vdZadatak(t, u, "popraviti rampu", dan)
+	predaj := func(od string, zadaci map[string]UnosZadatka) error {
+		unos := vdUnos("obilazak nasipa")
+		unos.Od, unos.Zadaci = od, zadaci
+		_, err := o.vs.Spremi(t.Context(), u, dan, unos, true)
+		return err
+	}
+	odgovor := UnosZadatka{Status: models.ZadatakObavljen, Obavljeno: "brava zamijenjena"}
+	if err := predaj("07:00", map[string]UnosZadatka{rampa.ID: odgovor}); err != nil {
+		t.Fatal(err)
+	}
+	for ime, c := range map[string]struct {
+		od         string
+		zadaci     map[string]UnosZadatka
+		ponovljena bool
+	}{
+		"isto":                    {"07:00", map[string]UnosZadatka{rampa.ID: odgovor}, true},
+		"isto, uz razmake i 7:00": {"7:00", map[string]UnosZadatka{rampa.ID: {Status: models.ZadatakObavljen, Obavljeno: " brava zamijenjena\n"}}, true},
+		"drugi odgovor":           {"07:00", map[string]UnosZadatka{rampa.ID: {Status: models.ZadatakObavljen, Obavljeno: "brava popravljena"}}, false},
+		"drugo stanje":            {"07:00", map[string]UnosZadatka{rampa.ID: {Status: models.ZadatakOdbacen, Obavljeno: "brava zamijenjena"}}, false},
+		"zadatak kojeg nema":      {"07:00", map[string]UnosZadatka{rampa.ID: odgovor, "nema ga": odgovor}, false},
+		"neispravno vrijeme":      {"sedam", map[string]UnosZadatka{rampa.ID: odgovor}, false},
+	} {
+		err := predaj(c.od, c.zadaci)
+		if ponovljena := (*PonovljenaPredaja)(nil); err == nil || errors.As(err, &ponovljena) != c.ponovljena {
+			t.Errorf("%s: %v, ponovljena mora biti %v", ime, err, c.ponovljena)
 		}
 	}
 }
