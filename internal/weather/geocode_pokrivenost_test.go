@@ -111,20 +111,21 @@ func TestNadjiBezVeze(t *testing.T) {
 
 func TestMjestoIzNaziva(t *testing.T) {
 	for ulaz, zelim := range map[string]string{
-		"VGI Vuka, Osijek":           "Osijek",
-		"Podcentar Osijek":           "Osijek",
-		"Podcentar Slavonski Brod":   "Slavonski Brod",
-		"Ispostava Donji Miholjac":   "Donji Miholjac",
-		"VGI Nova Gradiška":          "Nova Gradiška",
-		"podcentar Beli Manastir":    "Beli Manastir",
-		"Slavonski Brod":             "Slavonski Brod",
-		"Podcentar":                  "",
-		"  Vukovar  ":                "Vukovar",
-		"Ured, Slavonski Brod ":      "Slavonski Brod",
-		"a, b, Đakovo":               "Đakovo",
-		"":                           "",
-		"   ":                        "",
-		"kraj,":                      "",
+		"VGI Vuka, Osijek":         "Osijek",
+		"Podcentar Osijek":         "Osijek",
+		"Podcentar Slavonski Brod": "Slavonski Brod",
+		"Ispostava Donji Miholjac": "Donji Miholjac",
+		"VGI Nova Gradiška":        "Nova Gradiška",
+		"podcentar Beli Manastir":  "Beli Manastir",
+		"COP Novi Vinodolski":      "Novi Vinodolski",
+		"Slavonski Brod":           "Slavonski Brod",
+		"Podcentar":                "",
+		"  Vukovar  ":              "Vukovar",
+		"Ured, Slavonski Brod ":    "Slavonski Brod",
+		"a, b, Đakovo":             "Đakovo",
+		"":                         "",
+		"   ":                      "",
+		"kraj,":                    "",
 	} {
 		if got := MjestoIzNaziva(ulaz); got != zelim {
 			t.Errorf("MjestoIzNaziva(%q) = %q, želim %q", ulaz, got, zelim)
