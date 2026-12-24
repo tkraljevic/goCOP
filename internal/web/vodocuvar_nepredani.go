@@ -28,11 +28,11 @@ type UpozorenjeNepredanih struct {
 	Godina    int
 	Rok       string
 	JosGodina int
-	// BezKnjige: zaduženje vodočuvara je prestalo, pa u dnevniku nema vlastite
-	// knjige i „još N dana” nema kamo voditi
+	// BezKnjige: zaduženje vodočuvara je prestalo, pa osoba otvara samo ove
+	// listove, a „još N dana” nema kamo voditi
 	BezKnjige bool
-	// Zatvoren: uz to osoba dnevnik više ne otvara, pa upozorenje nema ni
-	// poveznica na listove nego kaže kome se javiti
+	// Zatvoren: uz to je administrator računu sakrio dnevnik, pa se ni ovi
+	// listovi ne otvaraju
 	Zatvoren bool
 }
 
@@ -108,7 +108,7 @@ func nepredaniZa(ctx context.Context, s *service.VodocuvarService, u *models.Use
 	out.dodajRok(listovi, s.ProslaUPredaji)
 	if out != nil {
 		out.BezKnjige = !service.VodiDnevnik(u)
-		out.Zatvoren = out.BezKnjige && !(otvaraDokumente && u.VidiVodocuvarskiDnevnik())
+		out.Zatvoren = out.BezKnjige && !(otvaraDokumente && u.VidiVodocuvarskiDnevnik()) && len(s.StariListovi(ctx, u)) == 0
 	}
 	return out
 }

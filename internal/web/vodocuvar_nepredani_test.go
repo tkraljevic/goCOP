@@ -126,9 +126,8 @@ func TestUpozorenjeNepredanihKrozRute(t *testing.T) {
 	}
 }
 
-// Vodočuvar kojem je zaduženje prestalo vidi koji su mu listovi ostali
-// nepredani i kome se javiti. Poveznice nema dok dnevnik ne može otvoriti; tko
-// ga otvara po drugoj dužnosti, dobiva je.
+// Vodočuvar kojem je zaduženje prestalo iz upozorenja i dalje otvara svoje
+// nepredane listove. Kad mu je dnevnik sakriven, poveznice nema.
 func TestUpozorenjePoslijePrestankaZaduzenja(t *testing.T) {
 	o := novaOkolinaDnevnika(t)
 	danas := time.Now().In(models.Zagreb)
@@ -162,7 +161,7 @@ func TestUpozorenjePoslijePrestankaZaduzenja(t *testing.T) {
 		return b.String()
 	}
 	poveznica := `href="/vodocuvar/` + l.ID + `"`
-	if s := stranica(nepredaniZa(t.Context(), o.vod, bivsi, true)); !strings.Contains(s, "Nije potpisan i predan dnevni list za ") || !strings.Contains(s, "Zamoli rukovoditelja ili administratora programa") || strings.Contains(s, "<a ") {
+	if s := stranica(nepredaniZa(t.Context(), o.vod, bivsi, false)); !strings.Contains(s, "Nije potpisan i predan dnevni list za ") || !strings.Contains(s, "ovaj list još možeš otvoriti") || !strings.Contains(s, poveznica) {
 		t.Errorf("bez zaduženja: %s", s)
 	}
 	naslovna := NewDashboardHandler(o.users, o.tmpl("dashboard.html"), o.tmpl("registri.html"))
@@ -171,19 +170,20 @@ func TestUpozorenjePoslijePrestankaZaduzenja(t *testing.T) {
 	c := context.WithValue(context.WithValue(r.Context(), contextKeyUser, bivsi), contextKeyPerms, models.NewUserPermissions(*bivsi))
 	w := httptest.NewRecorder()
 	naslovna.ShowDashboard(w, r.WithContext(c))
-	if s := w.Body.String(); !strings.Contains(s, "nepredani-listovi") || strings.Contains(s, poveznica) {
+	if s := w.Body.String(); !strings.Contains(s, "nepredani-listovi") || !strings.Contains(s, poveznica) {
 		t.Errorf("Naslovna: %d %s", w.Code, s)
 	}
 	podrucje := 1
 	bivsi.Duties = []models.Duty{{Role: models.RoleAreaLeader, AreaID: &podrucje, IsActive: true}}
-	if s := stranica(nepredaniZa(t.Context(), o.vod, bivsi, true)); !strings.Contains(s, poveznica) || strings.Contains(s, "Zamoli") {
+	if s := stranica(nepredaniZa(t.Context(), o.vod, bivsi, true)); !strings.Contains(s, poveznica) || strings.Contains(s, "Javi se") {
 		t.Errorf("rukovoditelj područja: %s", s)
 	}
 	pet := UpozorenjeNepredanih{Ukupno: 7, Jos: 2, BezKnjige: true}
 	if s := stranica(&pet); !strings.Contains(s, "i još 2 dana.") || strings.Contains(s, "<a ") {
 		t.Errorf("ostali dani: %s", s)
 	}
-	if s := stranica(nepredaniZa(t.Context(), o.vod, bivsi, false)); strings.Contains(s, poveznica) {
-		t.Errorf("bez modula Dokumentacija: %s", s)
+	o.vod.SetSakrivenDnevnik(func(context.Context, string) bool { return true })
+	if s := stranica(nepredaniZa(t.Context(), o.vod, bivsi, false)); strings.Contains(s, "<a ") || !strings.Contains(s, "Javi se administratoru programa") {
+		t.Errorf("sakriven dnevnik: %s", s)
 	}
 }

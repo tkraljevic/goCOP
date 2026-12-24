@@ -108,7 +108,7 @@ func (h *DashboardHandler) ShowDashboard(w http.ResponseWriter, r *http.Request)
 		CurrentUser:  user,
 		Perms:        perms,
 		ActiveNav:    "dashboard",
-		ErrorMessage: r.URL.Query().Get("error"),
+		ErrorMessage: r.URL.Query().Get("error"), SuccessMessage: r.URL.Query().Get("success"),
 		ViewAsBanner: viewBanner(r),
 	}
 	data.letveUVodostajima = h.letveUVodostajima(r.Context(), perms, time.Now())

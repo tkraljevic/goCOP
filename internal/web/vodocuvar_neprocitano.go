@@ -104,7 +104,8 @@ func (d *VodocuvarPageData) procitajUzList(ctx context.Context, s *service.Vodoc
 	var err error
 	d.DrugiPredani, err = s.DrugiPredani(ctx, d.List)
 	d.nijeProcitano(drugiListoviNisuProcitani, err)
-	if s.SmijeVidjeti(perms, d.List) || d.Moj {
+	d.Stari = d.Moj && !d.CurrentUser.VidiVodocuvarskiDnevnik()
+	if s.SmijeVidjeti(perms, d.List) || d.Moj && !d.Stari {
 		d.ZadaciOsobe, err = s.Zadaci(ctx, d.List.UserID)
 		d.nijeProcitano(zadaciUzListNisuProcitani, err)
 	}

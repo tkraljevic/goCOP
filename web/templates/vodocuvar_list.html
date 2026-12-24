@@ -18,7 +18,7 @@
 {{$drugi := and .DrugiPredani (not .Moj)}}
 {{$ploca := or $ovjera $parafa $upis $drugi}}
 <div class="list-stranica{{if $ploca}} list-stranica-ploca{{end}}">
-<a href="/vodocuvar?godina={{$l.Datum.Year}}" class="povratna-poveznica">← {{if .Moj}}Moja knjiga{{else}}Vodočuvarski dnevnik{{end}}</a>
+{{if .Stari}}<a href="/" class="povratna-poveznica">← Naslovna</a>{{else}}<a href="/vodocuvar?godina={{$l.Datum.Year}}" class="povratna-poveznica">← {{if .Moj}}Moja knjiga{{else}}Vodočuvarski dnevnik{{end}}</a>{{end}}
 {{with $l.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ovog lista"}}</div>{{end}}
 <div class="page-header list-glava{{if and $l.Potvrden (not $l.Rekonstrukcija)}} list-glava-ovjeren{{end}}">
   <div>
@@ -27,7 +27,7 @@
   </div>
   <div class="page-actions">
     {{if and $l.ID (not .Izvornik.NijeOvdje)}}<a href="/vodocuvar/{{$l.ID}}/list.pdf" target="_blank" class="btn btn-link">PDF lista</a>{{end}}
-    {{if and .Moj (not $l.Rekonstrukcija) (ne ($l.Datum.Format "2006-01-02") .Danas)}}<a href="/vodocuvar/dan?datum={{.Danas}}" class="btn btn-link">Današnji list</a>{{end}}
+    {{if and .Moj (not .Stari) (not $l.Rekonstrukcija) (ne ($l.Datum.Format "2006-01-02") .Danas)}}<a href="/vodocuvar/dan?datum={{.Danas}}" class="btn btn-link">Današnji list</a>{{end}}
   </div>
 </div>
 
@@ -77,7 +77,7 @@
 </section>
 {{end}}
 {{/* Odbijeno spremanje vrati poslužitelj (Vracen), a data-zadrzi-upisano služi kad prijava istekne. data-stranica: vraćeni obrazac stoji na adresi koja se ne može ponovno otvoriti, a uz oznaku otvaranja novi se list otvori i poslije ponoći. */}}
-<form method="POST" action="/vodocuvar/spremi" class="vodocuvar-obrazac" data-zadrzi-upisano data-stranica="/vodocuvar/dan?datum={{$l.Datum.Format "2006-01-02"}}{{with .Otvoreno}}&amp;otvoreno={{.}}{{end}}">
+<form method="POST" action="/vodocuvar/spremi" class="vodocuvar-obrazac" data-zadrzi-upisano data-stranica="{{if .Stari}}/{{with $l.ID}}vodocuvar/{{.}}{{end}}{{else}}/vodocuvar/dan?datum={{$l.Datum.Format "2006-01-02"}}{{with .Otvoreno}}&amp;otvoreno={{.}}{{end}}{{end}}">
   <input type="hidden" name="datum" value="{{$l.Datum.Format "2006-01-02"}}">
   {{/* data-zadrzi: tekst vraćen poslije isteka prijave i dalje nosi ono što je zatekao kad je pisan */}}
   <input type="hidden" name="napisano" value="{{.Napisano}}" data-zadrzi>
@@ -113,7 +113,7 @@
   <div class="list-blok">
     <div class="form-group list-polje"><label class="form-label" for="zapazanja">Posebna zapažanja</label><textarea class="form-control" id="zapazanja" name="zapazanja" rows="2" placeholder="npr. što je primijećeno">{{$l.Zapazanja}}</textarea></div>
     {{if $l.Ocitanja}}<div class="form-help">Tvoja današnja očitanja vodostaja upisuju se sama: {{$l.Ocitanja}}</div>{{else}}<div class="form-help">Vodostaji koje danas očitaš na letvama upisuju se sami pri predaji.</div>{{end}}
-    {{if $l.Prijave}}<ul class="list-prijave">{{range $l.Prijave}}<li>{{icon "file-text"}} <a href="/prijave/{{.ID}}">{{.Tekst}}</a></li>{{end}}</ul>{{end}}
+    {{if $l.Prijave}}<ul class="list-prijave">{{range $l.Prijave}}<li>{{icon "file-text"}} {{if $.Stari}}{{.Tekst}}{{else}}<a href="/prijave/{{.ID}}">{{.Tekst}}</a>{{end}}</li>{{end}}</ul>{{end}}
     {{if $l.UpisiBiljeske}}<ul class="zadaci">{{range $l.UpisiBiljeske}}<li class="zadatak"><div class="zadatak-tekst">Bilješka: {{.Tekst}}</div><div class="form-help">upisao {{.Ime}}{{with .Funkcija}}, {{.}}{{end}}, {{vrijemeLista .Kad}}</div></li>{{end}}</ul>{{end}}
   </div>
   {{if $zatvoren}}
@@ -134,7 +134,7 @@
     {{if .Arhivirana}}<button type="button" class="btn btn-primary" disabled title="knjiga je zaključena">Potpiši i predaj</button>
     {{else if $buduci}}<button type="button" class="btn btn-primary" disabled title="predaja od 00:00 {{$l.Datum.Format "02.01.2006."}}">Potpiši i predaj</button>
     {{else}}<button type="submit" class="btn btn-primary" name="radnja" value="predaj" onclick="return confirm('Potpisati i predati list? Nakon predaje se više ne mijenja.')">Potpiši i predaj</button>{{end}}
-    {{if $l.ID}}<button type="submit" formaction="/vodocuvar/{{$l.ID}}/radnja" name="radnja" value="obrisi" class="btn btn-secondary btn-opasno" onclick="return confirm('Obrisati ovaj nepredani list?')">Obriši list</button>{{end}}
+    {{if and $l.ID (not .Stari)}}<button type="submit" formaction="/vodocuvar/{{$l.ID}}/radnja" name="radnja" value="obrisi" class="btn btn-secondary btn-opasno" onclick="return confirm('Obrisati ovaj nepredani list?')">Obriši list</button>{{end}}
     {{end}}
   </div>
 </form>

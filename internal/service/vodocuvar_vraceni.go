@@ -85,8 +85,10 @@ func (s *VodocuvarService) ListSUpisanim(ctx context.Context, u *models.User, da
 	l := s.listZaVracanje(ctx, u, dan)
 	l.Od, l.Do = unos.Od, unos.Do
 	l.Prilike, l.Naredbe, l.Opis, l.Zapazanja = unos.Prilike, unos.Naredbe, unos.Opis, unos.Zapazanja
-	if zadaci, err := s.zadaciNaListu(ctx, l.UserID, dan, l.Zadaci); err == nil {
-		l.Zadaci = zadaci
+	if l.ID != "" || !samoStari(u) { // bez zaduženja i bez lista otvoreni zadaci se ne pokazuju
+		if zadaci, err := s.zadaciNaListu(ctx, l.UserID, dan, l.Zadaci); err == nil {
+			l.Zadaci = zadaci
+		}
 	}
 	l.Zadaci = s.upisaniZadaci(ctx, l.UserID, l.Zadaci, unos.Zadaci)
 	return l
@@ -95,7 +97,7 @@ func (s *VodocuvarService) ListSUpisanim(ctx context.Context, u *models.User, da
 // SpremljeniList je list osobe za dan kakav je u bazi; nil kad ga nema ili se
 // ne da pročitati
 func (s *VodocuvarService) SpremljeniList(ctx context.Context, u *models.User, dan time.Time) *models.VodocuvarskiList {
-	l, _ := s.repo.ZaDan(ctx, u.ID.String(), dan) // bez njega stranica pokaže samo upisano
+	l, _ := s.zaDanOsobe(ctx, u, dan) // bez njega stranica pokaže samo upisano
 	return l
 }
 
@@ -103,7 +105,7 @@ func (s *VodocuvarService) SpremljeniList(ctx context.Context, u *models.User, d
 // terenskoj dužnosti. Osoba bez te dužnosti dobiva list samo sa svojim imenom
 // i danom. Prognoza se za nov list ne dohvaća, jer su prilike s obrasca.
 func (s *VodocuvarService) listZaVracanje(ctx context.Context, u *models.User, dan time.Time) *models.VodocuvarskiList {
-	if l, err := s.repo.ZaDan(ctx, u.ID.String(), dan); err == nil && l != nil {
+	if l, err := s.zaDanOsobe(ctx, u, dan); err == nil && l != nil {
 		s.osvjeziOcitanja(ctx, l)
 		return l
 	}

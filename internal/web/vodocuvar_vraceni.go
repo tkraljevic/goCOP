@@ -64,8 +64,15 @@ func (d *VodocuvarPageData) zatecenoNaVracenom(r *http.Request, spremljen *model
 // nijeSpremljen odgovara kad spremanje ili predaja ne uspije. Predaju koju je
 // vodočuvar samo ponovio, npr. osvježavanjem stranice, vodi na predani list.
 func (h *VodocuvarHandler) nijeSpremljen(w http.ResponseWriter, r *http.Request, dan time.Time, unos service.UnosLista, err error) {
+	u, _, _ := h.base(r)
+	var predan *models.VodocuvarskiList
 	if p := (*service.PonovljenaPredaja)(nil); errors.As(err, &p) {
-		redirectWith(w, r, "/vodocuvar/"+p.List.ID, "success", "List "+strconv.Itoa(p.List.Broj)+" je već predan.")
+		predan = p.List
+	} else if errors.Is(err, service.ErrStariPredan) && r.FormValue("radnja") == "predaj" {
+		predan = h.svc().VecPredanStari(r.Context(), u, dan, unos)
+	}
+	if predan != nil {
+		redirectWith(w, r, poslijePredaje(r, u, predan), "success", "List "+strconv.Itoa(predan.Broj)+" je već predan.")
 		return
 	}
 	h.vratiObrazac(w, r, dan, unos, err)

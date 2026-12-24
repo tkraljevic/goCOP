@@ -49,6 +49,9 @@ type VodocuvarService struct {
 	// dok na njegovoj dionici traje obrana. Bez njega (nil) obrana se ne
 	// pretpostavlja.
 	stanjaObrane func(ctx context.Context, sektor string, t time.Time) (map[string]models.StanjeObrane, error)
+	// sakrivenDnevnik javlja je li administrator osobi sakrio dnevnik
+	// (SetSakrivenDnevnik); nil kad se to ne provjerava
+	sakrivenDnevnik func(ctx context.Context, userID string) bool
 	// dionice je registar dionica: rukovoditelj dionice bez upisanih
 	// dionica vodi sve dionice područja (knjiga_ovlasti.go). Bez njega
 	// (nil) takvom rukovoditelju obrana se ne gleda ni na jednoj.
@@ -330,9 +333,13 @@ func (s *VodocuvarService) SmijeVidjeti(perms *models.UserPermissions, l *models
 // Pripremi vraća list vodočuvara za dan: postojeći, ili novi popunjen onim
 // što program zna (radno vrijeme, vremenske prilike, očitanja, zadaci).
 // List za dan dalje od 30 dana unaprijed ne otvara se, a ni nov list za dan
-// koji je prošao (ErrProsliDan).
+// koji je prošao (ErrProsliDan). Kome je zaduženje vodočuvara prestalo, otvara
+// samo stare nepredane listove (ErrSamoStariListovi).
 func (s *VodocuvarService) Pripremi(ctx context.Context, u *models.User, dan time.Time) (*models.VodocuvarskiList, error) {
 	if err := provjeriDanLista(dan, s.sada()); err != nil {
+		return nil, err
+	}
+	if err := s.provjeriStari(ctx, u, dan); err != nil {
 		return nil, err
 	}
 	return s.pripremiZa(ctx, u, dan)
@@ -1031,7 +1038,7 @@ func (s *VodocuvarService) Obrisi(ctx context.Context, u *models.User, id string
 	if err != nil || l == nil {
 		return err
 	}
-	if l.UserID != u.ID.String() || l.Zakljucen() {
+	if l.UserID != u.ID.String() || l.Zakljucen() || samoStari(u) {
 		return ErrUnauthorized
 	}
 	if s.prijeBrisanja != nil {
@@ -1046,7 +1053,7 @@ func (s *VodocuvarService) Get(ctx context.Context, perms *models.UserPermission
 	if err != nil || l == nil {
 		return nil, err
 	}
-	if !s.SmijeVidjeti(perms, l) {
+	if !s.SmijeVidjeti(perms, l) && (perms == nil || !s.SmijeStari(ctx, &perms.User, l.ID)) {
 		return nil, ErrUnauthorized
 	}
 	return l, nil

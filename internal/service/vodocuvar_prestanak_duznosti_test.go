@@ -12,8 +12,8 @@ import (
 )
 
 // Vodočuvar kojem zaduženje prestane (istekne privremena dužnost ili bude
-// opozvana) svoj nepredani list za dan kad je zaduženje vrijedilo i dalje
-// dopunjuje i predaje, da ne ostane nepredan. Nov list bez zaduženja se ne
+// opozvana) svoj nepredani list za dan kad je zaduženje vrijedilo dopunjuje i
+// predaje kad taj dan prođe, da ne ostane nepredan. Nov list bez zaduženja se ne
 // otvara, a ni nacrt za dan nakon prestanka zaduženja ne sprema se. Osobe su
 // izmišljene: vodočuvar Pero Perić.
 func TestNacrtSePredajeNakonPrestankaDuznosti(t *testing.T) {
@@ -73,10 +73,14 @@ func TestNacrtSePredajeNakonPrestankaDuznosti(t *testing.T) {
 			o.vs.sad = func() time.Time { return sutra.AddDate(0, 0, 1).Add(10 * time.Hour) }
 			usporediOznake(t, "nepredani poslije prestanka", o.idNepredanih(t, bivsi), nacrt.ID)
 			o.vs.sad = time.Now
+			if _, err := o.vs.Pripremi(ctx, bivsi, danas); !errors.Is(err, ErrSamoStariListovi) {
+				t.Errorf("nacrt dok mu dan nije prošao: %v", err)
+			}
 
-			// današnji nacrt se otvara, dopunjuje i predaje
+			// kad dan prođe, nacrt se otvara, dopunjuje i predaje
+			o.vs.sad = func() time.Time { return sutra.Add(time.Hour) }
 			if l, err := o.vs.Pripremi(ctx, bivsi, danas); err != nil || l.ID != nacrt.ID {
-				t.Fatalf("današnji nacrt nakon prestanka zaduženja: %+v %v", l, err)
+				t.Fatalf("nacrt nakon prestanka zaduženja: %+v %v", l, err)
 			}
 			predan, err := o.vs.Spremi(ctx, bivsi, danas, vdUnos("obilazak nasipa i predaja ključeva"), true)
 			if err != nil {
@@ -91,6 +95,7 @@ func TestNacrtSePredajeNakonPrestankaDuznosti(t *testing.T) {
 
 			// sutra zaduženje više ne vrijedi: nacrt za sutra se ne sprema,
 			// a nov list se ne otvara
+			o.vs.sad = func() time.Time { return sutra.AddDate(0, 0, 1).Add(time.Hour) }
 			if _, err := o.vs.Spremi(ctx, bivsi, sutra, vdUnos("obilazak ustave i crpne stanice"), false); !errors.Is(err, ErrNijeVodocuvar) {
 				t.Errorf("nacrt za dan nakon prestanka zaduženja: %v", err)
 			}

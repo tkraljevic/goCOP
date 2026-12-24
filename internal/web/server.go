@@ -2032,10 +2032,11 @@ func trazenjeUAdresaru(r *http.Request) bool {
 // vide; vodočuvar svoj dnevnik ipak vodi (Odluke (30. 10. 2026.), 8). Zato
 // ga otvara tko sada ima valjanu dužnost vodočuvara, osim kad mu je
 // administrator Dnevnike izričito sakrio za taj račun (Moduli i ovlasti).
+// Kome je ta dužnost prestala, otvara samo stare nepredane listove.
 // Što u njemu smije, i da tuđe listove ne čita, provjerava
 // VodocuvarService.
 func (s *Server) vlastitaKnjiga(r *http.Request, u *models.User) bool {
-	if !vodiSvojuKnjigu(r.URL.Path, u) {
+	if !vodiSvojuKnjigu(r.URL.Path, u) && !s.otvaraStariList(r, u) {
 		return false
 	}
 	o, err := s.moduleService.UserOverride(r.Context(), u.ID.String())
@@ -2266,6 +2267,9 @@ func (s *Server) SetPotpis(p *service.PotpisService) { s.potpis = p }
 // SetVodocuvar daje poslužitelju servis vodočuvarskog dnevnika i registar organizacije
 func (s *Server) SetVodocuvar(v *service.VodocuvarService, org *repository.OrgRepository) {
 	s.vodocuvar, s.orgRepo = v, org
+	if v != nil {
+		v.SetSakrivenDnevnik(s.sakrivenDnevnik)
+	}
 }
 
 // stanjePreuzimanja je zadnje preuzimanje letve s izvora (Telemetrija ›

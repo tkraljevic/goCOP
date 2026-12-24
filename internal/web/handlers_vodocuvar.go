@@ -133,6 +133,9 @@ type VodocuvarPageData struct {
 	MojiNisuProcitani, TudjiNisuProcitani, PodrucjaNisuProcitana, VodocuvariNisuProcitani bool
 	// Neprocitano je što još piše o tome što se nije pročitalo (nijeProcitano)
 	Neprocitano []string
+	// Stari: osobi je zaduženje prestalo, pa joj je otvoren samo ovaj
+	// nepredani list, a ne i knjiga (vodocuvar_stari.go)
+	Stari bool
 	// Ceka sužava knjige na listove koji nešto čekaju (cekaOvjeru…); prazno
 	// kad su svi. SveGodine: ti listovi su iz svih godina, a Godina je tekuća
 	Ceka        string
@@ -405,7 +408,7 @@ func (h *VodocuvarHandler) ShowList(w http.ResponseWriter, r *http.Request) {
 	if s == nil || u == nil {
 		return
 	}
-	if !h.pristup(w, u) {
+	if !h.pristupListu(w, r, s, u) {
 		return
 	}
 	l, err := s.Get(r.Context(), perms, r.PathValue("id"))
@@ -534,10 +537,11 @@ func (h *VodocuvarHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if l.Predan() {
+		natrag := poslijePredaje(r, u, l)
 		defer h.zakljucajList(l.ID)()
 		if err := h.izvornikPredaje(ctx, s, l, potpisnik, *l.PredanoAt); err != nil {
 			log.Printf("vodočuvarski dnevnik: PDF predanog lista %s nije nastao: %v", l.ID, err)
-			redirectWith(w, r, "/vodocuvar/"+l.ID, "error", porukaBezPDF)
+			redirectWith(w, r, natrag, "error", porukaPredajeBezPDF(r, u))
 			return
 		}
 		poruka := "List " + strconv.Itoa(l.Broj) + " je potpisan i predan; čeka ovjeru rukovoditelja."
@@ -545,7 +549,7 @@ func (h *VodocuvarHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) 
 			poruka = "List " + strconv.Itoa(l.Broj) + " je elektronički potpisan tvojim ključem i predan; čeka ovjeru rukovoditelja."
 		}
 		// zadatak koji je već zaključio drugi list javlja se uz predaju
-		redirectWith(w, r, "/vodocuvar/"+l.ID, "success", strings.TrimSpace(poruka+" "+napomena))
+		redirectWith(w, r, natrag, "success", strings.TrimSpace(poruka+" "+napomena))
 		return
 	}
 	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", porukaSpremljenog(s, l.Datum))
@@ -728,7 +732,7 @@ func (h *VodocuvarHandler) Prilog(w http.ResponseWriter, r *http.Request) {
 	if s == nil || u == nil {
 		return
 	}
-	if !h.pristup(w, u) {
+	if !h.pristupListu(w, r, s, u) {
 		return
 	}
 	b, vrsta, err := s.Prilog(r.Context(), perms, r.PathValue("id"), r.PathValue("prilog"))
@@ -752,7 +756,7 @@ func (h *VodocuvarHandler) IzvoziPDF(w http.ResponseWriter, r *http.Request) {
 	if s == nil || u == nil {
 		return
 	}
-	if !h.pristup(w, u) {
+	if !h.pristupListu(w, r, s, u) {
 		return
 	}
 	l, err := s.Get(r.Context(), perms, r.PathValue("id"))
