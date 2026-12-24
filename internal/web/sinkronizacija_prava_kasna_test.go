@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -143,5 +144,15 @@ func TestPrijelazCekaNaStanjuRazmjene(t *testing.T) {
 	drugi.perms = &models.UserPermissions{User: models.User{ID: uuid.New()}}
 	if strings.Contains(stranica(drugi), `id="prava-prijelaz"`) {
 		t.Error("napomenu vidi i korisnik koji nije globalni administrator")
+	}
+}
+
+// Poruka o satu ne ponavlja uvod, a druge greške ga imaju
+func TestOdlukaNijeZapisana(t *testing.T) {
+	if p := odlukaNijeZapisana(fmt.Errorf("users/x: %w", repository.ErrSatOdluke)); !strings.HasPrefix(p, "Promjena prava nije spremljena: ") {
+		t.Errorf("poruka o satu: %s", p)
+	}
+	if p := odlukaNijeZapisana(repository.ErrZadnjiAdministrator); !strings.HasPrefix(p, "Odluka nije zapisana: ") {
+		t.Errorf("druga greška: %s", p)
 	}
 }

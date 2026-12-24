@@ -448,7 +448,7 @@ func potpisiOdlukuOPromjeni(ctx context.Context, tx *sql.Tx, rec *ledger.Recorde
 		_, err = potpisiVlastitu(ctx, tx, rec, potpis, entitet, zapis)
 	}
 	if err == nil {
-		err = obnoviZapis(ctx, tx, entitet, zapis)
+		err = potvrdaBezRacuna(ctx, tx, v, obnoviZapis(ctx, tx, entitet, zapis))
 	}
 	return err
 }

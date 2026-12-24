@@ -737,7 +737,7 @@ func potvrdiNaPovrsini(ctx context.Context, tx *sql.Tx, versionID, entitet, zapi
 		err = ErrPromjenaPravaNijeZadnja
 	}
 	if err == nil {
-		err = primijeniVerziju(ctx, tx, v)
+		err = potvrdaBezRacuna(ctx, tx, v, primijeniVerziju(ctx, tx, v))
 	}
 	if err == nil && !v.Archived {
 		err = vratiDjecu(ctx, tx, v.Entity, v.EntityID)

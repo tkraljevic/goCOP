@@ -806,7 +806,7 @@ func (r *UserRepository) AddDuty(d *models.Duty) error {
 		nullTime(d.Rok), boolInt(d.IsticeSObranom), ovisiOZapis(d.OvisiO),
 	)
 	if err != nil {
-		return fmt.Errorf("greška pri spremanju dužnosti: %w", err)
+		return fmt.Errorf("greška pri spremanju dužnosti: %w", bezRacuna(ctx, tx, d.UserID.String(), err))
 	}
 
 	if err := r.recordDuties(ctx, tx, demoted); err != nil {

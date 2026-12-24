@@ -163,11 +163,20 @@ func (h *SyncHandler) handleOdlukaPrava(w http.ResponseWriter, r *http.Request) 
 		err = o.radnja(h.prava, r, id, tko)
 	}
 	if err != nil {
-		redirectWith(w, r, "/sinkronizacija#prava", "error", "Odluka nije zapisana: "+err.Error())
+		redirectWith(w, r, "/sinkronizacija#prava", "error", odlukaNijeZapisana(err))
 		return
 	}
 	log.Printf("razmjena: promjenu prava %s (%s) odlučio %q, s adrese %s", id, r.FormValue("odluka"), tko, klijentIz(r).String())
 	redirectWith(w, r, "/sinkronizacija#prava", "success", o.gotovo[nacin])
+}
+
+// odlukaNijeZapisana je poruka o odluci koja nije prošla. Greška o satu već
+// počinje onim što se nije dogodilo, pa ide bez uvoda.
+func odlukaNijeZapisana(err error) string {
+	if errors.Is(err, repository.ErrSatOdluke) {
+		return velikoSlovo(repository.ErrSatOdluke.Error())
+	}
+	return "Odluka nije zapisana: " + err.Error()
 }
 
 // lozinkaIzvana: izvana se o promjeni prava odlučuje uz lozinku računa,
