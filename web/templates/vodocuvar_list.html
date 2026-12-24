@@ -77,7 +77,7 @@
 </section>
 {{end}}
 {{/* Odbijeno spremanje vrati poslužitelj (Vracen), a data-zadrzi-upisano služi kad prijava istekne. data-stranica: vraćeni obrazac stoji na adresi koja se ne može ponovno otvoriti, a uz oznaku otvaranja novi se list otvori i poslije ponoći. */}}
-<form method="POST" action="/vodocuvar/spremi" class="vodocuvar-obrazac" data-zadrzi-upisano data-stranica="{{if .Stari}}/{{with $l.ID}}vodocuvar/{{.}}{{end}}{{else}}/vodocuvar/dan?datum={{$l.Datum.Format "2006-01-02"}}{{with .Otvoreno}}&amp;otvoreno={{.}}{{end}}{{end}}">
+<form method="POST" action="/vodocuvar/spremi" class="vodocuvar-obrazac" data-zadrzi-upisano data-naziv="Dnevni list za {{$l.Datum.Format "2. 1. 2006."}}" data-stranica="{{if .Stari}}/{{with $l.ID}}vodocuvar/{{.}}{{end}}{{else}}/vodocuvar/dan?datum={{$l.Datum.Format "2006-01-02"}}{{with .Otvoreno}}&amp;otvoreno={{.}}{{end}}{{end}}">
   <input type="hidden" name="datum" value="{{$l.Datum.Format "2006-01-02"}}">
   {{/* data-zadrzi: tekst vraćen poslije isteka prijave i dalje nosi ono što je zatekao kad je pisan */}}
   <input type="hidden" name="napisano" value="{{.Napisano}}" data-zadrzi>
@@ -217,7 +217,7 @@
   {{if $upis}}
   <section class="list-kartica">
     <h2>Upis u dnevnik: {{$l.Ime}}, {{$l.Datum.Format "2. 1. 2006."}}</h2>
-    <form method="POST" action="/vodocuvar/upis" class="list-upis" data-zadrzi-upisano>
+    <form method="POST" action="/vodocuvar/upis" class="list-upis" data-zadrzi-upisano data-naziv="Upis u dnevnik: {{$l.Ime}}, {{$l.Datum.Format "2. 1. 2006."}}">
       <input type="hidden" name="vodocuvar" value="{{$l.UserID}}">
       <input type="hidden" name="datum" value="{{$l.Datum.Format "2006-01-02"}}">
       <input type="hidden" name="list" value="{{$l.ID}}">

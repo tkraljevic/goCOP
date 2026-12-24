@@ -583,8 +583,8 @@ func (h *PrijaveHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) {
 			err = fmt.Errorf("Prijava nije objavljena: %w", e)
 			break
 		}
-		var upozorenje string
-		_, upozorenje, err = s.Objavi(r.Context(), u, id, func(p *models.PrijavaSTerena) ([]byte, error) {
+		var bezLista string
+		_, bezLista, err = s.Objavi(r.Context(), u, id, func(p *models.PrijavaSTerena) ([]byte, error) {
 			pr := h.prilog(r.Context(), r, s, p)
 			if err := service.ProvjeriFotografije(p, pr.Slike, "Prijava nije objavljena"); err != nil {
 				return nil, err
@@ -607,13 +607,7 @@ func (h *PrijaveHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) {
 				}}
 			return potpisiIzvornik(pdf, potpisnik, dod)
 		})
-		poruka = "Prijava je objavljena i upisana na tvoj dnevni list."
-		if potpisnik != nil {
-			poruka = "Prijava je objavljena, elektronički potpisana tvojim ključem i upisana na tvoj dnevni list."
-		}
-		if upozorenje != "" {
-			poruka += " " + upozorenje
-		}
+		poruka = porukaObjavePrijave(potpisnik != nil, bezLista)
 	case "rijesi":
 		_, err = s.RijesiSUrudzbom(r.Context(), perms, u, id, urudzbaIzObrasca(r), h.biljeskaUrudzbe(r, s, u))
 		poruka = "Prijava je označena kao pregledana i riješena."
@@ -636,6 +630,28 @@ func (h *PrijaveHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirectWith(w, r, natrag, "success", poruka)
+}
+
+// porukaObjavePrijave je poruka o objavljenoj prijavi. bezLista je razlog zašto nije
+// upisana na dnevni list, prazan kad jest.
+func porukaObjavePrijave(potpisana bool, bezLista string) string {
+	const potpis = "elektronički potpisana tvojim ključem"
+	switch {
+	case bezLista != "" && potpisana:
+		return "Prijava je objavljena i " + potpis + ", ali nije upisana na tvoj dnevni list. " + bezListaObjave(bezLista)
+	case bezLista != "":
+		return "Prijava je objavljena, ali nije upisana na tvoj dnevni list. " + bezListaObjave(bezLista)
+	case potpisana:
+		return "Prijava je objavljena, " + potpis + " i upisana na tvoj dnevni list."
+	}
+	return "Prijava je objavljena i upisana na tvoj dnevni list."
+}
+
+func bezListaObjave(razlog string) string {
+	if razlog == service.ListPrijavePredan {
+		return "List je već predan. Prijavu ne objavljuj ponovno, a rukovoditelja zamoli da je upiše u dnevnik."
+	}
+	return "Upiši je na list pod „Posebna zapažanja”, a prijavu ne objavljuj ponovno. Razlog: " + strings.TrimSuffix(razlog, ".") + "."
 }
 
 // Slika daje smanjenu fotografiju uz prijavu

@@ -354,7 +354,7 @@ func ProvjeriFotografije(p *models.PrijavaSTerena, slike map[string][]byte, sto 
 // iz ranije evidencije na današnji) i spremi potpisani PDF kao izvornik; PDF
 // gradi pozivatelj (crta i potpisuje) nad prijavom kakva će biti objavljena.
 // Objava i izvornik su jedna transakcija; upis na list slijedi, a ako ne
-// uspije vraća se kao upozorenje uz objavljenu prijavu.
+// uspije, uz objavljenu prijavu vraća se zašto.
 func (s *PrijavaService) Objavi(ctx context.Context, u *models.User, id string, izradi func(p *models.PrijavaSTerena) ([]byte, error)) (*models.PrijavaSTerena, string, error) {
 	p, err := s.nacrtVlasnika(ctx, u, id)
 	if err != nil {
@@ -406,10 +406,22 @@ func (s *PrijavaService) Objavi(ctx context.Context, u *models.User, id string, 
 	}
 	s.ObrisiSlikePoObjavi(ctx, p)
 	l.Prijave = append(l.Prijave, prijavaNaListu(p, l, sad))
-	if err := s.vodocuvar.repo.Save(ctx, l); err != nil {
-		return p, "prijava je objavljena, ali upis na dnevni list nije uspio: " + err.Error(), nil
+	return p, bezUpisaNaList(s.vodocuvar.repo.Save(ctx, l)), nil
+}
+
+// ListPrijavePredan je razlog da objavljena prijava nije upisana: vodočuvar
+// predan list više ne može dopuniti
+const ListPrijavePredan = "list je već predan"
+
+// bezUpisaNaList je razlog zašto prijava nije upisana na list; prazno kad jest
+func bezUpisaNaList(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, repository.ErrListPredanUMedjuvremenu):
+		return ListPrijavePredan
 	}
-	return p, "", nil
+	return err.Error()
 }
 
 // objaviSBrojem dodjeljuje prijavi broj, sastavlja PDF s tim brojem i

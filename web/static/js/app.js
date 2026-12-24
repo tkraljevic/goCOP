@@ -203,6 +203,18 @@ function tekstUpisanog(f) {
   }).filter(Boolean).join("\n");
 }
 
+// nazivObrasca je naziv iz data-naziv, a bez njega naslov stranice, za poruke o upisanom
+function nazivObrasca(f) {
+  if (f.getAttribute("data-naziv")) return f.getAttribute("data-naziv");
+  const naslov = document.querySelector("[data-naziv-stranice]");
+  return naslov ? (naslov.getAttribute("data-naziv-stranice") || naslov.textContent).replace(/\s+/g, " ").trim() : "";
+}
+
+// nijeSpremljeno kaže koji obrazac nije spremljen, da se poruke razlikuju kad ih je više
+function nijeSpremljeno(upisano) {
+  return upisano.naziv ? "Obrazac „" + upisano.naziv + "”, poslan u " + upisano.kad + ", nije spremljen" : "Upisano nije spremljeno";
+}
+
 // Uz proba (poslana je samo proba akta) vrati u adresi vraća upisano; poslije
 // pravog slanja s iste stranice ne, da akt ne ode dvaput.
 function zapamtiUpisano(f, kljuc, osoba, proba) {
@@ -210,7 +222,7 @@ function zapamtiUpisano(f, kljuc, osoba, proba) {
   q.delete("error");
   q.delete("success");
   q.delete("vrati");
-  const upisano = { osoba, proba, tekst: tekstUpisanog(f), stranica: f.getAttribute("data-stranica") || window.location.pathname + (q.toString() ? "?" + q.toString() : ""), polja: {}, datoteka: 0 };
+  const upisano = { osoba, proba, naziv: nazivObrasca(f), kad: new Date().toLocaleTimeString("hr-HR", { hour: "2-digit", minute: "2-digit" }), tekst: tekstUpisanog(f), stranica: f.getAttribute("data-stranica") || window.location.pathname + (q.toString() ? "?" + q.toString() : ""), polja: {}, datoteka: 0 };
   poljaZaPamcenje(f).forEach((x) => { upisano.polja[x.ime] = x.p[x.vrijednost]; });
   Array.from(f.elements).filter((p) => p.type === "file").forEach((p) => { upisano.datoteka += p.files.length; });
   spremisteUpisanog((s) => s.setItem(kljuc, JSON.stringify(upisano)));
@@ -262,8 +274,12 @@ function pokaziUpisano(upisano) {
 }
 
 // javiVraceno kaže da su polja popunjena onim što je bilo upisano. Uz grešku
-// to stoji u poruci o njoj, a poslije isteka prijave je zasebno.
-function javiVraceno(upisano) {
+// to stoji u poruci o njoj, a poslije isteka prijave je zasebno. Ista poruka
+// stoji jednom, i kad je vraćeno više obrazaca iste stranice (receno).
+function javiVraceno(upisano, receno) {
+  const vrsta = upisano.bezObrasca ? "bez obrasca" : upisano.istekla ? "istekla" : "greška";
+  if (receno.has(vrsta)) return;
+  receno.add(vrsta);
   const greska = document.querySelector("main.main-content > .alert-danger");
   if (upisano.bezObrasca) porukaNaVrhu("Ovo ranije nije spremljeno. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno.");
   else if (upisano.istekla) porukaNaVrhu("Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno.");
@@ -279,7 +295,7 @@ function javiSacuvano(upisano, zaboravi) {
   if (!zatvoren) veza.href = upisano.stranica;
   veza.textContent = zatvoren ? "Obrazac se više ne može otvoriti, a upisano možeš kopirati." : "Otvori obrazac";
   const gumb = gumbOdbaci(() => { zaboravi(); poruka.remove(); });
-  const poruka = porukaNaVrhu("Upisano nije spremljeno jer te program u međuvremenu odjavio. Sačuvano je na ovom uređaju dok ne zatvoriš karticu. ", veza, " ", gumb, pokaziUpisano(upisano));
+  const poruka = porukaNaVrhu(nijeSpremljeno(upisano) + " jer te program u međuvremenu odjavio. Upisano je sačuvano na ovom uređaju dok ne zatvoriš karticu. ", veza, " ", gumb, pokaziUpisano(upisano));
 }
 
 // javiBezObrasca pokaže upisano kad se obrazac više ne može otvoriti, npr. jer
@@ -289,7 +305,7 @@ function javiBezObrasca(upisano, uzPoruku, zaboravi) {
   const prikaz = pokaziUpisano(upisano);
   prikaz.open = uzPoruku;
   const gumb = gumbOdbaci(() => { zaboravi(); poruka.remove(); });
-  const poruka = porukaNaVrhu("Ovo što si upisao nije spremljeno. Kopiraj što ti treba. " + (upisano.datoteka ? "Fotografije nisu spremljene. " : ""), gumb, prikaz);
+  const poruka = porukaNaVrhu(nijeSpremljeno(upisano) + ". Kopiraj što ti treba. " + (upisano.datoteka ? "Fotografije nisu spremljene. " : ""), gumb, prikaz);
   const greska = uzPoruku && document.querySelector("main.main-content > .alert-danger");
   if (greska && poruka) greska.after(poruka);
 }
@@ -310,12 +326,13 @@ function initZadrziUpisano() {
   const osoba = document.body.dataset.osoba || "";
   const procitaj = (kljuc) => spremisteUpisanog((s) => JSON.parse(s.getItem(kljuc)));
   const makni = (kljuc) => spremisteUpisanog((s) => s.removeItem(kljuc));
+  const receno = new Set();
   const zadrzi = {}; // vraćeno ostaje sačuvano dok se obrazac ne spremi: mobitel zna stranicu učitati ponovno
   document.querySelectorAll("form[data-zadrzi-upisano]").forEach((f) => {
     const kljuc = kljucUpisanog(f), upisano = procitaj(kljuc);
     if (upisano && (greska || upisano.proba && upit.has("vrati") || upisano.istekla || upisano.bezObrasca) && upisano.osoba === osoba) {
       // isti obrazac zna na stranici stajati dvaput, za uski i široki zaslon
-      if (!zadrzi[kljuc]) javiVraceno(upisano);
+      if (!zadrzi[kljuc]) javiVraceno(upisano, receno);
       zadrzi[kljuc] = true;
       vratiUpisano(f, upisano);
     }

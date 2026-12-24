@@ -45,7 +45,7 @@
 {{if .Vodocuvari}}
 <section class="detail-section knjige-odjeljak knjige-zadaj" id="zadaj-zadatak">
   <h2>Zadaj zadatak vodočuvaru</h2>
-  <form method="POST" action="/vodocuvar/zadatak" class="knjige-zadaj-obrazac" data-zadrzi-upisano>
+  <form method="POST" action="/vodocuvar/zadatak" class="knjige-zadaj-obrazac" data-zadrzi-upisano data-naziv="Zadatak vodočuvaru">
     <input type="hidden" name="natrag" value="/vodocuvar?sektor={{.Filtar.Sektor}}&amp;podrucje={{with .Filtar.AreaID}}{{.}}{{end}}">
     <label class="knjige-polje"><span>Vodočuvar</span>
       <select name="vodocuvar" required>
@@ -88,7 +88,7 @@
     {{if .Zadaci}}<div class="knjiga-zadaci">Otvoreni zadaci, pojavit će se na sljedećem listu: <ol class="stavke">{{range .Zadaci}}<li>{{.Tekst}} (zadao {{.Zadao}}, {{(localTime .ZadanoAt).Format "2. 1. 2006."}})</li>{{end}}</ol></div>{{end}}
     {{if not .Listovi}}<p class="form-help">Još nema listova: list nastaje kad vodočuvar na Terenu otvori „Današnji list”, ili kad ti upišeš bilješku.</p>{{end}}
     {{if .SmijeUpisati}}
-    <form method="POST" action="/vodocuvar/upis" class="knjiga-upis" data-zadrzi-upisano>
+    <form method="POST" action="/vodocuvar/upis" class="knjiga-upis" data-zadrzi-upisano data-naziv="Upis u dnevnik: {{.Ime}}">
       <input type="hidden" name="natrag" value="/vodocuvar?sektor={{$.Filtar.Sektor}}&amp;podrucje={{with $.Filtar.AreaID}}{{.}}{{end}}{{if not $.SveGodine}}&amp;godina={{$.Godina}}{{end}}{{with $.Ceka}}&amp;ceka={{.}}{{end}}">
       <input type="hidden" name="vodocuvar" value="{{.UserID}}">
       <label class="knjige-polje knjige-polje-dan"><span>Dan lista</span>
