@@ -32,19 +32,33 @@ func (s spremisteSRokom) ZabiljeziPreuzimanje(ctx context.Context, id string, x 
 	return s.probnoSpremiste.ZabiljeziPreuzimanje(ctx, id, x)
 }
 
+// sporiIzvor odgovori tek poslije zadanog vremena.
+type sporiIzvor struct {
+	Izvor
+	ceka time.Duration
+}
+
+func (s sporiIzvor) Ocitanja(ctx context.Context, adresa string) ([]Redak, error) {
+	time.Sleep(s.ceka)
+	return s.Izvor.Ocitanja(ctx, adresa)
+}
+
 // Nakon pokretanja programa svojstva letve uče se iz arhive, i to zna trajati
 // dulje od roka za izvor. Preuzimanje to ne čeka: upiše vodostaje s
 // dosadašnjim ispravkom i zabilježi da je izvor odgovorio, a učenje ide dalje.
+// Zabilježi i kad rok za izvor istekne dok se čeka učenje.
 // Kad se program gasi, čekanje prestaje odmah. Vodostaji su izmišljeni.
 func TestPreuzimanjeNeCekaUcenje(t *testing.T) {
 	for _, s := range []struct {
 		ime          string
+		izvor        time.Duration
 		uci, gasenje time.Duration
 		cekalo       time.Duration
 		nauceno      bool
 		upisano      []int
 	}{
 		{ime: "uči dulje od roka izvora", uci: 90 * time.Second, cekalo: rokPrepoznavanja, nauceno: true, upisano: []int{312, 312, 312}},
+		{ime: "spor izvor", izvor: 50 * time.Second, uci: 90 * time.Second, cekalo: 50*time.Second + rokPrepoznavanja, nauceno: true, upisano: []int{312, 312, 312}},
 		{ime: "nauči u roku", uci: 5 * time.Second, cekalo: 5 * time.Second, nauceno: true, upisano: []int{312, 312, 312}},
 		{ime: "program se gasi", uci: 90 * time.Second, gasenje: 2 * time.Second, cekalo: 2 * time.Second},
 	} {
@@ -57,6 +71,7 @@ func TestPreuzimanjeNeCekaUcenje(t *testing.T) {
 				}
 				u, sp, st := probnaLetva(redci)
 				u.Spremiste = spremisteSRokom{sp}
+				u.Izvori = []Izvor{sporiIzvor{u.Izvori[0], s.izvor}}
 				sp.vodostaji = []models.UpisanoOcitanje{
 					{Kad: sat.Add(-26 * time.Hour), Cm: 312, Rucno: true},
 					{Kad: sat.Add(-26 * time.Hour), Cm: 312, SirovoCm: intPtr(355), Podrijetlo: Podrijetlo},
