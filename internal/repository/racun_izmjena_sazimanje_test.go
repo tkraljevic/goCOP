@@ -265,3 +265,23 @@ func TestNajavaSazimanjaGreskeBaze(t *testing.T) {
 		t.Error("zatvorena baza: nema greške")
 	}
 }
+
+// Spomenik obrisanog računa ne briše se ni poslije sažimanja, kako piše i na
+// Održavanju baze: uz njega ostaje i starija verzija računa
+func TestSpomenikRacunaOstajePoslijeSazimanja(t *testing.T) {
+	c := noviCvor(t, laptopMreze)
+	r := NewUserRepository(c.db, c.rec)
+	u, zadnji := noviRacun("ana.anic"), noviRacun("ivo.ivic")
+	nuzno(t, r.CreateUser(&u, nil))
+	pricekaj()
+	nuzno(t, r.DeleteUser(u.ID))
+	pricekaj()
+	nuzno(t, r.CreateUser(&zadnji, nil)) // da spomenik nije zadnji upis računala
+	sazmiSve(t, c)
+	if n, err := c.rec.PurgeArchived(ctxRaz); err != nil || n != 0 {
+		t.Errorf("obrisano spomenika %d, %v", n, err)
+	}
+	if obrisan, err := r.RacunObrisan(u.ID); err != nil || !obrisan {
+		t.Errorf("račun obrisan %v, %v", obrisan, err)
+	}
+}

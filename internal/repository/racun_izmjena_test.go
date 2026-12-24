@@ -538,3 +538,22 @@ func TestRanijaPrijavaSeNeBiljezi(t *testing.T) {
 		t.Errorf("prijava %v, a treba %v; verzija %d, a treba %d", ima, prijava, brojVerzijaUKnjizi(t, c), prije)
 	}
 }
+
+// Račun koji je zadnji izmijenio noviji program ne mijenja se ovdje, a poruka o
+// tome stigne bez uvoda o grešci baze. Tek neuspio upis u bazu ima uvod.
+func TestPorukaONovijemProgramuPriPromjeniLozinke(t *testing.T) {
+	c := noviCvor(t, "ured")
+	r := NewUserRepository(c.db, c.rec)
+	sad := time.Now().Add(-time.Minute)
+	v := verzijaRacuna(t, noviRacun("ana.anic"), sad, sad, 1, nil)
+	v.SchemaVersion = ledger.ShemaEntiteta(EntityUsers) + 1
+	primi(t, c, []ledger.Version{v})
+	err := r.ChangePassword(uuid.MustParse(v.EntityID), "nova")
+	if _, jest := err.(*ledger.NovijaShemaError); !jest {
+		t.Errorf("poruka %q nije sama poruka o novijem programu", err)
+	}
+	uBazi(t, c, `CREATE TRIGGER kvar BEFORE UPDATE OF password_hash ON users BEGIN SELECT RAISE(ABORT, 'kvar'); END`)
+	if err := r.ChangePassword(uuid.MustParse(v.EntityID), "nova"); err == nil || !strings.HasPrefix(err.Error(), "greška pri ažuriranju lozinke u bazi: ") {
+		t.Errorf("greška baze: %v", err)
+	}
+}

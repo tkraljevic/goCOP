@@ -27,7 +27,7 @@ import (
 // izmjenaVrijediOd je trenutak od kojeg pravilo vrijedi: verzija napisana
 // prije njega odlučuje po oznaci, kao prije. Nulto vrijeme znači da vrijedi i
 // za sve stare verzije, pa prvo pokretanje vrati izmjene koje je prijava
-// pregazila (vratiPregazeneRacune). Mora biti isto na svim računalima.
+// pregazila (ObnoviRacunePrviPut). Mora biti isto na svim računalima.
 var izmjenaVrijediOd time.Time
 
 // vrijemeIzmjene je vrijeme zadnje prave izmjene računa u verziji, najviše
@@ -136,7 +136,10 @@ func najkasnijaPrijava(verzije []ledger.Version) (ledger.Version, bool) {
 }
 
 // vrijemeNoveIzmjene je updated_at nove izmjene računa: sada, ali uvijek
-// poslije dosadašnjeg, i kad je sat ovog računala vraćen ili kasni
+// poslije dosadašnjeg na površini. To vrijeme može biti ispred oznake verzije,
+// npr. kad sat ovog računala kasni za primljenom izmjenom. Odlučuje najviše
+// vrijeme oznake (vrijemeIzmjene), pa takva izmjena na površini stoji samo do
+// sljedeće obnove, a poslije nje opet vrijedi primljena.
 func vrijemeNoveIzmjene(ctx context.Context, tx *sql.Tx, id string) (time.Time, error) {
 	var dosad time.Time
 	err := tx.QueryRowContext(ctx, `SELECT updated_at FROM users WHERE id = ?`, id).Scan(&dosad)
@@ -152,9 +155,10 @@ func vrijemeNoveIzmjene(ctx context.Context, tx *sql.Tx, id string) (time.Time, 
 
 // verzijeRacunaZaCuvanje su verzije računa koje sažimanje ne smije obrisati,
 // uz one koje čuva i inače: zadnja prava izmjena, zadnji spomenik, najkasnija
-// prijava, sama izmjena kad su je poslije ponovile prijave, izmjena zbog koje je neka verzija zastarjela i svaka izmjena prava
-// s potpisanom potvrdom. Bez njih bi zastarjela prijava, i ona koja stigne tek
-// poslije sažimanja, opet izgledala kao izmjena.
+// prijava, sama izmjena kad su je poslije ponovile prijave, izmjena zbog koje
+// je neka verzija zastarjela i svaka izmjena prava s potpisanom potvrdom. Bez
+// njih bi zastarjela prijava, i ona koja stigne tek poslije sažimanja, opet
+// izgledala kao izmjena.
 func verzijeRacunaZaCuvanje(ctx context.Context, tx *sql.Tx) ([]string, error) {
 	racuni, err := idsOf(ctx, tx, `SELECT entity_id FROM record_versions WHERE entity = ? GROUP BY entity_id HAVING COUNT(*) > 1`, EntityUsers)
 	var out []string

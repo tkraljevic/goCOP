@@ -1087,11 +1087,11 @@ func (r *UserRepository) upisiLozinku(userID uuid.UUID, sazetak string, promijen
 		_, err = tx.ExecContext(ctx, `UPDATE users SET password_hash = ?, must_change_password = ?, updated_at = ? WHERE id = ?`,
 			sazetak, boolToInt(promijeniti), sad, id)
 	}
-	if err == nil {
-		err = r.zapisiRacun(ctx, tx, id)
-	}
 	if err != nil {
 		return fmt.Errorf("greška pri ažuriranju lozinke u bazi: %w", err)
+	}
+	if err := r.zapisiRacun(ctx, tx, id); err != nil {
+		return err // npr. račun je izmijenio noviji program: poruka je potpuna i bez uvoda
 	}
 	return tx.Commit()
 }
