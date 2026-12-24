@@ -507,9 +507,11 @@ func (o *Osvjezivac) dopuniDrugomObalom(ctx context.Context, letva string, sirov
 }
 
 // popuniRupe popunjava sate koji letvi nedostaju: prvo s druge obale, pa
-// dulje rupe iz susjeda. Samo za račun prognoze.
+// dulje rupe iz susjeda. Sate uređaja između dva bliska ručna izostavi kad
+// se drugo s njim ne slaže (izostaviKratko). Samo za račun prognoze.
 func (o *Osvjezivac) popuniRupe(ctx context.Context, letva string, sirovo map[int64]sirovoOcitanje, od time.Time) []RekonstruiranaRupa {
 	o.dopuniDrugomObalom(ctx, letva, sirovo, od)
+	izostaviKratko(sirovo)
 	return o.rekonstruiraj(ctx, letva, sirovo, od)
 }
 

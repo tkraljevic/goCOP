@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"maps"
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -182,13 +183,58 @@ func TestPrijeRucnogSamoDo48Sati(t *testing.T) {
 	}
 }
 
-// Kraću rupu od RekonstrukcijaOd sati ne popunjava ni inače nitko, pa ni sati
-// uređaja između dva bliska ručna ne izlaze.
+// U obrani se letva čita svakih nekoliko sati. Sati uređaja između dva bliska
+// ručna tada ostanu prazni, a račun ih premosti pravcem, bez skoka u satu
+// drugog ručnog. Susjed za to ne treba.
 func TestPrijeRucnogKratakRazmak(t *testing.T) {
+	for _, razmak := range []int{1, 3, 6, 7} {
+		for ime, bezSusjeda := range map[string]bool{"uz susjeda": false, "bez susjeda": true} {
+			p := novaPrijeRucnog(t, svaki)
+			if bezSusjeda {
+				Rekonstrukcije = map[string][]Susjed{}
+			}
+			a := 80 - razmak
+			p.rucno(a, 104)
+			p.rucno(80, 148)
+			ulaz := p.ulaz()
+			for h := a + 1; h < 80; h++ {
+				if v, ima := ulaz[h]; ima {
+					t.Errorf("%d h, %s: %d. sat ima %v, želim prazno", razmak, ime, h, v)
+				}
+			}
+			for h := range a {
+				if ulaz[h] != 100 {
+					t.Errorf("%d h, %s: %d. sat, prije prethodnog ručnog: %v", razmak, ime, h, ulaz[h])
+				}
+			}
+			racun := map[int64]float64{}
+			for h, v := range ulaz {
+				racun[int64(h)] = v
+			}
+			for h := a; h <= 80; h++ {
+				zelim := 104 + 44*float64(h-a)/float64(razmak)
+				if v, ima := NoviNiz(racun).U(int64(h)); !ima || math.Abs(v-zelim) > 1e-9 {
+					t.Errorf("%d h, %s: račun u %d. satu uzima %v (%v), želim %v", razmak, ime, h, v, ima, zelim)
+				}
+			}
+		}
+	}
+}
+
+// I prethodno ručno smije biti ono koje se s uređajem ne slaže. Drugo s novom
+// razlikom pomakne čekanje na sebe, a sati uređaja između njih svejedno ne
+// ulaze.
+func TestPrijeRucnogPoslijeNeslaganja(t *testing.T) {
 	p := novaPrijeRucnog(t, svaki)
-	p.rucno(73, 100)
-	p.rucno(80, 148)
-	uredjajDo(t, "šest sati između", p.ulaz(), 80, 148)
+	p.rucno(31, 100)
+	p.rucno(55, 149)
+	p.rucno(58, 170)
+	ulaz := p.ulaz()
+	_, ima56 := ulaz[56]
+	_, ima57 := ulaz[57]
+	if ima56 || ima57 || ulaz[55] != 149 || ulaz[58] != 170 {
+		t.Errorf("sati 55–58: %v, %v, %v, %v", ulaz[55], ulaz[56], ulaz[57], ulaz[58])
+	}
 }
 
 // Ručno koje se s uređajem slaže ne mijenja ulaz.
@@ -223,15 +269,17 @@ func TestKrivoRucnoSeVratiUnatrag(t *testing.T) {
 		if s := p.ulaz(); !maps.Equal(s, bez) {
 			t.Errorf("%s: ulaz poslije ispravka %v", ime, s)
 		}
-		r = p.rucno(70, krivo)
-		if s := p.ulaz(); s[69] == bez[69] {
-			t.Fatalf("%s: drugo krivo ručno nije u ulazu", ime)
-		}
-		if err := p.ocitano.Delete(ctx, r.ID); err != nil {
-			t.Fatal(err)
-		}
-		if s := p.ulaz(); !maps.Equal(s, bez) {
-			t.Errorf("%s: ulaz poslije brisanja %v", ime, s)
+		for _, sat := range []int{58, 70} { // 3 i 15 sati iza prethodnog ručnog
+			r = p.rucno(sat, krivo)
+			if s := p.ulaz(); s[sat-1] == bez[sat-1] {
+				t.Fatalf("%s: krivo ručno u %d. satu nije u ulazu", ime, sat)
+			}
+			if err := p.ocitano.Delete(ctx, r.ID); err != nil {
+				t.Fatal(err)
+			}
+			if s := p.ulaz(); !maps.Equal(s, bez) {
+				t.Errorf("%s: ulaz poslije brisanja ručnog u %d. satu %v", ime, sat, s)
+			}
 		}
 	}
 }
@@ -309,8 +357,14 @@ func otisak(t *testing.T, baza *sql.DB, tablice ...string) string {
 // izmjereno se i dalje pokazuje s uređaja, a sito, po kojem arhiva i stranice
 // izdvajaju sate, izdvaja samo one od ručnog nadalje.
 func TestPrijeRucnogNeMijenjaEvidenciju(t *testing.T) {
+	t.Run("rekonstrukcija", func(t *testing.T) { neMijenjaEvidenciju(t, 31) })
+	t.Run("kratak razmak", func(t *testing.T) { neMijenjaEvidenciju(t, 52) })
+}
+
+func neMijenjaEvidenciju(t *testing.T, prethodno int) {
+	t.Helper()
 	p := novaPrijeRucnog(t, svaki)
-	p.rucno(31, 101)
+	p.rucno(prethodno, 101)
 	p.rucno(55, 149)
 	arhiva := arhivaKrivulja(t)
 	dodajPravcuKrivulju(t, arhiva, 1, "srednja", "2000-01-01", "")
