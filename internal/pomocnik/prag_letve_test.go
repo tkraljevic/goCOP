@@ -90,8 +90,18 @@ func TestGetLatestReadingsPremaPragu(t *testing.T) {
 	if z.WithoutThreshold != 2 || len(z.OutsideOrder) != 0 || !strings.Contains(z.Note, "Bez praga tog stadija") {
 		t.Errorf("bez praga: %+v", z)
 	}
-	// Ravnica s kvarom uređaja nije u poretku nego izvan njega, s razlogom
-	sKvarom := o.servis(t, lazniKvarovi{kvar: map[string]*plato.Kvar{"p-ravnica": {Vrsta: plato.Zaglavljen, Traje: true}}})
+	// Ravnica s kvarom uređaja ostaje u poretku dok joj je zadnje očitanje
+	// ručno; kad je zadnje s uređaja, ide izvan poretka, s razlogom
+	uKvaru := lazniKvarovi{kvar: map[string]*plato.Kvar{"p-ravnica": {Vrsta: plato.Zaglavljen, Traje: true}}}
+	z = pozovi[OdgovorZadnjih](t, o.servis(t, uKvaru), k, "get_latest_readings", `{"threshold":"regular"}`)
+	if z.Total != 1 || z.Stations[0].Code != "p-ravnica" || len(z.OutsideOrder) != 0 {
+		t.Errorf("ručno uz kvar uređaja: %+v", z)
+	}
+	o = novaOkolinaOcitanja(t)
+	if _, err := o.baza.Exec(`DELETE FROM readings WHERE id = ?`, o.rucno.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	sKvarom := o.servis(t, uKvaru)
 	z = pozovi[OdgovorZadnjih](t, sKvarom, k, "get_latest_readings", `{"threshold":"regular"}`)
 	if z.Total != 0 || len(z.OutsideOrder) != 1 || z.OutsideOrder[0].Code != "p-ravnica" ||
 		z.OutsideOrder[0].Reason != "mjerni uređaj je vjerojatno u kvaru" || z.Order != "" ||

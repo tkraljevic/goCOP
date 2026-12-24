@@ -131,6 +131,7 @@ const (
 // stadija upisanim brojem, svježim mjerenjem i bez kvara uređaja, najviše
 // najviseUPoretku najbližih pragu. Letve s kvarom ili starim mjerenjem
 // idu zasebno s razlogom, a letve bez praga tog stadija samo se broje.
+// Letva kojoj je zadnje očitanje ručno ostaje u poretku i uz kvar uređaja.
 func (iz IzvoriOcitanja) premaPragu(ctx context.Context, out *OdgovorZadnjih, letve []letvaUzSazetak, f models.DefensePhase, sad time.Time) {
 	znak := iz.znakoviUredjaja(ctx, sad)
 	for _, l := range letve {
@@ -160,8 +161,9 @@ func (iz IzvoriOcitanja) premaPragu(ctx context.Context, out *OdgovorZadnjih, le
 
 // razlogIzvanPoretka kaže zašto vodostaj letve nije za poredak: staro ili
 // upitno mjerenje, kvar uređaja ili vrijednosti uređaja koje čekaju ručno
-// očitanje; prazno kad je za poredak. Kad se kvar ne da provjeriti, letva
-// ostaje u poretku.
+// očitanje; prazno kad je za poredak. Ručno očitanje je za poredak i kad je
+// uređaj u kvaru, jer vodostaj nije iz uređaja. Kad se kvar ne da
+// provjeriti, letva ostaje u poretku.
 func (iz IzvoriOcitanja) razlogIzvanPoretka(ctx context.Context, st models.Station, z ZadnjeJa) string {
 	switch {
 	case z.Stale:
@@ -170,11 +172,13 @@ func (iz IzvoriOcitanja) razlogIzvanPoretka(ctx context.Context, st models.Stati
 		return razlogUpitnoVrijeme
 	case z.LevelCm == nil && z.ThresholdStatus != "":
 		return razlogKvara(KvarJa{oznacen: true}) // A bez dobrog očitanja
+	case z.Source == IzvorRucno:
+		return ""
 	}
 	if k := iz.kvarLetve(ctx, st.Code); k.Active {
 		return razlogKvara(k)
 	}
-	if z.Source != IzvorRucno && iz.Ocitanja.StanjeIspravka(ctx, st.ID.String(), iz.Sat()).Cekanje().Ceka() {
+	if iz.Ocitanja.StanjeIspravka(ctx, st.ID.String(), iz.Sat()).Cekanje().Ceka() {
 		return razlogCekaRucno
 	}
 	return ""

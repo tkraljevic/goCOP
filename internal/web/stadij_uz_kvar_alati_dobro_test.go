@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/plato"
 	"gocop/internal/pomocnik"
 	"gocop/internal/service"
 )
@@ -144,5 +145,27 @@ func TestAlatiBezDobrogBezVodostaja(t *testing.T) {
 	}
 	if v.izvan == nil || v.izvan.Reason != service.RazlogKvaraOperatera || v.izvan.Threshold != "" || v.poredu != nil || v.bez != bez {
 		t.Errorf("izvan poretka %+v, u poretku %+v, bez praga %d (prije %d)", v.izvan, v.poredu, v.bez, bez)
+	}
+}
+
+// Ručno očitanje ostaje u poretku prema pragu i kad je mjerni uređaj u
+// kvaru: vodostaj je upisao operater, a ne uređaj.
+func TestAlatiRucnoOcitanjeUPoretkuUzKvar(t *testing.T) {
+	for ime, oznaci := range map[string]bool{"prepoznat kvar": false, "oznaka operatera": true} {
+		t.Run(ime, func(t *testing.T) {
+			kv := &kvaroviZadani{}
+			p := novaPostavaStadija(t, kv)
+			k := p.zaglavljena()[p.luka.Code]
+			if oznaci {
+				p.oznaci(t)
+				k.Oznaka = &plato.Oznaka{}
+			}
+			kv.stanje = map[string]*plato.Kvar{p.luka.Code: k}
+			p.rucno(t) // 405 cm
+			v := p.lukaUAlatima(t, kv)
+			if v.izvan != nil || v.poredu == nil || *v.poredu.LevelCm != 405 || v.poredu.VsThreshold == nil || !v.poredu.VsThreshold.Reached {
+				t.Errorf("izvan poretka: %+v, u poretku: %+v", v.izvan, v.poredu)
+			}
+		})
 	}
 }
