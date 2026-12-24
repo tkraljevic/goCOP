@@ -239,6 +239,13 @@ func PopraviNecitljivaVremena(ctx context.Context, baza *sql.DB, rec *ledger.Rec
 	if err != nil {
 		return p, err
 	}
+	err = p.popraviTablice(ctx, baza, ocitanjaGotova)
+	return p, err
+}
+
+// popraviTablice popravi sve tablice površine redom, a očitanja samo dok
+// nisu pregledana. Greška u jednoj ne zaustavlja ostale.
+func (p *PopravakVremena) popraviTablice(ctx context.Context, baza *sql.DB, ocitanjaGotova bool) error {
 	sad := time.Now().UTC()
 	var greske []error
 	for _, t := range tabliceVremena {
@@ -253,7 +260,7 @@ func PopraviNecitljivaVremena(ctx context.Context, baza *sql.DB, rec *ledger.Rec
 			p.redci = append(p.redci, opis)
 		}
 	}
-	return p, errors.Join(greske...)
+	return errors.Join(greske...)
 }
 
 // popraviNastanak popravi vrijeme nastanka verzija računa i dužnosti u knjizi
