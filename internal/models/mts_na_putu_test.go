@@ -22,6 +22,9 @@ func TestPrometNaPutu(t *testing.T) {
 	if m := sl.PremaTerenu(); m.Kljuc() != "34|B.34.1|nasip|kod ustave" {
 		t.Errorf("odredište na terenu: %+v", m)
 	}
+	if v := (Posiljka{Slanje: sl, Zaprimljeno: 430}).Visak(); v != 30 {
+		t.Errorf("višak %v, a zaprimljeno je 30 više od poslanog", v)
+	}
 	if n := (Posiljka{Slanje: sl, Zaprimljeno: 380}).NaPutu(); n != 20 {
 		t.Errorf("na putu: %v", n)
 	}
