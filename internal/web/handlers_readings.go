@@ -773,6 +773,7 @@ func (h *ReadingsHandler) ShowGraf(w http.ResponseWriter, r *http.Request) {
 		Pogled:     strconv.Itoa(dana),
 		PogledOpis: fmt.Sprintf("zadnjih %d dana", dana),
 		Dana:       dana,
+		GaugeURL:   vezaLetve(station, nil),
 		SamoGraf:   true,
 	}
 	h.postaviGraf(r.Context(), &data, all, shown, station, station, priblizi)

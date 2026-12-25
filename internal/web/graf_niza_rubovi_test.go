@@ -3,8 +3,10 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"html"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -95,6 +97,27 @@ func TestNulaBezPredznaka(t *testing.T) {
 	}{{-0.4, 0, "0"}, {-0.04, 1, "0,0"}, {0, 0, "0"}, {-0.6, 0, "-1"}, {-0.4, 1, "-0,4"}, {-1000, 0, "-1.000"}} {
 		if s := brojHRf(k.v, k.dec); s != k.zeli {
 			t.Errorf("brojHRf(%g, %d) = %q, treba %q", k.v, k.dec, s, k.zeli)
+		}
+	}
+}
+
+// Izvadak grafa stoji na stranici Prognoze: „7 dana”, „30 dana” i „Približi”
+// otvoreni u novoj kartici vode na stranicu letve s tim razdobljem.
+func TestAdreseIzvatkaOtvarajuLetvu(t *testing.T) {
+	o, id := okolinaGrafaPrognoze(t)
+	graf := o.zovi(o.pero, o.peroOvl, httptest.NewRequest(http.MethodGet, "/readings/station/"+id+"/graf", nil)).Body.String()
+	adrese := regexp.MustCompile(`href="([^"]*)" data-(pogled="30"|pogled="7"|priblizi)`).FindAllStringSubmatch(graf, -1)
+	if len(adrese) < 2 {
+		t.Fatalf("izvadak nema izbora razdoblja: %v", adrese)
+	}
+	for _, a := range adrese {
+		if !strings.HasPrefix(a[1], "/readings/station/"+id+"?") {
+			t.Errorf("%s: adresa %q nije stranica letve", a[2], a[1])
+			continue
+		}
+		w := o.zovi(o.pero, o.peroOvl, httptest.NewRequest(http.MethodGet, html.UnescapeString(a[1]), nil))
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `<section class="letva-ploca">`) {
+			t.Errorf("%s: adresa %q ne otvara letvu (%d)", a[2], a[1], w.Code)
 		}
 	}
 }

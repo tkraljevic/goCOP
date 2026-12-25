@@ -386,7 +386,8 @@ func TestPribliziIRazdobljeUAdresi(t *testing.T) {
 		t.Fatalf("graf: %d", wg.Code)
 	}
 	hg := wg.Body.String()
-	for _, zeli := range []string{`href="?pogled=30&amp;priblizi=1"`, `href="?pogled=7" data-priblizi="0" aria-pressed="true"`} {
+	for _, zeli := range []string{`href="/readings/station/` + id + `?pogled=30&amp;priblizi=1"`,
+		`href="/readings/station/` + id + `?pogled=7" data-priblizi="0" aria-pressed="true"`} {
 		if !strings.Contains(hg, zeli) {
 			t.Errorf("izvadak grafa nema %q", zeli)
 		}
