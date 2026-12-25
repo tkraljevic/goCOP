@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -396,6 +397,33 @@ func imenaPrivitaka(privitci []posta.Privitak) []string {
 	return imena
 }
 
+// citajPrivitkePisma čita sve priložene datoteke iz obrasca. Prazna ili
+// nečitljiva datoteka zaustavlja slanje s porukom koja navodi ime datoteke, da
+// pismo ne ode bez privitka.
+func citajPrivitkePisma(form *multipart.Form) ([]posta.Privitak, error) {
+	if form == nil {
+		return nil, nil
+	}
+	var out []posta.Privitak
+	for _, fh := range form.File["privitak"] {
+		f, err := fh.Open()
+		if err != nil {
+			return out, errors.New("Privitak " + fh.Filename + " se ne da otvoriti i nije priložen.")
+		}
+		podaci, err := procitajDatoteku(f, 32<<20)
+		f.Close()
+		if err != nil {
+			// odrezan privitak bi otišao primatelju kao da je cijeli
+			return out, errors.New("Privitak " + fh.Filename + " nije poslan: " + err.Error())
+		}
+		if len(podaci) == 0 {
+			return out, errors.New("Privitak " + fh.Filename + " je prazan i nije priložen.")
+		}
+		out = append(out, posta.Privitak{Ime: fh.Filename, Vrsta: fh.Header.Get("Content-Type"), Podaci: podaci})
+	}
+	return out, nil
+}
+
 // HandlePosaljiPismo šalje pismo iz obrasca
 func (h *AktiHandler) HandlePosaljiPismo(w http.ResponseWriter, r *http.Request) {
 	u, _, _ := h.base(r)
@@ -412,24 +440,12 @@ func (h *AktiHandler) HandlePosaljiPismo(w http.ResponseWriter, r *http.Request)
 	if n.HTML != "" {
 		n.Tekst = "" // tekst se izvodi iz oblikovanog tijela
 	}
-	if r.MultipartForm != nil {
-		for _, fh := range r.MultipartForm.File["privitak"] {
-			f, err := fh.Open()
-			if err != nil {
-				continue
-			}
-			podaci, err := procitajDatoteku(f, 32<<20)
-			f.Close()
-			if err != nil {
-				// odrezan privitak bi otišao primatelju kao da je cijeli
-				h.vratiNovoPismo(w, r, s, n, nil, errors.New("Privitak "+fh.Filename+" nije poslan: "+err.Error()))
-				return
-			}
-			if len(podaci) > 0 {
-				n.Privitci = append(n.Privitci, posta.Privitak{Ime: fh.Filename, Vrsta: fh.Header.Get("Content-Type"), Podaci: podaci})
-			}
-		}
+	privitci, err := citajPrivitkePisma(r.MultipartForm)
+	if err != nil {
+		h.vratiNovoPismo(w, r, s, n, imenaPrivitaka(privitci), err)
+		return
 	}
+	n.Privitci = privitci
 	if err := s.PosaljiPismo(r.Context(), u, n); err != nil {
 		h.vratiNovoPismo(w, r, s, n, imenaPrivitaka(n.Privitci), err)
 		return
