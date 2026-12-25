@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -321,5 +322,23 @@ func TestIzmjenaPostajeKojeNema(t *testing.T) {
 	}
 	if v, err := o.rec.History(ctx, EntityStations, nema.ID.String()); err != nil || len(v) != 0 {
 		t.Errorf("letva koje nema ima %d verzija (%v)", len(v), err)
+	}
+}
+
+// Upis nove letve sa zauzetom šifrom vraća ErrPostajaVecPostoji, a druga greška
+// baze ostaje umotana uz naziv letve.
+func TestCreateStationDuplaSifra(t *testing.T) {
+	o := novaOkolinaPostaja(t)
+	ctx := context.Background()
+	err := o.repo.CreateStation(ctx, &models.Station{Code: "probno", Name: "Probno opet"})
+	if !errors.Is(err, ErrPostajaVecPostoji) {
+		t.Errorf("dupla šifra: očekivano ErrPostajaVecPostoji, dobiveno %v", err)
+	}
+	if !errors.Is(greskaUnosaLetve("X", errors.New("UNIQUE constraint failed: stations.code")), ErrPostajaVecPostoji) {
+		t.Error("tekstualni sudar jedinstvenosti nije prepoznat")
+	}
+	druga := errors.New("baza zaključana")
+	if got := greskaUnosaLetve("X", druga); errors.Is(got, ErrPostajaVecPostoji) || !errors.Is(got, druga) {
+		t.Errorf("druga greška: %v", got)
 	}
 }

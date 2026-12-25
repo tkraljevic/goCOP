@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"sort"
 	"strings"
@@ -1244,11 +1245,9 @@ func (s *MtsService) tablica(ctx context.Context, sektor string, skladista []mod
 	t := &TablicaSredstava{Sektor: sektor, Dan: dan, Godina: models.GodinaPotreba(dan), Skladista: skladista, Vrste: vrste,
 		stanje: map[string]map[string]float64{}, potrebe: map[string]map[string]float64{}, Popisi: map[string]*models.Popis{}}
 	for _, sk := range skladista {
-		t.stanje[sk.ID], t.potrebe[sk.ID] = map[string]float64{}, map[string]float64{}
-		if potrebe, err := s.repo.Potrebe(ctx, "", sk.ID, t.Godina); err == nil {
-			for _, x := range potrebe {
-				t.potrebe[sk.ID][x.VrstaID] += x.Kolicina
-			}
+		t.stanje[sk.ID] = map[string]float64{}
+		if t.potrebe[sk.ID], err = s.potrebeSkladista(ctx, sk.ID, t.Godina); err != nil {
+			return nil, err
 		}
 		p, err := s.popisZaTablicu(ctx, sk.ID, dan)
 		if err != nil {
@@ -1270,6 +1269,21 @@ func (s *MtsService) tablica(ctx context.Context, sektor string, skladista []mod
 		}
 	}
 	return t, nil
+}
+
+// potrebeSkladista čita potrebe skladišta za zadanu godinu; kad se ne daju
+// pročitati, vraća poruku umjesto praznih nula u tablici.
+func (s *MtsService) potrebeSkladista(ctx context.Context, skladisteID string, godina int) (map[string]float64, error) {
+	potrebe, err := s.repo.Potrebe(ctx, "", skladisteID, godina)
+	if err != nil {
+		log.Printf("mts: potrebe skladišta %s za %d. nisu pročitane: %v", skladisteID, godina, err)
+		return nil, errors.New("Potrebe za nabavom sada se ne daju pročitati. Pokušaj ponovno.")
+	}
+	out := map[string]float64{}
+	for _, x := range potrebe {
+		out[x.VrstaID] += x.Kolicina
+	}
+	return out, nil
 }
 
 // popisZaTablicu vraća inventuru skladišta na dan, ili nil. Nacrt ima iste

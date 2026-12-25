@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"gocop/internal/db"
 	"gocop/internal/ledger"
@@ -412,7 +414,7 @@ func (r *StationRepository) CreateStation(ctx context.Context, st *models.Statio
 		st.UmjerenjeOdsjecak, st.UmjerenjeNagib,
 	)
 	if err != nil {
-		return fmt.Errorf("greška pri unosu vodomjerne postaje %q: %w", st.Name, err)
+		return greskaUnosaLetve(st.Name, err)
 	}
 
 	if err := r.zabiljeziLetvuTx(ctx, tx, st.ID.String(), true, st.KotaNM); err != nil {
@@ -525,6 +527,26 @@ func (r *StationRepository) BrojOcitanja(ctx context.Context, id uuid.UUID) int 
 // ErrPostajaNePostoji: postaje nema u registru, npr. jer ju je netko u
 // međuvremenu obrisao
 var ErrPostajaNePostoji = errors.New("Postaja nije obrisana jer je više nema u registru. Vjerojatno ju je netko već obrisao.")
+
+// ErrPostajaVecPostoji: u registru već postoji letva s tom šifrom
+var ErrPostajaVecPostoji = errors.New("letva s tom šifrom već je upisana u registar")
+
+// greskaUnosaLetve pretvara sudar jedinstvene šifre u ErrPostajaVecPostoji,
+// da ni istodobni upis iste letve ne pokaže poruku baze na engleskom.
+func greskaUnosaLetve(naziv string, err error) error {
+	if jeSudarJedinstvenosti(err) {
+		return ErrPostajaVecPostoji
+	}
+	return fmt.Errorf("greška pri unosu vodomjerne postaje %q: %w", naziv, err)
+}
+
+func jeSudarJedinstvenosti(err error) bool {
+	var se *sqlite.Error
+	if errors.As(err, &se) {
+		return se.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE || se.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY
+	}
+	return strings.Contains(err.Error(), "UNIQUE constraint failed")
+}
 
 // DeleteStation uklanja postaju s površine i sve njezine veze s dionicama.
 // U knjizi verzija ostaje arhivirana i može se vratiti. Postaja koje nema

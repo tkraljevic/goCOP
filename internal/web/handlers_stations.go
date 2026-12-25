@@ -408,16 +408,53 @@ func (h *StationsHandler) HandleCreateStationAPI(w http.ResponseWriter, r *http.
 		return
 	}
 	station := form.toStation()
-	if err := h.vodotokIzRegistra(ctx, &station, form.WatercourseCode); err != nil {
-		odbijUnos(w, r, "/stations/new", err)
+	if err := h.pripremiNovuLetvu(ctx, &station, form); err != nil {
+		odbijNovuLetvu(w, r, err)
 		return
 	}
 	upozorenjeRacuna := h.namjestiTelemetriju(ctx, &station, form)
 	if err := h.unesiLetvu(ctx, perms, &station, form.SectionCode); err != nil {
-		odbijUnos(w, r, "/stations/new", err)
+		odbijNovuLetvu(w, r, err)
 		return
 	}
 	odgovorSpremiLetvu(w, r, "/stations/"+station.ID.String(), "Letva je upisana u registar.", upozorenjeRacuna, station)
+}
+
+// pripremiNovuLetvu veže vodotok iz registra i provjerava postoji li već letva
+// s tom šifrom, prije nego što obrazac pita telemetriju.
+func (h *StationsHandler) pripremiNovuLetvu(ctx context.Context, st *models.Station, form stationForm) error {
+	if err := h.vodotokIzRegistra(ctx, st, form.WatercourseCode); err != nil {
+		return err
+	}
+	return h.stationService.ProvjeriNovuSifru(ctx, st)
+}
+
+// odbijNovuLetvu vraća na obrazac nove letve s porukom; kad letva s tom šifrom
+// već postoji, uz poruku dodaje poveznicu na nju ako je osoba smije vidjeti.
+func odbijNovuLetvu(w http.ResponseWriter, r *http.Request, err error) {
+	var postoji *service.GreskaPostajaPostoji
+	if !errors.As(err, &postoji) {
+		odbijUnos(w, r, "/stations/new", err)
+		return
+	}
+	if wantsPage(r) {
+		redirectDuplaLetva(w, r, postoji)
+		return
+	}
+	http.Error(w, postoji.Error(), http.StatusConflict)
+}
+
+func redirectDuplaLetva(w http.ResponseWriter, r *http.Request, postoji *service.GreskaPostajaPostoji) {
+	q := url.Values{"error": {postoji.Error()}}
+	if postoji.Postaja != nil && smijeVidjetiLetvu(r) {
+		q.Set("postojeca", postoji.Postaja.ID.String())
+	}
+	http.Redirect(w, r, "/stations/new?"+q.Encode(), http.StatusSeeOther)
+}
+
+func smijeVidjetiLetvu(r *http.Request) bool {
+	vis, _ := r.Context().Value(contextKeyModules).(models.Visibility)
+	return vis.Sees(models.ModuleRegisters)
 }
 
 // HandleUpdateStationAPI mijenja podatke postaje u registru
@@ -487,6 +524,13 @@ func (h *StationsHandler) HandleUpdateStationAPI(w http.ResponseWriter, r *http.
 	odgovorSpremiLetvu(w, r, natrag, "Izmjene su spremljene.", upozorenjeRacuna, station)
 }
 
+// odgovorLetveJSON je JSON odgovor nakon upisa ili izmjene letve
+type odgovorLetveJSON struct {
+	Success bool           `json:"success"`
+	Station models.Station `json:"station"`
+	Warning string         `json:"warning,omitempty"`
+}
+
 // odgovorSpremiLetvu vraća odgovor nakon upisa ili izmjene letve; upozorenje
 // telemetrije prikazuje se uz poruku da je letva spremljena.
 func odgovorSpremiLetvu(w http.ResponseWriter, r *http.Request, natrag, poruka, upozorenje string, station models.Station) {
@@ -498,8 +542,7 @@ func odgovorSpremiLetvu(w http.ResponseWriter, r *http.Request, natrag, poruka, 
 		redirectWith(w, r, natrag, "success", poruka)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	json.NewEncoder(w).Encode(map[string]any{"success": true, "station": station})
+	writeJSON(w, odgovorLetveJSON{Success: true, Station: station, Warning: upozorenje})
 }
 
 // obrazacPostaje je adresa obrasca s kojeg je izmjena poslana
