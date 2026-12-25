@@ -52,7 +52,14 @@ func folderID(mapa string) string {
 	return `<t:FolderId Id="` + xmlAttr(mapa) + `"/>`
 }
 
-// SveMape vraća ugrađene mape s brojem nepročitanih i korisnikove mape
+// ErrKorisnikoveMape javlja da ugrađene mape jesu pročitane, ali korisnikove
+// mape nisu pa se na stranici treba prikazati napomena.
+var ErrKorisnikoveMape = errors.New("vlastite mape sandučića sada se ne daju pročitati")
+
+// SveMape vraća ugrađene mape s brojem nepročitanih i korisnikove mape.
+// Kad se korisnikove mape ne daju pročitati, vraća ugrađene mape uz
+// ErrKorisnikoveMape kako ugrađene mape ne bi stale, a stranica mogla javiti
+// napomenu.
 func SveMape(ctx context.Context, p Postavke, r Racun) ([]Mapa, error) {
 	var ids strings.Builder
 	for _, m := range Mape {
@@ -84,10 +91,14 @@ func SveMape(ctx context.Context, p Postavke, r Racun) ([]Mapa, error) {
 			out = append(out, m) // mapa bez podataka, ali postoji
 		}
 	}
+	return korisnikoveMape(ctx, p, r, out)
+}
+
+func korisnikoveMape(ctx context.Context, p Postavke, r Racun, out []Mapa) ([]Mapa, error) {
 	// korisnikove mape prve razine
-	podaci, err = ewsPozoviSirovo(ctx, p, r, `<m:FindFolder Traversal="Shallow"><m:FolderShape><t:BaseShape>Default</t:BaseShape></m:FolderShape><m:ParentFolderIds><t:DistinguishedFolderId Id="msgfolderroot"/></m:ParentFolderIds></m:FindFolder>`, granicaOdgovora)
+	podaci, err := ewsPozoviSirovo(ctx, p, r, `<m:FindFolder Traversal="Shallow"><m:FolderShape><t:BaseShape>Default</t:BaseShape></m:FolderShape><m:ParentFolderIds><t:DistinguishedFolderId Id="msgfolderroot"/></m:ParentFolderIds></m:FindFolder>`, granicaOdgovora)
 	if err != nil {
-		return out, nil
+		return out, fmt.Errorf("%w: %w", ErrKorisnikoveMape, err)
 	}
 	var f struct {
 		Mape []struct {
@@ -100,8 +111,8 @@ func SveMape(ctx context.Context, p Postavke, r Racun) ([]Mapa, error) {
 			Class       string `xml:"FolderClass"`
 		} `xml:"Body>FindFolderResponse>ResponseMessages>FindFolderResponseMessage>RootFolder>Folders>Folder"`
 	}
-	if xml.Unmarshal(podaci, &f) != nil {
-		return out, nil
+	if err := xml.Unmarshal(podaci, &f); err != nil {
+		return out, fmt.Errorf("%w: %w", ErrKorisnikoveMape, err)
 	}
 	ugradjene := map[string]bool{}
 	for _, m := range out {

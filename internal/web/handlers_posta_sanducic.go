@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"log"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -52,11 +53,12 @@ type SanducicData struct {
 	Potpis    string            // korisnikov potpis e-pošte, za novo pismo
 	// PrivitciPonovo su privitci pisma koje nije poslano: datoteke se ne
 	// mogu vratiti u obrazac, pa se samo imenuju da se odaberu ponovno
-	PrivitciPonovo  []string
-	Odustani        string // kamo vodi Odustani u novom pismu: na pismo ili u mapu
-	TrebaLozinku    bool
-	NijeUkljuceno   bool
-	LozinkaOdbijena bool
+	PrivitciPonovo         []string
+	Odustani               string // kamo vodi Odustani u novom pismu: na pismo ili u mapu
+	TrebaLozinku           bool
+	NijeUkljuceno          bool
+	LozinkaOdbijena        bool
+	VlastiteMapeNecitljive bool
 }
 
 func (h *AktiHandler) sanducicData(r *http.Request) (*service.AktService, SanducicData) {
@@ -100,11 +102,7 @@ func (h *AktiHandler) ShowSanducic(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		d.greska(err)
 	} else {
-		mape, err := s.MapeSanducica(r.Context(), d.CurrentUser)
-		if err != nil {
-			mape = posta.Mape
-		}
-		d.Mape = bezSkica(mape)
+		ucitajMapeSanducica(r.Context(), s, &d)
 	}
 	d.NazivMape = d.Mapa
 	for _, m := range d.Mape {
@@ -122,6 +120,18 @@ func (h *AktiHandler) ShowSanducic(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func ucitajMapeSanducica(ctx context.Context, s *service.AktService, d *SanducicData) {
+	mape, err := s.MapeSanducica(ctx, d.CurrentUser)
+	if err != nil {
+		log.Printf("sandučić: mape nisu pročitane: %v", err)
+		d.VlastiteMapeNecitljive = true
+		if len(mape) == 0 {
+			mape = posta.Mape
+		}
+	}
+	d.Mape = bezSkica(mape)
+}
+
 // mapeUzPismo puni mape za „Premjesti u…” i „Arhiviraj” na pismu i naziv
 // mape u koju se vraća; bez mapa (poslužitelj ne odgovara) nudi se samo
 // povratak u Sandučić
@@ -133,9 +143,7 @@ func mapeUzPismo(ctx context.Context, s *service.AktService, d *SanducicData) {
 	if d.Pismo == nil {
 		return
 	}
-	if mape, err := s.MapeSanducica(ctx, d.CurrentUser); err == nil {
-		d.Mape = bezSkica(mape)
-	}
+	ucitajMapeSanducica(ctx, s, d)
 	for _, m := range d.Mape {
 		if m.ID == d.Mapa {
 			d.NazivMape = m.Naziv

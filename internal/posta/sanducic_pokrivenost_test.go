@@ -339,8 +339,8 @@ func TestSveMapeRubovi(t *testing.T) {
 	for _, n := range []string{"pao", "nečitljivo"} {
 		nacin = n
 		out, err := SveMape(ctx, p, r)
-		if err != nil || len(out) != 5 {
-			t.Errorf("%s: %d mapa, %v", n, len(out), err)
+		if !errors.Is(err, ErrKorisnikoveMape) || len(out) != 5 {
+			t.Errorf("%s: očekivan ErrKorisnikoveMape uz 5 ugrađenih mapa, dobiveno %d mapa, %v", n, len(out), err)
 		}
 	}
 	nacin = "pokvareno"
