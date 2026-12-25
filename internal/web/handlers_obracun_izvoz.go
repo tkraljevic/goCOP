@@ -279,32 +279,42 @@ func napomenaLista(l *xlsxw.List, tekst string, stupaca int, visina float64) {
 func potpisiLista(l *xlsxw.List, z ZaglavljeIzvoza, stupaca int, potpisnici []PotpisnikIzvoza) {
 	l.Dodaj()
 	l.Dodaj(xlsxw.T(z.Mjesto + ", " + z.Datum.Format("02.01.2006.")))
-	l.Dodaj()
-	l.Dodaj()
-	// potpisi u dva stupca, razmaknuti
-	sirina := stupaca / len(potpisnici)
-	if sirina < 3 {
-		sirina = 3
+	if len(potpisnici) == 0 {
+		return
 	}
-	crte := make([]xlsxw.Celija, stupaca)
-	funkcije := make([]xlsxw.Celija, stupaca)
-	imena := make([]xlsxw.Celija, stupaca)
-	r := l.Redak()
-	for i, p := range potpisnici {
-		c := i * sirina
-		if c+2 >= stupaca {
-			break
+	sirina := max(stupaca/len(potpisnici), 3)
+	for len(potpisnici) > 0 {
+		l.Dodaj()
+		l.Dodaj()
+		crte := make([]xlsxw.Celija, stupaca)
+		funkcije := make([]xlsxw.Celija, stupaca)
+		imena := make([]xlsxw.Celija, stupaca)
+		r := l.Redak()
+		stalo := 0
+		for i, p := range potpisnici {
+			c := i * sirina
+			kraj := c + sirina - 2
+			if kraj >= stupaca {
+				if i > 0 {
+					break
+				}
+				kraj = stupaca - 1
+			}
+			crte[c] = xlsxw.T("_______________________________", xlsxw.Obican)
+			funkcije[c] = xlsxw.T(p.Funkcija, xlsxw.Napomena)
+			imena[c] = xlsxw.T(p.Ime, xlsxw.Podebljan)
+			if kraj > c {
+				l.Spoji(c, r, kraj, r)
+				l.Spoji(c, r+1, kraj, r+1)
+				l.Spoji(c, r+2, kraj, r+2)
+			}
+			stalo = i + 1
 		}
-		crte[c] = xlsxw.T("_______________________________", xlsxw.Obican)
-		funkcije[c] = xlsxw.T(p.Funkcija, xlsxw.Napomena)
-		imena[c] = xlsxw.T(p.Ime, xlsxw.Podebljan)
-		l.Spoji(c, r, c+sirina-2, r)
-		l.Spoji(c, r+1, c+sirina-2, r+1)
-		l.Spoji(c, r+2, c+sirina-2, r+2)
+		l.Dodaj(crte...)
+		l.Dodaj(funkcije...)
+		l.Dodaj(imena...)
+		potpisnici = potpisnici[stalo:]
 	}
-	l.Dodaj(crte...)
-	l.Dodaj(funkcije...)
-	l.Dodaj(imena...)
 }
 
 // osobaUIzvozu su sati jedne osobe zbrojeni preko ureda i terena

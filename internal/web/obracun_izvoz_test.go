@@ -20,6 +20,7 @@ import (
 	"gocop/internal/obracun"
 	"gocop/internal/repository"
 	"gocop/internal/service"
+	"gocop/internal/xlsxw"
 )
 
 func tekstIzXLSX(t *testing.T, podaci []byte) string {
@@ -127,5 +128,72 @@ func TestIzvoziObracunPiseStvarniKoeficijent(t *testing.T) {
 	}
 	if strings.Contains(tekst, "koeficijentom 0,2.") {
 		t.Errorf("Excel obračuna i dalje piše ugrađeni „koeficijentom 0,2.”")
+	}
+}
+
+// U Excelu potvrde o robi (8 stupaca) moraju stajati sva tri potpisa
+// (skladištar, druga strana i naložio), a ostale tablice koje zovu
+// potpisiLista moraju zadržati isti raspored stupaca.
+func TestPotpisiListaPotvrdaORobiIOstali(t *testing.T) {
+	dan := time.Date(2026, 4, 10, 9, 0, 0, 0, models.Zagreb)
+	p := &potvrdaZahvata{
+		redci: []models.Promet{{
+			VezaID:     "12345678-aaaa-bbbb-cccc-1234567890ab",
+			Vrsta:      models.PrometIzdano,
+			Datum:      dan,
+			CreatedAt:  dan,
+			VrstaID:    "vrece",
+			VrstaNaziv: "Vreće za pijesak",
+			Jedinica:   "kom",
+			Kolicina:   -100,
+			UserName:   "Ivo Skladištar",
+			Preuzeo:    "Pero Primatelj",
+			Nalozio:    "Ana Nalogodavac",
+		}},
+		z: ZaglavljeIzvoza{Organizacija: "Hrvatske vode", Mjesto: "Primjerovo", Datum: dan},
+	}
+	knjiga := KnjigaPotvrde(p)
+	var b bytes.Buffer
+	if err := knjiga.Zapisi(&b); err != nil {
+		t.Fatal(err)
+	}
+	tekst := tekstIzXLSX(t, b.Bytes())
+	for _, zeli := range []string{"Ivo Skladištar", "Pero Primatelj", "Ana Nalogodavac", "naložio"} {
+		if !strings.Contains(tekst, zeli) {
+			t.Errorf("Excel potvrde o robi nema %q", zeli)
+		}
+	}
+	redImenaPotvrde := knjiga.Listovi[0].Redci[len(knjiga.Listovi[0].Redci)-1]
+	if redImenaPotvrde[0].Tekst != "Ivo Skladištar" || redImenaPotvrde[3].Tekst != "Pero Primatelj" || redImenaPotvrde[6].Tekst != "Ana Nalogodavac" {
+		t.Errorf("potpisnici potvrde u krivim stupcima: [0]=%q [3]=%q [6]=%q", redImenaPotvrde[0].Tekst, redImenaPotvrde[3].Tekst, redImenaPotvrde[6].Tekst)
+	}
+
+	// Ostale tablice: isti stupci kao dosad
+	slucajevi := []struct {
+		ime     string
+		stupaca int
+		imena   []string
+		stupci  []int
+	}{
+		{"inventura 10/3", 10, []string{"A", "B", "C"}, []int{0, 3, 6}},
+		{"obračun 25/2", 25, []string{"A", "B"}, []int{0, 12}},
+		{"iors 14/2", 14, []string{"A", "B"}, []int{0, 7}},
+		{"dnevnik 8/2", 8, []string{"A", "B"}, []int{0, 4}},
+		{"izvješće 10/1", 10, []string{"A"}, []int{0}},
+	}
+	for _, s := range slucajevi {
+		k := &xlsxw.Knjiga{}
+		l := k.NoviList("Test")
+		var potp []PotpisnikIzvoza
+		for _, ime := range s.imena {
+			potp = append(potp, PotpisnikIzvoza{Funkcija: "f-" + ime, Ime: ime})
+		}
+		potpisiLista(l, ZaglavljeIzvoza{Mjesto: "Primjerovo", Datum: dan}, s.stupaca, potp)
+		redImena := l.Redci[len(l.Redci)-1]
+		for i, c := range s.stupci {
+			if redImena[c].Tekst != s.imena[i] {
+				t.Errorf("%s: stupac %d = %q, očekivano %q", s.ime, c, redImena[c].Tekst, s.imena[i])
+			}
+		}
 	}
 }
