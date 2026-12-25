@@ -86,7 +86,11 @@ func (m *MLetva) Ocitanja(ctx context.Context, adresa string) ([]Redak, error) {
 	if err != nil {
 		return nil, err
 	}
-	protoci, errProtok := citajProtokPostaje(ctx, k, upit)
+	var protoci []Redak
+	errProtok := izDrugogPokusaja(ctx, func() (err error) {
+		protoci, err = citajProtokPostaje(ctx, k, upit)
+		return err
+	})
 	if errProtok != nil {
 		if len(vodostaji) == 0 {
 			return nil, errProtok

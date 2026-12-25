@@ -145,7 +145,7 @@ func (h *HidroView) ocitanja(ctx context.Context, adresa string) ([]Redak, error
 		return nil, err
 	}
 	uzmiDodatno := func(velicina, naziv string, upisi func(*Redak, float64)) {
-		if err := uzmi(velicina, upisi); err != nil {
+		if err := izDrugogPokusaja(ctx, func() error { return uzmi(velicina, upisi) }); err != nil {
 			log.Printf("%s: postaja %s: %s nije pročitana: %v", PodrijetloHidroView, siteID, naziv, err)
 		}
 	}
@@ -300,4 +300,15 @@ func puniSati(v []hidroview.Vrijednost, od, do time.Time) map[int64]float64 {
 		}
 	}
 	return out
+}
+
+// izDrugogPokusaja ponovi dodatni upit jednom kad ne uspije. Sat upisan bez
+// protoka ili temperature kasnije se ne dopunjava, pa se kratak prekid veze
+// ne smije odmah pretvoriti u rupu.
+func izDrugogPokusaja(ctx context.Context, upit func() error) error {
+	err := upit()
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	return upit()
 }
