@@ -23,10 +23,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 var (
@@ -35,7 +38,40 @@ var (
 	bezPrijenosa = map[string]bool{}            // entiteti kojima se polja ne prenose
 	umirovljena  = map[string]map[string]bool{} // entitet → polja koja je program namjerno ukinuo
 	poznatiEnt   = map[string]bool{}            // entiteti koje program zna; prazno znači sve
+	vremena      = map[string]VrijemeZapisa{}   // entiteti koji u sadržaju nose svoje vrijeme
 )
+
+// VrijemeZapisa čita vrijeme koje verzija nosi u sadržaju; nulto kad ga nema
+type VrijemeZapisa func(Version) time.Time
+
+// PostaviVrijemeZapisa zadaje entitet kojem o vremenu u sadržaju ovisi
+// redoslijed, a isti sadržaj može nositi i verzija drugog računala, s drugom
+// oznakom. Verzija u kojoj je to vrijeme daleko ispred vremena u oznaci ne ulazi
+// u knjigu (Neispravnost).
+func PostaviVrijemeZapisa(entity string, vrijeme VrijemeZapisa) {
+	shemeMu.Lock()
+	defer shemeMu.Unlock()
+	vremena[entity] = vrijeme
+}
+
+// vrijemeZapisa je vrijeme iz sadržaja verzije; nulto kad ga entitet ne nosi
+func vrijemeZapisa(v Version) time.Time {
+	shemeMu.RLock()
+	vrijeme := vremena[v.Entity]
+	shemeMu.RUnlock()
+	if vrijeme == nil {
+		return time.Time{}
+	}
+	return vrijeme(v)
+}
+
+// entitetiSVremenom su entiteti iz PostaviVrijemeZapisa, kao JSON za upit
+func entitetiSVremenom() string {
+	shemeMu.RLock()
+	defer shemeMu.RUnlock()
+	b, _ := json.Marshal(slices.Sorted(maps.Keys(vremena))) // imena su obični nizovi, Marshal ne pada
+	return string(b)
+}
 
 // PostaviShemu zadaje shemu entiteta. Podiže se samo kad stariji program
 // zapis ne smije uređivati; za novo polje ne treba.
@@ -145,6 +181,9 @@ var ErrNovijaShema = &NovijaShemaError{}
 
 // spojiNepoznata vraća tijelo nove verzije dopunjeno poljima prethodne
 // verzije koja program ne poznaje. Kad nema što dopuniti, vraća tijelo kako je.
+// Ime koje se od poznatog razlikuje samo veličinom slova nije nepoznato:
+// JSON se čita bez obzira na nju, pa bi se uz novu vrijednost prenijela i
+// stara vrijednost istog polja.
 func spojiNepoznata(entity string, prethodna, tijelo []byte, payload any) []byte {
 	if len(prethodna) == 0 {
 		return tijelo
@@ -165,9 +204,10 @@ func spojiNepoznata(entity string, prethodna, tijelo []byte, payload any) []byte
 	if json.Unmarshal(prethodna, &stara) != nil || json.Unmarshal(tijelo, &nova) != nil || nova == nil {
 		return tijelo
 	}
+	nase := maps.Clone(nova) // bez prenesenih: dva prenesena smiju se razlikovati samo veličinom slova
 	dopunjeno := false
 	for k, v := range stara {
-		if _, ima := nova[k]; ima || poznata[k] || ukinuta[k] {
+		if imaIme(nase, k) || imaIme(poznata, k) || imaIme(ukinuta, k) {
 			continue
 		}
 		nova[k] = v
@@ -181,6 +221,20 @@ func spojiNepoznata(entity string, prethodna, tijelo []byte, payload any) []byte
 		return tijelo
 	}
 	return b
+}
+
+// imaIme javlja ima li mapa polje tog imena, bez obzira na veličinu slova,
+// kako ga traži i encoding/json
+func imaIme[V any](polja map[string]V, ime string) bool {
+	if _, ima := polja[ime]; ima {
+		return true
+	}
+	for p := range polja {
+		if strings.EqualFold(p, ime) {
+			return true
+		}
+	}
+	return false
 }
 
 var poljaPoTipu sync.Map // reflect.Type → map[string]bool

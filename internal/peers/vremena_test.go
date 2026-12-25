@@ -5,7 +5,6 @@ package peers
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -115,19 +114,28 @@ func TestVremenaIzvanGodina(t *testing.T) {
 // opoziv drugih, a član kojeg je primio opozvani primatelj i s takvim je
 // rokom na popisu za ponovno primanje.
 func TestOpozivUzNecitljivoClanstvo(t *testing.T) {
-	osn, cl := mrezaPotvrda(t, "laptop-prim", "laptop-x", "laptop-y")
-	prim, y := cl[0], cl[2]
+	osn, cl := mrezaPotvrda(t, "laptop-prim", "laptop-y")
+	prim, y, x := cl[0], cl[1], rubniCvor(t, "laptop-x")
 	o, err := osn.IzdajOvlast(ctxRub, "laptop-prim")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ovlast, err := json.Marshal(o)
-	if err != nil {
+	if err := prim.saveOvlast(ctxRub, o); err != nil {
+		t.Fatal(err)
+	}
+	m, err := prim.izdajClanstvo(ctxRub, "laptop-x", x.javni())
+	if err != nil || m.Primatelj == nil {
+		t.Fatalf("članstvo nije potpisao primatelj: %+v, %v", m, err)
+	}
+	if err := osn.saveMembership(ctxRub, m); err != nil {
 		t.Fatal(err)
 	}
 	daleko := time.Date(10000, 1, 1, 0, 30, 0, 0, time.UTC)
-	if _, err := osn.db.Exec(`UPDATE memberships SET primatelj = ?, expires_at = ? WHERE node_id = 'laptop-x'`, string(ovlast), daleko); err != nil {
+	if _, err := osn.db.Exec(`UPDATE memberships SET expires_at = ? WHERE node_id = 'laptop-x'`, daleko); err != nil {
 		t.Fatal(err)
+	}
+	if !pusta(t, osn, x) {
+		t.Error("član s nečitljivim retkom, a valjanim članstvom u knjizi, ne ulazi")
 	}
 	if pogodjeni, err := osn.RevokeMembership(ctxRub, "laptop-y"); err != nil || len(pogodjeni) != 0 {
 		t.Errorf("opoziv člana: %v, %v", pogodjeni, err)

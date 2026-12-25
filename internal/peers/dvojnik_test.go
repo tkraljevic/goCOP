@@ -2,6 +2,7 @@ package peers_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -49,8 +50,11 @@ func pokusajUparivanja(t *testing.T, ctx context.Context, a, b *node) (peers.Pai
 		time.Sleep(50 * time.Millisecond)
 	}
 	gotov := make(chan peers.PairOutcome, 1)
-	go func() { out, _ := a.svc.ConfirmPair(ctx, true, true); gotov <- out }()
-	outB, _ := b.svc.ConfirmPair(ctx, true, true)
+	go func() {
+		out, _ := a.svc.ConfirmPair(ctx, a.svc.PairStatus().SAS, true, true) // pokušaj smije i ne uspjeti; gleda se ishod
+		gotov <- out
+	}()
+	outB, _ := b.svc.ConfirmPair(ctx, b.svc.PairStatus().SAS, true, true) // pokušaj smije i ne uspjeti; gleda se ishod
 	return <-gotov, outB
 }
 
@@ -126,7 +130,7 @@ func TestNazivanjeRadiUparivanja(t *testing.T) {
 		t.Fatal(err)
 	}
 	nazovi(t, ctx, b, a)
-	if err := b.svc.DialPair(ctx, fmt.Sprintf("127.0.0.1:%d", a.svc.Ports().Pair)); err == nil || !strings.Contains(err.Error(), "već čeka") {
+	if err := b.svc.DialPair(ctx, fmt.Sprintf("127.0.0.1:%d", a.svc.Ports().Pair)); !errors.Is(err, peers.ErrUparivanjeUTijeku) {
 		t.Errorf("drugo nazivanje dok prvo čeka odluku: %v", err)
 	}
 }

@@ -70,7 +70,7 @@ func novaMrezaBezPrijelaza(t *testing.T, imena ...string) mrezaRacunala {
 		c := noviCvor(t, ime)
 		uMrezu(t, c, n.Public)
 		if i == 0 {
-			m.kljucem = c
+			m.kljucem, c.potpis = c, m.potpis
 		} else {
 			m.ostala = append(m.ostala, c)
 		}
@@ -120,7 +120,7 @@ func potvrdeUKnjizi(t *testing.T, c *cvor, id string) []razmjena.PotvrdaPrava {
 // zadnjeOdluke su zadnje odluke na računalu c
 func zadnjeOdluke(t *testing.T, c *cvor) []PromjenaPrava {
 	t.Helper()
-	_, odluke, err := PromjenePrava(ctxRaz, c.db, c.rec, 10)
+	_, odluke, err := PromjenePrava(ctxRaz, c.db, c.rec, nil, 10)
 	nuzno(t, err)
 	return odluke
 }
@@ -562,5 +562,220 @@ func TestPotvrdaKljucemRubovi(t *testing.T) {
 	}
 	if o := zadnjeOdluke(t, c); len(o) != 1 || o[0].Stanje != PravaPotvrdeno {
 		t.Errorf("odluka na računalu na kojem račun ne prolazi: %+v", o)
+	}
+}
+
+// Razmjeni vrijedi samo potvrda pod svojom oznakom, s potpisom ključa mreže
+// ovog računala, i vraća se u obliku u kojem ju je izdalo računalo s ključem
+func TestProvjeraPotvrde(t *testing.T) {
+	m := novaMrezaBezPrijelaza(t, laptopMreze)
+	c := m.ostala[0]
+	p, ok := m.potpis.PotpisiPotvrdu(razmjena.PotvrdaPrava{Odluka: razmjena.OdlukaPotvrdeno, VersionID: "v", Entitet: EntityUsers, Zapis: "z"})
+	if !ok {
+		t.Fatal("potvrda nije potpisana")
+	}
+	izdana, err := json.Marshal(p)
+	nuzno(t, err)
+	verzija := func(p razmjena.PotvrdaPrava) ledger.Version {
+		b, err := json.Marshal(p)
+		nuzno(t, err)
+		return ledger.Version{Entity: EntityPotvrdePrava, EntityID: p.ID, Payload: b}
+	}
+	u := func(f func(*razmjena.PotvrdaPrava)) ledger.Version {
+		q := p
+		f(&q)
+		return verzija(q)
+	}
+	drugi, err := razmjena.NewNetwork("Druga mreža")
+	nuzno(t, err)
+	tudja, _ := kljucTesta{cvor: racunaloSKljucem, kljuc: drugi}.PotpisiPotvrdu(p)
+	potpisanaU := func(kad time.Time) ledger.Version {
+		q := p
+		q.Kad = kad
+		q, _ = m.potpis.PotpisiPotvrdu(q)
+		return verzija(q)
+	}
+	drugaOznaka, spomenik := verzija(p), verzija(p)
+	drugaOznaka.EntityID += "x"
+	spomenik.Archived = true
+	for _, x := range []struct {
+		ime     string
+		v       ledger.Version
+		vrijedi bool
+	}{
+		{"izdana", verzija(p), true},
+		{"spomenik", spomenik, true},
+		{"druga zona i dio sekunde", u(func(q *razmjena.PotvrdaPrava) { q.Kad = q.Kad.In(models.Zagreb).Add(time.Millisecond) }), true},
+		{"druga oznaka zapisa", drugaOznaka, false},
+		{"druga odluka", u(func(q *razmjena.PotvrdaPrava) { q.Odluka = razmjena.OdlukaOdbijeno; q.ID = q.Oznaka() }), false},
+		{"druga prava", u(func(q *razmjena.PotvrdaPrava) { q.Prava = "{}" }), false},
+		{"druga mreža", verzija(tudja), false},
+		{"nije potvrda", ledger.Version{Entity: EntityPotvrdePrava, EntityID: p.ID, Payload: []byte(`5`)}, false},
+	} {
+		b, vrijedi := ProvjeraPotvrde(c.db)(ctxRaz, x.v)
+		if vrijedi != x.vrijedi || vrijedi && string(b) != string(izdana) {
+			t.Errorf("%s: %v %s", x.ime, vrijedi, b)
+		}
+	}
+	for pomak, prima := range map[time.Duration]bool{ledger.NajviseUnaprijed - time.Minute: true, ledger.NajviseUnaprijed + time.Minute: false, 365 * 24 * time.Hour: false} {
+		v := potpisanaU(time.Now().Add(pomak))
+		if _, vrijedi := ProvjeraPotvrde(c.db)(ctxRaz, v); vrijedi != prima {
+			t.Errorf("potvrda %s ispred sata: vrijedi %v, a treba %v", pomak, vrijedi, prima)
+		}
+		uzSat(0, func() {
+			zadnjaKnjige.Store(time.Now().Add(pomak).UnixMilli())
+			if _, vrijedi := ProvjeraPotvrde(c.db)(ctxRaz, v); !vrijedi {
+				t.Errorf("potvrda %s ispred sata ne vrijedi ni kad joj dođe vrijeme", pomak)
+			}
+		})
+	}
+	sam := noviCvor(t, treceRacunalo)
+	if _, vrijedi := ProvjeraPotvrde(sam.db)(ctxRaz, verzija(p)); vrijedi {
+		t.Error("vrijedi i izvan mreže")
+	}
+	nuzno(t, sam.db.Close())
+	if _, vrijedi := ProvjeraPotvrde(sam.db)(ctxRaz, verzija(p)); vrijedi {
+		t.Error("vrijedi i kad se ključ mreže ne da pročitati")
+	}
+}
+
+// Sažimanje čuva svaku potvrdu po cijelom sadržaju, i kad pod istom oznakom postoji
+// novija verzija s drugim sadržajem: što vrijedi, računa se iz svih
+func TestSazimanjeCuvaPotvrdePrava(t *testing.T) {
+	m := novaMrezaBezPrijelaza(t, laptopMreze)
+	c := m.ostala[0]
+	p, ok := m.potpis.PotpisiPotvrdu(razmjena.PotvrdaPrava{Odluka: razmjena.OdlukaPotvrdeno, VersionID: "v", Entitet: EntityUsers, Zapis: "z"})
+	if !ok {
+		t.Fatal("potvrda nije potpisana")
+	}
+	bezPotpisa := p
+	bezPotpisa.Potpis = ""
+	tx, err := c.db.Begin()
+	nuzno(t, err)
+	for _, x := range []razmjena.PotvrdaPrava{p, p, bezPotpisa} {
+		_, err := c.rec.Record(ctxRaz, tx, EntityPotvrdePrava, p.ID, x)
+		nuzno(t, err)
+	}
+	nuzno(t, tx.Commit())
+	_, err = SazmiKnjigu(ctxRaz, c.db, c.rec, time.Now().Add(time.Hour))
+	nuzno(t, err)
+	valjanih := 0
+	ostale := potvrdeUKnjizi(t, c, "z")
+	for _, x := range ostale {
+		if x.Vrijedi(m.potpis.kljuc.Public) {
+			valjanih++
+		}
+	}
+	if valjanih != 1 || len(ostale) != 2 {
+		t.Errorf("nakon sažimanja valjanih %d od %d, očekivano 1 od 2", valjanih, len(ostale))
+	}
+}
+
+// Oduzeta prava ostaju oduzeta i nakon sažimanja: verzija s istim potpisom i
+// drugim sadržajem, koju je poslije pod oznakom potvrde napisalo treće
+// računalo, ne zamjenjuje valjanu
+func TestSazimanjeNeVracaOduzetaPrava(t *testing.T) {
+	m := novaMreza(t, laptopMreze)
+	k, b := m.kljucem, m.ostala[0]
+	u := noviAdmin("mmarkic")
+	nuzno(t, m.racuni(k).CreateUser(&u, nil))
+	u.IsGlobalAdmin = false
+	nuzno(t, m.racuni(k).UpdateUser(&u))
+	nuzno(t, m.racuni(k).MarkLogin(u.ID, time.Now()))
+	posalji(t, k, b)
+	potvrde := potvrdeUKnjizi(t, b, u.ID.String())
+	if len(potvrde) != 2 {
+		t.Fatalf("potvrda %d, očekivane 2", len(potvrde))
+	}
+	var druge []ledger.Version
+	for i, p := range potvrde {
+		p.Potvrdio = "netko drugi"
+		druge = append(druge, verzijaTrecega(t, i, EntityPotvrdePrava, p.ID, p))
+	}
+	primi(t, b, append(druge, verzijaTrecega(t, len(druge), "probni", "p-1", map[string]string{"id": "p-1"})))
+	_, err := SazmiKnjigu(ctxRaz, b.db, b.rec, time.Now().Add(time.Hour))
+	nuzno(t, err)
+	_, err = ReplaySurface(ctxRaz, b.db, b.rec)
+	nuzno(t, err)
+	valjanih := 0
+	for _, p := range potvrdeUKnjizi(t, b, u.ID.String()) {
+		if p.Vrijedi(m.potpis.kljuc.Public) {
+			valjanih++
+		}
+	}
+	if z := stupacRacuna(t, b, u.ID, "is_global_admin"); z != "0" || valjanih != 2 {
+		t.Errorf("nakon sažimanja: zastavica %q, valjanih potvrda %d", z, valjanih)
+	}
+}
+
+// verzijaTrecega je verzija računala treceRacunalo s oznakom i+1 sekundi
+// ispred sata, pa je novija od svih dosadašnjih
+func verzijaTrecega(t *testing.T, i int, entitet, zapis string, sadrzaj any) ledger.Version {
+	t.Helper()
+	b, err := json.Marshal(sadrzaj)
+	nuzno(t, err)
+	return ledger.Version{VersionID: oznakaPoslije(t, time.Duration(i+1)*time.Second), Entity: entitet, EntityID: zapis, NodeID: treceRacunalo,
+		Payload: b, CreatedAt: time.Now().UTC(), SchemaVersion: 1}
+}
+
+// Odluka o pravima i prijelaz potpisuju se i kad pod njihovom oznakom u
+// knjizi već stoji zapis novije sheme
+func TestPotvrdaKljucemIzaNovijeSheme(t *testing.T) {
+	m := novaMrezaBezPrijelaza(t, laptopMreze)
+	k, b := m.kljucem, m.ostala[0]
+	zauzmi := func(p razmjena.PotvrdaPrava) {
+		t.Helper()
+		p, ok := m.potpis.PotpisiPotvrdu(p)
+		if !ok {
+			t.Fatal("potvrda nije potpisana")
+		}
+		v := verzijaTrecega(t, 0, EntityPotvrdePrava, p.ID, map[string]string{"id": p.ID})
+		v.SchemaVersion = 99
+		primi(t, k, []ledger.Version{v})
+	}
+	zauzmi(razmjena.PotvrdaPrava{Odluka: razmjena.OdlukaPotvrdeno, VersionID: oznakaPrijelaza, Entitet: entitetPrijelaza,
+		Zapis: razmjena.PublicKeyString(m.potpis.kljuc.Public), Nacin: razmjena.NacinStanje})
+	if _, err := PotpisiStanjePrava(ctxRaz, k.db, k.rec, m.potpis); err != nil {
+		t.Fatalf("prijelaz: %v", err)
+	}
+	posalji(t, k, b)
+	for _, odluka := range []string{razmjena.OdlukaPotvrdeno, razmjena.OdlukaOdbijeno} {
+		u := noviAdmin("racun-" + odluka)
+		nuzno(t, m.racuni(b).CreateUser(&u, nil))
+		posalji(t, b, k)
+		ceka := cekaju(t, k)
+		if len(ceka) != 1 {
+			t.Fatalf("%s: čeka %d promjena", odluka, len(ceka))
+		}
+		zauzmi(razmjena.PotvrdaPrava{Odluka: odluka, VersionID: ceka[0].VersionID, Entitet: EntityUsers, Zapis: u.ID.String()})
+		odluci := PotvrdiPromjenuPrava
+		if odluka == razmjena.OdlukaOdbijeno {
+			odluci = OdbijPromjenuPrava
+		}
+		if err := odluci(ctxRaz, k.db, k.rec, m.potpis, ceka[0].VersionID, tkoOdlucuje); err != nil || len(cekaju(t, k)) != 0 {
+			t.Errorf("%s: %v, čeka %d", odluka, err, len(cekaju(t, k)))
+		}
+		if p := potvrdeUKnjizi(t, k, u.ID.String()); len(p) != 2 || !p[0].Vrijedi(m.potpis.kljuc.Public) && !p[1].Vrijedi(m.potpis.kljuc.Public) {
+			t.Errorf("%s: u knjizi %+v", odluka, p)
+		}
+	}
+}
+
+// Verzija s odlukom donesenom poslije nje same ne prima se nikad, tko god ju je
+// napisao; sadržaj koji se ne da pročitati nema vremena
+func TestVrijemeOdlukeUVerziji(t *testing.T) {
+	sada := time.Now()
+	for _, p := range []struct {
+		ime     string
+		sadrzaj any
+		razlog  error
+	}{
+		{"donesena", razmjena.PotvrdaPrava{Kad: sada.Add(-time.Hour)}, nil},
+		{"iz budućnosti", razmjena.PotvrdaPrava{Kad: sada.Add(time.Hour)}, ledger.ErrZapisIspredOznake},
+		{"nečitljiva", "nije odluka", nil},
+	} {
+		if err := ledger.ProvjeriPrimljenu(tudja(t, EntityPotvrdePrava, "x", p.sadrzaj), laptopMreze, sada); !errors.Is(err, p.razlog) {
+			t.Errorf("%s: %v, očekivano %v", p.ime, err, p.razlog)
+		}
 	}
 }

@@ -41,9 +41,11 @@ var (
 // vezeNaRoditelje su strani ključevi između zapisa koji putuju razmjenom,
 // i kazala dionice na teritorij (kazalo ne putuje, nego se slaže iz dionice;
 // obnova kazala vezu na obrisanu jedinicu preskače, db.zivURegistru).
-// Dodjelitelj dužnosti (assigned_by) nije na popisu: korisnik koji je
-// dodijelio dužnost ne može se obrisati ni na izvoru. Dežurstvo nema strani
-// ključ na dnevnik, ali odlazi s njim kao upis i list (djecaDnevnika).
+// Dodjelitelj dužnosti (assigned_by) nije na popisu, jer dužnost bez njega
+// vrijedi: korisnik koji je dodijelio dužnost ne može se obrisati na izvoru, a
+// kad brisanje stigne s drugog računala, dužnost ostaje bez dodjelitelja
+// (apply_dodjelitelj.go). Dežurstvo nema strani ključ na dnevnik, ali odlazi s
+// njim kao upis i list (djecaDnevnika).
 var vezeNaRoditelje = []vezaNaRoditelja{
 	{EntityAreas, "sector_id", EntitySectors},
 	{EntitySections, "area_id", EntityAreas},
@@ -101,6 +103,9 @@ func primijeniVerziju(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 		return makniSDjecom(ctx, tx, v)
 	}
 	vracaSe, err := imaSpomenik(ctx, tx, v.Entity, v.EntityID)
+	if err == nil && !vracaSe && v.Entity == EntityUsers {
+		vracaSe, err = racunJeCekao(ctx, tx, v.EntityID)
+	}
 	if err != nil {
 		return err
 	}
@@ -210,6 +215,11 @@ func makniSDjecom(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 	if err := makniDjecu(ctx, tx, v.Entity, v.EntityID); err != nil {
 		return err
 	}
+	if v.Entity == EntityUsers {
+		if ostaje, err := odvojiDodjele(ctx, tx, v.EntityID); err != nil || ostaje {
+			return err
+		}
+	}
 	return applyOne(ctx, tx, v)
 }
 
@@ -254,7 +264,8 @@ func imaSpomenik(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, err
 
 // vratiDjecu vraća na površinu djecu zapisa koja su u knjizi živa, a na
 // površini ih nema, i njihovu djecu. Ovjeren dnevnik vraća i djecu čije
-// brisanje ovjeru ne pogađa (uskladiDjecuOvjerenog).
+// brisanje ovjeru ne pogađa (uskladiDjecuOvjerenog), a račun i dužnosti koje je
+// dodijelio (vratiDodjele).
 func vratiDjecu(ctx context.Context, tx *sql.Tx, entitet, id string) error {
 	for _, r := range vezeRoditelja[entitet] {
 		djeca, err := ziveDjeceIzKnjige(ctx, tx, r, id)
@@ -267,8 +278,11 @@ func vratiDjecu(ctx context.Context, tx *sql.Tx, entitet, id string) error {
 			return err
 		}
 	}
-	if entitet == EntityJournals {
+	switch entitet {
+	case EntityJournals:
 		return uskladiDjecuOvjerenog(ctx, tx, id)
+	case EntityUsers:
+		return vratiDodjele(ctx, tx, id)
 	}
 	return nil
 }
@@ -353,7 +367,7 @@ func arhivirajSamoUKnjizi(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder,
 			oznaka, err = rec.ArchiveIn(ctx, tx, v.Channel, v.Entity, v.EntityID, v.Payload)
 		}
 		if _, prava := ogradePrava[v.Entity]; err == nil && prava {
-			err = zapamtiVlastitu(ctx, tx, oznaka) // spomenik dužnosti napisalo je ovo računalo
+			err = zapamtiVlastitu(ctx, tx, oznaka, false) // spomenik dužnosti napisalo je ovo računalo
 		}
 	}
 	return err

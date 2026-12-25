@@ -216,6 +216,20 @@ func (r *Recorder) ArchiveIn(ctx context.Context, tx Execer, channel, entity, en
 	return r.write(ctx, tx, channel, entity, entityID, payload, true, "")
 }
 
+// RecordPotpisan je Record za zapis koji vrijedi po vlastitom potpisu, a ne
+// po tome koja je verzija zadnja (opoziv, članstvo, ovlast, odluka potpisana
+// ključem mreže). Upiše ga i kad pod istom oznakom stoji verzija novije
+// sheme: ona ostaje u knjizi, a potpis kaže što vrijedi. Za svaki drugi zapis
+// vrijedi Record, koji noviju shemu ne prepisuje (NovijaShemaError).
+func (r *Recorder) RecordPotpisan(ctx context.Context, tx Execer, entity, entityID string, payload any) (string, error) {
+	return r.upisi(ctx, tx, "", entity, entityID, payload, false, "", true)
+}
+
+// ArchivePotpisan je Archive za zapis iz RecordPotpisan
+func (r *Recorder) ArchivePotpisan(ctx context.Context, tx Execer, entity, entityID string, payload any) (string, error) {
+	return r.upisi(ctx, tx, "", entity, entityID, payload, true, "", true)
+}
+
 // ArchiveNakon uklanja zapis s površine verzijom koja u poretku stoji odmah
 // iza zadane verzije, ne s današnjim vremenom. Za brisanje kanala, koje
 // zapis obrisan na drugom čvoru ostavlja obrisanim (Odluke (13. 10.
@@ -260,6 +274,12 @@ func oznakaVerzije(nakon string) (string, error) {
 }
 
 func (r *Recorder) write(ctx context.Context, tx Execer, channel, entity, entityID string, payload any, archived bool, nakon string) (string, error) {
+	return r.upisi(ctx, tx, channel, entity, entityID, payload, archived, nakon, false)
+}
+
+// upisi je write koji uz potpisan zapis ne gleda shemu prethodne verzije
+// (RecordPotpisan)
+func (r *Recorder) upisi(ctx context.Context, tx Execer, channel, entity, entityID string, payload any, archived bool, nakon string, potpisan bool) (string, error) {
 	if strings.TrimSpace(entity) == "" || strings.TrimSpace(entityID) == "" {
 		return "", fmt.Errorf("verzija bez entiteta ili identifikatora")
 	}
@@ -274,7 +294,7 @@ func (r *Recorder) write(ctx context.Context, tx Execer, channel, entity, entity
 		return "", err
 	}
 
-	supersedes, prethodna, err := r.prethodnica(ctx, tx, entity, entityID)
+	supersedes, prethodna, err := r.prethodnica(ctx, tx, entity, entityID, potpisan)
 	if err != nil {
 		return "", err
 	}
@@ -291,9 +311,9 @@ func (r *Recorder) write(ctx context.Context, tx Execer, channel, entity, entity
 // prethodnica je zadnja verzija zapisa u knjizi, bilo čijeg čvora: nova je
 // zamjenjuje i iz nje prepisuje polja koja ovaj program ne poznaje. Zapis
 // koji je zadnji izmijenio noviji program ovaj ne smije prepisati, pa je to
-// NovijaShemaError. Verzija čije se vrijeme nastanka ne da pročitati ne broji
-// se (UvjetVremena).
-func (r *Recorder) prethodnica(ctx context.Context, tx Execer, entity, entityID string) (oznaka string, sadrzaj []byte, err error) {
+// NovijaShemaError, osim uz potpisan (smijeIza). Verzija čije se vrijeme
+// nastanka ne da pročitati ne broji se (UvjetVremena).
+func (r *Recorder) prethodnica(ctx context.Context, tx Execer, entity, entityID string, potpisan bool) (oznaka string, sadrzaj []byte, err error) {
 	var shema int
 	err = tx.QueryRowContext(ctx, `
 		SELECT version_id, payload, schema_version FROM record_versions
@@ -303,7 +323,7 @@ func (r *Recorder) prethodnica(ctx context.Context, tx Execer, entity, entityID 
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", nil, fmt.Errorf("greška pri traženju prethodne verzije: %w", err)
 	}
-	if lokalna := ShemaEntiteta(entity); shema > lokalna {
+	if lokalna := ShemaEntiteta(entity); !smijeIza(shema, lokalna, potpisan) {
 		return "", nil, &NovijaShemaError{Entity: entity, EntityID: entityID, Shema: shema, Lokalna: lokalna, Program: r.ImeAplikacije()}
 	}
 	return oznaka, sadrzaj, nil
@@ -312,9 +332,14 @@ func (r *Recorder) prethodnica(ctx context.Context, tx Execer, entity, entityID 
 // SmijePisati vraća grešku zbog koje bi upis nove verzije zapisa pao na
 // prethodnoj: ErrNovijaShema kad ju je napisao noviji program
 func (r *Recorder) SmijePisati(ctx context.Context, tx Execer, entity, entityID string) error {
-	_, _, err := r.prethodnica(ctx, tx, entity, entityID)
+	_, _, err := r.prethodnica(ctx, tx, entity, entityID, false)
 	return err
 }
+
+// smijeIza javlja smije li ovaj program svoju verziju (shema) upisati iza
+// prethodne: iza verzije novije sheme samo zapis koji vrijedi po vlastitom
+// potpisu
+func smijeIza(prethodna, shema int, potpisan bool) bool { return potpisan || prethodna <= shema }
 
 // upisiVlastitu potpiše verziju ovog računala i upiše je u knjigu.
 // Potpisuje se točno ono što ide u knjigu, i vrijeme koje se upisuje.
@@ -955,8 +980,12 @@ func (r *Recorder) Compactable(ctx context.Context, olderThan time.Time, zadrzi 
 // ZadrziPo je pravilo sažimanja za entitet kojem površina ne ovisi samo o
 // zadnjoj verziji: osim zadnje verzije zapisa ostaje i zadnja živa i zadnja
 // arhivirana verzija svake vrijednosti JSON puta Kljuc u sadržaju (npr.
-// svake ovjere akta, "$.ovjera_kod"). Sadržaj koji SQLite ne može pročitati
-// kao JSON (npr. dublji od njegove granice) pada u jednu skupinu.
+// svake ovjere akta, "$.ovjera_kod"), i to u svakom kanalu: verzija u kanalu
+// koji ne prate svi ne zamjenjuje onu koja ide svima. Uz put "$", i kad
+// SQLite sadržaj ne može pročitati kao JSON (npr. dublji je od njegove
+// granice), uspoređuje se zapisani tekst sadržaja: ostaje po jedna verzija
+// svakoga različitog, da takva verzija ne zamijeni drugu. Bez puta (Kljuc
+// prazan) entitet se uopće ne sažima.
 type ZadrziPo struct {
 	Entity string
 	Kljuc  string
@@ -982,10 +1011,16 @@ func sazimljive(olderThan time.Time, cuvaj []string, zadrzi []ZadrziPo) (string,
 		args = append(args, string(popis))
 	}
 	for _, z := range zadrzi {
+		if z.Kljuc == "" {
+			uvjet += ` AND entity <> ?`
+			args = append(args, z.Entity)
+			continue
+		}
 		uvjet += `
 		  AND version_id NOT IN (SELECT MAX(version_id) FROM record_versions WHERE entity = ? AND NOT ` + izvanGodina + `
-		                         GROUP BY entity_id, archived, CASE WHEN json_valid(payload) THEN json_extract(payload, ?) END)`
-		args = append(args, z.Entity, z.Kljuc)
+		                         GROUP BY entity_id, archived, channel, json_valid(payload),
+		                                  CASE WHEN json_valid(payload) AND ? <> '$' THEN json_extract(payload, ?) ELSE payload END)`
+		args = append(args, z.Entity, z.Kljuc, z.Kljuc)
 	}
 	return uvjet, args
 }

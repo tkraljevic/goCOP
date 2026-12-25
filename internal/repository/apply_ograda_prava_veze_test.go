@@ -145,6 +145,7 @@ func TestPravaDvaKoraka(t *testing.T) {
 	})
 	t.Run("obrisana_duznost", func(t *testing.T) {
 		c, u := uredSRacunom(t, false)
+		uzDrugogAdministratora(t, c)
 		d := upravaZa(u.ID)
 		nuzno(t, NewUserRepository(c.db, c.rec).AddDuty(&d))
 		v := tudja(t, EntityDuties, d.ID.String(), d)

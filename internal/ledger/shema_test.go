@@ -328,3 +328,42 @@ func TestImeAplikacijeBezImena(t *testing.T) {
 		t.Errorf("greška bez imena programa: %q", e)
 	}
 }
+
+// Polje koje se od poznatog razlikuje samo veličinom slova nije nepoznato, pa
+// se u novu verziju ne prenosi; stvarno nepoznato ostaje
+func TestPoljeDrukcijeSamoVelicinomSlova(t *testing.T) {
+	db := openTestDB(t)
+	rec := New(db, "stari")
+	UmiroviPolja("polja_v", "ukinuto")
+	novijaVerzija(t, rec, "polja_v", "v-1", `{"NAZIV":"x","Ukinuto":1,"Novo":2}`, 1)
+	if _, err := rec.Record(context.Background(), db, "polja_v", "v-1", stariZapis{Naziv: "y"}); err != nil {
+		t.Fatal(err)
+	}
+	m := payloadMapa(t, rec, "polja_v", "v-1")
+	if m["NAZIV"] != nil || m["Ukinuto"] != nil || m["Novo"] != float64(2) || m["naziv"] != "y" {
+		t.Errorf("sadržaj nove verzije: %v", m)
+	}
+	// poznato polje koje je u novoj verziji prazno, pa ga u njoj nema
+	novijaVerzija(t, rec, "polja_v", "v-2", `{"naziv":"x","PRAG":7}`, 1)
+	if _, err := rec.Record(context.Background(), db, "polja_v", "v-2", stariZapis{Naziv: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if m := payloadMapa(t, rec, "polja_v", "v-2"); len(m) != 1 {
+		t.Errorf("poznato polje je preneseno: %v", m)
+	}
+}
+
+// Dva nepoznata polja koja se razlikuju samo veličinom slova prenose se oba
+func TestNepoznataPoljaRazlikeUSlovima(t *testing.T) {
+	db := openTestDB(t)
+	rec := New(db, "stari")
+	for i := range 20 { // redoslijed mape je slučajan
+		novijaVerzija(t, rec, "polja_v2", "v-1", `{"naziv":"x","novo":1,"Novo":2}`, 1)
+		if _, err := rec.Record(context.Background(), db, "polja_v2", "v-1", stariZapis{Naziv: "y"}); err != nil {
+			t.Fatal(err)
+		}
+		if m := payloadMapa(t, rec, "polja_v2", "v-1"); m["novo"] != float64(1) || m["Novo"] != float64(2) || m["naziv"] != "y" {
+			t.Fatalf("%d. put: %v", i, m)
+		}
+	}
+}

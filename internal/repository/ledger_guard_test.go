@@ -101,6 +101,7 @@ func samoOznakaIzdanja(code string, upisa int) bool {
 // ide na ovaj popis, a datoteka koja prestane, s njega.
 var datotekePrimjene = map[string]bool{
 	"apply_organizacija.go": true,
+	"apply_dodjelitelj.go":  true,
 	"apply_registri.go":     true,
 	"apply_hidrologija.go":  true,
 	"apply_dnevnik.go":      true,

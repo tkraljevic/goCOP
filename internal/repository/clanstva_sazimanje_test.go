@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -71,5 +72,71 @@ func TestSazimanjeCuvaSvaClanstva(t *testing.T) {
 	}
 	if len(potpisi) != 2 || potpisi[0] != "potpis-osnivaca" || potpisi[1] != "potpis-primatelja" {
 		t.Errorf("nakon sažimanja članstva laptopa: %v", potpisi)
+	}
+}
+
+// Članstvo i ovlast čuvaju se po cijelom sadržaju: verzija s istim potpisom i
+// drugim sadržajem ne zamjenjuje onu koja je bila prije
+func TestSazimanjeClanstvoIstogPotpisa(t *testing.T) {
+	x := noviCvor(t, "ured-vukovar")
+	for _, entitet := range []string{"memberships", "ovlasti"} {
+		var stigle []ledger.Version
+		for i, izdano := range []string{"2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-02-02T00:00:00Z"} {
+			stigle = append(stigle, verzijaTrecega(t, i, entitet, "laptop-dalj", map[string]string{"deviceId": "laptop-dalj", "issuedAt": izdano, "signature": "isti"}))
+		}
+		stigle = append(stigle, verzijaTrecega(t, len(stigle), "probni", entitet, map[string]string{"id": entitet}))
+		if _, err := x.rec.Apply(ctxRaz, stigle); err != nil {
+			t.Fatal(err)
+		}
+		_, err := SazmiKnjigu(ctxRaz, x.db, x.rec, time.Now().Add(time.Hour))
+		nuzno(t, err)
+		var ostale []string
+		povijest, err := x.rec.History(ctxRaz, entitet, "laptop-dalj")
+		nuzno(t, err)
+		for _, v := range povijest {
+			ostale = append(ostale, v.VersionID)
+		}
+		if len(ostale) != 2 || ostale[0] != stigle[2].VersionID || ostale[1] != stigle[1].VersionID {
+			t.Errorf("%s nakon sažimanja: %v", entitet, ostale)
+		}
+	}
+}
+
+// Zapis koji vrijedi po svojem potpisu ostaje i kad isti sadržaj poslije
+// stigne u drugom obliku (kao niz znakova) ili u drugom kanalu: takva verzija
+// ne vrijedi, ili ne ide svima
+func TestSazimanjeCuvaPotpisanZapisUzPrijepis(t *testing.T) {
+	for _, entitet := range []string{"memberships", "ovlasti", entitetOpozivi, EntityPotvrdePrava} {
+		for ime, prijepis := range map[string]func(*ledger.Version){
+			"niz znakova": func(v *ledger.Version) {
+				b, err := json.Marshal(string(v.Payload))
+				nuzno(t, err)
+				v.Payload = b
+			},
+			"drugi kanal": func(v *ledger.Version) { v.Channel = "primjer/7/2026" },
+		} {
+			x := noviCvor(t, "ured-vukovar")
+			var stigle []ledger.Version
+			for i := range 3 {
+				stigle = append(stigle, verzijaTrecega(t, i, entitet, "zapis-1", map[string]string{"id": "zapis-1", "potpis": "abc"}))
+			}
+			prijepis(&stigle[1])
+			stigle[2].Payload = json.RawMessage(`{"id":"zapis-1"}`)
+			for i, kanal := range []string{"", stigle[1].Channel} {
+				z := verzijaTrecega(t, 3+i, "probni", entitet, map[string]string{"id": entitet})
+				z.Channel = kanal
+				stigle = append(stigle, z)
+			}
+			if n, err := x.rec.Apply(ctxRaz, stigle); err != nil || n != len(stigle) {
+				t.Fatal(n, err)
+			}
+			_, err := SazmiKnjigu(ctxRaz, x.db, x.rec, time.Now().Add(time.Hour))
+			nuzno(t, err)
+			povijest, err := x.rec.History(ctxRaz, entitet, "zapis-1")
+			nuzno(t, err)
+			if !slices.ContainsFunc(povijest, func(v ledger.Version) bool { return v.VersionID == stigle[0].VersionID }) {
+				t.Errorf("%s, %s: zapis je obrisan, ostalo %d verzija", entitet, ime, len(povijest))
+			}
+		}
 	}
 }

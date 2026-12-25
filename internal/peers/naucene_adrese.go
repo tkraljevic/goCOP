@@ -8,7 +8,9 @@ package peers
 // (ruta podmreže). Adresa druge strane mora biti u privatnoj mreži. Naučene
 // adrese ostaju na ovom računalu, u peer_sync.adrese, i nikad ne putuju:
 // zapis računala zbog razmjene ne dobiva novu verziju (Odluke
-// (14. 10. 2026.), 2).
+// (14. 10. 2026.), 2). Iznimka je čvor čiji je zapis upisao noviji program:
+// adresa iz uparivanja ili potvrde ondje ne smije u zapis, pa se pamti ovdje,
+// kakva god bila (spremiSamoOvdje), iako razmjena na njoj još nije prošla.
 //
 // Sve drugo je tvrdnja i ostaje samo u memoriji: adresa na kojoj se računalo
 // javilo u lokalnoj mreži (Discover) i adresa s koje je stigla dolazna
@@ -48,7 +50,7 @@ type naucena struct {
 	Uspjeh time.Time `json:"uspjeh"`
 }
 
-// nauci su jedina vrata za učenje adresa (noteSync), s adresom koju je
+// nauci su jedina vrata za učenje adresa iz razmjene (noteSync), s adresom koju je
 // bilješka uzela od veze (izVeze, adresaZaUcenje). Odlazna veza nauči
 // adresu na koju je otišla. Dolazna samo tvrdi da je druga strana na adresi
 // s koje je veza stigla, pa ta adresa, s portom razmjene druge strane,

@@ -107,16 +107,18 @@ func identitetRacuna(v ledger.Version) string {
 }
 
 // promjenaRacunaOd je promjena prava u verziji računa prema pravima koja
-// vrijede (prazno: računa nema); ime i uprava organizacije s površine
-func promjenaRacunaOd(ctx context.Context, tx *sql.Tx, id, prava string, v ledger.Version) (promjenaPrava, error) {
-	c, err := citajRacun(ctx, tx, id)
-	if err != nil {
-		return promjenaPrava{}, err
-	}
+// vrijede (prazno: računa nema); ime je s površine. Uz zastavicu je račun
+// uprava i bez dužnosti, pa se dužnosti (uprava) tada ne gledaju.
+func promjenaRacunaOd(ctx context.Context, tx *sql.Tx, id, prava string, v ledger.Version, uprava func() (bool, error)) (promjenaPrava, error) {
+	u, err := getUserTx(ctx, tx, id)
+	err = bezRetka(err)
 	var p pravaRacuna
-	c.ima = zivaPrava(prava) && json.Unmarshal([]byte(prava), &p) == nil
+	c := racunNaPovrsini{ime: imeRacuna(u), ima: zivaPrava(prava) && json.Unmarshal([]byte(prava), &p) == nil}
 	c.zastavica, c.aktivan, c.lozinka, c.obaveznaPromjena = p.Zastavica, p.Aktivan, p.Lozinka, p.ObaveznaPromjena
-	return promjenaRacunaProtiv(c, v), nil
+	if err == nil && c.ima && !c.zastavica {
+		c.uprava, err = uprava()
+	}
+	return promjenaRacunaProtiv(c, v), err
 }
 
 // promjenaRacunaProtiv je promjena prava u verziji računa prema računu c
@@ -126,7 +128,7 @@ func promjenaRacunaProtiv(c racunNaPovrsini, v ledger.Version) promjenaPrava {
 		if !c.globalni() {
 			return promjenaPrava{}
 		}
-		return promjenaPrava{racun: c.ime, promjene: []string{"briše račun globalnog administratora"}, otisak: otisakPrava(prava)}
+		return promjenaPrava{racun: c.ime, promjene: []string{opisObrisan}, otisak: otisakPrava(prava)}
 	}
 	var uv userVersion
 	if json.Unmarshal(v.Payload, &uv) != nil {
@@ -256,7 +258,7 @@ func identitetDuznosti(v ledger.Version) string {
 // vrijede (prazno: dužnosti nema): nova uprava organizacije, prenesena na
 // drugi račun, s drukčijim trajanjem, ili oduzeta (ugašena, obrisana,
 // istekla). Uspoređuju se polja prava, pa djelići sekunde ne broje.
-func promjenaDuznostiOd(ctx context.Context, tx *sql.Tx, _ string, prava string, v ledger.Version) (promjenaPrava, error) {
+func promjenaDuznostiOd(ctx context.Context, tx *sql.Tx, _ string, prava string, v ledger.Version, _ func() (bool, error)) (promjenaPrava, error) {
 	nova, citljivo := pravaVerzijeDuznosti(v)
 	if !citljivo {
 		return promjenaPrava{}, nil // primjena javi grešku sadržaja

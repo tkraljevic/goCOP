@@ -174,7 +174,7 @@ func (s *Server) pravaNaslovne(ctx context.Context) (int, string, error) {
 	if err != nil {
 		return 0, "", err
 	}
-	ceka, _, err := repository.PromjenePrava(ctx, p.baza(), p.rec, 0)
+	ceka, _, err := repository.PromjenePrava(ctx, p.baza(), p.rec, p.potpis, 0)
 	return len(ceka), nacin, err
 }
 

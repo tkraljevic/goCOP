@@ -2,7 +2,8 @@ package peers
 
 // Vremena u potvrdama (članstvo, ovlast, opoziv). Redak tablice s
 // vremenom koje se ne da pročitati preskoči se i jednom zapiše u dnevnik, a
-// ostali se čitaju; opoziv samo kad ga ispravnog ima knjiga. Ovo računalo takva vremena ne upisuje.
+// ostali se čitaju; opoziv samo kad ga ispravnog ima knjiga. Ovo računalo
+// takva vremena ne upisuje.
 
 import (
 	"errors"

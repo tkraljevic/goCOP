@@ -33,6 +33,9 @@ type UserRepository struct {
 	// tko je osoba koja mijenja (Kao); verzije računa i zaduženja to nose u
 	// knjizi, za Događanja. Prazno kad mijenja program sam (istek roka).
 	tko uuid.UUID
+	// potvrdio je osoba koja provodi zakašnjelo oduzimanje prava s popisa
+	// promjena; ide u potpisanu potvrdu (apply_potvrda_kasne.go)
+	potvrdio string
 }
 
 // Kao vraća repozitorij čije verzije računa i zaduženja nose da ih je
@@ -70,10 +73,10 @@ func (r *UserRepository) uKnjigu(ctx context.Context, tx *sql.Tx, upis func(cont
 	entitet, id string, sadrzaj any) (string, error) {
 	oznaka, err := upis(ctx, tx, entitet, id, r.sIzmjenom(sadrzaj))
 	if err == nil {
-		err = zapamtiVlastitu(ctx, tx, oznaka)
+		err = zapamtiVlastitu(ctx, tx, oznaka, drziKljuc(r.potpis))
 	}
 	if err == nil {
-		err = potvrdiIzmjenu(ctx, tx, r.rec, r.potpis, oznaka)
+		err = potvrdiIzmjenu(ctx, tx, r.rec, r.potpis, oznaka, r.potvrdio)
 	}
 	return oznaka, err
 }
@@ -248,6 +251,16 @@ func (r *UserRepository) GetDuty(id uuid.UUID) (*models.Duty, error) {
 		return nil, err
 	}
 	return &d, nil
+}
+
+// zapisiDuznost ostavlja verziju zaduženja id i onih kojima je zbog njega
+// prestala primarna dužnost, i usklađuje račun; prije je taj račun prije izmjene
+func (r *UserRepository) zapisiDuznost(ctx context.Context, tx *sql.Tx, id string, demoted []string, prije racuniPrije) error {
+	err := r.recordDuties(ctx, tx, append(demoted, id))
+	if err == nil {
+		err = uskladiRacune(ctx, tx, r.rec, r.potpis, id, prije)
+	}
+	return err
 }
 
 // recordDuties ostavlja verziju za svako navedeno zaduženje, kakvo je na
@@ -691,7 +704,14 @@ func (r *UserRepository) DeleteUser(id uuid.UUID) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err := r.obrisiKorisnika(ctx, tx, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// obrisiKorisnika je DeleteUser u transakciji pozivatelja
+func (r *UserRepository) obrisiKorisnika(ctx context.Context, tx *sql.Tx, id uuid.UUID) error {
 	current, err := getUserTx(ctx, tx, id.String())
 	if err == sql.ErrNoRows {
 		return fmt.Errorf("korisnik nije pronađen")
@@ -710,10 +730,8 @@ func (r *UserRepository) DeleteUser(id uuid.UUID) error {
 		return fmt.Errorf("greška pri brisanju korisnika: %w", err)
 	}
 
-	if _, err := r.arhiviraj(ctx, tx, EntityUsers, id.String(), versionOfUser(current)); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err = r.arhiviraj(ctx, tx, EntityUsers, id.String(), versionOfUser(current))
+	return err
 }
 
 // spomeniciDuznosti bilježi brisanje svih dužnosti korisnika: onih na
@@ -747,18 +765,8 @@ func (r *UserRepository) AddDuty(d *models.Duty) error {
 		}
 		d.ID = newID
 	}
-	now := time.Now().UTC()
-	d.CreatedAt = now
+	d.CreatedAt = time.Now().UTC()
 	d.IsActive = true
-
-	isPrimaryInt := 0
-	if d.IsPrimary {
-		isPrimaryInt = 1
-	}
-	isTempInt := 0
-	if d.IsTemporary {
-		isTempInt = 1
-	}
 
 	tx, err := r.db.Begin()
 	if err != nil {
@@ -767,25 +775,41 @@ func (r *UserRepository) AddDuty(d *models.Duty) error {
 	defer tx.Rollback()
 
 	ctx := context.Background()
-
-	// Ako je ovo nova primarna dužnost, resetiraj prethodne primarne —
-	// i zabilježi im verziju, jer im se stanje promijenilo
-	var demoted []string
-	if d.IsPrimary {
-		demoted, err = idsOf(ctx, tx, "SELECT id FROM duties WHERE user_id = ? AND is_primary = 1", d.UserID.String())
-		if err != nil {
-			return err
-		}
-		_, _ = tx.Exec("UPDATE duties SET is_primary = 0 WHERE user_id = ?", d.UserID.String())
+	prije := procitajPrije(ctx, tx, r.potpis, d.UserID.String())
+	demoted, err := skiniPrimarne(ctx, tx, d)
+	if err == nil {
+		err = upisiNovuDuznost(ctx, tx, d)
 	}
+	if err == nil {
+		err = r.zapisiDuznost(ctx, tx, d.ID.String(), demoted, prije)
+	}
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// skiniPrimarne: kad je zaduženje d primarno, ostala zaduženja istog računa to
+// više nisu. Vraća ona kojima se stanje promijenilo, jer im treba nova verzija.
+func skiniPrimarne(ctx context.Context, tx *sql.Tx, d *models.Duty) ([]string, error) {
+	if !d.IsPrimary {
+		return nil, nil
+	}
+	demoted, err := idsOf(ctx, tx, "SELECT id FROM duties WHERE user_id = ? AND is_primary = 1 AND id IS NOT ?", d.UserID.String(), d.ID.String())
+	if err == nil {
+		_, err = tx.ExecContext(ctx, "UPDATE duties SET is_primary = 0 WHERE user_id = ? AND id IS NOT ?", d.UserID.String(), d.ID.String())
+	}
+	return demoted, err
+}
+
+// upisiNovuDuznost stavlja novo zaduženje na površinu
+func upisiNovuDuznost(ctx context.Context, tx *sql.Tx, d *models.Duty) error {
 	var byStr *string
 	if d.AssignedBy != nil {
 		s := d.AssignedBy.String()
 		byStr = &s
 	}
-
-	_, err = tx.Exec(`
+	_, err := tx.ExecContext(ctx, `
 		INSERT INTO duties (
 			id, user_id, title, role, scope_type, sector_id, area_id, section_codes,
 			is_primary, is_temporary, reason, assigned_by, created_at, expires_at, is_active,
@@ -793,22 +817,14 @@ func (r *UserRepository) AddDuty(d *models.Duty) error {
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
 	`,
 		d.ID.String(), d.UserID.String(), d.Title, string(d.Role), string(d.ScopeType),
-		d.SectorID, d.AreaID, d.SectionCodes, isPrimaryInt, isTempInt,
+		d.SectorID, d.AreaID, d.SectionCodes, boolInt(d.IsPrimary), boolInt(d.IsTemporary),
 		d.Reason, byStr, d.CreatedAt, nullTime(d.ExpiresAt),
 		nullTime(d.Rok), boolInt(d.IsticeSObranom), ovisiOZapis(d.OvisiO),
 	)
 	if err != nil {
-		return fmt.Errorf("greška pri spremanju dužnosti: %w", err)
+		return fmt.Errorf("greška pri spremanju dužnosti: %w", bezRacuna(ctx, tx, d.UserID.String(), err))
 	}
-
-	if err := r.recordDuties(ctx, tx, demoted); err != nil {
-		return err
-	}
-	if _, err := r.zapisi(ctx, tx, EntityDuties, d.ID.String(), d); err != nil {
-		return err
-	}
-
-	return tx.Commit()
+	return nil
 }
 
 // UpdateDuty mijenja postojeće zaduženje u mjestu: naziv, ulogu, doseg,
@@ -821,14 +837,10 @@ func (r *UserRepository) UpdateDuty(d *models.Duty) error {
 	}
 	defer tx.Rollback()
 	ctx := context.Background()
-
-	var demoted []string
-	if d.IsPrimary {
-		demoted, err = idsOf(ctx, tx, "SELECT id FROM duties WHERE user_id = ? AND is_primary = 1 AND id <> ?", d.UserID.String(), d.ID.String())
-		if err != nil {
-			return err
-		}
-		_, _ = tx.Exec("UPDATE duties SET is_primary = 0 WHERE user_id = ? AND id <> ?", d.UserID.String(), d.ID.String())
+	prije := procitajPrijeDuznosti(ctx, tx, r.potpis, d.ID.String())
+	demoted, err := skiniPrimarne(ctx, tx, d)
+	if err != nil {
+		return err
 	}
 	_, err = tx.Exec(`
 		UPDATE duties SET title = ?, role = ?, scope_type = ?, sector_id = ?, area_id = ?, section_codes = ?,
@@ -841,7 +853,7 @@ func (r *UserRepository) UpdateDuty(d *models.Duty) error {
 	if err != nil {
 		return fmt.Errorf("greška pri spremanju dužnosti: %w", err)
 	}
-	if err := r.recordDuties(ctx, tx, append(demoted, d.ID.String())); err != nil {
+	if err := r.zapisiDuznost(ctx, tx, d.ID.String(), demoted, prije); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -855,16 +867,20 @@ func (r *UserRepository) RevokeDuty(id uuid.UUID) error {
 	}
 	defer tx.Rollback()
 
-	_, err = tx.Exec("UPDATE duties SET is_active = 0 WHERE id = ?", id.String())
+	if err := r.opozoviDuznost(context.Background(), tx, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// opozoviDuznost je RevokeDuty u transakciji pozivatelja
+func (r *UserRepository) opozoviDuznost(ctx context.Context, tx *sql.Tx, id uuid.UUID) error {
+	prije := procitajPrijeDuznosti(ctx, tx, r.potpis, id.String())
+	_, err := tx.ExecContext(ctx, "UPDATE duties SET is_active = 0 WHERE id = ?", id.String())
 	if err != nil {
 		return err
 	}
-
-	if err := r.recordDuties(context.Background(), tx, []string{id.String()}); err != nil {
-		return err
-	}
-
-	return tx.Commit()
+	return r.zapisiDuznost(ctx, tx, id.String(), nil, prije)
 }
 
 // GetDutiesForUser dohvaća sve aktivne funkcije korisnika

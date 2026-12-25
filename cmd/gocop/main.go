@@ -37,7 +37,6 @@ import (
 	"gocop/internal/posta"
 	"gocop/internal/potrosnja"
 	"gocop/internal/pravilocuvanja"
-	"gocop/internal/prognoza"
 	"gocop/internal/propisi"
 	"gocop/internal/razmjenarijecima"
 	"gocop/internal/repository"
@@ -626,15 +625,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// Knjiga verzija: svaki upis ostavlja verziju u ime ovog čvora
 	recorder := ledger.New(database, *nodeID)
 	recorder.PostaviImeAplikacije("goCOP")
-	// Što ovaj program zna: verzija nepoznatog entiteta ili novije sheme se
-	// sprema i prenosi dalje, ali se javlja da treba nadogradnja. Potvrdama
-	// članstva i paketima prognoze polja se ne prenose iz starih verzija
-	// (potpis pokriva samo ono što je potpisano, paket je neproziran).
-	ledger.PoznatiEntiteti(append(repository.PoznatiEntiteti(),
-		peers.EntityPeers, peers.EntityMemberships, peers.EntityZahtjeviObnove, peers.EntityObavijestiRoka, peers.EntityDogadjajiKljuca,
-		prognoza.EntitetIzdanja, prognoza.EntitetModela, EntitetArhive)...)
-	ledger.BezPrijenosaPolja(peers.EntityMemberships, peers.EntityZahtjeviObnove, prognoza.EntitetIzdanja, prognoza.EntitetModela,
-		repository.EntityPotvrdePrava)
+	postaviEntitete()
 	recorder.NaNovost(func(n ledger.Novost) {
 		log.Printf("razmjena: %s — nadogradi goCOP", n)
 	})
@@ -684,9 +675,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// pretplate računala: bez njih razmjena traži samo zajednički kanal
 	pretplateRacunala := postaviPretplate(peersService, database)
 	// koraci brisanja kanala: bez njih se na Pretplatama nijedan kanal ne
-	// da obrisati
-	if err := prijaviBrisanje(peersService); err != nil {
-		log.Fatalf("Kritična greška (brisanje kanala): %v", err)
+	// da obrisati; i potvrde prava, koje vrijede po potpisu ključem mreže
+	if err := errors.Join(prijaviBrisanje(peersService), prijaviPotvrdePrava(peersService, database)); err != nil {
+		log.Fatalf("Kritična greška (prijave razmjeni): %v", err)
 	}
 	// izdanje putuje u razmjeni, da drugi čvorovi vide tko radi na starijem
 	peersService.PostaviProgram(verzijaPrograma, punaVerzija())
@@ -731,12 +722,12 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	peersService.SetSpremiste(spremiste)
 	var razmjenaArh *razmjenaArhive // arhiva razmjenom; postavlja se kad je poznato gdje arhiva stoji
 	peersService.OnApplied(func(ctx context.Context, versions []ledger.Version) error {
-		return primljeno(ctx, database, recorder, razmjenaArh, versions)
+		return primljeno(ctx, database, recorder, peersService, razmjenaArh, versions)
 	})
 	// Površina se pri pokretanju obnovi iz knjige, da zapela primjena s
 	// prethodne razmjene ne ostavi čvor sa starim stanjem
 	mjerilo.korak("uloge i razmjena")
-	obnovaPriPokretanju(context.Background(), database, recorder)
+	obnovaPriPokretanju(context.Background(), database, recorder, peersService)
 	mjerilo.korak("obnova površine iz knjige")
 	go javiNeispravneUKnjizi(ctx, recorder, ledger.Sada())
 
@@ -1269,6 +1260,13 @@ func prijaviBrisanje(s *peers.Service) error {
 	return brisanjekanala.Prijavi(s)
 }
 
+// prijaviPotvrdePrava prijavljuje razmjeni potvrde prava. Odluka potpisana
+// ključem mreže tada vrijedi čim stigne, i kad verzija koja je nosi ne može u
+// knjigu (repository.ProvjeraPotvrde).
+func prijaviPotvrdePrava(s *peers.Service, baza *sql.DB) error {
+	return s.PrijaviSamostalne(repository.EntityPotvrdePrava, repository.ProvjeraPotvrde(baza))
+}
+
 // potpisStanjaPrava potpisuje stanje prava ključem mreže, kad ga ovo
 // računalo drži (repository.PotpisiStanjePrava), i javlja ishod u dnevnik
 func potpisStanjaPrava(baza *sql.DB, rec *ledger.Recorder, potpis repository.PotpisMreze) func(context.Context) {
@@ -1317,10 +1315,10 @@ func nakonPopisaLozinki(database *sql.DB, upisi func(context.Context) (int, erro
 // zabiljeziPotpisStanja upisuje u dnevnik koliko je potvrda stanja prava
 // potpisano, ili zašto nisu
 func zabiljeziPotpisStanja(n int, err error) {
-	switch {
-	case err != nil:
-		log.Printf("razmjena: potvrde stanja prava ključem mreže nisu potpisane: %v", err)
-	case n > 0:
+	if err != nil {
+		log.Printf("razmjena: potvrde stanja prava ključem mreže nisu sve potpisane: %v", err)
+	}
+	if n > 0 {
 		log.Printf("razmjena: potpisano %d potvrda stanja prava ključem mreže", n)
 	}
 }

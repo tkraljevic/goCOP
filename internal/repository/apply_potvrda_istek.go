@@ -1,0 +1,110 @@
+package repository
+
+// Uprava koja prestane sama, kad joj prođe rok. To nije izmjena ni na jednom
+// računalu, pa je nema tko potpisati, a promjena koja je na računu čekala sad bi
+// prošla bez ičije odluke. Da je čekala, na računalu s ključem mreže i dalje piše u
+// popisu promjena (prava_na_potvrdi), dok se račun ponovno ne izračuna. Zato to
+// računalo prije svakog takvog izračuna pogleda ima li na popisu promjena koje bi
+// prošle samo zbog isteka, i s njima radi kao uz opoziv (UskladiIstekleUprave).
+//
+// Kad se uprava prije toga produlji ili ponovno dodijeli, promjena samo čeka dalje.
+// Druga računala promjenu mogu primijeniti dok im ne stigne odbijanje s računala s
+// ključem.
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"slices"
+
+	"gocop/internal/db"
+	"gocop/internal/ledger"
+)
+
+// UskladiIstekleUprave na računalu s ključem mreže odbija ono što je čekalo na
+// računima kojima je uprava istekla, a ne bi smjelo proći bez odluke. Zove se
+// prije nego što se stanje računa ponovno računa iz knjige: pri pokretanju, prije
+// primjene primljenog i u redovnom krugu privremenih dužnosti. Drugdje, i kad
+// ništa ne čeka, ne radi ništa.
+func UskladiIstekleUprave(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze) error {
+	if !drziKljuc(potpis) {
+		return nil
+	}
+	racuni, err := racuniKojiCekaju(ctx, baza)
+	if err != nil || len(racuni) == 0 {
+		return err
+	}
+	tx, err := baza.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := uskladiIstekle(ctx, tx, rec, potpis); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// UskladiIstekle je UskladiIstekleUprave s potpisom ovog repozitorija
+func (r *UserRepository) UskladiIstekle(ctx context.Context) error {
+	return UskladiIstekleUprave(ctx, r.db, r.rec, r.potpis)
+}
+
+// racuniKojiCekaju su oznake računa na kojima po popisu nešto čeka odluku
+func racuniKojiCekaju(ctx context.Context, q db.Execer) ([]string, error) {
+	return idsOf(ctx, q, `SELECT DISTINCT entity_id FROM prava_na_potvrdi WHERE entity = ? AND stanje = ? ORDER BY entity_id`,
+		EntityUsers, PravaCeka)
+}
+
+// uskladiIstekle je UskladiIstekleUprave u transakciji pozivatelja
+func uskladiIstekle(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) error {
+	racuni, err := racuniKojiCekaju(ctx, tx)
+	prije := procitajPrije(ctx, tx, potpis, racuni...)
+	err = errors.Join(err, prije.err)
+	for _, p := range prije.racuni {
+		if err != nil || !p.istekla {
+			continue
+		}
+		err = p.uskladiBezUprave(ctx, tx, rec, potpis)
+		if err == nil {
+			err = p.potpisiProslu(ctx, tx, rec, potpis)
+		}
+		if err == nil { // potpis počinje novo razdoblje, kao u uskladiBezUprave
+			err = p.odbijProsle(ctx, tx, rec, potpis)
+		}
+		if err == nil {
+			err = obnoviUSavepointu(ctx, tx, EntityUsers, p.id)
+		}
+	}
+	return err
+}
+
+// potpisiProslu potpisuje zadnju promjenu koja je čekala, a istekom uprave smije
+// proći: isključenje ili brisanje računa. Istek na drugim računalima ne pokreće
+// ponovni izračun računa kao opoziv, pa bi ondje i dalje čekala, a račun bi ostao
+// uključen do idućeg pokretanja programa.
+func (p racunPrije) potpisiProslu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) error {
+	s, _, err := stanjeIzKnjige(ctx, tx, ogradePrava[EntityUsers], EntityUsers, p.id)
+	for j := len(s.verzije) - 1; err == nil && j >= 0; j-- {
+		if i := &s.verzije[j]; i.stanje == "" && slices.Contains(p.ceka, i.v.VersionID) {
+			return vlastitaPrava{v: &i.v, prava: i.prava}.potpisiBezSata(ctx, tx, rec, potpis)
+		}
+	}
+	return err
+}
+
+// uzIsteklu dopunjava račun koji po satu više nema upravu: kad na popisu čeka
+// promjena koja bi sad prošla, uprava je istekla, a račun još nije usklađen. Do
+// tada se s njim radi kao da upravu ima.
+func (p racunPrije) uzIsteklu(ctx context.Context, tx *sql.Tx, s stanjePrava) (racunPrije, error) {
+	cekale, err := idsOf(ctx, tx, `SELECT version_id FROM prava_na_potvrdi WHERE entity = ? AND entity_id = ? AND stanje = ?`,
+		EntityUsers, p.id, PravaCeka)
+	cekale = slices.DeleteFunc(cekale, func(v string) bool {
+		i, ima := s.ishod(v)
+		return !ima || i.stanje != ""
+	})
+	if len(cekale) > 0 {
+		p.uprava, p.istekla, p.ceka = true, true, append(p.ceka, cekale...)
+	}
+	return p, err
+}

@@ -5,7 +5,6 @@ package peers
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -286,6 +285,42 @@ func TestUzKriveSamoPraceniKanali(t *testing.T) {
 	}
 }
 
+// Opoziv i članstvo koji su u knjizi samo u verziji s nečitljivim vremenom
+// vrijede, ali drugima ne idu, pa ih računalo upiše kao svoju verziju
+func TestPotvrdaSamoUNecitljivojVerziji(t *testing.T) {
+	for _, kad := range []time.Time{nakraj, time.Date(0, 6, 1, 0, 0, 0, 0, time.UTC)} {
+		osn, cl := mrezaPotvrda(t, "laptop-b", "laptop-d")
+		b, d := cl[0], cl[1]
+		x := rubniCvor(t, "laptop-x")
+		m, err := osn.network.Admit("laptop-x", x.javni(), "ured-a", MembershipValidity)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, k := range []struct {
+			entitet string
+			v       ledger.Version
+		}{
+			{EntityMemberships, clanstvoUVerziji(t, m)},
+			{EntityOpozivi, opozivUVerziji(t, OpozivClanstva, d, osn, true)},
+		} {
+			upisiStalno(t, b, k.v)
+			nastalaU(t, b, k.v.VersionID, kad)
+			prije := len(verzijeEntiteta(t, b, k.entitet))
+			for range 2 {
+				if err := b.potvrdeZaTest(k.v); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if n := len(verzijeEntiteta(t, b, k.entitet)) - prije; n != 1 {
+				t.Errorf("%s: upisano %d", k.entitet, n)
+			}
+		}
+		if pusta(t, b, d) || !pusta(t, b, x) {
+			t.Error("opozvano računalo je član, ili primljeno nije")
+		}
+	}
+}
+
 // Zapisi mreže u verziji s nečitljivim vremenom ne odlučuju: zahtjev za
 // obnovu, događaj s ključem, poslana obavijest i ranija ovlast
 func TestZapisiMrezeUNecitljivojVerziji(t *testing.T) {
@@ -448,70 +483,6 @@ func spomeniciKanala(t *testing.T, s *Service, kanal string) map[zapisKnjige]boo
 		t.Fatal(err)
 	}
 	return v.spomenici
-}
-
-// mrezaPotvrda: osnivač i članovi, svi poznaju članstva svih
-func mrezaPotvrda(t *testing.T, imena ...string) (osn *Service, cl []*Service) {
-	t.Helper()
-	osn = rubnaMreza(t, "ured-a")
-	for _, ime := range imena {
-		c := rubniCvor(t, ime)
-		primiIzravno(t, osn, c)
-		cl = append(cl, c)
-	}
-	for _, c := range cl {
-		razgovaraj(t, c, osn)
-	}
-	return osn, cl
-}
-
-// pusta: računalo s na vratima razmjene priznaje računalo x
-func pusta(t *testing.T, s, x *Service) bool {
-	t.Helper()
-	id, err := s.oznakaDokazanog(ctxRub, x.javni(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return id == x.node.ID
-}
-
-// verzijeEntiteta su verzije entiteta u knjizi čvora s, redom nastanka
-func verzijeEntiteta(t *testing.T, s *Service, entitet string) (out []ledger.Version) {
-	t.Helper()
-	rows, err := s.db.Query(`SELECT version_id, entity_id, node_id, payload FROM record_versions WHERE entity = ? ORDER BY version_id`, entitet)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		v := ledger.Version{Entity: entitet}
-		var payload string
-		if err := rows.Scan(&v.VersionID, &v.EntityID, &v.NodeID, &payload); err != nil {
-			t.Fatal(err)
-		}
-		v.Payload = json.RawMessage(payload)
-		out = append(out, v)
-	}
-	return out
-}
-
-// sadrzajKnjige su svi retci knjige čvora s po oznaci
-func sadrzajKnjige(t *testing.T, s *Service) map[string]string {
-	t.Helper()
-	rows, err := s.db.Query(`SELECT version_id, entity || '|' || entity_id || '|' || node_id || '|' || payload || '|' || potpis FROM record_versions`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	out := map[string]string{}
-	for rows.Next() {
-		var id, x string
-		if err := rows.Scan(&id, &x); err != nil {
-			t.Fatal(err)
-		}
-		out[id] = x
-	}
-	return out
 }
 
 // Verzija iz knjige pribroji se retku koji je u zapisu od danas; bez njega je

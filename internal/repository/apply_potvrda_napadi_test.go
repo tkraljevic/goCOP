@@ -131,6 +131,7 @@ func TestPotvrdaKljucemOduzimanjeNePonistavaStaraPrava(t *testing.T) {
 		t.Run(s.naziv, func(t *testing.T) {
 			m := novaMreza(t, laptopMreze, treceRacunalo)
 			k, n, c := m.kljucem, m.ostala[0], m.ostala[1]
+			uzDrugogAdministratora(t, k)
 			u := noviRacun("mmarkic")
 			u.IsGlobalAdmin = s.admin
 			nuzno(t, m.racuni(k).CreateUser(&u, nil))
