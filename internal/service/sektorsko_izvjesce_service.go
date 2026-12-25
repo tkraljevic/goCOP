@@ -313,9 +313,9 @@ func zaIzvjesceDana(e models.JournalEntry, dan time.Time) bool {
 }
 
 // dnevniciZaDan su dnevnici COP-a sektora u kojima može biti zapisa tog dana:
-// svi otvoreni i zaključeni koji su tog dana trajali, od najnovijeg. Na
-// prijelazu godine izvješće za 31. 12. tako nalazi zapise u starom dnevniku
-// i kad je novi već otvoren. Prijepisi ne ulaze.
+// svi otvoreni i zaključeni koji mogu imati zapis s tim danom, od najnovijeg.
+// Na prijelazu godine izvješće za 31. 12. tako nalazi zapise u starom
+// dnevniku i kad je novi već otvoren. Prijepisi ne ulaze.
 func (s *IzvjescaService) dnevniciZaDan(ctx context.Context, sektor string, dan time.Time) ([]models.Journal, error) {
 	if s.journals == nil || sektor == "" {
 		return nil, nil
@@ -325,15 +325,20 @@ func (s *IzvjescaService) dnevniciZaDan(ctx context.Context, sektor string, dan 
 		return nil, err
 	}
 	return slices.DeleteFunc(svi, func(j models.Journal) bool {
-		return j.Reconstruction || (j.EndedAt != nil && !trajaoNaDan(j, dan))
+		return j.Reconstruction || !mozeImatiZapisDana(j, dan)
 	}), nil
 }
 
-// trajaoNaDan javlja je li zaključen dnevnik tog dana trajao; dan otvaranja i
-// dan zaključenja se broje
-func trajaoNaDan(j models.Journal, dan time.Time) bool {
-	d := kljucDana(dan)
-	return d <= kljucDana(*j.EndedAt) && (j.StartedAt == nil || d >= kljucDana(*j.StartedAt))
+// mozeImatiZapisDana javlja može li u dnevniku biti zapisa tog dana. Otvoren
+// ga može imati uvijek, a zaključen od dana otvaranja do sedam dana poslije
+// zaključenja: obavijest o aktu nosi dan od kojeg akt vrijedi, a on smije
+// biti toliko unaprijed (vrijediNajviseUnaprijed).
+func mozeImatiZapisDana(j models.Journal, dan time.Time) bool {
+	if j.EndedAt == nil {
+		return true
+	}
+	d, najdalje := kljucDana(dan), j.EndedAt.In(models.Zagreb).AddDate(0, 0, int(vrijediNajviseUnaprijed.Hours()/24))
+	return d <= kljucDana(najdalje) && (j.StartedAt == nil || d >= kljucDana(*j.StartedAt))
 }
 
 // naziviPodrucja su nazivi branjenih područja iz registra dionica; kad se
