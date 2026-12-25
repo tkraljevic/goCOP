@@ -25,6 +25,7 @@ import (
 	"github.com/google/uuid"
 
 	"gocop/internal/models"
+	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
 	"gocop/internal/slike"
 )
@@ -61,6 +62,7 @@ type ObilasciRepo interface {
 // ObilasciDeps je što uvoz treba od programa
 type ObilasciDeps struct {
 	Vodocuvar ObilasciRepo
+	Knjiga    Knjiga                   // zna što je u goCOP-u obrisano
 	Korisnici map[string]KorisnikUvoza // po imenu i prezimenu kako stoji u Directusu
 	Podrucja  map[string]int           // područje po vodočuvaru (ime), 0 = iz sektora
 	Sektor    string
@@ -82,17 +84,23 @@ type ObilasciReport struct {
 	Listova, SOdgovorom, BezOdgovora, Slika, SObuhvatom int
 	VrijemeIzEvidencije, VrijemeIzArhive                int
 	Dopunjeno                                           int // preneseni obilasci kojima su stigle fotografije, broje se i pod Postoje
-	Nepoznati                                           map[string]int
-	Upozorenja                                          []string // primjedbe na izvoz koje uvoz ne prekidaju
-	osobe                                               poOsobi
-	DryRun                                              bool
+	// NaPredanomListu su obilasci dana za koji je vodočuvar u goCOP-u već
+	// predao svoj list, a Obrisano obilasci dana kojem je list ondje obrisan;
+	// uvoz ih preskače
+	NaPredanomListu, Obrisano int
+	Razlike                   []string // preneseni obilasci kojima se tekst razlikuje od BP16
+	Nepoznati                 map[string]int
+	Upozorenja                []string // primjedbe na izvoz koje uvoz ne prekidaju
+	osobe                     poOsobi
+	DryRun                    bool
 }
 
 // Summary sažima izvješće u jedan redak
 func (r ObilasciReport) Summary() string {
 	return fmt.Sprintf("%d obilazaka: %d %s, %d već postoji, %d još u planu, %d preskočeno zbog osobe; %d listova, %d s odgovorom, %d bez odgovora, %d fotografija, %d s ucrtanim obuhvatom",
 		r.Ukupno, r.Upisano, upisanoIliZaUpis(r.DryRun), r.Postoje, r.Preskoceno, r.BezKorisnika, r.Listova, r.SOdgovorom, r.BezOdgovora, r.Slika, r.SObuhvatom) +
-		fmt.Sprintf("; vrijeme: %d iz evidencije, %d iz arhive", r.VrijemeIzEvidencije, r.VrijemeIzArhive)
+		fmt.Sprintf("; vrijeme: %d iz evidencije, %d iz arhive", r.VrijemeIzEvidencije, r.VrijemeIzArhive) +
+		akoIma(", na danima kojima je list već predan %d", r.NaPredanomListu) + akoIma(tekstObrisano, r.Obrisano) + akoIma(tekstRazlika, len(r.Razlike))
 }
 
 // PoOsobi je tablica upisanog po osobi i branjenom području
@@ -160,8 +168,8 @@ func obilasciPoDanu(zbirke procitano) []obilazakRow {
 }
 
 // uvezi prenosi jedan obilazak. Prenesenom dopuni fotografije koje mu
-// nedostaju, a preskače obilazak koji je još u planu i onaj kojem se ne zna
-// vodočuvar ili dan.
+// nedostaju, a preskače obilazak koji je još u planu, onaj kojem se ne zna
+// vodočuvar ili dan i onaj čiji list dana više ne prima upis.
 func (u *uvozObilazaka) uvezi(ctx context.Context, o obilazakRow) error {
 	izvor := fmt.Sprintf("bp16:evidencije_obilaska:%d", o.ID)
 	prenesen, err := u.deps.Vodocuvar.ZadatakPoIzvoru(ctx, izvor)
@@ -175,8 +183,42 @@ func (u *uvozObilazaka) uvezi(ctx context.Context, o obilazakRow) error {
 	if !ok {
 		return nil
 	}
-	return u.prenesi(ctx, o, k, u.zadatak(o, izvor, k, dan))
+	l, prima, err := u.listZaUpis(ctx, k, dan)
+	if err != nil || !prima {
+		return err
+	}
+	return u.prenesi(ctx, o, k, u.zadatak(o, izvor, k, dan), l)
 }
+
+// listZaUpis je list koji vodočuvar za taj dan već ima, nil kad ga nema, i
+// prima li obilazak. List koji je vodočuvar sam predao ne prima: potpisani
+// izvornik obilaska nema, pa bi se list i izvornik razišli. Ne vraća se ni
+// list koji je u goCOP-u obrisan.
+func (u *uvozObilazaka) listZaUpis(ctx context.Context, k KorisnikUvoza, dan time.Time) (*models.VodocuvarskiList, bool, error) {
+	l, err := u.deps.Vodocuvar.ZaDan(ctx, k.ID, dan)
+	if err != nil {
+		return nil, false, fmt.Errorf("list dana: %w", err)
+	}
+	opis := k.Ime + ", list od " + dan.In(models.Zagreb).Format("2. 1. 2006.")
+	if l != nil {
+		if !potpisan(l) {
+			return l, true, nil
+		}
+		u.rep.NaPredanomListu++
+		u.rep.Nepoznati[opis+" već je predan u goCOP-u"]++
+		return nil, false, nil
+	}
+	obrisan, err := obrisanoUKnjizi(ctx, u.deps.Knjiga, repository.EntityVodocuvarski, models.IDListaVodocuvara(k.ID, dan))
+	if obrisan {
+		u.rep.Obrisano++
+		u.rep.Nepoznati[opis+" obrisan je u goCOP-u"]++
+	}
+	return nil, !obrisan, err
+}
+
+// potpisan javlja da je list predao sam vodočuvar; prenesen list nije
+// potpisan
+func potpisan(l *models.VodocuvarskiList) bool { return l.Predan() && !l.Rekonstrukcija }
 
 // osobaIDan nalazi vodočuvara, s područjem i sektorom, i dan obilaska.
 // Obilazak koji je još u planu (kad se uvoze samo arhivirani), obilazak
@@ -253,29 +295,46 @@ func zadanoAt(o obilazakRow, dan time.Time) time.Time {
 // ne stoji kao neobavljen, nego kao zadatak bez odgovora, s objašnjenjem
 // zašto ga nema.
 func (u *uvozObilazaka) odgovor(z *models.Zadatak, o obilazakRow, dan time.Time) {
-	odgovor := sredi(o.Napomena)
-	if odgovor == "" {
-		z.Status, z.Obavljeno = models.ZadatakBezOdgovora, models.ObjasnjenjeBezOdgovora
+	z.Obavljeno = odgovorObilaska(o)
+	if sredi(o.Napomena) == "" {
+		z.Status = models.ZadatakBezOdgovora
 		u.rep.BezOdgovora++
 		return
 	}
-	z.Status, z.Obavljeno = models.ZadatakObavljen, odgovor
+	z.Status = models.ZadatakObavljen
 	kad := dan
 	z.ObavljenoAt = &kad
 	u.rep.SOdgovorom++
 }
 
+// odgovorObilaska je što je vodočuvar zatekao, a kad ništa nije upisao,
+// objašnjenje zašto odgovora nema
+func odgovorObilaska(o obilazakRow) string {
+	if s := sredi(o.Napomena); s != "" {
+		return s
+	}
+	return models.ObjasnjenjeBezOdgovora
+}
+
+// poljaObilaska su tekstovi i vrijeme obilaska, iz BP16 i iz goCOP-a
+func poljaObilaska(o obilazakRow, z *models.Zadatak) []polje {
+	return []polje{
+		{"zadatak", sredi(o.Opis), z.Tekst},
+		{"odgovor", odgovorObilaska(o), z.Obavljeno},
+		{"početak", sat(o.VrijemeOd), z.Od},
+		{"svršetak", sat(o.VrijemeDo), z.Do},
+	}
+}
+
 // prenesi upisuje nov obilazak: fotografije, list dana i zadatak. Suhi
 // prolaz samo broji.
-func (u *uvozObilazaka) prenesi(ctx context.Context, o obilazakRow, k KorisnikUvoza, z *models.Zadatak) error {
+func (u *uvozObilazaka) prenesi(ctx context.Context, o obilazakRow, k KorisnikUvoza, z *models.Zadatak, l *models.VodocuvarskiList) error {
 	// fotografije obilaska: smanjene, u spremište sadržaja, kao prilozi lista
 	prilozi, bajtovi := fotografijeObilaska(ctx, u.deps, o, z.Izvor, z.ID, nil, u.logf)
 	u.rep.Slika += len(prilozi)
 	if u.deps.DryRun {
-		if err := u.prebrojiList(ctx, o, k, z); err != nil {
-			return err
-		}
-	} else if err := u.upisi(ctx, o, k, z, prilozi, bajtovi); err != nil {
+		u.prebrojiList(o, k, l)
+	} else if err := upisiObilazak(ctx, u.deps.Vodocuvar, u.listDana(ctx, o, k, z, l), z, prilozi, bajtovi); err != nil {
 		return err
 	}
 	u.rep.Upisano++
@@ -283,46 +342,25 @@ func (u *uvozObilazaka) prenesi(ctx context.Context, o obilazakRow, k KorisnikUv
 	return nil
 }
 
-// upisi stavlja obilazak na list dana i sprema ga
-func (u *uvozObilazaka) upisi(ctx context.Context, o obilazakRow, k KorisnikUvoza, z *models.Zadatak, prilozi []models.PrilogLista, bajtovi [][]byte) error {
-	l, err := u.listDana(ctx, o, k, z)
-	if err != nil {
-		return err
-	}
-	return upisiObilazak(ctx, u.deps.Vodocuvar, l, z, prilozi, bajtovi)
-}
-
 // prebrojiList broji list koji bi uvoz otvorio i vrijeme koje bi na njega
 // upisao; vrijeme iz arhive pregled ne dohvaća, pa ga i ne broji
-func (u *uvozObilazaka) prebrojiList(ctx context.Context, o obilazakRow, k KorisnikUvoza, z *models.Zadatak) error {
+func (u *uvozObilazaka) prebrojiList(o obilazakRow, k KorisnikUvoza, l *models.VodocuvarskiList) {
 	kljuc := k.ID + "|" + o.Datum
-	if u.prebrojeni[kljuc] {
-		return nil
+	if l != nil || u.prebrojeni[kljuc] {
+		return
 	}
 	u.prebrojeni[kljuc] = true
-	l, err := u.deps.Vodocuvar.ZaDan(ctx, k.ID, z.Za)
-	if err != nil {
-		return fmt.Errorf("list dana: %w", err)
-	}
-	if l != nil {
-		return nil
-	}
 	u.rep.Listova++
 	if u.vrijeme[o.Datum].Prilike != "" {
 		u.rep.VrijemeIzEvidencije++
 	}
-	return nil
 }
 
-// listDana je list vodočuvara za dan obilaska: postojeći, a bez njega nov,
+// listDana je list vodočuvara za dan obilaska: postojeći l, a bez njega nov,
 // označen kao rekonstrukcija
-func (u *uvozObilazaka) listDana(ctx context.Context, o obilazakRow, k KorisnikUvoza, z *models.Zadatak) (*models.VodocuvarskiList, error) {
-	l, err := u.deps.Vodocuvar.ZaDan(ctx, k.ID, z.Za)
-	if err != nil {
-		return nil, fmt.Errorf("list dana: %w", err)
-	}
+func (u *uvozObilazaka) listDana(ctx context.Context, o obilazakRow, k KorisnikUvoza, z *models.Zadatak, l *models.VodocuvarskiList) *models.VodocuvarskiList {
 	if l != nil {
-		return l, nil
+		return l
 	}
 	l = &models.VodocuvarskiList{
 		UserID: k.ID, Ime: k.Ime, Sektor: z.Sektor, AreaID: z.AreaID, Datum: z.Za,
@@ -331,7 +369,7 @@ func (u *uvozObilazaka) listDana(ctx context.Context, o obilazakRow, k KorisnikU
 	}
 	u.vrijemeNaList(ctx, l, o.Datum)
 	u.rep.Listova++
-	return l, nil
+	return l
 }
 
 // vrijemeNaList upisuje na nov list vrijeme i vodostaje dana iz stare
@@ -392,7 +430,11 @@ func staviFotografije(l *models.VodocuvarskiList, prilozi []models.PrilogLista) 
 // (Odluke (13. 10. 2026.)). Zadatak ostaje kakav jest.
 func (u *uvozObilazaka) dopuni(ctx context.Context, o obilazakRow, izvor string, z *models.Zadatak) error {
 	u.rep.Postoje++
-	u.rep.osobe.redak(u.osobe.imena[o.Dodijeljeno], z.AreaID).Postoji++
+	ime := u.osobe.imena[o.Dodijeljeno]
+	u.rep.osobe.redak(ime, z.AreaID).Postoji++
+	if r := drugacije(poljaObilaska(o, z)); r != "" {
+		u.rep.Razlike = append(u.rep.Razlike, fmt.Sprintf("obilazak %d, %s, %s: %s", o.ID, ime, o.Datum, r))
+	}
 	l, err := u.listObilaska(ctx, o, z)
 	if err != nil || l == nil {
 		return err
@@ -430,6 +472,9 @@ func (u *uvozObilazaka) listObilaska(ctx context.Context, o obilazakRow, z *mode
 	switch {
 	case l == nil:
 		u.logf("  obilazak %d: list na koji je prenesen više ne postoji, pa fotografije koje nedostaju nisu dodane", o.ID)
+		return nil, nil
+	case potpisan(l):
+		u.logf("  obilazak %d: list na koji je prenesen u međuvremenu je predan, pa fotografije koje nedostaju nisu dodane", o.ID)
 		return nil, nil
 	case !slices.ContainsFunc(l.Zadaci, func(s models.ZadatakNaListu) bool { return s.ID == z.ID }):
 		u.logf("  obilazak %d: zadatak više nije na listu na koji je prenesen, pa fotografije koje nedostaju nisu dodane", o.ID)

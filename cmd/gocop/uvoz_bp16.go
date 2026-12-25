@@ -178,7 +178,7 @@ func uveziPrijaveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.
 		datoteka = httpSrc.Asset
 	}
 	rep, err := bp16.RunPrijave(context.Background(), src, bp16.PrijaveDeps{
-		Prijave: repository.NewPrijavaRepository(database, recorder), Korisnici: korisnici,
+		Prijave: repository.NewPrijavaRepository(database, recorder), Knjiga: recorder, Korisnici: korisnici,
 		Podrucja: map[string]int{"KARAŠICA SEKTOR": 16, "DRAVSKI SEKTOR": 34, "DUNAVSKI SEKTOR - SJEVER": 34, "DUNAVSKI SEKTOR - JUG": 34},
 		Sektor:   "B", Cvor: node.ID, Datoteka: datoteka, DryRun: !z.csvWrite, Log: log.Printf,
 		// uvezene prijave: PDF iz podataka nosi slike, pa se izvorne ne čuvaju;
@@ -214,7 +214,7 @@ func uveziObilaskeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16
 	}
 	meteo := meteoObilazaka(orgRepo)
 	rep, err := bp16.RunObilasci(context.Background(), src, bp16.ObilasciDeps{
-		Vodocuvar: repository.NewVodocuvarRepository(database, recorder),
+		Vodocuvar: repository.NewVodocuvarRepository(database, recorder), Knjiga: recorder,
 		Korisnici: korisnici, Sektor: "B", Cvor: node.ID, Datoteka: datoteka,
 		SamoArhivirane: true, Meteo: meteo, DryRun: !z.csvWrite, Log: log.Printf,
 	})
@@ -298,7 +298,7 @@ func uveziDnevnikeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16
 		return nil, fmt.Errorf("čitanje područja: %w", err)
 	}
 	rep, err := bp16.RunJournals(context.Background(), src, bp16.JournalDeps{
-		Journals: journalRepo, Maintenance: maintenanceRepo, Waters: watercourseRepo, Structures: structureRepo,
+		Journals: journalRepo, Maintenance: maintenanceRepo, Waters: watercourseRepo, Structures: structureRepo, Knjiga: o.knjiga,
 		Areas: areas, AreaID: 16, DryRun: !z.csvWrite,
 	})
 	return rep, err

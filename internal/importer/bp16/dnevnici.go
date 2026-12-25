@@ -15,14 +15,14 @@ import (
 type postojeciDnevnik struct {
 	dnevnik   *models.Journal // nil kad ga još nema
 	listovi   map[string]bool
-	upisi     map[string]bool
+	upisi     map[string]models.JournalEntry
 	brojLista int // najveći zauzeti broj lista
 	brojUpisa int // najveći zauzeti broj upisa
 }
 
 // citajDnevnik čita dnevnik s brojevima i oznakama listova i upisa
 func citajDnevnik(ctx context.Context, repo *repository.JournalRepository, id string) (postojeciDnevnik, error) {
-	p := postojeciDnevnik{listovi: map[string]bool{}, upisi: map[string]bool{}}
+	p := postojeciDnevnik{listovi: map[string]bool{}, upisi: map[string]models.JournalEntry{}}
 	var err error
 	if p.dnevnik, err = repo.GetJournal(ctx, id); err != nil {
 		return p, fmt.Errorf("čitanje dnevnika: %w", err)
@@ -39,7 +39,7 @@ func citajDnevnik(ctx context.Context, repo *repository.JournalRepository, id st
 		return p, fmt.Errorf("čitanje upisa dnevnika: %w", err)
 	}
 	for _, u := range upisi {
-		p.upisi[u.ID], p.brojUpisa = true, max(p.brojUpisa, u.Number)
+		p.upisi[u.ID], p.brojUpisa = u, max(p.brojUpisa, u.Number)
 	}
 	return p, nil
 }
@@ -54,19 +54,30 @@ type uvozDnevnika struct {
 	dnevnik models.Journal
 	postoji postojeciDnevnik
 	list    *models.JournalSheet // list na koji ide sljedeći upis
+	obrisan bool                 // dnevnik je u goCOP-u obrisan
 }
 
-// noviUvozDnevnika čita što dnevnik j već ima
+// noviUvozDnevnika čita što dnevnik j već ima. Dnevnik obrisan u goCOP-u
+// izvješće navodi, a uvoz ga ne vraća.
 func noviUvozDnevnika(ctx context.Context, deps JournalDeps, rep *JournalReport, j models.Journal) (*uvozDnevnika, error) {
-	p, err := citajDnevnik(ctx, deps.Journals, j.ID)
-	return &uvozDnevnika{ctx: ctx, deps: deps, rep: rep, dnevnik: j, postoji: p}, err
+	u := &uvozDnevnika{ctx: ctx, deps: deps, rep: rep, dnevnik: j}
+	var err error
+	if u.obrisan, err = obrisanoUKnjizi(ctx, deps.Knjiga, repository.EntityJournals, j.ID); err != nil {
+		return u, err
+	}
+	if u.obrisan {
+		rep.Obrisano = append(rep.Obrisano, "dnevnik "+j.Title)
+		return u, nil
+	}
+	u.postoji, err = citajDnevnik(ctx, deps.Journals, j.ID)
+	return u, err
 }
 
 // razdobljeNovih je prvi i zadnji dan zapisa kojih u dnevniku još nema;
 // zapisi idu po danu
 func (u *uvozDnevnika) razdobljeNovih(zbirka string, zapisi []evRow) (od, do time.Time, ima bool) {
 	for _, r := range zapisi {
-		if u.postoji.upisi[oznakaUpisa(zbirka, r.ID)] {
+		if _, postoji := u.postoji.upisi[oznakaUpisa(zbirka, r.ID)]; postoji {
 			continue
 		}
 		do = danEvidencije(r.Datum)
@@ -141,19 +152,28 @@ func (u *uvozDnevnika) osigurajList() error {
 		ID: db.StableID("bp16-note", sh.ID).String(), Kind: models.EntryKindNote, Side: models.EntrySideSupervisor,
 		Text: ReconstructionNote, UserName: "goCOP — uvoz iz evidencije", CreatedAt: sh.Date.Add(6 * time.Hour).UTC(),
 	}
-	if u.postoji.upisi[napomena.ID] {
+	if _, postoji := u.postoji.upisi[napomena.ID]; postoji {
 		return nil
 	}
 	u.rep.Notes++
 	return u.spremiUpis(&napomena)
 }
 
-// vecPostoji javlja je li upis već u dnevniku i broji ga
-func (u *uvozDnevnika) vecPostoji(id string) bool {
-	if !u.postoji.upisi[id] {
+// vecPostoji javlja je li upis evidencije već u dnevniku, broji ga i zapiše
+// po čemu se razlikuje od evidencije
+func (u *uvozDnevnika) vecPostoji(id string, r evRow) bool {
+	e, postoji := u.postoji.upisi[id]
+	if !postoji {
 		return false
 	}
 	u.rep.PostojiUpisa++
+	if razlika := drugacije([]polje{
+		{"dan", r.Datum, e.Date.In(models.Zagreb).Format("2006-01-02")},
+		{"tekst", tekstPolja(r.Upis), e.Text},
+		{"mjesto", tekstPolja(r.Lokacija), e.Place},
+	}); razlika != "" {
+		u.rep.Razlike = append(u.rep.Razlike, fmt.Sprintf("%s, upis %d (u BP16 zapis %d od %s): %s", u.dnevnik.Title, e.Number, r.ID, r.Datum, razlika))
+	}
 	return true
 }
 
@@ -168,18 +188,19 @@ func (u *uvozDnevnika) dodaj(e *models.JournalEntry) error {
 
 // spremiUpis daje upisu list i sljedeći broj u dnevniku, pa ga upisuje
 func (u *uvozDnevnika) spremiUpis(e *models.JournalEntry) error {
-	u.postoji.upisi[e.ID] = true
+	u.postoji.upisi[e.ID] = *e
 	u.postoji.brojUpisa++
 	e.JournalID, e.SheetID, e.Number, e.Date = u.dnevnik.ID, u.list.ID, u.postoji.brojUpisa, u.list.Date
 	return u.spremi(func() error { return u.deps.Journals.SaveEntry(u.ctx, e) })
 }
 
-// opisPostojeceg je dio sažetka o onome što je goCOP već imao; prazan kad
-// nije imao ništa
+// opisPostojeceg je dio sažetka o onome što je goCOP već imao ili što je u
+// njemu obrisano; prazan kad nije imao ništa
 func (r JournalReport) opisPostojeceg() string {
-	if r.PostojiDnevnika == 0 {
-		return ""
+	s := akoIma(tekstObrisano, len(r.Obrisano))
+	if r.PostojiDnevnika > 0 {
+		s += fmt.Sprintf("; već postoji i ostaje kakvo jest: %d dnevnika, %d listova, %d upisa",
+			r.PostojiDnevnika, r.PostojiListova, r.PostojiUpisa)
 	}
-	return fmt.Sprintf("; već postoji i ostaje kakvo jest: %d dnevnika, %d listova, %d upisa",
-		r.PostojiDnevnika, r.PostojiListova, r.PostojiUpisa)
+	return s + akoIma(tekstRazlika, len(r.Razlike))
 }

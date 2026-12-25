@@ -77,6 +77,7 @@ type JournalDeps struct {
 	Maintenance *repository.MaintenanceRepository
 	Waters      *repository.WatercourseRepository
 	Structures  *repository.StructureRepository
+	Knjiga      Knjiga // zna što je u goCOP-u obrisano
 	Areas       []models.Area
 	AreaID      int
 	DryRun      bool
@@ -101,6 +102,10 @@ type JournalReport struct {
 	PostojiDnevnika int
 	PostojiListova  int
 	PostojiUpisa    int
+	// Obrisano su dnevnici i lokacije koje je netko u goCOP-u obrisao, a
+	// Razlike preneseni upisi koji se razlikuju od evidencije
+	Obrisano []string
+	Razlike  []string
 }
 
 // Summary sažima izvješće u jedan redak
@@ -345,6 +350,13 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 			mw.Seq = strings.TrimSpace(*v.Stavka)
 		}
 		mw.ID = repository.MaintainedWaterID(deps.AreaID, name)
+		if obrisana, err := obrisanoUKnjizi(ctx, deps.Knjiga, repository.EntityMaintainedWaters, mw.ID); err != nil {
+			return "", err
+		} else if obrisana {
+			rep.Obrisano = append(rep.Obrisano, "lokacija "+name)
+			locFor[id] = ""
+			return "", nil
+		}
 		rep.NewLocations = append(rep.NewLocations, fmt.Sprintf("%s %s [%s %s]", program, name, order, kind))
 		if !deps.DryRun {
 			if embankment {
@@ -430,6 +442,9 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 			if err != nil {
 				return rep, err
 			}
+			if u.obrisan {
+				continue
+			}
 			if err := u.spremiZaglavlje(u.razdobljeNovih(prog.collection, byYear[y])); err != nil {
 				return rep, err
 			}
@@ -479,7 +494,7 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 				}
 				// postojeći upis se ne dira, a zauzima mjesto na svom listu
 				entryID := oznakaUpisa(prog.collection, r.ID)
-				if u.vecPostoji(entryID) {
+				if u.vecPostoji(entryID, r) {
 					continue
 				}
 				if side == models.EntrySideSupervisor {

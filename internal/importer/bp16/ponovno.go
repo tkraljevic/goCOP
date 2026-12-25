@@ -52,6 +52,25 @@ func opisRazlike(polja []polje) string {
 	return strings.Join(out, "; ")
 }
 
+// drugacije su nazivi polja koja se razlikuju, za zapise s dugim tekstom
+func drugacije(polja []polje) string {
+	var out []string
+	for _, p := range polja {
+		if p.bp16 != p.gocop {
+			out = append(out, p.naziv)
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// akoIma je dio sažetka koji se piše samo kad je broj veći od nule
+func akoIma(tekst string, n int) string {
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(tekst, n)
+}
+
 func iliCrtica(s string) string {
 	if s == "" {
 		return "–"
@@ -310,21 +329,14 @@ func nosiPodatke(rd models.Reading) bool {
 	return rd.ImaSadrzaj() || rd.HasAgHours()
 }
 
+const (
+	tekstObrisano = ", obrisano u goCOP-u %d"
+	tekstRazlika  = ", uvezeno prije, a razlikuje se od BP16 %d"
+)
+
 // opisPreskocenog je dio sažetka o obrisanom, istom trenutku i razlikama;
 // prazan kad ih nema
 func (r Report) opisPreskocenog() string {
-	s := ""
-	for _, b := range []struct {
-		tekst string
-		n     int
-	}{
-		{", obrisano u goCOP-u %d", r.Obrisano},
-		{", vodostaja za trenutak koji letva već ima %d", r.IstiTrenutak},
-		{", uvezeno prije, a razlikuje se od BP16 %d", len(r.Razlike)},
-	} {
-		if b.n > 0 {
-			s += fmt.Sprintf(b.tekst, b.n)
-		}
-	}
-	return s
+	return akoIma(tekstObrisano, r.Obrisano) + akoIma(", vodostaja za trenutak koji letva već ima %d", r.IstiTrenutak) +
+		akoIma(tekstRazlika, len(r.Razlike))
 }

@@ -117,18 +117,52 @@ func redakaBP16(t *testing.T, o ovisnostiUvozaBP16, tablica string) int {
 	return n
 }
 
+// obrisiSveBP16 briše sve zapise entiteta (ime je i ime tablice), s verzijom
+// brisanja u knjizi, i redak u ostalim tablicama
+func obrisiSveBP16(t *testing.T, o ovisnostiUvozaBP16, entitet string, ostale ...string) {
+	t.Helper()
+	rows, err := o.baza.Query(`SELECT id FROM ` + entitet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var oznake []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		oznake = append(oznake, id)
+	}
+	if err := rows.Err(); err != nil || len(oznake) == 0 {
+		t.Fatalf("%s: %d zapisa, %v", entitet, len(oznake), err)
+	}
+	for _, id := range oznake {
+		if _, err := o.knjiga.ArchiveIn(context.Background(), o.baza, "", entitet, id, map[string]string{"id": id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tablica := range append(ostale, entitet) {
+		if _, err := o.baza.Exec(`DELETE FROM ` + tablica); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // Svaka naredba bez -upisi ispiše PREGLED i ništa ne upiše, a s -upisi
 // ispiše UPISANO i upiše. Prije je uvoz vodostaja u oba slučaja pisao isto.
+// Ono što se zatim u goCOP-u obriše ponovljena naredba ne vraća.
 func TestNaredbeUvozaBP16(t *testing.T) {
 	for _, n := range []struct {
 		ime, tablica string
 		z            zastavice
 		uIspisu      []string
+		obrisi       []string // entitet, pa tablice koje idu s njim
 	}{
-		{"vodostaji", "readings", zastavice{zastaviceBP16: zastaviceBP16{importBP16: true}}, []string{"Dunav - Mohacs (HU)", "Mohács (HU) [mohacs], NOVA", "310 do 310 cm"}},
-		{"obilasci", "vodocuvarski_zadaci", zastavice{zastaviceBP16: zastaviceBP16{importBP16Obilasci: true}}, []string{"Pero Primjerić", "BP 16", "10. 5. 2025."}},
-		{"prijave", "prijave", zastavice{zastaviceBP16: zastaviceBP16{importBP16Prijave: true}}, []string{"Pero Primjerić", "BP 16", "10. 5. 2025."}},
-		{"dnevnici", "journal_entries", zastavice{zastaviceBP16: zastaviceBP16{importBP16Journals: true}}, []string{"1 dnevnika", "1 upisa", "Nova lokacija: A.02 Kanal Primjer"}},
+		{"vodostaji", "readings", zastavice{zastaviceBP16: zastaviceBP16{importBP16: true}}, []string{"Dunav - Mohacs (HU)", "Mohács (HU) [mohacs], NOVA", "310 do 310 cm"}, []string{"readings"}},
+		{"obilasci", "vodocuvarski_zadaci", zastavice{zastaviceBP16: zastaviceBP16{importBP16Obilasci: true}}, []string{"Pero Primjerić", "BP 16", "10. 5. 2025."}, []string{"vodocuvarski_listovi", "vodocuvarski_zadaci"}},
+		{"prijave", "prijave", zastavice{zastaviceBP16: zastaviceBP16{importBP16Prijave: true}}, []string{"Pero Primjerić", "BP 16", "10. 5. 2025."}, []string{"prijave"}},
+		{"dnevnici", "journal_entries", zastavice{zastaviceBP16: zastaviceBP16{importBP16Journals: true}}, []string{"1 dnevnika", "1 upisa", "Nova lokacija: A.02 Kanal Primjer"}, []string{"journals", "journal_entries", "journal_sheets"}},
 	} {
 		t.Run(n.ime, func(t *testing.T) {
 			dnevnikTesta(t)
@@ -147,6 +181,11 @@ func TestNaredbeUvozaBP16(t *testing.T) {
 			n.z.csvWrite = true
 			if kod := uveziBP16(n.z, o); kod != 0 || !strings.HasPrefix(ispis.String(), "UPISANO. ") || redakaBP16(t, o, n.tablica) == 0 {
 				t.Fatalf("upis: kod %d, %d redaka\n%s", kod, redakaBP16(t, o, n.tablica), ispis)
+			}
+			obrisiSveBP16(t, o, n.obrisi[0], n.obrisi[1:]...)
+			ispis.Reset()
+			if kod := uveziBP16(n.z, o); kod != 0 || !strings.Contains(ispis.String(), "obrisano u goCOP-u 1") || redakaBP16(t, o, n.tablica) != 0 {
+				t.Fatalf("poslije brisanja: kod %d, %d redaka\n%s", kod, redakaBP16(t, o, n.tablica), ispis)
 			}
 		})
 	}

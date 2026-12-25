@@ -67,6 +67,7 @@ func depsDnevnika(baza *sql.DB) JournalDeps {
 		Maintenance: repository.NewMaintenanceRepository(baza, rec),
 		Waters:      repository.NewWatercourseRepository(baza, rec),
 		Structures:  repository.NewStructureRepository(baza, rec),
+		Knjiga:      rec,
 		Areas:       []models.Area{{ID: 3, SectorID: "A", Name: "Drugo područje"}, {ID: 16, SectorID: "B", Name: "Područje 16"}},
 		AreaID:      16,
 	}

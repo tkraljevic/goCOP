@@ -28,6 +28,7 @@ import (
 // PrijaveDeps je što uvoz treba od programa
 type PrijaveDeps struct {
 	Prijave   *repository.PrijavaRepository
+	Knjiga    Knjiga                   // zna što je u goCOP-u obrisano
 	Korisnici map[string]KorisnikUvoza // po imenu i prezimenu kako stoji u Directusu
 	Podrucja  map[string]int           // vodočuvarsko područje iz Directusa → branjeno područje
 	Sektor    string
@@ -48,7 +49,9 @@ type PrijaveDeps struct {
 type PrijaveReport struct {
 	Ukupno, Upisano, Postoje, BezKorisnika, BezPodrucja int
 	Slika, Skenova, Nacrta                              int
-	Dopunjeno                                           int // prenesene prijave kojima su stigle fotografije, broje se i pod Postoje
+	Dopunjeno                                           int      // prenesene prijave kojima su stigle fotografije, broje se i pod Postoje
+	Obrisano                                            int      // prijave koje je netko u goCOP-u obrisao; uvoz ih ne vraća
+	Razlike                                             []string // prenesene prijave koje se razlikuju od BP16
 	Nepoznati                                           map[string]int
 	osobe                                               poOsobi
 	Upozorenja                                          []string // primjedbe na izvoz koje uvoz ne prekidaju
@@ -61,7 +64,8 @@ func (r PrijaveReport) PoOsobi() []RedakOsobe { return r.osobe.retci() }
 // Summary sažima izvješće u jedan redak
 func (r PrijaveReport) Summary() string {
 	return fmt.Sprintf("%d obavijesti: %d %s, %d već postoji, %d preskočeno zbog osobe, %d bez područja; %d slika, %d skenova, %d nacrta",
-		r.Ukupno, r.Upisano, upisanoIliZaUpis(r.DryRun), r.Postoje, r.BezKorisnika, r.BezPodrucja, r.Slika, r.Skenova, r.Nacrta)
+		r.Ukupno, r.Upisano, upisanoIliZaUpis(r.DryRun), r.Postoje, r.BezKorisnika, r.BezPodrucja, r.Slika, r.Skenova, r.Nacrta) +
+		akoIma(tekstObrisano, r.Obrisano) + akoIma(tekstRazlika, len(r.Razlike))
 }
 
 // obavijestRow je zapis zbirke obavijesti_sa_terena
@@ -205,11 +209,8 @@ func (u *uvozPrijava) uvezi(ctx context.Context, o obavijestRow) error {
 	if prenesena != nil {
 		return u.dopuni(ctx, o, izvor, prenesena)
 	}
-	p := u.prijava(o, izvor)
-	if p == nil {
-		return nil
-	}
-	if err := u.numeriraj(ctx, p); err != nil {
+	p, err := u.nova(ctx, o, izvor)
+	if err != nil || p == nil {
 		return err
 	}
 	if u.deps.DryRun {
@@ -220,6 +221,24 @@ func (u *uvozPrijava) uvezi(ctx context.Context, o obavijestRow) error {
 	u.rep.Upisano++
 	u.rep.osobe.redak(p.Ime, p.AreaID).Novo.dodaj(p.Datum)
 	return nil
+}
+
+// nova slaže prijavu za upis, s brojem; nil kad je prijava u goCOP-u obrisana
+// ili se iz obavijesti ne može složiti
+func (u *uvozPrijava) nova(ctx context.Context, o obavijestRow, izvor string) (*models.PrijavaSTerena, error) {
+	obrisana, err := obrisanoUKnjizi(ctx, u.deps.Knjiga, repository.EntityPrijave, oznakaPrijave(izvor))
+	if err != nil {
+		return nil, fmt.Errorf("obavijest %d: %w", o.ID, err)
+	}
+	if obrisana {
+		u.rep.Obrisano++
+		return nil, nil
+	}
+	p := u.prijava(o, izvor)
+	if p == nil {
+		return nil, nil
+	}
+	return p, u.numeriraj(ctx, p)
 }
 
 // prijava slaže prijavu iz obavijesti; nil kad se ne zna vodočuvar,
@@ -262,11 +281,38 @@ func (u *uvozPrijava) osobaIPodrucje(o obavijestRow) (KorisnikUvoza, int, bool) 
 	return k, area, true
 }
 
+// oznakaPrijave je oznaka prenesene prijave, izvedena iz izvora
+func oznakaPrijave(izvor string) string {
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("gocop/"+izvor)).String()
+}
+
+// poljaPrijave su podaci prijave kako bi ih uvoz upisao sada i kako stoje u
+// goCOP-u
+func poljaPrijave(b, g *models.PrijavaSTerena) []polje {
+	return []polje{
+		{"stanje", b.Status, g.Status},
+		{"vrsta", b.Vrsta, g.Vrsta},
+		{"naslov", b.Naslov, g.Naslov},
+		{"opis", b.Opis, g.Opis},
+		{"element", b.Element, g.Element},
+		{"važnost", b.Vaznost, g.Vaznost},
+	}
+}
+
+// usporedi zapiše po čemu se prenesena prijava razlikuje od obavijesti
+func (u *uvozPrijava) usporedi(o obavijestRow, izvor string, p *models.PrijavaSTerena) {
+	b := novaPrijava(o, izvor, KorisnikUvoza{}, 0, o.kad, u.deps)
+	b.Status = statusObavijesti(o.Status)
+	if r := drugacije(poljaPrijave(b, p)); r != "" {
+		u.rep.Razlike = append(u.rep.Razlike, fmt.Sprintf("obavijest %d, %s, %s: %s", o.ID, p.Ime, p.Datum.In(models.Zagreb).Format("2. 1. 2006."), r))
+	}
+}
+
 // novaPrijava je rekonstruirana prijava s podacima obavijesti; oznaka je
 // izvedena iz izvora, pa je ista pri svakom uvozu
 func novaPrijava(o obavijestRow, izvor string, k KorisnikUvoza, area int, kad time.Time, deps PrijaveDeps) *models.PrijavaSTerena {
 	p := &models.PrijavaSTerena{
-		ID: uuid.NewSHA1(uuid.NameSpaceURL, []byte("gocop/"+izvor)).String(), UserID: k.ID, Ime: k.Ime, Sektor: deps.Sektor, AreaID: area,
+		ID: oznakaPrijave(izvor), UserID: k.ID, Ime: k.Ime, Sektor: deps.Sektor, AreaID: area,
 		Vrsta: vrstaPrijave(o.Vrsta), Naslov: strings.TrimSpace(o.Naslov), Opis: strings.TrimSpace(o.Opis), Datum: kad,
 		Element: strings.TrimSpace(o.Element), Vaznost: strings.TrimSpace(o.Vaznost), Cvor: deps.Cvor,
 		Izvor: izvor, Rekonstrukcija: true, CreatedAt: kad, UpdatedAt: kad,
@@ -543,6 +589,7 @@ func (u *uvozPrijava) izvornik(p *models.PrijavaSTerena, slike []slikaUvoza, ske
 func (u *uvozPrijava) dopuni(ctx context.Context, o obavijestRow, izvor string, p *models.PrijavaSTerena) error {
 	u.rep.Postoje++
 	u.rep.osobe.redak(p.Ime, p.AreaID).Postoji++
+	u.usporedi(o, izvor, p)
 	if !u.trebaDopunu(o, izvor, p) {
 		return nil
 	}

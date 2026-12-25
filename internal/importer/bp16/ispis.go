@@ -63,15 +63,15 @@ func (r Report) Ispis() string {
 
 // Ispis je izvješće uvoza obilazaka: sažetak i tablica po osobi i području
 func (r ObilasciReport) Ispis() string {
-	return ispisPoOsobi("Obilasci iz BP16", r.DryRun, r.Summary(), r.PoOsobi(), r.Nepoznati, r.Upozorenja)
+	return ispisPoOsobi("Obilasci iz BP16", r.DryRun, r.Summary(), r.PoOsobi(), r.Nepoznati, r.Razlike, r.Upozorenja)
 }
 
 // Ispis je izvješće uvoza prijava: sažetak i tablica po osobi i području
 func (r PrijaveReport) Ispis() string {
-	return ispisPoOsobi("Prijave s terena iz BP16", r.DryRun, r.Summary(), r.PoOsobi(), r.Nepoznati, r.Upozorenja)
+	return ispisPoOsobi("Prijave s terena iz BP16", r.DryRun, r.Summary(), r.PoOsobi(), r.Nepoznati, r.Razlike, r.Upozorenja)
 }
 
-func ispisPoOsobi(sto string, pregled bool, sazetak string, osobe []RedakOsobe, preskoceno map[string]int, upozorenja []string) string {
+func ispisPoOsobi(sto string, pregled bool, sazetak string, osobe []RedakOsobe, preskoceno map[string]int, razlike, upozorenja []string) string {
 	var b strings.Builder
 	b.WriteString(naslovIzvjesca(sto, pregled) + sazetak + "\n\n")
 	retci := [][]string{{"OSOBA", "PODRUČJE", "VEĆ POSTOJI", strings.ToUpper(upisanoIliZaUpis(pregled)), "OD – DO"}}
@@ -80,6 +80,7 @@ func ispisPoOsobi(sto string, pregled bool, sazetak string, osobe []RedakOsobe, 
 	}
 	tablica(&b, retci)
 	popis(&b, "Preskočeno", brojevi(preskoceno))
+	popis(&b, "Uvezeno prije, u goCOP-u ostaje kako jest", prvih(razlike))
 	popis(&b, "Upozorenje", upozorenja)
 	return b.String()
 }
@@ -90,6 +91,8 @@ func (r JournalReport) Ispis() string {
 	b.WriteString(naslovIzvjesca("Dnevnici održavanja iz BP16", r.DryRun) + r.Summary() + "\n")
 	popis(&b, "Novih upisa po dnevniku", brojevi(r.PerYear))
 	popis(&b, "Nova lokacija", r.NewLocations)
+	popis(&b, "Obrisano u goCOP-u, ne vraća se", r.Obrisano)
+	popis(&b, "Uvezeno prije, u goCOP-u ostaje kako jest", prvih(r.Razlike))
 	if r.NoUser > 0 {
 		popis(&b, "Upisa bez poznatog upisivača", []string{strconv.Itoa(r.NoUser)})
 	}

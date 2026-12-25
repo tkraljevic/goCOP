@@ -315,6 +315,205 @@ func TestUvozBP16GreskaCitanjaPostojeceg(t *testing.T) {
 	}
 }
 
+// List koji je vodočuvar u goCOP-u sam predao uvoz ne dira. Prije je na
+// potpisan list dodao zadatak, pa se list razišao s potpisanim izvornikom.
+func TestUvozObilazakaNeDiraPredanList(t *testing.T) {
+	ctx := context.Background()
+	repo := dnevnikObilazaka(t)
+	dan := time.Date(2025, 5, 10, 0, 0, 0, 0, models.Zagreb)
+	predano := dan.Add(15 * time.Hour)
+	predan := &models.VodocuvarskiList{UserID: "g-ana", Ime: "Ana Anić", Sektor: "B", AreaID: 16, Datum: dan, PredanoAt: &predano, Broj: 1}
+	if err := repo.Save(ctx, predan); err != nil {
+		t.Fatal(err)
+	}
+	deps := depsJednogObilaska(t, repo)
+	for _, suho := range []bool{true, false} {
+		deps.DryRun = suho
+		rep, err := RunObilasci(ctx, jedanObilazak(), deps)
+		if err != nil || rep.Upisano != 0 || rep.NaPredanomListu != 1 || rep.Slika != 0 || rep.Nepoznati["Ana Anić, list od 10. 5. 2025. već je predan u goCOP-u"] != 1 {
+			t.Fatalf("suho %v: %+v, %v", suho, rep, err)
+		}
+		if !strings.Contains(rep.Summary(), ", na danima kojima je list već predan 1") {
+			t.Errorf("sažetak: %s", rep.Summary())
+		}
+	}
+	l, err := repo.Get(ctx, predan.ID)
+	if err != nil || len(l.Zadaci) != 0 || len(l.Prilozi) != 0 {
+		t.Errorf("predan list: %+v, %v", l, err)
+	}
+}
+
+// Obilazak prenesen na list u pisanju, koji je vodočuvar zatim predao, ne
+// dobiva fotografije poslije potpisa.
+func TestDopunaObilaskaNeDiraPredanList(t *testing.T) {
+	ctx := context.Background()
+	repo := dnevnikObilazaka(t)
+	dan := time.Date(2025, 5, 10, 0, 0, 0, 0, models.Zagreb)
+	if err := repo.Save(ctx, &models.VodocuvarskiList{UserID: "g-ana", Ime: "Ana Anić", Sektor: "B", AreaID: 16, Datum: dan}); err != nil {
+		t.Fatal(err)
+	}
+	deps := depsJednogObilaska(t, repo)
+	slika := deps.Datoteka
+	deps.Datoteka = nil
+	if rep, err := RunObilasci(ctx, jedanObilazak(), deps); err != nil || rep.Upisano != 1 || rep.Listova != 0 {
+		t.Fatalf("na list u pisanju: %+v, %v", rep, err)
+	}
+	l, err := repo.ZaDan(ctx, "g-ana", dan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	predano := dan.Add(15 * time.Hour)
+	l.PredanoAt = &predano
+	if err := repo.Save(ctx, l); err != nil {
+		t.Fatal(err)
+	}
+	var zapis []string
+	deps.Datoteka, deps.Log = slika, func(f string, a ...any) { zapis = append(zapis, fmt.Sprintf(f, a...)) }
+	rep, err := RunObilasci(ctx, jedanObilazak(), deps)
+	if err != nil || rep.Postoje != 1 || rep.Dopunjeno != 0 || len(zapis) != 1 || !strings.Contains(zapis[0], "u međuvremenu je predan") {
+		t.Errorf("poslije predaje: %+v, %q, %v", rep, zapis, err)
+	}
+}
+
+// Obilazak s dana kojem je list u goCOP-u obrisan ne vraća list, a promjena
+// teksta u staroj evidenciji se ispiše i ne prepisuje.
+func TestPonovniUvozObilazakaCuvaRadUGoCOPu(t *testing.T) {
+	ctx := context.Background()
+	repo := dnevnikObilazaka(t)
+	deps := depsJednogObilaska(t, repo)
+	knjiga := &knjigaBrisanja{}
+	deps.Knjiga = knjiga
+	if rep, err := RunObilasci(ctx, jedanObilazak(), deps); err != nil || rep.Upisano != 1 || len(rep.Razlike) != 0 {
+		t.Fatalf("prvi uvoz: %+v, %v", rep, err)
+	}
+	if rep, err := RunObilasci(ctx, jedanObilazak(), deps); err != nil || rep.Postoje != 1 || len(rep.Razlike) != 0 {
+		t.Fatalf("ponovljeni uvoz: %+v, %v", rep, err)
+	}
+	src := jedanObilazak()
+	src.zbirke["evidencije_obilaska"] = raw(
+		`{"id_obilasci":1,"status":"arhivirano","dodijeljeno":"u-1","datum":"2025-05-10","opis_aktivnosti":"Obilazak kanala","napomena":"čisto","foto_1":"f1"}`,
+		`{"id_obilasci":2,"status":"arhivirano","dodijeljeno":"u-1","datum":"2025-05-11","opis_aktivnosti":"Obilazak nasipa"}`)
+	dan := time.Date(2025, 5, 11, 0, 0, 0, 0, models.Zagreb)
+	knjiga.obrisan = repository.EntityVodocuvarski + "|" + models.IDListaVodocuvara("g-ana", dan)
+	rep, err := RunObilasci(ctx, src, deps)
+	if err != nil || rep.Upisano != 0 || rep.Obrisano != 1 || rep.Nepoznati["Ana Anić, list od 11. 5. 2025. obrisan je u goCOP-u"] != 1 {
+		t.Errorf("obrisan list: %+v, %v", rep, err)
+	}
+	if !slices.Equal(rep.Razlike, []string{"obilazak 1, Ana Anić, 2025-05-10: zadatak, odgovor"}) || !strings.Contains(rep.Ispis(), "u goCOP-u ostaje kako jest: obilazak 1") {
+		t.Errorf("razlike: %q", rep.Razlike)
+	}
+	if z, err := repo.GetZadatak(ctx, oznakaZadatka(1)); err != nil || z.Tekst != "Obilazak nasipa" {
+		t.Errorf("zadatak: %+v, %v", z, err)
+	}
+	deps.Knjiga = laznaKnjiga{repository.EntityVodocuvarski}
+	if _, err := RunObilasci(ctx, src, deps); err == nil || !strings.Contains(err.Error(), "obilazak 2: čitanje knjige verzija: disk") {
+		t.Errorf("greška knjige: %v", err)
+	}
+}
+
+// knjigaBrisanja zna samo za jedan obrisan zapis, „entitet|oznaka”
+type knjigaBrisanja struct{ obrisan string }
+
+func (k *knjigaBrisanja) Latest(_ context.Context, entitet, oznaka string) (*ledger.Version, error) {
+	return &ledger.Version{Archived: k.obrisan == entitet+"|"+oznaka}, nil
+}
+
+// Nacrt prijave obrisan u goCOP-u ponovljeni uvoz ne vraća, a razlike ispiše.
+func TestPonovniUvozPrijavaCuvaRadUGoCOPu(t *testing.T) {
+	ctx := context.Background()
+	baza, repo := bazaPrijava(t)
+	src := probniIzvor{zbirke: map[string][]json.RawMessage{
+		"users": raw(`{"id":"u-1","first_name":"Marko","last_name":"Markić"}`),
+		"obavijesti_sa_terena": raw(
+			`{"id":1,"status":"skica","date_created":"2024-07-02T08:00:00Z","user_created":"u-1","vodocuvarsko_podrucje":"KARAŠICA SEKTOR","naslov":"Nacrt"}`,
+			`{"id":2,"status":"skica","date_created":"2024-07-03T08:00:00Z","user_created":"u-1","vodocuvarsko_podrucje":"KARAŠICA SEKTOR","naslov":"Odron","opis":"obala"}`),
+	}}
+	deps := PrijaveDeps{Prijave: repo, Knjiga: ledger.New(baza, "cvor-b"), Korisnici: map[string]KorisnikUvoza{"Marko Markić": {ID: "g-1", Ime: "Marko Markić"}},
+		Podrucja: map[string]int{"KARAŠICA SEKTOR": 16}, Sektor: "B"}
+	if rep, err := RunPrijave(ctx, src, deps); err != nil || rep.Upisano != 2 {
+		t.Fatalf("prvi uvoz: %+v, %v", rep, err)
+	}
+	if err := repo.Delete(ctx, oznakaPrijave("bp16:obavijesti_sa_terena:1")); err != nil {
+		t.Fatal(err)
+	}
+	src.zbirke["obavijesti_sa_terena"][1] = json.RawMessage(
+		`{"id":2,"status":"objavljeno","date_created":"2024-07-03T08:00:00Z","user_created":"u-1","vodocuvarsko_podrucje":"KARAŠICA SEKTOR","naslov":"Odron","opis":"obala i nasip"}`)
+	for _, suho := range []bool{true, false} {
+		deps.DryRun = suho
+		rep, err := RunPrijave(ctx, src, deps)
+		if err != nil || rep.Upisano != 0 || rep.Postoje != 1 || rep.Obrisano != 1 || !slices.Equal(rep.Razlike, []string{"obavijest 2, Marko Markić, 3. 7. 2024.: stanje, opis"}) {
+			t.Errorf("suho %v: %+v, %v", suho, rep, err)
+		}
+		if !strings.HasSuffix(rep.Summary(), ", obrisano u goCOP-u 1, uvezeno prije, a razlikuje se od BP16 1") {
+			t.Errorf("sažetak: %s", rep.Summary())
+		}
+	}
+	deps.Knjiga = laznaKnjiga{repository.EntityPrijave}
+	if _, err := RunPrijave(ctx, src, deps); err == nil || err.Error() != "obavijest 1: čitanje knjige verzija: disk" {
+		t.Errorf("greška knjige: %v", err)
+	}
+}
+
+// Dnevnik i lokacija obrisani u goCOP-u ne vraćaju se, a upis koji je u
+// evidenciji ispravljen ispiše se i ostaje kakav jest.
+func TestPonovniUvozDnevnikaNeVracaObrisano(t *testing.T) {
+	ctx := context.Background()
+	_, deps := bazaDnevnika(t)
+	src := izvorRadova()
+	prvi, err := RunJournals(ctx, src, deps)
+	if err != nil || prvi.Journals != 3 || len(prvi.NewLocations) == 0 {
+		t.Fatalf("prvi uvoz: %+v, %v", prvi, err)
+	}
+	j, err := deps.Journals.GetJournal(ctx, dnevnik2025())
+	if err != nil || j == nil {
+		t.Fatal(err)
+	}
+	if _, err := deps.Journals.ArhivirajDnevnik(ctx, j); err != nil {
+		t.Fatal(err)
+	}
+	for _, suho := range []bool{true, false} {
+		deps.DryRun = suho
+		rep, err := RunJournals(ctx, src, deps)
+		if err != nil || rep.Journals != 0 || rep.PostojiDnevnika != 2 || rep.Entries != 0 || !slices.Equal(rep.Obrisano, []string{"dnevnik " + j.Title}) {
+			t.Errorf("suho %v: %+v, %v", suho, rep, err)
+		}
+		if !strings.Contains(rep.Summary(), ", obrisano u goCOP-u 1; već postoji") || !strings.Contains(rep.Ispis(), "Obrisano u goCOP-u, ne vraća se: dnevnik "+j.Title+"\n") {
+			t.Errorf("izvješće:\n%s", rep.Ispis())
+		}
+	}
+	if j, err := deps.Journals.GetJournal(ctx, dnevnik2025()); err != nil || j != nil {
+		t.Errorf("obrisan dnevnik: %+v, %v", j, err)
+	}
+
+	_, deps = bazaDnevnika(t)
+	src = radovi("1-5")
+	src.zbirke["vode"] = raw(`{"id":1,"voda":"Kanal Obrisani"}`)
+	src.zbirke["a02_stavke"] = raw(`{"id_stavke":1,"voda":1}`)
+	src.zbirke["a02_evidencija_radova"] = raw(`{"id":1,"datum":"2025-01-05","naziv_vode":1,"upis":"košnja"}`)
+	if rep, err := RunJournals(ctx, src, deps); err != nil || len(rep.NewLocations) != 1 {
+		t.Fatalf("uvoz lokacije: %+v, %v", rep, err)
+	}
+	if err := deps.Maintenance.DeleteWater(ctx, repository.MaintainedWaterID(16, "Kanal Obrisani")); err != nil {
+		t.Fatal(err)
+	}
+	src.zbirke["a02_evidencija_radova"] = raw(
+		`{"id":1,"datum":"2025-01-05","naziv_vode":1,"upis":"košnja i čišćenje"}`, `{"id":2,"datum":"2025-01-06","naziv_vode":1,"upis":"košnja"}`)
+	rep, err := RunJournals(ctx, src, deps)
+	if err != nil || rep.Entries != 1 || rep.Unmatched != 1 || len(rep.NewLocations) != 0 || !slices.Equal(rep.Obrisano, []string{"lokacija Kanal Obrisani"}) {
+		t.Errorf("obrisana lokacija: %+v, %v", rep, err)
+	}
+	if len(rep.Razlike) != 1 || !strings.HasSuffix(rep.Razlike[0], "(u BP16 zapis 1 od 2025-01-05): tekst") {
+		t.Errorf("razlike: %q", rep.Razlike)
+	}
+	for _, entitet := range []string{repository.EntityJournals, repository.EntityMaintainedWaters} {
+		_, deps := bazaDnevnika(t)
+		deps.Knjiga = laznaKnjiga{entitet}
+		if _, err := RunJournals(ctx, src, deps); err == nil || err.Error() != "čitanje knjige verzija: disk" {
+			t.Errorf("%s: %v", entitet, err)
+		}
+	}
+}
+
 // Dug popis razlika se skrati, a izvješće kaže koliko ih još ima
 func TestPrvihRazlika(t *testing.T) {
 	var sve []string
