@@ -640,11 +640,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		postaviPraviloCuvanja(context.Background(), followRepo.Keys, cfg.Readings.HistoryMonths)
 	}
 	applyReadingPolicy()
-	// javna očitanja obrisana jer ih drži arhiva ne vraćaju se razmjenom,
-	// obnovom površine ni uvozom
-	if err := repository.UcitajZaboravljeno(context.Background(), database); err != nil {
-		log.Printf("Vodostaji: obrisana javna očitanja nisu pročitana: %v", err)
-	}
+	ucitajObrisanaOcitanja(context.Background(), database)
 	mjerilo.korak("pravilo čuvanja i obrisana javna očitanja")
 
 	// Identitet čvora (ključ uz bazu). Učitava se prije prvog upisa u
@@ -1267,6 +1263,14 @@ func postaviOgraduPrihvata(s *peers.Service) {
 // na ovom računalu (brisanjekanala)
 func prijaviBrisanje(s *peers.Service) error {
 	return brisanjekanala.Prijavi(s)
+}
+
+// ucitajObrisanaOcitanja: javna očitanja obrisana jer ih drži arhiva ne
+// vraćaju se razmjenom, obnovom površine ni uvozom
+func ucitajObrisanaOcitanja(ctx context.Context, baza *sql.DB) {
+	if err := repository.UcitajZaboravljeno(ctx, baza); err != nil {
+		log.Printf("Vodostaji: obrisana javna očitanja nisu pročitana: %v", err)
+	}
 }
 
 // prijaviPotvrdePrava prijavljuje razmjeni potvrde prava. Odluka potpisana
