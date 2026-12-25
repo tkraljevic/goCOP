@@ -471,8 +471,41 @@ func urediSustave(st, staro *models.Station) error {
 	if st.ZeroDatumSystem, err = sustavKote(st.ZeroDatumSystem, staro.ZeroDatumSystem); err != nil {
 		return err
 	}
-	st.ZeroDatumNewSystem, err = sustavKote(st.ZeroDatumNewSystem, staro.ZeroDatumNewSystem)
-	return err
+	if st.ZeroDatumNewSystem, err = sustavKote(st.ZeroDatumNewSystem, staro.ZeroDatumNewSystem); err != nil {
+		return err
+	}
+	return urediSustavePovijesti(st.ZeroDatumHistory, staro.ZeroDatumHistory)
+}
+
+// urediSustavePovijesti provjerava oznake visinskog sustava u povijesti kote
+// nule istim pravilom kao na samoj letvi: poznata se sprema velikim slovima,
+// prazna ostaje prazna, a zatečena nepoznata ostaje dok se ne promijeni.
+func urediSustavePovijesti(novi, stari []models.ZeroDatumChange) error {
+	zatecene := map[string][]string{}
+	for _, c := range stari {
+		if k := strings.TrimSpace(c.System); k != "" && !visinskiSustavi[strings.ToUpper(k)] {
+			zatecene[k] = append(zatecene[k], c.System)
+		}
+	}
+	for i := range novi {
+		s := strings.TrimSpace(novi[i].System)
+		if s == "" {
+			novi[i].System = ""
+			continue
+		}
+		if velika := strings.ToUpper(s); visinskiSustavi[velika] {
+			novi[i].System = velika
+			continue
+		}
+		if ostalo := zatecene[s]; len(ostalo) > 0 {
+			novi[i].System = ostalo[0]
+			zatecene[s] = ostalo[1:]
+			continue
+		}
+		return fmt.Errorf("visinski sustav kote nule može biti samo %s ili %s",
+			models.ZeroDatumSystemOld, models.ZeroDatumSystemNew)
+	}
+	return nil
 }
 
 // sustavKote vraća oznaku koja se sprema. Poznata se piše velikim slovima
