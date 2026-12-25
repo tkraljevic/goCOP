@@ -113,12 +113,16 @@ type AktiPageData struct {
 	Stanice []models.Station
 	Dionice []models.Section
 	// Dijelovi su dijelovi dionica letve s retkom za akt, po šifri dionice
-	Dijelovi   map[string][]service.DioAkta
-	Zadnje     *models.Reading
-	Ocitanja   []models.Reading // za izbor očitanja na koje se akt poziva
-	ZaPrekid   []models.Akt     // ovjereni akti o uspostavi po vodomjeru, za prekid
-	Tendencije []struct{ Kod, Naziv string }
-	LocalValue string
+	Dijelovi map[string][]service.DioAkta
+	Zadnje   *models.Reading
+	Ocitanja []service.OcitanjeZaAkt // za izbor očitanja na koje se akt poziva, sa stanjem kvara uređaja
+	ZaPrekid []models.Akt            // ovjereni akti o uspostavi po vodomjeru, za prekid
+	// Izbor je izbor očitanja sa zadanim (service.IzborAkta); IzborUcitan
+	// kaže da se dao pročitati
+	Izbor       service.IzborAkta
+	IzborUcitan bool
+	Tendencije  []struct{ Kod, Naziv string }
+	LocalValue  string
 	// VrijediUpisan: „Vrijedi od” je došao s adresom (povratak s pitanjem ili
 	// promjena letve), pa ga i nova letva nosi dalje
 	VrijediUpisan bool
@@ -353,8 +357,10 @@ func (h *AktiHandler) letvaObrasca(ctx context.Context, id string, data *AktiPag
 	if zadnja, err := s.ZadnjeOcitanje(ctx, st.ID.String()); err == nil {
 		data.Zadnje = zadnja
 	}
-	data.Ocitanja, _ = s.OcitanjaZaAkt(ctx, st.ID.String(), 200) // bez njih obrazac kaže da se akt donosi po prognozi, kao i prije
-	data.ZaPrekid, _ = s.AktiZaPrekid(ctx, st.ID.String(), "")   // bez njih prekid ide na zadnji ovjereni akt, kao i prije
+	if izbor, err := s.IzborOcitanja(ctx, st, 200); err == nil { // bez njih obrazac kaže da se akt donosi po prognozi, kao i prije
+		data.Izbor, data.IzborUcitan, data.Ocitanja = izbor, true, izbor.Ocitanja
+	}
+	data.ZaPrekid, _ = s.AktiZaPrekid(ctx, st.ID.String(), "") // bez njih prekid ide na zadnji ovjereni akt, kao i prije
 	data.Tendencije = models.Tendencije
 }
 
@@ -377,16 +383,59 @@ func (h *AktiHandler) letveZaAkt(ctx context.Context, perms *models.UserPermissi
 	return out
 }
 
-// ZadnjiVodostaj je zadnje očitanje letve čiji vodostaj smije dići stadij,
-// za karticu letve; nil kad ga letva nema
-func (d AktiPageData) ZadnjiVodostaj() *models.Reading {
-	if d.Zadnje != nil && d.Zadnje.VodostajZaStadij() {
-		return d.Zadnje
-	}
-	if len(d.Ocitanja) > 0 {
+// ZadnjiVodostaj je očitanje za karticu letve: prvo s popisa za izbor, sa
+// stanjem kvara uređaja, pa vrijednost uređaja pod ručnom oznakom kvara
+// nije na kartici. Kad se popis nije dao pročitati, zadnje očitanje letve
+// čiji vodostaj smije dići stadij. nil kad ga letva nema.
+func (d AktiPageData) ZadnjiVodostaj() *service.OcitanjeZaAkt {
+	switch {
+	case len(d.Ocitanja) > 0:
 		return &d.Ocitanja[0]
+	case !d.IzborUcitan && d.Zadnje != nil && d.Zadnje.VodostajZaStadij():
+		return &service.OcitanjeZaAkt{Reading: *d.Zadnje}
 	}
 	return nil
+}
+
+// BezVodostajaKartice je natpis kartice letve kad očitanja za karticu nema.
+func (d AktiPageData) BezVodostajaKartice() string {
+	if d.Izbor.BezZadanog.Slucaj == service.KvarOznacen {
+		return "mjerni uređaj je u kvaru"
+	}
+	return "nema očitanja s vodostajem"
+}
+
+// ZadanoOcitanje je redni broj očitanja koje obrazac nudi odabrano
+// (service.IzborAkta.Zadano); -1 kad takvog nema.
+func (d AktiPageData) ZadanoOcitanje() int {
+	if !d.IzborUcitan {
+		return -1
+	}
+	return d.Izbor.Zadano
+}
+
+// PrazanIzbor javlja nudi li obrazac „— bez očitanja —”: kad zadanog nema
+// zbog kvara mjernog uređaja, i kad je to izabrano prije pitanja.
+func (d AktiPageData) PrazanIzbor() bool {
+	return d.Izbor.BezZadanog.Slucaj != service.BezKvara || d.Unos.BezOcitanja
+}
+
+// PomocOcitanja je rečenica ispod izbora očitanja.
+func (d AktiPageData) PomocOcitanja() string {
+	k := d.Izbor.BezZadanog
+	switch {
+	case k.Slucaj == service.KvarNepotvrden:
+		return "Zadnje očitanje nije potvrđeno: " + k.Razlog + ". Odaberi ga samo ako znaš da je točno, ili upiši vodostaj."
+	case k.Slucaj == service.KvarOznacen && len(d.Ocitanja) > 0:
+		return "Mjerni uređaj je u kvaru, a zadnje dobro očitanje nije od danas. Odaberi ga samo ako još vrijedi, ili upiši vodostaj."
+	case k.Slucaj == service.KvarOznacen:
+		return "Mjerni uređaj je u kvaru, a dobrog očitanja nema. Upiši vodostaj ili prognozu."
+	case d.Unos.BezOcitanja && len(d.Ocitanja) > 0:
+		return "Odabrano je bez očitanja. Možeš odabrati očitanje ili upisati vodostaj."
+	case len(d.Ocitanja) > 0:
+		return "Zadano je zadnje; odaberi ono u kojem je vodostaj dosegao razinu. Tendencija se računa prema očitanju prije njega."
+	}
+	return "Letva nema očitanja s vodostajem; akt se donosi po prognozi."
 }
 
 // PodrucjaLetve su branjena područja dionica letve, svako jednom, redom
@@ -521,6 +570,7 @@ type UnosObrasca struct {
 	Dionice      []string
 	Dijelovi     []string // označeni dijelovi kao „B.16.1/2”
 	OcitanjeID   string
+	BezOcitanja  bool   // izabrano je „— bez očitanja —”
 	RucniCm      string // rukom upisan vodostaj i vrijeme (datetime-local)
 	RucnoKad     string
 	Tendencija   string
@@ -540,6 +590,7 @@ func unosObrasca(q url.Values) UnosObrasca {
 		return u
 	}
 	u.Zadrzan, u.Dionice, u.Dijelovi, u.OcitanjeID = true, q["dionica"], q["dio"], q.Get("ocitanje_id")
+	u.BezOcitanja = u.OcitanjeID == "" && q.Get("bez_ocitanja") == "1"
 	u.Tendencija, u.RucniCm, u.RucnoKad = q.Get("tendencija"), q.Get("vodostaj_rucno"), q.Get("vodostaj_kad")
 	return u
 }
@@ -588,13 +639,16 @@ func dijeloviIzObrasca(f url.Values) map[string][]int {
 	return out
 }
 
-// Ocitanje javlja je li očitanje odabrano; bez zadržanog izbora odabrano je
-// zadnje, prvo na popisu
-func (u UnosObrasca) Ocitanje(id string, zadnje bool) bool {
-	if u.OcitanjeID == "" {
-		return zadnje
+// Ocitanje javlja je li očitanje id odabrano (prazan id je „— bez očitanja
+// —”); bez zadržanog izbora odabrano je zadano
+func (u UnosObrasca) Ocitanje(id string, zadano bool) bool {
+	switch {
+	case u.OcitanjeID != "":
+		return u.OcitanjeID == id
+	case u.BezOcitanja:
+		return id == ""
 	}
-	return u.OcitanjeID == id
+	return zadano
 }
 
 // rucnoOcitanje čita rukom upisan vodostaj i vrijeme iz obrasca; prazan
@@ -624,7 +678,7 @@ func natragNaObrazac(natrag string, r *http.Request, err error) string {
 		return natrag
 	}
 	q := url.Values{"vrijedi": {r.FormValue("vrijedi")}, "potvrdi": {"vrijedi"}, "dionica": r.Form["dionica"], "dio": r.Form["dio"]}
-	for _, k := range []string{"podrucje", "ocitanje_id", "vodostaj_rucno", "vodostaj_kad", "tendencija", "prekida_akt_id", "prognoza", "napomena", "led"} {
+	for _, k := range []string{"podrucje", "ocitanje_id", "bez_ocitanja", "vodostaj_rucno", "vodostaj_kad", "tendencija", "prekida_akt_id", "prognoza", "napomena", "led"} {
 		q.Set(k, r.FormValue(k))
 	}
 	return natrag + "&" + q.Encode()
@@ -678,6 +732,22 @@ func (h *AktiHandler) dioniceLetve(ctx context.Context, st *models.Station) []mo
 	return s.DioniceLetve(ctx, st)
 }
 
+// zahtjevIzObrasca je zahtjev za nacrt akta iz polja obrasca, bez rukom
+// upisanog vodostaja (rucnoOcitanje).
+func zahtjevIzObrasca(f url.Values) service.ZahtjevAkta {
+	z := service.ZahtjevAkta{
+		StationID: f.Get("station_id"), Radnja: f.Get("radnja"), Stupanj: models.DefensePhase(f.Get("stupanj")),
+		Prognoza: f.Get("prognoza"), Napomena: f.Get("napomena"), Dionice: f["dionica"], Dijelovi: dijeloviIzObrasca(f),
+		OcitanjeID: f.Get("ocitanje_id"), BezOcitanja: f.Get("bez_ocitanja") == "1", Tendencija: f.Get("tendencija"),
+		PrekidaAktID: f.Get("prekida_akt_id"), PotvrdaVrijedi: f.Get("potvrda_vrijedi") == "1", Led: f.Get("led") == "1",
+	}
+	z.Podrucje, _ = strconv.Atoi(f.Get("podrucje")) // bez broja servis traži izbor kad letva ima više područja
+	if t, err := vrijemeIzPolja(f.Get("vrijedi")); err == nil {
+		z.Vrijedi = t
+	}
+	return z
+}
+
 // HandleCreate sastavlja nacrt iz obrasca i sprema ga
 func (h *AktiHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 	u, perms, _ := h.base(r)
@@ -689,16 +759,7 @@ func (h *AktiHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/akti/novi", "error", "Neispravan zahtjev")
 		return
 	}
-	z := service.ZahtjevAkta{
-		StationID: r.FormValue("station_id"), Radnja: r.FormValue("radnja"), Stupanj: models.DefensePhase(r.FormValue("stupanj")),
-		Prognoza: r.FormValue("prognoza"), Napomena: r.FormValue("napomena"), Dionice: r.Form["dionica"], Dijelovi: dijeloviIzObrasca(r.Form),
-		OcitanjeID: r.FormValue("ocitanje_id"), Tendencija: r.FormValue("tendencija"), PrekidaAktID: r.FormValue("prekida_akt_id"),
-		PotvrdaVrijedi: r.FormValue("potvrda_vrijedi") == "1", Led: r.FormValue("led") == "1",
-	}
-	z.Podrucje, _ = strconv.Atoi(r.FormValue("podrucje")) // bez broja servis traži izbor kad letva ima više područja
-	if t, err := vrijemeIzPolja(r.FormValue("vrijedi")); err == nil {
-		z.Vrijedi = t
-	}
+	z := zahtjevIzObrasca(r.Form)
 	natrag := "/akti/novi?station=" + z.StationID + "&radnja=" + z.Radnja + "&stupanj=" + string(z.Stupanj)
 	if err := rucnoOcitanje(&z, r.FormValue("vodostaj_rucno"), r.FormValue("vodostaj_kad")); err != nil {
 		redirectWith(w, r, natrag, "error", err.Error())

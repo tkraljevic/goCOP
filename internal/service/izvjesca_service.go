@@ -32,7 +32,13 @@ type IzvjescaService struct {
 	// autori čita račun onoga tko je izradio izvješće; nil kad se ne zna
 	// (tada se uzima da autor i dalje vodi dionicu)
 	autori AutoriIzvjesca
+	// kvar je provjera kvara mjernog uređaja za vodostaje u 07:00; nil je
+	// kao prije
+	kvar *ProvjeraKvara
 }
+
+// SetProvjeraKvara daje izvješću provjeru kvara mjernog uređaja.
+func (s *IzvjescaService) SetProvjeraKvara(p *ProvjeraKvara) { s.kvar = p }
 
 // AutoriIzvjesca čita račun onoga tko je izradio izvješće, s dužnostima, i
 // javlja je li račun obrisan (UserRepository)
@@ -132,13 +138,17 @@ func (s *IzvjescaService) Predlozak(ctx context.Context, sec *models.Section, da
 
 // vodostajiU7 vraća za svaki mjerodavni vodomjer dionice očitanje najbliže
 // 07:00 tog dana (između 05:00 i 09:00); bez očitanja ostaje prazan redak
-// s imenom letve, da ga rukovoditelj upiše rukom
+// s imenom letve, da ga rukovoditelj upiše rukom. Vrijednost mjernog
+// uređaja u kvaru program ne predlaže (vodostajU7).
 func (s *IzvjescaService) vodostajiU7(ctx context.Context, sec *models.Section, dan time.Time) []models.VodostajUIzvjescu {
 	var out []models.VodostajUIzvjescu
 	if s.stations == nil {
 		return out
 	}
-	sedam := dan.Add(7 * time.Hour)
+	// 07:00 po našem vremenu: na dan pomaka sata to nije sedam sati od
+	// ponoći. Između 05:00 i 09:00 sat se ne pomiče, pa granice idu ±2 h.
+	d := dan.In(models.Zagreb)
+	sedam := time.Date(d.Year(), d.Month(), d.Day(), 7, 0, 0, 0, models.Zagreb)
 	for _, id := range sec.AllStationIDs() {
 		uid, err := uuid.Parse(id)
 		if err != nil {
@@ -153,27 +163,30 @@ func (s *IzvjescaService) vodostajiU7(ctx context.Context, sec *models.Section, 
 			v.Postaja = st.Watercourse + " – " + st.Name
 		}
 		if s.readings != nil {
-			if rds, err := s.readings.ListForGauges(ctx, []string{id}, nil, sedam.Add(-2*time.Hour).UTC(), sedam.Add(2*time.Hour).UTC()); err == nil {
-				var best *models.Reading
-				for i := range rds {
-					r := &rds[i]
-					if r.LevelCm == nil {
-						continue
-					}
-					if best == nil || razmak(r.MeasuredAt, sedam) < razmak(best.MeasuredAt, sedam) {
-						best = r
-					}
-				}
-				if best != nil {
-					v.Vrijednost = fmt.Sprintf("%+d", *best.LevelCm)
-					v.Sat = best.MeasuredAt.In(models.Zagreb).Format("15:04")
-					v.Izvor = "očitanja"
-				}
+			od, do := sedam.Add(-2*time.Hour), sedam.Add(2*time.Hour)
+			if rds, err := s.readings.ListForGauges(ctx, []string{id}, nil, od.UTC(), do.UTC()); err == nil {
+				vodostajU7(&v, rds, sedam, s.kvar.Letve(ctx, st, od, do))
 			}
 		}
 		out = append(out, v)
 	}
 	return out
+}
+
+// vodostajU7 upisuje u redak očitanje najbliže sedam. Uz kvar mjernog
+// uređaja bira vodostajUzKvar: prednost ima ručno očitanje, vrijednost
+// uređaja pod ručnom oznakom kvara (A) i u kvaru koji nije potvrđen (B) ne
+// uzima se sama, a kad se kvar ne da provjeriti (C), broj ostaje uz
+// napomenu. Kad broja nema, napomena kaže zašto.
+func vodostajU7(v *models.VodostajUIzvjescu, rds []models.Reading, sedam time.Time, k KvarLetve) {
+	blize := func(a, b *models.Reading) bool { return razmak(a.MeasuredAt, sedam) < razmak(b.MeasuredAt, sedam) }
+	r, uz := vodostajUzKvar(rds, k, k.UTrenutku(sedam), blize, func(*models.Reading) bool { return true })
+	v.Napomena = uz.Napomena()
+	if r != nil {
+		v.Vrijednost = fmt.Sprintf("%+d", *r.LevelCm)
+		v.Sat = r.MeasuredAt.In(models.Zagreb).Format("15:04")
+		v.Izvor = "očitanja"
+	}
 }
 
 func razmak(a, b time.Time) time.Duration {

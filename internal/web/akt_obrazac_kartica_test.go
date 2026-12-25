@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"gocop/internal/models"
+	"gocop/internal/service"
 )
 
 // Kartica letve na obrascu novog akta: vodostaj je zadnje očitanje s
@@ -17,10 +18,15 @@ func TestKarticaLetveNaObrascuAkta(t *testing.T) {
 	if (AktiPageData{}).ZadnjiVodostaj() != nil {
 		t.Error("letva bez očitanja ima vodostaj")
 	}
-	if d := (AktiPageData{Zadnje: &sVodostajem}); d.ZadnjiVodostaj() != d.Zadnje {
-		t.Error("zadnje očitanje s vodostajem nije na kartici")
+	if v := (AktiPageData{Zadnje: &sVodostajem}).ZadnjiVodostaj(); v == nil || v.LevelCm != &cm {
+		t.Error("bez popisa za izbor zadnje očitanje s vodostajem nije na kartici")
 	}
-	if v := (AktiPageData{Zadnje: bezVodostaja, Ocitanja: []models.Reading{sVodostajem}}).ZadnjiVodostaj(); v == nil || v.LevelCm == nil || *v.LevelCm != 652 {
+	// popis za izbor je pročitan, a prazan (sve je pod ručnom oznakom
+	// kvara): zadnje očitanje ne ide na karticu
+	if v := (AktiPageData{Zadnje: &sVodostajem, IzborUcitan: true}).ZadnjiVodostaj(); v != nil {
+		t.Errorf("vrijednost uređaja pod oznakom kvara na kartici: %+v", v)
+	}
+	if v := (AktiPageData{Zadnje: bezVodostaja, Ocitanja: []service.OcitanjeZaAkt{{Reading: sVodostajem}}}).ZadnjiVodostaj(); v == nil || v.LevelCm == nil || *v.LevelCm != 652 {
 		t.Errorf("uz zadnje očitanje bez vodostaja kartica treba prvo očitanje s vodostajem: %+v", v)
 	}
 	if (AktiPageData{Zadnje: bezVodostaja}).ZadnjiVodostaj() != nil {

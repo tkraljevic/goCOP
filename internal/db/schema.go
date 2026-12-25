@@ -2033,6 +2033,9 @@ func migrateSchema(database *sql.DB) error {
 		// obrana od leda (Državni plan, XXII.–XXIV.): naslov i tekst akta o
 		// ledu, osnova razdoblja obrane „ledene pojave”
 		{"akti", "led", "INTEGER NOT NULL DEFAULT 0"},
+		// napomena nacrta uz vodostaj iz očitanja kad mjerni uređaj možda
+		// nije ispravan (Odluke (23. 12. 2026.)); ne ulazi u tekst akta
+		{"akti", "vodostaj_napomena", "TEXT NOT NULL DEFAULT ''"},
 		// kodovi ovjera koje rješenje sukoba oznake obuhvaća (JSON): isti
 		// nacrt ovjeren na dva čvora jedan je akt s dvije ovjere (Odluke
 		// (8. 10. 2026.), pitanje 4)

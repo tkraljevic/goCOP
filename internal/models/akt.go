@@ -41,6 +41,12 @@ type Akt struct {
 	VodostajKad time.Time `json:"vodostaj_kad,omitempty"`
 	Tendencija  string    `json:"tendencija,omitempty"` // TendencijaPorast, TendencijaOpadanje, TendencijaStagnacija
 	Prognoza    string    `json:"prognoza,omitempty"`   // tekst prognoze kad se donosi po njoj, umjesto vodostaja
+	// VodostajNapomena je napomena nacrta uz vodostaj iz očitanja kad mjerni
+	// uređaj možda nije ispravan („Vodostaj u aktu nije potvrđen: …”, „Kvar
+	// mjernog uređaja nije provjeren.”). Vidi se na nacrtu i pri ovjeri, a ne
+	// ulazi u tekst akta, PDF, e-poštu, kod ovjere ni potpis (Odluke
+	// (23. 12. 2026.)). Prazno uz dojavljen vodostaj i kad je uređaj ispravan.
+	VodostajNapomena string `json:"vodostaj_napomena,omitempty"`
 	// Led: obrana od leda (Državni plan, XXII.–XXIV.). Naslov i tekst akta
 	// govore o ledu umjesto o poplavi, a razdoblje obrane ima osnovu
 	// „ledene pojave”. Akt o prekidu nosi razlog akta koji prekida.

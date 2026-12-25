@@ -13,6 +13,7 @@ import (
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
+	"log"
 	"slices"
 	"sort"
 	"strings"
@@ -48,6 +49,10 @@ type AktService struct {
 	// voda kako je upisana uz letvu
 	vode  *repository.WatercourseRepository
 	posta posta.Postavke // poslužitelj e-pošte za slanje akata
+	// kvar je provjera kvara mjernog uređaja (ProvjeraKvara): očitanja pod
+	// ručnom oznakom kvara akt ne nudi, a nepotvrđeno ne uzima sam; nil je
+	// kao prije
+	kvar *ProvjeraKvara
 	// aktivna vraća otvoren dnevnik COP-a sektora: bez njega je obrana
 	// preventivna i akti se ne sastavljaju ni ne ovjeravaju; objavi upisuje
 	// ovjeren akt u dnevnike. Bez oboje (u testu) pravilo ne vrijedi.
@@ -121,6 +126,9 @@ func (s *AktService) SetKljuc(k ed25519.PrivateKey) { s.kljuc = k }
 // SetVode daje servisu registar voda, iz kojeg akt piše vodu letve
 func (s *AktService) SetVode(v *repository.WatercourseRepository) { s.vode = v }
 
+// SetProvjeraKvara daje aktu provjeru kvara mjernog uređaja.
+func (s *AktService) SetProvjeraKvara(p *ProvjeraKvara) { s.kvar = p }
+
 // Stanja elektroničkog potpisa akta
 const (
 	PotpisVrijedi   = "VRIJEDI"
@@ -169,10 +177,16 @@ type ZahtjevAkta struct {
 	// Podrucje je branjeno područje akta; 0 = jedino područje dionica.
 	// Akt se nikad ne izdaje za više područja (Odluke (9. 11. 2026.)).
 	Podrucje int
-	// OcitanjeID je očitanje na koje se akt poziva; prazno = zadnje.
-	// Tendencija prazno = izračunata prema očitanju prije odabranoga.
+	// OcitanjeID je očitanje na koje se akt poziva; prazno = zadnje, osim
+	// kad zadnje nije potvrđeno (mjerni uređaj u kvaru): tada je bez
+	// očitanja. Tendencija prazno = izračunata prema očitanju prije
+	// odabranoga.
 	OcitanjeID string
 	Tendencija string
+	// BezOcitanja: uz prazan OcitanjeID akt se ne poziva ni na jedno
+	// očitanje, i kad je zadnje u međuvremenu postalo potvrđeno (obrazac je
+	// otvoren dok je uređaj bio u kvaru)
+	BezOcitanja bool
 	// RucniCm i RucnoKad su vodostaj i vrijeme upisani rukom, kad automatika
 	// u to vrijeme ne pokazuje dobro; imaju prednost pred OcitanjeID
 	RucniCm  *int
@@ -258,32 +272,215 @@ func (s *AktService) Pripremi(ctx context.Context, perms *models.UserPermissions
 }
 
 // vodostajAkta upisuje u akt vodostaj na koji se poziva: rukom upisan
-// (rucniVodostaj) ili odabrano očitanje, bez izbora zadnje. Tendencija je
-// prema očitanju letve prije njega.
+// (rucniVodostaj) ili odabrano očitanje. Bez izbora uzima zadano
+// (IzborAkta.Zadano). Tendencija je prema očitanju letve prije njega. Rukom
+// upisan broj ne treba popis očitanja: kad se popis ne da pročitati, akt
+// nastaje bez tendencije.
 func (s *AktService) vodostajAkta(ctx context.Context, a *models.Akt, st *models.Station, z ZahtjevAkta) error {
-	izbor, err := s.OcitanjaZaAkt(ctx, st.ID.String(), 0)
+	izbor, err := s.IzborOcitanja(ctx, st, 0)
+	if z.RucniCm != nil {
+		if err != nil {
+			log.Printf("akt: očitanja letve %s se ne daju pročitati, tendencija se ne računa: %v", st.Name, err)
+		}
+		return rucniVodostaj(a, *z.RucniCm, z.RucnoKad, samaOcitanja(izbor.Ocitanja), time.Now())
+	}
 	if err != nil {
 		return err
 	}
-	if z.RucniCm != nil {
-		return rucniVodostaj(a, *z.RucniCm, z.RucnoKad, izbor, time.Now())
+	i, err := izbor.odabrano(z, st.Name)
+	if err != nil || i < 0 {
+		return err
 	}
-	i := slices.IndexFunc(izbor, func(o models.Reading) bool { return z.OcitanjeID == "" || o.ID.String() == z.OcitanjeID })
+	o := izbor.Ocitanja[i]
+	v := *o.LevelCm
+	a.VodostajCm, a.VodostajKad = &v, o.MeasuredAt
+	a.Tendencija = tendencijaPrema(v, samaOcitanja(izbor.Ocitanja[i+1:]))
+	a.VodostajNapomena = napomenaVodostajaAkta(o.Stanje)
+	return nil
+}
+
+// OcitanjeZaAkt je očitanje za izbor u obrascu akta, sa stanjem kvara
+// mjernog uređaja.
+type OcitanjeZaAkt struct {
+	models.Reading
+	Stanje StanjeOcitanja
+}
+
+// IzborAkta su očitanja letve za izbor u obrascu akta i ono koje akt uzima
+// bez izbora.
+type IzborAkta struct {
+	// Ocitanja su očitanja za izbor, od najnovijeg (OcitanjaZaAkt), bez
+	// vrijednosti uređaja pod ručnom oznakom kvara, svako sa stanjem kvara.
+	Ocitanja []OcitanjeZaAkt
+	// Zadano je redni broj očitanja koje akt uzima bez izbora; -1 kad ga
+	// nema.
+	Zadano int
+	// BezZadanog je kvar mjernog uređaja zbog kojeg zadanog nema: obrazac
+	// tada nudi prazan izbor i kaže zašto. Bez kvara je prazan.
+	BezZadanog StanjeOcitanja
+	// podOznakom su ID-ovi očitanja izostavljenih jer su pod ručnom
+	// oznakom kvara.
+	podOznakom map[string]bool
+	// zadnjePodOznakom javlja da je pod oznakom i najnovije očitanje letve.
+	zadnjePodOznakom bool
+}
+
+// odabrano je redni broj očitanja koje akt uzima prema zahtjevu z: ono koje
+// je korisnik odabrao, a bez izbora zadano; -1 kad akt ide bez očitanja.
+// Letva je ime letve, za poruku kad odabranog više nema na popisu.
+func (izbor *IzborAkta) odabrano(z ZahtjevAkta, letva string) (int, error) {
+	if z.OcitanjeID == "" {
+		if z.BezOcitanja {
+			return -1, nil
+		}
+		return izbor.Zadano, nil
+	}
+	i := slices.IndexFunc(izbor.Ocitanja, func(o OcitanjeZaAkt) bool { return o.ID.String() == z.OcitanjeID })
 	switch {
 	case i >= 0:
-		v := *izbor[i].LevelCm
-		a.VodostajCm, a.VodostajKad = &v, izbor[i].MeasuredAt
-		a.Tendencija = tendencijaPrema(v, izbor[i+1:])
-	case z.OcitanjeID != "":
-		return fmt.Errorf("odabrano očitanje nije među očitanjima vodomjera %s", st.Name)
+		return i, nil
+	case izbor.podOznakom[z.OcitanjeID]:
+		return -1, fmt.Errorf("odabrano očitanje letve %s više se ne nudi: mjerni uređaj je u međuvremenu označen kao pokvaren. Odaberi drugo očitanje ili upiši vodostaj", letva)
+	}
+	return -1, fmt.Errorf("odabrano očitanje nije među očitanjima vodomjera %s", letva)
+}
+
+// dodaj stavlja u izbor očitanja sva, od najnovijeg, sa stanjem kvara k,
+// najviše do limit; ona pod ručnom oznakom kvara izostavi i zapamti.
+func (izbor *IzborAkta) dodaj(sva []models.Reading, k KvarLetve, limit int) {
+	for _, o := range sva {
+		stanje := k.Za(o)
+		switch {
+		case stanje.Slucaj == KvarOznacen:
+			izbor.podOznakom[o.ID.String()] = true
+			izbor.zadnjePodOznakom = izbor.zadnjePodOznakom || len(izbor.Ocitanja) == 0
+		case len(izbor.Ocitanja) < limit:
+			izbor.Ocitanja = append(izbor.Ocitanja, OcitanjeZaAkt{Reading: o, Stanje: stanje})
+		}
+	}
+}
+
+// IzborOcitanja su očitanja letve za izbor u obrascu akta (IzborAkta);
+// limit 0 znači zadanih 200. Očitanja pod ručnom oznakom kvara izostave se
+// prije granice, pa ih na popisu ima do limit i kad je oznaka duga.
+func (s *AktService) IzborOcitanja(ctx context.Context, st *models.Station, limit int) (IzborAkta, error) {
+	if limit <= 0 {
+		limit = 200
+	}
+	izbor := IzborAkta{Zadano: -1, podOznakom: map[string]bool{}}
+	sva, err := s.OcitanjaZaAkt(ctx, st.ID.String(), limit)
+	if err != nil {
+		return izbor, err
+	}
+	sada := s.kvar.Sada()
+	od := sada
+	if len(sva) > 0 {
+		od = sva[len(sva)-1].MeasuredAt
+	}
+	k := s.kvar.Letve(ctx, st, od, sada)
+	izbor.dodaj(sva, k, limit)
+	if err := s.dopuniIzbor(ctx, st.ID.String(), &izbor, sva, k, limit); err != nil {
+		return izbor, err
+	}
+	izbor.Zadano, izbor.BezZadanog = zadanoOcitanje(izbor.Ocitanja, izbor.zadnjePodOznakom, k.UTrenutku(sada), sada)
+	return izbor, nil
+}
+
+// najviseStranicaIzbora: iza duge oznake kvara izbor traži dobra očitanja
+// najviše toliko puta po limit očitanja unatrag.
+const najviseStranicaIzbora = 10
+
+// dopuniIzbor dodaje u izbor očitanja starija od sva dok ih nije limit, kad
+// su neka izostavljena jer su pod ručnom oznakom kvara.
+func (s *AktService) dopuniIzbor(ctx context.Context, stationID string, izbor *IzborAkta, sva []models.Reading, k KvarLetve, limit int) error {
+	for stranica := 0; stranica < najviseStranicaIzbora && len(izbor.podOznakom) > 0 && len(izbor.Ocitanja) < limit && len(sva) > 0; stranica++ {
+		var err error
+		if sva, err = s.ocitanjaPrije(ctx, stationID, sva[len(sva)-1].MeasuredAt, limit); err != nil {
+			return err
+		}
+		izbor.dodaj(sva, k, limit)
 	}
 	return nil
 }
 
+// ocitanjaPrije su očitanja letve za akt (kao OcitanjaZaAkt) starija od
+// prije, najviše limit.
+func (s *AktService) ocitanjaPrije(ctx context.Context, stationID string, prije time.Time, limit int) ([]models.Reading, error) {
+	sva, err := s.readings.List(ctx, repository.ReadingFilter{StationID: stationID, To: prije.Add(-time.Nanosecond), Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(sva, func(o models.Reading) bool { return !o.VodostajZaStadij() }), nil
+}
+
+// zadanoOcitanje je redni broj očitanja koje akt uzima bez izbora: zadnje,
+// osim kad nije potvrđeno ili kad vrijednosti uređaja sad čekaju ručno
+// očitanje (B), a zadnje nije ručno: ručni upis operatera uvijek vrijedi.
+// Kad je uređaj pod ručnom oznakom kvara (A), zadnje dobro očitanje zadano
+// je samo ako je od dana akta (Odluke (23. 12. 2026.)).
+// Bez zadanog vraća -1 i kvar zbog kojeg ga nema; letva bez očitanja i bez
+// kvara daje -1 i prazan slučaj.
+func zadanoOcitanje(izbor []OcitanjeZaAkt, ispodOznake bool, trenutak StanjeOcitanja, sada time.Time) (int, StanjeOcitanja) {
+	kvar := kvarZadanog(izbor, ispodOznake || trenutak.Slucaj == KvarOznacen, trenutak, sada)
+	if len(izbor) == 0 || kvar.Slucaj != BezKvara {
+		return -1, kvar
+	}
+	return 0, StanjeOcitanja{}
+}
+
+// kvarZadanog je kvar zbog kojeg akt zadnje očitanje izbora ne uzima sam
+// (zadanoOcitanje); prazan kad ga smije uzeti ili kad očitanja uopće nema.
+func kvarZadanog(izbor []OcitanjeZaAkt, ispodOznake bool, trenutak StanjeOcitanja, sada time.Time) StanjeOcitanja {
+	switch {
+	case len(izbor) > 0 && izbor[0].Stanje.Slucaj == KvarNepotvrden:
+		return izbor[0].Stanje
+	case trenutak.Slucaj == KvarNepotvrden && !zadnjeRucno(izbor):
+		return trenutak
+	case ispodOznake && !zadnjeDanas(izbor, sada):
+		return StanjeOcitanja{Slucaj: KvarOznacen, Razlog: RazlogKvaraOperatera}
+	}
+	return StanjeOcitanja{}
+}
+
+// zadnjeDanas kaže je li zadnje očitanje izbora od istog dana kao sada.
+func zadnjeDanas(izbor []OcitanjeZaAkt, sada time.Time) bool {
+	return len(izbor) > 0 && istiDan(izbor[0].MeasuredAt, sada)
+}
+
+// zadnjeRucno kaže je li zadnje očitanje izbora ručni upis operatera.
+func zadnjeRucno(izbor []OcitanjeZaAkt) bool {
+	return len(izbor) > 0 && izbor[0].Source == models.ReadingSourceManual
+}
+
+// samaOcitanja su očitanja izbora bez stanja, za tendenciju: bez
+// vrijednosti uređaja u kvaru koji nije potvrđen (B), pa broj iz kvara ne
+// određuje tendenciju.
+func samaOcitanja(izbor []OcitanjeZaAkt) []models.Reading {
+	out := make([]models.Reading, 0, len(izbor))
+	for _, o := range izbor {
+		if o.Stanje.Slucaj != KvarNepotvrden {
+			out = append(out, o.Reading)
+		}
+	}
+	return out
+}
+
+// napomenaVodostajaAkta je napomena nacrta uz vodostaj iz očitanja: u B da
+// vodostaj nije potvrđen, u C da kvar nije provjeren; prazno inače.
+func napomenaVodostajaAkta(s StanjeOcitanja) string {
+	switch s.Slucaj {
+	case KvarNepotvrden:
+		return "Vodostaj u aktu nije potvrđen: " + s.Razlog + "."
+	case KvarNeprovjeren:
+		return "Kvar mjernog uređaja nije provjeren."
+	}
+	return ""
+}
+
 // rucniVodostaj upisuje u akt vodostaj i vrijeme upisane rukom (Odluke
-// (24. 11. 2026.)): kad automatika u to vrijeme ne pokazuje dobro. Vrijeme
-// je obavezno i ne smije biti u budućnosti; tendencija je prema zadnjem
-// očitanju letve prije tog vremena.
+// (24. 11. 2026.)): dojavljen vodostaj, uvijek, i kad mjerni uređaj u to
+// vrijeme ne pokazuje dobro. Vrijeme je obavezno i ne smije biti u
+// budućnosti; tendencija je prema zadnjem očitanju letve prije tog vremena.
 func rucniVodostaj(a *models.Akt, cm int, kad time.Time, izbor []models.Reading, sad time.Time) error {
 	switch {
 	case kad.IsZero():
@@ -300,10 +497,11 @@ func rucniVodostaj(a *models.Akt, cm int, kad time.Time, izbor []models.Reading,
 }
 
 // tendencijaPrema je porast, opadanje ili stagnacija prema prvom (najnovijem)
-// očitanju iz prije; bez njega stagnacija
+// očitanju iz prije; bez njega prazno, pa tendenciju bira onaj tko piše akt
+// (stagnacija se ne upisuje sama samo zato što podataka nema)
 func tendencijaPrema(cm int, prije []models.Reading) string {
 	if len(prije) == 0 {
-		return models.TendencijaStagnacija
+		return ""
 	}
 	switch d := cm - *prije[0].LevelCm; {
 	case d > 0:

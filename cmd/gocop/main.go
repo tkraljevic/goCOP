@@ -1051,6 +1051,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// prognoza (Odluke (25. 10. 2026.)).
 	kvarovi := kvaroviMjerila(*dbPath, arhivaPut, pragovi)
 	server.SetKvaroviMjerila(kvarovi)
+	spojiProvjeruKvara(kvarovi, repository.NewKvarUredjajaRepository(database, recorder).ZaLetvu, readingRepo,
+		aktService, izvjescaService, journalService)
 	// Vrijednost s izvora više od 100 cm iznad najvišeg zabilježenog
 	// vodostaja i najvišeg praga obrane letve ne upisuje se; ista granica
 	// vrijedi i u prognozi.

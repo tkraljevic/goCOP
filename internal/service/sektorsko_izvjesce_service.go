@@ -166,12 +166,23 @@ func areaIzSifre(code string) int {
 func vodostajiTekst(v []models.VodostajUIzvjescu) string {
 	var dijelovi []string
 	for _, x := range v {
-		if x.Vrijednost == "" {
-			continue
+		switch {
+		case x.Vrijednost != "":
+			dijelovi = append(dijelovi, strings.TrimSpace(x.Postaja+" "+x.Sat+" "+x.Vrijednost+" "+x.Jedinica)+napomenaUZagradi(x.Napomena))
+		case x.Napomena != "":
+			dijelovi = append(dijelovi, strings.TrimSpace(x.Postaja+" —")+napomenaUZagradi(x.Napomena))
 		}
-		dijelovi = append(dijelovi, strings.TrimSpace(x.Postaja+" "+x.Sat+" "+x.Vrijednost+" "+x.Jedinica))
 	}
 	return strings.Join(dijelovi, "; ")
+}
+
+// napomenaUZagradi je napomena uz vodostaj u zagradi, s razmakom ispred;
+// prazno bez napomene.
+func napomenaUZagradi(n string) string {
+	if n == "" {
+		return ""
+	}
+	return " (" + n + ")"
 }
 
 func spojiTekst(a, b, sep string) string {
