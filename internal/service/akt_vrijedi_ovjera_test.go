@@ -23,9 +23,9 @@ func TestTvrdeGraniceVrijediOdPriOvjeri(t *testing.T) {
 	o := novaOkolinaAkta(t)
 	ctx := context.Background()
 	otvoren := time.Now().Add(-72 * time.Hour).Truncate(time.Hour)
-	dnevnik := func(od time.Time) func(context.Context, string) *models.Journal {
-		return func(context.Context, string) *models.Journal {
-			return &models.Journal{ID: "dnevnik-cop", CentarSektor: "P", StartedAt: &od}
+	dnevnik := func(od time.Time) func(context.Context, string) (*models.Journal, error) {
+		return func(context.Context, string) (*models.Journal, error) {
+			return &models.Journal{ID: "dnevnik-cop", CentarSektor: "P", StartedAt: &od}, nil
 		}
 	}
 	o.akti.SetObrana(dnevnik(otvoren), nil)

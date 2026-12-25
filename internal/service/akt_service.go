@@ -48,15 +48,17 @@ type AktService struct {
 	// voda kako je upisana uz letvu
 	vode  *repository.WatercourseRepository
 	posta posta.Postavke // poslužitelj e-pošte za slanje akata
-	// aktivna vraća otvoren dnevnik COP-a sektora: bez njega je obrana
-	// preventivna i akti se ne sastavljaju ni ne ovjeravaju; objavi upisuje
-	// ovjeren akt u dnevnike. Bez oboje (u testu) pravilo ne vrijedi.
-	aktivna func(ctx context.Context, sektor string) *models.Journal
+	// aktivna vraća otvoren dnevnik COP-a sektora: bez njega (nil, nil) je
+	// obrana preventivna i akti se ne sastavljaju ni ne ovjeravaju; greška
+	// znači da se dnevnici nisu dali pročitati, pa se ne traži otvaranje
+	// novog dnevnika. objavi upisuje ovjeren akt u dnevnike. Bez oboje (u
+	// testu) pravilo ne vrijedi.
+	aktivna func(ctx context.Context, sektor string) (*models.Journal, error)
 	objavi  func(ctx context.Context, u *models.User, a *models.Akt, j *models.Journal) []string
 	// pocetak vraća najranije otvoren dnevnik COP-a sektora, čije je
 	// otvaranje donja granica „Vrijedi od”; bez njega granica je otvaranje
 	// dnevnika koji vraća aktivna
-	pocetak func(ctx context.Context, sektor string) *models.Journal
+	pocetak func(ctx context.Context, sektor string) (*models.Journal, error)
 	// povijest drži po jednu bravu po sektoru (sektor → *sync.Mutex):
 	// izvođenje povijesti obrane, od čitanja akata do upisa epizoda, jedan
 	// je kritični odsječak, pa se ovjera, storno i krug čvora ne preklapaju
@@ -76,40 +78,49 @@ func (s *AktService) bravaPovijesti(sektor string) *sync.Mutex {
 }
 
 // SetObrana daje servisu pravilo aktivne obrane i objavu akata u dnevnike
-func (s *AktService) SetObrana(aktivna func(ctx context.Context, sektor string) *models.Journal, objavi func(ctx context.Context, u *models.User, a *models.Akt, j *models.Journal) []string) {
+func (s *AktService) SetObrana(aktivna func(ctx context.Context, sektor string) (*models.Journal, error), objavi func(ctx context.Context, u *models.User, a *models.Akt, j *models.Journal) []string) {
 	s.aktivna, s.objavi = aktivna, objavi
 }
 
 // SetPocetakObrane daje servisu najranije otvoren dnevnik COP-a sektora:
 // „Vrijedi od” ne smije biti prije otvaranja aktivne obrane, ni kad je u
 // sektoru otvoren i noviji dnevnik (Odluke (8. 10. 2026.), pitanje 17)
-func (s *AktService) SetPocetakObrane(pocetak func(ctx context.Context, sektor string) *models.Journal) {
+func (s *AktService) SetPocetakObrane(pocetak func(ctx context.Context, sektor string) (*models.Journal, error)) {
 	s.pocetak = pocetak
 }
 
-// AktivnaObrana vraća otvoren dnevnik COP-a sektora, ili nil kad je obrana
-// preventivna; bez pravila (nil) vraća nil, a ErrPreventivna se ne diže
-func (s *AktService) AktivnaObrana(ctx context.Context, sektor string) *models.Journal {
+// AktivnaObrana vraća otvoren dnevnik COP-a sektora, (nil, nil) kad je obrana
+// preventivna, ili grešku kad se dnevnici nisu dali pročitati; bez pravila
+// (nil) vraća (nil, nil), a ErrPreventivna se ne diže
+func (s *AktService) AktivnaObrana(ctx context.Context, sektor string) (*models.Journal, error) {
 	if s == nil || s.aktivna == nil {
-		return nil
+		return nil, nil
 	}
 	return s.aktivna(ctx, sektor)
 }
 
 // UPreventivnoj javlja je li sektor u preventivnoj obrani: nema otvorenog
 // dnevnika COP-a, pa se akt ne sastavlja, nego se prvo otvara dnevnik (Odluke
-// (6. 11. 2026.)). Bez pravila aktivne obrane nije, kao u trebaAktivnu.
+// (6. 11. 2026.)). Bez pravila aktivne obrane i kad se dnevnici ne daju
+// pročitati nije, kao u trebaAktivnu.
 func (s *AktService) UPreventivnoj(ctx context.Context, sektor string) bool {
-	return s != nil && s.aktivna != nil && sektor != "" && s.aktivna(ctx, sektor) == nil
+	if s == nil || s.aktivna == nil || sektor == "" {
+		return false
+	}
+	return nemaOtvorenogDnevnika(s.aktivna(ctx, sektor))
 }
 
-// trebaAktivnu provjerava da je obrana u sektoru akta aktivna
+// nemaOtvorenogDnevnika javlja da su dnevnici uredno pročitani i otvorenog nema
+func nemaOtvorenogDnevnika(j *models.Journal, err error) bool { return err == nil && j == nil }
+
+// trebaAktivnu provjerava da je obrana u sektoru akta aktivna; kad se
+// dnevnici ne daju pročitati, ne brani ovjeru ni ne traži novi dnevnik
 func (s *AktService) trebaAktivnu(ctx context.Context, a *models.Akt) (*models.Journal, error) {
 	if s.aktivna == nil {
 		return nil, nil
 	}
-	j := s.aktivna(ctx, a.Sektor)
-	if j == nil {
+	j, err := s.aktivna(ctx, a.Sektor)
+	if nemaOtvorenogDnevnika(j, err) {
 		return nil, ErrPreventivnaObrana{Sektor: a.Sektor}
 	}
 	return j, nil
@@ -1241,14 +1252,33 @@ func (s *AktService) zakljuciOvjeruSaSkenom(ctx context.Context, potpisnikPerms 
 // objaviUDnevnike upisuje ovjeren ili poništen akt u dnevnike: COP-a,
 // vodočuvara i održavanja; što ne uspije vraća kao upozorenja
 func (s *AktService) objaviUDnevnike(ctx context.Context, u *models.User, a *models.Akt) []string {
+	j, err := s.AktivnaObrana(ctx, a.Sektor)
+	var upozorenja []string
+	if err != nil {
+		upozorenja = append(upozorenja, upozorenjeDnevnikaCOPa(err))
+	}
 	if s.objavi == nil {
-		return nil
+		return upozorenja
 	}
-	var j *models.Journal
-	if s.aktivna != nil {
-		j = s.aktivna(ctx, a.Sektor)
+	return dodajUpozorenjaObjave(upozorenja, s.objavi(ctx, u, a, j), err != nil)
+}
+
+// upozorenjeDnevnikaCOPa kaže da se dnevnici COP-a nisu dali pročitati i da
+// prije otvaranja novog treba provjeriti postoji li već jedan
+func upozorenjeDnevnikaCOPa(err error) string {
+	return "dnevnik COP-a: dnevnici COP-a nisu se dali pročitati (" + err.Error() + "); prije otvaranja novog dnevnika provjeri postoji li već jedan"
+}
+
+// dodajUpozorenjaObjave dodaje upozorenja objave uz već složena; kad se
+// dnevnici COP-a nisu dali pročitati, preskače poruku da otvorenog dnevnika nema
+func dodajUpozorenjaObjave(out, nova []string, greskaCOP bool) []string {
+	for _, u := range nova {
+		if greskaCOP && strings.HasPrefix(u, "dnevnik COP-a: ") {
+			continue
+		}
+		out = append(out, u)
 	}
-	return s.objavi(ctx, u, a, j)
+	return out
 }
 
 // odrediPotpisnika upisuje potpisnika i "u.z.": izvanredno stanje u hitnom
