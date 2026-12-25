@@ -1363,11 +1363,19 @@ function vektorskaPodloga(osnovni) {
   return sloj;
 }
 
+function zasticenePodloge(podloge) {
+  var out = {};
+  Object.keys(podloge).forEach(function (naziv) {
+    out[escapeHtml(naziv)] = podloge[naziv];
+  });
+  return out;
+}
+
 function dodajPodloge(karta, osnovni) {
   if (!karta || !osnovni || typeof L === 'undefined') return;
   var podloge = podlogeKarte(osnovni);
   if (Object.keys(podloge).length < 2) return;
-  plocaSlojevaKarte(karta).dodaj(L.control.layers(podloge, null, { collapsed: false }));
+  plocaSlojevaKarte(karta).dodaj(L.control.layers(zasticenePodloge(podloge), null, { collapsed: false }));
 }
 
 // Gumb Slojevi dolje desno, isti na svim kartama osim Karte (ona ima svoju
@@ -3529,7 +3537,7 @@ function dodajKontroleKarte(karta, platno, opcije) {
         if (naseljaSloj) {
           slojevi['<span class="sloj-naziv sloj-naselja">Naselja (6.759)</span>'] = naseljaSloj;
         }
-        layerControl = plocaSlojevaKarte(karta).dodaj(L.control.layers(podloge, slojevi, { collapsed: false }));
+        layerControl = plocaSlojevaKarte(karta).dodaj(L.control.layers(zasticenePodloge(podloge), slojevi, { collapsed: false }));
       }
 
       azurirajKontroluSlojeva();

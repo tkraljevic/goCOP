@@ -121,18 +121,33 @@ func TestProvjeraPostavkiKarte(t *testing.T) {
 	}
 }
 
-// Naziv podloge ispisuje se na karti, pa podloga s oznakama HTML-a u nazivu
-// ne ulazi ni kad postavke stignu s drugog računala; ostale podloge ostaju.
-func TestPrimljenaPodlogaSOznakamaSeIzostavlja(t *testing.T) {
+// Pri čitanju podloge sa znakovima < ili > u nazivu uklanjaju se samo sporni
+// znakovi i podloga ostaje; ako naziv pritom ostane prazan, dobiva ime „Podloga”.
+// Novi unos s tim znakovima i dalje se odbija u Provjeri().
+func TestPodlogaSSpornimZnakovimaSeCistiIZadrzava(t *testing.T) {
+	url := "https://t.example/{z}/{x}/{y}.png"
 	zapis, err := json.Marshal(PostavkeKarte{Podloge: []PodlogaKarte{
-		{Naziv: "<img src=x>", Vrsta: PodlogaXYZ, URL: "https://t.example/{z}/{x}/{y}.png"},
-		{Naziv: "Topo", Vrsta: PodlogaXYZ, URL: "https://t.example/{z}/{x}/{y}.png"},
+		{Naziv: "<img src=x>", Vrsta: PodlogaXYZ, URL: url},
+		{Naziv: "Topo <2026>", Vrsta: PodlogaXYZ, URL: url},
+		{Naziv: " < > ", Vrsta: PodlogaXYZ, URL: url},
+		{Naziv: "Topo", Vrsta: PodlogaXYZ, URL: url},
+		{Naziv: "", Vrsta: PodlogaXYZ, URL: url},
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := CitajPostavkeKarte(string(zapis)).Podloge; len(p) != 1 || p[0].Naziv != "Topo" {
-		t.Errorf("podloge nakon primitka: %+v", p)
+	p := CitajPostavkeKarte(string(zapis)).Podloge
+	zelim := []string{"img src=x", "Topo 2026", "Podloga", "Topo"}
+	if len(p) != len(zelim) {
+		t.Fatalf("podloga %d (%+v), želim %d", len(p), p, len(zelim))
+	}
+	for i, naziv := range zelim {
+		if p[i].Naziv != naziv {
+			t.Errorf("podloga[%d].Naziv = %q, želim %q", i, p[i].Naziv, naziv)
+		}
+	}
+	if _, err := (PostavkeKarte{Podloge: []PodlogaKarte{{Naziv: "Topo <2026>", Vrsta: PodlogaXYZ, URL: url}}}).Provjeri(); err == nil || !strings.Contains(err.Error(), "bez znakova < i >") {
+		t.Errorf("novi unos s < i >: %v", err)
 	}
 }
 

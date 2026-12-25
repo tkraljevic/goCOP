@@ -93,6 +93,31 @@ func TestPretvorbaUTekstJeJedna(t *testing.T) {
 	}
 }
 
+// Naziv podloge na karti ispisuje se zaštićen: na velikoj karti kao
+// textContent, a u Leafletovom popisu slojeva preko escapeHtml.
+func TestPodlogaNaKartiPiseNazivZasticen(t *testing.T) {
+	kartaBlok := dioDatoteke(t, "../../web/static/js/karta.js", "function cipoviPodloga(", "function gumbUStupac(")
+	if upisHTML.FindString(kartaBlok) != "" || !strings.Contains(kartaBlok, "c.textContent = naziv;") {
+		t.Error("cipoviPodloga na karti ne piše naziv podloge kao tekst")
+	}
+
+	app, err := os.ReadFile("../../web/static/js/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(app)
+	for _, want := range []string{
+		"function zasticenePodloge(podloge)",
+		"out[escapeHtml(naziv)] = podloge[naziv]",
+		"L.control.layers(zasticenePodloge(podloge), null",
+		"L.control.layers(zasticenePodloge(podloge), slojevi",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("app.js nema %q", want)
+		}
+	}
+}
+
 // Obrazac letve ne sprema nepoznatu oznaku visinskog sustava: stranica se
 // vraća na obrazac s porukom, a API odgovara greškom. Letva ostaje kakva je.
 func TestObrazacLetveOdbijaNepoznatSustav(t *testing.T) {
