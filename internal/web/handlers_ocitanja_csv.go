@@ -272,7 +272,7 @@ func citajOcitanja(sadrzaj []byte, postojeca map[uuid.UUID]models.Reading) ([]Re
 			out = append(out, red)
 			continue
 		}
-		novo.MeasuredAt = kad
+		novo.MeasuredAt = zadrziIzvornoVrijeme(staro, kad)
 		if novo.MeasuredAt.After(time.Now().Add(2 * time.Minute)) {
 			red.Greska = "vrijeme je u budućnosti: " + polje(r, iVrijeme)
 			out = append(out, red)
@@ -409,6 +409,16 @@ func vrijemeOcitanja(s string) (time.Time, error) {
 		}
 	}
 	return time.Time{}, fmt.Errorf("vrijeme nije čitljivo: %s", s)
+}
+
+// zadrziIzvornoVrijeme: kad je minuta iz datoteke ista kao ona koju bi izvoz
+// napisao, očitanje zadrži izvorni trenutak (sa sekundama i pravim satom u
+// noći povratka na zimsko vrijeme); inače vrijedi pročitano vrijeme.
+func zadrziIzvornoVrijeme(staro models.Reading, procitano time.Time) time.Time {
+	if staro.LocalTime().Format("2006-01-02 15:04") == procitano.In(models.Zagreb).Format("2006-01-02 15:04") {
+		return staro.MeasuredAt
+	}
+	return procitano
 }
 
 // neobavezanCm čita vodostaj koji smije i izostati.
