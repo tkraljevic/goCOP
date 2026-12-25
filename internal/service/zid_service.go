@@ -271,9 +271,46 @@ func modulEntiteta(entity string) string {
 	return ""
 }
 
+// StranicaZida je jedna stranica zida: događaji, oznaka za nastavak unatrag i
+// vrijeme zadnje pregledane verzije kad pregled nije stigao do kraja razdoblja.
+type StranicaZida struct {
+	Dogadjaji    []Dogadjaj
+	Dalje        string
+	PregledanoDo time.Time
+}
+
+// Granice izvoza kronologije u Excel: najviše redaka i najdulje čitanje.
+const (
+	velicinaKomada      = 200
+	NajviseRedakaIzvoza = 5000
+	NajduljeIzvoz       = 15 * time.Second
+)
+
+// GraniceIzvoza ograničava izvoz kronologije po broju redaka i trajanju.
+// Nula znači zadanu granicu (NajviseRedakaIzvoza, NajduljeIzvoz).
+type GraniceIzvoza struct {
+	NajviseRedaka int
+	Rok           time.Duration
+}
+
+// IshodIzvoza je sažetak izvoza kronologije: broj izvezenih redaka, je li
+// kronologija skraćena na granici i od kojeg datuma ima podatke.
+type IshodIzvoza struct {
+	Redaka   int
+	Skraceno bool
+	OdDatuma time.Time
+}
+
 // Zadnji vraća događaje koje osoba smije vidjeti, najnoviji prvi, i oznaku
 // za listanje unatrag (prazna kad više nema)
 func (s *ZidService) Zadnji(ctx context.Context, perms *models.UserPermissions, f FiltarZida) ([]Dogadjaj, string, error) {
+	st, err := s.Stranica(ctx, perms, f)
+	return st.Dogadjaji, st.Dalje, err
+}
+
+// Stranica vraća stranicu događaja, oznaku za listanje unatrag i vrijeme do
+// kojeg je knjiga pregledana kad nije došla do kraja razdoblja.
+func (s *ZidService) Stranica(ctx context.Context, perms *models.UserPermissions, f FiltarZida) (StranicaZida, error) {
 	if f.Limit <= 0 {
 		f.Limit = 50
 	}
@@ -293,59 +330,113 @@ const (
 // brojanje stalo na granici, pa je broj najmanje toliki.
 func (s *ZidService) Prebroji(ctx context.Context, perms *models.UserPermissions, f FiltarZida) (int, bool, error) {
 	f.Prije, f.Limit = "", najviseBrojanja
-	out, dalje, err := s.skupi(ctx, perms, f, krugovaBrojanja)
-	return len(out), dalje == "", err
+	st, err := s.skupi(ctx, perms, f, krugovaBrojanja)
+	return len(st.Dogadjaji), st.Dalje == "", err
 }
 
-// skupi čita knjigu u komadima, najviše krugova puta, dok ne skupi f.Limit
-// vidljivih događaja; vraća i oznaku za listanje unatrag
-func (s *ZidService) skupi(ctx context.Context, perms *models.UserPermissions, f FiltarZida, krugova int) ([]Dogadjaj, string, error) {
+// noviSkupljac priprema skupljač zida i popis entiteta za filtar.
+func (s *ZidService) noviSkupljac(ctx context.Context, perms *models.UserPermissions, f FiltarZida) (*skupljacZida, []string) {
 	f.Skriveni = s.skriveniIzvodjacu(perms, f.Skriveni)
 	entiteti := entitetiZida(f)
 	podrucja := s.podrucjaPoSektoru()
 	c := &opisivac{s: s, ctx: ctx, journali: map[string]*models.Journal{}, dionice: map[string]*models.Section{},
 		vrste: map[string]*models.VrstaSredstva{}, skladista: map[string]*models.Skladiste{}, imena: map[string]string{}, postaje: map[string]*models.Station{},
 		podrucja: podrucja}
-	sk := &skupljacZida{s: s, perms: perms, f: f, c: c, podrucja: podrucja, prije: f.Prije, videneVeze: map[string]bool{}}
+	return &skupljacZida{s: s, perms: perms, f: f, c: c, podrucja: podrucja, prije: f.Prije, videneVeze: map[string]bool{}}, entiteti
+}
+
+// skupi čita knjigu u komadima, najviše krugova puta, dok ne skupi f.Limit
+// vidljivih događaja; vraća i oznaku za listanje unatrag te vrijeme zadnje
+// pregledane verzije kad pregled nije stigao do kraja.
+func (s *ZidService) skupi(ctx context.Context, perms *models.UserPermissions, f FiltarZida, krugova int) (StranicaZida, error) {
+	sk, entiteti := s.noviSkupljac(ctx, perms, f)
 	// knjiga se čita u komadima dok se ne skupi dovoljno vidljivih događaja
 	for krug := 0; krug < krugova && len(sk.out) < f.Limit; krug++ {
-		verzije, err := s.rec.Recent(ctx, entiteti, sk.prije, f.Od, f.Do, 200)
+		if err := ctx.Err(); err != nil {
+			return StranicaZida{}, err
+		}
+		verzije, err := s.rec.Recent(ctx, entiteti, sk.prije, f.Od, f.Do, velicinaKomada)
 		if err != nil {
-			return nil, "", err
+			return StranicaZida{}, err
 		}
 		if len(verzije) == 0 {
-			sk.prije = ""
+			sk.prije, sk.zadnjiDatum = "", time.Time{}
 			break
 		}
 		sk.komad(verzije)
-		if len(verzije) < 200 {
+		if len(verzije) < velicinaKomada {
 			if len(sk.out) < f.Limit {
-				sk.prije = ""
+				sk.prije, sk.zadnjiDatum = "", time.Time{}
 			}
 			break
 		}
 	}
-	return sk.out, sk.prije, nil
+	return StranicaZida{Dogadjaji: sk.out, Dalje: sk.prije, PregledanoDo: sk.zadnjiDatum}, nil
+}
+
+// Izvezi čita knjigu u komadima do kraja izabranog razdoblja i svaki vidljivi
+// događaj predaje funkciji obradi bez držanja svih verzija u memoriji. Staje
+// kad dosegne granicu redaka ili vremena (IshodIzvoza.Skraceno = true) ili kad
+// se zahtjev prekine (ctx).
+func (s *ZidService) Izvezi(ctx context.Context, perms *models.UserPermissions, f FiltarZida, g GraniceIzvoza, obradi func(Dogadjaj) error) (IshodIzvoza, error) {
+	g = normirajGraniceIzvoza(g)
+	f.Prije = ""
+	sk, entiteti := s.noviSkupljac(ctx, perms, f)
+	pocetak := time.Now()
+	var ishod IshodIzvoza
+	var zadnjiIzvezeni time.Time
+	for {
+		if err := ctx.Err(); err != nil {
+			return ishod, err
+		}
+		if time.Since(pocetak) >= g.Rok {
+			ishod.Skraceno, ishod.OdDatuma = true, sk.zadnjiDatum
+			return ishod, nil
+		}
+		verzije, err := s.rec.Recent(ctx, entiteti, sk.prije, f.Od, f.Do, velicinaKomada)
+		if err != nil {
+			return ishod, err
+		}
+		if len(verzije) == 0 {
+			return ishod, nil
+		}
+		stani, err := sk.komadIzvoza(ctx, verzije, g.NajviseRedaka, &ishod, &zadnjiIzvezeni, obradi)
+		if err != nil || stani || len(verzije) < velicinaKomada {
+			return ishod, err
+		}
+	}
+}
+
+func normirajGraniceIzvoza(g GraniceIzvoza) GraniceIzvoza {
+	if g.NajviseRedaka <= 0 {
+		g.NajviseRedaka = NajviseRedakaIzvoza
+	}
+	if g.Rok <= 0 {
+		g.Rok = NajduljeIzvoz
+	}
+	return g
 }
 
 // skupljacZida skuplja vidljive događaje kroz komade knjige
 type skupljacZida struct {
-	s          *ZidService
-	perms      *models.UserPermissions
-	f          FiltarZida
-	c          *opisivac
-	podrucja   map[int]string
-	prije      string
-	videneVeze map[string]bool
-	out        []Dogadjaj
+	s           *ZidService
+	perms       *models.UserPermissions
+	f           FiltarZida
+	c           *opisivac
+	podrucja    map[int]string
+	prije       string
+	zadnjiDatum time.Time
+	videneVeze  map[string]bool
+	out         []Dogadjaj
 }
 
 // komad opisuje jedan komad knjige i uzima događaje koji prolaze filtar;
 // staje kad ih je f.Limit
 func (k *skupljacZida) komad(verzije []ledger.Version) {
+	k.c.brisanjaOcitanja = map[string]*Ponistenje{}
 	k.c.ucitajBrisanjaOcitanja(verzije)
 	for i, v := range verzije {
-		k.prije = v.VersionID
+		k.prije, k.zadnjiDatum = v.VersionID, v.CreatedAt
 		d, ok := k.c.opisiPromjenu(v)
 		if !ok || k.vidjenPotez(v) || !k.prolazi(d) {
 			continue
@@ -356,6 +447,33 @@ func (k *skupljacZida) komad(verzije []ledger.Version) {
 			return
 		}
 	}
+}
+
+// komadIzvoza opisuje jedan komad knjige i predaje vidljive događaje izvozu;
+// javlja stani=true kad dosegne najviseRedaka uz još jedan pogodak.
+func (k *skupljacZida) komadIzvoza(ctx context.Context, verzije []ledger.Version, najvise int, ishod *IshodIzvoza, zadnji *time.Time, obradi func(Dogadjaj) error) (bool, error) {
+	k.c.brisanjaOcitanja = map[string]*Ponistenje{}
+	k.c.ucitajBrisanjaOcitanja(verzije)
+	for _, v := range verzije {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		k.prije, k.zadnjiDatum = v.VersionID, v.CreatedAt
+		d, ok := k.c.opisiPromjenu(v)
+		if !ok || k.vidjenPotez(v) || !k.prolazi(d) {
+			continue
+		}
+		if ishod.Redaka >= najvise {
+			ishod.Skraceno, ishod.OdDatuma = true, *zadnji
+			return true, nil
+		}
+		if err := obradi(d); err != nil {
+			return false, err
+		}
+		ishod.Redaka++
+		*zadnji = d.Kad
+	}
+	return false, nil
 }
 
 // vidjenPotez: redak poteza čiji je par već uzet (kljucPoteza); prvi redak
@@ -1093,12 +1211,15 @@ func (c *opisivac) ucitajBrisanjaOcitanja(verzije []ledger.Version) {
 	}
 }
 
-// novaOcitanjaBezBrisanja su zapisi novih očitanja u komadu knjige čije
-// brisanje zid još nije pročitao, svaki jednom
+// novaOcitanjaBezBrisanja su zapisi novih očitanja iznad praga u komadu knjige
+// čije brisanje zid još nije pročitao, svaki jednom
 func (c *opisivac) novaOcitanjaBezBrisanja(verzije []ledger.Version) []string {
 	var ids []string
 	for _, v := range verzije {
 		if v.Entity != repository.EntityReadings || v.Archived || v.Supersedes != "" {
+			continue
+		}
+		if len(v.Payload) > 0 && !c.ocitanjeIznadPragaBrzo(v) {
 			continue
 		}
 		if _, ima := c.brisanjaOcitanja[v.EntityID]; !ima && !slices.Contains(ids, v.EntityID) {
@@ -1106,6 +1227,21 @@ func (c *opisivac) novaOcitanjaBezBrisanja(verzije []ledger.Version) []string {
 		}
 	}
 	return ids
+}
+
+// ocitanjeIznadPragaBrzo provjerava prelazi li novo očitanje prag obrane bez
+// čitanja brisanja, da tisuće očitanja ispod praga ne pokreću upite u knjigu.
+func (c *opisivac) ocitanjeIznadPragaBrzo(v ledger.Version) bool {
+	r, ok := novoOcitanje(v, true)
+	if !ok {
+		return false
+	}
+	st := c.postaja(r.StationID)
+	if st == nil {
+		return false
+	}
+	faza := st.CalculateDefensePhase(*r.LevelCm)
+	return faza != models.PhaseNormal && faza != models.PhaseUnknown
 }
 
 // brisanjeOcitanja je brisanje očitanja, nil dok vrijedi; redak opisan
