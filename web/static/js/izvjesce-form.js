@@ -113,6 +113,15 @@
     });
     dionica.addEventListener("change", promjenaDionice);
 
+    // Dan upisan tipkovnicom, pa odmah „Spremi”: vodostaji u obrascu još su od
+    // prijašnjeg dana, zato se umjesto spremanja otvara obrazac za upisani dan.
+    f.addEventListener("submit", function (e) {
+      if (dan.value === prethodniDan) return;
+      e.preventDefault();
+      tipka = false;
+      promjenaDana();
+    });
+
     f.addEventListener("upisano-vraceno", function () {
       vracenoGotovo = true;
       prethodniDan = dan.value || prethodniDan;

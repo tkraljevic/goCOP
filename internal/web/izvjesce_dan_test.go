@@ -505,6 +505,23 @@ for (const red of ['zadrziPrvo', 'zadrziPoslije']) {
   jednako(red + ': kasnija promjena dana pita', [r.pitanja.length, vracen.dan.value, r.navigacije.length], [1, '2026-12-25', 0]);
 }
 
+// 12. Dan upisan tipkovnicom, pa odmah „Spremi”: vodostaji prijašnjeg dana ne
+// odlaze pod upisanim danom, nego se otvara obrazac za njega. Bez promjene dana
+// obrazac se šalje.
+{
+  const o = napraviObrazac('2026-12-25', 'P.71.1');
+  const r = pokreniStranicu('/izvjesca/novo', o);
+  const bez = new Event('submit');
+  o.f.dispatchEvent(bez);
+  jednako('slanje bez promjene dana', [bez.defaultPrevented, r.navigacije.length], [false, 0]);
+  o.dan.dispatchEvent(Object.assign(new Event('keydown'), { key: '4' }));
+  o.dan.value = '2026-12-24';
+  o.dan.dispatchEvent(new Event('change'));
+  const uz = new Event('submit');
+  o.f.dispatchEvent(uz);
+  jednako('slanje uz upisan drugi dan', [uz.defaultPrevented, r.navigacije], [true, ['/izvjesca/novo?dionica=P.71.1&dan=2026-12-24']]);
+}
+
 console.log(greske.length ? greske.join('\n') : 'sve u redu');
 `
 	usporediRetke(t, izvrsiSkriptu(t, kod), []string{"sve u redu"})
