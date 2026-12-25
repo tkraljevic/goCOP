@@ -60,8 +60,7 @@ func PDFDnevnikCOP(j *models.Journal, zapisi []models.JournalEntry, nazivi map[i
 			d.Y += 15
 		}
 		d.Osiguraj(70)
-		d.TekstBoja(d.Lijevo, d.Y, 7.5, true, metaZapisaCOP(e, nazivi), sivaTekst)
-		d.Y += 12
+		redakIznadZapisa(d, metaZapisaCOP(e, nazivi))
 		tekst := e.Text + oznakaPonistenjaCOP(e)
 		d.OdlomakU(d.Lijevo+8, d.W-d.Lijevo-d.Desno-8, tekst, 9, false, pdfw.Lijevo)
 		d.Y += 8
@@ -79,6 +78,17 @@ func PDFDnevnikCOP(j *models.Journal, zapisi []models.JournalEntry, nazivi map[i
 	d.Y += h
 	d.TekstBoja(d.Lijevo, d.H-d.Dolje, 6.5, false, "Renderirani izvornik iz goCOP-a; naknadne potpise provjerava PDF čitač.", sivaTekst)
 	return d.Bajtovi(), m
+}
+
+// redakIznadZapisa ispisuje broj, vrijeme, područje i imena uz zapis. Dug
+// redak prelama na širinu papira, da se vidi i tko je zapis upisao.
+func redakIznadZapisa(d *pdfw.Doc, meta string) {
+	for _, redak := range pdfw.Prelomi(meta, d.Sirina(), 7.5, true) {
+		d.Osiguraj(12)
+		d.TekstBoja(d.Lijevo, d.Y, 7.5, true, redak, sivaTekst)
+		d.Y += 10
+	}
+	d.Y += 2
 }
 
 // zaPodrucjeZapisa vraća naziv branjenog područja na koje se zapis odnosi,
