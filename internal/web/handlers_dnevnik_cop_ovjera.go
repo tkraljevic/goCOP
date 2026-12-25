@@ -88,7 +88,7 @@ func (h *JournalsHandler) HandleOvjeraCOP(w http.ResponseWriter, r *http.Request
 	var m mjestaPotpisaCOP
 	if radnja == "zakljuci" {
 		if err = h.pripremiOvjeruCOP(r.Context(), u, perms, j, sad); err == nil {
-			pdf, m = PDFDnevnikCOP(j, zapisi)
+			pdf, m = PDFDnevnikCOP(j, zapisi, h.naziviPodrucja(j.CentarSektor))
 		}
 	} else {
 		err = fmt.Errorf("nepoznata radnja ovjere")
@@ -130,7 +130,7 @@ func (h *JournalsHandler) IzvoziDnevnikPDF(w http.ResponseWriter, r *http.Reques
 			http.Error(w, e.Error(), http.StatusInternalServerError)
 			return
 		}
-		pdf, _ = PDFDnevnikCOP(j, zapisi)
+		pdf, _ = PDFDnevnikCOP(j, zapisi, h.naziviPodrucja(j.CentarSektor))
 	}
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", `inline; filename="dnevnik-cop.pdf"`)

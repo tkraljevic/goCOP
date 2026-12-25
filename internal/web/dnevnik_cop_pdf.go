@@ -18,7 +18,7 @@ type mjestaPotpisaCOP struct {
 
 // PDFDnevnikCOP renderira cjelovitu, čitljivu snimku dnevnika. Potpisi se
 // dodaju inkrementalno na mjesta koja ova funkcija ostavlja na zadnjoj strani.
-func PDFDnevnikCOP(j *models.Journal, zapisi []models.JournalEntry) ([]byte, mjestaPotpisaCOP) {
+func PDFDnevnikCOP(j *models.Journal, zapisi []models.JournalEntry, nazivi map[int]string) ([]byte, mjestaPotpisaCOP) {
 	d := pdfw.Novi(j.DisplayTitle(), "goCOP")
 	d.Predmet = "Dnevnik COP-a: " + j.DisplayTitle()
 	d.SviZnakovi()
@@ -60,23 +60,9 @@ func PDFDnevnikCOP(j *models.Journal, zapisi []models.JournalEntry) ([]byte, mje
 			d.Y += 15
 		}
 		d.Osiguraj(70)
-		vrijeme := "—"
-		if e.HappenedAt != nil {
-			vrijeme = e.HappenedAt.In(models.Zagreb).Format("15:04")
-		}
-		meta := fmt.Sprintf("%03d · %s · %s", e.Number, vrijeme, e.KindLabel())
-		if e.ReportedBy != "" {
-			meta += " · javio " + e.ReportedBy
-		}
-		if e.UserName != "" {
-			meta += " · upisao " + e.UserName
-		}
-		d.TekstBoja(d.Lijevo, d.Y, 7.5, true, meta, sivaTekst)
+		d.TekstBoja(d.Lijevo, d.Y, 7.5, true, metaZapisaCOP(e, nazivi), sivaTekst)
 		d.Y += 12
-		tekst := e.Text
-		if e.Voided {
-			tekst += " [PONIŠTEN: " + e.VoidReason + "]"
-		}
+		tekst := e.Text + oznakaPonistenjaCOP(e)
 		d.OdlomakU(d.Lijevo+8, d.W-d.Lijevo-d.Desno-8, tekst, 9, false, pdfw.Lijevo)
 		d.Y += 8
 	}
@@ -93,6 +79,56 @@ func PDFDnevnikCOP(j *models.Journal, zapisi []models.JournalEntry) ([]byte, mje
 	d.Y += h
 	d.TekstBoja(d.Lijevo, d.H-d.Dolje, 6.5, false, "Renderirani izvornik iz goCOP-a; naknadne potpise provjerava PDF čitač.", sivaTekst)
 	return d.Bajtovi(), m
+}
+
+// zaPodrucjeZapisa vraća naziv branjenog područja na koje se zapis odnosi,
+// istim riječima kao u Excelu, ili prazno kad se zapis odnosi na cijeli sektor.
+func zaPodrucjeZapisa(e models.JournalEntry, nazivi map[int]string) string {
+	if !e.ZaPodrucje() {
+		return ""
+	}
+	if naziv := nazivi[e.PodrucjeID()]; naziv != "" {
+		return naziv
+	}
+	return fmt.Sprintf("%s %d", models.Terms().Lower("podrucje"), e.PodrucjeID())
+}
+
+// metaZapisaCOP slaže redak iznad teksta zapisa u PDF-u dnevnika COP-a.
+func metaZapisaCOP(e models.JournalEntry, nazivi map[int]string) string {
+	vrijeme := "—"
+	if e.HappenedAt != nil {
+		vrijeme = e.HappenedAt.In(models.Zagreb).Format("15:04")
+	}
+	meta := fmt.Sprintf("%03d · %s · %s", e.Number, vrijeme, e.KindLabel())
+	if za := zaPodrucjeZapisa(e, nazivi); za != "" {
+		meta += " · " + za
+	}
+	if e.ReportedBy != "" {
+		meta += " · javio " + e.ReportedBy
+	}
+	if e.UserName != "" {
+		meta += " · upisao " + e.UserName
+	}
+	return meta
+}
+
+// oznakaPonistenjaCOP vraća napomenu uz poništen zapis, s razlogom, imenom
+// onoga tko ga je poništio i vremenom ako su zapisani.
+func oznakaPonistenjaCOP(e models.JournalEntry) string {
+	if !e.Voided {
+		return ""
+	}
+	s := " [PONIŠTEN"
+	if e.VoidReason != "" {
+		s += ": " + e.VoidReason
+	}
+	if e.VoidedBy != "" {
+		s += " — " + e.VoidedBy
+	}
+	if !e.UpdatedAt.IsZero() {
+		s += ", " + e.UpdatedAt.In(models.Zagreb).Format("02.01.2006. 15:04")
+	}
+	return s + "]"
 }
 
 func dodatakPotpisaCOP(m mjestaPotpisaCOP, x float64, j *models.Journal, ime, uloga string, kad time.Time, p *potpis.Potpisnik) pdfw.Dodatak {

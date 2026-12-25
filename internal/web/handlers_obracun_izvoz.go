@@ -114,6 +114,9 @@ func (h *JournalsHandler) ZaglavljeIzvozaDnevnika(j *models.Journal) ZaglavljeIz
 // nazivi područja po broju, za "za koga"
 func (h *JournalsHandler) naziviPodrucja(sektor string) map[int]string {
 	nazivi := map[int]string{}
+	if h.users == nil {
+		return nazivi
+	}
 	if podrucja, err := h.users.ListAreas(sektor); err == nil {
 		for _, a := range podrucja {
 			nazivi[a.ID] = a.Name
