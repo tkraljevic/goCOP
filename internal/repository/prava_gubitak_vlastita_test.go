@@ -12,18 +12,27 @@ import (
 	"gocop/internal/models"
 )
 
-// uzVlastitu: lozinka s laptopa je potvrđena, izmjena iz ureda (izUreda) čeka, a
-// iza obje stoji ime upisano na računalu s ključem. Poslije imena, a prije
-// razmjene, radi se još ono iz poslije.
-func uzVlastitu(t *testing.T, izUreda func(u *models.User), poslije func(g gubitak)) gubitak {
+// saUpravom je mreža u kojoj račun u ima dužnost uprave i lozinku „prava”, a sva
+// računala za to znaju
+func saUpravom(t *testing.T, u models.User) gubitak {
 	t.Helper()
 	m, k, laptop, ured := mrezaSUpravom(t)
-	g := gubitak{m: m, k: k, laptop: laptop, ured: ured, u: noviRacun("ana.anic")}
+	g := gubitak{m: m, k: k, laptop: laptop, ured: ured, u: u}
 	g.u.PasswordHash = "prava"
 	nuzno(t, m.racuni(k).CreateUser(&g.u, nil))
 	g.d = upravaZa(g.u.ID)
 	nuzno(t, m.racuni(k).AddDuty(&g.d))
 	razmijeniKanalom(t, m.sva())
+	return g
+}
+
+// uzVlastitu: lozinka s laptopa je potvrđena, izmjena iz ureda (izUreda) čeka, a
+// iza obje stoji ime upisano na računalu s ključem. Poslije imena, a prije
+// razmjene, radi se još ono iz poslije.
+func uzVlastitu(t *testing.T, izUreda func(u *models.User), poslije func(g gubitak)) gubitak {
+	t.Helper()
+	g := saUpravom(t, noviRacun("ana.anic"))
+	m, k, laptop, ured := g.m, g.k, g.laptop, g.ured
 	m.izmijeniNa(t, laptop, g.u.ID, func(u *models.User) { u.PasswordHash = "s-laptopa" })
 	lozinka := zadnjaVerzijaRacuna(t, laptop, g.u.ID).VersionID
 	m.izmijeniNa(t, ured, g.u.ID, izUreda)
@@ -57,9 +66,9 @@ func (g gubitak) opozivOstavlja(t *testing.T, treba, ime string, odbijene ...str
 }
 
 // Opoziv uprave ne vraća lozinku od prije potvrđene, a ime iz vlastite izmjene
-// ostaje
+// i isključenje iz ureda ostaju
 func TestGubitakUpraveCuvaPotvrdjenuLozinku(t *testing.T) {
-	const opisUreda = opisLozinke + razmakPromjena + "isključuje račun globalnog administratora"
+	const opisUreda = opisLozinke + razmakPromjena + opisIskljucen
 	for sto, x := range map[string]struct {
 		izUreda    func(u *models.User)
 		poslije    func(g gubitak)
@@ -68,13 +77,13 @@ func TestGubitakUpraveCuvaPotvrdjenuLozinku(t *testing.T) {
 	}{
 		"jedna vlastita": {izUreda: lozinkaIzUreda, treba: "s-laptopa/1", ime: "Ana Horvat", odbijene: []string{opisLozinke}},
 		"iz ureda i isključenje": {izUreda: func(u *models.User) { u.IsActive, u.PasswordHash = false, "iz-ureda" },
-			treba: "s-laptopa/1", ime: "Ana Horvat", odbijene: []string{opisUreda}},
+			treba: "s-laptopa/0", ime: "Ana Horvat", odbijene: []string{opisUreda}},
 		"dvije vlastite": {izUreda: lozinkaIzUreda, poslije: func(g gubitak) {
 			g.m.izmijeniNa(t, g.k, g.u.ID, func(u *models.User) { u.FullName = "Ana Marić" })
 		}, treba: "s-laptopa/1", ime: "Ana Marić", odbijene: []string{opisLozinke, opisLozinke}},
 		"iza nje još jedna iz ureda": {izUreda: lozinkaIzUreda, poslije: func(g gubitak) {
 			g.m.izmijeniNa(t, g.ured, g.u.ID, func(u *models.User) { u.IsActive, u.PasswordHash = false, "prava" })
-		}, treba: "s-laptopa/1", ime: "Ana Anić", odbijene: []string{opisLozinke, opisUreda}},
+		}, treba: "s-laptopa/0", ime: "Ana Anić", odbijene: []string{opisLozinke, opisUreda}},
 	} {
 		t.Run(sto, func(t *testing.T) {
 			g := uzVlastitu(t, x.izUreda, x.poslije)
@@ -183,13 +192,8 @@ func TestGubitakUpraveVlastitaGreskeBaze(t *testing.T) {
 // upisalo ime. Kad potvrdi skidanje i opozove dužnost uprave, ime dobije potpis i
 // ni na jednom računalu ništa ne čeka, pa se račun može mijenjati.
 func TestGubitakUpravePotpisujePreostaluVlastitu(t *testing.T) {
-	m, k, laptop, ured := mrezaSUpravom(t)
-	g := gubitak{m: m, k: k, laptop: laptop, ured: ured, u: noviAdmin("iva.ivic")}
-	g.u.PasswordHash = "prava"
-	nuzno(t, m.racuni(k).CreateUser(&g.u, nil))
-	g.d = upravaZa(g.u.ID)
-	nuzno(t, m.racuni(k).AddDuty(&g.d))
-	razmijeniKanalom(t, m.sva())
+	g := saUpravom(t, noviAdmin("iva.ivic"))
+	m, k, laptop, ured := g.m, g.k, g.laptop, g.ured
 	m.izmijeniNa(t, laptop, g.u.ID, func(u *models.User) { u.IsGlobalAdmin = false })
 	m.izmijeniNa(t, laptop, g.u.ID, func(u *models.User) { u.IsActive = false })
 	m.izmijeniNa(t, k, g.u.ID, func(u *models.User) { u.FullName = "Iva Horvat" })

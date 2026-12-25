@@ -19,17 +19,19 @@ package repository
 // potpiše: bez toga bi s njom na račun došla i prava od prije onoga što je u
 // međuvremenu potvrđeno, npr. stara lozinka (potpisiVlastitu).
 //
-// Dvije granice ovoga:
-//   - Uprava koja prestane sama, kad joj prođe rok, nije izmjena ni na jednom
-//     računalu, pa nema tko odbiti ni potpisati: što je dotad čekalo, i vlastita
-//     izmjena bez potpisa, prođe cijelo.
-//   - Verzija nosi sva prava računa odjednom. Kad su u njoj i nova lozinka i
-//     isključenje računa, odbije se cijela, pa se ni isključenje ne provede. Vidi
-//     se među odlukama, a račun se može isključiti ponovno.
+// Isključenje računa vrijedi i kad verzija koja ga nosi ne prođe. Verzija nosi sva
+// prava odjednom, pa se s novom lozinkom odbije i isključenje, a poništila bi ga i
+// kasnija izmjena s računala koje za njega nije znalo. Računalo s ključem ga zato
+// upiše svojom verzijom (ostaviIskljucen).
+//
+// Granica ovoga: uprava koja prestane sama, kad joj prođe rok, nije izmjena ni na
+// jednom računalu, pa nema tko odbiti ni potpisati. Što je dotad čekalo, i
+// vlastita izmjena bez potpisa, prođe cijelo.
 
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 	"sync"
@@ -233,6 +235,9 @@ func (p racunPrije) uskladiBezUprave(ctx context.Context, tx *sql.Tx, rec *ledge
 	if err == nil {
 		err = p.potpisiPreostalu(ctx, tx, rec, potpis)
 	}
+	if err == nil {
+		err = p.ostaviIskljucen(ctx, tx, rec, potpis)
+	}
 	return err
 }
 
@@ -295,6 +300,84 @@ func (p racunPrije) odbijProslu(ctx context.Context, tx *sql.Tx, rec *ledger.Rec
 func dajePristup(prije, poslije string) bool {
 	a, b := citajPrava[pravaRacuna](prije), citajPrava[pravaRacuna](poslije)
 	return b.Zastavica && !a.Zastavica || b.Aktivan && !a.Aktivan || b.Lozinka != "" && b.Lozinka != a.Lozinka
+}
+
+// ostaviIskljucen: kad je nešto od onoga što je čekalo isključivalo račun, a on je
+// i dalje uključen, računalo s ključem upiše svoju potpisanu verziju: isključen, a
+// sve ostalo kako vrijedi. Što na računu i bez uprave čeka (zastavica globalnog
+// administratora) prije toga odbije: potpis bi to maknuo s popisa, a ovako se vidi
+// među odlukama.
+func (p racunPrije) ostaviIskljucen(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) error {
+	s, _, err := stanjeIzKnjige(ctx, tx, ogradePrava[EntityUsers], EntityUsers, p.id)
+	prava := citajPrava[pravaRacuna](s.prava)
+	if err != nil || !prava.Aktivan || !s.trebaIskljuciti(p.ceka) {
+		return err
+	}
+	for _, id := range s.kojeCekaju() {
+		i, _ := s.ishod(id)
+		err = errors.Join(err, potpisiOdbijanje(ctx, tx, rec, potpis, i.v))
+	}
+	prava.Aktivan = false
+	if err == nil {
+		err = upisiIskljucen(ctx, tx, rec, s, uJSON(prava))
+	}
+	if err == nil {
+		err = potpisiZadnju(ctx, tx, rec, potpis, p.id, uJSON(prava))
+	}
+	return err
+}
+
+// upisiIskljucen upisuje verziju računa s pravima prava, koja ga isključuju. Kad je
+// račun zadnji mijenjao noviji program, ovaj ga ne smije mijenjati, pa verzije nema,
+// a opoziv ide dalje.
+func upisiIskljucen(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, s stanjePrava, prava string) error {
+	v, err := racunSPravima(*s.zadnja, prava) // uključen račun ima verziju
+	var uv userVersion
+	if err == nil {
+		err = json.Unmarshal(v.Payload, &uv)
+	}
+	if err != nil {
+		return err
+	}
+	uv.UpdatedAt, uv.Izmjena = time.Now().UTC(), nil
+	oznaka, err := rec.Record(ctx, tx, EntityUsers, v.EntityID, uv)
+	if errors.Is(err, ledger.ErrNovijaShema) {
+		return nil
+	}
+	if err == nil {
+		err = zapamtiVlastitu(ctx, tx, oznaka, true)
+	}
+	return err
+}
+
+// potpisiZadnju potpisuje da nakon zadnje verzije računa koja nije odbijena vrijede
+// prava prava. To je verzija iz upisiIskljucen, osim kad iza nje stoji neka s
+// vremenom koje još nije došlo ili kad nje nema: tada je to ta verzija, da
+// isključenje vrijedi i nakon nje. Sat se ne provjerava, kao ni za potpisiOdbijanje.
+func potpisiZadnju(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, id, prava string) error {
+	s, err := stanjeDrugdje(ctx, tx, ogradePrava[EntityUsers], EntityUsers, id)
+	for j := len(s.verzije) - 1; err == nil && j >= 0; j-- {
+		if i := &s.verzije[j]; i.stanje != PravaOdbijeno {
+			return vlastitaPrava{v: &i.v, prava: prava}.potpisiBezSata(ctx, tx, rec, potpis)
+		}
+	}
+	return err
+}
+
+// trebaIskljuciti: neka od promjena ceka, koje su čekale, isključuje račun, a
+// računalo koje ju je napisalo poslije ga nije opet uključilo
+func (s stanjePrava) trebaIskljuciti(ceka []string) bool {
+	iskljucuju := map[string]bool{}
+	for _, i := range s.verzije {
+		aktivan := citajPrava[pravaRacuna](i.prava).Aktivan
+		switch {
+		case aktivan:
+			delete(iskljucuju, i.v.NodeID)
+		case i.stanje != PravaZamijenjeno && slices.Contains(ceka, i.v.VersionID):
+			iskljucuju[i.v.NodeID] = true
+		}
+	}
+	return len(iskljucuju) > 0
 }
 
 // potpisiOdbijanje potpisuje odbijanje verzije računa v. Sat se ne provjerava

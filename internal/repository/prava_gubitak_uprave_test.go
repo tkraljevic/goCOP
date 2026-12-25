@@ -56,7 +56,8 @@ func (g gubitak) potvrdi(t *testing.T, entitet string, kasna bool) {
 	novaMilisekunda()
 }
 
-// odbijeno su promjene računa koje na računalu c stoje među odlukama kao odbijene
+// odbijeno su promjene računa koje na računalu c stoje među odlukama kao odbijene,
+// po abecedi: odbijene su u istoj sekundi, pa im red na popisu nije stalan
 func odbijeno(t *testing.T, c *cvor, u models.User) []string {
 	t.Helper()
 	_, odluke, err := PromjenePrava(ctxRaz, c.db, c.rec, nil, 50)
@@ -67,6 +68,7 @@ func odbijeno(t *testing.T, c *cvor, u models.User) []string {
 			out = append(out, p.Promjene)
 		}
 	}
+	slices.Sort(out)
 	return out
 }
 
