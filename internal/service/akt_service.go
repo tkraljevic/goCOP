@@ -1263,10 +1263,10 @@ func (s *AktService) objaviUDnevnike(ctx context.Context, u *models.User, a *mod
 	return dodajUpozorenjaObjave(upozorenja, s.objavi(ctx, u, a, j), err != nil)
 }
 
-// upozorenjeDnevnikaCOPa kaže da se dnevnici COP-a nisu dali pročitati i da
+// upozorenjeDnevnikaCOPa kaže da akt nije upisan u dnevnik COP-a i da
 // prije otvaranja novog treba provjeriti postoji li već jedan
 func upozorenjeDnevnikaCOPa(err error) string {
-	return "dnevnik COP-a: dnevnici COP-a nisu se dali pročitati (" + err.Error() + "); prije otvaranja novog dnevnika provjeri postoji li već jedan"
+	return "dnevnik COP-a: akt u njega nije upisan, jer se dnevnici nisu dali pročitati (" + err.Error() + "); upiši ga rukom, a prije otvaranja novog dnevnika provjeri postoji li već jedan"
 }
 
 // dodajUpozorenjaObjave dodaje upozorenja objave uz već složena; kad se

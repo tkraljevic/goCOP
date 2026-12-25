@@ -82,7 +82,7 @@ func TestOvjeraAktaKadSeDnevniciCOPaNeCitaju(t *testing.T) {
 	}
 	imaUpozorenjeCOP := false
 	for _, u := range upozorenja {
-		if strings.HasPrefix(u, "dnevnik COP-a: ") && strings.Contains(u, "nisu se dali pročitati") && strings.Contains(u, "provjeri postoji li već") {
+		if strings.HasPrefix(u, "dnevnik COP-a: ") && strings.Contains(u, "akt u njega nije upisan") && strings.Contains(u, "provjeri postoji li već") {
 			imaUpozorenjeCOP = true
 		}
 	}
@@ -100,7 +100,7 @@ func TestOvjeraAktaKadSeDnevniciCOPaNeCitaju(t *testing.T) {
 		if strings.Contains(u, "nema otvorenog dnevnika COP-a") {
 			t.Errorf("pri grešci čitanja ne smije pisati da nema otvorenog dnevnika: %q", u)
 		}
-		if strings.HasPrefix(u, "dnevnik COP-a: ") && strings.Contains(u, "nisu se dali pročitati") {
+		if strings.HasPrefix(u, "dnevnik COP-a: ") && strings.Contains(u, "dnevnici nisu dali pročitati") {
 			imaStornoCOP = true
 		}
 	}
