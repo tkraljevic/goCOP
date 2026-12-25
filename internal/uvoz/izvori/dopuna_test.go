@@ -255,3 +255,39 @@ func TestIshodGodisnjaka(t *testing.T) {
 		t.Errorf("niz: %+v", n)
 	}
 }
+
+// Kad upis padne na drugom nizu, prvi je zapisan cijeli, drugi ostaje kakav
+// je bio, a ponovljen uvoz dovrši posao.
+func TestUvozKojiPadneNaPola(t *testing.T) {
+	koren := t.TempDir()
+	zatecena := []arhiva.Redak{{Vrijeme: time.Date(2025, 1, 1, 6, 0, 0, 0, time.UTC), Vrijednost: 7}}
+	put, err := arhiva.Upisi(koren, "dunav", "primjerovo", "geolux-seba", "temperatura", "satni", zatecena)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// na mjestu privremene datoteke stoji mapa, pa se niz ne da zapisati
+	zapreka := put + ".nova"
+	if err := os.MkdirAll(filepath.Join(zapreka, "unutra"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dat := []Datoteka{{Ime: "a.csv", Sadrzaj: []byte(sebaGlava + "2025-01-01 12:00,5,1.234,8.2\n")}}
+	ishod, _, err := uvezi(t, "seba", dat, uvozPrimjerovo(koren))
+	if err == nil || !strings.Contains(err.Error(), "niz „temperatura, satni” nije zapisan i ostao je kakav je bio (zapisano prije njega: 1)") {
+		t.Errorf("greška: %v", err)
+	}
+	if len(ishod.Zapisano) != 1 || len(vrijednostiNiza(t, koren, "geolux-seba", "vodostaj", "satni")) != 1 {
+		t.Errorf("zapisano: %v", ishod.Zapisano)
+	}
+	if g := vrijednostiNiza(t, koren, "geolux-seba", "temperatura", "satni"); len(g) != 1 || g["2025-01-01 06:00"] != 7 {
+		t.Errorf("stara temperatura: %v", g)
+	}
+	if err := os.RemoveAll(zapreka); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := uvezi(t, "seba", dat, uvozPrimjerovo(koren)); err != nil {
+		t.Fatal(err)
+	}
+	if g := vrijednostiNiza(t, koren, "geolux-seba", "temperatura", "satni"); len(g) != 2 {
+		t.Errorf("poslije ponovljenog uvoza: %v", g)
+	}
+}

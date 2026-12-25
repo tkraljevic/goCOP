@@ -47,9 +47,10 @@ func upisiNizove(z Zadatak, nizovi []niz, w io.Writer) (Ishod, error) {
 	for i, n := range nizovi {
 		put, err := upis(z.Koren, z.Sliv, z.Letva, z.Izvor, n.velicina, n.vrsta, n.redci)
 		if err = arhiva.JaviOstatak(err, w); err != nil {
-			return ishod, err
+			return ishod, fmt.Errorf("niz „%s, %s” nije zapisan i ostao je kakav je bio (zapisano prije njega: %d). Ponovi uvoz: %w",
+				n.velicina, n.vrsta, len(ishod.Zapisano), err)
 		}
-		_, _ = fmt.Fprintln(w, put) // dnevnik posla; upis ne staje zbog retka koji se nije ispisao
+		_, _ = fmt.Fprintln(w, put)                              // dnevnik posla; upis ne staje zbog retka koji se nije ispisao
 		_, _ = fmt.Fprintln(w, ishod.Nizovi[i].opis(z.Zamijeni)) // kao i redak iznad
 		ishod.Zapisano = append(ishod.Zapisano, put)
 	}
