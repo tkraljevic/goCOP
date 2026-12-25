@@ -492,3 +492,126 @@ func TestUvozBrojRetkaKaoUExcelu(t *testing.T) {
 		t.Fatalf("županije: očekivan „redak 4:”, dobiveno: %s", loc)
 	}
 }
+
+// Kad čitanje postojećih zapisa pukne usred tablice, poruka mora navesti broj
+// retka, koliko je do tada upisano i točnu uputu za ponovni uvoz (obećanje da
+// se redci neće udvostručiti smije pisati samo za sektore i područja, ne za
+// teritorije gdje redak bez broja pri ponovnom uvozu može nastati još jednom).
+func TestUvozZaustavljenUsredTablicePoruka(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "stao-usred.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "test")
+	sse := service.NewSSEBroker()
+	org := service.NewOrgService(repository.NewOrgRepository(baza, rec), sse)
+	sections := service.NewSectionService(repository.NewSectionRepository(baza, rec), sse)
+	ter := service.NewTerritoryService(repository.NewTerritoryRepository(baza, rec), sections)
+	oh := NewOrgHandler(org, nil, nil, nil, nil, nil, nil, nil)
+	th := NewTerritoriesHandler(ter, nil)
+
+	u := &models.User{ID: uuid.New(), FullName: "Pero Perić"}
+	perms := &models.UserPermissions{IsGlobalAdmin: true, User: *u}
+	ctx := context.Background()
+
+	// Pripremi postojeći sektor E i pokvareni sektor K (level nije broj)
+	if err := org.SaveSector(ctx, perms, &models.Sector{ID: "E", Name: "Sektor E"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := org.SaveSector(ctx, perms, &models.Sector{ID: "K", Name: "Kvarni"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`UPDATE sectors SET level = 'nije-broj' WHERE id = 'K'`); err != nil {
+		t.Fatal(err)
+	}
+	csvSektori := "Oznaka;Naziv\nF;Sektor F\nE;Sektor E novi\nK;Sektor K\n"
+	loc := posaljiCSVZaTest(t, oh.HandleImportCSV, "/organizacija/uvoz", "sektori", csvSektori, u, perms)
+	for _, dio := range []string{"kod retka 4", "novih 1, osvježenih 1", "neće se udvostručiti"} {
+		if !strings.Contains(loc, dio) {
+			t.Errorf("sektori: nedostaje %q u poruci: %s", dio, loc)
+		}
+	}
+
+	// Područja: redak 2 novo područje 2, redak 3 pokvareno područje 99
+	if err := org.SaveArea(ctx, perms, &models.Area{ID: 99, SectorID: "E", Name: "Kvarno"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`UPDATE areas SET direct_to_sector = 'nije-broj' WHERE id = 99`); err != nil {
+		t.Fatal(err)
+	}
+	csvPodrucja := "Sektor;BP;Naziv\nE;2;Mali sliv Dva\nE;99;Mali sliv Kvarno\n"
+	loc = posaljiCSVZaTest(t, oh.HandleImportCSV, "/organizacija/uvoz", "podrucja", csvPodrucja, u, perms)
+	for _, dio := range []string{"kod retka 3", "novih 1, osvježenih 0", "neće se udvostručiti"} {
+		if !strings.Contains(loc, dio) {
+			t.Errorf("područja: nedostaje %q u poruci: %s", dio, loc)
+		}
+	}
+
+	// Županije (dodana nova bez broja): redak 2 nova bez broja, redak 3 pokvarena županija
+	kvarnaZup := &models.County{Code: "77", Name: "Kvarna", Seat: "Grad"}
+	if err := ter.CreateCounty(ctx, perms, kvarnaZup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`UPDATE counties SET area_sqkm = 'nije-broj' WHERE id = ?`, kvarnaZup.ID); err != nil {
+		t.Fatal(err)
+	}
+	csvZup := fmt.Sprintf("Broj;Šifra;Naziv;Sjedište\n;99;Probna županija;Probni Grad\n%d;77;Kvarna;Grad\n", kvarnaZup.ID)
+	loc = posaljiCSVZaTest(t, th.HandleImportTerritoriesCSV, "/territories/uvoz", "zupanije", csvZup, u, perms)
+	for _, dio := range []string{"kod retka 3", "novih 1, osvježenih 0", "retke bez broja"} {
+		if !strings.Contains(loc, dio) {
+			t.Errorf("županije (nova): nedostaje %q u poruci: %s", dio, loc)
+		}
+	}
+	if strings.Contains(loc, "neće se udvostručiti") {
+		t.Errorf("županije ne smiju obećati da se redci bez broja neće udvostručiti: %s", loc)
+	}
+
+	// Županije (samo osvježena): redak 2 osvježava postojeću, redak 3 pokvarena
+	zup := &models.County{Code: "95", Name: "Dobra županija", Seat: "Dobar Grad"}
+	if err := ter.CreateCounty(ctx, perms, zup); err != nil {
+		t.Fatal(err)
+	}
+	csvZupOsv := fmt.Sprintf("Broj;Šifra;Naziv;Sjedište\n%d;95;Dobra županija nova;Dobar Grad\n%d;77;Kvarna;Grad\n", zup.ID, kvarnaZup.ID)
+	loc = posaljiCSVZaTest(t, th.HandleImportTerritoriesCSV, "/territories/uvoz", "zupanije", csvZupOsv, u, perms)
+	for _, dio := range []string{"kod retka 3", "novih 0, osvježenih 1", "Pokušaj ponovno."} {
+		if !strings.Contains(loc, dio) {
+			t.Errorf("županije (osvježena): nedostaje %q u poruci: %s", dio, loc)
+		}
+	}
+
+	// Općine: redak 2 nova bez broja (ne čita postojeće), redak 3 traži postojeću kad je tablica pokvarena
+	opc := &models.Municipality{CountyID: zup.ID, Name: "Dobra općina", Type: "općina"}
+	if err := ter.CreateMunicipality(ctx, perms, opc); err != nil {
+		t.Fatal(err)
+	}
+	kvarnaOpc := &models.Municipality{CountyID: zup.ID, Name: "Kvarna", Type: "općina"}
+	if err := ter.CreateMunicipality(ctx, perms, kvarnaOpc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`UPDATE municipalities SET population = 'nije-broj' WHERE id = ?`, kvarnaOpc.ID); err != nil {
+		t.Fatal(err)
+	}
+	csvOpc := fmt.Sprintf("Broj;Županija broj;Županija;Naziv;Vrsta\n;%d;;Nova općina;općina\n%d;%d;;Kvarna;općina\n", zup.ID, kvarnaOpc.ID, zup.ID)
+	loc = posaljiCSVZaTest(t, th.HandleImportTerritoriesCSV, "/territories/uvoz", "opcine", csvOpc, u, perms)
+	for _, dio := range []string{"kod retka 3", "novih 1, osvježenih 0", "retke bez broja"} {
+		if !strings.Contains(loc, dio) {
+			t.Errorf("općine: nedostaje %q u poruci: %s", dio, loc)
+		}
+	}
+	if strings.Contains(loc, "neće se udvostručiti") {
+		t.Errorf("općine ne smiju obećati da se redci bez broja neće udvostručiti: %s", loc)
+	}
+
+	// Naselja: redak 2 ima zadanu županiju (upisuje se), redak 3 nema županiju pa čita pokvarenu tablicu općina
+	csvNas := fmt.Sprintf("Broj;Grad/općina broj;Grad/općina;Županija broj;Županija;Naziv\n;%d;;%d;;Novo Selo\n;%d;;0;;Drugo Selo\n", opc.ID, zup.ID, kvarnaOpc.ID)
+	loc = posaljiCSVZaTest(t, th.HandleImportTerritoriesCSV, "/territories/uvoz", "naselja", csvNas, u, perms)
+	for _, dio := range []string{"kod retka 3", "novih 1, osvježenih 0", "retke bez broja"} {
+		if !strings.Contains(loc, dio) {
+			t.Errorf("naselja: nedostaje %q u poruci: %s", dio, loc)
+		}
+	}
+	if strings.Contains(loc, "neće se udvostručiti") {
+		t.Errorf("naselja ne smiju obećati da se redci bez broja neće udvostručiti: %s", loc)
+	}
+}

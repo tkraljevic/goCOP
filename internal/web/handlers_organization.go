@@ -458,7 +458,7 @@ func (h *OrgHandler) HandleImportCSV(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		isNew, errCitanja, err := h.uveziRedakOrg(ctx, perms, kind, row.Polja)
 		if errCitanja != nil {
-			redirectWith(w, r, "/organizacija", "error", "Uvoz je zaustavljen: postojeći podaci se nisu mogli pročitati.")
+			redirectWith(w, r, "/organizacija", "error", porukaZaustavljenogUvoza(row.Broj, added, updated, true))
 			return
 		}
 		if err != nil {
@@ -477,6 +477,27 @@ func (h *OrgHandler) HandleImportCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirectWith(w, r, "/organizacija", "success", msg)
+}
+
+// porukaZaustavljenogUvoza slaže poruku kad čitanje postojećih zapisa pukne
+// usred tablice: navodi broj retka, do tada upisane retke i uputu za dalje.
+// sigurnoPonoviti vrijedi samo za tablice u kojima svaki redak ima svoju
+// oznaku (sektori i područja), pa ponovni uvoz ne može udvostručiti redak.
+func porukaZaustavljenogUvoza(redak, added, updated int, sigurnoPonoviti bool) string {
+	osnova := fmt.Sprintf(
+		"Uvoz je zaustavljen kod retka %d jer se postojeći podaci sada ne daju pročitati. Do tada je novih %d, osvježenih %d.",
+		redak, added, updated,
+	)
+	if added+updated == 0 {
+		return osnova + " Pokušaj ponovno."
+	}
+	if sigurnoPonoviti {
+		return osnova + " Pokušaj ponovno; već upisani redci neće se udvostručiti."
+	}
+	if added > 0 {
+		return osnova + " Prije ponovnog uvoza ukloni iz tablice već dodane retke bez broja da se ne udvostruče."
+	}
+	return osnova + " Pokušaj ponovno."
 }
 
 func (h *OrgHandler) uveziRedakOrg(ctx context.Context, perms *models.UserPermissions, kind string, row []string) (isNew bool, errCitanja, errSpremanja error) {

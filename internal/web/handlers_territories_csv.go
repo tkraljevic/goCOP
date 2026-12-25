@@ -119,7 +119,7 @@ func (h *TerritoriesHandler) HandleImportTerritoriesCSV(w http.ResponseWriter, r
 		id := atoi(cell(row.Polja, 0))
 		upisano, errCitanja, err := h.uveziRedakTeritorija(ctx, perms, kind, id, row.Polja, naseljaPoID)
 		if errCitanja != nil {
-			redirectWith(w, r, "/territories", "error", "Uvoz je zaustavljen: postojeći podaci se nisu mogli pročitati.")
+			redirectWith(w, r, "/territories", "error", porukaZaustavljenogUvoza(row.Broj, added, updated, false))
 			return
 		}
 		if upisano {
