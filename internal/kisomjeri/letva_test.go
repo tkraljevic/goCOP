@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,6 +43,62 @@ func TestLetva(t *testing.T) {
 	}
 	if _, err := (&Letva{Adresa: srv.URL, Racun: func() (string, string, bool) { return "", "", false }}).Preuzmi(context.Background(), nil); err == nil {
 		t.Error("bez računa mora javiti grešku")
+	}
+}
+
+// Kad funkcija računa uopće nije zadana, preuzimanje odmah vraća grešku
+// „nema računa” bez ijednog zahtjeva prema poslužitelju.
+func TestLetvaBezFunkcijeRacuna(t *testing.T) {
+	poziva := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		poziva++
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	l := &Letva{Adresa: srv.URL, HTTP: srv.Client()}
+	m, err := l.Preuzmi(context.Background(), []Postaja{{Code: "dhmz-bistra", IzvorSifra: "901", Korak: "satni"}})
+	if err == nil || !strings.Contains(err.Error(), "nema računa") {
+		t.Fatalf("očekivana greška bez računa, dobiveno: %v", err)
+	}
+	if len(m) != 0 || poziva != 0 {
+		t.Errorf("vraćeno %d mjerenja uz %d poziva, očekivano 0", len(m), poziva)
+	}
+}
+
+// Korak postaje (satni, 12-satni, dnevni) određuje koliko sati nosi svako
+// preuzeto mjerenje.
+func TestLetvaKorakPostaje(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if _, err := w.Write([]byte(`<table><tr><td>15.03.2026. 06</td><td>1,50</td><td>1,50</td></tr></table>`)); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer srv.Close()
+
+	l := &Letva{
+		Adresa: srv.URL,
+		HTTP:   srv.Client(),
+		Racun:  func() (string, string, bool) { return "k", "l", true },
+		Sada:   func() time.Time { return time.Date(2026, 3, 15, 7, 0, 0, 0, Zagreb) },
+	}
+	postaje := []Postaja{
+		{Code: "k-satni", IzvorSifra: "1", Korak: "satni"},
+		{Code: "k-pola", IzvorSifra: "2", Korak: "12-satni"},
+		{Code: "k-dan", IzvorSifra: "3", Korak: "dnevni"},
+	}
+	m, err := l.Preuzmi(context.Background(), postaje)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ocekivano := map[string]int{"k-satni": 1, "k-pola": 12, "k-dan": 24}
+	if len(m) != len(ocekivano) {
+		t.Fatalf("dobiveno %d mjerenja, očekivano %d: %+v", len(m), len(ocekivano), m)
+	}
+	for _, r := range m {
+		if r.Sati != ocekivano[r.Kisomjer] {
+			t.Errorf("%s: Sati = %d, očekivano %d", r.Kisomjer, r.Sati, ocekivano[r.Kisomjer])
+		}
 	}
 }
 

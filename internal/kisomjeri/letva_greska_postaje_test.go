@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -175,6 +176,13 @@ func TestLetvaPrijavaZaustavljaPreuzimanje(t *testing.T) {
 	}
 	if zatrazeno["p3"] != 0 {
 		t.Errorf("postaja nakon neuspjele prijave ipak je zatražena %d puta", zatrazeno["p3"])
+	}
+	// preuzmiPostaju za 401 vraća zaustavnaGreska čiji Error nosi poruku prijave.
+	_, zerr := letvaZaTest(srv).preuzmiPostaju(context.Background(), srv.URL,
+		time.Date(2026, 3, 15, 7, 0, 0, 0, Zagreb), 2, "k", "l", Postaja{Code: "k2", Naziv: "Prijava", IzvorSifra: "p2"})
+	var zg zaustavnaGreska
+	if !errors.As(zerr, &zg) || zerr.Error() != "letva.voda.hr: prijava računom ovog računala nije prošla" {
+		t.Errorf("zaustavna greška prijave: %T %v", zerr, zerr)
 	}
 }
 
