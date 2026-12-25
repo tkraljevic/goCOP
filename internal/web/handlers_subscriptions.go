@@ -224,7 +224,7 @@ func postaviPorukuPreuzimanja(r *http.Request, data *SubscriptionsPageData) {
 // porukaDodanoUzPreuzimanje dopunjuje poruku o dodanom pravilu uputom da
 // preuzimanje teče u pozadini i da se tijek vidi na Stanju razmjene.
 func porukaDodanoUzPreuzimanje(dodana []pretplate.Subscription, pokrenuto bool) string {
-	nastavak := " Preuzimanje već traje; tijek se vidi na stranici Stanje razmjene."
+	nastavak := " Jedno preuzimanje već traje, pa ovo dolazi na red u idućoj razmjeni. Tijek se vidi na stranici Stanje razmjene."
 	if pokrenuto {
 		nastavak = " Preuzimanje je počelo; tijek se vidi na stranici Stanje razmjene."
 	}

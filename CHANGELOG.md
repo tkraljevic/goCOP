@@ -25,7 +25,8 @@ pročitati.
   šest kartica preglednika.
 - **Dnevno izvješće dionice.** Kad promijeniš dan, vodostaji se učitaju za taj
   dan, a prije brisanja upisanog program pita. „Novo izvješće” preuzme dan
-  odabran na popisu. Površina se može upisati i s jedinicom, „12 ha”, a kod
+  odabran na popisu, a za prijašnji dan i stadij obrane koji je vrijedio tada u
+  7 h. Površina se može upisati i s jedinicom, „12 ha”, a kod
   dvosmislenog „1.500” program pita što si mislio.
 - **Dnevnik COP-a.** Ne prima zapis za budući dan. Kad ga odbije, upisano ostaje
   u obrascu.
@@ -73,6 +74,9 @@ pročitati.
   kaže koliko je upisano. Za ključ koji više ne vrijedi piše kako napraviti nov.
 - **Graf letve.** Prognoza na grafu ista je kao u tablici i dok letva kasni s
   mjerenjem.
+- **Dodaj i preuzmi.** Pravilo na stranici „Što ovo računalo prati” doda se
+  odmah, a preuzimanje ide u pozadini. Prije je poslije 45 sekundi pisalo da
+  odgovor nije stigao.
 - **Popis računala.** U Stanju razmjene vidi se i računalo primljeno na daljinu.
   Ponovno uparivanje ne briše naziv koji je računalo već imalo.
 - **Povijest izmjena.** Tako se sad u cijelom programu i Pomoći zove ono što je

@@ -74,7 +74,7 @@ func TestDodajIPreuzmiOdgovaraOdmah(t *testing.T) {
 
 	// drugi brzi pritisak dok prva razmjena još traje: pravilo se dodaje, nova razmjena ne kreće
 	u2 := posalji("dnevnici")
-	if u2.Query().Get("preuzimanje") != "1" || !strings.Contains(u2.Query().Get("success"), "Preuzimanje već traje") {
+	if u2.Query().Get("preuzimanje") != "1" || !strings.Contains(u2.Query().Get("success"), "dolazi na red u idućoj razmjeni") {
 		t.Fatalf("drugo preusmjerenje: %s", u2)
 	}
 	if poziva.Load() != 1 {
