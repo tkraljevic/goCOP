@@ -606,7 +606,7 @@ async function loadMunicipalities(sel) {
     const res = await fetch('/api/counties/' + sel.value + '/municipalities'); if (!res.ok) throw new Error(res.status);
     const data = await res.json(); list = data.municipalities || data.data || data;
   } catch (e) { showToast('Općine nisu učitane. Provjeri vezu i izaberi županiju ponovno.'); return; }
-  for (const m of list) { const o = document.createElement('option'); o.value = m.id; o.textContent = (m.type ? m.type + ' ' : '') + m.name; muni.appendChild(o); }
+  for (const m of list) { const o = document.createElement('option'); const vrsta = m.type_label || m.type || ''; o.value = m.id; o.textContent = (vrsta ? vrsta + ' ' : '') + m.name; muni.appendChild(o); }
   muni.dataset.countyId = sel.value;
   muni.dataset.countyName = sel.options[sel.selectedIndex].textContent.replace(/\s*županija\s*$/i, '');
   muni.disabled = false;
