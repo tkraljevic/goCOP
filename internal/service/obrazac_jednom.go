@@ -37,7 +37,7 @@ func (s *MtsService) ProvediJednom(ctx context.Context, u *models.User, perms *m
 	prviRedak := models.ZapisIzObrasca("zahvat-sadrzaj", u.ID.String(), fmt.Sprintf("%#v", z)).String()
 	z.veza, z.prviRedak = models.ZapisIzObrasca("zahvat", u.ID.String(), z.Oznaka).String(), prviRedak
 	if redci, err = s.vecProvedeno(ctx, z); err != nil || redci != nil {
-		return redci, true, err
+		return redci, redci != nil, err
 	}
 	redci, greska := s.Provedi(ctx, u, perms, z)
 	if greska == nil {
@@ -46,7 +46,7 @@ func (s *MtsService) ProvediJednom(ctx context.Context, u *models.User, perms *m
 	// isto slanje moglo je stići u isti čas: tada je zaliha već skinuta ili je
 	// potez upisan između provjere i upisa
 	if redci, err = s.vecProvedeno(ctx, z); err != nil || redci != nil {
-		return redci, true, err
+		return redci, redci != nil, err
 	}
 	return nil, false, greska
 }
@@ -186,15 +186,12 @@ func (s *PrijavaService) vecSpremljena(ctx context.Context, id string, unos Unos
 	if err != nil || p == nil {
 		return nil, false, err
 	}
-	sad := *p
-	if err := upisiUnos(&sad, unos); err != nil {
+	isto, err := istiTekst(*p, unos)
+	if err != nil {
 		return nil, false, err
 	}
-	if unos.Latitude == nil && len(p.Slike) > 0 { // mjesto je prijava uzela s fotografije
-		sad.Latitude, sad.Longitude = p.Latitude, p.Longitude
-	}
 	nove = kojihNema(p.Slike, nove)
-	if tekstPrijave(&sad) != tekstPrijave(p) || len(nove) > 0 && p.Status != models.PrijavaNacrt {
+	if !isto || len(nove) > 0 && p.Status != models.PrijavaNacrt {
 		return nil, false, porukaError{"Nacrt nije spremljen jer je iz ovog obrasca već spremljena prijava „" + p.Naslov + "”, a sad je u njemu nešto drugo. " +
 			"Ako pišeš drugu prijavu, ponovno pritisni „Spremi nacrt”. Ako dopunjuješ prvu, otvori je među svojim prijavama.", ErrObrazacVecUpisan}
 	}
@@ -202,6 +199,19 @@ func (s *PrijavaService) vecSpremljena(ctx context.Context, id string, unos Unos
 		return p, true, nil
 	}
 	return p, false, s.spremiSFotografijama(ctx, p, nove)
+}
+
+// istiTekst javlja piše li u obrascu isto što i na prijavi koja je iz njega
+// spremljena. Mjesto kojeg u obrascu nema prijava je uzela s fotografije.
+func istiTekst(p models.PrijavaSTerena, unos UnosPrijave) (bool, error) {
+	sad := p
+	if err := upisiUnos(&sad, unos); err != nil {
+		return false, err
+	}
+	if unos.Latitude == nil && len(p.Slike) > 0 {
+		sad.Latitude, sad.Longitude = p.Latitude, p.Longitude
+	}
+	return tekstPrijave(&sad) == tekstPrijave(&p), nil
 }
 
 // dopuniNacrt sprema postojeći nacrt iz obrasca. Kad su i tekst i poslane
