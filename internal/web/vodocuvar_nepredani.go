@@ -106,7 +106,11 @@ func nepredaniZa(ctx context.Context, s *service.VodocuvarService, u *models.Use
 	if s == nil {
 		return nil
 	}
+	var stari []models.VodocuvarskiList
 	listovi, err := s.NepredaniListovi(ctx, u)
+	if err == nil && len(listovi) > 0 {
+		stari, err = s.StariListovi(ctx, u)
+	}
 	if err != nil {
 		return necitljiviNepredani(s, u, err)
 	}
@@ -114,10 +118,6 @@ func nepredaniZa(ctx context.Context, s *service.VodocuvarService, u *models.Use
 	out.dodajRok(listovi, s.ProslaUPredaji)
 	if out == nil || service.VodiDnevnik(u) {
 		return out
-	}
-	stari, err := s.StariListovi(ctx, u)
-	if err != nil {
-		return necitljiviNepredani(s, u, err)
 	}
 	out.BezKnjige = true
 	out.Zatvoren = !(otvaraDokumente && u.VidiVodocuvarskiDnevnik()) && len(stari) == 0
