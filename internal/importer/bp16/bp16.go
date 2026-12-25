@@ -234,6 +234,9 @@ type Report struct {
 	Prazno        int
 	smijeBezLetve bool // upis je dopušten i s takvim vodostajima
 	Unmapped      map[string]int
+	// Nepoznata su stanja crpnih stanica i zapornica kojih goCOP nema na
+	// popisu; uvoz ih upisuje u napomenu očitanja
+	Nepoznata map[string]int
 	// Necitljivi su zapisi koji se preskaču jer im datum ili vrijeme nije
 	// čitljivo, a USedam očitanja bez vremena, kojima se uzima 07:00
 	Necitljivi  []string
@@ -364,20 +367,24 @@ func tidyRest(rest string) string {
 	return strings.TrimSpace(strings.TrimRight(rest, "."))
 }
 
-func mapState(s string) string {
+// mapState prevodi stanje crpne stanice; stanje kojeg na popisu nema ide u
+// napomenu
+func mapState(s string) (stanje, extra string) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "mirovanje":
-		return models.StructureStateIdle
+		return models.StructureStateIdle, ""
 	case "pokretanje cs", "pokretanje":
-		return models.StructureStateStarting
+		return models.StructureStateStarting, ""
 	case "zaustavljanje cs", "zaustavljanje":
-		return models.StructureStateStopping
+		return models.StructureStateStopping, ""
 	case "sifoniranje cs", "sifoniranje":
-		return models.StructureStateSiphoning
+		return models.StructureStateSiphoning, ""
 	case "kvar":
-		return models.StructureStateFault
+		return models.StructureStateFault, ""
+	case "":
+		return "", ""
 	}
-	return ""
+	return "", "stanje: " + strings.TrimSpace(s)
 }
 
 func mapGate(raw *string) (gate, extra string) {
@@ -394,7 +401,7 @@ func mapGate(raw *string) (gate, extra string) {
 	case "":
 		return "", ""
 	}
-	return "", "zapornica: " + *raw
+	return "", "zapornica: " + strings.TrimSpace(*raw)
 }
 
 func measured(datum, vrijeme string) (time.Time, error) {
@@ -431,7 +438,7 @@ func sourceFor(note string) string {
 // Run izvodi uvoz: pročita šifrarnike, preslika ih na naše registre, pa
 // očitanja upiše u serijama po 1000 s verzijama u knjizi
 func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
-	rep := Report{Unmapped: map[string]int{}, BezLetve: map[string]int{}, smijeBezLetve: deps.BezLetve, DryRun: deps.DryRun, poLetvi: map[kljucLetve]*RedakLetve{}}
+	rep := Report{Unmapped: map[string]int{}, Nepoznata: map[string]int{}, BezLetve: map[string]int{}, smijeBezLetve: deps.BezLetve, DryRun: deps.DryRun, poLetvi: map[kljucLetve]*RedakLetve{}}
 	logf := deps.Log
 	if logf == nil {
 		logf = func(string, ...any) {}
@@ -590,12 +597,14 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			continue
 		}
 		observer, note := splitNote(r.Napomena)
+		stanje, extra := mapState(r.Stanje)
+		u.nepoznato(extra)
 		rd := models.Reading{
 			ID: db.StableID("reading-bp16-cs", strconv.Itoa(r.ID)), StructureID: sid, MeasuredAt: at.UTC(),
 			LevelCm: r.Vodostaj, Source: sourceFor(note), Origin: models.ReadingOriginBP16,
 			SourceRef: "directus:vodostaji_na_crpnim_stanicama:" + strconv.Itoa(r.ID),
-			Observer:  observer, StructureState: mapState(r.Stanje), AgHours1: r.Ag1, AgHours2: r.Ag2, AgHours3: r.Ag3,
-			Note: note, CreatedAt: created(r.DateCreated),
+			Observer:  observer, StructureState: stanje, AgHours1: r.Ag1, AgHours2: r.Ag2, AgHours3: r.Ag3,
+			Note: joinNote(note, extra), CreatedAt: created(r.DateCreated),
 		}
 		rd.UpdatedAt = rd.CreatedAt
 		if err := u.dodaj(rd); err != nil {
@@ -616,6 +625,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 		}
 		observer, note := splitNote(r.Napomena)
 		gate, extra := mapGate(r.Zapornica)
+		u.nepoznato(extra)
 		rd := models.Reading{
 			ID: db.StableID("reading-bp16-ustava", strconv.Itoa(r.ID)), StructureID: sid, MeasuredAt: at.UTC(),
 			LevelCm: r.Uzvodni, Level2Cm: r.Nizvodni, Source: sourceFor(note), Origin: models.ReadingOriginBP16,

@@ -300,7 +300,7 @@ func (u *uvozOcitanja) nazivOcitanja(rd *models.Reading) string {
 // nosiPodatke javlja ima li očitanje išta za upis; sama riječ „Telemetrija”
 // u napomeni nije podatak
 func nosiPodatke(rd models.Reading) bool {
-	if sUredjaja(rd.Source) {
+	if sourceFor(rd.Note) != models.ReadingSourceManual {
 		rd.Note = ""
 	}
 	return rd.ImaSadrzaj() || rd.HasAgHours()

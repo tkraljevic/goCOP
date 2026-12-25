@@ -63,6 +63,13 @@ func (u *uvozOcitanja) vrijeme(zbirka string, id int, datum, vrijeme string) (ti
 	return kad, err == nil
 }
 
+// nepoznato broji stanje ili zapornicu kojih goCOP nema na popisu
+func (u *uvozOcitanja) nepoznato(sto string) {
+	if sto != "" {
+		u.rep.Nepoznata[sto]++
+	}
+}
+
 // upisi upisuje pripremljenu seriju i pribraja upisana izvješću. Serija je
 // jedna transakcija: pala je poništena cijela, pa se broji tek nakon
 // uspjelog upisa. Pregled ne upisuje ništa, ali broji kao da upisuje: bez

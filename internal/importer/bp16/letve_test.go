@@ -157,3 +157,36 @@ func TestUvozBP16StajeBezLetve(t *testing.T) {
 		t.Errorf("na letvi je %d očitanja", len(l))
 	}
 }
+
+// Stanje crpne stanice kojeg goCOP nema na popisu ide u napomenu, kao i
+// nepoznata zapornica, a pregled i uvoz ga nabroje. Prije je nestalo bez
+// poruke. Očitanje uređaja uz to ostaje očitanje uređaja.
+func TestNepoznatoStanjeIdeUNapomenu(t *testing.T) {
+	_, deps := registarLetvi(t)
+	deps.BezLetve = true
+	src := probniIzvor{zbirke: map[string][]json.RawMessage{
+		"crpne_stanice": raw(`{"id":1,"naziv":"CS Probni","status":"published"}`),
+		"ustave":        raw(`{"id":1,"naziv":"Ustava Probna","status":"published"}`),
+		"vodostaji_na_crpnim_stanicama": raw(
+			`{"id":1,"crpna_stanica":1,"datum":"2025-06-01","vrijeme":"07:00:00","vodostaj":120,"stanje_cs":"crpljenje","napomena":"Magla"}`,
+			`{"id":2,"crpna_stanica":1,"datum":"2025-06-02","vrijeme":"07:00:00","vodostaj":121,"stanje_cs":"crpljenje","napomena":"Telemetrija"}`),
+		"vodostaji_na_ustavama": raw(`{"id":1,"ustava":1,"datum":"2025-06-01","vrijeme":"08:00:00","zapornica":"pola"}`),
+	}}
+	rep := dvaputUvezi(t, src, deps)
+	redci := "goCOP nema na popisu, upisuje se u napomenu očitanja: stanje: crpljenje: 2\n" +
+		"goCOP nema na popisu, upisuje se u napomenu očitanja: zapornica: pola: 1\n"
+	if rep.Inserted != 3 || !strings.Contains(rep.Ispis(), redci) {
+		t.Errorf("izvješće:\n%s", rep.Ispis())
+	}
+	o, err := deps.Structures.GetByCode(context.Background(), "bp16-cs-probni")
+	if err != nil || o == nil {
+		t.Fatal(err)
+	}
+	rds, err := deps.Readings.List(context.Background(), repository.ReadingFilter{StructureID: o.ID.String()})
+	if err != nil || len(rds) != 2 {
+		t.Fatalf("očitanja: %+v, %v", rds, err)
+	}
+	if rds[0].Note != "Telemetrija; stanje: crpljenje" || rds[0].Source != models.ReadingSourceAutomatic || rds[1].Note != "Magla; stanje: crpljenje" {
+		t.Errorf("napomene: %q (%s), %q", rds[0].Note, rds[0].Source, rds[1].Note)
+	}
+}
