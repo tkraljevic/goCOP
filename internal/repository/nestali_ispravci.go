@@ -100,9 +100,9 @@ func prazanIspravak(ctx context.Context, db *sql.DB, rec *ledger.Recorder, v led
 	return err == nil && (vrijedi || istiZapis(v, vidljiva)), err
 }
 
-// ponovljenoBrisanje je spomenik koji je program upisao u poretku iza tuđeg
-// brisanja (ledger.ArchiveNakon): oznaka mu je zato starija od vremena
-// nastanka, a sat nije kriv
+// ponovljenoBrisanje je spomenik koji je program pri brisanju kanala upisao
+// odmah iza zadnje verzije koja ostaje (ledger.ArchiveNakon): oznaka mu je
+// zato starija od vremena nastanka, a sat nije kriv
 func ponovljenoBrisanje(v ledger.Version) bool {
 	oznaka, _ := ledger.VrijemeOznake(v.VersionID) // u popisu su samo ispravne oznake
 	return v.Archived && v.CreatedAt.Sub(oznaka) > time.Minute

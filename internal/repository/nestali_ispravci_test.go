@@ -304,8 +304,6 @@ func TestPrazniIspravciNeCekajuPregled(t *testing.T) {
 	par := func(vidi, pisalo string) parVerzija {
 		return parVerzija{entitet: EntityStations, zapis: letva, vidi: vidi, pisalo: pisalo}
 	}
-	brisanja := par(letvaS("Vrbik"), letvaS("Vrbik gornji"))
-	brisanja.obrisano, brisanja.brisanje = true, true
 	clanstvo := parVerzija{entitet: "memberships", zapis: "laptop-x", vidi: `{"a":1}`, pisalo: `{"a":1}`}
 	for ime, p := range map[string]struct {
 		par      parVerzija
@@ -314,7 +312,6 @@ func TestPrazniIspravciNeCekajuPregled(t *testing.T) {
 		naPopisu int
 	}{
 		"isti sadržaj":            {par(letvaS("Vrbik"), letvaS("Vrbik")), 0, 0, 0},
-		"oba brisanja":            {brisanja, 0, 0, 0},
 		"drugi sadržaj":           {par(letvaS("Vrbik"), letvaS("Vrbik gornji")), 0, 1, 1},
 		"isti, 300 dana naprijed": {par(letvaS("Vrbik"), letvaS("Vrbik")), 300 * 24 * time.Hour, 1, 0},
 		"članstvo":                {clanstvo, 0, 1, 0},

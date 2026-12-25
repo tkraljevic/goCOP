@@ -253,3 +253,22 @@ func TestStaneIza(t *testing.T) {
 		}
 	}
 }
+
+// Brisanje koje je stalo ispred drugog brisanja istog zapisa nije nestalo:
+// zapis je ionako obrisan. Kad je samo jedno od toga brisanje, jest.
+func TestBrisanjeIspredBrisanjaNijeNestalo(t *testing.T) {
+	ctx := context.Background()
+	for _, x := range []struct{ ispravak, vidljiva, nestalo bool }{
+		{true, true, false}, {true, false, true}, {false, true, true}, {false, false, true},
+	} {
+		r, _, ispravak, vidljiva := nestaoSat(t)
+		for id, obrisana := range map[string]bool{ispravak: x.ispravak, vidljiva: x.vidljiva} {
+			if _, err := r.db.Exec(`UPDATE record_versions SET archived = ? WHERE version_id = ?`, boolInt(obrisana), id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if ceka, err := jeNepregledan(ctx, r.db, ispravak); err != nil || ceka != x.nestalo {
+			t.Errorf("%+v: nestao %v, %v", x, ceka, err)
+		}
+	}
+}
