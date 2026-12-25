@@ -50,9 +50,7 @@ func vrijemeOvjere(v ledger.Version) (time.Time, bool) {
 // dijeteDnevnikaZaPovrsinu je verzija upisa, lista ili dežurstva koja ide na
 // površinu: po pravilu zadnje verzije (zadnjaZaPovrsinu), osim kad je zadnja
 // verzija brisanje koje ne pogađa ovjeren dnevnik. Tada ostaje zadnja živa
-// verzija (zivoDijeteOvjerenog). List se slaže iz svih svojih verzija
-// (primijeniListDnevnika), pa ide na površinu i kad je primljena starija:
-// ona može nositi potvrdu ili vodostaj koji zadnja nema.
+// verzija (zivoDijeteOvjerenog).
 func dijeteDnevnikaZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Version) (ledger.Version, bool, error) {
 	dijete, err := rec.History(ctx, v.Entity, v.EntityID)
 	var dnevnik []ledger.Version
@@ -64,9 +62,6 @@ func dijeteDnevnikaZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledge
 	}
 	if ziva, ostaje := zivoDijeteOvjerenog(dijete, sIstomOznakom(dnevnik)); ostaje {
 		return ziva, true, nil
-	}
-	if v.Entity == EntityJournalSheets && len(dijete) > 0 {
-		return dijete[0], true, nil
 	}
 	return zadnjaZaPovrsinu(ctx, rec, v)
 }

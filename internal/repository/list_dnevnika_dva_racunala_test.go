@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -183,6 +184,9 @@ func TestListDnevnikaSDvaRacunala(t *testing.T) {
 				nuzno(t, err)
 			}
 			poslijeRazmjene("nakon ponovnog pokretanja")
+			if n := brojVerzijaLista(t, a, l.ID); n != ukupno {
+				t.Errorf("obnova površine mijenja broj verzija lista: %d, prije %d", n, ukupno)
+			}
 			for _, c := range racunala {
 				_, err := SazmiKnjigu(ctxRaz, c.db, c.rec, time.Now().Add(time.Hour))
 				nuzno(t, err)
@@ -190,9 +194,6 @@ func TestListDnevnikaSDvaRacunala(t *testing.T) {
 				nuzno(t, err)
 			}
 			poslijeRazmjene("nakon sažimanja")
-			if n := brojVerzijaLista(t, a, l.ID); n != ukupno {
-				t.Errorf("primjena, obnova i sažimanje mijenjaju broj verzija lista: %d, prije %d", n, ukupno)
-			}
 		})
 	}
 }
@@ -208,7 +209,7 @@ func brojVerzijaLista(t *testing.T, c *cvor, id string) int {
 // pokretanja
 func TestListDnevnikaNasumicanRedoslijed(t *testing.T) {
 	predlozak := noviCvor(t, "predložak")
-	for sjeme := uint64(1); sjeme <= 12; sjeme++ {
+	for sjeme := uint64(1); sjeme <= 15; sjeme++ {
 		t.Run(fmt.Sprintf("sjeme %d", sjeme), func(t *testing.T) {
 			sNedovrsenima(t)
 			r := rand.New(rand.NewPCG(sjeme, 106))
@@ -222,7 +223,7 @@ func TestListDnevnikaNasumicanRedoslijed(t *testing.T) {
 					uObaSmjera(t, c, racunala[r.IntN(3)])
 					continue
 				}
-				nasumicnaRadnja(t, r, c, l.ID)
+				nasumicnaRadnja(t, r, c, l.ID, c == racunala[1] && sjeme%3 == 0)
 			}
 			for range 2 {
 				uObaSmjera(t, racunala[0], racunala[1])
@@ -232,6 +233,7 @@ func TestListDnevnikaNasumicanRedoslijed(t *testing.T) {
 			sve, err := racunala[0].rec.History(ctxRaz, EntityJournalSheets, l.ID)
 			nuzno(t, err)
 			ocekuje := opisLista(t, racunala[0], l.ID)
+			potvrdeNisuNestale(t, racunala[0], l.ID, sve)
 			for i := range 3 {
 				c := kopijaCvora(t, predlozak, fmt.Sprintf("novo %d", i))
 				r.Shuffle(len(sve), func(i, j int) { sve[i], sve[j] = sve[j], sve[i] })
@@ -257,24 +259,73 @@ func TestListDnevnikaNasumicanRedoslijed(t *testing.T) {
 	}
 }
 
+// potvrdeNisuNestale: strana koja je list potvrdila u bilo kojoj verziji
+// stoji na listu
+func potvrdeNisuNestale(t *testing.T, c *cvor, id string, sve []ledger.Version) {
+	t.Helper()
+	got, err := NewJournalRepository(c.db, c.rec).GetSheet(ctxRaz, id)
+	nuzno(t, err)
+	for _, v := range sve {
+		var l models.JournalSheet
+		nuzno(t, json.Unmarshal(v.Payload, &l))
+		if l.ContractorConfirmedAt != nil && got.ContractorConfirmedAt == nil || l.SupervisorConfirmedAt != nil && got.SupervisorConfirmedAt == nil {
+			t.Errorf("potvrda iz verzije %s nestala je s lista", v.VersionID)
+		}
+	}
+}
+
 // nasumicnaRadnja promijeni list na računalu c; što je osoba spremila, to na
-// tom računalu i piše, i nakon ponovnog pokretanja
-func nasumicnaRadnja(t *testing.T, r *rand.Rand, c *cvor, id string) {
+// tom računalu i piše, i nakon ponovnog pokretanja. Računalo na starijem
+// izdanju mijenja zadnju verziju iz knjige i ništa drugo ne bilježi.
+func nasumicnaRadnja(t *testing.T, r *rand.Rand, c *cvor, id string, starije bool) {
 	t.Helper()
 	broj := fmt.Sprintf("Proba %d cm", 250+r.IntN(4))
 	radnje := []promjenaLista{osoblje(fmt.Sprintf("RADNIK:%d", 1+r.IntN(9))), rucno(broj), rucno(""), povuceno(fmt.Sprintf("Proba %d cm", 240+r.IntN(3))),
 		osoblje("RADNIK:2"), rucno(broj), potvrda(r.IntN(2) == 0, "Osoba s računala "+c.ime)}
-	err := izmijeniProbni(c, id, radnje[r.IntN(len(radnje))])
+	radnja := radnje[r.IntN(len(radnje))]
+	if starije {
+		starijeIzdanjeMijenja(t, c, id, radnja)
+		return
+	}
+	var upisano string
+	err := izmijeniProbni(c, id, func(l *models.JournalSheet) {
+		radnja(l)
+		upisano = l.Staff + "|" + l.WaterLevels + "|" + l.VodostajiPrograma + "|" + l.ContractorConfirmedBy + " "
+	})
 	if errors.Is(err, errPotvrdenProbni) {
 		return
 	}
 	nuzno(t, err)
 	spremljeno := opisLista(t, c, id)
+	if !strings.HasPrefix(spremljeno, upisano) {
+		t.Errorf("%s: osoba je spremila\n%s\na na listu piše\n%s", c.ime, upisano, spremljeno)
+	}
 	_, err = ponovnoPokretanje(t, c)
 	nuzno(t, err)
 	if got := opisLista(t, c, id); got != spremljeno {
 		t.Errorf("%s: spremljeno\n%s\na nakon ponovnog pokretanja\n%s", c.ime, spremljeno, got)
 	}
+}
+
+// starijeIzdanjeMijenja upisuje u knjigu ono što bi upisao stariji program:
+// zadnju verziju s promjenom
+func starijeIzdanjeMijenja(t *testing.T, c *cvor, id string, p promjenaLista) {
+	t.Helper()
+	zadnja, err := c.rec.Latest(ctxRaz, EntityJournalSheets, id)
+	nuzno(t, err)
+	var l models.JournalSheet
+	nuzno(t, json.Unmarshal(zadnja.Payload, &l))
+	if l.IsConfirmed() {
+		return
+	}
+	p(&l)
+	l.UpdatedAt = time.Now().UTC()
+	tx, err := c.db.BeginTx(ctxRaz, nil)
+	nuzno(t, err)
+	defer tx.Rollback()
+	_, err = c.rec.RecordIn(ctxRaz, tx, zadnja.Channel, EntityJournalSheets, id, l)
+	nuzno(t, err)
+	nuzno(t, tx.Commit())
 }
 
 // Računalo na starijem izdanju površinu vodi po zadnjoj verziji i ne piše
@@ -303,5 +354,79 @@ func TestListDnevnikaSaStarijegIzdanja(t *testing.T) {
 	kriva.EntityID, kriva.VersionID = vid(901), vid(4)
 	if err := primiPaket(t, c, kriva); err == nil {
 		t.Error("nečitljiva zadnja verzija prošla je bez greške")
+	}
+}
+
+// Kad se dio spremanja ili primjene lista ne da napraviti, greška izađe i
+// ništa se ne sprema
+func TestListDnevnikaGreskeBaze(t *testing.T) {
+	stani := func(kad string) string {
+		return `CREATE TRIGGER proba_stani BEFORE ` + kad + ` BEGIN SELECT RAISE(ABORT, 'proba'); END`
+	}
+	for _, s := range []struct{ opis, kvar string }{
+		{"knjiga se ne čita", `ALTER TABLE record_versions RENAME TO record_versions_proba`},
+		{"knjiga se ne piše", stani(`INSERT ON record_versions`)},
+		{"površina se ne piše", stani(`UPDATE ON journal_sheets`)},
+	} {
+		t.Run(s.opis, func(t *testing.T) {
+			c := noviCvor(t, "ured")
+			l := programskiList(t, c, "Proba 240 cm")
+			prije := opisLista(t, c, l.ID)
+			_, err := c.db.Exec(s.kvar)
+			nuzno(t, err)
+			if izmijeniProbni(c, l.ID, rucno("Proba 251 cm")) == nil {
+				t.Error("spremanje lista prošlo je bez greške")
+			}
+			if NewJournalRepository(c.db, c.rec).SaveSheet(ctxRaz, l) == nil {
+				t.Error("spremanje cijelog lista prošlo je bez greške")
+			}
+			if got := opisLista(t, c, l.ID); got != prije {
+				t.Errorf("list je promijenjen: %s, prije %s", got, prije)
+			}
+		})
+	}
+	t.Run("primjena bez knjige", func(t *testing.T) {
+		c := noviCvor(t, "ured")
+		l := programskiList(t, c, "Proba 240 cm")
+		v, err := c.rec.Latest(ctxRaz, EntityJournalSheets, l.ID)
+		nuzno(t, err)
+		_, err = c.db.Exec(`ALTER TABLE record_versions RENAME TO record_versions_proba`)
+		nuzno(t, err)
+		if _, ide, err := listDnevnikaZaPovrsinu(ctxRaz, c.rec, *v); err == nil || ide {
+			t.Errorf("izbor verzije bez knjige: ide %v, greška %v", ide, err)
+		}
+		tx, err := c.db.BeginTx(ctxRaz, nil)
+		nuzno(t, err)
+		defer tx.Rollback()
+		if primijeniListDnevnika(ctxRaz, tx, *v) == nil {
+			t.Error("primjena bez knjige prošla je bez greške")
+		}
+	})
+}
+
+// Dnevnik obrisan s listom ostaje obrisan i kad potvrda lista s drugog
+// računala stigne poslije brisanja
+func TestListDnevnikaObrisanOstajeObrisan(t *testing.T) {
+	sNedovrsenima(t)
+	a, b := noviCvor(t, "ured"), noviCvor(t, "teren")
+	repo := NewJournalRepository(a.db, a.rec)
+	j := &models.Journal{AreaID: 16, Kind: models.JournalKindDefense, Title: "Probni dnevnik", Year: 2026}
+	nuzno(t, repo.SaveJournal(ctxRaz, j))
+	l := &models.JournalSheet{JournalID: j.ID, Date: danRedoslijeda}
+	nuzno(t, repo.SaveSheet(ctxRaz, l))
+	uObaSmjera(t, a, b)
+	izmijeni(t, b, l.ID, potvrda(true, "Iva Izvođač"))
+	_, err := repo.ArhivirajDnevnik(ctxRaz, j)
+	nuzno(t, err)
+	uObaSmjera(t, b, a)
+	for _, c := range []*cvor{a, b} {
+		if got := opisLista(t, c, l.ID); got != "nema lista" {
+			t.Errorf("%s: %s", c.ime, got)
+		}
+		_, err := ponovnoPokretanje(t, c)
+		nuzno(t, err)
+		if got := opisLista(t, c, l.ID); got != "nema lista" {
+			t.Errorf("%s nakon ponovnog pokretanja: %s", c.ime, got)
+		}
 	}
 }
