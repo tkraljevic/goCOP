@@ -579,3 +579,56 @@ func TestAdreseGrafaBezPorukeIStareStranice(t *testing.T) {
 		t.Error("upit stranice se ne smije mijenjati")
 	}
 }
+
+// Vrijednost stoji s iste strane praga kao njezina točka: 288 iznad crte od 300 cm
+// izgledalo bi kao pripremno stanje, iako je voda ispod njega.
+func TestVrijednostOstajeSIsteStranePraga(t *testing.T) {
+	izdano := time.Date(2026, 12, 25, 14, 0, 0, 0, models.Zagreb)
+	sVremenomGrafa(t, izdano)
+	prog := &PrognozaNiza{Izdano: izdano, Udio: 70}
+	for i := 0; i <= 6*24; i++ { // pada od 340 do 240, preko praga
+		v := 340 - float64(i)*100/(6*24)
+		prog.Tocke = append(prog.Tocke, TockaPrognoze{Kad: izdano.Add(time.Duration(i) * time.Hour),
+			Vrijednost: v, Dolje: v - 5 - float64(i)/4, Gore: v + 5 + float64(i)/4})
+	}
+	for ime, sada := range map[string]float64{"voda iznad praga": 340, "voda tik ispod praga": 298} {
+		oc := nizOcitanja(izdano, 7*24) // raste do 300
+		for i := range oc {
+			oc[i].Vrijednost += sada - 300
+		}
+		for oblik, crtaj := range map[string]func([]models.SpojenaVrijednost, string, *models.Station, []models.HQKrivulja, *PrognozaNiza) *Chart{
+			"široki": crtajNizSPrognozom, "uski": crtajNizUzakSPrognozom} {
+			c := crtaj(oc, "vodostaj", stSPragovima(cmPtr(300), cmPtr(500), nil, nil), nil, prog)
+			if len(c.Prognoza7h) != 6 || len(c.PragoviGrafa) == 0 || c.Zadnje == nil {
+				t.Fatalf("%s, %s: vrijednosti %d, pragova %d", ime, oblik, len(c.Prognoza7h), len(c.PragoviGrafa))
+			}
+			font := fontOznakePrognoze(c.Uzak)
+			provjeri := func(tekst string, tockaY, tekstY float64) {
+				for _, p := range c.PragoviGrafa {
+					if (tockaY <= p.Y) != (tekstY <= p.Y) || tekstY > p.Y && tekstY-visinaBroja*font < p.Y {
+						t.Errorf("%s, %s: %s (y %.0f) nije s iste strane praga %s (y %.0f) kao točka (y %.0f)",
+							ime, oblik, tekst, tekstY, p.Label, p.Y, tockaY)
+					}
+				}
+			}
+			for _, o := range c.Prognoza7h {
+				provjeri(o.Tekst, o.Y, o.TekstY)
+			}
+			provjeri(c.Zadnje.Vrijednost, c.Zadnje.Y, c.Zadnje.VrijednostY)
+		}
+	}
+}
+
+// Između dva praga blizu jedan drugome nema mjesta za broj, pa ostaje iznad raspona
+func TestPolozajVrijednostiKadNemaMjesta(t *testing.T) {
+	c := &Chart{Height: 400, Vrh: 34, Dno: 52}
+	if y := polozajVrijednosti7h(c, 200, 195, 205, 15, []float64{198, 202}); y != 185 {
+		t.Errorf("bez mjesta: %.0f, treba 185", y)
+	}
+	if y := polozajVrijednosti7h(c, 200, 150, 340, 15, []float64{160}); y != 190 {
+		t.Errorf("raspon do dna slike: %.0f, treba 190 (uz točku)", y)
+	}
+	if y := polozajVrijednosti7h(c, 200, 150, 250, 15, []float64{200}); y != 140 {
+		t.Errorf("vrijednost jednaka pragu: %.0f, treba 140 (iznad crte)", y)
+	}
+}

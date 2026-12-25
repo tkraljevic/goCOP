@@ -193,8 +193,9 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 		c.YTicks = append(c.YTicks, ChartTick{Pos: yOf(v), Label: brojHRf(v, decimalaOsi(korak))})
 	}
 	postaviVodoravneOznake(c, g, velicina, prog, xOf)
-	oznaciZadnjeMjerenje(c, velicina, dec, prog, xOf, yOf)
-	oznaciPrognozu7h(c, velicina, dec, prog, xOf, yOf)
+	pragY := visinePragova(pragovi, yOf)
+	oznaciZadnjeMjerenje(c, velicina, dec, prog, pragY, xOf, yOf)
+	oznaciPrognozu7h(c, velicina, dec, prog, pragY, xOf, yOf)
 	smjestiPragove(c, pragovi, velicina, prog, xOf, yOf)
 
 	// Točke za pokazivač uz miša. Sam SVG ih ne crta — sedamsto kružića je
