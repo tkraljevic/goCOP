@@ -51,6 +51,7 @@ func (r Report) Ispis() string {
 	r.ispisBezLetve(&b)
 	popis(&b, "Preskočeno, nije u goCOP-u", brojevi(r.Unmapped))
 	popis(&b, "Preskočeno, treba datum kao 2025-06-01 i vrijeme kao 07:00:00", prvih(r.Necitljivi))
+	popis(&b, "Nije upisano zbog raspona", r.IzvanRasponaZapisi) // svi, jer svaki treba pogledati
 	popis(&b, "goCOP nema na popisu, upisuje se u napomenu očitanja", brojevi(r.Nepoznata))
 	if r.USedam > 0 {
 		popis(&b, "Očitanja bez vremena, uzima se 07:00", []string{strconv.Itoa(r.USedam)})

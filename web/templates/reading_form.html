@@ -267,16 +267,16 @@
     const obrazac = polje && polje.form;
     if (!obrazac || polje.dataset.zadano === undefined) { return; }
     let dirano = false;
-    polje.addEventListener('input', function () { dirano = true; });
+    polje.addEventListener('input', function () { dirano = true; delete polje.dataset.programsko; });
     // Vraćeno upisano nosi vrijeme kad je poslano. Osvježeno bi bilo drugo
     // očitanje, a program je prvo možda već upisao.
     obrazac.addEventListener('upisano-vraceno', function () { dirano = true; });
     // „Natrag” poslije spremljenog vrati i vrijeme s kojim je očitanje poslano.
-    // Čim se tada nešto promijeni, to je novo očitanje: vrijeme koje je bilo
-    // sadašnje opet je sadašnje, a ono koje je osoba sama upisala ostaje.
+    // Čim se tada nešto promijeni, to je novo očitanje: vrijeme koje je upisao
+    // program (data-programsko, app.js) opet je sadašnje, a ono koje je osoba
+    // sama upisala ostaje.
     obrazac.addEventListener('poslano-promijenjeno', function (e) {
-      const odmak = Math.abs(e.detail.u - new Date(polje.value).getTime()) / 60000;
-      if (polje.value !== e.detail.polja.measured_at || odmak > 5) { return; }
+      if (polje.dataset.programsko === undefined || polje.value !== e.detail.polja.measured_at) { return; }
       polje.dataset.zadano = polje.value = sada();
       dirano = false;
     });
@@ -287,6 +287,7 @@
     obrazac.addEventListener('submit', function (e) {
       if (!dirano && polje.value === polje.dataset.zadano) {
         polje.value = sada();   // stajao otvoren; vrijedi trenutak slanja
+        polje.dataset.programsko = '';
         dirano = true;          // i ostaje isti kad se isto očitanje šalje ponovno
         return;
       }

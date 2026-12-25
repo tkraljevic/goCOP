@@ -3,6 +3,7 @@ package bp16
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +23,6 @@ func TestUvozBP16NeVracaKriveVodostaje(t *testing.T) {
 		{MeasuredAt: uJutro(1), LevelCm: cm(777)},
 		{MeasuredAt: uJutro(2), LevelCm: cm(778), FlowM3s: &protok}, // ostaje, bez vodostaja
 		{MeasuredAt: uJutro(3), LevelCm: cm(779)},
-		{MeasuredAt: uJutro(7), FlowM3s: &protok}, // ispražnjeno, a zapisa o tome nema
 	} {
 		rd.StationID, rd.Source, rd.Origin = letva, models.ReadingSourceImport, "PROBNI"
 		vecUpisano(t, deps, rd)
@@ -46,16 +46,15 @@ func TestUvozBP16NeVracaKriveVodostaje(t *testing.T) {
 			`{"id":3,"crpna_stanica":1,"datum":"2025-06-03","vrijeme":"07:00:00","vodostaj":130}`,
 			`{"id":4,"crpna_stanica":1,"datum":"2025-06-04","vrijeme":"07:00:00","vodostaj":780,"napomena":"Telemetrija"}`,
 			`{"id":5,"crpna_stanica":1,"datum":"2025-06-05","vrijeme":"07:00:00","vodostaj":131,"napomena":"Telemetrija"}`,
-			`{"id":6,"crpna_stanica":1,"datum":"2025-06-06","vrijeme":"07:00:00","vodostaj":132,"napomena":"Telemetrija"}`,
-			`{"id":7,"crpna_stanica":1,"datum":"2025-06-07","vrijeme":"07:00:00","vodostaj":781,"napomena":"Telemetrija"}`),
+			`{"id":6,"crpna_stanica":1,"datum":"2025-06-06","vrijeme":"07:00:00","vodostaj":132,"napomena":"Telemetrija"}`),
 	}}
-	// 1, 4 i 7 su krivi, od 2 ostaje samo stanje; 3 je upisao čovjek, a 5 i 6
+	// 1 i 4 su krivi, od 2 ostaje samo stanje; 3 je upisao čovjek, a 5 i 6
 	// nisu odbačeni zbog vodostaja
 	rep := dvaputUvezi(t, src, deps)
-	if r := redakLetve(t, rep, "CS Vezana (unutarnja strana)"); rep.Krivo != 4 || r.Krivo != 4 || r.Novo.Broj != 3 || rep.Inserted != 4 {
+	if r := redakLetve(t, rep, "CS Vezana (unutarnja strana)"); rep.Krivo != 3 || r.Krivo != 3 || r.Novo.Broj != 3 || rep.Inserted != 4 {
 		t.Errorf("%s\n%+v", rep.Summary(), r)
 	}
-	if !strings.Contains(rep.Summary(), "vodostaja uređaja koji su u goCOP-u označeni kao krivi 4") {
+	if !strings.Contains(rep.Summary(), "vodostaja uređaja koji su u goCOP-u označeni kao krivi 3") {
 		t.Errorf("sažetak: %s", rep.Summary())
 	}
 	for i := 0; i < 2; i++ {
@@ -69,9 +68,34 @@ func TestUvozBP16NeVracaKriveVodostaje(t *testing.T) {
 			t.Errorf("na letvi su vodostaji %v", upisani)
 		}
 		// ponovljeni uvoz ne vraća ništa ni ne javlja to kao razliku
-		if rep = dvaputUvezi(t, src, deps); rep.Inserted != 0 || rep.Krivo != 3 || len(rep.Razlike) != 0 {
+		if rep = dvaputUvezi(t, src, deps); rep.Inserted != 0 || rep.Krivo != 2 || len(rep.Razlike) != 0 {
 			t.Errorf("ponovljeni uvoz: %s, %q", rep.Summary(), rep.Razlike)
 		}
+	}
+}
+
+// Očitanje uređaja bez vodostaja ne znači da je vodostaj kriv: letva za taj
+// sat može imati samo temperaturu, kišu, led ili protok. Ispravan vodostaj
+// „Telemetrija” tada se upiše. Prije ga je uvoz izostavio kao kriv.
+func TestUvozBP16OcitanjeBezVodostajaNijeKvar(t *testing.T) {
+	_, deps := registarLetvi(t)
+	broj := 2.5
+	zapisi := make([]string, 0, 4)
+	for i, rd := range []models.Reading{{TempC: &broj}, {RainMm: &broj}, {Led: "stoji"}, {FlowM3s: &broj}} {
+		rd.StationID, rd.MeasuredAt, rd.Source, rd.Origin = letvaID("vezana-rucno"), uJutro(i+1), models.ReadingSourceImport, "PROBNI"
+		vecUpisano(t, deps, rd)
+		zapisi = append(zapisi, fmt.Sprintf(`{"id":%d,"crpna_stanica":1,"datum":"2025-06-0%d","vrijeme":"07:00:00","vodostaj":%d,"napomena":"Telemetrija"}`, i+1, i+1, 121+i))
+	}
+	src := probniIzvor{zbirke: map[string][]json.RawMessage{
+		"crpne_stanice":                 raw(`{"id":1,"naziv":"CS Vezana","status":"published"}`),
+		"vodostaji_na_crpnim_stanicama": raw(zapisi...),
+	}}
+	rep := dvaputUvezi(t, src, deps)
+	if r := redakLetve(t, rep, "CS Vezana (unutarnja strana)"); rep.Krivo != 0 || r.Novo.Broj != 4 || *r.Najmanje != 121 || *r.Najvise != 124 {
+		t.Errorf("%s\n%+v", rep.Summary(), r)
+	}
+	if rep := dvaputUvezi(t, src, deps); rep.Inserted != 0 || rep.Skipped != 4 || len(rep.Razlike) != 0 {
+		t.Errorf("ponovljeni uvoz: %s, %q", rep.Summary(), rep.Razlike)
 	}
 }
 

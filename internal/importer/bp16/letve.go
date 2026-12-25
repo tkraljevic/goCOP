@@ -25,7 +25,8 @@ type uvozOcitanja struct {
 	obrisano  map[trenutakLetve][]models.Reading // uvezeni vodostaji koje je netko u goCOP-u obrisao
 	odbaceno  map[string]map[int64]bool          // trenuci odbačenih vodostaja po letvi (odbacenoNaLetvi)
 	serija    []models.Reading
-	udjeliIz  [][]udio // retci tablice za očitanja serije, istim redom
+	udjeliIz  [][]udio                    // retci tablice za očitanja serije, istim redom
+	tragovi   []models.OdbacenaVrijednost // vrijednosti izvan raspona, za stranicu letve
 }
 
 // dodaj pripremi očitanje za upis, a punu seriju odmah upiše
@@ -35,7 +36,8 @@ func (u *uvozOcitanja) dodaj(rd models.Reading) error {
 	for _, d := range udjeli {
 		d.redak.Procitano++
 	}
-	if novo, err := u.novo(&rd, udjeli); err != nil || !novo {
+	izvan := u.makniNemoguce(&rd, udjeli)
+	if novo, err := u.novo(&rd, udjeli, izvan); err != nil || !novo {
 		return err
 	}
 	u.samoNaLetve(&rd)
@@ -43,6 +45,7 @@ func (u *uvozOcitanja) dodaj(rd models.Reading) error {
 		u.rep.Prazno++
 		return nil
 	}
+	rd.Note = izvan.uzNapomenu(rd.Note)
 	u.zauzmi(rd)
 	u.serija, u.udjeliIz = append(u.serija, rd), append(u.udjeliIz, udjeli)
 	if len(u.serija) >= 1000 {
@@ -74,45 +77,22 @@ func (u *uvozOcitanja) nepoznato(sto string) {
 
 // upisi upisuje pripremljenu seriju i pribraja upisana izvješću. Serija je
 // jedna transakcija: pala je poništena cijela, pa se broji tek nakon
-// uspjelog upisa. Pregled ne upisuje ništa, ali broji kao da upisuje: bez
-// zapisa koje bi provjera raspona odbacila.
+// uspjelog upisa. Pregled ne upisuje ništa, ali broji kao da upisuje.
 func (u *uvozOcitanja) upisi() error {
 	serija, udjeli := u.serija, u.udjeliIz
 	u.serija, u.udjeliIz = nil, nil
-	if len(serija) == 0 {
-		return nil
-	}
-	upisano := 0
+	upisano := len(serija)
 	if !u.deps.DryRun {
 		var err error
-		if upisano, err = u.deps.Readings.UveziPrekoObjekta(u.ctx, serija); err != nil {
+		if upisano, err = u.upisiSeriju(serija); err != nil {
 			return err
 		}
 	}
-	prolazi := u.prebroji(serija, udjeli, time.Now())
-	if u.deps.DryRun {
-		upisano = prolazi
+	for i := range serija {
+		upisan(&serija[i], udjeli[i])
 	}
 	u.rep.Inserted += upisano
 	return nil
-}
-
-// prebroji pribraja izvješću vrijednosti izvan raspona, zapise koji zato
-// nisu upisani i, u tablicu, ono što je upisano. Raspon ocjenjuje istim
-// pravilom kao upis (OcistiOcitanje), pa pregled daje iste brojeve kao uvoz.
-// Vraća koliko očitanja prolazi.
-func (u *uvozOcitanja) prebroji(serija []models.Reading, udjeli [][]udio, sada time.Time) (prolazi int) {
-	for i, rd := range serija {
-		odbacene, upisati := models.OcistiOcitanje(&rd, u.kote[rd.StationID], sada)
-		u.rep.IzvanRaspona += len(odbacene)
-		if !upisati {
-			u.rep.Odbaceno++
-			continue
-		}
-		prolazi++
-		upisan(&rd, udjeli[i])
-	}
-	return prolazi
 }
 
 // samoNaLetve makne s očitanja objekta vodostaj strane koja u goCOP-u nema
