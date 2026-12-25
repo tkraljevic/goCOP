@@ -567,7 +567,8 @@ func najboljiPolozajPraga(c *Chart, y float64, natpis, klasa string, font float6
 }
 
 // postaviAdreseGrafa slaže adrese čipova 7 dana, 30 dana i Približi čuvajući
-// ostale parametre iz upita (npr. stranicu tablice na stranici letve).
+// ostale parametre iz upita. Poruka o prošlom spremanju ne prenosi se nikad, a
+// stranica tablice samo dok je razdoblje isto.
 func postaviAdreseGrafa(data *ReadingHistoryData, q url.Values, pogled string, priblizi bool) {
 	data.Priblizi = priblizi
 	slozi := func(p string, pr bool) string {
@@ -576,6 +577,11 @@ func postaviAdreseGrafa(data *ReadingHistoryData, q url.Values, pogled string, p
 			v[k] = append([]string(nil), vals...)
 		}
 		v.Set("pogled", p)
+		v.Del("success")
+		v.Del("error")
+		if p != pogled {
+			v.Del("page")
+		}
 		if pr {
 			v.Set("priblizi", "1")
 		} else {

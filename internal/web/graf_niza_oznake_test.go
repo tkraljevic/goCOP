@@ -4,6 +4,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -556,5 +557,25 @@ func TestGrafSpremnikPoSiriniPloce(t *testing.T) {
 		if !strings.Contains(css, zeli) {
 			t.Errorf("u style.css nedostaje %q za odabir oblika po širini ploče", zeli)
 		}
+	}
+}
+
+// Poruka o prošlom spremanju ne ide u poveznice iznad grafa, a stranica tablice
+// ostaje samo uz isto razdoblje: druga stranica 7 dana nije druga stranica 30 dana.
+func TestAdreseGrafaBezPorukeIStareStranice(t *testing.T) {
+	var d ReadingHistoryData
+	q := url.Values{"pogled": {"7"}, "page": {"2"}, "success": {"Spremljeno"}, "error": {"Nije"}, "sektor": {"B"}}
+	postaviAdreseGrafa(&d, q, "7", false)
+	for sto, x := range map[string][2]string{
+		"7 dana":   {d.URLPogled7, "?page=2&pogled=7&sektor=B"},
+		"30 dana":  {d.URLPogled30, "?pogled=30&sektor=B"},
+		"Približi": {d.URLPriblizi, "?page=2&pogled=7&priblizi=1&sektor=B"},
+	} {
+		if x[0] != x[1] {
+			t.Errorf("%s: %q, treba %q", sto, x[0], x[1])
+		}
+	}
+	if q.Get("success") == "" {
+		t.Error("upit stranice se ne smije mijenjati")
 	}
 }
