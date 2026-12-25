@@ -897,10 +897,10 @@ function renderMarkdown(md) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-  // Naslovi (###, ##, #)
-  text = text.replace(/^### (.*$)/gim, '<h5 class="md-h5">$1</h5>');
-  text = text.replace(/^## (.*$)/gim, '<h4 class="md-h4">$1</h4>');
-  text = text.replace(/^# (.*$)/gim, '<h3 class="md-h3">$1</h3>');
+  // Naslovi (# do ######), iste razine kao na poslužitelju
+  text = text.replace(/^(#{1,6}) (.*)$/gm, function (_, oznake, naslov) {
+    return '<h' + oznake.length + '>' + naslov + '</h' + oznake.length + '>';
+  });
 
   // Podebljani tekst (**tekst** ili __tekst__)
   text = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');

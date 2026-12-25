@@ -284,9 +284,7 @@
       if (node.nodeType === Node.TEXT_NODE) return node.nodeValue || '';
       if (node.nodeType !== Node.ELEMENT_NODE) return '';
       var tag = node.tagName;
-      if (tag === 'H1') return block(node, '# ');
-      if (tag === 'H2') return block(node, '## ');
-      if (tag === 'H3') return block(node, '### ');
+      if (/^H[1-6]$/.test(tag)) return block(node, '#'.repeat(Number(tag[1])) + ' ');
       if (tag === 'P' || tag === 'DIV') return block(node, '');
       if (tag === 'STRONG' || tag === 'B') return '**' + text(node) + '**';
       if (tag === 'EM' || tag === 'I') return '*' + text(node) + '*';
