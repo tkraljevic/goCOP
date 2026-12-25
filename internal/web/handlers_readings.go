@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"html/template"
+	"log"
 	"math"
 	"net/http"
 	"net/url"
@@ -1673,15 +1674,10 @@ func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.R
 
 	oznaciIzvanRasponaUnosa(redci, station.KotaNM, time.Now())
 	data := PregledUvoza{Station: station, GaugeName: station.Name, Satni: satni, Redci: redci}
-	// usporedba s onim što već imamo u očitanjima
-	postojece := map[int64]models.SpojenaVrijednost{}
-	if sve, err := h.readingService.List(r.Context(),
-		repository.ReadingFilter{StationID: station.ID.String()}); err == nil {
-		for _, rd := range sve {
-			if rd.LevelCm != nil {
-				postojece[rd.MeasuredAt.UTC().Unix()] = models.SpojenaVrijednost{Vrijednost: float64(*rd.LevelCm)}
-			}
-		}
+	postojece, err := h.postojecaOcitanjaZaPregled(r.Context(), station)
+	if err != nil {
+		redirectWith(w, r, back, "error", porukaPostojecaOcitanja)
+		return
 	}
 	data.Novih, data.Istih, data.Razlicitih = usporedi(data.Redci, postojece)
 	for _, x := range data.Redci {
@@ -1697,6 +1693,27 @@ func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.R
 		}
 	}
 	h.pokaziPregledUnosa(w, r, &data)
+}
+
+// porukaPostojecaOcitanja kaže osobi da pregled skupnog unosa ne može
+// usporediti zalijepljene retke s postojećima
+const porukaPostojecaOcitanja = "Postojeća očitanja trenutačno se ne daju pročitati. Pokušaj ponovno."
+
+// postojecaOcitanjaZaPregled čita spremljena očitanja letve po vremenu, za
+// usporedbu u pregledu skupnog unosa; grešku bilježi u dnevnik programa.
+func (h *ReadingsHandler) postojecaOcitanjaZaPregled(ctx context.Context, station *models.Station) (map[int64]models.SpojenaVrijednost, error) {
+	sve, err := h.readingService.List(ctx, repository.ReadingFilter{StationID: station.ID.String()})
+	if err != nil {
+		log.Printf("skupni unos, postojeća očitanja letve %s: %v", station.Code, err)
+		return nil, err
+	}
+	postojece := make(map[int64]models.SpojenaVrijednost, len(sve))
+	for _, rd := range sve {
+		if rd.LevelCm != nil {
+			postojece[rd.MeasuredAt.UTC().Unix()] = models.SpojenaVrijednost{Vrijednost: float64(*rd.LevelCm)}
+		}
+	}
+	return postojece, nil
 }
 
 // pokaziPregledUnosa iscrtava pregled u kartici letve „Uvoz i izvoz”, na

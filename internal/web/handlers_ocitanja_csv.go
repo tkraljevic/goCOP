@@ -197,6 +197,54 @@ func (h *ReadingsHandler) oznakeZaIzvoz(ctx context.Context, station *models.Sta
 	return h.procitaneOznake(ctx, station)
 }
 
+// csvZasticenPocetak javlja počinje li tekst znakom koji Excel čita kao
+// formulu ili posebnu naredbu (=, +, -, @, tabulator, novi redak), ili
+// nizom jednostrukih navodnika ispred takvog znaka (da povratni uvoz
+// razlikuje stvarni navodnik od zaštite koju je stavio izvoz).
+func csvZasticenPocetak(s string) bool {
+	ost := strings.TrimLeft(s, "'")
+	if ost == "" {
+		return false
+	}
+	switch ost[0] {
+	case '=', '+', '-', '@', '\t', '\r', '\n':
+		return true
+	}
+	return false
+}
+
+// csvSiguran štiti slobodan tekst u CSV izvozu od tumačenja kao Excel
+// formule jednostrukim navodnikom na početku.
+func csvSiguran(s string) string {
+	if csvZasticenPocetak(s) {
+		return "'" + s
+	}
+	return s
+}
+
+// csvBezZastite skida jednostruki navodnik koji je dodao csvSiguran i javlja
+// je li zaštita bila prisutna; tekst koji stvarno počinje navodnikom ostaje
+// nepromijenjen.
+func csvBezZastite(s string) (string, bool) {
+	if strings.HasPrefix(s, "'") && csvZasticenPocetak(s[1:]) {
+		return s[1:], true
+	}
+	return s, false
+}
+
+// poljeTeksta čita tekstualno polje vraćenog CSV-a očitanja: ako nosi zaštitu
+// koju je stavio csvSiguran, skida je bez diranja vodećeg tabulatora ili
+// novog retka; inače skida suvišne razmake kao i dosad.
+func poljeTeksta(r []string, i int) string {
+	if i < 0 || i >= len(r) {
+		return ""
+	}
+	if bez, bilo := csvBezZastite(r[i]); bilo {
+		return bez
+	}
+	return strings.TrimSpace(r[i])
+}
+
 // redakIzvoza su stupci jednog očitanja, redom kao stupciOcitanja
 func redakIzvoza(rd models.Reading, oznake []models.KvarUredjaja, sada time.Time) []string {
 	return []string{
@@ -206,11 +254,11 @@ func redakIzvoza(rd models.Reading, oznake []models.KvarUredjaja, sada time.Time
 		cijeliBroj(rd.Level2Cm),
 		decimalaUDatoteku(rd.TempC),
 		decimalaUDatoteku(rd.FlowM3s),
-		rd.Observer,
-		rd.Note,
+		csvSiguran(rd.Observer),
+		csvSiguran(rd.Note),
 		"", // ovdje se upisuje "da" za brisanje
-		rd.SourceLabel(),
-		rd.UserName,
+		csvSiguran(rd.SourceLabel()),
+		csvSiguran(rd.UserName),
 		decimalaUDatoteku(rd.RainMm),
 		models.QualityLabel(rd.Quality),
 		models.NazivVrsteBiljeske(rd.VrstaBiljeske),
@@ -358,10 +406,10 @@ func citajOcitanja(sadrzaj []byte, postojeca map[uuid.UUID]models.Reading) ([]Re
 			continue
 		}
 		if iOcitao >= 0 {
-			novo.Observer = polje(r, iOcitao)
+			novo.Observer = poljeTeksta(r, iOcitao)
 		}
 		if iNapomena >= 0 {
-			novo.Note = polje(r, iNapomena)
+			novo.Note = poljeTeksta(r, iNapomena)
 		}
 		if !novo.HasAnyValue() {
 			red.Greska = "očitanje bez vodostaja, temperature i protoka — za brisanje upiši „da“ u stupac obrisi"

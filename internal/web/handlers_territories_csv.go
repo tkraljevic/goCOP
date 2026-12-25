@@ -25,8 +25,8 @@ func (h *TerritoriesHandler) ExportCountiesCSV(w http.ResponseWriter, r *http.Re
 	}
 	rows := [][]string{{"Broj", "Šifra", "Naziv", "Sjedište", "Župan", "Površina km2", "Stanovnika", "E-pošta", "Telefon", "Web"}}
 	for _, c := range counties {
-		rows = append(rows, []string{strconv.Itoa(c.ID), c.Code, c.Name, c.Seat, c.Prefect,
-			strconv.Itoa(c.AreaSqKm), strconv.Itoa(c.Population), c.Email, csvText(c.Phone), c.Website})
+		rows = append(rows, []string{strconv.Itoa(c.ID), csvSiguran(c.Code), csvSiguran(c.Name), csvSiguran(c.Seat), csvSiguran(c.Prefect),
+			strconv.Itoa(c.AreaSqKm), strconv.Itoa(c.Population), csvSiguran(c.Email), csvText(c.Phone), csvSiguran(c.Website)})
 	}
 	writeCSV(w, "zupanije.csv", rows)
 }
@@ -43,9 +43,9 @@ func (h *TerritoriesHandler) ExportMunicipalitiesCSV(w http.ResponseWriter, r *h
 	rows := [][]string{{"Broj", "Županija broj", "Županija", "Naziv", "Vrsta", "Titula čelnika", "Čelnik", "Poštanski broj",
 		"Površina km2", "Stanovnika", "E-pošta", "Telefon", "Web"}}
 	for _, m := range muns {
-		rows = append(rows, []string{strconv.Itoa(m.ID), strconv.Itoa(m.CountyID), names[m.CountyID], m.Name, m.Type,
-			m.HeadTitle, m.HeadName, m.PostalCode, csvFloat(m.AreaSqKm), strconv.Itoa(m.Population),
-			m.Email, csvText(m.Phone), m.Website})
+		rows = append(rows, []string{strconv.Itoa(m.ID), strconv.Itoa(m.CountyID), csvSiguran(names[m.CountyID]), csvSiguran(m.Name), csvSiguran(m.Type),
+			csvSiguran(m.HeadTitle), csvSiguran(m.HeadName), csvSiguran(m.PostalCode), csvFloat(m.AreaSqKm), strconv.Itoa(m.Population),
+			csvSiguran(m.Email), csvText(m.Phone), csvSiguran(m.Website)})
 	}
 	writeCSV(w, "gradovi-i-opcine.csv", rows)
 }
@@ -66,8 +66,8 @@ func (h *TerritoriesHandler) ExportSettlementsCSV(w http.ResponseWriter, r *http
 	names := h.countyNames(r)
 	rows := [][]string{{"Broj", "Grad/općina broj", "Grad/općina", "Županija broj", "Županija", "Naziv", "Poštanski broj", "Stanovnika"}}
 	for _, s := range sets {
-		rows = append(rows, []string{strconv.Itoa(s.ID), strconv.Itoa(s.MunicipalityID), munName[s.MunicipalityID],
-			strconv.Itoa(s.CountyID), names[s.CountyID], s.Name, s.PostalCode, strconv.Itoa(s.Population)})
+		rows = append(rows, []string{strconv.Itoa(s.ID), strconv.Itoa(s.MunicipalityID), csvSiguran(munName[s.MunicipalityID]),
+			strconv.Itoa(s.CountyID), csvSiguran(names[s.CountyID]), csvSiguran(s.Name), csvSiguran(s.PostalCode), strconv.Itoa(s.Population)})
 	}
 	writeCSV(w, "naselja.csv", rows)
 }
