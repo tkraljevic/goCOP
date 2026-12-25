@@ -26,10 +26,12 @@
     var natpis = document.querySelector(".unos-dan-vrijednost");
     if (!polje || !natpis) return;
     var danas = polje.defaultValue;
-    polje.addEventListener("change", function () {
+    var osvjezi = function () {
       var d = polje.value.split("-");
       natpis.textContent = !polje.value || polje.value === danas ? "danas" : (+d[2]) + ". " + (+d[1]) + ". " + d[0] + ".";
-    });
+    };
+    polje.addEventListener("change", osvjezi);
+    osvjezi();
   }
 
   window.addEventListener("hashchange", otvori);

@@ -1427,9 +1427,9 @@ func (h *JournalsHandler) HandleAddCOPEntry(w http.ResponseWriter, r *http.Reque
 	if n, err := strconv.Atoi(f("podrucje")); err == nil && n > 0 {
 		e.Podrucje = &n
 	}
-	dan, err := time.ParseInLocation("2006-01-02", f("date"), models.Zagreb)
+	dan, err := danZapisaCOP(f("date"), time.Now())
 	if err != nil {
-		redirectWith(w, r, back, "error", "Upiši dan zapisa")
+		redirectWith(w, r, back, "error", err.Error())
 		return
 	}
 	e.Date = dan
@@ -1442,6 +1442,20 @@ func (h *JournalsHandler) HandleAddCOPEntry(w http.ResponseWriter, r *http.Reque
 	}
 	// Natrag na sam zapis: on je iznad trake za unos i nakratko zasvijetli.
 	redirectWith(w, r, "/dnevnici/"+j.ID+"#zapis-"+strconv.Itoa(e.Number), "success", fmt.Sprintf("Zapis br. %d je upisan.", e.Number))
+}
+
+// danZapisaCOP čita dan zapisa dnevnika COP-a u našem vremenu (models.Zagreb)
+// i odbija dan poslije današnjega. Danas i raniji dani (uključivo obrazac
+// otvoren prije ponoći i poslan poslije ponoći) prolaze.
+func danZapisaCOP(sirovo string, sada time.Time) (time.Time, error) {
+	dan, err := time.ParseInLocation("2006-01-02", sirovo, models.Zagreb)
+	if err != nil {
+		return time.Time{}, errors.New("Upiši dan zapisa")
+	}
+	if dan.After(ponocDana(sada)) {
+		return time.Time{}, errors.New("Zapis dnevnika COP-a ne može biti za budući dan.")
+	}
+	return dan, nil
 }
 
 // HandleIspraviPrijepis ispravlja krivo pročitan zapis prijepisa na mjestu;
