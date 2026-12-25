@@ -303,7 +303,7 @@ func TestRazrijesiUgrozenoDvotockaIZagrade(t *testing.T) {
 			"nezatvorena zagrada i prazna mjesta",
 			"**Primjerska**; Primjerovo, , Nigdjevo (",
 			[]string{"1/10/100"},
-			[]string{"Nigdjevo ("},
+			[]string{"Nigdjevo"},
 		},
 		{
 			"nepoznata općina s naseljem kojeg nema",
@@ -340,6 +340,59 @@ func TestRazrijesiUgrozenoDvotockaIZagrade(t *testing.T) {
 		}
 		if !reflect.DeepEqual(p.Nerazrijeseno, s.osta) {
 			t.Errorf("%s: nerazriješeno %v, očekivano %v", s.ime, p.Nerazrijeseno, s.osta)
+		}
+	}
+}
+
+// Popis u idućem retku pripada općini ispred dvotočke, neprepoznato uz ime ne
+// smije nestati ni povući cijelu općinu, nezatvorena zagrada ne guta ostatak
+// zapisa, a iza "Općine:" i "Gradovi:" stoje cijele općine i gradovi.
+func TestRazrijesiUgrozenoRetciDijeloviICijeleOpcine(t *testing.T) {
+	_, svc := novaOkolinaUgrozenog(t)
+	for _, s := range []struct {
+		ime, rep   string
+		veze, osta []string
+	}{
+		{"popis u retku ispod općine", "\nOglednica:\nOglednica, Gornja Oglednica", []string{"1/11/101", "1/11/102"}, nil},
+		{"popis ispod praznog retka", "Oglednica: \r\n\r\n Gornja Oglednica, Novo Selo", []string{"1/11/102", "1/11/103"}, nil},
+		{"dvije općine s popisom u idućem retku", "Oglednica:\nNovo Selo\nRubno:\nNovo Selo", []string{"1/11/103", "1/12/104"}, nil},
+
+		{"dio naselja u zagradi", "Primjerovo (dio), Oglednica (dijelom), Gornja Oglednica",
+			[]string{"1/10/100", "1/11/101", "1/11/102"}, []string{"Primjerovo (dio)", "Oglednica (dijelom)"}},
+		{"površina iza dvotočke", "Primjerovo: 100 ha, Gornja Oglednica: 20 ha",
+			[]string{"1/10/100", "1/11/102"}, []string{"Primjerovo (100 ha)", "Gornja Oglednica (20 ha)"}},
+		{"više neprepoznatih uz ime", "Oglednica: Nestalo, Zaboravljeno", []string{"1/11/101"}, []string{"Oglednica (Nestalo, Zaboravljeno)"}},
+		{"neprepoznato uz ime koje je već upisano", "Primjerovo; Primjerovo (dio)", []string{"1/10/100"}, []string{"Primjerovo (dio)"}},
+		{"prepoznato, a već upisano naselje ne upisuje i općinu", "Gornja Oglednica; Rubno (Gornja Oglednica)", []string{"1/11/102"}, nil},
+		{"dio popisa prepoznat", "Oglednica: Gornja Oglednica, Nestalo", []string{"1/11/102"}, []string{"Nestalo"}},
+		{"prazna zagrada", "Primjerovo ()", []string{"1/10/100"}, nil},
+
+		{"nezatvorena zagrada do točke sa zarezom", "Oglednica (Gornja Oglednica, Novo Selo; Primjerovo, Krajnje",
+			[]string{"1/11/102", "1/11/103", "1/10/100", "1/15/0"}, nil},
+		{"nezatvorena zagrada do kraja retka", "Oglednica (Gornja Oglednica\nPrimjerovo", []string{"1/11/102", "1/10/100"}, nil},
+		{"nezatvorena zagrada na kraju zapisa", "Oglednica (Gornja Oglednica, Novo Selo", []string{"1/11/102", "1/11/103"}, nil},
+		{"iza nezatvorene zagrade dolazi zatvorena", "Oglednica (Gornja Oglednica; Rubno (Novo Selo), Primjerovo",
+			[]string{"1/11/102", "1/12/104", "1/10/100"}, nil},
+		{"zatvorena zagrada smije prijeći u idući redak", "Oglednica (Gornja Oglednica;\nNovo Selo), Primjerovo",
+			[]string{"1/11/102", "1/11/103", "1/10/100"}, nil},
+
+		{"cijeli gradovi i cijele općine", "Gradovi: Primjerovo, Krajnje; Općine: Oglednica, Rubno",
+			[]string{"1/10/0", "1/15/0", "1/11/0", "1/12/0"}, nil},
+		{"jednina i isti naziv", "Općina: Dvojnik, Grad: Dvojnik", []string{"1/13/0", "1/14/0"}, nil},
+		{"cijele općine u idućem retku", "OPĆINE:\nOglednica, Rubno", []string{"1/11/0", "1/12/0"}, nil},
+		{"među cijelim općinama jedna sa svojim naseljima", "Općine: Oglednica (Gornja Oglednica), Rubno", []string{"1/11/102", "1/12/0"}, nil},
+		{"među općinama ime koje nije općina", "Općine: Gornja Oglednica, Nestalo", []string{"1/11/102"}, []string{"Nestalo"}},
+		{"riječ općine bez popisa", "Primjerovo; Općine:", []string{"1/10/100"}, []string{"Općine"}},
+	} {
+		p, err := svc.RazrijesiUgrozeno(context.Background(), "**Primjerska**; "+s.rep)
+		if err != nil {
+			t.Fatalf("%s: %v", s.ime, err)
+		}
+		if got := vezeUgrozenog(p); !reflect.DeepEqual(got, s.veze) {
+			t.Errorf("%s: veze %v, očekivano %v", s.ime, got, s.veze)
+		}
+		if !reflect.DeepEqual(p.Nerazrijeseno, s.osta) {
+			t.Errorf("%s: nerazriješeno %q, očekivano %q", s.ime, p.Nerazrijeseno, s.osta)
 		}
 	}
 }
