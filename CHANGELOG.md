@@ -30,6 +30,8 @@ jednom. Uvoz iz tablica više ne briše ono što u tablici ne piše.
 - **Nacrt akta.** Obrazac poslije greške zadrži sve upisano, a bez označene
   dionice nacrt ne nastaje. Novi akt umjesto poništenog nosi iste dionice.
   Ponuda akta o ledu prati traje li ta obrana.
+- **Poveznica u aktu.** Poveznica na Glavni provedbeni plan opet vodi na
+  stranicu Hrvatskih voda. Tko je mijenjao šprancu, neka je ondje ispravi.
 - **Akt u dnevnicima.** Akt stiže i na drugo područje vodočuvara koji radi u dva.
   List otvoren zbog akta više nema tuđe osoblje i strojeve. Kad se akt ne može
   upisati u neki dnevnik ili u već zaključenu knjigu, to piše uz ovjeru.

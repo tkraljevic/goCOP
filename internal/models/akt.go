@@ -312,7 +312,7 @@ type Spranca struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// ZadanaSpranca je špranca prema važećim propisima (provjereno 9/2026):
+// ZadanaSpranca je špranca prema važećim propisima (provjereno 12/2026):
 // Zakon o vodama NN 66/19, 84/21, 47/23, čl. 130; Državni plan obrane od
 // poplava NN 84/10; Glavni provedbeni plan kako je objavljen na voda.hr
 func ZadanaSpranca(sektor string) Spranca {
@@ -327,7 +327,7 @@ func ZadanaSpranca(sektor string) Spranca {
 			PhaseEmergency: ZadaniOkidacLeda(PhaseEmergency)},
 		ZavrsnoLed: "Za vrijeme provođenja mjera obrane od leda treba postupiti prema odredbama Državnog plana obrane od poplava " +
 			"(N.N. br. 84/10) i Glavnog provedbenog plana obrane od poplava (Hrvatske vode, ožujak 2022.)!",
-		Poveznice: "Glavni provedbeni plan obrane od poplava: https://www.voda.hr/hr/novost/glavni-provedbeni-plan-obrane-od-poplava\n" +
+		Poveznice: "Glavni provedbeni plan obrane od poplava: https://www.voda.hr/hr/node/3509\n" +
 			"Državni plan obrane od poplava: https://narodne-novine.nn.hr/clanci/sluzbeni/2010_07_84_2389.html",
 	}
 }
