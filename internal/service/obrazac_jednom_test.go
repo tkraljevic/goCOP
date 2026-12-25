@@ -102,3 +102,27 @@ func TestOcitanjeIzIstogObrascaNaDrugiNacin(t *testing.T) {
 		t.Errorf("drugi način: %v %v", vec, err)
 	}
 }
+
+// Isti obrazac zna stići na dva računala prije nego što razmijene podatke, npr.
+// kad rezervno preuzme adresu. Pražnjenje ima tri retka; poslije razmjene na
+// oba računala stoji jednom, pa robe nema više nego što je bilo.
+func TestZahvatIzIstogObrascaNaDvaRacunala(t *testing.T) {
+	a, b := novoRacunalo(t, "ured"), novoRacunalo(t, "rezervno")
+	id := vrsteZaPodjelu(t, a, praznoINapunjeno())[1]
+	a.zahvat(t, a.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: id, Oblik: models.OblikPunjeno, Kolicina: 1000})
+	posaljiSve(t, a, b)
+	z := Zahvat{Vrsta: models.PrometPraznjenje, SkladisteID: a.sk.ID, VrstaID: id, Kolicina: 200, Osteceno: 30, Datum: pocetakDana(time.Now().In(models.Zagreb)), Oznaka: uuid.NewString()}
+	for _, r := range []*racunalo{a, b} {
+		if redci, vec, err := r.s.ProvediJednom(r.ctx, a.u, a.prava, z); err != nil || vec || len(redci) != 3 {
+			t.Fatalf("%s: %d redaka, %v %v", r.ime, len(redci), vec, err)
+		}
+	}
+	posaljiSve(t, a, b)
+	posaljiSve(t, b, a)
+	for _, r := range []*racunalo{a, b} {
+		r.moraStajati(t, "poslije razmjene", a.sk, id, map[string]float64{models.OblikPrazno: 170, models.OblikPunjeno: 800})
+		if _, vec, err := r.s.ProvediJednom(r.ctx, a.u, a.prava, z); err != nil || !vec {
+			t.Errorf("%s, isti obrazac ponovno: %v %v", r.ime, vec, err)
+		}
+	}
+}

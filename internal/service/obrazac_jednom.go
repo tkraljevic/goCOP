@@ -7,6 +7,7 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"strconv"
 	"time"
 
 	"gocop/internal/models"
@@ -68,12 +69,17 @@ func (s *MtsService) vecProvedeno(ctx context.Context, z Zahvat) ([]models.Prome
 		models.PrometNaziv(redci[0].Vrsta), kolicinaTekst(kolicina), redci[0].Jedinica), ErrObrazacVecUpisan}
 }
 
-// spremiZahvat upisuje retke zahvata; zahvat iz obrasca s oznakom samo jednom
+// spremiZahvat upisuje retke zahvata; zahvat iz obrasca s oznakom samo jednom.
+// Svaki redak tada ima stalnu oznaku: isti obrazac upisan na dva računala
+// poslije razmjene mora biti jedan zahvat.
 func (s *MtsService) spremiZahvat(ctx context.Context, z Zahvat, redci []models.Promet) error {
 	if z.prviRedak == "" {
 		return s.repo.SavePromet(ctx, redci)
 	}
 	redci[0].ID = z.prviRedak
+	for i := 1; i < len(redci); i++ {
+		redci[i].ID = models.ZapisIzObrasca("zahvat-redak", z.prviRedak, strconv.Itoa(i)).String()
+	}
 	return s.repo.SavePrometJednom(ctx, z.veza, redci)
 }
 
