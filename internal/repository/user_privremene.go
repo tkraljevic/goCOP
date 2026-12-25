@@ -83,7 +83,7 @@ func (r *UserRepository) PostaviIstek(id uuid.UUID, istek *time.Time) error {
 	}
 	_, err = r.zapisi(ctx, tx, EntityDuties, id.String(), d)
 	if err == nil {
-		err = uskladiRacuneDuznosti(ctx, tx, r.rec, r.potpis, id.String(), prije)
+		err = uskladiRacune(ctx, tx, r.rec, r.potpis, id.String(), prije)
 	}
 	if err != nil {
 		return err

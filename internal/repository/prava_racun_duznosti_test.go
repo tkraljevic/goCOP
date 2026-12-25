@@ -493,10 +493,10 @@ func TestRacunDuznostiGreskeBaze(t *testing.T) {
 		"računi dužnosti": func(tx *sql.Tx) error { return obnoviRacuneDuznosti(ctxRaz, tx, d.ID.String()) },
 		"prije promjene":  func(tx *sql.Tx) error { return procitajPrije(ctxRaz, tx, m.potpis, id).err },
 		"usklađivanje": func(tx *sql.Tx) error {
-			return uskladiRacuneDuznosti(ctxRaz, tx, k.rec, m.potpis, d.ID.String(), racunPrije{})
+			return uskladiRacune(ctxRaz, tx, k.rec, m.potpis, d.ID.String(), racuniPrije{})
 		},
 		"greška od prije": func(tx *sql.Tx) error {
-			return uskladiRacuneDuznosti(ctxRaz, tx, k.rec, m.potpis, "", procitajPrije(ctxRaz, tx, m.potpis, id))
+			return uskladiRacune(ctxRaz, tx, k.rec, m.potpis, "", procitajPrije(ctxRaz, tx, m.potpis, id))
 		},
 	})
 	greske(`ALTER TABLE users RENAME TO racuni`, map[string]func(tx *sql.Tx) error{

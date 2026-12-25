@@ -255,10 +255,10 @@ func (r *UserRepository) GetDuty(id uuid.UUID) (*models.Duty, error) {
 
 // zapisiDuznost ostavlja verziju zaduženja id i onih kojima je zbog njega
 // prestala primarna dužnost, i usklađuje račun; prije je taj račun prije izmjene
-func (r *UserRepository) zapisiDuznost(ctx context.Context, tx *sql.Tx, id string, demoted []string, prije racunPrije) error {
+func (r *UserRepository) zapisiDuznost(ctx context.Context, tx *sql.Tx, id string, demoted []string, prije racuniPrije) error {
 	err := r.recordDuties(ctx, tx, append(demoted, id))
 	if err == nil {
-		err = uskladiRacuneDuznosti(ctx, tx, r.rec, r.potpis, id, prije)
+		err = uskladiRacune(ctx, tx, r.rec, r.potpis, id, prije)
 	}
 	return err
 }
@@ -875,14 +875,12 @@ func (r *UserRepository) RevokeDuty(id uuid.UUID) error {
 
 // opozoviDuznost je RevokeDuty u transakciji pozivatelja
 func (r *UserRepository) opozoviDuznost(ctx context.Context, tx *sql.Tx, id uuid.UUID) error {
+	prije := procitajPrijeDuznosti(ctx, tx, r.potpis, id.String())
 	_, err := tx.ExecContext(ctx, "UPDATE duties SET is_active = 0 WHERE id = ?", id.String())
 	if err != nil {
 		return err
 	}
-	if err := r.recordDuties(ctx, tx, []string{id.String()}); err != nil {
-		return err
-	}
-	return obnoviRacuneDuznosti(ctx, tx, id.String())
+	return r.zapisiDuznost(ctx, tx, id.String(), nil, prije)
 }
 
 // GetDutiesForUser dohvaća sve aktivne funkcije korisnika

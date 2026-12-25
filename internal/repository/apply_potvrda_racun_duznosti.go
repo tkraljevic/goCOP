@@ -11,11 +11,15 @@ package repository
 // Zbog nove uprave ne smije se vratiti ono što je na računu bilo prije nje. Kad
 // je dodijeli ili potvrdi računalo s ključem mreže, ono zato potpiše i račun
 // kakav je u tom trenutku (potpisiUzUpravu).
+//
+// Račun bez uprave potvrdu ne treba. Kad uprava ode, promjena koja je na njemu
+// čekala prošla bi zato bez ičije odluke. Onu koja daje pristup računalo s
+// ključem tada odbije potpisom (odbijBezUprave), a ona koja pristup samo oduzima
+// provede se.
 
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"slices"
 	"sync"
@@ -25,12 +29,10 @@ import (
 	"gocop/internal/razmjena"
 )
 
-// racuniDuznostiUprave su računi kojima je dužnost id u nekoj svojoj verziji
-// pripadala, kad je ijedna davala upravu organizacije; inače ih nema
-func racuniDuznostiUprave(ctx context.Context, tx *sql.Tx, id string) ([]string, error) {
+// racuniDuznosti su računi kojima je dužnost id u nekoj svojoj verziji
+// pripadala, i je li ijedna od tih verzija davala upravu organizacije
+func racuniDuznosti(ctx context.Context, tx *sql.Tx, id string) (racuni []string, uprava bool, err error) {
 	verzije, err := verzijeZapisaTx(ctx, tx, EntityDuties, id)
-	uprava := false
-	var racuni []string
 	for _, v := range verzije {
 		prava, _ := pravaVerzijeDuznosti(v)
 		d := duznostIzPrava(prava)
@@ -42,6 +44,13 @@ func racuniDuznostiUprave(ctx context.Context, tx *sql.Tx, id string) ([]string,
 			racuni = append(racuni, racun)
 		}
 	}
+	return racuni, uprava, err
+}
+
+// racuniDuznostiUprave su racuniDuznosti dužnosti koja je u nekoj verziji davala
+// upravu organizacije; inače ih nema
+func racuniDuznostiUprave(ctx context.Context, tx *sql.Tx, id string) ([]string, error) {
+	racuni, uprava, err := racuniDuznosti(ctx, tx, id)
 	if !uprava {
 		return nil, err
 	}
@@ -98,74 +107,135 @@ func obnoviRacunePaketa(ctx context.Context, tx *sql.Tx, paket []ledger.Version)
 	return obnoviRacuneDuznosti(ctx, tx, slices.Compact(duznosti)...)
 }
 
-// racunPrije je račun na računalu s ključem mreže prije promjene dužnosti.
-// Grešku čitanja (err) vraća usklađivanje poslije promjene, pa se ona ne spremi.
+// racunPrije je račun na računalu s ključem mreže prije izmjene ili odluke koja
+// mu može dati ili oduzeti upravu
 type racunPrije struct {
 	id, prava string
-	uprava    bool // račun je globalni administrator, zastavicom ili dužnošću
-	ceka      bool // za njega već čeka potvrda promjene prava
-	err       error
+	uprava    bool     // račun je globalni administrator, zastavicom ili dužnošću
+	ceka      []string // oznake promjena prava koje za njega već čekaju potvrdu
 }
 
-// procitajPrije čita račun prije promjene dužnosti, na računalu s ključem
-// mreže; prazno drugdje, i kad o računu ne odlučuju potpisane odluke
-func procitajPrije(ctx context.Context, tx *sql.Tx, potpis PotpisMreze, racun string) racunPrije {
+// racuniPrije su računi kojih se izmjena ili odluka tiče. Grešku čitanja (err)
+// vraća usklađivanje poslije izmjene, pa se ona ne spremi.
+type racuniPrije struct {
+	racuni []racunPrije
+	err    error
+}
+
+// procitajPrije čita račune prije izmjene, na računalu s ključem mreže; drugdje
+// ih nema
+func procitajPrije(ctx context.Context, tx *sql.Tx, potpis PotpisMreze, racuni ...string) racuniPrije {
+	var out racuniPrije
 	if !drziKljuc(potpis) {
-		return racunPrije{}
+		return out
 	}
-	s, mjerodavno, err := stanjeIzKnjige(ctx, tx, ogradePrava[EntityUsers], EntityUsers, racun)
+	for _, id := range racuni {
+		p, err := procitajRacunPrije(ctx, tx, id)
+		out.err = errors.Join(out.err, err)
+		if p.id != "" {
+			out.racuni = append(out.racuni, p)
+		}
+	}
+	return out
+}
+
+// procitajRacunPrije čita jedan račun; prazno kad o njemu ne odlučuju potpisane
+// odluke
+func procitajRacunPrije(ctx context.Context, tx *sql.Tx, id string) (racunPrije, error) {
+	s, mjerodavno, err := stanjeIzKnjige(ctx, tx, ogradePrava[EntityUsers], EntityUsers, id)
 	if err != nil || !mjerodavno {
-		return racunPrije{err: err}
+		return racunPrije{}, err
 	}
-	p := racunPrije{id: racun, prava: s.prava, ceka: s.imaKojaCeka()}
-	var r pravaRacuna
-	if zivaPrava(s.prava) {
-		p.err = json.Unmarshal([]byte(s.prava), &r)
+	p := racunPrije{id: id, prava: s.prava, uprava: citajPrava[pravaRacuna](s.prava).Zastavica, ceka: s.kojeCekaju()}
+	if !p.uprava {
+		p.uprava, err = upravaIzKnjige(ctx, tx, id)
 	}
-	if p.uprava = r.Zastavica; p.err == nil && !p.uprava {
-		p.uprava, p.err = upravaIzKnjige(ctx, tx, racun)
-	}
-	return p
+	return p, err
 }
 
-// racunVerzije je račun kojem verzija v daje dužnost; prazno za spomenik
-func racunVerzije(v ledger.Version) string {
-	prava, _ := pravaVerzijeDuznosti(v)
-	if d := duznostIzPrava(prava); d != nil {
-		return d.UserID.String()
+// racuniPrijeOdluke je procitajPrije uz odluku o verziji v: sam račun, ili računi
+// kojima dužnost pripada, je pripadala ili im je odluka daje
+func racuniPrijeOdluke(ctx context.Context, tx *sql.Tx, potpis PotpisMreze, v ledger.Version) racuniPrije {
+	if v.Entity == EntityUsers {
+		return procitajPrije(ctx, tx, potpis, v.EntityID)
 	}
-	return ""
-}
-
-// racunPrijeOdluke je procitajPrije uz odluku o verziji v: račun kojem ona daje
-// dužnost; prazno kad je v račun ili spomenik
-func racunPrijeOdluke(ctx context.Context, tx *sql.Tx, potpis PotpisMreze, v ledger.Version) racunPrije {
-	if racun := racunVerzije(v); v.Entity == EntityDuties && racun != "" {
-		return procitajPrije(ctx, tx, potpis, racun)
-	}
-	return racunPrije{}
+	racuni, _, err := racuniDuznosti(ctx, tx, v.EntityID)
+	prije := procitajPrije(ctx, tx, potpis, racuni...)
+	prije.err = errors.Join(err, prije.err)
+	return prije
 }
 
 // procitajPrijeDuznosti je procitajPrije za račun dužnosti id s površine
-func procitajPrijeDuznosti(ctx context.Context, tx *sql.Tx, potpis PotpisMreze, id string) racunPrije {
+func procitajPrijeDuznosti(ctx context.Context, tx *sql.Tx, potpis PotpisMreze, id string) racuniPrije {
 	d, err := getDutyTx(ctx, tx, id)
 	if err != nil {
-		return racunPrije{err: bezRetka(err)}
+		return racuniPrije{err: bezRetka(err)}
 	}
 	return procitajPrije(ctx, tx, potpis, d.UserID.String())
 }
 
-// uskladiRacuneDuznosti je obnoviRacuneDuznosti poslije izmjene ili odluke na
-// ovom računalu; prije je račun dužnosti prije nje
-func uskladiRacuneDuznosti(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, id string, prije racunPrije) error {
-	if prije.err != nil {
-		return prije.err
+// uskladiRacune poslije izmjene ili odluke o zapisu id na ovom računalu odbija
+// promjene koje bi prošle samo zato što je račun izgubio upravu, ponovno računa
+// račune dužnosti id i potpisuje one koji su upravu dobili; prije su računi
+// prije izmjene
+func uskladiRacune(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, id string, prije racuniPrije) error {
+	err := odbijBezUprave(ctx, tx, rec, potpis, prije)
+	if err == nil {
+		err = obnoviRacuneDuznosti(ctx, tx, id)
 	}
-	err := obnoviRacuneDuznosti(ctx, tx, id)
-	if err != nil || prije.id == "" || prije.uprava {
-		return err
+	for _, p := range prije.racuni {
+		if err == nil {
+			err = potpisiUzUpravu(ctx, tx, rec, potpis, p)
+		}
 	}
-	return potpisiUzUpravu(ctx, tx, rec, potpis, prije)
+	return err
+}
+
+// odbijBezUprave: na računu koji je upravo izgubio upravu potpisom odbija
+// promjene koje daju pristup (uključenje, lozinka), a dotad su čekale. Tako
+// lozinku koju nitko nije potvrdio ne potpiše ni ponovna dodjela uprave, a
+// odbijene se vide među odlukama.
+func odbijBezUprave(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, prije racuniPrije) error {
+	err := prije.err
+	for _, p := range prije.racuni {
+		for prosla := p.uprava; err == nil && prosla; {
+			prosla, err = p.odbijProslu(ctx, tx, rec, potpis)
+		}
+	}
+	return err
+}
+
+// odbijProslu odbija prvu promjenu koja je prije čekala, a sad bi bez odluke dala
+// pristup; false kad takve nema. Poslije svake se stanje računa iznova: iduća
+// promjena može se osloniti na odbijenu.
+func (p racunPrije) odbijProslu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) (bool, error) {
+	if len(p.ceka) == 0 {
+		return false, nil
+	}
+	s, _, err := stanjeIzKnjige(ctx, tx, ogradePrava[EntityUsers], EntityUsers, p.id)
+	i := slices.IndexFunc(s.verzije, func(i ishodVerzije) bool {
+		return i.stanje == "" && slices.Contains(p.ceka, i.v.VersionID) && dajePristup(i.prije, i.prava)
+	})
+	if err != nil || i < 0 {
+		return false, err
+	}
+	return true, potpisiOdbijanje(ctx, tx, rec, potpis, s.verzije[i].v)
+}
+
+// dajePristup: račun s pravima poslije može nešto što s pravima prije nije
+// mogao, ili se u njega ulazi drugom lozinkom. Obrisan račun nema ništa.
+func dajePristup(prije, poslije string) bool {
+	a, b := citajPrava[pravaRacuna](prije), citajPrava[pravaRacuna](poslije)
+	return b.Zastavica && !a.Zastavica || b.Aktivan && !a.Aktivan || b.Lozinka != "" && b.Lozinka != a.Lozinka
+}
+
+// potpisiOdbijanje potpisuje odbijanje verzije računa v. Sat se ne provjerava
+// kao za potvrdu: odbijena verzija ne vrijedi na kojem god mjestu stajala, a
+// opoziv uprave ne smije zapeti zato što je sat drugog računala išao naprijed.
+func potpisiOdbijanje(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, v ledger.Version) error {
+	prava, _ := pravaVerzijeRacuna(v) // verzija koja je čekala da se pročitati
+	return zapisiPotpis(ctx, tx, rec, potpis, v, razmjena.PotvrdaPrava{Prava: prava, Odluka: razmjena.OdlukaOdbijeno,
+		Nacin: razmjena.NacinIzmjena, Kad: satOdluke()})
 }
 
 // potpisiUzUpravu: račun koji je upravo dobio upravu ostaje kakav je bio prije
@@ -173,11 +243,11 @@ func uskladiRacuneDuznosti(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder
 // ranija izmjena čekala. Dok za račun već čeka promjena, uprava se ne
 // dodjeljuje: potpis bi tu promjenu maknuo s popisa bez odluke.
 func potpisiUzUpravu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, prije racunPrije) error {
-	ima, err := upravaIzKnjige(ctx, tx, prije.id)
-	if err != nil || !ima {
+	dobio, err := prije.dobioUpravu(ctx, tx)
+	if err != nil || !dobio {
 		return err
 	}
-	if prije.ceka {
+	if len(prije.ceka) > 0 {
 		return ErrRacunCekaPotvrdu
 	}
 	v, err := zaPotpisUzUpravu(ctx, tx, prije)
@@ -190,11 +260,19 @@ func potpisiUzUpravu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potp
 	return obnoviUSavepointu(ctx, tx, EntityUsers, prije.id)
 }
 
+// dobioUpravu: račun prije izmjene nije imao upravu, a sad je ima
+func (p racunPrije) dobioUpravu(ctx context.Context, tx *sql.Tx) (bool, error) {
+	if p.uprava {
+		return false, nil
+	}
+	return upravaIzKnjige(ctx, tx, p.id)
+}
+
 // zaPotpisUzUpravu je verzija računa koju treba potpisati da ostane kakav je
 // bio prije; nil kad ostaje i bez potpisa
 func zaPotpisUzUpravu(ctx context.Context, tx *sql.Tx, prije racunPrije) (*ledger.Version, error) {
 	s, err := stanjeDrugdje(ctx, tx, ogradePrava[EntityUsers], EntityUsers, prije.id)
-	if err != nil || s.prava == prije.prava && !s.imaKojaCeka() {
+	if err != nil || s.prava == prije.prava && len(s.kojeCekaju()) == 0 {
 		return nil, err
 	}
 	v := s.zadnjaSPravima(prije.prava)
@@ -215,9 +293,15 @@ func (s stanjePrava) zadnjaSPravima(prava string) *ledger.Version {
 	return nil
 }
 
-// imaKojaCeka: neka verzija po ovom stanju čeka potvrdu
-func (s stanjePrava) imaKojaCeka() bool {
-	return slices.ContainsFunc(s.verzije, func(i ishodVerzije) bool { return i.stanje == PravaCeka })
+// kojeCekaju su oznake verzija koje po ovom stanju čekaju potvrdu
+func (s stanjePrava) kojeCekaju() []string {
+	var out []string
+	for _, i := range s.verzije {
+		if i.stanje == PravaCeka {
+			out = append(out, i.v.VersionID)
+		}
+	}
+	return out
 }
 
 // upravaRacuna je upravaIzKnjige koja knjigu čita najviše jednom, tek kad

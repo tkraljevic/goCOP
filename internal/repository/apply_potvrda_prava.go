@@ -462,7 +462,7 @@ func potpisiOdlukuOPromjeni(ctx context.Context, tx *sql.Tx, rec *ledger.Recorde
 	if err == nil {
 		v, err = verzijaTx(ctx, tx, p.VersionID)
 	}
-	prije := racunPrijeOdluke(ctx, tx, potpis, v)
+	prije := racuniPrijeOdluke(ctx, tx, potpis, v)
 	if err == nil {
 		err = potpisiOdluku(ctx, tx, rec, potpis, v, stanje, razmjena.NacinOdluka, tko)
 	}
@@ -470,10 +470,10 @@ func potpisiOdlukuOPromjeni(ctx context.Context, tx *sql.Tx, rec *ledger.Recorde
 		_, err = potpisiVlastitu(ctx, tx, rec, potpis, entitet, zapis)
 	}
 	if err == nil {
-		err = potvrdaBezRacuna(ctx, tx, v, obnoviZapis(ctx, tx, entitet, zapis))
+		err = uskladiRacune(ctx, tx, rec, potpis, zapis, prije)
 	}
 	if err == nil {
-		err = uskladiRacuneDuznosti(ctx, tx, rec, potpis, zapis, prije)
+		err = potvrdaBezRacuna(ctx, tx, v, obnoviZapis(ctx, tx, entitet, zapis))
 	}
 	return err
 }
@@ -495,8 +495,13 @@ func potpisiSPravima(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potp
 	if err := provjeriSatOdluke(ctx, tx, v.Entity, v.EntityID, sada); err != nil {
 		return err
 	}
-	p, ok := potpis.PotpisiPotvrdu(razmjena.PotvrdaPrava{Odluka: odluka, VersionID: v.VersionID, Entitet: v.Entity, Zapis: v.EntityID,
-		Otisak: razmjena.OtisakVerzije(v.Archived, v.Payload), Prava: prava, Nacin: nacin, Potvrdio: tko, Kad: sada})
+	return zapisiPotpis(ctx, tx, rec, potpis, v, razmjena.PotvrdaPrava{Prava: prava, Odluka: odluka, Nacin: nacin, Potvrdio: tko, Kad: sada})
+}
+
+// zapisiPotpis potpisuje odluku p o verziji v ključem mreže i zapisuje je
+func zapisiPotpis(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, v ledger.Version, p razmjena.PotvrdaPrava) error {
+	p.VersionID, p.Entitet, p.Zapis, p.Otisak = v.VersionID, v.Entity, v.EntityID, razmjena.OtisakVerzije(v.Archived, v.Payload)
+	p, ok := potpis.PotpisiPotvrdu(p)
 	if !ok {
 		return razmjena.ErrBezKljucaMreze
 	}

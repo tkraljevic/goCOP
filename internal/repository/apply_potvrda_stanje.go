@@ -299,11 +299,20 @@ func (z *izracun) odluciVerziju(ctx context.Context, tx *sql.Tx, s *stanjePrava,
 	if !tocna && citljivo && prava == s.prava && !z.postavlja(v.VersionID, prava) {
 		return ishodVerzije{v: v}, nil
 	}
-	p, err := z.o.promjenaOd(ctx, tx, z.id, s.prava, v, z.uprava)
+	p, err := z.o.promjenaOd(ctx, tx, z.id, s.prava, v, z.upravaZaOpis(v.VersionID, tocna))
 	if err != nil {
 		return ishodVerzije{v: v}, err
 	}
 	return z.razvrstaj(s, v, prava, citljivo, p), nil
+}
+
+// upravaZaOpis kaže gleda li se promjena kao na računu s upravom. Odbijena se
+// tako opisuje i kad uprave više nema, da se među odlukama vidi što je odbijeno.
+func (z *izracun) upravaZaOpis(versionID string, tocna bool) func() (bool, error) {
+	if tocna && z.odluke.odbijena(versionID) {
+		return func() (bool, error) { return true, nil }
+	}
+	return z.uprava
 }
 
 // razvrstaj je ishod verzije koja možda mijenja prava (p); vlastita
