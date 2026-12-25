@@ -363,3 +363,84 @@ func TestOdbijenUpisNeTrosiOznakuObrasca(t *testing.T) {
 		t.Errorf("prijavu je spremio rukovoditelj: %v", q)
 	}
 }
+
+// Zadatak poslan dvaput iz istog obrasca (ili u isti čas) upiše se jednom i
+// daje odgovor kao da je prošlo prvi put. Dva otvorena obrasca s istim
+// tekstom daju dva zadatka. Obrisan zadatak ponovnim slanjem istog obrasca
+// ne oživljava pod starom oznakom.
+func TestZadatakIzIstogObrascaUpisujeSeJednom(t *testing.T) {
+	o := novaOkolinaTerena(t)
+	ana := o.sesija(t, "rukovoditelj")
+	markoID := o.osobe["vodočuvar"].ID.String()
+	otvori := func(put string) (string, string) {
+		return oznakaNaStranici(t, o.posalji(ana, put, nil))
+	}
+	broj := func() float64 { return o.broj(t, `SELECT COUNT(*) FROM vodocuvarski_zadaci`) }
+
+	oznaka, _ := otvori("/vodocuvar")
+	danas := time.Now().In(models.Zagreb).Format("2006-01-02")
+	zadatak := url.Values{"vodocuvar": {markoID}, "tekst": {"Obići ustavu Primjerovo"}, "za": {danas}, "natrag": {"/vodocuvar"}}
+	prvi := sa(zadatak, "oznaka_obrasca", oznaka)
+	poruke := map[string]int{}
+	for _, w := range istodobno(func() *httptest.ResponseRecorder { return o.posalji(ana, "/vodocuvar/zadatak", prvi) }) {
+		poruke[uspjeh(t, w)]++
+	}
+	if broj() != 1 || len(poruke) != 2 {
+		t.Fatalf("osam istih slanja: %v zadataka, poruke %v", broj(), poruke)
+	}
+	// Dva otvorena obrasca s istim tekstom ostaju dva zadatka; obrazac bez oznake također
+	druga, _ := otvori("/vodocuvar")
+	uspjeh(t, o.posalji(ana, "/vodocuvar/zadatak", sa(zadatak, "oznaka_obrasca", druga)))
+	uspjeh(t, o.posalji(ana, "/vodocuvar/zadatak", zadatak))
+	if n := broj(); n != 3 {
+		t.Fatalf("tri različita zadatka: %v", n)
+	}
+
+	// Isti obrazac s promijenjenim tekstom ne upisuje se šutke, nego vraća novu oznaku
+	w := o.posalji(ana, "/vodocuvar/zadatak", sa(prvi, "tekst", "Pregledati propust"))
+	_, q := preusmjerenje(t, w)
+	if !strings.HasPrefix(q.Get("error"), "Ovaj obrazac je već upisan: „Obići ustavu Primjerovo”.") {
+		t.Errorf("drugi tekst: %q", q.Get("error"))
+	}
+	nova, potrosena := otvori(w.Header().Get("Location"))
+	if potrosena != oznaka || nova == oznaka || broj() != 3 {
+		t.Errorf("nakon drugog teksta: nova %s, potrošena %s, zadataka %v", nova, potrosena, broj())
+	}
+	uspjeh(t, o.posalji(ana, "/vodocuvar/zadatak", sa(zadatak, "tekst", "Pregledati propust", "oznaka_obrasca", nova)))
+	if n := broj(); n != 4 {
+		t.Fatalf("novi zadatak s novom oznakom: %v", n)
+	}
+
+	// Kalendar zadataka također nosi jednokratnu oznaku i potrošenu oznaku
+	kalOznaka, _ := otvori("/vodocuvar/kalendar?vodocuvar=" + markoID)
+	kalZad := sa(zadatak, "tekst", "Kalendarski obilazak", "oznaka_obrasca", kalOznaka, "natrag", "/vodocuvar/kalendar?vodocuvar="+markoID)
+	uspjeh(t, o.posalji(ana, "/vodocuvar/zadatak", kalZad))
+	uspjeh(t, o.posalji(ana, "/vodocuvar/zadatak", kalZad))
+	if n := broj(); n != 5 {
+		t.Fatalf("kalendar dvaput: %v", n)
+	}
+	wKal := o.posalji(ana, "/vodocuvar/zadatak", sa(kalZad, "tekst", "Drugi kalendarski"))
+	if novaKal, potrosenaKal := otvori(wKal.Header().Get("Location")); potrosenaKal != kalOznaka || novaKal == kalOznaka {
+		t.Errorf("kalendar potrošena: nova %s, potrošena %s", novaKal, potrosenaKal)
+	}
+	if s := porukaZadatka(&models.Zadatak{Tekst: "proba"}, false); !strings.Contains(s, "na sljedećem listu") {
+		t.Errorf("poruka bez dana: %q", s)
+	}
+
+	// Zadatak koji je u međuvremenu obrisan ne smije se vratiti pod starom oznakom
+	prviID := models.ZapisIzObrasca("zadatak", o.osobe["rukovoditelj"].ID.String(), oznaka).String()
+	if _, err := o.baza.Exec(`DELETE FROM vodocuvarski_zadaci WHERE id = ?`, prviID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.rec.Archive(t.Context(), o.baza, repository.EntityZadaci, prviID, &models.Zadatak{ID: prviID}); err != nil {
+		t.Fatal(err)
+	}
+	uspjeh(t, o.posalji(ana, "/vodocuvar/zadatak", prvi))
+	uspjeh(t, o.posalji(ana, "/vodocuvar/zadatak", prvi))
+	if n := o.broj(t, `SELECT COUNT(*) FROM vodocuvarski_zadaci WHERE id = ?`, prviID); n != 0 {
+		t.Errorf("obrisani zadatak %s vratio se na površinu", prviID)
+	}
+	if n := broj(); n != 5 {
+		t.Errorf("poslije brisanja i dva slanja: %v zadataka, želim 5", n)
+	}
+}

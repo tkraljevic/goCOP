@@ -257,3 +257,52 @@ func mjestoDodaloSlanje(p *models.PrijavaSTerena, zatekao *time.Time) bool {
 		return sl.ImaPolozaj() && sl.Lat == *p.Latitude && sl.Lon == *p.Longitude
 	})
 }
+
+// ZadajZadatakJednom zadaje zadatak iz obrasca s tom oznakom. Kad je isti
+// zadatak iz tog obrasca već upisan, vraća njega i vec, a ne upisuje ništa.
+func (s *VodocuvarService) ZadajZadatakJednom(ctx context.Context, perms *models.UserPermissions, u *models.User, vodocuvarID, tekst string, za time.Time, oznaka string) (*models.Zadatak, bool, error) {
+	if u == nil || oznaka == "" {
+		z, err := s.ZadajZadatak(ctx, perms, u, vodocuvarID, tekst, za)
+		return z, false, err
+	}
+	z, err := s.pripremiZadatak(ctx, perms, u, vodocuvarID, tekst, za)
+	if err != nil {
+		return nil, false, err
+	}
+	z.ID = models.ZapisIzObrasca("zadatak", u.ID.String(), oznaka).String()
+	if err := s.repo.SaveZadatakJednom(ctx, z); !errors.Is(err, repository.ErrObrazacUpisan) {
+		return z, false, err
+	}
+	return s.vecZadanZadatak(ctx, z)
+}
+
+func (s *VodocuvarService) vecZadanZadatak(ctx context.Context, z *models.Zadatak) (*models.Zadatak, bool, error) {
+	upisan, err := s.repo.GetZadatak(ctx, z.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	if upisan == nil || !istiZadatak(*upisan, *z) {
+		return nil, false, porukaError{"Ovaj obrazac je već upisan" + opisZadatka(upisan) + ". Sad je u njemu nešto drugo, pa to nije upisano. " +
+			"Ako zadaješ novi zadatak, ponovno pritisni „Zadaj”.", ErrObrazacVecUpisan}
+	}
+	return upisan, true, nil
+}
+
+// istiZadatak uspoređuje ono što osoba upisuje u obrazac zadatka
+func istiZadatak(a, b models.Zadatak) bool {
+	return a.UserID == b.UserID && a.Tekst == b.Tekst && istiDanZadatka(a.Za, b.Za)
+}
+
+func istiDanZadatka(a, b time.Time) bool {
+	if a.IsZero() || b.IsZero() {
+		return a.IsZero() && b.IsZero()
+	}
+	return istiDan(a, b)
+}
+
+func opisZadatka(z *models.Zadatak) string {
+	if z == nil {
+		return ""
+	}
+	return ": „" + z.Tekst + "”"
+}

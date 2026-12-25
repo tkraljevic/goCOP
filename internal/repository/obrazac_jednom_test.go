@@ -130,3 +130,57 @@ func TestOznakaPrijaveIzObrasca(t *testing.T) {
 		t.Error("bez knjige se ne zna je li nacrt obrisan, a greške nema")
 	}
 }
+
+// Zadatak iz obrasca upiše se jednom; kad je u međuvremenu obrisan (arhiviran
+// u knjizi), ponovno slanje ne vraća staru oznaku nego dobije sljedeću stalnu.
+func TestZadatakIzObrascaPoslijeBrisanja(t *testing.T) {
+	ctx, o := t.Context(), novaOkolinaOcitanja(t)
+	repo := NewVodocuvarRepository(o.baza, o.rec)
+	izObrasca := models.ZapisIzObrasca("zadatak", "osoba", "obrazac").String()
+	posalji := func(zeli error) string {
+		t.Helper()
+		z := &models.Zadatak{ID: izObrasca, UserID: "vodocuvar-1", Sektor: "P", AreaID: 1, Tekst: "obići nasip", Status: models.ZadatakOtvoren}
+		if err := repo.SaveZadatakJednom(ctx, z); !errors.Is(err, zeli) {
+			t.Fatalf("upis: %v, želim %v", err, zeli)
+		}
+		if upisan, err := repo.GetZadatak(ctx, z.ID); err != nil || upisan == nil {
+			t.Fatalf("pod oznakom %s nema zadatka: %v", z.ID, err)
+		}
+		return z.ID
+	}
+	bila := map[string]bool{}
+	for i := range 3 {
+		id := posalji(nil)
+		if bila[id] || i == 0 && id != izObrasca {
+			t.Errorf("upis %d ima oznaku %s", i+1, id)
+		}
+		bila[id] = true
+		if opet := posalji(ErrObrazacUpisan); opet != id {
+			t.Errorf("ponovno slanje vodi na %s, a upisano je %s", opet, id)
+		}
+		if _, err := o.baza.Exec(`DELETE FROM vodocuvarski_zadaci WHERE id = ?`, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := o.rec.Archive(ctx, o.baza, EntityZadaci, id, &models.Zadatak{ID: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Prekinut kontekst i oštećena tablica vraćaju grešku, a ne ErrObrazacUpisan
+	zatvoren, prekini := context.WithCancel(context.Background())
+	prekini()
+	if err := repo.SaveZadatakJednom(zatvoren, &models.Zadatak{ID: izObrasca}); err == nil || errors.Is(err, ErrObrazacUpisan) {
+		t.Errorf("prekinut kontekst: %v", err)
+	}
+	if _, err := o.baza.Exec(`CREATE TRIGGER odbij_z BEFORE INSERT ON vodocuvarski_zadaci BEGIN SELECT RAISE(ABORT, 'ne'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SaveZadatakJednom(ctx, &models.Zadatak{ID: uuid.NewString(), UserID: "vodocuvar-1", Sektor: "P", AreaID: 1, Tekst: "obići"}); err == nil || errors.Is(err, ErrObrazacUpisan) {
+		t.Errorf("odbijen upis: %v", err)
+	}
+	if _, err := o.baza.Exec(`ALTER TABLE record_versions RENAME TO rv_x`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SaveZadatakJednom(ctx, &models.Zadatak{ID: izObrasca}); err == nil || errors.Is(err, ErrObrazacUpisan) {
+		t.Errorf("nema knjige: %v", err)
+	}
+}

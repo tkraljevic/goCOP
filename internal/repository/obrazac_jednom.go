@@ -92,3 +92,30 @@ func (r *PrijavaRepository) OznakaIzObrasca(ctx context.Context, id string) (str
 		return err == nil && v.Archived, err
 	})
 }
+
+// SaveZadatakJednom upisuje zadatak kojem je oznaku dao obrazac, osim kad
+// takav već postoji. Poslije poziva z.ID je oznaka upisanog, i kad je upisan
+// ranije.
+func (r *VodocuvarRepository) SaveZadatakJednom(ctx context.Context, z *models.Zadatak) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	id, err := oznakaIzObrasca(z.ID, func(id string) (bool, error) { return zapisObrisan(ctx, tx, EntityZadaci, id) })
+	if err != nil {
+		return err
+	}
+	z.ID = id
+	var ima bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM vodocuvarski_zadaci WHERE id = ?)`, id).Scan(&ima); err != nil {
+		return err
+	}
+	if ima {
+		return ErrObrazacUpisan
+	}
+	if err := r.upisiZadatak(ctx, tx, z); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

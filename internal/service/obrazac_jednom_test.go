@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/repository"
 )
@@ -307,4 +308,60 @@ func (o *okolinaPrijava) nacrta(t *testing.T) (n int) {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// Zadatak iz istog obrasca upiše se jednom i kad stigne u isti čas; drugi
+// tekst, drugi dan ili drugi vodočuvar pod istom oznakom se odbija.
+func TestZadatakIzIstogObrasca(t *testing.T) {
+	o := novaOkolinaVodocuvara(t)
+	ctx := t.Context()
+	users := repository.NewUserRepository(o.baza, ledger.New(o.baza, "test"))
+	o.vs.users = NewUserService(users, nil, nil)
+	pero := &models.User{Username: "pperic", FullName: "Pero Perić", IsActive: true}
+	d := vdDuznost(models.RoleWaterGuard, 1, true)
+	if err := users.CreateUser(pero, &d); err != nil {
+		t.Fatal(err)
+	}
+	ruk := vdPperic(vdDuznost(models.RoleAreaLeader, 1, true))
+	perms := models.NewUserPermissions(*ruk)
+	oznaka := uuid.NewString()
+	dan := time.Now().In(models.Zagreb).AddDate(0, 0, 2)
+
+	if n := uIstiCas(t, func() (bool, error) {
+		_, vec, err := o.vs.ZadajZadatakJednom(ctx, perms, ruk, pero.ID.String(), "obići ustavu", dan, oznaka)
+		return vec, err
+	}); n != 1 {
+		t.Fatalf("u isti čas upisano %d puta", n)
+	}
+	// Drugi tekst ili drugi dan pod istom oznakom -> ErrObrazacVecUpisan
+	for _, s := range []struct {
+		tekst string
+		za    time.Time
+	}{
+		{"drugi tekst", dan},
+		{"obići ustavu", time.Time{}},
+		{"obići ustavu", dan.AddDate(0, 0, 1)},
+	} {
+		if _, vec, err := o.vs.ZadajZadatakJednom(ctx, perms, ruk, pero.ID.String(), s.tekst, s.za, oznaka); vec || !errors.Is(err, ErrObrazacVecUpisan) {
+			t.Errorf("%q %v: vec=%v err=%v", s.tekst, s.za, vec, err)
+		}
+	}
+	// Bez oznake ili s neispravnim unosom
+	if _, vec, err := o.vs.ZadajZadatakJednom(ctx, perms, ruk, pero.ID.String(), "bez oznake", time.Time{}, ""); err != nil || vec {
+		t.Errorf("bez oznake: %v %v", vec, err)
+	}
+	if _, vec, err := o.vs.ZadajZadatakJednom(ctx, perms, ruk, pero.ID.String(), "", time.Time{}, uuid.NewString()); err == nil || vec {
+		t.Errorf("prazan tekst: %v %v", vec, err)
+	}
+	// Nula za i istiDan s obje nule
+	oznakaNula := uuid.NewString()
+	if _, vec, err := o.vs.ZadajZadatakJednom(ctx, perms, ruk, pero.ID.String(), "odmah", time.Time{}, oznakaNula); err != nil || vec {
+		t.Fatalf("prvo s nulom: %v %v", vec, err)
+	}
+	if _, vec, err := o.vs.ZadajZadatakJednom(ctx, perms, ruk, pero.ID.String(), "odmah", time.Time{}, oznakaNula); err != nil || !vec {
+		t.Errorf("drugo s nulom: %v %v", vec, err)
+	}
+	if opisZadatka(nil) != "" {
+		t.Error("opisZadatka(nil) mora biti prazan")
+	}
 }
