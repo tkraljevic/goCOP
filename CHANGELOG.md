@@ -78,9 +78,9 @@ nije upareno, kreni s praznom mapom podataka.
   odjavi: poslije prijave ponudi ti da nastaviš. Samo fotografije treba
   dodati ponovno. Tako se vraćaju i tekst nacrta akta, bilješka na dnevnom
   listu i urudžba prijave. Uz vraćeni tekst stoji gumb „Odbaci upisano”.
-- **Krivo utipkan broj** više ne briše staru vrijednost. Obrazac letve,
-  dionice, objekta, vode, prijave s terena, područja, županije, općine i
-  naselja ne pošalje se, a poruka kaže koje polje ne valja.
+- **Krivo utipkan broj** u obrascu letve, dionice, objekta, vode, prijave s
+  terena, područja, županije, općine i naselja više ne briše staru
+  vrijednost. Obrazac se ne pošalje, a poruka kaže koje polje ne valja.
 - **Kilometar s točkom.** „rkm 19.1” čita se kao 19,1 km, a ne 191. Za
   „rkm 12.500” obrazac letve, vode i dionice pita misliš li 12,5 ili 12500.
 - **Količina s točkom.** U Sredstvima se „4.200” više ne čita kao 4,2:

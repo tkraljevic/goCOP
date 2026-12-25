@@ -800,6 +800,11 @@ samo globalni administrator, s tog računala ili iz lokalne mreže. Uredski
 poslužitelj prati sve (`sve = true` u `gocop.toml`) i drži potpunu kopiju iz
 koje se svaki laptop može ponovno napuniti.
 
+Novo računalo postavi izdanjem 0.0.94-alfa ili novijim. Starije bi svim
+računalima u mreži vratilo katalog sredstava, blagdane i koeficijente
+obračuna na zadano. Ako je na njemu starije izdanje već pokretano, a računalo
+još nije upareno, kreni s praznom mapom podataka.
+
 Novo računalo prvo treba povezati s uredom. Dok u njemu nema djelatnika,
 stranica prijave vodi na *Postavljanje*, a ondje *Priključit ću se
 postojećoj mreži* → *Poveži ga s uredom* otvara čarobnjak **Poveži ovo
