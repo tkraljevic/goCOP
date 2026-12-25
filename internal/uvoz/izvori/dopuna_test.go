@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/uvoz/godisnjak"
 )
 
 // Uvoz datoteke dopunjuje zatečeni niz istog izvora, a zamijeni ga samo na
@@ -239,5 +240,18 @@ func TestUvozNeDiraNizKojiSeNeDaProcitati(t *testing.T) {
 	_, dnevnik, err := uvezi(t, "seba", dat, z)
 	if err != nil || !strings.Contains(dnevnik, "temperatura, satni: zamjena; koliko vrijednosti nestaje ne zna se") {
 		t.Errorf("zamjena: %v\n%s", err, dnevnik)
+	}
+}
+
+// Pregled godišnjaka nosi iste brojke po letvi kao i pregled ostalih izvora.
+func TestIshodGodisnjaka(t *testing.T) {
+	g := godisnjak.Ishod{Letve: []string{"primjerovo"}, Zapisano: []string{"put"},
+		Nizovi: []godisnjak.Niz{{Letva: "primjerovo", RazlikaUpisa: arhiva.RazlikaUpisa{Zateceno: 3, Novih: 2}, Greska: "krivo"}}}
+	i := ishodGodisnjaka(g)
+	if len(i.Nizovi) != 1 || strings.Join(i.Letve, ",") != "primjerovo" || strings.Join(i.Zapisano, ",") != "put" {
+		t.Fatalf("ishod: %+v", i)
+	}
+	if n := i.Nizovi[0]; n.Letva != "primjerovo" || n.Velicina != "vodostaj" || n.Vrsta != "srednjak" || n.Zateceno != 3 || n.Novih != 2 || n.Greska != "krivo" {
+		t.Errorf("niz: %+v", n)
 	}
 }

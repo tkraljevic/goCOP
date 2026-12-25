@@ -6,6 +6,7 @@ import (
 
 	"gocop/internal/arhiva"
 	"gocop/internal/models"
+	"gocop/internal/uvoz/godisnjak"
 )
 
 // niz je jedan niz pročitan iz datoteke, spreman za upis.
@@ -93,4 +94,15 @@ func (n NizUvoza) opis(zamjena bool) string {
 func (n NizUvoza) RazdobljeNestanka() string {
 	const dan = "02.01.2006."
 	return n.OdNestaje.In(models.Zagreb).Format(dan) + " – " + n.DoNestaje.In(models.Zagreb).Format(dan)
+}
+
+// ishodGodisnjaka je ishod uvoza godišnjaka u obliku zajedničkom svim
+// izvorima. Godišnjak nosi samo dnevne vodostaje.
+func ishodGodisnjaka(g godisnjak.Ishod) Ishod {
+	ishod := Ishod{Letve: g.Letve, Zapisano: g.Zapisano}
+	for _, n := range g.Nizovi {
+		ishod.Nizovi = append(ishod.Nizovi, NizUvoza{Letva: n.Letva, Velicina: "vodostaj", Vrsta: "srednjak",
+			RazlikaUpisa: n.RazlikaUpisa, Greska: n.Greska})
+	}
+	return ishod
 }

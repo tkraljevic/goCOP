@@ -106,7 +106,7 @@ var Formati = []Format{
 		Opis:     "Izvoz zapisivača: satni niz vodostaja u cm i temperature vode. Dopunjuje zatečeni niz.",
 		Nastavci: []string{".csv"}, Vise: true, Zamjena: true, uvezi: uveziSEBA},
 	{Kod: "godisnjak", Naziv: "Hidrološki godišnjak RHMZ Srbije (PDF)",
-		Opis:     "Dnevni vodostaji iz tablica godišnjaka, za zadane postaje (šifra=letva). Treba pdftotext; skenirani godišnjak bez teksta se ne da pročitati.",
+		Opis:     "Dnevni vodostaji iz tablica godišnjaka, za zadane postaje (šifra=letva). Treba pdftotext; skenirani godišnjak bez teksta se ne da pročitati. Dopunjuje zatečeni niz.",
 		Nastavci: []string{".pdf"}, Vise: true, Postaje: true, ZadaniSliv: "dunav", uvezi: uveziGodisnjak},
 }
 
@@ -397,7 +397,7 @@ func uveziGodisnjak(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
 	}
 	ish, err := godisnjak.Uvezi(godisnjak.Zadatak{Godisnjaci: puts, Postaje: zeljene,
 		Koren: z.Koren, Sliv: z.Sliv, SlivZa: slivZa, Probno: z.Probno, Dnevnik: w, Ctx: z.ctx})
-	return Ishod{Letve: ish.Letve, Zapisano: ish.Zapisano}, err
+	return ishodGodisnjaka(ish), err
 }
 
 // ParsirajPostaje čita „šifra=letva, šifra=letva“.
