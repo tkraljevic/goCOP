@@ -157,4 +157,8 @@ func TestTemaNePrepisujeKadSeNeDaProcitati(t *testing.T) {
 	if got := akti.Tema(context.Background()); got.Svijetla.Glavna != "#0b3d2e" {
 		t.Errorf("postojeća tema je pregažena: %+v", got)
 	}
+	stranica = zoviKaoUprava(http.MethodGet, "/administracija/tema", nil, uprava, h.ShowTema).Body.String()
+	if !strings.Contains(stranica, "#0b3d2e") || strings.Contains(stranica, `id="tema-neprocitane"`) {
+		t.Error("stranica pročitane teme ne pokazuje spremljenu boju ili nosi upozorenje")
+	}
 }
