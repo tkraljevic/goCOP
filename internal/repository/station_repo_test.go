@@ -342,3 +342,20 @@ func TestCreateStationDuplaSifra(t *testing.T) {
 		t.Errorf("druga greška: %v", got)
 	}
 }
+
+// Dohvat letve po šifri javlja grešku kad se njezine dionice ne daju
+// pročitati, umjesto da vrati letvu kao da nema dionica.
+func TestGetStationByCodeVezeSeNeDajuProcitati(t *testing.T) {
+	o := novaOkolinaPostaja(t)
+	ctx := context.Background()
+	if _, err := o.baza.Exec(`ALTER TABLE section_stations RENAME TO section_stations_negdje`); err != nil {
+		t.Fatal(err)
+	}
+	st, err := o.repo.GetStationByCode(ctx, "primjerovo")
+	if err == nil {
+		t.Fatalf("očekivana greška čitanja dionica, dobivena letva %+v", st)
+	}
+	if st != nil {
+		t.Errorf("uz grešku letva mora biti nil, dobiveno %+v", st)
+	}
+}

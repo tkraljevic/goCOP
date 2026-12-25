@@ -445,3 +445,28 @@ func TestNovaLetvaDvaputHrvatskaPoruka(t *testing.T) {
 		t.Errorf("opća poruka: %q", got)
 	}
 }
+
+// Kad se veze s dionicama ne daju pročitati, provjera šifre nove letve vraća
+// kratku poruku bez teksta greške baze.
+func TestProvjeriNovuSifruGreskaCitanja(t *testing.T) {
+	database, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "sifra.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	rec := ledger.New(database, "test-node")
+	svc := service.NewStationService(repository.NewStationRepository(database, rec),
+		service.NewSectionService(repository.NewSectionRepository(database, rec), service.NewSSEBroker()), service.NewSSEBroker())
+	ctx := context.Background()
+	prva := &models.Station{Name: "Bukovica Nova"}
+	if err := svc.CreateStation(ctx, globalAdmin(), prva, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`ALTER TABLE section_stations RENAME TO section_stations_negdje`); err != nil {
+		t.Fatal(err)
+	}
+	errCit := svc.ProvjeriNovuSifru(ctx, &models.Station{Code: prva.Code, Name: "Bukovica Nova"})
+	if errCit == nil || !strings.Contains(errCit.Error(), "Pokušaj ponovno") || strings.Contains(errCit.Error(), "section_stations") {
+		t.Errorf("provjera šifre na kvar baze: %v", errCit)
+	}
+}

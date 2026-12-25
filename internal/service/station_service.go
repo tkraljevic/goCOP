@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 
@@ -186,6 +187,7 @@ func (s *StationService) upisiNovuLetvu(ctx context.Context, station *models.Sta
 	if errors.Is(err, repository.ErrPostajaVecPostoji) {
 		existing, gerr := s.stationRepo.GetStationByCode(ctx, station.Code)
 		if gerr != nil {
+			log.Printf("čitanje postojeće letve %s nakon sudara šifre: %v", station.Code, gerr)
 			existing = nil
 		}
 		return &GreskaPostajaPostoji{Postaja: existing, Sifra: station.Code}
@@ -237,7 +239,8 @@ func (s *StationService) ProvjeriNovuSifru(ctx context.Context, station *models.
 	}
 	existing, err := s.stationRepo.GetStationByCode(ctx, sifra)
 	if err != nil {
-		return err
+		log.Printf("provjera šifre nove letve %s: %v", sifra, err)
+		return errors.New("Provjera šifre letve trenutačno nije uspjela. Pokušaj ponovno.")
 	}
 	if existing != nil {
 		return &GreskaPostajaPostoji{Postaja: existing, Sifra: sifra}

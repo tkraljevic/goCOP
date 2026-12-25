@@ -58,8 +58,7 @@ func (h *UvozHandler) zahtjevIzObrasca(r *http.Request) (ulaganje.Zahtjev, strin
 // PregledUlaganja pokazuje što bi iz programa ušlo u arhivu. Ništa se ne mijenja.
 func (h *UvozHandler) PregledUlaganja(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Očitanja u arhivu ulaže administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Očitanja u arhivu ulaže administrator") {
 		return
 	}
 	if !h.ulaganjeRadi() {
@@ -91,8 +90,7 @@ func (h *UvozHandler) PregledUlaganja(w http.ResponseWriter, r *http.Request) {
 // stiglo. Ništa se ne briše — to je zaseban korak.
 func (h *UvozHandler) UloziOcitanja(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Očitanja u arhivu ulaže administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Očitanja u arhivu ulaže administrator") {
 		return
 	}
 	if !h.ulaganjeRadi() {
@@ -156,8 +154,7 @@ func (h *UvozHandler) UloziOcitanja(w http.ResponseWriter, r *http.Request) {
 // je svaka vrijednost u arhivi.
 func (h *UvozHandler) Pospremi(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Operativu posprema administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Operativu posprema administrator") {
 		return
 	}
 	if !h.ulaganjeRadi() {
@@ -208,8 +205,7 @@ func (discard) Write(b []byte) (int, error) { return len(b), nil }
 // je ušlo u spojeni niz — pa odlučuje.
 func (h *UvozHandler) MakniSirotana(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Arhivu uređuje administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Arhivu uređuje administrator") {
 		return
 	}
 	if h.makniNiz == nil {
@@ -242,8 +238,7 @@ func (h *UvozHandler) MakniSirotana(w http.ResponseWriter, r *http.Request) {
 // (Odluke (13. 10. 2026.)), nego čovjek, s istog popisa.
 func (h *UvozHandler) MakniSnimkuBezDatoteke(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Arhivu uređuje administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Arhivu uređuje administrator") {
 		return
 	}
 	if h.makniSnimku == nil {
@@ -274,8 +269,7 @@ func (h *UvozHandler) MakniSnimkuBezDatoteke(w http.ResponseWriter, r *http.Requ
 // (Odluke (13. 10. 2026.)), nego čovjek, s istog popisa.
 func (h *UvozHandler) MakniKrivuljeBezDatoteke(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Arhivu uređuje administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Arhivu uređuje administrator") {
 		return
 	}
 	if h.makniKrivulje == nil {

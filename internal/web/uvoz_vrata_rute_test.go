@@ -55,8 +55,8 @@ func novaOkolinaVrata(t *testing.T) *okolinaVrata {
 	}
 	o.h = NewUvozHandler(func() string { return o.arhivaPut }, func() string { return o.koren },
 		func(string, io.Writer) (arhiva.Izvjestaj, error) { return arhiva.Izvjestaj{}, nil }, predlozakVrata(t))
-	o.h.SetOvlastiLetve(func(p *models.UserPermissions, letva string) bool {
-		return p != nil && p.AllowedSections["P"] && letva == "primjerovo"
+	o.h.SetOvlastiLetve(func(p *models.UserPermissions, letva string) (bool, error) {
+		return p != nil && p.AllowedSections["P"] && letva == "primjerovo", nil
 	})
 	o.pero = &models.User{ID: uuid.New(), FullName: "Pero Perić", IsGlobalAdmin: true}
 	o.peroOvl = &models.UserPermissions{User: *o.pero, IsGlobalAdmin: true}

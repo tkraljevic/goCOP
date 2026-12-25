@@ -267,7 +267,11 @@ func (r *StationRepository) GetStationByCode(ctx context.Context, code string) (
 	if err != nil {
 		return nil, err
 	}
-	st.SectionCodes, _ = r.GetSectionCodesForStation(ctx, st.ID)
+	codes, err := r.GetSectionCodesForStation(ctx, st.ID)
+	if err != nil {
+		return nil, err
+	}
+	st.SectionCodes = codes
 	return &st, nil
 }
 

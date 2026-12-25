@@ -259,12 +259,18 @@ func (h *ReadingsHandler) popisIzStabla(citaj func(string) ([]arhiva.KvarProgram
 
 // imeLetve je ime letve po šifri; prazno kad se letva ne nađe.
 func (h *ReadingsHandler) imeLetve(ctx context.Context, sifra string) string {
-	if h.stationService != nil {
-		if st, err := h.stationService.GetStationByCode(ctx, sifra); err == nil && st != nil {
-			return st.Name
-		}
+	if h.stationService == nil {
+		return ""
 	}
-	return ""
+	st, err := h.stationService.GetStationByCode(ctx, sifra)
+	if err != nil {
+		log.Printf("izdvojeni sati: naziv letve %s se ne da pročitati: %v", sifra, err)
+		return ""
+	}
+	if st == nil {
+		return ""
+	}
+	return st.Name
 }
 
 // razdoblja slaže izdvojena očitanja, poredana od najstarijeg, u razdoblja

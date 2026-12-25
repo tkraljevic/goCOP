@@ -22,8 +22,8 @@ const porukaNovogSliva = "novi sliv otvara samo globalni administrator"
 func okolinaNovogSliva(t *testing.T) *okolinaVrata {
 	t.Helper()
 	o := novaOkolinaVrata(t)
-	o.h.SetOvlastiLetve(func(p *models.UserPermissions, letva string) bool {
-		return p != nil && p.AllowedSections["P"] && (letva == "primjerovo" || letva == "novovo")
+	o.h.SetOvlastiLetve(func(p *models.UserPermissions, letva string) (bool, error) {
+		return p != nil && p.AllowedSections["P"] && (letva == "primjerovo" || letva == "novovo"), nil
 	})
 	return o
 }

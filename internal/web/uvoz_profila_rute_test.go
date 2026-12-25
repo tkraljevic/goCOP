@@ -41,11 +41,11 @@ func okolinaSnimki(t *testing.T) (*okolinaVrata, *[]string) {
 		izgradjene = append(izgradjene, letva)
 		return arhiva.Izvjestaj{}, nil
 	}
-	o.h.SetKoteLetve(func(letva string) (float64, float64, bool) {
+	o.h.SetKoteLetve(func(letva string) (float64, float64, bool, error) {
 		if letva == "primjerovo" {
-			return 100.00, 99.80, true
+			return 100.00, 99.80, true, nil
 		}
-		return 0, 0, false
+		return 0, 0, false, nil
 	})
 	return o, &izgradjene
 }

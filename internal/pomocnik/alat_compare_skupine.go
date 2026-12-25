@@ -152,11 +152,11 @@ func (iz IzvoriPrognoze) skupineUsporedbe(ctx context.Context, u upitPrognoze) (
 	if err != nil {
 		return nil, err
 	}
-	for _, s := range skupine {
-		if g, ok := iz.skupinaJa(ctx, s, sve, izdano); ok {
-			out.Groups = append(out.Groups, g)
-		}
+	groups, err := iz.popuniSkupine(ctx, skupine, sve, izdano)
+	if err != nil {
+		return nil, err
 	}
+	out.Groups = groups
 	if len(out.Groups) == 0 {
 		out.Note = porukaPrazneSkupine
 	}
@@ -164,13 +164,32 @@ func (iz IzvoriPrognoze) skupineUsporedbe(ctx context.Context, u upitPrognoze) (
 	return out, nil
 }
 
+// popuniSkupine slaže usporedbe svih skupina; grešku čitanja letve vraća
+// umjesto da skupinu tiho preskoči
+func (iz IzvoriPrognoze) popuniSkupine(ctx context.Context, skupine []SkupinaTudih, sve []LetvaUIzdanju, izdano time.Time) ([]SkupinaTudihJa, error) {
+	out := []SkupinaTudihJa{}
+	for _, s := range skupine {
+		g, ok, err := iz.skupinaJa(ctx, s, sve, izdano)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, g)
+		}
+	}
+	return out, nil
+}
+
 // skupinaJa je skupina s usporedbom na letvama koje imaju tuđu prognozu;
 // false kad je nema nijedna
-func (iz IzvoriPrognoze) skupinaJa(ctx context.Context, s SkupinaTudih, sve []LetvaUIzdanju, izdano time.Time) (SkupinaTudihJa, bool) {
+func (iz IzvoriPrognoze) skupinaJa(ctx context.Context, s SkupinaTudih, sve []LetvaUIzdanju, izdano time.Time) (SkupinaTudihJa, bool, error) {
 	g := SkupinaTudihJa{Group: []string{}, Compared: []LetvaSkupineJa{}}
 	for _, l := range s.Letve {
 		st, err := iz.Letve.GetStationByCode(ctx, l.Letva)
-		if err != nil || st == nil {
+		if err != nil {
+			return SkupinaTudihJa{}, false, err
+		}
+		if st == nil {
 			continue
 		}
 		g.Group = append(g.Group, st.Name)
@@ -181,7 +200,7 @@ func (iz IzvoriPrognoze) skupinaJa(ctx context.Context, s SkupinaTudih, sve []Le
 		p := prognozaLetve{st: st, izd: izdanjeLetveIz(sve, l.Letva)}
 		g.Compared = append(g.Compared, p.letvaSkupine(l, tude))
 	}
-	return g, len(g.Compared) > 0
+	return g, len(g.Compared) > 0, nil
 }
 
 // izdanjeLetveIz je letva iz svih letava izdanja; prazno kad je u izdanju nema
