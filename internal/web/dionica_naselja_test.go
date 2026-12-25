@@ -4,10 +4,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"gocop/internal/db"
 	"gocop/internal/ledger"
+	"gocop/internal/models"
 	"gocop/internal/repository"
 	"gocop/internal/service"
 )
@@ -234,5 +237,87 @@ main().catch(e => { console.error(e); process.exit(1); });`
 		`Općina Donje Polje | Grad Gornji Gradac`,
 		`{"41/411":"Općina Donje Polje (Primjerska)","41/411/901":"Malo Selo (Donje Polje, Primjerska)","41/412/902":"Novi Kvart (Gornji Gradac, Primjerska)"}`,
 		`[{"county_id":41,"municipality_id":411},{"county_id":41,"municipality_id":411,"settlement_id":901},{"county_id":41,"municipality_id":412,"settlement_id":902}]`,
+	})
+}
+
+func TestDionicaIzmjenaIzdvajaObjektePodrucja(t *testing.T) {
+	sec := models.Section{Code: "P.16.1", AreaID: 16}
+	htmlEdit := iscrtaj(t, "section_form.html", SectionPageData{
+		CurrentUser: &models.User{FullName: "Proba"},
+		Permissions: &models.UserPermissions{IsGlobalAdmin: true},
+		Section:     sec,
+		IsEdit:      true,
+	})
+	htmlNew := iscrtaj(t, "section_form.html", SectionPageData{
+		CurrentUser: &models.User{FullName: "Proba"},
+		Permissions: &models.UserPermissions{IsGlobalAdmin: true},
+		Section:     sec,
+		Areas:       []models.Area{{ID: 16, Name: "Područje 16", SectorID: "P"}},
+		IsEdit:      false,
+	})
+	if !strings.Contains(htmlNew, `<select id="area_id" name="area_id"`) {
+		t.Fatal("obrazac nove dionice nema izbornik id=area_id")
+	}
+	reHidden := regexp.MustCompile(`<input[^>]*id="area_id"[^>]*value="([^"]*)"|<input[^>]*value="([^"]*)"[^>]*id="area_id"`)
+	areaVal := ""
+	hasAreaEl := false
+	if m := reHidden.FindStringSubmatch(htmlEdit); m != nil {
+		hasAreaEl = true
+		if m[1] != "" {
+			areaVal = m[1]
+		} else {
+			areaVal = m[2]
+		}
+	}
+
+	const obrazac = "../../web/templates/section_form.html"
+	areaJS := "null"
+	if hasAreaEl {
+		areaJS = `{value: '` + areaVal + `'}`
+	}
+	kod := `
+const STRUCTURES = [
+  {id: 't1', name: 'CS Druga', kind: 'crpna stanica', area: 17, prate: []},
+  {id: 's1', name: 'CS Domaca', kind: 'crpna stanica', area: 16, prate: []},
+];
+const WATERS = [];
+const AREAS = {16: 'BP 16', 17: 'BP 17'};
+const CAN_ADD_WATER = false;
+const areaEl = ` + areaJS + `;
+const document = {
+  getElementById: id => id === 'area_id' ? areaEl : null,
+  createElement: tag => ({ tag, children: [], appendChild(c) { this.children.push(c); } }),
+};
+const vezaOdabrana = () => {};
+const partOf = () => ({ querySelector: () => ({ value: 'voda-1' }) });
+const pozivi = [];
+const fetch = async url => { pozivi.push(url); return { ok: true, json: async () => ({ prijedlog: null }) }; };
+function selectedAreaID() {` + dioDatoteke(t, obrazac, "function selectedAreaID() {", "function fillEmbankmentChoices(") + `
+function fillVeza(row, value) {` + dioDatoteke(t, obrazac, "function fillVeza(row, value) {", "function vezaOdabrana(") + `
+async function predloziVezu(row) {` + dioDatoteke(t, obrazac, "async function predloziVezu(row) {", "const p = (await res.json()).prijedlog;") + `
+    return;
+  } catch (e) {}
+}
+async function main() {
+  const sel = { children: [], options: [], set innerHTML(v) { this.children = []; }, appendChild(c) { this.children.push(c); } };
+  const row = {
+    querySelector: s => ({
+      '[data-field=veza]': sel,
+      '[data-role=obj-prijedlog]': { hidden: true },
+      '[data-field=name]': { value: 'CS Domaca' },
+    })[s],
+  };
+  fillVeza(row, '');
+  const grupe = sel.children.filter(c => c.tag === 'optgroup').map(g => g.label + ':' + g.children.map(o => o.value).join(','));
+  await predloziVezu(row);
+  console.log(String(selectedAreaID()));
+  console.log(grupe.join(' | '));
+  console.log(pozivi[0] || '');
+}
+main().catch(e => { console.error(e); process.exit(1); });`
+	usporediRetke(t, izvrsiSkriptu(t, kod), []string{
+		`16`,
+		`Objekti područja:s:s1 | Objekti drugih područja:s:t1`,
+		`/api/sections/prijedlog-veze?naziv=CS%20Domaca&area=16&voda=voda-1`,
 	})
 }

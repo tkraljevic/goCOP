@@ -23,7 +23,7 @@
     <h2>Osnovno</h2>
     {{if .IsEdit}}
     <input type="hidden" name="code" value="{{.Section.Code}}">
-    <input type="hidden" name="area_id" value="{{.Section.AreaID}}">
+    <input type="hidden" id="area_id" name="area_id" value="{{.Section.AreaID}}">
     <div class="form-row">
       <div class="form-group">
         <label class="form-label" for="podrucje-prikaz">{{term "podrucje"}}</label>
