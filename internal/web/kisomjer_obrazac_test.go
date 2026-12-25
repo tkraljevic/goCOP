@@ -1,13 +1,25 @@
 package web
 
 import (
+	"context"
+	"html/template"
+	"io/fs"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
+	webassets "gocop/web"
+
+	"gocop/internal/db"
+	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/repository"
+	"gocop/internal/service"
 )
 
 // Obrazac kišomjera po crtežu 17e, 6f: sva polja u pločama, ploča „Što
@@ -110,5 +122,74 @@ func TestObrazacKisomjeraUzLetvu(t *testing.T) {
 	k, err := kisomjerIzZahtjeva(r)
 	if err != nil || k.Letva != "lipa" {
 		t.Fatalf("iz obrasca = %+v, %v", k, err)
+	}
+}
+
+// Kad se popis međuslivova ili letava ne da pročitati, obrazac kišomjera mora
+// u izboru zadržati već upisani međusliv i letvu te javiti korisniku da se
+// popis sada ne može pročitati.
+func TestObrazacKisomjeraCuvaSlivILetvuKadPopisPukne(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "gocop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "test")
+	svc := service.NewKisomjerService(repository.NewKisomjerRepository(baza, rec))
+	stations := service.NewStationService(repository.NewStationRepository(baza, rec), nil, nil)
+
+	ctx := context.Background()
+	admin := &models.UserPermissions{IsGlobalAdmin: true}
+	if err := svc.UpsertSliv(ctx, admin, &models.Sliv{Oznaka: "E", Naziv: "Sliv E"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at)
+		VALUES ('lipa-id', 'lipa', 'Lipovac', ?, ?)`, time.Now(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.CreateKisomjer(ctx, admin, &models.Kisomjer{
+		Code: "kis-lipa", Naziv: "Kišomjer Lipovac", Vrsta: models.KisomjerStvarni,
+		Izvor: "dhmz", IzvorSifra: "7", Sliv: "E", Letva: "lipa",
+		Latitude: 45.5, Longitude: 18.2, Aktivan: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Onemogući čitanje popisa međuslivova i letava dok sami kišomjeri rade
+	if _, err := baza.Exec(`ALTER TABLE slivovi RENAME TO slivovi_priv`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`ALTER TABLE stations RENAME TO stations_priv`); err != nil {
+		t.Fatal(err)
+	}
+
+	templatesFS, err := fs.Sub(webassets.Files, "templates")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tp, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(templatesFS, DijeloviPredloska("kisomjer_form.html")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewSlivoviHandler(func() *service.KisomjerService { return svc }, nil, stations, func(string) *template.Template { return tp }, nil)
+
+	req := httptest.NewRequest(http.MethodGet, "/slivovi/kisomjer/kis-lipa/edit", nil)
+	req.SetPathValue("code", "kis-lipa")
+	req = req.WithContext(context.WithValue(req.Context(), contextKeyPerms, admin))
+	w := httptest.NewRecorder()
+	h.ShowKisomjerForm(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, tijelo: %s", w.Code, w.Body.String())
+	}
+	html := w.Body.String()
+	for _, want := range []string{
+		`<option value="E" selected>E</option>`,
+		`<option value="lipa" selected>lipa</option>`,
+		"Popis međuslivova sada se ne može pročitati",
+		"Popis letava sada se ne može pročitati",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("obrazac bez popisa nema %q", want)
+		}
 	}
 }
