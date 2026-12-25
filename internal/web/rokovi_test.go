@@ -491,7 +491,7 @@ func TestPrevelikaDatotekaSeNeReze(t *testing.T) {
 // Razmjena koju pokrene korisnik smije trajati koliko i njezine rute, pa
 // velika razmjena sporom vezom ne stane na pola.
 func TestRokRazmjeneKaoRokRute(t *testing.T) {
-	for _, ruta := range []string{"POST /api/uparivanje/sync", "POST /api/sync/all", "POST /api/peers/{node}/sync"} {
+	for _, ruta := range []string{"POST /api/uparivanje/sync", "POST /api/sync/all", "POST /api/peers/{node}/sync", "POST /pretplate/dodaj"} {
 		if !pravilaRuta[ruta].dugo {
 			t.Errorf("ruta %s nema dug rok", ruta)
 		}

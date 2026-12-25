@@ -147,6 +147,7 @@ var pravilaRuta = map[string]pravilo{
 	"POST /api/peers/pair/dial":        {dugo: true},
 	"POST /api/peers/pair/confirm":     {dugo: true},
 	"POST /api/sync/all":               {dugo: true},
+	"POST /pretplate/dodaj":            {dugo: true}, // uz „razmijeni odmah” povuče sve iz novih kanala
 	"POST /api/peers/{node}/sync":      {dugo: true},
 	"POST /api/peers/{node}/bootstrap": {dugo: true},
 

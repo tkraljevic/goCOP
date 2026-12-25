@@ -184,7 +184,7 @@ func (h *SubscriptionsHandler) HandleAdd(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if r.FormValue("sync") == "1" {
-		ctx, cancel := contextWithTimeout(r, 120*time.Second)
+		ctx, cancel := kontekstRazmjene(r)
 		defer cancel()
 		h.peers.SyncAll(ctx)
 	}
