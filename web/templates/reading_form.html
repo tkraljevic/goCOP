@@ -13,7 +13,7 @@
 </div>
 
 
-<form class="form-page upis-dijalog" method="POST" action="{{if .IsEdit}}/readings/update{{else}}/readings/create{{end}}" data-zadrzi-upisano>
+<form class="form-page upis-dijalog" method="POST" action="{{if .IsEdit}}/readings/update{{else}}/readings/create{{end}}" data-zadrzi-upisano{{if not .IsEdit}} data-novi-zapis{{end}}>
   {{if .IsEdit}}<input type="hidden" name="id" value="{{.Reading.ID}}">
   <input type="hidden" name="measured_at_utc" value="{{.IzvornoUTC}}">
   {{else}}<input type="hidden" name="oznaka_obrasca" value="{{.OznakaObrasca.Vrijednost}}" data-zadrzi{{with .OznakaObrasca.Potrosena}} data-potroseno="{{.}}"{{end}}>{{end}}
