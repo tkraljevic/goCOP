@@ -181,6 +181,110 @@ func TestStranicaKisomjera(t *testing.T) {
 	}
 }
 
+// Kad prognoze kiše nema ili se ne da pročitati, stranica kišomjera ne smije
+// pisati 0,0 mm nego crticu i kratko objašnjenje; kad je pročitano manje od
+// 24 ili 72 sata, mora napisati koliko sati nedostaje.
+func TestStranicaKisomjeraPrognozaBezPodatakaINepotpuna(t *testing.T) {
+	dir := t.TempDir()
+	baza, err := db.BazaIzPredloska(filepath.Join(dir, "gocop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	svc := service.NewKisomjerService(repository.NewKisomjerRepository(baza, ledger.New(baza, "test")))
+	ctx := context.Background()
+	admin := &models.UserPermissions{IsGlobalAdmin: true}
+	for _, k := range []models.Kisomjer{
+		{Code: "k-prazna", Naziv: "Prazna točka", Sliv: "E", Latitude: 45.6, Longitude: 17.8, Aktivan: true},
+		{Code: "k-djelomicna", Naziv: "Djelomična točka", Sliv: "E", Latitude: 45.7, Longitude: 17.9, Aktivan: true},
+		{Code: "stvarni-daleko", Naziv: "Daleki kišomjer", Vrsta: models.KisomjerStvarni, Izvor: "dhmz", IzvorSifra: "9",
+			Latitude: 46.8, Longitude: 13.5, Aktivan: true},
+	} {
+		k := k
+		if err := svc.CreateKisomjer(ctx, admin, &k); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ob, err := oborine.Otvori(filepath.Join(dir, "oborine.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ob.Close()
+	sp := &kisomjeri.Spremiste{DB: ob}
+	if err := sp.Pripremi(); err != nil {
+		t.Fatal(err)
+	}
+	sada := time.Date(2026, 11, 21, 12, 0, 0, 0, models.Zagreb)
+	sat := sada.Unix() / 3600
+	// Djelomična prognoza: 10 sati u prvih 24 h (nedostaje 14 sati) + 20 sati u 25..72 h (ukupno 30 od 72 -> nedostaju 42 sata)
+	for i := int64(1); i <= 10; i++ {
+		if _, err := ob.Exec(`INSERT INTO satne (kisomjer, sat, oborina, prognoza, preuzeto) VALUES ('k-djelomicna', ?, 1.0, 1, ?)`, sat+i, sada.Unix()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := int64(25); i <= 44; i++ {
+		if _, err := ob.Exec(`INSERT INTO satne (kisomjer, sat, oborina, prognoza, preuzeto) VALUES ('k-djelomicna', ?, 0.5, 1, ?)`, sat+i, sada.Unix()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	h := &KisomjerStranicaHandler{
+		svc:      func() *service.KisomjerService { return svc },
+		arhiva:   func() *repository.ArhivaRepository { return nil },
+		mjerenja: func() *kisomjeri.Spremiste { return sp },
+		tmpl:     kisomjerPredlozak(t),
+		sat:      func() time.Time { return sada },
+	}
+
+	// 1. Nema nijednog budućeg sata -> crtica i objašnjenje, nikad 0,0 mm u pločicama prognoze
+	s := kisomjerZahtjev(h.ShowOcitanja, "/slivovi/kisomjer/k-prazna", "k-prazna")
+	plocice := izmedju(s, `<div class="kisa-plocice">`, `</section>`)
+	prog24 := izmedju(plocice, "Prognoza 24 h", "Prognoza 72 h")
+	if strings.Contains(prog24, "0,0") {
+		t.Errorf("bez budućih sati Prognoza 24 h piše 0,0: %s", prog24)
+	}
+	if !strings.Contains(prog24, "—") || !strings.Contains(prog24, "nema prognoze") {
+		t.Errorf("bez budućih sati Prognoza 24 h nema crticu i napomenu: %s", prog24)
+	}
+	if !strings.Contains(plocice, "budućih sati prognoze") {
+		t.Errorf("bez budućih sati nema kratkog objašnjenja ispod pločica: %s", plocice)
+	}
+
+	// 2. Djelomična prognoza -> prikazuje zbroj i koliko sati nedostaje
+	s = kisomjerZahtjev(h.ShowOcitanja, "/slivovi/kisomjer/k-djelomicna", "k-djelomicna")
+	plocice = izmedju(s, `<div class="kisa-plocice">`, `</section>`)
+	for _, zeli := range []string{">10,0 <small>mm</small>", "nedostaje 14 sati", ">20,0 <small>mm</small>", "nedostaju 42 sata"} {
+		if !strings.Contains(plocice, zeli) {
+			t.Errorf("djelomična prognoza: nedostaje %q u %s", zeli, plocice)
+		}
+	}
+
+	// 3. Stvarni kišomjer bez izvedene točke u 60 km -> crtica i razlog, nikad 0,0
+	s = kisomjerZahtjev(h.ShowOcitanja, "/slivovi/kisomjer/stvarni-daleko", "stvarni-daleko")
+	plocice = izmedju(s, `<div class="kisa-plocice">`, `</section>`)
+	if !strings.Contains(plocice, "u krugu od 60 km nema izvedene točke") {
+		t.Errorf("daleki kišomjer nema objašnjenje o 60 km: %s", plocice)
+	}
+	if !strings.Contains(izmedju(plocice, "Prognoza 24 h", "Prognoza 72 h"), "—") {
+		t.Errorf("daleki kišomjer nema crticu za Prognozu 24 h: %s", plocice)
+	}
+
+	// 4. Prognoza se ne da pročitati (oštećena/nedostajuća tablica satne) -> crtica i objašnjenje, nikad 0,0
+	if _, err := ob.Exec(`DROP TABLE satne`); err != nil {
+		t.Fatal(err)
+	}
+	s = kisomjerZahtjev(h.ShowOcitanja, "/slivovi/kisomjer/k-djelomicna", "k-djelomicna")
+	plocice = izmedju(s, `<div class="kisa-plocice">`, `</section>`)
+	prog24 = izmedju(plocice, "Prognoza 24 h", "Prognoza 72 h")
+	if strings.Contains(prog24, "0,0") {
+		t.Errorf("pri grešci čitanja Prognoza 24 h piše 0,0: %s", prog24)
+	}
+	if !strings.Contains(prog24, "—") || !strings.Contains(plocice, "ne može pročitati") {
+		t.Errorf("pri grešci čitanja nema crtice ili objašnjenja: %s", plocice)
+	}
+}
+
 // Poruka preskočene probe kaže da proba treba stvarne baze čvora iz data/ i
 // da ništa ne provjerava, da se ne broji među provjere koje samo čekaju
 // varijablu okoline (Odluke (8. 10. 2026.), pitanje 13)
