@@ -124,9 +124,13 @@ func novaPostavaKvara(t *testing.T, kvarovi KvaroviMjerila) *postavaKvara {
 	return &postavaKvara{h: h, mux: mux, donji: donji, srednji: srednji, ocitanja: readingRepo, stanice: stationRepo, baza: baza, rec: rec}
 }
 
+// upravaProbe je osoba kojom zoviKao otvara stranice: uvijek ista, jer
+// stranica u sebi nosi njezin id, a testovi uspoređuju dva ispisa.
+var upravaProbe = uuid.New()
+
 func zoviKao(t *testing.T, mux *http.ServeMux, putanja string) string {
 	t.Helper()
-	admin := &models.User{ID: uuid.New(), Username: "uprava", FullName: "Uprava", IsGlobalAdmin: true, IsActive: true}
+	admin := &models.User{ID: upravaProbe, Username: "uprava", FullName: "Uprava", IsGlobalAdmin: true, IsActive: true}
 	r := httptest.NewRequest(http.MethodGet, putanja, nil)
 	c := context.WithValue(r.Context(), contextKeyUser, admin)
 	c = context.WithValue(c, contextKeyPerms, &models.UserPermissions{IsGlobalAdmin: true, User: *admin})
