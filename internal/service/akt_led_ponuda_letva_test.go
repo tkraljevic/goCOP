@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"testing"
+	"time"
 
 	"gocop/internal/models"
 )
@@ -19,14 +20,16 @@ func TestPonudaLetveBezIspravneLetve(t *testing.T) {
 // Akt o obrani od leda koji je prekinut ovjerenim prekidom više ne pokriva
 // opažanje; nacrt prekida ga još pokriva.
 func TestImaAktLedaPrekid(t *testing.T) {
-	uspostava := models.Akt{ID: "u1", Led: true, Radnja: models.AktUspostava, Stupanj: models.PhaseRegular, Status: models.AktOvjeren}
-	nacrtPrekida := models.Akt{ID: "p1", Radnja: models.AktPrekid, PrekidaAktID: "u1"}
-	if !imaAktLeda([]models.Akt{uspostava, nacrtPrekida}, models.PhaseRegular) {
+	dionice := []models.AktDionica{{Code: "P.1.1"}}
+	uspostava := models.Akt{ID: "u1", Led: true, Radnja: models.AktUspostava, Stupanj: models.PhaseRegular, Status: models.AktOvjeren, Dionice: dionice}
+	nacrtPrekida := models.Akt{ID: "p1", Radnja: models.AktPrekid, Stupanj: models.PhaseRegular, PrekidaAktID: "u1", Dionice: dionice}
+	ima := func(akti ...models.Akt) bool { return imaAktLeda(akti, models.TrajePoAktu(akti), models.PhaseRegular) }
+	if !ima(uspostava, nacrtPrekida) {
 		t.Error("nacrt prekida već je prekinuo obranu od leda")
 	}
 	prekid := nacrtPrekida
-	prekid.Status = models.AktOvjeren
-	if imaAktLeda([]models.Akt{uspostava, prekid}, models.PhaseRegular) {
+	prekid.Status, prekid.Vrijedi = models.AktOvjeren, uspostava.Vrijedi.Add(time.Hour)
+	if ima(uspostava, prekid) {
 		t.Error("prekinuta obrana od leda i dalje pokriva opažanje")
 	}
 }
