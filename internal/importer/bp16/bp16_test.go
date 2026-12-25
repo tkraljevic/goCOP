@@ -51,6 +51,7 @@ func registarBP16(t *testing.T) (*sql.DB, Deps) {
 		Readings:   repository.NewReadingRepository(database, rec),
 		Stations:   repository.NewStationRepository(database, rec),
 		Structures: repository.NewStructureRepository(database, rec),
+		Knjiga:     rec,
 		Log:        t.Logf,
 	}
 	ctx := context.Background()

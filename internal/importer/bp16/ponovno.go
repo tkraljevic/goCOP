@@ -1,0 +1,330 @@
+package bp16
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"gocop/internal/ledger"
+	"gocop/internal/models"
+	"gocop/internal/repository"
+)
+
+// Što goCOP već zna, uvoz ne mijenja: obrisano ne vraća, ispravljeno ne
+// prepisuje, a vodostaj letve koja za isti trenutak već ima očitanje ne
+// upisuje drugi put. Sve to samo broji i ispiše.
+
+// Knjiga je knjiga verzija; po njoj uvoz zna što je u goCOP-u obrisano
+type Knjiga interface {
+	Latest(ctx context.Context, entity, entityID string) (*ledger.Version, error)
+}
+
+// obrisanoUKnjizi javlja je li zapis u goCOP-u obrisan: zadnja mu je verzija
+// brisanje. Zapis kojeg u knjizi nema nije obrisan.
+func obrisanoUKnjizi(ctx context.Context, knjiga Knjiga, entitet, oznaka string) (bool, error) {
+	if knjiga == nil {
+		return false, nil
+	}
+	v, err := knjiga.Latest(ctx, entitet, oznaka)
+	if errors.Is(err, ledger.ErrNoVersion) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("čitanje knjige verzija: %w", err)
+	}
+	return v.Archived, nil
+}
+
+// polje je jedan podatak zapisa kako stoji u BP16 i u goCOP-u
+type polje struct{ naziv, bp16, gocop string }
+
+// opisRazlike nabraja polja koja se razlikuju; prazan kad razlike nema
+func opisRazlike(polja []polje) string {
+	var out []string
+	for _, p := range polja {
+		if p.bp16 != p.gocop {
+			out = append(out, fmt.Sprintf("%s BP16 %s, goCOP %s", p.naziv, iliCrtica(p.bp16), iliCrtica(p.gocop)))
+		}
+	}
+	return strings.Join(out, "; ")
+}
+
+func iliCrtica(s string) string {
+	if s == "" {
+		return "–"
+	}
+	return s
+}
+
+func tekstBroja(n *int) string {
+	if n == nil {
+		return ""
+	}
+	return strconv.Itoa(*n)
+}
+
+// tekstTrenutka je „10. 5. 2025. 07:00” po našem vremenu
+func tekstTrenutka(t time.Time) string { return t.In(models.Zagreb).Format("2. 1. 2006. 15:04") }
+
+// poljaOcitanja su podaci očitanja koje evidencija nosi, iz BP16 i iz goCOP-a
+func poljaOcitanja(b, g *models.Reading) []polje {
+	return []polje{
+		{"vrijeme", tekstTrenutka(b.MeasuredAt), tekstTrenutka(g.MeasuredAt)},
+		{"vodostaj", tekstBroja(b.LevelCm), tekstBroja(g.LevelCm)},
+		{"drugi vodostaj", tekstBroja(b.Level2Cm), tekstBroja(g.Level2Cm)},
+		{"stanje", b.StateLabel(), g.StateLabel()},
+		{"zapornica", b.GateLabel(), g.GateLabel()},
+		{"sati 1. agregata", tekstBroja(b.AgHours1), tekstBroja(g.AgHours1)},
+		{"sati 2. agregata", tekstBroja(b.AgHours2), tekstBroja(g.AgHours2)},
+		{"sati 3. agregata", tekstBroja(b.AgHours3), tekstBroja(g.AgHours3)},
+		{"napomena", b.Note, g.Note},
+	}
+}
+
+// trenutakLetve je letva i trenutak očitanja
+type trenutakLetve struct {
+	letva string
+	kad   int64
+}
+
+// novo javlja treba li očitanje upisati i broji ono što ne treba: već
+// uvezeno, obrisano u goCOP-u i ono za čiji trenutak letva već ima očitanje
+func (u *uvozOcitanja) novo(rd *models.Reading, udjeli []udio) (bool, error) {
+	if u.postojeca[rd.ID.String()] {
+		u.rep.Skipped++
+		for _, d := range udjeli {
+			d.redak.Postoji++
+		}
+		return false, u.usporedi(*rd, udjeli)
+	}
+	obrisano, err := obrisanoUKnjizi(u.ctx, u.deps.Knjiga, repository.EntityReadings, rd.ID.String())
+	if err != nil {
+		return false, err
+	}
+	if obrisano {
+		u.rep.Obrisano++
+		for _, d := range udjeli {
+			d.redak.Obrisano++
+		}
+		return false, nil
+	}
+	if rd.StructureID != "" {
+		return u.slobodanObjekt(rd, udjeli)
+	}
+	return u.slobodnaLetva(rd, udjeli[0])
+}
+
+// usporedi zapiše po čemu se već uvezeno očitanje razlikuje od evidencije
+func (u *uvozOcitanja) usporedi(rd models.Reading, udjeli []udio) error {
+	g, err := u.deps.Readings.Get(u.ctx, rd.ID)
+	if err != nil || g == nil {
+		return err
+	}
+	naziv, kad := u.nazivOcitanja(&rd), tekstTrenutka(rd.MeasuredAt)
+	if err := u.zanemariBezMjesta(&rd, g, udjeli); err != nil {
+		return err
+	}
+	if opis := opisRazlike(poljaOcitanja(&rd, g)); opis != "" {
+		u.rep.Razlike = append(u.rep.Razlike, naziv+", "+kad+": "+opis)
+	}
+	return nil
+}
+
+// zanemariBezMjesta makne iz usporedbe vodostaj kojeg u goCOP-u nema zato
+// što letve nema ili je za taj trenutak imala drugo očitanje: to nije razlika
+// u podacima
+func (u *uvozOcitanja) zanemariBezMjesta(rd, g *models.Reading, udjeli []udio) error {
+	for _, d := range udjeli {
+		cm, letva := d.vodostaj(rd), u.letvaOcitanja(rd, d.druga)
+		if *cm == nil || *d.vodostaj(g) != nil {
+			continue
+		}
+		_, zauzeta, err := u.naLetvi(letva, rd)
+		if err != nil {
+			return err
+		}
+		if zauzeta || letva == "" {
+			*cm = nil
+		}
+	}
+	return nil
+}
+
+// slobodnaLetva javlja da letva vodomjera za trenutak očitanja još nema
+// očitanje
+func (u *uvozOcitanja) slobodnaLetva(rd *models.Reading, d udio) (bool, error) {
+	cm, ima, err := u.naLetvi(rd.StationID, rd)
+	if ima {
+		u.istiTrenutak(d, rd.MeasuredAt, rd.LevelCm, cm)
+	}
+	return !ima, err
+}
+
+// slobodanObjekt makne s očitanja objekta vodostaj strane čija letva za taj
+// trenutak već ima očitanje; stanje, zapornica i sati ostaju. Očitanje
+// objekta koji je za isti trenutak već upisan u goCOP-u ne upisuje se. Javlja
+// ima li se što upisati.
+func (u *uvozOcitanja) slobodanObjekt(rd *models.Reading, udjeli []udio) (bool, error) {
+	if upisan, err := u.objektUpisan(rd, udjeli); err != nil || upisan {
+		return false, err
+	}
+	maknuto := false
+	for _, d := range udjeli {
+		strana, err := u.makniZauzet(rd, d)
+		if err != nil {
+			return false, err
+		}
+		maknuto = maknuto || strana
+	}
+	return !maknuto || nosiPodatke(*rd), nil
+}
+
+// makniZauzet makne vodostaj jedne strane kad njezina letva za taj trenutak
+// već ima očitanje, i javlja je li ga maknuo
+func (u *uvozOcitanja) makniZauzet(rd *models.Reading, d udio) (bool, error) {
+	cm := d.vodostaj(rd)
+	if *cm == nil {
+		return false, nil
+	}
+	ranije, ima, err := u.naLetvi(u.letvaOcitanja(rd, d.druga), rd)
+	if err != nil || !ima {
+		return false, err
+	}
+	u.istiTrenutak(d, rd.MeasuredAt, *cm, ranije)
+	*cm = nil
+	return true, nil
+}
+
+// objektUpisan javlja ima li objekt za isti trenutak očitanje upisano u
+// goCOP-u, mimo ovog uvoza
+func (u *uvozOcitanja) objektUpisan(rd *models.Reading, udjeli []udio) (bool, error) {
+	ranija, err := u.deps.Readings.List(u.ctx, repository.ReadingFilter{StructureID: rd.StructureID, From: rd.MeasuredAt, To: rd.MeasuredAt})
+	if err != nil {
+		return false, err
+	}
+	for _, r := range ranija {
+		if r.Origin == models.ReadingOriginBP16 {
+			continue
+		}
+		for _, d := range udjeli {
+			u.istiTrenutak(d, rd.MeasuredAt, *d.vodostaj(rd), *d.vodostaj(&r))
+		}
+		return true, nil
+	}
+	return false, nil
+}
+
+// istiTrenutak broji vodostaj koji se ne upisuje jer letva za taj trenutak
+// već ima očitanje, a drukčiju vrijednost i zapiše
+func (u *uvozOcitanja) istiTrenutak(d udio, kad time.Time, bp16, ranije *int) {
+	u.rep.IstiTrenutak++
+	d.redak.IstiTrenutak++
+	if opis := opisRazlike([]polje{{"vodostaj", tekstBroja(bp16), tekstBroja(ranije)}}); opis != "" {
+		u.rep.RazlikeTrenutka = append(u.rep.RazlikeTrenutka, d.redak.Naziv+", "+tekstTrenutka(kad)+": "+opis)
+	}
+}
+
+// naLetvi nalazi očitanje koje letva već ima za trenutak očitanja rd, u
+// goCOP-u ili ranije u ovom uvozu. Za zapis s uređaja vrijedi i javno
+// očitanje koje goCOP čuva samo u arhivi; njegova vrijednost se ne čita.
+func (u *uvozOcitanja) naLetvi(letva string, rd *models.Reading) (cm *int, ima bool, err error) {
+	if letva == "" {
+		return nil, false, nil
+	}
+	ranija, err := u.deps.Readings.List(u.ctx, repository.ReadingFilter{StationID: letva, From: rd.MeasuredAt, To: rd.MeasuredAt})
+	if err != nil {
+		return nil, false, err
+	}
+	ranija = append(ranija, u.zauzeto[trenutakLetve{letva, rd.MeasuredAt.Unix()}]...)
+	for _, r := range ranija {
+		if zauzima(&r, rd) {
+			return r.LevelCm, true, nil
+		}
+	}
+	if sUredjaja(rd.Source) && repository.ImaZaboravljenih(letva, rd.MeasuredAt, rd.MeasuredAt) {
+		return rd.LevelCm, true, nil
+	}
+	return nil, false, nil
+}
+
+// zauzima javlja zauzima li ranije očitanje letve trenutak za očitanje rd.
+// Ručno očitanje uz očitanje uređaja ostaje, jer se po njemu uređaj
+// provjerava. Trenutak ne zauzima ni očitanje bez vodostaja kad ga rd ima.
+func zauzima(ranije, rd *models.Reading) bool {
+	if sUredjaja(ranije.Source) && !sUredjaja(rd.Source) {
+		return false
+	}
+	return ranije.LevelCm != nil || !rd.HasLevel()
+}
+
+// sUredjaja javlja da očitanje nije upisao čovjek
+func sUredjaja(izvor string) bool { return izvor != models.ReadingSourceManual }
+
+// zauzmi pamti trenutke letava koje uvoz upisuje, da ih drugi zapis iste
+// evidencije ne upiše opet. Zapis koji otpada zbog raspona ne zauzima ništa.
+func (u *uvozOcitanja) zauzmi(rd models.Reading) {
+	if _, upisati := models.OcistiOcitanje(&rd, u.kote[rd.StationID], time.Now()); !upisati {
+		return
+	}
+	for _, druga := range []bool{false, true} {
+		letva, cm := u.letvaOcitanja(&rd, druga), *udio{druga: druga}.vodostaj(&rd)
+		if letva != "" && cm != nil {
+			k := trenutakLetve{letva, rd.MeasuredAt.Unix()}
+			u.zauzeto[k] = append(u.zauzeto[k], models.Reading{Source: rd.Source, LevelCm: cm})
+		}
+	}
+}
+
+// letvaOcitanja je letva na koju ide vodostaj očitanja: vodomjera ili jedne
+// strane objekta; prazna kad je nema
+func (u *uvozOcitanja) letvaOcitanja(rd *models.Reading, druga bool) string {
+	st, objekt := u.objekti[rd.StructureID]
+	switch {
+	case !objekt && druga:
+		return ""
+	case !objekt:
+		return rd.StationID
+	case druga:
+		return st.StationDownID
+	}
+	return st.StationID
+}
+
+// nazivOcitanja je naziv vodomjera ili objekta očitanja
+func (u *uvozOcitanja) nazivOcitanja(rd *models.Reading) string {
+	if st, objekt := u.objekti[rd.StructureID]; objekt {
+		return st.Name
+	}
+	return u.nazivi[rd.StationID]
+}
+
+// nosiPodatke javlja ima li očitanje išta za upis; sama riječ „Telemetrija”
+// u napomeni nije podatak
+func nosiPodatke(rd models.Reading) bool {
+	if sUredjaja(rd.Source) {
+		rd.Note = ""
+	}
+	return rd.ImaSadrzaj() || rd.HasAgHours()
+}
+
+// opisPreskocenog je dio sažetka o obrisanom, istom trenutku i razlikama;
+// prazan kad ih nema
+func (r Report) opisPreskocenog() string {
+	s := ""
+	for _, b := range []struct {
+		tekst string
+		n     int
+	}{
+		{", obrisano u goCOP-u %d", r.Obrisano},
+		{", vodostaja za trenutak koji letva već ima %d", r.IstiTrenutak},
+		{", uvezeno prije, a razlikuje se od BP16 %d", len(r.Razlike)},
+	} {
+		if b.n > 0 {
+			s += fmt.Sprintf(b.tekst, b.n)
+		}
+	}
+	return s
+}

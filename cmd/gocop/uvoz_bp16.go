@@ -308,7 +308,7 @@ func uveziDnevnikeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16
 func uveziLetveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Izvjesce, error) {
 	readingRepo, stationRepo, structureRepo := o.ocitanja, o.postaje, o.objekti
 	rep, err := bp16.Run(context.Background(), src, bp16.Deps{
-		Readings: readingRepo, Stations: stationRepo, Structures: structureRepo, Log: log.Printf,
+		Readings: readingRepo, Stations: stationRepo, Structures: structureRepo, Knjiga: o.knjiga, Log: log.Printf,
 		DryRun: !z.csvWrite, StvoriObjekte: z.bp16Objekti,
 	})
 	return rep, err

@@ -186,6 +186,7 @@ type Deps struct {
 	Readings   *repository.ReadingRepository
 	Stations   *repository.StationRepository
 	Structures *repository.StructureRepository
+	Knjiga     Knjiga // zna što je u goCOP-u obrisano
 	Log        func(format string, args ...any)
 	// DryRun samo broji: ne stvara postaje ni objekte i ne upisuje očitanja
 	DryRun bool
@@ -200,6 +201,18 @@ type Report struct {
 	Fetched  int
 	Inserted int
 	Skipped  int // već postojala
+	// Obrisano su očitanja koja je netko u goCOP-u obrisao; uvoz ih ne vraća
+	Obrisano int
+	// IstiTrenutak su vodostaji koji nisu upisani jer letva za taj trenutak
+	// već ima očitanje, a RazlikeTrenutka oni među njima s drugom vrijednošću
+	IstiTrenutak    int
+	RazlikeTrenutka []string
+	// Razlike su prije uvezena očitanja koja se razlikuju od evidencije: u
+	// njoj ili u goCOP-u su poslije ispravljena. Uvoz ih ne mijenja.
+	Razlike []string
+	// ObrisanoIzRegistra su letve i objekti koje je netko u goCOP-u obrisao;
+	// uvoz ih ne stvara opet, a njihova očitanja preskače
+	ObrisanoIzRegistra []string
 	// IzvanRaspona su vrijednosti izvan raspona ručnog upisa (Odluke (8. 10.
 	// 2026.), pitanje 21). Zapis s vodostajem izvan raspona ne upisuje se
 	// cijeli, kao u ručnom upisu, pa ga uvoz upiše kad se u evidenciji
@@ -468,6 +481,12 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			if err != nil {
 				return out, err
 			}
+			if obrisan, err := obrisanoUKnjizi(ctx, deps.Knjiga, repository.EntityStructures, o.ID.String()); err != nil {
+				return out, err
+			} else if obrisan {
+				rep.ObrisanoIzRegistra = append(rep.ObrisanoIzRegistra, collection+" "+naziv)
+				continue
+			}
 			d := dopuna{ctx: ctx, deps: deps, rep: &rep, logf: logf, letve: letve}
 			d.pogon(o, r)
 			if !deps.DryRun {
@@ -523,6 +542,12 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 				ReviewNote:      "postaja uvezena iz evidencije VGI Baranja bez pragova obrane",
 				ZeroDatumSystem: "TRST", ZeroDatumNewSystem: "HVRS71",
 			}
+			if obrisana, err := obrisanoUKnjizi(ctx, deps.Knjiga, repository.EntityStations, st.ID.String()); err != nil {
+				return rep, err
+			} else if obrisana {
+				rep.ObrisanoIzRegistra = append(rep.ObrisanoIzRegistra, "letva "+spec.Name)
+				continue
+			}
 			if !deps.DryRun {
 				if err := deps.Stations.CreateStation(ctx, st); err != nil {
 					return rep, fmt.Errorf("stvaranje postaje %s: %w", spec.Code, err)
@@ -541,7 +566,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 		return rep, err
 	}
 
-	u := &uvozOcitanja{ctx: ctx, deps: deps, rep: &rep, kote: kote, objekti: objekti, postojeca: existing, letve: opisi, nazivi: nazivi}
+	u := &uvozOcitanja{ctx: ctx, deps: deps, rep: &rep, kote: kote, objekti: objekti, postojeca: existing, letve: opisi, nazivi: nazivi, zauzeto: map[trenutakLetve][]models.Reading{}}
 
 	// 1. Crpne stanice
 	for _, r := range redovi[csRow](zbirke, "vodostaji_na_crpnim_stanicama") {
@@ -635,7 +660,7 @@ func (r Report) opisRaspona() string {
 
 // Summary je jedan redak izvješća za dnevnik
 func (r Report) Summary() string {
-	s := fmt.Sprintf("pročitano %d, %s %d, već postojalo %d", r.Fetched, upisanoIliZaUpis(r.DryRun), r.Inserted, r.Skipped) + r.opisRaspona() + r.opisBezLetve()
+	s := fmt.Sprintf("pročitano %d, %s %d, već postojalo %d", r.Fetched, upisanoIliZaUpis(r.DryRun), r.Inserted, r.Skipped) + r.opisPreskocenog() + r.opisRaspona() + r.opisBezLetve()
 	if len(r.NewStations) > 0 {
 		s += ", nove postaje: " + strings.Join(r.NewStations, ", ")
 	}

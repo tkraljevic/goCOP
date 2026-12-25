@@ -14,11 +14,12 @@ type uvozOcitanja struct {
 	ctx       context.Context
 	deps      Deps
 	rep       *Report
-	kote      map[string]bool             // letve koje vode kotu u cm n. m.
-	objekti   map[string]models.Structure // objekti iz evidencije, s letvama
-	postojeca map[string]bool             // već uvezena očitanja
-	letve     map[string]string           // naziv i šifra letve po oznaci, za tablicu
-	nazivi    map[string]string           // naziv vodomjera u BP16 po oznaci letve
+	kote      map[string]bool                    // letve koje vode kotu u cm n. m.
+	objekti   map[string]models.Structure        // objekti iz evidencije, s letvama
+	postojeca map[string]bool                    // već uvezena očitanja
+	letve     map[string]string                  // naziv i šifra letve po oznaci, za tablicu
+	nazivi    map[string]string                  // naziv vodomjera u BP16 po oznaci letve
+	zauzeto   map[trenutakLetve][]models.Reading // vodostaji koje je ovaj uvoz već uzeo za upis
 	serija    []models.Reading
 	udjeliIz  [][]udio // retci tablice za očitanja serije, istim redom
 }
@@ -30,16 +31,13 @@ func (u *uvozOcitanja) dodaj(rd models.Reading) error {
 	for _, d := range udjeli {
 		d.redak.Procitano++
 	}
-	if u.postojeca[rd.ID.String()] {
-		u.rep.Skipped++
-		for _, d := range udjeli {
-			d.redak.Postoji++
-		}
-		return nil
+	if novo, err := u.novo(&rd, udjeli); err != nil || !novo {
+		return err
 	}
 	if !u.samoNaLetve(&rd) {
 		return nil
 	}
+	u.zauzmi(rd)
 	u.serija, u.udjeliIz = append(u.serija, rd), append(u.udjeliIz, udjeli)
 	if len(u.serija) >= 1000 {
 		return u.upisi()
@@ -101,7 +99,7 @@ func (u *uvozOcitanja) samoNaLetve(rd *models.Reading) bool {
 	}
 	gore := u.makniBezLetve(&rd.LevelCm, st.StationID, nazivStrane(st, false))
 	dolje := u.makniBezLetve(&rd.Level2Cm, st.StationDownID, nazivStrane(st, true))
-	if !gore && !dolje || rd.ImaSadrzaj() || rd.HasAgHours() {
+	if !gore && !dolje || nosiPodatke(*rd) {
 		return true
 	}
 	u.rep.Prazno++

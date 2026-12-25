@@ -41,13 +41,17 @@ func upisanoIliZaUpis(pregled bool) string {
 func (r Report) Ispis() string {
 	var b strings.Builder
 	b.WriteString(naslovIzvjesca("Vodostaji iz BP16", r.DryRun) + r.Summary() + "\n\n")
-	retci := [][]string{{"NAZIV U BP16", "LETVA U goCOP-u", "PROČITANO", "VEĆ POSTOJI", strings.ToUpper(upisanoIliZaUpis(r.DryRun)), "OD – DO", "NAJMANJE – NAJVIŠE"}}
+	retci := [][]string{{"NAZIV U BP16", "LETVA U goCOP-u", "PROČITANO", "VEĆ POSTOJI", "ISTI TRENUTAK", "OBRISANO", strings.ToUpper(upisanoIliZaUpis(r.DryRun)), "OD – DO", "NAJMANJE – NAJVIŠE"}}
 	for _, l := range r.PoLetvi() {
-		retci = append(retci, []string{l.Naziv, l.Letva, strconv.Itoa(l.Procitano), strconv.Itoa(l.Postoji), strconv.Itoa(l.Novo.Broj),
+		retci = append(retci, []string{l.Naziv, l.Letva, strconv.Itoa(l.Procitano), strconv.Itoa(l.Postoji),
+			strconv.Itoa(l.IstiTrenutak), strconv.Itoa(l.Obrisano), strconv.Itoa(l.Novo.Broj),
 			razdoblje(l.Novo), rasponCm(l.Najmanje, l.Najvise)})
 	}
 	tablica(&b, retci)
 	popis(&b, "Preskočeno, nije u goCOP-u", brojevi(r.Unmapped))
+	popis(&b, "Obrisano u goCOP-u, ne vraća se", r.ObrisanoIzRegistra)
+	popis(&b, "Uvezeno prije, u goCOP-u ostaje kako jest", prvih(r.Razlike))
+	popis(&b, "Letva za taj trenutak već ima očitanje", prvih(r.RazlikeTrenutka))
 	popis(&b, "Nova letva u goCOP-u", r.NewStations)
 	popis(&b, "Nov objekt u goCOP-u", r.NoviObjekti)
 	popis(&b, "Objekt dobiva letvu", r.DopunjeneVeze)
@@ -111,6 +115,17 @@ func popis(b *strings.Builder, naslov string, stavke []string) {
 	for _, s := range stavke {
 		b.WriteString(naslov + ": " + s + "\n")
 	}
+}
+
+// najvisePopisa je koliko se razlika ispiše; ostatak se samo prebroji
+const najvisePopisa = 100
+
+// prvih skraćuje dug popis razlika i na kraju kaže koliko ih još ima
+func prvih(stavke []string) []string {
+	if len(stavke) <= najvisePopisa {
+		return stavke
+	}
+	return append(slices.Clone(stavke[:najvisePopisa]), fmt.Sprintf("i još %d", len(stavke)-najvisePopisa))
 }
 
 // brojevi su „naziv: broj” po abecedi

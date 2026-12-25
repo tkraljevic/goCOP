@@ -46,6 +46,7 @@ func novaPrimjerica(t *testing.T) *primjerica {
 		Readings:      readings,
 		Stations:      repository.NewStationRepository(database, rec),
 		Structures:    repository.NewStructureRepository(database, rec),
+		Knjiga:        rec,
 		Log:           t.Logf,
 		StvoriObjekte: true,
 	}}

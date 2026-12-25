@@ -24,9 +24,13 @@ type RedakLetve struct {
 	Letva     string // letva u goCOP-u, ili zašto je nema
 	Procitano int
 	Postoji   int // već uvezeno prije
-	Novo      Novo
-	Najmanje  *int // raspon onoga što se upisuje
-	Najvise   *int
+	// IstiTrenutak su vodostaji koji se ne upisuju jer letva za taj trenutak
+	// već ima očitanje, a Obrisano oni koje je netko u goCOP-u obrisao
+	IstiTrenutak int
+	Obrisano     int
+	Novo         Novo
+	Najmanje     *int // raspon onoga što se upisuje
+	Najvise      *int
 }
 
 // Novo je ono što se upisuje: koliko, od kada i do kada
@@ -66,6 +70,14 @@ type udio struct {
 	druga bool // nizvodna ili vanjska strana
 }
 
+// vodostaj je vodostaj strane kojoj redak pripada
+func (d udio) vodostaj(rd *models.Reading) **int {
+	if d.druga {
+		return &rd.Level2Cm
+	}
+	return &rd.LevelCm
+}
+
 // udjeli su retci tablice za jedno očitanje: za vodomjer jedan, za objekt po
 // jedan za svaku stranu s vodostajem, a za zapis bez vodostaja zaseban
 func (u *uvozOcitanja) udjeli(rd *models.Reading) []udio {
@@ -97,10 +109,7 @@ func (u *uvozOcitanja) letvaStrane(id string) string {
 // vodostaj maknut ne broji
 func upisan(rd *models.Reading, udjeli []udio) {
 	for _, d := range udjeli {
-		cm := rd.LevelCm
-		if d.druga {
-			cm = rd.Level2Cm
-		}
+		cm := *d.vodostaj(rd)
 		if cm != nil || d.redak.Letva == bezVodostaja {
 			d.redak.novi(rd.MeasuredAt, cm)
 		}

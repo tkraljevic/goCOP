@@ -44,12 +44,12 @@ func TestIspisUvozaOcitanja(t *testing.T) {
 		t.Errorf("uvoz:\n%s", rep.Ispis())
 	}
 	for _, redak := range []string{
-		"NAZIV U BP16 | LETVA U goCOP-u | PROČITANO | VEĆ POSTOJI | ZA UPIS | OD – DO | NAJMANJE – NAJVIŠE",
-		"CS Probni | zapisi bez vodostaja | 1 | 0 | 1 | 2. 7. 2025. – 2. 7. 2025. | –",
-		"CS Probni (unutarnja strana) | CS Probni [cs-probni-letva] | 4 | 0 | 3 | 2. 5. 2025. – 1. 6. 2025. | -15 do 120 cm",
-		"CS Sama (unutarnja strana) | NEMA LETVE, ne upisuje se | 1 | 0 | 0 | – | –",
-		"Dunav - Budapest (HU) | Budapest (HU) [budapest], NOVA | 1 | 0 | 1 | 1. 6. 2025. – 1. 6. 2025. | 400 do 400 cm",
-		"Ustava Kopačevo (nizvodno) | Ustava Kopačevo (nizvodno) [kopacevo-niz] | 1 | 0 | 1 | 1. 6. 2025. – 1. 6. 2025. | 90 do 90 cm",
+		"NAZIV U BP16 | LETVA U goCOP-u | PROČITANO | VEĆ POSTOJI | ISTI TRENUTAK | OBRISANO | ZA UPIS | OD – DO | NAJMANJE – NAJVIŠE",
+		"CS Probni | zapisi bez vodostaja | 1 | 0 | 0 | 0 | 1 | 2. 7. 2025. – 2. 7. 2025. | –",
+		"CS Probni (unutarnja strana) | CS Probni [cs-probni-letva] | 4 | 0 | 0 | 0 | 3 | 2. 5. 2025. – 1. 6. 2025. | -15 do 120 cm",
+		"CS Sama (unutarnja strana) | NEMA LETVE, ne upisuje se | 1 | 0 | 0 | 0 | 0 | – | –",
+		"Dunav - Budapest (HU) | Budapest (HU) [budapest], NOVA | 1 | 0 | 0 | 0 | 1 | 1. 6. 2025. – 1. 6. 2025. | 400 do 400 cm",
+		"Ustava Kopačevo (nizvodno) | Ustava Kopačevo (nizvodno) [kopacevo-niz] | 1 | 0 | 0 | 0 | 1 | 1. 6. 2025. – 1. 6. 2025. | 90 do 90 cm",
 	} {
 		if !imaRedak(suho.Ispis(), redak) {
 			t.Errorf("u pregledu nema retka %q:\n%s", redak, suho.Ispis())
@@ -64,7 +64,7 @@ func TestIspisUvozaOcitanja(t *testing.T) {
 		}
 	}
 	// ponovljeni uvoz: isti retci, sve već postoji
-	if rep, err = Run(ctx, src, deps); err != nil || !imaRedak(rep.Ispis(), "CS Probni | zapisi bez vodostaja | 1 | 1 | 0 | – | –") {
+	if rep, err = Run(ctx, src, deps); err != nil || !imaRedak(rep.Ispis(), "CS Probni | zapisi bez vodostaja | 1 | 1 | 0 | 0 | 0 | – | –") {
 		t.Errorf("ponovljeni uvoz: %v\n%s", err, rep.Ispis())
 	}
 }

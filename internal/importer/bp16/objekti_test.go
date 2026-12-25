@@ -77,6 +77,7 @@ func depsLetvi(baza *sql.DB) Deps {
 		Readings:   repository.NewReadingRepository(baza, rec),
 		Stations:   repository.NewStationRepository(baza, rec),
 		Structures: repository.NewStructureRepository(baza, rec),
+		Knjiga:     rec,
 	}
 }
 
