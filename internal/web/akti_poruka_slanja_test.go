@@ -33,6 +33,8 @@ func TestPorukaSlanja(t *testing.T) {
 		{false, false, service.IshodSlanja{Poslano: 5}, nil, "Akt B-7/2026 poslan je na 5 adresa.", true},
 		{false, false, service.IshodSlanja{Poslano: 1, Greske: []string{"dvd@probni.test: poštanski sandučić ne postoji"}}, nil,
 			"Akt B-7/2026 poslan je na 1 adresu. Nije prošlo: dvd@probni.test: poštanski sandučić ne postoji. Pokušaj ponovno za te adrese.", false},
+		{false, false, service.IshodSlanja{Poslano: 1, Greske: []string{"dvd@probni.test: 550 5.1.3 The address is not valid.", "jvp@probni.test: 550 No such user."}}, nil,
+			"Akt B-7/2026 poslan je na 1 adresu. Nije prošlo: dvd@probni.test: 550 5.1.3 The address is not valid; jvp@probni.test: 550 No such user. Pokušaj ponovno za te adrese.", false},
 		{false, false, service.IshodSlanja{Poslano: 1, Greske: []string{"dvd@probni.test: odbijeno"}}, nezapisano,
 			"Akt B-7/2026 poslan je na 1 adresu. Nije prošlo: dvd@probni.test: odbijeno. Pokušaj ponovno za te adrese. Poslano, ali zapis slanja nije spremljen: baza je zauzeta.", false},
 		{false, false, service.IshodSlanja{Poslano: 2}, nezapisano,
