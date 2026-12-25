@@ -552,6 +552,19 @@ func (h *JournalsHandler) ShowJournalForm(w http.ResponseWriter, r *http.Request
 	h.render(w, h.tmplForm, "dnevnik_form.html", data)
 }
 
+// koordinataDnevnika čita jednu koordinatu naslovnice; nil kad je polje
+// prazno ili nije broj (krivi broj se odbije prije spremanja)
+func koordinataDnevnika(s string) *float64 {
+	if strings.TrimSpace(s) == "" {
+		return nil
+	}
+	v, ok := parseBroj(s)
+	if !ok {
+		return nil
+	}
+	return &v
+}
+
 func journalFromForm(r *http.Request) models.Journal {
 	f := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
 	j := models.Journal{
@@ -562,12 +575,8 @@ func journalFromForm(r *http.Request) models.Journal {
 		Gauges: f("gauges"), Notes: f("notes"),
 	}
 	j.Year, _ = strconv.Atoi(f("year"))
-	if v, err := strconv.ParseFloat(strings.ReplaceAll(f("latitude"), ",", "."), 64); err == nil {
-		j.Latitude = &v
-	}
-	if v, err := strconv.ParseFloat(strings.ReplaceAll(f("longitude"), ",", "."), 64); err == nil {
-		j.Longitude = &v
-	}
+	j.Latitude = koordinataDnevnika(f("latitude"))
+	j.Longitude = koordinataDnevnika(f("longitude"))
 	if t, err := time.ParseInLocation("2006-01-02", f("started_at"), models.Zagreb); err == nil {
 		j.StartedAt = &t
 	}
@@ -575,6 +584,15 @@ func journalFromForm(r *http.Request) models.Journal {
 		j.EndedAt = &t
 	}
 	return j
+}
+
+// putanjaNaslovnice je stranica na koju se vraća obrazac naslovnice nakon
+// greške: nova naslovnica na obrazac novog, izmijenjena na svoj obrazac
+func putanjaNaslovnice(r *http.Request, id string, areaID int) string {
+	if r.PathValue("id") != "" {
+		return "/dnevnici/" + id + "/edit"
+	}
+	return "/dnevnici/new?area=" + strconv.Itoa(areaID)
 }
 
 // HandleSaveJournal upisuje naslovnicu (novu ili izmijenjenu)
@@ -603,12 +621,15 @@ func (h *JournalsHandler) HandleSaveJournal(w http.ResponseWriter, r *http.Reque
 		redirectWith(w, r, "/dnevnici", "error", "Nepoznato područje")
 		return
 	}
+	p := &provjeraBrojeva{}
+	p.broj("Zemljopisna širina", r.FormValue("latitude"))
+	p.broj("Zemljopisna dužina", r.FormValue("longitude"))
+	if err := p.greska("Naslovnica dnevnika nije spremljena"); err != nil {
+		redirectWith(w, r, putanjaNaslovnice(r, j.ID, area.ID), "error", err.Error())
+		return
+	}
 	if err := h.journals.SaveJournal(r.Context(), u, perms, *area, &j); err != nil {
-		back := "/dnevnici/new?area=" + strconv.Itoa(area.ID)
-		if r.PathValue("id") != "" {
-			back = "/dnevnici/" + j.ID + "/edit"
-		}
-		redirectWith(w, r, back, "error", err.Error())
+		redirectWith(w, r, putanjaNaslovnice(r, j.ID, area.ID), "error", err.Error())
 		return
 	}
 	redirectWith(w, r, "/dnevnici/"+j.ID, "success", "Naslovnica dnevnika je spremljena.")
