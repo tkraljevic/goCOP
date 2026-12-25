@@ -65,7 +65,7 @@ func (r Report) Ispis() string {
 
 // Ispis je izvješće uvoza obilazaka: sažetak i tablica po osobi i području
 func (r ObilasciReport) Ispis() string {
-	return ispisPoOsobi{sto: "Obilasci iz BP16", pregled: r.DryRun, sazetak: r.Summary(), osobe: r.PoOsobi(), preskoceno: r.Nepoznati,
+	return ispisPoOsobi{sto: "Obilasci iz BP16", pregled: r.DryRun, sazetak: r.Summary(), osobe: r.PoOsobi(), preskoceno: r.Nepoznati, spojenaImena: r.SpojenaImena,
 		razlike: r.Razlike, fotografije: r.Fotografije, neprenesene: r.Neprenesene, upozorenja: r.Upozorenja}.String()
 }
 
@@ -75,21 +75,22 @@ func (r PrijaveReport) Ispis() string {
 	if r.SkenovaOstaje > 0 {
 		upozorenja = append(slices.Clone(upozorenja), fmt.Sprintf("skenovi potpisanih ispisa se ne prenose (%d). Ostaju samo u staroj evidenciji, pa ih sačuvaj prije nego što se ugasi", r.SkenovaOstaje))
 	}
-	return ispisPoOsobi{sto: "Prijave s terena iz BP16", pregled: r.DryRun, sazetak: r.Summary(), osobe: r.PoOsobi(), preskoceno: r.Nepoznati,
+	return ispisPoOsobi{sto: "Prijave s terena iz BP16", pregled: r.DryRun, sazetak: r.Summary(), osobe: r.PoOsobi(), preskoceno: r.Nepoznati, spojenaImena: r.SpojenaImena,
 		razlike: r.Razlike, fotografije: r.Fotografije, neprenesene: r.Neprenesene, upozorenja: upozorenja}.String()
 }
 
 // ispisPoOsobi je izvješće obilazaka ili prijava
 type ispisPoOsobi struct {
-	sto         string
-	pregled     bool
-	sazetak     string
-	osobe       []RedakOsobe
-	preskoceno  map[string]int
-	razlike     []string
-	fotografije Fotografije
-	neprenesene []string
-	upozorenja  []string
+	sto          string
+	pregled      bool
+	sazetak      string
+	osobe        []RedakOsobe
+	preskoceno   map[string]int
+	spojenaImena []string
+	razlike      []string
+	fotografije  Fotografije
+	neprenesene  []string
+	upozorenja   []string
 }
 
 func (i ispisPoOsobi) String() string {
@@ -101,6 +102,7 @@ func (i ispisPoOsobi) String() string {
 	}
 	tablica(&b, retci)
 	popis(&b, "Preskočeno", brojevi(i.preskoceno))
+	popis(&b, "Ime se razlikuje samo razmakom ili zapisom slova", i.spojenaImena)
 	popis(&b, "Uvezeno prije, u goCOP-u ostaje kako jest", prvih(i.razlike))
 	i.fotografije.ispis(&b)
 	popis(&b, "Nije preneseno", prvih(i.neprenesene))

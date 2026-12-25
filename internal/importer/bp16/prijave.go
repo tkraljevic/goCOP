@@ -56,6 +56,7 @@ type PrijaveReport struct {
 	Obrisano                                            int      // prijave koje je netko u goCOP-u obrisao; uvoz ih ne vraća
 	Razlike                                             []string // prenesene prijave koje se razlikuju od BP16
 	Nepoznati                                           map[string]int
+	SpojenaImena                                        []string // osobe kojima se ime i račun razlikuju samo razmakom ili zapisom slova
 	osobe                                               poOsobi
 	SkenovaOstaje                                       int // skenovi koje uvoz ne prenosi, ostaju u staroj evidenciji
 	Fotografije                                         Fotografije
@@ -174,6 +175,7 @@ func RunPrijave(ctx context.Context, src Source, deps PrijaveDeps) (PrijaveRepor
 			return rep, err
 		}
 	}
+	rep.SpojenaImena = u.osobe.spojenaImena()
 	return rep, nil
 }
 

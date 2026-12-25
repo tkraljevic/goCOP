@@ -94,6 +94,7 @@ type ObilasciReport struct {
 	NaPredanomListu, Obrisano int
 	Razlike                   []string // preneseni obilasci kojima se tekst razlikuje od BP16
 	Nepoznati                 map[string]int
+	SpojenaImena              []string // osobe kojima se ime i račun razlikuju samo razmakom ili zapisom slova
 	Fotografije               Fotografije
 	Neprenesene               []string // fotografije koje pri upisu nisu prenesene, s razlogom
 	Upozorenja                []string // primjedbe na izvoz koje uvoz ne prekidaju
@@ -137,6 +138,7 @@ func RunObilasci(ctx context.Context, src Source, deps ObilasciDeps) (ObilasciRe
 			return rep, fmt.Errorf("obilazak %d: %w", o.ID, err)
 		}
 	}
+	rep.SpojenaImena = u.osobe.spojenaImena()
 	return rep, nil
 }
 
