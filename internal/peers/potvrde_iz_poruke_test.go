@@ -509,6 +509,16 @@ func TestOpozivNepoznatogAutoraRazmjenomIPaketom(t *testing.T) {
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
+	// opoziv koji se ne da upisati zaustavi uvoz, a paket nije primljen
+	if _, err := c.db.Exec(`CREATE TRIGGER kvar_opoziva BEFORE INSERT ON opozivi BEGIN SELECT RAISE(ABORT, 'namjerni kvar'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if rep, err := c.UveziCop(ctxRub, put); err == nil || rep.Novih != 0 || !pusta(t, c, x) {
+		t.Errorf("paket uz kvar upisa opoziva: %+v %v", rep, err)
+	}
+	if _, err := c.db.Exec(`DROP TRIGGER kvar_opoziva`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := c.UveziCop(ctxRub, put); err != nil {
 		t.Fatal(err)
 	}

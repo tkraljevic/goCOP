@@ -170,3 +170,10 @@ func TestObnovaNakonBrisanjaCekaPrimjenu(t *testing.T) {
 		t.Errorf("nakon sljedeće primjene: %q", n)
 	}
 }
+
+// Bez razmjene nema ni ključa mreže, pa se nema što uskladiti.
+func TestUskladiIstekleBezRazmjene(t *testing.T) {
+	if err := NewDBMaintHandler(nil, nil, nil, nil, nil).uskladiIstekle(t.Context()); err != nil {
+		t.Errorf("računalo bez razmjene: %v", err)
+	}
+}
