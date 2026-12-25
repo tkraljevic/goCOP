@@ -8,8 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
+	"gocop/internal/models"
 	"gocop/internal/slike"
 )
 
@@ -114,19 +116,21 @@ func (f Fotografije) zapreka(dopusteno bool) error {
 		"Stavi ih u podmapu %s, a ako ih više nema odakle uzeti, dodaj zastavicu -bp16-bez-fotografija", n, n+len(f.dobre), mapaDatoteka)
 }
 
-// broj je koliko će se od navedenih fotografija prenijeti: iz mape one koje
+// zaPrijenos su navedene fotografije koje će se prenijeti: iz mape one koje
 // su prošle provjeru, a iz Directusa sve
-func (f Fotografije) broj(navedene []string) int {
+func (f Fotografije) zaPrijenos(navedene []string) []string {
 	if !f.provjerene {
-		return len(navedene)
+		return navedene
 	}
-	n := 0
-	for _, id := range navedene {
-		if f.dobre[id] {
-			n++
-		}
-	}
-	return n
+	return slices.DeleteFunc(slices.Clone(navedene), func(id string) bool { return !f.dobre[id] })
+}
+
+// broj je koliko će se od navedenih fotografija prenijeti
+func (f Fotografije) broj(navedene []string) int { return len(f.zaPrijenos(navedene)) }
+
+// brojFotografija je „2 fotografije”
+func brojFotografija(n int) string {
+	return fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "fotografija", "fotografije", "fotografija"))
 }
 
 // ispis je dio pregleda o fotografijama

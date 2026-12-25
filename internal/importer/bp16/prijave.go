@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -52,7 +53,7 @@ type PrijaveDeps struct {
 type PrijaveReport struct {
 	Ukupno, Upisano, Postoje, BezKorisnika, BezPodrucja int
 	Slika, Skenova, Nacrta                              int
-	Dopunjeno                                           int      // prenesene prijave kojima su stigle fotografije, broje se i pod Postoje
+	Dopune                                              []string // prenesene prijave kojima se dodaju fotografije, broje se i pod Postoje
 	Obrisano                                            int      // prijave koje je netko u goCOP-u obrisao; uvoz ih ne vraća
 	Razlike                                             []string // prenesene prijave koje se razlikuju od BP16
 	Nepoznati                                           map[string]int
@@ -72,7 +73,7 @@ func (r PrijaveReport) PoOsobi() []RedakOsobe { return r.osobe.retci() }
 func (r PrijaveReport) Summary() string {
 	return fmt.Sprintf("%d obavijesti: %d %s, %d već postoji, %d preskočeno zbog osobe, %d bez područja; %d slika, %d skenova, %d nacrta",
 		r.Ukupno, r.Upisano, upisanoIliZaUpis(r.DryRun), r.Postoje, r.BezKorisnika, r.BezPodrucja, r.Slika, r.Skenova, r.Nacrta) +
-		akoIma(tekstObrisano, r.Obrisano) + akoIma(tekstRazlika, len(r.Razlike))
+		akoIma(tekstObrisano, r.Obrisano) + akoIma(tekstRazlika, len(r.Razlike)) + akoIma(tekstDopuna, len(r.Dopune))
 }
 
 // obavijestRow je zapis zbirke obavijesti_sa_terena
@@ -324,7 +325,7 @@ func (u *uvozPrijava) usporedi(o obavijestRow, izvor string, p *models.PrijavaST
 	b := novaPrijava(o, izvor, KorisnikUvoza{}, 0, o.kad, u.deps)
 	b.Status = statusObavijesti(o.Status)
 	if r := drugacije(poljaPrijave(b, p)); r != "" {
-		u.rep.Razlike = append(u.rep.Razlike, fmt.Sprintf("obavijest %d, %s, %s: %s", o.ID, p.Ime, p.Datum.In(models.Zagreb).Format("2. 1. 2006."), r))
+		u.rep.Razlike = append(u.rep.Razlike, fmt.Sprintf("obavijest %d, %s, %s: %s", o.ID, p.Ime, tekstDana(p.Datum), r))
 	}
 }
 
@@ -505,8 +506,8 @@ func (u *uvozPrijava) fotografija(ctx context.Context, oid int, izvor, sid strin
 	return slikaUvoza{SlikaPrijave: sl, jpg: jpg}, true
 }
 
-// oznakaSlike je oznaka fotografije obavijesti, izvedena iz izvora, pa je
-// ista pri svakom uvozu
+// oznakaSlike je oznaka fotografije obavijesti ili obilaska, izvedena iz
+// izvora, pa je ista pri svakom uvozu
 func oznakaSlike(izvor, sid string) string {
 	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("gocop/"+izvor+"/"+sid)).String()
 }
@@ -629,30 +630,47 @@ func (u *uvozPrijava) dopuni(ctx context.Context, o obavijestRow, izvor string, 
 		u.logf(razlog, o.ID)
 		return nil
 	}
+	n, err := u.dopuniPrijavu(ctx, o, izvor, p)
+	if err != nil || n == 0 {
+		return err
+	}
+	u.rep.Slika += n
+	u.rep.Dopune = append(u.rep.Dopune, fmt.Sprintf("obavijest %d, %s, %s: %s, izvornik (PDF) izrađuje se iznova", o.ID, p.Ime, tekstDana(p.Datum), brojFotografija(n)))
+	return nil
+}
+
+// dopuniPrijavu dodaje prijavi fotografije koje joj nedostaju, iznova izradi
+// izvornik i javlja koliko ih je dodano. Pregled ih samo prebroji.
+func (u *uvozPrijava) dopuniPrijavu(ctx context.Context, o obavijestRow, izvor string, p *models.PrijavaSTerena) (int, error) {
+	if u.deps.DryRun {
+		var stize []string
+		for _, sid := range u.rep.Fotografije.zaPrijenos(slikeObavijesti(o)) {
+			stize = append(stize, oznakaSlike(izvor, sid))
+		}
+		return dopunjuje(p, stize), nil
+	}
 	slike := u.fotografije(ctx, o, izvor)
-	if !dopunjuje(p, slike) {
-		return nil
+	n := dopunjuje(p, oznakeSlika(slike))
+	if n == 0 {
+		return 0, nil
 	}
 	dopunjena := *p
 	dopunjena.Slike = nil
 	staviSlike(&dopunjena, slike)
 	if err := u.spremi(ctx, o.ID, &dopunjena, slike, nil); err != nil {
-		return err
+		return 0, err
 	}
-	n := len(slike) - len(p.Slike)
-	u.rep.Slika += n
-	u.rep.Dopunjeno++
 	u.logf(models.UzBrojHR(n,
 		"  obavijest %d: dodana je %d fotografija koja ranije nije stigla",
 		"  obavijest %d: dodane su %d fotografije koje ranije nisu stigle",
 		"  obavijest %d: dodano je %d fotografija koje ranije nisu stigle"), o.ID, n)
-	return nil
+	return n, nil
 }
 
 // trebaDopunu javlja nedostaje li prenesenoj prijavi fotografija koju bi
-// uvoz mogao preuzeti; suhi prolaz ništa ne preuzima
+// uvoz mogao preuzeti
 func (u *uvozPrijava) trebaDopunu(o obavijestRow, izvor string, p *models.PrijavaSTerena) bool {
-	return !u.deps.DryRun && u.deps.Datoteka != nil && nedostajeSlika(o, izvor, p)
+	return u.deps.Datoteka != nil && nedostajeSlika(o, izvor, p)
 }
 
 // nedostajeSlika javlja navodi li obavijest fotografiju koje na prijavi nema
@@ -682,18 +700,23 @@ func razlogBezDopune(p *models.PrijavaSTerena) string {
 	return ""
 }
 
-// dopunjuje javlja donose li preuzete fotografije nešto novo, a da prijavi
-// ništa ne oduzmu: svaka fotografija koju prijava već ima mora stići i sad,
-// inače bi novi izvornik bio bez nje
-func dopunjuje(p *models.PrijavaSTerena, slike []slikaUvoza) bool {
-	stigle := map[string]bool{}
-	for _, s := range slike {
-		stigle[s.ID] = true
-	}
+// dopunjuje je koliko novih fotografija prijava dobiva od onih koje stižu.
+// Nula je i kad bi joj se koja oduzela: svaka fotografija koju prijava već
+// ima mora stići i sad, inače bi novi izvornik bio bez nje.
+func dopunjuje(p *models.PrijavaSTerena, stize []string) int {
 	for _, sl := range p.Slike {
-		if !stigle[sl.ID] {
-			return false
+		if !slices.Contains(stize, sl.ID) {
+			return 0
 		}
 	}
-	return len(slike) > len(p.Slike)
+	return max(0, len(stize)-len(p.Slike))
+}
+
+// oznakeSlika su oznake fotografija, redom
+func oznakeSlika(slike []slikaUvoza) []string {
+	out := make([]string, 0, len(slike))
+	for _, s := range slike {
+		out = append(out, s.ID)
+	}
+	return out
 }

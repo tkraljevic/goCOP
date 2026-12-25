@@ -424,7 +424,7 @@ func TestDopunaObilaskaNeDiraPredanList(t *testing.T) {
 	var zapis []string
 	deps.Datoteka, deps.Log = slika, func(f string, a ...any) { zapis = append(zapis, fmt.Sprintf(f, a...)) }
 	rep, err := RunObilasci(ctx, jedanObilazak(), deps)
-	if err != nil || rep.Postoje != 1 || rep.Dopunjeno != 0 || len(zapis) != 1 || !strings.Contains(zapis[0], "u međuvremenu je predan") {
+	if err != nil || rep.Postoje != 1 || len(rep.Dopune) != 0 || len(zapis) != 1 || !strings.Contains(zapis[0], "u međuvremenu je predan") {
 		t.Errorf("poslije predaje: %+v, %q, %v", rep, zapis, err)
 	}
 }

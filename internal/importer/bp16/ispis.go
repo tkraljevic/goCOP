@@ -66,7 +66,7 @@ func (r Report) Ispis() string {
 // Ispis je izvješće uvoza obilazaka: sažetak i tablica po osobi i području
 func (r ObilasciReport) Ispis() string {
 	return ispisPoOsobi{sto: "Obilasci iz BP16", pregled: r.DryRun, sazetak: r.Summary(), osobe: r.PoOsobi(), preskoceno: r.Nepoznati, spojenaImena: r.SpojenaImena,
-		razlike: r.Razlike, fotografije: r.Fotografije, neprenesene: r.Neprenesene, upozorenja: r.Upozorenja}.String()
+		razlike: r.Razlike, dopune: r.Dopune, fotografije: r.Fotografije, neprenesene: r.Neprenesene, upozorenja: r.Upozorenja}.String()
 }
 
 // Ispis je izvješće uvoza prijava: sažetak i tablica po osobi i području
@@ -76,7 +76,7 @@ func (r PrijaveReport) Ispis() string {
 		upozorenja = append(slices.Clone(upozorenja), fmt.Sprintf("skenovi potpisanih ispisa se ne prenose (%d). Ostaju samo u staroj evidenciji, pa ih sačuvaj prije nego što se ugasi", r.SkenovaOstaje))
 	}
 	return ispisPoOsobi{sto: "Prijave s terena iz BP16", pregled: r.DryRun, sazetak: r.Summary(), osobe: r.PoOsobi(), preskoceno: r.Nepoznati, spojenaImena: r.SpojenaImena,
-		razlike: r.Razlike, fotografije: r.Fotografije, neprenesene: r.Neprenesene, upozorenja: upozorenja}.String()
+		razlike: r.Razlike, dopune: r.Dopune, fotografije: r.Fotografije, neprenesene: r.Neprenesene, upozorenja: upozorenja}.String()
 }
 
 // ispisPoOsobi je izvješće obilazaka ili prijava
@@ -88,6 +88,7 @@ type ispisPoOsobi struct {
 	preskoceno   map[string]int
 	spojenaImena []string
 	razlike      []string
+	dopune       []string
 	fotografije  Fotografije
 	neprenesene  []string
 	upozorenja   []string
@@ -104,6 +105,7 @@ func (i ispisPoOsobi) String() string {
 	popis(&b, "Preskočeno", brojevi(i.preskoceno))
 	popis(&b, "Ime se razlikuje samo razmakom ili zapisom slova", i.spojenaImena)
 	popis(&b, "Uvezeno prije, u goCOP-u ostaje kako jest", prvih(i.razlike))
+	popis(&b, "Uvezeno prije, dobiva fotografije koje ranije nisu stigle", prvih(i.dopune))
 	i.fotografije.ispis(&b)
 	popis(&b, "Nije preneseno", prvih(i.neprenesene))
 	popis(&b, "Upozorenje", i.upozorenja)

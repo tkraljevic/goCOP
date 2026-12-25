@@ -87,7 +87,7 @@ type ObilasciReport struct {
 	Ukupno, Upisano, Postoje, Preskoceno, BezKorisnika  int
 	Listova, SOdgovorom, BezOdgovora, Slika, SObuhvatom int
 	VrijemeIzEvidencije, VrijemeIzArhive                int
-	Dopunjeno                                           int // preneseni obilasci kojima su stigle fotografije, broje se i pod Postoje
+	Dopune                                              []string // preneseni obilasci kojima se dodaju fotografije, broje se i pod Postoje
 	// NaPredanomListu su obilasci dana za koji je vodočuvar u goCOP-u već
 	// predao svoj list, a Obrisano obilasci dana kojem je list ondje obrisan;
 	// uvoz ih preskače
@@ -107,7 +107,8 @@ func (r ObilasciReport) Summary() string {
 	return fmt.Sprintf("%d obilazaka: %d %s, %d već postoji, %d još u planu, %d preskočeno zbog osobe; %d listova, %d s odgovorom, %d bez odgovora, %d fotografija, %d s ucrtanim obuhvatom",
 		r.Ukupno, r.Upisano, upisanoIliZaUpis(r.DryRun), r.Postoje, r.Preskoceno, r.BezKorisnika, r.Listova, r.SOdgovorom, r.BezOdgovora, r.Slika, r.SObuhvatom) +
 		fmt.Sprintf("; vrijeme: %d iz evidencije, %d iz arhive", r.VrijemeIzEvidencije, r.VrijemeIzArhive) +
-		akoIma(", na danima kojima je list već predan %d", r.NaPredanomListu) + akoIma(tekstObrisano, r.Obrisano) + akoIma(tekstRazlika, len(r.Razlike))
+		akoIma(", na danima kojima je list već predan %d", r.NaPredanomListu) + akoIma(tekstObrisano, r.Obrisano) + akoIma(tekstRazlika, len(r.Razlike)) +
+		akoIma(tekstDopuna, len(r.Dopune))
 }
 
 // PoOsobi je tablica upisanog po osobi i branjenom području
@@ -489,20 +490,35 @@ func (u *uvozObilazaka) dopuni(ctx context.Context, o obilazakRow, izvor string,
 	if err != nil || l == nil {
 		return err
 	}
-	prilozi, bajtovi := fotografijeObilaska(ctx, u.deps, o, izvor, z.ID, priloziZadatka(l, z.ID), u.neprenesena)
-	if len(prilozi) == 0 {
-		return nil
-	}
-	if err := dodajFotografije(ctx, u.deps.Vodocuvar, l, prilozi, bajtovi); err != nil {
+	n, err := u.dopuniList(ctx, o, izvor, z, l)
+	if err != nil || n == 0 {
 		return err
 	}
-	u.rep.Slika += len(prilozi)
-	u.rep.Dopunjeno++
+	u.rep.Slika += n
+	u.rep.Dopune = append(u.rep.Dopune, fmt.Sprintf("obilazak %d, %s, %s: %s", o.ID, ime, o.Datum, brojFotografija(n)))
+	return nil
+}
+
+// dopuniList dodaje na list fotografije koje obilasku nedostaju i javlja
+// koliko ih je. Pregled ih samo prebroji.
+func (u *uvozObilazaka) dopuniList(ctx context.Context, o obilazakRow, izvor string, z *models.Zadatak, l *models.VodocuvarskiList) (int, error) {
+	ima := priloziZadatka(l, z.ID)
+	if u.deps.DryRun {
+		nove := slices.DeleteFunc(navedene(o.Foto1, o.Foto2, o.Foto3), func(id string) bool { return ima[oznakaSlike(izvor, id)] })
+		return u.rep.Fotografije.broj(nove), nil
+	}
+	prilozi, bajtovi := fotografijeObilaska(ctx, u.deps, o, izvor, z.ID, ima, u.neprenesena)
+	if len(prilozi) == 0 {
+		return 0, nil
+	}
+	if err := dodajFotografije(ctx, u.deps.Vodocuvar, l, prilozi, bajtovi); err != nil {
+		return 0, err
+	}
 	u.logf(models.UzBrojHR(len(prilozi),
 		"  obilazak %d: dodana je %d fotografija koja ranije nije stigla",
 		"  obilazak %d: dodane su %d fotografije koje ranije nisu stigle",
 		"  obilazak %d: dodano je %d fotografija koje ranije nisu stigle"), o.ID, len(prilozi))
-	return nil
+	return len(prilozi), nil
 }
 
 // listObilaska je list na koji je obilazak prenesen, a nil kad nema što
@@ -534,10 +550,9 @@ func (u *uvozObilazaka) listObilaska(ctx context.Context, o obilazakRow, z *mode
 }
 
 // imaStoDopuniti javlja može li ponovni uvoz obilasku donijeti
-// fotografije: obilazak ih ima i ima ih odakle preuzeti. Suhi prolaz ništa
-// ne dopunjuje, pa ni list ne čita.
+// fotografije: obilazak ih ima i ima ih odakle preuzeti
 func (u *uvozObilazaka) imaStoDopuniti(o obilazakRow) bool {
-	return !u.deps.DryRun && u.deps.Datoteka != nil && o.Foto1+o.Foto2+o.Foto3 != ""
+	return u.deps.Datoteka != nil && o.Foto1+o.Foto2+o.Foto3 != ""
 }
 
 // priloziZadatka su oznake fotografija koje zadatak već ima na listu
@@ -576,7 +591,7 @@ func fotografijeObilaska(ctx context.Context, deps ObilasciDeps, o obilazakRow, 
 	var prilozi []models.PrilogLista
 	var bajtovi [][]byte
 	for _, fid := range []string{o.Foto1, o.Foto2, o.Foto3} {
-		id := uuid.NewSHA1(uuid.NameSpaceURL, []byte("gocop/"+izvor+"/"+fid)).String()
+		id := oznakaSlike(izvor, fid)
 		if fid == "" || ima[id] {
 			continue
 		}

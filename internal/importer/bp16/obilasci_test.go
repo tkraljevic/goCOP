@@ -243,7 +243,7 @@ func TestUvozObilazaka(t *testing.T) {
 	// fotografije koje nisu stigle traže se opet
 	dohvaceno = nil
 	rep, err = RunObilasci(ctx, izvorObilazaka(), deps)
-	if err != nil || rep.Postoje != 4 || rep.Upisano != 0 || rep.Listova != 0 || rep.Preskoceno != 1 || rep.BezKorisnika != 1 || rep.Slika != 0 || rep.Dopunjeno != 0 {
+	if err != nil || rep.Postoje != 4 || rep.Upisano != 0 || rep.Listova != 0 || rep.Preskoceno != 1 || rep.BezKorisnika != 1 || rep.Slika != 0 || len(rep.Dopune) != 0 {
 		t.Fatalf("ponovni uvoz: %+v, %v", rep, err)
 	}
 	if strings.Join(dohvaceno, " ") != "f-nema? f-kriva?" {
@@ -630,9 +630,17 @@ func TestPonovniUvozDohvacaFotografijuObilaska(t *testing.T) {
 	}
 	prije, _ := repo.ZadatakPoIzvoru(ctx, "bp16:evidencije_obilaska:1")
 
+	// pregled najavi dopunu, a ništa ne dohvaća ni ne mijenja
 	nema, dohvaceno, zapisnik = nil, nil, nil
+	deps.DryRun = true
 	rep, err := RunObilasci(ctx, dvaObilaska(), deps)
-	if err != nil || rep.Postoje != 2 || rep.Dopunjeno != 1 || rep.Slika != 1 || rep.Upisano != 0 || rep.Listova != 0 {
+	if err != nil || rep.Postoje != 2 || len(rep.Dopune) != 1 || rep.Slika != 1 || len(dohvaceno) != 0 ||
+		!strings.Contains(rep.Ispis(), "Uvezeno prije, dobiva fotografije koje ranije nisu stigle: obilazak 1, Ana Anić, 2025-05-10: 1 fotografija\n") {
+		t.Fatalf("pregled: %v, dohvaćeno %v\n%s", err, dohvaceno, rep.Ispis())
+	}
+	deps.DryRun = false
+	rep, err = RunObilasci(ctx, dvaObilaska(), deps)
+	if err != nil || rep.Postoje != 2 || len(rep.Dopune) != 1 || rep.Slika != 1 || rep.Upisano != 0 || rep.Listova != 0 {
 		t.Fatalf("ponovni uvoz: %+v, %v", rep, err)
 	}
 	if strings.Join(dohvaceno, " ") != "f2" {
@@ -659,14 +667,14 @@ func TestPonovniUvozDohvacaFotografijuObilaska(t *testing.T) {
 
 	// kad su sve fotografije stigle, ništa se više ne traži
 	dohvaceno = nil
-	if rep, err := RunObilasci(ctx, dvaObilaska(), deps); err != nil || rep.Postoje != 2 || rep.Dopunjeno != 0 || len(dohvaceno) != 0 {
+	if rep, err := RunObilasci(ctx, dvaObilaska(), deps); err != nil || rep.Postoje != 2 || len(rep.Dopune) != 0 || len(dohvaceno) != 0 {
 		t.Errorf("treći uvoz: %+v, %v, dohvaćeno %v", rep, err, dohvaceno)
 	}
 }
 
 // Greška dnevnika pri dopuni prekida uvoz i kaže gdje je stao, a list ne
-// dobije opis fotografije koja nije spremljena. Suhi prolaz, uvoz bez
-// dohvata datoteka i obilazak bez fotografija list ne čitaju.
+// dobije opis fotografije koja nije spremljena. Uvoz bez dohvata
+// datoteka i obilazak bez fotografija list ne čitaju.
 func TestDopunaObilaskaGreske(t *testing.T) {
 	ctx := context.Background()
 	prenesen := func(t *testing.T) (*lazniDnevnik, ObilasciDeps) {
@@ -690,7 +698,7 @@ func TestDopunaObilaskaGreske(t *testing.T) {
 		d, deps := prenesen(t)
 		d.greska = greska
 		rep, err := RunObilasci(ctx, jedanObilazak(), deps)
-		if err == nil || err.Error() != poruka || rep.Dopunjeno != 0 {
+		if err == nil || err.Error() != poruka || len(rep.Dopune) != 0 {
 			t.Errorf("%s: %+v, %v", greska, rep, err)
 		}
 		if len(d.listovi[0].Prilozi) != 0 {
@@ -701,22 +709,21 @@ func TestDopunaObilaskaGreske(t *testing.T) {
 	// list obilaska više ne postoji: nema na što dodati
 	d, deps := prenesen(t)
 	d.listovi = nil
-	if rep, err := RunObilasci(ctx, jedanObilazak(), deps); err != nil || rep.Postoje != 1 || rep.Dopunjeno != 0 || len(d.prilozi) != 0 {
+	if rep, err := RunObilasci(ctx, jedanObilazak(), deps); err != nil || rep.Postoje != 1 || len(rep.Dopune) != 0 || len(d.prilozi) != 0 {
 		t.Errorf("bez lista: %+v, %v", rep, err)
 	}
 
-	// suhi prolaz, bez dohvata datoteka i bez fotografija list se ne čita
+	// bez dohvata datoteka i bez fotografija list se ne čita
 	bezFotografija := jedanObilazak()
 	bezFotografija.zbirke["evidencije_obilaska"] = raw(`{"id_obilasci":1,"status":"arhivirano","user_created":"u-1","dodijeljeno":"u-1","datum":"2025-05-10","opis_aktivnosti":"Obilazak nasipa"}`)
 	for ime, izmijeni := range map[string]func(*ObilasciDeps) probniIzvor{
-		"suhi prolaz":     func(d *ObilasciDeps) probniIzvor { d.DryRun = true; return jedanObilazak() },
 		"bez datoteka":    func(d *ObilasciDeps) probniIzvor { d.Datoteka = nil; return jedanObilazak() },
 		"bez fotografija": func(*ObilasciDeps) probniIzvor { return bezFotografija },
 	} {
 		d, deps := prenesen(t)
 		d.greska = "oznaka"
 		src := izmijeni(&deps)
-		if rep, err := RunObilasci(ctx, src, deps); err != nil || rep.Postoje != 1 || rep.Dopunjeno != 0 {
+		if rep, err := RunObilasci(ctx, src, deps); err != nil || rep.Postoje != 1 || len(rep.Dopune) != 0 {
 			t.Errorf("%s: %+v, %v", ime, rep, err)
 		}
 	}
@@ -747,7 +754,7 @@ func TestDopunaObilaskaIdeNaListZadatka(t *testing.T) {
 	deps.Log = func(f string, a ...any) { zapisnik = append(zapisnik, fmt.Sprintf(f, a...)) }
 
 	rep, err := RunObilasci(ctx, jedanObilazak(), deps)
-	if err != nil || rep.Postoje != 1 || rep.Dopunjeno != 1 || rep.Slika != 1 {
+	if err != nil || rep.Postoje != 1 || len(rep.Dopune) != 1 || rep.Slika != 1 {
 		t.Fatalf("ponovni uvoz: %+v, %v", rep, err)
 	}
 	if len(d.listovi[0].Prilozi) != 0 {
@@ -764,7 +771,7 @@ func TestDopunaObilaskaIdeNaListZadatka(t *testing.T) {
 	// zadatak je maknut s lista: fotografija koja mu nedostaje ne ide nikamo
 	d.listovi[1].Zadaci, d.listovi[1].Prilozi, d.prilozi, zapisnik = nil, nil, nil, nil
 	rep, err = RunObilasci(ctx, jedanObilazak(), deps)
-	if err != nil || rep.Postoje != 1 || rep.Dopunjeno != 0 || rep.Slika != 0 || len(d.prilozi) != 0 ||
+	if err != nil || rep.Postoje != 1 || len(rep.Dopune) != 0 || rep.Slika != 0 || len(d.prilozi) != 0 ||
 		len(d.listovi[0].Prilozi)+len(d.listovi[1].Prilozi) != 0 {
 		t.Errorf("zadatak nije na listu: %+v, %v, prilozi %v", rep, err, d.prilozi)
 	}
@@ -775,7 +782,7 @@ func TestDopunaObilaskaIdeNaListZadatka(t *testing.T) {
 	// lista obilaska više nema: ni prvi list dana ne dobije fotografiju
 	d.listovi, zapisnik = d.listovi[:1], nil
 	rep, err = RunObilasci(ctx, jedanObilazak(), deps)
-	if err != nil || rep.Postoje != 1 || rep.Dopunjeno != 0 || len(d.prilozi) != 0 || len(d.listovi[0].Prilozi) != 0 {
+	if err != nil || rep.Postoje != 1 || len(rep.Dopune) != 0 || len(d.prilozi) != 0 || len(d.listovi[0].Prilozi) != 0 {
 		t.Errorf("bez lista obilaska: %+v, %v, prilozi %v", rep, err, d.prilozi)
 	}
 	if z := strings.Join(zapisnik, "\n"); z != "  obilazak 1: list na koji je prenesen više ne postoji, pa fotografije koje nedostaju nisu dodane" {

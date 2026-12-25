@@ -561,23 +561,39 @@ func TestPonovniUvozDohvacaFotografijuObavijesti(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// suhi prolaz i uvoz bez dohvata datoteka ne traže ništa
+	// pregled najavi što će se dopuniti, a ništa ne dohvaća. Nacrt i
+	// urudžbirana prijava ne dopunjuju se; koje fotografije Directus neće
+	// dati, pregled ne zna.
 	nema, dohvaceno = map[string]bool{"s5": true, "s8": true}, nil
 	deps.DryRun = true
 	rep, err := RunPrijave(ctx, src, deps)
-	deps.DryRun = false
-	if err != nil || rep.Postoje != 5 || rep.Dopunjeno != 0 || len(dohvaceno) != 0 {
-		t.Fatalf("suhi prolaz: %+v, %v, dohvaćeno %v", rep, err, dohvaceno)
+	if err != nil || rep.Postoje != 5 || len(rep.Dopune) != 3 || rep.Slika != 3 || len(dohvaceno) != 0 {
+		t.Fatalf("pregled: %+v, %v, dohvaćeno %v", rep, err, dohvaceno)
 	}
+	if ispis := rep.Ispis(); !strings.Contains(ispis, "Uvezeno prije, dobiva fotografije koje ranije nisu stigle: obavijest 60, Marko Markić, 10. 7. 2024.: 1 fotografija, izvornik (PDF) izrađuje se iznova\n") {
+		t.Errorf("pregled dopune:\n%s", ispis)
+	}
+	// uz provjeru mape pregled zna i koje fotografije neće stići
+	saProvjerom := deps
+	saProvjerom.ProvjeriFotografiju = func(id string) error {
+		if nema[id] {
+			return errors.New("nema datoteke")
+		}
+		return nil
+	}
+	if rep, err := RunPrijave(ctx, src, saProvjerom); err != nil || len(rep.Dopune) != 1 || rep.Slika != 1 {
+		t.Errorf("pregled uz provjeru: %+v, %v", rep, err)
+	}
+	deps.DryRun = false
 	bezDatoteka := deps
 	bezDatoteka.Datoteka = nil
-	if rep, err := RunPrijave(ctx, src, bezDatoteka); err != nil || rep.Postoje != 5 || rep.Dopunjeno != 0 {
+	if rep, err := RunPrijave(ctx, src, bezDatoteka); err != nil || rep.Postoje != 5 || len(rep.Dopune) != 0 {
 		t.Fatalf("bez dohvata datoteka: %+v, %v", rep, err)
 	}
 
 	zapisnik = nil
 	rep, err = RunPrijave(ctx, src, deps)
-	if err != nil || rep.Postoje != 5 || rep.Dopunjeno != 1 || rep.Slika != 1 || rep.Upisano != 0 {
+	if err != nil || rep.Postoje != 5 || len(rep.Dopune) != 1 || rep.Slika != 1 || rep.Upisano != 0 {
 		t.Fatalf("ponovni uvoz: %+v, %v", rep, err)
 	}
 	p := prijava(60)
@@ -623,7 +639,7 @@ func TestPonovniUvozDohvacaFotografijuObavijesti(t *testing.T) {
 
 	// kad stignu sve, dopuni se i prijava 63; potpuna prijava 60 ne traži ništa
 	dohvaceno = nil
-	if rep, err := RunPrijave(ctx, src, deps); err != nil || rep.Dopunjeno != 2 || rep.Slika != 2 {
+	if rep, err := RunPrijave(ctx, src, deps); err != nil || len(rep.Dopune) != 2 || rep.Slika != 2 {
 		t.Fatalf("treći uvoz: %+v, %v", rep, err)
 	}
 	if got := strings.Join(dohvaceno, " "); got != "s5 s6 s7 s8" {

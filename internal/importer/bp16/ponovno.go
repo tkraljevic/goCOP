@@ -90,6 +90,9 @@ func tekstBroja(n *int) string {
 // tekstTrenutka je „10. 5. 2025. 07:00” po našem vremenu
 func tekstTrenutka(t time.Time) string { return t.In(models.Zagreb).Format("2. 1. 2006. 15:04") }
 
+// tekstDana je „10. 5. 2025.” po našem vremenu
+func tekstDana(t time.Time) string { return t.In(models.Zagreb).Format("2. 1. 2006.") }
+
 // poljaOcitanja su podaci očitanja koje evidencija nosi, iz BP16 i iz goCOP-a
 func poljaOcitanja(b, g *models.Reading) []polje {
 	return []polje{
@@ -352,6 +355,7 @@ func nosiPodatke(rd models.Reading) bool {
 const (
 	tekstObrisano = ", obrisano u goCOP-u %d"
 	tekstRazlika  = ", uvezeno prije, a razlikuje se od BP16 %d"
+	tekstDopuna   = ", uvezeno prije, a dobiva fotografije %d"
 )
 
 // opisPreskocenog je dio sažetka o obrisanom, istom trenutku, krivim
