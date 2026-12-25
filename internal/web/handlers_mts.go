@@ -496,15 +496,8 @@ func (h *MtsHandler) HandleSavePromet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	f := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
 	u := noviUpisaniBrojevi(r)
-	z := service.Zahvat{Vrsta: f("vrsta"), SkladisteID: id, VrstaID: f("sredstvo"), Oblik: f("oblik"), UOblik: f("u_oblik"),
-		NaSkladisteID: f("na_skladiste"), SectionCode: f("dionica"), StructureID: f("objekt"), Mjesto: f("mjesto"), JournalID: f("obrana"),
-		Nalozio: f("nalozio"), Preuzeo: f("preuzeo"), Dokument: f("dokument"), Napomena: f("napomena")}
-	z.AreaID, _ = strconv.Atoi(f("podrucje"))
-	if t, err := time.ParseInLocation("2006-01-02", f("datum"), models.Zagreb); err == nil {
-		z.Datum = t
-	}
+	z := zahvatIzObrasca(r, id)
 	if krivo := h.kolicineZahvata(r, u, &z); krivo != "" {
 		h.ponoviObrazacZahvata(w, r, data, z, u, krivo)
 		return
@@ -530,8 +523,31 @@ func (h *MtsHandler) HandleSavePromet(w http.ResponseWriter, r *http.Request) {
 	redirectWith(w, r, "/sredstva/skladista/"+id+"?potvrda="+veza, "success", poruka+" je upisano."+upozorenje)
 }
 
-// kolicineZahvata čita količinu i oštećeno, a vraća poruku kad se neko ne
-// prima. Oba se polja čitaju uvijek: obrazac se vraća s oba upisana.
+// zahvatIzObrasca čita polja zahvata iz obrasca; polja prijenosa te mjesta i
+// obrane čitaju se samo za vrste zahvata kojima trebaju.
+func zahvatIzObrasca(r *http.Request, skladisteID string) service.Zahvat {
+	f := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
+	z := service.Zahvat{
+		Vrsta: f("vrsta"), SkladisteID: skladisteID, VrstaID: f("sredstvo"), Oblik: f("oblik"), UOblik: f("u_oblik"),
+		Nalozio: f("nalozio"), Preuzeo: f("preuzeo"), Dokument: f("dokument"), Napomena: f("napomena"),
+	}
+	if z.Vrsta == models.PrometPrijenos {
+		z.NaSkladisteID = f("na_skladiste")
+	}
+	if service.ZahvatImaTeren(z.Vrsta) {
+		if areaID, err := strconv.Atoi(f("podrucje")); err == nil {
+			z.AreaID = areaID
+		}
+		z.SectionCode, z.StructureID, z.Mjesto, z.JournalID = f("dionica"), f("objekt"), f("mjesto"), f("obrana")
+	}
+	if t, err := time.ParseInLocation("2006-01-02", f("datum"), models.Zagreb); err == nil {
+		z.Datum = t
+	}
+	return z
+}
+
+// kolicineZahvata čita količinu i oštećeno (samo za pražnjenje), a vraća
+// poruku kad se neko ne prima.
 func (h *MtsHandler) kolicineZahvata(r *http.Request, u *upisaniBrojevi, z *service.Zahvat) string {
 	jedinica := h.jedinicaVrste(r.Context(), z.VrstaID)
 	naTerenu := jedinica
@@ -543,7 +559,7 @@ func (h *MtsHandler) kolicineZahvata(r *http.Request, u *upisaniBrojevi, z *serv
 	if z.Kolicina = k; krivo != "" {
 		poruke = append(poruke, krivo)
 	}
-	if u.tekst("osteceno") != "" {
+	if z.Vrsta == models.PrometPraznjenje && u.tekst("osteceno") != "" {
 		if z.Osteceno, krivo = u.kolicina("osteceno", "Od toga oštećeno", jedinica, "3 ili ostavi prazno"); krivo != "" {
 			poruke = append(poruke, krivo)
 		}

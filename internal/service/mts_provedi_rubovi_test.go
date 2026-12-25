@@ -195,3 +195,32 @@ func TestProvediOdbijaOsnovnoZaSredstvoSOblicima(t *testing.T) {
 		t.Errorf("jedan oblik: %q", got)
 	}
 }
+
+func TestProvediZanemarujeTerenIObranuKadNeTrebaju(t *testing.T) {
+	s, sk, ctx, _, uprava := pripremiMts(t)
+	pero := mpPperic()
+	drugo := &models.Skladiste{Sektor: "B", AreaID: 34, Naziv: "Skladište Drugovo", Aktivno: true}
+	if err := s.SpremiSkladiste(ctx, uprava, drugo); err != nil {
+		t.Fatal(err)
+	}
+	for _, z := range []Zahvat{
+		{Vrsta: models.PrometPocetno, SkladisteID: sk.ID, VrstaID: mpLopata, Kolicina: 20,
+			AreaID: 34, SectionCode: "NEPOSTOJI", StructureID: "los-id", Mjesto: "kod ustave", JournalID: "obr-1"},
+		{Vrsta: models.PrometPrimka, SkladisteID: sk.ID, VrstaID: mpLopata, Kolicina: 10,
+			AreaID: 34, SectionCode: "NEPOSTOJI", StructureID: "los-id", Mjesto: "kod ustave", JournalID: "obr-1"},
+		{Vrsta: models.PrometPrijenos, SkladisteID: sk.ID, NaSkladisteID: drugo.ID, VrstaID: mpLopata, Kolicina: 5,
+			AreaID: 34, SectionCode: "NEPOSTOJI", StructureID: "los-id", Mjesto: "kod ustave", JournalID: "obr-1"},
+		{Vrsta: models.PrometOtpis, SkladisteID: sk.ID, VrstaID: mpLopata, Kolicina: 3,
+			AreaID: 34, SectionCode: "NEPOSTOJI", StructureID: "los-id", Mjesto: "kod ustave", JournalID: "obr-1"},
+	} {
+		redci, err := s.Provedi(ctx, pero, uprava, z)
+		if err != nil {
+			t.Fatalf("%s sa skrivenim poljima terena: %v", z.Vrsta, err)
+		}
+		for _, r := range redci {
+			if r.JournalID != "" || r.AreaID != 0 || r.SectionCode != "" || r.StructureID != "" || r.Mjesto != "" {
+				t.Errorf("%s nosi skriveno polje terena/obrane: %+v", z.Vrsta, r)
+			}
+		}
+	}
+}

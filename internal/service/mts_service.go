@@ -561,18 +561,11 @@ func (s *MtsService) Provedi(ctx context.Context, u *models.User, perms *models.
 	veza := uuid.New().String()
 	osnova.VezaID = veza
 
-	// mjesto na terenu, kad ga zahvat ima; povrat, utrošak, punjenje i
-	// pražnjenje bez obrane dobivaju obranu robe koja ondje stoji
-	naTeren := z.AreaID > 0 || z.SectionCode != "" || z.StructureID != "" || strings.TrimSpace(z.Mjesto) != ""
-	var teren models.MjestoTerena
-	switch z.Vrsta {
-	case models.PrometIzdano, models.PrometPovrat, models.PrometUtrosak:
-		naTeren = true
-	}
-	if naTeren {
-		if teren, err = s.terenZahvata(ctx, &z, sk.Sektor); err != nil {
-			return nil, err
-		}
+	// mjesto na terenu i obrana čitaju se samo za zahvate kojima trebaju;
+	// povrat, utrošak, punjenje i pražnjenje bez obrane dobivaju obranu robe koja ondje stoji
+	teren, naTeren, err := s.razrijesiTeren(ctx, &z, sk.Sektor)
+	if err != nil {
+		return nil, err
 	}
 	osnova.JournalID = z.JournalID
 	naTerenu := func(p *models.Promet) {
@@ -742,6 +735,38 @@ func naziviDozvoljenihOblika(vrsta *models.VrstaSredstva) string {
 		return nazivi[0]
 	}
 	return strings.Join(nazivi[:len(nazivi)-1], ", ") + " ili " + nazivi[len(nazivi)-1]
+}
+
+// ZahvatImaTeren javlja može li vrsta zahvata imati mjesto na terenu i obranu.
+func ZahvatImaTeren(vrsta string) bool {
+	switch vrsta {
+	case models.PrometIzdano, models.PrometPovrat, models.PrometUtrosak, models.PrometPunjenje, models.PrometPraznjenje:
+		return true
+	}
+	return false
+}
+
+func imaPodatkeTerena(z Zahvat) bool {
+	return z.AreaID > 0 || z.SectionCode != "" || z.StructureID != "" || strings.TrimSpace(z.Mjesto) != ""
+}
+
+func zahvatTraziTeren(vrsta string) bool {
+	return vrsta == models.PrometIzdano || vrsta == models.PrometPovrat || vrsta == models.PrometUtrosak
+}
+
+// razrijesiTeren čita mjesto na terenu i obranu samo za zahvate kojima trebaju;
+// za ostale briše polja terena i obranu.
+func (s *MtsService) razrijesiTeren(ctx context.Context, z *Zahvat, sektor string) (models.MjestoTerena, bool, error) {
+	if !ZahvatImaTeren(z.Vrsta) {
+		z.AreaID, z.SectionCode, z.StructureID, z.Mjesto, z.JournalID = 0, "", "", "", ""
+		return models.MjestoTerena{}, false, nil
+	}
+	if !zahvatTraziTeren(z.Vrsta) && !imaPodatkeTerena(*z) {
+		z.JournalID = ""
+		return models.MjestoTerena{}, false, nil
+	}
+	teren, err := s.terenZahvata(ctx, z, sektor)
+	return teren, true, err
 }
 
 // kolicinaTekst piše količinu bez suvišnih nula, sa zarezom i razmakom
