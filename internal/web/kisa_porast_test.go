@@ -1,10 +1,12 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -159,7 +161,7 @@ func posluziteljSVisokomVodom(t *testing.T, sDnevnom bool) (*Server, time.Time) 
 		}}, izdano
 }
 
-// Kartica i stranica Prognoze imaju isti vrh i kad letva u satu izdanja još
+// Kartica, graf letve i stranica Prognoze imaju isti vrh i kad letva u satu izdanja još
 // nije javila mjerenje: o zadnjem mjerenju ovisi od kojeg dana vrijedi dnevna
 // prognoza, pa ga i kartica mora uzeti. Isto vrijedi za izdanje bez dnevne.
 func TestKarticaIStranicaPrognozeIstiVrh(t *testing.T) {
@@ -174,6 +176,14 @@ func TestKarticaIStranicaPrognozeIstiVrh(t *testing.T) {
 		l := p.Slivovi[0].Letve[0]
 		if !p.Izdano.Equal(izdano) || !l.Ima || l.Od+l.Cm != cijeliCm(vrh) {
 			t.Errorf("s dnevnom %v: kartica %+v (izdano %v), vrh stranice %v", sDnevnom, l, p.Izdano, vrh)
+		}
+		graf := s.prognozeH.PrikazZaLetvu(context.Background(), "osijek", "vodostaj")
+		if graf == nil || graf.Tocke[0].Vrijednost != 75 {
+			t.Fatalf("s dnevnom %v: graf %+v", sDnevnom, graf)
+		}
+		vrhGrafa := slices.MaxFunc(graf.Tocke, func(a, b TockaPrognoze) int { return cmp.Compare(a.Vrijednost, b.Vrijednost) })
+		if vrhGrafa.Vrijednost != vrh {
+			t.Errorf("s dnevnom %v: vrh grafa %v, vrh stranice %v", sDnevnom, vrhGrafa.Vrijednost, vrh)
 		}
 	}
 }

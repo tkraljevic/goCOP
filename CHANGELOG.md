@@ -66,6 +66,8 @@ pročitati.
   više nisu odrezani.
 - **Letvica.** Uz zadnje očitanje kaže i led. Kad skupni upis stane na pola,
   kaže koliko je upisano. Za ključ koji više ne vrijedi piše kako napraviti nov.
+- **Graf letve.** Prognoza na grafu ista je kao u tablici i dok letva kasni s
+  mjerenjem.
 - **Popis računala.** U Stanju razmjene vidi se i računalo primljeno na daljinu.
   Naziv upiše samo, nakon prvih razmjena. Ponovno uparivanje ne briše naziv
   koji je računalo već imalo.

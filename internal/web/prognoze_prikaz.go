@@ -583,11 +583,15 @@ func (h *PrognozeHandler) PrikazZaLetvu(ctx context.Context, letva, velicina str
 	if err != nil || len(letve) == 0 {
 		return nil
 	}
-	n, ima := h.nizoviIzdanja(ctx, c, izdano, letve, h.postaje(ctx)).nizovi[letva]
+	// Niz ovisi o zadnjem mjerenju (sadaIzdanja), a točka u satu izdanja
+	// ostaje iz izdanja: starije mjerenje ondje bi bilo na krivom satu.
+	sada, postaje := sadaLetve(letve, letva, velicina), h.postaje(ctx)
+	h.sadaIzdanja(ctx, postaje, letve, c, izdano)
+	n, ima := h.nizoviIzdanja(ctx, c, izdano, letve, postaje).nizovi[letva]
 	if !ima {
 		return nil
 	}
-	p := prognozaIzNiza(izdano, sadaLetve(letve, letva, velicina), n.uVelicini(velicina))
+	p := prognozaIzNiza(izdano, sada, n.uVelicini(velicina))
 	if p == nil {
 		return nil
 	}
