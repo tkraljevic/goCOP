@@ -42,8 +42,7 @@ func (p *Posao) pisi(format string, a ...any) {
 // Vraća opise preskočenih datoteka; greška znači da zapis nije uspio.
 func (p *Posao) Uvezi(datoteke []Datoteka) ([]string, error) {
 	var nizovi []*Sadrzaj
-	var krivulje *Sadrzaj
-	var krivuljeIzvornik []byte
+	var krivulje []krivuljaIzvoz
 	var profili []*Sadrzaj
 	var preskoceno []string
 	var mjerenja []Mjerenje
@@ -98,9 +97,7 @@ func (p *Posao) Uvezi(datoteke []Datoteka) ([]string, error) {
 			vidjeniProfili[s.Profil.Datum] = len(profili)
 			profili = append(profili, s)
 		case s.Krivulje != nil:
-			if krivulje == nil || len(s.Krivulje) > len(krivulje.Krivulje) {
-				krivulje, krivuljeIzvornik = s, sirovo
-			}
+			krivulje = append(krivulje, krivuljaIzvoz{s: s, izvornik: sirovo})
 		case len(s.Niz) > 0:
 			nizovi = append(nizovi, s)
 		default:
@@ -119,8 +116,8 @@ func (p *Posao) Uvezi(datoteke []Datoteka) ([]string, error) {
 			return preskoceno, err
 		}
 	}
-	if krivulje != nil {
-		if err := p.Krivulje(krivulje, krivuljeIzvornik); err != nil {
+	if len(krivulje) > 0 {
+		if err := p.krivulje(krivulje); err != nil {
 			return preskoceno, err
 		}
 	}
@@ -277,30 +274,86 @@ func (p *Posao) Niz(s *Sadrzaj) error {
 	return nil
 }
 
-// Krivulje spaja krivulje izvoza sa zatečenom datotekom letve (SpojiKrivulje)
-// i čuva izvornik. Proba samo kaže što bi se promijenilo.
+// Krivulje spaja krivulje jednog izvoza sa zatečenom datotekom letve i čuva
+// izvornik. Proba samo kaže što bi se promijenilo.
 func (p *Posao) Krivulje(s *Sadrzaj, izvornik []byte) error {
+	return p.krivulje([]krivuljaIzvoz{{s: s, izvornik: izvornik}})
+}
+
+// krivuljaIzvoz je jedan izvoz krivulja protoka sa svojim izvornikom.
+type krivuljaIzvoz struct {
+	s        *Sadrzaj
+	izvornik []byte
+}
+
+// krivulje spaja sve izvoze krivulja protoka, redom po početku, u jednu
+// datoteku i zapiše je jednom.
+func (p *Posao) krivulje(izvozi []krivuljaIzvoz) error {
+	sort.SliceStable(izvozi, func(i, j int) bool {
+		return pocetakKrivulja(izvozi[i].s).Before(pocetakKrivulja(izvozi[j].s))
+	})
 	ime := fmt.Sprintf("hq/%s_hq_krivulje.csv", p.Letva)
+	put := filepath.Join(p.Cilj, ime)
+	var csv []byte
+	for i, iz := range izvozi {
+		p.pisiKrivulje(iz.s, ime)
+		var sp SpojeneKrivulje
+		var err error
+		if i == 0 {
+			sp, err = SpojiSDatotekom(put, iz.s)
+		} else {
+			sp, err = SpojiKrivulje(csv, iz.s)
+		}
+		if err != nil {
+			return err
+		}
+		p.pisiSpajanje(sp)
+		csv = sp.CSV
+	}
+	if p.Probno {
+		p.Zapisano++
+		return nil
+	}
+	if err := zapisiKrivuljeIzvoze(put, csv, izvozi); err != nil {
+		return err
+	}
+	p.Zapisano++
+	return nil
+}
+
+// pisiKrivulje kaže u dnevniku što jedan izvoz krivulja nosi.
+func (p *Posao) pisiKrivulje(s *Sadrzaj, ime string) {
 	p.pisi("%-12s %-9s %7d  %s .. %s\n              → %s\n", "krivulje", "protok", BrojOdsjecaka(s),
 		s.Krivulje[0].Od.Format("2006"), s.Krivulje[len(s.Krivulje)-1].Do.Format("2006"), ime)
 	if s.Postaja.KotaNule != "" {
 		p.pisi("              uz krivulje stoji kota nule %s m i koordinate %s / %s\n",
 			s.Postaja.KotaNule, s.Postaja.Sirina, s.Postaja.Duzina)
 	}
-	put := filepath.Join(p.Cilj, ime)
-	sp, err := SpojiSDatotekom(put, s)
-	if err != nil {
+}
+
+// pocetakKrivulja je početak izvoza krivulja; izvoz je složen kronološki.
+func pocetakKrivulja(s *Sadrzaj) time.Time {
+	return s.Krivulje[0].Od
+}
+
+// zapisiKrivuljeIzvoze sprema izvornike svih izvoza i spojenu datoteku.
+func zapisiKrivuljeIzvoze(put string, csv []byte, izvozi []krivuljaIzvoz) error {
+	mapa := filepath.Join(filepath.Dir(put), "izvornik")
+	if err := os.MkdirAll(mapa, 0o755); err != nil {
 		return err
 	}
-	p.pisiSpajanje(sp)
-	if p.Probno {
-		p.Zapisano++
-		return nil
+	for _, iz := range izvozi {
+		ime, err := imeIzvornika(mapa, iz.s.Ime, iz.s.Postaja.Sifra, iz.izvornik)
+		if err != nil {
+			return fmt.Errorf("izvornik se nije spremio: %w", err)
+		}
+		if err := trajno.Zapisi(filepath.Join(mapa, ime), iz.izvornik, 0o644); err != nil {
+			return fmt.Errorf("izvornik se nije spremio: %w", err)
+		}
 	}
-	if _, err := ZapisiKrivulje(put, sp.CSV, s, izvornik); err != nil {
-		return err
+	if err := trajno.Zapisi(put, csv, 0o644); err != nil {
+		return fmt.Errorf("upis nije uspio: %w", err)
 	}
-	p.Zapisano++
 	return nil
 }
 
