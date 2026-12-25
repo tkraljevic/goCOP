@@ -709,3 +709,40 @@ func TestVlastitoBrisanjeNijeNestaoIspravak(t *testing.T) {
 		}
 	}
 }
+
+// Zapis koji je ured obrisao ovdje je vraćen, i dok je sat išao naprijed.
+// Kad se sat popravi i kanal obriše, zapis ostaje živ, a s njim i njegova
+// slika; pregled prije brisanja kaže isto. Vlastito brisanje se ne upisuje.
+func TestBrisanjeKanalaOstavljaSlikuVracenogZapisa(t *testing.T) {
+	for _, pomak := range []time.Duration{0, 2 * time.Minute, 2 * time.Hour} {
+		laptop, ured := potpisaniCvor(t, "laptop-a"), potpisaniCvor(t, "cvor-ured")
+		sp, err := sadrzaj.Otvori("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		laptop.SetSpremiste(sp)
+		slika, err := sp.Upisi(ctxRub, "image/jpeg", []byte("fotografija iz ureda"), "cvor:cvor-ured", sadrzaj.Veza{Entitet: "prijave", EntitetID: "p1", Uloga: "slika:1", Kanal: kanalSpomenika})
+		if err != nil {
+			t.Fatal(err)
+		}
+		upisiOvdje(t, laptop, "prijave", "p1", fmt.Sprintf(`{"tekst":"prvi","slika":%q}`, slika))
+		prenesi(t, laptop, ured)
+		obrisiOvdje(t, ured, "prijave", "p1", `{"tko":"ured"}`)
+		prenesi(t, ured, laptop)
+		var vraceno string
+		uzSat(pomak, func() {
+			vraceno = upisiOvdje(t, laptop, "prijave", "p1", fmt.Sprintf(`{"tekst":"vraćen","slika":%q}`, slika))
+		})
+		pregled, err := laptop.PregledBrisanja(ctxRub, kanalSpomenika)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := obrisiKanal(t, laptop, kanalSpomenika)
+		if b != pregled || b.VracaSeZapisa != 0 || b.OstajeVerzija != 2 || b.Dokumenata != 0 || b.OstajeDokumenata != 1 {
+			t.Errorf("sat %v naprijed: pregled %+v, brisanje %+v", pomak, pregled, b)
+		}
+		if v := zadnjaU(t, laptop, "prijave", "p1"); v.VersionID != vraceno || !sp.Ima(ctxRub, slika) {
+			t.Errorf("sat %v naprijed: zadnja %+v, slika na računalu %v", pomak, v, sp.Ima(ctxRub, slika))
+		}
+	}
+}
