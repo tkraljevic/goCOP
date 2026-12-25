@@ -523,9 +523,10 @@ function gumbOdbaci(radi) {
 }
 
 // pratiProgramskiDatum osvježava datum koji je upisao program (data-zadano na
-// input[type=date]), isto kao vrijeme očitanja u reading_form.html: kad
-// obrazac stoji otvoren preko ponoći ili se poslije „Natrag” mijenja za novi
-// upis, programski datum postaje današnji; datum koji je upisala osoba ostaje.
+// input[type=date]) kad se poslije „Natrag” poslan obrazac mijenja za novi
+// upis. Datum koji je upisala osoba ostaje. Pri slanju se datum ne mijenja, ni
+// kad je obrazac otvoren preko ponoći: osoba šalje dan koji vidi, a događaj je
+// možda od jučer.
 function pratiProgramskiDatum(f) {
   Array.from(f.elements).filter((p) => p.type === "date" && p.dataset && p.dataset.zadano !== undefined).forEach((polje) => {
     let dirano = false, osvjezavam = false;
@@ -554,7 +555,6 @@ function pratiProgramskiDatum(f) {
     f.addEventListener("submit", (e) => {
       if (e.defaultPrevented || f.dataset.odzivSalje) return;
       if (!dirano && polje.value === polje.dataset.zadano) {
-        postavi(danas());
         polje.dataset.programsko = "";
         dirano = true;
       }

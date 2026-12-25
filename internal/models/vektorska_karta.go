@@ -123,7 +123,9 @@ var (
 // zove se pri startu, nakon učitavanja ili micanja i nakon primitka
 // razmjenom
 func SetVektorskaKarta(k *VektorskaKarta) {
-	nepoznataVektorskaKarta.Store(false)
+	// tek kad je opis postavljen: prijenos koji između vidi „nema karte”
+	// pospremio bi mapu
+	defer nepoznataVektorskaKarta.Store(false)
 	if k == nil {
 		trenutnaVektorskaKarta.Store(nil)
 		return
@@ -136,8 +138,8 @@ func SetVektorskaKarta(k *VektorskaKarta) {
 // SetVektorskaKartaNepoznata bilježi da se pri pokretanju nije dalo pročitati
 // koja je karta zadana; prijenos karte dotad ne posprema mapu karata.
 func SetVektorskaKartaNepoznata() {
-	trenutnaVektorskaKarta.Store(nil)
 	nepoznataVektorskaKarta.Store(true)
+	trenutnaVektorskaKarta.Store(nil)
 }
 
 // VektorskaKartaNepoznata javlja da se još ne zna koja je karta zadana jer

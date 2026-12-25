@@ -55,7 +55,8 @@ func TestObrazacDatumaImaZadanoSamoZaNoviZapis(t *testing.T) {
 
 // Kad se drugi dan gumbom „Natrag” vrati na već poslan obrazac (zahvat ili
 // prijava), datum koji je upisao program osvježi se na današnji čim osoba
-// krene mijenjati obrazac za novi upis; datum koji je upisala osoba ostaje.
+// krene mijenjati obrazac za novi upis; datum koji je upisala osoba ostaje. Pri
+// slanju se datum ne mijenja.
 func TestProgramskiDatumPoslijeNatrag(t *testing.T) {
 	b, err := fs.ReadFile(webassets.Files, "static/js/app.js")
 	if err != nil {
@@ -179,7 +180,7 @@ console.log('upisano ranije: ' + probajNatrag((s) => s.f.upisi(s.d, '2026-01-03'
 console.log('upisano isti dan: ' + probajNatrag((s) => s.f.upisi(s.d, '2026-01-05'), (s) => s.f.upisi(s.t, 'Nova rampa')));
 console.log('promijenjeno rukom: ' + probajNatrag(() => {}, (s) => s.f.upisi(s.d, '2026-01-02')));
 
-// Obrazac ostavljen otvoren preko ponoći bez diranja datuma osvježi datum pri slanju
+// Obrazac otvoren preko ponoći šalje dan koji na njemu piše
 spremljeno.clear();
 kolacici.clear();
 sad = '2026-01-05T23:50:00Z';
@@ -195,6 +196,6 @@ console.log('preko ponoci: ' + nocni.d.value + ' (max ' + nocni.d.max + ')');
 		"upisano ranije: 2026-01-03 -> 2026-01-03 (max 2026-01-06, change 0)",
 		"upisano isti dan: 2026-01-05 -> 2026-01-05 (max 2026-01-06, change 0)",
 		"promijenjeno rukom: 2026-01-05 -> 2026-01-02 (max 2026-01-06, change 0)",
-		"preko ponoci: 2026-01-06 (max 2026-01-06)",
+		"preko ponoci: 2026-01-05 (max 2026-01-05)",
 	})
 }
