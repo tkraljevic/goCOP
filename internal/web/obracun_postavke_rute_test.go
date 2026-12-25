@@ -98,8 +98,8 @@ func TestPostavkeObracunaKrozRute(t *testing.T) {
 		t.Fatalf("koeficijenti: %d %s", w.Code, l)
 	}
 	mora(zovi(http.MethodGet, "/administracija/obracun", nil), http.StatusOK, "novi koeficijenti", `value="2,5"`)
-	if k := svc.Koeficijenti(context.Background()); k["URED"]["BLD"] != 2.5 || k["TEREN"]["BLN"] != 1 {
-		t.Errorf("koeficijenti poslije upisa: %v", k)
+	if k, err := svc.Koeficijenti(context.Background()); err != nil || k["URED"]["BLD"] != 2.5 || k["TEREN"]["BLN"] != 1 {
+		t.Errorf("koeficijenti poslije upisa: %v %v", k, err)
 	}
 
 	// Radno vrijeme: zadano 7:30–15:30, upis 8–16 mijenja legendu i razvrstavanje, krivo se odbija
@@ -109,10 +109,14 @@ func TestPostavkeObracunaKrozRute(t *testing.T) {
 		t.Fatalf("radno vrijeme: %d %s", w.Code, l)
 	}
 	mora(zovi(http.MethodGet, "/administracija/obracun", nil), http.StatusOK, "novo radno vrijeme", `value="08:00"`, "redovno 8–16", "dnevni 6–8 i 16–22")
-	if rv := svc.RadnoVrijeme(context.Background()); rv.Od != 8*60 || rv.Do != 16*60 {
-		t.Errorf("radno vrijeme poslije upisa: %+v", rv)
+	if rv, err := svc.RadnoVrijeme(context.Background()); err != nil || rv.Od != 8*60 || rv.Do != 16*60 {
+		t.Errorf("radno vrijeme poslije upisa: %+v %v", rv, err)
 	}
-	if sati := obracun.Razvrstaj(time.Date(2026, 9, 11, 7, 0, 0, 0, models.Zagreb), time.Date(2026, 9, 11, 16, 0, 0, 0, models.Zagreb), svc.Kalendar(context.Background())); sati[obracun.RRV] != 8*time.Hour {
+	kal, err := svc.Kalendar(context.Background())
+	if err != nil {
+		t.Fatalf("kalendar: %v", err)
+	}
+	if sati := obracun.Razvrstaj(time.Date(2026, 9, 11, 7, 0, 0, 0, models.Zagreb), time.Date(2026, 9, 11, 16, 0, 0, 0, models.Zagreb), kal); sati[obracun.RRV] != 8*time.Hour {
 		t.Errorf("kalendar ne nosi radno vrijeme: %v", sati)
 	}
 	w = zovi(http.MethodPost, "/administracija/obracun/radno-vrijeme", url.Values{"od": {"16:00"}, "do": {"08:00"}})
@@ -124,6 +128,20 @@ func TestPostavkeObracunaKrozRute(t *testing.T) {
 	w = zovi(http.MethodPost, "/administracija/obracun/blagdani", url.Values{"naziv": {"Nešto"}, "vrsta": {"STALNI"}})
 	if l := w.Header().Get("Location"); !strings.Contains(l, "error=") {
 		t.Errorf("stalni bez dana prošao: %s", l)
+	}
+
+	// Kad se tablice postavki ne daju pročitati, stranica postavki vraća 500
+	for _, tab := range []string{"blagdani", "koeficijenti", "obracun_postavke"} {
+		if _, err := baza.Exec(`ALTER TABLE ` + tab + ` RENAME TO ` + tab + `_sakriveno`); err != nil {
+			t.Fatal(err)
+		}
+		w := zovi(http.MethodGet, "/administracija/obracun", nil)
+		if _, err := baza.Exec(`ALTER TABLE ` + tab + `_sakriveno RENAME TO ` + tab); err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != http.StatusInternalServerError {
+			t.Errorf("ShowPostavke bez %s: status=%d, očekivano 500", tab, w.Code)
+		}
 	}
 }
 
