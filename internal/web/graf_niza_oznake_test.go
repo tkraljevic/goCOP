@@ -33,11 +33,11 @@ func TestDnevneOznake7hZaKratkoRazdoblje(t *testing.T) {
 	if kratki == nil {
 		t.Fatal("nema kratkog grafa")
 	}
-	if len(kratki.XTicks) < 13 || len(kratki.XTicks) > 14 {
-		t.Fatalf("13 dana: očekujem 13–14 dnevnih oznaka, dobio %d", len(kratki.XTicks))
+	if len(kratki.DnevneOznake) < 13 || len(kratki.DnevneOznake) > 14 {
+		t.Fatalf("13 dana: očekujem 13–14 dnevnih oznaka, dobio %d", len(kratki.DnevneOznake))
 	}
 	var nasaoDanas bool
-	for _, tk := range kratki.XTicks {
+	for _, tk := range kratki.DnevneOznake {
 		if tk.Sub == "" {
 			t.Errorf("oznaka %q nema dan u tjednu", tk.Label)
 		}
@@ -46,7 +46,7 @@ func TestDnevneOznake7hZaKratkoRazdoblje(t *testing.T) {
 		}
 	}
 	if !nasaoDanas {
-		t.Errorf("današnji dan (25. pet) nije označen kao Danas: %+v", kratki.XTicks)
+		t.Errorf("današnji dan (25. pet) nije označen kao Danas: %+v", kratki.DnevneOznake)
 	}
 }
 
@@ -60,9 +60,12 @@ func TestDnevneOznakeZaDugoRazdoblje(t *testing.T) {
 	if dugi == nil {
 		t.Fatal("nema dugog grafa")
 	}
+	if len(dugi.DnevneOznake) != 0 {
+		t.Errorf("36 dana ne smije koristiti DnevneOznake: %+v", dugi.DnevneOznake)
+	}
 	for _, tk := range dugi.XTicks {
-		if tk.Sub != "" || (!strings.Contains(tk.Label, ".12.") && !strings.Contains(tk.Label, ".11.")) {
-			t.Errorf("36 dana: očekujem format dd.mm. bez drugog retka, dobio %+v", tk)
+		if !strings.Contains(tk.Label, ".12.") && !strings.Contains(tk.Label, ".11.") {
+			t.Errorf("36 dana: očekujem format dd.mm., dobio %+v", tk)
 		}
 	}
 	for i := 1; i < len(dugi.XTicks); i++ {
@@ -315,17 +318,17 @@ func TestSljedeciPragSviSlucajevi(t *testing.T) {
 			oc, pr := nizSVisinom(izdano, sc.v)
 			c := crtajNizSPrognozomPriblizeno(oc, "vodostaj", sc.st, nil, pr, false)
 			if c.MozePribliziti != sc.pribl {
-				t.Errorf("MozePribliziti = %v, želim %v (pragovi: %+v)", c.MozePribliziti, sc.pribl, c.Thresholds)
+				t.Errorf("MozePribliziti = %v, želim %v (pragovi: %+v)", c.MozePribliziti, sc.pribl, c.PragoviGrafa)
 			}
 			if sc.zeli != "" {
 				var nasao bool
-				for _, th := range c.Thresholds {
+				for _, th := range c.PragoviGrafa {
 					if th.Label == sc.zeli {
 						nasao = true
 					}
 				}
 				if !nasao {
-					t.Errorf("nema praga %q u %+v", sc.zeli, c.Thresholds)
+					t.Errorf("nema praga %q u %+v", sc.zeli, c.PragoviGrafa)
 				}
 			}
 		})
@@ -342,8 +345,8 @@ func TestPribliziMakneSamoDodaniPrag(t *testing.T) {
 
 	puni := crtajNizSPrognozomPriblizeno(oc, "vodostaj", st, nil, pr, false)
 	blizu := crtajNizSPrognozomPriblizeno(oc, "vodostaj", st, nil, pr, true)
-	if len(puni.Thresholds) != 2 || len(blizu.Thresholds) != 1 || blizu.Thresholds[0].Label != "pripremno stanje 430 cm" {
-		t.Errorf("pragovi puni=%+v, blizu=%+v", puni.Thresholds, blizu.Thresholds)
+	if len(puni.PragoviGrafa) != 2 || len(blizu.PragoviGrafa) != 1 || blizu.PragoviGrafa[0].Label != "pripremno stanje 430 cm" {
+		t.Errorf("pragovi puni=%+v, blizu=%+v", puni.PragoviGrafa, blizu.PragoviGrafa)
 	}
 	if !puni.MozePribliziti || !blizu.MozePribliziti {
 		t.Errorf("MozePribliziti mora biti true u oba stanja: puni=%v blizu=%v", puni.MozePribliziti, blizu.MozePribliziti)
@@ -443,10 +446,10 @@ func TestNatpisPragaNePreklapaCrtu(t *testing.T) {
 		},
 	}
 	c := crtajNizSPrognozom(oc, "vodostaj", st, nil, pr)
-	if len(c.Thresholds) == 0 {
+	if len(c.PragoviGrafa) == 0 {
 		t.Fatal("očekujem prag na grafu")
 	}
-	th := c.Thresholds[0]
+	th := c.PragoviGrafa[0]
 	if th.Anchor == "start" && th.Dy == "1.15em" {
 		t.Errorf("natpis praga %q ostao je lijevo ispod crte preko vodostaja: %+v", th.Label, th)
 	}

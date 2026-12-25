@@ -407,8 +407,14 @@
   <line class="grid" x1="{{printf "%.1f" $.LijevoX}}" x2="{{printf "%.1f" $.DesnoX}}" y1="{{printf "%.1f" .Pos}}" y2="{{printf "%.1f" .Pos}}"/>
   <text class="tick" x="{{printf "%.1f" $.OsY}}" y="{{printf "%.1f" .Pos}}" text-anchor="end" dominant-baseline="middle">{{.Label}}</text>
   {{end}}
+  {{if .DnevneOznake}}
+  {{range .DnevneOznake}}
+  <line class="grid grid-v" x1="{{printf "%.1f" .Pos}}" x2="{{printf "%.1f" .Pos}}" y1="{{printf "%.1f" $.Vrh}}" y2="{{printf "%.1f" $.DnoY}}"/>
+  {{end}}
+  {{else}}
   {{range .XTicks}}
   <line class="grid grid-v" x1="{{printf "%.1f" .Pos}}" x2="{{printf "%.1f" .Pos}}" y1="{{printf "%.1f" $.Vrh}}" y2="{{printf "%.1f" $.DnoY}}"/>
+  {{end}}
   {{end}}
   {{if .Istaknuto}}<rect class="istaknuto" x="{{printf "%.1f" .IstakniOd}}" y="{{printf "%.1f" .Vrh}}"
         width="{{printf "%.1f" .IstakniSir}}" height="{{printf "%.1f" .VisinaPlohe}}"/>{{end}}
@@ -422,9 +428,16 @@
   {{with .Zadnje}}
   <line class="zadnje-crta" x1="{{printf "%.1f" .X}}" x2="{{printf "%.1f" .X}}" y1="{{printf "%.1f" $.Vrh}}" y2="{{printf "%.1f" $.DnoY}}"/>
   {{end}}
+  {{if .PragoviGrafa}}
+  {{range .PragoviGrafa}}
+  <line class="thr {{.Class}} thr-puna" x1="{{printf "%.1f" $.LijevoX}}" x2="{{printf "%.1f" $.DesnoX}}" y1="{{printf "%.1f" .Y}}" y2="{{printf "%.1f" .Y}}"/>
+  <text class="thr-label {{.Class}}" x="{{printf "%.1f" .X}}" y="{{printf "%.1f" .Y}}" dy="{{.Dy}}" text-anchor="{{.Anchor}}">{{.Label}}</text>
+  {{end}}
+  {{else}}
   {{range .Thresholds}}
-  <line class="thr {{.Class}}{{if .Puna}} thr-puna{{end}}" x1="{{printf "%.1f" $.LijevoX}}" x2="{{printf "%.1f" $.DesnoX}}" y1="{{printf "%.1f" .Y}}" y2="{{printf "%.1f" .Y}}"/>
-  <text class="thr-label {{.Class}}" x="{{printf "%.1f" (or .X $.PragX)}}" y="{{printf "%.1f" .Y}}" dy="{{if .Dy}}{{.Dy}}{{else}}{{$.PragDy}}{{end}}"{{if .Anchor}} text-anchor="{{.Anchor}}"{{end}}>{{.Label}}</text>
+  <line class="thr {{.Class}}" x1="{{printf "%.1f" $.LijevoX}}" x2="{{printf "%.1f" $.DesnoX}}" y1="{{printf "%.1f" .Y}}" y2="{{printf "%.1f" .Y}}"/>
+  <text class="thr-label {{.Class}}" x="{{printf "%.1f" $.PragX}}" y="{{printf "%.1f" .Y}}" dy="{{$.PragDy}}">{{.Label}}</text>
+  {{end}}
   {{end}}
   {{if .ImaPrognozu}}
   <path class="prognoza-pojas" d="{{.PrognozaPojas}}"/>
@@ -442,11 +455,13 @@
   <circle class="zadnje-tocka" cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .Y}}" r="{{if $.Uzak}}6{{else}}5{{end}}"/>
   <text class="zadnje-vrijednost" x="{{printf "%.1f" .VrijednostX}}" y="{{printf "%.1f" .VrijednostY}}" text-anchor="{{.VrijednostSide}}">{{.Vrijednost}}</text>
   {{end}}
-  {{range .XTicks}}
-  {{if .Sub}}
+  {{if .DnevneOznake}}
+  {{range .DnevneOznake}}
   <text class="tick tick-dan{{if .Danas}} tick-danas{{end}}" x="{{printf "%.1f" .Pos}}" y="{{printf "%.1f" $.OsX1}}" text-anchor="{{.Anchor}}">{{.Label}}</text>
   <text class="tick tick-tjedan{{if .Danas}} tick-danas{{end}}" x="{{printf "%.1f" .Pos}}" y="{{printf "%.1f" $.OsX2}}" text-anchor="{{.Anchor}}">{{.Sub}}</text>
+  {{end}}
   {{else}}
+  {{range .XTicks}}
   <text class="tick" x="{{printf "%.1f" .Pos}}" y="{{printf "%.1f" $.OsX}}" text-anchor="{{.Anchor}}">{{.Label}}</text>
   {{end}}
   {{end}}

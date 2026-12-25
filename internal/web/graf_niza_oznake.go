@@ -59,16 +59,41 @@ func prilagodiGeometriju(g geometrija, c *Chart, velicina string, prog *Prognoza
 	return g
 }
 
+// DnevnaOznaka je jedna dnevna oznaka u 7 h na vodoravnoj osi grafa s
+// prognozom (prvi redak dan u mjesecu, drugi dan u tjednu). Odvojeno od
+// zajedničkog ChartTick da ne mijenja tipove koje koriste drugi crteži.
+type DnevnaOznaka struct {
+	Pos    float64
+	Label  string
+	Sub    string
+	Danas  bool
+	Anchor string
+}
+
+// OznakaPraga je crta praga obrane s punim nazivom i smještajem natpisa na
+// grafu vodostaja s prognozom. Odvojeno od zajedničkog ChartLine.
+type OznakaPraga struct {
+	Y      float64
+	Label  string
+	Class  string
+	X      float64
+	Dy     string
+	Anchor string
+}
+
 // postaviVodoravneOznake puni oznake vodoravne osi: za graf s prognozom do 16
 // dana svaki dan u 7 h s danom u tjednu, inače dosadašnje prorijeđene oznake.
 func postaviVodoravneOznake(c *Chart, g geometrija, velicina string, prog *PrognozaNiza, xOf func(time.Time) float64) {
 	plotW := g.W - g.Lijevo - g.Desno
 	if jeGrafPrognozeVodostaja(velicina, prog) && c.To.Sub(c.From) <= 16*24*time.Hour {
-		c.XTicks = dnevneOznake7h(c.From, c.To, sadZaGraf(), xOf)
-	} else {
-		oznake := vodoravneOznake(c.From, c.To, xOf)
-		c.XTicks = prorijediOznake(oznake, staneOznaka(plotW, g.Font, oznake))
+		c.DnevneOznake = dnevneOznake7h(c.From, c.To, sadZaGraf(), xOf)
+		for i := range c.DnevneOznake {
+			c.DnevneOznake[i].Anchor = poravnanjeOznake(c.DnevneOznake[i].Pos, g.Lijevo, g.W-g.Desno)
+		}
+		return
 	}
+	oznake := vodoravneOznake(c.From, c.To, xOf)
+	c.XTicks = prorijediOznake(oznake, staneOznaka(plotW, g.Font, oznake))
 	for i := range c.XTicks {
 		c.XTicks[i].Anchor = poravnanjeOznake(c.XTicks[i].Pos, g.Lijevo, g.W-g.Desno)
 	}
@@ -76,11 +101,11 @@ func postaviVodoravneOznake(c *Chart, g geometrija, velicina string, prog *Progn
 
 // dnevneOznake7h daje jednu oznaku za svaki dan u 7 h po lokalnom vremenu
 // (models.Zagreb), sigurno i preko proljetnog i jesenskog pomaka sata.
-func dnevneOznake7h(od, do, sad time.Time, xOf func(time.Time) float64) []ChartTick {
+func dnevneOznake7h(od, do, sad time.Time, xOf func(time.Time) float64) []DnevnaOznaka {
 	odZ := od.In(models.Zagreb)
 	y, m, d := odZ.Date()
 	dy, dm, dd := sad.In(models.Zagreb).Date()
-	var out []ChartTick
+	var out []DnevnaOznaka
 	for {
 		t := time.Date(y, m, d, 7, 0, 0, 0, models.Zagreb)
 		if t.After(do) {
@@ -88,7 +113,7 @@ func dnevneOznake7h(od, do, sad time.Time, xOf func(time.Time) float64) []ChartT
 		}
 		if !t.Before(od) {
 			ty, tm, td := t.Date()
-			out = append(out, ChartTick{
+			out = append(out, DnevnaOznaka{
 				Pos:   xOf(t),
 				Label: strconv.Itoa(td) + ".",
 				Sub:   daniTjednaKratko[t.Weekday()],
@@ -393,8 +418,9 @@ func preklapaOkvir(a, b okvirSVG) bool {
 	return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
 }
 
-// smjestiPragove gradi ChartLine za svaki prag; na grafu vodostaja s prognozom
-// piše puni naziv i cm te izbjegava preklapanje s crtom i vrijednostima.
+// smjestiPragove gradi crte pragova: za graf vodostaja s prognozom puni
+// PragoviGrafa (puni naziv, cm i smještaj bez preklapanja), a za ostale
+// grafove ostavlja dosadašnji Chart.Thresholds.
 func smjestiPragove(c *Chart, pragovi []pragNiza, velicina string, prog *PrognozaNiza,
 	xOf func(time.Time) float64, yOf func(float64) float64) {
 	if !jeGrafPrognozeVodostaja(velicina, prog) {
@@ -413,7 +439,7 @@ func smjestiPragove(c *Chart, pragovi []pragNiza, velicina string, prog *Prognoz
 		y := yOf(float64(p.cm))
 		natpis := p.punoIme + " " + brojHR(p.cm) + " cm"
 		linija, okvir := najboljiPolozajPraga(c, y, natpis, p.class, font, zauzeto, tocke)
-		c.Thresholds = append(c.Thresholds, linija)
+		c.PragoviGrafa = append(c.PragoviGrafa, linija)
 		zauzeto = append(zauzeto, okvir)
 	}
 }
@@ -481,7 +507,7 @@ func brojSudara(ok okvirSVG, zauzeto []okvirSVG, tocke []parXY) int {
 }
 
 func najboljiPolozajPraga(c *Chart, y float64, natpis, klasa string, font float64,
-	zauzeto []okvirSVG, tocke []parXY) (ChartLine, okvirSVG) {
+	zauzeto []okvirSVG, tocke []parXY) (OznakaPraga, okvirSVG) {
 	w := float64(len([]rune(natpis)))*font*0.56 + 8
 	lijevo, desno := c.Lijevo+8, c.DesnoX()-8
 	kandidati := []struct {
@@ -506,7 +532,7 @@ func najboljiPolozajPraga(c *Chart, y float64, natpis, klasa string, font float6
 			naj, najKazna = k, kazna
 		}
 	}
-	return ChartLine{Y: y, Label: natpis, Class: klasa, X: naj.x, Dy: naj.dy, Anchor: naj.anchor, Puna: true}, naj.ok
+	return OznakaPraga{Y: y, Label: natpis, Class: klasa, X: naj.x, Dy: naj.dy, Anchor: naj.anchor}, naj.ok
 }
 
 // postaviAdreseGrafa slaže adrese čipova 7 dana, 30 dana i Približi čuvajući

@@ -498,6 +498,8 @@ type Chart struct {
 	PrognozaUdio   int              // postotak ostanka u rasponu, za legendu
 	Zadnje         *ZadnjeMjerenje  // okomita crta i oznaka zadnjeg izmjerenog uz prognozu
 	Prognoza7h     []OznakaPrognoze // točke i vrijednosti prognoze u 7 h iznad raspona
+	DnevneOznake   []DnevnaOznaka   // dnevne oznake u 7 h (dan i dan u tjednu) na grafu s prognozom
+	PragoviGrafa   []OznakaPraga    // pragovi s punim nazivom i slobodnim smještajem na grafu s prognozom
 	MozePribliziti bool             // prag je dodan pravilom sljedećeg praga, pa „Približi” mijenja sliku
 
 	// Koliko je puta crta prekinuta zbog praznine u nizu
@@ -517,8 +519,6 @@ type ChartPoint struct {
 type ChartTick struct {
 	Pos   float64
 	Label string
-	Sub   string // drugi redak oznake (dan u tjednu: „pet”)
-	Danas bool   // današnji dan: podebljana oznaka
 	// Kako se natpis poravnava prema svojoj crtici. Sredina je pravilo, ali
 	// prva i zadnja oznaka na vremenskoj osi tako bi izašle iz slike, pa se
 	// priljube uz rub.
@@ -533,13 +533,9 @@ type ChartBand struct {
 }
 
 type ChartLine struct {
-	Y      float64
-	Label  string
-	Class  string
-	X      float64 // kad je > 0, koristi se umjesto Chart.PragX()
-	Dy     string  // kad je neprazno, koristi se umjesto Chart.PragDy()
-	Anchor string  // "start" ili "end"; prazno za zadano
-	Puna   bool    // puna crta praga na grafu s prognozom
+	Y     float64
+	Label string
+	Class string
 }
 
 func (h *ReadingsHandler) base(r *http.Request) (*models.User, *models.UserPermissions) {
