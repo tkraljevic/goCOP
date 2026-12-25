@@ -5,6 +5,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	geom "gocop/internal/geometrija"
 )
 
 func geoNasip(dijelovi [][][2]float64, tocke []struct {
@@ -170,5 +172,23 @@ func TestCrtaNasipaViseDijelova(t *testing.T) {
 	}))
 	if kSpoj, ok := nSpoj.km([2]float64{18.05, 45.0}); !ok || math.Abs(kSpoj-4.0) > 0.05 {
 		t.Errorf("spoj nekalibriranog i kalibriranog dijela: %v %v, želi ~4.0", kSpoj, ok)
+	}
+}
+
+// Dio nasipa od jedne točke nema duljinu ni km: točke km idu ostalim
+// dijelovima, a kad ni jedan dio nije crta, nema ih kome pripasti.
+func TestSidraPreskacuDioOdJedneTocke(t *testing.T) {
+	tocka := [][2]float64{{18.00, 45.0}}
+	crta := [][2]float64{{18.00, 45.0}, {18.05, 45.0}}
+	sidra := []geom.Sidro{{Rkm: 0, Tocka: [2]float64{18.00, 45.0}}, {Rkm: 4, Tocka: [2]float64{18.05, 45.0}}}
+
+	if po := raspodijeliSidra([][][2]float64{tocka, crta}, sidra); len(po[0]) != 0 || len(po[1]) != 2 {
+		t.Errorf("točke km uz dio od jedne točke: %v", po)
+	}
+	if po := raspodijeliSidra([][][2]float64{tocka, tocka}, sidra); len(po[0]) != 0 || len(po[1]) != 0 {
+		t.Errorf("nijedan dio nije crta, a točke km su raspodijeljene: %v", po)
+	}
+	if po := raspodijeliSidra(nil, sidra); po != nil {
+		t.Errorf("bez dijelova: %v", po)
 	}
 }
