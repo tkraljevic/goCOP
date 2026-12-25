@@ -589,13 +589,23 @@ func ucitaj(put string) (map[time.Time]string, error) {
 		if len(d) != 2 {
 			continue
 		}
-		kad, err := time.Parse("2006-01-02 15:04:05", d[0])
+		kad, err := vrijemeZatecenog(strings.TrimSpace(d[0]))
 		if err != nil {
-			if kad, err = time.Parse("2006-01-02", d[0]); err != nil {
-				continue
-			}
+			continue // ni gradnja takav redak ne čita
 		}
 		out[kad] = d[1]
 	}
 	return out, nil
+}
+
+// vrijemeZatecenog čita vrijeme u oblicima koje čita i gradnja: sa sekundama,
+// bez njih i sam datum. Dok se vrijeme bez sekundi preskakalo, redak je
+// izgledao kao da ga nema, pa ga je novi izvoz obrisao.
+func vrijemeZatecenog(s string) (time.Time, error) {
+	for _, oblik := range []string{"2006-01-02 15:04:05", "2006-01-02 15:04"} {
+		if kad, err := time.Parse(oblik, s); err == nil {
+			return kad, nil
+		}
+	}
+	return time.Parse("2006-01-02", s)
 }
