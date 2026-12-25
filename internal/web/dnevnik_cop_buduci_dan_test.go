@@ -22,8 +22,7 @@ import (
 	webassets "gocop/web"
 )
 
-// Dnevnik COP-a odbija zapis za budući dan (i u polju date ima max=danas),
-// dok danas (i s kasnijim satom istog dana) i raniji dani prolaze. Obrazac
+// Dnevnik COP-a odbija zapis za budući dan, dok danas (i s kasnijim satom istog dana) i raniji dani prolaze. Obrazac
 // čuva upisano kad poslužitelj odbije zapis. Podaci su izmišljeni.
 func TestDnevnikCOPBuduciDan(t *testing.T) {
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "cop-dan.db"))
@@ -95,15 +94,16 @@ func TestDnevnikCOPBuduciDan(t *testing.T) {
 	sutraStr := ponocDana(sad).AddDate(0, 0, 1).Format("2006-01-02")
 	zaMjesecStr := ponocDana(sad).AddDate(0, 0, 30).Format("2006-01-02")
 
-	// 1. Stranica dnevnika ima max=danas na polju date i data-zadrzi-upisano na obrascu.
+	// 1. Polje date nudi današnji dan. Bez max: stranica je otvorena i preko
+	// ponoći, pa bi preglednik odbio novi dan; budući dan odbija poslužitelj.
 	wGet := zovi(http.MethodGet, "/dnevnici/"+dnevnik.ID, nil)
 	if wGet.Code != http.StatusOK {
 		t.Fatalf("GET dnevnik: %d", wGet.Code)
 	}
 	body := wGet.Body.String()
 	poljeDatuma := izmedju(body, `id="z-date"`, ">")
-	if !strings.Contains(poljeDatuma, `max="`+danasStr+`"`) || !strings.Contains(poljeDatuma, `value="`+danasStr+`"`) {
-		t.Errorf("polje datuma mora imati value i max=%s: %s", danasStr, poljeDatuma)
+	if strings.Contains(poljeDatuma, "max=") || !strings.Contains(poljeDatuma, `value="`+danasStr+`"`) {
+		t.Errorf("polje datuma mora imati value=%s i ne smije imati max: %s", danasStr, poljeDatuma)
 	}
 	obrazac := izmedju(body, `id="novi-zapis"`, ">")
 	if !strings.Contains(obrazac, "data-zadrzi-upisano") {
@@ -198,6 +198,7 @@ func TestDnevnikCOPZadrzavaUpisanoJS(t *testing.T) {
 	pamti = pamti[:strings.Index(pamti, "\nwindow.addEventListener(\"load\", initTekstIzPreglednika);")]
 
 	kod := `
+Date.prototype.toLocaleString = () => '2026-12-25 22:20:00';
 class Event { constructor(type) { this.type = type; } }
 class CustomEvent extends Event { constructor(type, opts) { super(type); this.detail = opts && opts.detail; } }
 const spremljeno = new Map();
@@ -258,7 +259,7 @@ function pokreni(put, st) {
   location = { hash: '' };
   window = {
     sessionStorage, history: { state: null, replaceState() {} }, confirm: () => true, crypto: globalThis.crypto,
-    setTimeout: (s) => s(), addEventListener() {},
+    setTimeout: (s) => s(), setInterval() {}, addEventListener() {},
     location: { href: 'http://127.0.0.1' + put, protocol: 'http:', pathname, search: upit ? '?' + upit : '', replace() {} },
   };
   document = {
@@ -274,7 +275,7 @@ function pokreni(put, st) {
       return { prepend() {} };
     },
     createElement: () => ({ append() {}, addEventListener() {}, remove() {}, scrollIntoView() {} }),
-    getElementById: (id) => (id === 'z-date' ? st.p.date : null),
+    getElementById: (id) => ({ 'z-date': st.p.date, 'z-time': st.p.time, 'z-text': st.p.text }[id] || null),
     addEventListener: (v, s) => { if (v === 'DOMContentLoaded') domSlusaci.push(s); },
   };
   (function () { ` + pamti + "\n" + `initZadrziUpisano(); })();
@@ -296,5 +297,53 @@ console.log([vraceno.p.text.value, vraceno.p.time.value, vraceno.p.reported.valu
 `
 	usporediRetke(t, izvrsiSkriptu(t, kod), []string{
 		"Dojava s nasipa kod Primjerova.|22:15|Iva Ivić|2026-12-26|true|26. 12. 2026.",
+	})
+}
+
+// Dnevnik otvoren prije ponoći: nezapočet zapis iza ponoći dobije novi dan i
+// sat, a započet ostaje na svom danu i uz njega više ne piše „danas”. Dan ili
+// sat koji je osoba upisala program ne mijenja.
+func TestDnevnikCOPDanIzaPonoci(t *testing.T) {
+	bDani, err := fs.ReadFile(webassets.Files, "static/js/dnevnik-dani.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	kod := `
+let sada = '', krug = null, spremi = null;
+Date.prototype.toLocaleString = (jezik, izbor) => (izbor.timeZone === 'Europe/Zagreb' ? sada : 'krivo vrijeme');
+const window = { addEventListener() {}, setInterval(s) { krug = s; } }, location = { hash: '' };
+let polja = {}, natpis = {}, document = {};
+const polje = (value) => ({ value, defaultValue: value, slusaci: {}, addEventListener(v, s) { this.slusaci[v] = s; } });
+function proba(ime, mijenjaj) {
+  sada = '2026-12-30 23:50:07';
+  polja = { 'z-date': polje('2026-12-30'), 'z-time': polje('23:50'), 'z-text': polje('') };
+  natpis = { textContent: 'danas' };
+  document = {
+    addEventListener(v, s) { spremi = s; },
+    getElementById: (id) => polja[id] || null,
+    querySelector: () => natpis,
+  };
+  (function () { ` + string(bDani) + ` })();
+  spremi();
+  const prije = natpis.textContent;
+  mijenjaj(polja);
+  sada = '2026-12-31 00:20:31';
+  krug();
+  console.log([ime, prije, polja['z-date'].value, polja['z-time'].value, natpis.textContent].join('|'));
+}
+proba('nezapočet', () => {});
+proba('započet', (p) => { p['z-text'].value = 'Dojava s nasipa'; });
+proba('upisan sat', (p) => { p['z-time'].value = '23:40'; });
+proba('upisan dan', (p) => { p['z-date'].value = '2026-12-29'; p['z-date'].slusaci.change(); });
+delete polja['z-time'];
+spremi();
+console.log('bez obrasca prolazi');
+`
+	usporediRetke(t, izvrsiSkriptu(t, kod), []string{
+		"nezapočet|danas|2026-12-31|00:20|danas",
+		"započet|danas|2026-12-30|23:50|30. 12. 2026.",
+		"upisan sat|danas|2026-12-30|23:40|30. 12. 2026.",
+		"upisan dan|danas|2026-12-29|23:50|29. 12. 2026.",
+		"bez obrasca prolazi",
 	})
 }
