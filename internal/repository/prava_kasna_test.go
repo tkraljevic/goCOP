@@ -563,6 +563,47 @@ func TestKasnaUzPovijestSelidbe(t *testing.T) {
 	})
 }
 
+// Računalo koje poslije preuzme ključ dobilo je promjenu s laptopa prije izmjene
+// na starom, koje za nju nije znalo. Promjena je ipak na popisu. Nema je kad je
+// staro za nju znalo.
+func TestKasnaStiglaBuducemPrije(t *testing.T) {
+	for ime, znalo := range map[string]bool{"staro nije znalo": false, "staro je znalo": true} {
+		t.Run(ime, func(t *testing.T) {
+			m, k, laptop, ured := mrezaSUpravom(t)
+			u := noviRacun("iva.ivic")
+			nuzno(t, m.racuni(k).CreateUser(&u, nil))
+			razmijeniKanalom(t, m.sva())
+			d := upravaZa(u.ID)
+			if !znalo {
+				nuzno(t, m.racuni(k).AddDuty(&d))
+				razmijeniKanalom(t, m.sva())
+			}
+			m.izmijeniNa(t, laptop, u.ID, func(u *models.User) { u.IsActive = false })
+			posaljiKanalom(t, laptop, ured, "")
+			if znalo {
+				posaljiKanalom(t, laptop, k, "")
+			}
+			m.izmijeniNa(t, k, u.ID, func(u *models.User) { u.IsActive, u.PasswordHash = true, "nova" })
+			if znalo { // račun tek sad dobije upravu, a isključenje je već poništeno
+				nuzno(t, m.racuni(k).AddDuty(&d))
+			}
+			posaljiKanalom(t, k, ured, "")
+			razmijeniKanalom(t, m.sva())
+			_, err := PotpisiStanjePrava(ctxRaz, ured.db, ured.rec, m.potpis)
+			nuzno(t, err)
+			cc := m.cekajuUzKljuc(t, ured)
+			if znalo && len(cc) != 0 || !znalo && (len(cc) != 1 || !cc[0].Kasna || cc[0].Provodi != opisIskljucen) {
+				t.Fatalf("na računalu koje je preuzelo ključ stoji %+v", cc)
+			}
+			if !znalo {
+				nuzno(t, PotvrdiPromjenuPrava(ctxRaz, ured.db, ured.rec, m.potpis, cc[0].VersionID, tkoOdlucuje))
+				razmijeniKanalom(t, m.sva())
+				m.istoNaSvima(t, "poslije provedbe", u, map[string]string{"is_active": "0", "password_hash": "nova"})
+			}
+		})
+	}
+}
+
 // Dok o istom računu čeka druga promjena, zakašnjelo oduzimanje se ne provodi.
 func TestKasnaDokDrugaCeka(t *testing.T) {
 	m, u := kasnoOduzimanje(t, false, func(u *models.User) { u.IsGlobalAdmin = false })

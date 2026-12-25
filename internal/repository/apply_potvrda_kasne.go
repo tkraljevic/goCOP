@@ -66,13 +66,15 @@ type gledateljKasnih struct {
 
 // kasnePromjene su zamijenjene promjene koje su stigle nakon odluke koja ih je
 // zamijenila (gledateljKasnih), a površina ih još nema. Red kojim je što
-// stiglo je red upisa u knjigu (rowid), pa ne ovisi o satu.
+// stiglo je red upisa u knjigu (rowid), pa ne ovisi o satu. Računalo koje je
+// preuzelo ključ moglo je promjenu dobiti prije odluke starog, pa se uz izmjenu
+// napravljenu na starom gleda i je li ono za promjenu znalo (nijeZnala).
 func kasnePromjene(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, kljuc ed25519.PublicKey) ([]PromjenaPrava, error) {
 	g := gledateljKasnih{kljuc: kljuc, cvor: rec.Cvor(), sve: drziKljuc(potpis)}
 	sve, err := citajPromjenePrava(ctx, tx, `p.stanje = ? AND EXISTS (
 		SELECT 1 FROM record_versions o JOIN record_versions v ON v.version_id = p.version_id
 		WHERE o.entity = ? AND o.entity_id >= p.entity || ':' || p.entity_id || ':' AND o.entity_id < p.entity || ':' || p.entity_id || ';'
-			AND (? OR o.node_id = ?) AND o.rowid < v.rowid) ORDER BY p.version_id DESC`,
+			AND (? OR o.node_id = ?) AND (o.rowid < v.rowid OR `+bezZnanja+` IS NOT NULL)) ORDER BY p.version_id DESC`,
 		PravaZamijenjeno, EntityPotvrdePrava, g.sve, g.cvor)
 	var out []PromjenaPrava
 	for _, p := range sve {
@@ -205,30 +207,74 @@ func bezPrenesene(ctx context.Context, tx *sql.Tx, p PromjenaPrava, promjene []s
 	return promjene, err
 }
 
+// potvrdaIza je potvrda koja u redoslijedu stoji iza promjene
+type potvrdaIza struct {
+	razmjena.PotvrdaPrava
+	mjesto string
+	ranije bool           // u knjizi je bila prije nego što je promjena stigla
+	uz     sql.NullString // oznaka izmjene o kojoj je, kad ju je napisalo računalo koje za promjenu nije znalo
+}
+
 // potvrdeIza su mjerodavne potvrde koje u redoslijedu stoje iza promjene p:
-// one koje su u knjizi bile prije nego što je stigla i one upisane poslije
+// one koje su donesene bez znanja o njoj (prije) i ostale (poslije)
 func (g gledateljKasnih) potvrdeIza(ctx context.Context, tx *sql.Tx, p PromjenaPrava) (prije, poslije []razmjena.PotvrdaPrava, err error) {
+	sve, err := g.citajPotvrdeIza(ctx, tx, p)
+	if err != nil || len(sve) == 0 {
+		return nil, nil, err
+	}
+	slices.SortStableFunc(sve, func(a, b potvrdaIza) int { return cmp.Compare(a.mjesto, b.mjesto) })
+	sve[0].ranije = sve[0].ranije || sve[0].nijeZnala()
+	for _, d := range sve {
+		if d.ranije {
+			prije = append(prije, d.PotvrdaPrava)
+		} else {
+			poslije = append(poslije, d.PotvrdaPrava)
+		}
+	}
+	return prije, poslije, nil
+}
+
+// nijeZnala: potvrda je potpisana uz izmjenu računala s ključem koje za promjenu
+// tada nije znalo: prethodnica te izmjene starija je od promjene. Tako se zna i
+// na računalu kojem je promjena stigla prije potvrde. Gleda se samo prva potvrda
+// iza promjene, jer ju je ona zamijenila. Izmjena napisana puno prije potpisa ne
+// broji se: promjena je mogla stići između.
+func (d potvrdaIza) nijeZnala() bool {
+	napisana, ima := ledger.VrijemeOznake(d.uz.String)
+	return d.uz.Valid && ima && d.Kad.Sub(napisana) < najviseDoPotpisa
+}
+
+// najviseDoPotpisa: izmjena na računalu s ključem i njezina potvrda nastaju u
+// istoj transakciji
+const najviseDoPotpisa = 10 * time.Second
+
+// bezZnanja je oznaka izmjene o kojoj je potvrda o, kad ju je napisalo isto
+// računalo koje je potvrdu potpisalo, a prethodnica joj je starija od promjene v
+const bezZnanja = `(SELECT w.version_id FROM record_versions w
+	WHERE w.version_id = CASE WHEN json_valid(o.payload) THEN o.payload ->> '$.versionId' END
+		AND w.node_id = o.payload ->> '$.racunalo' AND w.supersedes < v.version_id)`
+
+// citajPotvrdeIza čita mjerodavne potvrde koje stoje iza promjene p
+func (g gledateljKasnih) citajPotvrdeIza(ctx context.Context, tx *sql.Tx, p PromjenaPrava) ([]potvrdaIza, error) {
 	od := razmjena.PrefiksPotvrda(p.Entitet, p.Zapis)
 	do := od[:len(od)-1] + ";" // kao u valjaneOdluke
-	err = citajRedove(ctx, tx, `SELECT o.version_id, o.payload, o.rowid < v.rowid
+	var out []potvrdaIza
+	err := citajRedove(ctx, tx, `SELECT o.version_id, o.payload, o.rowid < v.rowid, `+bezZnanja+`
 		FROM record_versions o JOIN record_versions v ON v.version_id = ?
 		WHERE o.entity = ? AND o.entity_id >= ? AND o.entity_id < ? AND (? OR o.node_id = ?)`,
 		[]any{p.VersionID, EntityPotvrdePrava, od, do, g.sve, g.cvor}, func(rows *sql.Rows) error {
 			var id, sadrzaj string
-			var ranije bool
-			err := rows.Scan(&id, &sadrzaj, &ranije)
-			d, ok := procitajOdluku(id, sadrzaj, g.kljuc)
-			switch {
-			case err != nil || !ok || d.Odluka != razmjena.OdlukaPotvrdeno || mjestoOdluke(d) <= p.VersionID:
-				return err
-			case ranije:
-				prije = append(prije, d)
-			default:
-				poslije = append(poslije, d)
+			var d potvrdaIza
+			err := rows.Scan(&id, &sadrzaj, &d.ranije, &d.uz)
+			var ok bool
+			d.PotvrdaPrava, ok = procitajOdluku(id, sadrzaj, g.kljuc)
+			d.mjesto = mjestoOdluke(d.PotvrdaPrava)
+			if err == nil && ok && d.Odluka == razmjena.OdlukaPotvrdeno && d.mjesto > p.VersionID {
+				out = append(out, d)
 			}
-			return nil
+			return err
 		})
-	return prije, poslije, err
+	return out, err
 }
 
 // isteVrste su promjene iz a čija je vrsta i među promjenama b. Opis iza
