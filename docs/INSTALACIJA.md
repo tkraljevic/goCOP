@@ -965,18 +965,34 @@ Za sva četiri uvoza vrijedi:
 - Izvješće počinje s „PREGLED, ništa nije upisano” ili „UPISANO”.
 - Prije prvog upisa pročitaju se i provjere sve zbirke. Kad nedostaje zbirka,
   stupac ili oznaka zapisa, ne upiše se ništa, a poruka kaže gdje je greška.
-- Ponovljeni uvoz ne prepisuje i ne vraća ništa: što je već uvezeno,
-  ispravljeno ili obrisano u goCOP-u ostaje kako jest, a izvješće ispiše
-  razlike.
+- Ponovljeni uvoz dodaje samo ono čega u goCOP-u još nema. Što je već
+  uvezeno, ispravljeno ili obrisano ostaje kako jest, a izvješće ispiše
+  razlike: u podacima i tekstu, ali i u danu, osobi, mjestu i vodi.
+  Prenesenim obilascima i prijavama dopune se samo fotografije koje ranije
+  nisu stigle.
+- Vodostaj se ne upisuje kad letva za taj trenutak već ima očitanje, kad je
+  uvezeno očitanje za taj trenutak u goCOP-u obrisano ni kad je vrijednost
+  uređaja („Telemetrija”) u goCOP-u odbačena kao kriva. Na list dnevnika koji
+  su potvrdili izvođač i nadzor ne dodaje se ništa. Izvješće kaže koliko je
+  takvih zapisa.
 - Vodostaj crpne stanice i ustave ide na njihove letve, kao i pri upisu u
-  programu. Kad objekt na toj strani nema letvu, vodostaj se preskoči.
+  programu. Dok neka strana objekta s vodostajima nema letvu, upis ne kreće,
+  jer se vodostaj poslije više ne dopunjava. Objekt zato prvo treba povezati
+  s letvom. Ako letve nema, `-bp16-bez-letve` upiše ostalo bez tih vodostaja.
 - Obilazak i prijava osobe koja u goCOP-u nema račun ili čije ime nosi više
-  računa preskoče se i ispišu. Za obilaske osoba treba i zaduženje s
-  branjenim područjem.
+  računa preskoče se i ispišu. Broji se i isključen račun. Razmak viška u
+  imenu ne smeta, a velika i mala slova moraju biti ista. Za obilaske osoba
+  treba i zaduženje s branjenim područjem.
+- Kad dan obilaska nema vrijeme u zbirci `vrijeme_za_list`, upis ga traži na
+  internetu (Open-Meteo). Ako ga ne dobije, list ostane bez vremena i
+  izvješće ga nabroji; ponovljeni uvoz ga ne dopunjava.
 - Kad u mapi nedostaje i jedna fotografija, upis obilazaka i prijava ne kreće;
   `-bp16-bez-fotografija` ga dopušta. Isto je sa zbirkom `vrijeme_za_list` za
-  obilaske i dnevnike, uz `-bp16-bez-vremena`. Skenovi potpisanih prijava ne
-  prenose se.
+  obilaske i dnevnike, uz `-bp16-bez-vremena`. Provjera otvori svaku
+  fotografiju, pa za tisuću njih treba nekoliko minuta. Skenovi potpisanih
+  prijava ne prenose se.
+- Uvoz se može zaustaviti s Ctrl+C. Kad je prekinut tako ili zbog greške,
+  upisano ostaje, a ista naredba uveze ostatak.
 
 Uvoz ugovora o održavanju (radna knjiga iz Excel dodatka Hrvatskih voda,
 program A.02): `gocop -ugovor <datoteka.xlsx>` ispiše izvješće — koje su
