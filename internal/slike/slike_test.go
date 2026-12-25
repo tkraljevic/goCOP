@@ -182,3 +182,55 @@ func TestProcitajPodatkeFotoaparata(t *testing.T) {
 		t.Error("smanjena slika još nosi EXIF")
 	}
 }
+
+// sExifStavkama umeće APP1 sa zadanim sirovim stavkama u IFD0 (BigEndian).
+func sExifStavkama(jpg []byte, stavke ...[]byte) []byte {
+	be16 := func(v uint16) []byte { return []byte{byte(v >> 8), byte(v)} }
+	tiff := append([]byte{'M', 'M', 0, 42, 0, 0, 0, 8}, be16(uint16(len(stavke)))...)
+	for _, s := range stavke {
+		tiff = append(tiff, s...)
+	}
+	tiff = append(tiff, 0, 0, 0, 0)
+	app1 := append([]byte("Exif\x00\x00"), tiff...)
+	seg := append([]byte{0xFF, 0xE1, byte((len(app1) + 2) >> 8), byte(len(app1) + 2)}, app1...)
+	out := append([]byte{0xFF, 0xD8}, seg...)
+	return append(out, jpg[2:]...)
+}
+
+// Oštećeni podaci fotoaparata (prekratak pokazivač na Exif/GPS IFD, neispravan
+// pomak ili skraćen zapis) ne smiju srušiti čitanje ni smanjenje fotografije.
+func TestProcitajOsteceniExifNePuca(t *testing.T) {
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, image.NewRGBA(image.Rect(0, 0, 16, 12)), &jpeg.Options{Quality: 90}); err != nil {
+		t.Fatal(err)
+	}
+	osnova := b.Bytes()
+
+	// tag 0x8769 (ExifIFD) s tipom SHORT (2 bajta umjesto 4)
+	kratakExif := []byte{0x87, 0x69, 0, 3, 0, 0, 0, 1, 0, 20, 0, 0}
+	// tag 0x8825 (GPSIFD) s tipom BYTE (1 bajt) i s count=0 (0 bajtova)
+	kratakGPS := []byte{0x88, 0x25, 0, 1, 0, 0, 0, 1, 20, 0, 0, 0}
+	prazanGPS := []byte{0x88, 0x25, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0}
+	// tag 0x010F (Make) s ogromnim pomakom izvan TIFF-a
+	losPomak := []byte{0x01, 0x0F, 0, 2, 0, 0, 0, 20, 0xFF, 0xFF, 0xFF, 0xFF}
+
+	slucajevi := []struct {
+		ime  string
+		ulaz []byte
+	}{
+		{"kratak ExifIFD", sExifStavkama(osnova, kratakExif)},
+		{"kratak GPSIFD", sExifStavkama(osnova, kratakGPS)},
+		{"prazan GPSIFD", sExifStavkama(osnova, prazanGPS)},
+		{"pomak izvan TIFF-a", sExifStavkama(osnova, losPomak)},
+	}
+	for _, s := range slucajevi {
+		p := Procitaj(s.ulaz)
+		if p.Okret != 1 {
+			t.Errorf("%s: okret = %d, očekivano 1", s.ime, p.Okret)
+		}
+		out, w, h, err := Smanji(s.ulaz)
+		if err != nil || len(out) == 0 || w != 16 || h != 12 {
+			t.Errorf("%s: Smanji nije spremio fotografiju: %dx%d len=%d err=%v", s.ime, w, h, len(out), err)
+		}
+	}
+}
