@@ -116,10 +116,10 @@ func TestOvjeraPrekidaKadJeUspostavaVecPrekinuta(t *testing.T) {
 	}
 	u2, _ := o.ovjeri(t, models.AktUspostava, models.PhasePrep, sat.Add(2*time.Hour))
 
-	if _, _, err := o.akti.Ovjeri(ctx, o.ovlasti, o.rukovod, prvi.ID, potvrdaPrimatelja); err == nil || !strings.Contains(err.Error(), "već prekinut") {
+	if _, _, err := o.akti.Ovjeri(ctx, o.ovlasti, o.rukovod, prvi.ID, potvrdaPrimatelja); err == nil || !strings.Contains(err.Error(), u1.Oznaka()+" na ovim dionicama više ne traje") {
 		t.Errorf("izravna ovjera prekida već prekinute uspostave: %v", err)
 	}
-	if _, _, err := o.akti.UcitajSkenirani(ctx, o.ovlasti, o.rukovod, prvi.ID, sken, o.rukovod.ID.String(), potvrdaPrimatelja); err == nil || !strings.Contains(err.Error(), "već prekinut") {
+	if _, _, err := o.akti.UcitajSkenirani(ctx, o.ovlasti, o.rukovod, prvi.ID, sken, o.rukovod.ID.String(), potvrdaPrimatelja); err == nil || !strings.Contains(err.Error(), u1.Oznaka()+" na ovim dionicama više ne traje") {
 		t.Errorf("ovjera skenom prekida već prekinute uspostave: %v", err)
 	}
 	if pdf, _ := o.akti.Izvornik(ctx, prvi.ID); len(pdf) != 0 {

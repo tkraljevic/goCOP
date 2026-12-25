@@ -120,3 +120,42 @@ func TestPrekidiAkta(t *testing.T) {
 		}
 	}
 }
+
+// Prekid se uspoređuje s aktima koje bi naveo sada: po oznakama u rečenici i
+// po aktu na koji je vezan
+func TestPromjenaPrekida(t *testing.T) {
+	u1, u2 := aktNaDionicama("u1", AktUspostava, 1, 8, "P.1.1"), aktNaDionicama("u2", AktUspostava, 2, 9, "P.1.2")
+	p5 := aktNaDionicama("p5", AktPrekid, 5, 10, "P.1.3")
+	for ime, z := range map[string]struct {
+		vezan, recenica    string
+		sada               []Akt
+		izostavljeni, vise string
+	}{
+		"isti akti":                {"u2", "Izvan snage P-1/2026 i P-2/2026.", []Akt{u1, u2}, "", ""},
+		"bez akata":                {"", "", nil, "", ""},
+		"uspostava poslije nacrta": {"", "", []Akt{u1}, "P-1/2026", ""},
+		"još jedna poslije nacrta": {"u1", "Izvan snage P-1/2026.", []Akt{u1, u2}, "P-2/2026", ""},
+		"navedeni više ne traje":   {"u2", "Izvan snage P-1/2026 i P-2/2026.", []Akt{u2}, "", "P-1/2026"},
+		"vezani više ne traje":     {"u1", "Izvan snage obavijest od jučer.", []Akt{u2}, "", "P-1/2026"},
+		"oznake maknute rukom":     {"u1", "Izvan snage obavijest od jučer.", []Akt{u1, u2}, "", ""},
+		"spomenut prekid":          {"u1", "Izvan snage P-1/2026, a P-5/2026 ostaje.", []Akt{u1}, "", ""},
+	} {
+		var sada []AktUPrekidu
+		for _, a := range z.sada {
+			sada = append(sada, AktUPrekidu{Akt: a})
+		}
+		izostavljeni, vise := PromjenaPrekida(Akt{Radnja: AktPrekid, PrekidaAktID: z.vezan, IzvanSnage: z.recenica}, sada, []Akt{u1, u2, p5})
+		if OznakeAkata(izostavljeni) != z.izostavljeni || OznakeAkata(vise) != z.vise {
+			t.Errorf("%s: izostavljeni %q, više ne traju %q", ime, OznakeAkata(izostavljeni), OznakeAkata(vise))
+		}
+	}
+
+	// dva računala ovjerila su akte s istom oznakom: jedan traje, a drugi ne
+	drugi := aktNaDionicama("u1b", AktUspostava, 1, 8, "P.1.4")
+	for vezan, vise := range map[string]string{"u1": "", "u1b": "P-1/2026"} {
+		p := Akt{Radnja: AktPrekid, PrekidaAktID: vezan, IzvanSnage: "Izvan snage P-1/2026."}
+		if i, v := PromjenaPrekida(p, []AktUPrekidu{{Akt: u1}}, []Akt{u1, drugi}); len(i) != 0 || OznakeAkata(v) != vise {
+			t.Errorf("ista oznaka, vezan na %s: izostavljeni %q, više ne traju %q", vezan, OznakeAkata(i), OznakeAkata(v))
+		}
+	}
+}

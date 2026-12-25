@@ -986,8 +986,8 @@ func (s *AktService) StanjaSektora(ctx context.Context, sektor string, t time.Ti
 
 // provjeriPrijeOvjere: isti preduvjeti na oba puta ovjere (izravno i skenom
 // potpisanog akta): aktivna obrana u sektoru, „Vrijedi od” u tvrdim
-// granicama (Odluke (8. 10. 2026.), pitanje 17), prekid vezan na uspostavu
-// koja se još smije prekinuti i slijed stadija na dionicama akta uz već
+// granicama (Odluke (8. 10. 2026.), pitanje 17), prekid koji navodi iste akte
+// koje bi naveo sada i slijed stadija na dionicama akta uz već
 // ovjerene (docs/stadiji-obrane.md)
 func (s *AktService) provjeriPrijeOvjere(ctx context.Context, a *models.Akt) error {
 	dnevnik, err := s.trebaAktivnu(ctx, a)
@@ -997,7 +997,7 @@ func (s *AktService) provjeriPrijeOvjere(ctx context.Context, a *models.Akt) err
 	if err := vrijediZaOvjeru(a, s.dnevnikGranice(ctx, a, dnevnik), time.Now()); err != nil {
 		return err
 	}
-	if err := s.uspostavaJosZaPrekid(ctx, a); err != nil {
+	if err := s.prekidaIsteAkte(ctx, a); err != nil {
 		return err
 	}
 	ovjereni, err := s.repo.ListAkti(ctx, repository.FiltarAkata{Sektor: a.Sektor, Status: models.AktOvjeren})
@@ -1008,27 +1008,6 @@ func (s *AktService) provjeriPrijeOvjere(ctx context.Context, a *models.Akt) err
 		return fmt.Errorf("akt se ne može ovjeriti — %w", err)
 	}
 	return nil
-}
-
-// uspostavaJosZaPrekid: prekid koji stavlja izvan snage akt o uspostavi
-// ovjerava se samo dok je taj akt i dalje među aktima za prekid (ovjeren,
-// neponišten, iste letve i stupnja, a na nekoj dionici prekida još traje). Nacrt je vezan na uspostavu
-// u Pripremi; ako je u međuvremenu ovjeren drugi prekid iste uspostave ili
-// je uspostava poništena, ovjera bi dala dva prekida iste uspostave.
-func (s *AktService) uspostavaJosZaPrekid(ctx context.Context, a *models.Akt) error {
-	if a.Radnja != models.AktPrekid || a.PrekidaAktID == "" {
-		return nil
-	}
-	kandidati, err := s.aktiZaPrekidUPodrucju(ctx, a)
-	if err != nil {
-		return err
-	}
-	for _, k := range kandidati {
-		if k.ID == a.PrekidaAktID {
-			return nil
-		}
-	}
-	return fmt.Errorf("akt se ne može ovjeriti — akt o uspostavi koji ovaj prekid stavlja izvan snage više nije ovjeren i neponišten ili je na dionicama ovog prekida već prekinut; pripremi novi prekid")
 }
 
 // spremanZaOvjeruSkenom: akt još nije ovjeren i prolazi iste preduvjete kao
