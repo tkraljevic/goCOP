@@ -99,11 +99,7 @@ func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Pros
 	if err != nil {
 		return Prosijano{}, err
 	}
-	for sat, auto := range automatski {
-		if _, ostao := sati[sat]; auto && !ostao {
-			p.izbaceni[sat] = true
-		}
-	}
+	p.oznaciIzbacene(automatski, sati)
 	p.uKvaru = satiUKvaru(automatski, kvarovi)
 	return p, nil
 }
@@ -125,11 +121,7 @@ func (s *Sito) ProsijOcitanja(ctx context.Context, letva string, rs []models.Rea
 	if err != nil {
 		return Prosijano{}, err
 	}
-	for sat, auto := range automatski {
-		if _, ostao := sati[sat]; auto && !ostao {
-			p.izbaceni[sat] = true
-		}
-	}
+	p.oznaciIzbacene(automatski, sati)
 	p.uKvaru = satiUKvaru(automatski, kvarovi)
 	return p, nil
 }
@@ -162,6 +154,17 @@ func gledaniSati(sati map[int64]sirovoOcitanje) (Prosijano, map[int64]bool) {
 		p.gledani[sat], p.rucni[sat], automatski[sat] = true, x.rucno, !x.rucno
 	}
 	return p, automatski
+}
+
+// oznaciIzbacene upiše među izbačene automatske sate iz kojih su pravila
+// maknula uređaj: takvog sata više nema ili je pripao ručnom očitanju
+// (izbaciUredjaj).
+func (p Prosijano) oznaciIzbacene(automatski map[int64]bool, sati map[int64]sirovoOcitanje) {
+	for sat, auto := range automatski {
+		if s, ostao := sati[sat]; auto && (!ostao || s.rucno) {
+			p.izbaceni[sat] = true
+		}
+	}
 }
 
 // PotvrdjeniKvarovi su automatski prepoznati kvarovi mjernog uređaja letve

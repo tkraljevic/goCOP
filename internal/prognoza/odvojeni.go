@@ -183,8 +183,10 @@ func ImaSatniProtokIz(ctx context.Context, arhiva interface {
 
 // nizoviOdvojenih su nizovi svih inačica: ono što je glavni račun već pročitao
 // ostaje isto, a ostalo se čita samo kako je letva izmjerila, bez sati s druge
-// obale i iz susjeda. Niz koji se ne da pročitati ostaje prazan, pa njegova letva
-// nije svježa.
+// obale i iz susjeda. Zato ondje ostaju i sati uređaja prije ručnog koje se s
+// njim ne slaže (popuniPrijeRucnih): letve odvojenog računa nemaju susjeda iz
+// kojeg bi se popunili. Niz koji se ne da pročitati ostaje prazan, pa njegova
+// letva nije svježa.
 func (o *Osvjezivac) nizoviOdvojenih(ctx context.Context, dobri map[string]ZapisLetve, g glavniRacun) map[Izvor]Niz {
 	sve := map[string][]Pojas{}
 	for l, z := range dobri {

@@ -33,13 +33,22 @@ func (z *cekanjeZadano) CekanjeRucnog(_ context.Context, sifra string, sada time
 	return z.c, nil
 }
 
+// CekanjeRucnogZaPrognozu uz isto čekanje daje i niz ispred njega.
+func (z *cekanjeZadano) CekanjeRucnogZaPrognozu(ctx context.Context, sifra string, sada time.Time) (models.CekanjeRucnog, error) {
+	c, err := z.CekanjeRucnog(ctx, sifra, sada)
+	if c.Ceka() {
+		c.NeSlazuSeOd = c.Od.Add(-3 * time.Hour)
+	}
+	return c, err
+}
+
 func (z *cekanjeZadano) CekanjaRucnog(_ context.Context, sada time.Time) (map[string]models.CekanjeRucnog, error) {
 	z.sada = sada
 	return map[string]models.CekanjeRucnog{"donji-brod": z.c}, nil
 }
 
-// Lanac pita čeka li letva ručno očitanje uz sadašnji trenutak, a svježa
-// arhiva uz trenutak ulaganja. Bez stanja ispravka ne pita nitko.
+// Lanac pita čeka li letva ručno očitanje uz sadašnji trenutak i dobije i
+// niz ručnih ispred, a svježa arhiva pita uz trenutak ulaganja. Bez stanja ispravka ne pita nitko.
 func TestCekanjeRucnogUProgramu(t *testing.T) {
 	osv, ul := &prognoza.Osvjezivac{}, &svjeza.Ulagac{}
 	uzCekanje(osv, ul, nil)
@@ -50,7 +59,7 @@ func TestCekanjeRucnogUProgramu(t *testing.T) {
 	z := &cekanjeZadano{c: models.CekanjeRucnog{Od: od, Stanje: models.CekaDrugoRucno}}
 	uzCekanje(osv, ul, z)
 	prije := time.Now()
-	if got, err := osv.CekanjeRucnog(context.Background(), "donji-brod"); err != nil || got != z.c || z.sada.Before(prije) {
+	if got, err := osv.CekanjeRucnog(context.Background(), "donji-brod"); err != nil || got.Od != od || !got.NeSlazuSeOd.Equal(od.Add(-3*time.Hour)) || z.sada.Before(prije) {
 		t.Errorf("lanac: %+v %v, pitano uz %v", got, err, z.sada)
 	}
 	if got, err := osv.CekanjeRucnog(context.Background(), "bara"); err != nil || got.Ceka() {

@@ -116,3 +116,40 @@ func TestGreskeCekanja(t *testing.T) {
 		t.Error("prekinuto čitanje letve nije prepoznato")
 	}
 }
+
+// Niz ručnih koja se s uređajem ne slažu počinje najkasnije onim od kojega se
+// čeka, a čekanje poslije ispada nije razlika.
+func TestPrvoRucno(t *testing.T) {
+	od, prije := time.Date(2026, 12, 1, 7, 0, 0, 0, time.UTC), time.Date(2026, 12, 1, 4, 0, 0, 0, time.UTC)
+	if g := (CekanjeRucnog{Od: od}).PrvoRucno(); !g.Equal(od) {
+		t.Errorf("bez ranijih %v", g)
+	}
+	if g := (CekanjeRucnog{Od: od, NeSlazuSeOd: prije}).PrvoRucno(); !g.Equal(prije) {
+		t.Errorf("uz ranije %v", g)
+	}
+	for stanje, zelim := range map[StanjeCekanja]bool{NakonIspada: false, CekaDrugoRucno: true, RazlikaVecaOd150: true, "": false} {
+		if g := (CekanjeRucnog{Od: od, Stanje: stanje}).CekaRazliku(); g != zelim {
+			t.Errorf("%q: %v", stanje, g)
+		}
+	}
+}
+
+// Ručno se s uređajem ne slaže kad ispravak ne prati razliku, bilo da ona
+// čeka potvrdu ili je veća od najvećeg ispravka.
+func TestNeSlazeSe(t *testing.T) {
+	for ime, x := range map[string]struct {
+		s     StanjeIspravka
+		zelim bool
+	}{
+		"slaže se":             {StanjeIspravka{RucnoCm: 301, SirovoCm: 300, ImaRucno: true}, false},
+		"nova razlika":         {StanjeIspravka{RucnoCm: 340, SirovoCm: 300, ImaRucno: true}, true},
+		"potvrđena razlika":    {StanjeIspravka{RucnoCm: 340, SirovoCm: 300, PomakCm: 40, ImaRucno: true}, false},
+		"velika razlika":       {StanjeIspravka{RucnoCm: 301 + NajveciIspravak, SirovoCm: 300, ImaRucno: true}, true},
+		"velika prema dolje":   {StanjeIspravka{RucnoCm: 299 - NajveciIspravak, SirovoCm: 300, PomakCm: 40, ImaRucno: true}, true},
+		"bez uređaja uz ručno": {StanjeIspravka{RucnoCm: 340}, false},
+	} {
+		if g := x.s.NeSlazeSe(); g != x.zelim {
+			t.Errorf("%s: %v", ime, g)
+		}
+	}
+}

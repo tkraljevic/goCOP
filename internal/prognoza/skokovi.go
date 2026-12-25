@@ -122,7 +122,9 @@ func skokoviIzdanja(ctx context.Context) []IzbaceniSkok {
 }
 
 // bezSkokova izbaci iz sati letve lažne skokove i one koji čekaju potvrdu;
-// ručno upisana očitanja ostaju i služe kao razina od koje se mjeri.
+// ručno upisana očitanja ostaju i služe kao razina od koje se mjeri. Sat
+// izbačenog skoka pripadne ručnom očitanju kad ga u njemu ima
+// (izbaciUredjaj).
 // Vrijednost nakon rupe ulazi tek kad se niz iza nje smiri
 // (skok.ProcijeniDoSmirenja), za razliku od preuzimanja, koje je upisuje.
 // Vrijednost nakon rupe kojoj iduće ni nakon skok.NajduljeCekanje nije
@@ -139,7 +141,7 @@ func (o *Osvjezivac) bezSkokova(ctx context.Context, letva string, sati map[int6
 			z = i
 			continue
 		}
-		delete(sati, redom[i])
+		izbaciUredjaj(sati, redom[i])
 		s := izbaceni(letva, redom, tocke, z, i, prag)
 		switch {
 		case odl == skok.IznadGranice:

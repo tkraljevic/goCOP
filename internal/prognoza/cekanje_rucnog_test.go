@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,6 +85,33 @@ func TestOpisCekanjaRucnog(t *testing.T) {
 		if got := opisKvara(k); got != s.opis+s.drzi {
 			t.Errorf("%s, vrh lanca: %q", s.stanje, got)
 		}
+	}
+}
+
+// Poslije ispada ručno očitanje je stiglo, a uređaj se od tada još nije
+// javio, pa čekanje traje: napomena ne kaže da se ručno čeka. Ručno izmjeren
+// protok nije očitanje koje se čeka.
+func TestOpisCekanjaKadJeRucnoStiglo(t *testing.T) {
+	k := KvarMjerila{Letva: "donji-brod", Kvar: plato.Kvar{Od: satDB(14), Do: satDB(23), Traje: true, CekaRucno: models.NakonIspada},
+		Drzi: true, DrziRucno: true}
+	pocetak := "mjerni uređaj opet javlja od 22. 10. u 14 h, poslije ispada, a ispravak od prije ispada čeka potvrdu ručnim očitanjem; "
+	for ime, x := range map[string]struct {
+		rucni, protok []int64
+		zelim         string
+	}{
+		"vodostaj": {[]int64{satOd(satDB(23))}, nil,
+			"ručno očitanje je stiglo; dok se uređaj poslije njega ne javi, prognoza drži to očitanje"},
+		"samo protok": {nil, []int64{satOd(satDB(23))},
+			"dok ono ne stigne, prognoza ne uzima vrijednosti uređaja, nego drži zadnje ručno očitanje"},
+	} {
+		k.Rucni, k.RucniProtok = x.rucni, x.protok
+		if got := opisKvara(k); got != pocetak+x.zelim {
+			t.Errorf("%s: %q", ime, got)
+		}
+	}
+	k.Rucni, k.Drzi, k.DrziRucno = []int64{satOd(satDB(23))}, false, false
+	if got := opisKvara(k); strings.Contains(got, "drži") {
+		t.Errorf("letva koja nije vrh lanca ništa ne drži: %q", got)
 	}
 }
 

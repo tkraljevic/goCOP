@@ -40,7 +40,9 @@ import (
 // ručnog očitanja radi kao da mjerenja nema, a napomena kaže zašto.
 //
 // Filtar ide iza filtra lažnog skoka (bezSkokova) i gleda samo automatska
-// očitanja: ručno upisano uvijek ulazi.
+// očitanja: ručno upisano uvijek ulazi. Kad je sat pripao uređaju jer je
+// bliže punom satu, a uređaj se izbaci, u račun ide ručno iz istog sata
+// (izbaciUredjaj).
 
 // PrepoznavacKvarova prepoznaje kvar mjerila u automatskim očitanjima
 // letve (plato.Procjenitelj).
@@ -55,6 +57,12 @@ type KvarMjerila struct {
 	// Drzi: letva je vrh lanca, pa prognoza kroz sate kvara drži zadnju
 	// vrijednost prije njega (drziVrhoveUKvaru).
 	Drzi bool
+	// Rucni su sati kvara (od epohe) u kojima je u računu ručno očitan
+	// vodostaj, a RucniProtok oni samo s ručno izmjerenim protokom, redom.
+	// DrziRucno: vrh lanca od zadnjeg takvog sata drži ručno, a ne
+	// vrijednost prije kvara.
+	Rucni, RucniProtok []int64
+	DrziRucno          bool
 }
 
 // Izbacen javlja je li prognoza sate kvara izbacila (potvrdila ga je
@@ -91,6 +99,7 @@ func zabiljeziKvar(ctx context.Context, k KvarMjerila) {
 	defer b.mu.Unlock()
 	kljuc := kvarLetve{k.Letva, k.Od.Unix()}
 	k.Drzi = k.Drzi || b.po[kljuc].Drzi
+	k.DrziRucno = k.DrziRucno || b.po[kljuc].DrziRucno
 	b.po[kljuc] = k
 }
 
@@ -129,10 +138,12 @@ func (o *Osvjezivac) kvaroviIIzbaci(ctx context.Context, letva string, sati map[
 	for i := range kvarovi {
 		kvarovi[i] = doZadnjegSata(kvarovi[i], sati, sada)
 		k := kvarovi[i]
-		zabiljeziKvar(ctx, KvarMjerila{Letva: letva, Kvar: k})
 		if k.BezPrognoze() {
 			izbaciSate(sati, redom, k)
+			oznaciNeslaganje(sati, k)
 		}
+		rucni, rucniProtok := rucniUKvaru(sati, k)
+		zabiljeziKvar(ctx, KvarMjerila{Letva: letva, Kvar: k, Rucni: rucni, RucniProtok: rucniProtok})
 	}
 	return kvarovi, err
 }
@@ -180,7 +191,11 @@ func (o *Osvjezivac) cekanjeRucnog(ctx context.Context, letva string) (plato.Kva
 		return plato.Kvar{}, false, nil
 	}
 	od := time.Unix(satOcitanja(c.Od.Unix())*3600, 0).UTC()
-	return plato.Kvar{Od: od, Do: od, Traje: true, CekaRucno: c.Stanje}, true, nil
+	k := plato.Kvar{Od: od, Do: od, Traje: true, CekaRucno: c.Stanje}
+	if c.CekaRazliku() {
+		k.RucnaOd = c.PrvoRucno()
+	}
+	return k, true, nil
 }
 
 // doZadnjegSata produlji otvorenu ručnu oznaku i čekanje ručnog do
@@ -216,13 +231,31 @@ func (o *Osvjezivac) drziVrhoveUKvaru(ctx context.Context, nizovi map[Izvor]Niz,
 			if iz.Letva != k.Letva {
 				continue
 			}
-			if v, ima := o.prijeKvara(ctx, iz, nizovi[iz], k.Kvar); ima {
-				nizovi[iz] = drzi(nizovi[iz], k.Kvar, v)
-				k.Drzi = true
+			nizovi[iz] = o.drziKrozKvar(ctx, iz, nizovi[iz], &k)
+			if k.Drzi {
 				zabiljeziKvar(ctx, k)
 			}
 		}
 	}
+}
+
+// drziKrozKvar je niz vrha lanca koji kroz sate kvara bez vrijednosti drži
+// zadnje ručno očitanje iz kvara, a do prvog ručnog vrijednost prije kvara.
+// U k upiše što drži.
+func (o *Osvjezivac) drziKrozKvar(ctx context.Context, iz Izvor, n Niz, k *KvarMjerila) Niz {
+	for _, sat := range slices.Backward(k.rucniZa(iz.Velicina)) {
+		if i, ima := slices.BinarySearch(n.Sati, sat); ima {
+			odRucnog := k.Kvar
+			odRucnog.Od = time.Unix(sat*3600, 0).UTC()
+			n = drzi(n, odRucnog, n.Iznosi[i])
+			k.Drzi, k.DrziRucno = true, true
+		}
+	}
+	if v, ima := o.prijeKvara(ctx, iz, n, k.Kvar); ima {
+		n = drzi(n, k.Kvar, v)
+		k.Drzi = true
+	}
+	return n
 }
 
 // prijeKvara je zadnja vrijednost niza prije kvara; kad je kvar počeo prije
@@ -275,18 +308,55 @@ func automatskiSati(sati map[int64]sirovoOcitanje) ([]int64, []plato.Tocka) {
 	return redom, tocke
 }
 
-// izbaciSate briše automatske sate s vodostajem unutar kvara, a pod ručnom
-// oznakom i dok vrijednosti čekaju ručno očitanje sve automatske sate, i one bez
-// vodostaja (elektrana javlja samo protok).
+// izbaciSate miče uređaj iz automatskih sati s vodostajem unutar kvara
+// (izbaciUredjaj), a pod ručnom oznakom i dok vrijednosti čekaju ručno
+// očitanje iz svih automatskih sati, i onih bez vodostaja (elektrana javlja
+// samo protok).
 func izbaciSate(sati map[int64]sirovoOcitanje, redom []int64, k plato.Kvar) {
 	if k.CijeliUredjaj() {
 		redom = slices.Collect(maps.Keys(sati))
 	}
 	for _, sat := range redom {
 		if !sati[sat].rucno && k.U(time.Unix(sat*3600, 0)) {
-			delete(sati, sat)
+			izbaciUredjaj(sati, sat)
 		}
 	}
+}
+
+// usredKvara javlja da je zadnje mjerenje ispred rupe usred kvara: kvar je
+// počeo najkasnije u tom satu, a pokriva i idući. Tako je iza ručnog
+// očitanja u kvaru: rupu ostavlja uređaj kojega prognoza ne uzima. Kad je
+// kvar završio u satu ručnog, uređaj poslije toga samo šuti, pa rupa nije od
+// kvara.
+func usredKvara(k KvarMjerila, zadnje int64) bool {
+	return k.Od.Unix()/3600 <= zadnje && k.U(time.Unix((zadnje+1)*3600, 0))
+}
+
+// rucniUKvaru su sati unutar kvara koji pripadaju ručnom očitanju, redom:
+// oni s vodostajem i, odvojeno, oni samo s protokom.
+func rucniUKvaru(sati map[int64]sirovoOcitanje, k plato.Kvar) (vodostaj, samoProtok []int64) {
+	for sat, s := range sati {
+		switch {
+		case !s.rucno || !k.U(time.Unix(sat*3600, 0)):
+		case s.cm.Valid:
+			vodostaj = append(vodostaj, sat)
+		default:
+			samoProtok = append(samoProtok, sat)
+		}
+	}
+	slices.Sort(vodostaj)
+	slices.Sort(samoProtok)
+	return vodostaj, samoProtok
+}
+
+// rucniZa su sati kvara u kojima ručno očitanje daje zadanu veličinu, redom.
+// Vodostaj u satu ručnog protoka došao je iz susjeda ili s druge obale, pa
+// ga vrh lanca ne drži kao ručno očitanje.
+func (k KvarMjerila) rucniZa(velicina string) []int64 {
+	if velicina != "protok" {
+		return k.Rucni
+	}
+	return slices.Sorted(slices.Values(slices.Concat(k.Rucni, k.RucniProtok)))
 }
 
 // upozorenjaKvarova su napomene o kvarovima mjerila koji su trajali u
@@ -348,29 +418,33 @@ func jednomPoKvaru(kvarovi []KvarMjerila) []KvarMjerila {
 	return out
 }
 
-// drziPrije je dodatak napomeni za vrh lanca koji kroz kvar drži zadnju
-// vrijednost prije njega.
-func drziPrije(drzi bool) string {
-	if drzi {
-		return ", nego drži zadnju vrijednost prije kvara"
+// drziPrije je dodatak napomeni za vrh lanca koji kroz kvar drži ručno
+// očitanje ili, kad ga u kvaru nema, zadnju vrijednost prije čega (npr.
+// „kvara”).
+func drziPrije(k KvarMjerila, cega string) string {
+	switch {
+	case !k.Drzi:
+		return ""
+	case k.DrziRucno:
+		return ", nego drži zadnje ručno očitanje"
 	}
-	return ""
+	return ", nego drži zadnju vrijednost prije " + cega
 }
 
 // dodatakCekanja kaže dokle prognoza ne uzima vrijednosti uređaja koje
 // čekaju ručno očitanje, i koju vrijednost vrh lanca drži.
 func dodatakCekanja(k KvarMjerila) string {
-	dok, drzi := "; dok ono ne stigne, prognoza ne uzima vrijednosti uređaja", ", nego drži zadnju vrijednost prije ručnog očitanja"
+	dok, prije := "; dok ono ne stigne, prognoza ne uzima vrijednosti uređaja", "ručnog očitanja"
 	switch k.CekaRucno {
 	case models.NakonIspada:
-		drzi = ", nego drži zadnju vrijednost prije ispada"
+		if k.DrziRucno && len(k.Rucni) > 0 {
+			return "; ručno očitanje je stiglo; dok se uređaj poslije njega ne javi, prognoza drži to očitanje"
+		}
+		prije = "ispada"
 	case models.RazlikaVecaOd150:
 		dok = "; dok se opet ne slože, prognoza ne uzima vrijednosti uređaja"
 	}
-	if !k.Drzi {
-		drzi = ""
-	}
-	return dok + drzi
+	return dok + drziPrije(k, prije)
 }
 
 // dodatakOznake kaže koja očitanja uređaja pod ručnom oznakom prognoza ne
@@ -379,7 +453,7 @@ func dodatakOznake(k KvarMjerila) string {
 	if !k.Oznaka.Otvorena() {
 		return ", prognoza ne uzima njegova očitanja iz tog vremena"
 	}
-	return ", prognoza ne uzima njegova očitanja" + drziPrije(k.Drzi)
+	return ", prognoza ne uzima njegova očitanja" + drziPrije(k, "kvara")
 }
 
 func opisKvara(k KvarMjerila) string {
@@ -392,7 +466,7 @@ func opisKvara(k KvarMjerila) string {
 	}
 	switch {
 	case k.Izbacen():
-		return o + "; prognoza ga ne uzima" + drziPrije(k.Drzi)
+		return o + "; prognoza ga ne uzima" + drziPrije(k, "kvara")
 	case k.Susjed != nil:
 		return o + ipakUzima(k) + ", jer je voda ispod dosega mjernog uređaja"
 	}

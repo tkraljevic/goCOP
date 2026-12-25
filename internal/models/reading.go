@@ -700,6 +700,10 @@ func (s StanjeIspravka) CekaPotvrdu() bool {
 	return apsCm(razlika) > TocnostTelemetrije && (s.PomakCm == 0 || apsCm(razlika-s.PomakCm) > SlicanIspravak)
 }
 
+// NeSlazeSe javlja da ručno očitanje odstupa od mjernog uređaja, a ispravak
+// ga ne prati: nova razlika bez potvrde ili razlika veća od NajveciIspravak.
+func (s StanjeIspravka) NeSlazeSe() bool { return s.CekaPotvrdu() || s.PrevelikaRazlika() }
+
 // mladoRucno javlja da uz zadnje ručno očitanje ima vrijednost uređaja i da
 // nije starije od RokCekanjaRucnogDana dana.
 func (s StanjeIspravka) mladoRucno() bool { return s.ImaRucno && !s.RucnoStaro }

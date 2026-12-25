@@ -199,6 +199,10 @@ type Kvar struct {
 	// (models.CekanjeRucnog, Odluke (19. 12. 2026.)); prazno kad ne čekaju.
 	// Kvar ne nalazi prepoznavanje, nego ga dodaje prognoza.
 	CekaRucno models.StanjeCekanja
+	// RucnaOd je prvo ručno očitanje u nizu koji se s uređajem ne slaže
+	// (models.CekanjeRucnog.PrvoRucno), najkasnije Od; nula kad se ne čeka
+	// zbog takve razlike. Kvar ne produljuje.
+	RucnaOd time.Time
 }
 
 // Pocetak je kada je kvar stvarno počeo: Izvorni kad je kvar obrezan iza
