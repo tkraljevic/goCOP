@@ -51,6 +51,7 @@ var opisRazlogaOdbijenog = map[string]string{
 	peers.RazlogNovijaShema:             "zapis novije sheme:",
 	peers.RazlogKrivPotpis:              "potpis autora ne vrijedi",
 	peers.RazlogVrijemeIzvan:            "zapis ima nemoguć datum nastanka",
+	peers.RazlogZapisIspred:             "zapis nosi vrijeme kasnije od svog nastanka",
 	peers.RazlogPrevelikaPoruka:         "poruka je imala više zapisa nego što računalo prima odjednom",
 }
 

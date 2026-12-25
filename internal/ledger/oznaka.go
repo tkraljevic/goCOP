@@ -72,6 +72,13 @@ func Neispravnost(v Version) error {
 	return nil
 }
 
+// NeispravnaSOznakom javlja je li razlog iz Neispravnost ili ProvjeriPrimljenu
+// takav da verzija ne ulazi nikad, a oznaka joj je u redu. Takvu primatelj
+// smije zapamtiti kao odbijenu.
+func NeispravnaSOznakom(zasto error) bool {
+	return errors.Is(zasto, ErrVrijemeIzvan) || errors.Is(zasto, ErrZapisIspredOznake)
+}
+
 // IspravnoVrijeme javlja je li t u UTC-u u godinama od 1. do 9999. Samo
 // takvo se vrijeme iz baze pročita onakvo kakvo je upisano. Aplikacija isto
 // provjeri i vremena u tuđem zapisu prije nego što ih upiše u svoje tablice.
@@ -141,11 +148,11 @@ func Sada() time.Time {
 // (ovajCvor) ne smije biti ni malo ispred sata, jer ju je napisalo samo ovo
 // računalo, svojim satom. Starija takva verzija prolazi: tako se računalo
 // koje je izgubilo bazu vrati na svoje zapise iz mreže ili iz arhive.
-// ErrVrijemeIzvan javlja tek kad je oznaka u redu: takva verzija ne ulazi
-// nikad, pa je primatelj smije zapamtiti kao odbijenu.
+// Razlog iz NeispravnaSOznakom javlja tek kad je oznaka u redu i po satu:
+// takva verzija ne ulazi nikad, pa je primatelj smije zapamtiti kao odbijenu.
 func ProvjeriPrimljenu(v Version, ovajCvor string, sada time.Time) error {
 	zasto := Neispravnost(v)
-	if zasto != nil && !errors.Is(zasto, ErrVrijemeIzvan) {
+	if zasto != nil && !NeispravnaSOznakom(zasto) {
 		return zasto
 	}
 	t, _ := VrijemeOznake(v.VersionID)

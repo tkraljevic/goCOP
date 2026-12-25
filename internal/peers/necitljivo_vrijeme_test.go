@@ -5,6 +5,7 @@ package peers
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -44,18 +45,21 @@ func nastalaU(t *testing.T, s *Service, id string, kad time.Time) {
 // odbijenog za danas
 func odbijenoVrijeme(t *testing.T, s *Service) int {
 	t.Helper()
-	return zbogVremena(t, s, VrstaVerzija)
+	return zbogRazloga(t, s, VrstaVerzija, RazlogVrijemeIzvan)
 }
-func uKnjiziVrijeme(t *testing.T, s *Service) int { t.Helper(); return zbogVremena(t, s, VrstaUKnjizi) }
+func uKnjiziVrijeme(t *testing.T, s *Service) int {
+	t.Helper()
+	return zbogRazloga(t, s, VrstaUKnjizi, RazlogVrijemeIzvan)
+}
 
-func zbogVremena(t *testing.T, s *Service, vrsta string) (n int) {
+func zbogRazloga(t *testing.T, s *Service, vrsta, razlog string) (n int) {
 	t.Helper()
 	zapisi, err := s.Odbijeno(ctxRub, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, z := range zapisi {
-		if z.Vrsta == vrsta && z.Razlog == RazlogVrijemeIzvan {
+		if z.Vrsta == vrsta && z.Razlog == razlog {
 			n += z.Broj
 		}
 	}
@@ -66,9 +70,41 @@ func zbogVremena(t *testing.T, s *Service, vrsta string) (n int) {
 // ide na popis odbijenog i u rupe, a u sljedećem razgovoru druga strana sazna
 // da je ne šalje opet. Za obje uloge.
 func TestTijekNemogucegVremena(t *testing.T) {
-	a, b := cistiPar(t)
 	nemoguca := dolaznaD2
 	nemoguca.CreatedAt = nakraj
+	tijekNeprimljive(t, nemoguca, RazlogVrijemeIzvan)
+}
+
+// Isto za zapis s vremenom u sadržaju daleko ispred vremena u oznaci, koji
+// šalje računalo sa starijim programom
+func TestTijekZapisaIspredOznake(t *testing.T) {
+	ledger.PostaviVrijemeZapisa(dolaznaD2.Entity, func(v ledger.Version) time.Time {
+		var p struct{ Kad time.Time }
+		if json.Unmarshal(v.Payload, &p) != nil {
+			return time.Time{}
+		}
+		return p.Kad
+	})
+	t.Cleanup(func() { ledger.PostaviVrijemeZapisa(dolaznaD2.Entity, nil) })
+	nastala, _ := ledger.VrijemeOznake(dolaznaD2.VersionID)
+	ispred := dolaznaD2
+	ispred.Payload = json.RawMessage(`{"kad":"` + nastala.AddDate(1, 0, 0).Format(time.RFC3339) + `"}`)
+	tijekNeprimljive(t, ispred, RazlogZapisIspred)
+	// ispred sata je i oznaka: čeka svoje vrijeme i ne pamti se kao odbijena
+	s := rubniCvor(t, "laptop-baranja")
+	buduca := ispred
+	buduca.VersionID = "0f000000-0000-7000-8000-000000000001"
+	buduca.Payload = json.RawMessage(`{"kad":"9000-01-01T00:00:00Z"}`)
+	if ispravne, krive, _ := s.preskociNeispravne(ctxRub, prijem{put: "razmjena"}, []ledger.Version{buduca}); len(ispravne)+len(krive) != 0 {
+		t.Errorf("s oznakom iz budućnosti: ispravnih %d, zauvijek odbijenih %d", len(ispravne), len(krive))
+	}
+}
+
+// tijekNeprimljive je razgovor u kojem umjesto d2 stigne verzija koja ne ulazi
+// nikad, s razlogom na popisu odbijenog
+func tijekNeprimljive(t *testing.T, nemoguca ledger.Version, razlog string) {
+	t.Helper()
+	a, b := cistiPar(t)
 	sNemogucom := salje(kindDelta, deltaMsg{Versions: []ledger.Version{dolaznaD1, nemoguca, dolaznaD3}})
 	odbijena := fmt.Sprintf(`{"%s":"%s"}`, kljucDrugog, tijekD2)
 	poslije := func() []string { return append(odbijenoOdDrugog(a, b)(), zapisRupa(b)()...) }
@@ -82,13 +118,13 @@ func TestTijekNemogucegVremena(t *testing.T) {
 			g, kraj = 2, len(tok)-2
 		}
 		tok = zamijeni(zamijeni(tok, njihova, sNemogucom), kraj, cita(krajCvora(2)))
-		prije := odbijenoVrijeme(t, b)
+		prije := zbogRazloga(t, b, VrstaVerzija, razlog)
 		provjeriSlucajeve(t, a, b, pozivatelj, []slucaj{
 			{ime: "odbije", pripremi: func() { b.zaboraviOdbijene(); bezRupa(t, b)() }, nakon: poslije, ishod: ishod, potezi: append(tok, cita(krajVeze))},
 			// knjiga je opet samo v1, pa d1 stigne ispod javljene granice odbijenih
 			{ime: "javi", nakon: odbijenoOdDrugog(a, b), ishod: ishod[:5], potezi: append(zamijeni(tok, g, cita(odbijeneCvora(odbijena))), cita(krajVeze))},
 		})
-		if n := odbijenoVrijeme(t, b) - prije; n != 2 {
+		if n := zbogRazloga(t, b, VrstaVerzija, razlog) - prije; n != 2 {
 			t.Errorf("%s: na popisu odbijenog %d, očekivano 2", uloga(pozivatelj), n)
 		}
 	}

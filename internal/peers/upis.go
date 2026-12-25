@@ -226,8 +226,9 @@ func (s *Service) zaKnjigu(v ledger.Version) ledger.Version {
 // ide u dnevnik, a autor je pod navodnicima jer ga piše druga strana. To
 // nisu neispravne verzije iz vlastite knjige (zabiljeziNeispravne), pa se
 // ne broje na ploči. Vraća i verzije koje su odbijene zauvijek: s krivim
-// potpisom ili s vremenom nastanka koje se ne da upisati. One idu u granicu
-// odbijenih i u rupe, i broje se u zapisu odbijenog. Vraća i verzije koje
+// potpisom, s vremenom nastanka koje se ne da upisati ili s vremenom u
+// sadržaju daleko ispred oznake. One idu u granicu odbijenih i u rupe, i
+// broje se u zapisu odbijenog. Vraća i verzije koje
 // čekaju: novija verzija istog ključa granicu knjige prijeđe preko njih, pa
 // ih pozivatelj, kad to zaCekanje pusti, trajno upiše u trazi (rupe.go), a
 // sljedeće razmjene ih traže popunom.
@@ -291,6 +292,8 @@ func razlogZauvijek(zasto error) string {
 		return RazlogKrivPotpis
 	case errors.Is(zasto, ledger.ErrVrijemeIzvan):
 		return RazlogVrijemeIzvan
+	case errors.Is(zasto, ledger.ErrZapisIspredOznake):
+		return RazlogZapisIspred
 	}
 	return ""
 }
