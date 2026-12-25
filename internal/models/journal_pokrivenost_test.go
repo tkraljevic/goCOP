@@ -84,6 +84,15 @@ func TestDanIVremenskePrilikeLista(t *testing.T) {
 	}
 }
 
+func TestVjetarSaJednomBrzinomBezNule(t *testing.T) {
+	if got := (JournalSheet{WindFrom: broj(3)}).WeatherText(); got != "brzina vjetra: 3 m/s" {
+		t.Errorf("samo donja brzina vjetra: dobiveno %q, očekivano %q", got, "brzina vjetra: 3 m/s")
+	}
+	if got := (JournalSheet{WindTo: broj(5)}).WeatherText(); got != "brzina vjetra: do 5 m/s" {
+		t.Errorf("samo gornja brzina vjetra: dobiveno %q, očekivano %q", got, "brzina vjetra: do 5 m/s")
+	}
+}
+
 func TestOcjenaIPotvrdaLista(t *testing.T) {
 	for n, want := range map[int]string{5: "5. odlični", 4: "4. vrlo dobri", 3: "3. dobri", 2: "2. dovoljni", 1: "1. nemogući", 0: "neocijenjeno", 6: "neocijenjeno", -1: "neocijenjeno"} {
 		if got := RatingLabel(n); got != want {

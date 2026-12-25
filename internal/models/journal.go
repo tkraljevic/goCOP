@@ -398,15 +398,13 @@ func (s JournalSheet) WeatherText() string {
 	if s.Temperature != nil {
 		parts = append(parts, fmt.Sprintf("temperatura zraka: %.0f°C", *s.Temperature))
 	}
-	if s.WindFrom != nil || s.WindTo != nil {
-		from, to := 0.0, 0.0
-		if s.WindFrom != nil {
-			from = *s.WindFrom
-		}
-		if s.WindTo != nil {
-			to = *s.WindTo
-		}
-		parts = append(parts, fmt.Sprintf("brzina vjetra: %.0f - %.0f m/s", from, to))
+	switch {
+	case s.WindFrom != nil && s.WindTo != nil:
+		parts = append(parts, fmt.Sprintf("brzina vjetra: %.0f - %.0f m/s", *s.WindFrom, *s.WindTo))
+	case s.WindFrom != nil:
+		parts = append(parts, fmt.Sprintf("brzina vjetra: %.0f m/s", *s.WindFrom))
+	case s.WindTo != nil:
+		parts = append(parts, fmt.Sprintf("brzina vjetra: do %.0f m/s", *s.WindTo))
 	}
 	if s.Pressure != nil {
 		parts = append(parts, fmt.Sprintf("tlak zraka: %.0f hPa", *s.Pressure))
