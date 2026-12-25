@@ -8,6 +8,7 @@
 //     procitajZastavice i uvjet s uveziBP16 u run;
 //   - web.PDFPrijaveRekonstrukcija (internal/web/prijava_pdf.go), jer ga zove
 //     samo uvoz prijava;
+//   - internal/repository/reading_uvoz_preko_objekta.go i njegov test;
 //   - iznimke za BP16 u quality/config.json.
 //
 // Premještaji iz main.go za BP16 u quality/config.json ne čekaju kraj BP16:
@@ -322,5 +323,8 @@ func uveziLetveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) int {
 		log.Fatalf("Uvoz BP16 nije uspio: %v (do greške %s)", err, rep.Summary())
 	}
 	log.Printf("Uvoz BP16 gotov: %s", rep.Summary())
+	for _, r := range rep.PopisBezLetve() {
+		log.Printf("  bez letve u goCOP-u, vodostaj nije upisan: %s", r)
+	}
 	return 0
 }

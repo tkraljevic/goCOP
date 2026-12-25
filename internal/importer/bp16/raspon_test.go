@@ -48,6 +48,9 @@ func novaPrimjerica(t *testing.T) *primjerica {
 		Log:           t.Logf,
 		StvoriObjekte: true,
 	}}
+	if err := p.deps.Stations.CreateStation(context.Background(), &models.Station{ID: db.StableID("station", "cs-primjerica"), Code: "cs-primjerica", Name: "CS Primjerica"}); err != nil {
+		t.Fatal(err)
+	}
 	writeJSON(t, p.dir, "crpne_stanice", []map[string]any{{"id": 1, "naziv": "CS Primjerica", "status": "published"}})
 	for _, prazna := range []string{"ustave", "vodomjerna_letva", "vodostaji_na_ustavama", "ostali_vodostaji"} {
 		writeJSON(t, p.dir, prazna, []map[string]any{})
@@ -89,7 +92,7 @@ func TestUvozBP16NeUpisujeVodostajIzvanRaspona(t *testing.T) {
 	if err := database.QueryRow(`SELECT COUNT(*) FROM readings WHERE level_cm > 3000`).Scan(&izvan); err != nil {
 		t.Fatal(err)
 	}
-	if err := database.QueryRow(`SELECT COUNT(*) FROM readings WHERE level_cm IS NULL AND structure_state = ?`,
+	if err := database.QueryRow(`SELECT COUNT(*) FROM readings WHERE structure_state = ?`,
 		models.StructureStateFault).Scan(&bezVodostaja); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +150,8 @@ func TestUvozBP16ZapisIzvanRasponaOtpadaSaSatimaAgregata(t *testing.T) {
 	}
 	var cm, ag int
 	var ocitao string
-	if err := p.database.QueryRow(`SELECT level_cm, ag_hours_1, observer FROM readings`).Scan(&cm, &ag, &ocitao); err != nil {
+	if err := p.database.QueryRow(`SELECT l.level_cm, o.ag_hours_1, o.observer FROM readings o JOIN readings l ON l.preko_objekta = o.structure_id
+		WHERE o.level_cm IS NULL`).Scan(&cm, &ag, &ocitao); err != nil {
 		t.Fatal(err)
 	}
 	if cm != 215 || ag != 7 || ocitao != "Pero Perić" {

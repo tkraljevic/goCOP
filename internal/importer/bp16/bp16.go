@@ -201,9 +201,14 @@ type Report struct {
 	// isto kao uvoz.
 	IzvanRaspona int
 	Odbaceno     int
-	Unmapped     map[string]int
-	NewStations  []string
-	NoviObjekti  []string
+	// BezLetve su vodostaji objekata koji nisu upisani jer strana objekta u
+	// goCOP-u nema letvu, po objektu i strani. Prazno su zapisi koji osim
+	// takvog vodostaja nisu imali ništa, pa nisu upisani.
+	BezLetve    map[string]int
+	Prazno      int
+	Unmapped    map[string]int
+	NewStations []string
+	NoviObjekti []string
 	// DopunjeniPogoni su crpne stanice kojima su prazni kapacitet, vodostaji
 	// pogona ili kota nule dopunjeni iz evidencije
 	DopunjeniPogoni []string
@@ -392,7 +397,7 @@ func sourceFor(note string) string {
 // Run izvodi uvoz: pročita šifrarnike, preslika ih na naše registre, pa
 // očitanja upiše u serijama po 1000 s verzijama u knjizi
 func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
-	rep := Report{Unmapped: map[string]int{}}
+	rep := Report{Unmapped: map[string]int{}, BezLetve: map[string]int{}}
 	logf := deps.Log
 	if logf == nil {
 		logf = func(string, ...any) {}
@@ -412,6 +417,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 	if err != nil {
 		return rep, err
 	}
+	objekti := map[string]models.Structure{}
 	letvaPoImenu := map[string]string{}
 	kote := map[string]bool{}
 	for _, l := range letve {
@@ -428,10 +434,12 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 				// samo prazna polja, ručno upisano se ne dira
 				if st, ima := postojeci[strings.ToLower(naziv)]; ima && deps.StvoriObjekte {
 					d := dopuna{ctx: ctx, deps: deps, rep: &rep, logf: logf, letve: letve}
-					if err := d.postojeci(st, r, vrsta, letvaPoImenu); err != nil {
+					if err := d.postojeci(&st, r, vrsta, letvaPoImenu); err != nil {
 						return out, err
 					}
+					postojeci[strings.ToLower(naziv)] = st
 				}
+				objekti[id] = postojeci[strings.ToLower(naziv)]
 				continue
 			}
 			if r.Status == "archived" {
@@ -454,6 +462,8 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			}
 			structByName[strings.ToLower(naziv)] = o.ID.String()
 			out[r.ID] = o.ID.String()
+			postojeci[strings.ToLower(naziv)] = *o
+			objekti[o.ID.String()] = *o
 			rep.NoviObjekti = append(rep.NoviObjekti, opisObjekta(o, letve))
 			logf("Uvoz BP16: stvoren objekt „%s“ (%s)", naziv, opisObjekta(o, letve))
 			if err := d.kota(o, r); err != nil {
@@ -521,24 +531,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 		return rep, err
 	}
 
-	var batch []models.Reading
-	flush := func() error {
-		err := upisiSeriju(ctx, deps, batch, kote, &rep)
-		batch = batch[:0]
-		return err
-	}
-	add := func(rd models.Reading) error {
-		rep.Fetched++
-		if existing[rd.ID.String()] {
-			rep.Skipped++
-			return nil
-		}
-		batch = append(batch, rd)
-		if len(batch) >= 1000 {
-			return flush()
-		}
-		return nil
-	}
+	u := &uvozOcitanja{ctx: ctx, deps: deps, rep: &rep, kote: kote, objekti: objekti, postojeca: existing}
 
 	// 1. Crpne stanice
 	var csRows []csRow
@@ -565,7 +558,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			Note: note, CreatedAt: created(r.DateCreated),
 		}
 		rd.UpdatedAt = rd.CreatedAt
-		if err := add(rd); err != nil {
+		if err := u.dodaj(rd); err != nil {
 			return rep, err
 		}
 	}
@@ -595,7 +588,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			Observer:  observer, Gate: gate, Note: joinNote(note, extra), CreatedAt: created(r.DateCreated),
 		}
 		rd.UpdatedAt = rd.CreatedAt
-		if err := add(rd); err != nil {
+		if err := u.dodaj(rd); err != nil {
 			return rep, err
 		}
 	}
@@ -624,38 +617,14 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			Observer:  observer, Note: note, CreatedAt: created(r.DateCreated),
 		}
 		rd.UpdatedAt = rd.CreatedAt
-		if err := add(rd); err != nil {
+		if err := u.dodaj(rd); err != nil {
 			return rep, err
 		}
 	}
-	if err := flush(); err != nil {
+	if err := u.upisi(); err != nil {
 		return rep, err
 	}
 	return rep, nil
-}
-
-// upisiSeriju upisuje seriju očitanja i pribraja upisana izvješću. Serija je
-// jedna transakcija: pala je poništena cijela, pa se broji tek nakon
-// uspjelog upisa. Pregled ne upisuje ništa, ali broji kao da upisuje: bez
-// zapisa koje bi provjera raspona odbacila. kote su letve koje vode kotu u
-// cm n. m., po identifikatoru.
-func upisiSeriju(ctx context.Context, deps Deps, batch []models.Reading, kote map[string]bool, rep *Report) error {
-	if len(batch) == 0 {
-		return nil
-	}
-	izvan, odbaceno := procijeniRaspon(batch, kote, time.Now())
-	if deps.DryRun {
-		rep.Inserted += len(batch) - odbaceno
-		rep.dodajRaspon(izvan, odbaceno)
-		return nil
-	}
-	n, err := deps.Readings.ImportBatch(ctx, batch)
-	if err != nil {
-		return err
-	}
-	rep.Inserted += n
-	rep.dodajRaspon(izvan, odbaceno)
-	return nil
 }
 
 // procijeniRaspon broji što će iz serije odbaciti zajednička provjera
@@ -702,7 +671,7 @@ func fetchInto(ctx context.Context, src Source, collection string, dst any) erro
 
 // Summary je jedan redak izvješća za dnevnik
 func (r Report) Summary() string {
-	s := fmt.Sprintf("pročitano %d, upisano %d, već postojalo %d", r.Fetched, r.Inserted, r.Skipped) + r.opisRaspona()
+	s := fmt.Sprintf("pročitano %d, upisano %d, već postojalo %d", r.Fetched, r.Inserted, r.Skipped) + r.opisRaspona() + r.opisBezLetve()
 	if len(r.NewStations) > 0 {
 		s += ", nove postaje: " + strings.Join(r.NewStations, ", ")
 	}
@@ -825,19 +794,19 @@ type dopuna struct {
 
 // postojeci dopuni objektu koji već postoji prazne veze na letve, a crpnoj
 // stanici i pogon i kotu nule letve
-func (d dopuna) postojeci(st models.Structure, r lookupRow, vrsta string, letvaPoImenu map[string]string) error {
+func (d dopuna) postojeci(st *models.Structure, r lookupRow, vrsta string, letvaPoImenu map[string]string) error {
 	o, _ := noviObjekt(st.Name, vrsta, letvaPoImenu) // noviObjekt ne javlja grešku; potpis je zbog stvaranja
-	veze := dopuniVeze(&st, o)
-	if pogon := d.pogon(&st, r); (veze || pogon) && !d.deps.DryRun {
-		if err := d.deps.Structures.UpdateStructure(d.ctx, &st); err != nil {
+	veze := dopuniVeze(st, o)
+	if pogon := d.pogon(st, r); (veze || pogon) && !d.deps.DryRun {
+		if err := d.deps.Structures.UpdateStructure(d.ctx, st); err != nil {
 			return fmt.Errorf("dopuna objekta %s: %w", st.Name, err)
 		}
 	}
 	if veze {
-		d.rep.DopunjeneVeze = append(d.rep.DopunjeneVeze, opisObjekta(&st, d.letve))
-		d.logf("Uvoz BP16: objekt „%s“ dobiva letve (%s)", st.Name, opisObjekta(&st, d.letve))
+		d.rep.DopunjeneVeze = append(d.rep.DopunjeneVeze, opisObjekta(st, d.letve))
+		d.logf("Uvoz BP16: objekt „%s“ dobiva letve (%s)", st.Name, opisObjekta(st, d.letve))
 	}
-	return d.kota(&st, r)
+	return d.kota(st, r)
 }
 
 // dopuniVeze postavi objektu letve koje nema, a ima ih objekt istog imena

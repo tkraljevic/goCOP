@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gocop/internal/db"
 	"gocop/internal/ledger"
@@ -114,6 +115,13 @@ func evidencijaLetvi() probniIzvor {
 			`{"id":3,"vodomjer":1,"datum":"2025-06-01","vrijeme":"06:00:00","vodostaj":402}`,
 		),
 	}}
+}
+
+// redakCS je i-to očitanje crpne stanice cs, svako u svojoj minuti od 1. 5. 2025.
+func redakCS(i, cs int) string {
+	kad := time.Date(2025, 5, 1, 0, i, 0, 0, time.UTC)
+	return fmt.Sprintf(`{"id":%d,"crpna_stanica":%d,"datum":"%s","vrijeme":"%s","vodostaj":%d}`,
+		i, cs, kad.Format("2006-01-02"), kad.Format("15:04:05"), 100+i%50)
 }
 
 func letvaID(sifra string) string { return db.StableID("station", sifra).String() }
@@ -257,7 +265,7 @@ func TestUvozBP16PoTisucu(t *testing.T) {
 	src := evidencijaLetvi()
 	var redci []string
 	for i := 1; i <= 1001; i++ {
-		redci = append(redci, fmt.Sprintf(`{"id":%d,"crpna_stanica":1,"datum":"2025-05-%02d","vrijeme":"07:00:00","vodostaj":%d}`, i, 1+i%28, 100+i%50))
+		redci = append(redci, redakCS(i, 2))
 	}
 	src.zbirke["vodostaji_na_crpnim_stanicama"] = raw(redci...)
 	deps.DryRun = true
@@ -290,7 +298,8 @@ func TestUvozBP16PoTisucu(t *testing.T) {
 	if err := baza.QueryRow(`SELECT COUNT(*) FROM readings WHERE source_ref = 'directus:ostali_vodostaji:1'`).Scan(&vodomjera); err != nil {
 		t.Fatal(err)
 	}
-	if ukupno != 1000 || prvih != 1000 || vodomjera != 0 {
+	// uz svako očitanje crpne stanice stoji i vodostaj na njezinoj letvi
+	if ukupno != 2000 || prvih != 1000 || vodomjera != 0 {
 		t.Errorf("u bazi %d očitanja, iz prve serije %d, vodomjera %d", ukupno, prvih, vodomjera)
 	}
 }
@@ -332,7 +341,7 @@ func TestUvozBP16Greske(t *testing.T) {
 	puno := evidencijaLetvi()
 	var redci []string
 	for i := 1; i <= 1000; i++ {
-		redci = append(redci, fmt.Sprintf(`{"id":%d,"crpna_stanica":1,"datum":"2025-05-%02d","vrijeme":"07:00:00","vodostaj":100}`, i, 1+i%28))
+		redci = append(redci, redakCS(i, 2))
 	}
 	puno.zbirke["vodostaji_na_crpnim_stanicama"] = raw(redci...)
 	skoroPuno := evidencijaLetvi()

@@ -1,0 +1,110 @@
+package bp16
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	"gocop/internal/models"
+	"gocop/internal/repository"
+)
+
+// ocitanjaLetve su očitanja letve zadane šifre, od najnovijeg
+func ocitanjaLetve(t *testing.T, deps Deps, sifra string) []models.Reading {
+	t.Helper()
+	out, err := deps.Readings.List(context.Background(), repository.ReadingFilter{StationID: letvaID(sifra)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// Vodostaj crpne stanice i ustave ide na njihove letve, a na objektu ostaju
+// zapornica, stanje i sati. Prije ga je uvoz ostavio na objektu, pa ga ni
+// graf ni prognoza letve nisu vidjeli.
+func TestUvozBP16VodostajObjektaIdeNaLetve(t *testing.T) {
+	baza, deps := registarLetvi(t)
+	ctx := context.Background()
+	src := evidencijaLetvi()
+	src.zbirke["vodostaji_na_crpnim_stanicama"] = raw(
+		`{"id":1,"crpna_stanica":2,"datum":"2025-06-01","vrijeme":"07:00:00","vodostaj":120,"stanje_cs":"mirovanje","ag_1":7}`)
+	src.zbirke["vodostaji_na_ustavama"] = raw(
+		`{"id":1,"ustava":1,"datum":"2025-06-01","vrijeme":"08:00:00","vodostaj_uzvodni":150,"vodostaj_nizvodni":90,"zapornica":"z"}`)
+	deps.StvoriObjekte = true
+	pregled := deps
+	pregled.DryRun = true
+	suho, err := Run(ctx, src, pregled)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := Run(ctx, src, deps)
+	if err != nil || rep.Inserted != 3 || rep.Inserted != suho.Inserted || len(rep.BezLetve) != 0 {
+		t.Fatalf("pregled %+v, uvoz %+v, %v", suho, rep, err)
+	}
+	for sifra, cm := range map[string]int{"vezana-rucno": 120, "probna-uzv": 150, "probna-niz": 90} {
+		l := ocitanjaLetve(t, deps, sifra)
+		if len(l) != 1 || l[0].LevelCm == nil || *l[0].LevelCm != cm || !l[0].UpisanoPrekoObjekta() || l[0].Origin != models.ReadingOriginBP16 {
+			t.Errorf("letva %s: %+v", sifra, l)
+		}
+	}
+	var naObjektu, stanje int
+	if err := baza.QueryRow(`SELECT COUNT(*) FILTER (WHERE level_cm IS NOT NULL OR level2_cm IS NOT NULL),
+		COUNT(*) FILTER (WHERE structure_state != '' AND ag_hours_1 = 7 OR gate != '') FROM readings WHERE structure_id != ''`).Scan(&naObjektu, &stanje); err != nil {
+		t.Fatal(err)
+	}
+	if naObjektu != 0 || stanje != 2 {
+		t.Errorf("na objektima %d vodostaja, %d očitanja sa stanjem", naObjektu, stanje)
+	}
+	// ponovljeni uvoz ne udvostruči ni objekt ni letvu
+	if rep, err := Run(ctx, src, deps); err != nil || rep.Inserted != 0 || rep.Skipped != 3 {
+		t.Errorf("ponovljeni uvoz: %+v, %v", rep, err)
+	}
+	if l := ocitanjaLetve(t, deps, "probna-uzv"); len(l) != 1 {
+		t.Errorf("poslije ponovljenog uvoza na letvi je %d očitanja", len(l))
+	}
+}
+
+// Objekt bez letve na toj strani: vodostaj se ne upisuje, nego ispiše.
+// Zapis koji ima i stanje ili zapornicu upiše se bez vodostaja, a zapis
+// koji nema ništa drugo se preskoči.
+func TestUvozBP16VodostajBezLetveSeIspise(t *testing.T) {
+	_, deps := registarLetvi(t)
+	ctx := context.Background()
+	src := probniIzvor{zbirke: map[string][]json.RawMessage{
+		"crpne_stanice": raw(`{"id":1,"naziv":"CS Probni","status":"published"}`),
+		"ustave":        raw(`{"id":1,"naziv":"Ustava Probna","status":"published"}`),
+		"vodostaji_na_crpnim_stanicama": raw(
+			`{"id":1,"crpna_stanica":1,"datum":"2025-06-01","vrijeme":"07:00:00","vodostaj":120,"stanje_cs":"mirovanje"}`,
+			`{"id":2,"crpna_stanica":1,"datum":"2025-06-02","vrijeme":"07:00:00","vodostaj":121,"napomena":"Očitao Pero Perić."}`,
+			`{"id":3,"crpna_stanica":1,"datum":"2025-06-03","vrijeme":"07:00:00","vodostaj":122,"ag_1":4}`),
+		"vodostaji_na_ustavama": raw(
+			`{"id":1,"ustava":1,"datum":"2025-06-01","vrijeme":"08:00:00","vodostaj_uzvodni":150,"vodostaj_nizvodni":90,"zapornica":"z"}`),
+	}}
+	for _, suho := range []bool{true, false} {
+		deps.DryRun = suho
+		rep, err := Run(ctx, src, deps)
+		if err != nil || rep.Fetched != 4 || rep.Inserted != 3 || rep.Prazno != 1 {
+			t.Fatalf("suho %v: %+v, %v", suho, rep, err)
+		}
+		ocek := []string{"CS Probni (unutarnja strana): 3", "Ustava Probna (nizvodno): 1", "Ustava Probna (uzvodno): 1"}
+		if !slices.Equal(rep.PopisBezLetve(), ocek) {
+			t.Errorf("suho %v: %q", suho, rep.PopisBezLetve())
+		}
+		if !strings.Contains(rep.Summary(), "vodostaja bez letve u goCOP-u 5 (zapisa bez ičega drugog 1)") {
+			t.Errorf("sažetak: %s", rep.Summary())
+		}
+	}
+	o, err := deps.Structures.GetByCode(ctx, "bp16-cs-probni")
+	if err != nil || o == nil {
+		t.Fatal(err)
+	}
+	rds, err := deps.Readings.List(ctx, repository.ReadingFilter{StructureID: o.ID.String()})
+	if err != nil || len(rds) != 2 || rds[0].HasLevel() || rds[1].HasLevel() || rds[1].StructureState != models.StructureStateIdle {
+		t.Errorf("očitanja crpne stanice bez letve: %+v, %v", rds, err)
+	}
+	if got := nazivStrane(*o, true); got != "CS Probni (vanjska strana)" {
+		t.Errorf("druga strana crpne stanice: %q", got)
+	}
+}

@@ -29,7 +29,8 @@ func writeJSON(t *testing.T, dir, name string, v any) {
 // registarBP16 diže bazu s onim što uvoz iz evidencije VGI Baranja traži u
 // registru, bez stvarnih podataka: sektor B i područje 16 (uvoz objekte traži
 // i stvara ondje), izmišljenu crpnu stanicu i ustavu sa šiframa kakve daje
-// sjeme (bp16-…) i letvu batina, na koju uvoz preslikava „Dunav - Batina”.
+// sjeme (bp16-…), njihove letve i letvu batina, na koju uvoz preslikava
+// „Dunav - Batina”.
 func registarBP16(t *testing.T) (*sql.DB, Deps) {
 	t.Helper()
 	database, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "uvoz.db"))
@@ -53,17 +54,25 @@ func registarBP16(t *testing.T) (*sql.DB, Deps) {
 		Log:        t.Logf,
 	}
 	ctx := context.Background()
+	for _, l := range []models.Station{
+		{Code: "batina", Name: "Batina", Watercourse: "Dunav"},
+		{Code: "cs-probni", Name: "CS Probni"},
+		{Code: "probna-uzv", Name: "Ustava Probna (uzvodno)"},
+		{Code: "probna-niz", Name: "Ustava Probna (nizvodno)"},
+	} {
+		l.ID = db.StableID("station", l.Code)
+		if err := deps.Stations.CreateStation(ctx, &l); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, o := range []models.Structure{
-		{Code: "bp16-cs-probni", Name: "CS Probni", Kind: models.StructureKindPumpingStation},
-		{Code: "bp16-ustava-probna", Name: "Ustava Probna", Kind: models.StructureKindSluice},
+		{Code: "bp16-cs-probni", Name: "CS Probni", Kind: models.StructureKindPumpingStation, StationID: letvaID("cs-probni")},
+		{Code: "bp16-ustava-probna", Name: "Ustava Probna", Kind: models.StructureKindSluice, StationID: letvaID("probna-uzv"), StationDownID: letvaID("probna-niz")},
 	} {
 		o.ID, o.SectorID, o.AreaID, o.Origin = db.StableID("structure", o.Code), "B", 16, models.ReadingOriginBP16
 		if err := deps.Structures.CreateStructure(ctx, &o); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err := deps.Stations.CreateStation(ctx, &models.Station{ID: db.StableID("station", "batina"), Code: "batina", Name: "Batina", Watercourse: "Dunav"}); err != nil {
-		t.Fatal(err)
 	}
 	return database, deps
 }
@@ -156,7 +165,8 @@ func TestUvozBP16(t *testing.T) {
 	}
 	var after int
 	database.QueryRow("SELECT COUNT(*) FROM record_versions WHERE entity = 'readings'").Scan(&after)
-	if before != 5 || after != before {
+	// pet zapisa i tri vodostaja objekata na njihovim letvama
+	if before != 8 || after != before {
 		t.Errorf("verzije: prije %d, poslije %d", before, after)
 	}
 }
