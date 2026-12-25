@@ -11,7 +11,7 @@ import (
 // jer bi se izgubili nespremljeni dijelovi. Poveznica na registar voda stoji
 // samo onome tko vidi registri.
 func TestDionicaUputaZaVoduBezOsvjezavanja(t *testing.T) {
-	const uputa = `Dionica se najprije spremi, pa se voda doda u registar voda i dionica se ponovno otvori.`
+	const uputa = `Nema je u popisu? Najprije je dodaj u registar voda, pa onda uređuj dionicu. Ako ponovno učitaš ovu stranicu, nestaje sve što nije spremljeno.`
 	osnovno := SectionPageData{
 		CurrentUser: &models.User{FullName: "Provjera"},
 		Permissions: &models.UserPermissions{IsGlobalAdmin: true},
@@ -19,7 +19,7 @@ func TestDionicaUputaZaVoduBezOsvjezavanja(t *testing.T) {
 	sa := osnovno
 	sa.ViewAsBanner = ViewAsBanner{Modules: models.Visibility{models.ModuleRegisters: true}}
 	html := iscrtaj(t, "section_form.html", sa)
-	if !strings.Contains(html, `Nema je u popisu? Dionica se najprije spremi, pa se voda doda `) || !strings.Contains(html, ` i dionica se ponovno otvori.`) {
+	if !strings.Contains(html, `Nema je u popisu? Najprije je dodaj `) || !strings.Contains(html, `, pa onda uređuj dionicu. Ako ponovno učitaš ovu stranicu, nestaje sve što nije spremljeno.`) {
 		t.Errorf("uputa nema novi tekst: %q", uputa)
 	}
 	if !strings.Contains(html, `<a href="/watercourses/new" target="_blank">u registar voda</a>`) {

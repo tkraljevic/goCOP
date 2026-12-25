@@ -110,7 +110,7 @@
       <div class="form-group">
         <label class="form-label">Vodotok *</label>
         <select class="form-control" data-field="watercourse_code" onchange="waterHelp(this)"><option value="">— odaberi vodu —</option></select>
-        <div class="form-help" data-role="water-help">Nema je u popisu? Dionica se najprije spremi, pa se voda doda {{if .Sees "registri"}}<a href="/watercourses/new" target="_blank">u registar voda</a>{{else}}u registar voda{{end}} i dionica se ponovno otvori.</div>
+        <div class="form-help" data-role="water-help">Nema je u popisu? Najprije je dodaj {{if .Sees "registri"}}<a href="/watercourses/new" target="_blank">u registar voda</a>{{else}}u registar voda{{end}}, pa onda uređuj dionicu. Ako ponovno učitaš ovu stranicu, nestaje sve što nije spremljeno.</div>
       </div>
       <div class="form-group">
         <label class="form-label">Obala</label>
