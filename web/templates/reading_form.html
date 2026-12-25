@@ -267,6 +267,9 @@
     if (!obrazac || polje.dataset.zadano === undefined) { return; }
     let dirano = false;
     polje.addEventListener('input', function () { dirano = true; });
+    // Vraćeno upisano nosi vrijeme kad je poslano. Osvježeno bi bilo drugo
+    // očitanje, a program je prvo možda već upisao.
+    obrazac.addEventListener('upisano-vraceno', function () { dirano = true; });
     function sada() {
       const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
       return d.toISOString().slice(0, 16);
