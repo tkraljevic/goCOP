@@ -311,9 +311,13 @@ func ApplyVersions(ctx context.Context, db *sql.DB, rec *ledger.Recorder, versio
 }
 
 // potvrdiPrimjenu primijeni potvrde ključem mreže koje su stigle poslije
-// verzije koja čeka (primijeniPotpisane) i potvrdi transakciju površine
+// verzije koja čeka (primijeniPotpisane), uskladi račune s dužnostima uprave
+// (obnoviRacunePaketa) i potvrdi transakciju površine
 func potvrdiPrimjenu(ctx context.Context, tx *sql.Tx, paket []ledger.Version) error {
 	err := primijeniPotpisane(ctx, tx, paket)
+	if err == nil {
+		err = obnoviRacunePaketa(ctx, tx, paket)
+	}
 	if err == nil {
 		err = tx.Commit()
 	}

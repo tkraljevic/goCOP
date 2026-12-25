@@ -204,6 +204,9 @@ func TestStanjePravaGreskeIzracuna(t *testing.T) {
 	k := m.kljucem
 	u := noviAdmin("mmarkic")
 	nuzno(t, m.racuni(k).CreateUser(&u, nil))
+	obican := noviRacun("ana.anic")
+	nuzno(t, m.racuni(k).CreateUser(&obican, nil))
+	nuzno(t, m.racuni(k).ChangePassword(obican.ID, "nova"))
 	tx, err := k.db.BeginTx(ctxRaz, nil)
 	nuzno(t, err)
 	defer tx.Rollback()
@@ -222,7 +225,7 @@ func TestStanjePravaGreskeIzracuna(t *testing.T) {
 	}
 	_, err = tx.ExecContext(ctxRaz, `DROP TABLE duties`)
 	nuzno(t, err)
-	if _, err := izracunajStanje(ctxRaz, tx, o, EntityUsers, u.ID.String(), odlukeZapisa{}, nil, nil); err == nil {
+	if _, err := izracunajStanje(ctxRaz, tx, o, EntityUsers, obican.ID.String(), odlukeZapisa{}, nil, nil); err == nil {
 		t.Error("izračun bez tablice dužnosti")
 	}
 	_, err = tx.ExecContext(ctxRaz, `DROP TABLE record_versions`)

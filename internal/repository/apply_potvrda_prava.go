@@ -371,19 +371,25 @@ func obnoviZapis(ctx context.Context, tx *sql.Tx, entitet, id string) error {
 
 // primijeniPotpisane: primljena potvrda stavlja na površinu stanje svog
 // zapisa, bez nove verzije, s djecom koja su ga čekala. Kad stanje ne prođe
-// na površinu (npr. drugi oslonac još nije stigao), zapis ide među
-// nedovršene, a primjena ostalog ide dalje.
+// na površinu, primjena ostalog ide dalje (obnoviUSavepointu).
 func primijeniPotpisane(ctx context.Context, tx *sql.Tx, verzije []ledger.Version) error {
 	var err error
 	for _, v := range verzije {
 		if p, ok := potvrdaZapisa(v); ok && err == nil {
-			err = uSavepointu(ctx, tx, func() error { return obnoviZapis(ctx, tx, p.Entitet, p.Zapis) }, func(e error) {
-				log.Printf("razmjena: stanje prava za %.80q/%.80q nije stavljeno na površinu: %v", p.Entitet, p.Zapis, e)
-				cekaOslonac(ledger.Version{Entity: p.Entitet, EntityID: p.Zapis})
-			})
+			err = obnoviUSavepointu(ctx, tx, p.Entitet, p.Zapis)
 		}
 	}
 	return err
+}
+
+// obnoviUSavepointu je obnoviZapis koji ne zaustavlja ostalo: kad stanje ne
+// prođe na površinu (npr. drugi oslonac još nije stigao), zapis ide među
+// nedovršene. Javlja samo greške samog savepointa.
+func obnoviUSavepointu(ctx context.Context, tx *sql.Tx, entitet, id string) error {
+	return uSavepointu(ctx, tx, func() error { return obnoviZapis(ctx, tx, entitet, id) }, func(e error) {
+		log.Printf("razmjena: stanje prava za %.80q/%.80q nije stavljeno na površinu: %v", entitet, id, e)
+		cekaOslonac(ledger.Version{Entity: entitet, EntityID: id})
+	})
 }
 
 // potvrdaZapisa je potvrda iz verzije, kad je to potvrda računa ili dužnosti
@@ -441,6 +447,7 @@ func potpisiOdlukuOPromjeni(ctx context.Context, tx *sql.Tx, rec *ledger.Recorde
 	if err == nil {
 		v, err = verzijaTx(ctx, tx, p.VersionID)
 	}
+	prije := racunPrijeOdluke(ctx, tx, potpis, v)
 	if err == nil {
 		err = potpisiOdluku(ctx, tx, rec, potpis, v, stanje, razmjena.NacinOdluka, tko)
 	}
@@ -449,6 +456,9 @@ func potpisiOdlukuOPromjeni(ctx context.Context, tx *sql.Tx, rec *ledger.Recorde
 	}
 	if err == nil {
 		err = potvrdaBezRacuna(ctx, tx, v, obnoviZapis(ctx, tx, entitet, zapis))
+	}
+	if err == nil {
+		err = uskladiRacuneDuznosti(ctx, tx, rec, potpis, zapis, prije)
 	}
 	return err
 }

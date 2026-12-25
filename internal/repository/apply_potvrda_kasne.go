@@ -91,9 +91,10 @@ func neprovedeno(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, kljuc ed
 		sada, err = o.promjena(ctx, tx, v)
 	}
 	ostaje := zajednicko(promjeneIz(p.Promjene), sada.promjene)
+	uprava := upravaRacuna(ctx, tx, o.identitet(v))
 	for _, d := range poslije {
 		if err == nil {
-			sada, err = o.promjenaOd(ctx, tx, o.identitet(v), d.Prava, v)
+			sada, err = o.promjenaOd(ctx, tx, o.identitet(v), d.Prava, v, uprava)
 			ostaje = zajednicko(ostaje, sada.promjene)
 		}
 	}

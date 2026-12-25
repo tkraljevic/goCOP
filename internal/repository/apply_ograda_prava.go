@@ -96,8 +96,9 @@ type ogradaPrava struct {
 	// identitet je oznaka zapisa pod kojom bi primjena upisala verziju
 	identitet func(v ledger.Version) string
 	// promjenaOd javlja što verzija mijenja u pravima prema pravima koja
-	// vrijede (prazno: zapisa nema)
-	promjenaOd func(ctx context.Context, tx *sql.Tx, id, prava string, v ledger.Version) (promjenaPrava, error)
+	// vrijede (prazno: zapisa nema); uprava kaže ima li račun upravu
+	// dužnošću (upravaRacuna)
+	promjenaOd func(ctx context.Context, tx *sql.Tx, id, prava string, v ledger.Version, uprava func() (bool, error)) (promjenaPrava, error)
 	// sPravima je verzija s poljima prava iz zapisa prava
 	sPravima func(v ledger.Version, prava string) (ledger.Version, error)
 	// pravaVlastite su prava nakon kasnije vlastite verzije računala s
@@ -178,7 +179,7 @@ func (o ogradaPrava) promjena(ctx context.Context, tx *sql.Tx, v ledger.Version)
 	if err != nil {
 		return promjenaPrava{}, err
 	}
-	return o.promjenaOd(ctx, tx, id, prava, v)
+	return o.promjenaOd(ctx, tx, id, prava, v, upravaRacuna(ctx, tx, id))
 }
 
 // provjeri odlučuje o verziji: bez promjene prava ide cijela, s potvrđenom

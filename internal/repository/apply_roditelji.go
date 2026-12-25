@@ -101,6 +101,9 @@ func primijeniVerziju(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 		return makniSDjecom(ctx, tx, v)
 	}
 	vracaSe, err := imaSpomenik(ctx, tx, v.Entity, v.EntityID)
+	if err == nil && !vracaSe && v.Entity == EntityUsers {
+		vracaSe, err = racunJeCekao(ctx, tx, v.EntityID)
+	}
 	if err != nil {
 		return err
 	}

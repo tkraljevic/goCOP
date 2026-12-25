@@ -112,6 +112,7 @@ func (s stanjePrava) ishod(versionID string) (ishodVerzije, bool) {
 type izracun struct {
 	o         ogradaPrava
 	id        string
+	uprava    func() (bool, error) // upravaRacuna
 	odluke    odlukeZapisa
 	vlastite  map[string]bool
 	kljucem   *vlastitaPrava                           // na računalu s ključem: vlastita verzija koja čeka potpis
@@ -127,7 +128,7 @@ func izracunajStanje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id
 	if err != nil {
 		return stanjePrava{}, err
 	}
-	z := izracun{o: o, id: id, odluke: odluke, vlastite: vlastite, kljucem: kljucem}
+	z := izracun{o: o, id: id, uprava: upravaRacuna(ctx, tx, id), odluke: odluke, vlastite: vlastite, kljucem: kljucem}
 	z.pripremi(verzije)
 	var s stanjePrava
 	for _, d := range z.dogadjaji(verzije) {
@@ -298,7 +299,7 @@ func (z *izracun) odluciVerziju(ctx context.Context, tx *sql.Tx, s *stanjePrava,
 	if !tocna && citljivo && prava == s.prava && !z.postavlja(v.VersionID, prava) {
 		return ishodVerzije{v: v}, nil
 	}
-	p, err := z.o.promjenaOd(ctx, tx, z.id, s.prava, v)
+	p, err := z.o.promjenaOd(ctx, tx, z.id, s.prava, v, z.uprava)
 	if err != nil {
 		return ishodVerzije{v: v}, err
 	}

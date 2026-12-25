@@ -38,6 +38,7 @@ type nizPrava struct {
 	trag     []string
 	oduzeto  map[string]oduzetoDrugdje // zadnje po pravu
 	vidjeno  map[string]bool           // verzije koje su bile na popisu računala s ključem
+	obicni   map[string]bool           // isključenje računa koji pri primitku na računalu s ključem nije bio uprava
 	izricito map[string]string         // pravo → zadnja verzija s njim koju je računalo s ključem napisalo ili potvrdilo
 }
 
@@ -140,6 +141,12 @@ func (n *nizPrava) razmijeni(a, b *cvor) {
 	n.pisi("%s → %s", a.ime, b.ime)
 	posaljiKanalom(n.t, a, b, "")
 	n.zapamtiPopis()
+	for pravo, o := range n.oduzeto {
+		if _, zna := n.obicni[o.verzija]; !zna && b == n.svi[0] && strings.HasSuffix(pravo, "/ukljucen") &&
+			brojRedaka(n.t, b.db, `SELECT COUNT(*) FROM record_versions WHERE version_id = ?`, o.verzija) == 1 {
+			n.obicni[o.verzija] = !n.uprava(b, strings.Split(pravo, "/")[1])
+		}
+	}
 }
 
 func (n *nizPrava) razmijeniSve() {
@@ -307,7 +314,7 @@ func (n *nizPrava) provjeriOduzeto() {
 		if !prava[pravo] || n.vidjeno[o.verzija] || n.izricito[pravo] > o.verzija {
 			continue
 		}
-		if strings.HasSuffix(pravo, "/ukljucen") && (!n.uprava(k, strings.Split(pravo, "/")[1]) ||
+		if strings.HasSuffix(pravo, "/ukljucen") && (n.obicni[o.verzija] || !n.uprava(k, strings.Split(pravo, "/")[1]) ||
 			brojRedaka(n.t, k.db, `SELECT COUNT(*) FROM prava_na_potvrdi WHERE version_id = ? AND promjene LIKE '%' || ? || '%'`, o.verzija, opisIskljucen) == 0) {
 			continue
 		}
@@ -318,7 +325,7 @@ func (n *nizPrava) provjeriOduzeto() {
 func noviNiz(t *testing.T, sjeme int64) *nizPrava {
 	m := novaMreza(t, laptopMreze, treceRacunalo)
 	n := &nizPrava{t: t, m: m, r: rand.New(rand.NewSource(sjeme)), svi: append([]*cvor{m.kljucem}, m.ostala...),
-		oduzeto: map[string]oduzetoDrugdje{}, vidjeno: map[string]bool{}, izricito: map[string]string{}}
+		oduzeto: map[string]oduzetoDrugdje{}, vidjeno: map[string]bool{}, obicni: map[string]bool{}, izricito: map[string]string{}}
 	for _, c := range n.svi {
 		uBazi(t, c, `UPDATE users SET is_global_admin = 1, is_active = 1 WHERE id = ?`, osnovaKorisnik.String()) // uprava uvijek ostaje
 	}
@@ -340,14 +347,7 @@ func (n *nizPrava) odigraj() {
 		n.korak(100+i, true)
 	}
 	n.pisi("--- kraj")
-	// Račun se ne izračuna ponovno čim se promijeni dužnost o kojoj ovisi treba
-	// li njegova promjena potvrdu, nego tek kad se program pokrene. Zato se
-	// ovdje svi pokrenu; stanje prije toga ovaj test ne provjerava.
 	for range 12 {
-		n.razmijeniSve()
-		for _, c := range n.svi {
-			n.pokreni(c)
-		}
 		n.razmijeniSve()
 		if len(cekaju(n.t, n.svi[0])) == 0 {
 			break
