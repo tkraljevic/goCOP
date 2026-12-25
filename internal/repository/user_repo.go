@@ -1142,12 +1142,7 @@ func (r *UserRepository) MarkLogin(userID uuid.UUID, at time.Time) error {
 	if _, err := tx.Exec("UPDATE users SET last_login_at = ? WHERE id = ?", at, userID.String()); err != nil {
 		return fmt.Errorf("greška pri bilježenju prijave: %w", err)
 	}
-
-	saved, err := getUserTx(ctx, tx, userID.String())
-	if err != nil {
-		return err
-	}
-	if _, err := r.zapisi(ctx, tx, EntityUsers, userID.String(), versionOfUser(saved)); err != nil {
+	if err := r.zapisiRacun(ctx, tx, userID.String()); err != nil {
 		return err
 	}
 	return tx.Commit()

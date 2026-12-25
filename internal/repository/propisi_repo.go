@@ -187,15 +187,7 @@ func staneURazmjenu(zapis any) error {
 
 // uTransakciji izvodi f u jednoj transakciji i potvrđuje je kad f uspije
 func (r *PropisiRepository) uTransakciji(ctx context.Context, f func(tx *sql.Tx) error) error {
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := f(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return uJednojTransakciji(ctx, r.db, f)
 }
 
 // Spremi upisuje propis s verzijom u knjizi: novi ili novo čitanje istog

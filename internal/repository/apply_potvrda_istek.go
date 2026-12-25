@@ -34,12 +34,17 @@ func UskladiIstekleUprave(ctx context.Context, baza *sql.DB, rec *ledger.Recorde
 	if err != nil || len(racuni) == 0 {
 		return err
 	}
+	return uJednojTransakciji(ctx, baza, func(tx *sql.Tx) error { return uskladiIstekle(ctx, tx, rec, potpis) })
+}
+
+// uJednojTransakciji izvodi f u jednoj transakciji i potvrđuje je kad f uspije
+func uJednojTransakciji(ctx context.Context, baza *sql.DB, f func(*sql.Tx) error) error {
 	tx, err := baza.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if err := uskladiIstekle(ctx, tx, rec, potpis); err != nil {
+	if err := f(tx); err != nil {
 		return err
 	}
 	return tx.Commit()
