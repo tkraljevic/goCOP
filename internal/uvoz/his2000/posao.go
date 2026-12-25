@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/trajno"
 )
 
 // Datoteka je jedna datoteka izvoza, kako je stigla: s diska ili kroz
@@ -152,6 +153,7 @@ func (p *Posao) Niz(s *Sadrzaj) error {
 	}
 	p.pisi("%s\n              → %s\n", opis, ime)
 
+	var makni string
 	if zat, err := zatecen(p.Cilj, p.Letva, p.Izvor, s.Vrsta); err == nil && zat != "" {
 		stari, err := ucitaj(filepath.Join(p.Cilj, zat))
 		if err != nil {
@@ -175,11 +177,7 @@ func (p *Posao) Niz(s *Sadrzaj) error {
 		// i staru treba maknuti, inače bi arhiva čitala obje
 		if zat != filepath.Base(put) {
 			p.pisi("              zatečeno %s zamjenjujem novim rasponom\n", zat)
-			if !p.Probno {
-				if err := os.Remove(filepath.Join(p.Cilj, zat)); err != nil {
-					return err
-				}
-			}
+			makni = zat
 		}
 	}
 	if p.Probno {
@@ -202,8 +200,14 @@ func (p *Posao) Niz(s *Sadrzaj) error {
 			fmt.Fprintf(&b, "%s;%s\n", v.Kad.Format("2006-01-02 15:04:05"), v.V)
 		}
 	}
-	if err := os.WriteFile(put, []byte(b.String()), 0o644); err != nil {
+	if err := trajno.Zapisi(put, []byte(b.String()), 0o644); err != nil {
 		return err
+	}
+	if makni != "" {
+		if err := os.Remove(filepath.Join(p.Cilj, makni)); err != nil {
+			return err
+		}
+		trajno.SpustiMapu(p.Cilj)
 	}
 	p.Zapisano++
 	return nil
@@ -267,7 +271,7 @@ func (p *Posao) Profil(s *Sadrzaj) error {
 	if err := os.MkdirAll(filepath.Join(p.Cilj, "profil"), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(p.Cilj, ime), ProfilCSV(pr), 0o644); err != nil {
+	if err := trajno.Zapisi(filepath.Join(p.Cilj, ime), ProfilCSV(pr), 0o644); err != nil {
 		return err
 	}
 	p.Zapisano++
@@ -292,7 +296,7 @@ func (p *Posao) Mjerenja(m []Mjerenje) error {
 	for _, v := range m {
 		fmt.Fprintf(&b, "%s;%s;%s;%s;%s\n", v.Datum.Format("2006-01-02"), v.Vodostaj, v.Brzina, v.Protok, v.Metoda)
 	}
-	if err := os.WriteFile(filepath.Join(p.Cilj, ime), []byte(b.String()), 0o644); err != nil {
+	if err := trajno.Zapisi(filepath.Join(p.Cilj, ime), []byte(b.String()), 0o644); err != nil {
 		return err
 	}
 	p.Zapisano++
