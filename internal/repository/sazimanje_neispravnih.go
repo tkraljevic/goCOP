@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"time"
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
@@ -20,8 +21,10 @@ import (
 // ostaje cijela.
 
 // verzijeZaProvjeruUpit čita verzije o kojima ovisi smije li se zapis
-// sažeti: za entitete iz pravilaSazimanja sve, a za ostale zadnju. Zapis s
-// jednom verzijom izostaje, jer mu sažimanje nema što obrisati.
+// sažeti: za entitete iz pravilaSazimanja sve, a za ostale zadnju i zadnju
+// koju bi razmjena danas primila. Sažimanje čuva obje, a kad je zadnja iz
+// budućnosti, poslije njezina brisanja ostaje samo druga. Zapis s jednom
+// verzijom izostaje, jer mu sažimanje nema što obrisati.
 const verzijeZaProvjeruUpit = `SELECT v.entity, v.entity_id, v.version_id, v.node_id, v.archived, v.payload
 	FROM (SELECT entity, entity_id FROM record_versions GROUP BY entity, entity_id HAVING COUNT(*) > 1) z
 	JOIN record_versions v ON v.entity = z.entity AND v.entity_id = z.entity_id
@@ -34,10 +37,13 @@ func zapisiSNeispravnima(ctx context.Context, db *sql.DB) ([]string, error) {
 	for _, p := range pravilaSazimanja {
 		sPravilom = append(sPravilom, p.Entity)
 	}
-	rows, err := db.QueryContext(ctx, verzijeZaProvjeruUpit+popisSQL(sPravilom)+`)
-		OR v.version_id = (SELECT c.version_id FROM record_versions c
-			WHERE c.entity = z.entity AND c.entity_id = z.entity_id AND `+ledger.UvjetVremena("c.created_at")+`
-			ORDER BY c.version_id DESC LIMIT 1)`)
+	zadnja := `(SELECT c.version_id FROM record_versions c
+			WHERE c.entity = z.entity AND c.entity_id = z.entity_id AND ` + ledger.UvjetVremena("c.created_at")
+	const redom = ` ORDER BY c.version_id DESC LIMIT 1)`
+	oblik, najvisa := ledger.OznakeGranice(time.Now())
+	rows, err := db.QueryContext(ctx, verzijeZaProvjeruUpit+popisSQL(sPravilom)+`) OR v.version_id = `+zadnja+redom+`
+		OR v.version_id = `+zadnja+` AND c.version_id GLOB ? AND c.version_id <= ?
+			AND instr(c.node_id, '|') = 0 AND instr(c.channel, '|') = 0`+redom, oblik, najvisa)
 	if err != nil {
 		return nil, err
 	}

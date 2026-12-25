@@ -409,6 +409,26 @@ func TestPrijedlogIzZaduzenja(t *testing.T) {
 	}
 }
 
+// Prije brisanja kanala piše koliko bi ispravaka otišlo nepregledano
+func TestBrisanjeUpozoravaNaNepregledane(t *testing.T) {
+	k := KanalStranice{Naziv: "Očitanja", Brisanje: &peers.Brisanje{Zapisa: 5, OstajeZapisa: 2, Nepregledanih: 1200}}
+	const recenica = "Broj ispravaka koji se ne vide jer sat na jednom od računala nije bio točan, a nitko ih nije pregledao: 1.200. Pregledaj ih prije brisanja na stranici Održavanje baze."
+	if k.Nepregledani() != recenica || !strings.Contains(k.Potvrda(), "2 zapisa.\n\n"+recenica+"\n\n") {
+		t.Errorf("%q\n%q", k.Nepregledani(), k.Potvrda())
+	}
+	predlozak, err := os.ReadFile("../../web/templates/pretplate.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(predlozak), "{{with .Nepregledani}} {{.}}{{end}}") {
+		t.Error("stranica ne pokazuje upozorenje")
+	}
+	k.Brisanje.Nepregledanih = 0
+	if k.Nepregledani() != "" || strings.Contains(k.Potvrda(), "ispravaka") || (KanalStranice{}).Nepregledani() != "" {
+		t.Errorf("upozorenje bez nepregledanih: %q", k.Potvrda())
+	}
+}
+
 // Rečenice o brisanju za svaki slučaj: jedan, dva i pet zapisa, samo
 // dokumenti, samo povijest izmjena i ništa.
 func TestRecenicaOBrisanju(t *testing.T) {

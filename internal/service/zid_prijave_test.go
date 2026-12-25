@@ -249,12 +249,15 @@ func TestDogadjajiPrijave(t *testing.T) {
 		{"sažeto na dva čvora: objava s terena, urbroj u uredu", []ledger.Version{
 			vc("u2", "r", `{"status":"RIJESENA","urbroj":"1",`+objavljeno+`}`, "ured", kanal),
 			vc("p", "d", `{"status":"OBJAVLJENA",`+objavljeno+`}`, "teren", kanal)}, "p", "u2"},
+		// Oznake ovdje i u idućem slučaju poredane su kao u knjizi: prethodnica
+		// "o" je ispred "r". S "x" bi bila iza, a takva je verzija ispravak
+		// koji nije zavrijedio i ne nosi događaj.
 		{"sažeto na dva čvora: riješena već prije praznine", []ledger.Version{
 			vc("u2", "g", `{"status":"RIJESENA","urbroj":"1",`+objavljeno+`}`, "ured", kanal),
-			vc("r", "x", `{"status":"RIJESENA",`+objavljeno+`}`, "teren", kanal)}, "", "r"},
+			vc("r", "o", `{"status":"RIJESENA",`+objavljeno+`}`, "teren", kanal)}, "", "r"},
 		{"obrisano s ploče, poslije sažeto: kasnija verzija ga ne ponavlja", []ledger.Version{
 			vc("u2", "g", `{"status":"RIJESENA","urbroj":"1",`+objavljeno+`}`, "ured", kanal),
-			vc("r", "x", `{"status":"RIJESENA",`+objavljeno+`}`, "teren", kanal),
+			vc("r", "o", `{"status":"RIJESENA",`+objavljeno+`}`, "teren", kanal),
 			vc("d", "", `{"status":"NACRT"}`, "teren", kanal)}, "", ""},
 		{"starija verzija istog čvora u drugom kanalu ne znači brisanje", []ledger.Version{
 			vc("3", "2", `{"status":"OBJAVLJENA",`+objavljeno+`}`, "ured", kanal),
@@ -267,6 +270,21 @@ func TestDogadjajiPrijave(t *testing.T) {
 		{"prethodnica se ne može pročitati", []ledger.Version{
 			v("2", "1", `{"status":"OBJAVLJENA",`+objavljeno+`}`, false),
 			v("1", "", `nije json`, false)}, "2", ""},
+		{"ispravak koji nije zavrijedio ne nosi događaj", []ledger.Version{
+			v("9", "1", `{"status":"NACRT"}`, false),
+			v("3", "9", `{"status":"OBJAVLJENA",`+objavljeno+`}`, false),
+			nacrt}, "", ""},
+		{"ispravak koji nije zavrijedio ne znači brisanje s ploče", []ledger.Version{
+			vc("u2", "g", `{"status":"RIJESENA","urbroj":"1",`+objavljeno+`}`, "ured", kanal),
+			vc("p", "z", `{"status":"NACRT"}`, "ured", kanal)}, "", "u2"},
+		{"nacrt iz budućnosti ovdje nije stigao: objava se vidi", []ledger.Version{
+			vc("p", "z", `{"status":"OBJAVLJENA",`+objavljeno+`}`, "teren", kanal)}, "p", ""},
+		{"nacrt iz budućnosti ovdje nije stigao: objava i rješenje iz ureda", []ledger.Version{
+			vc("u", "p", `{"status":"RIJESENA",`+objavljeno+`}`, "ured", kanal),
+			vc("p", "z", `{"status":"OBJAVLJENA",`+objavljeno+`}`, "teren", kanal)}, "p", "u"},
+		{"nacrt iz budućnosti ovdje nije stigao, a stariji jest", []ledger.Version{
+			vc("p", "z", `{"status":"OBJAVLJENA",`+objavljeno+`}`, "teren", kanal),
+			vc("d", "", `{"status":"NACRT"}`, "teren", kanal)}, "p", ""},
 		{"arhivirana i neispravna verzija se preskaču", []ledger.Version{
 			v("3", "2", `{"status":"OBJAVLJENA",`+objavljeno+`}`, true),
 			v("2", "", `nije json`, false)}, "", ""},

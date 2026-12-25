@@ -514,6 +514,9 @@ func karticaSustava(r RazmjenaStanje, b *BrojkePodataka, sad time.Time) KarticaN
 			URL: "/administracija/potrosnja#pot-disk", Hitno: true})
 	}
 	k.Redovi = append(k.Redovi, redakRazmjene(r, sad))
+	if n := r.NevidljivihIspravaka; n > 0 {
+		k.Redovi = append(k.Redovi, RedakKartice{Ikona: "triangle-alert", Glavno: glavnoIspravaka(n), Sporedno: savjetIspravaka, URL: putIspravaka, Hitno: true})
+	}
 	if r.Prognoza.Ima {
 		p := RedakKartice{Ikona: "gauge", Glavno: "Prognoza izdana " + kadNaslovne(r.Prognoza.Izdano, sad), URL: "/prognoze"}
 		if r.Prognoza.Izdavac != "" {

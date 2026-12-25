@@ -25,6 +25,7 @@ import (
 	"strings"
 	"time"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -35,6 +36,7 @@ type IshodZaborava struct {
 	Biljeska  int   // ostala jer nose bilješku ili tvrdnju, ili nisu izmjerena
 	Kvar      int   // ostala jer je arhiva taj sat izdvojila u niz kvarova
 	BezArhive int   // ostala jer ih arhiva nema ili pokazuje drugi vodostaj
+	Ispravak  int   // ostala jer imaju ispravak koji se ne vidi, a nitko ga nije pregledao
 	Greske    int   // letvi (s podrijetlom) preskočenih zbog greške
 
 	PoPodrijetlu map[string]int // obrisanih po živom podrijetlu
@@ -47,6 +49,8 @@ type kandidatZaborava struct {
 	razina *int
 	trag   bool // bilješka, tvrdnja ili kakvoća različita od izmjerenog
 	brisi  bool
+
+	ispravak bool // ima ispravak koji se ne vidi, a nitko ga nije pregledao
 }
 
 // ZaboraviJavna briše javna očitanja živih izvora izmjerena prije granice
@@ -185,6 +189,10 @@ func (r *ReadingRepository) zaboraviKljuc(ctx context.Context, arh *ArhivaReposi
 // kandidatiZaborava su javna očitanja letve i podrijetla prije granice, po
 // vremenu.
 func (r *ReadingRepository) kandidatiZaborava(ctx context.Context, k letvaZaborava, granica time.Time) ([]kandidatZaborava, error) {
+	nepregledana, err := ledger.NepregledaniZapisi(ctx, r.db, EntityReadings)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := r.db.QueryContext(ctx, `SELECT id, measured_at, level_cm,
 			note <> '' OR vrsta_biljeske <> '' OR quality NOT IN ('', ?)
 		FROM readings WHERE station_id = ? AND source = ? AND origin = ? AND measured_at < ?
@@ -198,6 +206,7 @@ func (r *ReadingRepository) kandidatiZaborava(ctx context.Context, k letvaZabora
 			cm := int(razina.Int64)
 			c.razina = &cm
 		}
+		c.ispravak = nepregledana[c.id]
 		out = append(out, c)
 		return err
 	})
@@ -226,6 +235,8 @@ func odluci(kandidati []kandidatZaborava, arhiva map[int64]JavnaVrijednost, kvar
 	for i := range kandidati {
 		c := &kandidati[i]
 		switch {
+		case c.ispravak:
+			iz.Ispravak++
 		case c.trag:
 			iz.Biljeska++
 		case kvar[c.kad.Truncate(time.Hour).Unix()] || kvar[c.kad.Unix()]:

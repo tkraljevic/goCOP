@@ -51,7 +51,7 @@ func TestPrijelazCeka(t *testing.T) {
 		t.Errorf("računalo bez ključa mreže: %q %v", ima, err)
 	}
 
-	_, err := k.rec.ObrisiNeispravne(ctxRaz, time.Now())
+	_, err := k.rec.ObrisiNeispravne(ctxRaz, time.Now(), true)
 	nuzno(t, err)
 	pokreniIznova(t, k)
 	_, err = PotpisiStanjePrava(ctxRaz, k.db, k.rec, m.potpis)

@@ -78,7 +78,7 @@ func TestOdlukaIspredSataNeUlaziUMrezu(t *testing.T) {
 		}
 		ispravne, _, _ := b.preskociNeispravne(ctxRub, prijem{put: "razmjena", od: k.node.key.Public().(ed25519.PublicKey)}, stiglo)
 		nuzno(b.upisiPotvrdeIzPoruke(ctxRub, stiglo, ispravne, b.uzmiBravu))
-		_, err := k.rec.ObrisiNeispravne(ctxRub, time.Now())
+		_, err := k.rec.ObrisiNeispravne(ctxRub, time.Now(), true)
 		nuzno(err)
 		_, err = repository.ReplaySurface(ctxRub, k.db, k.rec)
 		nuzno(err)
@@ -158,11 +158,11 @@ func TestOdlukaIspredSataPrekoStarijegPrograma(t *testing.T) {
 	}
 	ocisti := func(s *Service) int {
 		t.Helper()
-		n, err := s.rec.ObrisiNeispravne(ctxRub, time.Now())
+		obrisane, err := s.rec.ObrisiNeispravne(ctxRub, time.Now(), true)
 		nuzno(err)
 		_, err = repository.ReplaySurface(ctxRub, s.db, s.rec)
 		nuzno(err)
-		return n
+		return len(obrisane)
 	}
 	razgovaraj(t, stari, k)
 	razgovaraj(t, novi, k)

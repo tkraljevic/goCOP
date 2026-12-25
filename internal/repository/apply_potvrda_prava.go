@@ -358,6 +358,10 @@ func naPovrsiniPoStanju(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet,
 		// prava iz potvrde ne daju se upisati u verziju; površina ostaje
 		log.Printf("razmjena: stanje prava za %.80q/%.80q ne da se složiti: %v", entitet, id, err)
 		return v, false, nil
+	case !ide && s.zadnja == nil && zivaPrava(s.prava):
+		// prava su potvrđena, a nema verzije po kojoj bi se zapis složio
+		// (npr. obrisana je kao neispravna): ono što je na površini ostaje
+		return v, false, nil
 	case !ide:
 		makni, err := naPovrsiniJe(ctx, tx, o, id)
 		return ledger.Version{Entity: entitet, EntityID: id, Archived: true}, makni, err

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -115,5 +116,57 @@ func TestObnovaNakonIstekaUpraveNePropustaPromjenu(t *testing.T) {
 		if stanje, lozinka := i.stanje(t); stanje != repository.PravaOdbijeno || lozinka != "prava" {
 			t.Errorf("%s: promjena %q, lozinka %q; treba %q i prava", put, stanje, lozinka, repository.PravaOdbijeno)
 		}
+	}
+}
+
+// Zapis kojem je obrisana neispravna verzija, a usklađivanje računa nije uspjelo,
+// vrati se na stanje iz knjige sa sljedećom primjenom
+func TestObnovaNakonBrisanjaCekaPrimjenu(t *testing.T) {
+	ctx := context.Background()
+	rok := time.Now().Add(1500 * time.Millisecond)
+	i := istekUpraveZaWeb(t, rok)
+	zapis := uuid.NewString()
+	verzija := func(oznaka, naziv string) ledger.Version {
+		return ledger.Version{VersionID: oznaka, Entity: repository.EntitySluzbe, EntityID: zapis, NodeID: "laptop-baranja", CreatedAt: time.Now(),
+			SchemaVersion: ledger.SchemaVersion, Payload: []byte(`{"id":"` + zapis + `","county_id":14,"vrsta":"112","naziv":"` + naziv + `"}`)}
+	}
+	primi := func(v ...ledger.Version) {
+		t.Helper()
+		if _, err := i.h.rec.Apply(ctx, v); err != nil {
+			t.Fatal(err)
+		}
+		if err := repository.ApplyVersions(ctx, i.baza, i.h.rec, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	naziv := func() (n string) {
+		t.Helper()
+		if err := i.baza.QueryRow(`SELECT naziv FROM sluzbe WHERE id = ?`, zapis).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	primi(verzija(uuid.Must(uuid.NewV7()).String(), "ispravan"))
+	primi(verzija("0fffffff-ffff-7000-8000-000000000001", "iz budućnosti"))
+	if n := naziv(); n != "iz budućnosti" {
+		t.Fatalf("prije brisanja: %q", n)
+	}
+	time.Sleep(time.Until(rok.Add(10 * time.Millisecond)))
+	if _, err := i.baza.Exec(`CREATE TRIGGER kvar BEFORE INSERT ON record_versions BEGIN SELECT RAISE(ABORT, 'disk je pun'); END`); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	i.h.HandleOcistiKnjigu(w, zahtjevPostavki(http.MethodPost, "/administracija/baza", url.Values{"sat": {"tocan"}}, kaoAdmin))
+	if _, upit := preusmjerenje(t, w); !strings.Contains(upit.Get("error"), "Obrisano je 1") {
+		t.Errorf("poruka: %v", upit)
+	}
+	if _, err := i.baza.Exec(`DROP TRIGGER kvar`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repository.ApplyVersions(ctx, i.baza, i.h.rec, nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := naziv(); n != "ispravan" {
+		t.Errorf("nakon sljedeće primjene: %q", n)
 	}
 }

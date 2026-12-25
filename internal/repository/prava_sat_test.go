@@ -46,7 +46,7 @@ func uzSat(pomak time.Duration, f func()) {
 // novaIzaPrethodne: nova verzija dobiva oznaku iza prethodne verzije istog
 // zapisa i kad je ta malo ispred sata. Bez toga se izmjena prava odbije već
 // pri manjem pomaku sata, a ne tek iza ledger.NajviseIzaPrethodne.
-const novaIzaPrethodne = false
+const novaIzaPrethodne = true
 
 type slucajSata struct {
 	pomak  time.Duration

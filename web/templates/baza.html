@@ -66,7 +66,7 @@
 
 <section class="adm-kartica" aria-labelledby="baz-knjiga">
   <h2 id="baz-knjiga">Knjiga verzija <span class="rac-doseg" title="Vrijedi samo na ovom računalu i ne ide razmjenom.">R</span></h2>
-  <p class="form-help">Svaka izmjena je nova verzija iznad prethodne; to se razmjenjuje. Svaki zapis zadržava svoju zadnju verziju, a obrisani zapisi svoj spomenik, da ih zakašnjelo računalo ne vrati. Sažimanje briše samo stariju povijest izmjena. Računi i dužnosti se ne sažimaju, jer se po njihovoj povijesti odlučuje o pravima. Akt zadržava i zadnju verziju svake svoje ovjere. Dnevni list vodočuvara koji su pisala dva računala prije sažimanja se upisuje kao nova verzija kakav vrijedi, a list predan na dva računala se ne sažima.</p>
+  <p class="form-help">Svaka izmjena je nova verzija iznad prethodne; to se razmjenjuje. Svaki zapis zadržava svoju zadnju verziju, a obrisani zapisi svoj spomenik, da ih zakašnjelo računalo ne vrati. Sažimanje briše samo stariju povijest izmjena. Računi i dužnosti se ne sažimaju, jer se po njihovoj povijesti odlučuje o pravima. Akt zadržava i zadnju verziju svake svoje ovjere. Kad zadnja verzija dnevnog lista vodočuvara nije ona koja vrijedi, program prije sažimanja upiše onu koja vrijedi kao novu. List predan na dva računala se ne sažima.</p>
   {{with .VrsteUKnjizi}}<ul class="baz-vrste">{{range .}}<li><span>{{.Naziv}}</span><span class="broj">{{.Broj}}</span></li>{{end}}</ul>{{end}}
   <form method="GET" action="/administracija/baza" class="baz-rok">
     <div class="form-group list-polje">{{icon "history"}}<label class="form-label" for="days">Ostavi povijest zadnjih (dana)</label><input type="text" inputmode="numeric" id="days" name="days" class="form-control" value="{{.KeepDays}}"></div>
@@ -88,13 +88,48 @@
     <form method="POST" action="/administracija/baza/obnovi" onsubmit="return confirm('Ponovno upisati zadnje stanje svih zapisa iz knjige verzija? To može potrajati.')">
       <button type="submit" class="btn btn-secondary">{{icon "history"}} Obnovi zapise iz knjige</button>
     </form>
-    {{if .Neispravnih}}
-    <form method="POST" action="/administracija/baza/ocisti-knjigu" onsubmit="return confirm('Obrisati neispravne zapise iz knjige? To se ne da vratiti.')">
+    {{if and .Neispravnih (not .PonovnoPokreni)}}
+    <form method="POST" action="/administracija/baza/ocisti-knjigu" onsubmit="return confirm('Trajno obrisati neispravne zapise iz knjige? Sat ovog računala pokazuje {{.SatRacunala}}. Ako to nije točno, ne briši ih, nego najprije namjesti sat.')">
       <button type="submit" class="btn btn-danger">{{icon "trash"}} Obriši neispravne zapise</button>
     </form>
     {{end}}
   </div>
-  {{if .Neispravnih}}<div class="form-help">Neispravnih zapisa u knjizi: {{.Neispravnih}}. Razmjena ih danas ne bi primila, npr. zbog vremena iz budućnosti. Razmjena ih ne šalje dalje; brisanje ih makne iz knjige i obnovi zapise. Briše samo globalni administrator, s ovog računala ili iz lokalne mreže.</div>{{end}}
+  {{if and .Neispravnih .PonovnoPokreni}}<div class="alert alert-warning">
+    <p><b>Najprije ponovno pokreni program.</b> Neispravnih zapisa u knjizi: {{.Neispravnih}}. Sat ovog računala vraćen je unatrag, a program još piše po vremenu prije toga, pa se zasad ne mogu obrisati. Sat sada pokazuje {{.SatRacunala}}. Provjeri je li to točno, ponovno pokreni program i vrati se na ovu stranicu.</p>
+  </div>
+  {{else if .Neispravnih}}<div class="form-help">Neispravnih zapisa u knjizi: {{.Neispravnih}}. Razmjena ih ne prima, npr. zato što im je vrijeme više od jednog dana u budućnosti. Sat ovog računala sada pokazuje {{.SatRacunala}}. Ako to nije točno, ne briši ih, nego najprije namjesti sat. Brisanje ih trajno makne iz knjige, a program zatim te zapise vrati na zadnje ispravno stanje iz knjige. Briše samo globalni administrator, s ovog računala ili iz lokalne mreže.</div>{{end}}
+  {{with .ProvjeraSata}}
+  <div class="alert alert-warning" id="baz-provjera-sata">
+    <p><b>Prije brisanja provjeri sat ovog računala.</b> Sada pokazuje {{$.SatRacunala}}. Zapisa s vremenom više od jednog dana poslije toga: {{.Broj}}, od {{.Od}} do {{.Do}}. Napisana su na računalima: {{.Racunala}}.</p>
+    <p>Sat možda kasni ili je prije išao naprijed. Ako nije točan, ne briši ništa, jer bi nestali i ispravni zapisi. Namjesti ga i ponovno pokreni program. Ako je točan, ti zapisi imaju krivo vrijeme. Brisanjem nestaje i ono što je u njima upisano, a druga računala to možda još nemaju. Što treba ostati, upiši ponovno.</p>
+    <form method="POST" action="/administracija/baza/ocisti-knjigu">
+      <input type="hidden" name="sat" value="tocan">
+      <button type="submit" class="btn btn-danger">{{icon "trash"}} Provjerio sam, sat je točan. Obriši zapise</button>
+    </form>
+  </div>
+  {{end}}
+  {{end}}
+  {{if .Ispravci.Redci}}
+  <h3 id="baz-ispravci">Ispravci koji se ne vide</h3>
+  <p class="form-help">Ovi su ispravci i brisanja spremljeni, ali se u programu ne vide jer sat na jednom od računala nije bio točan. Program ih ne vraća sam. Usporedi što se sada vidi i što je pisalo u ispravku. Ako ispravak treba vrijediti, ispravi zapis ponovno i nestat će s ovog popisa. Ako ne treba, označi ga pregledanim. Dotad ga sažimanje ne briše. Pregledava se na svakom računalu zasebno, a označava ga globalni administrator s tog računala ili iz lokalne mreže. Popis ne mora biti potpun.</p>
+  {{if gt .Ispravci.Ukupno (len .Ispravci.Redci)}}<p class="form-help">Prikazano je najnovijih {{len .Ispravci.Redci}} od ukupno {{.Ispravci.Ukupno}}.</p>{{end}}
+  <div class="table-responsive">
+  <table class="data-table">
+    <thead><tr><th>Zapis</th><th>Sada se vidi</th><th>U ispravku je pisalo</th><th>Kada i na kojem računalu</th><th></th></tr></thead>
+    <tbody>
+    {{range .Ispravci.Redci}}<tr>
+      <td>{{.Vrsta}}{{with .Ime}}<br><b>{{.}}</b>{{end}}</td>
+      <td>{{range .Vidi}}<div>{{.}}</div>{{end}}</td>
+      <td>{{range .Pisalo}}<div>{{.}}</div>{{end}}</td>
+      <td>{{.Kad}}<br>{{.Cvor}}</td>
+      <td>{{if .SatNaprijed}}<span class="form-help">Zapis koji se sada vidi ima vrijeme više od jednog dana ispred sata ovog računala. {{if $.PonovnoPokreni}}Najprije ponovno pokreni program, kako piše gore.{{else}}Provjeri je li taj sat točan. Ako jest, pokreni Obriši neispravne zapise i ovaj će ispravak ponovno vrijediti.{{end}}</span>{{else}}<form method="POST" action="/administracija/baza/ispravak-pregledan" onsubmit="return confirm('Označiti ispravak pregledanim? Zapis se time ne mijenja, a program poslije smije trajno obrisati ovaj ispravak.')">
+        <input type="hidden" name="version_id" value="{{.VersionID}}">
+        <button type="submit" class="btn btn-secondary">Označi pregledanim</button>
+      </form>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  </div>
   {{end}}
 </section>
 

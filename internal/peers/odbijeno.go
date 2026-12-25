@@ -34,6 +34,9 @@ const (
 	VrstaDjelomicno = "djelomicno"
 	// VrstaVerzija: primljena verzija nije upisana u knjigu
 	VrstaVerzija = "verzija"
+	// VrstaUKnjizi: verzija je u knjizi, a ne šalje se drugima. Ne piše se u
+	// zapis: to je stanje knjige, pa u popisu uvijek nosi današnji dan
+	VrstaUKnjizi = "u-knjizi"
 )
 
 // Putovi vrata u zapisu
@@ -378,7 +381,7 @@ func (s *Service) Odbijeno(ctx context.Context, dana int) ([]ZapisOdbijenog, err
 		out = uzZapis(out, ZapisOdbijenog{b.zadnje.Format(time.DateOnly), VrstaVrata, o.put, o.razlog, o.racunalo, b.broj, b.zadnje}, od)
 	}
 	if n := int(s.necitljivih.Load()); n > 0 {
-		out = uzZapis(out, ZapisOdbijenog{sada.Format(time.DateOnly), VrstaVerzija, "", RazlogVrijemeIzvan, "", n, sada}, od)
+		out = append(out, ZapisOdbijenog{sada.Format(time.DateOnly), VrstaUKnjizi, "", RazlogVrijemeIzvan, "", n, sada})
 	}
 	slices.SortFunc(out, func(a, b ZapisOdbijenog) int {
 		return cmp.Or(cmp.Compare(b.Dan, a.Dan), cmp.Compare(b.Broj, a.Broj), cmp.Compare(a.Vrsta, b.Vrsta),

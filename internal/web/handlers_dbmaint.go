@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
@@ -33,6 +34,7 @@ import (
 // rukovatelj čita kroz zatvarače, ne pri stvaranju
 type DBMaintHandler struct {
 	db     func() *sql.DB
+	knjiga func() time.Time // vrijeme po kojem program piše u knjigu; nil je ledger.Sada
 	rec    *ledger.Recorder
 	peers  *peers.Service
 	dbPath func() string
@@ -192,11 +194,15 @@ type DBMaintPageData struct {
 	Channels          []peers.ChannelStat
 	Compactable       int // verzija koje bi sažimanje maknulo uz zadani rok
 	KeepDays          int
-	Spomenika         int           // arhiviranih verzija (spomenika)
-	Neispravnih       int           // verzija u knjizi koje razmjena danas ne bi primila
-	BrisanjePovijesti bool          // prekidač uključen
-	Opcije            models.Opcije // dio „Pohrana”: rok čuvanja fotografija s terena
-	RokNeprocitan     bool          // opcije se nisu dale pročitati, pa Pohrana pokazuje zadani rok
+	Spomenika         int            // arhiviranih verzija (spomenika)
+	Neispravnih       int            // verzija u knjizi koje razmjena ne bi primila
+	PonovnoPokreni    bool           // sat je vraćen unatrag, pa se ne briše dok se program ponovno ne pokrene
+	SatRacunala       string         // što sad pokazuje sat ovog računala, uz Neispravnih
+	ProvjeraSata      *ProvjeraSata  // nakon odbijenog brisanja neispravnih: što provjeriti prije potvrde
+	Ispravci          PopisIspravaka // ispravci koji se ne vide jer sat na jednom od računala nije bio točan
+	BrisanjePovijesti bool           // prekidač uključen
+	Opcije            models.Opcije  // dio „Pohrana”: rok čuvanja fotografija s terena
+	RokNeprocitan     bool           // opcije se nisu dale pročitati, pa Pohrana pokazuje zadani rok
 	Readings          int
 	Journals          int
 	Sessions          int
@@ -247,7 +253,10 @@ func (h *DBMaintHandler) ShowMaintenance(w http.ResponseWriter, r *http.Request)
 		data.WALBytes = fi.Size()
 	}
 	data.Prostor = prostorDatoteka(data.DBPath, h.arhiva())
-	data.Neispravnih, _, _ = h.rec.NeispravneUKnjizi(ctx, time.Now(), 0) // bez broja se gumb za čišćenje ne pokaže
+	sada := time.Now()
+	data.SatRacunala = satRacunala(sada)
+	data.PonovnoPokreni = h.trebaPonovnoPokrenuti(sada)
+	data.Neispravnih, _, _ = h.rec.NeispravneUKnjizi(ctx, sada, 0) // bez broja se gumb za čišćenje ne pokaže
 	if st, err := h.rec.Stats(ctx); err == nil {
 		data.Stats = st
 	} else {
@@ -256,6 +265,8 @@ func (h *DBMaintHandler) ShowMaintenance(w http.ResponseWriter, r *http.Request)
 	data.Channels, _ = h.peers.Channels(ctx)
 	data.Compactable, _ = repository.ZaSazimanje(ctx, h.rec, time.Now().AddDate(0, 0, -data.KeepDays))
 	if db := h.db(); db != nil {
+		h.dodajIspravke(ctx, db, sada, &data)
+		h.dodajProvjeruSata(r, sada, &data)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readings`).Scan(&data.Readings)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM journals`).Scan(&data.Journals)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions`).Scan(&data.Sessions)
@@ -263,6 +274,19 @@ func (h *DBMaintHandler) ShowMaintenance(w http.ResponseWriter, r *http.Request)
 
 	if err := h.tmpl.ExecuteTemplate(w, "baza.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// dodajIspravke stavi na stranicu popis ispravaka koji se ne vide; vidi ga
+// samo globalni administrator
+func (h *DBMaintHandler) dodajIspravke(ctx context.Context, db *sql.DB, sada time.Time, data *DBMaintPageData) {
+	if data.Permissions == nil || !data.Permissions.IsGlobalAdmin {
+		return
+	}
+	var err error
+	if data.Ispravci, err = slozeniPopis(ctx, db, h.rec, sada); err != nil {
+		log.Printf("Ispravci koji se ne vide: %v", zaZapisnik(err))
+		data.ErrorMessage = "Popis ispravaka koji se ne vide sada se ne može prikazati: " + popisSeNeCita
 	}
 }
 
@@ -291,17 +315,37 @@ func (h *DBMaintHandler) HandleCompact(w http.ResponseWriter, r *http.Request) {
 	redirectWith(w, r, "/administracija/baza", "success", fmt.Sprintf("Knjiga je sažeta. Obrisano: %d %s; zadnje verzije i spomenici ostaju.", n, models.UzBrojHR(int(n), "starija verzija", "starije verzije", "starijih verzija")))
 }
 
-// obnoviIzKnjige obnavlja površinu iz zadnjih verzija u knjizi. Prije toga na
-// računalu s ključem mreže usklađuje račune kojima je privremena uprava istekla:
-// obnova bi promjenu koja na njima čeka provela bez ičije odluke. Kad usklađivanje
-// ne uspije, ni obnove nema. h.peers se gleda posebno, jer nil u sučelju nije nil.
+// uskladiIstekle na računalu s ključem mreže usklađuje račune kojima je
+// privremena uprava istekla. Ide prije svake obnove iz knjige: obnova bi promjenu
+// koja na njima čeka provela bez ičije odluke. Kad usklađivanje ne uspije, ni
+// obnove nema. h.peers se gleda posebno, jer nil u sučelju nije nil.
+func (h *DBMaintHandler) uskladiIstekle(ctx context.Context) error {
+	if h.peers == nil {
+		return nil
+	}
+	if err := repository.UskladiIstekleUprave(ctx, h.db(), h.rec, h.peers); err != nil {
+		return fmt.Errorf("računi kojima je istekla privremena uprava nisu usklađeni: %w", err)
+	}
+	return nil
+}
+
+// obnoviIzKnjige obnavlja površinu iz zadnjih verzija u knjizi, nakon
+// uskladiIstekle
 func (h *DBMaintHandler) obnoviIzKnjige(ctx context.Context) (int, error) {
-	if h.peers != nil {
-		if err := repository.UskladiIstekleUprave(ctx, h.db(), h.rec, h.peers); err != nil {
-			return 0, fmt.Errorf("računi kojima je istekla privremena uprava nisu usklađeni: %w", err)
-		}
+	if err := h.uskladiIstekle(ctx); err != nil {
+		return 0, err
 	}
 	return repository.ReplaySurface(ctx, h.db(), h.rec)
+}
+
+// obnoviNakonBrisanja obnavlja zapise obrisanih neispravnih verzija, nakon
+// uskladiIstekle. Kad usklađivanje ne uspije, ti zapisi čekaju sljedeću primjenu.
+func (h *DBMaintHandler) obnoviNakonBrisanja(ctx context.Context, obrisane []ledger.Version) (repository.ObnovaNakonBrisanja, error) {
+	if err := h.uskladiIstekle(ctx); err != nil {
+		repository.OdgodiObnovu(obrisane)
+		return repository.ObnovaNakonBrisanja{}, err
+	}
+	return repository.ObnoviNakonBrisanja(ctx, h.db(), h.rec, obrisane)
 }
 
 // HandleReplay obnavlja površinu iz zadnjih verzija u knjizi (obnoviIzKnjige)
@@ -318,22 +362,43 @@ func (h *DBMaintHandler) HandleReplay(w http.ResponseWriter, r *http.Request) {
 	redirectWith(w, r, "/administracija/baza", "success", fmt.Sprintf("Zapisi su obnovljeni iz knjige: %d %s.", n, models.UzBrojHR(n, "zapis", "zapisa", "zapisa")))
 }
 
-// HandleOcistiKnjigu briše iz knjige verzije koje razmjena danas ne bi
-// primila i zatim obnovi zapise iz knjige. Smije samo globalni administrator
+// satRacunala je vrijeme koje pokazuje sat ovog računala, za čovjeka koji ga
+// uspoređuje s točnim
+func satRacunala(sada time.Time) string {
+	return sada.In(models.Zagreb).Format("2. 1. 2006. u 15:04")
+}
+
+// HandleOcistiKnjigu briše iz knjige verzije koje razmjena ne bi
+// primila i zatim te zapise vrati na ono što je u knjizi ostalo
+// (repository.ObnoviNakonBrisanja). Smije samo globalni administrator
 // s ovog računala ili iz lokalne mreže (ruta je iza samoNaCvoru), a dnevnik
-// programa zapiše tko je to napravio i odakle.
+// programa zapiše tko je to napravio i odakle. Kad sat ovog računala možda
+// kasni, prvi klik ne briše ništa, nego pokaže što provjeriti (ProvjeraSata);
+// briše tek zasebna potvrda da je sat točan. Dok program nakon vraćanja sata
+// nije ponovno pokrenut, ne briše ni uz potvrdu.
 func (h *DBMaintHandler) HandleOcistiKnjigu(w http.ResponseWriter, r *http.Request) {
-	n, err := h.rec.ObrisiNeispravne(r.Context(), time.Now())
+	sada, satJeTocan := time.Now(), r.FormValue("sat") == "tocan"
+	if h.trebaPonovnoPokrenuti(sada) {
+		redirectWith(w, r, "/administracija/baza", "error", "Ništa nije obrisano. Sat ovog računala vraćen je unatrag, a program još piše po vremenu prije toga. Provjeri je li sat točan, ponovno pokreni program, pa pokušaj ponovno.")
+		return
+	}
+	obrisane, err := h.rec.ObrisiNeispravne(r.Context(), sada, satJeTocan)
+	if errors.Is(err, ledger.ErrSatKasni) {
+		redirectWith(w, r, stranicaProvjereSata, "error", "Ništa nije obrisano. Sat ovog računala možda kasni ili je prije išao naprijed. Što treba provjeriti, piše niže, u dijelu Knjiga verzija.")
+		return
+	}
 	if err != nil {
 		redirectWith(w, r, "/administracija/baza", "error", "Knjiga nije očišćena: "+err.Error())
 		return
 	}
-	log.Printf("Knjiga verzija: %s je s adrese %s obrisao %d neispravnih verzija", opisOsobe(prijavljeni(r)), klijentIz(r), n)
-	obrisano := fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "neispravna verzija", "neispravne verzije", "neispravnih verzija"))
-	vrsta, poruka := "success", "Iz knjige je obrisano "+obrisano+", a zapisi su obnovljeni iz knjige."
-	if _, err := h.obnoviIzKnjige(r.Context()); err != nil {
-		vrsta, poruka = "error", fmt.Sprintf("Obrisano je %s, ali zapisi se nisu obnovili iz knjige: %v. Pokreni Obnovi zapise iz knjige.", obrisano, err)
+	log.Printf("Knjiga verzija: %s je s adrese %s obrisao %d neispravnih verzija (potvrda da je sat točan: %v)", opisOsobe(prijavljeni(r)), klijentIz(r), len(obrisane), satJeTocan)
+	// brisanje je gotovo, pa obnova ide do kraja i kad preglednik prekine vezu
+	ctx := context.WithoutCancel(r.Context())
+	if err := h.peers.PrebrojiNeispravne(ctx); err != nil {
+		log.Printf("Knjiga verzija: broj zapisa koji se ne šalju drugima nije osvježen: %v", err)
 	}
+	obnova, err := h.obnoviNakonBrisanja(ctx, obrisane)
+	vrsta, poruka := porukaNakonBrisanja(len(obrisane), obnova, err)
 	redirectWith(w, r, "/administracija/baza", vrsta, poruka)
 }
 

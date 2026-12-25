@@ -2,18 +2,23 @@ package web
 
 import (
 	"database/sql"
+	"html"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"gocop/internal/models"
 )
 
 // Neispravne zapise iz knjige briše samo globalni administrator, svojim
 // očima, s ovog računala ili iz lokalne mreže (Odluke (30. 10. 2026.));
 // ostali dobivaju 403, a knjiga ostaje ista
 func TestCiscenjeKnjigeSamoNaRacunalu(t *testing.T) {
-	_, rec, baza := cvorZaUvoz(t, "cop-osijek")
-	h := &DBMaintHandler{db: func() *sql.DB { return baza }, rec: rec}
+	p, rec, baza := cvorZaUvoz(t, "cop-osijek")
+	h := &DBMaintHandler{db: func() *sql.DB { return baza }, rec: rec, peers: p}
 	ruta := samoNaCvoru(zaKnjigu, http.HandlerFunc(h.HandleOcistiKnjigu))
 	ubaciNeispravnu := func() {
 		t.Helper()
@@ -58,5 +63,182 @@ func TestCiscenjeKnjigeSamoNaRacunalu(t *testing.T) {
 	ruta.ServeHTTP(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/ocisti-knjigu", nil, kaoAdmin))
 	if _, upit := preusmjerenje(t, w); !strings.HasPrefix(upit.Get("error"), "Knjiga nije očišćena") {
 		t.Errorf("zatvorena baza: %v", upit)
+	}
+}
+
+// Zapis s nemogućim datumom koji je u bazi stoji na popisu odbijenog svojim
+// opisom, a nakon čišćenja ga odmah nema
+func TestCiscenjeKnjigeOsvjeziPopisOdbijenog(t *testing.T) {
+	p, rec, baza := cvorZaUvoz(t, "cop-primjer")
+	h := &DBMaintHandler{db: func() *sql.DB { return baza }, rec: rec, peers: p}
+	if _, err := baza.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel)
+		VALUES ('0190a000-0000-7000-8000-000000000151', 'stations', 's1', 'laptop-a', '', 0, '{}', '10000-01-01T04:30:00Z', 1, '')`); err != nil {
+		t.Fatal(err)
+	}
+	p.PripremiRupe(t.Context())
+	popis := func() []RedakOdbijenog {
+		t.Helper()
+		redovi, err := NewSyncHandler(p, nil).odbijenoZaStranicu(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return redovi
+	}
+	if r := popis(); len(r) != 1 || r[0].Sto != "zapis ostaje samo na ovom računalu" || r[0].Razlog != "zapis ima nemoguć datum nastanka" || r[0].Broj != 1 {
+		t.Errorf("prije čišćenja: %+v", r)
+	}
+	w := httptest.NewRecorder()
+	h.HandleOcistiKnjigu(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/ocisti-knjigu", nil, kaoAdmin))
+	if _, upit := preusmjerenje(t, w); !strings.HasPrefix(upit.Get("success"), "Iz knjige je obrisano 1 neispravna verzija") {
+		t.Errorf("čišćenje: %v", upit)
+	}
+	if r := popis(); len(r) != 0 {
+		t.Errorf("poslije čišćenja: %+v", r)
+	}
+}
+
+// Kad sat ovog računala možda kasni, prvi klik ne briše ništa, nego uputi na
+// podatke za provjeru sata. Briše tek zasebna potvrda da je sat točan.
+func TestCiscenjeKnjigeUzSatKojiKasni(t *testing.T) {
+	ps, rec, baza := cvorZaUvoz(t, "cop-primjer")
+	h := &DBMaintHandler{db: func() *sql.DB { return baza }, rec: rec, peers: ps, dbPath: func() string { return "" }, tmpl: predlozakStranice(t, "baza.html")}
+	for i, autor := range []string{"laptop-a", "laptop-b"} {
+		if _, err := baza.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel)
+			VALUES (?, 'stations', 's1', ?, '', 0, '{}', '2026-10-30T10:00:00Z', 1, '')`, "fffffffe-0000-7000-8000-00000000000"+string(rune('1'+i)), autor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	klik := func(polja url.Values) url.Values {
+		w := httptest.NewRecorder()
+		h.HandleOcistiKnjigu(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/ocisti-knjigu", polja, kaoAdmin))
+		put, upit := preusmjerenje(t, w)
+		if put != "/administracija/baza" {
+			t.Errorf("put %q", put)
+		}
+		return upit
+	}
+	stranica := func(upit url.Values, u uvjetiZahtjeva) string {
+		w := httptest.NewRecorder()
+		h.ShowMaintenance(w, zahtjevPostavki(http.MethodGet, "/administracija/baza?"+upit.Encode(), nil, u))
+		return html.UnescapeString(w.Body.String())
+	}
+	ostalo := func(zelim int) {
+		t.Helper()
+		if n, _, err := rec.NeispravneUKnjizi(t.Context(), time.Now(), 0); err != nil || n != zelim {
+			t.Errorf("u knjizi je %d neispravnih (%v), očekivano %d", n, err, zelim)
+		}
+	}
+	const potvrda = `name="sat" value="tocan"`
+	if strings.Contains(stranica(nil, kaoAdmin), potvrda) {
+		t.Error("druga potvrda stoji i prije prvog klika")
+	}
+	upit := klik(nil)
+	if e := upit.Get("error"); !strings.HasPrefix(e, "Ništa nije obrisano. ") || !strings.HasSuffix(e, "Što treba provjeriti, piše niže, u dijelu Knjiga verzija.") {
+		t.Errorf("prvi klik: %v", upit)
+	}
+	ostalo(2)
+	s := stranica(upit, kaoAdmin)
+	b, err := rec.VerzijeIzBuducnosti(t.Context(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dio := range []string{potvrda, "Provjerio sam, sat je točan", "poslije toga: 2, od " + satRacunala(b.Od) + " do " + satRacunala(b.Do), "na računalima: laptop-a, laptop-b.",
+		"Brisanjem nestaje i ono što je u njima upisano"} {
+		if !strings.Contains(s, dio) {
+			t.Errorf("na stranici nema %q", dio)
+		}
+	}
+	if strings.Contains(stranica(upit, uvjetiZahtjeva{perms: &models.UserPermissions{}, adresa: adresaLokalno, korisnik: adminIvic}), "laptop-b") {
+		t.Error("podatke vidi i tko nije globalni administrator")
+	}
+	for _, p := range []*models.UserPermissions{nil, {}} {
+		var data DBMaintPageData
+		data.Permissions = p
+		if h.dodajProvjeruSata(httptest.NewRequest(http.MethodGet, "/administracija/baza?provjera=sat", nil), time.Now(), &data); data.ProvjeraSata != nil {
+			t.Error("podaci za provjeru sata pripremljeni su i za nekoga tko nije globalni administrator")
+		}
+	}
+	if upit := klik(url.Values{"sat": {"1"}}); upit.Get("error") == "" {
+		t.Errorf("nepoznata potvrda: %v", upit)
+	}
+	ostalo(2)
+	if upit := klik(url.Values{"sat": {"tocan"}}); !strings.HasPrefix(upit.Get("success"), "Iz knjige je obrisano 2 neispravne verzije") {
+		t.Errorf("drugi klik: %v", upit)
+	}
+	ostalo(0)
+	if strings.Contains(stranica(upit, kaoAdmin), potvrda) {
+		t.Error("potvrda stoji i kad nema što obrisati")
+	}
+	if _, err := baza.Exec(`DROP TABLE record_versions`); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stranica(upit, kaoAdmin), "Zapisi s vremenom iz budućnosti sada se ne mogu prikazati: "+popisSeNeCita) {
+		t.Error("greška čitanja se ne vidi")
+	}
+}
+
+// Kad je sat vraćen unatrag, a program nije ponovno pokrenut, stranica traži
+// ponovno pokretanje: ne nudi brisanje, a zahtjev ne briše ništa ni uz
+// potvrdu da je sat točan. Do pet minuta razlike ne smeta.
+func TestCiscenjeKnjigeTraziPonovnoPokretanje(t *testing.T) {
+	ps, rec, baza := cvorZaUvoz(t, "cop-primjer")
+	var ispred time.Duration
+	h := &DBMaintHandler{db: func() *sql.DB { return baza }, rec: rec, peers: ps, dbPath: func() string { return "" }, tmpl: predlozakStranice(t, "baza.html"),
+		knjiga: func() time.Time { return time.Now().Add(ispred) }}
+	if _, err := baza.Exec(`INSERT INTO record_versions (version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel)
+		VALUES ('fffffffe-0000-7000-8000-000000000001', 'stations', 's1', 'laptop-a', '', 0, '{}', '2026-10-30T10:00:00Z', 1, '')`); err != nil {
+		t.Fatal(err)
+	}
+	stranica := func() string {
+		w := httptest.NewRecorder()
+		h.ShowMaintenance(w, zahtjevPostavki(http.MethodGet, "/administracija/baza?provjera=sat", nil, kaoAdmin))
+		return html.UnescapeString(w.Body.String())
+	}
+	brisi := func() url.Values {
+		w := httptest.NewRecorder()
+		h.HandleOcistiKnjigu(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/ocisti-knjigu", url.Values{"sat": {"tocan"}}, kaoAdmin))
+		_, upit := preusmjerenje(t, w)
+		return upit
+	}
+	const gumb, trazi = `action="/administracija/baza/ocisti-knjigu"`, "Najprije ponovno pokreni program."
+	ispred = time.Hour
+	if s := stranica(); strings.Contains(s, gumb) || !strings.Contains(s, trazi) {
+		t.Error("stranica nudi brisanje ili ne traži ponovno pokretanje")
+	}
+	if upit := brisi(); !strings.Contains(upit.Get("error"), "ponovno pokreni program") {
+		t.Errorf("brisanje prije ponovnog pokretanja: %v", upit)
+	}
+	if n, _, err := rec.NeispravneUKnjizi(t.Context(), time.Now(), 0); err != nil || n != 1 {
+		t.Errorf("u knjizi je %d neispravnih (%v), očekivano 1", n, err)
+	}
+	ispred = 4 * time.Minute
+	if s := stranica(); strings.Count(s, gumb) != 2 || strings.Contains(s, trazi) {
+		t.Error("uz malu razliku stranica ne nudi brisanje i potvrdu")
+	}
+	if upit := brisi(); !strings.HasPrefix(upit.Get("success"), "Iz knjige je obrisano 1 neispravna verzija. ") {
+		t.Errorf("brisanje uz malu razliku: %v", upit)
+	}
+}
+
+// Uz broj neispravnih zapisa i u potvrdi brisanja piše što pokazuje sat ovog
+// računala; bez neispravnih nema ni gumba ni upozorenja
+func TestBazaPokazujeSatUzNeispravneZapise(t *testing.T) {
+	baza := predlozakStranice(t, "baza.html")
+	const sat = "5. 10. 2026. u 10:00"
+	for neispravnih, puta := range map[int]int{3: 2, 0: 0} {
+		var b strings.Builder
+		if err := baza.ExecuteTemplate(&b, "baza.html", DBMaintPageData{CurrentUser: adminIvic, Neispravnih: neispravnih, SatRacunala: sat,
+			Permissions: &models.UserPermissions{User: *adminIvic, IsGlobalAdmin: true}}); err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(b.String(), sat); n != puta {
+			t.Errorf("uz %d neispravnih sat piše %d puta, očekivano %d", neispravnih, n, puta)
+		}
+	}
+}
+
+func TestSatRacunala(t *testing.T) {
+	if got := satRacunala(time.Date(2026, 10, 5, 8, 0, 0, 0, time.UTC)); got != "5. 10. 2026. u 10:00" {
+		t.Errorf("sat %q", got)
 	}
 }

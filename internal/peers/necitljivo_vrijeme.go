@@ -46,9 +46,19 @@ func (s *Service) necitljive(ctx context.Context) ([]necitljiva, error) {
 	return out, errors.Join(err, rows.Err())
 }
 
+// PrebrojiNeispravne iznova prebroji verzije iz knjige koje se ne šalju
+// drugima. Zove se kad ih čišćenje obriše: ploča i popis odbijenog inače bi
+// ih pokazivali do ponovnog pokretanja. One koje su ostale, a ne smeta im
+// vrijeme, ponovno zabilježi prva razmjena koja na njih naiđe.
+func (s *Service) PrebrojiNeispravne(ctx context.Context) error {
+	s.neispravne.Clear()
+	return s.pripremiNecitljive(ctx)
+}
+
 // pripremiNecitljive prebroji verzije s nečitljivim vremenom, zapiše ih u
 // dnevnik i za tuđe zapiše rupu od zadnje čitljive ispod njih. Prolazi
-// cijelu knjigu, pa se zove samo pri pokretanju: nove takve ne ulaze.
+// cijelu knjigu, pa se zove samo pri pokretanju i nakon čišćenja knjige
+// (PrebrojiNeispravne): nove takve ne ulaze.
 func (s *Service) pripremiNecitljive(ctx context.Context) error {
 	verzije, err := s.necitljive(ctx)
 	if err != nil {

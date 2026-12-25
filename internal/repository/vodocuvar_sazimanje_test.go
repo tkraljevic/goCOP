@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -142,4 +143,37 @@ func verzijeUKnjizi(t *testing.T, n *cvor) int {
 	var broj int
 	nuzno(t, n.db.QueryRow(`SELECT count(*) FROM record_versions`).Scan(&broj))
 	return broj
+}
+
+// List koji je pisao samo jedan čvor: predan je dok je sat bio naprijed, a
+// nacrt poslije njega ima raniju oznaku. Prije sažimanja upisuje se kakav
+// vrijedi, s onim što stoji samo na ranijoj verziji.
+func TestSazimanjeListaJednogCvoraSaSatomNaprijed(t *testing.T) {
+	a := noviCvor(t, "laptop")
+	repo := NewVodocuvarRepository(a.db, a.rec)
+	predajIvu(t, a, "obilazak nasipa")
+	id := models.IDListaVodocuvara(ivoIvic, danIve)
+	predan, err := a.rec.Latest(ctxRaz, EntityVodocuvarski, id)
+	nuzno(t, err)
+	nacrt := *predan
+	nacrt.VersionID, nacrt.Supersedes = oznakaU(time.Now().Add(time.Minute), 40), predan.VersionID
+	nacrt.Payload = []byte(strings.Replace(string(sadrzajNacrta(t, predan.Payload)), "obilazak nasipa", "nacrt", 1))
+	nuzno(t, primiPaket(t, a, nacrt))
+	if n, err := repo.UpisiSlozeneListove(ctxRaz); err != nil || n != 1 {
+		t.Fatalf("upisano %d, %v; očekivan 1 list", n, err)
+	}
+	if l := jedanListIve(t, a); !l.Predan() || l.Opis != "obilazak nasipa" {
+		t.Errorf("list nakon upisa: %+v", l)
+	}
+}
+
+// sadrzajNacrta je sadržaj predanog lista bez predaje
+func sadrzajNacrta(t *testing.T, predan []byte) []byte {
+	t.Helper()
+	var l models.VodocuvarskiList
+	nuzno(t, json.Unmarshal(predan, &l))
+	l.PredanoAt = nil
+	b, err := json.Marshal(l)
+	nuzno(t, err)
+	return b
 }

@@ -879,9 +879,19 @@ administrator. Računalo koje još nije u mreži ugrađuje samo vlastite `.cop`
 pakete, i to samo s tog računala ili iz lokalne mreže. Stari `.db` oblik
 nema potpis, pa se uvozi samo na računalu koje je već u mreži, i to samo s
 tog računala ili iz lokalne mreže. Kad u knjizi ima zapisa koje razmjena
-danas ne bi primila, npr. s vremenom iz budućnosti, stranica to kaže i
-nudi gumb *Obriši neispravne zapise*; briše samo globalni administrator, s
-tog računala ili iz lokalne mreže, a zapisi se zatim obnove iz knjige. U
+ne prima, npr. s vremenom više od jednog dana u budućnosti, stranica to
+kaže i nudi gumb *Obriši neispravne zapise*; briše samo globalni
+administrator, s tog računala ili iz lokalne mreže. Program zatim te zapise
+vrati na zadnje ispravno stanje iz knjige. Ako neki ne može vratiti, poruka
+kaže koliko ih je, pa njih provjeri. Prije brisanja provjeri sat računala, koji piše uz gumb: ako
+kasni, i uredni zapisi izgledaju kao da su iz budućnosti. Kad program ne
+može znati jesu li krivi zapisi ili sat, prvi klik ne briše ništa. Stranica
+tada pokaže što sat pokazuje, koliko je takvih zapisa, na kojim su
+računalima napisani i iz kojeg su vremena. Briše tek druga potvrda, *Provjerio
+sam, sat je točan. Obriši zapise*. Brisanjem nestaje i ono što je u tim
+zapisima upisano, pa što treba ostati, upiši ponovno. Kad je sat vraćen
+unatrag, a program nije ponovno pokrenut, stranica najprije traži da ga
+ponovno pokreneš i dotad ne nudi brisanje. U
 dijelu *Pohrana* je rok čuvanja fotografija s terena. Na stranici prijave stoji kontakt
 za pomoć iz *Administracija › Nazivi*, a dok nije upisan, glavni administrator
 iz registra (mobitel, e-pošta). Uz njega stoji centar iz `gocop.toml`

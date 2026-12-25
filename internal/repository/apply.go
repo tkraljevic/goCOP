@@ -180,14 +180,12 @@ func PoznatiEntiteti() []string {
 // površinu. Služi kad je primjena primljenih verzija jednom zapela: knjiga je
 // istina, površina se iz nje uvijek može obnoviti.
 func ReplaySurface(ctx context.Context, db *sql.DB, rec *ledger.Recorder) (int, error) {
+	ostaci := makniOstatke(ctx, db) // ne zaustavlja obnovu ostalih zapisa
 	versions, err := rec.LatestOf(ctx, SurfaceEntities)
-	if err != nil {
-		return 0, err
+	if err == nil && len(versions) > 0 {
+		err = ApplyVersions(ctx, db, rec, versions)
 	}
-	if len(versions) == 0 {
-		return 0, nil
-	}
-	return len(versions), ApplyVersions(ctx, db, rec, versions)
+	return len(versions), errors.Join(ostaci, err)
 }
 
 // nedovrseni su zapisi čija se zadnja verzija nije dala primijeniti jer joj
@@ -253,10 +251,6 @@ func ApplyVersions(ctx context.Context, db *sql.DB, rec *ledger.Recorder, versio
 	// nastanka ne jamči da je oslonac primijenjen prije (općina može biti
 	// upisana poslije svojih naselja), pa se neuspjele pokušavaju iznova dok
 	// god u prolazu prođe barem jedna.
-	type neuspjeh struct {
-		v   ledger.Version
-		err error
-	}
 	var failed []neuspjeh
 	var primijenjeni []string
 	ostaje := ordered
@@ -303,16 +297,31 @@ func ApplyVersions(ctx context.Context, db *sql.DB, rec *ledger.Recorder, versio
 	for _, key := range primijenjeni {
 		delete(nedovrseni.kljucevi, key)
 	}
-	greske := make([]error, 0, len(failed))
 	for _, f := range failed {
 		nedovrseni.kljucevi[f.v.Entity+"|"+f.v.EntityID] = true
-		greske = append(greske, f.err)
 	}
 	nedovrseni.Unlock()
-	if len(failed) > 0 {
-		return &greskaNedovrsenih{broj: len(failed), prva: failed[0].v, greske: greske}
+	return greskaZa(failed)
+}
+
+// neuspjeh je verzija koja nije prošla na površinu, i zašto
+type neuspjeh struct {
+	v   ledger.Version
+	err error
+}
+
+// greskaZa javlja koji zapisi nisu prošli (*greskaNedovrsenih); nil kad su
+// prošli svi
+func greskaZa(failed []neuspjeh) error {
+	if len(failed) == 0 {
+		return nil
 	}
-	return nil
+	g := &greskaNedovrsenih{broj: len(failed), prva: failed[0].v}
+	for _, f := range failed {
+		g.zapisi = append(g.zapisi, f.v.Entity+"|"+f.v.EntityID)
+		g.greske = append(g.greske, f.err)
+	}
+	return g
 }
 
 // potvrdiPrimjenu primijeni potvrde ključem mreže koje su stigle poslije
@@ -333,6 +342,7 @@ func potvrdiPrimjenu(ctx context.Context, tx *sql.Tx, paket []ledger.Version) er
 // jesu i potvrđene su, a neuspjele čekaju među nedovršenima
 type greskaNedovrsenih struct {
 	broj   int
+	zapisi []string // ključevi neuspjelih, kao u nedovrseni
 	prva   ledger.Version
 	greske []error // za svaku neuspjelu verziju, prva je za prva
 }

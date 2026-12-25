@@ -121,10 +121,7 @@ const (
 // otad preuzela druga letva.
 func letvaZaVerziju(ctx context.Context, tx *sql.Tx, v ledger.Version, id, sifra string) (cilj string, preskoci bool, err error) {
 	cilj, err = letvaNaPovrsini(ctx, tx, id, sifra)
-	if err != nil {
-		return cilj, false, err
-	}
-	if cilj != id {
+	if err == nil && cilj != id {
 		sifra, err = jednaLetva(ctx, tx, `SELECT code FROM stations WHERE id = ?`, cilj)
 	}
 	if err == nil {
