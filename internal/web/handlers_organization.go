@@ -91,7 +91,8 @@ type OrgPageData struct {
 
 	// IzvodjaciNepoznati: djelatnici se nisu mogli pročitati, pa se ne zna
 	// tko su rukovoditelji obrane izvođača
-	IzvodjaciNepoznati bool
+	IzvodjaciNepoznati    bool
+	PodrucjaNisuProcitana bool
 }
 
 func (h *OrgHandler) pageData(r *http.Request) OrgPageData {
@@ -114,7 +115,8 @@ func (h *OrgHandler) ShowOrganization(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	areas, _ := h.org.ListAreas(ctx, "")
+	areas, err := h.org.ListAreas(ctx, "")
+	data.PodrucjaNisuProcitana = zabiljeziNeprocitano(&data.ErrorMessage, "organizacija, područja", orgPodrucjaNisuProcitana, err)
 	data.TotalAreas = len(areas)
 	idx, _ := h.org.ContractorIndex(ctx)
 	bySector := map[string][]AreaView{}

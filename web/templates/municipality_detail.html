@@ -26,7 +26,7 @@
 <div class="stupci-stranice list-stupci">
 <div class="dio-lijevo">
 <section class="list-kartica">
-  <h2>Naselja ({{len .Settlements}}){{if $admin}}<a href="/territories/municipalities/{{$m.ID}}/edit#naselja" class="dio-broj">Dodaj naselje</a>{{end}}</h2>
+  <h2>Naselja{{if not .NaseljaNisuProcitana}} ({{len .Settlements}}){{end}}{{if $admin}}<a href="/territories/municipalities/{{$m.ID}}/edit#naselja" class="dio-broj">Dodaj naselje</a>{{end}}</h2>
   <table class="data-table kartice-na-mobitelu dio-tablica opc-naselja">
     <thead><tr><th>Naselje</th><th>Poštanski broj</th><th>Stanovnika</th></tr></thead>
     <tbody>
@@ -37,7 +37,7 @@
       <td data-stupac="Stanovnika">{{if gt .Population 0}}{{brojHR .Population}}{{else}}—{{end}}</td>
     </tr>
     {{else}}
-    <tr class="dl-prazno"><td colspan="3"><p>Nema upisanih naselja.</p></td></tr>
+    <tr class="dl-prazno"><td colspan="3"><p>{{if .NaseljaNisuProcitana}}Naselja se trenutačno ne daju pročitati. Pokušaj ponovno.{{else}}Nema upisanih naselja.{{end}}</p></td></tr>
     {{end}}
     </tbody>
   </table>
@@ -61,12 +61,12 @@
 </section>
 
 <section class="list-kartica dio-veze">
-  <h2>Službe županije <span class="dio-broj">{{len .Sluzbe}}</span></h2>
+  <h2>Službe županije{{if not .SluzbeNisuProcitane}} <span class="dio-broj">{{len .Sluzbe}}</span>{{end}}</h2>
   {{$s := sazetakSluzbi .Sluzbe 3}}
   {{range $s.Prve}}
   <a class="redak" href="/territories/counties/{{$m.CountyID}}#sluzbe">{{icon "shield"}}<span class="redak-tekst"><span class="redak-glavno">{{.Naziv}}</span><span class="redak-sporedno">{{sluzbaKratko .Vrsta}}{{with .Phone}} · {{.}}{{end}}{{if .MunicipalityID}} · vrijedi za {{.MunicipalityName}}{{end}}</span></span>{{icon "chevron-right"}}</a>
   {{else}}
-  <p class="reg-empty mb-0">Za ovu županiju nije upisana nijedna služba.</p>
+  <p class="reg-empty mb-0">{{if .SluzbeNisuProcitane}}Službe županije trenutačno se ne daju pročitati. Pokušaj ponovno.{{else}}Za ovu županiju nije upisana nijedna služba.{{end}}</p>
   {{end}}
   {{if $s.Jos}}<a href="/territories/counties/{{$m.CountyID}}#sluzbe" class="opc-jos">i još {{$s.Jos}} na kartici županije</a>{{end}}
 </section>

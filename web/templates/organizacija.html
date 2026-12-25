@@ -93,7 +93,7 @@
       {{if .VgoName}}<p class="org-sektor-sitno">{{.VgoName}}</p>{{end}}
       {{if or .CenterCop .Phone}}<p class="org-sektor-sitno">{{.CenterCop}}{{if and .CenterCop .Phone}} · {{end}}{{.Phone}}</p>{{end}}
       <p class="org-sektor-oznake">
-        <span class="oznaka-stanja obrub">{{len .Areas}} {{term "bp"}}</span>
+        {{if not $.PodrucjaNisuProcitana}}<span class="oznaka-stanja obrub">{{len .Areas}} {{term "bp"}}</span>{{end}}
         {{if and $.Permissions ($.Permissions.CanAdminister .ID 0)}}<a href="/organizacija/sektori/{{.ID}}#zig" class="oznaka-stanja obrub" title="Žig centra">žig</a>{{end}}
       </p>
     </div>
@@ -108,7 +108,7 @@
 
 <section class="list-kartica org-razina org-razina-popis">
   <div class="org-razina-glava">
-    <h2>Razina 3 · {{term "podrucja"}} ({{.TotalAreas}})</h2>
+    <h2>Razina 3 · {{term "podrucja"}}{{if not .PodrucjaNisuProcitana}} ({{.TotalAreas}}){{end}}</h2>
     <div class="org-razina-gumbi">
       <a href="/firme">Firme</a>
       {{if $admin}}<form method="POST" action="/organizacija/podrucja/koordinate" class="d-inline" onsubmit="return confirm('Pronaći koordinate svim područjima koja ih nemaju, po mjestu ispostave preko OpenStreetMapa? Treba internet; traje oko sekundu po području.')"><button type="submit" class="btn btn-link" title="Koordinate za vremenske prilike u vodočuvarskom dnevniku">Koordinate</button></form>{{end}}
@@ -130,7 +130,7 @@
       {{if $admin}}<td class="text-right"><a href="/organizacija/podrucja/{{.ID}}/edit" class="btn btn-sm btn-secondary" title="Uredi: {{.Name}}">{{icon "pencil"}}<span class="usluga-samo-usko"> Uredi</span></a></td>{{end}}
     </tr>
     {{end}}{{end}}
-    {{if not $n}}<tr class="dl-prazno"><td colspan="7"><p>Još bez ijednog: {{terml "podrucje"}}.</p></td></tr>{{end}}
+    {{if not $n}}<tr class="dl-prazno"><td colspan="7"><p>{{if .PodrucjaNisuProcitana}}Branjena područja trenutačno se ne daju pročitati. Pokušaj ponovno.{{else}}Još bez ijednog: {{terml "podrucje"}}.{{end}}</p></td></tr>{{end}}
     </tbody>
   </table>
 </section>

@@ -2,11 +2,45 @@ package web
 
 import (
 	"html/template"
+	"log"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"gocop/internal/models"
 )
+
+const (
+	prijaveNisuProcitane                = "Prijave s terena trenutačno se ne daju pročitati. Pokušaj ponovno."
+	orgPodrucjaNisuProcitana            = "Branjena područja trenutačno se ne daju pročitati. Pokušaj ponovno."
+	sluzbeZupanijeZaObranuNisuProcitane = "Službe za obranu trenutačno se ne daju pročitati. Pokušaj ponovno."
+	opcineNisuProcitane                 = "Gradovi i općine trenutačno se ne daju pročitati. Pokušaj ponovno."
+	naseljaNisuProcitana                = "Naselja se trenutačno ne daju pročitati. Pokušaj ponovno."
+	sluzbeZupanijeNisuProcitane         = "Službe županije trenutačno se ne daju pročitati. Pokušaj ponovno."
+)
+
+// zabiljeziNeprocitano bilježi grešku čitanja u zapisnik programa i dopisuje
+// poruku za korisnika bez ponavljanja iste rečenice. Javlja je li čitanje propalo.
+func zabiljeziNeprocitano(porukaGreske *string, mjesto, poruka string, err error) bool {
+	if err == nil {
+		return false
+	}
+	log.Printf("%s: %v", mjesto, err)
+	if !strings.Contains(*porukaGreske, poruka) {
+		*porukaGreske = strings.TrimSpace(*porukaGreske + " " + poruka)
+	}
+	return true
+}
+
+func sluzbeZaOpcinu(sve []models.Sluzba, opcinaID int) []models.Sluzba {
+	var out []models.Sluzba
+	for _, x := range sve {
+		if x.MunicipalityID == 0 || x.MunicipalityID == opcinaID {
+			out = append(out, x)
+		}
+	}
+	return out
+}
 
 // Stranice registra teritorijalnih jedinica: obrazac županije, obrazac grada
 // ili općine, i stranica grada ili općine s naseljima.
@@ -28,9 +62,12 @@ type TerritoryPageData struct {
 	SmijeSluzbe    bool
 	Sluzba         *models.Sluzba // koja se uređuje
 
-	SuccessMessage string
-	ErrorMessage   string
-	ActiveNav      string
+	SuccessMessage       string
+	ErrorMessage         string
+	ActiveNav            string
+	SluzbeNisuProcitane  bool
+	OpcineNisuProcitane  bool
+	NaseljaNisuProcitana bool
 	ViewAsBanner
 }
 
@@ -123,16 +160,11 @@ func (h *TerritoriesHandler) ShowMunicipality(w http.ResponseWriter, r *http.Req
 	if c, err := h.territoryService.GetCountyByID(r.Context(), m.CountyID); err == nil && c != nil {
 		data.County = *c
 	}
-	if st, err := h.territoryService.ListSettlements(r.Context(), m.ID, 0, ""); err == nil {
-		data.Settlements = st
-	}
-	if sve, err := h.territoryService.Sluzbe(r.Context(), m.CountyID); err == nil {
-		for _, x := range sve {
-			if x.MunicipalityID == 0 || x.MunicipalityID == m.ID {
-				data.Sluzbe = append(data.Sluzbe, x)
-			}
-		}
-	}
+	data.Settlements, err = h.territoryService.ListSettlements(r.Context(), m.ID, 0, "")
+	data.NaseljaNisuProcitana = zabiljeziNeprocitano(&data.ErrorMessage, "općina, naselja", naseljaNisuProcitana, err)
+	sve, err := h.territoryService.Sluzbe(r.Context(), m.CountyID)
+	data.SluzbeNisuProcitane = zabiljeziNeprocitano(&data.ErrorMessage, "općina, službe", sluzbeZupanijeNisuProcitane, err)
+	data.Sluzbe = sluzbeZaOpcinu(sve, m.ID)
 	if err := h.tmplMuniDetail.ExecuteTemplate(w, "municipality_detail.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
@@ -155,8 +187,10 @@ func (h *TerritoriesHandler) ShowCounty(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	data.County = *c
-	data.Sluzbe, _ = h.territoryService.Sluzbe(r.Context(), c.ID)
-	data.Municipalities, _ = h.territoryService.ListMunicipalities(r.Context(), c.ID, "", "")
+	data.Sluzbe, err = h.territoryService.Sluzbe(r.Context(), c.ID)
+	data.SluzbeNisuProcitane = zabiljeziNeprocitano(&data.ErrorMessage, "županija, službe", sluzbeZupanijeZaObranuNisuProcitane, err)
+	data.Municipalities, err = h.territoryService.ListMunicipalities(r.Context(), c.ID, "", "")
+	data.OpcineNisuProcitane = zabiljeziNeprocitano(&data.ErrorMessage, "županija, općine", opcineNisuProcitane, err)
 	data.VrsteSluzbi = models.VrsteSluzbi
 	data.SmijeSluzbe = smijeSluzbe(data.Permissions)
 	if uredi := r.URL.Query().Get("uredi"); uredi != "" {

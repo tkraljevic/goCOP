@@ -100,7 +100,8 @@ type PrijavePageData struct {
 	Ukupno, Stranica, Prethodna, Sljedeca int
 	Upit                                  string // tekući izbor bez broja stranice, za poveznice
 	// JosNemaPrijava: osoba vodi dnevnik, ništa nije birala i nema nijednu svoju prijavu
-	JosNemaPrijava bool
+	JosNemaPrijava       bool
+	PrijaveNisuProcitane bool
 
 	// jedna prijava
 	Prijava       *models.PrijavaSTerena
@@ -184,7 +185,8 @@ func (h *PrijaveHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 		d.Podrucja, _ = h.users.ListAreas(d.Filtar.Sektor)
 	}
 	d.Filtar.Limit = 5000
-	sve, _ := s.List(r.Context(), perms, d.Filtar)
+	sve, err := s.List(r.Context(), perms, d.Filtar)
+	d.PrijaveNisuProcitane = zabiljeziNeprocitano(&d.ErrorMessage, "prijave s terena, popis", prijaveNisuProcitane, err)
 	const poStranici = 24
 	d.Ukupno = len(sve)
 	d.Stranica, _ = strconv.Atoi(q.Get("stranica"))
@@ -222,7 +224,7 @@ func (h *PrijaveHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 // sektor to još ne znači, jer vodočuvar može imati prijave iz sektora u kojem je
 // prije radio.
 func josNemaPrijava(ctx context.Context, s *service.PrijavaService, perms *models.UserPermissions, d *PrijavePageData, userID string, q url.Values) bool {
-	if d.Ukupno > 0 || !d.VodiDnevnik {
+	if d.PrijaveNisuProcitane || d.Ukupno > 0 || !d.VodiDnevnik {
 		return false
 	}
 	for _, izbor := range []string{"sektor", "podrucje", "status", "godina", "q"} {
