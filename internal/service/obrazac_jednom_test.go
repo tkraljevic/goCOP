@@ -49,3 +49,38 @@ func TestOcitanjeObjektaIzIstogObrasca(t *testing.T) {
 		t.Errorf("očitanje kojeg više nema: %q", got)
 	}
 }
+
+// Nacrt je mjesto uzeo s prve poslane fotografije, a obrazac ga nema jer je
+// otvoren prije toga. Ponovno poslan isti obrazac zato nije drugi tekst. Kad
+// osoba na svježem obrascu mjesto ukloni, ukloni se.
+func TestDopunaNacrtaMjestoSFotografije(t *testing.T) {
+	ctx, o := t.Context(), novaOkolinaPrijava(t)
+	p, err := o.prijave.Spremi(ctx, o.pero, "", unosRampe("savijena"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unos, foto := unosRampe("savijena, bez brave"), probneFotografije(t, "rampa.png")
+	foto[0].opis.Lat, foto[0].opis.Lon = 45.25, 18.25
+	otvoreno := p.UpdatedAt
+	unos.Zatekao = &otvoreno
+	for i, zelimVec := range []bool{false, true} {
+		p, vec, err := o.prijave.SpremiIzObrasca(ctx, o.pero, p.ID, "", unos, foto...)
+		if err != nil || vec != zelimVec || len(p.Slike) != 1 || p.Latitude == nil || *p.Latitude != 45.25 {
+			t.Fatalf("slanje %d: vec %v, %v, %+v", i+1, vec, err, p)
+		}
+	}
+	if p, _, err = o.prijave.SpremiIzObrasca(ctx, o.pero, p.ID, "", unos); err != nil || p.Latitude == nil {
+		t.Fatalf("ponovno bez fotografije: %v, %+v", err, p)
+	}
+	unos.Zatekao = &p.UpdatedAt
+	if p, _, err = o.prijave.SpremiIzObrasca(ctx, o.pero, p.ID, "", unos, foto...); err != nil || p.Latitude != nil || len(p.Slike) != 1 {
+		t.Errorf("mjesto uklonjeno: %v, %+v", err, p)
+	}
+	if _, _, err := o.prijave.SpremiIzObrasca(ctx, o.pero, "nema-je", "", unos); err == nil {
+		t.Error("nacrt kojeg nema")
+	}
+	unos.Opis = ""
+	if _, _, err := o.prijave.SpremiIzObrasca(ctx, o.pero, p.ID, "", unos, foto...); err == nil || !strings.Contains(err.Error(), "upiši opis") {
+		t.Errorf("bez opisa: %v", err)
+	}
+}

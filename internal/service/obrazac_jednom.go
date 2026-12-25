@@ -126,26 +126,34 @@ func opisOcitanja(rd *models.Reading) string {
 }
 
 // SpremiIzObrasca sprema nacrt kao Spremi, a novu prijavu iz obrasca s tom
-// oznakom samo jednom. Kad je već spremljena, vraća taj nacrt i vec. Novim
+// oznakom samo jednom. Kad je isto već spremljeno, vraća taj nacrt i vec. Novim
 // fotografijama ga dopuni, a one koje već ima ne dodaje ponovno.
 func (s *PrijavaService) SpremiIzObrasca(ctx context.Context, u *models.User, id, oznaka string, unos UnosPrijave, nove ...NovaFotografija) (p *models.PrijavaSTerena, vec bool, err error) {
-	if id != "" || u == nil || oznaka == "" {
+	if u == nil || id == "" && oznaka == "" {
 		p, err = s.Spremi(ctx, u, id, unos, nove...)
 		return p, false, err
 	}
-	id = models.ZapisIzObrasca("prijava", u.ID.String(), oznaka).String()
-	if p, vec, err = s.vecSpremljena(ctx, id, unos, nove); err != nil || p != nil {
-		return p, vec, err
+	spremi := s.dopuniNacrt
+	if id == "" {
+		id, spremi = models.ZapisIzObrasca("prijava", u.ID.String(), oznaka).String(), s.novaIzObrasca
 	}
-	p, greska := s.spremiNovu(ctx, u, id, unos, nove)
-	if !errors.Is(greska, repository.ErrPrijavaIzmijenjena) && !errors.Is(greska, repository.ErrPrijavaObjavljena) {
-		return p, false, greska
-	}
-	// isto slanje stiglo je u isti čas i spremljeno je prije ovoga
-	if p, vec, err = s.vecSpremljena(ctx, id, unos, nove); err == nil && p == nil {
-		err = greska
+	p, vec, err = spremi(ctx, u, id, unos, nove)
+	if errors.Is(err, repository.ErrPrijavaIzmijenjena) || errors.Is(err, repository.ErrPrijavaObjavljena) {
+		// isto slanje moglo je stići u isti čas i biti spremljeno prije ovoga; drukčije se i sad odbije
+		p, vec, err = spremi(ctx, u, id, unos, nove)
 	}
 	return p, vec, err
+}
+
+// novaIzObrasca sprema novu prijavu pod oznakom iz obrasca, ili vraća onu koja
+// je pod njom već spremljena
+func (s *PrijavaService) novaIzObrasca(ctx context.Context, u *models.User, id string, unos UnosPrijave, nove []NovaFotografija) (*models.PrijavaSTerena, bool, error) {
+	p, vec, err := s.vecSpremljena(ctx, id, unos, nove)
+	if err != nil || p != nil {
+		return p, vec, err
+	}
+	p, err = s.spremiNovu(ctx, u, id, unos, nove)
+	return p, false, err
 }
 
 // spremiNovu sprema novu prijavu pod oznakom iz obrasca. Obrisan nacrt se ne
@@ -182,9 +190,7 @@ func (s *PrijavaService) vecSpremljena(ctx context.Context, id string, unos Unos
 	if unos.Latitude == nil && len(p.Slike) > 0 { // mjesto je prijava uzela s fotografije
 		sad.Latitude, sad.Longitude = p.Latitude, p.Longitude
 	}
-	nove = slices.DeleteFunc(slices.Clone(nove), func(f NovaFotografija) bool {
-		return slices.ContainsFunc(p.Slike, func(sl models.SlikaPrijave) bool { return sl.Otisak == f.opis.Otisak })
-	})
+	nove = kojihNema(p.Slike, nove)
 	if tekstPrijave(&sad) != tekstPrijave(p) || len(nove) > 0 && p.Status != models.PrijavaNacrt {
 		return nil, false, porukaError{"Nacrt nije spremljen jer je iz ovog obrasca već spremljena prijava „" + p.Naslov + "”, a sad je u njemu nešto drugo. " +
 			"Ako pišeš drugu prijavu, ponovno pritisni „Spremi nacrt”. Ako dopunjuješ prvu, otvori je među svojim prijavama.", ErrObrazacVecUpisan}
@@ -193,4 +199,48 @@ func (s *PrijavaService) vecSpremljena(ctx context.Context, id string, unos Unos
 		return p, true, nil
 	}
 	return p, false, s.spremiSFotografijama(ctx, p, nove)
+}
+
+// dopuniNacrt sprema postojeći nacrt iz obrasca. Kad su i tekst i poslane
+// fotografije već na njemu, vraća vec, a ne sprema ništa.
+func (s *PrijavaService) dopuniNacrt(ctx context.Context, u *models.User, id string, unos UnosPrijave, poslane []NovaFotografija) (*models.PrijavaSTerena, bool, error) {
+	p, err := s.nacrtVlasnika(ctx, u, id)
+	if err != nil {
+		return nil, false, err
+	}
+	if unos.Latitude == nil && mjestoDodaloSlanje(p, unos.Zatekao) {
+		unos.Latitude, unos.Longitude = p.Latitude, p.Longitude
+	}
+	spremljeno, nove := tekstPrijave(p), kojihNema(p.Slike, poslane)
+	if err := upisiNaZatecen(p, unos); err != nil {
+		return nil, false, err
+	}
+	if len(poslane) > 0 && len(nove) == 0 && tekstPrijave(p) == spremljeno {
+		return p, true, nil
+	}
+	return p, false, s.spremiSFotografijama(ctx, p, nove)
+}
+
+// kojihNema su poslane fotografije kojih na prijavi još nema, svaka jednom
+func kojihNema(slike []models.SlikaPrijave, poslane []NovaFotografija) []NovaFotografija {
+	ima := map[string]bool{}
+	for _, sl := range slike {
+		ima[sl.Otisak] = true
+	}
+	var nove []NovaFotografija
+	for _, f := range poslane {
+		if !ima[f.opis.Otisak] {
+			nove = append(nove, f)
+		}
+		ima[f.opis.Otisak] = true
+	}
+	return nove
+}
+
+// mjestoDodaloSlanje javlja da je nacrt mjesto uzeo s fotografije poslije nego
+// što je obrazac otvoren. Obrazac ga tada nema, a osoba ga nije uklonila.
+func mjestoDodaloSlanje(p *models.PrijavaSTerena, zatekao *time.Time) bool {
+	return zatekao != nil && !zatekao.Equal(p.UpdatedAt) && p.ImaKoordinate() && slices.ContainsFunc(p.Slike, func(sl models.SlikaPrijave) bool {
+		return sl.ImaPolozaj() && sl.Lat == *p.Latitude && sl.Lon == *p.Longitude
+	})
 }
