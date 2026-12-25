@@ -41,12 +41,14 @@ function obrazac(action, elements, atributi) {
 // naslov stranice, kao data-naziv-stranice: na nacrtu b ga nema
 const naslov = (put) => (/\/b\//.test(put) ? null : { getAttribute: () => (/vodocuvar/.test(put) ? "Dnevni list" : ""), textContent: " Nacrt \n prijave " });
 const BEZ_SATA = (t) => t.replace(/\d\d:\d\d/, "SAT");
-// otvori izvrši skriptu na novoj stranici i vrati što je dodala na vrh
-function otvori(put, osoba, obrasci) {
+// otvori izvrši skriptu na novoj stranici i vrati što je dodala na vrh; natrag je
+// ono što je uz stranicu ostalo u povijesti kartice kad se na nju vraća
+function otvori(put, osoba, obrasci, natrag) {
   const vrh = [];
   prozor = [];
   const [pathname, upit] = put.split("?");
-  window = { sessionStorage, confirm: () => odgovor, crypto: globalThis.crypto, addEventListener: (v, s) => prozor.push(s), location: { href: "http://127.0.0.1" + put, protocol: "http:", pathname, search: upit ? "?" + upit : "", replace: (kamo) => { otvoreno = kamo; } } };
+  const history = { state: natrag || null, replaceState(s) { this.state = structuredClone(s); } };
+  window = { sessionStorage, history, confirm: () => odgovor, crypto: globalThis.crypto, addEventListener: (v, s) => prozor.push(s), location: { href: "http://127.0.0.1" + put, protocol: "http:", pathname, search: upit ? "?" + upit : "", replace: (kamo) => { otvoreno = kamo; } } };
   document = {
     get cookie() { return ["gocop_drugo=1", ...[...kolacici].map(([k, v]) => k + "=" + v)].join("; "); },
     set cookie(v) { if (/Max-Age=0/.test(v)) kolacici.delete(v.split("=")[0]); },
@@ -116,8 +118,9 @@ function pokreni() {
     gumb.klik();
     jednako("bez potvrde se ništa ne briše", [spremljeno.size, otvoreno], [1, ""]);
     odgovor = true;
+    window.history.state = { poslano: {} };
     gumb.klik();
-    jednako("upisano je zaboravljeno, a stranica se otvara bez greške", [spremljeno.size, otvoreno], [0, "/prijave/a/uredi?za=1"]);
+    jednako("upisano je zaboravljeno, a stranica se otvara bez greške", [spremljeno.size, otvoreno, window.history.state], [0, "/prijave/a/uredi?za=1", null]);
     const poslan = nacrt("a"), vracen = nacrt("a");
     otvori("/prijave/a/uredi", "pero", [poslan.f]);
     upisi(poslan);
@@ -335,6 +338,32 @@ function pokreni() {
     jednako("obično otvaranje ne ponavlja poruku", vrh.length, 0);
     prozor.forEach((s) => s({ persisted: true }));
     jednako("piše da možda nije spremljeno", vrh.map((e) => BEZ_SATA(e.dijelovi[0])), ["Upisano u SAT možda nije spremljeno jer program to nije potvrdio. Provjeri ga i pokušaj ponovno."]);
+  });
+  proba("Natrag poslije spremljenog", "1", () => {
+    const ocitanje = (oznaka, razina, vrijeme, atributi) => {
+      const p = { oznaka: polje("oznaka_obrasca", oznaka, { type: "hidden", atributi: { "data-zadrzi": "", ...atributi } }), razina: polje("level_cm", razina, { defaultValue: "" }), vrijeme: polje("measured_at", vrijeme) };
+      return { p, f: obrazac("/readings/create", Object.values(p)) };
+    };
+    const stoji = (n) => [n.p.oznaka.value, n.p.razina.value, n.p.vrijeme.value];
+    const novo = "/readings/new?station=1", prvo = ocitanje("prva", "", "10:00");
+    otvori(novo, "pero", [prvo.f]);
+    prvo.p.razina.value = "120";
+    prvo.f.posalji();
+    const natrag = window.history.state;
+    otvori("/readings", "pero", []);
+    const otvoreno = (osoba, uz, ...polja) => { const n = ocitanje(...polja); vraceno = []; otvori(novo, osoba, [n.f], uz); return n; };
+    jednako("uz vraćeni tekst ide i oznaka s kojom je poslan", stoji(otvoreno("pero", natrag, "druga", "120", "10:05")), ["prva", "120", "10:00"]);
+    jednako("stranica zna da je vraćeno", vraceno.map((v) => v[0]), ["upisano-vraceno"]);
+    jednako("prepravljeno ostaje", stoji(otvoreno("pero", natrag, "druga", "125", "10:05")), ["prva", "125", "10:00"]);
+    jednako("obrazac s izbornika je nov", stoji(otvoreno("pero", null, "druga", "", "10:05")), ["druga", "", "10:05"]);
+    jednako("druga osoba ima svoj", stoji(otvoreno("ana", natrag, "druga", "", "10:05")), ["druga", "", "10:05"]);
+    jednako("potrošena oznaka ostaje potrošena", stoji(otvoreno("pero", natrag, "druga", "120", "10:05", { "data-potroseno": "prva" }))[0], "druga");
+    const drugi = nacrt("a");
+    otvori(novo, "pero", [drugi.f], natrag);
+    jednako("u drugi obrazac se ne vraća", stanje(drugi), PRAZNO);
+    otvori("/prijave/a/uredi", "pero", [drugi.f], { listanje: 1 });
+    upisi(drugi);
+    jednako("obrazac bez oznake ne dira povijest", window.history.state, { listanje: 1 });
   });
   proba("dnevni list", "", () => {
     const natpis = (t) => ({ labels: [{ textContent: t, querySelector: () => null }] });

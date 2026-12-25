@@ -341,6 +341,29 @@ function vratiUpisano(f, upisano) {
   datoteke.parentElement.before(napomena);
 }
 
+// Na „Natrag” preglednik u svježe otvoren obrazac vrati utipkano, ali ne i
+// jednokratnu oznaku s kojom je poslano (oznaka_obrasca.go), pa bi isto bilo
+// novi upis. Zato poslano ostane i uz tu stranicu u povijesti kartice. Obrazac
+// otvoren s izbornika nova je stranica i toga nema.
+function zapamtiPoslano(f, kljuc, osoba) {
+  if (!Array.from(f.elements).some((p) => p.name === "oznaka_obrasca")) return;
+  const polja = {};
+  poljaZaPamcenje(f).forEach((x) => { polja[x.ime] = x.p[x.vrijednost]; });
+  window.history.replaceState({ ...window.history.state, poslano: { kljuc, osoba, polja } }, "");
+}
+
+// vratiPoslano ne dira ono što je preglednik sam vratio: poslije „Natrag” možda
+// je već mijenjano. Polje koje je na stranici kao svježe, npr. vrijeme očitanja,
+// dobije poslanu vrijednost.
+function vratiPoslano(f, kljuc, osoba) {
+  const poslano = (window.history.state || {}).poslano;
+  if (!poslano || poslano.kljuc !== kljuc || poslano.osoba !== osoba) return;
+  const polja = {};
+  poljaZaPamcenje(f).filter((x) => x.ime in poslano.polja && (x.p.type === "hidden" || istaVrijednost(x.p[x.vrijednost], saStranice(x))))
+    .forEach((x) => { polja[x.ime] = poslano.polja[x.ime]; });
+  vratiUpisano(f, { polja });
+}
+
 // porukaNaVrhu dodaje na vrh stranice poruku o upisanom
 function porukaNaVrhu(...dijelovi) {
   const sadrzaj = document.querySelector("main.main-content");
@@ -402,6 +425,7 @@ function javiVraceno(f, upisano, receno, odbaci) {
 function odbaciVraceno(kljucevi, prazan) {
   if (!window.confirm("Odbaciti sve što je upisano u obrazac? To se ne može vratiti.")) return;
   spremisteUpisanog((s) => kljucevi.forEach((k) => s.removeItem(k)));
+  window.history.replaceState(null, ""); // ista adresa inače zadrži ono iz zapamtiPoslano
   if (prazan) { window.location.replace(prazan); return; }
   const q = new URLSearchParams(window.location.search);
   ["error", "success", "vrati", "nesacuvano", "slanje"].forEach((ime) => q.delete(ime));
@@ -461,11 +485,12 @@ function initZadrziUpisano() {
       // isti obrazac zna na stranici stajati dvaput, za uski i široki zaslon
       if (!zadrzi[kljuc]) javiVraceno(f, upisano, receno, () => odbaciVraceno(Object.keys(zadrzi), f.getAttribute("data-prazan")));
       zadrzi[kljuc] = true;
-    }
+    } else vratiPoslano(f, kljuc, osoba);
     f.addEventListener("submit", (e) => {
       // slanje koje je stranica zaustavila ne pamti se: skrivena polja tada nose stare retke. Isto vrijedi
       // za drugi pritisak dok prvo slanje traje (odziv.js): odgovor će stići na oznaku prvoga.
       if (e.defaultPrevented || f.dataset.odzivSalje) return;
+      zapamtiPoslano(f, kljuc, osoba);
       const slanje = novaOznakaSlanja();
       if (zapamtiUpisano(f, kljuc, osoba, Boolean(e.submitter && e.submitter.name === "proba"), slanje)) oznaciSlanje(f, e.submitter, slanje);
     });
