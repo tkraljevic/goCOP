@@ -533,3 +533,28 @@ func TestSirokiGrafPrognozeDimenzijeIObrub(t *testing.T) {
 		t.Error("u style.css nedostaje paint-order: stroke za čitljivost natpisa na grafu")
 	}
 }
+
+// Na stranici letve i u kartici prognoze široki/uski oblik grafa (i presjeka
+// korita) bira se po širini spremnika (do 800 px uski, najviše 640 px širok),
+// dok pravilo po širini zaslona ostaje za ostale stranice i starije preglednike.
+func TestGrafSpremnikPoSiriniPloce(t *testing.T) {
+	cssBytes, err := webassets.Files.ReadFile("static/css/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(cssBytes)
+	for _, zeli := range []string{
+		"@media (max-width: 700px)",
+		"@supports (container-type: inline-size)",
+		"container-type: inline-size",
+		".letva-ploca",
+		".prog-graf-prostor",
+		"@container (max-width: 800px)",
+		"@container (min-width: 801px)",
+		"max-width: 640px",
+	} {
+		if !strings.Contains(css, zeli) {
+			t.Errorf("u style.css nedostaje %q za odabir oblika po širini ploče", zeli)
+		}
+	}
+}

@@ -2326,6 +2326,26 @@ textarea {
   .graf-siroki { display: none; }
   .graf-uski { display: block; }
 }
+/* Na stranici letve (uz popis letava) i u kartici prognoze oblik grafa i
+   presjeka korita bira se po širini same ploče, ne zaslona: do 800 px uski
+   oblik (najviše 640 px širok), iznad toga široki. Pravilo po širini zaslona
+   iznad ostaje za ostale stranice i preglednike bez @container. */
+@supports (container-type: inline-size) {
+  .letva-ploca,
+  .prog-graf-prostor { container-type: inline-size; }
+  @container (max-width: 800px) {
+    .letva-ploca:has(.graf-uski) .graf-siroki,
+    .prog-graf-prostor:has(.graf-uski) .graf-siroki { display: none; }
+    .letva-ploca .graf-uski,
+    .prog-graf-prostor .graf-uski { display: block; max-width: 640px; }
+  }
+  @container (min-width: 801px) {
+    .letva-ploca .graf-siroki,
+    .prog-graf-prostor .graf-siroki { display: block; }
+    .letva-ploca .graf-uski,
+    .prog-graf-prostor .graf-uski { display: none; }
+  }
+}
 .graf-uski .tick { font-size: 20px; }
 .graf-uski .tick-dan { font-size: 17px; }
 .graf-uski .tick-tjedan { font-size: 14px; }
