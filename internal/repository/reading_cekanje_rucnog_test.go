@@ -342,6 +342,40 @@ func TestRucnaZaredomNeSlazuSe(t *testing.T) {
 	}
 }
 
+// Preuzeto očitanje kojem je vodostaj promijenio čovjek ne kaže koji je
+// ispravak vrijedio: gleda se iduće. Ručno u 23 h razliku je potvrdilo, pa
+// niz počinje tek ručnim od kojega se čeka, i kad je čovjek poslije njega
+// promijenio prvo preuzeto očitanje. Brojevi su izmišljeni.
+func TestRucnaZaredomPromijenjenoPreuzeto(t *testing.T) {
+	pocetak := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	sat := func(h int) time.Time { return pocetak.Add(time.Duration(h) * time.Hour) }
+	o, kraj := novaOkolinaCekanja(t)
+	defer kraj()
+	for h := range 30 {
+		pomak := 0
+		if h >= 24 {
+			pomak = 30
+		}
+		o.preuzeto(o.bara, pomak, sat(h))
+	}
+	for h, cm := range map[int]int{10: 271, 20: 300, 23: 302, 26: 330} {
+		o.rucno(o.bara, sat(h), cm)
+	}
+	svi, err := o.readings.List(o.ctx, ReadingFilter{StationID: o.bara.ID.String(), From: sat(24), To: sat(24)})
+	if err != nil || len(svi) != 1 {
+		t.Fatalf("preuzeto u 24 h: %d (%v)", len(svi), err)
+	}
+	promijenjeno := 400
+	svi[0].LevelCm = &promijenjeno
+	if err := o.readings.Update(o.ctx, &svi[0]); err != nil {
+		t.Fatal(err)
+	}
+	c, err := o.readings.CekanjeRucnogZaPrognozu(o.ctx, o.bara.Code, sat(30))
+	if err != nil || !c.Od.Equal(sat(26)) || !c.NeSlazuSeOd.IsZero() {
+		t.Errorf("%+v (%v), želim čekanje od 26 h bez ranijih ručnih", c, err)
+	}
+}
+
 // Niz ručnih ispred traži se samo kad letva čeka zbog razlike. Letva koja
 // čeka poslije ispada, koja ne čeka ili koje nema daje račun prognoze isto
 // čekanje kao i inače, a greška čitanja se javlja.

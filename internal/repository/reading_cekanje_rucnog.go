@@ -81,7 +81,8 @@ func (r *ReadingRepository) neSlazuSeOd(ctx context.Context, stationID string, o
 }
 
 // rucnoSPomakom je ručno očitanje letve i ispravak prvog preuzetog očitanja
-// poslije njega.
+// poslije njega. Očitanje kojem je vodostaj promijenio čovjek se preskače,
+// jer ne kaže koji je ispravak vrijedio (models.UvjetZamijenjenog).
 type rucnoSPomakom struct {
 	rucnoZaStanje
 	pomak int
@@ -92,6 +93,7 @@ type rucnoSPomakom struct {
 func (r *ReadingRepository) rucnaPrije(ctx context.Context, stationID string, od time.Time) ([]rucnoSPomakom, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT o.measured_at, o.level_cm, COALESCE((SELECT z.level_cm - COALESCE(z.sirovo_cm, z.level_cm) FROM readings z
 			WHERE z.station_id = o.station_id AND z.source = ? AND z.level_cm IS NOT NULL AND z.measured_at > o.measured_at
+				AND NOT `+models.UvjetZamijenjenog("z")+`
 			ORDER BY z.measured_at LIMIT 1), 0)
 		FROM readings o WHERE o.station_id = ? AND o.source = ? AND o.level_cm IS NOT NULL AND `+models.UvjetRucnogZaRacun("o")+`
 			AND o.measured_at < ?
