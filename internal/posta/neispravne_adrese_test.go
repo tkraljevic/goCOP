@@ -104,3 +104,31 @@ func TestDodatneAdreseKaoNaOsnovici(t *testing.T) {
 		}
 	}
 }
+
+// Ime u navodnicima nije primatelj ni kad u njemu piše adresa: pismo ide samo
+// na adresu u šiljastim zagradama. Kad je ime druga adresa, ne zna se tko je
+// trebao dobiti pismo, pa se ime javlja kao kriva adresa.
+func TestDodatneAdreseImeKaoAdresa(t *testing.T) {
+	for _, x := range []struct {
+		upisano         string
+		ispravne, krive []string
+	}{
+		{`"ivo@primjer.hr" <ana@primjer.hr>`, []string{"ana@primjer.hr"}, []string{`"ivo@primjer.hr"`}},
+		{`mara@primjer.hr, 'ivo@primjer.hr'<ana@primjer.hr>`, []string{"mara@primjer.hr", "ana@primjer.hr"}, []string{"'ivo@primjer.hr'"}},
+		{"„ivo@primjer.hr” <ana@primjer.hr>", []string{"ana@primjer.hr"}, []string{"„ivo@primjer.hr”"}},
+		{`"ivo@@primjer.hr" <ana@primjer.hr>`, []string{"ana@primjer.hr"}, []string{`"ivo@@primjer.hr"`}},
+		{`"Ana@Primjer.hr" <ana@primjer.hr>`, []string{"ana@primjer.hr"}, nil},
+		{`"'ana@primjer.hr'" <ana@primjer.hr>`, []string{"ana@primjer.hr"}, nil},
+		{`"Anić, Ana (ivo@primjer.hr)" <ana@primjer.hr>`, []string{"ana@primjer.hr"}, nil},
+		{`"Ana @ ured" <ana@primjer.hr>`, []string{"ana@primjer.hr"}, nil},
+		{`"ivo@primjer.hr" <ana.primjer.hr>`, nil, []string{`"ivo@primjer.hr"`, "<ana.primjer.hr>"}},
+		{`"ivo@primjer.hr" ana@primjer.hr`, []string{"ivo@primjer.hr", "ana@primjer.hr"}, nil},
+		{`"ivo@primjer.hr" <ana@primjer.hr> <mara@primjer.hr>`, []string{"ivo@primjer.hr", "ana@primjer.hr", "mara@primjer.hr"}, nil},
+		{`ivo@primjer.hr <ana@primjer.hr>`, []string{"ivo@primjer.hr", "ana@primjer.hr"}, nil},
+	} {
+		ispravne, krive := DodatneAdrese(x.upisano)
+		if !slices.Equal(ispravne, x.ispravne) || !slices.Equal(krive, x.krive) {
+			t.Errorf("%q: ispravne %q, krive %q", x.upisano, ispravne, krive)
+		}
+	}
+}
