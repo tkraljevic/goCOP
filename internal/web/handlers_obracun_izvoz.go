@@ -501,10 +501,14 @@ func KnjigaObracuna(obr service.Obracun, rv obracun.RadnoVrijeme, z ZaglavljeIzv
 func napomenaRekapitulacije(obr service.Obracun) (string, float64) {
 	tekst := fmt.Sprintf("Stvarni sati u razdoblju: %s h; obračunski sati: %s. ", satiTekst(obr.Stvarni), strings.ReplaceAll(fmt.Sprintf("%.1f", obr.Obracunski), ".", ","))
 	visina := 30.0
+	if obr.CekaPotvrdu > 0 {
+		tekst += satiTekst(obr.CekaPotvrdu) + " h u razdoblju još čeka potvrdu uprave centra i nije u obračunu. "
+		visina += 15
+	}
 	if obr.ZaProvjeru > 0 {
 		tekst += "Nije u obračunu: " + satiTekst(obr.ZaProvjeru) + " h zapisa „" + models.OznakaZaProvjeru + "” (" + osobeZaProvjeru(obr.ZaProvjeruOsobe) +
 			") — ne zna se je li rad bio u uredu ili na terenu, pa ti sati čekaju da uprava centra u planu izabere opis rada s popisa. "
-		visina = 45 + 15*float64(len(obr.ZaProvjeruOsobe)/4)
+		visina += 15 + 15*float64(len(obr.ZaProvjeruOsobe)/4)
 	}
 	return tekst + "Iznosi se izračunaju kad računovodstvo upiše satnice na listovima po područjima.", visina
 }
