@@ -593,7 +593,28 @@ func TestIzvjescePovrsineProvjera(t *testing.T) {
 		t.Errorf("predano izvješće: predano=%v, površine=%+v (%v)", iz3.Predano(), iz3.Sadrzaj.Poplavljeno, err)
 	}
 
-	// 5. Neovlašten korisnik dobiva 403 i pri neispravnoj površini.
+	// 5. Kad servis odbije spremanje, osoba se vraća na izmjenu istog izvješća, a predano ostaje predano.
+	kriva := osnova("7", "", "", true)
+	kriva.Set("tendencija", "NEPOZNATA")
+	w = posalji("/izvjesca/"+id, kriva)
+	if lok := w.Header().Get("Location"); w.Code != http.StatusSeeOther || !strings.HasPrefix(lok, "/izvjesca/"+id+"/uredi?error=") {
+		t.Errorf("odbijeno spremanje izmjene: %d %q", w.Code, lok)
+	}
+	if iz4, err := svc.Get(context.Background(), id); err != nil || !iz4.Predano() || iz4.Sadrzaj.Poplavljeno.SumskeHa != 1500 {
+		t.Errorf("odbijeno spremanje promijenilo je izvješće: %+v (%v)", iz4, err)
+	}
+
+	// 6. Ispražnjeno izvješće ostaje nacrt i ne predaje se.
+	w = posalji("/izvjesca/"+id, url.Values{"dan": {danas}, "dionica": {"F.41.1"}, "stadij": {"REDOVNA"}, "predaj": {"1"}})
+	lok := mustUnescape(w.Header().Get("Location"))
+	if w.Code != http.StatusSeeOther || !strings.HasPrefix(lok, "/izvjesca/"+id+"/uredi?error=Spremljeno kao nacrt; ") {
+		t.Errorf("predaja praznog izvješća: %d %q", w.Code, lok)
+	}
+	if iz5, err := svc.Get(context.Background(), id); err != nil || iz5.Predano() {
+		t.Errorf("prazno izvješće je predano (%v)", err)
+	}
+
+	// 7. Neovlašten korisnik dobiva 403 i pri neispravnoj površini.
 	rNeovl := httptest.NewRequest(http.MethodPost, "/izvjesca", strings.NewReader(osnova("1.500", "", "", false).Encode()))
 	rNeovl.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	ctxNeovl := context.WithValue(context.WithValue(rNeovl.Context(), contextKeyUser, rukovoditelj), contextKeyPerms, &models.UserPermissions{})

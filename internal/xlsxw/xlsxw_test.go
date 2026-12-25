@@ -182,7 +182,7 @@ func TestXMLNedopusteniZnakovi(t *testing.T) {
 			Y:     []float64{2},
 			XRef:  "'L'\x0b!$A$1",
 			YRef:  "'L'\x0b!$B$1",
-			Boja:  "12345\x0b",
+			Boja:  "12\x0b456",
 		}},
 	}}
 
