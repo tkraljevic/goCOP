@@ -83,6 +83,7 @@ type ObilasciReport struct {
 	VrijemeIzEvidencije, VrijemeIzArhive                int
 	Dopunjeno                                           int // preneseni obilasci kojima su stigle fotografije, broje se i pod Postoje
 	Nepoznati                                           map[string]int
+	Upozorenja                                          []string // primjedbe na izvoz koje uvoz ne prekidaju
 	DryRun                                              bool
 }
 
@@ -100,17 +101,16 @@ func (r ObilasciReport) Summary() string {
 func RunObilasci(ctx context.Context, src Source, deps ObilasciDeps) (ObilasciReport, error) {
 	rep := ObilasciReport{Nepoznati: map[string]int{}, DryRun: deps.DryRun}
 	u := &uvozObilazaka{deps: deps, rep: &rep, logf: zapisnik(deps.Log)}
-	var err error
-	if u.imena, err = imenaKorisnika(ctx, src); err != nil {
-		return rep, err
-	}
-	u.vrijeme = vrijemeZaList(ctx, src, u.logf)
-	redovi, err := obilasciPoDanu(ctx, src)
+	zbirke, upozorenja, err := procitaj(ctx, src, zbirkeObilazaka)
+	rep.Upozorenja = upozorenja
 	if err != nil {
 		return rep, err
 	}
-	rep.Ukupno = len(redovi)
-	for _, o := range redovi {
+	u.imena = imenaKorisnika(zbirke)
+	u.vrijeme = vrijemeZaList(zbirke)
+	obilasci := obilasciPoDanu(zbirke)
+	rep.Ukupno = len(obilasci)
+	for _, o := range obilasci {
 		if err := u.uvezi(ctx, o); err != nil {
 			return rep, fmt.Errorf("obilazak %d: %w", o.ID, err)
 		}
@@ -128,54 +128,29 @@ type uvozObilazaka struct {
 	vrijeme map[string]vrijemeDana // vrijeme i vodostaji iz stare evidencije, po danu
 }
 
-// vrijemeZaList čita vrijeme i vodostaje kakve je vodočuvar tog dana imao
-// pred sobom, po danu; od dva zapisa istog dana vrijedi prvi. Kad se zbirka
-// ne da pročitati, to se zapiše, a nov list vrijeme uzima iz arhive.
-func vrijemeZaList(ctx context.Context, src Source, logf func(string, ...any)) map[string]vrijemeDana {
+// vrijemeZaList je vrijeme i vodostaji kakve je vodočuvar tog dana imao pred
+// sobom, po danu; od dva zapisa istog dana vrijedi prvi
+func vrijemeZaList(zbirke procitano) map[string]vrijemeDana {
 	vrijeme := map[string]vrijemeDana{}
-	raw, err := src.Items(ctx, "vrijeme_za_list")
-	if err != nil {
-		logf("vrijeme za list: %v", err)
-		return vrijeme
-	}
-	for _, r := range raw {
-		var v struct {
-			Datum     string `json:"datum"`
-			Opisno    string `json:"vrijeme_opisno"`
-			Vodostaji string `json:"vodostaji_opisno"`
-		}
-		if json.Unmarshal(r, &v) != nil || v.Datum == "" {
-			continue
-		}
-		if _, ima := vrijeme[v.Datum]; !ima {
-			vrijeme[v.Datum] = vrijemeDana{Prilike: sredi(v.Opisno), Vodostaji: sredi(v.Vodostaji)}
+	for _, v := range redovi[weatherRow](zbirke, zbirkaVremena) {
+		if _, ima := vrijeme[v.Datum]; !ima && v.Datum != "" {
+			vrijeme[v.Datum] = vrijemeDana{Prilike: sredi(tekstPolja(v.Opisno)), Vodostaji: sredi(tekstPolja(v.Vodostaji))}
 		}
 	}
 	return vrijeme
 }
 
-// obilasciPoDanu čita zbirku obilazaka poredanu po danu, a unutar dana po
-// broju obilaska, jer tim redom zadaci stoje na listu dana
-func obilasciPoDanu(ctx context.Context, src Source) ([]obilazakRow, error) {
-	raw, err := src.Items(ctx, "evidencije_obilaska")
-	if err != nil {
-		return nil, err
-	}
-	redovi := make([]obilazakRow, 0, len(raw))
-	for _, r := range raw {
-		var o obilazakRow
-		if err := json.Unmarshal(r, &o); err != nil {
-			return nil, fmt.Errorf("obilazak: %w", err)
+// obilasciPoDanu su obilasci poredani po danu, a unutar dana po broju, jer
+// tim redom zadaci stoje na listu dana
+func obilasciPoDanu(zbirke procitano) []obilazakRow {
+	out := redovi[obilazakRow](zbirke, "evidencije_obilaska")
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Datum != out[j].Datum {
+			return out[i].Datum < out[j].Datum
 		}
-		redovi = append(redovi, o)
-	}
-	sort.SliceStable(redovi, func(i, j int) bool {
-		if redovi[i].Datum != redovi[j].Datum {
-			return redovi[i].Datum < redovi[j].Datum
-		}
-		return redovi[i].ID < redovi[j].ID
+		return out[i].ID < out[j].ID
 	})
-	return redovi, nil
+	return out
 }
 
 // uvezi prenosi jedan obilazak. Prenesenom dopuni fotografije koje mu

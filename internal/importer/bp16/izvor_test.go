@@ -217,19 +217,12 @@ func TestCitanjeIzMape(t *testing.T) {
 	if _, err := src.Items(ctx, "pokvarena"); err == nil || !strings.HasPrefix(err.Error(), "pokvarena:") {
 		t.Errorf("nečitljiva zbirka: %v", err)
 	}
-
-	var redci []struct {
-		ID string `json:"id"`
+	// datoteka koja postoji, a ne da se pročitati
+	if err := os.Mkdir(filepath.Join(mapa, "mapa.json"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if err := fetchInto(ctx, src, "directus_users", &redci); err != nil || len(redci) != 1 || redci[0].ID != "u1" {
-		t.Errorf("fetchInto: %+v, %v", redci, err)
-	}
-	if err := fetchInto(ctx, src, "nema", &redci); err == nil {
-		t.Error("fetchInto bez zbirke je prošao")
-	}
-	var krivTip []int
-	if err := fetchInto(ctx, src, "directus_users", &krivTip); err == nil {
-		t.Error("fetchInto u krivi tip je prošao")
+	if _, err := src.Items(ctx, "mapa"); err == nil || strings.Contains(err.Error(), "nema datoteke") {
+		t.Errorf("mapa umjesto datoteke: %v", err)
 	}
 }
 

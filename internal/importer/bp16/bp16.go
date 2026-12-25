@@ -16,8 +16,10 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -104,13 +106,17 @@ func primaryKey(collection string) string {
 type DirSource struct{ Dir string }
 
 func (s DirSource) Items(_ context.Context, collection string) ([]json.RawMessage, error) {
-	raw, err := os.ReadFile(filepath.Join(s.Dir, collection+".json"))
+	put := filepath.Join(s.Dir, collection+".json")
+	raw, err := os.ReadFile(put)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("nema datoteke %s", put)
+	}
 	if err != nil {
 		return nil, err
 	}
 	var out []json.RawMessage
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, fmt.Errorf("%s: %w", collection, err)
+	if err := json.Unmarshal(ocistiIzvoz(raw), &out); err != nil {
+		return nil, fmt.Errorf("%s: datoteka nije popis zapisa u obliku JSON: %w", collection, err)
 	}
 	return out, nil
 }
@@ -207,6 +213,7 @@ type Report struct {
 	BezLetve    map[string]int
 	Prazno      int
 	Unmapped    map[string]int
+	Upozorenja  []string // primjedbe na izvoz koje uvoz ne prekidaju
 	NewStations []string
 	NoviObjekti []string
 	// DopunjeniPogoni su crpne stanice kojima su prazni kapacitet, vodostaji
@@ -402,6 +409,11 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
+	zbirke, upozorenja, err := procitaj(ctx, src, zbirkeOcitanja)
+	rep.Upozorenja = upozorenja
+	if err != nil {
+		return rep, err
+	}
 
 	structures, err := deps.Structures.ListMaticne(ctx, "", 16, "", "")
 	if err != nil {
@@ -473,16 +485,9 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 		return out, nil
 	}
 
-	var csLookup, ustavaLookup, gaugeLookup []lookupRow
-	if err := fetchInto(ctx, src, "crpne_stanice", &csLookup); err != nil {
-		return rep, err
-	}
-	if err := fetchInto(ctx, src, "ustave", &ustavaLookup); err != nil {
-		return rep, err
-	}
-	if err := fetchInto(ctx, src, "vodomjerna_letva", &gaugeLookup); err != nil {
-		return rep, err
-	}
+	csLookup := redovi[lookupRow](zbirke, "crpne_stanice")
+	ustavaLookup := redovi[lookupRow](zbirke, "ustave")
+	gaugeLookup := redovi[lookupRow](zbirke, "vodomjerna_letva")
 	csMap, err := resolveStructure("crpna stanica", models.StructureKindPumpingStation, csLookup)
 	if err != nil {
 		return rep, err
@@ -534,11 +539,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 	u := &uvozOcitanja{ctx: ctx, deps: deps, rep: &rep, kote: kote, objekti: objekti, postojeca: existing}
 
 	// 1. Crpne stanice
-	var csRows []csRow
-	if err := fetchInto(ctx, src, "vodostaji_na_crpnim_stanicama", &csRows); err != nil {
-		return rep, err
-	}
-	for _, r := range csRows {
+	for _, r := range redovi[csRow](zbirke, "vodostaji_na_crpnim_stanicama") {
 		sid, ok := csMap[r.CS]
 		if !ok {
 			rep.Unmapped["crpna_stanica:"+strconv.Itoa(r.CS)]++
@@ -564,11 +565,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 	}
 
 	// 2. Ustave
-	var ustavaRows []ustavaRow
-	if err := fetchInto(ctx, src, "vodostaji_na_ustavama", &ustavaRows); err != nil {
-		return rep, err
-	}
-	for _, r := range ustavaRows {
+	for _, r := range redovi[ustavaRow](zbirke, "vodostaji_na_ustavama") {
 		sid, ok := ustavaMap[r.Ustava]
 		if !ok {
 			rep.Unmapped["ustava:"+strconv.Itoa(r.Ustava)]++
@@ -594,11 +591,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 	}
 
 	// 3. Ostali vodomjeri
-	var ostaliRows []ostaliRow
-	if err := fetchInto(ctx, src, "ostali_vodostaji", &ostaliRows); err != nil {
-		return rep, err
-	}
-	for _, r := range ostaliRows {
+	for _, r := range redovi[ostaliRow](zbirke, "ostali_vodostaji") {
 		sid, ok := gaugeMap[r.Vodomjer]
 		if !ok {
 			rep.Unmapped["vodomjer:"+strconv.Itoa(r.Vodomjer)]++
@@ -655,18 +648,6 @@ func (r Report) opisRaspona() string {
 		return ""
 	}
 	return fmt.Sprintf(", nije upisano zbog raspona %d (vrijednosti izvan raspona %d)", r.Odbaceno, r.IzvanRaspona)
-}
-
-func fetchInto(ctx context.Context, src Source, collection string, dst any) error {
-	items, err := src.Items(ctx, collection)
-	if err != nil {
-		return err
-	}
-	raw, err := json.Marshal(items)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(raw, dst)
 }
 
 // Summary je jedan redak izvješća za dnevnik

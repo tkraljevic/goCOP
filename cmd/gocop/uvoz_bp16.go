@@ -173,6 +173,7 @@ func uveziPrijaveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) int {
 			return web.PDFPrijaveRekonstrukcija(context.Background(), p, slike, sek, area, o.karta)
 		},
 	})
+	ispisiUpozorenjaBP16(rep.Upozorenja)
 	if err != nil {
 		log.Fatalf("Uvoz prijava nije uspio: %v (do greške %s)", err, rep.Summary())
 	}
@@ -207,6 +208,7 @@ func uveziObilaskeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) int {
 		Korisnici: korisnici, Sektor: "B", Cvor: node.ID, Datoteka: datoteka,
 		SamoArhivirane: true, Meteo: meteo, DryRun: !z.csvWrite, Log: log.Printf,
 	})
+	ispisiUpozorenjaBP16(rep.Upozorenja)
 	if err != nil {
 		log.Fatalf("Uvoz obilazaka nije uspio: %v (do greške %s)", err, rep.Summary())
 	}
@@ -291,8 +293,9 @@ func uveziDnevnikeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) int {
 	}
 	rep, err := bp16.RunJournals(context.Background(), src, bp16.JournalDeps{
 		Journals: journalRepo, Maintenance: maintenanceRepo, Waters: watercourseRepo, Structures: structureRepo,
-		Areas: areas, AreaID: 16, DryRun: !z.csvWrite, Log: log.Printf,
+		Areas: areas, AreaID: 16, DryRun: !z.csvWrite,
 	})
+	ispisiUpozorenjaBP16(rep.Upozorenja)
 	if err != nil {
 		log.Fatalf("Uvoz dnevnika nije uspio: %v (do greške %s)", err, rep.Summary())
 	}
@@ -319,6 +322,7 @@ func uveziLetveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) int {
 		Readings: readingRepo, Stations: stationRepo, Structures: structureRepo, Log: log.Printf,
 		DryRun: !z.csvWrite, StvoriObjekte: z.bp16Objekti,
 	})
+	ispisiUpozorenjaBP16(rep.Upozorenja)
 	if err != nil {
 		log.Fatalf("Uvoz BP16 nije uspio: %v (do greške %s)", err, rep.Summary())
 	}
@@ -327,4 +331,11 @@ func uveziLetveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) int {
 		log.Printf("  bez letve u goCOP-u, vodostaj nije upisan: %s", r)
 	}
 	return 0
+}
+
+// ispisiUpozorenjaBP16 ispiše primjedbe na izvoz koje uvoz ne prekidaju
+func ispisiUpozorenjaBP16(upozorenja []string) {
+	for _, u := range upozorenja {
+		log.Printf("Upozorenje: %s", u)
+	}
 }

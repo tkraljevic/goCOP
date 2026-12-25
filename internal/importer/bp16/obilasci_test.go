@@ -76,14 +76,13 @@ func izvorObilazaka() probniIzvor {
 			`{"id":"u-2","first_name":" Ivo","last_name":"Ivić "}`,
 			`{"id":"u-3","first_name":"Marko","last_name":"Marić"}`,
 			`{"id":"u-9","first_name":"Netko","last_name":"Nepoznat"}`,
-			`"nije korisnik"`,
 		),
 		"vrijeme_za_list": raw(
 			`{"datum":"2025-05-10","vrijeme_opisno":" Sunčano,  18 °C ","vodostaji_opisno":"Batina\t310 cm"}`,
 			`{"datum":"2025-05-10","vrijeme_opisno":"drugi zapis istog dana"}`,
 			`{"datum":"","vrijeme_opisno":"bez datuma"}`,
+			`{"datum":"2025-05-14","vrijeme_opisno":null,"vodostaji_opisno":null}`,
 			`{"datum":"2025-05-12","vrijeme_opisno":"","vodostaji_opisno":"samo vodostaji"}`,
-			`"nečitljivo"`,
 		),
 		"evidencije_obilaska": raw(
 			// redoslijed nije po datumu: uvoz ih slaže po datumu, pa po broju
@@ -402,21 +401,19 @@ func TestUvozObilazakaGreske(t *testing.T) {
 	}
 	pokvaren := izvor()
 	pokvaren.zbirke["evidencije_obilaska"] = raw(`{"id_obilasci":"jedan"}`)
-	if _, err := RunObilasci(ctx, pokvaren, deps(&lazniDnevnik{})); err == nil || !strings.HasPrefix(err.Error(), "obilazak: ") {
+	if _, err := RunObilasci(ctx, pokvaren, deps(&lazniDnevnik{})); err == nil || !strings.HasPrefix(err.Error(), "zbirka evidencije_obilaska, 1. zapis ") {
 		t.Errorf("nečitljiv obilazak: %v", err)
 	}
 
-	// vrijeme dana nedostupno: zapiše se, a uvoz ide dalje; bez zapisnika ne puca
-	var zapisnik []string
+	// vrijeme dana nedostupno: izvješće to kaže, a uvoz ide dalje
 	d := &lazniDnevnik{}
 	dp := deps(d)
-	dp.Log = func(f string, a ...any) { zapisnik = append(zapisnik, fmt.Sprintf(f, a...)) }
 	rep, err := RunObilasci(ctx, pokvareniIzvor{probniIzvor: izvor(), greske: map[string]error{"vrijeme_za_list": errors.New("zabranjeno")}}, dp)
 	if err != nil || rep.Upisano != 1 || rep.Listova != 1 || len(d.zadaci) != 1 || len(d.prilozi) != 1 {
 		t.Fatalf("bez vremena dana: %+v, %v", rep, err)
 	}
-	if len(zapisnik) != 1 || zapisnik[0] != "vrijeme za list: zabranjeno" {
-		t.Errorf("zapisnik: %q", zapisnik)
+	if len(rep.Upozorenja) != 1 || !strings.Contains(rep.Upozorenja[0], "vrijeme_za_list nije pročitana (zabranjeno)") {
+		t.Errorf("upozorenja: %q", rep.Upozorenja)
 	}
 	if d.zadaci[0].ListID != d.listovi[0].ID || d.prilozi[0] != d.listovi[0].ID+"/"+d.listovi[0].Prilozi[0].ID {
 		t.Errorf("zadatak i prilog nisu vezani na list: %+v %v", d.zadaci[0], d.prilozi)
@@ -439,17 +436,15 @@ func TestUvozObilazakaGreske(t *testing.T) {
 		}
 	}
 
-	// bez korisnika u izvoru i bez dohvata datoteka: vodočuvar se ne zna, a
-	// fotografije se ne traže
+	// izvor koji ne zna korisnike: vodočuvar se ne bi znao ni za jedan obilazak
+	if rep, err = RunObilasci(ctx, samoZbirke{"evidencije_obilaska": sviStupci("evidencije_obilaska", jedan)}, deps(&lazniDnevnik{})); err == nil || err.Error() != "korisnici: izvor ih ne daje" || rep.Ukupno != 0 {
+		t.Errorf("bez korisnika: %+v, %v", rep, err)
+	}
+	// bez dohvata datoteka fotografije se ne traže
 	d = &lazniDnevnik{}
 	dp = deps(d)
 	dp.Datoteka = nil
-	rep, err = RunObilasci(ctx, samoZbirke{"evidencije_obilaska": jedan, "vrijeme_za_list": nil}, dp)
-	if err != nil || rep.BezKorisnika != 1 || rep.Nepoznati[""] != 1 || rep.Upisano != 0 {
-		t.Errorf("bez korisnika: %+v, %v", rep, err)
-	}
-	dp.Korisnici[""] = KorisnikUvoza{ID: "g-bez", Ime: "Bez imena"}
-	if rep, err = RunObilasci(ctx, samoZbirke{"evidencije_obilaska": jedan}, dp); err != nil || rep.Upisano != 1 || rep.Slika != 0 || len(d.prilozi) != 0 {
+	if rep, err = RunObilasci(ctx, izvor(), dp); err != nil || rep.Upisano != 1 || rep.Slika != 0 || len(d.prilozi) != 0 {
 		t.Errorf("bez dohvata datoteka: %+v, %v", rep, err)
 	}
 	// sektor iz uvoza kad ga vodočuvar nema

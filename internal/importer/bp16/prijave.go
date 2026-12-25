@@ -58,6 +58,7 @@ type PrijaveReport struct {
 	Slika, Skenova, Nacrta                              int
 	Dopunjeno                                           int // prenesene prijave kojima su stigle fotografije, broje se i pod Postoje
 	PoKorisniku, PoPodrucju, Nepoznati                  map[string]int
+	Upozorenja                                          []string // primjedbe na izvoz koje uvoz ne prekidaju
 	DryRun                                              bool
 }
 
@@ -137,45 +138,28 @@ func vrstaPrijave(s string) string {
 	return models.PrijavaObavijest
 }
 
-// vodePoOznaci čita zbirku vode: naziv vode po oznaci kojom ga obavijest
-// navodi. Greška čitanja prekida uvoz, jer bi obavijest ostala bez vode, a
-// ponovni uvoz je preskače. Ime zbirke u grešku stavlja izvor, kao i za
-// ostale zbirke.
-func vodePoOznaci(ctx context.Context, src Source) (map[int]string, error) {
-	raw, err := src.Items(ctx, "vode")
-	if err != nil {
-		return nil, err
-	}
+// vodePoOznaci je naziv vode po oznaci kojom ga obavijest navodi
+func vodePoOznaci(zbirke procitano) map[int]string {
 	vode := map[int]string{}
-	for _, r := range raw {
-		var v struct {
-			ID   int    `json:"id"`
-			Voda string `json:"voda"`
-		}
-		if json.Unmarshal(r, &v) == nil {
-			vode[v.ID] = v.Voda
-		}
+	for _, v := range redovi[vodaRow](zbirke, "vode") {
+		vode[v.ID] = v.Voda
 	}
-	return vode, nil
+	return vode
 }
 
 // RunPrijave uvozi obavijesti s terena
 func RunPrijave(ctx context.Context, src Source, deps PrijaveDeps) (PrijaveReport, error) {
 	rep := PrijaveReport{DryRun: deps.DryRun, PoKorisniku: map[string]int{}, PoPodrucju: map[string]int{}, Nepoznati: map[string]int{}}
 	u := &uvozPrijava{deps: deps, rep: &rep, logf: zapisnik(deps.Log), brojevi: map[int]int{}}
-	var err error
-	if u.imena, err = imenaKorisnika(ctx, src); err != nil {
-		return rep, err
-	}
-	if u.vode, err = vodePoOznaci(ctx, src); err != nil {
-		return rep, err
-	}
-	redovi, err := obavijestiPoVremenu(ctx, src)
+	zbirke, upozorenja, err := procitaj(ctx, src, zbirkePrijava)
+	rep.Upozorenja = upozorenja
 	if err != nil {
 		return rep, err
 	}
-	rep.Ukupno = len(redovi)
-	for _, o := range redovi {
+	u.imena, u.vode = imenaKorisnika(zbirke), vodePoOznaci(zbirke)
+	obavijesti := obavijestiPoVremenu(zbirke)
+	rep.Ukupno = len(obavijesti)
+	for _, o := range obavijesti {
 		if err := u.uvezi(ctx, o); err != nil {
 			return rep, err
 		}
@@ -202,49 +186,24 @@ func zapisnik(logf func(string, ...any)) func(string, ...any) {
 	return logf
 }
 
-// imenaKorisnika su imena i prezimena korisnika Directusa po oznaci; izvor
-// bez korisnika, npr. mapa bez directus_users, daje prazan popis
-func imenaKorisnika(ctx context.Context, src Source) (map[string]string, error) {
+// imenaKorisnika su imena i prezimena korisnika Directusa po oznaci
+func imenaKorisnika(zbirke procitano) map[string]string {
 	imena := map[string]string{}
-	us, ok := src.(UserSource)
-	if !ok {
-		return imena, nil
+	for _, k := range redovi[userRow](zbirke, zbirkaKorisnika) {
+		imena[k.ID] = strings.TrimSpace(k.FirstName + " " + k.LastName)
 	}
-	raw, err := us.Users(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("korisnici: %w", err)
-	}
-	for _, r := range raw {
-		var k struct {
-			ID        string `json:"id"`
-			FirstName string `json:"first_name"`
-			LastName  string `json:"last_name"`
-		}
-		if json.Unmarshal(r, &k) == nil {
-			imena[k.ID] = strings.TrimSpace(k.FirstName + " " + k.LastName)
-		}
-	}
-	return imena, nil
+	return imena
 }
 
-// obavijestiPoVremenu čita zbirku obavijesti poredanu po vremenu upisa, jer
-// brojevi prijava u godini idu redom kojim su obavijesti nastale
-func obavijestiPoVremenu(ctx context.Context, src Source) ([]obavijestRow, error) {
-	raw, err := src.Items(ctx, "obavijesti_sa_terena")
-	if err != nil {
-		return nil, err
+// obavijestiPoVremenu su obavijesti poredane po vremenu upisa, jer brojevi
+// prijava u godini idu redom kojim su obavijesti nastale
+func obavijestiPoVremenu(zbirke procitano) []obavijestRow {
+	out := redovi[obavijestRow](zbirke, "obavijesti_sa_terena")
+	for i := range out {
+		out[i].kad, out[i].imaKad = vrijemeUpisa(out[i])
 	}
-	redovi := make([]obavijestRow, 0, len(raw))
-	for _, r := range raw {
-		var o obavijestRow
-		if err := json.Unmarshal(r, &o); err != nil {
-			return nil, fmt.Errorf("obavijest: %w", err)
-		}
-		o.kad, o.imaKad = vrijemeUpisa(o)
-		redovi = append(redovi, o)
-	}
-	sort.SliceStable(redovi, func(i, j int) bool { return redovi[i].kad.Before(redovi[j].kad) })
-	return redovi, nil
+	sort.SliceStable(out, func(i, j int) bool { return out[i].kad.Before(out[j].kad) })
+	return out
 }
 
 // uvezi prenosi jednu obavijest. Prenesenoj dopuni fotografije koje joj

@@ -100,8 +100,8 @@ func TestUvozObavijestiRubniSlucajevi(t *testing.T) {
 	sken := []byte("%PDF-1.4\nsken potpisanog ispisa")
 	var trazeno, zapisnik []string
 	src := probniIzvor{zbirke: map[string][]json.RawMessage{
-		"users": raw(`{"id":"u-1","first_name":"Marko","last_name":"Markić"}`, `"nije korisnik"`),
-		"vode":  raw(`{"id":201,"voda":"Kanal B1"}`, `"nije voda"`),
+		"users": raw(`{"id":"u-1","first_name":"Marko","last_name":"Markić"}`),
+		"vode":  raw(`{"id":201,"voda":"Kanal B1"}`),
 		"obavijesti_sa_terena": raw(
 			`{"id":20,"status":"objavljeno","date_created":"2024-07-01T08:00:00Z","user_created":"u-1","vodocuvarsko_podrucje":"Nepoznato","naslov":"Tuđe područje"}`,
 			`{"id":21,"status":"objavljeno","date_created":"2024-07-02T08:00:00Z","user_created":"u-1","vodocuvarsko_podrucje":" karašica sektor ","naslov":"  ","naziv_vodotoka":{"voda":"Kanal C3"},"slika_1":"s-mala","slika_2":"s-nema","slika_3":"s-kriva","datoteka":"d-nije-pdf","lokacija":{"type":"Point","coordinates":[2.35,48.85]}}`,
@@ -237,7 +237,7 @@ func TestUvozObavijestiGreske(t *testing.T) {
 	}
 	pokvarena := jedna()
 	pokvarena.zbirke["obavijesti_sa_terena"] = raw(`{"id":"trideset"}`)
-	if _, err := RunPrijave(ctx, pokvarena, deps(repo)); err == nil || !strings.HasPrefix(err.Error(), "obavijest: ") {
+	if _, err := RunPrijave(ctx, pokvarena, deps(repo)); err == nil || !strings.HasPrefix(err.Error(), "zbirka obavijesti_sa_terena, 1. zapis ") {
 		t.Errorf("nečitljiva obavijest: %v", err)
 	}
 	// bez zbirke vode obavijest bi ostala bez vode, a ponovni uvoz je

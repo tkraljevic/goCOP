@@ -316,10 +316,9 @@ func TestUvozBP16Greske(t *testing.T) {
 			t.Errorf("%s: %v", zbirka, err)
 		}
 	}
-	// zapis koji nije JSON ne da se ni prepisati
 	src := evidencijaLetvi()
 	src.zbirke["ustave"] = raw(`{"id":`)
-	if _, err := Run(ctx, src, deps); err == nil || !strings.Contains(err.Error(), "MarshalJSON") {
+	if _, err := Run(ctx, src, deps); err == nil || !strings.HasPrefix(err.Error(), "zbirka ustave, 1. zapis: ") {
 		t.Errorf("nečitljiv zapis: %v", err)
 	}
 

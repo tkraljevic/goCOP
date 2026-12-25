@@ -18,12 +18,48 @@ import (
 )
 
 // probniIzvor daje zbirke iz memorije, kao Directus
+// probniIzvor je izvoz sa svim stupcima: stupac koji zapis u testu ne
+// navodi prazan je (null), kao i u Directusu
 type probniIzvor struct{ zbirke map[string][]json.RawMessage }
 
 func (s probniIzvor) Items(_ context.Context, c string) ([]json.RawMessage, error) {
-	return s.zbirke[c], nil
+	return sviStupci(c, s.zbirke[c]), nil
 }
-func (s probniIzvor) Users(context.Context) ([]json.RawMessage, error) { return s.zbirke["users"], nil }
+func (s probniIzvor) Users(context.Context) ([]json.RawMessage, error) {
+	return sviStupci(zbirkaKorisnika, s.zbirke["users"]), nil
+}
+
+// sviStupci dodaje zapisima zbirke stupce kojih u njima nema, prazne; zapis
+// koji se ne da pročitati ostaje kakav jest
+func sviStupci(ime string, zapisi []json.RawMessage) []json.RawMessage {
+	var stupci []string
+	for _, naredba := range [][]zbirka{zbirkeOcitanja, zbirkeObilazaka, zbirkePrijava, zbirkeDnevnika} {
+		for _, z := range naredba {
+			if z.ime == ime {
+				stupci = append(append(stupci, z.obavezni...), z.ocekivani...)
+			}
+		}
+	}
+	out := make([]json.RawMessage, len(zapisi))
+	for i, r := range zapisi {
+		var polja map[string]json.RawMessage
+		if json.Unmarshal(r, &polja) != nil || polja == nil {
+			out[i] = r
+			continue
+		}
+		for _, s := range stupci {
+			if _, ima := polja[s]; !ima {
+				polja[s] = json.RawMessage("null")
+			}
+		}
+		b, err := json.Marshal(polja)
+		if err != nil {
+			panic(err)
+		}
+		out[i] = b
+	}
+	return out
+}
 
 func raw(v ...string) []json.RawMessage {
 	var out []json.RawMessage

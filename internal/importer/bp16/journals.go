@@ -80,7 +80,6 @@ type JournalDeps struct {
 	Areas       []models.Area
 	AreaID      int
 	DryRun      bool
-	Log         func(string, ...any)
 }
 
 // JournalReport je izvješće uvoza dnevnika
@@ -96,6 +95,7 @@ type JournalReport struct {
 	NoDate       int // zapisa bez datuma, preskočenih
 	NoUser       int
 	PerYear      map[string]int
+	Upozorenja   []string // primjedbe na izvoz koje uvoz ne prekidaju
 	DryRun       bool
 	// ono što je goCOP već imao i što uvoz nije dirao; ostali brojevi su novo
 	PostojiDnevnika int
@@ -244,12 +244,12 @@ func placeholder(name string) bool {
 	return n == "upis" || n == "naziv kanala" || n == ""
 }
 
-// withDate izbacuje zapise bez datuma (kraće od punog datuma), jer ne
-// pripadaju nijednom listu, i broji ih
+// withDate izbacuje zapise bez čitljivog datuma, jer ne pripadaju nijednom
+// listu, i broji ih
 func withDate(rows []evRow, noDate *int) []evRow {
 	out := rows[:0]
 	for _, r := range rows {
-		if len(r.Datum) < len("2006-01-02") {
+		if danEvidencije(r.Datum).IsZero() {
 			*noDate++
 			continue
 		}
@@ -262,11 +262,6 @@ func withDate(rows []evRow, noDate *int) []evRow {
 // list i upis koje goCOP već ima ne mijenja.
 func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalReport, error) {
 	rep := JournalReport{DryRun: deps.DryRun, PerYear: map[string]int{}}
-	logf := func(f string, a ...any) {
-		if deps.Log != nil {
-			deps.Log(f, a...)
-		}
-	}
 	var area *models.Area
 	for i := range deps.Areas {
 		if deps.Areas[i].ID == deps.AreaID {
@@ -277,39 +272,20 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 		return rep, fmt.Errorf("područje %d nije u registru", deps.AreaID)
 	}
 
-	var vode []vodaRow
-	if err := fetchInto(ctx, src, "vode", &vode); err != nil {
+	zbirke, upozorenja, err := procitaj(ctx, src, zbirkeDnevnika)
+	rep.Upozorenja = upozorenja
+	if err != nil {
 		return rep, err
 	}
 	vodaByID := map[int]vodaRow{}
-	for _, v := range vode {
+	for _, v := range redovi[vodaRow](zbirke, "vode") {
 		vodaByID[v.ID] = v
 	}
 	users := map[string]userRow{}
-	if us, ok := src.(UserSource); ok {
-		raw, err := us.Users(ctx)
-		if err != nil {
-			logf("Korisnici Directusa nisu dostupni (%v): upisi ostaju bez imena", err)
-		}
-		for _, r := range raw {
-			var u userRow
-			if json.Unmarshal(r, &u) == nil {
-				users[u.ID] = u
-			}
-		}
+	for _, u := range redovi[userRow](zbirke, zbirkaKorisnika) {
+		users[u.ID] = u
 	}
-	var weather []weatherRow
-	if err := fetchInto(ctx, src, "vrijeme_za_list", &weather); err != nil {
-		logf("vrijeme_za_list nije dostupno (%v): listovi bez prilika", err)
-	}
-	// prilike za dan: zapis najbliži sedam sati ujutro
-	weatherFor := map[string]weatherRow{}
-	for _, w := range weather {
-		cur, ok := weatherFor[w.Datum]
-		if !ok || distanceFromSeven(w.Vrijeme) < distanceFromSeven(cur.Vrijeme) {
-			weatherFor[w.Datum] = w
-		}
-	}
+	weatherFor := prilikePoDanu(redovi[weatherRow](zbirke, zbirkaVremena))
 
 	// Lokacije područja: postojeće po ključu naziva, nove se stvaraju
 	existing, err := deps.Maintenance.ListWaters(ctx, deps.AreaID)
@@ -418,29 +394,9 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 		{"a02_evidencija_radova", "a02_stavke", models.ProgramA02, models.JournalKindMaintenanceA02, "A.02. Kanali I. i II. reda"},
 		{"a03_evidencija_radova", "a03_stavke", models.ProgramA03, models.JournalKindMaintenanceA03, "A.03. Kanali III. i IV. reda"},
 	} {
-		// upis pokazuje na stavku godine, stavka na vodu
-		var stavke []stavkaRow
-		if err := fetchInto(ctx, src, prog.stavke, &stavke); err != nil {
-			return rep, err
-		}
-		vodaOfStavka := map[int]int{}
-		for _, st := range stavke {
-			if st.Voda != nil {
-				vodaOfStavka[st.ID] = *st.Voda
-			}
-		}
-		var rows []evRow
-		if err := fetchInto(ctx, src, prog.collection, &rows); err != nil {
-			return rep, err
-		}
-		for i := range rows {
-			if rows[i].NazivVode != nil {
-				if v, ok := vodaOfStavka[*rows[i].NazivVode]; ok {
-					rows[i].NazivVode = &v
-				} else {
-					rows[i].NazivVode = nil
-				}
-			}
+		rows := redovi[evRow](zbirke, prog.collection)
+		if n := vodeUpisa(rows, redovi[stavkaRow](zbirke, prog.stavke)); n > 0 {
+			rep.Upozorenja = append(rep.Upozorenja, fmt.Sprintf("zapisa kojima u zbirci %s nema stavke: %d. Ostaju bez lokacije", prog.stavke, n))
 		}
 		rep.Records += len(rows)
 		rows = withDate(rows, &rep.NoDate)
@@ -575,6 +531,40 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 	return rep, nil
 }
 
+// vodeUpisa zamjenjuje u zapisima oznaku stavke oznakom vode: zapis pokazuje
+// na stavku godine, a stavka na vodu. Zapis bez stavke ili stavka bez vode
+// ostaju bez lokacije; vraća koliko zapisa pokazuje na stavku koje nema.
+func vodeUpisa(rows []evRow, stavke []stavkaRow) (bezStavke int) {
+	voda := map[int]*int{}
+	for _, st := range stavke {
+		voda[st.ID] = st.Voda
+	}
+	for i := range rows {
+		if rows[i].NazivVode == nil {
+			continue
+		}
+		v, ima := voda[*rows[i].NazivVode]
+		if !ima {
+			bezStavke++
+		}
+		rows[i].NazivVode = v
+	}
+	return bezStavke
+}
+
+// prilikePoDanu daje vremenske prilike za svaki dan: zapis najbliži sedam
+// sati ujutro
+func prilikePoDanu(zapisi []weatherRow) map[string]weatherRow {
+	out := map[string]weatherRow{}
+	for _, w := range zapisi {
+		cur, ok := out[w.Datum]
+		if !ok || distanceFromSeven(w.Vrijeme) < distanceFromSeven(cur.Vrijeme) {
+			out[w.Datum] = w
+		}
+	}
+	return out
+}
+
 // oznakaUpisa je stalna oznaka upisa prenesenog iz zapisa zbirke
 func oznakaUpisa(zbirka string, id int) string {
 	return db.StableID("bp16-entry", zbirka+"-"+strconv.Itoa(id)).String()
@@ -583,7 +573,10 @@ func oznakaUpisa(zbirka string, id int) string {
 // danEvidencije je dan zapisa po našem vremenu; neispravan datum daje
 // prazno vrijeme
 func danEvidencije(datum string) time.Time {
-	d, _ := time.ParseInLocation("2006-01-02", datum, models.Zagreb)
+	d, err := time.ParseInLocation("2006-01-02", datum, models.Zagreb)
+	if err != nil {
+		return time.Time{}
+	}
 	return d
 }
 
