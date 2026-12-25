@@ -107,7 +107,7 @@ func istoOcitanje(a, b models.Reading) bool {
 }
 
 func upisanoOcitanje(rd models.Reading) models.Reading {
-	return models.Reading{StationID: rd.StationID, StructureID: rd.StructureID, MeasuredAt: rd.MeasuredAt.UTC().Truncate(time.Second),
+	return models.Reading{StationID: rd.StationID, StructureID: rd.StructureID, MeasuredAt: rd.MeasuredAt.UTC().Truncate(time.Second), Source: rd.Source,
 		LevelCm: rd.LevelCm, Level2Cm: rd.Level2Cm, TempC: rd.TempC, FlowM3s: rd.FlowM3s, RainMm: rd.RainMm, Led: rd.Led, LedPosto: rd.LedPosto,
 		TempNote: rd.TempNote, FlowMethod: rd.FlowMethod, FlowNote: rd.FlowNote, StructureState: rd.StructureState, Gate: rd.Gate, GatePct: rd.GatePct,
 		AgHours1: rd.AgHours1, AgHours2: rd.AgHours2, AgHours3: rd.AgHours3, Observer: rd.Observer, Note: rd.Note, VrstaBiljeske: rd.VrstaBiljeske}

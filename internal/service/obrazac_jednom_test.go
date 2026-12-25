@@ -84,3 +84,21 @@ func TestDopunaNacrtaMjestoSFotografije(t *testing.T) {
 		t.Errorf("bez opisa: %v", err)
 	}
 }
+
+// Promijenjen samo način očitanja nije isto očitanje: osoba bi inače mislila
+// da je ispravak prošao. Bez načina i „ručno” isto je.
+func TestOcitanjeIzIstogObrascaNaDrugiNacin(t *testing.T) {
+	o := novaOkolinaCitanja(t)
+	ctx, oznaka, kad := t.Context(), uuid.NewString(), time.Now().Add(-time.Hour).Truncate(time.Minute)
+	posalji := func(nacin string) (bool, error) {
+		return o.rs.CreateJednom(ctx, o.adminOvl, &models.Reading{StationID: o.primjerovo.ID.String(), MeasuredAt: kad, LevelCm: cmP(21), Source: nacin}, oznaka)
+	}
+	for i, nacin := range []string{models.ReadingSourceManual, models.ReadingSourceManual, ""} {
+		if vec, err := posalji(nacin); err != nil || vec != (i > 0) {
+			t.Fatalf("slanje %d: %v %v", i+1, vec, err)
+		}
+	}
+	if vec, err := posalji(models.ReadingSourceAutomatic); vec || !errors.Is(err, ErrObrazacVecUpisan) {
+		t.Errorf("drugi način: %v %v", vec, err)
+	}
+}
