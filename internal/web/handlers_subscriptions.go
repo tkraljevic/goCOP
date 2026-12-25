@@ -9,11 +9,14 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/potrosnja"
 	"gocop/internal/pretplate"
 	"gocop/internal/repository"
 	"gocop/internal/service"
@@ -31,7 +34,18 @@ type SubscriptionsHandler struct {
 	org           *service.OrgService
 	tmpl          *template.Template
 	postavkeCvora izvorPostavki // gocop.toml: sve i povijest očitanja
+	// Pozadinska razmjena s gumba „Dodaj i preuzmi”: osnovaCtx prekida
+	// posao kad se program gasi, razmjenaUTijeku sprječava dvije razmjene
+	// odjednom, a razmjene čeka kraj u testovima.
+	osnovaCtx       func() (context.Context, context.CancelFunc)
+	razmjena        func(context.Context) map[string]peers.IshodRazmjene
+	razmjenaUTijeku atomic.Bool
+	razmjene        sync.WaitGroup
 }
+
+// rokRazmjenePretplate je gornji rok pozadinske razmjene pokrenute s gumba
+// „Dodaj i preuzmi”; var, da ga test skrati.
+var rokRazmjenePretplate = 5 * time.Minute
 
 func NewSubscriptionsHandler(peersSvc *peers.Service, tablica func() *pretplate.Tablica, org *service.OrgService, tmpl *template.Template) *SubscriptionsHandler {
 	return &SubscriptionsHandler{peers: peersSvc, pretplate: tablica, org: org, tmpl: tmpl}
@@ -76,10 +90,12 @@ type SubscriptionsPageData struct {
 	Postavke        *PostavkeStranice   // postavke ovog čvora iz gocop.toml; nil za ne-administratora
 	// Zabrana kaže zašto osoba pretplate i brisanje samo gleda; prazno
 	// kad ih smije mijenjati, pa stranica pokazuje obrasce
-	Zabrana        string
-	SuccessMessage string
-	ErrorMessage   string
-	ActiveNav      string
+	Zabrana            string
+	PreuzimanjePrije   string // poruka o dodanom pravilu prije poveznice na Stanje razmjene
+	PreuzimanjePoslije string // ostatak poruke poslije poveznice na Stanje razmjene
+	SuccessMessage     string
+	ErrorMessage       string
+	ActiveNav          string
 	ViewAsBanner
 }
 
@@ -111,6 +127,7 @@ func (h *SubscriptionsHandler) ShowSubscriptions(w http.ResponseWriter, r *http.
 	data.Predlog = predlogPretplate(currUser, data.Rules, data.ThisYear)
 	data.Postavke = h.postavkeCvora.za(r, "/pretplate")
 	data.Zabrana = zabranaPracenja(r)
+	postaviPorukuPreuzimanja(r, &data)
 	if err := h.tmpl.ExecuteTemplate(w, "pretplate.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
@@ -184,11 +201,78 @@ func (h *SubscriptionsHandler) HandleAdd(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if r.FormValue("sync") == "1" {
-		ctx, cancel := contextWithTimeout(r, 120*time.Second)
-		defer cancel()
-		h.peers.SyncAll(ctx)
+		pokrenuto := h.pokreniRazmjenu()
+		redirectWith(w, r, "/pretplate?preuzimanje=1", "success", porukaDodanoUzPreuzimanje(dodana, pokrenuto))
+		return
 	}
 	redirectWith(w, r, "/pretplate", "success", porukaDodano(dodana))
+}
+
+// postaviPorukuPreuzimanja razdvaja poruku nakon „Dodaj i preuzmi” oko
+// „Stanje razmjene” da ga predložak prikaže kao poveznicu na /sinkronizacija.
+func postaviPorukuPreuzimanja(r *http.Request, data *SubscriptionsPageData) {
+	if r.URL.Query().Get("preuzimanje") != "1" || data.SuccessMessage == "" {
+		return
+	}
+	prije, poslije, ok := strings.Cut(data.SuccessMessage, "Stanje razmjene")
+	if !ok {
+		return
+	}
+	data.PreuzimanjePrije, data.PreuzimanjePoslije, data.SuccessMessage = prije, poslije, ""
+}
+
+// porukaDodanoUzPreuzimanje dopunjuje poruku o dodanom pravilu uputom da
+// preuzimanje teče u pozadini i da se tijek vidi na Stanju razmjene.
+func porukaDodanoUzPreuzimanje(dodana []pretplate.Subscription, pokrenuto bool) string {
+	nastavak := " Preuzimanje već traje; tijek se vidi na stranici Stanje razmjene."
+	if pokrenuto {
+		nastavak = " Preuzimanje je počelo; tijek se vidi na stranici Stanje razmjene."
+	}
+	return porukaDodano(dodana) + nastavak
+}
+
+// pokreniRazmjenu pušta razmjenu u pozadini ako već ne traje. Drugi brzi
+// pritisak odmah dobiva false bez čekanja i ne pokreće drugu razmjenu.
+func (h *SubscriptionsHandler) pokreniRazmjenu() bool {
+	if h.razmjena == nil && h.peers == nil {
+		return false
+	}
+	if !h.razmjenaUTijeku.CompareAndSwap(false, true) {
+		return false
+	}
+	osnova, stani := h.kontekstRazmjene()
+	h.razmjene.Go(func() {
+		defer h.razmjenaUTijeku.Store(false)
+		defer stani()
+		ctx, otkazi := context.WithTimeout(osnova, rokRazmjenePretplate)
+		defer otkazi()
+		potrosnja.Radi(ctx, peers.PosaoSlanje, h.izvrsiRazmjenu)
+	})
+	return true
+}
+
+func (h *SubscriptionsHandler) kontekstRazmjene() (context.Context, context.CancelFunc) {
+	if h.osnovaCtx != nil {
+		return h.osnovaCtx()
+	}
+	return context.Background(), func() {}
+}
+
+func (h *SubscriptionsHandler) izvrsiRazmjenu(ctx context.Context) {
+	defer func() {
+		if p := recover(); p != nil {
+			log.Printf("pretplate: razmjena je prekinuta greškom: %v", p)
+		}
+	}()
+	poziv := h.razmjena
+	if poziv == nil {
+		poziv = h.peers.SyncAll
+	}
+	for id, ishod := range poziv(ctx) {
+		if ishod.Greska != nil {
+			log.Printf("pretplate: razmjena s %s nije uspjela: %v", id, ishod.Greska)
+		}
+	}
 }
 
 // Poruke o krivo upisanom polju obrasca: što nije dodano, zašto (što piše

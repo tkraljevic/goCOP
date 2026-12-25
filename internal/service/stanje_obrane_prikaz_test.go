@@ -56,8 +56,9 @@ func stanjeSa(stadiji ...models.DefensePhase) models.StanjeObrane {
 // ne daju pročitati) uzima zatečenu epizodu
 func TestStadijDioniceZaIzvjesce(t *testing.T) {
 	s := &IzvjescaService{episodes: soEpizode(t)}
+	danas := time.Now()
 	sec := func(code string) *models.Section { return &models.Section{Code: code, SectorID: "P"} }
-	if got := s.stadijDionice(context.Background(), sec("P.1.3")); got != models.PhasePrep {
+	if got := s.stadijDionice(context.Background(), sec("P.1.3"), danas); got != models.PhasePrep {
 		t.Errorf("bez akata, epizoda: %s", got)
 	}
 	s.SetStanjeObrane(func(_ context.Context, _, dionica string, _ time.Time) (models.StanjeObrane, []models.Akt, error) {
@@ -70,11 +71,11 @@ func TestStadijDioniceZaIzvjesce(t *testing.T) {
 		return models.StanjeObrane{}, nil, errors.New("akti se ne daju pročitati")
 	})
 	for code, ocekivano := range map[string]models.DefensePhase{"P.1.1": models.PhaseRegular, "P.1.2": models.PhaseNormal, "P.1.3": models.PhasePrep} {
-		if got := s.stadijDionice(context.Background(), sec(code)); got != ocekivano {
+		if got := s.stadijDionice(context.Background(), sec(code), danas); got != ocekivano {
 			t.Errorf("%s: %s, očekivano %s", code, got, ocekivano)
 		}
 	}
-	if got := (&IzvjescaService{}).stadijDionice(context.Background(), sec("P.1.1")); got != models.PhaseNormal {
+	if got := (&IzvjescaService{}).stadijDionice(context.Background(), sec("P.1.1"), danas); got != models.PhaseNormal {
 		t.Errorf("bez ičega: %s", got)
 	}
 }
