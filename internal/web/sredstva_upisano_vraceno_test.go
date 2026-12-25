@@ -1,6 +1,7 @@
 package web
 
 import (
+	"html/template"
 	"io/fs"
 	"net/http"
 	"os/exec"
@@ -49,6 +50,40 @@ func TestNespremljenaInventuraSePonovnoOtvara(t *testing.T) {
 	}
 	if got := kamo(); got != nacrt {
 		t.Errorf("zaključena inventura se ne mijenja, a vodi na %s", got)
+	}
+}
+
+// Obrazac inventure koju je u međuvremenu zaključio netko drugi otvori njezin
+// dokument s objašnjenjem, a ne golu poruku bez izbornika. Nacrt bez prava na
+// upis i dalje se ne otvara.
+func TestObrazacZakljuceneInventurePokaziDokument(t *testing.T) {
+	o := novaOkolinaSredstava(t)
+	o.h.tmpl = func(stranica string) *template.Template { return predlozakStranice(t, stranica) }
+	p, err := o.svc.PredlozakPopisa(t.Context(), o.sk.ID, time.Date(2025, 12, 31, 0, 0, 0, 0, models.Zagreb))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := o.svc.SpremiPopis(t.Context(), o.osoba, upravaSredstava(), p); err != nil {
+		t.Fatal(err)
+	}
+	otvori := func(prava *models.UserPermissions) string {
+		w := o.zovi(t, prava, http.MethodGet, "/sredstva/popisi/"+p.ID+"/uredi", nil)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("odgovor: %d", w.Code)
+		}
+		return w.Body.String()
+	}
+	if s := otvori(promatracSredstava()); !strings.Contains(s, "Inventuru vodi uprava") || strings.Contains(s, "zaključena") {
+		t.Errorf("nacrt bez prava na upis: %s", s)
+	}
+	if err := o.svc.ZakljuciPopis(t.Context(), o.osoba, upravaSredstava(), p.ID); err != nil {
+		t.Fatal(err)
+	}
+	for ime, prava := range map[string]*models.UserPermissions{"uprava": upravaSredstava(), "promatrač": promatracSredstava()} {
+		s := otvori(prava)
+		if !strings.Contains(s, "Ova inventura je zaključena, pa se više ne može mijenjati.") || !strings.Contains(s, "Inventura na dan 31.12.2025.") || strings.Contains(s, "data-zadrzi-upisano") {
+			t.Errorf("%s: zaključena inventura ne pokazuje dokument s objašnjenjem", ime)
+		}
 	}
 }
 
