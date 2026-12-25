@@ -433,7 +433,7 @@ func (h *PairHandler) HandleDiscover(w http.ResponseWriter, r *http.Request) {
 // HandleSync razmjenjuje podatke sa svim poznatim čvorovima; nakon prvog
 // uparivanja time stižu imenik i registri
 func (h *PairHandler) HandleSync(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := contextWithTimeout(r, 120*time.Second)
+	ctx, cancel := kontekstRazmjene(r)
 	defer cancel()
 	results := rezultatiRazmjene(r, razmjenarijecima.IshodiRazmjene(h.peers.SyncAll(ctx)))
 	writeJSON(w, map[string]any{"success": true, "results": results, "fresh": h.Fresh()})

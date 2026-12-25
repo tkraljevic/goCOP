@@ -487,3 +487,19 @@ func TestPrevelikaDatotekaSeNeReze(t *testing.T) {
 		t.Fatalf("datoteka točno na granici: %q %v", b, err)
 	}
 }
+
+// Razmjena koju pokrene korisnik smije trajati koliko i njezine rute, pa
+// velika razmjena sporom vezom ne stane na pola.
+func TestRokRazmjeneKaoRokRute(t *testing.T) {
+	for _, ruta := range []string{"POST /api/uparivanje/sync", "POST /api/sync/all", "POST /api/peers/{node}/sync"} {
+		if !pravilaRuta[ruta].dugo {
+			t.Errorf("ruta %s nema dug rok", ruta)
+		}
+	}
+	pocetak := time.Now()
+	ctx, cancel := kontekstRazmjene(httptest.NewRequest(http.MethodPost, "/api/sync/all", nil))
+	defer cancel()
+	if kraj, ima := ctx.Deadline(); !ima || kraj.Before(pocetak.Add(rokDugogPosla)) {
+		t.Errorf("rok razmjene %v, a rok rute %v", kraj.Sub(pocetak), rokDugogPosla)
+	}
+}

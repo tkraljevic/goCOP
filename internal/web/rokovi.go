@@ -299,3 +299,10 @@ func opisVelicine(n int64) string {
 		return fmt.Sprintf("%d kB", n>>10)
 	}
 }
+
+// kontekstRazmjene je rok razmjene koju je pokrenuo korisnik: isti kao rok
+// njezinih ruta (dugo), jer velika razmjena sporom vezom traje minutama, a
+// istek roka usred nje odbacio bi sve što je dotad stiglo
+func kontekstRazmjene(r *http.Request) (context.Context, context.CancelFunc) {
+	return contextWithTimeout(r, rokDugogPosla)
+}

@@ -427,7 +427,7 @@ func (h *SettingsHandler) HandleSyncNow(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	nodeID := r.PathValue("node")
-	ctx, cancel := contextWithTimeout(r, 60*time.Second)
+	ctx, cancel := kontekstRazmjene(r)
 	defer cancel()
 
 	if nodeID == "" || nodeID == "all" {

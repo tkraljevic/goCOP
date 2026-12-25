@@ -4,7 +4,6 @@ import (
 	"context"
 	"html/template"
 	"net/http"
-	"time"
 
 	"gocop/internal/models"
 	"gocop/internal/peers"
@@ -181,7 +180,7 @@ func (h *SyncHandler) HandleSyncAll(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusForbidden)
 		return
 	}
-	ctx, cancel := contextWithTimeout(r, 120*time.Second)
+	ctx, cancel := kontekstRazmjene(r)
 	defer cancel()
 	results := razmjenarijecima.IshodiRazmjene(h.peers.SyncAll(ctx))
 	st, _ := h.peers.Status(r.Context(), false)
