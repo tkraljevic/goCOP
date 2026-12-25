@@ -113,6 +113,33 @@ func imaVodotok(v []models.Watercourse, code string) bool {
 	return false
 }
 
+func imaLetvu(letve []models.Station, id string) bool {
+	for _, s := range letve {
+		if s.ID.String() == id {
+			return true
+		}
+	}
+	return false
+}
+
+func imaObjekt(objekti []models.Structure, id string) bool {
+	for _, o := range objekti {
+		if o.ID.String() == id {
+			return true
+		}
+	}
+	return false
+}
+
+func imaPodrucjeUIzboru(podrucja []models.Area, id int) bool {
+	for _, a := range podrucja {
+		if a.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
 // najniziZaSifon je najniži vodostaj vanjske strane za vakumiranje sifona;
 // čita se samo uz kvačicu „Ima sifon”
 func najniziZaSifon(r *http.Request, imaSifon bool) *int {

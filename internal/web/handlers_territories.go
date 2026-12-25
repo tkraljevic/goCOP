@@ -399,6 +399,19 @@ func (h *TerritoriesHandler) HandleGetCountiesAPI(w http.ResponseWriter, r *http
 	json.NewEncoder(w).Encode(counties)
 }
 
+type opcinaAPI struct {
+	models.Municipality
+	TypeLabel string `json:"type_label,omitempty"`
+}
+
+func opcineZaAPI(munis []models.Municipality) []opcinaAPI {
+	out := make([]opcinaAPI, len(munis))
+	for i, m := range munis {
+		out[i] = opcinaAPI{Municipality: m, TypeLabel: models.MunicipalityTypeLabel(m.Type)}
+	}
+	return out
+}
+
 // HandleGetMunicipalitiesAPI vraća JSON listu gradova/općina za određenu županiju
 func (h *TerritoriesHandler) HandleGetMunicipalitiesAPI(w http.ResponseWriter, r *http.Request) {
 	idStr := r.PathValue("countyID")
@@ -412,8 +425,7 @@ func (h *TerritoriesHandler) HandleGetMunicipalitiesAPI(w http.ResponseWriter, r
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	json.NewEncoder(w).Encode(munis)
+	writeJSON(w, opcineZaAPI(munis))
 }
 
 // HandleGetSettlementsAPI vraća JSON listu naselja za određenu općinu ili grad

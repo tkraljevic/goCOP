@@ -468,6 +468,7 @@ func izvjesceIzObrasca(r *http.Request) *models.DnevnoIzvjesce {
 		if v.Jedinica == "" {
 			v.Jedinica = "cm"
 		}
+		v.Izvor = izvorVodostaja(r.Form, i, v)
 		s.Vodostaji = append(s.Vodostaji, v)
 	}
 	s.Pregled, s.Radnje, s.Objekti = r.FormValue("pregled"), r.FormValue("radnje"), r.FormValue("objekti")
@@ -480,4 +481,33 @@ func izvjesceIzObrasca(r *http.Request) *models.DnevnoIzvjesce {
 		Infrastruktura: f("popl_infrastruktura"), SumskeHa: dec("popl_sumske"), PoljoprivredneHa: dec("popl_poljoprivredne"), OstaleHa: dec("popl_ostale")}
 	s.Evakuacija = models.Evakuacija{Naselja: f("evak_naselja"), Ljudi: broj("evak_ljudi"), Kucanstava: broj("evak_kucanstava"), Zivotinje: f("evak_zivotinje")}
 	return iz
+}
+
+func poljeRetka(form url.Values, kljuc string, i int) string {
+	redovi := form[kljuc]
+	if i >= len(redovi) {
+		return ""
+	}
+	return strings.TrimSpace(redovi[i])
+}
+
+// izvorVodostaja čuva oznaku „iz očitanja” dok letva, sat, vrijednost i
+// jedinica ostaju kakvi su učitani; ručna izmjena uklanja oznaku.
+func izvorVodostaja(form url.Values, i int, v models.VodostajUIzvjescu) string {
+	izvor := poljeRetka(form, "vodostaj_izvor", i)
+	if izvor == "" || v.Vrijednost == "" {
+		return ""
+	}
+	parovi := [][2]string{
+		{v.Postaja, poljeRetka(form, "vodostaj_izvor_postaja", i)},
+		{v.Sat, poljeRetka(form, "vodostaj_izvor_sat", i)},
+		{v.Vrijednost, poljeRetka(form, "vodostaj_izvor_vrijednost", i)},
+		{v.Jedinica, poljeRetka(form, "vodostaj_izvor_jedinica", i)},
+	}
+	for _, p := range parovi {
+		if p[0] != p[1] {
+			return ""
+		}
+	}
+	return izvor
 }

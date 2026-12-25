@@ -22,7 +22,10 @@
 </div>
 
 
+{{if .Neprocitane}}<div class="alert alert-error" id="tema-neprocitane">Tema sada nije pročitana, pa ovdje stoje zadane boje umjesto spremljenih. Učitaj stranicu ponovno prije nego što išta spremiš.</div>{{end}}
+
 <form method="POST" action="/administracija/tema" id="tema-obrazac">
+  {{if .Neprocitane}}<input type="hidden" name="neprocitane" value="1">{{end}}
   <div class="tema-stupci">
     {{range .Stupci}}
     {{$k := .Kljuc}}
@@ -99,7 +102,7 @@
   <p class="form-help tema-greska" id="tema-greska" hidden></p>
 
   <div class="adm-dno tema-radnje">
-    <button type="submit" class="btn btn-primary" id="tema-spremi">Spremi temu</button>
+    <button type="submit" class="btn btn-primary" id="tema-spremi"{{if .Neprocitane}} disabled{{end}}>Spremi temu</button>
   </div>
 </form>
 

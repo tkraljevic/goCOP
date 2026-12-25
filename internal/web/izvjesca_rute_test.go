@@ -373,3 +373,84 @@ func TestSektorskoIzvjesceKrozRute(t *testing.T) {
 		}
 	}
 }
+
+func TestIzvjesceCuvaOznakuIzOcitanjaDokSeNePromijeni(t *testing.T) {
+	iz := &models.DnevnoIzvjesce{
+		SectionCode: "P.1.1",
+		Dan:         time.Date(2026, 3, 10, 0, 0, 0, 0, models.Zagreb),
+		Stadij:      models.PhaseRegular,
+		Sadrzaj: models.IzvjesceSadrzaj{
+			Vodostaji: []models.VodostajUIzvjescu{
+				{Postaja: "Primjerica – Donja Letva", StationID: "st-1", Sat: "07:00", Vrijednost: "+320", Jedinica: "cm", Izvor: "očitanja"},
+			},
+		},
+	}
+	html := iscrtaj(t, "izvjesce_form.html", IzvjescaPageData{
+		CurrentUser: &models.User{FullName: "Proba"},
+		Permissions: &models.UserPermissions{IsGlobalAdmin: true},
+		Izvjesce:    iz,
+		Dionica:     &models.Section{Code: "P.1.1"},
+		Stadiji:     models.StadijiObrane,
+		Tendencije:  models.Tendencije,
+		IsEdit:      true,
+	})
+	for _, mora := range []string{
+		`· iz očitanja`,
+		`name="vodostaj_izvor" value="očitanja"`,
+		`name="vodostaj_izvor_vrijednost" value="&#43;320"`,
+	} {
+		if !strings.Contains(html, mora) {
+			t.Errorf("obrazac izvješća nema %q", mora)
+		}
+	}
+
+	citaj := func(vals url.Values) []models.VodostajUIzvjescu {
+		r := httptest.NewRequest(http.MethodPost, "/izvjesca", strings.NewReader(vals.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if err := r.ParseForm(); err != nil {
+			t.Fatal(err)
+		}
+		return izvjesceIzObrasca(r).Sadrzaj.Vodostaji
+	}
+	osnova := func() url.Values {
+		return url.Values{
+			"dionica":                   {"P.1.1"},
+			"dan":                       {"2026-03-10"},
+			"vodostaj_station":          {"st-1", ""},
+			"vodostaj_postaja":          {"Primjerica – Donja Letva", "Gornja Letva"},
+			"vodostaj_sat":              {"07:00", "08:00"},
+			"vodostaj_vrijednost":       {"+320", "140"},
+			"vodostaj_jedinica":         {"cm", "cm"},
+			"vodostaj_izvor":            {"očitanja", ""},
+			"vodostaj_izvor_postaja":    {"Primjerica – Donja Letva", ""},
+			"vodostaj_izvor_sat":        {"07:00", ""},
+			"vodostaj_izvor_vrijednost": {"+320", ""},
+			"vodostaj_izvor_jedinica":   {"cm", ""},
+		}
+	}
+	// nepromijenjen redak čuva oznaku „očitanja”, ručno dodani nema oznaku
+	v := citaj(osnova())
+	if len(v) != 2 || v[0].Izvor != "očitanja" || v[1].Izvor != "" {
+		t.Fatalf("nepromijenjen vodostaj: %+v", v)
+	}
+	// ručna izmjena bilo kojeg polja uklanja oznaku
+	for polje, nova := range map[string]string{
+		"vodostaj_vrijednost": "+325",
+		"vodostaj_sat":        "08:00",
+		"vodostaj_jedinica":   "m n.m.",
+		"vodostaj_postaja":    "Primjerica – Druga Letva",
+	} {
+		f := osnova()
+		f[polje][0] = nova
+		got := citaj(f)
+		if got[0].Izvor != "" {
+			t.Errorf("promjena %s na %q nije uklonila oznaku izvora: %q", polje, nova, got[0].Izvor)
+		}
+	}
+	// bez skrivenog polja izvora oznaka je prazna
+	bez := osnova()
+	delete(bez, "vodostaj_izvor")
+	if got := citaj(bez); got[0].Izvor != "" {
+		t.Errorf("bez polja izvora ostala oznaka: %q", got[0].Izvor)
+	}
+}

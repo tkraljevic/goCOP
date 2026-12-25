@@ -84,7 +84,7 @@ func (s *StructureService) provjeriVeze(ctx context.Context, st, staro *models.S
 	if err := st.ProvjeriSmjerRada(); err != nil {
 		return err
 	}
-	return s.provjeriUSklopu(ctx, st)
+	return s.provjeriUSklopu(ctx, st, staro)
 }
 
 // Sklop su crpna stanica u čijem je sklopu ustava i ustave u sklopu crpne
@@ -118,8 +118,8 @@ func (s *StructureService) ZapornicaObjekta(ctx context.Context, st *models.Stru
 }
 
 // provjeriUSklopu: u sklopu crpne stanice smije biti samo ustava, i to
-// postojeće crpne stanice
-func (s *StructureService) provjeriUSklopu(ctx context.Context, st *models.Structure) error {
+// postojeće crpne stanice; zatečena veza ostaje i ako stanice nema u registru
+func (s *StructureService) provjeriUSklopu(ctx context.Context, st, staro *models.Structure) error {
 	st.USklopuID = strings.TrimSpace(st.USklopuID)
 	if st.USklopuID == "" {
 		return nil
@@ -127,7 +127,14 @@ func (s *StructureService) provjeriUSklopu(ctx context.Context, st *models.Struc
 	if st.Kind != models.StructureKindSluice {
 		return errors.New("u sklopu crpne stanice može biti samo ustava")
 	}
-	id, err := uuid.Parse(st.USklopuID)
+	if staro != nil && st.USklopuID == strings.TrimSpace(staro.USklopuID) {
+		return nil
+	}
+	return s.provjeriCrpnuStanicu(ctx, st.USklopuID)
+}
+
+func (s *StructureService) provjeriCrpnuStanicu(ctx context.Context, rawID string) error {
+	id, err := uuid.Parse(rawID)
 	if err != nil {
 		return errors.New("crpna stanica u čijem je sklopu ustava nije pronađena")
 	}

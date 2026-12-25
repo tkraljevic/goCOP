@@ -1,15 +1,18 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"html/template"
 	"io"
+	"log"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 
 	"gocop/internal/models"
+	"gocop/internal/service"
 )
 
 // Karte: izgled objekata na kartama (boja, debljina crte, ikona točke) i
@@ -47,6 +50,8 @@ type PostavkeKarteData struct {
 	Vlastite     []models.VlastitaIkona
 	AdresaIkona  string // ugrađene ikone (icons.svg)
 	AdresaSvojih string
+	// Neprocitane: postavke karata nisu pročitane, pa obrazac pokazuje zadano
+	Neprocitane bool
 }
 
 // RedakStilaObjekta je vrsta objekta s izgledom na karti
@@ -67,7 +72,8 @@ func (h *AktiHandler) ShowPostavkeKarte(w http.ResponseWriter, r *http.Request) 
 	if s == nil || u == nil {
 		return
 	}
-	p, k := s.PostavkeKarte(r.Context()), s.KartaBezInterneta(r.Context())
+	p, neprocitane := procitajKarteZaStranicu(r.Context(), s)
+	k := s.KartaBezInterneta(r.Context())
 	glavna := models.TemaPrograma().Svijetla.Popunjeno(models.ZadanaSvijetla, true).Glavna
 	d := PostavkeKarteData{CurrentUser: u, Permissions: perms, ActiveNav: "admin", ViewAsBanner: viewBanner(r),
 		SuccessMessage: base.SuccessMessage, ErrorMessage: base.ErrorMessage,
@@ -75,7 +81,8 @@ func (h *AktiHandler) ShowPostavkeKarte(w http.ResponseWriter, r *http.Request) 
 		Ikone:   append([]struct{ Ime, Naziv string }{}, models.IkoneTocaka...), Glavna: glavna,
 		Postavke:  h.postavkeCvora.za(r, "/administracija/karte"),
 		Vektorska: k, VektorskaOvdje: kartaOvdje(k), PrijenosKarte: h.prijenosKarte(r), SKrugom: p.SKrugom, Velicina: p.Velicina(),
-		Vlastite: p.Ikone, AdresaIkona: statickaAdresa("img/icons.svg"), AdresaSvojih: adresaVlastitihIkona(p)}
+		Vlastite: p.Ikone, AdresaIkona: statickaAdresa("img/icons.svg"), AdresaSvojih: adresaVlastitihIkona(p),
+		Neprocitane: neprocitane}
 	for _, ik := range p.Ikone {
 		d.Ikone = append(d.Ikone, struct{ Ime, Naziv string }{ik.Ime, ik.Naziv})
 	}
@@ -122,14 +129,34 @@ func (h *AktiHandler) HandlePostavkeKarte(w http.ResponseWriter, r *http.Request
 		redirectWith(w, r, "/administracija/karte", "success", "Vraćene su zadane postavke karata, na svim računalima.")
 		return
 	}
-	p := postavkeKarteIzObrasca(r)
-	zatecene := s.PostavkeKarte(r.Context())
-	p.Ikone = zatecene.Ikone // obrazac ikone ne nosi
-	if err := s.SpremiPostavkeKarte(r.Context(), perms, &p); err != nil {
+	if err := spremiIzmjeneKarata(r, s, perms); err != nil {
 		redirectWith(w, r, "/administracija/karte", "error", err.Error())
 		return
 	}
 	redirectWith(w, r, "/administracija/karte", "success", "Postavke karata su spremljene i vrijede na svim računalima.")
+}
+
+func procitajKarteZaStranicu(ctx context.Context, s *service.AktService) (models.PostavkeKarte, bool) {
+	p, err := s.ProcitajPostavkeKarte(ctx)
+	if err != nil {
+		log.Printf("stranica Karte: postavke karata nisu pročitane: %v", err)
+		return p, true
+	}
+	return p, false
+}
+
+func spremiIzmjeneKarata(r *http.Request, s *service.AktService, perms *models.UserPermissions) error {
+	if r.FormValue("neprocitane") == "1" {
+		return errors.New("Postavke karata nisu bile pročitane, pa izmjene nisu spremljene. Učitaj stranicu ponovno.")
+	}
+	zatecene, err := s.ProcitajPostavkeKarte(r.Context())
+	if err != nil {
+		log.Printf("spremanje postavki karata: postojeće nisu pročitane: %v", err)
+		return errors.New("Postavke karata sada se ne mogu pročitati, pa izmjene nisu spremljene. Pokušaj ponovno.")
+	}
+	p := postavkeKarteIzObrasca(r)
+	p.Ikone = zatecene.Ikone // obrazac ikone ne nosi
+	return s.SpremiPostavkeKarte(r.Context(), perms, &p)
 }
 
 // postavkeKarteIzObrasca čita obrazac. Boja jednaka glavnoj boji teme
@@ -203,17 +230,26 @@ func (h *AktiHandler) HandleVlastitaIkona(w http.ResponseWriter, r *http.Request
 	if s == nil {
 		return
 	}
-	ik, err := ikonaIzObrasca(r)
-	if err == nil {
-		p := s.PostavkeKarte(r.Context())
-		p.Ikone = append(slices.DeleteFunc(p.Ikone, func(x models.VlastitaIkona) bool { return x.Ime == ik.Ime }), ik)
-		err = s.SpremiPostavkeKarte(r.Context(), perms, &p)
-	}
+	ik, err := dodajVlastituIkonu(r, s, perms)
 	if err != nil {
 		redirectWith(w, r, "/administracija/karte#ikone", "error", "Ikona nije učitana: "+err.Error())
 		return
 	}
 	redirectWith(w, r, "/administracija/karte#ikone", "success", "Ikona „"+ik.Naziv+"” je učitana. Izaberi je uz vrstu objekta.")
+}
+
+func dodajVlastituIkonu(r *http.Request, s *service.AktService, perms *models.UserPermissions) (models.VlastitaIkona, error) {
+	ik, err := ikonaIzObrasca(r)
+	if err != nil {
+		return ik, err
+	}
+	p, err := s.ProcitajPostavkeKarte(r.Context())
+	if err != nil {
+		log.Printf("učitavanje ikone: postavke karata nisu pročitane: %v", err)
+		return ik, errors.New("postavke karata sada se ne mogu pročitati; pokušaj ponovno")
+	}
+	p.Ikone = append(slices.DeleteFunc(p.Ikone, func(x models.VlastitaIkona) bool { return x.Ime == ik.Ime }), ik)
+	return ik, s.SpremiPostavkeKarte(r.Context(), perms, &p)
 }
 
 func ikonaIzObrasca(r *http.Request) (models.VlastitaIkona, error) {
@@ -237,8 +273,20 @@ func (h *AktiHandler) HandleObrisiIkonu(w http.ResponseWriter, r *http.Request) 
 	if s == nil {
 		return
 	}
+	if err := makniVlastituIkonu(r, s, perms); err != nil {
+		redirectWith(w, r, "/administracija/karte#ikone", "error", err.Error())
+		return
+	}
+	redirectWith(w, r, "/administracija/karte#ikone", "success", "Ikona je maknuta; vrste koje su je koristile imaju zadanu ikonu.")
+}
+
+func makniVlastituIkonu(r *http.Request, s *service.AktService, perms *models.UserPermissions) error {
+	p, err := s.ProcitajPostavkeKarte(r.Context())
+	if err != nil {
+		log.Printf("brisanje ikone: postavke karata nisu pročitane: %v", err)
+		return errors.New("Ikona nije maknuta jer se postavke karata sada ne mogu pročitati. Pokušaj ponovno.")
+	}
 	ime := r.FormValue("ime")
-	p := s.PostavkeKarte(r.Context())
 	p.Ikone = slices.DeleteFunc(p.Ikone, func(x models.VlastitaIkona) bool { return x.Ime == ime })
 	for k, st := range p.Objekti {
 		if st.Ikona == ime {
@@ -246,9 +294,5 @@ func (h *AktiHandler) HandleObrisiIkonu(w http.ResponseWriter, r *http.Request) 
 			p.Objekti[k] = st
 		}
 	}
-	if err := s.SpremiPostavkeKarte(r.Context(), perms, &p); err != nil {
-		redirectWith(w, r, "/administracija/karte#ikone", "error", err.Error())
-		return
-	}
-	redirectWith(w, r, "/administracija/karte#ikone", "success", "Ikona je maknuta; vrste koje su je koristile imaju zadanu ikonu.")
+	return s.SpremiPostavkeKarte(r.Context(), perms, &p)
 }
