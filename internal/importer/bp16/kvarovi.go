@@ -54,22 +54,31 @@ func (u *uvozOcitanja) odbacenoNaLetvi(letva string) (map[int64]bool, error) {
 }
 
 // mjesto je što letva već ima za trenutak očitanja: drugo očitanje
-// (zauzeto, s vodostajem cm) ili oznaku da je vodostaj uređaja kriv
+// (zauzeto, s vodostajem cm), uvezeno očitanje koje je u goCOP-u obrisano
+// ili oznaku da je vodostaj uređaja kriv
 type mjesto struct {
-	zauzeto, krivo bool
-	cm             *int
+	zauzeto, obrisano, krivo bool
+	cm                       *int
 }
 
-func (m mjesto) slobodno() bool { return !m.zauzeto && !m.krivo }
+func (m mjesto) slobodno() bool { return !m.zauzeto && !m.obrisano && !m.krivo }
+
+// imaDrugo javlja da je na mjestu nešto što nije došlo iz BP16
+func (m mjesto) imaDrugo() bool { return m.zauzeto || m.krivo }
 
 // neUpisuje broji vodostaj koji se ne upisuje, po razlogu
 func (u *uvozOcitanja) neUpisuje(d udio, kad time.Time, bp16 *int, m mjesto) {
-	if m.krivo {
+	switch {
+	case m.krivo:
 		u.rep.Krivo++
 		d.redak.Krivo++
-		return
+	case m.obrisano:
+		u.rep.Obrisano++
+		d.redak.Obrisano++
+		u.rep.ObrisaniTrenuci = append(u.rep.ObrisaniTrenuci, d.redak.Naziv+", "+tekstTrenutka(kad)+": BP16 "+iliCrtica(tekstBroja(bp16)))
+	default:
+		u.istiTrenutak(d, kad, bp16, m.cm)
 	}
-	u.istiTrenutak(d, kad, bp16, m.cm)
 }
 
 // uArhivi javlja da goCOP očitanje uređaja za taj trenutak čuva samo u

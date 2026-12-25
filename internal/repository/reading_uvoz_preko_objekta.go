@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"gocop/internal/models"
@@ -54,4 +55,29 @@ func (r *ReadingRepository) upisiNoveLetve(ctx context.Context, s *serijaUvoza, 
 		}
 	}
 	return nil
+}
+
+// ObrisanaPodrijetla su očitanja letava zadanog podrijetla koja je netko u
+// goCOP-u obrisao, kakva su bila pri brisanju. Čitaju se iz spomenika u
+// knjizi, pa ih ima i kad je očitanje obrisano na drugom računalu.
+func (r *ReadingRepository) ObrisanaPodrijetla(ctx context.Context, podrijetlo string) ([]models.Reading, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT payload FROM record_versions
+		WHERE entity = ? AND archived = 1 AND json_extract(payload, '$.origin') = ?`, EntityReadings, podrijetlo)
+	if err != nil {
+		return nil, fmt.Errorf("čitanje obrisanih očitanja: %w", err)
+	}
+	var out []models.Reading
+	err = zaRedove(rows, nil, func() error {
+		var zapis []byte
+		var rd models.Reading
+		err := rows.Scan(&zapis)
+		if err == nil {
+			err = json.Unmarshal(zapis, &rd)
+		}
+		if rd.StationID != "" {
+			out = append(out, rd)
+		}
+		return err
+	})
+	return out, err
 }

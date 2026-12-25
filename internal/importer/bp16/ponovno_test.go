@@ -251,6 +251,59 @@ func TestPonovniUvozOcitanjaCuvaRadUGoCOPu(t *testing.T) {
 	}
 }
 
+// Kad stara evidencija za isti trenutak ima dva zapisa, a uvezeni je u
+// goCOP-u obrisan, ponovljeni uvoz ne upiše ni drugi. Prije je njime obrisana
+// vrijednost opet došla na letvu.
+func TestUvozBP16ObrisaniTrenutakOstajePrazan(t *testing.T) {
+	_, deps := registarLetvi(t)
+	ctx := context.Background()
+	stanica := []string{
+		`{"id":1,"crpna_stanica":1,"datum":"2025-06-01","vrijeme":"07:00:00","vodostaj":777,"stanje_cs":"mirovanje"}`,
+		`{"id":2,"crpna_stanica":1,"datum":"2025-06-01","vrijeme":"07:00:00","vodostaj":777}`,
+		`{"id":3,"crpna_stanica":1,"datum":"2025-06-02","vrijeme":"07:00:00","vodostaj":120}`}
+	vodomjer := []string{
+		`{"id":1,"vodomjer":1,"datum":"2025-06-01","vrijeme":"07:00:00","vodostaj":888,"napomena":"Telemetrija"}`,
+		`{"id":2,"vodomjer":1,"datum":"2025-06-01","vrijeme":"07:00:00","vodostaj":888,"napomena":"Telemetrija"}`}
+	src := probniIzvor{zbirke: map[string][]json.RawMessage{
+		"crpne_stanice":                 raw(`{"id":1,"naziv":"CS Vezana","status":"published"}`),
+		"vodomjerna_letva":              raw(`{"id":1,"naziv":"Dunav - Budapest (HU)"}`),
+		"vodostaji_na_crpnim_stanicama": raw(stanica...),
+		"ostali_vodostaji":              raw(vodomjer...),
+	}}
+	if rep := dvaputUvezi(t, src, deps); rep.Inserted != 3 || rep.IstiTrenutak != 2 {
+		t.Fatalf("prvi uvoz: %s", rep.Summary())
+	}
+	// 777 je obrisan na letvi, očitanje stanice ostaje; 888 je obrisan sam
+	for _, sifra := range []string{"vezana-rucno", "budapest"} {
+		for _, rd := range ocitanjaLetve(t, deps, sifra) {
+			if *rd.LevelCm == 120 {
+				continue
+			}
+			if err := deps.Readings.Delete(ctx, rd.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// drugi zapis ide i prije prvoga, a čovjekov uz obrisani s uređaja ostaje
+	slices.Reverse(stanica)
+	slices.Reverse(vodomjer)
+	vodomjer = append(vodomjer, `{"id":3,"vodomjer":1,"datum":"2025-06-01","vrijeme":"07:00:00","vodostaj":310}`)
+	src.zbirke["vodostaji_na_crpnim_stanicama"], src.zbirke["ostali_vodostaji"] = raw(stanica...), raw(vodomjer...)
+	rep := dvaputUvezi(t, src, deps)
+	if rep.Inserted != 1 || rep.Obrisano != 3 || rep.IstiTrenutak != 0 || redakLetve(t, rep, "CS Vezana (unutarnja strana)").Obrisano != 1 {
+		t.Errorf("ponovljeni uvoz: %s", rep.Summary())
+	}
+	if !slices.Equal(rep.ObrisaniTrenuci, []string{"CS Vezana (unutarnja strana), 1. 6. 2025. 07:00: BP16 777", "Dunav - Budapest (HU), 1. 6. 2025. 07:00: BP16 888"}) ||
+		!strings.Contains(rep.Ispis(), "je obrisano, ne upisuje se ni drugo: CS Vezana (unutarnja strana), 1. 6. 2025. 07:00: BP16 777\n") {
+		t.Errorf("obrisani trenuci: %q\n%s", rep.ObrisaniTrenuci, rep.Ispis())
+	}
+	for sifra, zelim := range map[string]int{"vezana-rucno": 120, "budapest": 310} {
+		if l := ocitanjaLetve(t, deps, sifra); len(l) != 1 || *l[0].LevelCm != zelim {
+			t.Errorf("%s: %+v", sifra, l)
+		}
+	}
+}
+
 // Letvu i objekt koje je netko u goCOP-u obrisao uvoz ne stvara opet
 func TestUvozBP16NeVracaObrisanuLetvuIObjekt(t *testing.T) {
 	_, deps := registarLetvi(t)

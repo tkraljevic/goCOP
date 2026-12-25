@@ -108,3 +108,36 @@ func TestUvozVodostajObjektaGreske(t *testing.T) {
 		}
 	}
 }
+
+// Obrisana očitanja letava čitaju se iz knjige, samo za zadano podrijetlo i s
+// podacima koje su imala pri brisanju. Očitanje objekta nema letvu, pa ga
+// nema ni na popisu.
+func TestObrisanaPodrijetla(t *testing.T) {
+	o := novaOkolinaPreko(t, "a")
+	ctx := context.Background()
+	ustava, drugo, ostaje := uvezenoSObjekta(o.ustava, cmPreko(140), nil), uvezenoSObjekta("", cmPreko(55), nil), uvezenoSObjekta("", cmPreko(56), nil)
+	ustava.Gate = models.GateClosed
+	drugo.StationID, drugo.Origin = o.treca, "DRUGO"
+	ostaje.StationID = o.treca
+	if n, err := o.repo.UveziPrekoObjekta(ctx, []models.Reading{ustava, drugo, ostaje}); err != nil || n != 3 {
+		t.Fatalf("upisano %d, %v", n, err)
+	}
+	for _, id := range []uuid.UUID{ustava.ID, drugo.ID} {
+		if err := o.repo.Delete(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	obrisana, err := o.repo.ObrisanaPodrijetla(ctx, models.ReadingOriginBP16)
+	if err != nil || len(obrisana) != 1 {
+		t.Fatalf("obrisana: %+v, %v", obrisana, err)
+	}
+	if rd := obrisana[0]; rd.StationID != o.gornja || !rd.MeasuredAt.Equal(kadPreko) || rd.LevelCm == nil || *rd.LevelCm != 140 {
+		t.Errorf("obrisano očitanje: %+v", rd)
+	}
+	if err := o.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.repo.ObrisanaPodrijetla(ctx, models.ReadingOriginBP16); err == nil {
+		t.Error("zatvorena baza ne daje grešku")
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -110,6 +111,23 @@ type trenutakLetve struct {
 	kad   int64
 }
 
+// citajUvezeno čita što je iz BP16 već uvezeno, a što od toga obrisano. Stara
+// evidencija za isti trenutak zna imati dva ista zapisa; kad je prvi uvezen
+// pa obrisan, drugi ga ne smije vratiti.
+func (u *uvozOcitanja) citajUvezeno() error {
+	var err error
+	if u.postojeca, err = u.deps.Readings.ExistingIDs(u.ctx, models.ReadingOriginBP16); err != nil {
+		return err
+	}
+	obrisana, err := u.deps.Readings.ObrisanaPodrijetla(u.ctx, models.ReadingOriginBP16)
+	u.obrisano = map[trenutakLetve][]models.Reading{}
+	for _, rd := range obrisana {
+		k := trenutakLetve{rd.StationID, rd.MeasuredAt.Unix()}
+		u.obrisano[k] = append(u.obrisano[k], rd)
+	}
+	return err
+}
+
 // novo javlja treba li očitanje upisati i broji ono što ne treba: već
 // uvezeno, obrisano u goCOP-u i ono za čiji trenutak letva već ima očitanje
 func (u *uvozOcitanja) novo(rd *models.Reading, udjeli []udio) (bool, error) {
@@ -164,7 +182,7 @@ func (u *uvozOcitanja) zanemariBezMjesta(rd, g *models.Reading, udjeli []udio) e
 		if err != nil {
 			return err
 		}
-		if !m.slobodno() || letva == "" {
+		if letva == "" || m.imaDrugo() {
 			*cm = nil
 		}
 	}
@@ -244,7 +262,8 @@ func (u *uvozOcitanja) istiTrenutak(d udio, kad time.Time, bp16, ranije *int) {
 }
 
 // naLetvi javlja što letva već ima za trenutak očitanja rd: očitanje u
-// goCOP-u ili ranije u ovom uvozu, ili oznaku da je vodostaj uređaja kriv.
+// goCOP-u ili ranije u ovom uvozu, uvezeno očitanje koje je u goCOP-u
+// obrisano ili oznaku da je vodostaj uređaja kriv.
 // Za zapis s uređaja vrijedi i javno očitanje iz arhive (uArhivi).
 func (u *uvozOcitanja) naLetvi(letva string, rd *models.Reading) (mjesto, error) {
 	if letva == "" {
@@ -262,6 +281,9 @@ func (u *uvozOcitanja) naLetvi(letva string, rd *models.Reading) (mjesto, error)
 	}
 	if uArhivi(letva, rd) {
 		return mjesto{zauzeto: true, cm: rd.LevelCm}, nil
+	}
+	if slices.ContainsFunc(u.obrisano[trenutakLetve{letva, rd.MeasuredAt.Unix()}], func(r models.Reading) bool { return zauzima(&r, rd) }) {
+		return mjesto{obrisano: true}, nil
 	}
 	krivo, err := u.krivoNaLetvi(letva, rd, ranija)
 	return mjesto{krivo: krivo}, err

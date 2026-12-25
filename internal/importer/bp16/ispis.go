@@ -53,6 +53,7 @@ func (r Report) Ispis() string {
 	popis(&b, "Obrisano u goCOP-u, ne vraća se", r.ObrisanoIzRegistra)
 	popis(&b, "Uvezeno prije, u goCOP-u ostaje kako jest", prvih(r.Razlike))
 	popis(&b, "Letva za taj trenutak već ima očitanje", prvih(r.RazlikeTrenutka))
+	popis(&b, "Uvezeno očitanje za taj trenutak u goCOP-u je obrisano, ne upisuje se ni drugo", prvih(r.ObrisaniTrenuci))
 	popis(&b, "Nova letva u goCOP-u", r.NewStations)
 	popis(&b, "Nov objekt u goCOP-u", r.NoviObjekti)
 	popis(&b, "Objekt dobiva letvu", r.DopunjeneVeze)

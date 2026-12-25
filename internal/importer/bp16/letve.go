@@ -22,6 +22,7 @@ type uvozOcitanja struct {
 	letve     map[string]string                  // naziv i šifra letve po oznaci, za tablicu
 	nazivi    map[string]string                  // naziv vodomjera u BP16 po oznaci letve
 	zauzeto   map[trenutakLetve][]models.Reading // vodostaji koje je ovaj uvoz već uzeo za upis
+	obrisano  map[trenutakLetve][]models.Reading // uvezeni vodostaji koje je netko u goCOP-u obrisao
 	odbaceno  map[string]map[int64]bool          // trenuci odbačenih vodostaja po letvi (odbacenoNaLetvi)
 	serija    []models.Reading
 	udjeliIz  [][]udio // retci tablice za očitanja serije, istim redom

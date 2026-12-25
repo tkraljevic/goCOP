@@ -202,8 +202,11 @@ type Report struct {
 	Fetched  int
 	Inserted int
 	Skipped  int // već postojala
-	// Obrisano su očitanja koja je netko u goCOP-u obrisao; uvoz ih ne vraća
-	Obrisano int
+	// Obrisano su očitanja koja je netko u goCOP-u obrisao; uvoz ih ne vraća.
+	// Među njima su i drugi zapisi iz BP16 za isti trenutak, koje nabraja
+	// ObrisaniTrenuci.
+	Obrisano        int
+	ObrisaniTrenuci []string
 	// IstiTrenutak su vodostaji koji nisu upisani jer letva za taj trenutak
 	// već ima očitanje, a RazlikeTrenutka oni među njima s drugom vrijednošću
 	IstiTrenutak    int
@@ -566,12 +569,10 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 		nazivi[st.ID.String()] = g.Naziv
 	}
 
-	existing, err := deps.Readings.ExistingIDs(ctx, models.ReadingOriginBP16)
-	if err != nil {
+	u := &uvozOcitanja{ctx: ctx, deps: deps, rep: &rep, kote: kote, objekti: objekti, letve: opisi, nazivi: nazivi, zauzeto: map[trenutakLetve][]models.Reading{}, odbaceno: map[string]map[int64]bool{}}
+	if err := u.citajUvezeno(); err != nil {
 		return rep, err
 	}
-
-	u := &uvozOcitanja{ctx: ctx, deps: deps, rep: &rep, kote: kote, objekti: objekti, postojeca: existing, letve: opisi, nazivi: nazivi, zauzeto: map[trenutakLetve][]models.Reading{}, odbaceno: map[string]map[int64]bool{}}
 
 	// 1. Crpne stanice
 	for _, r := range redovi[csRow](zbirke, "vodostaji_na_crpnim_stanicama") {
