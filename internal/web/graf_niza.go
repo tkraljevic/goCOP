@@ -250,36 +250,46 @@ func zapisiTocku(sj *strings.Builder, x, y float64, kad time.Time, oznaka string
 		uZagrebu.Format("2.1.2006."), oznaka, uZagrebu.Format("15:04"), broj(prognoza), broj(izmjereno))
 }
 
-// vodoravneOznake bira oznake na vremenskoj osi prema rasponu: mjeseci za
-// godinu, dani za kraće razdoblje. Tri oznake na cijelu godinu ne govore ništa
-// o tome kad se što dogodilo.
+// vodoravneOznake bira oznake na vremenskoj osi prema rasponu, po našem vremenu:
+// mjeseci za godinu, dani za kraće razdoblje. Tri oznake na cijelu godinu ne
+// govore ništa o tome kad se što dogodilo.
 func vodoravneOznake(od, do time.Time, xOf func(time.Time) float64) []ChartTick {
-	var out []ChartTick
+	od, do = od.In(models.Zagreb), do.In(models.Zagreb)
 	raspon := do.Sub(od)
 	switch {
 	case raspon > 80*24*time.Hour:
-		// prvi dan svakog mjeseca
-		t := time.Date(od.Year(), od.Month(), 1, 0, 0, 0, 0, od.Location())
-		if t.Before(od) {
-			t = t.AddDate(0, 1, 0)
-		}
-		korak := 1
-		if raspon > 400*24*time.Hour {
-			korak = 3
-		}
-		for i := 0; t.Before(do) || t.Equal(do); t, i = t.AddDate(0, korak, 0), i+1 {
-			out = append(out, ChartTick{Pos: xOf(t), Label: mjesecKratko(t)})
-		}
+		return mjesecneOznake(od, do, xOf)
 	case raspon > 5*24*time.Hour:
-		korak := raspon / 6
-		for t := od; t.Before(do) || t.Equal(do); t = t.Add(korak) {
-			out = append(out, ChartTick{Pos: xOf(t), Label: t.Format("2.1.")})
-		}
-	default:
-		korak := raspon / 5
-		for t := od; t.Before(do) || t.Equal(do); t = t.Add(korak) {
-			out = append(out, ChartTick{Pos: xOf(t), Label: t.Format("2.1. 15h")})
-		}
+		return jednolikeOznake(od, do, raspon/6, "2.1.", xOf)
+	}
+	return jednolikeOznake(od, do, raspon/5, "2.1. 15h", xOf)
+}
+
+// mjesecneOznake stavljaju oznaku na prvi dan svakog mjeseca, a na razdoblju
+// duljem od 400 dana svakog trećeg.
+func mjesecneOznake(od, do time.Time, xOf func(time.Time) float64) []ChartTick {
+	korak := 1
+	if do.Sub(od) > 400*24*time.Hour {
+		korak = 3
+	}
+	t := time.Date(od.Year(), od.Month(), 1, 0, 0, 0, 0, od.Location())
+	// Dnevna vrijednost iz arhive stoji u ponoć po UTC-u, kod nas u 1 ili 2 h, pa
+	// godina od 1. siječnja počinje malo iza ponoći i dalje je siječanj.
+	if od.Sub(t) > 2*time.Hour {
+		t = t.AddDate(0, 1, 0)
+	}
+	var out []ChartTick
+	for ; !t.After(do); t = t.AddDate(0, korak, 0) {
+		out = append(out, ChartTick{Pos: math.Max(xOf(od), xOf(t)), Label: mjesecKratko(t)})
+	}
+	return out
+}
+
+// jednolikeOznake stavljaju oznaku na početak razdoblja i dalje na svaki korak.
+func jednolikeOznake(od, do time.Time, korak time.Duration, oblik string, xOf func(time.Time) float64) []ChartTick {
+	var out []ChartTick
+	for t := od; !t.After(do); t = t.Add(korak) {
+		out = append(out, ChartTick{Pos: xOf(t), Label: t.Format(oblik)})
 	}
 	return out
 }
