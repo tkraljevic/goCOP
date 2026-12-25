@@ -228,6 +228,9 @@ func TestOpisObjektaPoveznicaSigurnost(t *testing.T) {
 			t.Errorf("poslužitelj %q: nesigurna adresa postala je poveznica: %s", md, htmlPosl)
 		}
 	}
+	if h := string(renderPosl("<osoba@primjer.hr>")); !strings.Contains(h, `<a href="mailto:osoba@primjer.hr">`) {
+		t.Errorf("e-adresa u opisu više nije poveznica: %s", h)
+	}
 	if renderPosl("   ") != "" {
 		t.Errorf("prazan unos treba dati prazan HTML, dobiveno %q", renderPosl("   "))
 	}

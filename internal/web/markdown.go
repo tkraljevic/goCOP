@@ -64,7 +64,8 @@ func nesigurnaPoveznicaTekst(n ast.Node, src []byte) (string, bool) {
 	if link, ok := n.(*ast.Link); ok && !sigurnaAdresaMarkdown(string(link.Destination)) {
 		return "[" + tekstCvoraMarkdown(link, src) + "](" + string(link.Destination) + ")", true
 	}
-	if al, ok := n.(*ast.AutoLink); ok && !sigurnaAdresaMarkdown(string(al.URL(src))) {
+	// e-adresi u šiljastim zagradama goldmark sam doda mailto:
+	if al, ok := n.(*ast.AutoLink); ok && al.AutoLinkType == ast.AutoLinkURL && !sigurnaAdresaMarkdown(string(al.URL(src))) {
 		return "<" + string(al.URL(src)) + ">", true
 	}
 	return "", false
