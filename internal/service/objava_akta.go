@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -274,14 +275,15 @@ func prvaDionica(a *models.Akt) string {
 }
 
 // UpisiIzAkta upisuje bilješku o aktu u dnevni list svakog vodočuvara
-// branjenog područja na dan od kojeg akt vrijedi; list nastaje ako ga nema.
+// branjenog područja (cuvaPodrucje) na dan od kojeg akt vrijedi; list
+// nastaje ako ga nema. Vraća kome bilješka nije upisana i zašto.
 // List za budući dan smije postojati najviše 30 dana unaprijed (Odluke
 // (8. 10. 2026.), pitanje 5): za dan dalje od toga akt se ne upisuje u
 // dnevnike vodočuvara, nego se vraća upozorenje. List za dan koji je prošao
 // ni program ne otvara (pitanje 6): vodočuvar koji za taj dan nema lista, ili
 // mu je list tog dana prenesen iz ranije evidencije, dobiva akt na današnji
 // list, uz napomenu od kada akt vrijedi. U zaključenu knjigu (RokKnjige) akt
-// se ne upisuje.
+// se ne upisuje, nego se vraća upozorenje.
 func (s *VodocuvarService) UpisiIzAkta(ctx context.Context, a *models.Akt, dan time.Time, tekst string) []string {
 	if s == nil || a == nil {
 		return nil
@@ -296,8 +298,7 @@ func (s *VodocuvarService) UpisiIzAkta(ctx context.Context, a *models.Akt, dan t
 	var upozorenja []string
 	for i := range svi {
 		v := &svi[i]
-		d := terenskaDuznost(v)
-		if d == nil || d.AreaID == nil || *d.AreaID != a.AreaID {
+		if !cuvaPodrucje(v, a.AreaID, s.sada()) {
 			continue
 		}
 		if err := s.upisiAktVodocuvaru(ctx, v, a, dan, tekst); err != nil {
@@ -307,13 +308,24 @@ func (s *VodocuvarService) UpisiIzAkta(ctx context.Context, a *models.Akt, dan t
 	return upozorenja
 }
 
+// cuvaPodrucje javlja ima li osoba u trenutku sad ijedno važeće zaduženje
+// vodočuvara na branjenom području, i kad joj je glavno na drugom
+func cuvaPodrucje(v *models.User, areaID int, sad time.Time) bool {
+	return slices.ContainsFunc(models.VazecaZaduzenja(v.Duties, sad), func(d models.Duty) bool {
+		return d.Role == models.RoleWaterGuard && d.AreaID != nil && *d.AreaID == areaID
+	})
+}
+
 // upisiAktVodocuvaru upisuje bilješku o aktu na list vodočuvara: list dana
 // od kojeg akt vrijedi, ili današnji kad za taj dan, koji je prošao, nema
 // lista ili je list tog dana prenesen iz ranije evidencije
-// (listZaUpisPrograma). List u zaključenoj knjizi se ne dira.
+// (listZaUpisPrograma). List u zaključenoj knjizi ne dira, nego vraća grešku.
 func (s *VodocuvarService) upisiAktVodocuvaru(ctx context.Context, v *models.User, a *models.Akt, dan time.Time, tekst string) error {
 	l, prenesen, err := s.listZaUpisPrograma(ctx, v, dan)
-	if err != nil || s.Arhivirana(l.Datum.In(models.Zagreb).Year()) {
+	if err != nil {
+		return err
+	}
+	if err := s.provjeriKnjigu(l.Datum, "akt nije upisan na dnevni list"); err != nil {
 		return err
 	}
 	// list za dan koji još nije počeo ostaje nacrt bez broja
