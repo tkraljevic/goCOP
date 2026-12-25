@@ -624,7 +624,7 @@ func (h *OrgHandler) HandleImportContractorsCSV(w http.ResponseWriter, r *http.R
 		}
 		postojeca := pronadjiFirmu(naziv, csvPlainText(cell(row.Polja, 2)), poOIB, poNazivu)
 		c := firmaIzCSV(row.Polja, postojeca)
-		where, err := mjestaZaUvoz(cell(row.Polja, 7), postojeca)
+		where, err := mjestaZaUvoz(perms, cell(row.Polja, 7), postojeca)
 		if err == nil {
 			err = h.org.SaveContractor(ctx, perms, c, where)
 		}
@@ -701,13 +701,21 @@ func firmaIzCSV(row []string, postojeca *models.Contractor) *models.Contractor {
 }
 
 // mjestaZaUvoz čita stupac „Gdje radi”; prazan stupac kod postojeće firme
-// ostavlja postojeća mjesta rada, a neprepoznat zapis javlja grešku.
-func mjestaZaUvoz(raw string, postojeca *models.Contractor) ([]models.ContractorAssignment, error) {
+// ostavlja postojeća mjesta rada, a neprepoznat zapis javlja grešku. Od
+// postojećih vraća samo ona koja osoba vodi: tuđa bi spremanje odbilo, a samo
+// ih ostavlja firmi.
+func mjestaZaUvoz(perms *models.UserPermissions, raw string, postojeca *models.Contractor) ([]models.ContractorAssignment, error) {
 	if strings.TrimSpace(raw) == "" {
-		if postojeca != nil {
-			return postojeca.Assignments, nil
+		if postojeca == nil {
+			return nil, nil
 		}
-		return nil, nil
+		var svoja []models.ContractorAssignment
+		for _, a := range postojeca.Assignments {
+			if perms.CanAdminister(a.SectorID, a.AreaID) {
+				svoja = append(svoja, a)
+			}
+		}
+		return svoja, nil
 	}
 	where, nepoznato := procitajMjestaRada(raw)
 	if len(nepoznato) > 0 {
