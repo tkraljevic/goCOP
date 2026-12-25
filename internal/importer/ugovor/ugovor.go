@@ -645,41 +645,18 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	}
 
 	source := filepath.Base(o.Path)
-	stvoreneVode := map[string]models.Watercourse{}
-	stvoreniNasipi := map[string]models.Structure{}
+	stv := noviStvarac(ctx, o.Deps, *area, ix)
 	for i := range rep.Locations {
 		m := &rep.Locations[i]
 		l := m.Location
 		if m.Status == StatusNew {
-			kljuc := kljucNovog(l.Name)
 			if m.Structure {
-				st, ima := stvoreniNasipi[kljuc]
-				if !ima {
-					st = models.Structure{
-						Code: fmt.Sprintf("bp%d-%s", c.AreaID, hydro.Slug(l.Name)), Name: l.Name,
-						Kind: models.StructureKindEmbankment, SectorID: area.SectorID, AreaID: c.AreaID,
-						Origin: models.StructureOriginContract,
-					}
-					if err := o.Deps.Structures.CreateStructure(ctx, &st); err != nil {
-						return rep, err
-					}
-					stvoreniNasipi[kljuc] = st
-				}
-				m.Code, m.Display = st.ID.String(), st.Name
+				m.Code, m.Display, err = stv.nasip(l)
 			} else {
-				w, ima := stvoreneVode[kljuc]
-				if !ima {
-					w = newWatercourse(l)
-					if _, taken := ix.byCode[w.Code]; taken {
-						w.Code = fmt.Sprintf("%s-bp%d", w.Code, c.AreaID)
-					}
-					if err := o.Deps.Waters.CreateWatercourse(ctx, &w); err != nil {
-						return rep, err
-					}
-					ix.addWater(w)
-					stvoreneVode[kljuc] = w
-				}
-				m.Code, m.Display = w.Code, w.OfficialName
+				m.Code, m.Display, err = stv.voda(l)
+			}
+			if err != nil {
+				return rep, err
 			}
 		}
 		// Prijedlog i dvoznačno ostaju bez veze dok ih netko ne veže
@@ -796,4 +773,58 @@ func newWatercourse(l Location) models.Watercourse {
 		Code: hydro.WatercourseCode(l.Name), OfficialName: l.Name, Name: name, Kind: kind,
 		Origin: models.WatercourseOriginContract,
 	}
+}
+
+// stvarac pamti vode i nasipe koje je jedan uvoz upravo stvorio, pa kad isti
+// naziv dođe drugi put, iskoristi isti zapis umjesto da ga stvori iznova.
+type stvarac struct {
+	ctx    context.Context
+	areaID int
+	sektor string
+	ix     *index
+	deps   Deps
+	vode   map[string]models.Watercourse
+	nasipi map[string]models.Structure
+}
+
+// noviStvarac gradi stvarac za jedan uvoz.
+func noviStvarac(ctx context.Context, d Deps, area models.Area, ix *index) *stvarac {
+	return &stvarac{ctx: ctx, areaID: area.ID, sektor: area.SectorID, ix: ix, deps: d,
+		vode: map[string]models.Watercourse{}, nasipi: map[string]models.Structure{}}
+}
+
+// nasip vrati postojeći ili upravo stvoreni nasip za lokaciju.
+func (s *stvarac) nasip(l Location) (code, display string, err error) {
+	kljuc := kljucNovog(l.Name)
+	st, ima := s.nasipi[kljuc]
+	if !ima {
+		st = models.Structure{
+			Code: fmt.Sprintf("bp%d-%s", s.areaID, hydro.Slug(l.Name)), Name: l.Name,
+			Kind: models.StructureKindEmbankment, SectorID: s.sektor, AreaID: s.areaID,
+			Origin: models.StructureOriginContract,
+		}
+		if err := s.deps.Structures.CreateStructure(s.ctx, &st); err != nil {
+			return "", "", err
+		}
+		s.nasipi[kljuc] = st
+	}
+	return st.ID.String(), st.Name, nil
+}
+
+// voda vrati postojeću ili upravo stvorenu vodu za lokaciju.
+func (s *stvarac) voda(l Location) (code, display string, err error) {
+	kljuc := kljucNovog(l.Name)
+	w, ima := s.vode[kljuc]
+	if !ima {
+		w = newWatercourse(l)
+		if _, taken := s.ix.byCode[w.Code]; taken {
+			w.Code = fmt.Sprintf("%s-bp%d", w.Code, s.areaID)
+		}
+		if err := s.deps.Waters.CreateWatercourse(s.ctx, &w); err != nil {
+			return "", "", err
+		}
+		s.ix.addWater(w)
+		s.vode[kljuc] = w
+	}
+	return w.Code, w.OfficialName, nil
 }
