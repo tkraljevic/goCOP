@@ -4,9 +4,8 @@ package repository
 // promjenom prava tek kad je računalo s ključem mreže o istom računu ili
 // dužnosti već potpisalo kasniju odluku. Ta odluka vrijedi, a zakašnjela je
 // promjena zamijenjena čim stigne. Administrator za nju nije znao kad je
-// odlučivao, pa na tom računalu, i na onom koje je poslije preuzelo ključ,
-// ostaje na popisu, s napomenom da nije provedena, dok je ne odbije ili dok se
-// ne provede.
+// odlučivao, pa na tom računalu, i na svakom koje drži ključ, ostaje na popisu,
+// s napomenom da nije provedena, dok je ne odbije ili dok se ne provede.
 //
 // Izračun prava (apply_potvrda_stanje.go) se zbog toga ne mijenja. Oduzimanje
 // se provodi novom izmjenom na računalu s ključem, koja mijenja samo ono što se
@@ -18,7 +17,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"database/sql"
-	"math"
 	"slices"
 	"strings"
 	"time"
@@ -56,40 +54,26 @@ func kasnePromjeneBaze(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, 
 }
 
 // gledateljKasnih kaže čije su odluke za zakašnjele promjene mjerodavne na
-// ovom računalu: vlastite, a na računalu koje drži ključ mreže i odluke drugih
-// računala koje je imalo prije svog prvog potpisa. Njih je donijelo računalo
-// koje je ključ držalo prije ovog, pa bi zakašnjele promjene inače ostale bez
-// ikoga tko o njima smije odlučiti. Kad ključ drže dva računala, odluku drugoga
-// koja stigne poslije gleda to drugo.
+// ovom računalu: vlastite, a na računalu koje drži ključ mreže odluke svih
+// računala. Ključ se seli i vraća, a mogu ga držati i dva računala, pa odluku
+// nije nužno donijelo ovo. Bez toga bi zakašnjela promjena mogla ostati bez
+// ikoga tko o njoj smije odlučiti.
 type gledateljKasnih struct {
 	kljuc ed25519.PublicKey
 	cvor  string
-	prije int64 // redak knjige prvog vlastitog potpisa; 0 bez ključa mreže
-}
-
-func noviGledateljKasnih(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, kljuc ed25519.PublicKey) (gledateljKasnih, error) {
-	g := gledateljKasnih{kljuc: kljuc, cvor: rec.Cvor()}
-	if !drziKljuc(potpis) {
-		return g, nil
-	}
-	err := tx.QueryRowContext(ctx, `SELECT COALESCE(MIN(rowid), ?) FROM record_versions WHERE entity = ? AND node_id = ?`,
-		int64(math.MaxInt64), EntityPotvrdePrava, g.cvor).Scan(&g.prije)
-	return g, err
+	sve   bool // gleda i odluke drugih računala
 }
 
 // kasnePromjene su zamijenjene promjene koje su stigle nakon odluke koja ih je
 // zamijenila (gledateljKasnih), a površina ih još nema. Red kojim je što
 // stiglo je red upisa u knjigu (rowid), pa ne ovisi o satu.
 func kasnePromjene(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, kljuc ed25519.PublicKey) ([]PromjenaPrava, error) {
-	g, err := noviGledateljKasnih(ctx, tx, rec, potpis, kljuc)
-	var sve []PromjenaPrava
-	if err == nil {
-		sve, err = citajPromjenePrava(ctx, tx, `p.stanje = ? AND EXISTS (
-			SELECT 1 FROM record_versions o JOIN record_versions v ON v.version_id = p.version_id
-			WHERE o.entity = ? AND o.entity_id >= p.entity || ':' || p.entity_id || ':' AND o.entity_id < p.entity || ':' || p.entity_id || ';'
-				AND (o.node_id = ? OR o.rowid < ?) AND o.rowid < v.rowid) ORDER BY p.version_id DESC`,
-			PravaZamijenjeno, EntityPotvrdePrava, g.cvor, g.prije)
-	}
+	g := gledateljKasnih{kljuc: kljuc, cvor: rec.Cvor(), sve: drziKljuc(potpis)}
+	sve, err := citajPromjenePrava(ctx, tx, `p.stanje = ? AND EXISTS (
+		SELECT 1 FROM record_versions o JOIN record_versions v ON v.version_id = p.version_id
+		WHERE o.entity = ? AND o.entity_id >= p.entity || ':' || p.entity_id || ':' AND o.entity_id < p.entity || ':' || p.entity_id || ';'
+			AND (? OR o.node_id = ?) AND o.rowid < v.rowid) ORDER BY p.version_id DESC`,
+		PravaZamijenjeno, EntityPotvrdePrava, g.sve, g.cvor)
 	var out []PromjenaPrava
 	for _, p := range sve {
 		var ostaje []string
@@ -228,8 +212,8 @@ func (g gledateljKasnih) potvrdeIza(ctx context.Context, tx *sql.Tx, p PromjenaP
 	do := od[:len(od)-1] + ";" // kao u valjaneOdluke
 	err = citajRedove(ctx, tx, `SELECT o.version_id, o.payload, o.rowid < v.rowid
 		FROM record_versions o JOIN record_versions v ON v.version_id = ?
-		WHERE o.entity = ? AND o.entity_id >= ? AND o.entity_id < ? AND (o.node_id = ? OR o.rowid < ?)`,
-		[]any{p.VersionID, EntityPotvrdePrava, od, do, g.cvor, g.prije}, func(rows *sql.Rows) error {
+		WHERE o.entity = ? AND o.entity_id >= ? AND o.entity_id < ? AND (? OR o.node_id = ?)`,
+		[]any{p.VersionID, EntityPotvrdePrava, od, do, g.sve, g.cvor}, func(rows *sql.Rows) error {
 			var id, sadrzaj string
 			var ranije bool
 			err := rows.Scan(&id, &sadrzaj, &ranije)

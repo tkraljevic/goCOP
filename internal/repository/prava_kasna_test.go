@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -429,8 +430,10 @@ func TestVidjenaPromjenaNijeKasna(t *testing.T) {
 	}
 }
 
-// Kad ključ mreže drže dva računala, zakašnjela promjena stoji na onom koje je
-// odlučilo, a nestaje kad drugo provede isto oduzimanje.
+// Kad ključ mreže drže dva računala, zakašnjela promjena stoji na oba, i na onom
+// koje nije odlučilo: odluku je moglo donijeti i računalo koje ključ više nema.
+// Bez ključa stoji samo na onom koje je odlučilo. Kad jedno provede isto
+// oduzimanje, nestane i na drugom.
 func TestKasnaUzDvaKljuca(t *testing.T) {
 	m, k, laptop, ured := mrezaSUpravom(t, "laptop-sljuka")
 	cetvrto := m.ostala[2]
@@ -450,11 +453,14 @@ func TestKasnaUzDvaKljuca(t *testing.T) {
 	if c := cekaju(t, k); len(c) != 0 {
 		t.Errorf("na računalu koje nije odlučilo stoji %+v", c)
 	}
-	if naUredu, naK := m.cekajuUzKljuc(t, ured), m.cekajuUzKljuc(t, k); len(naUredu) != 1 || len(naK) != 0 {
-		t.Errorf("uz ključ na oba računala: na onom koje je odlučilo %d, na drugom %d", len(naUredu), len(naK))
+	if naUredu, naK := m.cekajuUzKljuc(t, ured), m.cekajuUzKljuc(t, k); len(naUredu) != 1 || len(naK) != 1 {
+		t.Errorf("uz ključ na oba računala: na onom koje je odlučilo %d, na drugom %d, a treba po jedna", len(naUredu), len(naK))
 	}
 	m.izmijeniNa(t, k, u.ID, func(u *models.User) { u.IsGlobalAdmin = false })
 	razmijeniKanalom(t, m.sva())
+	if naUredu, naK := m.cekajuUzKljuc(t, ured), m.cekajuUzKljuc(t, k); len(naUredu)+len(naK) != 0 {
+		t.Errorf("poslije oduzimanja: na onom koje je odlučilo %+v, na drugom %+v", naUredu, naK)
+	}
 	m.istoNaSvima(t, "poslije oduzimanja", u, map[string]string{"is_global_admin": "0", "password_hash": "nova"})
 }
 
@@ -501,6 +507,60 @@ func TestKasnaNakonSelidbeKljuca(t *testing.T) {
 			m.istoNaSvima(t, naziv, u, map[string]string{"is_global_admin": s.zastavica, "password_hash": "nova"})
 		})
 	}
+}
+
+// Zakašnjelo oduzimanje vidi se na računalu koje sad drži ključ i kad je to
+// računalo prije zadnje odluke starog već nešto upisalo ili potpisalo, i kad se
+// ključ vratio na staro.
+func TestKasnaUzPovijestSelidbe(t *testing.T) {
+	for ime, naUredu := range map[string]func(t *testing.T, m mrezaRacunala, ured *cvor, drugi models.User){
+		"tuđa odluka upisana kao svoja": func(t *testing.T, _ mrezaRacunala, ured *cvor, _ models.User) {
+			var id, sadrzaj string
+			nuzno(t, ured.db.QueryRow(`SELECT entity_id, payload FROM record_versions WHERE entity = ? LIMIT 1`, EntityPotvrdePrava).Scan(&id, &sadrzaj))
+			nuzno(t, uTransakciji2(ured, func(tx *sql.Tx) error {
+				_, err := ured.rec.RecordPotpisan(ctxRaz, tx, EntityPotvrdePrava, id, json.RawMessage(sadrzaj))
+				return err
+			}))
+		},
+		"svoj potpis prije zadnje razmjene": func(t *testing.T, m mrezaRacunala, ured *cvor, drugi models.User) {
+			m.izmijeniNa(t, ured, drugi.ID, func(u *models.User) { u.IsActive = false })
+			_, err := PotpisiStanjePrava(ctxRaz, ured.db, ured.rec, m.potpis)
+			nuzno(t, err)
+		},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			m, k, laptop, ured := mrezaSUpravom(t)
+			u, drugi := noviAdmin("iva.ivic"), noviAdmin("mato.matic")
+			nuzno(t, m.racuni(k).CreateUser(&u, nil))
+			nuzno(t, m.racuni(k).CreateUser(&drugi, nil))
+			razmijeniKanalom(t, m.sva())
+			naUredu(t, m, ured, drugi)
+			m.izmijeniNa(t, laptop, u.ID, func(u *models.User) { u.IsGlobalAdmin = false })
+			nuzno(t, m.racuni(k).ChangePassword(u.ID, "nova"))
+			razmijeniKanalom(t, []*cvor{k, ured})
+			_, err := PotpisiStanjePrava(ctxRaz, ured.db, ured.rec, m.potpis)
+			nuzno(t, err)
+			razmijeniKanalom(t, m.sva())
+			if cc := m.cekajuUzKljuc(t, ured); len(cc) != 1 || !cc[0].Kasna || cc[0].Provodi != opisOduzetaZastavica {
+				t.Errorf("na računalu koje je preuzelo ključ stoji %+v", cc)
+			}
+		})
+	}
+	t.Run("ključ se vrati", func(t *testing.T) {
+		m, k, laptop, ured := mrezaSUpravom(t)
+		u := noviAdmin("iva.ivic")
+		nuzno(t, m.racuni(k).CreateUser(&u, nil))
+		razmijeniKanalom(t, m.sva())
+		m.izmijeniNa(t, laptop, u.ID, func(u *models.User) { u.IsActive = false })
+		r := NewUserRepository(ured.db, ured.rec)
+		r.PostaviPotpisMreze(m.potpis)
+		nuzno(t, r.ChangePassword(u.ID, "nova"))
+		razmijeniKanalom(t, []*cvor{k, ured})
+		razmijeniKanalom(t, m.sva())
+		if cc := m.cekajuUzKljuc(t, k); len(cc) != 1 || !cc[0].Kasna || cc[0].Provodi != opisIskljucen {
+			t.Errorf("na računalu kojem se ključ vratio stoji %+v", cc)
+		}
+	})
 }
 
 // Dok o istom računu čeka druga promjena, zakašnjelo oduzimanje se ne provodi.
