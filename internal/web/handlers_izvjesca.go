@@ -285,9 +285,10 @@ func (h *IzvjescaHandler) ShowNovo(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Dnevno izvješće dionice piše i predaje rukovoditelj dionice ili njegov zamjenik.", http.StatusForbidden)
 		return
 	}
-	dan := time.Now().In(models.Zagreb)
-	if t, err := time.ParseInLocation("2006-01-02", r.URL.Query().Get("dan"), models.Zagreb); err == nil {
-		dan = t
+	dan, buduci := danNovogIzvjesca(r.URL.Query().Get("dan"), time.Now())
+	if buduci {
+		redirectWith(w, r, "/izvjesca/novo?dionica="+url.QueryEscape(sec.Code), "error", "Izvješće se piše za protekli dan ili za danas, ne unaprijed.")
+		return
 	}
 	iz, err := svc.Predlozak(r.Context(), sec, dan)
 	if err != nil {
@@ -300,6 +301,20 @@ func (h *IzvjescaHandler) ShowNovo(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Izvjesce, data.Dionica, data.SmijePisati = iz, sec, true
 	h.render(w, h.tmplObr, "izvjesce_form.html", data)
+}
+
+// danNovogIzvjesca čita dan iz adrese novog izvješća; prazan ili neispravan
+// upis znači danas, a dan poslije današnjeg vraća danas s oznakom buduci=true.
+func danNovogIzvjesca(sirovo string, sada time.Time) (dan time.Time, buduci bool) {
+	danas := ponocDana(sada.In(models.Zagreb))
+	t, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(sirovo), models.Zagreb)
+	if err != nil {
+		return danas, false
+	}
+	if t.After(danas) {
+		return danas, true
+	}
+	return t, false
 }
 
 // ucitaj čita izvješće iz putanje i njegovu dionicu; nil kad ga nema ili se ne smije vidjeti

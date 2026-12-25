@@ -13,7 +13,7 @@
     <p class="page-desc">Za svaki dan dok traje obrana, po dionici; predaju se do 08:00 u podcentar. Iz njih voditelj centra slaže
       izvješće sektora.</p>
   </div>
-  {{if .Dionice}}<a href="/izvjesca/novo{{if .Sifra}}?dionica={{.Sifra}}{{end}}" class="btn btn-primary">{{icon "plus"}} Novo izvješće</a>{{end}}
+  {{if .Dionice}}<a href="/izvjesca/novo{{if and .Sifra .Dan}}?dionica={{.Sifra | urlquery}}&amp;dan={{.Dan}}{{else if .Sifra}}?dionica={{.Sifra | urlquery}}{{else if .Dan}}?dan={{.Dan}}{{end}}" class="btn btn-primary">{{icon "plus"}} Novo izvješće</a>{{end}}
 </div>
 
 
