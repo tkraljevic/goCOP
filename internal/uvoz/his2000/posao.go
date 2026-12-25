@@ -1,6 +1,8 @@
 package his2000
 
 import (
+	"bytes"
+	"encoding/csv"
 	"fmt"
 	"io"
 	"os"
@@ -399,16 +401,25 @@ func zapisiMjerenja(cilj, letva string, sva []Mjerenje) error {
 	if err := os.MkdirAll(filepath.Join(cilj, "hq"), 0o755); err != nil {
 		return err
 	}
-	var b strings.Builder
-	fmt.Fprintln(&b, "datum;vodostaj_cm;srednja_brzina_ms;protok_m3s;metoda")
-	for _, v := range sva {
-		fmt.Fprintf(&b, "%s;%s;%s;%s;%s\n", v.Datum.Format("2006-01-02"), v.Vodostaj, v.Brzina, v.Protok, v.Metoda)
-	}
 	put := filepath.Join(cilj, imeMjerenja(letva, sva))
-	if err := trajno.Zapisi(put, []byte(b.String()), 0o644); err != nil {
+	if err := trajno.Zapisi(put, mjerenjaCSV(sva), 0o644); err != nil {
 		return err
 	}
 	return makniStaraMjerenja(cilj, letva, put)
+}
+
+// mjerenjaCSV je sadržaj datoteke vodomjerenja. Metoda je komentar mjeritelja,
+// pa točka-zarez ili navodnik u njoj ide pod navodnike.
+func mjerenjaCSV(sva []Mjerenje) []byte {
+	redci := [][]string{{"datum", "vodostaj_cm", "srednja_brzina_ms", "protok_m3s", "metoda"}}
+	for _, v := range sva {
+		redci = append(redci, []string{v.Datum.Format("2006-01-02"), v.Vodostaj, v.Brzina, v.Protok, v.Metoda})
+	}
+	var b bytes.Buffer
+	w := csv.NewWriter(&b)
+	w.Comma = ';'
+	_ = w.WriteAll(redci) // pisanje u bytes.Buffer ne pada
+	return b.Bytes()
 }
 
 // makniStaraMjerenja miče datoteke vodomjerenja pod drugim rasponom u nazivu.
@@ -460,7 +471,8 @@ func procitajMjerenja(put string) ([]Mjerenje, error) {
 		if i == 0 || r == "" {
 			continue
 		}
-		d := strings.Split(r, ";")
+		// metoda je zadnji stupac, pa je sve iza četvrte točke-zareza njezino
+		d := strings.SplitN(r, ";", 5)
 		if len(d) < 5 {
 			return nil, fmt.Errorf("redak %d nije vodomjerenje", i+1)
 		}
@@ -468,9 +480,19 @@ func procitajMjerenja(put string) ([]Mjerenje, error) {
 		if err != nil {
 			return nil, fmt.Errorf("redak %d nije vodomjerenje", i+1)
 		}
-		out = append(out, Mjerenje{Datum: datum, Vodostaj: d[1], Brzina: d[2], Protok: d[3], Metoda: d[4]})
+		out = append(out, Mjerenje{Datum: datum, Vodostaj: d[1], Brzina: d[2], Protok: d[3], Metoda: procitajMetodu(d[4])})
 	}
 	return out, nil
+}
+
+// procitajMetodu čita metodu iz retka datoteke. Pod navodnicima je zapisana
+// kako jest. Bez njih je iz starije datoteke, koja je komentar prepisivala
+// onako kako ga nosi SYLK, s udvojenom točkom-zarezom.
+func procitajMetodu(s string) string {
+	if n := len(s); n >= 2 && s[0] == '"' && s[n-1] == '"' {
+		return strings.ReplaceAll(s[1:n-1], `""`, `"`)
+	}
+	return bezUdvojenih(s)
 }
 
 // spojiMjerenja slaže stara i nova mjerenja po datumu, isto mjerenje zapisuje

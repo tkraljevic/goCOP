@@ -237,3 +237,43 @@ func TestMakniStaraMjerenjaGreske(t *testing.T) {
 		}
 	})
 }
+
+// Komentar mjeritelja s točkom-zarezom ili navodnikom ostaje cijeli, a isti
+// izvoz uvezen ponovno ne udvostručuje mjerenje, ni kad je datoteka u arhivi
+// starija i komentar u njoj stoji bez navodnika.
+func TestMjerenjeSTockomZarezomUKomentaru(t *testing.T) {
+	sylk := func(komentar string) Datoteka {
+		return Datoteka{Ime: "mjerenja.xls", Sadrzaj: cp("ID;PWXL;N;E\r\n" +
+			"C;Y1;X1;K\"Datum mjerenja\"\r\nC;X2;K\"Protok\"\r\nC;X3;K\"Srednja brzina\"\r\nC;X4;K\"Vodostaj\"\r\nC;X5;K\"Komentar\"\r\n" +
+			"C;Y2;X1;K43565\r\nC;X2;K250\r\nC;X3;K0.84\r\nC;X4;K120\r\nC;X5;K\"" + komentar + "\"\r\nE\r\n")}
+	}
+	const zaglavlje, mjerenje = "datum;vodostaj_cm;srednja_brzina_ms;protok_m3s;metoda\n", "2019-04-10;120;0,84;250,0;"
+	for _, s := range []struct{ komentar, zapis, stariZapis string }{
+		{"ADCP", "ADCP", "ADCP"},
+		{"ADCP;; lijeva obala", `"ADCP; lijeva obala"`, "ADCP;; lijeva obala"},
+		{"ADCP; lijeva obala", `"ADCP; lijeva obala"`, "ADCP; lijeva obala"},
+		{`krilo "malo";; s mosta`, `"krilo ""malo""; s mosta"`, `krilo "malo";; s mosta`},
+		{"", "", ""},
+	} {
+		t.Run(s.komentar, func(t *testing.T) {
+			cilj := t.TempDir()
+			put := filepath.Join(cilj, "hq", "uzorak_vodomjerenja_2019-2019.csv")
+			uvezi := func() {
+				t.Helper()
+				p := &Posao{Cilj: cilj, Letva: "uzorak"}
+				if preskoceno, err := p.Uvezi([]Datoteka{sylk(s.komentar)}); err != nil || len(preskoceno) != 0 {
+					t.Fatalf("preskočeno %v, greška %v", preskoceno, err)
+				}
+				if got, zelim := procitajDatoteku(t, put), zaglavlje+mjerenje+s.zapis+"\n"; got != zelim {
+					t.Errorf("zapisano:\n%s\nočekivano:\n%s", got, zelim)
+				}
+			}
+			uvezi()
+			uvezi()
+			if err := os.WriteFile(put, []byte(zaglavlje+mjerenje+s.stariZapis+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			uvezi()
+		})
+	}
+}
