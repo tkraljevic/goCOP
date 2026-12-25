@@ -61,14 +61,15 @@ type PotpisnikIzvoza struct {
 
 // ZaglavljeIzvoza je ono što na listu stoji iznad tablice i ispod nje
 type ZaglavljeIzvoza struct {
-	Organizacija string // Hrvatske vode
-	Odjel        string // Vodnogospodarski odjel za Dunav i donju Dravu, Osijek
-	Centar       string // COP Osijek
-	Sektor       string // B
-	Mjesto       string // Osijek
-	Datum        time.Time
-	Potpisnici   []PotpisnikIzvoza
-	LogoPNG      []byte
+	Organizacija  string // Hrvatske vode
+	Odjel         string // Vodnogospodarski odjel za Dunav i donju Dravu, Osijek
+	Centar        string // COP Osijek
+	Sektor        string // B
+	Mjesto        string // Osijek
+	Datum         time.Time
+	Potpisnici    []PotpisnikIzvoza
+	LogoPNG       []byte
+	koefTerenaRRV *float64 // koeficijent redovnog radnog vremena na terenu iz postavki; nil = zadani IORS2026
 }
 
 // ZaglavljeIzvozaDnevnika skuplja ono što na dokumentu stoji o organizaciji: nazive
@@ -136,12 +137,15 @@ func (h *JournalsHandler) IzvoziObracun(w http.ResponseWriter, r *http.Request) 
 	}
 	od, do := h.razdobljeObracuna(r, j)
 	postavke := h.postavkeObracuna()
-	obr, err := h.journals.Obracun(r.Context(), j, od, do, postavke.Kalendar(r.Context()), postavke.Koeficijenti(r.Context()), h.naziviPodrucja(j.CentarSektor))
+	koef := postavke.Koeficijenti(r.Context())
+	obr, err := h.journals.Obracun(r.Context(), j, od, do, postavke.Kalendar(r.Context()), koef, h.naziviPodrucja(j.CentarSektor))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	z := h.ZaglavljeIzvozaDnevnika(j)
+	koefTerena := koef[obracun.Teren][obracun.RRV]
+	z.koefTerenaRRV = &koefTerena
 	knjiga := KnjigaObracuna(obr, postavke.RadnoVrijeme(r.Context()), z, od, do.AddDate(0, 0, -1))
 	ime := fmt.Sprintf("Obracun_sati_%s_%s_%s.xlsx", service.OznakaIzNaziva(z.Centar), od.Format("2006-01-02"), do.AddDate(0, 0, -1).Format("2006-01-02"))
 	posaljiXLSX(w, ime, knjiga)
@@ -432,7 +436,7 @@ func KnjigaObracuna(obr service.Obracun, rv obracun.RadnoVrijeme, z ZaglavljeIzv
 		ukAdresa := xlsxw.Adresa(cY, l.Redak()-1)
 		l.Dodaj()
 		napomenaLista(l, "Bruto satnicu po osobi upisuje računovodstvo iz prošle plaće u stupac „satnica“; iznosi se izračunaju sami. "+
-			"Sati radnog dana su prekovremeni ("+rv.DnevniTekst()+"); redovno radno vrijeme "+rv.Tekst()+" nije sat, ali na terenu ulazi u obračunske s koeficijentom 0,2. "+
+			"Sati radnog dana su prekovremeni ("+rv.DnevniTekst()+"); redovno radno vrijeme "+rv.Tekst()+" nije sat, ali na terenu ulazi u obračunske s koeficijentom "+koeficijentTerenaRRV(z.koefTerenaRRV)+". "+
 			"Obračunski sati zaokruženi su po razredu na pola sata, sredina djelatniku. Nedjelja se obračunava kao blagdan.", stupaca, 30)
 		potpisiLista(l, z, stupaca, z.Potpisnici)
 		listovi = append(listovi, zbrojLista{naziv, l.Naziv, brutoAdresa, doprAdresa, ukAdresa})
@@ -492,6 +496,16 @@ func KnjigaObracuna(obr service.Obracun, rv obracun.RadnoVrijeme, z ZaglavljeIzv
 		}
 	}
 	return k
+}
+
+// koeficijentTerenaRRV vraća koeficijent redovnog radnog vremena na terenu
+// zapisan po hrvatski (npr. „0,2”, „0,35”).
+func koeficijentTerenaRRV(k *float64) string {
+	v := obracun.IORS2026[obracun.Teren][obracun.RRV]
+	if k != nil {
+		v = *k
+	}
+	return strings.ReplaceAll(strconv.FormatFloat(v, 'f', -1, 64), ".", ",")
 }
 
 // napomenaRekapitulacije je napomena ispod zbroja rekapitulacije, s
