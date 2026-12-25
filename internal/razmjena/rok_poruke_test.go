@@ -39,14 +39,16 @@ func sporiPar(t *testing.T, brzina int) (pozivatelj, primatelj *Conn) {
 	return c, d
 }
 
-// pomalo ponavlja radnju svakih razmak do kraja testa
-func pomalo(t *testing.T, razmak time.Duration, radnja func()) {
+// pomalo ponavlja čitanje ili pisanje svakih razmak do greške ili kraja testa
+func pomalo(t *testing.T, razmak time.Duration, radnja func() (int, error)) {
 	t.Helper()
 	kraj := make(chan struct{})
 	t.Cleanup(func() { close(kraj) })
 	go func() {
 		for {
-			radnja()
+			if _, err := radnja(); err != nil {
+				return // druga strana je prekinula vezu; ishod provjerava ona
+			}
 			select {
 			case <-kraj:
 				return
@@ -118,7 +120,7 @@ func TestRazgovorImaNajduljeTrajanje(t *testing.T) {
 	uMjehuru(t, func(t *testing.T) {
 		a, b := sporiPar(t, 0)
 		pocetak := time.Now()
-		pomalo(t, mirCitanja/2, func() { _, _ = b.raw.Write([]byte(" ")) }) // ishod vidi druga strana
+		pomalo(t, mirCitanja/2, func() (int, error) { return b.raw.Write([]byte(" ")) })
 		_, err := a.Receive()
 		if proslo := time.Since(pocetak).Round(time.Second); !errors.Is(err, os.ErrDeadlineExceeded) || proslo != najduljiRazgovor {
 			t.Errorf("primanje: %v nakon %v", err, proslo)
@@ -128,7 +130,7 @@ func TestRazgovorImaNajduljeTrajanje(t *testing.T) {
 		a, b := sporiPar(t, 0)
 		pocetak := time.Now()
 		komad := make([]byte, 3*komadPisanja) // TLS čita unaprijed, pa manji komad ne bi oslobodio mjesto svaki put
-		pomalo(t, mirPisanja/2, func() { _, _ = io.ReadFull(b.raw, komad) }) // ishod vidi druga strana
+		pomalo(t, mirPisanja/2, func() (int, error) { return io.ReadFull(b.raw, komad) })
 		err := a.Send(velikaPoruka(t, 16<<20))
 		if proslo := time.Since(pocetak).Round(time.Second); !errors.Is(err, os.ErrDeadlineExceeded) || proslo != najduljiRazgovor {
 			t.Errorf("slanje: %v nakon %v", err, proslo)
@@ -141,7 +143,7 @@ func TestRazgovorImaNajduljeTrajanje(t *testing.T) {
 func TestOdbijanjeNeProduzujeRok(t *testing.T) {
 	uMjehuru(t, func(t *testing.T) {
 		a, b := sporiPar(t, 0)
-		pomalo(t, time.Second, func() { _, _ = b.raw.Write([]byte(" ")) }) // ishod vidi druga strana
+		pomalo(t, time.Second, func() (int, error) { return b.raw.Write([]byte(" ")) })
 		pocetak := time.Now()
 		odbijURoku(a, KodZauzet, RazlogZauzet, 10*time.Second)
 		if proslo := time.Since(pocetak).Round(time.Second); proslo != 10*time.Second {
