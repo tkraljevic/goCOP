@@ -48,6 +48,7 @@ func (r Report) Ispis() string {
 			razdoblje(l.Novo), rasponCm(l.Najmanje, l.Najvise)})
 	}
 	tablica(&b, retci)
+	r.ispisBezLetve(&b)
 	popis(&b, "Preskočeno, nije u goCOP-u", brojevi(r.Unmapped))
 	popis(&b, "Obrisano u goCOP-u, ne vraća se", r.ObrisanoIzRegistra)
 	popis(&b, "Uvezeno prije, u goCOP-u ostaje kako jest", prvih(r.Razlike))

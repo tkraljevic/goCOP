@@ -234,10 +234,12 @@ func TestNaredbaUvozaBP16Greske(t *testing.T) {
 	}
 }
 
-// Kad fotografije ili zbirke s vremenom dana u mapi nema, upis ne kreće, a
-// uz zastavicu ide bez njih.
+// Kad fotografije ili zbirke s vremenom dana u mapi nema, ili vodostaj nema
+// letvu, upis ne kreće, a uz zastavicu ide bez njih.
 func TestNaredbaUvozaBP16BezDatoteka(t *testing.T) {
-	bezVremena, uzSliku := zbirkeBP16(), zbirkeBP16()
+	bezVremena, uzSliku, bezLetve := zbirkeBP16(), zbirkeBP16(), zbirkeBP16()
+	bezLetve["ustave"] = `[{"id":1,"naziv":"Ustava Primjer","status":"published"}]`
+	bezLetve["vodostaji_na_ustavama"] = `[{"id":1,"ustava":1,"datum":"2025-09-04","vrijeme":"07:00:00","vodostaj_uzvodni":150,"vodostaj_nizvodni":null,"zapornica":"z"}]`
 	delete(bezVremena, "vrijeme_za_list")
 	uzSliku["evidencije_obilaska"] = strings.Replace(uzSliku["evidencije_obilaska"], `"id_obilasci":1`, `"id_obilasci":1,"foto_1":"nema-slike"`, 1)
 	uzSliku["obavijesti_sa_terena"] = strings.Replace(uzSliku["obavijesti_sa_terena"], `"id":1`, `"id":1,"slika_1":"nema-slike"`, 1)
@@ -251,6 +253,7 @@ func TestNaredbaUvozaBP16BezDatoteka(t *testing.T) {
 		{"prijave", "prijave", "-bp16-bez-fotografija", uzSliku, zastaviceBP16{importBP16Prijave: true}, func(z *zastaviceBP16) { z.bezFotografija = true }},
 		{"obilasci bez vremena", "vodocuvarski_zadaci", "-bp16-bez-vremena", bezVremena, zastaviceBP16{importBP16Obilasci: true}, func(z *zastaviceBP16) { z.bezVremena = true }},
 		{"dnevnici bez vremena", "journal_entries", "-bp16-bez-vremena", bezVremena, zastaviceBP16{importBP16Journals: true}, func(z *zastaviceBP16) { z.bezVremena = true }},
+		{"vodostaji bez letve", "readings", "-bp16-bez-letve", bezLetve, zastaviceBP16{importBP16: true, bp16Objekti: true}, func(z *zastaviceBP16) { z.bezLetve = true }},
 	} {
 		t.Run(n.ime, func(t *testing.T) {
 			zapisnik := dnevnikTesta(t)

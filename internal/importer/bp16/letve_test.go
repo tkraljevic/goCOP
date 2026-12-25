@@ -83,6 +83,7 @@ func TestUvozBP16VodostajBezLetveSeIspise(t *testing.T) {
 		"vodostaji_na_ustavama": raw(
 			`{"id":1,"ustava":1,"datum":"2025-06-01","vrijeme":"08:00:00","vodostaj_uzvodni":150,"vodostaj_nizvodni":90,"zapornica":"z"}`),
 	}}
+	deps.BezLetve = true
 	for _, suho := range []bool{true, false} {
 		deps.DryRun = suho
 		rep, err := Run(ctx, src, deps)
@@ -113,5 +114,46 @@ func TestUvozBP16VodostajBezLetveSeIspise(t *testing.T) {
 	}
 	if got := nazivStrane(*o, true); got != "CS Probni (vanjska strana)" {
 		t.Errorf("druga strana crpne stanice: %q", got)
+	}
+}
+
+// Upis staje dok neki vodostaj objekta nema letvu, i to prije prve promjene:
+// ni nova letva se ne upiše. Prije je zapornica upisana bez vodostaja, a kad
+// je letva poslije povezana, vodostaj se više nije mogao dodati.
+func TestUvozBP16StajeBezLetve(t *testing.T) {
+	baza, deps := registarLetvi(t)
+	ctx := context.Background()
+	src := probniIzvor{zbirke: map[string][]json.RawMessage{
+		"ustave":           raw(`{"id":1,"naziv":"Ustava Probna","status":"published"}`),
+		"vodomjerna_letva": raw(`{"id":1,"naziv":"Dunav - Budapest (HU)"}`),
+		"vodostaji_na_ustavama": raw(
+			`{"id":1,"ustava":1,"datum":"2025-06-01","vrijeme":"08:00:00","vodostaj_uzvodni":150,"vodostaj_nizvodni":90,"zapornica":"z"}`,
+			`{"id":2,"ustava":1,"datum":"2025-06-02","vrijeme":"08:00:00","vodostaj_uzvodni":151,"zapornica":"z"}`),
+		"ostali_vodostaji": raw(`{"id":1,"vodomjer":1,"datum":"2025-06-01","vrijeme":"07:00:00","vodostaj":310}`),
+	}}
+	verzija := brojVerzija(t, baza)
+	_, err := Run(ctx, src, deps)
+	if err == nil || !strings.HasPrefix(err.Error(), "vodostaja bez letve u goCOP-u: 3 (Ustava Probna (nizvodno): 1, Ustava Probna (uzvodno): 2). Poveži objekt s letvom") ||
+		!strings.HasSuffix(err.Error(), "dodaj zastavicu -bp16-bez-letve") {
+		t.Fatalf("upis bez letve: %v", err)
+	}
+	if n := brojVerzija(t, baza); n != verzija {
+		t.Errorf("prije zastoja je upisano %d verzija", n-verzija)
+	}
+
+	// letva je povezana s objema stranama, pa upis prođe
+	o, err := deps.Structures.GetByCode(ctx, "bp16-ustava-probna")
+	if err != nil || o == nil {
+		t.Fatal(err)
+	}
+	o.StationID, o.StationDownID = letvaID("probna-uzv"), letvaID("vezana-rucno")
+	if err := deps.Structures.UpdateStructure(ctx, o); err != nil {
+		t.Fatal(err)
+	}
+	if rep, err := Run(ctx, src, deps); err != nil || rep.Inserted != 3 || len(rep.BezLetve) != 0 {
+		t.Fatalf("poslije povezivanja: %s, %v", rep.Summary(), err)
+	}
+	if l := ocitanjaLetve(t, deps, "probna-uzv"); len(l) != 2 {
+		t.Errorf("na letvi je %d očitanja", len(l))
 	}
 }

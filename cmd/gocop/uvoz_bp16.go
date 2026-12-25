@@ -67,6 +67,7 @@ type zastaviceBP16 struct {
 	directusEnv        string
 	bezFotografija     bool
 	bezVremena         bool
+	bezLetve           bool
 }
 
 // dodajZastaviceBP16 upiše zastavice uvoza iz BP16 u fs; -upisi je zajednička
@@ -80,6 +81,7 @@ func (z *zastaviceBP16) dodajZastaviceBP16(fs *flag.FlagSet) {
 	fs.StringVar(&z.bp16Dir, "bp16-dir", "", "Uvoz iz mape s ranije skinutim zbirkama (<zbirka>.json) i fotografijama (assets/<oznaka>) umjesto iz Directusa")
 	fs.BoolVar(&z.bezFotografija, "bp16-bez-fotografija", false, "Uvoz BP16 iz mape: upiši obilaske i prijave i kad neke fotografije nedostaju")
 	fs.BoolVar(&z.bezVremena, "bp16-bez-vremena", false, "Uvoz BP16: uvezi obilaske i dnevnike i kad zbirke vrijeme_za_list nema")
+	fs.BoolVar(&z.bezLetve, "bp16-bez-letve", false, "Uvoz BP16: upiši očitanja i kad neki objekt nema letvu; njegovi se vodostaji ne prenose")
 	fs.StringVar(&z.directusEnv, "directus-env", "", "Datoteka s DIRECTUS_URL i DIRECTUS_TOKEN (zadano ~/.config/gocop/directus.env)")
 }
 
@@ -317,7 +319,7 @@ func uveziLetveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Iz
 	readingRepo, stationRepo, structureRepo := o.ocitanja, o.postaje, o.objekti
 	rep, err := bp16.Run(context.Background(), src, bp16.Deps{
 		Readings: readingRepo, Stations: stationRepo, Structures: structureRepo, Knjiga: o.knjiga, Log: log.Printf,
-		DryRun: !z.csvWrite, StvoriObjekte: z.bp16Objekti,
+		DryRun: !z.csvWrite, StvoriObjekte: z.bp16Objekti, BezLetve: z.bezLetve,
 	})
 	return rep, err
 }

@@ -194,6 +194,7 @@ type Deps struct {
 	// istom šifrom kakvu daje sjeme (bp16-…), i veže je na letve istog
 	// imena. Bez toga se njihova očitanja preskaču.
 	StvoriObjekte bool
+	BezLetve      bool // upiši i kad neka strana objekta u goCOP-u nema letvu
 }
 
 // Report je sažetak jednog uvoza
@@ -223,17 +224,18 @@ type Report struct {
 	// isto kao uvoz.
 	IzvanRaspona int
 	Odbaceno     int
-	// BezLetve su vodostaji objekata koji nisu upisani jer strana objekta u
-	// goCOP-u nema letvu, po objektu i strani. Prazno su zapisi koji osim
+	// BezLetve su vodostaji objekata koji se ne upisuju jer strana objekta u
+	// goCOP-u nema letvu, po objektu i strani. Dok ih ima, upis staje. Prazno su zapisi koji osim
 	// takvog vodostaja nisu imali ništa, pa nisu upisani.
-	BezLetve    map[string]int
-	Prazno      int
-	Unmapped    map[string]int
-	Upozorenja  []string // primjedbe na izvoz koje uvoz ne prekidaju
-	DryRun      bool     // pregled: ništa nije upisano
-	poLetvi     map[kljucLetve]*RedakLetve
-	NewStations []string
-	NoviObjekti []string
+	BezLetve      map[string]int
+	Prazno        int
+	smijeBezLetve bool // upis je dopušten i s takvim vodostajima
+	Unmapped      map[string]int
+	Upozorenja    []string // primjedbe na izvoz koje uvoz ne prekidaju
+	DryRun        bool     // pregled: ništa nije upisano
+	poLetvi       map[kljucLetve]*RedakLetve
+	NewStations   []string
+	NoviObjekti   []string
 	// DopunjeniPogoni su crpne stanice kojima su prazni kapacitet, vodostaji
 	// pogona ili kota nule dopunjeni iz evidencije
 	DopunjeniPogoni []string
@@ -422,12 +424,12 @@ func sourceFor(note string) string {
 // Run izvodi uvoz: pročita šifrarnike, preslika ih na naše registre, pa
 // očitanja upiše u serijama po 1000 s verzijama u knjizi
 func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
-	rep := Report{Unmapped: map[string]int{}, BezLetve: map[string]int{}, DryRun: deps.DryRun, poLetvi: map[kljucLetve]*RedakLetve{}}
+	rep := Report{Unmapped: map[string]int{}, BezLetve: map[string]int{}, smijeBezLetve: deps.BezLetve, DryRun: deps.DryRun, poLetvi: map[kljucLetve]*RedakLetve{}}
 	logf := deps.Log
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
-	zbirke, upozorenja, err := procitaj(ctx, src, zbirkeOcitanja, false)
+	zbirke, upozorenja, err := procitajOcitanja(ctx, src, deps)
 	rep.Upozorenja = upozorenja
 	if err != nil {
 		return rep, err

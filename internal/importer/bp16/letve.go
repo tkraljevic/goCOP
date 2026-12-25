@@ -2,7 +2,9 @@ package bp16
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"gocop/internal/models"
@@ -131,14 +133,74 @@ func nazivStrane(st models.Structure, druga bool) string {
 	return st.Name + " (" + strane[0] + ")"
 }
 
-// opisBezLetve je dio sažetka o vodostajima bez letve; prazan kad ih nema
-func (r Report) opisBezLetve() string {
+// brojBezLetve je koliko vodostaja nema letvu
+func (r Report) brojBezLetve() int {
 	n := 0
 	for _, broj := range r.BezLetve {
 		n += broj
 	}
+	return n
+}
+
+// opisBezLetve je dio sažetka o vodostajima bez letve; prazan kad ih nema
+func (r Report) opisBezLetve() string {
+	n := r.brojBezLetve()
 	if n == 0 {
 		return ""
 	}
 	return fmt.Sprintf(", vodostaja bez letve u goCOP-u %d (zapisa bez ičega drugog %d)", n, r.Prazno)
+}
+
+// ispisBezLetve nabraja strane objekata bez letve, a u pregledu kaže i da
+// upis zbog njih staje
+func (r Report) ispisBezLetve(b *strings.Builder) {
+	popis(b, "Vodostaji bez letve", brojevi(r.BezLetve))
+	if r.DryRun && !r.smijeBezLetve && len(r.BezLetve) > 0 {
+		popis(b, "Upozorenje", []string{"dok ima vodostaja bez letve, upis neće krenuti. " + uputaBezLetve})
+	}
+}
+
+const uputaBezLetve = "Poveži objekt s letvom u goCOP-u (objekt kojeg ondje još nema prvo upiši), pa ponovi naredbu; " +
+	"poslije upisa ti se vodostaji više ne dopunjavaju. Ako letve nema, dodaj zastavicu -bp16-bez-letve"
+
+// zaprekaLetve zaustavlja upis dok ima vodostaja bez letve
+func (r Report) zaprekaLetve() error {
+	if len(r.BezLetve) == 0 {
+		return nil
+	}
+	return fmt.Errorf("vodostaja bez letve u goCOP-u: %d (%s). %s", r.brojBezLetve(), strings.Join(brojevi(r.BezLetve), ", "), uputaBezLetve)
+}
+
+// zapamcenIzvor čita svaku zbirku iz izvora jednom
+type zapamcenIzvor struct {
+	Source
+	zbirke map[string][]json.RawMessage
+}
+
+func (z zapamcenIzvor) Items(ctx context.Context, ime string) ([]json.RawMessage, error) {
+	if zapisi, ima := z.zbirke[ime]; ima {
+		return zapisi, nil
+	}
+	zapisi, err := z.Source.Items(ctx, ime)
+	if err == nil {
+		z.zbirke[ime] = zapisi
+	}
+	return zapisi, err
+}
+
+// procitajOcitanja čita i provjerava zbirke očitanja. Prije upisa napravi i
+// pregled nad istim zapisima, pa upis stane prije prve promjene kad neki
+// vodostaj nema letvu: očitanje se uvozi jednom i poslije se ne dopunjava.
+func procitajOcitanja(ctx context.Context, src Source, deps Deps) (procitano, []string, error) {
+	izvor := zapamcenIzvor{src, map[string][]json.RawMessage{}}
+	p, upozorenja, err := procitaj(ctx, izvor, zbirkeOcitanja, false)
+	if err != nil || deps.DryRun || deps.BezLetve {
+		return p, upozorenja, err
+	}
+	deps.DryRun, deps.Log = true, nil
+	pregled, err := Run(ctx, izvor, deps)
+	if err != nil {
+		return nil, upozorenja, err
+	}
+	return p, upozorenja, pregled.zaprekaLetve()
 }

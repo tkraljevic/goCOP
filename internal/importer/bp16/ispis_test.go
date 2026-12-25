@@ -33,9 +33,16 @@ func TestIspisUvozaOcitanja(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(suho.Ispis(), "Vodostaji bez letve: CS Sama (unutarnja strana): 1\nUpozorenje: dok ima vodostaja bez letve, upis neće krenuti.") {
+		t.Errorf("pregled ne najavi da upis staje:\n%s", suho.Ispis())
+	}
+	deps.BezLetve = true
 	rep, err := Run(ctx, src, deps)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(rep.Ispis(), "Vodostaji bez letve: CS Sama (unutarnja strana): 1\nPreskočeno") {
+		t.Errorf("uvoz:\n%s", rep.Ispis())
 	}
 	if !strings.HasPrefix(suho.Ispis(), "PREGLED, ništa nije upisano. Vodostaji iz BP16. Za upis ponovi naredbu s -upisi.\npročitano 8, za upis 6,") {
 		t.Errorf("pregled:\n%s", suho.Ispis())

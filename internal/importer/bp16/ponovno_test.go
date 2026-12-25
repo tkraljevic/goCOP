@@ -221,6 +221,7 @@ func TestPonovniUvozOcitanjaCuvaRadUGoCOPu(t *testing.T) {
 			`{"id":1,"vodomjer":1,"datum":"2025-06-01","vrijeme":"07:00:00","vodostaj":310}`,
 			`{"id":2,"vodomjer":1,"datum":"2025-06-02","vrijeme":"07:00:00","vodostaj":320}`),
 	}}
+	deps.BezLetve = true
 	if rep := dvaputUvezi(t, src, deps); rep.Inserted != 3 {
 		t.Fatalf("prvi uvoz: %s", rep.Summary())
 	}
