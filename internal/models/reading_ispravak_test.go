@@ -1,6 +1,7 @@
 package models
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -69,6 +70,51 @@ func TestStanjeIspravka(t *testing.T) {
 		if s.CekaRucnoNakonIspada() || s.TekstNakonIspada() != "" {
 			t.Errorf("ne čeka ručno nakon ispada: %+v", s)
 		}
+	}
+}
+
+// Od dva stanja iste letve vrijedi ono po kojem se čeka dulje: ono koje
+// čeka, a kad čekaju oba, ono od ranije. Inače ostaje prvo.
+func TestStanjeKojeCekaDulje(t *testing.T) {
+	kad := time.Date(2026, 12, 8, 4, 0, 0, 0, time.UTC)
+	razlika := func(h int) StanjeIspravka {
+		return StanjeIspravka{ImaRucno: true, RucnoKad: kad.Add(time.Duration(h) * time.Hour), RucnoCm: 312, SirovoCm: 355}
+	}
+	nista := StanjeIspravka{RucnoKad: kad}
+	for _, s := range []struct {
+		ime               string
+		prvo, drugo, htio StanjeIspravka
+	}{
+		{"čeka samo prvo", razlika(0), nista, razlika(0)},
+		{"čeka samo drugo", nista, razlika(0), razlika(0)},
+		{"drugo čeka od ranije", razlika(5), razlika(2), razlika(2)},
+		{"prvo čeka od ranije", razlika(2), razlika(5), razlika(2)},
+		{"ne čeka nijedno", nista, StanjeIspravka{}, nista},
+	} {
+		if got := s.prvo.IliDulje(s.drugo); got != s.htio {
+			t.Errorf("%s: %+v, želim %+v", s.ime, got, s.htio)
+		}
+	}
+}
+
+// Ručna iz vremena kvara se ne računaju: pamti se najnovije, a rečenica o
+// njemu stoji dok je novije od zadnjeg koje se računa. Letva kojoj su sva
+// ručna iz kvara nije letva bez ručnih.
+func TestRucnoIzKvaraUStanju(t *testing.T) {
+	kad := time.Date(2026, 12, 8, 4, 0, 0, 0, time.UTC)
+	s := StanjeIspravka{PomakCm: -30, IspadOd: kad.Add(-30 * time.Hour), IspadDo: kad.Add(-20 * time.Hour), RucnoStaro: true}
+	if s.TekstUKvaru() != "" || !strings.Contains(s.TekstBezRucnog(), "a ručnog očitanja nema.") {
+		t.Errorf("bez ručnog: %q %q", s.TekstUKvaru(), s.TekstBezRucnog())
+	}
+	s.PreskociRucno(kad)
+	s.PreskociRucno(kad.Add(-time.Hour))
+	if s.TekstUKvaru() != " Ručno očitanje od 8. 12. u 05:00 ne računa se, jer je uređaj tada bio u kvaru." ||
+		!strings.Contains(s.TekstBezRucnog(), "a ručnog očitanja izvan kvara nema.") {
+		t.Errorf("sva ručna iz kvara: %q %q", s.TekstUKvaru(), s.TekstBezRucnog())
+	}
+	s.RucnoKad = kad.Add(time.Hour)
+	if s.TekstUKvaru() != "" {
+		t.Errorf("novije ručno se računa: %q", s.TekstUKvaru())
 	}
 }
 

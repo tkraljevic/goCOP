@@ -97,6 +97,19 @@ func TestPreneseniRetci(t *testing.T) {
 	}
 }
 
+// Krivih 500 cm živog izvora u stablu je zamijenila službena vrijednost, a
+// redak s rasponom je ostao. Ista službena vrijednost drugog izvora je dobra,
+// pa ne dobiva preneseni redak.
+func TestPreneseniUzRaspon(t *testing.T) {
+	koren, _ := stabloSDojavama(t)
+	do, kriva := satAljmasa(2), 500.0
+	k := KvarPrograma{Letva: "aljmas", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: satAljmasa(2), Do: &do,
+		Najmanje: &kriva, Najvise: &kriva, Razlog: RazlogSkok}
+	if preneseni, err := PreneseniRetci(koren, "aljmas", []KvarPrograma{k}, Prijenos{Ziv: samoZivi}); err != nil || len(preneseni) > 0 {
+		t.Errorf("preneseni: %+v %v", preneseni, err)
+	}
+}
+
 // Uz oznaku koja traje zadnji preneseni redak nema kraja kad je i zadnji
 // zapis drugog izvora isti; inače ima kraj.
 func TestPreneseniRetciOznakeKojaTraje(t *testing.T) {

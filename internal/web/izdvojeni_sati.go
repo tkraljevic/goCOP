@@ -17,7 +17,7 @@ import (
 // arhive jer je mjerni uređaj bio u kvaru, i zašto. Najviše tri razdoblja,
 // najnovije prvo. Razlog je ručna oznaka (operater) ili redak popisa
 // kvarova programa (susjedna letva, vrijednosti koje čekaju ručno
-// očitanje). Računalo koje razlog ne zna, npr. ono koje arhivu samo prima,
+// očitanje, skok, obrisano očitanje). Računalo koje razlog ne zna, npr. ono koje arhivu samo prima,
 // piše da je uređaj bio u kvaru. Razlog se gleda po stvarnom vremenu
 // očitanja, a sat je očitanje zaokruženo na najbliži puni sat, tek za
 // prikaz. Izdvojeno ručno očitanje (procjena, voda preko letve, nepouzdano,
@@ -34,6 +34,17 @@ const razlogUredjaja = "mjerni uređaj je bio u kvaru"
 
 // razlogRucnog piše se za izdvojeno ručno očitanje (arhiva.RucniIzvor).
 const razlogRucnog = "ručno očitanje nije izmjereno ili nije pouzdano"
+
+// razlogObrisanog piše se za očitanje koje je u programu obrisano,
+// ispražnjeno ili označeno kao loše. Uz njega ne piše da sat nije obrisan (krajNatpisa).
+const razlogObrisanog = "očitanje je u programu obrisano, ostalo bez vodostaja ili označeno kao nepouzdano"
+
+// razloziPopisa su tekstovi razloga iz popisa kvarova programa koji ne
+// ovise ni o čemu drugom.
+var razloziPopisa = map[string]string{
+	arhiva.RazlogSkok:     "vrijednost uređaja naglo je odskočila, previsoka je za ovu letvu ili čeka da je potvrdi iduće očitanje",
+	arhiva.RazlogObrisano: razlogObrisanog,
+}
 
 // SetStabloArhive daje rukovatelju stablo s izvornim datotekama arhive, u
 // kojem stoji popis kvarova programa; prazno na računalu koje samo prima
@@ -76,7 +87,8 @@ func (h *ReadingsHandler) izdvojeniSati(ctx context.Context, st *models.Station,
 	}
 	popis, err := h.popisPrograma()
 	popis = retciLetve(popis, st.Code, od)
-	razlozi := slices.Concat(razloziOznaka(oznake, sada), h.razloziSusjeda(ctx, popis, sada), razloziCekanja(popis, ceka, sada))
+	razlozi := slices.Concat(razloziOznaka(oznake, sada), h.razloziSusjeda(ctx, popis, sada), razloziCekanja(popis, ceka, sada),
+		razloziIzPopisa(popis, sada))
 	s := h.skrivanjeZa(st.Code, popis, oznake, ceka, procitane && err == nil, od, sada)
 	return natpisiIzdvojenih(razdoblja(ocitanja, razlozi, s))
 }
@@ -121,6 +133,18 @@ func razloziCekanja(popis []arhiva.KvarPrograma, ceka models.CekanjeRucnog, sada
 	for _, k := range popis {
 		if models.JeCekanje(k.Razlog) {
 			out = append(out, razlogKvara{od: k.Od, do: krajIliSada(k.Do, sada), tekst: models.StanjeCekanja(k.Razlog).Napomena()})
+		}
+	}
+	return out
+}
+
+// razloziIzPopisa su retci popisa programa sa stalnim tekstom razloga
+// (razloziPopisa).
+func razloziIzPopisa(popis []arhiva.KvarPrograma, sada time.Time) []razlogKvara {
+	var out []razlogKvara
+	for _, k := range popis {
+		if tekst := razloziPopisa[k.Razlog]; tekst != "" {
+			out = append(out, razlogKvara{od: k.Od, do: krajIliSada(k.Do, sada), tekst: tekst})
 		}
 	}
 	return out
@@ -330,13 +354,28 @@ func natpisiIzdvojenih(razdoblja []razdobljeKvara) []string {
 	razdoblja = razdoblja[:min(len(razdoblja), najviseIzdvojenih)]
 	out := make([]string, 0, len(razdoblja))
 	for _, r := range razdoblja {
-		kad, kraj := satOznake(r.od), " Sat nije obrisan, ali prognoza iz njega ne uči."
+		kad := satOznake(r.od)
 		if r.sati > 1 {
-			kad, kraj = "od "+kad+" do "+satOznake(r.do), " Sati nisu obrisani, ali prognoza iz njih ne uči."
+			kad = "od " + kad + " do " + satOznake(r.do)
 		}
-		out = append(out, "Iz arhive "+izdvojenoSati(r.sati)+", "+kad+": "+r.tekst+"."+kraj)
+		out = append(out, "Iz arhive "+izdvojenoSati(r.sati)+", "+kad+": "+r.tekst+". "+krajNatpisa(r))
 	}
 	return out
+}
+
+// krajNatpisa kaže što izdvajanje znači. Uz obrisano očitanje ne piše da
+// sat nije obrisan, jer bi si dvije rečenice proturječile.
+func krajNatpisa(r razdobljeKvara) string {
+	switch obrisano := r.tekst == razlogObrisanog; {
+	case obrisano && r.sati == 1:
+		return "Prognoza iz njega ne uči."
+	case obrisano:
+		return "Prognoza iz njih ne uči."
+	case r.sati == 1:
+		return "Sat nije obrisan, ali prognoza iz njega ne uči."
+	default:
+		return "Sati nisu obrisani, ali prognoza iz njih ne uči."
+	}
 }
 
 // izdvojenoSati je broj sati s glagolom koji se s njim slaže: „je izdvojen

@@ -36,6 +36,13 @@ func (p *Procjenitelj) GornjaGranica(ctx context.Context, sifra string) (models.
 	return st.GornjaGranica()
 }
 
+// MjereSkoka su prag skoka letve i njezina gornja granica za automatske
+// izvore, nil kad je nema: ono po čemu se vidi da vodostaj nije mjerenje.
+type MjereSkoka struct {
+	Prag    float64
+	Granica *models.GranicaLetve
+}
+
 // zapisNajviseg su stupci registra iz kojih se čita gornja granica letve:
 // najviši zabilježeni uz pragove (broj i izvorni zapis), upisani najviši
 // vodostaji (JSON) i četiri praga obrane. Po pragovima se vidi vodi li plan

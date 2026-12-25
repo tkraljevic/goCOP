@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"gocop/internal/arhiva"
 	"gocop/internal/models"
 	"gocop/internal/repository"
 )
@@ -145,16 +146,24 @@ func popuniArhivu(ctx context.Context, r *http.Request, a *repository.ArhivaRepo
 	p.ArhChartUzak = crtajNizUzak(prorijediNiz(cijela, 260), p.ArhVelicina, station, krivulje)
 }
 
+// natpisIspravljenog stoji u stupcu Odakle uz vodostaj ispravljen po ručnom.
+const natpisIspravljenog = "ispravljeno po ručnom očitanju"
+
 // popuniSkupine stavlja uz svaku vrijednost skupinu njezina izvora. Ljestvica
 // od osam naziva bila je nečitljiva, a izmjereno je da fini poredak među
 // dojavama ne odlučuje gotovo ništa — pa se ispisuju tri riječi, a puni naziv
-// ostaje u opisu.
+// ostaje u opisu. Ispravljeni vodostaj umjesto skupine ima natpis da je
+// ispravljen, da se to vidi i na mobitelu, gdje opisa nema.
 func popuniSkupine(ctx context.Context, a *repository.ArhivaRepository, vals []models.SpojenaVrijednost) {
 	if a == nil || len(vals) == 0 {
 		return
 	}
 	redovi := a.RedoviIzvora(ctx)
 	for i := range vals {
+		if arhiva.JeIspravljeno(vals[i].Izvor) {
+			vals[i].Skupina = natpisIspravljenog
+			continue
+		}
 		red, ima := redovi[vals[i].Izvor]
 		if !ima {
 			red = 20

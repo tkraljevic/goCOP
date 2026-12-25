@@ -421,8 +421,11 @@ type ReadingHistoryData struct {
 	// kvara mjernog uređaja (izdvojeni_sati.go)
 	IzdvojeniSati []string
 	// Ispravak je okvir o ispravku telemetrije po ručnom očitanju
-	Ispravak     *IspravakLetve
-	CestiSkokovi *CestiSkokovi
+	Ispravak *IspravakLetve
+	// KvarNeprovjeren: program ne može provjeriti je li uređaj bio u kvaru,
+	// pa novi ispravak po ručnom očitanju nije uveden
+	KvarNeprovjeren bool
+	CestiSkokovi    *CestiSkokovi
 
 	SuccessMessage string
 	ErrorMessage   string

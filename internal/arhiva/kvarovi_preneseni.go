@@ -96,9 +96,12 @@ func PreneseniRetci(koren, letva string, zivi []KvarPrograma, p Prijenos) ([]Kva
 	return out, nil
 }
 
-// prenesi su retci jednog retka živog izvora za ostale dojave letve.
+// prenesi su retci jednog retka živog izvora za ostale dojave letve. Kriva
+// je samo vrijednost u rasponu retka: u istom satu niz smije imati i
+// službenu.
 func prenesi(nizovi []*niz, k KvarPrograma, p Prijenos, c *citacNizova) ([]KvarPrograma, error) {
 	zivi, err := c.zapisi(satniNiz(nizovi, k.Izvor, k.Velicina), k.Od, k.Do)
+	zivi = slices.DeleteFunc(zivi, func(z zapis) bool { return !uRasponu(k.Najmanje, z.v, k.Najvise) })
 	if err != nil || len(zivi) == 0 {
 		return nil, err
 	}

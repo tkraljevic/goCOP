@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/plato"
 	"gocop/internal/skok"
 )
 
@@ -132,12 +133,23 @@ func skokoviIzdanja(ctx context.Context) []IzbaceniSkok {
 // Izbacuje i vrijednosti iznad gornje granice letve, osim ručno upisanih;
 // odluke skok.IznadGranice nema kad letva nema granicu.
 func (o *Osvjezivac) bezSkokova(ctx context.Context, letva string, sati map[int64]sirovoOcitanje) {
+	izbaciSkokove(ctx, letva, sati, o.mjereSkoka(ctx, letva))
+}
+
+// mjereSkoka su prag skoka i gornja granica letve; kad se arhiva ili registar
+// ne daju pročitati, vrijedi zadani prag, a granice nema.
+func (o *Osvjezivac) mjereSkoka(ctx context.Context, letva string) plato.MjereSkoka {
+	return plato.MjereSkoka{Prag: o.Pragovi.Za(letva), Granica: o.granicaZa(ctx, letva)}
+}
+
+// izbaciSkokove je bezSkokova uz zadane mjere letve.
+func izbaciSkokove(ctx context.Context, letva string, sati map[int64]sirovoOcitanje, mjere plato.MjereSkoka) {
 	redom, tocke := tockeSirovih(sati, models.JeLetvaAkumulacijeHEP(letva))
-	prag, granica := o.Pragovi.Za(letva), o.granicaZa(ctx, letva)
+	prag, granica := mjere.Prag, mjere.Granica
 	odluke := skok.ProcijeniDoSmirenja(tocke, prag, granica.Najvise())
 	z := -1
 	for i, odl := range odluke {
-		if odl == skok.Prihvaceno || (odl == skok.CekaIduca && time.Since(tocke[i].Kad) > skok.NajduljeCekanje) {
+		if ulaziUPrognozu(odl, tocke[i].Kad) {
 			z = i
 			continue
 		}
@@ -152,6 +164,13 @@ func (o *Osvjezivac) bezSkokova(ctx context.Context, letva string, sati map[int6
 		s.OdPraga = granicaOdPraga(granica)
 		zabiljeziSkok(ctx, s)
 	}
+}
+
+// ulaziUPrognozu javlja uzima li se vrijednost iz trenutka kad uz odluku
+// pravila: prihvaćena, ili ona kojoj iduće ni nakon skok.NajduljeCekanje
+// nije stiglo.
+func ulaziUPrognozu(o skok.Odluka, kad time.Time) bool {
+	return o == skok.Prihvaceno || (o == skok.CekaIduca && time.Since(kad) > skok.NajduljeCekanje)
 }
 
 // granicaZa je gornja granica letve; nil kad je nema.

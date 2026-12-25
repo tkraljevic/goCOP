@@ -7,8 +7,11 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
+	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -47,6 +50,9 @@ type ovisnostiPrognoze struct {
 	kvarovi     prognoza.PrepoznavacKvarova // kvar mjerila, isti kao na stranici letve; nil bez provjere
 	// granica je gornja granica letve za automatske izvore, ista kao pri preuzimanju; nil bez granice
 	granica func(ctx context.Context, sifra string) (models.GranicaLetve, bool)
+	// strogo je isto prepoznavanje i ista mjera skoka, ali uz grešku kad se
+	// arhiva ili registar ne daju pročitati, za svježu arhivu; nil bez provjere
+	strogo strogoPrepoznavanje
 
 	dbPath, prognozePut, arhivaPut string
 	podaci, nazivCvora             string
@@ -60,6 +66,13 @@ type ovisnostiPrognoze struct {
 	// cekanje kaže koje letve čekaju ručno očitanje (stanje ispravka po
 	// ručnom očitanju); nil kad se ne gleda
 	cekanje cekanjeRucnog
+}
+
+// strogoPrepoznavanje kaže kad je uređaj letve bio u kvaru i po čemu se vidi
+// skok, a kad to ne može pročitati, vraća grešku (plato.Strogo).
+type strogoPrepoznavanje interface {
+	prognoza.PrepoznavacKvarova
+	MjereSkoka(ctx context.Context, sifra string) (plato.MjereSkoka, error)
 }
 
 // pragoviSkoka su pragovi lažnog skoka iz arhive, kroz vlastitu vezu samo
@@ -86,7 +99,12 @@ func krivuljeLetvi(arhivaPut string) javnivodostaji.KrivuljeLetve {
 func kvaroviMjerila(dbPath, arhivaPut string, pragovi *skok.Pragovi) *plato.Procjenitelj {
 	ocitanja, _ := sql.Open("sqlite", db.SamoZaCitanje(dbPath))  // upravljač postoji, pa ne pada
 	arhiva, _ := sql.Open("sqlite", db.SamoZaCitanje(arhivaPut)) // isto; bez arhive zadane vrijednosti
-	return plato.Novi(ocitanja, arhiva, pragovi, prognoza.SusjediKvara())
+	p := plato.Novi(ocitanja, arhiva, pragovi, prognoza.SusjediKvara())
+	p.PostaviArhivu(func() bool {
+		_, err := os.Stat(arhivaPut)
+		return !errors.Is(err, fs.ErrNotExist)
+	})
+	return p
 }
 
 // sitoPrognoze daje stranici Prognoze ista pravila kojima lanac izbacuje
@@ -158,6 +176,15 @@ func sitoIzvoza(dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitel
 		SCekanjemRucnog(cekanjeLetve(cekanje))
 }
 
+// sitoIspravka je sito po kojem ispravak po ručnom očitanju i čekanje
+// ručnog znaju kad je uređaj bio u kvaru: kao sito izvoza, ali vraća grešku
+// kad se arhiva ne da pročitati (plato.Strogo). Ispravak tada taj krug ne
+// računa, umjesto da kvar previdi i prepiše već upisane sate.
+func sitoIspravka(dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitelj) *prognoza.Sito {
+	ocitanja, _ := sql.Open("sqlite", db.SamoZaCitanje(dbPath)) // upravljač postoji, pa ne pada
+	return prognoza.NovoSito(ocitanja, pragovi, plato.Strogo{P: kvarovi}).SGranicom(kvarovi.GornjaGranica)
+}
+
 // sitaPosluzitelja su sita koja poslužitelj predaje stranici i izvozu.
 type sitaPosluzitelja interface {
 	SetSitoPrognoze(web.SitoOcitanja)
@@ -169,20 +196,52 @@ type sitaPosluzitelja interface {
 // susjede, kao i samu letvu, za sate koje baza čvora više nema čita iz
 // arhive: bez toga izvoz izdanja starijeg od roka brisanja ne bi vidio kvar
 // koji potvrđuje samo susjed.
-func spojiSita(s sitaPosluzitelja, ocitanja *repository.ReadingRepository, dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitelj) {
+//
+// I samo čekanje zna za prepoznate kvarove (Odluke (23. 12. 2026.)): ručno
+// iz kvara ga ne završava. Stranice pritom ne čekaju učenje svojstava letve,
+// a izvoz, lanac i svježa arhiva čekaju; njihovo čekanje spojiSita vraća.
+func spojiSita(s sitaPosluzitelja, ocitanja *repository.ReadingRepository, dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitelj) cekanjeRucnog {
 	kvarovi.PostaviStaraOcitanja(ocitanja.JavnaIzArhive)
+	ocitanja.PostaviPrepoznateKvarove(kvaroviZaIspravak(sitoPrognoze(dbPath, pragovi, kvarovi, nil)))
+	strpljivo := ocitanja.SPrepoznatimKvarovima(kvaroviZaIspravak(sitoIspravka(dbPath, pragovi, kvarovi)))
 	s.SetSitoPrognoze(sitoPrognoze(dbPath, pragovi, kvarovi, ocitanja))
-	s.SetSitoIzvoza(sitoIzvoza(dbPath, pragovi, kvarovi, ocitanja))
+	s.SetSitoIzvoza(sitoIzvoza(dbPath, pragovi, kvarovi, strpljivo))
+	return strpljivo
 }
 
 // sitoArhive je sito po kojem svježa arhiva izdvaja sate kvara iz arhive:
 // ista pravila i isti prepoznavač kvara kao lanac. Ulaganje ide noću, pa
-// smije pričekati da se svojstva letve nauče. nil bez prepoznavača kvara.
-func sitoArhive(ocitanja *sql.DB, o ovisnostiPrognoze) *prognoza.Sito {
-	if o.kvarovi == nil {
+// smije pričekati da se svojstva letve nauče. Iz arhive uzme zadnju dobru
+// razinu letve kad je u bazi više nema. Kad se arhiva ili registar ne daju
+// pročitati, vraća grešku, pa u popisu kvarova ostaju stari retci letve. nil
+// bez prepoznavača kvara.
+func sitoArhive(ocitanja, arhiva *sql.DB, o ovisnostiPrognoze) *prognoza.Sito {
+	if o.strogo == nil {
 		return nil
 	}
-	return prognoza.NovoSito(ocitanja, o.pragovi, o.kvarovi).SGranicom(o.granica)
+	return prognoza.NovoSito(ocitanja, o.pragovi, o.strogo).SaStrogimMjerama(o.strogo.MjereSkoka).SArhivom(arhiva, o.arhivaPut)
+}
+
+// kvaroviZaIspravak daje preuzimanju vodostaja kvarove mjernog uređaja koje
+// je potvrdila susjedna letva, istim pravilima kojima ih lanac ne uzima: iz
+// tih se sati ne izvodi ispravak po ručnom očitanju. Čeka da se svojstva
+// letve nauče, da ispravak nakon pokretanja programa ne bude drukčiji nego
+// prije. Kvar ide po punim satima, pa obuhvaća i očitanja pola sata oko
+// njih; onaj koji još traje nema kraja, jer nova očitanja s izvora još nisu
+// upisana.
+func kvaroviZaIspravak(sito *prognoza.Sito) func(context.Context, string, time.Time, time.Time) (models.RazdobljaKvara, error) {
+	return func(ctx context.Context, letva string, od, do time.Time) (models.RazdobljaKvara, error) {
+		potvrdjeni, err := sito.PotvrdjeniKvarovi(ctx, letva, od, do)
+		var out models.RazdobljaKvara
+		for _, k := range potvrdjeni {
+			r := models.RazdobljeKvara{Od: k.Od.Add(-30 * time.Minute), Do: k.Do.Add(30 * time.Minute)}
+			if k.Traje {
+				r.Do = time.Time{}
+			}
+			out = append(out, r)
+		}
+		return out, err
+	}
 }
 
 // pripremiKvarove uči svojstva letvi za kvar mjerila unaprijed, u
@@ -277,8 +336,10 @@ func pokreniPrognozu(o ovisnostiPrognoze) *sql.DB {
 	uloge := func() ulogecvora.Uloge { return ulogecvora.Trenutne(peersService) }
 	svjezaArh := novaSvjezaArhiva(database, oborineDB, o.podaci, uloge, arhivaURedu, razmjenaArh)
 	svjezaArh.ulagac.Arhiva = arhivaRO // sliv nove mape i zaštita nizova koje arhiva već drži
-	// sati kvara koje je potvrdila susjedna letva ne ulaze u arhivu (Odluke (19. 12. 2026.))
-	svjezaArh.ulagac.Kvarovi = kvaroviZaArhivu(sitoArhive(ocitanjaRO, o))
+	// sati kvara koje je potvrdila susjedna letva i sati koje lanac ne uzima
+	// zbog skoka ne ulaze u arhivu (Odluke (19. 12. 2026.))
+	sitoArh := sitoArhive(ocitanjaRO, arhivaRO, o)
+	svjezaArh.ulagac.Kvarovi, svjezaArh.ulagac.Skokovi = kvaroviZaArhivu(sitoArh), skokoviZaArhivu(sitoArh)
 	// ni sati koji čekaju ručno očitanje
 	uzCekanje(osvjezivac, svjezaArh.ulagac, o.cekanje)
 	krug := &satniKrug{

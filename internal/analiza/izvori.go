@@ -27,12 +27,14 @@ func prvoPravilo(pravila []praviloIzvora, izvor, inace string) string {
 	return inace
 }
 
-// kakvoce: niz kvara, preračun ili ispravak, mjerenje uživo, ovjereni niz,
-// ručno očitanje, mjerenje, reanaliza i popunjeni niz. Redoslijed odlučuje:
-// arso-uzivo je mjerenje uživo, a ne ovjereni niz.
+// kakvoce: niz kvara, vodostaj ispravljen po ručnom očitanju, preračun,
+// mjerenje uživo, ovjereni niz, ručno očitanje, mjerenje, reanaliza i
+// popunjeni niz. Redoslijed odlučuje: arso-uzivo je mjerenje uživo, a ne
+// ovjereni niz. Ispravljeno nije preračun: mjereno je na istoj letvi.
 var kakvoce = []praviloIzvora{
 	{sufiksi: []string{"-kvar"}, vrijednost: "u_kvaru"},
-	{prefiksi: []string{"preracun-"}, sufiksi: []string{"-ispravljeno"}, vrijednost: "preracunato"},
+	{sufiksi: []string{"-ispravljeno"}, vrijednost: "ispravljeno"},
+	{prefiksi: []string{"preracun-"}, vrijednost: "preracunato"},
 	{sufiksi: []string{"-uzivo"}, vrijednost: "izmjereno"},
 	{tocno: []string{"rhmz", "vituki", "vizugy-ddvizig", "ehyd", "gkd", "danubehis"},
 		prefiksi: []string{"his2000", "arso"}, vrijednost: "ovjereno"},

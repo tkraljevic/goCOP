@@ -22,12 +22,16 @@ const (
 	// izračunao svojom krivuljom iz ispravljenog vodostaja, umjesto protoka
 	// izvora. Iza nje stoji protok izvora i krajBiljeskeIspravljenog.
 	BiljeskaIspravljenogVodostaja = "izračunat iz ispravljenog vodostaja krivuljom goCOP-a; izvor je dao "
-	krajBiljeskeIspravljenog      = " m³/s uz neispravljenu vrijednost uređaja"
+	krajBiljeskeIspravljenog      = " m³/s " + UzNeispravljenuVrijednost
 
 	// BiljeskaNeispravljenogUredjaja stoji na kraju bilješke protoka izvora
 	// koji je ostao uz ispravljeni vodostaj, jer ga naša krivulja ne može
 	// zamijeniti.
-	BiljeskaNeispravljenogUredjaja = "izvor ga je dao uz neispravljenu vrijednost uređaja"
+	BiljeskaNeispravljenogUredjaja = "izvor ga je dao " + UzNeispravljenuVrijednost
+
+	// UzNeispravljenuVrijednost je kraj obiju bilješki: protok koji je dao
+	// izvor ne pripada vodostaju uz koji stoji.
+	UzNeispravljenuVrijednost = "uz neispravljenu vrijednost uređaja"
 )
 
 // ProtokOcitanja je protok očitanja s načinom i bilješkom.

@@ -1,0 +1,208 @@
+package svjeza
+
+import (
+	"database/sql"
+	"errors"
+	"maps"
+	"slices"
+	"time"
+
+	"gocop/internal/arhiva"
+	"gocop/internal/models"
+)
+
+// maknuta su uložene vrijednosti živih izvora kojih u bazi čvora možda više
+// nema, po letvi i nizu.
+type maknuta map[string]map[niz]*maknutiNiz
+
+// maknutiNiz su trenuci jednog niza, u sekundama, s oznakama zapisa
+// očitanja.
+type maknutiNiz struct {
+	prazna   map[int64][]string    // očitanje je u bazi, ali vrijednost mu ne vrijedi
+	obrisana map[int64][]string    // očitanje s tom oznakom je obrisano
+	popis    []arhiva.KvarPrograma // dosadašnji retci niza
+}
+
+// niz je zapis niza n; kad ga još nema, novi.
+func (m maknuta) niz(n niz) *maknutiNiz {
+	if m[n.letva] == nil {
+		m[n.letva] = map[niz]*maknutiNiz{}
+	}
+	if m[n.letva][n] == nil {
+		m[n.letva][n] = &maknutiNiz{prazna: map[int64][]string{}, obrisana: map[int64][]string{}}
+	}
+	return m[n.letva][n]
+}
+
+// razdoblje je vrijeme od prvog do zadnjeg trenutka niza.
+func (m *maknutiNiz) razdoblje() (od, do time.Time) {
+	t := slices.AppendSeq(slices.Collect(maps.Keys(m.prazna)), maps.Keys(m.obrisana))
+	for _, k := range m.popis {
+		t = append(t, k.Od.Unix(), k.Do.Unix())
+	}
+	return time.Unix(slices.Min(t), 0), time.Unix(slices.Max(t), 0)
+}
+
+// uPopisu javlja je li trenutak već u popisu kao obrisan.
+func (m *maknutiNiz) uPopisu(t int64) bool {
+	return slices.ContainsFunc(m.popis, func(k arhiva.KvarPrograma) bool { return k.Od.Unix() <= t && t <= k.Do.Unix() })
+}
+
+// maknuto javlja je li uložena vrijednost trenutka t možda ona koje u bazi
+// više nema, i vraća oznake tih očitanja. Kad baza za taj trenutak ima
+// pouzdanu vrijednost, dalo ju je drugo očitanje istog izvora, pa vrijedi ona.
+// Protok ni tada ne mora vrijediti: uz ispravljen vodostaj ostaje u bazi, a
+// iz arhive izlazi (upitIspraznjenih).
+func (m *maknutiNiz) maknuto(velicina string, uBazi bool, t int64) (oznake []string, je bool) {
+	if oznake, je = m.prazna[t]; je {
+		return oznake, !uBazi || velicina == "protok"
+	}
+	oznake, je = m.obrisana[t]
+	return oznake, !uBazi && (je || m.uPopisu(t))
+}
+
+// vrijednostUPopisu javlja je li vrijednost v već u popisu kao obrisana.
+func (m *maknutiNiz) vrijednostUPopisu(t int64, v float64) bool {
+	return slices.ContainsFunc(m.popis, func(k arhiva.KvarPrograma) bool { return k.Pogada(k.Izvor, time.Unix(t, 0), v) })
+}
+
+// maknuta su očitanja živih izvora obrisana iz baze, ona koja su u bazi, a
+// više nemaju vrijednost ili nisu pouzdana, i dosadašnji retci popisa.
+func (u *Ulagac) maknuta(stari []arhiva.KvarPrograma) (maknuta, error) {
+	m := maknuta{}
+	for _, k := range stariObrisani(stari, "") {
+		n := m.niz(niz{k.Letva, k.Izvor, k.Velicina})
+		n.popis = append(n.popis, k)
+	}
+	return m, errors.Join(u.dodajObrisana(m), u.dodajIspraznjena(m))
+}
+
+// zaboravljeno su razdoblja u kojima je baza obrisala stara javna očitanja,
+// jer ih arhiva drži, po letvi i podrijetlu.
+type zaboravljeno map[[2]string]models.RazdobljaKvara
+
+// zaboravljeno čita razdoblja zaborava ovog računala; kraj ne ulazi.
+func (u *Ulagac) zaboravljeno() (zaboravljeno, error) {
+	out := zaboravljeno{}
+	err := zaRetke(u.Baza, `SELECT s.code, z.origin, z.od, z.do_ FROM zaboravljena_javna z JOIN stations s ON s.id = z.station_id`, nil,
+		func(r *sql.Rows) error {
+			var k [2]string
+			var od, do time.Time
+			err := r.Scan(&k[0], &k[1], &od, &do)
+			out[k] = append(out[k], models.RazdobljeKvara{Od: od, Do: do.Add(-time.Nanosecond)})
+			return err
+		})
+	return out, err
+}
+
+// upitObrisanih su preuzeta očitanja kojima je zadnji trag u knjizi
+// brisanje, a u bazi ih nema. Brisanja su rijetka i imaju svoj indeks; bez
+// njega upit prolazi sve verzije očitanja.
+var upitObrisanih = `SELECT v.entity_id, s.code, json_extract(v.payload, '$.origin'), json_extract(v.payload, '$.measured_at')
+	FROM record_versions v INDEXED BY idx_versions_arhivirane JOIN stations s ON s.id = json_extract(v.payload, '$.station_id')
+	WHERE v.entity = 'readings' AND v.archived = 1 AND json_extract(v.payload, '$.source') = ?
+		AND json_extract(v.payload, '$.origin') IN (` + mjesta(len(IzvoriUzivo)) + `)
+		AND NOT EXISTS (SELECT 1 FROM readings r WHERE r.id = v.entity_id)`
+
+// dodajObrisana doda očitanja obrisana iz baze: bez vodostaja i bez protoka.
+// Brisanje starih javnih očitanja iz knjige makne njihove verzije, ali uvijek
+// ostavi zadnju verziju svakog računala. Kad je to brisanje jednog računala,
+// a očitanje je poslije njega ponovno preuzelo drugo, dobro bi očitanje
+// izgledalo kao obrisano. Zato se u zaboravljenom razdoblju trag brisanja ne
+// gleda, nego samo ono što je u popisu već bilo.
+func (u *Ulagac) dodajObrisana(m maknuta) error {
+	zaborav, err := u.zaboravljeno()
+	if err != nil {
+		return err
+	}
+	return zaRetke(u.Baza, upitObrisanih, append([]any{models.ReadingSourceImport}, podrijetla()...), func(r *sql.Rows) error {
+		var id, letva, podrijetlo, kad string
+		if err := r.Scan(&id, &letva, &podrijetlo, &kad); err != nil {
+			return err
+		}
+		t, err := time.Parse(time.RFC3339Nano, kad)
+		if err != nil {
+			return err
+		}
+		if _, zaboravljeno := zaborav[[2]string{letva, podrijetlo}].Pocetak(t); zaboravljeno {
+			return nil
+		}
+		for _, velicina := range []string{"vodostaj", "protok"} {
+			o := m.niz(niz{letva, IzvoriUzivo[podrijetlo], velicina}).obrisana
+			o[t.Unix()] = append(o[t.Unix()], id)
+		}
+		return nil
+	})
+}
+
+// upitIspraznjenih su preuzeta očitanja koja nisu pouzdana i ona koja su
+// poslije upisa mijenjana, a vodostaja ili protoka nemaju. Očitanje bez
+// vodostaja je ispražnjeno i kad je vrijednost uređaja uz njega ostala.
+// Očitanje koje vrijednost nikad nije imalo nije mijenjano, pa ne ulazi. S
+// njima su i očitanja službenih izvora kojima je vodostaj ispravljen: protok
+// koji je izvor dao uz neispravljeni gradnja iz tih nizova ne miče sama, jer
+// ga ne zna razlikovati od uvezenog službenog (arhiva.Sluzbeni).
+var upitIspraznjenih = `SELECT r.id, s.code, r.origin, r.measured_at, r.level_cm IS NULL, r.flow_m3s IS NULL,
+		r.flow_note LIKE '%` + models.UzNeispravljenuVrijednost + `' AS neispravljen,
+		r.quality IN (` + mjesta(len(models.PouzdaneKvalitete)) + `) AS pouzdano
+	FROM readings r JOIN stations s ON s.id = r.station_id
+	WHERE r.source = ? AND r.origin IN (` + mjesta(len(IzvoriUzivo)) + `) AND (NOT pouzdano OR neispravljen
+		OR (r.updated_at <> r.created_at AND (r.flow_m3s IS NULL OR r.level_cm IS NULL)))`
+
+// ispraznjeno je redak upita upitIspraznjenih.
+type ispraznjeno struct {
+	id, letva, podrijetlo                            string
+	kad                                              time.Time
+	bezVodostaja, bezProtoka, neispravljen, pouzdano bool
+}
+
+// velicine su veličine čije uložene vrijednosti više ne vrijede.
+func (o ispraznjeno) velicine() []string {
+	if !o.pouzdano {
+		return []string{"vodostaj", "protok"}
+	}
+	var out []string
+	if o.bezVodostaja {
+		out = append(out, "vodostaj")
+	}
+	if o.bezProtoka || (o.neispravljen && arhiva.Sluzbeni(IzvoriUzivo[o.podrijetlo])) {
+		out = append(out, "protok")
+	}
+	return out
+}
+
+// dodajIspraznjena doda vrijednosti kojih u očitanju iz baze više nema, a
+// uz očitanje koje nije pouzdano obje.
+func (u *Ulagac) dodajIspraznjena(m maknuta) error {
+	var args []any
+	for _, k := range models.PouzdaneKvalitete {
+		args = append(args, k)
+	}
+	args = append(append(args, models.ReadingSourceImport), podrijetla()...)
+	return zaRetke(u.Baza, upitIspraznjenih, args, func(r *sql.Rows) error {
+		var o ispraznjeno
+		if err := r.Scan(&o.id, &o.letva, &o.podrijetlo, &o.kad, &o.bezVodostaja, &o.bezProtoka, &o.neispravljen, &o.pouzdano); err != nil {
+			return err
+		}
+		for _, velicina := range o.velicine() {
+			p := m.niz(niz{o.letva, IzvoriUzivo[o.podrijetlo], velicina}).prazna
+			p[o.kad.Unix()] = append(p[o.kad.Unix()], o.id)
+		}
+		return nil
+	})
+}
+
+// zaRetke pozove redak za svaki redak upita; vraća prvu grešku.
+func zaRetke(baza *sql.DB, upit string, args []any, redak func(*sql.Rows) error) error {
+	r, err := baza.Query(upit, args...)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	for r.Next() {
+		if err := redak(r); err != nil {
+			return err
+		}
+	}
+	return r.Err()
+}

@@ -3,6 +3,8 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -98,18 +100,21 @@ func (s *JavniSpremiste) Razine(ctx context.Context, stationID string, od, do ti
 
 // Vodostaji vraća vodostaje koje letva ima u razdoblju, redom mjerenja, i
 // ono što ispravak telemetrije (javnivodostaji) treba znati o vremenu prije
-// njega: zadnji preuzeti, po kojem se zna koliki je ispravak vrijedio na
-// početku razdoblja, i zadnje pouzdano ručno iz deset dana prije razdoblja
+// njega: zadnji preuzeti kojem vodostaj nije upisao čovjek, po kojem se zna
+// koliki je ispravak vrijedio na početku razdoblja, i zadnje pouzdano ručno iz deset dana prije razdoblja
 // sa svim preuzetima od njega do razdoblja, po kojima se zna je li prvo ručno
 // u razdoblju potvrdilo ispravak i je li uređaj u međuvremenu bio u ispadu.
-// Ručno čiji vodostaj ne smije u račun (models.UvjetRucnogZaRacun) ne daje
-// ispravak, pa se ne vraća.
+// Ručno čiji vodostaj ne smije u račun (models.UvjetRucnogZaRacun), ono koje
+// je u razdoblju obrisano i staro vrijeme onog kojem je vrijeme ispravljeno
+// ne daju ispravak, pa se od njih, kad je letva uopće ispravljana, vraća samo
+// kad su bila (Ponisteno), iza ostalih.
 func (s *JavniSpremiste) Vodostaji(ctx context.Context, stationID string, od, do time.Time) ([]models.UpisanoOcitanje, error) {
-	const vodostaji = `SELECT id, measured_at, level_cm, sirovo_cm, source, origin FROM readings
+	zamijenjeno := models.UvjetZamijenjenog("readings")
+	vodostaji := `SELECT id, measured_at, level_cm, sirovo_cm, source, origin, ` + zamijenjeno + ` FROM readings
 		WHERE station_id = ? AND level_cm IS NOT NULL AND `
 	rows, err := s.db.QueryContext(ctx, `WITH rucno AS (`+vodostaji+`source = ? AND measured_at >= ? AND measured_at < ?
 			AND `+models.UvjetRucnogZaRacun("")+` ORDER BY measured_at DESC LIMIT 1)
-		SELECT * FROM (`+vodostaji+`source = ? AND measured_at < ? ORDER BY measured_at DESC LIMIT 1)
+		SELECT * FROM (`+vodostaji+`source = ? AND measured_at < ? AND NOT `+zamijenjeno+` ORDER BY measured_at DESC LIMIT 1)
 		UNION SELECT * FROM rucno
 		UNION `+vodostaji+`source = ? AND measured_at < ? AND measured_at >= COALESCE((SELECT MAX(measured_at) FROM readings
 			WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at <= (SELECT measured_at FROM rucno)),
@@ -129,26 +134,118 @@ func (s *JavniSpremiste) Vodostaji(ctx context.Context, stationID string, od, do
 		var u models.UpisanoOcitanje
 		var id, izvor string
 		var sirovo sql.NullInt64
-		if err := rows.Scan(&id, &u.Kad, &u.Cm, &sirovo, &izvor, &u.Podrijetlo); err != nil {
+		if err := rows.Scan(&id, &u.Kad, &u.Cm, &sirovo, &izvor, &u.Podrijetlo, &u.Zamijenjeno); err != nil {
 			return nil, err
 		}
 		u.ID, _ = uuid.Parse(id) // oznaka koju je upisao program uvijek je valjana
 		u.Kad, u.SirovoCm, u.Rucno = u.Kad.UTC(), nullInt(sirovo), izvor == models.ReadingSourceManual
 		out = append(out, u)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(out, func(u models.UpisanoOcitanje) bool { return u.SirovoCm != nil }) {
+		return out, nil
+	}
+	ponistena, err := s.ponistenaRucna(ctx, stationID, od, do)
+	return append(out, ponistena...), err
+}
+
+// upitNepouzdanih su ručna očitanja letve u razdoblju čiji vodostaj ne smije
+// u račun, i ona koja su poslije upisa ostala bez vodostaja.
+var upitNepouzdanih = `SELECT measured_at FROM readings
+	WHERE station_id = ? AND source = ? AND measured_at BETWEEN ? AND ?
+		AND (NOT ` + models.UvjetRucnogZaRacun("") + ` OR (level_cm IS NULL AND updated_at <> created_at))`
+
+// upitNapustenihRucnih su vremena iz svih verzija ručnih očitanja letve koja
+// su obrisana ili su mijenjana od zadanog trenutka, uz vrijeme koje očitanje
+// ima sada (prazno za obrisano). Mijenjanih i obrisanih je malo, pa se čitaju
+// samo njihove verzije: obrisana imaju svoj indeks, bez kojeg upit prolazi
+// sve verzije očitanja, a CROSS JOIN drži taj redoslijed.
+const upitNapustenihRucnih = `WITH dirana AS (
+		SELECT id FROM readings WHERE station_id = ?1 AND source = ?2 AND updated_at >= ?3 AND updated_at <> created_at
+		UNION SELECT entity_id FROM record_versions INDEXED BY idx_versions_arhivirane
+			WHERE entity = 'readings' AND archived = 1 AND json_extract(payload, '$.station_id') = ?1
+				AND json_extract(payload, '$.source') = ?2)
+	SELECT DISTINCT json_extract(v.payload, '$.measured_at'), r.measured_at
+	FROM dirana CROSS JOIN record_versions v ON v.entity = 'readings' AND v.entity_id = dirana.id
+	LEFT JOIN readings r ON r.id = dirana.id
+	WHERE json_extract(v.payload, '$.station_id') = ?1 AND json_extract(v.payload, '$.source') = ?2`
+
+// ponistenaRucna su ručna očitanja letve iz razdoblja koja za ispravak više
+// ne vrijede: nepouzdana, ostala bez vodostaja, obrisana i ona kojima je
+// ispravljeno vrijeme, u starom vremenu.
+func (s *JavniSpremiste) ponistenaRucna(ctx context.Context, stationID string, od, do time.Time) ([]models.UpisanoOcitanje, error) {
+	nepouzdana, err := s.nepouzdanaRucna(ctx, stationID, od, do)
+	if err != nil {
+		return nil, err
+	}
+	napustena, err := s.napustenaRucna(ctx, stationID, od)
+	if err != nil {
+		return nil, err
+	}
+	var out []models.UpisanoOcitanje
+	for _, kad := range append(nepouzdana, napustena...) {
+		if !kad.Before(od) && !kad.After(do) {
+			out = append(out, models.UpisanoOcitanje{Kad: kad, Rucno: true, Ponisteno: true})
+		}
+	}
+	return out, nil
+}
+
+// nepouzdanaRucna su vremena iz upitNepouzdanih.
+func (s *JavniSpremiste) nepouzdanaRucna(ctx context.Context, stationID string, od, do time.Time) ([]time.Time, error) {
+	rows, err := s.db.QueryContext(ctx, upitNepouzdanih, stationID, models.ReadingSourceManual, od.UTC(), do.UTC())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []time.Time
+	for err == nil && rows.Next() {
+		var t time.Time
+		err = rows.Scan(&t)
+		out = append(out, t.UTC())
+	}
+	return procitano(out, rows, err)
+}
+
+// napustenaRucna su vremena u kojima ručnog očitanja letve više nema, jer je
+// obrisano ili mu je od trenutka od ispravljeno vrijeme. Čitaju se iz ranijih
+// verzija, koje imaju sva računala. Kad knjigu netko sažme, staro vrijeme se
+// više ne zna.
+func (s *JavniSpremiste) napustenaRucna(ctx context.Context, stationID string, od time.Time) ([]time.Time, error) {
+	rows, err := s.db.QueryContext(ctx, upitNapustenihRucnih, stationID, models.ReadingSourceManual, od.UTC())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []time.Time
+	for rows.Next() {
+		var tekst string
+		var sada sql.NullTime
+		if err := rows.Scan(&tekst, &sada); err != nil {
+			return nil, err
+		}
+		kad, err := time.Parse(time.RFC3339Nano, tekst)
+		if err != nil {
+			return nil, err
+		}
+		if !sada.Valid || !sada.Time.Equal(kad) {
+			out = append(out, kad.UTC())
+		}
+	}
 	return out, rows.Err()
 }
 
 // OdbaceniSati vraća trenutke (UTC, unix) u razdoblju za koje je letvi
-// odbačen vodostaj: izvan raspona, lažni skok, iznad gornje granice letve ili
-// uklonjen kao kvar mjernog uređaja.
+// odbačen vodostaj: izvan raspona, lažni skok, iznad gornje granice letve,
+// uklonjen kao kvar mjernog uređaja ili zamijenjen ispravnim, a nije vraćen.
 // Odbačena temperatura, protok ili oborina ne broje se, jer vodostaj istog
 // očitanja tada vrijedi.
 func (s *JavniSpremiste) OdbaceniSati(ctx context.Context, stationID string, od, do time.Time) (map[int64]bool, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT kad FROM odbacena_ocitanja
-		WHERE letva = ? AND kad BETWEEN ? AND ? AND polje IN (?, ?, ?, ?, ?)`,
-		models.Reading{StationID: stationID}.GaugeKey(), od.UTC(), do.UTC(),
-		models.PoljeVodostaj, models.PoljeKota, models.PoljeSkok, models.PoljeIznadNajviseg, models.PoljeKvar)
+		WHERE letva = ? AND kad BETWEEN ? AND ? AND vraceno = 0 AND polje IN ('`+strings.Join(models.PoljaOdbacenogVodostaja, "', '")+`')`,
+		models.Reading{StationID: stationID}.GaugeKey(), od.UTC(), do.UTC())
 	if err != nil {
 		return nil, err
 	}
@@ -209,6 +306,12 @@ func preuzimanjaLetve(ctx context.Context, q interface {
 // po krivuljama letve, s verzijom u knjizi
 func (s *JavniSpremiste) Ispravi(ctx context.Context, ispravci []models.IspravljenoOcitanje, krivulje []models.HQKrivulja) error {
 	return s.readings.IspraviTelemetriju(ctx, ispravci, krivulje)
+}
+
+// VratiUpisano vraća preuzetim očitanjima letve vodostaj koji je upisao
+// čovjek, a program ga je prepisao (ReadingRepository.VratiUpisano)
+func (s *JavniSpremiste) VratiUpisano(ctx context.Context, stationID string) (int, error) {
+	return s.readings.VratiUpisano(ctx, stationID)
 }
 
 // ZabiljeziOdbacene bilježi vrijednosti koje preuzimanje nije upisalo jer

@@ -290,3 +290,72 @@ func TestLanacIstiUzPrepoznavacKojiPada(t *testing.T) {
 		t.Errorf("lanac uz prepoznavač koji pada: %d sati, bez prepoznavača %d", len(sPadom), len(bez))
 	}
 }
+
+// odbaceniSati su sati od od nadalje čiji vodostaj, po redu iz cm, sud ne
+// uzima.
+func odbaceniSati(sud *SudSkoka, od int, cm []int) []int {
+	var out []int
+	for i, v := range cm {
+		if sud.Odbacuje(satDB(od+i), float64(v)) {
+			out = append(out, od+i)
+		}
+	}
+	return out
+}
+
+// Svježa arhiva dobiva sud o vodostajima koje pravilo skoka ne pušta u
+// lanac. Skok u prvom satu razdoblja mjeri se od razine prije njega.
+func TestSitoSkokovi(t *testing.T) {
+	ctx := context.Background()
+	sito := donjiBrodUKvaru(t, nil).SGranicom(func(context.Context, string) (models.GranicaLetve, bool) {
+		return models.GranicaLetve{Cm: 700 + models.IznadNajvisegCm}, true
+	})
+	// u 9 h uređaj je već na putu u kvar; bez razine prije njega to se ne vidi
+	if _, err := sito.o.Ocitanja.Exec(`UPDATE readings SET level_cm = 650 WHERE measured_at = ?`, satDB(9).UTC()); err != nil {
+		t.Fatal(err)
+	}
+	uredjaj := make([]int, 24) // kao u donjiBrodUKvaru
+	for h := range uredjaj {
+		uredjaj[h] = 400 + h
+		if h >= 10 && h <= 15 {
+			uredjaj[h] = 1500 + h
+		}
+	}
+	uredjaj[3], uredjaj[9] = 900, 650
+	for od, want := range map[int][]int{0: {3, 9, 10, 11, 12, 13, 14, 15}, 4: {9, 10, 11, 12, 13, 14, 15}, 9: {9, 10, 11, 12, 13, 14, 15}, 12: {12, 13, 14, 15}, 16: nil} {
+		sud, err := sito.Skokovi(ctx, "donji-brod", satDB(od), satDB(23))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := odbaceniSati(sud, od, uredjaj[od:]); !slices.Equal(got, want) {
+			t.Errorf("od %d h: %v, želim %v", od, got, want)
+		}
+	}
+	if _, err := NovoSito(zatvorenaArhiva(t), nil, nil).Skokovi(ctx, "donji-brod", satDB(0), satDB(23)); err == nil {
+		t.Error("baza koja se ne da čitati prošla je bez greške")
+	}
+}
+
+// Sito sa strogim mjerama skoka radi po njima, a kad se ne daju pročitati,
+// ni skokovi ni potvrđeni kvarovi se ne računaju, nego se vrati greška.
+func TestSitoStrogeMjere(t *testing.T) {
+	ctx := context.Background()
+	var greska error
+	sito := donjiBrodUKvaru(t, &kvaroviZadani{}).SaStrogimMjerama(func(context.Context, string) (plato.MjereSkoka, error) {
+		return plato.MjereSkoka{Prag: 100, Granica: &models.GranicaLetve{Cm: 800}}, greska
+	})
+	sud, err := sito.Skokovi(ctx, "donji-brod", satDB(0), satDB(23))
+	if err != nil || !sud.Odbacuje(satDB(20), 801) || sud.Odbacuje(satDB(20), 420) {
+		t.Errorf("po strogim mjerama: %+v %v", sud, err)
+	}
+	if _, err := sito.PotvrdjeniKvarovi(ctx, "donji-brod", satDB(0), satDB(23)); err != nil {
+		t.Errorf("kvarovi: %v", err)
+	}
+	greska = errors.New("registar zauzet")
+	if _, err := sito.Skokovi(ctx, "donji-brod", satDB(0), satDB(23)); !errors.Is(err, greska) {
+		t.Errorf("skokovi uz grešku mjera: %v", err)
+	}
+	if _, err := sito.PotvrdjeniKvarovi(ctx, "donji-brod", satDB(0), satDB(23)); !errors.Is(err, greska) {
+		t.Errorf("kvarovi uz grešku mjera: %v", err)
+	}
+}

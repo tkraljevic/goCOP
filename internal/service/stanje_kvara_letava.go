@@ -192,10 +192,10 @@ func cekao(ctx context.Context, d time.Duration) {
 	}
 }
 
-// procitano je stanje letava sifre koje je raniji poziv istog prikaza već
+// vecProcitano je stanje letava sifre koje je raniji poziv istog prikaza već
 // pročitao, i šifre onih koje tek treba pročitati. zbirka bira koje se
 // stanje gleda (razdoblja ili uredjaji).
-func procitano(ctx context.Context, sifre []string, zbirka func(*jedanRok) map[string]UredjajLetve) (map[string]UredjajLetve, []string) {
+func vecProcitano(ctx context.Context, sifre []string, zbirka func(*jedanRok) map[string]UredjajLetve) (map[string]UredjajLetve, []string) {
 	out := map[string]UredjajLetve{}
 	r := jedanRokIz(ctx)
 	if r == nil {
@@ -524,8 +524,8 @@ func poStadijuUzKvar(letve []models.GaugeSummary) {
 // i stanje kvara u ProzorDobrog za letve s oznakom. Što ne stigne, vrijedi
 // kao slučaj C.
 func (p *ProvjeraKvara) uredjajiIRazdoblja(ctx context.Context, sifre []string, oznacene map[string]bool, sada time.Time) (uredjaji, razdoblja map[string]UredjajLetve) {
-	uredjaji, citatiUredjaj := procitano(ctx, sifre, uredjajiRoka)
-	razdoblja, citatiRazdoblje := procitano(ctx, slices.Sorted(maps.Keys(oznacene)), razdobljaRoka)
+	uredjaji, citatiUredjaj := vecProcitano(ctx, sifre, uredjajiRoka)
+	razdoblja, citatiRazdoblje := vecProcitano(ctx, slices.Sorted(maps.Keys(oznacene)), razdobljaRoka)
 	var poslovi []string
 	for _, s := range citatiUredjaj {
 		poslovi = append(poslovi, "u|"+s)

@@ -1,7 +1,9 @@
 package svjeza
 
 import (
+	"context"
 	"database/sql"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -149,4 +151,88 @@ func TestNizKojiSeNeDaZapisati(t *testing.T) {
 	if sad, err := os.ReadFile(niz); err != nil || string(sad) != string(prije) {
 		t.Errorf("zatečeni niz se promijenio: %v", err)
 	}
+}
+
+// Kriva vrijednost je u stablu, a popis je izdvaja. Ispravna stigne s drugog
+// računala tek poslije pet dana, pa ju ni zadnji dani ni nedavne promjene ne
+// obuhvate. U arhivu ide ispravna, a kriva iz stabla se ne vraća: ni kad je
+// očitanje bilo obrisano (4 h) ni kad je izdvojeno kao skok (10 h).
+func TestKasnoIspravljenoUlaziUmjestoKrivoga(t *testing.T) {
+	u, koren, repo := letvaIzPreuzimanja(t)
+	skokoviSita(u)
+	izmijeni(t, u, `UPDATE readings SET level_cm = 1300 WHERE id = ?`, preuzeto(10, 300).ID.String())
+	ulozi(t, u, 25)
+	if err := repo.Delete(context.Background(), preuzeto(4, 300).ID); err != nil {
+		t.Fatal(err)
+	}
+	ulozi(t, u, 28)
+	if v := vrijednostiArhive(t, koren, "proba"); !slices.Equal(v["hv-uzivo-kvar"], []string{"03=300", "09=1300"}) {
+		t.Fatalf("prije ispravka: %v", v)
+	}
+	ulozi(t, u, 30)
+
+	ispravno := preuzeto(4, 310)
+	ispravno.UpdatedAt = zg(2026, 11, 25, 10)
+	preuzmi(t, repo, ispravno)
+	izmijeni(t, u, `UPDATE readings SET level_cm = 302, updated_at = ? WHERE id = ?`, zg(2026, 11, 25, 10).UTC(), preuzeto(10, 300).ID.String())
+	ostaju, _ := bezSati()
+	ostaju[4], ostaju[10] = "03=310", "09=302"
+	for _, dan := range []int{31, 32} {
+		ulozi(t, u, dan)
+		if v := vrijednostiArhive(t, koren, "proba"); !slices.Equal(v["spoj"], ostaju) || len(v["hv-uzivo-kvar"]) > 0 {
+			t.Errorf("%d. noć: %v\nželim %v", dan, v, ostaju)
+		}
+	}
+}
+
+// Stariji sat iz popisa ulaže se ponovno samo kad baza ima drugu vrijednost
+// nego stablo. Sat između dva retka popisa nije izdvojen, pa se ne ulaže ni
+// tada. Uz nečitljiv popis ne ulaže se nijedan, a nečitljivo stablo i baza su
+// greška.
+func TestIzdvojeniSatiUlaganja(t *testing.T) {
+	u, koren := cvor(t)
+	upisiNiz(t, koren, "hv-uzivo", "vodostaj", arhiva.Redak{Vrijeme: zg(2026, 11, 20, 5).UTC(), Vrijednost: 200},
+		arhiva.Redak{Vrijeme: zg(2026, 11, 20, 10).UTC(), Vrijednost: 900})
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 20, 5), 207, nil, nil, "")
+	upisi(t, u, "proba", javnivodostaji.Podrijetlo, zg(2026, 11, 20, 10), 900, nil, nil, "")
+	var retci []arhiva.KvarPrograma
+	for _, h := range []int{1, 9} {
+		do := zg(2026, 11, 20, h+2)
+		retci = append(retci, arhiva.KvarPrograma{Letva: "proba", Izvor: "hv-uzivo", Velicina: "vodostaj", Od: zg(2026, 11, 20, h), Do: &do, Razlog: arhiva.RazlogSkok})
+	}
+	if err := arhiva.PisiKvarovePrograma(koren, retci); err != nil {
+		t.Fatal(err)
+	}
+	od := zg(2026, 11, 24, 0)
+	provjeri := func(kada string, zelim map[satIzvora]bool, greska bool) {
+		t.Helper()
+		o := opseg{od: od, stari: map[satIzvora]bool{}}
+		if err := u.dodajIzdvojene("proba", o); (err != nil) != greska || !maps.Equal(o.stari, zelim) {
+			t.Errorf("%s: sati %v (%v), želim %v", kada, o.stari, err, zelim)
+		}
+	}
+	provjeri("ista vrijednost", nil, false)
+	izmijeni(t, u, `UPDATE readings SET level_cm = 305`)
+	provjeri("druga vrijednost", map[satIzvora]bool{{"hv-uzivo", zg(2026, 11, 20, 10).Unix()}: true}, false)
+	uredjaj := 200.0 // popis izdvaja samo 200 cm s uređaja, a u stablu je službenih 900
+	for i := range retci {
+		retci[i].Najmanje, retci[i].Najvise = &uredjaj, &uredjaj
+	}
+	if err := arhiva.PisiKvarovePrograma(koren, retci); err != nil {
+		t.Fatal(err)
+	}
+	provjeri("vrijednost stabla nije u popisu", nil, false)
+	izmijeni(t, u, `UPDATE readings SET temp_c = 'toplo'`)
+	provjeri("nečitljivo očitanje", nil, true)
+	izmijeni(t, u, `UPDATE readings SET temp_c = NULL`)
+
+	stablo := filepath.Join(koren, "dunav", "proba", "proba_hv-uzivo_vodostaj_satni_2026.csv")
+	if err := os.WriteFile(stablo, []byte("vrijeme_utc;vodostaj_cm\nnije vrijeme;900\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	provjeri("nečitljivo stablo", nil, true)
+	if err := os.WriteFile(filepath.Join(koren, "kvarovi-programa.csv"), []byte("letva;izvor\n\"proba;hv\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	provjeri("nečitljiv popis", nil, false)
 }

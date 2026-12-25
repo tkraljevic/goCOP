@@ -465,3 +465,19 @@ func TestIstiUPopisu(t *testing.T) {
 		}
 	}
 }
+
+// KakoUStablu daje točno onu vrijednost koju gradnja poslije upisa pročita,
+// pa raspon retka popisa pogodi i protok s više od šest decimala.
+func TestKakoUStablu(t *testing.T) {
+	koren := t.TempDir()
+	kad := time.Date(2026, 11, 20, 5, 0, 0, 0, time.UTC)
+	for _, v := range []float64{-200, 0, 950.12345678, 1.0 / 3} {
+		if _, err := Upisi(koren, "dunav", "proba", "vituki", "protok", "satni", []Redak{{Vrijeme: kad, Vrijednost: v}}); err != nil {
+			t.Fatal(err)
+		}
+		r, err := PostojeciRedci(koren, "dunav", "proba", "vituki", "protok", "satni")
+		if err != nil || len(r) != 1 || r[0].Vrijednost != KakoUStablu(v) {
+			t.Errorf("%v: u stablu %+v (%v), KakoUStablu %v", v, r, err, KakoUStablu(v))
+		}
+	}
+}

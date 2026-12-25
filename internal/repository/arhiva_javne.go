@@ -85,12 +85,12 @@ func poredaneJavne(poTrenutku map[int64]*JavnaVrijednost) []JavnaVrijednost {
 	return out
 }
 
-// SatiKvara su trenuci u [od, do) u kojima je vodostaj izvora letve odvojen
-// u niz kvarova (arhiva.Kvarni): takav sat arhiva drži, ali ga popis
-// očitanja iz arhive ne pokazuje.
+// SatiKvara su trenuci u [od, do) u kojima je vodostaj ili protok izvora
+// letve odvojen u niz kvarova (arhiva.Kvarni): takvu vrijednost arhiva drži,
+// ali je popis očitanja iz arhive ne pokazuje.
 func (r *ArhivaRepository) SatiKvara(ctx context.Context, letva, izvor string, od, do time.Time) (map[int64]bool, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT o.vrijeme FROM nizovi n JOIN ocitanja o ON o.niz = n.id
-		WHERE n.letva = ? AND n.izvor = ? AND n.velicina = 'vodostaj' AND o.vrijeme >= ? AND o.vrijeme < ?`,
+		WHERE n.letva = ? AND n.izvor = ? AND n.velicina IN ('vodostaj', 'protok') AND o.vrijeme >= ? AND o.vrijeme < ?`,
 		letva, arhiva.Kvarni(izvor), od.Unix(), do.Unix())
 	out := map[int64]bool{}
 	err = zaRedove(rows, err, func() error {

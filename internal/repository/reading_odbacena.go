@@ -186,9 +186,7 @@ func zabiljeziOdbacenu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, o 
 			return false, err
 		}
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO odbacena_ocitanja (id, letva, kad, polje, izvor, opis, zabiljezeno, vrijednost, ispravak, ocitanje)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`, o.ID, o.Letva, o.Kad, o.Polje, o.Izvor, o.Opis, o.Zabiljezeno,
-		o.Vrijednost, o.Ispravak, o.Ocitanje)
+	res, err := tx.ExecContext(ctx, upisOdbacene+` ON CONFLICT DO NOTHING`, odbacenaArgs(o)...)
 	if err != nil {
 		return false, err
 	}
@@ -198,6 +196,22 @@ func zabiljeziOdbacenu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, o 
 	kanal := readingChannel(ctx, tx, ocitanjeLetve(o.Letva, o.Kad))
 	_, err = rec.RecordIn(ctx, tx, kanal, EntityOdbacena, o.ID, o)
 	return err == nil, err
+}
+
+// upisOdbacene upisuje zapis o odbačenoj vrijednosti (odbacenaArgs), a
+// prepisiOdbacenu i prepiše postojeći za istu letvu, trenutak, polje i izvor.
+const upisOdbacene = `INSERT INTO odbacena_ocitanja
+		(id, letva, kad, polje, izvor, opis, zabiljezeno, vrijednost, ispravak, ocitanje, sirovo_cm, vraceno)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+
+const prepisiOdbacenu = upisOdbacene + `
+	ON CONFLICT(letva, kad, polje, izvor) DO UPDATE SET id = excluded.id, opis = excluded.opis, zabiljezeno = excluded.zabiljezeno,
+		vrijednost = excluded.vrijednost, ispravak = excluded.ispravak, ocitanje = excluded.ocitanje,
+		sirovo_cm = excluded.sirovo_cm, vraceno = excluded.vraceno`
+
+// odbacenaArgs su vrijednosti zapisa redom stupaca u upisOdbacene.
+func odbacenaArgs(o models.OdbacenaVrijednost) []any {
+	return []any{o.ID, o.Letva, o.Kad.UTC(), o.Polje, o.Izvor, o.Opis, o.Zabiljezeno.UTC(), o.Vrijednost, o.Ispravak, o.Ocitanje, o.SirovoCm, o.Vraceno}
 }
 
 // idOdbacene je identitet zapisa o odbačenoj vrijednosti: letva, trenutak,
@@ -285,11 +299,7 @@ func upsertOdbacena(ctx context.Context, tx *sql.Tx, payload []byte) error {
 	if err := json.Unmarshal(payload, &o); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO odbacena_ocitanja (id, letva, kad, polje, izvor, opis, zabiljezeno, vrijednost, ispravak, ocitanje)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(letva, kad, polje, izvor) DO UPDATE SET id = excluded.id, opis = excluded.opis, zabiljezeno = excluded.zabiljezeno,
-			vrijednost = excluded.vrijednost, ispravak = excluded.ispravak, ocitanje = excluded.ocitanje`,
-		o.ID, o.Letva, o.Kad.UTC(), o.Polje, o.Izvor, o.Opis, o.Zabiljezeno.UTC(), o.Vrijednost, o.Ispravak, o.Ocitanje)
+	_, err := tx.ExecContext(ctx, prepisiOdbacenu, odbacenaArgs(o)...)
 	return err
 }
 

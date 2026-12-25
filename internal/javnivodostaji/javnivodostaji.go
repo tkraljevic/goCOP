@@ -519,15 +519,25 @@ type Spremiste interface {
 	ZabiljeziOdbacene(ctx context.Context, odbacene []models.OdbacenaVrijednost) error
 	// Vodostaji vraća vodostaje koje letva ima u razdoblju, zadnji preuzeti
 	// prije njega i zadnje ručno iz deset dana prije njega s prvim preuzetim
-	// prije i poslije njega: iz njih se računa ispravak po ručnom očitanju
+	// prije i poslije njega: iz njih se računa ispravak po ručnom očitanju.
+	// Ručna koja za ispravak više ne vrijede vraća kao poništena
+	// (UpisanoOcitanje.Ponisteno), da se skine i ispravak koji su dala, a uz
+	// preuzeto kaže je li mu vodostaj upisao čovjek (Zamijenjeno)
 	Vodostaji(ctx context.Context, stationID string, od, do time.Time) ([]models.UpisanoOcitanje, error)
 	// OdbaceniSati vraća trenutke (UTC, unix) u razdoblju za koje je letvi
-	// odbačen vodostaj (izvan raspona, skok, iznad granice letve): iz takve
-	// vrijednosti uređaja ispravak po ručnom očitanju se ne izvodi
+	// odbačen vodostaj (izvan raspona, skok, iznad granice letve, uklonjen
+	// kao kvar ili zamijenjen ispravnim): iz takvog retka izvora ispravak
+	// po ručnom očitanju se ne izvodi
 	OdbaceniSati(ctx context.Context, stationID string, od, do time.Time) (map[int64]bool, error)
+	// OznakeKvara su razdoblja u kojima je operater označio da je mjerni
+	// uređaj letve u kvaru
+	OznakeKvara(ctx context.Context, stationID string) (models.RazdobljaKvara, error)
 	// Ispravi mijenja vodostaj već upisanih preuzetih očitanja kad se ispravak
 	// promijeni, a protok uz njega krivuljama letve (nil kad ih nema)
 	Ispravi(ctx context.Context, ispravci []models.IspravljenoOcitanje, krivulje []models.HQKrivulja) error
+	// VratiUpisano vraća vodostaj koji je upisao čovjek na preuzeta očitanja
+	// letve kojima ga je program poslije prepisao, i javlja koliko ih je bilo
+	VratiUpisano(ctx context.Context, stationID string) (int, error)
 	// ZabiljeziPreuzimanje bilježi uspješno preuzimanje letve na ovom
 	// računalu, a Preuzimanja ih vraća: po njima se zna je li rupa u
 	// očitanjima ispad mjernog uređaja (models.DokazanIspad). Lokalno.
@@ -596,6 +606,12 @@ type Uvoznik struct {
 	// upisuje se. Netočno kad je letva nema; nil znači da je nema nijedna.
 	Granica func(ctx context.Context, sifra string) (models.GranicaLetve, bool)
 
+	// Kvarovi daje kvarove mjernog uređaja letve po šifri koje je program
+	// prepoznao, a potvrdila susjedna letva (prognoza.Sito.PotvrdjeniKvarovi).
+	// Uz ručne oznake (Spremiste.OznakeKvara) iz tih se sati ne izvodi
+	// ispravak po ručnom očitanju; nil znači da vrijede samo ručne oznake.
+	Kvarovi func(ctx context.Context, sifra string, od, do time.Time) (models.RazdobljaKvara, error)
+
 	// Krivulje daje naše krivulje protoka letve iz arhive. Kad izvor da
 	// vodostaj bez protoka, protok se izračuna njima (protokIzKrivulje); nil
 	// znači da se ne računa.
@@ -608,6 +624,8 @@ type Uvoznik struct {
 	// prvi put stiglo, po ID-u postaje (bezSkokova). Samo u memoriji: nakon
 	// ponovnog pokretanja izvor ih obično opet vrati, pa se odluči iznova.
 	cekaju map[string]cekanjeLetve
+	// neprovjereni su letve, po ID-u postaje, s KvarNeprovjeren
+	neprovjereni sync.Map
 
 	// spori broji, po izvoru, koliko je letvi zaredom u ovom krugu isteklo
 	// čekanje (sporIzvor); briše se na početku kruga

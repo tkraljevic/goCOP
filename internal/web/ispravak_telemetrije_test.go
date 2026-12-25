@@ -136,8 +136,27 @@ func TestOkvirBezRucnogDulje(t *testing.T) {
 		t.Errorf("prva razlika uz staro ručno: %+v", o)
 	}
 	prva.RucnoStaro = false
-	if o := ispravakLetve(prva); o == nil || !o.Ceka || !strings.HasSuffix(o.Tekst, "sljedeće ručno očitanje. Do tada prognoza ne uzima vrijednosti uređaja.") {
+	if o := ispravakLetve(prva); o == nil || !o.Ceka || !strings.HasSuffix(o.Tekst, "sljedeće ručno očitanje. Do tada prognoza ne uzima vrijednosti uređaja. Čekanje završava i kad se označi da je uređaj tada bio u kvaru.") {
 		t.Errorf("prva razlika: %+v", o)
+	}
+}
+
+// Ručno očitanje iz vremena kvara se ne računa, ali ga okvir i dalje
+// spominje, dok ne stigne novije koje se računa. Kad se nema što reći o
+// ispravku, okvira nema ni zbog njega (izmišljeni brojevi).
+func TestOkvirSpominjeRucnoIzKvara(t *testing.T) {
+	kad := time.Date(2026, 12, 8, 4, 0, 0, 0, time.UTC)
+	const recenica = " Ručno očitanje od 8. 12. u 05:00 ne računa se, jer je uređaj tada bio u kvaru."
+	velika := models.StanjeIspravka{ImaRucno: true, RucnoKad: kad.Add(-24 * time.Hour), RucnoCm: 100, SirovoCm: 400, RucnoUKvaru: kad}
+	if o := ispravakLetve(velika); o == nil || !strings.HasSuffix(o.Tekst, recenica) {
+		t.Errorf("velika razlika prije kvara: %+v", o)
+	}
+	velika.RucnoKad = kad.Add(24 * time.Hour)
+	if o := ispravakLetve(velika); o == nil || strings.Contains(o.Tekst, "ne računa se") {
+		t.Errorf("novije ručno poslije kvara: %+v", o)
+	}
+	if o := ispravakLetve(models.StanjeIspravka{RucnoUKvaru: kad}); o != nil {
+		t.Errorf("letva bez ispravka i razlike: %+v", o)
 	}
 }
 

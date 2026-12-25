@@ -217,8 +217,9 @@ func poTrenutku(vrijednosti []JavnaVrijednost) map[int64]JavnaVrijednost {
 }
 
 // odluci označi kandidate koji se brišu, prebroji one koji ostaju i vrati
-// identitete za brisanje. Sat kvara ostaje i kad arhiva za njega drži protok
-// ili temperaturu. Kvar se traži na punom satu i na samom trenutku očitanja,
+// identitete za brisanje. Sat kvara ostaje i kad arhiva za njega drži drugu
+// veličinu: po očitanju u bazi noćno ulaganje zna da je vrijednost maknuta, a
+// bez njega bi se vratila u spojeni niz. Kvar se traži na punom satu i na samom trenutku očitanja,
 // jer neke izvore arhiva drži i izvan punog sata.
 func odluci(kandidati []kandidatZaborava, arhiva map[int64]JavnaVrijednost, kvar map[int64]bool,
 	iz *IshodZaborava) []string {

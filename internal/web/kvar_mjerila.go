@@ -92,15 +92,26 @@ type IspravakLetve struct {
 	Naslov string
 }
 
-// ispravakLetve slaže okvir o ispravku telemetrije; nil kad se nema što reći.
+// ispravakLetve slaže okvir o ispravku telemetrije; nil kad se nema što
+// reći. Ručno koje se ne računa jer je iz vremena kvara okvir i dalje
+// spominje, da se vidi zašto ga program nije uzeo.
 func ispravakLetve(s models.StanjeIspravka) *IspravakLetve {
+	o := okvirIspravka(s)
+	if o != nil {
+		o.Tekst += s.TekstUKvaru()
+	}
+	return o
+}
+
+// okvirIspravka je okvir o ispravku i čekanju, bez ručnih iz kvara.
+func okvirIspravka(s models.StanjeIspravka) *IspravakLetve {
 	switch {
 	case s.PrevelikaRazlika():
 		t := s.RucnoKad.In(models.Zagreb)
 		return &IspravakLetve{Teren: true, Naslov: "Ručno očitanje i mjerni uređaj jako se razlikuju.",
 			Tekst: fmt.Sprintf("Ručno očitanje od %d. %d. u %s je %d cm, a uređaj je tada pokazivao %d cm. "+
 				"Razliku veću od %d cm program ne ispravlja, jer to nije odstupanje nego kvar uređaja. Dok uređaj ne proradi, vrijedi ručno očitanje. "+
-				"Dok se ručno očitanje i uređaj opet ne slože, prognoza ne uzima vrijednosti uređaja.",
+				"Dok se ručno očitanje i uređaj opet ne slože, prognoza ne uzima vrijednosti uređaja."+models.OznakaZavrsava,
 				t.Day(), int(t.Month()), t.Format("15:04"), s.RucnoCm, s.SirovoCm, models.NajveciIspravak)}
 	case s.PrevelikIspravak():
 		return &IspravakLetve{Teren: true, Naslov: "Mjerni uređaj je vjerojatno u kvaru.",
@@ -128,7 +139,7 @@ func razlikaRucnog(s models.StanjeIspravka) *IspravakLetve {
 	if o.Tekst == "" {
 		t := s.RucnoKad.In(models.Zagreb)
 		o.Tekst = fmt.Sprintf("Ručno očitanje od %d. %d. u %s je %d cm, a uređaj je tada pokazivao %d cm. "+
-			"Program počinje ispravljati očitanja uređaja kad razliku potvrdi sljedeće ručno očitanje. Do tada prognoza ne uzima vrijednosti uređaja.",
+			"Program počinje ispravljati očitanja uređaja kad razliku potvrdi sljedeće ručno očitanje. Do tada prognoza ne uzima vrijednosti uređaja."+models.OznakaZavrsava,
 			t.Day(), int(t.Month()), t.Format("15:04"), s.RucnoCm, s.SirovoCm)
 	}
 	return o
@@ -153,7 +164,7 @@ func nepotvrdjen(s models.StanjeIspravka, o *IspravakLetve) *IspravakLetve {
 	t := s.RucnoKad.In(models.Zagreb)
 	o.Ceka = true
 	o.Tekst += fmt.Sprintf(" Zadnje ručno očitanje od %d. %d. u %s je %d cm, a uređaj je tada pokazivao %d cm. "+
-		"Ta razlika čeka potvrdu sljedećeg ručnog očitanja, a do tada vrijedi dosadašnji ispravak. Do tada prognoza ne uzima vrijednosti uređaja.",
+		"Ta razlika čeka potvrdu sljedećeg ručnog očitanja, a do tada vrijedi dosadašnji ispravak. Do tada prognoza ne uzima vrijednosti uređaja."+models.OznakaZavrsava,
 		t.Day(), int(t.Month()), t.Format("15:04"), s.RucnoCm, s.SirovoCm)
 	return o
 }
@@ -186,6 +197,7 @@ func (h *ReadingsHandler) upozorenjaMjerila(ctx context.Context, data *ReadingHi
 	if u := umjerenjeLetve(st); u != nil {
 		data.Ispravak = u
 	}
+	data.KvarNeprovjeren = h.kvarNeprovjeren(st)
 	m := h.mjerila()
 	k := stanjeMjerila(ctx, m, st.Code)
 	// ručnu oznaku smije imati i izuzeta letva (elektrana), kad je prognoza čita
@@ -197,6 +209,13 @@ func (h *ReadingsHandler) upozorenjaMjerila(ctx context.Context, data *ReadingHi
 		data.KvarMjerila = okvirKvara(ctx, m, k)
 	}
 	data.CestiSkokovi = h.cestiSkokovi(ctx, data.GaugeKey, time.Now())
+}
+
+// kvarNeprovjeren javlja da preuzimanje na ovom računalu nije moglo
+// provjeriti kvar uređaja letve; netočno na računalu koje ne preuzima.
+func (h *ReadingsHandler) kvarNeprovjeren(st *models.Station) bool {
+	u := h.uvoznik()
+	return u != nil && u.KvarNeprovjeren(st.ID.String())
 }
 
 // kvarLetve je kvar mjerila koji traje na letvi; nil kad ga nema ili se ne

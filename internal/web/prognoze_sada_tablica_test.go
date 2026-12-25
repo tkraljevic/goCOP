@@ -34,8 +34,10 @@ import (
 // kvara se od uređaja razlikuje više od 150 cm, pa vrijednosti uređaja
 // nakon njega čekaju novo ručno očitanje; ona prije njega i u istom
 // trenutku su kvar. Uređaj koji čeka lanac izbaci iz sata, pa polazi od
-// ručnog iz istog sata i kad je uređaj bliže punom satu. Ručno se upisuje
-// poslije očitanja uređaja, osim u retku „ručno upisano prvo”: od dva
+// ručnog iz istog sata i kad je uređaj bliže punom satu. Kad je kvar označio
+// operater, ručno iz kvara se ne uspoređuje s uređajem, pa su i vrijednosti
+// nakon njega kvar. Ručno se
+// upisuje poslije očitanja uređaja, osim u retku „ručno upisano prvo”: od dva
 // očitanja u istom trenutku sito i lanac uzimaju prije upisano.
 
 // rucnoTablice je trenutak ručnog očitanja prema zadnjem očitanju uređaja

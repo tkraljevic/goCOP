@@ -3,10 +3,11 @@ package arhiva
 // Ispravljeni niz je vodostaj živog izvora ispravljen po ručnom očitanju
 // (ispravak telemetrije, Odluke (21. 11. 2026.)). Ulaže se uz izvorni niz,
 // pod istim izvorom s nastavkom -ispravljeno, i samo za sate u kojima je
-// ispravak vrijedio. U spoj ne ulazi nikad: arhiva drži što je izvor rekao,
-// a ručno očitanje ima svoj izvor. Treba ga popis starih očitanja kojih u
-// bazi čvora više nema (plan optimizacije diska, korak 4), da pokaže isti
-// vodostaj koji je čovjek vidio dok je očitanje bilo u bazi.
+// ispravak vrijedio. Izvorni niz i dalje drži što je izvor rekao, a u spoju
+// ispravljeni vodostaj stoji umjesto njega (ispraviSatne, Odluke (19. 12.
+// 2026.)). Treba ga i popis starih očitanja kojih u bazi čvora više nema
+// (plan optimizacije diska, korak 4), da pokaže isti vodostaj koji je
+// čovjek vidio dok je očitanje bilo u bazi.
 
 import (
 	"database/sql"
@@ -27,7 +28,11 @@ import (
 const NastavakIspravljeno = "-ispravljeno"
 
 // napomenaIspravljeno stoji uz takav izvor na popisu izvora.
-const napomenaIspravljeno = "vodostaj ispravljen po ručnom očitanju, samo sati s ispravkom; ne ulazi u spoj"
+const napomenaIspravljeno = "vodostaj ispravljen po ručnom očitanju, samo sati s ispravkom; u spojenom nizu stoji umjesto vrijednosti uređaja"
+
+// napomenaPrijeSpoja je napomena iz vremena kad ispravljeni vodostaj nije
+// ulazio u spoj; arhiva koja je ima dobije novu.
+const napomenaPrijeSpoja = "vodostaj ispravljen po ručnom očitanju, samo sati s ispravkom; ne ulazi u spoj"
 
 // JeIspravljeno javlja je li izvor ispravljen po ručnom očitanju.
 func JeIspravljeno(izvor string) bool { return strings.HasSuffix(izvor, NastavakIspravljeno) }
@@ -35,14 +40,14 @@ func JeIspravljeno(izvor string) bool { return strings.HasSuffix(izvor, Nastavak
 // Ispravljeni je izvor pod kojim se ulaže ispravljeni vodostaj izvora.
 func Ispravljeni(izvor string) string { return izvor + NastavakIspravljeno }
 
-// PrepisiRazdoblje zamijeni retke niza u [od, do) zadanim retcima, a retke
-// izvan razdoblja ostavi. Ispravak se mijenja i unatrag, kad stigne ručno
-// očitanje, pa se razdoblje svaki put upisuje cijelo; sat kojem je ispravak
-// u međuvremenu ukinut tako nestane iz niza. Niz koji ostane bez ijednog
-// retka makne se iz stabla. Nepromijenjen niz se ne prepisuje.
-func PrepisiRazdoblje(koren, sliv, letva, izvor, velicina, vrsta string, od, do time.Time, redci []Redak) error {
+// PrepisiSate zamijeni zadanim retcima retke niza u trenucima za koje
+// mijenja javlja istinu, a ostale ostavi. Ispravak se mijenja i unatrag, kad
+// stigne ručno očitanje, pa sat kojem je u međuvremenu ukinut, i zato nije
+// među zadanim retcima, nestane iz niza. Niz koji ostane bez ijednog retka
+// makne se iz stabla. Nepromijenjen niz se ne prepisuje.
+func PrepisiSate(koren, sliv, letva, izvor, velicina, vrsta string, mijenja func(time.Time) bool, redci []Redak) error {
 	return zamijeniRetke(koren, sliv, letva, izvor, velicina, vrsta, func(stare []Redak) []Redak {
-		return prepisani(stare, redci, od, do)
+		return prepisani(stare, redci, mijenja)
 	})
 }
 
@@ -100,17 +105,17 @@ func upisiZamijenjene(koren, sliv, letva, izvor, velicina, vrsta, mapa string, s
 	return err
 }
 
-// prepisani su retci niza nakon prepisa, po vremenu: zatečeni izvan
-// razdoblja [od, do) i novi unutar njega.
-func prepisani(stare, redci []Redak, od, do time.Time) []Redak {
+// prepisani su retci niza nakon prepisa, po vremenu: zatečeni u trenucima
+// koji se ne mijenjaju i novi u onima koji se mijenjaju.
+func prepisani(stare, redci []Redak, mijenja func(time.Time) bool) []Redak {
 	po := map[int64]Redak{}
 	for _, r := range stare {
-		if !uRazdoblju(r, od, do) {
+		if !mijenja(r.Vrijeme) {
 			po[r.Vrijeme.Unix()] = r
 		}
 	}
 	for _, r := range redci {
-		if uRazdoblju(r, od, do) {
+		if mijenja(r.Vrijeme) {
 			po[r.Vrijeme.Unix()] = r
 		}
 	}
@@ -121,8 +126,6 @@ func prepisani(stare, redci []Redak, od, do time.Time) []Redak {
 	sort.Slice(out, func(i, j int) bool { return out[i].Vrijeme.Before(out[j].Vrijeme) })
 	return out
 }
-
-func uRazdoblju(r Redak, od, do time.Time) bool { return !r.Vrijeme.Before(od) && r.Vrijeme.Before(do) }
 
 // istiRedci javlja nosi li niz u stablu točno nove retke, istim redom.
 func istiRedci(stare, nove []Redak) bool {
@@ -170,9 +173,20 @@ func makniIspravljeneBezDatoteke(db Izvrsitelj, sirotani []Sirotan) ([]Sirotan, 
 	return out, nil
 }
 
-// makniIspravljeni briše jedan ispravljeni niz s očitanjima (makniNiz).
+// makniIspravljeni briše jedan ispravljeni niz s očitanjima (makniNiz) i
+// letvu ponovno spoji, da u spoj umjesto njega dođe vrijednost uređaja. Ide
+// u jednoj transakciji: idući put niza više nema, pa bi ukinuti ispravak
+// ostao u spoju.
 func makniIspravljeni(db Izvrsitelj, o Sirotan) error {
-	return makniNiz(db, o, "ispravljenog niza")
+	return uTransakcijiBaze(db, func(q Izvrsitelj) error {
+		if err := makniNiz(q, o, "ispravljenog niza"); err != nil {
+			return err
+		}
+		if _, err := SpojiU(q, o.Letva); err != nil {
+			return fmt.Errorf("spajanje letve %s bez ukinutog ispravka: %w", o.Letva, err)
+		}
+		return nil
+	})
 }
 
 // makniNiz briše jedan niz s očitanjima. Ostali nizovi skupine možda su već

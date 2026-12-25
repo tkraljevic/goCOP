@@ -893,7 +893,9 @@ const (
 // doseglo. Pretraga cijele povijesti trajala bi pola sekunde po učitavanju
 // kartice, jer nad vrijednostima nema kazala — a našla bi razilaženja koja
 // rekord ionako ne dodiruju. Niz kvarova (izvor s nastavkom -kvar) ne
-// gleda se: u njemu su vrijednosti mjernog uređaja u kvaru.
+// gleda se: u njemu su vrijednosti mjernog uređaja u kvaru. Ne gleda se ni
+// sat u kojem spoj drži vodostaj ispravljen po ručnom očitanju: ondje viša
+// vrijednost uređaja nije vrh, nego odstupanje.
 func (r *ArhivaRepository) visiVrh(ctx context.Context, letva, velicina, dan string, iznad float64) *models.VisiVrh {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT n.izvor, o.vrijeme, o.vrijednost
@@ -903,6 +905,7 @@ func (r *ArhivaRepository) visiVrh(ctx context.Context, letva, velicina, dan str
 		               AND s.korak = 'satni' AND s.vrijeme = o.vrijeme
 		WHERE n.letva = ? AND n.velicina = ? AND n.vrsta = 'satni'
 		  AND n.izvor NOT LIKE 'preracun%' AND n.izvor NOT LIKE '%-kvar'
+		  AND s.izvor NOT LIKE '%-ispravljeno'
 		  AND o.vrijeme >= CAST(strftime('%s', ?, '-1 day') AS INTEGER)
 		  AND o.vrijeme <  CAST(strftime('%s', ?, '+2 days') AS INTEGER)
 		  AND o.vrijednost > ?
