@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"gocop/internal/models"
 	"gocop/internal/repository"
@@ -27,11 +29,12 @@ func (s *AktService) aktiNaSnazi(ctx context.Context) (naSnazi, error) {
 }
 
 // uspostave su akti o uspostavi stupnja (prazno = bilo kojeg) po vodomjeru
-// kojima stadij još traje na barem jednoj dionici, najnoviji prvo
+// (prazno = po bilo kojem) kojima stadij još traje na barem jednoj dionici,
+// najnoviji prvo
 func (n naSnazi) uspostave(stationID string, stupanj models.DefensePhase) []models.Akt {
 	var out []models.Akt
 	for _, u := range n.ovjereni {
-		if u.StationID == stationID && neponistenaUspostava(u, stupanj) && len(n.traje[u.ID]) > 0 {
+		if (stationID == "" || u.StationID == stationID) && neponistenaUspostava(u, stupanj) && len(n.traje[u.ID]) > 0 {
 			out = append(out, u)
 		}
 	}
@@ -51,8 +54,8 @@ func (s *AktService) veziPrekid(ctx context.Context, a *models.Akt, odabrani str
 		i = slices.IndexFunc(akti, func(u models.AktUPrekidu) bool { return u.ID == odabrani })
 	}
 	if i < 0 {
-		return fmt.Errorf("odabrani akt nije ovjereni, neponišteni akt o uspostavi istog stadija po vodomjeru %s u %s %d koji na označenim dionicama još traje",
-			a.StationName, models.Terms().Get("bp"), a.AreaID)
+		return fmt.Errorf("odabrani akt nije ovjereni, neponišteni akt o uspostavi istog stadija u %s %d koji na označenim dionicama još traje",
+			models.Terms().Get("bp"), a.AreaID)
 	}
 	if len(akti) > 0 {
 		a.PrekidaAktID, a.IzvanSnage, a.Led = akti[i].ID, models.RecenicaIzvanSnage(akti...), akti[i].Led
@@ -61,22 +64,54 @@ func (s *AktService) veziPrekid(ctx context.Context, a *models.Akt, odabrani str
 }
 
 // aktiZaPrekidUPodrucju su akti o uspostavi koje prekid stavlja izvan snage:
-// istog stupnja, po istom vodomjeru i u istom branjenom području, a stadij
-// koji su proglasili još traje na barem jednoj dionici prekida. Letva
-// mjerodavna za dva područja ima akt za svako, a prekid jednoga ne smije
-// staviti izvan snage akt drugoga.
+// istog stupnja i u istom branjenom području, a stadij koji su proglasili još
+// traje na barem jednoj dionici prekida. Vodomjer akta nije važan: dionica ih
+// može imati više, a prekid po jednom ukida i obranu proglašenu po drugom.
+// Letva mjerodavna za dva područja ima akt za svako, a prekid jednoga ne
+// smije staviti izvan snage akt drugoga.
 func (s *AktService) aktiZaPrekidUPodrucju(ctx context.Context, a *models.Akt) ([]models.AktUPrekidu, error) {
 	n, err := s.aktiNaSnazi(ctx)
 	if err != nil {
 		return nil, err
 	}
+	return n.uPrekidu(a), nil
+}
+
+// uPrekidu: vidi aktiZaPrekidUPodrucju
+func (n naSnazi) uPrekidu(a *models.Akt) []models.AktUPrekidu {
 	var out []models.AktUPrekidu
-	for _, u := range n.uspostave(a.StationID, a.Stupanj) {
+	for _, u := range n.uspostave("", a.Stupanj) {
 		if p, ima := models.UPrekidu(u, n.traje[u.ID], *a); ima && u.AreaID == a.AreaID {
 			out = append(out, p)
 		}
 	}
-	return out, nil
+	return out
+}
+
+// prekidaIsteAkte: nacrt prekida ovjerava se samo dok navodi iste akte o
+// uspostavi koje bi naveo da se sastavlja sada. Drugi prekid, poništenje ili
+// uspostava ovjereni poslije sastavljanja nacrta mijenjaju popis, pa bi
+// potpisan akt naveo krive akte.
+func (s *AktService) prekidaIsteAkte(ctx context.Context, a *models.Akt) error {
+	if a.Radnja != models.AktPrekid {
+		return nil
+	}
+	n, err := s.aktiNaSnazi(ctx)
+	if err != nil {
+		return err
+	}
+	izostavljeni, suvisni := models.PromjenaPrekida(*a, n.uPrekidu(a), n.ovjereni)
+	var promjena []string
+	if len(izostavljeni) > 0 {
+		promjena = append(promjena, "nije naveden "+models.OznakeAkata(izostavljeni))
+	}
+	if len(suvisni) > 0 {
+		promjena = append(promjena, models.OznakeAkata(suvisni)+" na ovim dionicama više ne traje")
+	}
+	if len(promjena) == 0 {
+		return nil
+	}
+	return fmt.Errorf("akt se ne može ovjeriti — popis akata koje prekida više nije isti kao u nacrtu: %s; pripremi novi prekid", strings.Join(promjena, ", a "))
 }
 
 // najviseZaPrekid: koliko se akata o uspostavi nudi za prekid
@@ -95,8 +130,36 @@ func (s *AktService) AktiZaPrekid(ctx context.Context, stationID string, stupanj
 }
 
 // DioniceZaPrekid su dionice akta o uspostavi na kojima njegov stadij još
-// traje; njih obrazac otvoren s „Prekini” označi. Prazno kad ih nema.
+// traje; njih obrazac otvoren s „Prekini” označi. Kad ih nema, greška kaže
+// zašto: akt je već prekinut i kojim aktom, poništen je ili nije ovjeren.
 func (s *AktService) DioniceZaPrekid(ctx context.Context, aktID string) ([]string, error) {
 	n, err := s.aktiNaSnazi(ctx)
-	return n.traje[aktID], err
+	if err != nil {
+		return nil, fmt.Errorf("ovjereni akti nisu pročitani (%w)", err)
+	}
+	if dionice := n.traje[aktID]; len(dionice) > 0 {
+		return dionice, nil
+	}
+	return nil, n.zastoNeTraje(aktID)
+}
+
+// zastoNeTraje kaže zašto stadij koji je proglasio akt više ne traje ni na
+// jednoj dionici
+func (n naSnazi) zastoNeTraje(aktID string) error {
+	i := slices.IndexFunc(n.ovjereni, func(a models.Akt) bool { return a.ID == aktID })
+	if i < 0 {
+		return errors.New("odabrani akt nije među ovjerenim aktima")
+	}
+	a := n.ovjereni[i]
+	if a.Storniran() {
+		return fmt.Errorf("akt %s je poništen", a.Oznaka())
+	}
+	prekidi := models.PrekidiAkta(n.ovjereni, a)
+	switch len(prekidi) {
+	case 0:
+		return fmt.Errorf("akt %s nije proglasio stadij koji se može prekinuti", a.Oznaka())
+	case 1:
+		return fmt.Errorf("akt %s već je prekinut aktom %s", a.Oznaka(), models.OznakeAkata(prekidi))
+	}
+	return fmt.Errorf("akt %s već je prekinut aktima %s", a.Oznaka(), models.OznakeAkata(prekidi))
 }

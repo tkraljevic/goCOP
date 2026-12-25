@@ -3006,7 +3006,8 @@
     <p>Uprava sektora od izvješća dionica i zapisa dnevnika COP-a slaže izvješće sektora. Predaje
       ga Glavnom centru obrane od poplava (Glavni COP), a rok je 10:00.</p>
     <p>Stadij se prekida gumbom <em>Prekini</em> na ovjerenom aktu. Prekid je novi akt o prekidu,
-      koji se ovjerava kao i uspostava.</p>
+      koji se ovjerava kao i uspostava. U obrascu su označene samo dionice na kojima akt još traje.
+      Ako je akt u međuvremenu prekinut, obrazac kaže kojim aktom i ne označi nijednu dionicu.</p>
     <p>Na završetku obrane radi se ovim redom:</p>
     <ol>
       <li>Predaju se aktivna dežurstva.</li>
@@ -3070,8 +3071,8 @@
     <p>Uz zapis stoje vrsta zapisa i branjeno područje, na primjer <em>BP 34</em>. Ispod onoga tko
       je javio piše tko je zapis upisao.</p>
     <p><strong>Pogrešan zapis.</strong> Zapis se ne prepisuje i ne briše, nego se poništava uz
-      razlog. Poništen zapis ostaje vidljiv u dnevniku. Tko piše samo za svoje područje, poništava
-      samo svoje zapise.</p>
+      razlog. Poništen zapis ostaje vidljiv u dnevniku i ne poništava se ponovno. Tko piše samo za
+      svoje područje, poništava samo svoje zapise.</p>
     <p><strong>Prijepis.</strong> Prijepis iz stare evidencije može se ispraviti dok je označen kao
       prijepis.</p>
 
@@ -3821,7 +3822,8 @@
     <p>Tekst nacrta smije se ispraviti. Za drugu letvu, druge dionice ili drugo „Vrijedi od” treba
       novi nacrt. Nakon ovjere akt dobiva oznaku, izvornik i trag slanja. Akt o prekidu povezuje se
       s aktom koji stavlja izvan snage. Kad su dionice ušle u obranu s više akata, prekid navodi
-      sve.</p>
+      sve, i one koji su doneseni po drugoj letvi iste dionice. Ako se poslije sastavljanja nacrta promijeni koje akte prekid stavlja izvan snage, nacrt
+      se ne može ovjeriti: poruka kaže što se promijenilo i treba novi nacrt prekida.</p>
     <p>Na popisu akata sektor i stanje biraju se čipovima. Čipovi stanja su: svi, čeka ovjeru i
       ovjereni. Uz čipove stanja je polje <em>Traži</em>. <em>Ostali filtri</em> su područje,
       stadij, radnja i godina, i mogu se sklopiti.</p>
@@ -3869,6 +3871,8 @@
       označene dijelove, svaki u svom retku. Obrana se i dalje proglašava za cijelu dionicu, pa se
       stanje obrane, primatelji i e-pošta ne mijenjaju. Dionica bez ijednog označenog dijela vraća
       obrazac s porukom.</p>
+    <p><strong>Vraćen obrazac.</strong> Kad program nacrt ne može sastaviti, obrazac se vrati s
+      porukom što treba ispraviti, a sve upisano ostane u njemu.</p>
 
     <h4 id="akti-ocitanje">Očitanje i „Vrijedi od”</h4>
     <p>Tko sastavlja nacrt, u obrascu <em>Novi akt</em> bira očitanje letve na koje se akt poziva.
@@ -3912,7 +3916,7 @@
       ne proglašava: nacrt dopuniš i daš na ovjeru.</p>
     <p>Ponudu vidi samo onaj tko po toj letvi sastavlja nacrte akata. Opažanje vrijedi dva dana,
       a kasnije upisano „nema leda” ga gasi. Ponuda nestaje čim je sastavljen akt tog ili višeg
-      stadija.</p>
+      stadija, i nema je dok obrana od leda po tom aktu traje na barem jednoj dionici.</p>
     <p><strong>Led na Dunavu.</strong> Od Dunaföldvára do Vukovara led na Dunavu lomi se zajedno
       s Mađarskom, a mađarski ledolomci rade i nizvodno od granice. Kako rade ledolomci, kad se
       led smije minirati i tko o čemu odlučuje, piše u <a href="/propisi/pravilnik-za-obranu-od-leda-na-sektoru-r-dunava-od-zajednickog-interesa-od-dunaf">Pravilniku za
@@ -4503,7 +4507,8 @@
       COP-a u međuvremenu zaključen, poništenje ide u ostale dnevnike, a stranica akta javi da u
       dnevnik COP-a nije upisano.</p>
     <p>Na stranici poništenog akta, u kartici Poništenje, gumb <em>Novi akt</em> otvara obrazac s
-      istom letvom, radnjom i stadijem. U napomeni već piše koji akt novi akt zamjenjuje.</p>
+      istom letvom, radnjom i stadijem. Označene su iste dionice i isti njihovi dijelovi kao na
+      poništenom aktu. U napomeni već piše koji akt novi akt zamjenjuje.</p>
     <p><strong>Samo najkasniji akt.</strong> Poništava se najkasniji akt dionice.</p>
 
     <h3 id="potpisi-sken-zig">Sken potpisa i žig centra</h3>

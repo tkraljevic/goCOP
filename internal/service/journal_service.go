@@ -1014,6 +1014,32 @@ func neOvjeren(j *models.Journal) error {
 	return nil
 }
 
+// zapisZaPonistenje je zapis dnevnika koji još nije poništen: drugo bi
+// poništenje prepisalo ime, vrijeme i razlog prvoga
+func (s *JournalService) zapisZaPonistenje(ctx context.Context, j *models.Journal, id string) (*models.JournalEntry, error) {
+	e, err := s.zapisUDnevniku(ctx, j, id)
+	if err == nil && e.Voided {
+		err = vecPonisten(e)
+	}
+	return e, err
+}
+
+// vecPonisten kaže tko je i kada poništio zapis, koliko uz njega piše
+func vecPonisten(e *models.JournalEntry) error {
+	var trag []string
+	if e.VoidedBy != "" {
+		trag = append(trag, e.VoidedBy)
+	}
+	if !e.UpdatedAt.IsZero() {
+		trag = append(trag, e.UpdatedAt.In(models.Zagreb).Format("2. 1. 2006. u 15:04"))
+	}
+	uz := ""
+	if len(trag) > 0 {
+		uz = " (" + strings.Join(trag, ", ") + ")"
+	}
+	return errors.New("zapis je već poništen" + uz + ", pa se ne može poništiti ponovno")
+}
+
 // VoidEntry stornira upis dnevnika j: ostaje na listu s brojem i razlogom
 func (s *JournalService) VoidEntry(ctx context.Context, u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, id, reason string) error {
 	if u == nil || !s.PiseUDnevnik(perms, o, j) {
@@ -1022,7 +1048,7 @@ func (s *JournalService) VoidEntry(ctx context.Context, u *models.User, perms *m
 	if err := neOvjeren(j); err != nil {
 		return err
 	}
-	e, err := s.zapisUDnevniku(ctx, j, id)
+	e, err := s.zapisZaPonistenje(ctx, j, id)
 	if err != nil {
 		return err
 	}

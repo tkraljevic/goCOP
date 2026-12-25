@@ -36,3 +36,27 @@ func TestRedakDijelaObjeObaleIZagrada(t *testing.T) {
 		t.Errorf("redak: %q, očekivano %q", r, ocek)
 	}
 }
+
+// Iz opisa dionice u aktu prepoznaju se dijelovi koje je nabrojao, a kad se
+// registar u međuvremenu promijenio, ne pogađa se
+func TestDijeloviPrepoznatiIzAkta(t *testing.T) {
+	s, ctx := &AktService{}, context.Background()
+	sec := models.Section{Code: "P.1.1", Parts: []models.SectionPart{{Seq: 1, Extent: "ušće – most"}, {Seq: 2, Extent: "most – ustava"}, {Seq: 3, Extent: "most – ustava"}, {Seq: 4}}}
+	prvi, drugi := models.CrticaDijela+"(ušće – most)", models.CrticaDijela+"(most – ustava)"
+	for ime, z := range map[string]struct {
+		opis  string
+		izbor []int
+		isti  bool
+	}{
+		"jedan dio":         {prvi, []int{1}, true},
+		"svi dijelovi":      {prvi + "\n" + drugi + "\n" + drugi, []int{1, 2, 3}, true},
+		"dva ista retka":    {drugi, []int{2, 3}, false},
+		"redak kojeg nema":  {prvi + "\n" + models.CrticaDijela + "(ustava – cesta)", []int{1}, false},
+		"opis bez dijelova": {"rijeka Primjerica", nil, false},
+		"prazan opis":       {"", nil, false},
+	} {
+		if izbor, isti := s.DijeloviAkta(ctx, sec, z.opis); !slices.Equal(izbor, z.izbor) || isti != z.isti {
+			t.Errorf("%s: %v %v, želim %v %v", ime, izbor, isti, z.izbor, z.isti)
+		}
+	}
+}

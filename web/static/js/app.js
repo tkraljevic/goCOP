@@ -397,10 +397,12 @@ function javiVraceno(f, upisano, receno, odbaci) {
   else if (greska) greska.append((/[.!?]\s*$/.test(greska.textContent) ? "" : ".") + " Upisano je vraćeno u obrazac. ", gumbOdbaci(odbaci));
 }
 
-// odbaciVraceno zaboravi upisano i ponovno otvori stranicu bez poruke o grešci
-function odbaciVraceno(kljucevi) {
+// odbaciVraceno zaboravi upisano i ponovno otvori stranicu bez poruke o grešci.
+// Kad upisano vraća i poslužitelj, prazan je adresa obrasca bez njega.
+function odbaciVraceno(kljucevi, prazan) {
   if (!window.confirm("Odbaciti sve što je upisano u obrazac? To se ne može vratiti.")) return;
   spremisteUpisanog((s) => kljucevi.forEach((k) => s.removeItem(k)));
+  if (prazan) { window.location.replace(prazan); return; }
   const q = new URLSearchParams(window.location.search);
   ["error", "success", "vrati", "nesacuvano", "slanje"].forEach((ime) => q.delete(ime));
   window.location.replace(window.location.pathname + (q.toString() ? "?" + q.toString() : ""));
@@ -457,7 +459,7 @@ function initZadrziUpisano() {
     } else if (upisano && (greska || upisano.proba && upit.has("vrati") || upisano.istekla || upisano.bezObrasca || ceka) && upisano.osoba === osoba) {
       vratiUpisano(f, upisano);
       // isti obrazac zna na stranici stajati dvaput, za uski i široki zaslon
-      if (!zadrzi[kljuc]) javiVraceno(f, upisano, receno, () => odbaciVraceno(Object.keys(zadrzi)));
+      if (!zadrzi[kljuc]) javiVraceno(f, upisano, receno, () => odbaciVraceno(Object.keys(zadrzi), f.getAttribute("data-prazan")));
       zadrzi[kljuc] = true;
     }
     f.addEventListener("submit", (e) => {

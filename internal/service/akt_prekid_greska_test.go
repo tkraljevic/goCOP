@@ -33,7 +33,7 @@ func TestAktKojiSePrekidaGreskaCitanja(t *testing.T) {
 	}
 	// ni pri ovjeri prekid se ne pušta kad se akti ne daju pročitati
 	a.PrekidaAktID = "u1"
-	if err := s.uspostavaJosZaPrekid(ctx, a); err == nil {
+	if err := s.prekidaIsteAkte(ctx, a); err == nil {
 		t.Error("ovjera prekida: greška čitanja nije vraćena")
 	}
 	// obrazac i popis tada ne nude ništa
