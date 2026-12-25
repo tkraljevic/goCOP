@@ -975,6 +975,11 @@ Za sva četiri uvoza vrijedi:
   uređaja („Telemetrija”) u goCOP-u odbačena kao kriva. Na list dnevnika koji
   su potvrdili izvođač i nadzor ne dodaje se ništa. Izvješće kaže koliko je
   takvih zapisa.
+- Kad u izvješću piše „nije upisano zbog raspona”, stani i pogledaj koji je
+  zapis. Ispod tablice pišu objekt, vrijeme, zbirka i oznaka zapisa te
+  vrijednost. Vodostaj ispod −500 cm ili iznad 3000 cm ne ulazi, a ostatak
+  zapisa se upiše. Broj ispravi u BP 16 i ponovi izvoz prije upisa: poslije se
+  ispravak samo ispiše kao razlika.
 - Vodostaj crpne stanice i ustave ide na njihove letve, kao i pri upisu u
   programu. Dok neka strana objekta s vodostajima nema letvu, upis ne kreće,
   jer se vodostaj poslije više ne dopunjava. Objekt zato prvo treba povezati
