@@ -125,9 +125,6 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 	plotH := g.H - top - bottom
 	_ = right
 	span := c.To.Sub(c.From).Seconds()
-	if span <= 0 {
-		span = 1
-	}
 	yOf := func(v float64) float64 {
 		return top + plotH - (v-float64(c.Min))/float64(c.Max-c.Min)*plotH
 	}
