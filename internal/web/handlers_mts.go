@@ -49,12 +49,13 @@ type MtsPageData struct {
 	Sektori  []models.Sector
 	Podrucja []models.Area
 
-	Skladista []models.Skladiste
-	Skladiste *models.Skladiste
-	Stanje    []models.StanjeVrste
-	Grupe     []struct{ ID, Rimski, Naziv string }
-	Vrste     []models.VrstaSredstva
-	Vrsta     *models.VrstaSredstva
+	Skladista         []models.Skladiste
+	Skladiste         *models.Skladiste
+	Stanje            []models.StanjeVrste
+	Grupe             []struct{ ID, Rimski, Naziv string }
+	Vrste             []models.VrstaSredstva
+	IskljuceneZaOtpis []models.VrstaSredstva
+	Vrsta             *models.VrstaSredstva
 
 	// ZaInventuru su skladišta u kojima osoba smije otvoriti inventuru
 	ZaInventuru []models.Skladiste
