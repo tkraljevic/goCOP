@@ -2,6 +2,7 @@ package csvlevels
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -21,7 +22,7 @@ func TestUvozTabliceDupliDatumSPorukom(t *testing.T) {
 		"04.09.2026.;123;83",
 		"04.09.2026.;140;83",
 	})
-	const sporovi = ", dan dvaput s različitom vrijednošću: Primjerovo 02.09.2026. (121 i 130); Primjerovo 04.09.2026. (123 i 140)"
+	const sporovi = ", dan dvaput s različitom vrijednošću: Primjerovo 02.09.2026. (121 cm i 130 cm); Primjerovo 04.09.2026. (123 cm i 140 cm)"
 
 	probni, err := Run(ctx, Options{Path: put, DryRun: true, Deps: o.deps})
 	if err != nil {
@@ -59,5 +60,31 @@ func TestUvozTabliceDupliDatumSPorukom(t *testing.T) {
 	}
 	if poDanu[2] != 121 || poDanu[4] != 123 {
 		t.Errorf("zadržane vrijednosti %v, očekivane prve 121 i 123", poDanu)
+	}
+}
+
+// Popis duplih dana u poruci nije golem ni kad tablica ima puno ponovljenih
+// dana: nabroji se najviše 10, a za ostale piše koliko ih je još.
+func TestUvozTabliceDupliDaniNajviseDeset(t *testing.T) {
+	o := novaOkolinaTablice(t)
+	redci := []string{"Datum;Primjerovo"}
+	for d := 1; d <= 12; d++ {
+		datum := fmt.Sprintf("%02d.09.2026.", d)
+		redci = append(redci, datum+";100", datum+";200")
+	}
+	put := napisi(t, redci)
+	rep, err := Run(context.Background(), Options{Path: put, DryRun: true, Deps: o.deps})
+	if err != nil {
+		t.Fatal(err)
+	}
+	poruka := rep.Summary()
+	if !strings.Contains(poruka, "Primjerovo 10.09.2026. (100 cm i 200 cm) i još 2") {
+		t.Errorf("popis nije ograničen na 10 s nastavkom: %s", poruka)
+	}
+	if strings.Contains(poruka, "Primjerovo 11.09.2026.") || strings.Contains(poruka, "Primjerovo 12.09.2026.") {
+		t.Errorf("popis nabraja i više od prvih 10: %s", poruka)
+	}
+	if strings.Count(poruka, "Primjerovo ") != 10 {
+		t.Errorf("nabrojeno %d dana, očekivano 10: %s", strings.Count(poruka, "Primjerovo "), poruka)
 	}
 }

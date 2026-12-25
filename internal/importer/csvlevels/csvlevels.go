@@ -821,18 +821,26 @@ func (r Report) Summary() string {
 	return sb.String()
 }
 
-// dupliDani ispisuje dane koji su u tablici dvaput s različitom vrijednošću.
+// dupliDani ispisuje dane koji su u tablici dvaput s različitom vrijednošću,
+// najviše deset, a za ostale koliko ih je još.
 func (r Report) dupliDani() string {
 	if len(r.Duplicates) == 0 {
 		return ""
 	}
+	n := len(r.Duplicates)
+	if n > 10 {
+		n = 10
+	}
 	var sb strings.Builder
 	sb.WriteString(", dan dvaput s različitom vrijednošću: ")
-	for i, d := range r.Duplicates {
+	for i, d := range r.Duplicates[:n] {
 		if i > 0 {
 			sb.WriteString("; ")
 		}
-		fmt.Fprintf(&sb, "%s %s (%d i %d)", d.Gauge, d.Day.Format("02.01.2006."), d.First, d.Second)
+		fmt.Fprintf(&sb, "%s %s (%d cm i %d cm)", d.Gauge, d.Day.Format("02.01.2006."), d.First, d.Second)
+	}
+	if len(r.Duplicates) > 10 {
+		fmt.Fprintf(&sb, " i još %d", len(r.Duplicates)-10)
 	}
 	return sb.String()
 }
