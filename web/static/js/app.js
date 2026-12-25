@@ -508,6 +508,46 @@ function gumbOdbaci(radi) {
   return gumb;
 }
 
+// pratiProgramskiDatum osvježava datum koji je upisao program (data-zadano na
+// input[type=date]), isto kao vrijeme očitanja u reading_form.html: kad
+// obrazac stoji otvoren preko ponoći ili se poslije „Natrag” mijenja za novi
+// upis, programski datum postaje današnji; datum koji je upisala osoba ostaje.
+function pratiProgramskiDatum(f) {
+  Array.from(f.elements).filter((p) => p.type === "date" && p.dataset && p.dataset.zadano !== undefined).forEach((polje) => {
+    let dirano = false, osvjezavam = false;
+    const danas = () => {
+      const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+      return d.toISOString().slice(0, 10);
+    };
+    const postavi = (v) => {
+      polje.value = v;
+      if (polje.max && polje.max < v) polje.max = v;
+      osvjezavam = true;
+      polje.dispatchEvent(new Event("change"));
+      osvjezavam = false;
+    };
+    const oznaciDirano = () => { if (!osvjezavam) { dirano = true; delete polje.dataset.programsko; } };
+    polje.addEventListener("input", oznaciDirano);
+    polje.addEventListener("change", oznaciDirano);
+    f.addEventListener("upisano-vraceno", () => { dirano = true; });
+    f.addEventListener("poslano-promijenjeno", (e) => {
+      if (polje.dataset.programsko === undefined || polje.value !== e.detail.polja[polje.name]) return;
+      const d = danas();
+      polje.dataset.zadano = d;
+      postavi(d);
+      dirano = false;
+    });
+    f.addEventListener("submit", (e) => {
+      if (e.defaultPrevented || f.dataset.odzivSalje) return;
+      if (!dirano && polje.value === polje.dataset.zadano) {
+        postavi(danas());
+        polje.dataset.programsko = "";
+        dirano = true;
+      }
+    });
+  });
+}
+
 function initZadrziUpisano() {
   const upit = new URLSearchParams(window.location.search);
   // djelomicno: akt je dijelu primatelja već poslan, pa se isti izbor ne nudi ponovno
@@ -518,6 +558,7 @@ function initZadrziUpisano() {
   const receno = new Set();
   const zadrzi = {}; // vraćeno ostaje sačuvano dok se obrazac ne spremi: mobitel zna stranicu učitati ponovno
   document.querySelectorAll("form[data-zadrzi-upisano]").forEach((f) => {
+    pratiProgramskiDatum(f);
     const kljuc = kljucUpisanog(f), upisano = procitaj(kljuc), ceka = bezOdgovora(upisano, kljuc);
     if (upisano && upisano.osoba === osoba && (upisano.istekla ? upisano.nejasno : ceka) && istoKaoNaStranici(f, upisano)) {
       javiIstoKaoNaStranici(upisano);
