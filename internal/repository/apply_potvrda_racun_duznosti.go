@@ -223,13 +223,28 @@ func odbijBezUprave(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpi
 // uskladiBezUprave je odbijBezUprave za jedan račun
 func (p racunPrije) uskladiBezUprave(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) error {
 	izgubio, err := p.izgubioUpravu(ctx, tx)
-	if err == nil && izgubio {
-		err = p.potpisiVlastitu(ctx, tx, rec, potpis)
+	if err != nil || !izgubio {
+		return err
 	}
-	for err == nil && izgubio {
-		izgubio, err = p.odbijProslu(ctx, tx, rec, potpis)
+	err = p.potpisiVlastitu(ctx, tx, rec, potpis)
+	for prosla := true; err == nil && prosla; {
+		prosla, err = p.odbijProslu(ctx, tx, rec, potpis)
+	}
+	if err == nil {
+		err = p.potpisiPreostalu(ctx, tx, rec, potpis)
 	}
 	return err
+}
+
+// potpisiPreostalu potpisuje vlastitu izmjenu koja je na potpis čekala zbog
+// promjene ispred sebe, a te više nema. Bez toga bi na drugim računalima i dalje
+// čekala i račun se ondje ne bi dao mijenjati, a ovdje se to ne bi vidjelo.
+func (p racunPrije) potpisiPreostalu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) error {
+	z, err := vlastitaBezPotpisa(ctx, tx, EntityUsers, p.id)
+	if err != nil || z.v == nil {
+		return err
+	}
+	return z.potpisiBezSata(ctx, tx, rec, potpis)
 }
 
 // izgubioUpravu: račun je prije izmjene imao upravu, a sad je nema
@@ -245,20 +260,17 @@ func (p racunPrije) izgubioUpravu(ctx context.Context, tx *sql.Tx) (bool, error)
 // upravu, kad bi bez potpisa prošla s drukčijim pravima nego što treba
 // (vlastitaBezUprave). Ime i drugi obični podaci iz nje ostaju. Promjena koja
 // ispred nje čeka i bez uprave (npr. da račun postane globalni administrator)
-// ostaje na popisu kao zakašnjela. Sat se ne provjerava, kao ni za
-// potpisiOdbijanje.
+// ostaje na popisu kao zakašnjela.
 func (p racunPrije) potpisiVlastitu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) error {
 	z := p.vlastita
 	if z.v == nil {
 		return nil
 	}
 	s, err := stanjeDrugdje(ctx, tx, ogradePrava[EntityUsers], EntityUsers, p.id)
-	i, _ := s.ishod(z.v.VersionID)
-	if err != nil || i.stanje != "" || i.prava == z.prava {
-		return err
+	if i, _ := s.ishod(z.v.VersionID); err != nil || i.stanje != "" || i.prava == z.prava || z.v.VersionID < s.tocka {
+		return err // greška, već odlučeno, ista prava ili je poslije nje potvrđeno drugo
 	}
-	return zapisiPotpis(ctx, tx, rec, potpis, *z.v, razmjena.PotvrdaPrava{Prava: z.prava, Odluka: razmjena.OdlukaPotvrdeno,
-		Nacin: razmjena.NacinIzmjena, Kad: satOdluke()})
+	return z.potpisiBezSata(ctx, tx, rec, potpis)
 }
 
 // odbijProslu odbija prvu promjenu koja je prije čekala, a sad bi bez odluke dala

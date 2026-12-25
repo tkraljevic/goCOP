@@ -31,20 +31,30 @@ type vlastitaPrava struct {
 // koja bi drugdje čekala ili bila odbijena, dobiva potvrdu (NacinIzmjena).
 // Dok ispred nje čeka promjena s drugog računala, ne potpisuje se.
 func potpisiVlastitu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, entitet, id string) (bool, error) {
+	z, err := vlastitaBezPotpisa(ctx, tx, entitet, id)
+	if err != nil || z.v == nil {
+		return false, err
+	}
+	err = z.potpisi(ctx, tx, rec, potpis)
+	return err == nil, err
+}
+
+// vlastitaBezPotpisa je vlastita verzija koju treba potpisati, i ispred koje
+// više ništa ne čeka; bez verzije kad takve nema
+func vlastitaBezPotpisa(ctx context.Context, tx *sql.Tx, entitet, id string) (vlastitaPrava, error) {
 	vlastite, err := vlastiteVerzije(ctx, tx, entitet, id)
 	if err != nil || len(vlastite) == 0 {
-		return false, err
+		return vlastitaPrava{}, err
 	}
 	odluke, _, err := odlukeZaStanje(ctx, tx, entitet, id)
 	var z vlastitaPrava
 	if err == nil {
 		z, err = zaPotpis(ctx, tx, entitet, id, odluke, vlastite)
 	}
-	if err != nil || z.v == nil || z.ceka {
-		return false, err
+	if err != nil || z.ceka {
+		return vlastitaPrava{}, err
 	}
-	err = z.potpisi(ctx, tx, rec, potpis)
-	return err == nil, err
+	return z, nil
 }
 
 // potpisi potpisuje vlastitu verziju. Kad je njome računu oduzeta uprava (npr.
@@ -60,6 +70,13 @@ func (z vlastitaPrava) potpisi(ctx context.Context, tx *sql.Tx, rec *ledger.Reco
 		err = obnoviRacuneDuznosti(ctx, tx, z.v.EntityID)
 	}
 	return err
+}
+
+// potpisiBezSata potpisuje vlastitu verziju računa uz opoziv uprave. Sat se ne
+// provjerava, kao ni za potpisiOdbijanje: opoziv ne smije zapeti.
+func (z vlastitaPrava) potpisiBezSata(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) error {
+	return zapisiPotpis(ctx, tx, rec, potpis, *z.v, razmjena.PotvrdaPrava{Prava: z.prava, Odluka: razmjena.OdlukaPotvrdeno,
+		Nacin: razmjena.NacinIzmjena, Kad: satOdluke()})
 }
 
 // zaPotpis je vlastita verzija kojoj treba potpis, s pravima

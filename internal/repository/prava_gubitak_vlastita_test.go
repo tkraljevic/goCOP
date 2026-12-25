@@ -178,3 +178,26 @@ func TestGubitakUpraveVlastitaGreskeBaze(t *testing.T) {
 		}
 	}
 }
+
+// Laptop skine zastavicu pa isključi račun, a računalo s ključem je poslije toga
+// upisalo ime. Kad potvrdi skidanje i opozove dužnost uprave, ime dobije potpis i
+// ni na jednom računalu ništa ne čeka, pa se račun može mijenjati.
+func TestGubitakUpravePotpisujePreostaluVlastitu(t *testing.T) {
+	m, k, laptop, ured := mrezaSUpravom(t)
+	g := gubitak{m: m, k: k, laptop: laptop, ured: ured, u: noviAdmin("iva.ivic")}
+	g.u.PasswordHash = "prava"
+	nuzno(t, m.racuni(k).CreateUser(&g.u, nil))
+	g.d = upravaZa(g.u.ID)
+	nuzno(t, m.racuni(k).AddDuty(&g.d))
+	razmijeniKanalom(t, m.sva())
+	m.izmijeniNa(t, laptop, g.u.ID, func(u *models.User) { u.IsGlobalAdmin = false })
+	m.izmijeniNa(t, laptop, g.u.ID, func(u *models.User) { u.IsActive = false })
+	m.izmijeniNa(t, k, g.u.ID, func(u *models.User) { u.FullName = "Iva Horvat" })
+	razmijeniKanalom(t, m.sva())
+	nuzno(t, PotvrdiPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, cekaju(t, k)[1].VersionID, tkoOdlucuje))
+	novaMilisekunda()
+	nuzno(t, m.racuni(k).RevokeDuty(g.d.ID))
+	g.ostajeSvugdje(t, "prava/0")
+	m.stupciSvugdje(t, "poslije opoziva", g.u, map[string]string{"full_name": "Iva Horvat", "is_global_admin": "0"})
+	nuzno(t, m.racuni(ured).ChangePassword(g.u.ID, "nova"))
+}
