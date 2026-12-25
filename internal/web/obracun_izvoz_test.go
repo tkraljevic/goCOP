@@ -247,3 +247,10 @@ func TestPotpisiListaPraznoPrelomIUskaTablica(t *testing.T) {
 		}
 	})
 }
+
+// Bez registra organizacije obračun nema nazive područja, ali se složi.
+func TestNaziviPodrucjaBezRegistra(t *testing.T) {
+	if nazivi := (&JournalsHandler{}).naziviPodrucja("P"); nazivi == nil || len(nazivi) != 0 {
+		t.Errorf("nazivi: %v", nazivi)
+	}
+}

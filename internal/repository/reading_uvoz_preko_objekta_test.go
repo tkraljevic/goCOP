@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -139,5 +140,23 @@ func TestObrisanaPodrijetla(t *testing.T) {
 	}
 	if _, err := o.repo.ObrisanaPodrijetla(ctx, models.ReadingOriginBP16); err == nil {
 		t.Error("zatvorena baza ne daje grešku")
+	}
+}
+
+// Kad se uvoz prekine prije kraja, od cijele serije ne ostane ništa.
+func TestPrekinutaSerijaNeOstavljaNista(t *testing.T) {
+	o := novaOkolinaPreko(t, "a")
+	ctx, prekini := context.WithCancel(context.Background())
+	rd := uvezenoSObjekta("", cmPreko(210), nil)
+	rd.StationID = o.treca
+	n, err := o.repo.uveziSeriju(ctx, []models.Reading{rd}, func(ctx context.Context, s *serijaUvoza, rd *models.Reading) (bool, error) {
+		defer prekini()
+		return o.repo.uveziRedak(ctx, s, rd)
+	})
+	if n != 0 || !errors.Is(err, context.Canceled) {
+		t.Errorf("upisano %d, %v", n, err)
+	}
+	if n := brojRedaka(t, o.db, `SELECT count(*) FROM readings`); n != 0 {
+		t.Errorf("u bazi je ostalo %d očitanja", n)
 	}
 }

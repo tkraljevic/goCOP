@@ -64,6 +64,22 @@ func TestIzvjesceSektoraNaPrijelazuGodine(t *testing.T) {
 	}
 }
 
+// Kad se izvješća ili dnevnici ne daju pročitati, predložak se ne slaže od
+// onoga što je ostalo, nego se javi greška.
+func TestPredlozakSektoraKadSeNeCita(t *testing.T) {
+	for _, tablica := range []string{"sektorska_izvjesca", "dnevna_izvjesca", "journals"} {
+		t.Run(tablica, func(t *testing.T) {
+			o := novaOkolinaIzvjesca(t)
+			if _, err := o.baza.Exec(`ALTER TABLE ` + tablica + ` RENAME TO maknuta`); err != nil {
+				t.Fatal(err)
+			}
+			if iz, err := o.svc.PredlozakSektora(context.Background(), "P", danas()); err == nil || iz != nil {
+				t.Errorf("predložak: %+v (%v)", iz, err)
+			}
+		})
+	}
+}
+
 func idZapisa(zapisi []models.ZapisUIzvjescu) []string {
 	var out []string
 	for _, z := range zapisi {
