@@ -1,0 +1,102 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"slices"
+
+	"gocop/internal/models"
+	"gocop/internal/repository"
+)
+
+// naSnazi su ovjereni akti i, po ID-u akta o uspostavi, dionice na kojima
+// njegov stadij još traje (models.TrajePoAktu)
+type naSnazi struct {
+	ovjereni []models.Akt
+	traje    map[string][]string
+}
+
+// aktiNaSnazi čita ovjerene akte svih letvi: stadij na dionici može prekinuti
+// i akt po drugoj letvi
+func (s *AktService) aktiNaSnazi(ctx context.Context) (naSnazi, error) {
+	ovjereni, err := s.repo.ListAkti(ctx, repository.FiltarAkata{Status: models.AktOvjeren})
+	if err != nil {
+		return naSnazi{}, err
+	}
+	return naSnazi{ovjereni: ovjereni, traje: models.TrajePoAktu(ovjereni)}, nil
+}
+
+// uspostave su akti o uspostavi stupnja (prazno = bilo kojeg) po vodomjeru
+// kojima stadij još traje na barem jednoj dionici, najnoviji prvo
+func (n naSnazi) uspostave(stationID string, stupanj models.DefensePhase) []models.Akt {
+	var out []models.Akt
+	for _, u := range n.ovjereni {
+		if u.StationID == stationID && neponistenaUspostava(u, stupanj) && len(n.traje[u.ID]) > 0 {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// veziPrekid upisuje u nacrt prekida akte o uspostavi koje stavlja izvan
+// snage: rečenicu sa svima, odabrani ili zadnji kao poveznicu i njegov
+// razlog (led). Bez takvog akta prekid ostaje bez rečenice.
+func (s *AktService) veziPrekid(ctx context.Context, a *models.Akt, odabrani string) error {
+	akti, err := s.aktiZaPrekidUPodrucju(ctx, a)
+	if err != nil {
+		return err
+	}
+	i := 0
+	if odabrani != "" {
+		i = slices.IndexFunc(akti, func(u models.AktUPrekidu) bool { return u.ID == odabrani })
+	}
+	if i < 0 {
+		return fmt.Errorf("odabrani akt nije ovjereni, neponišteni akt o uspostavi istog stadija po vodomjeru %s u %s %d koji na označenim dionicama još traje",
+			a.StationName, models.Terms().Get("bp"), a.AreaID)
+	}
+	if len(akti) > 0 {
+		a.PrekidaAktID, a.IzvanSnage, a.Led = akti[i].ID, models.RecenicaIzvanSnage(akti...), akti[i].Led
+	}
+	return nil
+}
+
+// aktiZaPrekidUPodrucju su akti o uspostavi koje prekid stavlja izvan snage:
+// istog stupnja, po istom vodomjeru i u istom branjenom području, a stadij
+// koji su proglasili još traje na barem jednoj dionici prekida. Letva
+// mjerodavna za dva područja ima akt za svako, a prekid jednoga ne smije
+// staviti izvan snage akt drugoga.
+func (s *AktService) aktiZaPrekidUPodrucju(ctx context.Context, a *models.Akt) ([]models.AktUPrekidu, error) {
+	n, err := s.aktiNaSnazi(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []models.AktUPrekidu
+	for _, u := range n.uspostave(a.StationID, a.Stupanj) {
+		if p, ima := models.UPrekidu(u, n.traje[u.ID], *a); ima && u.AreaID == a.AreaID {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// najviseZaPrekid: koliko se akata o uspostavi nudi za prekid
+const najviseZaPrekid = 20
+
+// AktiZaPrekid su ovjereni, neponišteni akti o uspostavi po vodomjeru kojima
+// stadij još traje na barem jednoj dionici, najnoviji prvo; stupanj prazno =
+// svi stupnjevi
+func (s *AktService) AktiZaPrekid(ctx context.Context, stationID string, stupanj models.DefensePhase) ([]models.Akt, error) {
+	n, err := s.aktiNaSnazi(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := n.uspostave(stationID, stupanj)
+	return out[:min(len(out), najviseZaPrekid)], nil
+}
+
+// DioniceZaPrekid su dionice akta o uspostavi na kojima njegov stadij još
+// traje; njih obrazac otvoren s „Prekini” označi. Prazno kad ih nema.
+func (s *AktService) DioniceZaPrekid(ctx context.Context, aktID string) ([]string, error) {
+	n, err := s.aktiNaSnazi(ctx)
+	return n.traje[aktID], err
+}

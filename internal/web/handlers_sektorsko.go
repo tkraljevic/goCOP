@@ -2,6 +2,7 @@ package web
 
 import (
 	"html/template"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -98,7 +99,12 @@ func (h *IzvjescaHandler) popuniObrazacSektorskog(r *http.Request, data *Sektors
 	} else {
 		data.Ukljucena = ukljucena
 	}
-	data.DostupniZapisi, _ = svc.ZapisiDana(r.Context(), iz.JournalID, iz.Dan)
+	zapisi, err := svc.ZapisiDana(r.Context(), iz.Sektor, iz.Dan)
+	if err != nil {
+		log.Printf("izvješće sektora %s: zapisi dnevnika COP-a nisu pročitani: %v", iz.Sektor, err)
+		data.ErrorMessage = "Zapisi dnevnika COP-a sada se ne mogu pročitati, pa ih ovdje nema. Ne spremaj izvješće, nego za koji trenutak ponovno otvori stranicu."
+	}
+	data.DostupniZapisi = zapisi
 	data.UkljuceniZapisi = map[string]bool{}
 	if iz.ID == "" {
 		for _, z := range data.DostupniZapisi {

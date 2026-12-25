@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -281,16 +282,63 @@ func broj1(v float64) string {
 	return strings.Replace(strings.TrimSuffix(strings.TrimSuffix(fmt.Sprintf("%.1f", v), "0"), "."), ".", ",", 1)
 }
 
-// ZapisiDana vraća zapise dnevnika COP-a za dan koji mogu u izvješće:
-// dojave, obavijesti i napomene, bez storniranih i bez dežurstava
-func (s *IzvjescaService) ZapisiDana(ctx context.Context, journalID string, dan time.Time) ([]models.ZapisUIzvjescu, error) {
-	if s.journals == nil || journalID == "" {
-		return nil, nil
-	}
-	zapisi, err := s.journals.EntriesForJournal(ctx, journalID)
+// ZapisiDana vraća zapise tog dana iz dnevnika COP-a sektora koji mogu u
+// izvješće: dojave, obavijesti i napomene, bez storniranih i bez dežurstava.
+// Kad je dnevnika više (dnevniciZaDan), zapisi su redom po dnevnicima, od
+// najranije otvorenog.
+func (s *IzvjescaService) ZapisiDana(ctx context.Context, sektor string, dan time.Time) ([]models.ZapisUIzvjescu, error) {
+	dnevnici, err := s.dnevniciZaDan(ctx, sektor, dan)
 	if err != nil {
 		return nil, err
 	}
+	nazivi := s.naziviPodrucja()
+	var out []models.ZapisUIzvjescu
+	for _, j := range slices.Backward(dnevnici) {
+		zapisi, err := s.journals.EntriesForJournal(ctx, j.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range zapisi {
+			if zaIzvjesceDana(e, dan) {
+				out = append(out, zapisUIzvjescu(e, nazivi))
+			}
+		}
+	}
+	return out, nil
+}
+
+// zaIzvjesceDana javlja može li zapis dnevnika u izvješće sektora za dan
+func zaIzvjesceDana(e models.JournalEntry, dan time.Time) bool {
+	return !e.Voided && e.Kind != models.EntryKindDuty && istiDan(e.Date, dan)
+}
+
+// dnevniciZaDan su dnevnici COP-a sektora u kojima može biti zapisa tog dana:
+// svi otvoreni i zaključeni koji su tog dana trajali, od najnovijeg. Na
+// prijelazu godine izvješće za 31. 12. tako nalazi zapise u starom dnevniku
+// i kad je novi već otvoren. Prijepisi ne ulaze.
+func (s *IzvjescaService) dnevniciZaDan(ctx context.Context, sektor string, dan time.Time) ([]models.Journal, error) {
+	if s.journals == nil || sektor == "" {
+		return nil, nil
+	}
+	svi, err := s.journals.ListCOPJournals(ctx, sektor)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(svi, func(j models.Journal) bool {
+		return j.Reconstruction || (j.EndedAt != nil && !trajaoNaDan(j, dan))
+	}), nil
+}
+
+// trajaoNaDan javlja je li zaključen dnevnik tog dana trajao; dan otvaranja i
+// dan zaključenja se broje
+func trajaoNaDan(j models.Journal, dan time.Time) bool {
+	d := kljucDana(dan)
+	return d <= kljucDana(*j.EndedAt) && (j.StartedAt == nil || d >= kljucDana(*j.StartedAt))
+}
+
+// naziviPodrucja su nazivi branjenih područja iz registra dionica; kad se
+// registar ne može pročitati, prazno
+func (s *IzvjescaService) naziviPodrucja() map[int]string {
 	nazivi := map[int]string{}
 	if s.sections != nil {
 		if sve, err := s.sections.ListSections("", 0, ""); err == nil {
@@ -299,33 +347,28 @@ func (s *IzvjescaService) ZapisiDana(ctx context.Context, journalID string, dan 
 			}
 		}
 	}
-	kljuc := pocetakDana(dan).Format("2006-01-02")
-	var out []models.ZapisUIzvjescu
-	for _, e := range zapisi {
-		if e.Voided || e.Kind == models.EntryKindDuty || e.Date.In(models.Zagreb).Format("2006-01-02") != kljuc {
-			continue
-		}
-		z := models.ZapisUIzvjescu{ID: e.ID, Vrsta: e.KindLabel(), Javio: e.ReportedBy, Tekst: e.Text}
-		if e.HappenedAt != nil {
-			z.Vrijeme = e.HappenedAt.In(models.Zagreb).Format("15:04")
-		}
-		if z.Javio == "" {
-			z.Javio = e.UserName
-		}
-		if e.Podrucje != nil {
-			z.Podrucje = nazivi[*e.Podrucje]
-			if z.Podrucje == "" {
-				z.Podrucje = fmt.Sprintf("BP %d", *e.Podrucje)
-			}
-		} else {
-			z.Podrucje = "cijeli sektor"
-		}
-		if e.Place != "" {
-			z.Tekst = e.Place + ": " + z.Tekst
-		}
-		out = append(out, z)
+	return nazivi
+}
+
+// zapisUIzvjescu je zapis dnevnika kako stoji u izvješću sektora
+func zapisUIzvjescu(e models.JournalEntry, nazivi map[int]string) models.ZapisUIzvjescu {
+	z := models.ZapisUIzvjescu{ID: e.ID, Vrsta: e.KindLabel(), Javio: e.ReportedBy, Tekst: e.Text, Podrucje: "cijeli sektor"}
+	if e.HappenedAt != nil {
+		z.Vrijeme = e.HappenedAt.In(models.Zagreb).Format("15:04")
 	}
-	return out, nil
+	if z.Javio == "" {
+		z.Javio = e.UserName
+	}
+	if e.Podrucje != nil {
+		z.Podrucje = nazivi[*e.Podrucje]
+		if z.Podrucje == "" {
+			z.Podrucje = fmt.Sprintf("BP %d", *e.Podrucje)
+		}
+	}
+	if e.Place != "" {
+		z.Tekst = e.Place + ": " + z.Tekst
+	}
+	return z
 }
 
 // otvoreniDnevnik vraća otvoren dnevnik COP-a sektora (ne prijepis), ili ""
@@ -362,7 +405,9 @@ func (s *IzvjescaService) PredlozakSektora(ctx context.Context, sektor string, d
 	}
 	iz.Sadrzaj.Pregled = s.PregledSektora(sva, nil)
 	iz.Sadrzaj.Ostecenja, iz.Sadrzaj.Mjere, iz.Sadrzaj.Objekti, iz.Sadrzaj.Poplavljeno, iz.Sadrzaj.Evakuacija = s.PrijedlogTekstova(sva, nil, iz.Sadrzaj.Pregled)
-	iz.Sadrzaj.Zapisi, _ = s.ZapisiDana(ctx, iz.JournalID, dan)
+	if iz.Sadrzaj.Zapisi, err = s.ZapisiDana(ctx, sektor, dan); err != nil {
+		return nil, err
+	}
 	return iz, nil
 }
 
@@ -433,7 +478,7 @@ func (s *IzvjescaService) snimiSektorsko(ctx context.Context, iz *models.Sektors
 	if err != nil {
 		return nil, err
 	}
-	dostupni, err := s.ZapisiDana(ctx, iz.JournalID, iz.Dan)
+	dostupni, err := s.ZapisiDana(ctx, iz.Sektor, iz.Dan)
 	if err != nil {
 		return nil, err
 	}

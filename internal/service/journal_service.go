@@ -512,8 +512,8 @@ func (s *JournalService) NewSheet(ctx context.Context, u *models.User, perms *mo
 	}
 	// osoblje i strojevi se prepisuju s prethodnog lista: posada je iz dana u
 	// dan uglavnom ista, a svaki izvođač ima svoje strojeve i alate
-	if prev, err := s.repo.ListSheets(ctx, j.ID); err == nil && len(prev) > 0 {
-		sh.Staff, sh.Machines = prev[0].Staff, prev[0].Machines
+	if prev, err := s.repo.ListSheets(ctx, j.ID); err == nil {
+		sh.Staff, sh.Machines = zadnjaPosada(prev)
 	}
 	sh.WaterLevels = s.waterLevels(ctx, j, day)
 	sh.VodostajiPrograma = sh.WaterLevels
@@ -524,6 +524,19 @@ func (s *JournalService) NewSheet(ctx context.Context, u *models.User, perms *mo
 		return nil, err
 	}
 	return sh, nil
+}
+
+// zadnjaPosada su osoblje i strojevi s najnovijeg lista; listovi su redom od
+// najnovijeg. List koji je program otvorio zbog akta o obrani
+// (NapomenaNadzoraIzAkta), a posadu na njega još nitko nije upisao, preskače
+// se, da novi list i dalje dobije posadu zadnjeg radnog dana.
+func zadnjaPosada(listovi []models.JournalSheet) (osoblje, strojevi string) {
+	for _, l := range listovi {
+		if l.CreatedBy != "" || l.Staff != "" || l.Machines != "" {
+			return l.Staff, l.Machines
+		}
+	}
+	return "", ""
 }
 
 // bezListova odbija listove u dnevniku COP-a: to je zapisnik dežurstva i

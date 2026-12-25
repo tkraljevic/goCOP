@@ -84,10 +84,13 @@ kojeg vrijedi nastalo nemoguće stanje. To su četiri slučaja:
 Poruka kaže koji stadij tada traje. Provjera gleda i već ovjerene akte koji
 stupaju na snagu poslije novog akta.
 
-Akt o prekidu uvijek prekida određeni akt o uspostavi. Ovjerava se samo dok
-je taj akt ovjeren, nije poništen i nije već prekinut. Ako je u međuvremenu
-ovjeren drugi prekid iste uspostave ili je uspostava poništena, treba
-pripremiti novi prekid.
+Akt o prekidu stavlja izvan snage akte o uspostavi čiji stadij na dionicama
+prekida još traje. Kad ih je više, navodi sve. Kad prekid ne obuhvaća sve
+dionice nekog akta, uz njega piše za koje dionice prestaje vrijediti, a za
+ostale taj akt vrijedi i dalje. Prekid se ovjerava samo dok je akt o
+uspostavi ovjeren, nije poništen i na dionicama prekida nije već prekinut.
+Ako je u međuvremenu ovjeren drugi prekid iste uspostave ili je uspostava
+poništena, treba pripremiti novi prekid.
 
 Uz to, akt se ovjerava samo dok u sektoru traje aktivna obrana, odnosno dok
 je otvoren Dnevnik COP-a. „Vrijedi od” ne smije biti prije otvaranja

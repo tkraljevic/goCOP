@@ -328,6 +328,16 @@ func TestSektorskoIzvjesceKrozRute(t *testing.T) {
 		t.Errorf("ponovno novo: %d %s", w.Code, w.Header().Get("Location"))
 	}
 	mora(zovi(http.MethodGet, "/sektorsko-izvjesce/"+id+"/uredi", nil), http.StatusOK, "uređivanje", "Kiša na cijelom sektoru.", `value="`+iz2.ID+`" checked`, `value="`+zapisID+`" checked`)
+	// nečitljivi zapisi ne izgledaju kao dan bez zapisa
+	for _, x := range []struct{ naredba, natpis string }{
+		{`ALTER TABLE journal_entries RENAME TO probni_kvar`, "Zapisi dnevnika COP-a sada se ne mogu pročitati"},
+		{`ALTER TABLE probni_kvar RENAME TO journal_entries`, `value="` + zapisID + `" checked`},
+	} {
+		if _, err := baza.Exec(x.naredba); err != nil {
+			t.Fatal(err)
+		}
+		mora(zovi(http.MethodGet, "/sektorsko-izvjesce/"+id+"/uredi", nil), http.StatusOK, x.naredba, x.natpis)
+	}
 	mora(zovi(http.MethodPost, "/sektorsko-izvjesce/"+id+"/predaj", url.Values{}), http.StatusSeeOther, "predaja")
 	mora(zovi(http.MethodGet, "/izvjesca", nil), http.StatusOK, "popis poslije", `href="/sektorsko-izvjesce/`+id+`"`, "predano")
 	// kartica Dan: izvješće sektora toga dana i izvješća dionica, s danom prije
