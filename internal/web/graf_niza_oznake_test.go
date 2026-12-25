@@ -38,10 +38,10 @@ func TestDnevneOznake7hZaKratkoRazdoblje(t *testing.T) {
 	}
 	var nasaoDanas bool
 	for _, tk := range kratki.DnevneOznake {
-		if tk.Sub == "" {
-			t.Errorf("oznaka %q nema dan u tjednu", tk.Label)
+		if tk.Sub == "" || tk.Anchor != "middle" {
+			t.Errorf("oznaka %+v mora imati dan u tjednu i poravnanje middle", tk)
 		}
-		if tk.Label == "25." && tk.Sub == "pet" && tk.Danas {
+		if (DnevnaOznaka{Label: tk.Label, Sub: tk.Sub, Danas: tk.Danas}) == (DnevnaOznaka{Label: "25.", Sub: "pet", Danas: true}) {
 			nasaoDanas = true
 		}
 	}
@@ -452,5 +452,84 @@ func TestNatpisPragaNePreklapaCrtu(t *testing.T) {
 	th := c.PragoviGrafa[0]
 	if th.Anchor == "start" && th.Dy == "1.15em" {
 		t.Errorf("natpis praga %q ostao je lijevo ispod crte preko vodostaja: %+v", th.Label, th)
+	}
+}
+
+// Mobitel, 7 dana unatrag i 6 dana prognoze s troznamenkastim vrijednostima:
+// na uskom grafu s lijevim rubom 64 stanu svih šest vrijednosti.
+func TestPrognoza7hUskiGraf7DanaSvihSest(t *testing.T) {
+	izdano := time.Date(2026, 12, 25, 7, 0, 0, 0, models.Zagreb)
+	sVremenomGrafa(t, izdano)
+	prog := &PrognozaNiza{Izdano: izdano, Udio: 70}
+	prog.Tocke = append(prog.Tocke, TockaPrognoze{Kad: izdano, Vrijednost: 128, Dolje: 128, Gore: 128})
+	for i, v := range []float64{131, 134, 131, 153, 208, 234} {
+		t7 := time.Date(2026, 12, 26+i, 7, 0, 0, 0, models.Zagreb)
+		prog.Tocke = append(prog.Tocke, TockaPrognoze{Kad: t7, Vrijednost: v, Dolje: v - 20, Gore: v + 25})
+	}
+	c := crtajNizUzakSPrognozom(nizOcitanja(izdano, 7*24), "vodostaj", nil, nil, prog)
+	if c.Lijevo != 64 {
+		t.Errorf("uski graf s prognozom: Lijevo = %.0f, želim 64", c.Lijevo)
+	}
+	if len(c.Prognoza7h) != 6 {
+		t.Errorf("uski graf 7 dana: očekujem svih 6 vrijednosti, dobio %d (%+v)", len(c.Prognoza7h), c.Prognoza7h)
+	}
+	oznakeUnutarSlike(t, c)
+}
+
+// Vrijednost zadnjeg mjerenja bira položaj koji ne siječe crtu: kad voda raste
+// stoji gore lijevo, a kad pada spušta se dolje lijevo.
+func TestZadnjeMjerenjeRastIPad(t *testing.T) {
+	izdano := time.Date(2026, 12, 25, 7, 0, 0, 0, models.Zagreb)
+	sVremenomGrafa(t, izdano)
+	prog := &PrognozaNiza{
+		Izdano: izdano, Udio: 70,
+		Tocke: []TockaPrognoze{
+			{Kad: izdano, Vrijednost: 200, Dolje: 200, Gore: 200},
+			{Kad: izdano.Add(48 * time.Hour), Vrijednost: 190, Dolje: 170, Gore: 210},
+		},
+	}
+
+	// Rast: vrijednosti prije zadnjeg su niže -> natpis ide iznad točke (manji Y)
+	var rast []models.SpojenaVrijednost
+	for i := 72; i >= 0; i -= 6 {
+		rast = append(rast, models.SpojenaVrijednost{Kad: izdano.Add(-time.Duration(i) * time.Hour), Vrijednost: 200 - float64(i)*1.5})
+	}
+	cRast := crtajNizSPrognozom(rast, "vodostaj", nil, nil, prog)
+	if cRast.Zadnje == nil || cRast.Zadnje.VrijednostY >= cRast.Zadnje.Y {
+		t.Errorf("rast vode: vrijednost mora biti iznad točke, dobio %+v", cRast.Zadnje)
+	}
+
+	// Pad: vrijednosti prije zadnjeg su više -> natpis ide ispod točke (veći Y)
+	var pad []models.SpojenaVrijednost
+	for i := 72; i >= 0; i -= 6 {
+		pad = append(pad, models.SpojenaVrijednost{Kad: izdano.Add(-time.Duration(i) * time.Hour), Vrijednost: 200 + float64(i)*1.5})
+	}
+	cPad := crtajNizSPrognozom(pad, "vodostaj", nil, nil, prog)
+	if cPad.Zadnje == nil || cPad.Zadnje.VrijednostY <= cPad.Zadnje.Y {
+		t.Errorf("pad vode: vrijednost mora biti ispod točke da ne siječe crtu, dobio %+v", cPad.Zadnje)
+	}
+}
+
+// Široki graf s prognozom ima 1100 × 400 i rubove 64 / 24, dok arhiva ostaje
+// 1600 × 420 s rubovima 96 / 116; tekstovi na grafu imaju obrub u boji podloge.
+func TestSirokiGrafPrognozeDimenzijeIObrub(t *testing.T) {
+	izdano := time.Date(2026, 12, 25, 7, 0, 0, 0, models.Zagreb)
+	sVremenomGrafa(t, izdano)
+	oc := nizOcitanja(izdano, 7*24)
+
+	s := crtajNizSPrognozom(oc, "vodostaj", nil, nil, nizPrognoze(izdano, 6*24))
+	if got := [4]int{s.Width, s.Height, int(s.Lijevo), int(s.Desno)}; got != [4]int{1100, 400, 64, 24} {
+		t.Errorf("široki s prognozom: %v, želim [1100 400 64 24]", got)
+	}
+	arh := crtajNiz(oc, "vodostaj", nil, nil)
+	if got := [4]int{arh.Width, arh.Height, int(arh.Lijevo), int(arh.Desno)}; got != [4]int{1600, 420, 96, 116} {
+		t.Errorf("arhiva se promijenila: %v", got)
+	}
+	css, err := webassets.Files.ReadFile("static/css/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(css), "paint-order: stroke") {
+		t.Error("u style.css nedostaje paint-order: stroke za čitljivost natpisa na grafu")
 	}
 }

@@ -37,16 +37,18 @@ func jeGrafPrognozeVodostaja(velicina string, prog *PrognozaNiza) bool {
 	return velicina == "vodostaj" && prog != nil && len(prog.Tocke) > 0
 }
 
-// prilagodiGeometriju povećava gornji rub za natpis iznad zadnjeg mjerenja i
-// donji rub kad vodoravna os ima dva retka (dan i dan u tjednu).
+// prilagodiGeometriju prilagođava veličinu i rubove grafa s prognozom: široki
+// oblik je 1100 × 400 (rubovi 64 / 24), uski ima lijevi rub 64, gornji rub
+// prima natpis zadnjeg mjerenja, a donji rub dva retka dnevnih oznaka. Grafovi
+// arhive, kišomjera i bez prognoze ostaju nepromijenjeni.
 func prilagodiGeometriju(g geometrija, c *Chart, velicina string, prog *PrognozaNiza) geometrija {
 	if !jeGrafPrognozeVodostaja(velicina, prog) {
 		return g
 	}
 	if g.Uzak {
-		g.Vrh = 36
+		g.Lijevo, g.Vrh = 64, 36
 	} else {
-		g.Vrh = 34
+		g.W, g.H, g.Lijevo, g.Desno, g.Vrh = 1100, 400, 64, 24, 34
 	}
 	if c.To.Sub(c.From) <= 16*24*time.Hour {
 		if g.Uzak {
@@ -55,7 +57,8 @@ func prilagodiGeometriju(g geometrija, c *Chart, velicina string, prog *Prognoza
 			g.Dno = 52
 		}
 	}
-	c.Vrh, c.Dno = g.Vrh, g.Dno
+	c.Width, c.Height = int(g.W), int(g.H)
+	c.Lijevo, c.Desno, c.Vrh, c.Dno = g.Lijevo, g.Desno, g.Vrh, g.Dno
 	return g
 }
 
@@ -82,14 +85,12 @@ type OznakaPraga struct {
 }
 
 // postaviVodoravneOznake puni oznake vodoravne osi: za graf s prognozom do 16
-// dana svaki dan u 7 h s danom u tjednu, inače dosadašnje prorijeđene oznake.
+// dana svaki dan u 7 h s danom u tjednu (uvijek u sredini ispod svoje crte),
+// inače dosadašnje prorijeđene oznake.
 func postaviVodoravneOznake(c *Chart, g geometrija, velicina string, prog *PrognozaNiza, xOf func(time.Time) float64) {
 	plotW := g.W - g.Lijevo - g.Desno
 	if jeGrafPrognozeVodostaja(velicina, prog) && c.To.Sub(c.From) <= 16*24*time.Hour {
 		c.DnevneOznake = dnevneOznake7h(c.From, c.To, sadZaGraf(), xOf)
-		for i := range c.DnevneOznake {
-			c.DnevneOznake[i].Anchor = poravnanjeOznake(c.DnevneOznake[i].Pos, g.Lijevo, g.W-g.Desno)
-		}
 		return
 	}
 	oznake := vodoravneOznake(c.From, c.To, xOf)
@@ -114,10 +115,11 @@ func dnevneOznake7h(od, do, sad time.Time, xOf func(time.Time) float64) []Dnevna
 		if !t.Before(od) {
 			ty, tm, td := t.Date()
 			out = append(out, DnevnaOznaka{
-				Pos:   xOf(t),
-				Label: strconv.Itoa(td) + ".",
-				Sub:   daniTjednaKratko[t.Weekday()],
-				Danas: ty == dy && tm == dm && td == dd,
+				Pos:    xOf(t),
+				Label:  strconv.Itoa(td) + ".",
+				Sub:    daniTjednaKratko[t.Weekday()],
+				Danas:  ty == dy && tm == dm && td == dd,
+				Anchor: "middle",
 			})
 		}
 		d++
@@ -137,24 +139,53 @@ func natpisZadnjeg(kad, sad time.Time) string {
 }
 
 // oznaciZadnjeMjerenje postavlja okomitu crtu, točku, natpis i vrijednost
-// zadnjeg izmjerenog očitanja na grafu s prognozom.
-func oznaciZadnjeMjerenje(c *Chart, velicina string, dec int, prog *PrognozaNiza) {
+// zadnjeg izmjerenog očitanja na grafu s prognozom, birajući položaj vrijednosti
+// (gore ili dolje) koji ne siječe crtu vodostaja.
+func oznaciZadnjeMjerenje(c *Chart, velicina string, dec int, prog *PrognozaNiza,
+	xOf func(time.Time) float64, yOf func(float64) float64) {
 	if !jeGrafPrognozeVodostaja(velicina, prog) || len(c.Points) == 0 {
 		return
 	}
 	zad := c.Points[len(c.Points)-1]
 	natpis := natpisZadnjeg(zad.At, sadZaGraf())
 	anchor := poravnanjeOznake(zad.X, c.Lijevo, c.DesnoX())
-	vx, strana := zad.X-8, "end"
-	if zad.X-c.Lijevo < 54 {
-		vx, strana = zad.X+8, "start"
+	vrijednost := brojHRf(zad.Vrijednost, dec)
+	font := 15.0
+	if c.Uzak {
+		font = 19.0
 	}
-	vy := math.Max(c.Vrh+16, math.Min(c.DnoY()-6, zad.Y-10))
+	tocke := tockeCrte(c, prog, xOf, yOf)
+	vx, vy, strana := najboljiPolozajZadnjeg(c, zad, vrijednost, font, tocke)
 	c.Zadnje = &ZadnjeMjerenje{
 		X: zad.X, Y: zad.Y,
 		Natpis: natpis, NatpisX: zad.X, NatpisAnchor: anchor,
-		Vrijednost: brojHRf(zad.Vrijednost, dec), VrijednostX: vx, VrijednostY: vy, VrijednostSide: strana,
+		Vrijednost: vrijednost, VrijednostX: vx, VrijednostY: vy, VrijednostSide: strana,
 	}
+}
+
+func najboljiPolozajZadnjeg(c *Chart, zad ChartPoint, tekst string, font float64, tocke []parXY) (float64, float64, string) {
+	w := sirinaBroja(tekst, font)
+	vx, strana, x0, x1 := zad.X-8, "end", zad.X-8-w, zad.X-8
+	if zad.X-c.Lijevo < w+12 {
+		vx, strana, x0, x1 = zad.X+8, "start", zad.X+8, zad.X+8+w
+	}
+	gore, dolje := zad.Y-10, zad.Y+font+4
+	okGore := okvirSVG{x0, gore - font, x1, gore + 2}
+	okDolje := okvirSVG{x0, dolje - font, x1, dolje + 2}
+	kGore := brojSudara(okGore, nil, tocke)
+	if okGore.y0 < c.Vrh || okGore.y1 > c.DnoY() {
+		kGore += 100
+	}
+	kDolje := brojSudara(okDolje, nil, tocke)
+	if okDolje.y0 < c.Vrh || okDolje.y1 > c.DnoY() {
+		kDolje += 100
+	}
+	vy := gore
+	if kDolje < kGore {
+		vy = dolje
+	}
+	vy = math.Max(c.Vrh+font, math.Min(c.DnoY()-4, vy))
+	return vx, vy, strana
 }
 
 // OsX1 i OsX2 su visine prvog (dan) i drugog retka (dan u tjednu) na donjoj osi.
@@ -194,12 +225,12 @@ func fontOznakePrognoze(uzak bool) float64 {
 
 // sirinaBroja procjenjuje vodoravnu širinu brojčane oznake u SVG jedinicama.
 func sirinaBroja(tekst string, font float64) float64 {
-	return float64(len([]rune(tekst)))*font*0.62 + 8
+	return float64(len([]rune(tekst))) * font * 0.6
 }
 
 // preklapajuSeOznake javlja jesu li dvije oznake vodoravno preblizu.
 func preklapajuSeOznake(a, b OznakaPrognoze, font float64) bool {
-	potrebno := (sirinaBroja(a.Tekst, font)+sirinaBroja(b.Tekst, font))/2 + 4
+	potrebno := (sirinaBroja(a.Tekst, font)+sirinaBroja(b.Tekst, font))/2 + 3
 	return math.Abs(a.TekstX-b.TekstX) < potrebno
 }
 
@@ -508,7 +539,7 @@ func brojSudara(ok okvirSVG, zauzeto []okvirSVG, tocke []parXY) int {
 
 func najboljiPolozajPraga(c *Chart, y float64, natpis, klasa string, font float64,
 	zauzeto []okvirSVG, tocke []parXY) (OznakaPraga, okvirSVG) {
-	w := float64(len([]rune(natpis)))*font*0.56 + 8
+	w := float64(len([]rune(natpis)))*font*0.5 + 4
 	lijevo, desno := c.Lijevo+8, c.DesnoX()-8
 	kandidati := []struct {
 		x      float64
