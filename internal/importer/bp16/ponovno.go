@@ -255,7 +255,7 @@ func (u *uvozOcitanja) naLetvi(letva string, rd *models.Reading) (mjesto, error)
 	if slices.ContainsFunc(u.obrisano[trenutakLetve{letva, rd.MeasuredAt.Unix()}], func(r models.Reading) bool { return zauzima(&r, rd) }) {
 		return mjesto{obrisano: true}, nil
 	}
-	krivo, err := u.krivoNaLetvi(letva, rd, ranija)
+	krivo, err := u.krivoNaLetvi(letva, rd)
 	return mjesto{krivo: krivo}, err
 }
 
