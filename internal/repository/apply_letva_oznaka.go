@@ -125,11 +125,11 @@ func letvaZaVerziju(ctx context.Context, tx *sql.Tx, v ledger.Version, id, sifra
 		return cilj, false, err
 	}
 	if cilj != id {
-		if sifra, err = jednaLetva(ctx, tx, `SELECT code FROM stations WHERE id = ?`, cilj); err != nil {
-			return cilj, false, err
-		}
+		sifra, err = jednaLetva(ctx, tx, `SELECT code FROM stations WHERE id = ?`, cilj)
 	}
-	preskoci, err = imaIspravnu(ctx, tx, novijaPodOznakom, cilj, v.VersionID)
+	if err == nil {
+		preskoci, err = imaIspravnu(ctx, tx, novijaPodOznakom, cilj, v.VersionID)
+	}
 	if err == nil && !preskoci && sifra != "" {
 		preskoci, err = imaIspravnu(ctx, tx, novijaPoSifri, sifra, v.VersionID)
 	}

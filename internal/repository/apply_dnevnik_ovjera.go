@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
@@ -150,49 +151,65 @@ func sBrisanjemDnevnika(b ledger.Version, dnevnik []ledger.Version) bool {
 	return false
 }
 
-// vratiDjecuOvjerenog vraća na površinu upise, listove i dežurstva dnevnika
-// kojima je zadnja verzija brisanje koje ovjeru ne pogađa
-// (zivoDijeteOvjerenog). Ide kad se dnevnik vraća na površinu (vratiDjecu):
-// ovjera koja stigne poslije takvog brisanja tako vrati i ono što je
-// brisanje odnijelo, pa isti skup verzija daje istu površinu kojim god redom
-// stigao.
-func vratiDjecuOvjerenog(ctx context.Context, tx *sql.Tx, id string) error {
+// uskladiDjecuOvjerenog slaže s ovjerom upise, listove i dežurstva dnevnika
+// kojima je zadnja verzija brisanje: vraća one koje brisanje ne pogađa
+// (zivoDijeteOvjerenog), a miče one koje pogađa. Ide uz svaku primjenu
+// dnevnika, jer o brisanju odlučuje ovjera, a ona može stići poslije njega,
+// ili stigne kasnija ovjera istog dnevnika s drugog čvora. Isti skup verzija
+// tako daje istu površinu kojim god redom stigao, bez ponovnog pokretanja.
+func uskladiDjecuOvjerenog(ctx context.Context, tx *sql.Tx, id string) error {
 	dnevnik, err := povijestTx(ctx, tx, EntityJournals, id)
 	if err != nil || len(dnevnik) == 0 || !verzijaOvjerenogDnevnika(dnevnikNaPovrsini(dnevnik)) {
 		return err
 	}
 	for _, entitet := range djecaDnevnika {
 		if err == nil {
-			err = vratiObrisanuDjecu(ctx, tx, entitet, id, dnevnik)
+			err = uskladiObrisanuDjecu(ctx, tx, entitet, id, dnevnik)
 		}
 	}
 	return err
 }
 
-// vratiObrisanuDjecu vraća djecu entiteta za vratiDjecuOvjerenog: zapise s
-// brisanjem u knjizi koje nosi dnevnik id, a na površini ih nema
-func vratiObrisanuDjecu(ctx context.Context, tx *sql.Tx, entitet, id string, dnevnik []ledger.Version) error {
-	ids, err := idsOf(ctx, tx, `SELECT DISTINCT w.entity_id FROM record_versions w
-		WHERE w.entity = ? AND w.archived = 1
-			AND CASE WHEN json_valid(w.payload) THEN CAST(json_extract(w.payload, '$.journal_id') AS TEXT) = ? END
-			AND NOT EXISTS (SELECT 1 FROM `+entitet+` p WHERE p.id = w.entity_id)`, entitet, id)
+// obrisanaDjeca su zapisi entiteta s brisanjem u knjizi koje nosi zadani
+// dnevnik (kazalo idx_versions_brisanja_dnevnika)
+const obrisanaDjeca = `SELECT DISTINCT entity_id FROM record_versions
+	WHERE entity = ? AND archived = 1 AND ` + db.DnevnikVerzije + ` = ?`
+
+// uskladiObrisanuDjecu usklađuje djecu entiteta za uskladiDjecuOvjerenog:
+// zapise s brisanjem u knjizi koje nosi dnevnik id
+func uskladiObrisanuDjecu(ctx context.Context, tx *sql.Tx, entitet, id string, dnevnik []ledger.Version) error {
+	ids, err := idsOf(ctx, tx, obrisanaDjeca, entitet, id)
 	for _, d := range ids {
 		if err == nil {
-			err = vratiObrisanoDijete(ctx, tx, d, entitet, dnevnik)
+			err = uskladiObrisanoDijete(ctx, tx, d, entitet, dnevnik)
 		}
 	}
 	return err
 }
 
-// vratiObrisanoDijete stavlja na površinu zadnju živu verziju djeteta kad je
-// njegova zadnja verzija brisanje koje ovjeru ne pogađa
-func vratiObrisanoDijete(ctx context.Context, tx *sql.Tx, id, entitet string, dnevnik []ledger.Version) error {
+// uskladiObrisanoDijete stavlja na površinu zadnju živu verziju djeteta kad
+// je njegova zadnja verzija brisanje koje ovjeru ne pogađa, a kad je pogađa,
+// dijete miče. Dijete koje već stoji kako treba ne dira.
+func uskladiObrisanoDijete(ctx context.Context, tx *sql.Tx, id, entitet string, dnevnik []ledger.Version) error {
 	dijete, err := povijestTx(ctx, tx, entitet, id)
-	ziva, ostaje := zivoDijeteOvjerenog(dijete, dnevnik)
-	if err != nil || !ostaje {
+	if err != nil || !obrisanoUDnevniku(dijete, dnevnik[0].EntityID) {
 		return err
 	}
-	return vratiDijete(ctx, tx, ziva)
+	ziva, ostaje := zivoDijeteOvjerenog(dijete, dnevnik)
+	ima, err := naPovrsini(ctx, tx, entitet, id)
+	switch {
+	case err != nil || ima == ostaje:
+		return err
+	case ostaje:
+		return vratiDijete(ctx, tx, ziva)
+	}
+	return makniZapis(ctx, tx, entitet, id)
+}
+
+// obrisanoUDnevniku javlja je li zadnja verzija djeteta brisanje iz dnevnika
+// id; dijete upisano iznova i dijete drugog dnevnika to nisu
+func obrisanoUDnevniku(dijete []ledger.Version, id string) bool {
+	return len(dijete) > 0 && dijete[0].Archived && dnevnikDjeteta(dijete[0]) == id
 }
 
 // povijestTx su verzije zapisa iz knjige koje po oznaci idu na površinu, od

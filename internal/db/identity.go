@@ -80,6 +80,12 @@ func oznakaLetveZauzeta(ctx context.Context, q Execer, oznaka, sifra string) (bo
 // vrijedi samo za upit koji ima baš ovaj izraz i entity = 'stations'.
 const SifraVerzijeLetve = `CASE WHEN json_valid(payload) THEN json_extract(payload, '$.code') END`
 
+// DnevnikVerzije je izraz za oznaku dnevnika iz sadržaja verzije upisa,
+// lista ili dežurstva u knjizi; NULL kad sadržaj nije JSON ili oznake nema.
+// Kazalo idx_versions_brisanja_dnevnika nosi isti izraz, pa upit po njemu ne
+// čita sadržaj svih brisanja.
+const DnevnikVerzije = `CASE WHEN json_valid(payload) THEN CAST(json_extract(payload, '$.journal_id') AS TEXT) END`
+
 // LetvaPoPovijestiSifara traži letvu na površini po šifri iz zadnje verzije
 // letve pod oznakom id. Kad letve s tom šifrom nema, šifra je promijenjena
 // poslije, pod stalnom oznakom iz nje, pa se traži dalje odande. Ide se samo
