@@ -53,7 +53,7 @@
     <div class="adm-dno">
       <p class="form-help">Ispitivanje ne treba lozinku: provjeri je li poslužitelj dostupan, nudi li prijavu i koju domenu objavljuje. Probno pismo ide s tvog računa na tvoju adresu, istim putem kao akti, pa treba tvoju lozinku e-pošte.</p>
       <button type="submit" class="btn btn-link" name="radnja" value="ispitaj">Ispitaj poslužitelj</button>
-      <button type="submit" class="btn btn-link" formaction="/administracija/posta/proba"{{if not .Postavke.Podesena}} disabled title="Prvo upiši i spremi poslužitelj."{{end}}>{{icon "mail"}} Pošalji probno pismo meni</button>
+      <button type="submit" class="btn btn-link" formaction="/administracija/posta/proba" data-slanje-poste="Je li probno pismo stiglo provjeri u svom Sandučiću."{{if not .Postavke.Podesena}} disabled title="Prvo upiši i spremi poslužitelj."{{end}}>{{icon "mail"}} Pošalji probno pismo meni</button>
       <button type="submit" class="btn btn-primary" onclick="return potvrdiPosluzitelj(this.form)">Spremi</button>
     </div>
   </form>

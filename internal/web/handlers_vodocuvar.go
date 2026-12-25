@@ -100,6 +100,8 @@ type KnjigaVodocuvara struct {
 	// SmijeUpisati: osoba smije upisati bilješku u ovu knjigu (obrazac
 	// „Upiši” uz knjigu)
 	SmijeUpisati bool
+	// OznakaUpisa je jednokratna oznaka obrasca bilješke uz ovu knjigu
+	OznakaUpisa OznakaObrasca
 }
 
 // MjesecKnjige je jedan mjesec knjige, s listovima tog mjeseca
@@ -131,6 +133,9 @@ type VodocuvarPageData struct {
 	Filtar      repository.FiltarListova
 	// što se nije dalo pročitati (javiNeprocitano)
 	MojiNisuProcitani, TudjiNisuProcitani, SektoriNisuProcitani, PodrucjaNisuProcitana, VodocuvariNisuProcitani bool
+	// ZadatakNeprovjerljiv: stanje obrane ili popis dionica nisu se dali pročitati,
+	// pa se ne zna smije li rukovoditelj dionice zadati zadatak
+	ZadatakNeprovjerljiv bool
 	// Neprocitano je što još piše o tome što se nije pročitalo (nijeProcitano)
 	Neprocitano []string
 	// Stari: osobi je zaduženje prestalo, pa joj je otvoren samo ovaj
@@ -195,6 +200,8 @@ type VodocuvarPageData struct {
 	// je spremljen u međuvremenu, kad ga spremanje nije prepisalo.
 	Napisano string
 	Zatecen  *models.VodocuvarskiList
+	// OznakaObrasca je jednokratna oznaka obrasca zadatka (oznaka_obrasca.go)
+	OznakaObrasca OznakaObrasca
 }
 
 // stanjeKnjige upisuje je li knjiga godine zaključena i do kada se u nju
@@ -209,7 +216,7 @@ func (h *VodocuvarHandler) base(r *http.Request) (*models.User, *models.UserPerm
 	q := r.URL.Query()
 	d := VodocuvarPageData{CurrentUser: u, Permissions: perms, ActiveNav: "journals", ViewAsBanner: viewBanner(r),
 		SuccessMessage: q.Get("success"), ErrorMessage: q.Get("error"), Danas: time.Now().In(models.Zagreb).Format("2006-01-02"),
-		NajdaljeDan: time.Now().In(models.Zagreb).AddDate(0, 0, models.NajdaljePlaniranje).Format("2006-01-02")}
+		NajdaljeDan: time.Now().In(models.Zagreb).AddDate(0, 0, models.NajdaljePlaniranje).Format("2006-01-02"), OznakaObrasca: novaOznakaObrasca(r)}
 	if u != nil {
 		// osoba iz prijave već nosi dužnosti: kad se ne da ponovno pročitati,
 		// vodočuvaru ne smije nestati njegov dnevnik
@@ -306,16 +313,30 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 		d.Knjige = append(d.Knjige, k)
 	}
 	d.procitajOtvoreneZadatke(r.Context(), s)
+	dodijeliOznakeUpisa(d.Knjige, d.OznakaObrasca.Potrosena)
 	d.MojiMjeseci = poMjesecima(d.Moji)
 	d.Nepredani = nepredaniZa(r.Context(), s, u, true)
 	d.procitajDvostruke(r.Context(), s, perms)
 	// Vodočuvar koji ne vidi ničiji tuđi dnevnik i nikome ne zadaje zadatke
 	// dobiva samo svoju knjigu: filtri i tuđe knjige mu ništa ne znače, a
 	// svaki suvišan gumb je razlog manje da program uopće otvori.
-	d.SamoMoj = d.VodiDnevnik && len(d.Knjige) == 0 && len(d.Vodocuvari) == 0
+	d.SamoMoj = d.jeSamoMoj()
 	d.javiNeprocitano()
 	if err := h.tmplPopis.ExecuteTemplate(w, "vodocuvar.html", d); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// jeSamoMoj javlja treba li stranica prikazati samo vlastitu knjigu vodočuvara
+func (d *VodocuvarPageData) jeSamoMoj() bool {
+	return d.VodiDnevnik && len(d.Knjige) == 0 && len(d.Vodocuvari) == 0 && !d.ZadatakNeprovjerljiv
+}
+
+// dodijeliOznakeUpisa svakoj knjizi daje vlastitu jednokratnu oznaku obrasca
+// bilješke, uz potrošenu oznaku iz adrese
+func dodijeliOznakeUpisa(knjige []KnjigaVodocuvara, potrosena string) {
+	for i := range knjige {
+		knjige[i].OznakaUpisa = OznakaObrasca{Vrijednost: uuid.NewString(), Potrosena: potrosena}
 	}
 }
 
@@ -642,6 +663,14 @@ func (h *VodocuvarHandler) ovjeriList(r *http.Request, s *service.VodocuvarServi
 	return "List je ovjeren.", nil
 }
 
+// porukaUpisa je poruka nakon upisane (ili već upisane) bilješke na list
+func porukaUpisa(l *models.VodocuvarskiList, vec bool) string {
+	if vec {
+		return "Upis je već u dnevniku, " + naListu(l) + ", s tvojim imenom i vremenom."
+	}
+	return "Upis je u dnevniku, " + naListu(l) + ", s tvojim imenom i vremenom."
+}
+
 // HandleUpis upisuje bilješku rukovoditelja u dnevnik vodočuvara
 func (h *VodocuvarHandler) HandleUpis(w http.ResponseWriter, r *http.Request) {
 	u, perms, _ := h.base(r)
@@ -650,12 +679,12 @@ func (h *VodocuvarHandler) HandleUpis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	natrag := povratnaPutanja(r.FormValue("natrag"), "/vodocuvar")
-	l, err := s.UpisiNaList(r.Context(), perms, u, r.FormValue("vodocuvar"), danIzObrasca(r.FormValue("datum")), r.FormValue("list"), r.FormValue("tekst"))
+	l, vec, err := s.UpisiNaListJednom(r.Context(), perms, u, r.FormValue("vodocuvar"), danIzObrasca(r.FormValue("datum")), r.FormValue("list"), r.FormValue("tekst"), oznakaIzObrasca(r))
 	if err != nil {
-		redirectWith(w, r, natrag, "error", err.Error())
+		redirectWith(w, r, natragUzOznaku(r, natrag, err), "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", "Upis je u dnevniku, "+naListu(l)+", s tvojim imenom i vremenom.")
+	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", porukaUpisa(l, vec))
 }
 
 // naListu kaže na koji je list upisano: s brojem, na prenesen list, koji broj
@@ -671,6 +700,19 @@ func naListu(l *models.VodocuvarskiList) string {
 	return "na listu " + strconv.Itoa(l.Broj) + " od " + l.Datum.Format("02.01.2006.")
 }
 
+// porukaZadatka je poruka nakon zadanog (ili već zadanog) zadatka
+func porukaZadatka(z *models.Zadatak, vec bool) string {
+	kad := "na sljedećem listu"
+	if !z.Za.IsZero() {
+		kad = "na listu za " + z.Za.Format("02.01.2006.")
+	}
+	stanje := "je zadan"
+	if vec {
+		stanje = "je već zadan"
+	}
+	return "Zadatak " + stanje + "; pojavit će se " + kad + " pod naredbama, s tvojim imenom, dok ga vodočuvar ne obavi (" + z.Tekst + ")."
+}
+
 // HandleZadatak zadaje zadatak vodočuvaru
 func (h *VodocuvarHandler) HandleZadatak(w http.ResponseWriter, r *http.Request) {
 	u, perms, _ := h.base(r)
@@ -683,16 +725,12 @@ func (h *VodocuvarHandler) HandleZadatak(w http.ResponseWriter, r *http.Request)
 	if v := r.FormValue("za"); v != "" {
 		za, _ = time.ParseInLocation("2006-01-02", v, models.Zagreb)
 	}
-	z, err := s.ZadajZadatak(r.Context(), perms, u, r.FormValue("vodocuvar"), r.FormValue("tekst"), za)
+	z, vec, err := s.ZadajZadatakJednom(r.Context(), perms, u, r.FormValue("vodocuvar"), r.FormValue("tekst"), za, oznakaIzObrasca(r))
 	if err != nil {
-		redirectWith(w, r, natrag, "error", err.Error())
+		redirectWith(w, r, natragUzOznaku(r, natrag, err), "error", err.Error())
 		return
 	}
-	kad := "na sljedećem listu"
-	if !z.Za.IsZero() {
-		kad = "na listu za " + z.Za.Format("02.01.2006.")
-	}
-	redirectWith(w, r, natrag, "success", "Zadatak je zadan; pojavit će se "+kad+" pod naredbama, s tvojim imenom, dok ga vodočuvar ne obavi ("+z.Tekst+").")
+	redirectWith(w, r, natrag, "success", porukaZadatka(z, vec))
 }
 
 // SetKarta daje rukovatelju postavke karte, za obuhvat obilaska u ispisu
@@ -1031,7 +1069,7 @@ type KalendarData struct {
 	// SamoSvoj: osoba vodi svoju knjigu i ne bira drugu osobu, pa je kalendar njen i naslov je bez imena
 	SamoSvoj bool
 	// što se nije dalo pročitati, pa stranica ne smije reći da toga nema
-	ZadaciNisuProcitani, VodocuvariNisuProcitani bool
+	ZadaciNisuProcitani, VodocuvariNisuProcitani, ZadatakNeprovjerljiv bool
 
 	Popis PopisDana
 }
@@ -1046,9 +1084,10 @@ type DanKalendara struct {
 	Predaleko bool
 	Zadaci    []models.Zadatak
 	// Zadaj: dan nudi + za novi zadatak. VodocuvarID i Natrag idu u taj obrazac.
-	Zadaj       bool
-	VodocuvarID string
-	Natrag      string
+	Zadaj         bool
+	VodocuvarID   string
+	Natrag        string
+	OznakaObrasca OznakaObrasca
 }
 
 // SetKalendar daje rukovatelju predložak kalendara
@@ -1118,6 +1157,7 @@ func (h *VodocuvarHandler) ShowKalendar(w http.ResponseWriter, r *http.Request) 
 	d.Tjedni = mrezaKalendara(d.Mjesec, danas, d.Najdalje, zadaci)
 	if d.SmijeZadati {
 		ponudiZadavanje(d.Tjedni, d.Vodocuvar.ID.String(), d.Mjesec)
+		oznaciPotrosenu(d.Tjedni, procitajOznaku(q.Get("potrosena")))
 	}
 	d.Popis = slozPopisDana(d.Tjedni, d.Mjesec)
 	d.javiVodocuvare(errVodocuvari)

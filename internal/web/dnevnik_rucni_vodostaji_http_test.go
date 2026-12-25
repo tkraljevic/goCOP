@@ -389,3 +389,92 @@ func TestPorukaBrojaBezRetka(t *testing.T) {
 		t.Errorf("greška: %q", got)
 	}
 }
+
+// Krivo utipkan broj u temperaturu, vjetar, tlak ili oborine na listu A.02
+// ili A.03 ne briše staru vrijednost i ništa ne sprema; poruka kaže koje
+// polje ne valja i što je u njemu pisalo. Prazno polje i dalje briše vrijednost.
+func TestNeispravnePrilikeNeBrisuStareVrijednosti(t *testing.T) {
+	for _, vrsta := range []string{models.JournalKindMaintenanceA02, models.JournalKindMaintenanceA03} {
+		t.Run(vrsta, func(t *testing.T) {
+			p := novaListProba(t)
+			if vrsta == models.JournalKindMaintenanceA03 {
+				p.j.Kind = models.JournalKindMaintenanceA03
+				if err := p.journalRepo.SaveJournal(context.Background(), p.j); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// Početne ispravne vrijednosti svih pet polja prilika
+			f := p.obrazac(t)
+			f.Set("temperature", "18")
+			f.Set("wind_from", "3")
+			f.Set("wind_to", "7")
+			f.Set("pressure", "1015")
+			f.Set("precipitation", "2,5")
+			f.Set("weather_edited", "1")
+			if m := porukaLista(t, p.posalji(t, p.put+"/uvjeti", f), "success"); m == "" {
+				t.Fatal("početne prilike nisu spremljene")
+			}
+			sheetID := p.put[strings.LastIndex(p.put, "/")+1:]
+			ucitaj := func() *models.JournalSheet {
+				t.Helper()
+				sh, err := p.journalRepo.GetSheet(context.Background(), sheetID)
+				if err != nil || sh == nil {
+					t.Fatalf("učitavanje lista: %v", err)
+				}
+				return sh
+			}
+
+			for _, s := range []struct {
+				kljuc, unos, naziv string
+			}{
+				{"temperature", "18°C", "Temperatura"},
+				{"wind_from", "tri", "Vjetar od"},
+				{"wind_to", "7 m/s", "Vjetar do"},
+				{"pressure", "1015 hPa", "Tlak"},
+				{"precipitation", "2,5,1", "Oborine"},
+			} {
+				krivo := p.obrazac(t)
+				krivo.Set("temperature", "18")
+				krivo.Set("wind_from", "3")
+				krivo.Set("wind_to", "7")
+				krivo.Set("pressure", "1015")
+				krivo.Set("precipitation", "2,5")
+				krivo.Set("label", "ne smije se spremiti")
+				krivo.Set(s.kljuc, s.unos)
+				m := porukaLista(t, p.posalji(t, p.put+"/uvjeti", krivo), "error")
+				want := "Uvjeti nisu spremljeni: u polju „" + s.naziv + "” piše „" + s.unos + "”, a to nije broj. Ispravi to polje i spremi ponovno."
+				if m != want {
+					t.Errorf("%s=%q: poruka %q, želim %q", s.kljuc, s.unos, m, want)
+				}
+				sh := ucitaj()
+				if sh.Label != "" {
+					t.Errorf("%s: odbijeno spremanje je promijenilo ekipu u %q", s.kljuc, sh.Label)
+				}
+				if sh.Temperature == nil || *sh.Temperature != 18 ||
+					sh.WindFrom == nil || *sh.WindFrom != 3 ||
+					sh.WindTo == nil || *sh.WindTo != 7 ||
+					sh.Pressure == nil || *sh.Pressure != 1015 ||
+					sh.Precipitation == nil || *sh.Precipitation != 2.5 {
+					t.Errorf("%s: stare vrijednosti su promijenjene: T=%v W=%v..%v P=%v R=%v",
+						s.kljuc, sh.Temperature, sh.WindFrom, sh.WindTo, sh.Pressure, sh.Precipitation)
+				}
+			}
+
+			// Namjerno ispražnjena polja brišu vrijednosti
+			prazno := p.obrazac(t)
+			prazno.Set("temperature", "")
+			prazno.Set("wind_from", "")
+			prazno.Set("wind_to", "")
+			prazno.Set("pressure", "")
+			prazno.Set("precipitation", "")
+			if m := porukaLista(t, p.posalji(t, p.put+"/uvjeti", prazno), "success"); m == "" {
+				t.Fatal("prazna polja nisu spremljena")
+			}
+			sh := ucitaj()
+			if sh.Temperature != nil || sh.WindFrom != nil || sh.WindTo != nil || sh.Pressure != nil || sh.Precipitation != nil {
+				t.Errorf("prazna polja nisu obrisala vrijednosti: T=%v W=%v..%v P=%v R=%v",
+					sh.Temperature, sh.WindFrom, sh.WindTo, sh.Pressure, sh.Precipitation)
+			}
+		})
+	}
+}

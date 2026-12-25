@@ -32,6 +32,9 @@
   </div>
 </div>
 
+{{if .ZadatakNeprovjerljiv}}
+<div class="alert alert-warning" role="alert">{{icon "triangle-alert"}} Sada se ne može provjeriti smiješ li zadati zadatak jer se stanje obrane ili popis dionica ne daju pročitati. Pokušaj ponovno.</div>
+{{end}}
 {{if .Vodocuvar}}
 <div class="kalendar">
   <div class="kal-glava"><span>pon</span><span>uto</span><span>sri</span><span>čet</span><span>pet</span><span>sub</span><span>ned</span></div>
@@ -77,6 +80,7 @@
 {{if .Zadaj}}<details class="kal-dodaj">
   <summary title="Zadaj zadatak za {{.DatumKratko}}" aria-label="Zadaj zadatak za {{.DatumKratko}}">{{icon "plus"}}</summary>
   <form method="POST" action="/vodocuvar/zadatak" data-zadrzi-upisano data-naziv="Zadatak za {{.DatumKratko}}">
+    <input type="hidden" name="oznaka_obrasca" value="{{.OznakaObrasca.Vrijednost}}" data-zadrzi{{with .OznakaObrasca.Potrosena}} data-potroseno="{{.}}"{{end}}>
     <input type="hidden" name="vodocuvar" value="{{.VodocuvarID}}">
     <input type="hidden" name="za" value="{{.Kljuc}}">
     <input type="hidden" name="natrag" value="{{.Natrag}}">
