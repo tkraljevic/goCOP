@@ -589,8 +589,16 @@ function dodajUpisano(el, i) {
   if (muni.value && el.dataset.dodanaOpcina !== izabranaOpcina(el))
     stani(el, uvod + 'izabrano je „' + muni.options[muni.selectedIndex].textContent + '”, a nije dodano u ugroženo područje. Označi naselja, ili za cijelu općinu ili grad klikni „Dodaj naselje”. Ako ne dodaješ ništa, u polju „Grad ili općina” izaberi „—”.', muni);
 }
+// dodajUpisanaNaselja dodaje označena naselja učitanog popisa isto kao gumb
+// „Dodaj naselje” prije nego se popis zamijeni drugom općinom ili županijom.
+function dodajUpisanaNaselja(el, box) {
+  const muni = el.querySelector('[data-role=muni]');
+  dodajPodrucja(el, parseInt(muni.dataset.countyId), muni.dataset.countyName, parseInt(box.dataset.muniId), box.dataset.muniLabel);
+}
 async function loadMunicipalities(sel) {
-  const el = partOf(sel); const muni = el.querySelector('[data-role=muni]'); const box = el.querySelector('[data-role=settlements]'); box.hidden = true; box.innerHTML = '';
+  const el = partOf(sel); const muni = el.querySelector('[data-role=muni]'); const box = el.querySelector('[data-role=settlements]');
+  if (box.querySelector('input:checked') && box.dataset.muniId) dodajUpisanaNaselja(el, box);
+  box.hidden = true; box.innerHTML = ''; delete box.dataset.muniId;
   muni.innerHTML = '<option value="">—</option>'; muni.disabled = true; el.querySelector('[data-role=terr-add]').disabled = true;
   if (!sel.value) return;
   let list;
@@ -599,10 +607,14 @@ async function loadMunicipalities(sel) {
     const data = await res.json(); list = data.municipalities || data.data || data;
   } catch (e) { showToast('Općine nisu učitane. Provjeri vezu i izaberi županiju ponovno.'); return; }
   for (const m of list) { const o = document.createElement('option'); o.value = m.id; o.textContent = (m.type ? m.type + ' ' : '') + m.name; muni.appendChild(o); }
+  muni.dataset.countyId = sel.value;
+  muni.dataset.countyName = sel.options[sel.selectedIndex].textContent.replace(/\s*županija\s*$/i, '');
   muni.disabled = false;
 }
 async function loadSettlements(sel) {
-  const el = partOf(sel); const box = el.querySelector('[data-role=settlements]'); box.innerHTML = ''; box.hidden = true; el.querySelector('[data-role=terr-add]').disabled = !sel.value;
+  const el = partOf(sel); const box = el.querySelector('[data-role=settlements]');
+  if (box.querySelector('input:checked') && box.dataset.muniId) dodajUpisanaNaselja(el, box);
+  box.innerHTML = ''; box.hidden = true; delete box.dataset.muniId; el.querySelector('[data-role=terr-add]').disabled = !sel.value;
   if (!sel.value) return;
   let list;
   try {
@@ -610,6 +622,7 @@ async function loadSettlements(sel) {
     const data = await res.json(); list = data.settlements || data.data || data;
   } catch (e) { showToast('Naselja nisu učitana. Provjeri vezu i izaberi općinu ponovno.'); return; }
   for (const s of list) { const l = document.createElement('label'); l.style.cssText = 'display:flex;gap:0.4rem;align-items:center;'; l.innerHTML = '<input type="checkbox" value="' + escNaziv(s.id) + '" data-name="' + escNaziv(s.name) + '"> ' + escNaziv(s.name); box.appendChild(l); }
+  box.dataset.muniId = sel.value; box.dataset.muniLabel = sel.options[sel.selectedIndex].textContent;
   box.hidden = list.length === 0;
 }
 function addTerritory(btn) {
@@ -617,6 +630,13 @@ function addTerritory(btn) {
   if (!county.value || !muni.value) return;
   const cid = parseInt(county.value), mid = parseInt(muni.value); const muniLabel = muni.options[muni.selectedIndex].textContent;
   const zup = county.options[county.selectedIndex].textContent.replace(/\s*županija\s*$/i, '');
+  dodajPodrucja(el, cid, zup, mid, muniLabel);
+  el.dataset.dodanaOpcina = izabranaOpcina(el); // izbor ostaje za sljedeće naselje, a dodan je
+}
+// dodajPodrucja upisuje označena naselja izabrane općine u poddionicu, a bez
+// označenih cijelu općinu ili grad. Podaci o županiji i općini zadani su jer
+// se pri promjeni županije naselja dodaju dok je izbor već na novoj županiji.
+function dodajPodrucja(el, cid, zup, mid, muniLabel) {
   const nasip = el.querySelector('[data-role=terr-emb]').value;
   const checked = [...el.querySelectorAll('[data-role=settlements] input:checked')];
   const tr = JSON.parse(el.dataset.territories);
@@ -624,7 +644,6 @@ function addTerritory(btn) {
   if (checked.length === 0) push({county_id: cid, municipality_id: mid}, muniLabel + ' (' + zup + ')');
   for (const c of checked) push({county_id: cid, municipality_id: mid, settlement_id: parseInt(c.value)}, c.dataset.name + ' (' + muniLabel.replace(/^(Grad|Općina)\s+/, '') + ', ' + zup + ')');
   el.dataset.territories = JSON.stringify(tr); el.querySelectorAll('[data-role=settlements] input').forEach(i => i.checked = false); renderChips(el);
-  el.dataset.dodanaOpcina = izabranaOpcina(el); // izbor ostaje za sljedeće naselje, a dodan je
 }
 // zatecenaVrsta: vrsta stacionaže koju je objekt ili nasip imao pri
 // otvaranju obrasca. Ista kao vrsta poddionice prati poddionicu, kao i
