@@ -110,7 +110,7 @@ func TestDvosmislenaKolicinaSeNeSprema(t *testing.T) {
 		"zahvat":    {promet, primka("4.200", ""), []string{"U polju „Količina” piše „4.200”, a broj komada ili parova upisuje se bez točke i zareza. Ako misliš na tisuće, upiši „4200”. Ništa nije spremljeno."}},
 		"decimale":  {promet, primka("4,2", ""), []string{"Upiši cijeli broj."}},
 		"oba polja": {promet, primka("4.200", "15"), []string{"U polju „Količina” piše"}},
-		"oštećeno":  {promet, primka("10", "1.000"), []string{"U polju „Od toga oštećeno” piše"}},
+		"oštećeno":  {promet, url.Values{"vrsta": {"PRAZNJENJE"}, "datum": {"2025-06-02"}, "sredstvo": {"vrece-50x80"}, "kolicina": {"10"}, "osteceno": {"1.000"}}, []string{"U polju „Od toga oštećeno” piše"}},
 		"inventura": {"/sredstva/popisi", url.Values{"skladiste": {o.sk.ID}, "dan": {"2025-12-31"}, "u:lopata:": {"12"}, "k:lopata:": {"12"}, "u:vrece-50x80:PRAZNO": {"4.200"}, "k:vrece-50x80:PRAZNO": {"100"}}, []string{"U stupcu „Prebrojano”, Vreće 50x80 cm (prazno): piše „4.200”"}},
 		"potrebe":   {"/sredstva/skladista/" + o.sk.ID + "/potrebe", url.Values{"godina": {"2027"}, "pt:vrece-50x80": {"4.200"}, "pt:lopata": {"x"}}, []string{"„Potrebno” mora biti broj, nula ili veći: Lopata. U stupcu „Potrebno”, Vreće 50x80 cm: piše"}},
 	} {
