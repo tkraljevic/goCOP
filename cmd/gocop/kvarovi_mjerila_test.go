@@ -1,10 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"gocop/internal/ledger"
+	"gocop/internal/repository"
 )
 
 // Kvar mjerila na čvoru bez baze i arhive: veze se otvore, priprema samo
@@ -15,6 +21,26 @@ func TestKvaroviMjerilaBezBaze(t *testing.T) {
 	pripremiKvarove(context.Background(), p)
 	if p.Izuzeta(context.Background(), "donji-brod") {
 		t.Error("bez registra letva nije izuzeta")
+	}
+}
+
+// Brojanje očitanja pri pokretanju samo priprema bazu za stranice: kad
+// uspije, ne javlja ništa, a kad ne uspije, zapiše se i program radi dalje.
+func TestPrebrojiOcitanja(t *testing.T) {
+	var zapis bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&zapis)
+	t.Cleanup(func() { log.SetOutput(stari) })
+	baza := bazaDonjegBroda(t)
+	ocitanja := repository.NewReadingRepository(baza, ledger.New(baza, "test"))
+	prebrojiOcitanja(context.Background(), ocitanja)
+	if zapis.Len() != 0 {
+		t.Errorf("uspješno brojanje zapisalo je %q", zapis.String())
+	}
+	baza.Close()
+	prebrojiOcitanja(context.Background(), ocitanja)
+	if !strings.Contains(zapis.String(), "Očitanja nisu prebrojena unaprijed") {
+		t.Errorf("greška nije zapisana: %q", zapis.String())
 	}
 }
 

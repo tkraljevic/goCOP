@@ -263,6 +263,16 @@ func pripremiKvarove(ctx context.Context, p *plato.Procjenitelj) {
 	}
 }
 
+// prebrojiOcitanja jednom prebroji očitanja po letvi, u pozadini, odmah po
+// pokretanju. Naslovna i popis letava ih broje pri svakom čitanju, a prvi put
+// računalo mora cijelo kazalo pročitati s diska: korisnik bi to čekao i po
+// sekundu. Sam broj ovdje nikome ne treba; greška se samo zabilježi.
+func prebrojiOcitanja(ctx context.Context, ocitanja *repository.ReadingRepository) {
+	if _, err := ocitanja.CountPerGauge(ctx); err != nil {
+		log.Printf("Očitanja nisu prebrojena unaprijed: %v", err)
+	}
+}
+
 // postaviCitacPrognoza daje poslužitelju bazu prognoza za čitanje. Veza je
 // samo za čitanje, pa baze koje nema ne otvori: zove se tek nakon
 // pokreniPrognozu, koja bazu napravi.

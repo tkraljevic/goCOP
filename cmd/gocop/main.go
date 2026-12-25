@@ -1069,6 +1069,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// stranica Prognoze kad sama čita očitanja.
 	cekanje := spojiSita(server, readingRepo, *dbPath, pragovi, kvarovi)
 	go potrosnja.Radi(syncCtx, potrosnja.KvaroviMjerila, func(ctx context.Context) { pripremiKvarove(ctx, kvarovi) })
+	go prebrojiOcitanja(syncCtx, readingRepo)
 	// procesor zadnjih 10 minuta za stranicu Potrošnja resursa
 	go potrosnja.Uzorkuj(syncCtx)
 	// snimke po poslovima u mapi potrosnja uz bazu; ne idu razmjenom. Pri
