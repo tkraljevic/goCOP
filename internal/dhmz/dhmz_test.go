@@ -171,3 +171,41 @@ func TestDHMZOdrzavanjeNeIstiskujeZadnjeDobrePodatke(t *testing.T) {
 	}
 	_ = uKad1
 }
+
+func TestCitajVrijemePomicanjeSata(t *testing.T) {
+	slucajevi := []struct {
+		naziv     string
+		datum     string
+		termin    string
+		ocekivano time.Time
+	}{
+		{
+			naziv:     "proljetno pomicanje sata",
+			datum:     "29.03.2026",
+			termin:    "15",
+			ocekivano: time.Date(2026, 3, 29, 15, 0, 0, 0, Zagreb),
+		},
+		{
+			naziv:     "jesensko pomicanje sata",
+			datum:     "25.10.2026",
+			termin:    "15",
+			ocekivano: time.Date(2026, 10, 25, 15, 0, 0, 0, Zagreb),
+		},
+	}
+
+	for _, sc := range slucajevi {
+		t.Run(sc.naziv, func(t *testing.T) {
+			xmlPodaci := `<?xml version="1.0" encoding="UTF-8"?><Hrvatska><DatumTermin><Datum>` + sc.datum +
+				`</Datum><Termin>` + sc.termin + `</Termin></DatumTermin>` +
+				`<Grad><GradIme>Proba-Sjever</GradIme><Lat>45.100</Lat><Lon>16.200</Lon><Podatci><Temp>11.4</Temp></Podatci></Grad></Hrvatska>`
+			v, err := CitajVrijeme([]byte(xmlPodaci))
+			if err != nil {
+				t.Fatalf("CitajVrijeme(%s): %v", sc.naziv, err)
+			}
+			if !v.Termin.Equal(sc.ocekivano) || v.Termin.In(Zagreb).Hour() != 15 {
+				t.Errorf("%s: termin = %v (sat %d), očekivano %v (sat 15)",
+					sc.naziv, v.Termin, v.Termin.In(Zagreb).Hour(), sc.ocekivano)
+			}
+		})
+	}
+}

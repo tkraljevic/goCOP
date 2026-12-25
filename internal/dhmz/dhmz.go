@@ -168,7 +168,7 @@ func CitajVrijeme(b []byte) (*Vrijeme, error) {
 	v := &Vrijeme{}
 	if d, err := time.ParseInLocation("02.01.2006", strings.TrimSpace(x.Datum), Zagreb); err == nil {
 		h, _ := strconv.Atoi(strings.TrimSpace(x.Termin))
-		v.Termin = d.Add(time.Duration(h) * time.Hour)
+		v.Termin = time.Date(d.Year(), d.Month(), d.Day(), h, 0, 0, 0, Zagreb)
 	}
 	for _, g := range x.Gradovi {
 		lat, lon := broj(g.Lat), broj(g.Lon)
