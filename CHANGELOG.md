@@ -4,6 +4,77 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.95-alfa — u pripremi
+
+Uz svaku letvu na Prognozama sad možeš otvoriti graf, a sam graf je
+pregledniji: vrijednost za svaki dan, crta za „sada” i pragovi s nazivom.
+Uvoz iz tablica više ne briše ono što u tablici ne piše, a popravljeno je i
+niz sitnica u dnevnicima, skladištu, pošti i na karti.
+
+- **Graf na Prognozama.** Na kartici letve je gumb „Prikaži graf”, za 7 ili 30
+  dana. Možeš otvoriti više letvi odjednom.
+- **Pregledniji graf vodostaja i prognoze.** Uz prognozu piše vrijednost za
+  svaki dan u 7 h, a zadnje izmjereno označeno je crtom „sada”. Vidi se i
+  idući prag obrane, s nazivom i visinom, a „Približi” ga makne kad je daleko
+  iznad vode. Uz pokazivač se opet vide crta i točka na grafu.
+- **Graf uz popis letvi.** Na računalu se brojevi na grafu i na presjeku korita
+  mogu pročitati i kad je letva otvorena uz popis.
+- **Donja traka na mobitelu.** Natpisima se više ne odreže donji dio slova.
+- **Uvoz iz tablica.** Tablica kojoj nedostaju zadnji stupci ili ima praznu
+  ćeliju više ne briše što je već upisano. Kad se postojeći zapisi ne daju
+  pročitati, uvoz stane i ne upisuje iste zapise dvaput. Broj retka u poruci
+  odgovara retku u Excelu. Naselje se uvozom više ne seli u drugu općinu.
+- **Uvoz iz HIS-2000, godišnjaka i vodomjerenja.** Izvozi iste veličine spajaju
+  se u jedan niz i ne udvostručuju se. Vrijeme se čita i kad ga Excel napiše
+  drukčije. Na kraju piše što je s kojom datotekom.
+- **Izvoz očitanja u CSV** ima kakvoću i ispravak, a kvarom se zove samo ono
+  što je uređaj javio u kvaru.
+- **Uvoz ugovora** istu novu lokaciju više ne otvara dvaput.
+- **Tablica vodostaja.** Kad je isti dan upisan dvaput s različitim vodostajem,
+  to piše u pregledu prije uvoza.
+- **Kišomjer.** Kad prognoze kiše nema ili je nepotpuna, to piše umjesto 0,0 mm.
+  Zbrojevi za 24 i 72 sata isti su kao na Prognozama. Kad jedna postaja ne
+  odgovori, ostale se i dalje čitaju.
+- **Vrijeme.** Kad DHMZ ne radi, ostaju zadnji dobri podaci i piše od kada su.
+  Na dan pomicanja sata piše točan sat mjerenja. Kartica na Naslovnoj više ne
+  čeka hidrološki bilten.
+- **Prazno mjerenje s austrijskih i njemačkih letvi** više se ne upisuje kao
+  0 cm.
+- **Letva.** Uz kotu nule piše visinski sustav te letve, a ne uvijek „Trst”.
+  Točnost izvora ne zaokružuje se pri spremanju, a koordinate više nemaju 60″.
+- **Naslovnica dnevnika.** Kriva koordinata više ne obriše staru, nego dobiješ
+  poruku.
+- **Dnevnik radova.** Nalog je u roku cijeli zadnji dan, a kasni od idućeg. Kad
+  je upisana samo jedna brzina vjetra, u ispisu više nema nule.
+- **Vodočuvarski dnevnik.** „Ispiši list” na Naslovnoj opet otvara dnevni list,
+  a dosad je javljao da stranice nema. Kad se knjige ili sektori ne daju
+  pročitati, to piše umjesto praznog popisa.
+- **Obrazac dionice.** Naselja koja si označio ostaju i kad promijeniš općinu
+  ili županiju. Kad se letve ili ugroženo područje ne daju pročitati, stranica
+  i izvoz to kažu.
+- **Ugroženo područje iz Plana.** Naselja se traže u svojoj županiji. Ona
+  napisana prije prve županije više ne nestaju, nego su među neriješenima.
+- **Branjeno područje.** Spremanje više ne briše firmu koja ima ugovor.
+- **Skladište.** Razlike u otvorenoj inventuri računaju se prema sadašnjem
+  stanju i na popisu. Neispravna roba vidi se u Excelu skladišta i u zahvatu, a
+  potvrda o robi ima mjesta za sva tri potpisa.
+- **Obračun u Excelu.** Napomena navodi i dežurstva koja čekaju potvrdu te
+  koeficijent koji je stvarno upisan.
+- **Fotografije i PDF prijave.** Oštećena fotografija više ne zaustavlja rad, a
+  prozirna podloga postaje bijela, a ne crna. Prijava bez fotografija više ne
+  piše da su sve ugrađene.
+- **Pisma i akti.** Pismo ne odlazi kad je privitak prazan ili se ne da
+  otvoriti, a obrazac se vrati s popisom ostalih privitaka. Adrese s
+  navodnicima i zarezom u imenu čitaju se ispravno. Kad se tvoje vlastite mape
+  ne daju pročitati, Sandučić to kaže.
+- **Upis iz adresara tvrtke.** Uz svakog djelatnika koji nije upisan piše ime i
+  pravi razlog.
+- **Karta teritorija.** Novi čelnik, telefon i e-adresa vide se odmah, a karta
+  se preuzima ponovno samo kad se nešto promijeni.
+- **Karta i vode.** Kilometar se na karti upisuje jednako kao drugdje u
+  programu. Stranica vode bez opisa više ne tvrdi da je uz nju vezana dionica.
+- **PDF s potpisom.** Oštećen potpis u PDF-u više ne ruši stranicu s dokumentom.
+
 ## 0.0.94-alfa — 25. 12. 2026.
 
 Upisano se više ne gubi kad spremanje ne uspije: dnevni list, prijava s
