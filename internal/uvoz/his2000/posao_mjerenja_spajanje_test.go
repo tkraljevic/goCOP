@@ -1,6 +1,7 @@
 package his2000
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -111,4 +112,128 @@ func TestPosaoMjerenjaNecitljivaZatecena(t *testing.T) {
 	if err := p.Mjerenja([]Mjerenje{{Datum: dan(2021, 6, 2), Vodostaj: "130", Brzina: "0,91", Protok: "301,5", Metoda: "krilo"}}); err == nil {
 		t.Error("nečitljiva zatečena datoteka je prošla")
 	}
+}
+
+// Skraćeni redak s manje od pet stupaca u zatečenoj datoteci također zaustavlja
+// uvoz i čuva zatečenu datoteku nepromijenjenom.
+func TestPosaoMjerenjaKratakRedakOstaje(t *testing.T) {
+	cilj := t.TempDir()
+	staro := filepath.Join(cilj, "hq", "uzorak_vodomjerenja_2019-2019.csv")
+	if err := os.MkdirAll(filepath.Dir(staro), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sadrzaj := "datum;vodostaj_cm;srednja_brzina_ms;protok_m3s;metoda\n" +
+		"2019-04-10;120;0,84;250,0;ADCP\n2019-04-11;125;0,90\n"
+	if err := os.WriteFile(staro, []byte(sadrzaj), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := &Posao{Cilj: cilj, Letva: "uzorak"}
+	err := p.Mjerenja([]Mjerenje{{Datum: dan(2021, 6, 2), Vodostaj: "130", Brzina: "0,91", Protok: "301,5", Metoda: "krilo"}})
+	if err == nil {
+		t.Fatal("skraćeni redak je prošao")
+	}
+	for _, dio := range []string{"uzorak_vodomjerenja_2019-2019.csv", "redak 3"} {
+		if !strings.Contains(err.Error(), dio) {
+			t.Errorf("poruka %q nema %q", err, dio)
+		}
+	}
+	if got := procitajDatoteku(t, staro); got != sadrzaj {
+		t.Errorf("stara datoteka je promijenjena:\n%s", got)
+	}
+	if _, err := os.Stat(filepath.Join(cilj, "hq", "uzorak_vodomjerenja_2019-2021.csv")); !os.IsNotExist(err) {
+		t.Errorf("nastala je nova datoteka: %v", err)
+	}
+	if p.Zapisano != 0 {
+		t.Errorf("zapisano %d, očekivano 0", p.Zapisano)
+	}
+}
+
+// Kad upis nove datoteke vodomjerenja ne uspije, stara datoteka ostaje
+// nepromijenjena i posao ne broji zapis.
+func TestPosaoMjerenjaStaraOstajeKadUpisNeUspije(t *testing.T) {
+	cilj := t.TempDir()
+	hq := filepath.Join(cilj, "hq")
+	if err := os.MkdirAll(hq, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	staro := filepath.Join(hq, "uzorak_vodomjerenja_2019-2019.csv")
+	sadrzaj := "datum;vodostaj_cm;srednja_brzina_ms;protok_m3s;metoda\n2019-04-10;120;0,84;250,0;ADCP\n"
+	if err := os.WriteFile(staro, []byte(sadrzaj), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(hq, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(hq, 0o755); err != nil {
+			t.Error(err)
+		}
+	})
+
+	p := &Posao{Cilj: cilj, Letva: "uzorak"}
+	err := p.Mjerenja([]Mjerenje{{Datum: dan(2021, 6, 2), Vodostaj: "130", Brzina: "0,91", Protok: "301,5", Metoda: "krilo"}})
+	if err == nil {
+		t.Fatal("upis u mapu bez prava pisanja je prošao")
+	}
+	if got := procitajDatoteku(t, staro); got != sadrzaj {
+		t.Errorf("stara datoteka je promijenjena:\n%s", got)
+	}
+	if _, err := os.Stat(filepath.Join(hq, "uzorak_vodomjerenja_2019-2021.csv")); !os.IsNotExist(err) {
+		t.Errorf("nova datoteka nije smjela nastati: %v", err)
+	}
+	if p.Zapisano != 0 {
+		t.Errorf("zapisano %d, očekivano 0", p.Zapisano)
+	}
+}
+
+// Neispravan obrazac u nazivu letve zaustavlja čitanje starih vodomjerenja
+// prije ikakvog upisa.
+func TestPosaoMjerenjaLosUzorakLetve(t *testing.T) {
+	cilj := t.TempDir()
+	p := &Posao{Cilj: cilj, Letva: "uzorak["}
+	err := p.Mjerenja([]Mjerenje{{Datum: dan(2021, 6, 2), Vodostaj: "130", Brzina: "0,91", Protok: "301,5", Metoda: "krilo"}})
+	if !errors.Is(err, filepath.ErrBadPattern) {
+		t.Fatalf("očekivan ErrBadPattern, dobiveno: %v", err)
+	}
+	if p.Zapisano != 0 {
+		t.Errorf("zapisano %d, očekivano 0", p.Zapisano)
+	}
+	if _, err := os.Stat(filepath.Join(cilj, "hq")); !os.IsNotExist(err) {
+		t.Errorf("mapa hq nije smjela nastati: %v", err)
+	}
+}
+
+// Uklanjanje starih datoteka vodomjerenja javlja grešku za neispravan obrazac
+// i kad se stara stavka ne može obrisati, a novu datoteku ostavlja netaknutu.
+func TestMakniStaraMjerenjaGreske(t *testing.T) {
+	t.Run("neispravan obrazac", func(t *testing.T) {
+		cilj := t.TempDir()
+		err := makniStaraMjerenja(cilj, "uzorak[", filepath.Join(cilj, "hq", "uzorak[_vodomjerenja_2021-2021.csv"))
+		if !errors.Is(err, filepath.ErrBadPattern) {
+			t.Fatalf("očekivan ErrBadPattern, dobiveno: %v", err)
+		}
+	})
+
+	t.Run("stara stavka se ne može obrisati", func(t *testing.T) {
+		cilj := t.TempDir()
+		hq := filepath.Join(cilj, "hq")
+		staro := filepath.Join(hq, "uzorak_vodomjerenja_2019-2019.csv")
+		if err := os.MkdirAll(staro, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(staro, "zadrzi"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		novo := filepath.Join(hq, "uzorak_vodomjerenja_2019-2021.csv")
+		sadrzaj := "datum;vodostaj_cm;srednja_brzina_ms;protok_m3s;metoda\n2021-06-02;130;0,91;301,5;krilo\n"
+		if err := os.WriteFile(novo, []byte(sadrzaj), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := makniStaraMjerenja(cilj, "uzorak", novo); err == nil {
+			t.Fatal("brisanje neprazne mape je prošlo")
+		}
+		if got := procitajDatoteku(t, novo); got != sadrzaj {
+			t.Errorf("nova datoteka je promijenjena:\n%s", got)
+		}
+	})
 }
