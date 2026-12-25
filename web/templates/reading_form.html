@@ -12,8 +12,9 @@
   </div>
 </div>
 
-
-<form class="form-page upis-dijalog" method="POST" action="{{if .IsEdit}}/readings/update{{else}}/readings/create{{end}}" data-zadrzi-upisano>
+{{/* Upisano pripada očitanju ili letvi, a ne putu kojim je obrazac otvoren
+     (back) ni vremenu koje se spremanjem promijeni (measured_at_utc). */}}
+<form class="form-page upis-dijalog" method="POST" action="{{if .IsEdit}}/readings/update{{else}}/readings/create{{end}}" data-zadrzi-upisano data-zapis="{{if .IsEdit}}ocitanje {{.Reading.ID}}{{else}}novo ocitanje {{.Reading.StationID}} {{.Reading.StructureID}}{{end}}"{{if not .IsEdit}} data-novi-zapis{{end}}>
   {{if .IsEdit}}<input type="hidden" name="id" value="{{.Reading.ID}}">
   <input type="hidden" name="measured_at_utc" value="{{.IzvornoUTC}}">
   {{else}}<input type="hidden" name="oznaka_obrasca" value="{{.OznakaObrasca.Vrijednost}}" data-zadrzi{{with .OznakaObrasca.Potrosena}} data-potroseno="{{.}}"{{end}}>{{end}}
@@ -188,7 +189,7 @@
     <div class="form-group">
       <label class="form-label" for="measured_at">Vrijeme očitanja</label>
       <input type="datetime-local" id="measured_at" name="measured_at" class="form-control" value="{{.LocalValue}}"
-             {{if not .IsEdit}}data-zadano="{{.LocalValue}}" {{end}}required>
+             {{if .IsEdit}}data-usporedi{{else}}data-zadano="{{.LocalValue}}"{{end}} required>
       {{if not .IsEdit}}<div class="form-help">Zadano je sad; promijeni kad upisuješ naknadno.</div>{{end}}
     </div>
     {{if .IsField}}
@@ -267,6 +268,9 @@
     if (!obrazac || polje.dataset.zadano === undefined) { return; }
     let dirano = false;
     polje.addEventListener('input', function () { dirano = true; });
+    // Vraćeno upisano nosi vrijeme kad je poslano. Osvježeno bi bilo drugo
+    // očitanje, a program je prvo možda već upisao.
+    obrazac.addEventListener('upisano-vraceno', function () { dirano = true; });
     function sada() {
       const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
       return d.toISOString().slice(0, 16);

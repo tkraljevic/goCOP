@@ -809,15 +809,23 @@ func (h *MtsHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	h.render(w, "popis.html", data)
 }
 
-// ShowPopisUredi prikazuje obrazac nezaključenog popisa
+// ShowPopisUredi prikazuje obrazac nezaključenog popisa. Zaključen se na istoj
+// adresi pokaže kao dokument: ondje se ponudi i upisano koje nije spremljeno
+// (javiSacuvano u app.js), da se može prepisati.
 func (h *MtsHandler) ShowPopisUredi(w http.ResponseWriter, r *http.Request) {
 	data := h.pageData(r)
 	p, ok := h.ucitajPopis(w, r, &data)
 	if !ok {
 		return
 	}
-	if !data.SmijePisati || p.Zakljucen() {
-		http.Error(w, "Zaključena inventura se ne mijenja", http.StatusForbidden)
+	if p.Zakljucen() {
+		data.ErrorMessage = "Ova inventura je zaključena, pa se više ne može mijenjati."
+		w.WriteHeader(http.StatusForbidden)
+		h.render(w, "popis.html", data)
+		return
+	}
+	if !data.SmijePisati {
+		http.Error(w, "Inventuru vodi uprava branjenog područja ili sektora", http.StatusForbidden)
 		return
 	}
 	data.IsEdit = true

@@ -47,7 +47,7 @@ func TestOdgovorSlanja(t *testing.T) {
 	}{
 		"spremljeno":               {"POST", uz, preusmjeri("/prijave/a?success=x"), "1"},
 		"odbijeno uz poruku":       {"POST", uz, preusmjeri("/prijave/a/uredi?error=x"), "0"},
-		"prijava istekla":          {"POST", uz, preusmjeri("/login"), "nema"},
+		"na prijavu poslije posla": {"POST", uz, preusmjeri("/login"), "nema"},
 		"adresa koja se ne čita":   {"POST", uz, func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("Location", "%zz"); w.WriteHeader(303) }, "nema"},
 		"obrazac opet na stranici": {"POST", uz, stranica(http.StatusUnprocessableEntity, html), "1"},
 		"stranica bez statusa":     {"POST", uz, stranica(0, html), "1"},
@@ -88,7 +88,7 @@ func TestOdgovorSlanjaKolacic(t *testing.T) {
 }
 
 // Kroz cijeli poslužitelj: spremljen list je potvrđen, odbijen nije, a kad je
-// prijava istekla nema ni potvrde ni zapisa
+// prijava istekla baš to slanje dobije takav odgovor i zapisa nema
 func TestOdgovorSlanjaKrozRute(t *testing.T) {
 	o := novaOkolinaTerena(t)
 	vodocuvar := o.sesija(t, "vodočuvar")
@@ -100,8 +100,14 @@ func TestOdgovorSlanjaKrozRute(t *testing.T) {
 		return n
 	}
 	const spremi = "/vodocuvar/spremi?slanje=" + slanjeZaTest
-	if got := odgovorNaSlanje(o.posalji(uuid.NewString(), spremi, list), slanjeZaTest); got != "nema" || listova() != 0 {
-		t.Errorf("istekla prijava: odgovor %s, listova %d", got, listova())
+	for _, sesija := range []string{uuid.NewString(), "nije-oznaka"} {
+		w := o.posalji(sesija, spremi, list)
+		if got := odgovorNaSlanje(w, slanjeZaTest); got != "2" || w.Header().Get("Location") != "/login" || listova() != 0 {
+			t.Errorf("istekla prijava %q: odgovor %s, listova %d", sesija, got, listova())
+		}
+		if got := o.posalji(sesija, "/vodocuvar?slanje="+slanjeZaTest, nil); odgovorNaSlanje(got, slanjeZaTest) != "nema" || got.Header().Get("Location") != "/login" {
+			t.Errorf("otvaranje stranice uz isteklu prijavu: %v", got.Header())
+		}
 	}
 	if got := odgovorNaSlanje(o.posalji(vodocuvar, spremi, list), slanjeZaTest); got != "1" || listova() != 1 {
 		t.Errorf("spremljen list: odgovor %s, listova %d", got, listova())

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -40,5 +41,92 @@ func TestUpisIzObrascaKadBazaOdbije(t *testing.T) {
 				t.Errorf("očitanje: %v", err)
 			}
 		})
+	}
+}
+
+// Isto slanje iz obrasca upiše se jednom, i kad je prvo u međuvremenu
+// obrisano: obrisani zapis se ne vraća, nego nastane nov, i on samo jednom
+func TestOcitanjeIzObrascaPoslijeBrisanja(t *testing.T) {
+	ctx, o := t.Context(), novaOkolinaOcitanja(t)
+	izObrasca := models.ZapisIzObrasca("ocitanje", "osoba", "obrazac")
+	posalji := func(zeli error) uuid.UUID {
+		t.Helper()
+		rd := &models.Reading{ID: izObrasca, StationID: letvaPrimjerovo, MeasuredAt: u2026(3, 1, 7, 0), LevelCm: cmVodostaja(12), Source: models.ReadingSourceManual}
+		if err := o.repo.CreateJednom(ctx, rd); !errors.Is(err, zeli) {
+			t.Fatalf("upis: %v, želim %v", err, zeli)
+		}
+		if upisano, err := o.repo.Get(ctx, rd.ID); err != nil || upisano == nil {
+			t.Fatalf("pod vraćenom oznakom %s nema očitanja: %v", rd.ID, err)
+		}
+		return rd.ID
+	}
+	bila := map[uuid.UUID]bool{}
+	for i := range 3 {
+		id := posalji(nil)
+		if bila[id] || i == 0 && id != izObrasca {
+			t.Errorf("upis %d ima oznaku %s", i+1, id)
+		}
+		bila[id] = true
+		if opet := posalji(ErrObrazacUpisan); opet != id {
+			t.Errorf("ponovno slanje vodi na %s, a upisano je %s", opet, id)
+		}
+		if err := o.repo.Delete(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Potez iz istog obrasca u knjigu prometa ide jednom, sa svim svojim retcima
+func TestPrometIzObrascaSamoJednom(t *testing.T) {
+	ctx, o := t.Context(), novaOkolinaOcitanja(t)
+	repo, veza := NewMtsRepository(o.baza, o.rec), uuid.NewString()
+	redak := func(kolicina float64) models.Promet {
+		return models.Promet{ID: uuid.NewString(), VrstaID: "lopata", Vrsta: models.PrometPrimka, Sektor: "P", SkladisteID: "primjerovo", Kolicina: kolicina, VezaID: veza, Datum: u2026(3, 1, 7, 0)}
+	}
+	if err := repo.SavePrometJednom(ctx, veza, []models.Promet{redak(3), redak(4)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SavePrometJednom(ctx, veza, []models.Promet{redak(3), redak(4)}); !errors.Is(err, ErrObrazacUpisan) {
+		t.Errorf("drugi upis istog poteza: %v", err)
+	}
+	if redci, err := repo.ListPromet(ctx, FiltarPrometa{VezaID: veza}); err != nil || len(redci) != 2 {
+		t.Errorf("redaka u knjizi: %d %v", len(redci), err)
+	}
+}
+
+// Nacrt prijave zadrži oznaku iz obrasca dok ga se ne obriše, a poslije svakog
+// brisanja dobije sljedeću, uvijek istu
+func TestOznakaPrijaveIzObrasca(t *testing.T) {
+	baza, repo := bazaPrenesenih(t)
+	ctx, dan := t.Context(), time.Date(2026, 4, 2, 10, 0, 0, 0, models.Zagreb)
+	oznaka := func() string {
+		t.Helper()
+		id, err := repo.OznakaIzObrasca(ctx, "nacrt-iz-obrasca")
+		nuzno(t, err)
+		if opet, err := repo.OznakaIzObrasca(ctx, "nacrt-iz-obrasca"); err != nil || opet != id {
+			t.Errorf("druga oznaka za isti obrazac: %s i %s, %v", id, opet, err)
+		}
+		return id
+	}
+	bila := map[string]bool{}
+	for i := range 3 {
+		id := oznaka()
+		if bila[id] || i == 0 && id != "nacrt-iz-obrasca" {
+			t.Errorf("poslije %d. brisanja oznaka je %s", i, id)
+		}
+		bila[id] = true
+		p := objavljenaPrijava(id, 0, dan)
+		p.Status, p.ObjavljenoAt = models.PrijavaNacrt, nil
+		nuzno(t, repo.Save(ctx, p))
+		if sad := oznaka(); sad != id {
+			t.Errorf("spremljen nacrt promijenio je oznaku: %s, bila je %s", sad, id)
+		}
+		nuzno(t, repo.Delete(ctx, id))
+	}
+	if _, err := baza.Exec(`ALTER TABLE record_versions RENAME TO c`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.OznakaIzObrasca(ctx, "nacrt-iz-obrasca"); err == nil {
+		t.Error("bez knjige se ne zna je li nacrt obrisan, a greške nema")
 	}
 }
