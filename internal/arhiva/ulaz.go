@@ -467,7 +467,7 @@ func bezStupcaViska(r []string, ime string, i int) error {
 func zaglavlje(velicina string, redci []Redak) string {
 	prvi := "vrijeme_utc"
 	zatecenPoDanu := func(r Redak) bool { return r.izDatotekeDana }
-	if (len(redci) > 0 && redci[0].PoDanu) || slices.ContainsFunc(redci, zatecenPoDanu) {
+	if (len(redci) > 0 && redci[0].PoDanu) || vecinaPoDanu(redci) || slices.ContainsFunc(redci, zatecenPoDanu) {
 		prvi = "datum"
 	}
 	drugi := map[string]string{
@@ -480,6 +480,17 @@ func zaglavlje(velicina string, redci []Redak) string {
 		drugi = velicina
 	}
 	return prvi + ";" + drugi
+}
+
+// vecinaPoDanu javlja je li više od pola redaka samo datum, bez sata
+func vecinaPoDanu(redci []Redak) bool {
+	dana := 0
+	for _, r := range redci {
+		if r.PoDanu {
+			dana++
+		}
+	}
+	return 2*dana > len(redci)
 }
 
 func zapisiCSV(put, velicina string, zona *time.Location, redci []Redak) error {
