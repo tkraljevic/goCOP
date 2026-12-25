@@ -2,6 +2,7 @@ package repository
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -38,5 +39,25 @@ func TestRacunObrisan(t *testing.T) {
 	nuzno(t, n.db.Close())
 	if obrisan, err := repo.RacunObrisan(ana.ID); err == nil || obrisan {
 		t.Errorf("zatvorena baza: obrisan %v, greška %v", obrisan, err)
+	}
+}
+
+// Provjera samo čita, pa ne čeka da drugi posao završi upis
+func TestRacunObrisanNeCekaUpis(t *testing.T) {
+	c := noviCvor(t, "ured")
+	repo := NewUserRepository(c.db, c.rec)
+	ana := novaOsoba(t, repo, "aanic", "Ana Anić", nil)
+	nuzno(t, repo.DeleteUser(ana.ID))
+	upis, err := c.db.Begin()
+	nuzno(t, err)
+	defer upis.Rollback()
+	_, err = upis.Exec(`UPDATE users SET title = title`)
+	nuzno(t, err)
+	pocetak := time.Now()
+	if obrisan, err := repo.RacunObrisan(ana.ID); err != nil || !obrisan {
+		t.Errorf("obrisan %v, %v", obrisan, err)
+	}
+	if trajalo := time.Since(pocetak); trajalo > 2*time.Second {
+		t.Errorf("provjera je čekala upis %v", trajalo)
 	}
 }

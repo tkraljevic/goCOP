@@ -367,8 +367,11 @@ func (r *UserRepository) oduzmiSveRacunu(ctx context.Context, tx *sql.Tx, z *odu
 // oduzmiRacunu skida računu zastavicu globalnog administratora, isključuje ga,
 // ili oboje, i upisuje verziju
 func (r *UserRepository) oduzmiRacunu(ctx context.Context, tx *sql.Tx, id string, zastavicu, iskljuci bool) error {
-	_, err := tx.ExecContext(ctx, `UPDATE users SET is_global_admin = is_global_admin AND NOT ?, is_active = is_active AND NOT ?, updated_at = ?
-		WHERE id = ?`, boolToInt(zastavicu), boolToInt(iskljuci), time.Now().UTC(), id)
+	sad, err := vrijemeNoveIzmjene(ctx, tx, id)
+	if err == nil {
+		_, err = tx.ExecContext(ctx, `UPDATE users SET is_global_admin = is_global_admin AND NOT ?, is_active = is_active AND NOT ?, updated_at = ?
+			WHERE id = ?`, boolToInt(zastavicu), boolToInt(iskljuci), sad, id)
+	}
 	if err != nil {
 		return err
 	}

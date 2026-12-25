@@ -66,6 +66,9 @@ type stanjePrava struct {
 	zadnja  *ledger.Version // zadnja živa verzija koja se da pročitati
 	verzije []ishodVerzije
 	odluke  odlukeZapisa
+	// zastarjele su prijave na račun sa starim podacima (poIzmjeni). O pravima
+	// ne odlučuju, ali kažu na što se nastavlja verzija napisana poslije njih.
+	zastarjele []ledger.Version
 }
 
 // naPovrsini je verzija koja stoji na površini; false kad zapisa ne treba
@@ -134,16 +137,17 @@ type izracun struct {
 // s ispravnom oznakom), odluka i vlastitih verzija; kljucem je vlastita
 // verzija računala s ključem koja čeka potpis (nil kad je nema)
 func izracunajStanje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id string, odluke odlukeZapisa, vlastite map[string]bool, kljucem *vlastitaPrava) (stanjePrava, error) {
-	verzije, err := verzijeZapisaTx(ctx, tx, entitet, id)
+	sve, err := sveVerzijeTx(ctx, tx, entitet, id)
 	if err != nil {
 		return stanjePrava{}, err
 	}
+	verzije, zastarjele := poIzmjeni(entitet, sve)
 	z := izracun{o: o, id: id, uprava: upravaRacuna(ctx, tx, id), odluke: odluke, vlastite: vlastite, kljucem: kljucem}
 	if odluke.uzUpravu {
 		z.uprava = imaUpravu
 	}
 	z.pripremi(verzije)
-	s := stanjePrava{odluke: odluke}
+	s := stanjePrava{odluke: odluke, zastarjele: zastarjele}
 	for _, d := range z.dogadjaji(verzije) {
 		if d.v == nil {
 			s.postavi(d.id, d.verzija, d.potvrda.Prava)
@@ -409,9 +413,18 @@ func opisOdluke(ctx context.Context, tx *sql.Tx, p razmjena.PotvrdaPrava) string
 
 // ---- verzije iz knjige u transakciji ----
 
-// verzijeZapisaTx su verzije zapisa redom oznaka, samo one koje odlučuju o
-// površini (ideNaPovrsinu). Sadržaj je onakav kakav je u knjizi.
+// verzijeZapisaTx su verzije koje odlučuju o zapisu, redom oznaka: samo one
+// koje idu na površinu (ideNaPovrsinu), a za račun bez zastarjelih
+// (poIzmjeni). Sadržaj je onakav kakav je u knjizi.
 func verzijeZapisaTx(ctx context.Context, tx *sql.Tx, entitet, id string) ([]ledger.Version, error) {
+	sve, err := sveVerzijeTx(ctx, tx, entitet, id)
+	vrijede, _ := poIzmjeni(entitet, sve)
+	return vrijede, err
+}
+
+// sveVerzijeTx su verzije zapisa redom oznaka, samo one koje idu na površinu
+// (ideNaPovrsinu), a za račun i zastarjele
+func sveVerzijeTx(ctx context.Context, tx *sql.Tx, entitet, id string) ([]ledger.Version, error) {
 	var out []ledger.Version
 	err := citajRedove(ctx, tx, `SELECT version_id, node_id, supersedes, archived, payload, created_at, schema_version, channel
 		FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id`, []any{entitet, id}, func(rows *sql.Rows) error {

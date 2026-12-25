@@ -32,7 +32,7 @@ const verzijeZaProvjeruUpit = `SELECT v.entity, v.entity_id, v.version_id, v.nod
 
 // zapisiSNeispravnima su oznake zapisa koji zbog verzija koje ne idu na
 // površinu ostaju u knjizi cijeli
-func zapisiSNeispravnima(ctx context.Context, db *sql.DB) ([]string, error) {
+func zapisiSNeispravnima(ctx context.Context, q citacRedaka) ([]string, error) {
 	var sPravilom []string
 	for _, p := range pravilaSazimanja {
 		sPravilom = append(sPravilom, p.Entity)
@@ -41,7 +41,7 @@ func zapisiSNeispravnima(ctx context.Context, db *sql.DB) ([]string, error) {
 			WHERE c.entity = z.entity AND c.entity_id = z.entity_id AND ` + ledger.UvjetVremena("c.created_at")
 	const redom = ` ORDER BY c.version_id DESC LIMIT 1)`
 	oblik, najvisa := ledger.OznakeGranice(time.Now())
-	rows, err := db.QueryContext(ctx, verzijeZaProvjeruUpit+popisSQL(sPravilom)+`) OR v.version_id = `+zadnja+redom+`
+	rows, err := q.QueryContext(ctx, verzijeZaProvjeruUpit+popisSQL(sPravilom)+`) OR v.version_id = `+zadnja+redom+`
 		OR v.version_id = `+zadnja+` AND c.version_id GLOB ? AND c.version_id <= ?
 			AND instr(c.node_id, '|') = 0 AND instr(c.channel, '|') = 0`+redom, oblik, najvisa)
 	if err != nil {

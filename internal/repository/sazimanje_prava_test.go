@@ -140,7 +140,7 @@ func TestSazimanjePrijeUprave(t *testing.T) {
 			}
 			razmijeniKanalom(t, svi)
 			c, rok := svi[sazima], time.Now().Add(time.Hour)
-			najava, err := ZaSazimanje(ctxRaz, c.rec, rok)
+			najava, err := ZaSazimanje(ctxRaz, c.db, c.rec, rok)
 			nuzno(t, err)
 			obrisano, err := SazmiKnjigu(ctxRaz, c.db, c.rec, rok)
 			if err != nil || obrisano != 0 || najava != 0 {

@@ -58,8 +58,12 @@ func (r *UserRepository) OdlazakIzSluzbe(userID uuid.UUID, razlog models.RazlogO
 
 // iskljuciZbogOdlaska isključuje prijavu i upisuje razlog i dan odlaska
 func iskljuciZbogOdlaska(ctx context.Context, tx *sql.Tx, id string, razlog models.RazlogOdlaska, dan time.Time) error {
+	sad, err := vrijemeNoveIzmjene(ctx, tx, id)
+	if err != nil {
+		return err
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE users SET is_active = 0, odlazak = ?, odlazak_dan = ?, updated_at = ? WHERE id = ?`,
-		string(razlog), dan.UTC(), time.Now().UTC(), id)
+		string(razlog), dan.UTC(), sad, id)
 	var n int64
 	if err == nil {
 		n, err = res.RowsAffected()

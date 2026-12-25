@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"go/ast"
 	"go/parser"
@@ -219,6 +220,58 @@ func TestObnovaPriPokretanjuJavljaTrajanjeIBroj(t *testing.T) {
 	obnovaPriPokretanju(ctx, baza, rec, nil)
 	if !strings.Contains(zapis.String(), "očitanja s više verzija nisu prebrojena") {
 		t.Errorf("greška brojanja nije u dnevniku:\n%s", zapis.String())
+	}
+}
+
+// Dnevnik pri pokretanju kaže kojim se računima vratila izmjena i koje treba
+// pregledati, a sažetak lozinke u njega ne ide
+func TestDnevnikVracenihIzmjena(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "racuni.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = baza.Close() }) // samo testna baza
+	ctx := context.Background()
+	rec := ledger.New(baza, "cop-proba")
+	racuni := repository.NewUserRepository(baza, rec)
+	u := models.User{Username: "ana.anic", FullName: "Ana Anić", PasswordHash: "stari-sazetak", IsActive: true, OrgType: models.OrgHrvatskeVode}
+	if err := racuni.CreateUser(&u, nil); err != nil {
+		t.Fatal(err)
+	}
+	var staro string
+	if err := baza.QueryRow(`SELECT payload FROM record_versions WHERE entity_id = ?`, u.ID.String()).Scan(&staro); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * time.Millisecond)
+	if err := racuni.ChangePassword(u.ID, "novi-sazetak"); err != nil {
+		t.Fatal(err)
+	}
+	// stanje koje je ostavio stariji program: prijava je zadnja i na površini
+	if _, err := rec.Record(ctx, baza, repository.EntityUsers, u.ID.String(), json.RawMessage(staro)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`UPDATE users SET password_hash = 'stari-sazetak' WHERE id = ?`, u.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+
+	var zapis bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&zapis)
+	t.Cleanup(func() { log.SetOutput(stari) })
+	obnovaPriPokretanju(ctx, baza, rec, nil)
+	javiVraceneIzmjene([]repository.VracenaIzmjena{{Ime: "Iva Ivić", Pregledati: true}})
+	for _, treba := range []string{"Računi: Ana Anić ima opet zadnju izmjenu", "(vrijedi zadnja postavljena lozinka)", "Računi: Iva Ivić ima potvrđena prava prema starijim podacima"} {
+		if !strings.Contains(zapis.String(), treba) {
+			t.Errorf("u dnevniku nema %q:\n%s", treba, zapis.String())
+		}
+	}
+	if strings.Contains(zapis.String(), "sazetak") {
+		t.Errorf("u dnevniku je sažetak lozinke:\n%s", zapis.String())
+	}
+	zapis.Reset()
+	obnovaPriPokretanju(ctx, baza, rec, nil)
+	if strings.Contains(zapis.String(), "Računi:") {
+		t.Errorf("drugo pokretanje opet javlja vraćene izmjene:\n%s", zapis.String())
 	}
 }
 

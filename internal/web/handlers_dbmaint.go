@@ -194,15 +194,16 @@ type DBMaintPageData struct {
 	Channels          []peers.ChannelStat
 	Compactable       int // verzija koje bi sažimanje maknulo uz zadani rok
 	KeepDays          int
-	Spomenika         int            // arhiviranih verzija (spomenika)
-	Neispravnih       int            // verzija u knjizi koje razmjena ne bi primila
-	PonovnoPokreni    bool           // sat je vraćen unatrag, pa se ne briše dok se program ponovno ne pokrene
-	SatRacunala       string         // što sad pokazuje sat ovog računala, uz Neispravnih
-	ProvjeraSata      *ProvjeraSata  // nakon odbijenog brisanja neispravnih: što provjeriti prije potvrde
-	Ispravci          PopisIspravaka // ispravci koji se ne vide jer sat na jednom od računala nije bio točan
-	BrisanjePovijesti bool           // prekidač uključen
-	Opcije            models.Opcije  // dio „Pohrana”: rok čuvanja fotografija s terena
-	RokNeprocitan     bool           // opcije se nisu dale pročitati, pa Pohrana pokazuje zadani rok
+	Spomenika         int                         // arhiviranih verzija (spomenika)
+	Neispravnih       int                         // verzija u knjizi koje razmjena ne bi primila
+	PonovnoPokreni    bool                        // sat je vraćen unatrag, pa se ne briše dok se program ponovno ne pokrene
+	SatRacunala       string                      // što sad pokazuje sat ovog računala, uz Neispravnih
+	ProvjeraSata      *ProvjeraSata               // nakon odbijenog brisanja neispravnih: što provjeriti prije potvrde
+	Ispravci          PopisIspravaka              // ispravci koji se ne vide jer sat na jednom od računala nije bio točan
+	Vraceni           []repository.VracenaIzmjena // računi kojima je nadogradnja vratila izmjenu; samo globalnom administratoru
+	BrisanjePovijesti bool                        // prekidač uključen
+	Opcije            models.Opcije               // dio „Pohrana”: rok čuvanja fotografija s terena
+	RokNeprocitan     bool                        // opcije se nisu dale pročitati, pa Pohrana pokazuje zadani rok
 	Readings          int
 	Journals          int
 	Sessions          int
@@ -232,6 +233,19 @@ func (h *DBMaintHandler) pageData(r *http.Request) DBMaintPageData {
 		SuccessMessage: r.URL.Query().Get("success"), ErrorMessage: r.URL.Query().Get("error"),
 		ActiveNav: "admin", ViewAsBanner: viewBanner(r),
 	}
+}
+
+// vraceniRacuni je popis računa kojima je nadogradnja vratila izmjenu, samo
+// za globalnog administratora; bez popisa se dio stranice ne pokaže
+func vraceniRacuni(ctx context.Context, db *sql.DB, perms *models.UserPermissions) []repository.VracenaIzmjena {
+	if perms == nil || !perms.IsGlobalAdmin {
+		return nil
+	}
+	popis, err := repository.VraceneIzmjene(ctx, db)
+	if err != nil {
+		log.Printf("Održavanje baze: popis računa s vraćenim izmjenama nije pročitan: %v", err)
+	}
+	return popis
 }
 
 // ShowMaintenance prikazuje stanje baze i radnje
@@ -264,14 +278,15 @@ func (h *DBMaintHandler) ShowMaintenance(w http.ResponseWriter, r *http.Request)
 		data.ErrorMessage = err.Error()
 	}
 	data.Channels, _ = h.peers.Channels(ctx)
-	data.Compactable, _ = repository.ZaSazimanje(ctx, h.rec, time.Now().AddDate(0, 0, -data.KeepDays))
 	if db := h.db(); db != nil {
 		h.dodajIspravke(ctx, db, sada, &data)
 		h.dodajProvjeruSata(r, sada, &data)
+		data.Compactable, _ = repository.ZaSazimanje(ctx, db, h.rec, time.Now().AddDate(0, 0, -data.KeepDays)) // bez broja je gumb isključen
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readings`).Scan(&data.Readings)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM journals`).Scan(&data.Journals)
 		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions`).Scan(&data.Sessions)
 		h.dodajPopravljeno(ctx, db, &data)
+		data.Vraceni = vraceniRacuni(ctx, db, data.Permissions)
 	}
 
 	if err := h.tmpl.ExecuteTemplate(w, "baza.html", data); err != nil {

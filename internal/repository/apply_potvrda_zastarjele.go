@@ -161,14 +161,28 @@ func (s stanjePrava) uzOdluku() pravaRacuna {
 func (s stanjePrava) znaZaOdluku(v ledger.Version) bool {
 	prethodna := v.Supersedes
 	for prethodna > s.tocka && s.tocka != "" {
-		i, ima := s.ishod(prethodna)
-		if !ima || i.v.Supersedes >= prethodna {
+		p, prava, ima := s.karika(prethodna)
+		if !ima || p.Supersedes >= prethodna {
 			return false
 		}
-		if !citajPrava[pravaRacuna](i.prava).Aktivan {
+		if !citajPrava[pravaRacuna](prava).Aktivan {
 			return true
 		}
-		prethodna = i.v.Supersedes
+		prethodna = p.Supersedes
 	}
 	return s.tocka == "" || prethodna == s.tocka
+}
+
+// karika je verzija versionID i prava u njoj, i kad je to prijava sa starim
+// podacima; false kad je u knjizi nema
+func (s stanjePrava) karika(versionID string) (ledger.Version, string, bool) {
+	if i, ima := s.ishod(versionID); ima {
+		return i.v, i.prava, true
+	}
+	j := slices.IndexFunc(s.zastarjele, func(v ledger.Version) bool { return v.VersionID == versionID })
+	if j < 0 {
+		return ledger.Version{}, "", false
+	}
+	prava, _ := pravaVerzijeRacuna(s.zastarjele[j]) // bez vremena izmjene ne bi bila zastarjela, pa se da pročitati
+	return s.zastarjele[j], prava, true
 }

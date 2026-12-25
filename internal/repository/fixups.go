@@ -408,8 +408,7 @@ func (e *preskoceniError) Unwrap() error { return e.prvi }
 // popravakObavljen javlja je li popravak na ovoj bazi već obavljen; tablicu
 // oznaka napravi kad je nema
 func popravakObavljen(ctx context.Context, db *sql.DB, ime string) (bool, error) {
-	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS data_fixups (
-		name TEXT PRIMARY KEY, applied_at DATETIME NOT NULL, changed INTEGER NOT NULL DEFAULT 0)`); err != nil {
+	if err := stvoriPopisPopravaka(ctx, db); err != nil {
 		return false, err
 	}
 	var n int
@@ -464,4 +463,11 @@ func RunFixups(ctx context.Context, db *sql.DB, rec *ledger.Recorder) error {
 		}
 	}
 	return nil
+}
+
+// stvoriPopisPopravaka stvara tablicu data_fixups, kad je još nema
+func stvoriPopisPopravaka(ctx context.Context, db *sql.DB) error {
+	_, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS data_fixups (
+		name TEXT PRIMARY KEY, applied_at DATETIME NOT NULL, changed INTEGER NOT NULL DEFAULT 0)`)
+	return err
 }

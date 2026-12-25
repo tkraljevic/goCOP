@@ -347,7 +347,7 @@ func TestObnovaNakonBrisanjaPravaRacuna(t *testing.T) {
 	u.Phone = "099 1"
 	nuzno(t, NewUserRepository(c.db, c.rec).UpdateUser(&u))
 
-	podignut.Phone = "099 2"
+	podignut.Phone, podignut.UpdatedAt = "099 2", time.Now()
 	ispravna := tudjiRacun(t, podignut)
 	primi(t, c, []ledger.Version{ispravna})
 	podignut.Phone = "099 3"

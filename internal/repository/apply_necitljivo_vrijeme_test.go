@@ -162,11 +162,17 @@ func TestNecitljivoVrijemePrava(t *testing.T) {
 					t.Errorf("%s: nakon popravka vremena nastanka brisanje ne vrijedi: %v", ime, ima)
 				}
 
-				primi(t, b, []ledger.Version{izvedena(top.Payload)})
+				izmjena := izvedena(top.Payload)
+				if s.entitet == EntityUsers { // inače je to prijava sa starim podacima
+					izmjena = sPoljem(t, izmjena, "updated_at", time.Now().UTC())
+				}
+				primi(t, b, []ledger.Version{izmjena})
 				nova := redak(t, b, s, id)
 				treba := redak(t, uzor, s, id)
-				delete(nova, "created_at")
-				delete(treba, "created_at")
+				for _, stupac := range []string{"created_at", "updated_at"} {
+					delete(nova, stupac)
+					delete(treba, stupac)
+				}
 				if !reflect.DeepEqual(nova, treba) {
 					t.Errorf("%s: nova ispravna verzija daje %v\ntreba %v", ime, nova, treba)
 				}

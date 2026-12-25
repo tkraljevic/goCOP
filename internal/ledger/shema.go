@@ -39,6 +39,7 @@ var (
 	umirovljena  = map[string]map[string]bool{} // entitet → polja koja je program namjerno ukinuo
 	poznatiEnt   = map[string]bool{}            // entiteti koje program zna; prazno znači sve
 	vremena      = map[string]VrijemeZapisa{}   // entiteti koji u sadržaju nose svoje vrijeme
+	prethodne    = map[string]Prethodna{}       // entitet → izbor prethodne verzije; bez upisa zadnja
 )
 
 // VrijemeZapisa čita vrijeme koje verzija nosi u sadržaju; nulto kad ga nema
@@ -71,6 +72,25 @@ func entitetiSVremenom() string {
 	defer shemeMu.RUnlock()
 	b, _ := json.Marshal(slices.Sorted(maps.Keys(vremena))) // imena su obični nizovi, Marshal ne pada
 	return string(b)
+}
+
+// Prethodna bira iz verzija zapisa, od najnovije prema najstarijoj, onu iza
+// koje se upisuje nova. Verzija bez oznake znači da izbora nema.
+type Prethodna func([]Version) Version
+
+// PostaviPrethodnu zadaje izbor prethodne verzije za entitet kojem o zapisu
+// ne odlučuje uvijek zadnja verzija. Na nju nova verzija pokazuje, iz nje se
+// prenose nepoznata polja i njezina se shema gleda.
+func PostaviPrethodnu(entity string, izbor Prethodna) {
+	shemeMu.Lock()
+	defer shemeMu.Unlock()
+	prethodne[entity] = izbor
+}
+
+func izborPrethodne(entity string) Prethodna {
+	shemeMu.RLock()
+	defer shemeMu.RUnlock()
+	return prethodne[entity]
 }
 
 // PostaviShemu zadaje shemu entiteta. Podiže se samo kad stariji program

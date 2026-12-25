@@ -83,8 +83,9 @@ var odlukePrijeOpoziva = map[string]struct {
 
 // Prijava ili novi telefon s laptopa kojem odluka još nije stigla, a na računalo s
 // ključem dođu poslije opoziva, ne vrate ni odbijenu ni zamijenjenu lozinku i ne
-// uključe isključen račun. Telefon ostaje, a odbijeno se vidi među odlukama. Tako
-// ostane i kad se uprava opet dodijeli.
+// uključe isključen račun. Telefon ostaje, a odbijeno se vidi među odlukama; prijava
+// nije izmjena, pa se uz nju nema što odbiti. Tako ostane i kad se uprava opet
+// dodijeli.
 func TestZastarjelaIzmjenaPoslijeOpoziva(t *testing.T) {
 	for ime, x := range odlukePrijeOpoziva {
 		for sto, izmjena := range map[string]func(t *testing.T, g gubitak){
@@ -102,7 +103,10 @@ func TestZastarjelaIzmjenaPoslijeOpoziva(t *testing.T) {
 				if ima := lozinkaIUkljucen(t, g.k, g.u); ima != x.treba {
 					t.Errorf("računalo s ključem odmah: %q, a treba %q", ima, x.treba)
 				}
-				odbijene := append([]string{x.vraca}, x.odbijene...)
+				odbijene := slices.Clone(x.odbijene)
+				if sto == "telefon" {
+					odbijene = append(odbijene, x.vraca)
+				}
 				slices.Sort(odbijene)
 				g.ostajeSvugdje(t, x.treba, odbijene...)
 				if sto == "telefon" {
@@ -116,6 +120,12 @@ func TestZastarjelaIzmjenaPoslijeOpoziva(t *testing.T) {
 	}
 }
 
+// staraIzmjena: na računalu c, kojem odluka još nije stigla, promijeni se samo broj mobitela
+func (g gubitak) staraIzmjena(t *testing.T, c *cvor) {
+	t.Helper()
+	g.m.izmijeniNa(t, c, g.u.ID, func(u *models.User) { u.MobilePhone = "091 1" })
+}
+
 // Kad izmjena s laptopa bude odbijena, tko za to zna može račun s bilo kojeg računala
 // opet uključiti. Ured koji je izmjenu dobio izravno s laptopa, prije odluke, i na nju
 // dodao svoju, račun time ne uključi.
@@ -123,7 +133,7 @@ func TestZastarjelaIzmjenaNeSmetaKasnijoj(t *testing.T) {
 	g := saUpravom(t, noviRacun("ana.anic"))
 	g.iskljuci(t, g.k)
 	g.opozovi(t)
-	nuzno(t, g.m.racuni(g.laptop).MarkLogin(g.u.ID, time.Now()))
+	g.staraIzmjena(t, g.laptop)
 	posaljiKanalom(t, g.laptop, g.ured, "")
 	posaljiKanalom(t, g.laptop, g.k, "")
 	g.m.izmijeniNa(t, g.ured, g.u.ID, func(u *models.User) { u.Phone = telefon })
@@ -140,7 +150,7 @@ func TestZastarjelaIzmjenaPaObicnoIskljucenje(t *testing.T) {
 	g := saUpravom(t, noviRacun("ana.anic"))
 	odlukePrijeOpoziva["samo nova lozinka"].radi(t, g)
 	g.opozovi(t)
-	nuzno(t, g.m.racuni(g.ured).MarkLogin(g.u.ID, time.Now()))
+	g.staraIzmjena(t, g.ured)
 	posaljiKanalom(t, g.ured, g.k, "")
 	g.iskljuci(t, g.k)
 	g.m.izmijeniNa(t, g.ured, g.u.ID, func(u *models.User) { u.Phone = telefon })
@@ -203,7 +213,7 @@ func TestZastarjelaIzmjenaPoslijeRanijih(t *testing.T) {
 }
 
 // Ured koji za isključenje zna može račun uključiti i dati mu novu lozinku, i kad je
-// prije odlaska uprave odbijena prijava s laptopa koji za isključenje nije znao.
+// prije odlaska uprave odbijena izmjena s laptopa koji za isključenje nije znao.
 func TestZastarjelaIzmjenaNeSmetaUkljucenju(t *testing.T) {
 	for izlaz, izadji := range izlaziUprave {
 		t.Run(izlaz, func(t *testing.T) {
@@ -212,7 +222,7 @@ func TestZastarjelaIzmjenaNeSmetaUkljucenju(t *testing.T) {
 				g.dajRok(t)
 			}
 			g.iskljuci(t, g.k)
-			nuzno(t, g.m.racuni(g.laptop).MarkLogin(g.u.ID, time.Now()))
+			g.staraIzmjena(t, g.laptop)
 			posaljiKanalom(t, g.laptop, g.k, "")
 			izadji(t, g)
 			g.ostajeSvugdje(t, "prava/0", opisUkljucen)
@@ -278,7 +288,7 @@ func TestZastarjelaIzmjenaUzZahtjevKojiCeka(t *testing.T) {
 	if p := cekaju(t, g.k); len(p) != 1 {
 		t.Fatalf("čeka %+v", p)
 	}
-	nuzno(t, g.m.racuni(g.laptop).MarkLogin(g.u.ID, time.Now()))
+	g.staraIzmjena(t, g.laptop)
 	posaljiKanalom(t, g.laptop, g.k, "")
 	if n := len(odbijeno(t, g.k, g.u)); n != 2 {
 		t.Errorf("odbijeno %d, a treba 2: %q", n, odbijeno(t, g.k, g.u))
@@ -299,6 +309,15 @@ func TestZnaZaOdluku(t *testing.T) {
 		"7": true, "8": false, "9": false} {
 		if ima := s.znaZaOdluku(ledger.Version{Supersedes: prethodna}); ima != treba {
 			t.Errorf("poslije %q: %v, a treba %v", prethodna, ima, treba)
+		}
+	}
+	// lanac ide i kroz prijave sa starim podacima, koje same ne odlučuju
+	for _, v := range [][2]string{{"a", "3"}, {"b", "1"}, {"c", "a"}} {
+		s.zastarjele = append(s.zastarjele, ledger.Version{VersionID: v[0], Supersedes: v[1], Payload: []byte(`{"is_active":true}`)})
+	}
+	for prethodna, treba := range map[string]bool{"a": true, "b": false, "c": true, "d": false} {
+		if ima := s.znaZaOdluku(ledger.Version{Supersedes: prethodna}); ima != treba {
+			t.Errorf("poslije prijave %q: %v, a treba %v", prethodna, ima, treba)
 		}
 	}
 	s.tocka = ""

@@ -183,23 +183,23 @@ func identitetRoditelja(polje json.RawMessage) string {
 	return ""
 }
 
-// zapisObrisan javlja je li zapis obrisan: nema ga na površini, a zadnja
-// verzija u knjizi koja ide na površinu (povijestTx) ga briše ili se oslanja
-// na obrisanog roditelja. Zapis koji još nije stigao nije obrisan: dijete
-// pada na stranom ključu i čeka ga među nedovršenima.
+// zapisObrisan javlja je li zapis obrisan: nema ga na površini, a verzija u
+// knjizi koja o njemu odlučuje (zadnjaIspravnaTx) ga briše ili se oslanja na
+// obrisanog roditelja. Zapis koji još nije stigao nije obrisan: dijete pada
+// na stranom ključu i čeka ga među nedovršenima.
 func zapisObrisan(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, error) {
 	ima, err := naPovrsini(ctx, tx, entitet, id)
 	if err != nil || ima {
 		return false, err
 	}
-	povijest, err := povijestTx(ctx, tx, entitet, id)
-	if err != nil || len(povijest) == 0 {
-		return false, err
+	v, err := zadnjaIspravnaTx(ctx, tx, entitet, id)
+	if err != nil {
+		return false, bezVerzije(err)
 	}
-	if povijest[0].Archived {
+	if v.Archived {
 		return true, nil
 	}
-	return roditeljObrisan(ctx, tx, entitet, povijest[0].Payload)
+	return roditeljObrisan(ctx, tx, entitet, v.Payload)
 }
 
 // naPovrsini javlja ima li zapisa na površini. Prazan identitet nije zapis:

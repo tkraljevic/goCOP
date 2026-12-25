@@ -1248,6 +1248,18 @@ func InitSchema(database *sql.DB) error {
 			version_id TEXT PRIMARY KEY,
 			kljucem INTEGER NOT NULL DEFAULT 0
 		);`,
+		// Računi kojima je prvo pokretanje novog programa vratilo izmjenu koju
+		// je prije pregazila prijava s drugog računala
+		// (repository/vracene_izmjene.go), za Održavanje baze: ime i što se
+		// vratilo, bez lozinke i sažetka. Lokalno: ne ide u knjigu ni u
+		// razmjenu.
+		`CREATE TABLE IF NOT EXISTS vracene_izmjene_racuna (
+			racun TEXT PRIMARY KEY,
+			ime TEXT NOT NULL,
+			vraceno TEXT NOT NULL,
+			pregledati INTEGER NOT NULL DEFAULT 0,
+			kad DATETIME NOT NULL
+		);`,
 
 		// Zapamćen ishod provjere stare zajedničke početne lozinke
 		// (web/stare_lozinke.go): otvara li ona račun s tim sažetkom lozinke.

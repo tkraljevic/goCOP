@@ -38,8 +38,8 @@ func noviProces() {
 func uzSat(pomak time.Duration, f func()) {
 	noviProces()
 	satOznaka = func() time.Time { return time.Now().Add(pomak) }
-	satOdluke = satOznaka
-	defer func() { satOznaka, satOdluke = time.Now, time.Now; noviProces() }()
+	satOdluke, satIzmjene = satOznaka, satOznaka
+	defer func() { satOznaka, satOdluke, satIzmjene = time.Now, time.Now, time.Now; noviProces() }()
 	f()
 }
 

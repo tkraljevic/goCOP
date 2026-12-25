@@ -39,7 +39,7 @@ var bezPopravkaVremena = map[string]string{
 	"potpisi_slike": lokalnoVrijeme, "prava_na_potvrdi": lokalnoVrijeme, "preuzimanja_letve": lokalnoVrijeme, "prijave_gresaka_posta": lokalnoVrijeme,
 	"prijave_na_cekanju": lokalnoVrijeme, "racuni_sustava": lokalnoVrijeme, "razmjena_odbijeno": lokalnoVrijeme, "reading_follows": lokalnoVrijeme,
 	"rupe_knjige": lokalnoVrijeme, "rupe_pravilo": lokalnoVrijeme, "sessions": lokalnoVrijeme, "sync_log": lokalnoVrijeme,
-	"zaboravljena_javna": lokalnoVrijeme, "zapamcena_racunala": lokalnoVrijeme,
+	"vracene_izmjene_racuna": lokalnoVrijeme, "zaboravljena_javna": lokalnoVrijeme, "zapamcena_racunala": lokalnoVrijeme,
 }
 
 const lokalnoVrijeme = "lokalna tablica: vrijeme upisuje samo ovo računalo, razmjenom ne stiže"

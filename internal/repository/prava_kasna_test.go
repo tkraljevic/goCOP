@@ -87,7 +87,7 @@ func (m mrezaRacunala) jednaKasna(t *testing.T, opis string, provediva bool) Pro
 }
 
 // kasnoOduzimanje: ured promijeni lozinku, laptop bez veze poslije toga (ili
-// prije) oduzme, na K se osoba prijavi i lozinka se potvrdi; laptop stigne zadnji
+// prije) oduzme, na K se upiše telefon i lozinka se potvrdi; laptop stigne zadnji
 func kasnoOduzimanje(t *testing.T, prije bool, oduzmi func(*models.User)) (mrezaRacunala, models.User) {
 	t.Helper()
 	m, k, laptop, ured := mrezaSUpravom(t)
@@ -103,8 +103,7 @@ func kasnoOduzimanje(t *testing.T, prije bool, oduzmi func(*models.User)) (mreza
 		m.izmijeniNa(t, laptop, u.ID, oduzmi)
 	}
 	novaMilisekunda()
-	nuzno(t, m.racuni(k).MarkLogin(u.ID, time.Now()))
-	novaMilisekunda()
+	m.izmijeniNa(t, k, u.ID, func(u *models.User) { u.Phone = telefon })
 	razmijeniKanalom(t, []*cvor{k, ured})
 	m.potvrdiSve(t)
 	razmijeniKanalom(t, m.sva())
@@ -206,8 +205,7 @@ func TestKasnoOduzimanjePoslijeDavanja(t *testing.T) {
 	m.izmijeniNa(t, laptop, u.ID, func(u *models.User) { u.IsGlobalAdmin = true })
 	razmijeniKanalom(t, []*cvor{laptop, ured})
 	m.izmijeniNa(t, laptop, u.ID, func(u *models.User) { u.IsGlobalAdmin = false })
-	nuzno(t, m.racuni(k).MarkLogin(u.ID, time.Now()))
-	novaMilisekunda()
+	m.izmijeniNa(t, k, u.ID, func(u *models.User) { u.Phone = telefon })
 	razmijeniKanalom(t, []*cvor{k, ured})
 	m.potvrdiSve(t)
 	razmijeniKanalom(t, m.sva())

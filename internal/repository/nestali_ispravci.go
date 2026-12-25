@@ -91,7 +91,7 @@ func prazanIspravak(ctx context.Context, db *sql.DB, rec *ledger.Recorder, v led
 	if bezPopisaIspravaka[v.Entity] || !ledger.StaneIza(v.Supersedes) || !v.Archived && poljaZapisa(v) == nil {
 		return false, nil
 	}
-	zadnja, err := rec.Latest(ctx, v.Entity, v.EntityID)
+	zadnja, err := vazecaVerzija(ctx, rec, v.Entity, v.EntityID)
 	if err != nil || !istiZapis(v, *zadnja) {
 		return false, err
 	}
@@ -111,9 +111,9 @@ func ponovljenoBrisanje(v ledger.Version) bool {
 // vidljivaUz je verzija koju program pokazuje umjesto nestalog ispravka v;
 // vrijedi kad je ono što v donosi već na površini
 func vidljivaUz(ctx context.Context, db *sql.DB, rec *ledger.Recorder, v ledger.Version) (vidljiva ledger.Version, vrijedi bool, err error) {
-	top, err := rec.Latest(ctx, v.Entity, v.EntityID)
-	if err != nil {
-		return v, false, err
+	top, err := vazecaVerzija(ctx, rec, v.Entity, v.EntityID)
+	if err != nil || top.VersionID == v.VersionID {
+		return v, err == nil, err // o računu može odlučivati i sam ispravak
 	}
 	switch v.Entity {
 	case EntityVodocuvarski:

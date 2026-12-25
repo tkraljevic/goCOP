@@ -103,11 +103,11 @@
     <div class="form-group list-polje">{{icon "history"}}<label class="form-label" for="days">Ostavi povijest zadnjih (dana)</label><input type="text" inputmode="numeric" id="days" name="days" class="form-control" value="{{.KeepDays}}"></div>
     <button type="submit" class="btn btn-link">Preračunaj</button>
   </form>
-  <p class="baz-recenica">Uz rok od <b>{{.KeepDays}}</b> dana sažimanje bi obrisalo <b>{{.Compactable}}</b> {{uzBroj .Compactable "verziju" "verzije" "verzija"}}.{{if .BrisanjePovijesti}} Prekidač <em>Brisanje povijesti verzija</em> je uključen: rok 0 briše svu povijest odmah. <em>Obriši spomenike</em> briše spomenik samo kad obrisani zapis u knjizi više nema nijednu stariju verziju, inače bi se zapis vratio pri idućem pokretanju; zato najprije sažmi knjigu.{{else}} Prekidač <em>Brisanje povijesti verzija</em> u <a href="/administracija/opcije">Opcijama</a> otključava rok 0 i brisanje spomenika. Uključuje se samo pri čišćenju testnog računala.{{end}}</p>
+  <p class="baz-recenica">Uz rok od <b>{{.KeepDays}}</b> dana sažimanje bi obrisalo <b>{{.Compactable}}</b> {{uzBroj .Compactable "verziju" "verzije" "verzija"}}.{{if .BrisanjePovijesti}} Prekidač <em>Brisanje povijesti verzija</em> je uključen: uz rok 0 briše se i današnja povijest, osim povijesti računa i dužnosti. <em>Obriši spomenike</em> briše spomenik samo kad obrisani zapis u knjizi više nema nijednu stariju verziju, inače bi se zapis vratio pri idućem pokretanju; zato najprije sažmi knjigu. Povijest računa i dužnosti se ne sažima, pa njihov spomenik obično ostaje. Obriše se samo ako im je stariju povijest već obrisala ranija inačica programa.{{else}} Prekidač <em>Brisanje povijesti verzija</em> u <a href="/administracija/opcije">Opcijama</a> otključava rok 0 i brisanje spomenika. Uključuje se samo pri čišćenju testnog računala.{{end}}</p>
   {{if .Permissions.IsGlobalAdmin}}
   <div class="adm-dno">
     <p class="form-help">Obnova iz knjige ponovno upisuje zadnje stanje svakog zapisa. Treba samo kad ugradnja paketa ili arhive javi „površina nije osvježena”.</p>
-    <form method="POST" action="/administracija/baza/sazmi" onsubmit="return confirm('Obrisati {{.Compactable}} {{uzBroj .Compactable "stariju verziju" "starije verzije" "starijih verzija"}}? Zadnje verzije i spomenici ostaju; povijest izmjena starija od {{.KeepDays}} dana nestaje s ovog računala.')">
+    <form method="POST" action="/administracija/baza/sazmi" onsubmit="return confirm('Obrisati {{.Compactable}} {{uzBroj .Compactable "stariju verziju" "starije verzije" "starijih verzija"}}? Zadnje verzije i spomenici ostaju; povijest izmjena starija od {{.KeepDays}} dana nestaje s ovog računala, osim povijesti računa i dužnosti.')">
       <input type="hidden" name="days" value="{{.KeepDays}}">
       <button type="submit" class="btn btn-primary" {{if not .Compactable}}disabled{{end}}>{{icon "trash"}} Sažmi knjigu</button>
     </form>
@@ -163,6 +163,19 @@
   </div>
   {{end}}
 </section>
+
+{{if and .Permissions.IsGlobalAdmin .Vraceni}}
+<section class="adm-kartica" id="vraceni-racuni" aria-labelledby="baz-vraceni">
+  <h2 id="baz-vraceni">Računi s vraćenim izmjenama <span class="rac-doseg" title="Vrijedi samo na ovom računalu i ne ide razmjenom.">R</span></h2>
+  <p class="form-help">Prijava na računalu koje još nije primilo izmjenu računa znala je vratiti stare podatke. Nakon nadogradnje opet vrijedi zadnja izmjena. Gdje piše da vrijedi zadnja postavljena lozinka, osoba se prijavljuje njome; ako je ne zna, postavi joj novu.</p>
+  <table class="data-table">
+    <thead><tr><th scope="col">Datum</th><th scope="col">Osoba</th><th scope="col">Što se promijenilo</th></tr></thead>
+    <tbody>
+    {{range .Vraceni}}<tr><td>{{datumDana .Kad}}</td><td>{{.Ime}}</td><td>{{range $i, $v := .Vraceno}}{{if $i}}, {{end}}{{$v}}{{end}}{{if .Pregledati}}{{if .Vraceno}}. {{end}}Prava su potvrđena prema starijim podacima. Provjeri ih na stranici Djelatnici i dežurstva.{{end}}</td></tr>
+    {{end}}</tbody>
+  </table>
+</section>
+{{end}}
 
 <section class="adm-kartica" id="pohrana" aria-labelledby="baz-pohrana">
   <h2 id="baz-pohrana">Pohrana <span class="rac-doseg" title="Vrijedi na svim računalima u mreži; promjena ide razmjenom.">M</span></h2>

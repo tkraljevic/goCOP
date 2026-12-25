@@ -321,10 +321,18 @@ const cekaBezVerzije = `p.stanje = '` + PravaCeka + `' AND NOT EXISTS (SELECT 1 
 // makniPotvrdeBezVerzije je makniPotvrduObrisane za sve promjene prava koje
 // čekaju potvrdu, a verzije u knjizi nemaju
 func makniPotvrdeBezVerzije(ctx context.Context, tx *sql.Tx) error {
-	_, err := tx.ExecContext(ctx, `DELETE FROM prava_na_potvrdi AS z WHERE z.stanje = ?
-		AND EXISTS (SELECT 1 FROM prava_na_potvrdi p WHERE p.entity = z.entity AND p.entity_id = z.entity_id AND `+cekaBezVerzije+`)
-		AND z.version_id = (SELECT MAX(w.version_id) FROM record_versions w
-			WHERE w.entity = z.entity AND w.entity_id = z.entity_id AND `+ledger.UvjetVremena("w.created_at")+`)`, PravaZamijenjeno)
+	var zapisi []zapisKnjige
+	err := citajRedove(ctx, tx, `SELECT DISTINCT p.entity, p.entity_id FROM prava_na_potvrdi p WHERE `+cekaBezVerzije, nil, func(rows *sql.Rows) error {
+		var z zapisKnjige
+		err := rows.Scan(&z.entitet, &z.id)
+		zapisi = append(zapisi, z)
+		return err
+	})
+	for _, z := range zapisi {
+		if err == nil {
+			err = ponovnoOdluci(ctx, tx, z)
+		}
+	}
 	if err == nil {
 		_, err = tx.ExecContext(ctx, `DELETE FROM prava_na_potvrdi AS p WHERE `+cekaBezVerzije)
 	}
@@ -333,14 +341,23 @@ func makniPotvrdeBezVerzije(ctx context.Context, tx *sql.Tx) error {
 
 // makniPotvrduObrisane miče promjenu prava koja je čekala potvrdu, a verzije
 // više nema: potvrditi se ne može, a zapis se dotad ne bi dao mijenjati.
-// Promjena iz sada zadnje verzije, koju je obrisana zamijenila, odlučuje se
-// ponovno kao da je upravo stigla.
 func makniPotvrduObrisane(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
-	_, err := tx.ExecContext(ctx, `DELETE FROM prava_na_potvrdi WHERE (version_id = ? AND stanje = ?)
-		OR (stanje = ? AND version_id = (SELECT MAX(version_id) FROM record_versions
-			WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+`))`,
-		v.VersionID, PravaCeka, PravaZamijenjeno, v.Entity, v.EntityID)
+	_, err := tx.ExecContext(ctx, `DELETE FROM prava_na_potvrdi WHERE version_id = ? AND stanje = ?`, v.VersionID, PravaCeka)
+	if err == nil {
+		err = ponovnoOdluci(ctx, tx, zapisKnjige{v.Entity, v.EntityID})
+	}
 	return err
+}
+
+// ponovnoOdluci: o promjeni prava iz verzije koja sada odlučuje o zapisu, a
+// obrisana ju je zamijenila, odlučuje se ponovno kao da je upravo stigla. Za
+// račun to ne mora biti zadnja verzija u knjizi (poIzmjeni).
+func ponovnoOdluci(ctx context.Context, tx *sql.Tx, z zapisKnjige) error {
+	v, err := zadnjaIspravnaTx(ctx, tx, z.entitet, z.id)
+	if err == nil {
+		_, err = tx.ExecContext(ctx, `DELETE FROM prava_na_potvrdi WHERE version_id = ? AND stanje = ?`, v.VersionID, PravaZamijenjeno)
+	}
+	return bezVerzije(err)
 }
 
 // makniDvojnikeBezPotpisa miče s površine dvojnike lista

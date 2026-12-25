@@ -34,7 +34,6 @@ import (
 	"errors"
 	"slices"
 	"sync"
-	"time"
 
 	"gocop/internal/ledger"
 	"gocop/internal/razmjena"
@@ -401,7 +400,7 @@ func upisiSPravima(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, s stan
 	if err != nil {
 		return err
 	}
-	uv.UpdatedAt, uv.Izmjena = time.Now().UTC(), nil
+	uv.UpdatedAt, uv.Izmjena = sadaIliPoslije(vrijemeIzmjene(*s.zadnja)), nil
 	oznaka, err := rec.Record(ctx, tx, EntityUsers, v.EntityID, uv)
 	if errors.Is(err, ledger.ErrNovijaShema) {
 		return nil

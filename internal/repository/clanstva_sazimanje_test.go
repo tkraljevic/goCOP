@@ -49,7 +49,7 @@ func TestSazimanjeCuvaSvaClanstva(t *testing.T) {
 		t.Fatal(err)
 	}
 	rok := time.Now().AddDate(0, 0, -90)
-	najava, err := ZaSazimanje(ctx, x.rec, rok)
+	najava, err := ZaSazimanje(ctx, x.db, x.rec, rok)
 	if err != nil {
 		t.Fatal(err)
 	}
