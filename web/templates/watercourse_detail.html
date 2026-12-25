@@ -109,7 +109,7 @@
     <dt>Šifra</dt><dd class="mono">{{$w.Code}}</dd>
     <dt>Zapis</dt><dd>{{$w.OriginLabel}}</dd>
   </dl>
-  {{if and (not $w.LengthKm) (not $w.Mouth) (not $w.Source)}}<p class="form-help mb-0">Za ovu vodu nema opisnih podataka; zapis postoji zato što se na nju veže dionica ili letva.</p>{{end}}
+  {{if and (not $w.LengthKm) (not $w.Mouth) (not $w.Source)}}<p class="form-help mb-0">Za ovu vodu nema opisnih podataka{{if or .Sections .Stations .DodatneLetve}}; zapis postoji zato što se na nju veže dionica ili letva{{end}}.</p>{{end}}
 </section>
 
 {{if or $w.Notes .CanEdit}}
