@@ -54,7 +54,6 @@
       <div class="form-group" id="p-oblik">
         <label class="form-label" for="oblik">Oblik</label>
         <select id="oblik" name="oblik" class="form-control">
-          <option value="">osnovno</option>
           <option value="PRAZNO"{{if eq $z.Oblik "PRAZNO"}} selected{{end}}>prazno</option>
           <option value="PUNJENO"{{if eq $z.Oblik "PUNJENO"}} selected{{end}}>napunjeno</option>
           <option value="NEISPRAVNO"{{if eq $z.Oblik "NEISPRAVNO"}} selected{{end}}>neispravno</option>
@@ -156,6 +155,11 @@
 </form>
 
 <script>
+function prikaziDio(id, prikazi) {
+  var el = document.getElementById(id);
+  el.style.display = prikazi ? '' : 'none';
+  el.querySelectorAll('input, select, textarea').forEach(function (p) { p.disabled = !prikazi; });
+}
 function pokaziPolja() {
   var v = (document.querySelector('input[name=vrsta]:checked') || {}).value || '';
   var s = document.getElementById('sredstvo');
@@ -164,13 +168,14 @@ function pokaziPolja() {
   document.getElementById('jed').textContent = (opt.getAttribute && opt.getAttribute('data-jed')) || '';
   var imaOblike = oblici !== '';
   var mijenjaOblik = v === 'PUNJENJE' || v === 'PRAZNJENJE';
+  var teren = v === 'IZDANO' || v === 'POVRAT' || v === 'UTROSAK' || (mijenjaOblik && imaOblike);
   // pražnjenje je uvijek iz napunjenog, pa oblik ne bira
-  document.getElementById('p-oblik').style.display = (imaOblike && v !== 'PRAZNJENJE') ? '' : 'none';
-  document.getElementById('p-osteceno').style.display = v === 'PRAZNJENJE' ? '' : 'none';
-  document.getElementById('p-teren').style.display = (v === 'IZDANO' || v === 'POVRAT' || v === 'UTROSAK' || (mijenjaOblik && imaOblike)) ? '' : 'none';
+  prikaziDio('p-oblik', imaOblike && v !== 'PRAZNJENJE');
+  prikaziDio('p-osteceno', v === 'PRAZNJENJE');
+  prikaziDio('p-teren', teren);
   document.getElementById('l-podrucje').textContent = mijenjaOblik ? 'Područje (samo za ' + (v === 'PUNJENJE' ? 'punjenje' : 'pražnjenje') + ' na terenu)' : 'Područje *';
-  document.getElementById('p-postojece').style.display = (v === 'POVRAT' || v === 'UTROSAK' || mijenjaOblik) ? '' : 'none';
-  document.getElementById('p-na-skladiste').style.display = v === 'PRIJENOS' ? '' : 'none';
+  prikaziDio('p-postojece', teren && (v === 'POVRAT' || v === 'UTROSAK' || mijenjaOblik));
+  prikaziDio('p-na-skladiste', v === 'PRIJENOS');
   var l = {PRIMKA: 'Dopremio', IZDANO: 'Preuzeo', PRIJENOS: 'Preuzeo', POVRAT: 'Vratio', UTROSAK: 'Ugradio', OTPIS: 'Rashodovao', PRAZNJENJE: 'Odvezao oštećeno'};
   document.getElementById('l-preuzeo').textContent = l[v] || 'Osoba';
   pokaziStanje();

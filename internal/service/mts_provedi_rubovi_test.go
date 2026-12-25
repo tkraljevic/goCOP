@@ -159,3 +159,68 @@ func TestProvediRedci(t *testing.T) {
 		t.Error("povrat s mjesta na kojem ništa ne stoji")
 	}
 }
+
+func TestProvediOdbijaOsnovnoZaSredstvoSOblicima(t *testing.T) {
+	s, sk, ctx, _, uprava := pripremiMts(t)
+	pero := mpPperic()
+	for _, vrstaID := range []string{mpVrece, "box-barijera-3x1x1"} {
+		for _, vrstaPrometa := range []string{
+			models.PrometPrimka, models.PrometPocetno, models.PrometIzdano,
+			models.PrometPovrat, models.PrometUtrosak, models.PrometPrijenos, models.PrometOtpis,
+		} {
+			z := Zahvat{Vrsta: vrstaPrometa, SkladisteID: sk.ID, VrstaID: vrstaID, Oblik: models.OblikOsnovni, Kolicina: 10, AreaID: 34}
+			redci, err := s.Provedi(ctx, pero, uprava, z)
+			if err == nil || redci != nil || !strings.Contains(err.Error(), "odaberi oblik") || !strings.Contains(err.Error(), "prazno") || !strings.Contains(err.Error(), "napunjeno") {
+				t.Errorf("%s %s bez oblika: očekivana poruka o izboru oblika, dobiveno err=%v redci=%d", vrstaPrometa, vrstaID, err, len(redci))
+			}
+		}
+	}
+	// Zatečeni zapis s osnovnim oblikom u bazi ostaje čitljiv i ne mijenja se sam.
+	stari := models.Promet{
+		Datum: time.Now().In(models.Zagreb), SkladisteID: sk.ID, Sektor: sk.Sektor,
+		VrstaID: mpVrece, Oblik: models.OblikOsnovni, Vrsta: models.PrometPocetno,
+		Kolicina: 50, VezaID: uuid.NewString(), UserID: pero.ID.String(), UserName: pero.FullName,
+	}
+	if err := s.repo.SavePromet(ctx, []models.Promet{stari}); err != nil {
+		t.Fatal(err)
+	}
+	if got := kolicinaU(t, s, ctx, sk.ID, mpVrece); got != 50 {
+		t.Errorf("zatečeni zapis bez oblika nije čitljiv u stanju: %v", got)
+	}
+	potvrda, err := s.PrometPotvrde(ctx, stari.VezaID)
+	if err != nil || len(potvrda) != 1 || potvrda[0].Oblik != models.OblikOsnovni {
+		t.Errorf("zatečeni zapis u bazi se promijenio: %+v err=%v", potvrda, err)
+	}
+	if got := naziviDozvoljenihOblika(&models.VrstaSredstva{Oblici: []string{models.OblikNeispravno}}); got != "neispravno" {
+		t.Errorf("jedan oblik: %q", got)
+	}
+}
+
+func TestProvediZanemarujeTerenIObranuKadNeTrebaju(t *testing.T) {
+	s, sk, ctx, _, uprava := pripremiMts(t)
+	pero := mpPperic()
+	drugo := &models.Skladiste{Sektor: "B", AreaID: 34, Naziv: "Skladište Drugovo", Aktivno: true}
+	if err := s.SpremiSkladiste(ctx, uprava, drugo); err != nil {
+		t.Fatal(err)
+	}
+	for _, z := range []Zahvat{
+		{Vrsta: models.PrometPocetno, SkladisteID: sk.ID, VrstaID: mpLopata, Kolicina: 20,
+			AreaID: 34, SectionCode: "NEPOSTOJI", StructureID: "los-id", Mjesto: "kod ustave", JournalID: "obr-1"},
+		{Vrsta: models.PrometPrimka, SkladisteID: sk.ID, VrstaID: mpLopata, Kolicina: 10,
+			AreaID: 34, SectionCode: "NEPOSTOJI", StructureID: "los-id", Mjesto: "kod ustave", JournalID: "obr-1"},
+		{Vrsta: models.PrometPrijenos, SkladisteID: sk.ID, NaSkladisteID: drugo.ID, VrstaID: mpLopata, Kolicina: 5,
+			AreaID: 34, SectionCode: "NEPOSTOJI", StructureID: "los-id", Mjesto: "kod ustave", JournalID: "obr-1"},
+		{Vrsta: models.PrometOtpis, SkladisteID: sk.ID, VrstaID: mpLopata, Kolicina: 3,
+			AreaID: 34, SectionCode: "NEPOSTOJI", StructureID: "los-id", Mjesto: "kod ustave", JournalID: "obr-1"},
+	} {
+		redci, err := s.Provedi(ctx, pero, uprava, z)
+		if err != nil {
+			t.Fatalf("%s sa skrivenim poljima terena: %v", z.Vrsta, err)
+		}
+		for _, r := range redci {
+			if r.JournalID != "" || r.AreaID != 0 || r.SectionCode != "" || r.StructureID != "" || r.Mjesto != "" {
+				t.Errorf("%s nosi skriveno polje terena/obrane: %+v", z.Vrsta, r)
+			}
+		}
+	}
+}

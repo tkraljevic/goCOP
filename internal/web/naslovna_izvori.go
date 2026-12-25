@@ -254,7 +254,7 @@ func (s *Server) dnevniciUslugaNaslovne(ctx context.Context, area int) ([]models
 	if s.journalService == nil {
 		return nil, errDnevniciZatvoreni
 	}
-	return s.journalService.OtvoreniDnevniciOdrzavanja(ctx, area), nil
+	return s.journalService.OtvoreniDnevniciOdrzavanja(ctx, area)
 }
 
 // listoviDnevnikaNaslovne su dnevni listovi dnevnika radova
