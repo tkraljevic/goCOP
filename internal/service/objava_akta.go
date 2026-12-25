@@ -224,7 +224,8 @@ func (s *JournalService) OtvoreniDnevniciOdrzavanja(ctx context.Context, areaID 
 }
 
 // NapomenaNadzoraIzAkta upisuje napomenu nadzora o aktu na list dana u
-// dnevniku održavanja; list za taj dan nastaje ako ga nema, bez posade.
+// dnevniku održavanja; list za taj dan nastaje ako ga nema, bez osoblja i
+// strojeva: program ne zna tko je tog dana radio, to upisuje izvođač.
 // Potvrda lista provjerava se u istoj transakciji u kojoj se napomena
 // sprema: kad su ga obje strane potvrdile trenutak prije, napomena ide na
 // novi list tog dana.
@@ -242,9 +243,6 @@ func (s *JournalService) NapomenaNadzoraIzAkta(ctx context.Context, j *models.Jo
 	}
 	noviList := func() error {
 		sh = &models.JournalSheet{JournalID: j.ID, Date: dan}
-		if len(listovi) > 0 {
-			sh.Staff, sh.Machines = listovi[0].Staff, listovi[0].Machines
-		}
 		return s.repo.SaveSheet(ctx, sh)
 	}
 	if sh == nil {
