@@ -35,15 +35,17 @@ func TestPostajaZaIzmjenuTraziPravo(t *testing.T) {
 	if err != nil || st == nil {
 		t.Fatalf("letva: %v %v", st, err)
 	}
-	sDionice := pravaIzDuznosti(models.RoleOperator, models.ScopeSection, 1, "P.1.1")
-	drugaDionica := pravaIzDuznosti(models.RoleOperator, models.ScopeSection, 1, "P.1.2")
+	sDionice := pravaIzDuznosti(models.RoleSectionLeader, models.ScopeSection, 1, "P.1.1")
+	drugaDionica := pravaIzDuznosti(models.RoleSectionDeputy, models.ScopeSection, 1, "P.1.2")
+	operater := pravaIzDuznosti(models.RoleOperator, models.ScopeSection, 1, "P.1.1")
 	promatrac := pravaIzDuznosti(models.RoleViewer, models.ScopeSector, 0, "")
 
 	id, err := o.svc.PostajaZaIzmjenu(ctx, sDionice, " "+strings.ToUpper(st.ID.String())+" ")
 	if err != nil || id != st.ID.String() {
-		t.Errorf("osoba s dionice: %q %v", id, err)
+		t.Errorf("rukovoditelj dionice: %q %v", id, err)
 	}
-	for opis, perms := range map[string]*models.UserPermissions{"promatrač": promatrac, "druga dionica": drugaDionica, "bez prijave": nil} {
+	for opis, perms := range map[string]*models.UserPermissions{"promatrač": promatrac, "druga dionica": drugaDionica,
+		"dežurni operater s dionice": operater, "bez prijave": nil} {
 		if id, err := o.svc.PostajaZaIzmjenu(ctx, perms, st.ID.String()); !errors.Is(err, service.ErrNemaOvlasti) || id != "" {
 			t.Errorf("%s: %q %v", opis, id, err)
 		}
@@ -101,7 +103,7 @@ func TestVodotokPostajeUServisu(t *testing.T) {
 	if err := waterRepo.CreateWatercourse(ctx, &models.Watercourse{Code: "rijeka-primjerica", OfficialName: "rijeka Primjerica", Name: "Primjerica"}); err != nil {
 		t.Fatal(err)
 	}
-	sDionice := pravaIzDuznosti(models.RoleOperator, models.ScopeSection, 1, "P.1.1")
+	sDionice := pravaIzDuznosti(models.RoleSectionLeader, models.ScopeSection, 1, "P.1.1")
 	promatrac := pravaIzDuznosti(models.RoleViewer, models.ScopeSector, 0, "")
 	vodotok := func() string {
 		t.Helper()
@@ -123,7 +125,7 @@ func TestVodotokPostajeUServisu(t *testing.T) {
 		t.Fatalf("vodotok bez prava: %q", v)
 	}
 	if err := waters.SetStationWatercourse(ctx, sDionice, strings.ToUpper(st.ID.String()), "rijeka-primjerica"); err != nil {
-		t.Fatalf("osoba s dionice: %v", err)
+		t.Fatalf("rukovoditelj dionice: %v", err)
 	}
 	if v := vodotok(); v != "rijeka-primjerica" {
 		t.Errorf("vodotok nije upisan: %q", v)

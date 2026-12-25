@@ -187,11 +187,18 @@ func TestObrazacLetvePrava(t *testing.T) {
 		t.Errorf("nova letva za administratora: %d", w.Code)
 	}
 	if w := dohvatiLetvu(t, o.h.ShowStationForm, "/stations/new", "", sDioniceLetve()); w.Code != http.StatusOK {
-		t.Errorf("nova letva za operatera dionice: %d", w.Code)
+		t.Errorf("nova letva za rukovoditelja dionice: %d", w.Code)
 	}
 	if w := dohvatiLetvu(t, o.h.ShowStationForm, "/stations/new", "", &models.UserPermissions{}); w.Code != http.StatusForbidden ||
 		!strings.Contains(w.Body.String(), "Nemaš pravo dodavati letve") {
 		t.Errorf("nova letva bez ijedne dionice: %d %s", w.Code, w.Body.String())
+	}
+	if w := dohvatiLetvu(t, o.h.ShowStationForm, "/stations/new", "", pravaDuznosti(models.RoleSectorLeader, models.ScopeSector, "P", 0, "")); w.Code != http.StatusOK {
+		t.Errorf("nova letva za upravu sektora: %d", w.Code)
+	}
+	operater := pravaDuznosti(models.RoleOperator, models.ScopeSection, "P", 1, "P.1.1")
+	if w := dohvatiLetvu(t, o.h.ShowStationForm, "/stations/new", "", operater); w.Code != http.StatusForbidden {
+		t.Errorf("nova letva za dežurnog operatera: %d", w.Code)
 	}
 
 	for _, s := range []struct {
@@ -203,8 +210,12 @@ func TestObrazacLetvePrava(t *testing.T) {
 		{"kriva oznaka", "nije-uuid", admin, http.StatusNotFound},
 		{"nepostojeća letva", uuid.NewString(), admin, http.StatusNotFound},
 		{"promatrač", id, promatracLetve(), http.StatusForbidden},
-		{"operater s druge dionice", id, pravaDuznosti(models.RoleOperator, models.ScopeSection, "P", 1, "P.1.2"), http.StatusForbidden},
-		{"operater s dionice letve", id, sDioniceLetve(), http.StatusOK},
+		{"rukovoditelj druge dionice", id, pravaDuznosti(models.RoleSectionLeader, models.ScopeSection, "P", 1, "P.1.2"), http.StatusForbidden},
+		{"dežurni operater s dionice letve", id, operater, http.StatusForbidden},
+		{"uprava sektora letve", id, pravaDuznosti(models.RoleSectorLeader, models.ScopeSector, "P", 0, ""), http.StatusOK},
+		{"uprava područja letve", id, pravaDuznosti(models.RoleAreaLeader, models.ScopeArea, "P", 1, ""), http.StatusOK},
+		{"uprava drugog sektora", id, pravaDuznosti(models.RoleSectorLeader, models.ScopeSector, "Q", 0, ""), http.StatusForbidden},
+		{"rukovoditelj dionice letve", id, sDioniceLetve(), http.StatusOK},
 	} {
 		w := dohvatiLetvu(t, o.h.ShowStationForm, "/stations/"+s.id+"/edit", s.id, s.perms)
 		if w.Code != s.status {
@@ -299,7 +310,7 @@ func TestObrazacHistorijataPrava(t *testing.T) {
 	}
 	w := dohvatiLetvu(t, o.h.ObrazacHistorijata, put, id, sDioniceLetve())
 	if w.Code != http.StatusOK {
-		t.Fatalf("operater dionice: %d %s", w.Code, w.Body.String())
+		t.Fatalf("rukovoditelj dionice: %d %s", w.Code, w.Body.String())
 	}
 	imaSve(t, w.Body.String(), "obrazac historijata", []string{
 		"const RETURN_LEVELS = [];", "const ZERO_HISTORY = [];", "const OGRADE = [];"})
@@ -470,8 +481,8 @@ func TestCanEditStationBezPrava(t *testing.T) {
 	if h.canEditStation(nil, st) {
 		t.Error("bez prava smije mijenjati letvu")
 	}
-	if h.canEditStation(&models.UserPermissions{AllowedSections: map[string]bool{"P.1.1": true}}, models.Station{}) {
-		t.Error("letvu bez dionica smije mijenjati operater dionice")
+	if h.canEditStation(&models.UserPermissions{RegistarDionice: map[string]bool{"P.1.1": true}}, models.Station{}) {
+		t.Error("letvu bez dionica smije mijenjati rukovoditelj dionice")
 	}
 }
 

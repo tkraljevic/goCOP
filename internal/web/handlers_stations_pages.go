@@ -207,21 +207,11 @@ func (h *StationsHandler) pageData(r *http.Request) StationPageData {
 	}
 }
 
-// canEditStation: globalni administrator sve; ostali postaju koja im je
-// mjerodavna na dionici za koju smiju pisati (isto pravilo kao u servisu)
+// canEditStation: smije li osoba mijenjati letvu, istim pravilom kao servis:
+// globalni administrator sve, a uprava i rukovoditelji letvu na dionici koju
+// smiju mijenjati
 func (h *StationsHandler) canEditStation(perms *models.UserPermissions, st models.Station) bool {
-	if perms == nil {
-		return false
-	}
-	if perms.IsGlobalAdmin {
-		return true
-	}
-	for _, code := range st.SectionCodes {
-		if perms.AllowedSections[code] {
-			return true
-		}
-	}
-	return false
+	return perms != nil && h.stationService != nil && h.stationService.ProvjeriIzmjenu(perms, &st) == nil
 }
 
 // ShowStation prikazuje jednu postaju s pragovima, kotama i dionicama
@@ -594,7 +584,7 @@ func (h *StationsHandler) ShowStationForm(w http.ResponseWriter, r *http.Request
 		}
 		data.Station = *st
 		data.IsEdit = true
-	} else if !data.Permissions.IsGlobalAdmin && len(data.Permissions.AllowedSections) == 0 {
+	} else if !data.Permissions.MijenjaRegistarIgdje() && len(data.Permissions.RegistarDionice) == 0 {
 		http.Error(w, "Nemaš pravo dodavati letve", http.StatusForbidden)
 		return
 	}

@@ -96,16 +96,11 @@ func (h *SectionsHandler) ShowSections(w http.ResponseWriter, r *http.Request) {
 	sectors, _ := h.userService.ListSectors()
 	areas, _ := h.userService.ListAreas(sectorFilter)
 
-	canCreate := false
-	if perms != nil {
-		canCreate = perms.IsGlobalAdmin || len(perms.AdminSectors) > 0 || len(perms.AdminAreas) > 0 || len(perms.AllowedSectors) > 0 || len(perms.AllowedAreas) > 0
-	}
-
 	page, pager := paginate(sections, r, registryPerPage)
 	data := SectionsPageData{
 		CurrentUser: currUser, Permissions: perms, Sections: page, Pager: pager,
 		Sectors: sectors, Areas: areas, SelectedSector: sectorFilter, SelectedArea: areaFilter, SearchQuery: searchQuery,
-		CanCreateAny: canCreate, SuccessMessage: r.URL.Query().Get("success"), ErrorMessage: r.URL.Query().Get("error"),
+		CanCreateAny: perms.MijenjaRegistarIgdje(), SuccessMessage: r.URL.Query().Get("success"), ErrorMessage: r.URL.Query().Get("error"),
 		ActiveNav: "sections", ViewAsBanner: viewBanner(r),
 	}
 	izgledPopisaDionica(&data, r.URL.Query())

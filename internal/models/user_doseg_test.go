@@ -79,3 +79,69 @@ func TestDuznostCitaVodocuvarskiDnevnik(t *testing.T) {
 		}
 	}
 }
+
+// Registre mijenjaju uprava i rukovoditelji u svom dosegu. Dežurni operater,
+// skladištar, vodočuvar i izvođač u istom dosegu pišu, a registar samo
+// gledaju (Odluke (25. 12. 2026.)).
+func TestRegistreMijenjajuUpravaIRukovoditelji(t *testing.T) {
+	b, c := "B", "C"
+	p16, p34 := 16, 34
+	uSektoru := func(r Role) Duty { return Duty{Role: r, ScopeType: ScopeSector, SectorID: &b, IsActive: true} }
+	uPodrucju := func(r Role) Duty {
+		return Duty{Role: r, ScopeType: ScopeArea, SectorID: &b, AreaID: &p16, IsActive: true}
+	}
+	naDionici := func(r Role) Duty {
+		return Duty{Role: r, ScopeType: ScopeSection, SectorID: &b, AreaID: &p16, SectionCodes: "B.16.1", IsActive: true}
+	}
+	drugdje := Duty{Role: RoleSectorLeader, ScopeType: ScopeSector, SectorID: &c, IsActive: true}
+	dionicaBezPopisa := Duty{Role: RoleSectionDeputy, ScopeType: ScopeSection, SectorID: &b, AreaID: &p34, IsActive: true}
+	for _, s := range []struct {
+		ime       string
+		duznosti  []Duty
+		podrucje  bool // MijenjaRegistar("B", 16)
+		dionica   bool // MijenjaRegistarDionice("B.16.1")
+		bilogdje  bool // MijenjaRegistarIgdje
+		pisePodr  bool // HasWriteAccess("B", 16, "")
+		piseDion  bool // HasWriteAccess("", 0, "B.16.1")
+		podrucj34 bool // MijenjaRegistar("", 34)
+	}{
+		{"rukovoditelj sektora", []Duty{uSektoru(RoleSectorLeader)}, true, false, true, true, false, false},
+		{"voditelj COP-a", []Duty{uSektoru(RoleCopLeader)}, true, false, true, true, false, false},
+		{"rukovoditelj područja", []Duty{uPodrucju(RoleAreaLeader)}, true, false, true, true, false, false},
+		{"rukovoditelj dionice", []Duty{naDionici(RoleSectionLeader)}, false, true, false, false, true, false},
+		{"zamjenik rukovoditelja dionice", []Duty{naDionici(RoleSectionDeputy)}, false, true, false, false, true, false},
+		{"zamjenik bez popisa dionica", []Duty{dionicaBezPopisa}, false, false, true, false, false, true},
+		{"dežurni operater", []Duty{uSektoru(RoleOperator)}, false, false, false, true, false, false},
+		{"skladištar", []Duty{uPodrucju(RoleWarehouseKeeper)}, false, false, false, true, false, false},
+		{"vodočuvar dionice", []Duty{naDionici(RoleWaterGuard)}, false, false, false, false, true, false},
+		{"rukovoditelj obrane izvođača", []Duty{uPodrucju(RoleContractorAreaLeader)}, false, false, false, true, false, false},
+		{"gost", []Duty{uSektoru(RoleGuest)}, false, false, false, false, false, false},
+		{"skladištar koji vodi dionicu", []Duty{uPodrucju(RoleWarehouseKeeper), naDionici(RoleSectionLeader)}, false, true, false, true, true, false},
+		{"dežurni operater, a drugi sektor vodi", []Duty{uSektoru(RoleOperator), drugdje}, false, false, true, true, false, false},
+	} {
+		p := NewUserPermissions(User{Duties: s.duznosti})
+		if got := p.MijenjaRegistar("B", 16); got != s.podrucje {
+			t.Errorf("%s: registar područja 16 = %v", s.ime, got)
+		}
+		if got := p.MijenjaRegistarDionice("B.16.1"); got != s.dionica {
+			t.Errorf("%s: registar dionice = %v", s.ime, got)
+		}
+		if got := p.MijenjaRegistarIgdje(); got != s.bilogdje {
+			t.Errorf("%s: registar igdje = %v", s.ime, got)
+		}
+		if got := p.MijenjaRegistar("", 34); got != s.podrucj34 {
+			t.Errorf("%s: registar područja 34 = %v", s.ime, got)
+		}
+		if p.HasWriteAccess("B", 16, "") != s.pisePodr || p.HasWriteAccess("", 0, "B.16.1") != s.piseDion {
+			t.Errorf("%s: pravo upisa se promijenilo", s.ime)
+		}
+	}
+	admin := NewUserPermissions(User{IsGlobalAdmin: true})
+	if !admin.MijenjaRegistar("B", 16) || !admin.MijenjaRegistarIgdje() {
+		t.Error("globalni administrator ne mijenja registar")
+	}
+	var nitko *UserPermissions
+	if nitko.MijenjaRegistar("B", 16) || nitko.MijenjaRegistarDionice("B.16.1") || nitko.MijenjaRegistarIgdje() {
+		t.Error("bez prijave se registar ne mijenja")
+	}
+}

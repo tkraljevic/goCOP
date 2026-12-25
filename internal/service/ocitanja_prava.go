@@ -73,8 +73,10 @@ func upisujeNaLetvu(perms *models.UserPermissions, d dosegLetve) bool {
 }
 
 // pravoPremaDionicama je dosadašnje pravilo upisa na letvu s dionicama: tko
-// smije uređivati bar jednu njezinu dionicu. Ostaje uz novo, da ono ne bude
-// uže od staroga ni kad dužnosti nemaju upisan sektor.
+// smije pisati na bar jednoj njezinoj dionici. Ostaje uz novo, da ono ne bude
+// uže od staroga ni kad dužnosti nemaju upisan sektor. Pravo na registar
+// (CanEditSection) uže je i ovdje ne vrijedi: skladištar i dežurni operater
+// upisuju očitanja, a dionicu ne mijenjaju.
 func (s *ReadingService) pravoPremaDionicama(perms *models.UserPermissions, d dosegLetve) bool {
 	for _, code := range d.sifre {
 		if perms.AllowedSections[code] {
@@ -82,7 +84,7 @@ func (s *ReadingService) pravoPremaDionicama(perms *models.UserPermissions, d do
 		}
 	}
 	for _, sec := range d.dionice {
-		if s.sectionService.CanEditSection(perms, sec) {
+		if sec != nil && (perms.HasWriteAccess(sec.SectorID, sec.AreaID, sec.Code) || perms.CanAdminister(sec.SectorID, sec.AreaID)) {
 			return true
 		}
 	}

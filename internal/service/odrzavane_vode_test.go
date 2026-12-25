@@ -21,7 +21,7 @@ const nasipProbniID = "0190a000-0000-7000-8000-000000000001"
 var (
 	podrucjeOdrzavanja = models.Area{ID: 1, SectorID: "P", Name: "Mali sliv Primjerica"}
 	drugoPodrucje      = models.Area{ID: 2, SectorID: "P", Name: "Mali sliv Drugovo"}
-	pravoOdrzavanja    = &models.UserPermissions{AllowedAreas: map[int]bool{1: true}}
+	pravoOdrzavanja    = &models.UserPermissions{RegistarPodrucja: map[int]bool{1: true}}
 )
 
 // novaBazaOdrzavanja: sektor s dva područja, voda i nasip u registru
@@ -133,7 +133,7 @@ func TestAddWaterProvjere(t *testing.T) {
 		greska   string
 	}{
 		{"bez prava", nil, models.MaintainedWater{Name: "Kanal Probni"}, "nemaš pravo uređivati popis lokacija tog područja"},
-		{"pravo u drugom području", &models.UserPermissions{AllowedAreas: map[int]bool{2: true}}, models.MaintainedWater{Name: "Kanal Probni"}, "nemaš pravo uređivati popis lokacija tog područja"},
+		{"pravo u drugom području", &models.UserPermissions{RegistarPodrucja: map[int]bool{2: true}}, models.MaintainedWater{Name: "Kanal Probni"}, "nemaš pravo uređivati popis lokacija tog područja"},
 		{"prazan naziv", pravoOdrzavanja, models.MaintainedWater{Name: "  \t "}, "naziv lokacije je obvezan"},
 		{"bez reda", pravoOdrzavanja, models.MaintainedWater{Name: "Kanal Probni"}, "odaberi red vode"},
 		{"nepoznat red", pravoOdrzavanja, models.MaintainedWater{Name: "Kanal Probni", Order: "V"}, "odaberi red vode"},
@@ -175,7 +175,7 @@ func TestAddWaterDopuna(t *testing.T) {
 			models.ProgramA02, "", "ručni unos", "Kanal Probni"},
 		{"III. red je A.03", &models.UserPermissions{AdminAreas: map[int]bool{1: true}}, models.MaintainedWater{Name: "Kanal III-1", Order: models.WaterOrderThird, Kind: models.MaintenanceKindDrainage},
 			models.ProgramA03, "", "ručni unos", "Kanal III-1"},
-		{"IV. red je A.03", &models.UserPermissions{AllowedSectors: map[string]bool{"P": true}}, models.MaintainedWater{Name: "Kanal IV-1", Order: models.WaterOrderFourth, Kind: models.MaintenanceKindDrainage},
+		{"IV. red je A.03", &models.UserPermissions{RegistarSektori: map[string]bool{"P": true}}, models.MaintainedWater{Name: "Kanal IV-1", Order: models.WaterOrderFourth, Kind: models.MaintenanceKindDrainage},
 			models.ProgramA03, "", "ručni unos", "Kanal IV-1"},
 		{"zadani program i izvor ostaju", pravoOdrzavanja, models.MaintainedWater{Name: "Kanal IV-2", Order: models.WaterOrderFourth, Kind: models.MaintenanceKindTorrent, Program: models.ProgramA02, Source: "ugovor 2026"},
 			models.ProgramA02, "", "ugovor 2026", "Kanal IV-2"},

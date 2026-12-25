@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -13,10 +14,13 @@ import (
 
 	"github.com/google/uuid"
 
+	"gocop/internal/db"
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/plato"
 	"gocop/internal/prognoza"
 	"gocop/internal/repository"
+	"gocop/internal/service"
 )
 
 // kvaroviSPamcenjem su kvaroviZadani koji bilježe koje je stanje zaboravljeno.
@@ -817,5 +821,60 @@ func TestOznakaSKrajem(t *testing.T) {
 	}
 	if n, err := repo.ZaLetvu(context.Background(), uPrognozi.Code); err != nil || len(n) != 5 {
 		t.Errorf("oznaka %d (%v), želim pet", len(n), err)
+	}
+}
+
+// Kvar mjernog uređaja označava i tko na dionici letve samo radi, npr.
+// vodočuvar, iako letvu u registru ne mijenja (Odluke (18. 12. 2026.) i
+// (25. 12. 2026.)). Arhivu letve mijenja samo tko mijenja i letvu.
+func TestOznakaKvaraNijeIzmjenaRegistra(t *testing.T) {
+	l := novaLetvaSPravima(t)
+	s := &Server{stationService: l.stations}
+	for _, x := range []struct {
+		opis          string
+		perms         *models.UserPermissions
+		letva         string
+		uredi, oznaci bool
+	}{
+		{"rukovoditelj dionice", sDioniceLetve(), " primjerovo ", true, true},
+		{"vodočuvar dionice", pravaDuznosti(models.RoleWaterGuard, models.ScopeSection, "P", 1, "P.1.1"), "primjerovo", false, true},
+		{"vodočuvar druge dionice", pravaDuznosti(models.RoleWaterGuard, models.ScopeSection, "P", 1, "P.1.2"), "primjerovo", false, false},
+		{"dežurni operater", pravaDuznosti(models.RoleOperator, models.ScopeSector, "P", 0, ""), "primjerovo", false, true},
+		{"rukovoditelj područja", pravaDuznosti(models.RoleAreaLeader, models.ScopeArea, "P", 1, ""), "primjerovo", true, true},
+		{"rukovoditelj sektora", pravaDuznosti(models.RoleSectorLeader, models.ScopeSector, "P", 0, ""), "primjerovo", true, true},
+		{"rukovoditelj drugog područja", pravaDuznosti(models.RoleAreaLeader, models.ScopeArea, "P", 2, ""), "primjerovo", false, false},
+		{"skladištar", pravaDuznosti(models.RoleWarehouseKeeper, models.ScopeArea, "P", 1, ""), "primjerovo", false, false},
+		{"letva koje nema", sDioniceLetve(), "nema-je", false, false},
+		{"bez šifre", sDioniceLetve(), " ", false, false},
+		{"bez prijave", nil, "primjerovo", false, false},
+		{"globalni administrator", &models.UserPermissions{IsGlobalAdmin: true}, "nema-je", true, true},
+	} {
+		if got := s.smijeUrediLetvu(x.perms, x.letva); got != x.uredi {
+			t.Errorf("%s: izmjena letve = %v", x.opis, got)
+		}
+		if got := s.smijeOznacitiKvar(x.perms, x.letva); got != x.oznaci {
+			t.Errorf("%s: oznaka kvara = %v", x.opis, got)
+		}
+	}
+}
+
+// Kad se registar ne da pročitati, nitko osim globalnog administratora ne
+// dobiva pravo na letvu.
+func TestPravoNaLetvuKadSeBazaNeCita(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "zatvorena.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := ledger.New(baza, "test")
+	s := &Server{stationService: service.NewStationService(repository.NewStationRepository(baza, rec),
+		service.NewSectionService(repository.NewSectionRepository(baza, rec), service.NewSSEBroker()), service.NewSSEBroker())}
+	if err := baza.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if s.smijeUrediLetvu(sDioniceLetve(), "primjerovo") || s.smijeOznacitiKvar(sDioniceLetve(), "primjerovo") {
+		t.Error("nečitljiv registar daje pravo na letvu")
+	}
+	if !s.smijeUrediLetvu(&models.UserPermissions{IsGlobalAdmin: true}, "primjerovo") {
+		t.Error("globalni administrator nema pravo na letvu")
 	}
 }

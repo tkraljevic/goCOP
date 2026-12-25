@@ -146,8 +146,8 @@ func TestUpisPostajeUzDionicu(t *testing.T) {
 		}
 		return len(st) > 0
 	}
-	podrucje1 := &models.UserPermissions{AllowedAreas: map[int]bool{1: true}}
-	podrucje2 := &models.UserPermissions{AllowedAreas: map[int]bool{2: true}, AdminAreas: map[int]bool{2: true}}
+	podrucje1 := &models.UserPermissions{RegistarPodrucja: map[int]bool{1: true}}
+	podrucje2 := &models.UserPermissions{RegistarPodrucja: map[int]bool{2: true}, AdminAreas: map[int]bool{2: true}}
 
 	for _, x := range []struct {
 		opis    string

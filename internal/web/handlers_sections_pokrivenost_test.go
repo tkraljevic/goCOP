@@ -68,7 +68,7 @@ func novaOkolinaDionica(t *testing.T) *okolinaDionica {
 	return &okolinaDionica{h: h, epizode: epRepo, korisnci: userRepo, pero: pero,
 		exec:    func(q string) error { _, err := baza.Exec(q); return err },
 		peroOvl: &models.UserPermissions{User: *pero, IsGlobalAdmin: true},
-		anaOvl:  &models.UserPermissions{User: ana, AllowedAreas: map[int]bool{2: true}},
+		anaOvl:  &models.UserPermissions{User: ana, AllowedAreas: map[int]bool{2: true}, RegistarPodrucja: map[int]bool{2: true}},
 		markOvl: &models.UserPermissions{User: marko},
 	}
 }

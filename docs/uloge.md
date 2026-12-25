@@ -61,7 +61,7 @@ od poplava.
 | Zamjenik rukovoditelja sektora za branjeno područje | branjeno područje | Ima prava rukovoditelja sektora, ali samo u svom branjenom području. To je u pravilu ista osoba kao rukovoditelj tog područja. |
 | Voditelj Centra obrane od poplava | sektor | Po nalogu rukovoditelja sektora vodi evidenciju u programu, piše izvješća i usklađuje područja i djelatnike. Sastavlja nacrte rješenja i obavijesti. Upravlja sektorom. |
 | Zamjenik voditelja Centra obrane od poplava | sektor | Zamjenjuje voditelja centra u istom poslu. |
-| Dežurni operater u COP-u | sektor | Dežura u centru za vrijeme aktivne obrane. Prima i upisuje očitanja, vodi dnevnik COP-a i sastavlja nacrte rješenja i obavijesti. Na list vodočuvara upisuje bilješku, ali ga ne parafira i ne zadaje zadatke. Ova se dužnost upisuje kao privremena, s rokom. |
+| Dežurni operater u COP-u | sektor | Dežura u centru za vrijeme aktivne obrane. Prima i upisuje očitanja, vodi dnevnik COP-a i sastavlja nacrte rješenja i obavijesti. Na list vodočuvara upisuje bilješku, ali ga ne parafira i ne zadaje zadatke. Registre samo gleda. Ova se dužnost upisuje kao privremena, s rokom. |
 
 ### Razina 3: branjeno područje
 
@@ -97,7 +97,7 @@ vlasništvo Republike Hrvatske, a kanali III. i IV. reda županije.
 | Strojar | dionice | Rukuje crpnom stanicom i njezinim zapornicama po nalogu rukovoditelja. Vidi teren i očitanja. |
 | Rukovatelj | dionice | Rukuje objektom obrane. Vidi teren i očitanja. |
 | Voditelj posade objekta | dionice | Vodi posadu na objektu. Vidi teren i očitanja. |
-| Skladištar | branjeno područje | Vodi skladište sredstava za obranu svog područja: primke, izdavanje na teren, punjenje vreća i godišnji popis. |
+| Skladištar | branjeno područje | Vodi skladište sredstava za obranu svog područja: primke, izdavanje na teren, punjenje vreća i godišnji popis. Registre samo gleda. |
 
 ### Vanjski suradnici
 

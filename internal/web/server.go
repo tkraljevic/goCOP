@@ -2625,33 +2625,32 @@ func (s *Server) karticaLetve(ctx context.Context, letva string) (kartica, naziv
 }
 
 // smijeUrediLetvu javlja smije li osoba dirati podatke letve zadane šifrom.
-// Pravilo je isto kao za uređivanje kartice: globalni administrator smije
-// sve, a ostali samo letve koje stoje na njihovim dionicama. Arhiva je
-// zajednička i sinkronizira se na sve čvorove, pa uvoz tuđe letve nije
-// nered nego tuđi podatak prepisan tuđom rukom.
+// Pravilo je isto kao za uređivanje kartice (StationService.ProvjeriIzmjenu):
+// globalni administrator smije sve, a uprava i rukovoditelji samo letve na
+// dionicama svog dosega. Arhiva je zajednička i sinkronizira se na sve
+// čvorove, pa uvoz tuđe letve nije nered nego tuđi podatak prepisan tuđom
+// rukom.
 //
 // Letva koju registar ne poznaje ne pripada nikome, pa je smije dirati samo
 // globalni administrator.
 func (s *Server) smijeUrediLetvu(perms *models.UserPermissions, letva string) bool {
-	if perms == nil {
-		return false
+	if perms == nil || perms.IsGlobalAdmin {
+		return perms != nil
 	}
-	if perms.IsGlobalAdmin {
-		return true
-	}
+	st := s.letvaIzRegistra(letva)
+	return st != nil && s.stationService.ProvjeriIzmjenu(perms, st) == nil
+}
+
+// letvaIzRegistra je letva zadana šifrom; nil kad je registar nema
+func (s *Server) letvaIzRegistra(letva string) *models.Station {
 	if s.stationService == nil || strings.TrimSpace(letva) == "" {
-		return false
+		return nil
 	}
 	st, err := s.stationService.GetStationByCode(context.Background(), strings.TrimSpace(letva))
-	if err != nil || st == nil {
-		return false
+	if err != nil {
+		return nil
 	}
-	for _, code := range st.SectionCodes {
-		if perms.AllowedSections[code] {
-			return true
-		}
-	}
-	return false
+	return st
 }
 
 // oznakeKvara je repozitorij ručnih oznaka kvara mjernog uređaja; nil bez
@@ -2665,11 +2664,17 @@ func (s *Server) oznakeKvara() *repository.KvarUredjajaRepository {
 
 // smijeOznacitiKvar javlja smije li osoba stavljati, zatvarati i brisati
 // ručnu oznaku kvara mjernog uređaja letve (Odluke (18. 12. 2026.), pravo
-// b)): tko smije uređivati letvu ili ručno pokrenuti prognozu, a to su
-// globalni administrator, dežurni i uprava bilo kojeg sektora. Bez njih 36
-// letvi koje prognoza čita ne bi imao tko označiti, jer nemaju dionicu.
+// b)): tko smije uređivati letvu, ima dužnost na njezinoj dionici ili smije
+// ručno pokrenuti prognozu, a to su globalni administrator, dežurni i uprava
+// bilo kojeg sektora. Bez njih 36 letvi koje prognoza čita ne bi imao tko
+// označiti, jer nemaju dionicu. Oznaka kvara nije izmjena registra, pa je
+// stavlja i vodočuvar te dionice.
 func (s *Server) smijeOznacitiKvar(perms *models.UserPermissions, letva string) bool {
-	return perms != nil && (perms.SmijeGeneriratiPrognozu() || s.smijeUrediLetvu(perms, letva))
+	if perms.SmijeGeneriratiPrognozu() || s.smijeUrediLetvu(perms, letva) {
+		return true
+	}
+	st := s.letvaIzRegistra(letva)
+	return perms != nil && st != nil && slices.ContainsFunc(st.SectionCodes, func(code string) bool { return perms.AllowedSections[code] })
 }
 
 // letvaUStablu javlja drži li ovaj čvor izvorne datoteke letve: unos u

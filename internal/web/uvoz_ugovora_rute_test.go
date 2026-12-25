@@ -99,7 +99,7 @@ func TestUvozUgovoraSNovimVodamaKrozRute(t *testing.T) {
 	}
 	upozorenje := "vode iz ugovora nisu u registru vodnih tijela"
 
-	nijeUprava := &models.UserPermissions{AllowedAreas: map[int]bool{1: true}}
+	nijeUprava := &models.UserPermissions{RegistarPodrucja: map[int]bool{1: true}}
 	token, izvjesce := ucitaj(nijeUprava)
 	if !strings.Contains(izvjesce, upozorenje) {
 		t.Error("izvješće ne kaže unaprijed da ugovor s novim vodama upisuje uprava")
