@@ -67,17 +67,18 @@ type Column struct {
 
 // Report je sažetak uvoza
 type Report struct {
-	Rows      int
-	Matched   []Column
-	Unmatched []string
-	Ambiguous []string
-	Skipped2  []string // namjerno preskočeni stupci
-	Inserted  int
-	Skipped   int // isti dan na istoj letvi već postoji
-	Conflicts int // ... i vrijednost se razlikuje
-	Differs   []Difference
-	BadDates  int
-	BadValues int
+	Rows       int
+	Matched    []Column
+	Unmatched  []string
+	Ambiguous  []string
+	Skipped2   []string // namjerno preskočeni stupci
+	Inserted   int
+	Skipped    int // isti dan na istoj letvi već postoji
+	Conflicts  int // ... i vrijednost se razlikuje
+	Differs    []Difference
+	Duplicates []Duplicate
+	BadDates   int
+	BadValues  int
 	// IzvanRaspona su čitljive ćelije izvan raspona ručnog upisa (npr.
 	// tablica s apsolutnim kotama u cm na letvi koja vodi vodostaj, ili dan
 	// u budućnosti); ne uvoze se, ali nisu nečitljive. Bilježe se za
@@ -99,6 +100,16 @@ type Difference struct {
 	HaveAt time.Time
 	From   string // podrijetlo zatečenog zapisa
 	New    int
+}
+
+// Duplicate je isti dan u istom stupcu tablice s različitom vrijednošću.
+// Uvozi se prva vrijednost, a druga se preskače, pa pregled takav dan
+// nabraja da ga osoba može ispraviti prije upisa.
+type Duplicate struct {
+	Gauge  string
+	Day    time.Time
+	First  int
+	Second int
 }
 
 func (o *Options) logf(format string, args ...any) {
@@ -195,6 +206,7 @@ func Run(ctx context.Context, o Options) (Report, error) {
 		return rep, err
 	}
 	byDay := jutarnjaPoDanu(known)
+	rep.nadjiDupleDane(batch, cols)
 
 	var fresh []models.Reading
 	for _, rd := range batch {
@@ -209,7 +221,7 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	}
 
 	if o.DryRun {
-		rep.Inserted = len(fresh)
+		rep.Inserted = brojNovihOcitanja(fresh)
 		return rep, nil
 	}
 	if err := upisiOdbacene(ctx, o, rep.odbacene); err != nil {
@@ -275,6 +287,42 @@ func jutarnjaPoDanu(known []models.Reading) map[string]models.Reading {
 		}
 	}
 	return byDay
+}
+
+// nadjiDupleDane pamti isti dan u istom stupcu s različitom vrijednošću.
+func (r *Report) nadjiDupleDane(batch []models.Reading, cols map[int]*Column) {
+	prvi := map[string]models.Reading{}
+	for _, rd := range batch {
+		if rd.LevelCm == nil {
+			continue
+		}
+		k := rd.GaugeKey() + "|" + rd.LocalTime().Format("2006-01-02")
+		stari, ima := prvi[k]
+		if !ima {
+			prvi[k] = rd
+			continue
+		}
+		if *stari.LevelCm == *rd.LevelCm {
+			continue
+		}
+		r.Duplicates = append(r.Duplicates, Duplicate{Gauge: gaugeName(cols, rd), Day: rd.LocalTime(),
+			First: *stari.LevelCm, Second: *rd.LevelCm})
+	}
+}
+
+// brojNovihOcitanja broji jedinstvena očitanja u nizu. Isti dan na istoj
+// letvi ima isti identitet, pa ga upis upiše samo jednom.
+func brojNovihOcitanja(xs []models.Reading) int {
+	vidjeno := map[string]bool{}
+	n := 0
+	for _, rd := range xs {
+		if vidjeno[rd.ID.String()] {
+			continue
+		}
+		vidjeno[rd.ID.String()] = true
+		n++
+	}
+	return n
 }
 
 // usporedi bilježi razliku zatečenog i novog vodostaja istog dana; led bez
@@ -768,6 +816,23 @@ func (r Report) Summary() string {
 		fmt.Fprintf(&sb, ", izvan raspona: %d (vodostaj %s..%d cm, kota akumulacije %d..%d cm n. m., vrijeme do 1 h unaprijed)",
 			r.IzvanRaspona, strings.Replace(strconv.Itoa(models.VodostajNajmanjeCm), "-", "−", 1), models.VodostajNajviseCm,
 			models.KotaNajmanjeCm, models.KotaNajviseCm)
+	}
+	sb.WriteString(r.dupliDani())
+	return sb.String()
+}
+
+// dupliDani ispisuje dane koji su u tablici dvaput s različitom vrijednošću.
+func (r Report) dupliDani() string {
+	if len(r.Duplicates) == 0 {
+		return ""
+	}
+	var sb strings.Builder
+	sb.WriteString(", dan dvaput s različitom vrijednošću: ")
+	for i, d := range r.Duplicates {
+		if i > 0 {
+			sb.WriteString("; ")
+		}
+		fmt.Fprintf(&sb, "%s %s (%d i %d)", d.Gauge, d.Day.Format("02.01.2006."), d.First, d.Second)
 	}
 	return sb.String()
 }
