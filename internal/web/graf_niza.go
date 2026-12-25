@@ -63,29 +63,42 @@ type PrognozaNiza struct {
 // vodostaj i samo kad je letva poznata.
 func crtajNiz(vals []models.SpojenaVrijednost, velicina string, station *models.Station,
 	krivulje []models.HQKrivulja) *Chart {
-	return crtajNizG(sirokiGraf, vals, velicina, station, krivulje, nil)
+	return crtajNizG(sirokiGraf, vals, velicina, station, krivulje, nil, false)
 }
 
 // crtajNizUzak je isti graf u obliku za telefon.
 func crtajNizUzak(vals []models.SpojenaVrijednost, velicina string, station *models.Station,
 	krivulje []models.HQKrivulja) *Chart {
-	return crtajNizG(uskiGraf, vals, velicina, station, krivulje, nil)
+	return crtajNizG(uskiGraf, vals, velicina, station, krivulje, nil, false)
 }
 
 // crtajNizSPrognozom je isti graf, s prognozom nastavljenom na zadnje očitanje.
 func crtajNizSPrognozom(vals []models.SpojenaVrijednost, velicina string, station *models.Station,
 	krivulje []models.HQKrivulja, prog *PrognozaNiza) *Chart {
-	return crtajNizG(sirokiGraf, vals, velicina, station, krivulje, prog)
+	return crtajNizG(sirokiGraf, vals, velicina, station, krivulje, prog, false)
 }
 
 // crtajNizUzakSPrognozom je isto, u obliku za telefon.
 func crtajNizUzakSPrognozom(vals []models.SpojenaVrijednost, velicina string, station *models.Station,
 	krivulje []models.HQKrivulja, prog *PrognozaNiza) *Chart {
-	return crtajNizG(uskiGraf, vals, velicina, station, krivulje, prog)
+	return crtajNizG(uskiGraf, vals, velicina, station, krivulje, prog, false)
+}
+
+// crtajNizSPrognozomPriblizeno crta graf s prognozom, uz mogućnost skrivanja
+// dodanog sljedećeg praga (priblizi == true).
+func crtajNizSPrognozomPriblizeno(vals []models.SpojenaVrijednost, velicina string, station *models.Station,
+	krivulje []models.HQKrivulja, prog *PrognozaNiza, priblizi bool) *Chart {
+	return crtajNizG(sirokiGraf, vals, velicina, station, krivulje, prog, priblizi)
+}
+
+// crtajNizUzakSPrognozomPriblizeno je isto, u obliku za telefon.
+func crtajNizUzakSPrognozomPriblizeno(vals []models.SpojenaVrijednost, velicina string, station *models.Station,
+	krivulje []models.HQKrivulja, prog *PrognozaNiza, priblizi bool) *Chart {
+	return crtajNizG(uskiGraf, vals, velicina, station, krivulje, prog, priblizi)
 }
 
 func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, station *models.Station,
-	krivulje []models.HQKrivulja, prog *PrognozaNiza) *Chart {
+	krivulje []models.HQKrivulja, prog *PrognozaNiza, priblizi bool) *Chart {
 	if len(vals) < 2 {
 		return nil
 	}
@@ -115,65 +128,10 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 			}
 		}
 	}
-	// pragovi ulaze u raspon samo kad su blizu, da jedan visok prag ne
-	// spljošti cijeli graf
-	var pragovi []struct {
-		cm    int
-		label string
-		class string
-	}
-	if station != nil && (velicina == "vodostaj" || velicina == "protok") {
-		// Za protok se prag prevodi krivuljom koja vrijedi u prikazanom
-		// razdoblju: stupanj obrane je isti, samo iskazan u m³/s. Bez krivulje
-		// se ne crta ništa — pogađati prag u protoku bilo bi izmišljanje.
-		var kr *models.HQKrivulja
-		if velicina == "protok" {
-			kr = krivuljaZa(krivulje, pts[len(pts)/2].Kad)
-			if kr == nil {
-				goto bezPragova
-			}
-		}
-		for _, t := range []struct {
-			t     models.Threshold
-			l, cl string
-		}{
-			{station.Prep, "pripremno", "prep"},
-			{station.Regular, "redovna", "regular"},
-			{station.Emergency, "izvanredna", "emerg"},
-			{station.State, "izvanredno", "crit"},
-		} {
-			if !t.t.IsUsable() {
-				continue
-			}
-			v := float64(*t.t.Cm)
-			if kr != nil {
-				q, ok := kr.Protok(*t.t.Cm)
-				if !ok {
-					continue
-				}
-				v = q
-			}
-			granica := (najv - najn) * 0.15
-			if granica < 50 {
-				granica = 50
-			}
-			if v <= najv+granica && v >= najn-granica {
-				najn = math.Min(najn, v)
-				najv = math.Max(najv, v)
-				pragovi = append(pragovi, struct {
-					cm    int
-					label string
-					class string
-				}{int(math.Round(v)), t.l, t.cl})
-			}
-		}
-	}
-bezPragova:
-	if najv == najn {
-		najv += math.Max(1, math.Abs(najv)*0.05)
-	}
-	pad := (najv - najn) / 10
-	c.Min, c.Max = int(math.Floor(najn-pad)), int(math.Ceil(najv+pad))
+	var pragovi []pragNiza
+	pragovi, najn, najv, c.MozePribliziti = odaberiPragove(station, velicina, krivulje, pts, prog, priblizi, najn, najv)
+	var korak float64
+	c.Min, c.Max, korak = graniceOsi(najn, najv, jeGrafPrognozeVodostaja(velicina, prog))
 
 	g = prilagodiGeometriju(g, c, velicina, prog)
 	left, right, top, bottom := g.Lijevo, g.Desno, g.Vrh, g.Dno
@@ -231,18 +189,13 @@ bezPragova:
 		nacrtajPrognozu(c, prog, xOf, yOf, left+plotW, dec, jed)
 	}
 
-	// Deset podjela umjesto pet: vodostaj time dobiva korak od 100 cm, koji se
-	// i inače čita, umjesto 200.
-	korak := niceStep(float64(c.Max-c.Min) / 10)
 	for _, v := range podjeleOsi(float64(c.Min), float64(c.Max), korak) {
 		c.YTicks = append(c.YTicks, ChartTick{Pos: yOf(v), Label: brojHRf(v, decimalaOsi(korak))})
-	}
-	for _, p := range pragovi {
-		c.Thresholds = append(c.Thresholds, ChartLine{Y: yOf(float64(p.cm)), Label: p.label, Class: p.class})
 	}
 	postaviVodoravneOznake(c, g, velicina, prog, xOf)
 	oznaciZadnjeMjerenje(c, velicina, dec, prog)
 	oznaciPrognozu7h(c, velicina, dec, prog, xOf, yOf)
+	smjestiPragove(c, pragovi, velicina, prog, xOf, yOf)
 
 	// Točke za pokazivač uz miša. Sam SVG ih ne crta — sedamsto kružića je
 	// teška slika i nečitljiva crta — nego ih čita skripta i pokazuje onu nad

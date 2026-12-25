@@ -423,8 +423,8 @@
   <line class="zadnje-crta" x1="{{printf "%.1f" .X}}" x2="{{printf "%.1f" .X}}" y1="{{printf "%.1f" $.Vrh}}" y2="{{printf "%.1f" $.DnoY}}"/>
   {{end}}
   {{range .Thresholds}}
-  <line class="thr {{.Class}}" x1="{{printf "%.1f" $.LijevoX}}" x2="{{printf "%.1f" $.DesnoX}}" y1="{{printf "%.1f" .Y}}" y2="{{printf "%.1f" .Y}}"/>
-  <text class="thr-label {{.Class}}" x="{{printf "%.1f" $.PragX}}" y="{{printf "%.1f" .Y}}" dy="{{$.PragDy}}">{{.Label}}</text>
+  <line class="thr {{.Class}}{{if .Puna}} thr-puna{{end}}" x1="{{printf "%.1f" $.LijevoX}}" x2="{{printf "%.1f" $.DesnoX}}" y1="{{printf "%.1f" .Y}}" y2="{{printf "%.1f" .Y}}"/>
+  <text class="thr-label {{.Class}}" x="{{printf "%.1f" (or .X $.PragX)}}" y="{{printf "%.1f" .Y}}" dy="{{if .Dy}}{{.Dy}}{{else}}{{$.PragDy}}{{end}}"{{if .Anchor}} text-anchor="{{.Anchor}}"{{end}}>{{.Label}}</text>
   {{end}}
   {{if .ImaPrognozu}}
   <path class="prognoza-pojas" d="{{.PrognozaPojas}}"/>

@@ -2058,6 +2058,7 @@ textarea {
 .chart .band.emerg { fill: color-mix(in srgb, var(--faza-i-crta) 22%, transparent); }
 .chart .band.crit { fill: color-mix(in srgb, var(--faza-s-crta) 30%, transparent); }
 .chart .thr { stroke-dasharray: 4 3; stroke-width: 1.5; }
+.chart .thr.thr-puna { stroke-dasharray: none; stroke-width: 2; }
 .chart .thr.prep { stroke: var(--faza-p-crta); }
 .chart .thr.regular { stroke: var(--faza-r-crta); }
 .chart .thr.emerg { stroke: var(--faza-i-crta); }
@@ -2319,6 +2320,7 @@ textarea {
 .graf-uski .tick-dan { font-size: 17px; }
 .graf-uski .tick-tjedan { font-size: 14px; }
 .graf-uski .thr-label { font-size: 19px; }
+.graf-uski .thr.thr-puna { stroke-width: 2.5; }
 .graf-uski .line { stroke-width: 3.5; }
 .graf-uski .prognoza-crta { stroke-width: 3.5; }
 .graf-uski .grid { stroke-width: 1.5; }

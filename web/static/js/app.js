@@ -874,20 +874,22 @@ function renderMarkdown(md) {
     var stanje = 'prazno'; // prazno | ucitava | ucitano | greska
     var zahtjev = 0;
     var pogled = '7';
+    var priblizi = false;
 
     function oznaci(otvoren) {
       gumb.setAttribute('aria-expanded', otvoren ? 'true' : 'false');
       gumb.textContent = otvoren ? 'Sakrij graf' : 'Prikaži graf';
     }
 
-    function ucitaj(noviPogled) {
+    function ucitaj(noviPogled, novoPriblizi) {
       var moj = ++zahtjev;
       pogled = noviPogled || '7';
+      priblizi = !!novoPriblizi;
       stanje = 'ucitava';
       prostor.hidden = false;
       prostor.innerHTML = '<p class="prog-graf-poruka" role="status">Učitavam graf…</p>';
       oznaci(true);
-      var adresa = url + '?pogled=' + encodeURIComponent(pogled);
+      var adresa = url + '?pogled=' + encodeURIComponent(pogled) + (priblizi ? '&priblizi=1' : '');
       fetch(adresa, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
         if (!r.ok || r.redirected) throw new Error('status');
         return r.text();
@@ -925,7 +927,7 @@ function renderMarkdown(md) {
         oznaci(false);
         return;
       }
-      ucitaj(pogled);
+      ucitaj(pogled, priblizi);
     }
 
     gumb.addEventListener('click', klik);
@@ -933,12 +935,16 @@ function renderMarkdown(md) {
       if (ev.key === ' ') { klik(ev); }
     });
     prostor.addEventListener('click', function (ev) {
-      var a = ev.target.closest('.letva-razdoblje a[data-pogled]');
+      var a = ev.target.closest('.letva-razdoblje a[data-pogled], .letva-razdoblje a[data-priblizi]');
       if (!a || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
       ev.preventDefault();
+      if (a.dataset.priblizi !== undefined) {
+        ucitaj(pogled, a.dataset.priblizi === '1');
+        return;
+      }
       var novi = a.dataset.pogled;
       if (!novi || (stanje === 'ucitano' && a.getAttribute('aria-pressed') === 'true')) return;
-      ucitaj(novi);
+      ucitaj(novi, priblizi);
     });
   }
 

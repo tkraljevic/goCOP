@@ -571,8 +571,11 @@
 {{define "letvaGraf"}}
 {{if .SamoGraf}}<div class="prog-graf-izvadak" data-graf-izvadak>{{end}}
   <div class="ocitanja-cipovi letva-razdoblje" role="group" aria-label="Razdoblje grafa">
-    <a class="ocitanja-cip" href="?pogled=7" data-pogled="7" aria-pressed="{{if eq .Pogled "7"}}true{{else}}false{{end}}">{{if eq .Pogled "7"}}{{icon "check"}}{{end}}7 dana</a>
-    <a class="ocitanja-cip" href="?pogled=30" data-pogled="30" aria-pressed="{{if eq .Pogled "30"}}true{{else}}false{{end}}">{{if eq .Pogled "30"}}{{icon "check"}}{{end}}30 dana</a>
+    <a class="ocitanja-cip" href="{{if .URLPogled7}}{{.URLPogled7}}{{else}}?pogled=7{{end}}" data-pogled="7" aria-pressed="{{if eq .Pogled "7"}}true{{else}}false{{end}}">{{if eq .Pogled "7"}}{{icon "check"}}{{end}}7 dana</a>
+    <a class="ocitanja-cip" href="{{if .URLPogled30}}{{.URLPogled30}}{{else}}?pogled=30{{end}}" data-pogled="30" aria-pressed="{{if eq .Pogled "30"}}true{{else}}false{{end}}">{{if eq .Pogled "30"}}{{icon "check"}}{{end}}30 dana</a>
+    {{if and .Chart .Chart.MozePribliziti}}
+    <a class="ocitanja-cip" href="{{if .URLPriblizi}}{{.URLPriblizi}}{{else}}?priblizi=1{{end}}" data-priblizi="{{if .Priblizi}}0{{else}}1{{end}}" aria-pressed="{{if .Priblizi}}true{{else}}false{{end}}">{{if .Priblizi}}{{icon "check"}}{{end}}Približi</a>
+    {{end}}
   </div>
   {{if .Chart}}
   {{if not .SamoGraf}}<h2>Vodostaj i prognoza <span class="reg-chip">{{.PogledOpis}}</span>{{if .Chart.Praznina}} <span class="reg-chip">{{.Chart.Praznina}} {{uzBroj .Chart.Praznina "prekid" "prekida" "prekida"}} u nizu</span>{{end}}{{if .Chart.ImaPrognozu}} <span class="reg-chip">s prognozom</span>{{end}}</h2>{{end}}

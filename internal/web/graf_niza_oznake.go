@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"math"
+	"net/url"
 	"sort"
 	"strconv"
 	"time"
@@ -247,4 +248,285 @@ func oznaciPrognozu7h(c *Chart, velicina string, dec int, prog *PrognozaNiza,
 		})
 	}
 	c.Prognoza7h = odaberiOznakePrognoze(sve, font)
+}
+
+// pragNiza je prag obrane pripremljen za crtanje na grafu.
+type pragNiza struct {
+	cm      int
+	label   string
+	punoIme string
+	class   string
+}
+
+type stavkaPraga struct {
+	t                 models.Threshold
+	kratko, puno, cls string
+}
+
+func stavkePragova(st *models.Station) []stavkaPraga {
+	return []stavkaPraga{
+		{st.Prep, "pripremno", "pripremno stanje", "prep"},
+		{st.Regular, "redovna", "redovna obrana", "regular"},
+		{st.Emergency, "izvanredna", "izvanredna obrana", "emerg"},
+		{st.State, "izvanredno", "izvanredno stanje", "crit"},
+	}
+}
+
+// najvisaCrta vraća najvišu vrijednost izmjerene ili prognozirane crte (ne
+// gornjeg ruba raspona).
+func najvisaCrta(pts []models.SpojenaVrijednost, prog *PrognozaNiza) float64 {
+	najv := pts[0].Vrijednost
+	for _, p := range pts {
+		najv = math.Max(najv, p.Vrijednost)
+	}
+	if prog != nil {
+		for _, q := range prog.Tocke {
+			najv = math.Max(najv, q.Vrijednost)
+		}
+	}
+	return najv
+}
+
+// sljedeciPrag nalazi najniži upotrebljiv prag strogo iznad najviše vrijednosti
+// crte. Ako je taj prag već uključen po dosadašnjem pravilu blizine, ne dodaje
+// ništa novo (ne preskače na još viši prag).
+func sljedeciPrag(st *models.Station, najvCrte float64, ima map[string]bool) (pragNiza, bool) {
+	var nadjen pragNiza
+	var ok bool
+	for _, s := range stavkePragova(st) {
+		if !s.t.IsUsable() {
+			continue
+		}
+		v := float64(*s.t.Cm)
+		if v > najvCrte && (!ok || *s.t.Cm < nadjen.cm) {
+			nadjen = pragNiza{cm: *s.t.Cm, label: s.kratko, punoIme: s.puno, class: s.cls}
+			ok = true
+		}
+	}
+	if !ok || ima[nadjen.class] {
+		return pragNiza{}, false
+	}
+	return nadjen, true
+}
+
+// odaberiPragove bira pragove koji ulaze na graf. Za graf vodostaja s prognozom
+// uvijek dodaje i prvi prag iznad najviše vrijednosti crte, osim kad je uključen
+// „Približi”.
+func odaberiPragove(st *models.Station, velicina string, krivulje []models.HQKrivulja,
+	pts []models.SpojenaVrijednost, prog *PrognozaNiza, priblizi bool,
+	najn, najv float64) ([]pragNiza, float64, float64, bool) {
+	if st == nil || (velicina != "vodostaj" && velicina != "protok") {
+		return nil, najn, najv, false
+	}
+	var kr *models.HQKrivulja
+	if velicina == "protok" {
+		kr = krivuljaZa(krivulje, pts[len(pts)/2].Kad)
+		if kr == nil {
+			return nil, najn, najv, false
+		}
+	}
+	pragovi, ima, najn, najv := bliskiPragovi(st, kr, najn, najv)
+	if !jeGrafPrognozeVodostaja(velicina, prog) {
+		return pragovi, najn, najv, false
+	}
+	dodani, ok := sljedeciPrag(st, najvisaCrta(pts, prog), ima)
+	if !ok {
+		return pragovi, najn, najv, false
+	}
+	if !priblizi {
+		pragovi = append(pragovi, dodani)
+		najv = math.Max(najv, float64(dodani.cm))
+	}
+	return pragovi, najn, najv, true
+}
+
+// bliskiPragovi su pragovi koje voda dotiče ili im je blizu (postojeće pravilo).
+func bliskiPragovi(st *models.Station, kr *models.HQKrivulja, najn, najv float64) ([]pragNiza, map[string]bool, float64, float64) {
+	var out []pragNiza
+	ima := map[string]bool{}
+	for _, s := range stavkePragova(st) {
+		v, ok := vrijednostPraga(s.t, kr)
+		if !ok {
+			continue
+		}
+		granica := math.Max(50, (najv-najn)*0.15)
+		if v <= najv+granica && v >= najn-granica {
+			najn, najv = math.Min(najn, v), math.Max(najv, v)
+			out = append(out, pragNiza{cm: int(math.Round(v)), label: s.kratko, punoIme: s.puno, class: s.cls})
+			ima[s.cls] = true
+		}
+	}
+	return out, ima, najn, najv
+}
+
+func vrijednostPraga(t models.Threshold, kr *models.HQKrivulja) (float64, bool) {
+	if !t.IsUsable() {
+		return 0, false
+	}
+	if kr != nil {
+		return kr.Protok(*t.Cm)
+	}
+	return float64(*t.Cm), true
+}
+
+// graniceOsi računa donju i gornju granicu okomite osi i korak podjela. Za graf
+// vodostaja s prognozom os počinje na okrugloj podjeli ispod najniže vrijednosti
+// (i za negativne vodostaje); za ostale grafove ostaje dosadašnji izračun.
+func graniceOsi(najn, najv float64, grafPrognoze bool) (int, int, float64) {
+	if najv == najn {
+		najv += math.Max(1, math.Abs(najv)*0.05)
+	}
+	if !grafPrognoze {
+		pad := (najv - najn) / 10
+		minV, maxV := int(math.Floor(najn-pad)), int(math.Ceil(najv+pad))
+		return minV, maxV, niceStep(float64(maxV-minV) / 10)
+	}
+	korak := niceStep((najv - najn) / 6)
+	dno := math.Floor((najn-1e-9)/korak) * korak
+	pad := math.Max((najv-dno)/10, korak*0.25)
+	return int(math.Round(dno)), int(math.Ceil(najv + pad)), korak
+}
+
+type okvirSVG struct{ x0, y0, x1, y1 float64 }
+
+func preklapaOkvir(a, b okvirSVG) bool {
+	return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
+}
+
+// smjestiPragove gradi ChartLine za svaki prag; na grafu vodostaja s prognozom
+// piše puni naziv i cm te izbjegava preklapanje s crtom i vrijednostima.
+func smjestiPragove(c *Chart, pragovi []pragNiza, velicina string, prog *PrognozaNiza,
+	xOf func(time.Time) float64, yOf func(float64) float64) {
+	if !jeGrafPrognozeVodostaja(velicina, prog) {
+		for _, p := range pragovi {
+			c.Thresholds = append(c.Thresholds, ChartLine{Y: yOf(float64(p.cm)), Label: p.label, Class: p.class})
+		}
+		return
+	}
+	font := 15.0
+	if c.Uzak {
+		font = 19.0
+	}
+	zauzeto := zauzetiOkviri(c, font)
+	tocke := tockeCrte(c, prog, xOf, yOf)
+	for _, p := range pragovi {
+		y := yOf(float64(p.cm))
+		natpis := p.punoIme + " " + brojHR(p.cm) + " cm"
+		linija, okvir := najboljiPolozajPraga(c, y, natpis, p.class, font, zauzeto, tocke)
+		c.Thresholds = append(c.Thresholds, linija)
+		zauzeto = append(zauzeto, okvir)
+	}
+}
+
+func zauzetiOkviri(c *Chart, font float64) []okvirSVG {
+	var out []okvirSVG
+	if c.Zadnje != nil {
+		w := sirinaBroja(c.Zadnje.Vrijednost, font)
+		x0, x1 := c.Zadnje.VrijednostX-w, c.Zadnje.VrijednostX
+		if c.Zadnje.VrijednostSide == "start" {
+			x0, x1 = c.Zadnje.VrijednostX, c.Zadnje.VrijednostX+w
+		}
+		out = append(out, okvirSVG{x0, c.Zadnje.VrijednostY - font, x1, c.Zadnje.VrijednostY + 4})
+	}
+	f7 := fontOznakePrognoze(c.Uzak)
+	for _, oz := range c.Prognoza7h {
+		pola := sirinaBroja(oz.Tekst, f7) / 2
+		out = append(out, okvirSVG{oz.TekstX - pola, oz.TekstY - f7, oz.TekstX + pola, oz.TekstY + 4})
+	}
+	return out
+}
+
+type parXY struct{ x, y float64 }
+
+func tockeCrte(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64, yOf func(float64) float64) []parXY {
+	out := make([]parXY, 0, len(c.Points)+len(prog.Tocke))
+	for _, p := range c.Points {
+		out = append(out, parXY{p.X, p.Y})
+	}
+	for _, q := range prog.Tocke {
+		out = append(out, parXY{xOf(q.Kad), yOf(q.Vrijednost)})
+	}
+	return out
+}
+
+func sijeceOkvir(a, b parXY, ok okvirSVG) bool {
+	if a.x > b.x {
+		a, b = b, a
+	}
+	if b.x < ok.x0 || a.x > ok.x1 {
+		return false
+	}
+	y0, y1 := a.y, b.y
+	if dx := b.x - a.x; dx > 0 {
+		t0 := math.Max(0, (ok.x0-a.x)/dx)
+		t1 := math.Min(1, (ok.x1-a.x)/dx)
+		y0, y1 = a.y+t0*(b.y-a.y), a.y+t1*(b.y-a.y)
+	}
+	return math.Min(y0, y1) <= ok.y1+4 && math.Max(y0, y1) >= ok.y0-4
+}
+
+func brojSudara(ok okvirSVG, zauzeto []okvirSVG, tocke []parXY) int {
+	n := 0
+	for _, z := range zauzeto {
+		if preklapaOkvir(ok, z) {
+			n += 10
+		}
+	}
+	for i := 1; i < len(tocke); i++ {
+		if sijeceOkvir(tocke[i-1], tocke[i], ok) {
+			n++
+		}
+	}
+	return n
+}
+
+func najboljiPolozajPraga(c *Chart, y float64, natpis, klasa string, font float64,
+	zauzeto []okvirSVG, tocke []parXY) (ChartLine, okvirSVG) {
+	w := float64(len([]rune(natpis)))*font*0.56 + 8
+	lijevo, desno := c.Lijevo+8, c.DesnoX()-8
+	kandidati := []struct {
+		x      float64
+		dy     string
+		anchor string
+		ok     okvirSVG
+	}{
+		{lijevo, "1.15em", "start", okvirSVG{lijevo, y + 2, lijevo + w, y + font + 6}},
+		{lijevo, "-6", "start", okvirSVG{lijevo, y - font - 6, lijevo + w, y - 2}},
+		{desno, "1.15em", "end", okvirSVG{desno - w, y + 2, desno, y + font + 6}},
+		{desno, "-6", "end", okvirSVG{desno - w, y - font - 6, desno, y - 2}},
+	}
+	naj := kandidati[0]
+	najKazna := math.MaxInt
+	for _, k := range kandidati {
+		kazna := brojSudara(k.ok, zauzeto, tocke)
+		if k.ok.y0 < c.Vrh || k.ok.y1 > c.DnoY() {
+			kazna += 100
+		}
+		if kazna < najKazna {
+			naj, najKazna = k, kazna
+		}
+	}
+	return ChartLine{Y: y, Label: natpis, Class: klasa, X: naj.x, Dy: naj.dy, Anchor: naj.anchor, Puna: true}, naj.ok
+}
+
+// postaviAdreseGrafa slaže adrese čipova 7 dana, 30 dana i Približi čuvajući
+// ostale parametre iz upita (npr. stranicu tablice na stranici letve).
+func postaviAdreseGrafa(data *ReadingHistoryData, q url.Values, pogled string, priblizi bool) {
+	data.Priblizi = priblizi
+	slozi := func(p string, pr bool) string {
+		v := url.Values{}
+		for k, vals := range q {
+			v[k] = append([]string(nil), vals...)
+		}
+		v.Set("pogled", p)
+		if pr {
+			v.Set("priblizi", "1")
+		} else {
+			v.Del("priblizi")
+		}
+		return "?" + v.Encode()
+	}
+	data.URLPogled7 = slozi("7", priblizi)
+	data.URLPogled30 = slozi("30", priblizi)
+	data.URLPriblizi = slozi(pogled, !priblizi)
 }

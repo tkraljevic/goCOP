@@ -2,6 +2,8 @@ package web
 
 import (
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -255,4 +257,197 @@ func TestPrognoza7hUskiGraf30DanaNajviseDvije(t *testing.T) {
 		t.Errorf("prva oznaka mora biti najviša (380), dobio %q", cVal.Prognoza7h[0].Tekst)
 	}
 	oznakeUnutarSlike(t, cVal)
+}
+
+// stSPragovima vraća izmišljenu letvu s pragovima P, R, I, IS (nil = neupisano).
+func stSPragovima(p, r, i, s *int) *models.Station {
+	return &models.Station{
+		ID: uuid.New(), Code: "primjerovo", Name: "Primjerovo",
+		Prep: models.Threshold{Cm: p}, Regular: models.Threshold{Cm: r},
+		Emergency: models.Threshold{Cm: i}, State: models.Threshold{Cm: s},
+	}
+}
+
+func nizSVisinom(izdano time.Time, v float64) ([]models.SpojenaVrijednost, *PrognozaNiza) {
+	oc := []models.SpojenaVrijednost{
+		{Kad: izdano.Add(-24 * time.Hour), Vrijednost: v - 40},
+		{Kad: izdano.Add(-12 * time.Hour), Vrijednost: v - 20},
+		{Kad: izdano, Vrijednost: v - 10},
+	}
+	pr := &PrognozaNiza{
+		Izdano: izdano, Udio: 70,
+		Tocke: []TockaPrognoze{
+			{Kad: izdano, Vrijednost: v - 10, Dolje: v - 10, Gore: v - 10},
+			{Kad: izdano.Add(24 * time.Hour), Vrijednost: v, Dolje: v - 20, Gore: v + 45},
+		},
+	}
+	return oc, pr
+}
+
+// Sljedeći prag iznad najviše vrijednosti crte (ne gornjeg ruba raspona):
+// ispod svih, između dva, točno na pragu, iznad svih, bez pragova i s
+// neupotrebljivim pragom.
+func TestSljedeciPragSviSlucajevi(t *testing.T) {
+	izdano := time.Date(2026, 12, 25, 7, 0, 0, 0, models.Zagreb)
+	sVremenomGrafa(t, izdano)
+	st := stSPragovima(cmPtr(430), cmPtr(600), cmPtr(750), cmPtr(900))
+
+	for _, sc := range []struct {
+		ime   string
+		st    *models.Station
+		v     float64
+		zeli  string
+		pribl bool
+	}{
+		{"ispod svih", st, 230, "pripremno stanje 430 cm", true},
+		{"raspon prelazi prag ali crta ne", st, 400, "pripremno stanje 430 cm", false}, // 430 je blizu 445 -> postojeće pravilo
+		{"između dva", st, 450, "redovna obrana 600 cm", true},
+		{"točno na pragu", st, 430, "redovna obrana 600 cm", true},
+		{"iznad svih", st, 960, "", false},
+		{"bez pragova", stSPragovima(nil, nil, nil, nil), 230, "", false},
+		{"neupotrebljiv prvi prag", &models.Station{
+			ID: uuid.New(), Code: "p", Name: "P",
+			Prep:    models.Threshold{Raw: "po procjeni"},
+			Regular: models.Threshold{Cm: cmPtr(480)},
+		}, 230, "redovna obrana 480 cm", true},
+	} {
+		t.Run(sc.ime, func(t *testing.T) {
+			oc, pr := nizSVisinom(izdano, sc.v)
+			c := crtajNizSPrognozomPriblizeno(oc, "vodostaj", sc.st, nil, pr, false)
+			if c.MozePribliziti != sc.pribl {
+				t.Errorf("MozePribliziti = %v, želim %v (pragovi: %+v)", c.MozePribliziti, sc.pribl, c.Thresholds)
+			}
+			if sc.zeli != "" {
+				var nasao bool
+				for _, th := range c.Thresholds {
+					if th.Label == sc.zeli {
+						nasao = true
+					}
+				}
+				if !nasao {
+					t.Errorf("nema praga %q u %+v", sc.zeli, c.Thresholds)
+				}
+			}
+		})
+	}
+}
+
+// „Približi” uklanja samo prag dodan po pravilu sljedećeg praga; prag koji je
+// blizu vode ostaje, a gumb se vidi samo kad mijenja sliku.
+func TestPribliziMakneSamoDodaniPrag(t *testing.T) {
+	izdano := time.Date(2026, 12, 25, 7, 0, 0, 0, models.Zagreb)
+	sVremenomGrafa(t, izdano)
+	st := stSPragovima(cmPtr(430), cmPtr(600), nil, nil)
+	oc, pr := nizSVisinom(izdano, 450)
+
+	puni := crtajNizSPrognozomPriblizeno(oc, "vodostaj", st, nil, pr, false)
+	blizu := crtajNizSPrognozomPriblizeno(oc, "vodostaj", st, nil, pr, true)
+	if len(puni.Thresholds) != 2 || len(blizu.Thresholds) != 1 || blizu.Thresholds[0].Label != "pripremno stanje 430 cm" {
+		t.Errorf("pragovi puni=%+v, blizu=%+v", puni.Thresholds, blizu.Thresholds)
+	}
+	if !puni.MozePribliziti || !blizu.MozePribliziti {
+		t.Errorf("MozePribliziti mora biti true u oba stanja: puni=%v blizu=%v", puni.MozePribliziti, blizu.MozePribliziti)
+	}
+	if blizu.Max >= puni.Max {
+		t.Errorf("približeni graf nije smanjio raspon: blizu.Max=%d puni.Max=%d", blizu.Max, puni.Max)
+	}
+}
+
+// Razdoblje i „Približi” čuvaju se zajedno u adresi, kao i ostali parametri na
+// stranici letve (npr. page=2), a gumba nema kad ništa ne mijenja.
+func TestPribliziIRazdobljeUAdresi(t *testing.T) {
+	o, id := okolinaGrafaPrognoze(t)
+	// Postavimo visok prag (900 cm) daleko iznad vode (~200–350 cm) da pravilo 1 doda prag
+	o.st.Prep = models.Threshold{Cm: cmPtr(900)}
+	o.st.Regular = models.Threshold{}
+	if err := o.stanice.UpdateStation(t.Context(), o.st); err != nil {
+		t.Fatal(err)
+	}
+
+	// Stranica letve čuva page=2 uz pogled i priblizi
+	ws := o.zovi(o.pero, o.peroOvl, httptest.NewRequest(http.MethodGet, "/readings/station/"+id+"?page=2&pogled=7&priblizi=1", nil))
+	if ws.Code != http.StatusOK {
+		t.Fatalf("stranica letve: %d", ws.Code)
+	}
+	hs := ws.Body.String()
+	for _, zeli := range []string{`page=2`, `pogled=30&amp;priblizi=1`, `data-priblizi="0" aria-pressed="true"`, "Približi"} {
+		if !strings.Contains(hs, zeli) {
+			t.Errorf("stranica letve nema %q", zeli)
+		}
+	}
+
+	// Izvadak grafa za Prognoze
+	wg := o.zovi(o.pero, o.peroOvl, httptest.NewRequest(http.MethodGet, "/readings/station/"+id+"/graf?pogled=7&priblizi=1", nil))
+	if wg.Code != http.StatusOK {
+		t.Fatalf("graf: %d", wg.Code)
+	}
+	hg := wg.Body.String()
+	for _, zeli := range []string{`href="?pogled=30&amp;priblizi=1"`, `href="?pogled=7" data-priblizi="0" aria-pressed="true"`} {
+		if !strings.Contains(hg, zeli) {
+			t.Errorf("izvadak grafa nema %q", zeli)
+		}
+	}
+
+	// Bez pragova gumba „Približi” nema
+	o.st.Prep = models.Threshold{}
+	if err := o.stanice.UpdateStation(t.Context(), o.st); err != nil {
+		t.Fatal(err)
+	}
+	wBez := o.zovi(o.pero, o.peroOvl, httptest.NewRequest(http.MethodGet, "/readings/station/"+id+"/graf", nil))
+	if strings.Contains(wBez.Body.String(), "Približi") {
+		t.Error("bez dodanog praga gumb Približi ne smije biti prikazan")
+	}
+}
+
+// Os počinje na okrugloj podjeli ispod najniže vrijednosti, uključujući
+// vodostaje ispod nule; arhiva i protok ostaju nepromijenjeni.
+func TestOsOkruglaIspodNuleIArhivaOstajeIsta(t *testing.T) {
+	izdano := time.Date(2026, 12, 25, 7, 0, 0, 0, models.Zagreb)
+	sVremenomGrafa(t, izdano)
+	oc, pr := nizSVisinom(izdano, -25) // vrijednosti od -65 do +20
+	c := crtajNizSPrognozom(oc, "vodostaj", nil, nil, pr)
+	if c.Min >= -65 || len(c.YTicks) == 0 || c.YTicks[0].Label != brojHR(c.Min) {
+		t.Errorf("negativni vodostaj: Min=%d, prva podjela=%+v", c.Min, c.YTicks)
+	}
+
+	// Arhiva (bez prognoze): visok prag se ne dodaje po pravilu 1
+	st := stSPragovima(cmPtr(900), nil, nil, nil)
+	arh := crtajNiz(oc, "vodostaj", st, nil)
+	if len(arh.Thresholds) != 0 || arh.MozePribliziti {
+		t.Errorf("arhiva ne smije dobiti dodani prag: %+v", arh.Thresholds)
+	}
+
+	// Pomoć u odlomku ocitanja-graf spominje gumb Približi
+	if !strings.Contains(pomocHTML(t), "<em>Približi</em>") {
+		t.Error("Pomoć nema rečenicu o gumbu Približi")
+	}
+}
+
+// Kad je voda na lijevoj strani tik ispod crte praga, natpis praga pomiče se
+// iznad crte ili na desni kraj da ne preklapa crtu vodostaja.
+func TestNatpisPragaNePreklapaCrtu(t *testing.T) {
+	izdano := time.Date(2026, 12, 25, 7, 0, 0, 0, models.Zagreb)
+	sVremenomGrafa(t, izdano)
+	st := stSPragovima(cmPtr(300), cmPtr(500), nil, nil)
+	oc := []models.SpojenaVrijednost{
+		{Kad: izdano.Add(-72 * time.Hour), Vrijednost: 288},
+		{Kad: izdano.Add(-48 * time.Hour), Vrijednost: 290},
+		{Kad: izdano.Add(-24 * time.Hour), Vrijednost: 285},
+		{Kad: izdano, Vrijednost: 250},
+	}
+	pr := &PrognozaNiza{
+		Izdano: izdano, Udio: 70,
+		Tocke: []TockaPrognoze{
+			{Kad: izdano, Vrijednost: 250, Dolje: 250, Gore: 250},
+			{Kad: izdano.Add(48 * time.Hour), Vrijednost: 180, Dolje: 160, Gore: 200},
+		},
+	}
+	c := crtajNizSPrognozom(oc, "vodostaj", st, nil, pr)
+	if len(c.Thresholds) == 0 {
+		t.Fatal("očekujem prag na grafu")
+	}
+	th := c.Thresholds[0]
+	if th.Anchor == "start" && th.Dy == "1.15em" {
+		t.Errorf("natpis praga %q ostao je lijevo ispod crte preko vodostaja: %+v", th.Label, th)
+	}
 }

@@ -305,6 +305,10 @@ type ReadingHistoryData struct {
 	Pogled      string // 30 | 90 | sve | godina
 	PogledOpis  string
 	Dana        int
+	Priblizi    bool   // sklanja dodani sljedeći prag da crta ispuni graf
+	URLPogled7  string // adresa gumba „7 dana”
+	URLPogled30 string // adresa gumba „30 dana”
+	URLPriblizi string // adresa gumba „Približi”
 	Chart       *Chart
 	ChartUzak   *Chart // isti graf u obliku za telefon
 	SamoGraf    bool   // izvadak grafa bez naslova i školjke stranice (kartica na Prognozama)
@@ -494,6 +498,7 @@ type Chart struct {
 	PrognozaUdio   int              // postotak ostanka u rasponu, za legendu
 	Zadnje         *ZadnjeMjerenje  // okomita crta i oznaka zadnjeg izmjerenog uz prognozu
 	Prognoza7h     []OznakaPrognoze // točke i vrijednosti prognoze u 7 h iznad raspona
+	MozePribliziti bool             // prag je dodan pravilom sljedećeg praga, pa „Približi” mijenja sliku
 
 	// Koliko je puta crta prekinuta zbog praznine u nizu
 	Praznina int
@@ -528,9 +533,13 @@ type ChartBand struct {
 }
 
 type ChartLine struct {
-	Y     float64
-	Label string
-	Class string
+	Y      float64
+	Label  string
+	Class  string
+	X      float64 // kad je > 0, koristi se umjesto Chart.PragX()
+	Dy     string  // kad je neprazno, koristi se umjesto Chart.PragDy()
+	Anchor string  // "start" ili "end"; prazno za zadano
+	Puna   bool    // puna crta praga na grafu s prognozom
 }
 
 func (h *ReadingsHandler) base(r *http.Request) (*models.User, *models.UserPermissions) {
@@ -755,7 +764,8 @@ func (h *ReadingsHandler) ShowGraf(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	shown := ocitanjaPoslije(all, granica)
-	siroki, uski := h.grafoviVodostaja(r.Context(), shown, station, station)
+	priblizi := r.URL.Query().Get("priblizi") == "1"
+	siroki, uski := h.grafoviVodostaja(r.Context(), shown, station, station, priblizi)
 	w.Header().Set("Cache-Control", "private, no-store")
 	data := ReadingHistoryData{
 		Pogled:     strconv.Itoa(dana),
@@ -765,6 +775,7 @@ func (h *ReadingsHandler) ShowGraf(w http.ResponseWriter, r *http.Request) {
 		ChartUzak:  uski,
 		SamoGraf:   true,
 	}
+	postaviAdreseGrafa(&data, nil, data.Pogled, priblizi)
 	posaljiStranicu(w, h.tmplHistory, "letvaGraf", data, "graf letve")
 }
 
@@ -783,7 +794,7 @@ func ocitanjaPoslije(all []models.Reading, granica time.Time) []models.Reading {
 // očitanja. Zovu ga i stranica letve i izvadak na stranici Prognoze, pa pravilo
 // o tome što ulazi na crtu stoji na jednom mjestu.
 func (h *ReadingsHandler) grafoviVodostaja(ctx context.Context, shown []models.Reading,
-	station, thresholdStation *models.Station) (siroki, uski *Chart) {
+	station, thresholdStation *models.Station, priblizi bool) (siroki, uski *Chart) {
 	var zaGraf []models.SpojenaVrijednost
 	for _, rd := range shown {
 		if !rd.VodostajURacunu() {
@@ -795,8 +806,8 @@ func (h *ReadingsHandler) grafoviVodostaja(ctx context.Context, shown []models.R
 		})
 	}
 	prog := h.prognozaZa(ctx, station, "vodostaj")
-	return crtajNizSPrognozom(prorijediNiz(zaGraf, 700), "vodostaj", thresholdStation, nil, prog),
-		crtajNizUzakSPrognozom(prorijediNiz(zaGraf, 260), "vodostaj", thresholdStation, nil, prog)
+	return crtajNizSPrognozomPriblizeno(prorijediNiz(zaGraf, 700), "vodostaj", thresholdStation, nil, prog, priblizi),
+		crtajNizUzakSPrognozomPriblizeno(prorijediNiz(zaGraf, 260), "vodostaj", thresholdStation, nil, prog, priblizi)
 }
 
 // podaciOcitanja prikuplja sve što stranica očitanja prikazuje. Odvojeno od
@@ -911,7 +922,9 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 
 	// Graf i popis crtaju isto razdoblje: graf koji pokazuje drugo od tablice
 	// ispod njega laže o tome što se gleda.
-	data.Chart, data.ChartUzak = h.grafoviVodostaja(ctx, shown, station, thresholdStation)
+	priblizi := r.URL.Query().Get("priblizi") == "1"
+	data.Chart, data.ChartUzak = h.grafoviVodostaja(ctx, shown, station, thresholdStation, priblizi)
+	postaviAdreseGrafa(&data, r.URL.Query(), data.Pogled, priblizi)
 	data.Svi = shown // izvješće uzima cijelo razdoblje, ne samo prikazanu stranicu
 	data.Readings, data.Pager = paginate(shown, r, readingsPerPage)
 	// na grafu se istakne ono što je upravo u tablici
