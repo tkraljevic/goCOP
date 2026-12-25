@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -271,6 +272,57 @@ func TestPodijeliRedakPoPraviluCSVa(t *testing.T) {
 	} {
 		if got := strings.Join(podijeliRedak(sluc.redak, sluc.razdjelnik), "|"); got != sluc.ocekivano {
 			t.Errorf("%q: %q, očekivano %q", sluc.redak, got, sluc.ocekivano)
+		}
+	}
+}
+
+// U satnom nizu iz Excela ponoć je cijeli broj, kao datum bez sata. O tome
+// je li niz dnevni odlučuje se za cijeli stupac, pa se ponoć ne smije pomaknuti
+// na kasniji sat niti izgubiti sat na koji bi bila pomaknuta.
+func TestExcelSatniNizNeGubiPonoc(t *testing.T) {
+	// 45457 je 14. 6. 2024. 00:00 u Excelu; u Europe/Zagreb ljeti je UTC+2.
+	tijelo := [][]string{
+		{"45457", "210"},
+		{"45457.0416666667", "211"},
+		{"45457.0833333333", "212"},
+		{"45457.125", "213"},
+	}
+	u := UvozNiza{Velicina: "vodostaj", Zona: "Europe/Zagreb", StupacVrijeme: 0, StupacVrijednost: 1}
+	redci, preskoceno, err := pretvori(tijelo, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(redci) != 4 || preskoceno != 0 {
+		t.Fatalf("primljeno %d redaka, preskočeno %d; očekivano 4 i 0", len(redci), preskoceno)
+	}
+	zelim := []string{
+		"2024-06-13 22:00|210|false",
+		"2024-06-13 23:00|211|false",
+		"2024-06-14 00:00|212|false",
+		"2024-06-14 01:00|213|false",
+	}
+	for i, z := range zelim {
+		got := fmt.Sprintf("%s|%.0f|%v", redci[i].Vrijeme.UTC().Format("2006-01-02 15:04"), redci[i].Vrijednost, redci[i].PoDanu)
+		if got != z {
+			t.Errorf("redak %d: %q, očekivano %q", i, got, z)
+		}
+	}
+}
+
+// Kad nijedan redak u stupcu nema sat, Excelov niz dana i dalje ostaje dnevni.
+func TestExcelDnevniNizOstajeDnevni(t *testing.T) {
+	tijelo := [][]string{{"45457", "210"}, {"45458", "215"}, {"45459", "220"}}
+	u := UvozNiza{Velicina: "vodostaj", Zona: "Europe/Zagreb", StupacVrijeme: 0, StupacVrijednost: 1}
+	redci, preskoceno, err := pretvori(tijelo, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(redci) != 3 || preskoceno != 0 {
+		t.Fatalf("primljeno %d redaka, preskočeno %d; očekivano 3 i 0", len(redci), preskoceno)
+	}
+	for i, dan := range []string{"2024-06-14 00:00", "2024-06-15 00:00", "2024-06-16 00:00"} {
+		if got := redci[i].Vrijeme.UTC().Format("2006-01-02 15:04"); got != dan || !redci[i].PoDanu {
+			t.Errorf("redak %d: (%s, poDanu=%v), očekivano (%s, true)", i, got, redci[i].PoDanu, dan)
 		}
 	}
 }

@@ -358,6 +358,25 @@ type UvozNiza struct {
 	Nacin string
 }
 
+// jeDnevniStupac javlja je li cijeli stupac vremena dnevni: jest samo kad
+// postoji barem jedno čitljivo vrijeme i nijedan redak nema sat. Excel ponoć
+// zapisuje kao cijeli broj isto kao datum bez sata, pa bi se inače svaka ponoć
+// u satnom nizu čitala kao dnevna vrijednost.
+func jeDnevniStupac(tijelo [][]string, stupac int) bool {
+	ima := false
+	for _, r := range tijelo {
+		_, poDanu, ok := procitajVrijeme(celija(r, stupac))
+		if !ok {
+			continue
+		}
+		if !poDanu {
+			return false
+		}
+		ima = true
+	}
+	return ima
+}
+
 // pretvori pretvara pročitane retke u ono što se upisuje, i javlja što je
 // preskočeno. Prazan redak nije greška — izvoz zna imati rep; redak koji se ne
 // da pročitati jest, i broji se.
@@ -370,13 +389,14 @@ func pretvori(tijelo [][]string, u UvozNiza) (redci []arhiva.Redak, preskoceno i
 		}
 		zona = l
 	}
+	poDanu := jeDnevniStupac(tijelo, u.StupacVrijeme)
 	vidjeno := map[int64]bool{}
 	for _, r := range tijelo {
 		sv, sb := celija(r, u.StupacVrijeme), celija(r, u.StupacVrijednost)
 		if sv == "" && sb == "" {
 			continue
 		}
-		t, poDanu, ok := procitajVrijeme(sv)
+		t, _, ok := procitajVrijeme(sv)
 		if !ok {
 			preskoceno++
 			continue
