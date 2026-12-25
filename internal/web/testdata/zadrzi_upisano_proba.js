@@ -22,7 +22,7 @@ const sklopljeno = () => ({ open: false, parentElement: { closest: () => null } 
 function polje(name, value, vise) {
   const p = Object.assign({ name, value, type: "text", checked: false, files: [], slusaci: [], atributi: {},
     details: null, closest() { return this.details; },
-    hasAttribute(a) { return a in this.atributi; },
+    hasAttribute(a) { return a in this.atributi; }, getAttribute(a) { return a in this.atributi ? this.atributi[a] : null; },
     dispatchEvent() { this.slusaci.forEach((s) => s(this)); } }, vise);
   return Object.assign(p, { defaultValue: p.defaultValue === undefined ? p.value : p.defaultValue, defaultChecked: p.checked });
 }
@@ -284,6 +284,24 @@ function pokreni() {
     const vrh = otvori("/prijave/b", "pero", []);
     jednako("spremljen je zaboravljen, a drugi čeka", vrh.map((e) => e.dijelovi[1].href), ["/prijave/a/uredi"]);
     jednako("ostao je samo onaj bez odgovora", spremljeno.size, 1);
+  });
+  proba("jednokratna oznaka obrasca", "", () => {
+    const novi = (oznaka, potroseno) => {
+      const p = { o: polje("oznaka_obrasca", oznaka, { type: "hidden", atributi: { "data-zadrzi": "", ...(potroseno && { "data-potroseno": potroseno }) } }), naslov: polje("naslov", "") };
+      return { p, f: obrazac("/prijave", Object.values(p)) };
+    };
+    spremljeno.clear();
+    const prvi = novi("A"), drugi = novi("B"), treci = novi("C", "A"), cetvrti = novi("D", "A");
+    otvori("/prijave/nova", "pero", [prvi.f]);
+    prvi.p.naslov.value = "Rampa";
+    prvi.f.posalji();
+    otvori("/prijave/nova", "pero", [drugi.f]);
+    jednako("vraćeno upisano nosi oznaku s kojom je poslano", [drugi.p.naslov.value, drugi.p.o.value], ["Rampa", "A"]);
+    otvori("/prijave/nova?error=ne&potrosena=A", "pero", [treci.f]);
+    jednako("potrošena se ne vraća", [treci.p.naslov.value, treci.p.o.value], ["Rampa", "C"]);
+    treci.f.posalji();
+    otvori("/prijave/nova?error=ne&potrosena=A", "pero", [cetvrti.f]);
+    jednako("a nova se vraća i kad se ista stranica otvori ponovno", [cetvrti.p.naslov.value, cetvrti.p.o.value], ["Rampa", "C"]);
   });
   proba("odgovor stigao, a prijava poslije istekla", "1", () => {
     PRIJAVA();

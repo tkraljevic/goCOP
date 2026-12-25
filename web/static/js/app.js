@@ -317,7 +317,9 @@ function zapamtiUpisano(f, kljuc, osoba, proba, slanje) {
 
 function vratiUpisano(f, upisano) {
   f.dataset.vraceno = "1";
-  const polja = poljaZaPamcenje(f).filter((x) => x.ime in upisano.polja && !x.p.hasAttribute("data-ne-vracaj"));
+  // data-potroseno je oznaka obrasca pod kojom je već upisano nešto drugo (oznaka_obrasca.go)
+  const polja = poljaZaPamcenje(f).filter((x) => x.ime in upisano.polja && !x.p.hasAttribute("data-ne-vracaj") &&
+    x.p.getAttribute("data-potroseno") !== upisano.polja[x.ime]);
   const promijenjena = polja.filter((x) => x.p[x.vrijednost] !== upisano.polja[x.ime]);
   polja.forEach((x) => {
     x.p[x.vrijednost] = upisano.polja[x.ime];

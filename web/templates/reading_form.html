@@ -13,9 +13,10 @@
 </div>
 
 
-<form class="form-page upis-dijalog" method="POST" action="{{if .IsEdit}}/readings/update{{else}}/readings/create{{end}}">
+<form class="form-page upis-dijalog" method="POST" action="{{if .IsEdit}}/readings/update{{else}}/readings/create{{end}}" data-zadrzi-upisano>
   {{if .IsEdit}}<input type="hidden" name="id" value="{{.Reading.ID}}">
-  <input type="hidden" name="measured_at_utc" value="{{.IzvornoUTC}}">{{end}}
+  <input type="hidden" name="measured_at_utc" value="{{.IzvornoUTC}}">
+  {{else}}<input type="hidden" name="oznaka_obrasca" value="{{.OznakaObrasca.Vrijednost}}" data-zadrzi{{with .OznakaObrasca.Potrosena}} data-potroseno="{{.}}"{{end}}>{{end}}
   <input type="hidden" name="station_id" value="{{.Reading.StationID}}">
   <input type="hidden" name="structure_id" value="{{.Reading.StructureID}}">
   <input type="hidden" name="back" value="{{.BackURL}}">
@@ -240,10 +241,14 @@
     };
     gumbi.forEach((g) => g.addEventListener('click', () => otvori(g, true)));
     document.addEventListener('input', oznaci);
-    oznaci();
-    // pri uređivanju otvori karticu koja jedina ima vrijednost
-    const otvorene = Array.from(gumbi).filter(ima);
-    otvori(otvorene.length === 1 ? otvorene[0] : gumbi[0], false);
+    // pri uređivanju i kad se vrati nespremljeno otvori karticu koja jedina ima vrijednost
+    const pokazi = () => {
+      oznaci();
+      const otvorene = Array.from(gumbi).filter(ima);
+      otvori(otvorene.length === 1 ? otvorene[0] : gumbi[0], false);
+    };
+    pokazi();
+    gumbi[0].closest('form').addEventListener('upisano-vraceno', pokazi);
   })();
   </script>
 
@@ -269,6 +274,7 @@
     obrazac.addEventListener('submit', function (e) {
       if (!dirano && polje.value === polje.dataset.zadano) {
         polje.value = sada();   // stajao otvoren; vrijedi trenutak slanja
+        dirano = true;          // i ostaje isti kad se isto očitanje šalje ponovno
         return;
       }
       const razlika = (Date.now() - new Date(polje.value).getTime()) / 60000;

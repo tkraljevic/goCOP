@@ -148,6 +148,7 @@
     </div>
   </section>
 
+  <input type="hidden" name="oznaka_obrasca" value="{{.OznakaObrasca.Vrijednost}}" data-zadrzi{{with .OznakaObrasca.Potrosena}} data-potroseno="{{.}}"{{end}}>
   <div class="form-actions ob-radnje">
     <a href="/sredstva/skladista/{{$sk.ID}}" class="btn btn-link">Odustani</a>
     <button type="submit" name="jos" value="1" class="btn btn-link">Upiši i sljedeći</button>

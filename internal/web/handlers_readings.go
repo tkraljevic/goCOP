@@ -453,6 +453,8 @@ type ReadingFormData struct {
 	// MozeObrisati: gumb za brisanje samo onome tko za letvu odgovara
 	// (Odluke (8. 10. 2026.), pitanje 9)
 	MozeObrisati bool
+	// OznakaObrasca je jednokratna oznaka obrasca novog očitanja (oznaka_obrasca.go)
+	OznakaObrasca OznakaObrasca
 
 	SuccessMessage string
 	ErrorMessage   string
@@ -1047,7 +1049,7 @@ func (h *ReadingsHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u, perms := h.base(r)
 	data := ReadingFormData{
-		CurrentUser: u, Permissions: perms, Sources: models.ReadingSources,
+		CurrentUser: u, Permissions: perms, Sources: models.ReadingSources, OznakaObrasca: novaOznakaObrasca(r),
 		States: models.StructureStates, Gates: models.Gates,
 		ErrorMessage: r.URL.Query().Get("error"), ActiveNav: "readings", ViewAsBanner: viewBanner(r),
 	}
@@ -1376,19 +1378,31 @@ func (h *ReadingsHandler) pravoNaNovoUObrascu(perms *models.UserPermissions, dat
 	return p.MozeUpisati()
 }
 
+// HandleCreate upisuje novo očitanje; isti obrazac poslan dvaput upiše se jednom
 func (h *ReadingsHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 	_, perms := h.base(r)
 	rd, err := novoOcitanjeIzObrasca(r)
 	if err != nil {
-		redirectWith(w, r, "/readings/new?station="+r.FormValue("station_id")+"&structure="+r.FormValue("structure_id")+upisanoUObrascu(r), "error", err.Error())
+		redirectWith(w, r, natragNaNovoOcitanje(r, err), "error", err.Error())
 		return
 	}
-	if err := h.readingService.Create(r.Context(), perms, rd); err != nil {
-		redirectWith(w, r, "/readings/new?station="+rd.StationID+"&structure="+rd.StructureID+"&back="+url.QueryEscape(r.FormValue("back"))+upisanoUObrascu(r), "error", err.Error())
+	vec, err := h.readingService.CreateJednom(r.Context(), perms, rd, oznakaIzObrasca(r))
+	if err != nil {
+		redirectWith(w, r, natragNaNovoOcitanje(r, err), "error", err.Error())
 		return
 	}
-	target := povratnaPutanja(r.FormValue("back"), rd.GaugeURL())
-	redirectWith(w, r, target, "success", "Očitanje je upisano.")
+	poruka := "Očitanje je upisano."
+	if vec {
+		poruka = "Očitanje je već upisano."
+	}
+	redirectWith(w, r, povratnaPutanja(r.FormValue("back"), rd.GaugeURL()), "success", poruka)
+}
+
+// natragNaNovoOcitanje je obrazac novog očitanja s onim što je bilo upisano,
+// kad upis nije prošao
+func natragNaNovoOcitanje(r *http.Request, razlog error) string {
+	letva := url.Values{"station": {strings.TrimSpace(r.FormValue("station_id"))}, "structure": {strings.TrimSpace(r.FormValue("structure_id"))}, "back": {r.FormValue("back")}}
+	return natragUzOznaku(r, "/readings/new?"+letva.Encode()+upisanoUObrascu(r), razlog)
 }
 
 func (h *ReadingsHandler) HandleUpdate(w http.ResponseWriter, r *http.Request) {

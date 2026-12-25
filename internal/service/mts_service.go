@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -523,6 +524,11 @@ type Zahvat struct {
 	Preuzeo  string
 	Dokument string
 	Napomena string
+
+	// Oznaka je jednokratna oznaka obrasca, a iz nje su veza poteza i oznaka
+	// prvog retka (ProvediJednom); prazno za zahvat koji nije iz obrasca
+	Oznaka          string
+	veza, prviRedak string
 }
 
 // Provedi upisuje zahvat kao promet. Vraća retke koji su nastali.
@@ -561,7 +567,7 @@ func (s *MtsService) Provedi(ctx context.Context, u *models.User, perms *models.
 	osnova := models.Promet{Datum: z.Datum, VrstaID: z.VrstaID, Oblik: z.Oblik, Vrsta: z.Vrsta, Sektor: sk.Sektor, JournalID: z.JournalID,
 		Nalozio: strings.TrimSpace(z.Nalozio), Preuzeo: strings.TrimSpace(z.Preuzeo), Dokument: strings.TrimSpace(z.Dokument),
 		Napomena: strings.TrimSpace(z.Napomena), UserID: u.ID.String(), UserName: u.FullName}
-	veza := uuid.New().String()
+	veza := cmp.Or(z.veza, uuid.NewString())
 	osnova.VezaID = veza
 
 	// mjesto na terenu, kad ga zahvat ima; povrat, utrošak, punjenje i
@@ -693,7 +699,7 @@ func (s *MtsService) Provedi(ctx context.Context, u *models.User, perms *models.
 		return nil, fmt.Errorf("Nepoznata vrsta prometa %q.", z.Vrsta)
 	}
 
-	if err := s.repo.SavePromet(ctx, redci); err != nil {
+	if err := s.spremiZahvat(ctx, z, redci); err != nil {
 		return nil, err
 	}
 	return redci, nil

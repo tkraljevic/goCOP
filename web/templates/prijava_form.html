@@ -37,6 +37,7 @@
 {{end}}
 <form method="POST" action="/prijave" enctype="multipart/form-data" class="vodocuvar-obrazac obrazac-prijave" data-zadrzi-upisano>
   <input type="hidden" name="id" value="{{$p.ID}}">
+  {{if not $p.ID}}<input type="hidden" name="oznaka_obrasca" value="{{.OznakaObrasca.Vrijednost}}" data-zadrzi{{with .OznakaObrasca.Potrosena}} data-potroseno="{{.}}"{{end}}>{{end}}
   {{/* data-zadrzi: vraćeno upisano i dalje nosi ono što je zateklo kad je pisano, osim kad je iznad obrasca pokazano što je sada spremljeno */}}
   <input type="hidden" name="napisano" value="{{.Napisano}}" data-zadrzi{{if .Izmijenjen}} data-ne-vracaj{{end}}>
   <fieldset class="vrste-prijave">

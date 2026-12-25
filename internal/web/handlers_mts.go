@@ -126,6 +126,8 @@ type MtsPageData struct {
 	VratiUpisano bool
 	Upisano      map[string]string
 	Neispravno   map[string]bool
+	// OznakaObrasca je jednokratna oznaka obrasca zahvata (oznaka_obrasca.go)
+	OznakaObrasca OznakaObrasca
 	// OznakeRedaka (ključ "vrsta:oblik") uz redak nacrta inventure kažu što
 	// još treba prebrojati (sredstva_inventura_oblici.go)
 	OznakeRedaka map[string]string
@@ -451,6 +453,7 @@ func (h *MtsHandler) ShowPrometForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.popuniObrazacPrometa(r, &data, sk)
+	data.OznakaObrasca = novaOznakaObrasca(r)
 	data.Zahvat = zahvatIzAdrese(r.URL.Query(), sk.ID)
 	h.render(w, "promet_form.html", data)
 }
@@ -509,8 +512,12 @@ func (h *MtsHandler) HandleSavePromet(w http.ResponseWriter, r *http.Request) {
 		h.ponoviObrazacZahvata(w, r, data, z, u, krivo)
 		return
 	}
-	redci, err := h.svc().Provedi(r.Context(), data.CurrentUser, data.Permissions, z)
+	z.Oznaka = oznakaIzObrasca(r)
+	redci, vec, err := h.svc().ProvediJednom(r.Context(), data.CurrentUser, data.Permissions, z)
 	if err != nil {
+		if errors.Is(err, service.ErrObrazacVecUpisan) {
+			data.OznakaObrasca = novaOznakaObrasca(r)
+		}
 		h.ponoviObrazacZahvata(w, r, data, z, u, err.Error())
 		return
 	}
@@ -518,16 +525,17 @@ func (h *MtsHandler) HandleSavePromet(w http.ResponseWriter, r *http.Request) {
 	if len(redci) > 0 && redci[0].Jedinica != "" {
 		poruka += " " + redci[0].Jedinica
 	}
+	poruka += upisanoIliVec(vec)
 	upozorenje := upozorenjeInventure(z.Datum, h.zakljucenaInventura(r, id))
 	veza := ""
 	if len(redci) > 0 {
 		veza = redci[0].VezaID
 	}
 	if r.FormValue("jos") == "1" {
-		redirectWith(w, r, "/sredstva/skladista/"+id+"/promet/novo?vrsta="+z.Vrsta+"&potvrda="+veza, "success", poruka+" je upisano; sljedeći zahvat."+upozorenje)
+		redirectWith(w, r, "/sredstva/skladista/"+id+"/promet/novo?vrsta="+z.Vrsta+"&potvrda="+veza, "success", poruka+"; sljedeći zahvat."+upozorenje)
 		return
 	}
-	redirectWith(w, r, "/sredstva/skladista/"+id+"?potvrda="+veza, "success", poruka+" je upisano."+upozorenje)
+	redirectWith(w, r, "/sredstva/skladista/"+id+"?potvrda="+veza, "success", poruka+"."+upozorenje)
 }
 
 // kolicineZahvata čita količinu i oštećeno, a vraća poruku kad se neko ne
@@ -586,6 +594,9 @@ func (h *MtsHandler) ponoviObrazacZahvata(w http.ResponseWriter, r *http.Request
 		return
 	}
 	h.popuniObrazacPrometa(r, &data, sk)
+	if data.OznakaObrasca.Vrijednost == "" { // ništa nije upisano, pa vrijedi ista
+		data.OznakaObrasca = zadrzanaOznakaObrasca(r)
+	}
 	data.Zahvat = z
 	data.vratiUpisano(u, poruka)
 	h.render(w, "promet_form.html", data)
