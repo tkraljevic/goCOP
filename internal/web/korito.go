@@ -76,6 +76,7 @@ type KoritoCrtez struct {
 	VodaNatpis        string  // vodostaj i kota, ispisani na samoj plohi
 	VodaNatpisX       float64
 	VodaNatpisSidro   string
+	VodaNatpisDy      float64
 	// Protok ispisan ispod natpisa vode, u vodi kad je ima dovoljno, inače
 	// iznad; prazno kad se protok ne zna
 	ProtokNatpis string
@@ -161,9 +162,18 @@ func (c *KoritoCrtez) postaviProtok(natpis string) {
 	if natpis == "" {
 		return
 	}
-	if float64(c.Visina)-c.YVode > 40 {
+	korak := 14.0
+	if c.Sirina < 600 {
+		korak = 18.0
+	}
+	switch {
+	case c.VodaNatpisDy > 0:
+		c.ProtokDy = c.VodaNatpisDy + korak
+	case c.VodaNatpisDy < -6:
+		c.ProtokDy = c.VodaNatpisDy - korak
+	case float64(c.Visina)-c.YVode > 40:
 		c.ProtokDy = 14
-	} else {
+	default:
 		c.ProtokDy = -20
 	}
 }
@@ -175,6 +185,7 @@ func (c *KoritoCrtez) postaviProtok(natpis string) {
 func (c *KoritoCrtez) smjestiVodaNatpis(font float64) {
 	c.VodaNatpis = brojHR(c.VodostajCm) + " cm · " + brojHRf(c.KotaVode, 2) + " m"
 	c.VodaNatpisSidro = "middle"
+	c.VodaNatpisDy = -6
 	sirina := sirinaNatpisa(c.VodaNatpis, font)
 	sredina := (c.VodaX0 + c.VodaX1) / 2
 	c.VodaNatpisX = sredina
@@ -201,7 +212,71 @@ func (c *KoritoCrtez) smjestiVodaNatpis(font float64) {
 	// desno nema mjesta: onda lijevo od natpisa praga
 	if pocetak-10-sirina >= c.Lijevo+4 {
 		c.VodaNatpisX, c.VodaNatpisSidro = pocetak-10, "end"
+		return
 	}
+	// ni sa strane nema mjesta: pomakni iznad ili ispod crte vode
+	c.smjestiVodaNatpisOkomito(font, od, do)
+}
+
+func (c *KoritoCrtez) smjestiVodaNatpisOkomito(font, od, do float64) {
+	razmak := math.Round(font) + 3
+	dnoGranica := float64(c.Visina) - 24
+	if c.YVode+razmak <= dnoGranica && !c.preklapaPragOkomito(c.YVode+razmak, font, od, do) {
+		c.VodaNatpisDy = razmak
+		return
+	}
+	najvisi, najnizi := c.rasponSukobaPraga(font, od, do)
+	yGore := najvisi - (razmak + 1)
+	if yGore >= font+2 && !c.preklapaPragOkomito(yGore, font, od, do) {
+		c.VodaNatpisDy = yGore - c.YVode
+		return
+	}
+	yIspod := najnizi + razmak
+	if yIspod <= dnoGranica && !c.preklapaPragOkomito(yIspod, font, od, do) {
+		c.VodaNatpisDy = yIspod - c.YVode
+		return
+	}
+	if float64(c.Visina)-c.YVode >= c.YVode {
+		c.VodaNatpisDy = razmak
+		return
+	}
+	c.VodaNatpisDy = yGore - c.YVode
+}
+
+func (c *KoritoCrtez) rasponSukobaPraga(font, od, do float64) (najvisi, najnizi float64) {
+	najvisi, najnizi = c.YVode-6, c.YVode-6
+	pocetak := c.NatpisX()
+	for _, pr := range c.Pragovi {
+		if math.Abs(pr.Y-c.YVode) > font+3 {
+			continue
+		}
+		kraj := pocetak + sirinaNatpisa(pr.Label+" "+brojHR(pr.Cm), font)
+		if kraj <= od || pocetak >= do {
+			continue
+		}
+		yPraga := pr.Y - 4
+		if yPraga < najvisi {
+			najvisi = yPraga
+		}
+		if yPraga > najnizi {
+			najnizi = yPraga
+		}
+	}
+	return najvisi, najnizi
+}
+
+func (c *KoritoCrtez) preklapaPragOkomito(yBazna, font, od, do float64) bool {
+	pocetak := c.NatpisX()
+	for _, pr := range c.Pragovi {
+		if math.Abs(yBazna-(pr.Y-4)) >= font+3 {
+			continue
+		}
+		kraj := pocetak + sirinaNatpisa(pr.Label+" "+brojHR(pr.Cm), font)
+		if kraj > od && pocetak < do {
+			return true
+		}
+	}
+	return false
 }
 
 // KotaOznaka je vodoravna crta s ispisanom kotom. Uz apsolutnu kotu nosi i
