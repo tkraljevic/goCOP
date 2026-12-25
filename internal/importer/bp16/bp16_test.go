@@ -107,7 +107,7 @@ func TestUvozBP16(t *testing.T) {
 	if rep.Inserted != 5 || rep.Fetched != 5 {
 		t.Fatalf("očekivano 5 upisanih, dobiveno %+v", rep)
 	}
-	if rep.Unmapped["crpna_stanica:13"] != 1 || rep.Unmapped["vodomjer:99"] != 1 {
+	if rep.Unmapped["crpna stanica „Neka CS 2” (13)"] != 1 || rep.Unmapped["vodomjer „Nepoznata letva” (99)"] != 1 {
 		t.Errorf("nepreslikani zapisi nisu prijavljeni: %v", rep.Unmapped)
 	}
 	if len(rep.NewStations) != 1 || rep.NewStations[0] != "Mohács (HU)" {

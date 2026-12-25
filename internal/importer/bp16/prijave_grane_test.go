@@ -140,8 +140,11 @@ func TestUvozObavijestiRubniSlucajevi(t *testing.T) {
 	if rep.Ukupno != 5 || rep.Upisano != 3 || rep.BezPodrucja != 1 || rep.Nacrta != 0 || rep.Skenova != 1 || rep.Slika != 2 {
 		t.Fatalf("izvješće: %+v", rep)
 	}
-	if rep.Nepoznati["područje Nepoznato"] != 1 || rep.Nepoznati["vrijeme upisa"] != 1 || rep.PoPodrucju["BP 16 ( karašica sektor )"] != 1 || rep.PoPodrucju["BP 16 (KARAŠICA SEKTOR)"] != 2 {
-		t.Errorf("po području: %v, nepoznato %v", rep.PoPodrucju, rep.Nepoznati)
+	if rep.Nepoznati["područje Nepoznato"] != 1 || rep.Nepoznati["vrijeme upisa"] != 1 {
+		t.Errorf("nepoznato %v", rep.Nepoznati)
+	}
+	if o := rep.PoOsobi(); len(o) != 1 || o[0].Podrucje != 16 || o[0].Novo.Broj != 3 || o[0].Postoji != 0 {
+		t.Errorf("po osobi: %+v", o)
 	}
 	// smanjena slika traži se tek kad izvorne nema; sken se dohvaća jer
 	// PDF iz podataka nije moguć

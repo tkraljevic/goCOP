@@ -841,6 +841,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 			ocitanja: readingRepo, postaje: stationRepo, objekti: structureRepo,
 			korisnici: userRepo, djelatnici: userService, vode: watercourseRepo,
 			karta: web.KartaPostavke{Plocice: cfg.Karta.Plocice, Zasluge: cfg.Karta.Zasluge, NajviseZ: cfg.Karta.NajviseZ},
+			ispis: os.Stdout,
 		})
 	}
 

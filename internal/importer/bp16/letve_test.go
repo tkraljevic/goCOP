@@ -3,6 +3,7 @@ package bp16
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -88,9 +89,15 @@ func TestUvozBP16VodostajBezLetveSeIspise(t *testing.T) {
 		if err != nil || rep.Fetched != 4 || rep.Inserted != 3 || rep.Prazno != 1 {
 			t.Fatalf("suho %v: %+v, %v", suho, rep, err)
 		}
-		ocek := []string{"CS Probni (unutarnja strana): 3", "Ustava Probna (nizvodno): 1", "Ustava Probna (uzvodno): 1"}
-		if !slices.Equal(rep.PopisBezLetve(), ocek) {
-			t.Errorf("suho %v: %q", suho, rep.PopisBezLetve())
+		var bez []string
+		for _, r := range rep.PoLetvi() {
+			if r.Letva != "NEMA LETVE, ne upisuje se" || r.Novo.Broj != 0 {
+				t.Errorf("suho %v: %+v", suho, r)
+			}
+			bez = append(bez, fmt.Sprintf("%s: %d", r.Naziv, r.Procitano))
+		}
+		if !slices.Equal(bez, []string{"CS Probni (unutarnja strana): 3", "Ustava Probna (nizvodno): 1", "Ustava Probna (uzvodno): 1"}) {
+			t.Errorf("suho %v: %q", suho, bez)
 		}
 		if !strings.Contains(rep.Summary(), "vodostaja bez letve u goCOP-u 5 (zapisa bez ičega drugog 1)") {
 			t.Errorf("sažetak: %s", rep.Summary())

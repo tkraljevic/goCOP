@@ -1,0 +1,193 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"gocop/internal/db"
+	"gocop/internal/ledger"
+	"gocop/internal/models"
+	"gocop/internal/peers"
+	"gocop/internal/repository"
+	"gocop/internal/sadrzaj"
+	"gocop/internal/service"
+)
+
+// zbirkeBP16 je izmišljen izvoz za sve četiri naredbe uvoza
+func zbirkeBP16() map[string]string {
+	return map[string]string{
+		"directus_users":                `[{"id":"u-1","first_name":"Pero","last_name":"Primjerić","email":"pero@izvodjac.example"}]`,
+		"vode":                          `[{"id":1,"voda":"Kanal Primjer","vrsta":"kanal","red":"II.","stavka":"1.1.","program_radova":"A.02."}]`,
+		"crpne_stanice":                 `[]`,
+		"ustave":                        `[]`,
+		"vodostaji_na_crpnim_stanicama": `[]`,
+		"vodostaji_na_ustavama":         `[]`,
+		"vodomjerna_letva":              `[{"id":8,"naziv":"Dunav - Mohacs (HU)"}]`,
+		"ostali_vodostaji":              `[{"id":1,"vodomjer":8,"datum":"2025-09-04","vrijeme":"07:00:00","vodostaj":310,"napomena":null,"date_created":null}]`,
+		"vrijeme_za_list":               `[{"datum":"2025-05-10","vrijeme":"07:00:00","vrijeme_opisno":"Sunčano","vodostaji_opisno":""}]`,
+		"evidencije_obilaska": `[{"id_obilasci":1,"status":"arhivirano","dodijeljeno":"u-1","user_created":"u-1","datum":"2025-05-10",
+			"opis_aktivnosti":"Obilazak kanala","napomena":"Bez oštećenja"}]`,
+		"obavijesti_sa_terena": `[{"id":1,"status":"objavljeno","date_created":"2025-05-10T08:00:00Z","user_created":"u-1","vodocuvarsko_podrucje":"KARAŠICA SEKTOR",
+			"vrsta_dokumenta":"PRIJAVA","naslov":"Odron","opis":"Odron pokosa"}]`,
+		"a02_stavke":            `[{"id_stavke":5,"voda":1}]`,
+		"a02_evidencija_radova": `[{"id":1,"datum":"2025-05-10","naziv_vode":5,"upis":"Košnja kanala","user_created":"u-1"}]`,
+		"a03_stavke":            `[]`,
+		"a03_evidencija_radova": `[]`,
+	}
+}
+
+func mapaBP16(t *testing.T, zbirke map[string]string) string {
+	t.Helper()
+	mapa := t.TempDir()
+	for ime, sadrzaj := range zbirke {
+		if err := os.WriteFile(filepath.Join(mapa, ime+".json"), []byte(sadrzaj), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return mapa
+}
+
+// ovisnostiBP16 su baza s područjem 16 i ovisnosti uvoza nad njom
+func ovisnostiBP16(t *testing.T) (ovisnostiUvozaBP16, *bytes.Buffer) {
+	t.Helper()
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "uvoz.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { baza.Close() })
+	for _, q := range []string{
+		`INSERT INTO sectors (id, name, vgo_name, center_cop) VALUES ('B', 'Sektor B', 'VGO', 'COP')`,
+		`INSERT INTO areas (id, sector_id, name, vgi_name) VALUES (16, 'B', 'Područje 16', 'VGI')`,
+	} {
+		if _, err := baza.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spremiste, err := sadrzaj.Otvori(filepath.Join(t.TempDir(), "sadrzaj.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prijasnje := repository.Spremiste()
+	repository.SetSpremiste(spremiste)
+	t.Cleanup(func() {
+		repository.SetSpremiste(prijasnje)
+		if err := spremiste.Zatvori(); err != nil {
+			t.Error(err)
+		}
+	})
+	rec := ledger.New(baza, "cvor-proba")
+	korisnici := repository.NewUserRepository(baza, rec)
+	ispis := &bytes.Buffer{}
+	return ovisnostiUvozaBP16{
+		baza: baza, knjiga: rec, cvor: &peers.Node{ID: "cvor-proba"},
+		dnevnici: repository.NewJournalRepository(baza, rec), odrzavanje: repository.NewMaintenanceRepository(baza, rec),
+		organizacija: repository.NewOrgRepository(baza, rec), ocitanja: repository.NewReadingRepository(baza, rec),
+		postaje: repository.NewStationRepository(baza, rec), objekti: repository.NewStructureRepository(baza, rec),
+		korisnici: korisnici, djelatnici: service.NewUserService(korisnici, service.NewAuthService(korisnici, repository.NewSessionRepository(baza)), service.NewSSEBroker()),
+		vode: repository.NewWatercourseRepository(baza, rec), ispis: ispis,
+	}, ispis
+}
+
+// dodajVodocuvara otvara račun sa zaduženjem u području; 0 = bez zaduženja
+func dodajVodocuvara(t *testing.T, o ovisnostiUvozaBP16, racun, ime string, podrucje int) {
+	t.Helper()
+	var duznost *models.Duty
+	if podrucje > 0 {
+		sektor := "B"
+		duznost = &models.Duty{Title: "Vodočuvar", Role: models.RoleWaterGuard, ScopeType: models.ScopeArea, SectorID: &sektor, AreaID: &podrucje, IsPrimary: true, IsActive: true}
+	}
+	u := &models.User{Username: racun, PasswordHash: "x", FullName: ime, IsActive: true, OrgType: models.OrgHrvatskeVode}
+	if err := o.korisnici.CreateUser(u, duznost); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func redakaBP16(t *testing.T, o ovisnostiUvozaBP16, tablica string) int {
+	t.Helper()
+	var n int
+	if err := o.baza.QueryRow(`SELECT COUNT(*) FROM ` + tablica).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Svaka naredba bez -upisi ispiše PREGLED i ništa ne upiše, a s -upisi
+// ispiše UPISANO i upiše. Prije je uvoz vodostaja u oba slučaja pisao isto.
+func TestNaredbeUvozaBP16(t *testing.T) {
+	for _, n := range []struct {
+		ime, tablica string
+		z            zastavice
+		uIspisu      []string
+	}{
+		{"vodostaji", "readings", zastavice{zastaviceBP16: zastaviceBP16{importBP16: true}}, []string{"Dunav - Mohacs (HU)", "Mohács (HU) [mohacs], NOVA", "310 do 310 cm"}},
+		{"obilasci", "vodocuvarski_zadaci", zastavice{zastaviceBP16: zastaviceBP16{importBP16Obilasci: true}}, []string{"Pero Primjerić", "BP 16", "10. 5. 2025."}},
+		{"prijave", "prijave", zastavice{zastaviceBP16: zastaviceBP16{importBP16Prijave: true}}, []string{"Pero Primjerić", "BP 16", "10. 5. 2025."}},
+		{"dnevnici", "journal_entries", zastavice{zastaviceBP16: zastaviceBP16{importBP16Journals: true}}, []string{"1 dnevnika", "1 upisa", "Nova lokacija: A.02 Kanal Primjer"}},
+	} {
+		t.Run(n.ime, func(t *testing.T) {
+			dnevnikTesta(t)
+			o, ispis := ovisnostiBP16(t)
+			dodajVodocuvara(t, o, "pprimjeric", "Pero Primjerić", 16)
+			n.z.bp16Dir = mapaBP16(t, zbirkeBP16())
+			if kod := uveziBP16(n.z, o); kod != 0 || !strings.HasPrefix(ispis.String(), "PREGLED, ništa nije upisano. ") || redakaBP16(t, o, n.tablica) != 0 {
+				t.Fatalf("pregled: kod %d, %d redaka\n%s", kod, redakaBP16(t, o, n.tablica), ispis)
+			}
+			for _, s := range n.uIspisu {
+				if !strings.Contains(ispis.String(), s) {
+					t.Errorf("u pregledu nema %q:\n%s", s, ispis)
+				}
+			}
+			ispis.Reset()
+			n.z.csvWrite = true
+			if kod := uveziBP16(n.z, o); kod != 0 || !strings.HasPrefix(ispis.String(), "UPISANO. ") || redakaBP16(t, o, n.tablica) == 0 {
+				t.Fatalf("upis: kod %d, %d redaka\n%s", kod, redakaBP16(t, o, n.tablica), ispis)
+			}
+		})
+	}
+}
+
+// Naredba koja ne uspije vraća 1 i kaže što treba popraviti; prekinut upis
+// kaže i da se naredba smije ponoviti.
+func TestNaredbaUvozaBP16Greske(t *testing.T) {
+	o, ispis := ovisnostiBP16(t)
+	bezZbirke := zbirkeBP16()
+	delete(bezZbirke, "ustave")
+	for _, s := range []struct {
+		z      zastavice
+		poruke []string
+	}{
+		{zastavice{csvWrite: true, zastaviceBP16: zastaviceBP16{importBP16: true, bp16Dir: mapaBP16(t, bezZbirke)}},
+			[]string{"Uvoz iz BP16 nije dovršen: nema datoteke ", "ustave.json", "ponovi istu naredbu"}},
+		{zastavice{zastaviceBP16: zastaviceBP16{importBP16: true, directusEnv: filepath.Join(t.TempDir(), "nema.env")}},
+			[]string{"Uvoz iz BP16 nije pokrenut: ", "nema.env"}},
+	} {
+		zapisnik := dnevnikTesta(t)
+		if kod := uveziBP16(s.z, o); kod != 1 || ispis.Len() != 0 {
+			t.Errorf("kod %d, ispis %s", kod, ispis)
+		}
+		for _, p := range s.poruke {
+			if !strings.Contains(zapisnik.String(), p) {
+				t.Errorf("nema %q:\n%s", p, zapisnik.String())
+			}
+		}
+	}
+	// ključ za Directus traži se u korisnikovoj mapi kad put nije zadan
+	t.Setenv("HOME", t.TempDir())
+	zapisnik := dnevnikTesta(t)
+	if kod := uveziBP16(zastavice{zastaviceBP16: zastaviceBP16{importBP16: true}}, o); kod != 1 || !strings.Contains(zapisnik.String(), filepath.Join(".config", "gocop", "directus.env")) {
+		t.Errorf("bez ključa: kod %d\n%s", kod, zapisnik.String())
+	}
+	t.Setenv("HOME", "")
+	if kod := uveziBP16(zastavice{zastaviceBP16: zastaviceBP16{importBP16: true}}, o); kod != 1 {
+		t.Errorf("bez korisnikove mape: kod %d", kod)
+	}
+	// baza koja se ne da čitati
+	dnevnikTesta(t)
+	o.baza.Close()
+	if kod := uveziBP16(zastavice{zastaviceBP16: zastaviceBP16{importBP16Journals: true, bp16Dir: mapaBP16(t, zbirkeBP16())}}, o); kod != 1 {
+		t.Errorf("zatvorena baza: kod %d", kod)
+	}
+}

@@ -84,23 +84,27 @@ type ObilasciReport struct {
 	Dopunjeno                                           int // preneseni obilasci kojima su stigle fotografije, broje se i pod Postoje
 	Nepoznati                                           map[string]int
 	Upozorenja                                          []string // primjedbe na izvoz koje uvoz ne prekidaju
+	osobe                                               poOsobi
 	DryRun                                              bool
 }
 
 // Summary sažima izvješće u jedan redak
 func (r ObilasciReport) Summary() string {
-	return fmt.Sprintf("%d obilazaka: %d upisano, %d već postoji, %d preskočeno, %d bez poznatog vodočuvara; %d listova, %d s odgovorom, %d bez odgovora, %d fotografija, %d s ucrtanim obuhvatom",
-		r.Ukupno, r.Upisano, r.Postoje, r.Preskoceno, r.BezKorisnika, r.Listova, r.SOdgovorom, r.BezOdgovora, r.Slika, r.SObuhvatom) +
+	return fmt.Sprintf("%d obilazaka: %d %s, %d već postoji, %d preskočeno, %d bez poznatog vodočuvara; %d listova, %d s odgovorom, %d bez odgovora, %d fotografija, %d s ucrtanim obuhvatom",
+		r.Ukupno, r.Upisano, upisanoIliZaUpis(r.DryRun), r.Postoje, r.Preskoceno, r.BezKorisnika, r.Listova, r.SOdgovorom, r.BezOdgovora, r.Slika, r.SObuhvatom) +
 		fmt.Sprintf("; vrijeme: %d iz evidencije, %d iz arhive", r.VrijemeIzEvidencije, r.VrijemeIzArhive)
 }
+
+// PoOsobi je tablica upisanog po osobi i branjenom području
+func (r ObilasciReport) PoOsobi() []RedakOsobe { return r.osobe.retci() }
 
 // RunObilasci prenosi obilaske u zadatke i rekonstruirane dnevne listove.
 // Ponovni uvoz preskače ono što je već preneseno, osim fotografija koje
 // ranije nisu stigle, pa se smije ponavljati dok se stara evidencija ne
 // ugasi.
 func RunObilasci(ctx context.Context, src Source, deps ObilasciDeps) (ObilasciReport, error) {
-	rep := ObilasciReport{Nepoznati: map[string]int{}, DryRun: deps.DryRun}
-	u := &uvozObilazaka{deps: deps, rep: &rep, logf: zapisnik(deps.Log)}
+	rep := ObilasciReport{Nepoznati: map[string]int{}, DryRun: deps.DryRun, osobe: poOsobi{}}
+	u := &uvozObilazaka{deps: deps, rep: &rep, logf: zapisnik(deps.Log), prebrojeni: map[string]bool{}}
 	zbirke, upozorenja, err := procitaj(ctx, src, zbirkeObilazaka)
 	rep.Upozorenja = upozorenja
 	if err != nil {
@@ -126,6 +130,8 @@ type uvozObilazaka struct {
 	logf    func(string, ...any)
 	imena   map[string]string      // korisnici Directusa po oznaci
 	vrijeme map[string]vrijemeDana // vrijeme i vodostaji iz stare evidencije, po danu
+	// prebrojeni su listovi koje bi pregled otvorio, po osobi i danu
+	prebrojeni map[string]bool
 }
 
 // vrijemeZaList je vrijeme i vodostaji kakve je vodočuvar tog dana imao pred
@@ -261,17 +267,45 @@ func (u *uvozObilazaka) prenesi(ctx context.Context, o obilazakRow, k KorisnikUv
 	prilozi, bajtovi := fotografijeObilaska(ctx, u.deps, o, z.Izvor, z.ID, nil, u.logf)
 	u.rep.Slika += len(prilozi)
 	if u.deps.DryRun {
-		u.rep.Upisano++
-		return nil
+		if err := u.prebrojiList(ctx, o, k, z); err != nil {
+			return err
+		}
+	} else if err := u.upisi(ctx, o, k, z, prilozi, bajtovi); err != nil {
+		return err
 	}
+	u.rep.Upisano++
+	u.rep.osobe.redak(k.Ime, z.AreaID).Novo.dodaj(z.Za)
+	return nil
+}
+
+// upisi stavlja obilazak na list dana i sprema ga
+func (u *uvozObilazaka) upisi(ctx context.Context, o obilazakRow, k KorisnikUvoza, z *models.Zadatak, prilozi []models.PrilogLista, bajtovi [][]byte) error {
 	l, err := u.listDana(ctx, o, k, z)
 	if err != nil {
 		return err
 	}
-	if err := upisiObilazak(ctx, u.deps.Vodocuvar, l, z, prilozi, bajtovi); err != nil {
-		return err
+	return upisiObilazak(ctx, u.deps.Vodocuvar, l, z, prilozi, bajtovi)
+}
+
+// prebrojiList broji list koji bi uvoz otvorio i vrijeme koje bi na njega
+// upisao; vrijeme iz arhive pregled ne dohvaća, pa ga i ne broji
+func (u *uvozObilazaka) prebrojiList(ctx context.Context, o obilazakRow, k KorisnikUvoza, z *models.Zadatak) error {
+	kljuc := k.ID + "|" + o.Datum
+	if u.prebrojeni[kljuc] {
+		return nil
 	}
-	u.rep.Upisano++
+	u.prebrojeni[kljuc] = true
+	l, err := u.deps.Vodocuvar.ZaDan(ctx, k.ID, z.Za)
+	if err != nil {
+		return fmt.Errorf("list dana: %w", err)
+	}
+	if l != nil {
+		return nil
+	}
+	u.rep.Listova++
+	if u.vrijeme[o.Datum].Prilike != "" {
+		u.rep.VrijemeIzEvidencije++
+	}
 	return nil
 }
 
@@ -353,6 +387,7 @@ func staviFotografije(l *models.VodocuvarskiList, prilozi []models.PrilogLista) 
 // (Odluke (13. 10. 2026.)). Zadatak ostaje kakav jest.
 func (u *uvozObilazaka) dopuni(ctx context.Context, o obilazakRow, izvor string, z *models.Zadatak) error {
 	u.rep.Postoje++
+	u.rep.osobe.redak(u.imena[o.Dodijeljeno], z.AreaID).Postoji++
 	l, err := u.listObilaska(ctx, o, z)
 	if err != nil || l == nil {
 		return err

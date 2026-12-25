@@ -37,6 +37,7 @@ import (
 	"database/sql"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"math"
 	"os"
@@ -99,47 +100,57 @@ type ovisnostiUvozaBP16 struct {
 	djelatnici   *service.UserService
 	vode         *repository.WatercourseRepository
 	karta        web.KartaPostavke // za PDF rekonstruiranih prijava
+	ispis        io.Writer         // izvješće uvoza
 }
 
 // uveziBP16 je zaseban način rada: uveze iz Directusa (ili ranije skinutih
-// datoteka) i završi. Tijelo je premješteno iz main bez izmjena, pa ovisnosti
-// nose ista imena kao ondje.
+// datoteka), ispiše izvješće i završi. Bez -upisi samo ispiše što bi uvezao.
 func uveziBP16(z zastavice, o ovisnostiUvozaBP16) int {
-	src := izvorBP16(z)
+	src, err := izvorBP16(z)
+	if err != nil {
+		log.Printf("Uvoz iz BP16 nije pokrenut: %v", err)
+		return 1
+	}
+	uvezi := uveziLetveBP16
 	switch {
 	case z.importBP16Prijave:
-		return uveziPrijaveBP16(z, o, src)
+		uvezi = uveziPrijaveBP16
 	case z.importBP16Obilasci:
-		return uveziObilaskeBP16(z, o, src)
+		uvezi = uveziObilaskeBP16
 	case z.importBP16Journals:
-		return uveziDnevnikeBP16(z, o, src)
+		uvezi = uveziDnevnikeBP16
 	}
-	return uveziLetveBP16(z, o, src)
+	izvjesce, err := uvezi(z, o, src)
+	if err != nil {
+		log.Printf("Uvoz iz BP16 nije dovršen: %v", err)
+		if z.csvWrite && izvjesce != nil {
+			log.Printf("Do greške: %s. Upisano ostaje. Kad ukloniš uzrok, ponovi istu naredbu.", izvjesce.Summary())
+		}
+		return 1
+	}
+	_, _ = io.WriteString(o.ispis, izvjesce.Ispis()) // ispis u terminal; greška ispisa nema kamo
+	return 0
 }
 
 // izvorBP16 je Directus (adresa i ključ iz directus.env) ili mapa s ranije
-// skinutim datotekama (-bp16-mapa)
-func izvorBP16(z zastavice) bp16.Source {
-	var src bp16.Source
+// skinutim datotekama (-bp16-dir)
+func izvorBP16(z zastavice) (bp16.Source, error) {
 	if z.bp16Dir != "" {
-		src = bp16.DirSource{Dir: z.bp16Dir}
-	} else {
-		envPath := z.directusEnv
-		if envPath == "" {
-			home, _ := os.UserHomeDir()
-			envPath = filepath.Join(home, ".config", "gocop", "directus.env")
-		}
-		httpSrc, err := bp16.LoadEnv(envPath)
-		if err != nil {
-			log.Fatalf("Uvoz BP16: %v", err)
-		}
-		src = httpSrc
+		return bp16.DirSource{Dir: z.bp16Dir}, nil
 	}
-	return src
+	envPath := z.directusEnv
+	if envPath == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, err
+		}
+		envPath = filepath.Join(home, ".config", "gocop", "directus.env")
+	}
+	return bp16.LoadEnv(envPath)
 }
 
 // uveziPrijaveBP16 rekonstruira prijave s terena iz stare evidencije
-func uveziPrijaveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) int {
+func uveziPrijaveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Izvjesce, error) {
 	database, recorder, node, orgRepo, userRepo, userService := o.baza, o.knjiga, o.cvor, o.organizacija, o.korisnici, o.djelatnici
 	httpSrc, _ := src.(bp16.HTTPSource)
 	korisnici := map[string]bp16.KorisnikUvoza{}
@@ -173,28 +184,11 @@ func uveziPrijaveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) int {
 			return web.PDFPrijaveRekonstrukcija(context.Background(), p, slike, sek, area, o.karta)
 		},
 	})
-	ispisiUpozorenjaBP16(rep.Upozorenja)
-	if err != nil {
-		log.Fatalf("Uvoz prijava nije uspio: %v (do greške %s)", err, rep.Summary())
-	}
-	log.Printf("Uvoz prijava s terena: %s", rep.Summary())
-	for k, n := range rep.PoKorisniku {
-		log.Printf("  %s: %d", k, n)
-	}
-	for k, n := range rep.PoPodrucju {
-		log.Printf("  %s: %d", k, n)
-	}
-	for k, n := range rep.Nepoznati {
-		log.Printf("  nepoznato %q: %d", k, n)
-	}
-	if rep.DryRun {
-		log.Printf("Ništa nije upisano. Dodaj -upisi za upis rekonstruiranih prijava.")
-	}
-	return 0
+	return rep, err
 }
 
 // uveziObilaskeBP16 uveze zadatke i rekonstruirane listove obilazaka
-func uveziObilaskeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) int {
+func uveziObilaskeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Izvjesce, error) {
 	database, recorder, node, orgRepo, userRepo := o.baza, o.knjiga, o.cvor, o.organizacija, o.korisnici
 	httpSrc, _ := src.(bp16.HTTPSource)
 	korisnici := korisniciObilazaka(userRepo)
@@ -208,18 +202,7 @@ func uveziObilaskeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) int {
 		Korisnici: korisnici, Sektor: "B", Cvor: node.ID, Datoteka: datoteka,
 		SamoArhivirane: true, Meteo: meteo, DryRun: !z.csvWrite, Log: log.Printf,
 	})
-	ispisiUpozorenjaBP16(rep.Upozorenja)
-	if err != nil {
-		log.Fatalf("Uvoz obilazaka nije uspio: %v (do greške %s)", err, rep.Summary())
-	}
-	log.Printf("Uvoz obilazaka: %s", rep.Summary())
-	for k, n := range rep.Nepoznati {
-		log.Printf("  nepoznato %q: %d", k, n)
-	}
-	if rep.DryRun {
-		log.Printf("Ništa nije upisano. Dodaj -upisi za upis zadataka i rekonstruiranih listova.")
-	}
-	return 0
+	return rep, err
 }
 
 // korisniciObilazaka su vodočuvari po imenu iz stare evidencije, s područjem
@@ -285,57 +268,25 @@ func tekstPrilika(d *weather.Day) string {
 }
 
 // uveziDnevnikeBP16 rekonstruira dnevnike iz stare evidencije
-func uveziDnevnikeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) int {
+func uveziDnevnikeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Izvjesce, error) {
 	journalRepo, maintenanceRepo, structureRepo, userService, watercourseRepo := o.dnevnici, o.odrzavanje, o.objekti, o.djelatnici, o.vode
 	areas, err := userService.ListAreas("")
 	if err != nil {
-		log.Fatalf("Uvoz dnevnika: %v", err)
+		return nil, fmt.Errorf("čitanje područja: %w", err)
 	}
 	rep, err := bp16.RunJournals(context.Background(), src, bp16.JournalDeps{
 		Journals: journalRepo, Maintenance: maintenanceRepo, Waters: watercourseRepo, Structures: structureRepo,
 		Areas: areas, AreaID: 16, DryRun: !z.csvWrite,
 	})
-	ispisiUpozorenjaBP16(rep.Upozorenja)
-	if err != nil {
-		log.Fatalf("Uvoz dnevnika nije uspio: %v (do greške %s)", err, rep.Summary())
-	}
-	log.Printf("Uvoz dnevnika: %s", rep.Summary())
-	for _, l := range rep.NewLocations {
-		log.Printf("  nova lokacija: %s", l)
-	}
-	for k, n := range rep.PerYear {
-		log.Printf("  %s: %d novih upisa", k, n)
-	}
-	if rep.NoUser > 0 {
-		log.Printf("  upisa bez poznatog upisivača: %d", rep.NoUser)
-	}
-	if rep.DryRun {
-		log.Printf("Ništa nije upisano. Dodaj -upisi za upis rekonstruiranih dnevnika.")
-	}
-	return 0
+	return rep, err
 }
 
 // uveziLetveBP16 uveze očitanja letvi (i po želji objekte) iz stare evidencije
-func uveziLetveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) int {
+func uveziLetveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Izvjesce, error) {
 	readingRepo, stationRepo, structureRepo := o.ocitanja, o.postaje, o.objekti
 	rep, err := bp16.Run(context.Background(), src, bp16.Deps{
 		Readings: readingRepo, Stations: stationRepo, Structures: structureRepo, Log: log.Printf,
 		DryRun: !z.csvWrite, StvoriObjekte: z.bp16Objekti,
 	})
-	ispisiUpozorenjaBP16(rep.Upozorenja)
-	if err != nil {
-		log.Fatalf("Uvoz BP16 nije uspio: %v (do greške %s)", err, rep.Summary())
-	}
-	log.Printf("Uvoz BP16 gotov: %s", rep.Summary())
-	for _, r := range rep.PopisBezLetve() {
-		log.Printf("  bez letve u goCOP-u, vodostaj nije upisan: %s", r)
-	}
-	return 0
-}
-
-// ispisiUpozorenjaBP16 ispiše primjedbe na izvoz koje uvoz ne prekidaju
-func ispisiUpozorenjaBP16(upozorenja []string) {
-	for _, u := range upozorenja {
-		log.Printf("Upozorenje: %s", u)
-	}
+	return rep, err
 }

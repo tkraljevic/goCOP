@@ -143,7 +143,7 @@ func TestUvozBP16StvaraObjekteNaLetvama(t *testing.T) {
 		if rep.Fetched != 3 || rep.Inserted != 3 || rep.Skipped != 0 {
 			t.Errorf("izvješće: %+v", rep)
 		}
-		if rep.Unmapped["neispravan datum"] != 3 || rep.Unmapped["ustava:77"] != 1 || rep.Unmapped["vodomjer:1"] != 1 || len(rep.Unmapped) != 3 {
+		if rep.Unmapped["neispravan datum"] != 3 || rep.Unmapped["ustava 77, bez naziva u BP16"] != 1 || rep.Unmapped["vodomjer „Dunav - Tikveš” (1)"] != 1 || len(rep.Unmapped) != 3 {
 			t.Errorf("nepreslikano: %v", rep.Unmapped)
 		}
 		if strings.Join(rep.DopunjeneVeze, "; ") != strings.Join(dopunjene, "; ") {
@@ -244,7 +244,7 @@ func TestUvozBP16BezStvaranjaObjekata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Inserted != 1 || len(rep.NoviObjekti) != 0 || len(rep.DopunjeneVeze) != 0 || rep.Unmapped["crpna_stanica:3"] != 1 || rep.Unmapped["ustava:2"] != 2 {
+	if rep.Inserted != 1 || len(rep.NoviObjekti) != 0 || len(rep.DopunjeneVeze) != 0 || rep.Unmapped["crpna stanica „CS Zmajevac” (3)"] != 1 || rep.Unmapped["ustava „Ustava Kopačevo” (2)"] != 2 {
 		t.Errorf("izvješće: %+v", rep)
 	}
 	if z := strings.Join(zapisnik, "\n"); !strings.Contains(z, "Uvoz BP16: crpna stanica „ CS Puškaš “ nema objekt u registru — očitanja se preskaču") ||

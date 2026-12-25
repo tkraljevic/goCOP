@@ -57,15 +57,19 @@ type PrijaveReport struct {
 	Ukupno, Upisano, Postoje, BezKorisnika, BezPodrucja int
 	Slika, Skenova, Nacrta                              int
 	Dopunjeno                                           int // prenesene prijave kojima su stigle fotografije, broje se i pod Postoje
-	PoKorisniku, PoPodrucju, Nepoznati                  map[string]int
+	Nepoznati                                           map[string]int
+	osobe                                               poOsobi
 	Upozorenja                                          []string // primjedbe na izvoz koje uvoz ne prekidaju
 	DryRun                                              bool
 }
 
+// PoOsobi je tablica upisanog po osobi i branjenom području
+func (r PrijaveReport) PoOsobi() []RedakOsobe { return r.osobe.retci() }
+
 // Summary sažima izvješće u jedan redak
 func (r PrijaveReport) Summary() string {
-	return fmt.Sprintf("%d obavijesti: %d upisano, %d već postoji, %d bez poznatog vodočuvara, %d bez područja; %d slika, %d skenova, %d nacrta",
-		r.Ukupno, r.Upisano, r.Postoje, r.BezKorisnika, r.BezPodrucja, r.Slika, r.Skenova, r.Nacrta)
+	return fmt.Sprintf("%d obavijesti: %d %s, %d već postoji, %d bez poznatog vodočuvara, %d bez područja; %d slika, %d skenova, %d nacrta",
+		r.Ukupno, r.Upisano, upisanoIliZaUpis(r.DryRun), r.Postoje, r.BezKorisnika, r.BezPodrucja, r.Slika, r.Skenova, r.Nacrta)
 }
 
 // obavijestRow je zapis zbirke obavijesti_sa_terena
@@ -149,7 +153,7 @@ func vodePoOznaci(zbirke procitano) map[int]string {
 
 // RunPrijave uvozi obavijesti s terena
 func RunPrijave(ctx context.Context, src Source, deps PrijaveDeps) (PrijaveReport, error) {
-	rep := PrijaveReport{DryRun: deps.DryRun, PoKorisniku: map[string]int{}, PoPodrucju: map[string]int{}, Nepoznati: map[string]int{}}
+	rep := PrijaveReport{DryRun: deps.DryRun, Nepoznati: map[string]int{}, osobe: poOsobi{}}
 	u := &uvozPrijava{deps: deps, rep: &rep, logf: zapisnik(deps.Log), brojevi: map[int]int{}}
 	zbirke, upozorenja, err := procitaj(ctx, src, zbirkePrijava)
 	rep.Upozorenja = upozorenja
@@ -225,13 +229,14 @@ func (u *uvozPrijava) uvezi(ctx context.Context, o obavijestRow) error {
 	if err := u.numeriraj(ctx, p); err != nil {
 		return err
 	}
-	u.rep.PoKorisniku[p.Ime]++
-	u.rep.PoPodrucju[fmt.Sprintf("BP %d (%s)", p.AreaID, o.Podrucje)]++
 	if u.deps.DryRun {
 		u.prebroji(o)
-		return nil
+	} else if err := u.prenesi(ctx, o, izvor, p); err != nil {
+		return err
 	}
-	return u.prenesi(ctx, o, izvor, p)
+	u.rep.Upisano++
+	u.rep.osobe.redak(p.Ime, p.AreaID).Novo.dodaj(p.Datum)
+	return nil
 }
 
 // prijava slaže prijavu iz obavijesti; nil kad se ne zna vodočuvar,
@@ -366,7 +371,6 @@ func (u *uvozPrijava) prebroji(o obavijestRow) {
 	if o.Datoteka != "" {
 		u.rep.Skenova++
 	}
-	u.rep.Upisano++
 }
 
 // slikeObavijesti su oznake fotografija obavijesti u Directusu, redom
@@ -385,12 +389,7 @@ func (u *uvozPrijava) prenesi(ctx context.Context, o obavijestRow, izvor string,
 	slike := u.fotografije(ctx, o, izvor)
 	staviSlike(p, slike)
 	u.rep.Slika += len(slike)
-	sken := u.sken(ctx, o)
-	if err := u.spremi(ctx, o.ID, p, slike, sken); err != nil {
-		return err
-	}
-	u.rep.Upisano++
-	return nil
+	return u.spremi(ctx, o.ID, p, slike, u.sken(ctx, o))
 }
 
 // slikaUvoza je fotografija obavijesti, opisana za prijavu, sa smanjenim
@@ -561,6 +560,7 @@ func (u *uvozPrijava) izvornik(p *models.PrijavaSTerena, slike []slikaUvoza, ske
 // izvornik mora nositi i njih.
 func (u *uvozPrijava) dopuni(ctx context.Context, o obavijestRow, izvor string, p *models.PrijavaSTerena) error {
 	u.rep.Postoje++
+	u.rep.osobe.redak(p.Ime, p.AreaID).Postoji++
 	if !u.trebaDopunu(o, izvor, p) {
 		return nil
 	}

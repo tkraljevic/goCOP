@@ -214,6 +214,8 @@ type Report struct {
 	Prazno      int
 	Unmapped    map[string]int
 	Upozorenja  []string // primjedbe na izvoz koje uvoz ne prekidaju
+	DryRun      bool     // pregled: ništa nije upisano
+	poLetvi     map[kljucLetve]*RedakLetve
 	NewStations []string
 	NoviObjekti []string
 	// DopunjeniPogoni su crpne stanice kojima su prazni kapacitet, vodostaji
@@ -404,7 +406,7 @@ func sourceFor(note string) string {
 // Run izvodi uvoz: pročita šifrarnike, preslika ih na naše registre, pa
 // očitanja upiše u serijama po 1000 s verzijama u knjizi
 func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
-	rep := Report{Unmapped: map[string]int{}, BezLetve: map[string]int{}}
+	rep := Report{Unmapped: map[string]int{}, BezLetve: map[string]int{}, DryRun: deps.DryRun, poLetvi: map[kljucLetve]*RedakLetve{}}
 	logf := deps.Log
 	if logf == nil {
 		logf = func(string, ...any) {}
@@ -431,8 +433,9 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 	}
 	objekti := map[string]models.Structure{}
 	letvaPoImenu := map[string]string{}
-	kote := map[string]bool{}
+	kote, opisi := map[string]bool{}, map[string]string{}
 	for _, l := range letve {
+		opisi[l.ID.String()] = opisLetve(l)
 		letvaPoImenu[strings.ToLower(strings.TrimSpace(l.Name))] = l.ID.String()
 		kote[l.ID.String()] = l.KotaNM
 	}
@@ -497,7 +500,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 		return rep, err
 	}
 
-	gaugeMap := map[int]string{}
+	gaugeMap, nazivi := map[int]string{}, map[string]string{}
 	for _, g := range gaugeLookup {
 		spec, ok := gaugeStations[strings.TrimSpace(g.Naziv)]
 		if !ok {
@@ -526,9 +529,11 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 				}
 			}
 			rep.NewStations = append(rep.NewStations, spec.Name)
+			opisi[st.ID.String()] = opisLetve(*st) + ", NOVA"
 			logf("Uvoz BP16: stvorena postaja „%s“ (%s)", spec.Name, spec.Code)
 		}
 		gaugeMap[g.ID] = st.ID.String()
+		nazivi[st.ID.String()] = g.Naziv
 	}
 
 	existing, err := deps.Readings.ExistingIDs(ctx, models.ReadingOriginBP16)
@@ -536,13 +541,13 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 		return rep, err
 	}
 
-	u := &uvozOcitanja{ctx: ctx, deps: deps, rep: &rep, kote: kote, objekti: objekti, postojeca: existing}
+	u := &uvozOcitanja{ctx: ctx, deps: deps, rep: &rep, kote: kote, objekti: objekti, postojeca: existing, letve: opisi, nazivi: nazivi}
 
 	// 1. Crpne stanice
 	for _, r := range redovi[csRow](zbirke, "vodostaji_na_crpnim_stanicama") {
 		sid, ok := csMap[r.CS]
 		if !ok {
-			rep.Unmapped["crpna_stanica:"+strconv.Itoa(r.CS)]++
+			rep.Unmapped[opisNepoznatog("crpna stanica", r.CS, csLookup)]++
 			continue
 		}
 		at, err := measured(r.Datum, r.Vrijeme)
@@ -568,7 +573,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 	for _, r := range redovi[ustavaRow](zbirke, "vodostaji_na_ustavama") {
 		sid, ok := ustavaMap[r.Ustava]
 		if !ok {
-			rep.Unmapped["ustava:"+strconv.Itoa(r.Ustava)]++
+			rep.Unmapped[opisNepoznatog("ustava", r.Ustava, ustavaLookup)]++
 			continue
 		}
 		at, err := measured(r.Datum, r.Vrijeme)
@@ -594,7 +599,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 	for _, r := range redovi[ostaliRow](zbirke, "ostali_vodostaji") {
 		sid, ok := gaugeMap[r.Vodomjer]
 		if !ok {
-			rep.Unmapped["vodomjer:"+strconv.Itoa(r.Vodomjer)]++
+			rep.Unmapped[opisNepoznatog("vodomjer", r.Vodomjer, gaugeLookup)]++
 			continue
 		}
 		at, err := measured(r.Datum, r.Vrijeme)
@@ -620,28 +625,6 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 	return rep, nil
 }
 
-// procijeniRaspon broji što će iz serije odbaciti zajednička provjera
-// raspona, ista koju serija prolazi pri upisu (models.OcistiOcitanje):
-// vrijednosti izvan raspona i zapise koji zato ne bi bili upisani. Serija
-// se ne dira.
-func procijeniRaspon(batch []models.Reading, kote map[string]bool, sada time.Time) (izvan, odbaceno int) {
-	for _, rd := range batch {
-		odbacene, upisati := models.OcistiOcitanje(&rd, kote[rd.StationID], sada)
-		izvan += len(odbacene)
-		if !upisati {
-			odbaceno++
-		}
-	}
-	return izvan, odbaceno
-}
-
-// dodajRaspon pribraja izvješću vrijednosti izvan raspona i zapise koji
-// zato nisu upisani
-func (r *Report) dodajRaspon(izvan, odbaceno int) {
-	r.IzvanRaspona += izvan
-	r.Odbaceno += odbaceno
-}
-
 // opisRaspona je dio sažetka o odbačenom izvan raspona; prazan kad ga nema
 func (r Report) opisRaspona() string {
 	if r.IzvanRaspona == 0 {
@@ -652,7 +635,7 @@ func (r Report) opisRaspona() string {
 
 // Summary je jedan redak izvješća za dnevnik
 func (r Report) Summary() string {
-	s := fmt.Sprintf("pročitano %d, upisano %d, već postojalo %d", r.Fetched, r.Inserted, r.Skipped) + r.opisRaspona() + r.opisBezLetve()
+	s := fmt.Sprintf("pročitano %d, %s %d, već postojalo %d", r.Fetched, upisanoIliZaUpis(r.DryRun), r.Inserted, r.Skipped) + r.opisRaspona() + r.opisBezLetve()
 	if len(r.NewStations) > 0 {
 		s += ", nove postaje: " + strings.Join(r.NewStations, ", ")
 	}
@@ -670,11 +653,7 @@ func (r Report) Summary() string {
 		}
 	}
 	if len(r.Unmapped) > 0 {
-		var parts []string
-		for k, v := range r.Unmapped {
-			parts = append(parts, fmt.Sprintf("%s (%d)", k, v))
-		}
-		s += ", preskočeno bez veze: " + strings.Join(parts, ", ")
+		s += ", preskočeno bez veze: " + strings.Join(brojevi(r.Unmapped), ", ")
 	}
 	return s
 }

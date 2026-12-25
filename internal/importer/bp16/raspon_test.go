@@ -3,6 +3,7 @@ package bp16
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -173,7 +174,7 @@ func TestUvozBP16PregledIUvozBrojeOdbaceneIzvanRaspona(t *testing.T) {
 		{"id": 31, "crpna_stanica": 1, "datum": "2026-09-05", "vrijeme": "07:00:00", "vodostaj": 21500, "napomena": "Očitao Pero Perić."},
 		{"id": 32, "crpna_stanica": 1, "datum": "2026-09-06", "vrijeme": "07:00:00", "vodostaj": 21600, "ag_1": 3},
 	})
-	const sazetak = "pročitano 3, upisano 1, već postojalo 0, nije upisano zbog raspona 2 (vrijednosti izvan raspona 2)"
+	const sazetak = "pročitano 3, %s 1, već postojalo 0, nije upisano zbog raspona 2 (vrijednosti izvan raspona 2)"
 
 	// pregled: objekt CS Primjerica već postoji, ništa se ne upisuje
 	if _, err := Run(ctx, DirSource{Dir: p.dir}, p.deps); err != nil {
@@ -188,7 +189,7 @@ func TestUvozBP16PregledIUvozBrojeOdbaceneIzvanRaspona(t *testing.T) {
 	if err != nil || rep.Inserted != 1 || rep.Odbaceno != 2 || rep.IzvanRaspona != 2 {
 		t.Fatalf("pregled: %+v, %v", rep, err)
 	}
-	if !strings.HasPrefix(rep.Summary(), sazetak) {
+	if !strings.HasPrefix(rep.Summary(), fmt.Sprintf(sazetak, "za upis")) {
 		t.Errorf("sažetak pregleda: %s", rep.Summary())
 	}
 	var n int
@@ -200,7 +201,7 @@ func TestUvozBP16PregledIUvozBrojeOdbaceneIzvanRaspona(t *testing.T) {
 	if err != nil || rep.Inserted != 1 || rep.Odbaceno != 2 || rep.IzvanRaspona != 2 {
 		t.Fatalf("uvoz: %+v, %v", rep, err)
 	}
-	if !strings.HasPrefix(rep.Summary(), sazetak) {
+	if !strings.HasPrefix(rep.Summary(), fmt.Sprintf(sazetak, "upisano")) {
 		t.Errorf("sažetak uvoza: %s", rep.Summary())
 	}
 	// uvoz bez ičega izvan raspona sažetak ne produljuje

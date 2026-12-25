@@ -142,8 +142,8 @@ func TestUvozObilazaka(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !rep.DryRun || rep.Ukupno != 7 || rep.Upisano != 4 || rep.Preskoceno != 1 || rep.BezKorisnika != 1 || rep.Listova != 0 ||
-		rep.SOdgovorom != 2 || rep.BezOdgovora != 2 || rep.Slika != 1 || rep.SObuhvatom != 1 || rep.VrijemeIzEvidencije != 0 {
+	if !rep.DryRun || rep.Ukupno != 7 || rep.Upisano != 4 || rep.Preskoceno != 1 || rep.BezKorisnika != 1 || rep.Listova != 3 ||
+		rep.SOdgovorom != 2 || rep.BezOdgovora != 2 || rep.Slika != 1 || rep.SObuhvatom != 1 || rep.VrijemeIzEvidencije != 1 {
 		t.Fatalf("suhi prolaz: %+v", rep)
 	}
 	if rep.Nepoznati["Netko Nepoznat"] != 1 || rep.Nepoznati["datum 10.05.2025."] != 1 || len(rep.Nepoznati) != 2 {

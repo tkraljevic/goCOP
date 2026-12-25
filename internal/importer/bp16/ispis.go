@@ -1,0 +1,140 @@
+package bp16
+
+import (
+	"fmt"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+	"text/tabwriter"
+
+	"gocop/internal/models"
+)
+
+// Ispis izvješća na zaslon. Prvi redak uvijek kaže je li ovo pregled ili je
+// upisano, jer su brojevi u oba slučaja isti.
+
+// Izvjesce je izvješće jednog od četiriju uvoza
+type Izvjesce interface {
+	Summary() string
+	Ispis() string
+}
+
+// naslovIzvjesca kaže što je uvezeno i je li upisano
+func naslovIzvjesca(sto string, pregled bool) string {
+	if pregled {
+		return "PREGLED, ništa nije upisano. " + sto + ". Za upis ponovi naredbu s -upisi.\n"
+	}
+	return "UPISANO. " + sto + ".\n"
+}
+
+// upisanoIliZaUpis je riječ uz broj novih zapisa
+func upisanoIliZaUpis(pregled bool) string {
+	if pregled {
+		return "za upis"
+	}
+	return "upisano"
+}
+
+// Ispis je izvješće uvoza očitanja: sažetak, tablica po letvi i popis onoga
+// što se preskače ili stvara
+func (r Report) Ispis() string {
+	var b strings.Builder
+	b.WriteString(naslovIzvjesca("Vodostaji iz BP16", r.DryRun) + r.Summary() + "\n\n")
+	retci := [][]string{{"NAZIV U BP16", "LETVA U goCOP-u", "PROČITANO", "VEĆ POSTOJI", strings.ToUpper(upisanoIliZaUpis(r.DryRun)), "OD – DO", "NAJMANJE – NAJVIŠE"}}
+	for _, l := range r.PoLetvi() {
+		retci = append(retci, []string{l.Naziv, l.Letva, strconv.Itoa(l.Procitano), strconv.Itoa(l.Postoji), strconv.Itoa(l.Novo.Broj),
+			razdoblje(l.Novo), rasponCm(l.Najmanje, l.Najvise)})
+	}
+	tablica(&b, retci)
+	popis(&b, "Preskočeno, nije u goCOP-u", brojevi(r.Unmapped))
+	popis(&b, "Nova letva u goCOP-u", r.NewStations)
+	popis(&b, "Nov objekt u goCOP-u", r.NoviObjekti)
+	popis(&b, "Objekt dobiva letvu", r.DopunjeneVeze)
+	popis(&b, "Crpna stanica dobiva podatke o pogonu", r.DopunjeniPogoni)
+	popis(&b, "Letva dobiva kotu nule", r.DopunjeneKote)
+	popis(&b, "Upozorenje", r.Upozorenja)
+	return b.String()
+}
+
+// Ispis je izvješće uvoza obilazaka: sažetak i tablica po osobi i području
+func (r ObilasciReport) Ispis() string {
+	return ispisPoOsobi("Obilasci iz BP16", r.DryRun, r.Summary(), r.PoOsobi(), r.Nepoznati, r.Upozorenja)
+}
+
+// Ispis je izvješće uvoza prijava: sažetak i tablica po osobi i području
+func (r PrijaveReport) Ispis() string {
+	return ispisPoOsobi("Prijave s terena iz BP16", r.DryRun, r.Summary(), r.PoOsobi(), r.Nepoznati, r.Upozorenja)
+}
+
+func ispisPoOsobi(sto string, pregled bool, sazetak string, osobe []RedakOsobe, preskoceno map[string]int, upozorenja []string) string {
+	var b strings.Builder
+	b.WriteString(naslovIzvjesca(sto, pregled) + sazetak + "\n\n")
+	retci := [][]string{{"OSOBA", "PODRUČJE", "VEĆ POSTOJI", strings.ToUpper(upisanoIliZaUpis(pregled)), "OD – DO"}}
+	for _, o := range osobe {
+		retci = append(retci, []string{o.Ime, fmt.Sprintf("BP %d", o.Podrucje), strconv.Itoa(o.Postoji), strconv.Itoa(o.Novo.Broj), razdoblje(o.Novo)})
+	}
+	tablica(&b, retci)
+	popis(&b, "Preskočeno", brojevi(preskoceno))
+	popis(&b, "Upozorenje", upozorenja)
+	return b.String()
+}
+
+// Ispis je izvješće uvoza dnevnika: sažetak, broj po godini i nove lokacije
+func (r JournalReport) Ispis() string {
+	var b strings.Builder
+	b.WriteString(naslovIzvjesca("Dnevnici održavanja iz BP16", r.DryRun) + r.Summary() + "\n")
+	popis(&b, "Novih upisa po dnevniku", brojevi(r.PerYear))
+	popis(&b, "Nova lokacija", r.NewLocations)
+	if r.NoUser > 0 {
+		popis(&b, "Upisa bez poznatog upisivača", []string{strconv.Itoa(r.NoUser)})
+	}
+	popis(&b, "Upozorenje", r.Upozorenja)
+	return b.String()
+}
+
+// tablica piše retke poravnate u stupce; prvi redak je zaglavlje, a bez
+// ijednog drugog tablice nema
+func tablica(b *strings.Builder, retci [][]string) {
+	if len(retci) < 2 {
+		return
+	}
+	t := tabwriter.NewWriter(b, 0, 0, 2, ' ', 0)
+	for _, r := range retci {
+		_, _ = io.WriteString(t, strings.Join(r, "\t")+"\n") // piše u memoriju, greške nema
+	}
+	_ = t.Flush() // isto
+}
+
+// popis piše svaku stavku u svoj redak pod zajedničkim naslovom
+func popis(b *strings.Builder, naslov string, stavke []string) {
+	for _, s := range stavke {
+		b.WriteString(naslov + ": " + s + "\n")
+	}
+}
+
+// brojevi su „naziv: broj” po abecedi
+func brojevi(m map[string]int) []string {
+	out := make([]string, 0, len(m))
+	for k, n := range m {
+		out = append(out, fmt.Sprintf("%s: %d", k, n))
+	}
+	slices.Sort(out)
+	return out
+}
+
+// razdoblje je „1. 5. 2025. – 3. 6. 2025.”; crtica kad nema ničeg novog
+func razdoblje(n Novo) string {
+	if n.Broj == 0 {
+		return "–"
+	}
+	return n.Od.In(models.Zagreb).Format("2. 1. 2006.") + " – " + n.Do.In(models.Zagreb).Format("2. 1. 2006.")
+}
+
+// rasponCm je „-20 do 310 cm”; crtica kad nema vodostaja
+func rasponCm(najmanje, najvise *int) string {
+	if najmanje == nil {
+		return "–"
+	}
+	return fmt.Sprintf("%d do %d cm", *najmanje, *najvise)
+}

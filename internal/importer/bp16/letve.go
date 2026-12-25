@@ -3,7 +3,6 @@ package bp16
 import (
 	"context"
 	"fmt"
-	"slices"
 	"time"
 
 	"gocop/internal/models"
@@ -18,20 +17,30 @@ type uvozOcitanja struct {
 	kote      map[string]bool             // letve koje vode kotu u cm n. m.
 	objekti   map[string]models.Structure // objekti iz evidencije, s letvama
 	postojeca map[string]bool             // već uvezena očitanja
+	letve     map[string]string           // naziv i šifra letve po oznaci, za tablicu
+	nazivi    map[string]string           // naziv vodomjera u BP16 po oznaci letve
 	serija    []models.Reading
+	udjeliIz  [][]udio // retci tablice za očitanja serije, istim redom
 }
 
 // dodaj pripremi očitanje za upis, a punu seriju odmah upiše
 func (u *uvozOcitanja) dodaj(rd models.Reading) error {
 	u.rep.Fetched++
+	udjeli := u.udjeli(&rd)
+	for _, d := range udjeli {
+		d.redak.Procitano++
+	}
 	if u.postojeca[rd.ID.String()] {
 		u.rep.Skipped++
+		for _, d := range udjeli {
+			d.redak.Postoji++
+		}
 		return nil
 	}
 	if !u.samoNaLetve(&rd) {
 		return nil
 	}
-	u.serija = append(u.serija, rd)
+	u.serija, u.udjeliIz = append(u.serija, rd), append(u.udjeliIz, udjeli)
 	if len(u.serija) >= 1000 {
 		return u.upisi()
 	}
@@ -43,22 +52,42 @@ func (u *uvozOcitanja) dodaj(rd models.Reading) error {
 // uspjelog upisa. Pregled ne upisuje ništa, ali broji kao da upisuje: bez
 // zapisa koje bi provjera raspona odbacila.
 func (u *uvozOcitanja) upisi() error {
-	serija := u.serija
-	u.serija = nil
+	serija, udjeli := u.serija, u.udjeliIz
+	u.serija, u.udjeliIz = nil, nil
 	if len(serija) == 0 {
 		return nil
 	}
-	izvan, odbaceno := procijeniRaspon(serija, u.kote, time.Now())
-	upisano := len(serija) - odbaceno
+	upisano := 0
 	if !u.deps.DryRun {
 		var err error
 		if upisano, err = u.deps.Readings.UveziPrekoObjekta(u.ctx, serija); err != nil {
 			return err
 		}
 	}
+	prolazi := u.prebroji(serija, udjeli, time.Now())
+	if u.deps.DryRun {
+		upisano = prolazi
+	}
 	u.rep.Inserted += upisano
-	u.rep.dodajRaspon(izvan, odbaceno)
 	return nil
+}
+
+// prebroji pribraja izvješću vrijednosti izvan raspona, zapise koji zato
+// nisu upisani i, u tablicu, ono što je upisano. Raspon ocjenjuje istim
+// pravilom kao upis (OcistiOcitanje), pa pregled daje iste brojeve kao uvoz.
+// Vraća koliko očitanja prolazi.
+func (u *uvozOcitanja) prebroji(serija []models.Reading, udjeli [][]udio, sada time.Time) (prolazi int) {
+	for i, rd := range serija {
+		odbacene, upisati := models.OcistiOcitanje(&rd, u.kote[rd.StationID], sada)
+		u.rep.IzvanRaspona += len(odbacene)
+		if !upisati {
+			u.rep.Odbaceno++
+			continue
+		}
+		prolazi++
+		upisan(&rd, udjeli[i])
+	}
+	return prolazi
 }
 
 // samoNaLetve makne s očitanja objekta vodostaj strane koja u goCOP-u nema
@@ -113,15 +142,4 @@ func (r Report) opisBezLetve() string {
 		return ""
 	}
 	return fmt.Sprintf(", vodostaja bez letve u goCOP-u %d (zapisa bez ičega drugog %d)", n, r.Prazno)
-}
-
-// PopisBezLetve su strane objekata bez letve u goCOP-u i koliko im vodostaja
-// zato nije upisano, po abecedi
-func (r Report) PopisBezLetve() []string {
-	var out []string
-	for strana, n := range r.BezLetve {
-		out = append(out, fmt.Sprintf("%s: %d", strana, n))
-	}
-	slices.Sort(out)
-	return out
 }
