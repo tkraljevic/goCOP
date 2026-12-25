@@ -99,6 +99,7 @@ type StationPageData struct {
 	// VisiVrh je kulminacija koju pojedinačna dojava drži iznad spojenog niza.
 	// Stoji uz krajnosti kao upozorenje, ne kao vrijednost za upis.
 	VisiVrh        *models.VisiVrh
+	PostojecaLetva *models.Station
 	IsEdit         bool
 	SuccessMessage string
 	ErrorMessage   string
@@ -628,9 +629,27 @@ func (h *StationsHandler) ShowStationForm(w http.ResponseWriter, r *http.Request
 	data.TelemetrijaRacun = h.racunHidroView(r.Context(), data.Station.Code)
 	data.TelemetrijaMoguca = data.TelemetrijaRacun != ""
 	data.IzborPracenja = izborPracenja(h.sektoriIPodrucja())
+	data.PostojecaLetva = h.postojecaLetvaObrasca(r, data)
 	if err := h.tmplForm.ExecuteTemplate(w, "station_form.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// postojecaLetvaObrasca vraća postojeću letvu kad je unos nove odbijen jer
+// letva s tom šifrom već postoji, a osoba je smije vidjeti.
+func (h *StationsHandler) postojecaLetvaObrasca(r *http.Request, data StationPageData) *models.Station {
+	if data.IsEdit || data.ErrorMessage == "" || !smijeVidjetiLetvu(r) {
+		return nil
+	}
+	id, err := uuid.Parse(strings.TrimSpace(r.URL.Query().Get("postojeca")))
+	if err != nil {
+		return nil
+	}
+	st, err := h.stationService.GetStation(r.Context(), id)
+	if err != nil {
+		return nil
+	}
+	return st
 }
 
 // racunHidroView javlja kojim se računom ova letva smije čitati s

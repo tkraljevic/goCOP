@@ -2,10 +2,12 @@ package service_test
 
 import (
 	"context"
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
 
 	"github.com/google/uuid"
-	"path/filepath"
-	"testing"
 
 	"gocop/internal/db"
 	"gocop/internal/ledger"
@@ -393,5 +395,53 @@ func TestPolozajLetveBezBaze(t *testing.T) {
 	}
 	if err := svc.PostaviPolozaj(context.Background(), globalAdmin(), uuid.New(), 45.5, 18.5); err == nil {
 		t.Error("zatvorena baza mora javiti grešku")
+	}
+}
+
+// Nova letva s istom šifrom (izvedenom iz naziva ili izričitom) vraća poruku na
+// hrvatskom da je letva već upisana, nikad englesku poruku baze (UNIQUE constraint).
+func TestNovaLetvaDvaputHrvatskaPoruka(t *testing.T) {
+	svc, repo := setupStationTestServices(t)
+	ctx := context.Background()
+
+	prva := &models.Station{Name: "Bukovica Nova"}
+	if err := svc.CreateStation(ctx, globalAdmin(), prva, ""); err != nil {
+		t.Fatalf("prvi upis: %v", err)
+	}
+	druga := &models.Station{Name: "Bukovica Nova"}
+	err := svc.CreateStation(ctx, globalAdmin(), druga, "")
+	if err == nil {
+		t.Fatal("drugi upis iste letve morao je vratiti grešku")
+	}
+	if strings.Contains(err.Error(), "UNIQUE") || strings.Contains(err.Error(), "constraint") {
+		t.Errorf("poruka baze na engleskom umjesto objašnjenja: %v", err)
+	}
+	if !strings.Contains(err.Error(), "već je upisana") {
+		t.Errorf("očekivana poruka da je letva već upisana, dobiveno: %v", err)
+	}
+	// I izravan sudar u repozitoriju (utrka dva istodobna upisa) ne smije
+	// vratiti englesku poruku baze.
+	errRepo := repo.CreateStation(ctx, &models.Station{Code: prva.Code, Name: "Bukovica Nova"})
+	if !errors.Is(errRepo, repository.ErrPostajaVecPostoji) {
+		t.Errorf("repozitorij: očekivano ErrPostajaVecPostoji, dobiveno %v", errRepo)
+	}
+	var postoji *service.GreskaPostajaPostoji
+	if !errors.Is(err, service.ErrPostajaVecPostoji) || !errors.As(err, &postoji) || postoji.Postaja == nil || postoji.Postaja.ID != prva.ID {
+		t.Errorf("GreskaPostajaPostoji: %T %v", err, err)
+	}
+	if err := svc.ProvjeriNovuSifru(ctx, nil); err != nil {
+		t.Errorf("nil letva: %v", err)
+	}
+	if err := svc.ProvjeriNovuSifru(ctx, &models.Station{}); err != nil {
+		t.Errorf("prazna letva: %v", err)
+	}
+	if got := service.SifraNoveLetve("  moja-sifra  ", "Drugo"); got != "moja-sifra" {
+		t.Errorf("SifraNoveLetve: %q", got)
+	}
+	if got := (&service.GreskaPostajaPostoji{Sifra: "abc"}).Error(); !strings.Contains(got, "abc") {
+		t.Errorf("poruka samo sa šifrom: %q", got)
+	}
+	if got := (&service.GreskaPostajaPostoji{}).Error(); !strings.Contains(got, "već je upisana") {
+		t.Errorf("opća poruka: %q", got)
 	}
 }

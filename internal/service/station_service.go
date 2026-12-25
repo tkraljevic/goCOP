@@ -173,16 +173,75 @@ func (s *StationService) CreateStation(ctx context.Context, perms *models.UserPe
 		return err
 	}
 
-	if strings.TrimSpace(station.Code) == "" {
-		station.Code = hydro.Slug(station.Name)
-	}
+	station.Code = SifraNoveLetve(station.Code, station.Name)
 	preispitajPregled(station)
 
-	if err := s.stationRepo.CreateStation(ctx, station); err != nil {
+	return s.upisiNovuLetvu(ctx, station)
+}
+
+// upisiNovuLetvu sprema novu letvu u bazu i sudar jedinstvene šifre (utrka dva
+// istodobna upisa) pretvara u GreskaPostajaPostoji na hrvatskom.
+func (s *StationService) upisiNovuLetvu(ctx context.Context, station *models.Station) error {
+	err := s.stationRepo.CreateStation(ctx, station)
+	if errors.Is(err, repository.ErrPostajaVecPostoji) {
+		existing, gerr := s.stationRepo.GetStationByCode(ctx, station.Code)
+		if gerr != nil {
+			existing = nil
+		}
+		return &GreskaPostajaPostoji{Postaja: existing, Sifra: station.Code}
+	}
+	return err
+}
+
+// ErrPostajaVecPostoji: u registru već postoji letva s tom šifrom
+var ErrPostajaVecPostoji = errors.New("letva s tom šifrom već je upisana u registar")
+
+// GreskaPostajaPostoji javlja da je letva s tom šifrom već upisana i nosi
+// postojeću letvu, da obrazac može ponuditi poveznicu ako je korisnik smije
+// vidjeti.
+type GreskaPostajaPostoji struct {
+	Postaja *models.Station
+	Sifra   string
+}
+
+func (g *GreskaPostajaPostoji) Error() string {
+	if g.Postaja != nil && strings.TrimSpace(g.Postaja.Name) != "" {
+		return fmt.Sprintf("Letva „%s” (%s) već je upisana u registar.", g.Postaja.Name, g.Postaja.Code)
+	}
+	if g.Sifra != "" {
+		return fmt.Sprintf("Letva sa šifrom %s već je upisana u registar.", g.Sifra)
+	}
+	return "Letva s tom šifrom već je upisana u registar."
+}
+
+func (g *GreskaPostajaPostoji) Unwrap() error { return ErrPostajaVecPostoji }
+
+// SifraNoveLetve vraća šifru pod kojom će nova letva biti upisana: upisanu ili
+// izvedenu iz naziva.
+func SifraNoveLetve(code, name string) string {
+	if s := strings.TrimSpace(code); s != "" {
+		return s
+	}
+	return hydro.Slug(name)
+}
+
+// ProvjeriNovuSifru provjerava postoji li u registru letva sa šifrom nove
+// letve, da obrazac to provjeri prije pitanja telemetriji.
+func (s *StationService) ProvjeriNovuSifru(ctx context.Context, station *models.Station) error {
+	if station == nil {
+		return nil
+	}
+	sifra := SifraNoveLetve(station.Code, station.Name)
+	if sifra == "" {
+		return nil
+	}
+	existing, err := s.stationRepo.GetStationByCode(ctx, sifra)
+	if err != nil {
 		return err
 	}
-
-	// Mjerodavnost za dionicu upisuje se u poddionici na obrascu dionice
+	if existing != nil {
+		return &GreskaPostajaPostoji{Postaja: existing, Sifra: sifra}
+	}
 	return nil
 }
 
@@ -375,8 +434,8 @@ func (s *StationService) DeleteStation(ctx context.Context, perms *models.UserPe
 	return s.stationRepo.DeleteStation(ctx, id)
 }
 
-// provjeriNovu provjerava podatke nove postaje i sektore i područja koji je
-// prate
+// provjeriNovu provjerava podatke nove postaje, sektore i područja koji je
+// prate te postoji li već letva s tom šifrom
 func (s *StationService) provjeriNovu(ctx context.Context, station *models.Station) error {
 	if err := s.validate(station); err != nil {
 		return err
@@ -384,7 +443,10 @@ func (s *StationService) provjeriNovu(ctx context.Context, station *models.Stati
 	if err := urediSustave(station, &models.Station{}); err != nil {
 		return err
 	}
-	return s.provjeriPracenje(ctx, station, nil)
+	if err := s.provjeriPracenje(ctx, station, nil); err != nil {
+		return err
+	}
+	return s.ProvjeriNovuSifru(ctx, station)
 }
 
 // provjeriIzmjenuIPracenje traži ovlast nad postajom i provjerava oznake

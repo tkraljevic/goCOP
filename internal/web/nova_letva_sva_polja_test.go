@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"gocop/internal/models"
+	"gocop/internal/repository"
 )
 
 func TestNovaLetvaSpremaSvaPoljaITelemetriju(t *testing.T) {
@@ -219,5 +221,106 @@ func TestAPILetvaUpozorenjeTelemetrije(t *testing.T) {
 	}
 	if _, ima := rawOK["warning"]; ima {
 		t.Errorf("neočekivano polje warning bez upozorenja: %v", rawOK)
+	}
+}
+
+// Nova letva poslana dvaput provjerava šifru prije pitanja telemetriji, vraća
+// poruku na hrvatskom i poveznicu na već upisanu letvu (samo onome tko je
+// smije vidjeti), a obrazac čuva upisano.
+func TestNovaLetvaPoslanaDvaput(t *testing.T) {
+	l := novaLetvaSPravima(t)
+	h := NewStationsHandler(l.stations, nil)
+	h.watercourseService = l.waters
+	h.tmplForm = template.Must(template.New("station_form.html").Parse(
+		`err={{.ErrorMessage}}|link={{with .PostojecaLetva}}/stations/{{.ID}}:{{.Name}}{{end}}`))
+
+	telemetrijaPozvana := 0
+	h.SetHidroView(func() *repository.HidroViewRepository {
+		telemetrijaPozvana++
+		return nil
+	}, func() []byte { return []byte("test-kljuc") })
+
+	admin := &models.UserPermissions{IsGlobalAdmin: true}
+	korisnik := &models.User{ID: uuid.New(), FullName: "Ana Anić"}
+
+	posalji := func(vis models.Visibility, v url.Values) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, "/api/stations/create", strings.NewReader(v.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Accept", "text/html")
+		r = zahtjevSKorisnikom(r, korisnik, admin)
+		if vis != nil {
+			r = r.WithContext(context.WithValue(r.Context(), contextKeyModules, vis))
+		}
+		w := httptest.NewRecorder()
+		h.HandleCreateStationAPI(w, r)
+		return w
+	}
+
+	forma := url.Values{
+		"name":             {"Krivaja Stara"},
+		"section_code":     {"P.1.1"},
+		"telemetrija_uvoz": {"1"},
+	}
+	w1 := posalji(models.Visibility{models.ModuleRegisters: true}, forma)
+	if w1.Code != http.StatusSeeOther || !strings.Contains(w1.Header().Get("Location"), "/stations/") {
+		t.Fatalf("prvi unos: %d %s", w1.Code, w1.Header().Get("Location"))
+	}
+	prva, err := l.stationRepo.GetStationByCode(context.Background(), "krivaja-stara")
+	if err != nil || prva == nil {
+		t.Fatalf("prva letva nije u bazi: %v %v", prva, err)
+	}
+
+	// Drugo slanje iste letve: telemetrija se uopće ne pita, poruka je na
+	// hrvatskom, a poveznica na postojeću letvu ide samo kad korisnik vidi Registre.
+	telemetrijaPozvana = 0
+	w2 := posalji(models.Visibility{models.ModuleRegisters: true}, forma)
+	if telemetrijaPozvana != 0 {
+		t.Errorf("telemetrija pozvana %d puta iako letva već postoji", telemetrijaPozvana)
+	}
+	loc := mustUnescape(w2.Header().Get("Location"))
+	if w2.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/stations/new?") {
+		t.Fatalf("drugi unos: %d %s", w2.Code, loc)
+	}
+	if strings.Contains(loc, "UNIQUE") || strings.Contains(loc, "constraint") || !strings.Contains(loc, "već je upisana") {
+		t.Errorf("neočekivana poruka u preusmjeravanju: %s", loc)
+	}
+	if !strings.Contains(loc, "postojeca="+prva.ID.String()) {
+		t.Errorf("nedostaje poveznica na postojeću letvu u %s", loc)
+	}
+
+	// Otvaranje preusmjerene adrese obrasca pokazuje poveznicu na postojeću letvu
+	rForm := httptest.NewRequest(http.MethodGet, w2.Header().Get("Location"), nil)
+	rForm = zahtjevSKorisnikom(rForm, korisnik, admin)
+	rForm = rForm.WithContext(context.WithValue(rForm.Context(), contextKeyModules, models.Visibility{models.ModuleRegisters: true}))
+	wForm := httptest.NewRecorder()
+	h.ShowStationForm(wForm, rForm)
+	if !strings.Contains(wForm.Body.String(), "link=/stations/"+prva.ID.String()+":Krivaja Stara") {
+		t.Errorf("obrazac ne pokazuje poveznicu: %s", wForm.Body.String())
+	}
+
+	// Korisnik koji ne smije vidjeti Registre ne dobiva poveznicu na postojeću letvu
+	wBez := posalji(models.Visibility{models.ModuleReadings: true}, forma)
+	locBez := mustUnescape(wBez.Header().Get("Location"))
+	if strings.Contains(locBez, "postojeca=") {
+		t.Errorf("korisnik bez Registara dobio poveznicu: %s", locBez)
+	}
+	rFormBez := httptest.NewRequest(http.MethodGet, w2.Header().Get("Location"), nil)
+	rFormBez = zahtjevSKorisnikom(rFormBez, korisnik, admin)
+	rFormBez = rFormBez.WithContext(context.WithValue(rFormBez.Context(), contextKeyModules, models.Visibility{models.ModuleReadings: true}))
+	wFormBez := httptest.NewRecorder()
+	h.ShowStationForm(wFormBez, rFormBez)
+	if strings.Contains(wFormBez.Body.String(), prva.ID.String()) {
+		t.Errorf("obrazac bez Registara pokazao poveznicu: %s", wFormBez.Body.String())
+	}
+
+	// JSON unos iste letve: 409 s porukom na hrvatskom
+	wJSON := httptest.NewRecorder()
+	h.HandleCreateStationAPI(wJSON, jsonZahtjev(t, "/api/stations/create", map[string]string{
+		"name":         "Krivaja Stara",
+		"section_code": "P.1.1",
+	}, admin))
+	if wJSON.Code != http.StatusConflict || !strings.Contains(wJSON.Body.String(), "već je upisana") ||
+		strings.Contains(wJSON.Body.String(), "UNIQUE") {
+		t.Errorf("JSON dupli unos: %d %s", wJSON.Code, wJSON.Body.String())
 	}
 }
