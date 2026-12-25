@@ -95,3 +95,58 @@ func TestPlocaVremenaZeleno(t *testing.T) {
 		t.Error("redak kartice nosi klasu crvenog upozorenja")
 	}
 }
+
+func TestVrijemeNaslovneNeCitaBilten(t *testing.T) {
+	istek := time.Now().AddDate(1, 0, 0).In(dhmz.Zagreb).Format("2006-01-02 15:04:05-07:00")
+	pozivaBilten := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var tijelo string
+		switch r.URL.Path {
+		case "/v":
+			tijelo = `<Hrvatska><DatumTermin><Datum>14.05.2026</Datum><Termin>12</Termin></DatumTermin>` +
+				`<Grad><GradIme>Proba-Istok</GradIme><Lat>45.500</Lat><Lon>18.600</Lon><Podatci><Temp>17.5</Temp><Vrijeme>djelomice sunčano</Vrijeme></Podatci></Grad></Hrvatska>`
+		case "/cap":
+			tijelo = `<alert><info><language>hr</language><event>Žuto upozorenje za vjetar</event><expires>` + istek + `</expires>` +
+				`<parameter><valueName>awareness_level</valueName><value>2; yellow; Moderate</value></parameter><area><areaDesc>Osječko-baranjska</areaDesc></area></info></alert>`
+		case "/r":
+			tijelo = `<regije_danas><datum>14.05.2026.</datum><istocna>Oblačno s povremenom kišom.</istocna></regije_danas>`
+		case "/b":
+			pozivaBilten++
+			tijelo = `<hidro_bilten><datum_upisa>14.05.2026.</datum_upisa><drava>Probni bilten rijeke.</drava></hidro_bilten>`
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		if _, err := w.Write([]byte(tijelo)); err != nil {
+			t.Errorf("pisanje probnog odgovora: %v", err)
+		}
+	}))
+	defer srv.Close()
+
+	h := &VrijemeHandler{dhmz: &dhmz.Klijent{Adrese: map[string]string{
+		dhmz.AdresaVrijeme:         srv.URL + "/v",
+		dhmz.AdresaUpozorenjaDanas: srv.URL + "/cap",
+		dhmz.AdresaUpozorenjaSutra: srv.URL + "/nema",
+		dhmz.AdresaRegije:          srv.URL + "/r",
+		dhmz.AdresaBilten:          srv.URL + "/b",
+	}}}
+	s := &Server{vrijemeH: h}
+
+	p := s.vrijemeNaslovne(httptest.NewRequest(http.MethodGet, "/", nil))
+	if pozivaBilten != 0 {
+		t.Fatalf("Naslovna je pozvala hidrološki bilten %d puta, očekivano 0", pozivaBilten)
+	}
+	if p.Postaja == nil || p.Postaja.Ime != "Proba-Istok" || p.Prognoza != "Oblačno s povremenom kišom." || len(p.Upozorenja) != 1 {
+		t.Errorf("podaci za karticu Vrijeme nisu potpuni: %+v", p)
+	}
+	if len(p.Greske) != 0 {
+		t.Errorf("neočekivane greške na kartici Vrijeme: %v", p.Greske)
+	}
+
+	// Ruta /vrijeme/podrucje i dalje čita i prikazuje bilten.
+	w := httptest.NewRecorder()
+	h.ShowPloca(w, httptest.NewRequest(http.MethodGet, "/vrijeme/podrucje", nil))
+	if pozivaBilten != 1 || !strings.Contains(w.Body.String(), "Probni bilten rijeke.") {
+		t.Errorf("/vrijeme/podrucje: pozivaBilten=%d, bilten nedostaje u odgovoru", pozivaBilten)
+	}
+}
