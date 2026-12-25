@@ -58,3 +58,29 @@ func TestUveziRazliciteVrijednostiIstogTrenutka(t *testing.T) {
 		t.Errorf("zapisano %d, očekivano 1", p.Zapisano)
 	}
 }
+
+// Poruka o izvozu koji se ne spaja prati broj: jednina i množina.
+func TestPorukaNespajanjaGlagol(t *testing.T) {
+	niz := func(ime, velicina string, vrijednosti ...string) *Sadrzaj {
+		s := &Sadrzaj{Ime: ime, Vrsta: Vrsta{Velicina: velicina, Gustoca: "srednjak", Stupac: "x"}}
+		for i, v := range vrijednosti {
+			s.Niz = append(s.Niz, Vrijednost{Kad: dan(2020, 1, 1+i), Dan: true, V: v})
+		}
+		return s
+	}
+	_, preskoceno := spojiIzvoze([]*Sadrzaj{
+		niz("a.csv", "vodostaj", "1"),
+		niz("b.csv", "vodostaj", "10"),
+		niz("c.csv", "protok", "1", "2", "3"),
+		niz("d.csv", "protok", "10", "20", "30"),
+	})
+	if len(preskoceno) != 2 {
+		t.Fatalf("preskoceno: %v", preskoceno)
+	}
+	if !strings.Contains(preskoceno[0], "1 vrijednost se razlikuje") {
+		t.Errorf("jednina: %q", preskoceno[0])
+	}
+	if !strings.Contains(preskoceno[1], "3 vrijednosti se razlikuju") {
+		t.Errorf("množina: %q", preskoceno[1])
+	}
+}

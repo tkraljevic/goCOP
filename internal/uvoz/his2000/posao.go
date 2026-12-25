@@ -156,8 +156,9 @@ func spojiIzvoze(nizovi []*Sadrzaj) ([]*Sadrzaj, []string) {
 		}
 		spoj, razlike := spojiDvaNiza(g.spoj, s)
 		if razlike > 0 {
-			preskoceno = append(preskoceno, fmt.Sprintf("%s — u istom trenutku %d %s se razlikuje, pa se izvoz ne spaja", s.Ime, razlike,
-				models.UzBrojHR(razlike, "vrijednost", "vrijednosti", "vrijednosti")))
+			preskoceno = append(preskoceno, fmt.Sprintf("%s — u istom trenutku %d %s %s, pa se izvoz ne spaja", s.Ime, razlike,
+				models.UzBrojHR(razlike, "vrijednost", "vrijednosti", "vrijednosti"),
+				models.UzBrojHR(razlike, "se razlikuje", "se razlikuju", "se razlikuje")))
 			continue
 		}
 		g.spoj = spoj
