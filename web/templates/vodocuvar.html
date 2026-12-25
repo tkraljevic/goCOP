@@ -26,8 +26,8 @@
 <form method="GET" action="/vodocuvar" class="knjige-filtri">
   <label class="knjige-izbor"><span>Godina</span>
     <select name="godina" onchange="this.form.submit()">{{if .Ceka}}<option value="" {{if .SveGodine}}selected{{end}}>sve godine</option>{{end}}{{range .Godine}}<option value="{{.}}" {{if and (eq . $.Godina) (not $.SveGodine)}}selected{{end}}>{{.}}.</option>{{end}}</select></label>
-  {{if .Sektori}}<label class="knjige-izbor"><span>{{term "sektor"}}</span>
-    <select name="sektor" onchange="this.form.podrucje.value=''; this.form.submit()"><option value="" {{if not .Filtar.Sektor}}selected{{end}}>svi sektori</option>{{range .Sektori}}<option value="{{.ID}}" title="{{.Name}}" {{if eq .ID $.Filtar.Sektor}}selected{{end}}>{{.ID}}</option>{{end}}</select></label>{{end}}
+  {{if or .Sektori .SektoriNisuProcitani}}<label class="knjige-izbor"><span>{{term "sektor"}}</span>
+    <select name="sektor" onchange="this.form.podrucje.value=''; this.form.submit()">{{if .SektoriNisuProcitani}}<option value="{{.Filtar.Sektor}}" selected>sektori nisu pročitani</option>{{end}}<option value=""{{if and (not .SektoriNisuProcitani) (not .Filtar.Sektor)}} selected{{end}}>svi sektori</option>{{range .Sektori}}<option value="{{.ID}}" title="{{.Name}}" {{if eq .ID $.Filtar.Sektor}}selected{{end}}>{{.ID}}</option>{{end}}</select></label>{{end}}
   <label class="knjige-izbor knjige-izbor-bp"><span>{{term "podrucje"}}</span>
     <select name="podrucje" onchange="this.form.submit()" {{if not (or .Podrucja .PodrucjaNisuProcitana)}}disabled{{end}}>{{if .PodrucjaNisuProcitana}}<option value="{{with .Filtar.AreaID}}{{.}}{{end}}" selected>područja nisu pročitana</option>{{end}}<option value="">sva branjena područja</option>{{range .Podrucja}}<option value="{{.ID}}" {{if eq .ID $.Filtar.AreaID}}selected{{end}}>BP {{.ID}}: {{.Name}}</option>{{end}}</select></label>
   <label class="checkbox-label knjige-ceka"><input type="checkbox" name="ceka" value="{{.VrijednostCeka}}" {{if .Ceka}}checked{{end}} onchange="this.form.submit()"> {{.NatpisCeka}}</label>
@@ -86,7 +86,7 @@
       {{icon "chevron-right"}}
     </summary>
     {{if .Zadaci}}<div class="knjiga-zadaci">Otvoreni zadaci, pojavit će se na sljedećem listu: <ol class="stavke">{{range .Zadaci}}<li>{{.Tekst}} (zadao {{.Zadao}}, {{(localTime .ZadanoAt).Format "2. 1. 2006."}})</li>{{end}}</ol></div>{{end}}
-    {{if not .Listovi}}<p class="form-help">Još nema listova: list nastaje kad vodočuvar na Terenu otvori „Današnji list”, ili kad ti upišeš bilješku.</p>{{end}}
+    {{if not .Listovi}}<p class="form-help">{{if $.TudjiNisuProcitani}}Dnevni listovi vodočuvara nisu pročitani, pa se ne zna ima li ih.{{else}}Još nema listova: list nastaje kad vodočuvar na Terenu otvori „Današnji list”, ili kad ti upišeš bilješku.{{end}}</p>{{end}}
     {{if .SmijeUpisati}}
     <form method="POST" action="/vodocuvar/upis" class="knjiga-upis" data-zadrzi-upisano data-naziv="Upis u dnevnik: {{.Ime}}">
       <input type="hidden" name="natrag" value="/vodocuvar?sektor={{$.Filtar.Sektor}}&amp;podrucje={{with $.Filtar.AreaID}}{{.}}{{end}}{{if not $.SveGodine}}&amp;godina={{$.Godina}}{{end}}{{with $.Ceka}}&amp;ceka={{.}}{{end}}">

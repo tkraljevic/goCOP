@@ -130,7 +130,7 @@ type VodocuvarPageData struct {
 	Sektori     []models.Sector
 	Filtar      repository.FiltarListova
 	// što se nije dalo pročitati (javiNeprocitano)
-	MojiNisuProcitani, TudjiNisuProcitani, PodrucjaNisuProcitana, VodocuvariNisuProcitani bool
+	MojiNisuProcitani, TudjiNisuProcitani, SektoriNisuProcitani, PodrucjaNisuProcitana, VodocuvariNisuProcitani bool
 	// Neprocitano je što još piše o tome što se nije pročitalo (nijeProcitano)
 	Neprocitano []string
 	// Stari: osobi je zaduženje prestalo, pa joj je otvoren samo ovaj
@@ -219,7 +219,11 @@ func (h *VodocuvarHandler) base(r *http.Request) (*models.User, *models.UserPerm
 			d.CurrentUser = cijeli
 		}
 	}
-	d.Sektori, _ = h.users.ListSectors()
+	var err error
+	if d.Sektori, err = h.users.ListSectors(); err != nil {
+		d.SektoriNisuProcitani = true
+		log.Printf("filtar sektori: %v", err)
+	}
 	return d.CurrentUser, perms, d
 }
 
