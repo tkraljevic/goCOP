@@ -15,14 +15,25 @@ import (
 // svojim putem, a sve na površinu. Obnova površine (obnoviPovrsinu) ovdje ne
 // ide: prolazi sve verzije očitanja u knjizi, pa bi usporila svaku razmjenu i
 // uvoz, a paket koji ne prođe ionako čeka među nedovršenima i ponavlja se s
-// idućom primjenom. Prije površine usklađuju se računi kojima je uprava istekla.
+// idućom primjenom. Prije površine usklađuju se računi kojima je uprava istekla i
+// odbijaju zastarjele izmjene računa.
 func primljeno(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis repository.PotpisMreze, arhiva *razmjenaArhive, versions []ledger.Version) error {
 	primateljPrognoze.primi(versions)
 	if arhiva != nil {
 		arhiva.primljeno(versions)
 	}
 	uskladiIstekle(ctx, baza, rec, potpis)
+	odbijZastarjele(ctx, baza, rec, potpis, versions)
 	return repository.ApplyVersions(ctx, baza, rec, versions)
+}
+
+// odbijZastarjele na računalu s ključem mreže odbija primljene izmjene računa koje bi
+// vratile odbijenu ili zamijenjenu lozinku ili opet uključile račun, a napisane su
+// bez znanja o odluci. Greška ide u dnevnik, a primjena se nastavlja.
+func odbijZastarjele(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis repository.PotpisMreze, versions []ledger.Version) {
+	if err := repository.OdbijZastarjele(ctx, baza, rec, potpis, versions); err != nil {
+		log.Printf("Prava: primljene izmjene računa nisu uspoređene s odlukama: %v", err)
+	}
 }
 
 // uskladiIstekle na računalu s ključem mreže odbija promjene prava koje su čekale

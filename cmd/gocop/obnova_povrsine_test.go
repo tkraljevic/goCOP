@@ -5,6 +5,7 @@ import (
 	"context"
 	"log"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -89,8 +90,9 @@ func (k *kljucKojiGleda) DrziKljucMreze() bool {
 }
 
 // Računi kojima je uprava istekla usklađuju se prije nego što primljeno ili obnova
-// pri pokretanju dođe na površinu: poslije bi promjena koja čeka već prošla. Greška
-// ide u dnevnik i ne zaustavlja ostalo.
+// pri pokretanju dođe na površinu: poslije bi promjena koja čeka već prošla. Tada se
+// i primljene izmjene računa uspoređuju s odlukama. Greška ide u dnevnik i ne
+// zaustavlja ostalo.
 func TestIstekleUpraveUskladjujuSePrijePovrsine(t *testing.T) {
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "istekle.db"))
 	if err != nil {
@@ -123,26 +125,46 @@ func TestIstekleUpraveUskladjujuSePrijePovrsine(t *testing.T) {
 	if err != nil || len(verzije) != 1 {
 		t.Fatalf("verzije očitanja %+v %v", verzije, err)
 	}
-	for put, radi := range map[string]func(){
-		"primljeno": func() {
+	for put, x := range map[string]struct {
+		radi  func()
+		treba []int // koliko je očitanja na površini kad se pita za ključ
+	}{
+		"primljeno": {func() {
 			if err := primljeno(ctx, baza, rec, kljuc, nil, verzije); err != nil {
 				t.Error(err)
 			}
-		},
-		"pokretanje": func() { obnovaPriPokretanju(ctx, baza, rec, kljuc) },
+		}, []int{0, 0}}, // istekle uprave, pa primljene izmjene računa
+		"pokretanje": {func() { obnovaPriPokretanju(ctx, baza, rec, kljuc) }, []int{0}},
 	} {
 		if _, err := baza.Exec(`DELETE FROM readings`); err != nil {
 			t.Fatal(err)
 		}
 		kljuc.vidjeno = nil
 		zapis.Reset()
-		radi()
-		if len(kljuc.vidjeno) != 1 || kljuc.vidjeno[0] != 0 || kljuc.ocitanja() != 1 {
-			t.Errorf("%s: pri usklađivanju je na površini bilo %v očitanja, poslije %d; treba [0] i 1", put, kljuc.vidjeno, kljuc.ocitanja())
+		x.radi()
+		if !slices.Equal(kljuc.vidjeno, x.treba) || kljuc.ocitanja() != 1 {
+			t.Errorf("%s: pri usklađivanju je na površini bilo %v očitanja, poslije %d; treba %v i 1", put, kljuc.vidjeno, kljuc.ocitanja(), x.treba)
 		}
 		if !strings.Contains(zapis.String(), "istekla privremena uprava nisu usklađeni") {
 			t.Errorf("%s: greška usklađivanja nije u dnevniku:\n%s", put, zapis.String())
 		}
+	}
+
+	// kvar pri usporedbi računa s odlukama: primjena se svejedno pokuša
+	osoba := &models.User{Username: "ana.anic", FullName: "Ana Anić", Email: "ana@primjer.hr", IsActive: true}
+	if err := repository.NewUserRepository(baza, rec).CreateUser(osoba, nil); err != nil {
+		t.Fatal(err)
+	}
+	racuni, err := rec.LatestOf(ctx, []string{repository.EntityUsers})
+	if err != nil || len(racuni) != 1 {
+		t.Fatalf("verzije računa %+v %v", racuni, err)
+	}
+	if _, err := baza.Exec(`DROP TABLE network`); err != nil {
+		t.Fatal(err)
+	}
+	zapis.Reset()
+	if err := primljeno(ctx, baza, rec, kljuc, nil, racuni); err == nil || !strings.Contains(zapis.String(), "nisu uspoređene s odlukama") {
+		t.Errorf("kvar pri usporedbi: %v, dnevnik:\n%s", err, zapis.String())
 	}
 }
 

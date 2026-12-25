@@ -128,7 +128,7 @@ func TestGubitakUpraveIskljucenjeGreskeBaze(t *testing.T) {
 	upisi := func(v ledger.Version) func(tx *sql.Tx) error {
 		return func(tx *sql.Tx) error {
 			prava, _ := pravaVerzijeRacuna(zadnjaVerzijaRacuna(t, g.laptop, g.u.ID))
-			return upisiIskljucen(ctxRaz, tx, g.k.rec, stanjePrava{zadnja: &v}, prava)
+			return upisiSPravima(ctxRaz, tx, g.k.rec, stanjePrava{zadnja: &v}, prava)
 		}
 	}
 	v := zadnjaVerzijaRacuna(t, g.k, g.u.ID)
@@ -156,4 +156,21 @@ func TestGubitakUpraveIskljucenjeGreskeBaze(t *testing.T) {
 			t.Errorf("%s: greška nije javljena", sto)
 		}
 	}
+}
+
+// Kad se odbijanje ne da upisati, nema ni opoziva: promjena i dalje čeka
+func TestGubitakUpraveOdbijanjeNijeUpisano(t *testing.T) {
+	g := saUpravom(t, noviRacun("ana.anic"))
+	g.m.izmijeniNa(t, g.laptop, g.u.ID, func(u *models.User) { u.PasswordHash = "s-laptopa" })
+	posaljiKanalom(t, g.laptop, g.k, "")
+	uBazi(t, g.k, `CREATE TRIGGER kvar BEFORE INSERT ON record_versions WHEN NEW.entity = '`+EntityPotvrdePrava+`' AND NEW.entity_id LIKE 'users:%' BEGIN SELECT RAISE(ABORT, 'kvar'); END`)
+	if err := g.m.racuni(g.k).RevokeDuty(g.d.ID); err == nil {
+		t.Error("greška nije javljena")
+	}
+	uBazi(t, g.k, `DROP TRIGGER kvar`)
+	if ima, n := lozinkaIUkljucen(t, g.k, g.u), len(cekaju(t, g.k)); ima != "prava/1" || n != 1 {
+		t.Errorf("račun %q, čeka %d; treba prava/1 i 1", ima, n)
+	}
+	g.opozovi(t)
+	g.ostajeSvugdje(t, "prava/1", opisLozinke)
 }

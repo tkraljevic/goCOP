@@ -110,7 +110,8 @@ func TestIstekUpraveKaoOpoziv(t *testing.T) {
 		g.m.izmijeniNa(t, g.laptop, g.u.ID, func(u *models.User) { u.FullName = "Ana Horvat" })
 		g.istekni(t)
 		pokreniIznova(t, g.k)
-		g.ostajeSvugdje(t, "prava/0", opisLozinke, opisPristupa)
+		g.ostajeSvugdje(t, "prava/0", opisLozinke)
+		g.m.stupciSvugdje(t, "ime", g.u, map[string]string{"full_name": "Ana Horvat"})
 	})
 	t.Run("vlastita izmjena", func(t *testing.T) {
 		g := uzVlastitu(t, lozinkaIzUreda, nil)

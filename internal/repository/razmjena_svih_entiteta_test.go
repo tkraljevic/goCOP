@@ -83,6 +83,14 @@ func (c *cvor) istekle(t *testing.T) {
 	nuzno(t, UskladiIstekleUprave(ctxRaz, c.db, c.rec, c.potpis))
 }
 
+// prijePrimjene radi što i program kad paket stigne u knjigu, a još nije primijenjen
+// (cmd/gocop, primljeno)
+func (c *cvor) prijePrimjene(t *testing.T, paket []ledger.Version) {
+	t.Helper()
+	c.istekle(t)
+	nuzno(t, OdbijZastarjele(ctxRaz, c.db, c.rec, c.potpis, paket))
+}
+
 var (
 	osnovaKorisnik = uuid.MustParse("01900000-0000-7000-8000-00000000a001")
 	osnovaLetva    = uuid.MustParse("01900000-0000-7000-8000-00000000a002")
@@ -1793,7 +1801,7 @@ func primi(t *testing.T, b *cvor, verzije []ledger.Version) {
 	if _, err := b.rec.Apply(ctxRaz, verzije); err != nil {
 		t.Fatalf("knjiga primatelja: %v", err)
 	}
-	b.istekle(t)
+	b.prijePrimjene(t, verzije)
 	if err := ApplyVersions(ctxRaz, b.db, b.rec, verzije); err != nil {
 		t.Fatalf("površina primatelja: %v", err)
 	}

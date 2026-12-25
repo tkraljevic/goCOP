@@ -322,36 +322,56 @@ func dajePristup(prije, poslije string) bool {
 	return b.Zastavica && !a.Zastavica || b.Aktivan && !a.Aktivan || b.Lozinka != "" && b.Lozinka != a.Lozinka
 }
 
-// ostaviIskljucen: kad je nešto od onoga što je čekalo isključivalo račun, a on je
-// i dalje uključen, računalo s ključem upiše svoju potpisanu verziju: isključen, a
-// sve ostalo kako vrijedi. Što na računu i bez uprave čeka (zastavica globalnog
-// administratora) prije toga odbije: potpis bi to maknuo s popisa, a ovako se vidi
-// među odlukama.
+// ostaviIskljucen: kad je nešto od onoga što je čekalo isključivalo račun, on ostaje
+// isključen, s potpisom računala s ključem. Ako je još uključen, ono upiše svoju
+// verziju, a ako je isključenje prošlo samo, potpiše nju. Bez potpisa bi račun opet
+// uključila izmjena s računala koje za isključenje ne zna (OdbijZastarjele).
 func (p racunPrije) ostaviIskljucen(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) error {
 	s, _, err := stanjeIzKnjige(ctx, tx, ogradePrava[EntityUsers], EntityUsers, p.id)
-	prava := citajPrava[pravaRacuna](s.prava)
-	if err != nil || !prava.Aktivan || !s.trebaIskljuciti(p.ceka) {
+	if err != nil || !zivaPrava(s.prava) || !s.trebaIskljuciti(p.ceka) {
 		return err
 	}
-	for _, id := range s.kojeCekaju() {
-		i, _ := s.ishod(id)
+	if citajPrava[pravaRacuna](s.prava).Aktivan {
+		return ostaviPrava(ctx, tx, rec, potpis, p.id, s, iskljucena(s.prava))
+	}
+	return potpisiOstavljeno(ctx, tx, rec, potpis, p.id, s, s.prava)
+}
+
+// iskljucena su prava prava isključenog računa
+func iskljucena(prava string) string {
+	p := citajPrava[pravaRacuna](prava)
+	p.Aktivan = false
+	return uJSON(p)
+}
+
+// ostaviPrava upisuje i potpisuje verziju računa id s pravima prava, a sve ostalo je
+// iz stanja s
+func ostaviPrava(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, id string, s stanjePrava, prava string) error {
+	if err := upisiSPravima(ctx, tx, rec, s, prava); err != nil {
+		return err
+	}
+	return potpisiOstavljeno(ctx, tx, rec, potpis, id, s, prava)
+}
+
+// potpisiOstavljeno potpisuje da na računu id vrijede prava prava (potpisiZadnju). Što
+// na računu po stanju s čeka (bez uprave to je zastavica globalnog administratora)
+// prije toga odbije: potpis bi to maknuo s popisa, a ovako se vidi među odlukama.
+func potpisiOstavljeno(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, id string, s stanjePrava, prava string) error {
+	var err error
+	for _, v := range s.kojeCekaju() {
+		i, _ := s.ishod(v)
 		err = errors.Join(err, potpisiOdbijanje(ctx, tx, rec, potpis, i.v))
 	}
-	prava.Aktivan = false
 	if err == nil {
-		err = upisiIskljucen(ctx, tx, rec, s, uJSON(prava))
-	}
-	if err == nil {
-		err = potpisiZadnju(ctx, tx, rec, potpis, p.id, uJSON(prava))
+		err = potpisiZadnju(ctx, tx, rec, potpis, id, prava)
 	}
 	return err
 }
 
-// upisiIskljucen upisuje verziju računa s pravima prava, koja ga isključuju. Kad je
-// račun zadnji mijenjao noviji program, ovaj ga ne smije mijenjati, pa verzije nema,
-// a opoziv ide dalje.
-func upisiIskljucen(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, s stanjePrava, prava string) error {
-	v, err := racunSPravima(*s.zadnja, prava) // uključen račun ima verziju
+// upisiSPravima upisuje verziju računa s pravima prava. Kad je račun zadnji mijenjao
+// noviji program, ovaj ga ne smije mijenjati, pa verzije nema, a ostalo ide dalje.
+func upisiSPravima(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, s stanjePrava, prava string) error {
+	v, err := racunSPravima(*s.zadnja, prava) // račun koji postoji ima verziju
 	var uv userVersion
 	if err == nil {
 		err = json.Unmarshal(v.Payload, &uv)
@@ -373,7 +393,7 @@ func upisiIskljucen(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, s sta
 // potpisiZadnju potpisuje da nakon zadnje verzije računa koja sama nije odbijena
 // vrijede prava prava. Verzija koja se broji kao odbijena samo zato što je ranije
 // odbijena neka s istim pravima (preneseno) dolazi u obzir: takva može biti i ona iz
-// upisiIskljucen. To je verzija iz upisiIskljucen, osim kad iza nje stoji neka s
+// upisiSPravima. To je verzija iz upisiSPravima, osim kad iza nje stoji neka s
 // vremenom koje još nije došlo ili kad nje nema: tada je to ta verzija, da
 // isključenje vrijedi i nakon nje. Sat se ne provjerava, kao ni za potpisiOdbijanje.
 func potpisiZadnju(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, id, prava string) error {
