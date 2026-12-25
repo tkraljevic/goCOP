@@ -186,6 +186,28 @@ func TestSitoPotvrdjeniKvarovi(t *testing.T) {
 	}
 }
 
+// kvaroviUzUcenje su zadani kvarovi prepoznavača koji ne čeka učenje.
+type kvaroviUzUcenje struct {
+	*kvaroviZadani
+	naucena bool
+}
+
+func (k kvaroviUzUcenje) Naucena(string) bool { return k.naucena }
+
+// Dok letva nije naučena, prepoznavač stranice zna samo ručne oznake, pa
+// potvrđenih kvarova nema, a baza se i ne čita. Naučena letva čita se kao
+// i inače.
+func TestSitoPotvrdjeniKvaroviPrijeUcenja(t *testing.T) {
+	ctx := context.Background()
+	k := &kvaroviZadani{kvarovi: []plato.Kvar{{Vrsta: plato.Odskocio, Od: satDB(10), Do: satDB(12), Cm: 1511, Susjed: &plato.Pomak{Letva: "gornji-brod", Cm: 2}}}}
+	if kvarovi, err := NovoSito(zatvorenaArhiva(t), nil, kvaroviUzUcenje{k, false}).PotvrdjeniKvarovi(ctx, "donji-brod", satDB(0), satDB(23)); err != nil || kvarovi != nil {
+		t.Errorf("nenaučena letva: %+v %v", kvarovi, err)
+	}
+	if _, err := NovoSito(zatvorenaArhiva(t), nil, kvaroviUzUcenje{k, true}).PotvrdjeniKvarovi(ctx, "donji-brod", satDB(0), satDB(23)); err == nil {
+		t.Error("naučena letva: baza se nije čitala")
+	}
+}
+
 // ocitanjaDonjegBroda su očitanja Donjeg Broda iz donjiBrodUKvaru kao popis
 // kakav vraća ReadingRepository.List.
 func ocitanjaDonjegBroda() []models.Reading {

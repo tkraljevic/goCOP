@@ -199,8 +199,13 @@ func (p Prosijano) oznaciIzbacene(automatski map[int64]bool, sati map[int64]siro
 // kvarovima svježa arhiva izdvaja sate iz arhive (Odluke (19. 12. 2026.)).
 // Greška prepoznavanja se vraća, a ne samo zapiše kao u lancu: svježa arhiva
 // tada ne smije zaključiti da kvara nema.
+//
+// Dok svojstva letve nisu naučena, sito stranice (plato.BezCekanja) zna samo
+// za ručne oznake, pa ovdje nema ničega. Tada se ne čitaju ni očitanja ni
+// arhiva, iz koje bi se prvo računao prag skoka: naslovna i popis letava
+// odmah po pokretanju to pitaju za svaku letvu iznad praga.
 func (s *Sito) PotvrdjeniKvarovi(ctx context.Context, letva string, od, do time.Time) ([]plato.Kvar, error) {
-	if s.o.Kvarovi == nil {
+	if s.o.Kvarovi == nil || s.samoOznake(letva) {
 		return nil, nil
 	}
 	mjere, err := s.mjere(ctx, letva)
@@ -218,6 +223,13 @@ func (s *Sito) PotvrdjeniKvarovi(ctx context.Context, letva string, od, do time.
 		return nil, err
 	}
 	return slices.DeleteFunc(slices.Clone(kvarovi), func(k plato.Kvar) bool { return k.CijeliUredjaj() || !k.BezPrognoze() }), nil
+}
+
+// samoOznake javlja da prepoznavač ne čeka učenje svojstava letve, a ona još
+// nisu naučena.
+func (s *Sito) samoOznake(letva string) bool {
+	k, neCeka := s.o.Kvarovi.(interface{ Naucena(sifra string) bool })
+	return neCeka && !k.Naucena(letva)
 }
 
 // satiUKvaru su automatski sati unutar nekog od kvarova.

@@ -282,6 +282,29 @@ func TestPripremiPrekid(t *testing.T) {
 	}
 }
 
+// Letve se uče redom: prvo one s otvorenom oznakom kvara, zatim ostale.
+// Letva bez očitanja uređaja se ne uči, ni kad je označena.
+func TestPrvoSeUceOznaceneLetve(t *testing.T) {
+	ctx := context.Background()
+	baza := probnaBaza(t)
+	for _, s := range []string{"d", "g", "r"} {
+		upisi(t, baza, s, models.ReadingSourceImport, 0, 100, 101)
+	}
+	upisi(t, baza, "u", models.ReadingSourceManual, 0, 100)
+	for i, x := range []struct {
+		letva string
+		do    any
+	}{{"radar-brod", nil}, {"ustava-brod", nil}, {"gornji-brod", sat(5)}} {
+		if _, err := baza.Exec(`INSERT INTO kvarovi_uredjaja (id, letva, od, do_, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+			i, x.letva, sat(0), x.do, sat(0), sat(0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if sifre, err := automatskeLetve(ctx, baza); err != nil || !slices.Equal(sifre, []string{"radar-brod", "donji-brod", "gornji-brod"}) {
+		t.Errorf("%v %v", sifre, err)
+	}
+}
+
 // Na pune sate: najbliže očitanje unutar pola sata, od jednako udaljenih
 // ranije; lažni skok izbačen.
 func TestPoSatuIBezSkokova(t *testing.T) {
@@ -476,5 +499,54 @@ func TestBezCekanja(t *testing.T) {
 	k, err := b.Kvarovi(ctx, "donji-brod", tocke)
 	if err != nil || len(k) != 1 || !k[0].BezPrognoze() || !k[0].Od.Equal(sat(14)) || !k[0].Do.Equal(sat(21)) {
 		t.Errorf("nakon učenja %+v %v", k, err)
+	}
+}
+
+// Od dva automatska očitanja istog trenutka vrijedi ono koje je upisano
+// kasnije, ma kojeg izvora i vodostaja bilo i ma kojim ga kazalom baza čita.
+// Brojevi su izmišljeni.
+func TestOcitanjaIstogTrenutka(t *testing.T) {
+	ctx := context.Background()
+	for ime, cm := range map[string][2]float64{"kasnije je više": {101, 105}, "kasnije je niže": {105, 101}} {
+		for _, izvori := range [][2]string{
+			{models.ReadingSourceImport, models.ReadingSourceAutomatic},
+			{models.ReadingSourceAutomatic, models.ReadingSourceImport},
+		} {
+			baza := probnaBaza(t)
+			upisi(t, baza, "g", izvori[0], 0, cm[0], cm[0], cm[0])
+			upisi(t, baza, "g", izvori[1], 0, cm[1], cm[1], cm[1])
+			upisi(t, baza, "g", models.ReadingSourceManual, 0, 300, 300, 300)
+			tocke, err := Novi(baza, nil, nil, nil).Ocitanja(ctx, "gornji-brod", sat(0), sat(2))
+			if err != nil || len(tocke) != 3 {
+				t.Fatalf("%s: %v %v", ime, tocke, err)
+			}
+			for i, x := range tocke {
+				if x.Cm != cm[1] || !x.Kad.Equal(sat(i)) {
+					t.Errorf("%s, %v: %v", ime, izvori, x)
+				}
+			}
+		}
+	}
+}
+
+// Očitanja uređaja čitaju se samo iz kazala idx_readings_uredjaj. Kad se
+// uvjet upita i kazala raziđu, popis letava opet čita svaki redak.
+func TestOcitanjaIzKazala(t *testing.T) {
+	rows, err := probnaBaza(t).Query(`EXPLAIN QUERY PLAN `+upitOcitanja, "gornji-brod", sat(0).UTC(), sat(2).UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan []string
+	for rows.Next() {
+		var id, roditelj, x int
+		var opis string
+		if err := rows.Scan(&id, &roditelj, &x, &opis); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, opis)
+	}
+	if err := rows.Err(); err != nil || !strings.Contains(strings.Join(plan, "\n"), "USING COVERING INDEX idx_readings_uredjaj") {
+		t.Errorf("plan upita (%v): %q", err, plan)
 	}
 }

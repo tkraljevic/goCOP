@@ -508,16 +508,24 @@ type StaraOcitanja func(ctx context.Context, stanicaID string, od, do time.Time)
 // ni kvar koji potvrđuje samo susjed. Postavlja se prije prve upotrebe.
 func (p *Procjenitelj) PostaviStaraOcitanja(f StaraOcitanja) { p.stara = f }
 
+// upitOcitanja čita automatska očitanja letve iz kazala
+// idx_readings_uredjaj, bez čitanja samih redaka: popis letava ih traži za
+// svaku letvu i njezine susjede. Da baza to kazalo smije uzeti, izvor mora
+// pisati u upitu isto kao u njemu, a ne kao parametar. Znak + ispred
+// vremena ne da joj da zbog poretka uzme drugo kazalo. Od očitanja istog
+// trenutka prvo je ono koje je upisano kasnije.
+const upitOcitanja = `SELECT o.measured_at, o.level_cm
+	FROM readings o JOIN stations s ON s.id = o.station_id
+	WHERE s.code = ? AND o.measured_at >= ? AND o.measured_at <= ?
+		AND o.level_cm IS NOT NULL AND o.source <> '` + models.ReadingSourceManual + `'
+	ORDER BY +o.measured_at, o.rowid DESC`
+
 // Ocitanja su automatska očitanja vodostaja letve od od do do (ručno
 // upisana ne: čovjek ne zaglavi), svedena na pune sate i bez lažnih
 // skokova. Sati koje baza čvora više nema dopune se iz arhive
 // (dopuniStarima).
 func (p *Procjenitelj) Ocitanja(ctx context.Context, sifra string, od, do time.Time) ([]Tocka, error) {
-	rows, err := p.ocitanja.QueryContext(ctx, `SELECT o.measured_at, o.level_cm
-		FROM readings o JOIN stations s ON s.id = o.station_id
-		WHERE s.code = ? AND o.measured_at >= ? AND o.measured_at <= ? AND o.level_cm IS NOT NULL AND o.source <> ?
-		ORDER BY o.measured_at`,
-		sifra, od.UTC(), do.UTC(), models.ReadingSourceManual)
+	rows, err := p.ocitanja.QueryContext(ctx, upitOcitanja, sifra, od.UTC(), do.UTC())
 	if err != nil {
 		return nil, fmt.Errorf("očitanja %s: %w", sifra, err)
 	}
@@ -825,10 +833,19 @@ func (p *Procjenitelj) Zaboravi(sifra string) {
 // ručne oznake, a učenje ide u pozadini (kao Stanje).
 type BezCekanja struct{ P *Procjenitelj }
 
+// Naucena javlja jesu li svojstva letve naučena. Kad nisu, počne ih učiti u
+// pozadini, a Kvarovi su dotad samo ručne oznake.
+func (b BezCekanja) Naucena(sifra string) bool {
+	_, ima := b.P.zapamcena(b.P.svojstva, sifra)
+	if !ima {
+		b.P.uciUPozadini(sifra)
+	}
+	return ima
+}
+
 // Kvarovi su Procjenitelj.Kvarovi letve čija su svojstva već naučena.
 func (b BezCekanja) Kvarovi(ctx context.Context, sifra string, tocke []Tocka) ([]Kvar, error) {
-	if _, ima := b.P.zapamcena(b.P.svojstva, sifra); !ima {
-		b.P.uciUPozadini(sifra)
+	if !b.Naucena(sifra) {
 		oznake, err := b.P.oznake(ctx, sifra)
 		if err != nil {
 			return nil, err
@@ -875,9 +892,12 @@ func (p *Procjenitelj) Pripremi(ctx context.Context) error {
 }
 
 // automatskeLetve su šifre letvi koje imaju automatska očitanja vodostaja.
+// Prve su letve s otvorenom oznakom kvara: naslovna i popis letava čekaju
+// da se nauče, jer im stadij daje zadnje dobro očitanje prije kvara.
 func automatskeLetve(ctx context.Context, baza *sql.DB) ([]string, error) {
-	rows, err := baza.QueryContext(ctx, `SELECT DISTINCT s.code FROM readings o JOIN stations s ON s.id = o.station_id
-		WHERE o.source <> ? AND o.level_cm IS NOT NULL`, models.ReadingSourceManual)
+	rows, err := baza.QueryContext(ctx, `SELECT s.code FROM stations s
+		WHERE EXISTS (SELECT 1 FROM readings o WHERE o.station_id = s.id AND o.level_cm IS NOT NULL AND o.source <> '`+models.ReadingSourceManual+`')
+		ORDER BY EXISTS (SELECT 1 FROM kvarovi_uredjaja k WHERE k.letva = s.code AND k.do_ IS NULL) DESC, s.code`)
 	if err != nil {
 		return nil, err
 	}

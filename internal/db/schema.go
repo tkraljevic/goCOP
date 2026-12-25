@@ -2327,6 +2327,11 @@ func migrateSchema(database *sql.DB) error {
 		// je li vodostaj preuzetog očitanja promijenio čovjek (trag ispravka
 		// po očitanju), pita se za svako očitanje koje ulazi u račun ispravka
 		`CREATE INDEX IF NOT EXISTS idx_odbacena_ocitanje ON odbacena_ocitanja(ocitanje)`,
+		// vodostaji mjernih uređaja, za prepoznavanje kvara: popis letava i
+		// naslovna čitaju ih za svaku letvu iznad praga i njezine susjede.
+		// Uvjet mora ostati isti kao u upitu (plato, upitOcitanja)
+		`CREATE INDEX IF NOT EXISTS idx_readings_uredjaj ON readings(station_id, measured_at, level_cm, source)
+			WHERE level_cm IS NOT NULL AND source <> 'RUČNO'`,
 		// roba na putu: slanja koja čekaju zaprimanje (Odluke 16. 11. 2026., Na putu)
 		`CREATE INDEX IF NOT EXISTS idx_mts_promet_prema ON mts_promet(prema_skladiste_id, prema_area_id) WHERE kolicina < 0`,
 	} {

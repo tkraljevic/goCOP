@@ -93,13 +93,24 @@ func krivuljeLetvi(arhivaPut string) javnivodostaji.KrivuljeLetve {
 	}
 }
 
+// ocitanjaZaStranice je veza samo za čitanje baze čvora za provjeru kvara na
+// stranicama. Popis letava čita osam letava odjednom, a sql bez ove postavke
+// čuva samo dvije veze: ostale bi za svaki upit otvarao iznova i svaka bi
+// ponovno čitala shemu i iste stranice baze s diska. Veza koju nitko ne
+// treba pet minuta zatvara se.
+func ocitanjaZaStranice(dbPath string) *sql.DB {
+	ocitanja, _ := sql.Open("sqlite", db.SamoZaCitanje(dbPath)) // upravljač postoji, pa ne pada
+	ocitanja.SetMaxIdleConns(8)
+	ocitanja.SetConnMaxIdleTime(5 * time.Minute)
+	return ocitanja
+}
+
 // kvaroviMjerila prepoznaju kvar mjerila iz očitanja čvora i arhive, kroz
 // vlastite veze samo za čitanje. Kao pragoviSkoka: veza ne otvara datoteku
 // dok je ne zatreba, a bez arhive vrijede zadane vrijednosti.
 func kvaroviMjerila(dbPath, arhivaPut string, pragovi *skok.Pragovi) *plato.Procjenitelj {
-	ocitanja, _ := sql.Open("sqlite", db.SamoZaCitanje(dbPath))  // upravljač postoji, pa ne pada
-	arhiva, _ := sql.Open("sqlite", db.SamoZaCitanje(arhivaPut)) // isto; bez arhive zadane vrijednosti
-	p := plato.Novi(ocitanja, arhiva, pragovi, prognoza.SusjediKvara())
+	arhiva, _ := sql.Open("sqlite", db.SamoZaCitanje(arhivaPut)) // upravljač postoji, pa ne pada; bez arhive zadane vrijednosti
+	p := plato.Novi(ocitanjaZaStranice(dbPath), arhiva, pragovi, prognoza.SusjediKvara())
 	p.PostaviArhivu(func() bool {
 		_, err := os.Stat(arhivaPut)
 		return !errors.Is(err, fs.ErrNotExist)
@@ -112,8 +123,7 @@ func kvaroviMjerila(dbPath, arhivaPut string, pragovi *skok.Pragovi) *plato.Proc
 // arhive (plato.BezCekanja): dok svojstva letve nisu naučena, izbacuje samo
 // lažne skokove.
 func sitoPrognoze(dbPath string, pragovi *skok.Pragovi, kvarovi *plato.Procjenitelj, cekanje cekanjeRucnog) *prognoza.Sito {
-	ocitanja, _ := sql.Open("sqlite", db.SamoZaCitanje(dbPath)) // upravljač postoji, pa ne pada
-	return prognoza.NovoSito(ocitanja, pragovi, plato.BezCekanja{P: kvarovi}).SGranicom(kvarovi.GornjaGranica).
+	return prognoza.NovoSito(ocitanjaZaStranice(dbPath), pragovi, plato.BezCekanja{P: kvarovi}).SGranicom(kvarovi.GornjaGranica).
 		SCekanjemRucnog(cekanjeLetve(cekanje))
 }
 
