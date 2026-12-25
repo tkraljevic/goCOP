@@ -787,37 +787,52 @@ function renderMarkdown(md) {
     if (!svg || !oblacic || !pokazivac) return;
     box.dataset.pokazivacPostavljen = '1';
 
-    // Prognoza se nastavlja na očitanja, pa pokazivač ide i preko nje: gledatelj
-    // koji hoće znati koliko će biti u utorak u 6 h ne smije ostati bez odgovora
-    // samo zato što taj utorak još nije došao. Obje skupine već su poredane po
-    // vodoravnoj osi i prognoza počinje ondje gdje očitanja prestaju.
-    var tocke, prognoza;
+    // Pokazivač ide i preko prognoze: gledatelj koji hoće znati koliko će biti u
+    // utorak u 6 h ne smije ostati bez odgovora samo zato što taj utorak još nije
+    // došao. Izdanje je starije od zadnjeg očitanja, pa se prvi sati prognoze
+    // preklapaju s izmjerenim; zato dva niza ostaju odvojena, svaki poredan po
+    // vodoravnoj osi.
+    var mjereno, prognoza;
     try {
-      tocke = JSON.parse(box.dataset.tocke || '[]');
+      mjereno = JSON.parse(box.dataset.tocke || '[]');
       prognoza = JSON.parse(box.dataset.prognoza || '[]');
     } catch (e) { return; }
-    if (prognoza.length) tocke = tocke.concat(prognoza);
-    if (!tocke.length) return;
+    if (!mjereno.length && !prognoza.length) return;
 
     var vodilja = pokazivac.querySelector('.vodilja');
     var biljeg = pokazivac.querySelector('.biljeg');
     var vb = svg.viewBox.baseVal;
 
-    function najbliza(x) {
-      var lo = 0, hi = tocke.length - 1;
+    function najbliza(niz, x) {
+      var lo = 0, hi = niz.length - 1;
       while (lo < hi) {
         var sr = (lo + hi) >> 1;
-        if (tocke[sr][0] < x) lo = sr + 1; else hi = sr;
+        if (niz[sr][0] < x) lo = sr + 1; else hi = sr;
       }
-      if (lo > 0 && Math.abs(tocke[lo - 1][0] - x) < Math.abs(tocke[lo][0] - x)) lo--;
-      return tocke[lo];
+      if (lo > 0 && Math.abs(niz[lo - 1][0] - x) < Math.abs(niz[lo][0] - x)) lo--;
+      return niz[lo];
+    }
+
+    // Dok ima izmjerenog, pokazuje se izmjereno; prognoza je glavna samo u rupi
+    // i iza zadnjeg očitanja.
+    function glavna(x) {
+      var m = najbliza(mjereno, x);
+      var p = najbliza(prognoza, x);
+      if (!m) return p;
+      return p && !p[6] && Math.abs(p[0] - x) < Math.abs(m[0] - x) ? p : m;
+    }
+
+    // Prognoza za isti dan i uru kao očitanje, za drugi redak oblačića.
+    function istiSat(t) {
+      if (t[5] === 1) return null;
+      return prognoza.filter(function (p) { return p[2] === t[2] && p[4] === t[4]; })[0];
     }
 
     function pomak(ev) {
       var r = svg.getBoundingClientRect();
       if (!r.width) return;
       var x = (ev.clientX - r.left) / r.width * vb.width;
-      var t = najbliza(x);
+      var t = glavna(x);
       pokazivac.removeAttribute('hidden');
       vodilja.setAttribute('x1', t[0]);
       vodilja.setAttribute('x2', t[0]);
@@ -825,6 +840,7 @@ function renderMarkdown(md) {
       biljeg.setAttribute('cy', t[1]);
 
       var jePrognoza = t[5] === 1;
+      var uzOcitanje = istiSat(t);
       biljeg.classList.toggle('prognoza', jePrognoza);
       vodilja.classList.toggle('prognoza', jePrognoza);
 
@@ -834,7 +850,8 @@ function renderMarkdown(md) {
       oblacic.classList.toggle('prognoza', jePrognoza);
       oblacic.innerHTML = '<strong>' + t[3] + '</strong><span>' + t[2] + '</span>' +
         (t[4] ? '<span class="ura">' + t[4] + '</span>' : '') +
-        (jePrognoza ? '<span class="znak">prognoza</span>' : '');
+        (jePrognoza ? '<span class="znak">prognoza</span>' : '') +
+        (uzOcitanje ? '<span class="uz-ocitanje">prognoza ' + uzOcitanje[3] + '</span>' : '');
       // oblačić prati miša, ali ne izlazi iz okvira
       var lijevo = (t[0] / vb.width) * r.width;
       var sirina = oblacic.offsetWidth || 120;
@@ -864,7 +881,11 @@ function renderMarkdown(md) {
   }
 
   // Graf letve na stranici Prognoze: dohvaća se tek pri prvom otvaranju,
-  // pamti se kad se sakrije, a 7/30 dana mijenja samo graf te kartice.
+  // pamti se kad se sakrije, a 7/30 dana mijenja samo graf te kartice. Zapamćen
+  // graf stariji od deset minuta pri otvaranju se dohvaća ponovno: na njemu piše
+  // „sada”, a stranica zna stajati otvorena cijelo dežurstvo.
+  var GRAF_VRIJEDI = 10 * 60 * 1000;
+
   function postaviGumbGrafa(gumb) {
     var url = gumb.dataset.grafUrl;
     var prostor = document.getElementById(gumb.getAttribute('aria-controls'));
@@ -873,6 +894,7 @@ function renderMarkdown(md) {
 
     var stanje = 'prazno'; // prazno | ucitava | ucitano | greska
     var zahtjev = 0;
+    var ucitanoU = 0;
     var pogled = '7';
     var priblizi = false;
 
@@ -901,6 +923,7 @@ function renderMarkdown(md) {
         if (!izvadak) throw new Error('izvadak');
         prostor.replaceChildren(document.adoptNode(izvadak));
         stanje = 'ucitano';
+        ucitanoU = Date.now();
         prostor.querySelectorAll('.graf-niza').forEach(postavi);
       }).catch(function () {
         if (moj !== zahtjev) return;
@@ -916,6 +939,10 @@ function renderMarkdown(md) {
       ev.preventDefault();
       if (stanje === 'ucitano') {
         var otvori = prostor.hidden;
+        if (otvori && Date.now() - ucitanoU > GRAF_VRIJEDI) {
+          ucitaj(pogled, priblizi);
+          return;
+        }
         prostor.hidden = !otvori;
         oznaci(otvori);
         return;

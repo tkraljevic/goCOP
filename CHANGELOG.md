@@ -16,7 +16,9 @@ niz sitnica u dnevnicima, skladištu, pošti i na karti.
 - **Pregledniji graf vodostaja i prognoze.** Uz prognozu piše vrijednost za
   svaki dan u 7 h, a zadnje izmjereno označeno je crtom „sada”. Vidi se i
   idući prag obrane, s nazivom i visinom, a „Približi” ga makne kad je daleko
-  iznad vode. Uz pokazivač se opet vide crta i točka na grafu.
+  iznad vode. Uz pokazivač se opet vide crta i točka na grafu, a uz očitanje i
+  prognoza za isti sat. Rupa u očitanjima vidi se kao rupa, očitanja uređaja u
+  kvaru nisu na grafu, a sati na osi su po našem vremenu.
 - **Graf uz popis letvi.** Na računalu se brojevi na grafu i na presjeku korita
   mogu pročitati i kad je letva otvorena uz popis.
 - **Donja traka na mobitelu.** Natpisima se više ne odreže donji dio slova.
