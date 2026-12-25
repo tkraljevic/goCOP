@@ -25,6 +25,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Sigurnost veze s poslužiteljem
@@ -496,14 +497,51 @@ func NeispravneAdrese(s string) []string {
 	return out
 }
 
+// ocistiNevidljivo miče iz polja adresa nevidljive znakove (BOM, nulti
+// razmak, smjer pisanja), a druge razmake osim novog retka svodi na običan
+// razmak
+func ocistiNevidljivo(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\r':
+			return r
+		case unicode.Is(unicode.Cf, r):
+			return -1
+		case unicode.IsSpace(r):
+			return ' '
+		}
+		return r
+	}, s)
+}
+
+// dijeliAdrese dijeli polje na dijelove po zarezu, točki-zarezu ili novom
+// retku, ali ne unutar navodnika, jer ime može imati zarez
+func dijeliAdrese(s string) []string {
+	var out []string
+	uNavodnicima := false
+	od := 0
+	for i, r := range s {
+		switch r {
+		case '"', '“', '”', '„':
+			uNavodnicima = !uNavodnicima
+		case ',', ';', '\n', '\r':
+			if !uNavodnicima {
+				out = append(out, s[od:i])
+				od = i + 1
+			}
+		}
+	}
+	return append(out, s[od:])
+}
+
 // DodatneAdrese čita dodatne primatelje akta. Za razliku od Adrese vraća i
 // sve što nije adresa, i kad nema @, da se akt ne pošalje samo nekima. Između
 // zareza ili točke-zareza smije stajati adresa, ime s adresom
 // („Ana Anić <ana@primjer.hr>”) ili više adresa odvojenih razmakom.
 func DodatneAdrese(s string) (ispravne, krive []string) {
-	for _, dio := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == '\n' || r == '\r' }) {
+	for _, dio := range dijeliAdrese(ocistiNevidljivo(s)) {
 		for _, n := range adreseDijela(strings.TrimSpace(dio)) {
-			a, err := mail.ParseAddress(strings.Trim(n, "<>"))
+			a, err := mail.ParseAddress(strings.Trim(n, "<>\"'“”‘’„"))
 			if err != nil {
 				krive = append(krive, n)
 			} else if adr := strings.ToLower(a.Address); !slices.Contains(ispravne, adr) {
@@ -539,7 +577,7 @@ func adreseBezZnaka(ime, adresa string) []string {
 	var out []string
 	adresa = strings.ToLower(strings.Trim(adresa, "<>"))
 	for _, rijec := range strings.Fields(ime) {
-		rijec = strings.Trim(rijec, `"'()<>`)
+		rijec = strings.Trim(rijec, `"'()<>„“”‘’`)
 		mala := strings.ToLower(rijec)
 		ista := strings.HasPrefix(adresa, mala+"@") || strings.HasSuffix(adresa, "@"+mala)
 		if reAdresaBezZnaka.MatchString(rijec) && !ista {
