@@ -1,6 +1,9 @@
 package pdfw
 
-import "testing"
+import (
+	"bytes"
+	"testing"
+)
 
 // Potpis koji sam završava nulom ne smije se skratiti. Mjesto za potpis je
 // popunjeno nulama, pa se rep mora odrezati po duljini iz DER zaglavlja, a
@@ -41,6 +44,43 @@ func TestImaRazlog(t *testing.T) {
 	} {
 		if got := ImaRazlog(pdf, razlog); got != zeli {
 			t.Errorf("%q: %v", razlog, got)
+		}
+	}
+}
+
+// Oštećen raspon u PDF-u (golemi ili negativni brojevi) ne smije srušiti
+// čitanje potpisa: takav se potpis preskoči, a ostali se i dalje čitaju.
+func TestPotpisiPreskacuOstecenRaspon(t *testing.T) {
+	pdf := dokumentZaDodatak(t)
+	prvi := &lazniPotpisnik{cms: cmsZapis(100)}
+	v1, err := Dodaj(pdf, Dodatak{Stranica: 1, Potpisnik: prvi.potpisi, Ime: "Marko Markić", Kad: kadDodatka})
+	if err != nil {
+		t.Fatal(err)
+	}
+	drugi := &lazniPotpisnik{cms: cmsZapis(120)}
+	v2, err := Dodaj(v1, Dodatak{Stranica: 1, Potpisnik: drugi.potpisi, Ime: "Ana Anić", Kad: kadDodatka})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := bytes.Index(v2, []byte("/ByteRange ["))
+	j := i + bytes.IndexByte(v2[i:], ']')
+	ostecen := append(append([]byte{}, v2[:i]...), []byte("/ByteRange [0 999999999999999999999999 999999999999999999999999 999999999999999999999999]")...)
+	ostecen = append(ostecen, v2[j+1:]...)
+	p := Potpisi(ostecen)
+	if len(p) != 1 || p[0].Ime != "Ana Anić" {
+		t.Errorf("potpisa %d, očekivan samo drugi: %+v", len(p), p)
+	}
+	// preljev pri zbrajanju c+d i raspon izvan dokumenta
+	for _, raspon := range []string{
+		"[0 10 20 9223372036854775807]",
+		"[0 10 9223372036854775807 20]",
+		"[0 9223372036854775807 10 20]",
+		"[0 10 20 9223372036854775808]",
+		"[0 -1 20 30]",
+	} {
+		prazan := []byte("%PDF-1.4 /ByteRange " + raspon + " /Contents <00>")
+		if got := Potpisi(prazan); len(got) != 0 {
+			t.Errorf("%s: pročitan potpis iz oštećenog raspona", raspon)
 		}
 	}
 }
