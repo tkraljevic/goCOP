@@ -4,7 +4,7 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
-## 0.0.94-alfa — 27. 12. 2026.
+## 0.0.94-alfa — 25. 12. 2026.
 
 Upisano se više ne gubi kad spremanje ne uspije: dnevni list, prijava s
 terena, inventura i obrasci registara vraćaju se s onim što je u njih već
