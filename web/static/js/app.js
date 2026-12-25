@@ -602,32 +602,51 @@ function initDosegPoUlozi() {
   });
 }
 
-// Real-time SSE sinkronizacija
+// koliko stranica u pozadini još drži vezu za događaje: dovoljno da je kratak
+// odlazak na drugu karticu ni odlazak sa stranice ne prekinu
+const VEZA_U_POZADINI_MS = 2000;
+
+// Događaji s poslužitelja (promjene djelatnika i zaduženja). Vezu drži samo
+// kartica koja se gleda: preglednik bez https-a dopušta šest veza prema istom
+// računalu, pa bi ih kartice u pozadini zauzele i sljedeća se ne bi učitala.
 function initSSE() {
-  const statusText = document.getElementById("sync-status-text");
-  const evtSource = new EventSource("/api/events");
-
-  evtSource.onopen = () => {
-    if (statusText) statusText.textContent = "Sinkronizirano (Online)";
+  let tok = null, zadnje = null, cekaZatvaranje = 0;
+  const zatvori = () => {
+    if (tok) tok.close();
+    tok = null;
   };
-
-  // promjene djelatnika i zaduženja osvježe stranicu, osim kad bi to
-  // izbrisalo nešto: upisano u obrazac ili kodove koji se vide samo jednom
-  [
-    ["users_updated", "Ažurirani podaci djelatnika"],
-    ["user_deleted", "Profil djelatnika obrisan"],
-    ["duty_added", "Dodijeljeno novo zaduženje"],
-    ["duty_revoked", "Opozvano zaduženje"],
-  ].forEach(([vrsta, zadano]) => {
-    evtSource.addEventListener(vrsta, (e) => {
-      const data = JSON.parse(e.data);
-      osvjeziAkoSmije(data.message || zadano);
+  const otvori = () => {
+    clearTimeout(cekaZatvaranje);
+    if (tok) return;
+    tok = new EventSource("/api/events");
+    // prva poruka kaže koliko je promjena dosad bilo: kad ih je više nego
+    // prije odlaska u pozadinu, stranica je neku propustila
+    tok.addEventListener("connected", (e) => {
+      const stanje = JSON.parse(e.data), prije = zadnje;
+      zadnje = stanje;
+      if (prije && prije.pokretanje === stanje.pokretanje && prije.broj !== stanje.broj) osvjeziAkoSmije("Podaci djelatnika u međuvremenu su promijenjeni");
+      if (document.hidden) zatvori(); // stranica otvorena u pozadini
     });
-  });
-
-  evtSource.onerror = () => {
-    if (statusText) statusText.textContent = "Povezivanje...";
+    // promjene djelatnika i zaduženja osvježe stranicu, osim kad bi to
+    // izbrisalo nešto: upisano u obrazac ili kodove koji se vide samo jednom
+    [
+      ["users_updated", "Ažurirani podaci djelatnika"],
+      ["user_deleted", "Profil djelatnika obrisan"],
+      ["duty_added", "Dodijeljeno novo zaduženje"],
+      ["duty_revoked", "Opozvano zaduženje"],
+    ].forEach(([vrsta, zadano]) => {
+      tok.addEventListener(vrsta, (e) => {
+        const data = JSON.parse(e.data);
+        if (zadnje) zadnje.broj = data.broj;
+        osvjeziAkoSmije(data.message || zadano);
+      });
+    });
   };
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) cekaZatvaranje = setTimeout(zatvori, VEZA_U_POZADINI_MS);
+    else otvori();
+  });
+  otvori();
 }
 
 // Je li čovjek nešto upisao u obrazac na ovoj stranici: tada se stranica
