@@ -771,11 +771,21 @@ function renderMarkdown(md) {
 // nacrtane — sedamsto kružića bilo bi teška slika i nečitljiva crta — nego
 // stoje u data-tocke i skripta crta samo onu nad kojom je miš.
 (function () {
+  var slusaScroll = false;
+
+  function sakrijSvePokazivace() {
+    document.querySelectorAll('.graf-niza .pokazivac:not([hidden]), .graf-niza .graf-oblacic:not([hidden])').forEach(function (el) {
+      el.setAttribute('hidden', '');
+    });
+  }
+
   function postavi(box) {
+    if (box.dataset.pokazivacPostavljen) return;
     var svg = box.querySelector('svg');
     var oblacic = box.querySelector('.graf-oblacic');
     var pokazivac = box.querySelector('.pokazivac');
     if (!svg || !oblacic || !pokazivac) return;
+    box.dataset.pokazivacPostavljen = '1';
 
     // Prognoza se nastavlja na očitanja, pa pokazivač ide i preko nje: gledatelj
     // koji hoće znati koliko će biti u utorak u 6 h ne smije ostati bez odgovora
@@ -808,7 +818,7 @@ function renderMarkdown(md) {
       if (!r.width) return;
       var x = (ev.clientX - r.left) / r.width * vb.width;
       var t = najbliza(x);
-      pokazivac.hidden = false;
+      pokazivac.removeAttribute('hidden');
       vodilja.setAttribute('x1', t[0]);
       vodilja.setAttribute('x2', t[0]);
       biljeg.setAttribute('cx', t[0]);
@@ -834,7 +844,7 @@ function renderMarkdown(md) {
     }
 
     function sakrij() {
-      pokazivac.hidden = true;
+      pokazivac.setAttribute('hidden', '');
       oblacic.hidden = true;
     }
 
@@ -844,11 +854,13 @@ function renderMarkdown(md) {
     // stajati dok se stranica ne osvježi. Zato se sklanja i na kraj dodira.
     svg.addEventListener('touchend', sakrij);
     svg.addEventListener('touchcancel', sakrij);
-    window.addEventListener('scroll', sakrij, { passive: true });
+    if (!slusaScroll) {
+      slusaScroll = true;
+      window.addEventListener('scroll', sakrijSvePokazivace, { passive: true });
+    }
     svg.addEventListener('touchmove', function (ev) {
       if (ev.touches.length) pomak(ev.touches[0]);
     }, { passive: true });
-    svg.addEventListener('touchend', sakrij);
   }
 
   document.addEventListener('DOMContentLoaded', function () {
