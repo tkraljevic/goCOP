@@ -189,6 +189,8 @@ func brojHRd(f *float64, decimals int) string {
 }
 
 // unos piše broj za polje obrasca: decimalni zarez, bez razdjelnika tisućica.
+// U obrascu koji polje sprema natrag decimals je -1 (broj točno kako je
+// zapisan), osim kad ga čita zadrziBroj: zaokruženo bi se spremilo.
 func unos(v float64, decimals int) string {
 	return strings.Replace(strconv.FormatFloat(v, 'f', decimals, 64), ".", ",", 1)
 }
