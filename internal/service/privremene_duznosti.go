@@ -13,6 +13,8 @@ package service
 // (IsticeSObranom) i dužnosti iz koje je dodijeljena (OvisiO).
 
 import (
+	"context"
+	"errors"
 	"log"
 	"strings"
 	"time"
@@ -115,8 +117,13 @@ func (s *UserService) istekIzvora(id uuid.UUID, dosad *time.Time, sad time.Time)
 // opoziva dužnosti i u redovnom krugu (akti stižu i razmjenom). Promjena se
 // bilježi u knjigu, pa je dobivaju i drugi čvorovi. Ovisnost može ići preko
 // više dužnosti (privremena uprava sektora dodijeli upravu područja, a ona
-// dalje), pa se ponavlja dok se ništa ne mijenja, najviše tri puta.
+// dalje), pa se ponavlja dok se ništa ne mijenja, najviše tri puta. Na kraju se
+// usklade računi kojima je uprava istekla, i kad preračunavanje ne prođe.
 func (s *UserService) UskladiPrivremene() error {
+	return errors.Join(s.preracunajPrivremene(), s.userRepo.UskladiIstekle(context.Background()))
+}
+
+func (s *UserService) preracunajPrivremene() error {
 	promjena := true
 	for i := 0; i < 3 && promjena; i++ {
 		var err error

@@ -180,7 +180,7 @@ func TestGubitakUpraveVlastitaGreskeBaze(t *testing.T) {
 		if err := uTransakciji(t, g.k, func(tx *sql.Tx) error {
 			_, err := tx.ExecContext(ctxRaz, upit)
 			nuzno(t, err)
-			_, err = vlastitaBezUprave(ctxRaz, tx, id)
+			_, err = vlastitaBezUprave(ctxRaz, tx, id, false)
 			return err
 		}); err == nil {
 			t.Errorf("%s: greška pri čitanju nije javljena", sto)

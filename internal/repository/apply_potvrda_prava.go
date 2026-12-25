@@ -105,6 +105,7 @@ func kljucMreze(ctx context.Context, q rowQuerier) (ed25519.PublicKey, error) {
 type odlukeZapisa struct {
 	potvrde, odbijanja map[string]razmjena.PotvrdaPrava
 	upisane            map[string]string // oznaka verzije kojom je odluka upisana u knjigu, po potpisu
+	uzUpravu           bool              // račun se računa kao da ima upravu, i kad joj je rok prošao (vlastitaBezUprave)
 }
 
 func (o odlukeZapisa) prazne() bool { return len(o.potvrde)+len(o.odbijanja) == 0 }
@@ -584,10 +585,14 @@ func PotpisiStanjePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder,
 
 // potpisiSve potpisuje polazno stanje i vlastite izmjene svih računa i
 // dužnosti, pa prijelaz kad ga još nema; vraća koliko je potvrda zapisa
-// potpisano. Zapis kojem vrijeme ne odgovara satu preskače, a prijelaz tada
-// čeka: poslije njega bi taj zapis bez potpisa promijenio prava.
+// potpisano. Prije toga odbija ono što je čekalo na računima kojima je uprava
+// istekla (uskladiIstekle). Zapis kojem vrijeme ne odgovara satu preskače, a
+// prijelaz tada čeka: poslije njega bi taj zapis bez potpisa promijenio prava.
 func potpisiSve(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) (int, error) {
 	zapisi, err := zapisiPrava(ctx, tx)
+	if err == nil {
+		err = uskladiIstekle(ctx, tx, rec, potpis)
+	}
 	n := 0
 	var sat error
 	for _, z := range zapisi {

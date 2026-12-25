@@ -108,13 +108,14 @@ func pravaUzPotpis(ctx context.Context, tx *sql.Tx, v ledger.Version, odluke odl
 // prava koja nakon nje trebaju vrijediti kad račun ostane bez uprave: kao uz
 // potpis (pravaUzPotpis), a bez onoga što oduzimaju promjene koje ispred nje
 // čekaju, jer se one tada provode. Računa se dok uprava još vrijedi: poslije se
-// više ne vidi što je čekalo.
-func vlastitaBezUprave(ctx context.Context, tx *sql.Tx, id string) (vlastitaPrava, error) {
+// više ne vidi što je čekalo. Kad je već istekla (istekla), računa se kao da vrijedi.
+func vlastitaBezUprave(ctx context.Context, tx *sql.Tx, id string, istekla bool) (vlastitaPrava, error) {
 	vlastite, err := vlastiteVerzije(ctx, tx, EntityUsers, id)
 	var odluke odlukeZapisa
 	if err == nil {
 		odluke, _, err = odlukeZaStanje(ctx, tx, EntityUsers, id)
 	}
+	odluke.uzUpravu = istekla
 	var drugdje stanjePrava
 	if err == nil {
 		drugdje, err = izracunajStanje(ctx, tx, ogradePrava[EntityUsers], EntityUsers, id, odluke, nil, nil)
@@ -190,7 +191,7 @@ func (o odlukeZapisa) prije(versionID string) odlukeZapisa {
 		}
 		return out
 	}
-	return odlukeZapisa{potvrde: uzmi(o.potvrde), odbijanja: uzmi(o.odbijanja), upisane: o.upisane}
+	return odlukeZapisa{potvrde: uzmi(o.potvrde), odbijanja: uzmi(o.odbijanja), upisane: o.upisane, uzUpravu: o.uzUpravu}
 }
 
 // ---- prava nakon vlastite verzije ----

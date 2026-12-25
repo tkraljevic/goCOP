@@ -26,6 +26,7 @@ func (m mrezaRacunala) izmijeniRacun(t *testing.T, c *cvor, id uuid.UUID, izmjen
 func (m mrezaRacunala) pokreni(t *testing.T) {
 	t.Helper()
 	for _, c := range append([]*cvor{m.kljucem}, m.ostala...) {
+		c.istekle(t)
 		_, err := ReplaySurface(ctxRaz, c.db, c.rec)
 		nuzno(t, err)
 	}

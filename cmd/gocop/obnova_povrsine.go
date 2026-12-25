@@ -15,13 +15,23 @@ import (
 // svojim putem, a sve na površinu. Obnova površine (obnoviPovrsinu) ovdje ne
 // ide: prolazi sve verzije očitanja u knjizi, pa bi usporila svaku razmjenu i
 // uvoz, a paket koji ne prođe ionako čeka među nedovršenima i ponavlja se s
-// idućom primjenom.
-func primljeno(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, arhiva *razmjenaArhive, versions []ledger.Version) error {
+// idućom primjenom. Prije površine usklađuju se računi kojima je uprava istekla.
+func primljeno(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis repository.PotpisMreze, arhiva *razmjenaArhive, versions []ledger.Version) error {
 	primateljPrognoze.primi(versions)
 	if arhiva != nil {
 		arhiva.primljeno(versions)
 	}
+	uskladiIstekle(ctx, baza, rec, potpis)
 	return repository.ApplyVersions(ctx, baza, rec, versions)
+}
+
+// uskladiIstekle na računalu s ključem mreže odbija promjene prava koje su čekale
+// na računima kojima je uprava istekla. Mora biti prije svake obnove i primjene:
+// one bi ih stavile na površinu. Greška ide u dnevnik, a ostalo se nastavlja.
+func uskladiIstekle(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis repository.PotpisMreze) {
+	if err := repository.UskladiIstekleUprave(ctx, baza, rec, potpis); err != nil {
+		log.Printf("Prava: računi kojima je istekla privremena uprava nisu usklađeni: %v", err)
+	}
 }
 
 // obnoviPovrsinu vraća u tablice zapise koji su stigli razmjenom, a ostali
@@ -42,8 +52,10 @@ func obnoviPovrsinu(ctx context.Context, baza *sql.DB, rec *ledger.Recorder) {
 // verziju svakog zapisa (ReplaySurface), pa zapise kojima površina možda ne
 // odgovara knjizi (obnoviPovrsinu). U dnevnik upiše koliko je koje trajalo i
 // koliko očitanja ima više verzija, jer ta očitanja obnova primijeni iznova
-// pri svakom pokretanju. Ponašanje obnove se ne mijenja.
-func obnovaPriPokretanju(ctx context.Context, baza *sql.DB, rec *ledger.Recorder) {
+// pri svakom pokretanju. Ponašanje obnove se ne mijenja. Prije nje usklađuju se
+// računi kojima je uprava istekla dok program nije radio.
+func obnovaPriPokretanju(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis repository.PotpisMreze) {
+	uskladiIstekle(ctx, baza, rec, potpis)
 	pocetak := time.Now()
 	n, err := repository.ReplaySurface(ctx, baza, rec)
 	if err != nil {

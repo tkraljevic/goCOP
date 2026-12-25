@@ -24,9 +24,8 @@ package repository
 // kasnija izmjena s računala koje za njega nije znalo. Računalo s ključem ga zato
 // upiše svojom verzijom (ostaviIskljucen).
 //
-// Granica ovoga: uprava koja prestane sama, kad joj prođe rok, nije izmjena ni na
-// jednom računalu, pa nema tko odbiti ni potpisati. Što je dotad čekalo, i
-// vlastita izmjena bez potpisa, prođe cijelo.
+// Isto vrijedi i za upravu koja prestane sama, kad joj prođe rok
+// (apply_potvrda_istek.go).
 
 import (
 	"context"
@@ -123,7 +122,8 @@ func obnoviRacunePaketa(ctx context.Context, tx *sql.Tx, paket []ledger.Version)
 // mu može dati ili oduzeti upravu
 type racunPrije struct {
 	id, prava string
-	uprava    bool          // račun je globalni administrator, zastavicom ili dužnošću
+	uprava    bool          // račun je globalni administrator, zastavicom ili dužnošću, ili je to donedavno bio (istekla)
+	istekla   bool          // uprava dužnošću je istekla, a račun s time još nije usklađen (uzIsteklu)
 	ceka      []string      // oznake promjena prava koje za njega već čekaju potvrdu
 	vlastita  vlastitaPrava // kad ima upravu: vlastitaBezUprave
 }
@@ -159,14 +159,23 @@ func procitajRacunPrije(ctx context.Context, tx *sql.Tx, id string) (racunPrije,
 	if err != nil || !mjerodavno {
 		return racunPrije{}, err
 	}
-	p := racunPrije{id: id, prava: s.prava, uprava: citajPrava[pravaRacuna](s.prava).Zastavica, ceka: s.kojeCekaju()}
-	if !p.uprava {
-		p.uprava, err = upravaIzKnjige(ctx, tx, id)
+	p := racunPrije{id: id, prava: s.prava, ceka: s.kojeCekaju()}
+	p.uprava, err = globalni(ctx, tx, id, s)
+	if err == nil && !p.uprava {
+		p, err = p.uzIsteklu(ctx, tx, s)
 	}
 	if err == nil && p.uprava {
-		p.vlastita, err = vlastitaBezUprave(ctx, tx, id)
+		p.vlastita, err = vlastitaBezUprave(ctx, tx, id, p.istekla)
 	}
 	return p, err
+}
+
+// globalni: račun u stanju s sada je globalni administrator, zastavicom ili dužnošću
+func globalni(ctx context.Context, tx *sql.Tx, id string, s stanjePrava) (bool, error) {
+	if citajPrava[pravaRacuna](s.prava).Zastavica {
+		return true, nil
+	}
+	return upravaIzKnjige(ctx, tx, id)
 }
 
 // racuniPrijeOdluke je procitajPrije uz odluku o verziji v: sam račun, ili računi
@@ -257,8 +266,12 @@ func (p racunPrije) izgubioUpravu(ctx context.Context, tx *sql.Tx) (bool, error)
 	if !p.uprava {
 		return false, nil
 	}
-	sada, err := procitajRacunPrije(ctx, tx, p.id)
-	return !sada.uprava, err
+	s, _, err := stanjeIzKnjige(ctx, tx, ogradePrava[EntityUsers], EntityUsers, p.id)
+	if err != nil {
+		return false, err
+	}
+	ima, err := globalni(ctx, tx, p.id, s)
+	return !ima, err
 }
 
 // potpisiVlastitu potpisuje zadnju vlastitu verziju računa koji je izgubio
@@ -490,7 +503,7 @@ func dajeUpravu(ctx context.Context, tx *sql.Tx, id, racun string) (bool, error)
 		prava, _, err = pravaDuznostiSPovrsine(ctx, tx, id)
 	}
 	d := duznostIzPrava(prava)
-	return d != nil && d.UserID.String() == racun && uprava(*d, time.Now()), err
+	return d != nil && d.UserID.String() == racun && uprava(*d, satIsteka()), err
 }
 
 // racunJeCekao: računa na površini nema, a za njega je zapisana promjena prava.

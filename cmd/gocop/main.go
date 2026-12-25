@@ -722,12 +722,12 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	peersService.SetSpremiste(spremiste)
 	var razmjenaArh *razmjenaArhive // arhiva razmjenom; postavlja se kad je poznato gdje arhiva stoji
 	peersService.OnApplied(func(ctx context.Context, versions []ledger.Version) error {
-		return primljeno(ctx, database, recorder, razmjenaArh, versions)
+		return primljeno(ctx, database, recorder, peersService, razmjenaArh, versions)
 	})
 	// Površina se pri pokretanju obnovi iz knjige, da zapela primjena s
 	// prethodne razmjene ne ostavi čvor sa starim stanjem
 	mjerilo.korak("uloge i razmjena")
-	obnovaPriPokretanju(context.Background(), database, recorder)
+	obnovaPriPokretanju(context.Background(), database, recorder, peersService)
 	mjerilo.korak("obnova površine iz knjige")
 	go javiNeispravneUKnjizi(ctx, recorder, ledger.Sada())
 

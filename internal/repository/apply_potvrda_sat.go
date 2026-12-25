@@ -25,6 +25,9 @@ var ErrSatOdluke = errors.New("promjena prava nije spremljena: u povijesti ovog 
 // satOdluke je vrijeme koje se upisuje u odluku (var samo zbog testa)
 var satOdluke = time.Now
 
+// satIsteka je vrijeme po kojem se gleda je li uprava istekla (var samo zbog testa)
+var satIsteka = time.Now
+
 // provjeriSatOdluke vraća ErrSatOdluke kad o zapisu u knjizi stoji nešto dalje
 // od ledger.NajviseIzaPrethodne ispred sata
 func provjeriSatOdluke(ctx context.Context, tx *sql.Tx, entitet, id string, sada time.Time) error {

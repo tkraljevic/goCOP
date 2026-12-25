@@ -52,7 +52,7 @@ func TestObnovaPovrsineIdePriPokretanju(t *testing.T) {
 	t.Cleanup(func() { log.SetOutput(stari) })
 
 	// razmjena koja ne donosi ništa za ovo očitanje ne prolazi cijelu knjigu
-	if err := primljeno(ctx, baza, rec, &razmjenaArhive{}, nil); err != nil {
+	if err := primljeno(ctx, baza, rec, nil, &razmjenaArhive{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if n := ocitanja(); n != 0 || zapis.Len() != 0 {
@@ -72,6 +72,77 @@ func TestObnovaPovrsineIdePriPokretanju(t *testing.T) {
 	obnoviPovrsinu(ctx, baza, rec)
 	if !strings.Contains(zapis.String(), "Obnova površine nije dovršena") {
 		t.Errorf("greška obnove nije u dnevniku:\n%s", zapis.String())
+	}
+}
+
+// kljucKojiGleda je ključ mreže koji pri svakom pitanju pogleda koliko je očitanja
+// tada na površini
+type kljucKojiGleda struct {
+	repository.PotpisMreze
+	ocitanja func() int
+	vidjeno  []int
+}
+
+func (k *kljucKojiGleda) DrziKljucMreze() bool {
+	k.vidjeno = append(k.vidjeno, k.ocitanja())
+	return true
+}
+
+// Računi kojima je uprava istekla usklađuju se prije nego što primljeno ili obnova
+// pri pokretanju dođe na površinu: poslije bi promjena koja čeka već prošla. Greška
+// ide u dnevnik i ne zaustavlja ostalo.
+func TestIstekleUpraveUskladjujuSePrijePovrsine(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "istekle.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { baza.Close() })
+	ctx := context.Background()
+	rec := ledger.New(baza, "cop-proba")
+	cm := 140
+	rd := &models.Reading{StationID: "letva-proba", MeasuredAt: time.Now().UTC().Add(-time.Hour), LevelCm: &cm,
+		Source: models.ReadingSourceManual}
+	if err := repository.NewReadingRepository(baza, rec).Create(ctx, rd); err != nil {
+		t.Fatal(err)
+	}
+	kljuc := &kljucKojiGleda{ocitanja: func() int {
+		var n int
+		if err := baza.QueryRow(`SELECT count(*) FROM readings`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}}
+	var zapis bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&zapis)
+	t.Cleanup(func() { log.SetOutput(stari) })
+	if _, err := baza.Exec(`DROP TABLE prava_na_potvrdi`); err != nil {
+		t.Fatal(err)
+	}
+	verzije, err := rec.LatestOf(ctx, []string{repository.EntityReadings})
+	if err != nil || len(verzije) != 1 {
+		t.Fatalf("verzije očitanja %+v %v", verzije, err)
+	}
+	for put, radi := range map[string]func(){
+		"primljeno": func() {
+			if err := primljeno(ctx, baza, rec, kljuc, nil, verzije); err != nil {
+				t.Error(err)
+			}
+		},
+		"pokretanje": func() { obnovaPriPokretanju(ctx, baza, rec, kljuc) },
+	} {
+		if _, err := baza.Exec(`DELETE FROM readings`); err != nil {
+			t.Fatal(err)
+		}
+		kljuc.vidjeno = nil
+		zapis.Reset()
+		radi()
+		if len(kljuc.vidjeno) != 1 || kljuc.vidjeno[0] != 0 || kljuc.ocitanja() != 1 {
+			t.Errorf("%s: pri usklađivanju je na površini bilo %v očitanja, poslije %d; treba [0] i 1", put, kljuc.vidjeno, kljuc.ocitanja())
+		}
+		if !strings.Contains(zapis.String(), "istekla privremena uprava nisu usklađeni") {
+			t.Errorf("%s: greška usklađivanja nije u dnevniku:\n%s", put, zapis.String())
+		}
 	}
 }
 
@@ -107,7 +178,7 @@ func TestObnovaPriPokretanjuJavljaTrajanjeIBroj(t *testing.T) {
 	log.SetOutput(&zapis)
 	t.Cleanup(func() { log.SetOutput(stari) })
 
-	obnovaPriPokretanju(ctx, baza, rec)
+	obnovaPriPokretanju(ctx, baza, rec, nil)
 	if !strings.Contains(zapis.String(), "Obnova površine pri pokretanju: zadnja verzija ") ||
 		!strings.Contains(zapis.String(), "(od toga 1 očitanja)") {
 		t.Errorf("dnevnik ne kaže trajanje i broj očitanja s više verzija:\n%s", zapis.String())
@@ -116,7 +187,7 @@ func TestObnovaPriPokretanjuJavljaTrajanjeIBroj(t *testing.T) {
 	// baza koja se ne da čitati: greške idu u dnevnik, a pokretanje ide dalje
 	zapis.Reset()
 	baza.Close()
-	obnovaPriPokretanju(ctx, baza, rec)
+	obnovaPriPokretanju(ctx, baza, rec, nil)
 	if !strings.Contains(zapis.String(), "očitanja s više verzija nisu prebrojena") {
 		t.Errorf("greška brojanja nije u dnevniku:\n%s", zapis.String())
 	}

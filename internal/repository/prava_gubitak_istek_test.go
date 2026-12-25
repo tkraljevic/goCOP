@@ -1,0 +1,125 @@
+package repository
+
+// Uprava prestane sama, kad joj prođe rok, a na računu nešto čeka odluku računala s
+// ključem mreže. Imena su izmišljena.
+
+import (
+	"database/sql"
+	"testing"
+	"time"
+
+	"gocop/internal/models"
+)
+
+// istekni: upravi se postavi rok i pošalje svima, a zatim prođe. Računalo s ključem
+// pritom ništa ne radi, pa promjene na njemu i dalje čekaju.
+func (g gubitak) istekni(t *testing.T) {
+	t.Helper()
+	rok := time.Now().Add(time.Hour)
+	nuzno(t, g.m.racuni(g.k).PostaviIstek(g.d.ID, &rok))
+	razmijeniKanalom(t, g.m.sva())
+	if n := len(cekaju(t, g.k)); n == 0 {
+		t.Fatal("prije isteka ništa ne čeka")
+	}
+	t.Cleanup(func() { satIsteka = time.Now })
+	satIsteka = func() time.Time { return time.Now().Add(2 * time.Hour) }
+}
+
+// Što god računalo s ključem poslije isteka prvo napravi, promjena koja je čekala ne
+// prođe sama: odbije se kao uz opoziv, i to se vidi među odlukama
+func TestIstekUpraveOdbijaStoCeka(t *testing.T) {
+	for sto, radi := range map[string]func(t *testing.T, g gubitak){
+		"pokretanje": func(t *testing.T, g gubitak) { pokreniIznova(t, g.k) },
+		"razmjena":   func(t *testing.T, g gubitak) { posaljiKanalom(t, g.ured, g.k, "") },
+		"redovni krug": func(t *testing.T, g gubitak) {
+			nuzno(t, g.m.racuni(g.k).UskladiIstekle(ctxRaz))
+		},
+		"potpis stanja": func(t *testing.T, g gubitak) {
+			_, err := PotpisiStanjePrava(ctxRaz, g.k.db, g.k.rec, g.m.potpis)
+			nuzno(t, err)
+		},
+		"opoziv istekle": func(t *testing.T, g gubitak) { nuzno(t, g.m.racuni(g.k).RevokeDuty(g.d.ID)) },
+	} {
+		t.Run(sto, func(t *testing.T) {
+			g := cekaPristup(t)
+			g.istekni(t)
+			radi(t, g)
+			if ima, o := lozinkaIUkljucen(t, g.k, g.u), odbijeno(t, g.k, g.u); ima != "prava/0" || len(o) != 1 || len(cekaju(t, g.k)) != 0 {
+				t.Errorf("odmah: račun %q, odbijeno %q, čeka %d; treba prava/0, jedna, 0", ima, o, len(cekaju(t, g.k)))
+			}
+			g.ostajeSvugdje(t, "prava/0", opisPristupa)
+			novaMilisekunda()
+			nova := upravaZa(g.u.ID)
+			nuzno(t, g.m.racuni(g.k).AddDuty(&nova))
+			g.ostajeSvugdje(t, "prava/0", opisPristupa)
+		})
+	}
+}
+
+// Kad se uprava poslije isteka produlji ili ponovno dodijeli, promjena samo čeka
+// dalje, i o njoj odlučuje administrator. Odlučiti može i dok je uprava istekla.
+func TestIstekUpravePromjenaCekaOdluku(t *testing.T) {
+	kasnije := time.Now().Add(100 * time.Hour)
+	for sto, radi := range map[string]func(t *testing.T, g gubitak){
+		"produljenje": func(t *testing.T, g gubitak) { nuzno(t, g.m.racuni(g.k).PostaviIstek(g.d.ID, &kasnije)) },
+		"nova dodjela": func(t *testing.T, g gubitak) {
+			nova := upravaZa(g.u.ID)
+			nuzno(t, g.m.racuni(g.k).AddDuty(&nova))
+		},
+		"odluka poslije isteka": func(*testing.T, gubitak) {},
+	} {
+		t.Run(sto, func(t *testing.T) {
+			g := cekaPristup(t)
+			g.istekni(t)
+			radi(t, g)
+			if ima := lozinkaIUkljucen(t, g.k, g.u); ima != "prava/0" || len(cekaju(t, g.k)) != 1 {
+				t.Errorf("račun %q, čeka %d; treba prava/0 i 1", ima, len(cekaju(t, g.k)))
+			}
+			novaMilisekunda()
+			g.potvrdi(t, EntityUsers, false)
+			g.ostajeSvugdje(t, "s-laptopa/1")
+		})
+	}
+}
+
+// Uz istek vrijedi isto što i uz opoziv: isključenje se provede i kad se s njim
+// odbije lozinka, a vlastita izmjena bez potpisa ne vraća staru lozinku
+func TestIstekUpraveKaoOpoziv(t *testing.T) {
+	t.Run("isključenje", func(t *testing.T) {
+		g := saUpravom(t, noviRacun("ana.anic"))
+		g.m.izmijeniNa(t, g.laptop, g.u.ID, func(u *models.User) { u.IsActive, u.PasswordHash = false, "s-laptopa" })
+		g.istekni(t)
+		pokreniIznova(t, g.k)
+		g.ostajeSvugdje(t, "prava/0", opisLozinkeIIskljucenja)
+	})
+	t.Run("vlastita izmjena", func(t *testing.T) {
+		g := uzVlastitu(t, lozinkaIzUreda, nil)
+		g.istekni(t)
+		pokreniIznova(t, g.k)
+		g.ostajeSvugdje(t, "s-laptopa/1", opisLozinke)
+		g.m.stupciSvugdje(t, "poslije isteka", g.u, map[string]string{"full_name": "Ana Horvat"})
+	})
+}
+
+// Greška baze pri usklađivanju javlja se i ništa se ne spremi
+func TestIstekUpraveGreskeBaze(t *testing.T) {
+	g := cekaPristup(t)
+	g.istekni(t)
+	for sto, upit := range map[string]string{"knjiga": `DROP TABLE record_versions`, "popis": `DROP TABLE prava_na_potvrdi`} {
+		if err := uTransakciji(t, g.k, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctxRaz, upit)
+			nuzno(t, err)
+			return uskladiIstekle(ctxRaz, tx, g.k.rec, g.m.potpis)
+		}); err == nil {
+			t.Errorf("%s: greška nije javljena", sto)
+		}
+	}
+	uBazi(t, g.k, `ALTER TABLE record_versions RENAME TO knjiga`)
+	if err := UskladiIstekleUprave(ctxRaz, g.k.db, g.k.rec, g.m.potpis); err == nil {
+		t.Error("greška čitanja knjige nije javljena")
+	}
+	uBazi(t, g.k, `DROP TABLE prava_na_potvrdi`)
+	if err := UskladiIstekleUprave(ctxRaz, g.k.db, g.k.rec, g.m.potpis); err == nil {
+		t.Error("greška čitanja popisa nije javljena")
+	}
+}

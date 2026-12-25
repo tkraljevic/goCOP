@@ -70,7 +70,7 @@ func novaMrezaBezPrijelaza(t *testing.T, imena ...string) mrezaRacunala {
 		c := noviCvor(t, ime)
 		uMrezu(t, c, n.Public)
 		if i == 0 {
-			m.kljucem = c
+			m.kljucem, c.potpis = c, m.potpis
 		} else {
 			m.ostala = append(m.ostala, c)
 		}

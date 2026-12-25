@@ -129,6 +129,9 @@ func izracunajStanje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id
 		return stanjePrava{}, err
 	}
 	z := izracun{o: o, id: id, uprava: upravaRacuna(ctx, tx, id), odluke: odluke, vlastite: vlastite, kljucem: kljucem}
+	if odluke.uzUpravu {
+		z.uprava = imaUpravu
+	}
 	z.pripremi(verzije)
 	var s stanjePrava
 	for _, d := range z.dogadjaji(verzije) {
@@ -310,10 +313,13 @@ func (z *izracun) odluciVerziju(ctx context.Context, tx *sql.Tx, s *stanjePrava,
 // tako opisuje i kad uprave više nema, da se među odlukama vidi što je odbijeno.
 func (z *izracun) upravaZaOpis(versionID string, tocna bool) func() (bool, error) {
 	if tocna && z.odluke.odbijena(versionID) {
-		return func() (bool, error) { return true, nil }
+		return imaUpravu
 	}
 	return z.uprava
 }
+
+// imaUpravu je uprava računa kad se zna da je ima ili da ju je imao
+func imaUpravu() (bool, error) { return true, nil }
 
 // razvrstaj je ishod verzije koja možda mijenja prava (p); vlastita
 // postavlja prava (postavlja), a ona bez promjene ih preuzima
