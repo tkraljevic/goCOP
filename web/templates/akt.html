@@ -191,7 +191,7 @@
     {{if $.UpozoriNaOznaku}}<div class="alert alert-info akt-slanje-sukob">{{icon "triangle-alert"}} <span>Akt ima istu oznaku kao drugi akt. Možeš ga poslati, ali primatelje upozori na to.</span></div>{{end}}
     <details class="akt-slanje-popis"{{if .ImaPokusaja}} open{{end}}>
     <summary class="btn btn-secondary">Otvori popis primatelja</summary>
-    <form method="POST" action="/akti/{{$a.ID}}/posalji" id="akt-slanje-obrazac" data-zadrzi-upisano>
+    <form method="POST" action="/akti/{{$a.ID}}/posalji" id="akt-slanje-obrazac" data-zadrzi-upisano data-slanje-poste="Je li pismo otišlo provjeri na stranici akta i u mapi Poslano.">
       <div class="alert alert-info akt-slanje-uputa">{{icon "triangle-alert"}} <span>Ništa se ne šalje dok ne označiš primatelje. Za probu koristi „Probno samo meni”.</span></div>
       <p class="form-help akt-slanje-odabir">
         <a href="#" data-odaberi="sve">označi sve</a> · <a href="#" data-odaberi="nista">ništa</a> · <a href="#" data-odaberi="neposlane">samo one kojima još nije poslano</a>

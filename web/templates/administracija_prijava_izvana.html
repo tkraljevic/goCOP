@@ -97,7 +97,7 @@
   </form>
 
   {{if .Posiljatelj}}
-  <form method="POST" action="/administracija/posta/pin/proba" class="mt-3">
+  <form method="POST" action="/administracija/posta/pin/proba" class="mt-3" data-slanje-poste="Je li probni PIN stigao provjeri u svom Sandučiću.">
     <button type="submit" class="btn btn-secondary"{{if .Posiljatelj.NeispravanOd}} disabled{{end}}>{{icon "mail"}} Pošalji probni PIN meni</button>
     <span class="form-help">Ide na tvoju adresu iz profila, istim putem kao pri prijavi.</span>
   </form>
