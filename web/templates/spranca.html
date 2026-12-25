@@ -20,6 +20,11 @@
   {{range .CipoviSektora}}<a class="ocitanja-cip" href="{{.URL}}" aria-pressed="{{if .Odabran}}true{{else}}false{{end}}">{{.Naziv}}</a>{{end}}
 </div>
 
+{{if .SprancaNijeProcitana}}
+<div class="list-kartica">
+  <p class="cop-prazno">Tekst akata sektora trenutačno se ne da pročitati. Otvori stranicu ponovno malo kasnije.</p>
+</div>
+{{else}}
 <form method="POST" action="/akti/spranca" class="cop-obrazac spr-obrazac">
   <input type="hidden" name="sektor" value="{{.SektorID}}">
   <div class="list-kartica cop-obrazac-kartica">
@@ -104,4 +109,5 @@
     {{end}}
   </div>
 </form>
+{{end}}
 {{end}}

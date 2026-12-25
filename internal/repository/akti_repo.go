@@ -675,7 +675,8 @@ func sprancaArgs(sp *models.Spranca) []any {
 	return []any{sp.Sektor, string(b), sp.UpdatedAt.UTC()}
 }
 
-// GetSpranca čita šprancu sektora; zadana kad je nitko nije uredio
+// GetSpranca čita šprancu sektora; zadana kad je nitko nije uredio.
+// Pri grešci čitanja ili zapisa vraća praznu strukturu i grešku.
 func (r *AktiRepository) GetSpranca(ctx context.Context, sektor string) (models.Spranca, error) {
 	var podaci string
 	err := r.db.QueryRowContext(ctx, `SELECT podaci FROM akti_sprance WHERE sektor = ?`, sektor).Scan(&podaci)
@@ -683,11 +684,11 @@ func (r *AktiRepository) GetSpranca(ctx context.Context, sektor string) (models.
 		return models.ZadanaSpranca(sektor), nil
 	}
 	if err != nil {
-		return models.ZadanaSpranca(sektor), err
+		return models.Spranca{}, err
 	}
 	sp := models.ZadanaSpranca(sektor)
 	if err := json.Unmarshal([]byte(podaci), &sp); err != nil {
-		return models.ZadanaSpranca(sektor), err
+		return models.Spranca{}, err
 	}
 	return sp, nil
 }
