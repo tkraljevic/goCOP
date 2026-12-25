@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"html/template"
 	"io/fs"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -243,5 +245,37 @@ func TestUlazURegistrePoSkupinama(t *testing.T) {
 		if strings.Contains(html, ne) {
 			t.Errorf("ulaz u Registre ima %q", ne)
 		}
+	}
+}
+
+// Natpisi u donjoj traci na mobitelu („Očitanja”, „Prognoze”) ne smiju ostati
+// bez donjeg dijela slova j i g: visina trake ostaje 80 px, natpis ima nižu
+// visinu retka i i dalje se skraćuje s tri točke.
+func TestDonjaTrakaNatpisStaneCijeli(t *testing.T) {
+	css, err := web.Files.ReadFile("static/css/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tekst := string(css)
+	if !strings.Contains(tekst, "--donja-visina: 80px;") {
+		t.Error("visina donje trake (--donja-visina) mora ostati 80px")
+	}
+	m := regexp.MustCompile(`\.donja-stavka span\s*\{([^}]+)\}`).FindStringSubmatch(tekst)
+	if m == nil {
+		t.Fatal("u style.css nema pravila .donja-stavka span")
+	}
+	pravilo := m[1]
+	for _, zeli := range []string{"overflow: hidden", "text-overflow: ellipsis", "white-space: nowrap"} {
+		if !strings.Contains(pravilo, zeli) {
+			t.Errorf(".donja-stavka span nema %q: %s", zeli, pravilo)
+		}
+	}
+	lh := regexp.MustCompile(`line-height:\s*([0-9.]+)`).FindStringSubmatch(pravilo)
+	if lh == nil {
+		t.Fatalf(".donja-stavka span nema line-height (nasljeđuje 1.5 pa reže slova): %s", pravilo)
+	}
+	visina, err := strconv.ParseFloat(lh[1], 64)
+	if err != nil || visina <= 1.0 || visina > 1.25 {
+		t.Errorf(".donja-stavka span line-height = %q, očekujem između 1.05 i 1.25", lh[1])
 	}
 }

@@ -7407,8 +7407,8 @@ html.izbornik-uski .nav-dno { border-top: 0; padding-top: 0; }
     right: 0;
     bottom: 0;
     height: var(--donja-visina);
-    padding: 0.75rem 0.5rem 1rem;
-    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    padding: 0.5rem 0.5rem 0.875rem;
+    padding-bottom: max(0.875rem, env(safe-area-inset-bottom));
     background: var(--bg-subtle);
     border-top: 1px solid var(--border);
     z-index: 40;
@@ -7432,7 +7432,7 @@ html.izbornik-uski .nav-dno { border-top: 0; padding-top: 0; }
   .donja-stavka .icon { width: 24px; height: 24px; padding: 4px 20px; border-radius: 999px; box-sizing: content-box; }
   .donja-stavka.active { color: var(--text); }
   .donja-stavka.active .icon { background: var(--md-sys-color-ploha-odabrano); }
-  .donja-stavka span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .donja-stavka span { max-width: 100%; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 /* Bez skripte (html bez razreda js, koji daje js/tema.js) izbornik na
