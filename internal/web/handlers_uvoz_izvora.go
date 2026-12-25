@@ -324,7 +324,7 @@ func sazetakHIS(his *izvori.HisDatoteke, letve []string) string {
 		rec = append(rec, "Ako su nove točne, ponovi uvoz i označi „prepiši zatečeni niz i kad se vrijednosti razlikuju”.")
 	}
 	if his.Ostavljeno > 0 {
-		rec = append(rec, fmt.Sprintf("%s jer novi izvoz ima manje podataka.", models.UzBrojHR(his.Ostavljeno,
+		rec = append(rec, fmt.Sprintf("%s jer u novom izvozu nema svih podataka koje već imamo.", models.UzBrojHR(his.Ostavljeno,
 			fmt.Sprintf("%d datoteka ostala je kakva jest", his.Ostavljeno),
 			fmt.Sprintf("%d datoteke ostale su kakve jesu", his.Ostavljeno),
 			fmt.Sprintf("%d datoteka ostalo je kakve jesu", his.Ostavljeno))))

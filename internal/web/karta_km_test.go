@@ -14,7 +14,7 @@ import (
 // kmPrimjer je jedan zapis kilometra i ono što iz njega mora proizaći. Ista
 // tablica provjerava Go (hydro.ParseKm) i JavaScript (mjera.citajKm), pa se
 // pravilo ne smije razići. „12+044”, „1234+500” i slični su oblici koje
-// km3 sprema na kartu, a „1.234,5” i „12+44” su ono što čovjek upiše u polje.
+// km3 sprema na kartu, a „1.234,5” i „12+44” su ono što operater upiše u polje.
 var kmPrimjeri = []struct {
 	raw  string
 	want float64

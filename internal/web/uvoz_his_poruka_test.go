@@ -42,7 +42,7 @@ func TestSazetakHIS(t *testing.T) {
 			"Ništa nije upisano. U 1 datoteci vrijednosti se razlikuju od zatečenih, pa je ostalo što je bilo. " +
 				"Ako su nove točne, ponovi uvoz i označi „prepiši zatečeni niz i kad se vrijednosti razlikuju”."},
 		{izvori.HisDatoteke{Ostavljeno: 2},
-			"Ništa nije upisano. 2 datoteke ostale su kakve jesu jer novi izvoz ima manje podataka."},
+			"Ništa nije upisano. 2 datoteke ostale su kakve jesu jer u novom izvozu nema svih podataka koje već imamo."},
 		{izvori.HisDatoteke{Upisano: 3, Sporno: 1},
 			"Upisane su 3 datoteke. U 1 datoteci vrijednosti se razlikuju od zatečenih, pa je ostalo što je bilo. " +
 				"Ako su nove točne, ponovi uvoz i označi „prepiši zatečeni niz i kad se vrijednosti razlikuju”. " +
