@@ -51,6 +51,15 @@ func TestSveStraniceLetveNoseIstiIzbornik(t *testing.T) {
 		}
 	}
 
+	// bez Registara nema poveznica na karticu letve ni historijat, jer ih
+	// program ne bi otvorio; očitanja ostaju
+	bezRegistara := iscrtaj(t, "reading_history.html", ReadingHistoryData{
+		CurrentUser: korisnik, Permissions: &models.UserPermissions{}, Station: &st, GaugeName: "Batina", CanRecord: true, LetvaStranica: "ocitanja",
+		ViewAsBanner: ViewAsBanner{Modules: models.Visibility{models.ModuleReadings: true}}})
+	if strings.Contains(bezRegistara, `href="/stations/`) || !strings.Contains(dioIzbornika(t, "bez registara", bezRegistara), "Upiši očitanje") {
+		t.Error("bez Registara stranica očitanja vodi u registar letava ili nema upisa")
+	}
+
 	// rijetke radnje ne ulaze u izbornik
 	for ime, html := range stranice {
 		if strings.Contains(dioIzbornika(t, ime, html), "Generiraj izvješće") {

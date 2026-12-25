@@ -146,6 +146,9 @@ nije upareno, kreni s praznom mapom podataka.
   nije upisana na dnevni list ili kad se neka letva ne da vezati na vodu.
 - **Promjena lozinke.** Kad ne uspije, potpisni ključ ostaje na dosadašnjoj
   lozinci, a poruka kaže koja lozinka vrijedi.
+- **Zvono i kartice letve.** Tko nema Dokumente, više nema zvono Događanja, a
+  tko nema Registre, na očitanjima letve više nema Karticu i Historijat.
+  Program te stranice ionako nije otvarao.
 
 ## 0.0.93-alfa — 24. 12. 2026.
 

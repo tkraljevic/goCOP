@@ -53,7 +53,7 @@ func (h *StructuresHandler) ShowPovezanost(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		podrucje = 0 // bez izbora ili nečitljivo: sva područja
 	}
-	data := PovezanostPageData{CurrentUser: u, Permissions: perms, Podrucje: podrucje, ActiveNav: "structures"}
+	data := PovezanostPageData{CurrentUser: u, Permissions: perms, Podrucje: podrucje, ActiveNav: "structures", ViewAsBanner: viewBanner(r)}
 	if a, err := h.userService.ListAreas(""); err == nil {
 		data.Areas = a
 	}
