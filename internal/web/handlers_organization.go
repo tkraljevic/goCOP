@@ -320,21 +320,69 @@ func cell(row []string, i int) string {
 	return ""
 }
 
+// polje vraća ćeliju u stupcu i kad stupac postoji u retku; kad retku taj
+// stupac nedostaje, čuva staru vrijednost da je kraća tablica ne obriše.
+func polje(row []string, i int, staro string) string {
+	if i < len(row) {
+		return row[i]
+	}
+	return staro
+}
+
+func poljeInt(row []string, i int, staro int) int {
+	if i < len(row) {
+		return atoi(row[i])
+	}
+	return staro
+}
+
+func poljeFloat(row []string, i int, staro float64) float64 {
+	if i < len(row) {
+		return atof(row[i])
+	}
+	return staro
+}
+
 // podrucjeIzCSV slaže branjeno područje iz retka CSV-a. Postojeće područje
-// osvježava samo stupcima koje CSV nosi, pa točka za vremenske prilike i
-// ugovorna pravna osoba ostaju.
+// osvježava samo stupcima koji u retku postoje, pa točka za vremenske prilike,
+// ugovorna pravna osoba i nedostajući zadnji stupci ostaju kakvi jesu.
 func podrucjeIzCSV(row []string, postojece *models.Area) *models.Area {
 	a := &models.Area{}
 	if postojece != nil {
 		k := *postojece
 		a = &k
 	}
-	a.ID, _ = strconv.Atoi(cell(row, 1)) // broj koji nije broj daje 0, a SaveArea takav redak odbije s porukom
-	direct := strings.ToLower(cell(row, 6))
-	a.SectorID, a.Name, a.VgiName, a.Subcenter = cell(row, 0), cell(row, 2), cell(row, 3), cell(row, 4)
-	a.DirectToSector = direct == "da" || direct == "1" || direct == "x"
-	a.VgiPhone = cell(row, 7)
+	a.ID = atoi(cell(row, 1)) // broj koji nije broj daje 0, a SaveArea takav redak odbije s porukom
+	a.SectorID = polje(row, 0, a.SectorID)
+	a.Name = polje(row, 2, a.Name)
+	a.VgiName = polje(row, 3, a.VgiName)
+	a.Subcenter = polje(row, 4, a.Subcenter)
+	if 6 < len(row) {
+		direct := strings.ToLower(row[6])
+		a.DirectToSector = direct == "da" || direct == "1" || direct == "x"
+	}
+	a.VgiPhone = polje(row, 7, a.VgiPhone)
 	return a
+}
+
+// sektorIzCSV slaže sektor iz retka CSV-a; nedostajući zadnji stupci čuvaju
+// već upisane podatke postojećeg sektora.
+func sektorIzCSV(row []string, postojeci *models.Sector) *models.Sector {
+	s := &models.Sector{}
+	if postojeci != nil {
+		k := *postojeci
+		s = &k
+	}
+	s.ID = polje(row, 0, s.ID)
+	s.Name = polje(row, 1, s.Name)
+	s.VgoName = polje(row, 2, s.VgoName)
+	s.CenterCop = polje(row, 3, s.CenterCop)
+	s.Address = polje(row, 4, s.Address)
+	s.Phone = polje(row, 5, s.Phone)
+	s.Email = polje(row, 6, s.Email)
+	s.Level = poljeInt(row, 7, s.Level)
+	s.VgoPhone = polje(row, 8, s.VgoPhone)
+	return s
 }
 
 // HandleImportCSV uvozi sektore ili područja iz CSV-a istog oblika kao izvoz.
@@ -397,13 +445,11 @@ func (h *OrgHandler) uveziRedakOrg(ctx context.Context, perms *models.UserPermis
 		a := podrucjeIzCSV(row, existing)
 		return existing == nil, nil, h.org.SaveArea(ctx, perms, a, existing == nil)
 	}
-	level := atoi(cell(row, 7))
-	s := &models.Sector{ID: cell(row, 0), Name: cell(row, 1), VgoName: cell(row, 2), CenterCop: cell(row, 3),
-		Address: cell(row, 4), Phone: cell(row, 5), Email: cell(row, 6), Level: level, VgoPhone: cell(row, 8)}
-	existing, err := h.org.GetSector(ctx, strings.ToUpper(s.ID))
+	existing, err := h.org.GetSector(ctx, strings.ToUpper(cell(row, 0)))
 	if err != nil {
 		return false, err, nil
 	}
+	s := sektorIzCSV(row, existing)
 	return existing == nil, nil, h.org.SaveSector(ctx, perms, s, existing == nil)
 }
 
@@ -507,16 +553,12 @@ func (h *OrgHandler) HandleImportContractorsCSV(w http.ResponseWriter, r *http.R
 	var added, updated int
 	var errs []string
 	for i, row := range rows {
-		c := &models.Contractor{Name: cell(row, 0), ShortName: cell(row, 1), OIB: csvPlainText(cell(row, 2)),
-			Address: cell(row, 3), Phone: cell(row, 4), Email: cell(row, 5), Contact: cell(row, 6),
-			Active: !strings.EqualFold(cell(row, 8), "ne"), Notes: cell(row, 9)}
-		if c.Name == "" {
+		naziv := cell(row, 0)
+		if naziv == "" {
 			continue
 		}
-		postojeca := pronadjiFirmu(c, poOIB, poNazivu)
-		if postojeca != nil {
-			c.ID = postojeca.ID
-		}
+		postojeca := pronadjiFirmu(naziv, csvPlainText(cell(row, 2)), poOIB, poNazivu)
+		c := firmaIzCSV(row, postojeca)
 		where, err := mjestaZaUvoz(cell(row, 7), postojeca)
 		if err == nil {
 			err = h.org.SaveContractor(ctx, perms, c, where)
@@ -557,16 +599,40 @@ func (h *OrgHandler) indeksFirmi(ctx context.Context) (poOIB, poNazivu map[strin
 	return poOIB, poNazivu, nil
 }
 
-func pronadjiFirmu(c *models.Contractor, poOIB, poNazivu map[string]models.Contractor) *models.Contractor {
-	if c.OIB != "" {
-		if p, ok := poOIB[c.OIB]; ok {
+func pronadjiFirmu(naziv, oib string, poOIB, poNazivu map[string]models.Contractor) *models.Contractor {
+	if oib != "" {
+		if p, ok := poOIB[oib]; ok {
 			return &p
 		}
 	}
-	if p, ok := poNazivu[strings.ToLower(c.Name)]; ok {
+	if p, ok := poNazivu[strings.ToLower(naziv)]; ok {
 		return &p
 	}
 	return nil
+}
+
+// firmaIzCSV slaže firmu iz retka CSV-a; nedostajući zadnji stupci čuvaju
+// već upisane podatke postojeće firme.
+func firmaIzCSV(row []string, postojeca *models.Contractor) *models.Contractor {
+	c := &models.Contractor{Active: true}
+	if postojeca != nil {
+		k := *postojeca
+		c = &k
+	}
+	c.Name = polje(row, 0, c.Name)
+	c.ShortName = polje(row, 1, c.ShortName)
+	if 2 < len(row) {
+		c.OIB = csvPlainText(row[2])
+	}
+	c.Address = polje(row, 3, c.Address)
+	c.Phone = polje(row, 4, c.Phone)
+	c.Email = polje(row, 5, c.Email)
+	c.Contact = polje(row, 6, c.Contact)
+	if 8 < len(row) {
+		c.Active = !strings.EqualFold(row[8], "ne")
+	}
+	c.Notes = polje(row, 9, c.Notes)
+	return c
 }
 
 // mjestaZaUvoz čita stupac „Gdje radi”; prazan stupac kod postojeće firme

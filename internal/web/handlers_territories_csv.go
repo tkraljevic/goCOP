@@ -106,43 +106,20 @@ func (h *TerritoriesHandler) HandleImportTerritoriesCSV(w http.ResponseWriter, r
 		rows = rows[1:]
 	}
 	ctx := r.Context()
+	kind := r.FormValue("kind")
+	naseljaPoID, err := h.indeksNaselja(ctx, kind)
+	if err != nil {
+		redirectWith(w, r, "/territories", "error", "Uvoz je zaustavljen: postojeći podaci se nisu mogli pročitati.")
+		return
+	}
 	var added, updated int
 	var errs []string
 	for i, row := range rows {
-		id, _ := strconv.Atoi(cell(row, 0))
-		var err error
-		switch r.FormValue("kind") {
-		case "opcine":
-			m := &models.Municipality{ID: id, CountyID: atoi(cell(row, 1)), Name: cell(row, 3), Type: cell(row, 4),
-				HeadTitle: cell(row, 5), HeadName: cell(row, 6), PostalCode: cell(row, 7),
-				AreaSqKm: atof(cell(row, 8)), Population: atoi(cell(row, 9)),
-				Email: cell(row, 10), Phone: cell(row, 11), Website: cell(row, 12)}
-			if id > 0 {
-				err = h.territoryService.UpdateMunicipality(ctx, perms, m)
-			} else {
-				err = h.territoryService.CreateMunicipality(ctx, perms, m)
-			}
-		case "naselja":
-			s := &models.Settlement{ID: id, MunicipalityID: atoi(cell(row, 1)), CountyID: atoi(cell(row, 3)),
-				Name: cell(row, 5), PostalCode: cell(row, 6), Population: atoi(cell(row, 7))}
-			if errCitanja := h.dopuniZupanijuNaselja(ctx, s); errCitanja != nil {
-				redirectWith(w, r, "/territories", "error", "Uvoz je zaustavljen: postojeći podaci se nisu mogli pročitati.")
-				return
-			}
-			if id > 0 {
-				err = h.territoryService.UpdateSettlement(ctx, perms, s)
-			} else {
-				err = h.territoryService.CreateSettlement(ctx, perms, s)
-			}
-		default:
-			c := &models.County{ID: id, Code: cell(row, 1), Name: cell(row, 2), Seat: cell(row, 3), Prefect: cell(row, 4),
-				AreaSqKm: atoi(cell(row, 5)), Population: atoi(cell(row, 6)), Email: cell(row, 7), Phone: cell(row, 8),
-				Website: cell(row, 9)}
-			if id > 0 {
-				err = h.territoryService.UpdateCounty(ctx, perms, c)
-			} else {
-				err = h.territoryService.CreateCounty(ctx, perms, c)
-			}
+		id := atoi(cell(row, 0))
+		errCitanja, err := h.uveziRedakTeritorija(ctx, perms, kind, id, row, naseljaPoID)
+		if errCitanja != nil {
+			redirectWith(w, r, "/territories", "error", "Uvoz je zaustavljen: postojeći podaci se nisu mogli pročitati.")
+			return
 		}
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("redak %d: %s", i+1, err.Error()))
@@ -163,6 +140,131 @@ func (h *TerritoriesHandler) HandleImportTerritoriesCSV(w http.ResponseWriter, r
 		return
 	}
 	redirectWith(w, r, "/territories", "success", msg)
+}
+
+func (h *TerritoriesHandler) indeksNaselja(ctx context.Context, kind string) (map[int]models.Settlement, error) {
+	if kind != "naselja" {
+		return nil, nil
+	}
+	sva, err := h.territoryService.ListSettlements(ctx, 0, 0, "")
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int]models.Settlement, len(sva))
+	for _, s := range sva {
+		out[s.ID] = s
+	}
+	return out, nil
+}
+
+func (h *TerritoriesHandler) uveziRedakTeritorija(ctx context.Context, perms *models.UserPermissions, kind string, id int, row []string, naseljaPoID map[int]models.Settlement) (errCitanja, errSpremanja error) {
+	switch kind {
+	case "opcine":
+		return h.uveziRedakOpcine(ctx, perms, id, row)
+	case "naselja":
+		return h.uveziRedakNaselja(ctx, perms, id, row, naseljaPoID)
+	default:
+		return h.uveziRedakZupanije(ctx, perms, id, row)
+	}
+}
+
+func (h *TerritoriesHandler) uveziRedakZupanije(ctx context.Context, perms *models.UserPermissions, id int, row []string) (errCitanja, errSpremanja error) {
+	var postojeca *models.County
+	if id > 0 {
+		var err error
+		postojeca, err = h.territoryService.GetCountyByID(ctx, id)
+		if err != nil {
+			return err, nil
+		}
+	}
+	c := zupanijaIzCSV(row, id, postojeca)
+	if id > 0 {
+		return nil, h.territoryService.UpdateCounty(ctx, perms, c)
+	}
+	return nil, h.territoryService.CreateCounty(ctx, perms, c)
+}
+
+func (h *TerritoriesHandler) uveziRedakOpcine(ctx context.Context, perms *models.UserPermissions, id int, row []string) (errCitanja, errSpremanja error) {
+	var postojeca *models.Municipality
+	if id > 0 {
+		var err error
+		postojeca, err = h.territoryService.GetMunicipalityByID(ctx, id)
+		if err != nil {
+			return err, nil
+		}
+	}
+	m := opcinaIzCSV(row, id, postojeca)
+	if id > 0 {
+		return nil, h.territoryService.UpdateMunicipality(ctx, perms, m)
+	}
+	return nil, h.territoryService.CreateMunicipality(ctx, perms, m)
+}
+
+func (h *TerritoriesHandler) uveziRedakNaselja(ctx context.Context, perms *models.UserPermissions, id int, row []string, naseljaPoID map[int]models.Settlement) (errCitanja, errSpremanja error) {
+	var postojece *models.Settlement
+	if s, ok := naseljaPoID[id]; ok {
+		postojece = &s
+	}
+	s := naseljeIzCSV(row, id, postojece)
+	if err := h.dopuniZupanijuNaselja(ctx, s); err != nil {
+		return err, nil
+	}
+	if id > 0 {
+		return nil, h.territoryService.UpdateSettlement(ctx, perms, s)
+	}
+	return nil, h.territoryService.CreateSettlement(ctx, perms, s)
+}
+
+func zupanijaIzCSV(row []string, id int, postojeca *models.County) *models.County {
+	c := &models.County{ID: id}
+	if postojeca != nil {
+		k := *postojeca
+		c = &k
+	}
+	c.Code = polje(row, 1, c.Code)
+	c.Name = polje(row, 2, c.Name)
+	c.Seat = polje(row, 3, c.Seat)
+	c.Prefect = polje(row, 4, c.Prefect)
+	c.AreaSqKm = poljeInt(row, 5, c.AreaSqKm)
+	c.Population = poljeInt(row, 6, c.Population)
+	c.Email = polje(row, 7, c.Email)
+	c.Phone = polje(row, 8, c.Phone)
+	c.Website = polje(row, 9, c.Website)
+	return c
+}
+
+func opcinaIzCSV(row []string, id int, postojeca *models.Municipality) *models.Municipality {
+	m := &models.Municipality{ID: id}
+	if postojeca != nil {
+		k := *postojeca
+		m = &k
+	}
+	m.CountyID = poljeInt(row, 1, m.CountyID)
+	m.Name = polje(row, 3, m.Name)
+	m.Type = polje(row, 4, m.Type)
+	m.HeadTitle = polje(row, 5, m.HeadTitle)
+	m.HeadName = polje(row, 6, m.HeadName)
+	m.PostalCode = polje(row, 7, m.PostalCode)
+	m.AreaSqKm = poljeFloat(row, 8, m.AreaSqKm)
+	m.Population = poljeInt(row, 9, m.Population)
+	m.Email = polje(row, 10, m.Email)
+	m.Phone = polje(row, 11, m.Phone)
+	m.Website = polje(row, 12, m.Website)
+	return m
+}
+
+func naseljeIzCSV(row []string, id int, postojece *models.Settlement) *models.Settlement {
+	s := &models.Settlement{ID: id}
+	if postojece != nil {
+		k := *postojece
+		s = &k
+	}
+	s.MunicipalityID = poljeInt(row, 1, s.MunicipalityID)
+	s.CountyID = poljeInt(row, 3, s.CountyID)
+	s.Name = polje(row, 5, s.Name)
+	s.PostalCode = polje(row, 6, s.PostalCode)
+	s.Population = poljeInt(row, 7, s.Population)
+	return s
 }
 
 func (h *TerritoriesHandler) dopuniZupanijuNaselja(ctx context.Context, s *models.Settlement) error {

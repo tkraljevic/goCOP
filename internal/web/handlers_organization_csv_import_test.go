@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -261,3 +262,106 @@ func TestUvozGreskaCitanjaZaustavljaUvoz(t *testing.T) {
 		t.Fatalf("uvoz naselja nije zaustavljen pri grešci čitanja općine: %s", loc)
 	}
 }
+
+// Kad tablici nedostaju zadnji stupci, već upisani podaci (telefon, e-pošta...)
+// moraju ostati. Kad stupac postoji, a polje je prazno, podatak se briše.
+func TestUvozBezZadnjihStupacaNeBrisePodatke(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "kratki-stupci.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "test")
+	sse := service.NewSSEBroker()
+	org := service.NewOrgService(repository.NewOrgRepository(baza, rec), sse)
+	sections := service.NewSectionService(repository.NewSectionRepository(baza, rec), sse)
+	ter := service.NewTerritoryService(repository.NewTerritoryRepository(baza, rec), sections)
+	oh := NewOrgHandler(org, nil, nil, nil, nil, nil, nil, nil)
+	th := NewTerritoriesHandler(ter, nil)
+
+	u := &models.User{ID: uuid.New(), FullName: "Pero Perić"}
+	perms := &models.UserPermissions{IsGlobalAdmin: true, User: *u}
+	ctx := context.Background()
+
+	// Pripremi postojeće zapise s popunjenim zadnjim stupcima
+	if err := org.SaveSector(ctx, perms, &models.Sector{
+		ID: "F", Name: "Sektor F", Phone: "031/000-001", Email: "f@primjer.hr", Level: 2, VgoPhone: "031/000-002",
+	}, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := org.SaveArea(ctx, perms, &models.Area{
+		ID: 1, SectorID: "F", Name: "Mali sliv Jedan", VgiName: "VGI Jedan", DirectToSector: true, VgiPhone: "031/000-003",
+	}, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := org.SaveContractor(ctx, perms, &models.Contractor{
+		Name: "Probna Gradnja d.o.o.", OIB: "11111111111", Phone: "031/000-004", Email: "firma@primjer.hr", Active: true, Notes: "stara napomena",
+	}, []models.ContractorAssignment{{AreaID: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	zup := &models.County{Code: "99", Name: "Probna županija", Email: "zup@primjer.hr", Phone: "031/000-005", Website: "https://zup.primjer.hr"}
+	if err := ter.CreateCounty(ctx, perms, zup); err != nil {
+		t.Fatal(err)
+	}
+	opc := &models.Municipality{CountyID: zup.ID, Name: "Probna općina", Type: "općina", Email: "opc@primjer.hr", Phone: "031/000-006", Website: "https://opc.primjer.hr"}
+	if err := ter.CreateMunicipality(ctx, perms, opc); err != nil {
+		t.Fatal(err)
+	}
+	nas := &models.Settlement{MunicipalityID: opc.ID, CountyID: zup.ID, Name: "Probno Selo", PostalCode: "31000", Population: 500}
+	if err := ter.CreateSettlement(ctx, perms, nas); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Sektor bez zadnjih stupaca (bez telefona odjela i e-pošte) -> čuva stare
+	posaljiCSVZaTest(t, oh.HandleImportCSV, "/organizacija/uvoz", "sektori",
+		"Oznaka;Naziv\nF;Sektor F novi\n", u, perms)
+	sec, err := org.GetSector(ctx, "F")
+	if err != nil || sec.Name != "Sektor F novi" || sec.Phone != "031/000-001" || sec.Email != "f@primjer.hr" || sec.VgoPhone != "031/000-002" {
+		t.Errorf("sektor bez zadnjih stupaca izgubio je podatke: %+v (%v)", sec, err)
+	}
+	// Sektor sa zadnjim stupcem ali praznim -> briše telefon odjela
+	posaljiCSVZaTest(t, oh.HandleImportCSV, "/organizacija/uvoz", "sektori",
+		"Oznaka;Naziv;VGO;COP;Adresa;Telefon;E-pošta;Razina;Telefon odjela\nF;Sektor F novi;;;;031/000-001;f@primjer.hr;2;\n", u, perms)
+	sec, err = org.GetSector(ctx, "F")
+	if err != nil || sec.VgoPhone != "" {
+		t.Errorf("prazan stupac nije obrisao telefon odjela: %q (%v)", sec.VgoPhone, err)
+	}
+
+	// 2. Područje bez zadnja 2 stupca -> čuva DirectToSector i VgiPhone
+	posaljiCSVZaTest(t, oh.HandleImportCSV, "/organizacija/uvoz", "podrucja",
+		"Sektor;BP;Naziv\nF;1;Mali sliv Jedan novi\n", u, perms)
+	ar, err := org.GetArea(ctx, 1)
+	if err != nil || ar.Name != "Mali sliv Jedan novi" || !ar.DirectToSector || ar.VgiPhone != "031/000-003" {
+		t.Errorf("područje bez zadnjih stupaca izgubilo je podatke: %+v (%v)", ar, err)
+	}
+
+	// 3. Firma bez zadnjih stupaca -> čuva telefon, e-poštu i napomenu
+	posaljiCSVZaTest(t, oh.HandleImportContractorsCSV, "/firme/uvoz", "",
+		"Naziv;Kratki naziv;OIB\nProbna Gradnja d.o.o.;Probna2;11111111111\n", u, perms)
+	firme, err := org.ListContractors(ctx)
+	if err != nil || len(firme) != 1 || firme[0].ShortName != "Probna2" || firme[0].Phone != "031/000-004" || firme[0].Email != "firma@primjer.hr" || firme[0].Notes != "stara napomena" {
+		t.Errorf("firma bez zadnjih stupaca izgubila je podatke: %+v (%v)", firme, err)
+	}
+
+	// 4. Županija, općina i naselje bez zadnjih stupaca -> čuvaju postojeće
+	posaljiCSVZaTest(t, th.HandleImportTerritoriesCSV, "/territories/uvoz", "zupanije",
+		"Broj;Šifra;Naziv\n"+strconvItoa(zup.ID)+";99;Probna županija nova\n", u, perms)
+	z2, err := ter.GetCountyByID(ctx, zup.ID)
+	if err != nil || z2.Name != "Probna županija nova" || z2.Email != "zup@primjer.hr" || z2.Phone != "031/000-005" || z2.Website != "https://zup.primjer.hr" {
+		t.Errorf("županija bez zadnjih stupaca izgubila je podatke: %+v (%v)", z2, err)
+	}
+	posaljiCSVZaTest(t, th.HandleImportTerritoriesCSV, "/territories/uvoz", "opcine",
+		"Broj;Županija broj;Županija;Naziv;Vrsta\n"+strconvItoa(opc.ID)+";"+strconvItoa(zup.ID)+";;Probna općina nova;općina\n", u, perms)
+	o2, err := ter.GetMunicipalityByID(ctx, opc.ID)
+	if err != nil || o2.Name != "Probna općina nova" || o2.Email != "opc@primjer.hr" || o2.Phone != "031/000-006" || o2.Website != "https://opc.primjer.hr" {
+		t.Errorf("općina bez zadnjih stupaca izgubila je podatke: %+v (%v)", o2, err)
+	}
+	posaljiCSVZaTest(t, th.HandleImportTerritoriesCSV, "/territories/uvoz", "naselja",
+		"Broj;Grad/općina broj;Grad/općina;Županija broj;Županija;Naziv\n"+strconvItoa(nas.ID)+";"+strconvItoa(opc.ID)+";;"+strconvItoa(zup.ID)+";;Probno Selo novo\n", u, perms)
+	naselja, err := ter.ListSettlements(ctx, opc.ID, 0, "")
+	if err != nil || len(naselja) != 1 || naselja[0].Name != "Probno Selo novo" || naselja[0].PostalCode != "31000" || naselja[0].Population != 500 {
+		t.Errorf("naselje bez zadnjih stupaca izgubilo je podatke: %+v (%v)", naselja, err)
+	}
+}
+
+func strconvItoa(n int) string { return strings.TrimSpace(fmt.Sprint(n)) }
