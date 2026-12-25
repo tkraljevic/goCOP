@@ -34,6 +34,11 @@ const prijavaIzvornikUpsert = `INSERT INTO prijave_izvornici (prijava_id, otisak
 	ON CONFLICT(prijava_id) DO UPDATE SET otisak = excluded.otisak, bajtova = excluded.bajtova, vrsta = excluded.vrsta,
 		sazetak = excluded.sazetak, updated_at = excluded.updated_at`
 
+// prijavaArhivirana je stanje kojim je starije izdanje pisalo riješenu
+// prijavu. Zapis s takvog računala u knjizi ostaje kakav je stigao, pa ga
+// čitanje i filtar po stanju razumiju kao riješenu (scanPrijava, List).
+const prijavaArhivirana = "ARHIVIRANA"
+
 // podaciPrijave su polja koja se ne pretražuju, spremljena kao JSON
 type podaciPrijave struct {
 	VodotokCode    string                `json:"vodotok_code,omitempty"`
@@ -93,7 +98,7 @@ func scanPrijava(row rowScanner) (*models.PrijavaSTerena, error) {
 	p.Element, p.Vaznost, p.Klasa, p.Urbroj, p.PrimljenoAt = x.Element, x.Vaznost, x.Klasa, x.Urbroj, x.PrimljenoAt
 	p.Rekonstrukcija, p.Izvor, p.Sken = x.Rekonstrukcija, x.Izvor, x.Sken
 	p.ListID, p.ListBroj, p.RijesioID, p.Rijesio, p.RijesenoAt, p.Cvor = x.ListID, x.ListBroj, x.RijesioID, x.Rijesio, x.RijesenoAt, x.Cvor
-	if p.Status == "ARHIVIRANA" { // zapis otprije preimenovanja, s drugog čvora
+	if p.Status == prijavaArhivirana {
 		p.Status = models.PrijavaRijesena
 	}
 	return &p, nil
@@ -425,8 +430,9 @@ func (r *PrijavaRepository) List(ctx context.Context, f FiltarPrijava) ([]models
 		args = append(args, f.UserID)
 	}
 	if f.Status != "" {
-		q += ` AND status = ?`
-		args = append(args, f.Status)
+		// staro stanje traži se kao što se i čita: kao riješena
+		q += ` AND CASE status WHEN ? THEN ? ELSE status END = ?`
+		args = append(args, prijavaArhivirana, models.PrijavaRijesena, f.Status)
 	}
 	if f.Godina > 0 {
 		q += ` AND substr(datum, 1, 4) = ?`
