@@ -295,8 +295,11 @@ func (h *AktiHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	obrazacRadnje(q, &data)
 	obrazacVrijedi(q, &data)
 	data.Unos = unosObrasca(q)
-	oznaciDioniceZaPrekid(r.Context(), h.akti(), &data.Unos)
 	h.letvaObrasca(r.Context(), q.Get("station"), &data)
+	if id := q.Get("umjesto"); id != "" {
+		unosPonistenog(r.Context(), h.akti(), id, &data)
+	}
+	oznaciDioniceZaPrekid(r.Context(), h.akti(), &data.Unos)
 	podrucjaSastavljaca(perms, &data)
 	preventivnaObrana(r.Context(), h.akti(), perms, &data)
 	data.Stanice = h.letveZaAkt(r.Context(), perms, data.Stupanj, data.Station)
@@ -517,10 +520,9 @@ func obrazacVrijedi(q url.Values, data *AktiPageData) {
 // nastaje iz istog unosa (Odluke (8. 10. 2026.), pitanje 17); dionice,
 // očitanje i akt za prekid pripadaju letvi, pa se uz drugu letvu slože iznova.
 type UnosObrasca struct {
-	Zadrzan      bool
 	Podrucje     int
-	Dionice      []string
-	Dijelovi     []string // označeni dijelovi kao „B.16.1/2”
+	Dionice      []string // označene dionice; nil = sve, prazno = nijedna
+	Dijelovi     []string // označeni dijelovi kao „B.16.1/2”; nil = zadani
 	OcitanjeID   string
 	RucniCm      string // rukom upisan vodostaj i vrijeme (datetime-local)
 	RucnoKad     string
@@ -540,29 +542,73 @@ func unosObrasca(q url.Values) UnosObrasca {
 	if q.Get("potvrdi") != "vrijedi" {
 		return u
 	}
-	u.Zadrzan, u.Dionice, u.Dijelovi, u.OcitanjeID = true, q["dionica"], q["dio"], q.Get("ocitanje_id")
+	u.Dionice, u.Dijelovi, u.OcitanjeID = append([]string{}, q["dionica"]...), append([]string{}, q["dio"]...), q.Get("ocitanje_id")
 	u.Tendencija, u.RucniCm, u.RucnoKad = q.Get("tendencija"), q.Get("vodostaj_rucno"), q.Get("vodostaj_kad")
 	return u
 }
 
+// unosPonistenog označi u obrascu iste dionice i iste njihove dijelove koje
+// je obuhvaćao poništeni akt id. Kad se to ne može pročitati, ili dijelovi
+// dionice u registru više nisu isti, ne označi ništa i kaže što treba
+// označiti, da novi akt ne obuhvati drugo nego poništeni.
+func unosPonistenog(ctx context.Context, s *service.AktService, id string, data *AktiPageData) {
+	u := &data.Unos
+	a, err := s.Get(ctx, id)
+	if err != nil || a == nil || !a.Storniran() {
+		u.Dionice, data.ErrorMessage = []string{}, "Poništeni akt nije pročitan, pa nijedna dionica nije označena. Označi dionice koje novi akt obuhvaća."
+		return
+	}
+	u.Dionice, u.Dijelovi = a.Sifre(), []string{}
+	var promijenjene []string
+	for _, sec := range data.Dionice {
+		oznaceni, isti := dijeloviPonistenog(ctx, s, *a, sec, data.Dijelovi[sec.Code])
+		u.Dijelovi = append(u.Dijelovi, oznaceni...)
+		if !isti {
+			promijenjene = append(promijenjene, sec.Code)
+		}
+	}
+	if len(promijenjene) > 0 {
+		data.ErrorMessage = "Dijelovi u registru više nisu isti kao na poništenom aktu, pa nisu označeni. Označi ih za: " + strings.Join(promijenjene, ", ") + "."
+	}
+}
+
+// dijeloviPonistenog su označeni dijelovi dionice za obrazac: oni iz
+// poništenog akta, a za dionicu koje u njemu nema zadani. isti je false kad se
+// dijelovi iz akta u registru više ne prepoznaju.
+func dijeloviPonistenog(ctx context.Context, s *service.AktService, a models.Akt, sec models.Section, ponudeni []service.DioAkta) (out []string, isti bool) {
+	naAktu := func(d service.DioAkta) bool { return d.Zadan }
+	i := slices.IndexFunc(a.Dionice, func(d models.AktDionica) bool { return d.Code == sec.Code })
+	if i >= 0 && len(ponudeni) > 1 {
+		izAkta, isti := s.DijeloviAkta(ctx, sec, a.Dionice[i].Opis)
+		if !isti {
+			return nil, false
+		}
+		naAktu = func(d service.DioAkta) bool { return slices.Contains(izAkta, d.Seq) }
+	}
+	for _, d := range ponudeni {
+		if naAktu(d) {
+			out = append(out, sec.Code+"/"+strconv.Itoa(d.Seq))
+		}
+	}
+	return out, true
+}
+
 // oznaciDioniceZaPrekid: obrazac otvoren s „Prekini” označi samo dionice na
-// kojima odabrani akt još traje; zadržan unos ostaje kakav je
+// kojima odabrani akt još traje; zadržan unos i dionice poništenog akta ostaju
 func oznaciDioniceZaPrekid(ctx context.Context, s *service.AktService, u *UnosObrasca) {
-	if u.PrekidaAktID != "" && !u.Zadrzan {
+	if u.PrekidaAktID != "" && u.Dionice == nil {
 		u.Dionice, _ = s.DioniceZaPrekid(ctx, u.PrekidaAktID) // bez njih su označene sve, kao i bez odabranog akta
 	}
 }
 
-// ImaDionicu javlja je li dionica označena; bez zadržanog unosa i bez dionica
-// odabranog akta jesu sve
+// ImaDionicu javlja je li dionica označena
 func (u UnosObrasca) ImaDionicu(kod string) bool {
-	return !u.Zadrzan && len(u.Dionice) == 0 || slices.Contains(u.Dionice, kod)
+	return u.Dionice == nil || slices.Contains(u.Dionice, kod)
 }
 
-// ImaDio javlja je li dio dionice označen; bez zadržanog unosa označeni su
-// zadani dijelovi
+// ImaDio javlja je li dio dionice označen
 func (u UnosObrasca) ImaDio(kod string, d service.DioAkta) bool {
-	if !u.Zadrzan {
+	if u.Dijelovi == nil {
 		return d.Zadan
 	}
 	return slices.Contains(u.Dijelovi, kod+"/"+strconv.Itoa(d.Seq))
@@ -641,15 +687,15 @@ func natragNaObrazac(natrag string, r *http.Request, err error) string {
 }
 
 // NoviUmjestoPonistenog je adresa obrasca za akt koji ispravlja poništen akt:
-// ista letva, radnja, stupanj, područje i akt za prekid, a u napomeni piše
-// koji akt zamjenjuje (Odluke (9. 11. 2026.))
+// ista letva, radnja, stupanj, područje, dionice s dijelovima (unosPonistenog)
+// i akt za prekid, a u napomeni piše koji akt zamjenjuje (Odluke (9. 11. 2026.))
 func (d AktiPageData) NoviUmjestoPonistenog() string {
 	a := d.Akt
 	if a == nil || !a.Storniran() {
 		return ""
 	}
 	q := url.Values{"station": {a.StationID}, "radnja": {a.Radnja}, "stupanj": {string(a.Stupanj)},
-		"podrucje": {strconv.Itoa(a.AreaID)}, "napomena": {models.RecenicaZamjene(*a)}}
+		"podrucje": {strconv.Itoa(a.AreaID)}, "napomena": {models.RecenicaZamjene(*a)}, "umjesto": {a.ID}}
 	if a.PrekidaAktID != "" {
 		q.Set("prekida_akt_id", a.PrekidaAktID)
 	}
