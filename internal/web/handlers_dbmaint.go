@@ -285,13 +285,26 @@ func (h *DBMaintHandler) HandleCompact(w http.ResponseWriter, r *http.Request) {
 	redirectWith(w, r, "/administracija/baza", "success", fmt.Sprintf("Knjiga je sažeta. Obrisano: %d %s; zadnje verzije i spomenici ostaju.", n, models.UzBrojHR(int(n), "starija verzija", "starije verzije", "starijih verzija")))
 }
 
-// HandleReplay obnavlja površinu iz zadnjih verzija u knjizi
+// obnoviIzKnjige obnavlja površinu iz zadnjih verzija u knjizi. Prije toga na
+// računalu s ključem mreže usklađuje račune kojima je privremena uprava istekla:
+// obnova bi promjenu koja na njima čeka provela bez ičije odluke. Kad usklađivanje
+// ne uspije, ni obnove nema. h.peers se gleda posebno, jer nil u sučelju nije nil.
+func (h *DBMaintHandler) obnoviIzKnjige(ctx context.Context) (int, error) {
+	if h.peers != nil {
+		if err := repository.UskladiIstekleUprave(ctx, h.db(), h.rec, h.peers); err != nil {
+			return 0, fmt.Errorf("računi kojima je istekla privremena uprava nisu usklađeni: %w", err)
+		}
+	}
+	return repository.ReplaySurface(ctx, h.db(), h.rec)
+}
+
+// HandleReplay obnavlja površinu iz zadnjih verzija u knjizi (obnoviIzKnjige)
 func (h *DBMaintHandler) HandleReplay(w http.ResponseWriter, r *http.Request) {
 	if err := requireAdmin(r); err != nil {
 		http.Error(w, err.Error(), http.StatusForbidden)
 		return
 	}
-	n, err := repository.ReplaySurface(r.Context(), h.db(), h.rec)
+	n, err := h.obnoviIzKnjige(r.Context())
 	if err != nil {
 		redirectWith(w, r, "/administracija/baza", "error", fmt.Sprintf("Obnovljeno iz knjige: %d %s; neki su zapisi preskočeni: %v", n, models.UzBrojHR(n, "zapis", "zapisa", "zapisa"), err))
 		return
@@ -312,7 +325,7 @@ func (h *DBMaintHandler) HandleOcistiKnjigu(w http.ResponseWriter, r *http.Reque
 	log.Printf("Knjiga verzija: %s je s adrese %s obrisao %d neispravnih verzija", opisOsobe(prijavljeni(r)), klijentIz(r), n)
 	obrisano := fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "neispravna verzija", "neispravne verzije", "neispravnih verzija"))
 	vrsta, poruka := "success", "Iz knjige je obrisano "+obrisano+", a zapisi su obnovljeni iz knjige."
-	if _, err := repository.ReplaySurface(r.Context(), h.db(), h.rec); err != nil {
+	if _, err := h.obnoviIzKnjige(r.Context()); err != nil {
 		vrsta, poruka = "error", fmt.Sprintf("Obrisano je %s, ali zapisi se nisu obnovili iz knjige: %v. Pokreni Obnovi zapise iz knjige.", obrisano, err)
 	}
 	redirectWith(w, r, "/administracija/baza", vrsta, poruka)
