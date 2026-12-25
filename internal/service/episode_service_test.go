@@ -171,3 +171,17 @@ func TestPragUzimaZadnjiValPrijeProglasenja(t *testing.T) {
 		}
 	})
 }
+
+// Kad se očitanja ne daju pročitati, trenutak prelaska praga ostaje prazan, a
+// epizoda se svejedno može spremiti.
+func TestPragBezCitljivihOcitanjaOstajePrazan(t *testing.T) {
+	o := novaOkolinaObrane(t)
+	if err := o.baza.Close(); err != nil {
+		t.Fatal(err)
+	}
+	e := models.DefenseEpisode{StartedAt: time.Now().Add(-time.Hour)}
+	o.svc.dopuniPrag(context.Background(), &e, o.letva)
+	if e.ThresholdAt != nil {
+		t.Fatalf("prag prijeđen: %v, očekivano prazno", e.ThresholdAt)
+	}
+}

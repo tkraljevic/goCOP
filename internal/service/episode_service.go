@@ -182,29 +182,36 @@ func (s *EpisodeService) dopuniPrag(ctx context.Context, e *models.DefenseEpisod
 // prijelazPraga nalazi trenutak u kojem je vodostaj prešao prag za ovu obranu:
 // početak zadnjeg neprekinutog razdoblja iznad praga koje traje do proglašenja,
 // a ako je voda pri proglašenju bila ispod praga — prvi prijelaz nakon njega.
+// Niz mora biti poredan po vremenu.
 func prijelazPraga(niz []ocitanje, st models.Station, proglaseno time.Time) *time.Time {
-	var pocetak *time.Time
-	for _, o := range niz {
-		f := st.CalculateDefensePhase(o.cm)
-		iznad := f != models.PhaseNormal && f != models.PhaseUnknown
-		if !o.at.After(proglaseno) {
-			if iznad && pocetak == nil {
-				at := o.at
-				pocetak = &at
-			} else if !iznad {
-				pocetak = nil
-			}
-			continue
-		}
-		if pocetak != nil {
-			return pocetak
-		}
-		if iznad {
+	poslije := sort.Search(len(niz), func(i int) bool { return niz[i].at.After(proglaseno) })
+	if pocetak := pocetakIznadPraga(niz[:poslije], st); pocetak != nil {
+		return pocetak
+	}
+	for _, o := range niz[poslije:] {
+		if presaoPrag(st, o.cm) {
 			at := o.at
 			return &at
 		}
 	}
+	return nil
+}
+
+// pocetakIznadPraga vraća prvo očitanje neprekinutog razdoblja iznad praga
+// kojim niz završava, ili nil kad je zadnje očitanje ispod praga
+func pocetakIznadPraga(niz []ocitanje, st models.Station) *time.Time {
+	var pocetak *time.Time
+	for i := len(niz) - 1; i >= 0 && presaoPrag(st, niz[i].cm); i-- {
+		at := niz[i].at
+		pocetak = &at
+	}
 	return pocetak
+}
+
+// presaoPrag javlja je li vodostaj na letvi u nekom stupnju obrane
+func presaoPrag(st models.Station, cm int) bool {
+	f := st.CalculateDefensePhase(cm)
+	return f != models.PhaseNormal && f != models.PhaseUnknown
 }
 
 // prozorPraga je razdoblje u kojem se traži prijelaz praga: od 14 dana prije
