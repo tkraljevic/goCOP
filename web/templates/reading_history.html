@@ -586,7 +586,14 @@
     <div class="graf-oblacic" hidden></div>
   </div>
   {{end}}
-  {{if .Chart.ImaPrognozu}}<p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>{{end}}
+  {{if .Chart.ImaPrognozu}}
+  <div class="graf-legenda" aria-hidden="true">
+    <span><i class="graf-uzorak-mjereno"></i>izmjereno</span>
+    <span><i class="graf-uzorak-prognoza"></i>prognoza</span>
+    <span><i class="graf-uzorak-raspon"></i>raspon {{.Chart.PrognozaUdio}} %</span>
+  </div>
+  <p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>
+  {{end}}
   {{else}}
   <p class="prog-graf-poruka">U ovom razdoblju nema očitanja.</p>
   {{end}}

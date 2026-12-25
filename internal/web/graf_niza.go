@@ -175,6 +175,7 @@ bezPragova:
 	pad := (najv - najn) / 10
 	c.Min, c.Max = int(math.Floor(najn-pad)), int(math.Ceil(najv+pad))
 
+	g = prilagodiGeometriju(g, c, velicina, prog)
 	left, right, top, bottom := g.Lijevo, g.Desno, g.Vrh, g.Dno
 	plotW := g.W - left - right
 	plotH := g.H - top - bottom
@@ -239,11 +240,8 @@ bezPragova:
 	for _, p := range pragovi {
 		c.Thresholds = append(c.Thresholds, ChartLine{Y: yOf(float64(p.cm)), Label: p.label, Class: p.class})
 	}
-	oznake := vodoravneOznake(c.From, c.To, xOf)
-	c.XTicks = prorijediOznake(oznake, staneOznaka(plotW, g.Font, oznake))
-	for i := range c.XTicks {
-		c.XTicks[i].Anchor = poravnanjeOznake(c.XTicks[i].Pos, left, left+plotW)
-	}
+	postaviVodoravneOznake(c, g, velicina, prog, xOf)
+	oznaciZadnjeMjerenje(c, velicina, dec, prog)
 
 	// Točke za pokazivač uz miša. Sam SVG ih ne crta — sedamsto kružića je
 	// teška slika i nečitljiva crta — nego ih čita skripta i pokazuje onu nad
@@ -307,6 +305,7 @@ func nacrtajPrognozu(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64,
 		pocetak = prog.Izdano
 	}
 	c.ImaPrognozu = true
+	c.PrognozaUdio = prog.Udio
 	c.PrognozaPut = crta.String()
 	c.PrognozaPojas = pojas.String() + " Z"
 	c.PrognozaOd = xOf(pocetak)

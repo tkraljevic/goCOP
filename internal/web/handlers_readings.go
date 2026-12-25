@@ -489,8 +489,10 @@ type Chart struct {
 	PrognozaPojas  string
 	PrognozaOd     float64 // x na kojem prognoza počinje
 	PrognozaSir    float64
-	PrognozaTocke  string // točke prognoze kao JSON, za pokazivač uz miša
-	PrognozaNatpis string // što piše ispod grafa
+	PrognozaTocke  string          // točke prognoze kao JSON, za pokazivač uz miša
+	PrognozaNatpis string          // što piše ispod grafa
+	PrognozaUdio   int             // postotak ostanka u rasponu, za legendu
+	Zadnje         *ZadnjeMjerenje // okomita crta i oznaka zadnjeg izmjerenog uz prognozu
 
 	// Koliko je puta crta prekinuta zbog praznine u nizu
 	Praznina int
@@ -509,6 +511,8 @@ type ChartPoint struct {
 type ChartTick struct {
 	Pos   float64
 	Label string
+	Sub   string // drugi redak oznake (dan u tjednu: „pet”)
+	Danas bool   // današnji dan: podebljana oznaka
 	// Kako se natpis poravnava prema svojoj crtici. Sredina je pravilo, ali
 	// prva i zadnja oznaka na vremenskoj osi tako bi izašle iz slike, pa se
 	// priljube uz rub.

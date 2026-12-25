@@ -407,6 +407,9 @@
   <line class="grid" x1="{{printf "%.1f" $.LijevoX}}" x2="{{printf "%.1f" $.DesnoX}}" y1="{{printf "%.1f" .Pos}}" y2="{{printf "%.1f" .Pos}}"/>
   <text class="tick" x="{{printf "%.1f" $.OsY}}" y="{{printf "%.1f" .Pos}}" text-anchor="end" dominant-baseline="middle">{{.Label}}</text>
   {{end}}
+  {{range .XTicks}}
+  <line class="grid grid-v" x1="{{printf "%.1f" .Pos}}" x2="{{printf "%.1f" .Pos}}" y1="{{printf "%.1f" $.Vrh}}" y2="{{printf "%.1f" $.DnoY}}"/>
+  {{end}}
   {{if .Istaknuto}}<rect class="istaknuto" x="{{printf "%.1f" .IstakniOd}}" y="{{printf "%.1f" .Vrh}}"
         width="{{printf "%.1f" .IstakniSir}}" height="{{printf "%.1f" .VisinaPlohe}}"/>{{end}}
   <path class="area" d="{{.Area}}"/>
@@ -415,6 +418,9 @@
        izgledati jednako. */}}
   <rect class="prognoza-polje" x="{{printf "%.1f" .PrognozaOd}}" y="{{printf "%.1f" .Vrh}}"
         width="{{printf "%.1f" .PrognozaSir}}" height="{{printf "%.1f" .VisinaPlohe}}"/>
+  {{end}}
+  {{with .Zadnje}}
+  <line class="zadnje-crta" x1="{{printf "%.1f" .X}}" x2="{{printf "%.1f" .X}}" y1="{{printf "%.1f" $.Vrh}}" y2="{{printf "%.1f" $.DnoY}}"/>
   {{end}}
   {{range .Thresholds}}
   <line class="thr {{.Class}}" x1="{{printf "%.1f" $.LijevoX}}" x2="{{printf "%.1f" $.DesnoX}}" y1="{{printf "%.1f" .Y}}" y2="{{printf "%.1f" .Y}}"/>
@@ -427,8 +433,18 @@
   {{if .ImaPrognozu}}
   <path class="prognoza-crta" d="{{.PrognozaPut}}"/>
   {{end}}
+  {{with .Zadnje}}
+  <text class="zadnje-natpis" x="{{printf "%.1f" .NatpisX}}" y="{{printf "%.1f" $.ZadnjeNatpisY}}" text-anchor="{{.NatpisAnchor}}">{{.Natpis}}</text>
+  <circle class="zadnje-tocka" cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .Y}}" r="{{if $.Uzak}}6{{else}}5{{end}}"/>
+  <text class="zadnje-vrijednost" x="{{printf "%.1f" .VrijednostX}}" y="{{printf "%.1f" .VrijednostY}}" text-anchor="{{.VrijednostSide}}">{{.Vrijednost}}</text>
+  {{end}}
   {{range .XTicks}}
+  {{if .Sub}}
+  <text class="tick tick-dan{{if .Danas}} tick-danas{{end}}" x="{{printf "%.1f" .Pos}}" y="{{printf "%.1f" $.OsX1}}" text-anchor="{{.Anchor}}">{{.Label}}</text>
+  <text class="tick tick-tjedan{{if .Danas}} tick-danas{{end}}" x="{{printf "%.1f" .Pos}}" y="{{printf "%.1f" $.OsX2}}" text-anchor="{{.Anchor}}">{{.Sub}}</text>
+  {{else}}
   <text class="tick" x="{{printf "%.1f" .Pos}}" y="{{printf "%.1f" $.OsX}}" text-anchor="{{.Anchor}}">{{.Label}}</text>
+  {{end}}
   {{end}}
   <g class="pokazivac" hidden>
     <line class="vodilja" y1="{{printf "%.1f" .Vrh}}" y2="{{printf "%.1f" .DnoY}}"/>
