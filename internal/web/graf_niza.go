@@ -420,7 +420,8 @@ func decimalaOsi(korak float64) int {
 
 // prorijediNiz svodi dugačak niz na oko ciljBroj točaka, uzimajući iz svakog
 // razdoblja najnižu i najvišu vrijednost. Vrh vala tako ostaje; uzimanje svake
-// n-te izgubilo bi ga.
+// n-te izgubilo bi ga. Prva i zadnja točka ostaju uvijek: zadnja je na grafu
+// „sada”, pa ondje ne smije stajati vrh od prije nekoliko sati.
 func prorijediNiz(vals []models.SpojenaVrijednost, ciljBroj int) []models.SpojenaVrijednost {
 	if ciljBroj < 4 || len(vals) <= ciljBroj {
 		return vals
@@ -458,7 +459,18 @@ func prorijediNiz(vals []models.SpojenaVrijednost, ciljBroj int) []models.Spojen
 		}
 		out = append(out, red[a], red[b])
 	}
-	return out
+	return sRubnima(out, red[0], red[len(red)-1])
+}
+
+// sRubnima vraća prorijeđenom nizu prvu i zadnju točku ako su ispale.
+func sRubnima(niz []models.SpojenaVrijednost, prva, zadnja models.SpojenaVrijednost) []models.SpojenaVrijednost {
+	if !niz[0].Kad.Equal(prva.Kad) {
+		niz = append([]models.SpojenaVrijednost{prva}, niz...)
+	}
+	if !niz[len(niz)-1].Kad.Equal(zadnja.Kad) {
+		niz = append(niz, zadnja)
+	}
+	return niz
 }
 
 // istakni označava na grafu razdoblje koje je upravo prikazano u tablici.
