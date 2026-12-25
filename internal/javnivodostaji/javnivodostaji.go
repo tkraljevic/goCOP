@@ -611,6 +611,7 @@ type Uvoznik struct {
 
 	mu             sync.Mutex
 	popisMu        sync.Mutex             // da dva istodobna poziva Postaje ne zovu stranicu dvaput
+	popisPao       time.Time              // kad se popis zadnji put nije dao pročitati
 	stanja         map[string]StanjeLetve // po ID-u postaje
 	postaje        []Postaja              // javni popis, predmemoriran (potpun ili privremeno bez sektora)
 	potpunePostaje []Postaja              // zadnji potpun popis (sa sektorima), kad postoji
@@ -770,10 +771,19 @@ func (u *Uvoznik) spremiPopis(p []Postaja, potpun bool, err error) []Postaja {
 		return u.potpunePostaje
 	}
 	if err != nil {
+		u.popisPao = time.Now()
 		return nil
 	}
 	u.postaje, u.popisPotpun, u.popisOd = p, false, time.Now()
 	return p
+}
+
+// paoOd javlja je li čitanje popisa palo dok je ovaj zahtjev čekao na red: tada
+// ne čeka još jednom puni rok na stranicu koja ne odgovara.
+func (u *Uvoznik) paoOd(pocetak time.Time) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.popisPao.After(pocetak)
 }
 
 // Postaje vraća javni popis za obrazac letve, predmemoriran jedan dan kad ima
@@ -785,9 +795,10 @@ func (u *Uvoznik) Postaje(ctx context.Context) []Postaja {
 	if p, ok := u.zapamceniPopis(); ok {
 		return p
 	}
+	pocetak := time.Now()
 	u.popisMu.Lock()
 	defer u.popisMu.Unlock()
-	if p, ok := u.zapamceniPopis(); ok {
+	if p, ok := u.zapamceniPopis(); ok || u.paoOd(pocetak) {
 		return p
 	}
 	ctx, cancel := context.WithTimeout(ctx, rokPopisa)

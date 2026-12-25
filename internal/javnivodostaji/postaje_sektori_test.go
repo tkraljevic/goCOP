@@ -206,3 +206,37 @@ func TestUvoznikPostajeIstodobniZahtjevi(t *testing.T) {
 		})
 	}
 }
+
+// Kad stranica ne odgovara, zahtjev koji je čekao na red ne čeka još jednom
+// puni rok, nego odmah vrati prazno. Sljedeći zahtjev pokušava iznova.
+func TestUvoznikPostajeNeCekajuJedanZaDrugim(t *testing.T) {
+	u := NoviUvoznik(&probnoSpremiste{}, nil)
+	krenuo, pusti := make(chan struct{}), make(chan struct{})
+	var jednom sync.Once
+	p := podmetni(u, func(w http.ResponseWriter, _ *http.Request) {
+		jednom.Do(func() {
+			close(krenuo)
+			<-pusti
+		})
+		http.Error(w, "kvar", http.StatusBadGateway)
+	})
+	jedan := func() {
+		if popis := u.Postaje(context.Background()); popis != nil {
+			t.Errorf("popis = %+v", popis)
+		}
+	}
+	var wg sync.WaitGroup
+	wg.Go(jedan)
+	<-krenuo
+	wg.Go(jedan)
+	wg.Go(jedan)
+	time.Sleep(50 * time.Millisecond) // oba čekaju na prvi
+	close(pusti)
+	wg.Wait()
+	zajedno := len(p.zahtjevi())
+
+	jedan()
+	if sam := len(p.zahtjevi()) - zajedno; sam == 0 || zajedno != sam {
+		t.Errorf("tri istodobna zahtjeva zvala su stranicu %d puta, a jedan sam %d", zajedno, sam)
+	}
+}
