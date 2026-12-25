@@ -1969,7 +1969,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(uzOdgovorSlanja(w, r), r)
 	})
 }
 

@@ -5,23 +5,37 @@ const greske = [];
 const jednako = (sto, je, zeli) => { if (JSON.stringify(je) !== JSON.stringify(zeli)) greske.push(sto + ": " + JSON.stringify(je) + ", želim " + JSON.stringify(zeli)); };
 
 const spremljeno = new Map();
-let otvoreno = "", odgovor = true;
+let otvoreno = "", odgovor = true, prozor = [], puno = false;
+// kolacici su odgovori programa na slanje, a program je ono što odgovara:
+// „1” primljeno, „0” odbijeno uz poruku, prazno kad odgovor ne stigne
+const kolacici = new Map();
+let program = "1";
+const oznaka = (adresa) => new URL(adresa, "http://127.0.0.1").searchParams.get("slanje");
 const sessionStorage = new Proxy({
-  getItem: (k) => (spremljeno.has(k) ? spremljeno.get(k) : null), setItem: (k, v) => spremljeno.set(k, String(v)), removeItem: (k) => spremljeno.delete(k),
+  getItem: (k) => (spremljeno.has(k) ? spremljeno.get(k) : null), setItem: (k, v) => { if (puno) throw new Error("puno"); spremljeno.set(k, String(v)); }, removeItem: (k) => spremljeno.delete(k),
 }, { ownKeys: () => [...spremljeno.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) });
 class Event { constructor(vrsta) { this.type = vrsta; } }
 let window = { sessionStorage }, document = { querySelector: () => null, getElementById: () => null };
 const sklopljeno = () => ({ open: false, parentElement: { closest: () => null } });
 
 function polje(name, value, vise) {
-  return Object.assign({ name, value, type: "text", checked: false, files: [], slusaci: [], atributi: {},
+  const p = Object.assign({ name, value, type: "text", checked: false, files: [], slusaci: [], atributi: {},
     details: null, closest() { return this.details; },
     hasAttribute(a) { return a in this.atributi; },
     dispatchEvent() { this.slusaci.forEach((s) => s(this)); } }, vise);
+  return Object.assign(p, { defaultValue: p.defaultValue === undefined ? p.value : p.defaultValue, defaultChecked: p.checked });
 }
+const sAtributima = (e, atributi) => Object.assign(e, { getAttribute: (a) => (a in atributi ? atributi[a] : null), setAttribute: (a, v) => { atributi[a] = v; } });
 function obrazac(action, elements, atributi) {
   const slusaci = [];
-  return { elements, dataset: {}, posalji: (zaustavljeno, gumb) => slusaci.forEach((s) => s({ defaultPrevented: Boolean(zaustavljeno), submitter: gumb && { name: gumb } })), getAttribute: (a) => (a === "action" ? action : (atributi || {})[a] || null), addEventListener: (v, s) => slusaci.push(s) };
+  const f = sAtributima({ elements, dataset: {}, addEventListener: (v, s) => slusaci.push(s) }, { ...atributi, action });
+  f.posalji = (zaustavljeno, gumb) => {
+    slusaci.forEach((s) => s({ defaultPrevented: Boolean(zaustavljeno), submitter: typeof gumb === "string" ? sAtributima({ name: gumb }, {}) : gumb }));
+    const slanje = oznaka((gumb && gumb.getAttribute && gumb.getAttribute("formaction")) || f.getAttribute("action"));
+    if (program && slanje) kolacici.set("gocop_slanje_" + slanje, program);
+    return slanje;
+  };
+  return f;
 }
 // naslov stranice, kao data-naziv-stranice: na nacrtu b ga nema
 const naslov = (put) => (/\/b\//.test(put) ? null : { getAttribute: () => (/vodocuvar/.test(put) ? "Dnevni list" : ""), textContent: " Nacrt \n prijave " });
@@ -29,9 +43,12 @@ const BEZ_SATA = (t) => t.replace(/\d\d:\d\d/, "SAT");
 // otvori izvrši skriptu na novoj stranici i vrati što je dodala na vrh
 function otvori(put, osoba, obrasci) {
   const vrh = [];
+  prozor = [];
   const [pathname, upit] = put.split("?");
-  window = { sessionStorage, confirm: () => odgovor, location: { pathname, search: upit ? "?" + upit : "", replace: (kamo) => { otvoreno = kamo; } } };
+  window = { sessionStorage, confirm: () => odgovor, crypto: globalThis.crypto, addEventListener: (v, s) => prozor.push(s), location: { href: "http://127.0.0.1" + put, protocol: "http:", pathname, search: upit ? "?" + upit : "", replace: (kamo) => { otvoreno = kamo; } } };
   document = {
+    get cookie() { return ["gocop_drugo=1", ...[...kolacici].map(([k, v]) => k + "=" + v)].join("; "); },
+    set cookie(v) { if (/Max-Age=0/.test(v)) kolacici.delete(v.split("=")[0]); },
     body: { dataset: { osoba } }, querySelectorAll: () => obrasci, querySelector: (s) => (/naziv-stranice/.test(s) ? naslov(pathname) : /alert-danger/.test(s) ? (upit && /error/.test(upit) ? { textContent: "Zadatak nije spremljen", after() {}, append: (...e) => vrh.push(...e) } : null) : { prepend: (e) => vrh.push(e) }),
     createElement: () => ({ dijelovi: [], append(...e) { this.dijelovi.push(...e); }, addEventListener(v, r) { this.klik = r; }, remove() { this.maknuto = true; } }),
     getElementById: () => null,
@@ -60,8 +77,10 @@ const stanje = (n) => [n.p.naslov.value, n.p.lozinka.value, n.p.prijava.checked,
 const PUNO = ["Oštećena rampa", "", true, false, "prvi", "drugi", "[1,2]", "stari"];
 const PRAZNO = ["", "", false, true, "", "", "[]", "stari"];
 
-function proba(sto, poslije) {
+function proba(sto, odgovara, poslije) {
   spremljeno.clear();
+  kolacici.clear();
+  program = odgovara;
   const n = nacrt("a");
   otvori("/prijave/a/uredi", "pero", [n.f]);
   upisi(n);
@@ -70,7 +89,7 @@ function proba(sto, poslije) {
 }
 
 function pokreni() {
-  proba("greška", () => {
+  proba("greška", "0", () => {
     const n = nacrt("a");
     let slozeno = "";
     n.p.redci.slusaci.push((p) => { slozeno = p.value; });
@@ -88,7 +107,7 @@ function pokreni() {
     otvori("/prijave/a/uredi?error=y", "pero", [poslije.f]);
     jednako("poslije spremanja se ne vraća", stanje(poslije), PRAZNO);
   });
-  proba("odbacivanje vraćenog", () => {
+  proba("odbacivanje vraćenog", "0", () => {
     const n = nacrt("a");
     const gumb = otvori("/prijave/a/uredi?za=1&error=x", "pero", [n.f])[1];
     jednako("natpis gumba", gumb.textContent, "Odbaci upisano");
@@ -99,25 +118,25 @@ function pokreni() {
     gumb.klik();
     jednako("upisano je zaboravljeno, a stranica se otvara bez greške", [spremljeno.size, otvoreno], [0, "/prijave/a/uredi?za=1"]);
   });
-  proba("isti obrazac dvaput na stranici", () => {
+  proba("isti obrazac dvaput na stranici", "0", () => {
     const uzak = nacrt("a"), sirok = nacrt("a");
     otvori("/prijave/a/uredi?error=x", "pero", [uzak.f, sirok.f]);
     jednako("vraća se u oba", [stanje(uzak), stanje(sirok)], [PUNO, PUNO]);
   });
-  proba("zaustavljeno slanje", () => {
+  proba("zaustavljeno slanje", "1", () => {
     spremljeno.clear();
     const n = nacrt("a");
     otvori("/prijave/a/uredi", "pero", [n.f]);
     n.f.posalji(true);
     jednako("zaustavljeno slanje se ne pamti", spremljeno.size, 0);
   });
-  proba("polje se ne vraća", () => {
+  proba("polje se ne vraća", "0", () => {
     const n = nacrt("a");
     n.p.naslov.atributi["data-ne-vracaj"] = "";
     otvori("/prijave/a/uredi?error=x", "pero", [n.f]);
     jednako("polje s data-ne-vracaj ostaje kakvo je", [n.p.naslov.value, n.p.redak1.value], ["", "prvi"]);
   });
-  proba("vrijeme spremljenog nacrta", () => {
+  proba("vrijeme spremljenog nacrta", "0", () => {
     // stranica kaže što je sada spremljeno, pa vrijedi njezino vrijeme, i kad
     // iduće spremanje odbije nešto drugo
     const uzNacrt = (napisano, atributi) => {
@@ -138,12 +157,12 @@ function pokreni() {
     jednako("uz drugu grešku ostaje vrijeme s kojim je pisano", stoji(treci), ["drugo", "upisano"]);
     spremljeno.delete([...spremljeno.keys()].find((k) => /upisano/.test(spremljeno.get(k))));
   });
-  proba("dio posla je obavljen", () => {
+  proba("dio posla je obavljen", "0", () => {
     const n = nacrt("a");
     otvori("/prijave/a/uredi?djelomicno=1&error=x", "pero", [n.f]);
     jednako("djelomično obavljeno se ne vraća", stanje(n), PRAZNO);
   });
-  proba("poslije probe akta", () => {
+  proba("poslije probe akta", "1", () => {
     const slanje = nacrt("a");
     otvori("/prijave/a/uredi?vrati=1&success=x", "pero", [slanje.f]);
     jednako("poslije pravog slanja se ne vraća", stanje(slanje), PRAZNO);
@@ -153,26 +172,27 @@ function pokreni() {
     otvori("/prijave/a/uredi?vrati=1&success=x", "pero", [n.f]);
     jednako("izbor i adrese ostaju", [n.p.naslov.value, spremljeno.size], ["Oštećena rampa", 1]);
   });
-  proba("bez greške", () => {
+  proba("bez greške", "1", () => {
     const n = nacrt("a");
     otvori("/prijave/a/uredi", "pero", [n.f]);
     jednako("spremljen obrazac se ne vraća", stanje(n), PRAZNO);
   });
-  proba("drugi zapis", () => {
+  proba("drugi zapis", "0", () => {
     const n = nacrt("b");
     otvori("/prijave/b/uredi?error=x", "pero", [n.f]);
     jednako("upisano ne ide u drugi zapis", stanje(n), PRAZNO);
   });
-  proba("spremljeno", () => {
+  proba("spremljeno", "1", () => {
     jednako("poslije spremanja nema poruke", otvori("/prijave/a", "pero", []).length, 0);
     jednako("poslije spremanja je zaboravljeno", spremljeno.size, 0);
   });
-  proba("istekla prijava", () => {
+  proba("istekla prijava", "", () => {
     PRIJAVA();
     // drugi nacrt i drugi, spremljen obrazac ne diraju ono što čeka
     otvori("/prijave/b/uredi", "pero", [nacrt("b").f]);
     const drugi = obrazac("/profile/update", [polje("telefon", "")]);
     otvori("/profile", "pero", [drugi]);
+    program = "1";
     drugi.posalji();
     const vrh = otvori("/", "pero", []);
     jednako("jedna poveznica na obrazac", vrh.map((e) => e.dijelovi.filter((d) => d.href).map((d) => d.href)), [["/prijave/a/uredi"]]);
@@ -183,7 +203,95 @@ function pokreni() {
     otvori("/prijave/a", "pero", []);
     jednako("poslije spremanja ništa više ne čeka", spremljeno.size, 0);
   });
-  proba("dnevni list", () => {
+  proba("nema signala", "", () => {
+    const n = nacrt("a");
+    const vrh = otvori("/prijave/a/uredi", "pero", [n.f]);
+    jednako("vrati se u obrazac i kad u adresi nema greške", stanje(n), PUNO);
+    jednako("piše da možda nije spremljeno", vrh.map((e) => BEZ_SATA(e.dijelovi[0])), ["Upisano u SAT možda nije spremljeno jer program to nije potvrdio. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. "]);
+    jednako("za fotografije piše da ih treba provjeriti", n.napomene, ["Provjeri jesu li fotografije (2) spremljene. Ako nisu, snimi ih ili dodaj ponovno."]);
+    const naslovna = otvori("/", "pero", []);
+    jednako("na drugoj stranici je poveznica na obrazac", [BEZ_SATA(naslovna[0].dijelovi[0]), naslovna[0].dijelovi[1].href],
+      ["Obrazac „Nacrt prijave”, poslan u SAT, možda nije spremljen jer program to nije potvrdio. Upisano je sačuvano na ovom uređaju dok ne zatvoriš karticu. ", "/prijave/a/uredi"]);
+    const opet = nacrt("a");
+    otvori("/prijave/a/uredi", "pero", [opet.f]);
+    jednako("ostaje dok se ne spremi", stanje(opet), PUNO);
+    program = "1";
+    opet.f.posalji();
+    jednako("poslije spremanja nema poruke, ni upisanog, ni odgovora", [otvori("/prijave/a", "pero", []).length, spremljeno.size, kolacici.size], [0, 0, 0]);
+  });
+  proba("slanje od ranijeg dana", "", () => {
+    const [kljuc] = spremljeno.keys(), upisano = JSON.parse(spremljeno.get(kljuc));
+    spremljeno.set(kljuc, JSON.stringify({ ...upisano, dan: "3. 1. 2026." }));
+    jednako("uz vrijeme piše i dan", BEZ_SATA(otvori("/prijave/a/uredi", "pero", [nacrt("a").f])[0].dijelovi[0]).slice(0, 31), "Upisano 3. 1. 2026. u SAT možda");
+  });
+  proba("greška koju osoba nije vidjela", "0", () => {
+    const n = nacrt("a");
+    jednako("upisano je i dalje u obrascu", [otvori("/prijave/a/uredi", "pero", [n.f]).length, stanje(n)], [1, PUNO]);
+    otvori("/prijave/a/uredi?error=x", "pero", [nacrt("a").f]);
+    jednako("kad je vidi, odgovor je potrošen", kolacici.size, 0);
+  });
+  proba("spremljeno, a odgovor nije stigao", "", () => {
+    const list = (napisano, opis) => {
+      const p = { napisano: polje("napisano", napisano, { type: "hidden", atributi: { "data-zadrzi": "" } }), opis: polje("opis", opis, { type: "textarea", labels: [{ textContent: "Opis *", querySelector: () => null }] }) };
+      return { p, f: obrazac("/vodocuvar/spremi", Object.values(p)) };
+    };
+    const posalji = () => {
+      spremljeno.clear();
+      const l = list("jučer", "staro");
+      otvori("/vodocuvar/x", "pero", [l.f]);
+      l.p.opis.value = "obilazak nasipa \r\n";
+      l.f.posalji();
+    };
+    posalji();
+    const isti = list("sada", "obilazak nasipa");
+    const vrh = otvori("/vodocuvar/x", "pero", [isti.f]);
+    jednako("isto kao na stranici se ne vraća, da ostane novo vrijeme", [isti.p.napisano.value, isti.p.opis.value, spremljeno.size, BEZ_SATA(vrh[0].dijelovi[0])],
+      ["sada", "obilazak nasipa", 0, "Program nije potvrdio slanje u SAT, ali na stranici je sve što je tada upisano. Provjeri treba li još što spremiti ili predati."]);
+    posalji();
+    const noviji = list("sada", "dopunio kolega");
+    const poruke = otvori("/vodocuvar/x", "pero", [noviji.f]).map((e) => e.dijelovi);
+    jednako("uz noviji tekst vrijedi vrijeme s kojim je pisano", [noviji.p.napisano.value, noviji.p.opis.value], ["jučer", "obilazak nasipa \r\n"]);
+    jednako("noviji tekst se pokaže", [poruke.length, poruke[1] && poruke[1][1].dijelovi[1].textContent], [2, "Opis: dopunio kolega"]);
+    posalji();
+    jednako("bez novijeg teksta je samo jedna poruka", otvori("/vodocuvar/x", "pero", [list("jučer", "staro").f]).length, 1);
+  });
+  proba("dva otvorena obrasca", "", () => {
+    const b = nacrt("b");
+    otvori("/prijave/b/uredi", "pero", [b.f]);
+    program = "1";
+    upisi(b);
+    const vrh = otvori("/prijave/b", "pero", []);
+    jednako("spremljen je zaboravljen, a drugi čeka", vrh.map((e) => e.dijelovi[1].href), ["/prijave/a/uredi"]);
+    jednako("ostao je samo onaj bez odgovora", spremljeno.size, 1);
+  });
+  proba("odgovor stigao, a prijava poslije istekla", "1", () => {
+    PRIJAVA();
+    jednako("spremljeno se ne nudi", [otvori("/", "pero", []).length, spremljeno.size], [0, 0]);
+  });
+  proba("oznaka slanja", "", () => {
+    const gumb = sAtributima({ name: "radnja" }, { formaction: "/prijave/a/radnja?iz=popisa" }), n = nacrt("a");
+    otvori("/prijave/a/uredi", "pero", [n.f]);
+    const prva = n.f.posalji(false, gumb), adresa = gumb.getAttribute("formaction");
+    jednako("ide u adresu gumba", [/^[0-9a-f]{24}$/.test(prva), adresa], [true, "/prijave/a/radnja?iz=popisa&slanje=" + prva]);
+    const druga = n.f.posalji();
+    n.f.dataset.odzivSalje = "1";
+    jednako("svako slanje ima svoju, a pritisak dok slanje traje nije novo", [druga === prva, n.f.posalji() === druga], [false, true]);
+    puno = true;
+    const bez = nacrt("a");
+    otvori("/prijave/a/uredi", "pero", [bez.f]);
+    jednako("bez spremišta obrazac ide kao prije", bez.f.posalji(), null);
+    puno = false;
+  });
+  proba("Natrag iz predmemorije", "", () => {
+    const n = nacrt("a");
+    const vrh = otvori("/prijave/a/uredi", "pero", [n.f]);
+    vrh.length = 0;
+    prozor.forEach((s) => s({ persisted: false }));
+    jednako("obično otvaranje ne ponavlja poruku", vrh.length, 0);
+    prozor.forEach((s) => s({ persisted: true }));
+    jednako("piše da možda nije spremljeno", vrh.map((e) => BEZ_SATA(e.dijelovi[0])), ["Upisano u SAT možda nije spremljeno jer program to nije potvrdio. Provjeri ga i pokušaj ponovno."]);
+  });
+  proba("dnevni list", "", () => {
     const natpis = (t) => ({ labels: [{ textContent: t, querySelector: () => null }] });
     const list = (otvoreno) => {
       const opis = polje("opis", "", natpis("Opis radnih\n aktivnosti *"));
@@ -204,7 +312,7 @@ function pokreni() {
     otvori("/vodocuvar/dan?datum=2026-01-05", "pero", [opet.f]);
     jednako("vraća se i u kasnije otvoren obrazac", opet.opis.value, "obilazak nasipa");
   });
-  proba("tekst koji je vratio preglednik", () => {
+  proba("tekst koji je vratio preglednik", "", () => {
     const list = (upisano) => {
       const opis = polje("opis", upisano, { type: "textarea", defaultValue: "noviji tekst" });
       const napisano = polje("napisano", "novo", { type: "hidden", defaultValue: "novo", atributi: { "data-zadrzi": "" } });
@@ -230,7 +338,7 @@ function pokreni() {
     otvori("/vodocuvar/x", "pero", [vracen.f]);
     jednako("tekst vraćen poslije isteka nosi svoje", [vracen.opis.value, vracen.napisano.value], ["stari tekst", "novo"]);
   });
-  proba("obrasca više nema", () => {
+  proba("obrasca više nema", "0", () => {
     const prikaz = (e) => e.dijelovi.find((d) => d.dijelovi && d.dijelovi.length);
     const tekst = (vrh) => vrh.map((e) => prikaz(e).dijelovi[1].textContent);
     const popis = "/prijave?nesacuvano=1&error=x";
@@ -248,13 +356,13 @@ function pokreni() {
     upisi(opet);
     jednako("drugoj osobi ne", otvori(popis, "ana", []).length, 0);
   });
-  proba("odbačeno", () => {
+  proba("odbačeno", "", () => {
     PRIJAVA();
     const poruka = otvori("/", "pero", [])[0];
     poruka.dijelovi.find((d) => d.klik).klik();
     jednako("odbačeno se zaboravlja", [spremljeno.size, poruka.maknuto], [0, true]);
   });
-  proba("više nespremljenih obrazaca", () => {
+  proba("više nespremljenih obrazaca", "", () => {
     const list = obrazac("/vodocuvar/spremi", [polje("opis", "obilazak")], { "data-naziv": "Dnevni list za 24. 12. 2026." }), b = nacrt("b");
     PRIJAVA(); // nacrt a je već poslan
     otvori("/vodocuvar/dan", "pero", [list]);
@@ -268,7 +376,7 @@ function pokreni() {
     const vraceno = otvori("/prijave/oba", "pero", [nacrt("a").f, nacrt("b").f]).filter((e) => /Vraćeno je u obrazac/.test(e.dijelovi[0]));
     jednako("ista poruka stoji jednom", vraceno.length, 1);
   });
-  proba("druga osoba", () => {
+  proba("druga osoba", "", () => {
     PRIJAVA();
     jednako("druga osoba ne vidi ništa", otvori("/", "ana", []).length, 0);
     jednako("i upisano je obrisano", spremljeno.size, 0);
