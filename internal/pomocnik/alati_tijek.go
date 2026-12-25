@@ -59,8 +59,8 @@ type TijekJa struct {
 	Change24hFromAt  *time.Time `json:"change_24h_from_at,omitempty"`
 	Change24hBasis   string     `json:"change_24h_basis,omitempty"`
 	Change24hUnknown string     `json:"change_24h_unknown,omitempty"`
-	Trend            string     `json:"trend"`
-	TrendBasis       string     `json:"trend_basis"`
+	Trend            string     `json:"trend,omitempty"` // prazno samo uz ručnu oznaku kvara
+	TrendBasis       string     `json:"trend_basis,omitempty"`
 }
 
 // VodostajUJa je vodostaj u jednom trenutku (najviši ili najniži u
@@ -85,6 +85,8 @@ type PragoviSadaJa struct {
 	Note           string `json:"note,omitempty"`
 	// Thresholds je vodostaj prema svakom pragu letve, redom stadija
 	Thresholds []PragLetveJa `json:"thresholds,omitempty"`
+	// stanje praga uz kvar mjernog uređaja (get_station)
+	StadijUzKvarJa
 }
 
 // Napomene uz usporedbu s pragovima

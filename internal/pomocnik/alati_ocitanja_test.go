@@ -205,7 +205,7 @@ func TestKvarLetve(t *testing.T) {
 	kvar := &plato.Kvar{Vrsta: plato.Zaglavljen, Od: od, Do: od.Add(20 * time.Hour), Cm: 12, Traje: true, NaDnu: true}
 	iz := IzvoriOcitanja{Kvarovi: lazniKvarovi{kvar: map[string]*plato.Kvar{"p-brdo": kvar}, izuzeta: map[string]bool{"p-akumulacija": true},
 		greska: map[string]error{"p-greska": errIzmisljena}}}
-	for sifra, razlog := range map[string]string{"": "šifru", "p-akumulacija": "izuzeta", "p-greska": "ne radi"} {
+	for sifra, razlog := range map[string]string{"": "šifru", "p-akumulacija": "izuzeta", "p-greska": "nije provjeren"} {
 		if k := iz.kvarLetve(ctx, sifra); k.Checked || !strings.Contains(k.WhyNotChecked, razlog) {
 			t.Errorf("%q: %+v", sifra, k)
 		}

@@ -12,6 +12,7 @@ import (
 	"gocop/internal/javnivodostaji"
 	"gocop/internal/models"
 	"gocop/internal/repository"
+	"gocop/internal/service"
 )
 
 // Granice alata get_readings: zadano razdoblje, najdulje razdoblje i broj
@@ -65,7 +66,9 @@ func alatGetLatestReadings(iz IzvoriOcitanja) Alat {
 			"nekog stadija zadaj threshold: tada dolazi najviše 15 letava najbližih pragu, svaka s vs_threshold " +
 			"(koliko do praga nedostaje ili za koliko je iznad), već poredanih; poredak i razlike prepiši, ne " +
 			"računaj. Letve s kvarom mjernog uređaja ili starim mjerenjem nisu u poretku nego u outside_order, " +
-			"s razlogom. device_note je rečenica o mjernom uređaju letve (kvar, ispravak na terenu, vrijednosti " +
+			"s razlogom i pragom na kojem su (threshold_reached); letva sa zadnjim ručnim očitanjem ostaje u " +
+			"poretku. Uz threshold_status from_last_good level_cm i at su iz zadnjeg dobrog očitanja. " +
+			"device_note je rečenica o mjernom uređaju letve (kvar, ispravak na terenu, vrijednosti " +
 			"koje čekaju ručno očitanje), ista kao znak uz letvu na stranici. Uz kvar ili čekanje ručnog očitanja " +
 			"vodostaj uređaja ne navodi kao pouzdan, a uz vodu ispod dosega uređaja prava voda je niža od level_cm. " +
 			"Uz ispravak na terenu level_cm je već ispravljen: navedi ga i reci da je ispravljen, ne oduzimaj " +
@@ -177,6 +180,7 @@ type OcitanjeJa struct {
 	Note        string    `json:"note,omitempty"`
 	NoteKind    string    `json:"note_kind,omitempty"`
 	Threshold   string    `json:"threshold_reached,omitempty"`
+	StadijUzKvarJa
 	// Ice je ledena pojava upisana uz očitanje letve, riječima (npr.
 	// „ledohod, 30 % površine”)
 	Ice string `json:"ice,omitempty"`
@@ -203,8 +207,11 @@ func (iz IzvoriOcitanja) getReadings(ctx context.Context, _ Korisnik, ulaz json.
 	out := OdgovorOcitanja{Station: letvaKratko(*st), From: od.In(models.Zagreb), To: do.In(models.Zagreb),
 		Total: len(sva), Readings: []OcitanjeJa{}}
 	out.Summary = sazetakOcitanja(sva)
+	k, bez := iz.kvarLetveZa(ctx, st, od)
 	for _, rd := range sva[:min(len(sva), u.granica())] {
-		out.Readings = append(out.Readings, iz.ocitanjeJa(st, rd))
+		o := iz.ocitanjeJa(st, rd)
+		o.uzKvar(k.Za(rd), rd, bez, iz.Sat())
+		out.Readings = append(out.Readings, o)
 	}
 	return out, skratiNaVelicinu(&out, najviseBajtovaOcitanja, iz.Sat())
 }
@@ -394,6 +401,21 @@ func (iz IzvoriOcitanja) ocitanjeJa(st *models.Station, rd models.Reading) Ocita
 	return o
 }
 
+// uzKvar dodaje očitanju stanje praga uz kvar mjernog uređaja (s), kao
+// tablica stranice letve: vrijednost uređaja pod ručnom oznakom nema prag,
+// nego samo razlog, a u B i C prag ostaje uz threshold_status. Upis bez
+// vodostaja (samo temperatura vode ili led) o uređaju ne govori ništa.
+func (o *OcitanjeJa) uzKvar(s service.StanjeOcitanja, rd models.Reading, bez string, sad time.Time) {
+	switch {
+	case rd.LevelCm == nil, neprovjerenoStaro(s, rd, sad):
+		return
+	case s.Slucaj == service.KvarOznacen:
+		o.Threshold, o.StadijUzKvarJa = "", StadijUzKvarJa{ThresholdNote: s.Razlog}
+		return
+	}
+	o.StadijUzKvarJa = stadijUzKvar(s, rd, bez, o.Threshold != "")
+}
+
 // pragOcitanja je stadij koji je očitanje dosegnulo po pragovima letve;
 // očitanje s vodostajem izvan računa (procjena, nepouzdano) nema stadij
 func (iz IzvoriOcitanja) pragOcitanja(st *models.Station, rd models.Reading) string {
@@ -483,12 +505,15 @@ type ZadnjeJa struct {
 	Quality   string    `json:"quality"`
 	ChangeCm  *int      `json:"change_cm,omitempty"`
 	Threshold string    `json:"threshold_reached,omitempty"`
+	StadijUzKvarJa
 	// DeviceNote su rečenice o mjernom uređaju letve, iste kao znak uz
 	// letvu na stranici Očitanja: kvar koji traje, uređaj koji treba
 	// ispraviti na terenu, vrijednosti koje čekaju ručno očitanje
 	DeviceNote string `json:"device_note,omitempty"`
 	// VsThreshold je vodostaj prema pragu iz ulaza threshold
 	VsThreshold *PragLetveJa `json:"vs_threshold,omitempty"`
+	// oznacen: uređaj je pod ručnom oznakom kvara (A)
+	oznacen bool
 }
 
 // upitZadnjih je ulaz alata get_latest_readings
@@ -516,6 +541,7 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 	if err != nil {
 		return nil, err
 	}
+	letve = iz.uzKvar(ctx, letve)
 	sad := iz.Sat()
 	out := OdgovorZadnjih{CurrentTime: sad.In(models.Zagreb), CurrentDay: danRijecima(sad), Stations: []ZadnjeJa{}}
 	var izabrane []letvaUzSazetak
@@ -535,7 +561,7 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 	}
 	znak := iz.znakoviUredjaja(ctx, sad)
 	for _, l := range izabrane {
-		z := zadnjeJa(l, sad)
+		z := iz.zadnjeUzKvar(ctx, l, sad)
 		z.DeviceNote = znak(ctx, l)
 		out.Stations = append(out.Stations, z)
 	}
@@ -557,6 +583,53 @@ func zadnjeJa(l letvaUzSazetak, sad time.Time) ZadnjeJa {
 		z.FlowM3s, z.FlowHow = &q, models.OpisProtoka(rd.FlowMethod, rd.FlowNote)
 	}
 	return z
+}
+
+// zadnjeUzKvar je zadnje očitanje letve sa stanjem praga uz kvar mjernog
+// uređaja; prag je onaj sa zaslona (FazaUzKvar), pa u A i B može biti iz
+// zadnjeg dobrog očitanja. Pod ručnom oznakom kvara (A) i vodostaj je iz
+// zadnjeg dobrog, bez promjene, a bez dobrog ga nema: broj uređaja u kvaru
+// se ne daje, kao ni na zaslonu.
+func (iz IzvoriOcitanja) zadnjeUzKvar(ctx context.Context, l letvaUzSazetak, sad time.Time) ZadnjeJa {
+	k := l.g.Kvar
+	oznacen := k != nil && k.Oznacen
+	if oznacen && k.Dobro != nil {
+		l.g.Latest = k.Dobro
+	}
+	z := zadnjeJa(l, sad)
+	z.StadijUzKvarJa = iz.stadijPopisa(ctx, l)
+	z.Threshold = dosegnutiPrag(l.g.FazaUzKvar())
+	if oznacen {
+		z.oznacen, z.ChangeCm, z.FlowM3s, z.FlowHow = true, nil, nil, ""
+		if k.Dobro == nil {
+			z.LevelCm = nil
+		}
+	}
+	return z
+}
+
+// uzKvar je popis letava sa stadijem uz kvar mjernog uređaja (UzKvar),
+// istim redom kao pregled; bez UzKvar popis ostaje kakav jest.
+func (iz IzvoriOcitanja) uzKvar(ctx context.Context, letve []letvaUzSazetak) []letvaUzSazetak {
+	if iz.UzKvar == nil || len(letve) == 0 {
+		return letve
+	}
+	sazeci := make([]models.GaugeSummary, len(letve))
+	for i, l := range letve {
+		sazeci[i] = l.g
+	}
+	poID := make(map[string]models.GaugeSummary, len(letve))
+	for _, g := range iz.UzKvar(ctx, sazeci) {
+		poID[g.StationID] = g
+	}
+	out := make([]letvaUzSazetak, len(letve))
+	for i, l := range letve {
+		out[i] = l
+		if g, ok := poID[l.g.StationID]; ok {
+			out[i].g = g
+		}
+	}
+	return out
 }
 
 // starostOcitanja je koliko je sati prošlo od očitanja (na desetinku) i

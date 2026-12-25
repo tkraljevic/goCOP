@@ -1055,7 +1055,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// uređaja u kvaru (Odluke (23. 12. 2026.)). Isto pravilo daje stadij
 	// letve na naslovnoj, popisu letava, stranici letve, zidu i izvješću letve.
 	kvarRepo := repository.NewKvarUredjajaRepository(database, recorder)
-	spojiProvjeruKvara(kvarovi, kvarRepo, readingRepo,
+	provjeraKvara := spojiProvjeruKvara(kvarovi, kvarRepo, readingRepo,
 		primateljiKvara{akt: aktService, izvjesca: izvjescaService, dnevnik: journalService, server: server, zid: zid})
 	// Vrijednost s izvora više od 100 cm iznad najvišeg zabilježenog
 	// vodostaja i najvišeg praga obrane letve ne upisuje se; ista granica
@@ -1081,6 +1081,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// (postaviCitacPrognoza), a kiša i snijeg u pokreniPrognozu.
 	pomocnikCvora := pokreniPomocnika(*dbPath, database, izvoriPomocnika{moduli: moduleService, ustroj: orgService,
 		letve: stationService, ocitanja: readingService, odbacene: readingService, kvarovi: kvarovi, prognoze: server.PrognozePomocnika(),
+		stadij: provjeraKvara, uzKvar: func(ctx context.Context, l []models.GaugeSummary) []models.GaugeSummary {
+			return readingService.UzKvar(ctx, provjeraKvara, l, nil)
+		},
 		registri: pomocnik.IzvoriRegistara{Dionice: sectionService, Teritorij: territoryService, Objekti: structureService,
 			Vode: watercourseService, Letve: stationService, Ocitanja: readingService, Obrana: aktService, Epizode: episodeService,
 			Imenik: userService, Zid: zid, Ustroj: orgService, Rukovodstvo: orgService, Moduli: moduleService,
