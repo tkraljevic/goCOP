@@ -419,16 +419,23 @@ func karticaVremena(p PlocaVremena) KarticaNaslovne {
 // DHMZ-a ne zna ništa, stoji samo da podaci nisu dostupni.
 func uzNepoznataUpozorenja(k KarticaNaslovne, p PlocaVremena, sada time.Time) KarticaNaslovne {
 	switch {
-	case p.BezUpozorenja && (len(k.Redovi) > 0 || !p.UpozorenjaProcitano.IsZero()):
-		r := RedakKartice{Ikona: "triangle-alert", Glavno: "Upozorenja DHMZ-a ne daju se pročitati"}
-		if !p.UpozorenjaProcitano.IsZero() {
-			r.Sporedno = "zadnja su pročitana " + kadProcitano(p.UpozorenjaProcitano, sada) + " i više ne vrijede"
-		}
-		k.Redovi = append([]RedakKartice{r}, k.Redovi...)
+	case p.BezUpozorenja && (len(k.Redovi) > 0 || p.zastarjelaUpozorenja() || p.imaJedanDanUpozorenja()):
+		k.Redovi = append([]RedakKartice{redakNedostupnihUpozorenja(p, sada)}, k.Redovi...)
 	case len(k.Redovi) == 0:
 		k.Prazno = &PraznaKartica{Vrsta: PraznoNedostupno, Tekst: "Podaci DHMZ-a trenutačno nisu dostupni."}
 	}
 	return k
+}
+
+func redakNedostupnihUpozorenja(p PlocaVremena, sada time.Time) RedakKartice {
+	if p.zastarjelaUpozorenja() {
+		return RedakKartice{
+			Ikona:    "triangle-alert",
+			Glavno:   "Upozorenja DHMZ-a ne daju se pročitati",
+			Sporedno: "zadnja su pročitana " + kadProcitano(p.UpozorenjaProcitano, sada) + " i više ne vrijede",
+		}
+	}
+	return RedakKartice{Ikona: "triangle-alert", Glavno: p.porukaNedostupnihUpozorenja()}
 }
 
 // razineUpozorenja su riječi i razredi crte za razine upozorenja DHMZ-a

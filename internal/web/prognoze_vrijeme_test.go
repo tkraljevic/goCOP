@@ -199,6 +199,8 @@ func dhmzProba(t *testing.T, upozorenje string) *dhmz.Klijent {
 			w.Write([]byte(`<alert><info><language>hr</language><event>` + upozorenje + `</event><description>do 25 mm</description>
 <onset>` + od.Format("2006-01-02 15:04:05-07:00") + `</onset><expires>` + do.Format("2006-01-02 15:04:05-07:00") + `</expires>
 <parameter><valueName>awareness_level</valueName><value>3; orange; Severe</value></parameter><area><areaDesc>Osječko-baranjska</areaDesc></area><area><areaDesc>Zadarska</areaDesc></area></info></alert>`))
+		case "/cap-sutra":
+			w.Write([]byte(`<alert/>`))
 		case "/r":
 			w.Write([]byte(`<regije_danas><datum>26.09.2026.</datum><istocna>Oblačno s kišom.</istocna></regije_danas>`))
 		default:
@@ -207,7 +209,7 @@ func dhmzProba(t *testing.T, upozorenje string) *dhmz.Klijent {
 	}))
 	t.Cleanup(srv.Close)
 	return &dhmz.Klijent{Adrese: map[string]string{dhmz.AdresaVrijeme: srv.URL + "/v",
-		dhmz.AdresaUpozorenjaDanas: srv.URL + "/cap", dhmz.AdresaUpozorenjaSutra: srv.URL + "/nema",
+		dhmz.AdresaUpozorenjaDanas: srv.URL + "/cap", dhmz.AdresaUpozorenjaSutra: srv.URL + "/cap-sutra",
 		dhmz.AdresaRegije: srv.URL + "/r", dhmz.AdresaBilten: srv.URL + "/nema"}}
 }
 
