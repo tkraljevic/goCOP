@@ -15,7 +15,17 @@ package repository
 // Račun bez uprave potvrdu ne treba. Kad uprava ode, promjena koja je na njemu
 // čekala prošla bi zato bez ičije odluke. Onu koja daje pristup računalo s
 // ključem tada odbije potpisom (odbijBezUprave), a ona koja pristup samo oduzima
-// provede se.
+// provede se. Izmjenu koju je samo napisalo, npr. ime, a potpis još nema, tada
+// potpiše: bez toga bi s njom na račun došla i prava od prije onoga što je u
+// međuvremenu potvrđeno, npr. stara lozinka (potpisiVlastitu).
+//
+// Dvije granice ovoga:
+//   - Uprava koja prestane sama, kad joj prođe rok, nije izmjena ni na jednom
+//     računalu, pa nema tko odbiti ni potpisati: što je dotad čekalo, i vlastita
+//     izmjena bez potpisa, prođe cijelo.
+//   - Verzija nosi sva prava računa odjednom. Kad su u njoj i nova lozinka i
+//     isključenje računa, odbije se cijela, pa se ni isključenje ne provede. Vidi
+//     se među odlukama, a račun se može isključiti ponovno.
 
 import (
 	"context"
@@ -111,8 +121,9 @@ func obnoviRacunePaketa(ctx context.Context, tx *sql.Tx, paket []ledger.Version)
 // mu može dati ili oduzeti upravu
 type racunPrije struct {
 	id, prava string
-	uprava    bool     // račun je globalni administrator, zastavicom ili dužnošću
-	ceka      []string // oznake promjena prava koje za njega već čekaju potvrdu
+	uprava    bool          // račun je globalni administrator, zastavicom ili dužnošću
+	ceka      []string      // oznake promjena prava koje za njega već čekaju potvrdu
+	vlastita  vlastitaPrava // kad ima upravu: vlastitaBezUprave
 }
 
 // racuniPrije su računi kojih se izmjena ili odluka tiče. Grešku čitanja (err)
@@ -149,6 +160,9 @@ func procitajRacunPrije(ctx context.Context, tx *sql.Tx, id string) (racunPrije,
 	p := racunPrije{id: id, prava: s.prava, uprava: citajPrava[pravaRacuna](s.prava).Zastavica, ceka: s.kojeCekaju()}
 	if !p.uprava {
 		p.uprava, err = upravaIzKnjige(ctx, tx, id)
+	}
+	if err == nil && p.uprava {
+		p.vlastita, err = vlastitaBezUprave(ctx, tx, id)
 	}
 	return p, err
 }
@@ -194,15 +208,57 @@ func uskladiRacune(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis
 // odbijBezUprave: na računu koji je upravo izgubio upravu potpisom odbija
 // promjene koje daju pristup (uključenje, lozinka), a dotad su čekale. Tako
 // lozinku koju nitko nije potvrdio ne potpiše ni ponovna dodjela uprave, a
-// odbijene se vide među odlukama.
+// odbijene se vide među odlukama. Prije toga potpisuje vlastitu izmjenu, da se
+// ono iza nje usporedi s pravima koja nakon nje vrijede.
 func odbijBezUprave(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, prije racuniPrije) error {
 	err := prije.err
 	for _, p := range prije.racuni {
-		for prosla := p.uprava; err == nil && prosla; {
-			prosla, err = p.odbijProslu(ctx, tx, rec, potpis)
+		if err == nil {
+			err = p.uskladiBezUprave(ctx, tx, rec, potpis)
 		}
 	}
 	return err
+}
+
+// uskladiBezUprave je odbijBezUprave za jedan račun
+func (p racunPrije) uskladiBezUprave(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) error {
+	izgubio, err := p.izgubioUpravu(ctx, tx)
+	if err == nil && izgubio {
+		err = p.potpisiVlastitu(ctx, tx, rec, potpis)
+	}
+	for err == nil && izgubio {
+		izgubio, err = p.odbijProslu(ctx, tx, rec, potpis)
+	}
+	return err
+}
+
+// izgubioUpravu: račun je prije izmjene imao upravu, a sad je nema
+func (p racunPrije) izgubioUpravu(ctx context.Context, tx *sql.Tx) (bool, error) {
+	if !p.uprava {
+		return false, nil
+	}
+	sada, err := procitajRacunPrije(ctx, tx, p.id)
+	return !sada.uprava, err
+}
+
+// potpisiVlastitu potpisuje zadnju vlastitu verziju računa koji je izgubio
+// upravu, kad bi bez potpisa prošla s drukčijim pravima nego što treba
+// (vlastitaBezUprave). Ime i drugi obični podaci iz nje ostaju. Promjena koja
+// ispred nje čeka i bez uprave (npr. da račun postane globalni administrator)
+// ostaje na popisu kao zakašnjela. Sat se ne provjerava, kao ni za
+// potpisiOdbijanje.
+func (p racunPrije) potpisiVlastitu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) error {
+	z := p.vlastita
+	if z.v == nil {
+		return nil
+	}
+	s, err := stanjeDrugdje(ctx, tx, ogradePrava[EntityUsers], EntityUsers, p.id)
+	i, _ := s.ishod(z.v.VersionID)
+	if err != nil || i.stanje != "" || i.prava == z.prava {
+		return err
+	}
+	return zapisiPotpis(ctx, tx, rec, potpis, *z.v, razmjena.PotvrdaPrava{Prava: z.prava, Odluka: razmjena.OdlukaPotvrdeno,
+		Nacin: razmjena.NacinIzmjena, Kad: satOdluke()})
 }
 
 // odbijProslu odbija prvu promjenu koja je prije čekala, a sad bi bez odluke dala

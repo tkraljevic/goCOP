@@ -70,21 +70,71 @@ func zaPotpis(ctx context.Context, tx *sql.Tx, entitet, id string, odluke odluke
 	if err != nil || z.v == nil {
 		return vlastitaPrava{}, err
 	}
-	tada, err := izracunajStanje(ctx, tx, o, entitet, id, odluke.prije(z.v.VersionID), nil, nil)
-	z.prava, _ = o.prava(*z.v) // verzija koja čeka da se pročitati
-	if c := tada.prvaTudjaCeka(z.v.VersionID, vlastite, ""); c != nil {
-		z.prava = o.pravaVlastite(c.prije, drugdje.prava, z.prava)
-	}
+	z.prava, err = pravaUzPotpis(ctx, tx, *z.v, odluke, vlastite, drugdje.prava)
 	z.ceka = drugdje.prvaTudjaCeka(z.v.VersionID, vlastite, z.prava) != nil
 	return z, err
+}
+
+// pravaUzPotpis su prava nakon vlastite verzije v: što je sama promijenila
+// prema onome što je ovo računalo tada znalo, a ostalo kako je potvrđeno
+func pravaUzPotpis(ctx context.Context, tx *sql.Tx, v ledger.Version, odluke odlukeZapisa, vlastite map[string]bool, potvrdjeno string) (string, error) {
+	o := ogradePrava[v.Entity]
+	tada, err := izracunajStanje(ctx, tx, o, v.Entity, v.EntityID, odluke.prije(v.VersionID), nil, nil)
+	prava, _ := o.prava(v) // verzija ovog računala da se pročitati
+	if c := tada.prvaTudjaCeka(v.VersionID, vlastite, ""); c != nil {
+		prava = o.pravaVlastite(c.prije, potvrdjeno, prava)
+	}
+	return prava, err
+}
+
+// vlastitaBezUprave je zadnja vlastita verzija računa poslije zadnje potvrde i
+// prava koja nakon nje trebaju vrijediti kad račun ostane bez uprave: kao uz
+// potpis (pravaUzPotpis), a bez onoga što oduzimaju promjene koje ispred nje
+// čekaju, jer se one tada provode. Računa se dok uprava još vrijedi: poslije se
+// više ne vidi što je čekalo.
+func vlastitaBezUprave(ctx context.Context, tx *sql.Tx, id string) (vlastitaPrava, error) {
+	vlastite, err := vlastiteVerzije(ctx, tx, EntityUsers, id)
+	var odluke odlukeZapisa
+	if err == nil {
+		odluke, _, err = odlukeZaStanje(ctx, tx, EntityUsers, id)
+	}
+	var drugdje stanjePrava
+	if err == nil {
+		drugdje, err = izracunajStanje(ctx, tx, ogradePrava[EntityUsers], EntityUsers, id, odluke, nil, nil)
+	}
+	i := drugdje.zadnjaVlastita(vlastite)
+	if err != nil || i == nil {
+		return vlastitaPrava{}, err
+	}
+	prava, err := pravaUzPotpis(ctx, tx, i.v, odluke, vlastite, drugdje.prava)
+	return vlastitaPrava{v: &i.v, prava: drugdje.uzOduzimanja(i.v.VersionID, vlastite, prava)}, err
+}
+
+// uzOduzimanja su prava računa bez onoga što oduzimaju promjene s drugih
+// računala koje čekaju ispred verzije versionID; one koje daju pristup ne broje se
+func (s stanjePrava) uzOduzimanja(versionID string, vlastite map[string]bool, prava string) string {
+	for _, i := range s.verzije {
+		if i.stanje == PravaCeka && i.v.VersionID < versionID && !vlastite[i.v.VersionID] && !dajePristup(i.prije, i.prava) {
+			prava = ogradePrava[EntityUsers].pravaVlastite(i.prije, prava, i.prava)
+		}
+	}
+	return prava
 }
 
 // vlastitaZaPotpis je zadnja vlastita verzija poslije zadnje točke, kad bi
 // bez potpisa čekala ili bila odbijena; nil kad je nema ili ne treba potpis
 func (s stanjePrava) vlastitaZaPotpis(vlastite map[string]bool) *ledger.Version {
+	if i := s.zadnjaVlastita(vlastite); i != nil {
+		return i.bezOdluke()
+	}
+	return nil
+}
+
+// zadnjaVlastita je zadnja vlastita verzija poslije zadnje točke; nil kad je nema
+func (s stanjePrava) zadnjaVlastita(vlastite map[string]bool) *ishodVerzije {
 	for j := len(s.verzije) - 1; j >= 0 && s.verzije[j].v.VersionID > s.tocka; j-- {
 		if vlastite[s.verzije[j].v.VersionID] {
-			return s.verzije[j].bezOdluke()
+			return &s.verzije[j]
 		}
 	}
 	return nil
