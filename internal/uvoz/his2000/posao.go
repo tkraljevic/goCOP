@@ -112,7 +112,9 @@ func (p *Posao) Uvezi(datoteke []Datoteka) ([]string, error) {
 		}
 	}
 
-	for _, s := range nizovi {
+	spojeni, preskoceniNizovi := spojiIzvoze(nizovi)
+	preskoceno = append(preskoceno, preskoceniNizovi...)
+	for _, s := range spojeni {
 		if err := p.Niz(s); err != nil {
 			return preskoceno, err
 		}
@@ -137,6 +139,68 @@ func (p *Posao) Uvezi(datoteke []Datoteka) ([]string, error) {
 	}
 	p.pisi("\n%s\n", p.Sazetak())
 	return preskoceno, nil
+}
+
+// spojiIzvoze spaja izvoze iste veličine i gustoće u jedan niz po vremenu.
+// Izvoz koji se ne da spojiti jer se u istom trenutku vrijednosti razlikuju
+// vraća se među preskočenima s brojem razlika.
+func spojiIzvoze(nizovi []*Sadrzaj) ([]*Sadrzaj, []string) {
+	type grupa struct{ spoj *Sadrzaj }
+	redom := []*grupa{}
+	po := map[Vrsta]*grupa{}
+	var preskoceno []string
+	for _, s := range nizovi {
+		g, ima := po[s.Vrsta]
+		if !ima {
+			g = &grupa{spoj: s}
+			po[s.Vrsta] = g
+			redom = append(redom, g)
+			continue
+		}
+		spoj, razlike := spojiDvaNiza(g.spoj, s)
+		if razlike > 0 {
+			preskoceno = append(preskoceno, fmt.Sprintf("%s — u istom trenutku %d %s se razlikuje, pa se izvoz ne spaja", s.Ime, razlike,
+				models.UzBrojHR(razlike, "vrijednost", "vrijednosti", "vrijednosti")))
+			continue
+		}
+		g.spoj = spoj
+	}
+	out := make([]*Sadrzaj, 0, len(redom))
+	for _, g := range redom {
+		out = append(out, g.spoj)
+	}
+	return out, preskoceno
+}
+
+// spojiDvaNiza spaja dva izvoza iste veličine i gustoće u jedan niz po
+// vremenu. Vraća spojeni niz i broj trenutaka u kojima se vrijednosti
+// razlikuju; kad je broj veći od nula, nizovi se ne spajaju.
+func spojiDvaNiza(a, b *Sadrzaj) (*Sadrzaj, int) {
+	po := map[time.Time]string{}
+	razlike := 0
+	dodaj := func(s *Sadrzaj) {
+		for _, v := range s.Niz {
+			stari, ima := po[v.Kad]
+			if ima {
+				if !istiBroj(stari, v.V) {
+					razlike++
+				}
+				continue
+			}
+			po[v.Kad] = v.V
+		}
+	}
+	dodaj(a)
+	dodaj(b)
+	if razlike > 0 {
+		return nil, razlike
+	}
+	niz := make([]Vrijednost, 0, len(po))
+	for k, v := range po {
+		niz = append(niz, Vrijednost{Kad: k, V: v, Dan: a.Niz[0].Dan})
+	}
+	sort.Slice(niz, func(i, j int) bool { return niz[i].Kad.Before(niz[j].Kad) })
+	return &Sadrzaj{Vrsta: a.Vrsta, Niz: niz, Preskoceno: a.Preskoceno + b.Preskoceno}, 0
 }
 
 // Niz zapisuje jedan vremenski niz pod dogovorenim nazivom. Zatečeni niz se
