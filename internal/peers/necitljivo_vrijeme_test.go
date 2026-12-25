@@ -670,6 +670,11 @@ func TestUvozPokvareneKopijeKojuIma(t *testing.T) {
 	if _, err := b.kojihNema(ctxRub, sve); err == nil {
 		t.Error("greška čitanja knjige nije javljena")
 	}
+	kriva := sve[1]
+	kriva.Payload = []byte(`{"a":2}`)
+	if n, err := b.primiArhivu(ctxRub, b.db, []ledger.Version{kriva}); err == nil || n != 0 {
+		t.Errorf("arhiva bez knjige: %d, %v", n, err)
+	}
 	for ime, uvezi := range uvozi {
 		if uvezi() == nil {
 			t.Errorf("%s: uvoz bez knjige nije javio grešku", ime)

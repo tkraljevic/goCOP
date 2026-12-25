@@ -266,21 +266,29 @@ func (p *poznataClanstva) zadnjaNova(ctx context.Context, izPoruke []razmjena.Me
 	poznato := sadrzajiClanstava(p.sva)
 	zadnja := map[string]razmjena.Membership{}
 	for _, m := range izPoruke {
-		if !vremenaClanstva(m) || rokPrijeIzdavanja(m) {
+		m, novo := novoClanstvo(m, poznato)
+		if !novo {
 			continue
 		}
-		m = uIzdanomObliku(m)
-		k := kljucSadrzaja(m)
-		if poznato[k] {
-			continue
-		}
-		poznato[k] = true
 		if z, ima := zadnja[racunaloIKljuc(m)]; ima && !z.IssuedAt.Before(m.IssuedAt) || !p.vrijedi(ctx, m) {
 			continue
 		}
 		zadnja[racunaloIKljuc(m)] = m
 	}
 	return zadnja
+}
+
+// novoClanstvo je članstvo u izdanom obliku. Nije novo kad mu vremena ne
+// valjaju ili je takvo već među poznatima; novo se među njih upiše.
+func novoClanstvo(m razmjena.Membership, poznato map[string]bool) (razmjena.Membership, bool) {
+	if !vremenaClanstva(m) || rokPrijeIzdavanja(m) {
+		return m, false
+	}
+	m = uIzdanomObliku(m)
+	k := kljucSadrzaja(m)
+	novo := !poznato[k]
+	poznato[k] = true
+	return m, novo
 }
 
 // sadrzajiClanstava su sadržaji članstava (kljucSadrzaja) s vremenima u UTC-u
