@@ -31,18 +31,18 @@ func (h *UvozHandler) zahtjevIzObrasca(r *http.Request) (ulaganje.Zahtjev, strin
 	if letva == "" || odS == "" || doS == "" {
 		return ulaganje.Zahtjev{}, odS, doS, fmt.Errorf("zadaj letvu i razdoblje")
 	}
-	od, err := time.ParseInLocation("2006-01-02", odS, time.UTC)
+	od, err := time.ParseInLocation("2006-01-02", odS, models.Zagreb)
 	if err != nil {
 		return ulaganje.Zahtjev{}, odS, doS, fmt.Errorf("datum „od“ se ne čita: %w", err)
 	}
-	do, err := time.ParseInLocation("2006-01-02", doS, time.UTC)
+	do, err := time.ParseInLocation("2006-01-02", doS, models.Zagreb)
 	if err != nil {
 		return ulaganje.Zahtjev{}, odS, doS, fmt.Errorf("datum „do“ se ne čita: %w", err)
 	}
 	if do.Before(od) {
 		return ulaganje.Zahtjev{}, odS, doS, fmt.Errorf("„do“ je prije „od“")
 	}
-	// Zadnji dan ulazi cijeli.
+	// Zadnji dan ulazi cijeli (do ponoći po Europe/Zagreb).
 	do = do.AddDate(0, 0, 1).Add(-time.Second)
 
 	cvor := ""
