@@ -13,7 +13,7 @@ Date.now = () => Date.parse('2026-01-05T07:' + String(sat).padStart(2, '0') + ':
 const confirm = () => { pitanja++; return true; };
 function otvori(vrijeme) {
   const slusaci = {}, slusaj = (na) => (v, s) => { (slusaci[na + v] = slusaci[na + v] || []).push(s); };
-  const javi = (sto) => (slusaci[sto] || []).forEach((s) => s({ preventDefault() {} }));
+  const javi = (sto, detail) => (slusaci[sto] || []).forEach((s) => s({ preventDefault() {}, detail }));
   const form = { addEventListener: slusaj('obrazac ') };
   const polje = { form, value: vrijeme, dataset: { zadano: vrijeme }, addEventListener: slusaj('polje '), focus() {} };
   const document = { getElementById: () => polje };
@@ -45,5 +45,31 @@ console.log('vraćeno poslije pola sata ' + staro.posalji() + ', pitanja ' + pit
 		"ponovno poslano 2026-01-05T07:03",
 		"vraćeno 2026-01-05T07:03",
 		"vraćeno poslije pola sata 2026-01-05T07:03, pitanja 1",
+	})
+}
+
+// Poslije „Natrag” obrazac nosi vrijeme prethodnog očitanja. Drugi vodostaj
+// upisan u njega novo je očitanje, pa ne smije dobiti to staro vrijeme. Vrijeme
+// koje je osoba sama upisala ostaje.
+func TestNovoOcitanjePoslijeNatragImaNovoVrijeme(t *testing.T) {
+	kod := skriptaVremenaOcitanja(t) + `
+const natrag = (poslano, promijeni) => {
+  sat = 3;
+  const u = Date.now(), stranica = otvori(poslano);
+  stranica.javi('obrazac upisano-vraceno');
+  sat = 20;
+  promijeni(stranica);
+  stranica.javi('obrazac poslano-promijenjeno', { u, polja: { measured_at: poslano } });
+  sat = 21;
+  return stranica.posalji();
+};
+const nista = () => {};
+console.log('novi vodostaj ' + natrag('2026-01-05T07:03', nista));
+console.log('upisano unatrag ' + natrag('2026-01-05T06:30', nista));
+console.log('vrijeme promijenjeno rukom ' + natrag('2026-01-05T07:03', (s) => { s.polje.value = '2026-01-05T07:10'; }));`
+	usporediRetke(t, izvrsiSkriptu(t, kod), []string{
+		"novi vodostaj 2026-01-05T07:21",
+		"upisano unatrag 2026-01-05T06:30",
+		"vrijeme promijenjeno rukom 2026-01-05T07:10",
 	})
 }

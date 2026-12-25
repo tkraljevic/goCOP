@@ -15,7 +15,8 @@ import (
 
 // Obrazac inventure kaže za koje je skladište i dan, pa se nespremljeno
 // brojanje vrati i kad je nacrt nastao u međuvremenu. Adresa s koje se
-// ponovno otvara tada vodi na upis u nacrt, a zaključena inventura na dokument.
+// ponovno otvara tada vodi na upis u nacrt, a kad je inventura zaključena, na
+// dokument koji to kaže i po kojem se zna da obrasca više nema.
 func TestNespremljenaInventuraSePonovnoOtvara(t *testing.T) {
 	o := novaOkolinaSredstava(t)
 	nova := "/sredstva/skladista/" + o.sk.ID + novaInventura
@@ -45,11 +46,18 @@ func TestNespremljenaInventuraSePonovnoOtvara(t *testing.T) {
 	if !strings.Contains(s, zapis+` data-naziv=`) || !strings.Contains(s, `data-stranica="`+nacrt+`/uredi"`) {
 		t.Errorf("nacrt nema isti zapis kao nova inventura")
 	}
+	bezObrasca := `data-bez-obrasca="inventura ` + o.sk.ID + ` 2025-12-31"`
+	if strings.Contains(o.stranicaInventure(t, nacrt), bezObrasca) {
+		t.Error("nacrt se još može upisivati, a dokument kaže da obrasca nema")
+	}
 	if err := o.svc.ZakljuciPopis(t.Context(), o.osoba, upravaSredstava(), p.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := kamo(); got != nacrt {
-		t.Errorf("zaključena inventura se ne mijenja, a vodi na %s", got)
+	if got := kamo(); got != nacrt+"/uredi" {
+		t.Errorf("zaključena inventura ne vodi onamo gdje to piše: %s", got)
+	}
+	if !strings.Contains(o.stranicaInventure(t, nacrt), bezObrasca) {
+		t.Error("dokument zaključene inventure ne kaže da obrasca više nema")
 	}
 }
 

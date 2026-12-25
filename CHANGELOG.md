@@ -46,8 +46,9 @@ jednom. Uvoz iz tablica više ne briše ono što u tablici ne piše.
   da možda nije spremljeno. Fotografije treba dodati ponovno.
 - **Dvaput poslan obrazac.** Očitanje, nova prijava s terena i zahvat u skladištu
   upišu se jednom i kad isti obrazac pošalješ dvaput ili se na njega vratiš
-  gumbom „Natrag”. Ako si u njemu nešto promijenio, program pita je li to novi
-  upis. Ista fotografija nacrtu se doda samo jednom.
+  gumbom „Natrag”. Na vrhu tada piše kad je poslan, uz gumb za prazan obrazac.
+  Ako u njemu nešto promijeniš, program pita je li to novi upis. Ista fotografija
+  nacrtu se doda samo jednom.
 - **Fotografije na slaboj mreži.** Dok se šalju, ponovni pritisak na gumb više ne
   prekida slanje. Ako ne želiš čekati, pritisni „Prekini slanje”.
 - **Inventura i zahvat u skladištu.** Upisano se vrati i kad te program odjavi ili

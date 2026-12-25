@@ -271,6 +271,15 @@
     // Vraćeno upisano nosi vrijeme kad je poslano. Osvježeno bi bilo drugo
     // očitanje, a program je prvo možda već upisao.
     obrazac.addEventListener('upisano-vraceno', function () { dirano = true; });
+    // „Natrag” poslije spremljenog vrati i vrijeme s kojim je očitanje poslano.
+    // Čim se tada nešto promijeni, to je novo očitanje: vrijeme koje je bilo
+    // sadašnje opet je sadašnje, a ono koje je osoba sama upisala ostaje.
+    obrazac.addEventListener('poslano-promijenjeno', function (e) {
+      const odmak = Math.abs(e.detail.u - new Date(polje.value).getTime()) / 60000;
+      if (polje.value !== e.detail.polja.measured_at || odmak > 5) { return; }
+      polje.dataset.zadano = polje.value = sada();
+      dirano = false;
+    });
     function sada() {
       const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
       return d.toISOString().slice(0, 16);

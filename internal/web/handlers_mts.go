@@ -770,9 +770,10 @@ func (h *MtsHandler) ShowPopisNovo(w http.ResponseWriter, r *http.Request) {
 }
 
 // adresaPostojecePopisa je stranica već spremljene inventure; uz uredi se nacrt
-// otvara za upis, jer se ondje vraća ono što prije nije spremljeno
+// otvara za upis, jer se ondje vraća ono što prije nije spremljeno. Zaključena
+// ondje kaže da se više ne može mijenjati (ShowPopisUredi).
 func adresaPostojecePopisa(p *models.Popis, uredi bool) string {
-	if uredi && !p.Zakljucen() {
+	if uredi {
 		return "/sredstva/popisi/" + p.ID + "/uredi"
 	}
 	return "/sredstva/popisi/" + p.ID
