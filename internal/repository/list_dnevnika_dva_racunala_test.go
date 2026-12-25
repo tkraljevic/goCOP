@@ -217,18 +217,23 @@ func TestListDnevnikaNasumicanRedoslijed(t *testing.T) {
 			l := programskiList(t, racunala[0], "Proba 240 cm")
 			uObaSmjera(t, racunala[0], racunala[1])
 			uObaSmjera(t, racunala[1], racunala[2])
+			starije := sjeme%3 == 0 // teren je na starijem izdanju, do kraja razmjene
 			for range 14 {
 				c := racunala[r.IntN(3)]
 				if r.IntN(4) == 0 {
 					uObaSmjera(t, c, racunala[r.IntN(3)])
 					continue
 				}
-				nasumicnaRadnja(t, r, c, l.ID, c == racunala[1] && sjeme%3 == 0)
+				nasumicnaRadnja(t, r, c, l.ID, starije && c == racunala[1])
 			}
 			for range 2 {
 				uObaSmjera(t, racunala[0], racunala[1])
 				uObaSmjera(t, racunala[1], racunala[2])
 				uObaSmjera(t, racunala[2], racunala[0])
+			}
+			if starije { // nakon nadogradnje površinu ispravi obnova pri pokretanju
+				_, err := ponovnoPokretanje(t, racunala[1])
+				nuzno(t, err)
 			}
 			sve, err := racunala[0].rec.History(ctxRaz, EntityJournalSheets, l.ID)
 			nuzno(t, err)

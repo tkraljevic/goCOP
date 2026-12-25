@@ -32,9 +32,8 @@ var primjeneAkata = map[string]primjena{
 // koja stigne zaobilazno ne vraća površinu unatrag. Iznimke su akt
 // (aktNaPovrsini), dnevnik (dnevnikNaPovrsini), upis, list i dežurstvo
 // ovjerenog dnevnika (dijeteDnevnikaZaPovrsinu), list dnevnika složen iz
-// svih svojih verzija (listDnevnikaZaPovrsinu) i opoziv
-// (opozivZaPovrsinu). Verzija koja u sadržaju nosi drugu oznaku zapisa ne
-// broji se (istaOznaka).
+// svih svojih verzija (listDnevnikaZaPovrsinu) i opoziv (opozivZaPovrsinu).
+// Verzija koja u sadržaju nosi drugu oznaku zapisa ne broji se (istaOznaka).
 func verzijaZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Version) (ledger.Version, bool, error) {
 	switch v.Entity {
 	case EntityAkti:
