@@ -782,3 +782,76 @@ func TestPotrebeZaNabavom(t *testing.T) {
 		t.Errorf("potrebe sektora: %+v", potrebe)
 	}
 }
+
+// Kad se katalog sredstava ne da pročitati dok se sprema nacrt inventure,
+// ništa se ne sprema (nema praznog nacrta), vraća se poruka što nije pročitano
+// i da pokuša ponovno, a upisana polja čuvaju se za povratak u obrazac.
+func TestHandleSavePopisBezKatalogaNeSpremaPrazanNacrt(t *testing.T) {
+	o := novaOkolinaSredstava(t)
+
+	if _, err := o.baza.Exec(`ALTER TABLE mts_vrste RENAME TO sa_strane`); err != nil {
+		t.Fatal(err)
+	}
+	w := o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/popisi", url.Values{
+		"skladiste":      {o.sk.ID},
+		"dan":            {"2025-12-31"},
+		"napomena":       {"godišnja inventura"},
+		"u:lopata:":      {"15"},
+		"n:lopata:":      {"u kutu"},
+		"u:vrece-50x80:": {"90"},
+	})
+	if _, err := o.baza.Exec(`ALTER TABLE sa_strane RENAME TO mts_vrste`); err != nil {
+		t.Fatal(err)
+	}
+
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("očekivano preusmjeravanje s greškom, dobiveno %d %s", w.Code, w.Body.String())
+	}
+	loc := w.Header().Get("Location")
+	if strings.Contains(loc, "success=") {
+		t.Fatalf("spremljeno kao uspjeh iako katalog nije pročitan: %s", loc)
+	}
+	_, poruka := preusmjerenjeSredstava(t, w, "error")
+	if !strings.Contains(poruka, "Katalog") || !strings.Contains(poruka, "Pokušaj ponovno") {
+		t.Errorf("očekivana poruka o katalogu i ponovnom pokušaju, dobiveno %q", poruka)
+	}
+	popisi, err := o.svc.Popisi(context.Background(), "", o.sk.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(popisi) != 0 {
+		t.Errorf("stvoren prazan nacrt inventure (%d) iako katalog nije pročitan", len(popisi))
+	}
+
+	// Kad je katalog samo trenutačno nedostupan pa se obrazac vrati s upisanim,
+	// zapamtiPoljaPopisa čuva sva poslana polja prebrojanog i napomena.
+	r := httptest.NewRequest(http.MethodPost, "/sredstva/popisi", strings.NewReader(url.Values{
+		"skladiste":      {o.sk.ID},
+		"dan":            {"2025-12-31"},
+		"napomena":       {"godišnja inventura"},
+		"u:lopata:":      {"15"},
+		"n:lopata:":      {"u kutu"},
+		"u:vrece-50x80:": {"90"},
+	}.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if err := r.ParseForm(); err != nil {
+		t.Fatal(err)
+	}
+	u := noviUpisaniBrojevi(r)
+	zapamtiPoljaPopisa(u, r)
+	if u.Upisano["u:lopata:"] != "15" || u.Upisano["n:lopata:"] != "u kutu" || u.Upisano["u:vrece-50x80:"] != "90" {
+		t.Errorf("zapamtiPoljaPopisa nije sačuvao upisano: %+v", u.Upisano)
+	}
+
+	// Kad katalog uredno postoji ali je prazan, ponašanje ostaje kao dosad
+	if _, err := o.baza.Exec(`DELETE FROM mts_vrste`); err != nil {
+		t.Fatal(err)
+	}
+	wPrazan := o.zovi(t, upravaSredstava(), http.MethodPost, "/sredstva/popisi", url.Values{
+		"skladiste": {o.sk.ID},
+		"dan":       {"2025-12-31"},
+	})
+	if wPrazan.Code != http.StatusSeeOther || !strings.Contains(wPrazan.Header().Get("Location"), "success=") {
+		t.Errorf("uredno prazan katalog: %d %s", wPrazan.Code, wPrazan.Header().Get("Location"))
+	}
+}

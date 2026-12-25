@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -44,5 +45,32 @@ func TestSkladisteKojeSeNeDaProcitati(t *testing.T) {
 	}
 	if b, err := s.Popis(ctx, p.ID); err != nil || b == nil {
 		t.Errorf("nacrt je nestao: %v", err)
+	}
+}
+
+// Kad se potrebe za nabavom ne daju pročitati, tablica za Glavni centar ne
+// smije pokazati nule nego grešku što nije pročitano i da pokuša ponovno.
+// Kad potreba uredno nema, tablica radi kao dosad.
+func TestTablicaBezTablicePotrebaJavljaGresku(t *testing.T) {
+	s, sk, ctx, _, _, baza := pripremiMtsIBazu(t)
+	dan := time.Date(2025, 12, 31, 0, 0, 0, 0, models.Zagreb)
+
+	// Kad potreba uredno nema, tablica prolazi kao dosad
+	tab, err := s.Tablica(ctx, sk.Sektor, dan)
+	if err != nil || tab == nil {
+		t.Fatalf("tablica bez potreba: %v", err)
+	}
+
+	if _, err := baza.Exec(`ALTER TABLE mts_potrebe RENAME TO sa_strane`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Tablica(ctx, sk.Sektor, dan); err == nil || !strings.Contains(err.Error(), "Potrebe za nabavom") || !strings.Contains(err.Error(), "Pokušaj ponovno") {
+		t.Fatalf("Tablica bez tablice mts_potrebe: %v", err)
+	}
+	if _, err := s.TablicaSkladista(ctx, sk.ID, dan); err == nil || !strings.Contains(err.Error(), "Potrebe za nabavom") {
+		t.Fatalf("TablicaSkladista bez tablice mts_potrebe: %v", err)
+	}
+	if _, err := baza.Exec(`ALTER TABLE sa_strane RENAME TO mts_potrebe`); err != nil {
+		t.Fatal(err)
 	}
 }
