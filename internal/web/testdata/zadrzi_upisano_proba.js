@@ -303,6 +303,29 @@ function pokreni() {
     jednako("vraća se i u nacrt nastao u međuvremenu, a knjižno ostaje sadašnje", [nacrt.p.u.value, nacrt.p.k.value], ["4150", "4100"]);
     jednako("stranica dobije što je vraćeno", vraceno, [["upisano-vraceno", 2]]);
   });
+  proba("izmjena očitanja s drugim vremenom", "", () => {
+    const vrijeme = { type: "datetime-local", atributi: { "data-usporedi": "" }, labels: [{ textContent: "Vrijeme očitanja", querySelector: () => null }] };
+    const ocitanje = (utc, kad, cm) => {
+      const p = { utc: polje("measured_at_utc", utc, { type: "hidden" }), kad: polje("measured_at", kad, vrijeme), cm: polje("level_cm", cm) };
+      return { p, f: obrazac("/readings/update", Object.values(p), { "data-zapis": "ocitanje a" }) };
+    };
+    const uredi = "/readings/edit/a", posalji = () => {
+      spremljeno.clear();
+      const prije = ocitanje("09:00", "2026-01-05T10:00", "120");
+      otvori(uredi, "pero", [prije.f]);
+      prije.p.kad.value = "2026-01-05T07:00";
+      prije.f.posalji();
+    };
+    posalji();
+    const poruke = (n) => otvori(uredi, "pero", [n.f]).map((e) => BEZ_SATA(e.dijelovi[0]).split(". ")[0]);
+    jednako("spremljeno se prepozna i s novim vremenom", poruke(ocitanje("06:00", "2026-01-05T07:00", "120")), ["Program nije potvrdio slanje u SAT, ali na stranici je sve što je tada upisano"]);
+    posalji();
+    const nije = ocitanje("09:00", "2026-01-05T10:00", "120");
+    jednako("što nije stiglo vrati se u obrazac", [poruke(nije).length, nije.p.kad.value, nije.p.utc.value], [1, "2026-01-05T07:00", "09:00"]);
+    posalji();
+    const drugdje = otvori(uredi, "pero", [ocitanje("08:00", "2026-01-05T09:00", "120").f]);
+    jednako("vrijeme koje je u međuvremenu ispravio netko drugi pokaže se", [drugdje.length, drugdje[0].dijelovi[1].dijelovi[1].textContent], [2, "Vrijeme očitanja: 2026-01-05T09:00"]);
+  });
   proba("dva otvorena obrasca", "", () => {
     const b = nacrt("b");
     otvori("/prijave/b/uredi", "pero", [b.f]);

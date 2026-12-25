@@ -162,7 +162,8 @@ function initProfilOkvir() {
 // na stranici: primatelj kojem je akt u međuvremenu poslan ne označi se opet.
 // data-stranica je adresa obrasca kad se ona na kojoj stoji ne da otvoriti.
 // data-zapis kaže o kojem je zapisu riječ kad to ne kažu skrivena polja, a
-// data-novi-zapis da na stranici još nema ničijeg teksta. Poslije vraćanja
+// data-novi-zapis da na stranici još nema ničijeg teksta. Polje s data-usporedi
+// uspoređuje se kao i tekst kad je drugdje spremljeno nešto drugo. Poslije vraćanja
 // obrazac dobije događaj upisano-vraceno, da stranica složi što o tome ovisi.
 const UPISANO = "upisano:";
 
@@ -260,7 +261,7 @@ function istoKaoNaStranici(f, upisano) {
 function promijenjenoDrugdje(f, upisano) {
   if (f.hasAttribute("data-novi-zapis")) return "";
   const prije = upisano.prije || {};
-  return vidljivaUpisana(f, upisano).filter((x) => ["text", "textarea", "email", "tel"].includes(x.p.type) && x.ime in prije &&
+  return vidljivaUpisana(f, upisano).filter((x) => (["text", "textarea", "email", "tel"].includes(x.p.type) || x.p.hasAttribute("data-usporedi")) && x.ime in prije &&
     !istaVrijednost(saStranice(x), prije[x.ime]) && !istaVrijednost(saStranice(x), upisano.polja[x.ime]))
     .map((x) => (natpisPolja(x.p) ? natpisPolja(x.p) + ": " : "") + (saStranice(x).trim() || "(prazno)")).join("\n");
 }

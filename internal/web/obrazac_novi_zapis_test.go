@@ -56,3 +56,24 @@ func TestObrazacNovogZapisaNemaTudjeg(t *testing.T) {
 		}
 	}
 }
+
+// Isto novo očitanje otvoreno s karte i s letve, i isto očitanje poslije
+// promijenjenog vremena, jedan su zapis: vraćeno upisano mora ga prepoznati.
+func TestObrazacOcitanjaKaziKojeJe(t *testing.T) {
+	o := novaOkolinaTerena(t)
+	vodocuvar, letva := o.sesija(t, "vodočuvar"), o.letva.ID.String()
+	id := o.ocitanje(t, vodocuvar)
+	for put, zeli := range map[string]string{
+		"/readings/new?station=" + letva:                  `data-zapis="novo ocitanje ` + letva + ` "`,
+		"/readings/new?station=" + letva + "&back=/karta": `data-zapis="novo ocitanje ` + letva + ` "`,
+		"/readings/edit/" + id:                            `data-zapis="ocitanje ` + id + `"`,
+	} {
+		w := o.posalji(vodocuvar, put, nil)
+		if f := obrazacNaStranici(t, w); !strings.Contains(f, zeli) {
+			t.Errorf("%s: %s, želim %s", put, f, zeli)
+		}
+		if uredi := strings.Contains(put, "/edit/"); strings.Contains(w.Body.String(), " data-usporedi ") != uredi {
+			t.Errorf("%s: vrijeme se uspoređuje samo uz spremljeno očitanje", put)
+		}
+	}
+}
