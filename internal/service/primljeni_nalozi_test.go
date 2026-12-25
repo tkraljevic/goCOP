@@ -140,10 +140,10 @@ func TestPrimljeniNalogProvjere(t *testing.T) {
 		e      models.JournalEntry
 		poruka string
 	}{
-		{"bez dionice", models.JournalEntry{Davatelj: "Ana Anić"}, "izaberite dionicu"},
+		{"bez dionice", models.JournalEntry{Davatelj: "Ana Anić"}, "izaberi dionicu"},
 		{"dionica bez obrane", models.JournalEntry{SectionCode: "D.30.1", Davatelj: "Ana Anić"}, "na kojoj traje obrana"},
-		{"bez davatelja", models.JournalEntry{SectionCode: "B.15.1"}, "tko je dao nalog"},
-		{"dežurni nije davatelj", models.JournalEntry{SectionCode: "B.15.1", DavateljID: p.davatelji.dezurni.ID.String()}, "nema dužnost u obrani"},
+		{"bez davatelja", models.JournalEntry{SectionCode: "B.15.1"}, "upiši tko je dao nalog: izaberi"},
+		{"dežurni nije davatelj", models.JournalEntry{SectionCode: "B.15.1", DavateljID: p.davatelji.dezurni.ID.String()}, "izaberi drugu ili upiši ime"},
 		{"izvođač nije davatelj", models.JournalEntry{SectionCode: "B.15.1", DavateljID: p.davatelji.izvodjac.ID.String()}, "nema dužnost u obrani"},
 		{"isključen račun", models.JournalEntry{SectionCode: "B.15.1", DavateljID: p.davatelji.iskljucen.ID.String()}, "nema dužnost u obrani"},
 	} {
@@ -235,7 +235,7 @@ func TestOdgovorNaPrimljeniNalog(t *testing.T) {
 		"netko drugi":          {drugiCovjek, prvi.ID, models.OdgovorPotvrden, "", "samo onaj tko ga je dao"},
 		"slobodno ime":         {davatelj, slobodni.ID, models.OdgovorPotvrden, "", "samo onaj tko ga je dao"},
 		"nepoznat odgovor":     {davatelj, prvi.ID, "MOŽDA", "", "nepoznat odgovor"},
-		"nije tako bez svoga":  {davatelj, prvi.ID, models.OdgovorNijeTako, " ", "što ste zapravo rekli"},
+		"nije tako bez svoga":  {davatelj, prvi.ID, models.OdgovorNijeTako, " ", "napiši što si zapravo rekao"},
 		"upis drugog dnevnika": {davatelj, "nema", models.OdgovorPotvrden, "", "nije pronađen"},
 	} {
 		if err := p.s.OdgovoriNaNalog(ctx, s.u, p.uslugaB, s.id, s.odg, s.napomena); err == nil || !strings.Contains(err.Error(), s.poruka) {
@@ -248,7 +248,7 @@ func TestOdgovorNaPrimljeniNalog(t *testing.T) {
 	if got := p.upis(t, prvi.ID); got.Odgovor != models.OdgovorPotvrden || got.OdgovorAt == nil || got.CekaOdgovor() || got.Status != models.TaskOpen || got.Text != "postaviti vreće na nasip" {
 		t.Errorf("potvrđen nalog: %+v", got)
 	}
-	if err := p.s.OdgovoriNaNalog(ctx, davatelj, p.uslugaB, prvi.ID, models.OdgovorNijeTako, "drugo"); err == nil || !strings.Contains(err.Error(), "već odgovorili") {
+	if err := p.s.OdgovoriNaNalog(ctx, davatelj, p.uslugaB, prvi.ID, models.OdgovorNijeTako, "drugo"); err == nil || !strings.Contains(err.Error(), "si već odgovorio") {
 		t.Errorf("drugi odgovor: %v", err)
 	}
 	if err := p.s.OdgovoriNaNalog(ctx, davatelj, p.uslugaB, drugi.ID, models.OdgovorNijeTako, "  rekao sam B.15.2  "); err != nil {
