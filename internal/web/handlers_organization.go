@@ -510,17 +510,19 @@ func (h *OrgHandler) HandleImportContractorsCSV(w http.ResponseWriter, r *http.R
 		if c.Name == "" {
 			continue
 		}
-		isNew := true
-		if p, ok := poOIB[c.OIB]; ok && c.OIB != "" {
-			c.ID, isNew = p.ID, false
-		} else if p, ok := poNazivu[strings.ToLower(c.Name)]; ok {
-			c.ID, isNew = p.ID, false
+		postojeca := pronadjiFirmu(c, poOIB, poNazivu)
+		if postojeca != nil {
+			c.ID = postojeca.ID
 		}
-		if err := h.org.SaveContractor(ctx, perms, c, parseWhere(cell(row, 7))); err != nil {
+		where, err := mjestaZaUvoz(cell(row, 7), postojeca)
+		if err == nil {
+			err = h.org.SaveContractor(ctx, perms, c, where)
+		}
+		if err != nil {
 			errs = append(errs, fmt.Sprintf("redak %d (%s): %s", i+1, c.Name, err.Error()))
 			continue
 		}
-		if isNew {
+		if postojeca == nil {
 			added++
 		} else {
 			updated++
@@ -537,30 +539,87 @@ func (h *OrgHandler) HandleImportContractorsCSV(w http.ResponseWriter, r *http.R
 	redirectWith(w, r, "/administracija/uvozi", "success", msg)
 }
 
+func pronadjiFirmu(c *models.Contractor, poOIB, poNazivu map[string]models.Contractor) *models.Contractor {
+	if c.OIB != "" {
+		if p, ok := poOIB[c.OIB]; ok {
+			return &p
+		}
+	}
+	if p, ok := poNazivu[strings.ToLower(c.Name)]; ok {
+		return &p
+	}
+	return nil
+}
+
+// mjestaZaUvoz čita stupac „Gdje radi”; prazan stupac kod postojeće firme
+// ostavlja postojeća mjesta rada, a neprepoznat zapis javlja grešku.
+func mjestaZaUvoz(raw string, postojeca *models.Contractor) ([]models.ContractorAssignment, error) {
+	if strings.TrimSpace(raw) == "" {
+		if postojeca != nil {
+			return postojeca.Assignments, nil
+		}
+		return nil, nil
+	}
+	where, nepoznato := procitajMjestaRada(raw)
+	if len(nepoznato) > 0 {
+		return nil, fmt.Errorf("nepoznato mjesto rada: %s", strings.Join(nepoznato, ", "))
+	}
+	return where, nil
+}
+
 // parseWhere čita mjesta rada iz stupca "Gdje radi" u obliku kakav piše izvoz:
 // "BP 34, Sektor B". Prepoznaje nazive razina kako ih organizacija zove i
-// njihove skraćenice, jer izvoz koristi upravo njih; što ne prepozna, preskače.
+// njihove skraćenice; neprepoznate dijelove preskače.
 func parseWhere(s string) []models.ContractorAssignment {
+	out, _ := procitajMjestaRada(s)
+	return out
+}
+
+// procitajMjestaRada čita mjesta rada i posebno vraća dijelove koje ne prepoznaje.
+func procitajMjestaRada(s string) ([]models.ContractorAssignment, []string) {
 	t := models.Terms()
-	areaPrefixes := []string{strings.ToLower(t.AreaShort), strings.ToLower(t.Area), "bp"}
+	areaPrefixes := []string{strings.ToLower(t.AreaShort), strings.ToLower(t.Area), "bp", "područje", "podrucje"}
 	sectorPrefixes := []string{strings.ToLower(t.Sector), "sektor"}
 	var out []models.ContractorAssignment
+	var nepoznato []string
 	for _, dio := range strings.Split(s, ",") {
-		l := strings.ToLower(strings.TrimSpace(dio))
-		if l == "" {
+		izvor := strings.TrimSpace(dio)
+		if izvor == "" {
 			continue
 		}
-		if rest, ok := cutAnyPrefix(l, areaPrefixes); ok {
-			if id, err := strconv.Atoi(rest); err == nil && id > 0 {
-				out = append(out, models.ContractorAssignment{AreaID: id})
-			}
+		l := strings.ToLower(izvor)
+		if id, ok := cutAreaPrefix(l, areaPrefixes); ok {
+			out = append(out, models.ContractorAssignment{AreaID: id})
 			continue
 		}
 		if rest, ok := cutAnyPrefix(l, sectorPrefixes); ok && rest != "" {
 			out = append(out, models.ContractorAssignment{SectorID: strings.ToUpper(rest)})
+			continue
+		}
+		nepoznato = append(nepoznato, izvor)
+	}
+	return out, nepoznato
+}
+
+// cutAreaPrefix skida oznaku područja ispred broja, s razmakom ili bez njega
+// (npr. "BP 1", "BP1", "Područje 1", "Branjeno područje 1").
+func cutAreaPrefix(s string, prefixes []string) (int, bool) {
+	for _, p := range prefixes {
+		if p == "" {
+			continue
+		}
+		rest, ok := strings.CutPrefix(s, p)
+		if !ok || rest == "" {
+			continue
+		}
+		if rest[0] != ' ' && (rest[0] < '0' || rest[0] > '9') {
+			continue
+		}
+		if id, err := strconv.Atoi(strings.TrimSpace(rest)); err == nil && id > 0 {
+			return id, true
 		}
 	}
-	return out
+	return 0, false
 }
 
 func cutAnyPrefix(s string, prefixes []string) (string, bool) {
