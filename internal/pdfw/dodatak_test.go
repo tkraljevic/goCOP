@@ -3,6 +3,7 @@ package pdfw
 import (
 	"bytes"
 	"testing"
+	"time"
 )
 
 // Potpis koji sam završava nulom ne smije se skratiti. Mjesto za potpis je
@@ -81,6 +82,35 @@ func TestPotpisiPreskacuOstecenRaspon(t *testing.T) {
 		prazan := []byte("%PDF-1.4 /ByteRange " + raspon + " /Contents <00>")
 		if got := Potpisi(prazan); len(got) != 0 {
 			t.Errorf("%s: pročitan potpis iz oštećenog raspona", raspon)
+		}
+	}
+}
+
+// Vrijeme potpisa u rječniku čita se i u UTC-u i s pomakom vremenske zone;
+// kad polja nema ili je datum neispravan, vraća se nulto vrijeme.
+func TestVrijemePotpisa(t *testing.T) {
+	ocekivano := time.Date(2026, 4, 10, 12, 30, 45, 0, time.UTC)
+	for _, s := range []struct {
+		naziv   string
+		rjecnik string
+		zeljeno time.Time
+	}{
+		{"UTC sa Z", `/M (D:20260410123045Z)`, ocekivano},
+		{"bez pomaka", `/M (D:20260410123045)`, ocekivano},
+		{"pozitivni pomak", `/M (D:20260410143045+02'00')`, ocekivano},
+		{"negativni pomak", `/M (D:20260410073045-05'00')`, ocekivano},
+		{"bez polja M", `/Type /Sig`, time.Time{}},
+		{"neispravan datum", `/M (D:20261345120000+02'00')`, time.Time{}},
+	} {
+		got := vrijemePotpisa(s.rjecnik)
+		if s.zeljeno.IsZero() {
+			if !got.IsZero() {
+				t.Errorf("%s: dobiveno %v, očekivano nulto vrijeme", s.naziv, got)
+			}
+			continue
+		}
+		if !got.Equal(s.zeljeno) {
+			t.Errorf("%s: dobiveno %v, očekivano %v", s.naziv, got, s.zeljeno)
 		}
 	}
 }
