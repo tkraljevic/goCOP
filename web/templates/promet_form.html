@@ -165,6 +165,7 @@ function prikaziDio(id, prikazi) {
 }
 function azurirajIskljucene(dopusti) {
   var s = document.getElementById('sredstvo');
+  if (!s || !s.querySelectorAll) { return; }
   var ima = s.querySelectorAll('option[data-iskljucena="1"]');
   if (!dopusti) {
     if (ima.length) {
