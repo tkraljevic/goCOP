@@ -443,6 +443,9 @@
   <path class="prognoza-pojas" d="{{.PrognozaPojas}}"/>
   {{end}}
   <path class="line" d="{{.Path}}"/>
+  {{range .Osamljene}}
+  <circle class="osamljena" cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .Y}}" r="{{if $.Uzak}}4{{else}}3{{end}}"/>
+  {{end}}
   {{if .ImaPrognozu}}
   <path class="prognoza-crta" d="{{.PrognozaPut}}"/>
   {{end}}

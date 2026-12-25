@@ -45,6 +45,7 @@ type ReadingsHandler struct {
 	javni            func() *javnivodostaji.Uvoznik
 	prognoze         func() *CitacPrognoza
 	prikazPrognoze   func(ctx context.Context, letva, velicina string) *PrognozaNiza
+	sitoGrafa        func() SitoOcitanja
 	akti             func() *service.AktService
 	kvarovi          func() KvaroviMjerila
 	kisomjeri        func() *service.KisomjerService
@@ -312,6 +313,9 @@ type ReadingHistoryData struct {
 	Chart       *Chart
 	ChartUzak   *Chart // isti graf u obliku za telefon
 	SamoGraf    bool   // izvadak grafa bez naslova i školjke stranice (kartica na Prognozama)
+	// GrafNapomena kaže koliko očitanja uređaja nije na grafu i zašto, a
+	// GrafPoruka stoji umjesto grafa kad ga nema
+	GrafNapomena, GrafPoruka string
 
 	// Presjek korita ispod grafa: gdje se voda nalazi u koritu. Ne pod istu
 	// os kao graf — korito je na Batini 1.643 cm, a graf niske vode 16 —
@@ -502,10 +506,13 @@ type Chart struct {
 	PragoviGrafa   []OznakaPraga    // pragovi s punim nazivom i slobodnim smještajem na grafu s prognozom
 	MozePribliziti bool             // prag je dodan pravilom sljedećeg praga, pa „Približi” mijenja sliku
 
-	// Koliko je puta crta prekinuta zbog praznine u nizu
-	Praznina int
-	From, To time.Time
-	Min, Max int
+	// Koliko je puta crta prekinuta zbog praznine u nizu, i očitanja koja
+	// zbog toga stoje sama, bez crte
+	Praznina  int
+	Osamljene []ChartPoint
+	mjereno   [][2]time.Time // početak i kraj svake dionice izmjerenog
+	From, To  time.Time
+	Min, Max  int
 }
 
 type ChartPoint struct {
@@ -754,23 +761,22 @@ func (h *ReadingsHandler) ShowGraf(w http.ResponseWriter, r *http.Request) {
 		dana = 30
 	}
 	granica := time.Now().AddDate(0, 0, -dana)
-	all, err := h.readingService.List(r.Context(), repository.ReadingFilter{StationID: station.ID.String(), From: granica})
+	all, err := h.readingService.List(r.Context(), repository.ReadingFilter{StationID: station.ID.String(), From: granica.Add(-OkoSita)})
 	if err != nil {
 		http.Error(w, porukaStraniceNeIde, http.StatusInternalServerError)
 		return
 	}
 	shown := ocitanjaPoslije(all, granica)
 	priblizi := r.URL.Query().Get("priblizi") == "1"
-	siroki, uski := h.grafoviVodostaja(r.Context(), shown, station, station, priblizi)
 	w.Header().Set("Cache-Control", "private, no-store")
 	data := ReadingHistoryData{
 		Pogled:     strconv.Itoa(dana),
 		PogledOpis: fmt.Sprintf("zadnjih %d dana", dana),
 		Dana:       dana,
-		Chart:      siroki,
-		ChartUzak:  uski,
+		GaugeURL:   vezaLetve(station, nil),
 		SamoGraf:   true,
 	}
+	h.postaviGraf(r.Context(), &data, all, shown, station, station, priblizi)
 	postaviAdreseGrafa(&data, nil, data.Pogled, priblizi)
 	posaljiStranicu(w, h.tmplHistory, "letvaGraf", data, "graf letve")
 }
@@ -802,8 +808,8 @@ func (h *ReadingsHandler) grafoviVodostaja(ctx context.Context, shown []models.R
 		})
 	}
 	prog := h.prognozaZa(ctx, station, "vodostaj")
-	return crtajNizSPrognozomPriblizeno(prorijediNiz(zaGraf, 700), "vodostaj", thresholdStation, nil, prog, priblizi),
-		crtajNizUzakSPrognozomPriblizeno(prorijediNiz(zaGraf, 260), "vodostaj", thresholdStation, nil, prog, priblizi)
+	return crtajNizSPrognozomPriblizeno(zaGraf, "vodostaj", thresholdStation, nil, prog, priblizi),
+		crtajNizUzakSPrognozomPriblizeno(zaGraf, "vodostaj", thresholdStation, nil, prog, priblizi)
 }
 
 // podaciOcitanja prikuplja sve što stranica očitanja prikazuje. Odvojeno od
@@ -919,7 +925,7 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 	// Graf i popis crtaju isto razdoblje: graf koji pokazuje drugo od tablice
 	// ispod njega laže o tome što se gleda.
 	priblizi := r.URL.Query().Get("priblizi") == "1"
-	data.Chart, data.ChartUzak = h.grafoviVodostaja(ctx, shown, station, thresholdStation, priblizi)
+	h.postaviGraf(ctx, &data, all, shown, station, thresholdStation, priblizi)
 	postaviAdreseGrafa(&data, r.URL.Query(), data.Pogled, priblizi)
 	data.Svi = shown // izvješće uzima cijelo razdoblje, ne samo prikazanu stranicu
 	data.Readings, data.Pager = paginate(shown, r, readingsPerPage)
