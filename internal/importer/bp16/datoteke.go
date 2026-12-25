@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"image"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"gocop/internal/slike"
 )
 
 // Fotografije i skenovi uz uvoz iz mape stoje u podmapi assets, svaka
@@ -51,19 +52,19 @@ func (s DirSource) Asset(_ context.Context, id, _ string) ([]byte, error) {
 }
 
 // ProvjeriFotografiju javlja zašto fotografije zadane oznake nema ili se ne
-// može prenijeti. Čita samo početak datoteke, pa je brza i za tisuće njih.
+// može prenijeti. Pročita je i smanji kao pri upisu, jer se datoteka kojoj
+// nedostaje kraj po početku ne razlikuje od ispravne.
 func (s DirSource) ProvjeriFotografiju(id string) error {
 	put, err := s.nadjiDatoteku(id)
 	if err != nil {
 		return err
 	}
-	f, err := os.Open(put)
+	b, err := os.ReadFile(put)
 	if err != nil {
 		return err
 	}
-	_, _, err = image.DecodeConfig(f)
-	if errors.Join(err, f.Close()) != nil {
-		return fmt.Errorf("datoteka %s nije čitljiv JPEG ili PNG", put)
+	if _, _, _, err := slike.Smanji(b); err != nil {
+		return fmt.Errorf("datoteka %s: %w", put, err)
 	}
 	return nil
 }
@@ -79,13 +80,20 @@ type Fotografije struct {
 // fotografijaZapisa je fotografija koju zapis evidencije navodi
 type fotografijaZapisa struct{ zapis, id string }
 
-// provjeriFotografije provjeri sve fotografije koje zapisi navode
-func provjeriFotografije(provjera func(id string) error, navedene []fotografijaZapisa) Fotografije {
+// provjeriFotografije provjeri sve fotografije koje zapisi navode, jednu po
+// jednu, da u memoriji nikad nije više od jedne
+func provjeriFotografije(provjera func(id string) error, navedene []fotografijaZapisa, logf func(string, ...any)) Fotografije {
 	f := Fotografije{provjerene: provjera != nil, dobre: map[string]bool{}}
 	if provjera == nil {
 		return f
 	}
+	if len(navedene) > 0 {
+		logf("Uvoz BP16: provjera fotografija u podmapi %s, ukupno %d. Za tisuću fotografija treba nekoliko minuta.", mapaDatoteka, len(navedene))
+	}
 	for _, n := range navedene {
+		if f.dobre[n.id] {
+			continue
+		}
 		if err := provjera(n.id); err != nil {
 			f.Nedostaju = append(f.Nedostaju, n.zapis+", fotografija "+n.id+": "+err.Error())
 			continue

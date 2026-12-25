@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -61,6 +62,40 @@ func TestDatotekeIzMape(t *testing.T) {
 	}
 	if err := src.ProvjeriFotografiju("ee-5"); err == nil && os.Getuid() != 0 {
 		t.Error("datoteka bez prava čitanja prošla je provjeru")
+	}
+}
+
+// Fotografija kojoj nedostaje kraj ne prolazi provjeru, pa upis ne krene.
+// Prije se gledao samo početak datoteke: pregled je javio da je nađena, a
+// obilazak se upisao bez nje. Fotografija koju navode dva zapisa provjeri se
+// jednom.
+func TestOdrezanaFotografijaNeProlaziProvjeru(t *testing.T) {
+	src := izvorObilazaka()
+	src.zbirke["evidencije_obilaska"] = raw(
+		`{"id_obilasci":1,"status":"arhivirano","dodijeljeno":"u-1","datum":"2025-05-10","opis_aktivnosti":"Obilazak","foto_1":"cijela","foto_2":"odrezana"}`,
+		`{"id_obilasci":2,"status":"arhivirano","dodijeljeno":"u-1","datum":"2025-05-11","opis_aktivnosti":"Obilazak","foto_1":"cijela"}`)
+	mapa := mapaIzvoza(t, src, zbirkeObilazaka)
+	slika := probnaSlika(t, 200, 150)
+	pisiDatoteku(t, mapa, "cijela.png", slika)
+	pisiDatoteku(t, mapa, "odrezana.png", slika[:len(slika)/2])
+	dir := DirSource{Dir: mapa}
+	provjereno := map[string]int{}
+	var zapisnik []string
+	d := &lazniDnevnik{}
+	deps := ObilasciDeps{Vodocuvar: d, Korisnici: map[string]KorisnikUvoza{"Ana Anić": {ID: "g-ana", Ime: "Ana Anić", AreaID: 16}}, Sektor: "B", Datoteka: dir.Asset,
+		ProvjeriFotografiju: func(id string) error { provjereno[id]++; return dir.ProvjeriFotografiju(id) },
+		DryRun:              true, Log: func(f string, a ...any) { zapisnik = append(zapisnik, fmt.Sprintf(f, a...)) }}
+	rep, err := RunObilasci(context.Background(), dir, deps)
+	if ispis := rep.Ispis(); err != nil || rep.Slika != 2 || !strings.Contains(ispis, "nađeno 1, nedostaje 1\n") ||
+		!strings.Contains(ispis, "obilazak 1 od 2025-05-10, fotografija odrezana: datoteka ") || !strings.Contains(ispis, "nije čitljiv JPEG ili PNG") {
+		t.Fatalf("pregled: %v\n%s", err, ispis)
+	}
+	if provjereno["cijela"] != 1 || provjereno["odrezana"] != 1 || len(zapisnik) != 1 || !strings.Contains(zapisnik[0], "ukupno 3") {
+		t.Errorf("provjereno %v, zapisnik %q", provjereno, zapisnik)
+	}
+	deps.DryRun = false
+	if rep, err := RunObilasci(context.Background(), dir, deps); err == nil || !strings.HasPrefix(err.Error(), "fotografija koje nedostaju: 1 od 2;") || len(d.zadaci) != 0 {
+		t.Errorf("upis uz odrezanu fotografiju: %+v, %v", rep, err)
 	}
 }
 
