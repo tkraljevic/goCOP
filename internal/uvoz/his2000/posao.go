@@ -28,6 +28,9 @@ type Posao struct {
 	Dnevnik            io.Writer
 
 	Zapisano, Ostavljeno, Sporno int
+	// Napomene su rečenice uz završnu poruku: što je posao odlučio umjesto
+	// osobe, npr. iz kojeg je od dva izvoza uzeta krivulja
+	Napomene []string
 }
 
 func (p *Posao) pisi(format string, a ...any) {
@@ -42,7 +45,7 @@ func (p *Posao) pisi(format string, a ...any) {
 // Vraća opise preskočenih datoteka; greška znači da zapis nije uspio.
 func (p *Posao) Uvezi(datoteke []Datoteka) ([]string, error) {
 	var nizovi []*Sadrzaj
-	var krivulje []krivuljaIzvoz
+	var krivulje []*krivuljaIzvoz
 	var profili []*Sadrzaj
 	var preskoceno []string
 	var mjerenja []Mjerenje
@@ -97,7 +100,7 @@ func (p *Posao) Uvezi(datoteke []Datoteka) ([]string, error) {
 			vidjeniProfili[s.Profil.Datum] = len(profili)
 			profili = append(profili, s)
 		case s.Krivulje != nil:
-			krivulje = append(krivulje, krivuljaIzvoz{s: s, izvornik: sirovo})
+			krivulje = append(krivulje, noviIzvozKrivulja(s, sirovo))
 		case len(s.Niz) > 0:
 			nizovi = append(nizovi, s)
 		default:
@@ -109,20 +112,15 @@ func (p *Posao) Uvezi(datoteke []Datoteka) ([]string, error) {
 		}
 	}
 
-	spojeni, preskoceniNizovi, err := p.spojiIzvoze(nizovi)
-	preskoceno = append(preskoceno, preskoceniNizovi...)
+	razlozi, err := p.upisiNizove(nizovi)
+	preskoceno = append(preskoceno, razlozi...)
 	if err != nil {
 		return preskoceno, err
 	}
-	for _, s := range spojeni {
-		if err := p.Niz(s); err != nil {
-			return preskoceno, err
-		}
-	}
-	if len(krivulje) > 0 {
-		if err := p.krivulje(krivulje); err != nil {
-			return preskoceno, err
-		}
+	razlozi, err = p.krivulje(krivulje)
+	preskoceno = append(preskoceno, razlozi...)
+	if err != nil {
+		return preskoceno, err
 	}
 	for _, s := range profili {
 		if err := p.Profil(s); err != nil {
@@ -138,6 +136,21 @@ func (p *Posao) Uvezi(datoteke []Datoteka) ([]string, error) {
 		p.pisi("  preskočeno: %s\n", r)
 	}
 	p.pisi("\n%s\n", p.Sazetak())
+	return preskoceno, nil
+}
+
+// upisiNizove spaja izvoze istih nizova i zapisuje ih. Datoteke koje se ne
+// upisuju vraća s razlogom.
+func (p *Posao) upisiNizove(nizovi []*Sadrzaj) ([]string, error) {
+	spojeni, preskoceno, err := p.spojiIzvoze(nizovi)
+	if err != nil {
+		return preskoceno, err
+	}
+	for _, s := range spojeni {
+		if err := p.Niz(s); err != nil {
+			return preskoceno, err
+		}
+	}
 	return preskoceno, nil
 }
 
@@ -218,23 +231,37 @@ func (p *Posao) Niz(s *Sadrzaj) error {
 // Krivulje spaja krivulje jednog izvoza sa zatečenom datotekom letve i čuva
 // izvornik. Proba samo kaže što bi se promijenilo.
 func (p *Posao) Krivulje(s *Sadrzaj, izvornik []byte) error {
-	return p.krivulje([]krivuljaIzvoz{{s: s, izvornik: izvornik}})
+	_, err := p.krivulje([]*krivuljaIzvoz{noviIzvozKrivulja(s, izvornik)})
+	return err
 }
 
-// krivuljaIzvoz je jedan izvoz krivulja protoka sa svojim izvornikom.
-type krivuljaIzvoz struct {
-	s        *Sadrzaj
-	izvornik []byte
-}
-
-// krivulje spaja sve izvoze krivulja protoka, redom po početku, u jednu
-// datoteku i zapiše je jednom.
-func (p *Posao) krivulje(izvozi []krivuljaIzvoz) error {
-	sort.SliceStable(izvozi, func(i, j int) bool {
-		return pocetakKrivulja(izvozi[i].s).Before(pocetakKrivulja(izvozi[j].s))
-	})
+// krivulje spaja sve izvoze krivulja protoka, od starijeg prema novijem, u
+// jednu datoteku i zapiše je jednom. Kad se dva izvoza razlikuju, a ne vidi se
+// koji vrijedi, ne upisuje ništa i vraća razlog za svaku datoteku.
+func (p *Posao) krivulje(izvozi []*krivuljaIzvoz) ([]string, error) {
+	if razlozi := p.izaberiKrivulje(izvozi); len(razlozi) > 0 || len(izvozi) == 0 {
+		return razlozi, nil
+	}
 	ime := fmt.Sprintf("hq/%s_hq_krivulje.csv", p.Letva)
 	put := filepath.Join(p.Cilj, ime)
+	csv, err := p.spojiKrivulje(put, ime, izvozi)
+	if err != nil {
+		return nil, err
+	}
+	if p.Probno {
+		p.Zapisano++
+		return nil, nil
+	}
+	if err := zapisiKrivuljeIzvoze(put, csv, izvozi); err != nil {
+		return nil, err
+	}
+	p.Zapisano++
+	return nil, nil
+}
+
+// spojiKrivulje spaja izvoze redom s datotekom na putu i vraća što bi se
+// upisalo.
+func (p *Posao) spojiKrivulje(put, ime string, izvozi []*krivuljaIzvoz) ([]byte, error) {
 	var csv []byte
 	for i, iz := range izvozi {
 		p.pisiKrivulje(iz.s, ime)
@@ -246,20 +273,12 @@ func (p *Posao) krivulje(izvozi []krivuljaIzvoz) error {
 			sp, err = SpojiKrivulje(csv, iz.s)
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
 		p.pisiSpajanje(sp)
 		csv = sp.CSV
 	}
-	if p.Probno {
-		p.Zapisano++
-		return nil
-	}
-	if err := zapisiKrivuljeIzvoze(put, csv, izvozi); err != nil {
-		return err
-	}
-	p.Zapisano++
-	return nil
+	return csv, nil
 }
 
 // pisiKrivulje kaže u dnevniku što jedan izvoz krivulja nosi.
@@ -278,7 +297,7 @@ func pocetakKrivulja(s *Sadrzaj) time.Time {
 }
 
 // zapisiKrivuljeIzvoze sprema izvornike svih izvoza i spojenu datoteku.
-func zapisiKrivuljeIzvoze(put string, csv []byte, izvozi []krivuljaIzvoz) error {
+func zapisiKrivuljeIzvoze(put string, csv []byte, izvozi []*krivuljaIzvoz) error {
 	mapa := filepath.Join(filepath.Dir(put), "izvornik")
 	if err := os.MkdirAll(mapa, 0o755); err != nil {
 		return err
@@ -482,7 +501,7 @@ func spojiMjerenja(stara, nova []Mjerenje) ([]Mjerenje, int) {
 	return out, razlika
 }
 
-// Sazetak je jedan redak o cijelom poslu.
+// Sazetak je završna poruka: jedan redak o cijelom poslu, pa napomene.
 func (p *Posao) Sazetak() string {
 	rijec := "zapisano"
 	if p.Probno {
@@ -495,7 +514,7 @@ func (p *Posao) Sazetak() string {
 	if p.Sporno > 0 {
 		s += fmt.Sprintf(", sporno %d", p.Sporno)
 	}
-	return s
+	return strings.Join(append([]string{s}, p.Napomene...), "\n")
 }
 
 // zatecen traži datoteku iste letve, izvora, veličine i gustoće, bez obzira
