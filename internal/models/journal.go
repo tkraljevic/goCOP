@@ -751,9 +751,14 @@ type NalogIzvodjacu struct {
 	Podrucje int
 }
 
-// IsOverdue govori je li rok naloga prošao, a nalog je još otvoren
+// IsOverdue govori je li rok naloga prošao, a nalog je još otvoren.
+// Dan roka i današnji dan uspoređuju se po zagrebačkom vremenu, pa nalog
+// kasni tek dan poslije roka.
 func (e JournalEntry) IsOverdue(now time.Time) bool {
-	return e.IsTask() && e.Status == TaskOpen && e.DueDate != nil && e.DueDate.Before(now.Truncate(24*time.Hour))
+	if !e.IsTask() || e.Status != TaskOpen || e.DueDate == nil {
+		return false
+	}
+	return e.DueDate.In(Zagreb).Format("2006-01-02") < now.In(Zagreb).Format("2006-01-02")
 }
 
 // Where slaže lokaciju i dio u jedan redak

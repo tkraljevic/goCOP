@@ -213,6 +213,39 @@ func TestNalogKasni(t *testing.T) {
 	}
 }
 
+func TestNalogKasniPoZagrebackomDanu(t *testing.T) {
+	zima := time.Date(2026, 11, 15, 0, 0, 0, 0, Zagreb)
+	ljeto := time.Date(2026, 7, 15, 0, 0, 0, 0, Zagreb)
+	nalog := func(rok *time.Time) JournalEntry {
+		return JournalEntry{Kind: EntryKindTask, Status: TaskOpen, DueDate: rok}
+	}
+	for _, s := range []struct {
+		ime  string
+		rok  time.Time
+		now  time.Time
+		want bool
+	}{
+		// zima (CET, UTC+1)
+		{"zima dan prije", zima, time.Date(2026, 11, 14, 23, 30, 0, 0, Zagreb), false},
+		{"zima dan roka 0:30", zima, time.Date(2026, 11, 15, 0, 30, 0, 0, Zagreb), false},
+		{"zima dan roka 23:30", zima, time.Date(2026, 11, 15, 23, 30, 0, 0, Zagreb), false},
+		{"zima dan poslije 0:30", zima, time.Date(2026, 11, 16, 0, 30, 0, 0, Zagreb), true},
+		// ljeto (CEST, UTC+2)
+		{"ljeto dan prije", ljeto, time.Date(2026, 7, 14, 23, 30, 0, 0, Zagreb), false},
+		{"ljeto dan roka 0:30", ljeto, time.Date(2026, 7, 15, 0, 30, 0, 0, Zagreb), false},
+		{"ljeto dan roka 23:30", ljeto, time.Date(2026, 7, 15, 23, 30, 0, 0, Zagreb), false},
+		{"ljeto dan poslije 0:30", ljeto, time.Date(2026, 7, 16, 0, 30, 0, 0, Zagreb), true},
+		// isti trenutak zadan kao UTC
+		{"ljeto dan roka 23:30 u UTC", ljeto, time.Date(2026, 7, 15, 21, 30, 0, 0, time.UTC), false},
+		{"ljeto dan poslije 0:30 u UTC", ljeto, time.Date(2026, 7, 15, 22, 30, 0, 0, time.UTC), true},
+	} {
+		rok := s.rok
+		if got := nalog(&rok).IsOverdue(s.now); got != s.want {
+			t.Errorf("%s: dobiveno %v, očekivano %v", s.ime, got, s.want)
+		}
+	}
+}
+
 func TestGdjeIStoUpisa(t *testing.T) {
 	for _, s := range []struct {
 		e    JournalEntry
