@@ -12,6 +12,7 @@ import (
 
 	"gocop/internal/ledger"
 	"gocop/internal/peers"
+	"gocop/internal/repository"
 )
 
 // UvijekObnovi su entiteti čiji se zapisi nastali ovdje nakon brisanja
@@ -21,9 +22,31 @@ import (
 // koraci brisanja ne prepoznaju kao nastao ovdje.
 var UvijekObnovi = []string{"vodocuvarski_listovi", "vodocuvarski_izvornici"}
 
+// Spomenici kažu što piše u vlastitom spomeniku zapisa nastalog ovdje koji
+// je drugo računalo obrisalo. Svaka tablica iz koraka brisanja mora biti
+// ovdje (TestSvakiEntitetImaPraviloSpomenika). Dnevni list, njegov izvornik,
+// dnevnik i dežurstvo imaju svoje pravilo, po uzoru na primjenu na
+// površinu, jer za njih svako brisanje ne vrijedi.
+var Spomenici = map[string]peers.SpomenikZapisa{
+	repository.EntityVodocuvarski:          repository.SpomenikLista,
+	repository.EntityVodocuvarskiIzvornici: repository.SpomenikIzvornikaLista,
+	repository.EntityJournals:              repository.SpomenikDnevnika,
+	repository.EntityDezurstva:             repository.SpomenikDezurstva,
+	repository.EntityReadings:              peers.NasSadrzaj,
+	repository.EntityOdbacena:              peers.NasSadrzaj,
+	repository.EntityPrijave:               peers.NasSadrzaj,
+	repository.EntityPrijaveIzvornici:      peers.NasSadrzaj,
+	repository.EntityJournalSheets:         peers.NasSadrzaj,
+	repository.EntityJournalEntries:        peers.NasSadrzaj,
+	repository.EntityJournalIzvornici:      peers.NasSadrzaj,
+	repository.EntityDnevnaIzvjesca:        peers.NasSadrzaj,
+	repository.EntitySektorskaIzvjesca:     peers.NasSadrzaj,
+	repository.EntityZadaci:                peers.NasSadrzaj,
+}
+
 // Prijava su goCOP-ovi koraci brisanja kanala
 func Prijava() peers.PrijavaBrisanja {
-	return peers.PrijavaBrisanja{Za: koraciKanala, UvijekObnovi: UvijekObnovi}
+	return peers.PrijavaBrisanja{Za: koraciKanala, UvijekObnovi: UvijekObnovi, Spomenici: Spomenici}
 }
 
 // Prijavi prijavi goCOP-ove korake brisanja kanala na servisu razmjene.

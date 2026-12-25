@@ -331,3 +331,50 @@ func TestSazimanjeOsimMnogoZapisa(t *testing.T) {
 		t.Errorf("povijest zapisa s popisa: %d (%v)", len(v), err)
 	}
 }
+
+// Za brisanje kanala (VerzijaU, SmijePisati) i za broj zapisa bez potpisa
+// verzija s nečitljivim vremenom ne postoji. Noviju shemu nosi samo ona, pa
+// zapis smije pisati i ovaj program.
+func TestNecitljivaVerzijaUTransakciji(t *testing.T) {
+	uzNemoguca(t, func(t *testing.T, nemoguce time.Time) {
+		ctx := context.Background()
+		db, rec, _, dobra, losa := knjigaSNecitljivim(t, nemoguce)
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		if v, err := rec.VerzijaU(ctx, tx, losa); err == nil || v.VersionID != "" || errors.Is(err, errNecitljivoVrijeme) {
+			t.Errorf("nečitljiva verzija: %+v, %v", v, err)
+		}
+		if v, err := rec.VerzijaU(ctx, tx, dobra); err != nil || v.VersionID != dobra {
+			t.Errorf("ispravna verzija: %+v, %v", v, err)
+		}
+		if err := rec.SmijePisati(ctx, tx, "necitljivi", "z-1"); err != nil {
+			t.Errorf("zapis s nečitljivom zadnjom verzijom: %v", err)
+		}
+		if err := tx.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := db.Exec(`UPDATE record_versions SET node_id = 'laptop-a' WHERE version_id = ?`, dobra); err != nil {
+			t.Fatal(err)
+		}
+		rec.PostaviPotpisnika(func(Version) (string, string, error) { return "UA==", "Sw==", nil })
+		if n, err := rec.BrojStarihBezPotpisa(ctx, []string{"necitljivi"}); err != nil || n != 1 {
+			t.Errorf("zapisa bez potpisa ispod nečitljive: %d, %v", n, err)
+		}
+		if _, err := db.Exec(`UPDATE record_versions SET node_id = 'laptop-a', archived = 0 WHERE version_id = ?`, losa); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := rec.BrojStarihBezPotpisa(ctx, []string{"necitljivi"}); err != nil || n != 1 {
+			t.Errorf("zapisa bez potpisa uz vlastitu nečitljivu: %d, %v", n, err)
+		}
+		if n, err := rec.PotpisiVlastiteStare(ctx, []string{"necitljivi"}, func(Version) {}); err != nil || n != 1 {
+			t.Errorf("potpisano %d, %v", n, err)
+		}
+		if n, err := rec.BrojStarihBezPotpisa(ctx, []string{"necitljivi"}); err != nil || n != 0 {
+			t.Errorf("nakon potpisa: %d, %v", n, err)
+		}
+	})
+}

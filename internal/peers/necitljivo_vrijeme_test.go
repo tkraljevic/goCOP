@@ -385,14 +385,32 @@ func TestBrisanjeIRupeUzNecitljivu(t *testing.T) {
 	upis(s.rec, "p-obrisana", false)
 	upis(ured, "p-obrisana", true)
 	losa("p-obrisana", "cop-osijek-ured", 0)
-	for id, treba := range map[string]bool{"p-ziva": true, "p-ziva-2": true, "p-obrisana": false} {
-		if got, err := s.trebaZapisuKojiOstaje(ctxRub, "fotografija-1", "prijave", id); err != nil || got != treba {
-			t.Errorf("%s: treba %v, %v", id, got, err)
+	// živa ovdje, a nečitljivo tuđe brisanje je u drugom kanalu, koji ostaje
+	upis(s.rec, "p-drugdje", false)
+	losa("p-drugdje", "cop-osijek-ured", 1)
+	// nečitljivu iza tuđeg brisanja napisao je noviji program
+	upis(s.rec, "p-novija", false)
+	upis(ured, "p-novija", true)
+	losa("p-novija", "cop-osijek-ured", 0)
+	for _, q := range []string{
+		`UPDATE record_versions SET channel = 'prijave/16/2025' WHERE entity_id = 'p-drugdje' AND node_id = 'cop-osijek-ured'`,
+		`UPDATE record_versions SET schema_version = 9, channel = 'prijave/16/2025' WHERE entity_id = 'p-novija' AND created_at GLOB '10000-*'`,
+	} {
+		if res, err := s.db.Exec(q); err != nil {
+			t.Fatal(err)
+		} else if n, err := res.RowsAffected(); err != nil || n != 1 {
+			t.Fatalf("izmijenjeno %d, %v", n, err)
 		}
 	}
 	probnoBrisanje(t, s)
+	treba := s.trebaZapisuKojiOstaje(kanal, spomeniciKanala(t, s, kanal))
+	for id, ocekivano := range map[string]bool{"p-ziva": true, "p-ziva-2": true, "p-obrisana": false, "p-drugdje": true, "p-novija": false} {
+		if got, err := treba(ctxRub, "fotografija-1", "prijave", id); err != nil || got != ocekivano {
+			t.Errorf("%s: treba %v, %v", id, got, err)
+		}
+	}
 	obrisiKanal(t, s, kanal)
-	for id, spomenik := range map[string]bool{"p-ziva": false, "p-obrisana": true} {
+	for id, spomenik := range map[string]bool{"p-ziva": false, "p-obrisana": true, "p-drugdje": false, "p-novija": true} {
 		if v, err := s.rec.Latest(ctxRub, "prijave", id); err != nil || v == nil || v.Archived != spomenik || v.NodeID != "laptop-baranja" {
 			t.Errorf("%s nakon brisanja: %+v, %v", id, v, err)
 		}
@@ -414,6 +432,22 @@ func TestBrisanjeIRupeUzNecitljivu(t *testing.T) {
 	if m := c.ispodUKnjizi(ctxRub, map[string]baceno{kljucDrugog: {najmanja: izmedju.VersionID, najveca: izmedju.VersionID}}); m[kljucDrugog] != tijekD1 {
 		t.Errorf("ispod u knjizi: %v", m)
 	}
+}
+
+// spomeniciKanala su zapisi koje bi brisanje kanala ostavilo obrisanima
+// vlastitim spomenikom
+func spomeniciKanala(t *testing.T, s *Service, kanal string) map[zapisKnjige]bool {
+	t.Helper()
+	tx, err := s.db.BeginTx(ctxRub, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	v, err := s.vlastitoUKnjizi(ctxRub, tx, kanal, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v.spomenici
 }
 
 // mrezaPotvrda: osnivač i članovi, svi poznaju članstva svih

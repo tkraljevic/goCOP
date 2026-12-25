@@ -708,7 +708,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	if n, err := peersService.PotpisiVlastiteStare(context.Background()); err != nil {
 		log.Printf("Potpis starih zapisa prava i mreže nije potpun (potpisano %d): %v", n, err)
 	} else if n > 0 {
-		log.Printf("Potpisano %d starih zapisa prava i mreže koje je napisalo ovo računalo", n)
+		log.Printf("Naknadno potpisano %d zapisa prava i mreže pod imenom ovog računala", n)
 	}
 	// Paketi se potpisuju ključem čvora. Nepotpisan paket je samo tvrdnja o
 	// tome tko ga je izdao — svaki koji danas izađe nepotpisan ostaje takav,

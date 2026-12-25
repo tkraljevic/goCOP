@@ -59,6 +59,26 @@ func (k KanalStranice) NijePonudjeno() string {
 	return porukaBezPregleda
 }
 
+// Vraca je rečenica o zapisima koje je drugo računalo obrisalo, a na ovom
+// će nakon brisanja kanala biti; prazna kad takvih nema
+func (k KanalStranice) Vraca() string {
+	if k.Brisanje == nil {
+		return ""
+	}
+	return recenicaVraca(*k.Brisanje, "Na ovom će računalu biti i ono što je drugo računalo obrisalo: %s %s.")
+}
+
+// recenicaVraca: zapisi pod imenom ovog računala koje je drugo računalo
+// obrisalo, a s kanalom odlazi i to brisanje. Neki se tada opet pojave, a
+// neki nisu ni nestali jer brisanje za njih nije vrijedilo (npr. ovjeren
+// dnevnik), pa rečenica kaže samo da će ih biti.
+func recenicaVraca(b peers.Brisanje, recenica string) string {
+	if b.VracaSeZapisa == 0 {
+		return ""
+	}
+	return fmt.Sprintf(recenica, brojHR(b.VracaSeZapisa), zapisa(b.VracaSeZapisa))
+}
+
 // Potvrda je pitanje prije brisanja, s istim brojevima kao u tablici;
 // prazna bez pregleda brisanja, jer se tada brisanje ne nudi
 func (k KanalStranice) Potvrda() string {
@@ -68,6 +88,9 @@ func (k KanalStranice) Potvrda() string {
 	povratak := "Ono što se briše stiglo je s drugih računala i vratit će se razmjenom kad to opet počneš pratiti."
 	if o := k.OgradaPovratka(); o != "" {
 		povratak = o
+	}
+	if v := k.Vraca(); v != "" {
+		povratak = v + "\n\n" + povratak
 	}
 	return fmt.Sprintf("Brisanje s ovog računala: %s, %s %d, %d.\n\n%s %s\n\n%s Obrisati?",
 		strings.ToLower(k.Naziv), models.Terms().Get("bp"), k.AreaID, k.Year, k.BriseSe(), k.Ostaje(), povratak)
@@ -171,6 +194,9 @@ func porukaObrisano(b peers.Brisanje) string {
 	poruka := recenicaObrisano(b)
 	if ostalo := recenicaOstalo(b); ostalo != "" {
 		poruka += " " + ostalo
+	}
+	if vraca := recenicaVraca(b, "Na ovom je računalu i ono što je drugo računalo obrisalo: %s %s."); vraca != "" {
+		poruka += " " + vraca
 	}
 	return poruka
 }

@@ -340,12 +340,12 @@ func TestVrijemeNastankaIzvanGodina(t *testing.T) {
 		t.Errorf("neispravne: %d %v %v", n, primjeri, err)
 	}
 	// potpisivanje starih verzija takvu preskoči i nastavi iza nje
-	if _, err := db.Exec(`UPDATE record_versions SET primljeno = created_at`); err != nil {
+	if _, err := db.Exec(`UPDATE record_versions SET primljeno = NULL`); err != nil {
 		t.Fatal(err)
 	}
 	a := New(db, "cvor-a")
 	a.PostaviPotpisnika(func(Version) (string, string, error) { return "UA==", "Sw==", nil })
-	if n, err := a.PotpisiVlastiteStare(ctx, []string{"readings"}, nil); err != nil || n != 2 {
+	if n, err := a.PotpisiVlastiteStare(ctx, []string{"readings"}, func(Version) {}); err != nil || n != 2 {
 		t.Errorf("potpisivanje starih: %d %v", n, err)
 	}
 	if n, err := r.ObrisiNeispravne(ctx, sada); err != nil || n != 3 {

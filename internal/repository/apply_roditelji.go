@@ -42,7 +42,8 @@ var (
 // i kazala dionice na teritorij (kazalo ne putuje, nego se slaže iz dionice;
 // obnova kazala vezu na obrisanu jedinicu preskače, db.zivURegistru).
 // Dodjelitelj dužnosti (assigned_by) nije na popisu: korisnik koji je
-// dodijelio dužnost ne može se obrisati ni na izvoru.
+// dodijelio dužnost ne može se obrisati ni na izvoru. Dežurstvo nema strani
+// ključ na dnevnik, ali odlazi s njim kao upis i list (djecaDnevnika).
 var vezeNaRoditelje = []vezaNaRoditelja{
 	{EntityAreas, "sector_id", EntitySectors},
 	{EntitySections, "area_id", EntityAreas},
@@ -56,6 +57,7 @@ var vezeNaRoditelje = []vezaNaRoditelja{
 	{EntityJournals, "centar_sektor", EntitySectors},
 	{EntityJournalSheets, "journal_id", EntityJournals},
 	{EntityJournalEntries, "journal_id", EntityJournals},
+	{EntityDezurstva, "journal_id", EntityJournals},
 	vezaDuznostiKorisnika,
 	{EntityDuties, "area_id", EntityAreas},
 	{EntityDuties, "sector_id", EntitySectors},
@@ -105,14 +107,21 @@ func primijeniVerziju(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 	return primijeniZivu(ctx, tx, v, vracaSe)
 }
 
-// primijeniZivu stavlja živu verziju na površinu, osim kad joj je roditelj
-// obrisan. Uz sDjecom vraća i djecu zapisa koja su u knjizi živa, a na
+// primijeniZivu stavlja živu verziju na površinu. Kad joj je roditelj
+// obrisan, zapisa na površini nema, ni kakav je bio dok je pripadao drugom
+// roditelju. Uz sDjecom vraća i djecu zapisa koja su u knjizi živa, a na
 // površini ih nema. Dnevnik uz to uvijek uskladi obrisanu djecu sa svojom
 // ovjerom (uskladiDjecuOvjerenog): ovjera može stići poslije brisanja.
 func primijeniZivu(ctx context.Context, tx *sql.Tx, v ledger.Version, sDjecom bool) error {
 	obrisan, err := roditeljObrisan(ctx, tx, v.Entity, v.Payload)
-	if err != nil || obrisan {
+	if err != nil {
 		return err
+	}
+	if obrisan {
+		if !istaOznaka(v) {
+			return nil
+		}
+		return makniZapis(ctx, tx, v.Entity, v.EntityID)
 	}
 	err = applyOne(ctx, tx, v)
 	switch {

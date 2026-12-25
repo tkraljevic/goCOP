@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"log"
 	"time"
 
 	"gocop/internal/ledger"
+	"gocop/internal/peers"
 	"gocop/internal/repository"
 )
 
@@ -21,7 +24,11 @@ func primljeno(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, arhiva *
 	if arhiva != nil {
 		arhiva.primljeno(versions)
 	}
-	return repository.ApplyVersions(ctx, baza, rec, versions)
+	err := repository.ApplyVersions(ctx, baza, rec, versions)
+	if errors.Is(err, repository.ErrBezRoditelja) {
+		return fmt.Errorf("%w: %w", peers.ErrBezOslonca, err)
+	}
+	return err
 }
 
 // obnoviPovrsinu vraća u tablice zapise koji su stigli razmjenom, a ostali
