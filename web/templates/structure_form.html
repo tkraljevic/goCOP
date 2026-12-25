@@ -20,7 +20,8 @@
   {{if .IsEdit}}<input type="hidden" name="id" value="{{.Structure.ID}}"><input type="hidden" name="code" value="{{.Structure.Code}}">{{end}}
   {{/* Sustav kote šalje se kakav jest: za novi objekt rukovatelj već upisuje TRST, a stari zapis bez
        sustava ne smije ga dobiti samim spremanjem. */}}
-  <input type="hidden" name="zero_datum_system" value="{{.Structure.ZeroDatumSystem}}">
+  {{$drugiSustav := and .Structure.ZeroDatumSystem (ne .Structure.ZeroDatumSystem "TRST") (ne .Structure.ZeroDatumSystem "HVRS71")}}
+  {{if not $drugiSustav}}<input type="hidden" name="zero_datum_system" value="{{.Structure.ZeroDatumSystem}}">{{end}}
 
   <section class="list-kartica">
   <h3>Osnovno</h3>
@@ -111,8 +112,16 @@
 
   <div class="form-row">
     <div class="form-group">
-      <label class="form-label" for="zero_datum">Kota „0“ letve (m n. m., Trst)</label>
+      <label class="form-label" for="zero_datum">Kota „0“ letve (m n. m., {{if and .Structure.ZeroDatumSystem (ne .Structure.ZeroDatumSystem "TRST")}}{{.Structure.ZeroDatumSystem}}{{else}}Trst{{end}})</label>
       <input type="text" data-broj="broj" inputmode="decimal" id="zero_datum" name="zero_datum" class="form-control" value="{{if .Structure.ZeroDatum}}{{unosD .Structure.ZeroDatum -1}}{{end}}" placeholder="82,060">
+      {{if $drugiSustav}}
+      <select id="zero_datum_system" name="zero_datum_system" class="form-control mt-2" aria-label="Visinski sustav kote nule">
+        <option value="{{.Structure.ZeroDatumSystem}}" selected>{{.Structure.ZeroDatumSystem}}</option>
+        <option value="TRST">Trst</option>
+        <option value="HVRS71">HVRS71</option>
+      </select>
+      <div class="form-help">Zatečena oznaka sustava je „{{.Structure.ZeroDatumSystem}}”. Možeš je ispraviti izborom jednog od dva sustava; bez izmjene ostaje kakva jest.</div>
+      {{end}}
     </div>
     <div class="form-group">
       <label class="form-label" for="watercourse_code">Vodotok</label>
