@@ -3,6 +3,7 @@ package bp16
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -45,9 +46,13 @@ func novaPrimjerica(t *testing.T) *primjerica {
 		Readings:      readings,
 		Stations:      repository.NewStationRepository(database, rec),
 		Structures:    repository.NewStructureRepository(database, rec),
+		Knjiga:        rec,
 		Log:           t.Logf,
 		StvoriObjekte: true,
 	}}
+	if err := p.deps.Stations.CreateStation(context.Background(), &models.Station{ID: db.StableID("station", "cs-primjerica"), Code: "cs-primjerica", Name: "CS Primjerica"}); err != nil {
+		t.Fatal(err)
+	}
 	writeJSON(t, p.dir, "crpne_stanice", []map[string]any{{"id": 1, "naziv": "CS Primjerica", "status": "published"}})
 	for _, prazna := range []string{"ustave", "vodomjerna_letva", "vodostaji_na_ustavama", "ostali_vodostaji"} {
 		writeJSON(t, p.dir, prazna, []map[string]any{})
@@ -89,7 +94,7 @@ func TestUvozBP16NeUpisujeVodostajIzvanRaspona(t *testing.T) {
 	if err := database.QueryRow(`SELECT COUNT(*) FROM readings WHERE level_cm > 3000`).Scan(&izvan); err != nil {
 		t.Fatal(err)
 	}
-	if err := database.QueryRow(`SELECT COUNT(*) FROM readings WHERE level_cm IS NULL AND structure_state = ?`,
+	if err := database.QueryRow(`SELECT COUNT(*) FROM readings WHERE structure_state = ?`,
 		models.StructureStateFault).Scan(&bezVodostaja); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +152,8 @@ func TestUvozBP16ZapisIzvanRasponaOtpadaSaSatimaAgregata(t *testing.T) {
 	}
 	var cm, ag int
 	var ocitao string
-	if err := p.database.QueryRow(`SELECT level_cm, ag_hours_1, observer FROM readings`).Scan(&cm, &ag, &ocitao); err != nil {
+	if err := p.database.QueryRow(`SELECT l.level_cm, o.ag_hours_1, o.observer FROM readings o JOIN readings l ON l.preko_objekta = o.structure_id
+		WHERE o.level_cm IS NULL`).Scan(&cm, &ag, &ocitao); err != nil {
 		t.Fatal(err)
 	}
 	if cm != 215 || ag != 7 || ocitao != "Pero Perić" {
@@ -169,7 +175,7 @@ func TestUvozBP16PregledIUvozBrojeOdbaceneIzvanRaspona(t *testing.T) {
 		{"id": 31, "crpna_stanica": 1, "datum": "2026-09-05", "vrijeme": "07:00:00", "vodostaj": 21500, "napomena": "Očitao Pero Perić."},
 		{"id": 32, "crpna_stanica": 1, "datum": "2026-09-06", "vrijeme": "07:00:00", "vodostaj": 21600, "ag_1": 3},
 	})
-	const sazetak = "pročitano 3, upisano 1, već postojalo 0, nije upisano zbog raspona 2 (vrijednosti izvan raspona 2)"
+	const sazetak = "pročitano 3, %s 1, već postojalo 0, nije upisano zbog raspona 2 (vrijednosti izvan raspona 2)"
 
 	// pregled: objekt CS Primjerica već postoji, ništa se ne upisuje
 	if _, err := Run(ctx, DirSource{Dir: p.dir}, p.deps); err != nil {
@@ -184,7 +190,7 @@ func TestUvozBP16PregledIUvozBrojeOdbaceneIzvanRaspona(t *testing.T) {
 	if err != nil || rep.Inserted != 1 || rep.Odbaceno != 2 || rep.IzvanRaspona != 2 {
 		t.Fatalf("pregled: %+v, %v", rep, err)
 	}
-	if !strings.HasPrefix(rep.Summary(), sazetak) {
+	if !strings.HasPrefix(rep.Summary(), fmt.Sprintf(sazetak, "za upis")) {
 		t.Errorf("sažetak pregleda: %s", rep.Summary())
 	}
 	var n int
@@ -196,7 +202,7 @@ func TestUvozBP16PregledIUvozBrojeOdbaceneIzvanRaspona(t *testing.T) {
 	if err != nil || rep.Inserted != 1 || rep.Odbaceno != 2 || rep.IzvanRaspona != 2 {
 		t.Fatalf("uvoz: %+v, %v", rep, err)
 	}
-	if !strings.HasPrefix(rep.Summary(), sazetak) {
+	if !strings.HasPrefix(rep.Summary(), fmt.Sprintf(sazetak, "upisano")) {
 		t.Errorf("sažetak uvoza: %s", rep.Summary())
 	}
 	// uvoz bez ičega izvan raspona sažetak ne produljuje

@@ -18,12 +18,48 @@ import (
 )
 
 // probniIzvor daje zbirke iz memorije, kao Directus
+// probniIzvor je izvoz sa svim stupcima: stupac koji zapis u testu ne
+// navodi prazan je (null), kao i u Directusu
 type probniIzvor struct{ zbirke map[string][]json.RawMessage }
 
 func (s probniIzvor) Items(_ context.Context, c string) ([]json.RawMessage, error) {
-	return s.zbirke[c], nil
+	return sviStupci(c, s.zbirke[c]), nil
 }
-func (s probniIzvor) Users(context.Context) ([]json.RawMessage, error) { return s.zbirke["users"], nil }
+func (s probniIzvor) Users(context.Context) ([]json.RawMessage, error) {
+	return sviStupci(zbirkaKorisnika, s.zbirke["users"]), nil
+}
+
+// sviStupci dodaje zapisima zbirke stupce kojih u njima nema, prazne; zapis
+// koji se ne da pročitati ostaje kakav jest
+func sviStupci(ime string, zapisi []json.RawMessage) []json.RawMessage {
+	var stupci []string
+	for _, naredba := range [][]zbirka{zbirkeOcitanja, zbirkeObilazaka, zbirkePrijava, zbirkeDnevnika} {
+		for _, z := range naredba {
+			if z.ime == ime {
+				stupci = append(append(stupci, z.obavezni...), z.ocekivani...)
+			}
+		}
+	}
+	out := make([]json.RawMessage, len(zapisi))
+	for i, r := range zapisi {
+		var polja map[string]json.RawMessage
+		if json.Unmarshal(r, &polja) != nil || polja == nil {
+			out[i] = r
+			continue
+		}
+		for _, s := range stupci {
+			if _, ima := polja[s]; !ima {
+				polja[s] = json.RawMessage("null")
+			}
+		}
+		b, err := json.Marshal(polja)
+		if err != nil {
+			panic(err)
+		}
+		out[i] = b
+	}
+	return out
+}
 
 func raw(v ...string) []json.RawMessage {
 	var out []json.RawMessage
@@ -82,13 +118,14 @@ func TestUvozObavijestiSTerena(t *testing.T) {
 			return []byte("%PDF-1.4\nrekonstrukcija " + p.Oznaka())
 		},
 	}
-	// suhi prolaz ništa ne upisuje
+	// suhi prolaz ništa ne upisuje; sken se nema kamo spremiti, pa se samo
+	// broji kao onaj koji ostaje u staroj evidenciji
 	deps.DryRun = true
 	rep, err := RunPrijave(context.Background(), src, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Upisano != 3 || rep.BezKorisnika != 1 || rep.Nacrta != 1 || rep.Skenova != 1 || rep.Slika != 2 {
+	if rep.Upisano != 3 || rep.BezKorisnika != 1 || rep.Nacrta != 1 || rep.Skenova != 0 || rep.SkenovaOstaje != 1 || rep.Slika != 2 {
 		t.Fatalf("suhi prolaz: %+v", rep)
 	}
 	if sve, _ := repo.List(context.Background(), repository.FiltarPrijava{}); len(sve) != 0 {
@@ -141,6 +178,11 @@ func TestUvozObavijestiSTerena(t *testing.T) {
 		return p.ID + ".pdf", nil
 	}
 	src.zbirke["obavijesti_sa_terena"] = raw(`{"id":15,"status":"objavljeno","date_created":"2024-06-02T10:00:00.000Z","user_created":"u-1","vodocuvarsko_podrucje":"KARAŠICA SEKTOR","vrsta_dokumenta":"PRIJAVA","naslov":"Sa skenom","opis":"x","datoteka":"d1"}`)
+	deps.DryRun = true
+	if rep, err = RunPrijave(context.Background(), src, deps); err != nil || rep.Upisano != 1 || rep.Skenova != 1 || rep.SkenovaOstaje != 0 {
+		t.Fatalf("suhi prolaz sa skenom na disk: %+v, %v", rep, err)
+	}
+	deps.DryRun = false
 	if rep, _ = RunPrijave(context.Background(), src, deps); rep.Upisano != 1 || rep.Skenova != 1 {
 		t.Fatalf("uvoz sa skenom na disk: %+v", rep)
 	}
