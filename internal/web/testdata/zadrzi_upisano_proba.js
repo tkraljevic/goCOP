@@ -7,7 +7,7 @@ const jednako = (sto, je, zeli) => { if (JSON.stringify(je) !== JSON.stringify(z
 const spremljeno = new Map();
 let otvoreno = "", odgovor = true, prozor = [], puno = false;
 // kolacici su odgovori programa na slanje, a program je ono što odgovara:
-// „1” primljeno, „0” odbijeno uz poruku, prazno kad odgovor ne stigne
+// „1” primljeno, „0” odbijeno uz poruku, „2” istekla prijava, prazno kad odgovor ne stigne
 const kolacici = new Map();
 let vraceno = []; // događaji koje je obrazac dobio poslije vraćanja
 let program = "1";
@@ -196,7 +196,7 @@ function pokreni() {
     jednako("poslije spremanja nema poruke", otvori("/prijave/a", "pero", []).length, 0);
     jednako("poslije spremanja je zaboravljeno", spremljeno.size, 0);
   });
-  proba("istekla prijava", "", () => {
+  proba("istekla prijava", "2", () => {
     PRIJAVA();
     // drugi nacrt i drugi, spremljen obrazac ne diraju ono što čeka
     otvori("/prijave/b/uredi", "pero", [nacrt("b").f]);
@@ -212,6 +212,24 @@ function pokreni() {
     n.f.posalji();
     otvori("/prijave/a", "pero", []);
     jednako("poslije spremanja ništa više ne čeka", spremljeno.size, 0);
+  });
+  proba("bez odgovora, pa istekla prijava", "", () => {
+    PRIJAVA();
+    jednako("za slanje bez odgovora ne tvrdi se da nije spremljeno", otvori("/", "pero", []).map((e) => BEZ_SATA(e.dijelovi[0]).split(". ")[0]), ["Obrazac „Nacrt prijave”, poslan u SAT, možda nije spremljen jer program to nije potvrdio"]);
+    program = "2";
+    const n = nacrt("a");
+    otvori("/prijave/a/uredi", "pero", [n.f]);
+    n.p.slike.files = [1];
+    n.f.posalji();
+    const opet = nacrt("a");
+    PRIJAVA();
+    otvori("/prijave/a/uredi", "pero", [opet.f]);
+    jednako("kad je prijava odbila baš to slanje, ni fotografija nije spremljena", [opet.napomene, kolacici.size], [["Fotografija nije spremljena. Snimi je ili dodaj ponovno."], 0]);
+  });
+  proba("odbijeno uz poruku, pa istekla prijava", "0", () => {
+    otvori("/prijave/a/uredi?error=x", "pero", [nacrt("a").f]);
+    PRIJAVA();
+    jednako("odbijeno se ponudi i poslije prijave", otvori("/", "pero", []).map((e) => BEZ_SATA(e.dijelovi[0]).split(". ")[0]), ["Obrazac „Nacrt prijave”, poslan u SAT, nije spremljen jer te program u međuvremenu odjavio"]);
   });
   proba("nema signala", "", () => {
     const n = nacrt("a");
@@ -338,6 +356,11 @@ function pokreni() {
     jednako("obično otvaranje ne ponavlja poruku", vrh.length, 0);
     prozor.forEach((s) => s({ persisted: true }));
     jednako("piše da možda nije spremljeno", vrh.map((e) => BEZ_SATA(e.dijelovi[0])), ["Upisano u SAT možda nije spremljeno jer program to nije potvrdio. Provjeri ga i pokušaj ponovno."]);
+    program = "2";
+    n.f.posalji();
+    vrh.length = 0;
+    prozor.forEach((s) => s({ persisted: true }));
+    jednako("a kad je prijava istekla, da nije", vrh.map((e) => e.dijelovi[0]), ["Upisano nije spremljeno jer te program u međuvremenu odjavio. Provjeri ga i pokušaj ponovno."]);
   });
   proba("Natrag poslije spremljenog", "1", () => {
     const ocitanje = (oznaka, razina, vrijeme, atributi) => {
@@ -436,7 +459,7 @@ function pokreni() {
     poruka.dijelovi.find((d) => d.klik).klik();
     jednako("odbačeno se zaboravlja", [spremljeno.size, poruka.maknuto], [0, true]);
   });
-  proba("više nespremljenih obrazaca", "", () => {
+  proba("više nespremljenih obrazaca", "2", () => {
     const list = obrazac("/vodocuvar/spremi", [polje("opis", "obilazak")], { "data-naziv": "Dnevni list za 24. 12. 2026." }), b = nacrt("b");
     PRIJAVA(); // nacrt a je već poslan
     otvori("/vodocuvar/dan", "pero", [list]);

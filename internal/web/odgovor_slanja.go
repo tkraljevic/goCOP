@@ -20,6 +20,7 @@ const (
 	predmetakOdgovora = "gocop_slanje_" // isto stoji u app.js (SLANJE)
 	odgovorPrimljeno  = "1"
 	odgovorGreska     = "0" // osoba je tek mora vidjeti, pa se upisano dotad čuva
+	odgovorIstekla    = "2" // prijava je istekla, pa slanje nije došlo do spremanja
 	trajanjeOdgovora  = 24 * 60 * 60
 )
 
@@ -37,14 +38,36 @@ type odgovorSlanja struct {
 // uzOdgovorSlanja vraća w koji javlja da je slanje stiglo; zahtjev bez oznake
 // ostaje kakav jest
 func uzOdgovorSlanja(w http.ResponseWriter, r *http.Request) http.ResponseWriter {
-	if r.Method != http.MethodPost {
-		return w
-	}
-	oznaka := r.URL.Query().Get(poljeSlanja)
-	if !reOznakaSlanja.MatchString(oznaka) {
+	oznaka := oznakaSlanja(r)
+	if oznaka == "" {
 		return w
 	}
 	return &odgovorSlanja{ResponseWriter: w, r: r, oznaka: oznaka}
+}
+
+// oznakaSlanja je oznaka poslanog obrasca, a prazno kad je nema
+func oznakaSlanja(r *http.Request) string {
+	oznaka := r.URL.Query().Get(poljeSlanja)
+	if r.Method != http.MethodPost || !reOznakaSlanja.MatchString(oznaka) {
+		return ""
+	}
+	return oznaka
+}
+
+// naPrijavu odbija zahtjev bez važeće prijave. Uz poslan obrazac javlja da baš
+// to slanje nije spremljeno; za ranije, na koje odgovor nije stigao, to se ne zna.
+func naPrijavu(w http.ResponseWriter, r *http.Request) {
+	if oznaka := oznakaSlanja(r); oznaka != "" {
+		javiOdgovor(w, r, oznaka, odgovorIstekla)
+	}
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+func javiOdgovor(w http.ResponseWriter, r *http.Request, oznaka, odgovor string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: predmetakOdgovora + oznaka, Value: odgovor, Path: "/", MaxAge: trajanjeOdgovora,
+		Secure: klijentIz(r).HTTPS, SameSite: http.SameSiteLaxMode, // čita ga skripta, pa nije HttpOnly
+	})
 }
 
 // Unwrap daje izvorni odgovor, da rokovi zahtjeva (http.ResponseController) rade
@@ -54,10 +77,7 @@ func (o *odgovorSlanja) WriteHeader(status int) {
 	if !o.javljen {
 		o.javljen = true
 		if odgovor := ishodSlanja(status, o.Header()); odgovor != "" {
-			http.SetCookie(o.ResponseWriter, &http.Cookie{
-				Name: predmetakOdgovora + o.oznaka, Value: odgovor, Path: "/", MaxAge: trajanjeOdgovora,
-				Secure: klijentIz(o.r).HTTPS, SameSite: http.SameSiteLaxMode, // čita ga skripta, pa nije HttpOnly
-			})
+			javiOdgovor(o.ResponseWriter, o.r, o.oznaka, odgovor)
 		}
 	}
 	o.ResponseWriter.WriteHeader(status)
@@ -86,8 +106,8 @@ func ishodSlanja(status int, h http.Header) string {
 	return odgovorPrimljeno
 }
 
-// ishodPreusmjeravanja: na prijavu vodi kad je sesija istekla, pa ništa nije
-// spremljeno, a uz error u adresi obrazac se vraća s porukom
+// ishodPreusmjeravanja: kad na prijavu vodi rukovatelj, ne zna se je li prije
+// toga nešto spremio, a uz error u adresi obrazac se vraća s porukom
 func ishodPreusmjeravanja(kamo string) string {
 	u, err := url.Parse(kamo)
 	switch {

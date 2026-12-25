@@ -168,7 +168,8 @@ const UPISANO = "upisano:";
 
 // Svako slanje nosi u adresi svoju oznaku (slanje=…), a program je uz odgovor
 // vrati kolačićem (odgovor_slanja.go). Bez tog kolačića ne zna se je li upisano
-// spremljeno, pa se ne zaboravlja: „1” je primljeno, a „0” odbijeno uz poruku.
+// spremljeno, pa se ne zaboravlja: „1” je primljeno, „0” odbijeno uz poruku, a
+// „2” odbijeno jer je prijava istekla.
 const SLANJE = "gocop_slanje_";
 
 function novaOznakaSlanja() {
@@ -198,7 +199,7 @@ function bezOdgovora(upisano, kljuc) {
   if (!odgovor || odgovor === "0" && !new URLSearchParams(window.location.search).has("error")) return true;
   document.cookie = SLANJE + upisano.slanje + "=; Path=/; Max-Age=0" + (window.location.protocol === "https:" ? "; Secure" : "");
   upisano.slanje = "";
-  upisano.istekla = false;
+  upisano.istekla = odgovor === "2";
   spremisteUpisanog((s) => s.setItem(kljuc, JSON.stringify(upisano)));
   return false;
 }
@@ -391,8 +392,8 @@ function sklopljenTekst(natpis, sadrzaj) {
 
 // Poruke kad program nije potvrdio slanje: nije bilo signala ili je javio kvar.
 // Upisano je možda i spremio, pa ne piše da sigurno nije.
-function mozdaNijeSpremljeno(upisano) {
-  return "Upisano " + kadPoslano(upisano) + " možda nije spremljeno jer program to nije potvrdio. ";
+function nijePotvrdeno(upisano) {
+  return upisano.istekla ? "Upisano nije spremljeno jer te program u međuvremenu odjavio. " : "Upisano " + kadPoslano(upisano) + " možda nije spremljeno jer program to nije potvrdio. ";
 }
 
 function javiPromijenjeno(f, upisano) {
@@ -413,10 +414,10 @@ function javiVraceno(f, upisano, receno, odbaci) {
   if (receno.has(vrsta)) return;
   receno.add(vrsta);
   const greska = document.querySelector("main.main-content > .alert-danger");
-  if (vrsta === "istekla" || vrsta === "bez odgovora") javiPromijenjeno(f, upisano);
-  if (vrsta === "bez odgovora") porukaNaVrhu(mozdaNijeSpremljeno(upisano) + "Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
-  else if (upisano.bezObrasca) porukaNaVrhu("Ovo ranije nije spremljeno. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
-  else if (upisano.istekla) porukaNaVrhu("Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
+  if (vrsta === "istekla" || vrsta === "bez odgovora") {
+    javiPromijenjeno(f, upisano);
+    porukaNaVrhu(nijePotvrdeno(upisano) + "Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
+  } else if (upisano.bezObrasca) porukaNaVrhu("Ovo ranije nije spremljeno. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
   else if (greska) greska.append((/[.!?]\s*$/.test(greska.textContent) ? "" : ".") + " Upisano je vraćeno u obrazac. ", gumbOdbaci(odbaci));
 }
 
@@ -497,7 +498,7 @@ function initZadrziUpisano() {
     // Natrag zna vratiti stranicu iz predmemorije, s tekstom, ali bez ovih provjera
     window.addEventListener("pageshow", (e) => {
       const poslano = e.persisted && procitaj(kljuc);
-      if (poslano && bezOdgovora(poslano, kljuc)) porukaNaVrhu(mozdaNijeSpremljeno(poslano) + "Provjeri ga i pokušaj ponovno.");
+      if (poslano && (bezOdgovora(poslano, kljuc) || poslano.istekla)) porukaNaVrhu(nijePotvrdeno(poslano) + "Provjeri ga i pokušaj ponovno.");
     });
   });
   // što je ostalo pripada drugom obrascu: spremljen je, pa se zaboravlja, osim
