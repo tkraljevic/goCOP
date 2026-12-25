@@ -191,3 +191,73 @@ func TestUvozFirmiMjestoRada(t *testing.T) {
 		t.Fatalf("firma s nepoznatim mjestom rada ipak je promijenjena: %+v (%v)", firme, err)
 	}
 }
+
+// Kad se postojeći zapisi u bazi ne daju pročitati, uvoz mora odmah stati s
+// porukom i ne smije upisivati duplikate niti prešutjeti grešku čitanja.
+func TestUvozGreskaCitanjaZaustavljaUvoz(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "greska-citanja.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "test")
+	sse := service.NewSSEBroker()
+	org := service.NewOrgService(repository.NewOrgRepository(baza, rec), sse)
+	sections := service.NewSectionService(repository.NewSectionRepository(baza, rec), sse)
+	ter := service.NewTerritoryService(repository.NewTerritoryRepository(baza, rec), sections)
+	oh := NewOrgHandler(org, nil, nil, nil, nil, nil, nil, nil)
+	th := NewTerritoriesHandler(ter, nil)
+
+	u := &models.User{ID: uuid.New(), FullName: "Pero Perić"}
+	perms := &models.UserPermissions{IsGlobalAdmin: true, User: *u}
+	ctx := context.Background()
+	if err := org.SaveSector(ctx, perms, &models.Sector{ID: "F", Name: "Sektor F"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := org.SaveArea(ctx, perms, &models.Area{ID: 1, SectorID: "F", Name: "Mali sliv Jedan"}, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := org.SaveContractor(ctx, perms, &models.Contractor{Name: "Probna Gradnja d.o.o.", OIB: "11111111111", Active: true}, []models.ContractorAssignment{{AreaID: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	// Pokvarimo drugi redak u contractors da ListContractors vrati grešku,
+	// dok SaveContractor za prvu firmu i dalje može upisati novi redak.
+	if _, err := baza.Exec(`INSERT INTO contractors (id, name, active, updated_at) VALUES ('los-red', 'Kvarna', 'nije-broj', '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	csvFirme := "Naziv;Kratki naziv;OIB;Adresa;Telefon;E-pošta;Osoba za obranu;Gdje radi;Aktivan;Napomena\n" +
+		"Probna Gradnja d.o.o.;Probna;11111111111;Ulica 1;031/000-010;a@primjer.hr;Ivan;BP 1;da;\n"
+	loc := posaljiCSVZaTest(t, oh.HandleImportContractorsCSV, "/firme/uvoz", "", csvFirme, u, perms)
+	if !strings.Contains(loc, "error=") || !strings.Contains(loc, "Uvoz je zaustavljen") {
+		t.Fatalf("uvoz firmi nije zaustavljen pri grešci čitanja: %s", loc)
+	}
+	var brojFirmi int
+	if err := baza.QueryRow(`SELECT COUNT(*) FROM contractors WHERE oib = '11111111111'`).Scan(&brojFirmi); err != nil || brojFirmi != 1 {
+		t.Fatalf("firma je upisana dvaput: broj=%d (%v)", brojFirmi, err)
+	}
+
+	// Područja i sektori: greška čitanja postojećeg zaustavlja uvoz
+	if _, err := baza.Exec(`ALTER TABLE areas RENAME TO areas_priv`); err != nil {
+		t.Fatal(err)
+	}
+	loc = posaljiCSVZaTest(t, oh.HandleImportCSV, "/organizacija/uvoz", "podrucja", "Sektor;BP;Naziv\nF;1;Mali sliv\n", u, perms)
+	if !strings.Contains(loc, "error=") || !strings.Contains(loc, "Uvoz je zaustavljen") {
+		t.Fatalf("uvoz područja nije zaustavljen pri grešci čitanja: %s", loc)
+	}
+	if _, err := baza.Exec(`ALTER TABLE sectors RENAME TO sectors_priv`); err != nil {
+		t.Fatal(err)
+	}
+	loc = posaljiCSVZaTest(t, oh.HandleImportCSV, "/organizacija/uvoz", "sektori", "Oznaka;Naziv\nF;Sektor F\n", u, perms)
+	if !strings.Contains(loc, "error=") || !strings.Contains(loc, "Uvoz je zaustavljen") {
+		t.Fatalf("uvoz sektora nije zaustavljen pri grešci čitanja: %s", loc)
+	}
+
+	// Naselja: greška čitanja općine zaustavlja uvoz
+	if _, err := baza.Exec(`ALTER TABLE municipalities RENAME TO municipalities_priv`); err != nil {
+		t.Fatal(err)
+	}
+	loc = posaljiCSVZaTest(t, th.HandleImportTerritoriesCSV, "/territories/uvoz", "naselja", "Broj;Grad/općina broj;Grad/općina;Županija broj;Županija;Naziv\n;1;Opcina;0;;Novo Selo\n", u, perms)
+	if !strings.Contains(loc, "error=") || !strings.Contains(loc, "Uvoz je zaustavljen") {
+		t.Fatalf("uvoz naselja nije zaustavljen pri grešci čitanja općine: %s", loc)
+	}
+}

@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -363,34 +364,19 @@ func (h *OrgHandler) HandleImportCSV(w http.ResponseWriter, r *http.Request) {
 	var added, updated int
 	var errs []string
 	for i, row := range rows {
-		var err error
-		switch kind {
-		case "podrucja":
-			id, _ := strconv.Atoi(cell(row, 1))
-			existing, _ := h.org.GetArea(ctx, id)
-			a := podrucjeIzCSV(row, existing)
-			if err = h.org.SaveArea(ctx, perms, a, existing == nil); err == nil {
-				if existing == nil {
-					added++
-				} else {
-					updated++
-				}
-			}
-		default:
-			level, _ := strconv.Atoi(cell(row, 7))
-			s := &models.Sector{ID: cell(row, 0), Name: cell(row, 1), VgoName: cell(row, 2), CenterCop: cell(row, 3),
-				Address: cell(row, 4), Phone: cell(row, 5), Email: cell(row, 6), Level: level, VgoPhone: cell(row, 8)}
-			existing, _ := h.org.GetSector(ctx, strings.ToUpper(s.ID))
-			if err = h.org.SaveSector(ctx, perms, s, existing == nil); err == nil {
-				if existing == nil {
-					added++
-				} else {
-					updated++
-				}
-			}
+		isNew, errCitanja, err := h.uveziRedakOrg(ctx, perms, kind, row)
+		if errCitanja != nil {
+			redirectWith(w, r, "/organizacija", "error", "Uvoz je zaustavljen: postojeći podaci se nisu mogli pročitati.")
+			return
 		}
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("redak %d: %s", i+1, err.Error()))
+			continue
+		}
+		if isNew {
+			added++
+		} else {
+			updated++
 		}
 	}
 	msg := fmt.Sprintf("Uvoz: novih %d, osvježenih %d.", added, updated)
@@ -399,6 +385,26 @@ func (h *OrgHandler) HandleImportCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirectWith(w, r, "/organizacija", "success", msg)
+}
+
+func (h *OrgHandler) uveziRedakOrg(ctx context.Context, perms *models.UserPermissions, kind string, row []string) (isNew bool, errCitanja, errSpremanja error) {
+	if kind == "podrucja" {
+		id := atoi(cell(row, 1))
+		existing, err := h.org.GetArea(ctx, id)
+		if err != nil {
+			return false, err, nil
+		}
+		a := podrucjeIzCSV(row, existing)
+		return existing == nil, nil, h.org.SaveArea(ctx, perms, a, existing == nil)
+	}
+	level := atoi(cell(row, 7))
+	s := &models.Sector{ID: cell(row, 0), Name: cell(row, 1), VgoName: cell(row, 2), CenterCop: cell(row, 3),
+		Address: cell(row, 4), Phone: cell(row, 5), Email: cell(row, 6), Level: level, VgoPhone: cell(row, 8)}
+	existing, err := h.org.GetSector(ctx, strings.ToUpper(s.ID))
+	if err != nil {
+		return false, err, nil
+	}
+	return existing == nil, nil, h.org.SaveSector(ctx, perms, s, existing == nil)
 }
 
 // ShowContractors je registar licenciranih firmi kao vlastita stranica pod Registrima
@@ -492,13 +498,10 @@ func (h *OrgHandler) HandleImportContractorsCSV(w http.ResponseWriter, r *http.R
 		rows = rows[1:]
 	}
 	ctx := r.Context()
-	postojece, _ := h.org.ListContractors(ctx)
-	poOIB, poNazivu := map[string]models.Contractor{}, map[string]models.Contractor{}
-	for _, c := range postojece {
-		if c.OIB != "" {
-			poOIB[c.OIB] = c
-		}
-		poNazivu[strings.ToLower(strings.TrimSpace(c.Name))] = c
+	poOIB, poNazivu, err := h.indeksFirmi(ctx)
+	if err != nil {
+		redirectWith(w, r, "/administracija/uvozi", "error", "Uvoz je zaustavljen: postojeće firme se nisu mogle pročitati.")
+		return
 	}
 
 	var added, updated int
@@ -537,6 +540,21 @@ func (h *OrgHandler) HandleImportContractorsCSV(w http.ResponseWriter, r *http.R
 		return
 	}
 	redirectWith(w, r, "/administracija/uvozi", "success", msg)
+}
+
+func (h *OrgHandler) indeksFirmi(ctx context.Context) (poOIB, poNazivu map[string]models.Contractor, err error) {
+	postojece, err := h.org.ListContractors(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	poOIB, poNazivu = map[string]models.Contractor{}, map[string]models.Contractor{}
+	for _, c := range postojece {
+		if c.OIB != "" {
+			poOIB[c.OIB] = c
+		}
+		poNazivu[strings.ToLower(strings.TrimSpace(c.Name))] = c
+	}
+	return poOIB, poNazivu, nil
 }
 
 func pronadjiFirmu(c *models.Contractor, poOIB, poNazivu map[string]models.Contractor) *models.Contractor {

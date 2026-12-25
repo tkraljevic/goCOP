@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -124,10 +125,9 @@ func (h *TerritoriesHandler) HandleImportTerritoriesCSV(w http.ResponseWriter, r
 		case "naselja":
 			s := &models.Settlement{ID: id, MunicipalityID: atoi(cell(row, 1)), CountyID: atoi(cell(row, 3)),
 				Name: cell(row, 5), PostalCode: cell(row, 6), Population: atoi(cell(row, 7))}
-			if s.CountyID == 0 && s.MunicipalityID > 0 {
-				if m, e := h.territoryService.GetMunicipalityByID(ctx, s.MunicipalityID); e == nil && m != nil {
-					s.CountyID = m.CountyID
-				}
+			if errCitanja := h.dopuniZupanijuNaselja(ctx, s); errCitanja != nil {
+				redirectWith(w, r, "/territories", "error", "Uvoz je zaustavljen: postojeći podaci se nisu mogli pročitati.")
+				return
 			}
 			if id > 0 {
 				err = h.territoryService.UpdateSettlement(ctx, perms, s)
@@ -163,4 +163,18 @@ func (h *TerritoriesHandler) HandleImportTerritoriesCSV(w http.ResponseWriter, r
 		return
 	}
 	redirectWith(w, r, "/territories", "success", msg)
+}
+
+func (h *TerritoriesHandler) dopuniZupanijuNaselja(ctx context.Context, s *models.Settlement) error {
+	if s.CountyID != 0 || s.MunicipalityID <= 0 {
+		return nil
+	}
+	m, err := h.territoryService.GetMunicipalityByID(ctx, s.MunicipalityID)
+	if err != nil {
+		return err
+	}
+	if m != nil {
+		s.CountyID = m.CountyID
+	}
+	return nil
 }
