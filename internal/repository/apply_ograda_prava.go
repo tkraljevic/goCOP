@@ -585,8 +585,9 @@ func (p PromjenaPrava) MijenjaLozinku() bool {
 // PromjenePrava su primljene promjene prava: one koje čekaju i zadnje
 // odluke, najnovije prvo. Promjena koja čeka, a zapis je u međuvremenu dobio
 // noviju verziju, nosi Zadnja = false. Iza onih koje čekaju idu zakašnjele
-// (Kasna), na računalu koje je odlučilo prije nego što su stigle.
-func PromjenePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, odluka int) (ceka, odluke []PromjenaPrava, err error) {
+// (Kasna), na računalu koje je odlučilo prije nego što su stigle ili je poslije
+// te odluke preuzelo ključ mreže (gledateljKasnih).
+func PromjenePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze, odluka int) (ceka, odluke []PromjenaPrava, err error) {
 	ceka, err = citajPromjenePrava(ctx, baza, `p.stanje = ? ORDER BY p.version_id DESC`, PravaCeka)
 	if err != nil {
 		return nil, nil, err
@@ -600,7 +601,7 @@ func PromjenePrava(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, odlu
 			err = errors.Join(err, e)
 		}
 	}
-	kasne, errKasne := kasnePromjeneBaze(ctx, baza, rec, kljuc)
+	kasne, errKasne := kasnePromjeneBaze(ctx, baza, rec, potpis, kljuc)
 	ceka = append(ceka, kasne...)
 	odluke, e := citajPromjenePrava(ctx, baza, `p.stanje IN (?, ?) AND p.odluceno IS NOT NULL AND p.preneseno = 0
 		ORDER BY p.odluceno DESC LIMIT ?`, PravaPotvrdeno, PravaOdbijeno, odluka)

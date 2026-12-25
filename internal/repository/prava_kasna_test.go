@@ -450,9 +450,57 @@ func TestKasnaUzDvaKljuca(t *testing.T) {
 	if c := cekaju(t, k); len(c) != 0 {
 		t.Errorf("na računalu koje nije odlučilo stoji %+v", c)
 	}
+	if naUredu, naK := m.cekajuUzKljuc(t, ured), m.cekajuUzKljuc(t, k); len(naUredu) != 1 || len(naK) != 0 {
+		t.Errorf("uz ključ na oba računala: na onom koje je odlučilo %d, na drugom %d", len(naUredu), len(naK))
+	}
 	m.izmijeniNa(t, k, u.ID, func(u *models.User) { u.IsGlobalAdmin = false })
 	razmijeniKanalom(t, m.sva())
 	m.istoNaSvima(t, "poslije oduzimanja", u, map[string]string{"is_global_admin": "0", "password_hash": "nova"})
+}
+
+// cekajuUzKljuc su promjene koje čekaju na računalu c dok ono drži ključ mreže
+func (m mrezaRacunala) cekajuUzKljuc(t *testing.T, c *cvor) []PromjenaPrava {
+	t.Helper()
+	ceka, _, err := PromjenePrava(ctxRaz, c.db, c.rec, m.potpis, 10)
+	nuzno(t, err)
+	return ceka
+}
+
+// Računalo koje je preuzelo ključ mreže vidi zakašnjelo oduzimanje i kad je
+// prije njega odlučilo drugo računalo, i smije ga provesti ili odbiti.
+func TestKasnaNakonSelidbeKljuca(t *testing.T) {
+	for naziv, s := range map[string]struct {
+		odluka    func(context.Context, *sql.DB, *ledger.Recorder, PotpisMreze, string, string) error
+		zastavica string
+	}{"provedi": {PotvrdiPromjenuPrava, "0"}, "odbij": {OdbijPromjenuPrava, "1"}} {
+		t.Run(naziv, func(t *testing.T) {
+			m, k, laptop, ured := mrezaSUpravom(t)
+			u := noviAdmin("iva.ivic")
+			nuzno(t, m.racuni(k).CreateUser(&u, nil))
+			razmijeniKanalom(t, m.sva())
+			m.izmijeniNa(t, laptop, u.ID, func(u *models.User) { u.IsGlobalAdmin = false })
+			nuzno(t, m.racuni(k).ChangePassword(u.ID, "nova"))
+			novaMilisekunda()
+			razmijeniKanalom(t, []*cvor{k, ured})
+			_, err := PotpisiStanjePrava(ctxRaz, ured.db, ured.rec, m.potpis) // ured je preuzeo ključ
+			nuzno(t, err)
+			razmijeniKanalom(t, []*cvor{laptop, ured})
+			pokreniIznova(t, ured)
+			if n := len(cekaju(t, ured)); n != 0 {
+				t.Errorf("bez ključa mreže na popisu stoji %d promjena", n)
+			}
+			cc := m.cekajuUzKljuc(t, ured)
+			if len(cc) != 1 || !cc[0].Kasna || cc[0].Provodi != opisOduzetaZastavica {
+				t.Fatalf("na računalu koje je preuzelo ključ stoji %+v", cc)
+			}
+			nuzno(t, s.odluka(ctxRaz, ured.db, ured.rec, m.potpis, cc[0].VersionID, tkoOdlucuje))
+			if cc = m.cekajuUzKljuc(t, ured); len(cc) != 0 {
+				t.Errorf("poslije odluke još stoji %+v", cc)
+			}
+			razmijeniKanalom(t, m.sva())
+			m.istoNaSvima(t, naziv, u, map[string]string{"is_global_admin": s.zastavica, "password_hash": "nova"})
+		})
+	}
 }
 
 // Dok o istom računu čeka druga promjena, zakašnjelo oduzimanje se ne provodi.
@@ -499,11 +547,11 @@ func TestKasnaGreskaIdeDalje(t *testing.T) {
 		}
 		return nil
 	}))
-	if ceka, _, err := PromjenePrava(ctxRaz, k.db, k.rec, 10); err == nil {
+	if ceka, _, err := PromjenePrava(ctxRaz, k.db, k.rec, nil, 10); err == nil {
 		t.Errorf("popis bez greške, a računi se ne daju pročitati: %+v", ceka)
 	}
 	nuzno(t, k.db.Close())
-	if _, err := kasnePromjeneBaze(ctxRaz, k.db, k.rec, m.potpis.kljuc.Public); err == nil {
+	if _, err := kasnePromjeneBaze(ctxRaz, k.db, k.rec, nil, m.potpis.kljuc.Public); err == nil {
 		t.Error("popis bez greške, a baza je zatvorena")
 	}
 }

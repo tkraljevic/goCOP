@@ -92,7 +92,7 @@ func zastavica(t *testing.T, s *Service, id uuid.UUID) bool {
 
 func cekaNa(t *testing.T, s *Service) []repository.PromjenaPrava {
 	t.Helper()
-	ceka, _, err := repository.PromjenePrava(ctxRub, s.db, s.rec, 10)
+	ceka, _, err := repository.PromjenePrava(ctxRub, s.db, s.rec, nil, 10)
 	if err != nil {
 		t.Fatal(err)
 	}

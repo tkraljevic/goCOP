@@ -428,7 +428,7 @@ func uSavepointu(ctx context.Context, tx *sql.Tx, f func() error, neuspjeh func(
 // drugdje čekala kao nova promjena i poništila odluku. Potvrda zakašnjelog
 // oduzimanja provodi ga novom izmjenom (provediOduzimanje).
 func odluciKljucem(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, versionID, tko, stanje string) error {
-	p, err := promjenaZaOdluku(ctx, tx, rec, versionID)
+	p, err := promjenaZaOdluku(ctx, tx, rec, potpis, versionID)
 	if err != nil {
 		return err
 	}

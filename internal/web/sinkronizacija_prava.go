@@ -104,7 +104,7 @@ func (h *SyncHandler) dodajPrava(r *http.Request, data *SyncPageData) {
 	// bez ključa mreže stranica kaže gdje se odlučuje (Nacin), bez gumba
 	p.Nacin = nacin
 	p.Nudi = p.Zabrana == "" && err == nil && nacin != repository.OdlukaDrugdje
-	ceka, odluke, e := repository.PromjenePrava(r.Context(), h.prava.baza(), h.prava.rec, odlukaPravaNaStranici)
+	ceka, odluke, e := repository.PromjenePrava(r.Context(), h.prava.baza(), h.prava.rec, h.prava.potpis, odlukaPravaNaStranici)
 	prijelaz, ep := repository.PrijelazCeka(r.Context(), h.prava.baza(), h.prava.potpis)
 	if err = errors.Join(err, e, ep); err != nil {
 		p.Greska = "Promjene prava nisu pročitane: " + err.Error()
@@ -148,7 +148,7 @@ var errStigloJos = errors.New("popis oduzimanja za taj račun u međuvremenu se 
 // od onoga što je stranica pokazala, npr. jer je razmjenom stiglo još jedno
 // oduzimanje istog računa
 func (p *potvrdePrava) kaoNaStranici(r *http.Request, id string) error {
-	ceka, _, err := repository.PromjenePrava(r.Context(), p.baza(), p.rec, 0)
+	ceka, _, err := repository.PromjenePrava(r.Context(), p.baza(), p.rec, p.potpis, 0)
 	for _, c := range ceka {
 		if err == nil && c.VersionID == id && c.Provodi != r.FormValue("provodi") {
 			err = errStigloJos

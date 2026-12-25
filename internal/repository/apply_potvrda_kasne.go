@@ -4,8 +4,9 @@ package repository
 // promjenom prava tek kad je računalo s ključem mreže o istom računu ili
 // dužnosti već potpisalo kasniju odluku. Ta odluka vrijedi, a zakašnjela je
 // promjena zamijenjena čim stigne. Administrator za nju nije znao kad je
-// odlučivao, pa je na tom računalu ostaje na popisu, s napomenom da nije
-// provedena, dok je ne odbije ili dok se ne provede.
+// odlučivao, pa na tom računalu, i na onom koje je poslije preuzelo ključ,
+// ostaje na popisu, s napomenom da nije provedena, dok je ne odbije ili dok se
+// ne provede.
 //
 // Izračun prava (apply_potvrda_stanje.go) se zbog toga ne mijenja. Oduzimanje
 // se provodi novom izmjenom na računalu s ključem, koja mijenja samo ono što se
@@ -17,6 +18,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"database/sql"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -41,7 +43,7 @@ func promjeneIz(tekst string) []string { return strings.Split(tekst, razmakPromj
 
 // kasnePromjeneBaze su zakašnjele promjene za stranicu, najnovija prva; izvan
 // mreže (bez ključa mreže) ih nema
-func kasnePromjeneBaze(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, kljuc ed25519.PublicKey) ([]PromjenaPrava, error) {
+func kasnePromjeneBaze(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, potpis PotpisMreze, kljuc ed25519.PublicKey) ([]PromjenaPrava, error) {
 	if kljuc == nil {
 		return nil, nil
 	}
@@ -50,23 +52,49 @@ func kasnePromjeneBaze(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, 
 		return nil, err
 	}
 	defer tx.Rollback()
-	return kasnePromjene(ctx, tx, rec, kljuc)
+	return kasnePromjene(ctx, tx, rec, potpis, kljuc)
 }
 
-// kasnePromjene su zamijenjene promjene koje su stigle nakon odluke ovog
-// računala koja ih je zamijenila, a površina ih još nema. Red kojim je što
+// gledateljKasnih kaže čije su odluke za zakašnjele promjene mjerodavne na
+// ovom računalu: vlastite, a na računalu koje drži ključ mreže i odluke drugih
+// računala koje je imalo prije svog prvog potpisa. Njih je donijelo računalo
+// koje je ključ držalo prije ovog, pa bi zakašnjele promjene inače ostale bez
+// ikoga tko o njima smije odlučiti. Kad ključ drže dva računala, odluku drugoga
+// koja stigne poslije gleda to drugo.
+type gledateljKasnih struct {
+	kljuc ed25519.PublicKey
+	cvor  string
+	prije int64 // redak knjige prvog vlastitog potpisa; 0 bez ključa mreže
+}
+
+func noviGledateljKasnih(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, kljuc ed25519.PublicKey) (gledateljKasnih, error) {
+	g := gledateljKasnih{kljuc: kljuc, cvor: rec.Cvor()}
+	if !drziKljuc(potpis) {
+		return g, nil
+	}
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(MIN(rowid), ?) FROM record_versions WHERE entity = ? AND node_id = ?`,
+		int64(math.MaxInt64), EntityPotvrdePrava, g.cvor).Scan(&g.prije)
+	return g, err
+}
+
+// kasnePromjene su zamijenjene promjene koje su stigle nakon odluke koja ih je
+// zamijenila (gledateljKasnih), a površina ih još nema. Red kojim je što
 // stiglo je red upisa u knjigu (rowid), pa ne ovisi o satu.
-func kasnePromjene(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, kljuc ed25519.PublicKey) ([]PromjenaPrava, error) {
-	sve, err := citajPromjenePrava(ctx, tx, `p.stanje = ? AND EXISTS (
-		SELECT 1 FROM record_versions o JOIN record_versions v ON v.version_id = p.version_id
-		WHERE o.entity = ? AND o.entity_id >= p.entity || ':' || p.entity_id || ':' AND o.entity_id < p.entity || ':' || p.entity_id || ';'
-			AND o.node_id = ? AND o.rowid < v.rowid) ORDER BY p.version_id DESC`,
-		PravaZamijenjeno, EntityPotvrdePrava, rec.Cvor())
+func kasnePromjene(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, kljuc ed25519.PublicKey) ([]PromjenaPrava, error) {
+	g, err := noviGledateljKasnih(ctx, tx, rec, potpis, kljuc)
+	var sve []PromjenaPrava
+	if err == nil {
+		sve, err = citajPromjenePrava(ctx, tx, `p.stanje = ? AND EXISTS (
+			SELECT 1 FROM record_versions o JOIN record_versions v ON v.version_id = p.version_id
+			WHERE o.entity = ? AND o.entity_id >= p.entity || ':' || p.entity_id || ':' AND o.entity_id < p.entity || ':' || p.entity_id || ';'
+				AND (o.node_id = ? OR o.rowid < ?) AND o.rowid < v.rowid) ORDER BY p.version_id DESC`,
+			PravaZamijenjeno, EntityPotvrdePrava, g.cvor, g.prije)
+	}
 	var out []PromjenaPrava
 	for _, p := range sve {
 		var ostaje []string
 		if err == nil {
-			ostaje, err = neprovedeno(ctx, tx, rec, kljuc, p)
+			ostaje, err = g.neprovedeno(ctx, tx, p)
 		}
 		if err == nil && len(ostaje) > 0 {
 			p.Promjene, p.Kasna = strings.Join(ostaje, razmakPromjena), true
@@ -153,8 +181,8 @@ func (r *oduzimanjaRacuna) ima(opis string) bool {
 // neprovedeno je što od zamijenjene promjene p još ne vrijedi, opisano prema
 // sadašnjem stanju, a o čemu ovdje nije odlučeno otkad je stigla; prazno kad je stigla prije odluke koja ju je
 // zamijenila, jer je tada bila na popisu
-func neprovedeno(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, kljuc ed25519.PublicKey, p PromjenaPrava) ([]string, error) {
-	prije, poslije, err := potvrdeIza(ctx, tx, rec, kljuc, p)
+func (g gledateljKasnih) neprovedeno(ctx context.Context, tx *sql.Tx, p PromjenaPrava) ([]string, error) {
+	prije, poslije, err := g.potvrdeIza(ctx, tx, p)
 	if err != nil || len(prije) == 0 {
 		return nil, err
 	}
@@ -193,19 +221,19 @@ func bezPrenesene(ctx context.Context, tx *sql.Tx, p PromjenaPrava, promjene []s
 	return promjene, err
 }
 
-// potvrdeIza su potvrde ovog računala koje u redoslijedu stoje iza promjene p:
+// potvrdeIza su mjerodavne potvrde koje u redoslijedu stoje iza promjene p:
 // one koje su u knjizi bile prije nego što je stigla i one upisane poslije
-func potvrdeIza(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, kljuc ed25519.PublicKey, p PromjenaPrava) (prije, poslije []razmjena.PotvrdaPrava, err error) {
+func (g gledateljKasnih) potvrdeIza(ctx context.Context, tx *sql.Tx, p PromjenaPrava) (prije, poslije []razmjena.PotvrdaPrava, err error) {
 	od := razmjena.PrefiksPotvrda(p.Entitet, p.Zapis)
 	do := od[:len(od)-1] + ";" // kao u valjaneOdluke
 	err = citajRedove(ctx, tx, `SELECT o.version_id, o.payload, o.rowid < v.rowid
 		FROM record_versions o JOIN record_versions v ON v.version_id = ?
-		WHERE o.entity = ? AND o.entity_id >= ? AND o.entity_id < ? AND o.node_id = ?`,
-		[]any{p.VersionID, EntityPotvrdePrava, od, do, rec.Cvor()}, func(rows *sql.Rows) error {
+		WHERE o.entity = ? AND o.entity_id >= ? AND o.entity_id < ? AND (o.node_id = ? OR o.rowid < ?)`,
+		[]any{p.VersionID, EntityPotvrdePrava, od, do, g.cvor, g.prije}, func(rows *sql.Rows) error {
 			var id, sadrzaj string
 			var ranije bool
 			err := rows.Scan(&id, &sadrzaj, &ranije)
-			d, ok := procitajOdluku(id, sadrzaj, kljuc)
+			d, ok := procitajOdluku(id, sadrzaj, g.kljuc)
 			switch {
 			case err != nil || !ok || d.Odluka != razmjena.OdlukaPotvrdeno || mjestoOdluke(d) <= p.VersionID:
 				return err
@@ -235,12 +263,12 @@ func vrstaPromjene(opis string) string {
 
 // promjenaZaOdluku je promjena o kojoj se na računalu s ključem mreže može
 // odlučiti: ona koja čeka ili zakašnjela
-func promjenaZaOdluku(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, versionID string) (PromjenaPrava, error) {
+func promjenaZaOdluku(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, versionID string) (PromjenaPrava, error) {
 	nadjene, err := citajPromjenePrava(ctx, tx, `p.version_id = ? AND p.stanje = ?`, versionID, PravaCeka)
 	if err == nil && len(nadjene) == 0 {
 		var kljuc ed25519.PublicKey
 		if kljuc, err = kljucMreze(ctx, tx); err == nil {
-			nadjene, err = kasnePromjene(ctx, tx, rec, kljuc)
+			nadjene, err = kasnePromjene(ctx, tx, rec, potpis, kljuc)
 			nadjene = slices.DeleteFunc(nadjene, func(p PromjenaPrava) bool { return p.VersionID != versionID })
 		}
 	}

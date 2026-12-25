@@ -120,7 +120,7 @@ func potvrdeUKnjizi(t *testing.T, c *cvor, id string) []razmjena.PotvrdaPrava {
 // zadnjeOdluke su zadnje odluke na računalu c
 func zadnjeOdluke(t *testing.T, c *cvor) []PromjenaPrava {
 	t.Helper()
-	_, odluke, err := PromjenePrava(ctxRaz, c.db, c.rec, 10)
+	_, odluke, err := PromjenePrava(ctxRaz, c.db, c.rec, nil, 10)
 	nuzno(t, err)
 	return odluke
 }
