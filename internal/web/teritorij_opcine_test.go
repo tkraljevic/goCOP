@@ -79,3 +79,52 @@ func TestTeritorijPreklopnikNaUskomZaslonu(t *testing.T) {
 		t.Error("u stilovima nedostaje pravilo za gumbe preklopnika .dio-glava .prikaz-preklopnik .btn na uskom zaslonu")
 	}
 }
+
+// Izbornik CSV na Teritoriju mora se otvarati prema unutra (right: 0) da ne
+// izlazi preko desnog ruba ni kad je zadnji ni kad iza njega stoji drugi gumb;
+// kartice na Novom očitanju moraju imati pravilo za uski zaslon da kartica
+// „Protok” ne bude odrezana na 375 px.
+func TestIzbornikCSVIUskiObrazacOcitanja(t *testing.T) {
+	for _, admin := range []bool{false, true} {
+		html := iscrtajStranicu(t, "territories.html", TerritoriesPageData{
+			Permissions: &models.UserPermissions{IsGlobalAdmin: admin},
+		})
+		for _, mora := range []string{`<details class="ocitanja-izbor org-csv">`, `<div class="org-csv-ploca">`, `Županije</a>`} {
+			if !strings.Contains(html, mora) {
+				t.Errorf("Teritorij (admin=%v): nema %q", admin, mora)
+			}
+		}
+	}
+	ocitanjeHTML := iscrtaj(t, "reading_form.html", ReadingFormData{
+		CurrentUser: &models.User{FullName: "Pero Perić"},
+		Permissions: &models.UserPermissions{},
+		Reading:     &models.Reading{},
+		GaugeName:   "Primjerovo",
+	})
+	for _, mora := range []string{`<div class="kartice"`, `Vodostaj</button>`, `Temperatura</button>`, `Protok</button>`} {
+		if !strings.Contains(ocitanjeHTML, mora) {
+			t.Errorf("Novo očitanje: nema %q", mora)
+		}
+	}
+
+	cssBytes, err := os.ReadFile("../../web/static/css/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(cssBytes)
+	if strings.Contains(css, ".org-csv-ploca { position: absolute; top: 100%; left: 0;") {
+		t.Error("izbornik CSV i dalje je usidren ulijevo (.org-csv-ploca { ... left: 0; }) pa izlazi preko desnog ruba")
+	}
+	for _, pravilo := range []string{
+		".org-csv-ploca { position: absolute; top: 100%; right: 0; left: auto;",
+		".dio-glava .page-actions { position: relative; }",
+		".dio-glava .org-csv { position: static; }",
+		".dio-glava .org-csv-ploca { left: 0; right: 0; width: auto; }",
+		".kartice { flex-wrap: wrap;",
+		".kartica-gumb { flex: 1 1 auto;",
+	} {
+		if !strings.Contains(css, pravilo) {
+			t.Errorf("u stilovima nedostaje pravilo %q", pravilo)
+		}
+	}
+}
