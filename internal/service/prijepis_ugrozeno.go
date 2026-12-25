@@ -30,23 +30,24 @@ type dioZupanije struct {
 	rep   string
 }
 
-func dijeloviPoZupanijama(tekst string) []dioZupanije {
+func dijeloviPoZupanijama(tekst string) (prije string, dijelovi []dioZupanije) {
 	mjesta := reZupanija.FindAllStringSubmatchIndex(tekst, -1)
 	if len(mjesta) == 0 {
-		return nil
+		return "", nil
 	}
-	out := make([]dioZupanije, 0, len(mjesta))
+	prije = tekst[:mjesta[0][0]]
+	dijelovi = make([]dioZupanije, 0, len(mjesta))
 	for i, m := range mjesta {
 		kraj := len(tekst)
 		if i+1 < len(mjesta) {
 			kraj = mjesta[i+1][0]
 		}
-		out = append(out, dioZupanije{
+		dijelovi = append(dijelovi, dioZupanije{
 			naziv: ocisti(tekst[m[2]:m[3]]),
 			rep:   tekst[m[1]:kraj],
 		})
 	}
-	return out
+	return prije, dijelovi
 }
 
 func nadjiZupaniju(counties []models.County, naziv string) *models.County {
@@ -116,11 +117,12 @@ func (s *TerritoryService) RazrijesiUgrozeno(ctx context.Context, tekst string) 
 		return out, nil
 	}
 
-	dijelovi := dijeloviPoZupanijama(tekst)
+	prije, dijelovi := dijeloviPoZupanijama(tekst)
 	if len(dijelovi) == 0 {
 		out.Poruka = "u zapisu nema županije, pa se naselja nemaju uz što vezati"
 		return out, nil
 	}
+	out.Nerazrijeseno = append(out.Nerazrijeseno, imena(prije)...)
 
 	counties, err := s.ListCounties(ctx)
 	if err != nil {

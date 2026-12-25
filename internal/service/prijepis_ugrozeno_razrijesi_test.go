@@ -191,4 +191,16 @@ func TestRazrijesiUgrozenoDvijeZupanije(t *testing.T) {
 	if !reflect.DeepEqual(p3.Nerazrijeseno, []string{"Neko Selo"}) {
 		t.Errorf("djelomično poznata: nerazriješeno %v", p3.Nerazrijeseno)
 	}
+
+	// Naselja napisana ispred prve županije moraju ući u Nerazrijeseno umjesto da nestanu
+	p4, err := svc.RazrijesiUgrozeno(context.Background(), "Zaboravljeno, Usputno; **Primjerska**; Primjerovo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := vezeUgrozenog(p4); !reflect.DeepEqual(got, []string{"1/10/100"}) {
+		t.Errorf("ispred prve županije: veze %v", got)
+	}
+	if !reflect.DeepEqual(p4.Nerazrijeseno, []string{"Zaboravljeno", "Usputno"}) {
+		t.Errorf("ispred prve županije: nerazriješeno %v, očekivano [Zaboravljeno Usputno]", p4.Nerazrijeseno)
+	}
 }
