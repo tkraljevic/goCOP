@@ -594,18 +594,13 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	autoSyncValue := cfg.AutoSyncDuration()
 	autoSync := &autoSyncValue
 
-	if err := zaprekaUvozuBP16(z, cfg.DB, cfg.Addr, cfg.Sync.ExchangePort); err != nil {
-		log.Printf("Uvoz iz BP16 nije pokrenut: %v", err)
-		return 1
-	}
-
 	// Postojeći čvor bez ključa ne kreće: novi ključ bio bi novi identitet,
 	// koji upareni čvorovi odbijaju (kućni server, 5. 10. 2026.). Ne kreće ni
 	// baza pokrenuta s drugim imenom protokola mreže od onog pod kojim je
 	// ušla u mrežu. Provjera samo čita bazu, prije nego što se išta zapiše.
 	// Pod Postavom odbijeni čvor čeka da ga ona zaustavi, da ga ne zamijeni
-	// prethodnim izdanjem.
-	if err := provjeriPokretanje(cfg, cfgFrom, z.noviKljucCvora); err != nil {
+	// prethodnim izdanjem. Uvoz iz BP16 prije toga provjeri smije li krenuti.
+	if err := provjeriPokretanjeIliUvoz(z, cfg, cfgFrom); err != nil {
 		return odbijPokretanje(ctx, z.podPostavom, cfg.Addr, err, ulaz)
 	}
 

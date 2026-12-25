@@ -5,7 +5,8 @@
 // Kad BP16 prestane, briše se:
 //   - ova datoteka, njezini testovi i paket internal/importer/bp16;
 //   - u main.go polje zastaviceBP16 u zastavice, poziv dodajZastaviceBP16 u
-//     procitajZastavice te zaprekaUvozuBP16 i uvjet s uveziBP16 u run;
+//     procitajZastavice te uvjet s uveziBP16 u run, koji umjesto
+//     provjeriPokretanjeIliUvoz opet zove provjeriPokretanje;
 //   - web.PDFPrijaveRekonstrukcija (internal/web/prijava_pdf.go), jer ga zove
 //     samo uvoz prijava;
 //   - internal/repository/reading_uvoz_preko_objekta.go i njegov test;
@@ -45,6 +46,7 @@ import (
 	"strings"
 	"time"
 
+	"gocop/internal/config"
 	"gocop/internal/importer/bp16"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
@@ -104,6 +106,15 @@ func zaprekaUvozuBP16(z zastavice, baza, addr string, razmjena int) error {
 		return fmt.Errorf("program na ovom računalu radi (%s). Zaustavi ga, pa pokreni naredbu ponovno", addr)
 	}
 	return nil
+}
+
+// provjeriPokretanjeIliUvoz je provjera prije otvaranja baze: uvozu iz BP16
+// prvo zaprekaUvozuBP16, a svakom pokretanju provjeriPokretanje
+func provjeriPokretanjeIliUvoz(z zastavice, cfg config.Config, cfgFrom string) error {
+	if err := zaprekaUvozuBP16(z, cfg.DB, cfg.Addr, cfg.Sync.ExchangePort); err != nil {
+		return fmt.Errorf("uvoz iz BP16 nije pokrenut: %w", err)
+	}
+	return provjeriPokretanje(cfg, cfgFrom, z.noviKljucCvora)
 }
 
 // ovisnostiUvozaBP16 su baza, knjiga, čvor i repozitoriji koje uvoz iz BP16

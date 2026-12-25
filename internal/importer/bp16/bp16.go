@@ -437,6 +437,36 @@ func sourceFor(note string) string {
 	return models.ReadingSourceManual
 }
 
+// novaLetva upisuje letvu koje u registru nema. Vraća nil kad se njezina
+// očitanja preskaču: uvoz joj ne zna naziv ili ju je netko u goCOP-u obrisao.
+func novaLetva(ctx context.Context, deps Deps, rep *Report, spec stationSpec, naziv string, logf func(string, ...any)) (*models.Station, error) {
+	if spec.Name == "" {
+		logf("Uvoz BP16: postaja „%s“ (%s) ne postoji u registru — očitanja se preskaču", naziv, spec.Code)
+		return nil, nil
+	}
+	st := &models.Station{
+		ID: db.StableID("station", spec.Code), Code: spec.Code, Name: spec.Name,
+		Watercourse: spec.Watercourse, WatercourseSource: models.WatercourseFromName,
+		SourceName: naziv, Notes: spec.Note, NeedsReview: true,
+		ReviewNote:      "postaja uvezena iz evidencije VGI Baranja bez pragova obrane",
+		ZeroDatumSystem: "TRST", ZeroDatumNewSystem: "HVRS71",
+	}
+	if obrisana, err := obrisanoUKnjizi(ctx, deps.Knjiga, repository.EntityStations, st.ID.String()); err != nil {
+		return nil, err
+	} else if obrisana {
+		rep.ObrisanoIzRegistra = append(rep.ObrisanoIzRegistra, "letva "+spec.Name)
+		return nil, nil
+	}
+	if !deps.DryRun {
+		if err := deps.Stations.CreateStation(ctx, st); err != nil {
+			return nil, fmt.Errorf("stvaranje postaje %s: %w", spec.Code, err)
+		}
+	}
+	rep.NewStations = append(rep.NewStations, spec.Name)
+	logf("Uvoz BP16: nova letva „%s“ (%s)", spec.Name, spec.Code)
+	return st, nil
+}
+
 // Run izvodi uvoz: pročita šifrarnike, preslika ih na naše registre, pa
 // očitanja upiše u serijama po 1000 s verzijama u knjizi
 func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
@@ -552,31 +582,13 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			return rep, err
 		}
 		if st == nil {
-			if spec.Name == "" {
-				logf("Uvoz BP16: postaja „%s“ (%s) ne postoji u registru — očitanja se preskaču", g.Naziv, spec.Code)
-				continue
-			}
-			st = &models.Station{
-				ID: db.StableID("station", spec.Code), Code: spec.Code, Name: spec.Name,
-				Watercourse: spec.Watercourse, WatercourseSource: models.WatercourseFromName,
-				SourceName: g.Naziv, Notes: spec.Note, NeedsReview: true,
-				ReviewNote:      "postaja uvezena iz evidencije VGI Baranja bez pragova obrane",
-				ZeroDatumSystem: "TRST", ZeroDatumNewSystem: "HVRS71",
-			}
-			if obrisana, err := obrisanoUKnjizi(ctx, deps.Knjiga, repository.EntityStations, st.ID.String()); err != nil {
+			if st, err = novaLetva(ctx, deps, &rep, spec, g.Naziv, logf); err != nil {
 				return rep, err
-			} else if obrisana {
-				rep.ObrisanoIzRegistra = append(rep.ObrisanoIzRegistra, "letva "+spec.Name)
+			}
+			if st == nil {
 				continue
 			}
-			if !deps.DryRun {
-				if err := deps.Stations.CreateStation(ctx, st); err != nil {
-					return rep, fmt.Errorf("stvaranje postaje %s: %w", spec.Code, err)
-				}
-			}
-			rep.NewStations = append(rep.NewStations, spec.Name)
 			opisi[st.ID.String()] = opisLetve(*st) + ", NOVA"
-			logf("Uvoz BP16: nova letva „%s“ (%s)", spec.Name, spec.Code)
 		}
 		gaugeMap[g.ID] = st.ID.String()
 		nazivi[st.ID.String()] = g.Naziv
