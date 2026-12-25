@@ -60,6 +60,9 @@ func dvaputUvezi(t *testing.T, src Source, deps Deps) Report {
 	if a, b := strings.ReplaceAll(suho.Summary(), "za upis", "upisano"), rep.Summary(); a != b {
 		t.Errorf("pregled: %s\nuvoz:    %s", a, b)
 	}
+	if !slices.Equal(suho.IzvanRasponaZapisi, rep.IzvanRasponaZapisi) {
+		t.Errorf("izvan raspona u pregledu %q, u uvozu %q", suho.IzvanRasponaZapisi, rep.IzvanRasponaZapisi)
+	}
 	if !slices.Equal(suho.RazlikeTrenutka, rep.RazlikeTrenutka) || !slices.Equal(suho.Razlike, rep.Razlike) {
 		t.Errorf("razlike u pregledu %q %q, u uvozu %q %q", suho.Razlike, suho.RazlikeTrenutka, rep.Razlike, rep.RazlikeTrenutka)
 	}
@@ -114,8 +117,8 @@ func TestUvozBP16IstiTrenutakVodomjera(t *testing.T) {
 	if l := ocitanjaLetve(t, deps, "budapest"); len(l) != 8 {
 		t.Errorf("na letvi je %d očitanja", len(l))
 	}
-	// ponovljeni uvoz ne doda ništa; i krivom 7 je trenutak sada zauzet
-	if rep := dvaputUvezi(t, src, deps); rep.Inserted != 0 || rep.Skipped != 4 || rep.IstiTrenutak != 4 {
+	// ponovljeni uvoz ne doda ništa, a krivi 7 opet navede
+	if rep := dvaputUvezi(t, src, deps); rep.Inserted != 0 || rep.Skipped != 4 || rep.IstiTrenutak != 3 || len(rep.IzvanRasponaZapisi) != 1 {
 		t.Errorf("ponovljeni uvoz: %s", rep.Summary())
 	}
 }

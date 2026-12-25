@@ -9278,6 +9278,7 @@ summary.ocitanja-cip { padding-right: 8px; }
 .akt-ovjera form { margin-bottom: 8px; }
 .akt-panel:not(:target) { display: none; }
 .akt-panel, .akt-slanje { scroll-margin-top: 80px; }
+.main-content > .alert { scroll-margin-top: calc(var(--vrh-visina, 4rem) + 1rem); }
 .akt-panel h2 { margin: 0 0 8px; }
 .akt-panel.akt-brisanje:target { display: block; }
 .akt-ploca:has(.akt-panel:target) .akt-ovjera, .akt-ploca:has(.akt-panel:target) #primatelji { display: none; }

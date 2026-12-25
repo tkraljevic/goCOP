@@ -50,26 +50,33 @@ console.log('vraćeno poslije pola sata ' + staro.posalji() + ', pitanja ' + pit
 
 // Poslije „Natrag” obrazac nosi vrijeme prethodnog očitanja. Drugi vodostaj
 // upisan u njega novo je očitanje, pa ne smije dobiti to staro vrijeme. Vrijeme
-// koje je osoba sama upisala ostaje.
+// koje je osoba sama upisala ostaje, i kad je samo koju minutu unatrag.
 func TestNovoOcitanjePoslijeNatragImaNovoVrijeme(t *testing.T) {
 	kod := skriptaVremenaOcitanja(t) + `
-const natrag = (poslano, promijeni) => {
+const upisi = (s, vrijeme) => { s.polje.value = vrijeme; s.javi('polje input'); };
+const natrag = (pri, promijeni) => {
   sat = 3;
-  const u = Date.now(), stranica = otvori(poslano);
+  const prva = otvori('2026-01-05T07:00');
+  pri(prva);
+  const poslano = prva.posalji(), stranica = otvori('2026-01-05T07:19');
+  stranica.polje.value = poslano;
+  if ('programsko' in prva.polje.dataset) stranica.polje.dataset.programsko = '';
   stranica.javi('obrazac upisano-vraceno');
   sat = 20;
   promijeni(stranica);
-  stranica.javi('obrazac poslano-promijenjeno', { u, polja: { measured_at: poslano } });
+  stranica.javi('obrazac poslano-promijenjeno', { polja: { measured_at: poslano } });
   sat = 21;
   return stranica.posalji();
 };
 const nista = () => {};
-console.log('novi vodostaj ' + natrag('2026-01-05T07:03', nista));
-console.log('upisano unatrag ' + natrag('2026-01-05T06:30', nista));
-console.log('vrijeme promijenjeno rukom ' + natrag('2026-01-05T07:03', (s) => { s.polje.value = '2026-01-05T07:10'; }));`
+console.log('novi vodostaj ' + natrag(nista, nista));
+console.log('upisano unatrag ' + natrag((s) => upisi(s, '2026-01-05T06:30'), nista));
+console.log('upisano tri minute unatrag ' + natrag((s) => upisi(s, '2026-01-05T07:00'), nista));
+console.log('vrijeme promijenjeno rukom ' + natrag(nista, (s) => upisi(s, '2026-01-05T07:10')));`
 	usporediRetke(t, izvrsiSkriptu(t, kod), []string{
 		"novi vodostaj 2026-01-05T07:21",
 		"upisano unatrag 2026-01-05T06:30",
+		"upisano tri minute unatrag 2026-01-05T07:00",
 		"vrijeme promijenjeno rukom 2026-01-05T07:10",
 	})
 }

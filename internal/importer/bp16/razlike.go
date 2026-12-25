@@ -153,6 +153,7 @@ func (u *uvozPrijava) razlikePrijave(o obavijestRow, izvor string, p *models.Pri
 		{"opis", b.Opis, p.Opis},
 		{"element", b.Element, p.Element},
 		{"važnost", b.Vaznost, p.Vaznost},
+		slikeKojihNema(o, izvor, p),
 	}, []polje{
 		u.osobe.osoba(o.UserCreated, p.UserID),
 		{"branjeno područje", strconv.Itoa(b.AreaID), strconv.Itoa(p.AreaID)},
@@ -160,6 +161,23 @@ func (u *uvozPrijava) razlikePrijave(o obavijestRow, izvor string, p *models.Pri
 		{"mjesto na karti", tekstMjesta(b), tekstMjesta(p)},
 		dan,
 	})
+}
+
+// slikeKojihNema su fotografije prijave kojih u BP16 nema: ondje su poslije
+// uvoza zamijenjene ili maknute. Fotografija iz BP16 koja u goCOP još nije
+// stigla nije razlika, jer je uvoz dopuni.
+func slikeKojihNema(o obavijestRow, izvor string, p *models.PrijavaSTerena) polje {
+	uBP16 := map[string]bool{}
+	for _, sid := range slikeObavijesti(o) {
+		uBP16[oznakaSlike(izvor, sid)] = true
+	}
+	var visak []string
+	for _, sl := range p.Slike {
+		if !uBP16[sl.ID] {
+			visak = append(visak, sl.ID)
+		}
+	}
+	return polje{"fotografije", "", strings.Join(visak, ", ")}
 }
 
 // tekstMjesta je mjesto prijave na karti, na metar točno; prazno kad ga nema

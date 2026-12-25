@@ -9,6 +9,7 @@ let otvoreno = "", odgovor = true, prozor = [], puno = false;
 // kolacici su odgovori programa na slanje, a program je ono što odgovara:
 // „1” primljeno, „0” odbijeno uz poruku, „2” istekla prijava, prazno kad odgovor ne stigne
 const kolacici = new Map();
+let pise = false; // osoba je već u polju obrasca
 let vraceno = []; // događaji koje je obrazac dobio poslije vraćanja
 let bezObrasca = null; // naslov dokumenta čiji se obrazac više ne otvara
 let program = "1";
@@ -30,7 +31,7 @@ function polje(name, value, vise) {
 const sAtributima = (e, atributi) => Object.assign(e, { getAttribute: (a) => (a in atributi ? atributi[a] : null), setAttribute: (a, v) => { atributi[a] = v; } });
 function obrazac(action, elements, atributi) {
   const slusaci = {}, javi = (v, e) => (slusaci[v] || []).forEach((s) => s(e));
-  const f = sAtributima({ elements, dataset: {}, hasAttribute: (a) => a in (atributi || {}), dispatchEvent: (e) => vraceno.push([e.type, Object.keys(e.detail).length]), addEventListener: (v, s) => { (slusaci[v] = slusaci[v] || []).push(s); } }, { ...atributi, action });
+  const f = sAtributima({ elements, dataset: {}, contains: () => pise, hasAttribute: (a) => a in (atributi || {}), dispatchEvent: (e) => vraceno.push([e.type, Object.keys(e.detail).length]), addEventListener: (v, s) => { (slusaci[v] = slusaci[v] || []).push(s); } }, { ...atributi, action });
   f.upisi = (p, v) => { p.value = v; javi("input", {}); };
   f.posalji = (zaustavljeno, gumb) => {
     javi("submit", { defaultPrevented: Boolean(zaustavljeno), submitter: typeof gumb === "string" ? sAtributima({ name: gumb }, {}) : gumb });
@@ -50,12 +51,13 @@ function otvori(put, osoba, obrasci, natrag) {
   prozor = [];
   const [pathname, upit] = put.split("?");
   const history = { state: natrag || null, replaceState(s) { this.state = structuredClone(s); } };
-  window = { sessionStorage, history, confirm: () => odgovor, crypto: globalThis.crypto, addEventListener: (v, s) => prozor.push(s), location: { href: "http://127.0.0.1" + put, protocol: "http:", pathname, search: upit ? "?" + upit : "", replace: (kamo) => { otvoreno = kamo; } } };
+  window = { sessionStorage, history, confirm: () => odgovor, crypto: globalThis.crypto, setTimeout: (s) => s(), addEventListener: (v, s) => prozor.push(s), location: { href: "http://127.0.0.1" + put, protocol: "http:", pathname, search: upit ? "?" + upit : "", replace: (kamo) => { otvoreno = kamo; } } };
   document = {
+    readyState: "complete", activeElement: null,
     get cookie() { return ["gocop_drugo=1", ...[...kolacici].map(([k, v]) => k + "=" + v)].join("; "); },
     set cookie(v) { if (/Max-Age=0/.test(v)) kolacici.delete(v.split("=")[0]); },
     body: { dataset: { osoba } }, querySelectorAll: () => obrasci, querySelector: (s) => (/bez-obrasca/.test(s) ? bezObrasca : /naziv-stranice/.test(s) ? naslov(pathname) : /alert-danger/.test(s) ? (upit && /error/.test(upit) ? { textContent: "Zadatak nije spremljen", after() {}, append: (...e) => vrh.push(...e) } : null) : { prepend: (e) => vrh.push(e) }),
-    createElement: () => ({ dijelovi: [], append(...e) { this.dijelovi.push(...e); }, addEventListener(v, r) { this.klik = r; }, remove() { this.maknuto = true; } }),
+    createElement: () => ({ dijelovi: [], append(...e) { this.dijelovi.push(...e); }, addEventListener(v, r) { this.klik = r; }, remove() { this.maknuto = true; }, scrollIntoView() { this.dovedeno = true; } }),
     getElementById: () => null,
   };
   SKRIPTA();
@@ -425,7 +427,7 @@ function pokreni() {
   });
   proba("Natrag poslije spremljenog", "1", () => {
     const ocitanje = (oznaka, razina, vrijeme, atributi) => {
-      const p = { oznaka: polje("oznaka_obrasca", oznaka, { type: "hidden", atributi: { "data-zadrzi": "", ...atributi } }), razina: polje("level_cm", razina, { defaultValue: "" }), vrijeme: polje("measured_at", vrijeme) };
+      const p = { oznaka: polje("oznaka_obrasca", oznaka, { type: "hidden", atributi: { "data-zadrzi": "", ...atributi } }), razina: polje("level_cm", razina, { defaultValue: "" }), vrijeme: polje("measured_at", vrijeme, { dataset: {} }) };
       return { p, f: obrazac("/readings/create", Object.values(p)) };
     };
     const stoji = (n) => [n.p.oznaka.value, n.p.razina.value, n.p.vrijeme.value];
@@ -438,6 +440,11 @@ function pokreni() {
     const naPovratku = (osoba, uz, ...polja) => { const n = ocitanje(...polja); vraceno = []; otvori(novo, osoba, [n.f], uz); return n; };
     jednako("uz vraćeni tekst ide i oznaka s kojom je poslan", stoji(naPovratku("pero", natrag, "druga", "120", "10:05")), ["prva", "120", "10:00"]);
     jednako("stranica zna da je vraćeno", vraceno.map((v) => v[0]), ["upisano-vraceno"]);
+    const programsko = (n) => "programsko" in n.p.vrijeme.dataset;
+    prvo.p.vrijeme.dataset.programsko = "";
+    prvo.f.posalji();
+    const uzProgramsko = window.history.state;
+    jednako("zna se je li vrijeme upisao program ili osoba", [programsko(naPovratku("pero", uzProgramsko, "druga", "120", "10:05")), programsko(naPovratku("pero", natrag, "druga", "120", "10:05"))], [true, false]);
     jednako("prepravljeno ostaje", stoji(naPovratku("pero", natrag, "druga", "125", "10:05")), ["prva", "125", "10:00"]);
     jednako("obrazac s izbornika je nov", stoji(naPovratku("pero", null, "druga", "", "10:05")), ["druga", "", "10:05"]);
     jednako("druga osoba ima svoj", stoji(naPovratku("ana", natrag, "druga", "", "10:05")), ["druga", "", "10:05"]);
@@ -445,6 +452,10 @@ function pokreni() {
     const poruka = (n, uz) => otvori(novo, "pero", [n.f], uz);
     const cist = poruka(ocitanje("druga", "120", "10:05"), natrag);
     jednako("piše da je već poslano, s gumbom za prazan obrazac", [cist.length, BEZ_SATA(cist[0].dijelovi[0]), cist[0].dijelovi[1].textContent], [1, "Ovaj obrazac već je poslan u SAT. Za novi upis pritisni „Odbaci upisano”. ", "Odbaci upisano"]);
+    jednako("poruka se dovede pred oči, jer preglednik vrati i pomak stranice", cist[0].dovedeno, true);
+    pise = true;
+    jednako("a ne dok osoba već piše u obrazac", poruka(ocitanje("druga", "120", "10:05"), natrag)[0].dovedeno, undefined);
+    pise = false;
     cist[0].dijelovi[1].klik();
     jednako("odbačeno otvori prazan", [otvoreno, window.history.state], [novo, null]);
     const mijenjan = naPovratku("pero", natrag, "druga", "120", "10:05");

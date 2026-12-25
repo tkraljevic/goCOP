@@ -353,12 +353,14 @@ function vratiUpisano(f, upisano) {
 // Na „Natrag” preglednik u svježe otvoren obrazac vrati utipkano, ali ne i
 // jednokratnu oznaku s kojom je poslano (oznaka_obrasca.go), pa bi isto bilo
 // novi upis. Zato poslano ostane i uz tu stranicu u povijesti kartice. Obrazac
-// otvoren s izbornika nova je stranica i toga nema.
+// otvoren s izbornika nova je stranica i toga nema. Polje s data-programsko je
+// ono koje je pri slanju popunio program, a ne osoba, npr. sadašnje vrijeme.
 function zapamtiPoslano(f, kljuc, osoba) {
   if (!Array.from(f.elements).some((p) => p.name === "oznaka_obrasca")) return;
   const polja = {};
   poljaZaPamcenje(f).forEach((x) => { polja[x.ime] = x.p[x.vrijednost]; });
-  window.history.replaceState({ ...window.history.state, poslano: { kljuc, osoba, polja, dan: danasnjiDan(), kad: sadasnjiSat(), u: Date.now() } }, "");
+  const programsko = Array.from(f.elements).filter((p) => p.dataset && p.dataset.programsko !== undefined).map((p) => p.name);
+  window.history.replaceState({ ...window.history.state, poslano: { kljuc, osoba, polja, programsko, dan: danasnjiDan(), kad: sadasnjiSat() } }, "");
 }
 
 // vratiPoslano ne dira ono što je preglednik sam vratio: poslije „Natrag” možda
@@ -373,8 +375,8 @@ function vratiPoslano(f, kljuc, osoba) {
   poljaZaPamcenje(f).filter((x) => x.ime in poslano.polja && (x.ime === "oznaka_obrasca" || !poslano.mijenjano && (x.p.type === "hidden" || istaVrijednost(x.p[x.vrijednost], saStranice(x)))))
     .forEach((x) => { polja[x.ime] = poslano.polja[x.ime]; });
   vratiUpisano(f, { polja });
-  if (f.porukaPoslano) f.porukaPoslano.remove();
-  f.porukaPoslano = porukaNaVrhu("Ovaj obrazac već je poslan " + kadPoslano(poslano) + ". Za novi upis pritisni „Odbaci upisano”. ", gumbOdbaci(() => odbaciVraceno([kljuc], f.getAttribute("data-prazan"))));
+  if (!poslano.mijenjano) Array.from(f.elements).filter((p) => p.dataset && poslano.programsko.includes(p.name)).forEach((p) => { p.dataset.programsko = ""; });
+  porukaObrasca(f, "Ovaj obrazac već je poslan " + kadPoslano(poslano) + ". Za novi upis pritisni „Odbaci upisano”. ", gumbOdbaci(() => odbaciVraceno([kljuc], f.getAttribute("data-prazan"))));
   ["input", "change"].forEach((v) => f.addEventListener(v, () => pratiPromjenu(f, poslano)));
 }
 
@@ -397,6 +399,19 @@ function porukaNaVrhu(...dijelovi) {
   poruka.append(...dijelovi);
   sadrzaj.prepend(poruka);
   return poruka;
+}
+
+// porukaObrasca je poruka na vrhu o obrascu f, i stoji jednom. Poslije „Natrag”
+// preglednik vrati i pomak stranice, pa bi poruka ostala iznad zaslona: zato se
+// stranica na nju pomakne, osim kad se u obrazac već piše.
+function porukaObrasca(f, ...dijelovi) {
+  if (f.porukaObrasca) f.porukaObrasca.remove();
+  const poruka = porukaNaVrhu(...dijelovi);
+  f.porukaObrasca = poruka;
+  if (!poruka) return;
+  const dovedi = () => window.setTimeout(() => { if (!f.contains(document.activeElement)) poruka.scrollIntoView({ block: "start" }); });
+  if (document.readyState === "complete") dovedi();
+  else window.addEventListener("load", dovedi, { once: true });
 }
 
 // pokaziUpisano je sklopljen prikaz upisanog, samo za čitanje i kopiranje
@@ -439,7 +454,7 @@ function javiVraceno(f, upisano, receno, odbaci) {
   const greska = document.querySelector("main.main-content > .alert-danger");
   if (vrsta === "istekla" || vrsta === "bez odgovora") {
     javiPromijenjeno(f, upisano);
-    porukaNaVrhu(nijePotvrdeno(upisano) + "Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
+    porukaObrasca(f, nijePotvrdeno(upisano) + "Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
   } else if (upisano.bezObrasca) porukaNaVrhu("Ovo ranije nije spremljeno. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
   else if (greska) greska.append((/[.!?]\s*$/.test(greska.textContent) ? "" : ".") + " Upisano je vraćeno u obrazac. ", gumbOdbaci(odbaci));
 }
@@ -524,7 +539,7 @@ function initZadrziUpisano() {
     // Natrag zna vratiti stranicu iz predmemorije, s tekstom, ali bez ovih provjera
     window.addEventListener("pageshow", (e) => {
       const poslano = e.persisted && procitaj(kljuc);
-      if (poslano && (bezOdgovora(poslano, kljuc) || poslano.istekla)) porukaNaVrhu(nijePotvrdeno(poslano) + "Provjeri ga i pokušaj ponovno.");
+      if (poslano && (bezOdgovora(poslano, kljuc) || poslano.istekla)) porukaObrasca(f, nijePotvrdeno(poslano) + "Provjeri ga i pokušaj ponovno.");
       else if (e.persisted) vratiPoslano(f, kljuc, osoba);
     });
   });

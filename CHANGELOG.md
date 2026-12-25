@@ -78,9 +78,10 @@ jednom. Uvoz iz tablica više ne briše ono što u tablici ne piše.
 - **Uvoz iz BP 16.** Prije upisa pregled pokaže što će se upisati i što neće.
   Upis vodostaja ne kreće dok neki objekt nema letvu. Vodostaj koji je u
   programu obrisan ili odbačen kao kvar ne vraća se, a na potvrđen list
-  dnevnika ništa se ne dopisuje. Na kraju piše koji je zapis preskočen i zašto,
-  i što se u BP 16 promijenilo poslije uvoza. Uvoz možeš prekinuti i nastaviti
-  istom naredbom.
+  dnevnika ništa se ne dopisuje. Nemoguć vodostaj ne ulazi, a ostatak zapisa
+  se upiše i piše koji je to zapis. Na kraju piše koji je zapis preskočen i
+  zašto, i što se u BP 16 promijenilo poslije uvoza. Uvoz možeš prekinuti i
+  nastaviti istom naredbom.
 - **Uvoz ugovora** istu novu lokaciju više ne otvara dvaput.
 - **Tablica vodostaja.** Kad je isti dan upisan dvaput s različitim vodostajem,
   to piše u pregledu prije uvoza.

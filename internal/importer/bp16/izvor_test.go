@@ -290,7 +290,7 @@ func TestSazeciIzvjesca(t *testing.T) {
 	r := Report{Fetched: 10, Inserted: 6, Skipped: 2, IzvanRaspona: 3, Odbaceno: 1,
 		NewStations: []string{"batina", "kopacevo"}, NoviObjekti: []string{"bp16-cs-draz"},
 		DopunjeneVeze: []string{"a", "b"}, Unmapped: map[string]int{"Kanal Probni": 4}}
-	ocekivano := "pročitano 10, upisano 6, već postojalo 2, nije upisano zbog raspona 1 (vrijednosti izvan raspona 3)" +
+	ocekivano := "pročitano 10, upisano 6, već postojalo 2, nije upisano zbog raspona: vrijednosti 3, cijelih zapisa 1" +
 		", nove postaje: batina, kopacevo, novih objekata 1, objekata s dopunjenim letvama 2, preskočeno bez veze: Kanal Probni: 4"
 	if got := r.Summary(); got != ocekivano {
 		t.Errorf("sažetak uvoza:\n%s", got)
