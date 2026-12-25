@@ -440,10 +440,11 @@ const NovePrijave = 7 * 24 * time.Hour
 
 // stavkePodrucja su ono što rukovoditelj područja treba riješiti
 type stavkePodrucja struct {
-	Ovjera    []models.VodocuvarskiList
-	Nepredani []models.VodocuvarskiList
-	Prijave   []models.PrijavaSTerena
-	Stize     []RedakKartice // roba na putu prema terenu područja
+	Ovjera      []models.VodocuvarskiList
+	Nepredani   []models.VodocuvarskiList
+	Prijave     []models.PrijavaSTerena
+	Stize       []RedakKartice // roba na putu prema terenu područja
+	Neprocitano neprocitanoNaslovne
 }
 
 // zaRijesitiPodrucja: listovi koji čekaju ovjeru, nepredani listovi i
@@ -452,21 +453,35 @@ func (h *DashboardHandler) zaRijesitiPodrucja(ctx context.Context, perms *models
 	area, sektor := *d.AreaID, *d.SectorID
 	var s stavkePodrucja
 	if h.izvori.Listovi != nil {
-		s.Ovjera, _ = h.izvori.Listovi(ctx, perms, repository.FiltarListova{AreaID: area, CekaPotvrdu: true, Limit: najviseListova}) // bez dnevnika redak izostaje
+		var err error
+		s.Ovjera, err = h.izvori.Listovi(ctx, perms, repository.FiltarListova{AreaID: area, CekaPotvrdu: true, Limit: najviseListova})
+		s.Neprocitano.dodaj("dnevni listovi za ovjeru", err)
 	}
-	if h.izvori.Nepredani != nil {
-		l, _ := h.izvori.Nepredani(ctx, perms, sektor) // bez dnevnika redak izostaje
-		for _, x := range l {
-			if x.AreaID == area {
-				s.Nepredani = append(s.Nepredani, x)
-			}
+	s.Nepredani = h.nepredaniPodrucja(ctx, perms, sektor, area, &s.Neprocitano)
+	if h.izvori.Prijave != nil {
+		var err error
+		s.Prijave, err = h.izvori.Prijave(ctx, perms, repository.FiltarPrijava{Sektor: sektor, AreaID: area, Status: models.PrijavaObjavljena, Limit: 2000})
+		s.Neprocitano.dodaj("prijave s terena", err)
+	}
+	var err error
+	s.Stize, err = h.stizeNaTeren(ctx, sektor, area)
+	s.Neprocitano.dodaj("pošiljke na putu", err)
+	return karticaZaRijesitiPodrucja(area, sektor, s, sad)
+}
+
+func (h *DashboardHandler) nepredaniPodrucja(ctx context.Context, perms *models.UserPermissions, sektor string, area int, n *neprocitanoNaslovne) []models.VodocuvarskiList {
+	if h.izvori.Nepredani == nil {
+		return nil
+	}
+	l, err := h.izvori.Nepredani(ctx, perms, sektor)
+	n.dodaj("nepredani dnevni listovi", err)
+	var out []models.VodocuvarskiList
+	for _, x := range l {
+		if x.AreaID == area {
+			out = append(out, x)
 		}
 	}
-	if h.izvori.Prijave != nil {
-		s.Prijave, _ = h.izvori.Prijave(ctx, perms, repository.FiltarPrijava{Sektor: sektor, AreaID: area, Status: models.PrijavaObjavljena, Limit: 2000}) // bez prijava redak izostaje
-	}
-	s.Stize = h.stizeNaTeren(ctx, sektor, area)
-	return karticaZaRijesitiPodrucja(area, sektor, s, sad)
+	return out
 }
 
 // karticaZaRijesitiPodrucja: ovjera, nepredani listovi, nove prijave svaka
@@ -488,10 +503,7 @@ func karticaZaRijesitiPodrucja(area int, sektor string, s stavkePodrucja, sad ti
 	}
 	k.Redovi = append(k.Redovi, redoviPrijava(s.Prijave, sektor, sad)...)
 	k.Redovi = append(k.Redovi, s.Stize...)
-	k.Broj = len(k.Redovi)
-	if k.Broj == 0 {
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Ništa te ne čeka."}
-	}
+	dovrsiZaRijesiti(&k, s.Neprocitano)
 	return k
 }
 

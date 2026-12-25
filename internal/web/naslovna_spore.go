@@ -602,7 +602,8 @@ type stavkeZaRijesiti struct {
 	NaPutu  []RedakKartice // COP: pošiljke dugo na putu
 	// Model je upozorenje tjedne pripreme lanca prognoze (globalni
 	// administrator); prazno bez njega
-	Model string
+	Model       string
+	Neprocitano neprocitanoNaslovne
 }
 
 // zaRijesiti spaja posao svih uloga osobe koje imaju tu karticu
@@ -621,7 +622,7 @@ func (h *DashboardHandler) zaRijesiti(r *http.Request, perms *models.UserPermiss
 
 // spojiZaRijesiti spaja kartice Čeka tebe više uloga: retci bez
 // ponavljanja, a prazna je tek kad nijedna uloga nema posla. Nedostupan
-// izvor jedne uloge piše se samo kad drugih redaka nema.
+// izvor bilo koje uloge ostaje vidljiv i uz pročitane retke.
 func spojiZaRijesiti(kartice []KarticaNaslovne) KarticaNaslovne {
 	if len(kartice) == 0 {
 		k := glavaKartice(kZaRijesiti)
@@ -629,24 +630,45 @@ func spojiZaRijesiti(kartice []KarticaNaslovne) KarticaNaslovne {
 		return k
 	}
 	k := kartice[0]
-	k.Redovi = nil
+	k.Redovi, k.Napomena = nil, ""
 	vidjeno := map[string]bool{}
+	var nedostupne []string
 	for _, d := range kartice {
-		for _, red := range d.Redovi {
-			if kljuc := red.URL + "|" + red.Glavno + "|" + red.Sporedno; !vidjeno[kljuc] {
-				vidjeno[kljuc] = true
-				k.Redovi = append(k.Redovi, red)
-			}
-		}
-		if d.Prazno != nil && d.Prazno.Vrsta == PraznoNedostupno {
-			k.Prazno = d.Prazno
+		nedostupne = spojiStavkeKartice(&k, d, vidjeno, nedostupne)
+	}
+	dovrsiSpojenuKarticu(&k, nedostupne)
+	return k
+}
+
+func spojiStavkeKartice(k *KarticaNaslovne, d KarticaNaslovne, vidjeno map[string]bool, nedostupne []string) []string {
+	for _, red := range d.Redovi {
+		if kljuc := red.URL + "|" + red.Glavno + "|" + red.Sporedno; !vidjeno[kljuc] {
+			vidjeno[kljuc] = true
+			k.Redovi = append(k.Redovi, red)
 		}
 	}
+	k.Napomena = spojiNapomenu(k.Napomena, d.Napomena)
+	if d.Prazno != nil && d.Prazno.Vrsta == PraznoNedostupno {
+		k.Prazno = d.Prazno
+		if d.Prazno.Tekst != "" && !slices.Contains(nedostupne, d.Prazno.Tekst) {
+			nedostupne = append(nedostupne, d.Prazno.Tekst)
+		}
+	}
+	return nedostupne
+}
+
+func dovrsiSpojenuKarticu(k *KarticaNaslovne, nedostupne []string) {
 	k.Broj = len(k.Redovi)
 	if k.Broj > 0 {
 		k.Prazno = nil
+		for _, t := range nedostupne {
+			k.Napomena = spojiNapomenu(k.Napomena, t)
+		}
+		return
 	}
-	return k
+	if len(nedostupne) > 1 {
+		k.Prazno = &PraznaKartica{Vrsta: PraznoNedostupno, Tekst: strings.Join(nedostupne, " ")}
+	}
 }
 
 // zaRijesitiUloge je kartica Čeka tebe jedne uloge: područje, sektor,
@@ -676,40 +698,59 @@ func (h *DashboardHandler) zaRijesitiUprave(r *http.Request, perms *models.UserP
 	data := DashboardViewData{ViewAsBanner: viewBanner(r)}
 	h.samoStanjeObrane(r, perms, &data) // kartica treba samo stanje, zid ne
 	s.Stanja = data.Stanja
+	h.nepredaniPoSektorima(ctx, perms, &s)
+	if uloga == uDezurni {
+		var err error
+		s.NaPutu, err = h.dugoNaPutu(ctx, *dezurnaDuznost(&perms.User, sad).SectorID, sad)
+		s.Neprocitano.dodaj("pošiljke na putu", err)
+	}
+	if perms.IsGlobalAdmin {
+		h.stavkeAdmina(ctx, &s)
+	}
+	return karticaZaRijesiti(s, sad)
+}
+
+func (h *DashboardHandler) nepredaniPoSektorima(ctx context.Context, perms *models.UserPermissions, s *stavkeZaRijesiti) {
+	if h.izvori.Nepredani == nil {
+		return
+	}
 	for _, st := range s.Stanja {
-		if h.izvori.Nepredani == nil {
-			break
-		}
-		if l, err := h.izvori.Nepredani(ctx, perms, st.Sektor); err == nil && len(l) > 0 {
+		l, err := h.izvori.Nepredani(ctx, perms, st.Sektor)
+		s.Neprocitano.dodaj("nepredani dnevni listovi", err)
+		if len(l) > 0 {
 			s.Nepredani[st.Sektor] = l
 		}
 	}
-	if uloga == uDezurni {
-		s.NaPutu = h.dugoNaPutu(ctx, *dezurnaDuznost(&perms.User, sad).SectorID, sad)
-	}
-	if !perms.IsGlobalAdmin {
-		return karticaZaRijesiti(s, sad) // prava i nove djelatnike rješava samo globalni administrator
-	}
+}
+
+func (h *DashboardHandler) stavkeAdmina(ctx context.Context, s *stavkeZaRijesiti) {
 	if h.izvori.Prava != nil {
-		s.PravaCeka, s.PravaNacin, _ = h.izvori.Prava(ctx) // bez knjige prava redak izostaje
+		var err error
+		s.PravaCeka, s.PravaNacin, err = h.izvori.Prava(ctx)
+		s.Neprocitano.dodaj("promjene prava", err)
 	}
-	s.BezUloge, s.BezZaduzenja = h.racuniBezUloge()
+	var err error
+	s.BezUloge, s.BezZaduzenja, err = h.racuniBezUloge()
+	s.Neprocitano.dodaj("djelatnici", err)
 	s.Model = upozorenjeModela(h.izvori.Tjedna)
-	return karticaZaRijesiti(s, sad)
 }
 
 // racuniBezUloge su računi koji su se prijavili, a nemaju zaduženje: novi i
 // oni koji su ga imali; bez imenika nema ni jednih
-func (h *DashboardHandler) racuniBezUloge() (novi, bivsi []models.User) {
+func (h *DashboardHandler) racuniBezUloge() (novi, bivsi []models.User, err error) {
 	if h.izvori.Djelatnici == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
-	svi, _ := h.izvori.Djelatnici() // bez imenika redak izostaje
+	svi, err := h.izvori.Djelatnici()
+	if err != nil {
+		return nil, nil, err
+	}
 	var imali map[uuid.UUID]bool
 	if h.izvori.SaZaduzenjem != nil {
 		imali, _ = h.izvori.SaZaduzenjem() // bez popisa svi bez uloge su novi, kao prije
 	}
-	return razdvojiBezUloge(noviBezUloge(svi), imali)
+	novi, bivsi = razdvojiBezUloge(noviBezUloge(svi), imali)
+	return novi, bivsi, nil
 }
 
 // noviBezUloge su računi koji su se prijavili, a još nemaju ulogu. Djelatnik
@@ -764,10 +805,7 @@ func karticaZaRijesiti(s stavkeZaRijesiti, sad time.Time) KarticaNaslovne {
 	if r, ima := redakBezZaduzenja(s.BezZaduzenja); ima {
 		k.Redovi = append(k.Redovi, r)
 	}
-	k.Broj = len(k.Redovi)
-	if k.Broj == 0 {
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Ništa te ne čeka."}
-	}
+	dovrsiZaRijesiti(&k, s.Neprocitano)
 	return k
 }
 
