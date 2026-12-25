@@ -32,6 +32,9 @@ var stupciOcitanja = []string{
 	// kiša s kišomjera uz letvu je dodana poslije, pa je na kraju: stupci
 	// na koje su navikli ostaju na svom mjestu
 	"oborina_mm",
+	// kakvoća, vrsta bilješke, kvar uređaja i vrijednost prije ispravka idu
+	// na kraj: vraćena datoteka ih ne čita, a starija bez njih i dalje prolazi
+	"kakvoca", "vrsta_biljeske", "kvar_uredjaja", "sirovo_cm",
 }
 
 // decimalaUDatoteku ispisuje decimalni broj za datoteku: decimalni zarez kao
@@ -132,6 +135,10 @@ func (h *ReadingsHandler) HandleOcitanjaIzvoz(w http.ResponseWriter, r *http.Req
 			rd.SourceLabel(),
 			rd.UserName,
 			decimalaUDatoteku(rd.RainMm),
+			models.QualityLabel(rd.Quality),
+			models.NazivVrsteBiljeske(rd.VrstaBiljeske),
+			kvarUredjaja(rd),
+			cijeliBroj(rd.SirovoCm),
 		})
 	}
 }
@@ -171,6 +178,15 @@ func cijeliBroj(v *int) string {
 		return ""
 	}
 	return strconv.Itoa(*v)
+}
+
+// kvarUredjaja je "da" kad je očitanje ispravljeno po ručnom: uređaj je dao
+// vrijednost koja nije vrijedila, pa je zapisana prije ispravka u sirovo_cm.
+func kvarUredjaja(rd models.Reading) string {
+	if rd.SirovoCm != nil {
+		return "da"
+	}
+	return ""
 }
 
 // RedakOcitanja je jedan redak vraćene datoteke: što je bilo, što bi postalo.
