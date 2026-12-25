@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -233,5 +235,51 @@ func TestRacuniBP16(t *testing.T) {
 		if kod := uveziBP16(zastavice{zastaviceBP16: z}, o); kod != 1 || !strings.Contains(zapisnik.String(), "nije dovršen: čitanje računa: ") {
 			t.Errorf("zatvorena baza: kod %d\n%s", kod, zapisnik.String())
 		}
+	}
+}
+
+// Uvoz ne stvara bazu i ne radi uz upaljen program. Prije je krivi put do
+// baze dao novu praznu bazu i poruku da je sve uvezeno, a uz upaljen program
+// oba su pisala u istu bazu.
+func TestUvozBP16BezBazeIUzProgram(t *testing.T) {
+	zapisnik := dnevnikTesta(t)
+	mapa := t.TempDir()
+	baza := filepath.Join(mapa, "gocop.db")
+	naredba := func(baza, addr string, jos ...string) int {
+		return run(context.Background(), append([]string{"-db", baza, "-node", "cvor-proba", "-addr", addr, "-sync-port", "0", "-discovery-port", "0", "-auto-sync", "0",
+			"-pakete", "", "-podaci", "", "-import-bp16", "-bp16-dir", mapaBP16(t, zbirkeBP16()), "-upisi"}, jos...), strings.NewReader(""))
+	}
+	if kod := naredba(baza, "127.0.0.1:0"); kod != 1 || !strings.Contains(zapisnik.String(), "baze "+baza+" nema, a uvoz ne stvara novu") {
+		t.Errorf("bez baze: kod %d\n%s", kod, zapisnik.String())
+	}
+	if ostalo, err := os.ReadDir(mapa); err != nil || len(ostalo) != 0 {
+		t.Errorf("uz bazu koje nema nastalo je: %v, %v", ostalo, err)
+	}
+
+	postojeca := bazaZaOporavak(t)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kod := naredba(postojeca, l.Addr().String()); kod != 1 || !strings.Contains(zapisnik.String(), "program na ovom računalu radi ("+l.Addr().String()+"). Zaustavi ga") {
+		t.Errorf("uz upaljen program: kod %d\n%s", kod, zapisnik.String())
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if kod := naredba(postojeca, l.Addr().String(), "-novi-kljuc-cvora"); kod != 0 {
+		t.Errorf("ugašen program: kod %d\n%s", kod, zapisnik.String())
+	}
+	b, err := db.OpenDB(postojeca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if n := redakaBP16(t, ovisnostiUvozaBP16{baza: b}, "readings"); n != 1 {
+		t.Errorf("upisano %d očitanja", n)
+	}
+	// ostale naredbe provjera ne dira
+	if err := zaprekaUvozuBP16(zastavice{}, baza, "127.0.0.1:0", 0); err != nil {
+		t.Errorf("bez uvoza: %v", err)
 	}
 }

@@ -3,9 +3,9 @@
 // prestane (Odluke (13. 10. 2026.)).
 //
 // Kad BP16 prestane, briše se:
-//   - ova datoteka i paket internal/importer/bp16;
+//   - ova datoteka, njezini testovi i paket internal/importer/bp16;
 //   - u main.go polje zastaviceBP16 u zastavice, poziv dodajZastaviceBP16 u
-//     procitajZastavice i uvjet s uveziBP16 u run;
+//     procitajZastavice te zaprekaUvozuBP16 i uvjet s uveziBP16 u run;
 //   - web.PDFPrijaveRekonstrukcija (internal/web/prijava_pdf.go), jer ga zove
 //     samo uvoz prijava;
 //   - internal/repository/reading_uvoz_preko_objekta.go i njegov test;
@@ -82,6 +82,22 @@ func (z *zastaviceBP16) dodajZastaviceBP16(fs *flag.FlagSet) {
 // trazenUvozBP16 kaže je li zadan neki od uvoza iz BP16
 func (z zastaviceBP16) trazenUvozBP16() bool {
 	return z.importBP16 || z.importBP16Journals || z.importBP16Prijave || z.importBP16Obilasci
+}
+
+// zaprekaUvozuBP16 kaže zašto uvoz, i pregled bez -upisi, ne smije krenuti:
+// baze nema, pa bi nastala nova i prazna, ili program radi, pa bi oba pisala u
+// istu bazu i knjigu. Provjera ide prije nego što se baza otvori.
+func zaprekaUvozuBP16(z zastavice, baza, addr string, razmjena int) error {
+	if !z.trazenUvozBP16() {
+		return nil
+	}
+	if s, err := os.Stat(baza); err != nil || s.IsDir() || s.Size() == 0 {
+		return fmt.Errorf("baze %s nema, a uvoz ne stvara novu. Zadaj put do baze (-db) ili postavke instaliranog goCOP-a (-config)", baza)
+	}
+	if programRadi(addr, razmjena) {
+		return fmt.Errorf("program na ovom računalu radi (%s). Zaustavi ga, pa pokreni naredbu ponovno", addr)
+	}
+	return nil
 }
 
 // ovisnostiUvozaBP16 su baza, knjiga, čvor i repozitoriji koje uvoz iz BP16

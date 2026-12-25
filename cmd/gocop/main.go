@@ -594,6 +594,11 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	autoSyncValue := cfg.AutoSyncDuration()
 	autoSync := &autoSyncValue
 
+	if err := zaprekaUvozuBP16(z, cfg.DB, cfg.Addr, cfg.Sync.ExchangePort); err != nil {
+		log.Printf("Uvoz iz BP16 nije pokrenut: %v", err)
+		return 1
+	}
+
 	// Postojeći čvor bez ključa ne kreće: novi ključ bio bi novi identitet,
 	// koji upareni čvorovi odbijaju (kućni server, 5. 10. 2026.). Ne kreće ni
 	// baza pokrenuta s drugim imenom protokola mreže od onog pod kojim je
