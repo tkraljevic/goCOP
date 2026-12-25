@@ -185,9 +185,9 @@ func TestUvozBP16StvaraObjekteNaLetvama(t *testing.T) {
 	z := strings.Join(zapisnik, "\n")
 	for _, poruka := range []string{
 		"Uvoz BP16: objekt „CS Probni“ dobiva letve (bp16-cs-probni → cs-probni-letva)",
-		"Uvoz BP16: stvoren objekt „CS Sama“ (bp16-cs-sama (bez letve))",
+		"Uvoz BP16: nov objekt „CS Sama“ (bp16-cs-sama (bez letve))",
 		"Uvoz BP16: postaja „Dunav - Tikveš“ (tikves) ne postoji u registru — očitanja se preskaču",
-		"Uvoz BP16: stvorena postaja „Budapest (HU)“ (budapest)",
+		"Uvoz BP16: nova letva „Budapest (HU)“ (budapest)",
 	} {
 		if !strings.Contains(z, poruka) {
 			t.Errorf("u zapisniku nema %q:\n%s", poruka, z)

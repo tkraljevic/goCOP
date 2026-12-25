@@ -499,7 +499,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			postojeci[strings.ToLower(naziv)] = *o
 			objekti[o.ID.String()] = *o
 			rep.NoviObjekti = append(rep.NoviObjekti, opisObjekta(o, letve))
-			logf("Uvoz BP16: stvoren objekt „%s“ (%s)", naziv, opisObjekta(o, letve))
+			logf("Uvoz BP16: nov objekt „%s“ (%s)", naziv, opisObjekta(o, letve))
 			if err := d.kota(o, r); err != nil {
 				return out, err
 			}
@@ -555,7 +555,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			}
 			rep.NewStations = append(rep.NewStations, spec.Name)
 			opisi[st.ID.String()] = opisLetve(*st) + ", NOVA"
-			logf("Uvoz BP16: stvorena postaja „%s“ (%s)", spec.Name, spec.Code)
+			logf("Uvoz BP16: nova letva „%s“ (%s)", spec.Name, spec.Code)
 		}
 		gaugeMap[g.ID] = st.ID.String()
 		nazivi[st.ID.String()] = g.Naziv
