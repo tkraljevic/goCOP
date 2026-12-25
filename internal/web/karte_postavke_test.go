@@ -330,6 +330,22 @@ func TestPostavkeKarataNePrepisujuKadSeNeDajuProcitati(t *testing.T) {
 	if got := akti.PostavkeKarte(context.Background()); len(got.Podloge) != 1 || got.Podloge[0].Naziv != "Topo" {
 		t.Errorf("postojeće postavke su pregažene: %+v", got)
 	}
+
+	// Kad se tablica postavki ne da pročitati, stranica javlja nepročitano i
+	// zadržava prikaz karte bez interneta koja je već u memoriji programa.
+	prijeK := models.VektorskaKartaPrograma()
+	t.Cleanup(func() { models.SetVektorskaKarta(prijeK) })
+	opis := models.VektorskaKarta{Naziv: "Baranja", Otisak: strings.Repeat("ab", 32), Bajtova: 150, Obuhvat: [4]float64{18.3, 45.5, 18.95, 45.95}, NajviseZ: 15}
+	models.SetVektorskaKarta(&opis)
+	if _, err := baza.Exec(`ALTER TABLE postavke RENAME TO postavke_nema`); err != nil {
+		t.Fatal(err)
+	}
+	bezBaze := zoviKaoUprava(http.MethodGet, "/administracija/karte", nil, uprava, h.ShowPostavkeKarte).Body.String()
+	for _, mora := range []string{`id="karte-neprocitane"`, `<dd>Baranja</dd>`} {
+		if !strings.Contains(bezBaze, mora) {
+			t.Errorf("stranica bez tablice postavki nema %q", mora)
+		}
+	}
 }
 
 func provjeriOdbijanjeKarata(t *testing.T, h *AktiHandler, uprava *models.User) {

@@ -245,9 +245,14 @@ func (d *dijeloviKarte) drzi(n uint64) bool {
 }
 
 // osvjezi uskladi stanje s trenutnim opisom i vrati ga kad je stanje
-// pročitano (nil dok nije ili kad se karta ne prenosi). Zove se pod d.mu.
+// pročitano (nil dok nije ili kad se karta ne prenosi). Dok se zbog greške
+// čitanja iz baze ne zna koja je karta zadana, mapa karata se ne posprema.
+// Zove se pod d.mu.
 func (d *dijeloviKarte) osvjezi() *models.VektorskaKarta {
 	k := d.opis()
+	if k == nil && models.VektorskaKartaNepoznata() {
+		return nil
+	}
 	if !d.prenosiSe(k) {
 		d.bezPrijenosa()
 		return nil
