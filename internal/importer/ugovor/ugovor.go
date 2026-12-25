@@ -291,6 +291,13 @@ var (
 // MatchKey je ključ za usporedbu naziva lokacija, za druge uvoznike
 func MatchKey(name string) string { return normKey(name) }
 
+// kljucNovog je ključ pod kojim uvoz pamti vode i nasipe koje je upravo
+// stvorio: MatchKey po nazivu, uz pojašnjenje iz zagrade, jer isti naziv s
+// drugim pojašnjenjem nije isti zapis.
+func kljucNovog(name string) string {
+	return MatchKey(name) + " (" + strings.ToLower(hydro.FoldDiacritics(hydro.Qualifier(name))) + ")"
+}
+
 // normKey svodi naziv na oblik za usporedbu, s vrstom vode: mala slova bez
 // dijakritike, bez zagrade, kratice raspisane, razmaci i crte izjednačeni.
 // "G.D.K. za CS Puškaš" i "Glavni dovodni kanal za CS Puškaš" daju isti ključ.
@@ -638,29 +645,40 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	}
 
 	source := filepath.Base(o.Path)
+	stvoreneVode := map[string]models.Watercourse{}
+	stvoreniNasipi := map[string]models.Structure{}
 	for i := range rep.Locations {
 		m := &rep.Locations[i]
 		l := m.Location
 		if m.Status == StatusNew {
+			kljuc := kljucNovog(l.Name)
 			if m.Structure {
-				st := models.Structure{
-					Code: fmt.Sprintf("bp%d-%s", c.AreaID, hydro.Slug(l.Name)), Name: l.Name,
-					Kind: models.StructureKindEmbankment, SectorID: area.SectorID, AreaID: c.AreaID,
-					Origin: models.StructureOriginContract,
-				}
-				if err := o.Deps.Structures.CreateStructure(ctx, &st); err != nil {
-					return rep, err
+				st, ima := stvoreniNasipi[kljuc]
+				if !ima {
+					st = models.Structure{
+						Code: fmt.Sprintf("bp%d-%s", c.AreaID, hydro.Slug(l.Name)), Name: l.Name,
+						Kind: models.StructureKindEmbankment, SectorID: area.SectorID, AreaID: c.AreaID,
+						Origin: models.StructureOriginContract,
+					}
+					if err := o.Deps.Structures.CreateStructure(ctx, &st); err != nil {
+						return rep, err
+					}
+					stvoreniNasipi[kljuc] = st
 				}
 				m.Code, m.Display = st.ID.String(), st.Name
 			} else {
-				w := newWatercourse(l)
-				if _, taken := ix.byCode[w.Code]; taken {
-					w.Code = fmt.Sprintf("%s-bp%d", w.Code, c.AreaID)
+				w, ima := stvoreneVode[kljuc]
+				if !ima {
+					w = newWatercourse(l)
+					if _, taken := ix.byCode[w.Code]; taken {
+						w.Code = fmt.Sprintf("%s-bp%d", w.Code, c.AreaID)
+					}
+					if err := o.Deps.Waters.CreateWatercourse(ctx, &w); err != nil {
+						return rep, err
+					}
+					ix.addWater(w)
+					stvoreneVode[kljuc] = w
 				}
-				if err := o.Deps.Waters.CreateWatercourse(ctx, &w); err != nil {
-					return rep, err
-				}
-				ix.addWater(w)
 				m.Code, m.Display = w.Code, w.OfficialName
 			}
 		}
