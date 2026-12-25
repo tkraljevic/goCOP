@@ -144,7 +144,7 @@ func RunObilasci(ctx context.Context, src Source, deps ObilasciDeps) (ObilasciRe
 	u.vrijeme = vrijemeZaList(zbirke)
 	obilasci := obilasciPoDanu(zbirke)
 	rep.Ukupno = len(obilasci)
-	rep.Fotografije = provjeriFotografije(deps.ProvjeriFotografiju, u.fotografijeObilazaka(obilasci), u.logf)
+	rep.Fotografije = provjeriFotografije(ctx, deps.ProvjeriFotografiju, u.fotografijeObilazaka(obilasci), u.logf)
 	if err := rep.Fotografije.zapreka(deps.DryRun || deps.BezFotografija); err != nil {
 		return rep, err
 	}

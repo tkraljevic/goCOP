@@ -840,7 +840,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// Uvoz iz Directusa je zaseban način rada: uveze i završi (privremeno,
 	// uvoz_bp16.go)
 	if z.trazenUvozBP16() {
-		return uveziBP16(z, ovisnostiUvozaBP16{
+		return uveziBP16(ctx, z, ovisnostiUvozaBP16{
 			baza: database, knjiga: recorder, cvor: node,
 			dnevnici: journalRepo, odrzavanje: maintenanceRepo, organizacija: orgRepo,
 			ocitanja: readingRepo, postaje: stationRepo, objekti: structureRepo,

@@ -173,7 +173,7 @@ func TestNaredbeUvozaBP16(t *testing.T) {
 			o, ispis := ovisnostiBP16(t)
 			dodajVodocuvara(t, o, "pprimjeric", "Pero Primjerić", 16)
 			n.z.bp16Dir = mapaBP16(t, zbirkeBP16())
-			if kod := uveziBP16(n.z, o); kod != 0 || !strings.HasPrefix(ispis.String(), "PREGLED, ništa nije upisano. ") || redakaBP16(t, o, n.tablica) != 0 {
+			if kod := uveziBP16(context.Background(), n.z, o); kod != 0 || !strings.HasPrefix(ispis.String(), "PREGLED, ništa nije upisano. ") || redakaBP16(t, o, n.tablica) != 0 {
 				t.Fatalf("pregled: kod %d, %d redaka\n%s", kod, redakaBP16(t, o, n.tablica), ispis)
 			}
 			for _, s := range n.uIspisu {
@@ -183,12 +183,12 @@ func TestNaredbeUvozaBP16(t *testing.T) {
 			}
 			ispis.Reset()
 			n.z.csvWrite = true
-			if kod := uveziBP16(n.z, o); kod != 0 || !strings.HasPrefix(ispis.String(), "UPISANO. ") || redakaBP16(t, o, n.tablica) == 0 {
+			if kod := uveziBP16(context.Background(), n.z, o); kod != 0 || !strings.HasPrefix(ispis.String(), "UPISANO. ") || redakaBP16(t, o, n.tablica) == 0 {
 				t.Fatalf("upis: kod %d, %d redaka\n%s", kod, redakaBP16(t, o, n.tablica), ispis)
 			}
 			obrisiSveBP16(t, o, n.obrisi[0], n.obrisi[1:]...)
 			ispis.Reset()
-			if kod := uveziBP16(n.z, o); kod != 0 || !strings.Contains(ispis.String(), "obrisano u goCOP-u 1") || redakaBP16(t, o, n.tablica) != 0 {
+			if kod := uveziBP16(context.Background(), n.z, o); kod != 0 || !strings.Contains(ispis.String(), "obrisano u goCOP-u 1") || redakaBP16(t, o, n.tablica) != 0 {
 				t.Fatalf("poslije brisanja: kod %d, %d redaka\n%s", kod, redakaBP16(t, o, n.tablica), ispis)
 			}
 		})
@@ -211,7 +211,7 @@ func TestNaredbaUvozaBP16Greske(t *testing.T) {
 			[]string{"Uvoz iz BP16 nije pokrenut: ", "nema.env"}},
 	} {
 		zapisnik := dnevnikTesta(t)
-		if kod := uveziBP16(s.z, o); kod != 1 || ispis.Len() != 0 {
+		if kod := uveziBP16(context.Background(), s.z, o); kod != 1 || ispis.Len() != 0 {
 			t.Errorf("kod %d, ispis %s", kod, ispis)
 		}
 		for _, p := range s.poruke {
@@ -223,17 +223,17 @@ func TestNaredbaUvozaBP16Greske(t *testing.T) {
 	// ključ za Directus traži se u korisnikovoj mapi kad put nije zadan
 	t.Setenv("HOME", t.TempDir())
 	zapisnik := dnevnikTesta(t)
-	if kod := uveziBP16(zastavice{zastaviceBP16: zastaviceBP16{importBP16: true}}, o); kod != 1 || !strings.Contains(zapisnik.String(), filepath.Join(".config", "gocop", "directus.env")) {
+	if kod := uveziBP16(context.Background(), zastavice{zastaviceBP16: zastaviceBP16{importBP16: true}}, o); kod != 1 || !strings.Contains(zapisnik.String(), filepath.Join(".config", "gocop", "directus.env")) {
 		t.Errorf("bez ključa: kod %d\n%s", kod, zapisnik.String())
 	}
 	t.Setenv("HOME", "")
-	if kod := uveziBP16(zastavice{zastaviceBP16: zastaviceBP16{importBP16: true}}, o); kod != 1 {
+	if kod := uveziBP16(context.Background(), zastavice{zastaviceBP16: zastaviceBP16{importBP16: true}}, o); kod != 1 {
 		t.Errorf("bez korisnikove mape: kod %d", kod)
 	}
 	// baza koja se ne da čitati
 	dnevnikTesta(t)
 	o.baza.Close()
-	if kod := uveziBP16(zastavice{zastaviceBP16: zastaviceBP16{importBP16Journals: true, bp16Dir: mapaBP16(t, zbirkeBP16())}}, o); kod != 1 {
+	if kod := uveziBP16(context.Background(), zastavice{zastaviceBP16: zastaviceBP16{importBP16Journals: true, bp16Dir: mapaBP16(t, zbirkeBP16())}}, o); kod != 1 {
 		t.Errorf("zatvorena baza: kod %d", kod)
 	}
 }
@@ -264,11 +264,11 @@ func TestNaredbaUvozaBP16BezDatoteka(t *testing.T) {
 			o, ispis := ovisnostiBP16(t)
 			dodajVodocuvara(t, o, "pprimjeric", "Pero Primjerić", 16)
 			n.z.bp16Dir = mapaBP16(t, n.zbirke)
-			if kod := uveziBP16(zastavice{csvWrite: true, zastaviceBP16: n.z}, o); kod != 1 || redakaBP16(t, o, n.tablica) != 0 || !strings.Contains(zapisnik.String(), n.zastavica) {
+			if kod := uveziBP16(context.Background(), zastavice{csvWrite: true, zastaviceBP16: n.z}, o); kod != 1 || redakaBP16(t, o, n.tablica) != 0 || !strings.Contains(zapisnik.String(), n.zastavica) {
 				t.Fatalf("kod %d, %d redaka\n%s", kod, redakaBP16(t, o, n.tablica), zapisnik.String())
 			}
 			n.dopusti(&n.z)
-			if kod := uveziBP16(zastavice{csvWrite: true, zastaviceBP16: n.z}, o); kod != 0 || redakaBP16(t, o, n.tablica) == 0 || !strings.HasPrefix(ispis.String(), "UPISANO. ") {
+			if kod := uveziBP16(context.Background(), zastavice{csvWrite: true, zastaviceBP16: n.z}, o); kod != 0 || redakaBP16(t, o, n.tablica) == 0 || !strings.HasPrefix(ispis.String(), "UPISANO. ") {
 				t.Fatalf("uz zastavicu: kod %d, %d redaka\n%s%s", kod, redakaBP16(t, o, n.tablica), ispis, zapisnik.String())
 			}
 		})
@@ -305,7 +305,7 @@ func TestNaredbaUvozaBP16VrijemeIzArhive(t *testing.T) {
 				t.Fatal(err)
 			}
 			z := zastavice{csvWrite: true, zastaviceBP16: zastaviceBP16{importBP16Obilasci: true, bp16Dir: mapaBP16(t, bezDana)}}
-			if kod := uveziBP16(z, o); kod != 0 || upit != "45.5000 2025-05-10" || !strings.Contains(ispis.String(), s.ispis) {
+			if kod := uveziBP16(context.Background(), z, o); kod != 0 || upit != "45.5000 2025-05-10" || !strings.Contains(ispis.String(), s.ispis) {
 				t.Fatalf("kod %d, upit %q\n%s", kod, upit, ispis)
 			}
 			var prilike string
@@ -316,6 +316,46 @@ func TestNaredbaUvozaBP16VrijemeIzArhive(t *testing.T) {
 				t.Errorf("zapisnik:\n%s", zapisnik.String())
 			}
 		})
+	}
+}
+
+// Ctrl+C zaustavi uvoz: naredba kaže da je prekinut, dotad upisano ostaje, a
+// ista naredba uveze ostatak. Prije se uvoz do kraja nije dao zaustaviti.
+func TestNaredbaUvozaBP16Prekid(t *testing.T) {
+	zbirke := zbirkeBP16()
+	zbirke["evidencije_obilaska"] = `[{"id_obilasci":1,"status":"arhivirano","dodijeljeno":"u-1","datum":"2025-05-10","opis_aktivnosti":"Obilazak kanala","napomena":null},
+		{"id_obilasci":2,"status":"arhivirano","dodijeljeno":"u-1","datum":"2025-05-11","opis_aktivnosti":"Obilazak nasipa","napomena":null}]`
+	ctx, prekini := context.WithCancel(context.Background())
+	defer prekini()
+	// prekid dolazi dok uvoz za drugi list čeka vrijeme iz arhive
+	arhiva := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		prekini()
+		<-r.Context().Done()
+	}))
+	defer arhiva.Close()
+	zapisnik := dnevnikTesta(t)
+	o, ispis := ovisnostiBP16(t)
+	o.arhiva = weather.Client{Archive: arhiva.URL}
+	dodajVodocuvara(t, o, "pprimjeric", "Pero Primjerić", 16)
+	if _, err := o.baza.Exec(`UPDATE areas SET latitude = 45.5, longitude = 18.5 WHERE id = 16`); err != nil {
+		t.Fatal(err)
+	}
+	z := zastavice{csvWrite: true, zastaviceBP16: zastaviceBP16{importBP16Obilasci: true, bp16Dir: mapaBP16(t, zbirke)}}
+	if kod := uveziBP16(ctx, z, o); kod != 1 || ispis.Len() != 0 || redakaBP16(t, o, "vodocuvarski_zadaci") != 1 || redakaBP16(t, o, "vodocuvarski_listovi") != 1 {
+		t.Fatalf("prekid: kod %d, zadataka %d, listova %d\n%s%s", kod, redakaBP16(t, o, "vodocuvarski_zadaci"), redakaBP16(t, o, "vodocuvarski_listovi"), ispis, zapisnik.String())
+	}
+	if !strings.Contains(zapisnik.String(), "Uvoz iz BP16 je prekinut. Upisano ostaje. Ista naredba uveze ostatak.") || strings.Contains(zapisnik.String(), "nije dovršen") {
+		t.Errorf("zapisnik:\n%s", zapisnik.String())
+	}
+	o.arhiva.Archive = "http://127.0.0.1:0"
+	if kod := uveziBP16(context.Background(), z, o); kod != 0 || redakaBP16(t, o, "vodocuvarski_zadaci") != 2 || !strings.Contains(ispis.String(), "1 upisano, 1 već postoji") {
+		t.Errorf("nastavak: kod %d\n%s", kod, ispis)
+	}
+	// ni pregled ne ispiše brojeve kad je prekinut
+	ispis.Reset()
+	z.csvWrite = false
+	if kod := uveziBP16(ctx, z, o); kod != 1 || ispis.Len() != 0 || !strings.Contains(zapisnik.String(), "Pregled uvoza iz BP16 je prekinut. Ništa nije upisano.") {
+		t.Errorf("prekinut pregled: kod %d\n%s", kod, ispis)
 	}
 }
 
@@ -334,7 +374,7 @@ func TestRacuniBP16(t *testing.T) {
 	if _, err := o.baza.Exec(`UPDATE duties SET is_active = 0 WHERE user_id = (SELECT id FROM users WHERE username = 'ugasen')`); err != nil {
 		t.Fatal(err)
 	}
-	racuni, err := racuniBP16(o.korisnici)
+	racuni, err := racuniBP16(context.Background(), o.korisnici)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,17 +386,17 @@ func TestRacuniBP16(t *testing.T) {
 		}
 	}
 	nula, sporedno, glavno := 0, 34, 16
-	if p := podrucjeBP16(o.korisnici, models.User{Duties: []models.Duty{{}, {AreaID: &nula}, {AreaID: &sporedno}, {AreaID: &glavno}, {AreaID: &glavno, IsPrimary: true}}}); p != 16 {
+	if p := podrucjeBP16(context.Background(), o.korisnici, models.User{Duties: []models.Duty{{}, {AreaID: &nula}, {AreaID: &sporedno}, {AreaID: &glavno}, {AreaID: &glavno, IsPrimary: true}}}); p != 16 {
 		t.Errorf("područje iz glavne dužnosti: %d", p)
 	}
-	if p := podrucjeBP16(o.korisnici, models.User{Duties: []models.Duty{{AreaID: &sporedno}, {AreaID: &glavno}}}); p != 34 {
+	if p := podrucjeBP16(context.Background(), o.korisnici, models.User{Duties: []models.Duty{{AreaID: &sporedno}, {AreaID: &glavno}}}); p != 34 {
 		t.Errorf("područje iz prve dužnosti: %d", p)
 	}
 	o.baza.Close()
 	for _, z := range []zastaviceBP16{{importBP16Obilasci: true}, {importBP16Prijave: true}} {
 		zapisnik := dnevnikTesta(t)
 		z.bp16Dir = mapaBP16(t, zbirkeBP16())
-		if kod := uveziBP16(zastavice{zastaviceBP16: z}, o); kod != 1 || !strings.Contains(zapisnik.String(), "nije dovršen: čitanje računa: ") {
+		if kod := uveziBP16(context.Background(), zastavice{zastaviceBP16: z}, o); kod != 1 || !strings.Contains(zapisnik.String(), "nije dovršen: čitanje računa: ") {
 			t.Errorf("zatvorena baza: kod %d\n%s", kod, zapisnik.String())
 		}
 	}

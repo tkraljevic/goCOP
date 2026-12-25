@@ -182,3 +182,25 @@ func TestUvozStajeBezVremena(t *testing.T) {
 		t.Errorf("dnevnici: %+v, %v", rep, err)
 	}
 }
+
+// Prekid zaustavi i provjeru fotografija, koja može trajati minutama, a
+// razlog je prekid, a ne fotografije koje nedostaju.
+func TestPrekidProvjereFotografija(t *testing.T) {
+	src := jedanObilazak()
+	src.zbirke["evidencije_obilaska"] = raw(`{"id_obilasci":1,"status":"arhivirano","dodijeljeno":"u-1","datum":"2025-05-10","opis_aktivnosti":"Obilazak","foto_1":"f1","foto_2":"f2"}`)
+	for _, suho := range []bool{true, false} {
+		ctx, prekini := context.WithCancel(context.Background())
+		var provjereno []string
+		d := depsJednogObilaska(t, dnevnikObilazaka(t))
+		d.DryRun = suho
+		d.ProvjeriFotografiju = func(id string) error {
+			provjereno = append(provjereno, id)
+			prekini()
+			return errors.New("nema datoteke")
+		}
+		rep, err := RunObilasci(ctx, src, d)
+		if !errors.Is(err, context.Canceled) || err.Error() != "provjera fotografija: context canceled" || !slices.Equal(provjereno, []string{"f1"}) || rep.Upisano != 0 {
+			t.Errorf("suho %v: provjereno %q, %+v, %v", suho, provjereno, rep, err)
+		}
+	}
+}

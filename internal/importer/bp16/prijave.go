@@ -167,7 +167,7 @@ func RunPrijave(ctx context.Context, src Source, deps PrijaveDeps) (PrijaveRepor
 	u.osobe, u.vode = osobeIz(zbirke, deps.Korisnici), vodePoOznaci(zbirke)
 	obavijesti := obavijestiPoVremenu(zbirke)
 	rep.Ukupno = len(obavijesti)
-	rep.Fotografije = provjeriFotografije(deps.ProvjeriFotografiju, fotografijeObavijesti(obavijesti), u.logf)
+	rep.Fotografije = provjeriFotografije(ctx, deps.ProvjeriFotografiju, fotografijeObavijesti(obavijesti), u.logf)
 	if err := rep.Fotografije.zapreka(deps.DryRun || deps.BezFotografija); err != nil {
 		return rep, err
 	}

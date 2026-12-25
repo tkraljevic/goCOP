@@ -128,7 +128,8 @@ type ovisnostiUvozaBP16 struct {
 
 // uveziBP16 je zaseban način rada: uveze iz Directusa (ili ranije skinutih
 // datoteka), ispiše izvješće i završi. Bez -upisi samo ispiše što bi uvezao.
-func uveziBP16(z zastavice, o ovisnostiUvozaBP16) int {
+// Ctrl+C ga prekine: ono što je dotad upisano ostaje, a ista naredba nastavi.
+func uveziBP16(ctx context.Context, z zastavice, o ovisnostiUvozaBP16) int {
 	src, err := izvorBP16(z)
 	if err != nil {
 		log.Printf("Uvoz iz BP16 nije pokrenut: %v", err)
@@ -143,7 +144,13 @@ func uveziBP16(z zastavice, o ovisnostiUvozaBP16) int {
 	case z.importBP16Journals:
 		uvezi = uveziDnevnikeBP16
 	}
-	izvjesce, err := uvezi(z, o, src)
+	izvjesce, err := uvezi(ctx, z, o, src)
+	if ctx.Err() != nil {
+		// i kad greške nema: čitanje koje je prekid presjekao moglo je
+		// preskočiti zapis, pa brojevi ne vrijede
+		log.Print(porukaPrekida(z.csvWrite))
+		return 1
+	}
 	if err != nil {
 		log.Printf("Uvoz iz BP16 nije dovršen: %v", err)
 		if z.csvWrite && izvjesce != nil {
@@ -153,6 +160,14 @@ func uveziBP16(z zastavice, o ovisnostiUvozaBP16) int {
 	}
 	_, _ = io.WriteString(o.ispis, izvjesce.Ispis()) // ispis u terminal; greška ispisa nema kamo
 	return 0
+}
+
+// porukaPrekida kaže što ostaje poslije Ctrl+C
+func porukaPrekida(upis bool) string {
+	if upis {
+		return "Uvoz iz BP16 je prekinut. Upisano ostaje. Ista naredba uveze ostatak."
+	}
+	return "Pregled uvoza iz BP16 je prekinut. Ništa nije upisano."
 }
 
 // izvorBP16 je Directus (adresa i ključ iz directus.env) ili mapa s ranije
@@ -183,14 +198,14 @@ func datotekeBP16(src bp16.Source) (datoteka func(ctx context.Context, id, upit 
 }
 
 // uveziPrijaveBP16 rekonstruira prijave s terena iz stare evidencije
-func uveziPrijaveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Izvjesce, error) {
+func uveziPrijaveBP16(ctx context.Context, z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Izvjesce, error) {
 	database, recorder, node, orgRepo, userRepo, userService := o.baza, o.knjiga, o.cvor, o.organizacija, o.korisnici, o.djelatnici
-	korisnici, err := racuniBP16(userRepo)
+	korisnici, err := racuniBP16(ctx, userRepo)
 	if err != nil {
 		return nil, err
 	}
 	datoteka, provjera := datotekeBP16(src)
-	rep, err := bp16.RunPrijave(context.Background(), src, bp16.PrijaveDeps{
+	rep, err := bp16.RunPrijave(ctx, src, bp16.PrijaveDeps{
 		Prijave: repository.NewPrijavaRepository(database, recorder), Knjiga: recorder, Korisnici: korisnici,
 		Podrucja: map[string]int{"KARAŠICA SEKTOR": 16, "DRAVSKI SEKTOR": 34, "DUNAVSKI SEKTOR - SJEVER": 34, "DUNAVSKI SEKTOR - JUG": 34},
 		Sektor:   "B", Cvor: node.ID, Datoteka: datoteka, ProvjeriFotografiju: provjera, BezFotografija: z.bezFotografija,
@@ -207,26 +222,29 @@ func uveziPrijaveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.
 					}
 				}
 			}
-			area, _ := orgRepo.GetArea(context.Background(), p.AreaID)
-			return web.PDFPrijaveRekonstrukcija(context.Background(), p, slike, sek, area, o.karta)
+			area, err := orgRepo.GetArea(ctx, p.AreaID)
+			if err != nil {
+				log.Printf("prijava „%s”: PDF je bez naziva branjenog područja %d: %v", p.Naslov, p.AreaID, err)
+			}
+			return web.PDFPrijaveRekonstrukcija(ctx, p, slike, sek, area, o.karta)
 		},
 	})
 	return rep, err
 }
 
 // uveziObilaskeBP16 uveze zadatke i rekonstruirane listove obilazaka
-func uveziObilaskeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Izvjesce, error) {
+func uveziObilaskeBP16(ctx context.Context, z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Izvjesce, error) {
 	database, recorder, node, orgRepo, userRepo := o.baza, o.knjiga, o.cvor, o.organizacija, o.korisnici
-	korisnici, err := racuniBP16(userRepo)
+	korisnici, err := racuniBP16(ctx, userRepo)
 	if err != nil {
 		return nil, err
 	}
 	datoteka, provjera := datotekeBP16(src)
-	podrucje, err := orgRepo.GetArea(context.Background(), 16)
+	podrucje, err := orgRepo.GetArea(ctx, 16)
 	if err != nil {
 		return nil, fmt.Errorf("čitanje branjenog područja 16: %w", err)
 	}
-	rep, err := bp16.RunObilasci(context.Background(), src, bp16.ObilasciDeps{
+	rep, err := bp16.RunObilasci(ctx, src, bp16.ObilasciDeps{
 		Vodocuvar: repository.NewVodocuvarRepository(database, recorder), Knjiga: recorder,
 		Korisnici: korisnici, Sektor: "B", Cvor: node.ID, Datoteka: datoteka, ProvjeriFotografiju: provjera,
 		BezFotografija: z.bezFotografija, BezVremena: z.bezVremena,
@@ -237,7 +255,7 @@ func uveziObilaskeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16
 
 // racuniBP16 su računi u goCOP-u po punom imenu, s područjem iz zaduženja.
 // Ime koje nosi više računa označi se, pa uvoz te zapise preskoči.
-func racuniBP16(userRepo *repository.UserRepository) (map[string]bp16.KorisnikUvoza, error) {
+func racuniBP16(ctx context.Context, userRepo *repository.UserRepository) (map[string]bp16.KorisnikUvoza, error) {
 	svi, err := userRepo.ListUsers("", 0, "", "", "")
 	if err != nil {
 		return nil, fmt.Errorf("čitanje računa: %w", err)
@@ -245,7 +263,7 @@ func racuniBP16(userRepo *repository.UserRepository) (map[string]bp16.KorisnikUv
 	racuni := map[string]bp16.KorisnikUvoza{}
 	for _, u := range svi {
 		_, dvojnik := racuni[u.FullName]
-		racuni[u.FullName] = bp16.KorisnikUvoza{ID: u.ID.String(), Ime: u.FullName, Sektor: "B", AreaID: podrucjeBP16(userRepo, u), Dvojnik: dvojnik}
+		racuni[u.FullName] = bp16.KorisnikUvoza{ID: u.ID.String(), Ime: u.FullName, Sektor: "B", AreaID: podrucjeBP16(ctx, userRepo, u), Dvojnik: dvojnik}
 	}
 	return racuni, nil
 }
@@ -253,7 +271,7 @@ func racuniBP16(userRepo *repository.UserRepository) (map[string]bp16.KorisnikUv
 // podrucjeBP16 je područje osobe: iz glavne dužnosti, pa iz bilo koje. I
 // neaktivna vrijedi, jer umirovljeni vodočuvar ima povijest na području koje
 // mu je zaduženje nosilo. 0 kad ga nema.
-func podrucjeBP16(userRepo *repository.UserRepository, u models.User) int {
+func podrucjeBP16(ctx context.Context, userRepo *repository.UserRepository, u models.User) int {
 	podrucje := 0
 	for _, d := range u.Duties {
 		if d.AreaID == nil || *d.AreaID <= 0 {
@@ -267,7 +285,7 @@ func podrucjeBP16(userRepo *repository.UserRepository, u models.User) int {
 		}
 	}
 	if podrucje == 0 {
-		podrucje = userRepo.PodrucjeDuznosti(context.Background(), u.ID.String())
+		podrucje = userRepo.PodrucjeDuznosti(ctx, u.ID.String())
 	}
 	return podrucje
 }
@@ -306,13 +324,13 @@ func tekstPrilika(d *weather.Day) string {
 }
 
 // uveziDnevnikeBP16 rekonstruira dnevnike iz stare evidencije
-func uveziDnevnikeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Izvjesce, error) {
+func uveziDnevnikeBP16(ctx context.Context, z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Izvjesce, error) {
 	journalRepo, maintenanceRepo, structureRepo, userService, watercourseRepo := o.dnevnici, o.odrzavanje, o.objekti, o.djelatnici, o.vode
 	areas, err := userService.ListAreas("")
 	if err != nil {
 		return nil, fmt.Errorf("čitanje područja: %w", err)
 	}
-	rep, err := bp16.RunJournals(context.Background(), src, bp16.JournalDeps{
+	rep, err := bp16.RunJournals(ctx, src, bp16.JournalDeps{
 		Journals: journalRepo, Maintenance: maintenanceRepo, Waters: watercourseRepo, Structures: structureRepo, Knjiga: o.knjiga,
 		Areas: areas, AreaID: 16, BezVremena: z.bezVremena, DryRun: !z.csvWrite,
 	})
@@ -320,9 +338,9 @@ func uveziDnevnikeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16
 }
 
 // uveziLetveBP16 uveze očitanja letvi (i po želji objekte) iz stare evidencije
-func uveziLetveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Izvjesce, error) {
+func uveziLetveBP16(ctx context.Context, z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Izvjesce, error) {
 	readingRepo, stationRepo, structureRepo := o.ocitanja, o.postaje, o.objekti
-	rep, err := bp16.Run(context.Background(), src, bp16.Deps{
+	rep, err := bp16.Run(ctx, src, bp16.Deps{
 		Readings: readingRepo, Stations: stationRepo, Structures: structureRepo, Knjiga: o.knjiga, Log: log.Printf,
 		DryRun: !z.csvWrite, StvoriObjekte: z.bp16Objekti, BezLetve: z.bezLetve,
 	})

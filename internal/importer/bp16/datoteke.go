@@ -77,14 +77,16 @@ type Fotografije struct {
 	provjerene bool
 	dobre      map[string]bool // oznake fotografija koje se mogu prenijeti
 	Nedostaju  []string        // zapis, oznaka i razlog
+	prekid     error           // provjera je prekinuta prije kraja
 }
 
 // fotografijaZapisa je fotografija koju zapis evidencije navodi
 type fotografijaZapisa struct{ zapis, id string }
 
 // provjeriFotografije provjeri sve fotografije koje zapisi navode, jednu po
-// jednu, da u memoriji nikad nije više od jedne
-func provjeriFotografije(provjera func(id string) error, navedene []fotografijaZapisa, logf func(string, ...any)) Fotografije {
+// jednu, da u memoriji nikad nije više od jedne. Provjera može trajati
+// minutama, pa stane čim se uvoz prekine.
+func provjeriFotografije(ctx context.Context, provjera func(id string) error, navedene []fotografijaZapisa, logf func(string, ...any)) Fotografije {
 	f := Fotografije{provjerene: provjera != nil, dobre: map[string]bool{}}
 	if provjera == nil {
 		return f
@@ -93,6 +95,9 @@ func provjeriFotografije(provjera func(id string) error, navedene []fotografijaZ
 		logf("Uvoz BP16: provjera fotografija u podmapi %s, ukupno %d. Za tisuću fotografija treba nekoliko minuta.", mapaDatoteka, len(navedene))
 	}
 	for _, n := range navedene {
+		if f.prekid = ctx.Err(); f.prekid != nil {
+			return f
+		}
 		if f.dobre[n.id] {
 			continue
 		}
@@ -106,8 +111,11 @@ func provjeriFotografije(provjera func(id string) error, navedene []fotografijaZ
 }
 
 // zapreka zaustavlja uvoz kad nedostaje i jedna fotografija; pregled i uvoz
-// kojem je izričito dopušteno idu dalje
+// kojem je izričito dopušteno idu dalje. Prekinuta provjera zaustavlja svaki.
 func (f Fotografije) zapreka(dopusteno bool) error {
+	if f.prekid != nil {
+		return fmt.Errorf("provjera fotografija: %w", f.prekid)
+	}
 	n := len(f.Nedostaju)
 	if n == 0 || dopusteno {
 		return nil
