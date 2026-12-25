@@ -203,11 +203,11 @@ func TestAktOdVodomjeraDoOvjereKrozRute(t *testing.T) {
 	dvaPodrucja(t, stationRepo, baza, st, zovi, mora)
 	dijeloviDionice(t, stationRepo, aktiRepo, baza, zovi, mora)
 	mora(zovi(http.MethodGet, "/akti/spranca?sektor=B", nil), "špranca", "Pravna osnova", "XXIII", "N.N. br. 84/10", "Vrati zadano",
-		"Uvod akta", "Članak za redovnu obranu", "Članak za izvanredno stanje", `href="/akti/spranca?sektor=B" aria-pressed="true"`)
+		"Uvod akta", "Točka za redovnu obranu", "Točka za izvanredno stanje", `href="/akti/spranca?sektor=B" aria-pressed="true"`)
 
 	// špranca: izdanje Glavnog provedbenog plana iz 2025.
 	w0 := zovi(http.MethodPost, "/akti/spranca", url.Values{"sektor": {"B"},
-		"osnova":         {"Na temelju Zakona o vodama, članak 130. (N.N. br. 66/19, 84/21 i 47/23) te odredbi članka {clanak} Državnog plana obrane od poplava (N.N. br. 84/10) i Glavnog provedbenog plana obrane od poplava (Hrvatske vode, ožujak 2025.),"},
+		"osnova":         {"Na temelju Zakona o vodama, članak 130. (N.N. br. 66/19, 84/21 i 47/23) te odredbi točke {clanak} Državnog plana obrane od poplava (N.N. br. 84/10) i Glavnog provedbenog plana obrane od poplava (Hrvatske vode, ožujak 2025.),"},
 		"zavrsno":        {"Za vrijeme provođenja mjera treba postupiti prema Glavnom provedbenom planu (ožujak 2025.)!"},
 		"clanak_REDOVNA": {"XXIII"}})
 	if !strings.Contains(w0.Header().Get("Location"), "success") {
@@ -282,7 +282,7 @@ func TestAktOdVodomjeraDoOvjereKrozRute(t *testing.T) {
 	if strings.Contains(spojeno, "Vatrogasna zajednica") || strings.Contains(spojeno, "Stožer") {
 		t.Error("vatrogasci ne idu na akt, a stožer tek od izvanrednog stanja")
 	}
-	mora(zovi(http.MethodGet, putanja, nil), "nacrt", `class="oznaka-stanja nacrt">nacrt</span>`, "NACRT", "RJEŠENJE", "izvanredne obrane od poplava", "652 cm", "s tendencijom daljnjeg porasta", "B.34.1", "Zeleni otok", "Ovjeri", "Obriši nacrt", "ožujak 2025.", "članka XXIV", "Ispravi tekst nacrta",
+	mora(zovi(http.MethodGet, putanja, nil), "nacrt", `class="oznaka-stanja nacrt">nacrt</span>`, "NACRT", "RJEŠENJE", "izvanredne obrane od poplava", "652 cm", "s tendencijom daljnjeg porasta", "B.34.1", "Zeleni otok", "Ovjeri", "Obriši nacrt", "ožujak 2025.", "točke XXIV", "Ispravi tekst nacrta",
 		// na mobitelu sažetak umjesto papira, a tekst nacrta se ispravlja na računalu
 		`class="list-kartica akt-sazetak"`, "Ovo je sažetak. Puni tekst, na papiru, je u PDF-u.", " · NACRT</p>", "<dd>B.34.1",
 		"Tekst nacrta ispravlja se na računalu.")

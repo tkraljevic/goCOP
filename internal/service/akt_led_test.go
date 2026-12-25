@@ -64,7 +64,7 @@ func TestAktObraneOdLeda(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !u.Led || u.Naslov() != "RJEŠENJE o uspostavi redovne obrane od leda na r. Primjerica" ||
-		!strings.Contains(u.Uvod, "članka XXIII ") || !strings.HasSuffix(u.Uvod, "a vezano na pojavu leda na r. Primjerica: ledostaj na vodotoku, donosim") ||
+		!strings.Contains(u.Uvod, "točke XXIII ") || !strings.HasSuffix(u.Uvod, "a vezano na pojavu leda na r. Primjerica: ledostaj na vodotoku, donosim") ||
 		!strings.HasPrefix(u.Zavrsno, "Za vrijeme provođenja mjera obrane od leda") {
 		t.Fatalf("nacrt akta o ledu: %q\n%q\n%q", u.Naslov(), u.Uvod, u.Zavrsno)
 	}

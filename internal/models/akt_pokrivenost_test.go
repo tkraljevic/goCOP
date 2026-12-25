@@ -213,12 +213,19 @@ func TestZadanaSprancaITekstAkta(t *testing.T) {
 	}
 
 	a := Akt{Sektor: "B", Stupanj: PhaseRegular, StationName: "Batina", Watercourse: "r. Dunav", Uvod: "  ", Zavrsno: "\t"}
+	if u := sp.Uvod(a); !strings.Contains(u, "odredbi točke XXIII Državnog plana") || !strings.Contains(u, "2. izmjenom iz ožujka 2025.") {
+		t.Errorf("uvod novog akta: %q", u)
+	}
+	if !strings.Contains(sp.Zavrsno, "2. izmjenom iz ožujka 2025.") || !strings.Contains(sp.ZavrsnoLed, "2. izmjenom iz ožujka 2025.") {
+		t.Errorf("završne rečenice bez izmjene plana: %q / %q", sp.Zavrsno, sp.ZavrsnoLed)
+	}
+	// akt bez spremljenog teksta zadržava stari, da kod ovjere vrijedi
 	uvod := a.TekstUvoda()
 	if !strings.HasPrefix(uvod, "Na temelju Zakona o vodama") || !strings.Contains(uvod, "odredbi članka XXIII ") ||
 		!strings.HasSuffix(uvod, "mjerodavnom vodomjeru Batina, donosim") || strings.Contains(uvod, "{clanak}") {
 		t.Errorf("uvod iz zadane špranče: %q", uvod)
 	}
-	if got := a.TekstZavrsni(); got != sp.Zavrsno {
+	if got := a.TekstZavrsni(); !strings.HasSuffix(got, "(Hrvatske vode, ožujak 2022.)!") || !strings.Contains(uvod, "(Hrvatske vode, ožujak 2022.), a vezano") {
 		t.Errorf("završna iz zadane špranče: %q", got)
 	}
 
