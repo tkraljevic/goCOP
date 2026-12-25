@@ -735,11 +735,20 @@ func (h *MtsHandler) ShowPopisNovo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.ID != "" {
-		http.Redirect(w, r, "/sredstva/popisi/"+p.ID, http.StatusSeeOther)
+		http.Redirect(w, r, adresaPostojecePopisa(p, r.URL.Query().Get("uredi") == "1"), http.StatusSeeOther)
 		return
 	}
 	data.Popis = p
 	h.render(w, "popis_form.html", data)
+}
+
+// adresaPostojecePopisa je stranica već spremljene inventure; uz uredi se nacrt
+// otvara za upis, jer se ondje vraća ono što prije nije spremljeno
+func adresaPostojecePopisa(p *models.Popis, uredi bool) string {
+	if uredi && !p.Zakljucen() {
+		return "/sredstva/popisi/" + p.ID + "/uredi"
+	}
+	return "/sredstva/popisi/" + p.ID
 }
 
 func (h *MtsHandler) ucitajPopis(w http.ResponseWriter, r *http.Request, data *MtsPageData) (*models.Popis, bool) {

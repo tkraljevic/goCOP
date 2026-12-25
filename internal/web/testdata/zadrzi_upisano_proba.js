@@ -9,6 +9,7 @@ let otvoreno = "", odgovor = true, prozor = [], puno = false;
 // kolacici su odgovori programa na slanje, a program je ono što odgovara:
 // „1” primljeno, „0” odbijeno uz poruku, prazno kad odgovor ne stigne
 const kolacici = new Map();
+let vraceno = []; // događaji koje je obrazac dobio poslije vraćanja
 let program = "1";
 const oznaka = (adresa) => new URL(adresa, "http://127.0.0.1").searchParams.get("slanje");
 const sessionStorage = new Proxy({
@@ -28,7 +29,7 @@ function polje(name, value, vise) {
 const sAtributima = (e, atributi) => Object.assign(e, { getAttribute: (a) => (a in atributi ? atributi[a] : null), setAttribute: (a, v) => { atributi[a] = v; } });
 function obrazac(action, elements, atributi) {
   const slusaci = [];
-  const f = sAtributima({ elements, dataset: {}, addEventListener: (v, s) => slusaci.push(s) }, { ...atributi, action });
+  const f = sAtributima({ elements, dataset: {}, hasAttribute: (a) => a in (atributi || {}), dispatchEvent: (e) => vraceno.push([e.type, Object.keys(e.detail).length]), addEventListener: (v, s) => slusaci.push(s) }, { ...atributi, action });
   f.posalji = (zaustavljeno, gumb) => {
     slusaci.forEach((s) => s({ defaultPrevented: Boolean(zaustavljeno), submitter: typeof gumb === "string" ? sAtributima({ name: gumb }, {}) : gumb }));
     const slanje = oznaka((gumb && gumb.getAttribute && gumb.getAttribute("formaction")) || f.getAttribute("action"));
@@ -251,9 +252,29 @@ function pokreni() {
     const noviji = list("sada", "dopunio kolega");
     const poruke = otvori("/vodocuvar/x", "pero", [noviji.f]).map((e) => e.dijelovi);
     jednako("uz noviji tekst vrijedi vrijeme s kojim je pisano", [noviji.p.napisano.value, noviji.p.opis.value], ["jučer", "obilazak nasipa \r\n"]);
-    jednako("noviji tekst se pokaže", [poruke.length, poruke[1] && poruke[1][1].dijelovi[1].textContent], [2, "Opis: dopunio kolega"]);
+    jednako("noviji tekst se pokaže", [poruke.length, poruke[0][1].dijelovi[1].textContent, /možda nije spremljeno/.test(poruke[1][0])], [2, "Opis: dopunio kolega", true]);
+    noviji.f = obrazac("/vodocuvar/spremi", Object.values(noviji.p), { "data-novi-zapis": "" });
+    jednako("na obrascu bez ičijeg teksta nema se što pokazati", otvori("/vodocuvar/x", "pero", [noviji.f]).length, 1);
+    PRIJAVA();
+    jednako("noviji tekst se pokaže i poslije isteka prijave", otvori("/vodocuvar/x", "pero", [list("sada", "dopunio kolega").f]).length, 2);
     posalji();
     jednako("bez novijeg teksta je samo jedna poruka", otvori("/vodocuvar/x", "pero", [list("jučer", "staro").f]).length, 1);
+  });
+  proba("zapis zadan na obrascu", "", () => {
+    spremljeno.clear();
+    const inventura = (action, knjizno) => {
+      const p = { k: polje("k:v:PRAZNO", knjizno, { type: "hidden", atributi: { "data-zadrzi": "", "data-ne-vracaj": "" } }), u: polje("u:v:PRAZNO", knjizno, { getAttribute: () => "Prebrojano: vreće, prazno" }) };
+      return { p, f: obrazac(action, Object.values(p), { "data-zapis": "inventura s 2026-01-05", "data-stranica": "/popis?uredi=1", "data-novi-zapis": "" }) };
+    };
+    const nova = inventura("/popisi", "4200"), nacrt = inventura("/popisi/x", "4100");
+    otvori("/popis", "pero", [nova.f]);
+    nova.p.u.value = "4150";
+    nova.f.posalji();
+    jednako("u tekstu piše o kojem je sredstvu riječ", otvori("/", "pero", [])[0].dijelovi[4].dijelovi[1].textContent, "Prebrojano: vreće, prazno: 4150");
+    vraceno = [];
+    otvori("/popisi/x/uredi", "pero", [nacrt.f]);
+    jednako("vraća se i u nacrt nastao u međuvremenu, a knjižno ostaje sadašnje", [nacrt.p.u.value, nacrt.p.k.value], ["4150", "4100"]);
+    jednako("stranica dobije što je vraćeno", vraceno, [["upisano-vraceno", 2]]);
   });
   proba("dva otvorena obrasca", "", () => {
     const b = nacrt("b");

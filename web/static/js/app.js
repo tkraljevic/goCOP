@@ -161,6 +161,9 @@ function initProfilOkvir() {
 // složi iznova. Polje s data-ne-vracaj ostaje kakvo je
 // na stranici: primatelj kojem je akt u međuvremenu poslan ne označi se opet.
 // data-stranica je adresa obrasca kad se ona na kojoj stoji ne da otvoriti.
+// data-zapis kaže o kojem je zapisu riječ kad to ne kažu skrivena polja, a
+// data-novi-zapis da na stranici još nema ničijeg teksta. Poslije vraćanja
+// obrazac dobije događaj upisano-vraceno, da stranica složi što o tome ovisi.
 const UPISANO = "upisano:";
 
 // Svako slanje nosi u adresi svoju oznaku (slanje=…), a program je uz odgovor
@@ -222,6 +225,7 @@ function poljaZaPamcenje(f) {
 // kažu skrivena polja kakva su pri otvaranju. Upisano u jedan zapis ne vraća se u drugi.
 // Polje s data-nije-zapis mijenja se pri svakom otvaranju, pa ne kaže koji je zapis.
 function kljucUpisanog(f) {
+  if (f.getAttribute("data-zapis")) return UPISANO + f.getAttribute("data-zapis");
   const zapis = Array.from(f.elements).filter((p) => p.type === "hidden" && p.name && !p.hasAttribute("data-zadrzi") && !p.hasAttribute("data-nije-zapis"));
   return UPISANO + f.getAttribute("action") + " " + zapis.map((p) => p.name + "=" + p.value).join("&");
 }
@@ -253,6 +257,7 @@ function istoKaoNaStranici(f, upisano) {
 // promijenjenoDrugdje je tekst koji je na stranici sada, a nije ni upisano ni
 // ono što je ondje pisalo kad se počelo pisati: spremljen je u međuvremenu
 function promijenjenoDrugdje(f, upisano) {
+  if (f.hasAttribute("data-novi-zapis")) return "";
   const prije = upisano.prije || {};
   return vidljivaUpisana(f, upisano).filter((x) => ["text", "textarea", "email", "tel"].includes(x.p.type) && x.ime in prije &&
     !istaVrijednost(saStranice(x), prije[x.ime]) && !istaVrijednost(saStranice(x), upisano.polja[x.ime]))
@@ -261,7 +266,8 @@ function promijenjenoDrugdje(f, upisano) {
 
 function natpisPolja(p) {
   const l = p.labels && p.labels[0];
-  return l ? (l.querySelector("span") || l).textContent.replace(/[*\s]+/g, " ").trim() : "";
+  if (!l) return (p.getAttribute && p.getAttribute("aria-label")) || ""; // polja u tablici
+  return (l.querySelector("span") || l).textContent.replace(/[*\s]+/g, " ").trim();
 }
 
 // tekstUpisanog je upisano kao običan tekst s nazivima polja, za kopiranje kad
@@ -323,6 +329,7 @@ function vratiUpisano(f, upisano) {
   promijenjena.forEach((x) => {
     for (let d = x.p.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
   });
+  f.dispatchEvent(new CustomEvent("upisano-vraceno", { detail: upisano.polja }));
   const datoteke = Array.from(f.elements).find((p) => p.type === "file");
   if (!upisano.datoteka || !datoteke) return;
   const napomena = document.createElement("p");
@@ -363,8 +370,7 @@ function mozdaNijeSpremljeno(upisano) {
   return "Upisano " + kadPoslano(upisano) + " možda nije spremljeno jer program to nije potvrdio. ";
 }
 
-function javiVracenoBezOdgovora(f, upisano, odbaci) {
-  porukaNaVrhu(mozdaNijeSpremljeno(upisano) + "Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
+function javiPromijenjeno(f, upisano) {
   const drugdje = promijenjenoDrugdje(f, upisano);
   if (drugdje) porukaNaVrhu("U međuvremenu je ovdje spremljeno nešto drugo. Pogledaj što, pa u obrazac prepiši što ti od toga treba. ", sklopljenTekst("Pokaži što je spremljeno", drugdje));
 }
@@ -381,9 +387,10 @@ function javiVraceno(f, upisano, receno, odbaci) {
   const vrsta = upisano.bezObrasca ? "bez obrasca" : upisano.istekla ? "istekla" : upisano.slanje ? "bez odgovora" : "greška";
   if (receno.has(vrsta)) return;
   receno.add(vrsta);
-  if (vrsta === "bez odgovora") { javiVracenoBezOdgovora(f, upisano, odbaci); return; }
   const greska = document.querySelector("main.main-content > .alert-danger");
-  if (upisano.bezObrasca) porukaNaVrhu("Ovo ranije nije spremljeno. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
+  if (vrsta === "istekla" || vrsta === "bez odgovora") javiPromijenjeno(f, upisano);
+  if (vrsta === "bez odgovora") porukaNaVrhu(mozdaNijeSpremljeno(upisano) + "Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
+  else if (upisano.bezObrasca) porukaNaVrhu("Ovo ranije nije spremljeno. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
   else if (upisano.istekla) porukaNaVrhu("Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
   else if (greska) greska.append((/[.!?]\s*$/.test(greska.textContent) ? "" : ".") + " Upisano je vraćeno u obrazac. ", gumbOdbaci(odbaci));
 }
@@ -446,10 +453,10 @@ function initZadrziUpisano() {
       javiIstoKaoNaStranici(upisano);
       makni(kljuc);
     } else if (upisano && (greska || upisano.proba && upit.has("vrati") || upisano.istekla || upisano.bezObrasca || ceka) && upisano.osoba === osoba) {
+      vratiUpisano(f, upisano);
       // isti obrazac zna na stranici stajati dvaput, za uski i široki zaslon
       if (!zadrzi[kljuc]) javiVraceno(f, upisano, receno, () => odbaciVraceno(Object.keys(zadrzi)));
       zadrzi[kljuc] = true;
-      vratiUpisano(f, upisano);
     }
     f.addEventListener("submit", (e) => {
       // slanje koje je stranica zaustavila ne pamti se: skrivena polja tada nose stare retke. Isto vrijedi
