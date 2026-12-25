@@ -59,7 +59,7 @@ func TestPromjenaLozinkeSvaPravila(t *testing.T) {
 					BEGIN SELECT RAISE(ABORT, 'lozinka zaključana'); END`); err != nil {
 					t.Fatal(err)
 				}
-			}, greska: "greška pri ažuriranju lozinke u bazi"},
+			}, greska: "lozinka nije spremljena; pokušaj ponovno"},
 		{opis: "ostale prijave se ne daju ugasiti", trenutna: stara, nova: "nova-lozinka",
 			pripremi: func(t *testing.T, c *prazanCvorPrijave) {
 				if _, err := c.db.Exec(`CREATE TRIGGER prijave_zakljucane BEFORE DELETE ON sessions
