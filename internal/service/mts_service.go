@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -550,13 +551,9 @@ func (s *MtsService) Provedi(ctx context.Context, u *models.User, perms *models.
 	if !s.SmijePisati(perms, sk) {
 		return nil, errors.New("Promet sredstava upisuje skladištar ili uprava branjenog područja i sektora.")
 	}
-	if z.Datum.IsZero() {
-		z.Datum = time.Now().In(models.Zagreb)
+	if err := pripremiDanIOblik(vrsta, &z); err != nil {
+		return nil, err
 	}
-	if pocetakDana(z.Datum).After(pocetakDana(time.Now().In(models.Zagreb))) {
-		return nil, errors.New("Promet se upisuje za danas ili unatrag, ne unaprijed.")
-	}
-	z.Oblik = vrsta.VodiKao(z.Oblik)
 
 	osnova := models.Promet{Datum: z.Datum, VrstaID: z.VrstaID, Oblik: z.Oblik, Vrsta: z.Vrsta, Sektor: sk.Sektor, JournalID: z.JournalID,
 		Nalozio: strings.TrimSpace(z.Nalozio), Preuzeo: strings.TrimSpace(z.Preuzeo), Dokument: strings.TrimSpace(z.Dokument),
@@ -697,6 +694,54 @@ func (s *MtsService) Provedi(ctx context.Context, u *models.User, perms *models.
 		return nil, err
 	}
 	return redci, nil
+}
+
+// pripremiDanIOblik dopunjuje prazan datum današnjim, odbija datum unaprijed
+// i provjerava oblik sredstva.
+func pripremiDanIOblik(vrsta *models.VrstaSredstva, z *Zahvat) error {
+	if z.Datum.IsZero() {
+		z.Datum = time.Now().In(models.Zagreb)
+	}
+	if pocetakDana(z.Datum).After(pocetakDana(time.Now().In(models.Zagreb))) {
+		return errors.New("Promet se upisuje za danas ili unatrag, ne unaprijed.")
+	}
+	oblik, err := oblikZahvata(vrsta, *z)
+	if err != nil {
+		return err
+	}
+	z.Oblik = oblik
+	return nil
+}
+
+// oblikZahvata vraća oblik u kojem se zahvat vodi. Sredstvo bez oblika uvijek
+// je u osnovnom obliku; sredstvo s oblicima ne prima „osnovno”, osim kod
+// punjenja i pražnjenja koji oblik znaju sami.
+func oblikZahvata(vrsta *models.VrstaSredstva, z Zahvat) (string, error) {
+	if !vrsta.ImaOblike() || z.Vrsta == models.PrometPunjenje || z.Vrsta == models.PrometPraznjenje {
+		return vrsta.VodiKao(z.Oblik), nil
+	}
+	oblik := strings.TrimSpace(z.Oblik)
+	if oblik == models.OblikOsnovni {
+		return "", fmt.Errorf("Za „%s” odaberi oblik: %s.", vrsta.Naziv, naziviDozvoljenihOblika(vrsta))
+	}
+	return oblik, nil
+}
+
+// naziviDozvoljenihOblika nabraja oblike koji se smiju izabrati za sredstvo
+// s oblicima (uključujući neispravno).
+func naziviDozvoljenihOblika(vrsta *models.VrstaSredstva) string {
+	oblici := append([]string{}, vrsta.Oblici...)
+	if !slices.Contains(oblici, models.OblikNeispravno) {
+		oblici = append(oblici, models.OblikNeispravno)
+	}
+	nazivi := make([]string, len(oblici))
+	for i, o := range oblici {
+		nazivi[i] = models.OblikNaziv(o)
+	}
+	if len(nazivi) == 1 {
+		return nazivi[0]
+	}
+	return strings.Join(nazivi[:len(nazivi)-1], ", ") + " ili " + nazivi[len(nazivi)-1]
 }
 
 // kolicinaTekst piše količinu bez suvišnih nula, sa zarezom i razmakom
