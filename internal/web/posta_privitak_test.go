@@ -147,6 +147,111 @@ func TestHandlePosaljiPismoOdbijaPrazanINecitljivPrivitak(t *testing.T) {
 	}
 }
 
+func TestHandlePosaljiPismoPrivitciPonovoSviOsimLoseg(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "posta_privitci_red.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+
+	rec := ledger.New(baza, "cop-primjerovo")
+	userRepo := repository.NewUserRepository(baza, rec)
+	users := service.NewUserService(userRepo, service.NewAuthService(userRepo, repository.NewSessionRepository(baza)), service.NewSSEBroker())
+	sectionRepo := repository.NewSectionRepository(baza, rec)
+	sections := service.NewSectionService(sectionRepo, service.NewSSEBroker())
+	stationRepo := repository.NewStationRepository(baza, rec)
+	readingRepo := repository.NewReadingRepository(baza, rec)
+	episodes := service.NewEpisodeService(repository.NewEpisodeRepository(baza, rec), readingRepo, stationRepo)
+	aktiRepo := repository.NewAktiRepository(baza, rec)
+	akti := service.NewAktService(aktiRepo, stationRepo, sectionRepo, repository.NewTerritoryRepository(baza, rec), readingRepo, users, episodes, "cop-primjerovo")
+	stations := service.NewStationService(stationRepo, sections, service.NewSSEBroker())
+
+	ctx := context.Background()
+	u := &models.User{ID: uuid.New(), Username: "mproba", FullName: "Marko Proba", Email: "marko.proba@primjer.hr", PasswordHash: "sazetak", IsActive: true}
+	if err := userRepo.CreateUser(u, nil); err != nil {
+		t.Fatal(err)
+	}
+	perms := &models.UserPermissions{User: *u, IsGlobalAdmin: true}
+
+	_, kljuc, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	akti.SetKljuc(kljuc)
+	srv, err := posta.PokreniProbniEWS("primjer\\marko.proba", "Tajna-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Zatvori()
+	pp := srv.Postavke()
+	pp.Domena = "primjer"
+	akti.SetPosta(pp)
+	if err := akti.SpremiPostu(ctx, perms, pp); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := akti.SpremiRacunPoste(ctx, u, "marko.proba@primjer.hr", "Tajna-2"); err != nil {
+		t.Fatal(err)
+	}
+
+	h := NewAktiHandler(func() *service.AktService { return akti }, users, stations, nil, nil, nil, nil)
+	h.SetSanducic(nil, nil, predlozakStranice(t, "posta_novo.html"))
+
+	var tijelo bytes.Buffer
+	mw := multipart.NewWriter(&tijelo)
+	for k, v := range map[string]string{
+		"za":      "iva.proba@primjer.hr",
+		"predmet": "Tri privitka",
+		"tekst":   "Tekst uz tri privitka",
+	} {
+		if err := mw.WriteField(k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, d := range []struct {
+		ime     string
+		sadrzaj string
+	}{
+		{"prvi.txt", "sadržaj prvog"},
+		{"srednji_prazan.txt", ""},
+		{"treci.txt", "sadržaj trećeg"},
+	} {
+		fw, err := mw.CreateFormFile("privitak", d.ime)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.sadrzaj != "" {
+			if _, err := fw.Write([]byte(d.sadrzaj)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/posta/novo", &tijelo)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	c := context.WithValue(req.Context(), contextKeyUser, u)
+	c = context.WithValue(c, contextKeyPerms, perms)
+	w := httptest.NewRecorder()
+	h.HandlePosaljiPismo(w, req.WithContext(c))
+
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status %d, očekivano 422", w.Code)
+	}
+	html := w.Body.String()
+	if !strings.Contains(html, "Privitak srednji_prazan.txt je prazan i nije priložen.") {
+		t.Errorf("nedostaje poruka za prazni privitak u HTML-u")
+	}
+	ocekivanoPonovo := "Pismo nije poslano, pa privitke odaberi ponovno: prvi.txt, treci.txt."
+	if !strings.Contains(html, ocekivanoPonovo) {
+		t.Errorf("obrazac nema popis %q", ocekivanoPonovo)
+	}
+	if len(srv.Poruke()) != 0 {
+		t.Errorf("poslano %d pisama, očekivano 0", len(srv.Poruke()))
+	}
+}
+
 func TestShowSanducicNapomenaKadVlastiteMapeNeCitaju(t *testing.T) {
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "sanducic_mape.db"))
 	if err != nil {
