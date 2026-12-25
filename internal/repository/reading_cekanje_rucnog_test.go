@@ -376,6 +376,51 @@ func TestRucnaZaredomPromijenjenoPreuzeto(t *testing.T) {
 	}
 }
 
+// Ručno iz označenog kvara ne ulazi u niz koji se s uređajem ne slaže, ni
+// ono uz koje je najbliža vrijednost uređaja iz kvara: preskače se, a niz se
+// traži dalje. Bez oznake ulazi kao i svako drugo. Uređaj javlja 270 cm, a od
+// 14 do 20 h 700. Brojevi su izmišljeni.
+func TestRucnaZaredomPreskociKvar(t *testing.T) {
+	pocetak := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	sat := func(h float64) time.Time { return pocetak.Add(time.Duration(h * float64(time.Hour))) }
+	for ime, x := range map[string]struct {
+		rucna    map[float64]int
+		oznacen  bool
+		od, prvo float64
+	}{
+		"iz označenog kvara":            {map[float64]int{10: 271, 17: 272, 26: 300}, true, 26, 26},
+		"bez oznake":                    {map[float64]int{10: 271, 17: 272, 26: 300}, false, 17, 17},
+		"uz uređaj iz kvara":            {map[float64]int{10: 271, 13.6: 272, 26: 300}, true, 26, 26},
+		"kvar između dva neslaganja":    {map[float64]int{5: 271, 10: 290, 17: 272, 26: 300}, true, 26, 10},
+		"neslaganje izvan kvara ostaje": {map[float64]int{10: 271, 17: 272, 23: 300, 26: 330}, true, 26, 23},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			o, kraj := novaOkolinaCekanja(t)
+			defer kraj()
+			for h := range 30 {
+				o.preuzeto(o.bara, 0, sat(float64(h)))
+			}
+			if _, err := o.readings.db.Exec(`UPDATE readings SET level_cm = 700 WHERE measured_at BETWEEN ? AND ?`, sat(14), sat(20)); err != nil {
+				t.Fatal(err)
+			}
+			for h, cm := range x.rucna {
+				o.rucno(o.bara, sat(h), cm)
+			}
+			if x.oznacen {
+				do := sat(20.5)
+				k := &models.KvarUredjaja{Letva: "bara", Od: sat(14), Do: &do, Razlog: "proba", Oznacio: "Pero Perić", OznacioID: "pero"}
+				if err := NewKvarUredjajaRepository(o.readings.db, o.readings.rec).Oznaci(o.ctx, k, sat(30)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c, err := o.readings.CekanjeRucnogZaPrognozu(o.ctx, "bara", sat(30))
+			if err != nil || !c.Od.Equal(sat(x.od)) || !c.PrvoRucno().Equal(sat(x.prvo)) {
+				t.Errorf("%+v (%v), želim čekanje od %v h i niz od %v h", c, err, x.od, x.prvo)
+			}
+		})
+	}
+}
+
 // Niz ručnih ispred traži se samo kad letva čeka zbog razlike. Letva koja
 // čeka poslije ispada, koja ne čeka ili koje nema daje račun prognoze isto
 // čekanje kao i inače, a greška čitanja se javlja.

@@ -286,6 +286,105 @@ func TestPrijeRucnogStaneNaPotvrdjenom(t *testing.T) {
 	}
 }
 
+// uzKvar upiše vrijednosti uređaja letve „srednja”: 400 cm od 44. do 50. sata,
+// a inače 100. Letva je uz ustavu, pa program na njoj sam ne traži kvar i
+// vrijede samo oznake operatera.
+func (p *prijeRucnog) uzKvar() {
+	p.t.Helper()
+	id := p.letve["srednja"].ID.String()
+	for _, x := range []struct {
+		upit string
+		args []any
+	}{
+		{`UPDATE stations SET name = 'Ustava Srednja' WHERE id = ?`, []any{id}},
+		{`UPDATE readings SET level_cm = 400 WHERE station_id = ? AND measured_at BETWEEN ? AND ?`, []any{id, p.kad(44), p.kad(50)}},
+	} {
+		if _, err := p.baza.Exec(x.upit, x.args...); err != nil {
+			p.t.Fatal(err)
+		}
+	}
+}
+
+// oznaciKvar označi da je uređaj u kvaru od 44. sata, do zadanog trenutka ili
+// bez kraja; vraća id oznake.
+func (p *prijeRucnog) oznaciKvar(do *time.Time) string {
+	p.t.Helper()
+	k := &models.KvarUredjaja{Letva: "srednja", Od: p.kad(44), Do: do, Razlog: "proba", Oznacio: "Pero Perić", OznacioID: "pero"}
+	if err := repository.NewKvarUredjajaRepository(p.baza, ledger.New(p.baza, "proba")).Oznaci(context.Background(), k, p.sada); err != nil {
+		p.t.Fatal(err)
+	}
+	return k.ID
+}
+
+// ulazUzOznake je ulaz kad prognoza zna i za oznake kvara.
+func (p *prijeRucnog) ulazUzOznake() map[int]float64 {
+	p.t.Helper()
+	return p.niz(func(o *Osvjezivac, ctx context.Context, iz Izvor, od time.Time) (Niz, error) {
+		o.Kvarovi = plato.Novi(p.baza, nil, nil, nil)
+		return o.ucitajNiz(ctx, iz, od)
+	})
+}
+
+// Ručno očitano dok je uređaj označen kao pokvaren govori o kvaru, a ne o
+// odstupanju uređaja. Kad se poslije kvara novo ručno ne slaže s uređajem,
+// dobri sati uređaja prije kvara zato ostaju u prognozi, a sati u kvaru i
+// sati do novog ručnog ne ulaze. Bez oznake se ni prvo ručno ne slaže, pa
+// kao i dosad ne ulaze ni sati prije njega.
+func TestPrijeRucnogPreskociRucnoIzKvara(t *testing.T) {
+	for ime, oznacen := range map[string]bool{"označen kvar": true, "bez oznake": false} {
+		p := novaPrijeRucnog(t, svaki)
+		p.uzKvar()
+		p.rucno(40, 100)
+		p.rucno(47, 103)
+		p.rucno(56, 149)
+		if oznacen {
+			do := p.kad(50).Add(30 * time.Minute)
+			p.oznaciKvar(&do)
+		}
+		ulaz := p.ulazUzOznake()
+		for h := 41; h < 44; h++ {
+			if v := ulaz[h]; (v == 100) != oznacen {
+				t.Errorf("%s: %d. sat, prije kvara: %v", ime, h, v)
+			}
+		}
+		for h := 44; h < 56; h++ {
+			if v := ulaz[h]; v == 400 || v == 100 {
+				t.Errorf("%s: %d. sat uređaja ušao je u prognozu: %v", ime, h, v)
+			}
+		}
+		if ulaz[39] != 100 || ulaz[47] != 103 || ulaz[56] != 149 {
+			t.Errorf("%s: sati 39, 47 i 56: %v, %v, %v", ime, ulaz[39], ulaz[47], ulaz[56])
+		}
+	}
+}
+
+// Oznaka bez „Do kada” drži uređaj izvan prognoze dok je netko ne zatvori, i
+// kad se ručna očitanja poslije nje opet slažu s uređajem. Od zatvaranja
+// uređaj opet ulazi, a sati u kvaru i dalje ne.
+func TestOtvorenaOznakaDrziUredjajVani(t *testing.T) {
+	p := novaPrijeRucnog(t, svaki)
+	p.uzKvar()
+	p.rucno(40, 100)
+	p.rucno(47, 103)
+	p.rucno(56, 104)
+	id := p.oznaciKvar(nil)
+	uredjajOd := func(ime string, od int) {
+		t.Helper()
+		ulaz := p.ulazUzOznake()
+		for h := 41; h < satiProbe; h++ {
+			if v := ulaz[h]; v == 400 || h != 56 && (v == 100) != (h < 44 || h >= od) {
+				t.Errorf("%s: %d. sat %v", ime, h, v)
+			}
+		}
+	}
+	uredjajOd("otvorena oznaka", satiProbe)
+	kraj := p.kad(50).Add(30 * time.Minute)
+	if _, err := repository.NewKvarUredjajaRepository(p.baza, ledger.New(p.baza, "proba")).Zatvori(context.Background(), id, "Pero Perić", "pero", kraj); err != nil {
+		t.Fatal(err)
+	}
+	uredjajOd("zatvorena oznaka", 51)
+}
+
 // Uz razliku veću od 150 cm čeka se od prvog takvog ručnog. Ispred njega je
 // ručno s manjom razlikom, koju nitko nije potvrdio.
 func TestPrijeRucnogUzVelikuRazliku(t *testing.T) {

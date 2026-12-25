@@ -63,17 +63,27 @@ const najviseRucnihPrijeCekanja = 240
 // s uređajem ne slažu, a završavaju neposredno prije njega; nula kad takvih
 // nema. Razlika se mjeri prema ispravku koji je vrijedio poslije ručnog, pa
 // ručno koje je razliku potvrdilo prekida niz. Prekida ga i ručno bez
-// vrijednosti uređaja uz sebe.
+// vrijednosti uređaja uz sebe. Ručno iz kvara koji je označio operater
+// preskače se, kao i u stanju ispravka (rucnaZaStanje, razlikaOd): ono govori
+// o kvaru, a ne o odstupanju uređaja, pa sati prije kvara ostaju u računu.
 func (r *ReadingRepository) neSlazuSeOd(ctx context.Context, stationID string, od time.Time) (time.Time, error) {
 	var prvo time.Time
+	kvar, errKvara := razdobljaKvara(ctx, r.db, stationID)
 	rucna, err := r.rucnaPrije(ctx, stationID, od)
-	if err != nil {
+	if err = errors.Join(errKvara, err); err != nil {
 		return prvo, err
 	}
 	for _, o := range rucna {
 		s := models.StanjeIspravka{RucnoCm: o.cm, PomakCm: o.pomak}
-		if s.SirovoCm, _, s.ImaRucno, err = r.uredjajUz(ctx, stationID, o.kad); err != nil || !s.NeSlazeSe() {
+		var uredjajKad time.Time
+		if s.SirovoCm, uredjajKad, s.ImaRucno, err = r.uredjajUz(ctx, stationID, o.kad); err != nil {
 			return prvo, err
+		}
+		if uKvaru(kvar, o.kad) || uKvaru(kvar, uredjajKad) {
+			continue
+		}
+		if !s.NeSlazeSe() {
+			return prvo, nil
 		}
 		prvo = o.kad
 	}
