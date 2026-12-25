@@ -1397,11 +1397,35 @@ func (h *ReadingsHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, natragNaNovoOcitanje(r, err), "error", err.Error())
 		return
 	}
-	poruka := "Očitanje je upisano."
-	if vec {
-		poruka = "Očitanje je već upisano."
-	}
+	poruka := h.porukaUpisaOcitanja(r, rd, vec)
 	redirectWith(w, r, povratnaPutanja(r.FormValue("back"), rd.GaugeURL()), "success", poruka)
+}
+
+// porukaUpisaOcitanja je poruka o uspjehu nakon upisa novog očitanja; kad za
+// istu letvu i minutu već postoji ručno očitanje drukčijeg vodostaja, dodaje
+// upozorenje, a ime pokazuje samo osobi koja vidi stranicu letve.
+func (h *ReadingsHandler) porukaUpisaOcitanja(r *http.Request, rd *models.Reading, vec bool) string {
+	if vec {
+		return "Očitanje je već upisano."
+	}
+	drugo := h.readingService.DrugoRucnoUIstojMinuti(r.Context(), rd)
+	return tekstUpisaOcitanja(drugo, vidiStranicuLetve(r))
+}
+
+func vidiStranicuLetve(r *http.Request) bool {
+	vis, _ := r.Context().Value(contextKeyModules).(models.Visibility)
+	return vis.Sees(models.ModuleReadings)
+}
+
+func tekstUpisaOcitanja(drugo *models.Reading, vidiIme bool) string {
+	if drugo == nil || drugo.LevelCm == nil {
+		return "Očitanje je upisano."
+	}
+	detalj := fmt.Sprintf("%d cm", *drugo.LevelCm)
+	if ime := strings.TrimSpace(drugo.Observer); vidiIme && ime != "" {
+		detalj += ", " + ime
+	}
+	return fmt.Sprintf("Očitanje je upisano. Za to vrijeme već postoji ručno očitanje (%s). Krivo ispravi na stranici letve.", detalj)
 }
 
 // natragNaNovoOcitanje je obrazac novog očitanja s onim što je bilo upisano,
