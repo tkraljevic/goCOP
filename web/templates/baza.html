@@ -29,7 +29,7 @@
   <div class="baz-plocica"><span class="n">{{humanBytes .SizeBytes}}</span><span class="l">baza na disku</span></div>
   <div class="baz-plocica"><span class="n">{{.Stats.Versions}}</span><span class="l">verzija u knjizi</span></div>
   <div class="baz-plocica"><span class="n">{{.Stats.Records}}</span><span class="l">zapisa</span></div>
-  <div class="baz-plocica"><span class="n">{{if .Stats.Oldest}}{{.Stats.Oldest.Format "2. 1. 2006."}}{{else}}—{{end}}</span><span class="l">najstarija verzija</span></div>
+  <div class="baz-plocica"><span class="n">{{if .Stats.Oldest}}{{(localTime .Stats.Oldest).Format "2. 1. 2006."}}{{else}}—{{end}}</span><span class="l">najstarija verzija</span></div>
 </div>
 
 <section class="adm-kartica" aria-labelledby="baz-datoteka">

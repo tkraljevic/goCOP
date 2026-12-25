@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"html/template"
 	"log"
 	"net/http"
@@ -15,6 +16,10 @@ import (
 	"testing"
 
 	"gocop/internal/models"
+	"gocop/internal/repository"
+	"gocop/internal/service"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Obrazac prijave koji se ne da pročitati ne broji se kao pokušaj i ne
@@ -68,11 +73,78 @@ func TestPromjenaLozinkeGreske(t *testing.T) {
 	if err := o.auth.ProvjeriLozinku(ana.ID, "anina-lozinka"); err != nil {
 		t.Errorf("lozinka se promijenila iako ključ nije prekljucan: %v", err)
 	}
+	// Lozinka se ne upiše: ključ se vraća na dosadašnju
+	kljuc := "anina-lozinka"
+	prekljucaj := func(_ context.Context, _, stara, nova string) error {
+		if kljuc != stara && kljuc != nova {
+			return errors.New("ključ ne otvara " + stara)
+		}
+		kljuc = nova
+		return nil
+	}
+	o.authH.SetPrekljucaj(prekljucaj)
+	okidac := func(naredba string) {
+		t.Helper()
+		if _, err := o.baza.Exec(naredba); err != nil {
+			t.Fatal(err)
+		}
+	}
+	okidac(`CREATE TRIGGER pun_disk BEFORE UPDATE OF password_hash ON users BEGIN SELECT RAISE(ABORT, 'disk je pun'); END`)
+	if loc := zovi(ana, nova); !strings.HasPrefix(loc, "/?error=Lozinka nije promijenjena jer je računalo nije uspjelo spremiti.") || kljuc != "anina-lozinka" {
+		t.Errorf("neupisana lozinka: %q, ključ otvara %q", loc, kljuc)
+	}
+	// ni ključ se ne da vratiti: ostaje na novoj, a ponovljena promjena uspije
+	o.authH.SetPrekljucaj(func(ctx context.Context, id, stara, nova string) error {
+		if stara == "nova-lozinka" {
+			return errors.New("disk je pun")
+		}
+		return prekljucaj(ctx, id, stara, nova)
+	})
+	if loc := zovi(ana, nova); !strings.Contains(loc, "prijavljuj se dosadašnjom. Ako imaš potpisni ključ, sad ga možda otvara samo nova") || kljuc != "nova-lozinka" {
+		t.Errorf("ključ se ne da vratiti: %q, otvara ga %q", loc, kljuc)
+	}
+	// korak poslije upisa lozinke ne uspije: lozinka je nova, pa i ključ
+	okidac(`DROP TRIGGER pun_disk`)
+	okidac(`CREATE TRIGGER bez_odjave BEFORE UPDATE ON sessions BEGIN SELECT RAISE(ABORT, 'disk je pun'); END`)
+	if loc := zovi(ana, nova); !strings.HasPrefix(loc, "/?error=lozinka je promijenjena, ali") || kljuc != "nova-lozinka" || o.auth.ProvjeriLozinku(ana.ID, "nova-lozinka") != nil {
+		t.Errorf("greška poslije upisa: %q, ključ otvara %q", loc, kljuc)
+	}
+	okidac(`DROP TRIGGER bez_odjave`)
+	nova = url.Values{"current_password": {"nova-lozinka"}, "new_password": {"treca-lozinka"}, "confirm_password": {"treca-lozinka"}}.Encode()
+	// istu je novu lozinku drugi zahtjev upisao između provjere i upisa: vrijedi, a ključ ostaje na njoj
+	o.authH.SetPrekljucaj(func(ctx context.Context, id, stara, nova string) error {
+		if err := prekljucaj(ctx, id, stara, nova); err != nil || o.auth.ProvjeriLozinku(ana.ID, nova) == nil {
+			return err
+		}
+		return o.auth.ChangePassword(ana.ID, stara, nova, ova.ID)
+	})
+	if loc := zovi(ana, nova); !strings.Contains(loc, "success=") || kljuc != "treca-lozinka" {
+		t.Errorf("istodobna promjena: %q, ključ otvara %q", loc, kljuc)
+	}
+	nova = url.Values{"current_password": {"treca-lozinka"}, "new_password": {"nova-lozinka"}, "confirm_password": {"nova-lozinka"}}.Encode()
 	// Ključ se prekljuca, a promjena lozinke zatim padne: baza se zatvori
 	// između ta dva koraka.
 	o.authH.SetPrekljucaj(func(context.Context, string, string, string) error { return o.baza.Close() })
 	if loc := zovi(ana, nova); !strings.HasPrefix(loc, "/?error=") || strings.Contains(loc, "success") {
 		t.Errorf("neuspjela promjena: %q", loc)
+	}
+}
+
+// Preduga lozinka i račun koji čeka potvrdu prava imaju svoju poruku, bez tehničkog teksta
+func TestRazlogNeupisaneLozinke(t *testing.T) {
+	_, preduga := bcrypt.GenerateFromPassword([]byte(strings.Repeat("č", 40)), bcrypt.MinCost)
+	for _, x := range []struct {
+		err  error
+		zeli string
+	}{
+		{fmt.Errorf("greška pri hashiranju: %w", preduga), "jer je nova preduga"},
+		{fmt.Errorf("upis: %w", repository.ErrRacunCekaPotvrdu), "Zamoli globalnog administratora"},
+		{fmt.Errorf("trenutna lozinka: %w", service.ErrKrivaLozinka), "maloprije promijenjena"},
+		{errors.New("SQL logic error"), "nije uspjelo spremiti"},
+	} {
+		if got := razlogNeupisaneLozinke(x.err).Error(); !strings.Contains(got, x.zeli) || strings.Contains(got, "SQL") {
+			t.Errorf("%v: %s", x.err, got)
+		}
 	}
 }
 

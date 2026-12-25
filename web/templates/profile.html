@@ -45,7 +45,7 @@
     <section class="detail-section profil-kartica profil-odjeljak" id="kontakti">
       <h2>Kontakti</h2>
       {{if .Viewing}}<div class="alert alert-warning">Gledaš tuđim očima: spremanje mijenja kontakte osobe {{.User.FullName}}.</div>{{end}}
-      <form class="form-page" method="POST" action="/profile/update" data-zadrzi-upisano>
+      <form class="form-page" data-naziv="Kontakti" method="POST" action="/profile/update" data-zadrzi-upisano>
         <div class="form-row">
           <div class="form-group">
             <label class="form-label" for="full_name">Ime i prezime *</label>

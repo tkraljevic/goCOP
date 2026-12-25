@@ -22,6 +22,9 @@ func TestPrometNaPutu(t *testing.T) {
 	if m := sl.PremaTerenu(); m.Kljuc() != "34|B.34.1|nasip|kod ustave" {
 		t.Errorf("odredište na terenu: %+v", m)
 	}
+	if v := (Posiljka{Slanje: sl, Zaprimljeno: 430}).Visak(); v != 30 {
+		t.Errorf("višak %v, a zaprimljeno je 30 više od poslanog", v)
+	}
 	if n := (Posiljka{Slanje: sl, Zaprimljeno: 380}).NaPutu(); n != 20 {
 		t.Errorf("na putu: %v", n)
 	}
@@ -40,5 +43,18 @@ func TestPremaNaziv(t *testing.T) {
 		if got := k.p.PremaNaziv(); got != k.want {
 			t.Errorf("%+v: %q, očekivano %q", k.p, got, k.want)
 		}
+	}
+}
+
+// Oznaka usklađenja mora ostati ista: po njoj računala prepoznaju isti redak
+func TestIDUskladjenja(t *testing.T) {
+	if id := IDUskladjenja("popis-1", "lopata", OblikOsnovni); id != "855fec3c-eff4-53ac-bce6-d562d9a69e95" {
+		t.Errorf("oznaka usklađenja: %s", id)
+	}
+	if IDUskladjenja("p", "vreca", OblikPrazno) == IDUskladjenja("p", "vreca", OblikPunjeno) {
+		t.Error("dva oblika imaju istu oznaku")
+	}
+	if IDUskladjenja("p", "vreca", OblikPrazno) != IDUskladjenja("p", "vreca", OblikOsnovni) {
+		t.Error("prazno i bez oblika moraju biti isti redak")
 	}
 }

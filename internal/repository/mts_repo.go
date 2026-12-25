@@ -545,10 +545,29 @@ type FiltarPosiljki struct {
 // zaprimljenoSQL zbraja retke s plusom istog poteza: zaprimanja i manjak pri prijevozu
 const zaprimljenoSQL = `COALESCE((SELECT SUM(z.kolicina) FROM mts_promet z WHERE z.veza_id = p.veza_id AND z.veza_id <> '' AND z.kolicina > 0), 0)`
 
+// naOdredistuSQL je zaprimljeno bez otpisanog manjka: koliko je pošiljka
+// donijela u stanje odredišta. Kad manjak otpišu dva računala, zaprimljenoSQL
+// je veći od poslanog, a u stanju je sve u redu.
+const naOdredistuSQL = `COALESCE((SELECT SUM(z.kolicina) FROM mts_promet z WHERE z.veza_id = p.veza_id AND z.veza_id <> ''
+	AND (z.kolicina > 0 OR z.vrsta = '` + models.PrometOtpis + `')), 0)`
+
 // ListPosiljke vraća robu na putu: slanja kojima nije sve zaprimljeno, najstarija prva
 func (r *MtsRepository) ListPosiljke(ctx context.Context, f FiltarPosiljki) ([]models.Posiljka, error) {
-	q := `SELECT ` + prometColumns + `, ` + zaprimljenoSQL + `, COALESCE(ps.sektor, p.sektor), ` + oblikPrometaSQL + prometFrom +
-		` WHERE p.kolicina < 0 AND (p.prema_skladiste_id <> '' OR p.prema_area_id > 0) AND -p.kolicina - ` + zaprimljenoSQL + ` > 1e-9`
+	return r.posiljke(ctx, f, zaprimljenoSQL, `-p.kolicina - `+zaprimljenoSQL+` > 1e-9`)
+}
+
+// ListViskovi vraća pošiljke kojima je na odredištu zaprimljeno više nego što
+// je poslano: istu su pošiljku prije razmjene zaprimila dva računala. Na putu
+// ih više nema, pa ih ListPosiljke ne vraća. Ostaju na popisu i poslije
+// ispravka stanja: otpis i inventura ne kažu na koju se pošiljku odnose.
+func (r *MtsRepository) ListViskovi(ctx context.Context, f FiltarPosiljki) ([]models.Posiljka, error) {
+	return r.posiljke(ctx, f, naOdredistuSQL, naOdredistuSQL+` + p.kolicina > 1e-9`)
+}
+
+// posiljke čita slanja na put koja ispunjavaju uvjet, uz zaprimljeno po zadanom izrazu
+func (r *MtsRepository) posiljke(ctx context.Context, f FiltarPosiljki, zaprimljeno, uvjet string) ([]models.Posiljka, error) {
+	q := `SELECT ` + prometColumns + `, ` + zaprimljeno + `, COALESCE(ps.sektor, p.sektor), ` + oblikPrometaSQL + prometFrom +
+		` WHERE p.kolicina < 0 AND (p.prema_skladiste_id <> '' OR p.prema_area_id > 0) AND ` + uvjet
 	var args []any
 	for _, uvjet := range []struct {
 		sql        string
@@ -690,11 +709,20 @@ func (r *MtsRepository) BrojZahvata(ctx context.Context, f FiltarPrometa) (int, 
 // Prazno skladište i prazan sektor znače sva skladišta. Datum sužava zbroj
 // na stanje toga dana, kako ga knjiga pokazuje.
 func (r *MtsRepository) Stanje(ctx context.Context, skladisteID, sektor string, naDan *time.Time) ([]models.Stanje, error) {
-	return stanjeSkladista(ctx, r.db, skladisteID, sektor, naDan)
+	return stanjeSkladista(ctx, r.db, skladisteID, sektor, naDan, "")
 }
 
-// stanjeSkladista je Stanje iz baze ili iz transakcije
-func stanjeSkladista(ctx context.Context, u upitnik, skladisteID, sektor string, naDan *time.Time) ([]models.Stanje, error) {
+// StanjeZaPopis je stanje skladišta na dan inventure bez usklađenja koja je
+// ona sama upisala. Ima ih i nacrt kad je inventura zaključena na jednom
+// računalu, a na drugom poslije toga spremljena kao nacrt. Razlika se uvijek
+// računa od stanja bez njih, jer ih novo zaključenje zamjenjuje.
+func (r *MtsRepository) StanjeZaPopis(ctx context.Context, p *models.Popis) ([]models.Stanje, error) {
+	return stanjeSkladista(ctx, r.db, p.SkladisteID, "", &p.Dan, p.ID)
+}
+
+// stanjeSkladista je Stanje iz baze ili iz transakcije, bez usklađenja
+// inventure bezPopisa kad je zadana
+func stanjeSkladista(ctx context.Context, u upitnik, skladisteID, sektor string, naDan *time.Time, bezPopisa string) ([]models.Stanje, error) {
 	q := `SELECT p.skladiste_id, p.vrsta_id, ` + oblikPrometaSQL + `, SUM(p.kolicina)` + prometFrom + ` WHERE p.skladiste_id <> ''`
 	var args []any
 	if skladisteID != "" {
@@ -708,6 +736,10 @@ func stanjeSkladista(ctx context.Context, u upitnik, skladisteID, sektor string,
 	if naDan != nil {
 		q += ` AND p.datum <= ?`
 		args = append(args, dayKey(*naDan))
+	}
+	if bezPopisa != "" {
+		q += ` AND NOT (p.popis_id = ? AND p.vrsta = ?)`
+		args = append(args, bezPopisa, models.PrometPopis)
 	}
 	q += ` GROUP BY p.skladiste_id, p.vrsta_id, ` + oblikPrometaSQL
 	rows, err := u.QueryContext(ctx, q, args...)

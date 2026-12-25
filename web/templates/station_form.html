@@ -129,13 +129,13 @@
     <div class="form-group">
       <label class="form-label" for="zero_datum_new">Kota „0“ — HVRS71 (m)</label>
       <input type="text" inputmode="decimal" id="zero_datum_new" name="zero_datum_new" data-broj="broj" class="form-control"
-             value="{{if .Station.ZeroDatumNew}}{{unosD .Station.ZeroDatumNew 3}}{{end}}" placeholder="80,189">
+             value="{{if .Station.ZeroDatumNew}}{{unosD .Station.ZeroDatumNew 3}}{{end}}" placeholder="81,250">
       <div class="form-help">Ne preračunava se iz stare kote.</div>
     </div>
     <div class="form-group">
       <label class="form-label" for="zero_datum">Kota „0“ — Trst (m)</label>
       <input type="text" inputmode="decimal" id="zero_datum" name="zero_datum" data-broj="broj" class="form-control"
-             value="{{if .Station.ZeroDatum}}{{unosD .Station.ZeroDatum 3}}{{end}}" placeholder="80,450">
+             value="{{if .Station.ZeroDatum}}{{unosD .Station.ZeroDatum 3}}{{end}}" placeholder="81,500">
     </div>
   </div>
   <div class="form-row">
@@ -190,7 +190,7 @@
   <div class="form-row">
     <div class="form-group">
       <label class="form-label" for="record">Najviši zabilježeni, kako stoji u dokumentaciji</label>
-      <input type="text" id="record" name="record" class="form-control" value="{{thresholdInput .Station.Record}}" placeholder="+775 (14.6.2013.)">
+      <input type="text" id="record" name="record" class="form-control" value="{{thresholdInput .Station.Record}}" placeholder="+620 (15.5.1970.)">
       <div class="form-help">Izvorni zapis iz Privitka, s datumom u zagradi. Razrađene krajnosti
         upisuju se u tablicu ispod; ovo polje se prikazuje na kartici dionice i u popisu letvi.</div>
     </div>
@@ -213,8 +213,8 @@
   <template id="tpl-extreme">
     <div class="extreme-row">
       <div data-label="Vrsta"><select class="form-control" data-field="kind" aria-label="Vrsta ekstrema"><option value="MAX">najviši</option><option value="MIN">najniži</option></select></div>
-      <div data-label="Vodostaj (cm)"><input type="text" inputmode="numeric" class="form-control mono" data-field="level_cm" data-broj="cm" placeholder="+775" aria-label="Vodostaj u centimetrima"></div>
-      <div data-label="Datum"><input type="text" class="form-control mono" data-field="on_date" placeholder="1965-06-24" aria-label="Datum" title="YYYY-MM-DD, ili samo godina"></div>
+      <div data-label="Vodostaj (cm)"><input type="text" inputmode="numeric" class="form-control mono" data-field="level_cm" data-broj="cm" placeholder="+620" aria-label="Vodostaj u centimetrima"></div>
+      <div data-label="Datum"><input type="text" class="form-control mono" data-field="on_date" placeholder="1970-05-15" aria-label="Datum" title="YYYY-MM-DD, ili samo godina"></div>
       <div data-label="Podrijetlo"><select class="form-control" data-field="quality" aria-label="Podrijetlo vrijednosti"><option value="IZMJERENO">izmjereno</option><option value="REKONSTRUIRANO">rekonstruirano</option><option value="SUMNJIVO">sumnjivo</option></select></div>
       <div data-label="Izvor"><input type="text" class="form-control" data-field="source" placeholder="DHMZ, letva Bezdan…" aria-label="Izvor"></div>
       <div data-label="Način"><input type="text" class="form-control" data-field="method" placeholder="preračun iz susjedne letve" aria-label="Kako je vrijednost dobivena"></div>
@@ -251,8 +251,21 @@
       });
     });
   }
-  function collectExtremes() {
-    const rows = [...document.querySelectorAll('#extreme-rows .extreme-row')].map(r => {
+  // priSlanju slaže popis za slanje. Kad skripta s provjerom nije stigla ili
+  // popis pukne, obrazac ne smije otići: prazan popis obrisao bi spremljeno.
+  function priSlanju(slozi) {
+    document.getElementById('station-form').addEventListener('submit', e => {
+      try { slozi(e); } catch (greska) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        alert('Izmjene nisu spremljene jer se stranica nije učitala do kraja. Pričekaj trenutak i spremi ponovno, a ako se ponovi, osvježi stranicu.');
+      }
+    });
+  }
+  function collectExtremes(e) {
+    const retci = [...document.querySelectorAll('#extreme-rows .extreme-row')];
+    if (nepotpunRedak(e, 'Zabilježeni ekstremi', retci, g =>
+      !g('level_cm') && !g('on_date') && ['source', 'method', 'note'].some(g) ? ['level_cm', 'upiši barem „Vodostaj (cm)” ili „Datum”, ili ukloni redak.'] : null)) return false;
+    const rows = retci.map(r => {
       const g = f => r.querySelector('[data-field=' + f + ']').value.trim();
       return { kind: g('kind'), level_cm: g('level_cm'), on_date: g('on_date'), quality: g('quality'), source: g('source'), method: g('method'), note: g('note') };
     }).filter(x => x.level_cm || x.on_date);
@@ -262,10 +275,11 @@
   (EXTREMES || []).forEach(addExtremeRow);
   // retci vraćeni poslije odbijenog spremanja (initZadrziUpisano)
   document.getElementById('extremes').addEventListener('change', e => {
+    if (!e.target.value) return; // s nepotpune stranice; prazan popis je „[]”
     document.getElementById('extreme-rows').innerHTML = '';
-    JSON.parse(e.target.value || '[]').forEach(addExtremeRow);
+    JSON.parse(e.target.value).forEach(addExtremeRow);
   });
-  document.getElementById('station-form') && document.getElementById('station-form').addEventListener('submit', collectExtremes);
+  priSlanju(collectExtremes);
   </script>
   </section>
 

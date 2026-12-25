@@ -676,6 +676,13 @@ func TestPoveznicaKojuVidi(t *testing.T) {
 	if k := poveznicaKojuVidi(KarticaNaslovne{Poveznica: "Plan", URL: "/profile"}, usluga); k.URL != "/profile" {
 		t.Errorf("izvan modula: %+v", k)
 	}
+	// adresa s mjestom na stranici (#kisa) provjerava se jednako
+	if k := poveznicaKojuVidi(glaveKartica[kJaceOborine], usluga); k.Poveznica != "" || k.URL != "" {
+		t.Errorf("Slivovi bez Registara: %+v", k)
+	}
+	if k := poveznicaKojuVidi(glaveKartica[kJaceOborine], models.Visibility{models.ModuleRegisters: true}); k.URL != "/slivovi#kisa" {
+		t.Errorf("Slivovi s Registrima: %+v", k)
+	}
 	o := novaOkolinaNaslovne(t)
 	r := httptest.NewRequest(http.MethodGet, "/naslovna/kartica/vrijeme", nil)
 	perms := dozvoleNaslovne(true)

@@ -49,6 +49,9 @@ type VodocuvarService struct {
 	// dok na njegovoj dionici traje obrana. Bez njega (nil) obrana se ne
 	// pretpostavlja.
 	stanjaObrane func(ctx context.Context, sektor string, t time.Time) (map[string]models.StanjeObrane, error)
+	// sakrivenDnevnik javlja je li administrator osobi sakrio dnevnik
+	// (SetSakrivenDnevnik); nil kad se to ne provjerava
+	sakrivenDnevnik func(ctx context.Context, userID string) bool
 	// dionice je registar dionica: rukovoditelj dionice bez upisanih
 	// dionica vodi sve dionice područja (knjiga_ovlasti.go). Bez njega
 	// (nil) takvom rukovoditelju obrana se ne gleda ni na jednoj.
@@ -330,9 +333,13 @@ func (s *VodocuvarService) SmijeVidjeti(perms *models.UserPermissions, l *models
 // Pripremi vraća list vodočuvara za dan: postojeći, ili novi popunjen onim
 // što program zna (radno vrijeme, vremenske prilike, očitanja, zadaci).
 // List za dan dalje od 30 dana unaprijed ne otvara se, a ni nov list za dan
-// koji je prošao (ErrProsliDan).
+// koji je prošao (ErrProsliDan). Kome je zaduženje vodočuvara prestalo, otvara
+// samo stare nepredane listove (ErrSamoStariListovi).
 func (s *VodocuvarService) Pripremi(ctx context.Context, u *models.User, dan time.Time) (*models.VodocuvarskiList, error) {
 	if err := provjeriDanLista(dan, s.sada()); err != nil {
+		return nil, err
+	}
+	if err := s.provjeriStari(ctx, u, dan); err != nil {
 		return nil, err
 	}
 	return s.pripremiZa(ctx, u, dan)
@@ -381,9 +388,11 @@ func (s *VodocuvarService) bioVodocuvarNaDan(u *models.User, dan time.Time) bool
 		return false
 	}
 	povijest, err := s.users.PovijestZaduzenja(u.ID)
-	if err != nil {
-		return false
-	}
+	return err == nil && vodocuvarNaDan(povijest, dan)
+}
+
+// vodocuvarNaDan javlja je li po povijesti zaduženja osoba na dan bila vodočuvar
+func vodocuvarNaDan(povijest []models.VerzijaZaduzenja, dan time.Time) bool {
 	for _, d := range models.ZaduzenjaUDanu(povijest, dan) {
 		if d.Role == models.RoleWaterGuard {
 			return true
@@ -555,8 +564,10 @@ type UnosLista struct {
 	Zadaci                                    map[string]UnosZadatka // po ID-u zadatka
 	// Otvoreno je kad je vodočuvar otvorio obrazac lista, kako ga je web
 	// potvrdio potpisom; nula kad ga nema. Obrazac otvoren prije ponoći
-	// sprema se na svoj dan i poslije nje (pripremiZaSpremanje).
+	// sprema se na svoj dan i poslije nje (PripremiOtvoren).
 	Otvoreno time.Time
+	// Zatekao je models.VodocuvarskiList.ZatekaoNapisano; nil kad se ne zna
+	Zatekao *time.Time
 }
 
 // UnosZadatka je kako je vodočuvar označio zadatak na listu
@@ -617,7 +628,7 @@ func (s *VodocuvarService) Spremi(ctx context.Context, u *models.User, dan time.
 // vodočuvaru: pri predaji javlja zadatke koje je u evidenciji već zaključio
 // drugi list
 func (s *VodocuvarService) SpremiSPorukom(ctx context.Context, u *models.User, dan time.Time, unos UnosLista, predaj bool) (*models.VodocuvarskiList, string, error) {
-	l, err := s.pripremiZaSpremanje(ctx, u, dan, unos.Otvoreno)
+	l, err := s.PripremiOtvoren(ctx, u, dan, unos.Otvoreno)
 	if err != nil {
 		return nil, "", err
 	}
@@ -643,7 +654,7 @@ func (s *VodocuvarService) SpremiSPorukom(ctx context.Context, u *models.User, d
 	}
 	// vodočuvarov upis: nacrt s drugog čvora bez njega ne prepisuje ovaj tekst
 	napisano := time.Now()
-	l.NapisanoAt = &napisano
+	l.NapisanoAt, l.ZatekaoNapisano = &napisano, unos.Zatekao
 	// svaki list nosi redni broj od prvog spremanja, kao stranica u knjizi;
 	// nacrt za budući dan broj dobiva tek kad njegov dan počne
 	if err := s.dodijeliBroj(ctx, l); err != nil {
@@ -658,14 +669,15 @@ func (s *VodocuvarService) SpremiSPorukom(ctx context.Context, u *models.User, d
 	return l, "", nil
 }
 
-// pripremiZaSpremanje je Pripremi za spremanje obrasca. List za dan koji je
+// PripremiOtvoren je Pripremi za obrazac otvoren u trenutku otvoreno, pri
+// spremanju i kad se obrazac ponovno otvori. List za dan koji je
 // prošao, a nema ga, otvara se samo kad je obrazac otvoren na taj dan: tko
 // ga je otvorio prije ponoći, a spremio poslije nje, list jest otvorio na
 // njegov dan, pa se upisano ne gubi (Odluke (11. 10. 2026.)). Broj dobiva
 // kao svaki list kojemu je dan počeo. Isto vrijedi i na Staru godinu: list je
 // otvoren u staroj godini, pa se sprema u njezinu knjigu dok ona nije
 // zaključena (Odluke (23. 12. 2026.)); poslije roka ga odbija provjeriKnjigu.
-func (s *VodocuvarService) pripremiZaSpremanje(ctx context.Context, u *models.User, dan, otvoreno time.Time) (*models.VodocuvarskiList, error) {
+func (s *VodocuvarService) PripremiOtvoren(ctx context.Context, u *models.User, dan, otvoreno time.Time) (*models.VodocuvarskiList, error) {
 	l, err := s.Pripremi(ctx, u, dan)
 	if !errors.Is(err, ErrProsliDan) || otvoreno.IsZero() || !istiDan(otvoreno, dan) {
 		return l, err
@@ -844,9 +856,8 @@ func (s *VodocuvarService) ZadajZadatak(ctx context.Context, perms *models.UserP
 
 // Zadaci vraća zadatke vodočuvara, najnoviji prvo: sve otvorene i najviše
 // 100 zaključenih
-func (s *VodocuvarService) Zadaci(ctx context.Context, vodocuvarID string) []models.Zadatak {
-	z, _ := s.repo.ZadaciVodocuvara(ctx, vodocuvarID, 100)
-	return z
+func (s *VodocuvarService) Zadaci(ctx context.Context, vodocuvarID string) ([]models.Zadatak, error) {
+	return s.repo.ZadaciVodocuvara(ctx, vodocuvarID, 100)
 }
 
 // CekajuParafu su od listova po filtru oni predani, a neovjereni koje osoba
@@ -871,8 +882,12 @@ func (s *VodocuvarService) CekajuParafu(ctx context.Context, perms *models.UserP
 // zadatke: otvoreni i oni zaključeni od trenutka od, najstariji prvo, uz
 // imena vodočuvara po oznaci
 func (s *VodocuvarService) ZadaciPodrucja(ctx context.Context, perms *models.UserPermissions, area int, od time.Time) ([]models.Zadatak, map[string]string, error) {
+	vodocuvari, err := s.Vodocuvari(ctx, perms)
+	if err != nil {
+		return nil, nil, err
+	}
 	imena := map[string]string{}
-	for _, v := range s.Vodocuvari(ctx, perms) {
+	for _, v := range vodocuvari {
 		imena[v.ID.String()] = v.FullName
 	}
 	svi, err := s.repo.ZadaciPodrucja(ctx, area, od)
@@ -891,23 +906,23 @@ func (s *VodocuvarService) ZadaciPodrucja(ctx context.Context, perms *models.Use
 // Vodocuvari vraća osobe s terenskim zaduženjem kojima osoba smije zadavati
 // zadatke. Isključeni računi ne ulaze; vodočuvar koji se još nije prijavio
 // ulazi, zadatak ga čeka.
-func (s *VodocuvarService) Vodocuvari(ctx context.Context, perms *models.UserPermissions) []models.User {
+func (s *VodocuvarService) Vodocuvari(ctx context.Context, perms *models.UserPermissions) ([]models.User, error) {
 	return s.vodocuvariZa(ctx, perms, radnjaZadatak)
 }
 
 // VodocuvariZaBiljesku su vodočuvari u čije knjige osoba danas smije
 // upisati bilješku, kao Vodocuvari; njihova knjiga postoji i kad je još
 // prazna. Pravo se gleda za današnji dan, kao kod upisa (Upisi) za danas.
-func (s *VodocuvarService) VodocuvariZaBiljesku(ctx context.Context, perms *models.UserPermissions) []models.User {
+func (s *VodocuvarService) VodocuvariZaBiljesku(ctx context.Context, perms *models.UserPermissions) ([]models.User, error) {
 	return s.vodocuvariZa(ctx, perms, radnjaBiljeska)
 }
 
 // vodocuvariZa su vodočuvari s aktivnim računom za koje osoba smije radnju
 // danas: probni list nosi današnji dan, koji zadatak ne gleda
-func (s *VodocuvarService) vodocuvariZa(ctx context.Context, perms *models.UserPermissions, r radnjaUKnjizi) []models.User {
+func (s *VodocuvarService) vodocuvariZa(ctx context.Context, perms *models.UserPermissions, r radnjaUKnjizi) ([]models.User, error) {
 	svi, err := s.users.ListUsers("", 0, "", "", "")
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	// akti sektora i registar dionica čitaju se jednom za cijeli popis
 	ctx = sPamcenjem(ctx)
@@ -923,7 +938,7 @@ func (s *VodocuvarService) vodocuvariZa(ctx context.Context, perms *models.UserP
 			out = append(out, svi[i])
 		}
 	}
-	return out
+	return out, nil
 }
 
 // ErrIzvornikNijeOvdje: izvornik predaje postoji, a njegov PDF nije na ovom
@@ -1023,7 +1038,7 @@ func (s *VodocuvarService) Obrisi(ctx context.Context, u *models.User, id string
 	if err != nil || l == nil {
 		return err
 	}
-	if l.UserID != u.ID.String() || l.Zakljucen() {
+	if l.UserID != u.ID.String() || l.Zakljucen() || samoStari(u) {
 		return ErrUnauthorized
 	}
 	if s.prijeBrisanja != nil {
@@ -1038,7 +1053,7 @@ func (s *VodocuvarService) Get(ctx context.Context, perms *models.UserPermission
 	if err != nil || l == nil {
 		return nil, err
 	}
-	if !s.SmijeVidjeti(perms, l) {
+	if !s.SmijeVidjeti(perms, l) && (perms == nil || !s.SmijeStari(ctx, &perms.User, l.ID)) {
 		return nil, ErrUnauthorized
 	}
 	return l, nil

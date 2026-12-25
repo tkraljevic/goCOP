@@ -8,8 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
+	"net/http/httptrace"
 	"strings"
+	"sync/atomic"
 )
 
 // Slanje preko Exchange Web Services (EWS): istim putem kojim šalje
@@ -99,19 +102,70 @@ func ewsPozovi(ctx context.Context, p Postavke, r Racun, tijelo string) (*ewsOdg
 	return o, err
 }
 
-// ewsPozoviSirovo vraća cijelo tijelo odgovora (za FindItem, GetItem…)
-func ewsPozoviSirovo(ctx context.Context, p Postavke, r Racun, tijelo string) ([]byte, error) {
-	_, _, podaci, err := ewsRazgovor(ctx, p, r, tijelo)
+// najvecaDatoteka je najveći privitak koji se preuzima i prosljeđuje, u MB
+const najvecaDatoteka = 50
+
+// granice odgovora poslužitelja: običan (popis, pismo) i s privitkom, koji u
+// odgovoru putuje kao base64 i s prijelomima redaka je za 37 % veći od datoteke
+const (
+	granicaOdgovora = 4 << 20
+	granicaPrivitka = najvecaDatoteka<<20*4/3*78/76 + 1<<20
+)
+
+// errPrevelikOdgovor: poslužitelj je poslao više od granice, a ostatak se ne čita
+var errPrevelikOdgovor = errors.New("pismo ili popis je prevelik za prikaz ovdje. Otvori ga u Outlooku")
+
+// errPrekinutOdgovor: poslužitelj je zahtjev primio, a odgovor nije stigao cijel
+var errPrekinutOdgovor = errors.New("odgovor poslužitelja pošte nije stigao do kraja, jer je veza prekinuta ili prespora. Pokušaj ponovno")
+
+// procitajOdgovor čita cijelo tijelo odgovora. Odrezan odgovor je greška, a ne
+// kraći odgovor.
+func procitajOdgovor(r io.Reader, granica int64) ([]byte, error) {
+	podaci, err := io.ReadAll(io.LimitReader(r, granica+1))
+	if err != nil {
+		return nil, errPrekinutOdgovor
+	}
+	if int64(len(podaci)) > granica {
+		return nil, errPrevelikOdgovor
+	}
+	return podaci, nil
+}
+
+// greskaStatusa je greška za odgovor koji nije pročitan, po HTTP statusu
+func greskaStatusa(p Postavke, res *http.Response) error {
+	if res.StatusCode == http.StatusRequestEntityTooLarge {
+		return errors.New("poslužitelj pošte ne prima tako veliko pismo. Pošalji ga s manjim privitcima")
+	}
+	err := fmt.Errorf("poslužitelj %s je odgovorio %s", p.Posluzitelj, res.Status)
+	if res.StatusCode == http.StatusBadGateway || res.StatusCode == http.StatusGatewayTimeout {
+		return errPosrednik{err}
+	}
+	return err
+}
+
+// errBezOdgovora: na zahtjev nije stigao nikakav odgovor
+type errBezOdgovora struct{ error }
+
+func (e errBezOdgovora) Unwrap() error { return e.error }
+
+// errPosrednik: odgovorio je posrednik ispred poslužitelja, koji od njega nije
+// dobio odgovor, a zahtjev mu je možda predao
+type errPosrednik struct{ error }
+
+// ewsPozoviSirovo vraća cijelo tijelo odgovora (za FindItem, GetItem…), do
+// zadane granice
+func ewsPozoviSirovo(ctx context.Context, p Postavke, r Racun, tijelo string, granica int64) ([]byte, error) {
+	_, _, podaci, err := ewsRazgovor(ctx, p, r, tijelo, granica)
 	return podaci, err
 }
 
 // ewsPozoviIzazov vraća i NTLM izazov poslužitelja, iz kojeg se čita domena
 func ewsPozoviIzazov(ctx context.Context, p Postavke, r Racun, tijelo string) (*ewsOdgovor, *ntlmIzazov, error) {
-	o, z, _, err := ewsRazgovor(ctx, p, r, tijelo)
+	o, z, _, err := ewsRazgovor(ctx, p, r, tijelo, granicaOdgovora)
 	return o, z, err
 }
 
-func ewsRazgovor(ctx context.Context, p Postavke, r Racun, tijelo string) (*ewsOdgovor, *ntlmIzazov, []byte, error) {
+func ewsRazgovor(ctx context.Context, p Postavke, r Racun, tijelo string, granica int64) (*ewsOdgovor, *ntlmIzazov, []byte, error) {
 	c := p.ewsKlijentZa(r)
 	if p.SvjezaVeza {
 		defer c.CloseIdleConnections()
@@ -130,17 +184,20 @@ func ewsRazgovor(ctx context.Context, p Postavke, r Racun, tijelo string) (*ewsO
 		res, z, err = ntlmDo(ctx, c, p.ewsURL(), "text/xml; charset=utf-8", omot, r)
 	}
 	if err != nil {
-		return nil, z, nil, fmt.Errorf("poslužitelj %s nije dostupan: %w", p.Posluzitelj, err)
+		return nil, z, nil, errBezOdgovora{fmt.Errorf("poslužitelj %s nije dostupan: %w", p.Posluzitelj, err)}
 	}
 	defer res.Body.Close()
-	podaci, _ := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	podaci, errCitanja := procitajOdgovor(res.Body, granica)
 	if res.StatusCode == http.StatusUnauthorized {
 		p.zaboraviEWSKlijent(r, c)
 		return nil, z, nil, ErrPrijava
 	}
+	if errCitanja != nil {
+		return nil, z, nil, errCitanja
+	}
 	o, err := citajEWS(podaci)
 	if err != nil || (res.StatusCode != http.StatusOK && o.Greska == "") {
-		return nil, z, podaci, fmt.Errorf("poslužitelj %s je odgovorio %s", p.Posluzitelj, res.Status)
+		return nil, z, podaci, greskaStatusa(p, res)
 	}
 	if o.Greska != "" {
 		return nil, z, podaci, fmt.Errorf("Exchange: %s", o.Greska)
@@ -203,25 +260,64 @@ func ewsSlanje(m Poruka) string {
 	return b.String()
 }
 
+// ErrNeZnaSeJeLiPoslano: pismo je predano poslužitelju, a veza je pukla prije
+// njegove potvrde. Ponovno slanje moglo bi ga poslati dvaput.
+var ErrNeZnaSeJeLiPoslano = errors.New("ne zna se je li pismo otišlo, jer je veza prekinuta prije potvrde poslužitelja. " +
+	"Prije ponovnog slanja pitaj primatelja je li ga dobio")
+
+// ewsPredaj šalje jedno pismo. Kad je zahtjev predan, a odgovora nema, nije
+// stigao cijel ili ga je dao samo posrednik, greška je ErrNeZnaSeJeLiPoslano.
+func ewsPredaj(ctx context.Context, p Postavke, r Racun, m Poruka) (*ewsOdgovor, error) {
+	var predano atomic.Bool // javlja se iz veze, i nakon što poziv odustane
+	o, err := ewsPozovi(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		WroteRequest: func(i httptrace.WroteRequestInfo) { predano.Store(i.Err == nil) },
+	}), p, r, ewsSlanje(m))
+	if bezPotvrde(err, predano.Load()) {
+		log.Printf("e-pošta: slanje bez potvrde poslužitelja: %v", err)
+		err = ErrNeZnaSeJeLiPoslano
+	}
+	return o, err
+}
+
+// bezPotvrde javlja da se po grešci slanja ne zna je li pismo primljeno. Kad
+// odgovor stigne, zna se, i ako je stigao prije kraja slanja (npr. kriva
+// lozinka uz velik privitak); predano se zato gleda samo kad ga nema.
+func bezPotvrde(err error, predano bool) bool {
+	var rano errBezTijela
+	var bezOdgovora errBezOdgovora
+	var posrednik errPosrednik
+	if errors.As(err, &bezOdgovora) {
+		return predano && !errors.As(err, &rano)
+	}
+	return errors.Is(err, errPrekinutOdgovor) || errors.As(err, &posrednik)
+}
+
 // ewsPosalji šalje svaku poruku zasebno i sprema kopiju u Poslano (osim
 // poruke BezKopije)
 func ewsPosalji(ctx context.Context, p Postavke, r Racun, poruke []Poruka, javi func(i int, err error)) ([]error, error) {
 	greske := make([]error, len(poruke))
 	for i, m := range poruke {
-		o, err := ewsPozovi(ctx, p, r, ewsSlanje(m))
+		o, err := ewsPredaj(ctx, p, r, m)
 		switch {
-		case err != nil && i == 0:
+		case err != nil && i == 0 && !errors.Is(err, ErrNeZnaSeJeLiPoslano):
 			return nil, err // veza ili prijava: nije poslano ništa
 		case err != nil:
 			greske[i] = err
-		case len(o.Poruke) == 0 || o.Poruke[0].Ishod != "Success":
-			tekst := "Exchange nije potvrdio slanje"
-			if len(o.Poruke) > 0 && o.Poruke[0].Tekst != "" {
-				tekst = o.Poruke[0].Tekst
-			}
-			greske[i] = errors.New(tekst)
+		default:
+			greske[i] = o.odbijeno()
 		}
 		javi(i, greske[i])
 	}
 	return greske, nil
+}
+
+// odbijeno je razlog zbog kojeg Exchange nije primio pismo; nil kad jest
+func (o *ewsOdgovor) odbijeno() error {
+	switch {
+	case len(o.Poruke) > 0 && o.Poruke[0].Ishod == "Success":
+		return nil
+	case len(o.Poruke) > 0 && o.Poruke[0].Tekst != "":
+		return errors.New(o.Poruke[0].Tekst)
+	}
+	return errors.New("Exchange nije potvrdio slanje")
 }

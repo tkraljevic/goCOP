@@ -57,11 +57,11 @@
     <summary><span>{{$.Popis.ProsliNaslov}}<small>{{$.Popis.ProsliZadataka}} {{uzBroj $.Popis.ProsliZadataka "zadatak" "zadatka" "zadataka"}}</small></span>{{icon "chevron-right"}}</summary>
     <div class="kal-skupina-dani">{{range .}}{{template "kal-red" .}}{{end}}</div>
   </details>{{end}}
-  {{if not (or .Popis.Dani .Popis.Prosli .ErrorMessage)}}<p class="form-help">U tom mjesecu nema zadataka.</p>{{end}}
+  {{if not (or .Popis.Dani .Popis.Prosli .ZadaciNisuProcitani)}}<p class="form-help">U tom mjesecu nema zadataka.</p>{{end}}
 </div>
 
 <p class="kal-legenda"><span class="kal-zadatak OTVOREN">otvoren</span> čeka na listu <span class="kal-zadatak OBAVLJEN">{{icon "check"}}obavljen</span> <span class="kal-zadatak ODBACEN">nije obavljen</span>{{if .ImaBezOdgovora}} <span class="kal-zadatak BEZ_ODGOVORA">bez upisanog odgovora</span>{{end}} <span>Otvorenih u mjesecu: {{.Otvorenih}}.{{if .SmijeZadati}} <span class="kal-samo-mreza">Zadatak se zadaje klikom na + u danu.</span><span class="kal-samo-popis">Zadatak se zadaje dodirom na + u danu.</span>{{end}}</span></p>
-{{else}}
+{{else if not .VodocuvariNisuProcitani}}
 <p class="form-help">Nema vodočuvara čiji kalendar možeš vidjeti.</p>
 {{end}}
 {{end}}
@@ -76,7 +76,7 @@
 </ul>{{end}}
 {{if .Zadaj}}<details class="kal-dodaj">
   <summary title="Zadaj zadatak za {{.DatumKratko}}" aria-label="Zadaj zadatak za {{.DatumKratko}}">{{icon "plus"}}</summary>
-  <form method="POST" action="/vodocuvar/zadatak" data-zadrzi-upisano>
+  <form method="POST" action="/vodocuvar/zadatak" data-zadrzi-upisano data-naziv="Zadatak za {{.DatumKratko}}">
     <input type="hidden" name="vodocuvar" value="{{.VodocuvarID}}">
     <input type="hidden" name="za" value="{{.Kljuc}}">
     <input type="hidden" name="natrag" value="{{.Natrag}}">

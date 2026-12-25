@@ -43,7 +43,7 @@ func TestFotografijaSeBriseSamoSPrijave(t *testing.T) {
 		if err := repo.Save(ctx, p); err != nil {
 			t.Fatal(err)
 		}
-		if err := repo.SaveSlika(ctx, "s1", id, jpg); err != nil {
+		if err := repo.SaveSlika(ctx, "s1", p, jpg); err != nil {
 			t.Fatal(err)
 		}
 	}

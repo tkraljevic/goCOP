@@ -198,11 +198,14 @@ func (h *MtsHandler) skladisteZahvata(r *http.Request, redci []models.Promet) *m
 // potvrdaZahvata je ono što stoji na potvrdi jednog zahvata, isto u Excelu i
 // u PDF-u
 type potvrdaZahvata struct {
-	redci  []models.Promet
-	sk     *models.Skladiste
-	sek    *models.Sector
-	obrana string
-	z      ZaglavljeIzvoza
+	redci []models.Promet
+	// zaprimanja su dolasci i otpisi manjka robe na putu, redom upisa. Nastali
+	// su poslije potvrde, pa ne ulaze u ono što je na njoj potpisano.
+	zaprimanja []models.Promet
+	sk         *models.Skladiste
+	sek        *models.Sector
+	obrana     string
+	z          ZaglavljeIzvoza
 }
 
 // ucitajPotvrdu čita retke zahvata, skladište, sektor i obranu; zahvat koji
@@ -218,7 +221,8 @@ func (h *MtsHandler) ucitajPotvrdu(w http.ResponseWriter, r *http.Request) (*pot
 		http.NotFound(w, r)
 		return nil, false
 	}
-	p := &potvrdaZahvata{redci: redci, sk: h.skladisteZahvata(r, redci), obrana: h.obranaZahvata(r, redci[0])}
+	redci, zaprimanja := odvojiZaprimanja(redci)
+	p := &potvrdaZahvata{redci: redci, zaprimanja: zaprimanja, sk: h.skladisteZahvata(r, redci), obrana: h.obranaZahvata(r, redci[0])}
 	p.z, p.sek = zaglavljePotvrde(p.sk, data.Sektori)
 	return p, true
 }
@@ -270,7 +274,7 @@ func (h *MtsHandler) IzvoziPotvrdu(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	posaljiXLSX(w, p.imeDatoteke(".xlsx"), KnjigaPotvrde(p.redci, p.sk, p.obrana, p.z))
+	posaljiXLSX(w, p.imeDatoteke(".xlsx"), KnjigaPotvrde(p))
 }
 
 // IzvoziPotvrduPDF daje istu potvrdu kao PDF za ispis i vlastoručne potpise
@@ -383,7 +387,8 @@ func potpisniciPotvrde(prvi models.Promet) []PotpisnikIzvoza {
 
 // KnjigaPotvrde slaže potvrdu zahvata na A4 uspravno: broj i datum, odakle
 // i kamo, stavke, tko je naložio, tko preuzeo i tko upisao, s potpisima
-func KnjigaPotvrde(redci []models.Promet, sk *models.Skladiste, obrana string, z ZaglavljeIzvoza) *xlsxw.Knjiga {
+func KnjigaPotvrde(p *potvrdaZahvata) *xlsxw.Knjiga {
+	redci, z := p.redci, p.z
 	k := &xlsxw.Knjiga{LogoPNG: z.LogoPNG}
 	B := xlsxw.T
 	const stupaca = 8
@@ -393,7 +398,7 @@ func KnjigaPotvrde(redci []models.Promet, sk *models.Skladiste, obrana string, z
 	l.Sirine = []float64{7, 30, 12, 8, 12, 12, 12, 14}
 	zaglavljeLista(l, z, strings.ToUpper(nazivPotvrde(prvi.Vrsta))+" br. "+brojPotvrde(prvi), models.PrometNaziv(prvi.Vrsta)+" · "+prvi.Datum.Format("02.01.2006."), stupaca)
 
-	for _, p := range poljaPotvrde(redci, sk, obrana) {
+	for _, p := range poljaPotvrde(redci, p.sk, p.obrana) {
 		r := l.Redak()
 		red := make([]xlsxw.Celija, stupaca)
 		for c := range red {
@@ -428,6 +433,7 @@ func KnjigaPotvrde(redci []models.Promet, sk *models.Skladiste, obrana string, z
 	zp := z
 	zp.Datum = prvi.Datum
 	potpisiLista(l, zp, stupaca, potpisniciPotvrde(prvi))
+	zaprimanjaLista(l, p.zaprimanja, stupaca)
 	return k
 }
 

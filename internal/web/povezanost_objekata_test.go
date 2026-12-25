@@ -78,6 +78,14 @@ func TestPovezanostKrozRukovatelja(t *testing.T) {
 			t.Errorf("područje %q: %d\n%s", podrucje, w.Code, s)
 		}
 	}
+	// izbornik pokazuje samo module koje račun vidi
+	r := httptest.NewRequest(http.MethodGet, "/registri/povezanost-objekata", nil)
+	r = r.WithContext(context.WithValue(context.WithValue(ctx, contextKeyPerms, admin), contextKeyModules, models.Visibility{models.ModuleRegisters: true}))
+	w := httptest.NewRecorder()
+	h.ShowPovezanost(w, r)
+	if s := w.Body.String(); strings.Contains(s, `href="/administracija"`) || strings.Contains(s, `href="/users"`) {
+		t.Error("izbornik nudi module koje račun ne vidi")
+	}
 }
 
 // Najniži vodostaj za sifon čita se samo uz kvačicu „Ima sifon”

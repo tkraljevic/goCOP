@@ -252,8 +252,19 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 	}
 	srv.Odbij = []string{"nema@primjer.hr"}
 	// probno slanje ide samo pošiljatelju, ma što bilo označeno
-	if loc := post("/akti/"+id+"/posalji", url.Values{"adresa": {"osjecko-baranjska@policija.hr"}, "proba": {"1"}}); !strings.Contains(mustUnescape(loc), "samo tebi") {
-		t.Fatalf("probno slanje: %s", loc)
+	if loc := post("/akti/"+id+"/posalji", url.Values{"adresa": {"osjecko-baranjska@policija.hr"}, "proba": {"1"}}); !strings.Contains(mustUnescape(loc), "samo tebi") || !strings.Contains(loc, "?uz=slanje&vrati=1&success=") || !strings.HasSuffix(loc, "#slanje") {
+		t.Fatalf("probno slanje mora ostaviti izbor u obrascu: %s", loc)
+	}
+	// poruka stoji i na dijelu Slanje, jer se stranica otvori na njemu
+	for upit, razred := range map[string]string{"success": "success", "error": "danger"} {
+		html := zovi(httptest.NewRequest(http.MethodGet, "/akti/"+id+"?uz=slanje&"+upit+"=Poruka+o+slanju", nil)).Body.String()
+		_, dio, _ := strings.Cut(html, `id="slanje"`)
+		if dio, _, _ = strings.Cut(dio, "<details"); !strings.Contains(dio, `<div class="alert alert-`+razred+`">Poruka o slanju</div>`) {
+			t.Errorf("%s: na dijelu Slanje nema poruke:\n%s", upit, dio)
+		}
+	}
+	if html := zovi(httptest.NewRequest(http.MethodGet, "/akti/"+id+"?success=Druga+poruka", nil)).Body.String(); strings.Count(html, "Druga poruka") != 1 {
+		t.Error("poruka koja nije o slanju stoji i na dijelu Slanje")
 	}
 	if prim := srv.Poruke(); len(prim) != 1 || prim[0].Za != "voditelj@voda.hr" {
 		t.Fatalf("probno slanje mora otići samo pošiljatelju: %+v", prim)
@@ -511,6 +522,23 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 	if !strings.Contains(poslano[len(poslano)-1].Podaci, `filename="obavijest.pdf"`) {
 		t.Error("proslijeđeno pismo nema izvorni privitak")
 	}
+	// kad pismo ne ode, uz svaki privitak izvornog pisma ostane gumb za micanje
+	var tijeloN bytes.Buffer
+	mwN := multipart.NewWriter(&tijeloN)
+	for _, p := range [][2]string{{"za", "kolega@voda.hr"}, {"predmet", "FW: Obavijest"}, {"proslijedi", "slika"}, {"proslijedi_ime", ""}, {"proslijedi", "veliki"}, {"proslijedi_ime", "sken.pdf"}} {
+		if err := mwN.WriteField(p[0], p[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := mwN.Close(); err != nil {
+		t.Fatal(err)
+	}
+	rN := httptest.NewRequest(http.MethodPost, "/posta/novo", &tijeloN)
+	rN.Header.Set("Content-Type", mwN.FormDataContentType())
+	if w := zovi(rN); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), `<input type="hidden" name="proslijedi" value="slika"><input type="hidden" name="proslijedi_ime" value="">`) ||
+		!strings.Contains(w.Body.String(), `<span class="posta-privitak-cip"><input type="hidden" name="proslijedi" value="veliki">sken.pdf<input type="hidden" name="proslijedi_ime" value="sken.pdf"><button type="button" class="posta-makni"`) {
+		t.Errorf("vraćeno pismo s privitcima: %d", w.Code)
+	}
 	// popis je u karticama s pregledom, mapama i korisnikovom mapom
 	popis = zovi(httptest.NewRequest(http.MethodGet, "/posta", nil)).Body.String()
 	if !strings.Contains(popis, "posta-kartica") || !strings.Contains(popis, "Dokument je potpisan.") || !strings.Contains(popis, "Projekti") || !strings.Contains(popis, `name="p" value="AAMk/2=|ck1"`) {
@@ -670,6 +698,12 @@ func TestSlanjeNaZnanjeKrozRute(t *testing.T) {
 		t.Errorf("probno pismo mora otići samo meni: %+v", prim[prije:])
 	}
 
+	srv.NakonPrimitka = func() { panic(http.ErrAbortHandler) }
+	if loc := post("/administracija/posta/proba", nil); !strings.Contains(loc, "Ne zna se je li probno pismo otišlo") || strings.Contains(loc, "nije poslano") {
+		t.Errorf("probno pismo bez potvrde: %s", loc)
+	}
+	srv.NakonPrimitka = nil
+
 	// lozinka e-pošte briše se s ovog računala, bez brojanja upisa
 	if loc := post("/profile/posta", url.Values{"obrisi": {"1"}}); !strings.Contains(loc, "obrisana") {
 		t.Errorf("brisanje lozinke e-pošte: %s", loc)
@@ -691,13 +725,38 @@ func TestNatragPoslijeGreske(t *testing.T) {
 		err   error
 		zeli  string
 	}{
-		{nil, service.ErrSlanjeUTijeku, "/akti/a?djelomicno=1"},
-		{&service.IshodSlanja{Poslano: 1}, nil, "/akti/a?djelomicno=1"},
-		{&service.IshodSlanja{}, nil, "/akti/a"},
-		{nil, fmt.Errorf("odaberi barem jednu adresu"), "/akti/a"},
+		{nil, service.ErrSlanjeUTijeku, "/akti/a?uz=slanje&djelomicno=1"},
+		{&service.IshodSlanja{Poslano: 1}, nil, "/akti/a?uz=slanje&djelomicno=1"},
+		{&service.IshodSlanja{}, nil, "/akti/a?uz=slanje"},
+		{nil, fmt.Errorf("odaberi barem jednu adresu"), "/akti/a?uz=slanje"},
 	} {
-		if got := natragPoslijeGreske("/akti/a", x.ishod, x.err); got != x.zeli {
+		if got := natragPoslijeGreske("/akti/a?uz=slanje", x.ishod, x.err); got != x.zeli {
 			t.Errorf("%+v, %v: %s, želim %s", x.ishod, x.err, got, x.zeli)
+		}
+	}
+}
+
+// Primatelji se vraćaju označeni samo kad im akt sigurno nije otišao: ne dok se
+// isti akt još šalje, ni kad se to ne zna
+func TestStranicaPoslijeSlanja(t *testing.T) {
+	for _, x := range []struct {
+		proba bool
+		ishod *service.IshodSlanja
+		err   error
+		kamo  string
+		vrsta string
+	}{
+		{true, nil, service.ErrSlanjeUTijeku, "/akti/a?uz=slanje&djelomicno=1", "error"},
+		{true, &service.IshodSlanja{KopijaNepotvrdjena: true}, nil, "/akti/a?uz=slanje", "error"},
+		{false, &service.IshodSlanja{Nepotvrdjeno: []string{"dvd@probni.test"}}, nil, "/akti/a?uz=slanje&djelomicno=1", "error"},
+		{false, nil, service.ErrSlanjeUTijeku, "/akti/a?uz=slanje&djelomicno=1", "error"},
+		{true, &service.IshodSlanja{Kopija: true}, nil, "/akti/a?uz=slanje&vrati=1", "success"},
+		{true, &service.IshodSlanja{}, nil, "/akti/a?uz=slanje", "error"},
+		{false, &service.IshodSlanja{Poslano: 2}, nil, "/akti/a?uz=slanje", "success"},
+	} {
+		kamo, vrsta, poruka := stranicaPoslijeSlanja("/akti/a?uz=slanje", "B-7/2026", x.proba, false, x.ishod, x.err)
+		if kamo != x.kamo || vrsta != x.vrsta || poruka == "" {
+			t.Errorf("proba %v, %+v, %v: %s %s %q", x.proba, x.ishod, x.err, kamo, vrsta, poruka)
 		}
 	}
 }

@@ -467,10 +467,10 @@ func TestKnjigaKrozServis(t *testing.T) {
 	if _, err := vs.Parafiraj(ctx, operater, &operater.User, l.ID); !errors.Is(err, ErrUnauthorized) {
 		t.Errorf("operater parafira: %v", err)
 	}
-	if len(vs.Vodocuvari(ctx, operater)) != 0 {
+	if len(procitano(vs.Vodocuvari(ctx, operater))) != 0 {
 		t.Error("operater ima popis vodočuvara za zadatke")
 	}
-	if n := len(vs.VodocuvariZaBiljesku(ctx, operater)); n != 2 {
+	if n := len(procitano(vs.VodocuvariZaBiljesku(ctx, operater))); n != 2 {
 		t.Errorf("operater upisuje bilješke za %d vodočuvara, očekivano 2", n)
 	}
 
@@ -481,18 +481,18 @@ func TestKnjigaKrozServis(t *testing.T) {
 	if _, err := vs.ZadajZadatak(ctx, dionicar, &dionicar.User, k.ana.ID.String(), "pregledati propust", time.Time{}); !errors.Is(err, ErrUnauthorized) {
 		t.Errorf("rukovoditelj dionice zadaje izvan obrane: %v", err)
 	}
-	if n := len(vs.Vodocuvari(ctx, dionicar)); n != 0 {
+	if n := len(procitano(vs.Vodocuvari(ctx, dionicar))); n != 0 {
 		t.Errorf("izvan obrane rukovoditelj dionice zadaje %d vodočuvara", n)
 	}
 	k.obrana(map[string]models.DefensePhase{"P.1.2": models.PhaseEmergency})
 	if _, err := vs.ZadajZadatak(ctx, dionicar, &dionicar.User, k.ana.ID.String(), "pregledati propust", time.Time{}); err != nil {
 		t.Errorf("rukovoditelj dionice u obrani: %v", err)
 	}
-	popis := vs.Vodocuvari(ctx, dionicar)
+	popis := procitano(vs.Vodocuvari(ctx, dionicar))
 	if len(popis) != 1 || popis[0].ID != k.ana.ID {
 		t.Errorf("u obrani rukovoditelj dionice P.1.2 zadaje samo Ani Anić: %+v", popis)
 	}
-	if popis := vs.VodocuvariZaBiljesku(ctx, dionicar); len(popis) != 1 || popis[0].ID != k.ana.ID {
+	if popis := procitano(vs.VodocuvariZaBiljesku(ctx, dionicar)); len(popis) != 1 || popis[0].ID != k.ana.ID {
 		t.Errorf("rukovoditelj dionice P.1.2 upisuje samo Ani Anić: %+v", popis)
 	}
 }

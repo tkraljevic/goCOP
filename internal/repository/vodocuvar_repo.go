@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -232,7 +233,8 @@ func (r *VodocuvarRepository) upisiNepredan(ctx context.Context, tx *sql.Tx, l *
 
 // dopuniSPovrsine dopunjuje list koji se upisuje onim što je na njega u
 // bazi upisano mimo ove kopije: bilješkama i naredbama, prijavama, parafama
-// i ovjerom, istim pravilom kao pri razmjeni (spojiZive). Upis koji je druga
+// i ovjerom, istim pravilom kao pri razmjeni (spojiZive), a kad ne piše
+// vodočuvar, i njegovim novijim tekstom (preuzmiNovijiTekst). Upis koji je druga
 // kartica spremila između čitanja ove kopije i njezina upisa tako se ne
 // gubi. List se čita naredbom upisa koja ga ne mijenja, pa transakcija od
 // tog čitanja drži bazu za upis i list do njezina kraja nitko ne mijenja.
@@ -251,12 +253,54 @@ func dopuniSPovrsine(ctx context.Context, tx *sql.Tx, l *models.VodocuvarskiList
 	if len(p.Necitljivo) > 0 {
 		return p.Necitljivo.Greska("dnevnog lista")
 	}
+	if prepisaoBiTekst(l, &p) {
+		return ErrListIzmijenjen
+	}
+	preuzmiNovijiTekst(l, &p)
 	povrsina := []verzijaLista{{list: p}}
 	l.Upisi = spojiUpise(l.Upisi, p.Upisi)
 	l.Prijave = spojiPrijave(l.Prijave, p.Prijave)
 	l.Parafe = parafeVerzija(l.Parafe, povrsina)
 	ovjeraIzVerzija(l, povrsina)
 	return nil
+}
+
+// preuzmiNovijiTekst: objava prijave, upis rukovoditelja i akt spremaju i
+// tekst lista kakav su pročitali. Tekst koji je vodočuvar spremio poslije
+// njihova čitanja ostaje. Vodočuvarov obrazac (ZatekaoNapisano) piše svoj
+// tekst, a drukčiji odbija prepisaoBiTekst.
+func preuzmiNovijiTekst(l, p *models.VodocuvarskiList) {
+	if l.ZatekaoNapisano != nil || !napisano(*p).After(napisano(*l)) {
+		return
+	}
+	l.Od, l.Do, l.Prilike, l.Naredbe, l.Opis, l.Zapazanja = p.Od, p.Do, p.Prilike, p.Naredbe, p.Opis, p.Zapazanja
+	l.Zadaci, l.NapisanoAt = p.Zadaci, p.NapisanoAt
+	if p.Broj != 0 {
+		l.Broj = p.Broj
+	}
+}
+
+// ErrListIzmijenjen: vodočuvar je na listu u međuvremenu spremio drukčiji
+// tekst, na drugom računalu ili u drugoj kartici, pa ga stariji obrazac ne
+// prepisuje
+var ErrListIzmijenjen = errors.New("na listu je u međuvremenu spremljen drukčiji tekst")
+
+// prepisaoBiTekst javlja je li na površini tekst koji vodočuvar nije vidio kad
+// je otvorio obrazac. Isti tekst nije sukob: gumb je pritisnut dvaput. Predan
+// list odbija upis sam, svojom porukom.
+func prepisaoBiTekst(l, povrsina *models.VodocuvarskiList) bool {
+	if l.ZatekaoNapisano == nil || povrsina.NapisanoAt == nil || povrsina.Predan() || povrsina.NapisanoAt.Equal(*l.ZatekaoNapisano) {
+		return false
+	}
+	return tekstLista(l) != tekstLista(povrsina) || !slices.EqualFunc(l.Zadaci, povrsina.Zadaci, istiOdgovor)
+}
+
+func tekstLista(l *models.VodocuvarskiList) [6]string {
+	return [6]string{l.Od, l.Do, l.Prilike, l.Naredbe, l.Opis, l.Zapazanja}
+}
+
+func istiOdgovor(a, b models.ZadatakNaListu) bool {
+	return a.ID == b.ID && a.Status == b.Status && a.Obavljeno == b.Obavljeno
 }
 
 // ErrListPredan: list je u međuvremenu predan (istodobna predaja iz druge

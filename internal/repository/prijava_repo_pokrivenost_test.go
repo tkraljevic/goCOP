@@ -194,7 +194,7 @@ func TestBrisanjeNacrtaSFotografijom(t *testing.T) {
 	p := &models.PrijavaSTerena{ID: "nacrt-1", UserID: "g-1", Sektor: "B", AreaID: 16, Datum: time.Date(2026, 6, 1, 9, 0, 0, 0, models.Zagreb),
 		Status: models.PrijavaNacrt, Slike: []models.SlikaPrijave{{ID: "foto-1", Naziv: "fotografija 1"}}}
 	nuzno(t, repo.Save(ctx, p))
-	nuzno(t, repo.SaveSlika(ctx, "foto-1", p.ID, []byte("\xff\xd8 nasip")))
+	nuzno(t, repo.SaveSlika(ctx, "foto-1", p, []byte("\xff\xd8 nasip")))
 	if b, err := repo.Slika(ctx, "foto-1"); err != nil || string(b) != "\xff\xd8 nasip" {
 		t.Fatalf("fotografija prije brisanja %q", b)
 	}

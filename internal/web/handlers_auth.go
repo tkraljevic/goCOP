@@ -8,11 +8,14 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 
 	"gocop/internal/models"
+	"gocop/internal/repository"
 	"gocop/internal/service"
 
 	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type AuthHandler struct {
@@ -28,6 +31,8 @@ type AuthHandler struct {
 	tmplPIN      *template.Template                                          // stranica upisa PIN-a ili koda
 	// računi sa starom zajedničkom početnom lozinkom, za administratora; nil = ne bilježe se
 	stareLozinke *stareLozinke
+	// mijenjaLozinku drži promjenu lozinke i potpisnog ključa zajedno
+	mijenjaLozinku sync.Mutex
 }
 
 // SetPrekljucaj daje rukovatelju način da uz promjenu lozinke prekljuca
@@ -324,20 +329,63 @@ func (h *AuthHandler) HandleChangePassword(w http.ResponseWriter, r *http.Reques
 		redirectWith(w, r, returnURL, "error", err.Error())
 		return
 	}
-	if h.prekljucaj != nil {
-		if err := h.prekljucaj(ctx, currUser.ID.String(), currentPassword, newPassword); err != nil {
-			redirectWith(w, r, returnURL, "error", "Lozinka nije promijenjena: "+err.Error())
-			return
-		}
-	}
-	// ostale prijave se gase, ova ostaje
-	sessionID, _ := ctx.Value(contextKeySession).(uuid.UUID)
-	if err := h.authService.ChangePassword(currUser.ID, currentPassword, newPassword, sessionID); err != nil {
+	if err := h.promijeniLozinkuIKljuc(ctx, currUser.ID, currentPassword, newPassword); err != nil {
 		redirectWith(w, r, returnURL, "error", err.Error())
 		return
 	}
 
 	redirectWith(w, r, returnURL, "success", "Lozinka je uspješno promijenjena! Ako je ovdje bila spremljena lozinka e-pošte tvrtke, upiši je ponovno (Profil › E-pošta tvrtke).")
+}
+
+// promijeniLozinkuIKljuc zaključa potpisni ključ novom lozinkom pa promijeni
+// lozinku računa. Kad se lozinka ne upiše, ključ se vraća na trenutnu: inače
+// bi ga otvarala lozinka koja ne vrijedi. Ide jedna promjena za drugom, da
+// druga istodobna ne vrati ključ na staru nakon što je prva uspjela.
+func (h *AuthHandler) promijeniLozinkuIKljuc(ctx context.Context, id uuid.UUID, trenutna, nova string) error {
+	h.mijenjaLozinku.Lock()
+	defer h.mijenjaLozinku.Unlock()
+	prekljucaj := h.prekljucaj
+	if prekljucaj == nil {
+		prekljucaj = func(context.Context, string, string, string) error { return nil }
+	}
+	if err := prekljucaj(ctx, id.String(), trenutna, nova); err != nil {
+		return fmt.Errorf("Lozinka nije promijenjena: %w", err)
+	}
+	// ostale prijave se gase, ova ostaje
+	sessionID, _ := ctx.Value(contextKeySession).(uuid.UUID)
+	err := h.authService.ChangePassword(id, trenutna, nova, sessionID)
+	if err == nil || errors.Is(err, service.ErrLozinkaPromijenjena) {
+		return err
+	}
+	if h.authService.ProvjeriLozinku(id, nova) == nil {
+		return nil // istu je lozinku upravo upisao drugi zahtjev, pa i ključ ostaje na njoj
+	}
+	log.Printf("promjena lozinke računa %s: %v", id, err)
+	// i kad je preglednik u međuvremenu odustao
+	if e := prekljucaj(context.WithoutCancel(ctx), id.String(), nova, trenutna); e != nil {
+		log.Printf("promjena lozinke računa %s: ključ nije vraćen na dosadašnju: %v", id, e)
+		return errKljucNaNovojLozinci
+	}
+	return razlogNeupisaneLozinke(err)
+}
+
+// errKljucNaNovojLozinci: lozinka nije upisana, a ni ključ se nije dao vratiti
+var errKljucNaNovojLozinci = errors.New("Lozinka nije promijenjena: prijavljuj se dosadašnjom. Ako imaš potpisni ključ, sad ga možda otvara samo nova lozinka, " +
+	"pa potpisivanje neće raditi. Ponovno promijeni lozinku i upiši istu novu; ako ne uspije, javi administratoru.")
+
+// razlogNeupisaneLozinke je poruka zašto lozinka nije promijenjena; tehnički
+// uzrok je u dnevniku programa
+func razlogNeupisaneLozinke(err error) error {
+	switch {
+	case errors.Is(err, bcrypt.ErrPasswordTooLong):
+		return errors.New("Lozinka nije promijenjena jer je nova preduga. Upiši kraću: najviše 72 znaka, a slova č, ć, đ, š i ž broje se kao dva.")
+	case errors.Is(err, service.ErrKrivaLozinka):
+		return errors.New("Nova lozinka nije spremljena jer je tvoja lozinka maloprije promijenjena, npr. u drugoj kartici ili na drugom računalu. Vrijedi lozinka upisana ondje. Ako to nisi bio ti, odmah javi administratoru.")
+	case errors.Is(err, repository.ErrRacunCekaPotvrdu):
+		return errors.New("Lozinka nije promijenjena, vrijedi dosadašnja. Za tvoj račun čeka potvrda promjene prava. " +
+			"Zamoli globalnog administratora da o njoj odluči na stranici Stanje razmjene, pa ponovno promijeni lozinku.")
+	}
+	return errors.New("Lozinka nije promijenjena jer je računalo nije uspjelo spremiti. Vrijedi dosadašnja. Pokušaj ponovno, a ako se ponovi, javi administratoru.")
 }
 
 // HandleViewAs pokreće pregled programa očima odabranog djelatnika

@@ -273,7 +273,7 @@ func TestFotografijePrijavaUSpremistu(t *testing.T) {
 	if err := repo.Save(ctx, p); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.SaveSlika(ctx, "s1", p.ID, jpg); err != nil {
+	if err := repo.SaveSlika(ctx, "s1", p, jpg); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := repo.Slika(ctx, "s1"); string(b) != string(jpg) {

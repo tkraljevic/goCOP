@@ -163,12 +163,13 @@
   {{if $a.Storniran}}
   <section class="list-kartica akt-slanje" id="slanje">
     <h2>Poslano prije poništenja</h2>
+    {{with .Greska}}<div class="alert alert-danger">{{.}}</div>{{end}}{{with .Uspjeh}}<div class="alert alert-success">{{.}}</div>{{end}}
     {{if .ZapisiNeCitaju}}<p class="form-help mt-0">Zapisi slanja sada se ne mogu pročitati, pa se ne zna kome je akt poslan prije poništenja. Osvježi stranicu za koji trenutak.</p>
     {{else}}{{with .PoslanoPrije}}
     <table class="table akt-slanje-tablica">
       <thead><tr><th>Primatelj</th><th>Adresa</th><th>Poslano</th></tr></thead>
       <tbody>
-      {{range .}}<tr><td>{{if .Naziv}}{{.Naziv}}{{with .Skupina}} <span class="form-help">· {{.}}</span>{{end}}{{else}}dodatno upisano{{end}}</td><td class="mono">{{.Adresa}}</td><td>{{formatDate (localTime .Kad)}}, {{.Poslao}}</td></tr>{{end}}
+      {{range .}}<tr><td>{{if .Naziv}}{{.Naziv}}{{with .Skupina}} <span class="form-help">· {{.}}</span>{{end}}{{else}}dodatno upisano{{end}}</td><td class="mono">{{.Adresa}}</td><td>{{if .BezPotvrde}}<span class="badge badge-warning">nije potvrđeno</span> {{end}}{{formatDate (localTime .Kad)}}, {{.Poslao}}</td></tr>{{end}}
       </tbody>
     </table>
     {{else}}<p class="form-help mt-0">Akt prije poništenja nije poslan nikome.</p>{{end}}{{end}}
@@ -180,6 +181,7 @@
        neuspjeli na vrhu, pet primatelja pa „Još N” u istom obrascu, broj označenih na gumbu. Ništa nije označeno unaprijed. */}}
   <section class="list-kartica akt-slanje" id="slanje">
     <div class="akt-slanje-glava"><h2>Slanje na znanje</h2>{{if .Adresati}}<span class="akt-slanje-broj">{{.BrojPoslanih}} od {{len .Adresati}}</span>{{end}}</div>
+    {{with .Greska}}<div class="alert alert-danger">{{.}}</div>{{end}}{{with .Uspjeh}}<div class="alert alert-success">{{.}}</div>{{end}}
     {{if not .Podesena}}<div class="alert alert-warning">E-pošta nije uključena: administrator upisuje poslužitelj u <a href="/administracija/posta">Administraciji › E-pošta</a>.</div>
     {{else if not .Posiljatelj}}<div class="alert alert-warning">U tvom profilu nema adrese e-pošte; s nje se akt šalje.</div>
     {{else if not .Racun}}<div class="alert alert-warning">Za slanje upiši lozinku e-pošte: <a href="/profile/posta">Profil › Lozinka e-pošte</a>.</div>{{end}}
@@ -200,10 +202,10 @@
         <tbody>
         {{range .PrviPrimatelji}}
           <tr>
-            <td><input type="checkbox" name="adresa" value="{{.Adresa}}" data-poslano="{{if .Poslano}}1{{else}}0{{end}}"{{if .Poslano}} data-ne-vracaj{{end}} {{if or (not $.Slanje.SmijeSlati) $.Slanje.Zabrana}}disabled{{end}}></td>
+            <td><input type="checkbox" name="adresa" value="{{.Adresa}}" data-poslano="{{if .Poslano}}1{{else if .BezPotvrde}}?{{else}}0{{end}}"{{if or .Poslano .BezPotvrde}} data-ne-vracaj{{end}} {{if or (not $.Slanje.SmijeSlati) $.Slanje.Zabrana}}disabled{{end}}></td>
             <td>{{.Naziv}}{{with .Skupina}} <span class="form-help">· {{.}}</span>{{end}}</td>
             <td class="mono">{{.Adresa}}</td>
-            <td>{{with .Zadnje}}{{if .Uspjelo}}<span class="badge badge-active">poslano</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}{{else}}<span class="badge badge-danger">nije prošlo</span> {{.Greska}}{{end}}{{else}}—{{end}}</td>
+            <td>{{with .Zadnje}}{{if .Uspjelo}}<span class="badge badge-active">poslano</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}{{else if .BezPotvrde}}<span class="badge badge-warning">nije potvrđeno</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}. {{.Greska}}{{else}}<span class="badge badge-danger">nije prošlo</span> {{.Greska}}{{end}}{{else}}—{{end}}</td>
           </tr>
         {{end}}
         </tbody>
@@ -216,10 +218,10 @@
           <tbody>
           {{range .}}
           <tr>
-            <td><input type="checkbox" name="adresa" value="{{.Adresa}}" data-poslano="{{if .Poslano}}1{{else}}0{{end}}"{{if .Poslano}} data-ne-vracaj{{end}} {{if or (not $.Slanje.SmijeSlati) $.Slanje.Zabrana}}disabled{{end}}></td>
+            <td><input type="checkbox" name="adresa" value="{{.Adresa}}" data-poslano="{{if .Poslano}}1{{else if .BezPotvrde}}?{{else}}0{{end}}"{{if or .Poslano .BezPotvrde}} data-ne-vracaj{{end}} {{if or (not $.Slanje.SmijeSlati) $.Slanje.Zabrana}}disabled{{end}}></td>
             <td>{{.Naziv}}{{with .Skupina}} <span class="form-help">· {{.}}</span>{{end}}</td>
             <td class="mono">{{.Adresa}}</td>
-            <td>{{with .Zadnje}}{{if .Uspjelo}}<span class="badge badge-active">poslano</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}{{else}}<span class="badge badge-danger">nije prošlo</span> {{.Greska}}{{end}}{{else}}—{{end}}</td>
+            <td>{{with .Zadnje}}{{if .Uspjelo}}<span class="badge badge-active">poslano</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}{{else if .BezPotvrde}}<span class="badge badge-warning">nije potvrđeno</span> {{formatDate (localTime .Kad)}}, {{.Poslao}}. {{.Greska}}{{else}}<span class="badge badge-danger">nije prošlo</span> {{.Greska}}{{end}}{{else}}—{{end}}</td>
           </tr>
           {{end}}
           </tbody>
@@ -365,7 +367,7 @@
   {{if .SmijeUreditiNacrt}}
   <section class="list-kartica akt-panel akt-uredi" id="uredi">
     <h2>Ispravi tekst nacrta</h2>
-    <form method="POST" action="/akti/{{$a.ID}}/tekst" class="form-page">
+    <form method="POST" action="/akti/{{$a.ID}}/tekst" class="form-page" data-zadrzi-upisano data-stranica="/akti/{{$a.ID}}#uredi">
       <div class="form-group">
         <label class="form-label" for="uvod">Uvod: pravna osnova i vodostaj</label>
         <textarea id="uvod" name="uvod" class="form-control" rows="5" required>{{$a.TekstUvoda}}</textarea>

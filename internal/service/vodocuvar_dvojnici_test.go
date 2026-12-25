@@ -50,7 +50,7 @@ func TestDvostrukiListoviSamoSePrijavljuju(t *testing.T) {
 
 	ana := vdPperic(vdDuznost(models.RoleAreaLeader, 1, true))
 	ana.FullName = "Ana Anić"
-	dani := o.vs.DvostrukiListovi(ctx, models.NewUserPermissions(*ana))
+	dani := procitano(o.vs.DvostrukiListovi(ctx, models.NewUserPermissions(*ana)))
 	if len(dani) != 2 {
 		t.Fatalf("rukovoditeljica vidi %d dana s dvojnicima, očekivana dva: %+v", len(dani), dani)
 	}
@@ -71,38 +71,38 @@ func TestDvostrukiListoviSamoSePrijavljuju(t *testing.T) {
 	// tko ne ovjerava i ne administrira, popis ne dobiva
 	markic := vdPperic(vdDuznost(models.RoleAreaLeader, 2, true))
 	markic.FullName = "Marko Markić"
-	if d := o.vs.DvostrukiListovi(ctx, models.NewUserPermissions(*markic)); len(d) != 0 {
+	if d := procitano(o.vs.DvostrukiListovi(ctx, models.NewUserPermissions(*markic))); len(d) != 0 {
 		t.Errorf("rukovoditelj drugog područja vidi dvojnike: %+v", d)
 	}
-	if d := o.vs.DvostrukiListovi(ctx, models.NewUserPermissions(*pero)); len(d) != 0 {
+	if d := procitano(o.vs.DvostrukiListovi(ctx, models.NewUserPermissions(*pero))); len(d) != 0 {
 		t.Errorf("vodočuvar vidi popis dvojnika: %+v", d)
 	}
-	if d := o.vs.DvostrukiListovi(ctx, nil); len(d) != 0 {
+	if d := procitano(o.vs.DvostrukiListovi(ctx, nil)); len(d) != 0 {
 		t.Errorf("bez prijave: %+v", d)
 	}
 	admin := vdPperic(vdDuznost(models.RoleAreaLeader, 2, true))
 	adminPerms := models.NewUserPermissions(*admin)
 	adminPerms.IsGlobalAdmin = true
-	if d := o.vs.DvostrukiListovi(ctx, adminPerms); len(d) != 2 {
+	if d := procitano(o.vs.DvostrukiListovi(ctx, adminPerms)); len(d) != 2 {
 		t.Errorf("administrator vidi %d dana s dvojnicima", len(d))
 	}
 
 	// oznaka „vidi i list br.” stoji samo uz predane
-	if drugi := o.vs.DrugiPredani(ctx, predan); len(drugi) != 0 {
+	if drugi := procitano(o.vs.DrugiPredani(ctx, predan)); len(drugi) != 0 {
 		t.Errorf("uz predan list i nacrt nema oznake: %+v", drugi)
 	}
-	if drugi := o.vs.DrugiPredani(ctx, ivin); len(drugi) != 1 || drugi[0].Broj != 7 {
+	if drugi := procitano(o.vs.DrugiPredani(ctx, ivin)); len(drugi) != 1 || drugi[0].Broj != 7 {
 		t.Errorf("dvostruki predan list: %+v", drugi)
 	}
-	if drugi := o.vs.DrugiPredani(ctx, nacrt); drugi != nil {
+	if drugi := procitano(o.vs.DrugiPredani(ctx, nacrt)); drugi != nil {
 		t.Errorf("nacrt nema oznaku: %+v", drugi)
 	}
 	prekinut, odustani := context.WithCancel(ctx)
 	odustani()
-	if drugi := o.vs.DrugiPredani(prekinut, ivin); drugi != nil {
+	if drugi, err := o.vs.DrugiPredani(prekinut, ivin); drugi != nil || err == nil {
 		t.Errorf("greška čitanja: %+v", drugi)
 	}
-	if d := o.vs.DvostrukiListovi(prekinut, adminPerms); d != nil {
+	if d, err := o.vs.DvostrukiListovi(prekinut, adminPerms); d != nil || err == nil {
 		t.Errorf("greška čitanja: %+v", d)
 	}
 
@@ -130,7 +130,7 @@ func TestOznakeDvostrukih(t *testing.T) {
 	uzNacrt := o.dvojnik(t, pero, dan.AddDate(0, 0, 1), 9, "predan", true)
 	jedini := o.dvojnik(t, pero, dan.AddDate(0, 0, 2), 10, "jedini", true)
 
-	oznake := o.vs.OznakeDvostrukih(ctx)
+	oznake := procitano(o.vs.OznakeDvostrukih(ctx))
 	if len(oznake[prvi.ID]) != 1 || oznake[prvi.ID][0] != 8 || len(oznake[drugi.ID]) != 1 || oznake[drugi.ID][0] != 7 {
 		t.Errorf("oznake dvostrukih predanih listova: %+v", oznake)
 	}
@@ -139,7 +139,7 @@ func TestOznakeDvostrukih(t *testing.T) {
 	}
 	prekinut, odustani := context.WithCancel(ctx)
 	odustani()
-	if oznake := o.vs.OznakeDvostrukih(prekinut); oznake != nil {
+	if oznake, err := o.vs.OznakeDvostrukih(prekinut); oznake != nil || err == nil {
 		t.Errorf("greška čitanja: %+v", oznake)
 	}
 }
@@ -179,7 +179,7 @@ func TestDvostrukeListoveDobivaRukovoditeljPodrucjaIAdministrator(t *testing.T) 
 		{"ovlaštenik za praćenje ugovora", vdPperic(vdDuznost(models.RoleContractOfficerA3, 1, true)), false},
 	} {
 		s.osoba.FullName = "Ana Anić"
-		if dani := o.vs.DvostrukiListovi(ctx, models.NewUserPermissions(*s.osoba)); (len(dani) == 1) != s.vidi {
+		if dani := procitano(o.vs.DvostrukiListovi(ctx, models.NewUserPermissions(*s.osoba))); (len(dani) == 1) != s.vidi {
 			t.Errorf("%s: dana s dvojnicima %d, očekivano vidi=%v", s.naziv, len(dani), s.vidi)
 		}
 	}
@@ -272,4 +272,12 @@ func TestUpisiNaListGreske(t *testing.T) {
 	if n := o.verzijeListova(t); n != 0 {
 		t.Errorf("odbijeni upisi zapisali su listove: %d verzija", n)
 	}
+}
+
+// procitano je pročitani popis; greška čitanja ruši test
+func procitano[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
 }

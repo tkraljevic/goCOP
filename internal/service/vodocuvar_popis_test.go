@@ -37,7 +37,7 @@ func TestPopisVodocuvaraBezIskljucenihRacuna(t *testing.T) {
 
 	rukovoditelj := models.NewUserPermissions(*vdPperic(vdDuznost(models.RoleAreaLeader, 1, true)))
 	popis := map[string]bool{}
-	for _, v := range o.vs.Vodocuvari(t.Context(), rukovoditelj) {
+	for _, v := range procitano(o.vs.Vodocuvari(t.Context(), rukovoditelj)) {
 		popis[v.ID.String()] = true
 	}
 	if !popis[prijavljen.ID.String()] {
@@ -85,7 +85,7 @@ func TestZadatakNeIdeIskljucenomRacunu(t *testing.T) {
 	if z != nil {
 		t.Errorf("isključenom računu zadan je zadatak: %+v", z)
 	}
-	if zadaci := o.vs.Zadaci(ctx, iskljucen.ID.String()); len(zadaci) != 0 {
+	if zadaci := procitano(o.vs.Zadaci(ctx, iskljucen.ID.String())); len(zadaci) != 0 {
 		t.Errorf("isključen račun ima zadatke: %+v", zadaci)
 	}
 	_, err = o.vs.ZadajZadatak(ctx, rukovoditelj, ruk, strojar.ID.String(), "pregledati ustavu", time.Time{})
@@ -145,7 +145,7 @@ func TestZadaciNeGubeStarOtvoreni(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	zadaci := o.vs.Zadaci(ctx, vodocuvar)
+	zadaci := procitano(o.vs.Zadaci(ctx, vodocuvar))
 	if !slices.ContainsFunc(zadaci, func(z models.Zadatak) bool { return z.ID == "z-000" && z.Otvoren() }) {
 		t.Fatal("najstariji otvoreni zadatak izostao")
 	}

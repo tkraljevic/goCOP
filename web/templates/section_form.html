@@ -181,7 +181,7 @@
       <summary class="part-label cursor-pointer">{{icon "chart-column"}} Mjerodavne letve <span class="reg-chip" data-role="st-count">0</span></summary>
       <div data-role="st-chips" style="display:flex; flex-wrap:wrap; gap:0.35rem; margin:0.5rem 0;"></div>
       <div class="d-flex gap-2 flex-wrap items-center">
-        <input type="text" class="form-control max-w-20" data-role="st-input" list="stations-list" placeholder="naziv letve iz registra" autocomplete="off">
+        <input type="text" class="form-control max-w-20" data-role="st-input" onkeydown="if (event.key === 'Enter') { event.preventDefault(); addStation(this); }" list="stations-list" placeholder="naziv letve iz registra" autocomplete="off">
         <button type="button" class="btn btn-sm btn-secondary" onclick="addStation(this)">{{icon "plus"}} Dodaj letvu</button>
       </div>
       <div class="mt-2" data-role="letve-plana">
@@ -257,7 +257,7 @@
   </div>
 </template>
 
-<datalist id="stations-list">{{range .Stations}}<option value="{{.Name}}{{if .HasWatercourse}} · {{.Watercourse}}{{end}}">{{end}}</datalist>
+<datalist id="stations-list"></datalist>
 
 <script>
 // Obrazac slaže poddionice u JSON kakav program vodi. Registri su preneseni
@@ -267,7 +267,17 @@ const TERR_LABELS = {{.TerritoryLabels}};
 // Objekt bez odabranog nasipa program sam stavi uz nasip po stacionaži.
 const PO_STACIONAZI = '— po stacionaži —';
 const WATERS = [{{range .Watercourses}}{code:{{.Code}}, name:{{.OfficialName}}, kind:{{.Kind}}},{{end}}];
-const STATIONS = [{{range .Stations}}{id:{{.ID.String}}, name:{{.Name}}, label:{{.Name}}{{if .HasWatercourse}} + " · " + {{.Watercourse}}{{end}}},{{end}}];
+const STATIONS = [{{range .Stations}}{id:{{.ID.String}}, code:{{.Code}}, name:{{.Name}}, label:{{.Name}}{{if .HasWatercourse}} + " · " + {{.Watercourse}}{{end}}},{{end}}];
+// razlikujLetve dopuni oznake letava koje bi u popisu bile iste ili nepotpune:
+// uz naziv koji ima više letava piše i da je letva bez vode, a uz istu vodu šifra
+function razlikujLetve(letve) {
+  const koliko = (polje, v) => letve.filter(x => x[polje].toLowerCase() === v.toLowerCase()).length;
+  letve.filter(x => x.label === x.name && koliko('name', x.name) > 1).forEach(x => { x.label += ' · bez vode'; });
+  letve.filter(x => koliko('label', x.label) > 1).forEach(x => { x.sifra = true; });
+  letve.filter(x => x.sifra).forEach(x => { x.label += ' · ' + x.code; });
+}
+razlikujLetve(STATIONS);
+document.getElementById('stations-list').append(...STATIONS.map(x => { const o = document.createElement('option'); o.value = x.label; return o; }));
 const STRUCTURES = [{{range .Structures}}{id:{{.ID.String}}, name:{{.Name}}, kind:{{.KindLabel}}, area:{{.AreaID}}, prate:[{{range $i, $a := .PratePodrucja}}{{if $i}},{{end}}{{$a}}{{end}}]},{{end}}];
 const AREAS = {};{{range .Areas}} AREAS[{{.ID}}] = {{.Name}};{{end}}
 const OBJECT_KINDS = [{{range .ObjectKinds}}{code:{{.Code}}, label:{{.Label}}},{{end}}];
@@ -551,9 +561,33 @@ function prepisiVodomjere(btn) {
   prepisPoruka(el, 'st-prepis-poruka', dodano, ne, ne.length && !STATIONS.length ? 'registar letava je prazan' : '');
 }
 function addStation(btn) {
-  const el = partOf(btn); const input = el.querySelector('[data-role=st-input]'); const v = input.value.trim();
-  const s = STATIONS.find(x => x.label === v || x.name === v); if (!s) { alert('Letva nije u registru: ' + v); return; }
-  const st = JSON.parse(el.dataset.stations); if (!st.includes(s.id)) st.push(s.id); el.dataset.stations = JSON.stringify(st); input.value = ''; renderChips(el);
+  const zasto = dodajLetvu(partOf(btn));
+  if (zasto) alert(zasto);
+}
+// dodajLetvu prebaci letvu iz polja među mjerodavne; vraća zašto nije mogla
+function dodajLetvu(el) {
+  const input = el.querySelector('[data-role=st-input]'); const v = input.value.trim(); if (!v) return '';
+  const st = JSON.parse(el.dataset.stations), upisano = v.toLowerCase();
+  const oznaka = STATIONS.filter(x => x.label.toLowerCase() === upisano), nadene = oznaka.length ? oznaka : STATIONS.filter(x => x.name.toLowerCase() === upisano || x.label.toLowerCase().startsWith(upisano + ' · '));
+  if (!nadene.length) return 'Letve „' + v + '” nema u registru. Provjeri naziv i izaberi letvu iz popisa koji se pojavi dok pišeš, ili isprazni polje.';
+  if (nadene.length > 1) return 'U registru je više letava s nazivom „' + v + '”. Izaberi pravu iz popisa, uz naziv piše i voda, a po potrebi i šifra.';
+  if (!st.includes(nadene[0].id)) st.push(nadene[0].id);
+  el.dataset.stations = JSON.stringify(st); input.value = ''; renderChips(el);
+  return '';
+}
+// izabranaOpcina je izbor uz unos ugroženog područja: općina ili grad i nasip
+function izabranaOpcina(el) { return el.querySelector('[data-role=muni]').value + '|' + el.querySelector('[data-role=terr-emb]').value; }
+// dodajUpisano prije spremanja doda letvu i označena naselja za koje nije
+// kliknut gumb. Sama izabrana općina ne mora značiti cijelu općinu (možda
+// se samo gledao popis naselja), pa se za nju pita.
+function dodajUpisano(el, i) {
+  const uvod = 'Dionica nije spremljena: u poddionici ' + (i + 1) + ' ';
+  const zasto = dodajLetvu(el);
+  if (zasto) stani(el, uvod + 'upisana letva nije dodana. ' + zasto, el.querySelector('[data-role=st-input]'));
+  if (el.querySelector('[data-role=settlements] input:checked')) addTerritory(el);
+  const muni = el.querySelector('[data-role=muni]');
+  if (muni.value && el.dataset.dodanaOpcina !== izabranaOpcina(el))
+    stani(el, uvod + 'izabrano je „' + muni.options[muni.selectedIndex].textContent + '”, a nije dodano u ugroženo područje. Označi naselja, ili za cijelu općinu ili grad klikni „Dodaj naselje”. Ako ne dodaješ ništa, u polju „Grad ili općina” izaberi „—”.', muni);
 }
 async function loadMunicipalities(sel) {
   const el = partOf(sel); const muni = el.querySelector('[data-role=muni]'); const box = el.querySelector('[data-role=settlements]'); box.hidden = true; box.innerHTML = '';
@@ -590,6 +624,7 @@ function addTerritory(btn) {
   if (checked.length === 0) push({county_id: cid, municipality_id: mid}, muniLabel + ' (' + zup + ')');
   for (const c of checked) push({county_id: cid, municipality_id: mid, settlement_id: parseInt(c.value)}, c.dataset.name + ' (' + muniLabel.replace(/^(Grad|Općina)\s+/, '') + ', ' + zup + ')');
   el.dataset.territories = JSON.stringify(tr); el.querySelectorAll('[data-role=settlements] input').forEach(i => i.checked = false); renderChips(el);
+  el.dataset.dodanaOpcina = izabranaOpcina(el); // izbor ostaje za sljedeće naselje, a dodan je
 }
 // zatecenaVrsta: vrsta stacionaže koju je objekt ili nasip imao pri
 // otvaranju obrasca. Ista kao vrsta poddionice prati poddionicu, kao i
@@ -859,6 +894,7 @@ function bezNaziva(el, i, upisano, sto, kako, polje) {
 }
 function collectParts() {
   const parts = [...document.querySelectorAll('#parts .part-edit')].map((el, i) => {
+    dodajUpisano(el, i);
     const v = f => el.querySelector('[data-field=' + f + ']').value.trim();
     const p = { seq: i + 1, watercourse_code: v('watercourse_code'), bank: v('bank'), stationing_kind: v('stationing_kind'), extent: v('extent'),
       description: izTekstaPlana(el.querySelector('[data-field=description]')), protected_text: izTekstaPlana(el.querySelector('[data-field=ugrozeno_plana]')), unaligned: el.dataset.unaligned === '1',

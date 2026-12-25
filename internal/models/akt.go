@@ -130,6 +130,13 @@ type SlanjeAkta struct {
 	Cvor        string    `json:"cvor,omitempty"`
 }
 
+// SlanjeBezPotvrde je greška slanja za koje se ne zna je li pismo otišlo: veza
+// je pukla nakon što je pismo predano, a prije potvrde poslužitelja
+const SlanjeBezPotvrde = "Ne zna se je li otišlo. Prije ponovnog slanja pitaj primatelja je li ga dobio."
+
+// BezPotvrde javlja da se ne zna je li pismo otišlo
+func (s SlanjeAkta) BezPotvrde() bool { return !s.Uspjelo && s.Greska == SlanjeBezPotvrde }
+
 // RucniPotpis je ispis potpisan vlastoručno i ovjeren žigom, vraćen kao sken
 type RucniPotpis struct {
 	PotpisnikID string    `json:"potpisnik_id"`

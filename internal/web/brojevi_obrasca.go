@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -19,10 +21,22 @@ type provjeraBrojeva struct {
 	krivo []string
 	// necitljivi su popisi iz obrasca koji nisu stigli cijeli (retci)
 	necitljivi []string
+	// imaNepotpunih: među krivima je i redak kojem nešto nedostaje
+	imaNepotpunih bool
 }
 
 func (p *provjeraBrojeva) dodaj(polje, upisano, zasto string) {
 	p.krivo = append(p.krivo, fmt.Sprintf("u polju „%s” piše „%s”, %s", polje, strings.TrimSpace(upisano), zasto))
+}
+
+// nepotpun javlja redak popisa kojem nešto nedostaje, jer bi spremanjem
+// nestao. red je oznaka retka iz retci, a ostalo što je u njemu upisano;
+// potpuno prazan redak smije otpasti.
+func (p *provjeraBrojeva) nepotpun(red, sto string, ostalo ...string) {
+	if strings.TrimSpace(strings.Join(ostalo, "")) != "" {
+		p.krivo = append(p.krivo, strings.TrimSuffix(red, ", ")+": "+sto)
+		p.imaNepotpunih = true
+	}
 }
 
 // broj provjerava polje koje čita parseBroj
@@ -89,10 +103,12 @@ func (p *provjeraBrojeva) greska(sto string) error {
 	if len(p.necitljivi) > 0 {
 		return errors.New(sto + " jer popis " + strings.Join(p.necitljivi, " ni ") + " nije stigao cijeli. Ništa nije promijenjeno. Osvježi stranicu i upiši izmjene ponovno.")
 	}
-	switch len(p.krivo) {
-	case 0:
+	switch {
+	case len(p.krivo) == 0:
 		return nil
-	case 1:
+	case p.imaNepotpunih:
+		return errors.New(sto + ": " + strings.Join(p.krivo, "; ") + ". Ispravi to pa spremi ponovno.")
+	case len(p.krivo) == 1:
 		return errors.New(sto + ": " + p.krivo[0] + ". Ispravi to polje i spremi ponovno.")
 	}
 	return errors.New(sto + ": " + strings.Join(p.krivo, "; ") + ". Ispravi ta polja i spremi ponovno.")
@@ -112,9 +128,23 @@ func centimetriIzUnosa(s string) *int {
 	return &n
 }
 
+// errStranicaNijeUcitana: skrivena polja s popisima puni skripta stranice, i
+// kad je popis prazan ([]). Prazno polje zato znači da skripta nije radila, a
+// spremanje bi obrisalo popise.
+var errStranicaNijeUcitana = errors.New("Ništa nije spremljeno jer se stranica nije učitala do kraja. Pričekaj da se učita i spremi ponovno")
+
+// prazanPopis javlja da je u obrascu stranice polje nekog od popisa poslano
+// prazno
+func prazanPopis(forma url.Values, popisi ...string) bool {
+	return slices.ContainsFunc(popisi, func(ime string) bool { return forma.Has(ime) && bezTeksta(forma.Get(ime)) })
+}
+
 // provjeriBrojeve javlja koja su polja letve popunjena, a nisu broj. stara je
 // letva kakva je spremljena, nil za novu.
 func (f stationForm) provjeriBrojeve(stara *models.Station) error {
+	if f.nijeUcitana {
+		return errStranicaNijeUcitana
+	}
 	p := &provjeraBrojeva{}
 	if f.Obrazac == obrazacHistorijat {
 		f.provjeriHistorijat(p)
@@ -133,11 +163,7 @@ func (f stationForm) provjeriBrojeve(stara *models.Station) error {
 	p.broj("Kota „0”, HVRS71", f.ZeroDatumNew)
 	p.broj("Kota „0”, Trst", f.ZeroDatum)
 	p.broj("Kota „0”, Baltička", f.ZeroDatumBaltic)
-	retci(p, "Zabilježeni ekstremi", f.Extremes, func(red string, r struct {
-		LevelCm string `json:"level_cm"`
-	}) {
-		p.centimetri(red+"Vodostaj", r.LevelCm)
-	})
+	retci(p, "Zabilježeni ekstremi", f.Extremes, p.ekstrem)
 	p.broj("Geografska širina", f.Latitude)
 	p.broj("Geografska dužina", f.Longitude)
 	if f.UmjerenjeOdsjecak != nil {
@@ -150,27 +176,55 @@ func (f stationForm) provjeriBrojeve(stara *models.Station) error {
 }
 
 func (f stationForm) provjeriHistorijat(p *provjeraBrojeva) {
-	retci(p, "Povratni vodostaji", f.ReturnLevels, func(red string, r struct {
-		Years   string `json:"years"`
-		LevelCm string `json:"level_cm"`
-		LowCm   string `json:"low_cm"`
-		HighCm  string `json:"high_cm"`
-	}) {
-		if god := strings.TrimSpace(r.Years); god != "" {
-			if n, err := strconv.Atoi(god); err != nil || n <= 0 {
-				p.dodaj(red+"Jednom u (god.)", god, "a treba cijeli broj godina, npr. 100")
-			}
-		}
-		p.centimetri(red+"Vodostaj", r.LevelCm)
-		p.centimetri(red+"Donja", r.LowCm)
-		p.centimetri(red+"Gornja", r.HighCm)
-	})
-	retci(p, "Promjene kote nule", f.ZeroDatumHistory, func(red string, r struct {
-		Datum string `json:"datum"`
-	}) {
+	retci(p, "Povratni vodostaji", f.ReturnLevels, p.povratni)
+	retci(p, "Promjene kote nule", f.ZeroDatumHistory, func(red string, r redakPromjeneKote) {
 		p.broj(red+"Kota „0”", r.Datum)
+		if bezTeksta(r.ValidFrom) && bezTeksta(r.Datum) {
+			p.nepotpun(red, "upiši barem „Vrijedi od” ili „Kota „0” (m)”, ili ukloni redak", r.Note)
+		}
 	})
-	retci(p, "Ograde uz nizove", f.OgradeNiza, func(string, models.OgradaNiza) {})
+	retci(p, "Ograde uz nizove", f.OgradeNiza, func(red string, r models.OgradaNiza) {
+		ostalo := r.Izvor + r.Velicina + r.Od + r.Do + r.Tekst
+		if r.Ispod != nil || r.Iznad != nil {
+			ostalo += "granica"
+		}
+		switch {
+		case bezTeksta(r.Izvor):
+			p.nepotpun(red, "nije upisan „Izvor”", ostalo)
+		case bezTeksta(r.Tekst):
+			p.nepotpun(red, "nije upisano „Što treba znati”", ostalo)
+		}
+	})
+}
+
+func bezTeksta(s string) bool { return strings.TrimSpace(s) == "" }
+
+// ekstrem provjerava redak koji čita parseExtremes
+func (p *provjeraBrojeva) ekstrem(red string, r redakEkstrema) {
+	p.centimetri(red+"Vodostaj", r.LevelCm)
+	if bezTeksta(r.LevelCm) && bezTeksta(r.OnDate) {
+		p.nepotpun(red, "upiši barem „Vodostaj (cm)” ili „Datum”, ili ukloni redak", r.Source, r.Method, r.Note)
+	}
+}
+
+// povratni provjerava redak koji čita parseReturnLevels. Granice pouzdanosti
+// idu u paru: jedna sama tvrdila bi interval koji nije izračunat.
+func (p *provjeraBrojeva) povratni(red string, r redakPovratnog) {
+	if god := strings.TrimSpace(r.Years); god == "" {
+		p.nepotpun(red, "nije upisano „Jednom u (god.)”", r.LevelCm, r.LowCm, r.HighCm, r.Method, r.Series, r.Source, r.Note, r.ComputedOn)
+	} else if n, err := strconv.Atoi(god); err != nil || n <= 0 {
+		p.dodaj(red+"Jednom u (god.)", god, "a treba cijeli broj godina, npr. 100")
+	}
+	p.centimetri(red+"Vodostaj", r.LevelCm)
+	p.centimetri(red+"Donja", r.LowCm)
+	p.centimetri(red+"Gornja", r.HighCm)
+	switch {
+	case bezTeksta(r.Years):
+	case bezTeksta(r.LowCm) && centimetriIzUnosa(r.HighCm) != nil:
+		p.nepotpun(red, "upisana je samo gornja granica, a treba i donja ili nijedna", r.HighCm)
+	case bezTeksta(r.HighCm) && centimetriIzUnosa(r.LowCm) != nil:
+		p.nepotpun(red, "upisana je samo donja granica, a treba i gornja ili nijedna", r.LowCm)
+	}
 }
 
 // retci prolazi redove popisa koje obrazac šalje kao JSON. Popis koji se ne da

@@ -66,7 +66,7 @@ func TestPromjenaLozinkeSvaPravila(t *testing.T) {
 					BEGIN SELECT RAISE(ABORT, 'prijave zaključane'); END`); err != nil {
 					t.Fatal(err)
 				}
-			}, greska: "lozinka je promijenjena, ali ostale prijave nisu odjavljene", upisana: true,
+			}, greska: "lozinka je promijenjena, ali ostale prijave nisu obrisane", upisana: true,
 			// sesija pamti otisak lozinke, pa druga ne vrijedi ni neobrisana
 			odjavljen: true},
 		{opis: "ova prijava se ne da zadržati", trenutna: stara, nova: "nova-lozinka",
@@ -79,7 +79,7 @@ func TestPromjenaLozinkeSvaPravila(t *testing.T) {
 			odjavljen: true, ovaUgasena: true},
 		{opis: "opoziv zapamćenih računala ne uspije", trenutna: stara, nova: "nova-lozinka",
 			pripremi: func(t *testing.T, c *prazanCvorPrijave) { c.auth.SetZastitaPrijave(&opozivBezBaze{}) },
-			greska:   "lozinka je promijenjena, ali zapamćena računala nisu zaboravljena: baza drugog koraka nije dostupna",
+			greska:   "lozinka je promijenjena, ali zapamćena računala nisu zaboravljena. Javi administratoru",
 			upisana:  true, odjavljen: true},
 		{opis: "uspjeh", trenutna: stara, nova: "nova-lozinka", upisana: true, odjavljen: true},
 	} {

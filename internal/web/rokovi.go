@@ -74,6 +74,7 @@ var pravilaRuta = map[string]pravilo{
 	"POST /akti/{id}/sken":                        {dugo: true, tijelo: 32<<20 + 1<<20},
 	"POST /akti/{id}/zamjena-skena":               {dugo: true, tijelo: 32<<20 + 1<<20},
 	"POST /posta/novo":                            {dugo: true, tijelo: 40 << 20},
+	"GET /posta/privitak":                         {dugo: true},                                               // do 50 MB, prvo s poslužitelja pošte pa korisniku
 	"POST /prijave":                               {dugo: true, tijelo: models.NajviseSlika*(20<<20) + 1<<20}, // šest fotografija do 20 MB i polja obrasca
 	"POST /readings/station/{id}/uvoz":            {dugo: true, tijelo: 32<<20 + 1<<20},
 	"POST /readings/station/{id}/ocitanja/uvoz":   {dugo: true, tijelo: 32<<20 + 1<<20},

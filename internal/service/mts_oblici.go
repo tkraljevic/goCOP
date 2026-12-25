@@ -122,12 +122,12 @@ func poOznaci(vrste []models.VrstaSredstva) map[string]models.VrstaSredstva {
 
 // sloziStavke slaže stavke inventure koja nije zaključena po oblicima u kojima
 // se vrste sada vode, s recima za neispravno, i vraća katalog i knjižno stanje
-// na dan inventure
+// na dan inventure (StanjeZaPopis)
 func (s *MtsService) sloziStavke(ctx context.Context, p *models.Popis) (vrste map[string]models.VrstaSredstva, stanje []models.StanjeVrste, err error) {
 	if vrste, err = s.vrstePoOznaci(ctx); err != nil {
 		return nil, nil, err
 	}
-	if stanje, err = s.StanjeSkladista(ctx, p.SkladisteID, &p.Dan); err != nil {
+	if stanje, err = s.StanjeZaPopis(ctx, p); err != nil {
 		return nil, nil, err
 	}
 	p.Stavke = stavkeNacrta(p.Stavke, vrste, knjiznoPoOblicima(stanje))

@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/google/uuid"
 	"html/template"
@@ -147,6 +148,8 @@ type watercourseForm struct {
 	LinkStations  *string `json:"link_station_ids,omitempty"`
 	// NapomenaToka je tekst uz crtu toka na karti; nil znači da ga obrazac ne šalje
 	NapomenaToka *string `json:"napomena_toka,omitempty"`
+
+	nijeUcitana bool // popis je stigao prazan (errStranicaNijeUcitana)
 }
 
 func (f watercourseForm) toWatercourse() models.Watercourse {
@@ -172,6 +175,9 @@ func (f watercourseForm) toWatercourse() models.Watercourse {
 // provjeriBrojeve javlja koja su polja vode popunjena, a nisu broj. usce je
 // spremljeni opis ušća, prazan za novu vodu.
 func (f watercourseForm) provjeriBrojeve(usce string) error {
+	if f.nijeUcitana {
+		return errStranicaNijeUcitana
+	}
 	p := &provjeraBrojeva{}
 	p.broj("Duljina (km)", f.LengthKm)
 	p.broj("Površina sliva (km²)", f.BasinKm2)
@@ -193,6 +199,7 @@ func decodeWatercourseForm(r *http.Request) (watercourseForm, error) {
 	if err := r.ParseForm(); err != nil {
 		return form, err
 	}
+	form.nijeUcitana = prazanPopis(r.Form, "extra_station_ids", "link_station_ids")
 	form.Code = r.FormValue("code")
 	form.OfficialName = r.FormValue("official_name")
 	form.Name = r.FormValue("name")
@@ -298,7 +305,8 @@ func (h *WatercoursesHandler) HandleUpdateWatercourseAPI(w http.ResponseWriter, 
 		return
 	}
 	if err := h.vezeLetve(ctx, perms, water, zaVezati); err != nil {
-		odbijUnos(w, r, "/watercourses/"+water.Code+"/edit", err)
+		// voda je spremljena, pa se ne vraća na obrazac nego na njezinu karticu
+		odbijUnos(w, r, "/watercourses/"+water.Code, err)
 		return
 	}
 
@@ -368,27 +376,48 @@ func popisLetvi(raw string) ([]string, error) {
 	return out, nil
 }
 
-// vezeLetve veže letve bez vode na ovu vodu — potvrda operatera. Letva koja
-// već ima drugu vodu ovdje se ne premješta; ona ide među dodatne letve.
+// vezeLetve veže letve bez vode na ovu vodu, koja je već spremljena. Letva
+// koja se ne da vezati ne zaustavlja ostale, a poruka kaže koje nisu vezane.
 func (h *WatercoursesHandler) vezeLetve(ctx context.Context, perms *models.UserPermissions, water models.Watercourse, ids []string) error {
 	if h.stationService == nil {
 		return nil
 	}
+	var nisu []string
 	for _, id := range ids {
-		s, err := h.stationService.GetStation(ctx, uuid.MustParse(id))
-		if err != nil || s == nil {
-			return fmt.Errorf("letva %s nije pronađena", id)
+		if err := h.vezeLetvu(ctx, perms, water, id); err != nil {
+			nisu = append(nisu, err.Error())
 		}
-		if s.WatercourseCode == water.Code {
-			continue
-		}
-		if s.WatercourseCode != "" {
-			return fmt.Errorf("letva %s već stoji na drugoj vodi — dodaje se među letve s drugih voda", s.Name)
-		}
-		s.Watercourse, s.WatercourseCode = water.Name, water.Code
-		if err := h.stationService.UpdateStation(ctx, perms, s); err != nil {
-			return fmt.Errorf("letva %s: %w", s.Name, err)
-		}
+	}
+	if len(nisu) == 0 {
+		return nil
+	}
+	poruka := "Izmjene vode su spremljene, ali "
+	if vezano := len(ids) - len(nisu); vezano > 0 {
+		poruka = fmt.Sprintf("Izmjene vode su spremljene i na nju %s %d %s, ali ", models.UzBrojHR(vezano, "je vezana", "su vezane", "je vezano"), vezano, models.UzBrojHR(vezano, "letva", "letve", "letava"))
+	}
+	koje := "ove letve nisu vezane: "
+	if len(nisu) == 1 {
+		koje = "ova letva nije vezana: "
+	}
+	return errors.New(poruka + koje + strings.Join(nisu, "; ") + ".")
+}
+
+// vezeLetvu veže jednu letvu — potvrda operatera. Letva koja već ima drugu
+// vodu ovdje se ne premješta; ona ide među dodatne letve.
+func (h *WatercoursesHandler) vezeLetvu(ctx context.Context, perms *models.UserPermissions, water models.Watercourse, id string) error {
+	s, err := h.stationService.GetStation(ctx, uuid.MustParse(id))
+	if err != nil || s == nil {
+		return errors.New("jedna izabrana letva (program je ne može pročitati ili je više nema u registru)")
+	}
+	if s.WatercourseCode == water.Code {
+		return nil
+	}
+	if s.WatercourseCode != "" {
+		return fmt.Errorf("%s (već stoji na drugoj vodi; u izmjeni vode dodaj je ponovno)", s.Name)
+	}
+	s.Watercourse, s.WatercourseCode = water.Name, water.Code
+	if err := h.stationService.UpdateStation(ctx, perms, s); err != nil {
+		return fmt.Errorf("%s – %w. Ispravi podatke te letve, pa je u izmjeni vode dodaj ponovno", s.Name, err)
 	}
 	return nil
 }

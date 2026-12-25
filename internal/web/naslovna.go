@@ -230,6 +230,7 @@ func (h *DashboardHandler) karticaKojaPostoji(r *http.Request, perms *models.Use
 // Vrijeme, a modul Očitanja s Prognozama zadano nema)
 func poveznicaKojuVidi(k KarticaNaslovne, vis models.Visibility) KarticaNaslovne {
 	putanja, _, _ := strings.Cut(k.URL, "?")
+	putanja, _, _ = strings.Cut(putanja, "#")
 	if m := moduleForPath(putanja); m != "" && !vis.Sees(m) {
 		k.Poveznica, k.URL = "", ""
 	}
@@ -275,7 +276,7 @@ func (h *DashboardHandler) karticaKnjige(r *http.Request, id string) KarticaNasl
 		return nedostupna(id, "Dnevnik trenutačno nije dostupan.")
 	}
 	if id == kZadaci {
-		return karticaZadataka(vs.Zadaci(r.Context(), u.ID.String()), sad)
+		return karticaZadatakaOsobe(r.Context(), vs, u, sad)
 	}
 	l, err := vs.DanasnjiList(r.Context(), u)
 	if err != nil {

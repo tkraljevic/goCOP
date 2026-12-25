@@ -127,7 +127,7 @@
         <label class="form-label" for="obrana">Obrana (dnevnik COP-a)</label>
         <select id="obrana" name="obrana" class="form-control">
           <option value="">— bez obrane —</option>
-          {{range .Obrane}}<option value="{{.ID}}"{{if eq .ID $z.JournalID}} selected{{end}}>{{.DisplayTitle}}</option>{{end}}
+          {{range .Obrane}}<option value="{{.ID}}"{{if eq .ID $z.JournalID}} selected{{end}}>{{.DisplayTitle}}{{if .EndedAt}} · završena{{end}}</option>{{end}}
         </select>
       </div>
       <div class="form-group"></div>

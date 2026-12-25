@@ -11,8 +11,9 @@ import (
 
 // Zaključava da objava odbija broj koji je u međuvremenu dobila druga
 // prijava istog sektora i godine (ErrBrojPrijaveZauzet), a prijavu koja je
-// već objavljena odbija općom greškom. Bez provjere su obje prijave
-// objavljene pod istim brojem. Vodočuvar Marko Markić je izmišljen.
+// već objavljena ili nije spremljena odbija općom greškom. Bez provjere su
+// obje prijave objavljene pod istim brojem. Vodočuvar Marko Markić je
+// izmišljen.
 func TestObjavaOdbijaZauzetBroj(t *testing.T) {
 	_, repo := bazaPrenesenih(t)
 	ctx := context.Background()
@@ -46,5 +47,12 @@ func TestObjavaOdbijaZauzetBroj(t *testing.T) {
 	}
 	if err := objavi(prva, 3); err == nil || errors.Is(err, ErrBrojPrijaveZauzet) {
 		t.Errorf("ponovna objava objavljene prijave: %v", err)
+	}
+	nespremljena := &models.PrijavaSTerena{ID: "prijava-3", UserID: "g-1", Ime: "Marko Markić", Sektor: "B", AreaID: 16}
+	if err := objavi(nespremljena, 3); err == nil || errors.Is(err, ErrBrojPrijaveZauzet) {
+		t.Errorf("objava prijave koja nije spremljena: %v", err)
+	}
+	if p, err := repo.Get(ctx, nespremljena.ID); err != nil || p != nil {
+		t.Errorf("odbijena objava je ipak upisala prijavu: %+v, %v", p, err)
 	}
 }

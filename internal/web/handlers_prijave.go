@@ -6,17 +6,20 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"gocop/internal/models"
 	"gocop/internal/pdfw"
 	"gocop/internal/repository"
 	"gocop/internal/service"
+	"gocop/internal/slike"
 )
 
 // PrijaveHandler vodi prijave i obavijesti s terena: vodočuvar ih sastavlja
@@ -249,16 +252,7 @@ func (h *PrijaveHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	if s == nil || u == nil {
 		return
 	}
-	var p *models.PrijavaSTerena
-	var err error
-	if id := r.PathValue("id"); id != "" {
-		p, err = s.Get(r.Context(), d.Permissions, id)
-		if err == nil && (p == nil || p.UserID != u.ID.String() || p.Status != models.PrijavaNacrt) {
-			err = service.ErrNijeNacrt
-		}
-	} else {
-		p, err = s.Nova(r.Context(), u)
-	}
+	p, err := prijavaZaObrazac(r.Context(), s, u, d.Permissions, r.PathValue("id"))
 	if err != nil {
 		redirectWith(w, r, "/prijave", "error", err.Error())
 		return
@@ -270,6 +264,62 @@ func (h *PrijaveHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// prijavaZaObrazac je nova prijava, ili nacrt osobe s tom oznakom; greška kad
+// osoba više ne piše prijave ili nacrt više nije nacrt
+func prijavaZaObrazac(ctx context.Context, s *service.PrijavaService, u *models.User, perms *models.UserPermissions, id string) (*models.PrijavaSTerena, error) {
+	if id == "" {
+		return s.Nova(ctx, u)
+	}
+	p, err := s.Get(ctx, perms, id)
+	if err == nil && p == nil {
+		err = errNacrtObrisan
+	}
+	if err == nil && (p.UserID != u.ID.String() || p.Status != models.PrijavaNacrt) {
+		err = service.ErrNijeNacrt
+	}
+	return p, err
+}
+
+// errNacrtObrisan: nacrta s kojeg je obrazac otvoren više nema
+var errNacrtObrisan = errors.New("u međuvremenu je obrisan. Ako ti prijava i dalje treba, napiši novu.")
+
+// zastoBezObrasca kaže vodočuvaru zašto se obrazac u koji je pisao više ne može otvoriti
+func zastoBezObrasca(err error) string {
+	switch {
+	case errors.Is(err, service.ErrNijeNacrt):
+		return "prijava je u međuvremenu objavljena i više se ne mijenja. Ako je treba ispraviti ili dopuniti, napiši novu."
+	case errors.Is(err, service.ErrNijeVodocuvar):
+		return "nemaš važeće zaduženje vodočuvara, pa ne možeš pisati prijave. Ako ti je zaduženje isteklo, javi se rukovoditelju."
+	}
+	return err.Error()
+}
+
+// errFotografijeNisuStigle: obrazac se nije dao pročitati do kraja
+var errFotografijeNisuStigle = errors.New("fotografije su prevelike ili nisu stigle cijele. Svaka smije imati do 20 MB; dodaj ih manje odjednom.")
+
+// nacrtNijeSpremljen vraća na obrazac s razlogom. Kad se obrazac više ne može
+// otvoriti, jer je nacrt objavljen drugdje ili je zaduženje isteklo, vodi na
+// popis, a tko popis više ne otvara na početnu; nesacuvano ondje ispod poruke
+// pokaže upisano (initZadrziUpisano), a ostane dok ga osoba ne odbaci.
+func nacrtNijeSpremljen(w http.ResponseWriter, r *http.Request, s *service.PrijavaService, u *models.User, id string, razlog error) {
+	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
+	natrag, zasto := "/prijave/nova", strings.TrimPrefix(razlog.Error(), "Nacrt nije spremljen: ")
+	if id != "" {
+		natrag = "/prijave/" + id + "/uredi"
+	}
+	if _, err := prijavaZaObrazac(r.Context(), s, u, perms, id); err != nil {
+		zasto = zastoBezObrasca(err)
+		natrag = "/prijave?nesacuvano=1"
+		if !u.VidiVodocuvarskiDnevnik() {
+			natrag = "/?nesacuvano=1"
+		}
+	}
+	if !strings.HasPrefix(zasto, "Nacrt nije spremljen ") {
+		zasto = "Nacrt nije spremljen: " + zasto
+	}
+	redirectWith(w, r, natrag, "error", zasto)
+}
+
 // provjeriKoordinatePrijave javlja koja koordinata nije broj
 func provjeriKoordinatePrijave(r *http.Request) error {
 	p := &provjeraBrojeva{}
@@ -278,15 +328,17 @@ func provjeriKoordinatePrijave(r *http.Request) error {
 	return p.greska("Nacrt nije spremljen")
 }
 
-var rePutNacrta = regexp.MustCompile(`^/prijave/[0-9a-f-]{36}/uredi$`)
+var rePutNacrta = regexp.MustCompile(`^/prijave/([0-9a-f-]{36})/uredi$`)
 
-// obrazacNacrta je obrazac s kojeg je zahtjev poslan. Koristi se kad se sam
-// obrazac ne da pročitati, pa se ne zna je li to novi nacrt ili stari.
-func obrazacNacrta(r *http.Request) string {
-	if u, err := url.Parse(r.Referer()); err == nil && rePutNacrta.MatchString(u.Path) {
-		return u.Path
+// oznakaNacrta je oznaka nacrta s čijeg je obrasca zahtjev poslan, a za novu
+// prijavu prazna. Koristi se kad se sam obrazac ne da pročitati.
+func oznakaNacrta(r *http.Request) string {
+	if u, err := url.Parse(r.Referer()); err == nil {
+		if m := rePutNacrta.FindStringSubmatch(u.Path); m != nil {
+			return m[1]
+		}
 	}
-	return "/prijave/nova"
+	return ""
 }
 
 // HandleSpremi sprema nacrt iz obrasca i priložene fotografije
@@ -297,7 +349,7 @@ func (h *PrijaveHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseMultipartForm(64 << 20); err != nil {
-		redirectWith(w, r, obrazacNacrta(r), "error", "Nacrt nije spremljen: fotografije su prevelike ili nisu stigle cijele. Svaka smije imati do 20 MB; dodaj ih manje odjednom.")
+		nacrtNijeSpremljen(w, r, s, u, oznakaNacrta(r), errFotografijeNisuStigle)
 		return
 	}
 	id := r.FormValue("id")
@@ -312,42 +364,54 @@ func (h *PrijaveHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 	if t, err := time.ParseInLocation("2006-01-02", r.FormValue("datum"), models.Zagreb); err == nil {
 		unos.Datum = t
 	}
-	natrag := "/prijave/nova"
-	if id != "" {
-		natrag = "/prijave/" + id + "/uredi"
-	}
 	if err := provjeriKoordinatePrijave(r); err != nil {
-		redirectWith(w, r, natrag, "error", err.Error())
+		nacrtNijeSpremljen(w, r, s, u, id, err)
 		return
 	}
-	p, err := s.Spremi(r.Context(), u, id, unos)
+	nove, err := fotografijeIzObrasca(r)
 	if err != nil {
-		redirectWith(w, r, natrag, "error", "Nacrt nije spremljen: "+err.Error())
+		nacrtNijeSpremljen(w, r, s, u, id, err)
 		return
 	}
-	dodano := 0
-	if r.MultipartForm != nil {
-		for _, fh := range r.MultipartForm.File["slike"] {
-			f, err := fh.Open()
-			if err != nil {
-				continue
-			}
-			podaci, _ := io.ReadAll(io.LimitReader(f, 20<<20+1))
-			f.Close()
-			if len(podaci) == 0 {
-				continue
-			}
-			sa, err := s.DodajSliku(r.Context(), u, p.ID, fh.Filename, podaci)
-			if err != nil {
-				redirectWith(w, r, "/prijave/"+p.ID, "error", "Nacrt je spremljen, ali fotografija "+fh.Filename+" nije: "+err.Error())
-				return
-			}
-			p = sa
-			dodano++
-		}
+	p, err := s.Spremi(r.Context(), u, id, unos, nove...)
+	if err != nil {
+		nacrtNijeSpremljen(w, r, s, u, id, err)
+		return
 	}
-	kljuc, poruka := porukaNacrta(s, p, dodano)
+	kljuc, poruka := porukaNacrta(s, p, len(nove))
 	redirectWith(w, r, "/prijave/"+p.ID, kljuc, poruka)
+}
+
+// fotografijeIzObrasca smanjuje fotografije poslane s obrascem, a da ništa ne
+// sprema. Kad jedna ne valja, kaže koja, i nacrt se ne sprema ni s ostalima.
+func fotografijeIzObrasca(r *http.Request) ([]service.NovaFotografija, error) {
+	if r.MultipartForm == nil {
+		return nil, nil
+	}
+	var nove []service.NovaFotografija
+	for _, fh := range r.MultipartForm.File["slike"] {
+		podaci, err := procitajFotografiju(fh)
+		if err != nil {
+			return nil, fmt.Errorf("fotografija %s nije stigla cijela. Pokušaj ponovno.", fh.Filename)
+		}
+		f, err := service.PripremiFotografiju(fh.Filename, podaci)
+		if err != nil {
+			return nil, fmt.Errorf("fotografija %s ne može se dodati: %w.", fh.Filename, err)
+		}
+		nove = append(nove, f)
+	}
+	return nove, nil
+}
+
+// procitajFotografiju čita poslanu fotografiju; od prevelike samo toliko da se
+// vidi da je prevelika
+func procitajFotografiju(fh *multipart.FileHeader) ([]byte, error) {
+	f, err := fh.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, slike.NajveciUlaz+1))
 }
 
 // porukaNacrta je poruka poslije spremanja nacrta s toliko novih fotografija.
@@ -522,8 +586,8 @@ func (h *PrijaveHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) {
 			err = fmt.Errorf("Prijava nije objavljena: %w", e)
 			break
 		}
-		var upozorenje string
-		_, upozorenje, err = s.Objavi(r.Context(), u, id, func(p *models.PrijavaSTerena) ([]byte, error) {
+		var bezLista string
+		_, bezLista, err = s.Objavi(r.Context(), u, id, func(p *models.PrijavaSTerena) ([]byte, error) {
 			pr := h.prilog(r.Context(), r, s, p)
 			if err := service.ProvjeriFotografije(p, pr.Slike, "Prijava nije objavljena"); err != nil {
 				return nil, err
@@ -546,13 +610,7 @@ func (h *PrijaveHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) {
 				}}
 			return potpisiIzvornik(pdf, potpisnik, dod)
 		})
-		poruka = "Prijava je objavljena i upisana na tvoj dnevni list."
-		if potpisnik != nil {
-			poruka = "Prijava je objavljena, elektronički potpisana tvojim ključem i upisana na tvoj dnevni list."
-		}
-		if upozorenje != "" {
-			poruka += " " + upozorenje
-		}
+		poruka = porukaObjavePrijave(potpisnik != nil, bezLista)
 	case "rijesi":
 		_, err = s.RijesiSUrudzbom(r.Context(), perms, u, id, urudzbaIzObrasca(r), h.biljeskaUrudzbe(r, s, u))
 		poruka = "Prijava je označena kao pregledana i riješena."
@@ -575,6 +633,28 @@ func (h *PrijaveHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirectWith(w, r, natrag, "success", poruka)
+}
+
+// porukaObjavePrijave je poruka o objavljenoj prijavi. bezLista je razlog zašto nije
+// upisana na dnevni list, prazan kad jest.
+func porukaObjavePrijave(potpisana bool, bezLista string) string {
+	const potpis = "elektronički potpisana tvojim ključem"
+	switch {
+	case bezLista != "" && potpisana:
+		return "Prijava je objavljena i " + potpis + ", ali nije upisana na tvoj dnevni list. " + bezListaObjave(bezLista)
+	case bezLista != "":
+		return "Prijava je objavljena, ali nije upisana na tvoj dnevni list. " + bezListaObjave(bezLista)
+	case potpisana:
+		return "Prijava je objavljena, " + potpis + " i upisana na tvoj dnevni list."
+	}
+	return "Prijava je objavljena i upisana na tvoj dnevni list."
+}
+
+func bezListaObjave(razlog string) string {
+	if razlog == service.ListPrijavePredan {
+		return "List je već predan. Prijavu ne objavljuj ponovno, a rukovoditelja zamoli da je upiše u dnevnik."
+	}
+	return "Upiši je na list pod „Posebna zapažanja”, a prijavu ne objavljuj ponovno. Razlog: " + strings.TrimSuffix(razlog, ".") + "."
 }
 
 // Slika daje smanjenu fotografiju uz prijavu

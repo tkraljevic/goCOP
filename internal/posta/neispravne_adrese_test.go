@@ -29,6 +29,12 @@ func TestDodatneAdrese(t *testing.T) {
 		{"ana@primjer.hr ivo@primjer.hr\nmara@primjer.hr", []string{"ana@primjer.hr", "ivo@primjer.hr", "mara@primjer.hr"}, nil},
 		{"ana@primjer.hr, ivo.primjer.hr, ivo@@primjer.hr", []string{"ana@primjer.hr"}, []string{"ivo.primjer.hr", "ivo@@primjer.hr"}},
 		{"ana@primjer.hr ivo", nil, []string{"ana@primjer.hr ivo"}},
+		{"ana.primjer.hr <ivo@primjer.hr>", []string{"ivo@primjer.hr"}, []string{"ana.primjer.hr"}},
+		{`mara@primjer.hr, "ana.anic.primjer.hr" Ivo Ivić <ivo@primjer.hr>`, []string{"mara@primjer.hr", "ivo@primjer.hr"}, []string{"ana.anic.primjer.hr"}},
+		{"Ana Anić <ana.primjer.hr> Ivo Ivić <ivo@primjer.hr>", []string{"ivo@primjer.hr"}, []string{"ana.primjer.hr"}},
+		{"Portal Primjer.hr <info@drugi.hr>, ured.primjer.hr <ana@ured.primjer.hr>", []string{"info@drugi.hr", "ana@ured.primjer.hr"}, nil},
+		{"Uredništvo Primjer.hr <ured@primjer.hr>", []string{"ured@primjer.hr"}, nil},
+		{"dr.sc. Ana Anić <ana@primjer.hr>, I.Rak dipl.ing <a@primjer.hr>, ivo.ivic <Ivo.Ivic@primjer.hr>, Tvrtka d.o.o. <t@primjer.hr>", []string{"ana@primjer.hr", "a@primjer.hr", "ivo.ivic@primjer.hr", "t@primjer.hr"}, nil},
 		{"kriva adresa, Ana <ana>", nil, []string{"kriva adresa", "<ana>"}},
 	} {
 		ispravne, krive := DodatneAdrese(x.upisano)

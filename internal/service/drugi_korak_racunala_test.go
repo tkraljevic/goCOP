@@ -206,7 +206,7 @@ func TestOpozivDrugogKorakaPriPromjeniLozinke(t *testing.T) {
 				t.Fatal(err)
 			}
 			err := o.auth.ChangePassword(o.osoba.ID, "lozinka1", "lozinka2-nova", uuid.Nil)
-			if err == nil || !strings.HasPrefix(err.Error(), "lozinka je promijenjena, ali zapamćena računala nisu zaboravljena: ") {
+			if err == nil || !strings.HasPrefix(err.Error(), "lozinka je promijenjena, ali zapamćena računala nisu zaboravljena. Javi administratoru") {
 				t.Fatalf("promjena lozinke: %v", err)
 			}
 			if err := o.auth.ProvjeriLozinku(o.osoba.ID, "lozinka2-nova"); err != nil {

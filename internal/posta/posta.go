@@ -20,6 +20,7 @@ import (
 	"net/smtp"
 	"net/textproto"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -294,7 +295,8 @@ func Posalji(ctx context.Context, p Postavke, r Racun, poruke []Poruka) ([]error
 
 // PosaljiRedom je Posalji koji ishod svake poruke javi čim se zna (javi,
 // smije biti nil), pa pozivatelj zapis o predanom pismu ne čeka do kraja
-// slanja. Za grešku veze ili prijave, kad nije poslano ništa, ne javlja.
+// slanja. Pismo bez potvrde poslužitelja ima grešku ErrNeZnaSeJeLiPoslano. Za
+// grešku veze ili prijave, kad nije poslano ništa, ne javlja.
 func PosaljiRedom(ctx context.Context, p Postavke, r Racun, poruke []Poruka, javi func(i int, err error)) ([]error, error) {
 	if javi == nil {
 		javi = func(int, error) {}
@@ -340,7 +342,17 @@ func predaj(c *smtp.Client, m Poruka) error {
 	if _, err := w.Write(Sastavi(m)); err != nil {
 		return err
 	}
-	return w.Close()
+	return potvrdaPrimitka(w.Close())
+}
+
+// potvrdaPrimitka: pismo je predano, a odgovor na njega nije odbijanje nego
+// prekid veze, pa se ne zna je li primljeno
+func potvrdaPrimitka(err error) error {
+	var odbijeno *textproto.Error
+	if err == nil || errors.As(err, &odbijeno) {
+		return err
+	}
+	return ErrNeZnaSeJeLiPoslano
 }
 
 func spoji(ctx context.Context, p Postavke, r Racun) (*smtp.Client, error) {
@@ -506,12 +518,35 @@ func DodatneAdrese(s string) (ispravne, krive []string) {
 // a više adresa odvojenih razmakom svaku zasebno
 func adreseDijela(dio string) []string {
 	if i := strings.LastIndex(dio, "<"); i > 0 && strings.HasSuffix(dio, ">") && !strings.Contains(dio[:i], "@") {
-		return []string{dio[i:]}
+		return append(adreseBezZnaka(dio[:i], dio[i:]), dio[i:])
 	}
 	if dio == "" || strings.Count(dio, "@") > 1 {
 		return strings.Fields(dio)
 	}
 	return []string{dio}
+}
+
+// reAdresaBezZnaka je riječ koja sliči adresi bez znaka @, npr.
+// ana.primjer.hr: poznata domena na kraju i ispred nje bar još jedna točka. Tako
+// se titule (dipl.ing), imena (I.Rak) i nazivi (Portal Primjer.hr) ne uzmu za
+// krivu adresu.
+var reAdresaBezZnaka = regexp.MustCompile(`(?i)^[^\s.]\S*\.\S+\.(hr|com|net|org|eu|info|ba|rs|si|hu|at|de|it|me)$`)
+
+// adreseBezZnaka su riječi ispred adrese u šiljastim zagradama koje sliče
+// krivo upisanoj adresi: uzete kao ime, nestale bi bez poruke. Domena te iste
+// adrese (voda.hr <info@voda.hr>) i njezin početak smiju biti ime.
+func adreseBezZnaka(ime, adresa string) []string {
+	var out []string
+	adresa = strings.ToLower(strings.Trim(adresa, "<>"))
+	for _, rijec := range strings.Fields(ime) {
+		rijec = strings.Trim(rijec, `"'()<>`)
+		mala := strings.ToLower(rijec)
+		ista := strings.HasPrefix(adresa, mala+"@") || strings.HasSuffix(adresa, "@"+mala)
+		if reAdresaBezZnaka.MatchString(rijec) && !ista {
+			out = append(out, rijec)
+		}
+	}
+	return out
 }
 
 // Ispitaj provjeri poslužitelj bez lozinke: je li dostupan, nudi li prijavu

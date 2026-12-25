@@ -3,8 +3,11 @@ package service_test
 import (
 	"context"
 	"errors"
+	"net/http"
+	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"gocop/internal/models"
 	"gocop/internal/service"
@@ -41,6 +44,44 @@ func TestSlanjeAktaNeOvisiOPrekiduZahtjeva(t *testing.T) {
 		if !z.Uspjelo {
 			t.Errorf("zapis %s: nije uspjelo", z.Adresa)
 		}
+	}
+}
+
+// Poslužitelj primi pismo, a veza pukne prije potvrde: primatelj nije ni među
+// poslanima ni među odbijenima, a zapis kaže da se ne zna
+func TestSlanjeAktaBezPotvrde(t *testing.T) {
+	o := novaOkolinaSanducica(t)
+	a := o.aktNaZnanje(t, models.AktOvjeren)
+	ctx := context.Background()
+	o.srv.NakonPrimitka = func() { panic(http.ErrAbortHandler) }
+	ishod, err := o.akti.PosaljiNaZnanje(ctx, o.anaOvl, o.ana, a.ID, []string{"opcina@probna.test"}, nil, true, porukaAkta())
+	if err != nil || ishod.Poslano != 0 || len(ishod.Greske) != 0 || !slices.Equal(ishod.Nepotvrdjeno, []string{"opcina@probna.test"}) || ishod.Kopija || !ishod.KopijaNepotvrdjena {
+		t.Fatalf("%+v %v", ishod, err)
+	}
+	adresati, _, slanja, err := o.akti.AdresatiAkta(ctx, a)
+	if err != nil || len(slanja) != 1 || !slanja[0].BezPotvrde() {
+		t.Fatalf("zapis slanja: %+v %v", slanja, err)
+	}
+	for _, x := range adresati {
+		if x.Poslano() || x.BezPotvrde() != (x.Adresa == "opcina@probna.test") {
+			t.Errorf("%s: poslano %v, bez potvrde %v", x.Adresa, x.Poslano(), x.BezPotvrde())
+		}
+	}
+}
+
+// Rok slanja istekne dok poslužitelj, koji je pismo primio, ne odgovara: zapis
+// svejedno ostaje
+func TestZapisPismaPoslijeIstekaRoka(t *testing.T) {
+	defer service.PostaviRokSlanja(500 * time.Millisecond)()
+	o := novaOkolinaSanducica(t)
+	a := o.aktNaZnanje(t, models.AktOvjeren)
+	o.srv.NakonPrimitka = func() { time.Sleep(700 * time.Millisecond) }
+	ishod, err := o.akti.PosaljiNaZnanje(context.Background(), o.anaOvl, o.ana, a.ID, []string{"opcina@probna.test"}, nil, false, porukaAkta())
+	if err != nil || len(ishod.Nepotvrdjeno) != 1 {
+		t.Fatalf("%+v %v", ishod, err)
+	}
+	if _, _, slanja, err := o.akti.AdresatiAkta(context.Background(), a); err != nil || len(slanja) != 1 || !slanja[0].BezPotvrde() {
+		t.Errorf("zapis: %+v %v", slanja, err)
 	}
 }
 

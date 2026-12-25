@@ -147,6 +147,11 @@ func TestObrazacVodeNapomenaTokaILetve(t *testing.T) {
 		t.Errorf("dodatne letve izgubljene kad ih obrazac ne šalje: %v", w.ExtraStationIDs)
 	}
 
+	// prazno polje znači da se stranica nije učitala, pa se ništa ne briše
+	posalji(`code=potok-karasica&official_name=potok+Karašica&name=Karašica&extra_station_ids=&link_station_ids=[]`)
+	if w, err := waterRepo.GetWatercourse(context.Background(), "potok-karasica"); err != nil || len(w.ExtraStationIDs) != 1 {
+		t.Errorf("prazno polje obrisalo je dodatne letve: %v", w.ExtraStationIDs)
+	}
 	posalji(`code=potok-karasica&official_name=potok+Karašica&name=Karašica&extra_station_ids=[]&link_station_ids=[]`)
 	w, _ = waterSvc.GetWatercourse(context.Background(), "potok-karasica")
 	if len(w.ExtraStationIDs) != 0 || service.NapomenaToka(w.Geometry) != "pkm od ušća u Dunav" {

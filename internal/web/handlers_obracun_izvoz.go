@@ -801,7 +801,7 @@ func (h *JournalsHandler) IzvoziDnevnik(w http.ResponseWriter, r *http.Request) 
 	knjiga := KnjigaDnevnika(j, zapisi, dezurstva, z, nazivi, nazivi[podrucje])
 	ime := "Dnevnik_COP_" + service.OznakaIzNaziva(z.Centar) + "_" + strconv.Itoa(j.Year)
 	if j.StartedAt != nil {
-		ime += "_" + j.StartedAt.Format("2006-01-02")
+		ime += "_" + j.StartedAt.In(models.Zagreb).Format("2006-01-02")
 	}
 	if podrucje > 0 {
 		ime += "_" + service.OznakaIzNaziva(nazivi[podrucje])
@@ -855,9 +855,9 @@ func KnjigaDnevnika(j *models.Journal, zapisi []models.JournalEntry, dezurstva [
 	l.Sirine = []float64{8, 8, 12, 18, 18, 72, 18, 8}
 	podnaslov := ""
 	if j.StartedAt != nil {
-		podnaslov = j.StartedAt.Format("02.01.2006.")
+		podnaslov = j.StartedAt.In(models.Zagreb).Format("02.01.2006.")
 		if j.EndedAt != nil {
-			podnaslov += " – " + j.EndedAt.Format("02.01.2006.")
+			podnaslov += " – " + j.EndedAt.In(models.Zagreb).Format("02.01.2006.")
 		} else {
 			podnaslov += " – (otvoren)"
 		}

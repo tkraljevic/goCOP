@@ -14,8 +14,8 @@
     <p class="page-desc">
       {{.GaugeSub}}
       {{if and .Station .Station.KotaNM}} · <span class="reg-chip" title="Letva vodi kotu vodnog lica nad morem, ne vodostaj; prima vrijednosti od 5000 do 40 000 cm">kota u cm n. m.</span>{{end}}
-      {{if .Station}} · <a href="/stations/{{.Station.ID}}">letva u registru</a>{{end}}
-      {{if .Structure}} · <a href="/structures/{{.Structure.ID}}">objekt u registru</a>{{end}}
+      {{if and .Station (.Sees "registri")}} · <a href="/stations/{{.Station.ID}}">letva u registru</a>{{end}}
+      {{if and .Structure (.Sees "registri")}} · <a href="/structures/{{.Structure.ID}}">objekt u registru</a>{{end}}
     </p>
   </div>
   {{if .Station}}{{template "letvaIzbornik" .}}{{else}}

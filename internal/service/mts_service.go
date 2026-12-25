@@ -211,6 +211,20 @@ func (s *MtsService) StanjeSkladista(ctx context.Context, skladisteID string, na
 	return bezPraznihUgasenih(slozi(vrste, stanja)), nil
 }
 
+// StanjeZaPopis je StanjeSkladista na dan inventure bez usklađenja koja je
+// upisala ona sama
+func (s *MtsService) StanjeZaPopis(ctx context.Context, p *models.Popis) ([]models.StanjeVrste, error) {
+	vrste, err := s.repo.ListVrste(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	stanja, err := s.repo.StanjeZaPopis(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return bezPraznihUgasenih(slozi(vrste, stanja)), nil
+}
+
 // StanjeSektora zbraja sva skladišta sektora; prazan sektor znači sve
 func (s *MtsService) StanjeSektora(ctx context.Context, sektor string, naDan *time.Time) ([]models.StanjeVrste, error) {
 	vrste, err := s.repo.ListVrste(ctx, true)
@@ -550,8 +564,8 @@ func (s *MtsService) Provedi(ctx context.Context, u *models.User, perms *models.
 	veza := uuid.New().String()
 	osnova.VezaID = veza
 
-	// mjesto na terenu, kad ga zahvat ima; povrat i utrošak bez obrane
-	// dobivaju obranu robe koja ondje stoji
+	// mjesto na terenu, kad ga zahvat ima; povrat, utrošak, punjenje i
+	// pražnjenje bez obrane dobivaju obranu robe koja ondje stoji
 	naTeren := z.AreaID > 0 || z.SectionCode != "" || z.StructureID != "" || strings.TrimSpace(z.Mjesto) != ""
 	var teren models.MjestoTerena
 	switch z.Vrsta {
@@ -887,7 +901,7 @@ func (s *MtsService) OtkljucajPopis(ctx context.Context, u *models.User, perms *
 	if err != nil {
 		return err
 	}
-	if err := s.osvjeziKnjizno(ctx, p, uskladjenja); err != nil {
+	if err := s.osvjeziKnjizno(ctx, p); err != nil {
 		return err
 	}
 	p.Napomena = dopisiRecenicu(p.Napomena, biljeskaOtkljucavanja(u.FullName, time.Now(), len(uskladjenja)))
@@ -898,16 +912,12 @@ func (s *MtsService) OtkljucajPopis(ctx context.Context, u *models.User, perms *
 // upisuje im knjižno stanje toga dana bez usklađenja koja otključavanje
 // briše. Nacrt tako pokazuje i promet upisan unatrag, a razlika u nacrtu
 // jednaka je onoj koju će ponovno zaključenje proknjižiti.
-func (s *MtsService) osvjeziKnjizno(ctx context.Context, p *models.Popis, uskladjenja []models.Promet) error {
-	vrste, stanje, err := s.sloziStavke(ctx, p)
+func (s *MtsService) osvjeziKnjizno(ctx context.Context, p *models.Popis) error {
+	_, stanje, err := s.sloziStavke(ctx, p)
 	if err != nil {
 		return err
 	}
 	knjizno := knjiznoPoOblicima(stanje)
-	for _, x := range uskladjenja {
-		v := vrste[x.VrstaID]
-		knjizno[x.VrstaID+"|"+v.VodiKao(x.Oblik)] -= x.Kolicina
-	}
 	for i := range p.Stavke {
 		p.Stavke[i].Knjizno = knjizno[p.Stavke[i].VrstaID+"|"+p.Stavke[i].Oblik]
 	}

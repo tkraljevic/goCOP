@@ -12,7 +12,7 @@
     <p class="page-desc">{{with .User.Title}}{{.}} · {{end}}@{{.User.Username}} · {{orgLabel .User.OrgType}}{{if .User.OrgName}} · {{.User.OrgName}}{{end}}</p>
     <div class="os-znacke">
       {{if .User.IzvanSluzbe}}<span class="oznaka-stanja dj-iskljucen">Izvan službe · {{.User.OpisOdlaska}}</span>{{else}}<span class="oznaka-stanja{{if eq (print $state) "ACTIVE"}} obrub{{else if eq (print $state) "DISABLED"}} dj-iskljucen{{end}}">{{$state.Label}}</span>{{end}}
-      {{if .User.LastLoginAt}}<span class="oznaka-stanja obrub">zadnja prijava {{.User.LastLoginAt.Format "02.01.2006."}}</span>{{end}}
+      {{if .User.LastLoginAt}}<span class="oznaka-stanja obrub">zadnja prijava {{(localTime .User.LastLoginAt).Format "02.01.2006."}}</span>{{end}}
       {{if .User.MustChangePassword}}<span class="oznaka-stanja obrub">čeka promjenu lozinke</span>{{end}}
       {{if .User.IsGlobalAdmin}}<span class="oznaka-stanja obrub">globalni administrator</span>{{end}}
     </div>
@@ -80,7 +80,7 @@
   <h2 id="os-prijava">Prijava i lozinka</h2>
   <dl class="os-podaci">
     <div><dt>Korisničko ime</dt><dd>{{.User.Username}}</dd></div>
-    <div><dt>Zadnja prijava</dt><dd>{{if .User.LastLoginAt}}{{.User.LastLoginAt.Format "02.01.2006."}}{{else}}<span class="c-muted">još se nije prijavio</span>{{end}}</dd></div>
+    <div><dt>Zadnja prijava</dt><dd>{{if .User.LastLoginAt}}{{(localTime .User.LastLoginAt).Format "02.01.2006."}}{{else}}<span class="c-muted">još se nije prijavio</span>{{end}}</dd></div>
   </dl>
   <form method="POST" action="/users/{{.User.ID}}/reset-password" class="os-radnja" onsubmit="return confirm('Poništiti lozinku i dati {{.User.FullName}} privremenu? Otvorene prijave te osobe se gase, osobni potpisni ključ se uklanja, a spremljena lozinka e-pošte se briše.')">
     <div class="os-radnja-red">
@@ -144,7 +144,7 @@
     <ul class="zaduzenja-povijest">
       {{range .Prijasnja}}
       <li><strong>{{.Title}}</strong> · {{roleLabel .Role}}{{if .SectorID}} · {{term "sektor"}} {{derefString .SectorID}}{{end}}{{if .AreaID}} · BP {{derefInt .AreaID}}{{end}}{{if .SectionCodes}} · {{.SectionCodes}}{{end}}
-        <span class="text-muted">· od {{.CreatedAt.Format "2.1.2006."}}{{if .Isteklo}}, {{istekPrijasnje .ExpiresAt}}{{else if .OpozvanoAt}}, opozvano {{.OpozvanoAt.Format "2.1.2006."}}{{else}}, opozvano{{end}}</span></li>
+        <span class="text-muted">· od {{(localTime .CreatedAt).Format "2.1.2006."}}{{if .Isteklo}}, {{istekPrijasnje .ExpiresAt}}{{else if .OpozvanoAt}}, opozvano {{(localTime .OpozvanoAt).Format "2.1.2006."}}{{else}}, opozvano{{end}}</span></li>
       {{end}}
     </ul>
   </details>

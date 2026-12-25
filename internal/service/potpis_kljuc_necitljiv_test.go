@@ -50,6 +50,15 @@ func TestKljucKojiSeNeCitaNijeKljucKojegNema(t *testing.T) {
 	if err := ps.Prekljucaj(ctx, id, "neka-druga", "nova-lozinka-2026"); err == nil || !strings.Contains(err.Error(), "zaključan je nekom ranijom lozinkom") {
 		t.Errorf("ključ s ranijom lozinkom: %v", err)
 	}
+	// ključ koji je ostao na novoj lozinci ne zaustavlja ponovnu promjenu
+	for range 2 {
+		if err := ps.Prekljucaj(ctx, id, "stara-lozinka", "nova-lozinka-2026"); err != nil {
+			t.Errorf("ponovljeno prekljucavanje: %v", err)
+		}
+	}
+	if _, err := ps.Potpisnik(ctx, o.sef, "nova-lozinka-2026"); err != nil {
+		t.Errorf("potpis novom lozinkom: %v", err)
+	}
 	if k, err := ps.Zapis(ctx, o.admin.User.ID.String()); k != nil || err != nil {
 		t.Errorf("osoba bez ključa: %v %v", k, err)
 	}

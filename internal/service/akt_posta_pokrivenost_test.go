@@ -257,8 +257,11 @@ func TestPosaljiPismoIzSanducica(t *testing.T) {
 	if err := o.akti.PosaljiPismo(ctx, o.ana, service.NovoPismo{Za: "ivo@voda.hr", Predmet: "   "}); err == nil || !strings.Contains(err.Error(), "predmet") {
 		t.Errorf("bez predmeta: %v", err)
 	}
-	if err := o.akti.PosaljiPismo(ctx, o.ana, service.NovoPismo{Za: "ivo@voda.hr", Predmet: "P", Proslijedi: []string{"nema-privitka"}}); err == nil || !strings.Contains(err.Error(), "prosljeđivanje") {
+	if err := o.akti.PosaljiPismo(ctx, o.ana, service.NovoPismo{Za: "ivo@voda.hr", Predmet: "P", Proslijedi: []string{"nema-privitka"}, ProslijediIme: []string{"sken.pdf"}}); err == nil || !strings.Contains(err.Error(), "pismo nije poslano, jer se privitak „sken.pdf” ne može preuzeti") {
 		t.Errorf("nepostojeći privitak za prosljeđivanje: %v", err)
+	}
+	if err := o.akti.PosaljiPismo(ctx, o.ana, service.NovoPismo{Za: "ivo@voda.hr", Predmet: "P", Proslijedi: []string{"nema-slike"}}); err == nil || !strings.Contains(err.Error(), "jer se slika iz izvornog pisma ne može preuzeti") {
+		t.Errorf("nepostojeća slika: %v", err)
 	}
 	if n := len(o.srv.Poruke()); n != 0 {
 		t.Fatalf("odbijena pisma su poslana: %d", n)

@@ -57,6 +57,7 @@
   </section>
 
   <div class="sr-desno">
+    {{template "viskoviPosiljaka" .}}
     {{/* Roba na putu (crtež 19a, 7; Odluke 16. 11. 2026., Na putu) */}}
     {{if .Stize}}
     <section class="os-kartica" aria-labelledby="sr-stize-naslov">
@@ -82,7 +83,7 @@
     <section class="os-kartica" aria-labelledby="sr-inv-naslov">
       <div class="os-kartica-glava"><h2 id="sr-inv-naslov">Inventure</h2>{{if .SmijePisati}}<a href="/sredstva/skladista/{{$sk.ID}}/popis" class="btn btn-link">Nova inventura</a>{{end}}</div>
       {{range .Popisi}}
-      <a class="dez-plan" href="/sredstva/popisi/{{.ID}}"><span>{{.Dan.Format "2.1.2006."}}<small>{{if .Razlika}}{{.Razlika}} {{uzBroj .Razlika "redak" "retka" "redaka"}} s razlikom{{else}}bez razlike{{end}}{{if .Izradio}} · {{.Izradio}}{{end}}</small></span>{{if .Zakljucen}}<span class="badge">zaključena {{.ZakljucenoAt.Format "2.1.2006."}}</span>{{else}}<span class="badge badge-pending">nacrt</span>{{end}}{{icon "chevron-right"}}</a>
+      <a class="dez-plan" href="/sredstva/popisi/{{.ID}}"><span>{{.Dan.Format "2.1.2006."}}<small>{{if .Razlika}}{{.Razlika}} {{uzBroj .Razlika "redak" "retka" "redaka"}} s razlikom{{else}}bez razlike{{end}}{{if .Izradio}} · {{.Izradio}}{{end}}</small></span>{{if .Zakljucen}}<span class="badge">zaključena {{(localTime .ZakljucenoAt).Format "2.1.2006."}}</span>{{else}}<span class="badge badge-pending">nacrt</span>{{end}}{{icon "chevron-right"}}</a>
       {{else}}
       <p class="sr-opis">Još nema inventure ovog skladišta.</p>
       {{end}}
@@ -114,7 +115,7 @@
         <td data-stupac="Količina" class="mono br"><span class="sr-niz">{{range .Redci}}<span class="{{if lt .Kolicina 0.0}}mts-minus{{else}}mts-plus{{end}}">{{kolicinaZnak .Kolicina}} {{.Jedinica}}</span>{{end}}</span></td>
         <td data-stupac="Kamo ili odakle">{{.Kamo}}</td>
         <td data-stupac="Nalog"><span class="sr-niz">{{if .Nalozio}}nalog: {{.Nalozio}}{{end}}{{if .Preuzeo}}{{if .Nalozio}} · {{end}}{{strana .Vrsta}}: {{.Preuzeo}}{{end}}{{if .Dokument}}{{if or .Nalozio .Preuzeo}} · {{end}}{{.Dokument}}{{end}}{{range .Napomene}}<span class="reg-card-sub sr-napomena">{{.}}</span>{{end}}</span></td>
-        <td data-stupac="Upisao">{{.UserName}}<span class="reg-card-sub">{{.CreatedAt.Format "2.1.2006. 15:04"}}</span></td>
+        <td data-stupac="Upisao">{{.UserName}}<span class="reg-card-sub">{{(localTime .CreatedAt).Format "2.1.2006. 15:04"}}</span></td>
         <td data-stupac="Potvrda">{{if .VezaID}}<a href="/sredstva/promet/{{.VezaID}}/potvrda.pdf" target="_blank" class="sr-plus" title="Potvrda / otpremnica za ispis" aria-label="Potvrda / otpremnica za ispis">{{icon "printer"}}</a>{{end}}</td>
       </tr>
       {{end}}

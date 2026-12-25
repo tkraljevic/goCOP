@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 	"time"
@@ -118,36 +119,47 @@ type UnosPrijave struct {
 	Latitude, Longitude          *float64
 }
 
-// Spremi sprema nacrt: novi ili postojeći; samo vodočuvar koji ga je počeo
-func (s *PrijavaService) Spremi(ctx context.Context, u *models.User, id string, unos UnosPrijave) (*models.PrijavaSTerena, error) {
-	var p *models.PrijavaSTerena
-	if id == "" {
-		var err error
-		if p, err = s.Nova(ctx, u); err != nil {
-			return nil, err
-		}
-	} else {
-		var err error
-		if p, err = s.nacrtVlasnika(ctx, u, id); err != nil {
-			return nil, err
-		}
+// Spremi sprema nacrt, novi ili postojeći, zajedno s novim fotografijama; samo
+// vodočuvar koji ga je počeo. Sve ide u jednu verziju prijave, da ni drugo
+// računalo ne dobije tekst bez fotografija koje mu pripadaju. Ako se išta ne da
+// spremiti, ne sprema se ništa.
+func (s *PrijavaService) Spremi(ctx context.Context, u *models.User, id string, unos UnosPrijave, nove ...NovaFotografija) (*models.PrijavaSTerena, error) {
+	p, err := s.nacrtZaUnos(ctx, u, id)
+	if err != nil {
+		return nil, err
 	}
+	if err := upisiUnos(p, unos); err != nil {
+		return nil, err
+	}
+	return p, s.spremiSFotografijama(ctx, p, nove)
+}
+
+// nacrtZaUnos je nova prijava, ili nacrt vodočuvara s tom oznakom
+func (s *PrijavaService) nacrtZaUnos(ctx context.Context, u *models.User, id string) (*models.PrijavaSTerena, error) {
+	if id == "" {
+		return s.Nova(ctx, u)
+	}
+	return s.nacrtVlasnika(ctx, u, id)
+}
+
+// upisiUnos prenosi upisano na nacrt i javlja što nedostaje
+func upisiUnos(p *models.PrijavaSTerena, unos UnosPrijave) error {
 	vrsta := strings.ToUpper(strings.TrimSpace(unos.Vrsta))
 	if models.VrstaPrijaveLabel(vrsta) == vrsta {
-		return nil, fmt.Errorf("odaberi vrstu: obavijest, prijava, izvješće ili zahtjev")
+		return fmt.Errorf("odaberi vrstu: obavijest, prijava, izvješće ili zahtjev")
 	}
 	p.Vrsta = vrsta
 	p.Naslov = strings.TrimSpace(unos.Naslov)
 	p.Opis = strings.TrimSpace(unos.Opis)
 	if p.Naslov == "" {
-		return nil, fmt.Errorf("upiši naslov")
+		return fmt.Errorf("upiši naslov")
 	}
 	if p.Opis == "" {
-		return nil, fmt.Errorf("upiši opis: što je zatečeno i gdje")
+		return fmt.Errorf("upiši opis: što je zatečeno i gdje")
 	}
 	if !unos.Datum.IsZero() {
 		if unos.Datum.After(time.Now().Add(24 * time.Hour)) {
-			return nil, fmt.Errorf("dan događaja ne može biti u budućnosti")
+			return fmt.Errorf("dan događaja ne može biti u budućnosti")
 		}
 		p.Datum = unos.Datum
 	}
@@ -157,9 +169,9 @@ func (s *PrijavaService) Spremi(ctx context.Context, u *models.User, id string, 
 	p.Element, p.Vaznost = strings.TrimSpace(unos.Element), strings.TrimSpace(unos.Vaznost)
 	p.Latitude, p.Longitude = unos.Latitude, unos.Longitude
 	if (p.Latitude == nil) != (p.Longitude == nil) {
-		return nil, fmt.Errorf("mjesto na karti treba obje koordinate")
+		return fmt.Errorf("mjesto na karti treba obje koordinate")
 	}
-	return p, s.repo.Save(ctx, p)
+	return nil
 }
 
 // nacrtVlasnika čita nacrt i provjerava da ga uređuje onaj tko ga je počeo
@@ -180,34 +192,73 @@ func (s *PrijavaService) nacrtVlasnika(ctx context.Context, u *models.User, id s
 	return p, nil
 }
 
-// DodajSliku smanjuje fotografiju i sprema je uz nacrt
-func (s *PrijavaService) DodajSliku(ctx context.Context, u *models.User, id, naziv string, podaci []byte) (*models.PrijavaSTerena, error) {
-	p, err := s.nacrtVlasnika(ctx, u, id)
-	if err != nil {
-		return nil, err
-	}
-	if len(p.Slike) >= models.NajviseSlika {
-		return nil, fmt.Errorf("prijava nosi najviše %d fotografija", models.NajviseSlika)
-	}
+// NovaFotografija je smanjena fotografija koja još nije spremljena
+type NovaFotografija struct {
+	opis models.SlikaPrijave
+	jpg  []byte
+}
+
+// PripremiFotografiju smanjuje fotografiju za prijavu i čita što je
+// fotoaparat zapisao; ne sprema ništa
+func PripremiFotografiju(naziv string, podaci []byte) (NovaFotografija, error) {
 	jpg, w, h, err := slike.Smanji(podaci)
 	if err != nil {
-		return nil, err
+		return NovaFotografija{}, err
 	}
 	sl := models.SlikaPrijave{ID: uuid.Must(uuid.NewV7()).String(), Naziv: strings.TrimSpace(naziv), Sirina: w, Visina: h, Bajtova: len(jpg), Sadrzaj: sadrzaj.Otisak(jpg)}
 	sl.Snimljeno, sl.Lat, sl.Lon, sl.Uredjaj = podaciFotoaparata(slike.Procitaj(podaci))
 	otisak := sha256.Sum256(podaci)
 	sl.IzvornoBajtova, sl.Otisak = len(podaci), hex.EncodeToString(otisak[:])
-	if err := s.repo.SaveSlika(ctx, sl.ID, p.ID, jpg); err != nil {
-		return nil, err
+	return NovaFotografija{opis: sl, jpg: jpg}, nil
+}
+
+// spremiSFotografijama sprema sadržaj novih fotografija, a zatim prijavu, jednom
+func (s *PrijavaService) spremiSFotografijama(ctx context.Context, p *models.PrijavaSTerena, nove []NovaFotografija) error {
+	if len(nove) > 0 && len(p.Slike)+len(nove) > models.NajviseSlika {
+		return fmt.Errorf("prijava može imati najviše %d fotografija, a s ovima bi ih imala %d. Dodaj ih manje.", models.NajviseSlika, len(p.Slike)+len(nove))
 	}
+	if p.ID == "" {
+		p.ID = uuid.Must(uuid.NewV7()).String()
+	}
+	for i, f := range nove {
+		if err := s.repo.SaveSlika(ctx, f.opis.ID, p, f.jpg); err != nil {
+			s.makniNespremljene(ctx, p.ID, nove[:i])
+			log.Printf("prijave s terena: fotografija uz prijavu %s nije spremljena: %v", p.ID, err)
+			return fmt.Errorf("fotografiju %s program nije mogao zapisati na ovo računalo. Pokušaj ponovno, a ako se ponovi, javi to kukcem.", f.opis.Naziv)
+		}
+		dodajFotografiju(p, f.opis)
+	}
+	if err := s.repo.Save(ctx, p); err != nil {
+		s.makniNespremljene(ctx, p.ID, nove)
+		return porukaNacrta(err)
+	}
+	return nil
+}
+
+// porukaNacrta: nacrt je promijenjen dok se spremao
+func porukaNacrta(err error) error {
+	if errors.Is(err, repository.ErrPrijavaIzmijenjena) {
+		return porukaError{"Nacrt nije spremljen jer je u međuvremenu promijenjen, npr. u drugoj kartici. U novoj kartici otvori Prijave i pogledaj što je spremljeno. Ovdje dopuni što treba pa ponovno spremi.", err}
+	}
+	return err
+}
+
+// dodajFotografiju stavlja fotografiju na nacrt. Fotografija zna gdje je
+// snimljena, pa prijava bez mjesta uzme njezino; vodočuvar ga na karti može
+// pomaknuti.
+func dodajFotografiju(p *models.PrijavaSTerena, sl models.SlikaPrijave) {
 	p.Slike = append(p.Slike, sl)
-	// fotografija zna gdje je snimljena, a prijava još nema mjesto: uzme se
-	// njezino, vodočuvar ga na karti može pomaknuti
 	if !p.ImaKoordinate() && sl.ImaPolozaj() {
-		lat, lon := sl.Lat, sl.Lon
-		p.Latitude, p.Longitude = &lat, &lon
+		p.Latitude, p.Longitude = &sl.Lat, &sl.Lon
 	}
-	return p, s.repo.Save(ctx, p)
+}
+
+// makniNespremljene miče sadržaj fotografija prijave koja se nije spremila, i
+// kad je zahtjev u međuvremenu prekinut
+func (s *PrijavaService) makniNespremljene(ctx context.Context, prijavaID string, nove []NovaFotografija) {
+	for _, f := range nove {
+		_ = s.repo.DeleteSlika(context.WithoutCancel(ctx), prijavaID, f.opis.ID) // ostatak u spremištu samo zauzima mjesto
+	}
 }
 
 // podaciFotoaparata prenosi zapis fotoaparata u polja slike; nulto vrijeme
@@ -220,6 +271,15 @@ func podaciFotoaparata(e slike.Podaci) (*time.Time, float64, float64, string) {
 	}
 	return kad, e.Lat, e.Lon, e.Uredjaj
 }
+
+// porukaError je cijela poruka korisniku, a razlog ostaje za usporedbu
+type porukaError struct {
+	poruka string
+	razlog error
+}
+
+func (e porukaError) Error() string { return e.poruka }
+func (e porukaError) Unwrap() error { return e.razlog }
 
 // ErrSlikaNijeNaNacrtu: briše se samo fotografija koja je na tom nacrtu;
 // javlja se i kad je fotografija već maknuta (dvaput poslan obrazac)
@@ -237,7 +297,11 @@ func (s *PrijavaService) ObrisiSliku(ctx context.Context, u *models.User, id, sl
 		return nil, ErrSlikaNijeNaNacrtu
 	}
 	p.Slike = ostale
-	if err := s.repo.Save(ctx, p); err != nil {
+	err = s.repo.Save(ctx, p)
+	if errors.Is(err, repository.ErrPrijavaIzmijenjena) {
+		return nil, porukaError{"Fotografija nije uklonjena jer je nacrt u međuvremenu promijenjen. Pogledaj ga i pokušaj ponovno.", err}
+	}
+	if err != nil {
 		return nil, err
 	}
 	_ = s.repo.DeleteSlika(ctx, p.ID, slikaID) // nacrt je već bez nje; ostatak u spremištu samo zauzima mjesto
@@ -311,7 +375,7 @@ func ProvjeriFotografije(p *models.PrijavaSTerena, slike map[string][]byte, sto 
 // iz ranije evidencije na današnji) i spremi potpisani PDF kao izvornik; PDF
 // gradi pozivatelj (crta i potpisuje) nad prijavom kakva će biti objavljena.
 // Objava i izvornik su jedna transakcija; upis na list slijedi, a ako ne
-// uspije vraća se kao upozorenje uz objavljenu prijavu.
+// uspije, uz objavljenu prijavu vraća se zašto.
 func (s *PrijavaService) Objavi(ctx context.Context, u *models.User, id string, izradi func(p *models.PrijavaSTerena) ([]byte, error)) (*models.PrijavaSTerena, string, error) {
 	p, err := s.nacrtVlasnika(ctx, u, id)
 	if err != nil {
@@ -363,10 +427,22 @@ func (s *PrijavaService) Objavi(ctx context.Context, u *models.User, id string, 
 	}
 	s.ObrisiSlikePoObjavi(ctx, p)
 	l.Prijave = append(l.Prijave, prijavaNaListu(p, l, sad))
-	if err := s.vodocuvar.repo.Save(ctx, l); err != nil {
-		return p, "prijava je objavljena, ali upis na dnevni list nije uspio: " + err.Error(), nil
+	return p, bezUpisaNaList(s.vodocuvar.repo.Save(ctx, l)), nil
+}
+
+// ListPrijavePredan je razlog da objavljena prijava nije upisana: vodočuvar
+// predan list više ne može dopuniti
+const ListPrijavePredan = "list je već predan"
+
+// bezUpisaNaList je razlog zašto prijava nije upisana na list; prazno kad jest
+func bezUpisaNaList(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, repository.ErrListPredanUMedjuvremenu):
+		return ListPrijavePredan
 	}
-	return p, "", nil
+	return err.Error()
 }
 
 // objaviSBrojem dodjeljuje prijavi broj, sastavlja PDF s tim brojem i
@@ -386,9 +462,20 @@ func (s *PrijavaService) objaviSBrojem(ctx context.Context, p *models.PrijavaSTe
 		h := sha256.Sum256(pdf)
 		err = s.repo.Objavi(ctx, p, pdf, hex.EncodeToString(h[:]))
 		if !errors.Is(err, repository.ErrBrojPrijaveZauzet) || pokusaj == pokusajaObjave {
-			return err
+			return porukaObjave(err)
 		}
 	}
+}
+
+// porukaObjave: nacrt je promijenjen ili objavljen dok se objavljivao
+func porukaObjave(err error) error {
+	switch {
+	case errors.Is(err, repository.ErrPrijavaIzmijenjena):
+		return porukaError{"Prijava nije objavljena jer je nacrt u međuvremenu promijenjen. Pročitaj ga ovdje pa ponovno objavi.", err}
+	case errors.Is(err, repository.ErrPrijavaObjavljena):
+		return porukaError{"Prijava je već objavljena. Ne moraš je objavljivati ponovno.", err}
+	}
+	return err
 }
 
 // pokusajaObjave je koliko puta objava pokuša s novim brojem

@@ -417,6 +417,10 @@ func ProvjeriNovuLozinku(trenutna, nova string) error {
 	return nil
 }
 
+// ErrLozinkaPromijenjena nosi greška koraka poslije upisa nove lozinke: nova
+// lozinka tada već vrijedi, pa se potpisni ključ ne vraća na staru
+var ErrLozinkaPromijenjena = errors.New("lozinka je promijenjena")
+
 // ChangePassword provjerava trenutnu lozinku i postavlja novu lozinku. Sve
 // druge prijave te osobe se gase — tko je znao staru lozinku, više ne ulazi;
 // sesija zadrzi (ona iz koje se lozinka mijenja) ostaje, uuid.Nil gasi sve.
@@ -446,13 +450,16 @@ func (s *AuthService) ChangePassword(userID uuid.UUID, currentPassword, newPassw
 // obrisati.
 func (s *AuthService) nakonNoveLozinke(userID, zadrzi uuid.UUID, sazetak string) error {
 	if err := s.sessionRepo.ZadrziUzNovuLozinku(zadrzi, userID, sazetak); err != nil {
-		return fmt.Errorf("lozinka je promijenjena, ali ova prijava nije zadržana; prijavi se ponovno: %w", err)
+		log.Printf("nova lozinka računa %s: %v", userID, err)
+		return fmt.Errorf("%w, ali ova prijava nije zadržana. Prijavi se ponovno novom lozinkom", ErrLozinkaPromijenjena)
 	}
 	if err := s.sessionRepo.DeleteOtherSessionsForUser(userID, zadrzi); err != nil {
-		return fmt.Errorf("lozinka je promijenjena, ali ostale prijave nisu odjavljene: %w", err)
+		log.Printf("nova lozinka računa %s: %v", userID, err)
+		return fmt.Errorf("%w, ali ostale prijave nisu obrisane. Ipak više ne vrijede jer traže novu lozinku", ErrLozinkaPromijenjena)
 	}
 	if err := s.opozoviPrijave(userID); err != nil {
-		return fmt.Errorf("lozinka je promijenjena, ali zapamćena računala nisu zaboravljena: %w", err)
+		log.Printf("nova lozinka računa %s: %v", userID, err)
+		return fmt.Errorf("%w, ali zapamćena računala nisu zaboravljena. Javi administratoru", ErrLozinkaPromijenjena)
 	}
 	return nil
 }

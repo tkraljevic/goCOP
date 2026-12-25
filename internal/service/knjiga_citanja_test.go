@@ -25,7 +25,7 @@ func TestPopisZaZadatkeCitaAkteJednom(t *testing.T) {
 		return stadiji, nil
 	})
 	cijelo := k.dionicar(models.RoleSectionLeader, &k.p1, "")
-	if n := len(k.o.vs.Vodocuvari(ctx, cijelo)); n != 0 {
+	if n := len(procitano(k.o.vs.Vodocuvari(ctx, cijelo))); n != 0 {
 		t.Errorf("izvan obrane zadaje %d vodočuvara", n)
 	}
 	if citanja != 1 {
@@ -34,7 +34,7 @@ func TestPopisZaZadatkeCitaAkteJednom(t *testing.T) {
 	// u obrani na P.1.3 (Ana je čuva, Pero ne): popis i dalje čita jednom
 	citanja = 0
 	stadiji["P.1.3"] = models.StanjeObrane{IzAkata: true, Aktivni: []models.AktivniStadij{{Stupanj: models.PhaseRegular}}}
-	if popis := k.o.vs.Vodocuvari(ctx, cijelo); len(popis) != 1 || popis[0].ID != k.ana.ID || citanja != 1 {
+	if popis := procitano(k.o.vs.Vodocuvari(ctx, cijelo)); len(popis) != 1 || popis[0].ID != k.ana.ID || citanja != 1 {
 		t.Errorf("u obrani na P.1.3: %d vodočuvara, %d čitanja", len(popis), citanja)
 	}
 	// dionica bez veze s vodočuvarom: akti se ne čitaju

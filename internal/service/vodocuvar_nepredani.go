@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"gocop/internal/models"
@@ -26,10 +27,11 @@ func (s *VodocuvarService) SetSat(f func() time.Time) { s.sad = f }
 
 // NepredaniListovi vraća, redom dana, listove osobe koje nije potpisala i
 // predala, a dan im je prošao (nepredaniListovi), iz knjiga koje se još
-// predaju (godineZaPredaju). Tko ne vodi dnevnik nema ni lista koji bi mogao
-// predati.
+// predaju (godineZaPredaju). Kome je zaduženje vodočuvara prestalo, dobiva
+// listove iz vremena kad je vrijedilo, jer ih još smije predati
+// (nacrtIzVremenaDuznosti).
 func (s *VodocuvarService) NepredaniListovi(ctx context.Context, u *models.User) ([]models.VodocuvarskiList, error) {
-	if !VodiDnevnik(u) {
+	if u == nil {
 		return nil, nil
 	}
 	var listovi []models.VodocuvarskiList
@@ -40,7 +42,23 @@ func (s *VodocuvarService) NepredaniListovi(ctx context.Context, u *models.User)
 		}
 		listovi = append(listovi, knjiga...)
 	}
-	return nepredaniListovi(listovi, s.sada()), nil
+	listovi = nepredaniListovi(listovi, s.sada())
+	if len(listovi) == 0 || VodiDnevnik(u) {
+		return listovi, nil
+	}
+	return s.izVremenaDuznosti(u, listovi)
+}
+
+// izVremenaDuznosti ostavlja listove s dana na koje je osoba bila vodočuvar
+func (s *VodocuvarService) izVremenaDuznosti(u *models.User, listovi []models.VodocuvarskiList) ([]models.VodocuvarskiList, error) {
+	if s.users == nil {
+		return nil, nil
+	}
+	povijest, err := s.users.PovijestZaduzenja(u.ID)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(listovi, func(l models.VodocuvarskiList) bool { return !vodocuvarNaDan(povijest, l.Datum) }), nil
 }
 
 // nepredaniListovi su, redom dana, nacrti iz knjige čiji je dan prošao: po

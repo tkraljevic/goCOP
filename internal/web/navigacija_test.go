@@ -144,7 +144,7 @@ func TestGornjaTraka(t *testing.T) {
 	html := iscrtajSkoljku(t, DashboardViewData{
 		ActiveNav:    navObjekta("nasip"),
 		CurrentUser:  &models.User{FullName: "Ana Marija Horvat"},
-		ViewAsBanner: ViewAsBanner{Modules: models.Visibility{models.ModuleRegisters: true}},
+		ViewAsBanner: ViewAsBanner{Modules: models.Visibility{models.ModuleRegisters: true, models.ModuleJournals: true}},
 	})
 	vrh := dio(t, html, `<header class="vrh"`, `</header>`)
 	for _, zeli := range []string{`<h1 class="vrh-naslov">Registri</h1>`, `>AH</a>`, `id="vrh-razmjena"`, `data-stanje="nema"`, `href="/dogadjanja"`} {
@@ -184,6 +184,23 @@ func TestOznakaRazmjenePoPravu(t *testing.T) {
 		if strings.Contains(obicni, ne) {
 			t.Errorf("bez Administracije gornja traka ima poveznicu %s:\n%s", ne, obicni)
 		}
+	}
+}
+
+// Zvono vodi na Događanja, a ona su dio Dokumenata. Vodočuvara i skladištara
+// zvono je vodilo na stranicu koju ne smiju otvoriti.
+func TestZvonoSamoUzDokumente(t *testing.T) {
+	ima := func(moduli models.Visibility) bool {
+		return strings.Contains(dio(t, iscrtajSkoljku(t, DashboardViewData{
+			CurrentUser:  &models.User{FullName: "Ana Marija Horvat"},
+			ViewAsBanner: ViewAsBanner{Modules: moduli},
+		}), `<header class="vrh"`, `</header>`), `href="/dogadjanja"`)
+	}
+	if !ima(models.Visibility{models.ModuleJournals: true}) {
+		t.Error("uz Dokumente nema zvona")
+	}
+	if ima(models.Visibility{models.ModuleReadings: true, models.ModuleRegisters: true}) {
+		t.Error("bez Dokumenata zvono vodi na zabranjenu stranicu")
 	}
 }
 

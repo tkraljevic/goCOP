@@ -37,6 +37,7 @@ func pdfPotvrde(p *potvrdaZahvata, t models.OrgTerms) []byte {
 	}
 	potpisiPDF(d, mjesto, potpisniciPotvrde(prvi))
 	d.TekstBoja(d.Lijevo, d.H-d.Dolje, 6.5, false, "Potvrda je složena u goCOP-u i vrijedi s vlastoručnim potpisima. Oznaka zahvata u programu: "+strings.ToUpper(prvi.VezaID[:8])+".", sivaTekst)
+	zaprimanjaPDF(d, p.zaprimanja)
 	return d.Bajtovi()
 }
 

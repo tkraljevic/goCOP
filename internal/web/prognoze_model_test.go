@@ -155,7 +155,7 @@ func TestStranicaModelaPrognoze(t *testing.T) {
 	}
 
 	html = stranicaModela(t, h, "?sektor=B&vodotok="+oznakaImena("Potok Lug"), &models.UserPermissions{})
-	redom(t, html, "Gornji Lug", "100", `<span class="rac-cip pozor">Malo sati</span>`)
+	redom(t, html, "Gornji Lug", ">100<", `<span class="rac-cip pozor">Malo sati</span>`)
 	if strings.Contains(html, ">Uvoz</a>") || strings.Contains(html, "Brana Lug") {
 		t.Error("uvoz vidi samo globalni administrator, a brana nije letva modela")
 	}

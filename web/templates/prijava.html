@@ -39,7 +39,7 @@
     {{if $p.Element}}<dt>Građevina</dt><dd>{{$p.Element}}</dd>{{end}}
     {{if $p.Vaznost}}<dt>Važnost objekta</dt><dd>{{$p.Vaznost}}</dd>{{end}}
     <dt>Mjesto</dt><dd>{{with $p.MjestoPuno}}{{.}}{{else}}—{{end}}{{if $p.ImaKoordinate}}<div class="form-help"><span title="{{.Lat}}, {{.Lon}}">{{brojHRd $p.Latitude 4}}, {{brojHRd $p.Longitude 4}}</span> · <a href="https://www.openstreetmap.org/?mlat={{.Lat}}&amp;mlon={{.Lon}}#map=16/{{.Lat}}/{{.Lon}}" target="_blank" rel="noopener">na OpenStreetMapu</a></div>{{end}}</dd>
-    {{if $p.Urudzbirana}}<dt>Urudžbeni zapisnik</dt><dd>{{with $p.Klasa}}KLASA {{.}}{{if $p.Urbroj}} · {{end}}{{end}}{{with $p.Urbroj}}URBROJ {{.}}{{end}}{{if and $p.PrimljenoAt (not $p.PrimljenoAt.IsZero)}} · primljeno {{$p.PrimljenoAt.Format "2. 1. 2006."}}{{end}}</dd>{{end}}
+    {{if $p.Urudzbirana}}<dt>Urudžbeni zapisnik</dt><dd>{{with $p.Klasa}}KLASA {{.}}{{if $p.Urbroj}} · {{end}}{{end}}{{with $p.Urbroj}}URBROJ {{.}}{{end}}{{if and $p.PrimljenoAt (not $p.PrimljenoAt.IsZero)}} · primljeno {{(localTime $p.PrimljenoAt).Format "2. 1. 2006."}}{{end}}</dd>{{end}}
     {{if and $p.Objavljena (not $potpisan) (not $p.ObjavljenoAt.IsZero)}}<dt>Objavljeno</dt><dd>{{vrijemeLista (derefTime $p.ObjavljenoAt)}}</dd>{{end}}
     {{/* list se otvara uz Dokumentaciju, a vodočuvaru njegov i bez nje */}}
     {{$otvara := or ($.Sees "dnevnici") (and $.Moja $.VodiDnevnik)}}
@@ -72,11 +72,11 @@
   <h2>Urudžbeni zapisnik</h2>
   <p class="page-desc list-objasnjenje">Jedino prijava ide iz kuće: ispisana i vlastoručno potpisana ulazi u urudžbeni zapisnik kao dolazni akt. Klasu i urudžbeni broj koje da pisarnica upiši ovdje{{if .Izvornik.Ima}} pa se dopišu na PDF kao bilješka, bez ičijeg parafa{{end}}.{{if .SmijeRijesiti}} „Pregledano, riješeno” potvrđuje da je pregledana i riješena.{{end}}</p>
   {{/* Oba gumba su u istoj formi: rješavanje čita i polja urudžbe. */}}
-  <form method="POST" action="/prijave/{{$p.ID}}/radnja" class="prijava-terena-obrazac">
+  <form method="POST" action="/prijave/{{$p.ID}}/radnja" class="prijava-terena-obrazac" data-zadrzi-upisano>
     <div class="form-group list-polje"><label class="form-label" for="klasa">KLASA</label><input class="form-control" id="klasa" name="klasa" value="{{$p.Klasa}}" placeholder="325-02/24-01/0000513"></div>
     <div class="list-dva">
       <div class="form-group list-polje"><label class="form-label" for="urbroj">URBROJ</label><input class="form-control" id="urbroj" name="urbroj" value="{{$p.Urbroj}}" placeholder="374-24-274"></div>
-      <div class="form-group list-polje">{{icon "calendar"}}<label class="form-label" for="primljeno">Primljeno</label><input type="date" class="form-control" id="primljeno" name="primljeno" value="{{if and $p.PrimljenoAt (not $p.PrimljenoAt.IsZero)}}{{$p.PrimljenoAt.Format "2006-01-02"}}{{end}}"></div>
+      <div class="form-group list-polje">{{icon "calendar"}}<label class="form-label" for="primljeno">Primljeno</label><input type="date" class="form-control" id="primljeno" name="primljeno" value="{{if and $p.PrimljenoAt (not $p.PrimljenoAt.IsZero)}}{{(localTime $p.PrimljenoAt).Format "2006-01-02"}}{{end}}"></div>
     </div>
     <div class="list-radnje">
       <button type="submit" class="btn btn-secondary" name="radnja" value="urudzbiraj">Upiši urudžbu</button>

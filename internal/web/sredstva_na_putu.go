@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,7 +51,7 @@ func (h *MtsHandler) uzPravo(r *http.Request, perms *models.UserPermissions, sve
 	return out, nil
 }
 
-// naPutuSkladista puni kartice „Stiže” i „Poslano, na putu” skladišta
+// naPutuSkladista puni kartice „Stiže”, „Poslano, na putu” i višak skladišta
 func (h *MtsHandler) naPutuSkladista(r *http.Request, data *MtsPageData, skladisteID string) error {
 	stize, gStize := h.svc().NaPutu(r.Context(), repository.FiltarPosiljki{PremaSkladisteID: skladisteID})
 	poslano, gPoslano := h.svc().NaPutu(r.Context(), repository.FiltarPosiljki{SkladisteID: skladisteID})
@@ -61,26 +62,45 @@ func (h *MtsHandler) naPutuSkladista(r *http.Request, data *MtsPageData, skladis
 	if data.Stize, err = h.uzPravo(r, data.Permissions, stize); err != nil {
 		return err
 	}
-	data.Poslano, err = h.uzPravo(r, data.Permissions, poslano)
-	return err
+	if data.Poslano, err = h.uzPravo(r, data.Permissions, poslano); err != nil {
+		return err
+	}
+	uSkladiste, gU := h.svc().Viskovi(r.Context(), repository.FiltarPosiljki{PremaSkladisteID: skladisteID})
+	iz, gIz := h.svc().Viskovi(r.Context(), repository.FiltarPosiljki{SkladisteID: skladisteID})
+	data.Viskovi = zaPrikaz(append(uSkladiste, iz...))
+	return errors.Join(gU, gIz)
+}
+
+// zaPrikaz su pošiljke bez prava zaprimanja: zaprimljene su, pa se više ne zaprimaju
+func zaPrikaz(sve []models.Posiljka) []PosiljkaNaPutu {
+	var out []PosiljkaNaPutu
+	for _, p := range sve {
+		out = append(out, PosiljkaNaPutu{Posiljka: p})
+	}
+	return out
 }
 
 // naPutuTerena puni karticu „Na putu” stranice Na terenu: izdano na teren
 // sektora i vraćeno s njega, a nezaprimljeno; obrana sužava (crtež 19a, 7c)
 func (h *MtsHandler) naPutuTerena(r *http.Request, data *MtsPageData, journalID string) error {
-	sve, err := h.svc().NaPutu(r.Context(), repository.FiltarPosiljki{Sektor: data.Sektor})
-	if err != nil {
+	f := repository.FiltarPosiljki{Sektor: data.Sektor}
+	sve, gSve := h.svc().NaPutu(r.Context(), f)
+	viskovi, gViskovi := h.svc().Viskovi(r.Context(), f)
+	if err := errors.Join(gSve, gViskovi); err != nil {
 		return err
 	}
-	var teren []models.Posiljka
-	for _, p := range sve {
-		naTeren, sTerena := p.Slanje.PremaAreaID > 0, p.Slanje.SkladisteID == ""
-		if (naTeren || sTerena) && (journalID == "" || p.Slanje.JournalID == journalID) {
-			teren = append(teren, p)
-		}
-	}
-	data.Stize, err = h.uzPravo(r, data.Permissions, teren)
+	data.Viskovi = zaPrikaz(posiljkeTerena(viskovi, journalID))
+	var err error
+	data.Stize, err = h.uzPravo(r, data.Permissions, posiljkeTerena(sve, journalID))
 	return err
+}
+
+// posiljkeTerena ostavlja pošiljke na teren i s terena, uz obranu kad je zadana
+func posiljkeTerena(sve []models.Posiljka, journalID string) []models.Posiljka {
+	return slices.DeleteFunc(sve, func(p models.Posiljka) bool {
+		teren := p.Slanje.PremaAreaID > 0 || p.Slanje.SkladisteID == ""
+		return !teren || journalID != "" && p.Slanje.JournalID != journalID
+	})
 }
 
 // ucitajPosiljku puni stranicu pošiljkom iz adrese; javlja je li stranica

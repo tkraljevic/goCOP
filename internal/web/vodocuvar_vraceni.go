@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"gocop/internal/models"
+	"gocop/internal/repository"
 	"gocop/internal/service"
 )
 
@@ -23,14 +25,54 @@ func unosLista(r *http.Request) service.UnosLista {
 			unos.Zadaci[id] = service.UnosZadatka{Status: v[0], Obavljeno: r.FormValue("zadatak_obavljeno_" + id)}
 		}
 	}
+	if v, ima := r.Form["napisano"]; ima {
+		zatekao, _ := time.Parse(time.RFC3339Nano, v[0]) // prazno je nula: na listu nije bilo teksta
+		unos.Zatekao = &zatekao
+	}
 	return unos
+}
+
+// napisanoNaListu je polje obrasca po kojem se pri spremanju zna je li na listu
+// u međuvremenu nastao drugi tekst; prazno kad vodočuvar na njemu nije pisao
+func napisanoNaListu(l *models.VodocuvarskiList) string {
+	if l == nil || l.NapisanoAt == nil {
+		return ""
+	}
+	return l.NapisanoAt.UTC().Format(time.RFC3339Nano)
+}
+
+// zatecenoNaVracenom upisuje na vraćeni obrazac s kojim je tekstom otvoren. Kad
+// je spremanje prepoznalo drugi tekst, pokazuje ga, pa iduće spremanje vrijedi;
+// inače ostaje ono s čime je obrazac poslan, da se ni poslije ispravka greške
+// drugi tekst ne prepiše. Jednom pokazan drugi tekst ostaje i uz iduće greške,
+// dok se list ne spremi (drugi_tekst).
+func (d *VodocuvarPageData) zatecenoNaVracenom(r *http.Request, spremljen *models.VodocuvarskiList, err error) {
+	izmijenjen, ostaoNacrt := errors.Is(err, repository.ErrListIzmijenjen), errors.Is(err, service.ErrOstaoNacrt)
+	if izmijenjen {
+		d.ErrorMessage = porukaDrugogTeksta(r.FormValue("radnja") == "predaj")
+	}
+	if izmijenjen || r.FormValue("drugi_tekst") != "" && !ostaoNacrt {
+		d.Zatecen = spremljen
+	}
+	if v, ima := r.Form["napisano"]; ima && !izmijenjen && !ostaoNacrt {
+		d.Napisano = v[0]
+		return
+	}
+	d.Napisano = napisanoNaListu(spremljen)
 }
 
 // nijeSpremljen odgovara kad spremanje ili predaja ne uspije. Predaju koju je
 // vodočuvar samo ponovio, npr. osvježavanjem stranice, vodi na predani list.
 func (h *VodocuvarHandler) nijeSpremljen(w http.ResponseWriter, r *http.Request, dan time.Time, unos service.UnosLista, err error) {
+	u, _, _ := h.base(r)
+	var predan *models.VodocuvarskiList
 	if p := (*service.PonovljenaPredaja)(nil); errors.As(err, &p) {
-		redirectWith(w, r, "/vodocuvar/"+p.List.ID, "success", "List "+strconv.Itoa(p.List.Broj)+" je već predan.")
+		predan = p.List
+	} else if errors.Is(err, service.ErrStariPredan) && r.FormValue("radnja") == "predaj" {
+		predan = h.svc().VecPredanStari(r.Context(), u, dan, unos)
+	}
+	if predan != nil {
+		redirectWith(w, r, poslijePredaje(r, u, predan), "success", "List "+strconv.Itoa(predan.Broj)+" je već predan.")
 		return
 	}
 	h.vratiObrazac(w, r, dan, unos, err)
@@ -46,17 +88,32 @@ func (h *VodocuvarHandler) vratiObrazac(w http.ResponseWriter, r *http.Request, 
 	if !unos.Otvoreno.IsZero() {
 		d.Otvoreno = r.FormValue("otvoreno")
 	}
+	d.zatecenoNaVracenom(r, h.svc().SpremljeniList(r.Context(), u, dan), err)
 	w.WriteHeader(http.StatusUnprocessableEntity)
 	h.prikazi(w, r, d, perms, h.svc().ListSUpisanim(r.Context(), u, dan, unos), true)
 }
 
-// oznaciOtvaranje upisuje na obrazac lista koji još ne postoji kad je otvoren,
+// oznaciOtvaranje upisuje na obrazac s kojim je tekstom na listu otvoren
+// (napisanoNaListu), a na obrazac lista koji još ne postoji i kad je otvoren,
 // da se spremi na svoj dan i kad ga vodočuvar spremi poslije ponoći. Vraćeni
 // obrazac već nosi oznaku s kojom je poslan.
 func (h *VodocuvarHandler) oznaciOtvaranje(d *VodocuvarPageData) {
+	if !d.Vracen {
+		d.Napisano = napisanoNaListu(d.List)
+	}
 	if d.Moj && d.List.ID == "" && d.Otvoreno == "" {
 		d.Otvoreno = h.otvaranje.oznaka(d.List.UserID, d.List.Datum, time.Now())
 	}
+}
+
+// porukaDrugogTeksta kaže da je na listu drugi tekst i što s njim
+func porukaDrugogTeksta(predaja bool) string {
+	nije, opet := "List nije spremljen", "spremi"
+	if predaja {
+		nije, opet = "List nije predan ni spremljen", "predaj"
+	}
+	return nije + " jer je u međuvremenu na njemu spremljen drukčiji tekst, npr. na drugom računalu, u drugoj kartici ili s ranije otvorene stranice. " +
+		"Taj je tekst iznad obrasca, a ono što si upisao ostalo je u obrascu. Prepiši u obrazac što ti od njega treba i ponovno " + opet + ". Što ne prepišeš, neće ostati na listu."
 }
 
 // porukaVracenog kaže što se s listom nije dogodilo, zašto, i gdje je upisano

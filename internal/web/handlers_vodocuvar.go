@@ -130,7 +130,12 @@ type VodocuvarPageData struct {
 	Sektori     []models.Sector
 	Filtar      repository.FiltarListova
 	// što se nije dalo pročitati (javiNeprocitano)
-	MojiNisuProcitani, TudjiNisuProcitani, PodrucjaNisuProcitana bool
+	MojiNisuProcitani, TudjiNisuProcitani, PodrucjaNisuProcitana, VodocuvariNisuProcitani bool
+	// Neprocitano je što još piše o tome što se nije pročitalo (nijeProcitano)
+	Neprocitano []string
+	// Stari: osobi je zaduženje prestalo, pa joj je otvoren samo ovaj
+	// nepredani list, a ne i knjiga (vodocuvar_stari.go)
+	Stari bool
 	// Ceka sužava knjige na listove koji nešto čekaju (cekaOvjeru…); prazno
 	// kad su svi. SveGodine: ti listovi su iz svih godina, a Godina je tekuća
 	Ceka        string
@@ -186,6 +191,10 @@ type VodocuvarPageData struct {
 	// Vracen: spremanje ili predaja nije uspjela, pa stranica vraća obrazac sa
 	// svime što je upisano (vratiObrazac)
 	Vracen bool
+	// Napisano je polje obrasca lista (napisanoNaListu). Zatecen je list kakav
+	// je spremljen u međuvremenu, kad ga spremanje nije prepisalo.
+	Napisano string
+	Zatecen  *models.VodocuvarskiList
 }
 
 // stanjeKnjige upisuje je li knjiga godine zaključena i do kada se u nju
@@ -252,7 +261,7 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	d.procitajTudje(r.Context(), s, perms)
 	// obrazac bilješke uz knjigu nudi današnji dan, pa se pokazuje po
 	// današnjem pravu, a ne po najnovijem listu u knjizi
-	zaBiljesku := s.VodocuvariZaBiljesku(r.Context(), perms)
+	zaBiljesku := d.procitajVodocuvare(r.Context(), s, perms)
 	smijeUpisati := poIdentitetu(zaBiljesku)
 	// po vodočuvaru: svaki ima svoju knjigu
 	poOsobi := map[string]*KnjigaVodocuvara{}
@@ -281,7 +290,6 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	// vodočuvari kojima se zadaje i oni u čije se knjige upisuje bilješka:
 	// samo iz odabranog sektora i područja; tko prima bilješku ima svoju
 	// knjigu i kad je još prazna
-	d.Vodocuvari = uOdabiru(s.Vodocuvari(r.Context(), perms), d.Filtar)
 	for _, v := range uOdabiru(zaBiljesku, d.Filtar) {
 		if v.ID.String() == u.ID.String() || poOsobi[v.ID.String()] != nil {
 			continue
@@ -293,17 +301,10 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 		poOsobi[k.UserID] = &k
 		d.Knjige = append(d.Knjige, k)
 	}
-	for i := range d.Knjige {
-		for _, z := range s.Zadaci(r.Context(), d.Knjige[i].UserID) {
-			if z.Otvoren() {
-				d.Knjige[i].Zadaci = append(d.Knjige[i].Zadaci, z)
-			}
-		}
-	}
+	d.procitajOtvoreneZadatke(r.Context(), s)
 	d.MojiMjeseci = poMjesecima(d.Moji)
-	d.Nepredani = nepredaniZa(r.Context(), s, u)
-	d.Dvostruki = s.DvostrukiListovi(r.Context(), perms)
-	d.Dvojnici = s.OznakeDvostrukih(r.Context())
+	d.Nepredani = nepredaniZa(r.Context(), s, u, true)
+	d.procitajDvostruke(r.Context(), s, perms)
 	// Vodočuvar koji ne vidi ničiji tuđi dnevnik i nikome ne zadaje zadatke
 	// dobiva samo svoju knjigu: filtri i tuđe knjige mu ništa ne znače, a
 	// svaki suvišan gumb je razlog manje da program uopće otvori.
@@ -385,10 +386,17 @@ func (h *VodocuvarHandler) ShowDan(w http.ResponseWriter, r *http.Request) {
 	if s == nil || u == nil {
 		return
 	}
-	l, err := s.Pripremi(r.Context(), u, danIzObrasca(r.URL.Query().Get("datum")))
+	// obrazac otvoren prije ponoći, a vraćen jer je prijava istekla, nosi
+	// oznaku otvaranja, pa se list otvara na svoj dan
+	dan, oznaka := danIzObrasca(r.URL.Query().Get("datum")), r.URL.Query().Get("otvoreno")
+	otvoreno := h.otvaranje.otvoreno(oznaka, u.ID.String(), dan)
+	l, err := s.PripremiOtvoren(r.Context(), u, dan, otvoreno)
 	if err != nil {
 		redirectWith(w, r, "/vodocuvar", "error", err.Error())
 		return
+	}
+	if !otvoreno.IsZero() && l.ID == "" {
+		d.Otvoreno = oznaka
 	}
 	h.prikazi(w, r, d, perms, l, true)
 }
@@ -400,7 +408,7 @@ func (h *VodocuvarHandler) ShowList(w http.ResponseWriter, r *http.Request) {
 	if s == nil || u == nil {
 		return
 	}
-	if !h.pristup(w, u) {
+	if !h.pristupListu(w, r, s, u) {
 		return
 	}
 	l, err := s.Get(r.Context(), perms, r.PathValue("id"))
@@ -464,13 +472,9 @@ func (h *VodocuvarHandler) prikazi(w http.ResponseWriter, r *http.Request, d Vod
 	d.SmijeParafirati = d.UpisNaredba && l.Predan() && !l.Rekonstrukcija
 	d.SmijeUpisati = nudiUpis(s, perms, l)
 	d.Parafirao = perms != nil && l.Parafirao(perms.User.ID.String())
-	d.DrugiPredani = s.DrugiPredani(r.Context(), l)
+	d.procitajUzList(r.Context(), s, perms)
 	if org := h.org(); org != nil && l.AreaID > 0 {
 		d.Podrucje, _ = org.GetArea(r.Context(), l.AreaID)
-	}
-	// zadaci vodočuvara stoje i na njegovim listovima: vidi ih tko čita knjigu
-	if s.SmijeVidjeti(perms, l) || moj {
-		d.ZadaciOsobe = s.Zadaci(r.Context(), l.UserID)
 	}
 	d.ObjasnjenjeNaVrhu, d.ObjasnjenjeUZadacima = objasnjenjeBezOdgovora(l, d.ZadaciOsobe)
 	if err := h.tmplList.ExecuteTemplate(w, "vodocuvar_list.html", d); err != nil {
@@ -533,10 +537,11 @@ func (h *VodocuvarHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if l.Predan() {
+		natrag := poslijePredaje(r, u, l)
 		defer h.zakljucajList(l.ID)()
 		if err := h.izvornikPredaje(ctx, s, l, potpisnik, *l.PredanoAt); err != nil {
 			log.Printf("vodočuvarski dnevnik: PDF predanog lista %s nije nastao: %v", l.ID, err)
-			redirectWith(w, r, "/vodocuvar/"+l.ID, "error", porukaBezPDF)
+			redirectWith(w, r, natrag, "error", porukaPredajeBezPDF(r, u))
 			return
 		}
 		poruka := "List " + strconv.Itoa(l.Broj) + " je potpisan i predan; čeka ovjeru rukovoditelja."
@@ -544,7 +549,7 @@ func (h *VodocuvarHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) 
 			poruka = "List " + strconv.Itoa(l.Broj) + " je elektronički potpisan tvojim ključem i predan; čeka ovjeru rukovoditelja."
 		}
 		// zadatak koji je već zaključio drugi list javlja se uz predaju
-		redirectWith(w, r, "/vodocuvar/"+l.ID, "success", strings.TrimSpace(poruka+" "+napomena))
+		redirectWith(w, r, natrag, "success", strings.TrimSpace(poruka+" "+napomena))
 		return
 	}
 	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", porukaSpremljenog(s, l.Datum))
@@ -727,7 +732,7 @@ func (h *VodocuvarHandler) Prilog(w http.ResponseWriter, r *http.Request) {
 	if s == nil || u == nil {
 		return
 	}
-	if !h.pristup(w, u) {
+	if !h.pristupListu(w, r, s, u) {
 		return
 	}
 	b, vrsta, err := s.Prilog(r.Context(), perms, r.PathValue("id"), r.PathValue("prilog"))
@@ -751,7 +756,7 @@ func (h *VodocuvarHandler) IzvoziPDF(w http.ResponseWriter, r *http.Request) {
 	if s == nil || u == nil {
 		return
 	}
-	if !h.pristup(w, u) {
+	if !h.pristupListu(w, r, s, u) {
 		return
 	}
 	l, err := s.Get(r.Context(), perms, r.PathValue("id"))
@@ -1021,7 +1026,10 @@ type KalendarData struct {
 	ImaBezOdgovora bool
 	// SamoSvoj: osoba vodi svoju knjigu i ne bira drugu osobu, pa je kalendar njen i naslov je bez imena
 	SamoSvoj bool
-	Popis    PopisDana
+	// što se nije dalo pročitati, pa stranica ne smije reći da toga nema
+	ZadaciNisuProcitani, VodocuvariNisuProcitani bool
+
+	Popis PopisDana
 }
 
 // DanKalendara je jedno polje kalendara
@@ -1066,7 +1074,8 @@ func (h *VodocuvarHandler) ShowKalendar(w http.ResponseWriter, r *http.Request) 
 	}
 	d.Prethodni = d.Mjesec.AddDate(0, -1, 0).Format("2006-01")
 	d.Sljedeci = d.Mjesec.AddDate(0, 1, 0).Format("2006-01")
-	d.Vodocuvari = s.Vodocuvari(r.Context(), perms)
+	var errVodocuvari error
+	d.Vodocuvari, errVodocuvari = s.Vodocuvari(r.Context(), perms)
 	id := q.Get("vodocuvar")
 	if id == "" {
 		if service.VodiDnevnik(u) {
@@ -1085,7 +1094,7 @@ func (h *VodocuvarHandler) ShowKalendar(w http.ResponseWriter, r *http.Request) 
 		var err error
 		zadaci, err = s.Kalendar(r.Context(), perms, d.Vodocuvar.ID.String(), d.Mjesec)
 		if err != nil {
-			d.ErrorMessage = err.Error()
+			d.ErrorMessage, d.ZadaciNisuProcitani = err.Error(), true
 		}
 		for _, v := range d.Vodocuvari {
 			if v.ID == d.Vodocuvar.ID {
@@ -1107,6 +1116,7 @@ func (h *VodocuvarHandler) ShowKalendar(w http.ResponseWriter, r *http.Request) 
 		ponudiZadavanje(d.Tjedni, d.Vodocuvar.ID.String(), d.Mjesec)
 	}
 	d.Popis = slozPopisDana(d.Tjedni, d.Mjesec)
+	d.javiVodocuvare(errVodocuvari)
 	if err := h.tmplKalendar.ExecuteTemplate(w, "vodocuvar_kalendar.html", d); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
