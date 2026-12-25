@@ -27,6 +27,12 @@ niz sitnica u dnevnicima, skladištu, pošti i na karti.
 - **Uvoz iz HIS-2000, godišnjaka i vodomjerenja.** Izvozi iste veličine spajaju
   se u jedan niz i ne udvostručuju se. Vrijeme se čita i kad ga Excel napiše
   drukčije. Na kraju piše što je s kojom datotekom.
+- **Uvoz satnog niza iz Excela.** Vrijednost u ponoć ostaje na svom satu i više
+  ne istisne neku drugu.
+- **Preuzimanje vodostaja.** U detaljima postupka uz letvu piše koliko je
+  vrijednosti odbačeno i koliko ih čeka, umjesto „ništa novo”.
+- **Prelazak praga.** Uz obranu piše kad je prag prijeđen u tom valu, a ne u
+  nekom ranijem.
 - **Izvoz očitanja u CSV** ima kakvoću i ispravak, a kvarom se zove samo ono
   što je uređaj javio u kvaru.
 - **Uvoz ugovora** istu novu lokaciju više ne otvara dvaput.
@@ -42,6 +48,8 @@ niz sitnica u dnevnicima, skladištu, pošti i na karti.
   0 cm.
 - **Letva.** Uz kotu nule piše visinski sustav te letve, a ne uvijek „Trst”.
   Točnost izvora ne zaokružuje se pri spremanju, a koordinate više nemaju 60″.
+- **Visinski sustav.** Uz kotu nule objekta i u povijesti kote letve može se
+  upisati samo TRST ili HVRS71. Stare oznake ostaju dok ih ne promijeniš.
 - **Naslovnica dnevnika.** Kriva koordinata više ne obriše staru, nego dobiješ
   poruku.
 - **Dnevnik radova.** Nalog je u roku cijeli zadnji dan, a kasni od idućeg. Kad
@@ -54,6 +62,8 @@ niz sitnica u dnevnicima, skladištu, pošti i na karti.
   i izvoz to kažu.
 - **Ugroženo područje iz Plana.** Naselja se traže u svojoj županiji. Ona
   napisana prije prve županije više ne nestaju, nego su među neriješenima.
+  Općina ispred dvotočke više se ne upisuje i kao naselje, a čitaju se i
+  naselja u zagradi.
 - **Branjeno područje.** Spremanje više ne briše firmu koja ima ugovor.
 - **Skladište.** Razlike u otvorenoj inventuri računaju se prema sadašnjem
   stanju i na popisu. Neispravna roba vidi se u Excelu skladišta i u zahvatu, a
@@ -73,6 +83,9 @@ niz sitnica u dnevnicima, skladištu, pošti i na karti.
   se preuzima ponovno samo kad se nešto promijeni.
 - **Karta i vode.** Kilometar se na karti upisuje jednako kao drugdje u
   programu. Stranica vode bez opisa više ne tvrdi da je uz nju vezana dionica.
+  Voda iz druge ili kasnije poddionice pokazuje svoje dionice i ne može se
+  obrisati dok je vezana. Podloga karte sa znakom < ili > u nazivu više ne
+  nestaje pri spremanju postavki.
 - **PDF s potpisom.** Oštećen potpis u PDF-u više ne ruši stranicu s dokumentom.
 
 ## 0.0.94-alfa — 25. 12. 2026.
