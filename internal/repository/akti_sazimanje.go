@@ -38,6 +38,10 @@ import (
 // Izdavatelj potpisa ostaje svaki (po certifikatu): računalo s novim
 // ključem izda novog pod istim imenom, a provjera potpisa čita i stare iz
 // knjige (IzdavateljiIzKnjige).
+//
+// Prijava s terena zadržava svaku verziju: urudžba i rješenje s dva računala
+// spajaju se usporedbom verzije s onom koju je zamijenila (apply_prijave.go).
+// Prijava ima malo verzija, pa ne zauzimaju mjesto.
 var pravilaSazimanja = []ledger.ZadrziPo{
 	{Entity: EntityAkti, Kljuc: "$.ovjera_kod"},
 	{Entity: EntityAkti, Kljuc: "$.storno"},
@@ -54,6 +58,7 @@ var pravilaSazimanja = []ledger.ZadrziPo{
 	// drugačijim tekstom dijelova
 	{Entity: EntityPropisi, Kljuc: "$.otisak"},
 	{Entity: EntityPropisiIzmjene, Kljuc: "$.otisak"},
+	{Entity: EntityPrijave, Kljuc: "$"},
 }
 
 // ZaSazimanje broji verzije koje bi SazmiKnjigu obrisala, za pregled prije
