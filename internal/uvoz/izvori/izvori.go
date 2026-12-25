@@ -42,7 +42,10 @@ type Zadatak struct {
 	Velicina string // samo eHYD: vodostaj, protok ili temperatura
 	Postaje  string // samo godišnjak: šifra=letva, odvojeno zarezom
 	Probno   bool
-	Zamijeni bool // samo HIS-2000: prepiši zatečeni niz i kad se vrijednosti razlikuju
+	// Zamijeni kod HIS-2000 prepiše zatečeni niz i kad se vrijednosti
+	// razlikuju. Kod formata sa Zamjena baci zatečeni niz, pa ostane samo ono
+	// iz datoteke; bez toga uvoz niz dopuni.
+	Zamijeni bool
 
 	ctx context.Context // samo za ovaj poziv (UveziUz); ne sprema se uz zadatak
 }
@@ -51,6 +54,9 @@ type Zadatak struct {
 type Ishod struct {
 	Letve    []string
 	Zapisano []string
+	// Nizovi kažu za svaki niz iz datoteke što bi upis promijenio u onome što
+	// arhiva već ima. HIS-2000 ga ne puni, on svoje piše u dnevnik.
+	Nizovi []NizUvoza
 	// His nosi broj datoteka uvoza iz HIS-2000: koliko je upisano,
 	// ostavljeno zatečeno i sporno. Nil za ostale izvore.
 	His *HisDatoteke
@@ -73,6 +79,7 @@ type Format struct {
 	Vise        bool     // prima više datoteka odjednom
 	Velicina    bool     // traži veličinu (eHYD)
 	Postaje     bool     // traži popis postaja umjesto letve (godišnjak)
+	Zamjena     bool     // uz dopunu nudi i zamjenu cijelog niza
 	ZadaniSliv  string
 
 	uvezi func(dat []string, z Zadatak, w io.Writer) (Ishod, error)
@@ -87,17 +94,17 @@ var Formati = []Format{
 		Opis:     "Izvoz dnevnih vrijednosti; iz jednog izvoza nastaju nizovi vodostaja, protoka i temperature. Dopunjuje zatečeni niz.",
 		Nastavci: []string{".csv"}, Vise: true, uvezi: uveziARSO},
 	{Kod: "ehyd", Naziv: "eHYD (Austrija), dnevni srednjaci", ZadaniIzvor: "ehyd",
-		Opis:     "Jedna datoteka dnevnih srednjaka za zadanu veličinu. Mjesečni srednjaci se odbijaju.",
-		Nastavci: []string{".csv"}, Velicina: true, uvezi: uveziEHYD},
+		Opis:     "Jedna datoteka dnevnih srednjaka za zadanu veličinu. Mjesečni srednjaci se odbijaju. Dopunjuje zatečeni niz.",
+		Nastavci: []string{".csv"}, Velicina: true, Zamjena: true, uvezi: uveziEHYD},
 	{Kod: "gkd", Naziv: "GKD (Bavarska), provjereni dnevni protoci", ZadaniIzvor: "gkd", ZadaniSliv: "dunav",
-		Opis:     "ZIP s provjerenim dnevnim protocima. Neprovjerene vrijednosti se ne uzimaju.",
-		Nastavci: []string{".zip"}, uvezi: uveziGKD},
+		Opis:     "ZIP s provjerenim dnevnim protocima. Neprovjerene vrijednosti se ne uzimaju. Dopunjuje zatečeni niz.",
+		Nastavci: []string{".zip"}, Zamjena: true, uvezi: uveziGKD},
 	{Kod: "pegelonline", Naziv: "PEGELONLINE, 15-minutni JSON", ZadaniIzvor: "pegelonline", ZadaniSliv: "dunav",
-		Opis:     "Uzimaju se samo očitanja punog sata, kao satni niz vodostaja.",
-		Nastavci: []string{".json"}, uvezi: uveziPegel},
+		Opis:     "Uzimaju se samo očitanja punog sata, kao satni niz vodostaja. Dopunjuje zatečeni niz.",
+		Nastavci: []string{".json"}, Zamjena: true, uvezi: uveziPegel},
 	{Kod: "seba", Naziv: "Geolux SmartObserver / SEBA izvoz", ZadaniIzvor: "geolux-seba",
-		Opis:     "Izvoz zapisivača: satni niz vodostaja u cm i temperature vode. Zamjenjuje zatečeni niz istog izvora.",
-		Nastavci: []string{".csv"}, Vise: true, uvezi: uveziSEBA},
+		Opis:     "Izvoz zapisivača: satni niz vodostaja u cm i temperature vode. Dopunjuje zatečeni niz.",
+		Nastavci: []string{".csv"}, Vise: true, Zamjena: true, uvezi: uveziSEBA},
 	{Kod: "godisnjak", Naziv: "Hidrološki godišnjak RHMZ Srbije (PDF)",
 		Opis:     "Dnevni vodostaji iz tablica godišnjaka, za zadane postaje (šifra=letva). Treba pdftotext; skenirani godišnjak bez teksta se ne da pročitati.",
 		Nastavci: []string{".pdf"}, Vise: true, Postaje: true, ZadaniSliv: "dunav", uvezi: uveziGodisnjak},
@@ -235,26 +242,14 @@ func uveziARSO(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
 		len(r.Protoci), r.Izvjestaj.BezProtoka, r.Izvjestaj.NeispravnihProtoka)
 	fmt.Fprintf(w, "temperatura: %d; praznih: %d; neispravnih: %d\n",
 		len(r.Temperature), r.Izvjestaj.BezTemperature, r.Izvjestaj.NeispravnihTemperatura)
-	ishod := Ishod{Letve: []string{z.Letva}}
-	if z.Probno {
-		fmt.Fprintln(w, "probni prolaz — ništa nije zapisano")
-		return ishod, nil
-	}
-	for _, n := range []struct {
-		velicina string
-		redci    []arhiva.Redak
-	}{{"vodostaj", r.Vodostaji}, {"protok", r.Protoci}, {"temperatura", r.Temperature}} {
-		if len(n.redci) == 0 {
-			continue
+	var nizovi []niz
+	for _, n := range []niz{{"vodostaj", "srednjak", r.Vodostaji}, {"protok", "srednjak", r.Protoci}, {"temperatura", "srednjak", r.Temperature}} {
+		if len(n.redci) > 0 {
+			nizovi = append(nizovi, n)
 		}
-		put, err := arhiva.Dopuni(z.Koren, z.Sliv, z.Letva, z.Izvor, n.velicina, "srednjak", n.redci)
-		if err = arhiva.JaviOstatak(err, w); err != nil {
-			return ishod, err
-		}
-		fmt.Fprintln(w, put)
-		ishod.Zapisano = append(ishod.Zapisano, put)
 	}
-	return ishod, nil
+	z.Zamijeni = false // stranica za ARSO zamjenu ne nudi
+	return upisiNizove(z, nizovi, w)
 }
 
 func uveziEHYD(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
@@ -269,18 +264,7 @@ func uveziEHYD(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
 	if r.Izvjestaj.Interval != "T" {
 		return Ishod{}, fmt.Errorf("niz nije dnevni; mjesečni niz ne smije se upisati kao dnevni srednjak")
 	}
-	ishod := Ishod{Letve: []string{z.Letva}}
-	if z.Probno {
-		fmt.Fprintln(w, "probni prolaz — ništa nije zapisano")
-		return ishod, nil
-	}
-	put, err := arhiva.Upisi(z.Koren, z.Sliv, z.Letva, z.Izvor, z.Velicina, "srednjak", r.Redci)
-	if err = arhiva.JaviOstatak(err, w); err != nil {
-		return ishod, err
-	}
-	fmt.Fprintln(w, put)
-	ishod.Zapisano = append(ishod.Zapisano, put)
-	return ishod, nil
+	return upisiNizove(z, []niz{{z.Velicina, "srednjak", r.Redci}}, w)
 }
 
 func uveziGKD(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
@@ -292,18 +276,7 @@ func uveziGKD(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
 	fmt.Fprintf(w, "redaka: %d; provjerenih protoka: %d; praznih datoteka: %d; neprovjerenih: %d; neispravnih: %d; duplikata: %d; sukoba: %d\n",
 		r.Izvjestaj.Redaka, len(r.Protoci), r.Izvjestaj.BezPodataka, r.Izvjestaj.Neprovjerenih,
 		r.Izvjestaj.Neispravnih, r.Izvjestaj.Duplikata, r.Izvjestaj.Sukoba)
-	ishod := Ishod{Letve: []string{z.Letva}}
-	if z.Probno {
-		fmt.Fprintln(w, "probni prolaz — ništa nije zapisano")
-		return ishod, nil
-	}
-	put, err := arhiva.Upisi(z.Koren, z.Sliv, z.Letva, z.Izvor, "protok", "srednjak", r.Protoci)
-	if err = arhiva.JaviOstatak(err, w); err != nil {
-		return ishod, err
-	}
-	fmt.Fprintln(w, put)
-	ishod.Zapisano = append(ishod.Zapisano, put)
-	return ishod, nil
+	return upisiNizove(z, []niz{{"protok", "srednjak", r.Protoci}}, w)
 }
 
 func uveziPegel(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
@@ -314,18 +287,7 @@ func uveziPegel(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
 	fmt.Fprintf(w, "izvornih redaka: %d; punih sati: %d; ostalih četvrt-sati: %d; neispravnih: %d; duplikata: %d; sukoba: %d\n",
 		r.Izvjestaj.Redaka, len(r.Vodostaji), r.Izvjestaj.IzvanPunogSata,
 		r.Izvjestaj.Neispravnih, r.Izvjestaj.Duplikata, r.Izvjestaj.Sukoba)
-	ishod := Ishod{Letve: []string{z.Letva}}
-	if z.Probno {
-		fmt.Fprintln(w, "probni prolaz — ništa nije zapisano")
-		return ishod, nil
-	}
-	put, err := arhiva.Upisi(z.Koren, z.Sliv, z.Letva, z.Izvor, "vodostaj", "satni", r.Vodostaji)
-	if err = arhiva.JaviOstatak(err, w); err != nil {
-		return ishod, err
-	}
-	fmt.Fprintln(w, put)
-	ishod.Zapisano = append(ishod.Zapisano, put)
-	return ishod, nil
+	return upisiNizove(z, []niz{{"vodostaj", "satni", r.Vodostaji}}, w)
 }
 
 func uveziSEBA(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
@@ -339,23 +301,7 @@ func uveziSEBA(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
 		len(r.Vodostaji), r.Izvjestaj.BezVodostaja, r.Izvjestaj.NeispravnihVodostaja)
 	fmt.Fprintf(w, "temperatura: %d; praznih: %d; neispravnih: %d\n",
 		len(r.Temperature), r.Izvjestaj.BezTemperature, r.Izvjestaj.NeispravnihTemperatura)
-	ishod := Ishod{Letve: []string{z.Letva}}
-	if z.Probno {
-		fmt.Fprintln(w, "probni prolaz — ništa nije zapisano")
-		return ishod, nil
-	}
-	v, err := arhiva.Upisi(z.Koren, z.Sliv, z.Letva, z.Izvor, "vodostaj", "satni", r.Vodostaji)
-	if err = arhiva.JaviOstatak(err, w); err != nil {
-		return ishod, err
-	}
-	t, err := arhiva.Upisi(z.Koren, z.Sliv, z.Letva, z.Izvor, "temperatura", "satni", r.Temperature)
-	if err = arhiva.JaviOstatak(err, w); err != nil {
-		return ishod, err
-	}
-	fmt.Fprintln(w, v)
-	fmt.Fprintln(w, t)
-	ishod.Zapisano = append(ishod.Zapisano, v, t)
-	return ishod, nil
+	return upisiNizove(z, []niz{{"vodostaj", "satni", r.Vodostaji}, {"temperatura", "satni", r.Temperature}}, w)
 }
 
 func uveziHIS(puts []string, z Zadatak, w io.Writer) (Ishod, error) {

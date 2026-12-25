@@ -348,18 +348,23 @@ func Dopuni(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (s
 	if err != nil {
 		return "", fmt.Errorf("niz nije dopunjen, jer se zatečeni niz u stablu ne da pročitati do kraja: %w", err)
 	}
-	po := map[int64]Redak{}
-	for _, r := range stare {
+	return Upisi(koren, sliv, letva, izvor, velicina, vrsta, spojiRetke(stare, redci))
+}
+
+// spojiRetke spaja zatečene i nove retke. Isti trenutak nosi novu vrijednost.
+func spojiRetke(stari, novi []Redak) []Redak {
+	po := make(map[int64]Redak, len(stari)+len(novi))
+	for _, r := range stari {
 		po[r.Vrijeme.Unix()] = r
 	}
-	for _, r := range redci {
+	for _, r := range novi {
 		po[r.Vrijeme.Unix()] = r
 	}
 	spojeno := make([]Redak, 0, len(po))
 	for _, r := range po {
 		spojeno = append(spojeno, r)
 	}
-	return Upisi(koren, sliv, letva, izvor, velicina, vrsta, spojeno)
+	return spojeno
 }
 
 // PostojeciRedci čita ono što niz već ima u stablu. Niza može i ne biti — tada

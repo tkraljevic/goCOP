@@ -1,0 +1,96 @@
+package izvori
+
+import (
+	"fmt"
+	"io"
+
+	"gocop/internal/arhiva"
+	"gocop/internal/models"
+)
+
+// niz je jedan niz pročitan iz datoteke, spreman za upis.
+type niz struct {
+	velicina, vrsta string
+	redci           []arhiva.Redak
+}
+
+// NizUvoza kaže što bi upis jednog niza promijenio u zatečenom.
+type NizUvoza struct {
+	Letva, Velicina, Vrsta string
+	arhiva.RazlikaUpisa
+	// Greska kaže zašto se zatečeni niz ne da pročitati do kraja. Dopuna ga
+	// tada odbije, a za zamjenu se ne zna što nestaje.
+	Greska string
+}
+
+// upisiNizove upiše nizove jedne datoteke. Zadano ih dopuni, a zatečeni niz
+// baci samo kad zadatak izričito traži zamjenu. Svi se nizovi provjere prije
+// prvog upisa, da niz koji se ne da dopuniti ne ostavi uvoz napola.
+func upisiNizove(z Zadatak, nizovi []niz, w io.Writer) (Ishod, error) {
+	ishod := Ishod{Letve: []string{z.Letva}}
+	for _, n := range nizovi {
+		nu, err := usporediNiz(z, n)
+		ishod.Nizovi = append(ishod.Nizovi, nu)
+		if err != nil {
+			return ishod, err
+		}
+	}
+	if z.Probno {
+		fmt.Fprintln(w, "probni prolaz — ništa nije zapisano")
+		return ishod, nil
+	}
+	upis := arhiva.Dopuni
+	if z.Zamijeni {
+		upis = arhiva.Upisi
+	}
+	for i, n := range nizovi {
+		put, err := upis(z.Koren, z.Sliv, z.Letva, z.Izvor, n.velicina, n.vrsta, n.redci)
+		if err = arhiva.JaviOstatak(err, w); err != nil {
+			return ishod, err
+		}
+		fmt.Fprintln(w, put)
+		fmt.Fprintln(w, ishod.Nizovi[i].opis(z.Zamijeni))
+		ishod.Zapisano = append(ishod.Zapisano, put)
+	}
+	return ishod, nil
+}
+
+// usporediNiz uspoređuje niz iz datoteke sa zatečenim. Zatečeni koji se ne da
+// pročitati zaustavi samo dopunu koja bi pisala: pregled ga pokaže, a zamjena
+// ga ionako baca.
+func usporediNiz(z Zadatak, n niz) (NizUvoza, error) {
+	nu := NizUvoza{Letva: z.Letva, Velicina: n.velicina, Vrsta: n.vrsta}
+	if len(n.redci) == 0 {
+		return nu, fmt.Errorf("u datoteci nema nijedne vrijednosti za %s, pa ništa nije zapisano", n.velicina)
+	}
+	r, err := arhiva.UsporediUpis(z.Koren, z.Sliv, z.Letva, z.Izvor, n.velicina, n.vrsta, n.redci)
+	nu.RazlikaUpisa = r
+	if err == nil {
+		return nu, nil
+	}
+	nu.Greska = err.Error()
+	if z.Probno || z.Zamijeni {
+		return nu, nil
+	}
+	return nu, fmt.Errorf("ništa nije zapisano, jer se zatečeni niz ne da pročitati do kraja: %w", err)
+}
+
+// opis je redak dnevnika o tome što je upis promijenio.
+func (n NizUvoza) opis(zamjena bool) string {
+	ime := n.Velicina + ", " + n.Vrsta
+	switch {
+	case !zamjena:
+		return fmt.Sprintf("%s: novih %d, promijenjenih %d, ostaje kako je bilo %d", ime, n.Novih, n.Promijenjenih, n.Ostaje())
+	case n.Greska != "":
+		return ime + ": zamjena; koliko vrijednosti nestaje ne zna se, jer se stari niz nije dao pročitati"
+	case n.Nestaje == 0:
+		return ime + ": zamjena, ne nestaje ništa"
+	}
+	return fmt.Sprintf("%s: zamjena, nestaje %d vrijednosti (%s)", ime, n.Nestaje, n.RazdobljeNestanka())
+}
+
+// RazdobljeNestanka je razdoblje iz kojeg bi zamjena odnijela vrijednosti.
+func (n NizUvoza) RazdobljeNestanka() string {
+	const dan = "02.01.2006."
+	return n.OdNestaje.In(models.Zagreb).Format(dan) + " – " + n.DoNestaje.In(models.Zagreb).Format(dan)
+}
