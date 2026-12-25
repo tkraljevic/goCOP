@@ -1,12 +1,14 @@
 package web
 
 import (
+	"io/fs"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"gocop/internal/models"
+	webassets "gocop/web"
 )
 
 func nizPrognoze(izdano time.Time, sati int) *PrognozaNiza {
@@ -116,6 +118,29 @@ func TestStranicaOcitanjaPokazujePrognozu(t *testing.T) {
 		"s prognozom", "68 %"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("stranica očitanja nema %q", want)
+		}
+	}
+}
+
+// Element .pokazivac je SVG <g>, koji nema svojstvo .hidden: postavljanje
+// pokazivac.hidden = false ne uklanja atribut hidden pa crta i točka ostaju
+// skrivene. Zato skripta mora koristiti removeAttribute/setAttribute.
+func TestPokazivacGrafaKoristiAtributHidden(t *testing.T) {
+	b, err := fs.ReadFile(webassets.Files, "static/js/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(b)
+	if strings.Contains(js, "pokazivac.hidden") {
+		t.Error("app.js koristi svojstvo pokazivac.hidden umjesto atributa na SVG elementu")
+	}
+	for _, want := range []string{
+		"pokazivac.removeAttribute('hidden')",
+		"pokazivac.setAttribute('hidden', '')",
+		"el.setAttribute('hidden', '')",
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("app.js nema %q", want)
 		}
 	}
 }

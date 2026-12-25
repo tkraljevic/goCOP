@@ -771,11 +771,21 @@ function renderMarkdown(md) {
 // nacrtane — sedamsto kružića bilo bi teška slika i nečitljiva crta — nego
 // stoje u data-tocke i skripta crta samo onu nad kojom je miš.
 (function () {
+  var slusaScroll = false;
+
+  function sakrijSvePokazivace() {
+    document.querySelectorAll('.graf-niza .pokazivac:not([hidden]), .graf-niza .graf-oblacic:not([hidden])').forEach(function (el) {
+      el.setAttribute('hidden', '');
+    });
+  }
+
   function postavi(box) {
+    if (box.dataset.pokazivacPostavljen) return;
     var svg = box.querySelector('svg');
     var oblacic = box.querySelector('.graf-oblacic');
     var pokazivac = box.querySelector('.pokazivac');
     if (!svg || !oblacic || !pokazivac) return;
+    box.dataset.pokazivacPostavljen = '1';
 
     // Prognoza se nastavlja na očitanja, pa pokazivač ide i preko nje: gledatelj
     // koji hoće znati koliko će biti u utorak u 6 h ne smije ostati bez odgovora
@@ -808,7 +818,7 @@ function renderMarkdown(md) {
       if (!r.width) return;
       var x = (ev.clientX - r.left) / r.width * vb.width;
       var t = najbliza(x);
-      pokazivac.hidden = false;
+      pokazivac.removeAttribute('hidden');
       vodilja.setAttribute('x1', t[0]);
       vodilja.setAttribute('x2', t[0]);
       biljeg.setAttribute('cx', t[0]);
@@ -834,7 +844,7 @@ function renderMarkdown(md) {
     }
 
     function sakrij() {
-      pokazivac.hidden = true;
+      pokazivac.setAttribute('hidden', '');
       oblacic.hidden = true;
     }
 
@@ -844,15 +854,103 @@ function renderMarkdown(md) {
     // stajati dok se stranica ne osvježi. Zato se sklanja i na kraj dodira.
     svg.addEventListener('touchend', sakrij);
     svg.addEventListener('touchcancel', sakrij);
-    window.addEventListener('scroll', sakrij, { passive: true });
+    if (!slusaScroll) {
+      slusaScroll = true;
+      window.addEventListener('scroll', sakrijSvePokazivace, { passive: true });
+    }
     svg.addEventListener('touchmove', function (ev) {
       if (ev.touches.length) pomak(ev.touches[0]);
     }, { passive: true });
-    svg.addEventListener('touchend', sakrij);
+  }
+
+  // Graf letve na stranici Prognoze: dohvaća se tek pri prvom otvaranju,
+  // pamti se kad se sakrije, a 7/30 dana mijenja samo graf te kartice.
+  function postaviGumbGrafa(gumb) {
+    var url = gumb.dataset.grafUrl;
+    var prostor = document.getElementById(gumb.getAttribute('aria-controls'));
+    if (!url || !prostor) return;
+    gumb.setAttribute('role', 'button');
+
+    var stanje = 'prazno'; // prazno | ucitava | ucitano | greska
+    var zahtjev = 0;
+    var pogled = '7';
+    var priblizi = false;
+
+    function oznaci(otvoren) {
+      gumb.setAttribute('aria-expanded', otvoren ? 'true' : 'false');
+      gumb.textContent = otvoren ? 'Sakrij graf' : 'Prikaži graf';
+    }
+
+    function ucitaj(noviPogled, novoPriblizi) {
+      var moj = ++zahtjev;
+      pogled = noviPogled || '7';
+      priblizi = !!novoPriblizi;
+      stanje = 'ucitava';
+      prostor.hidden = false;
+      prostor.innerHTML = '<p class="prog-graf-poruka" role="status">Učitavam graf…</p>';
+      oznaci(true);
+      var adresa = url + '?pogled=' + encodeURIComponent(pogled) + (priblizi ? '&priblizi=1' : '');
+      fetch(adresa, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
+        if (!r.ok || r.redirected) throw new Error('status');
+        return r.text();
+      }).then(function (html) {
+        if (moj !== zahtjev) return;
+        if (/<html\b|<!doctype/i.test(html)) throw new Error('stranica');
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        var izvadak = doc.body && doc.body.querySelector('[data-graf-izvadak]');
+        if (!izvadak) throw new Error('izvadak');
+        prostor.replaceChildren(document.adoptNode(izvadak));
+        stanje = 'ucitano';
+        prostor.querySelectorAll('.graf-niza').forEach(postavi);
+      }).catch(function () {
+        if (moj !== zahtjev) return;
+        stanje = 'greska';
+        prostor.hidden = false;
+        prostor.innerHTML = '<p class="prog-graf-poruka prog-graf-greska" role="alert">Graf se sada ne može učitati. Pokušaj ponovno.</p>';
+        oznaci(false);
+      });
+    }
+
+    function klik(ev) {
+      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      ev.preventDefault();
+      if (stanje === 'ucitano') {
+        var otvori = prostor.hidden;
+        prostor.hidden = !otvori;
+        oznaci(otvori);
+        return;
+      }
+      if (stanje === 'ucitava') {
+        zahtjev++;
+        stanje = 'prazno';
+        prostor.hidden = true;
+        oznaci(false);
+        return;
+      }
+      ucitaj(pogled, priblizi);
+    }
+
+    gumb.addEventListener('click', klik);
+    gumb.addEventListener('keydown', function (ev) {
+      if (ev.key === ' ') { klik(ev); }
+    });
+    prostor.addEventListener('click', function (ev) {
+      var a = ev.target.closest('.letva-razdoblje a[data-pogled], .letva-razdoblje a[data-priblizi]');
+      if (!a || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      ev.preventDefault();
+      if (a.dataset.priblizi !== undefined) {
+        ucitaj(pogled, a.dataset.priblizi === '1');
+        return;
+      }
+      var novi = a.dataset.pogled;
+      if (!novi || (stanje === 'ucitano' && a.getAttribute('aria-pressed') === 'true')) return;
+      ucitaj(novi, priblizi);
+    });
   }
 
   document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('.graf-niza').forEach(postavi);
+    document.querySelectorAll('.prog-graf-gumb').forEach(postaviGumbGrafa);
   });
 })();
 
