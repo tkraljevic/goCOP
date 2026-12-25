@@ -126,6 +126,46 @@ func TestRazlikePrijave(t *testing.T) {
 	}
 }
 
+// Fotografija prijave koja je u BP16 poslije uvoza zamijenjena ili maknuta
+// ispiše se među razlikama, a prijava ostaje kakva jest. Prije o tome nije
+// pisalo ništa. Fotografija koja samo nije stigla i dalje se dopuni.
+func TestRazlikeFotografijaPrijave(t *testing.T) {
+	ctx := context.Background()
+	osobe, racuni := osobeRazlika()
+	const osnova = `{"id":1,"status":"objavljeno","date_created":"2024-07-02T22:30:00Z","user_created":"u-1","vodocuvarsko_podrucje":"KARAŠICA SEKTOR",` +
+		`"naslov":"Odron","opis":"obala","slika_1":"s1","slika_2":"s2","slika_3":null}`
+	const razlika = "obavijest 1, Marko Markić, 3. 7. 2024.: fotografije"
+	for _, s := range []struct {
+		polje, vrijednost, razlika string
+		dopuna                     int
+	}{
+		{"slika_1", `"s9"`, razlika, 0},
+		{"slika_2", `null`, razlika, 0},
+		{"slika_3", `"s3"`, "", 1},
+	} {
+		baza, repo := bazaPrijava(t)
+		slika := probnaSlika(t, 8, 6)
+		deps := PrijaveDeps{Prijave: repo, Knjiga: ledger.New(baza, "cvor-b"), Korisnici: racuni, Podrucja: map[string]int{"KARAŠICA SEKTOR": 16},
+			Sektor: "B", Datoteka: func(context.Context, string, string) ([]byte, error) { return slika, nil }}
+		src := probniIzvor{zbirke: map[string][]json.RawMessage{"users": osobe, "obavijesti_sa_terena": raw(osnova)}}
+		if rep, err := RunPrijave(ctx, src, deps); err != nil || rep.Upisano != 1 || rep.Slika != 2 {
+			t.Fatalf("prvi uvoz: %+v, %v", rep, err)
+		}
+		verzija := brojVerzija(t, baza)
+		src.zbirke["obavijesti_sa_terena"] = izmijenjen(t, osnova, s.polje, s.vrijednost)
+		for _, suho := range []bool{true, false} {
+			deps.DryRun = suho
+			rep, err := RunPrijave(ctx, src, deps)
+			if err != nil || rep.Postoje != 1 || strings.Join(rep.Razlike, "\n") != s.razlika || len(rep.Dopune) != s.dopuna {
+				t.Errorf("%s %s, suho %v: razlike %q, dopune %q, %v", s.polje, s.vrijednost, suho, rep.Razlike, rep.Dopune, err)
+			}
+		}
+		if s.dopuna == 0 && brojVerzija(t, baza) != verzija {
+			t.Errorf("%s %s: uvoz je promijenio prijavu", s.polje, s.vrijednost)
+		}
+	}
+}
+
 // Očitanje koje je u BP16 premješteno na drugi objekt, ili mu je ispravljeno
 // ime onoga tko je očitao, ponovljeni uvoz ispiše.
 func TestRazlikeMjestaOcitanja(t *testing.T) {

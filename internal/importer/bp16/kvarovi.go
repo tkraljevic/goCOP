@@ -19,18 +19,24 @@ var krivaPolja = []string{models.PoljeKvar, models.PoljeSkok, models.PoljeVodost
 	models.PoljeIznadNajviseg, models.PoljeIspravakVodostaja}
 
 // krivoNaLetvi javlja da je vodostaj uređaja za trenutak očitanja rd u
-// goCOP-u označen kao kriv: odbačen je i o tome postoji zapis, ili je
-// očitanje uređaja ostalo bez vodostaja. Ručno očitanje nije vrijednost
-// uređaja, pa za njega to ne vrijedi.
-func (u *uvozOcitanja) krivoNaLetvi(letva string, rd *models.Reading, ranija []models.Reading) (bool, error) {
+// goCOP-u označen kao kriv: odbačen je i o tome postoji zapis. Samo očitanje
+// bez vodostaja nije dokaz, jer uređaj zna javiti samo temperaturu, kišu,
+// led ili protok. Ručno očitanje nije vrijednost uređaja, pa za njega to ne
+// vrijedi.
+func (u *uvozOcitanja) krivoNaLetvi(letva string, rd *models.Reading) (bool, error) {
 	if !sUredjaja(rd.Source) || !rd.HasLevel() {
 		return false, nil
 	}
-	if slices.ContainsFunc(ranija, func(r models.Reading) bool { return sUredjaja(r.Source) && !r.HasLevel() }) {
-		return true, nil
-	}
 	odbaceno, err := u.odbacenoNaLetvi(letva)
 	return odbaceno[rd.MeasuredAt.Unix()], err
+}
+
+// krivVodostaj javlja da zapis o odbačenom znači kriv vodostaj uređaja.
+// Nemoguća vrijednost iz same evidencije BP16 to ne znači: kad se ondje
+// ispravi, treba se upisati.
+func krivVodostaj(z models.OdbacenaVrijednost) bool {
+	izEvidencije := z.Izvor == models.ReadingOriginBP16 && (z.Polje == models.PoljeVodostaj || z.Polje == models.PoljeKota)
+	return slices.Contains(krivaPolja, z.Polje) && !izEvidencije
 }
 
 // odbacenoNaLetvi su trenuci za koje je vodostaj letve odbačen kao kriv.
@@ -45,7 +51,7 @@ func (u *uvozOcitanja) odbacenoNaLetvi(letva string) (map[int64]bool, error) {
 	}
 	trenuci := map[int64]bool{}
 	for _, z := range zapisi {
-		if slices.Contains(krivaPolja, z.Polje) {
+		if krivVodostaj(z) {
 			trenuci[z.Kad.Unix()] = true
 		}
 	}

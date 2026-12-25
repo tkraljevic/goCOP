@@ -86,14 +86,31 @@ func (u *uvozOcitanja) citajUvezeno() error {
 }
 
 // novo javlja treba li očitanje upisati i broji ono što ne treba: već
-// uvezeno, obrisano u goCOP-u i ono za čiji trenutak letva već ima očitanje
-func (u *uvozOcitanja) novo(rd *models.Reading, udjeli []udio) (bool, error) {
+// uvezeno, obrisano u goCOP-u, ono kojem je sve izvan raspona i ono za čiji
+// trenutak letva već ima očitanje
+func (u *uvozOcitanja) novo(rd *models.Reading, udjeli []udio, izvan nemoguce) (bool, error) {
+	if prije, err := u.uvezenoPrije(*rd, udjeli, izvan); err != nil || prije {
+		return false, err
+	}
+	if u.odbacen(rd, izvan) {
+		return false, nil
+	}
+	if rd.StructureID != "" {
+		return u.slobodanObjekt(rd, udjeli)
+	}
+	return u.slobodnaLetva(rd, udjeli[0])
+}
+
+// uvezenoPrije javlja da je zapis već uvezen, pa ga usporedi, ili da je
+// poslije uvoza u goCOP-u obrisan
+func (u *uvozOcitanja) uvezenoPrije(rd models.Reading, udjeli []udio, izvan nemoguce) (bool, error) {
 	if u.postojeca[rd.ID.String()] {
 		u.rep.Skipped++
 		for _, d := range udjeli {
 			d.redak.Postoji++
 		}
-		return false, u.usporedi(*rd, udjeli)
+		rd.Note = izvan.uzNapomenu(rd.Note)
+		return true, u.usporedi(rd, udjeli)
 	}
 	obrisano, err := obrisanoUKnjizi(u.ctx, u.deps.Knjiga, repository.EntityReadings, rd.ID.String())
 	if err != nil {
@@ -104,12 +121,8 @@ func (u *uvozOcitanja) novo(rd *models.Reading, udjeli []udio) (bool, error) {
 		for _, d := range udjeli {
 			d.redak.Obrisano++
 		}
-		return false, nil
 	}
-	if rd.StructureID != "" {
-		return u.slobodanObjekt(rd, udjeli)
-	}
-	return u.slobodnaLetva(rd, udjeli[0])
+	return obrisano, nil
 }
 
 // usporedi zapiše po čemu se već uvezeno očitanje razlikuje od evidencije
@@ -242,7 +255,7 @@ func (u *uvozOcitanja) naLetvi(letva string, rd *models.Reading) (mjesto, error)
 	if slices.ContainsFunc(u.obrisano[trenutakLetve{letva, rd.MeasuredAt.Unix()}], func(r models.Reading) bool { return zauzima(&r, rd) }) {
 		return mjesto{obrisano: true}, nil
 	}
-	krivo, err := u.krivoNaLetvi(letva, rd, ranija)
+	krivo, err := u.krivoNaLetvi(letva, rd)
 	return mjesto{krivo: krivo}, err
 }
 
@@ -260,11 +273,8 @@ func zauzima(ranije, rd *models.Reading) bool {
 func sUredjaja(izvor string) bool { return izvor != models.ReadingSourceManual }
 
 // zauzmi pamti trenutke letava koje uvoz upisuje, da ih drugi zapis iste
-// evidencije ne upiše opet. Zapis koji otpada zbog raspona ne zauzima ništa.
+// evidencije ne upiše opet.
 func (u *uvozOcitanja) zauzmi(rd models.Reading) {
-	if _, upisati := models.OcistiOcitanje(&rd, u.kote[rd.StationID], time.Now()); !upisati {
-		return
-	}
 	for _, druga := range []bool{false, true} {
 		letva, cm := u.letvaOcitanja(&rd, druga), *udio{druga: druga}.vodostaj(&rd)
 		if letva != "" && cm != nil {

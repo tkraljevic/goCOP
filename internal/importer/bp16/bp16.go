@@ -220,13 +220,13 @@ type Report struct {
 	// ObrisanoIzRegistra su letve i objekti koje je netko u goCOP-u obrisao;
 	// uvoz ih ne stvara opet, a njihova očitanja preskače
 	ObrisanoIzRegistra []string
-	// IzvanRaspona su vrijednosti izvan raspona ručnog upisa (Odluke (8. 10.
-	// 2026.), pitanje 21). Zapis s vodostajem izvan raspona ne upisuje se
-	// cijeli, kao u ručnom upisu, pa ga uvoz upiše kad se u evidenciji
-	// ispravi. Odbaceno su zapisi koji zato nisu upisani. Pregled ih broji
-	// isto kao uvoz.
-	IzvanRaspona int
-	Odbaceno     int
+	// IzvanRaspona su vrijednosti izvan raspona ručnog upisa, koje se ne
+	// upisuju. Ostatak zapisa se upiše, a Odbaceno su zapisi kojima bez tih
+	// vrijednosti ne ostane ništa ili im je nemoguće vrijeme. Njih uvoz
+	// upiše kad se u evidenciji isprave. IzvanRasponaZapisi ih sve nabraja.
+	IzvanRaspona       int
+	Odbaceno           int
+	IzvanRasponaZapisi []string
 	// BezLetve su vodostaji objekata koji se ne upisuju jer strana objekta u
 	// goCOP-u nema letvu, po objektu i strani. Dok ih ima, upis staje.
 	// Prazno su zapisi u kojima, i kad se takav vodostaj izuzme, nema ničega
@@ -686,7 +686,7 @@ func (r Report) opisRaspona() string {
 	if r.IzvanRaspona == 0 {
 		return ""
 	}
-	return fmt.Sprintf(", nije upisano zbog raspona %d (vrijednosti izvan raspona %d)", r.Odbaceno, r.IzvanRaspona)
+	return fmt.Sprintf(", nije upisano zbog raspona: vrijednosti %d, cijelih zapisa %d", r.IzvanRaspona, r.Odbaceno)
 }
 
 // Summary je jedan redak izvješća za dnevnik
