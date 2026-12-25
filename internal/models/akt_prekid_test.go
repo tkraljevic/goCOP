@@ -88,3 +88,35 @@ func TestRecenicaIzvanSnageViseAkata(t *testing.T) {
 		}
 	}
 }
+
+// Akt o uspostavi prekinuli su akti koji su ukinuli baš njegov stadij, na
+// bilo kojoj njegovoj dionici, a ne oni koji su prekinuli kasniju obranu
+func TestPrekidiAkta(t *testing.T) {
+	ponisten := aktNaDionicama("p0", AktPrekid, 2, 9, "P.1.1")
+	ponisten.Storno = &StornoAkta{Razlog: "prerano"}
+	akti := []Akt{
+		aktNaDionicama("u1", AktUspostava, 1, 8, "P.1.1", "P.1.2", "P.1.3"),
+		ponisten,
+		aktNaDionicama("p2", AktPrekid, 4, 11, "P.1.1"),
+		aktNaDionicama("p1", AktPrekid, 3, 10, "P.1.2", "P.1.3"),
+		aktNaDionicama("u2", AktUspostava, 5, 12, "P.1.1"),
+		aktNaDionicama("p3", AktPrekid, 6, 13, "P.1.1"),
+	}
+	oznake := func(id string) string {
+		for _, a := range akti {
+			if a.ID == id {
+				if p := PrekidiAkta(akti, a); len(p) > 1 {
+					return OznakeAkata(p)
+				} else if len(p) == 1 {
+					return p[0].Oznaka()
+				}
+			}
+		}
+		return ""
+	}
+	for id, zeli := range map[string]string{"u1": "P-3/2026 i P-4/2026", "u2": "P-6/2026", "p0": "", "p3": ""} {
+		if ima := oznake(id); ima != zeli {
+			t.Errorf("%s prekinut aktima %q, želim %q", id, ima, zeli)
+		}
+	}
+}

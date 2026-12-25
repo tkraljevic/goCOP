@@ -31,6 +31,33 @@ func TrajePoAktu(akti []Akt) map[string][]string {
 	return out
 }
 
+// PrekidiAkta su ovjereni akti koji su na dionicama akta o uspostavi u
+// prekinuli stadij koji je on proglasio, svaki jednom, redom kojim stupaju na
+// snagu. Koji akt prekid navodi u tekstu nije važno.
+func PrekidiAkta(akti []Akt, u Akt) []Akt {
+	var out []Akt
+	for _, dionica := range u.Sifre() {
+		if p, ima := prekidNaDionici(redomAkata(akti, dionica), u.ID); ima && !slices.ContainsFunc(out, func(a Akt) bool { return a.ID == p.ID }) {
+			out = append(out, p)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Akt) int { return a.Vrijedi.Compare(b.Vrijedi) })
+	return out
+}
+
+// prekidNaDionici je akt iz slijeda jedne dionice koji je prekinuo stadij što
+// ga je proglasio akt id
+func prekidNaDionici(redom []Akt, id string) (Akt, bool) {
+	var s StanjeObrane
+	for _, a := range redom {
+		trajao := s.Vrh().AktID == id
+		if s.primijeni(a) == "" && a.Radnja == AktPrekid && trajao {
+			return a, true
+		}
+	}
+	return Akt{}, false
+}
+
 // UPrekidu javlja stavlja li prekid izvan snage akt o uspostavi u, kojem
 // stadij još traje na dionicama traje: mora obuhvatiti barem jednu od njih
 func UPrekidu(u Akt, traje []string, prekid Akt) (AktUPrekidu, bool) {
@@ -78,6 +105,15 @@ func (a AktUPrekidu) opis() string {
 		return t + " za dionicu " + a.ZaDionice[0]
 	}
 	return t + " za dionice " + nabrojiI(a.ZaDionice)
+}
+
+// OznakeAkata nabraja oznake barem dvaju akata: „P-1/2026 i P-2/2026”
+func OznakeAkata(akti []Akt) string {
+	oznake := make([]string, 0, len(akti))
+	for _, a := range akti {
+		oznake = append(oznake, a.Oznaka())
+	}
+	return nabrojiI(oznake)
 }
 
 // nabrojiI nabraja barem dva člana: „A i B”, „A, B i C”

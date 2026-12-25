@@ -143,3 +143,42 @@ func TestAktiZaPrekidNajvise(t *testing.T) {
 		t.Errorf("drugi stadij: %d akata (%v)", len(za), err)
 	}
 }
+
+// Akt koji više ne traje nema dionica za prekid, a razlog kaže zašto
+func TestZastoAktNeTraje(t *testing.T) {
+	o := novaOkolinaAkta(t)
+	ctx := context.Background()
+	sat := time.Now().Add(-9 * time.Hour).Truncate(time.Minute)
+	zasto := func(id string) string {
+		t.Helper()
+		dionice, err := o.akti.DioniceZaPrekid(ctx, id)
+		if err == nil || len(dionice) != 0 {
+			t.Fatalf("akt ne traje, a nudi se %v (%v)", dionice, err)
+		}
+		return err.Error()
+	}
+	u := o.aktZaDionice(t, models.AktUspostava, sat, "", "P.1.1", "P.1.2")
+	p1 := o.aktZaDionice(t, models.AktPrekid, sat.Add(time.Hour), "", "P.1.1", "P.1.2")
+	if z := zasto(u.ID); z != "akt "+u.Oznaka()+" već je prekinut aktom "+p1.Oznaka() {
+		t.Error(z)
+	}
+	u2 := o.aktZaDionice(t, models.AktUspostava, sat.Add(2*time.Hour), "", "P.1.1", "P.1.2")
+	p2 := o.aktZaDionice(t, models.AktPrekid, sat.Add(3*time.Hour), "", "P.1.1")
+	p3 := o.aktZaDionice(t, models.AktPrekid, sat.Add(4*time.Hour), "", "P.1.2")
+	if z := zasto(u2.ID); z != "akt "+u2.Oznaka()+" već je prekinut aktima "+p2.Oznaka()+" i "+p3.Oznaka() {
+		t.Error(z)
+	}
+	if z := zasto(p3.ID); z != "akt "+p3.Oznaka()+" nije proglasio stadij koji se može prekinuti" {
+		t.Error(z)
+	}
+	u3 := o.aktZaDionice(t, models.AktUspostava, sat.Add(5*time.Hour), "", "P.1.1")
+	if _, _, err := o.akti.Storniraj(ctx, o.ovlasti, o.rukovod, u3.ID, "proglašeno prerano"); err != nil {
+		t.Fatal(err)
+	}
+	if z := zasto(u3.ID); z != "akt "+u3.Oznaka()+" je poništen" {
+		t.Error(z)
+	}
+	if z := zasto("nema-ga"); z != "odabrani akt nije među ovjerenim aktima" {
+		t.Error(z)
+	}
+}

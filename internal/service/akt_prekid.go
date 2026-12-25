@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -95,8 +96,36 @@ func (s *AktService) AktiZaPrekid(ctx context.Context, stationID string, stupanj
 }
 
 // DioniceZaPrekid su dionice akta o uspostavi na kojima njegov stadij još
-// traje; njih obrazac otvoren s „Prekini” označi. Prazno kad ih nema.
+// traje; njih obrazac otvoren s „Prekini” označi. Kad ih nema, greška kaže
+// zašto: akt je već prekinut i kojim aktom, poništen je ili nije ovjeren.
 func (s *AktService) DioniceZaPrekid(ctx context.Context, aktID string) ([]string, error) {
 	n, err := s.aktiNaSnazi(ctx)
-	return n.traje[aktID], err
+	if err != nil {
+		return nil, fmt.Errorf("ovjereni akti nisu pročitani (%w)", err)
+	}
+	if dionice := n.traje[aktID]; len(dionice) > 0 {
+		return dionice, nil
+	}
+	return nil, n.zastoNeTraje(aktID)
+}
+
+// zastoNeTraje kaže zašto stadij koji je proglasio akt više ne traje ni na
+// jednoj dionici
+func (n naSnazi) zastoNeTraje(aktID string) error {
+	i := slices.IndexFunc(n.ovjereni, func(a models.Akt) bool { return a.ID == aktID })
+	if i < 0 {
+		return errors.New("odabrani akt nije među ovjerenim aktima")
+	}
+	a := n.ovjereni[i]
+	if a.Storniran() {
+		return fmt.Errorf("akt %s je poništen", a.Oznaka())
+	}
+	prekidi := models.PrekidiAkta(n.ovjereni, a)
+	switch len(prekidi) {
+	case 0:
+		return fmt.Errorf("akt %s nije proglasio stadij koji se može prekinuti", a.Oznaka())
+	case 1:
+		return fmt.Errorf("akt %s već je prekinut aktom %s", a.Oznaka(), prekidi[0].Oznaka())
+	}
+	return fmt.Errorf("akt %s već je prekinut aktima %s", a.Oznaka(), models.OznakeAkata(prekidi))
 }

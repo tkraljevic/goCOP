@@ -98,6 +98,12 @@ function pokreni() {
     odgovor = true;
     gumb.klik();
     jednako("upisano je zaboravljeno, a stranica se otvara bez greške", [spremljeno.size, otvoreno], [0, "/prijave/a/uredi?za=1"]);
+    const poslan = nacrt("a"), vracen = nacrt("a");
+    otvori("/prijave/a/uredi", "pero", [poslan.f]);
+    upisi(poslan);
+    vracen.f.getAttribute = (a) => ({ action: "/prijave", "data-prazan": "/prijave/nova?vrsta=x" })[a] || null;
+    otvori("/prijave/a/uredi?naslov=y&error=x", "pero", [vracen.f])[1].klik();
+    jednako("obrazac koji vraća i poslužitelj otvara se prazan", [spremljeno.size, otvoreno], [0, "/prijave/nova?vrsta=x"]);
   });
   proba("isti obrazac dvaput na stranici", () => {
     const uzak = nacrt("a"), sirok = nacrt("a");

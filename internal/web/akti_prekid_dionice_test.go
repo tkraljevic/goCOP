@@ -15,7 +15,8 @@ import (
 )
 
 // Obrazac otvoren s „Prekini” označi samo dionice na kojima akt još traje.
-// Bez odabranog akta označene su sve, a povratak na obrazac zadrži izbor.
+// Bez odabranog akta označene su sve, uz akt koji se ne nađe nijedna, a
+// povratak na obrazac zadrži izbor.
 func TestPrekiniOznaciDioniceKojeTraju(t *testing.T) {
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "prekini.db"))
 	if err != nil {
@@ -43,12 +44,13 @@ func TestPrekiniOznaciDioniceKojeTraju(t *testing.T) {
 	}{
 		"Prekini uz akt": {url.Values{"prekida_akt_id": {"u1"}}, false, true},
 		"bez akta":       {url.Values{}, true, true},
-		"nepoznat akt":   {url.Values{"prekida_akt_id": {"nema-ga"}}, true, true},
-		"zadržan unos":   {url.Values{"prekida_akt_id": {"u1"}, "potvrdi": {"vrijedi"}, "dionica": {"P.1.1"}}, true, false},
-		"ništa označeno": {url.Values{"prekida_akt_id": {"u1"}, "potvrdi": {"vrijedi"}}, false, false},
+		"nepoznat akt":   {url.Values{"prekida_akt_id": {"nema-ga"}}, false, false},
+		"zadržan unos":   {url.Values{"prekida_akt_id": {"u1"}, "vraceno": {"1"}, "dionica": {"P.1.1"}}, true, false},
+		"ništa označeno": {url.Values{"prekida_akt_id": {"u1"}, "vraceno": {"1"}}, false, false},
 	} {
-		u := unosObrasca(z.q)
-		oznaciDioniceZaPrekid(ctx, s, &u)
+		data := AktiPageData{Unos: unosObrasca(z.q)}
+		pocetneDionice(ctx, s, "", &data)
+		u := data.Unos
 		if u.ImaDionicu("P.1.1") != z.prva || u.ImaDionicu("P.1.2") != z.druga {
 			t.Errorf("%s: označene dionice %v %v, želim %v %v", ime, u.ImaDionicu("P.1.1"), u.ImaDionicu("P.1.2"), z.prva, z.druga)
 		}
