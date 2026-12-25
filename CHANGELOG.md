@@ -69,8 +69,7 @@ pročitati.
 - **Graf letve.** Prognoza na grafu ista je kao u tablici i dok letva kasni s
   mjerenjem.
 - **Popis računala.** U Stanju razmjene vidi se i računalo primljeno na daljinu.
-  Naziv upiše samo, nakon prvih razmjena. Ponovno uparivanje ne briše naziv
-  koji je računalo već imalo.
+  Ponovno uparivanje ne briše naziv koji je računalo već imalo.
 - **Povijest izmjena.** Tako se sad u cijelom programu i Pomoći zove ono što je
   prije bilo „knjiga verzija”, a gumb za sažimanje zove se „Sažmi povijest”.
 
