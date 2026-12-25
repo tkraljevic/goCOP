@@ -20,12 +20,13 @@ type zapisRegistra struct{ id, naziv string }
 
 // popisNaziva traži zapis registra po nazivu
 type popisNaziva struct {
+	nazivi     map[string]string          // po oznaci
 	puni       map[string]zapisRegistra   // naziv s pojašnjenjem iz zagrade
 	bezZagrade map[string][]zapisRegistra // naziv bez zagrade
 }
 
 func noviPopisNaziva() popisNaziva {
-	return popisNaziva{puni: map[string]zapisRegistra{}, bezZagrade: map[string][]zapisRegistra{}}
+	return popisNaziva{nazivi: map[string]string{}, puni: map[string]zapisRegistra{}, bezZagrade: map[string][]zapisRegistra{}}
 }
 
 // pojasnjenje je tekst iz zagrade u nazivu, za usporedbu
@@ -40,7 +41,7 @@ func puniKljuc(naziv string) string {
 }
 
 func (p popisNaziva) dodaj(z zapisRegistra) {
-	p.puni[puniKljuc(z.naziv)] = z
+	p.nazivi[z.id], p.puni[puniKljuc(z.naziv)] = z.naziv, z
 	k := ugovor.MatchKey(z.naziv)
 	p.bezZagrade[k] = append(p.bezZagrade[k], z)
 }

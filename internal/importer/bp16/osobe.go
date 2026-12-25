@@ -25,7 +25,8 @@ type osobeBP16 struct {
 	izvorno   map[string]string // ime kako piše u BP16, po oznaci
 	ponovljen map[string]bool   // ime koje u BP16 nosi više osoba
 	racuni    map[string]KorisnikUvoza
-	spojeni   map[string]bool // imena koja se s računom ne podudaraju do slova
+	poRacunu  map[string]KorisnikUvoza // računi po oznaci
+	spojeni   map[string]bool          // imena koja se s računom ne podudaraju do slova
 }
 
 // urediIme svodi ime na oblik za usporedbu: jedan razmak između riječi, a
@@ -51,7 +52,10 @@ func racuniPoImenu(racuni map[string]KorisnikUvoza) map[string]KorisnikUvoza {
 // osobeIz čita osobe iz provjerenih zbirki
 func osobeIz(zbirke procitano, racuni map[string]KorisnikUvoza) osobeBP16 {
 	o := osobeBP16{imena: map[string]string{}, izvorno: map[string]string{}, ponovljen: map[string]bool{},
-		racuni: racuniPoImenu(racuni), spojeni: map[string]bool{}}
+		racuni: racuniPoImenu(racuni), poRacunu: map[string]KorisnikUvoza{}, spojeni: map[string]bool{}}
+	for _, k := range racuni {
+		o.poRacunu[k.ID] = k
+	}
 	vidjeno := map[string]bool{}
 	for _, k := range redovi[userRow](zbirke, zbirkaKorisnika) {
 		izvorno := strings.TrimSpace(k.FirstName + " " + k.LastName)

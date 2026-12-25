@@ -23,8 +23,10 @@ type postojeciDnevnik struct {
 	brojUpisa int // najveći zauzeti broj upisa
 }
 
-// citajDnevnik čita dnevnik s brojevima i oznakama listova i upisa
-func citajDnevnik(ctx context.Context, repo *repository.JournalRepository, id string) (postojeciDnevnik, error) {
+// citajDnevnik čita dnevnik s brojevima i oznakama listova i upisa, i
+// zadane upise koji su preneseni u drugi dnevnik: kad se u BP16 ispravi
+// godina zapisa, on ostaje ondje gdje je upisan
+func citajDnevnik(ctx context.Context, repo *repository.JournalRepository, id string, zapisi []string) (postojeciDnevnik, error) {
 	p := postojeciDnevnik{listovi: map[string]bool{}, potvrdeni: map[string]int{}, upisi: map[string]models.JournalEntry{}}
 	var err error
 	if p.dnevnik, err = repo.GetJournal(ctx, id); err != nil {
@@ -47,26 +49,49 @@ func citajDnevnik(ctx context.Context, repo *repository.JournalRepository, id st
 	for _, u := range upisi {
 		p.upisi[u.ID], p.brojUpisa = u, max(p.brojUpisa, u.Number)
 	}
-	return p, nil
+	return p, p.dodajIzDrugih(ctx, repo, zapisi)
+}
+
+// dodajIzDrugih dodaje upise koji su preneseni u drugi dnevnik
+func (p postojeciDnevnik) dodajIzDrugih(ctx context.Context, repo *repository.JournalRepository, zapisi []string) error {
+	for _, id := range zapisi {
+		if _, ovdje := p.upisi[id]; ovdje {
+			continue
+		}
+		e, err := repo.GetEntry(ctx, id)
+		if err != nil {
+			return fmt.Errorf("čitanje upisa dnevnika: %w", err)
+		}
+		if e != nil {
+			p.upisi[id] = *e
+		}
+	}
+	return nil
 }
 
 // uvozDnevnika dopisuje u jedan dnevnik (program i godina) listove i upise
 // kojih u njemu nema. Novi list i upis dobivaju broj iza zadnjeg zauzetog,
 // pa se brojevi ne ponavljaju ni kad datoteka nosi samo dio godine.
 type uvozDnevnika struct {
-	ctx     context.Context
-	deps    JournalDeps
-	rep     *JournalReport
-	dnevnik models.Journal
-	postoji postojeciDnevnik
-	list    *models.JournalSheet // list na koji ide sljedeći upis
-	obrisan bool                 // dnevnik je u goCOP-u obrisan
+	ctx      context.Context
+	deps     JournalDeps
+	rep      *JournalReport
+	lokacije *lokacijeRadova
+	dnevnik  models.Journal
+	postoji  postojeciDnevnik
+	list     *models.JournalSheet // list na koji ide sljedeći upis
+	obrisan  bool                 // dnevnik je u goCOP-u obrisan
 }
 
 // noviUvozDnevnika čita što dnevnik j već ima. Dnevnik obrisan u goCOP-u
 // izvješće navodi, a uvoz ga ne vraća.
-func noviUvozDnevnika(ctx context.Context, deps JournalDeps, rep *JournalReport, j models.Journal) (*uvozDnevnika, error) {
-	u := &uvozDnevnika{ctx: ctx, deps: deps, rep: rep, dnevnik: j}
+func noviUvozDnevnika(l *lokacijeRadova, j models.Journal, zbirka string, zapisi []evRow) (*uvozDnevnika, error) {
+	ctx, deps, rep := l.ctx, l.deps, l.rep
+	u := &uvozDnevnika{ctx: ctx, deps: deps, rep: rep, lokacije: l, dnevnik: j}
+	oznake := make([]string, 0, len(zapisi))
+	for _, r := range zapisi {
+		oznake = append(oznake, oznakaUpisa(zbirka, r.ID))
+	}
 	var err error
 	if u.obrisan, err = obrisanoUKnjizi(ctx, deps.Knjiga, repository.EntityJournals, j.ID); err != nil {
 		return u, err
@@ -75,7 +100,7 @@ func noviUvozDnevnika(ctx context.Context, deps JournalDeps, rep *JournalReport,
 		rep.Obrisano = append(rep.Obrisano, "dnevnik "+j.Title)
 		return u, nil
 	}
-	u.postoji, err = citajDnevnik(ctx, deps.Journals, j.ID)
+	u.postoji, err = citajDnevnik(ctx, deps.Journals, j.ID, oznake)
 	return u, err
 }
 
@@ -94,10 +119,14 @@ func (u *uvozDnevnika) razdobljeNovih(zbirka string, zapisi []evRow) (od, do tim
 	return od, do, ima
 }
 
-// spremiZaglavlje upisuje nov dnevnik. Postojećem samo produlji razdoblje
-// kad novi upisi izlaze iz njega, a ostalo na naslovnici ne dira.
+// spremiZaglavlje upisuje nov dnevnik, ako u njega ima što doći. Postojećem
+// samo produlji razdoblje kad novi upisi izlaze iz njega, a ostalo na
+// naslovnici ne dira.
 func (u *uvozDnevnika) spremiZaglavlje(od, do time.Time, imaNovih bool) error {
 	j := u.postoji.dnevnik
+	if j == nil && !imaNovih {
+		return nil
+	}
 	if j == nil {
 		u.rep.Journals++
 		u.dnevnik.StartedAt, u.dnevnik.EndedAt = &od, &do
@@ -167,26 +196,24 @@ func (u *uvozDnevnika) osigurajList() error {
 
 // preskoci javlja da zapis evidencije ne treba upisati: već je u dnevniku ili
 // bi išao na potvrđen list
-func (u *uvozDnevnika) preskoci(id string, r evRow) bool {
-	return u.vecPostoji(id, r) || u.naPotvrdenList(r)
+func (u *uvozDnevnika) preskoci(id string, r evRow, upisivac string) (bool, error) {
+	postoji, err := u.vecPostoji(id, r, upisivac)
+	return postoji || err != nil || u.naPotvrdenList(r), err
 }
 
 // vecPostoji javlja je li upis evidencije već u dnevniku, broji ga i zapiše
 // po čemu se razlikuje od evidencije
-func (u *uvozDnevnika) vecPostoji(id string, r evRow) bool {
+func (u *uvozDnevnika) vecPostoji(id string, r evRow, upisivac string) (bool, error) {
 	e, postoji := u.postoji.upisi[id]
 	if !postoji {
-		return false
+		return false, nil
 	}
 	u.rep.PostojiUpisa++
-	if razlika := drugacije([]polje{
-		{"dan", r.Datum, e.Date.In(models.Zagreb).Format("2006-01-02")},
-		{"tekst", tekstPolja(r.Upis), e.Text},
-		{"mjesto", tekstPolja(r.Lokacija), e.Place},
-	}); razlika != "" {
+	razlika, err := u.razlikeUpisa(r, upisivac, e)
+	if razlika != "" {
 		u.rep.Razlike = append(u.rep.Razlike, fmt.Sprintf("%s, upis %d (u BP16 zapis %d od %s): %s", u.dnevnik.Title, e.Number, r.ID, r.Datum, razlika))
 	}
-	return true
+	return true, err
 }
 
 // potvrdenList je list s potvrdom izvođača i nadzora i zapisi evidencije koji

@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"gocop/internal/ledger"
@@ -40,31 +38,6 @@ func obrisanoUKnjizi(ctx context.Context, knjiga Knjiga, entitet, oznaka string)
 	return v.Archived, nil
 }
 
-// polje je jedan podatak zapisa kako stoji u BP16 i u goCOP-u
-type polje struct{ naziv, bp16, gocop string }
-
-// opisRazlike nabraja polja koja se razlikuju; prazan kad razlike nema
-func opisRazlike(polja []polje) string {
-	var out []string
-	for _, p := range polja {
-		if p.bp16 != p.gocop {
-			out = append(out, fmt.Sprintf("%s BP16 %s, goCOP %s", p.naziv, iliCrtica(p.bp16), iliCrtica(p.gocop)))
-		}
-	}
-	return strings.Join(out, "; ")
-}
-
-// drugacije su nazivi polja koja se razlikuju, za zapise s dugim tekstom
-func drugacije(polja []polje) string {
-	var out []string
-	for _, p := range polja {
-		if p.bp16 != p.gocop {
-			out = append(out, p.naziv)
-		}
-	}
-	return strings.Join(out, ", ")
-}
-
 // akoIma je dio sažetka koji se piše samo kad je broj veći od nule
 func akoIma(tekst string, n int) string {
 	if n == 0 {
@@ -72,26 +45,6 @@ func akoIma(tekst string, n int) string {
 	}
 	return fmt.Sprintf(tekst, n)
 }
-
-func iliCrtica(s string) string {
-	if s == "" {
-		return "–"
-	}
-	return s
-}
-
-func tekstBroja(n *int) string {
-	if n == nil {
-		return ""
-	}
-	return strconv.Itoa(*n)
-}
-
-// tekstTrenutka je „10. 5. 2025. 07:00” po našem vremenu
-func tekstTrenutka(t time.Time) string { return t.In(models.Zagreb).Format("2. 1. 2006. 15:04") }
-
-// tekstDana je „10. 5. 2025.” po našem vremenu
-func tekstDana(t time.Time) string { return t.In(models.Zagreb).Format("2. 1. 2006.") }
 
 // poljaOcitanja su podaci očitanja koje evidencija nosi, iz BP16 i iz goCOP-a
 func poljaOcitanja(b, g *models.Reading) []polje {
@@ -105,6 +58,7 @@ func poljaOcitanja(b, g *models.Reading) []polje {
 		{"sati 2. agregata", tekstBroja(b.AgHours2), tekstBroja(g.AgHours2)},
 		{"sati 3. agregata", tekstBroja(b.AgHours3), tekstBroja(g.AgHours3)},
 		{"napomena", b.Note, g.Note},
+		{"očitao", b.Observer, g.Observer},
 	}
 }
 
@@ -166,7 +120,7 @@ func (u *uvozOcitanja) usporedi(rd models.Reading, udjeli []udio) error {
 	}
 	naziv, kad := u.nazivOcitanja(&rd), tekstTrenutka(rd.MeasuredAt)
 	err = u.zanemariBezMjesta(&rd, g, udjeli)
-	if opis := opisRazlike(poljaOcitanja(&rd, g)); err == nil && opis != "" {
+	if opis := opisRazlike(append(poljaOcitanja(&rd, g), u.mjestoOcitanja(&rd, g))); err == nil && opis != "" {
 		u.rep.Razlike = append(u.rep.Razlike, naziv+", "+kad+": "+opis)
 	}
 	return err

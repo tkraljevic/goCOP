@@ -349,16 +349,6 @@ func odgovorObilaska(o obilazakRow) string {
 	return models.ObjasnjenjeBezOdgovora
 }
 
-// poljaObilaska su tekstovi i vrijeme obilaska, iz BP16 i iz goCOP-a
-func poljaObilaska(o obilazakRow, z *models.Zadatak) []polje {
-	return []polje{
-		{"zadatak", sredi(o.Opis), z.Tekst},
-		{"odgovor", odgovorObilaska(o), z.Obavljeno},
-		{"početak", sat(o.VrijemeOd), z.Od},
-		{"svršetak", sat(o.VrijemeDo), z.Do},
-	}
-}
-
 // prenesi upisuje nov obilazak: fotografije, list dana i zadatak. Suhi
 // prolaz samo broji.
 func (u *uvozObilazaka) prenesi(ctx context.Context, o obilazakRow, k KorisnikUvoza, z *models.Zadatak, l *models.VodocuvarskiList) error {
@@ -481,9 +471,9 @@ func staviFotografije(l *models.VodocuvarskiList, prilozi []models.PrilogLista) 
 // (Odluke (13. 10. 2026.)). Zadatak ostaje kakav jest.
 func (u *uvozObilazaka) dopuni(ctx context.Context, o obilazakRow, izvor string, z *models.Zadatak) error {
 	u.rep.Postoje++
-	ime := u.osobe.imena[o.Dodijeljeno]
+	ime := u.osobe.imeNaZapisu(o.Dodijeljeno, z.UserID)
 	u.rep.osobe.redak(ime, z.AreaID).Postoji++
-	if r := drugacije(poljaObilaska(o, z)); r != "" {
+	if r := u.razlikeObilaska(o, z); r != "" {
 		u.rep.Razlike = append(u.rep.Razlike, fmt.Sprintf("obilazak %d, %s, %s: %s", o.ID, ime, o.Datum, r))
 	}
 	l, err := u.listObilaska(ctx, o, z)

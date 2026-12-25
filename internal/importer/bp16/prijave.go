@@ -293,8 +293,8 @@ func (u *uvozPrijava) osobaIPodrucje(o obavijestRow) (KorisnikUvoza, int, bool) 
 		u.rep.Nepoznati[razlog]++
 		return k, 0, false
 	}
-	area, ok := u.deps.Podrucja[strings.ToUpper(strings.TrimSpace(o.Podrucje))]
-	if !ok {
+	area := u.deps.podrucje(o)
+	if area == 0 {
 		u.rep.BezPodrucja++
 		u.rep.Nepoznati["vodočuvarsko područje „"+o.Podrucje+"”, ne zna se branjeno područje"]++
 		return k, 0, false
@@ -302,31 +302,15 @@ func (u *uvozPrijava) osobaIPodrucje(o obavijestRow) (KorisnikUvoza, int, bool) 
 	return k, area, true
 }
 
+// podrucje je branjeno područje obavijesti po vodočuvarskom području; 0 kad
+// se ne zna
+func (d PrijaveDeps) podrucje(o obavijestRow) int {
+	return d.Podrucja[strings.ToUpper(strings.TrimSpace(o.Podrucje))]
+}
+
 // oznakaPrijave je oznaka prenesene prijave, izvedena iz izvora
 func oznakaPrijave(izvor string) string {
 	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("gocop/"+izvor)).String()
-}
-
-// poljaPrijave su podaci prijave kako bi ih uvoz upisao sada i kako stoje u
-// goCOP-u
-func poljaPrijave(b, g *models.PrijavaSTerena) []polje {
-	return []polje{
-		{"stanje", b.Status, g.Status},
-		{"vrsta", b.Vrsta, g.Vrsta},
-		{"naslov", b.Naslov, g.Naslov},
-		{"opis", b.Opis, g.Opis},
-		{"element", b.Element, g.Element},
-		{"važnost", b.Vaznost, g.Vaznost},
-	}
-}
-
-// usporedi zapiše po čemu se prenesena prijava razlikuje od obavijesti
-func (u *uvozPrijava) usporedi(o obavijestRow, izvor string, p *models.PrijavaSTerena) {
-	b := novaPrijava(o, izvor, KorisnikUvoza{}, 0, o.kad, u.deps)
-	b.Status = statusObavijesti(o.Status)
-	if r := drugacije(poljaPrijave(b, p)); r != "" {
-		u.rep.Razlike = append(u.rep.Razlike, fmt.Sprintf("obavijest %d, %s, %s: %s", o.ID, p.Ime, tekstDana(p.Datum), r))
-	}
 }
 
 // novaPrijava je rekonstruirana prijava s podacima obavijesti; oznaka je
@@ -622,7 +606,9 @@ func (u *uvozPrijava) izvornik(p *models.PrijavaSTerena, slike []slikaUvoza, ske
 func (u *uvozPrijava) dopuni(ctx context.Context, o obavijestRow, izvor string, p *models.PrijavaSTerena) error {
 	u.rep.Postoje++
 	u.rep.osobe.redak(p.Ime, p.AreaID).Postoji++
-	u.usporedi(o, izvor, p)
+	if r := u.razlikePrijave(o, izvor, p); r != "" {
+		u.rep.Razlike = append(u.rep.Razlike, fmt.Sprintf("obavijest %d, %s, %s: %s", o.ID, p.Ime, tekstDana(p.Datum), r))
+	}
 	if !u.trebaDopunu(o, izvor, p) {
 		return nil
 	}

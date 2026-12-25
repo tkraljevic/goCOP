@@ -333,7 +333,7 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 				Investor: "Hrvatske vode, Ulica grada Vukovara 220, 10000 Zagreb",
 				Notes:    "Rekonstrukcija iz evidencije radova app.bp16.xyz. Stvarni listovi dnevnika vođeni su u Excelu i ovjereni; ovaj dnevnik služi samo kao primjer.",
 			}
-			u, err := noviUvozDnevnika(ctx, deps, &rep, j)
+			u, err := noviUvozDnevnika(lokacije, j, prog.collection, byYear[y])
 			if err != nil {
 				return rep, err
 			}
@@ -389,7 +389,12 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 				}
 				// postojeći upis se ne dira, a zauzima mjesto na svom listu
 				entryID := oznakaUpisa(prog.collection, r.ID)
-				if u.preskoci(entryID, r) {
+				name := upisivac(user)
+				preskoci, err := u.preskoci(entryID, r, name)
+				if err != nil {
+					return rep, err
+				}
+				if preskoci {
 					continue
 				}
 				if side == models.EntrySideSupervisor {
@@ -409,10 +414,6 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 				text := ""
 				if r.Upis != nil {
 					text = strings.TrimSpace(*r.Upis)
-				}
-				name := strings.TrimSpace(user.FirstName + " " + user.LastName)
-				if name == "" {
-					name = "nepoznat upisivač"
 				}
 				created := u.list.Date.Add(7 * time.Hour).UTC()
 				if r.DateCreated != nil {
@@ -435,6 +436,14 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 		}
 	}
 	return rep, nil
+}
+
+// upisivac je ime osobe koja je zapis upisala u staru evidenciju
+func upisivac(u userRow) string {
+	if ime := strings.TrimSpace(u.FirstName + " " + u.LastName); ime != "" {
+		return ime
+	}
+	return "nepoznat upisivač"
 }
 
 // vodeUpisa zamjenjuje u zapisima oznaku stavke oznakom vode: zapis pokazuje
