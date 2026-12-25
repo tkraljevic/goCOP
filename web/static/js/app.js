@@ -368,16 +368,20 @@ function initZadrziUpisano() {
 // Na „Natrag” preglednik sam vrati ranije upisani tekst u svježe otvoren
 // dnevni list, a polje napisano, po kojem se vidi je li na listu u međuvremenu
 // spremljen drugi tekst, ostane novo. Tada se isprazni, pa program taj drugi
-// tekst pokaže umjesto da ga prepiše.
+// tekst pokaže umjesto da ga prepiše. Gleda se jednom, prije prvog dodira ili
+// tipke: dok se učitavaju karta i slike, osoba već može pisati, a to nije
+// vraćeni tekst.
 function initTekstIzPreglednika() {
   document.querySelectorAll("form.vodocuvar-obrazac").forEach((f) => {
     const napisano = Array.from(f.elements).find((p) => p.name === "napisano");
-    if (!napisano || f.dataset.vraceno) return;
+    if (!napisano || f.dataset.vraceno || f.dataset.pregledan) return;
+    f.dataset.pregledan = "1";
     const polja = Array.from(f.elements).filter((p) => p.type === "text" || p.type === "textarea");
-    if (polja.some((p) => p.value !== p.defaultValue)) napisano.value = "";
+    if (polja.some((p) => p.value.trim() !== p.defaultValue.trim())) napisano.value = "";
   });
 }
 window.addEventListener("load", initTekstIzPreglednika);
+["pointerdown", "keydown"].forEach((v) => window.addEventListener(v, initTekstIzPreglednika, { capture: true, once: true }));
 
 // Obrazac zaduženja pokazuje samo polja dosega koja odabrana uloga traži
 // (Odluke (16. 11. 2026.), Djelatnici 6): uloga sektora sektor, uloga

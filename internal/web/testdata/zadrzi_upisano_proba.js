@@ -121,7 +121,7 @@ function pokreni() {
     // stranica kaže što je sada spremljeno, pa vrijedi njezino vrijeme, i kad
     // iduće spremanje odbije nešto drugo
     const uzNacrt = (napisano, atributi) => {
-      const p = { id: polje("id", "n", { type: "hidden" }), napisano: polje("napisano", napisano, { type: "hidden", atributi: { "data-zadrzi": "", ...atributi } }), naslov: polje("naslov", "sa stranice") };
+      const p = { id: polje("id", "n", { type: "hidden" }), napisano: polje("napisano", napisano, { type: "hidden", atributi: { "data-zadrzi": "", ...atributi } }), naslov: polje("naslov", "sa stranice", { defaultValue: "sa stranice" }) };
       return { p, f: obrazac("/prijave", Object.values(p)) };
     };
     const stoji = (n) => [n.p.napisano.value, n.p.naslov.value];
@@ -214,6 +214,13 @@ function pokreni() {
     otvori("/vodocuvar/x", "pero", [natrag.f]);
     otvori("/vodocuvar/x", "pero", [svjez.f]);
     jednako("uz stari tekst polje se isprazni", [natrag.napisano.value, svjez.napisano.value], ["", "novo"]);
+    const razmak = list("noviji tekst \n"), rano = list("noviji tekst");
+    otvori("/vodocuvar/x", "pero", [razmak.f]);
+    jednako("razmak koji spremanje makne nije drugi tekst", razmak.napisano.value, "novo");
+    otvori("/vodocuvar/x", "pero", [rano.f]); // prvi dodir
+    rano.opis.value = "noviji tekst, dopunjen";
+    otvori("/vodocuvar/x", "pero", [rano.f]); // stranica se učitala do kraja
+    jednako("pisano prije kraja učitavanja nije vraćeni tekst", rano.napisano.value, "novo");
     const pisan = list("noviji tekst");
     otvori("/vodocuvar/x", "pero", [pisan.f]);
     pisan.opis.value = "stari tekst";
