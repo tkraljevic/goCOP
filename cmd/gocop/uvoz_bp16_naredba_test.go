@@ -3,7 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +20,7 @@ import (
 	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
 	"gocop/internal/service"
+	"gocop/internal/weather"
 )
 
 // zbirkeBP16 je izmišljen izvoz za sve četiri naredbe uvoza
@@ -272,6 +276,46 @@ func TestNaredbaUvozaBP16BezDatoteka(t *testing.T) {
 	// Directus se ne provjerava unaprijed
 	if datoteka, provjera := datotekeBP16(bp16.HTTPSource{}); datoteka == nil || provjera != nil {
 		t.Error("dohvat iz Directusa ne smije imati provjeru unaprijed")
+	}
+}
+
+// Vrijeme dana kojeg u BP16 nema dolazi iz arhive, po koordinatama branjenog
+// područja. Kad arhiva ne odgovori, list se upiše, a izvješće ga nabroji.
+func TestNaredbaUvozaBP16VrijemeIzArhive(t *testing.T) {
+	bezDana := zbirkeBP16()
+	bezDana["vrijeme_za_list"] = `[{"datum":"2025-05-09","vrijeme":"07:00:00","vrijeme_opisno":"Kiša","vodostaji_opisno":""}]`
+	for _, s := range []struct {
+		ime, odgovor, prilike, ispis string
+	}{
+		{"odgovara", `{"hourly":{"time":["2025-05-10T12:00"],"temperature_2m":[18]}}`, "18°C · Open-Meteo, naknadno", "0 iz evidencije, 1 iz arhive\n"},
+		{"ne odgovara", `{"reason":"preopterećeno"}`, "", "List bez vremena, ponovljeni uvoz ga ne dopunjava: Pero Primjerić, 10. 5. 2025.\n"},
+	} {
+		t.Run(s.ime, func(t *testing.T) {
+			var upit string
+			arhiva := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				upit = r.URL.Query().Get("latitude") + " " + r.URL.Query().Get("start_date")
+				fmt.Fprint(w, s.odgovor)
+			}))
+			defer arhiva.Close()
+			zapisnik := dnevnikTesta(t)
+			o, ispis := ovisnostiBP16(t)
+			o.arhiva = weather.Client{Archive: arhiva.URL}
+			dodajVodocuvara(t, o, "pprimjeric", "Pero Primjerić", 16)
+			if _, err := o.baza.Exec(`UPDATE areas SET latitude = 45.5, longitude = 18.5 WHERE id = 16`); err != nil {
+				t.Fatal(err)
+			}
+			z := zastavice{csvWrite: true, zastaviceBP16: zastaviceBP16{importBP16Obilasci: true, bp16Dir: mapaBP16(t, bezDana)}}
+			if kod := uveziBP16(z, o); kod != 0 || upit != "45.5000 2025-05-10" || !strings.Contains(ispis.String(), s.ispis) {
+				t.Fatalf("kod %d, upit %q\n%s", kod, upit, ispis)
+			}
+			var prilike string
+			if err := o.baza.QueryRow(`SELECT prilike FROM vodocuvarski_listovi`).Scan(&prilike); err != nil || prilike != s.prilike {
+				t.Errorf("na listu piše %q, %v", prilike, err)
+			}
+			if s.prilike == "" && !strings.Contains(zapisnik.String(), "vrijeme za 10. 5. 2025. nije dohvaćeno: ") {
+				t.Errorf("zapisnik:\n%s", zapisnik.String())
+			}
+		})
 	}
 }
 

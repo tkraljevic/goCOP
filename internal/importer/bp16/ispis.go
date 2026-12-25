@@ -70,8 +70,12 @@ func (r Report) Ispis() string {
 
 // Ispis je izvješće uvoza obilazaka: sažetak i tablica po osobi i području
 func (r ObilasciReport) Ispis() string {
+	upozorenja := r.Upozorenja
+	if n := len(r.TraziVrijeme); n > 0 {
+		upozorenja = append(slices.Clone(upozorenja), fmt.Sprintf("vremena u BP16 nema za dana: %d. Pri upisu se traži na internetu (Open-Meteo), pa računalo tada mora imati internet", n))
+	}
 	return ispisPoOsobi{sto: "Obilasci iz BP16", pregled: r.DryRun, sazetak: r.Summary(), osobe: r.PoOsobi(), preskoceno: r.Nepoznati, spojenaImena: r.SpojenaImena,
-		razlike: r.Razlike, dopune: r.Dopune, fotografije: r.Fotografije, neprenesene: r.Neprenesene, upozorenja: r.Upozorenja}.String()
+		razlike: r.Razlike, dopune: r.Dopune, fotografije: r.Fotografije, neprenesene: r.Neprenesene, bezVremena: r.ListoviBezVremena, upozorenja: upozorenja}.String()
 }
 
 // Ispis je izvješće uvoza prijava: sažetak i tablica po osobi i području
@@ -96,6 +100,7 @@ type ispisPoOsobi struct {
 	dopune       []string
 	fotografije  Fotografije
 	neprenesene  []string
+	bezVremena   []string
 	upozorenja   []string
 }
 
@@ -113,6 +118,7 @@ func (i ispisPoOsobi) String() string {
 	popis(&b, "Uvezeno prije, dobiva fotografije koje ranije nisu stigle", prvih(i.dopune))
 	i.fotografije.ispis(&b)
 	popis(&b, "Nije preneseno", prvih(i.neprenesene))
+	popis(&b, "List bez vremena, ponovljeni uvoz ga ne dopunjava", prvih(i.bezVremena))
 	popis(&b, "Upozorenje", i.upozorenja)
 	return b.String()
 }

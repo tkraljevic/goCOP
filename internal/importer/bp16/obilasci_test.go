@@ -789,3 +789,44 @@ func TestDopunaObilaskaIdeNaListZadatka(t *testing.T) {
 		t.Errorf("zapisnik bez lista:\n%s", z)
 	}
 }
+
+// Kad dan u BP16 nema vremena, pregled kaže da će se pri upisu tražiti na
+// internetu, a izvješće nabroji listove koji su ostali bez njega. Prije je
+// pregled pisao „0 iz arhive”, a list je bez poruke ostao bez vremena.
+func TestObilazakBezVremenaSeIspise(t *testing.T) {
+	src := jedanObilazak()
+	src.zbirke["evidencije_obilaska"] = raw(
+		`{"id_obilasci":1,"status":"arhivirano","dodijeljeno":"u-1","datum":"2025-05-10","opis_aktivnosti":"Obilazak nasipa"}`,
+		`{"id_obilasci":2,"status":"arhivirano","dodijeljeno":"u-1","datum":"2025-05-10","opis_aktivnosti":"Obilazak ustave"}`,
+		`{"id_obilasci":3,"status":"arhivirano","dodijeljeno":"u-1","datum":"2025-05-11","opis_aktivnosti":"Obilazak nasipa"}`)
+	const bez = "List bez vremena, ponovljeni uvoz ga ne dopunjava: Ana Anić, 10. 5. 2025.\n"
+	const trazi = "Upozorenje: vremena u BP16 nema za dana: 2. Pri upisu se traži na internetu (Open-Meteo), pa računalo tada mora imati internet\n"
+	arhiva := func(_ context.Context, dan time.Time) string {
+		if dan.Day() == 11 {
+			return "18°C"
+		}
+		return ""
+	}
+	for _, s := range []struct {
+		ime          string
+		suho         bool
+		meteo        func(context.Context, time.Time) string
+		sazetak      string
+		ima, nemaGa  string
+		listovaIspis int
+	}{
+		{"pregled", true, arhiva, "; vrijeme: 0 iz evidencije, iz arhive se traži pri upisu za dana 2", trazi, bez, 0},
+		{"upis", false, arhiva, "; vrijeme: 0 iz evidencije, 1 iz arhive, listova bez vremena 1", bez, trazi, 1},
+		{"pregled bez arhive", true, nil, "; vrijeme: 0 iz evidencije, iz arhive se traži pri upisu za dana 0", bez, trazi, 2},
+	} {
+		d := depsJednogObilaska(t, dnevnikObilazaka(t))
+		d.DryRun, d.Meteo = s.suho, s.meteo
+		rep, err := RunObilasci(context.Background(), src, d)
+		if err != nil || rep.Listova != 2 || !strings.HasSuffix(rep.Summary(), s.sazetak) {
+			t.Errorf("%s: %s, %v", s.ime, rep.Summary(), err)
+		}
+		if ispis := rep.Ispis(); !strings.Contains(ispis, s.ima) || strings.Contains(ispis, s.nemaGa) || strings.Count(ispis, "List bez vremena") != s.listovaIspis {
+			t.Errorf("%s:\n%s", s.ime, ispis)
+		}
+	}
+}

@@ -122,6 +122,7 @@ type ovisnostiUvozaBP16 struct {
 	djelatnici   *service.UserService
 	vode         *repository.WatercourseRepository
 	karta        web.KartaPostavke // za PDF rekonstruiranih prijava
+	arhiva       weather.Client    // vrijeme dana kojih u BP16 nema
 	ispis        io.Writer         // izvješće uvoza
 }
 
@@ -221,12 +222,15 @@ func uveziObilaskeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16
 		return nil, err
 	}
 	datoteka, provjera := datotekeBP16(src)
-	meteo := meteoObilazaka(orgRepo)
+	podrucje, err := orgRepo.GetArea(context.Background(), 16)
+	if err != nil {
+		return nil, fmt.Errorf("čitanje branjenog područja 16: %w", err)
+	}
 	rep, err := bp16.RunObilasci(context.Background(), src, bp16.ObilasciDeps{
 		Vodocuvar: repository.NewVodocuvarRepository(database, recorder), Knjiga: recorder,
 		Korisnici: korisnici, Sektor: "B", Cvor: node.ID, Datoteka: datoteka, ProvjeriFotografiju: provjera,
 		BezFotografija: z.bezFotografija, BezVremena: z.bezVremena,
-		SamoArhivirane: true, Meteo: meteo, DryRun: !z.csvWrite, Log: log.Printf,
+		SamoArhivirane: true, Meteo: meteoObilazaka(podrucje, o.arhiva), DryRun: !z.csvWrite, Log: log.Printf,
 	})
 	return rep, err
 }
@@ -269,15 +273,16 @@ func podrucjeBP16(userRepo *repository.UserRepository, u models.User) int {
 }
 
 // meteoObilazaka je vrijeme za dane kojih stara evidencija nema: arhiva
-// Open-Meteo, po koordinatama branjenog područja
-func meteoObilazaka(orgRepo *repository.OrgRepository) func(ctx context.Context, dan time.Time) string {
+// Open-Meteo, po koordinatama branjenog područja. Kad vremena nema, razlog
+// ide u zapisnik, a list nabroji izvješće. Bez koordinata arhiva se ne pita.
+func meteoObilazaka(a *models.Area, arhiva weather.Client) func(ctx context.Context, dan time.Time) string {
+	if a == nil || !a.ImaKoordinate() {
+		return nil
+	}
 	return func(ctx context.Context, dan time.Time) string {
-		a, err := orgRepo.GetArea(ctx, 16)
-		if err != nil || a == nil || !a.ImaKoordinate() {
-			return ""
-		}
-		dnevno, err := (&weather.Client{}).Fetch(ctx, a.Latitude, a.Longitude, dan, 12)
-		if err != nil || dnevno == nil {
+		dnevno, err := arhiva.Fetch(ctx, a.Latitude, a.Longitude, dan, 12)
+		if err != nil {
+			log.Printf("vrijeme za %s nije dohvaćeno: %v", dan.Format("2. 1. 2006."), err)
 			return ""
 		}
 		return tekstPrilika(dnevno)

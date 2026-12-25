@@ -87,7 +87,12 @@ type ObilasciReport struct {
 	Ukupno, Upisano, Postoje, Preskoceno, BezKorisnika  int
 	Listova, SOdgovorom, BezOdgovora, Slika, SObuhvatom int
 	VrijemeIzEvidencije, VrijemeIzArhive                int
-	Dopune                                              []string // preneseni obilasci kojima se dodaju fotografije, broje se i pod Postoje
+	// TraziVrijeme su, u pregledu, dani kojima vremena u BP16 nema, pa će ga
+	// upis tražiti u arhivi Open-Meteo. ListoviBezVremena su novi listovi za
+	// koje ga ni arhiva nije dala ili se nema gdje tražiti.
+	TraziVrijeme      []string
+	ListoviBezVremena []string
+	Dopune            []string // preneseni obilasci kojima se dodaju fotografije, broje se i pod Postoje
 	// NaPredanomListu su obilasci dana za koji je vodočuvar u goCOP-u već
 	// predao svoj list, a Obrisano obilasci dana kojem je list ondje obrisan;
 	// uvoz ih preskače
@@ -106,9 +111,18 @@ type ObilasciReport struct {
 func (r ObilasciReport) Summary() string {
 	return fmt.Sprintf("%d obilazaka: %d %s, %d već postoji, %d još u planu, %d preskočeno zbog osobe; %d listova, %d s odgovorom, %d bez odgovora, %d fotografija, %d s ucrtanim obuhvatom",
 		r.Ukupno, r.Upisano, upisanoIliZaUpis(r.DryRun), r.Postoje, r.Preskoceno, r.BezKorisnika, r.Listova, r.SOdgovorom, r.BezOdgovora, r.Slika, r.SObuhvatom) +
-		fmt.Sprintf("; vrijeme: %d iz evidencije, %d iz arhive", r.VrijemeIzEvidencije, r.VrijemeIzArhive) +
+		fmt.Sprintf("; vrijeme: %d iz evidencije", r.VrijemeIzEvidencije) + r.opisArhive() +
 		akoIma(", na danima kojima je list već predan %d", r.NaPredanomListu) + akoIma(tekstObrisano, r.Obrisano) + akoIma(tekstRazlika, len(r.Razlike)) +
 		akoIma(tekstDopuna, len(r.Dopune))
+}
+
+// opisArhive je dio sažetka o vremenu iz arhive; pregled ga ne dohvaća, pa
+// kaže za koliko će ga dana upis tražiti
+func (r ObilasciReport) opisArhive() string {
+	if r.DryRun {
+		return fmt.Sprintf(", iz arhive se traži pri upisu za dana %d", len(r.TraziVrijeme))
+	}
+	return fmt.Sprintf(", %d iz arhive", r.VrijemeIzArhive) + akoIma(", listova bez vremena %d", len(r.ListoviBezVremena))
 }
 
 // PoOsobi je tablica upisanog po osobi i branjenom području
@@ -356,7 +370,7 @@ func (u *uvozObilazaka) prenesi(ctx context.Context, o obilazakRow, k KorisnikUv
 	// fotografije obilaska: smanjene, u spremište sadržaja, kao prilozi lista
 	prilozi, bajtovi := u.fotografije(ctx, o, z)
 	if u.deps.DryRun {
-		u.prebrojiList(o, k, l)
+		u.prebrojiList(o, k, z.Za, l)
 	} else if err := upisiObilazak(ctx, u.deps.Vodocuvar, u.listDana(ctx, o, k, z, l), z, prilozi, bajtovi); err != nil {
 		return err
 	}
@@ -385,8 +399,9 @@ func (u *uvozObilazaka) neprenesena(oblik string, a ...any) {
 }
 
 // prebrojiList broji list koji bi uvoz otvorio i vrijeme koje bi na njega
-// upisao; vrijeme iz arhive pregled ne dohvaća, pa ga i ne broji
-func (u *uvozObilazaka) prebrojiList(o obilazakRow, k KorisnikUvoza, l *models.VodocuvarskiList) {
+// upisao; vrijeme iz arhive pregled ne dohvaća, nego kaže za koje će ga dane
+// upis tražiti
+func (u *uvozObilazaka) prebrojiList(o obilazakRow, k KorisnikUvoza, dan time.Time, l *models.VodocuvarskiList) {
 	kljuc := k.ID + "|" + o.Datum
 	if l != nil || u.prebrojeni[kljuc] {
 		return
@@ -395,7 +410,18 @@ func (u *uvozObilazaka) prebrojiList(o obilazakRow, k KorisnikUvoza, l *models.V
 	u.rep.Listova++
 	if u.vrijeme[o.Datum].Prilike != "" {
 		u.rep.VrijemeIzEvidencije++
+		return
 	}
+	if u.deps.Meteo == nil {
+		u.bezVremena(k.Ime, dan)
+	} else if !slices.Contains(u.rep.TraziVrijeme, o.Datum) {
+		u.rep.TraziVrijeme = append(u.rep.TraziVrijeme, o.Datum)
+	}
+}
+
+// bezVremena pamti list koji ostaje bez vremena
+func (u *uvozObilazaka) bezVremena(ime string, dan time.Time) {
+	u.rep.ListoviBezVremena = append(u.rep.ListoviBezVremena, ime+", "+dan.In(models.Zagreb).Format("2. 1. 2006."))
 }
 
 // listDana je list vodočuvara za dan obilaska: postojeći l, a bez njega nov,
@@ -422,13 +448,14 @@ func (u *uvozObilazaka) vrijemeNaList(ctx context.Context, l *models.Vodocuvarsk
 		u.rep.VrijemeIzEvidencije++
 		return
 	}
-	if u.deps.Meteo == nil {
+	if u.deps.Meteo != nil {
+		l.Prilike = u.deps.Meteo(ctx, l.Datum)
+	}
+	if l.Prilike == "" {
+		u.bezVremena(l.Ime, l.Datum)
 		return
 	}
-	if p := u.deps.Meteo(ctx, l.Datum); p != "" {
-		l.Prilike = p
-		u.rep.VrijemeIzArhive++
-	}
+	u.rep.VrijemeIzArhive++
 }
 
 // upisiObilazak stavlja zadatak i fotografije obilaska na list dana i
