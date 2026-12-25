@@ -147,6 +147,7 @@ nije upareno, kreni s praznom mapom podataka.
   povratne vodostaje, kote, ograde ni ekstreme.
 - **Brojevi u registrima.** Obrazac vode, objekta, dionice i općine pokazuje
   broj točno kako je upisan. Prije bi se zaokružio i pri izmjeni drugog polja.
+  Ni dnevnik usluge više ne zaokružuje spremljene vremenske prilike i koordinate.
 - **Poruke poslije spremanja** točno kažu što je spremljeno, npr. kad prijava
   nije upisana na dnevni list ili kad se neka letva ne da vezati na vodu.
 - **Promjena lozinke.** Kad ne uspije, potpisni ključ ostaje na dosadašnjoj

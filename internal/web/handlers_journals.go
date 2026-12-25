@@ -816,6 +816,17 @@ func floatField(r *http.Request, key string) *float64 {
 	return &v
 }
 
+// prilikeObrasca prepisuje vremenske prilike s obrasca na list sh. Obrazac
+// ih pokazuje zaokružene, pa nedirnuto polje ostavlja broj koji je na listu
+// (zadrziBroj); decimale su iste kao u dnevnik_list.html.
+func prilikeObrasca(r *http.Request, sh *models.JournalSheet) {
+	sh.Temperature = zadrziBroj(sh.Temperature, r.FormValue("temperature"), 0)
+	sh.WindFrom = zadrziBroj(sh.WindFrom, r.FormValue("wind_from"), 0)
+	sh.WindTo = zadrziBroj(sh.WindTo, r.FormValue("wind_to"), 0)
+	sh.Pressure = zadrziBroj(sh.Pressure, r.FormValue("pressure"), 0)
+	sh.Precipitation = zadrziBroj(sh.Precipitation, r.FormValue("precipitation"), 1)
+}
+
 // HandleSheetConditions sprema uvjete, osoblje i strojeve
 func (h *JournalsHandler) HandleSheetConditions(w http.ResponseWriter, r *http.Request) {
 	j, area, ok := h.loadJournal(w, r)
@@ -834,8 +845,7 @@ func (h *JournalsHandler) HandleSheetConditions(w http.ResponseWriter, r *http.R
 	upd := *sh
 	upd.Label = strings.TrimSpace(r.FormValue("label"))
 	upd.Conditions = strings.TrimSpace(r.FormValue("conditions"))
-	upd.Temperature, upd.WindFrom, upd.WindTo = floatField(r, "temperature"), floatField(r, "wind_from"), floatField(r, "wind_to")
-	upd.Pressure, upd.Precipitation = floatField(r, "pressure"), floatField(r, "precipitation")
+	prilikeObrasca(r, &upd)
 	var dirani bool
 	upd.WaterLevels, dirani = vodostajiObrasca(r, sh.WaterLevels)
 	upd.Rating, _ = strconv.Atoi(r.FormValue("rating"))

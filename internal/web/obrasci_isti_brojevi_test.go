@@ -11,7 +11,7 @@ import (
 	"gocop/internal/models"
 )
 
-// Obrazac vode, objekta, dionice i općine otvoren pa spremljen bez izmjene
+// Obrazac vode, objekta, dionice, dnevnika i općine otvoren pa spremljen bez izmjene
 // vraća iste brojeve: duljina 12,345 km ne smije postati 12,3.
 func TestObrasciRegistraVracajuIsteBrojeve(t *testing.T) {
 	b := func(v float64) *float64 { return &v }
@@ -19,6 +19,7 @@ func TestObrasciRegistraVracajuIsteBrojeve(t *testing.T) {
 	voda := models.Watercourse{Code: "potok-proba", Name: "Proba", OfficialName: "potok Proba", LengthKm: b(12.345), BasinKm2: b(1596.47), AvgFlowM3S: b(0.0625)}
 	objekt := &models.Structure{ID: uuid.New(), Code: "ustava-proba", Name: "Ustava Proba", Kind: models.StructureKindSluice, SectorID: "P", AreaID: 1, ZeroDatum: b(81.2505), Latitude: b(45.5512345), Longitude: b(18.6912345)}
 	dionica := models.Section{Code: "P.1.1", AreaID: 1, SectorID: "P", LengthKm: b(9.1234), EmbankmentKm: b(8.0625)}
+	dnevnik := &models.Journal{ID: "d1", Kind: models.JournalKindMaintenanceA02, Title: "Proba", Latitude: b(45.5512345), Longitude: b(18.6912345)}
 	opcina := models.Municipality{ID: 302, CountyID: 14, Name: "Primjerovo", Type: "OPCINA", AreaSqKm: 61.74}
 
 	for _, c := range []struct {
@@ -46,6 +47,11 @@ func TestObrasciRegistraVracajuIsteBrojeve(t *testing.T) {
 				}
 				return []*float64{d.LengthKm, d.EmbankmentKm}, nil
 			}, []*float64{dionica.LengthKm, dionica.EmbankmentKm}},
+		{"dnevnik_form.html", "/dnevnici/d1", JournalPageData{CurrentUser: osoba, Permissions: admin, Journal: dnevnik, IsEdit: true},
+			func(r *http.Request) ([]*float64, error) {
+				j := journalFromForm(r)
+				return []*float64{j.Latitude, j.Longitude}, nil
+			}, []*float64{dnevnik.Latitude, dnevnik.Longitude}},
 		{"municipality_form.html", "/territories/municipality/update", TerritoryPageData{CurrentUser: osoba, Permissions: admin, Municipality: opcina, IsEdit: true},
 			func(r *http.Request) ([]*float64, error) { return []*float64{b(atof(r.FormValue("area_sqkm")))}, nil }, []*float64{&opcina.AreaSqKm}},
 	} {
