@@ -53,8 +53,8 @@ func TestRukovoditeljPodrucjaUDnevnikuCOPa(t *testing.T) {
 	if UpravljaDnevnikomCOP(anaOvl, "B") || !UpravljaDnevnikomCOP(upravaOvl, "B") {
 		t.Fatal("zaglavlje mijenja samo uprava sektora")
 	}
-	if s.AktivnaObrana(ctx, "B") != nil {
-		t.Fatal("prije otvaranja obrana je preventivna")
+	if a, err := s.AktivnaObrana(ctx, "B"); err != nil || a != nil {
+		t.Fatalf("prije otvaranja obrana je preventivna: %+v %v", a, err)
 	}
 
 	pocetak := time.Now().In(models.Zagreb).Truncate(24 * time.Hour)
@@ -67,8 +67,8 @@ func TestRukovoditeljPodrucjaUDnevnikuCOPa(t *testing.T) {
 	if err := s.SpremiCOPDnevnik(ctx, ana, anaOvl, &j); err != nil {
 		t.Fatalf("rukovoditelj područja otvara dnevnik COP-a: %v", err)
 	}
-	if a := s.AktivnaObrana(ctx, "B"); a == nil || a.ID != j.ID {
-		t.Fatal("otvoren dnevnik znači aktivnu obranu u sektoru, bez obzira tko ga je otvorio")
+	if a, err := s.AktivnaObrana(ctx, "B"); err != nil || a == nil || a.ID != j.ID {
+		t.Fatalf("otvoren dnevnik znači aktivnu obranu u sektoru, bez obzira tko ga je otvorio: %+v %v", a, err)
 	}
 	if err := s.SpremiCOPDnevnik(ctx, voditelj, upravaOvl, &models.Journal{CentarSektor: "B", StartedAt: &pocetak}); err != nil {
 		t.Fatal(err) // drugi dnevnik istog sektora ne smeta pravilu

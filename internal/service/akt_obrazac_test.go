@@ -21,26 +21,26 @@ import (
 func TestAktivnaObranaPoPravilu(t *testing.T) {
 	ctx := context.Background()
 	var nema *service.AktService
-	if j := nema.AktivnaObrana(ctx, "P"); j != nil {
-		t.Errorf("bez servisa: %+v", j)
+	if j, err := nema.AktivnaObrana(ctx, "P"); j != nil || err != nil {
+		t.Errorf("bez servisa: %+v %v", j, err)
 	}
 	o := novaOkolinaAkta(t)
-	if j := o.akti.AktivnaObrana(ctx, "P"); j != nil {
-		t.Errorf("bez pravila: %+v", j)
+	if j, err := o.akti.AktivnaObrana(ctx, "P"); j != nil || err != nil {
+		t.Errorf("bez pravila: %+v %v", j, err)
 	}
 	otvoren := time.Date(2026, 10, 1, 7, 0, 0, 0, models.Zagreb)
 	dnevnik := &models.Journal{ID: uuid.NewString(), CentarSektor: "P", StartedAt: &otvoren}
-	o.akti.SetObrana(func(_ context.Context, sektor string) *models.Journal {
+	o.akti.SetObrana(func(_ context.Context, sektor string) (*models.Journal, error) {
 		if sektor == "P" {
-			return dnevnik
+			return dnevnik, nil
 		}
-		return nil
+		return nil, nil
 	}, nil)
-	if j := o.akti.AktivnaObrana(ctx, "P"); j != dnevnik {
-		t.Errorf("sektor P: %+v", j)
+	if j, err := o.akti.AktivnaObrana(ctx, "P"); err != nil || j != dnevnik {
+		t.Errorf("sektor P: %+v %v", j, err)
 	}
-	if j := o.akti.AktivnaObrana(ctx, "Q"); j != nil {
-		t.Errorf("sektor Q bez obrane: %+v", j)
+	if j, err := o.akti.AktivnaObrana(ctx, "Q"); err != nil || j != nil {
+		t.Errorf("sektor Q bez obrane: %+v %v", j, err)
 	}
 }
 

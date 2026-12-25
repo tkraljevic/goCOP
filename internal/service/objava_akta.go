@@ -21,22 +21,24 @@ func (e ErrPreventivnaObrana) Error() string {
 }
 
 // AktivnaObrana vraća otvoren dnevnik COP-a sektora: postoji li, obrana je
-// aktivna (proglašenja, dežurstva, obračun sati); nema li ga, preventivna.
-// Prijepisi i zaključeni dnevnici se ne broje.
-func (s *JournalService) AktivnaObrana(ctx context.Context, sektor string) *models.Journal {
+// aktivna (proglašenja, dežurstva, obračun sati); nema li ga (nil, nil),
+// preventivna. Kad se dnevnici ne daju pročitati iz baze, vraća grešku da
+// program ne bi tražio otvaranje drugog dnevnika za istu obranu. Prijepisi i
+// zaključeni dnevnici se ne broje.
+func (s *JournalService) AktivnaObrana(ctx context.Context, sektor string) (*models.Journal, error) {
 	if s == nil || sektor == "" {
-		return nil
+		return nil, nil
 	}
 	dnevnici, err := s.repo.ListCOPJournals(ctx, sektor)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	for i := range dnevnici {
 		if otvorenDnevnikObrane(dnevnici[i]) {
-			return &dnevnici[i]
+			return &dnevnici[i], nil
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // otvorenDnevnikObrane javlja nosi li dnevnik COP-a aktivnu obranu
@@ -47,16 +49,17 @@ func otvorenDnevnikObrane(j models.Journal) bool { return j.NosiAktivnuObranu() 
 // poznatim otvaranjem: od tada traje aktivna obrana i kad je u sektoru
 // otvoren još koji dnevnik (novi godišnji dok stari još nije zaključen, ili
 // po jedan na dva čvora). Njegovo je otvaranje donja granica „Vrijedi od”
-// u aktu (Odluke (8. 10. 2026.), pitanje 17). nil kad takvog nema.
-func (s *JournalService) PocetakAktivneObrane(ctx context.Context, sektor string) *models.Journal {
+// u aktu (Odluke (8. 10. 2026.), pitanje 17). (nil, nil) kad takvog nema;
+// greška kad se dnevnici ne daju pročitati.
+func (s *JournalService) PocetakAktivneObrane(ctx context.Context, sektor string) (*models.Journal, error) {
 	if s == nil || sektor == "" {
-		return nil
+		return nil, nil
 	}
 	dnevnici, err := s.repo.ListCOPJournals(ctx, sektor)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	return najranijiOtvoren(dnevnici)
+	return najranijiOtvoren(dnevnici), nil
 }
 
 // najranijiOtvoren je otvoren dnevnik obrane (otvorenDnevnikObrane) s

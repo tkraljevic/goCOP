@@ -214,7 +214,8 @@ func (h *AktiHandler) base(r *http.Request) (*models.User, *models.UserPermissio
 			if sk.ID == "DIREKCIJA" || !(perms.IsGlobalAdmin || perms.AllowedSectors[sk.ID] || perms.AdminSectors[sk.ID] || sektorPodrucja(perms, sk.ID)) {
 				continue
 			}
-			data.Obrana = append(data.Obrana, ObranaSektora{Sektor: sk.ID, Centar: sk.CenterCop, Dnevnik: s.AktivnaObrana(r.Context(), sk.ID)})
+			j, err := s.AktivnaObrana(r.Context(), sk.ID)
+			data.Obrana = append(data.Obrana, ObranaSektora{Sektor: sk.ID, Centar: sk.CenterCop, Dnevnik: j, Greska: err != nil})
 		}
 	}
 	return u, perms, data
@@ -750,11 +751,13 @@ func (d AktiPageData) NoviUmjestoPonistenog() string {
 }
 
 // ObranaSektora je način rada sektora za stranice akata: otvoren dnevnik
-// COP-a znači aktivnu obranu, bez njega je preventivna
+// COP-a znači aktivnu obranu, bez njega je preventivna; Greska znači da se
+// dnevnici nisu dali pročitati
 type ObranaSektora struct {
 	Sektor  string
 	Centar  string
 	Dnevnik *models.Journal
+	Greska  bool
 }
 
 // Aktivna javlja je li obrana u sektoru aktivna

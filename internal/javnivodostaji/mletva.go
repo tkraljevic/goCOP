@@ -16,6 +16,7 @@ package javnivodostaji
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"sort"
 	"strconv"
@@ -85,13 +86,16 @@ func (m *MLetva) Ocitanja(ctx context.Context, adresa string) ([]Redak, error) {
 	if err != nil {
 		return nil, err
 	}
-	b, err = k.Stranica(ctx, "/Home/PregledProtokaPostaje"+upit)
-	if err != nil {
-		return nil, err
-	}
-	protoci, err := CitajProtokHV(string(b))
-	if err != nil {
-		return nil, err
+	var protoci []Redak
+	errProtok := izDrugogPokusaja(ctx, func() (err error) {
+		protoci, err = citajProtokPostaje(ctx, k, upit)
+		return err
+	})
+	if errProtok != nil {
+		if len(vodostaji) == 0 {
+			return nil, errProtok
+		}
+		log.Printf("%s: postaja %d: protok nije pročitan: %v", mletva.Podrijetlo, id, errProtok)
 	}
 	// Stranica piše najnovije prvo, a uvoznik ih čita najstarije prvo.
 	najstarijePrvo(vodostaji)
@@ -117,6 +121,15 @@ func (m *MLetva) Ocitanja(ctx context.Context, adresa string) ([]Redak, error) {
 
 func najstarijePrvo(r []Redak) {
 	sort.SliceStable(r, func(i, j int) bool { return r[i].Kad.Before(r[j].Kad) })
+}
+
+// citajProtokPostaje dohvaća i razlaže tablicu protoka jedne postaje s mletve
+func citajProtokPostaje(ctx context.Context, k *mletva.Klijent, upit string) ([]Redak, error) {
+	b, err := k.Stranica(ctx, "/Home/PregledProtokaPostaje"+upit)
+	if err != nil {
+		return nil, err
+	}
+	return CitajProtokHV(string(b))
 }
 
 // CitajVodostajMob razlaže tablicu vodostaja s mobilne stranice: datum s
