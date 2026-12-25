@@ -330,13 +330,13 @@ func TestUvozDnevnikaRadova(t *testing.T) {
 	}
 }
 
-// Nedostupno vrijeme samo se napiše u izvješće; greška izvora ili baze
+// Uz izričito dopuštenje nedostupno vrijeme samo se napiše u izvješće; greška izvora ili baze
 // prekida uvoz.
 func TestUvozDnevnikaRadovaGreske(t *testing.T) {
 	ctx := context.Background()
 
 	predlozak, deps := bazaDnevnika(t)
-	deps.DryRun = true
+	deps.DryRun, deps.BezVremena = true, true
 	rep, err := RunJournals(ctx, pokvareniIzvor{probniIzvor: izvorRadova(), greske: map[string]error{"vrijeme_za_list": errors.New("403")}}, deps)
 	if err != nil || rep.Entries != 18 || !slices.ContainsFunc(rep.Upozorenja, func(u string) bool {
 		return strings.Contains(u, "vrijeme_za_list nije pročitana (403)")

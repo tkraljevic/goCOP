@@ -67,7 +67,11 @@ type ObilasciDeps struct {
 	Podrucja  map[string]int           // područje po vodočuvaru (ime), 0 = iz sektora
 	Sektor    string
 	Cvor      string
-	Datoteka  func(ctx context.Context, id, upit string) ([]byte, error) // Directus /assets
+	Datoteka  func(ctx context.Context, id, upit string) ([]byte, error) // Directus /assets ili podmapa assets
+	// ProvjeriFotografiju kaže zašto fotografije nema; samo za uvoz iz mape
+	ProvjeriFotografiju func(id string) error
+	BezFotografija      bool // uvezi i kad neka fotografija u mapi nedostaje
+	BezVremena          bool // uvezi i kad zbirke s vremenom dana nema
 	// SamoArhivirane preskače obilaske koji su još u planu: oni su živi
 	// zadaci u staroj aplikaciji, a ne povijest
 	SamoArhivirane bool
@@ -90,6 +94,8 @@ type ObilasciReport struct {
 	NaPredanomListu, Obrisano int
 	Razlike                   []string // preneseni obilasci kojima se tekst razlikuje od BP16
 	Nepoznati                 map[string]int
+	Fotografije               Fotografije
+	Neprenesene               []string // fotografije koje pri upisu nisu prenesene, s razlogom
 	Upozorenja                []string // primjedbe na izvoz koje uvoz ne prekidaju
 	osobe                     poOsobi
 	DryRun                    bool
@@ -113,7 +119,7 @@ func (r ObilasciReport) PoOsobi() []RedakOsobe { return r.osobe.retci() }
 func RunObilasci(ctx context.Context, src Source, deps ObilasciDeps) (ObilasciReport, error) {
 	rep := ObilasciReport{Nepoznati: map[string]int{}, DryRun: deps.DryRun, osobe: poOsobi{}}
 	u := &uvozObilazaka{deps: deps, rep: &rep, logf: zapisnik(deps.Log), prebrojeni: map[string]bool{}}
-	zbirke, upozorenja, err := procitaj(ctx, src, zbirkeObilazaka)
+	zbirke, upozorenja, err := procitaj(ctx, src, zbirkeObilazaka, deps.BezVremena)
 	rep.Upozorenja = upozorenja
 	if err != nil {
 		return rep, err
@@ -122,12 +128,36 @@ func RunObilasci(ctx context.Context, src Source, deps ObilasciDeps) (ObilasciRe
 	u.vrijeme = vrijemeZaList(zbirke)
 	obilasci := obilasciPoDanu(zbirke)
 	rep.Ukupno = len(obilasci)
+	rep.Fotografije = provjeriFotografije(deps.ProvjeriFotografiju, u.fotografijeObilazaka(obilasci))
+	if err := rep.Fotografije.zapreka(deps.DryRun || deps.BezFotografija); err != nil {
+		return rep, err
+	}
 	for _, o := range obilasci {
 		if err := u.uvezi(ctx, o); err != nil {
 			return rep, fmt.Errorf("obilazak %d: %w", o.ID, err)
 		}
 	}
 	return rep, nil
+}
+
+// fotografijeObilazaka su fotografije obilazaka koje uvoz prenosi
+func (u *uvozObilazaka) fotografijeObilazaka(obilasci []obilazakRow) []fotografijaZapisa {
+	var out []fotografijaZapisa
+	for _, o := range obilasci {
+		if u.josUPlanu(o) {
+			continue
+		}
+		for _, id := range navedene(o.Foto1, o.Foto2, o.Foto3) {
+			out = append(out, fotografijaZapisa{fmt.Sprintf("obilazak %d od %s", o.ID, o.Datum), id})
+		}
+	}
+	return out
+}
+
+// josUPlanu javlja da obilazak u staroj evidenciji nije završen, a uvoze se
+// samo arhivirani
+func (u *uvozObilazaka) josUPlanu(o obilazakRow) bool {
+	return u.deps.SamoArhivirane && strings.ToLower(strings.TrimSpace(o.Status)) != "arhivirano"
 }
 
 // uvozObilazaka je stanje jednog uvoza obilazaka: što uvoz treba od
@@ -225,7 +255,7 @@ func potpisan(l *models.VodocuvarskiList) bool { return l.Predan() && !l.Rekonst
 // osobe koja se ne može odrediti ili nema područje i obilazak nečitljivog
 // dana izvješće broji, a uvoz ih preskače.
 func (u *uvozObilazaka) osobaIDan(o obilazakRow) (KorisnikUvoza, time.Time, bool) {
-	if u.deps.SamoArhivirane && strings.ToLower(strings.TrimSpace(o.Status)) != "arhivirano" {
+	if u.josUPlanu(o) {
 		u.rep.Preskoceno++
 		return KorisnikUvoza{}, time.Time{}, false
 	}
@@ -330,8 +360,7 @@ func poljaObilaska(o obilazakRow, z *models.Zadatak) []polje {
 // prolaz samo broji.
 func (u *uvozObilazaka) prenesi(ctx context.Context, o obilazakRow, k KorisnikUvoza, z *models.Zadatak, l *models.VodocuvarskiList) error {
 	// fotografije obilaska: smanjene, u spremište sadržaja, kao prilozi lista
-	prilozi, bajtovi := fotografijeObilaska(ctx, u.deps, o, z.Izvor, z.ID, nil, u.logf)
-	u.rep.Slika += len(prilozi)
+	prilozi, bajtovi := u.fotografije(ctx, o, z)
 	if u.deps.DryRun {
 		u.prebrojiList(o, k, l)
 	} else if err := upisiObilazak(ctx, u.deps.Vodocuvar, u.listDana(ctx, o, k, z, l), z, prilozi, bajtovi); err != nil {
@@ -340,6 +369,25 @@ func (u *uvozObilazaka) prenesi(ctx context.Context, o obilazakRow, k KorisnikUv
 	u.rep.Upisano++
 	u.rep.osobe.redak(k.Ime, z.AreaID).Novo.dodaj(z.Za)
 	return nil
+}
+
+// fotografije preuzima i broji fotografije novog obilaska. Pregled uvoza iz
+// mape broji ih po provjeri, bez čitanja i smanjivanja.
+func (u *uvozObilazaka) fotografije(ctx context.Context, o obilazakRow, z *models.Zadatak) ([]models.PrilogLista, [][]byte) {
+	if u.deps.DryRun && u.rep.Fotografije.provjerene {
+		u.rep.Slika += u.rep.Fotografije.broj(navedene(o.Foto1, o.Foto2, o.Foto3))
+		return nil, nil
+	}
+	prilozi, bajtovi := fotografijeObilaska(ctx, u.deps, o, z.Izvor, z.ID, nil, u.neprenesena)
+	u.rep.Slika += len(prilozi)
+	return prilozi, bajtovi
+}
+
+// neprenesena zapisuje fotografiju koja nije prenesena, u zapisnik i u
+// izvješće
+func (u *uvozObilazaka) neprenesena(oblik string, a ...any) {
+	u.logf(oblik, a...)
+	u.rep.Neprenesene = append(u.rep.Neprenesene, strings.TrimSpace(fmt.Sprintf(oblik, a...)))
 }
 
 // prebrojiList broji list koji bi uvoz otvorio i vrijeme koje bi na njega
@@ -439,7 +487,7 @@ func (u *uvozObilazaka) dopuni(ctx context.Context, o obilazakRow, izvor string,
 	if err != nil || l == nil {
 		return err
 	}
-	prilozi, bajtovi := fotografijeObilaska(ctx, u.deps, o, izvor, z.ID, priloziZadatka(l, z.ID), u.logf)
+	prilozi, bajtovi := fotografijeObilaska(ctx, u.deps, o, izvor, z.ID, priloziZadatka(l, z.ID), u.neprenesena)
 	if len(prilozi) == 0 {
 		return nil
 	}

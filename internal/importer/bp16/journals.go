@@ -80,6 +80,7 @@ type JournalDeps struct {
 	Knjiga      Knjiga // zna što je u goCOP-u obrisano
 	Areas       []models.Area
 	AreaID      int
+	BezVremena  bool // uvezi i kad zbirke s vremenom dana nema
 	DryRun      bool
 }
 
@@ -277,7 +278,7 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 		return rep, fmt.Errorf("područje %d nije u registru", deps.AreaID)
 	}
 
-	zbirke, upozorenja, err := procitaj(ctx, src, zbirkeDnevnika)
+	zbirke, upozorenja, err := procitaj(ctx, src, zbirkeDnevnika, deps.BezVremena)
 	rep.Upozorenja = upozorenja
 	if err != nil {
 		return rep, err

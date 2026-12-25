@@ -21,7 +21,7 @@ type zbirka struct {
 	obavezni  []string   // stupci koje mora imati svaki zapis, makar prazne (null)
 	ocekivani []string   // stupci bez kojih se dio podataka ne prenese; za njih se upozori
 	redak     func() any // oblik zapisa, za provjeru vrsta podataka
-	neobavez  string     // što izostane kad zbirke nema; prazno kad je zbirka obavezna
+	bezNje    string     // što izostane kad je nema, a uvoz bez nje je dopušten zastavicom
 }
 
 const (
@@ -48,7 +48,7 @@ var (
 	}
 	korisniciPoImenu = zbirka{ime: zbirkaKorisnika, kljuc: "id", obavezni: []string{"first_name", "last_name"}, redak: noviRedak[userRow]}
 	vrijemeLista     = zbirka{ime: zbirkaVremena, obavezni: []string{"datum", "vrijeme_opisno", "vodostaji_opisno"}, ocekivani: []string{"vrijeme"}, redak: noviRedak[weatherRow],
-		neobavez: "listovi ostaju bez vremena i vodostaja iz evidencije"}
+		bezNje: "listovi ostaju bez vremena i vodostaja iz evidencije"}
 	zbirkeObilazaka = []zbirka{
 		korisniciPoImenu,
 		{ime: "evidencije_obilaska", kljuc: "id_obilasci",
@@ -100,16 +100,20 @@ func redovi[T any](p procitano, ime string) []T {
 
 // procitaj čita i provjerava sve zbirke jedne naredbe. Greške skuplja po
 // zbirkama, pa se jednim pokretanjem vidi sve što izvozu nedostaje.
-// Upozorenja ne prekidaju uvoz.
-func procitaj(ctx context.Context, src Source, zbirke []zbirka) (procitano, []string, error) {
+// Upozorenja ne prekidaju uvoz. Zbirke vremena smije ne biti samo kad je to
+// izričito dopušteno (bezVremena).
+func procitaj(ctx context.Context, src Source, zbirke []zbirka, bezVremena bool) (procitano, []string, error) {
 	p := procitano{}
 	var upozorenja []string
 	var greske []error
 	for _, z := range zbirke {
 		zapisi, err := zapisiZbirke(ctx, src, z.ime)
-		if err != nil && z.neobavez != "" {
-			upozorenja = append(upozorenja, fmt.Sprintf("zbirka %s nije pročitana (%v): %s", z.ime, err, z.neobavez))
-			continue
+		if err != nil && z.bezNje != "" {
+			if bezVremena {
+				upozorenja = append(upozorenja, fmt.Sprintf("zbirka %s nije pročitana (%v): %s", z.ime, err, z.bezNje))
+				continue
+			}
+			err = fmt.Errorf("%w. Bez zbirke %s %s, i to se poslije ne dopunjava. Ako je nemaš odakle uzeti, dodaj zastavicu -bp16-bez-vremena", err, z.ime, z.bezNje)
 		}
 		var u []string
 		if err == nil {

@@ -234,6 +234,44 @@ func TestNaredbaUvozaBP16Greske(t *testing.T) {
 	}
 }
 
+// Kad fotografije ili zbirke s vremenom dana u mapi nema, upis ne kreće, a
+// uz zastavicu ide bez njih.
+func TestNaredbaUvozaBP16BezDatoteka(t *testing.T) {
+	bezVremena, uzSliku := zbirkeBP16(), zbirkeBP16()
+	delete(bezVremena, "vrijeme_za_list")
+	uzSliku["evidencije_obilaska"] = strings.Replace(uzSliku["evidencije_obilaska"], `"id_obilasci":1`, `"id_obilasci":1,"foto_1":"nema-slike"`, 1)
+	uzSliku["obavijesti_sa_terena"] = strings.Replace(uzSliku["obavijesti_sa_terena"], `"id":1`, `"id":1,"slika_1":"nema-slike"`, 1)
+	for _, n := range []struct {
+		ime, tablica, zastavica string
+		zbirke                  map[string]string
+		z                       zastaviceBP16
+		dopusti                 func(*zastaviceBP16)
+	}{
+		{"obilasci", "vodocuvarski_zadaci", "-bp16-bez-fotografija", uzSliku, zastaviceBP16{importBP16Obilasci: true}, func(z *zastaviceBP16) { z.bezFotografija = true }},
+		{"prijave", "prijave", "-bp16-bez-fotografija", uzSliku, zastaviceBP16{importBP16Prijave: true}, func(z *zastaviceBP16) { z.bezFotografija = true }},
+		{"obilasci bez vremena", "vodocuvarski_zadaci", "-bp16-bez-vremena", bezVremena, zastaviceBP16{importBP16Obilasci: true}, func(z *zastaviceBP16) { z.bezVremena = true }},
+		{"dnevnici bez vremena", "journal_entries", "-bp16-bez-vremena", bezVremena, zastaviceBP16{importBP16Journals: true}, func(z *zastaviceBP16) { z.bezVremena = true }},
+	} {
+		t.Run(n.ime, func(t *testing.T) {
+			zapisnik := dnevnikTesta(t)
+			o, ispis := ovisnostiBP16(t)
+			dodajVodocuvara(t, o, "pprimjeric", "Pero Primjerić", 16)
+			n.z.bp16Dir = mapaBP16(t, n.zbirke)
+			if kod := uveziBP16(zastavice{csvWrite: true, zastaviceBP16: n.z}, o); kod != 1 || redakaBP16(t, o, n.tablica) != 0 || !strings.Contains(zapisnik.String(), n.zastavica) {
+				t.Fatalf("kod %d, %d redaka\n%s", kod, redakaBP16(t, o, n.tablica), zapisnik.String())
+			}
+			n.dopusti(&n.z)
+			if kod := uveziBP16(zastavice{csvWrite: true, zastaviceBP16: n.z}, o); kod != 0 || redakaBP16(t, o, n.tablica) == 0 || !strings.HasPrefix(ispis.String(), "UPISANO. ") {
+				t.Fatalf("uz zastavicu: kod %d, %d redaka\n%s%s", kod, redakaBP16(t, o, n.tablica), ispis, zapisnik.String())
+			}
+		})
+	}
+	// Directus se ne provjerava unaprijed
+	if datoteka, provjera := datotekeBP16(bp16.HTTPSource{}); datoteka == nil || provjera != nil {
+		t.Error("dohvat iz Directusa ne smije imati provjeru unaprijed")
+	}
+}
+
 // Dva računa istog imena označe se, a područje je iz glavne dužnosti, pa iz
 // bilo koje, pa iz ugašene.
 func TestRacuniBP16(t *testing.T) {

@@ -118,13 +118,14 @@ func TestUvozObavijestiSTerena(t *testing.T) {
 			return []byte("%PDF-1.4\nrekonstrukcija " + p.Oznaka())
 		},
 	}
-	// suhi prolaz ništa ne upisuje
+	// suhi prolaz ništa ne upisuje; sken se nema kamo spremiti, pa se samo
+	// broji kao onaj koji ostaje u staroj evidenciji
 	deps.DryRun = true
 	rep, err := RunPrijave(context.Background(), src, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Upisano != 3 || rep.BezKorisnika != 1 || rep.Nacrta != 1 || rep.Skenova != 1 || rep.Slika != 2 {
+	if rep.Upisano != 3 || rep.BezKorisnika != 1 || rep.Nacrta != 1 || rep.Skenova != 0 || rep.SkenovaOstaje != 1 || rep.Slika != 2 {
 		t.Fatalf("suhi prolaz: %+v", rep)
 	}
 	if sve, _ := repo.List(context.Background(), repository.FiltarPrijava{}); len(sve) != 0 {
@@ -177,6 +178,11 @@ func TestUvozObavijestiSTerena(t *testing.T) {
 		return p.ID + ".pdf", nil
 	}
 	src.zbirke["obavijesti_sa_terena"] = raw(`{"id":15,"status":"objavljeno","date_created":"2024-06-02T10:00:00.000Z","user_created":"u-1","vodocuvarsko_podrucje":"KARAŠICA SEKTOR","vrsta_dokumenta":"PRIJAVA","naslov":"Sa skenom","opis":"x","datoteka":"d1"}`)
+	deps.DryRun = true
+	if rep, err = RunPrijave(context.Background(), src, deps); err != nil || rep.Upisano != 1 || rep.Skenova != 1 || rep.SkenovaOstaje != 0 {
+		t.Fatalf("suhi prolaz sa skenom na disk: %+v, %v", rep, err)
+	}
+	deps.DryRun = false
 	if rep, _ = RunPrijave(context.Background(), src, deps); rep.Upisano != 1 || rep.Skenova != 1 {
 		t.Fatalf("uvoz sa skenom na disk: %+v", rep)
 	}

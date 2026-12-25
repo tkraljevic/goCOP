@@ -144,7 +144,7 @@ func TestUpozorenjaIzvoza(t *testing.T) {
 	pisiZbirku(t, mapa, "vodomjerna_letva", "["+strings.Join(letve, ",")+"]")
 	pisiZbirku(t, mapa, "ustave", `[{"id":1,"naziv":"Ustava Probna"}]`)
 	pisiZbirku(t, mapa, "ostali_vodostaji", `[]`)
-	_, upozorenja, err := procitaj(context.Background(), DirSource{Dir: mapa}, zbirkeOcitanja)
+	_, upozorenja, err := procitaj(context.Background(), DirSource{Dir: mapa}, zbirkeOcitanja, false)
 	if err != nil || !slices.Equal(upozorenja, []string{
 		"zbirka ustave nema stupce status, pa se ti podaci ne prenose",
 		"zbirka vodomjerna_letva ima točno 100 zapisa. Provjeri nije li izvoz odrezan",

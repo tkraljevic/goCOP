@@ -143,13 +143,11 @@ func (u *uvozOcitanja) usporedi(rd models.Reading, udjeli []udio) error {
 		return err
 	}
 	naziv, kad := u.nazivOcitanja(&rd), tekstTrenutka(rd.MeasuredAt)
-	if err := u.zanemariBezMjesta(&rd, g, udjeli); err != nil {
-		return err
-	}
-	if opis := opisRazlike(poljaOcitanja(&rd, g)); opis != "" {
+	err = u.zanemariBezMjesta(&rd, g, udjeli)
+	if opis := opisRazlike(poljaOcitanja(&rd, g)); err == nil && opis != "" {
 		u.rep.Razlike = append(u.rep.Razlike, naziv+", "+kad+": "+opis)
 	}
-	return nil
+	return err
 }
 
 // zanemariBezMjesta makne iz usporedbe vodostaj kojeg u goCOP-u nema zato
@@ -190,15 +188,12 @@ func (u *uvozOcitanja) slobodanObjekt(rd *models.Reading, udjeli []udio) (bool, 
 	if upisan, err := u.objektUpisan(rd, udjeli); err != nil || upisan {
 		return false, err
 	}
-	maknuto := false
+	maknuto, greska := false, error(nil)
 	for _, d := range udjeli {
 		strana, err := u.makniZauzet(rd, d)
-		if err != nil {
-			return false, err
-		}
-		maknuto = maknuto || strana
+		maknuto, greska = maknuto || strana, errors.Join(greska, err)
 	}
-	return !maknuto || nosiPodatke(*rd), nil
+	return !maknuto || nosiPodatke(*rd), greska
 }
 
 // makniZauzet makne vodostaj jedne strane kad njezina letva za taj trenutak

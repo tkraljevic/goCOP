@@ -65,6 +65,8 @@ type zastaviceBP16 struct {
 	importBP16Prijave  bool
 	bp16Dir            string
 	directusEnv        string
+	bezFotografija     bool
+	bezVremena         bool
 }
 
 // dodajZastaviceBP16 upiše zastavice uvoza iz BP16 u fs; -upisi je zajednička
@@ -75,7 +77,9 @@ func (z *zastaviceBP16) dodajZastaviceBP16(fs *flag.FlagSet) {
 	fs.BoolVar(&z.importBP16Journals, "import-bp16-dnevnici", false, "Uvezi evidencije radova A.02 i A.03 iz Directusa kao rekonstruirane dnevnike (bez -upisi samo izvješće)")
 	fs.BoolVar(&z.importBP16Obilasci, "import-bp16-obilasci", false, "Uvezi obilaske terena iz Directusa kao zadatke vodočuvara i rekonstruirane dnevne listove (bez -upisi samo izvješće)")
 	fs.BoolVar(&z.importBP16Prijave, "import-bp16-prijave", false, "Uvezi obavijesti s terena (izvješća, prijave, obavijesti, zahtjevi vodočuvara) iz Directusa kao rekonstruirane prijave s terena (bez -upisi samo izvješće)")
-	fs.StringVar(&z.bp16Dir, "bp16-dir", "", "Uvoz iz ranije skinutih JSON datoteka umjesto iz Directusa")
+	fs.StringVar(&z.bp16Dir, "bp16-dir", "", "Uvoz iz mape s ranije skinutim zbirkama (<zbirka>.json) i fotografijama (assets/<oznaka>) umjesto iz Directusa")
+	fs.BoolVar(&z.bezFotografija, "bp16-bez-fotografija", false, "Uvoz BP16 iz mape: upiši obilaske i prijave i kad neke fotografije nedostaju")
+	fs.BoolVar(&z.bezVremena, "bp16-bez-vremena", false, "Uvoz BP16: uvezi obilaske i dnevnike i kad zbirke vrijeme_za_list nema")
 	fs.StringVar(&z.directusEnv, "directus-env", "", "Datoteka s DIRECTUS_URL i DIRECTUS_TOKEN (zadano ~/.config/gocop/directus.env)")
 }
 
@@ -165,22 +169,29 @@ func izvorBP16(z zastavice) (bp16.Source, error) {
 	return bp16.LoadEnv(envPath)
 }
 
+// datotekeBP16 je dohvat fotografija i skenova iz izvora. Za mapu daje i
+// provjeru ima li fotografije, a Directus se ne provjerava unaprijed.
+func datotekeBP16(src bp16.Source) (datoteka func(ctx context.Context, id, upit string) ([]byte, error), provjera func(id string) error) {
+	if mapa, ok := src.(bp16.DirSource); ok {
+		return mapa.Asset, mapa.ProvjeriFotografiju
+	}
+	directus, _ := src.(bp16.HTTPSource)
+	return directus.Asset, nil
+}
+
 // uveziPrijaveBP16 rekonstruira prijave s terena iz stare evidencije
 func uveziPrijaveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Izvjesce, error) {
 	database, recorder, node, orgRepo, userRepo, userService := o.baza, o.knjiga, o.cvor, o.organizacija, o.korisnici, o.djelatnici
-	httpSrc, _ := src.(bp16.HTTPSource)
 	korisnici, err := racuniBP16(userRepo)
 	if err != nil {
 		return nil, err
 	}
-	var datoteka func(ctx context.Context, id, upit string) ([]byte, error)
-	if httpSrc.URL != "" {
-		datoteka = httpSrc.Asset
-	}
+	datoteka, provjera := datotekeBP16(src)
 	rep, err := bp16.RunPrijave(context.Background(), src, bp16.PrijaveDeps{
 		Prijave: repository.NewPrijavaRepository(database, recorder), Knjiga: recorder, Korisnici: korisnici,
 		Podrucja: map[string]int{"KARAŠICA SEKTOR": 16, "DRAVSKI SEKTOR": 34, "DUNAVSKI SEKTOR - SJEVER": 34, "DUNAVSKI SEKTOR - JUG": 34},
-		Sektor:   "B", Cvor: node.ID, Datoteka: datoteka, DryRun: !z.csvWrite, Log: log.Printf,
+		Sektor:   "B", Cvor: node.ID, Datoteka: datoteka, ProvjeriFotografiju: provjera, BezFotografija: z.bezFotografija,
+		DryRun: !z.csvWrite, Log: log.Printf,
 		// uvezene prijave: PDF iz podataka nosi slike, pa se izvorne ne čuvaju;
 		// skenovi potpisanih ispisa ostaju u staroj evidenciji
 		SlikeOdmah: true,
@@ -203,19 +214,16 @@ func uveziPrijaveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.
 // uveziObilaskeBP16 uveze zadatke i rekonstruirane listove obilazaka
 func uveziObilaskeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Izvjesce, error) {
 	database, recorder, node, orgRepo, userRepo := o.baza, o.knjiga, o.cvor, o.organizacija, o.korisnici
-	httpSrc, _ := src.(bp16.HTTPSource)
 	korisnici, err := racuniBP16(userRepo)
 	if err != nil {
 		return nil, err
 	}
-	var datoteka func(ctx context.Context, id, upit string) ([]byte, error)
-	if httpSrc.URL != "" {
-		datoteka = httpSrc.Asset
-	}
+	datoteka, provjera := datotekeBP16(src)
 	meteo := meteoObilazaka(orgRepo)
 	rep, err := bp16.RunObilasci(context.Background(), src, bp16.ObilasciDeps{
 		Vodocuvar: repository.NewVodocuvarRepository(database, recorder), Knjiga: recorder,
-		Korisnici: korisnici, Sektor: "B", Cvor: node.ID, Datoteka: datoteka,
+		Korisnici: korisnici, Sektor: "B", Cvor: node.ID, Datoteka: datoteka, ProvjeriFotografiju: provjera,
+		BezFotografija: z.bezFotografija, BezVremena: z.bezVremena,
 		SamoArhivirane: true, Meteo: meteo, DryRun: !z.csvWrite, Log: log.Printf,
 	})
 	return rep, err
@@ -299,7 +307,7 @@ func uveziDnevnikeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16
 	}
 	rep, err := bp16.RunJournals(context.Background(), src, bp16.JournalDeps{
 		Journals: journalRepo, Maintenance: maintenanceRepo, Waters: watercourseRepo, Structures: structureRepo, Knjiga: o.knjiga,
-		Areas: areas, AreaID: 16, DryRun: !z.csvWrite,
+		Areas: areas, AreaID: 16, BezVremena: z.bezVremena, DryRun: !z.csvWrite,
 	})
 	return rep, err
 }

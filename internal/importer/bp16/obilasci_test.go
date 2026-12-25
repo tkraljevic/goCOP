@@ -405,9 +405,11 @@ func TestUvozObilazakaGreske(t *testing.T) {
 		t.Errorf("nečitljiv obilazak: %v", err)
 	}
 
-	// vrijeme dana nedostupno: izvješće to kaže, a uvoz ide dalje
+	// vrijeme dana nedostupno, a uvoz bez njega izričito dopušten:
+	// izvješće to kaže, a uvoz ide dalje
 	d := &lazniDnevnik{}
 	dp := deps(d)
+	dp.BezVremena = true
 	rep, err := RunObilasci(ctx, pokvareniIzvor{probniIzvor: izvor(), greske: map[string]error{"vrijeme_za_list": errors.New("zabranjeno")}}, dp)
 	if err != nil || rep.Upisano != 1 || rep.Listova != 1 || len(d.zadaci) != 1 || len(d.prilozi) != 1 {
 		t.Fatalf("bez vremena dana: %+v, %v", rep, err)
@@ -437,7 +439,7 @@ func TestUvozObilazakaGreske(t *testing.T) {
 	}
 
 	// izvor koji ne zna korisnike: vodočuvar se ne bi znao ni za jedan obilazak
-	if rep, err = RunObilasci(ctx, samoZbirke{"evidencije_obilaska": sviStupci("evidencije_obilaska", jedan)}, deps(&lazniDnevnik{})); err == nil || err.Error() != "korisnici: izvor ih ne daje" || rep.Ukupno != 0 {
+	if rep, err = RunObilasci(ctx, samoZbirke{"evidencije_obilaska": sviStupci("evidencije_obilaska", jedan)}, deps(&lazniDnevnik{})); err == nil || !strings.HasPrefix(err.Error(), "korisnici: izvor ih ne daje\n") || rep.Ukupno != 0 {
 		t.Errorf("bez korisnika: %+v, %v", rep, err)
 	}
 	// bez dohvata datoteka fotografije se ne traže

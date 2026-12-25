@@ -424,7 +424,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
-	zbirke, upozorenja, err := procitaj(ctx, src, zbirkeOcitanja)
+	zbirke, upozorenja, err := procitaj(ctx, src, zbirkeOcitanja, false)
 	rep.Upozorenja = upozorenja
 	if err != nil {
 		return rep, err

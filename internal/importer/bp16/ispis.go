@@ -63,25 +63,46 @@ func (r Report) Ispis() string {
 
 // Ispis je izvješće uvoza obilazaka: sažetak i tablica po osobi i području
 func (r ObilasciReport) Ispis() string {
-	return ispisPoOsobi("Obilasci iz BP16", r.DryRun, r.Summary(), r.PoOsobi(), r.Nepoznati, r.Razlike, r.Upozorenja)
+	return ispisPoOsobi{sto: "Obilasci iz BP16", pregled: r.DryRun, sazetak: r.Summary(), osobe: r.PoOsobi(), preskoceno: r.Nepoznati,
+		razlike: r.Razlike, fotografije: r.Fotografije, neprenesene: r.Neprenesene, upozorenja: r.Upozorenja}.String()
 }
 
 // Ispis je izvješće uvoza prijava: sažetak i tablica po osobi i području
 func (r PrijaveReport) Ispis() string {
-	return ispisPoOsobi("Prijave s terena iz BP16", r.DryRun, r.Summary(), r.PoOsobi(), r.Nepoznati, r.Razlike, r.Upozorenja)
+	upozorenja := r.Upozorenja
+	if r.SkenovaOstaje > 0 {
+		upozorenja = append(slices.Clone(upozorenja), fmt.Sprintf("skenovi potpisanih ispisa se ne prenose (%d). Ostaju samo u staroj evidenciji, pa ih sačuvaj prije nego što se ugasi", r.SkenovaOstaje))
+	}
+	return ispisPoOsobi{sto: "Prijave s terena iz BP16", pregled: r.DryRun, sazetak: r.Summary(), osobe: r.PoOsobi(), preskoceno: r.Nepoznati,
+		razlike: r.Razlike, fotografije: r.Fotografije, neprenesene: r.Neprenesene, upozorenja: upozorenja}.String()
 }
 
-func ispisPoOsobi(sto string, pregled bool, sazetak string, osobe []RedakOsobe, preskoceno map[string]int, razlike, upozorenja []string) string {
+// ispisPoOsobi je izvješće obilazaka ili prijava
+type ispisPoOsobi struct {
+	sto         string
+	pregled     bool
+	sazetak     string
+	osobe       []RedakOsobe
+	preskoceno  map[string]int
+	razlike     []string
+	fotografije Fotografije
+	neprenesene []string
+	upozorenja  []string
+}
+
+func (i ispisPoOsobi) String() string {
 	var b strings.Builder
-	b.WriteString(naslovIzvjesca(sto, pregled) + sazetak + "\n\n")
-	retci := [][]string{{"OSOBA", "PODRUČJE", "VEĆ POSTOJI", strings.ToUpper(upisanoIliZaUpis(pregled)), "OD – DO"}}
-	for _, o := range osobe {
+	b.WriteString(naslovIzvjesca(i.sto, i.pregled) + i.sazetak + "\n\n")
+	retci := [][]string{{"OSOBA", "PODRUČJE", "VEĆ POSTOJI", strings.ToUpper(upisanoIliZaUpis(i.pregled)), "OD – DO"}}
+	for _, o := range i.osobe {
 		retci = append(retci, []string{o.Ime, fmt.Sprintf("BP %d", o.Podrucje), strconv.Itoa(o.Postoji), strconv.Itoa(o.Novo.Broj), razdoblje(o.Novo)})
 	}
 	tablica(&b, retci)
-	popis(&b, "Preskočeno", brojevi(preskoceno))
-	popis(&b, "Uvezeno prije, u goCOP-u ostaje kako jest", prvih(razlike))
-	popis(&b, "Upozorenje", upozorenja)
+	popis(&b, "Preskočeno", brojevi(i.preskoceno))
+	popis(&b, "Uvezeno prije, u goCOP-u ostaje kako jest", prvih(i.razlike))
+	i.fotografije.ispis(&b)
+	popis(&b, "Nije preneseno", prvih(i.neprenesene))
+	popis(&b, "Upozorenje", i.upozorenja)
 	return b.String()
 }
 
