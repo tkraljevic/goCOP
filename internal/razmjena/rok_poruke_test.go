@@ -32,8 +32,11 @@ func sporiPar(t *testing.T, brzina int) (pozivatelj, primatelj *Conn) {
 	bezGreske(t, err)
 	d := <-stigla
 	t.Cleanup(func() {
-		c.Close()
-		d.Close()
+		for _, veza := range []*Conn{c, d} {
+			if err := veza.Close(); err != nil {
+				t.Logf("zatvaranje nakon isteklog roka: %v", err)
+			}
+		}
 		close(kraj)
 	})
 	return c, d
