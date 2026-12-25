@@ -4,10 +4,12 @@ import (
 	stdhtml "html"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"gocop/internal/dhmz"
+	"gocop/internal/models"
 )
 
 // Kad DHMZ vrati upozorenja za jedan dan, a drugi se ne da pročitati, ploča,
@@ -137,4 +139,19 @@ func TestUpozorenjaJedanDanNedostupanNaStranicama(t *testing.T) {
 		[]string{"nema upozorenja"},
 		[]string{bezDanas, bezSutra, bezOba},
 		"")
+}
+
+// Zastarjelo čitanje jednog dana ne poništava upozorenja drugoga: piše samo koji
+// dan nedostaje, a ne da ni pročitana upozorenja više ne vrijede.
+func TestZastarioSamoJedanDanUpozorenja(t *testing.T) {
+	sada := time.Date(2026, 5, 12, 18, 0, 0, 0, models.Zagreb)
+	jedan := PlocaVremena{BezUpozorenja: true, BezUpozorenjaSutra: true, UpozorenjaZastarjela: true, UpozorenjaProcitano: sada.Add(-9 * time.Hour)}
+	if got := jedan.tekstBezUpozorenja(sada); got != "Upozorenja DHMZ-a za sutra trenutačno nisu dostupna." {
+		t.Errorf("zastarjelo samo za sutra: %q", got)
+	}
+	oba := jedan
+	oba.BezUpozorenjaDanas = true
+	if got := oba.tekstBezUpozorenja(sada); !strings.Contains(got, "i više ne vrijede") {
+		t.Errorf("zastarjela oba dana: %q", got)
+	}
 }

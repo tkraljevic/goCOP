@@ -163,17 +163,15 @@ func (p PlocaVremena) tekstBezUpozorenja(sada time.Time) string {
 	return p.porukaNedostupnihUpozorenja()
 }
 
-// zastarjelaUpozorenja javlja da je za upozorenja koja nedostaju zadnje
-// čitanje starije od šest sati (uključivo ručno složen PlocaVremena samo s
-// BezUpozorenja i UpozorenjaProcitano).
+// zastarjelaUpozorenja javlja da nijedan dan nije pročitan, a zadnje čitanje je
+// starije od šest sati (uključivo ručno složen PlocaVremena samo s
+// BezUpozorenja i UpozorenjaProcitano). Kad je jedan dan pročitan, njegova
+// upozorenja vrijede, pa se piše samo koji dan nedostaje.
 func (p PlocaVremena) zastarjelaUpozorenja() bool {
-	if p.UpozorenjaProcitano.IsZero() {
+	if p.UpozorenjaProcitano.IsZero() || p.imaJedanDanUpozorenja() {
 		return false
 	}
-	if p.UpozorenjaZastarjela {
-		return true
-	}
-	return !p.BezUpozorenjaDanas && !p.BezUpozorenjaSutra
+	return p.UpozorenjaZastarjela || !p.BezUpozorenjaDanas
 }
 
 // imaJedanDanUpozorenja javlja da je jedan dan upozorenja pročitan, a drugi nije.
