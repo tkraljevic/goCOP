@@ -93,6 +93,45 @@ func TestPrekidPrijavePrijePisma(t *testing.T) {
 	}
 }
 
+// Prijava stane prije zahtjeva koji uz nju nosi pismo: nije poslano ništa, pa
+// slanje stane na prvom pismu i kaže pravi razlog
+func TestPrijavaStalaPrijePisma(t *testing.T) {
+	for ime, korak := range map[string]struct {
+		prvi, drugi string // što poslužitelj ponudi na prvi i na drugi zahtjev
+		gasi        bool   // poslije drugog zahtjeva više ne prima veze
+	}{
+		"ne nudi NTLM":        {prvi: "Basic"},
+		"izazov nečitljiv":    {prvi: "NTLM", drugi: "NTLM AAAA"},
+		"ugašen prije trećeg": {prvi: "NTLM", drugi: "NTLM " + probniIzazov, gasi: true},
+	} {
+		zahtjeva := 0
+		var srv *httptest.Server
+		srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if _, err := io.ReadAll(r.Body); err != nil {
+				t.Error(err)
+			}
+			zahtjeva++
+			ponuda := korak.prvi
+			if r.Header.Get("Authorization") != "" {
+				ponuda = korak.drugi
+				if korak.gasi {
+					_ = srv.Listener.Close()
+					w.Header().Set("Connection", "close")
+				}
+			}
+			w.Header().Set("Www-Authenticate", ponuda)
+			w.WriteHeader(http.StatusUnauthorized)
+		}))
+		p := Postavke{Nacin: NacinEWS, Posluzitelj: srv.URL + "/EWS/Exchange.asmx", SvjezaVeza: true, Istek: 10 * time.Second, TLS: srv.Client().Transport.(*http.Transport).TLSClientConfig}
+		m := Poruka{Od: mail.Address{Address: "ana@primjer.hr"}, Za: mail.Address{Address: "ivo@primjer.hr"}, Predmet: "P", Tekst: "t"}
+		greske, err := Posalji(context.Background(), p, Racun{Korisnik: "a", Lozinka: "b"}, []Poruka{m, m, m})
+		if err == nil || greske != nil || errors.Is(err, ErrNeZnaSeJeLiPoslano) || zahtjeva > 2 {
+			t.Errorf("%s: %d zahtjeva, %v %v", ime, zahtjeva, greske, err)
+		}
+		srv.Close()
+	}
+}
+
 // Poslužitelj odgovori prije nego primi cijelo pismo s velikim privitkom:
 // odbijena prijava ostaje odbijena i ne ponavlja se za svako pismo
 func TestRaniOdgovorUzVelikoPismo(t *testing.T) {
