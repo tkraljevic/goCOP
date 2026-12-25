@@ -449,13 +449,51 @@ type Potpis struct {
 
 var reByteRange = regexp.MustCompile(`/ByteRange \[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]`)
 
+// brojRaspona čita broj iz raspona potpisa; odbija broj koji nije čitljiv
+// ili je izvan dokumenta
+func brojRaspona(pdf []byte, m []int, i int) (int, bool) {
+	v, err := strconv.Atoi(string(pdf[m[2*i]:m[2*i+1]]))
+	return v, err == nil && v >= 0 && v <= len(pdf)
+}
+
+// rasponPotpisa provjerava /ByteRange: brojevi moraju stajati u dokumentu, a
+// zbroj zadnjih dvaju ne smije prelaziti duljinu dokumenta
+func rasponPotpisa(pdf []byte, m []int) (a, b, c, d int, ok bool) {
+	a, oka := brojRaspona(pdf, m, 1)
+	b, okb := brojRaspona(pdf, m, 2)
+	c, okc := brojRaspona(pdf, m, 3)
+	d, okd := brojRaspona(pdf, m, 4)
+	if !oka || !okb || !okc || !okd || a != 0 || c < b || d > len(pdf)-c {
+		return 0, 0, 0, 0, false
+	}
+	return a, b, c, d, true
+}
+
+// vrijemePotpisa čita /M (D:...) iz rječnika potpisa
+func vrijemePotpisa(rjecnik string) time.Time {
+	mm := regexp.MustCompile(`/M \(D:(\d{14})([-+Z])?(\d{2})?'?(\d{2})?`).FindStringSubmatch(rjecnik)
+	if mm == nil {
+		return time.Time{}
+	}
+	pomak := "Z"
+	if mm[2] == "-" || mm[2] == "+" {
+		pomak = mm[2] + mm[3] + mm[4]
+	}
+	if t, err := time.Parse("20060102150405Z", mm[1]+"Z"); err == nil && pomak == "Z" {
+		return t
+	}
+	if t, err := time.Parse("20060102150405-0700", mm[1]+pomak); err == nil {
+		return t
+	}
+	return time.Time{}
+}
+
 // Potpisi vadi sve potpise iz dokumenta, redom kako su dodani
 func Potpisi(pdf []byte) []Potpis {
 	var out []Potpis
 	for _, m := range reByteRange.FindAllSubmatchIndex(pdf, -1) {
-		n := func(i int) int { v, _ := strconv.Atoi(string(pdf[m[2*i]:m[2*i+1]])); return v }
-		a, b, c, d := n(1), n(2), n(3), n(4)
-		if a != 0 || b < 0 || c < b || c+d > len(pdf) {
+		a, b, c, d, ok := rasponPotpisa(pdf, m)
+		if !ok {
 			continue
 		}
 		rj := pdf[m[0]:min(len(pdf), m[1]+512)]
@@ -488,17 +526,7 @@ func Potpisi(pdf []byte) []Potpis {
 		p.Ime = tekstIzRjecnika(rjecnik, "/Name")
 		p.Razlog = tekstIzRjecnika(rjecnik, "/Reason")
 		p.SubFilter = tekstIzRjecnika(rjecnik, "/SubFilter")
-		if mm := regexp.MustCompile(`/M \(D:(\d{14})([-+Z])?(\d{2})?'?(\d{2})?`).FindStringSubmatch(rjecnik); mm != nil {
-			pomak := "Z"
-			if mm[2] == "-" || mm[2] == "+" {
-				pomak = mm[2] + mm[3] + mm[4]
-			}
-			if t, err := time.Parse("20060102150405Z", mm[1]+"Z"); err == nil && pomak == "Z" {
-				p.Kad = t
-			} else if t, err := time.Parse("20060102150405-0700", mm[1]+pomak); err == nil {
-				p.Kad = t
-			}
-		}
+		p.Kad = vrijemePotpisa(rjecnik)
 		out = append(out, p)
 	}
 	return out
