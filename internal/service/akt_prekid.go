@@ -111,7 +111,11 @@ func (s *AktService) prekidaIsteAkte(ctx context.Context, a *models.Akt) error {
 	if len(promjena) == 0 {
 		return nil
 	}
-	return fmt.Errorf("akt se ne može ovjeriti — popis akata koje prekida više nije isti kao u nacrtu: %s; pripremi novi prekid", strings.Join(promjena, ", a "))
+	savjet := ""
+	if slices.ContainsFunc(suvisni, func(u models.Akt) bool { return len(n.traje[u.ID]) > 0 }) {
+		savjet = ". Ako akt spominješ jer drugdje ostaje na snazi, to napiši u napomeni, a ne u ovoj rečenici"
+	}
+	return fmt.Errorf("akt se ne može ovjeriti — popis akata koje prekida više nije isti kao u nacrtu: %s; pripremi novi prekid%s", strings.Join(promjena, ", a "), savjet)
 }
 
 // najviseZaPrekid: koliko se akata o uspostavi nudi za prekid

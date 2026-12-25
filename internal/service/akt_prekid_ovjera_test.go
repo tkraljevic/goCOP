@@ -32,7 +32,7 @@ func (o *okolinaAkta) odbijenaOvjera(t *testing.T, n *models.Akt) string {
 	if err == nil {
 		t.Fatalf("ovjeren je nacrt s krivim popisom akata: %s", n.IzvanSnage)
 	}
-	if !strings.HasSuffix(err.Error(), "; pripremi novi prekid") {
+	if !strings.Contains(err.Error(), "; pripremi novi prekid") {
 		t.Errorf("poruka ne kaže što učiniti: %v", err)
 	}
 	return err.Error()
@@ -89,6 +89,18 @@ func TestOvjeraPrekidaTraziIsteAkte(t *testing.T) {
 		uredi("Prestaju vrijediti obavijesti " + u1.Oznaka() + " i " + u2.Oznaka() + ".")
 		if _, _, err := o.akti.Ovjeri(ctx, o.ovlasti, o.rukovod, n.ID, potvrdaPrimatelja); err != nil {
 			t.Errorf("ispravljena rečenica s istim aktima: %v", err)
+		}
+	})
+	t.Run("u rečenici je i akt koji drugdje ostaje na snazi", func(t *testing.T) {
+		o := novaOkolinaAkta(t)
+		o.aktZaDionice(t, models.AktUspostava, sat, "", "P.1.1")
+		u2 := o.aktZaDionice(t, models.AktUspostava, sat.Add(time.Hour), "", "P.1.2")
+		n := o.nacrtPrekida(t, sat.Add(6*time.Hour), "P.1.1")
+		if _, err := o.akti.UrediTekst(context.Background(), o.dezOvl, o.dezurni, n.ID, n.Uvod, n.IzvanSnage+" Akt "+u2.Oznaka()+" ostaje na snazi.", n.Zavrsno, ""); err != nil {
+			t.Fatal(err)
+		}
+		if p := o.odbijenaOvjera(t, n); !strings.Contains(p, u2.Oznaka()+" na ovim dionicama više ne traje; ") || !strings.HasSuffix(p, "to napiši u napomeni, a ne u ovoj rečenici") {
+			t.Error(p)
 		}
 	})
 }

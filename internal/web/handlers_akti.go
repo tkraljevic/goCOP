@@ -518,7 +518,8 @@ func obrazacVrijedi(q url.Values, data *AktiPageData) {
 // dionice, očitanje i akt za prekid pripadaju letvi, pa se uz drugu letvu
 // slože iznova.
 type UnosObrasca struct {
-	Vracen       bool // obrazac je vraćen, pa sve ostaje kako je upisano
+	Vracen       bool   // obrazac je vraćen, pa sve ostaje kako je upisano
+	Otvoren      string // čime je obrazac otvoren (otvorenZa)
 	Podrucje     int
 	Dionice      []string // označene dionice; nil = sve, prazno = nijedna
 	Dijelovi     []string // označeni dijelovi kao „B.16.1/2”; nil = zadani
@@ -535,7 +536,7 @@ type UnosObrasca struct {
 // unosObrasca čita unos iz adrese: prognozu i napomenu uvijek, a ostalo
 // samo iz povratka na obrazac (natragNaObrazac)
 func unosObrasca(q url.Values) UnosObrasca {
-	u := UnosObrasca{Prognoza: q.Get("prognoza"), Napomena: q.Get("napomena"), PrekidaAktID: q.Get("prekida_akt_id"), Led: q.Get("led") == "1"}
+	u := UnosObrasca{Prognoza: q.Get("prognoza"), Napomena: q.Get("napomena"), PrekidaAktID: q.Get("prekida_akt_id"), Led: q.Get("led") == "1", Otvoren: otvorenZa(q)}
 	// područje i akt za prekid nosi i novi akt umjesto poništenog
 	u.Podrucje, _ = strconv.Atoi(q.Get("podrucje")) // bez broja područje se bira iznova
 	if q.Get("vraceno") != "1" {
@@ -545,6 +546,27 @@ func unosObrasca(q url.Values) UnosObrasca {
 	u.Dionice, u.Dijelovi, u.OcitanjeID = append([]string{}, q["dionica"]...), append([]string{}, q["dio"]...), q.Get("ocitanje_id")
 	u.Tendencija, u.RucniCm, u.RucnoKad = q.Get("tendencija"), q.Get("vodostaj_rucno"), q.Get("vodostaj_kad")
 	return u
+}
+
+// otvorenZa je dio adrese koji kaže za što je obrazac otvoren: letva, radnja,
+// stupanj i akt koji se prekida ili zamjenjuje. Po njemu preglednik razlikuje
+// upisano u dva obrasca iste letve, a „Odbaci upisano” ponovno otvori isti.
+// Vraćen obrazac nosi ono čime je otvoren prvi put.
+func otvorenZa(q url.Values) string {
+	if q.Get("vraceno") == "1" && q.Get("otvoren") != "" {
+		return q.Get("otvoren")
+	}
+	polja := []string{"station", "radnja", "stupanj", "podrucje", "prekida_akt_id", "led", "umjesto"}
+	if q.Get("umjesto") != "" {
+		polja = append(polja, "napomena") // rečenica o poništenom aktu, ne upis osobe
+	}
+	out := url.Values{}
+	for _, k := range polja {
+		if v := q.Get(k); v != "" {
+			out.Set(k, v)
+		}
+	}
+	return out.Encode()
 }
 
 // pocetneDionice označi u svježe otvorenom obrascu dionice poništenog akta
@@ -702,7 +724,7 @@ func natragNaObrazac(r *http.Request, err error) string {
 	if errors.As(err, &p) {
 		q.Set("potvrdi", "vrijedi")
 	}
-	for _, k := range []string{"radnja", "stupanj", "podrucje", "ocitanje_id", "vodostaj_rucno", "vodostaj_kad", "tendencija", "prekida_akt_id", "prognoza", "napomena", "led"} {
+	for _, k := range []string{"radnja", "stupanj", "podrucje", "ocitanje_id", "vodostaj_rucno", "vodostaj_kad", "tendencija", "prekida_akt_id", "prognoza", "napomena", "led", "otvoren"} {
 		q.Set(k, r.FormValue(k))
 	}
 	return "/akti/novi?" + q.Encode()
