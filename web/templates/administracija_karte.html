@@ -24,7 +24,9 @@
 </div>
 
 
-<form method="POST" action="/administracija/karte" id="karte-obrazac"></form>
+{{if .Neprocitane}}<div class="alert alert-error" id="karte-neprocitane">Postavke karata sada se ne mogu pročitati, pa ovdje stoje zadane vrijednosti umjesto spremljenih. Učitaj stranicu ponovno prije nego što išta spremiš.</div>{{end}}
+
+<form method="POST" action="/administracija/karte" id="karte-obrazac">{{if .Neprocitane}}<input type="hidden" name="neprocitane" value="1">{{end}}</form>
 {{range .Vlastite}}<form method="POST" action="/administracija/karte/ikona/obrisi" id="ikona-obrisi-{{.Ime}}" hidden onsubmit="return confirm('Maknuti ikonu „{{.Naziv}}”? Vrste koje je koriste dobit će zadanu ikonu.')"><input type="hidden" name="ime" value="{{.Ime}}"></form>{{end}}
 
 <section class="adm-kartica" id="objekti-na-karti" aria-labelledby="kar-objekti">
@@ -73,7 +75,7 @@
       <button type="submit" class="btn btn-link">Učitaj ikonu</button>
     </form>
   </details>
-  <div class="adm-dno"><button type="submit" form="karte-obrazac" class="btn btn-primary">Spremi</button></div>
+  <div class="adm-dno"><button type="submit" form="karte-obrazac" class="btn btn-primary"{{if .Neprocitane}} disabled{{end}}>Spremi</button></div>
 </section>
 
 <section class="adm-kartica" aria-labelledby="kar-podloge">

@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"html/template"
 	"io/fs"
 	"mime/multipart"
@@ -230,5 +231,120 @@ func TestMakniKartuSamoGdjeJeUcitana(t *testing.T) {
 		if ima := strings.Contains(b.String(), `action="/administracija/karte/vektorska/makni"`); ima != ovdje {
 			t.Errorf("karta ovdje %v: gumb Makni kartu %v", ovdje, ima)
 		}
+	}
+}
+
+func multipartIkonaZahtjev(t *testing.T, naziv, svg string, uprava *models.User) *http.Request {
+	t.Helper()
+	var b bytes.Buffer
+	mw := multipart.NewWriter(&b)
+	if err := mw.WriteField("naziv", naziv); err != nil {
+		t.Fatal(err)
+	}
+	fw, err := mw.CreateFormFile("datoteka", "ikona.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fw.Write([]byte(svg)); err != nil {
+		t.Fatal(err)
+	}
+	_ = mw.Close()
+	r := httptest.NewRequest(http.MethodPost, "/administracija/karte/ikona", &b)
+	r.Header.Set("Content-Type", mw.FormDataContentType())
+	c := context.WithValue(context.WithValue(r.Context(), contextKeyUser, uprava), contextKeyPerms, &models.UserPermissions{IsGlobalAdmin: true})
+	return r.WithContext(c)
+}
+
+func novaOkolinaKarataITeme(t *testing.T) (*sql.DB, *AktiHandler, *service.AktService, *models.User) {
+	t.Helper()
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "postavke_necitljivo.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = baza.Close() })
+	rec := ledger.New(baza, "test")
+	userRepo := repository.NewUserRepository(baza, rec)
+	users := service.NewUserService(userRepo, service.NewAuthService(userRepo, repository.NewSessionRepository(baza)), service.NewSSEBroker())
+	stationRepo, readingRepo := repository.NewStationRepository(baza, rec), repository.NewReadingRepository(baza, rec)
+	akti := service.NewAktService(repository.NewAktiRepository(baza, rec), stationRepo, repository.NewSectionRepository(baza, rec),
+		repository.NewTerritoryRepository(baza, rec), readingRepo, users, service.NewEpisodeService(repository.NewEpisodeRepository(baza, rec), readingRepo, stationRepo), "test")
+	h := NewAktiHandler(func() *service.AktService { return akti }, users, nil, nil, nil, nil, nil)
+	return baza, h, akti, &models.User{FullName: "Uprava", IsGlobalAdmin: true}
+}
+
+func zoviKaoUprava(metoda, put string, v url.Values, uprava *models.User, fn http.HandlerFunc) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(metoda, put, strings.NewReader(v.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	c := context.WithValue(context.WithValue(r.Context(), contextKeyUser, uprava), contextKeyPerms, &models.UserPermissions{IsGlobalAdmin: true})
+	w := httptest.NewRecorder()
+	fn(w, r.WithContext(c))
+	return w
+}
+
+func provjeriSirovuPostavku(t *testing.T, baza *sql.DB, kljuc, ocekivano string) {
+	t.Helper()
+	var sada string
+	if err := baza.QueryRow(`SELECT vrijednost FROM postavke WHERE id = ?`, kljuc).Scan(&sada); err != nil {
+		t.Fatal(err)
+	}
+	if sada != ocekivano {
+		t.Fatalf("zapis %s je promijenjen: %q, očekivano %q", kljuc, sada, ocekivano)
+	}
+}
+
+func TestPostavkeKarataNePrepisujuKadSeNeDajuProcitati(t *testing.T) {
+	prije := models.PostavkeKartePrograma()
+	t.Cleanup(func() { models.SetPostavkeKarte(prije) })
+	baza, h, akti, uprava := novaOkolinaKarataITeme(t)
+	h.SetPostavkeKarte(predlozakStranice(t, "administracija_karte.html"))
+	pocetne := models.PostavkeKarte{
+		Objekti: map[string]models.StilObjekta{models.StructureKindDam: {Boja: "#8b5a2b"}},
+		Podloge: []models.PodlogaKarte{{Naziv: "Topo", Vrsta: models.PodlogaXYZ, URL: "https://t.example/{z}/{x}/{y}.png"}},
+	}
+	if err := akti.SpremiPostavkeKarte(context.Background(), &models.UserPermissions{IsGlobalAdmin: true}, &pocetne); err != nil {
+		t.Fatal(err)
+	}
+	var spremljeniJSON string
+	if err := baza.QueryRow(`SELECT vrijednost FROM postavke WHERE id = ?`, repository.PostavkaKarta).Scan(&spremljeniJSON); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`UPDATE postavke SET vrijednost = '{neispravno' WHERE id = ?`, repository.PostavkaKarta); err != nil {
+		t.Fatal(err)
+	}
+	stranica := zoviKaoUprava(http.MethodGet, "/administracija/karte", nil, uprava, h.ShowPostavkeKarte).Body.String()
+	for _, mora := range []string{`id="karte-neprocitane"`, `name="neprocitane" value="1"`} {
+		if !strings.Contains(stranica, mora) {
+			t.Errorf("stranica bez upozorenja %q", mora)
+		}
+	}
+	provjeriOdbijanjeKarata(t, h, uprava)
+	provjeriSirovuPostavku(t, baza, repository.PostavkaKarta, "{neispravno")
+
+	if _, err := baza.Exec(`UPDATE postavke SET vrijednost = ? WHERE id = ?`, spremljeniJSON, repository.PostavkaKarta); err != nil {
+		t.Fatal(err)
+	}
+	wStari := zoviKaoUprava(http.MethodPost, "/administracija/karte", url.Values{"neprocitane": {"1"}, "boja_NASIP": {"#112233"}}, uprava, h.HandlePostavkeKarte)
+	if loc := mustUnescape(wStari.Header().Get("Location")); !strings.Contains(loc, "error=") {
+		t.Errorf("obrazac s neprocitane=1 nije odbijen: %q", loc)
+	}
+	if got := akti.PostavkeKarte(context.Background()); len(got.Podloge) != 1 || got.Podloge[0].Naziv != "Topo" {
+		t.Errorf("postojeće postavke su pregažene: %+v", got)
+	}
+}
+
+func provjeriOdbijanjeKarata(t *testing.T, h *AktiHandler, uprava *models.User) {
+	t.Helper()
+	for naziv, w := range map[string]*httptest.ResponseRecorder{
+		"spremanje":      zoviKaoUprava(http.MethodPost, "/administracija/karte", url.Values{"boja_NASIP": {"#112233"}}, uprava, h.HandlePostavkeKarte),
+		"brisanje ikone": zoviKaoUprava(http.MethodPost, "/administracija/karte", url.Values{"ime": {"v-x"}}, uprava, h.HandleObrisiIkonu),
+	} {
+		if loc := mustUnescape(w.Header().Get("Location")); !strings.Contains(loc, "error=") {
+			t.Errorf("%s: očekivana greška, dobiveno %q", naziv, loc)
+		}
+	}
+	wIk := httptest.NewRecorder()
+	h.HandleVlastitaIkona(wIk, multipartIkonaZahtjev(t, "Crpka nova", `<svg viewBox="0 0 24 24"><circle cx="9" cy="13" r="6"/></svg>`, uprava))
+	if loc := mustUnescape(wIk.Header().Get("Location")); !strings.Contains(loc, "error=") {
+		t.Errorf("učitavanje ikone: očekivana greška, dobiveno %q", loc)
 	}
 }

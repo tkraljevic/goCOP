@@ -194,3 +194,67 @@ func TestSpremanjePostavkiKarteNeNosiKartu(t *testing.T) {
 		t.Error("karta bez baze postavki")
 	}
 }
+
+func TestProcitajPostavkeKarteITemuJavljaGreskuCitanja(t *testing.T) {
+	o := novaOkolinaAkta(t)
+	ctx := context.Background()
+	prijeP, prijeT := models.PostavkeKartePrograma(), models.TemaPrograma()
+	t.Cleanup(func() { models.SetPostavkeKarte(prijeP); models.SetTema(prijeT) })
+
+	provjeriPraznePostavke(t, o.akti, ctx)
+	provjeriSpremljenePostavke(t, o.akti, ctx)
+	for _, kljuc := range []string{repository.PostavkaKarta, repository.PostavkaTema} {
+		if _, err := o.baza.Exec(`UPDATE postavke SET vrijednost = '{neispravno' WHERE id = ?`, kljuc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	provjeriZadanoUzGresku(t, o.akti, ctx)
+	pokvariTablicu(t, o, "postavke")
+	provjeriZadanoUzGresku(t, o.akti, ctx)
+}
+
+func provjeriPraznePostavke(t *testing.T, akti *service.AktService, ctx context.Context) {
+	t.Helper()
+	if p, err := akti.ProcitajPostavkeKarte(ctx); err != nil || len(p.Podloge) != 1 || p.Podloge[0] != models.SatelitEsri {
+		t.Fatalf("prazne postavke karata: %+v, %v", p, err)
+	}
+	if tm, err := akti.ProcitajTemu(ctx); err != nil || !tm.Prazna() {
+		t.Fatalf("prazna tema: %+v, %v", tm, err)
+	}
+}
+
+func provjeriSpremljenePostavke(t *testing.T, akti *service.AktService, ctx context.Context) {
+	t.Helper()
+	nove := models.PostavkeKarte{
+		Podloge: []models.PodlogaKarte{{Naziv: "Topo", Vrsta: models.PodlogaXYZ, URL: "https://t.example/{z}/{x}/{y}.png"}},
+	}
+	tema := models.Tema{Svijetla: models.BojeTeme{Glavna: "#0b3d2e"}}
+	if err := akti.SpremiPostavkeKarte(ctx, upravaOrganizacije, &nove); err != nil {
+		t.Fatal(err)
+	}
+	if err := akti.SpremiTemu(ctx, upravaOrganizacije, tema); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := akti.ProcitajPostavkeKarte(ctx); err != nil || len(p.Podloge) != 1 || p.Podloge[0].Naziv != "Topo" {
+		t.Fatalf("spremljene postavke karata: %+v, %v", p, err)
+	}
+	if tm, err := akti.ProcitajTemu(ctx); err != nil || tm != tema {
+		t.Fatalf("spremljena tema: %+v, %v", tm, err)
+	}
+}
+
+func provjeriZadanoUzGresku(t *testing.T, akti *service.AktService, ctx context.Context) {
+	t.Helper()
+	if p, err := akti.ProcitajPostavkeKarte(ctx); err == nil || len(p.Podloge) != 1 || p.Podloge[0] != models.SatelitEsri {
+		t.Errorf("ProcitajPostavkeKarte: %+v, %v", p, err)
+	}
+	if p := akti.PostavkeKarte(ctx); len(p.Podloge) != 1 || p.Podloge[0] != models.SatelitEsri {
+		t.Errorf("PostavkeKarte bez čitanja: %+v", p)
+	}
+	if tm, err := akti.ProcitajTemu(ctx); err == nil || !tm.Prazna() {
+		t.Errorf("ProcitajTemu: %+v, %v", tm, err)
+	}
+	if tm := akti.Tema(ctx); !tm.Prazna() {
+		t.Errorf("Tema bez čitanja: %+v", tm)
+	}
+}

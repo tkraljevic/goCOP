@@ -1891,10 +1891,24 @@ func (s *AktService) IzmijeniOpcije(ctx context.Context, perms *models.UserPermi
 	return s.SpremiOpcije(ctx, perms, o)
 }
 
-// Tema vraća boje programa iz Administracije › Tema
+// Tema vraća boje programa iz Administracije › Tema; pri grešci čitanja
+// vrijede zadane boje da stranice i dalje rade.
 func (s *AktService) Tema(ctx context.Context) models.Tema {
-	v, _ := s.repo.GetPostavka(ctx, repository.PostavkaTema)
-	return models.CitajTemu(v)
+	t, err := s.ProcitajTemu(ctx)
+	if err != nil {
+		return models.Tema{}
+	}
+	return t
+}
+
+// ProcitajTemu je Tema koja javlja i grešku čitanja. Kad tema još nikad
+// nije spremljena, greške nema i vrijede zadane boje.
+func (s *AktService) ProcitajTemu(ctx context.Context) (models.Tema, error) {
+	v, err := s.procitajJSONPostavku(ctx, repository.PostavkaTema)
+	if err != nil {
+		return models.Tema{}, err
+	}
+	return models.CitajTemu(v), nil
 }
 
 // SpremiTemu sprema boje programa; smije samo uprava organizacije. Boja s
@@ -1922,10 +1936,35 @@ func (s *AktService) SpremiTemu(ctx context.Context, perms *models.UserPermissio
 	return nil
 }
 
-// PostavkeKarte vraća izgled objekata i podloge iz Administracije › Karte
+// PostavkeKarte vraća izgled objekata i podloge iz Administracije › Karte;
+// pri grešci čitanja vrijede zadane postavke da karta i dalje radi.
 func (s *AktService) PostavkeKarte(ctx context.Context) models.PostavkeKarte {
-	v, _ := s.repo.GetPostavka(ctx, repository.PostavkaKarta) // bez zapisa ili baze vrijede zadane postavke
-	return models.CitajPostavkeKarte(v)
+	p, err := s.ProcitajPostavkeKarte(ctx)
+	if err != nil {
+		return models.ZadanePostavkeKarte()
+	}
+	return p
+}
+
+// ProcitajPostavkeKarte je PostavkeKarte koja javlja i grešku čitanja. Kad
+// postavke još nikad nisu spremljene, greške nema i vrijede zadane.
+func (s *AktService) ProcitajPostavkeKarte(ctx context.Context) (models.PostavkeKarte, error) {
+	v, err := s.procitajJSONPostavku(ctx, repository.PostavkaKarta)
+	if err != nil {
+		return models.ZadanePostavkeKarte(), err
+	}
+	return models.CitajPostavkeKarte(v), nil
+}
+
+func (s *AktService) procitajJSONPostavku(ctx context.Context, kljuc string) (string, error) {
+	v, err := s.repo.GetPostavka(ctx, kljuc)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(v) != "" && !json.Valid([]byte(v)) {
+		return "", errors.New("zapis postavke nije čitljiv")
+	}
+	return v, nil
 }
 
 // SpremiPostavkeKarte sprema izgled objekata i podloge; smije samo uprava
