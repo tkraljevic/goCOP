@@ -133,6 +133,9 @@
       <textarea class="form-control" rows="2" data-field="description" aria-label="Poddionica iz Plana"></textarea>
       <div class="form-help">Ovako piše u Planu. Kad se Plan ispravi, ispravi tekst i ovdje.</div>
     </div>
+    <div class="mb-3" data-role="dodaj-opis-plana">
+      <button type="button" class="btn btn-sm btn-secondary" onclick="otvoriTekstPlana(this, ['opis-plana'])">{{icon "plus"}} Dodaj tekst iz Plana</button>
+    </div>
 
     <details open class="part-block">
       <summary class="part-label cursor-pointer">{{icon "shield"}} Nasipi i brane <span class="reg-chip" data-role="emb-count">0</span></summary>
@@ -172,6 +175,9 @@
         <label class="form-label">Ugroženo područje iz Plana</label>
         <textarea class="form-control" rows="2" data-field="ugrozeno_plana" aria-label="Ugroženo područje iz Plana"></textarea>
         <div class="form-help">Ovako piše u Planu. Naselja koja program koristi biraju se gore, iz popisa.</div>
+      </div>
+      <div class="mt-2" data-role="dodaj-ugrozeno-plana">
+        <button type="button" class="btn btn-sm btn-secondary" onclick="otvoriTekstPlana(this, ['ugrozeno-plana'])">{{icon "plus"}} Dodaj tekst iz Plana</button>
       </div>
       <button type="button" class="btn btn-sm btn-secondary" data-role="terr-prepis" hidden onclick="prepisiUgrozeno(this)">{{icon "clipboard-list"}} Prepiši iz dokumentacije</button>
       <div class="form-help" data-role="terr-prepis-poruka" hidden></div>
@@ -219,6 +225,7 @@
     <button type="button" class="btn btn-sm btn-secondary" onclick="const p = partOf(this); this.closest('.emb-row').remove(); renderChips(p);" title="Ukloni">{{icon "x"}}</button>
     <div class="redak-iz-plana" data-role="nasip-plana" hidden><span>Nasip iz Plana</span><textarea class="form-control" rows="1" data-plan="data" aria-label="Nasip iz Plana"></textarea></div>
     <div class="redak-iz-plana" data-role="nasip-ugrozeno-plana" hidden><span>Ugroženo područje uz nasip iz Plana</span><textarea class="form-control" rows="1" data-plan="protected_text" aria-label="Ugroženo područje uz nasip iz Plana"></textarea></div>
+    <div class="redak-iz-plana" data-role="dodaj-nasip-plana"><button type="button" class="btn btn-sm btn-secondary" onclick="otvoriTekstPlana(this, ['nasip-plana', 'nasip-ugrozeno-plana'])">{{icon "plus"}} Dodaj tekst iz Plana</button></div>
   </div>
 </template>
 
@@ -326,8 +333,10 @@ function addPart(p) {
   else if (p.km_from == null || p.km_to == null || Math.abs(Math.abs(p.km_to - p.km_from) - p.length_km) > 0.0005) el.querySelector('[data-field=length_km]').dataset.manual = '1'; // upisana rukom, ne iz raspona
   tekstPlana(el.querySelector('[data-field=description]'), p.description);
   el.querySelector('[data-role=opis-plana]').hidden = !p.description;
+  el.querySelector('[data-role=dodaj-opis-plana]').hidden = !!p.description;
   tekstPlana(el.querySelector('[data-field=ugrozeno_plana]'), p.protected_text);
   el.querySelector('[data-role=ugrozeno-plana]').hidden = !p.protected_text;
+  el.querySelector('[data-role=dodaj-ugrozeno-plana]').hidden = !!p.protected_text;
   for (const g of (p.gauges || [])) addGauge(el, g);
   el.querySelector('[data-role=remove]').onclick = () => { if (confirm('Ukloniti ovu poddionicu sa svime što nosi?')) { el.remove(); renumber(); refreshDescription(); } };
   for (const e of (p.embankments || [])) addEmbankment(el, e);
@@ -337,6 +346,23 @@ function addPart(p) {
   renumber();
   osvjeziSazetke();
   return el;
+}
+// otvoriTekstPlana otvara skriveni blok teksta iz Plana u poddionici ili
+// retku nasipa i skriva njegov gumb; jednom otvoreno polje ostaje vidljivo
+// i ako ga osoba isprazni, sve dok ne ode sa stranice.
+function otvoriTekstPlana(btn, uloge) {
+  const okvir = btn.closest('.emb-row') || partOf(btn);
+  let fokus = null;
+  for (const u of uloge) {
+    const blok = okvir.querySelector('[data-role=' + u + ']');
+    if (blok && blok.hidden) {
+      blok.hidden = false;
+      if (!fokus) fokus = blok.querySelector('textarea');
+    }
+  }
+  const gumbOkvir = btn.closest('[data-role]');
+  if (gumbOkvir) gumbOkvir.hidden = true;
+  if (fokus) fokus.focus();
 }
 // Tekst iz Plana mijenja se u obrascu. Polje pamti i zapis kakav je stigao:
 // dok ga nitko ne promijeni, sprema se isti, i kad ga polje ne prikaže u
@@ -663,6 +689,7 @@ function addEmbankment(btn, e) {
     tekstPlana(row.querySelector('[data-plan=' + polje + ']'), e[polje]);
     row.querySelector('[data-role=' + uloga + ']').hidden = !e[polje];
   }
+  row.querySelector('[data-role=dodaj-nasip-plana]').hidden = !!(e.data && e.protected_text);
   row.querySelector('[data-field=ugrozeno_poddionice]').checked = !!e.ugrozeno_poddionice;
   el.querySelector('[data-role=emb-rows]').appendChild(row); fillEmbankmentChoices(row); renderChips(el);
 }
