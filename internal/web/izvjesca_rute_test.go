@@ -334,9 +334,9 @@ func TestSektorskoIzvjesceKrozRute(t *testing.T) {
 		t.Errorf("ponovno novo: %d %s", w.Code, w.Header().Get("Location"))
 	}
 	mora(zovi(http.MethodGet, "/sektorsko-izvjesce/"+id+"/uredi", nil), http.StatusOK, "uređivanje", "Kiša na cijelom sektoru.", `value="`+iz2.ID+`" checked`, `value="`+zapisID+`" checked`)
-	// nečitljivi zapisi ne izgledaju kao dan bez zapisa
+	// nečitljivi zapisi ne izgledaju kao dan bez zapisa i ne nude spremanje
 	for _, x := range []struct{ naredba, natpis string }{
-		{`ALTER TABLE journal_entries RENAME TO probni_kvar`, "Zapisi dnevnika COP-a sada se ne mogu pročitati"},
+		{`ALTER TABLE journal_entries RENAME TO probni_kvar`, "Trenutačno se ne daju pročitati: zapisi dnevnika COP-a. Otvori stranicu ponovno malo kasnije."},
 		{`ALTER TABLE probni_kvar RENAME TO journal_entries`, `value="` + zapisID + `" checked`},
 	} {
 		if _, err := baza.Exec(x.naredba); err != nil {

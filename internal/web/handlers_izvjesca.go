@@ -1,8 +1,10 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"html/template"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -11,6 +13,11 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/service"
+)
+
+const (
+	izvjescaDionicaNisuProcitana = "Izvješća dionica trenutačno se ne daju pročitati. Pokušaj ponovno."
+	sektorskaNisuProcitana       = "Izvješća sektora trenutačno se ne daju pročitati. Pokušaj ponovno."
 )
 
 // IzvjescaHandler: dnevna izvješća rukovoditelja dionica — popis, obrazac,
@@ -59,18 +66,21 @@ type IzvjescaPageData struct {
 
 	// Popis po crtežu: kartice Dan i Svi, čipovi sektora i vrste, jedan
 	// popis izvješća dionica i sektora, i izvješće sektora za dan.
-	Prikaz        string // "svi" ili "dan"
-	Sektor        string // izabrani sektor (?sektor=)
-	Vrsta         string // "", "dionice" ili "sektor"
-	Redovi        []RedakIzvjesca
-	CipoviSektora []CipPopisa
-	CipoviVrste   []CipPopisa
-	KarteSektora  []KartaSektora
-	DanKarte      time.Time // dan za koji stoji izvješće sektora
-	KarticaDan    string
-	KarticaSvi    string
-	DanPrije      string // poveznice strelica u prikazu Dan
-	DanPoslije    string
+	Prikaz                 string // "svi" ili "dan"
+	Sektor                 string // izabrani sektor (?sektor=)
+	Vrsta                  string // "", "dionice" ili "sektor"
+	Redovi                 []RedakIzvjesca
+	CipoviSektora          []CipPopisa
+	CipoviVrste            []CipPopisa
+	KarteSektora           []KartaSektora
+	DanKarte               time.Time // dan za koji stoji izvješće sektora
+	KarticaDan             string
+	KarticaSvi             string
+	DanPrije               string // poveznice strelica u prikazu Dan
+	DanPoslije             string
+	IzvjescaNisuProcitana  bool
+	SektorskaNisuProcitana bool
+	PorukaNeprocitanog     string
 
 	SuccessMessage string
 	ErrorMessage   string
@@ -116,24 +126,37 @@ func (h *IzvjescaHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if dionice, err := svc.DioniceZaPisanje(data.Permissions); err == nil {
 		data.Dionice = dionice
+	} else {
+		log.Printf("dnevna izvješća, dionice za pisanje: %v", err)
 	} // bez popisa nema gumba „Novo izvješće”, popis i dalje stoji
 	dan := izborPopisaIzvjesca(&data, q)
-	sva, err := svc.List(r.Context(), "", data.Sifra, data.Sektor, dan)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	data.Izvjesca = vidljivaIzvjesca(svc, data.Permissions, sva)
 	data.Sektori = svc.SektoriZaSastavljanje(data.Permissions)
-	if sektorska, err := svc.ListSektorska(r.Context(), data.Sektor); err == nil {
-		for _, si := range sektorska {
-			if svc.SmijeVidjetiSektor(data.Permissions, si.Sektor) {
-				data.Sektorska = append(data.Sektorska, si)
-			}
-		}
-	}
+	h.ucitajPopisIzvjesca(r.Context(), svc, &data, dan)
 	h.slozPopis(&data, q)
 	h.render(w, h.tmplPopis, "izvjesca.html", data)
+}
+
+func (h *IzvjescaHandler) ucitajPopisIzvjesca(ctx context.Context, svc *service.IzvjescaService, data *IzvjescaPageData, dan *time.Time) {
+	sva, err := svc.List(ctx, "", data.Sifra, data.Sektor, dan)
+	data.IzvjescaNisuProcitana = zabiljeziNeprocitano(&data.ErrorMessage, "dnevna izvješća, dionice", izvjescaDionicaNisuProcitana, err)
+	if err == nil {
+		data.Izvjesca = vidljivaIzvjesca(svc, data.Permissions, sva)
+	}
+	sektorska, err := svc.ListSektorska(ctx, data.Sektor)
+	data.SektorskaNisuProcitana = zabiljeziNeprocitano(&data.ErrorMessage, "dnevna izvješća, sektor", sektorskaNisuProcitana, err)
+	if err == nil {
+		data.Sektorska = vidljivaSektorska(svc, data.Permissions, sektorska)
+	}
+}
+
+func vidljivaSektorska(svc *service.IzvjescaService, perms *models.UserPermissions, sva []models.SektorskoIzvjesce) []models.SektorskoIzvjesce {
+	var out []models.SektorskoIzvjesce
+	for _, si := range sva {
+		if svc.SmijeVidjetiSektor(perms, si.Sektor) {
+			out = append(out, si)
+		}
+	}
+	return out
 }
 
 // izborPopisaIzvjesca čita iz adrese dionicu, sektor, prikaz, vrstu i dan; prikaz
@@ -184,11 +207,11 @@ func (h *IzvjescaHandler) slozPopis(data *IzvjescaPageData, q url.Values) {
 		danKarte = data.Danas
 	}
 	data.DanKarte, _ = time.ParseInLocation("2006-01-02", danKarte, models.Zagreb) // oba su datumi iz obrasca ili sata
-	data.KarteSektora = karteSektora(danKarte, data.Sektor, data.Sektori, data.Sektorska)
+	data.KarteSektora = karteSektoraPopisa(danKarte, data)
 
 	sektorska := sektorskaZaPopis(data)
 	dionice := data.Izvjesca
-	data.CipoviVrste = cipoviVrsteIzvjesca(zadrziParametre(q, "sektor", "dan", "dionica"), data.Vrsta, len(dionice), len(sektorska))
+	data.CipoviVrste = cipoviVrstePopisa(q, data, len(dionice), len(sektorska))
 	switch data.Vrsta {
 	case vrstaIzvjescaDionice:
 		sektorska = nil
@@ -196,6 +219,7 @@ func (h *IzvjescaHandler) slozPopis(data *IzvjescaPageData, q url.Values) {
 		dionice = nil
 	}
 	data.Redovi = slozenRedoslijed(dionice, sektorska)
+	data.PorukaNeprocitanog = porukaNeprocitanogPopisa(data)
 
 	var sektori []models.Sector
 	if h.sektori != nil {

@@ -315,34 +315,67 @@ func CitajUpozorenja(b []byte) ([]Upozorenje, error) {
 	return out, nil
 }
 
+// GreskaUpozorenja javlja koji dan upozorenja DHMZ-a se nije dao pročitati
+// ili je zastario (dulje od TrajanjeUpozorenja).
+type GreskaUpozorenja struct {
+	BezDanas bool
+	BezSutra bool
+	Uzrok    error
+}
+
+func (g *GreskaUpozorenja) Error() string { return g.Uzrok.Error() }
+func (g *GreskaUpozorenja) Unwrap() error { return g.Uzrok }
+
+type danUpozorenja struct {
+	upozorenja []Upozorenje
+	kad        time.Time
+	stara      bool
+	err        error
+}
+
+func (k *Klijent) citajDanUpozorenja(ctx context.Context, adresa string, sada time.Time) danUpozorenja {
+	u, kad, err := dohvatiProcitano(k, ctx, adresa, CitajUpozorenja)
+	if err != nil {
+		return danUpozorenja{err: err}
+	}
+	if sada.Sub(kad) > TrajanjeUpozorenja {
+		return danUpozorenja{kad: kad, stara: true, err: ErrStaraUpozorenja}
+	}
+	return danUpozorenja{upozorenja: u, kad: kad}
+}
+
+func starijeVrijeme(a, b time.Time) time.Time {
+	if a.IsZero() || (!b.IsZero() && b.Before(a)) {
+		return b
+	}
+	return a
+}
+
+func greskaDanaUpozorenja(danas, sutra danUpozorenja) error {
+	if danas.err == nil && sutra.err == nil {
+		return nil
+	}
+	uzrok := danas.err
+	if uzrok == nil || sutra.stara {
+		uzrok = sutra.err
+	}
+	if danas.stara {
+		uzrok = ErrStaraUpozorenja
+	}
+	return &GreskaUpozorenja{BezDanas: danas.err != nil, BezSutra: sutra.err != nil, Uzrok: uzrok}
+}
+
 // Upozorenja vraća upozorenja za danas i sutra koja još nisu istekla, od
-// najviše razine prema nižoj, i vrijeme najstarijeg čitanja. Kad je zadnje
-// čitanje danas ili sutra prestaro, ta se upozorenja ne vraćaju, a uz ostala i
-// vrijeme čitanja ide ErrStaraUpozorenja.
+// najviše razine prema nižoj, i vrijeme najstarijeg čitanja. Kad se bilo koji
+// dan ne da pročitati ili je njegovo zadnje čitanje starije od
+// TrajanjeUpozorenja, vraća upozorenja pročitanog dana i *GreskaUpozorenja s
+// oznakom koji dan nedostaje (uz ErrStaraUpozorenja kad je razlog starost).
 func (k *Klijent) Upozorenja(ctx context.Context) ([]Upozorenje, time.Time, error) {
-	var out []Upozorenje
-	var procitano time.Time
-	var zadnja, stara error
 	sada := k.sada()
-	for _, a := range []string{AdresaUpozorenjaDanas, AdresaUpozorenjaSutra} {
-		u, kad, err := dohvatiProcitano(k, ctx, a, CitajUpozorenja)
-		if err != nil {
-			zadnja = err
-			continue
-		}
-		if procitano.IsZero() || kad.Before(procitano) {
-			procitano = kad
-		}
-		if sada.Sub(kad) > TrajanjeUpozorenja {
-			stara = ErrStaraUpozorenja
-			continue
-		}
-		out = append(out, u...)
-	}
-	if stara == nil && len(out) == 0 && zadnja != nil {
-		return nil, time.Time{}, zadnja
-	}
-	return aktivnaUpozorenja(out, sada), procitano, stara
+	danas := k.citajDanUpozorenja(ctx, AdresaUpozorenjaDanas, sada)
+	sutra := k.citajDanUpozorenja(ctx, AdresaUpozorenjaSutra, sada)
+	out := append(danas.upozorenja, sutra.upozorenja...)
+	return aktivnaUpozorenja(out, sada), starijeVrijeme(danas.kad, sutra.kad), greskaDanaUpozorenja(danas, sutra)
 }
 
 // aktivnaUpozorenja miče istekla upozorenja i slaže ostala od najviše razine

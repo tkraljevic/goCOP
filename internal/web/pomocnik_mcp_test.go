@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -698,5 +699,79 @@ func TestMCPKljucSUpisom(t *testing.T) {
 	}
 	if nova, err := o.postaje.GetStationByID(ctx, st.ID); err != nil || nova.Stationing != "rkm 1+000" {
 		t.Errorf("letva nakon potvrde: %+v, %v", nova, err)
+	}
+}
+
+// Odbijeni MCP ključ vraća 401, WWW-Authenticate zaglavlje i jednaku poruku na
+// hrvatskom s uputom na Profil › Ključevi za pomoćnika za svaki razlog odbijanja.
+func TestMCPOdbijeniKljucPorukaNaHrvatskom(t *testing.T) {
+	o := novaOkolinaMCP(t)
+	ctx := context.Background()
+
+	ana, opozvani := o.osoba(t, "ana", false, vodocuvarP())
+	popis, err := o.kljucevi.Popis(ctx, ana.ID.String())
+	if err != nil || len(popis) != 1 {
+		t.Fatalf("ključevi Ane: %+v, %v", popis, err)
+	}
+	if err := o.kljucevi.Opozovi(ctx, ana.ID.String(), popis[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	iskljucen, kljucIskljucenog := o.osoba(t, "pero", false, vodocuvarP())
+	if _, err := o.baza.Exec(`UPDATE users SET is_active = 0 WHERE id = ?`, iskljucen.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+
+	posaljiS := func(kljuc string) (*http.Response, string) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, o.url, strings.NewReader(
+			`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"proba","version":"1"}}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		if kljuc != "" {
+			req.Header.Set("Authorization", "Bearer "+kljuc)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res, strings.TrimSpace(string(b))
+	}
+
+	var tijela []string
+	for _, sc := range []struct{ ime, kljuc string }{
+		{"bez ključa", ""},
+		{"krivi ključ", "gocop_nepostojeci"},
+		{"opozvani ključ", opozvani},
+		{"isključen račun", kljucIskljucenog},
+	} {
+		res, tijelo := posaljiS(sc.kljuc)
+		if res.StatusCode != http.StatusUnauthorized {
+			t.Errorf("%s: status %d, želim 401", sc.ime, res.StatusCode)
+		}
+		if got := res.Header.Get("WWW-Authenticate"); got != `Bearer realm="goCOP"` {
+			t.Errorf("%s: WWW-Authenticate = %q", sc.ime, got)
+		}
+		for _, mora := range []string{"Ključ ne vrijedi, istekao je ili je opozvan.", "Profil", "Ključevi za pomoćnika"} {
+			if !strings.Contains(tijelo, mora) {
+				t.Errorf("%s: u odgovoru %q nedostaje %q", sc.ime, tijelo, mora)
+			}
+		}
+		if strings.Contains(tijelo, "Unauthorized") {
+			t.Errorf("%s: odgovor je na engleskom: %q", sc.ime, tijelo)
+		}
+		tijela = append(tijela, tijelo)
+	}
+	for i := 1; i < len(tijela); i++ {
+		if tijela[i] != tijela[0] {
+			t.Errorf("odgovori se razlikuju i otkrivaju razlog: %q vs %q", tijela[0], tijela[i])
+		}
 	}
 }

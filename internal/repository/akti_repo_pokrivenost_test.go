@@ -229,7 +229,7 @@ func TestSprancaZadanaIUredena(t *testing.T) {
 	}
 }
 
-// Pokvaren zapis špranče daje zadanu, uz grešku.
+// Pokvaren zapis špranče vraća grešku i praznu strukturu (ne zadanu).
 func TestSprancaPokvarenZapis(t *testing.T) {
 	baza, repo := bazaAkata(t)
 	if _, err := baza.Exec(`INSERT INTO akti_sprance (sektor, podaci, updated_at) VALUES ('B', 'nije json', CURRENT_TIMESTAMP)`); err != nil {
@@ -239,8 +239,8 @@ func TestSprancaPokvarenZapis(t *testing.T) {
 	if err == nil {
 		t.Error("pokvaren zapis bez greške")
 	}
-	if sp.Osnova != models.ZadanaSpranca("B").Osnova {
-		t.Errorf("uz grešku nije zadana špranca: %+v", sp)
+	if sp.Osnova != "" {
+		t.Errorf("uz grešku ne smije vratiti zadanu šprancu: %+v", sp)
 	}
 }
 
@@ -477,7 +477,7 @@ func TestAktiZatvorenaBaza(t *testing.T) {
 	if err := repo.DeletePrimatelj(ctx, "x"); err == nil {
 		t.Error("DeletePrimatelj bez baze")
 	}
-	if sp, err := repo.GetSpranca(ctx, "B"); err == nil || sp.Osnova == "" {
+	if sp, err := repo.GetSpranca(ctx, "B"); err == nil || sp.Osnova != "" {
 		t.Error("GetSpranca bez baze")
 	}
 	if err := repo.SaveSpranca(ctx, &models.Spranca{Sektor: "B"}); err == nil {

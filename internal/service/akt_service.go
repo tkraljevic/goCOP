@@ -13,6 +13,7 @@ import (
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
+	"log"
 	"slices"
 	"sort"
 	"strings"
@@ -262,7 +263,17 @@ func (s *AktService) Pripremi(ctx context.Context, perms *models.UserPermissions
 	a.Potpisnik = s.potpisnik(a)
 	a.Potvrde = potvrdeVrijedi(a, u, z.PotvrdaVrijedi, time.Now())
 	a.Primatelji, a.UpozorenjaPrimatelja = s.sloziPrimatelje(ctx, a)
-	sp, _ := s.repo.GetSpranca(ctx, a.Sektor)
+	return s.upisiTekstIzSprance(ctx, a)
+}
+
+// upisiTekstIzSprance čita tekst akata sektora i upisuje ga u nacrt; kad se
+// spremljeni tekst sektora ne da pročitati, nacrt se ne slaže.
+func (s *AktService) upisiTekstIzSprance(ctx context.Context, a *models.Akt) (*models.Akt, error) {
+	sp, err := s.repo.GetSpranca(ctx, a.Sektor)
+	if err != nil {
+		log.Printf("akt, špranča sektora %s: %v", a.Sektor, err)
+		return nil, fmt.Errorf("tekst akata sektora %s trenutačno se ne da pročitati; pokušaj ponovno malo kasnije", a.Sektor)
+	}
 	a.Uvod, a.Zavrsno, a.Poveznice = sp.Uvod(*a), sp.ZavrsnoZa(*a), strings.TrimSpace(sp.Poveznice)
 	return a, nil
 }

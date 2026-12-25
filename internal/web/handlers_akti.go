@@ -186,8 +186,9 @@ type AktiPageData struct {
 	PitanjeVrijedi string
 
 	// špranca
-	Spranca models.Spranca
-	Zadana  models.Spranca
+	Spranca              models.Spranca
+	Zadana               models.Spranca
+	SprancaNijeProcitana bool
 
 	// registar primatelja
 	Primatelji   []models.Primatelj
@@ -1085,12 +1086,24 @@ func (h *AktiHandler) ShowSpranca(w http.ResponseWriter, r *http.Request) {
 			data.SektorID = data.Sektori[0].ID
 		}
 	}
-	data.Spranca, _ = s.Spranca(r.Context(), data.SektorID)
+	ucitajSprancuStranice(r.Context(), s, &data)
 	data.Zadana = models.ZadanaSpranca(data.SektorID)
 	data.SmijeUrediti = perms != nil && perms.CanAdminister(data.SektorID, 0)
 	data.CipoviSektora = cipoviJednogSektora("/akti/spranca", data.Sektori, data.SektorID)
 	if err := h.tmplSpranca.ExecuteTemplate(w, "spranca.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+const sprancaNijeProcitana = "Tekst akata sektora trenutačno se ne da pročitati. Otvori stranicu ponovno malo kasnije."
+
+// ucitajSprancuStranice čita tekst akata sektora za stranicu špranče; kad se
+// ne da pročitati, bilježi kvar i skriva obrazac za spremanje.
+func ucitajSprancuStranice(ctx context.Context, s *service.AktService, data *AktiPageData) {
+	sp, err := s.Spranca(ctx, data.SektorID)
+	data.SprancaNijeProcitana = zabiljeziNeprocitano(&data.ErrorMessage, "špranca akata, sektor "+data.SektorID, sprancaNijeProcitana, err)
+	if !data.SprancaNijeProcitana {
+		data.Spranca = sp
 	}
 }
 
