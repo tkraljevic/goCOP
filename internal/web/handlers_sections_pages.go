@@ -50,9 +50,11 @@ type SectionPageData struct {
 	NajavljeniAkti []models.Akt
 	// NaloziIzvodjaca su nalozi svih firmi na dionici iz dnevnika A.02, za
 	// odjeljak „Radovi izvođača na dionici” (Odluke (22. 11. 2026.))
-	NaloziIzvodjaca []models.NalogIzvodjacu
-	Gauge           *models.Station // letva po kojoj se dionica vodi
-	CanEdit         bool
+	NaloziIzvodjaca    []models.NalogIzvodjacu
+	Gauge              *models.Station // letva po kojoj se dionica vodi
+	LetveNecitljive    bool
+	UgrozenoNecitljivo bool
+	CanEdit            bool
 	// Sazetak kaže koji dijelovi trake na vrhu nose nešto što se ne vidi niže.
 	Sazetak SazetakDionice
 	// Kartica su glava i desni stupac kartice dionice, složeni riječima
@@ -139,22 +141,10 @@ func (h *SectionsHandler) napuniDionicu(r *http.Request, data *SectionPageData) 
 	data.CanEdit = h.sectionService.CanEditSection(data.Permissions, sec)
 
 	// registri koje poddionice spominju, dohvaćeni jednom
-	stationByID := map[string]models.Station{}
-	if h.stationService != nil {
-		if st, err := h.stationService.GetSectionStations(ctx, sec.Code); err == nil {
-			for _, s := range st {
-				stationByID[s.ID.String()] = s
-			}
-		}
-	}
-	terrByKey := map[string]models.SectionTerritory{}
-	if h.territoryService != nil {
-		if terr, err := h.territoryService.GetSectionTerritories(ctx, sec.Code); err == nil {
-			for _, t := range terr {
-				terrByKey[models.PartTerritory{CountyID: t.CountyID, MunicipalityID: t.MunicipalityID, SettlementID: t.SettlementID}.Key()] = t
-			}
-		}
-	}
+	var stationByID map[string]models.Station
+	var terrByKey map[string]models.SectionTerritory
+	stationByID, data.LetveNecitljive = h.letveDionice(ctx, sec.Code)
+	terrByKey, data.UgrozenoNecitljivo = h.ugrozenoDionice(ctx, sec.Code)
 	for _, p := range sec.Parts {
 		v := PartView{SectionPart: p, Rows: embankmentRows(p)}
 		for _, id := range p.StationIDs {
@@ -205,14 +195,39 @@ func (h *SectionsHandler) napuniDionicu(r *http.Request, data *SectionPageData) 
 	return true
 }
 
-// IzvoziDionicu piše karticu dionice kao .xlsx: sve što je na stranici,
-// složeno za ispis na A4
-func (h *SectionsHandler) IzvoziDionicu(w http.ResponseWriter, r *http.Request) {
-	data := h.pageData(r)
-	if !h.napuniDionicu(r, &data) {
-		http.NotFound(w, r)
-		return
+func (h *SectionsHandler) letveDionice(ctx context.Context, code string) (map[string]models.Station, bool) {
+	stationByID := map[string]models.Station{}
+	if h.stationService == nil {
+		return stationByID, false
 	}
+	st, err := h.stationService.GetSectionStations(ctx, code)
+	if err != nil {
+		log.Printf("dionica %s: letve nisu pročitane: %v", code, err)
+		return stationByID, true
+	}
+	for _, s := range st {
+		stationByID[s.ID.String()] = s
+	}
+	return stationByID, false
+}
+
+func (h *SectionsHandler) ugrozenoDionice(ctx context.Context, code string) (map[string]models.SectionTerritory, bool) {
+	terrByKey := map[string]models.SectionTerritory{}
+	if h.territoryService == nil {
+		return terrByKey, false
+	}
+	terr, err := h.territoryService.GetSectionTerritories(ctx, code)
+	if err != nil {
+		log.Printf("dionica %s: ugroženo područje nije pročitano: %v", code, err)
+		return terrByKey, true
+	}
+	for _, t := range terr {
+		terrByKey[models.PartTerritory{CountyID: t.CountyID, MunicipalityID: t.MunicipalityID, SettlementID: t.SettlementID}.Key()] = t
+	}
+	return terrByKey, false
+}
+
+func (h *SectionsHandler) zaglavljeDionice(data SectionPageData) ZaglavljeIzvoza {
 	t := models.Terms()
 	z := ZaglavljeIzvoza{Organizacija: t.OrgName, Sektor: data.Section.SectorID, Datum: time.Now().In(models.Zagreb)}
 	if t.HasLogo() && t.LogoMime == "image/png" {
@@ -229,6 +244,22 @@ func (h *SectionsHandler) IzvoziDionicu(w http.ResponseWriter, r *http.Request) 
 	if data.Section.AreaName != "" {
 		z.Centar = strings.TrimSpace(z.Centar + " · BP " + strconv.Itoa(data.Section.AreaID) + " " + data.Section.AreaName)
 	}
+	return z
+}
+
+// IzvoziDionicu piše karticu dionice kao .xlsx: sve što je na stranici,
+// složeno za ispis na A4
+func (h *SectionsHandler) IzvoziDionicu(w http.ResponseWriter, r *http.Request) {
+	data := h.pageData(r)
+	if !h.napuniDionicu(r, &data) {
+		http.NotFound(w, r)
+		return
+	}
+	if data.LetveNecitljive || data.UgrozenoNecitljivo {
+		http.Error(w, "Podaci o letvama ili ugroženom području dionice sada se ne daju pročitati, pa izvoz nije izrađen. Pokušaj ponovno za koji trenutak.", http.StatusServiceUnavailable)
+		return
+	}
+	z := h.zaglavljeDionice(data)
 	posaljiXLSX(w, "dionica-"+strings.ReplaceAll(data.Section.Code, ".", "-")+".xlsx", KnjigaDionice(data, z))
 }
 
