@@ -481,31 +481,34 @@ func urediSustave(st, staro *models.Station) error {
 // nule istim pravilom kao na samoj letvi: poznata se sprema velikim slovima,
 // prazna ostaje prazna, a zatečena nepoznata ostaje dok se ne promijeni.
 func urediSustavePovijesti(novi, stari []models.ZeroDatumChange) error {
+	zatecene := zateceneOznake(stari)
+	for i := range novi {
+		s := strings.TrimSpace(novi[i].System)
+		if velika := strings.ToUpper(s); s == "" || visinskiSustavi[velika] {
+			novi[i].System = velika
+			continue
+		}
+		ostalo := zatecene[s]
+		if len(ostalo) == 0 {
+			return fmt.Errorf("visinski sustav kote nule može biti samo %s ili %s",
+				models.ZeroDatumSystemOld, models.ZeroDatumSystemNew)
+		}
+		novi[i].System = ostalo[0]
+		zatecene[s] = ostalo[1:]
+	}
+	return nil
+}
+
+// zateceneOznake skuplja nepoznate oznake visinskog sustava koje su već
+// spremljene u povijesti kote, onako kako su napisane
+func zateceneOznake(stari []models.ZeroDatumChange) map[string][]string {
 	zatecene := map[string][]string{}
 	for _, c := range stari {
 		if k := strings.TrimSpace(c.System); k != "" && !visinskiSustavi[strings.ToUpper(k)] {
 			zatecene[k] = append(zatecene[k], c.System)
 		}
 	}
-	for i := range novi {
-		s := strings.TrimSpace(novi[i].System)
-		if s == "" {
-			novi[i].System = ""
-			continue
-		}
-		if velika := strings.ToUpper(s); visinskiSustavi[velika] {
-			novi[i].System = velika
-			continue
-		}
-		if ostalo := zatecene[s]; len(ostalo) > 0 {
-			novi[i].System = ostalo[0]
-			zatecene[s] = ostalo[1:]
-			continue
-		}
-		return fmt.Errorf("visinski sustav kote nule može biti samo %s ili %s",
-			models.ZeroDatumSystemOld, models.ZeroDatumSystemNew)
-	}
-	return nil
+	return zatecene
 }
 
 // sustavKote vraća oznaku koja se sprema. Poznata se piše velikim slovima
