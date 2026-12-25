@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -11,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,15 +42,17 @@ type TerritoriesHandler struct {
 type granicePredmemorija struct {
 	once sync.Once
 	raw  []byte
+	hash [32]byte
 }
 
-func (g *granicePredmemorija) ucitaj(citac func() ([]byte, error)) []byte {
+func (g *granicePredmemorija) ucitaj(citac func() ([]byte, error)) ([]byte, [32]byte) {
 	g.once.Do(func() {
 		if raw, err := citac(); err == nil && len(raw) > 0 {
 			g.raw = raw
+			g.hash = sha256.Sum256(raw)
 		}
 	})
-	return g.raw
+	return g.raw, g.hash
 }
 
 func (h *TerritoriesHandler) SetKarta(f func() KartaPostavke) { h.karta = f }
@@ -206,47 +211,95 @@ func (h *TerritoriesHandler) ucitajGranice(sifra string) ([]byte, error) {
 // Osobni podaci (župan, čelnik, njihova e-pošta i telefon) ne stoje u
 // geometriji u repozitoriju niti u predmemoriji granica: granice se čitaju
 // jednom, a podaci iz registra upisuju se u poligone pri svakom otvaranju.
+func (h *TerritoriesHandler) dodaciZupanija(ctx context.Context) map[string]map[string]any {
+	dodaci := map[string]map[string]any{}
+	if h.territoryService == nil {
+		return dodaci
+	}
+	if cs, err := h.territoryService.ListCounties(ctx); err == nil {
+		for _, c := range cs {
+			dodaci[strconv.Itoa(c.ID)] = map[string]any{"prefect": c.Prefect, "email": c.Email, "phone": c.Phone}
+		}
+	}
+	return dodaci
+}
+
+func (h *TerritoriesHandler) dodaciOpcina(ctx context.Context) map[string]map[string]any {
+	dodaci := map[string]map[string]any{}
+	if h.territoryService == nil {
+		return dodaci
+	}
+	if ms, err := h.territoryService.ListMunicipalities(ctx, 0, "", ""); err == nil {
+		for _, m := range ms {
+			dodaci[strconv.Itoa(m.ID)] = map[string]any{"head_name": m.HeadName, "email": m.Email, "phone": m.Phone}
+		}
+	}
+	return dodaci
+}
+
 func (h *TerritoriesHandler) countiesGeoJSON(ctx context.Context) []byte {
-	raw := h.zupanijeGranice.ucitaj(func() ([]byte, error) { return h.ucitajGranice("zupanije") })
+	raw, _ := h.zupanijeGranice.ucitaj(func() ([]byte, error) { return h.ucitajGranice("zupanije") })
 	if len(raw) == 0 {
 		return nil
 	}
-	dodaci := map[string]map[string]any{}
-	if h.territoryService != nil {
-		if cs, err := h.territoryService.ListCounties(ctx); err == nil {
-			for _, c := range cs {
-				dodaci[strconv.Itoa(c.ID)] = map[string]any{"prefect": c.Prefect, "email": c.Email, "phone": c.Phone}
-			}
-		}
-	}
-	return dopuniGeoJSON(raw, dodaci)
+	return dopuniGeoJSON(raw, h.dodaciZupanija(ctx))
 }
 
-func (h *TerritoriesHandler) munisGeoJSON(ctx context.Context) []byte {
-	raw := h.opcineGranice.ucitaj(func() ([]byte, error) { return h.ucitajGranice("opcine") })
-	if len(raw) == 0 {
-		return nil
+func oznakaGeoJSON(graniceHash [32]byte, dodaci map[string]map[string]any, saGzip bool) string {
+	h := sha256.New()
+	h.Write(graniceHash[:])
+	idovi := make([]string, 0, len(dodaci))
+	for id := range dodaci {
+		idovi = append(idovi, id)
 	}
-	dodaci := map[string]map[string]any{}
-	if h.territoryService != nil {
-		if ms, err := h.territoryService.ListMunicipalities(ctx, 0, "", ""); err == nil {
-			for _, m := range ms {
-				dodaci[strconv.Itoa(m.ID)] = map[string]any{"head_name": m.HeadName, "email": m.Email, "phone": m.Phone}
-			}
+	sort.Strings(idovi)
+	for _, id := range idovi {
+		h.Write([]byte("\x00" + id + "\x00"))
+		polja := dodaci[id]
+		kljucevi := make([]string, 0, len(polja))
+		for k := range polja {
+			kljucevi = append(kljucevi, k)
+		}
+		sort.Strings(kljucevi)
+		for _, k := range kljucevi {
+			fmt.Fprintf(h, "%s=%v\x00", k, polja[k])
 		}
 	}
-	return dopuniGeoJSON(raw, dodaci)
+	oz := hex.EncodeToString(h.Sum(nil)[:16])
+	if saGzip {
+		oz += "-gz"
+	}
+	return `"` + oz + `"`
 }
 
-func posaljiGeoJSON(w http.ResponseWriter, r *http.Request, raw []byte, nedostupno string) {
-	if len(raw) == 0 {
+func odgovaraETag(header, etag string) bool {
+	for _, dio := range strings.Split(header, ",") {
+		s := strings.TrimSpace(dio)
+		if s == "*" || s == etag || strings.TrimPrefix(s, "W/") == etag {
+			return true
+		}
+	}
+	return false
+}
+
+func posaljiGeoJSON(w http.ResponseWriter, r *http.Request, granice []byte, hash [32]byte, dodaci map[string]map[string]any, nedostupno string) {
+	if len(granice) == 0 {
 		http.Error(w, nedostupno, http.StatusNotFound)
 		return
 	}
+	saGzip := strings.Contains(r.Header.Get("Accept-Encoding"), "gzip")
+	etag := oznakaGeoJSON(hash, dodaci, saGzip)
+	// nosi imena i kontakte iz registra: preglednik ga smije zadržati, ali svaki put pita za promjenu
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Vary", "Accept-Encoding")
+	if odgovaraETag(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	raw := dopuniGeoJSON(granice, dodaci)
 	w.Header().Set("Content-Type", "application/geo+json; charset=utf-8")
-	// nosi imena i kontakte iz registra: ne smije se čuvati u predmemoriji
-	w.Header().Set("Cache-Control", "private, no-store")
-	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+	if saGzip {
 		var buf bytes.Buffer
 		gw := gzip.NewWriter(&buf)
 		if _, err := gw.Write(raw); err == nil && gw.Close() == nil {
@@ -258,14 +311,16 @@ func posaljiGeoJSON(w http.ResponseWriter, r *http.Request, raw []byte, nedostup
 	_, _ = w.Write(raw)
 }
 
-// HandleGetCountiesGeoJSON vraća GeoJSON granica županija s podrškom za gzip
+// HandleGetCountiesGeoJSON vraća GeoJSON granica županija s podrškom za gzip i ETag
 func (h *TerritoriesHandler) HandleGetCountiesGeoJSON(w http.ResponseWriter, r *http.Request) {
-	posaljiGeoJSON(w, r, h.countiesGeoJSON(r.Context()), "Geometrija županija nije dostupna")
+	granice, hash := h.zupanijeGranice.ucitaj(func() ([]byte, error) { return h.ucitajGranice("zupanije") })
+	posaljiGeoJSON(w, r, granice, hash, h.dodaciZupanija(r.Context()), "Geometrija županija nije dostupna")
 }
 
-// HandleGetMunicipalitiesGeoJSON vraća GeoJSON granica gradova i općina s podrškom za gzip
+// HandleGetMunicipalitiesGeoJSON vraća GeoJSON granica gradova i općina s podrškom za gzip i ETag
 func (h *TerritoriesHandler) HandleGetMunicipalitiesGeoJSON(w http.ResponseWriter, r *http.Request) {
-	posaljiGeoJSON(w, r, h.munisGeoJSON(r.Context()), "Geometrija gradova i općina nije dostupna")
+	granice, hash := h.opcineGranice.ucitaj(func() ([]byte, error) { return h.ucitajGranice("opcine") })
+	posaljiGeoJSON(w, r, granice, hash, h.dodaciOpcina(r.Context()), "Geometrija gradova i općina nije dostupna")
 }
 
 var (

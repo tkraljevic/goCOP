@@ -254,12 +254,59 @@ func TestKartaTeritorijaPrikazujeSvjezeCelnike(t *testing.T) {
 		t.Errorf("opcine.geojson nakon izmjene još prikazuje starog načelnika")
 	}
 
-	// Predmemorija preglednika ne smije dan držati stare podatke o čelniku.
+	// Predmemorija preglednika smije držati granice, ali svaki put provjerava promjenu.
 	for ime, w := range map[string]*httptest.ResponseRecorder{"zupanije.geojson": wZup, "opcine.geojson": wOpc} {
 		cc := w.Header().Get("Cache-Control")
-		if !strings.HasPrefix(cc, "private") || strings.Contains(cc, "max-age=86400") || (!strings.Contains(cc, "no-store") && !strings.Contains(cc, "no-cache")) {
-			t.Errorf("%s: neprimjeren Cache-Control %q", ime, cc)
+		if cc != "private, no-cache" {
+			t.Errorf("%s: Cache-Control %q, očekivano %q", ime, cc, "private, no-cache")
 		}
+		if w.Header().Get("ETag") == "" {
+			t.Errorf("%s: nedostaje ETag", ime)
+		}
+		if !strings.Contains(w.Header().Get("Vary"), "Accept-Encoding") {
+			t.Errorf("%s: nedostaje Vary: Accept-Encoding (%q)", ime, w.Header().Get("Vary"))
+		}
+	}
+
+	// Ponovljeni zahtjev s istim ETagom dobiva 304 bez tijela.
+	etagOpc := wOpc.Header().Get("ETag")
+	r304 := httptest.NewRequest(http.MethodGet, "/territories/opcine.geojson", nil)
+	r304.Header.Set("If-None-Match", etagOpc)
+	w304 := httptest.NewRecorder()
+	h.HandleGetMunicipalitiesGeoJSON(w304, r304)
+	if w304.Code != http.StatusNotModified || w304.Body.Len() != 0 {
+		t.Errorf("drugi zahtjev s istim ETagom: status %d, duljina %d (očekivano 304 i prazno tijelo)", w304.Code, w304.Body.Len())
+	}
+
+	// Sažeti zahtjev ima različit ETag i također vraća 304 kad odgovara.
+	rGz := httptest.NewRequest(http.MethodGet, "/territories/opcine.geojson", nil)
+	rGz.Header.Set("Accept-Encoding", "gzip")
+	wGz := httptest.NewRecorder()
+	h.HandleGetMunicipalitiesGeoJSON(wGz, rGz)
+	etagGz := wGz.Header().Get("ETag")
+	if wGz.Code != http.StatusOK || etagGz == "" || etagGz == etagOpc {
+		t.Errorf("sažeti zahtjev: status %d, etag=%q (nesažeti=%q)", wGz.Code, etagGz, etagOpc)
+	}
+	rGz304 := httptest.NewRequest(http.MethodGet, "/territories/opcine.geojson", nil)
+	rGz304.Header.Set("Accept-Encoding", "gzip")
+	rGz304.Header.Set("If-None-Match", etagGz)
+	wGz304 := httptest.NewRecorder()
+	h.HandleGetMunicipalitiesGeoJSON(wGz304, rGz304)
+	if wGz304.Code != http.StatusNotModified || wGz304.Body.Len() != 0 {
+		t.Errorf("sažeti 304: status %d, duljina %d", wGz304.Code, wGz304.Body.Len())
+	}
+
+	// Poslije nove izmjene načelnika, stari ETag vraća 200 s novim podacima i novim ETagom.
+	opc.HeadName = "Treći Načelnik Proba"
+	if err := terrService.UpdateMunicipality(ctx, perms, &opc); err != nil {
+		t.Fatal(err)
+	}
+	rNovi := httptest.NewRequest(http.MethodGet, "/territories/opcine.geojson", nil)
+	rNovi.Header.Set("If-None-Match", etagOpc)
+	wNovi := httptest.NewRecorder()
+	h.HandleGetMunicipalitiesGeoJSON(wNovi, rNovi)
+	if wNovi.Code != http.StatusOK || !strings.Contains(wNovi.Body.String(), "Treći Načelnik Proba") || wNovi.Header().Get("ETag") == etagOpc {
+		t.Errorf("nakon izmjene načelnika: status %d, novi ETag=%q (stari=%q)", wNovi.Code, wNovi.Header().Get("ETag"), etagOpc)
 	}
 
 	// Velike datoteke granica smiju se pročitati s diska/iz resursa samo jednom.
