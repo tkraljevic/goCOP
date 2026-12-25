@@ -25,10 +25,13 @@ niz sitnica u dnevnicima, skladištu, pošti i na karti.
   pročitati, uvoz stane i ne upisuje iste zapise dvaput. Broj retka u poruci
   odgovara retku u Excelu. Naselje se uvozom više ne seli u drugu općinu.
 - **Uvoz iz HIS-2000, godišnjaka i vodomjerenja.** Izvozi iste veličine spajaju
-  se u jedan niz i ne udvostručuju se. Vrijeme se čita i kad ga Excel napiše
+  se u jedan niz i ne udvostručuju se. Kad se dva izvoza razlikuju ili su s
+  dvije postaje, uvoz za taj niz stane i kaže koje su to datoteke. Od dva
+  izvoza krivulja protoka vrijedi noviji. Vrijeme se čita i kad ga Excel napiše
   drukčije. Na kraju piše što je s kojom datotekom.
-- **Uvoz satnog niza iz Excela.** Vrijednost u ponoć ostaje na svom satu i više
-  ne istisne neku drugu.
+- **Uvoz niza iz Excela.** Vrijednost u ponoć ostaje na svom satu i više ne
+  istisne neku drugu, a dnevna ostaje na svom danu. U pregledu piše čitaju li se
+  dnevne ili satne vrijednosti.
 - **Preuzimanje vodostaja.** U detaljima postupka uz letvu piše koliko je
   vrijednosti odbačeno i koliko ih čeka, umjesto „ništa novo”.
 - **Prelazak praga.** Uz obranu piše kad je prag prijeđen u tom valu, a ne u
@@ -42,8 +45,9 @@ niz sitnica u dnevnicima, skladištu, pošti i na karti.
   Zbrojevi za 24 i 72 sata isti su kao na Prognozama. Kad jedna postaja ne
   odgovori, ostale se i dalje čitaju.
 - **Vrijeme.** Kad DHMZ ne radi, ostaju zadnji dobri podaci i piše od kada su.
-  Na dan pomicanja sata piše točan sat mjerenja. Kartica na Naslovnoj više ne
-  čeka hidrološki bilten.
+  Upozorenja tako vrijede šest sati, a poslije piše da se ne daju pročitati. Na
+  dan pomicanja sata piše točan sat mjerenja. Kartica na Naslovnoj više ne čeka
+  hidrološki bilten.
 - **Prazno mjerenje s austrijskih i njemačkih letvi** više se ne upisuje kao
   0 cm.
 - **Letva.** Uz kotu nule piše visinski sustav te letve, a ne uvijek „Trst”.
