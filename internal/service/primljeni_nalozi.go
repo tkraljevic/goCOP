@@ -147,11 +147,11 @@ func provjeriOdgovor(u *models.User, e *models.JournalEntry, odgovor, napomena s
 	case !e.Primljen() || e.Voided || e.DavateljID != u.ID.String():
 		return errors.New("na nalog odgovara samo onaj tko ga je dao")
 	case e.Odgovor != "":
-		return errors.New("na ovaj nalog si već odgovorio")
+		return errors.New("na ovaj je nalog već odgovoreno")
 	case odgovor != models.OdgovorPotvrden && odgovor != models.OdgovorNijeTako:
 		return errors.New("nepoznat odgovor na nalog")
 	case odgovor == models.OdgovorNijeTako && napomena == "":
-		return errors.New("napiši što si zapravo rekao izvođaču")
+		return errors.New("napiši što je izvođaču zapravo rečeno")
 	}
 	return nil
 }

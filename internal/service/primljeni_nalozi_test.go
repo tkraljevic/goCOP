@@ -235,7 +235,7 @@ func TestOdgovorNaPrimljeniNalog(t *testing.T) {
 		"netko drugi":          {drugiCovjek, prvi.ID, models.OdgovorPotvrden, "", "samo onaj tko ga je dao"},
 		"slobodno ime":         {davatelj, slobodni.ID, models.OdgovorPotvrden, "", "samo onaj tko ga je dao"},
 		"nepoznat odgovor":     {davatelj, prvi.ID, "MOŽDA", "", "nepoznat odgovor"},
-		"nije tako bez svoga":  {davatelj, prvi.ID, models.OdgovorNijeTako, " ", "napiši što si zapravo rekao"},
+		"nije tako bez svoga":  {davatelj, prvi.ID, models.OdgovorNijeTako, " ", "napiši što je izvođaču zapravo rečeno"},
 		"upis drugog dnevnika": {davatelj, "nema", models.OdgovorPotvrden, "", "nije pronađen"},
 	} {
 		if err := p.s.OdgovoriNaNalog(ctx, s.u, p.uslugaB, s.id, s.odg, s.napomena); err == nil || !strings.Contains(err.Error(), s.poruka) {
@@ -248,7 +248,7 @@ func TestOdgovorNaPrimljeniNalog(t *testing.T) {
 	if got := p.upis(t, prvi.ID); got.Odgovor != models.OdgovorPotvrden || got.OdgovorAt == nil || got.CekaOdgovor() || got.Status != models.TaskOpen || got.Text != "postaviti vreće na nasip" {
 		t.Errorf("potvrđen nalog: %+v", got)
 	}
-	if err := p.s.OdgovoriNaNalog(ctx, davatelj, p.uslugaB, prvi.ID, models.OdgovorNijeTako, "drugo"); err == nil || !strings.Contains(err.Error(), "si već odgovorio") {
+	if err := p.s.OdgovoriNaNalog(ctx, davatelj, p.uslugaB, prvi.ID, models.OdgovorNijeTako, "drugo"); err == nil || !strings.Contains(err.Error(), "na ovaj je nalog već odgovoreno") {
 		t.Errorf("drugi odgovor: %v", err)
 	}
 	if err := p.s.OdgovoriNaNalog(ctx, davatelj, p.uslugaB, drugi.ID, models.OdgovorNijeTako, "  rekao sam B.15.2  "); err != nil {
