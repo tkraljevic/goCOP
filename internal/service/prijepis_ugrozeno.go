@@ -25,47 +25,59 @@ type PrijedlogUgrozeno struct {
 
 var reZupanija = regexp.MustCompile(`\*\*([^*]+)\*\*`)
 
-// RazrijesiUgrozeno pretvara zapis iz dokumentacije u veze na registar.
-// Uparuje se samo jednoznačno: naselje koje se u toj županiji zove istim
-// imenom više puta ostaje nerazriješeno, kao i sve što u registru ne postoji.
-func (s *TerritoryService) RazrijesiUgrozeno(ctx context.Context, tekst string) (PrijedlogUgrozeno, error) {
-	var out PrijedlogUgrozeno
-	tekst = strings.TrimSpace(tekst)
-	if tekst == "" {
-		out.Poruka = "nema zapisa u dokumentaciji"
-		return out, nil
-	}
+type dioZupanije struct {
+	naziv string
+	rep   string
+}
 
-	m := reZupanija.FindStringSubmatch(tekst)
-	if m == nil {
-		out.Poruka = "u zapisu nema županije, pa se naselja nemaju uz što vezati"
-		return out, nil
+func dijeloviPoZupanijama(tekst string) (prije string, dijelovi []dioZupanije) {
+	mjesta := reZupanija.FindAllStringSubmatchIndex(tekst, -1)
+	if len(mjesta) == 0 {
+		return "", nil
 	}
-	nazivZupanije := ocisti(m[1])
+	prije = tekst[:mjesta[0][0]]
+	dijelovi = make([]dioZupanije, 0, len(mjesta))
+	for i, m := range mjesta {
+		kraj := len(tekst)
+		if i+1 < len(mjesta) {
+			kraj = mjesta[i+1][0]
+		}
+		dijelovi = append(dijelovi, dioZupanije{
+			naziv: ocisti(tekst[m[2]:m[3]]),
+			rep:   tekst[m[1]:kraj],
+		})
+	}
+	return prije, dijelovi
+}
 
-	counties, err := s.ListCounties(ctx)
-	if err != nil {
-		return out, err
-	}
-	var zupanija *models.County
+func nadjiZupaniju(counties []models.County, naziv string) *models.County {
+	trazeno := kljucZupanije(naziv)
 	for i := range counties {
-		if kljucZupanije(counties[i].Name) == kljucZupanije(nazivZupanije) {
-			zupanija = &counties[i]
-			break
+		if kljucZupanije(counties[i].Name) == trazeno {
+			return &counties[i]
 		}
 	}
-	if zupanija == nil {
-		out.Poruka = fmt.Sprintf("županija %q nije u registru", nazivZupanije)
-		return out, nil
-	}
+	return nil
+}
 
+func (p *PrijedlogUgrozeno) dodajVezu(vidjeno map[string]bool, t models.PartTerritory, label string) {
+	k := kljucTeritorija(t)
+	if vidjeno[k] {
+		return
+	}
+	vidjeno[k] = true
+	p.Territories = append(p.Territories, t)
+	p.Labels = append(p.Labels, label)
+}
+
+func (s *TerritoryService) razrijesiDioZupanije(ctx context.Context, zupanija *models.County, rep string, vidjeno map[string]bool, out *PrijedlogUgrozeno) error {
 	naselja, err := s.ListSettlements(ctx, 0, zupanija.ID, "")
 	if err != nil {
-		return out, err
+		return err
 	}
 	opcine, err := s.ListMunicipalities(ctx, zupanija.ID, "", "")
 	if err != nil {
-		return out, err
+		return err
 	}
 	poNazivu := map[string][]models.Settlement{}
 	for _, n := range naselja {
@@ -77,32 +89,62 @@ func (s *TerritoryService) RazrijesiUgrozeno(ctx context.Context, tekst string) 
 		opcinaPoNazivu[kljuc(o.Name)] = append(opcinaPoNazivu[kljuc(o.Name)], o)
 		imeOpcine[o.ID] = o.Name
 	}
-
-	vidjeno := map[string]bool{}
-	dodaj := func(t models.PartTerritory, label string) {
-		k := kljucTeritorija(t)
-		if vidjeno[k] {
-			return
-		}
-		vidjeno[k] = true
-		out.Territories = append(out.Territories, t)
-		out.Labels = append(out.Labels, label)
-	}
-
-	for _, ime := range imena(tekst[len(m[0]):]) {
+	for _, ime := range imena(rep) {
 		if n, ok := poNazivu[kljuc(ime)]; ok && len(n) == 1 {
 			id := n[0].ID
-			dodaj(models.PartTerritory{CountyID: zupanija.ID, MunicipalityID: n[0].MunicipalityID, SettlementID: &id},
+			out.dodajVezu(vidjeno, models.PartTerritory{CountyID: zupanija.ID, MunicipalityID: n[0].MunicipalityID, SettlementID: &id},
 				models.TerritoryLabel(n[0].Name, "", imeOpcine[n[0].MunicipalityID], zupanija.Name))
 			continue
 		}
 		if o, ok := opcinaPoNazivu[kljuc(ime)]; ok && len(o) == 1 {
-			dodaj(models.PartTerritory{CountyID: zupanija.ID, MunicipalityID: o[0].ID},
+			out.dodajVezu(vidjeno, models.PartTerritory{CountyID: zupanija.ID, MunicipalityID: o[0].ID},
 				models.TerritoryLabel("", o[0].Type, o[0].Name, zupanija.Name))
 			continue
 		}
 		out.Nerazrijeseno = append(out.Nerazrijeseno, ime)
 	}
+	return nil
+}
+
+// RazrijesiUgrozeno pretvara zapis iz dokumentacije u veze na registar.
+// Uparuje se samo jednoznačno: naselje koje se u toj županiji zove istim
+// imenom više puta ostaje nerazriješeno, kao i sve što u registru ne postoji.
+func (s *TerritoryService) RazrijesiUgrozeno(ctx context.Context, tekst string) (PrijedlogUgrozeno, error) {
+	var out PrijedlogUgrozeno
+	tekst = strings.TrimSpace(tekst)
+	if tekst == "" {
+		out.Poruka = "nema zapisa u dokumentaciji"
+		return out, nil
+	}
+
+	prije, dijelovi := dijeloviPoZupanijama(tekst)
+	if len(dijelovi) == 0 {
+		out.Poruka = "u zapisu nema županije, pa se naselja nemaju uz što vezati"
+		return out, nil
+	}
+	out.Nerazrijeseno = append(out.Nerazrijeseno, imena(prije)...)
+
+	counties, err := s.ListCounties(ctx)
+	if err != nil {
+		return PrijedlogUgrozeno{}, err
+	}
+
+	vidjeno := map[string]bool{}
+	var poruke []string
+	for _, dio := range dijelovi {
+		zupanija := nadjiZupaniju(counties, dio.naziv)
+		if zupanija == nil {
+			poruke = append(poruke, fmt.Sprintf("županija %q nije u registru", dio.naziv))
+			if len(dijelovi) > 1 {
+				out.Nerazrijeseno = append(out.Nerazrijeseno, imena(dio.rep)...)
+			}
+			continue
+		}
+		if err := s.razrijesiDioZupanije(ctx, zupanija, dio.rep, vidjeno, &out); err != nil {
+			return PrijedlogUgrozeno{}, err
+		}
+	}
+	out.Poruka = strings.Join(poruke, "; ")
 	return out, nil
 }
 

@@ -121,6 +121,16 @@ func (h *VrijemeHandler) ShowPloca(w http.ResponseWriter, r *http.Request) {
 // vrijeme s najbliže postaje, prognozu regije, hidrološki bilten i kišu.
 // Što ne stigne, ide u Greske, a ostalo se i dalje prikaže.
 func (h *VrijemeHandler) Ploca(r *http.Request) PlocaVremena {
+	return h.ploca(r, true)
+}
+
+// PlocaNaslovne skuplja podatke za karticu Vrijeme na Naslovnoj, bez
+// hidrološkog biltena koji se na toj kartici ne prikazuje.
+func (h *VrijemeHandler) PlocaNaslovne(r *http.Request) PlocaVremena {
+	return h.ploca(r, false)
+}
+
+func (h *VrijemeHandler) ploca(r *http.Request, saBiltenom bool) PlocaVremena {
 	ctx, otkazi := context.WithTimeout(r.Context(), 12*time.Second)
 	defer otkazi()
 	p := PlocaVremena{}
@@ -129,7 +139,9 @@ func (h *VrijemeHandler) Ploca(r *http.Request) PlocaVremena {
 	h.upozorenja(ctx, &p)
 	h.sada(ctx, &p)
 	h.prognozaRegije(ctx, &p)
-	h.bilten(ctx, &p)
+	if saBiltenom {
+		h.bilten(ctx, &p)
+	}
 	h.kisa(&p, time.Now())
 	return p
 }

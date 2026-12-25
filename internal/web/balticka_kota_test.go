@@ -24,3 +24,38 @@ func TestBaltickaKotaObrazacIHistorijat(t *testing.T) {
 		}
 	}
 }
+
+// Na obrascu letve natpis uz kotu nule mora prikazati stvarni visinski sustav
+// letve kad nije Trst (a za prazan ili TRST i dalje „Trst”).
+func TestObrazacLetvePrikazujeStvarniVisinskiSustav(t *testing.T) {
+	crtaj := func(st models.Station) string {
+		t.Helper()
+		return iscrtaj(t, "station_form.html", StationPageData{
+			CurrentUser: &models.User{FullName: "Pero Perić"},
+			Permissions: &models.UserPermissions{IsGlobalAdmin: true},
+			Station:     st,
+			IsEdit:      true,
+		})
+	}
+
+	// Zadani i TRST -> „Trst” i „HVRS71”
+	for _, sys := range []string{"", models.ZeroDatumSystemOld} {
+		html := crtaj(models.Station{Name: "Proba", ZeroDatumSystem: sys})
+		if !strings.Contains(html, `for="zero_datum">Kota „0“ — Trst (m)</label>`) {
+			t.Errorf("sustav %q mora pisati Trst", sys)
+		}
+		if !strings.Contains(html, `for="zero_datum_new">Kota „0“ — HVRS71 (m)</label>`) {
+			t.Errorf("sustav %q mora pisati HVRS71", sys)
+		}
+	}
+
+	// Druga oznaka sustava -> prikazuje se stvarna oznaka letve
+	html := crtaj(models.Station{Name: "Proba", ZeroDatumSystem: "Jadran", ZeroDatumNewSystem: "EVRF"})
+	if !strings.Contains(html, `for="zero_datum">Kota „0“ — Jadran (m)</label>`) ||
+		strings.Contains(html, `for="zero_datum">Kota „0“ — Trst (m)</label>`) {
+		t.Error("natpis uz staru kotu ne prikazuje stvarni sustav Jadran")
+	}
+	if !strings.Contains(html, `for="zero_datum_new">Kota „0“ — EVRF (m)</label>`) {
+		t.Error("natpis uz novu kotu ne prikazuje stvarni sustav EVRF")
+	}
+}

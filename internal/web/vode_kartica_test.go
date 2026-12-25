@@ -59,3 +59,38 @@ func TestLetvaVodotokaBezStacionaze(t *testing.T) {
 		t.Errorf("redak strane letve ne glasi samo „Mađarska”")
 	}
 }
+
+func TestKarticaVodeBezOpisaIVeza(t *testing.T) {
+	osnova := func() WatercoursePageData {
+		return WatercoursePageData{
+			CurrentUser: &models.User{FullName: "P"},
+			Permissions: &models.UserPermissions{},
+			Water:       models.Watercourse{Code: "potok-novi", Name: "Novi potok", OfficialName: "potok Novi potok"},
+		}
+	}
+
+	// Ručno upisana voda bez opisa, bez dionica i bez letava
+	prazna := iscrtaj(t, "watercourse_detail.html", osnova())
+	if !strings.Contains(prazna, "Za ovu vodu nema opisnih podataka.") {
+		t.Errorf("voda bez opisa i veza nema očekivanu rečenicu")
+	}
+	if strings.Contains(prazna, "veže dionica ili letva") {
+		t.Errorf("voda bez dionica i letava ne smije tvrditi da je na nju vezana dionica ili letva")
+	}
+
+	// Voda bez opisa s vezanom dionicom
+	sDionicom := osnova()
+	sDionicom.Sections = []models.Section{{Code: "P.1.1"}}
+	htmlDionica := iscrtaj(t, "watercourse_detail.html", sDionicom)
+	if !strings.Contains(htmlDionica, "Za ovu vodu nema opisnih podataka; zapis postoji zato što se na nju veže dionica ili letva.") {
+		t.Errorf("voda s dionicom mora zadržati punu rečenicu")
+	}
+
+	// Voda bez opisa s vezanom letvom
+	sLetvom := osnova()
+	sLetvom.Stations = []models.Station{{ID: uuid.New(), Name: "Probna letva"}}
+	htmlLetva := iscrtaj(t, "watercourse_detail.html", sLetvom)
+	if !strings.Contains(htmlLetva, "Za ovu vodu nema opisnih podataka; zapis postoji zato što se na nju veže dionica ili letva.") {
+		t.Errorf("voda s letvom mora zadržati punu rečenicu")
+	}
+}

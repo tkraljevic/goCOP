@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"html/template"
 	"math"
@@ -144,17 +145,22 @@ type KisomjerStranica struct {
 	ZadnjiSat   *RedKise
 	Zadnjih24   *float64
 	Zadnjih72   *float64
+	BezSati24   int // koliko sati nedostaje u zbroju zadnja 24 h
+	BezSati72   int // koliko sati nedostaje u zbroju zadnja 72 h
 	Graf        template.HTML
 	GrafOpis    string
 	NemaSvjezih bool
 
 	Prognoza       []DanPrognoze
-	Prognoza24     float64
-	Prognoza72     float64
+	Prognoza24     *float64
+	Prognoza72     *float64
+	BezSatiProg24  int    // koliko od 24 buduća sata nedostaje
+	BezSatiProg72  int    // koliko od 72 buduća sata nedostaje
 	PrognozaIz     string // naziv izvedene točke čija je prognoza
 	PrognozaKm     float64
 	PrognozaSebe   bool
 	PrognozaIzdana time.Time
+	PrognozaRazlog string // kratko objašnjenje kad prognoze nema
 	prognozaCode   string
 
 	// Historijat
@@ -167,6 +173,18 @@ type KisomjerStranica struct {
 	GodinaDana    int
 	ProsjekGodine float64
 	PunihGodina   int
+}
+
+// NedostajeSati ispisuje koliko sati nedostaje, npr. „nedostaje 1 sat”, „nedostaju 2 sata”.
+func (KisomjerStranica) NedostajeSati(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s %d %s",
+		models.UzBrojHR(n, "nedostaje", "nedostaju", "nedostaje"),
+		n,
+		models.UzBrojHR(n, "sat", "sata", "sati"),
+	)
 }
 
 // kisaPoStranici je koliko redaka popis ima odjednom: dva dana po satima
@@ -243,35 +261,7 @@ func (h *KisomjerStranicaHandler) ShowOcitanja(w http.ResponseWriter, r *http.Re
 
 	// Sažetak: zadnji sat i zadnja 24 i 72 sata iz satnih (i 12-satnih)
 	// vrijednosti — dnevni zbroj ne zna kad je u danu palo.
-	var z24, z72 float64
-	n24, n72 := 0, 0
-	for i := range satni {
-		x := satni[i]
-		if x.Sati == 1 && (p.ZadnjiSat == nil || x.Kad.After(p.ZadnjiSat.Kad)) {
-			kopija := x // popis se poslije preslaže, pokazivač u njega bi odlutao
-			p.ZadnjiSat = &kopija
-		}
-		starost := sada.Sub(x.Kad)
-		if starost < 0 {
-			continue
-		}
-		if starost < 24*time.Hour {
-			z24 += x.Mm
-			n24++
-		}
-		if starost < 72*time.Hour {
-			z72 += x.Mm
-			n72++
-		}
-	}
-	if n24 > 0 {
-		v := math.Round(z24*10) / 10
-		p.Zadnjih24 = &v
-	}
-	if n72 > 0 {
-		v := math.Round(z72*10) / 10
-		p.Zadnjih72 = &v
-	}
+	sazetakSatiKise(p, satni, sada)
 	for i := range dnevni {
 		p.Zbroj += dnevni[i].Mm
 		if dnevni[i].Mm >= 1 {
@@ -356,6 +346,34 @@ func (h *KisomjerStranicaHandler) ShowOcitanja(w http.ResponseWriter, r *http.Re
 	if err := h.tmpl("kisomjer.html").ExecuteTemplate(w, "kisomjer.html", p); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// sazetakSatiKise računa zadnji sat te zbrojeve za zadnja 24 i 72 sata i
+// koliko sati u njima nedostaje, istim računom (zbrojSati) kao Prognoze › Vrijeme.
+func sazetakSatiKise(p *KisomjerStranica, satni []RedKise, sada time.Time) {
+	var z24, z72 float64
+	sati24, sati72 := 0, 0
+	for i := range satni {
+		x := satni[i]
+		if x.Sati == 1 && (p.ZadnjiSat == nil || x.Kad.After(p.ZadnjiSat.Kad)) {
+			kopija := x // popis se poslije preslaže, pokazivač u njega bi odlutao
+			p.ZadnjiSat = &kopija
+		}
+		starost := sada.Sub(x.Kad)
+		if starost < 0 {
+			continue
+		}
+		if starost < 24*time.Hour {
+			z24 += x.Mm
+			sati24 += x.Sati
+		}
+		if starost < 72*time.Hour {
+			z72 += x.Mm
+			sati72 += x.Sati
+		}
+	}
+	p.Zadnjih24, p.BezSati24 = zbrojSati(z24, sati24, 24)
+	p.Zadnjih72, p.BezSati72 = zbrojSati(z72, sati72, 72)
 }
 
 // ShowHistorijat prikazuje arhivu: veličine, godine, mjesece i zbrojeve
@@ -605,18 +623,19 @@ func mustDan(d string) time.Time {
 // prognozaTocka je izvedena točka čija se prognoza pokazuje: sama točka, a za
 // stvarni kišomjer najbliža aktivna izvedena točka. Open-Meteo se za stvarne
 // kišomjere namjerno ne preuzima — pod njihovom šifrom izgledao bi kao mjerenje.
-func (h *KisomjerStranicaHandler) prognozaTocka(ctx context.Context, p *KisomjerStranica) (string, bool) {
+// Kad prognoze nema, drugi povratni niz nosi kratko objašnjenje za korisnika.
+func (h *KisomjerStranicaHandler) prognozaTocka(ctx context.Context, p *KisomjerStranica) (string, string) {
 	if !p.Tocka.JeStvarni() {
 		p.PrognozaIz, p.PrognozaSebe, p.prognozaCode = p.Tocka.Naziv, true, p.Tocka.Code
-		return p.Tocka.Code, true
+		return p.Tocka.Code, ""
 	}
 	svc := h.svc()
 	if svc == nil {
-		return "", false
+		return "", "Prognoza trenutačno nije dostupna."
 	}
 	tocke, err := svc.ListKisomjeri(ctx)
 	if err != nil {
-		return "", false
+		return "", "Prognoza se trenutačno ne može pročitati."
 	}
 	najbliza, km := "", math.Inf(1)
 	defer func() { p.prognozaCode = najbliza }()
@@ -630,31 +649,40 @@ func (h *KisomjerStranicaHandler) prognozaTocka(ctx context.Context, p *Kisomjer
 	}
 	if najbliza == "" || km > 60 {
 		p.PrognozaIz, najbliza = "", ""
-		return "", false
+		return "", "Za ovu točku nema prognoze: u krugu od 60 km nema izvedene točke."
 	}
 	p.PrognozaKm = math.Round(km)
-	return najbliza, true
+	return najbliza, ""
 }
 
 // prognoza puni zbrojeve prognoze za 24 i 72 sata i po danima
 func (h *KisomjerStranicaHandler) prognoza(ctx context.Context, p *KisomjerStranica, sada time.Time) {
 	sp := h.mjerenja()
 	if sp == nil || sp.DB == nil {
+		p.PrognozaRazlog = "Prognoza trenutačno nije dostupna."
 		return
 	}
-	code, ok := h.prognozaTocka(ctx, p)
-	if !ok {
+	code, razlog := h.prognozaTocka(ctx, p)
+	if code == "" {
+		p.PrognozaRazlog = razlog
 		return
 	}
 	sat := sada.Unix() / 3600
 	rows, err := sp.DB.QueryContext(ctx, `SELECT sat, oborina, COALESCE(snijeg, 0), preuzeto FROM satne
 		WHERE kisomjer = ? AND sat > ? AND oborina IS NOT NULL ORDER BY sat`, code, sat)
 	if err != nil {
+		p.PrognozaRazlog = "Prognoza se trenutačno ne može pročitati."
 		return
 	}
 	defer rows.Close()
+	zbrojiPrognozuStranice(p, rows, sat)
+}
+
+func zbrojiPrognozuStranice(p *KisomjerStranica, rows *sql.Rows, sat int64) {
 	po := map[string]*DanPrognoze{}
 	var dani []string
+	var z24, z72 float64
+	var n24, n72 int
 	for rows.Next() {
 		var s, preuzeto int64
 		var v, sn float64
@@ -662,23 +690,22 @@ func (h *KisomjerStranicaHandler) prognoza(ctx context.Context, p *KisomjerStran
 			continue
 		}
 		if s <= sat+24 {
-			p.Prognoza24 += v
+			z24 += v
+			n24++
 		}
 		if s <= sat+72 {
-			p.Prognoza72 += v
+			z72 += v
+			n72++
 		}
 		if pr := time.Unix(preuzeto, 0); pr.After(p.PrognozaIzdana) {
 			p.PrognozaIzdana = pr
 		}
-		kad := time.Unix(s*3600, 0).In(models.Zagreb).Add(-time.Minute)
-		d := kad.Format("2006-01-02")
-		if po[d] == nil {
-			po[d] = &DanPrognoze{Dan: time.Date(kad.Year(), kad.Month(), kad.Day(), 0, 0, 0, 0, models.Zagreb)}
-			dani = append(dani, d)
-		}
-		po[d].Mm += v
-		po[d].Snijeg += math.Min(sn, v)
-		po[d].Sati++
+		dodajDanPrognoze(po, &dani, s, v, sn)
+	}
+	if rows.Err() != nil {
+		p.PrognozaIzdana = time.Time{}
+		p.PrognozaRazlog = "Prognoza se trenutačno ne može pročitati."
+		return
 	}
 	for _, d := range dani {
 		x := po[d]
@@ -686,8 +713,23 @@ func (h *KisomjerStranicaHandler) prognoza(ctx context.Context, p *KisomjerStran
 		x.Snijeg = math.Round(x.Snijeg*10) / 10
 		p.Prognoza = append(p.Prognoza, *x)
 	}
-	p.Prognoza24 = math.Round(p.Prognoza24*10) / 10
-	p.Prognoza72 = math.Round(p.Prognoza72*10) / 10
+	p.Prognoza24, p.BezSatiProg24 = zbrojSati(z24, n24, 24)
+	p.Prognoza72, p.BezSatiProg72 = zbrojSati(z72, n72, 72)
+	if len(p.Prognoza) == 0 {
+		p.PrognozaRazlog = "Za ovu točku trenutačno nema budućih sati prognoze."
+	}
+}
+
+func dodajDanPrognoze(po map[string]*DanPrognoze, dani *[]string, s int64, v, sn float64) {
+	kad := time.Unix(s*3600, 0).In(models.Zagreb).Add(-time.Minute)
+	d := kad.Format("2006-01-02")
+	if po[d] == nil {
+		po[d] = &DanPrognoze{Dan: time.Date(kad.Year(), kad.Month(), kad.Day(), 0, 0, 0, 0, models.Zagreb)}
+		*dani = append(*dani, d)
+	}
+	po[d].Mm += v
+	po[d].Snijeg += math.Min(sn, v)
+	po[d].Sati++
 }
 
 // prognozaSati vraća satne stupce prognoze za graf

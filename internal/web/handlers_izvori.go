@@ -58,6 +58,12 @@ type IzvorURedu struct {
 // Skupina svrstava izvor po redu povjerenja — ovjereno, s letve, operativno.
 func (i IzvorURedu) Skupina() string { return models.SkupinaIzvora(i.Naziv, i.Red) }
 
+// TocnostTekst vraća točnost za unos u polje, po hrvatski i sa svim
+// decimalama koje ima, da spremanje ne zaokruži broj.
+func (i IzvorURedu) TocnostTekst() string {
+	return strings.ReplaceAll(strconv.FormatFloat(i.Tocnost, 'f', -1, 64), ".", ",")
+}
+
 // ImaPodatke javlja stoji li iza izvora išta. Izvor bez ijednog niza je zapis
 // o odluci, ne o podacima.
 func (i IzvorURedu) ImaPodatke() bool { return i.Nizova > 0 }

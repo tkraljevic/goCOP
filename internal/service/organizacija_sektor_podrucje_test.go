@@ -276,3 +276,28 @@ func TestSpremiNazive(t *testing.T) {
 		t.Error("spremanje bez tablice prošlo je")
 	}
 }
+
+// Obrazac područja nema polje za ugovornu pravnu osobu; izmjena drugih polja
+// ne smije je obrisati.
+func TestSpremiPodrucjeCuvaUgovornuOsobu(t *testing.T) {
+	o := novaOkolinaFirmi(t)
+	ctx := context.Background()
+	a := &models.Area{ID: 44, SectorID: "F", Name: "Mali sliv Probni", ContractorName: "Ugovorna Primjer d.o.o.", SubcenterPhone: "031/000-010"}
+	if err := o.svc.SaveArea(ctx, firmeGlobalni, a, true); err != nil {
+		t.Fatal(err)
+	}
+	izmjena := &models.Area{ID: 44, SectorID: "F", Name: "Mali sliv Probni", SubcenterPhone: "031/000-099"}
+	if err := o.svc.SaveArea(ctx, firmeGlobalni, izmjena, false); err != nil {
+		t.Fatal(err)
+	}
+	spremljeno, err := o.svc.GetArea(ctx, 44)
+	if err != nil || spremljeno == nil {
+		t.Fatalf("područje 44 nije pročitano: %v", err)
+	}
+	if spremljeno.ContractorName != "Ugovorna Primjer d.o.o." {
+		t.Errorf("ugovorna pravna osoba je nestala: %q", spremljeno.ContractorName)
+	}
+	if spremljeno.SubcenterPhone != "031/000-099" {
+		t.Errorf("telefon nije spremljen: %q", spremljeno.SubcenterPhone)
+	}
+}

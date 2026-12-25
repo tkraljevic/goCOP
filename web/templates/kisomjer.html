@@ -89,18 +89,20 @@
       <div class="kisa-broj">{{with .ZadnjiSat}}{{brojHRf .Mm 1}} <small>mm</small>{{else}}—{{end}}</div>
       <div class="reg-card-sub">{{with .ZadnjiSat}}{{.Oznaka}}{{else}}nema satnih{{end}}</div></div>
     <div class="kisa-plocica"><div class="kisa-oznaka">Zadnja 24 h</div>
-      <div class="kisa-broj">{{with .Zadnjih24}}{{brojHRf . 1}} <small>mm</small>{{else}}—{{end}}</div></div>
+      <div class="kisa-broj">{{with .Zadnjih24}}{{brojHRf . 1}} <small>mm</small>{{else}}—{{end}}</div>
+      {{if .BezSati24}}<div class="reg-card-sub">{{.NedostajeSati .BezSati24}}</div>{{end}}</div>
     <div class="kisa-plocica"><div class="kisa-oznaka">Zadnja 72 h</div>
-      <div class="kisa-broj">{{with .Zadnjih72}}{{brojHRf . 1}} <small>mm</small>{{else}}—{{end}}</div></div>
+      <div class="kisa-broj">{{with .Zadnjih72}}{{brojHRf . 1}} <small>mm</small>{{else}}—{{end}}</div>
+      {{if .BezSati72}}<div class="reg-card-sub">{{.NedostajeSati .BezSati72}}</div>{{end}}</div>
     <div class="kisa-plocica"><div class="kisa-oznaka">Zadnjih {{.Pogled}} dana</div>
       <div class="kisa-broj">{{brojHRf .Zbroj 1}} <small>mm</small></div>
       <div class="reg-card-sub">{{.KisnihDana}} {{uzBroj .KisnihDana "kišni dan" "kišna dana" "kišnih dana"}}{{with .NajvisiDan}} · najviše {{brojHRf .Mm 1}} mm ({{.Oznaka}}){{end}}</div></div>
-    {{if .PrognozaIz}}
     <div class="kisa-plocica kisa-prognoza"><div class="kisa-oznaka">Prognoza 24 h</div>
-      <div class="kisa-broj">{{brojHRf .Prognoza24 1}} <small>mm</small></div></div>
+      <div class="kisa-broj">{{with .Prognoza24}}{{brojHRf . 1}} <small>mm</small>{{else}}—{{end}}</div>
+      {{if not .Prognoza24}}<div class="reg-card-sub">nema prognoze</div>{{else if .BezSatiProg24}}<div class="reg-card-sub">{{.NedostajeSati .BezSatiProg24}}</div>{{end}}</div>
     <div class="kisa-plocica kisa-prognoza"><div class="kisa-oznaka">Prognoza 72 h</div>
-      <div class="kisa-broj">{{brojHRf .Prognoza72 1}} <small>mm</small></div></div>
-    {{end}}
+      <div class="kisa-broj">{{with .Prognoza72}}{{brojHRf . 1}} <small>mm</small>{{else}}—{{end}}</div>
+      {{if not .Prognoza72}}<div class="reg-card-sub">nema prognoze</div>{{else if .BezSatiProg72}}<div class="reg-card-sub">{{.NedostajeSati .BezSatiProg72}}</div>{{end}}</div>
   </div>
 
   {{if .Prognoza}}
@@ -113,8 +115,8 @@
     točku <strong>{{.PrognozaIz}}</strong> ({{brojHRf .PrognozaKm 0}} km) — prognoza se za stvarne kišomjere ne
     preuzima zasebno, jer bi pod njihovom šifrom izgledala kao mjerenje{{end}}{{if not .PrognozaIzdana.IsZero}};
     preuzeto {{formatDate (localTime .PrognozaIzdana)}}{{end}}.</p>
-  {{else if not .PrognozaIz}}
-  <p class="form-help">Za ovu točku nema prognoze: u krugu od 60 km nema izvedene točke.</p>
+  {{else if .PrognozaRazlog}}
+  <p class="form-help">{{.PrognozaRazlog}}</p>
   {{end}}
 </section>
 

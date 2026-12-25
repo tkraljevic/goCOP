@@ -527,7 +527,7 @@
   <line class="korito-ploha" x1="{{printf "%.1f" .VodaX0}}" y1="{{printf "%.1f" .YVode}}"
         x2="{{printf "%.1f" .VodaX1}}" y2="{{printf "%.1f" .YVode}}"/>
   <text class="korito-voda-natpis" x="{{printf "%.1f" .VodaNatpisX}}" y="{{printf "%.1f" .YVode}}"
-        dy="-6" text-anchor="{{.VodaNatpisSidro}}">{{.VodaNatpis}}</text>
+        dy="{{printf "%.0f" .VodaNatpisDy}}" text-anchor="{{.VodaNatpisSidro}}">{{.VodaNatpis}}</text>
   {{if .ProtokNatpis}}<text class="korito-voda-natpis korito-protok" x="{{printf "%.1f" .VodaNatpisX}}" y="{{printf "%.1f" .YVode}}"
         dy="{{printf "%.0f" .ProtokDy}}" text-anchor="{{.VodaNatpisSidro}}">{{.ProtokNatpis}}</text>{{end}}
   {{end}}

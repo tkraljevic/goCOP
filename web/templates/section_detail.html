@@ -55,7 +55,10 @@
   {{if $p.WatercourseCode}}<p class="form-help"><a href="/watercourses/{{$p.WatercourseCode}}">{{icon "droplet"}} {{if $p.WatercourseName}}{{$p.WatercourseName}}{{else}}{{$p.WatercourseCode}}{{end}}</a> u registru voda</p>{{end}}
   {{if $p.Unaligned}}<div class="alert alert-warning mt-2 mb-2">{{icon "triangle-alert"}} Ova poddionica nije dobro prepisana: stupci tablice iz Privitka nisu se poravnali. Provjeri je prema Privitku.</div>{{end}}
 
-  {{if or $p.Territories (not $p.Rows)}}
+  {{if $.UgrozenoNecitljivo}}
+  <div class="dio-oznaka">Ugroženo područje</div>
+  <p class="form-help">Podaci o ugroženom području sada se ne daju pročitati. Pokušaj ponovno za koji trenutak.</p>
+  {{else if or $p.Territories (not $p.Rows)}}
   <div class="dio-oznaka">Ugroženo područje{{if .Rows}} bez nasipa{{end}}</div>
   <p class="dio-ugrozeno">
     {{range $i, $t := $p.Territories}}{{if $i}} · {{end}}{{if $t.SettlementName}}{{$t.SettlementName}} ({{$t.MunicipalityName}}){{else}}{{muniType $t.MunicipalityType}} {{$t.MunicipalityName}}{{end}}{{else}}{{if $p.ProtectedText}}{{renderMarkdown $p.ProtectedText}}{{else}}Nije određeno.{{end}}{{end}}
@@ -87,7 +90,7 @@
       {{end}}
       {{/* Županija, pa općina, pa naselja, kako stoji u Privitku: Kneževi Vinogradi su
            općina, a Zmajevac naselje u njoj. */}}
-      <p class="dio-ugrozeno">{{if .Territories}}{{range $i, $z := .UgrozenoPoZupanijama}}{{if $i}}; {{end}}<span class="ugrozeno-zup-ime">{{$z.Naziv}}</span>{{range $z.Opcine}}{{$o := .}} · <span class="ugrozeno-opc-ime">{{.Naziv}}</span>{{if .Naselja}}:{{range $j, $n := .Naselja}}{{if $j}},{{end}} {{if $n.CijelaOpcina}}{{$o.Cijela}}{{else}}{{$n.Naziv}}{{end}}{{end}}{{end}}{{end}}{{end}}{{else}}Ugroženo područje nije određeno.{{end}}</p>
+      <p class="dio-ugrozeno">{{if $.UgrozenoNecitljivo}}Podaci o ugroženom području sada se ne daju pročitati.{{else if .Territories}}{{range $i, $z := .UgrozenoPoZupanijama}}{{if $i}}; {{end}}<span class="ugrozeno-zup-ime">{{$z.Naziv}}</span>{{range $z.Opcine}}{{$o := .}} · <span class="ugrozeno-opc-ime">{{.Naziv}}</span>{{if .Naselja}}:{{range $j, $n := .Naselja}}{{if $j}},{{end}} {{if $n.CijelaOpcina}}{{$o.Cijela}}{{else}}{{$n.Naziv}}{{end}}{{end}}{{end}}{{end}}{{end}}{{else}}Ugroženo područje nije određeno.{{end}}</p>
     </article>
     {{end}}
   </div>
@@ -96,6 +99,9 @@
   {{end}}
 
   <div class="dio-oznaka">Mjerodavna letva</div>
+  {{if $.LetveNecitljive}}
+  <p class="form-help">Podaci o mjerodavnim letvama sada se ne daju pročitati. Pokušaj ponovno za koji trenutak.</p>
+  {{else}}
   {{range $p.LetveBlokovi}}
   {{if .Ponovljena}}
   <p class="dio-letva"><a href="/stations/{{.Station.ID}}">{{.Station.Name}}</a> <span class="form-help">ista letva kao gore</span></p>
@@ -115,6 +121,7 @@
     <span class="form-help">iz dokumentacije</span></p>
   {{end}}
   {{if and (not $p.Stations) (not $p.Criteria)}}<p class="form-help">Bez mjerodavne letve iz registra.</p>{{end}}
+  {{end}}
   </div>
 </details>
 {{end}}
@@ -130,19 +137,23 @@
     <dt>Branjeno područje</dt><dd>{{.Kartica.Podrucje}}</dd>
     {{if gt .Section.Length 0.0}}<dt>Duljina dionice</dt><dd>{{km .Section.Length}} km{{if not .Section.LengthKm}}, zbroj poddionica{{end}}</dd>{{end}}
     {{if gt .Section.EmbankmentLength 0.0}}<dt>Nasipi</dt><dd>{{km .Section.EmbankmentLength}} km{{if not .Section.EmbankmentKm}}, zbroj nasipa{{end}}</dd>{{end}}
-    {{with .Kartica.Ugrozeno}}<dt>Ugroženo područje</dt><dd>{{.}}</dd>{{end}}
+    {{if .UgrozenoNecitljivo}}<dt>Ugroženo područje</dt><dd>Podaci se sada ne daju pročitati.</dd>{{else}}{{with .Kartica.Ugrozeno}}<dt>Ugroženo područje</dt><dd>{{.}}</dd>{{end}}{{end}}
     {{with .Kartica.Izmijenjeno}}<dt>Zapis</dt><dd>izmijenjen {{.}}</dd>{{end}}
   </dl>
 </section>
 
 <section class="list-kartica dio-veze">
-  <h2>Mjerodavne letve <span class="dio-broj">{{len .Kartica.Letve}}</span></h2>
+  <h2>Mjerodavne letve{{if not .LetveNecitljive}} <span class="dio-broj">{{len .Kartica.Letve}}</span>{{end}}</h2>
+  {{if .LetveNecitljive}}
+  <p class="form-help mb-0">Podaci o mjerodavnim letvama sada se ne daju pročitati. Pokušaj ponovno za koji trenutak.</p>
+  {{else}}
   {{range .Kartica.Letve}}
   <a class="redak" href="/stations/{{.Station.ID}}">{{icon "ruler"}}
     <span class="redak-tekst"><span class="redak-glavno">{{.Station.Name}}{{if .Station.NeedsReview}} <span class="oznaka-stanja" title="{{.Station.ReviewNote}}">za provjeru</span>{{end}}</span>
     {{$r := .}}{{with .Opis}}<span class="redak-sporedno"{{with $r.NaslovOpisa}} title="{{.}}"{{end}}>{{.}}</span>{{end}}</span>{{icon "chevron-right"}}</a>
   {{else}}
   <p class="form-help mb-0">Dionica nema upisanu letvu iz registra.</p>
+  {{end}}
   {{end}}
 </section>
 
@@ -159,7 +170,9 @@
 
 <section class="list-kartica dio-veze" id="obrana">
   <h2>Obrana od poplava{{if .Episodes}} <span class="dio-broj">{{len .Episodes}}</span>{{end}}</h2>
-  {{if .Gauge}}
+  {{if .LetveNecitljive}}
+  <p class="form-help">Podaci o mjerodavnoj letvi sada se ne daju pročitati.</p>
+  {{else if .Gauge}}
   <p class="form-help">Obrana se proglašava i prekida uz letvu <a href="/stations/{{.Gauge.ID}}/historijat#obrane">{{.Gauge.Name}}</a>, ondje gdje se vodostaj i čita; ondje se vodi i povijest, zajedno s ostalim dionicama koje se po toj letvi vode{{if .Episodes}} — na ovoj ih je dionici zabilježeno {{len .Episodes}}{{end}}.</p>
   {{else if .Episodes}}
   <p class="form-help">Zabilježenih obrana: {{len .Episodes}}. Obrana se proglašava uz mjerodavnu letvu, a dionica je nema upisanu.</p>

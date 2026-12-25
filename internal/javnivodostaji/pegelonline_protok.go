@@ -12,7 +12,6 @@ package javnivodostaji
 import (
 	"context"
 	"encoding/json"
-	"math"
 	"strings"
 	"time"
 )
@@ -76,12 +75,15 @@ func CitajProtokPegelOnline(b []byte) []Redak {
 	}
 	var out []Redak
 	for _, m := range mjerenja {
-		kad, err := time.Parse(time.RFC3339, m.Timestamp)
-		if err != nil || !kad.Equal(kad.Truncate(time.Hour)) ||
-			math.IsNaN(m.Value) || math.IsInf(m.Value, 0) || m.Value < 0 {
+		kad, ok := puniSat(m.Timestamp)
+		if !ok {
 			continue
 		}
-		out = append(out, Redak{Kad: kad.UTC(), FlowM3s: floatPtr(m.Value)})
+		v, ok := opcionalniBroj(m.Value)
+		if !ok || v < 0 {
+			continue
+		}
+		out = append(out, Redak{Kad: kad, FlowM3s: floatPtr(v)})
 	}
 	return out
 }

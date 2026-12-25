@@ -28,6 +28,9 @@ func Procitaj(b []byte) Podaci {
 		return p
 	}
 	t := seg[6:] // TIFF zaglavlje
+	if len(t) < 8 {
+		return p
+	}
 	var red binary.ByteOrder
 	switch string(t[:2]) {
 	case "II":
@@ -37,7 +40,7 @@ func Procitaj(b []byte) Podaci {
 	default:
 		return p
 	}
-	if len(t) < 8 || red.Uint16(t[2:]) != 42 {
+	if red.Uint16(t[2:]) != 42 {
 		return p
 	}
 	var make, model, datum, datumIzvorni string
@@ -55,9 +58,9 @@ func Procitaj(b []byte) Podaci {
 		case 0x0132:
 			datum = ascii(v)
 		case 0x8769:
-			exifIFD = int(red.Uint32(v))
+			exifIFD = dugi(red, v)
 		case 0x8825:
-			gpsIFD = int(red.Uint32(v))
+			gpsIFD = dugi(red, v)
 		}
 	})
 	if exifIFD > 0 {
@@ -141,13 +144,13 @@ func exifSegment(b []byte) []byte {
 // citajIFD prolazi stavke jednog IFD-a i za svaku daje vrijednost: kratke
 // stoje u samoj stavci, dulje na pomaku u TIFF-u
 func citajIFD(t []byte, red binary.ByteOrder, ifd int, f func(tag, tip uint16, n int, v []byte)) {
-	if ifd < 8 || ifd+2 > len(t) {
+	if ifd < 8 || ifd > len(t)-2 {
 		return
 	}
 	n := int(red.Uint16(t[ifd:]))
 	for k := 0; k < n; k++ {
 		p := ifd + 2 + k*12
-		if p+12 > len(t) {
+		if p < 0 || p > len(t)-12 {
 			return
 		}
 		tag, tip := red.Uint16(t[p:]), red.Uint16(t[p+2:])
@@ -156,19 +159,25 @@ func citajIFD(t []byte, red binary.ByteOrder, ifd int, f func(tag, tip uint16, n
 		if vel == 0 || broj < 0 || broj > 1<<16 {
 			continue
 		}
-		dulj := vel * broj
-		v := t[p+8 : p+12]
-		if dulj > 4 {
-			pom := int(red.Uint32(t[p+8:]))
-			if pom < 0 || pom+dulj > len(t) {
-				continue
-			}
-			v = t[pom : pom+dulj]
-		} else {
-			v = v[:dulj]
+		v, ok := vrijednostStavke(t, red, p, vel*broj)
+		if !ok {
+			continue
 		}
 		f(tag, tip, broj, v)
 	}
+}
+
+// vrijednostStavke vraća bajtove vrijednosti jedne IFD stavke (u samoj stavci
+// ili na pomaku u TIFF-u), ili false kad pomak ili duljina izlaze iz t.
+func vrijednostStavke(t []byte, red binary.ByteOrder, p, dulj int) ([]byte, bool) {
+	if dulj <= 4 {
+		return t[p+8 : p+8+dulj], true
+	}
+	pom := int(red.Uint32(t[p+8:]))
+	if pom < 0 || dulj > len(t) || pom > len(t)-dulj {
+		return nil, false
+	}
+	return t[pom : pom+dulj], true
 }
 
 func ascii(v []byte) string {
@@ -180,6 +189,13 @@ func kratki(red binary.ByteOrder, v []byte) uint16 {
 		return 0
 	}
 	return red.Uint16(v)
+}
+
+func dugi(red binary.ByteOrder, v []byte) int {
+	if len(v) < 4 {
+		return 0
+	}
+	return int(red.Uint32(v))
 }
 
 // stupnjevi zbraja tri racionalna broja (stupnjevi, minute, sekunde)

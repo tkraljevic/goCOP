@@ -87,3 +87,28 @@ func TestNapomenaPrijave(t *testing.T) {
 		}
 	}
 }
+
+// Mjesto uz datum u PDF-u prijave s terena piše se bez prijedloga „U” i bez
+// sklanjanja, da svako mjesto stoji ispravno (npr. „Gornji Primjer, 26.11.2026.”).
+func TestPdfPrijaveMjestoBezU(t *testing.T) {
+	if _, err := exec.LookPath("pdftotext"); err != nil {
+		t.Skip("pdftotext nije dostupan")
+	}
+	kad := time.Date(2026, 11, 26, 12, 0, 0, 0, models.Zagreb)
+	p := &models.PrijavaSTerena{
+		ID: "p-mjesto", UserID: "u1", Ime: "Ivo Ivić", Sektor: "F", Broj: 1, Godina: 2026,
+		Vrsta: models.PrijavaPrijava, Naslov: "Proba", Opis: "Opis probe.", Datum: kad,
+		Status: models.PrijavaObjavljena, ObjavljenoAt: &kad, Cvor: "proba",
+	}
+	pdf1, _ := pdfPrijave(p, prilogPrijave{Podrucje: &models.Area{ID: 1, Name: "Mali sliv", Subcenter: "Podcentar Gornji Primjer"}}, models.Terms(), true)
+	t1 := pdfTekst(t, pdf1)
+	if !strings.Contains(t1, "Gornji Primjer, 26.11.2026.") || strings.Contains(t1, "U Gornji Primjer") {
+		t.Errorf("Gornji Primjer: krivi zapis mjesta uz datum: %s", t1)
+	}
+
+	pdf2, _ := pdfPrijave(p, prilogPrijave{Zaglavlje: ZaglavljeIzvoza{Mjesto: "Novi Gradec"}}, models.Terms(), true)
+	t2 := pdfTekst(t, pdf2)
+	if !strings.Contains(t2, "Novi Gradec, 26.11.2026.") || strings.Contains(t2, "U Novi Gradec") {
+		t.Errorf("Novi Gradec: krivi zapis mjesta uz datum: %s", t2)
+	}
+}

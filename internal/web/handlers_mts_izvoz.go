@@ -482,15 +482,67 @@ func (h *MtsHandler) IzvoziSkladiste(w http.ResponseWriter, r *http.Request) {
 	posaljiXLSX(w, "MTS_"+models.OznakaSredstva(sk.Naziv)+"_"+dan.Format("2006-01-02")+".xlsx", KnjigaSkladista(sk, dan, stanje, potrebe, promet, z))
 }
 
+func imaNeispravnog(stanje []models.StanjeVrste) bool {
+	for _, sv := range stanje {
+		if sv.Oblik(models.OblikNeispravno) != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func glavaStanjaSkladista(dan time.Time, neispravno bool) ([]float64, []xlsxw.Celija) {
+	B := xlsxw.T
+	potrebaNaslov := fmt.Sprintf("Potrebe za nabavom u %d.", models.GodinaPotreba(dan))
+	if neispravno {
+		return []float64{6, 30, 7, 12, 11, 11, 11, 12, 20}, []xlsxw.Celija{
+			B("R. br.", xlsxw.Zaglavlje), B("Vrsta sredstava", xlsxw.Zaglavlje), B("Jed.", xlsxw.Zaglavlje), B("Stanje na dan", xlsxw.Zaglavlje),
+			B("od toga prazno", xlsxw.Zaglavlje), B("od toga napunjeno", xlsxw.Zaglavlje), B("od toga neispravno", xlsxw.Zaglavlje),
+			B(potrebaNaslov, xlsxw.Zaglavlje), B("Napomena", xlsxw.Zaglavlje),
+		}
+	}
+	return []float64{6, 34, 7, 12, 12, 12, 12, 24}, []xlsxw.Celija{
+		B("R. br.", xlsxw.Zaglavlje), B("Vrsta sredstava", xlsxw.Zaglavlje), B("Jed.", xlsxw.Zaglavlje), B("Stanje na dan", xlsxw.Zaglavlje),
+		B("od toga prazno", xlsxw.Zaglavlje), B("od toga napunjeno", xlsxw.Zaglavlje),
+		B(potrebaNaslov, xlsxw.Zaglavlje), B("Napomena", xlsxw.Zaglavlje),
+	}
+}
+
+func celijaBroj(v float64, stil int) xlsxw.Celija {
+	if v == 0 {
+		return xlsxw.T("", stil)
+	}
+	return xlsxw.N(v, stil)
+}
+
+func redakStanjaSkladista(sv models.StanjeVrste, potreba float64, neispravno bool) []xlsxw.Celija {
+	B := xlsxw.T
+	prazno, napunjeno := B("", xlsxw.TablicaBroj), B("", xlsxw.TablicaBroj)
+	if sv.Vrsta.ImaOblike() {
+		prazno = celijaBroj(sv.Oblik(models.OblikPrazno), xlsxw.TablicaBroj)
+		napunjeno = celijaBroj(sv.Oblik(models.OblikPunjeno), xlsxw.TablicaBroj)
+	}
+	red := []xlsxw.Celija{
+		B(strconv.Itoa(sv.Vrsta.Redoslijed)+".", xlsxw.TablicaSredina), B(sv.Vrsta.Naziv, xlsxw.Tablica), B(sv.Vrsta.Jedinica, xlsxw.TablicaSredina),
+		celijaBroj(sv.Ukupno, xlsxw.TablicaBrojPod), prazno, napunjeno,
+	}
+	if neispravno {
+		red = append(red, celijaBroj(sv.Oblik(models.OblikNeispravno), xlsxw.TablicaBroj))
+	}
+	return append(red, celijaBroj(potreba, xlsxw.TablicaBroj), B("", xlsxw.Tablica))
+}
+
 // KnjigaSkladista slaže karticu jednog skladišta: list stanja na dan (redak
 // po vrsti, oblici u zasebnim stupcima, potrebe iz inventure) i list prometa
 func KnjigaSkladista(sk *models.Skladiste, dan time.Time, stanje []models.StanjeVrste, potrebe map[string]float64, promet []models.Promet, z ZaglavljeIzvoza) *xlsxw.Knjiga {
 	k := &xlsxw.Knjiga{LogoPNG: z.LogoPNG}
 	B := xlsxw.T
-	const stupaca = 8
+	neispravno := imaNeispravnog(stanje)
+	sirine, glava := glavaStanjaSkladista(dan, neispravno)
+	stupaca := len(glava)
 	l := k.NoviList("Stanje")
 	l.Uspravno = true
-	l.Sirine = []float64{6, 34, 7, 12, 12, 12, 12, 24}
+	l.Sirine = sirine
 	podnaslov := sk.Naziv
 	if sk.AreaName != "" {
 		podnaslov = fmt.Sprintf("BP %d %s · %s", sk.AreaID, sk.AreaName, sk.Naziv)
@@ -500,16 +552,9 @@ func KnjigaSkladista(sk *models.Skladiste, dan time.Time, stanje []models.Stanje
 	}
 	zaglavljeLista(l, z, "STANJE SREDSTAVA ZA OBRANU OD POPLAVA NA DAN "+dan.Format("02.01.2006."), podnaslov, stupaca)
 	r := l.Redak()
-	l.Dodaj(B("R. br.", xlsxw.Zaglavlje), B("Vrsta sredstava", xlsxw.Zaglavlje), B("Jed.", xlsxw.Zaglavlje), B("Stanje na dan", xlsxw.Zaglavlje),
-		B("od toga prazno", xlsxw.Zaglavlje), B("od toga napunjeno", xlsxw.Zaglavlje), B(fmt.Sprintf("Potrebe za nabavom u %d.", models.GodinaPotreba(dan)), xlsxw.Zaglavlje), B("Napomena", xlsxw.Zaglavlje))
+	l.Dodaj(glava...)
 	l.Visina(r, 30)
 	l.PonoviRetke(r, r)
-	broj := func(v float64, stil int) xlsxw.Celija {
-		if v == 0 {
-			return B("", stil)
-		}
-		return xlsxw.N(v, stil)
-	}
 	for _, g := range models.GrupeSredstava {
 		red := make([]xlsxw.Celija, stupaca)
 		for c := range red {
@@ -521,12 +566,7 @@ func KnjigaSkladista(sk *models.Skladiste, dan time.Time, stanje []models.Stanje
 			if sv.Vrsta.Grupa != g.ID {
 				continue
 			}
-			red := []xlsxw.Celija{B(strconv.Itoa(sv.Vrsta.Redoslijed)+".", xlsxw.TablicaSredina), B(sv.Vrsta.Naziv, xlsxw.Tablica), B(sv.Vrsta.Jedinica, xlsxw.TablicaSredina),
-				broj(sv.Ukupno, xlsxw.TablicaBrojPod), B("", xlsxw.TablicaBroj), B("", xlsxw.TablicaBroj), broj(potrebe[sv.Vrsta.ID], xlsxw.TablicaBroj), B("", xlsxw.Tablica)}
-			if sv.Vrsta.ImaOblike() {
-				red[4], red[5] = broj(sv.Oblik(models.OblikPrazno), xlsxw.TablicaBroj), broj(sv.Oblik(models.OblikPunjeno), xlsxw.TablicaBroj)
-			}
-			l.Dodaj(red...)
+			l.Dodaj(redakStanjaSkladista(sv, potrebe[sv.Vrsta.ID], neispravno)...)
 		}
 	}
 	napomenaLista(l, "Stanje je zbroj prometa do toga dana. Potrebe za nabavom su iz evidencije potreba za godinu nabave. Iz programa goCOP.", stupaca, 24)

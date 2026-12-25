@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strings"
 	"testing"
 
 	"gocop/internal/models"
@@ -81,5 +82,22 @@ func TestPregledPriIzmjeni(t *testing.T) {
 	PregledPriIzmjeni(s)
 	if !s.NeedsReview || s.ReviewNote != BezPragovaNapomena {
 		t.Errorf("bez praga %+v", s)
+	}
+}
+
+// Nova napomena koristi izraz „stadij obrane”, ali i stara inačica („faza
+// obrane”) iz ranijih zapisa mora se i dalje prepoznavati kao napomena programa.
+func TestBezPragovaNapomenaStadijIStaraInacica(t *testing.T) {
+	if !strings.Contains(BezPragovaNapomena, "stadij obrane") || strings.Contains(BezPragovaNapomena, "faza obrane") {
+		t.Errorf("BezPragovaNapomena mora koristiti „stadij obrane”: %q", BezPragovaNapomena)
+	}
+	stara := "nijedan prag nije zapisan u centimetrima — faza obrane se ne računa automatski"
+	if NapomenaCovjeka(&models.Station{ReviewNote: stara}) {
+		t.Error("stara napomena programa („faza obrane”) krivo je prepoznata kao napomena čovjeka")
+	}
+	st := &models.Station{Name: "Proba", Code: "proba", NeedsReview: true, ReviewNote: stara, Regular: pragCm(300)}
+	PregledPriIzmjeni(st)
+	if st.NeedsReview || st.ReviewNote != "" {
+		t.Errorf("stara napomena programa nije skinuta nakon upisa praga: %+v", st)
 	}
 }

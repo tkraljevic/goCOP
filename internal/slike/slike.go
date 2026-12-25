@@ -40,6 +40,7 @@ func Smanji(podaci []byte) (jpg []byte, w, h int, err error) {
 		return nil, 0, 0, errNecitljiva
 	}
 	o := orijentacija(podaci)
+	prozirna := imaProzirnost(img)
 	b := img.Bounds()
 	w, h = b.Dx(), b.Dy()
 	if w == 0 || h == 0 {
@@ -53,6 +54,7 @@ func Smanji(podaci []byte) (jpg []byte, w, h int, err error) {
 	if o >= 5 {
 		w, h = h, w
 	}
+	img = naBijeluPodlogu(img, prozirna)
 	var out bytes.Buffer
 	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: Kvaliteta}); err != nil {
 		return nil, 0, 0, err
@@ -61,6 +63,28 @@ func Smanji(podaci []byte) (jpg []byte, w, h int, err error) {
 }
 
 var errNecitljiva = errors.New("slika nije čitljiv JPEG ili PNG")
+
+// imaProzirnost javlja ima li slika barem jednu prozirnu točku. Obična
+// fotografija (JPEG) odgovara odmah bez pregleda točaka.
+func imaProzirnost(img image.Image) bool {
+	if o, ok := img.(interface{ Opaque() bool }); ok {
+		return !o.Opaque()
+	}
+	return true
+}
+
+// naBijeluPodlogu stavlja sliku s prozirnošću na bijelu podlogu prije
+// spremanja u JPEG, jer bi inače prozirni dio postao crn.
+func naBijeluPodlogu(img image.Image, prozirna bool) image.Image {
+	if !prozirna {
+		return img
+	}
+	b := img.Bounds()
+	dst := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	draw.Draw(dst, dst.Bounds(), image.White, image.Point{}, draw.Src)
+	draw.Draw(dst, dst.Bounds(), img, b.Min, draw.Over)
+	return dst
+}
 
 // provjeriUlaz odbija praznu, preveliku i nečitljivu datoteku, i sliku kojoj
 // bi za čitanje i smanjenje trebalo više od NajviseMemorije

@@ -86,20 +86,20 @@ func (s *JournalService) PrimaNalogUObrani(ctx context.Context, u *models.User, 
 }
 
 // porukaDavatelj kaže da davatelja primljenog naloga treba izabrati ili upisati
-const porukaDavatelj = "upišite tko je dao nalog: izaberite ga s popisa, a kad ga na popisu nema, upišite ime"
+const porukaDavatelj = "upiši tko je dao nalog: izaberi ga s popisa, a kad ga na popisu nema, upiši ime"
 
 // pripremiPrimljeni provjerava primljeni nalog i dopunjuje ga davateljem:
 // dionica je obvezna, davatelj s popisa (DavateljiUObrani) daje ime i
 // ulogu, a bez njega upisuje se ime. Bez vremena nalog je dan sada.
 func (s *JournalService) pripremiPrimljeni(o models.Opseg, e *models.JournalEntry, davateljID, davatelj string) error {
 	if e.SectionCode == "" {
-		return errors.New("uz primljeni nalog izaberite dionicu na kojoj se radi")
+		return errors.New("uz primljeni nalog izaberi dionicu na kojoj se radi")
 	}
 	if davateljID != "" {
 		davatelji := s.DavateljiUObrani(o.Sektor)
 		i := slices.IndexFunc(davatelji, func(d DavateljNaloga) bool { return d.ID == davateljID })
 		if i < 0 {
-			return errors.New("izabrana osoba nema dužnost u obrani ovog sektora: izaberite drugu ili upišite ime")
+			return errors.New("izabrana osoba nema dužnost u obrani ovog sektora: izaberi drugu ili upiši ime")
 		}
 		e.DavateljID, e.Davatelj, e.UlogaDavatelja = davatelji[i].ID, davatelji[i].Ime, davatelji[i].Uloga
 	} else {
@@ -147,11 +147,11 @@ func provjeriOdgovor(u *models.User, e *models.JournalEntry, odgovor, napomena s
 	case !e.Primljen() || e.Voided || e.DavateljID != u.ID.String():
 		return errors.New("na nalog odgovara samo onaj tko ga je dao")
 	case e.Odgovor != "":
-		return errors.New("na ovaj nalog ste već odgovorili")
+		return errors.New("na ovaj je nalog već odgovoreno")
 	case odgovor != models.OdgovorPotvrden && odgovor != models.OdgovorNijeTako:
 		return errors.New("nepoznat odgovor na nalog")
 	case odgovor == models.OdgovorNijeTako && napomena == "":
-		return errors.New("napišite što ste zapravo rekli izvođaču")
+		return errors.New("napiši što je izvođaču zapravo rečeno")
 	}
 	return nil
 }

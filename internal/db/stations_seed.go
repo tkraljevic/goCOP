@@ -167,7 +167,7 @@ func buildStationDrafts(sections []seedSectionGauges) (drafts []*stationDraft, s
 				if !hasNumericThreshold {
 					draft.NeedsReview = true
 					draft.ReviewNotes = append(draft.ReviewNotes,
-						"nijedan prag nije zapisan u centimetrima — faza obrane se ne računa automatski")
+						"nijedan prag nije zapisan u centimetrima — stadij obrane se ne računa automatski")
 				}
 
 				byKey[key] = draft

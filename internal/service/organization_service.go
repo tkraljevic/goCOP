@@ -149,11 +149,20 @@ func (s *OrgService) SaveArea(ctx context.Context, perms *models.UserPermissions
 	if !isNew && existing == nil {
 		return fmt.Errorf("branjeno područje %d ne postoji", a.ID)
 	}
+	zadrziUgovornuOsobu(a, existing)
 	if err := s.repo.SaveArea(ctx, a); err != nil {
 		return err
 	}
 	s.sse.Broadcast("organization_changed", fmt.Sprintf("Branjeno područje %d: %s", a.ID, a.Name), fmt.Sprint(a.ID))
 	return nil
+}
+
+// zadrziUgovornuOsobu čuva upisanu ugovornu pravnu osobu kad izmjena stigne
+// bez nje, jer obrazac branjenog područja nema to polje.
+func zadrziUgovornuOsobu(a, existing *models.Area) {
+	if existing != nil && a.ContractorName == "" {
+		a.ContractorName = existing.ContractorName
+	}
 }
 
 // DeleteArea briše branjeno područje na koje se ništa ne veže

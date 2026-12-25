@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"gocop/internal/db"
+	geom "gocop/internal/geometrija"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/repository"
@@ -31,7 +32,10 @@ func TestShowTerritoriesMapView(t *testing.T) {
 	terrRepo := repository.NewTerritoryRepository(baza, rec)
 	terrService := service.NewTerritoryService(terrRepo, sections)
 
-	templatesFS, _ := fs.Sub(webassets.Files, "templates")
+	templatesFS, err := fs.Sub(webassets.Files, "templates")
+	if err != nil {
+		t.Fatal(err)
+	}
 	tp, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(templatesFS, DijeloviPredloska("territories.html")...)
 	if err != nil {
 		t.Fatalf("ParseFS territories.html error: %v", err)
@@ -148,5 +152,165 @@ func TestShowTerritoriesMapView(t *testing.T) {
 	}
 	if !strings.Contains(recNaseljaGeo.Body.String(), "Grad Zagreb") {
 		t.Errorf("naselja za county_id=21 moraju sadržavati Grad Zagreb")
+	}
+}
+
+func TestKartaTeritorijaPrikazujeSvjezeCelnike(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "web_territories_fresh.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+
+	ctx := context.Background()
+	rec := ledger.New(baza, "test-node")
+	secRepo := repository.NewSectionRepository(baza, rec)
+	sections := service.NewSectionService(secRepo, service.NewSSEBroker())
+	terrRepo := repository.NewTerritoryRepository(baza, rec)
+	terrService := service.NewTerritoryService(terrRepo, sections)
+
+	templatesFS, err := fs.Sub(webassets.Files, "templates")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tp, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(templatesFS, DijeloviPredloska("territories.html")...)
+	if err != nil {
+		t.Fatalf("ParseFS territories.html error: %v", err)
+	}
+
+	h := NewTerritoriesHandler(terrService, tp)
+	citanja := map[string]int{}
+	h.citajGranice = func(sifra string) ([]byte, error) {
+		citanja[sifra]++
+		return geom.Ucitaj("", sifra)
+	}
+	user := &models.User{Username: "admin"}
+	perms := &models.UserPermissions{IsGlobalAdmin: true}
+
+	zup := models.County{Code: "P1", Name: "Probna županija", Seat: "Primjerovo", Prefect: "Stari Župan Proba", Email: "stari.zupan@primjer.hr", Phone: "031-111-111"}
+	if err := terrService.CreateCounty(ctx, perms, &zup); err != nil {
+		t.Fatal(err)
+	}
+	opc := models.Municipality{CountyID: zup.ID, Name: "Probna općina", Type: "OPCINA", HeadTitle: "Načelnik", HeadName: "Stari Načelnik Proba", Email: "stari.nacelnik@primjer.hr", Phone: "031-222-222"}
+	if err := terrService.CreateMunicipality(ctx, perms, &opc); err != nil {
+		t.Fatal(err)
+	}
+
+	otvoriKartu := func() string {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, "/territories?view=map", nil)
+		r = r.WithContext(context.WithValue(r.Context(), contextKeyUser, user))
+		r = r.WithContext(context.WithValue(r.Context(), contextKeyPerms, perms))
+		w := httptest.NewRecorder()
+		h.ShowTerritories(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("ShowTerritories HTTP %d", w.Code)
+		}
+		return w.Body.String()
+	}
+	dohvatiGeo := func(fn http.HandlerFunc, put string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, put, nil)
+		w := httptest.NewRecorder()
+		fn(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s HTTP %d", put, w.Code)
+		}
+		return w
+	}
+
+	// Prvo otvaranje: vide se početni čelnici.
+	if body := otvoriKartu(); !strings.Contains(body, "Stari Župan Proba") {
+		t.Fatalf("prvo otvaranje karte nema početnog župana")
+	}
+	if w := dohvatiGeo(h.HandleGetCountiesGeoJSON, "/territories/zupanije.geojson"); !strings.Contains(w.Body.String(), "Stari Župan Proba") {
+		t.Fatalf("prvi zupanije.geojson nema početnog župana")
+	}
+	if w := dohvatiGeo(h.HandleGetMunicipalitiesGeoJSON, "/territories/opcine.geojson"); !strings.Contains(w.Body.String(), "Stari Načelnik Proba") {
+		t.Fatalf("prvi opcine.geojson nema početnog načelnika")
+	}
+
+	// Izmjena u registru dok program radi.
+	zup.Prefect, zup.Email, zup.Phone = "Novi Župan Proba", "novi.zupan@primjer.hr", "031-333-333"
+	if err := terrService.UpdateCounty(ctx, perms, &zup); err != nil {
+		t.Fatal(err)
+	}
+	opc.HeadName, opc.Email, opc.Phone = "Novi Načelnik Proba", "novi.nacelnik@primjer.hr", "031-444-444"
+	if err := terrService.UpdateMunicipality(ctx, perms, &opc); err != nil {
+		t.Fatal(err)
+	}
+
+	// Iduće otvaranje karte mora odmah prikazati nove podatke.
+	body := otvoriKartu()
+	if !strings.Contains(body, "Novi Župan Proba") || !strings.Contains(body, "novi.zupan@primjer.hr") || strings.Contains(body, "Stari Župan Proba") {
+		t.Errorf("karta županija nakon izmjene još prikazuje starog župana")
+	}
+	wZup := dohvatiGeo(h.HandleGetCountiesGeoJSON, "/territories/zupanije.geojson")
+	if !strings.Contains(wZup.Body.String(), "Novi Župan Proba") || !strings.Contains(wZup.Body.String(), "031-333-333") || strings.Contains(wZup.Body.String(), "Stari Župan Proba") {
+		t.Errorf("zupanije.geojson nakon izmjene još prikazuje starog župana")
+	}
+	wOpc := dohvatiGeo(h.HandleGetMunicipalitiesGeoJSON, "/territories/opcine.geojson")
+	if !strings.Contains(wOpc.Body.String(), "Novi Načelnik Proba") || !strings.Contains(wOpc.Body.String(), "031-444-444") || strings.Contains(wOpc.Body.String(), "Stari Načelnik Proba") {
+		t.Errorf("opcine.geojson nakon izmjene još prikazuje starog načelnika")
+	}
+
+	// Predmemorija preglednika smije držati granice, ali svaki put provjerava promjenu.
+	for ime, w := range map[string]*httptest.ResponseRecorder{"zupanije.geojson": wZup, "opcine.geojson": wOpc} {
+		cc := w.Header().Get("Cache-Control")
+		if cc != "private, no-cache" {
+			t.Errorf("%s: Cache-Control %q, očekivano %q", ime, cc, "private, no-cache")
+		}
+		if w.Header().Get("ETag") == "" {
+			t.Errorf("%s: nedostaje ETag", ime)
+		}
+		if !strings.Contains(w.Header().Get("Vary"), "Accept-Encoding") {
+			t.Errorf("%s: nedostaje Vary: Accept-Encoding (%q)", ime, w.Header().Get("Vary"))
+		}
+	}
+
+	// Ponovljeni zahtjev s istim ETagom dobiva 304 bez tijela.
+	etagOpc := wOpc.Header().Get("ETag")
+	r304 := httptest.NewRequest(http.MethodGet, "/territories/opcine.geojson", nil)
+	r304.Header.Set("If-None-Match", etagOpc)
+	w304 := httptest.NewRecorder()
+	h.HandleGetMunicipalitiesGeoJSON(w304, r304)
+	if w304.Code != http.StatusNotModified || w304.Body.Len() != 0 {
+		t.Errorf("drugi zahtjev s istim ETagom: status %d, duljina %d (očekivano 304 i prazno tijelo)", w304.Code, w304.Body.Len())
+	}
+
+	// Sažeti zahtjev ima različit ETag i također vraća 304 kad odgovara.
+	rGz := httptest.NewRequest(http.MethodGet, "/territories/opcine.geojson", nil)
+	rGz.Header.Set("Accept-Encoding", "gzip")
+	wGz := httptest.NewRecorder()
+	h.HandleGetMunicipalitiesGeoJSON(wGz, rGz)
+	etagGz := wGz.Header().Get("ETag")
+	if wGz.Code != http.StatusOK || etagGz == "" || etagGz == etagOpc {
+		t.Errorf("sažeti zahtjev: status %d, etag=%q (nesažeti=%q)", wGz.Code, etagGz, etagOpc)
+	}
+	rGz304 := httptest.NewRequest(http.MethodGet, "/territories/opcine.geojson", nil)
+	rGz304.Header.Set("Accept-Encoding", "gzip")
+	rGz304.Header.Set("If-None-Match", etagGz)
+	wGz304 := httptest.NewRecorder()
+	h.HandleGetMunicipalitiesGeoJSON(wGz304, rGz304)
+	if wGz304.Code != http.StatusNotModified || wGz304.Body.Len() != 0 {
+		t.Errorf("sažeti 304: status %d, duljina %d", wGz304.Code, wGz304.Body.Len())
+	}
+
+	// Poslije nove izmjene načelnika, stari ETag vraća 200 s novim podacima i novim ETagom.
+	opc.HeadName = "Treći Načelnik Proba"
+	if err := terrService.UpdateMunicipality(ctx, perms, &opc); err != nil {
+		t.Fatal(err)
+	}
+	rNovi := httptest.NewRequest(http.MethodGet, "/territories/opcine.geojson", nil)
+	rNovi.Header.Set("If-None-Match", etagOpc)
+	wNovi := httptest.NewRecorder()
+	h.HandleGetMunicipalitiesGeoJSON(wNovi, rNovi)
+	if wNovi.Code != http.StatusOK || !strings.Contains(wNovi.Body.String(), "Treći Načelnik Proba") || wNovi.Header().Get("ETag") == etagOpc {
+		t.Errorf("nakon izmjene načelnika: status %d, novi ETag=%q (stari=%q)", wNovi.Code, wNovi.Header().Get("ETag"), etagOpc)
+	}
+
+	// Velike datoteke granica smiju se pročitati s diska/iz resursa samo jednom.
+	if citanja["zupanije"] != 1 || citanja["opcine"] != 1 {
+		t.Errorf("granice nisu čitane točno jednom: zupanije=%d, opcine=%d", citanja["zupanije"], citanja["opcine"])
 	}
 }

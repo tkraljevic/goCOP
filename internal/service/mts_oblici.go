@@ -140,6 +140,58 @@ func stavkeNacrta(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSr
 	return dodajNeispravno(stavkePoOblicima(stavke, vrste), knjizno)
 }
 
+// osvjeziStavkeNacrta usklađuje stavke otvorenog nacrta sa sadašnjim oblicima
+// kataloga i sadašnjim knjižnim stanjem na dan inventure
+func osvjeziStavkeNacrta(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredstva, stanje []models.StanjeVrste) []models.PopisnaStavka {
+	knjizno := knjiznoPoOblicima(stanje)
+	return dodajVrste(uzSadasnjeKnjizno(stavkeNacrta(stavke, vrste, knjizno), vrste, knjizno), stanje)
+}
+
+// osvjeziNacrt računa stavke jednog otvorenog nacrta sa sadašnjim knjižnim
+// stanjem na dan inventure
+func (s *MtsService) osvjeziNacrt(ctx context.Context, p *models.Popis) (map[string]models.VrstaSredstva, error) {
+	po, err := s.vrstePoOznaci(ctx)
+	if err != nil {
+		return nil, err
+	}
+	stanje, err := s.StanjeZaPopis(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	p.Stavke = osvjeziStavkeNacrta(p.Stavke, po, stanje)
+	return po, nil
+}
+
+// dopuniPopise računa stavke otvorenih nacrta u popisu inventura po istom
+// pravilu kao otvoreni nacrt (osvjeziStavkeNacrta), da broj razlika u popisu i
+// na kartici skladišta prati sadašnje knjižno stanje. Katalog vrsta čita se
+// jednom, a za svaki otvoreni nacrt jednom stanje skladišta na njegov dan.
+// Zaključene inventure ostaju kakve su zaključene.
+func (s *MtsService) dopuniPopise(ctx context.Context, popisi []models.Popis) ([]models.Popis, error) {
+	if !slices.ContainsFunc(popisi, func(p models.Popis) bool { return !p.Zakljucen() }) {
+		return popisi, nil
+	}
+	vrste, err := s.repo.ListVrste(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	po := make(map[string]models.VrstaSredstva, len(vrste))
+	for _, v := range vrste {
+		po[v.ID] = v
+	}
+	for i := range popisi {
+		if popisi[i].Zakljucen() {
+			continue
+		}
+		stanja, err := s.repo.StanjeZaPopis(ctx, &popisi[i])
+		if err != nil {
+			return nil, err
+		}
+		popisi[i].Stavke = osvjeziStavkeNacrta(popisi[i].Stavke, po, bezPraznihUgasenih(slozi(vrste, stanja)))
+	}
+	return popisi, nil
+}
+
 // obliciPopisa su oblici u kojima inventura broji vrstu. Neispravno se broji
 // samo kad ga po knjizi ima: bez svog retka netko bi ga ubrojio u ispravno, a
 // u knjizi bi ostalo i kao neispravno.

@@ -139,3 +139,68 @@ func TestRazrijesiUgrozenoGreskeBaze(t *testing.T) {
 		}
 	}
 }
+
+func TestRazrijesiUgrozenoDvijeZupanije(t *testing.T) {
+	_, svc := novaOkolinaUgrozenog(t)
+
+	// Istoimeno naselje Oglednica u drugom dijelu mora se vezati na Oglednu, a ne na Primjersku županiju.
+	p, err := svc.RazrijesiUgrozeno(context.Background(), "**Primjerska**; Primjerovo; **Ogledna**; Oglednica, Drugdje")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantVeze := []string{"1/10/100", "2/20/200", "2/20/0"}
+	if got := vezeUgrozenog(p); !reflect.DeepEqual(got, wantVeze) {
+		t.Errorf("dvije županije: veze %v, očekivano %v", got, wantVeze)
+	}
+	wantNatpisi := []string{
+		"Primjerovo (Primjerovo, Primjerska)",
+		"Oglednica (Drugdje, Ogledna)",
+		"Općina Drugdje (Ogledna)",
+	}
+	if !reflect.DeepEqual(p.Labels, wantNatpisi) {
+		t.Errorf("dvije županije: natpisi %q, očekivano %q", p.Labels, wantNatpisi)
+	}
+	if len(p.Nerazrijeseno) != 0 || p.Poruka != "" {
+		t.Errorf("dvije županije: nerazriješeno %v, poruka %q", p.Nerazrijeseno, p.Poruka)
+	}
+
+	// Dvije županije u dva retka s istoimenim naseljima u obje
+	p2, err := svc.RazrijesiUgrozeno(context.Background(), "**Primjerska**; Oglednica: Gornja Oglednica\n**Ogledna**; Drugdje: Oglednica")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantVeze2 := []string{"1/11/101", "1/11/102", "2/20/0", "2/20/200"}
+	if got := vezeUgrozenog(p2); !reflect.DeepEqual(got, wantVeze2) {
+		t.Errorf("dva retka: veze %v, očekivano %v", got, wantVeze2)
+	}
+	if len(p2.Nerazrijeseno) != 0 || p2.Poruka != "" {
+		t.Errorf("dva retka: nerazriješeno %v, poruka %q", p2.Nerazrijeseno, p2.Poruka)
+	}
+
+	// Jedna poznata i jedna nepoznata županija: prva se razriješi, druga javi poruku i nerazriješeno
+	p3, err := svc.RazrijesiUgrozeno(context.Background(), "**Primjerska**; Primjerovo; **Nepostojeća**; Neko Selo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := vezeUgrozenog(p3); !reflect.DeepEqual(got, []string{"1/10/100"}) {
+		t.Errorf("djelomično poznata: veze %v", got)
+	}
+	if !strings.Contains(p3.Poruka, `županija "Nepostojeća" nije u registru`) {
+		t.Errorf("djelomično poznata: poruka %q", p3.Poruka)
+	}
+	if !reflect.DeepEqual(p3.Nerazrijeseno, []string{"Neko Selo"}) {
+		t.Errorf("djelomično poznata: nerazriješeno %v", p3.Nerazrijeseno)
+	}
+
+	// Naselja napisana ispred prve županije moraju ući u Nerazrijeseno umjesto da nestanu
+	p4, err := svc.RazrijesiUgrozeno(context.Background(), "Zaboravljeno, Usputno; **Primjerska**; Primjerovo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := vezeUgrozenog(p4); !reflect.DeepEqual(got, []string{"1/10/100"}) {
+		t.Errorf("ispred prve županije: veze %v", got)
+	}
+	if !reflect.DeepEqual(p4.Nerazrijeseno, []string{"Zaboravljeno", "Usputno"}) {
+		t.Errorf("ispred prve županije: nerazriješeno %v, očekivano [Zaboravljeno Usputno]", p4.Nerazrijeseno)
+	}
+}

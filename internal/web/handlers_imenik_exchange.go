@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -174,18 +175,7 @@ func (h *AktiHandler) HandleImenikUsporedi(w http.ResponseWriter, r *http.Reques
 	http.Redirect(w, r, adresa, http.StatusSeeOther)
 }
 
-// HandleImenikPrimijeni upisuje odabrane vrijednosti iz adresara u djelatnike
-func (h *AktiHandler) HandleImenikPrimijeni(w http.ResponseWriter, r *http.Request) {
-	u, perms, _ := h.base(r)
-	s := h.svc(w)
-	if s == nil || u == nil {
-		return
-	}
-	if err := r.ParseForm(); err != nil {
-		redirectWith(w, r, "/users/exchange", "error", "Neispravan obrazac")
-		return
-	}
-	// odabir: "p" = userID|polje; vrijednost u v_userID_polje
+func odabraniKontakti(r *http.Request) map[string]map[string]string {
 	poUseru := map[string]map[string]string{}
 	for _, o := range r.Form["p"] {
 		dio := strings.SplitN(o, "|", 2)
@@ -201,6 +191,34 @@ func (h *AktiHandler) HandleImenikPrimijeni(w http.ResponseWriter, r *http.Reque
 		}
 		poUseru[dio[0]][dio[1]] = v
 	}
+	return poUseru
+}
+
+func porukaPrimjeneImenika(azurirano int, neuspjelo []string, vlastita bool) string {
+	poruka := "Ažurirano djelatnika: " + strconv.Itoa(azurirano) + "."
+	if len(neuspjelo) > 0 {
+		slices.Sort(neuspjelo)
+		poruka += " Nije uspjelo (" + strconv.Itoa(len(neuspjelo)) + "): " + strings.Join(neuspjelo, "; ") + "."
+	}
+	if vlastita {
+		poruka += " " + upperFirst(service.ErrVlastitaAdresaIzAdresara.Error()) + "."
+	}
+	return poruka
+}
+
+// HandleImenikPrimijeni upisuje odabrane vrijednosti iz adresara u djelatnike
+func (h *AktiHandler) HandleImenikPrimijeni(w http.ResponseWriter, r *http.Request) {
+	u, perms, _ := h.base(r)
+	s := h.svc(w)
+	if s == nil || u == nil {
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		redirectWith(w, r, "/users/exchange", "error", "Neispravan obrazac")
+		return
+	}
+	// odabir: "p" = userID|polje; vrijednost u v_userID_polje
+	poUseru := odabraniKontakti(r)
 	// Svoju adresu e-pošte (na nju ide PIN za prijavu izvana) osoba ne
 	// mijenja iz adresara, nego na profilu uz trenutnu lozinku: to polje se
 	// preskače, a ostali kontakti iz retka se upisuju
@@ -214,14 +232,15 @@ func (h *AktiHandler) HandleImenikPrimijeni(w http.ResponseWriter, r *http.Reque
 			}
 		}
 	}
-	n, greske := 0, 0
+	n := 0
+	var neuspjelo []string
 	for id, polja := range poUseru {
 		if err := s.PrimijeniKontakt(r.Context(), perms, id, polja); err != nil {
 			if errors.Is(err, service.ErrVlastitaAdresaIzAdresara) {
 				vlastita = true
 				continue
 			}
-			greske++
+			neuspjelo = append(neuspjelo, err.Error())
 			continue
 		}
 		n++
@@ -232,15 +251,8 @@ func (h *AktiHandler) HandleImenikPrimijeni(w http.ResponseWriter, r *http.Reque
 	if natrag == "" {
 		natrag = "/users/exchange?" + url.Values{"sektor": {sektor}}.Encode()
 	}
-	if greske > 0 || vlastita {
-		poruka := "Ažurirano djelatnika: " + strconv.Itoa(n) + "."
-		if greske > 0 {
-			poruka += " Nije uspjelo: " + strconv.Itoa(greske) + " (nemaš pravo uređivati te račune)."
-		}
-		if vlastita {
-			poruka += " " + upperFirst(service.ErrVlastitaAdresaIzAdresara.Error()) + "."
-		}
-		redirectWith(w, r, natrag, "error", poruka)
+	if len(neuspjelo) > 0 || vlastita {
+		redirectWith(w, r, natrag, "error", porukaPrimjeneImenika(n, neuspjelo, vlastita))
 		return
 	}
 	redirectWith(w, r, natrag, "success", "Iz adresara tvrtke ažurirano djelatnika: "+strconv.Itoa(n)+".")

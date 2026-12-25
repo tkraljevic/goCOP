@@ -240,7 +240,14 @@ func (g greskaOvlasti) Unwrap() error { return ErrNemaOvlasti }
 // BezPragovaNapomena je napomena koju program sam upiše kad postaja nema
 // pragova u centimetrima. Prepoznaje se po tekstu, pa se poslije zna razlikovati
 // od onoga što je napisao čovjek.
-const BezPragovaNapomena = "nijedan prag nije zapisan u centimetrima — faza obrane se ne računa automatski"
+const (
+	BezPragovaNapomena      = "nijedan prag nije zapisan u centimetrima — stadij obrane se ne računa automatski"
+	staraBezPragovaNapomena = "nijedan prag nije zapisan u centimetrima — faza obrane se ne računa automatski"
+)
+
+func jeBezPragovaNapomena(s string) bool {
+	return s == BezPragovaNapomena || s == staraBezPragovaNapomena
+}
 
 // PregledPriSpremanju je ono što spremanje kartice letve radi s oznakom
 // traži pregled i napomenom. Letva bez ijednog praga u centimetrima traži
@@ -271,7 +278,7 @@ func PregledPriIzmjeni(station *models.Station) {
 // (BezPragovaNapomena)
 func NapomenaCovjeka(st *models.Station) bool {
 	n := strings.TrimSpace(st.ReviewNote)
-	return n != "" && n != BezPragovaNapomena
+	return n != "" && !jeBezPragovaNapomena(n)
 }
 
 // preispitajPregled postavlja i SKIDA oznaku da postaja traži pregled.
@@ -288,7 +295,7 @@ func preispitajPregled(station *models.Station) {
 		}
 		return
 	}
-	if station.ReviewNote == "" || station.ReviewNote == BezPragovaNapomena {
+	if station.ReviewNote == "" || jeBezPragovaNapomena(strings.TrimSpace(station.ReviewNote)) {
 		station.NeedsReview = false
 		station.ReviewNote = ""
 	}

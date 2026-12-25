@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -119,5 +120,57 @@ func TestIzmjenaLetveUzZatvorenuBazu(t *testing.T) {
 	}
 	if err := repo.izmijeniLetvu(ctx, st); err == nil {
 		t.Error("upis u zatvorenu bazu prošao je")
+	}
+}
+
+// Pri prvom upisu nove letve bez upisanog visinskog sustava u knjigu verzija
+// mora otići ono što je baza stvarno spremila (uključivo zadane sustave TRST i
+// HVRS71), a obično otvaranje letve ne smije stvoriti novu verziju.
+func TestPrviUpisLetveUPovijestiImaVisinskiSustav(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "gocop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "cvor")
+	repo := NewStationRepository(baza, rec)
+	ctx := context.Background()
+
+	st := &models.Station{Code: "nova-proba", Name: "Nova Proba", Watercourse: "Izmišljenica"}
+	if err := repo.CreateStation(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	v, err := rec.Latest(ctx, EntityStations, st.ID.String())
+	if err != nil {
+		t.Fatalf("čitanje prve verzije: %v", err)
+	}
+	var uPovijesti models.Station
+	if err := json.Unmarshal(v.Payload, &uPovijesti); err != nil {
+		t.Fatalf("dekodiranje verzije: %v", err)
+	}
+	if uPovijesti.ZeroDatumSystem != models.ZeroDatumSystemOld || uPovijesti.ZeroDatumNewSystem != models.ZeroDatumSystemNew {
+		t.Errorf("prva verzija u povijesti nema zadane visinske sustave: stari=%q novi=%q",
+			uPovijesti.ZeroDatumSystem, uPovijesti.ZeroDatumNewSystem)
+	}
+	// Obično čitanje letve ne smije stvoriti novu verziju
+	if _, err := repo.GetStationByID(ctx, st.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.GetStationByCode(ctx, st.Code); err != nil {
+		t.Fatal(err)
+	}
+	povijest, err := rec.History(ctx, EntityStations, st.ID.String())
+	if err != nil || len(povijest) != 1 {
+		t.Errorf("očekivana 1 verzija nakon unosa i čitanja, dobiveno %d (%v)", len(povijest), err)
+	}
+
+	// Greška čitanja letve u transakciji zaustavlja upis verzije
+	tx, err := baza.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if err := repo.zabiljeziLetvuTx(ctx, tx, "nepostojeca-letva", true, false); err == nil {
+		t.Error("zabiljeziLetvuTx za nepostojeću letvu morao je vratiti grešku")
 	}
 }

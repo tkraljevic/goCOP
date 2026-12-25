@@ -567,10 +567,14 @@ func (p Popis) Razlika() int {
 	return n
 }
 
-// Prazan javlja da na popisu nema nijedne količine ni potrebe
+func (s PopisnaStavka) imaUpis() bool {
+	return !s.Dodano && (s.Utvrdjeno != 0 || s.Potrebno != 0)
+}
+
+// Prazan javlja da na popisu nema nijedne upisane količine ni potrebe
 func (p Popis) Prazan() bool {
 	for _, s := range p.Stavke {
-		if s.Utvrdjeno != 0 || s.Potrebno != 0 {
+		if s.imaUpis() {
 			return false
 		}
 	}
