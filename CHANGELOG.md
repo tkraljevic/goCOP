@@ -8,8 +8,9 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
 Uz svaku letvu na Prognozama sad možeš otvoriti graf, a sam graf je
 pregledniji: vrijednost za svaki dan, crta za „sada” i pragovi s nazivom.
-Uvoz iz tablica više ne briše ono što u tablici ne piše, a popravljeno je i
-niz sitnica u dnevnicima, skladištu, pošti i na karti.
+Akt o prekidu obrane navodi sve akte koje stavlja izvan snage. Kad na terenu
+nestane signala, upisano ostaje sačuvano, a isti obrazac poslan dvaput upiše se
+jednom. Uvoz iz tablica više ne briše ono što u tablici ne piše.
 
 - **Graf na Prognozama.** Na kartici letve je gumb „Prikaži graf”, za 7 ili 30
   dana. Možeš otvoriti više letvi odjednom.
@@ -22,6 +23,33 @@ niz sitnica u dnevnicima, skladištu, pošti i na karti.
 - **Graf uz popis letvi.** Na računalu se brojevi na grafu i na presjeku korita
   mogu pročitati i kad je letva otvorena uz popis.
 - **Donja traka na mobitelu.** Natpisima se više ne odreže donji dio slova.
+- **Akt o prekidu.** Kad na istim dionicama vrijedi više akata, nacrt navodi sve,
+  i akt donesen po drugoj letvi. Za djelomičan prekid piše za koje dionice akt
+  prestaje vrijediti. „Prekini” označi samo dionice na kojima obrana još traje.
+  Ako se to do ovjere promijeni, program kaže što i traži novi nacrt.
+- **Nacrt akta.** Obrazac poslije greške zadrži sve upisano, a bez označene
+  dionice nacrt ne nastaje. Novi akt umjesto poništenog nosi iste dionice.
+  Ponuda akta o ledu prati traje li ta obrana.
+- **Akt u dnevnicima.** Akt stiže i na drugo područje vodočuvara koji radi u dva.
+  List otvoren zbog akta više nema tuđe osoblje i strojeve. Kad se akt ne može
+  upisati u neki dnevnik ili u već zaključenu knjigu, to piše uz ovjeru.
+- **Dnevnik COP-a.** U PDF-u uz zapis piše branjeno područje, a uz poništen tko ga
+  je i kada poništio. Poništen zapis ne može se poništiti drugi put.
+- **Izvješće sektora na prijelazu godine.** Ulaze i zapisi iz starog dnevnika
+  COP-a, i akt ovjeren 31. 12. koji vrijedi od 1. 1.
+- **Kad nema signala.** Upisano ostaje u kartici i vraća se u obrazac, uz poruku
+  da možda nije spremljeno. Fotografije treba dodati ponovno.
+- **Dvaput poslan obrazac.** Očitanje, nova prijava s terena i zahvat u skladištu
+  upišu se jednom i kad isti obrazac pošalješ dvaput. Ako si u njemu nešto
+  promijenio, program pita je li to novi upis.
+- **Fotografije na slaboj mreži.** Dok se šalju, ponovni pritisak na gumb više ne
+  prekida slanje. Ako ne želiš čekati, pritisni „Prekini slanje”.
+- **Inventura i zahvat u skladištu.** Upisano se vrati i kad te program odjavi ili
+  nestane signala, a redak kojem se stanje u međuvremenu promijenilo označen je
+  za ponovno brojanje. Za vreće i box barijere bira se prazno, napunjeno ili
+  neispravno, a „osnovno” se više ne nudi.
+- **Nova letva.** Pri prvom spremanju ostaju i početak rada, opis vodokaza,
+  povijest i telemetrija.
 - **Uvoz iz tablica.** Tablica kojoj nedostaju zadnji stupci ili ima praznu
   ćeliju više ne briše što je već upisano. Kad se postojeći zapisi ne daju
   pročitati, uvoz stane i ne upisuje iste zapise dvaput. Broj retka u poruci
