@@ -37,7 +37,7 @@ func upisiNizove(z Zadatak, nizovi []niz, w io.Writer) (Ishod, error) {
 		}
 	}
 	if z.Probno {
-		_, _ = fmt.Fprintln(w, "probni prolaz — ništa nije zapisano")
+		_, _ = fmt.Fprintln(w, "probni prolaz — ništa nije zapisano") // dnevnik posla; pregled ne staje zbog njega
 		return ishod, nil
 	}
 	upis := arhiva.Dopuni
@@ -50,7 +50,7 @@ func upisiNizove(z Zadatak, nizovi []niz, w io.Writer) (Ishod, error) {
 			return ishod, err
 		}
 		_, _ = fmt.Fprintln(w, put) // dnevnik posla; upis ne staje zbog retka koji se nije ispisao
-		_, _ = fmt.Fprintln(w, ishod.Nizovi[i].opis(z.Zamijeni))
+		_, _ = fmt.Fprintln(w, ishod.Nizovi[i].opis(z.Zamijeni)) // kao i redak iznad
 		ishod.Zapisano = append(ishod.Zapisano, put)
 	}
 	return ishod, nil
