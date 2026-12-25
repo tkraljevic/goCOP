@@ -106,6 +106,14 @@ func TestGetNodeStatus(t *testing.T) {
 	}
 }
 
+// Računalo primljeno na daljinu nema naziv, pa mu je ime oznaka.
+func TestRacunaloBezNazivaImaOznaku(t *testing.T) {
+	got := racunalaMreze([]peers.PeerStatus{{Peer: peers.Peer{NodeID: "laptop-ilok"}}, {Peer: peers.Peer{NodeID: "ured", Name: "Ured Vukovar"}}})
+	if len(got) != 2 || got[0].Name != "laptop-ilok" || got[1].Name != "Ured Vukovar" {
+		t.Errorf("imena: %+v", got)
+	}
+}
+
 // bez razmjene, izdanja i dnevnika polja kažu zašto nema podatka
 func TestGetNodeStatusBezPodataka(t *testing.T) {
 	iz := IzvoriRacunala{Razmjena: laznaRazmjena{st: &peers.Status{NodeName: "Samo", Program: "0.0.9"}}}

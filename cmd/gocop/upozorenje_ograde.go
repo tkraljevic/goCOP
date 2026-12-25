@@ -16,13 +16,17 @@ import (
 // internal/peers/rupe.go). Računalo sa starijim programom to ne razumije:
 // niz s rupom primi kao cijeli i preda ga dalje, pa se izostavljeno može
 // izgubiti. Navode se računala bez oznake i ona čije se mogućnosti još ne
-// znaju. Bez ograde upozorenja nema.
+// znaju, osim člana bez zapisa s kojim razgovora još nije bilo: s njim ovo
+// računalo samo ne razmjenjuje. Bez ograde upozorenja nema.
 func upozorenjeOgrade(mjeseci int, cvorovi []peers.PeerStatus) []string {
 	if mjeseci <= 0 {
 		return nil
 	}
 	var stari []string
 	for _, ps := range cvorovi {
+		if ps.SamoClanstvo && ps.State.LastOK == nil {
+			continue
+		}
 		if razmjena.Dogovor(razmjena.NaseMogucnosti(), ps.State.Mogucnosti)[razmjena.ImeRupe] != 1 {
 			stari = append(stari, cmp.Or(ps.Name, ps.NodeID))
 		}
