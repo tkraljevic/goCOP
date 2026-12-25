@@ -89,9 +89,11 @@
       <div class="kisa-broj">{{with .ZadnjiSat}}{{brojHRf .Mm 1}} <small>mm</small>{{else}}—{{end}}</div>
       <div class="reg-card-sub">{{with .ZadnjiSat}}{{.Oznaka}}{{else}}nema satnih{{end}}</div></div>
     <div class="kisa-plocica"><div class="kisa-oznaka">Zadnja 24 h</div>
-      <div class="kisa-broj">{{with .Zadnjih24}}{{brojHRf . 1}} <small>mm</small>{{else}}—{{end}}</div></div>
+      <div class="kisa-broj">{{with .Zadnjih24}}{{brojHRf . 1}} <small>mm</small>{{else}}—{{end}}</div>
+      {{if .BezSati24}}<div class="reg-card-sub">{{.NedostajeSati .BezSati24}}</div>{{end}}</div>
     <div class="kisa-plocica"><div class="kisa-oznaka">Zadnja 72 h</div>
-      <div class="kisa-broj">{{with .Zadnjih72}}{{brojHRf . 1}} <small>mm</small>{{else}}—{{end}}</div></div>
+      <div class="kisa-broj">{{with .Zadnjih72}}{{brojHRf . 1}} <small>mm</small>{{else}}—{{end}}</div>
+      {{if .BezSati72}}<div class="reg-card-sub">{{.NedostajeSati .BezSati72}}</div>{{end}}</div>
     <div class="kisa-plocica"><div class="kisa-oznaka">Zadnjih {{.Pogled}} dana</div>
       <div class="kisa-broj">{{brojHRf .Zbroj 1}} <small>mm</small></div>
       <div class="reg-card-sub">{{.KisnihDana}} {{uzBroj .KisnihDana "kišni dan" "kišna dana" "kišnih dana"}}{{with .NajvisiDan}} · najviše {{brojHRf .Mm 1}} mm ({{.Oznaka}}){{end}}</div></div>

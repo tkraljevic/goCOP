@@ -285,6 +285,96 @@ func TestStranicaKisomjeraPrognozaBezPodatakaINepotpuna(t *testing.T) {
 	}
 }
 
+// Pločice „Zadnja 24 h” i „Zadnja 72 h” moraju reći koliko sati nedostaje kad
+// nisu stigli svi sati, a kad su svi stigli te napomene nema.
+func TestStranicaKisomjeraZadnjih24I72NedostajuSati(t *testing.T) {
+	dir := t.TempDir()
+	baza, err := db.BazaIzPredloska(filepath.Join(dir, "gocop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	svc := service.NewKisomjerService(repository.NewKisomjerRepository(baza, ledger.New(baza, "test")))
+	ctx := context.Background()
+	admin := &models.UserPermissions{IsGlobalAdmin: true}
+	for _, k := range []models.Kisomjer{
+		{Code: "kis-rupe", Naziv: "S rupama", Vrsta: models.KisomjerStvarni, Izvor: "dhmz", IzvorSifra: "1", Korak: "satni",
+			Latitude: 45.5, Longitude: 18.0, Aktivan: true},
+		{Code: "kis-pun", Naziv: "Pun", Vrsta: models.KisomjerStvarni, Izvor: "dhmz", IzvorSifra: "2", Korak: "satni",
+			Latitude: 45.5, Longitude: 18.1, Aktivan: true},
+		{Code: "kis-12h", Naziv: "Dvanaestosatni", Vrsta: models.KisomjerStvarni, Izvor: "dhmz", IzvorSifra: "3", Korak: "12-satni",
+			Latitude: 45.5, Longitude: 18.2, Aktivan: true},
+	} {
+		k := k
+		if err := svc.CreateKisomjer(ctx, admin, &k); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ob, err := oborine.Otvori(filepath.Join(dir, "oborine.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ob.Close()
+	sp := &kisomjeri.Spremiste{DB: ob}
+	if err := sp.Pripremi(); err != nil {
+		t.Fatal(err)
+	}
+	sada := time.Date(2026, 11, 21, 12, 30, 0, 0, models.Zagreb)
+	zadnji := sada.Truncate(time.Hour)
+	var m []kisomjeri.Mjerenje
+	// kis-rupe: 18 sati u zadnja 24 h (nedostaje 6) + 12 sati u 25..72 h (ukupno 30 -> nedostaju 42)
+	for i := 0; i < 18; i++ {
+		m = append(m, kisomjeri.Mjerenje{Kisomjer: "kis-rupe", Kraj: zadnji.Add(-time.Duration(i) * time.Hour), Sati: 1, Oborina: 1, Izvor: "kisomjer-dhmz"})
+	}
+	for i := 24; i < 36; i++ {
+		m = append(m, kisomjeri.Mjerenje{Kisomjer: "kis-rupe", Kraj: zadnji.Add(-time.Duration(i) * time.Hour), Sati: 1, Oborina: 1, Izvor: "kisomjer-dhmz"})
+	}
+	// kis-pun: svih 72 sata
+	for i := 0; i < 72; i++ {
+		m = append(m, kisomjeri.Mjerenje{Kisomjer: "kis-pun", Kraj: zadnji.Add(-time.Duration(i) * time.Hour), Sati: 1, Oborina: 0.5, Izvor: "kisomjer-dhmz"})
+	}
+	// kis-12h: samo 1 dvanaestosatni termin u zadnja 24 h (nedostaje 12 sati)
+	m = append(m, kisomjeri.Mjerenje{Kisomjer: "kis-12h", Kraj: zadnji, Sati: 12, Oborina: 4, Izvor: "kisomjer-dhmz"})
+	if _, err := sp.Upisi(ctx, m); err != nil {
+		t.Fatal(err)
+	}
+
+	h := &KisomjerStranicaHandler{
+		svc:      func() *service.KisomjerService { return svc },
+		arhiva:   func() *repository.ArhivaRepository { return nil },
+		mjerenja: func() *kisomjeri.Spremiste { return sp },
+		tmpl:     kisomjerPredlozak(t),
+		sat:      func() time.Time { return sada },
+	}
+
+	// 1. Kišomjer s rupama: piše koliko sati nedostaje za 24 h i 72 h
+	s := kisomjerZahtjev(h.ShowOcitanja, "/slivovi/kisomjer/kis-rupe", "kis-rupe")
+	z24 := izmedju(s, "Zadnja 24 h", "Zadnja 72 h")
+	z72 := izmedju(s, "Zadnja 72 h", "Zadnjih 7 dana")
+	if !strings.Contains(z24, ">18,0 <small>mm</small>") || !strings.Contains(z24, "nedostaje 6 sati") {
+		t.Errorf("Zadnja 24 h s rupama: %s", z24)
+	}
+	if !strings.Contains(z72, ">30,0 <small>mm</small>") || !strings.Contains(z72, "nedostaju 42 sata") {
+		t.Errorf("Zadnja 72 h s rupama: %s", z72)
+	}
+
+	// 2. Pun kišomjer (svih 72 h): nema napomene da sati nedostaju
+	s = kisomjerZahtjev(h.ShowOcitanja, "/slivovi/kisomjer/kis-pun", "kis-pun")
+	z24 = izmedju(s, "Zadnja 24 h", "Zadnja 72 h")
+	z72 = izmedju(s, "Zadnja 72 h", "Zadnjih 7 dana")
+	if strings.Contains(z24, "nedostaj") || strings.Contains(z72, "nedostaj") {
+		t.Errorf("pun kišomjer ne smije pisati da sati nedostaju: 24h=%s 72h=%s", z24, z72)
+	}
+
+	// 3. 12-satni kišomjer s jednim terminom u 24 h: nedostaje 12 sati (ne 23!)
+	s = kisomjerZahtjev(h.ShowOcitanja, "/slivovi/kisomjer/kis-12h", "kis-12h")
+	z24 = izmedju(s, "Zadnja 24 h", "Zadnja 72 h")
+	if !strings.Contains(z24, "nedostaje 12 sati") {
+		t.Errorf("12-satni kišomjer s 1 terminom: očekivano „nedostaje 12 sati”, dobiveno: %s", z24)
+	}
+}
+
 // Poruka preskočene probe kaže da proba treba stvarne baze čvora iz data/ i
 // da ništa ne provjerava, da se ne broji među provjere koje samo čekaju
 // varijablu okoline (Odluke (8. 10. 2026.), pitanje 13)

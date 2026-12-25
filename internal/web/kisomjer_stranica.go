@@ -145,6 +145,8 @@ type KisomjerStranica struct {
 	ZadnjiSat   *RedKise
 	Zadnjih24   *float64
 	Zadnjih72   *float64
+	BezSati24   int // koliko sati nedostaje u zbroju zadnja 24 h
+	BezSati72   int // koliko sati nedostaje u zbroju zadnja 72 h
 	Graf        template.HTML
 	GrafOpis    string
 	NemaSvjezih bool
@@ -259,35 +261,7 @@ func (h *KisomjerStranicaHandler) ShowOcitanja(w http.ResponseWriter, r *http.Re
 
 	// Sažetak: zadnji sat i zadnja 24 i 72 sata iz satnih (i 12-satnih)
 	// vrijednosti — dnevni zbroj ne zna kad je u danu palo.
-	var z24, z72 float64
-	n24, n72 := 0, 0
-	for i := range satni {
-		x := satni[i]
-		if x.Sati == 1 && (p.ZadnjiSat == nil || x.Kad.After(p.ZadnjiSat.Kad)) {
-			kopija := x // popis se poslije preslaže, pokazivač u njega bi odlutao
-			p.ZadnjiSat = &kopija
-		}
-		starost := sada.Sub(x.Kad)
-		if starost < 0 {
-			continue
-		}
-		if starost < 24*time.Hour {
-			z24 += x.Mm
-			n24++
-		}
-		if starost < 72*time.Hour {
-			z72 += x.Mm
-			n72++
-		}
-	}
-	if n24 > 0 {
-		v := math.Round(z24*10) / 10
-		p.Zadnjih24 = &v
-	}
-	if n72 > 0 {
-		v := math.Round(z72*10) / 10
-		p.Zadnjih72 = &v
-	}
+	sazetakSatiKise(p, satni, sada)
 	for i := range dnevni {
 		p.Zbroj += dnevni[i].Mm
 		if dnevni[i].Mm >= 1 {
@@ -372,6 +346,34 @@ func (h *KisomjerStranicaHandler) ShowOcitanja(w http.ResponseWriter, r *http.Re
 	if err := h.tmpl("kisomjer.html").ExecuteTemplate(w, "kisomjer.html", p); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// sazetakSatiKise računa zadnji sat te zbrojeve za zadnja 24 i 72 sata i
+// koliko sati u njima nedostaje, istim računom (zbrojSati) kao Prognoze › Vrijeme.
+func sazetakSatiKise(p *KisomjerStranica, satni []RedKise, sada time.Time) {
+	var z24, z72 float64
+	sati24, sati72 := 0, 0
+	for i := range satni {
+		x := satni[i]
+		if x.Sati == 1 && (p.ZadnjiSat == nil || x.Kad.After(p.ZadnjiSat.Kad)) {
+			kopija := x // popis se poslije preslaže, pokazivač u njega bi odlutao
+			p.ZadnjiSat = &kopija
+		}
+		starost := sada.Sub(x.Kad)
+		if starost < 0 {
+			continue
+		}
+		if starost < 24*time.Hour {
+			z24 += x.Mm
+			sati24 += x.Sati
+		}
+		if starost < 72*time.Hour {
+			z72 += x.Mm
+			sati72 += x.Sati
+		}
+	}
+	p.Zadnjih24, p.BezSati24 = zbrojSati(z24, sati24, 24)
+	p.Zadnjih72, p.BezSati72 = zbrojSati(z72, sati72, 72)
 }
 
 // ShowHistorijat prikazuje arhivu: veličine, godine, mjesece i zbrojeve
