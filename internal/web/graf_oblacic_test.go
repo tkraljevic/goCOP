@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -153,5 +154,58 @@ func TestOblacicNaProrijedenomGrafuIURupi(t *testing.T) {
 		if strings.Contains(o, `class="znak"`) != uRupi {
 			t.Errorf("%v prije zadnjeg (u rupi: %v): %s", prije, uRupi, o)
 		}
+	}
+}
+
+// probaGumba otvara i sakriva graf na kartici Prognoza uz zadano vrijeme svakog
+// klika (u minutama) i ispisuje koliko je puta graf dotad dohvaćen, je li vidljiv
+// i koje je razdoblje zadnje traženo.
+const probaGumba = `
+let minuta = 0;
+Date.now = () => minuta * 60000;
+const adrese = [];
+const prostor = Object.assign(element(), {hidden: true});
+const gumb = Object.assign(element(), {dataset: {grafUrl: '/graf'}, getAttribute: () => 'graf-0-0'});
+const poveznica = Object.assign(element(), {dataset: {pogled: '30'}});
+poId['graf-0-0'] = prostor;
+popisi['.prog-graf-gumb'] = [gumb];
+globalThis.fetch = (adresa) => { adrese.push(adresa); return Promise.resolve({ok: true, text: () => Promise.resolve('<div></div>')}); };
+globalThis.DOMParser = class { parseFromString() { return {body: {querySelector: () => element()}}; } };
+pokreni.forEach((f) => f());
+const mir = () => new Promise((r) => setTimeout(r, 0));
+(async () => {
+  const stanja = [];
+  for (const k of ulaz) {
+    minuta = k.minuta;
+    const ev = {preventDefault() {}, target: {closest: () => poveznica}};
+    if (k.trideset) prostor.javi('click', ev); else gumb.javi('click', ev);
+    await mir();
+    stanja.push(adrese.length + ' ' + (prostor.hidden ? 'skriven' : 'vidljiv') + ' ' + adrese[adrese.length - 1]);
+  }
+  console.log(JSON.stringify(stanja));
+})();
+`
+
+// Graf na kartici Prognoza pamti se kad se sakrije, ali ponovno otvoren poslije
+// deset minuta dohvaća se iznova, s istim razdobljem: na njemu piše „sada”.
+func TestGrafNaPrognozamaSePonovnoUcita(t *testing.T) {
+	type klik struct {
+		Minuta   int  `json:"minuta"`
+		Trideset bool `json:"trideset"`
+	}
+	var stanja []string
+	izvediSkriptuGrafa(t, []klik{{Minuta: 0}, {Minuta: 1}, {Minuta: 9}, {Minuta: 10, Trideset: true}, {Minuta: 40}, {Minuta: 41}, {Minuta: 42}, {Minuta: 43}}, probaGumba, &stanja)
+	zeli := []string{
+		"1 vidljiv /graf?pogled=7",  // prvo otvaranje
+		"1 skriven /graf?pogled=7",  //
+		"1 vidljiv /graf?pogled=7",  // star devet minuta: zapamćen
+		"2 vidljiv /graf?pogled=30", // izbor 30 dana
+		"2 skriven /graf?pogled=30", // sakrivanje ne dohvaća ništa
+		"3 vidljiv /graf?pogled=30", // star 31 minutu: iznova, i dalje 30 dana
+		"3 skriven /graf?pogled=30", //
+		"3 vidljiv /graf?pogled=30", // opet svjež
+	}
+	if !slices.Equal(stanja, zeli) {
+		t.Errorf("otvaranja grafa:\n%s\ntreba\n%s", strings.Join(stanja, "\n"), strings.Join(zeli, "\n"))
 	}
 }

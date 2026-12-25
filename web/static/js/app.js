@@ -881,7 +881,11 @@ function renderMarkdown(md) {
   }
 
   // Graf letve na stranici Prognoze: dohvaća se tek pri prvom otvaranju,
-  // pamti se kad se sakrije, a 7/30 dana mijenja samo graf te kartice.
+  // pamti se kad se sakrije, a 7/30 dana mijenja samo graf te kartice. Zapamćen
+  // graf stariji od deset minuta pri otvaranju se dohvaća ponovno: na njemu piše
+  // „sada”, a stranica zna stajati otvorena cijelo dežurstvo.
+  var GRAF_VRIJEDI = 10 * 60 * 1000;
+
   function postaviGumbGrafa(gumb) {
     var url = gumb.dataset.grafUrl;
     var prostor = document.getElementById(gumb.getAttribute('aria-controls'));
@@ -890,6 +894,7 @@ function renderMarkdown(md) {
 
     var stanje = 'prazno'; // prazno | ucitava | ucitano | greska
     var zahtjev = 0;
+    var ucitanoU = 0;
     var pogled = '7';
     var priblizi = false;
 
@@ -918,6 +923,7 @@ function renderMarkdown(md) {
         if (!izvadak) throw new Error('izvadak');
         prostor.replaceChildren(document.adoptNode(izvadak));
         stanje = 'ucitano';
+        ucitanoU = Date.now();
         prostor.querySelectorAll('.graf-niza').forEach(postavi);
       }).catch(function () {
         if (moj !== zahtjev) return;
@@ -933,6 +939,10 @@ function renderMarkdown(md) {
       ev.preventDefault();
       if (stanje === 'ucitano') {
         var otvori = prostor.hidden;
+        if (otvori && Date.now() - ucitanoU > GRAF_VRIJEDI) {
+          ucitaj(pogled, priblizi);
+          return;
+        }
         prostor.hidden = !otvori;
         oznaci(otvori);
         return;
