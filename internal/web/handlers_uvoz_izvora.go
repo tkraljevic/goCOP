@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -80,7 +81,16 @@ type PregledIzvora struct {
 	Zadatak  izvori.Zadatak
 	Datoteke []string
 	Letve    []string
+	Nizovi   []izvori.NizUvoza // što bi upis promijenio u nizovima koje arhiva već ima
 	Dnevnik  string
+}
+
+// NudiZamjenu kaže bira li se između dopune i zamjene: izvor je nudi, a
+// arhiva barem jedan od nizova već ima.
+func (p PregledIzvora) NudiZamjenu() bool {
+	return p.Format.Zamjena && slices.ContainsFunc(p.Nizovi, func(n izvori.NizUvoza) bool {
+		return n.Zateceno > 0 || n.Greska != ""
+	})
 }
 
 // SetHidroView daje vratima račun za HydroView, za preuzimanje povijesti.
@@ -224,7 +234,7 @@ func (h *UvozHandler) PregledIzvora(w http.ResponseWriter, r *http.Request) {
 	z.Probno = false
 	id := novIdUvoza()
 	uvoziIzvora.spremi(id, cekaIzvor{format: f.Kod, zadatak: z, datoteke: dat, korisnik: korisnik})
-	p := &PregledIzvora{Id: id, Format: f, Zadatak: z, Letve: ishod.Letve, Dnevnik: dnevnik.String()}
+	p := &PregledIzvora{Id: id, Format: f, Zadatak: z, Letve: ishod.Letve, Nizovi: ishod.Nizovi, Dnevnik: dnevnik.String()}
 	for _, x := range dat {
 		p.Datoteke = append(p.Datoteke, x.Ime)
 	}
@@ -258,6 +268,11 @@ func (h *UvozHandler) UpisiIzvor(w http.ResponseWriter, r *http.Request) {
 		d.ErrorMessage = err.Error()
 		h.pisi(w, d)
 		return
+	}
+	if f.Zamjena {
+		// Zamjena vrijedi samo kad je izabrana na pregledu, uz brojke o tome
+		// što nestaje; sve drugo je dopuna.
+		c.zadatak.Zamijeni = r.FormValue("nacin") == "zamijeni"
 	}
 	uvoziIzvora.makni(id)
 	p := h.poslovi.Pokreni("Uvoz: "+f.Naziv, korisnik, "/administracija/uvoz-niza?posao={id}",
