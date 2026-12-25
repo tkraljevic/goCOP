@@ -291,6 +291,8 @@ func TestUpdateStationPregled(t *testing.T) {
 			ulazLetve{NeedsReview: &ne}, ""},
 		{"s pragom gasi i napomenu programa", models.Station{NeedsReview: true, ReviewNote: service.BezPragovaNapomena, Regular: prag},
 			ulazLetve{NeedsReview: &ne}, "needs_review:da→ne review_note:" + service.BezPragovaNapomena + "→"},
+		{"s pragom gasi i staru napomenu programa", models.Station{NeedsReview: true, ReviewNote: "nijedan prag nije zapisan u centimetrima — faza obrane se ne računa automatski", Regular: prag},
+			ulazLetve{NeedsReview: &ne}, "needs_review:da→ne review_note:nijedan prag nije zapisan u centimetrima — faza obrane se ne računa automatski→"},
 		{"uključi s napomenom", models.Station{Regular: prag}, ulazLetve{NeedsReview: &da, ReviewNote: ptr(" provjeri ")},
 			"needs_review:ne→da review_note:→provjeri"},
 		{"napomena bez pregleda se ne sprema", models.Station{Regular: prag}, ulazLetve{ReviewNote: ptr("provjeri")}, ""},
