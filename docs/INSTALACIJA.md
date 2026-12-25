@@ -1174,9 +1174,9 @@ PDF-ove ni fotografije, jer ih novo izdanje pet minuta nakon pokretanja
 počinje seliti iz popisa u mapu `sadrzaj`. Sve upisano nakon nadogradnje
 vraćanjem kopije nestaje s tog računala.
 
-Nadograđuje se redom: najprije stalni čvor, odmah zatim ostala računala. Dok
-sva ne rade na istom izdanju, ne dodavati, mijenjati ni brisati djelatnike i
-zaduženja. Na kojem izdanju radi koje računalo, pokazuju pločica „Razmjena s
+Ovo izdanje nadograđuje se redom: prvo računalo s ključem mreže, odmah zatim
+ostala računala, među njima i stalni čvor. Dok sva ne rade na istom izdanju,
+ne dodavati, mijenjati ni brisati djelatnike i zaduženja. Na kojem izdanju radi koje računalo, pokazuju pločica „Razmjena s
 računalima” na Naslovnoj i stranica Stanje razmjene.
 
 0.0.59-alfa dodaje stupce u dvije tablice Sredstava: `mts_promet` pamti kamo
