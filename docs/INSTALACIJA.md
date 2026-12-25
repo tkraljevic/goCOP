@@ -972,9 +972,9 @@ Za sva četiri uvoza vrijedi:
   nisu stigle.
 - Vodostaj se ne upisuje kad letva za taj trenutak već ima očitanje, kad je
   uvezeno očitanje za taj trenutak u goCOP-u obrisano ni kad je vrijednost
-  uređaja („Telemetrija”) u goCOP-u odbačena kao kriva. Na list dnevnika koji
-  su potvrdili izvođač i nadzor ne dodaje se ništa. Izvješće kaže koliko je
-  takvih zapisa.
+  uređaja („Telemetrija”) u goCOP-u odbačena kao kriva, obrisana ili
+  ispražnjena. Na list dnevnika koji su potvrdili izvođač i nadzor ne dodaje
+  se ništa. Izvješće kaže koliko je takvih zapisa.
 - Kad u izvješću piše „nije upisano zbog raspona”, stani i pogledaj koji je
   zapis. Ispod tablice pišu objekt, vrijeme, zbirka i oznaka zapisa te
   vrijednost. Vodostaj ispod −500 cm ili iznad 3000 cm ne ulazi, a ostatak

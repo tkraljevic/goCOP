@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 
@@ -63,6 +64,36 @@ func (r *ReadingRepository) upisiNoveLetve(ctx context.Context, s *serijaUvoza, 
 func (r *ReadingRepository) ObrisanaPodrijetla(ctx context.Context, podrijetlo string) ([]models.Reading, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT payload FROM record_versions
 		WHERE entity = ? AND archived = 1 AND json_extract(payload, '$.origin') = ?`, EntityReadings, podrijetlo)
+	return ocitanjaIzVerzija(rows, err)
+}
+
+// upitUklonjenih nalazi zadnju verziju očitanja letve koje danas nema
+// vodostaj: ispražnjeno je (stoji na površini bez vodostaja) ili obrisano
+// (zadnja verzija je spomenik), a neka njegova verzija imala je vodostaj
+// uređaja. Redoslijed čitanja je zadan: prvo očitanja letve, a verzije samo
+// za njih.
+const upitUklonjenih = `WITH bez(id) AS (
+		SELECT id FROM readings WHERE station_id = ?1 AND level_cm IS NULL
+		UNION
+		SELECT entity_id FROM record_versions INDEXED BY idx_versions_arhivirane
+		WHERE entity = ?2 AND archived = 1 AND json_extract(payload, '$.station_id') = ?1)
+	SELECT z.payload FROM bez CROSS JOIN record_versions z ON z.entity = ?2 AND z.entity_id = bez.id
+	WHERE z.version_id = (SELECT MAX(n.version_id) FROM record_versions n WHERE n.entity = ?2 AND n.entity_id = bez.id)
+		AND (z.archived = 1 OR json_extract(z.payload, '$.level_cm') IS NULL)
+		AND EXISTS (SELECT 1 FROM record_versions v WHERE v.entity = ?2 AND v.entity_id = bez.id
+			AND json_extract(v.payload, '$.level_cm') IS NOT NULL AND json_extract(v.payload, '$.source') <> ?3)`
+
+// UklonjeniVodostaji su očitanja letve s kojih je netko u goCOP-u uklonio
+// vodostaj uređaja: ispraznio ga je ili obrisao cijelo očitanje. Premještanje
+// u arhivu briše i verzije, pa takvih očitanja ovdje nema, a nema ni
+// ispražnjenih kojima je sažimanje knjige obrisalo raniju verziju.
+func (r *ReadingRepository) UklonjeniVodostaji(ctx context.Context, letva string) ([]models.Reading, error) {
+	rows, err := r.db.QueryContext(ctx, upitUklonjenih, letva, EntityReadings, models.ReadingSourceManual)
+	return ocitanjaIzVerzija(rows, err)
+}
+
+// ocitanjaIzVerzija čita očitanja letava iz sadržaja verzija
+func ocitanjaIzVerzija(rows *sql.Rows, err error) ([]models.Reading, error) {
 	if err != nil {
 		return nil, fmt.Errorf("čitanje obrisanih očitanja: %w", err)
 	}

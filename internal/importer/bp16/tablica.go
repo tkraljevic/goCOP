@@ -28,7 +28,7 @@ type RedakLetve struct {
 	// već ima očitanje, a Obrisano oni koje je netko u goCOP-u obrisao
 	IstiTrenutak int
 	Obrisano     int
-	Krivo        int // vodostaji uređaja koji su u goCOP-u označeni kao krivi
+	Krivo        int // vodostaji uređaja koji su u goCOP-u označeni kao krivi, obrisani ili ispražnjeni
 	Novo         Novo
 	Najmanje     *int // raspon onoga što se upisuje
 	Najvise      *int

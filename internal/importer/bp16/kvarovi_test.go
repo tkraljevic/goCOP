@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -95,6 +96,76 @@ func TestUvozBP16OcitanjeBezVodostajaNijeKvar(t *testing.T) {
 		t.Errorf("%s\n%+v", rep.Summary(), r)
 	}
 	if rep := dvaputUvezi(t, src, deps); rep.Inserted != 0 || rep.Skipped != 4 || len(rep.Razlike) != 0 {
+		t.Errorf("ponovljeni uvoz: %s, %q", rep.Summary(), rep.Razlike)
+	}
+}
+
+// Vodostaj uređaja koji je netko obrisao ili ispraznio u obrascu ne vraća se
+// zapisom „Telemetrija”, bez obzira na podrijetlo. Prije se vratio, jer o tome
+// nema zapisa među odbačenima. Ručni vodostaj iz BP 16 upiše se i tada, a
+// očitanje koje vodostaj uređaja nikad nije imalo ne smeta.
+func TestUvozBP16NeVracaUklonjeneVodostaje(t *testing.T) {
+	_, deps := registarLetvi(t)
+	ctx := context.Background()
+	broj := 12.5
+	uredjaj, rucno := models.ReadingSourceImport, models.ReadingSourceManual
+	for _, p := range []struct {
+		dan      int
+		izvor    string
+		cm       *int
+		obrisi   bool   // cijelo očitanje
+		isprazni string // vodostaj; očitanje ostaje, s ovim načinom
+	}{
+		{dan: 1, izvor: uredjaj, cm: cm(771), isprazni: uredjaj},
+		{dan: 2, izvor: uredjaj, cm: cm(772), obrisi: true},
+		{dan: 3, izvor: models.ReadingSourceAutomatic, cm: cm(773), isprazni: rucno},
+		{dan: 4, izvor: uredjaj, cm: cm(774), isprazni: uredjaj, obrisi: true},
+		{dan: 5, izvor: uredjaj, cm: cm(775), isprazni: uredjaj},
+		{dan: 6, izvor: uredjaj, cm: cm(776), obrisi: true},
+		{dan: 7, izvor: rucno, cm: cm(777), obrisi: true},
+		{dan: 8, izvor: uredjaj, obrisi: true},
+	} {
+		vecUpisano(t, deps, models.Reading{StationID: letvaID("vezana-rucno"), MeasuredAt: uJutro(p.dan),
+			LevelCm: p.cm, TempC: &broj, Source: p.izvor, Origin: fmt.Sprintf("PROBNI %d", p.dan)})
+		rd := ocitanjaLetve(t, deps, "vezana-rucno")[0]
+		if p.isprazni != "" {
+			rd.LevelCm, rd.Source, rd.Note = nil, p.isprazni, "uređaj u kvaru"
+			if err := deps.Readings.Update(ctx, &rd); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if p.obrisi {
+			if err := deps.Readings.ObrisiKao(ctx, rd.ID, "proba"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	zapis := func(dan int, ostalo string) string {
+		return fmt.Sprintf(`{"id":%d,"crpna_stanica":1,"datum":"2025-06-0%d","vrijeme":"07:00:00","vodostaj":%d%s}`, dan, dan, 120+dan, ostalo)
+	}
+	const telemetrija = `,"napomena":"Telemetrija"`
+	src := probniIzvor{zbirke: map[string][]json.RawMessage{
+		"crpne_stanice": raw(`{"id":1,"naziv":"CS Vezana","status":"published"}`),
+		"vodostaji_na_crpnim_stanicama": raw(
+			zapis(1, telemetrija), zapis(2, telemetrija+`,"stanje_cs":"mirovanje"`), zapis(3, telemetrija), zapis(4, telemetrija),
+			zapis(5, ""), zapis(6, ""), zapis(7, telemetrija), zapis(8, telemetrija)),
+	}}
+	// od 2 ostaje samo stanje, a 5 i 6 je u BP 16 upisao čovjek
+	rep := dvaputUvezi(t, src, deps)
+	if r := redakLetve(t, rep, "CS Vezana (unutarnja strana)"); rep.Krivo != 4 || r.Krivo != 4 || r.Novo.Broj != 4 || rep.Inserted != 5 {
+		t.Errorf("%s\n%+v", rep.Summary(), r)
+	}
+	var upisani []int
+	for _, rd := range ocitanjaLetve(t, deps, "vezana-rucno") {
+		if rd.LevelCm != nil {
+			upisani = append(upisani, *rd.LevelCm)
+		}
+	}
+	if !slices.Equal(upisani, []int{128, 127, 126, 125}) {
+		t.Errorf("na letvi su vodostaji %v", upisani)
+	}
+	// ponovljeni uvoz ne vraća ništa ni ne javlja to kao razliku
+	if rep = dvaputUvezi(t, src, deps); rep.Inserted != 0 || rep.Krivo != 3 || len(rep.Razlike) != 0 {
 		t.Errorf("ponovljeni uvoz: %s, %q", rep.Summary(), rep.Razlike)
 	}
 }
