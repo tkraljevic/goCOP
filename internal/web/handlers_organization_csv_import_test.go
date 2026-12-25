@@ -365,3 +365,65 @@ func TestUvozBezZadnjihStupacaNeBrisePodatke(t *testing.T) {
 }
 
 func strconvItoa(n int) string { return strings.TrimSpace(fmt.Sprint(n)) }
+
+// Uvoz naselja ne smije premjestiti naselje u drugu općinu: za takav redak
+// mora javiti da se općina uvozom ne mijenja i ne brojiti ga među osvježene
+// kad se ništa drugo nije promijenilo.
+func TestUvozNaseljaNeMijenjaOpcinu(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "naselja-opcina.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "test")
+	sse := service.NewSSEBroker()
+	sections := service.NewSectionService(repository.NewSectionRepository(baza, rec), sse)
+	ter := service.NewTerritoryService(repository.NewTerritoryRepository(baza, rec), sections)
+	th := NewTerritoriesHandler(ter, nil)
+
+	u := &models.User{ID: uuid.New(), FullName: "Pero Perić"}
+	perms := &models.UserPermissions{IsGlobalAdmin: true, User: *u}
+	ctx := context.Background()
+
+	zup := &models.County{Code: "99", Name: "Probna županija"}
+	if err := ter.CreateCounty(ctx, perms, zup); err != nil {
+		t.Fatal(err)
+	}
+	opc1 := &models.Municipality{CountyID: zup.ID, Name: "Prva općina", Type: "općina"}
+	opc2 := &models.Municipality{CountyID: zup.ID, Name: "Druga općina", Type: "općina"}
+	if err := ter.CreateMunicipality(ctx, perms, opc1); err != nil {
+		t.Fatal(err)
+	}
+	if err := ter.CreateMunicipality(ctx, perms, opc2); err != nil {
+		t.Fatal(err)
+	}
+	nas := &models.Settlement{MunicipalityID: opc1.ID, CountyID: zup.ID, Name: "Probno Selo", PostalCode: "31000", Population: 500}
+	if err := ter.CreateSettlement(ctx, perms, nas); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Promijenjena samo općina -> javlja poruku, 0 osvježenih, ostaje u prvoj općini
+	csv1 := fmt.Sprintf("Broj;Grad/općina broj;Grad/općina;Županija broj;Županija;Naziv;Poštanski broj;Stanovnika\n%d;%d;Druga općina;%d;Probna županija;Probno Selo;31000;500\n",
+		nas.ID, opc2.ID, zup.ID)
+	loc := posaljiCSVZaTest(t, th.HandleImportTerritoriesCSV, "/territories/uvoz", "naselja", csv1, u, perms)
+	if !strings.Contains(loc, "error=") || !strings.Contains(loc, "osvježenih 0") || !strings.Contains(loc, "općina") {
+		t.Fatalf("očekivana poruka o općini i 0 osvježenih, dobiveno: %s", loc)
+	}
+	lista, err := ter.ListSettlements(ctx, 0, 0, "")
+	if err != nil || len(lista) != 1 || lista[0].MunicipalityID != opc1.ID {
+		t.Fatalf("naselje je premješteno ili nestalo: %+v (%v)", lista, err)
+	}
+
+	// 2. Promijenjena općina + promijenjen broj stanovnika -> osvježi stanovnike,
+	// ali svejedno javi da se općina uvozom ne mijenja i ostavi u prvoj općini
+	csv2 := fmt.Sprintf("Broj;Grad/općina broj;Grad/općina;Županija broj;Županija;Naziv;Poštanski broj;Stanovnika\n%d;%d;Druga općina;%d;Probna županija;Probno Selo;31000;600\n",
+		nas.ID, opc2.ID, zup.ID)
+	loc = posaljiCSVZaTest(t, th.HandleImportTerritoriesCSV, "/territories/uvoz", "naselja", csv2, u, perms)
+	if !strings.Contains(loc, "error=") || !strings.Contains(loc, "osvježenih 1") || !strings.Contains(loc, "općina") {
+		t.Fatalf("očekivana poruka o općini uz 1 osvježeno, dobiveno: %s", loc)
+	}
+	lista, err = ter.ListSettlements(ctx, 0, 0, "")
+	if err != nil || len(lista) != 1 || lista[0].MunicipalityID != opc1.ID || lista[0].Population != 600 {
+		t.Fatalf("naselje nakon djelomičnog osvježenja: %+v (%v)", lista, err)
+	}
+}
