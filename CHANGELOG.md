@@ -4,6 +4,74 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
+## 0.0.96-alfa — u pripremi
+
+Kad se neki podaci ne daju pročitati, program to sad kaže, umjesto da pokaže
+prazan popis ili nulu. Upisano u obrascima ostaje i kad spremanje ne uspije, a
+postojeći podaci više se ne brišu samo zato što se trenutačno nisu dali
+pročitati.
+
+- **Čeka tebe.** Rukovoditelj branjenog područja i zamjenik na Naslovnoj vide
+  nacrte akata koje smiju ovjeriti. „Ništa te ne čeka.” piše samo kad je sve
+  pročitano; inače piše što nije.
+- **Kad se podaci ne daju pročitati.** Naslovna, dnevnici, izvješća, prijave s
+  terena, organizacija, teritorij i skladište kažu što nije pročitano. Prazan
+  ispis, izvješće ili inventura tada se ne mogu spremiti, a obračun sati ne
+  računa tiho sa zadanim blagdanima i koeficijentima.
+- **Postavke i registri ostaju sačuvani.** Lozinka e-pošte, postavke karata i
+  tema, tok i letve vode, letva i crpna stanica objekta te preuzeta karta bez
+  interneta više se ne brišu kad se pri spremanju ne daju pročitati.
+- **Više otvorenih kartica.** Program radi i kad ga držiš otvorenog u više od
+  šest kartica preglednika.
+- **Dnevno izvješće dionice.** Kad promijeniš dan, vodostaji se učitaju za taj
+  dan, a prije brisanja upisanog program pita. „Novo izvješće” preuzme dan
+  odabran na popisu. Površina se može upisati i s jedinicom, „12 ha”, a kod
+  dvosmislenog „1.500” program pita što si mislio.
+- **Dnevnik COP-a.** Ne prima zapis za budući dan. Kad ga odbije, upisano ostaje
+  u obrascu.
+- **Dnevnici A.02 i A.03.** Krivo upisana temperatura, vjetar, tlak ili oborina
+  više ne briše staru vrijednost, nego piše koje polje treba ispraviti.
+- **Vodočuvari.** Zadatak i bilješka rukovoditelja ne upišu se dvaput kad pukne
+  veza. Uz prijavu s terena piše koje fotografije nisu dodane i zašto.
+- **Dva ručna očitanja u istoj minuti.** Drugo se spremi kako je upisano, a
+  poruka upozori na prvo.
+- **Nova letva.** Kad je letva s tom šifrom već upisana, obrazac zadrži upisano
+  i ponudi poveznicu na nju.
+- **Obrazac dionice.** Objekti branjenog područja dionice opet su prvi u
+  izborniku, a uz naselja piše „Općina” i „Grad”.
+- **Provjera dionice.** Kilometri se računaju i na nasipu nacrtanom u više
+  dijelova.
+- **Opis objekta.** Naslovi, podnaslovi i poveznice ostaju ispravni kad obrazac
+  prebaciš na „Markdown” i natrag.
+- **Otpis u skladištu.** U otpisu se nude i isključene vrste kojih u skladištu
+  još ima. Poruke uz praznu inventuru kažu treba li otpis ili inventura na
+  današnji dan.
+- **Događanja u Excelu.** Izvoz uzima cijelo odabrano razdoblje, a kad je
+  skraćen, to piše u podnaslovu. Na stranici bez pogodaka možeš tražiti dalje
+  unatrag.
+- **Izvozi u Excel i CSV.** Znakovi kopirani iz Worda više ne kvare tablicu,
+  telefon zadrži vodeću nulu, a datumi su svugdje napisani isto. U sažetku
+  prognoze „Danas” je stvarno današnji dan i prije 7 h.
+- **Slanje e-pošte.** Gumb ostane zaključan dok slanje traje, pa pismo ne može
+  otići dvaput. Veliki privitci preuzimaju se jedan po jedan.
+- **Upozorenja DHMZ-a.** Kad upozorenja za danas ili sutra nisu dostupna, to
+  piše, umjesto da upozorenja nema.
+- **Preuzimanje vodostaja.** Kad ne uspije upit za protok ili temperaturu vode,
+  vodostaj se svejedno upiše. Kad je javna stranica jednog sektora nedostupna,
+  popis postaja ostaje potpun.
+- **Kota nule.** Uz nju piše visinski sustav koji je stvarno upisan.
+- **Poveznice.** Poveznicu na stranicu vidi samo tko je smije otvoriti.
+- **Slike u PDF-u.** Slika s poluprozirnim rubovima više ne potamni.
+- **Mobitel.** Gumb „Karta” na Teritoriju i kartica „Protok” u novom očitanju
+  više nisu odrezani.
+- **Letvica.** Uz zadnje očitanje kaže i led. Kad skupni upis stane na pola,
+  kaže koliko je upisano. Za ključ koji više ne vrijedi piše kako napraviti nov.
+- **Popis računala.** U Stanju razmjene vidi se i računalo primljeno na daljinu.
+  Naziv upiše samo, nakon prvih razmjena. Ponovno uparivanje ne briše naziv
+  koji je računalo već imalo.
+- **Povijest izmjena.** Tako se sad u cijelom programu i Pomoći zove ono što je
+  prije bilo „knjiga verzija”, a gumb za sažimanje zove se „Sažmi povijest”.
+
 ## 0.0.95-alfa — 28. 12. 2026.
 
 Uz svaku letvu na Prognozama sad možeš otvoriti graf, a sam graf je
