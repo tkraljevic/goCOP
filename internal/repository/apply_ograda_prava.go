@@ -571,6 +571,10 @@ type PromjenaPrava struct {
 	// Kasna: stigla je nakon odluke ovog računala koja ju je zamijenila, pa
 	// nije provedena (apply_potvrda_kasne.go); Promjene su ono što još ne vrijedi
 	Kasna bool
+	// Provodi je uz zakašnjelo oduzimanje sve što se s njim provodi: i ostala
+	// zakašnjela oduzimanja istog računa
+	Provodi string
+	racun   *oduzimanjaRacuna
 }
 
 // MijenjaLozinku: s potvrdom promjene vrijedi i lozinka koju ona nosi

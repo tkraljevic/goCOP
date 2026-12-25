@@ -1,9 +1,11 @@
 package repository
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -299,6 +301,85 @@ func TestKasniOpozivUzPromjenuUloge(t *testing.T) {
 		if stoji(t, c, d) || len(cekaju(t, c)) != 0 {
 			t.Errorf("%s: dužnost vrijedi %v, čeka %d", c.ime, stoji(t, c, d), len(cekaju(t, c)))
 		}
+	}
+}
+
+// Sva zakašnjela oduzimanja istog računa, i njegovih dužnosti, provode se
+// zajedno. Ishod je isti koji god redak s popisa bio odabran, a svaki kaže što
+// će se sve provesti.
+func TestKasnaOduzimanjaRacunaZajedno(t *testing.T) {
+	for odabrana := range 3 {
+		m, k, laptop, _ := mrezaSUpravom(t)
+		u := noviAdmin("iva.ivic")
+		nuzno(t, m.racuni(k).CreateUser(&u, nil))
+		d := upravaZa(u.ID)
+		nuzno(t, m.racuni(k).AddDuty(&d))
+		razmijeniKanalom(t, m.sva())
+		m.izmijeniNa(t, laptop, u.ID, func(u *models.User) { u.IsGlobalAdmin = false })
+		m.izmijeniNa(t, laptop, u.ID, func(u *models.User) { u.IsActive = false })
+		nuzno(t, m.racuni(laptop).RevokeDuty(d.ID))
+		novaMilisekunda()
+		nuzno(t, m.racuni(k).ChangePassword(u.ID, "nova"))
+		d.IsTemporary, d.IsticeSObranom = true, true
+		nuzno(t, m.racuni(k).UpdateDuty(&d))
+		novaMilisekunda()
+		razmijeniKanalom(t, m.sva())
+		cc := cekaju(t, k)
+		if len(cc) != 3 {
+			t.Fatalf("na popisu %+v", cc)
+		}
+		for _, p := range cc {
+			for _, opis := range []string{opisOduzetaZastavica, opisIskljucen, opisOduzetaDuznost + d.Role.Label()} {
+				if !p.Kasna || p.Provodi != cc[0].Provodi || strings.Count(p.Provodi, opis) != 1 {
+					t.Errorf("„%s” uz „%s” ne kaže da se provodi i „%s”", p.Provodi, p.Promjene, opis)
+				}
+			}
+		}
+		nuzno(t, PotvrdiPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, cc[odabrana].VersionID, tkoOdlucuje))
+		razmijeniKanalom(t, m.sva())
+		m.istoNaSvima(t, "odabrano „"+cc[odabrana].Promjene+"”", u, map[string]string{"is_global_admin": "0", "is_active": "0", "password_hash": "nova"})
+		for _, c := range m.sva() {
+			if stoji(t, c, d) {
+				t.Errorf("odabrano „%s”, %s: dužnost i dalje vrijedi", cc[odabrana].Promjene, c.ime)
+			}
+		}
+	}
+}
+
+// Oduzimanje na drugom računu ne provodi se zajedno s odabranim, a odbijeno se
+// više ne provodi.
+func TestKasnaOduzimanjaSamoIstogRacuna(t *testing.T) {
+	m, k, laptop, _ := mrezaSUpravom(t)
+	a, b := noviAdmin("iva.ivic"), noviAdmin("mato.matic")
+	for _, u := range []*models.User{&a, &b} {
+		nuzno(t, m.racuni(k).CreateUser(u, nil))
+	}
+	razmijeniKanalom(t, m.sva())
+	m.izmijeniNa(t, laptop, a.ID, func(u *models.User) { u.IsGlobalAdmin = false })
+	m.izmijeniNa(t, laptop, a.ID, func(u *models.User) { u.IsActive = false })
+	m.izmijeniNa(t, laptop, b.ID, func(u *models.User) { u.IsActive = false })
+	for _, u := range []models.User{a, b} {
+		nuzno(t, m.racuni(k).ChangePassword(u.ID, "nova"))
+	}
+	novaMilisekunda()
+	razmijeniKanalom(t, m.sva())
+	odluci := func(racun, opis string, odluka func(context.Context, *sql.DB, *ledger.Recorder, PotpisMreze, string, string) error) {
+		t.Helper()
+		for _, p := range cekaju(t, k) {
+			if p.Zapis == racun && strings.Contains(p.Promjene, opis) {
+				nuzno(t, odluka(ctxRaz, k.db, k.rec, m.potpis, p.VersionID, tkoOdlucuje))
+				return
+			}
+		}
+		t.Fatalf("na popisu nema „%s”", opis)
+	}
+	odluci(a.ID.String(), opisIskljucen, OdbijPromjenuPrava)
+	odluci(a.ID.String(), opisOduzetaZastavica, PotvrdiPromjenuPrava)
+	razmijeniKanalom(t, m.sva())
+	m.stupciSvugdje(t, "poslije odluka", a, map[string]string{"is_global_admin": "0", "is_active": "1"})
+	m.stupciSvugdje(t, "poslije odluka", b, map[string]string{"is_global_admin": "1", "is_active": "1"})
+	if cc := cekaju(t, k); len(cc) != 1 || cc[0].Zapis != b.ID.String() {
+		t.Errorf("na popisu %+v", cc)
 	}
 }
 

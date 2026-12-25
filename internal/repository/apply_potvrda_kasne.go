@@ -13,6 +13,7 @@ package repository
 // njom bi se vratila i lozinka iz te promjene.
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"database/sql"
@@ -49,18 +50,18 @@ func kasnePromjeneBaze(ctx context.Context, baza *sql.DB, rec *ledger.Recorder, 
 		return nil, err
 	}
 	defer tx.Rollback()
-	return kasnePromjene(ctx, tx, rec, kljuc, "")
+	return kasnePromjene(ctx, tx, rec, kljuc)
 }
 
 // kasnePromjene su zamijenjene promjene koje su stigle nakon odluke ovog
-// računala koja ih je zamijenila, a površina ih još nema; uz versionID samo ta.
-// Red kojim je što stiglo je red upisa u knjigu (rowid), pa ne ovisi o satu.
-func kasnePromjene(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, kljuc ed25519.PublicKey, versionID string) ([]PromjenaPrava, error) {
-	sve, err := citajPromjenePrava(ctx, tx, `p.stanje = ? AND (? = '' OR p.version_id = ?) AND EXISTS (
+// računala koja ih je zamijenila, a površina ih još nema. Red kojim je što
+// stiglo je red upisa u knjigu (rowid), pa ne ovisi o satu.
+func kasnePromjene(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, kljuc ed25519.PublicKey) ([]PromjenaPrava, error) {
+	sve, err := citajPromjenePrava(ctx, tx, `p.stanje = ? AND EXISTS (
 		SELECT 1 FROM record_versions o JOIN record_versions v ON v.version_id = p.version_id
 		WHERE o.entity = ? AND o.entity_id >= p.entity || ':' || p.entity_id || ':' AND o.entity_id < p.entity || ':' || p.entity_id || ';'
 			AND o.node_id = ? AND o.rowid < v.rowid) ORDER BY p.version_id DESC`,
-		PravaZamijenjeno, versionID, versionID, EntityPotvrdePrava, rec.Cvor())
+		PravaZamijenjeno, EntityPotvrdePrava, rec.Cvor())
 	var out []PromjenaPrava
 	for _, p := range sve {
 		var ostaje []string
@@ -73,7 +74,80 @@ func kasnePromjene(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, kljuc 
 			out = append(out, p)
 		}
 	}
+	if err == nil {
+		err = spojiOduzimanja(ctx, tx, out)
+	}
 	return out, err
+}
+
+// oduzimanjeZapisa je jedno zakašnjelo oduzimanje na računu ili dužnosti
+type oduzimanjeZapisa struct{ entitet, zapis, opis string }
+
+// oduzimanjaRacuna su sva zakašnjela oduzimanja jednog računa i njegovih
+// dužnosti. Provode se zajedno: kad bi se provodila jedno po jedno, račun koji
+// prvim izgubi upravu više ne bi bio račun globalnog administratora, pa bi
+// isključenje nestalo s popisa, a ne bi bilo provedeno.
+type oduzimanjaRacuna struct {
+	id  string // oznaka računa
+	sva []oduzimanjeZapisa
+}
+
+// spojiOduzimanja svakoj promjeni koja se može provesti daje sva oduzimanja
+// njezina računa
+func spojiOduzimanja(ctx context.Context, tx *sql.Tx, kasne []PromjenaPrava) error {
+	racuni := map[string]*oduzimanjaRacuna{}
+	var err error
+	for i := range kasne {
+		p := &kasne[i]
+		var id string
+		if err == nil && p.Potvrdiva {
+			id, err = racunZapisa(ctx, tx, p.Entitet, p.Zapis)
+		}
+		if id != "" {
+			p.racun = cmp.Or(racuni[id], &oduzimanjaRacuna{id: id})
+			p.racun.dodaj(*p)
+			racuni[id] = p.racun
+		}
+	}
+	for i := range kasne {
+		if r := kasne[i].racun; r != nil {
+			kasne[i].Provodi = r.opis()
+		}
+	}
+	return err
+}
+
+// racunZapisa je oznaka računa na koji se zapis odnosi: sam račun, ili račun
+// kojem dužnost sada pripada
+func racunZapisa(ctx context.Context, tx *sql.Tx, entitet, zapis string) (string, error) {
+	if entitet != EntityDuties {
+		return zapis, nil
+	}
+	d, err := getDutyTx(ctx, tx, zapis)
+	return d.UserID.String(), err
+}
+
+// dodaj dodaje oduzimanja iz promjene p; isto oduzimanje istog zapisa samo jednom
+func (r *oduzimanjaRacuna) dodaj(p PromjenaPrava) {
+	for _, opis := range promjeneIz(p.Promjene) {
+		if o := (oduzimanjeZapisa{p.Entitet, p.Zapis, opis}); oduzimanje(opis) && !slices.Contains(r.sva, o) {
+			r.sva = append(r.sva, o)
+		}
+	}
+}
+
+// opis je popis svih oduzimanja, za stranicu
+func (r *oduzimanjaRacuna) opis() string {
+	opisi := make([]string, len(r.sva))
+	for i, o := range r.sva {
+		opisi[i] = o.opis
+	}
+	return strings.Join(opisi, razmakPromjena)
+}
+
+// ima javlja je li među oduzimanjima ono s opisom opis
+func (r *oduzimanjaRacuna) ima(opis string) bool {
+	return slices.ContainsFunc(r.sva, func(o oduzimanjeZapisa) bool { return o.opis == opis })
 }
 
 // neprovedeno je što od zamijenjene promjene p još ne vrijedi, opisano prema
@@ -166,7 +240,8 @@ func promjenaZaOdluku(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, ver
 	if err == nil && len(nadjene) == 0 {
 		var kljuc ed25519.PublicKey
 		if kljuc, err = kljucMreze(ctx, tx); err == nil {
-			nadjene, err = kasnePromjene(ctx, tx, rec, kljuc, versionID)
+			nadjene, err = kasnePromjene(ctx, tx, rec, kljuc)
+			nadjene = slices.DeleteFunc(nadjene, func(p PromjenaPrava) bool { return p.VersionID != versionID })
 		}
 	}
 	if err == nil && len(nadjene) == 0 {
@@ -178,29 +253,57 @@ func promjenaZaOdluku(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, ver
 	return nadjene[0], nil
 }
 
-// provediOduzimanje provodi zakašnjelo oduzimanje p kao izmjenu na ovom
-// računalu, potpisanu ključem mreže u ime osobe tko. Lozinka i sve ostalo
-// ostaju kakvi jesu.
+// provediOduzimanje provodi zakašnjelo oduzimanje p i ostala zakašnjela
+// oduzimanja istog računa kao izmjene na ovom računalu, potpisane ključem mreže
+// u ime osobe tko. Lozinka i sve ostalo ostaju kakvi jesu.
 func provediOduzimanje(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, p PromjenaPrava, tko string) error {
 	if !p.Potvrdiva {
 		return ErrNemaPromjenePrava
 	}
-	id, err := uuid.Parse(p.Zapis)
-	if err == nil {
-		err = cekaPotvrdu(ctx, tx, p.Entitet, p.Zapis)
-	}
-	if err != nil {
-		return err
+	for _, o := range p.racun.sva {
+		if err := cekaPotvrdu(ctx, tx, o.entitet, o.zapis); err != nil {
+			return err
+		}
 	}
 	r := &UserRepository{rec: rec, potpis: potpis, potvrdio: tko}
-	promjene := promjeneIz(p.Promjene)
-	switch {
-	case p.Entitet == EntityDuties:
-		return r.opozoviDuznost(ctx, tx, id)
-	case slices.Contains(promjene, opisObrisan):
-		return r.obrisiKorisnika(ctx, tx, id)
+	var err error
+	for _, o := range p.racun.sva {
+		if err == nil {
+			err = r.oduzmiDuznost(ctx, tx, o)
+		}
 	}
-	return r.oduzmiRacunu(ctx, tx, p.Zapis, slices.Contains(promjene, opisOduzetaZastavica), slices.Contains(promjene, opisIskljucen))
+	if err == nil {
+		err = r.oduzmiSveRacunu(ctx, tx, p.racun)
+	}
+	return err
+}
+
+// oduzmiDuznost opoziva dužnost kad se oduzimanje o odnosi na nju
+func (r *UserRepository) oduzmiDuznost(ctx context.Context, tx *sql.Tx, o oduzimanjeZapisa) error {
+	if o.entitet != EntityDuties {
+		return nil
+	}
+	id, err := uuid.Parse(o.zapis)
+	if err == nil {
+		err = r.opozoviDuznost(ctx, tx, id)
+	}
+	return err
+}
+
+// oduzmiSveRacunu provodi oduzimanja na samom računu, kad ih ima
+func (r *UserRepository) oduzmiSveRacunu(ctx context.Context, tx *sql.Tx, z *oduzimanjaRacuna) error {
+	zastavicu, iskljuci := z.ima(opisOduzetaZastavica), z.ima(opisIskljucen)
+	switch {
+	case z.ima(opisObrisan):
+		id, err := uuid.Parse(z.id)
+		if err == nil {
+			err = r.obrisiKorisnika(ctx, tx, id)
+		}
+		return err
+	case zastavicu || iskljuci:
+		return r.oduzmiRacunu(ctx, tx, z.id, zastavicu, iskljuci)
+	}
+	return nil
 }
 
 // oduzmiRacunu skida računu zastavicu globalnog administratora, isključuje ga,

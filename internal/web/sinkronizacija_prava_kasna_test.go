@@ -74,10 +74,10 @@ func TestKasnoOduzimanjeNaStanjuRazmjene(t *testing.T) {
 		h.ShowDashboard(w, zahtjevPostavki(http.MethodGet, "/sinkronizacija", nil, kaoAdmin))
 		return w.Body.String()
 	}
-	odluci := func(odluka, verzija string) string {
+	odluci := func(odluka, verzija, provodi string) string {
 		t.Helper()
 		w := httptest.NewRecorder()
-		h.handleOdlukaPrava(w, zahtjevPostavki(http.MethodPost, "/sinkronizacija/prava", url.Values{"odluka": {odluka}, "verzija": {verzija}}, kaoAdmin))
+		h.handleOdlukaPrava(w, zahtjevPostavki(http.MethodPost, "/sinkronizacija/prava", url.Values{"odluka": {odluka}, "verzija": {verzija}, "provodi": {provodi}}, kaoAdmin))
 		l, err := url.QueryUnescape(w.Header().Get("Location"))
 		if err != nil {
 			t.Fatal(err)
@@ -88,11 +88,12 @@ func TestKasnoOduzimanjeNaStanjuRazmjene(t *testing.T) {
 	if str := stigne(lozinka); !strings.Contains(str, "vrijedi i lozinka iz te promjene") || strings.Contains(str, "nije provedena") {
 		t.Error("promjena koja čeka ne kaže što biva s lozinkom ili piše da je zakasnila")
 	}
-	if l := odluci("potvrdi", lozinka.VersionID); !strings.Contains(l, "success=") {
+	if l := odluci("potvrdi", lozinka.VersionID, ""); !strings.Contains(l, "success=") {
 		t.Fatalf("potvrda lozinke: %s", l)
 	}
 	str := stigne(kasna)
-	for _, ima := range []string{"oduzima zastavicu globalnog administratora", "Stigla je nakon novije odluke", ">Provedi oduzimanje</button>", ">Odbij</button>"} {
+	for _, ima := range []string{"oduzima zastavicu globalnog administratora", "Stigla je nakon novije odluke",
+		"sve što je zakasnilo: oduzima zastavicu globalnog administratora.", `name="provodi" value="oduzima zastavicu globalnog administratora"`, ">Provedi oduzimanje</button>", ">Odbij</button>"} {
 		if !strings.Contains(str, ima) {
 			t.Errorf("uz zakašnjelo oduzimanje nema %q", ima)
 		}
@@ -102,7 +103,10 @@ func TestKasnoOduzimanjeNaStanjuRazmjene(t *testing.T) {
 			t.Errorf("uz zakašnjelo oduzimanje piše %q", nema)
 		}
 	}
-	if l := odluci("provedi", kasna.VersionID); !strings.Contains(l, "Oduzimanje je provedeno") || zastavicaRacuna(t, baza, "prvi") {
+	if l := odluci("provedi", kasna.VersionID, "isključuje račun globalnog administratora"); !strings.Contains(l, "u međuvremenu se promijenio") || !zastavicaRacuna(t, baza, "prvi") {
+		t.Errorf("provodi se nešto drugo od onoga što je stranica pokazala: %s", l)
+	}
+	if l := odluci("provedi", kasna.VersionID, "oduzima zastavicu globalnog administratora"); !strings.Contains(l, "Oduzimanje je provedeno") || zastavicaRacuna(t, baza, "prvi") {
 		t.Errorf("provođenje oduzimanja: %s", l)
 	}
 }

@@ -126,6 +126,9 @@ var odlukePrava = map[string]struct {
 	}},
 	// zakašnjelo oduzimanje provodi se novom izmjenom, samo uz ključ mreže
 	"provedi": {func(p *potvrdePrava, r *http.Request, id, tko string) error {
+		if err := p.kaoNaStranici(r, id); err != nil {
+			return err
+		}
 		return repository.PotvrdiPromjenuPrava(r.Context(), p.baza(), p.rec, p.potpis, id, tko)
 	}, map[string]string{
 		repository.OdlukaKljucem: "Oduzimanje je provedeno i potpisano ključem mreže. Vrijedi ovdje, a na ostalim računalima čim im stigne razmjenom.",
@@ -136,6 +139,22 @@ var odlukePrava = map[string]struct {
 		repository.OdlukaOvdje:   "Promjena je odbijena. Ostaje zapisana, ali na ovom računalu ne vrijedi.",
 		repository.OdlukaKljucem: "Promjena je odbijena ključem mreže. Ostaje zapisana, ali ne vrijedi ni ovdje ni na ostalim računalima.",
 	}},
+}
+
+// errStigloJos: popis oduzimanja više nije onaj koji je stranica pokazala
+var errStigloJos = errors.New("popis oduzimanja za taj račun u međuvremenu se promijenio. Pregledaj ga pa pokušaj ponovno.")
+
+// kaoNaStranici javlja grešku kad bi se uz promjenu id sad provelo nešto drugo
+// od onoga što je stranica pokazala, npr. jer je razmjenom stiglo još jedno
+// oduzimanje istog računa
+func (p *potvrdePrava) kaoNaStranici(r *http.Request, id string) error {
+	ceka, _, err := repository.PromjenePrava(r.Context(), p.baza(), p.rec, 0)
+	for _, c := range ceka {
+		if err == nil && c.VersionID == id && c.Provodi != r.FormValue("provodi") {
+			err = errStigloJos
+		}
+	}
+	return err
 }
 
 // handleOdlukaPrava potvrđuje ili odbija jednu promjenu prava
