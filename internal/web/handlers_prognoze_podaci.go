@@ -236,10 +236,10 @@ func (h *PrognozeHandler) IzvoziIzdanja(w http.ResponseWriter, r *http.Request) 
 	for _, i := range izdane {
 		red := []string{
 			time.Unix(i.Izdano*3600, 0).UTC().Format("2006-01-02 15:04"),
-			i.Letva, i.Velicina,
+			csvSiguran(i.Letva), csvSiguran(i.Velicina),
 			time.Unix(i.Ciljni*3600, 0).UTC().Format("2006-01-02 15:04"),
 			strconv.FormatInt(i.Ciljni-i.Izdano, 10),
-			broj(i.Vrijednost), broj(i.Dolje), broj(i.Gore), i.Model, daNe(i.Racunata), "", razlozi[i.Letva], izvezeno,
+			broj(i.Vrijednost), broj(i.Dolje), broj(i.Gore), csvSiguran(i.Model), daNe(i.Racunata), "", csvSiguran(razlozi[i.Letva]), izvezeno,
 		}
 		if v, ima := mjereno[prognoza.Izvor{Letva: i.Letva, Velicina: i.Velicina}][i.Ciljni]; ima {
 			red[10] = broj(v)

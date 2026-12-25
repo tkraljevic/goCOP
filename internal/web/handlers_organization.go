@@ -239,7 +239,7 @@ func (h *OrgHandler) ExportSectorsCSV(w http.ResponseWriter, r *http.Request) {
 	t := models.Terms()
 	rows := [][]string{{"Oznaka", "Naziv", t.SectorOffice, t.Center, "Adresa", "Telefon", "E-pošta", "Razina", "Telefon odjela"}}
 	for _, s := range sectors {
-		rows = append(rows, []string{s.ID, s.Name, s.VgoName, s.CenterCop, s.Address, csvText(s.Phone), s.Email, strconv.Itoa(s.Level), csvText(s.VgoPhone)})
+		rows = append(rows, []string{csvSiguran(s.ID), csvSiguran(s.Name), csvSiguran(s.VgoName), csvSiguran(s.CenterCop), csvSiguran(s.Address), csvText(s.Phone), csvSiguran(s.Email), strconv.Itoa(s.Level), csvText(s.VgoPhone)})
 	}
 	writeCSV(w, "sektori.csv", rows)
 }
@@ -263,7 +263,7 @@ func (h *OrgHandler) ExportAreasCSV(w http.ResponseWriter, r *http.Request) {
 		for _, c := range append(idx.BySector[a.SectorID], idx.ByArea[a.ID]...) {
 			names = append(names, c.Name)
 		}
-		rows = append(rows, []string{a.SectorID, strconv.Itoa(a.ID), a.Name, a.VgiName, a.Subcenter, strings.Join(names, ", "), direct, csvText(a.VgiPhone)})
+		rows = append(rows, []string{csvSiguran(a.SectorID), strconv.Itoa(a.ID), csvSiguran(a.Name), csvSiguran(a.VgiName), csvSiguran(a.Subcenter), csvSiguran(strings.Join(names, ", ")), direct, csvText(a.VgiPhone)})
 	}
 	writeCSV(w, "branjena-podrucja.csv", rows)
 }
@@ -589,7 +589,7 @@ func (h *OrgHandler) ExportContractorsCSV(w http.ResponseWriter, r *http.Request
 		if !c.Active {
 			active = "ne"
 		}
-		rows = append(rows, []string{c.Name, c.ShortName, csvText(c.OIB), c.Address, csvText(c.Phone), c.Email, c.Contact, strings.Join(where, ", "), active, c.Notes})
+		rows = append(rows, []string{csvSiguran(c.Name), csvSiguran(c.ShortName), csvText(c.OIB), csvSiguran(c.Address), csvText(c.Phone), csvSiguran(c.Email), csvSiguran(c.Contact), csvSiguran(strings.Join(where, ", ")), active, csvSiguran(c.Notes)})
 	}
 	writeCSV(w, "licencirane-firme.csv", rows)
 }

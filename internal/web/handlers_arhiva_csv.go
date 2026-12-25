@@ -98,7 +98,7 @@ func (h *ReadingsHandler) HandleArhivaIzvoz(w http.ResponseWriter, r *http.Reque
 		_ = cw.Write([]string{
 			v.Kad.In(models.Zagreb).Format("2006-01-02 15:04:05"),
 			unos(v.Vrijednost, dec),
-			v.Izvor,
+			csvSiguran(v.Izvor),
 			unos(v.Tocnost, 0),
 			"", // korisnik upisuje ispravljenu vrijednost ovdje
 			"", // i razlog zašto
