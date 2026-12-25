@@ -1,12 +1,14 @@
 package repository
 
 import (
+	"encoding/json"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
 
@@ -75,9 +77,7 @@ func TestNestaoIspravakRacunaIspredSata(t *testing.T) {
 		r.provjeri("nakon izmjene iza", "Treća")
 	})
 
-	// Poznato, čeka odluku: prijava nije izmjena, a ispravak ipak nestane s
-	// popisa, jer uvjet nestao gleda samo je li zamijenjena verzija zadnja po
-	// oznaci. Kad se to popravi, na popisu treba ostati „Prava”.
+	// prijava nije izmjena, pa ispravak uz nju ostaje na popisu
 	t.Run("prijava iza", func(t *testing.T) {
 		r, _ := novi(t)
 		r.preimenuj(30*time.Hour, "Kriva")
@@ -86,7 +86,7 @@ func TestNestaoIspravakRacunaIspredSata(t *testing.T) {
 		r.prijava(time.Hour)
 		r.provjeri("nakon prijave ispod", "Kriva", "Prava")
 		r.prijava(31 * time.Hour)
-		r.provjeri("nakon prijave iza", "Kriva")
+		r.provjeri("nakon prijave iza", "Kriva", "Prava")
 	})
 	t.Run("zastarjela prijava iza", func(t *testing.T) {
 		r, drugo := novi(t)
@@ -94,18 +94,66 @@ func TestNestaoIspravakRacunaIspredSata(t *testing.T) {
 		r.preimenuj(0, "Prava")
 		racunUzSat{t, drugo, r.id}.prijava(31 * time.Hour)
 		posalji(t, drugo, r.c)
-		r.provjeri("nakon prijave s računala bez izmjene", "Kriva")
+		r.provjeri("nakon prijave s računala bez izmjene", "Kriva", "Prava")
 	})
 
-	// Poznato, čeka odluku: ispred sata je samo prijava, pa izmjena poslije nje
-	// vrijedi. Kad je zamijeni nova, ona dođe na popis kao da je nestala. Kad
-	// se to popravi, popis treba biti prazan.
+	// ispred sata je samo prijava, pa izmjena poslije nje vrijedi i nije
+	// nestala ni kad je zamijeni nova
 	t.Run("ispred sata je prijava", func(t *testing.T) {
 		r, _ := novi(t)
 		r.prijava(30 * time.Hour)
 		r.preimenuj(0, "Prava")
 		r.provjeri("nakon izmjene", "Prava")
 		r.preimenuj(time.Hour, "Druga")
-		r.provjeri("nakon druge izmjene", "Druga", "Prava")
+		r.provjeri("nakon druge izmjene", "Druga")
 	})
+}
+
+// Ispravak računa nestao je samo dok o računu odlučuje izmjena koju je
+// zamijenio. Vremena su minute iza polazne, izmjena je updated_at.
+func TestPraviloNestalogIspravkaRacuna(t *testing.T) {
+	polazno := time.Now().Add(-48 * time.Hour).Truncate(time.Millisecond)
+	id := uuid.New()
+	verzija := func(oznaka, izmjena int, brisanje bool) ledger.Version {
+		u := noviRacun("ana.anic")
+		u.ID, u.UpdatedAt = id, polazno.Add(time.Duration(izmjena)*time.Minute)
+		sadrzaj, err := json.Marshal(versionOfUser(u))
+		nuzno(t, err)
+		return ledger.Version{VersionID: oznakaU(polazno.Add(time.Duration(oznaka)*time.Minute), oznaka), Entity: EntityUsers,
+			EntityID: id.String(), Archived: brisanje, Payload: sadrzaj}
+	}
+	necitljiva := func(oznaka int) ledger.Version {
+		v := verzija(oznaka, 0, false)
+		v.Payload = json.RawMessage(`{"id":"` + id.String() + `","updated_at":"danas"}`)
+		return v
+	}
+	for ime, x := range map[string]struct {
+		zamijenjena, ispravak ledger.Version
+		poslije               []ledger.Version // od najnovije
+		nestao                bool
+	}{
+		"izmjena ispred sata":             {verzija(30, 30, false), verzija(10, 10, false), nil, true},
+		"pa prijava":                      {verzija(30, 30, false), verzija(10, 10, false), []ledger.Version{verzija(40, 30, false)}, true},
+		"pa prijava sa starim podacima":   {verzija(30, 30, false), verzija(10, 10, false), []ledger.Version{verzija(40, 1, false)}, true},
+		"pa nova izmjena":                 {verzija(30, 30, false), verzija(10, 10, false), []ledger.Version{verzija(40, 40, false)}, false},
+		"pa brisanje":                     {verzija(30, 30, false), verzija(10, 10, false), []ledger.Version{verzija(40, 40, true)}, false},
+		"prijava ispred sata":             {verzija(30, 1, false), verzija(10, 10, false), nil, false},
+		"brisanje iza prijave":            {verzija(30, 1, false), verzija(10, 10, true), nil, true},
+		"brisanje iza prijave, pa druge":  {verzija(30, 1, false), verzija(10, 10, true), []ledger.Version{verzija(40, 1, false)}, true},
+		"brisanje iza izmjene":            {verzija(30, 30, false), verzija(10, 10, true), nil, true},
+		"vraćanje iza brisanja":           {verzija(30, 30, true), verzija(10, 10, false), nil, true},
+		"vraćanje iza dva brisanja":       {verzija(30, 30, true), verzija(10, 10, false), []ledger.Version{verzija(40, 30, true)}, false},
+		"oba brisanja":                    {verzija(30, 30, true), verzija(10, 10, true), nil, false},
+		"bez čitljivog vremena":           {necitljiva(30), verzija(10, 10, false), nil, true},
+		"bez čitljivog vremena, pa druga": {necitljiva(30), verzija(10, 10, false), []ledger.Version{necitljiva(40)}, false},
+	} {
+		x.ispravak.Supersedes = x.zamijenjena.VersionID
+		povijest := append(slices.Clone(x.poslije), x.zamijenjena, x.ispravak, verzija(0, 0, false))
+		if ima := nestaoIspravakRacuna(x.ispravak, povijest); ima != x.nestao {
+			t.Errorf("%s: nestao %v, a treba %v", ime, ima, x.nestao)
+		}
+		if nestaoIspravakRacuna(x.ispravak, povijest[len(povijest)-2:]) {
+			t.Errorf("%s: zamijenjene u knjizi nema, a ispravak je nestao", ime)
+		}
+	}
 }

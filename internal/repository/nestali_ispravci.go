@@ -112,8 +112,8 @@ func ponovljenoBrisanje(v ledger.Version) bool {
 // vrijedi kad je ono što v donosi već na površini
 func vidljivaUz(ctx context.Context, db *sql.DB, rec *ledger.Recorder, v ledger.Version) (vidljiva ledger.Version, vrijedi bool, err error) {
 	top, err := vazecaVerzija(ctx, rec, v.Entity, v.EntityID)
-	if err != nil || top.VersionID == v.VersionID {
-		return v, err == nil, err // o računu može odlučivati i sam ispravak
+	if err != nil {
+		return v, false, err
 	}
 	switch v.Entity {
 	case EntityVodocuvarski:

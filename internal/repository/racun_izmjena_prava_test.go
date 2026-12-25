@@ -5,6 +5,7 @@ package repository
 
 import (
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -114,13 +115,16 @@ func TestIspravakRacunaIspodPrijaveVrijedi(t *testing.T) {
 	ispravak.Supersedes = prijava.VersionID
 	primi(t, c, []ledger.Version{prijava, ispravak})
 	noviUpisAutora(t, c)
-	if broj := stupacRacuna(t, c, u.ID, "phone"); broj != telefon || nepregledanihNa(t, c) != 1 {
-		t.Fatalf("telefon %q, nepregledanih %d", broj, nepregledanihNa(t, c))
+	if broj := stupacRacuna(t, c, u.ID, "phone"); broj != telefon {
+		t.Fatalf("telefon %q", broj)
 	}
 	if n := nestaliNa(t, c); len(n) != 0 {
 		t.Errorf("na popisu %+v", n)
 	}
-	if n, err := OznaciPrazneIspravke(ctxRaz, c.db, c.rec); n != 1 || err != nil || nepregledanihNa(t, c) != 0 {
-		t.Errorf("označeno %d, čeka %d: %v", n, nepregledanihNa(t, c), err)
+	if n, err := c.rec.NepregledaniIspravci(ctxRaz); len(n) != 0 || err != nil {
+		t.Errorf("nepregledani %+v: %v", n, err)
+	}
+	if err := c.rec.OznaciPregledanim(ctxRaz, ispravak.VersionID, "Ana Anić"); !errors.Is(err, ledger.ErrNijeNestao) {
+		t.Errorf("oznaka pregledanog: %v", err)
 	}
 }

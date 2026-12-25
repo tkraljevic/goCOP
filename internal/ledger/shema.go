@@ -40,6 +40,7 @@ var (
 	poznatiEnt   = map[string]bool{}            // entiteti koje program zna; prazno znači sve
 	vremena      = map[string]VrijemeZapisa{}   // entiteti koji u sadržaju nose svoje vrijeme
 	prethodne    = map[string]Prethodna{}       // entitet → izbor prethodne verzije; bez upisa zadnja
+	nestali      = map[string]Nestao{}          // entitet → pravilo za nestao ispravak; bez upisa uvjet nestao
 )
 
 // VrijemeZapisa čita vrijeme koje verzija nosi u sadržaju; nulto kad ga nema
@@ -91,6 +92,36 @@ func izborPrethodne(entity string) Prethodna {
 	shemeMu.RLock()
 	defer shemeMu.RUnlock()
 	return prethodne[entity]
+}
+
+// Nestao javlja je li ispravak nestao, tj. pokazuje li zapis i dalje onu
+// izmjenu koju je ispravak u času pisanja zamijenio. Povijest su verzije
+// zapisa od najnovije prema najstarijoj.
+type Nestao func(ispravak Version, povijest []Version) bool
+
+// PostaviNestao zadaje pravilo za nestao ispravak entitetu kojem o zapisu ne
+// odlučuje uvijek zadnja verzija. Vrijedi za popis nestalih, oznaku
+// pregledanog i brisanje jedne verzije. Sažimanje i brisanje kanala i dalje
+// gledaju samo zadnju verziju, pa je pravilo za entitete koji se ne sažimaju
+// i ne idu u kanal koji se briše.
+func PostaviNestao(entity string, pravilo Nestao) {
+	shemeMu.Lock()
+	defer shemeMu.Unlock()
+	nestali[entity] = pravilo
+}
+
+func praviloNestalih(entity string) Nestao {
+	shemeMu.RLock()
+	defer shemeMu.RUnlock()
+	return nestali[entity]
+}
+
+// entitetiSPravilomNestalih su entiteti iz PostaviNestao, kao JSON za upit
+func entitetiSPravilomNestalih() string {
+	shemeMu.RLock()
+	defer shemeMu.RUnlock()
+	b, _ := json.Marshal(slices.Sorted(maps.Keys(nestali))) // imena su obični nizovi, Marshal ne pada
+	return string(b)
 }
 
 // PostaviShemu zadaje shemu entiteta. Podiže se samo kad stariji program

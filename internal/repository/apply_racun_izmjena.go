@@ -31,15 +31,23 @@ import (
 // je prije početka računanja vremena (godina 1), vrijedi vrijeme oznake.
 func vrijemeIzmjene(v ledger.Version) time.Time {
 	oznaka, _ := ledger.VrijemeOznake(v.VersionID)
-	var p struct {
-		UpdatedAt time.Time `json:"updated_at"`
-	}
-	err := json.Unmarshal(v.Payload, &p)
-	izmjena := p.UpdatedAt.Truncate(time.Millisecond) // kao u oznaci
-	if err != nil || !izmjena.After(time.Time{}) || izmjena.After(oznaka) {
+	izmjena := upisanoVrijemeIzmjene(v)
+	if !izmjena.After(time.Time{}) || izmjena.After(oznaka) {
 		return oznaka
 	}
 	return izmjena
+}
+
+// upisanoVrijemeIzmjene je updated_at iz sadržaja verzije računa, u
+// milisekundama kao u oznaci; nulto kad se ne da pročitati
+func upisanoVrijemeIzmjene(v ledger.Version) time.Time {
+	var p struct {
+		UpdatedAt time.Time `json:"updated_at"`
+	}
+	if json.Unmarshal(v.Payload, &p) != nil {
+		return time.Time{}
+	}
+	return p.UpdatedAt.Truncate(time.Millisecond)
 }
 
 // poIzmjeni dijeli verzije računa (redom oznaka) na one koje vrijede i
@@ -85,6 +93,32 @@ func init() {
 	ledger.PostaviPrethodnu(EntityUsers, func(povijest []ledger.Version) ledger.Version {
 		return vazeciRacun(sIstomOznakom(povijest))
 	})
+	ledger.PostaviNestao(EntityUsers, nestaoIspravakRacuna)
+}
+
+// nestaoIspravakRacuna javlja da ispravak računa ne vrijedi jer ga je
+// nadglasala verzija koju je zamijenio, a o računu još odlučuje ista izmjena:
+// ta verzija ili kasnija prijava na nju. Tako ispravak ostaje na popisu i
+// kad se osoba samo prijavi, a nije na njemu kad je ispred sata bila samo
+// prijava. Brisanje ispred drugog brisanja nije nestalo.
+func nestaoIspravakRacuna(ispravak ledger.Version, povijest []ledger.Version) bool {
+	povijest = sIstomOznakom(povijest)
+	i := slices.IndexFunc(povijest, func(v ledger.Version) bool { return v.VersionID == ispravak.Supersedes })
+	if i < 0 {
+		return false
+	}
+	zamijenjena := povijest[i]
+	if ispravak.Archived && zamijenjena.Archived || vazeciRacun([]ledger.Version{zamijenjena, ispravak}).VersionID != zamijenjena.VersionID {
+		return false
+	}
+	return istaIzmjenaRacuna(zamijenjena, vazeciRacun(povijest))
+}
+
+// istaIzmjenaRacuna: verzije su ista ili žive s istim vremenom izmjene u
+// sadržaju, pa se razlikuju samo po prijavi
+func istaIzmjenaRacuna(a, b ledger.Version) bool {
+	t := upisanoVrijemeIzmjene(a)
+	return a.VersionID == b.VersionID || !a.Archived && !b.Archived && !t.IsZero() && t.Equal(upisanoVrijemeIzmjene(b))
 }
 
 // vazecaVerzija je verzija koja odlučuje o zapisu: za račun zadnja prava
