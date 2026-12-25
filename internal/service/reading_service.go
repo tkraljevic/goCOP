@@ -608,6 +608,44 @@ func (s *ReadingService) Create(ctx context.Context, perms *models.UserPermissio
 	return s.repo.Create(ctx, rd)
 }
 
+func jeRucnoSVodostajem(rd *models.Reading) bool {
+	return rd != nil && rd.Source == models.ReadingSourceManual && rd.LevelCm != nil
+}
+
+// DrugoRucnoUIstojMinuti traži ranije ručno očitanje iste letve ili objekta u
+// istoj minuti koje ima drukčiji vodostaj od rd. Vraća nil kad takvog nema,
+// kad rd nije ručno s vodostajem ili kad se očitanja ne daju pročitati.
+func (s *ReadingService) DrugoRucnoUIstojMinuti(ctx context.Context, rd *models.Reading) *models.Reading {
+	if s == nil || s.repo == nil || !jeRucnoSVodostajem(rd) {
+		return nil
+	}
+	pocetak := rd.MeasuredAt.UTC().Truncate(time.Minute)
+	ocitanja, err := s.repo.List(ctx, repository.ReadingFilter{
+		StationID: rd.StationID, StructureID: rd.StructureID,
+		From: pocetak, To: pocetak.Add(time.Minute),
+	})
+	if err != nil {
+		if !errors.Is(err, context.Canceled) {
+			log.Printf("provjera drugog ručnog očitanja u istoj minuti: %v", err)
+		}
+		return nil
+	}
+	return drugoRucnoOcitanje(ocitanja, rd, pocetak)
+}
+
+func drugoRucnoOcitanje(ocitanja []models.Reading, rd *models.Reading, minuta time.Time) *models.Reading {
+	for i := range ocitanja {
+		r := &ocitanja[i]
+		if r.ID == rd.ID || !jeRucnoSVodostajem(r) {
+			continue
+		}
+		if *r.LevelCm != *rd.LevelCm && r.MeasuredAt.UTC().Truncate(time.Minute).Equal(minuta) {
+			return r
+		}
+	}
+	return nil
+}
+
 // pripremiNovo provjerava novo očitanje i dopunjuje tko ga je upisao. Pravo se
 // provjerava prije unosa, kao kod izmjene: tko nema pravo, ne dozna pravila
 // unosa.

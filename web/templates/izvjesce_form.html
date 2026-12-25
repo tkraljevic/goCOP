@@ -22,13 +22,13 @@
   a uz izvješće piše tko ga je mijenjao. Spremanje bez promjene ostavlja ga predanim.</div>
 {{else if .Izvjesce.BiloPredano}}<div class="alert alert-warning">{{icon "triangle-alert"}} Izvješće je nacrt: {{.Izvjesce.OpisPredaje "u podcentar" "2.1.2006. 15:04"}}.</div>{{end}}
 
-<form class="izvjesce-obrazac izv-obrazac" method="POST" action="{{if .IsEdit}}/izvjesca/{{.Izvjesce.ID}}{{else}}/izvjesca{{end}}">
+<form class="izvjesce-obrazac izv-obrazac" method="POST" action="{{if .IsEdit}}/izvjesca/{{.Izvjesce.ID}}{{else}}/izvjesca{{end}}"{{if .VratiUpisano}} data-upisano="1"{{end}}>
   <section class="list-kartica">
     <h2>Za dan i dionicu</h2>
     <div class="izv-mreza izv-mreza-2">
       <div class="form-group">
         <label class="form-label" for="dan">Za dan *</label>
-        <input type="date" id="dan" name="dan" class="form-control" value="{{.Izvjesce.Dan.Format "2006-01-02"}}" max="{{.Danas}}" required{{if .IsEdit}} readonly{{end}}>
+        <input type="date" id="dan" name="dan" class="form-control" value="{{.Izvjesce.Dan.Format "2006-01-02"}}" max="{{.Danas}}" required{{if .IsEdit}} readonly{{else}} autocomplete="off"{{end}}>
       </div>
       <div class="form-group">
         <label class="form-label" for="dionica">Dionica *</label>
@@ -36,7 +36,7 @@
         <input type="hidden" name="dionica" value="{{.Dionica.Code}}">
         <input type="text" class="form-control" value="{{.Dionica.Code}} · {{.Dionica.EffectiveDescription}}" disabled>
         {{else}}
-        <select id="dionica" name="dionica" class="form-control" required onchange="odziv.idi('/izvjesca/novo?dionica='+encodeURIComponent(this.value)+'&dan='+encodeURIComponent(document.getElementById('dan').value))">
+        <select id="dionica" name="dionica" class="form-control" required autocomplete="off">
           {{range .Dionice}}<option value="{{.Code}}"{{if eq .Code $.Dionica.Code}} selected{{end}}>{{.Code}} · {{.EffectiveDescription}}</option>{{end}}
         </select>
         {{end}}
@@ -172,3 +172,5 @@
   </div>
 </form>
 {{end}}
+
+{{define "scripts"}}{{if not .IsEdit}}<script src="{{statika "js/izvjesce-form.js"}}" defer></script>{{end}}{{end}}
