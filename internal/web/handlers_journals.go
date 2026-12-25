@@ -906,7 +906,7 @@ func uvjetiIzObrasca(r *http.Request, sh *models.JournalSheet) (models.JournalSh
 	prilikeObrasca(r, &upd)
 	var dirani bool
 	upd.WaterLevels, dirani = vodostajiObrasca(r, sh.WaterLevels)
-	upd.Rating, _ = strconv.Atoi(r.FormValue("rating"))
+	upd.Rating, _ = strconv.Atoi(r.FormValue("rating")) // prazno ili nečitljiv broj znači neocijenjeno (0)
 	upd.RatingNote = strings.TrimSpace(r.FormValue("rating_note"))
 	if r.FormValue("weather_edited") == "1" {
 		upd.WeatherSource = "RUČNO"

@@ -478,3 +478,32 @@ func TestNeispravnePrilikeNeBrisuStareVrijednosti(t *testing.T) {
 		})
 	}
 }
+
+// uvjetiIzObrasca: prazna ili nečitljiva ocjena znači neocijenjeno (0), a
+// brojčana se prenosi bez promjene.
+func TestUvjetiIzObrascaOcjena(t *testing.T) {
+	sh := &models.JournalSheet{Rating: 2}
+	for _, s := range []struct {
+		unos string
+		zeli int
+	}{
+		{"", 0},
+		{"0", 0},
+		{"3", 3},
+		{"abc", 0},
+	} {
+		v := url.Values{"rating": {s.unos}}
+		r := httptest.NewRequest(http.MethodPost, "/uvjeti", strings.NewReader(v.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if err := r.ParseForm(); err != nil {
+			t.Fatal(err)
+		}
+		upd, _, err := uvjetiIzObrasca(r, sh)
+		if err != nil {
+			t.Fatalf("rating=%q: neočekivana greška: %v", s.unos, err)
+		}
+		if upd.Rating != s.zeli {
+			t.Errorf("rating=%q: dobiveno %d, želim %d", s.unos, upd.Rating, s.zeli)
+		}
+	}
+}

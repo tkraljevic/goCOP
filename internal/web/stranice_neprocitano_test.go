@@ -145,6 +145,15 @@ func TestCetiriStraniceKazuStoNijeProcitano(t *testing.T) {
 		ocekuj(t, "općina normalno", zovi("/territories/municipalities/901"),
 			[]string{"Općina Probnik", "Nema upisanih naselja.", "Za ovu županiju nije upisana nijedna služba."}, []string{pNaselja, pSluzbeOpc})
 
+		// Nepostojeća općina vraća 404
+		rNema := httptest.NewRequest(http.MethodGet, "/territories/municipalities/999999", nil)
+		rNema = rNema.WithContext(context.WithValue(context.WithValue(rNema.Context(), contextKeyUser, u), contextKeyPerms, perms))
+		wNema := httptest.NewRecorder()
+		mux.ServeHTTP(wNema, rNema)
+		if wNema.Code != http.StatusNotFound {
+			t.Errorf("nepostojeća općina: %d, želim 404", wNema.Code)
+		}
+
 		// Službe nedostupne
 		if _, err := baza.Exec(`ALTER TABLE sluzbe RENAME TO sluzbe_nema`); err != nil {
 			t.Fatal(err)

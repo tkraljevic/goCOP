@@ -323,4 +323,19 @@ func TestNovaLetvaPoslanaDvaput(t *testing.T) {
 		strings.Contains(wJSON.Body.String(), "UNIQUE") {
 		t.Errorf("JSON dupli unos: %d %s", wJSON.Code, wJSON.Body.String())
 	}
+
+	// postojecaLetvaObrasca vraća nil kad je parametar neispravan UUID ili čitanje iz baze ne uspije
+	podaci := StationPageData{ErrorMessage: "Letva već postoji."}
+	rKrivi := httptest.NewRequest(http.MethodGet, "/stations/new?postojeca=nije-uuid", nil)
+	rKrivi = rKrivi.WithContext(context.WithValue(rKrivi.Context(), contextKeyModules, models.Visibility{models.ModuleRegisters: true}))
+	if got := h.postojecaLetvaObrasca(rKrivi, podaci); got != nil {
+		t.Errorf("neispravan UUID u postojeca: %+v", got)
+	}
+	ctxPrekinut, prekini := context.WithCancel(context.Background())
+	prekini()
+	rPad := httptest.NewRequest(http.MethodGet, "/stations/new?postojeca="+prva.ID.String(), nil)
+	rPad = rPad.WithContext(context.WithValue(ctxPrekinut, contextKeyModules, models.Visibility{models.ModuleRegisters: true}))
+	if got := h.postojecaLetvaObrasca(rPad, podaci); got != nil {
+		t.Errorf("greška baze u postojecaLetvaObrasca: %+v", got)
+	}
 }
