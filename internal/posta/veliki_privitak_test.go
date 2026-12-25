@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/iotest"
+	"time"
 )
 
 // Privitak do 50 MB stigne cijeli, i kad ga poslužitelj prelomi u retke, a za
@@ -331,4 +332,38 @@ func TestSpremnikVelicinaPrivitaka(t *testing.T) {
 	if s.velicina("prvi") != 0 || len(s.poID) != maxZapamcenihVelicina {
 		t.Errorf("izbacivanje najstarijih: prvi=%d len=%d", s.velicina("prvi"), len(s.poID))
 	}
+}
+
+// zauzmiMjestoPrivitka vraća grešku konteksta kad je kontekst već prekinut ili
+// istekne dok čeka zauzeto mjesto, a puštanjem mjesta dopušta sljedećem.
+func TestZauzmiMjestoPrivitka(t *testing.T) {
+	otpusti, err := zauzmiMjestoPrivitka(context.Background())
+	if err != nil || otpusti == nil {
+		t.Fatalf("prvo zauzimanje: %v", err)
+	}
+	defer func() {
+		if otpusti != nil {
+			otpusti()
+		}
+	}()
+
+	ctxPrekinut, prekini := context.WithCancel(context.Background())
+	prekini()
+	if _, err := zauzmiMjestoPrivitka(ctxPrekinut); !errors.Is(err, context.Canceled) {
+		t.Errorf("već prekinut kontekst: %v, želim context.Canceled", err)
+	}
+
+	ctxRok, gotovo := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer gotovo()
+	if _, err := zauzmiMjestoPrivitka(ctxRok); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("istek dok čeka zauzeto mjesto: %v, želim context.DeadlineExceeded", err)
+	}
+
+	otpusti()
+	otpusti = nil
+	drugo, err := zauzmiMjestoPrivitka(context.Background())
+	if err != nil || drugo == nil {
+		t.Fatalf("nakon oslobađanja: %v", err)
+	}
+	drugo()
 }

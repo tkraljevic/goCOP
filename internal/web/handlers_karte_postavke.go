@@ -73,7 +73,12 @@ func (h *AktiHandler) ShowPostavkeKarte(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	p, neprocitane := procitajKarteZaStranicu(r.Context(), s)
-	k := s.KartaBezInterneta(r.Context())
+	k, err := s.KartaBezInterneta(r.Context())
+	if err != nil {
+		log.Printf("stranica Karte: opis karte bez interneta nije pročitan: %v", err)
+		k = models.VektorskaKartaPrograma()
+		neprocitane = true
+	}
 	glavna := models.TemaPrograma().Svijetla.Popunjeno(models.ZadanaSvijetla, true).Glavna
 	d := PostavkeKarteData{CurrentUser: u, Permissions: perms, ActiveNav: "admin", ViewAsBanner: viewBanner(r),
 		SuccessMessage: base.SuccessMessage, ErrorMessage: base.ErrorMessage,

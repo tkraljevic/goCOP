@@ -1990,10 +1990,14 @@ func (s *AktService) SpremiPostavkeKarte(ctx context.Context, perms *models.User
 	return nil
 }
 
-// KartaBezInterneta vraća opis zadane karte bez interneta, nil kad je nema
-func (s *AktService) KartaBezInterneta(ctx context.Context) *models.VektorskaKarta {
-	v, _ := s.repo.GetPostavka(ctx, repository.PostavkaKartaBezInterneta) // bez zapisa ili baze karte nema
-	return models.CitajVektorskuKartu(v)
+// KartaBezInterneta vraća opis zadane karte bez interneta, nil kad je nema,
+// ili grešku kad se postavka ne da pročitati iz baze.
+func (s *AktService) KartaBezInterneta(ctx context.Context) (*models.VektorskaKarta, error) {
+	v, err := s.repo.GetPostavka(ctx, repository.PostavkaKartaBezInterneta)
+	if err != nil {
+		return nil, err
+	}
+	return models.CitajVektorskuKartu(v), nil
 }
 
 // SpremiKartuBezInterneta sprema opis zadane karte bez interneta; smije samo

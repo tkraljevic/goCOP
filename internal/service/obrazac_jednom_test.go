@@ -364,6 +364,17 @@ func TestZadatakIzIstogObrasca(t *testing.T) {
 	if opisZadatka(nil) != "" {
 		t.Error("opisZadatka(nil) mora biti prazan")
 	}
+
+	// Kad zadatak pod oznakom nije u bazi vraća ErrObrazacVecUpisan, a greška čitanja baze se vraća izravno
+	if got, vec, err := o.vs.vecZadanZadatak(ctx, &models.Zadatak{ID: uuid.NewString(), Tekst: "nema ga"}); got != nil || vec || !errors.Is(err, ErrObrazacVecUpisan) {
+		t.Errorf("nepostojeći zadatak: got=%v vec=%v err=%v", got, vec, err)
+	}
+	if _, err := o.baza.Exec(`ALTER TABLE vodocuvarski_zadaci RENAME TO vodocuvarski_zadaci_nema`); err != nil {
+		t.Fatal(err)
+	}
+	if got, vec, err := o.vs.vecZadanZadatak(ctx, &models.Zadatak{ID: uuid.NewString()}); got != nil || vec || err == nil || errors.Is(err, ErrObrazacVecUpisan) {
+		t.Errorf("greška čitanja zadatka iz baze: got=%v vec=%v err=%v", got, vec, err)
+	}
 }
 
 // Bilješka rukovoditelja iz istog obrasca upiše se jednom i kad stigne u isti

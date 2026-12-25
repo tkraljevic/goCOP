@@ -129,4 +129,19 @@ func TestUpisiNovuLetvuSudar(t *testing.T) {
 	if !errors.Is(err, ErrPostajaVecPostoji) || !errors.As(err, &postoji) || postoji.Postaja == nil || postoji.Postaja.ID != prva.ID {
 		t.Fatalf("sudar u bazi: %T %v", err, err)
 	}
+
+	// Kad se postojeća letva ne da pročitati iz baze (neispravan UUID u retku),
+	// ProvjeriNovuSifru vraća grešku čitanja, a upisiNovuLetvu ipak vraća
+	// GreskaPostajaPostoji sa šifrom bez pokazivača na postaju.
+	if _, err := database.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at) VALUES ('neispravan-uuid', 'vrba-ostecena', 'Vrba Oštećena', '2026-01-01', '2026-01-01')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ProvjeriNovuSifru(ctx, &models.Station{Code: "vrba-ostecena", Name: "Vrba Oštećena"}); err == nil || errors.Is(err, ErrPostajaVecPostoji) {
+		t.Errorf("ProvjeriNovuSifru uz nečitljiv redak: %v", err)
+	}
+	err = svc.upisiNovuLetvu(ctx, &models.Station{Code: "vrba-ostecena", Name: "Vrba Oštećena"})
+	var postojiBez *GreskaPostajaPostoji
+	if !errors.Is(err, ErrPostajaVecPostoji) || !errors.As(err, &postojiBez) || postojiBez.Postaja != nil || postojiBez.Sifra != "vrba-ostecena" {
+		t.Errorf("upisiNovuLetvu kad GetStationByCode padne: %T %v", err, err)
+	}
 }

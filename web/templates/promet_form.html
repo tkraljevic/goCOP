@@ -37,7 +37,7 @@
     <div class="form-row">
       <div class="form-group">
         <label class="form-label" for="datum">Datum *</label>
-        <input type="date" id="datum" name="datum" class="form-control" value="{{$z.Datum.Format "2006-01-02"}}" max="{{.Danas}}" required{{if not .ZakljucenaInventura.IsZero}} data-inventura="{{.ZakljucenaInventura.Format "2006-01-02"}}"{{end}} onchange="pokaziInventuru()">
+        <input type="date" id="datum" name="datum" class="form-control" value="{{$z.Datum.Format "2006-01-02"}}" max="{{.Danas}}"{{if not .VratiUpisano}} data-zadano="{{$z.Datum.Format "2006-01-02"}}"{{end}} required{{if not .ZakljucenaInventura.IsZero}} data-inventura="{{.ZakljucenaInventura.Format "2006-01-02"}}"{{end}} onchange="pokaziInventuru()">
       </div>
       <div class="form-group">
         <label class="form-label" for="sredstvo">Sredstvo *</label>
