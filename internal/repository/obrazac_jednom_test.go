@@ -210,6 +210,23 @@ func TestUpisNaListIzObrascaJednom(t *testing.T) {
 	if spojeni := spojiUpise([]models.UpisRukovoditelja{upis1}, []models.UpisRukovoditelja{upis2}); len(spojeni) != 1 {
 		t.Errorf("spajanje s istom oznakom: %+v", spojeni)
 	}
+	// Starija verzija programa list spremi bez oznake: i to je isti upis, a
+	// drugi upis u istom trenutku nije
+	bezOznake, drugo := upis1, upis1
+	bezOznake.Oznaka, drugo.Oznaka, drugo.Tekst = "", "", "obići ustavu"
+	jedan := []models.UpisRukovoditelja{upis1}
+	for ime, spojeni := range map[string][]models.UpisRukovoditelja{
+		"bez oznake poslije":    spojiUpise(jedan, []models.UpisRukovoditelja{bezOznake}),
+		"bez oznake prije":      spojiUpise([]models.UpisRukovoditelja{bezOznake}, jedan),
+		"bez oznake pa kasnije": spojiUpise([]models.UpisRukovoditelja{bezOznake}, []models.UpisRukovoditelja{upis1, upis2}),
+	} {
+		if len(spojeni) != 1 {
+			t.Errorf("%s: %+v", ime, spojeni)
+		}
+	}
+	if spojeni := spojiUpise(jedan, []models.UpisRukovoditelja{bezOznake, drugo}); len(spojeni) != 2 {
+		t.Errorf("drugi upis se izgubio: %+v", spojeni)
+	}
 	// Predani list također prima upis jednom
 	sad := u2026(10, 9, 15, 0)
 	l1.PredanoAt = &sad
