@@ -10392,8 +10392,10 @@ table.cop-tablica { border-collapse: separate; border-spacing: 0 8px; }
 }
 @media (max-width: 599px) {
   .dio-glava { flex-direction: column; align-items: stretch; }
-  .dio-glava .page-actions { display: flex; flex-wrap: wrap; gap: 0 16px; }
-  .dio-glava .btn-primary { flex: 1 0 100%; order: -1; min-height: 48px; }
+  .dio-glava .page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+  .dio-glava .page-actions > .btn-primary { flex: 1 0 100%; order: -1; min-height: 48px; }
+  .dio-glava .prikaz-preklopnik { max-width: 100%; margin: 4px 0; }
+  .dio-glava .prikaz-preklopnik .btn { flex: 0 1 auto; order: 0; min-height: 44px; white-space: nowrap; }
   .dio-glava .btn-link { min-height: 48px; padding-inline: 0; }
   .dio-okvir { padding: 0; border: 0; background: none; }
   table.dio-tablica.kartice-na-mobitelu tr {

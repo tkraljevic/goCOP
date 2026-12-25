@@ -1,6 +1,7 @@
 package web
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -37,5 +38,44 @@ func TestTeritorijPopisOpcinaKaoTablica(t *testing.T) {
 				t.Errorf("admin=%v: popis pokazuje %q", admin, osobno)
 			}
 		}
+	}
+}
+
+// Na stranici Teritorij oba gumba preklopnika (Popis i Karta) moraju biti u
+// iscrtanom predlošku, a pravilo za uski zaslon (.dio-glava) ne smije širiti
+// aktivni .btn-primary unutar .prikaz-preklopnik na 100 % i time odrezati drugi gumb.
+func TestTeritorijPreklopnikNaUskomZaslonu(t *testing.T) {
+	for _, nacin := range []string{"list", "map"} {
+		html := iscrtajStranicu(t, "territories.html", TerritoriesPageData{
+			Permissions: &models.UserPermissions{},
+			ViewMode:    nacin,
+			ListURL:     "/territories",
+			MapURL:      "/territories?view=map",
+		})
+		for _, mora := range []string{
+			`<div class="prikaz-preklopnik">`,
+			`href="/territories"`,
+			`Popis</a>`,
+			`href="/territories?view=map"`,
+			`Karta</a>`,
+		} {
+			if !strings.Contains(html, mora) {
+				t.Errorf("prikaz %q: u iscrtanoj stranici nedostaje %q", nacin, mora)
+			}
+		}
+	}
+	cssBytes, err := os.ReadFile("../../web/static/css/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(cssBytes)
+	if strings.Contains(css, ".dio-glava .btn-primary {") {
+		t.Error("stilovi i dalje sadrže široko pravilo .dio-glava .btn-primary koje unutar .prikaz-preklopnik gura drugi gumb izvan ruba")
+	}
+	if !strings.Contains(css, ".dio-glava .page-actions > .btn-primary {") {
+		t.Error("u stilovima nedostaje ograničeno pravilo .dio-glava .page-actions > .btn-primary")
+	}
+	if !strings.Contains(css, ".dio-glava .prikaz-preklopnik .btn {") {
+		t.Error("u stilovima nedostaje pravilo za gumbe preklopnika .dio-glava .prikaz-preklopnik .btn na uskom zaslonu")
 	}
 }
