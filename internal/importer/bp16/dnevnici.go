@@ -3,6 +3,8 @@ package bp16
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"gocop/internal/db"
@@ -15,6 +17,7 @@ import (
 type postojeciDnevnik struct {
 	dnevnik   *models.Journal // nil kad ga još nema
 	listovi   map[string]bool
+	potvrdeni map[string]int // broj lista koji su potvrdili i izvođač i nadzor
 	upisi     map[string]models.JournalEntry
 	brojLista int // najveći zauzeti broj lista
 	brojUpisa int // najveći zauzeti broj upisa
@@ -22,7 +25,7 @@ type postojeciDnevnik struct {
 
 // citajDnevnik čita dnevnik s brojevima i oznakama listova i upisa
 func citajDnevnik(ctx context.Context, repo *repository.JournalRepository, id string) (postojeciDnevnik, error) {
-	p := postojeciDnevnik{listovi: map[string]bool{}, upisi: map[string]models.JournalEntry{}}
+	p := postojeciDnevnik{listovi: map[string]bool{}, potvrdeni: map[string]int{}, upisi: map[string]models.JournalEntry{}}
 	var err error
 	if p.dnevnik, err = repo.GetJournal(ctx, id); err != nil {
 		return p, fmt.Errorf("čitanje dnevnika: %w", err)
@@ -33,6 +36,9 @@ func citajDnevnik(ctx context.Context, repo *repository.JournalRepository, id st
 	}
 	for _, l := range listovi {
 		p.listovi[l.ID], p.brojLista = true, max(p.brojLista, l.Number)
+		if l.IsConfirmed() {
+			p.potvrdeni[l.ID] = l.Number
+		}
 	}
 	upisi, err := repo.EntriesForJournal(ctx, id)
 	if err != nil {
@@ -159,6 +165,12 @@ func (u *uvozDnevnika) osigurajList() error {
 	return u.spremiUpis(&napomena)
 }
 
+// preskoci javlja da zapis evidencije ne treba upisati: već je u dnevniku ili
+// bi išao na potvrđen list
+func (u *uvozDnevnika) preskoci(id string, r evRow) bool {
+	return u.vecPostoji(id, r) || u.naPotvrdenList(r)
+}
+
 // vecPostoji javlja je li upis evidencije već u dnevniku, broji ga i zapiše
 // po čemu se razlikuje od evidencije
 func (u *uvozDnevnika) vecPostoji(id string, r evRow) bool {
@@ -175,6 +187,50 @@ func (u *uvozDnevnika) vecPostoji(id string, r evRow) bool {
 		u.rep.Razlike = append(u.rep.Razlike, fmt.Sprintf("%s, upis %d (u BP16 zapis %d od %s): %s", u.dnevnik.Title, e.Number, r.ID, r.Datum, razlika))
 	}
 	return true
+}
+
+// potvrdenList je list s potvrdom izvođača i nadzora i zapisi evidencije koji
+// zato na njega nisu dodani
+type potvrdenList struct {
+	list, opis string
+	zapisi     []string
+}
+
+// naPotvrdenList javlja da bi zapis išao na list koji su potvrdile obje
+// strane. Takav se list više ne mijenja, pa se zapis ne upisuje, nego
+// nabroji.
+func (u *uvozDnevnika) naPotvrdenList(r evRow) bool {
+	broj, potvrden := u.postoji.potvrdeni[u.list.ID]
+	if !potvrden {
+		return false
+	}
+	p := u.rep.potvrdeni
+	if len(p) == 0 || p[len(p)-1].list != u.list.ID { // zapisi istog lista idu jedan za drugim
+		p = append(p, potvrdenList{list: u.list.ID, opis: fmt.Sprintf("%s, %s, list %d", u.dnevnik.Title, u.list.Date.In(models.Zagreb).Format("2. 1. 2006."), broj)})
+	}
+	zadnji := &p[len(p)-1]
+	zadnji.zapisi = append(zadnji.zapisi, strconv.Itoa(r.ID))
+	u.rep.potvrdeni = p
+	return true
+}
+
+// naPotvrdenima je koliko zapisa nije dodano jer im je list potvrđen
+func (r JournalReport) naPotvrdenima() int {
+	n := 0
+	for _, p := range r.potvrdeni {
+		n += len(p.zapisi)
+	}
+	return n
+}
+
+// PotvrdeniListovi nabraja potvrđene listove s brojem upisa koji na njih nisu
+// dodani i oznakama tih zapisa u BP16
+func (r JournalReport) PotvrdeniListovi() []string {
+	out := make([]string, 0, len(r.potvrdeni))
+	for _, p := range r.potvrdeni {
+		out = append(out, fmt.Sprintf("%s: %d (u BP16 zapis %s)", p.opis, len(p.zapisi), strings.Join(p.zapisi, ", ")))
+	}
+	return out
 }
 
 // dodaj upisuje nov upis na otvoreni list
@@ -202,5 +258,5 @@ func (r JournalReport) opisPostojeceg() string {
 		s += fmt.Sprintf("; već postoji i ostaje kakvo jest: %d dnevnika, %d listova, %d upisa",
 			r.PostojiDnevnika, r.PostojiListova, r.PostojiUpisa)
 	}
-	return s + akoIma(tekstRazlika, len(r.Razlike))
+	return s + akoIma(tekstRazlika, len(r.Razlike)) + akoIma(", upisa koji nisu dodani jer je list potvrđen %d", r.naPotvrdenima())
 }

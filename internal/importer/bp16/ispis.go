@@ -115,6 +115,7 @@ func (r JournalReport) Ispis() string {
 	popis(&b, "Nova lokacija", r.NewLocations)
 	popis(&b, "Obrisano u goCOP-u, ne vraća se", r.Obrisano)
 	popis(&b, "Uvezeno prije, u goCOP-u ostaje kako jest", prvih(r.Razlike))
+	popis(&b, "List su potvrdili izvođač i nadzor, upisi nisu dodani", prvih(r.PotvrdeniListovi()))
 	if r.NoUser > 0 {
 		popis(&b, "Upisa bez poznatog upisivača", []string{strconv.Itoa(r.NoUser)})
 	}

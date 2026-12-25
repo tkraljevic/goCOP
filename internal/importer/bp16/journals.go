@@ -107,6 +107,9 @@ type JournalReport struct {
 	// Razlike preneseni upisi koji se razlikuju od evidencije
 	Obrisano []string
 	Razlike  []string
+	// potvrdeni su listovi koje su potvrdili izvođač i nadzor, sa zapisima
+	// koji na njih nisu dodani (PotvrdeniListovi)
+	potvrdeni []potvrdenList
 }
 
 // Summary sažima izvješće u jedan redak
@@ -495,7 +498,7 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 				}
 				// postojeći upis se ne dira, a zauzima mjesto na svom listu
 				entryID := oznakaUpisa(prog.collection, r.ID)
-				if u.vecPostoji(entryID, r) {
+				if u.preskoci(entryID, r) {
 					continue
 				}
 				if side == models.EntrySideSupervisor {

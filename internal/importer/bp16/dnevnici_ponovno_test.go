@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gocop/internal/db"
 	"gocop/internal/models"
@@ -155,6 +156,57 @@ func TestUvozDijelaGodineNastavljaBrojeve(t *testing.T) {
 		}
 		if r := razdobljeDnevnika(t, deps); r != s.razdoblje {
 			t.Errorf("%v: razdoblje %s", s.dani, r)
+		}
+	}
+}
+
+// Na list koji su potvrdili i izvođač i nadzor uvoz ne dodaje upise, nego ih
+// nabroji. Prije ih je dodao bez riječi, pa je potvrđen list nosio upis koji
+// nitko nije potvrdio.
+func TestUvozNeDiraPotvrdenList(t *testing.T) {
+	baza, deps := bazaDnevnika(t)
+	ctx := context.Background()
+	if _, err := RunJournals(ctx, radovi("1-10", "2-5"), deps); err != nil {
+		t.Fatal(err)
+	}
+	listovi, err := deps.Journals.ListSheets(ctx, dnevnik2025())
+	if err != nil || len(listovi) != 2 {
+		t.Fatalf("%d listova, %v", len(listovi), err)
+	}
+	// list od 10. 1. potvrdile su obje strane, a od 5. 2. samo izvođač
+	sada := time.Now().UTC()
+	for i := range listovi {
+		listovi[i].ContractorConfirmedBy, listovi[i].ContractorConfirmedAt = "Pero Perić", &sada
+		if listovi[i].Number == 1 {
+			listovi[i].SupervisorConfirmedBy, listovi[i].SupervisorConfirmedAt = "Iva Ivić", &sada
+		}
+		if err := deps.Journals.SaveSheet(ctx, &listovi[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src := radovi("1-10", "2-5")
+	src.zbirke["a02_evidencija_radova"] = append(src.zbirke["a02_evidencija_radova"], raw(
+		`{"id":901,"datum":"2025-01-10","upis":"Naknadno 1","user_created":"u-izv"}`,
+		`{"id":902,"datum":"2025-01-10","upis":"Naknadno 2","user_created":"u-izv","naziv_vode":16}`,
+		`{"id":903,"datum":"2025-02-05","upis":"Naknadno 3","user_created":"u-izv"}`)...)
+	prije := brojVerzija(t, baza)
+	for _, suho := range []bool{true, false} {
+		deps.DryRun = suho
+		rep, err := RunJournals(ctx, src, deps)
+		if err != nil || rep.Entries != 1 || rep.PostojiUpisa != 2 || len(rep.NewLocations) != 0 || rep.Unmatched != 1 {
+			t.Fatalf("suho %v: %+v, %v", suho, rep, err)
+		}
+		if !strings.Contains(rep.Summary(), "upisa koji nisu dodani jer je list potvrđen 2") ||
+			!strings.Contains(rep.Ispis(), "\nList su potvrdili izvođač i nadzor, upisi nisu dodani: A.02. Kanali I. i II. reda — rekonstrukcija 2025., 10. 1. 2025., list 1: 2 (u BP16 zapis 901, 902)\n") {
+			t.Errorf("suho %v: %s", suho, rep.Ispis())
+		}
+	}
+	if n := brojVerzija(t, baza); n != prije+1 {
+		t.Errorf("napisano je %d verzija, a dodan je jedan upis", n-prije)
+	}
+	for _, l := range listovi {
+		if n := len(upisiLista(t, deps, l.ID)); n != l.Number+1 { // napomena, izvorni upis i, na drugom listu, naknadni
+			t.Errorf("list %d ima %d upisa", l.Number, n)
 		}
 	}
 }
