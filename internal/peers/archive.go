@@ -139,7 +139,7 @@ func verzijaIzArhive(redak interface{ Scan(...any) error }) (ledger.Version, err
 }
 
 // verzijeIzArhive čita sve retke arhive, zatvori ih i u poKanalima zbroji
-// verzije svakog kanala
+// verzije svakog kanala. Čitanje koje stane prije zadnjeg retka je greška.
 func verzijeIzArhive(redci *sql.Rows, poKanalima map[string]int) ([]ledger.Version, error) {
 	defer func() { _ = redci.Close() }() // samo čitanje
 	var versions []ledger.Version
@@ -150,6 +150,9 @@ func verzijeIzArhive(redci *sql.Rows, poKanalima map[string]int) ([]ledger.Versi
 		}
 		versions = append(versions, v)
 		poKanalima[v.Channel]++
+	}
+	if err := redci.Err(); err != nil {
+		return nil, fmt.Errorf("arhiva nije uvezena: datoteka se ne da pročitati do kraja i vjerojatno nije cijela; kopiraj je ili izvezi ponovno (%w)", err)
 	}
 	return versions, nil
 }
