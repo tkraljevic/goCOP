@@ -71,3 +71,39 @@ func TestLetvaSDrugomOznakomSustavaSeSprema(t *testing.T) {
 		t.Errorf("izmjena nije spremljena: prag %+v, širina %v", st.Prep, st.Latitude)
 	}
 }
+
+// Historijat kote nule ne prima novu nepoznatu oznaku visinskog sustava, dok
+// zatečena druga oznaka u historijatu i dalje prolazi pri spremanju.
+func TestHistorijatOdbijaNepoznatSustav(t *testing.T) {
+	l := novaLetvaSPravima(t)
+	h := NewStationsHandler(l.stations, nil)
+	id := l.letva.ID.String()
+
+	w := httptest.NewRecorder()
+	h.HandleUpdateStationAPI(w, jsonZahtjev(t, "/api/stations/update", map[string]string{
+		"id": id, "obrazac": obrazacHistorijat,
+		"zero_datum_history": `[{"valid_from":"2001-01-01","datum":"80,5","system":"Jadran"}]`,
+	}, sDioniceLetve()))
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "visinski sustav") {
+		t.Errorf("novi nepoznati sustav u historijatu: %d %s", w.Code, w.Body.String())
+	}
+
+	kota := 80.5
+	zatecena := l.ucitaj(t)
+	zatecena.ZeroDatumHistory = []models.ZeroDatumChange{{ValidFrom: "1995-01-01", Datum: &kota, System: "Jadran"}}
+	if err := l.stationRepo.UpdateStation(t.Context(), zatecena); err != nil {
+		t.Fatal(err)
+	}
+	w = httptest.NewRecorder()
+	h.HandleUpdateStationAPI(w, jsonZahtjev(t, "/api/stations/update", map[string]string{
+		"id": id, "obrazac": obrazacHistorijat,
+		"zero_datum_history": `[{"valid_from":"1995-01-01","datum":"80,5","system":"Jadran"},{"valid_from":"2020-01-01","datum":"80,2","system":"hvrs71"}]`,
+	}, sDioniceLetve()))
+	if w.Code != http.StatusOK {
+		t.Fatalf("zatečeni sustav u historijatu: %d %s", w.Code, w.Body.String())
+	}
+	st := l.ucitaj(t)
+	if len(st.ZeroDatumHistory) != 2 || st.ZeroDatumHistory[0].System != "Jadran" || st.ZeroDatumHistory[1].System != models.ZeroDatumSystemNew {
+		t.Errorf("spremljeni historijat: %+v", st.ZeroDatumHistory)
+	}
+}

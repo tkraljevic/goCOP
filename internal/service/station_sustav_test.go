@@ -54,3 +54,49 @@ func TestOznakaVisinskogSustava(t *testing.T) {
 		}
 	}
 }
+
+// Povijest kote nule prima samo poznate oznake visinskog sustava (ili prazno),
+// a zatečena druga oznaka ostaje dok se ne promijeni.
+func TestOznakaSustavaPovijestiKote(t *testing.T) {
+	const trst, hvrs = models.ZeroDatumSystemOld, models.ZeroDatumSystemNew
+	kota := 80.5
+	red := func(s string) models.ZeroDatumChange {
+		return models.ZeroDatumChange{ValidFrom: "2001-01-01", Datum: &kota, System: s}
+	}
+	for _, slucaj := range []struct {
+		opis     string
+		stari    []models.ZeroDatumChange
+		novi     []models.ZeroDatumChange
+		zeli     []string
+		odbijeno bool
+	}{
+		{opis: "poznate i prazno", novi: []models.ZeroDatumChange{red(" Trst "), red("hvrs71"), red("")}, zeli: []string{trst, hvrs, ""}},
+		{opis: "nova nepoznata", novi: []models.ZeroDatumChange{red("Jadran")}, odbijeno: true},
+		{opis: "oznaka HTML-a", novi: []models.ZeroDatumChange{red(`<img src=x>`)}, odbijeno: true},
+		{opis: "zatečena ostaje uz novi poznati redak", stari: []models.ZeroDatumChange{red("Jadran")},
+			novi: []models.ZeroDatumChange{red("Jadran"), red("hvrs71")}, zeli: []string{"Jadran", hvrs}},
+		{opis: "zatečena se ispravlja u poznatu", stari: []models.ZeroDatumChange{red("Jadran")},
+			novi: []models.ZeroDatumChange{red("trst")}, zeli: []string{trst}},
+		{opis: "zatečena se ne umnožava", stari: []models.ZeroDatumChange{red("Jadran")},
+			novi: []models.ZeroDatumChange{red("Jadran"), red("Jadran")}, odbijeno: true},
+		{opis: "zatečena se ne mijenja u drugu nepoznatu", stari: []models.ZeroDatumChange{red("Jadran")},
+			novi: []models.ZeroDatumChange{red("Baltik")}, odbijeno: true},
+	} {
+		st := &models.Station{ZeroDatumHistory: slucaj.novi}
+		err := urediSustave(st, &models.Station{ZeroDatumSystem: "Jadran", ZeroDatumHistory: slucaj.stari})
+		if slucaj.odbijeno {
+			if err == nil || !strings.Contains(err.Error(), "visinski sustav") {
+				t.Errorf("%s: prošlo ili kriva poruka: %v", slucaj.opis, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%s: neočekivana greška: %v", slucaj.opis, err)
+		}
+		for i, want := range slucaj.zeli {
+			if st.ZeroDatumHistory[i].System != want {
+				t.Errorf("%s[%d]: %q, želim %q", slucaj.opis, i, st.ZeroDatumHistory[i].System, want)
+			}
+		}
+	}
+}

@@ -118,3 +118,56 @@ func TestPragNakonPrestankaObraneSeNeBiljezi(t *testing.T) {
 		t.Errorf("prijelaz nakon prestanka obrane upisan je obrani: %v", sve[0].ThresholdAt)
 	}
 }
+
+// Ako je voda prešla prag, pala ispod njega pa ga opet prešla, uz obranu
+// stoji početak zadnjeg neprekinutog razdoblja iznad praga (ili prijelaz nakon
+// proglašenja ako je pri proglašenju bila ispod praga), a ne prvi stari val.
+func TestPragUzimaZadnjiValPrijeProglasenja(t *testing.T) {
+	t.Run("drugi val prije proglašenja", func(t *testing.T) {
+		o := novaOkolinaObrane(t)
+		sad := time.Now().UTC().Truncate(time.Minute)
+		pocetak := sad.Add(-24 * time.Hour)
+		drugi := pocetak.Add(-2 * 24 * time.Hour)
+		o.ocitanje(t, pocetak.Add(-10*24*time.Hour), 330)
+		o.ocitanje(t, pocetak.Add(-7*24*time.Hour), 260)
+		o.ocitanje(t, drugi, 315)
+		o.ocitanje(t, pocetak.Add(-24*time.Hour), 360)
+
+		o.ovjeriAkt(t, o.letva.ID.String(), models.AktUspostava, models.PhasePrep, pocetak, "P.1.1")
+		e := o.otvorena(t, "P.1.1")
+		if e.ThresholdAt == nil || !e.ThresholdAt.Equal(drugi) {
+			t.Fatalf("prag prijeđen: %v, očekivano %v", e.ThresholdAt, drugi)
+		}
+	})
+
+	t.Run("stari val završio, novi nakon proglašenja unaprijed", func(t *testing.T) {
+		o := novaOkolinaObrane(t)
+		sad := time.Now().UTC().Truncate(time.Minute)
+		pocetak := sad.Add(-2 * 24 * time.Hour)
+		novi := pocetak.Add(24 * time.Hour)
+		o.ocitanje(t, pocetak.Add(-10*24*time.Hour), 330)
+		o.ocitanje(t, pocetak.Add(-8*24*time.Hour), 250)
+		o.ocitanje(t, pocetak.Add(-12*time.Hour), 280)
+		o.ocitanje(t, novi, 320)
+
+		o.ovjeriAkt(t, o.letva.ID.String(), models.AktUspostava, models.PhasePrep, pocetak, "P.1.1")
+		e := o.otvorena(t, "P.1.1")
+		if e.ThresholdAt == nil || !e.ThresholdAt.Equal(novi) || !e.DeclaredBeforeThreshold() {
+			t.Fatalf("prag prijeđen: %v (unaprijed=%v), očekivano %v (true)", e.ThresholdAt, e.DeclaredBeforeThreshold(), novi)
+		}
+	})
+
+	t.Run("stari val završio, novi još nije došao", func(t *testing.T) {
+		o := novaOkolinaObrane(t)
+		sad := time.Now().UTC().Truncate(time.Minute)
+		pocetak := sad.Add(-24 * time.Hour)
+		o.ocitanje(t, pocetak.Add(-10*24*time.Hour), 330)
+		o.ocitanje(t, pocetak.Add(-8*24*time.Hour), 250)
+		o.ocitanje(t, pocetak.Add(-6*time.Hour), 280)
+
+		o.ovjeriAkt(t, o.letva.ID.String(), models.AktUspostava, models.PhasePrep, pocetak, "P.1.1")
+		if e := o.otvorena(t, "P.1.1"); e.ThresholdAt != nil {
+			t.Fatalf("završeni stari val ne smije biti prijelaz: %v", e.ThresholdAt)
+		}
+	})
+}

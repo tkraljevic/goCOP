@@ -176,14 +176,35 @@ func (s *EpisodeService) dopuniPrag(ctx context.Context, e *models.DefenseEpisod
 		}
 	}
 	sort.Slice(niz, func(i, j int) bool { return niz[i].at.Before(niz[j].at) })
+	e.ThresholdAt = prijelazPraga(niz, st, e.StartedAt)
+}
+
+// prijelazPraga nalazi trenutak u kojem je vodostaj prešao prag za ovu obranu:
+// početak zadnjeg neprekinutog razdoblja iznad praga koje traje do proglašenja,
+// a ako je voda pri proglašenju bila ispod praga — prvi prijelaz nakon njega.
+func prijelazPraga(niz []ocitanje, st models.Station, proglaseno time.Time) *time.Time {
+	var pocetak *time.Time
 	for _, o := range niz {
 		f := st.CalculateDefensePhase(o.cm)
-		if f != models.PhaseNormal && f != models.PhaseUnknown {
+		iznad := f != models.PhaseNormal && f != models.PhaseUnknown
+		if !o.at.After(proglaseno) {
+			if iznad && pocetak == nil {
+				at := o.at
+				pocetak = &at
+			} else if !iznad {
+				pocetak = nil
+			}
+			continue
+		}
+		if pocetak != nil {
+			return pocetak
+		}
+		if iznad {
 			at := o.at
-			e.ThresholdAt = &at
-			return
+			return &at
 		}
 	}
+	return pocetak
 }
 
 // prozorPraga je razdoblje u kojem se traži prijelaz praga: od 14 dana prije

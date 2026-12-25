@@ -70,6 +70,137 @@ func (p *PrijedlogUgrozeno) dodajVezu(vidjeno map[string]bool, t models.PartTerr
 	p.Labels = append(p.Labels, label)
 }
 
+// stavkaUgrozenog je jedan zapis iz repa županije: ili slobodno ime mjesta
+// (bez općine), ili općina/grad s popisom svojih naselja (iza dvotočke ili u
+// zagradi).
+type stavkaUgrozenog struct {
+	opcina  string
+	naselja []string
+}
+
+type indeksZupanije struct {
+	zupanija       *models.County
+	poNazivu       map[string][]models.Settlement
+	poOpcini       map[int]map[string][]models.Settlement
+	opcinaPoNazivu map[string][]models.Municipality
+	imeOpcine      map[int]string
+}
+
+func noviIndeksZupanije(zupanija *models.County, naselja []models.Settlement, opcine []models.Municipality) *indeksZupanije {
+	idx := &indeksZupanije{
+		zupanija:       zupanija,
+		poNazivu:       map[string][]models.Settlement{},
+		poOpcini:       map[int]map[string][]models.Settlement{},
+		opcinaPoNazivu: map[string][]models.Municipality{},
+		imeOpcine:      map[int]string{},
+	}
+	for _, n := range naselja {
+		k := kljuc(n.Name)
+		idx.poNazivu[k] = append(idx.poNazivu[k], n)
+		if idx.poOpcini[n.MunicipalityID] == nil {
+			idx.poOpcini[n.MunicipalityID] = map[string][]models.Settlement{}
+		}
+		idx.poOpcini[n.MunicipalityID][k] = append(idx.poOpcini[n.MunicipalityID][k], n)
+	}
+	for _, o := range opcine {
+		idx.opcinaPoNazivu[kljuc(o.Name)] = append(idx.opcinaPoNazivu[kljuc(o.Name)], o)
+		idx.imeOpcine[o.ID] = o.Name
+	}
+	return idx
+}
+
+func (idx *indeksZupanije) nadjiOpcinu(naziv string) *models.Municipality {
+	k := kljuc(naziv)
+	if o := idx.opcinaPoNazivu[k]; len(o) == 1 {
+		return &o[0]
+	}
+	if rest, ok := strings.CutPrefix(k, "općina "); ok {
+		return idx.nadjiOpcinuPoVrsti(rest, "OPCINA")
+	}
+	if rest, ok := strings.CutPrefix(k, "grad "); ok {
+		return idx.nadjiOpcinuPoVrsti(rest, "GRAD")
+	}
+	return nil
+}
+
+func (idx *indeksZupanije) nadjiOpcinuPoVrsti(naziv, vrsta string) *models.Municipality {
+	var nadjene []models.Municipality
+	for _, o := range idx.opcinaPoNazivu[strings.TrimSpace(naziv)] {
+		if strings.EqualFold(o.Type, vrsta) {
+			nadjene = append(nadjene, o)
+		}
+	}
+	if len(nadjene) == 1 {
+		return &nadjene[0]
+	}
+	return nil
+}
+
+func (idx *indeksZupanije) dodajNaselje(vidjeno map[string]bool, out *PrijedlogUgrozeno, n models.Settlement) {
+	id := n.ID
+	out.dodajVezu(vidjeno, models.PartTerritory{CountyID: idx.zupanija.ID, MunicipalityID: n.MunicipalityID, SettlementID: &id},
+		models.TerritoryLabel(n.Name, "", idx.imeOpcine[n.MunicipalityID], idx.zupanija.Name))
+}
+
+func (idx *indeksZupanije) dodajOpcinu(vidjeno map[string]bool, out *PrijedlogUgrozeno, o models.Municipality) {
+	out.dodajVezu(vidjeno, models.PartTerritory{CountyID: idx.zupanija.ID, MunicipalityID: o.ID},
+		models.TerritoryLabel("", o.Type, o.Name, idx.zupanija.Name))
+}
+
+func (idx *indeksZupanije) razrijesiSlobodno(ime string, vidjeno map[string]bool, out *PrijedlogUgrozeno) {
+	if n, ok := idx.poNazivu[kljuc(ime)]; ok && len(n) == 1 {
+		idx.dodajNaselje(vidjeno, out, n[0])
+		return
+	}
+	if o := idx.nadjiOpcinu(ime); o != nil {
+		idx.dodajOpcinu(vidjeno, out, *o)
+		return
+	}
+	out.Nerazrijeseno = append(out.Nerazrijeseno, ime)
+}
+
+func (idx *indeksZupanije) razrijesiNaseljeUOpcini(opcID int, ime string, vidjeno map[string]bool, out *PrijedlogUgrozeno) {
+	k := kljuc(ime)
+	if opcID != 0 {
+		if n := idx.poOpcini[opcID][k]; len(n) == 1 {
+			idx.dodajNaselje(vidjeno, out, n[0])
+			return
+		}
+	}
+	if n := idx.poNazivu[k]; len(n) == 1 {
+		idx.dodajNaselje(vidjeno, out, n[0])
+		return
+	}
+	out.Nerazrijeseno = append(out.Nerazrijeseno, ime)
+}
+
+func (idx *indeksZupanije) razrijesiStavku(st stavkaUgrozenog, vidjeno map[string]bool, out *PrijedlogUgrozeno) {
+	if st.opcina == "" {
+		for _, ime := range st.naselja {
+			idx.razrijesiSlobodno(ime, vidjeno, out)
+		}
+		return
+	}
+	o := idx.nadjiOpcinu(st.opcina)
+	if len(st.naselja) == 0 {
+		if o != nil {
+			idx.dodajOpcinu(vidjeno, out, *o)
+		} else {
+			out.Nerazrijeseno = append(out.Nerazrijeseno, st.opcina)
+		}
+		return
+	}
+	opcID := 0
+	if o != nil {
+		opcID = o.ID
+	} else {
+		out.Nerazrijeseno = append(out.Nerazrijeseno, st.opcina)
+	}
+	for _, ime := range st.naselja {
+		idx.razrijesiNaseljeUOpcini(opcID, ime, vidjeno, out)
+	}
+}
+
 func (s *TerritoryService) razrijesiDioZupanije(ctx context.Context, zupanija *models.County, rep string, vidjeno map[string]bool, out *PrijedlogUgrozeno) error {
 	naselja, err := s.ListSettlements(ctx, 0, zupanija.ID, "")
 	if err != nil {
@@ -79,29 +210,9 @@ func (s *TerritoryService) razrijesiDioZupanije(ctx context.Context, zupanija *m
 	if err != nil {
 		return err
 	}
-	poNazivu := map[string][]models.Settlement{}
-	for _, n := range naselja {
-		poNazivu[kljuc(n.Name)] = append(poNazivu[kljuc(n.Name)], n)
-	}
-	opcinaPoNazivu := map[string][]models.Municipality{}
-	imeOpcine := map[int]string{}
-	for _, o := range opcine {
-		opcinaPoNazivu[kljuc(o.Name)] = append(opcinaPoNazivu[kljuc(o.Name)], o)
-		imeOpcine[o.ID] = o.Name
-	}
-	for _, ime := range imena(rep) {
-		if n, ok := poNazivu[kljuc(ime)]; ok && len(n) == 1 {
-			id := n[0].ID
-			out.dodajVezu(vidjeno, models.PartTerritory{CountyID: zupanija.ID, MunicipalityID: n[0].MunicipalityID, SettlementID: &id},
-				models.TerritoryLabel(n[0].Name, "", imeOpcine[n[0].MunicipalityID], zupanija.Name))
-			continue
-		}
-		if o, ok := opcinaPoNazivu[kljuc(ime)]; ok && len(o) == 1 {
-			out.dodajVezu(vidjeno, models.PartTerritory{CountyID: zupanija.ID, MunicipalityID: o[0].ID},
-				models.TerritoryLabel("", o[0].Type, o[0].Name, zupanija.Name))
-			continue
-		}
-		out.Nerazrijeseno = append(out.Nerazrijeseno, ime)
+	idx := noviIndeksZupanije(zupanija, naselja, opcine)
+	for _, st := range rasclaniRep(rep) {
+		idx.razrijesiStavku(st, vidjeno, out)
 	}
 	return nil
 }
@@ -148,11 +259,129 @@ func (s *TerritoryService) RazrijesiUgrozeno(ctx context.Context, tekst string) 
 	return out, nil
 }
 
-// imena vadi nazive iz repa zapisa. Rep dolazi u dva oblika — "Draž: Draž,
-// Gajić" i "Račinovci, Đurići" — pa se dvotočje tretira kao razdjelnik kao i
-// zarez, a naziv općine ispred njega svejedno se uparuje.
+// podijeliIzvanZagrada dijeli tekst na razdjelnicima samo kad su izvan zagrada.
+func podijeliIzvanZagrada(s, razdjelnici string) []string {
+	var out []string
+	dubina, pocetak := 0, 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			dubina++
+		case ')':
+			if dubina > 0 {
+				dubina--
+			}
+		default:
+			if dubina == 0 && strings.IndexByte(razdjelnici, s[i]) >= 0 {
+				out = append(out, s[pocetak:i])
+				pocetak = i + 1
+			}
+		}
+	}
+	return append(out, s[pocetak:])
+}
+
+// indeksIzvanZagrada nalazi prvo pojavljivanje znaka izvan zagrada.
+func indeksIzvanZagrada(s string, znak byte) int {
+	dubina := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			dubina++
+		case ')':
+			if dubina > 0 {
+				dubina--
+			}
+		case znak:
+			if dubina == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+func rasclaniRep(rep string) []stavkaUgrozenog {
+	var out []stavkaUgrozenog
+	for _, dio := range podijeliIzvanZagrada(rep, ";\n") {
+		if strings.TrimSpace(dio) == "" {
+			continue
+		}
+		out = append(out, rasclaniKlauzu(dio)...)
+	}
+	return out
+}
+
+func rasclaniKlauzu(dio string) []stavkaUgrozenog {
+	i := indeksIzvanZagrada(dio, ':')
+	if i < 0 {
+		return rasclaniBezDvotocke(dio)
+	}
+	lijevo, desno := dio[:i], dio[i+1:]
+	if ocisti(lijevo) == "" {
+		return rasclaniKlauzu(desno)
+	}
+	var out []stavkaUgrozenog
+	dijeloviLijevo := podijeliIzvanZagrada(lijevo, ",")
+	for _, pred := range dijeloviLijevo[:len(dijeloviLijevo)-1] {
+		out = append(out, rasclaniBezDvotocke(pred)...)
+	}
+	opc := ocisti(dijeloviLijevo[len(dijeloviLijevo)-1])
+	return append(out, rasclaniDesno(opc, desno)...)
+}
+
+func rasclaniDesno(opc, desno string) []stavkaUgrozenog {
+	j := indeksIzvanZagrada(desno, ':')
+	if j < 0 {
+		return []stavkaUgrozenog{{opcina: opc, naselja: imena(desno)}}
+	}
+	prije := podijeliIzvanZagrada(desno[:j], ",")
+	if len(prije) <= 1 {
+		out := []stavkaUgrozenog{{opcina: opc}}
+		return append(out, rasclaniKlauzu(desno)...)
+	}
+	naselja := imena(strings.Join(prije[:len(prije)-1], ","))
+	out := []stavkaUgrozenog{{opcina: opc, naselja: naselja}}
+	return append(out, rasclaniKlauzu(prije[len(prije)-1]+":"+desno[j+1:])...)
+}
+
+func rasclaniBezDvotocke(dio string) []stavkaUgrozenog {
+	var out []stavkaUgrozenog
+	for _, x := range podijeliIzvanZagrada(dio, ",") {
+		out = append(out, rasclaniElement(strings.TrimSpace(x))...)
+	}
+	return out
+}
+
+func rasclaniElement(x string) []stavkaUgrozenog {
+	i := strings.IndexByte(x, '(')
+	j := strings.LastIndexByte(x, ')')
+	if i < 0 || j <= i {
+		if ime := ocisti(x); ime != "" {
+			return []stavkaUgrozenog{{naselja: []string{ime}}}
+		}
+		return nil
+	}
+	var out []stavkaUgrozenog
+	opc := ocisti(x[:i])
+	unutra := imena(x[i+1 : j])
+	if opc != "" {
+		out = append(out, stavkaUgrozenog{opcina: opc, naselja: unutra})
+	} else {
+		for _, ime := range unutra {
+			out = append(out, stavkaUgrozenog{naselja: []string{ime}})
+		}
+	}
+	if rep := ocisti(x[j+1:]); rep != "" {
+		out = append(out, rasclaniBezDvotocke(rep)...)
+	}
+	return out
+}
+
+// imena vadi nazive iz dijela zapisa, razdvajajući ih po zarezima, točka-zarezima,
+// dvotočjima, novim redovima i zagradama.
 func imena(rep string) []string {
-	rep = strings.NewReplacer(";", ",", ":", ",", "\n", ",").Replace(rep)
+	rep = strings.NewReplacer(";", ",", ":", ",", "\n", ",", "(", ",", ")", ",").Replace(rep)
 	var out []string
 	for _, dio := range strings.Split(rep, ",") {
 		if d := ocisti(dio); d != "" {
