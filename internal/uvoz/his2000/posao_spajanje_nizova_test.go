@@ -170,3 +170,64 @@ func TestRazlicitiIzvoziUzNecitljivuZatecenu(t *testing.T) {
 		t.Errorf("greška: %v", err)
 	}
 }
+
+// Izvozi dviju postaja ne spajaju se u jedan niz ni kad se godine nastavljaju.
+// Poruka kaže koje su to postaje, a drugi nizovi iste pošiljke se upisuju.
+func TestDvijePostajeSeNeSpajaju(t *testing.T) {
+	satni := func(ime, postaja, redci string) Datoteka {
+		return Datoteka{Ime: ime, Sadrzaj: cp("Satni podaci postaje " + postaja + "  za godinu 1962,  VODOSTAJ  (cm)\r\n" + redci)}
+	}
+	cilj := t.TempDir()
+	p := &Posao{Cilj: cilj, Letva: "uzorak", Izvor: "his2000", Zamijeni: true}
+	preskoceno, err := p.Uvezi([]Datoteka{
+		satni("a.csv", "GORNJI UZORAK - KANAL", " 1. 1.1962  7;100;\r\n"),
+		satni("b.csv", "DONJI UZORAK - KANAL", " 1. 1.1963  7;500;\r\n"),
+		{Ime: "c.txt", Sadrzaj: []byte("# letva.voda.hr, postaja 7: Kanal - Donji uzorak\n01.01.1964. 07 h     501\n")},
+		dnevniIzvoz("d.csv", "100"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	zelim := []string{
+		"a.csv — postaja je „GORNJI UZORAK - KANAL”, a u b.csv je postaja „DONJI UZORAK - KANAL”. Niz (vodostaj, satni) se ne upisuje; pošalji svaku postaju zasebno",
+		"b.csv — postaja je „DONJI UZORAK - KANAL”, a u a.csv je postaja „GORNJI UZORAK - KANAL”. Niz (vodostaj, satni) se ne upisuje; pošalji svaku postaju zasebno",
+		"c.txt — ne upisuje se, jer su izvozi istog niza (vodostaj, satni) s dvije postaje",
+	}
+	if !slices.Equal(preskoceno, zelim) {
+		t.Errorf("preskočeno:\n%s", strings.Join(preskoceno, "\n"))
+	}
+	stavke, err := os.ReadDir(cilj)
+	if err != nil || len(stavke) != 1 || stavke[0].Name() != "uzorak_his2000_vodostaj_srednjak_1962-1962.csv" {
+		t.Errorf("u stablu: %v, %v", stavke, err)
+	}
+}
+
+// Ista postaja s drugim razmacima ili slovima ostaje ista. HIS-2000 i
+// letva.voda.hr naziv slažu drukčije, pa se uspoređuju samo zaglavlja istog
+// izvora.
+func TestDrugaPostajaPoZaglavlju(t *testing.T) {
+	const hisG, hisD = "Satni podaci postaje GORNJI UZORAK - KANAL  za godinu 1962,  VODOSTAJ  (cm)", "Dnevni podaci postaje DONJI UZORAK - KANAL,  VODOSTAJ  (cm)"
+	const letva7, letva8 = "# letva.voda.hr, postaja 7: Kanal - Gornji uzorak", "# letva.voda.hr, postaja 8: Kanal - Donji uzorak"
+	izvoz := func(zaglavlje string) *izvozNiza {
+		s, err := Procitaj("x.csv", cp(zaglavlje+"\r\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &izvozNiza{Sadrzaj: s}
+	}
+	for _, s := range []struct {
+		a, b  string
+		druga bool
+	}{
+		{hisG, hisD, true},
+		{hisG, "Satni podaci postaje Gornji  uzorak - Kanal za godinu 1963,  PROTOK  (m3/s)", false},
+		{letva7, letva8, true},
+		{letva7, "# letva.voda.hr, postaja 7: Kanal - Gornji uzorak (novi naziv)", false},
+		{hisD, letva7, false},
+		{letva7, "# letva.voda.hr satni vodostaj", false},
+	} {
+		if got := izvoz(s.a).drugaPostaja(izvoz(s.b)); got != s.druga {
+			t.Errorf("%q i %q: druga postaja %v, očekivano %v", s.a, s.b, got, s.druga)
+		}
+	}
+}

@@ -98,6 +98,44 @@ func opisTrenutka(kad time.Time, dan bool) string {
 	return kad.Format("2. 1. 2006. u 15:04")
 }
 
+// drugaPostaja javlja kaže li zaglavlje da je y izvoz druge postaje. HIS-2000
+// piše samo naziv, a letva.voda.hr broj i drukčije složen naziv, pa se izvozi iz
+// ta dva izvora po zaglavlju ne mogu usporediti. Ne može ni onaj bez naziva.
+func (x *izvozNiza) drugaPostaja(y *izvozNiza) bool {
+	a, b := x.Postaja, y.Postaja
+	if a.Naziv == "" || b.Naziv == "" || (a.Sifra == "") != (b.Sifra == "") {
+		return false
+	}
+	if a.Sifra != "" {
+		return a.Sifra != b.Sifra
+	}
+	return !strings.EqualFold(jednoRazmaknuto(a.Naziv), jednoRazmaknuto(b.Naziv))
+}
+
+func jednoRazmaknuto(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// razloziDvijuPostaja kaže za svaku datoteku niza koje su postaje pomiješane, a
+// prazno je kad ih zaglavlja ne razlikuju. Dvije postaje nisu jedan niz ni kad
+// se njihove godine lijepo nastavljaju.
+func razloziDvijuPostaja(izvozi []*izvozNiza) []string {
+	var out []string
+	pomijesane := false
+	for _, x := range izvozi {
+		j := slices.IndexFunc(izvozi, x.drugaPostaja)
+		if j < 0 {
+			out = append(out, fmt.Sprintf("%s — ne upisuje se, jer su izvozi istog niza (%s) s dvije postaje", x.Ime, x.Vrsta.opis()))
+			continue
+		}
+		pomijesane = true
+		out = append(out, fmt.Sprintf("%s — postaja je „%s”, a u %s je postaja „%s”. Niz (%s) se ne upisuje; pošalji svaku postaju zasebno",
+			x.Ime, x.Postaja.Naziv, izvozi[j].Ime, izvozi[j].Postaja.Naziv, x.Vrsta.opis()))
+	}
+	if !pomijesane {
+		return nil
+	}
+	return out
+}
+
 // spojiIzvoze spaja izvoze iste veličine i gustoće u jedan niz po vremenu.
 // Datoteke koje se ne upisuju vraća s razlogom.
 func (p *Posao) spojiIzvoze(nizovi []*Sadrzaj) (spojeni []*Sadrzaj, preskoceno []string, err error) {
@@ -130,10 +168,13 @@ func poVrsti(nizovi []*Sadrzaj) [][]*izvozNiza {
 	return redom
 }
 
-// spojiVrstu spaja izvoze jednog niza. Kad se razlikuju, ispada izvoz koji
+// spojiVrstu spaja izvoze jednog niza iste postaje. Kad se razlikuju, ispada izvoz koji
 // drugi cijeli pokriva. Bez „prepiši” to vrijedi samo kad se ono što ostaje
 // slaže sa zatečenim nizom; inače se ne upisuje ništa.
 func (p *Posao) spojiVrstu(izvozi []*izvozNiza) (*Sadrzaj, []string, error) {
+	if razlozi := razloziDvijuPostaja(izvozi); razlozi != nil {
+		return nil, razlozi, nil
+	}
 	sporovi := nadiSporove(izvozi)
 	if len(sporovi) == 0 {
 		return spojiSlozne(izvozi), nil, nil
