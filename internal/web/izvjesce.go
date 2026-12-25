@@ -6,8 +6,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"gocop/internal/docx"
 	"gocop/internal/models"
+	"gocop/internal/plato"
+	"gocop/internal/service"
 )
 
 // Izvješće o letvi: sve što program o njoj zna i sve što je iz njezina niza
@@ -58,6 +62,51 @@ type IzvjesceLetve struct {
 	Ocitanja      []models.Reading
 	OcitanjaOpis  string // koje je razdoblje odabrano, npr. „zadnjih 30 dana"
 	OcitanjaFazne []models.PragObrane
+	// KvarOcitanja je slučaj kvara mjernog uređaja očitanja, kao na stranici
+	// letve (kvarNaStranici); prazno bez kvara
+	KvarOcitanja map[uuid.UUID]service.StanjeOcitanja
+	// TraziKvar: program sam traži kvar mjernog uređaja ove letve (nije
+	// izuzeta, a računalo ima prepoznavanje kvara)
+	TraziKvar bool
+}
+
+// stadijOcitanja je stupac „Stadij obrane”: naziv stadija, u B i C s
+// dodatkom („Redovna obrana · nije potvrđeno”); prazno ispod praga i za
+// vrijednost uređaja pod ručnom oznakom kvara.
+func (iz IzvjesceLetve) stadijOcitanja(o models.Reading) string {
+	if !o.Phase.InForce() {
+		return ""
+	}
+	if k, ima := iz.KvarOcitanja[o.ID]; ima && k.Dodatak() != "" {
+		return o.Phase.Label() + " · " + k.Dodatak()
+	}
+	return o.Phase.Label()
+}
+
+// napomenaOcitanja je stupac „Napomena”: napomena očitanja, a uz vrijednost
+// uređaja pod ručnom oznakom kvara i „mjerni uređaj je u kvaru”.
+func (iz IzvjesceLetve) napomenaOcitanja(o models.Reading) string {
+	k, ima := iz.KvarOcitanja[o.ID]
+	if !ima || k.Slucaj != service.KvarOznacen {
+		return o.Note
+	}
+	if n := strings.TrimSpace(o.Note); n != "" {
+		return k.Razlog + " · " + n
+	}
+	return k.Razlog
+}
+
+// napomenaExcela je stupac „Napomena” u Excelu: kao napomenaOcitanja, a uz
+// vrijednost uređaja koja nije potvrđena (B) ili provjerena (C) i kratki
+// razlog. U C samo uz stadij, jer „nije provjereno” govori o njemu; u B
+// uvijek, jer uređaj koji stoji prenisko može skrivati visoku vodu.
+func (iz IzvjesceLetve) napomenaExcela(o models.Reading) string {
+	k := iz.KvarOcitanja[o.ID]
+	switch {
+	case k.Slucaj == service.KvarNepotvrden, k.Slucaj == service.KvarNeprovjeren && o.Phase.InForce():
+		return strings.TrimSuffix(k.Razlog+" · "+strings.TrimSpace(o.Note), " · ")
+	}
+	return iz.napomenaOcitanja(o)
 }
 
 const (
@@ -70,6 +119,31 @@ const (
 // ima 693 vala; svi bi dali tablicu od dvadesetak stranica koju nitko ne čita,
 // a zbroj iznad nje ionako govori o svima.
 const valovaUIzvjescu = 25
+
+// napomenaStarihKvara je rečenica ispod tablice očitanja kad u njoj ima
+// očitanja starijih od plato.NajdaljeUnatrag: za njih program kvar
+// mjernog uređaja sam ne traži, a ručna oznaka vrijedi. Prazno inače, i
+// kad program kvar ove letve ne traži ni za novija očitanja.
+func (iz IzvjesceLetve) napomenaStarihKvara() string {
+	if !iz.TraziKvar {
+		return ""
+	}
+	granica := iz.Kad.Add(-plato.NajdaljeUnatrag)
+	for _, o := range iz.Ocitanja {
+		if o.MeasuredAt.Before(granica) {
+			return fmt.Sprintf("Za očitanja starija od %d dana program ne traži sam kvar mjernog uređaja. "+
+				"Ručna oznaka kvara vrijedi i za njih.", int(plato.NajdaljeUnatrag.Hours()/24))
+		}
+	}
+	return ""
+}
+
+// napomenaAkoIma dodaje napomenu s u dokument; prazno ništa.
+func napomenaAkoIma(d *docx.Dokument, s string) {
+	if s != "" {
+		d.Napomena(s)
+	}
+}
 
 // Sastavi gradi dokument.
 func (iz IzvjesceLetve) Sastavi() *docx.Dokument {
@@ -589,7 +663,7 @@ func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
 	imaStupanj, imaNapomenu, imaTemp, imaIzmjeren := false, false, false, false
 	for _, o := range iz.Ocitanja {
 		imaStupanj = imaStupanj || o.Phase.InForce()
-		imaNapomenu = imaNapomenu || strings.TrimSpace(o.Note) != ""
+		imaNapomenu = imaNapomenu || strings.TrimSpace(iz.napomenaOcitanja(o)) != ""
 		imaTemp, imaIzmjeren = imaTemp || o.TempC != nil, imaIzmjeren || o.FlowM3s != nil
 	}
 	if imaTemp {
@@ -652,11 +726,7 @@ func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
 			red = append(red, q)
 		}
 		if imaStupanj {
-			stupanj := ""
-			if o.Phase.InForce() {
-				stupanj = o.Phase.Label()
-			}
-			red = append(red, stupanj)
+			red = append(red, iz.stadijOcitanja(o))
 		}
 		odakle := o.OriginLabel()
 		if odakle == "" {
@@ -664,11 +734,12 @@ func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
 		}
 		red = append(red, o.Observer, odakle)
 		if imaNapomenu {
-			red = append(red, o.Note)
+			red = append(red, iz.napomenaOcitanja(o))
 		}
 		redci = append(redci, red)
 	}
 	d.Tablica(glave, redci)
+	napomenaAkoIma(d, iz.napomenaStarihKvara())
 
 	d.Napomena("Očitanja su ono što je upisano na ovoj letvi i po čemu se vodi obrana. " +
 		"Kota vode i protok nisu mjereni nego preračunati — kota iz kote nule vodomjera, " +

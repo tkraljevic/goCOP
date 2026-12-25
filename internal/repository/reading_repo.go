@@ -262,6 +262,48 @@ func (r *ReadingRepository) ZadnjaZaStadij(ctx context.Context, rd models.Readin
 	return procitajOcitanja(rows)
 }
 
+// LetveIznadPragaOd su letve (ID postaje) koje od od imaju očitanje čiji
+// vodostaj diže stadij i doseže barem najniži prag letve. Jedan upit za sve
+// letve: samo za njih popisi traže zadnje dobro očitanje kad mjerni uređaj
+// javlja nepotvrđenu vrijednost.
+func (r *ReadingRepository) LetveIznadPragaOd(ctx context.Context, od time.Time) (map[string]bool, error) {
+	ids, err := idsOf(ctx, r.db, `SELECT s.id FROM stations s WHERE EXISTS (SELECT 1 FROM readings r
+		WHERE r.station_id = s.id AND +r.structure_id = '' AND r.measured_at >= ? AND r.level_cm IS NOT NULL
+		AND (r.level_cm >= s.prep_cm OR r.level_cm >= s.regular_cm OR r.level_cm >= s.emergency_cm OR r.level_cm >= s.state_cm)
+		AND `+models.UvjetVodostajaZaStadij("r")+`)`, od.UTC())
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// ZadnjeZaStadijGdje je najnovije očitanje letve od od čiji vodostaj diže
+// stadij i koje prolazi dobro; nil kad ga nema. Očitanja se čitaju od
+// najnovijeg i čitanje stane na prvom dobrom.
+func (r *ReadingRepository) ZadnjeZaStadijGdje(ctx context.Context, stationID string, od time.Time, dobro func(models.Reading) bool) (*models.Reading, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT `+readingColumns+` FROM readings WHERE station_id = ? AND +structure_id = ''
+		AND level_cm IS NOT NULL AND measured_at >= ? AND `+models.UvjetVodostajaZaStadij("")+`
+		ORDER BY measured_at DESC, created_at DESC`, stationID, od.UTC())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		rd, err := scanReading(rows)
+		if err != nil {
+			return nil, err
+		}
+		if dobro(rd) {
+			return &rd, nil
+		}
+	}
+	return nil, rows.Err()
+}
+
 // najviseOcitanjaObjekta je koliko se zadnjih očitanja objekta gleda kad se
 // traže ona čiji vodostaj diže stadij
 const najviseOcitanjaObjekta = 20

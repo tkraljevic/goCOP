@@ -13,6 +13,7 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/repository"
+	"gocop/internal/service"
 )
 
 // Naslovna rukovoditelja dionice i zamjenika (Odluke (31. 10. 2026.)).
@@ -92,7 +93,8 @@ func (h *DashboardHandler) dioniceOsobe(ctx context.Context, duznosti []models.D
 // karticaRukovoditeljaDionice slaže spore kartice rukovoditelja dionice
 func (h *DashboardHandler) karticaRukovoditeljaDionice(r *http.Request, perms *models.UserPermissions, id string, sad time.Time) KarticaNaslovne {
 	duznosti := duznostiDionica(&perms.User, sad)
-	ctx := r.Context()
+	// pregled letava i stadij uz kvar zajedno čekaju jedan rok
+	ctx := service.SJednimRokom(r.Context())
 	if len(duznosti) == 0 || h.izvori.StanjaSektora == nil {
 		return nedostupna(id, "Dionice trenutačno nisu dostupne.")
 	}
@@ -371,6 +373,10 @@ func (h *DashboardHandler) vodostajiDionica(ctx context.Context, dionice []model
 				dionicaLetve[id] = s.Code
 			}
 		}
+	}
+	if h.izvori.UzKvar != nil {
+		_, u, _ := h.pregledLetava(ctx) // bez pregleda je u nil, pa stanje uređaja čita UzKvar
+		letve = h.izvori.UzKvar(ctx, letve, u)
 	}
 	var moje []models.GaugeSummary
 	for _, g := range letve {

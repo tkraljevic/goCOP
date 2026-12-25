@@ -24,18 +24,28 @@ import (
 	webassets "gocop/web"
 )
 
-// kvaroviZadani daju zadano stanje po šifri letve.
+// kvaroviZadani daju zadano stanje po šifri letve. Dokumenti dobiju kvar
+// koji traje i kvarove koji su prestali (prestali).
 type kvaroviZadani struct {
-	stanje  map[string]*plato.Kvar
-	greska  error
-	sifre   map[string]string
-	izuzete map[string]bool
+	stanje   map[string]*plato.Kvar
+	prestali map[string][]plato.Kvar
+	greska   error
+	sifre    map[string]string
+	izuzete  map[string]bool
 }
 
 func (k kvaroviZadani) Izuzeta(_ context.Context, sifra string) bool { return k.izuzete[sifra] }
 
 func (k kvaroviZadani) Stanje(_ context.Context, sifra string) (*plato.Kvar, error) {
 	return k.stanje[sifra], k.greska
+}
+
+func (k kvaroviZadani) KvaroviRazdoblja(_ context.Context, sifra string, _, _ time.Time) ([]plato.Kvar, error) {
+	out := append([]plato.Kvar(nil), k.prestali[sifra]...)
+	if kv := k.stanje[sifra]; kv != nil {
+		out = append(out, *kv)
+	}
+	return out, k.greska
 }
 
 func (k kvaroviZadani) Ime(_ context.Context, sifra string) string {

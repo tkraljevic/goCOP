@@ -1051,8 +1051,12 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// prognoza (Odluke (25. 10. 2026.)).
 	kvarovi := kvaroviMjerila(*dbPath, arhivaPut, pragovi)
 	server.SetKvaroviMjerila(kvarovi)
-	spojiProvjeruKvara(kvarovi, repository.NewKvarUredjajaRepository(database, recorder).ZaLetvu, readingRepo,
-		aktService, izvjescaService, journalService)
+	// Akt, izvješće u 07:00 i list dnevnika COP-a ne upisuju sami vrijednost
+	// uređaja u kvaru (Odluke (23. 12. 2026.)). Isto pravilo daje stadij
+	// letve na naslovnoj, popisu letava, stranici letve, zidu i izvješću letve.
+	kvarRepo := repository.NewKvarUredjajaRepository(database, recorder)
+	spojiProvjeruKvara(kvarovi, kvarRepo, readingRepo,
+		primateljiKvara{akt: aktService, izvjesca: izvjescaService, dnevnik: journalService, server: server, zid: zid})
 	// Vrijednost s izvora više od 100 cm iznad najvišeg zabilježenog
 	// vodostaja i najvišeg praga obrane letve ne upisuje se; ista granica
 	// vrijedi i u prognozi.

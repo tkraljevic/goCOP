@@ -410,16 +410,12 @@ func karticaVodostajaMjesta(letve []models.GaugeSummary, prije func(models.Gauge
 	k := glavaKartice(kVodostaji)
 	k.HitnoNaziv = "iznad praga"
 	for _, g := range letve {
-		if !svjeze(g, sad) || g.Latest.LevelCm == nil {
+		if len(k.Redovi) >= NajviseRedaka {
+			prije = bezPrije
+		}
+		r, ok := redakMjesta(g, prije, sad)
+		if !ok {
 			continue
-		}
-		var p *int
-		if len(k.Redovi) < NajviseRedaka {
-			p = prije(g)
-		}
-		r := redakLetve(g, p, sad)
-		if !g.Phase.InForce() {
-			r.Oznaka, r.Hitno = nil, false
 		}
 		if d := dionice[g.StationID]; d != "" {
 			r.Sporedno += " · za " + d
@@ -431,6 +427,43 @@ func karticaVodostajaMjesta(letve []models.GaugeSummary, prije func(models.Gauge
 		k.Prazno = &PraznaKartica{Vrsta: PraznoCeka, Tekst: prazno}
 	}
 	return k
+}
+
+// redakMjesta je redak letve na kartici područja, sektora ili dionice;
+// false bez svježeg očitanja s vodostajem.
+func redakMjesta(g models.GaugeSummary, prije func(models.GaugeSummary) *int, sad time.Time) (RedakKartice, bool) {
+	if g.Kvar != nil && g.Kvar.Oznacen {
+		return redakOznacenogMjesta(g, sad)
+	}
+	if !svjeze(g, sad) || g.Latest.LevelCm == nil {
+		return RedakKartice{}, false
+	}
+	return redakLetve(g, prije, sad), true
+}
+
+// redakOznacenogMjesta je redak letve pod ručnom oznakom kvara na kartici
+// područja, sektora ili dionice. Kao na naslovnoj (redakOznacenog), a uz
+// to letva ostaje i kad je zadnje dobro ispod praga ili ga nema, ako je
+// zadnje dobro ili zadnje očitanje uređaja svježe (NeaktualnoOcitanje):
+// tko gleda svoje područje, treba vidjeti da je letva tu i da joj je
+// uređaj u kvaru. Uređaj koji ispod praga šuti dulje od toga nema retka.
+func redakOznacenogMjesta(g models.GaugeSummary, sad time.Time) (RedakKartice, bool) {
+	if r, ok := redakOznacenog(g, sad); ok {
+		return r, true
+	}
+	d := g.Kvar.Dobro
+	imaDobro := d != nil && d.LevelCm != nil
+	if !svjeze(g, sad) && (!imaDobro || sad.Sub(d.MeasuredAt) > NeaktualnoOcitanje) {
+		return RedakKartice{}, false
+	}
+	r := RedakKartice{Ikona: "minus", Glavno: g.Name, URL: g.URL, Letva: g.StationID}
+	if !imaDobro {
+		r.Sporedno, r.Vrijednost, r.Staro = "nema dobrog očitanja · "+g.Kvar.Razlog, "—", true
+		return r, true
+	}
+	r.Sporedno, r.Vrijednost = satOcitanja(d.MeasuredAt, sad)+" · "+g.Kvar.Razlog, fmt.Sprintf("%d cm", *d.LevelCm)
+	r.Staro = sad.Sub(d.MeasuredAt) > StaroOcitanje
+	return r, true
 }
 
 // NovePrijave je koliko dugo objavljena prijava s terena stoji na kartici

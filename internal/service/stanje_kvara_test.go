@@ -14,7 +14,8 @@ import (
 // (Odluke (23. 12. 2026.)). Letva Ravnica i svi brojevi su izmišljeni.
 
 type probnaMjerila struct {
-	kvarovi []plato.Kvar
+	kvarovi []plato.Kvar // kvarovi razdoblja, za dokumente
+	kvar    *plato.Kvar  // kvar koji traje, za popise letava
 	err     error
 	izuzeta bool
 	pitanja int
@@ -25,6 +26,11 @@ func (m *probnaMjerila) KvaroviRazdoblja(_ context.Context, _ string, od, do tim
 	m.pitanja++
 	m.od, m.do = od, do
 	return m.kvarovi, m.err
+}
+
+func (m *probnaMjerila) Stanje(context.Context, string) (*plato.Kvar, error) {
+	m.pitanja++
+	return m.kvar, m.err
 }
 
 // kvarOd je kvar koji je prepoznao program od sata od do kraja dana.
@@ -212,7 +218,7 @@ func TestNapomenaVodostajaUSektorskomTekstu(t *testing.T) {
 		{Postaja: "Ravna – Brdo", Sat: "07:00"},
 		{Postaja: "Ravna – Most", Sat: "07:00", Vrijednost: "+250", Jedinica: "cm"},
 	})
-	want := "Ravna – Ravnica 07:00 +412 cm (nije provjereno: provjera kvara trenutno ne radi); Ravna – Dolac — (mjerni uređaj je u kvaru); Ravna – Most 07:00 +250 cm"
+	want := "Ravna – Ravnica 07:00 +412 cm (nije provjereno: kvar mjernog uređaja nije provjeren); Ravna – Dolac — (mjerni uređaj je u kvaru); Ravna – Most 07:00 +250 cm"
 	if got != want {
 		t.Errorf("tekst:\n%q\n%q", got, want)
 	}

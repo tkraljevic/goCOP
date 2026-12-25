@@ -116,7 +116,9 @@ func dokumentiUzKvar(t *testing.T, stoji time.Time) (*service.IzvjescaService, *
 	izvjesca := service.NewIzvjescaService(repository.NewIzvjescaRepository(baza, rec), nil, stanice, ocitanja, nil, nil, nil)
 	dnevnik := service.NewJournalService(dnevnici, stanice, ocitanja)
 	prepoznavanje := plato.Novi(baza, arhDB, nil, map[string][]string{"srednja": {"gornja"}})
-	spojiProvjeruKvara(prepoznavanje, nil, nil, akt, izvjesca, dnevnik)
+	spojiProvjeruKvara(prepoznavanje, repository.NewKvarUredjajaRepository(baza, rec), ocitanja,
+		primateljiKvara{akt: akt, izvjesca: izvjesca, dnevnik: dnevnik, server: posluziteljBezUsluga(t),
+			zid: service.NewZidService(rec, nil, nil, nil, nil, stanice, nil)})
 
 	sec := &models.Section{Code: "P.1.1", SectorID: "P", AreaID: 1, Parts: []models.SectionPart{{StationIDs: []string{sred.ID.String()}}}}
 	j := &models.Journal{AreaID: 1, Kind: "COP", Title: "Dnevnik", Year: stoji.Year(), Gauges: sred.Code}

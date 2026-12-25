@@ -47,6 +47,7 @@ type ReadingsHandler struct {
 	prikazPrognoze   func(ctx context.Context, letva, velicina string) *PrognozaNiza
 	akti             func() *service.AktService
 	kvarovi          func() KvaroviMjerila
+	provjera         func() *service.ProvjeraKvara
 	kisomjeri        func() *service.KisomjerService
 	// ručne oznake kvara mjernog uređaja (oznaka_kvara.go)
 	oznakeKvara       func() *repository.KvarUredjajaRepository
@@ -281,6 +282,10 @@ type ReadingsOverviewData struct {
 	LastAt         time.Time
 	Pager          Pager
 
+	// BezProvjere je rečenica ispod popisa kad se za neke letve na njemu
+	// kvar mjernog uređaja ne provjerava; prazno kad se provjerava za sve
+	BezProvjere string
+
 	SuccessMessage string
 	ErrorMessage   string
 	ActiveNav      string
@@ -316,6 +321,27 @@ type ReadingHistoryData struct {
 
 	// KrajnostiNeCitaju je rečenica umjesto MAX i MIN kad se ne daju pročitati
 	KrajnostiNeCitaju string
+
+	// Stadij uz kvar mjernog uređaja (kvarNaStranici); prazno bez kvara.
+	// KvarOcitanja je slučaj svakog očitanja s kvarom, UKvaru očitanja
+	// pod ručnom oznakom (siva značka umjesto stadija), DodatakStadija
+	// „ · nije potvrđeno” ili „ · nije provjereno” iza stadija, VrhKvara
+	// rečenica ispod vrha, a VrhIzDobrog kaže da je vrh zadnje dobro
+	// očitanje, a ne zadnje očitanje. VrhBezDobrog: uređaj je označen u
+	// kvaru, a dobrog očitanja nema, pa vrh umjesto broja piše „—”
+	KvarOcitanja   map[uuid.UUID]service.StanjeOcitanja
+	UKvaru         map[uuid.UUID]bool
+	DodatakStadija map[uuid.UUID]string
+	VrhKvara       string
+	VrhIzDobrog    bool
+	VrhBezDobrog   bool
+	// VrhStadij je značka stadija na vrhu kad je u B iz zadnjeg dobrog
+	// očitanja, a ne iz zadnjeg (vrhUB), ili siva „nije provjereno” kad se
+	// za označenu letvu ne zna ima li dobrog (vrhUA); nil inače
+	VrhStadij *ZnackaStadija
+	// NovijiUpis je rečenica o upisu bez vodostaja (temperatura vode, led)
+	// novijem od očitanja na vrhu (postaviVrh); prazno inače
+	NovijiUpis string
 
 	// Presjek korita ispod grafa: gdje se voda nalazi u koritu. Ne pod istu
 	// os kao graf — korito je na Batini 1.643 cm, a graf niske vode 16 —
@@ -577,7 +603,13 @@ func (h *ReadingsHandler) ShowOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	shown := filtrirajLetve(all, &data, moje)
 	data.Okno, data.Odabrana = q.Get("okno") == "1", q.Get("odabrana")
-	data.Gauges, data.Pager = paginate(shown, r, poStraniciPopisa(data.Okno))
+	// letva kojoj je stadij iz zadnjeg dobrog očitanja ide po njemu već pri
+	// dijeljenju na stranice, inače bi letva u obrani ostala na drugoj
+	// stranici; stanje uređaja ostalih čita se poslije, samo za letve
+	// stranice; oba čitanja zajedno čekaju najviše jedan rok
+	ctxKvara := service.SJednimRokom(ctx)
+	poKvaru := h.readingService.UzKvarZaPoredak(ctxKvara, h.provjeraKvara(), shown)
+	data.Gauges, data.Pager = paginate(poKvaru, r, poStraniciPopisa(data.Okno))
 	data.Protok = map[string]ProtokLetve{}
 	for _, g := range data.Gauges {
 		if p := h.protokLetve(ctx, g); p.Q != "" {
@@ -585,6 +617,8 @@ func (h *ReadingsHandler) ShowOverview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data.Mjerila = h.znakoviMjerila(ctx, data.Gauges, time.Now())
+	data.Gauges = h.readingService.UzKvar(ctxKvara, h.provjeraKvara(), data.Gauges, nil)
+	data.BezProvjere = h.bezProvjereKvara(ctx, data.Gauges)
 	if data.Pager.Page == 1 && !data.Okno && data.SearchQuery == "" {
 		data.Obilazak = slozObilazak(h.readingService.Obilazak(ctx, u, shown), adresaPopisa(q, nil), time.Now(),
 			func(g models.GaugeSummary) bool { return h.smijeUpisati(r, perms, g) })
@@ -721,6 +755,7 @@ func (h *ReadingsHandler) ShowHistory(w http.ResponseWriter, r *http.Request) {
 	data.BriseNaLetvi = h.briseNaLetvi(data.Permissions, station)
 	data.SmijeProglasiti = h.smijeProglasiti(r.Context(), data.Permissions, station)
 	h.upozorenjaMjerila(r.Context(), &data, station)
+	bezPonavljanjaOkvira(&data)
 	if station != nil {
 		data.LetvaStranica = "ocitanja"
 		// Razina akumulacije je kota nad morem, a elektrana istjecanje: najniži
@@ -873,7 +908,8 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 	postaviFaze(all, func(cm *int) models.DefensePhase { return h.readingService.PhaseFor(thresholdStation, cm) })
 	// Zadnje očitanje se uzima tek kad su faze izračunate, inače zaglavlje
 	// stranice ne zna je li koja faza obrane na snazi
-	data.Latest = zadnjeZaVrh(all, structure != nil)
+	data.postaviVrh(all, structure != nil)
+	h.kvarNaStranici(ctx, &data, station, all)
 
 	years := map[int]bool{}
 	for _, rd := range all {
@@ -1802,6 +1838,44 @@ func zadnjeZaZaglavlje(ocitanja []models.Reading) *models.Reading {
 	for _, rd := range ocitanja {
 		if !rd.VodostajIzvanStadija() {
 			return &rd
+		}
+	}
+	return nil
+}
+
+// postaviVrh upisuje očitanje za vrh stranice (zadnjeZaVrh). Kad najnovije
+// očitanje letve nema vodostaja (samo temperatura vode ili led), a letva je
+// u zadnjih 14 dana bila iznad praga, na vrhu ostaje zadnji vodostaj sa
+// stadijem, a o novijem upisu piše rečenica (NovijiUpis), kao u popisu
+// Očitanja.
+func (data *ReadingHistoryData) postaviVrh(ocitanja []models.Reading, objekt bool) {
+	data.Latest = zadnjeZaVrh(ocitanja, objekt)
+	if objekt || data.Latest == nil || data.Latest.LevelCm != nil {
+		return
+	}
+	if v := ranijiVodostaj(ocitanja, data.Latest.MeasuredAt); v != nil {
+		data.NovijiUpis = velikoSlovo(novijiUpis(data.Latest, time.Now())) + "."
+		data.Latest = v
+	}
+}
+
+// ranijiVodostaj je zadnje očitanje čiji vodostaj diže stadij, kad je letva
+// u service.ProzorDobrog prije kad bila iznad praga; inače nil. Isto pravilo
+// kao u pregledu letava (service.ReadingService.Overview).
+func ranijiVodostaj(ocitanja []models.Reading, kad time.Time) *models.Reading {
+	var zadnje *models.Reading
+	for _, o := range ocitanja {
+		if kad.Sub(o.MeasuredAt) > service.ProzorDobrog {
+			break
+		}
+		if o.LevelCm == nil || o.VodostajIzvanStadija() {
+			continue
+		}
+		if zadnje == nil {
+			zadnje = &o
+		}
+		if o.Phase.InForce() {
+			return zadnje
 		}
 	}
 	return nil

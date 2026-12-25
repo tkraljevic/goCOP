@@ -35,6 +35,14 @@ func (l lazanKvar) KvaroviRazdoblja(context.Context, string, time.Time, time.Tim
 	return []plato.Kvar{{Od: l.od.Truncate(time.Hour), Do: time.Now().Add(time.Hour).Truncate(time.Hour)}}, nil
 }
 
+func (l lazanKvar) Stanje(ctx context.Context, sifra string) (*plato.Kvar, error) {
+	kv, err := l.KvaroviRazdoblja(ctx, sifra, time.Time{}, time.Time{})
+	if len(kv) == 0 {
+		return nil, err
+	}
+	return &kv[0], err
+}
+
 func (lazanKvar) Izuzeta(context.Context, string) bool { return false }
 
 // oznakeOd su ručne oznake kvara koje počinju u od i traju.

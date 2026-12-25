@@ -55,6 +55,15 @@ func TestOznakaKvaraUredjaja(t *testing.T) {
 		t.Fatalf("popis letve: %+v %v", popis, err)
 	}
 
+	// popisi letava čitaju sve odjednom: po letvi, najnovija prva
+	poLetvama, err := repo.PoLetvama(ctxRaz)
+	if err != nil || len(poLetvama) != 2 || len(poLetvama["druga"]) != 1 {
+		t.Fatalf("oznake po letvama: %+v %v", poLetvama, err)
+	}
+	if o := poLetvama["izmisljena"]; len(o) != 2 || o[0].ID != nova.ID || o[1].ID != k.ID || o[1].Do == nil {
+		t.Errorf("oznake letve među svima: %+v", o)
+	}
+
 	if n, err := repo.Obrisi(ctxRaz, k.ID); err != nil || n != 1 {
 		t.Fatalf("brisanje: %d %v", n, err)
 	}
@@ -78,6 +87,9 @@ func TestOznakaKvaraUredjaja(t *testing.T) {
 	}
 	if _, err := repo.ZaLetvu(ctxRaz, "izmisljena"); err == nil {
 		t.Error("popis na zatvorenoj bazi")
+	}
+	if o, err := repo.PoLetvama(ctxRaz); err == nil || o != nil {
+		t.Errorf("oznake po letvama na zatvorenoj bazi: %+v", o)
 	}
 	if _, err := repo.Kvar(ctxRaz, nova.ID); err == nil {
 		t.Error("oznaka na zatvorenoj bazi")
