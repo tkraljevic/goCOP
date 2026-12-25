@@ -153,12 +153,9 @@ func izvorBP16(z zastavice) (bp16.Source, error) {
 func uveziPrijaveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Izvjesce, error) {
 	database, recorder, node, orgRepo, userRepo, userService := o.baza, o.knjiga, o.cvor, o.organizacija, o.korisnici, o.djelatnici
 	httpSrc, _ := src.(bp16.HTTPSource)
-	korisnici := map[string]bp16.KorisnikUvoza{}
-	if svi, err := userRepo.ListUsers("", 0, "", "", ""); err == nil {
-		for _, u := range svi {
-			k := bp16.KorisnikUvoza{ID: u.ID.String(), Ime: u.FullName, Sektor: "B"}
-			korisnici[u.FullName] = k
-		}
+	korisnici, err := racuniBP16(userRepo)
+	if err != nil {
+		return nil, err
 	}
 	var datoteka func(ctx context.Context, id, upit string) ([]byte, error)
 	if httpSrc.URL != "" {
@@ -191,7 +188,10 @@ func uveziPrijaveBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.
 func uveziObilaskeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16.Izvjesce, error) {
 	database, recorder, node, orgRepo, userRepo := o.baza, o.knjiga, o.cvor, o.organizacija, o.korisnici
 	httpSrc, _ := src.(bp16.HTTPSource)
-	korisnici := korisniciObilazaka(userRepo)
+	korisnici, err := racuniBP16(userRepo)
+	if err != nil {
+		return nil, err
+	}
 	var datoteka func(ctx context.Context, id, upit string) ([]byte, error)
 	if httpSrc.URL != "" {
 		datoteka = httpSrc.Asset
@@ -205,34 +205,41 @@ func uveziObilaskeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) (bp16
 	return rep, err
 }
 
-// korisniciObilazaka su vodočuvari po imenu iz stare evidencije, s područjem
-// na kojem su obilazili
-func korisniciObilazaka(userRepo *repository.UserRepository) map[string]bp16.KorisnikUvoza {
-	korisnici := map[string]bp16.KorisnikUvoza{}
-	if svi, err := userRepo.ListUsers("", 0, "", "", ""); err == nil {
-		for _, u := range svi {
-			k := bp16.KorisnikUvoza{ID: u.ID.String(), Ime: u.FullName, Sektor: "B"}
-			// područje iz glavne dužnosti, pa iz bilo koje; i neaktivna
-			// vrijedi, jer umirovljeni vodočuvar ima povijest na području
-			// koje mu je zaduženje nosilo
-			for _, d := range u.Duties {
-				if d.IsPrimary && d.AreaID != nil && *d.AreaID > 0 {
-					k.AreaID = *d.AreaID
-					break
-				}
-			}
-			for _, d := range u.Duties {
-				if k.AreaID == 0 && d.AreaID != nil && *d.AreaID > 0 {
-					k.AreaID = *d.AreaID
-				}
-			}
-			if k.AreaID == 0 {
-				k.AreaID = userRepo.PodrucjeDuznosti(context.Background(), u.ID.String())
-			}
-			korisnici[u.FullName] = k
+// racuniBP16 su računi u goCOP-u po punom imenu, s područjem iz zaduženja.
+// Ime koje nosi više računa označi se, pa uvoz te zapise preskoči.
+func racuniBP16(userRepo *repository.UserRepository) (map[string]bp16.KorisnikUvoza, error) {
+	svi, err := userRepo.ListUsers("", 0, "", "", "")
+	if err != nil {
+		return nil, fmt.Errorf("čitanje računa: %w", err)
+	}
+	racuni := map[string]bp16.KorisnikUvoza{}
+	for _, u := range svi {
+		_, dvojnik := racuni[u.FullName]
+		racuni[u.FullName] = bp16.KorisnikUvoza{ID: u.ID.String(), Ime: u.FullName, Sektor: "B", AreaID: podrucjeBP16(userRepo, u), Dvojnik: dvojnik}
+	}
+	return racuni, nil
+}
+
+// podrucjeBP16 je područje osobe: iz glavne dužnosti, pa iz bilo koje. I
+// neaktivna vrijedi, jer umirovljeni vodočuvar ima povijest na području koje
+// mu je zaduženje nosilo. 0 kad ga nema.
+func podrucjeBP16(userRepo *repository.UserRepository, u models.User) int {
+	podrucje := 0
+	for _, d := range u.Duties {
+		if d.AreaID == nil || *d.AreaID <= 0 {
+			continue
+		}
+		if d.IsPrimary {
+			return *d.AreaID
+		}
+		if podrucje == 0 {
+			podrucje = *d.AreaID
 		}
 	}
-	return korisnici
+	if podrucje == 0 {
+		podrucje = userRepo.PodrucjeDuznosti(context.Background(), u.ID.String())
+	}
+	return podrucje
 }
 
 // meteoObilazaka je vrijeme za dane kojih stara evidencija nema: arhiva

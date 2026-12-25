@@ -298,13 +298,13 @@ func TestSazeciIzvjesca(t *testing.T) {
 
 	o := ObilasciReport{Ukupno: 5, Upisano: 3, Postoje: 1, Preskoceno: 1, BezKorisnika: 2, Listova: 4,
 		SOdgovorom: 2, BezOdgovora: 1, Slika: 7, SObuhvatom: 1, VrijemeIzEvidencije: 2, VrijemeIzArhive: 1}
-	if got := o.Summary(); got != "5 obilazaka: 3 upisano, 1 već postoji, 1 preskočeno, 2 bez poznatog vodočuvara; "+
+	if got := o.Summary(); got != "5 obilazaka: 3 upisano, 1 već postoji, 1 još u planu, 2 preskočeno zbog osobe; "+
 		"4 listova, 2 s odgovorom, 1 bez odgovora, 7 fotografija, 1 s ucrtanim obuhvatom; vrijeme: 2 iz evidencije, 1 iz arhive" {
 		t.Errorf("sažetak obilazaka:\n%s", got)
 	}
 
 	p := PrijaveReport{Ukupno: 4, Upisano: 2, Postoje: 1, BezKorisnika: 1, BezPodrucja: 0, Slika: 3, Skenova: 1, Nacrta: 2}
-	if got := p.Summary(); got != "4 obavijesti: 2 upisano, 1 već postoji, 1 bez poznatog vodočuvara, 0 bez područja; 3 slika, 1 skenova, 2 nacrta" {
+	if got := p.Summary(); got != "4 obavijesti: 2 upisano, 1 već postoji, 1 preskočeno zbog osobe, 0 bez područja; 3 slika, 1 skenova, 2 nacrta" {
 		t.Errorf("sažetak prijava:\n%s", got)
 	}
 

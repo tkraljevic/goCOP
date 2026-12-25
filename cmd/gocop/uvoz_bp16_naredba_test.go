@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"gocop/internal/db"
+	"gocop/internal/importer/bp16"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/peers"
@@ -189,5 +190,48 @@ func TestNaredbaUvozaBP16Greske(t *testing.T) {
 	o.baza.Close()
 	if kod := uveziBP16(zastavice{zastaviceBP16: zastaviceBP16{importBP16Journals: true, bp16Dir: mapaBP16(t, zbirkeBP16())}}, o); kod != 1 {
 		t.Errorf("zatvorena baza: kod %d", kod)
+	}
+}
+
+// Dva računa istog imena označe se, a područje je iz glavne dužnosti, pa iz
+// bilo koje, pa iz ugašene.
+func TestRacuniBP16(t *testing.T) {
+	o, _ := ovisnostiBP16(t)
+	if _, err := o.baza.Exec(`INSERT INTO areas (id, sector_id, name, vgi_name) VALUES (34, 'B', 'Područje 34', 'VGI')`); err != nil {
+		t.Fatal(err)
+	}
+	dodajVodocuvara(t, o, "pero-stari", "Pero Primjerić", 16)
+	dodajVodocuvara(t, o, "pero-novi", "Pero Primjerić", 16)
+	dodajVodocuvara(t, o, "ana", "Ana Primjer", 34)
+	dodajVodocuvara(t, o, "bez", "Bez Zaduženja", 0)
+	dodajVodocuvara(t, o, "ugasen", "Umirovljen Primjer", 34)
+	if _, err := o.baza.Exec(`UPDATE duties SET is_active = 0 WHERE user_id = (SELECT id FROM users WHERE username = 'ugasen')`); err != nil {
+		t.Fatal(err)
+	}
+	racuni, err := racuniBP16(o.korisnici)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for ime, zelim := range map[string]bp16.KorisnikUvoza{
+		"Pero Primjerić": {AreaID: 16, Dvojnik: true}, "Ana Primjer": {AreaID: 34}, "Bez Zaduženja": {}, "Umirovljen Primjer": {AreaID: 34},
+	} {
+		if k := racuni[ime]; k.ID == "" || k.Ime != ime || k.AreaID != zelim.AreaID || k.Dvojnik != zelim.Dvojnik {
+			t.Errorf("%s: %+v", ime, k)
+		}
+	}
+	nula, sporedno, glavno := 0, 34, 16
+	if p := podrucjeBP16(o.korisnici, models.User{Duties: []models.Duty{{}, {AreaID: &nula}, {AreaID: &sporedno}, {AreaID: &glavno}, {AreaID: &glavno, IsPrimary: true}}}); p != 16 {
+		t.Errorf("područje iz glavne dužnosti: %d", p)
+	}
+	if p := podrucjeBP16(o.korisnici, models.User{Duties: []models.Duty{{AreaID: &sporedno}, {AreaID: &glavno}}}); p != 34 {
+		t.Errorf("područje iz prve dužnosti: %d", p)
+	}
+	o.baza.Close()
+	for _, z := range []zastaviceBP16{{importBP16Obilasci: true}, {importBP16Prijave: true}} {
+		zapisnik := dnevnikTesta(t)
+		z.bp16Dir = mapaBP16(t, zbirkeBP16())
+		if kod := uveziBP16(zastavice{zastaviceBP16: z}, o); kod != 1 || !strings.Contains(zapisnik.String(), "nije dovršen: čitanje računa: ") {
+			t.Errorf("zatvorena baza: kod %d\n%s", kod, zapisnik.String())
+		}
 	}
 }

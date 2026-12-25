@@ -140,7 +140,7 @@ func TestUvozObavijestiRubniSlucajevi(t *testing.T) {
 	if rep.Ukupno != 5 || rep.Upisano != 3 || rep.BezPodrucja != 1 || rep.Nacrta != 0 || rep.Skenova != 1 || rep.Slika != 2 {
 		t.Fatalf("izvješće: %+v", rep)
 	}
-	if rep.Nepoznati["područje Nepoznato"] != 1 || rep.Nepoznati["vrijeme upisa"] != 1 {
+	if rep.Nepoznati["vodočuvarsko područje „Nepoznato”, ne zna se branjeno područje"] != 1 || rep.Nepoznati["nema čitljivog vremena upisa"] != 1 {
 		t.Errorf("nepoznato %v", rep.Nepoznati)
 	}
 	if o := rep.PoOsobi(); len(o) != 1 || o[0].Podrucje != 16 || o[0].Novo.Broj != 3 || o[0].Postoji != 0 {
@@ -469,7 +469,7 @@ func TestUvozObavijestiVrijemeIzmjene(t *testing.T) {
 		Sektor:    "B",
 		Log:       func(f string, a ...any) { zapisnik = append(zapisnik, fmt.Sprintf(f, a...)) },
 	})
-	if err != nil || rep.Ukupno != 5 || rep.Upisano != 3 || rep.Nepoznati["vrijeme upisa"] != 2 || len(rep.Nepoznati) != 1 {
+	if err != nil || rep.Ukupno != 5 || rep.Upisano != 3 || rep.Nepoznati["nema čitljivog vremena upisa"] != 2 || len(rep.Nepoznati) != 1 {
 		t.Fatalf("uvoz: %+v, %v", rep, err)
 	}
 	for _, s := range []struct {

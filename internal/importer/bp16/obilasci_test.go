@@ -146,7 +146,7 @@ func TestUvozObilazaka(t *testing.T) {
 		rep.SOdgovorom != 2 || rep.BezOdgovora != 2 || rep.Slika != 1 || rep.SObuhvatom != 1 || rep.VrijemeIzEvidencije != 1 {
 		t.Fatalf("suhi prolaz: %+v", rep)
 	}
-	if rep.Nepoznati["Netko Nepoznat"] != 1 || rep.Nepoznati["datum 10.05.2025."] != 1 || len(rep.Nepoznati) != 2 {
+	if rep.Nepoznati["Netko Nepoznat, nema računa u goCOP-u"] != 1 || rep.Nepoznati["nečitljiv datum „10.05.2025.”"] != 1 || len(rep.Nepoznati) != 2 {
 		t.Errorf("nepoznati: %v", rep.Nepoznati)
 	}
 	for _, id := range []int{1, 2, 6, 7} {

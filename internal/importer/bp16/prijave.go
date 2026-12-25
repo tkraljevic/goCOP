@@ -25,14 +25,6 @@ import (
 // smanjuju kao i u programu. Ponovni uvoz preskače što već ima, po izvoru,
 // osim fotografija koje ranije nisu stigle.
 
-// KorisnikUvoza je vodočuvar u goCOP-u kojem se prijave pripisuju
-type KorisnikUvoza struct {
-	ID     string
-	Ime    string
-	Sektor string
-	AreaID int // branjeno područje iz zaduženja; 0 kad ga nema
-}
-
 // PrijaveDeps je što uvoz treba od programa
 type PrijaveDeps struct {
 	Prijave   *repository.PrijavaRepository
@@ -68,7 +60,7 @@ func (r PrijaveReport) PoOsobi() []RedakOsobe { return r.osobe.retci() }
 
 // Summary sažima izvješće u jedan redak
 func (r PrijaveReport) Summary() string {
-	return fmt.Sprintf("%d obavijesti: %d %s, %d već postoji, %d bez poznatog vodočuvara, %d bez područja; %d slika, %d skenova, %d nacrta",
+	return fmt.Sprintf("%d obavijesti: %d %s, %d već postoji, %d preskočeno zbog osobe, %d bez područja; %d slika, %d skenova, %d nacrta",
 		r.Ukupno, r.Upisano, upisanoIliZaUpis(r.DryRun), r.Postoje, r.BezKorisnika, r.BezPodrucja, r.Slika, r.Skenova, r.Nacrta)
 }
 
@@ -160,7 +152,7 @@ func RunPrijave(ctx context.Context, src Source, deps PrijaveDeps) (PrijaveRepor
 	if err != nil {
 		return rep, err
 	}
-	u.imena, u.vode = imenaKorisnika(zbirke), vodePoOznaci(zbirke)
+	u.osobe, u.vode = osobeIz(zbirke, deps.Korisnici), vodePoOznaci(zbirke)
 	obavijesti := obavijestiPoVremenu(zbirke)
 	rep.Ukupno = len(obavijesti)
 	for _, o := range obavijesti {
@@ -177,9 +169,9 @@ type uvozPrijava struct {
 	deps    PrijaveDeps
 	rep     *PrijaveReport
 	logf    func(string, ...any)
-	imena   map[string]string // korisnici Directusa po oznaci
-	vode    map[int]string    // vode po oznaci
-	brojevi map[int]int       // sljedeći broj prijave po godini
+	osobe   osobeBP16
+	vode    map[int]string // vode po oznaci
+	brojevi map[int]int    // sljedeći broj prijave po godini
 }
 
 // zapisnik je zadani zapisnik uvoza, a bez njega zapisnik koji ništa ne piše
@@ -188,15 +180,6 @@ func zapisnik(logf func(string, ...any)) func(string, ...any) {
 		return func(string, ...any) {}
 	}
 	return logf
-}
-
-// imenaKorisnika su imena i prezimena korisnika Directusa po oznaci
-func imenaKorisnika(zbirke procitano) map[string]string {
-	imena := map[string]string{}
-	for _, k := range redovi[userRow](zbirke, zbirkaKorisnika) {
-		imena[k.ID] = strings.TrimSpace(k.FirstName + " " + k.LastName)
-	}
-	return imena
 }
 
 // obavijestiPoVremenu su obavijesti poredane po vremenu upisa, jer brojevi
@@ -247,7 +230,7 @@ func (u *uvozPrijava) prijava(o obavijestRow, izvor string) *models.PrijavaSTere
 		return nil
 	}
 	if !o.imaKad {
-		u.rep.Nepoznati["vrijeme upisa"]++
+		u.rep.Nepoznati["nema čitljivog vremena upisa"]++
 		u.logf("  obavijest %d nije uvezena: u evidenciji nema čitljivog vremena upisa ni izmjene", o.ID)
 		return nil
 	}
@@ -264,17 +247,16 @@ func (u *uvozPrijava) prijava(o obavijestRow, izvor string) *models.PrijavaSTere
 // osobaIPodrucje nalazi vodočuvara i branjeno područje obavijesti; kad
 // jednog od njih nema, izvješće ga broji pod nepoznato
 func (u *uvozPrijava) osobaIPodrucje(o obavijestRow) (KorisnikUvoza, int, bool) {
-	ime := u.imena[o.UserCreated]
-	k, ok := u.deps.Korisnici[ime]
-	if !ok {
+	k, razlog := u.osobe.racun(o.UserCreated)
+	if razlog != "" {
 		u.rep.BezKorisnika++
-		u.rep.Nepoznati[ime]++
+		u.rep.Nepoznati[razlog]++
 		return k, 0, false
 	}
 	area, ok := u.deps.Podrucja[strings.ToUpper(strings.TrimSpace(o.Podrucje))]
 	if !ok {
 		u.rep.BezPodrucja++
-		u.rep.Nepoznati["područje "+o.Podrucje]++
+		u.rep.Nepoznati["vodočuvarsko područje „"+o.Podrucje+"”, ne zna se branjeno područje"]++
 		return k, 0, false
 	}
 	return k, area, true

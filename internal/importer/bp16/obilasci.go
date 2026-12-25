@@ -90,7 +90,7 @@ type ObilasciReport struct {
 
 // Summary sažima izvješće u jedan redak
 func (r ObilasciReport) Summary() string {
-	return fmt.Sprintf("%d obilazaka: %d %s, %d već postoji, %d preskočeno, %d bez poznatog vodočuvara; %d listova, %d s odgovorom, %d bez odgovora, %d fotografija, %d s ucrtanim obuhvatom",
+	return fmt.Sprintf("%d obilazaka: %d %s, %d već postoji, %d još u planu, %d preskočeno zbog osobe; %d listova, %d s odgovorom, %d bez odgovora, %d fotografija, %d s ucrtanim obuhvatom",
 		r.Ukupno, r.Upisano, upisanoIliZaUpis(r.DryRun), r.Postoje, r.Preskoceno, r.BezKorisnika, r.Listova, r.SOdgovorom, r.BezOdgovora, r.Slika, r.SObuhvatom) +
 		fmt.Sprintf("; vrijeme: %d iz evidencije, %d iz arhive", r.VrijemeIzEvidencije, r.VrijemeIzArhive)
 }
@@ -110,7 +110,7 @@ func RunObilasci(ctx context.Context, src Source, deps ObilasciDeps) (ObilasciRe
 	if err != nil {
 		return rep, err
 	}
-	u.imena = imenaKorisnika(zbirke)
+	u.osobe = osobeIz(zbirke, deps.Korisnici)
 	u.vrijeme = vrijemeZaList(zbirke)
 	obilasci := obilasciPoDanu(zbirke)
 	rep.Ukupno = len(obilasci)
@@ -128,7 +128,7 @@ type uvozObilazaka struct {
 	deps    ObilasciDeps
 	rep     *ObilasciReport
 	logf    func(string, ...any)
-	imena   map[string]string      // korisnici Directusa po oznaci
+	osobe   osobeBP16
 	vrijeme map[string]vrijemeDana // vrijeme i vodostaji iz stare evidencije, po danu
 	// prebrojeni su listovi koje bi pregled otvorio, po osobi i danu
 	prebrojeni map[string]bool
@@ -178,24 +178,30 @@ func (u *uvozObilazaka) uvezi(ctx context.Context, o obilazakRow) error {
 	return u.prenesi(ctx, o, k, u.zadatak(o, izvor, k, dan))
 }
 
-// osobaIDan nalazi vodočuvara i dan obilaska. Obilazak koji je još u planu
-// (kad se uvoze samo arhivirani), obilazak nepoznatog vodočuvara i obilazak
-// nečitljivog dana izvješće broji, a uvoz ih preskače.
+// osobaIDan nalazi vodočuvara, s područjem i sektorom, i dan obilaska.
+// Obilazak koji je još u planu (kad se uvoze samo arhivirani), obilazak
+// osobe koja se ne može odrediti ili nema područje i obilazak nečitljivog
+// dana izvješće broji, a uvoz ih preskače.
 func (u *uvozObilazaka) osobaIDan(o obilazakRow) (KorisnikUvoza, time.Time, bool) {
 	if u.deps.SamoArhivirane && strings.ToLower(strings.TrimSpace(o.Status)) != "arhivirano" {
 		u.rep.Preskoceno++
 		return KorisnikUvoza{}, time.Time{}, false
 	}
-	ime := u.imena[o.Dodijeljeno]
-	k, ok := u.deps.Korisnici[ime]
-	if !ok {
+	k, razlog := u.osobe.racun(o.Dodijeljeno)
+	if razlog == "" {
+		k.AreaID, k.Sektor = u.podrucjeISektor(k)
+		if k.AreaID <= 0 {
+			razlog = bezPodrucja(k.Ime)
+		}
+	}
+	if razlog != "" {
 		u.rep.BezKorisnika++
-		u.rep.Nepoznati[ime]++
+		u.rep.Nepoznati[razlog]++
 		return k, time.Time{}, false
 	}
 	dan, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(o.Datum), models.Zagreb)
 	if err != nil {
-		u.rep.Nepoznati["datum "+o.Datum]++
+		u.rep.Nepoznati["nečitljiv datum „"+o.Datum+"”"]++
 		return k, time.Time{}, false
 	}
 	return k, dan, true
@@ -204,11 +210,10 @@ func (u *uvozObilazaka) osobaIDan(o obilazakRow) (KorisnikUvoza, time.Time, bool
 // zadatak slaže zadatak iz obilaska; oznaka je izvedena iz izvora, pa je
 // ista pri svakom uvozu
 func (u *uvozObilazaka) zadatak(o obilazakRow, izvor string, k KorisnikUvoza, dan time.Time) *models.Zadatak {
-	area, sektor := u.podrucjeISektor(o, k)
 	z := &models.Zadatak{
 		ID:     uuid.NewSHA1(uuid.NameSpaceURL, []byte("gocop/"+izvor)).String(),
-		UserID: k.ID, Sektor: sektor, AreaID: area,
-		Tekst: sredi(o.Opis), ZadaoID: "", Zadao: u.imena[o.UserCreated], ZadanoAt: zadanoAt(o, dan), Za: dan,
+		UserID: k.ID, Sektor: k.Sektor, AreaID: k.AreaID,
+		Tekst: sredi(o.Opis), ZadaoID: "", Zadao: u.osobe.imena[o.UserCreated], ZadanoAt: zadanoAt(o, dan), Za: dan,
 		Izvor: izvor, Cvor: u.deps.Cvor,
 		Od: sat(o.VrijemeOd), Do: sat(o.VrijemeDo), Udaljenost: broj(o.Udaljenost),
 	}
@@ -223,9 +228,9 @@ func (u *uvozObilazaka) zadatak(o obilazakRow, izvor string, k KorisnikUvoza, da
 // podrucjeISektor su branjeno područje i sektor zadatka. Područje je iz
 // popisa područja po vodočuvaru, a kad ga ondje nema ili je nula, iz
 // zaduženja. Sektor je iz zaduženja, a bez njega sektor uvoza.
-func (u *uvozObilazaka) podrucjeISektor(o obilazakRow, k KorisnikUvoza) (int, string) {
+func (u *uvozObilazaka) podrucjeISektor(k KorisnikUvoza) (int, string) {
 	area := k.AreaID
-	if a, ok := u.deps.Podrucja[u.imena[o.Dodijeljeno]]; ok && a > 0 {
+	if a, ok := u.deps.Podrucja[k.Ime]; ok && a > 0 {
 		area = a
 	}
 	sektor := k.Sektor
@@ -387,7 +392,7 @@ func staviFotografije(l *models.VodocuvarskiList, prilozi []models.PrilogLista) 
 // (Odluke (13. 10. 2026.)). Zadatak ostaje kakav jest.
 func (u *uvozObilazaka) dopuni(ctx context.Context, o obilazakRow, izvor string, z *models.Zadatak) error {
 	u.rep.Postoje++
-	u.rep.osobe.redak(u.imena[o.Dodijeljeno], z.AreaID).Postoji++
+	u.rep.osobe.redak(u.osobe.imena[o.Dodijeljeno], z.AreaID).Postoji++
 	l, err := u.listObilaska(ctx, o, z)
 	if err != nil || l == nil {
 		return err
