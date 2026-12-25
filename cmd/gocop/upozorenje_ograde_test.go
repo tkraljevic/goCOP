@@ -25,6 +25,15 @@ func TestUpozorenjeOgrade(t *testing.T) {
 	if got := upozorenjeOgrade(12, []peers.PeerStatus{novo}); got != nil {
 		t.Errorf("svi novi: %q", got)
 	}
+	clan := peers.PeerStatus{Peer: peers.Peer{NodeID: "laptop-iva"}, SamoClanstvo: true}
+	if got := upozorenjeOgrade(12, []peers.PeerStatus{novo, clan}); got != nil {
+		t.Errorf("član s kojim razgovora nije bilo: %q", got)
+	}
+	sad := time.Now()
+	clan.State.LastOK = &sad
+	if got := upozorenjeOgrade(12, []peers.PeerStatus{clan}); len(got) != 1 {
+		t.Errorf("član starijeg programa s kojim se razmjenjuje: %q", got)
+	}
 	jedno := upozorenjeOgrade(1, []peers.PeerStatus{novo, staro})
 	if len(jedno) != 1 || jedno[0] != "Ovo računalo ne čuva tuđa očitanja starija od 1 mjeseca, a računalo Kućni Windows ima stariji program koji to ne zna, "+
 		"pa bi stara očitanja moglo izgubiti. Dok se Kućni Windows ne nadogradi, isključi ograničenje povijesti (povijest_mjeseci) "+
