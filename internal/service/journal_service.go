@@ -454,11 +454,35 @@ func (s *JournalService) SaveJournal(ctx context.Context, u *models.User, perms 
 		return err
 	}
 	if cur != nil {
-		j.CreatedAt, j.CreatedBy = cur.CreatedAt, cur.CreatedBy
+		primijeniNaslovnicu(cur, j)
 	} else if u != nil {
 		j.CreatedBy = u.ID.String()
 	}
 	return s.repo.SaveJournal(ctx, j)
+}
+
+// primijeniNaslovnicu prenosi na spremljeni dnevnik samo polja koja obrazac
+// naslovnice dnevnika usluge stvarno ima; oznaka prijepisa (Reconstruction),
+// veze na dionicu/objekt i ostala polja izvan obrasca ostaju kakva jesu.
+func primijeniNaslovnicu(cur, j *models.Journal) {
+	cur.Title = j.Title
+	cur.Year = j.Year
+	cur.Contract = j.Contract
+	cur.Contractor = j.Contractor
+	cur.ContractorLead = j.ContractorLead
+	cur.ContractorLeadAct = j.ContractorLeadAct
+	cur.Supervisor = j.Supervisor
+	cur.SupervisorAct = j.SupervisorAct
+	cur.SupervisorDeputy = j.SupervisorDeputy
+	cur.ChiefSupervisor = j.ChiefSupervisor
+	cur.Investor = j.Investor
+	cur.StartedAt = j.StartedAt
+	cur.EndedAt = j.EndedAt
+	cur.Latitude = j.Latitude
+	cur.Longitude = j.Longitude
+	cur.Gauges = j.Gauges
+	cur.Notes = j.Notes
+	*j = *cur
 }
 
 // porukaVrstaDnevnika kaže da se vrsta dnevnika ne mijenja

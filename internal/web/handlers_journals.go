@@ -571,8 +571,8 @@ func koordinataDnevnika(s string) *float64 {
 func journalFromForm(r *http.Request) models.Journal {
 	f := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
 	j := models.Journal{
-		ID: f("id"), Kind: f("kind"), Title: f("title"), Contract: f("contract"), SectionCode: f("section_code"),
-		StructureID: f("structure_id"), Contractor: f("contractor"), ContractorLead: f("contractor_lead"),
+		ID: f("id"), Kind: f("kind"), Title: f("title"), Contract: f("contract"),
+		Contractor: f("contractor"), ContractorLead: f("contractor_lead"),
 		ContractorLeadAct: f("contractor_lead_act"), Supervisor: f("supervisor"), SupervisorAct: f("supervisor_act"),
 		SupervisorDeputy: f("supervisor_deputy"), ChiefSupervisor: f("chief_supervisor"), Investor: f("investor"),
 		Gauges: f("gauges"), Notes: f("notes"),
