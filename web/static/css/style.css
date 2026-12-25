@@ -6640,11 +6640,11 @@ h3.kis-podnaslov { margin:1rem 0 0.4rem; display:flex; align-items:center; gap:0
 .kisa-rijeka.pritok .kisa-polje { flex: 0 0 calc((100% - 15px) / 6); }
 .kisa-pritok { padding-top: 9px; font-size: 12px; line-height: 16px; color: var(--text-secondary); }
 .kisa-retci { display: grid; gap: 8px; margin: 0; padding: 0 16px; list-style: none; }
-.kisa-redak > a { display: grid; gap: 6px; padding: 10px 12px; border-left: 4px solid var(--faza-r-crta); border-radius: 8px; background: var(--surface-2); color: var(--text); text-decoration: none; }
-.kisa-redak.kisa-narancasto > a { border-left-color: var(--faza-i-crta); }
-.kisa-redak.kisa-crveno > a { border-left-color: var(--faza-s-crta); }
+.kisa-redak > a, .kisa-redak > .kisa-redak-tijelo { display: grid; gap: 6px; padding: 10px 12px; border-left: 4px solid var(--faza-r-crta); border-radius: 8px; background: var(--surface-2); color: var(--text); text-decoration: none; }
+.kisa-redak.kisa-narancasto > a, .kisa-redak.kisa-narancasto > .kisa-redak-tijelo { border-left-color: var(--faza-i-crta); }
+.kisa-redak.kisa-crveno > a, .kisa-redak.kisa-crveno > .kisa-redak-tijelo { border-left-color: var(--faza-s-crta); }
 .kisa-redak > a:hover { background: var(--surface-hover); }
-.kisa-redak.kisa-dolazi > a { border-left-style: dashed; }
+.kisa-redak.kisa-dolazi > a, .kisa-redak.kisa-dolazi > .kisa-redak-tijelo { border-left-style: dashed; }
 .kisa-redak-dolazi { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--text); }
 .kisa-redak-glava { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .kisa-redak-ime { flex: 1; font-size: 14px; line-height: 20px; font-weight: 500; }
@@ -7558,7 +7558,8 @@ html.izbornik-uski .nav-dno { border-top: 0; padding-top: 0; }
 .oznaka-retka.obrub { background: transparent; }
 .oznaka-retka.obrub.faza-crit { color: var(--faza-s-crta); }
 .kartica-vise { display: block; padding: 10px 16px; font-size: 14px; font-weight: 500; color: var(--primary); text-decoration: none; }
-.kartica-vise:hover { text-decoration: underline; }
+a.kartica-vise:hover { text-decoration: underline; }
+span.kartica-vise { color: var(--text-secondary); }
 .kartica-vise.samo-mobitel { display: none; }
 .kartica-prazna, .kartica-ceka { margin: 0; padding: 8px 16px 12px; font-size: 14px; line-height: 20px; color: var(--text-secondary); }
 .kartica-prazna.gotovo { color: var(--success); }

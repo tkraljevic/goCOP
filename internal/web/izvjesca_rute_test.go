@@ -46,7 +46,10 @@ func TestDnevnaIzvjescaKrozRute(t *testing.T) {
 		repository.NewStationRepository(baza, rec), repository.NewReadingRepository(baza, rec), repository.NewEpisodeRepository(baza, rec),
 		repository.NewJournalRepository(baza, rec), nil)
 
-	templatesFS, _ := fs.Sub(webassets.Files, "templates")
+	templatesFS, err := fs.Sub(webassets.Files, "templates")
+	if err != nil {
+		t.Fatal(err)
+	}
 	tmpl := func(stranica string) *template.Template {
 		t.Helper()
 		tp, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(templatesFS, DijeloviPredloska(stranica)...)
@@ -206,7 +209,10 @@ func TestSektorskoIzvjesceKrozRute(t *testing.T) {
 	svc := service.NewIzvjescaService(repository.NewIzvjescaRepository(baza, rec), sections, nil, nil, nil, journals, nil)
 	svc.SetSektorska(repository.NewSektorskaIzvjescaRepository(baza, rec))
 
-	templatesFS, _ := fs.Sub(webassets.Files, "templates")
+	templatesFS, err := fs.Sub(webassets.Files, "templates")
+	if err != nil {
+		t.Fatal(err)
+	}
 	tmpl := func(stranica string) *template.Template {
 		t.Helper()
 		tp, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(templatesFS, DijeloviPredloska(stranica)...)
@@ -452,5 +458,148 @@ func TestIzvjesceCuvaOznakuIzOcitanjaDokSeNePromijeni(t *testing.T) {
 	delete(bez, "vodostaj_izvor")
 	if got := citaj(bez); got[0].Izvor != "" {
 		t.Errorf("bez polja izvora ostala oznaka: %q", got[0].Izvor)
+	}
+}
+
+// Površine u dnevnom izvješću (šumske, poljoprivredne, ostale): „12 ha” prima
+// se kao 12, prazno je 0, „1.500” traži pojašnjenje (1 500 ili 1,5), a
+// neispravan ili negativan upis ne sprema izvješće nego vraća popunjen obrazac
+// s porukom koje polje ne valja — jednako za Spremi i za Predaj.
+func TestIzvjescePovrsineProvjera(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "izv-povrsine.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	for _, q := range []string{
+		`INSERT INTO sectors (id, name, vgo_name, center_cop) VALUES ('F', 'Sektor F', 'VGO Primjer', 'COP Primjer')`,
+		`INSERT INTO areas (id, sector_id, name, vgi_name, subcenter) VALUES (41, 'F', 'Područje 41', 'VGI Primjer', 'Primjer')`,
+		`INSERT INTO sections (code, area_id, sector_id, description, created_at, updated_at) VALUES ('F.41.1', 41, 'F', 'Primjerica, lijeva obala', '2026-01-01', '2026-01-01')`,
+	} {
+		if _, err := baza.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := ledger.New(baza, "test")
+	svc := service.NewIzvjescaService(repository.NewIzvjescaRepository(baza, rec), repository.NewSectionRepository(baza, rec),
+		repository.NewStationRepository(baza, rec), repository.NewReadingRepository(baza, rec), repository.NewEpisodeRepository(baza, rec),
+		repository.NewJournalRepository(baza, rec), nil)
+
+	templatesFS, err := fs.Sub(webassets.Files, "templates")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tp, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(templatesFS, DijeloviPredloska("izvjesce_form.html")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewIzvjescaHandler(func() *service.IzvjescaService { return svc }, nil, tp, nil)
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /izvjesca", h.HandleSpremi)
+	mux.HandleFunc("POST /izvjesca/{id}", h.HandleSpremi)
+
+	rukovoditelj := &models.User{ID: uuid.New(), FullName: "Ana Anić"}
+	prava := pravaDuznosti(models.RoleSectionLeader, models.ScopeSection, "F", 41, "F.41.1")
+	danas := time.Now().In(models.Zagreb).Format("2006-01-02")
+
+	posalji := func(putanja string, forma url.Values) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, putanja, strings.NewReader(forma.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		ctx := context.WithValue(context.WithValue(r.Context(), contextKeyUser, rukovoditelj), contextKeyPerms, prava)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r.WithContext(ctx))
+		return w
+	}
+
+	osnova := func(sumske, polj, ostale string, predaj bool) url.Values {
+		v := url.Values{
+			"dan": {danas}, "dionica": {"F.41.1"}, "stadij": {"REDOVNA"}, "vodotok": {"Primjerica"},
+			"pregled": {"Nasip je uredan."}, "popl_naselja": {"Gornje Selo"},
+			"popl_sumske": {sumske}, "popl_poljoprivredne": {polj}, "popl_ostale": {ostale},
+		}
+		if predaj {
+			v.Set("predaj", "1")
+		}
+		return v
+	}
+
+	// 1. Dvosmislen „1.500” i neispravni unosi odbijaju se bez spremanja za Spremi i za Predaj.
+	for _, tc := range []struct {
+		ime                  string
+		sumske, polj, ostale string
+		predaj               bool
+		moraPoruka, moraUnos string
+	}{
+		{"dvosmisleno spremi", "12 ha", "1.500", "", false, "poljoprivredne (ha)", `value="1.500"`},
+		{"dvosmisleno predaj", "1.500", "", "", true, "šumske površine (ha)", `value="1.500"`},
+		{"dvosmisleno s ha", "", "", "1.500 ha", false, "ostale površine (ha)", `value="1.500 ha"`},
+		{"samo ha", "ha", "", "", false, "šumske površine (ha)", `value="ha"`},
+		{"slova", "", "puno", "", true, "poljoprivredne (ha)", `value="puno"`},
+		{"negativno", "", "", "-5", false, "ostale površine (ha)", `value="-5"`},
+	} {
+		t.Run(tc.ime, func(t *testing.T) {
+			w := posalji("/izvjesca", osnova(tc.sumske, tc.polj, tc.ostale, tc.predaj))
+			if w.Code != http.StatusOK {
+				t.Fatalf("očekivan ponovni prikaz obrasca (200), dobiveno %d (Location: %q)", w.Code, w.Header().Get("Location"))
+			}
+			body := w.Body.String()
+			for _, dio := range []string{tc.moraPoruka, tc.moraUnos, "Nasip je uredan.", "Gornje Selo", `aria-invalid="true"`, `<details class="izv-dodaj" open>`} {
+				if !strings.Contains(body, dio) {
+					t.Errorf("u vraćenom obrascu nedostaje %q", dio)
+				}
+			}
+			if strings.Contains(tc.ime, "dvosmisleno") && (!strings.Contains(body, "1 500") || !strings.Contains(body, "1,5")) {
+				t.Errorf("poruka za dvosmislen broj ne pita za 1 500 ili 1,5")
+			}
+			sva, err := svc.List(context.Background(), "", "F.41.1", "", nil)
+			if err != nil || len(sva) != 0 {
+				t.Errorf("izvješće se nije smjelo spremiti: %d (%v)", len(sva), err)
+			}
+		})
+	}
+
+	// 2. „12 ha”, „12,5 HA” i prazno spremaju se ispravno (12, 12.5, 0).
+	w := posalji("/izvjesca", osnova("12 ha", "12,5 HA", "", false))
+	if w.Code != http.StatusSeeOther || strings.Contains(w.Header().Get("Location"), "error=") {
+		t.Fatalf("spremanje s 12 ha nije uspjelo: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	id := strings.SplitN(strings.TrimPrefix(w.Header().Get("Location"), "/izvjesca/"), "?", 2)[0]
+	iz, err := svc.Get(context.Background(), id)
+	if err != nil || iz == nil {
+		t.Fatalf("spremljeno izvješće: %v", err)
+	}
+	if iz.Sadrzaj.Poplavljeno.SumskeHa != 12 || iz.Sadrzaj.Poplavljeno.PoljoprivredneHa != 12.5 || iz.Sadrzaj.Poplavljeno.OstaleHa != 0 {
+		t.Errorf("površine: %+v, očekivano 12, 12.5, 0", iz.Sadrzaj.Poplavljeno)
+	}
+
+	// 3. Izmjena postojećeg s neispravnom površinom ne mijenja spremljeno i čuva putanju izmjene.
+	w = posalji("/izvjesca/"+id, osnova("12 ha", "1.500", "2,5 ha", true))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `action="/izvjesca/`+id+`"`) || !strings.Contains(w.Body.String(), `value="1.500"`) {
+		t.Fatalf("izmjena s neispravnim brojem: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	iz2, err := svc.Get(context.Background(), id)
+	if err != nil || iz2.Sadrzaj.Poplavljeno.PoljoprivredneHa != 12.5 || iz2.Predano() {
+		t.Errorf("postojeće izvješće je promijenjeno ili predano unatoč grešci: %+v predano=%v (%v)", iz2.Sadrzaj.Poplavljeno, iz2.Predano(), err)
+	}
+
+	// 4. Izmjena s „1.500,0”, „1 234,5” i „0,25 ha” uz Predaj prolazi.
+	w = posalji("/izvjesca/"+id, osnova("1.500,0", "1 234,5", "0,25 ha", true))
+	if w.Code != http.StatusSeeOther || strings.Contains(w.Header().Get("Location"), "error=") {
+		t.Fatalf("predaja s ispravnim površinama nije uspjela: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	iz3, err := svc.Get(context.Background(), id)
+	if err != nil || !iz3.Predano() || iz3.Sadrzaj.Poplavljeno.SumskeHa != 1500 || iz3.Sadrzaj.Poplavljeno.PoljoprivredneHa != 1234.5 || iz3.Sadrzaj.Poplavljeno.OstaleHa != 0.25 {
+		t.Errorf("predano izvješće: predano=%v, površine=%+v (%v)", iz3.Predano(), iz3.Sadrzaj.Poplavljeno, err)
+	}
+
+	// 5. Neovlašten korisnik dobiva 403 i pri neispravnoj površini.
+	rNeovl := httptest.NewRequest(http.MethodPost, "/izvjesca", strings.NewReader(osnova("1.500", "", "", false).Encode()))
+	rNeovl.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	ctxNeovl := context.WithValue(context.WithValue(rNeovl.Context(), contextKeyUser, rukovoditelj), contextKeyPerms, &models.UserPermissions{})
+	wNeovl := httptest.NewRecorder()
+	mux.ServeHTTP(wNeovl, rNeovl.WithContext(ctxNeovl))
+	if wNeovl.Code != http.StatusForbidden {
+		t.Errorf("neovlašten korisnik dobio %d umjesto 403", wNeovl.Code)
 	}
 }

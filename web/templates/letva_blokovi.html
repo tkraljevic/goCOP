@@ -36,8 +36,8 @@
   <h2>{{icon "ruler"}} Kota nule vodomjera</h2>
   <div class="reg-card p-4">
     <dl class="reg-facts station-zero-grid">
-      <div><dt>HVRS71 (novi sustav)</dt><dd>{{if .Station.HasNewZeroDatum}}{{brojHRd .Station.ZeroDatumNew 3}} m{{else}}<span class="nema-podatka">nije upisana</span>{{end}}</dd></div>
-      <div><dt>Trst (stari sustav)</dt><dd>{{if .Station.ZeroDatum}}{{brojHRd .Station.ZeroDatum 3}} m{{else}}<span class="nema-podatka">nije upisana</span>{{end}}</dd></div>
+      <div><dt>{{if and .Station.ZeroDatumNewSystem (ne .Station.ZeroDatumNewSystem "HVRS71")}}{{.Station.ZeroDatumNewSystem}}{{else}}HVRS71 (novi sustav){{end}}</dt><dd>{{if .Station.HasNewZeroDatum}}{{brojHRd .Station.ZeroDatumNew 3}} m{{else}}<span class="nema-podatka">nije upisana</span>{{end}}</dd></div>
+      <div><dt>{{if and .Station.ZeroDatumSystem (ne .Station.ZeroDatumSystem "TRST")}}{{.Station.ZeroDatumSystem}}{{else}}Trst (stari sustav){{end}}</dt><dd>{{if .Station.ZeroDatum}}{{brojHRd .Station.ZeroDatum 3}} m{{else}}<span class="nema-podatka">nije upisana</span>{{end}}</dd></div>
       <div><dt>Baltička{{if .Station.ZeroDatumBalticSystem}} ({{.Station.ZeroDatumBalticSystem}}){{end}}</dt><dd>{{if .Station.ZeroDatumBaltic}}{{brojHRd .Station.ZeroDatumBaltic 3}} m{{else}}<span class="nema-podatka">nije upisana</span>{{end}}</dd></div>
       <div><dt>Razlika sustava</dt><dd>{{if .Station.RazlikaVisinskihSustava}}{{brojHRf .Station.RazlikaVisinskihSustava 3}} m{{else}}<span class="nema-podatka">—</span>{{end}}</dd></div>
     </dl>

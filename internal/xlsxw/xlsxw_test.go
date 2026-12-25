@@ -3,11 +3,13 @@ package xlsxw
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"math"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // Knjiga s tekstom, brojem i formulom mora biti valjan zip s listovima,
@@ -148,5 +150,91 @@ func TestStilOznake(t *testing.T) {
 	fmts := stilovi[strings.Index(stilovi, "<numFmts"):strings.Index(stilovi, "</numFmts>")]
 	if n := strings.Count(fmts, "<numFmt "); !strings.Contains(fmts, fmt.Sprintf(`count="%d"`, n)) {
 		t.Errorf("oblika broja %d, a zaglavlje kaže %s", n, fmts[:20])
+	}
+}
+
+// Nevidljivi kontrolni znakovi (npr. U+000B iz Worda), nedopušteni XML 1.0
+// znakovi i neispravan UTF-8 ne smiju pokvariti nijedan XML dio knjige;
+// tabulator, novi red i povratak ostaju kakvi jesu, a ispravan tekst se
+// ne mijenja.
+func TestXMLNedopusteniZnakovi(t *testing.T) {
+	prljav := "A\x00B\x0bC\x0cD\x1fE\uFFFEF\uFFFFG"
+	losUTF8 := string([]byte{'X', 0xff, 0x80, 'Y'})
+
+	k := &Knjiga{}
+	l := k.NoviList("List\x0b" + losUTF8)
+	l.PonoviRetke(0, 0)
+	l.Podnozje = "Podnožje\x0b" + losUTF8
+	l.Dodaj(
+		T(prljav, Tablica),
+		T("tab\tred\npov\rčćžšđ & < > \" '", Tablica),
+		T(losUTF8, Tablica),
+		F("SUM(A1)\x0b", 1, Broj2),
+		FT(`"x"`+"\x0b", "rez\x0b"+losUTF8, Tablica),
+	)
+	l.Grafovi = []Graf{{
+		Naslov:  "Naslov\x0b" + losUTF8,
+		XFormat: "d.m.\x0b",
+		YNaslov: "Os Y\x0b" + losUTF8,
+		Nizovi: []NizGrafa{{
+			Naziv: "Niz\x0b" + losUTF8,
+			X:     []float64{1},
+			Y:     []float64{2},
+			XRef:  "'L'\x0b!$A$1",
+			YRef:  "'L'\x0b!$B$1",
+			Boja:  "12345\x0b",
+		}},
+	}}
+
+	var buf bytes.Buffer
+	if err := k.Zapisi(&buf); err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dijelovi := map[string]string{}
+	for _, f := range z.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !utf8.Valid(b) {
+			t.Errorf("%s sadrži neispravan UTF-8", f.Name)
+		}
+		dec := xml.NewDecoder(bytes.NewReader(b))
+		dec.Strict = true
+		for {
+			_, err := dec.Token()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				t.Errorf("%s nije valjan XML: %v", f.Name, err)
+				break
+			}
+		}
+		dijelovi[f.Name] = string(b)
+	}
+
+	s1 := dijelovi["xl/worksheets/sheet1.xml"]
+	if !strings.Contains(s1, `<t xml:space="preserve">A B C D E F G</t>`) {
+		t.Errorf("nedopušteni znakovi nisu zamijenjeni razmakom: %s", s1)
+	}
+	if !strings.Contains(s1, "<t xml:space=\"preserve\">tab\tred\npov\rčćžšđ &amp; &lt; &gt; &quot; '</t>") {
+		t.Errorf("tabulator, novi red, povratak ili valjani znakovi su promijenjeni: %s", s1)
+	}
+	if !strings.Contains(dijelovi["xl/charts/chart1.xml"], `<a:srgbClr val="1F4E9A"/>`) {
+		t.Errorf("nevaljana boja nije zamijenjena zadanom: %s", dijelovi["xl/charts/chart1.xml"])
+	}
+	// Provjera da je esc nepromijenjen za uobičajen tekst bez loših znakova.
+	if got := esc("Običan tekst\t\n\rčćžšđ & < > \" ' € 😀"); got != "Običan tekst\t\n\rčćžšđ &amp; &lt; &gt; &quot; ' € 😀" {
+		t.Errorf("esc promijenio ispravan tekst: %q", got)
 	}
 }

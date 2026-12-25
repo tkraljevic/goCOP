@@ -239,7 +239,7 @@ func (h *OrgHandler) ExportSectorsCSV(w http.ResponseWriter, r *http.Request) {
 	t := models.Terms()
 	rows := [][]string{{"Oznaka", "Naziv", t.SectorOffice, t.Center, "Adresa", "Telefon", "E-pošta", "Razina", "Telefon odjela"}}
 	for _, s := range sectors {
-		rows = append(rows, []string{s.ID, s.Name, s.VgoName, s.CenterCop, s.Address, s.Phone, s.Email, strconv.Itoa(s.Level), s.VgoPhone})
+		rows = append(rows, []string{s.ID, s.Name, s.VgoName, s.CenterCop, s.Address, csvText(s.Phone), s.Email, strconv.Itoa(s.Level), csvText(s.VgoPhone)})
 	}
 	writeCSV(w, "sektori.csv", rows)
 }
@@ -263,7 +263,7 @@ func (h *OrgHandler) ExportAreasCSV(w http.ResponseWriter, r *http.Request) {
 		for _, c := range append(idx.BySector[a.SectorID], idx.ByArea[a.ID]...) {
 			names = append(names, c.Name)
 		}
-		rows = append(rows, []string{a.SectorID, strconv.Itoa(a.ID), a.Name, a.VgiName, a.Subcenter, strings.Join(names, ", "), direct, a.VgiPhone})
+		rows = append(rows, []string{a.SectorID, strconv.Itoa(a.ID), a.Name, a.VgiName, a.Subcenter, strings.Join(names, ", "), direct, csvText(a.VgiPhone)})
 	}
 	writeCSV(w, "branjena-podrucja.csv", rows)
 }
@@ -375,6 +375,15 @@ func polje(row []string, i int, staro string) string {
 	return staro
 }
 
+// poljeTekst vraća ćeliju u stupcu i bez Excelovog omota ="…" kad stupac
+// postoji u retku; kad retku taj stupac nedostaje, čuva staru vrijednost.
+func poljeTekst(row []string, i int, staro string) string {
+	if i < len(row) {
+		return csvPlainText(row[i])
+	}
+	return staro
+}
+
 func poljeInt(row []string, i int, staro int) int {
 	if i < len(row) {
 		return atoi(row[i])
@@ -407,7 +416,7 @@ func podrucjeIzCSV(row []string, postojece *models.Area) *models.Area {
 		direct := strings.ToLower(row[6])
 		a.DirectToSector = direct == "da" || direct == "1" || direct == "x"
 	}
-	a.VgiPhone = polje(row, 7, a.VgiPhone)
+	a.VgiPhone = poljeTekst(row, 7, a.VgiPhone)
 	return a
 }
 
@@ -424,10 +433,10 @@ func sektorIzCSV(row []string, postojeci *models.Sector) *models.Sector {
 	s.VgoName = polje(row, 2, s.VgoName)
 	s.CenterCop = polje(row, 3, s.CenterCop)
 	s.Address = polje(row, 4, s.Address)
-	s.Phone = polje(row, 5, s.Phone)
+	s.Phone = poljeTekst(row, 5, s.Phone)
 	s.Email = polje(row, 6, s.Email)
 	s.Level = poljeInt(row, 7, s.Level)
-	s.VgoPhone = polje(row, 8, s.VgoPhone)
+	s.VgoPhone = poljeTekst(row, 8, s.VgoPhone)
 	return s
 }
 
@@ -580,7 +589,7 @@ func (h *OrgHandler) ExportContractorsCSV(w http.ResponseWriter, r *http.Request
 		if !c.Active {
 			active = "ne"
 		}
-		rows = append(rows, []string{c.Name, c.ShortName, csvText(c.OIB), c.Address, c.Phone, c.Email, c.Contact, strings.Join(where, ", "), active, c.Notes})
+		rows = append(rows, []string{c.Name, c.ShortName, csvText(c.OIB), c.Address, csvText(c.Phone), c.Email, c.Contact, strings.Join(where, ", "), active, c.Notes})
 	}
 	writeCSV(w, "licencirane-firme.csv", rows)
 }
@@ -692,7 +701,7 @@ func firmaIzCSV(row []string, postojeca *models.Contractor) *models.Contractor {
 		c.OIB = csvPlainText(row[2])
 	}
 	c.Address = polje(row, 3, c.Address)
-	c.Phone = polje(row, 4, c.Phone)
+	c.Phone = poljeTekst(row, 4, c.Phone)
 	c.Email = polje(row, 5, c.Email)
 	c.Contact = polje(row, 6, c.Contact)
 	if 8 < len(row) {

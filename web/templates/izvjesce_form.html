@@ -147,16 +147,16 @@
     <div class="form-group"><label class="form-label" for="popl_naselja">Poplavljena naselja</label><input type="text" id="popl_naselja" name="popl_naselja" class="form-control" value="{{$pp.Naselja}}" placeholder="prazno: nema poplavljenih područja"></div>
     <div class="form-group"><label class="form-label" for="evak_naselja">Evakuirana naselja</label><input type="text" id="evak_naselja" name="evak_naselja" class="form-control" value="{{$e.Naselja}}" placeholder="prazno: evakuacija nije provedena"></div>
     {{/* Brojke su sklopljene dok su prazne, ali su u obrascu i šalju se. */}}
-    <details class="izv-dodaj"{{if or $pp.Ljudi $pp.Stambeni $pp.Industrijski $pp.Farme $pp.Infrastruktura $pp.SumskeHa $pp.PoljoprivredneHa $pp.OstaleHa $e.Ljudi $e.Kucanstava $e.Zivotinje}} open{{end}}>
+    <details class="izv-dodaj"{{if or $pp.Ljudi $pp.Stambeni $pp.Industrijski $pp.Farme $pp.Infrastruktura $pp.SumskeHa $pp.PoljoprivredneHa $pp.OstaleHa $e.Ljudi $e.Kucanstava $e.Zivotinje .Neispravno}} open{{end}}>
       <summary>Brojke poplavljenog i evakuacije <span class="reg-card-sub">ljudi, objekti, farme, površine u ha, kućanstva i životinje</span></summary>
       <div class="izv-mreza izv-mreza-4 izvjesce-brojevi">
         <label>ljudi <input type="number" name="popl_ljudi" class="form-control" min="0" value="{{if $pp.Ljudi}}{{$pp.Ljudi}}{{end}}"></label>
         <label>stambeni objekti <input type="number" name="popl_stambeni" class="form-control" min="0" value="{{if $pp.Stambeni}}{{$pp.Stambeni}}{{end}}"></label>
         <label>industrijski objekti <input type="number" name="popl_industrijski" class="form-control" min="0" value="{{if $pp.Industrijski}}{{$pp.Industrijski}}{{end}}"></label>
         <label>farme <input type="number" name="popl_farme" class="form-control" min="0" value="{{if $pp.Farme}}{{$pp.Farme}}{{end}}"></label>
-        <label>šumske površine (ha) <input type="text" name="popl_sumske" class="form-control" inputmode="decimal" value="{{if $pp.SumskeHa}}{{kolicinaPlain $pp.SumskeHa}}{{end}}"></label>
-        <label>poljoprivredne (ha) <input type="text" name="popl_poljoprivredne" class="form-control" inputmode="decimal" value="{{if $pp.PoljoprivredneHa}}{{kolicinaPlain $pp.PoljoprivredneHa}}{{end}}"></label>
-        <label>ostale površine (ha) <input type="text" name="popl_ostale" class="form-control" inputmode="decimal" value="{{if $pp.OstaleHa}}{{kolicinaPlain $pp.OstaleHa}}{{end}}"></label>
+        <label>šumske površine (ha) <input type="text" name="popl_sumske" class="form-control" inputmode="decimal"{{if index $.Neispravno "popl_sumske"}} aria-invalid="true"{{end}} value="{{if $.VratiUpisano}}{{index $.Upisano "popl_sumske"}}{{else if $pp.SumskeHa}}{{kolicinaPlain $pp.SumskeHa}}{{end}}"></label>
+        <label>poljoprivredne (ha) <input type="text" name="popl_poljoprivredne" class="form-control" inputmode="decimal"{{if index $.Neispravno "popl_poljoprivredne"}} aria-invalid="true"{{end}} value="{{if $.VratiUpisano}}{{index $.Upisano "popl_poljoprivredne"}}{{else if $pp.PoljoprivredneHa}}{{kolicinaPlain $pp.PoljoprivredneHa}}{{end}}"></label>
+        <label>ostale površine (ha) <input type="text" name="popl_ostale" class="form-control" inputmode="decimal"{{if index $.Neispravno "popl_ostale"}} aria-invalid="true"{{end}} value="{{if $.VratiUpisano}}{{index $.Upisano "popl_ostale"}}{{else if $pp.OstaleHa}}{{kolicinaPlain $pp.OstaleHa}}{{end}}"></label>
         <label class="izv-siroko">infrastrukturni objekti (ceste, mostovi…) <input type="text" name="popl_infrastruktura" class="form-control" value="{{$pp.Infrastruktura}}"></label>
         <label>broj evakuiranih ljudi <input type="number" name="evak_ljudi" class="form-control" min="0" value="{{if $e.Ljudi}}{{$e.Ljudi}}{{end}}"></label>
         <label>broj kućanstava <input type="number" name="evak_kucanstava" class="form-control" min="0" value="{{if $e.Kucanstava}}{{$e.Kucanstava}}{{end}}"></label>

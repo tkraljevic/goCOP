@@ -182,7 +182,7 @@
   <section class="list-kartica akt-slanje" id="slanje">
     <div class="akt-slanje-glava"><h2>Slanje na znanje</h2>{{if .Adresati}}<span class="akt-slanje-broj">{{.BrojPoslanih}} od {{len .Adresati}}</span>{{end}}</div>
     {{with .Greska}}<div class="alert alert-danger">{{.}}</div>{{end}}{{with .Uspjeh}}<div class="alert alert-success">{{.}}</div>{{end}}
-    {{if not .Podesena}}<div class="alert alert-warning">E-pošta nije uključena: administrator upisuje poslužitelj u <a href="/administracija/posta">Administraciji › E-pošta</a>.</div>
+    {{if not .Podesena}}<div class="alert alert-warning">E-pošta nije uključena: administrator upisuje poslužitelj u {{if and $.Permissions $.Permissions.IsGlobalAdmin ($.Sees "administracija")}}<a href="/administracija/posta">Administraciji › E-pošta</a>{{else}}Administraciji › E-pošta{{end}}.</div>
     {{else if not .Posiljatelj}}<div class="alert alert-warning">U tvom profilu nema adrese e-pošte; s nje se akt šalje.</div>
     {{else if not .Racun}}<div class="alert alert-warning">Za slanje upiši lozinku e-pošte: <a href="/profile/posta">Profil › Lozinka e-pošte</a>.</div>{{end}}
     {{if .ZapisiNeCitaju}}<div class="alert alert-warning">Slanje sada nije moguće: zapisi dosadašnjih slanja ne mogu se pročitati, pa se ne zna kome je akt već stigao. Osvježi stranicu za koji trenutak; ako se ne popravi, javi to kukcem.</div>

@@ -85,7 +85,7 @@
         <span class="dl-naziv">{{if .HasWatercourse}}{{.Watercourse}}{{else}}<span title="Dokumentacija ne kaže na kojoj vodi letva stoji">vodotok nije određen</span>{{end}}{{if .JeInozemna}} · {{.Zemlja}}{{end}}</span>
         <span class="dl-obuhvat">{{.Stationing}}<span class="lp-kota-ispod">{{if .Stationing}} · {{end}}{{if .ZeroDatum}}„0” {{brojHRd .ZeroDatum 3}} m{{else}}kota nule nije upisana{{end}}</span></span>
       </td>
-      <td class="lp-kota">{{if .ZeroDatum}}{{brojHRd .ZeroDatum 3}} <span class="dl-sitno">Trst</span>{{else}}<span class="dl-sitno">nije upisana</span>{{end}}</td>
+      <td class="lp-kota">{{if .ZeroDatum}}{{brojHRd .ZeroDatum 3}} <span class="dl-sitno">{{if and .ZeroDatumSystem (ne .ZeroDatumSystem "TRST")}}{{.ZeroDatumSystem}}{{else}}Trst{{end}}</span>{{else}}<span class="dl-sitno">nije upisana</span>{{end}}</td>
       <td class="lp-pragovi"><span class="usluga-samo-usko">P · R · I · IS: </span>{{pragoviPopisa .}}</td>
       <td class="lp-dionice"><span class="usluga-samo-usko">Dionice: </span>{{range $i, $c := .SectionCodes}}{{if lt $i 3}}{{if $i}}, {{end}}{{$c}}{{end}}{{else}}—{{end}}{{if gt (len .SectionCodes) 3}} i još {{sub (len .SectionCodes) 3}}{{end}}</td>
       <td class="lp-izvor">{{if .TelemetrijaUvoz}}telemetrija{{else if .JavniUvoz}}javna stranica{{else}}—{{end}}</td>

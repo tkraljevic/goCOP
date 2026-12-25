@@ -366,16 +366,18 @@ func korakNiza(niz []HidroTocka, od, do int) string {
 }
 
 // trenutakHR ispisuje trenutak u domaćem vremenu i u razlučivosti podataka:
-// satni niz sa satom, dnevni samo s danom.
+// satni niz sa satom (2. 1. 2006. u 7 h), dnevni samo s danom (2. 1. 2006.),
+// s razmakom koji se ne lomi (U+00A0).
 func trenutakHR(t time.Time, korak string) string {
 	if t.IsZero() {
 		return "—"
 	}
 	l := t.In(Zagreb)
+	dan := l.Format("2.\u00a01.\u00a02006.")
 	if korak == "satni" {
-		return fmt.Sprintf("%d.%d.%d. %02dh", l.Day(), int(l.Month()), l.Year(), l.Hour())
+		return fmt.Sprintf("%s u\u00a0%d\u00a0h", dan, l.Hour())
 	}
-	return fmt.Sprintf("%d.%d.%d.", l.Day(), int(l.Month()), l.Year())
+	return dan
 }
 
 // trajanjeHR ispisuje trajanje onako kako se o njemu govori: do dva dana u

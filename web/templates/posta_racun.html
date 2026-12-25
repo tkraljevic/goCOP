@@ -15,7 +15,7 @@
 </div>
 
 {{with .Upozorenje}}<div class="alert alert-warning">{{.}}</div>{{end}}
-{{if not .Podesena}}<div class="alert alert-warning">E-pošta nije uključena: administrator upisuje poslužitelj u <a href="/administracija/posta">Administraciji › E-pošta</a>.</div>{{end}}
+{{if not .Podesena}}<div class="alert alert-warning">E-pošta nije uključena: administrator upisuje poslužitelj u {{if and .Permissions .Permissions.IsGlobalAdmin (.Sees "administracija")}}<a href="/administracija/posta">Administraciji › E-pošta</a>{{else}}Administraciji › E-pošta{{end}}.</div>{{end}}
 
 <section class="detail-section posta-novo-kartica posta-lozinka">
   {{if .Racun}}<p class="posta-lozinka-stanje">{{icon "check"}} Lozinka je upisana za <span class="mono">{{.Racun}}</span>, {{formatDate (localTime .RacunAt)}}.</p>{{else}}<p class="posta-lozinka-stanje">Lozinka nije upisana. Ako je već bila upisana, a otada se lozinka tvog računa u goCOP-u promijenila ili je poništena, spremljena je obrisana: upiši je ponovno.</p>{{end}}

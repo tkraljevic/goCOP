@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -73,6 +74,9 @@ type IzvjescaPageData struct {
 
 	SuccessMessage string
 	ErrorMessage   string
+	VratiUpisano   bool
+	Upisano        map[string]string
+	Neispravno     map[string]bool
 	ActiveNav      string
 	ViewAsBanner
 }
@@ -110,7 +114,9 @@ func (h *IzvjescaHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	data.Dionice, _ = svc.DioniceZaPisanje(data.Permissions) // bez popisa nema gumba „Novo izvješće”, popis i dalje stoji
+	if dionice, err := svc.DioniceZaPisanje(data.Permissions); err == nil {
+		data.Dionice = dionice
+	} // bez popisa nema gumba „Novo izvješće”, popis i dalje stoji
 	dan := izborPopisaIzvjesca(&data, q)
 	sva, err := svc.List(r.Context(), "", data.Sifra, data.Sektor, dan)
 	if err != nil {
@@ -235,7 +241,9 @@ func strelicePrikazaDan(data *IzvjescaPageData, uDan url.Values) {
 func (h *IzvjescaHandler) ShowNovo(w http.ResponseWriter, r *http.Request) {
 	data := h.pageData(r)
 	svc := h.svc()
-	data.Dionice, _ = svc.DioniceZaPisanje(data.Permissions)
+	if dionice, err := svc.DioniceZaPisanje(data.Permissions); err == nil {
+		data.Dionice = dionice
+	}
 	code := strings.TrimSpace(r.URL.Query().Get("dionica"))
 	if code == "" {
 		if len(data.Dionice) == 0 {
@@ -325,10 +333,6 @@ func (h *IzvjescaHandler) ShowUredi(w http.ResponseWriter, r *http.Request) {
 
 // HandleSpremi upisuje obrazac (novo ili izmjenu)
 func (h *IzvjescaHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
-	u, perms := func() (*models.User, *models.UserPermissions) {
-		d := h.pageData(r)
-		return d.CurrentUser, d.Permissions
-	}()
 	if err := r.ParseForm(); err != nil {
 		redirectWith(w, r, "/izvjesca", "error", "Neispravan zahtjev")
 		return
@@ -343,7 +347,16 @@ func (h *IzvjescaHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/izvjesca", "error", "Nepoznata dionica")
 		return
 	}
-	if err := svc.Spremi(r.Context(), u, perms, sec, iz); err != nil {
+	if _, _, _, upisano, neispravno, p := povrsineIzObrasca(r); p.greska("Izvješće nije spremljeno") != nil {
+		h.vratiObrazacSGreskom(w, r, sec, iz, upisano, neispravno, p.greska("Izvješće nije spremljeno").Error())
+		return
+	}
+	h.spremiIPredaj(w, r, svc, sec, iz)
+}
+
+func (h *IzvjescaHandler) spremiIPredaj(w http.ResponseWriter, r *http.Request, svc *service.IzvjescaService, sec *models.Section, iz *models.DnevnoIzvjesce) {
+	d := h.pageData(r)
+	if err := svc.Spremi(r.Context(), d.CurrentUser, d.Permissions, sec, iz); err != nil {
 		back := "/izvjesca/novo?dionica=" + iz.SectionCode + "&dan=" + iz.Dan.Format("2006-01-02")
 		if iz.ID != "" {
 			back = "/izvjesca/" + iz.ID + "/uredi"
@@ -352,7 +365,7 @@ func (h *IzvjescaHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.FormValue("predaj") == "1" {
-		if err := svc.Predaj(r.Context(), u, perms, sec, iz.ID); err != nil {
+		if err := svc.Predaj(r.Context(), d.CurrentUser, d.Permissions, sec, iz.ID); err != nil {
 			redirectWith(w, r, "/izvjesca/"+iz.ID+"/uredi", "error", "Spremljeno kao nacrt; "+err.Error())
 			return
 		}
@@ -434,13 +447,81 @@ func (h *IzvjescaHandler) HandleObrisi(w http.ResponseWriter, r *http.Request) {
 	redirectWith(w, r, "/izvjesca", "success", "Izvješće je obrisano; u knjizi verzija ostaje arhivirano.")
 }
 
+// vratiObrazacSGreskom vraća obrazac izvješća s upisanim vrijednostima i
+// porukom što treba ispraviti, bez spremanja.
+func (h *IzvjescaHandler) vratiObrazacSGreskom(w http.ResponseWriter, r *http.Request, sec *models.Section, iz *models.DnevnoIzvjesce, upisano map[string]string, neispravno map[string]bool, poruka string) {
+	data := h.pageData(r)
+	svc := h.svc()
+	if !svc.SmijePisati(data.Permissions, sec) {
+		http.Error(w, "Dnevno izvješće dionice piše i predaje rukovoditelj dionice ili njegov zamjenik.", http.StatusForbidden)
+		return
+	}
+	if iz.ID != "" {
+		h.prenesiPredaju(r, svc, sec, iz)
+		data.IsEdit = true
+	}
+	if dionice, err := svc.DioniceZaPisanje(data.Permissions); err == nil {
+		data.Dionice = dionice
+	}
+	data.Izvjesce, data.Dionica, data.SmijePisati = iz, sec, true
+	data.VratiUpisano, data.Upisano, data.Neispravno, data.ErrorMessage = true, upisano, neispravno, poruka
+	h.render(w, h.tmplObr, "izvjesce_form.html", data)
+}
+
+func (h *IzvjescaHandler) prenesiPredaju(r *http.Request, svc *service.IzvjescaService, sec *models.Section, iz *models.DnevnoIzvjesce) {
+	staro, err := svc.Get(r.Context(), iz.ID)
+	if err == nil && staro != nil && staro.IzDionice(sec.Code) {
+		iz.PredanoAt, iz.PrvoPredanoAt = staro.PredanoAt, staro.PrvoPredanoAt
+	}
+}
+
+// bezHa skida oznaku jedinice „ha” s kraja upisa površine („12 ha” → „12”).
+func bezHa(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) >= 2 && strings.EqualFold(s[len(s)-2:], "ha") {
+		return strings.TrimSpace(s[:len(s)-2])
+	}
+	return s
+}
+
+// povrsinaHa čita polje površine u hektarima: prazno je 0, „12 ha” je 12,
+// dvosmislen zapis poput „1.500” traži pojašnjenje kao kod sredstava, a
+// neispravan ili negativan upis javlja grešku s nazivom polja.
+func povrsinaHa(p *provjeraBrojeva, polje, kljuc, sirovo string, upisano map[string]string, neispravno map[string]bool) float64 {
+	sirovo = strings.TrimSpace(sirovo)
+	upisano[kljuc] = sirovo
+	if sirovo == "" {
+		return 0
+	}
+	b, sporno, ok := procitajKolicinu(bezHa(sirovo), "ha")
+	switch {
+	case !ok:
+		p.dodaj(polje, sirovo, "a to nije broj")
+	case sporno != "":
+		p.krivo = append(p.krivo, fmt.Sprintf("u polju „%s” %s", polje, sporno))
+	case b < 0:
+		p.dodaj(polje, sirovo, "a površina ne može biti manja od nule")
+	default:
+		return b
+	}
+	neispravno[kljuc] = true
+	return 0
+}
+
+// povrsineIzObrasca čita i provjerava tri polja površina u hektarima.
+func povrsineIzObrasca(r *http.Request) (sumske, polj, ostale float64, upisano map[string]string, neispravno map[string]bool, p *provjeraBrojeva) {
+	p = &provjeraBrojeva{}
+	upisano, neispravno = map[string]string{}, map[string]bool{}
+	sumske = povrsinaHa(p, "šumske površine (ha)", "popl_sumske", r.FormValue("popl_sumske"), upisano, neispravno)
+	polj = povrsinaHa(p, "poljoprivredne (ha)", "popl_poljoprivredne", r.FormValue("popl_poljoprivredne"), upisano, neispravno)
+	ostale = povrsinaHa(p, "ostale površine (ha)", "popl_ostale", r.FormValue("popl_ostale"), upisano, neispravno)
+	return sumske, polj, ostale, upisano, neispravno, p
+}
+
 // izvjesceIzObrasca čita obrazac iz zahtjeva; polja su nazvana po odjeljcima
 func izvjesceIzObrasca(r *http.Request) *models.DnevnoIzvjesce {
 	f := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
 	broj := func(k string) int { n, _ := strconv.Atoi(strings.ReplaceAll(f(k), ",", ".")); return n }
-	// površina u hektarima: obrazac je piše točno, bez razdjelnika tisućica,
-	// a čita se i zapis s njima („1.500,0”), da se ne pretvori u nulu
-	dec := func(k string) float64 { return atof(f(k)) }
 	iz := &models.DnevnoIzvjesce{SectionCode: f("dionica"), Stadij: models.DefensePhase(f("stadij"))}
 	if t, err := time.ParseInLocation("2006-01-02", f("dan"), models.Zagreb); err == nil {
 		iz.Dan = t
@@ -477,8 +558,11 @@ func izvjesceIzObrasca(r *http.Request) *models.DnevnoIzvjesce {
 		Utovarivaci: broj("pravne_utovarivaci"), Buldozeri: broj("pravne_buldozeri"), Traktori: broj("pravne_traktori"), Brodovi: broj("pravne_brodovi"), Camci: broj("pravne_camci"), Ostalo: f("pravne_ostalo")}
 	s.Ostali = models.SudioniciOstali{Policija: broj("ostali_policija"), Vatrogasci: broj("ostali_vatrogasci"), Vojska: broj("ostali_vojska"), HGSS: broj("ostali_hgss"),
 		CivilnaZastita: broj("ostali_cz"), CrveniKriz: broj("ostali_ck"), Drugi: f("ostali_drugi")}
-	s.Poplavljeno = models.Poplavljeno{Naselja: f("popl_naselja"), Ljudi: broj("popl_ljudi"), Stambeni: broj("popl_stambeni"), Industrijski: broj("popl_industrijski"), Farme: broj("popl_farme"),
-		Infrastruktura: f("popl_infrastruktura"), SumskeHa: dec("popl_sumske"), PoljoprivredneHa: dec("popl_poljoprivredne"), OstaleHa: dec("popl_ostale")}
+	sumske, polj, ostale, _, _, _ := povrsineIzObrasca(r)
+	s.Poplavljeno = models.Poplavljeno{
+		Naselja: f("popl_naselja"), Ljudi: broj("popl_ljudi"), Stambeni: broj("popl_stambeni"), Industrijski: broj("popl_industrijski"), Farme: broj("popl_farme"),
+		Infrastruktura: f("popl_infrastruktura"), SumskeHa: sumske, PoljoprivredneHa: polj, OstaleHa: ostale,
+	}
 	s.Evakuacija = models.Evakuacija{Naselja: f("evak_naselja"), Ljudi: broj("evak_ljudi"), Kucanstava: broj("evak_kucanstava"), Zivotinje: f("evak_zivotinje")}
 	return iz
 }
