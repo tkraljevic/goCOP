@@ -891,3 +891,29 @@ func TestObnovaUzNecitljivList(t *testing.T) {
 		})
 	}
 }
+
+// Račun i dužnost kojima se u preostaloj verziji ne da pročitati neko vrijeme
+// u sadržaju vraćaju se na nju kao svaki drugi zapis, i tako se i broje. O
+// njima odlučuje i takva verzija (ideNaPovrsinu).
+func TestObnovaNakonBrisanjaRacunaNecitljivaVremena(t *testing.T) {
+	c := noviCvor(t, "ured")
+	u := noviRacun("ana.anic")
+	u.IsActive = false
+	sektor := "B"
+	d := models.Duty{ID: uuid.New(), UserID: u.ID, Role: models.RoleOperator, ScopeType: models.ScopeSector, SectorID: &sektor, CreatedAt: time.Now()}
+	stariRacun := neispravnogSadrzaja(t, verzijaZa(t, EntityUsers, u.ID.String(), vid(1), u))
+	staraDuznost := neispravnogSadrzaja(t, verzijaZa(t, EntityDuties, d.ID.String(), vid(2), d))
+	nuzno(t, primiPaket(t, c, stariRacun, staraDuznost))
+	u.IsActive, d.IsActive = true, true
+	nuzno(t, primiPaket(t, c, izBuducnosti(t, EntityUsers, u.ID.String(), 1, u), izBuducnosti(t, EntityDuties, d.ID.String(), 2, d)))
+	aktivni := func() string {
+		return stupacRacuna(t, c, u.ID, "is_active") + tekstIz(t, c, `SELECT CAST(is_active AS TEXT) FROM duties WHERE id = ?`, d.ID.String())
+	}
+	if a := aktivni(); a != "11" {
+		t.Fatalf("prije brisanja: %s", a)
+	}
+	zeliObnovu(t, "račun i dužnost", ocisti(t, c, 2), ObnovaNakonBrisanja{Obnovljeno: 2})
+	if a := aktivni(); a != "00" {
+		t.Errorf("nakon brisanja: %s", a)
+	}
+}

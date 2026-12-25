@@ -13,7 +13,7 @@ import (
 )
 
 // Sažimanje i verzije koje ne idu na površinu. Na površini stoji zadnja
-// ispravna verzija zapisa (istaOznaka), a sažimanje bi je obrisalo kad je
+// ispravna verzija zapisa (ideNaPovrsinu), a sažimanje bi je obrisalo kad je
 // iza nje neispravna: u knjizi bi ostala samo neispravna, pa novi čvor zapis
 // ne bi imao. Isto vrijedi za akt, dnevnik i druge zapise kojima površina
 // ovisi i o starijim verzijama (pravilaSazimanja): neispravna bi zauzela
@@ -88,13 +88,13 @@ func ZadnjaZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Versio
 	return err == nil && i >= 0 && povijest[i].VersionID == v.VersionID, err
 }
 
-// ispravnaZaPovrsinu je istaOznaka i za dnevni list vodočuvara i njegove
+// ispravnaZaPovrsinu je ideNaPovrsinu i za dnevni list vodočuvara i njegove
 // izvornike, čije se verzije inače provjeravaju pri slaganju iz povijesti
 // (verzijeListaTx, verzijeIzvornikaTx)
 func ispravnaZaPovrsinu(v ledger.Version) bool {
 	switch {
 	case v.Archived || !oznakeIzPovijesti[v.Entity]:
-		return istaOznaka(v)
+		return ideNaPovrsinu(v)
 	case v.Entity == EntityVodocuvarski:
 		var l models.VodocuvarskiList
 		return json.Unmarshal(v.Payload, &l) == nil && vremenaIspravna(&l) && listPodOznakom(v.EntityID, l)
