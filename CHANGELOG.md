@@ -32,8 +32,9 @@ jednom. Uvoz iz tablica više ne briše ono što u tablici ne piše.
   Ponuda akta o ledu prati traje li ta obrana.
 - **Špranca akta.** Uvod akta sad glasi „odredbi točke XXII Državnog plana”, jer
   se dijelovi tog plana zovu točke. Uz Glavni provedbeni plan navodi se i
-  njegova 2. izmjena iz ožujka 2025., a poveznica na plan opet radi. Tko je
-  mijenjao šprancu, neka to ondje ispravi.
+  njegova 2. izmjena iz ožujka 2025., a poveznica na plan opet radi. Ako na dnu
+  šprance piše „Zadnje uredio”, spremljeni tekst ostaje kakav je: klikni „Vrati
+  zadano” ili ga ispravi sam.
 - **Akt u dnevnicima.** Akt stiže i na drugo područje vodočuvara koji radi u dva.
   List otvoren zbog akta više nema tuđe osoblje i strojeve. Kad se akt ne može
   upisati u neki dnevnik ili u već zaključenu knjigu, to piše uz ovjeru.
@@ -72,6 +73,12 @@ jednom. Uvoz iz tablica više ne briše ono što u tablici ne piše.
   nekom ranijem.
 - **Izvoz očitanja u CSV** ima kakvoću i ispravak, a kvarom se zove samo ono
   što je uređaj javio u kvaru.
+- **Uvoz iz BP 16.** Prije upisa pregled pokaže što će se upisati i što neće.
+  Upis vodostaja ne kreće dok neki objekt nema letvu. Vodostaj koji je u
+  programu obrisan ili odbačen kao kvar ne vraća se, a na potvrđen list
+  dnevnika ništa se ne dopisuje. Na kraju piše koji je zapis preskočen i zašto,
+  i što se u BP 16 promijenilo poslije uvoza. Uvoz možeš prekinuti i nastaviti
+  istom naredbom.
 - **Uvoz ugovora** istu novu lokaciju više ne otvara dvaput.
 - **Tablica vodostaja.** Kad je isti dan upisan dvaput s različitim vodostajem,
   to piše u pregledu prije uvoza.
