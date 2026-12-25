@@ -15,6 +15,7 @@ const (
 	odmakUzTocku = 2    // isti razmak za vrijednost u visini točke, gdje je mjesta manje
 	odmakTocke   = 9    // razmak vrijednosti od sredine točke kad stoji uz nju
 	krugTocke    = 6    // polumjer točke na grafu
+	obrubBroja   = 2    // obrub brojki u boji podloge
 )
 
 // mjestoBroja je mjesto vrijednosti na slici: od x0 do x1, a y je crta na kojoj
@@ -142,7 +143,7 @@ func jutraPrognoze(c *Chart, prog *PrognozaNiza) []TockaPrognoze {
 // preklopila izostaje, a s njom i njezina točka.
 func oznaciPrognozu7h(c *Chart, velicina string, dec int, prog *PrognozaNiza, pragY []float64,
 	xOf func(time.Time) float64, yOf func(float64) float64) {
-	if !jeGrafPrognozeVodostaja(velicina, prog) {
+	if !jeGrafPrognozeVodostaja(velicina, prog) || c.Zadnje == nil {
 		return
 	}
 	font := fontOznakePrognoze(c.Uzak)
@@ -164,8 +165,9 @@ func oznaciPrognozu7h(c *Chart, velicina string, dec int, prog *PrognozaNiza, pr
 }
 
 // smjestiUzTocku vrijednostima kojima nema mjesta ni iznad ni ispod (uz) traži
-// slobodno mjesto lijevo ili desno od točke. Vrijednost bez slobodnog mjesta
-// izostaje.
+// slobodno mjesto lijevo ili desno od točke. Lijevo ne smije preko crte „sada”,
+// jer bi se prognoza za sutra čitala kao današnji vodostaj. Vrijednost bez
+// slobodnog mjesta izostaje.
 func smjestiUzTocku(c *Chart, sve []OznakaPrognoze, font float64, pragY []float64, zauzeto []okvirSVG, tocke []parXY) []OznakaPrognoze {
 	for _, o := range sve {
 		zauzeto = append(zauzeto, okvirTocke(o.X, o.Y))
@@ -177,7 +179,9 @@ func smjestiUzTocku(c *Chart, sve []OznakaPrognoze, font float64, pragY []float6
 	for _, o := range sve {
 		if o.uz {
 			slobodna := slices.DeleteFunc(uzTocku(c, o.X, o.Y, sirinaBroja(o.Tekst, font), font, pragY),
-				func(m mjestoBroja) bool { return preklapaIjedan(m.okvir(font), zauzeto) })
+				func(m mjestoBroja) bool {
+					return m.x0 < c.Zadnje.X+obrubBroja || preklapaIjedan(m.okvir(font), zauzeto)
+				})
 			if len(slobodna) == 0 {
 				continue
 			}
@@ -201,16 +205,11 @@ func okvirTocke(x, y float64) okvirSVG {
 	return okvirSVG{x - krugTocke, y - krugTocke, x + krugTocke, y + krugTocke}
 }
 
-// okviriZadnjeg su točka i vrijednost zadnjeg izmjerenog, s razmakom od dvije
-// jedinice, koliko je širok obrub brojki.
+// okviriZadnjeg su točka i vrijednost zadnjeg izmjerenog, s obrubom brojki.
 func okviriZadnjeg(c *Chart) []okvirSVG {
-	if c.Zadnje == nil {
-		return nil
-	}
-	const obrub = 2
 	z := c.Zadnje
 	v := z.mjesto(c.Uzak).okvir(fontZadnjeg(c.Uzak))
-	return []okvirSVG{okvirTocke(z.X, z.Y), {v.x0 - obrub, v.y0 - obrub, v.x1 + obrub, v.y1 + obrub}}
+	return []okvirSVG{okvirTocke(z.X, z.Y), {v.x0 - obrubBroja, v.y0 - obrubBroja, v.x1 + obrubBroja, v.y1 + obrubBroja}}
 }
 
 // mjesto je mjesto vrijednosti uz zadnje izmjereno, kojoj je VrijednostX na rubu

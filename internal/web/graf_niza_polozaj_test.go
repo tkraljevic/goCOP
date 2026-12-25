@@ -44,6 +44,9 @@ func provjeriBrojeveGrafa(c *Chart) []string {
 	}
 	brojevi := []broj{{"sada " + c.Zadnje.Vrijednost, c.Zadnje.Y, c.Zadnje.mjesto(c.Uzak).okvir(fontZadnjeg(c.Uzak))}}
 	for _, o := range c.Prognoza7h {
+		if o.uz && o.mjesto(font).x0 <= c.Zadnje.X {
+			lose = append(lose, "u 7 h "+o.Tekst+" stoji uz točku, ali preko crte „sada”")
+		}
 		brojevi = append(brojevi, broj{"u 7 h " + o.Tekst, o.Y, o.mjesto(font).okvir(font)})
 	}
 	for i, b := range brojevi {
@@ -107,6 +110,29 @@ func TestBrojBezMjestaIzostaje(t *testing.T) {
 		m := c.Zadnje.mjesto(c.Uzak).okvir(fontZadnjeg(c.Uzak))
 		if c.Zadnje.Vrijednost != "303" || math.Abs((m.y0+m.y1)/2-c.Zadnje.Y) > 1 {
 			t.Errorf("%s: „sada” %+v nije u visini točke", oblik, c.Zadnje)
+		}
+	}
+}
+
+// Voda raste kroz dva bliska praga, a sutrašnja vrijednost ima mjesta samo uz
+// točku: ne smije stati lijevo preko crte „sada”, iznad današnje točke, jer bi se
+// čitala kao sadašnji vodostaj.
+func TestSutrasnjaVrijednostNijePrekoCrteSada(t *testing.T) {
+	zadnje := time.Date(2026, 12, 25, 15, 0, 0, 0, models.Zagreb)
+	sVremenomGrafa(t, zadnje)
+	niz := nizOcitanja(zadnje, 7*24)
+	for i := range niz {
+		niz[i].Vrijednost = math.Round(322 - 1.1*float64(len(niz)-1-i))
+	}
+	prog := nizPrognoze(zadnje.Add(-9*time.Hour), 144)
+	for i := range prog.Tocke {
+		v, d := 312+58*math.Sin(float64(i)/75), 2+0.3*float64(i)
+		prog.Tocke[i].Vrijednost, prog.Tocke[i].Dolje, prog.Tocke[i].Gore = v, v-d, v+d
+	}
+	for oblik, crtaj := range oblikeGrafa {
+		c := crtaj(niz, "vodostaj", stSPragovima(cmPtr(330), cmPtr(352), cmPtr(450), nil), nil, prog)
+		if lose := provjeriBrojeveGrafa(c); len(lose) > 0 || len(c.Prognoza7h) < 4 {
+			t.Errorf("%s: vrijednosti u 7 h %d, %v", oblik, len(c.Prognoza7h), lose)
 		}
 	}
 }
