@@ -45,7 +45,9 @@ nije upareno, kreni s praznom mapom podataka.
 - **Inventura.** Neispravna roba broji se u svom retku. Kad se stanje
   promijeni nakon spremanja nacrta, inventura se ne zaključuje, nego piše
   koje retke treba ponovno prebrojiti. Roba koja je u međuvremenu stigla više
-  se ne otpisuje.
+  se ne otpisuje. Kad istu inventuru zaključe dva računala prije razmjene,
+  razlika se upiše jednom i vrijedi kasnije zaključenje. To ne vrijedi ako je
+  svatko otvorio svoju inventuru istog skladišta i dana.
 - **Katalog sredstava.** „Vodi se prazno i napunjeno” ostaje isključeno kad
   ga isključiš, a dok takve robe ima, program ga ne da isključiti i kaže gdje
   je roba.
@@ -74,7 +76,8 @@ nije upareno, kreni s praznom mapom podataka.
   područje, firmu, županiju ili općinu, upisano ostane u obrascu, zajedno s
   poddionicama i ostalim retcima. Isto vrijedi kad te program u međuvremenu
   odjavi: poslije prijave ponudi ti da nastaviš. Samo fotografije treba
-  dodati ponovno.
+  dodati ponovno. Tako se vraćaju i tekst nacrta akta, bilješka na dnevnom
+  listu i urudžba prijave. Uz vraćeni tekst stoji gumb „Odbaci upisano”.
 - **Krivo utipkan broj** više ne briše staru vrijednost. Obrazac letve,
   dionice, objekta, vode, prijave s terena, područja, županije, općine i
   naselja ne pošalje se, a poruka kaže koje polje ne valja.
@@ -92,7 +95,10 @@ nije upareno, kreni s praznom mapom podataka.
 - **Prijava s terena bez fotografije.** Objavljuje se tek kad su na računalu
   sve njezine fotografije, a stranica nacrta kaže koje nedostaju.
 - **Slanje akta.** Kad je jedna dodatna adresa krivo upisana, akt se ne
-  šalje nikome, a poruka kaže koja adresa ne valja.
+  šalje nikome, a poruka kaže koja adresa ne valja. Poslije probnog slanja
+  označeni primatelji i upisane adrese ostaju u obrascu. Kad veza pukne usred
+  slanja, uz adresu piše „nije potvrđeno” i da prije ponovnog slanja pitaš
+  primatelja, da akt ne ode dvaput.
 - **Nasip na dionici.** Nasip ili objekt bez naziva više ne nestane pri
   spremanju: program stane i pokaže redak. Nasip koji je u registru prešao u
   drugo područje ostaje vezan uz dionicu, a novi, prazan nasip istog naziva
@@ -105,6 +111,41 @@ nije upareno, kreni s praznom mapom podataka.
 - **Pregled Sredstava** na manjem zaslonu više ne ispisuje jedinicu preko
   naziva vrste. Poruka o uspjehu ili grešci više se ne ponavlja dvaput, u
   Sredstvima, pošti, izvješćima i Administraciji.
+- **Dnevni list otvoren na dva mjesta.** Stariji obrazac više ne prepiše
+  noviji tekst: program pokaže što je na listu, a upisano ostane u obrascu.
+  Tekst koji spremiš dok se objavljuje prijava, bilješka ili akt više se ne
+  gubi.
+- **Prijava s terena** sprema se odjednom s fotografijama. Kad jedna
+  fotografija ne valja, ne sprema se ništa, a upisano ostaje u obrascu. Kad je
+  prijava u međuvremenu promijenjena, objavljena ili obrisana, program to kaže
+  i upisano možeš kopirati.
+- **Kad zaduženje prestane.** Vodočuvar na Naslovnoj i dalje vidi svoje
+  nepredane listove iz vremena zaduženja, a sam ih otvara, dopuni i preda.
+- **Vodočuvarski dnevnik** kaže kad se zadaci, popis vodočuvara ili nepredani
+  listovi ne daju pročitati, umjesto da izgleda kao da ih nema.
+- **Vreće na terenu.** Punjenje i pražnjenje bez odabrane obrane pripiše se
+  obrani kojoj su vreće izdane, pa se njihov broj ne udvostruči. Može se
+  odabrati i završena obrana dok uz nju na terenu još ima robe. Više robe
+  nego što je na mjestu ima ne može se vratiti ni potrošiti.
+- **Pošiljka zaprimljena dvaput.** Kad je zaprimljeno više nego što je
+  poslano, pošiljka se vidi na stranicama skladišta i Na terenu, s obje
+  količine.
+- **Potvrda o izdavanju robe** ostaje ista i poslije zaprimanja, a zaprimanje
+  piše ispod potpisa.
+- **Vremena** u skladištu, dnevnicima, na kartici dionice, u telemetriji i
+  postavkama pišu se po našem satu, ljeti i zimi.
+- **Privitak iz Sandučića** do 50 MB može se preuzeti i proslijediti. Kad
+  proslijeđeno pismo ne ode, privitak koji smeta može se maknuti.
+- **Letva i naselje bez klika na „Dodaj”.** Upisani u obrazac dionice ili
+  vode, dodaju se pri spremanju. Ako letve nema u registru, program to kaže.
+  Letve istog naziva razlikuju se po vodi ili šifri.
+- **Obrazac letve i vode.** Nedovršen redak u povijesti ili ekstremima više ne
+  nestane bez poruke. Stranica koja se nije učitala do kraja više ne briše
+  povratne vodostaje, kote, ograde ni ekstreme.
+- **Poruke poslije spremanja** točno kažu što je spremljeno, npr. kad prijava
+  nije upisana na dnevni list ili kad se neka letva ne da vezati na vodu.
+- **Promjena lozinke.** Kad ne uspije, potpisni ključ ostaje na dosadašnjoj
+  lozinci, a poruka kaže koja lozinka vrijedi.
 
 ## 0.0.93-alfa — 24. 12. 2026.
 
