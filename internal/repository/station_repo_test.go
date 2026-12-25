@@ -225,16 +225,16 @@ func TestBrojeviRegistraPostaja(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if n := o.repo.BrojOcitanja(ctx, o.primjerovo.ID); n != 2 {
-		t.Errorf("očitanja Primjerova: %d, očekivana 2", n)
+	if n, err := o.repo.BrojOcitanja(ctx, o.primjerovo.ID); err != nil || n != 2 {
+		t.Errorf("očitanja Primjerova: %d (%v), očekivana 2", n, err)
 	}
-	if n := o.repo.BrojOcitanja(ctx, o.probno.ID); n != 0 {
-		t.Errorf("očitanja Probnog: %d, očekivano 0", n)
+	if n, err := o.repo.BrojOcitanja(ctx, o.probno.ID); err != nil || n != 0 {
+		t.Errorf("očitanja Probnog: %d (%v), očekivano 0", n, err)
 	}
 }
 
 // Greška baze ne prolazi tiho: iz zatvorene baze popisi i brojevi registra
-// vraćaju grešku, a ne prazan rezultat; broj očitanja tada je nula
+// vraćaju grešku, a ne prazan rezultat
 func TestPostajeIzZatvoreneBaze(t *testing.T) {
 	o := novaOkolinaPostaja(t)
 	ctx := context.Background()
@@ -251,8 +251,8 @@ func TestPostajeIzZatvoreneBaze(t *testing.T) {
 	if _, _, _, err := o.repo.CountStations(ctx); err == nil {
 		t.Error("brojevi registra iz zatvorene baze bez greške")
 	}
-	if n := o.repo.BrojOcitanja(ctx, o.primjerovo.ID); n != 0 {
-		t.Errorf("broj očitanja iz zatvorene baze: %d", n)
+	if _, err := o.repo.BrojOcitanja(ctx, o.primjerovo.ID); err == nil {
+		t.Error("broj očitanja iz zatvorene baze bez greške")
 	}
 }
 

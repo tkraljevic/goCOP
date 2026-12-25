@@ -519,13 +519,13 @@ func (r *StationRepository) izmijeniLetvu(ctx context.Context, st *models.Statio
 // BrojOcitanja govori koliko je očitanja upisano na ovoj letvi. Očitanja nemaju
 // vezu na postaju s kaskadnim brisanjem, pa brisanjem letve ne nestaju nego
 // ostaju bez nje — brojka služi da se to prije brisanja i kaže.
-func (r *StationRepository) BrojOcitanja(ctx context.Context, id uuid.UUID) int {
+func (r *StationRepository) BrojOcitanja(ctx context.Context, id uuid.UUID) (int, error) {
 	var n int
 	if err := r.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM readings WHERE station_id = ?`, id.String()).Scan(&n); err != nil {
-		return 0
+		return 0, fmt.Errorf("greška pri brojanju očitanja letve: %w", err)
 	}
-	return n
+	return n, nil
 }
 
 // ErrPostajaNePostoji: postaje nema u registru, npr. jer ju je netko u

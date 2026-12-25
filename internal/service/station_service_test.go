@@ -470,3 +470,36 @@ func TestProvjeriNovuSifruGreskaCitanja(t *testing.T) {
 		t.Errorf("provjera šifre na kvar baze: %v", errCit)
 	}
 }
+
+// Kad se očitanja letve ne daju prebrojiti, brisanje letve ne smije proći
+// nego vraća poruku bez teksta greške baze, a letva ostaje u registru.
+func TestBrisanjeLetveKadSeOcitanjaNeDajuPrebrojiti(t *testing.T) {
+	database, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "brisanje.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	rec := ledger.New(database, "test-node")
+	repo := repository.NewStationRepository(database, rec)
+	svc := service.NewStationService(repo,
+		service.NewSectionService(repository.NewSectionRepository(database, rec), service.NewSSEBroker()), service.NewSSEBroker())
+	ctx := context.Background()
+	st := &models.Station{Name: "Srednja Kula"}
+	if err := svc.CreateStation(ctx, globalAdmin(), st, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`ALTER TABLE readings RENAME TO readings_negdje`); err != nil {
+		t.Fatal(err)
+	}
+	err = svc.DeleteStation(ctx, globalAdmin(), st.ID)
+	if err == nil {
+		t.Fatal("letva je obrisana iako se njezina očitanja nisu dala prebrojiti")
+	}
+	if strings.Contains(err.Error(), "readings") || !strings.Contains(err.Error(), "Pokušaj ponovno") {
+		t.Errorf("kriva poruka pri grešci brojanja: %v", err)
+	}
+	ostala, gerr := repo.GetStationByID(ctx, st.ID)
+	if gerr != nil || ostala == nil {
+		t.Errorf("letva mora ostati u registru: %+v %v", ostala, gerr)
+	}
+}

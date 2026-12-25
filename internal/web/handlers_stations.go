@@ -603,8 +603,11 @@ func (h *StationsHandler) HandleDeleteStationAPI(w http.ResponseWriter, r *http.
 // popis postaja, jer kartice obrisane postaje više nema.
 func brisanjeNijeUspjelo(w http.ResponseWriter, r *http.Request, id uuid.UUID, err error) {
 	natrag, status := "/stations/"+id.String(), http.StatusForbidden
-	if errors.Is(err, repository.ErrPostajaNePostoji) {
+	switch {
+	case errors.Is(err, repository.ErrPostajaNePostoji):
 		natrag, status = "/stations", http.StatusNotFound
+	case errors.Is(err, service.ErrBrojOcitanjaNepoznat):
+		status = http.StatusInternalServerError
 	}
 	if wantsPage(r) {
 		redirectWith(w, r, natrag, "error", err.Error())
