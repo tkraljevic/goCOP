@@ -77,22 +77,30 @@ func (h *DashboardHandler) karticaSkladistara(r *http.Request, perms *models.Use
 // skladišta čiji godišnji popis još nije zaključen
 func (h *DashboardHandler) popisiZaRijesiti(ctx context.Context, skladista []models.Skladiste, sad time.Time) KarticaNaslovne {
 	k := glavaKartice(kZaRijesiti)
-	k.Redovi = h.stizeSkladistima(ctx, skladista)
-	godina := sad.In(models.Zagreb).Year()
-	if sad.In(models.Zagreb).Month() < PopisOdMjeseca || h.izvori.PopisiSredstava == nil {
-		skladista = nil
+	var n neprocitanoNaslovne
+	var err error
+	k.Redovi, err = h.stizeSkladistima(ctx, skladista)
+	n.dodaj("pošiljke na putu", err)
+	if sad.In(models.Zagreb).Month() >= PopisOdMjeseca && h.izvori.PopisiSredstava != nil {
+		k.Redovi = append(k.Redovi, h.popisiSkladistaZaRijesiti(ctx, skladista, sad.In(models.Zagreb).Year(), &n)...)
 	}
+	dovrsiZaRijesiti(&k, n)
+	return k
+}
+
+func (h *DashboardHandler) popisiSkladistaZaRijesiti(ctx context.Context, skladista []models.Skladiste, godina int, n *neprocitanoNaslovne) []RedakKartice {
+	var out []RedakKartice
 	for _, s := range skladista {
-		popisi, _ := h.izvori.PopisiSredstava(ctx, s.Sektor, s.ID, godina) // bez popisa redak kaže da nije započet
+		popisi, err := h.izvori.PopisiSredstava(ctx, s.Sektor, s.ID, godina)
+		if err != nil {
+			n.dodaj("godišnji popisi skladišta", err)
+			continue
+		}
 		if r, ima := redakPopisa(s, popisi, godina); ima {
-			k.Redovi = append(k.Redovi, r)
+			out = append(out, r)
 		}
 	}
-	k.Broj = len(k.Redovi)
-	if k.Broj == 0 {
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Ništa te ne čeka."}
-	}
-	return k
+	return out
 }
 
 // redakPopisa: godišnji popis skladišta koji nije zaključen; ništa kad je

@@ -135,7 +135,7 @@
 {{end}}
 
 <section class="cop-okvir usluga-okvir" id="upisi">
-  <h2>Upisi <span class="reg-chip" title="izvođačevi upisi / mjesta na listu">{{.Used}} / {{.Capacity}}</span></h2>
+  <h2>Upisi{{if not .UpisiNisuProcitani}} <span class="reg-chip" title="izvođačevi upisi / mjesta na listu">{{.Used}} / {{.Capacity}}</span>{{end}}</h2>
   {{if .CanWrite}}
   <form method="POST" action="/dnevnici/{{.Journal.ID}}/listovi" class="lista-novi-list">
     <input type="hidden" name="date" value="{{.Sheet.DateKey}}">
@@ -193,7 +193,7 @@
       {{end}}
     </tr>
     {{else}}
-    <tr><td colspan="6" class="cop-prazno">Na listu još nema upisa.</td></tr>
+    <tr><td colspan="6" class="cop-prazno">{{if .UpisiNisuProcitani}}Upisi se trenutačno ne daju pročitati. Pokušaj ponovno.{{else}}Na listu još nema upisa.{{end}}</td></tr>
     {{end}}
     </tbody>
   </table>
