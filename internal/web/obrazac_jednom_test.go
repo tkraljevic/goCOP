@@ -157,7 +157,7 @@ func (o *okolinaTerena) sredstvoBezOblika(t *testing.T) string {
 }
 
 // Očitanje poslano dvaput iz istog obrasca upiše se jednom, a obrisano se
-// ponovnim slanjem ne vraća pod starom oznakom
+// ponovnim slanjem ne vraća pod starom oznakom, nego se upiše novo, i ono jednom
 func TestOcitanjeIzIstogObrascaUpisujeSeJednom(t *testing.T) {
 	o := novaOkolinaTerena(t)
 	marko, obrazac := o.sesija(t, "vodočuvar"), "/readings/new?station="+o.letva.ID.String()
@@ -186,7 +186,11 @@ func TestOcitanjeIzIstogObrascaUpisujeSeJednom(t *testing.T) {
 	if _, err := o.readings.Delete(t.Context(), models.NewUserPermissions(*o.osobe["uprava"]), id); err != nil {
 		t.Fatal(err)
 	}
-	uspjeh(t, o.posalji(marko, "/readings/create", prvo))
+	for i, zeli := range []string{"Očitanje je upisano.", "Očitanje je već upisano."} {
+		if s := uspjeh(t, o.posalji(marko, "/readings/create", prvo)); s != zeli {
+			t.Errorf("slanje %d poslije brisanja: %s", i+1, s)
+		}
+	}
 	if rd, err := o.readings.Get(t.Context(), id); err != nil || rd != nil || broj() != 3 {
 		t.Errorf("obrisano očitanje: %v %v, ukupno %v", rd, err, broj())
 	}
@@ -292,7 +296,8 @@ func TestPrijavaIzIstogObrascaSpremaSeJednom(t *testing.T) {
 	}
 }
 
-// Obrisan nacrt ponovnim slanjem istog obrasca ne oživi, nego nastane nov.
+// Obrisan nacrt ponovnim slanjem istog obrasca ne oživi, nego nastane nov, i
+// kad je obrisano više njih. Nov nacrt poslan dvaput i dalje je jedan.
 // Krivo upisano i kod ponovnog slanja javlja što ne valja.
 func TestPrijavaIzObrascaObrisanogNacrta(t *testing.T) {
 	o := novaOkolinaTerena(t)
@@ -309,12 +314,17 @@ func TestPrijavaIzObrascaObrisanogNacrta(t *testing.T) {
 	if _, q := kamo(sa(rampa, "opis", "")); !strings.Contains(q.Get("error"), "upiši opis") {
 		t.Errorf("ponovno slanje bez opisa: %v", q)
 	}
-	if err := spremiste.Delete(t.Context(), strings.TrimPrefix(prvi, "/prijave/")); err != nil {
-		t.Fatal(err)
-	}
-	drugi, _ := kamo(rampa)
-	if n := o.broj(t, `SELECT COUNT(*) FROM prijave`); drugi == prvi || n != 1 {
-		t.Errorf("poslije brisanja: %s i %s, prijava %v", prvi, drugi, n)
+	bila := map[string]bool{prvi: true}
+	for zadnji, i := prvi, 0; i < 2; i++ {
+		if err := spremiste.Delete(t.Context(), strings.TrimPrefix(zadnji, "/prijave/")); err != nil {
+			t.Fatal(err)
+		}
+		nov, _ := kamo(rampa)
+		opet, q := kamo(rampa)
+		if n := o.broj(t, `SELECT COUNT(*) FROM prijave`); bila[nov] || opet != nov || n != 1 || q.Get("success") != "Prijava je već spremljena." {
+			t.Errorf("poslije %d. brisanja: %s, ponovno %s %v, prijava %v", i+1, nov, opet, q, n)
+		}
+		bila[nov], zadnji = true, nov
 	}
 }
 

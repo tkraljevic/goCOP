@@ -154,6 +154,10 @@ func (s *PrijavaService) SpremiIzObrasca(ctx context.Context, u *models.User, id
 // novaIzObrasca sprema novu prijavu pod oznakom iz obrasca, ili vraća onu koja
 // je pod njom već spremljena
 func (s *PrijavaService) novaIzObrasca(ctx context.Context, u *models.User, id string, unos UnosPrijave, nove []NovaFotografija) (*models.PrijavaSTerena, bool, error) {
+	id, err := s.repo.OznakaIzObrasca(ctx, id)
+	if err != nil {
+		return nil, false, err
+	}
 	p, vec, err := s.vecSpremljena(ctx, id, unos, nove)
 	if err != nil || p != nil {
 		return p, vec, err
@@ -162,8 +166,7 @@ func (s *PrijavaService) novaIzObrasca(ctx context.Context, u *models.User, id s
 	return p, false, err
 }
 
-// spremiNovu sprema novu prijavu pod oznakom iz obrasca. Obrisan nacrt se ne
-// oživljava: ponovno poslan dobije novu oznaku.
+// spremiNovu sprema novu prijavu pod oznakom iz obrasca
 func (s *PrijavaService) spremiNovu(ctx context.Context, u *models.User, id string, unos UnosPrijave, nove []NovaFotografija) (*models.PrijavaSTerena, error) {
 	p, err := s.Nova(ctx, u)
 	if err != nil {
@@ -172,13 +175,7 @@ func (s *PrijavaService) spremiNovu(ctx context.Context, u *models.User, id stri
 	if err := upisiUnos(p, unos); err != nil {
 		return nil, err
 	}
-	obrisana, err := s.repo.Obrisana(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if !obrisana {
-		p.ID = id
-	}
+	p.ID = id
 	return p, s.spremiSFotografijama(ctx, p, nove)
 }
 
