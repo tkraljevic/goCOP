@@ -18,7 +18,7 @@ import (
 
 // Kiša po slivovima: pločica na naslovnoj. Kad je na nekom međuslivu palo
 // ili se očekuje neuobičajeno mnogo kiše, kaže koliko, koliko je to rijetko
-// i na kojim će letvama porasti voda, s porastom iz zadnje dnevne prognoze.
+// i na kojim će letvama porasti voda, s porastom iz zadnje prognoze.
 // Kad nije, jedan redak i, na klik, kiša po svim međuslivovima.
 
 // KisaSlivovaFunc daje stanje kiše po međuslivovima i zadnju dnevnu prognozu.

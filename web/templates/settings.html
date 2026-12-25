@@ -188,7 +188,7 @@
     {{if and .Network.CanAdmit .Permissions.IsGlobalAdmin}}
     <div class="mt-4" id="daljina-box">
       <h3>Primanje na daljinu</h3>
-      <p class="desc">Za računalo koje nije u istoj lokalnoj mreži (npr. laptop kod kuće): na njemu se pod <b>Postavljanje → Postojeća mreža</b> napravi <b>zahtjev</b> i pošalje ti (npr. e-poštom), a <b>kod za primanje</b> s njegova ekrana telefonom ti pročita operater s tog računala. Ovdje učitaj zahtjev i upiši kod; vraćenu <b>potvrdu</b> ono učita kod sebe.</p>
+      <p class="desc">Za računalo koje nije u istoj lokalnoj mreži (npr. laptop kod kuće): na njemu se pod <b>Postavljanje → Postojeća mreža</b> napravi <b>zahtjev</b> i pošalje ti (npr. e-poštom), a <b>kod za primanje</b> s njegova ekrana telefonom ti pročita osoba s tog računala. Ovdje učitaj zahtjev i upiši kod; vraćenu <b>potvrdu</b> ono učita kod sebe.</p>
       <div class="actions">
         <input type="file" id="zahtjev-datoteka" accept=".json,application/json" class="form-control" style="max-width:320px;">
         <button type="button" class="btn btn-secondary" onclick="procitajZahtjev()">Učitaj zahtjev</button>
@@ -196,7 +196,7 @@
       <div id="zahtjev-pregled" style="display:none;" class="mt-2">
         <p class="mb-2">Računalo <b id="zahtjev-cvor" class="mono"></b> <span id="zahtjev-naziv" class="muted"></span> traži primanje u mrežu.</p>
         <div class="form-group mb-2">
-          <label class="form-label" for="zahtjev-kod">Kod za primanje (pročita ti ga telefonom operater s tog računala)</label>
+          <label class="form-label" for="zahtjev-kod">Kod za primanje (pročita ti ga telefonom osoba s tog računala)</label>
           <input type="text" id="zahtjev-kod" class="form-control mono" placeholder="npr. 7KQ4-M2XD" autocomplete="off" style="max-width:220px;">
         </div>
         {{if .Izvana}}<div class="form-group mb-2">
@@ -230,7 +230,7 @@
   {{if .Permissions.IsGlobalAdmin}}
   <div class="card wide" id="uparivanje">
     <h2>Uparivanje <span class="rac-doseg" title="Vrijedi samo na ovom računalu i ne ide razmjenom.">R</span></h2>
-    <p class="desc">Dva se računala upare kad oba pokažu isti šesteroznamenkasti kod i operater ga potvrdi na oba. Nakon toga sama razmjenjuju podatke.</p>
+    <p class="desc">Dva se računala upare kad oba pokažu isti šesteroznamenkasti kod i kad ga potvrdiš na oba. Nakon toga sama razmjenjuju podatke.</p>
     <div id="pair-box">
       <div class="actions">
         <button type="button" class="btn btn-primary" onclick="pairListen()">Čekaj poziv</button>

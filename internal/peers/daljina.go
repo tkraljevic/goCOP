@@ -366,7 +366,7 @@ func (z Zahtjev) kljucAkoKodOdgovara(kod string) ([]byte, error) {
 		return nil, err
 	}
 	if !dokazOdgovara(kljuc, verzijaZahtjeva, z.signedBytes(), z.Dokaz) {
-		return nil, fmt.Errorf("%w zahtjevu: provjeri kod s operaterom na tom računalu; ako se i dalje ne slaže, zahtjev je možda podmetnut — neka napravi novi", ErrKodPrimanja)
+		return nil, fmt.Errorf("%w zahtjevu: provjeri kod s osobom na tom računalu; ako se i dalje ne slaže, zahtjev je možda podmetnut — neka napravi novi", ErrKodPrimanja)
 	}
 	return kljuc, nil
 }

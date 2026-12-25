@@ -301,8 +301,8 @@ var krajMedjusliva = map[string]string{
 	"K": "komarom", "L": "komarom", "M": "komarom", "N": "komarom", "O": "komarom",
 }
 
-// porastRetka: porast letve na kraju međusliva u dnevnoj prognozi; bez
-// porasta te letve ništa. Kad je letva nepoznata ili je nema u nizu, prva
+// porastRetka: porast letve na kraju međusliva u prognozi; bez porasta te
+// letve ništa. Kad je letva nepoznata ili je nema u nizu, prva
 // letva međusliva s porastom.
 func porastRetka(s SlivUKisi) string {
 	if kraj, ok := krajMedjusliva[s.Sliv]; ok {
