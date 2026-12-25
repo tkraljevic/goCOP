@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"time"
 
@@ -127,7 +128,8 @@ func (h *JournalsHandler) IzvoziDnevnikPDF(w http.ResponseWriter, r *http.Reques
 	if len(pdf) == 0 {
 		zapisi, e := h.journals.EntriesForJournal(r.Context(), j.ID)
 		if e != nil {
-			http.Error(w, e.Error(), http.StatusInternalServerError)
+			log.Printf("PDF dnevnika COP-a, upisi: %v", e)
+			http.Error(w, upisiDnevnikaNisuProcitani, http.StatusInternalServerError)
 			return
 		}
 		pdf, _ = PDFDnevnikCOP(j, zapisi, h.naziviPodrucja(j.CentarSektor))

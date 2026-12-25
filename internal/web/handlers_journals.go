@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -129,36 +130,38 @@ type JournalPageData struct {
 	Dezurstva []models.Dezurstvo
 	Osobe     []models.User // koga se može staviti u plan; samo za upravu centra
 	// UpravaCentra slaže plan dežurstava; CanManage (nadzor) za to nije dovoljan
-	UpravaCentra   bool
-	CitaCOP        bool   // smije otvoriti dnevnike COP-a i plan dežurstava; izvođač ne smije
-	VidiPlan       bool   // smije vidjeti plan dežurstava ovog dnevnika COP-a (VidiPlanDezurstava)
-	VidiObracun    bool   // smije vidjeti obračun sati, za karticu u zaglavlju
-	KarticaCOP     string // kartica dnevnika COP-a na kojoj se stoji: zapisi, plan ili obracun
-	DanaCOP        int    // kalendarski dani dnevnika COP-a, za zaglavlje
-	VoditeljCOP    bool
-	IzvornikCOP    service.StanjeIzvornika // nalaz provjere izvornika ovjerenog dnevnika COP-a
-	MozeSebe       bool                    // smije upisati vlastito dežurstvo
-	Podrucje       int                     // filtar dnevnika COP-a po području; 0 = sve
-	ImaDanas       bool                    // dnevnik COP-a ima zapise za danas, za skok
-	OpisiRada      []models.OpisRada
-	Obracun        service.Obracun
-	IORS           service.IORS
-	Razredi        []obracun.Razred
-	RadnoVrijeme   obracun.RadnoVrijeme
-	CanWrite       bool
-	CanSupervise   bool
-	NalogUObrani   bool // piše nalog u dnevnik A.02 jer na području traje obrana, a nije nadzor
-	PrimaNalog     bool // izvođač u obrani upisuje primljeni nalog
-	Davatelji      []service.DavateljNaloga
-	CanManage      bool
-	BriseDnevnik   bool // smije obrisati dnevnik usluge: uprava sektora ili globalni administrator
-	IsContractor   bool
-	IsEdit         bool
-	PrintSheets    []PrintSheet
-	From, To       string
-	SuccessMessage string
-	ErrorMessage   string
-	ActiveNav      string
+	UpravaCentra         bool
+	CitaCOP              bool   // smije otvoriti dnevnike COP-a i plan dežurstava; izvođač ne smije
+	VidiPlan             bool   // smije vidjeti plan dežurstava ovog dnevnika COP-a (VidiPlanDezurstava)
+	VidiObracun          bool   // smije vidjeti obračun sati, za karticu u zaglavlju
+	KarticaCOP           string // kartica dnevnika COP-a na kojoj se stoji: zapisi, plan ili obracun
+	DanaCOP              int    // kalendarski dani dnevnika COP-a, za zaglavlje
+	VoditeljCOP          bool
+	IzvornikCOP          service.StanjeIzvornika // nalaz provjere izvornika ovjerenog dnevnika COP-a
+	MozeSebe             bool                    // smije upisati vlastito dežurstvo
+	Podrucje             int                     // filtar dnevnika COP-a po području; 0 = sve
+	ImaDanas             bool                    // dnevnik COP-a ima zapise za danas, za skok
+	OpisiRada            []models.OpisRada
+	Obracun              service.Obracun
+	IORS                 service.IORS
+	Razredi              []obracun.Razred
+	RadnoVrijeme         obracun.RadnoVrijeme
+	CanWrite             bool
+	CanSupervise         bool
+	NalogUObrani         bool // piše nalog u dnevnik A.02 jer na području traje obrana, a nije nadzor
+	PrimaNalog           bool // izvođač u obrani upisuje primljeni nalog
+	Davatelji            []service.DavateljNaloga
+	CanManage            bool
+	BriseDnevnik         bool // smije obrisati dnevnik usluge: uprava sektora ili globalni administrator
+	IsContractor         bool
+	IsEdit               bool
+	PrintSheets          []PrintSheet
+	From, To             string
+	ListoviNisuProcitani bool
+	UpisiNisuProcitani   bool
+	SuccessMessage       string
+	ErrorMessage         string
+	ActiveNav            string
 	ViewAsBanner
 }
 
@@ -635,6 +638,36 @@ func (h *JournalsHandler) HandleSaveJournal(w http.ResponseWriter, r *http.Reque
 	redirectWith(w, r, "/dnevnici/"+j.ID, "success", "Naslovnica dnevnika je spremljena.")
 }
 
+const (
+	listoviDnevnikaNisuProcitani = "Listovi dnevnika trenutačno se ne daju pročitati. Pokušaj ponovno."
+	upisiDnevnikaNisuProcitani   = "Upisi se trenutačno ne daju pročitati. Pokušaj ponovno."
+)
+
+// dodajNeprocitano bilježi grešku u zapisnik i dodaje poruku na vrh stranice,
+// bez ponavljanja iste poruke. Javlja je li čitanje propalo.
+func (d *JournalPageData) dodajNeprocitano(mjesto, poruka string, err error) bool {
+	if err == nil {
+		return false
+	}
+	log.Printf("%s: %v", mjesto, err)
+	if !strings.Contains(d.ErrorMessage, poruka) {
+		d.ErrorMessage = strings.TrimSpace(d.ErrorMessage + " " + poruka)
+	}
+	return true
+}
+
+func (h *JournalsHandler) ucitajListoveDnevnika(ctx context.Context, d *JournalPageData, id string) {
+	var err error
+	d.Sheets, err = h.journals.ListSheets(ctx, id)
+	d.ListoviNisuProcitani = d.dodajNeprocitano("dnevnik, listovi", listoviDnevnikaNisuProcitani, err)
+	d.OpenTasks, err = h.journals.OpenTasks(ctx, id)
+	d.UpisiNisuProcitani = d.dodajNeprocitano("dnevnik, otvoreni nalozi", upisiDnevnikaNisuProcitani, err)
+	d.Gaps, err = h.journals.NumberGaps(ctx, id)
+	if d.dodajNeprocitano("dnevnik, rupe brojeva", upisiDnevnikaNisuProcitani, err) {
+		d.UpisiNisuProcitani = true
+	}
+}
+
 // ShowJournal prikazuje dnevnik: naslovnicu, listove, otvorene naloge i kontrolu brojeva
 func (h *JournalsHandler) ShowJournal(w http.ResponseWriter, r *http.Request) {
 	j, area, ok := h.loadJournal(w, r)
@@ -651,10 +684,8 @@ func (h *JournalsHandler) ShowJournal(w http.ResponseWriter, r *http.Request) {
 		h.showDnevnikCOP(w, r, data, j, area)
 		return
 	}
-	data.Sheets, _ = h.journals.ListSheets(ctx, j.ID) // bez listova naslovnica ostaje, s praznim popisom
 	data.SviListovi = r.URL.Query().Get("listovi") == "svi"
-	data.OpenTasks, _ = h.journals.OpenTasks(ctx, j.ID) // bez naloga stranica samo nema popisa otvorenih
-	data.Gaps, _ = h.journals.NumberGaps(ctx, j.ID)     // rupe u brojevima su upozorenje, ne uvjet
+	h.ucitajListoveDnevnika(ctx, &data, j.ID)
 	h.render(w, h.tmplJournal, "dnevnik.html", data)
 }
 
@@ -683,7 +714,8 @@ func (h *JournalsHandler) showDnevnikCOP(w http.ResponseWriter, r *http.Request,
 	ctx := r.Context()
 	zapisi, err := h.journals.EntriesForJournal(ctx, j.ID)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		log.Printf("dnevnik COP-a, upisi: %v", err)
+		http.Error(w, upisiDnevnikaNisuProcitani, http.StatusInternalServerError)
 		return
 	}
 	if j.Reconstruction {
@@ -764,7 +796,9 @@ func (h *JournalsHandler) ShowSheet(w http.ResponseWriter, r *http.Request) {
 	data.Journal, data.Area, data.Sheet = j, area, sh
 	h.fillRights(&data)
 	ctx := r.Context()
-	data.Entries, _ = h.journals.EntriesForSheet(ctx, sh.ID)
+	var err error
+	data.Entries, err = h.journals.EntriesForSheet(ctx, sh.ID)
+	data.UpisiNisuProcitani = data.dodajNeprocitano("list dnevnika, upisi", upisiDnevnikaNisuProcitani, err)
 	data.StaffRows, data.MachineRows = models.ParseCounts(sh.Staff), models.ParseCounts(sh.Machines)
 	data.Capacity = service.SheetCapacity
 	data.Used = service.ContractorEntries(data.Entries)
@@ -1236,6 +1270,32 @@ func (h *JournalsHandler) HandleOdgovorNaNalog(w http.ResponseWriter, r *http.Re
 	redirectWith(w, r, back+"#upisi", "success", "Odgovor na nalog je upisan.")
 }
 
+// listoviZaIspis čita listove i njihove upise u zadanom razdoblju; kad čitanje
+// ne uspije, javlja što se nije dalo pročitati kako ispis ne bi izašao nepotpun
+func (h *JournalsHandler) listoviZaIspis(ctx context.Context, journalID, from, to string) ([]PrintSheet, string, error) {
+	sheets, err := h.journals.ListSheets(ctx, journalID)
+	if err != nil {
+		return nil, listoviDnevnikaNisuProcitani, err
+	}
+	var out []PrintSheet
+	for i := len(sheets) - 1; i >= 0; i-- { // od najstarijeg
+		sh := sheets[i]
+		if !listURazdoblju(sh.DateKey(), from, to) {
+			continue
+		}
+		entries, err := h.journals.EntriesForSheet(ctx, sh.ID)
+		if err != nil {
+			return nil, upisiDnevnikaNisuProcitani, err
+		}
+		out = append(out, PrintSheet{Sheet: sh, Entries: entries})
+	}
+	return out, "", nil
+}
+
+func listURazdoblju(key, from, to string) bool {
+	return (from == "" || key >= from) && (to == "" || key <= to)
+}
+
 // ShowPrint prikazuje listove za ispis u obliku obrasca, u zadanom razdoblju
 func (h *JournalsHandler) ShowPrint(w http.ResponseWriter, r *http.Request) {
 	j, area, ok := h.loadJournal(w, r)
@@ -1245,17 +1305,13 @@ func (h *JournalsHandler) ShowPrint(w http.ResponseWriter, r *http.Request) {
 	data := h.pageData(r)
 	data.Journal, data.Area = j, area
 	data.From, data.To = r.URL.Query().Get("od"), r.URL.Query().Get("do")
-	ctx := r.Context()
-	sheets, _ := h.journals.ListSheets(ctx, j.ID)
-	for i := len(sheets) - 1; i >= 0; i-- { // od najstarijeg
-		sh := sheets[i]
-		key := sh.DateKey()
-		if (data.From != "" && key < data.From) || (data.To != "" && key > data.To) {
-			continue
-		}
-		entries, _ := h.journals.EntriesForSheet(ctx, sh.ID)
-		data.PrintSheets = append(data.PrintSheets, PrintSheet{Sheet: sh, Entries: entries})
+	sheets, poruka, err := h.listoviZaIspis(r.Context(), j.ID, data.From, data.To)
+	if err != nil {
+		log.Printf("ispis dnevnika: %v", err)
+		http.Error(w, poruka, http.StatusInternalServerError)
+		return
 	}
+	data.PrintSheets = sheets
 	h.render(w, h.tmplPrint, "dnevnik_ispis.html", data)
 }
 
