@@ -220,6 +220,13 @@ var ulogeBezUpisa = []Role{RoleViewer, RoleGuest, RoleAnalyst}
 // daje ništa
 func (r Role) Writes() bool { return !slices.Contains(ulogeBezUpisa, r) && r.Poznata() }
 
+// MijenjaRegistre javlja mijenja li uloga registre (dionice, objekte, letve
+// i popis održavanja) u svom dosegu: uprava i rukovoditelji, pa i
+// rukovoditelj dionice i zamjenik. Ostali registre samo gledaju, i kad u
+// istom dosegu upisuju očitanja, dnevnike ili skladište (Odluke
+// (25. 12. 2026.)).
+func (r Role) MijenjaRegistre() bool { return r.RazinaUprave() > 0 || r.vodiDionice() }
+
 // Poznata javlja zna li ovaj program ulogu: je li u katalogu ili je jedna od
 // posebnih (globalni administrator, uprava sektora iz ranijih izdanja,
 // terenski radnik)

@@ -363,10 +363,7 @@ func (h *SectionsHandler) ShowSectionForm(w http.ResponseWriter, r *http.Request
 		data.Section = *sec
 		data.IsEdit = true
 	} else {
-		perms := data.Permissions
-		canCreate := perms != nil && (perms.IsGlobalAdmin || len(perms.AdminSectors) > 0 ||
-			len(perms.AdminAreas) > 0 || len(perms.AllowedSectors) > 0 || len(perms.AllowedAreas) > 0)
-		if !canCreate {
+		if !data.Permissions.MijenjaRegistarIgdje() {
 			http.Error(w, "Nemaš pravo dodavati dionice", http.StatusForbidden)
 			return
 		}

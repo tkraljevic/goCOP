@@ -22,16 +22,10 @@ func NewMaintenanceService(repo *repository.MaintenanceRepository, waters *repos
 	return &MaintenanceService{repo: repo, waters: waters, structures: structures}
 }
 
-// CanEdit: globalni administrator, ili pravo pisanja u području ili njegovu sektoru
+// CanEdit: globalni administrator te uprava i rukovoditelji područja ili
+// njegova sektora (Odluke (25. 12. 2026.))
 func (s *MaintenanceService) CanEdit(perms *models.UserPermissions, area models.Area) bool {
-	if perms == nil {
-		return false
-	}
-	if perms.IsGlobalAdmin {
-		return true
-	}
-	return perms.AdminSectors[area.SectorID] || perms.AdminAreas[area.ID] ||
-		perms.AllowedSectors[area.SectorID] || perms.AllowedAreas[area.ID]
+	return perms.MijenjaRegistar(area.SectorID, area.ID)
 }
 
 func (s *MaintenanceService) ListWaters(ctx context.Context, areaID int) ([]models.MaintainedWater, error) {

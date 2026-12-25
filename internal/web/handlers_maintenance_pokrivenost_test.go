@@ -60,7 +60,7 @@ func novaOkolinaOdrzavanja(t *testing.T) (*okolinaOdrzavanja, func(string) error
 	marko := models.User{ID: uuid.New(), FullName: "Marko Markić"}
 	o := &okolinaOdrzavanja{h: h, odrz: odrz, pero: pero,
 		peroOvl: &models.UserPermissions{User: *pero, IsGlobalAdmin: true},
-		anaOvl:  &models.UserPermissions{User: ana, AllowedAreas: map[int]bool{2: true}},
+		anaOvl:  &models.UserPermissions{User: ana, AllowedAreas: map[int]bool{2: true}, RegistarPodrucja: map[int]bool{2: true}},
 		markOvl: &models.UserPermissions{User: marko},
 	}
 	return o, func(q string) error { _, err := baza.Exec(q); return err }

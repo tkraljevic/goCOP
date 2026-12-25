@@ -38,18 +38,15 @@ func (s *StructureService) Get(ctx context.Context, id uuid.UUID) (*models.Struc
 	return s.repo.GetStructure(ctx, id)
 }
 
-// CanEdit: globalni administrator, administrator sektora ili područja u
-// kojem objekt stoji, tko smije pisati po tom sektoru ili području, ili na
-// dionici uz koju objekt stoji, kad je objekt iz područja te dionice
+// CanEdit: globalni administrator, uprava i rukovoditelji sektora ili područja
+// u kojem objekt stoji, i rukovoditelj dionice uz koju objekt stoji, kad je
+// objekt iz područja te dionice. Ostali objekt samo gledaju (Odluke
+// (25. 12. 2026.)), a očitanja na njega upisuju po CanRecordStructure.
 func (s *StructureService) CanEdit(perms *models.UserPermissions, st *models.Structure) bool {
 	if perms == nil || st == nil {
 		return false
 	}
-	if perms.IsGlobalAdmin {
-		return true
-	}
-	if perms.AdminSectors[st.SectorID] || perms.AdminAreas[st.AreaID] ||
-		perms.AllowedSectors[st.SectorID] || perms.AllowedAreas[st.AreaID] {
+	if perms.MijenjaRegistar(st.SectorID, st.AreaID) {
 		return true
 	}
 	// po dionici samo objekt njezina područja: objekt drugog područja koji
@@ -58,17 +55,16 @@ func (s *StructureService) CanEdit(perms *models.UserPermissions, st *models.Str
 		return false
 	}
 	for _, code := range st.SectionCodes {
-		if perms.AllowedSections[code] {
+		if perms.MijenjaRegistarDionice(code) {
 			return true
 		}
 	}
 	return false
 }
 
-// CanCreate: tko smije pisati u ijednom sektoru ili području
+// CanCreate: tko smije mijenjati registre u ijednom sektoru ili području
 func (s *StructureService) CanCreate(perms *models.UserPermissions) bool {
-	return perms != nil && (perms.IsGlobalAdmin || len(perms.AdminSectors) > 0 || len(perms.AdminAreas) > 0 ||
-		len(perms.AllowedSectors) > 0 || len(perms.AllowedAreas) > 0)
+	return perms.MijenjaRegistarIgdje()
 }
 
 // provjeriVeze: sektor dolazi iz područja, sektori i područja koji objekt

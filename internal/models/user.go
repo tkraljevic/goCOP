@@ -581,6 +581,12 @@ type UserPermissions struct {
 	AllowedSectors  map[string]bool // Sektori s pravom pisanja (dužnost s dosegom sektora)
 	AllowedAreas    map[int]bool    // Branjena područja s pravom pisanja (dužnost područja, ili terenska bez dionica)
 	AllowedSections map[string]bool // Pojedinačne dionice s pravom pisanja
+	// RegistarSektori, RegistarPodrucja i RegistarDionice su isti dosezi, ali
+	// samo iz dužnosti koje mijenjaju registre (Role.MijenjaRegistre).
+	// Skladištar i dežurni operater pišu u svom dosegu, a registre gledaju.
+	RegistarSektori  map[string]bool
+	RegistarPodrucja map[int]bool
+	RegistarDionice  map[string]bool
 	// SektoriDuznosti i PodrucjaDuznosti su sektori i područja svih dužnosti
 	// s pravom upisa, bez obzira na doseg: koji sektor ili područje otvoriti,
 	// što pokazati. Pravo pisanja po dosegu ne daju; sektor daje samo upis
@@ -758,6 +764,9 @@ func NewUserPermissions(u User) *UserPermissions {
 		AllowedSectors:   make(map[string]bool),
 		AllowedAreas:     make(map[int]bool),
 		AllowedSections:  make(map[string]bool),
+		RegistarSektori:  make(map[string]bool),
+		RegistarPodrucja: make(map[int]bool),
+		RegistarDionice:  make(map[string]bool),
 		SektoriDuznosti:  make(map[string]bool),
 		PodrucjaDuznosti: make(map[int]bool),
 		PodrucjaDionica:  make(map[int]bool),
@@ -778,7 +787,6 @@ func NewUserPermissions(u User) *UserPermissions {
 		if !d.Role.Writes() {
 			continue
 		}
-		sektor := d.SectorID != nil && *d.SectorID != ""
 		podrucje := d.AreaID != nil && *d.AreaID > 0
 		if radiUSektoruDuznosti(d) {
 			p.SektoriDuznosti[*d.SectorID] = true
@@ -786,40 +794,59 @@ func NewUserPermissions(u User) *UserPermissions {
 		if podrucje {
 			p.PodrucjaDuznosti[*d.AreaID] = true
 		}
-		dionice := false
-		for _, part := range strings.Split(d.SectionCodes, ",") {
-			if code := strings.TrimSpace(part); code != "" {
-				// dionice dužnosti su uvijek u njezinu području (normalizeScope)
-				p.AllowedSections[code] = true
-				dionice = true
-			}
-		}
-		if dionice && podrucje {
+		if podrucje && len(d.Dionice()) > 0 {
 			p.PodrucjaDionica[*d.AreaID] = true
 		}
-		// Dužnost područja ili dionice nosi i sektor, ali piše samo u svom
-		// dosegu: rukovoditelj dionice B.16.1 ne piše po cijelom sektoru B
-		switch d.Doseg() {
-		case ScopeSector, ScopeAll:
-			if sektor {
-				p.AllowedSectors[*d.SectorID] = true
-			}
-			if podrucje {
-				p.AllowedAreas[*d.AreaID] = true
-			}
-		case ScopeArea:
-			if podrucje {
-				p.AllowedAreas[*d.AreaID] = true
-			}
-		case ScopeSection:
-			// terenska dužnost bez dionica pokriva cijelo područje
-			if !dionice && podrucje {
-				p.AllowedAreas[*d.AreaID] = true
-			}
+		upisiDoseg(d, p.AllowedSectors, p.AllowedAreas, p.AllowedSections)
+		if d.Role.MijenjaRegistre() {
+			upisiDoseg(d, p.RegistarSektori, p.RegistarPodrucja, p.RegistarDionice)
 		}
 	}
 
 	return p
+}
+
+// upisiDoseg upiše u mape gdje dužnost vrijedi: njezine dionice, a prema
+// dosegu i cijeli sektor ili područje
+func upisiDoseg(d Duty, sektori map[string]bool, podrucja map[int]bool, dionice map[string]bool) {
+	// dionice dužnosti su uvijek u njezinu području (normalizeScope)
+	for _, code := range d.Dionice() {
+		dionice[code] = true
+	}
+	if sektor := d.cijeliSektor(); sektor != "" {
+		sektori[sektor] = true
+	}
+	if podrucje := d.cijeloPodrucje(); podrucje > 0 {
+		podrucja[podrucje] = true
+	}
+}
+
+// cijeliSektor je sektor u kojem dužnost vrijedi cijelom širinom, ili prazno.
+// Dužnost područja ili dionice nosi i sektor, ali vrijedi samo u svom dosegu:
+// rukovoditelj dionice B.16.1 ne piše po cijelom sektoru B.
+func (d Duty) cijeliSektor() string {
+	doseg := d.Doseg()
+	if d.SectorID == nil || doseg != ScopeSector && doseg != ScopeAll {
+		return ""
+	}
+	return *d.SectorID
+}
+
+// cijeloPodrucje je područje u kojem dužnost vrijedi cijelom širinom, ili 0.
+// Terenska dužnost bez dionica pokriva cijelo područje.
+func (d Duty) cijeloPodrucje() int {
+	if d.AreaID == nil {
+		return 0
+	}
+	switch d.Doseg() {
+	case ScopeSector, ScopeAll, ScopeArea:
+		return *d.AreaID
+	case ScopeSection:
+		if len(d.Dionice()) == 0 {
+			return *d.AreaID
+		}
+	}
+	return 0
 }
 
 // radiUSektoruDuznosti javlja daje li dužnost rad u sektoru koji nosi
@@ -912,4 +939,23 @@ func (p *UserPermissions) CanAdminister(sectorID string, areaID int) bool {
 		return true
 	}
 	return false
+}
+
+// MijenjaRegistar javlja smije li osoba mijenjati registre zadanog sektora
+// ili područja: njegova uprava i rukovoditelji (Role.MijenjaRegistre); bez
+// ovlasti (nil) ne smije
+func (p *UserPermissions) MijenjaRegistar(sektor string, podrucje int) bool {
+	return p.CanAdminister(sektor, podrucje) || p != nil && (p.RegistarSektori[sektor] || p.RegistarPodrucja[podrucje])
+}
+
+// MijenjaRegistarDionice javlja je li osoba rukovoditelj ili uprava s
+// dužnošću baš na toj dionici, pa mijenja njezine podatke, letve i objekte
+func (p *UserPermissions) MijenjaRegistarDionice(dionica string) bool {
+	return p != nil && p.RegistarDionice[dionica]
+}
+
+// MijenjaRegistarIgdje javlja smije li osoba u ijednom sektoru ili području
+// dodati nov zapis u registar; dužnost na dionicama za to nije dovoljna
+func (p *UserPermissions) MijenjaRegistarIgdje() bool {
+	return p != nil && (p.Upravlja() || len(p.RegistarSektori)+len(p.RegistarPodrucja) > 0)
 }

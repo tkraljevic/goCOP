@@ -52,45 +52,21 @@ func (s *SectionService) GetSectionWithDetails(code string) (*models.Section, er
 	return sec, nil
 }
 
-// CanEditSection provjerava ima li prijavljeni korisnik ovlasti mijenjati zadanu dionicu
+// CanEditSection javlja smije li osoba mijenjati dionicu u registru: globalni
+// administrator, uprava i rukovoditelji njezina sektora ili područja i
+// rukovoditelj te dionice. Skladištar, dežurni operater i teren dionicu samo
+// gledaju (Odluke (25. 12. 2026.)); pravo na očitanja im to ne mijenja
+// (pravoPremaDionicama).
 func (s *SectionService) CanEditSection(perms *models.UserPermissions, sec *models.Section) bool {
 	if perms == nil || sec == nil {
 		return false
 	}
-	if perms.IsGlobalAdmin {
-		return true
-	}
-	// Voditelji/zamjenici sektora (rukovoditelj sektora i njegovi zamjenici)
-	if perms.AdminSectors[sec.SectorID] || perms.AllowedSectors[sec.SectorID] {
-		return true
-	}
-	// Rukovoditelji branjenog područja
-	if perms.AdminAreas[sec.AreaID] || perms.AllowedAreas[sec.AreaID] {
-		return true
-	}
-	// Specifično dodijeljene dionice (rukovoditelj dionice)
-	if perms.AllowedSections[sec.Code] {
-		return true
-	}
-
-	return false
+	return perms.MijenjaRegistar(sec.SectorID, sec.AreaID) || perms.MijenjaRegistarDionice(sec.Code)
 }
 
 // CanCreateSectionInArea provjerava može li korisnik dodavati novu dionicu u zadano branjeno područje
 func (s *SectionService) CanCreateSectionInArea(perms *models.UserPermissions, sectorID string, areaID int) bool {
-	if perms == nil {
-		return false
-	}
-	if perms.IsGlobalAdmin {
-		return true
-	}
-	if sectorID != "" && (perms.AdminSectors[sectorID] || perms.AllowedSectors[sectorID]) {
-		return true
-	}
-	if areaID > 0 && (perms.AdminAreas[areaID] || perms.AllowedAreas[areaID]) {
-		return true
-	}
-	return false
+	return perms.MijenjaRegistar(sectorID, areaID)
 }
 
 // SaveSection upisuje novu ili izmijenjenu dionicu s poddionicama. Nova
@@ -208,15 +184,12 @@ func provjeriNoveVeze(perms *models.UserPermissions, sec *models.Section, nove r
 	if perms.IsGlobalAdmin {
 		return nil
 	}
-	pise := func(sektor string, podrucje int) bool {
-		return perms.AdminSectors[sektor] || perms.AdminAreas[podrucje] || perms.AllowedSectors[sektor] || perms.AllowedAreas[podrucje]
-	}
 	for _, o := range nove.Objekti {
 		st := o.Objekt
 		if st == nil {
 			return fmt.Errorf("objekt %s nije u registru objekata", o.ID)
 		}
-		if st.AreaID != sec.AreaID && !pise(st.SectorID, st.AreaID) {
+		if st.AreaID != sec.AreaID && !perms.MijenjaRegistar(st.SectorID, st.AreaID) {
 			return fmt.Errorf("%w: objekt „%s” pripada branjenom području %d (sektor %s); uz dionicu %s veže ga tko piše u tom području",
 				ErrUnauthorized, st.Name, st.AreaID, st.SectorID, sec.Code)
 		}
@@ -229,7 +202,7 @@ func provjeriNoveVeze(perms *models.UserPermissions, sec *models.Section, nove r
 		sifre := make([]string, 0, len(v.Dionice))
 		for _, d := range v.Dionice {
 			sifre = append(sifre, d.Code)
-			if d.AreaID == sec.AreaID || pise(d.SectorID, d.AreaID) || perms.AllowedSections[d.Code] {
+			if d.AreaID == sec.AreaID || perms.MijenjaRegistar(d.SectorID, d.AreaID) || perms.MijenjaRegistarDionice(d.Code) {
 				smije = true
 			}
 		}

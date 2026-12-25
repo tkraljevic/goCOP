@@ -79,8 +79,8 @@ func dionicaS(sifra string, podrucje int, dijelovi ...models.SectionPart) *model
 var (
 	upravaSektoraF = &models.UserPermissions{AdminSectors: map[string]bool{"F": true}}
 	upravaPodr41   = &models.UserPermissions{AdminAreas: map[int]bool{41: true}}
-	pisePodr42     = &models.UserPermissions{AllowedAreas: map[int]bool{42: true}}
-	dionicar411    = &models.UserPermissions{AllowedSections: map[string]bool{"F.41.1": true}, PodrucjaDionica: map[int]bool{41: true}}
+	vodiPodr42     = &models.UserPermissions{RegistarPodrucja: map[int]bool{42: true}}
+	dionicar411    = &models.UserPermissions{RegistarDionice: map[string]bool{"F.41.1": true}, PodrucjaDionica: map[int]bool{41: true}}
 	globalni       = &models.UserPermissions{IsGlobalAdmin: true}
 )
 
@@ -198,7 +198,7 @@ func TestSifraDioniceProvjeravaPodrucje(t *testing.T) {
 		{"područje iz šifre nije područje dionice", upravaSektoraF, dionicaS("F.42.7", 41), "", "nosi branjeno područje 42"},
 		{"područje s vodećom nulom", globalni, dionicaS("F.041.1", 41), "", "SEKTOR.PODRUČJE.BROJ"},
 		{"nula ispred broja područja", globalni, dionicaS("F.05.1", 5), "", "nosi branjeno područje 05"},
-		{"sektor iz šifre nije sektor područja", pisePodr42, dionicaS("E.42.1", 42), "", "pripada sektoru F"},
+		{"sektor iz šifre nije sektor područja", vodiPodr42, dionicaS("E.42.1", 42), "", "pripada sektoru F"},
 		{"zadani sektor nije sektor iz šifre", globalni, dionicaS("F.41.9", 41), "E", "nosi sektor F"},
 		{"zadani sektor nije sektor područja", globalni, dionicaS("E.41.9", 41), "E", "pripada sektoru F"},
 	} {
@@ -230,7 +230,7 @@ func TestIzmjenaDionice(t *testing.T) {
 	}
 	o.zadnjiDogadjaj(t)
 	// uprava drugog područja ne uređuje
-	if err := o.svc.SaveSection(ctx, pisePodr42, dionicaS("F.41.1", 41), false); !errors.Is(err, ErrUnauthorized) {
+	if err := o.svc.SaveSection(ctx, vodiPodr42, dionicaS("F.41.1", 41), false); !errors.Is(err, ErrUnauthorized) {
 		t.Errorf("tuđe područje: %v", err)
 	}
 	// rukovoditelj dionice uređuje svoju, ali je ne premješta u drugo
@@ -304,7 +304,7 @@ func TestNoveVezeDionice(t *testing.T) {
 		{"objekt kojeg nema", dionicar411, repository.NoveVezeDionice{Objekti: []repository.ObjektUzDionice{{ID: "nema"}}}, "nije u registru"},
 		{"slobodan vodomjer", dionicar411, repository.NoveVezeDionice{Vodomjeri: []repository.VodomjerUzDionice{vodomjer()}}, ""},
 		{"vodomjer tuđe dionice", dionicar411, repository.NoveVezeDionice{Vodomjeri: []repository.VodomjerUzDionice{vodomjer(d42)}}, "F.42.1 drugog područja"},
-		{"vodomjer tuđe dionice, piše ondje", pisePodr42, repository.NoveVezeDionice{Vodomjeri: []repository.VodomjerUzDionice{vodomjer(d42)}}, ""},
+		{"vodomjer tuđe dionice, piše ondje", vodiPodr42, repository.NoveVezeDionice{Vodomjeri: []repository.VodomjerUzDionice{vodomjer(d42)}}, ""},
 		{"vodomjer i svoje i tuđe dionice", dionicar411, repository.NoveVezeDionice{Vodomjeri: []repository.VodomjerUzDionice{vodomjer(d42, models.Section{Code: "F.41.2", AreaID: 41})}}, ""},
 		{"vodomjer bez naziva", dionicar411, repository.NoveVezeDionice{Vodomjeri: []repository.VodomjerUzDionice{{ID: "id-vodomjera", Dionice: []models.Section{d42}}}}, "„id-vodomjera”"},
 	} {
@@ -328,11 +328,14 @@ func TestPravaNaDionicu(t *testing.T) {
 	}{
 		{"globalni", globalni, true},
 		{"uprava sektora", upravaSektoraF, true},
-		{"piše u sektoru", &models.UserPermissions{AllowedSectors: map[string]bool{"F": true}}, true},
+		{"rukovoditelj sektora", &models.UserPermissions{RegistarSektori: map[string]bool{"F": true}}, true},
+		{"samo piše u sektoru", &models.UserPermissions{AllowedSectors: map[string]bool{"F": true}}, false},
+		{"samo piše u području", &models.UserPermissions{AllowedAreas: map[int]bool{41: true}}, false},
+		{"samo piše na dionici", &models.UserPermissions{AllowedSections: map[string]bool{"F.41.1": true}}, false},
 		{"uprava područja", upravaPodr41, true},
-		{"piše u drugom području", pisePodr42, false},
+		{"rukovoditelj drugog područja", vodiPodr42, false},
 		{"rukovoditelj te dionice", dionicar411, true},
-		{"rukovoditelj druge dionice", &models.UserPermissions{AllowedSections: map[string]bool{"F.41.2": true}}, false},
+		{"rukovoditelj druge dionice", &models.UserPermissions{RegistarDionice: map[string]bool{"F.41.2": true}}, false},
 		{"bez ovlasti", nil, false},
 	} {
 		if got := o.svc.CanEditSection(s.perms, d); got != s.smije {
@@ -342,7 +345,8 @@ func TestPravaNaDionicu(t *testing.T) {
 	if o.svc.CanEditSection(globalni, nil) {
 		t.Error("nepostojeća dionica")
 	}
-	if !o.svc.CanCreateSectionInArea(&models.UserPermissions{AllowedSectors: map[string]bool{"F": true}}, "F", 0) ||
+	if !o.svc.CanCreateSectionInArea(&models.UserPermissions{RegistarSektori: map[string]bool{"F": true}}, "F", 0) ||
+		o.svc.CanCreateSectionInArea(&models.UserPermissions{AllowedSectors: map[string]bool{"F": true}}, "F", 0) ||
 		o.svc.CanCreateSectionInArea(upravaPodr41, "", 0) || o.svc.CanCreateSectionInArea(nil, "F", 41) {
 		t.Error("pravo na novu dionicu")
 	}

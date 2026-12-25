@@ -22,8 +22,9 @@ import (
 
 // Kartica letve: gumb „Unos u arhivu” dobije onaj tko smije uređivati letvu
 // Primjerovo, dok čvor drži njezine izvorne datoteke: Pero, globalni
-// administrator, i Ana, koja nije administrator, ali radi na dionici P.1.1
-// uz koju letva stoji. Marko, koji radi na drugoj dionici, gumb ne dobije, a
+// administrator, i Ana, koja nije administrator, ali vodi dionicu P.1.1 uz
+// koju letva stoji. Marko, koji vodi drugu dionicu, i Ivo, koji na toj
+// dionici samo dežura, gumb ne dobiju, a
 // ni Pero kad čvor stabla nema. Gumb nosi šifru letve, a kartica letve vodi
 // s unosa natrag (karticaLetve).
 func TestKarticaLetveUnosUArhivuPoPravuIStablu(t *testing.T) {
@@ -59,8 +60,9 @@ func TestKarticaLetveUnosUArhivuPoPravuIStablu(t *testing.T) {
 	sStablom := &Server{podaciDir: koren}
 
 	pero := &models.UserPermissions{IsGlobalAdmin: true}
-	ana := &models.UserPermissions{AllowedSections: map[string]bool{"P.1.1": true}}
-	marko := &models.UserPermissions{AllowedSections: map[string]bool{"P.2.1": true}}
+	ana := &models.UserPermissions{RegistarDionice: map[string]bool{"P.1.1": true}}
+	marko := &models.UserPermissions{RegistarDionice: map[string]bool{"P.2.1": true}}
+	ivo := &models.UserPermissions{AllowedSections: map[string]bool{"P.1.1": true}}
 	for _, x := range []struct {
 		opis    string
 		perms   *models.UserPermissions
@@ -70,6 +72,7 @@ func TestKarticaLetveUnosUArhivuPoPravuIStablu(t *testing.T) {
 		{"Pero, čvor sa stablom", pero, sStablom.letvaUStablu, true},
 		{"Ana s dionice letve, čvor sa stablom", ana, sStablom.letvaUStablu, true},
 		{"Marko, čvor sa stablom", marko, sStablom.letvaUStablu, false},
+		{"Ivo, dežurni na dionici letve, čvor sa stablom", ivo, sStablom.letvaUStablu, false},
 		{"Pero, čvor bez stabla", pero, (&Server{}).letvaUStablu, false},
 		{"Pero, provjera nije predana", pero, nil, false},
 	} {

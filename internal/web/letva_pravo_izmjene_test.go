@@ -107,18 +107,25 @@ func pravaDuznosti(uloga models.Role, doseg models.ScopeType, sektor string, pod
 
 // korisniciLetve dijeli korisnike prema letvi Primjerovo na dionici P.1.1
 // (područje 1, sektor P). Bez prava su promatrač sektora P, uprava drugog
-// sektora i operater s druge dionice istog područja. Pravo imaju operater s
-// dionice letve, uprava sektora P, uprava područja 1 i globalni
+// sektora, rukovoditelj druge dionice istog područja te oni koji na letvi
+// rade, a registar samo gledaju: dežurni operater, skladištar i vodočuvar.
+// Pravo imaju rukovoditelj dionice letve i zamjenik, uprava sektora P, uprava
+// područja 1 i globalni
 // administrator; uprava sektora i područja ima i oblik samo s upravom, bez
 // prava upisa, da se vidi da je dovoljna sama uprava.
 func korisniciLetve() (bezPrava, sPravom []korisnikLetve) {
 	bezPrava = []korisnikLetve{
 		{"promatrač sektora P", pravaDuznosti(models.RoleViewer, models.ScopeSector, "P", 0, "")},
 		{"uprava sektora Q", pravaDuznosti(models.RoleSectorLeader, models.ScopeSector, "Q", 0, "")},
-		{"operater s dionice P.1.2", pravaDuznosti(models.RoleOperator, models.ScopeSection, "P", 1, "P.1.2")},
+		{"rukovoditelj dionice P.1.2", pravaDuznosti(models.RoleSectionLeader, models.ScopeSection, "P", 1, "P.1.2")},
+		{"dežurni operater s dionice P.1.1", pravaDuznosti(models.RoleOperator, models.ScopeSection, "P", 1, "P.1.1")},
+		{"dežurni operater sektora P", pravaDuznosti(models.RoleOperator, models.ScopeSector, "P", 0, "")},
+		{"skladištar područja 1", pravaDuznosti(models.RoleWarehouseKeeper, models.ScopeArea, "P", 1, "")},
+		{"vodočuvar s dionice P.1.1", pravaDuznosti(models.RoleWaterGuard, models.ScopeSection, "P", 1, "P.1.1")},
 	}
 	sPravom = []korisnikLetve{
-		{"operater s dionice P.1.1", pravaDuznosti(models.RoleOperator, models.ScopeSection, "P", 1, "P.1.1")},
+		{"rukovoditelj dionice P.1.1", pravaDuznosti(models.RoleSectionLeader, models.ScopeSection, "P", 1, "P.1.1")},
+		{"zamjenik rukovoditelja dionice P.1.1", pravaDuznosti(models.RoleSectionDeputy, models.ScopeSection, "P", 1, "P.1.1")},
 		{"uprava sektora P", pravaDuznosti(models.RoleSectorLeader, models.ScopeSector, "P", 0, "")},
 		{"uprava područja 1", pravaDuznosti(models.RoleAreaLeader, models.ScopeArea, "P", 1, "")},
 		{"samo uprava sektora P", &models.UserPermissions{AdminSectors: map[string]bool{"P": true}}},
@@ -128,9 +135,9 @@ func korisniciLetve() (bezPrava, sPravom []korisnikLetve) {
 	return
 }
 
-// sDioniceLetve su prava operatera s dionice letve
+// sDioniceLetve su prava rukovoditelja dionice letve
 func sDioniceLetve() *models.UserPermissions {
-	return pravaDuznosti(models.RoleOperator, models.ScopeSection, "P", 1, "P.1.1")
+	return pravaDuznosti(models.RoleSectionLeader, models.ScopeSection, "P", 1, "P.1.1")
 }
 
 // promatracLetve su prava promatrača sektora letve
