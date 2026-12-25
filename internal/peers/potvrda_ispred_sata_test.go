@@ -125,8 +125,13 @@ func odlukaIspredSata(t *testing.T, s *Service) bool {
 
 // Računalo sa starijim programom uzelo je odluku s vremenom iz budućnosti i
 // upisalo je u svoju verziju, kojoj je oznaka ispravna. Računala s novim
-// programom takvu verziju ne uzimaju dok joj ne dođe vrijeme, a kad je već
-// imaju, miče je „Obriši neispravne zapise”. Prava se opet mogu mijenjati.
+// programom takvu verziju ne uzimaju, a kad je već imaju, miče je „Obriši
+// neispravne zapise”. Prava se opet mogu mijenjati.
+//
+// Ne uzimaju je ni kad vrijeme odluke dođe. Prije je tada stigla i stala iza
+// oduzimanja koje je u međuvremenu doneseno, pa se oduzeto pravo vratilo, a gdje
+// je granica razmjene već prešla preko nje, nije stigla nikad, pa računala nisu
+// bila ista. Zato se gleda razmak do vremena u oznaci, a ne sat računala.
 func TestOdlukaIspredSataPrekoStarijegPrograma(t *testing.T) {
 	const pomak = 48 * time.Hour
 	cv := mrezaSKljucem(t, nil, "cop-osijek", "laptop-stari", "laptop-novi")
@@ -182,33 +187,54 @@ func TestOdlukaIspredSataPrekoStarijegPrograma(t *testing.T) {
 			tudja = append(tudja, v)
 		}
 	}
-	_, err := k.rec.Apply(ctxRub, tudja)
-	nuzno(err)
+	if n, err := k.rec.Apply(ctxRub, tudja); err != nil || n != 0 {
+		t.Errorf("knjiga je upisala %d takvih verzija, %v", n, err)
+	}
+	for _, v := range tudja {
+		_, err := k.db.Exec(`INSERT OR IGNORE INTO record_versions (version_id, entity, entity_id, node_id, supersedes, archived, payload, created_at, schema_version, channel)
+			VALUES (?, ?, ?, ?, '', 0, ?, ?, 1, '')`, v.VersionID, v.Entity, v.EntityID, v.NodeID, string(v.Payload), time.Now().UTC())
+		nuzno(err)
+	}
 	if n := ocisti(k); n != 3 || odlukaIspredSata(t, k) {
 		t.Errorf("obrisano %d zapisa, a treba račun, odluka i ista odluka u verziji drugog računala", n)
 	}
-	for range 2 {
-		razgovaraj(t, novi, stari)
-		razgovaraj(t, k, novi)
-		razgovaraj(t, k, stari)
-	}
-	for _, s := range []*Service{k, novi} {
-		if odlukaIspredSata(t, s) {
-			t.Errorf("%s je uzeo odluku kojoj vrijeme još nije došlo", s.node.ID)
+	razmijeni := func() {
+		t.Helper()
+		for range 2 {
+			razgovaraj(t, novi, stari)
+			razgovaraj(t, k, novi)
+			razgovaraj(t, k, stari)
 		}
 	}
+	bezOdluke := func(kada string, cvorovi ...*Service) {
+		t.Helper()
+		for _, s := range cvorovi {
+			ispravne, _, cekaju := s.preskociNeispravne(ctxRub, prijem{put: "razmjena"}, tudja)
+			if len(ispravne)+len(cekaju) != 0 {
+				t.Errorf("%s: %s prima verziju starijeg programa (ispravnih %d, čeka %d)", kada, s.node.ID, len(ispravne), len(cekaju))
+			}
+			if odlukaIspredSata(t, s) || zastavica(t, s, u.ID) {
+				t.Errorf("%s: na %s odluka %v, uprava %v", kada, s.node.ID, odlukaIspredSata(t, s), zastavica(t, s, u.ID))
+			}
+		}
+	}
+	razmijeni()
 	uprava(true)
 	uprava(false)
-	razgovaraj(t, novi, k)
-	if zastavica(t, k, u.ID) || zastavica(t, novi, u.ID) {
-		t.Error("uprava nije oduzeta na računalima s novim programom")
-	}
+	razmijeni()
+	bezOdluke("dok vrijeme odluke nije došlo", k, novi)
 
-	// kad joj dođe vrijeme, verzija stigne, i kad je granica već prešla preko nje
 	zadnjaKnjige.Store(time.Now().Add(pomak + time.Hour).UnixMilli())
 	defer zadnjaKnjige.Store(0)
-	razgovaraj(t, novi, stari)
-	if !odlukaIspredSata(t, novi) {
-		t.Error("odluka kojoj je došlo vrijeme nije stigla")
+	razmijeni()
+	bezOdluke("kad je vrijeme odluke došlo", k, novi)
+
+	// i starije računalo, kad dobije novi program i očisti knjigu
+	if n := ocisti(stari); n != 1 {
+		t.Errorf("na računalu koje je imalo stariji program obrisano %d zapisa, a treba jedan", n)
 	}
+	stari.samostalni = nil
+	nuzno(stari.PrijaviSamostalne(repository.EntityPotvrdePrava, repository.ProvjeraPotvrde(stari.db)))
+	razmijeni()
+	bezOdluke("poslije nadogradnje", k, novi, stari)
 }

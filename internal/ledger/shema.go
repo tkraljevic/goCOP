@@ -46,8 +46,8 @@ type VrijemeZapisa func(Version) time.Time
 
 // PostaviVrijemeZapisa zadaje entitet kojem o vremenu u sadržaju ovisi
 // redoslijed, a isti sadržaj može nositi i verzija drugog računala, s drugom
-// oznakom. Razmjena takvo vrijeme gleda kao i vrijeme u oznaci
-// (ProvjeriPrimljenu).
+// oznakom. Verzija u kojoj je to vrijeme daleko ispred vremena u oznaci ne ulazi
+// u knjigu (Neispravnost).
 func PostaviVrijemeZapisa(entity string, vrijeme VrijemeZapisa) {
 	shemeMu.Lock()
 	defer shemeMu.Unlock()

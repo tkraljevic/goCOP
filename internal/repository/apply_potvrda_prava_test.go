@@ -761,7 +761,7 @@ func TestPotvrdaKljucemIzaNovijeSheme(t *testing.T) {
 	}
 }
 
-// Verzija s odlukom ne prima se dok odluci ne dođe vrijeme, tko god ju je
+// Verzija s odlukom donesenom poslije nje same ne prima se nikad, tko god ju je
 // napisao; sadržaj koji se ne da pročitati nema vremena
 func TestVrijemeOdlukeUVerziji(t *testing.T) {
 	sada := time.Now()
@@ -771,7 +771,7 @@ func TestVrijemeOdlukeUVerziji(t *testing.T) {
 		razlog  error
 	}{
 		{"donesena", razmjena.PotvrdaPrava{Kad: sada.Add(-time.Hour)}, nil},
-		{"iz budućnosti", razmjena.PotvrdaPrava{Kad: sada.Add(time.Hour)}, ledger.ErrZapisIzBuducnosti},
+		{"iz budućnosti", razmjena.PotvrdaPrava{Kad: sada.Add(time.Hour)}, ledger.ErrZapisIspredOznake},
 		{"nečitljiva", "nije odluka", nil},
 	} {
 		if err := ledger.ProvjeriPrimljenu(tudja(t, EntityPotvrdePrava, "x", p.sadrzaj), laptopMreze, sada); !errors.Is(err, p.razlog) {
