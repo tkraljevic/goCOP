@@ -301,7 +301,7 @@ func uveziDnevnikeBP16(z zastavice, o ovisnostiUvozaBP16, src bp16.Source) int {
 		log.Printf("  nova lokacija: %s", l)
 	}
 	for k, n := range rep.PerYear {
-		log.Printf("  %s: %d upisa", k, n)
+		log.Printf("  %s: %d novih upisa", k, n)
 	}
 	if rep.NoUser > 0 {
 		log.Printf("  upisa bez poznatog upisivača: %d", rep.NoUser)

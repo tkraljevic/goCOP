@@ -97,13 +97,17 @@ type JournalReport struct {
 	NoUser       int
 	PerYear      map[string]int
 	DryRun       bool
+	// ono što je goCOP već imao i što uvoz nije dirao; ostali brojevi su novo
+	PostojiDnevnika int
+	PostojiListova  int
+	PostojiUpisa    int
 }
 
 // Summary sažima izvješće u jedan redak
 func (r JournalReport) Summary() string {
 	return fmt.Sprintf("%d zapisa → %d dnevnika, %d listova, %d upisa (%d nadzora) + %d napomena o rekonstrukciji; %d novih lokacija, %d upisa bez lokacije",
 		r.Records, r.Journals, r.Sheets, r.Entries, r.Supervisor, r.Notes, len(r.NewLocations), r.Unmatched) +
-		map[bool]string{true: fmt.Sprintf(", %d zapisa bez datuma preskočeno", r.NoDate)}[r.NoDate > 0]
+		map[bool]string{true: fmt.Sprintf(", %d zapisa bez datuma preskočeno", r.NoDate)}[r.NoDate > 0] + r.opisPostojeceg()
 }
 
 // ReconstructionNote je tekst prvog upisa na svakom rekonstruiranom listu
@@ -254,7 +258,8 @@ func withDate(rows []evRow, noDate *int) []evRow {
 	return out
 }
 
-// RunJournals uvozi evidencije radova u dnevnike; bez DryRun piše
+// RunJournals uvozi evidencije radova u dnevnike; bez DryRun piše. Dnevnik,
+// list i upis koje goCOP već ima ne mijenja.
 func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalReport, error) {
 	rep := JournalReport{DryRun: deps.DryRun, PerYear: map[string]int{}}
 	logf := func(f string, a ...any) {
@@ -465,27 +470,21 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 				Investor: "Hrvatske vode, Ulica grada Vukovara 220, 10000 Zagreb",
 				Notes:    "Rekonstrukcija iz evidencije radova app.bp16.xyz. Stvarni listovi dnevnika vođeni su u Excelu i ovjereni; ovaj dnevnik služi samo kao primjer.",
 			}
-			first, _ := time.ParseInLocation("2006-01-02", byYear[y][0].Datum, models.Zagreb)
-			last, _ := time.ParseInLocation("2006-01-02", byYear[y][len(byYear[y])-1].Datum, models.Zagreb)
-			j.StartedAt, j.EndedAt = &first, &last
-			rep.Journals++
-			if !deps.DryRun {
-				if err := deps.Journals.SaveJournal(ctx, &j); err != nil {
-					return rep, err
-				}
+			u, err := noviUvozDnevnika(ctx, deps, &rep, j)
+			if err != nil {
+				return rep, err
+			}
+			if err := u.spremiZaglavlje(u.razdobljeNovih(prog.collection, byYear[y])); err != nil {
+				return rep, err
 			}
 
-			sheetNo, entryNo := 0, 0
-			var curSheet *models.JournalSheet
 			curCount, chunk := 0, 0
 			curDay := ""
-			openSheet := func(day string) error {
-				sheetNo++
+			openSheet := func(day string) {
 				chunk++
-				d, _ := time.ParseInLocation("2006-01-02", day, models.Zagreb)
 				sh := &models.JournalSheet{
 					ID:        db.StableID("bp16-sheet", prog.program+"-"+day+"-"+strconv.Itoa(chunk)).String(),
-					JournalID: j.ID, Number: sheetNo, Date: d, WeatherSource: "UVOZ", CreatedBy: "uvoz",
+					JournalID: j.ID, Date: danEvidencije(day), WeatherSource: "UVOZ", CreatedBy: "uvoz",
 				}
 				if w, ok := weatherFor[day]; ok {
 					if w.Opisno != nil {
@@ -495,41 +494,40 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 						sh.WaterLevels = strings.TrimSpace(*w.Vodostaji)
 					}
 				}
-				rep.Sheets++
-				if !deps.DryRun {
-					if err := deps.Journals.SaveSheet(ctx, sh); err != nil {
-						return err
-					}
-				}
-				curSheet, curCount = sh, 0
-				// prvi upis: napomena o rekonstrukciji
-				entryNo++
-				rep.Notes++
-				if !deps.DryRun {
-					note := models.JournalEntry{
-						ID: db.StableID("bp16-note", sh.ID).String(), JournalID: j.ID, SheetID: sh.ID, Number: entryNo, Date: d,
-						Kind: models.EntryKindNote, Side: models.EntrySideSupervisor, Text: ReconstructionNote,
-						UserName: "goCOP — uvoz iz evidencije", CreatedAt: d.Add(6 * time.Hour).UTC(),
-					}
-					if err := deps.Journals.SaveEntry(ctx, &note); err != nil {
-						return err
-					}
-				}
-				return nil
+				u.otvoriList(sh)
+				curCount = 0
 			}
 
 			for _, r := range byYear[y] {
 				if r.Datum != curDay {
 					curDay, chunk = r.Datum, 0
-					curSheet = nil
-				}
-				text := ""
-				if r.Upis != nil {
-					text = strings.TrimSpace(*r.Upis)
+					u.list = nil
 				}
 				user, hasUser := userRow{}, false
 				if r.UserCreated != nil {
 					user, hasUser = users[*r.UserCreated]
+				}
+				side, kind := models.EntrySideContractor, models.EntryKindWork
+				// nadzor: osoba Hrvatskih voda, ili opći upis (voda "Upis"); prazan
+				// naziv kanala je izvođačev rad bez lokacije
+				general := r.NazivVode != nil && strings.EqualFold(strings.TrimSpace(vodaByID[*r.NazivVode].Voda), "Upis")
+				if strings.HasSuffix(strings.ToLower(user.Email), "@voda.hr") || general {
+					side, kind = models.EntrySideSupervisor, models.EntryKindNote
+				}
+				// nadzor ne troši mjesta, izvođač otvara list po šest
+				if u.list == nil || (side == models.EntrySideContractor && curCount >= 6) {
+					openSheet(r.Datum)
+				}
+				if side == models.EntrySideContractor {
+					curCount++
+				}
+				// postojeći upis se ne dira, a zauzima mjesto na svom listu
+				entryID := oznakaUpisa(prog.collection, r.ID)
+				if u.vecPostoji(entryID) {
+					continue
+				}
+				if side == models.EntrySideSupervisor {
+					rep.Supervisor++
 				}
 				if !hasUser {
 					rep.NoUser++
@@ -545,35 +543,16 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 				if loc == "" {
 					rep.Unmatched++
 				}
-				side, kind := models.EntrySideContractor, models.EntryKindWork
-				// nadzor: osoba Hrvatskih voda, ili opći upis (voda "Upis"); prazan
-				// naziv kanala je izvođačev rad bez lokacije
-				general := r.NazivVode != nil && strings.EqualFold(strings.TrimSpace(vodaByID[*r.NazivVode].Voda), "Upis")
-				if strings.HasSuffix(strings.ToLower(user.Email), "@voda.hr") || general {
-					side, kind = models.EntrySideSupervisor, models.EntryKindNote
-				}
-				// nadzor ne troši mjesta, izvođač otvara list po šest
-				if curSheet == nil || (side == models.EntrySideContractor && curCount >= 6) {
-					if err := openSheet(r.Datum); err != nil {
-						return rep, err
-					}
-				}
-				if side == models.EntrySideContractor {
-					curCount++
-				} else {
-					rep.Supervisor++
-				}
-				entryNo++
-				rep.Entries++
 				rep.PerYear[prog.program+" "+y]++
-				if deps.DryRun {
-					continue
+				text := ""
+				if r.Upis != nil {
+					text = strings.TrimSpace(*r.Upis)
 				}
 				name := strings.TrimSpace(user.FirstName + " " + user.LastName)
 				if name == "" {
 					name = "nepoznat upisivač"
 				}
-				created := curSheet.Date.Add(7 * time.Hour).UTC()
+				created := u.list.Date.Add(7 * time.Hour).UTC()
 				if r.DateCreated != nil {
 					if t, err := time.Parse(time.RFC3339, *r.DateCreated); err == nil {
 						created = t.UTC()
@@ -584,17 +563,28 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 					place = strings.TrimSpace(*r.Lokacija)
 				}
 				e := models.JournalEntry{
-					ID: db.StableID("bp16-entry", prog.collection+"-"+strconv.Itoa(r.ID)).String(), JournalID: j.ID, SheetID: curSheet.ID,
-					Number: entryNo, Date: curSheet.Date, Kind: kind, Side: side, MaintainedWaterID: loc, Place: place, Text: text,
+					ID: entryID, Kind: kind, Side: side, MaintainedWaterID: loc, Place: place, Text: text,
 					UserName: name, CreatedAt: created,
 				}
-				if err := deps.Journals.SaveEntry(ctx, &e); err != nil {
+				if err := u.dodaj(&e); err != nil {
 					return rep, err
 				}
 			}
 		}
 	}
 	return rep, nil
+}
+
+// oznakaUpisa je stalna oznaka upisa prenesenog iz zapisa zbirke
+func oznakaUpisa(zbirka string, id int) string {
+	return db.StableID("bp16-entry", zbirka+"-"+strconv.Itoa(id)).String()
+}
+
+// danEvidencije je dan zapisa po našem vremenu; neispravan datum daje
+// prazno vrijeme
+func danEvidencije(datum string) time.Time {
+	d, _ := time.ParseInLocation("2006-01-02", datum, models.Zagreb)
+	return d
 }
 
 // distanceFromSeven mjeri koliko je sat zapisa daleko od sedam ujutro

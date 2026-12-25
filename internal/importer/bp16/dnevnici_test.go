@@ -318,7 +318,8 @@ func TestUvozDnevnikaRadova(t *testing.T) {
 
 	// ponovni uvoz ne stvara nove lokacije ni dvostruke upise
 	rep, err = RunJournals(ctx, izvorRadova(), deps)
-	if err != nil || len(rep.NewLocations) != 0 || rep.Entries != 18 {
+	if err != nil || len(rep.NewLocations) != 0 || rep.Entries != 0 || rep.Sheets != 0 || rep.Journals != 0 ||
+		rep.PostojiDnevnika != 3 || rep.PostojiListova != 5 || rep.PostojiUpisa != 18 {
 		t.Fatalf("ponovni uvoz: %+v, %v", rep, err)
 	}
 	var upisa, nasipa int

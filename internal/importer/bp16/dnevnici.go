@@ -1,0 +1,185 @@
+package bp16
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"gocop/internal/db"
+	"gocop/internal/models"
+	"gocop/internal/repository"
+)
+
+// postojeciDnevnik je ono što goCOP već ima u jednom dnevniku. Uvoz to ne
+// mijenja: upis ispravljen ili storniran u goCOP-u ostaje kakav jest.
+type postojeciDnevnik struct {
+	dnevnik   *models.Journal // nil kad ga još nema
+	listovi   map[string]bool
+	upisi     map[string]bool
+	brojLista int // najveći zauzeti broj lista
+	brojUpisa int // najveći zauzeti broj upisa
+}
+
+// citajDnevnik čita dnevnik s brojevima i oznakama listova i upisa
+func citajDnevnik(ctx context.Context, repo *repository.JournalRepository, id string) (postojeciDnevnik, error) {
+	p := postojeciDnevnik{listovi: map[string]bool{}, upisi: map[string]bool{}}
+	var err error
+	if p.dnevnik, err = repo.GetJournal(ctx, id); err != nil {
+		return p, fmt.Errorf("čitanje dnevnika: %w", err)
+	}
+	listovi, err := repo.ListSheets(ctx, id)
+	if err != nil {
+		return p, fmt.Errorf("čitanje listova dnevnika: %w", err)
+	}
+	for _, l := range listovi {
+		p.listovi[l.ID], p.brojLista = true, max(p.brojLista, l.Number)
+	}
+	upisi, err := repo.EntriesForJournal(ctx, id)
+	if err != nil {
+		return p, fmt.Errorf("čitanje upisa dnevnika: %w", err)
+	}
+	for _, u := range upisi {
+		p.upisi[u.ID], p.brojUpisa = true, max(p.brojUpisa, u.Number)
+	}
+	return p, nil
+}
+
+// uvozDnevnika dopisuje u jedan dnevnik (program i godina) listove i upise
+// kojih u njemu nema. Novi list i upis dobivaju broj iza zadnjeg zauzetog,
+// pa se brojevi ne ponavljaju ni kad datoteka nosi samo dio godine.
+type uvozDnevnika struct {
+	ctx     context.Context
+	deps    JournalDeps
+	rep     *JournalReport
+	dnevnik models.Journal
+	postoji postojeciDnevnik
+	list    *models.JournalSheet // list na koji ide sljedeći upis
+}
+
+// noviUvozDnevnika čita što dnevnik j već ima
+func noviUvozDnevnika(ctx context.Context, deps JournalDeps, rep *JournalReport, j models.Journal) (*uvozDnevnika, error) {
+	p, err := citajDnevnik(ctx, deps.Journals, j.ID)
+	return &uvozDnevnika{ctx: ctx, deps: deps, rep: rep, dnevnik: j, postoji: p}, err
+}
+
+// razdobljeNovih je prvi i zadnji dan zapisa kojih u dnevniku još nema;
+// zapisi idu po danu
+func (u *uvozDnevnika) razdobljeNovih(zbirka string, zapisi []evRow) (od, do time.Time, ima bool) {
+	for _, r := range zapisi {
+		if u.postoji.upisi[oznakaUpisa(zbirka, r.ID)] {
+			continue
+		}
+		do = danEvidencije(r.Datum)
+		if !ima {
+			od, ima = do, true
+		}
+	}
+	return od, do, ima
+}
+
+// spremiZaglavlje upisuje nov dnevnik. Postojećem samo produlji razdoblje
+// kad novi upisi izlaze iz njega, a ostalo na naslovnici ne dira.
+func (u *uvozDnevnika) spremiZaglavlje(od, do time.Time, imaNovih bool) error {
+	j := u.postoji.dnevnik
+	if j == nil {
+		u.rep.Journals++
+		u.dnevnik.StartedAt, u.dnevnik.EndedAt = &od, &do
+		return u.spremi(func() error { return u.deps.Journals.SaveJournal(u.ctx, &u.dnevnik) })
+	}
+	u.rep.PostojiDnevnika++
+	if !imaNovih || !produljiRazdoblje(j, od, do) {
+		return nil
+	}
+	return u.spremi(func() error { return u.deps.Journals.SaveJournal(u.ctx, j) })
+}
+
+// produljiRazdoblje proširi razdoblje dnevnika da obuhvati dane od i do i
+// javlja je li ga promijenilo
+func produljiRazdoblje(j *models.Journal, od, do time.Time) bool {
+	ranije := j.StartedAt == nil || od.Before(*j.StartedAt)
+	if ranije {
+		j.StartedAt = &od
+	}
+	kasnije := j.EndedAt == nil || do.After(*j.EndedAt)
+	if kasnije {
+		j.EndedAt = &do
+	}
+	return ranije || kasnije
+}
+
+// spremi izvodi upis, a u pregledu ne radi ništa
+func (u *uvozDnevnika) spremi(upis func() error) error {
+	if u.deps.DryRun {
+		return nil
+	}
+	return upis()
+}
+
+// otvoriList bira list za sljedeće upise. Novi se upisuje tek s prvim novim
+// upisom (osigurajList).
+func (u *uvozDnevnika) otvoriList(sh *models.JournalSheet) {
+	u.list = sh
+	if u.postoji.listovi[sh.ID] {
+		u.rep.PostojiListova++
+	}
+}
+
+// osigurajList upisuje otvoreni list i na njemu napomenu o rekonstrukciji,
+// kad ih u dnevniku nema
+func (u *uvozDnevnika) osigurajList() error {
+	sh := u.list
+	if !u.postoji.listovi[sh.ID] {
+		u.postoji.listovi[sh.ID] = true
+		u.postoji.brojLista++
+		sh.Number = u.postoji.brojLista
+		u.rep.Sheets++
+		if err := u.spremi(func() error { return u.deps.Journals.SaveSheet(u.ctx, sh) }); err != nil {
+			return err
+		}
+	}
+	napomena := models.JournalEntry{
+		ID: db.StableID("bp16-note", sh.ID).String(), Kind: models.EntryKindNote, Side: models.EntrySideSupervisor,
+		Text: ReconstructionNote, UserName: "goCOP — uvoz iz evidencije", CreatedAt: sh.Date.Add(6 * time.Hour).UTC(),
+	}
+	if u.postoji.upisi[napomena.ID] {
+		return nil
+	}
+	u.rep.Notes++
+	return u.spremiUpis(&napomena)
+}
+
+// vecPostoji javlja je li upis već u dnevniku i broji ga
+func (u *uvozDnevnika) vecPostoji(id string) bool {
+	if !u.postoji.upisi[id] {
+		return false
+	}
+	u.rep.PostojiUpisa++
+	return true
+}
+
+// dodaj upisuje nov upis na otvoreni list
+func (u *uvozDnevnika) dodaj(e *models.JournalEntry) error {
+	if err := u.osigurajList(); err != nil {
+		return err
+	}
+	u.rep.Entries++
+	return u.spremiUpis(e)
+}
+
+// spremiUpis daje upisu list i sljedeći broj u dnevniku, pa ga upisuje
+func (u *uvozDnevnika) spremiUpis(e *models.JournalEntry) error {
+	u.postoji.upisi[e.ID] = true
+	u.postoji.brojUpisa++
+	e.JournalID, e.SheetID, e.Number, e.Date = u.dnevnik.ID, u.list.ID, u.postoji.brojUpisa, u.list.Date
+	return u.spremi(func() error { return u.deps.Journals.SaveEntry(u.ctx, e) })
+}
+
+// opisPostojeceg je dio sažetka o onome što je goCOP već imao; prazan kad
+// nije imao ništa
+func (r JournalReport) opisPostojeceg() string {
+	if r.PostojiDnevnika == 0 {
+		return ""
+	}
+	return fmt.Sprintf("; već postoji i ostaje kakvo jest: %d dnevnika, %d listova, %d upisa",
+		r.PostojiDnevnika, r.PostojiListova, r.PostojiUpisa)
+}
