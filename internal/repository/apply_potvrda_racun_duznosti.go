@@ -324,18 +324,40 @@ func dajePristup(prije, poslije string) bool {
 
 // ostaviIskljucen: kad je nešto od onoga što je čekalo isključivalo račun, on ostaje
 // isključen, s potpisom računala s ključem. Ako je još uključen, ono upiše svoju
-// verziju, a ako je isključenje prošlo samo, potpiše nju. Bez potpisa bi račun opet
-// uključila izmjena s računala koje za isključenje ne zna (OdbijZastarjele).
+// verziju. Upiše je i kad je račun već isključen, a neka verzija koja nije prošla ga
+// uključuje (neprovedenoUkljucenje): iduća izmjena nastavlja se na zadnju verziju, pa
+// se jedino po vlastitoj vidi je li tko ju je napisao za isključenje znao (znaZaOdluku).
+// Inače potpiše isključenje koje je prošlo samo.
 func (p racunPrije) ostaviIskljucen(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) error {
 	s, _, err := stanjeIzKnjige(ctx, tx, ogradePrava[EntityUsers], EntityUsers, p.id)
-	if err != nil || !zivaPrava(s.prava) || !s.trebaIskljuciti(p.ceka) {
+	if err != nil || !zivaPrava(s.prava) {
 		return err
 	}
-	if citajPrava[pravaRacuna](s.prava).Aktivan {
+	aktivan, treba := ukljucen(s.prava), s.trebaIskljuciti(p.ceka)
+	switch {
+	case aktivan && treba, !aktivan && s.neprovedenoUkljucenje():
 		return ostaviPrava(ctx, tx, rec, potpis, p.id, s, iskljucena(s.prava))
+	case treba:
+		return potpisiOstavljeno(ctx, tx, rec, potpis, p.id, s, s.prava)
 	}
-	return potpisiOstavljeno(ctx, tx, rec, potpis, p.id, s, s.prava)
+	return nil
 }
+
+// neprovedenoUkljucenje: od zadnje potvrde, s njom, neka verzija uključuje račun, a on
+// poslije nje nije uključen, jer je odbijena, čeka ili je potpisana s drugim pravima
+func (s stanjePrava) neprovedenoUkljucenje() bool {
+	poslije := s.prava
+	for _, i := range slices.Backward(s.verzije) {
+		if i.v.VersionID >= s.tocka && ukljucen(i.prava) && !ukljucen(poslije) {
+			return true
+		}
+		poslije = i.prije
+	}
+	return false
+}
+
+// ukljucen: račun s pravima prava je uključen
+func ukljucen(prava string) bool { return citajPrava[pravaRacuna](prava).Aktivan }
 
 // iskljucena su prava prava isključenog računa
 func iskljucena(prava string) string {

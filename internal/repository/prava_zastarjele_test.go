@@ -149,6 +149,79 @@ func TestZastarjelaIzmjenaPaObicnoIskljucenje(t *testing.T) {
 	g.ostajeSvugdje(t, "s-kljuca/1", opisLozinke)
 }
 
+// izlaziUprave su načini na koje uprava ode, a računalo s ključem to uskladi
+var izlaziUprave = map[string]func(t *testing.T, g gubitak){
+	"opoziv": func(t *testing.T, g gubitak) { g.opozovi(t) },
+	"istek": func(t *testing.T, g gubitak) {
+		g.prodjeRok(t)
+		nuzno(t, g.m.racuni(g.k).UskladiIstekle(ctxRaz))
+		novaMilisekunda()
+	},
+}
+
+// Račun koji je s odlaskom uprave isključen ostaje isključen i poslije iduće izmjene s
+// laptopa koji za to ne zna. Tako je i kad su ranije izmjene s tog laptopa odbijene, i
+// kad je zadnje što je laptop dobio prijava zapisana na računalu s ključem.
+func TestZastarjelaIzmjenaPoslijeRanijih(t *testing.T) {
+	uredIskljuci := func(t *testing.T, g gubitak) {
+		g.m.izmijeniNa(t, g.ured, g.u.ID, func(u *models.User) { u.IsActive, u.PasswordHash = false, "iz-ureda" })
+	}
+	for ime, x := range map[string]struct {
+		prije    func(t *testing.T, g gubitak)
+		odbijene []string
+	}{
+		"dvije izmjene s laptopa odbijene": {func(t *testing.T, g gubitak) {
+			g.iskljuci(t, g.k)
+			for _, broj := range []string{"031 3", "031 4"} {
+				g.m.izmijeniNa(t, g.laptop, g.u.ID, func(u *models.User) { u.Phone = broj })
+			}
+			razmijeniKanalom(t, []*cvor{g.laptop, g.ured})
+			uredIskljuci(t, g)
+			razmijeniKanalom(t, []*cvor{g.ured, g.k})
+		}, []string{opisLozinke, opisUkljucen, opisUkljucen}},
+		"prijava na računalu s ključem": {func(t *testing.T, g gubitak) {
+			g.iskljuci(t, g.ured)
+			nuzno(t, g.m.racuni(g.k).MarkLogin(g.u.ID, time.Now()))
+			posaljiKanalom(t, g.k, g.laptop, "")
+			posaljiKanalom(t, g.ured, g.k, "")
+		}, []string{opisUkljucen}},
+	} {
+		for izlaz, izadji := range izlaziUprave {
+			t.Run(ime+", "+izlaz, func(t *testing.T) {
+				g := saUpravom(t, noviRacun("ana.anic"))
+				if izlaz == "istek" {
+					g.dajRok(t)
+				}
+				x.prije(t, g)
+				izadji(t, g)
+				g.m.izmijeniNa(t, g.laptop, g.u.ID, func(u *models.User) { u.Phone = telefon })
+				g.ostajeSvugdje(t, "prava/0", x.odbijene...)
+				g.m.stupciSvugdje(t, izlaz, g.u, map[string]string{"phone": telefon})
+			})
+		}
+	}
+}
+
+// Ured koji za isključenje zna može račun uključiti i dati mu novu lozinku, i kad je
+// prije odlaska uprave odbijena prijava s laptopa koji za isključenje nije znao.
+func TestZastarjelaIzmjenaNeSmetaUkljucenju(t *testing.T) {
+	for izlaz, izadji := range izlaziUprave {
+		t.Run(izlaz, func(t *testing.T) {
+			g := saUpravom(t, noviRacun("ana.anic"))
+			if izlaz == "istek" {
+				g.dajRok(t)
+			}
+			g.iskljuci(t, g.k)
+			nuzno(t, g.m.racuni(g.laptop).MarkLogin(g.u.ID, time.Now()))
+			posaljiKanalom(t, g.laptop, g.k, "")
+			izadji(t, g)
+			g.ostajeSvugdje(t, "prava/0", opisUkljucen)
+			g.m.izmijeniNa(t, g.ured, g.u.ID, func(u *models.User) { u.IsActive, u.PasswordHash = true, "nova" })
+			g.ostajeSvugdje(t, "nova/1", opisUkljucen)
+		})
+	}
+}
+
 // Od izmjene s računala koje za odluku nije znalo odbija se samo ono staro: nova
 // lozinka vrijedi, a isključenje se provede i kad je uz staru lozinku.
 func TestZastarjelaIzmjenaNovoOstaje(t *testing.T) {
