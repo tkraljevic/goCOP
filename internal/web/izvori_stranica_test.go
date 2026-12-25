@@ -2,8 +2,12 @@ package web
 
 import (
 	"database/sql"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -258,5 +262,46 @@ func TestStanjeSvjezeArhiveSPosluzitelja(t *testing.T) {
 	}
 	if st.ZadnjeUlaganje() != "još nije bilo" || !strings.HasSuffix(st.PaketiOstalima(), "; još nijedan") || st.ZadnjiPaket() != "još nije stigao" {
 		t.Errorf("prazno stanje: %q, %q, %q", st.ZadnjeUlaganje(), st.PaketiOstalima(), st.ZadnjiPaket())
+	}
+}
+
+// Polje Točnost na stranici Izvori arhive mora prikazati točnost sa svim
+// decimalama koje ima, pa spremanje bez izmjene točnosti ne zaokruži broj.
+func TestIzvoriTocnostCuvaDecimale(t *testing.T) {
+	html := iscrtaj(t, "izvori.html", IzvoriPageData{
+		Izvori: []IzvorURedu{
+			{Izvor: arhiva.Izvor{Naziv: "izvor-dec", Tocnost: 2.75, Red: 10, Ukljucen: true}},
+			{Izvor: arhiva.Izvor{Naziv: "izvor-pola", Tocnost: 0.5, Red: 10, Ukljucen: true}},
+			{Izvor: arhiva.Izvor{Naziv: "izvor-cijeli", Tocnost: 5, Red: 10, Ukljucen: true}},
+		},
+	})
+	for _, zeli := range []string{`name="tocnost" value="2,75"`, `name="tocnost" value="0,5"`, `name="tocnost" value="5"`} {
+		if !strings.Contains(html, zeli) {
+			t.Errorf("obrazac izvora nema %s", zeli)
+		}
+	}
+
+	// Kroz SpremiIzvor: vrijednost koju obrazac ispiše za 2,75 mora se spremiti nezaokružena
+	m := regexp.MustCompile(`name="tocnost" value="([^"]*)"`).FindStringSubmatch(html)
+	if len(m) != 2 {
+		t.Fatalf("nisam našao polje tocnost u HTML-u")
+	}
+	var spremljen arhiva.Izvor
+	h := NewIzvoriHandler(nil, nil, func(i arhiva.Izvor) ([]string, error) {
+		spremljen = i
+		return nil, nil
+	}, nil)
+	form := url.Values{
+		"naziv":    {"izvor-dec"},
+		"tocnost":  {m[1]},
+		"red":      {"10"},
+		"ukljucen": {"1"},
+		"napomena": {"nova napomena"},
+	}
+	r := zahtjevPostavki(http.MethodPost, "/administracija/izvori", form, kaoAdmin)
+	w := httptest.NewRecorder()
+	h.SpremiIzvor(w, r)
+	if w.Code != http.StatusSeeOther || spremljen.Tocnost != 2.75 {
+		t.Errorf("spremljena točnost = %v (status %d), očekivano 2.75 (ispisano %q)", spremljen.Tocnost, w.Code, m[1])
 	}
 }
