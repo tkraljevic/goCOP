@@ -27,15 +27,16 @@ type geometrija struct {
 	Lijevo, Desno, Vrh, Dno float64
 	Font                    float64 // veličina oznaka, ista koju daje CSS
 	Uzak                    bool
+	Najvise                 int // na oko koliko se točaka prorijedi dugačak niz
 }
 
 var (
 	// za stupac na zaslonu: omjer prema stvarnoj širini blizu je jedan naprama
 	// jedan, pa oznake ostaju sitne
-	sirokiGraf = geometrija{W: 1600, H: 420, Lijevo: 96, Desno: 116, Vrh: 22, Dno: 46, Font: 15}
+	sirokiGraf = geometrija{W: 1600, H: 420, Lijevo: 96, Desno: 116, Vrh: 22, Dno: 46, Font: 15, Najvise: 700}
 	// za telefon: uži koordinatni sustav i viši graf, jer je i sam zaslon takav.
 	// Desni rub je uzak — oznake pragova idu iznad crte, ne uz nju.
-	uskiGraf = geometrija{W: 620, H: 460, Lijevo: 76, Desno: 26, Vrh: 20, Dno: 44, Font: 20, Uzak: true}
+	uskiGraf = geometrija{W: 620, H: 460, Lijevo: 76, Desno: 26, Vrh: 20, Dno: 44, Font: 20, Uzak: true, Najvise: 260}
 )
 
 // TockaPrognoze je jedna prognozirana vrijednost s granicama unutar kojih se
@@ -102,9 +103,7 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 	if len(vals) < 2 {
 		return nil
 	}
-	pts := make([]models.SpojenaVrijednost, len(vals))
-	copy(pts, vals)
-	sort.Slice(pts, func(i, j int) bool { return pts[i].Kad.Before(pts[j].Kad) })
+	pts := poredanNiz(vals)
 
 	dec := decimalaVelicine(velicina)
 	jed := models.JedinicaVelicine(velicina)
@@ -147,43 +146,8 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 	}
 	xOf := func(t time.Time) float64 { return left + t.Sub(c.From).Seconds()/span*plotW }
 
-	// Rupa u nizu ne smije se povući ravnom crtom: to bi tvrdilo da podatak
-	// postoji ondje gdje ga nema. Crta se prekida kad razmak nadmaši višekratnik
-	// uobičajenog, pa se prazno razdoblje i vidi kao prazno.
-	prag := prazninaPrag(pts)
-
-	var crta, ploha strings.Builder
-	novaDionica := true
-	var pocetakX float64
-	zatvori := func(krajX float64) {
-		if !novaDionica {
-			fmt.Fprintf(&ploha, " L%.1f %.1f L%.1f %.1f Z", krajX, top+plotH, pocetakX, top+plotH)
-		}
-	}
-	for i, p := range pts {
-		t := ChartPoint{X: xOf(p.Kad), Y: yOf(p.Vrijednost), Level: int(math.Round(p.Vrijednost)), At: p.Kad,
-			Vrijednost: p.Vrijednost, Oznaka: brojHRf(p.Vrijednost, dec) + " " + jed}
-		c.Points = append(c.Points, t)
-
-		rupa := i > 0 && prag > 0 && p.Kad.Sub(pts[i-1].Kad) > prag
-		if rupa {
-			zatvori(c.Points[i-1].X)
-			c.Praznina++
-			novaDionica = true
-		}
-		if novaDionica {
-			fmt.Fprintf(&crta, " M%.1f %.1f", t.X, t.Y)
-			fmt.Fprintf(&ploha, " M%.1f %.1f", t.X, t.Y)
-			pocetakX = t.X
-			novaDionica = false
-			continue
-		}
-		fmt.Fprintf(&crta, " L%.1f %.1f", t.X, t.Y)
-		fmt.Fprintf(&ploha, " L%.1f %.1f", t.X, t.Y)
-	}
-	zatvori(c.Points[len(c.Points)-1].X)
-	c.Path = strings.TrimSpace(crta.String())
-	c.Area = strings.TrimSpace(ploha.String())
+	nacrtajDionice(c, prorijediDionice(dioniceNiza(pts), g.Najvise), xOf, yOf,
+		func(v float64) string { return brojHRf(v, dec) + " " + jed })
 
 	if prog != nil && len(prog.Tocke) > 0 {
 		nacrtajPrognozu(c, prog, xOf, yOf, left+plotW, dec, jed)
@@ -416,61 +380,6 @@ func decimalaOsi(korak float64) int {
 		return 0
 	}
 	return 1
-}
-
-// prorijediNiz svodi dugačak niz na oko ciljBroj točaka, uzimajući iz svakog
-// razdoblja najnižu i najvišu vrijednost. Vrh vala tako ostaje; uzimanje svake
-// n-te izgubilo bi ga. Prva i zadnja točka ostaju uvijek: zadnja je na grafu
-// „sada”, pa ondje ne smije stajati vrh od prije nekoliko sati.
-func prorijediNiz(vals []models.SpojenaVrijednost, ciljBroj int) []models.SpojenaVrijednost {
-	if ciljBroj < 4 || len(vals) <= ciljBroj {
-		return vals
-	}
-	red := make([]models.SpojenaVrijednost, len(vals))
-	copy(red, vals)
-	sort.Slice(red, func(i, j int) bool { return red[i].Kad.Before(red[j].Kad) })
-
-	kosara := len(red) * 2 / ciljBroj
-	if kosara < 2 {
-		return red
-	}
-	out := make([]models.SpojenaVrijednost, 0, ciljBroj+2)
-	for i := 0; i < len(red); i += kosara {
-		kraj := i + kosara
-		if kraj > len(red) {
-			kraj = len(red)
-		}
-		naj, nis := i, i
-		for j := i; j < kraj; j++ {
-			if red[j].Vrijednost > red[naj].Vrijednost {
-				naj = j
-			}
-			if red[j].Vrijednost < red[nis].Vrijednost {
-				nis = j
-			}
-		}
-		if naj == nis {
-			out = append(out, red[naj])
-			continue
-		}
-		a, b := naj, nis
-		if nis < naj {
-			a, b = nis, naj
-		}
-		out = append(out, red[a], red[b])
-	}
-	return sRubnima(out, red[0], red[len(red)-1])
-}
-
-// sRubnima vraća prorijeđenom nizu prvu i zadnju točku ako su ispale.
-func sRubnima(niz []models.SpojenaVrijednost, prva, zadnja models.SpojenaVrijednost) []models.SpojenaVrijednost {
-	if !niz[0].Kad.Equal(prva.Kad) {
-		niz = append([]models.SpojenaVrijednost{prva}, niz...)
-	}
-	if !niz[len(niz)-1].Kad.Equal(zadnja.Kad) {
-		niz = append(niz, zadnja)
-	}
-	return niz
 }
 
 // istakni označava na grafu razdoblje koje je upravo prikazano u tablici.

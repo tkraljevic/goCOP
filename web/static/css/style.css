@@ -2277,6 +2277,7 @@ textarea {
 .graf-niza .tick { font-size: 15px; }
 .graf-niza .thr-label { font-size: 15px; }
 .graf-niza .line { stroke-width: 2.5; }
+.graf-niza .osamljena { fill: var(--primary); }
 .graf-niza .grid { stroke-opacity: 0.55; }
 .chart .grid-v, .graf-niza .grid-v { stroke-dasharray: 3 3; stroke-opacity: 0.35; }
 .graf-niza .tick-dan { fill: var(--text); }

@@ -29,23 +29,22 @@ func satniVal(kraj time.Time, broj int, vrhPrije float64) []models.SpojenaVrijed
 
 // Prva i zadnja točka ostaju i poslije prorjeđivanja, ma koliko očitanja bilo
 // i gdje god bio vrh, a vrh vala i dalje ostaje.
-func TestProrijediNizCuvaPrvuIZadnju(t *testing.T) {
+func TestProrijedenGrafCuvaPrvoIZadnje(t *testing.T) {
 	kraj := time.Date(2026, 12, 25, 15, 0, 0, 0, models.Zagreb)
 	for _, broj := range []int{261, 716, 717, 718, 719, 720, 721, 2160, 8760} {
 		for _, vrh := range []float64{0, 1, 2, 3, 12} {
 			niz := satniVal(kraj, broj, vrh)
-			for _, cilj := range []int{260, 700} {
-				kratki := prorijediNiz(niz, cilj)
-				prva, zadnja := kratki[0], kratki[len(kratki)-1]
-				if prva.Kad != niz[0].Kad || zadnja.Kad != kraj || zadnja.Vrijednost != niz[len(niz)-1].Vrijednost {
-					t.Errorf("%d očitanja na %d, vrh prije %.0f h: prva %v, zadnja %v (%.0f)", broj, cilj, vrh, prva.Kad, zadnja.Kad, zadnja.Vrijednost)
+			for oblik, c := range map[string]*Chart{"široki": crtajNiz(niz, "vodostaj", nil, nil), "uski": crtajNizUzak(niz, "vodostaj", nil, nil)} {
+				prva, zadnja := c.Points[0], c.Points[len(c.Points)-1]
+				if prva.At != niz[0].Kad || zadnja.At != kraj || zadnja.Vrijednost != niz[len(niz)-1].Vrijednost {
+					t.Errorf("%s, %d očitanja, vrh prije %.0f h: prva %v, zadnja %v (%.0f)", oblik, broj, vrh, prva.At, zadnja.At, zadnja.Vrijednost)
 				}
 				najv := 0.0
-				for _, v := range kratki {
-					najv = math.Max(najv, v.Vrijednost)
+				for _, p := range c.Points {
+					najv = math.Max(najv, p.Vrijednost)
 				}
 				if najv != 500 {
-					t.Errorf("%d očitanja na %d, vrh prije %.0f h: vrh je %.0f", broj, cilj, vrh, najv)
+					t.Errorf("%s, %d očitanja, vrh prije %.0f h: vrh je %.0f", oblik, broj, vrh, najv)
 				}
 			}
 		}

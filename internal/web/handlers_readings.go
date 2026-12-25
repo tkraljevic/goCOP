@@ -502,10 +502,12 @@ type Chart struct {
 	PragoviGrafa   []OznakaPraga    // pragovi s punim nazivom i slobodnim smještajem na grafu s prognozom
 	MozePribliziti bool             // prag je dodan pravilom sljedećeg praga, pa „Približi” mijenja sliku
 
-	// Koliko je puta crta prekinuta zbog praznine u nizu
-	Praznina int
-	From, To time.Time
-	Min, Max int
+	// Koliko je puta crta prekinuta zbog praznine u nizu, i očitanja koja
+	// zbog toga stoje sama, bez crte
+	Praznina  int
+	Osamljene []ChartPoint
+	From, To  time.Time
+	Min, Max  int
 }
 
 type ChartPoint struct {
@@ -802,8 +804,8 @@ func (h *ReadingsHandler) grafoviVodostaja(ctx context.Context, shown []models.R
 		})
 	}
 	prog := h.prognozaZa(ctx, station, "vodostaj")
-	return crtajNizSPrognozomPriblizeno(prorijediNiz(zaGraf, 700), "vodostaj", thresholdStation, nil, prog, priblizi),
-		crtajNizUzakSPrognozomPriblizeno(prorijediNiz(zaGraf, 260), "vodostaj", thresholdStation, nil, prog, priblizi)
+	return crtajNizSPrognozomPriblizeno(zaGraf, "vodostaj", thresholdStation, nil, prog, priblizi),
+		crtajNizUzakSPrognozomPriblizeno(zaGraf, "vodostaj", thresholdStation, nil, prog, priblizi)
 }
 
 // podaciOcitanja prikuplja sve što stranica očitanja prikazuje. Odvojeno od
