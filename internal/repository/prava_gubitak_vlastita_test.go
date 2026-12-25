@@ -205,3 +205,25 @@ func TestGubitakUpravePotpisujePreostaluVlastitu(t *testing.T) {
 	m.stupciSvugdje(t, "poslije opoziva", g.u, map[string]string{"full_name": "Iva Horvat", "is_global_admin": "0"})
 	nuzno(t, m.racuni(ured).ChangePassword(g.u.ID, "nova"))
 }
+
+// Lozinka s laptopa koju je administrator odbio ostaje odbijena i kad ju je laptop
+// poslije ponovio uz telefon, a uz opoziv se potpiše vlastita izmjena između njih
+func TestGubitakUpraveOdbijenaOstajeOdbijena(t *testing.T) {
+	g := saUpravom(t, noviRacun("ana.anic"))
+	g.m.izmijeniNa(t, g.ured, g.u.ID, func(u *models.User) { u.PasswordHash = "iz-ureda" })
+	g.m.izmijeniNa(t, g.laptop, g.u.ID, func(u *models.User) { u.PasswordHash = "s-laptopa" })
+	g.m.izmijeniNa(t, g.ured, g.u.ID, func(u *models.User) { u.IsActive = false })
+	g.m.izmijeniNa(t, g.k, g.u.ID, func(u *models.User) { u.FullName = "Ana Horvat" })
+	g.m.izmijeniNa(t, g.laptop, g.u.ID, func(u *models.User) { u.Phone = "031 000 000" })
+	posaljiKanalom(t, g.ured, g.k, "")
+	posaljiKanalom(t, g.laptop, g.k, "")
+	popis := cekaju(t, g.k) // novije prvo: telefon, isključenje, lozinka s laptopa, lozinka iz ureda
+	if len(popis) != 4 {
+		t.Fatalf("čeka %+v, a trebaju četiri promjene", popis)
+	}
+	nuzno(t, PotvrdiPromjenuPrava(ctxRaz, g.k.db, g.k.rec, g.m.potpis, popis[3].VersionID, tkoOdlucuje))
+	nuzno(t, OdbijPromjenuPrava(ctxRaz, g.k.db, g.k.rec, g.m.potpis, popis[2].VersionID, tkoOdlucuje))
+	novaSekunda()
+	nuzno(t, g.m.racuni(g.k).RevokeDuty(g.d.ID))
+	g.ostajeSvugdje(t, "iz-ureda/0", opisLozinke, opisPristupa)
+}

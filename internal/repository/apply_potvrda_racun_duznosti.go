@@ -125,6 +125,7 @@ type racunPrije struct {
 	uprava    bool          // račun je globalni administrator, zastavicom ili dužnošću, ili je to donedavno bio (istekla)
 	istekla   bool          // uprava dužnošću je istekla, a račun s time još nije usklađen (uzIsteklu)
 	ceka      []string      // oznake promjena prava koje za njega već čekaju potvrdu
+	odbijene  []string      // oznake verzija odbijenih samo zato što je odbijena druga s istim pravima
 	vlastita  vlastitaPrava // kad ima upravu: vlastitaBezUprave
 }
 
@@ -159,7 +160,7 @@ func procitajRacunPrije(ctx context.Context, tx *sql.Tx, id string) (racunPrije,
 	if err != nil || !mjerodavno {
 		return racunPrije{}, err
 	}
-	p := racunPrije{id: id, prava: s.prava, ceka: s.kojeCekaju()}
+	p := racunPrije{id: id, prava: s.prava, ceka: s.kojeCekaju(), odbijene: s.prenesenoOdbijene()}
 	p.uprava, err = globalni(ctx, tx, id, s)
 	if err == nil && !p.uprava {
 		p, err = p.uzIsteklu(ctx, tx, s)
@@ -237,15 +238,13 @@ func (p racunPrije) uskladiBezUprave(ctx context.Context, tx *sql.Tx, rec *ledge
 	if err != nil || !izgubio {
 		return err
 	}
-	err = p.potpisiVlastitu(ctx, tx, rec, potpis)
-	for prosla := true; err == nil && prosla; {
-		prosla, err = p.odbijProslu(ctx, tx, rec, potpis)
-	}
-	if err == nil {
-		err = p.potpisiPreostalu(ctx, tx, rec, potpis)
-	}
-	if err == nil {
-		err = p.ostaviIskljucen(ctx, tx, rec, potpis)
+	// Svaki potpis počinje novo razdoblje, u kojem ranije odbijanje istih prava više ne
+	// vrijedi (preneseno), pa se poslije svakoga gleda što bi sad prošlo.
+	for _, korak := range []func(context.Context, *sql.Tx, *ledger.Recorder, PotpisMreze) error{
+		p.potpisiVlastitu, p.odbijProsle, p.potpisiPreostalu, p.odbijProsle, p.ostaviIskljucen} {
+		if err == nil {
+			err = korak(ctx, tx, rec, potpis)
+		}
 	}
 	return err
 }
@@ -291,21 +290,29 @@ func (p racunPrije) potpisiVlastitu(ctx context.Context, tx *sql.Tx, rec *ledger
 	return z.potpisiBezSata(ctx, tx, rec, potpis)
 }
 
-// odbijProslu odbija prvu promjenu koja je prije čekala, a sad bi bez odluke dala
-// pristup; false kad takve nema. Poslije svake se stanje računa iznova: iduća
-// promjena može se osloniti na odbijenu.
-func (p racunPrije) odbijProslu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) (bool, error) {
-	if len(p.ceka) == 0 {
-		return false, nil
+// odbijProsle odbija promjene koje bi sad prošle, a ne smiju (neSmijeProci). Poslije
+// svake se stanje računa iznova: iduća promjena može se osloniti na odbijenu.
+func (p racunPrije) odbijProsle(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) error {
+	for {
+		s, _, err := stanjeIzKnjige(ctx, tx, ogradePrava[EntityUsers], EntityUsers, p.id)
+		i := slices.IndexFunc(s.verzije, p.neSmijeProci)
+		if err != nil || i < 0 {
+			return err
+		}
+		if err := potpisiOdbijanje(ctx, tx, rec, potpis, s.verzije[i].v); err != nil {
+			return err
+		}
 	}
-	s, _, err := stanjeIzKnjige(ctx, tx, ogradePrava[EntityUsers], EntityUsers, p.id)
-	i := slices.IndexFunc(s.verzije, func(i ishodVerzije) bool {
-		return i.stanje == "" && slices.Contains(p.ceka, i.v.VersionID) && dajePristup(i.prije, i.prava)
-	})
-	if err != nil || i < 0 {
-		return false, err
+}
+
+// neSmijeProci: verzija je prije čekala, a bez odluke bi sad dala pristup, ili je bila
+// odbijena, a sad bi promijenila prava
+func (p racunPrije) neSmijeProci(i ishodVerzije) bool {
+	if i.stanje != "" || i.prava == i.prije {
+		return false
 	}
-	return true, potpisiOdbijanje(ctx, tx, rec, potpis, s.verzije[i].v)
+	return slices.Contains(p.odbijene, i.v.VersionID) ||
+		slices.Contains(p.ceka, i.v.VersionID) && dajePristup(i.prije, i.prava)
 }
 
 // dajePristup: račun s pravima poslije može nešto što s pravima prije nije
@@ -464,6 +471,18 @@ func (s stanjePrava) kojeCekaju() []string {
 	var out []string
 	for _, i := range s.verzije {
 		if i.stanje == PravaCeka {
+			out = append(out, i.v.VersionID)
+		}
+	}
+	return out
+}
+
+// prenesenoOdbijene su oznake verzija koje su odbijene samo zato što je odbijena
+// druga s istim pravima
+func (s stanjePrava) prenesenoOdbijene() []string {
+	var out []string
+	for _, i := range s.verzije {
+		if i.preneseno {
 			out = append(out, i.v.VersionID)
 		}
 	}

@@ -103,6 +103,15 @@ func TestIstekUpraveKaoOpoziv(t *testing.T) {
 		pokreniIznova(t, g.k)
 		g.ostajeSvugdje(t, "prava/0", opisLozinkeIIskljucenja)
 	})
+	t.Run("lozinka prije i poslije isključenja", func(t *testing.T) {
+		g := saUpravom(t, noviRacun("ana.anic"))
+		g.m.izmijeniNa(t, g.laptop, g.u.ID, func(u *models.User) { u.PasswordHash = "s-laptopa" })
+		g.m.izmijeniNa(t, g.ured, g.u.ID, func(u *models.User) { u.IsActive = false })
+		g.m.izmijeniNa(t, g.laptop, g.u.ID, func(u *models.User) { u.FullName = "Ana Horvat" })
+		g.istekni(t)
+		pokreniIznova(t, g.k)
+		g.ostajeSvugdje(t, "prava/0", opisLozinke, opisPristupa)
+	})
 	t.Run("vlastita izmjena", func(t *testing.T) {
 		g := uzVlastitu(t, lozinkaIzUreda, nil)
 		g.istekni(t)

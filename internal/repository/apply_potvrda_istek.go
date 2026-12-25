@@ -69,6 +69,9 @@ func uskladiIstekle(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpi
 		if err == nil {
 			err = p.potpisiProslu(ctx, tx, rec, potpis)
 		}
+		if err == nil { // potpis počinje novo razdoblje, kao u uskladiBezUprave
+			err = p.odbijProsle(ctx, tx, rec, potpis)
+		}
 		if err == nil {
 			err = obnoviUSavepointu(ctx, tx, EntityUsers, p.id)
 		}
