@@ -144,7 +144,7 @@ func TestObrazacKisomjeraCuvaSlivILetvuKadPopisPukne(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := baza.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at)
-		VALUES ('lipa-id', 'lipa', 'Lipovac', ?, ?)`, time.Now(), time.Now()); err != nil {
+		VALUES ('00000000-0000-0000-0000-000000000001', 'lipa', 'Lipovac', ?, ?)`, time.Now(), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.CreateKisomjer(ctx, admin, &models.Kisomjer{
@@ -152,14 +152,6 @@ func TestObrazacKisomjeraCuvaSlivILetvuKadPopisPukne(t *testing.T) {
 		Izvor: "dhmz", IzvorSifra: "7", Sliv: "E", Letva: "lipa",
 		Latitude: 45.5, Longitude: 18.2, Aktivan: true,
 	}); err != nil {
-		t.Fatal(err)
-	}
-
-	// Onemogući čitanje popisa međuslivova i letava dok sami kišomjeri rade
-	if _, err := baza.Exec(`ALTER TABLE slivovi RENAME TO slivovi_priv`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := baza.Exec(`ALTER TABLE stations RENAME TO stations_priv`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -176,6 +168,29 @@ func TestObrazacKisomjeraCuvaSlivILetvuKadPopisPukne(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/slivovi/kisomjer/kis-lipa/edit", nil)
 	req.SetPathValue("code", "kis-lipa")
 	req = req.WithContext(context.WithValue(req.Context(), contextKeyPerms, admin))
+
+	// Dok su popisi čitljivi, postojeća letva u izboru stoji jednom i nema poruke greške.
+	wOk := httptest.NewRecorder()
+	h.ShowKisomjerForm(wOk, req)
+	if wOk.Code != http.StatusOK {
+		t.Fatalf("čitljiv popis status = %d", wOk.Code)
+	}
+	htmlOk := wOk.Body.String()
+	if n := strings.Count(htmlOk, `<option value="lipa"`); n != 1 {
+		t.Errorf("postojeća letva lipa pojavljuje se %d puta, očekivano 1", n)
+	}
+	if strings.Contains(htmlOk, "sada se ne može pročitati") {
+		t.Errorf("čitljiv popis ne smije prikazati poruku greške")
+	}
+
+	// Onemogući čitanje popisa međuslivova i letava dok sami kišomjeri rade
+	if _, err := baza.Exec(`ALTER TABLE slivovi RENAME TO slivovi_priv`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`ALTER TABLE stations RENAME TO stations_priv`); err != nil {
+		t.Fatal(err)
+	}
+
 	w := httptest.NewRecorder()
 	h.ShowKisomjerForm(w, req)
 	if w.Code != http.StatusOK {
@@ -191,5 +206,27 @@ func TestObrazacKisomjeraCuvaSlivILetvuKadPopisPukne(t *testing.T) {
 		if !strings.Contains(html, want) {
 			t.Errorf("obrazac bez popisa nema %q", want)
 		}
+	}
+
+	// Novi kišomjer (bez već upisanog sliva/letve) pri grešci popisa daje kratku
+	// poruku bez spomena „već upisana vrijednost”.
+	reqNovi := httptest.NewRequest(http.MethodGet, "/slivovi/kisomjer/novi?vrsta=stvarni", nil)
+	reqNovi = reqNovi.WithContext(context.WithValue(reqNovi.Context(), contextKeyPerms, admin))
+	wNovi := httptest.NewRecorder()
+	h.ShowKisomjerForm(wNovi, reqNovi)
+	if wNovi.Code != http.StatusOK {
+		t.Fatalf("novi status = %d, tijelo: %s", wNovi.Code, wNovi.Body.String())
+	}
+	htmlNovi := wNovi.Body.String()
+	for _, want := range []string{
+		"Popis međuslivova sada se ne može pročitati.",
+		"Popis letava sada se ne može pročitati.",
+	} {
+		if !strings.Contains(htmlNovi, want) {
+			t.Errorf("novi obrazac bez popisa nema %q", want)
+		}
+	}
+	if strings.Contains(htmlNovi, "već upisana vrijednost") {
+		t.Errorf("novi obrazac bez upisanih vrijednosti ne smije spominjati već upisanu vrijednost")
 	}
 }

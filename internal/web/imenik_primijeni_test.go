@@ -114,3 +114,34 @@ func TestHandleImenikPrimijeniJavljaImeIPraviRazlog(t *testing.T) {
 		t.Errorf("Ana Proba nije ažurirana: %+v, err=%v", anaPoslije, err)
 	}
 }
+
+// Neispravni odabiri bez razdjelnika i polja s praznom vrijednošću preskaču se
+// pri prikupljanju kontakata iz obrasca, dok valjani ostaju za primjenu.
+func TestOdabraniKontaktiPreskaceNeispravneIPrazne(t *testing.T) {
+	form := url.Values{
+		"p": {
+			"bez-razdjelnika",
+			"u1|phone",
+			"u1|email",
+			"u2|mobile_phone",
+		},
+		"v_u1_phone":        {""},
+		"v_u1_email":        {"ana.proba@primjer.hr"},
+		"v_u2_mobile_phone": {"091/000-111"},
+	}
+	r := httptest.NewRequest(http.MethodPost, "/users/exchange", strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if err := r.ParseForm(); err != nil {
+		t.Fatal(err)
+	}
+	got := odabraniKontakti(r)
+	if len(got) != 2 {
+		t.Fatalf("očekivana 2 korisnika, dobiveno %+v", got)
+	}
+	if len(got["u1"]) != 1 || got["u1"]["email"] != "ana.proba@primjer.hr" {
+		t.Errorf("u1 = %+v, očekivan samo email", got["u1"])
+	}
+	if got["u2"]["mobile_phone"] != "091/000-111" {
+		t.Errorf("u2 = %+v", got["u2"])
+	}
+}

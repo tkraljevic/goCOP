@@ -197,3 +197,53 @@ func TestPotpisiListaPotvrdaORobiIOstali(t *testing.T) {
 		}
 	}
 }
+
+// Bez potpisnika ispisuju se samo mjesto i datum; u uskoj tablici višak
+// potpisnika prelazi u novi red, a u tablici od jednog stupca potpis stane bez
+// preljeva preko ruba.
+func TestPotpisiListaPraznoPrelomIUskaTablica(t *testing.T) {
+	dan := time.Date(2026, 4, 10, 9, 0, 0, 0, models.Zagreb)
+	z := ZaglavljeIzvoza{Mjesto: "Primjerovo", Datum: dan}
+
+	t.Run("bez potpisnika", func(t *testing.T) {
+		k := &xlsxw.Knjiga{}
+		l := k.NoviList("Prazno")
+		potpisiLista(l, z, 6, nil)
+		if len(l.Redci) != 2 {
+			t.Fatalf("očekivana 2 retka (razmak i mjesto/datum), dobiveno %d", len(l.Redci))
+		}
+		if l.Redci[1][0].Tekst != "Primjerovo, 10.04.2026." {
+			t.Errorf("mjesto i datum: %q", l.Redci[1][0].Tekst)
+		}
+	})
+
+	t.Run("prelom u drugi red", func(t *testing.T) {
+		k := &xlsxw.Knjiga{}
+		l := k.NoviList("Prelom")
+		potp := []PotpisnikIzvoza{
+			{Funkcija: "Prvi", Ime: "Ana Anić"},
+			{Funkcija: "Drugi", Ime: "Ivo Ivić"},
+			{Funkcija: "Treći", Ime: "Pero Perić"},
+		}
+		potpisiLista(l, z, 5, potp)
+		// Prva dva potpisnika u prvom redu potpisa, treći u drugom redu ispod
+		prviRedImena := l.Redci[6]
+		drugiRedImena := l.Redci[len(l.Redci)-1]
+		if prviRedImena[0].Tekst != "Ana Anić" || prviRedImena[3].Tekst != "Ivo Ivić" {
+			t.Errorf("prvi red potpisa: [0]=%q [3]=%q", prviRedImena[0].Tekst, prviRedImena[3].Tekst)
+		}
+		if drugiRedImena[0].Tekst != "Pero Perić" {
+			t.Errorf("drugi red potpisa: [0]=%q", drugiRedImena[0].Tekst)
+		}
+	})
+
+	t.Run("tablica od jednog stupca", func(t *testing.T) {
+		k := &xlsxw.Knjiga{}
+		l := k.NoviList("Uska")
+		potpisiLista(l, z, 1, []PotpisnikIzvoza{{Funkcija: "Voditelj", Ime: "Maja Majić"}})
+		redImena := l.Redci[len(l.Redci)-1]
+		if len(redImena) != 1 || redImena[0].Tekst != "Maja Majić" {
+			t.Errorf("uska tablica: %+v", redImena)
+		}
+	})
+}

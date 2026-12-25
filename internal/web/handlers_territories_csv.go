@@ -243,9 +243,6 @@ func naseljeTraziDruguOpcinu(s, postojece *models.Settlement) bool {
 }
 
 func naseljeIsto(s, postojece *models.Settlement) bool {
-	if postojece == nil {
-		return false
-	}
 	return strings.TrimSpace(s.Name) == strings.TrimSpace(postojece.Name) &&
 		strings.TrimSpace(s.PostalCode) == strings.TrimSpace(postojece.PostalCode) &&
 		s.Population == postojece.Population
