@@ -66,28 +66,37 @@ func TestPosaoMjerenjaIstogDanaRazlicito(t *testing.T) {
 	}
 }
 
-// Redak zatečene datoteke vodomjerenja koji se ne čita preskače se, a ostala
-// mjerenja se zadrže.
-func TestPosaoMjerenjaPreskaceNecitljiveRetke(t *testing.T) {
+// Redak zatečene datoteke vodomjerenja koji se ne čita zaustavlja uvoz prije
+// ikakvog upisa, a stara datoteka ostaje bajt po bajt ista.
+func TestPosaoMjerenjaNecitljivRedakOstaje(t *testing.T) {
 	cilj := t.TempDir()
 	staro := filepath.Join(cilj, "hq", "uzorak_vodomjerenja_2019-2019.csv")
 	if err := os.MkdirAll(filepath.Dir(staro), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(staro, []byte("datum;vodostaj_cm;srednja_brzina_ms;protok_m3s;metoda\n"+
-		"2019-04-10;120;0,84;250,0;ADCP\nnije-datum;x;y;z;w\nkratko\n"), 0o644); err != nil {
+	sadrzaj := "datum;vodostaj_cm;srednja_brzina_ms;protok_m3s;metoda\n" +
+		"2019-04-10;120;0,84;250,0;ADCP\nnije-datum;x;y;z;w\n"
+	if err := os.WriteFile(staro, []byte(sadrzaj), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	p := &Posao{Cilj: cilj, Letva: "uzorak"}
-	if err := p.Mjerenja([]Mjerenje{{Datum: dan(2021, 6, 2), Vodostaj: "130", Brzina: "0,91", Protok: "301,5", Metoda: "krilo"}}); err != nil {
-		t.Fatal(err)
+	err := p.Mjerenja([]Mjerenje{{Datum: dan(2021, 6, 2), Vodostaj: "130", Brzina: "0,91", Protok: "301,5", Metoda: "krilo"}})
+	if err == nil {
+		t.Fatal("nečitljiv redak je prošao")
 	}
-	got := procitajDatoteku(t, filepath.Join(cilj, "hq", "uzorak_vodomjerenja_2019-2021.csv"))
-	if !strings.Contains(got, "2019-04-10;120;0,84;250,0;ADCP") || !strings.Contains(got, "2021-06-02;130;0,91;301,5;krilo") {
-		t.Errorf("čitljiva mjerenja moraju ostati:\n%s", got)
+	for _, dio := range []string{"uzorak_vodomjerenja_2019-2019.csv", "redak 3"} {
+		if !strings.Contains(err.Error(), dio) {
+			t.Errorf("poruka %q nema %q", err, dio)
+		}
 	}
-	if strings.Contains(got, "nije-datum") || strings.Contains(got, "kratko") {
-		t.Errorf("nečitljivi redci su ušli:\n%s", got)
+	if got := procitajDatoteku(t, staro); got != sadrzaj {
+		t.Errorf("stara datoteka je promijenjena:\n%s", got)
+	}
+	if _, err := os.Stat(filepath.Join(cilj, "hq", "uzorak_vodomjerenja_2019-2021.csv")); !os.IsNotExist(err) {
+		t.Errorf("nastala je nova datoteka: %v", err)
+	}
+	if p.Zapisano != 0 {
+		t.Errorf("zapisano %d, očekivano 0", p.Zapisano)
 	}
 }
 

@@ -486,8 +486,9 @@ func procitajStaraMjerenja(cilj, letva string) ([]Mjerenje, error) {
 	return out, nil
 }
 
-// procitajMjerenja čita jednu datoteku vodomjerenja. Redak koji se ne čita
-// preskače se, kao i kod zatečenih nizova.
+// procitajMjerenja čita jednu datoteku vodomjerenja. Redak koji nije
+// vodomjerenje zaustavlja čitanje, da se rukom dopisan redak ne izgubi tiho;
+// prazni redci se preskaču.
 func procitajMjerenja(put string) ([]Mjerenje, error) {
 	b, err := os.ReadFile(put)
 	if err != nil {
@@ -501,11 +502,11 @@ func procitajMjerenja(put string) ([]Mjerenje, error) {
 		}
 		d := strings.Split(r, ";")
 		if len(d) < 5 {
-			continue
+			return nil, fmt.Errorf("redak %d nije vodomjerenje", i+1)
 		}
 		datum, err := time.Parse("2006-01-02", strings.TrimSpace(d[0]))
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("redak %d nije vodomjerenje", i+1)
 		}
 		out = append(out, Mjerenje{Datum: datum, Vodostaj: d[1], Brzina: d[2], Protok: d[3], Metoda: d[4]})
 	}
