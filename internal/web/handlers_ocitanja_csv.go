@@ -1,17 +1,22 @@
 package web
 
 import (
+	"bytes"
+	"context"
 	"encoding/csv"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"gocop/internal/models"
 	"gocop/internal/repository"
+	"golang.org/x/text/encoding/charmap"
 )
 
 // Izvoz i ispravak operativnih očitanja preko CSV-a.
@@ -32,6 +37,9 @@ var stupciOcitanja = []string{
 	// kiša s kišomjera uz letvu je dodana poslije, pa je na kraju: stupci
 	// na koje su navikli ostaju na svom mjestu
 	"oborina_mm",
+	// kakvoća, vrsta bilješke, kvar uređaja i vrijednost prije ispravka idu
+	// na kraj: vraćena datoteka ih ne čita, a starija bez njih i dalje prolazi
+	"kakvoca", "vrsta_biljeske", "kvar_uredjaja", "sirovo_cm",
 }
 
 // decimalaUDatoteku ispisuje decimalni broj za datoteku: decimalni zarez kao
@@ -98,6 +106,12 @@ func (h *ReadingsHandler) HandleOcitanjaIzvoz(w http.ResponseWriter, r *http.Req
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	// bez oznaka datoteka bi tvrdila da kvara nije bilo
+	oznake, procitane := h.oznakeZaIzvoz(r.Context(), station)
+	if !procitane {
+		http.Error(w, "Datoteka nije složena: oznake kvara mjernog uređaja ne daju se pročitati. Pokušaj ponovno.", http.StatusInternalServerError)
+		return
+	}
 	// Izvozi se ono razdoblje koje je na zaslonu odabrano, da datoteka odgovara
 	// onome što se gledalo. Bez odabira ide sve.
 	sve = uRazdoblju(sve, r.URL.Query().Get("pogled"))
@@ -109,7 +123,8 @@ func (h *ReadingsHandler) HandleOcitanjaIzvoz(w http.ResponseWriter, r *http.Req
 	if sifra == "" {
 		sifra = "letva"
 	}
-	ime := fmt.Sprintf("%s_ocitanja_%s.csv", sifra, time.Now().In(models.Zagreb).Format("2006-01-02"))
+	sada := time.Now()
+	ime := fmt.Sprintf("%s_ocitanja_%s.csv", sifra, sada.In(models.Zagreb).Format("2006-01-02"))
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+ime+`"`)
 	w.Write([]byte{0xEF, 0xBB, 0xBF}) // BOM, da Excel prepozna hrvatska slova
@@ -119,20 +134,10 @@ func (h *ReadingsHandler) HandleOcitanjaIzvoz(w http.ResponseWriter, r *http.Req
 	defer cw.Flush()
 	_ = cw.Write(stupciOcitanja)
 	for _, rd := range sve {
-		_ = cw.Write([]string{
-			rd.ID.String(),
-			rd.LocalTime().Format("2006-01-02 15:04"),
-			cijeliBroj(rd.LevelCm),
-			cijeliBroj(rd.Level2Cm),
-			decimalaUDatoteku(rd.TempC),
-			decimalaUDatoteku(rd.FlowM3s),
-			rd.Observer,
-			rd.Note,
-			"", // ovdje se upisuje "da" za brisanje
-			rd.SourceLabel(),
-			rd.UserName,
-			decimalaUDatoteku(rd.RainMm),
-		})
+		if err := cw.Write(redakIzvoza(rd, oznake, sada)); err != nil {
+			log.Printf("izvoz očitanja %s: %v", sifra, err)
+			return
+		}
 	}
 }
 
@@ -173,6 +178,47 @@ func cijeliBroj(v *int) string {
 	return strconv.Itoa(*v)
 }
 
+// kvarUredjaja je "da" za očitanje preuzeto s mjernog uređaja u vrijeme kad
+// je uređaj po ručnoj oznaci bio u kvaru. Ručno očitanje iz istog vremena
+// vrijedi, kao i ono koje je program ispravio po ručnom.
+func kvarUredjaja(rd models.Reading, oznake []models.KvarUredjaja, sada time.Time) string {
+	if rd.Source == models.ReadingSourceAutomatic && pokrivaJos(models.KvarUredjaja{Od: rd.MeasuredAt, Do: &rd.MeasuredAt}, oznake, sada) {
+		return "da"
+	}
+	return ""
+}
+
+// oznakeZaIzvoz su ručne oznake kvara letve; objekt ih nema. Drugi podatak
+// je false kad se ne daju pročitati.
+func (h *ReadingsHandler) oznakeZaIzvoz(ctx context.Context, station *models.Station) ([]models.KvarUredjaja, bool) {
+	if station == nil || h.repoOznaka() == nil {
+		return nil, true
+	}
+	return h.procitaneOznake(ctx, station)
+}
+
+// redakIzvoza su stupci jednog očitanja, redom kao stupciOcitanja
+func redakIzvoza(rd models.Reading, oznake []models.KvarUredjaja, sada time.Time) []string {
+	return []string{
+		rd.ID.String(),
+		rd.LocalTime().Format("2006-01-02 15:04"),
+		cijeliBroj(rd.LevelCm),
+		cijeliBroj(rd.Level2Cm),
+		decimalaUDatoteku(rd.TempC),
+		decimalaUDatoteku(rd.FlowM3s),
+		rd.Observer,
+		rd.Note,
+		"", // ovdje se upisuje "da" za brisanje
+		rd.SourceLabel(),
+		rd.UserName,
+		decimalaUDatoteku(rd.RainMm),
+		models.QualityLabel(rd.Quality),
+		models.NazivVrsteBiljeske(rd.VrstaBiljeske),
+		kvarUredjaja(rd, oznake, sada),
+		cijeliBroj(rd.SirovoCm),
+	}
+}
+
 // RedakOcitanja je jedan redak vraćene datoteke: što je bilo, što bi postalo.
 type RedakOcitanja struct {
 	Redak   int
@@ -191,12 +237,26 @@ type Izmjena struct {
 
 func (r RedakOcitanja) Mijenja() bool { return r.Greska == "" && (r.Brisati || len(r.Izmjene) > 0) }
 
+// tekstOcitanja vraća sadržaj datoteke kao UTF-8: datoteka koju je Excel na
+// Windowsima spremio u windows-1250 pretvara se, a ispravan UTF-8 ne dira.
+func tekstOcitanja(sadrzaj []byte) string {
+	sadrzaj = bytes.TrimPrefix(sadrzaj, []byte{0xEF, 0xBB, 0xBF}) // BOM za Excel
+	if utf8.Valid(sadrzaj) {
+		return string(sadrzaj)
+	}
+	b, err := charmap.Windows1250.NewDecoder().Bytes(sadrzaj)
+	if err != nil {
+		return string(sadrzaj)
+	}
+	return string(b)
+}
+
 // citajOcitanja čita vraćenu datoteku i uspoređuje je s onim što je u bazi.
 // Ništa se ne upisuje: vraća se popis onoga što bi se promijenilo. Excel zna
 // sam prepraviti datum ili odsjeći vodeću nulu, pa je taj pogled jedina obrana
 // od tihog prepisivanja.
 func citajOcitanja(sadrzaj []byte, postojeca map[uuid.UUID]models.Reading) ([]RedakOcitanja, error) {
-	cr := csv.NewReader(strings.NewReader(strings.TrimPrefix(string(sadrzaj), "\ufeff")))
+	cr := csv.NewReader(strings.NewReader(tekstOcitanja(sadrzaj)))
 	cr.Comma = ';'
 	cr.FieldsPerRecord = -1
 	redci, err := cr.ReadAll()
@@ -272,7 +332,7 @@ func citajOcitanja(sadrzaj []byte, postojeca map[uuid.UUID]models.Reading) ([]Re
 			out = append(out, red)
 			continue
 		}
-		novo.MeasuredAt = kad
+		novo.MeasuredAt = zadrziIzvornoVrijeme(staro, kad)
 		if novo.MeasuredAt.After(time.Now().Add(2 * time.Minute)) {
 			red.Greska = "vrijeme je u budućnosti: " + polje(r, iVrijeme)
 			out = append(out, red)
@@ -409,6 +469,16 @@ func vrijemeOcitanja(s string) (time.Time, error) {
 		}
 	}
 	return time.Time{}, fmt.Errorf("vrijeme nije čitljivo: %s", s)
+}
+
+// zadrziIzvornoVrijeme: kad je minuta iz datoteke ista kao ona koju bi izvoz
+// napisao, očitanje zadrži izvorni trenutak (sa sekundama i pravim satom u
+// noći povratka na zimsko vrijeme); inače vrijedi pročitano vrijeme.
+func zadrziIzvornoVrijeme(staro models.Reading, procitano time.Time) time.Time {
+	if staro.LocalTime().Format("2006-01-02 15:04") == procitano.In(models.Zagreb).Format("2006-01-02 15:04") {
+		return staro.MeasuredAt
+	}
+	return procitano
 }
 
 // neobavezanCm čita vodostaj koji smije i izostati.

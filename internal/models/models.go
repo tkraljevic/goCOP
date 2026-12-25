@@ -2,6 +2,7 @@ package models
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
@@ -743,11 +744,11 @@ func (s Station) KoordinateHR() string {
 		if v < 0 {
 			v, strana = -v, neg
 		}
-		st := int(v)
-		m := int((v - float64(st)) * 60)
-		sek := (v - float64(st) - float64(m)/60) * 3600
-		return fmt.Sprintf("%d° %d′ %s″ %s", st, m,
-			strings.Replace(strconv.FormatFloat(sek, 'f', 0, 64), ".", ",", 1), strana)
+		ukupno := int(math.Round(v * 3600))
+		st := ukupno / 3600
+		m := (ukupno % 3600) / 60
+		sek := ukupno % 60
+		return fmt.Sprintf("%d° %d′ %d″ %s", st, m, sek, strana)
 	}
 	return dms(*s.Latitude, "S", "J") + "  " + dms(*s.Longitude, "I", "Z")
 }

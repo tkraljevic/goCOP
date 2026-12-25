@@ -168,6 +168,9 @@ func brojProtoka(q float64) string {
 
 func brojHRf(v float64, decimals int) string {
 	s := strconv.FormatFloat(v, 'f', decimals, 64)
+	if strings.Trim(s, "-0.") == "" { // −0,4 bez decimala je 0, a ne -0
+		s = strings.TrimPrefix(s, "-")
+	}
 	cijeli, dec := s, ""
 	if i := strings.IndexByte(s, '.'); i >= 0 {
 		cijeli, dec = s[:i], s[i+1:]

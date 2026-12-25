@@ -102,7 +102,7 @@
     {{end}}
 
     <div class="izvor-brojevi">
-      <label class="form-group list-polje">{{icon "ruler"}}<span class="form-label">Točnost ± cm</span><input type="text" inputmode="decimal" name="tocnost" value="{{brojHRf .Tocnost 0}}" class="form-control"{{if $zak}} disabled{{end}}></label>
+      <label class="form-group list-polje">{{icon "ruler"}}<span class="form-label">Točnost ± cm</span><input type="text" inputmode="decimal" name="tocnost" value="{{.TocnostTekst}}" class="form-control"{{if $zak}} disabled{{end}}></label>
       {{if .Preracun}}<input type="hidden" name="red" value="{{.Red}}">{{else}}
       <label class="form-group list-polje">{{icon "list"}}<span class="form-label">Red povjerenja</span><input type="text" inputmode="numeric" name="red" value="{{.Red}}" class="form-control"{{if $zak}} disabled{{end}}></label>{{end}}
     </div>

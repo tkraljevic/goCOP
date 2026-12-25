@@ -154,6 +154,26 @@ func TestUvozUgovoraGreskeBaze(t *testing.T) {
 			t.Errorf("%s: %v", ime, err)
 		}
 	}
+
+	// ako tablica stavki radova nestane nakon provjere PrijeUpisa, uvoz staje s
+	// greškom prije upisa stavki, dok lokacije već upisane u bazu ostaju
+	bazaStavke := kopijaBaze(t, predlozak)
+	depsStavke := depsUgovora(bazaStavke)
+	_, err = Run(ctx, Options{
+		Path: ugovorPrimjerice(t),
+		Deps: depsStavke,
+		PrijeUpisa: func(Report) error {
+			_, derr := bazaStavke.Exec(`DROP TABLE work_items`)
+			return derr
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "no such table: work_items") {
+		t.Errorf("greška čitanja stavke pri upisu: %v", err)
+	}
+	ws, werr := depsStavke.Maintenance.ListWaters(ctx, 1)
+	if werr != nil || len(ws) == 0 {
+		t.Errorf("lokacije prije pada stavki nisu sačuvane: %d, err=%v", len(ws), werr)
+	}
 }
 
 // depsUgovora su spremišta uvoza nad zadanom bazom, za područje 1

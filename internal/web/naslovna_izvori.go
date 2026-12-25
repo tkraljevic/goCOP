@@ -144,7 +144,7 @@ func (s *Server) vrijemeNaslovne(r *http.Request) PlocaVremena {
 	if s.vrijemeH == nil {
 		return PlocaVremena{}
 	}
-	return s.vrijemeH.Ploca(r)
+	return s.vrijemeH.PlocaNaslovne(r)
 }
 
 // najstarijePrijeDan je koliko staro smije biti očitanje s kojim se računa

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/trajno"
 )
 
 // Zadatak je jedan uvoz: koji godišnjaci, koje postaje i kamo.
@@ -174,13 +175,15 @@ func (z Zadatak) mapaLetve(letva string) (string, error) {
 	return arhiva.MapaLetve(z.Koren, sliv, letva)
 }
 
-// zapisiNiz zapisuje dnevni niz letve u CSV.
+// zapisiNiz zapisuje dnevni niz letve u CSV. Ide preko trajno.Zapisi, pa se
+// stara datoteka istog imena ne isprazni prije nego što nova stane.
 func zapisiNiz(put string, popis []Dan2, dani map[Dan2]int) error {
-	f, err := os.Create(put)
-	if err != nil {
-		return err
+	var b strings.Builder
+	fmt.Fprintln(&b, "datum;vodostaj_cm")
+	for _, d := range popis {
+		fmt.Fprintf(&b, "%04d-%02d-%02d;%d\n", d.Godina, d.Mjesec, d.Dan, dani[d])
 	}
-	return upisiNiz(f, popis, dani)
+	return trajno.Zapisi(put, []byte(b.String()), 0o644)
 }
 
 // upisiNiz piše zaglavlje i dane u otvorenu datoteku i zatvara je. Greška

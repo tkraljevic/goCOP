@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,15 +28,16 @@ type geometrija struct {
 	Lijevo, Desno, Vrh, Dno float64
 	Font                    float64 // veličina oznaka, ista koju daje CSS
 	Uzak                    bool
+	Najvise                 int // na oko koliko se točaka prorijedi dugačak niz
 }
 
 var (
 	// za stupac na zaslonu: omjer prema stvarnoj širini blizu je jedan naprama
 	// jedan, pa oznake ostaju sitne
-	sirokiGraf = geometrija{W: 1600, H: 420, Lijevo: 96, Desno: 116, Vrh: 22, Dno: 46, Font: 15}
+	sirokiGraf = geometrija{W: 1600, H: 420, Lijevo: 96, Desno: 116, Vrh: 22, Dno: 46, Font: 15, Najvise: 700}
 	// za telefon: uži koordinatni sustav i viši graf, jer je i sam zaslon takav.
 	// Desni rub je uzak — oznake pragova idu iznad crte, ne uz nju.
-	uskiGraf = geometrija{W: 620, H: 460, Lijevo: 76, Desno: 26, Vrh: 20, Dno: 44, Font: 20, Uzak: true}
+	uskiGraf = geometrija{W: 620, H: 460, Lijevo: 76, Desno: 26, Vrh: 20, Dno: 44, Font: 20, Uzak: true, Najvise: 260}
 )
 
 // TockaPrognoze je jedna prognozirana vrijednost s granicama unutar kojih se
@@ -63,187 +65,86 @@ type PrognozaNiza struct {
 // vodostaj i samo kad je letva poznata.
 func crtajNiz(vals []models.SpojenaVrijednost, velicina string, station *models.Station,
 	krivulje []models.HQKrivulja) *Chart {
-	return crtajNizG(sirokiGraf, vals, velicina, station, krivulje, nil)
+	return crtajNizG(sirokiGraf, vals, velicina, station, krivulje, nil, false)
 }
 
 // crtajNizUzak je isti graf u obliku za telefon.
 func crtajNizUzak(vals []models.SpojenaVrijednost, velicina string, station *models.Station,
 	krivulje []models.HQKrivulja) *Chart {
-	return crtajNizG(uskiGraf, vals, velicina, station, krivulje, nil)
+	return crtajNizG(uskiGraf, vals, velicina, station, krivulje, nil, false)
 }
 
 // crtajNizSPrognozom je isti graf, s prognozom nastavljenom na zadnje očitanje.
 func crtajNizSPrognozom(vals []models.SpojenaVrijednost, velicina string, station *models.Station,
 	krivulje []models.HQKrivulja, prog *PrognozaNiza) *Chart {
-	return crtajNizG(sirokiGraf, vals, velicina, station, krivulje, prog)
+	return crtajNizG(sirokiGraf, vals, velicina, station, krivulje, prog, false)
 }
 
 // crtajNizUzakSPrognozom je isto, u obliku za telefon.
 func crtajNizUzakSPrognozom(vals []models.SpojenaVrijednost, velicina string, station *models.Station,
 	krivulje []models.HQKrivulja, prog *PrognozaNiza) *Chart {
-	return crtajNizG(uskiGraf, vals, velicina, station, krivulje, prog)
+	return crtajNizG(uskiGraf, vals, velicina, station, krivulje, prog, false)
+}
+
+// crtajNizSPrognozomPriblizeno crta graf s prognozom, uz mogućnost skrivanja
+// dodanog sljedećeg praga (priblizi == true).
+func crtajNizSPrognozomPriblizeno(vals []models.SpojenaVrijednost, velicina string, station *models.Station,
+	krivulje []models.HQKrivulja, prog *PrognozaNiza, priblizi bool) *Chart {
+	return crtajNizG(sirokiGraf, vals, velicina, station, krivulje, prog, priblizi)
+}
+
+// crtajNizUzakSPrognozomPriblizeno je isto, u obliku za telefon.
+func crtajNizUzakSPrognozomPriblizeno(vals []models.SpojenaVrijednost, velicina string, station *models.Station,
+	krivulje []models.HQKrivulja, prog *PrognozaNiza, priblizi bool) *Chart {
+	return crtajNizG(uskiGraf, vals, velicina, station, krivulje, prog, priblizi)
 }
 
 func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, station *models.Station,
-	krivulje []models.HQKrivulja, prog *PrognozaNiza) *Chart {
-	if len(vals) < 2 {
+	krivulje []models.HQKrivulja, prog *PrognozaNiza, priblizi bool) *Chart {
+	if len(vals) == 0 {
 		return nil
 	}
-	pts := make([]models.SpojenaVrijednost, len(vals))
-	copy(pts, vals)
-	sort.Slice(pts, func(i, j int) bool { return pts[i].Kad.Before(pts[j].Kad) })
+	pts := poredanNiz(vals)
+	prog = prognozaOd(prog, pts[0].Kad)
 
 	dec := decimalaVelicine(velicina)
 	jed := models.JedinicaVelicine(velicina)
 
 	c := &Chart{Width: int(g.W), Height: int(g.H),
-		Lijevo: g.Lijevo, Desno: g.Desno, Vrh: g.Vrh, Dno: g.Dno, Uzak: g.Uzak,
-		From: pts[0].Kad, To: pts[len(pts)-1].Kad}
-	najn, najv := pts[0].Vrijednost, pts[0].Vrijednost
-	for _, p := range pts {
-		najn = math.Min(najn, p.Vrijednost)
-		najv = math.Max(najv, p.Vrijednost)
-	}
-	// Prognoza razvlači i vrijeme i visinu: os mora obuhvatiti i ono što tek
-	// dolazi, zajedno s pojasom oko njega, inače bi crta izlazila iz slike.
-	if prog != nil && len(prog.Tocke) > 0 {
-		for _, q := range prog.Tocke {
-			najn = math.Min(najn, q.Dolje)
-			najv = math.Max(najv, q.Gore)
-			if q.Kad.After(c.To) {
-				c.To = q.Kad
-			}
-		}
-	}
-	// pragovi ulaze u raspon samo kad su blizu, da jedan visok prag ne
-	// spljošti cijeli graf
-	var pragovi []struct {
-		cm    int
-		label string
-		class string
-	}
-	if station != nil && (velicina == "vodostaj" || velicina == "protok") {
-		// Za protok se prag prevodi krivuljom koja vrijedi u prikazanom
-		// razdoblju: stupanj obrane je isti, samo iskazan u m³/s. Bez krivulje
-		// se ne crta ništa — pogađati prag u protoku bilo bi izmišljanje.
-		var kr *models.HQKrivulja
-		if velicina == "protok" {
-			kr = krivuljaZa(krivulje, pts[len(pts)/2].Kad)
-			if kr == nil {
-				goto bezPragova
-			}
-		}
-		for _, t := range []struct {
-			t     models.Threshold
-			l, cl string
-		}{
-			{station.Prep, "pripremno", "prep"},
-			{station.Regular, "redovna", "regular"},
-			{station.Emergency, "izvanredna", "emerg"},
-			{station.State, "izvanredno", "crit"},
-		} {
-			if !t.t.IsUsable() {
-				continue
-			}
-			v := float64(*t.t.Cm)
-			if kr != nil {
-				q, ok := kr.Protok(*t.t.Cm)
-				if !ok {
-					continue
-				}
-				v = q
-			}
-			granica := (najv - najn) * 0.15
-			if granica < 50 {
-				granica = 50
-			}
-			if v <= najv+granica && v >= najn-granica {
-				najn = math.Min(najn, v)
-				najv = math.Max(najv, v)
-				pragovi = append(pragovi, struct {
-					cm    int
-					label string
-					class string
-				}{int(math.Round(v)), t.l, t.cl})
-			}
-		}
-	}
-bezPragova:
-	if najv == najn {
-		najv += math.Max(1, math.Abs(najv)*0.05)
-	}
-	pad := (najv - najn) / 10
-	c.Min, c.Max = int(math.Floor(najn-pad)), int(math.Ceil(najv+pad))
+		Lijevo: g.Lijevo, Desno: g.Desno, Vrh: g.Vrh, Dno: g.Dno, Uzak: g.Uzak}
+	var najn, najv float64
+	c.From, c.To, najn, najv = rasponGrafa(pts, prog)
+	var pragovi []pragNiza
+	pragovi, najn, najv, c.MozePribliziti = odaberiPragove(station, velicina, krivulje, pts, prog, priblizi, najn, najv)
+	var korak float64
+	c.Min, c.Max, korak = graniceOsi(najn, najv, jeGrafPrognozeVodostaja(velicina, prog))
 
+	g = prilagodiGeometriju(g, c, velicina, prog)
 	left, right, top, bottom := g.Lijevo, g.Desno, g.Vrh, g.Dno
 	plotW := g.W - left - right
 	plotH := g.H - top - bottom
 	_ = right
 	span := c.To.Sub(c.From).Seconds()
-	if span <= 0 {
-		span = 1
-	}
 	yOf := func(v float64) float64 {
 		return top + plotH - (v-float64(c.Min))/float64(c.Max-c.Min)*plotH
 	}
 	xOf := func(t time.Time) float64 { return left + t.Sub(c.From).Seconds()/span*plotW }
 
-	// Rupa u nizu ne smije se povući ravnom crtom: to bi tvrdilo da podatak
-	// postoji ondje gdje ga nema. Crta se prekida kad razmak nadmaši višekratnik
-	// uobičajenog, pa se prazno razdoblje i vidi kao prazno.
-	prag := prazninaPrag(pts)
+	nacrtajDionice(c, prorijediDionice(dioniceNiza(pts), g.Najvise), xOf, yOf,
+		func(v float64) string { return brojHRf(v, dec) + " " + jed })
 
-	var crta, ploha strings.Builder
-	novaDionica := true
-	var pocetakX float64
-	zatvori := func(krajX float64) {
-		if !novaDionica {
-			fmt.Fprintf(&ploha, " L%.1f %.1f L%.1f %.1f Z", krajX, top+plotH, pocetakX, top+plotH)
-		}
-	}
-	for i, p := range pts {
-		t := ChartPoint{X: xOf(p.Kad), Y: yOf(p.Vrijednost), Level: int(math.Round(p.Vrijednost)), At: p.Kad,
-			Vrijednost: p.Vrijednost, Oznaka: brojHRf(p.Vrijednost, dec) + " " + jed}
-		c.Points = append(c.Points, t)
-
-		rupa := i > 0 && prag > 0 && p.Kad.Sub(pts[i-1].Kad) > prag
-		if rupa {
-			zatvori(c.Points[i-1].X)
-			c.Praznina++
-			novaDionica = true
-		}
-		if novaDionica {
-			fmt.Fprintf(&crta, " M%.1f %.1f", t.X, t.Y)
-			fmt.Fprintf(&ploha, " M%.1f %.1f", t.X, t.Y)
-			pocetakX = t.X
-			novaDionica = false
-			continue
-		}
-		fmt.Fprintf(&crta, " L%.1f %.1f", t.X, t.Y)
-		fmt.Fprintf(&ploha, " L%.1f %.1f", t.X, t.Y)
-	}
-	zatvori(c.Points[len(c.Points)-1].X)
-	c.Path = strings.TrimSpace(crta.String())
-	c.Area = strings.TrimSpace(ploha.String())
-
-	if prog != nil && len(prog.Tocke) > 0 {
+	if prog != nil {
 		nacrtajPrognozu(c, prog, xOf, yOf, left+plotW, dec, jed)
 	}
 
-	// Deset podjela umjesto pet: vodostaj time dobiva korak od 100 cm, koji se
-	// i inače čita, umjesto 200.
-	korak := niceStep(float64(c.Max-c.Min) / 10)
 	for _, v := range podjeleOsi(float64(c.Min), float64(c.Max), korak) {
 		c.YTicks = append(c.YTicks, ChartTick{Pos: yOf(v), Label: brojHRf(v, decimalaOsi(korak))})
 	}
-	for _, p := range pragovi {
-		c.Thresholds = append(c.Thresholds, ChartLine{Y: yOf(float64(p.cm)), Label: p.label, Class: p.class})
-	}
-	oznake := vodoravneOznake(c.From, c.To, xOf)
-	c.XTicks = prorijediOznake(oznake, staneOznaka(plotW, g.Font, oznake))
-	for i := range c.XTicks {
-		c.XTicks[i].Anchor = poravnanjeOznake(c.XTicks[i].Pos, left, left+plotW)
-	}
+	postaviVodoravneOznake(c, g, velicina, prog, xOf)
+	pragY := visinePragova(pragovi, yOf)
+	oznaciZadnjeMjerenje(c, velicina, dec, prog, pragY, xOf, yOf)
+	oznaciPrognozu7h(c, velicina, dec, prog, pragY, xOf, yOf)
+	smjestiPragove(c, pragovi, velicina, prog, xOf, yOf)
 
 	// Točke za pokazivač uz miša. Sam SVG ih ne crta — sedamsto kružića je
 	// teška slika i nečitljiva crta — nego ih čita skripta i pokazuje onu nad
@@ -255,7 +156,7 @@ bezPragova:
 		if i > 0 {
 			sj.WriteByte(',')
 		}
-		zapisiTocku(&sj, p.X, p.Y, p.At, p.Oznaka, false)
+		zapisiTocku(&sj, p.X, p.Y, p.At, p.Oznaka, false, true)
 	}
 	sj.WriteByte(']')
 	c.Tocke = sj.String()
@@ -268,6 +169,45 @@ bezPragova:
 		c.Opis += ", s prognozom do kraja razdoblja"
 	}
 	return c
+}
+
+// prognozaOd je prognoza bez točaka prije od, kad graf počinje: crta starog
+// izdanja inače bi izašla lijevo iz slike, preko oznaka okomite osi. Bez ijedne
+// preostale točke nema prognoze.
+func prognozaOd(prog *PrognozaNiza, od time.Time) *PrognozaNiza {
+	if prog == nil {
+		return nil
+	}
+	p := *prog
+	p.Tocke = slices.DeleteFunc(slices.Clone(prog.Tocke), func(q TockaPrognoze) bool { return q.Kad.Before(od) })
+	if len(p.Tocke) == 0 {
+		return nil
+	}
+	return &p
+}
+
+// rasponGrafa su razdoblje i najniža i najviša vrijednost na grafu. Prognoza
+// razvlači i vrijeme i visinu: os mora obuhvatiti i ono što tek dolazi, zajedno
+// s pojasom oko njega, inače bi crta izlazila iz slike. Jedno očitanje samo nema
+// razdoblja, pa stoji u sredini jednog dana.
+func rasponGrafa(pts []models.SpojenaVrijednost, prog *PrognozaNiza) (od, do time.Time, najn, najv float64) {
+	od, do = pts[0].Kad, pts[len(pts)-1].Kad
+	najn, najv = pts[0].Vrijednost, pts[0].Vrijednost
+	for _, p := range pts {
+		najn, najv = math.Min(najn, p.Vrijednost), math.Max(najv, p.Vrijednost)
+	}
+	if prog != nil {
+		for _, q := range prog.Tocke {
+			najn, najv = math.Min(najn, q.Dolje), math.Max(najv, q.Gore)
+			if q.Kad.After(do) {
+				do = q.Kad
+			}
+		}
+	}
+	if !do.After(od) {
+		od, do = od.Add(-12*time.Hour), do.Add(12*time.Hour)
+	}
+	return od, do, najn, najv
 }
 
 // nacrtajPrognozu dodaje crtu prognoze, pojas oko nje i sjenu preko
@@ -294,7 +234,7 @@ func nacrtajPrognozu(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64,
 		if q.Gore > q.Dolje {
 			oznaka += " (" + rasponHR(q.Dolje, q.Gore, dec) + ")"
 		}
-		zapisiTocku(&sj, x, y, q.Kad, oznaka, true)
+		zapisiTocku(&sj, x, y, q.Kad, oznaka, true, c.imaIzmjereno(q.Kad))
 	}
 	// Donji rub pojasa ide unatrag, pa se ploha zatvori sama.
 	for i := len(tocke) - 1; i >= 0; i-- {
@@ -307,9 +247,10 @@ func nacrtajPrognozu(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64,
 		pocetak = prog.Izdano
 	}
 	c.ImaPrognozu = true
+	c.PrognozaUdio = prog.Udio
 	c.PrognozaPut = crta.String()
 	c.PrognozaPojas = pojas.String() + " Z"
-	c.PrognozaOd = xOf(pocetak)
+	c.PrognozaOd = math.Max(c.Lijevo, xOf(pocetak)) // izdanje može biti starije od grafa
 	c.PrognozaSir = math.Max(0, desniRub-c.PrognozaOd)
 	c.PrognozaTocke = sj.String()
 	c.PrognozaNatpis = "Prognoza izdana " + pocetak.In(models.Zagreb).Format("2.1.2006. u 15:04") +
@@ -317,49 +258,61 @@ func nacrtajPrognozu(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64,
 		strconv.Itoa(prog.Udio) + " % slučajeva." + natpisUpitnog(prog.Upitno)
 }
 
-// zapisiTocku ispisuje jednu točku za pokazivač: mjesto, datum, ura, vrijednost
-// i je li prognozirana. Zadnje polje skripta treba da prognozu označi drukčije
-// — pokazivač koji mjereno i računato pokazuje jednako obmanjuje.
-func zapisiTocku(sj *strings.Builder, x, y float64, kad time.Time, oznaka string, prognoza bool) {
-	pr := 0
-	if prognoza {
-		pr = 1
+// zapisiTocku ispisuje jednu točku za pokazivač: mjesto, datum, vrijednost, ura,
+// je li prognozirana i ima li u to vrijeme izmjerenog. Pokazivač koji mjereno i
+// računato pokazuje jednako obmanjuje, a dok ima izmjerenog, ono ide prvo.
+func zapisiTocku(sj *strings.Builder, x, y float64, kad time.Time, oznaka string, prognoza, izmjereno bool) {
+	broj := func(b bool) int {
+		if b {
+			return 1
+		}
+		return 0
 	}
 	uZagrebu := kad.In(models.Zagreb)
-	fmt.Fprintf(sj, `[%.1f,%.1f,%q,%q,%q,%d]`, x, y,
-		uZagrebu.Format("2.1.2006."), oznaka, uZagrebu.Format("15:04"), pr)
+	fmt.Fprintf(sj, `[%.1f,%.1f,%q,%q,%q,%d,%d]`, x, y,
+		uZagrebu.Format("2.1.2006."), oznaka, uZagrebu.Format("15:04"), broj(prognoza), broj(izmjereno))
 }
 
-// vodoravneOznake bira oznake na vremenskoj osi prema rasponu: mjeseci za
-// godinu, dani za kraće razdoblje. Tri oznake na cijelu godinu ne govore ništa
-// o tome kad se što dogodilo.
+// vodoravneOznake bira oznake na vremenskoj osi prema rasponu, po našem vremenu:
+// mjeseci za godinu, dani za kraće razdoblje. Tri oznake na cijelu godinu ne
+// govore ništa o tome kad se što dogodilo.
 func vodoravneOznake(od, do time.Time, xOf func(time.Time) float64) []ChartTick {
-	var out []ChartTick
+	od, do = od.In(models.Zagreb), do.In(models.Zagreb)
 	raspon := do.Sub(od)
 	switch {
 	case raspon > 80*24*time.Hour:
-		// prvi dan svakog mjeseca
-		t := time.Date(od.Year(), od.Month(), 1, 0, 0, 0, 0, od.Location())
-		if t.Before(od) {
-			t = t.AddDate(0, 1, 0)
-		}
-		korak := 1
-		if raspon > 400*24*time.Hour {
-			korak = 3
-		}
-		for i := 0; t.Before(do) || t.Equal(do); t, i = t.AddDate(0, korak, 0), i+1 {
-			out = append(out, ChartTick{Pos: xOf(t), Label: mjesecKratko(t)})
-		}
+		return mjesecneOznake(od, do, xOf)
 	case raspon > 5*24*time.Hour:
-		korak := raspon / 6
-		for t := od; t.Before(do) || t.Equal(do); t = t.Add(korak) {
-			out = append(out, ChartTick{Pos: xOf(t), Label: t.Format("2.1.")})
-		}
-	default:
-		korak := raspon / 5
-		for t := od; t.Before(do) || t.Equal(do); t = t.Add(korak) {
-			out = append(out, ChartTick{Pos: xOf(t), Label: t.Format("2.1. 15h")})
-		}
+		return jednolikeOznake(od, do, raspon/6, "2.1.", xOf)
+	}
+	return jednolikeOznake(od, do, raspon/5, "2.1. 15h", xOf)
+}
+
+// mjesecneOznake stavljaju oznaku na prvi dan svakog mjeseca, a na razdoblju
+// duljem od 400 dana svakog trećeg.
+func mjesecneOznake(od, do time.Time, xOf func(time.Time) float64) []ChartTick {
+	korak := 1
+	if do.Sub(od) > 400*24*time.Hour {
+		korak = 3
+	}
+	t := time.Date(od.Year(), od.Month(), 1, 0, 0, 0, 0, od.Location())
+	// Dnevna vrijednost iz arhive stoji u ponoć po UTC-u, kod nas u 1 ili 2 h, pa
+	// godina od 1. siječnja počinje malo iza ponoći i dalje je siječanj.
+	if od.Sub(t) > 2*time.Hour {
+		t = t.AddDate(0, 1, 0)
+	}
+	var out []ChartTick
+	for ; !t.After(do); t = t.AddDate(0, korak, 0) {
+		out = append(out, ChartTick{Pos: math.Max(xOf(od), xOf(t)), Label: mjesecKratko(t)})
+	}
+	return out
+}
+
+// jednolikeOznake stavljaju oznaku na početak razdoblja i dalje na svaki korak.
+func jednolikeOznake(od, do time.Time, korak time.Duration, oblik string, xOf func(time.Time) float64) []ChartTick {
+	var out []ChartTick
+	for t := od; !t.After(do); t = t.Add(korak) {
+		out = append(out, ChartTick{Pos: xOf(t), Label: t.Format(oblik)})
 	}
 	return out
 }
@@ -462,49 +415,6 @@ func decimalaOsi(korak float64) int {
 		return 0
 	}
 	return 1
-}
-
-// prorijediNiz svodi dugačak niz na oko ciljBroj točaka, uzimajući iz svakog
-// razdoblja najnižu i najvišu vrijednost. Vrh vala tako ostaje; uzimanje svake
-// n-te izgubilo bi ga.
-func prorijediNiz(vals []models.SpojenaVrijednost, ciljBroj int) []models.SpojenaVrijednost {
-	if ciljBroj < 4 || len(vals) <= ciljBroj {
-		return vals
-	}
-	red := make([]models.SpojenaVrijednost, len(vals))
-	copy(red, vals)
-	sort.Slice(red, func(i, j int) bool { return red[i].Kad.Before(red[j].Kad) })
-
-	kosara := len(red) * 2 / ciljBroj
-	if kosara < 2 {
-		return red
-	}
-	out := make([]models.SpojenaVrijednost, 0, ciljBroj+2)
-	for i := 0; i < len(red); i += kosara {
-		kraj := i + kosara
-		if kraj > len(red) {
-			kraj = len(red)
-		}
-		naj, nis := i, i
-		for j := i; j < kraj; j++ {
-			if red[j].Vrijednost > red[naj].Vrijednost {
-				naj = j
-			}
-			if red[j].Vrijednost < red[nis].Vrijednost {
-				nis = j
-			}
-		}
-		if naj == nis {
-			out = append(out, red[naj])
-			continue
-		}
-		a, b := naj, nis
-		if nis < naj {
-			a, b = nis, naj
-		}
-		out = append(out, red[a], red[b])
-	}
-	return out
 }
 
 // istakni označava na grafu razdoblje koje je upravo prikazano u tablici.

@@ -193,7 +193,7 @@ func TestKarticeVodocuvara(t *testing.T) {
 		t.Errorf("moja knjiga: %+v", k.Gumbi)
 	}
 	otvoren := &models.VodocuvarskiList{ID: "l1", CreatedAt: sad.Add(-3 * time.Hour)}
-	if k := karticaDnevnogLista(otvoren, sad); k.Tekst != "Otvoren u 07:00 · još nije predan" || len(k.Gumbi) != 3 || !k.Gumbi[2].SamoSiroko || k.Gumbi[2].URL != "/vodocuvar/l1/list" {
+	if k := karticaDnevnogLista(otvoren, sad); k.Tekst != "Otvoren u 07:00 · još nije predan" || len(k.Gumbi) != 3 || !k.Gumbi[2].SamoSiroko || k.Gumbi[2].URL != "/vodocuvar/l1/list.pdf" {
 		t.Errorf("otvoren list: %+v", k)
 	}
 	predano := sad.Add(-time.Hour)
@@ -387,5 +387,27 @@ func TestStanjaSektoraNaslovne(t *testing.T) {
 	baza.Close()
 	if _, _, err := s.stanjaSektoraNaslovne(ctx, "B"); err == nil {
 		t.Error("bez baze nema greške")
+	}
+}
+
+// Svaki gumb na kartici Dnevni list otvara stranicu koja postoji
+func TestGumbiDnevnogListaImajuStranicu(t *testing.T) {
+	s, err := NewServer("", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, SupportContact{}, nil, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := karticaDnevnogLista(&models.VodocuvarskiList{ID: "l1", CreatedAt: time.Now()}, time.Now())
+	zeli := map[string]string{
+		"Otvori list": "GET /vodocuvar/dan",
+		"Moja knjiga": "GET /vodocuvar",
+		"Ispiši list": "GET /vodocuvar/{id}/list.pdf",
+	}
+	if len(k.Gumbi) != len(zeli) {
+		t.Fatalf("gumbi: %+v", k.Gumbi)
+	}
+	for _, g := range k.Gumbi {
+		if _, ruta := s.mux.Handler(httptest.NewRequest(http.MethodGet, g.URL, nil)); ruta != zeli[g.Tekst] {
+			t.Errorf("„%s” (%s) vodi na %q, želi %q", g.Tekst, g.URL, ruta, zeli[g.Tekst])
+		}
 	}
 }

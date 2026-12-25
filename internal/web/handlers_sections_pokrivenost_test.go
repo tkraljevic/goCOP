@@ -244,6 +244,55 @@ func TestIzvozKarticeDionice(t *testing.T) {
 	}
 }
 
+func TestKarticaIIzvozDioniceKadLetveIliUgrozenoNisuCitljivi(t *testing.T) {
+	o := novaOkolinaDionica(t)
+
+	if err := o.exec(`ALTER TABLE stations RENAME TO stations_sa_strane`); err != nil {
+		t.Fatal(err)
+	}
+	w := o.zovi(o.h.ShowSection, o.peroOvl, dohvati("/sections/P.1.1"), map[string]string{"code": "P.1.1"})
+	body := w.Body.String()
+	if w.Code != http.StatusOK {
+		t.Fatalf("stranica bez letvi: %d", w.Code)
+	}
+	if !strings.Contains(body, "Podaci o mjerodavnim letvama sada se ne daju pročitati") {
+		t.Errorf("stranica ne javlja da se letve ne daju pročitati")
+	}
+	for _, neSmije := range []string{"Bez mjerodavne letve iz registra", "Dionica nema upisanu letvu iz registra", "no such table"} {
+		if strings.Contains(body, neSmije) {
+			t.Errorf("stranica ne smije sadržavati %q kad se letve ne daju pročitati", neSmije)
+		}
+	}
+	wx := o.zovi(o.h.IzvoziDionicu, o.markOvl, dohvati("/sections/P.1.1/dionica.xlsx"), map[string]string{"code": "P.1.1"})
+	if wx.Code == http.StatusOK || !strings.Contains(wx.Body.String(), "ne daju pročitati") || strings.Contains(wx.Body.String(), "no such table") {
+		t.Errorf("izvoz bez letvi mora biti odbijen jednostavnom porukom: %d %q", wx.Code, wx.Body.String())
+	}
+	if err := o.exec(`ALTER TABLE stations_sa_strane RENAME TO stations`); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := o.exec(`ALTER TABLE section_territories RENAME TO st_sa_strane`); err != nil {
+		t.Fatal(err)
+	}
+	w = o.zovi(o.h.ShowSection, o.peroOvl, dohvati("/sections/P.1.1"), map[string]string{"code": "P.1.1"})
+	body = w.Body.String()
+	if w.Code != http.StatusOK {
+		t.Fatalf("stranica bez ugroženog područja: %d", w.Code)
+	}
+	if !strings.Contains(body, "Podaci o ugroženom području sada se ne daju pročitati") {
+		t.Errorf("stranica ne javlja da se ugroženo područje ne da pročitati")
+	}
+	for _, neSmije := range []string{"Ugroženo područje nije određeno", "no such table"} {
+		if strings.Contains(body, neSmije) {
+			t.Errorf("stranica ne smije sadržavati %q kad se ugroženo područje ne da pročitati", neSmije)
+		}
+	}
+	wx = o.zovi(o.h.IzvoziDionicu, o.markOvl, dohvati("/sections/P.1.1/dionica.xlsx"), map[string]string{"code": "P.1.1"})
+	if wx.Code == http.StatusOK || !strings.Contains(wx.Body.String(), "ne daju pročitati") || strings.Contains(wx.Body.String(), "no such table") {
+		t.Errorf("izvoz bez ugroženog područja mora biti odbijen jednostavnom porukom: %d %q", wx.Code, wx.Body.String())
+	}
+}
+
 // Ime djelatnika se traži jednom i pamti; prazan ili neispravan broj i
 // nepoznata osoba daju prazno ime.
 func TestImeDjelatnikaPamti(t *testing.T) {

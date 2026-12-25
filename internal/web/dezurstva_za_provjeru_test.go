@@ -316,3 +316,33 @@ func TestNapomenaRekapitulacijeNavodiOsobe(t *testing.T) {
 		t.Errorf("pet osoba: visina %v", visina)
 	}
 }
+
+// Napomena rekapitulacije u Excelu mora javiti i sate koji još čekaju potvrdu
+// uprave centra, istim izrazom kao na stranici obračuna.
+func TestNapomenaRekapitulacijeCekaPotvrdu(t *testing.T) {
+	tekst, visina := napomenaRekapitulacije(service.Obracun{
+		Stvarni:     8 * time.Hour,
+		Obracunski:  10,
+		CekaPotvrdu: 4*time.Hour + 30*time.Minute,
+	})
+	want := "4:30 h u razdoblju još čeka potvrdu uprave centra i nije u obračunu."
+	if !strings.Contains(tekst, want) {
+		t.Errorf("napomena ne navodi sate koji čekaju potvrdu: %q", tekst)
+	}
+	if visina <= 30 {
+		t.Errorf("visina retka s napomenom o potvrdi mora biti veća od 30, dobiveno %v", visina)
+	}
+
+	tekstOba, visinaOba := napomenaRekapitulacije(service.Obracun{
+		CekaPotvrdu:     2 * time.Hour,
+		ZaProvjeru:      3 * time.Hour,
+		ZaProvjeruOsobe: []service.OsobaZaProvjeru{{UserName: "Pero Perić", Sati: 3 * time.Hour}},
+	})
+	if !strings.Contains(tekstOba, "2:00 h u razdoblju još čeka potvrdu uprave centra i nije u obračunu.") ||
+		!strings.Contains(tekstOba, "Nije u obračunu: 3:00 h") {
+		t.Errorf("oba upozorenja moraju biti u napomeni: %q", tekstOba)
+	}
+	if visinaOba <= 45 {
+		t.Errorf("visina retka s oba upozorenja mora biti veća od 45, dobiveno %v", visinaOba)
+	}
+}

@@ -6,14 +6,27 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 	"time"
 
 	"gocop/internal/arhiva"
 )
 
 type zapis struct {
-	Timestamp string  `json:"timestamp"`
-	Value     float64 `json:"value"`
+	Timestamp string          `json:"timestamp"`
+	Value     json.RawMessage `json:"value"`
+}
+
+func citajVrijednost(raw json.RawMessage) (float64, bool) {
+	s := strings.TrimSpace(string(raw))
+	if s == "" || s == "null" {
+		return 0, false
+	}
+	var v float64
+	if err := json.Unmarshal([]byte(s), &v); err != nil {
+		return 0, false
+	}
+	return v, arhiva.MogucaVrijednost("vodostaj", v)
 }
 
 type Izvjestaj struct {
@@ -42,7 +55,8 @@ func Citaj(put string) (Rezultat, error) {
 	for _, z := range ulaz {
 		out.Izvjestaj.Redaka++
 		kad, err := time.Parse(time.RFC3339, z.Timestamp)
-		if err != nil || !arhiva.MogucaVrijednost("vodostaj", z.Value) {
+		vrijednost, ok := citajVrijednost(z.Value)
+		if err != nil || !ok {
 			out.Izvjestaj.Neispravnih++
 			continue
 		}
@@ -53,11 +67,11 @@ func Citaj(put string) (Rezultat, error) {
 		k := kad.UTC().Unix()
 		if staro, postoji := poVremenu[k]; postoji {
 			out.Izvjestaj.Duplikata++
-			if staro != z.Value {
+			if staro != vrijednost {
 				out.Izvjestaj.Sukoba++
 			}
 		}
-		poVremenu[k] = z.Value
+		poVremenu[k] = vrijednost
 	}
 	kljucevi := make([]int64, 0, len(poVremenu))
 	for k := range poVremenu {

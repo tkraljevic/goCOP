@@ -261,7 +261,7 @@ func pdfPrijave(p *models.PrijavaSTerena, pr prilogPrijave, t models.OrgTerms, c
 	datum := p.Datum.In(models.Zagreb).Format("2.1.2006.")
 	mjestoDatum := datum
 	if mjesto != "" {
-		mjestoDatum = "U " + uMjestu(mjesto) + ", " + datum
+		mjestoDatum = mjesto + ", " + datum
 	}
 	yMD := yPot + visinaPotpisa - 20
 	if kartaUzPotpis {
@@ -414,37 +414,6 @@ func prilozi(p *models.PrijavaSTerena, pr prilogPrijave) string {
 	return strings.Join(d, ", ")
 }
 
-// uMjestu daje lokativ za najčešća mjesta; ostala ostaju kako jesu
-func uMjestu(m string) string {
-	switch strings.ToLower(m) {
-	case "darda":
-		return "Dardi"
-	case "osijek":
-		return "Osijeku"
-	case "draž":
-		return "Dražu"
-	case "virovitica":
-		return "Virovitici"
-	case "vinkovci":
-		return "Vinkovcima"
-	case "vukovar":
-		return "Vukovaru"
-	case "slavonski brod":
-		return "Slavonskom Brodu"
-	case "županja":
-		return "Županji"
-	case "našice":
-		return "Našicama"
-	case "đakovo":
-		return "Đakovu"
-	case "donji miholjac":
-		return "Donjem Miholjcu"
-	case "zagreb":
-		return "Zagrebu"
-	}
-	return m
-}
-
 // PDFPrijaveRekonstrukcija crta prijavu prenesenu iz ranije evidencije kao
 // izvornik bez potpisa, za uvoz; karta se slaže s pločica iz postavki kad
 // prijava ima točku i pločice su dostupne
@@ -493,13 +462,13 @@ func napomenaPrijave(p *models.PrijavaSTerena, pr prilogPrijave, bezPotpisa bool
 	return n
 }
 
-// sveFotografijeUgradjene javlja ima li svaka fotografija prijave bajtove za
-// PDF, istim uvjetom po kojem je PDF ugrađuje
+// sveFotografijeUgradjene javlja ima li prijava barem jednu fotografiju i
+// svaka ima bajtove i mjere za PDF, istim uvjetom po kojem je PDF ugrađuje
 func sveFotografijeUgradjene(p *models.PrijavaSTerena, pr prilogPrijave) bool {
 	for _, sl := range p.Slike {
 		if len(pr.Slike[sl.ID]) == 0 || sl.Sirina == 0 || sl.Visina == 0 {
 			return false
 		}
 	}
-	return true
+	return len(p.Slike) > 0
 }

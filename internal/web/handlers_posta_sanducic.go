@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"log"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -51,11 +53,12 @@ type SanducicData struct {
 	Potpis    string            // korisnikov potpis e-pošte, za novo pismo
 	// PrivitciPonovo su privitci pisma koje nije poslano: datoteke se ne
 	// mogu vratiti u obrazac, pa se samo imenuju da se odaberu ponovno
-	PrivitciPonovo  []string
-	Odustani        string // kamo vodi Odustani u novom pismu: na pismo ili u mapu
-	TrebaLozinku    bool
-	NijeUkljuceno   bool
-	LozinkaOdbijena bool
+	PrivitciPonovo         []string
+	Odustani               string // kamo vodi Odustani u novom pismu: na pismo ili u mapu
+	TrebaLozinku           bool
+	NijeUkljuceno          bool
+	LozinkaOdbijena        bool
+	VlastiteMapeNecitljive bool
 }
 
 func (h *AktiHandler) sanducicData(r *http.Request) (*service.AktService, SanducicData) {
@@ -99,11 +102,7 @@ func (h *AktiHandler) ShowSanducic(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		d.greska(err)
 	} else {
-		mape, err := s.MapeSanducica(r.Context(), d.CurrentUser)
-		if err != nil {
-			mape = posta.Mape
-		}
-		d.Mape = bezSkica(mape)
+		ucitajMapeSanducica(r.Context(), s, &d, true)
 	}
 	d.NazivMape = d.Mapa
 	for _, m := range d.Mape {
@@ -121,6 +120,18 @@ func (h *AktiHandler) ShowSanducic(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func ucitajMapeSanducica(ctx context.Context, s *service.AktService, d *SanducicData, ugradjeneKadPrazno bool) {
+	mape, err := s.MapeSanducica(ctx, d.CurrentUser)
+	if err != nil {
+		log.Printf("sandučić: mape nisu pročitane: %v", err)
+		d.VlastiteMapeNecitljive = true
+		if len(mape) == 0 && ugradjeneKadPrazno {
+			mape = posta.Mape
+		}
+	}
+	d.Mape = bezSkica(mape)
+}
+
 // mapeUzPismo puni mape za „Premjesti u…” i „Arhiviraj” na pismu i naziv
 // mape u koju se vraća; bez mapa (poslužitelj ne odgovara) nudi se samo
 // povratak u Sandučić
@@ -132,9 +143,7 @@ func mapeUzPismo(ctx context.Context, s *service.AktService, d *SanducicData) {
 	if d.Pismo == nil {
 		return
 	}
-	if mape, err := s.MapeSanducica(ctx, d.CurrentUser); err == nil {
-		d.Mape = bezSkica(mape)
-	}
+	ucitajMapeSanducica(ctx, s, d, false)
 	for _, m := range d.Mape {
 		if m.ID == d.Mapa {
 			d.NazivMape = m.Naziv
@@ -396,6 +405,46 @@ func imenaPrivitaka(privitci []posta.Privitak) []string {
 	return imena
 }
 
+// ostalaImenaPrivitaka su imena svih datoteka iz obrasca istim redom osim
+// one na položaju los koja nije valjala (nju već imenuje poruka).
+func ostalaImenaPrivitaka(datoteke []*multipart.FileHeader, los int) []string {
+	var imena []string
+	for i, fh := range datoteke {
+		if i != los {
+			imena = append(imena, fh.Filename)
+		}
+	}
+	return imena
+}
+
+// citajPrivitkePisma čita sve priložene datoteke iz obrasca. Prazna ili
+// nečitljiva datoteka zaustavlja slanje s porukom koja navodi ime datoteke, da
+// pismo ne ode bez privitka, a vraća imena svih ostalih datoteka istim redom.
+func citajPrivitkePisma(form *multipart.Form) ([]posta.Privitak, []string, error) {
+	if form == nil {
+		return nil, nil, nil
+	}
+	datoteke := form.File["privitak"]
+	var out []posta.Privitak
+	for i, fh := range datoteke {
+		f, err := fh.Open()
+		if err != nil {
+			return nil, ostalaImenaPrivitaka(datoteke, i), errors.New("Privitak " + fh.Filename + " se ne da otvoriti i nije priložen.")
+		}
+		podaci, err := procitajDatoteku(f, 32<<20)
+		f.Close()
+		if err != nil {
+			// odrezan privitak bi otišao primatelju kao da je cijeli
+			return nil, ostalaImenaPrivitaka(datoteke, i), errors.New("Privitak " + fh.Filename + " nije poslan: " + err.Error())
+		}
+		if len(podaci) == 0 {
+			return nil, ostalaImenaPrivitaka(datoteke, i), errors.New("Privitak " + fh.Filename + " je prazan i nije priložen.")
+		}
+		out = append(out, posta.Privitak{Ime: fh.Filename, Vrsta: fh.Header.Get("Content-Type"), Podaci: podaci})
+	}
+	return out, nil, nil
+}
+
 // HandlePosaljiPismo šalje pismo iz obrasca
 func (h *AktiHandler) HandlePosaljiPismo(w http.ResponseWriter, r *http.Request) {
 	u, _, _ := h.base(r)
@@ -412,24 +461,12 @@ func (h *AktiHandler) HandlePosaljiPismo(w http.ResponseWriter, r *http.Request)
 	if n.HTML != "" {
 		n.Tekst = "" // tekst se izvodi iz oblikovanog tijela
 	}
-	if r.MultipartForm != nil {
-		for _, fh := range r.MultipartForm.File["privitak"] {
-			f, err := fh.Open()
-			if err != nil {
-				continue
-			}
-			podaci, err := procitajDatoteku(f, 32<<20)
-			f.Close()
-			if err != nil {
-				// odrezan privitak bi otišao primatelju kao da je cijeli
-				h.vratiNovoPismo(w, r, s, n, nil, errors.New("Privitak "+fh.Filename+" nije poslan: "+err.Error()))
-				return
-			}
-			if len(podaci) > 0 {
-				n.Privitci = append(n.Privitci, posta.Privitak{Ime: fh.Filename, Vrsta: fh.Header.Get("Content-Type"), Podaci: podaci})
-			}
-		}
+	privitci, ponovo, err := citajPrivitkePisma(r.MultipartForm)
+	if err != nil {
+		h.vratiNovoPismo(w, r, s, n, ponovo, err)
+		return
 	}
+	n.Privitci = privitci
 	if err := s.PosaljiPismo(r.Context(), u, n); err != nil {
 		h.vratiNovoPismo(w, r, s, n, imenaPrivitaka(n.Privitci), err)
 		return

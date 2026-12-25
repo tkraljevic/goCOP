@@ -771,50 +771,76 @@ function renderMarkdown(md) {
 // nacrtane — sedamsto kružića bilo bi teška slika i nečitljiva crta — nego
 // stoje u data-tocke i skripta crta samo onu nad kojom je miš.
 (function () {
+  var slusaScroll = false;
+
+  function sakrijSvePokazivace() {
+    document.querySelectorAll('.graf-niza .pokazivac:not([hidden]), .graf-niza .graf-oblacic:not([hidden])').forEach(function (el) {
+      el.setAttribute('hidden', '');
+    });
+  }
+
   function postavi(box) {
+    if (box.dataset.pokazivacPostavljen) return;
     var svg = box.querySelector('svg');
     var oblacic = box.querySelector('.graf-oblacic');
     var pokazivac = box.querySelector('.pokazivac');
     if (!svg || !oblacic || !pokazivac) return;
+    box.dataset.pokazivacPostavljen = '1';
 
-    // Prognoza se nastavlja na očitanja, pa pokazivač ide i preko nje: gledatelj
-    // koji hoće znati koliko će biti u utorak u 6 h ne smije ostati bez odgovora
-    // samo zato što taj utorak još nije došao. Obje skupine već su poredane po
-    // vodoravnoj osi i prognoza počinje ondje gdje očitanja prestaju.
-    var tocke, prognoza;
+    // Pokazivač ide i preko prognoze: gledatelj koji hoće znati koliko će biti u
+    // utorak u 6 h ne smije ostati bez odgovora samo zato što taj utorak još nije
+    // došao. Izdanje je starije od zadnjeg očitanja, pa se prvi sati prognoze
+    // preklapaju s izmjerenim; zato dva niza ostaju odvojena, svaki poredan po
+    // vodoravnoj osi.
+    var mjereno, prognoza;
     try {
-      tocke = JSON.parse(box.dataset.tocke || '[]');
+      mjereno = JSON.parse(box.dataset.tocke || '[]');
       prognoza = JSON.parse(box.dataset.prognoza || '[]');
     } catch (e) { return; }
-    if (prognoza.length) tocke = tocke.concat(prognoza);
-    if (!tocke.length) return;
+    if (!mjereno.length && !prognoza.length) return;
 
     var vodilja = pokazivac.querySelector('.vodilja');
     var biljeg = pokazivac.querySelector('.biljeg');
     var vb = svg.viewBox.baseVal;
 
-    function najbliza(x) {
-      var lo = 0, hi = tocke.length - 1;
+    function najbliza(niz, x) {
+      var lo = 0, hi = niz.length - 1;
       while (lo < hi) {
         var sr = (lo + hi) >> 1;
-        if (tocke[sr][0] < x) lo = sr + 1; else hi = sr;
+        if (niz[sr][0] < x) lo = sr + 1; else hi = sr;
       }
-      if (lo > 0 && Math.abs(tocke[lo - 1][0] - x) < Math.abs(tocke[lo][0] - x)) lo--;
-      return tocke[lo];
+      if (lo > 0 && Math.abs(niz[lo - 1][0] - x) < Math.abs(niz[lo][0] - x)) lo--;
+      return niz[lo];
+    }
+
+    // Dok ima izmjerenog, pokazuje se izmjereno; prognoza je glavna samo u rupi
+    // i iza zadnjeg očitanja.
+    function glavna(x) {
+      var m = najbliza(mjereno, x);
+      var p = najbliza(prognoza, x);
+      if (!m) return p;
+      return p && !p[6] && Math.abs(p[0] - x) < Math.abs(m[0] - x) ? p : m;
+    }
+
+    // Prognoza za isti dan i uru kao očitanje, za drugi redak oblačića.
+    function istiSat(t) {
+      if (t[5] === 1) return null;
+      return prognoza.filter(function (p) { return p[2] === t[2] && p[4] === t[4]; })[0];
     }
 
     function pomak(ev) {
       var r = svg.getBoundingClientRect();
       if (!r.width) return;
       var x = (ev.clientX - r.left) / r.width * vb.width;
-      var t = najbliza(x);
-      pokazivac.hidden = false;
+      var t = glavna(x);
+      pokazivac.removeAttribute('hidden');
       vodilja.setAttribute('x1', t[0]);
       vodilja.setAttribute('x2', t[0]);
       biljeg.setAttribute('cx', t[0]);
       biljeg.setAttribute('cy', t[1]);
 
       var jePrognoza = t[5] === 1;
+      var uzOcitanje = istiSat(t);
       biljeg.classList.toggle('prognoza', jePrognoza);
       vodilja.classList.toggle('prognoza', jePrognoza);
 
@@ -824,7 +850,8 @@ function renderMarkdown(md) {
       oblacic.classList.toggle('prognoza', jePrognoza);
       oblacic.innerHTML = '<strong>' + t[3] + '</strong><span>' + t[2] + '</span>' +
         (t[4] ? '<span class="ura">' + t[4] + '</span>' : '') +
-        (jePrognoza ? '<span class="znak">prognoza</span>' : '');
+        (jePrognoza ? '<span class="znak">prognoza</span>' : '') +
+        (uzOcitanje ? '<span class="uz-ocitanje">prognoza ' + uzOcitanje[3] + '</span>' : '');
       // oblačić prati miša, ali ne izlazi iz okvira
       var lijevo = (t[0] / vb.width) * r.width;
       var sirina = oblacic.offsetWidth || 120;
@@ -834,7 +861,7 @@ function renderMarkdown(md) {
     }
 
     function sakrij() {
-      pokazivac.hidden = true;
+      pokazivac.setAttribute('hidden', '');
       oblacic.hidden = true;
     }
 
@@ -844,15 +871,113 @@ function renderMarkdown(md) {
     // stajati dok se stranica ne osvježi. Zato se sklanja i na kraj dodira.
     svg.addEventListener('touchend', sakrij);
     svg.addEventListener('touchcancel', sakrij);
-    window.addEventListener('scroll', sakrij, { passive: true });
+    if (!slusaScroll) {
+      slusaScroll = true;
+      window.addEventListener('scroll', sakrijSvePokazivace, { passive: true });
+    }
     svg.addEventListener('touchmove', function (ev) {
       if (ev.touches.length) pomak(ev.touches[0]);
     }, { passive: true });
-    svg.addEventListener('touchend', sakrij);
+  }
+
+  // Graf letve na stranici Prognoze: dohvaća se tek pri prvom otvaranju,
+  // pamti se kad se sakrije, a 7/30 dana mijenja samo graf te kartice. Zapamćen
+  // graf stariji od deset minuta pri otvaranju se dohvaća ponovno: na njemu piše
+  // „sada”, a stranica zna stajati otvorena cijelo dežurstvo.
+  var GRAF_VRIJEDI = 10 * 60 * 1000;
+
+  function postaviGumbGrafa(gumb) {
+    var url = gumb.dataset.grafUrl;
+    var prostor = document.getElementById(gumb.getAttribute('aria-controls'));
+    if (!url || !prostor) return;
+    gumb.setAttribute('role', 'button');
+
+    var stanje = 'prazno'; // prazno | ucitava | ucitano | greska
+    var zahtjev = 0;
+    var ucitanoU = 0;
+    var pogled = '7';
+    var priblizi = false;
+
+    function oznaci(otvoren) {
+      gumb.setAttribute('aria-expanded', otvoren ? 'true' : 'false');
+      gumb.textContent = otvoren ? 'Sakrij graf' : 'Prikaži graf';
+    }
+
+    function ucitaj(noviPogled, novoPriblizi) {
+      var moj = ++zahtjev;
+      pogled = noviPogled || '7';
+      priblizi = !!novoPriblizi;
+      stanje = 'ucitava';
+      prostor.hidden = false;
+      prostor.innerHTML = '<p class="prog-graf-poruka" role="status">Učitavam graf…</p>';
+      oznaci(true);
+      var adresa = url + '?pogled=' + encodeURIComponent(pogled) + (priblizi ? '&priblizi=1' : '');
+      fetch(adresa, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
+        if (!r.ok || r.redirected) throw new Error('status');
+        return r.text();
+      }).then(function (html) {
+        if (moj !== zahtjev) return;
+        if (/<html\b|<!doctype/i.test(html)) throw new Error('stranica');
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        var izvadak = doc.body && doc.body.querySelector('[data-graf-izvadak]');
+        if (!izvadak) throw new Error('izvadak');
+        prostor.replaceChildren(document.adoptNode(izvadak));
+        stanje = 'ucitano';
+        ucitanoU = Date.now();
+        prostor.querySelectorAll('.graf-niza').forEach(postavi);
+      }).catch(function () {
+        if (moj !== zahtjev) return;
+        stanje = 'greska';
+        prostor.hidden = false;
+        prostor.innerHTML = '<p class="prog-graf-poruka prog-graf-greska" role="alert">Graf se sada ne može učitati. Pokušaj ponovno.</p>';
+        oznaci(false);
+      });
+    }
+
+    function klik(ev) {
+      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      ev.preventDefault();
+      if (stanje === 'ucitano') {
+        var otvori = prostor.hidden;
+        if (otvori && Date.now() - ucitanoU > GRAF_VRIJEDI) {
+          ucitaj(pogled, priblizi);
+          return;
+        }
+        prostor.hidden = !otvori;
+        oznaci(otvori);
+        return;
+      }
+      if (stanje === 'ucitava') {
+        zahtjev++;
+        stanje = 'prazno';
+        prostor.hidden = true;
+        oznaci(false);
+        return;
+      }
+      ucitaj(pogled, priblizi);
+    }
+
+    gumb.addEventListener('click', klik);
+    gumb.addEventListener('keydown', function (ev) {
+      if (ev.key === ' ') { klik(ev); }
+    });
+    prostor.addEventListener('click', function (ev) {
+      var a = ev.target.closest('.letva-razdoblje a[data-pogled], .letva-razdoblje a[data-priblizi]');
+      if (!a || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      ev.preventDefault();
+      if (a.dataset.priblizi !== undefined) {
+        ucitaj(pogled, a.dataset.priblizi === '1');
+        return;
+      }
+      var novi = a.dataset.pogled;
+      if (!novi || (stanje === 'ucitano' && a.getAttribute('aria-pressed') === 'true')) return;
+      ucitaj(novi, priblizi);
+    });
   }
 
   document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('.graf-niza').forEach(postavi);
+    document.querySelectorAll('.prog-graf-gumb').forEach(postaviGumbGrafa);
   });
 })();
 
@@ -1265,11 +1390,19 @@ function vektorskaPodloga(osnovni) {
   return sloj;
 }
 
+function zasticenePodloge(podloge) {
+  var out = {};
+  Object.keys(podloge).forEach(function (naziv) {
+    out[escapeHtml(naziv)] = podloge[naziv];
+  });
+  return out;
+}
+
 function dodajPodloge(karta, osnovni) {
   if (!karta || !osnovni || typeof L === 'undefined') return;
   var podloge = podlogeKarte(osnovni);
   if (Object.keys(podloge).length < 2) return;
-  plocaSlojevaKarte(karta).dodaj(L.control.layers(podloge, null, { collapsed: false }));
+  plocaSlojevaKarte(karta).dodaj(L.control.layers(zasticenePodloge(podloge), null, { collapsed: false }));
 }
 
 // Gumb Slojevi dolje desno, isti na svim kartama osim Karte (ona ima svoju
@@ -3431,7 +3564,7 @@ function dodajKontroleKarte(karta, platno, opcije) {
         if (naseljaSloj) {
           slojevi['<span class="sloj-naziv sloj-naselja">Naselja (6.759)</span>'] = naseljaSloj;
         }
-        layerControl = plocaSlojevaKarte(karta).dodaj(L.control.layers(podloge, slojevi, { collapsed: false }));
+        layerControl = plocaSlojevaKarte(karta).dodaj(L.control.layers(zasticenePodloge(podloge), slojevi, { collapsed: false }));
       }
 
       azurirajKontroluSlojeva();

@@ -51,6 +51,16 @@ type Zadatak struct {
 type Ishod struct {
 	Letve    []string
 	Zapisano []string
+	// His nosi broj datoteka uvoza iz HIS-2000: koliko je upisano,
+	// ostavljeno zatečeno i sporno. Nil za ostale izvore.
+	His *HisDatoteke
+}
+
+// HisDatoteke su datoteke izvoza HIS-2000 koje je posao upisao, ostavio
+// zatečeno, proglasio spornima i preskočio (nije ih se dalo pročitati ili
+// nemaju mjerenja).
+type HisDatoteke struct {
+	Upisano, Ostavljeno, Sporno, Preskoceno int
 }
 
 // Format je jedan vanjski izvor.
@@ -365,10 +375,13 @@ func uveziHIS(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
 	}
 	p := &his2000.Posao{Cilj: cilj, Letva: z.Letva, Izvor: z.Izvor,
 		Probno: z.Probno, Zamijeni: z.Zamijeni, Dnevnik: w}
-	if _, err := p.Uvezi(dat); err != nil {
+	preskoceno, err := p.Uvezi(dat)
+	if err != nil {
 		return Ishod{}, err
 	}
-	return Ishod{Letve: []string{z.Letva}}, nil
+	return Ishod{Letve: []string{z.Letva}, His: &HisDatoteke{
+		Upisano: p.Zapisano, Ostavljeno: p.Ostavljeno, Sporno: p.Sporno, Preskoceno: len(preskoceno),
+	}}, nil
 }
 
 // datotekeHIS čita jednu poslanu datoteku: ZIP se raspakira, a obična

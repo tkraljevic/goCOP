@@ -135,6 +135,20 @@ type RedakIspravka struct {
 // Promjena govori je li redak stvarno mijenja vrijednost.
 func (r RedakIspravka) Promjena() bool { return r.Greska == "" && r.Staro != r.Novo }
 
+// vrijemeIspravka čita vrijeme iz vraćene datoteke istim pravilima kao uvoz
+// niza. Zapis samo s datumom ne govori koji se sat mijenja, pa se odbija.
+func vrijemeIspravka(s string) (time.Time, string) {
+	t, poDanu, ok := procitajVrijeme(s)
+	if !ok {
+		return time.Time{}, "vrijeme nije čitljivo: " + s
+	}
+	if poDanu {
+		return time.Time{}, "vrijeme je samo datum, a ispravak treba i sat: " + s
+	}
+	// izvoz piše zagrebačko vrijeme, pa se tako i čita
+	return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, models.Zagreb).UTC(), ""
+}
+
 // citajIspravke čita vraćenu datoteku i uspoređuje je sa spojenim nizom.
 // Ništa se ne upisuje: vraća se popis onoga što bi se promijenilo, da čovjek
 // vidi prije nego što potvrdi. Excel zna sam prepraviti zarez u točku ili
@@ -183,13 +197,13 @@ func citajIspravke(sadrzaj []byte, postojece map[int64]models.SpojenaVrijednost,
 		if len(r) > iRazlog && iRazlog >= 0 {
 			red.Razlog = strings.TrimSpace(r[iRazlog])
 		}
-		t, err := time.ParseInLocation("2006-01-02 15:04:05", strings.TrimSpace(r[iVrijeme]), models.Zagreb)
-		if err != nil {
-			red.Greska = "vrijeme nije čitljivo: " + r[iVrijeme]
+		kad, greska := vrijemeIspravka(r[iVrijeme])
+		if greska != "" {
+			red.Greska = greska
 			out = append(out, red)
 			continue
 		}
-		red.Kad = t.UTC()
+		red.Kad = kad
 		v, ok := parseBroj(novoTekst)
 		if !ok {
 			red.Greska = "vrijednost nije broj: " + novoTekst
@@ -197,7 +211,7 @@ func citajIspravke(sadrzaj []byte, postojece map[int64]models.SpojenaVrijednost,
 			continue
 		}
 		red.Novo = v
-		staro, ima := postojece[t.UTC().Unix()]
+		staro, ima := postojece[red.Kad.Unix()]
 		if !ima {
 			red.Greska = "tog trenutka nema u arhivi"
 			out = append(out, red)

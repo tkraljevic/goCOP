@@ -25,6 +25,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Sigurnost veze s poslužiteljem
@@ -496,14 +497,147 @@ func NeispravneAdrese(s string) []string {
 	return out
 }
 
+// ocistiNevidljivo miče iz polja adresa nevidljive znakove (BOM, nulti
+// razmak, smjer pisanja), a druge razmake osim novog retka svodi na običan
+// razmak
+func ocistiNevidljivo(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\r':
+			return r
+		case unicode.Is(unicode.Cf, r):
+			return -1
+		case unicode.IsSpace(r):
+			return ' '
+		}
+		return r
+	}, s)
+}
+
+// jeJedanOd javlja je li znak jedan od zadanih
+func jeJedanOd(r rune, znakovi ...rune) bool {
+	return slices.Contains(znakovi, r)
+}
+
+// jeOtvoreni javlja je li znak navodnik koji može otvoriti ime na početku
+// dijela polja
+func jeOtvoreni(r rune) bool {
+	return jeJedanOd(r, '"', '\'', '„', '“', '‘')
+}
+
+// jeZavrsni javlja je li znak završni par navodniku koji je otvorio ime
+func jeZavrsni(otv, r rune) bool {
+	switch otv {
+	case '„', '“':
+		return r == '”' || r == '“'
+	case '‘':
+		return r == '’'
+	}
+	return r == otv
+}
+
+// zavrsavaDio javlja stoji li iza završnog navodnika, možda uz razmake, predah
+// dijela (<, @, zarez, točka-zarez) ili kraj retka. Tako se navodnik u
+// „"Anić, Ana <…>; "Ivić, Ivo" <…>” ne spoji s prvim navodnikom iza
+// točke-zareza, jer iza njega piše ime.
+func zavrsavaDio(znakovi []rune, od int) bool {
+	for ; od < len(znakovi) && (znakovi[od] == ' ' || znakovi[od] == '\t'); od++ {
+	}
+	return od == len(znakovi) || slices.Contains([]rune{'<', '@', ',', ';', '\n', '\r'}, znakovi[od])
+}
+
+// nadjiZavrsni traži završni navodnik u istom retku; -1 kad ga nema ili kad
+// iza njega ne slijedi predah dijela
+func nadjiZavrsni(znakovi []rune, od int) int {
+	otv := znakovi[od]
+	for i := od + 1; i < len(znakovi); i++ {
+		if znakovi[i] == '\n' || znakovi[i] == '\r' {
+			return -1
+		}
+		if jeZavrsni(otv, znakovi[i]) {
+			if zavrsavaDio(znakovi, i+1) {
+				return i
+			}
+			return -1
+		}
+	}
+	return -1
+}
+
+// dijeliAdrese dijeli polje na dijelove po zarezu, točki-zarezu ili novom
+// retku. Zarez ili točka-zarez unutar navodnika koji otvaraju ime na početku
+// dijela i imaju završni par u istom retku ne dijele. Novi redak dijeli uvijek.
+func dijeliAdrese(s string) []string {
+	znakovi := []rune(s)
+	var dijelovi []string
+	od := 0
+	naPocetku := true
+	for i := 0; i < len(znakovi); i++ {
+		r := znakovi[i]
+		if jeJedanOd(r, '\n', '\r') {
+			dijelovi = append(dijelovi, string(znakovi[od:i]))
+			od = i + 1
+			naPocetku = true
+			continue
+		}
+		if naPocetku && jeOtvoreni(r) {
+			if kraj := nadjiZavrsni(znakovi, i); kraj > i {
+				i = kraj
+				naPocetku = false
+				continue
+			}
+		}
+		if jeJedanOd(r, ',', ';') {
+			dijelovi = append(dijelovi, string(znakovi[od:i]))
+			od = i + 1
+			naPocetku = true
+		} else if !jeJedanOd(r, ' ', '\t') {
+			naPocetku = false
+		}
+	}
+	return append(dijelovi, string(znakovi[od:]))
+}
+
+// skiniVanjskeNavodnike skida navodnike ako su na oba kraja adrese; bez njih
+// vraća uklonjeni tekst i je li bilo skinuto
+func skiniVanjskeNavodnike(s string) (string, bool) {
+	bilo := false
+	for {
+		znakovi := []rune(strings.TrimSpace(s))
+		if len(znakovi) < 2 || !jeOtvoreni(znakovi[0]) || !jeZavrsni(znakovi[0], znakovi[len(znakovi)-1]) {
+			return strings.TrimSpace(s), bilo
+		}
+		s = string(znakovi[1 : len(znakovi)-1])
+		bilo = true
+	}
+}
+
+// procitajAdresu čita adresu kakva jest; navodnike oko cijele adrese skida
+// samo ako ih ima na oba kraja i ako tako prođe
+func procitajAdresu(n string) (*mail.Address, error) {
+	a, err := mail.ParseAddress(n)
+	cist, bilo := skiniVanjskeNavodnike(n)
+	if err == nil && !bilo {
+		return a, nil
+	}
+	if bilo {
+		if a2, err2 := mail.ParseAddress(cist); err2 == nil {
+			return a2, nil
+		}
+	}
+	return a, err
+}
+
 // DodatneAdrese čita dodatne primatelje akta. Za razliku od Adrese vraća i
 // sve što nije adresa, i kad nema @, da se akt ne pošalje samo nekima. Između
 // zareza ili točke-zareza smije stajati adresa, ime s adresom
 // („Ana Anić <ana@primjer.hr>”) ili više adresa odvojenih razmakom.
 func DodatneAdrese(s string) (ispravne, krive []string) {
-	for _, dio := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == '\n' || r == '\r' }) {
-		for _, n := range adreseDijela(strings.TrimSpace(dio)) {
-			a, err := mail.ParseAddress(strings.Trim(n, "<>"))
+	for _, dio := range dijeliAdrese(ocistiNevidljivo(s)) {
+		adrese, sporne := adreseDijela(strings.TrimSpace(dio))
+		krive = append(krive, sporne...)
+		for _, n := range adrese {
+			a, err := procitajAdresu(n)
 			if err != nil {
 				krive = append(krive, n)
 			} else if adr := strings.ToLower(a.Address); !slices.Contains(ispravne, adr) {
@@ -515,15 +649,46 @@ func DodatneAdrese(s string) (ispravne, krive []string) {
 }
 
 // adreseDijela vraća adrese iz jednog dijela popisa: bez imena ispred adrese,
-// a više adresa odvojenih razmakom svaku zasebno
-func adreseDijela(dio string) []string {
+// a više adresa odvojenih razmakom svaku zasebno. Krivo je ono što u imenu
+// sliči adresi, a nije ona iz šiljastih zagrada.
+func adreseDijela(dio string) (adrese, krive []string) {
+	if ime, adresa, ima := imeUNavodnicima(dio); ima && strings.Contains(ime, "@") {
+		if drugaAdresa(ime, adresa) {
+			krive = []string{ime}
+		}
+		return []string{adresa}, krive
+	}
 	if i := strings.LastIndex(dio, "<"); i > 0 && strings.HasSuffix(dio, ">") && !strings.Contains(dio[:i], "@") {
-		return append(adreseBezZnaka(dio[:i], dio[i:]), dio[i:])
+		return []string{dio[i:]}, adreseBezZnaka(dio[:i], dio[i:])
 	}
 	if dio == "" || strings.Count(dio, "@") > 1 {
-		return strings.Fields(dio)
+		return strings.Fields(dio), nil
 	}
-	return []string{dio}
+	return []string{dio}, nil
+}
+
+// imeUNavodnicima dijeli „"ime" <adresa>” na ime s navodnicima i adresu sa
+// šiljastim zagradama.
+func imeUNavodnicima(dio string) (ime, adresa string, ima bool) {
+	znakovi := []rune(dio)
+	if len(znakovi) == 0 || !jeOtvoreni(znakovi[0]) {
+		return "", "", false
+	}
+	kraj := nadjiZavrsni(znakovi, 0)
+	if kraj < 0 {
+		return "", "", false
+	}
+	adresa = strings.TrimSpace(string(znakovi[kraj+1:]))
+	ima = strings.HasPrefix(adresa, "<") && strings.HasSuffix(adresa, ">") && strings.Count(adresa, "<") == 1
+	return string(znakovi[:kraj+1]), adresa, ima
+}
+
+// drugaAdresa javlja je li ime uz adresu i samo adresa (jedna riječ sa znakom
+// @), ali drugoga. Program za poštu kao ime zna upisati istu adresu, a dvije
+// različite znače da se ne zna kome pismo ide.
+func drugaAdresa(ime, adresa string) bool {
+	cisto, _ := skiniVanjskeNavodnike(ime)
+	return !strings.Contains(cisto, " ") && !strings.EqualFold(cisto, strings.Trim(adresa, "<> "))
 }
 
 // reAdresaBezZnaka je riječ koja sliči adresi bez znaka @, npr.
@@ -539,7 +704,7 @@ func adreseBezZnaka(ime, adresa string) []string {
 	var out []string
 	adresa = strings.ToLower(strings.Trim(adresa, "<>"))
 	for _, rijec := range strings.Fields(ime) {
-		rijec = strings.Trim(rijec, `"'()<>`)
+		rijec = strings.Trim(rijec, `"'()<>„“”‘’`)
 		mala := strings.ToLower(rijec)
 		ista := strings.HasPrefix(adresa, mala+"@") || strings.HasSuffix(adresa, "@"+mala)
 		if reAdresaBezZnaka.MatchString(rijec) && !ista {

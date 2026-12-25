@@ -4,12 +4,14 @@
 // Otvorenom dozvolom Republike Hrvatske, uz obavezno navođenje DHMZ-a.
 //
 // Svaka datoteka se čuva petnaest minuta; kad DHMZ nije dostupan, vraća se
-// zadnje što je pročitano, s vremenom kad je pročitano.
+// zadnje što je pročitano, s vremenom kad je pročitano. Upozorenja tako vrijede
+// samo šest sati (TrajanjeUpozorenja).
 package dhmz
 
 import (
 	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -33,6 +35,15 @@ const (
 // Trajanje je koliko se pročitana datoteka smatra svježom
 const Trajanje = 15 * time.Minute
 
+// TrajanjeUpozorenja je koliko pročitana upozorenja vrijede kad ih DHMZ više ne
+// daje. DHMZ ih u danu mijenja, a stara isteknu, pa bi poslije izgledalo da
+// upozorenja nema.
+const TrajanjeUpozorenja = 6 * time.Hour
+
+// ErrStaraUpozorenja javlja da su zadnja pročitana upozorenja starija od
+// TrajanjeUpozorenja, a nova se ne daju pročitati.
+var ErrStaraUpozorenja = errors.New("upozorenja DHMZ-a ne daju se pročitati, a zadnja su prestara")
+
 // Zagreb je zona u kojoj DHMZ piše datume
 var Zagreb = func() *time.Location {
 	l, err := time.LoadLocation("Europe/Zagreb")
@@ -46,6 +57,7 @@ var Zagreb = func() *time.Location {
 type Klijent struct {
 	HTTP   *http.Client
 	Adrese map[string]string // test podmeće svoje; ključ je zadana adresa
+	Sada   func() time.Time  // test podmeće svoj sat; prazno je pravi sat
 
 	mu     sync.Mutex
 	zapisi map[string]zapis
@@ -56,13 +68,14 @@ type zapis struct {
 	kad    time.Time
 }
 
-func (k *Klijent) dohvati(ctx context.Context, adresa string) ([]byte, time.Time, error) {
-	k.mu.Lock()
-	z, ima := k.zapisi[adresa]
-	k.mu.Unlock()
-	if ima && time.Since(z.kad) < Trajanje {
-		return z.tijelo, z.kad, nil
+func (k *Klijent) sada() time.Time {
+	if k.Sada != nil {
+		return k.Sada()
 	}
+	return time.Now()
+}
+
+func (k *Klijent) ucitajHTTP(ctx context.Context, adresa string) ([]byte, error) {
 	stvarna := adresa
 	if a, ok := k.Adrese[adresa]; ok {
 		stvarna = a
@@ -71,35 +84,53 @@ func (k *Klijent) dohvati(ctx context.Context, adresa string) ([]byte, time.Time
 	if c == nil {
 		c = &http.Client{Timeout: 8 * time.Second}
 	}
-	tijelo, err := func() ([]byte, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, stvarna, nil)
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("User-Agent", "goCOP")
-		res, err := c.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		defer res.Body.Close()
-		if res.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("%s: %s", stvarna, res.Status)
-		}
-		return io.ReadAll(io.LimitReader(res.Body, 4<<20))
-	}()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, stvarna, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "goCOP")
+	res, err := c.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s: %s", stvarna, res.Status)
+	}
+	return io.ReadAll(io.LimitReader(res.Body, 4<<20))
+}
+
+// dohvatiProcitano čuva u spremniku tek odgovor koji se dao pročitati.
+// Kad DHMZ ne odgovori ili pošalje nečitljiv odgovor (npr. stranicu o
+// održavanju), vraća zadnji dobri zapis i vrijeme kad je bio pročitan.
+func dohvatiProcitano[T any](k *Klijent, ctx context.Context, adresa string, citaj func([]byte) (T, error)) (T, time.Time, error) {
+	k.mu.Lock()
+	z, ima := k.zapisi[adresa]
+	k.mu.Unlock()
+	if ima && k.sada().Sub(z.kad) < Trajanje {
+		v, err := citaj(z.tijelo)
+		return v, z.kad, err
+	}
+	tijelo, err := k.ucitajHTTP(ctx, adresa)
+	var v T
+	if err == nil {
+		v, err = citaj(tijelo)
+	}
 	if err != nil {
 		if ima {
-			return z.tijelo, z.kad, nil // zadnje pročitano, uz vrijeme kad je pročitano
+			stari, serr := citaj(z.tijelo)
+			return stari, z.kad, serr
 		}
-		return nil, time.Time{}, err
+		return v, time.Time{}, err
 	}
+	sad := k.sada()
 	k.mu.Lock()
 	if k.zapisi == nil {
 		k.zapisi = map[string]zapis{}
 	}
-	k.zapisi[adresa] = zapis{tijelo: tijelo, kad: time.Now()}
+	k.zapisi[adresa] = zapis{tijelo: tijelo, kad: sad}
 	k.mu.Unlock()
-	return tijelo, time.Now(), nil
+	return v, sad, nil
 }
 
 // --- trenutno vrijeme -----------------------------------------------------
@@ -124,8 +155,9 @@ type Vrijeme struct {
 }
 
 type xmlVrijeme struct {
-	Datum   string `xml:"DatumTermin>Datum"`
-	Termin  string `xml:"DatumTermin>Termin"`
+	XMLName xml.Name `xml:"Hrvatska"`
+	Datum   string   `xml:"DatumTermin>Datum"`
+	Termin  string   `xml:"DatumTermin>Termin"`
 	Gradovi []struct {
 		Ime     string `xml:"GradIme"`
 		Lat     string `xml:"Lat"`
@@ -155,7 +187,7 @@ func CitajVrijeme(b []byte) (*Vrijeme, error) {
 	v := &Vrijeme{}
 	if d, err := time.ParseInLocation("02.01.2006", strings.TrimSpace(x.Datum), Zagreb); err == nil {
 		h, _ := strconv.Atoi(strings.TrimSpace(x.Termin))
-		v.Termin = d.Add(time.Duration(h) * time.Hour)
+		v.Termin = time.Date(d.Year(), d.Month(), d.Day(), h, 0, 0, 0, Zagreb)
 	}
 	for _, g := range x.Gradovi {
 		lat, lon := broj(g.Lat), broj(g.Lon)
@@ -172,11 +204,16 @@ func CitajVrijeme(b []byte) (*Vrijeme, error) {
 
 // Vrijeme vraća trenutno vrijeme na glavnim postajama.
 func (k *Klijent) Vrijeme(ctx context.Context) (*Vrijeme, error) {
-	b, kad, err := k.dohvati(ctx, AdresaVrijeme)
-	if err != nil {
-		return nil, err
-	}
-	v, err := CitajVrijeme(b)
+	v, kad, err := dohvatiProcitano(k, ctx, AdresaVrijeme, func(b []byte) (*Vrijeme, error) {
+		v, err := CitajVrijeme(b)
+		if err != nil {
+			return nil, err
+		}
+		if len(v.Postaje) == 0 {
+			return nil, fmt.Errorf("odgovor DHMZ-a nema postaja")
+		}
+		return v, nil
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +256,8 @@ type Upozorenje struct {
 }
 
 type xmlCAP struct {
-	Info []struct {
+	XMLName xml.Name `xml:"alert"`
+	Info    []struct {
 		Jezik     string `xml:"language"`
 		Dogadjaj  string `xml:"event"`
 		Onset     string `xml:"onset"`
@@ -278,37 +316,43 @@ func CitajUpozorenja(b []byte) ([]Upozorenje, error) {
 }
 
 // Upozorenja vraća upozorenja za danas i sutra koja još nisu istekla, od
-// najviše razine prema nižoj.
+// najviše razine prema nižoj, i vrijeme najstarijeg čitanja. Kad je zadnje
+// čitanje danas ili sutra prestaro, ta se upozorenja ne vraćaju, a uz ostala i
+// vrijeme čitanja ide ErrStaraUpozorenja.
 func (k *Klijent) Upozorenja(ctx context.Context) ([]Upozorenje, time.Time, error) {
 	var out []Upozorenje
 	var procitano time.Time
-	var zadnja error
+	var zadnja, stara error
+	sada := k.sada()
 	for _, a := range []string{AdresaUpozorenjaDanas, AdresaUpozorenjaSutra} {
-		b, kad, err := k.dohvati(ctx, a)
+		u, kad, err := dohvatiProcitano(k, ctx, a, CitajUpozorenja)
 		if err != nil {
 			zadnja = err
 			continue
 		}
-		u, err := CitajUpozorenja(b)
-		if err != nil {
-			zadnja = err
-			continue
-		}
-		out = append(out, u...)
 		if procitano.IsZero() || kad.Before(procitano) {
 			procitano = kad
 		}
-	}
-	if len(out) == 0 && zadnja != nil {
-		return nil, time.Time{}, zadnja
-	}
-	sada := time.Now()
-	var aktivna []Upozorenje
-	for _, u := range out {
-		if !u.Do.IsZero() && u.Do.Before(sada) {
+		if sada.Sub(kad) > TrajanjeUpozorenja {
+			stara = ErrStaraUpozorenja
 			continue
 		}
-		aktivna = append(aktivna, u)
+		out = append(out, u...)
+	}
+	if stara == nil && len(out) == 0 && zadnja != nil {
+		return nil, time.Time{}, zadnja
+	}
+	return aktivnaUpozorenja(out, sada), procitano, stara
+}
+
+// aktivnaUpozorenja miče istekla upozorenja i slaže ostala od najviše razine
+// prema nižoj, a unutar razine po početku.
+func aktivnaUpozorenja(u []Upozorenje, sada time.Time) []Upozorenje {
+	var aktivna []Upozorenje
+	for _, x := range u {
+		if x.Do.IsZero() || !x.Do.Before(sada) {
+			aktivna = append(aktivna, x)
+		}
 	}
 	sort.SliceStable(aktivna, func(a, b int) bool {
 		if aktivna[a].Razina != aktivna[b].Razina {
@@ -316,7 +360,7 @@ func (k *Klijent) Upozorenja(ctx context.Context) ([]Upozorenje, time.Time, erro
 		}
 		return aktivna[a].Od.Before(aktivna[b].Od)
 	})
-	return aktivna, procitano, nil
+	return aktivna
 }
 
 // --- prognoza po regijama i hidrološki bilten -----------------------------
@@ -329,11 +373,26 @@ type Tekstovi struct {
 	Procitano time.Time
 }
 
+func upisiTekstPolje(t *Tekstovi, ime, v string) {
+	switch ime {
+	case "datum", "datum_upisa":
+		t.Datum = v
+	case "period_prognoze":
+		t.Razdoblje = v
+	case "vrijeme_upisa":
+		t.Datum = strings.TrimSpace(t.Datum + " " + v)
+	default:
+		if v != "" {
+			t.Tekst[ime] = v
+		}
+	}
+}
+
 // citajTekstove čita jednostavan XML: korijen s djecom koja nose tekst
 func citajTekstove(b []byte) (*Tekstovi, error) {
 	t := &Tekstovi{Tekst: map[string]string{}}
 	d := xml.NewDecoder(strings.NewReader(string(b)))
-	dubina, ime := 0, ""
+	dubina, korijen, ime := 0, "", ""
 	var sb strings.Builder
 	for {
 		tok, err := d.Token()
@@ -346,7 +405,9 @@ func citajTekstove(b []byte) (*Tekstovi, error) {
 		switch x := tok.(type) {
 		case xml.StartElement:
 			dubina++
-			if dubina == 2 {
+			if dubina == 1 {
+				korijen = x.Name.Local
+			} else if dubina == 2 {
 				ime = x.Name.Local
 				sb.Reset()
 			}
@@ -356,22 +417,13 @@ func citajTekstove(b []byte) (*Tekstovi, error) {
 			}
 		case xml.EndElement:
 			if dubina == 2 {
-				v := strings.Join(strings.Fields(sb.String()), " ")
-				switch ime {
-				case "datum", "datum_upisa":
-					t.Datum = v
-				case "period_prognoze":
-					t.Razdoblje = v
-				case "vrijeme_upisa":
-					t.Datum = strings.TrimSpace(t.Datum + " " + v)
-				default:
-					if v != "" {
-						t.Tekst[ime] = v
-					}
-				}
+				upisiTekstPolje(t, ime, strings.Join(strings.Fields(sb.String()), " "))
 			}
 			dubina--
 		}
+	}
+	if korijen == "" || strings.EqualFold(korijen, "html") {
+		return nil, fmt.Errorf("odgovor DHMZ-a nije XML tekstova (%q)", korijen)
 	}
 	return t, nil
 }
@@ -379,26 +431,20 @@ func citajTekstove(b []byte) (*Tekstovi, error) {
 // Regije vraća današnju prognozu po regijama (istocna, sredisnja, gorska,
 // sjjadran, istra, dalmacija).
 func (k *Klijent) Regije(ctx context.Context) (*Tekstovi, error) {
-	b, kad, err := k.dohvati(ctx, AdresaRegije)
+	t, kad, err := dohvatiProcitano(k, ctx, AdresaRegije, citajTekstove)
 	if err != nil {
 		return nil, err
 	}
-	t, err := citajTekstove(b)
-	if t != nil {
-		t.Procitano = kad
-	}
-	return t, err
+	t.Procitano = kad
+	return t, nil
 }
 
 // Bilten vraća hidrološki bilten po rijekama (sava, kupa, dunav, mura, drava).
 func (k *Klijent) Bilten(ctx context.Context) (*Tekstovi, error) {
-	b, kad, err := k.dohvati(ctx, AdresaBilten)
+	t, kad, err := dohvatiProcitano(k, ctx, AdresaBilten, citajTekstove)
 	if err != nil {
 		return nil, err
 	}
-	t, err := citajTekstove(b)
-	if t != nil {
-		t.Procitano = kad
-	}
-	return t, err
+	t.Procitano = kad
+	return t, nil
 }

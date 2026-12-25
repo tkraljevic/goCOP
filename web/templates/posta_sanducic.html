@@ -14,6 +14,7 @@
 {{if .NijeUkljuceno}}<div class="alert alert-warning">E-pošta nije uključena: administrator upisuje poslužitelj u <a href="/administracija/posta">Administraciji › E-pošta</a>.</div>{{end}}
 {{if .TrebaLozinku}}<div class="alert alert-warning">Za čitanje sandučića upiši lozinku e-pošte: <a href="/profile/posta">Profil › Lozinka e-pošte</a>. Nakon promjene ili poništenja lozinke računa u goCOP-u spremljena lozinka e-pošte se briše, pa je treba upisati ponovno.</div>{{end}}
 {{if .LozinkaOdbijena}}<div class="alert alert-error">Poslužitelj je odbio tvoju lozinku e-pošte. Ako je promijenjena, <a href="/profile/posta">upiši novu</a>.</div>{{end}}
+{{if .VlastiteMapeNecitljive}}<div class="alert alert-warning">Vlastite mape sandučića sada se ne daju pročitati, pa su prikazane samo ugrađene mape. Tvoje mape nisu obrisane; osvježi stranicu malo kasnije.</div>{{end}}
 
 {{/* Popis po crtežu (21 · Sandučić): na računalu mape lijevo, desno traženje,
      traka radnji nad označenim pismima i pisma kao redci; na tabletu i

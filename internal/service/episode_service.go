@@ -176,14 +176,67 @@ func (s *EpisodeService) dopuniPrag(ctx context.Context, e *models.DefenseEpisod
 		}
 	}
 	sort.Slice(niz, func(i, j int) bool { return niz[i].at.Before(niz[j].at) })
-	for _, o := range niz {
-		f := st.CalculateDefensePhase(o.cm)
-		if f != models.PhaseNormal && f != models.PhaseUnknown {
+	e.ThresholdAt = prijelazPraga(niz, st, e.StartedAt)
+}
+
+// najkraciPrekidVala je najkraći pad ispod praga nakon kojeg novi prijelaz
+// počinje novi val. Voda oko praga titra za centimetar-dva, a dnevni rad
+// elektrana na Dravi zna je na nekoliko sati spustiti ispod njega: to je i
+// dalje isti val, a dva vala dijele dani.
+const najkraciPrekidVala = 24 * time.Hour
+
+// prijelazPraga nalazi trenutak u kojem je vodostaj prešao prag za ovu obranu:
+// početak zadnjeg razdoblja iznad praga koje traje do proglašenja, a ako je
+// voda pri proglašenju bila ispod praga — prvi prijelaz nakon njega. Pad kraći
+// od najkraciPrekidVala razdoblje ne prekida, ni kad je proglašenje usred njega.
+// Niz mora biti poredan po vremenu.
+func prijelazPraga(niz []ocitanje, st models.Station, proglaseno time.Time) *time.Time {
+	poslije := sort.Search(len(niz), func(i int) bool { return niz[i].at.After(proglaseno) })
+	if pocetak := pocetakIznadPraga(niz[:poslije], st, proglaseno); pocetak != nil {
+		return pocetak
+	}
+	for _, o := range niz[poslije:] {
+		if presaoPrag(st, o.cm) {
 			at := o.at
-			e.ThresholdAt = &at
-			return
+			return &at
 		}
 	}
+	return nil
+}
+
+// pocetakIznadPraga vraća prvo očitanje razdoblja iznad praga koje traje do
+// zadanog trenutka, ili nil kad je voda tada već dovoljno dugo ispod praga
+func pocetakIznadPraga(niz []ocitanje, st models.Station, do time.Time) *time.Time {
+	var pocetak, pad *time.Time // pad je prvo očitanje ispod praga nakon zadnjeg iznad
+	for _, o := range niz {
+		at := o.at
+		if !presaoPrag(st, o.cm) {
+			if pad == nil {
+				pad = &at
+			}
+			continue
+		}
+		if pocetak == nil || prekidaVal(pad, at) {
+			pocetak = &at
+		}
+		pad = nil
+	}
+	if prekidaVal(pad, do) {
+		return nil
+	}
+	return pocetak
+}
+
+// prekidaVal javlja je li pad ispod praga do zadanog trenutka trajao dovoljno
+// dugo da prekine val; bez pada (nil) nema ni prekida
+func prekidaVal(pad *time.Time, do time.Time) bool {
+	return pad != nil && do.Sub(*pad) >= najkraciPrekidVala
+}
+
+// presaoPrag javlja je li vodostaj na letvi u nekom stupnju obrane
+func presaoPrag(st models.Station, cm int) bool {
+	f := st.CalculateDefensePhase(cm)
+	return f != models.PhaseNormal && f != models.PhaseUnknown
 }
 
 // prozorPraga je razdoblje u kojem se traži prijelaz praga: od 14 dana prije

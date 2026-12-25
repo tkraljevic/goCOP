@@ -1188,6 +1188,24 @@ func poljaKontakta(u models.User, k posta.Kontakt) []RazlikaKontakta {
 	}
 }
 
+func zahtjevKontakta(x *models.User, polja map[string]string) UpdateUserRequest {
+	req := UpdateUserRequest{ID: x.ID, Username: x.Username, FullName: x.FullName, Title: x.Title, IsGlobalAdmin: x.IsGlobalAdmin, OrgType: x.OrgType, OrgName: x.OrgName,
+		Phone: x.Phone, MobilePhone: x.MobilePhone, ShortPhone: x.ShortPhone, ShortMobile: x.ShortMobile, Email: x.Email, IsActive: x.IsActive,
+		izAdresara: true}
+	for polje, v := range polja {
+		v = strings.TrimSpace(v)
+		switch polje {
+		case "email":
+			req.Email = strings.ToLower(v)
+		case "mobile_phone":
+			req.MobilePhone = posta.FormatirajTelefon(v)
+		case "phone":
+			req.Phone = posta.FormatirajTelefon(v)
+		}
+	}
+	return req
+}
+
 // PrimijeniKontakt upisuje odabrana polja iz adresara u djelatnika. Svoju
 // adresu e-pošte (na nju ide PIN za prijavu izvana) osoba ovdje ne mijenja:
 // to ide s profila, uz trenutnu lozinku (ErrVlastitaAdresaIzAdresara, a ne
@@ -1204,22 +1222,13 @@ func (s *AktService) PrimijeniKontakt(ctx context.Context, perms *models.UserPer
 	if v, ok := polja["email"]; ok && (perms == nil || perms.User.ID == x.ID) && !istaAdresa(v, x.Email) {
 		return ErrVlastitaAdresaIzAdresara
 	}
-	req := UpdateUserRequest{ID: x.ID, Username: x.Username, FullName: x.FullName, Title: x.Title, IsGlobalAdmin: x.IsGlobalAdmin, OrgType: x.OrgType, OrgName: x.OrgName,
-		Phone: x.Phone, MobilePhone: x.MobilePhone, ShortPhone: x.ShortPhone, ShortMobile: x.ShortMobile, Email: x.Email, IsActive: x.IsActive,
-		izAdresara: true}
-	for polje, v := range polja {
-		v = strings.TrimSpace(v)
-		switch polje {
-		case "email":
-			req.Email = strings.ToLower(v)
-		case "mobile_phone":
-			req.MobilePhone = posta.FormatirajTelefon(v)
-		case "phone":
-			req.Phone = posta.FormatirajTelefon(v)
+	if _, err := s.users.UpdateUser(perms, zahtjevKontakta(x, polja)); err != nil {
+		if ime := strings.TrimSpace(x.FullName); ime != "" {
+			return fmt.Errorf("%s: %w", ime, err)
 		}
+		return err
 	}
-	_, err = s.users.UpdateUser(perms, req)
-	return err
+	return nil
 }
 
 // PredlozenaAdresa je adresa koju obrazac pisma nudi dok korisnik tipka

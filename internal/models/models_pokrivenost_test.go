@@ -204,6 +204,25 @@ func TestKoordinateLetveIKarta(t *testing.T) {
 	}
 }
 
+// Kad je broj sekundi 59,5 ili veći, zaokruživanje prelazi na sljedeću minutu
+// ili stupanj i nikad ne ispisuje 60″ ni 60′.
+func TestKoordinateHRBez60Sekundi(t *testing.T) {
+	// 45° 30′ 59,6″ -> 45° 31′ 0″; 18° 59′ 59,7″ -> 19° 0′ 0″
+	lat := 45.0 + 30.0/60.0 + 59.6/3600.0
+	lon := 18.0 + 59.0/60.0 + 59.7/3600.0
+	st := Station{Latitude: broj(lat), Longitude: broj(lon)}
+	if got := st.KoordinateHR(); got != "45° 31′ 0″ S  19° 0′ 0″ I" {
+		t.Errorf("zaokruživanje na 60 sekundi: dobiveno %q", got)
+	}
+	// Negativne koordinate s prijelazom na puni stupanj
+	negLat := -(45.0 + 59.0/60.0 + 59.5/3600.0)
+	negLon := -(18.0 + 30.0/60.0 + 59.5/3600.0)
+	jug := Station{Latitude: broj(negLat), Longitude: broj(negLon)}
+	if got := jug.KoordinateHR(); got != "46° 0′ 0″ J  18° 31′ 0″ Z" {
+		t.Errorf("negativno zaokruživanje: dobiveno %q", got)
+	}
+}
+
 // Ograda vrijedi za svoj izvor i veličinu, i samo za vrijednosti unutar
 // svojih granica (granice nisu uključene).
 func TestOgradaNizaVrijediZa(t *testing.T) {

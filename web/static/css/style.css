@@ -2058,6 +2058,7 @@ textarea {
 .chart .band.emerg { fill: color-mix(in srgb, var(--faza-i-crta) 22%, transparent); }
 .chart .band.crit { fill: color-mix(in srgb, var(--faza-s-crta) 30%, transparent); }
 .chart .thr { stroke-dasharray: 4 3; stroke-width: 1.5; }
+.chart .thr.thr-puna { stroke-dasharray: none; stroke-width: 2; }
 .chart .thr.prep { stroke: var(--faza-p-crta); }
 .chart .thr.regular { stroke: var(--faza-r-crta); }
 .chart .thr.emerg { stroke: var(--faza-i-crta); }
@@ -2276,7 +2277,28 @@ textarea {
 .graf-niza .tick { font-size: 15px; }
 .graf-niza .thr-label { font-size: 15px; }
 .graf-niza .line { stroke-width: 2.5; }
+.graf-niza .osamljena { fill: var(--primary); }
 .graf-niza .grid { stroke-opacity: 0.55; }
+.chart .grid-v, .graf-niza .grid-v { stroke-dasharray: 3 3; stroke-opacity: 0.35; }
+.graf-niza .tick-dan { fill: var(--text); }
+.graf-niza .tick-tjedan { font-size: 13px; fill: var(--text-secondary); }
+.graf-niza .tick-danas { font-weight: 700; fill: var(--text); }
+.graf-niza .zadnje-crta { stroke: var(--text-secondary); stroke-width: 1.5; stroke-opacity: 0.75; }
+.graf-niza .zadnje-natpis { font-size: 14px; fill: var(--text-secondary); font-family: inherit; }
+.graf-niza .zadnje-tocka { fill: var(--primary); stroke: var(--surface); stroke-width: 2.5; }
+.graf-niza .zadnje-vrijednost { font-size: 15px; font-weight: 700; fill: var(--text); font-family: inherit; }
+.graf-niza .prognoza-tocka { fill: var(--faza-i-crta); stroke: var(--surface); stroke-width: 2.5; }
+.graf-niza .prognoza-vrijednost { font-size: 15px; font-weight: 700; fill: var(--text); font-family: inherit; }
+/* Obrub u boji podloge (radi u svijetloj i tamnoj temi) da se brojke i nazivi
+   pragova čitaju i kad ih presiječe crta ili mreža. */
+.graf-niza .thr-label,
+.graf-niza .zadnje-vrijednost,
+.graf-niza .prognoza-vrijednost {
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
 /* Zadani stil preglednika za [hidden] vrijedi samo za HTML elemente, pa
    skriveni pokazivač u SVG-u ostaje nacrtan — vodilja na x=0 i biljeg u
    gornjem lijevom kutu. Ovdje mu se to kaže izrijekom. */
@@ -2305,11 +2327,41 @@ textarea {
   .graf-siroki { display: none; }
   .graf-uski { display: block; }
 }
+/* Na stranici letve (uz popis letava) i u kartici prognoze oblik grafa i
+   presjeka korita bira se po širini same ploče, ne zaslona: do 800 px uski
+   oblik (najviše 640 px širok), iznad toga široki. Pravilo po širini zaslona
+   iznad ostaje za ostale stranice i preglednike bez @container. */
+@supports (container-type: inline-size) {
+  .letva-ploca,
+  .prog-graf-prostor { container-type: inline-size; }
+  @container (max-width: 800px) {
+    .letva-ploca:has(.graf-uski) .graf-siroki,
+    .prog-graf-prostor:has(.graf-uski) .graf-siroki { display: none; }
+    .letva-ploca .graf-uski,
+    .prog-graf-prostor .graf-uski { display: block; max-width: 640px; }
+  }
+  @container (min-width: 801px) {
+    .letva-ploca .graf-siroki,
+    .prog-graf-prostor .graf-siroki { display: block; }
+    .letva-ploca .graf-uski,
+    .prog-graf-prostor .graf-uski { display: none; }
+  }
+}
 .graf-uski .tick { font-size: 20px; }
+.graf-uski .tick-dan { font-size: 17px; }
+.graf-uski .tick-tjedan { font-size: 14px; }
 .graf-uski .thr-label { font-size: 19px; }
+.graf-uski .thr.thr-puna { stroke-width: 2.5; }
 .graf-uski .line { stroke-width: 3.5; }
+.graf-uski .prognoza-crta { stroke-width: 3.5; }
 .graf-uski .grid { stroke-width: 1.5; }
 .graf-uski .biljeg { r: 8; }
+.graf-uski .zadnje-natpis { font-size: 18px; }
+.graf-uski .zadnje-vrijednost { font-size: 19px; }
+.graf-uski .prognoza-vrijednost { font-size: 18px; }
+.graf-uski .thr-label,
+.graf-uski .zadnje-vrijednost,
+.graf-uski .prognoza-vrijednost { stroke-width: 5px; }
 
 /* Tablica koja se ne može pročitati bez vodoravnog listanja razlaže se u
    kartice: svaki redak postaje blok, a naslov stupca ide uz vrijednost.
@@ -5071,15 +5123,21 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .chart .prognoza-pojas,
 .graf-niza .prognoza-pojas { fill: var(--faza-i-crta); fill-opacity: 0.14; stroke: none; }
 .chart .prognoza-crta,
-.graf-niza .prognoza-crta { fill: none; stroke: var(--faza-i-crta); stroke-width: 2;
+.graf-niza .prognoza-crta { fill: none; stroke: var(--faza-i-crta); stroke-width: 2.5;
   stroke-linejoin: round; stroke-linecap: round; }
+.graf-legenda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 6px 0 2px; font-size: 0.8125rem; color: var(--text-secondary); }
+.graf-legenda > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.graf-uzorak-mjereno { display: inline-block; width: 16px; height: 3px; border-radius: 2px; background: var(--primary); }
+.graf-uzorak-prognoza { display: inline-block; width: 16px; height: 3px; border-radius: 2px; background: var(--faza-i-crta); }
+.graf-uzorak-raspon { display: inline-block; width: 16px; height: 10px; border-radius: 2px; background: var(--faza-i-crta); opacity: 0.22; }
 .graf-natpis { margin: 4px 0 0; font-size: 0.82rem; color: var(--text-muted); }
 
 /* Pokazivač nad prognozom: ista oznaka drugom bojom, da se mjereno i računato
    ne pomiješaju ni kad se gleda jedna jedina točka. */
 .graf-niza .biljeg.prognoza { fill: var(--faza-i-crta); }
 .graf-niza .vodilja.prognoza { stroke: var(--faza-i-crta); }
-.graf-oblacic .ura { display: block; font-variant-numeric: tabular-nums; }
+.graf-oblacic .ura,
+.graf-oblacic .uz-ocitanje { display: block; font-variant-numeric: tabular-nums; }
 .graf-oblacic .znak { display: block; margin-top: 2px; font-size: 0.72rem;
   text-transform: uppercase; letter-spacing: 0.04em; color: var(--faza-i-crta); }
 
@@ -5188,6 +5246,12 @@ table.akt-poveznice { margin-top: 0.75rem; }
 .prog-termin.dan-moguce-crit { border-color: var(--faza-s-crta); }
 .prog-tudji-sektor { font-weight: 500; color: var(--md-sys-color-on-surface, var(--text)); }
 .prog-povuci { display: none; margin: 8px 0 0; font-size: 0.75rem; color: var(--text-muted); }
+.prog-graf-okvir { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--md-sys-color-outline-variant, var(--border)); }
+.btn.btn-sm.btn-link.prog-graf-gumb { border: 0; padding-inline: 0; }
+.prog-graf-prostor { margin-top: 8px; }
+.prog-graf-prostor .graf-niza { border: 0; box-shadow: none; background: none; }
+.prog-graf-poruka { margin: 8px 0 0; font-size: 0.875rem; color: var(--text-muted); }
+.prog-graf-greska { color: var(--danger); }
 /* Mobitel: termini u jednom redu, oko četiri vidljiva, ostali povlačenjem */
 @media (max-width: 599px) {
   .prog-kartica { padding: 14px; }
@@ -5365,7 +5429,7 @@ table.akt-poveznice { margin-top: 0.75rem; }
   .uzd-profil.uzd-puni-zaslon .uzd-legenda, .uzd-profil:fullscreen .uzd-legenda, .uzd-profil:-webkit-full-screen .uzd-legenda { display: none; }
 }
 body.uzd-puni-zaslon-otvoren { overflow: hidden; }
-@media print { .uzd-gumbi, .uzd-termini, .uzd-redak { display: none; } }
+@media print { .uzd-gumbi, .uzd-termini, .uzd-redak, .prog-graf-gumb, .prog-graf-prostor .letva-razdoblje { display: none; } .prog-graf-okvir:has(> .prog-graf-prostor[hidden]) { display: none; } }
 .uzd-oblacic { position: absolute; z-index: 3; background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
   box-shadow: var(--shadow); padding: 0.4rem 0.6rem; font-size: 0.8rem; line-height: 1.55; pointer-events: none; white-space: nowrap; }
 .uzd-prag { fill: none; stroke-width: 1.5; stroke-dasharray: 4 3; }
@@ -7407,8 +7471,8 @@ html.izbornik-uski .nav-dno { border-top: 0; padding-top: 0; }
     right: 0;
     bottom: 0;
     height: var(--donja-visina);
-    padding: 0.75rem 0.5rem 1rem;
-    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    padding: 0.5rem 0.5rem 0.875rem;
+    padding-bottom: max(0.875rem, env(safe-area-inset-bottom));
     background: var(--bg-subtle);
     border-top: 1px solid var(--border);
     z-index: 40;
@@ -7432,7 +7496,7 @@ html.izbornik-uski .nav-dno { border-top: 0; padding-top: 0; }
   .donja-stavka .icon { width: 24px; height: 24px; padding: 4px 20px; border-radius: 999px; box-sizing: content-box; }
   .donja-stavka.active { color: var(--text); }
   .donja-stavka.active .icon { background: var(--md-sys-color-ploha-odabrano); }
-  .donja-stavka span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .donja-stavka span { max-width: 100%; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 /* Bez skripte (html bez razreda js, koji daje js/tema.js) izbornik na

@@ -127,13 +127,13 @@
   <h3>Kota nule vodomjera</h3>
   <div class="form-row">
     <div class="form-group">
-      <label class="form-label" for="zero_datum_new">Kota „0“ — HVRS71 (m)</label>
+      <label class="form-label" for="zero_datum_new">Kota „0“ — {{if .Station.ZeroDatumNewSystem}}{{.Station.ZeroDatumNewSystem}}{{else}}HVRS71{{end}} (m)</label>
       <input type="text" inputmode="decimal" id="zero_datum_new" name="zero_datum_new" data-broj="broj" class="form-control"
              value="{{if .Station.ZeroDatumNew}}{{unosD .Station.ZeroDatumNew 3}}{{end}}" placeholder="81,250">
       <div class="form-help">Ne preračunava se iz stare kote.</div>
     </div>
     <div class="form-group">
-      <label class="form-label" for="zero_datum">Kota „0“ — Trst (m)</label>
+      <label class="form-label" for="zero_datum">Kota „0“ — {{if and .Station.ZeroDatumSystem (ne .Station.ZeroDatumSystem "TRST")}}{{.Station.ZeroDatumSystem}}{{else}}Trst{{end}} (m)</label>
       <input type="text" inputmode="decimal" id="zero_datum" name="zero_datum" data-broj="broj" class="form-control"
              value="{{if .Station.ZeroDatum}}{{unosD .Station.ZeroDatum 3}}{{end}}" placeholder="81,500">
     </div>

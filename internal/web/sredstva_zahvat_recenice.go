@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,12 +21,26 @@ var oblikMnozina = map[string]string{
 	models.OblikNeispravno:  "neispravnih",
 }
 
+// obliciZaRecenicu su oblici vrste u redoslijedu kataloga, dopunjeni ostalim
+// oblicima koji imaju količinu (npr. neispravno)
+func obliciZaRecenicu(sv models.StanjeVrste) []string {
+	oblici := slices.Clone(sv.Vrsta.SviOblici())
+	var ostali []string
+	for o, k := range sv.PoOblicima {
+		if k != 0 && !slices.Contains(oblici, o) {
+			ostali = append(ostali, o)
+		}
+	}
+	slices.Sort(ostali)
+	return append(oblici, ostali...)
+}
+
 // stanjeZaRecenicu je stanje vrste za rečenicu ispod količine: „1 400
 // napunjenih i 263 550 praznih” za vrstu s oblicima, „12 kom” bez njih, a
 // prazno kad ničega nema
 func stanjeZaRecenicu(sv models.StanjeVrste) string {
 	var dijelovi []string
-	for _, o := range sv.Vrsta.SviOblici() {
+	for _, o := range obliciZaRecenicu(sv) {
 		k := sv.PoOblicima[o]
 		if k == 0 {
 			continue

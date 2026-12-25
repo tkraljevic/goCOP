@@ -100,10 +100,12 @@ type SlivoviPageData struct {
 	LetveJSON   template.JS
 
 	// obrazac
-	Tocka   models.Kisomjer
-	Slivovi []models.Sliv
-	Letve   []models.Station // za izbor letve uz koju stvarni kišomjer stoji
-	IsEdit  bool
+	Tocka         models.Kisomjer
+	Slivovi       []models.Sliv
+	Letve         []models.Station // za izbor letve uz koju stvarni kišomjer stoji
+	SlivoviGreska string           // poruka kad popis međuslivova nije pročitan
+	LetveGreska   string           // poruka kad popis letava nije pročitan
+	IsEdit        bool
 }
 
 // kisomjerNaKarti je točka kako je karta prima
@@ -259,11 +261,18 @@ func (h *SlivoviHandler) imenaLetvi(r *http.Request) map[string]string {
 // sveLetve je popis letvi za izbor u obrascu kišomjera; bez popisa izbor
 // ostaje prazan.
 func (h *SlivoviHandler) sveLetve(r *http.Request) []models.Station {
-	if h.stations == nil {
+	letve, err := h.sveLetveIliGreska(r)
+	if err != nil {
 		return nil
 	}
-	letve, _ := h.stations.ListStations(r.Context(), "", "", "", false) // greška = prazan izbor, obrazac i dalje radi
 	return letve
+}
+
+func (h *SlivoviHandler) sveLetveIliGreska(r *http.Request) ([]models.Station, error) {
+	if h.stations == nil {
+		return nil, nil
+	}
+	return h.stations.ListStations(r.Context(), "", "", "", false)
 }
 
 // vrstaZaKartu: zapis bez vrste je izvedena točka
@@ -391,8 +400,6 @@ func (h *SlivoviHandler) ShowKisomjerForm(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Registar kišomjera nije uključen", http.StatusServiceUnavailable)
 		return
 	}
-	data.Slivovi, _ = svc.ListSlivovi(r.Context())
-	data.Letve = h.sveLetve(r)
 	data.Tocka.Aktivan = true
 	if code := r.PathValue("code"); code != "" {
 		t, err := svc.GetKisomjer(r.Context(), code)
@@ -414,9 +421,57 @@ func (h *SlivoviHandler) ShowKisomjerForm(w http.ResponseWriter, r *http.Request
 			data.Tocka.Vrsta = models.KisomjerStvarni
 		}
 	}
+	h.popuniIzboreObrasca(r, svc, &data)
 	if err := h.tmpl("kisomjer_form.html").ExecuteTemplate(w, "kisomjer_form.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// popuniIzboreObrasca puni padajuće izbore međuslivova i letava i čuva već
+// upisane vrijednosti kad se popis ne da pročitati.
+func (h *SlivoviHandler) popuniIzboreObrasca(r *http.Request, svc *service.KisomjerService, data *SlivoviPageData) {
+	slivovi, err := svc.ListSlivovi(r.Context())
+	if err != nil {
+		data.SlivoviGreska = porukaGreskePopisa("međuslivova", data.Tocka.Sliv != "")
+	}
+	data.Slivovi = zadrziSliv(slivovi, data.Tocka.Sliv)
+
+	letve, err := h.sveLetveIliGreska(r)
+	if err != nil {
+		data.LetveGreska = porukaGreskePopisa("letava", data.Tocka.Letva != "")
+	}
+	data.Letve = zadrziLetvu(letve, data.Tocka.Letva)
+}
+
+func porukaGreskePopisa(sto string, imaUpisano bool) string {
+	if imaUpisano {
+		return "Popis " + sto + " sada se ne može pročitati; već upisana vrijednost ostaje u izboru."
+	}
+	return "Popis " + sto + " sada se ne može pročitati."
+}
+
+func zadrziSliv(slivovi []models.Sliv, oznaka string) []models.Sliv {
+	if oznaka == "" {
+		return slivovi
+	}
+	for _, s := range slivovi {
+		if s.Oznaka == oznaka {
+			return slivovi
+		}
+	}
+	return append(slivovi, models.Sliv{Oznaka: oznaka})
+}
+
+func zadrziLetvu(letve []models.Station, sifra string) []models.Station {
+	if sifra == "" {
+		return letve
+	}
+	for _, l := range letve {
+		if l.Code == sifra {
+			return letve
+		}
+	}
+	return append(letve, models.Station{Code: sifra, Name: sifra})
 }
 
 // kisomjerIzZahtjeva čita točku iz JSON tijela ili običnog obrasca

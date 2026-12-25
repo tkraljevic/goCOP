@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"gocop/internal/arhiva"
+	"gocop/internal/models"
 )
 
 // Vrata arhive: datoteka bilo kakvog oblika ulazi, kanonski CSV izlazi.
@@ -279,18 +280,18 @@ var oblici = []struct {
 	{"2006-01-02 15:04", false},
 	{"2006-01-02T15:04", false},
 	{"2006-01-02", true},
-	{"02.01.2006. 15:04:05", false},
-	{"02.01.2006 15:04:05", false},
-	{"02.01.2006. 15:04", false},
-	{"02.01.2006 15:04", false},
-	{"02.01.2006.", true},
-	{"02.01.2006", true},
-	{"2.1.2006. 15:04", false},
+	// Dan, mjesec i sat čitaju se s nulom ispred i bez nje, jer Excel nulu
+	// pri spremanju zna izostaviti. Iza točke razmaka nema: makne ga
+	// skupiRazmake, i u „14. 6. 2013. 6:00” i u zapisu HIS2000 " 1. 1.2002  0"
+	// (sat bez minuta).
+	{"2.1.2006.15:04:05", false},
+	{"2.1.2006 15:04:05", false},
+	{"2.1.2006.15:04", false},
+	{"2.1.2006 15:04", false},
+	{"2.1.2006.15", false},
+	{"2.1.2006 15", false},
 	{"2.1.2006.", true},
 	{"2.1.2006", true},
-	// HIS2000 daje sat bez minuta, a dan i mjesec poravnava razmacima:
-	// " 1. 1.2002  0". Razmaci se prije čitanja skupe u jedan.
-	{"2.1.2006 15", false},
 	{"2006-01-02 15", false},
 }
 
@@ -358,53 +359,172 @@ type UvozNiza struct {
 	Nacin string
 }
 
+// zapisVremena govori što se iz jedne ćelije vremena zna o satu.
+type zapisVremena int
+
+const (
+	necitljivoVrijeme zapisVremena = iota
+	saSatom
+	datumBezSata  // datum napisan kao tekst: uvijek dan
+	cijeliExcelov // cijeli Excelov broj: dan ili ponoć, iz ćelije se ne vidi
+)
+
+// vrstaZapisa čita što ćelija vremena kaže o satu. Excel ponoć zapisuje kao
+// cijeli broj isto kao datum bez sata, pa se samo za taj zapis ne zna.
+func vrstaZapisa(s string) zapisVremena {
+	_, poDanu, ok := procitajVrijeme(s)
+	if !ok {
+		return necitljivoVrijeme
+	}
+	if !poDanu {
+		return saSatom
+	}
+	if _, jeBroj := procitajBroj(s); jeBroj {
+		return cijeliExcelov
+	}
+	return datumBezSata
+}
+
+// viseDanaNegoSati javlja ima li među retcima s vrijednošću više dana nego
+// sati; cijeli Excelov broj ovdje je dan. Redak bez vrijednosti (npr. datum
+// ispisa na dnu tablice) nije mjerenje, pa o nizu ne govori ništa.
+func viseDanaNegoSati(tijelo [][]string, u UvozNiza) bool {
+	dana, sati := 0, 0
+	for _, r := range tijelo {
+		if _, ima := procitajBroj(celija(r, u.StupacVrijednost)); !ima {
+			continue
+		}
+		switch vrstaZapisa(celija(r, u.StupacVrijeme)) {
+		case saSatom:
+			sati++
+		case datumBezSata, cijeliExcelov:
+			dana++
+		}
+	}
+	return dana > sati
+}
+
+// cijeliBrojJeDan odlučuje što u ovom nizu znači cijeli Excelov broj, dan ili
+// ponoć: kaže odabrana vrsta, a kad je nema ili ne govori o satu, većina redaka.
+func cijeliBrojJeDan(tijelo [][]string, u UvozNiza) bool {
+	switch u.Vrsta {
+	case "satni":
+		return false
+	case "srednjak", "jutarnji", "dnevni":
+		return true
+	}
+	return viseDanaNegoSati(tijelo, u)
+}
+
+// predlozenaVrsta je vrsta koju pregled nudi dok je osoba ne odabere.
+func predlozenaVrsta(tijelo [][]string, u UvozNiza) string {
+	if viseDanaNegoSati(tijelo, u) {
+		return "dnevni"
+	}
+	return "satni"
+}
+
+// citacRetka pretvara jedan redak tablice u očitanje. O danu ili satu odlučuje
+// svaki redak za sebe, pa jedno izvanredno očitanje sa satom u dnevnom nizu ne
+// mijenja ostale retke.
+type citacRetka struct {
+	u           UvozNiza
+	zona        *time.Location
+	cijeliJeDan bool
+}
+
+func noviCitacRetka(tijelo [][]string, u UvozNiza) (citacRetka, error) {
+	c := citacRetka{u: u, zona: time.UTC, cijeliJeDan: cijeliBrojJeDan(tijelo, u)}
+	if u.Zona == "" || u.Zona == "UTC" {
+		return c, nil
+	}
+	l, err := time.LoadLocation(u.Zona)
+	if err != nil {
+		return c, fmt.Errorf("zona %q: %w", u.Zona, err)
+	}
+	c.zona = l
+	return c, nil
+}
+
+// vrijeme čita trenutak retka i javlja je li to dan bez sata. Dan je dan bez
+// obzira na zonu; sat se čita u zoni izvora.
+func (c citacRetka) vrijeme(s string) (t time.Time, poDanu, ok bool) {
+	t, _, ok = procitajVrijeme(s)
+	if !ok {
+		return time.Time{}, false, false
+	}
+	vrsta := vrstaZapisa(s)
+	if vrsta == datumBezSata || (vrsta == cijeliExcelov && c.cijeliJeDan) {
+		return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC), true, true
+	}
+	return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, c.zona).UTC(), false, true
+}
+
+// redak vraća očitanje; ima je laž kad ga nema. Prazan redak i vrijeme bez
+// vrijednosti nisu greška, a redak koji se ne da pročitati jest.
+func (c citacRetka) redak(r []string) (rd arhiva.Redak, ima, greska bool) {
+	sv, sb := celija(r, c.u.StupacVrijeme), celija(r, c.u.StupacVrijednost)
+	if sv == "" && sb == "" {
+		return rd, false, false
+	}
+	t, poDanu, ok := c.vrijeme(sv)
+	if !ok {
+		return rd, false, true
+	}
+	if sb == "" {
+		return rd, false, false
+	}
+	v, ok := procitajBroj(sb)
+	if !ok || !arhiva.MogucaVrijednost(c.u.Velicina, v) {
+		return rd, false, true
+	}
+	return arhiva.Redak{Vrijeme: t, PoDanu: poDanu, Vrijednost: v}, true, false
+}
+
 // pretvori pretvara pročitane retke u ono što se upisuje, i javlja što je
 // preskočeno. Prazan redak nije greška — izvoz zna imati rep; redak koji se ne
-// da pročitati jest, i broji se.
+// da pročitati jest, i broji se. Ponovljeni trenutak isto se broji.
 func pretvori(tijelo [][]string, u UvozNiza) (redci []arhiva.Redak, preskoceno int, err error) {
-	zona := time.UTC
-	if u.Zona != "" && u.Zona != "UTC" {
-		l, e := time.LoadLocation(u.Zona)
-		if e != nil {
-			return nil, 0, fmt.Errorf("zona %q: %w", u.Zona, e)
-		}
-		zona = l
+	c, err := noviCitacRetka(tijelo, u)
+	if err != nil {
+		return nil, 0, err
 	}
 	vidjeno := map[int64]bool{}
 	for _, r := range tijelo {
-		sv, sb := celija(r, u.StupacVrijeme), celija(r, u.StupacVrijednost)
-		if sv == "" && sb == "" {
-			continue
-		}
-		t, poDanu, ok := procitajVrijeme(sv)
-		if !ok {
+		rd, ima, greska := c.redak(r)
+		if greska || (ima && vidjeno[rd.Vrijeme.Unix()]) {
 			preskoceno++
 			continue
 		}
-		if sb == "" {
-			continue // vrijeme bez vrijednosti: mjerenja nema, nije greška
-		}
-		v, ok := procitajBroj(sb)
-		if !ok {
-			preskoceno++
+		if !ima {
 			continue
 		}
-		if !arhiva.MogucaVrijednost(u.Velicina, v) {
-			preskoceno++
-			continue
-		}
-		if poDanu {
-			// Dan je dan bez obzira na zonu; sat se čita u zoni izvora.
-			t = time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
-		} else {
-			t = time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, zona).UTC()
-		}
-		if vidjeno[t.Unix()] {
-			preskoceno++
-			continue
-		}
-		vidjeno[t.Unix()] = true
-		redci = append(redci, arhiva.Redak{Vrijeme: t, PoDanu: poDanu, Vrijednost: v})
+		vidjeno[rd.Vrijeme.Unix()] = true
+		redci = append(redci, rd)
 	}
 	return redci, preskoceno, nil
+}
+
+// opisVrijednosti kaže jesu li pročitane vrijednosti dnevne ili satne, a kad
+// ih ima i jednih i drugih, koliko je kojih.
+func opisVrijednosti(redci []arhiva.Redak) string {
+	dnevnih := 0
+	for _, r := range redci {
+		if r.PoDanu {
+			dnevnih++
+		}
+	}
+	satnih := len(redci) - dnevnih
+	switch {
+	case len(redci) == 0:
+		return ""
+	case satnih == 0:
+		return "dnevne vrijednosti"
+	case dnevnih == 0:
+		return "satne vrijednosti"
+	}
+	return fmt.Sprintf("%s %s i %s %s %s",
+		brojHR(dnevnih), models.UzBrojHR(dnevnih, "dnevna", "dnevne", "dnevnih"),
+		brojHR(satnih), models.UzBrojHR(satnih, "satna", "satne", "satnih"),
+		models.UzBrojHR(satnih, "vrijednost", "vrijednosti", "vrijednosti"))
 }

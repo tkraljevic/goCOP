@@ -47,10 +47,10 @@ func (e EHYD) Ocitanja(ctx context.Context, adresa string) ([]Redak, error) {
 type ehydDokument struct {
 	Features []struct {
 		Properties struct {
-			Vrijednost float64 `json:"wert"`
-			Jedinica   string  `json:"einheit"`
-			Vrijeme    string  `json:"zeitpunkt"`
-			Parametar  string  `json:"parameter"`
+			Vrijednost json.RawMessage `json:"wert"`
+			Jedinica   string          `json:"einheit"`
+			Vrijeme    string          `json:"zeitpunkt"`
+			Parametar  string          `json:"parameter"`
 		} `json:"properties"`
 	} `json:"features"`
 }
@@ -68,18 +68,29 @@ func CitajEHYD(b []byte) ([]Redak, error) {
 	if err != nil {
 		return nil, fmt.Errorf("eHYD ima nepoznato vrijeme %q", p.Vrijeme)
 	}
+	vrijednost, ok := opcionalniBroj(p.Vrijednost)
+	if !ok {
+		return nil, nil
+	}
 	r := Redak{Kad: kad.UTC()}
-	parametar := strings.ToUpper(strings.TrimSpace(p.Parametar))
-	jedinica := strings.ToLower(strings.TrimSpace(p.Jedinica))
-	switch {
-	case parametar == "Q" && strings.Contains(jedinica, "m³/s"):
-		r.FlowM3s = floatPtr(p.Vrijednost)
-	case (parametar == "W" || parametar == "H") && jedinica == "cm":
-		r.LevelCm = intPtr(int(p.Vrijednost))
-	case (parametar == "T" || parametar == "TW") && strings.Contains(jedinica, "°c"):
-		r.TempC = floatPtr(p.Vrijednost)
-	default:
-		return nil, fmt.Errorf("eHYD parametar %q u jedinici %q još nije podržan", p.Parametar, p.Jedinica)
+	if err := upisiVrijednostEHYD(&r, p.Parametar, p.Jedinica, vrijednost); err != nil {
+		return nil, err
 	}
 	return []Redak{r}, nil
+}
+
+func upisiVrijednostEHYD(r *Redak, parametar, jedinica string, v float64) error {
+	p := strings.ToUpper(strings.TrimSpace(parametar))
+	j := strings.ToLower(strings.TrimSpace(jedinica))
+	switch {
+	case p == "Q" && strings.Contains(j, "m³/s"):
+		r.FlowM3s = floatPtr(v)
+	case (p == "W" || p == "H") && j == "cm":
+		r.LevelCm = intPtr(int(v))
+	case (p == "T" || p == "TW") && strings.Contains(j, "°c"):
+		r.TempC = floatPtr(v)
+	default:
+		return fmt.Errorf("eHYD parametar %q u jedinici %q još nije podržan", parametar, jedinica)
+	}
+	return nil
 }

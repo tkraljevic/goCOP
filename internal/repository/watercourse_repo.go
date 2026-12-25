@@ -24,11 +24,37 @@ func NewWatercourseRepository(db *sql.DB, rec *ledger.Recorder) *WatercourseRepo
 	return &WatercourseRepository{db: db, rec: rec}
 }
 
-const watercourseColumns = `
+const (
+	// dioniceVodeCTE jednom po upitu raščlanjuje poddionice svih dionica u
+	// jedinstvene parove (dionica, voda), da se JSON ne čita iznova za svaku vodu.
+	dioniceVodeCTE = `WITH dionice_vode AS MATERIALIZED (
+		SELECT code AS section_code, watercourse_code
+		FROM sections
+		WHERE watercourse_code <> ''
+		UNION
+		SELECT s.code AS section_code, json_extract(p.value, '$.watercourse_code') AS watercourse_code
+		FROM sections s, json_each(CASE WHEN json_valid(s.parts) THEN s.parts ELSE '[]' END) p
+		WHERE COALESCE(json_extract(p.value, '$.watercourse_code'), '') <> ''
+	)`
+	// dionicaImaVoduW i dionicaImaVoduParam traže vodu po svim poddionicama
+	// dionice za upite nad jednom vodom.
+	dionicaImaVoduW = `(s.watercourse_code = w.code OR EXISTS (
+		SELECT 1 FROM json_each(CASE WHEN json_valid(s.parts) THEN s.parts ELSE '[]' END) p
+		WHERE json_extract(p.value, '$.watercourse_code') = w.code
+	))`
+	dionicaImaVoduParam = `(s.watercourse_code = ? OR EXISTS (
+		SELECT 1 FROM json_each(CASE WHEN json_valid(s.parts) THEN s.parts ELSE '[]' END) p
+		WHERE json_extract(p.value, '$.watercourse_code') = ?
+	))`
+)
+
+const watercourseBaseColumns = `
 	w.code, w.official_name, w.name, w.kind, w.category, w.subcategory, w.red, w.wiki_slug, w.origin,
 	w.length_km, w.basin_km2, w.avg_flow_m3s, w.source, w.mouth, w.flows_into, w.notes,
-	COALESCE(w.geometry, ''), w.extra_station_ids,
-	(SELECT COUNT(*) FROM sections s WHERE s.watercourse_code = w.code),
+	COALESCE(w.geometry, ''), w.extra_station_ids`
+
+const watercourseColumns = watercourseBaseColumns + `,
+	(SELECT COUNT(*) FROM sections s WHERE ` + dionicaImaVoduW + `),
 	(SELECT COUNT(*) FROM stations st WHERE st.watercourse_code = w.code)
 `
 
@@ -62,7 +88,20 @@ func scanWatercourse(scanner interface{ Scan(...any) error }) (models.Watercours
 // ListWatercourses vraća registar vodnih tijela uz filtre.
 // onlyUsed ograničava popis na vode koje imaju dionicu ili postaju.
 func (r *WatercourseRepository) ListWatercourses(ctx context.Context, search, category string, onlyUsed bool) ([]models.Watercourse, error) {
-	query := `SELECT ` + watercourseColumns + ` FROM watercourses w WHERE 1=1`
+	query := dioniceVodeCTE + `,
+	brojevi_dionica AS (
+		SELECT watercourse_code, COUNT(*) AS cnt FROM dionice_vode GROUP BY watercourse_code
+	),
+	brojevi_letvi AS (
+		SELECT watercourse_code, COUNT(*) AS cnt FROM stations WHERE watercourse_code <> '' GROUP BY watercourse_code
+	)
+	SELECT ` + watercourseBaseColumns + `,
+		COALESCE(bd.cnt, 0),
+		COALESCE(bl.cnt, 0)
+	FROM watercourses w
+	LEFT JOIN brojevi_dionica bd ON bd.watercourse_code = w.code
+	LEFT JOIN brojevi_letvi bl ON bl.watercourse_code = w.code
+	WHERE 1=1`
 	var args []any
 
 	if term := strings.TrimSpace(search); term != "" {
@@ -79,10 +118,7 @@ func (r *WatercourseRepository) ListWatercourses(ctx context.Context, search, ca
 		}
 	}
 	if onlyUsed {
-		query += ` AND (
-			EXISTS (SELECT 1 FROM sections s WHERE s.watercourse_code = w.code)
-			OR EXISTS (SELECT 1 FROM stations st WHERE st.watercourse_code = w.code)
-		)`
+		query += ` AND (COALESCE(bd.cnt, 0) > 0 OR COALESCE(bl.cnt, 0) > 0)`
 	}
 	query += ` ORDER BY w.name COLLATE NOCASE`
 
@@ -157,13 +193,13 @@ func (r *WatercourseRepository) ListCategories(ctx context.Context) ([]string, e
 // CountWatercourses vraća ukupan broj voda, broj onih u upotrebi te broj
 // dionica i postaja koje još nisu vezane na registar
 func (r *WatercourseRepository) CountWatercourses(ctx context.Context) (total, used, unlinkedSections, unlinkedStations int, err error) {
-	err = r.db.QueryRowContext(ctx, `
+	err = r.db.QueryRowContext(ctx, dioniceVodeCTE+`
 		SELECT
 			(SELECT COUNT(*) FROM watercourses),
 			(SELECT COUNT(*) FROM watercourses w WHERE
-				EXISTS (SELECT 1 FROM sections s WHERE s.watercourse_code = w.code)
-				OR EXISTS (SELECT 1 FROM stations st WHERE st.watercourse_code = w.code)),
-			(SELECT COUNT(*) FROM sections WHERE watercourse_code = ''),
+				w.code IN (SELECT watercourse_code FROM dionice_vode)
+				OR w.code IN (SELECT watercourse_code FROM stations WHERE watercourse_code <> '')),
+			(SELECT COUNT(*) FROM sections s WHERE s.code NOT IN (SELECT section_code FROM dionice_vode)),
 			(SELECT COUNT(*) FROM stations WHERE watercourse_code = '')
 	`).Scan(&total, &used, &unlinkedSections, &unlinkedStations)
 	if err != nil {
@@ -261,9 +297,9 @@ func (r *WatercourseRepository) DeleteWatercourse(ctx context.Context, code stri
 func (r *WatercourseRepository) CountUsage(ctx context.Context, code string) (sections, stations int, err error) {
 	err = r.db.QueryRowContext(ctx, `
 		SELECT
-			(SELECT COUNT(*) FROM sections WHERE watercourse_code = ?),
+			(SELECT COUNT(*) FROM sections s WHERE `+dionicaImaVoduParam+`),
 			(SELECT COUNT(*) FROM stations WHERE watercourse_code = ?)
-	`, code, code).Scan(&sections, &stations)
+	`, code, code, code).Scan(&sections, &stations)
 	if err != nil {
 		return 0, 0, fmt.Errorf("greška pri provjeri upotrebe vodnog tijela: %w", err)
 	}
@@ -306,7 +342,9 @@ func (r *WatercourseRepository) SetStationWatercourse(ctx context.Context, stati
 
 // ListSectionsForWatercourse vraća šifre dionica na vodnom tijelu
 func (r *WatercourseRepository) ListSectionsForWatercourse(ctx context.Context, code string) ([]string, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT code FROM sections WHERE watercourse_code = ? ORDER BY code`, code)
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT s.code FROM sections s WHERE `+dionicaImaVoduParam+` ORDER BY s.code`,
+		code, code)
 	if err != nil {
 		return nil, fmt.Errorf("greška pri dohvaćanju dionica vodnog tijela: %w", err)
 	}

@@ -925,3 +925,32 @@ func TestMtsIskljucivanjeBezCitanjaZalihe(t *testing.T) {
 		t.Errorf("podjela je ipak isključena: %+v, %v", v, err)
 	}
 }
+
+// Kad se knjižno stanje za inventuru ne može pročitati, sloziStavke vraća
+// grešku i ne mijenja stavke popisa.
+func TestMtsSloziStavkeGreskaStanja(t *testing.T) {
+	r := novoRacunalo(t, "ured")
+	dan := pocetakDana(time.Now().In(models.Zagreb))
+	p := &models.Popis{
+		ID:          "popis-proba",
+		SkladisteID: r.sk.ID,
+		Dan:         dan,
+		Stavke: []models.PopisnaStavka{
+			{VrstaID: "lopata", Oblik: models.OblikOsnovni, Utvrdjeno: 5, Knjizno: 4},
+		},
+	}
+	izvorne := slices.Clone(p.Stavke)
+	if _, err := r.baza.Exec(`ALTER TABLE mts_promet RENAME TO mts_promet_drugo`); err != nil {
+		t.Fatal(err)
+	}
+	vrste, stanje, err := r.s.sloziStavke(r.ctx, p)
+	if err == nil {
+		t.Fatal("sloziStavke bez tablice prometa je prošlo")
+	}
+	if vrste != nil || stanje != nil {
+		t.Errorf("pri grešci očekivani nil rezultati, dobiveno vrste=%v stanje=%v", vrste, stanje)
+	}
+	if !reflect.DeepEqual(p.Stavke, izvorne) {
+		t.Errorf("stavke popisa su promijenjene pri grešci: %+v", p.Stavke)
+	}
+}

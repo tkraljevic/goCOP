@@ -240,7 +240,14 @@ func (g greskaOvlasti) Unwrap() error { return ErrNemaOvlasti }
 // BezPragovaNapomena je napomena koju program sam upiše kad postaja nema
 // pragova u centimetrima. Prepoznaje se po tekstu, pa se poslije zna razlikovati
 // od onoga što je napisao čovjek.
-const BezPragovaNapomena = "nijedan prag nije zapisan u centimetrima — faza obrane se ne računa automatski"
+const (
+	BezPragovaNapomena      = "nijedan prag nije zapisan u centimetrima — stadij obrane se ne računa automatski"
+	staraBezPragovaNapomena = "nijedan prag nije zapisan u centimetrima — faza obrane se ne računa automatski"
+)
+
+func jeBezPragovaNapomena(s string) bool {
+	return s == BezPragovaNapomena || s == staraBezPragovaNapomena
+}
 
 // PregledPriSpremanju je ono što spremanje kartice letve radi s oznakom
 // traži pregled i napomenom. Letva bez ijednog praga u centimetrima traži
@@ -271,7 +278,7 @@ func PregledPriIzmjeni(station *models.Station) {
 // (BezPragovaNapomena)
 func NapomenaCovjeka(st *models.Station) bool {
 	n := strings.TrimSpace(st.ReviewNote)
-	return n != "" && n != BezPragovaNapomena
+	return n != "" && !jeBezPragovaNapomena(n)
 }
 
 // preispitajPregled postavlja i SKIDA oznaku da postaja traži pregled.
@@ -288,7 +295,7 @@ func preispitajPregled(station *models.Station) {
 		}
 		return
 	}
-	if station.ReviewNote == "" || station.ReviewNote == BezPragovaNapomena {
+	if station.ReviewNote == "" || jeBezPragovaNapomena(strings.TrimSpace(station.ReviewNote)) {
 		station.NeedsReview = false
 		station.ReviewNote = ""
 	}
@@ -464,8 +471,44 @@ func urediSustave(st, staro *models.Station) error {
 	if st.ZeroDatumSystem, err = sustavKote(st.ZeroDatumSystem, staro.ZeroDatumSystem); err != nil {
 		return err
 	}
-	st.ZeroDatumNewSystem, err = sustavKote(st.ZeroDatumNewSystem, staro.ZeroDatumNewSystem)
-	return err
+	if st.ZeroDatumNewSystem, err = sustavKote(st.ZeroDatumNewSystem, staro.ZeroDatumNewSystem); err != nil {
+		return err
+	}
+	return urediSustavePovijesti(st.ZeroDatumHistory, staro.ZeroDatumHistory)
+}
+
+// urediSustavePovijesti provjerava oznake visinskog sustava u povijesti kote
+// nule istim pravilom kao na samoj letvi: poznata se sprema velikim slovima,
+// prazna ostaje prazna, a zatečena nepoznata ostaje dok se ne promijeni.
+func urediSustavePovijesti(novi, stari []models.ZeroDatumChange) error {
+	zatecene := zateceneOznake(stari)
+	for i := range novi {
+		s := strings.TrimSpace(novi[i].System)
+		if velika := strings.ToUpper(s); s == "" || visinskiSustavi[velika] {
+			novi[i].System = velika
+			continue
+		}
+		ostalo := zatecene[s]
+		if len(ostalo) == 0 {
+			return fmt.Errorf("visinski sustav kote nule može biti samo %s ili %s",
+				models.ZeroDatumSystemOld, models.ZeroDatumSystemNew)
+		}
+		novi[i].System = ostalo[0]
+		zatecene[s] = ostalo[1:]
+	}
+	return nil
+}
+
+// zateceneOznake skuplja nepoznate oznake visinskog sustava koje su već
+// spremljene u povijesti kote, onako kako su napisane
+func zateceneOznake(stari []models.ZeroDatumChange) map[string][]string {
+	zatecene := map[string][]string{}
+	for _, c := range stari {
+		if k := strings.TrimSpace(c.System); k != "" && !visinskiSustavi[strings.ToUpper(k)] {
+			zatecene[k] = append(zatecene[k], c.System)
+		}
+	}
+	return zatecene
 }
 
 // sustavKote vraća oznaku koja se sprema. Poznata se piše velikim slovima

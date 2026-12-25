@@ -415,10 +415,26 @@ func (r *StationRepository) CreateStation(ctx context.Context, st *models.Statio
 		return fmt.Errorf("greška pri unosu vodomjerne postaje %q: %w", st.Name, err)
 	}
 
-	if _, err := r.rec.Record(ctx, tx, EntityStations, st.ID.String(), st); err != nil {
+	if err := r.zabiljeziLetvuTx(ctx, tx, st.ID.String(), true, st.KotaNM); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// zabiljeziLetvuTx čita letvu iz baze u tekućoj transakciji i upisuje je u
+// knjigu verzija, pa povijest nosi ono što je baza stvarno spremila. Pri prvom
+// upisu (zadrziKotu) čuva se stvarno upisana oznaka kota_nm, bez čitačke
+// zamjene iz vodiKotu za letve akumulacija.
+func (r *StationRepository) zabiljeziLetvuTx(ctx context.Context, tx *sql.Tx, id string, zadrziKotu, kotaNM bool) error {
+	saved, err := getStationTx(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if zadrziKotu {
+		saved.KotaNM = kotaNM
+	}
+	_, err = r.rec.Record(ctx, tx, EntityStations, id, saved)
+	return err
 }
 
 // UpdateStation mijenja podatke postaje
@@ -488,11 +504,7 @@ func (r *StationRepository) izmijeniLetvu(ctx context.Context, st *models.Statio
 	}
 
 	// Verzija nosi stanje kakvo je stvarno na površini (uključivo sačuvanu vezu)
-	saved, err := getStationTx(ctx, tx, st.ID.String())
-	if err != nil {
-		return err
-	}
-	if _, err := r.rec.Record(ctx, tx, EntityStations, st.ID.String(), saved); err != nil {
+	if err := r.zabiljeziLetvuTx(ctx, tx, st.ID.String(), false, false); err != nil {
 		return err
 	}
 	return tx.Commit()
