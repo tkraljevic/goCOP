@@ -144,31 +144,17 @@ func primijeniKorisnika(ctx context.Context, tx *sql.Tx, v ledger.Version) error
 	return err
 }
 
-// ostaviIskljucen: račun koji je nekome dodijelio dužnost ne da se maknuti s
-// površine dok te dužnosti ima (assigned_by), pa ostaje isključen i bez
-// uprave; false kad račun nikome nije dodijelio dužnost. S površine ga makne
-// obnova pri pokretanju kad dužnosti više ne bude.
-func ostaviIskljucen(ctx context.Context, tx *sql.Tx, id string) (bool, error) {
-	var dodijelio bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM duties WHERE assigned_by = ?)`, id).Scan(&dodijelio)
-	if err == nil && dodijelio {
-		_, err = tx.ExecContext(ctx, `UPDATE users SET is_global_admin = 0, is_active = 0 WHERE id = ?`, id)
-	}
-	return dodijelio, err
-}
-
 // primijeniDuznost stavlja primljenu dužnost na površinu
 func primijeniDuznost(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 	var d models.Duty
 	if err := json.Unmarshal(v.Payload, &d); err != nil {
 		return err
 	}
-	var assignedBy *string
-	if d.AssignedBy != nil {
-		s := d.AssignedBy.String()
-		assignedBy = &s
+	dodijelio, err := dodjelitelj(ctx, tx, d)
+	if err != nil {
+		return err
 	}
-	_, err := tx.ExecContext(ctx, `
+	_, err = tx.ExecContext(ctx, `
 		INSERT INTO duties (id, user_id, title, role, scope_type, sector_id, area_id, section_codes,
 			is_primary, is_temporary, reason, assigned_by, created_at, expires_at, is_active,
 			rok, istece_s_obranom, ovisi_o)
@@ -181,7 +167,7 @@ func primijeniDuznost(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 			expires_at = excluded.expires_at, is_active = excluded.is_active,
 			rok = excluded.rok, istece_s_obranom = excluded.istece_s_obranom, ovisi_o = excluded.ovisi_o
 	`, d.ID.String(), d.UserID.String(), d.Title, string(d.Role), string(d.ScopeType), d.SectorID, d.AreaID,
-		d.SectionCodes, boolToInt(d.IsPrimary), boolToInt(d.IsTemporary), d.Reason, assignedBy,
+		d.SectionCodes, boolToInt(d.IsPrimary), boolToInt(d.IsTemporary), d.Reason, dodijelio,
 		d.CreatedAt.UTC(), nullTime(d.ExpiresAt), boolToInt(d.IsActive),
 		nullTime(d.Rok), boolToInt(d.IsticeSObranom), ovisiOZapis(d.OvisiO))
 	return err

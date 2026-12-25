@@ -348,8 +348,8 @@ func TestObrisanRacunUzDvijeUprave(t *testing.T) {
 	}
 }
 
-// Uprava potvrđena računu koji je u međuvremenu obrisan ne vraća ga, ni kad na
-// računalu s ključem stoji isključen jer je nekome dodijelio dužnost.
+// Uprava potvrđena računu koji je u međuvremenu obrisan ne vraća ga, ni kad je
+// nekome dodijelio dužnost.
 func TestUpravaNeVracaObrisanRacun(t *testing.T) {
 	for _, dodijelio := range []bool{false, true} {
 		m, k, laptop, ured := mrezaSUpravom(t)
@@ -368,18 +368,12 @@ func TestUpravaNeVracaObrisanRacun(t *testing.T) {
 		nuzno(t, m.racuni(laptop).DeleteUser(u.ID))
 		posaljiKanalom(t, laptop, k, "")
 		posaljiKanalom(t, ured, k, "")
-		prije := lozinkaIUkljucen(t, k, u)
-		if dodijelio != (prije == "h/0") {
-			t.Fatalf("dodijelio %v: prije potvrde %q", dodijelio, prije)
-		}
 		nuzno(t, PotvrdiPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, jedinaDuznostCeka(t, k, d), tkoOdlucuje))
 		posaljiKanalom(t, k, ured, "")
-		primiNepotpuno(t, k, laptop) // dužnost koju je dodijelio obrisani račun ondje ne prolazi
+		posaljiKanalom(t, k, laptop, "")
 		for _, c := range m.sva() {
-			if c != laptop || !dodijelio {
-				pokreniIznova(t, c)
-			}
-			if ima := lozinkaIUkljucen(t, c, u); ima != "/" && ima != "h/0" || len(cekaju(t, c)) != 0 {
+			pokreniIznova(t, c)
+			if ima := lozinkaIUkljucen(t, c, u); ima != "/" || len(cekaju(t, c)) != 0 {
 				t.Errorf("dodijelio %v, %s: %q, čeka %d", dodijelio, c.ime, ima, len(cekaju(t, c)))
 			}
 		}

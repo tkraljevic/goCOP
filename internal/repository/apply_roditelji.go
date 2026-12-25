@@ -42,9 +42,10 @@ var (
 // vezeNaRoditelje su strani ključevi između zapisa koji putuju razmjenom,
 // i kazala dionice na teritorij (kazalo ne putuje, nego se slaže iz dionice;
 // obnova kazala vezu na obrisanu jedinicu preskače, db.zivURegistru).
-// Dodjelitelj dužnosti (assigned_by) nije na popisu: korisnik koji je
-// dodijelio dužnost ne može se obrisati ni na izvoru, a primljeno brisanje
-// i odbijen račun ostave ga isključenog i bez prava (ostaviIskljucen).
+// Dodjelitelj dužnosti (assigned_by) nije na popisu, jer dužnost bez njega
+// vrijedi: korisnik koji je dodijelio dužnost ne može se obrisati na izvoru, a
+// kad brisanje stigne s drugog računala, dužnost ostaje bez dodjelitelja
+// (apply_dodjelitelj.go).
 var vezeNaRoditelje = []vezaNaRoditelja{
 	{EntityAreas, "sector_id", EntitySectors},
 	{EntitySections, "area_id", EntityAreas},
@@ -203,7 +204,7 @@ func makniSDjecom(ctx context.Context, tx *sql.Tx, v ledger.Version) error {
 		return err
 	}
 	if v.Entity == EntityUsers {
-		if ostaje, err := ostaviIskljucen(ctx, tx, v.EntityID); err != nil || ostaje {
+		if ostaje, err := odvojiDodjele(ctx, tx, v.EntityID); err != nil || ostaje {
 			return err
 		}
 	}
@@ -251,7 +252,8 @@ func imaSpomenik(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, err
 
 // vratiDjecu vraća na površinu djecu zapisa koja su u knjizi živa, a na
 // površini ih nema, i njihovu djecu. Ovjeren dnevnik vraća i djecu čije
-// brisanje ovjeru ne pogađa (vratiDjecuOvjerenog).
+// brisanje ovjeru ne pogađa (vratiDjecuOvjerenog), a račun i dužnosti koje je
+// dodijelio (vratiDodjele).
 func vratiDjecu(ctx context.Context, tx *sql.Tx, entitet, id string) error {
 	for _, r := range vezeRoditelja[entitet] {
 		djeca, err := ziveDjeceIzKnjige(ctx, tx, r, id)
@@ -264,8 +266,11 @@ func vratiDjecu(ctx context.Context, tx *sql.Tx, entitet, id string) error {
 			return err
 		}
 	}
-	if entitet == EntityJournals {
+	switch entitet {
+	case EntityJournals:
 		return vratiDjecuOvjerenog(ctx, tx, id)
+	case EntityUsers:
+		return vratiDodjele(ctx, tx, id)
 	}
 	return nil
 }

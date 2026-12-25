@@ -80,20 +80,20 @@ func duznostBezRacuna(ctx context.Context, tx *sql.Tx, id string) (*models.Duty,
 	return &d, nil
 }
 
-// nemaRacuna: na površini nema računa kojem dužnost pripada, a nije obrisan,
-// ili računa koji ju je dodijelio
+// nemaRacuna: na površini nema računa kojem dužnost pripada ili računa koji ju
+// je dodijelio, a nije obrisan
 func nemaRacuna(ctx context.Context, tx *sql.Tx, d models.Duty) (bool, error) {
 	obrisan, err := zapisObrisan(ctx, tx, EntityUsers, d.UserID.String())
 	if err != nil || obrisan {
 		return false, err
 	}
-	dodijelio := d.UserID
-	if d.AssignedBy != nil {
-		dodijelio = *d.AssignedBy
+	dodijelio, err := dodjelitelj(ctx, tx, d)
+	if err != nil {
+		return false, err
 	}
 	var nema bool
-	err = tx.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM users WHERE id = ?) OR NOT EXISTS (SELECT 1 FROM users WHERE id = ?)`,
-		d.UserID.String(), dodijelio.String()).Scan(&nema)
+	err = tx.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM users WHERE id = ?1) OR ?2 IS NOT NULL AND NOT EXISTS (SELECT 1 FROM users WHERE id = ?2)`,
+		d.UserID.String(), dodijelio).Scan(&nema)
 	return nema, err
 }
 
