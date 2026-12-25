@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"encoding/csv"
 	"fmt"
 	"math"
@@ -8,10 +9,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"gocop/internal/models"
 	"gocop/internal/repository"
+	"golang.org/x/text/encoding/charmap"
 )
 
 // Izvoz i ispravak operativnih očitanja preko CSV-a.
@@ -207,12 +210,26 @@ type Izmjena struct {
 
 func (r RedakOcitanja) Mijenja() bool { return r.Greska == "" && (r.Brisati || len(r.Izmjene) > 0) }
 
+// tekstOcitanja vraća sadržaj datoteke kao UTF-8: datoteka koju je Excel na
+// Windowsima spremio u windows-1250 pretvara se, a ispravan UTF-8 ne dira.
+func tekstOcitanja(sadrzaj []byte) string {
+	sadrzaj = bytes.TrimPrefix(sadrzaj, []byte{0xEF, 0xBB, 0xBF}) // BOM za Excel
+	if utf8.Valid(sadrzaj) {
+		return string(sadrzaj)
+	}
+	b, err := charmap.Windows1250.NewDecoder().Bytes(sadrzaj)
+	if err != nil {
+		return string(sadrzaj)
+	}
+	return string(b)
+}
+
 // citajOcitanja čita vraćenu datoteku i uspoređuje je s onim što je u bazi.
 // Ništa se ne upisuje: vraća se popis onoga što bi se promijenilo. Excel zna
 // sam prepraviti datum ili odsjeći vodeću nulu, pa je taj pogled jedina obrana
 // od tihog prepisivanja.
 func citajOcitanja(sadrzaj []byte, postojeca map[uuid.UUID]models.Reading) ([]RedakOcitanja, error) {
-	cr := csv.NewReader(strings.NewReader(strings.TrimPrefix(string(sadrzaj), "\ufeff")))
+	cr := csv.NewReader(strings.NewReader(tekstOcitanja(sadrzaj)))
 	cr.Comma = ';'
 	cr.FieldsPerRecord = -1
 	redci, err := cr.ReadAll()
