@@ -420,25 +420,76 @@ func unosPrijaveIz(r *http.Request) (service.UnosPrijave, error) {
 	return unos, provjeriKoordinatePrijave(r)
 }
 
+type odbijenaFotografija struct {
+	naziv, razlog string
+	prekinuta     bool
+}
+
+const najviseImenaFotografija = 5
+
 // fotografijeIzObrasca smanjuje fotografije poslane s obrascem, a da ništa ne
-// sprema. Kad jedna ne valja, kaže koja, i nacrt se ne sprema ni s ostalima.
+// sprema. Provjeri sve poslane fotografije i kad bilo koja ne valja, javi
+// svaku odbijenu i zašto (najviše pet imena, pa „i još N”), a nacrt se ne
+// sprema ni s ostalima.
 func fotografijeIzObrasca(r *http.Request) ([]service.NovaFotografija, error) {
 	if r.MultipartForm == nil {
 		return nil, nil
 	}
 	var nove []service.NovaFotografija
+	var odbijene []odbijenaFotografija
 	for _, fh := range r.MultipartForm.File["slike"] {
-		podaci, err := procitajFotografiju(fh)
-		if err != nil {
-			return nil, fmt.Errorf("fotografija %s nije stigla cijela. Pokušaj ponovno.", fh.Filename)
-		}
-		f, err := service.PripremiFotografiju(fh.Filename, podaci)
-		if err != nil {
-			return nil, fmt.Errorf("fotografija %s ne može se dodati: %w.", fh.Filename, err)
+		f, odb := pripremiPoslanuFotografiju(fh)
+		if odb != nil {
+			odbijene = append(odbijene, *odb)
+			continue
 		}
 		nove = append(nove, f)
 	}
+	if len(odbijene) > 0 {
+		return nil, porukaOdbijenihFotografija(odbijene)
+	}
 	return nove, nil
+}
+
+func pripremiPoslanuFotografiju(fh *multipart.FileHeader) (service.NovaFotografija, *odbijenaFotografija) {
+	naziv := strings.TrimSpace(fh.Filename)
+	if naziv == "" {
+		naziv = "bez imena"
+	}
+	podaci, err := procitajFotografiju(fh)
+	if err != nil {
+		return service.NovaFotografija{}, &odbijenaFotografija{naziv: naziv, razlog: "nije stigla cijela", prekinuta: true}
+	}
+	f, err := service.PripremiFotografiju(naziv, podaci)
+	if err != nil {
+		return service.NovaFotografija{}, &odbijenaFotografija{naziv: naziv, razlog: err.Error()}
+	}
+	return f, nil
+}
+
+func porukaOdbijenihFotografija(odbijene []odbijenaFotografija) error {
+	if len(odbijene) == 1 {
+		o := odbijene[0]
+		if o.prekinuta {
+			return fmt.Errorf("fotografija %s nije stigla cijela. Pokušaj ponovno.", o.naziv)
+		}
+		return fmt.Errorf("fotografija %s ne može se dodati: %s.", o.naziv, o.razlog)
+	}
+	prikazi := odbijene
+	ostatak := 0
+	if len(odbijene) > najviseImenaFotografija {
+		prikazi = odbijene[:najviseImenaFotografija]
+		ostatak = len(odbijene) - najviseImenaFotografija
+	}
+	stavke := make([]string, len(prikazi))
+	for i, o := range prikazi {
+		stavke[i] = fmt.Sprintf("%s (%s)", o.naziv, o.razlog)
+	}
+	popis := strings.Join(stavke, "; ")
+	if ostatak > 0 {
+		popis += fmt.Sprintf(" i još %d", ostatak)
+	}
+	return fmt.Errorf("ove fotografije ne mogu se dodati: %s.", popis)
 }
 
 // procitajFotografiju čita poslanu fotografiju; od prevelike samo toliko da se
