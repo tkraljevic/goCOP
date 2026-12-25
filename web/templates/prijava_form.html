@@ -17,8 +17,28 @@
   </div>
 </div>
 
+{{if .Izmijenjen}}
+<section class="detail-section list-kartica">
+  <h2>Što je sada spremljeno ({{vrijemeLista $p.UpdatedAt}})</h2>
+  <dl class="vodocuvar-dl">
+    <dt>Vrsta</dt><dd>{{vrstaPrijave $p.Vrsta}}</dd>
+    <dt>Dan događaja</dt><dd>{{$p.Datum.Format "2. 1. 2006."}}</dd>
+    <dt>Naslov</dt><dd>{{$p.Naslov}}</dd>
+    <dt>Opis</dt><dd class="upisano-tekst">{{$p.Opis}}</dd>
+    {{if $p.ImaKoordinate}}<dt>Širina i dužina</dt><dd>{{.Lat}}, {{.Lon}}</dd>{{end}}
+    {{with $p.Vodotok}}<dt>Voda</dt><dd>{{.}}</dd>{{end}}
+    {{with $p.Objekt}}<dt>Objekt</dt><dd>{{.}}</dd>{{end}}
+    {{with $p.Element}}<dt>Građevina / konstrukcijski element</dt><dd>{{.}}</dd>{{end}}
+    {{with $p.Vaznost}}<dt>Važnost objekta</dt><dd>{{.}}</dd>{{end}}
+    {{with $p.DionicaCode}}<dt>Dionica</dt><dd>{{.}}</dd>{{end}}
+    {{with $p.Stacionaza}}<dt>Stacionaža</dt><dd>{{.}}</dd>{{end}}
+  </dl>
+</section>
+{{end}}
 <form method="POST" action="/prijave" enctype="multipart/form-data" class="vodocuvar-obrazac obrazac-prijave" data-zadrzi-upisano>
   <input type="hidden" name="id" value="{{$p.ID}}">
+  {{/* data-zadrzi: vraćeno upisano i dalje nosi ono što je zateklo kad je pisano, osim kad je iznad obrasca pokazano što je sada spremljeno */}}
+  <input type="hidden" name="napisano" value="{{.Napisano}}" data-zadrzi{{if .Izmijenjen}} data-ne-vracaj{{end}}>
   <fieldset class="vrste-prijave">
     <legend>Vrsta</legend>
     <div class="vrste-prijave-red">

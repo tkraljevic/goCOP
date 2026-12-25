@@ -58,7 +58,7 @@ func TestIzmjenaZaVrijemeObjave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, err = o.prijave.Objavi(ctx, o.pero, p.ID, func(*models.PrijavaSTerena) ([]byte, error) {
+	_, _, err = o.prijave.Objavi(ctx, o.pero, p.ID, nil, func(*models.PrijavaSTerena) ([]byte, error) {
 		_, err := o.prijave.Spremi(ctx, o.pero, p.ID, unosRampe("novi opis"))
 		return []byte("%PDF-1.4\n%%EOF\n"), err
 	})

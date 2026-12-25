@@ -39,10 +39,10 @@ func TestIstodobneObjaveDobivajuRazliciteBrojeve(t *testing.T) {
 	}
 
 	var brojeviUPDF []int
-	if _, _, err := prijave.Objavi(ctx, pero, prva.ID, func(p *models.PrijavaSTerena) ([]byte, error) {
+	if _, _, err := prijave.Objavi(ctx, pero, prva.ID, nil, func(p *models.PrijavaSTerena) ([]byte, error) {
 		brojeviUPDF = append(brojeviUPDF, p.Broj)
 		if len(brojeviUPDF) == 1 {
-			if _, _, err := prijave.Objavi(ctx, pero, druga.ID, pdf); err != nil {
+			if _, _, err := prijave.Objavi(ctx, pero, druga.ID, nil, pdf); err != nil {
 				return nil, err
 			}
 		}
@@ -72,7 +72,7 @@ func TestIstodobneObjaveDobivajuRazliciteBrojeve(t *testing.T) {
 	}
 	// PDF koji se ne da sastaviti: prijava ostaje nacrt
 	treca := nacrt("Oštećena rampa")
-	if _, _, err := prijave.Objavi(ctx, pero, treca.ID, func(*models.PrijavaSTerena) ([]byte, error) {
+	if _, _, err := prijave.Objavi(ctx, pero, treca.ID, nil, func(*models.PrijavaSTerena) ([]byte, error) {
 		return nil, errors.New("pisač PDF-a nije dostupan")
 	}); err == nil {
 		t.Error("objava bez PDF-a javila je uspjeh")

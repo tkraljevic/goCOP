@@ -117,6 +117,9 @@ type UnosPrijave struct {
 	ObjektID, Objekt, Stacionaza string
 	Element, Vaznost             string
 	Latitude, Longitude          *float64
+	// Zatekao je kad je nacrt bio zadnji put izmijenjen dok je vodočuvar
+	// otvorio obrazac; nil kad se ne zna
+	Zatekao *time.Time
 }
 
 // Spremi sprema nacrt, novi ili postojeći, zajedno s novim fotografijama; samo
@@ -128,10 +131,38 @@ func (s *PrijavaService) Spremi(ctx context.Context, u *models.User, id string, 
 	if err != nil {
 		return nil, err
 	}
-	if err := upisiUnos(p, unos); err != nil {
+	if err := upisiNaZatecen(p, unos, len(nove)); err != nil {
 		return nil, err
 	}
 	return p, s.spremiSFotografijama(ctx, p, nove)
+}
+
+// upisiNaZatecen prenosi upisano na nacrt. Nacrt promijenjen otkad je obrazac
+// otvoren, npr. u drugoj kartici, zadržava vrijeme koje je vodočuvar vidio, pa
+// ga spremanje odbije (repository.ErrPrijavaIzmijenjena). Isti tekst bez novih
+// fotografija nije sukob: gumb je pritisnut dvaput.
+func upisiNaZatecen(p *models.PrijavaSTerena, unos UnosPrijave, novih int) error {
+	prije := tekstPrijave(p)
+	if err := upisiUnos(p, unos); err != nil {
+		return err
+	}
+	if unos.Zatekao != nil && (novih > 0 || tekstPrijave(p) != prije) {
+		p.UpdatedAt = *unos.Zatekao
+	}
+	return nil
+}
+
+// tekstPrijave je sve što se upisuje u obrazac, za usporedbu
+func tekstPrijave(p *models.PrijavaSTerena) [14]string {
+	return [14]string{p.Vrsta, p.Naslov, p.Opis, p.Datum.In(models.Zagreb).Format("2006-01-02"), p.VodotokCode, p.Vodotok, p.DionicaCode,
+		p.ObjektID, p.Objekt, p.Stacionaza, p.Element, p.Vaznost, koordinataTekst(p.Latitude), koordinataTekst(p.Longitude)}
+}
+
+func koordinataTekst(k *float64) string {
+	if k == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*k, 'f', -1, 64)
 }
 
 // nacrtZaUnos je nova prijava, ili nacrt vodočuvara s tom oznakom
@@ -238,7 +269,7 @@ func (s *PrijavaService) spremiSFotografijama(ctx context.Context, p *models.Pri
 // porukaNacrta: nacrt je promijenjen dok se spremao
 func porukaNacrta(err error) error {
 	if errors.Is(err, repository.ErrPrijavaIzmijenjena) {
-		return porukaError{"Nacrt nije spremljen jer je u međuvremenu promijenjen, npr. u drugoj kartici. U novoj kartici otvori Prijave i pogledaj što je spremljeno. Ovdje dopuni što treba pa ponovno spremi.", err}
+		return porukaError{"Nacrt nije spremljen jer je u međuvremenu promijenjen, npr. u drugoj kartici. Što je sada spremljeno, piše iznad obrasca. Prepiši u obrazac što ti od toga treba i ponovno spremi. Što ne prepišeš, neće ostati u nacrtu.", err}
 	}
 	return err
 }
@@ -370,14 +401,24 @@ func ProvjeriFotografije(p *models.PrijavaSTerena, slike map[string][]byte, sto 
 	}
 }
 
+// nacrtZaObjavu je nacrt vodočuvara, ako je onakav kakav je pročitao prije objave
+func (s *PrijavaService) nacrtZaObjavu(ctx context.Context, u *models.User, id string, zatekao *time.Time) (*models.PrijavaSTerena, error) {
+	p, err := s.nacrtVlasnika(ctx, u, id)
+	if err == nil && zatekao != nil && !p.UpdatedAt.Equal(*zatekao) {
+		return nil, porukaObjave(repository.ErrPrijavaIzmijenjena)
+	}
+	return p, err
+}
+
 // Objavi objavljuje nacrt: dodijeli broj, upiše prijavu na dnevni list
 // vodočuvara za dan događaja (za prošli dan bez lista ili s listom prenesenim
 // iz ranije evidencije na današnji) i spremi potpisani PDF kao izvornik; PDF
 // gradi pozivatelj (crta i potpisuje) nad prijavom kakva će biti objavljena.
 // Objava i izvornik su jedna transakcija; upis na list slijedi, a ako ne
-// uspije, uz objavljenu prijavu vraća se zašto.
-func (s *PrijavaService) Objavi(ctx context.Context, u *models.User, id string, izradi func(p *models.PrijavaSTerena) ([]byte, error)) (*models.PrijavaSTerena, string, error) {
-	p, err := s.nacrtVlasnika(ctx, u, id)
+// uspije, uz objavljenu prijavu vraća se zašto. Nacrt promijenjen otkad ga je
+// vodočuvar otvorio (zatekao; nil kad se ne zna) ne objavljuje se.
+func (s *PrijavaService) Objavi(ctx context.Context, u *models.User, id string, zatekao *time.Time, izradi func(p *models.PrijavaSTerena) ([]byte, error)) (*models.PrijavaSTerena, string, error) {
+	p, err := s.nacrtZaObjavu(ctx, u, id, zatekao)
 	if err != nil {
 		return nil, "", err
 	}

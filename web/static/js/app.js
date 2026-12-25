@@ -171,7 +171,7 @@ function spremisteUpisanog(radi) {
 function poljaZaPamcenje(f) {
   const vidjeno = {};
   return Array.from(f.elements).filter((p) => p.name && !["password", "submit", "button", "file"].includes(p.type) &&
-    !p.hasAttribute("data-ne-vracaj") && (p.type !== "hidden" || p.hasAttribute("data-zadrzi"))).map((p) => {
+    (p.type !== "hidden" || p.hasAttribute("data-zadrzi"))).map((p) => {
     const kvacica = p.type === "checkbox" || p.type === "radio";
     let ime = kvacica ? "☑" + p.name + "=" + p.value : p.name;
     vidjeno[ime] = (vidjeno[ime] || 0) + 1;
@@ -230,7 +230,7 @@ function zapamtiUpisano(f, kljuc, osoba, proba) {
 
 function vratiUpisano(f, upisano) {
   f.dataset.vraceno = "1";
-  const polja = poljaZaPamcenje(f).filter((x) => x.ime in upisano.polja);
+  const polja = poljaZaPamcenje(f).filter((x) => x.ime in upisano.polja && !x.p.hasAttribute("data-ne-vracaj"));
   const promijenjena = polja.filter((x) => x.p[x.vrijednost] !== upisano.polja[x.ime]);
   polja.forEach((x) => {
     x.p[x.vrijednost] = upisano.polja[x.ime];

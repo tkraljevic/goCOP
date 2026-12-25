@@ -348,7 +348,7 @@ func (o *okolinaPrijava) nacrt(t *testing.T, dan, napisan time.Time) *models.Pri
 }
 
 func (o *okolinaPrijava) objavi(id string) (*models.PrijavaSTerena, string, error) {
-	return o.prijave.Objavi(context.Background(), o.pero, id, func(*models.PrijavaSTerena) ([]byte, error) {
+	return o.prijave.Objavi(context.Background(), o.pero, id, nil, func(*models.PrijavaSTerena) ([]byte, error) {
 		return []byte("%PDF-1.4\n% probna prijava\n%%EOF\n"), nil
 	})
 }
