@@ -266,9 +266,30 @@ func (h *OrgHandler) ExportAreasCSV(w http.ResponseWriter, r *http.Request) {
 	writeCSV(w, "branjena-podrucja.csv", rows)
 }
 
+// csvRedak je jedan neprazni redak CSV-a s brojem retka kako ga prikazuje Excel
+// (broji od 1, uključuje zaglavlje i prazne retke, a polje s prijelomom retka
+// ostaje u istom retku).
+type csvRedak struct {
+	Broj  int
+	Polja []string
+}
+
 // readCSV čita CSV kakav daje izvoz ili Excel: s oznakom BOM ili bez nje,
 // s točka-zarezom ili zarezom. Prvi redak je zaglavlje kad ne izgleda kao podatak.
 func readCSV(file io.Reader) ([][]string, error) {
+	redci, err := readCSVRedci(file)
+	if err != nil {
+		return nil, err
+	}
+	out := make([][]string, len(redci))
+	for i, r := range redci {
+		out[i] = r.Polja
+	}
+	return out, nil
+}
+
+// readCSVRedci čita neprazne retke CSV-a zajedno s njihovim brojem retka iz Excela.
+func readCSVRedci(file io.Reader) ([]csvRedak, error) {
 	data, err := procitajDatoteku(file, 4<<20)
 	if err != nil {
 		return nil, err
@@ -283,24 +304,47 @@ func readCSV(file io.Reader) ([][]string, error) {
 	cr.FieldsPerRecord = -1
 	cr.LazyQuotes = true
 	cr.TrimLeadingSpace = true
-	rows, err := cr.ReadAll()
-	if err != nil {
-		return nil, fmt.Errorf("CSV se ne može pročitati: %w", err)
-	}
-	var out [][]string
-	for _, r := range rows {
-		empty := true
-		for i := range r {
-			r[i] = strings.TrimSpace(r[i])
-			if r[i] != "" {
-				empty = false
-			}
+	return procitajSveRetkeCSV(cr)
+}
+
+func procitajSveRetkeCSV(cr *csv.Reader) ([]csvRedak, error) {
+	var out []csvRedak
+	prevEndLine, excelRedak := 0, 0
+	for {
+		r, err := cr.Read()
+		if err == io.EOF {
+			return out, nil
 		}
-		if !empty {
-			out = append(out, r)
+		if err != nil {
+			return nil, fmt.Errorf("CSV se ne može pročitati: %w", err)
+		}
+		startLine, _ := cr.FieldPos(0)
+		praznih := max(startLine-(prevEndLine+1), 0)
+		excelRedak += 1 + praznih
+		prevEndLine = startLine + prijelomaURetku(r)
+		if !ocistiRedakCSV(r) {
+			out = append(out, csvRedak{Broj: excelRedak, Polja: r})
 		}
 	}
-	return out, nil
+}
+
+func prijelomaURetku(r []string) int {
+	n := 0
+	for _, f := range r {
+		n += strings.Count(f, "\n")
+	}
+	return n
+}
+
+func ocistiRedakCSV(r []string) bool {
+	prazan := true
+	for i := range r {
+		r[i] = strings.TrimSpace(r[i])
+		if r[i] != "" {
+			prazan = false
+		}
+	}
+	return prazan
 }
 
 // isHeader prepoznaje redak zaglavlja: prvi stupac je naziv, ne oznaka
@@ -399,26 +443,26 @@ func (h *OrgHandler) HandleImportCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer file.Close()
-	rows, err := readCSV(file)
+	rows, err := readCSVRedci(file)
 	if err != nil {
 		redirectWith(w, r, "/organizacija", "error", err.Error())
 		return
 	}
-	if len(rows) > 0 && isHeader(rows[0]) {
+	if len(rows) > 0 && isHeader(rows[0].Polja) {
 		rows = rows[1:]
 	}
 	kind := r.FormValue("kind")
 	ctx := r.Context()
 	var added, updated int
 	var errs []string
-	for i, row := range rows {
-		isNew, errCitanja, err := h.uveziRedakOrg(ctx, perms, kind, row)
+	for _, row := range rows {
+		isNew, errCitanja, err := h.uveziRedakOrg(ctx, perms, kind, row.Polja)
 		if errCitanja != nil {
 			redirectWith(w, r, "/organizacija", "error", "Uvoz je zaustavljen: postojeći podaci se nisu mogli pročitati.")
 			return
 		}
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("redak %d: %s", i+1, err.Error()))
+			errs = append(errs, fmt.Sprintf("redak %d: %s", row.Broj, err.Error()))
 			continue
 		}
 		if isNew {
@@ -535,12 +579,12 @@ func (h *OrgHandler) HandleImportContractorsCSV(w http.ResponseWriter, r *http.R
 		return
 	}
 	defer file.Close()
-	rows, err := readCSV(file)
+	rows, err := readCSVRedci(file)
 	if err != nil {
 		redirectWith(w, r, "/administracija/uvozi", "error", err.Error())
 		return
 	}
-	if len(rows) > 0 && strings.EqualFold(cell(rows[0], 0), "Naziv") {
+	if len(rows) > 0 && strings.EqualFold(cell(rows[0].Polja, 0), "Naziv") {
 		rows = rows[1:]
 	}
 	ctx := r.Context()
@@ -552,19 +596,19 @@ func (h *OrgHandler) HandleImportContractorsCSV(w http.ResponseWriter, r *http.R
 
 	var added, updated int
 	var errs []string
-	for i, row := range rows {
-		naziv := cell(row, 0)
+	for _, row := range rows {
+		naziv := cell(row.Polja, 0)
 		if naziv == "" {
 			continue
 		}
-		postojeca := pronadjiFirmu(naziv, csvPlainText(cell(row, 2)), poOIB, poNazivu)
-		c := firmaIzCSV(row, postojeca)
-		where, err := mjestaZaUvoz(cell(row, 7), postojeca)
+		postojeca := pronadjiFirmu(naziv, csvPlainText(cell(row.Polja, 2)), poOIB, poNazivu)
+		c := firmaIzCSV(row.Polja, postojeca)
+		where, err := mjestaZaUvoz(cell(row.Polja, 7), postojeca)
 		if err == nil {
 			err = h.org.SaveContractor(ctx, perms, c, where)
 		}
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("redak %d (%s): %s", i+1, c.Name, err.Error()))
+			errs = append(errs, fmt.Sprintf("redak %d (%s): %s", row.Broj, c.Name, err.Error()))
 			continue
 		}
 		if postojeca == nil {

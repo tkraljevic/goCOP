@@ -98,12 +98,12 @@ func (h *TerritoriesHandler) HandleImportTerritoriesCSV(w http.ResponseWriter, r
 		return
 	}
 	defer file.Close()
-	rows, err := readCSV(file)
+	rows, err := readCSVRedci(file)
 	if err != nil {
 		redirectWith(w, r, "/territories", "error", err.Error())
 		return
 	}
-	if len(rows) > 0 && strings.EqualFold(cell(rows[0], 0), "Broj") {
+	if len(rows) > 0 && strings.EqualFold(cell(rows[0].Polja, 0), "Broj") {
 		rows = rows[1:]
 	}
 	ctx := r.Context()
@@ -115,9 +115,9 @@ func (h *TerritoriesHandler) HandleImportTerritoriesCSV(w http.ResponseWriter, r
 	}
 	var added, updated int
 	var errs []string
-	for i, row := range rows {
-		id := atoi(cell(row, 0))
-		upisano, errCitanja, err := h.uveziRedakTeritorija(ctx, perms, kind, id, row, naseljaPoID)
+	for _, row := range rows {
+		id := atoi(cell(row.Polja, 0))
+		upisano, errCitanja, err := h.uveziRedakTeritorija(ctx, perms, kind, id, row.Polja, naseljaPoID)
 		if errCitanja != nil {
 			redirectWith(w, r, "/territories", "error", "Uvoz je zaustavljen: postojeći podaci se nisu mogli pročitati.")
 			return
@@ -130,7 +130,7 @@ func (h *TerritoriesHandler) HandleImportTerritoriesCSV(w http.ResponseWriter, r
 			}
 		}
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("redak %d: %s", i+1, err.Error()))
+			errs = append(errs, fmt.Sprintf("redak %d: %s", row.Broj, err.Error()))
 		}
 	}
 	msg := fmt.Sprintf("Uvoz: novih %d, osvježenih %d.", added, updated)

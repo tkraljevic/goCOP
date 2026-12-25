@@ -427,3 +427,68 @@ func TestUvozNaseljaNeMijenjaOpcinu(t *testing.T) {
 		t.Fatalf("naselje nakon djelomičnog osvježenja: %+v (%v)", lista, err)
 	}
 }
+
+// Broj retka u poruci o preskočenom retku mora biti isti kao u Excelu:
+// broji zaglavlje, prazne retke usred tablice i ćelije s prijelomom retka
+// kao jedan redak.
+func TestUvozBrojRetkaKaoUExcelu(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "brojevi-redaka.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "test")
+	sse := service.NewSSEBroker()
+	org := service.NewOrgService(repository.NewOrgRepository(baza, rec), sse)
+	sections := service.NewSectionService(repository.NewSectionRepository(baza, rec), sse)
+	ter := service.NewTerritoryService(repository.NewTerritoryRepository(baza, rec), sections)
+	oh := NewOrgHandler(org, nil, nil, nil, nil, nil, nil, nil)
+	th := NewTerritoriesHandler(ter, nil)
+
+	u := &models.User{ID: uuid.New(), FullName: "Pero Perić"}
+	perms := &models.UserPermissions{IsGlobalAdmin: true, User: *u}
+
+	// 1. Sektori:
+	// redak 1: zaglavlje
+	// redak 2: valjani sektor s prijelomom retka u nazivu (u Excelu jedan redak)
+	// redak 3: potpuno prazan redak
+	// redak 4: prazan redak sa samo točka-zarezima
+	// redak 5: neispravan sektor (prazan naziv) -> mora javiti „redak 5”
+	csvSektori := "Oznaka;Naziv\n" +
+		"F;\"Sektor F\ndrugi red\"\n" +
+		"\n" +
+		";\n" +
+		"G;\n"
+	loc := posaljiCSVZaTest(t, oh.HandleImportCSV, "/organizacija/uvoz", "sektori", csvSektori, u, perms)
+	if !strings.Contains(loc, "redak 5:") {
+		t.Fatalf("sektori: očekivan „redak 5:”, dobiveno: %s", loc)
+	}
+
+	// 2. Firme:
+	// redak 1: zaglavlje
+	// redak 2: valjana firma s prijelomom retka u napomeni
+	// redak 3: prazan redak
+	// redak 4: firma s krivim OIB-om -> mora javiti „redak 4”
+	csvFirme := "Naziv;Kratki naziv;OIB;Adresa;Telefon;E-pošta;Osoba za obranu;Gdje radi;Aktivan;Napomena\n" +
+		"Dobra d.o.o.;Dobra;11111111111;;;;;;da;\"prvi\ndrugi\"\n" +
+		"\n" +
+		"Kriva d.o.o.;Kriva;123;;;;;;da;\n"
+	loc = posaljiCSVZaTest(t, oh.HandleImportContractorsCSV, "/firme/uvoz", "", csvFirme, u, perms)
+	if !strings.Contains(loc, "redak 4 (Kriva d.o.o.):") {
+		t.Fatalf("firme: očekivan „redak 4 (Kriva d.o.o.):”, dobiveno: %s", loc)
+	}
+
+	// 3. Teritoriji (županije):
+	// redak 1: zaglavlje
+	// redak 2: valjana županija s prijelomom retka u adresi/sjedištu
+	// redak 3: prazan redak
+	// redak 4: županija bez naziva -> mora javiti „redak 4”
+	csvZup := "Broj;Šifra;Naziv;Sjedište\n" +
+		";99;Probna županija;\"Grad\nCentar\"\n" +
+		"\n" +
+		";98;;\n"
+	loc = posaljiCSVZaTest(t, th.HandleImportTerritoriesCSV, "/territories/uvoz", "zupanije", csvZup, u, perms)
+	if !strings.Contains(loc, "redak 4:") {
+		t.Fatalf("županije: očekivan „redak 4:”, dobiveno: %s", loc)
+	}
+}
