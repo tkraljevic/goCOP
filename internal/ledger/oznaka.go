@@ -30,6 +30,7 @@ var (
 	ErrIzBuducnosti      = errors.New("ima vrijeme u oznaci predaleko ispred sata ovog računala")
 	ErrVlastitaUnaprijed = errors.New("nosi ime ovog računala, a vrijeme u oznaci je ispred njegova sata")
 	ErrOblikAutora       = errors.New("ima znak | u imenu autora ili kanala")
+	ErrZapisIzBuducnosti = errors.New("nosi zapis s vremenom predaleko ispred sata ovog računala")
 )
 
 // IspravnaOznaka javlja je li oznaka verzije u obliku koji upisuje ovaj
@@ -114,6 +115,8 @@ func Sada() time.Time {
 // (ovajCvor) ne smije biti ni malo ispred sata, jer ju je napisalo samo ovo
 // računalo, svojim satom. Starija takva verzija prolazi: tako se računalo
 // koje je izgubilo bazu vrati na svoje zapise iz mreže ili iz arhive.
+// Entitetu koji u sadržaju nosi svoje vrijeme (PostaviVrijemeZapisa) i ono
+// smije biti najviše NajviseUnaprijed ispred sata, tko god verziju napisao.
 func ProvjeriPrimljenu(v Version, ovajCvor string, sada time.Time) error {
 	if err := Neispravnost(v); err != nil {
 		return err
@@ -124,6 +127,8 @@ func ProvjeriPrimljenu(v Version, ovajCvor string, sada time.Time) error {
 		return ErrVlastitaUnaprijed
 	case t.After(sada.Add(NajviseUnaprijed)):
 		return ErrIzBuducnosti
+	case vrijemeZapisa(v).After(sada.Add(NajviseUnaprijed)):
+		return ErrZapisIzBuducnosti
 	}
 	return nil
 }
@@ -138,9 +143,10 @@ var globOznake = func() string {
 }()
 
 // NeispravneUKnjizi su verzije u knjizi ovog računala koje razmjena danas
-// ne bi primila: oznaka nije ispravnog oblika, vrijeme u njoj je više od
-// NajviseUnaprijed ispred sada, ili ime autora ili kanal imaju znak |. Takve
-// su mogle ući prije nego što je razmjena provjeravala oznaku. Vraća broj i
+// ne bi primila: oznaka nije ispravnog oblika, vrijeme u njoj ili u zapisu
+// (PostaviVrijemeZapisa) je više od NajviseUnaprijed ispred sada, ili ime
+// autora ili kanal imaju znak |. Takve su mogle ući prije nego što je razmjena
+// to provjeravala. Vraća broj i
 // do najvise primjera, redom oznake. Knjigu ne mijenja.
 func (r *Recorder) NeispravneUKnjizi(ctx context.Context, sada time.Time, najvise int) (int, []Version, error) {
 	var broj int
@@ -191,7 +197,8 @@ func neispravneIz(ctx context.Context, db citac, sada time.Time, svaka func(Vers
 	granica := oznakaZa(sada.Add(NajviseUnaprijed))
 	rows, err := db.QueryContext(ctx, `SELECT `+columns+` FROM record_versions
 		WHERE version_id NOT GLOB ? OR version_id > ? OR instr(node_id, '|') > 0 OR instr(channel, '|') > 0
-		ORDER BY version_id`, globOznake, granica)
+			OR entity IN (SELECT value FROM json_each(?))
+		ORDER BY version_id`, globOznake, granica, entitetiSVremenom())
 	if err != nil {
 		return fmt.Errorf("greška pri čitanju verzija: %w", err)
 	}

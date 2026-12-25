@@ -36,6 +36,7 @@ import (
 	"fmt"
 	"log"
 	"sync"
+	"time"
 
 	"gocop/internal/ledger"
 	"gocop/internal/razmjena"
@@ -191,6 +192,20 @@ func ProvjeraPotvrde(baza *sql.DB) func(context.Context, ledger.Version) (json.R
 		b, err := json.Marshal(p.UIzdanomObliku())
 		return b, err == nil
 	}
+}
+
+// Vrijeme odluke razmjena gleda i u verziji koju je napisalo drugo računalo:
+// starije ju je izdanje programa moglo preuzeti bez te provjere.
+func init() { ledger.PostaviVrijemeZapisa(EntityPotvrdePrava, vrijemePotvrde) }
+
+// vrijemePotvrde je vrijeme odluke koju verzija nosi; nulto kad se ne da
+// pročitati
+func vrijemePotvrde(v ledger.Version) time.Time {
+	var p razmjena.PotvrdaPrava
+	if json.Unmarshal(v.Payload, &p) != nil {
+		return time.Time{}
+	}
+	return p.Kad
 }
 
 // odlukaIzBuducnosti: vrijeme odluke je dalje ispred sata nego što se prima i

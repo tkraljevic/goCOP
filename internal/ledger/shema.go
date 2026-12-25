@@ -25,9 +25,11 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 var (
@@ -36,7 +38,40 @@ var (
 	bezPrijenosa = map[string]bool{}            // entiteti kojima se polja ne prenose
 	umirovljena  = map[string]map[string]bool{} // entitet → polja koja je program namjerno ukinuo
 	poznatiEnt   = map[string]bool{}            // entiteti koje program zna; prazno znači sve
+	vremena      = map[string]VrijemeZapisa{}   // entiteti koji u sadržaju nose svoje vrijeme
 )
+
+// VrijemeZapisa čita vrijeme koje verzija nosi u sadržaju; nulto kad ga nema
+type VrijemeZapisa func(Version) time.Time
+
+// PostaviVrijemeZapisa zadaje entitet kojem o vremenu u sadržaju ovisi
+// redoslijed, a isti sadržaj može nositi i verzija drugog računala, s drugom
+// oznakom. Razmjena takvo vrijeme gleda kao i vrijeme u oznaci
+// (ProvjeriPrimljenu).
+func PostaviVrijemeZapisa(entity string, vrijeme VrijemeZapisa) {
+	shemeMu.Lock()
+	defer shemeMu.Unlock()
+	vremena[entity] = vrijeme
+}
+
+// vrijemeZapisa je vrijeme iz sadržaja verzije; nulto kad ga entitet ne nosi
+func vrijemeZapisa(v Version) time.Time {
+	shemeMu.RLock()
+	vrijeme := vremena[v.Entity]
+	shemeMu.RUnlock()
+	if vrijeme == nil {
+		return time.Time{}
+	}
+	return vrijeme(v)
+}
+
+// entitetiSVremenom su entiteti iz PostaviVrijemeZapisa, kao JSON za upit
+func entitetiSVremenom() string {
+	shemeMu.RLock()
+	defer shemeMu.RUnlock()
+	b, _ := json.Marshal(slices.Sorted(maps.Keys(vremena))) // imena su obični nizovi, Marshal ne pada
+	return string(b)
+}
 
 // PostaviShemu zadaje shemu entiteta. Podiže se samo kad stariji program
 // zapis ne smije uređivati; za novo polje ne treba.

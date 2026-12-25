@@ -2,6 +2,8 @@ package ledger
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 )
@@ -66,5 +68,57 @@ func TestObrisiNeispravneKadBrisanjeNeProde(t *testing.T) {
 	}
 	if n := brojVerzija(t, db); n != 1 {
 		t.Errorf("u knjizi %d verzija, očekivano 1", n)
+	}
+}
+
+// Entitet koji u sadržaju nosi svoje vrijeme: isto pravilo vrijedi za njega
+// kao i za vrijeme u oznaci, i pri primanju i pri čišćenju knjige, a ostali
+// entiteti s istim sadržajem ostaju.
+func TestVrijemeUZapisu(t *testing.T) {
+	PostaviVrijemeZapisa("odluke_probno", func(v Version) time.Time {
+		var p struct{ Kad time.Time }
+		if json.Unmarshal(v.Payload, &p) != nil {
+			return time.Time{}
+		}
+		return p.Kad
+	})
+	t.Cleanup(func() {
+		shemeMu.Lock()
+		defer shemeMu.Unlock()
+		delete(vremena, "odluke_probno")
+	})
+	db := openTestDB(t)
+	rec := New(db, "laptop-baranja")
+	ctx, sada := context.Background(), time.Now()
+	verzija := func(red, entitet, sadrzaj string) Version {
+		return Version{VersionID: oznakaU(sada.Add(-time.Hour), red), Entity: entitet, EntityID: red, NodeID: "cop-osijek", Payload: json.RawMessage(sadrzaj)}
+	}
+	uz := func(pomak time.Duration) string {
+		return `{"Kad":"` + sada.Add(pomak).UTC().Format(time.RFC3339Nano) + `"}`
+	}
+	var sve []Version
+	for _, p := range []struct {
+		v      Version
+		razlog error
+	}{
+		{verzija("000000000001", "odluke_probno", uz(-time.Minute)), nil},
+		{verzija("000000000002", "odluke_probno", uz(NajviseUnaprijed)), nil},
+		{verzija("000000000003", "odluke_probno", uz(NajviseUnaprijed+time.Second)), ErrZapisIzBuducnosti},
+		{verzija("000000000004", "odluke_probno", `{"Kad":"nije vrijeme"}`), nil},
+		{verzija("000000000005", "stations", uz(24*time.Hour)), nil},
+	} {
+		if err := ProvjeriPrimljenu(p.v, "laptop-baranja", sada); !errors.Is(err, p.razlog) {
+			t.Errorf("%s %s: %v, očekivano %v", p.v.Entity, p.v.Payload, err, p.razlog)
+		}
+		sve = append(sve, p.v)
+	}
+	if _, err := rec.Apply(ctx, sve); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := rec.ObrisiNeispravne(ctx, sada); err != nil || n != 1 {
+		t.Errorf("obrisano %d, %v; očekivana 1", n, err)
+	}
+	if n := brojVerzija(t, db); n != 4 {
+		t.Errorf("u knjizi %d verzija, očekivane 4", n)
 	}
 }

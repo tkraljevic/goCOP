@@ -760,3 +760,22 @@ func TestPotvrdaKljucemIzaNovijeSheme(t *testing.T) {
 		}
 	}
 }
+
+// Verzija s odlukom ne prima se dok odluci ne dođe vrijeme, tko god ju je
+// napisao; sadržaj koji se ne da pročitati nema vremena
+func TestVrijemeOdlukeUVerziji(t *testing.T) {
+	sada := time.Now()
+	for _, p := range []struct {
+		ime     string
+		sadrzaj any
+		razlog  error
+	}{
+		{"donesena", razmjena.PotvrdaPrava{Kad: sada.Add(-time.Hour)}, nil},
+		{"iz budućnosti", razmjena.PotvrdaPrava{Kad: sada.Add(time.Hour)}, ledger.ErrZapisIzBuducnosti},
+		{"nečitljiva", "nije odluka", nil},
+	} {
+		if err := ledger.ProvjeriPrimljenu(tudja(t, EntityPotvrdePrava, "x", p.sadrzaj), laptopMreze, sada); !errors.Is(err, p.razlog) {
+			t.Errorf("%s: %v, očekivano %v", p.ime, err, p.razlog)
+		}
+	}
+}

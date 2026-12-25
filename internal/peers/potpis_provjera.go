@@ -63,9 +63,11 @@ var (
 	errNepotpisanaOdPotpisnika = errors.New("nema potpisa, a autor ovakve zapise potpisuje")
 )
 
-// ceka: verzija nije kriva, nego čeka članstvo ili potpisanu inačicu
+// ceka: verzija nije kriva, nego čeka članstvo, potpisanu inačicu ili da
+// zapisu u njoj dođe vrijeme. Granica knjige može prijeći preko nje, jer joj
+// oznaka nije ispred sata.
 func ceka(zasto error) bool {
-	return errors.Is(zasto, errKljucNijeVezan) || errors.Is(zasto, errNepotpisanaOdPotpisnika)
+	return errors.Is(zasto, errKljucNijeVezan) || errors.Is(zasto, errNepotpisanaOdPotpisnika) || errors.Is(zasto, ledger.ErrZapisIzBuducnosti)
 }
 
 // PostaviStrogePotpise zadaje entitete prava i mreže čija nepotpisana
@@ -241,13 +243,12 @@ func (s *Service) zaDopunu(spremljene []ledger.Version, potpisane map[string]led
 	return out
 }
 
-// zabiljeziCekaju zapiše u dnevnik verzije koje čekaju članstvo ili
-// potpisanu inačicu, jednim retkom po autoru, kao verzije koje kasne.
+// zabiljeziCekaju zapiše u dnevnik verzije koje čekaju (ceka), jednim retkom po autoru, kao verzije koje kasne.
 // Koje od njih idu u trazi zapisa rupa, pa se traže od drugih računala,
 // kaže zaCekanje.
 func (s *Service) zabiljeziCekaju(put string, cekaju kasneVerzije) {
 	for autor, z := range cekaju {
-		log.Printf("%s: primljena verzija %.80q autora %.80q %v i ne upisuje se; takvih u poruci %d, a upisat će se kad stigne članstvo autora ili potpisana inačica",
+		log.Printf("%s: primljena verzija %.80q autora %.80q %v i ne upisuje se; takvih u poruci %d, a upisat će se kad stigne članstvo autora ili potpisana inačica, ili kad joj dođe vrijeme",
 			put, z.prva.VersionID, autor, z.zasto, z.broj)
 	}
 }
