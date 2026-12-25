@@ -167,3 +167,68 @@ func TestOpisObjektaNasloviKrug(t *testing.T) {
 		}
 	}
 }
+
+func TestOpisObjektaPoveznicaPodvlake(t *testing.T) {
+	renderPosl := templateFuncs()["renderMarkdown"].(func(string) template.HTML)
+	ispravne := []struct {
+		md   string
+		href string
+	}{
+		{"[Izvješće](https://primjer.hr/a_b_c.pdf)", `href="https://primjer.hr/a_b_c.pdf"`},
+		{"[Nacrt](https://primjer.hr/a__b__c.pdf)", `href="https://primjer.hr/a__b__c.pdf"`},
+		{"[Vodomjer](http://primjer.hr/letva_1_2)", `href="http://primjer.hr/letva_1_2"`},
+		{"[Dežurni](mailto:dezurni_rad@primjer.hr)", `href="mailto:dezurni_rad@primjer.hr"`},
+		{"[Telefon](tel:+385000000)", `href="tel:+385000000"`},
+		{"[Prilozi](#prilozi_1_2)", `href="#prilozi_1_2"`},
+		{"[Letva](/stations/a_b_c)", `href="/stations/a_b_c"`},
+		{"[**Važno**](https://primjer.hr/a_b_c.pdf)", `href="https://primjer.hr/a_b_c.pdf"`},
+	}
+	ulazi := make([]string, len(ispravne))
+	for i, p := range ispravne {
+		ulazi[i] = p.md
+	}
+	ishodi := pokreniOpisMarkdownJS(t, ulazi)
+	for i, p := range ispravne {
+		got := ishodi[i]
+		htmlPosl := string(renderPosl(p.md))
+		if !strings.Contains(got.HTMLSkripte, p.href) || !strings.Contains(htmlPosl, p.href) {
+			t.Errorf("%q: očekivan %s, skripta=%s poslužitelj=%s", p.md, p.href, got.HTMLSkripte, htmlPosl)
+		}
+		if got.Skripta != p.md || got.Posluzitelj != p.md {
+			t.Errorf("krug %q: skripta=%q poslužitelj=%q", p.md, got.Skripta, got.Posluzitelj)
+		}
+	}
+	gola := pokreniOpisMarkdownJS(t, []string{"primjer.hr/a_b_c.pdf"})[0]
+	if gola.Skripta != "primjer.hr/a_b_c.pdf" || gola.Posluzitelj != "primjer.hr/a_b_c.pdf" {
+		t.Errorf("podvlake u adresi bez sheme pokvarene: skripta=%q poslužitelj=%q", gola.Skripta, gola.Posluzitelj)
+	}
+}
+
+func TestOpisObjektaPoveznicaSigurnost(t *testing.T) {
+	renderPosl := templateFuncs()["renderMarkdown"].(func(string) template.HTML)
+	odbijene := []string{
+		"[razmak](https://primjer.hr/a b.pdf)",
+		"[razmak](<https://primjer.hr/a b.pdf>)",
+		"[novi](https://primjer.hr/a\nb.pdf)",
+		"[klik](javascript:void0)",
+		"[klik](JavaScript:alert(1))",
+		`[klik](https://primjer.hr/"x)`,
+		`[klik](https://primjer.hr/'x)`,
+		`[klik](https://primjer.hr/" onmouseover="window.__xss=1)`,
+		"[klik](//zli.primjer/x)",
+		"<javascript:void0>",
+	}
+	ishodi := pokreniOpisMarkdownJS(t, odbijene)
+	for i, md := range odbijene {
+		htmlPosl := string(renderPosl(md))
+		if strings.Contains(ishodi[i].HTMLSkripte, "<a ") {
+			t.Errorf("skripta %q: nesigurna adresa postala je poveznica: %s", md, ishodi[i].HTMLSkripte)
+		}
+		if strings.Contains(htmlPosl, "<a ") {
+			t.Errorf("poslužitelj %q: nesigurna adresa postala je poveznica: %s", md, htmlPosl)
+		}
+	}
+	if renderPosl("   ") != "" {
+		t.Errorf("prazan unos treba dati prazan HTML, dobiveno %q", renderPosl("   "))
+	}
+}

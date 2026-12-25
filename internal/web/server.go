@@ -1,13 +1,11 @@
 package web
 
 import (
-	"bytes"
 	"context"
 	"crypto/ed25519"
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"html"
 	"html/template"
 	"io"
 	"io/fs"
@@ -46,7 +44,6 @@ import (
 	webassets "gocop/web"
 
 	"github.com/google/uuid"
-	"github.com/yuin/goldmark"
 )
 
 type contextKey string
@@ -599,16 +596,7 @@ func templateFuncs() template.FuncMap {
 			label := strings.TrimPrefix(strings.TrimPrefix(raw, "https://"), "http://")
 			return strings.TrimSuffix(label, "/")
 		},
-		"renderMarkdown": func(input string) template.HTML {
-			if strings.TrimSpace(input) == "" {
-				return ""
-			}
-			var buf bytes.Buffer
-			if err := goldmark.Convert([]byte(input), &buf); err != nil {
-				return template.HTML(html.EscapeString(input))
-			}
-			return template.HTML(buf.String())
-		},
+		"renderMarkdown": renderMarkdownHTML,
 	}
 }
 

@@ -886,7 +886,7 @@ function closeChangePasswordModal() {
 // Markdown renderer za responzivni prikaz teksta s oblikovanjem (bold, italic, liste, naslovi, odlomci)
 function renderMarkdown(md) {
   if (!md) return '';
-  let text = String(md).trim();
+  let text = String(md).replace(/\u0000/g, '').trim();
 
   // Znakovi HTML-a postaju tekst, i navodnici, da adresa poveznice ne može
   // izaći iz atributa
@@ -897,28 +897,37 @@ function renderMarkdown(md) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
+  const formatInline = (s) => s
+    // Podebljani tekst (**tekst** ili __tekst__)
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^\p{L}\p{N}_])__([^_\n]+?)__(?![\p{L}\p{N}_])/gu, '$1<strong>$2</strong>')
+    // Kurziv (*tekst* ili _tekst_)
+    .replace(/\*([^\*\n]+)\*/g, '<em>$1</em>')
+    .replace(/(^|[^\p{L}\p{N}_])_([^_\n]+)_(?![\p{L}\p{N}_])/gu, '$1<em>$2</em>')
+    // Kôd (`kôd`)
+    .replace(/`([^`\n]+)`/g, '<code class="md-code">$1</code>');
+
   // Naslovi (# do ######), iste razine kao na poslužitelju
   text = text.replace(/^(#{1,6}) (.*)$/gm, function (_, oznake, naslov) {
     return '<h' + oznake.length + '>' + naslov + '</h' + oznake.length + '>';
   });
 
-  // Podebljani tekst (**tekst** ili __tekst__)
-  text = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-  text = text.replace(/__(.*?)__/g, '<strong>$1</strong>');
-
-  // Kurziv (*tekst* ili _tekst_)
-  text = text.replace(/\*([^\*]+)\*/g, '<em>$1</em>');
-  text = text.replace(/_([^_]+)_/g, '<em>$1</em>');
-
-  // Kôd (`kôd`)
-  text = text.replace(/`([^`]+)`/g, '<code class="md-code">$1</code>');
-
-  // Poveznice ([tekst](url)): samo http, https, mailto, tel, mjesto na
-  // stranici i staza na ovom poslužitelju, i bez oznaka koje su gore dodali
-  // kurziv ili kôd; ostalo ostaje tekst
+  // Poveznice ([tekst](url)) obrađuju se prije podebljanog, kurziva i kôda
+  // da podvlake i zvjezdice u adresi ne postanu oblikovanje. Dopuštene su
+  // samo http, https, mailto, tel, mjesto na stranici i staza na ovom
+  // poslužitelju, bez razmaka, prijeloma retka, navodnika i znakova kôda.
+  const poveznice = [];
   text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (cijelo, natpis, adresa) {
-    if (!/^(https?:\/\/|mailto:|tel:|#|\/(?![\/\\]))[^<]*$/i.test(adresa)) return cijelo;
-    return '<a href="' + adresa + '" target="_blank" rel="noopener" class="md-link">' + natpis + '</a>';
+    if (!/^(https?:\/\/|mailto:|tel:|#|\/(?![\/\\]))[^\s<>`]*$/i.test(adresa)) return cijelo;
+    if (/&quot;|&#39;/.test(adresa)) return cijelo;
+    const i = poveznice.length;
+    poveznice.push('<a href="' + adresa + '" target="_blank" rel="noopener" class="md-link">' + formatInline(natpis) + '</a>');
+    return '\u0000L' + i + '\u0000';
+  });
+
+  text = formatInline(text);
+  text = text.replace(/\u0000L(\d+)\u0000/g, function (_, i) {
+    return poveznice[Number(i)];
   });
 
   // Višelinijsko parsiranje popisa s grafičkim oznakama (- ili *)
