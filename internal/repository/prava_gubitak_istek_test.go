@@ -5,6 +5,7 @@ package repository
 
 import (
 	"database/sql"
+	"reflect"
 	"testing"
 	"time"
 
@@ -15,9 +16,19 @@ import (
 // pritom ništa ne radi, pa promjene na njemu i dalje čekaju.
 func (g gubitak) istekni(t *testing.T) {
 	t.Helper()
+	g.dajRok(t)
+	g.prodjeRok(t)
+}
+
+func (g gubitak) dajRok(t *testing.T) {
+	t.Helper()
 	rok := time.Now().Add(time.Hour)
 	nuzno(t, g.m.racuni(g.k).PostaviIstek(g.d.ID, &rok))
 	razmijeniKanalom(t, g.m.sva())
+}
+
+func (g gubitak) prodjeRok(t *testing.T) {
+	t.Helper()
 	if n := len(cekaju(t, g.k)); n == 0 {
 		t.Fatal("prije isteka ništa ne čeka")
 	}
@@ -99,6 +110,45 @@ func TestIstekUpraveKaoOpoziv(t *testing.T) {
 		g.ostajeSvugdje(t, "s-laptopa/1", opisLozinke)
 		g.m.stupciSvugdje(t, "poslije isteka", g.u, map[string]string{"full_name": "Ana Horvat"})
 	})
+}
+
+// Isključenje i brisanje koje su sva računala već primila, a čekali su odluku, poslije
+// isteka vrijede svugdje i bez pokretanja programa
+func TestIstekUpraveIskljucenjeVrijediSvugdje(t *testing.T) {
+	iskljuci := func(t *testing.T, g gubitak) {
+		g.m.izmijeniNa(t, g.laptop, g.u.ID, func(u *models.User) { u.IsActive = false })
+	}
+	for sto, x := range map[string]struct {
+		radi func(t *testing.T, g gubitak)
+		ima  [][]string
+	}{
+		"isključenje": {iskljuci, [][]string{{"0"}}},
+		"isključenje pa ime": {func(t *testing.T, g gubitak) {
+			iskljuci(t, g)
+			novaMilisekunda()
+			g.m.izmijeniNa(t, g.laptop, g.u.ID, func(u *models.User) { u.FullName = "Ana Horvat" })
+		}, [][]string{{"0"}}},
+		"brisanje": {func(t *testing.T, g gubitak) { nuzno(t, g.m.racuni(g.laptop).DeleteUser(g.u.ID)) }, nil},
+	} {
+		t.Run(sto, func(t *testing.T) {
+			g := saUpravom(t, noviRacun("ana.anic"))
+			g.dajRok(t)
+			x.radi(t, g)
+			razmijeniKanalom(t, g.m.sva())
+			g.prodjeRok(t)
+			nuzno(t, g.m.racuni(g.k).UskladiIstekle(ctxRaz))
+			razmijeniKanalom(t, g.m.sva())
+			for _, c := range g.m.sva() {
+				n := nizPrava{t: t}
+				if ima := n.redci(c, `SELECT is_active = 1 FROM users WHERE id = ?`, g.u.ID.String()); !reflect.DeepEqual(ima, x.ima) {
+					t.Errorf("%s: račun uključen %v, treba %v", c.ime, ima, x.ima)
+				}
+				if ceka := n.redci(c, `SELECT version_id FROM prava_na_potvrdi WHERE entity = ? AND stanje = ?`, EntityUsers, PravaCeka); len(ceka) != 0 {
+					t.Errorf("%s: o računu još čeka %v", c.ime, ceka)
+				}
+			}
+		})
+	}
 }
 
 // Greška baze pri usklađivanju javlja se i ništa se ne spremi

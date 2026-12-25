@@ -65,8 +65,26 @@ func uskladiIstekle(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpi
 		if err != nil || !p.istekla {
 			continue
 		}
-		if err = p.uskladiBezUprave(ctx, tx, rec, potpis); err == nil {
+		err = p.uskladiBezUprave(ctx, tx, rec, potpis)
+		if err == nil {
+			err = p.potpisiProslu(ctx, tx, rec, potpis)
+		}
+		if err == nil {
 			err = obnoviUSavepointu(ctx, tx, EntityUsers, p.id)
+		}
+	}
+	return err
+}
+
+// potpisiProslu potpisuje zadnju promjenu koja je čekala, a istekom uprave smije
+// proći: isključenje ili brisanje računa. Istek na drugim računalima ne pokreće
+// ponovni izračun računa kao opoziv, pa bi ondje i dalje čekala, a račun bi ostao
+// uključen do idućeg pokretanja programa.
+func (p racunPrije) potpisiProslu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze) error {
+	s, _, err := stanjeIzKnjige(ctx, tx, ogradePrava[EntityUsers], EntityUsers, p.id)
+	for j := len(s.verzije) - 1; err == nil && j >= 0; j-- {
+		if i := &s.verzije[j]; i.stanje == "" && slices.Contains(p.ceka, i.v.VersionID) {
+			return vlastitaPrava{v: &i.v, prava: i.prava}.potpisiBezSata(ctx, tx, rec, potpis)
 		}
 	}
 	return err
