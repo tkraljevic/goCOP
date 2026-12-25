@@ -146,22 +146,7 @@
 
 {{if .Chart}}
 <section class="letva-ploca">
-  <div class="ocitanja-cipovi letva-razdoblje" role="group" aria-label="Razdoblje grafa">
-    <a class="ocitanja-cip" href="?pogled=7" aria-pressed="{{if eq .Pogled "7"}}true{{else}}false{{end}}">{{if eq .Pogled "7"}}{{icon "check"}}{{end}}7 dana</a>
-    <a class="ocitanja-cip" href="?pogled=30" aria-pressed="{{if eq .Pogled "30"}}true{{else}}false{{end}}">{{if eq .Pogled "30"}}{{icon "check"}}{{end}}30 dana</a>
-  </div>
-  <h2>Vodostaj i prognoza <span class="reg-chip">{{.PogledOpis}}</span>{{if .Chart.Praznina}} <span class="reg-chip">{{.Chart.Praznina}} {{uzBroj .Chart.Praznina "prekid" "prekida" "prekida"}} u nizu</span>{{end}}{{if .Chart.ImaPrognozu}} <span class="reg-chip">s prognozom</span>{{end}}</h2>
-  <div class="reg-card chart graf-niza graf-siroki" data-tocke="{{.Chart.Tocke}}" data-prognoza="{{.Chart.PrognozaTocke}}">
-    {{template "grafNiza" .Chart}}
-    <div class="graf-oblacic" hidden></div>
-  </div>
-  {{if .ChartUzak}}
-  <div class="reg-card chart graf-niza graf-uski" data-tocke="{{.ChartUzak.Tocke}}" data-prognoza="{{.ChartUzak.PrognozaTocke}}">
-    {{template "grafNiza" .ChartUzak}}
-    <div class="graf-oblacic" hidden></div>
-  </div>
-  {{end}}
-  {{if .Chart.ImaPrognozu}}<p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>{{end}}
+  {{template "letvaGraf" .}}
 </section>
 
   {{with .Korito}}
@@ -579,4 +564,31 @@
   </div>
   </form>
 </section>
+{{end}}
+
+{{/* Graf vodostaja i prognoze: koriste ga i stranica letve i izvadak na
+     stranici Prognoze (GET /readings/station/{id}/graf). */}}
+{{define "letvaGraf"}}
+{{if .SamoGraf}}<div class="prog-graf-izvadak" data-graf-izvadak>{{end}}
+  <div class="ocitanja-cipovi letva-razdoblje" role="group" aria-label="Razdoblje grafa">
+    <a class="ocitanja-cip" href="?pogled=7" data-pogled="7" aria-pressed="{{if eq .Pogled "7"}}true{{else}}false{{end}}">{{if eq .Pogled "7"}}{{icon "check"}}{{end}}7 dana</a>
+    <a class="ocitanja-cip" href="?pogled=30" data-pogled="30" aria-pressed="{{if eq .Pogled "30"}}true{{else}}false{{end}}">{{if eq .Pogled "30"}}{{icon "check"}}{{end}}30 dana</a>
+  </div>
+  {{if .Chart}}
+  {{if not .SamoGraf}}<h2>Vodostaj i prognoza <span class="reg-chip">{{.PogledOpis}}</span>{{if .Chart.Praznina}} <span class="reg-chip">{{.Chart.Praznina}} {{uzBroj .Chart.Praznina "prekid" "prekida" "prekida"}} u nizu</span>{{end}}{{if .Chart.ImaPrognozu}} <span class="reg-chip">s prognozom</span>{{end}}</h2>{{end}}
+  <div class="reg-card chart graf-niza graf-siroki" data-tocke="{{.Chart.Tocke}}" data-prognoza="{{.Chart.PrognozaTocke}}">
+    {{template "grafNiza" .Chart}}
+    <div class="graf-oblacic" hidden></div>
+  </div>
+  {{if .ChartUzak}}
+  <div class="reg-card chart graf-niza graf-uski" data-tocke="{{.ChartUzak.Tocke}}" data-prognoza="{{.ChartUzak.PrognozaTocke}}">
+    {{template "grafNiza" .ChartUzak}}
+    <div class="graf-oblacic" hidden></div>
+  </div>
+  {{end}}
+  {{if .Chart.ImaPrognozu}}<p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>{{end}}
+  {{else}}
+  <p class="prog-graf-poruka">U ovom razdoblju nema očitanja.</p>
+  {{end}}
+{{if .SamoGraf}}</div>{{end}}
 {{end}}

@@ -307,6 +307,7 @@ type ReadingHistoryData struct {
 	Dana        int
 	Chart       *Chart
 	ChartUzak   *Chart // isti graf u obliku za telefon
+	SamoGraf    bool   // izvadak grafa bez naslova i školjke stranice (kartica na Prognozama)
 
 	// Presjek korita ispod grafa: gdje se voda nalazi u koritu. Ne pod istu
 	// os kao graf — korito je na Batini 1.643 cm, a graf niske vode 16 —
@@ -729,6 +730,70 @@ func (h *ReadingsHandler) ShowUvozIzvoz(w http.ResponseWriter, r *http.Request) 
 	posaljiStranicu(w, h.tmplHistory, "reading_history.html", data, "stranica letve")
 }
 
+// ShowGraf vraća samo graf vodostaja i prognoze jedne letve, bez školjke
+// stranice, za kartice na stranici Prognoze. Zadano je 7 dana (prognoza ide
+// šest dana), 30 na zahtjev, a sve ostale vrijednosti daju 7.
+func (h *ReadingsHandler) ShowGraf(w http.ResponseWriter, r *http.Request) {
+	station, _ := h.gauge(r, r.PathValue("id"), "")
+	if station == nil {
+		http.NotFound(w, r)
+		return
+	}
+	dana := 7
+	if r.URL.Query().Get("pogled") == "30" {
+		dana = 30
+	}
+	granica := time.Now().AddDate(0, 0, -dana)
+	all, err := h.readingService.List(r.Context(), repository.ReadingFilter{StationID: station.ID.String(), From: granica})
+	if err != nil {
+		http.Error(w, porukaStraniceNeIde, http.StatusInternalServerError)
+		return
+	}
+	shown := ocitanjaPoslije(all, granica)
+	siroki, uski := h.grafoviVodostaja(r.Context(), shown, station, station)
+	w.Header().Set("Cache-Control", "private, no-store")
+	data := ReadingHistoryData{
+		Pogled:     strconv.Itoa(dana),
+		PogledOpis: fmt.Sprintf("zadnjih %d dana", dana),
+		Dana:       dana,
+		Chart:      siroki,
+		ChartUzak:  uski,
+		SamoGraf:   true,
+	}
+	posaljiStranicu(w, h.tmplHistory, "letvaGraf", data, "graf letve")
+}
+
+// ocitanjaPoslije vraća očitanja novija od zadane granice vremena.
+func ocitanjaPoslije(all []models.Reading, granica time.Time) []models.Reading {
+	shown := make([]models.Reading, 0, len(all))
+	for _, rd := range all {
+		if rd.MeasuredAt.After(granica) {
+			shown = append(shown, rd)
+		}
+	}
+	return shown
+}
+
+// grafoviVodostaja gradi široki i uski graf vodostaja i prognoze za odabrana
+// očitanja. Zovu ga i stranica letve i izvadak na stranici Prognoze, pa pravilo
+// o tome što ulazi na crtu stoji na jednom mjestu.
+func (h *ReadingsHandler) grafoviVodostaja(ctx context.Context, shown []models.Reading,
+	station, thresholdStation *models.Station) (siroki, uski *Chart) {
+	var zaGraf []models.SpojenaVrijednost
+	for _, rd := range shown {
+		if !rd.VodostajURacunu() {
+			continue // vodostaj izvan računa (procjena, nepouzdano) nije na crti
+		}
+		zaGraf = append(zaGraf, models.SpojenaVrijednost{
+			Kad: rd.MeasuredAt, Vrijednost: float64(*rd.LevelCm),
+			Izvor: rd.Origin, Vrsta: "trenutna",
+		})
+	}
+	prog := h.prognozaZa(ctx, station, "vodostaj")
+	return crtajNizSPrognozom(prorijediNiz(zaGraf, 700), "vodostaj", thresholdStation, nil, prog),
+		crtajNizUzakSPrognozom(prorijediNiz(zaGraf, 260), "vodostaj", thresholdStation, nil, prog)
+}
+
 // podaciOcitanja prikuplja sve što stranica očitanja prikazuje. Odvojeno od
 // iscrtavanja, jer isto treba i izvješću — inače bi dokument i stranica mogli
 // pokazivati različito razdoblje.
@@ -834,32 +899,14 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 			}
 			data.Dana = dana
 			data.PogledOpis = fmt.Sprintf("zadnjih %d dana", dana)
-			granica := time.Now().AddDate(0, 0, -dana)
-			shown = shown[:0:0]
-			for _, rd := range all {
-				if rd.MeasuredAt.After(granica) {
-					shown = append(shown, rd)
-				}
-			}
+			shown = ocitanjaPoslije(all, time.Now().AddDate(0, 0, -dana))
 		}
 	}
 	data.Count = len(shown)
 
 	// Graf i popis crtaju isto razdoblje: graf koji pokazuje drugo od tablice
 	// ispod njega laže o tome što se gleda.
-	var zaGraf []models.SpojenaVrijednost
-	for _, rd := range shown {
-		if !rd.VodostajURacunu() {
-			continue // vodostaj izvan računa (procjena, nepouzdano) nije na crti
-		}
-		zaGraf = append(zaGraf, models.SpojenaVrijednost{
-			Kad: rd.MeasuredAt, Vrijednost: float64(*rd.LevelCm),
-			Izvor: rd.Origin, Vrsta: "trenutna",
-		})
-	}
-	prog := h.prognozaZa(ctx, station, "vodostaj")
-	data.Chart = crtajNizSPrognozom(prorijediNiz(zaGraf, 700), "vodostaj", thresholdStation, nil, prog)
-	data.ChartUzak = crtajNizUzakSPrognozom(prorijediNiz(zaGraf, 260), "vodostaj", thresholdStation, nil, prog)
+	data.Chart, data.ChartUzak = h.grafoviVodostaja(ctx, shown, station, thresholdStation)
 	data.Svi = shown // izvješće uzima cijelo razdoblje, ne samo prikazanu stranicu
 	data.Readings, data.Pager = paginate(shown, r, readingsPerPage)
 	// na grafu se istakne ono što je upravo u tablici

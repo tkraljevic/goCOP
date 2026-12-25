@@ -159,10 +159,10 @@
 {{if .BezProfila}}<p class="graf-natpis">{{.BezProfila}}</p>{{end}}
 {{end}}
 
-{{range .Tablice}}
+{{range $ti, $tab := .Tablice}}
 <h2 class="prog-voda">{{.Naslov}}</h2>
 <div class="prog-kartice">
-  {{range .Letve}}
+  {{range $li, $letva := .Letve}}
   <article class="prog-kartica{{if or .Pregledna .Ulaz}} prog-sporedna{{end}}">
     <header class="prog-glava">
       <div class="prog-ime">
@@ -221,6 +221,12 @@
       {{end}}
     </div>
     <p class="prog-povuci">Povuci termine ulijevo za ostale dane.</p>
+    {{end}}
+    {{if .URL}}
+    <div class="prog-graf-okvir">
+      <a href="{{.URL}}" class="btn btn-link btn-sm prog-graf-gumb" data-graf-url="{{.URL}}/graf" aria-expanded="false" aria-controls="graf-{{$ti}}-{{$li}}">Prikaži graf</a>
+      <div id="graf-{{$ti}}-{{$li}}" class="prog-graf-prostor" hidden></div>
+    </div>
     {{end}}
   </article>
   {{end}}
