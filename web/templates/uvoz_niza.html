@@ -824,6 +824,7 @@
 {{end}}
 
 {{define "zatecen-niz"}}
+{{if .Vrijednosti}}<p class="reading-meta mt-0 mb-2">Iz datoteke se čitaju: <strong>{{.Vrijednosti}}</strong>.</p>{{end}}
 {{if .Zatecen}}
     <div class="izvor-napomena">
       <span class="part-label">Niz već postoji</span>

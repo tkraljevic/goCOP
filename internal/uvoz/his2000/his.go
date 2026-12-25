@@ -27,7 +27,7 @@ type Sadrzaj struct {
 	Niz        []Vrijednost
 	Krivulje   []Krivulja // kad je datoteka krivulja protoka
 	Profil     *Profil    // kad je datoteka snimka korita
-	Postaja    Postaja    // zaglavlje uz krivulje: kota nule i koordinate
+	Postaja    Postaja    // iz zaglavlja: uz niz samo postaja, uz krivulje i kota nule i koordinate
 	Preskoceno int        // sati koji lokalno ne postoje
 	OdGodine   int        // prva i zadnja godina koju datoteka pokriva, i kad
 	DoGodine   int        // je prazna: izvoz je prošao, mjerenja nema
@@ -173,21 +173,7 @@ func Procitaj(ime string, sirovo []byte) (*Sadrzaj, error) {
 		return s, nil
 	}
 	if strings.HasPrefix(prvi, "# letva.voda.hr") {
-		// Satni vodostaj preuzet s letva.voda.hr (Hidrologija → Satni podaci
-		// → Tekst. datoteka), godina po godinu u jednu datoteku. Vrijeme je
-		// lokalno, kao u HIS-u.
-		// isti oblik daje i protok elektrana iz Obrane od poplava
-		v := velicine["VODOSTAJ"]
-		if strings.Contains(prvi, "Protok") {
-			v = velicine["PROTOK"]
-		}
-		v.Gustoca = "satni"
-		s.Vrsta = v
-		s.Niz, s.Preskoceno = citajLetvu(redci)
-		if len(s.Niz) > 0 {
-			s.OdGodine, s.DoGodine = s.Niz[0].Kad.Year(), s.Niz[len(s.Niz)-1].Kad.Year()
-		}
-		return s, nil
+		return procitajSatneLetve(ime, redci), nil
 	}
 	if m := reSatni.FindStringSubmatch(prvi); m != nil {
 		v, ok := velicine[strings.ToUpper(m[2])]
@@ -195,7 +181,7 @@ func Procitaj(ime string, sirovo []byte) (*Sadrzaj, error) {
 			return nil, fmt.Errorf("nepoznata veličina %q", m[2])
 		}
 		v.Gustoca = "satni"
-		s.Vrsta = v
+		s.Vrsta, s.Postaja.Naziv = v, m[1]
 		s.Niz, s.Preskoceno = citajSatne(redci)
 		s.OdGodine, s.DoGodine = razdobljeSatnih(redci)
 		if len(s.Niz) == 0 && imaIspisPoMjesecima(redci) {
@@ -208,7 +194,7 @@ func Procitaj(ime string, sirovo []byte) (*Sadrzaj, error) {
 		if !ok {
 			return nil, fmt.Errorf("nepoznata veličina %q", m[2])
 		}
-		s.Vrsta = v
+		s.Vrsta, s.Postaja.Naziv = v, m[1]
 		// ista veličina dolazi i kao popis redaka i kao ispis po mjesecima
 		if s.Niz = citajDnevne(redci); len(s.Niz) == 0 {
 			s.Niz = citajIspisDnevni(redci)
@@ -217,6 +203,28 @@ func Procitaj(ime string, sirovo []byte) (*Sadrzaj, error) {
 		return s, nil
 	}
 	return nil, fmt.Errorf("zaglavlje ne kaže što je u datoteci: %.60q", prvi)
+}
+
+// procitajSatneLetve čita satne podatke preuzete s letva.voda.hr (Hidrologija →
+// Satni podaci → Tekst. datoteka), godina po godinu u jednu datoteku. Vrijeme
+// je lokalno, kao u HIS-u. Isti oblik daje i protok elektrana iz Obrane od
+// poplava.
+func procitajSatneLetve(ime string, redci []string) *Sadrzaj {
+	prvi := strings.TrimSpace(redci[0])
+	v := velicine["VODOSTAJ"]
+	if strings.Contains(prvi, "Protok") {
+		v = velicine["PROTOK"]
+	}
+	v.Gustoca = "satni"
+	s := &Sadrzaj{Ime: ime, Vrsta: v}
+	if m := rePostajaLetve.FindStringSubmatch(prvi); m != nil {
+		s.Postaja = Postaja{Sifra: m[1], Naziv: strings.TrimSpace(m[2])}
+	}
+	s.Niz, s.Preskoceno = citajLetvu(redci)
+	if len(s.Niz) > 0 {
+		s.OdGodine, s.DoGodine = s.Niz[0].Kad.Year(), s.Niz[len(s.Niz)-1].Kad.Year()
+	}
+	return s
 }
 
 func razloziRedke(sirovo []byte) []string {
@@ -274,6 +282,10 @@ func citajSatne(redci []string) ([]Vrijednost, int) {
 
 // reRedLetva je redak satnih podataka s letva.voda.hr: "01.06.2010. 00 h     134"
 var reRedLetva = regexp.MustCompile(`^(\d{2})\.(\d{2})\.(\d{4})\. (\d{2}) h\s+(-?\d+(?:,\d+)?)\s*$`)
+
+// rePostajaLetve je broj i naziv postaje u zaglavlju s letva.voda.hr:
+// „# letva.voda.hr, …, postaja 1: Kanal - Postaja”
+var rePostajaLetve = regexp.MustCompile(`postaja (\d+): (.+)$`)
 
 // citajLetvu čita satne retke s letva.voda.hr. Sat koji se pri prelasku na
 // zimsko vrijeme ponovi uzima se jednom, prvi put — lokalni sat ga ne može

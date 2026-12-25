@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -220,6 +221,8 @@ type UvozPageData struct {
 	Od, Do   string
 	Najmanje float64
 	Najvise  float64
+	// Vrijednosti kaže jesu li pročitane vrijednosti dnevne ili satne (opisVrijednosti)
+	Vrijednosti string
 
 	// Što niz već ima u stablu, da se vidi što bi zamjena odnijela.
 	Zatecen *ZatecenNiz
@@ -617,6 +620,7 @@ func (h *UvozHandler) popuniPregled(d *UvozPageData, ime string, sadrzaj []byte,
 	// Prijedlog se prepisuje onim što je čovjek već ispravio, kad se pregled
 	// osvježava s promijenjenim izborom.
 	primiIzObrasca(&d.Prijedlg, r)
+	d.Prijedlg.Vrsta = cmp.Or(d.Prijedlg.Vrsta, predlozenaVrsta(tijelo, d.Prijedlg))
 	slivIzStabla(&d.Prijedlg, d.SlivZa)
 
 	// Čija je letva, zna se tek ovdje — prije toga je datoteka samo hrpa
@@ -632,7 +636,7 @@ func (h *UvozHandler) popuniPregled(d *UvozPageData, ime string, sadrzaj []byte,
 	if err != nil {
 		return err
 	}
-	d.Redaka, d.Preskoc = len(redci), preskoceno
+	d.Redaka, d.Preskoc, d.Vrijednosti = len(redci), preskoceno, opisVrijednosti(redci)
 	if len(redci) == 0 {
 		return fmt.Errorf("nijedan redak se nije dao pročitati kao vrijeme i vrijednost")
 	}
