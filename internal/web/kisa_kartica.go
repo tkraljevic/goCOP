@@ -99,6 +99,7 @@ type KisaNaslovne struct {
 	Lanac             []RijekaKise
 	Retci             []RedakJaceKise
 	Vise, ViseMobitel string
+	ViseURL           string
 }
 
 // danKise je oznaka dana d (-2…2): prozor od 24 h koji završava d dana od
@@ -418,7 +419,7 @@ func kisaNaslovne(p kisaSlivovaPodaci, upozorenja []SlivUKisi, sad time.Time) Ki
 	if izdano.IsZero() {
 		izdano = sad
 	}
-	k := KisaNaslovne{Lanac: lanacKise(p.Slivovi)}
+	k := KisaNaslovne{Lanac: lanacKise(p.Slivovi), ViseURL: "/slivovi#kisa"}
 	for _, s := range upozorenja {
 		k.Retci = append(k.Retci, redakKise(s, izdano))
 	}

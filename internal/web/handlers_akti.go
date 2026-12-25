@@ -215,7 +215,11 @@ func (h *AktiHandler) base(r *http.Request) (*models.User, *models.UserPermissio
 				continue
 			}
 			j, err := s.AktivnaObrana(r.Context(), sk.ID)
-			data.Obrana = append(data.Obrana, ObranaSektora{Sektor: sk.ID, Centar: sk.CenterCop, Dnevnik: j, Greska: err != nil})
+			data.Obrana = append(data.Obrana, ObranaSektora{
+				Sektor: sk.ID, Centar: sk.CenterCop, Dnevnik: j, Greska: err != nil,
+				OtvaraDnevnik: service.OtvaraDnevnikCOP(perms, sk.ID),
+				VidiDnevnik:   vidiDnevnikCOP(perms),
+			})
 		}
 	}
 	return u, perms, data
@@ -754,14 +758,20 @@ func (d AktiPageData) NoviUmjestoPonistenog() string {
 // COP-a znači aktivnu obranu, bez njega je preventivna; Greska znači da se
 // dnevnici nisu dali pročitati
 type ObranaSektora struct {
-	Sektor  string
-	Centar  string
-	Dnevnik *models.Journal
-	Greska  bool
+	Sektor        string
+	Centar        string
+	Dnevnik       *models.Journal
+	Greska        bool
+	OtvaraDnevnik bool
+	VidiDnevnik   bool
 }
 
 // Aktivna javlja je li obrana u sektoru aktivna
 func (o ObranaSektora) Aktivna() bool { return o.Dnevnik != nil }
+
+func vidiDnevnikCOP(perms *models.UserPermissions) bool {
+	return perms.IsGlobalAdmin || !service.JeIzvodjacZaCOP(&perms.User)
+}
 
 // sektorPodrucja javlja ima li osoba zaduženje na nekom području sektora
 func sektorPodrucja(perms *models.UserPermissions, sektor string) bool {

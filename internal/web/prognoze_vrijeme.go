@@ -259,6 +259,8 @@ func (h *VrijemePrognozaHandler) ShowDio(w http.ResponseWriter, r *http.Request)
 	p := vh.vrijemeMjesta(ctx, m, sada)
 	svc, sp := vh.izvoriKise()
 	dio := slaziDio(m, p, <-kisa, sada)
+	vis, _ := r.Context().Value(contextKeyModules).(models.Visibility)
+	dio.VidiSlivove = vis.Sees(models.ModuleRegisters)
 	if dio.Drugdje != nil {
 		dio.Drugdje.Otvoreno = r.URL.Query().Get("drugdje") == "1"
 	}
@@ -323,6 +325,7 @@ type VrijemeDio struct {
 
 	Slivovi       []RedakSliva
 	SlivoviPrazno *PraznaKartica
+	VidiSlivove   bool
 	// Uzvodno su međuslivovi iznad regije, ispod njezinih; prazno kad
 	// regija nema svojih redaka
 	Uzvodno []RedakSliva
@@ -375,7 +378,7 @@ type DanVremena struct {
 
 // slaziDio slaže upozorenja, Sada, kišu po slivovima i prognozu regije
 func slaziDio(m MjestoVremena, p PlocaVremena, kisa *kisaSlivovaPodaci, sada time.Time) VrijemeDio {
-	d := VrijemeDio{Regija: m.Regija, Drugdje: upozorenjaDrugdje(p.Ostala, sada)}
+	d := VrijemeDio{Regija: m.Regija, Drugdje: upozorenjaDrugdje(p.Ostala, sada), VidiSlivove: true}
 	d.Upozorenja, d.UpozorenjaPrazno = upozorenjaDijela(p, m, sada)
 	if !p.BezUpozorenja && !p.UpozorenjaProcitano.IsZero() {
 		d.Procitano = "pročitano u " + satIliDan(p.UpozorenjaProcitano, sada)
