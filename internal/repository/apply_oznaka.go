@@ -183,7 +183,7 @@ func istaOznaka(v ledger.Version) bool {
 // IstaOznaka javlja ide li verzija iz knjige po oznaci na površinu, istim
 // pravilom kao primjena primljenih verzija. Verzija koja ne ide ne mijenja
 // podatke, pa je ne pokazuje ni zid događaja.
-func IstaOznaka(v ledger.Version) bool { return istaOznaka(v) }
+func IstaOznaka(v ledger.Version) bool { return ideNaPovrsinu(v) }
 
 // oznakaZaProvjeru je oznaka s kojom se uspoređuje oznaka zapisa: za živu
 // verziju oznaka iz sadržaja, za spomenik brojčanog zapisa broj u obliku u
@@ -306,7 +306,7 @@ func zadnjeZiveSIstomOznakom(rows *sql.Rows, entitet string) ([]ledger.Version, 
 			return nil, err
 		}
 		v.Payload = json.RawMessage(sadrzaj)
-		if v.EntityID == odluceno || !istaOznaka(v) {
+		if v.EntityID == odluceno || !ideNaPovrsinu(v) {
 			continue
 		}
 		odluceno = v.EntityID
@@ -322,7 +322,7 @@ func zadnjeZiveSIstomOznakom(rows *sql.Rows, entitet string) ([]ledger.Version, 
 func sIstomOznakom(povijest []ledger.Version) []ledger.Version {
 	out := make([]ledger.Version, 0, len(povijest))
 	for _, x := range povijest {
-		if istaOznaka(x) {
+		if ideNaPovrsinu(x) {
 			out = append(out, x)
 		}
 	}

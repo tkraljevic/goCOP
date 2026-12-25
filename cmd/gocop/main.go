@@ -657,6 +657,11 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	recorder.PostaviPotpisnika(node.PotpisnikVerzija(cfg.Sync.Protokol))
 	mjerilo.korak("ključ čvora")
 
+	// prije svega što čita zapise: redak s nečitljivim vremenom zaustavio bi ga
+	if err := popraviVremena(context.Background(), database, recorder); err != nil {
+		log.Fatalf("Program se nije pokrenuo, jer bi se računima i dužnostima moglo vratiti ranije stanje. Provjeri ima li mjesta na disku i smije li program pisati u bazu, pa ga pokreni ponovno. Razlog: %v", err)
+	}
+
 	// Jednokratni popravci podataka koji moraju ostaviti verziju u knjizi
 	if err := repository.RunFixups(context.Background(), database, recorder); err != nil {
 		log.Fatalf("Popravci podataka nisu uspjeli: %v", err)
@@ -693,6 +698,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	peersService.PostaviStrogePotpise(repository.EntityUsers, repository.EntityDuties, repository.EntityRoleModules,
 		repository.EntityUserModules, repository.EntityPotvrdePrava, peers.EntityMemberships, peers.EntityOvlasti,
 		peers.EntityOpozivi, peers.EntityZahtjeviObnove)
+	// Računu i dužnosti nemoguće vrijeme nastanka popravi se i pri primanju,
+	// jednako kao u knjizi (popraviVremena), umjesto da se verzija odbije
+	peersService.PostaviPopravakNastanka(repository.EntitetiPrava()...)
 	// Stare vlastite verzije tih entiteta, napisane bez potpisa, potpišu se
 	// jednom, da ih novo računalo može primiti (Odluke (27. 11. 2026.)).
 	// Popis je onaj iz PostaviStrogePotpise, a poziv ide prije razmjene.

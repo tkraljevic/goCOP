@@ -64,7 +64,8 @@ func kljucReda(t *testing.T, s slucajRazmjene, id string) any {
 // ispravna i ona s nemogućim vremenom u sadržaju, i nakon obnove površine iz
 // knjige. Nova ispravna verzija zatim ide na površinu, a brisanje vrijedi i s
 // nemogućim vremenom u sadržaju. Spomenik s nemogućim vremenom nastanka ne
-// miče ništa.
+// miče ništa. Za račune i dužnosti vrijedi drugo pravilo
+// (TestNecitljivoVrijemePrava).
 //
 // Predan dnevni list iznimka je kod brisanja: miče ga samo brisanje koje nosi
 // isti potpis predaje (pokriva), a uz nemoguće vrijeme predaje to nije.
@@ -72,6 +73,9 @@ func TestNemoguceVrijemeNeIdeNaPovrsinu(t *testing.T) {
 	zaSlucajeveRazmjene(t)
 	sVremenom := 0
 	for _, s := range slucajeviRazmjene() {
+		if nosiPrava(s.entitet) {
+			continue
+		}
 		t.Run(s.entitet, func(t *testing.T) {
 			a := noviCvor(t, "ured")
 			s.napravi(t, a)
@@ -156,7 +160,7 @@ func TestNemoguceVrijemeNeIdeNaPovrsinu(t *testing.T) {
 			}
 		})
 	}
-	if sVremenom < 50 {
+	if sVremenom < 48 {
 		t.Errorf("vremena ima samo %d entiteta", sVremenom)
 	}
 }

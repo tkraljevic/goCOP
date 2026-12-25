@@ -62,8 +62,10 @@ func (i ishodVerzije) zaPopis() bool {
 type stanjePrava struct {
 	prava   string          // prava koja vrijede; prazno kad zapisa nema
 	tocka   string          // mjesto zadnje potvrde ili vlastite verzije u redoslijedu
+	izvor   string          // oznaka zadnje verzije s kojom ta prava vrijede
 	zadnja  *ledger.Version // zadnja živa verzija koja se da pročitati
 	verzije []ishodVerzije
+	odluke  odlukeZapisa
 }
 
 // naPovrsini je verzija koja stoji na površini; false kad zapisa ne treba
@@ -76,10 +78,10 @@ func (s stanjePrava) naPovrsini(o ogradaPrava) (ledger.Version, bool, error) {
 	return v, err == nil, err
 }
 
-// postavi su nova prava od potvrde ili vlastite verzije; promjene prije
-// koje su čekale su zamijenjene
-func (s *stanjePrava) postavi(versionID, prava string) {
-	s.prava, s.tocka = prava, versionID
+// postavi su nova prava od potvrde ili vlastite verzije versionID, na mjestu
+// mjesto u redoslijedu; promjene prije koje su čekale su zamijenjene
+func (s *stanjePrava) postavi(mjesto, versionID, prava string) {
+	s.prava, s.tocka, s.izvor = prava, mjesto, versionID
 	for i := range s.verzije {
 		if s.verzije[i].stanje == PravaCeka {
 			s.verzije[i].stanje = PravaZamijenjeno
@@ -87,10 +89,10 @@ func (s *stanjePrava) postavi(versionID, prava string) {
 	}
 }
 
-// vrijedi su nova prava od vlastite verzije računala s ključem koja čeka
-// potpis; ne čekaju više samo promjene s istim pravima
-func (s *stanjePrava) vrijedi(prava string) {
-	s.prava = prava
+// vrijedi su nova prava od vlastite verzije versionID računala s ključem koja
+// čeka potpis; ne čekaju više samo promjene s istim pravima
+func (s *stanjePrava) vrijedi(versionID, prava string) {
+	s.prava, s.izvor = prava, versionID
 	for i := range s.verzije {
 		if s.verzije[i].stanje == PravaCeka && s.verzije[i].prava == prava {
 			s.verzije[i].stanje = PravaZamijenjeno
@@ -106,6 +108,14 @@ func (s stanjePrava) ishod(versionID string) (ishodVerzije, bool) {
 		}
 	}
 	return ishodVerzije{}, false
+}
+
+// odluceno: o verziji versionID postoji potpisana odluka
+func (s stanjePrava) odluceno(versionID string) bool {
+	if i, ima := s.ishod(versionID); ima {
+		return i.odluka != nil
+	}
+	return s.odluke.odbijena(versionID)
 }
 
 // izracun je izračun stanja jednog zapisa
@@ -133,10 +143,10 @@ func izracunajStanje(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id
 		z.uprava = imaUpravu
 	}
 	z.pripremi(verzije)
-	var s stanjePrava
+	s := stanjePrava{odluke: odluke}
 	for _, d := range z.dogadjaji(verzije) {
 		if d.v == nil {
-			s.postavi(d.id, d.potvrda.Prava)
+			s.postavi(d.id, d.verzija, d.potvrda.Prava)
 			continue
 		}
 		if err := z.korak(ctx, tx, &s, *d.v); err != nil {
@@ -273,7 +283,7 @@ func (z *izracun) korak(ctx context.Context, tx *sql.Tx, s *stanjePrava, v ledge
 	s.zadnjaZiva(v, citljivo)
 	prije := s.prava
 	if z.kljucem != nil && z.kljucem.v.VersionID == v.VersionID {
-		s.vrijedi(z.kljucem.prava)
+		s.vrijedi(v.VersionID, z.kljucem.prava)
 		s.verzije = append(s.verzije, ishodVerzije{v: v, prije: prije, prava: prava})
 		return nil
 	}
@@ -281,7 +291,7 @@ func (z *izracun) korak(ctx context.Context, tx *sql.Tx, s *stanjePrava, v ledge
 	i, err := z.odluciVerziju(ctx, tx, s, v, prava, citljivo, tocna)
 	i.prije, i.prava = prije, prava
 	if tocna && odluka.Odluka == razmjena.OdlukaPotvrdeno {
-		s.postavi(mjestoOdluke(odluka), odluka.Prava)
+		s.postavi(mjestoOdluke(odluka), v.VersionID, odluka.Prava)
 	}
 	s.verzije = append(s.verzije, i)
 	return err
@@ -300,6 +310,7 @@ func (s *stanjePrava) zadnjaZiva(v ledger.Version, citljivo bool) {
 // verziju računa jednom na dan).
 func (z *izracun) odluciVerziju(ctx context.Context, tx *sql.Tx, s *stanjePrava, v ledger.Version, prava string, citljivo, tocna bool) (ishodVerzije, error) {
 	if !tocna && citljivo && prava == s.prava && !z.postavlja(v.VersionID, prava) {
+		s.izvor = v.VersionID
 		return ishodVerzije{v: v}, nil
 	}
 	p, err := z.o.promjenaOd(ctx, tx, z.id, s.prava, v, z.upravaZaOpis(v.VersionID, tocna))
@@ -331,13 +342,13 @@ func (z *izracun) razvrstaj(s *stanjePrava, v ledger.Version, prava string, citl
 	case tocna:
 		i.stanje, i.odluka = odluka.Odluka, &odluka
 	case z.postavlja(v.VersionID, prava):
-		s.postavi(v.VersionID, prava)
+		s.postavi(v.VersionID, v.VersionID, prava)
 	case prenesena:
 		i.stanje, i.odluka, i.preneseno = PravaOdbijeno, &odbijena, true
 	case len(p.promjene) > 0:
 		i.stanje = PravaCeka
 	case citljivo:
-		s.prava = prava
+		s.prava, s.izvor = prava, v.VersionID
 	}
 	return i
 }
@@ -398,8 +409,8 @@ func opisOdluke(ctx context.Context, tx *sql.Tx, p razmjena.PotvrdaPrava) string
 
 // ---- verzije iz knjige u transakciji ----
 
-// verzijeZapisaTx su verzije zapisa redom oznaka, samo one koje po oznaci
-// idu na površinu (istaOznaka)
+// verzijeZapisaTx su verzije zapisa redom oznaka, samo one koje odlučuju o
+// površini (ideNaPovrsinu). Sadržaj je onakav kakav je u knjizi.
 func verzijeZapisaTx(ctx context.Context, tx *sql.Tx, entitet, id string) ([]ledger.Version, error) {
 	var out []ledger.Version
 	err := citajRedove(ctx, tx, `SELECT version_id, node_id, supersedes, archived, payload, created_at, schema_version, channel
@@ -408,7 +419,7 @@ func verzijeZapisaTx(ctx context.Context, tx *sql.Tx, entitet, id string) ([]led
 		var sadrzaj string
 		err := rows.Scan(&v.VersionID, &v.NodeID, &v.Supersedes, &v.Archived, &sadrzaj, &v.CreatedAt, &v.SchemaVersion, &v.Channel)
 		v.Payload = json.RawMessage(sadrzaj)
-		if err == nil && istaOznaka(v) {
+		if err == nil && ideNaPovrsinu(v) {
 			out = append(out, v)
 		}
 		return err

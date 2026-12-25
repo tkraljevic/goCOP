@@ -42,7 +42,7 @@ func NestaliIspravci(ctx context.Context, db *sql.DB, rec *ledger.Recorder) ([]N
 	}
 	var out []NestaoIspravak
 	for _, v := range svi {
-		if bezPopisaIspravaka[v.Entity] || !istaOznaka(v) || ponovljenoBrisanje(v) {
+		if bezPopisaIspravaka[v.Entity] || !ideNaPovrsinu(v) || ponovljenoBrisanje(v) {
 			continue
 		}
 		vidljiva, vrijedi, err := vidljivaUz(ctx, db, rec, v)

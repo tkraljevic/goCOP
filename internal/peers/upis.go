@@ -185,14 +185,38 @@ type prijem struct {
 	strogo bool
 }
 
+// PostaviPopravakNastanka zadaje entitete čija se primljena verzija s
+// nemogućim vremenom nastanka ne odbija, nego ulazi s vremenom iz oznake.
+// Aplikacija iste entitete popravi i u knjizi
+// (ledger.Recorder.PopraviNastanak), pa je verzija svugdje ista, i kad stigne
+// s računala koje je nije popravilo.
+func (s *Service) PostaviPopravakNastanka(entiteti ...string) {
+	s.popravljivNastanak = make(map[string]bool, len(entiteti))
+	for _, e := range entiteti {
+		s.popravljivNastanak[e] = true
+	}
+}
+
+// zaKnjigu je primljena verzija onakva kakva ide u knjigu
+// (PostaviPopravakNastanka). Potpis autora pokriva staro vrijeme, pa se pri
+// popravku skida, isto kao u knjizi; provjerava ga preskociNeispravne, nad
+// verzijom kakva je stigla.
+func (s *Service) zaKnjigu(v ledger.Version) ledger.Version {
+	if s.popravljivNastanak[v.Entity] && !ledger.IspravnoVrijeme(v.CreatedAt) {
+		return ledger.SNastankomIzOznake(v)
+	}
+	return v
+}
+
 // preskociNeispravne izostavi primljene verzije koje knjiga ovog računala
 // ne prima (ledger.ProvjeriPrimljenu): bez oznake, entiteta ili
 // identifikatora zapisa, s oznakom koja nije ispravnog oblika, sa znakom |
 // u imenu autora ili kanala, s vremenom nastanka izvan godina od 1. do
-// 9999., s oznakom predaleko u budućnosti, ili s imenom ovog računala i
-// oznakom ispred njegova sata. Zatim izostavi one
-// čiji potpis autora ne prolazi (provjeraPotpisa). Ostale prođu, a
-// razgovor zbog njih ne staje. Neispravnu zapiše u dnevnik jednom po
+// 9999. (osim kad se ono popravlja, zaKnjigu), s oznakom predaleko u
+// budućnosti, ili s imenom ovog računala i oznakom ispred njegova sata.
+// Zatim izostavi one čiji potpis autora ne prolazi (provjeraPotpisa); gleda se
+// potpis nad verzijom kakva je stigla, i kad joj se vrijeme popravlja. Ostale
+// prođu, a razgovor zbog njih ne staje. Neispravnu zapiše u dnevnik jednom po
 // verziji, s putem kojim je stigla i razlogom; verzije preskočene samo
 // zbog vremena zapiše jednim retkom po autoru (zabiljeziKasne), jer ih uz
 // krivi sat stiže mnogo i stići će kad im vrijeme dođe, a isto tako i one
@@ -211,10 +235,11 @@ func (s *Service) preskociNeispravne(ctx context.Context, pr prijem, verzije []l
 	sada := ledger.Sada()
 	potpisi := s.novaProvjeraPotpisa(ctx, verzije, pr.strogo)
 	r := razvrstano{s: s, put: pr.put, ispravne: make([]ledger.Version, 0, len(verzije))}
-	for _, v := range verzije {
+	for _, stigla := range verzije {
+		v := s.zaKnjigu(stigla)
 		zasto := ledger.ProvjeriPrimljenu(v, s.node.ID, sada)
 		if zasto == nil {
-			zasto = potpisi.provjeri(v)
+			zasto = potpisi.provjeri(stigla)
 		}
 		r.dodaj(v, zasto)
 	}

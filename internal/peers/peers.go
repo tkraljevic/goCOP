@@ -255,6 +255,9 @@ type Service struct {
 	// samostalni su provjere zapisa aplikacije koji vrijede sami za sebe, po
 	// entitetu (PrijaviSamostalne)
 	samostalni map[string]ProvjeraZapisa
+	// popravljivNastanak su entiteti kojima se nemoguće vrijeme nastanka
+	// popravlja (PostaviPopravakNastanka)
+	popravljivNastanak map[string]bool
 	// satiDrugih su autori čije su verzije nedavno stigle s vremenom
 	// predaleko ispred sata ovog računala (sat_drugih.go); samo u memoriji
 	satiDrugih satiDrugih

@@ -194,9 +194,9 @@ func (r *ReadingRepository) kandidatiZaborava(ctx context.Context, k letvaZabora
 		return nil, err
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT id, measured_at, level_cm,
-			note <> '' OR vrsta_biljeske <> '' OR quality NOT IN ('', ?)
+			`+tragCovjekaSQL+`
 		FROM readings WHERE station_id = ? AND source = ? AND origin = ? AND measured_at < ?
-		ORDER BY measured_at`, models.QualityMeasured, k.stationID, models.ReadingSourceImport, k.origin, granica.UTC())
+		ORDER BY measured_at`, k.stationID, models.ReadingSourceImport, k.origin, granica.UTC())
 	var out []kandidatZaborava
 	err = zaRedove(rows, err, func() error {
 		var c kandidatZaborava

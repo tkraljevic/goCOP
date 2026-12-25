@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/razmjena"
@@ -170,5 +172,36 @@ func TestOdbijanjeDrugogSadrzajaNeVrijedi(t *testing.T) {
 		if _, u := z.odbijenja[0]["a"]; u != ima {
 			t.Errorf("otisak %.8s: odbijanje se prenosi %v", otisak, u)
 		}
+	}
+}
+
+// Izvor prava je uvijek oznaka verzije, i kad potvrda o njoj zbog krivog sata
+// stoji na drugom mjestu u redoslijedu, i kad vlastita verzija računala s
+// ključem još čeka potpis: po njemu se zna je li dužnost s nečitljivim
+// istekom u međuvremenu ponovno odlučena (uzIstekPopravkom).
+func TestIzvorPravaJeOznakaVerzije(t *testing.T) {
+	c := novaMreza(t, laptopMreze).ostala[0]
+	sad := time.Now().UTC().Truncate(time.Second)
+	d := models.Duty{ID: uuid.New(), Role: models.RoleNationalDeputy, IsActive: true}
+	v := verzijaZa(t, EntityDuties, d.ID.String(), oznakaU(sad.Add(3*ledger.NajviseIzaPrethodne), 1), d)
+	potvrda := razmjena.PotvrdaPrava{VersionID: v.VersionID, Odluka: razmjena.OdlukaPotvrdeno, Prava: pravaDuznosti(d), Kad: sad,
+		Otisak: razmjena.OtisakVerzije(false, v.Payload)}
+	odluke := odlukeZapisa{potvrde: map[string]razmjena.PotvrdaPrava{v.VersionID: potvrda}}
+	provjeri := func(opis string, odluke odlukeZapisa, kljucem *vlastitaPrava, mjesto string) {
+		t.Helper()
+		nuzno(t, uTransakciji(t, c, func(tx *sql.Tx) error {
+			s, err := izracunajStanje(ctxRaz, tx, ogradePrava[EntityDuties], EntityDuties, d.ID.String(), odluke, nil, kljucem)
+			if s.prava != potvrda.Prava || s.izvor != v.VersionID || s.tocka != mjesto {
+				t.Errorf("%s: prava %q, izvor %s, mjesto %s", opis, s.prava, s.izvor, s.tocka)
+			}
+			return err
+		}))
+	}
+	provjeri("potvrda bez verzije u knjizi", odluke, nil, mjestoOdluke(potvrda))
+	izravnoUKnjigu(t, c.db, v)
+	provjeri("potvrda verzije iz knjige", odluke, nil, mjestoOdluke(potvrda))
+	provjeri("vlastita verzija koja čeka potpis", odlukeZapisa{}, &vlastitaPrava{v: &v, prava: potvrda.Prava}, "")
+	if mjestoOdluke(potvrda) == v.VersionID {
+		t.Error("mjesto odluke jednako je oznaci, pa test ništa ne provjerava")
 	}
 }

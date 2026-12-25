@@ -232,3 +232,28 @@ func TestPrestanakObraneDosegaDuznosti(t *testing.T) {
 		t.Errorf("dionica bez akata: %v", k)
 	}
 }
+
+// Imenovanje kojem se istek nije dao pročitati popravak pokaže isteklim, a
+// preračun ga ne vraća na snagu ni dok obrana još traje i zadani dan nije
+// prošao: novi rok upisuje čovjek
+func TestPopravljenIstekSeNeProduljujeSam(t *testing.T) {
+	o := okolinaImenovanja(t)
+	o.ovjeri(t, models.AktUspostava, models.PhaseRegular, time.Now().Add(-time.Hour).Truncate(time.Minute))
+	rok := time.Now().AddDate(0, 1, 0)
+	if err := o.users.AddDuty(o.upravaOrganizacije(), service.AddDutyRequest{UserID: o.vodocuv.ID, Role: models.RoleSectionLeader,
+		SectionCodes: "P.1.1", IsTemporary: true, IsticeSObranom: true, ExpiresAt: &rok}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.baza.Exec(`UPDATE duties SET expires_at = ? WHERE user_id = ?`, time.Date(10000, 1, 1, 4, 30, 0, 0, time.UTC), o.vodocuv.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repository.PopraviNecitljivaVremena(context.Background(), o.baza, ledger.New(o.baza, "test")); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.users.UskladiPrivremene(); err != nil {
+		t.Fatal(err)
+	}
+	if d := o.duznostOsobe(t, o.vodocuv.ID, models.RoleSectionLeader); d.ExpiresAt == nil || !d.ExpiresAt.Before(time.Now()) {
+		t.Errorf("imenovanje je opet na snazi: istek %v, zadani dan %v", d.ExpiresAt, d.Rok)
+	}
+}

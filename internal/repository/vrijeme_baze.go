@@ -38,14 +38,13 @@ import "time"
 
 // vrijemeZaBazu vraća trenutak u zoni koja se iz baze da pročitati: zona s
 // imenom ostaje, zona bez imena prelazi u mjesnu (time.Local), a ako ni ta
-// nema ime, u UTC
+// nema ime, u UTC. Zona u kojoj trenutak izlazi iz godina od 1. do 9999. isto
+// ne dolazi u obzir: takav se tekst iz baze ne da pročitati.
 func vrijemeZaBazu(t time.Time) time.Time {
-	if ime, _ := t.Zone(); ime != "" {
-		return t
-	}
-	l := t.In(time.Local)
-	if ime, _ := l.Zone(); ime != "" {
-		return l
+	for _, u := range []time.Time{t, t.In(time.Local)} {
+		if ime, _ := u.Zone(); ime != "" && u.Year() >= 1 && u.Year() <= 9999 {
+			return u
+		}
 	}
 	return t.UTC()
 }

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
-	"strings"
 	"time"
 
 	"gocop/internal/ledger"
@@ -84,14 +83,8 @@ func primijeniListIzPovijesti(ctx context.Context, tx *sql.Tx, id string) error 
 }
 
 // necitljivList je uvjet za list na površini kojem se neko vrijeme ne da
-// pročitati (ledger.UvjetVremena); stupac bez vremena (NULL) se ne broji
-var necitljivList = func() string {
-	var uvjeti []string
-	for _, stupac := range []string{"datum", "napisano_at", "predano_at", "potvrdeno_at", "created_at", "updated_at"} {
-		uvjeti = append(uvjeti, "NOT ("+ledger.UvjetVremena(stupac)+")")
-	}
-	return "(" + strings.Join(uvjeti, " OR ") + ")"
-}()
+// pročitati; stupac bez vremena (NULL) se ne broji
+var necitljivList = necitljivo([]string{"datum", "napisano_at", "predano_at", "potvrdeno_at", "created_at", "updated_at"})
 
 // makniNecitljivList briše list s površine ako mu se neko vrijeme ne da
 // pročitati. Upisao ga je program koji vremena nije provjeravao, a dok je

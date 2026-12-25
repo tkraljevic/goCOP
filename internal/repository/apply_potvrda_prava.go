@@ -352,7 +352,7 @@ func poOdlukama(ctx context.Context, tx *sql.Tx, entitet, id string) (ledger.Ver
 // naPovrsiniPoStanju je verzija koja po stanju ide na površinu, ili
 // spomenik kad zapis s površine treba maknuti
 func naPovrsiniPoStanju(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id string, s stanjePrava) (ledger.Version, bool, error) {
-	v, ide, err := s.naPovrsini(o)
+	v, ide, err := s.uzTragIsteka(ctx, tx, o)
 	switch {
 	case err != nil:
 		// prava iz potvrde ne daju se upisati u verziju; površina ostaje
@@ -363,11 +363,41 @@ func naPovrsiniPoStanju(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet,
 		// (npr. obrisana je kao neispravna): ono što je na površini ostaje
 		return v, false, nil
 	case !ide:
-		makni, err := naPovrsiniJe(ctx, tx, o, id)
+		makni, err := trebaMaknuti(ctx, tx, o, entitet, id, s)
 		return ledger.Version{Entity: entitet, EntityID: id, Archived: true}, makni, err
 	}
 	ceka, err := o.cekaRoditelja(ctx, tx, v)
 	return v, !ceka && err == nil, err
+}
+
+// uzTragIsteka je verzija za površinu (naPovrsini), u kojoj dužnost koju je
+// popravak zatekao s nečitljivim istekom ostaje istekla dok o njoj ne odluče
+// novija verzija ili potpisana odluka o verziji s tim istekom
+// (uzIstekPopravkom)
+func (s stanjePrava) uzTragIsteka(ctx context.Context, tx *sql.Tx, o ogradaPrava) (ledger.Version, bool, error) {
+	v, ide, err := s.naPovrsini(o)
+	if err != nil || !ide || v.Entity != EntityDuties {
+		return v, ide, err
+	}
+	trag, err := tragIsteka(ctx, tx, v.EntityID)
+	if err == nil && !s.odluceno(trag) {
+		v, err = uzIstekPopravkom(ctx, tx, v, s.izvor)
+	}
+	return v, true, err
+}
+
+// trebaMaknuti: zapis je na površini, a po stanju iz knjige ga nema. Dok
+// knjiga o zapisu ima samo verzije s nečitljivim vremenom, ostaje s pravima
+// koja ima, osim kad je brisanje potpisano ili je zadnja živa verzija
+// potpisano odbijena.
+func trebaMaknuti(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id string, s stanjePrava) (bool, error) {
+	ima, err := naPovrsiniJe(ctx, tx, o, id)
+	odbijena := s.zadnja != nil && s.odluke.odbijena(s.zadnja.VersionID)
+	if err != nil || !ima || odbijena || s.prava == pravaObrisanog {
+		return ima, err
+	}
+	necitljive, err := samoNecitljiveTx(ctx, tx, entitet, id)
+	return !necitljive, err
 }
 
 // naPovrsiniJe: zapis je na površini
@@ -683,13 +713,14 @@ func potpisiZapis(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis 
 // računala, dobiva potvrdu stanja s površine (NacinStanje). Potvrda ide uz
 // zadnju verziju s tim pravima prije prve promjene koja ovdje čeka (inače
 // uz zadnju prije nje), pa promjena koja čeka i dalje čeka. Zapis kojeg na
-// površini nema ne dobiva ništa.
+// površini nema ne dobiva ništa. Istek koji je dužnosti upisao popravak ne
+// potpisuje se: potvrdu dobiva stanje prije njega (polazistePrijeIsteka).
 func potpisiPolaziste(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, entitet, id string) (bool, error) {
 	o := ogradePrava[entitet]
 	povrsina, drugdje, err := pravaZaPolaziste(ctx, tx, o, entitet, id)
 	var v *ledger.Version
 	if err == nil && povrsina != "" {
-		v, err = polaziste(ctx, tx, o, entitet, id, povrsina, drugdje)
+		v, povrsina, err = polaziste(ctx, tx, o, entitet, id, povrsina, drugdje)
 	}
 	if err != nil || v == nil {
 		return false, err
@@ -716,30 +747,55 @@ func pravaZaPolaziste(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, i
 	return povrsina, drugdje, err
 }
 
-// polaziste je verzija uz koju ide potvrda stanja s površine (povrsina):
-// zadnja s tim pravima prije prve promjene istog zapisa koja ovdje čeka ili
-// je zamijenjena, a kad takve nema, zadnja prije te promjene; nil kad ni
-// nje nema. Verzija s drugim pravima koja je prošla mimo popisa (npr.
-// dužnost računa koji čeka) tako ostaje iza potvrde i čeka.
-func polaziste(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id, povrsina string, s stanjePrava) (*ledger.Version, error) {
+// polaziste je verzija uz koju ide potvrda stanja, i prava koja se
+// potvrđuju: s površine, a za dužnost kojoj je istek upisao popravak ona
+// prije njega. Verzija je zadnja s tim pravima prije prve promjene istog
+// zapisa koja ovdje čeka ili je zamijenjena, a kad takve nema, zadnja prije
+// te promjene; nil kad ni nje nema. Verzija s drugim pravima koja je prošla
+// mimo popisa (npr. dužnost računa koji čeka) tako ostaje iza potvrde i čeka.
+func polaziste(ctx context.Context, tx *sql.Tx, o ogradaPrava, entitet, id, povrsina string, s stanjePrava) (*ledger.Version, string, error) {
 	var prvaCeka sql.NullString
 	err := tx.QueryRowContext(ctx, `SELECT MIN(version_id) FROM prava_na_potvrdi WHERE entity = ? AND entity_id = ? AND stanje IN (?, ?)`,
 		entitet, id, PravaCeka, PravaZamijenjeno).Scan(&prvaCeka)
-	var ista, zadnja *ledger.Version
-	for j := range s.verzije {
-		v := &s.verzije[j].v
-		if prvaCeka.Valid && v.VersionID >= prvaCeka.String {
+	trag := ""
+	if err == nil && entitet == EntityDuties {
+		trag, err = tragIsteka(ctx, tx, id)
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	prije := s.prije(prvaCeka)
+	if istekaoPoTragu(povrsina, trag) {
+		v, prava := polazistePrijeIsteka(prije, trag)
+		return v, prava, nil
+	}
+	return zadnjaSPravima(o, prije, povrsina), povrsina, nil
+}
+
+// prije su verzije prije one s oznakom prva; sve kad je nema
+func (s stanjePrava) prije(prva sql.NullString) []ledger.Version {
+	var out []ledger.Version
+	for _, i := range s.verzije {
+		if prva.Valid && i.v.VersionID >= prva.String {
 			break
 		}
-		if prava, _ := o.prava(*v); prava == povrsina {
-			ista = v
+		out = append(out, i.v)
+	}
+	return out
+}
+
+// zadnjaSPravima je zadnja verzija s tim pravima, a bez takve zadnja; nil kad
+// verzija nema
+func zadnjaSPravima(o ogradaPrava, verzije []ledger.Version, prava string) *ledger.Version {
+	for j := len(verzije) - 1; j >= 0; j-- {
+		if p, _ := o.prava(verzije[j]); p == prava {
+			return &verzije[j]
 		}
-		zadnja = v
 	}
-	if ista != nil {
-		return ista, err
+	if len(verzije) == 0 {
+		return nil
 	}
-	return zadnja, err
+	return &verzije[len(verzije)-1]
 }
 
 // verzijaTx je verzija s oznakom versionID iz knjige, u transakciji

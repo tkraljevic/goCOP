@@ -66,6 +66,24 @@ func obnoviPovrsinu(ctx context.Context, baza *sql.DB, rec *ledger.Recorder) {
 	}
 }
 
+// popraviVremena popravi zapise s vremenom koje se ne da pročitati. U
+// dnevnik idu samo tablice, brojevi i oznake zapisa. Greška u tablicama ne
+// zaustavlja pokretanje. Vraća samo onu zbog koje se s pokretanjem ne smije
+// nastaviti (repository.ErrNastanakNijePopravljen).
+func popraviVremena(ctx context.Context, baza *sql.DB, rec *ledger.Recorder) error {
+	p, err := repository.PopraviNecitljivaVremena(ctx, baza, rec)
+	if opis := p.String(); opis != "" {
+		log.Printf("Popravak nečitljivih vremena, zapisa po tablici: %s", opis)
+	}
+	if errors.Is(err, repository.ErrNastanakNijePopravljen) {
+		return err
+	}
+	if err != nil {
+		log.Printf("Popravak nečitljivih vremena nije dovršen, pokušat će se iznova pri idućem pokretanju: %v", err)
+	}
+	return nil
+}
+
 // obnovaPriPokretanju vraća površinu iz knjige pri pokretanju: zadnju
 // verziju svakog zapisa (ReplaySurface), pa zapise kojima površina možda ne
 // odgovara knjizi (obnoviPovrsinu). U dnevnik upiše koliko je koje trajalo i

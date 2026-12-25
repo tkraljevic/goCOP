@@ -84,7 +84,10 @@ func pravaRacunaSPovrsine(ctx context.Context, tx *sql.Tx, id string) (string, b
 func racunSPravima(v ledger.Version, prava string) (ledger.Version, error) {
 	var uv userVersion
 	var p pravaRacuna
-	err := json.Unmarshal(v.Payload, &uv)
+	v, err := sIspravnimVremenima(v)
+	if err == nil {
+		err = json.Unmarshal(v.Payload, &uv)
+	}
 	if err == nil {
 		err = json.Unmarshal([]byte(prava), &p)
 	}
@@ -176,8 +179,8 @@ func sekunde(t *time.Time) *int64 {
 	return &s
 }
 
-// pravaVerzijeDuznosti su prava u verziji dužnosti; false kad se sadržaj ne
-// da pročitati
+// pravaVerzijeDuznosti su prava u verziji dužnosti, a uz nečitljiv istek
+// prava istekle; false kad se sadržaj ne da pročitati
 func pravaVerzijeDuznosti(v ledger.Version) (string, bool) {
 	if v.Archived {
 		return pravaObrisanog, true
@@ -186,6 +189,7 @@ func pravaVerzijeDuznosti(v ledger.Version) (string, bool) {
 	if json.Unmarshal(v.Payload, &d) != nil {
 		return "", false
 	}
+	popraviVremenaDuznosti(&d, v.VersionID)
 	return pravaDuznosti(d), true
 }
 
@@ -229,10 +233,16 @@ func trenutak(s *int64, bio *time.Time) *time.Time {
 	return &t
 }
 
-// duznostSPravima je verzija dužnosti s poljima prava iz zapisa prava
+// duznostSPravima je verzija dužnosti s poljima prava iz zapisa prava. Istek
+// iz potvrde koju je potpisao raniji program može biti izvan godina od 1. do
+// 9999.; dužnost je tada istekla, kao i kad je takav u verziji.
 func duznostSPravima(v ledger.Version, prava string) (ledger.Version, error) {
 	var d models.Duty
-	if err := json.Unmarshal(v.Payload, &d); err != nil {
+	v, err := sIspravnimVremenima(v)
+	if err == nil {
+		err = json.Unmarshal(v.Payload, &d)
+	}
+	if err != nil {
 		return v, err
 	}
 	p := duznostIzPrava(prava)
@@ -241,7 +251,10 @@ func duznostSPravima(v ledger.Version, prava string) (ledger.Version, error) {
 	}
 	d.UserID, d.Role, d.IsActive, d.IsTemporary, d.IsticeSObranom, d.OvisiO = p.UserID, p.Role, p.IsActive, p.IsTemporary, p.IsticeSObranom, p.OvisiO
 	d.ExpiresAt, d.Rok = trenutak(sekunde(p.ExpiresAt), d.ExpiresAt), trenutak(sekunde(p.Rok), d.Rok)
-	v, _, err := sDrugimSadrzajem(v, d)
+	if necitljivIstek(d) {
+		istekniDuznost(&d, istekPoOznaci(v.VersionID))
+	}
+	v, _, err = sDrugimSadrzajem(v, d)
 	return v, err
 }
 

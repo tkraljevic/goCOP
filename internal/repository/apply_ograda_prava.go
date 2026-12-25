@@ -126,35 +126,32 @@ var ogradePrava = map[string]ogradaPrava{
 var errNemaPrava = errors.New("prava zapisa se ne daju pročitati")
 
 // zaPovrsinu je verzija koja ide na površinu i ide li. Za račun i dužnost s
-// potpisanom odlukom u knjizi odlučuje stanje iz knjige (poOdlukama), kojom
-// god je verzijom primjena krenula; inače najprije pravila zadnje verzije
-// (verzijaZaPovrsinu), zatim usporedba s površinom.
+// potpisanom odlukom u knjizi odlučuje stanje iz knjige (poOdlukama), a
+// inače usporedba zadnje verzije s površinom, kojom god je verzijom
+// primjena krenula; za ostale zapise vrijede pravila zadnje verzije
+// (verzijaZaPovrsinu).
 func zaPovrsinu(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, v ledger.Version) (ledger.Version, bool, error) {
-	if _, ograda := ogradePrava[v.Entity]; !ograda {
+	if !nosiPrava(v.Entity) {
 		return verzijaZaPovrsinu(ctx, rec, v)
 	}
-	naPovrsinu, ide, mjerodavno, err := poOdlukama(ctx, tx, v.Entity, v.EntityID)
-	if err != nil || mjerodavno {
-		return naPovrsinu, ide, err
-	}
-	naPovrsinu, primijeni, err := verzijaZaPovrsinu(ctx, rec, v)
-	if err != nil || !primijeni {
-		return naPovrsinu, primijeni, err
-	}
-	return propustiPremaPovrsini(ctx, tx, naPovrsinu)
+	return propustiPrava(ctx, tx, v)
 }
 
 // propustiPrava odlučuje ide li verzija računa ili dužnosti na površinu:
 // cijela, bez polja prava ili nikako
 func propustiPrava(ctx context.Context, tx *sql.Tx, v ledger.Version) (ledger.Version, bool, error) {
-	if _, ima := ogradePrava[v.Entity]; !ima {
+	if !nosiPrava(v.Entity) {
 		return v, true, nil
 	}
 	naPovrsinu, ide, mjerodavno, err := poOdlukama(ctx, tx, v.Entity, v.EntityID)
 	if err != nil || mjerodavno {
 		return naPovrsinu, ide, err
 	}
-	return propustiPremaPovrsini(ctx, tx, v)
+	naPovrsinu, ima, err := zadnjaPrava(ctx, tx, v.Entity, v.EntityID)
+	if err != nil || !ima {
+		return v, false, err
+	}
+	return propustiPremaPovrsini(ctx, tx, naPovrsinu)
 }
 
 // propustiPremaPovrsini odlučuje o verziji računa ili dužnosti bez
@@ -544,7 +541,11 @@ func bezRetka(err error) error {
 // sDrugimSadrzajem je ista verzija s drugim sadržajem, samo za površinu;
 // knjiga ostaje kakva jest
 func sDrugimSadrzajem(v ledger.Version, sadrzaj any) (ledger.Version, bool, error) {
-	v.Payload, _ = json.Marshal(sadrzaj) // račun i dužnost su obične strukture, Marshal ne pada
+	b, err := json.Marshal(sadrzaj)
+	if err != nil { // npr. vrijeme koje se u svojoj zoni ne da zapisati
+		return v, false, err
+	}
+	v.Payload = b
 	return v, true, nil
 }
 
@@ -741,6 +742,9 @@ func potvrdiNaPovrsini(ctx context.Context, tx *sql.Tx, versionID, entitet, zapi
 	v, err := zadnjaIspravnaTx(ctx, tx, entitet, zapis)
 	if err == nil && v.VersionID != versionID {
 		err = ErrPromjenaPravaNijeZadnja
+	}
+	if err == nil {
+		v, err = sIspravnimVremenima(v)
 	}
 	if err == nil {
 		err = potvrdaBezRacuna(ctx, tx, v, primijeniVerziju(ctx, tx, v))
