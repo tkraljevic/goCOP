@@ -363,14 +363,16 @@ func upisiIskljucen(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, s sta
 	return err
 }
 
-// potpisiZadnju potpisuje da nakon zadnje verzije računa koja nije odbijena vrijede
-// prava prava. To je verzija iz upisiIskljucen, osim kad iza nje stoji neka s
+// potpisiZadnju potpisuje da nakon zadnje verzije računa koja sama nije odbijena
+// vrijede prava prava. Verzija koja se broji kao odbijena samo zato što je ranije
+// odbijena neka s istim pravima (preneseno) dolazi u obzir: takva može biti i ona iz
+// upisiIskljucen. To je verzija iz upisiIskljucen, osim kad iza nje stoji neka s
 // vremenom koje još nije došlo ili kad nje nema: tada je to ta verzija, da
 // isključenje vrijedi i nakon nje. Sat se ne provjerava, kao ni za potpisiOdbijanje.
 func potpisiZadnju(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, id, prava string) error {
 	s, err := stanjeDrugdje(ctx, tx, ogradePrava[EntityUsers], EntityUsers, id)
 	for j := len(s.verzije) - 1; err == nil && j >= 0; j-- {
-		if i := &s.verzije[j]; i.stanje != PravaOdbijeno {
+		if i := &s.verzije[j]; i.stanje != PravaOdbijeno || i.preneseno {
 			return vlastitaPrava{v: &i.v, prava: prava}.potpisiBezSata(ctx, tx, rec, potpis)
 		}
 	}

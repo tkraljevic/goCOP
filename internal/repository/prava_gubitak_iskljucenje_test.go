@@ -70,6 +70,23 @@ func TestGubitakUpraveIskljucenjeUzZastavicu(t *testing.T) {
 	g.opozivOstavlja(t, "prava/0", "Ana Anić", opisDobivaZastavicu, opisLozinkeIIskljucenja)
 }
 
+// Isključenje koje čeka uz novu lozinku provede se i kad je administrator ranije
+// odbio isključenje istog računa s drugog računala
+func TestGubitakUpraveIskljucenjePoslijeOdbijenog(t *testing.T) {
+	g := saUpravom(t, noviRacun("ana.anic"))
+	g.m.izmijeniNa(t, g.ured, g.u.ID, func(u *models.User) { u.PasswordHash = "iz-ureda" })
+	posaljiKanalom(t, g.ured, g.k, "")
+	g.potvrdi(t, EntityUsers, false)
+	g.m.izmijeniNa(t, g.ured, g.u.ID, func(u *models.User) { u.IsActive = false })
+	posaljiKanalom(t, g.ured, g.k, "")
+	nuzno(t, OdbijPromjenuPrava(ctxRaz, g.k.db, g.k.rec, g.m.potpis, cekaju(t, g.k)[0].VersionID, tkoOdlucuje))
+	novaMilisekunda()
+	g.m.izmijeniNa(t, g.laptop, g.u.ID, func(u *models.User) { u.IsActive, u.PasswordHash = false, "s-laptopa" })
+	razmijeniKanalom(t, g.m.sva())
+	novaMilisekunda()
+	g.opozivOstavlja(t, "iz-ureda/0", "Ana Anić", opisIskljucen, opisLozinkeIIskljucenja)
+}
+
 // Isključenje vrijedi i kad je drugo računalo upisalo ime dok mu je sat išao
 // naprijed, pa ta izmjena stoji iza svega što se upiše sada
 func TestGubitakUpraveIskljucenjeUzSatDrugogRacunala(t *testing.T) {
