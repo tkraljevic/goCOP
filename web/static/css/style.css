@@ -10769,11 +10769,14 @@ table.cop-tablica { border-collapse: separate; border-spacing: 0 8px; }
 .org-tablica .org-bp .dl-sitno { display: block; }
 .org-tablica .dl-poveznica.org-naziv { white-space: normal; }
 .org-tablica .dl-sitno a { color: inherit; }
+/* izbornik CSV kreće od lijevog ruba reda s gumbima, a red je barem širok kao on: stane i na uskom zaslonu,
+   i uz izbornik sa strane, i kad su gumbi uz desni rub */
 .dio-glava .page-actions { position: relative; }
+.dio-glava .page-actions:has(> .org-csv) { min-width: min(320px, 100%); }
 .dio-glava .org-csv { position: static; }
 .org-csv > summary { list-style: none; cursor: pointer; }
 .org-csv > summary::-webkit-details-marker { display: none; }
-.org-csv-ploca { position: absolute; top: 100%; right: 0; left: auto; z-index: 30; width: min(320px, calc(100vw - 32px)); margin-top: 4px; padding: 8px 16px 12px;
+.org-csv-ploca { position: absolute; top: 100%; left: 0; right: auto; z-index: 30; width: min(320px, calc(100vw - 32px)); margin-top: 4px; padding: 8px 16px 12px;
   border: 1px solid var(--md-sys-color-outline-variant); border-radius: 12px; background: var(--md-sys-color-surface-container); box-shadow: var(--shadow); }
 .org-csv-ploca a { display: inline-flex; align-items: center; gap: 6px; color: var(--md-sys-color-primary); font-size: 0.875rem; text-decoration: none; }
 .org-csv-ploca a:hover { text-decoration: underline; }

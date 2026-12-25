@@ -112,12 +112,10 @@ func TestIzbornikCSVIUskiObrazacOcitanja(t *testing.T) {
 		t.Fatal(err)
 	}
 	css := string(cssBytes)
-	if strings.Contains(css, ".org-csv-ploca { position: absolute; top: 100%; left: 0;") {
-		t.Error("izbornik CSV i dalje je usidren ulijevo (.org-csv-ploca { ... left: 0; }) pa izlazi preko desnog ruba")
-	}
 	for _, pravilo := range []string{
-		".org-csv-ploca { position: absolute; top: 100%; right: 0; left: auto;",
+		".org-csv-ploca { position: absolute; top: 100%; left: 0; right: auto;",
 		".dio-glava .page-actions { position: relative; }",
+		".dio-glava .page-actions:has(> .org-csv) { min-width: min(320px, 100%); }",
 		".dio-glava .org-csv { position: static; }",
 		".dio-glava .org-csv-ploca { left: 0; right: 0; width: auto; }",
 		".kartice { flex-wrap: wrap;",
