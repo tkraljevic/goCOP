@@ -41,7 +41,8 @@ type PlocaVremena struct {
 	Zupanija           dhmz.Zupanija
 	Upozorenja, Ostala []dhmz.Upozorenje
 	// UpozorenjaProcitano je kad su upozorenja pročitana s DHMZ-a (svaka
-	// datoteka se čuva 15 minuta)
+	// datoteka se čuva 15 minuta). Uz BezUpozorenja to je zadnje čitanje, koje
+	// više ne vrijedi, ili prazno kad ih program još nije pročitao.
 	UpozorenjaProcitano time.Time
 	// ZelenoDo je do kada DHMZ za županiju javlja zeleno (nema upozorenja):
 	// zeleno se ne prikazuje kao upozorenje, samo kao razdoblje bez njih
@@ -146,6 +147,23 @@ func (h *VrijemeHandler) ploca(r *http.Request, saBiltenom bool) PlocaVremena {
 	return p
 }
 
+// TekstBezUpozorenja kaže da upozorenja DHMZ-a nisu poznata, i od kada su
+// zadnja. To nije isto što i „nema upozorenja”.
+func (p PlocaVremena) TekstBezUpozorenja() string { return p.tekstBezUpozorenja(time.Now()) }
+
+func (p PlocaVremena) tekstBezUpozorenja(sada time.Time) string {
+	if p.UpozorenjaProcitano.IsZero() {
+		return "Upozorenja DHMZ-a trenutačno nisu dostupna."
+	}
+	return "Upozorenja DHMZ-a ne daju se pročitati. Zadnja su pročitana " + kadProcitano(p.UpozorenjaProcitano, sada) +
+		" i više ne vrijede. Pogledaj ih na meteo.hr."
+}
+
+// kadProcitano: „danas u 07:30”, „4. 11. u 07:30”
+func kadProcitano(t, sada time.Time) string {
+	return imeDana(t, sada) + " u " + t.In(models.Zagreb).Format("15:04")
+}
+
 // upozorenja dijeli upozorenja DHMZ-a na ona za županiju mjesta i ostala;
 // zeleno se ne prikazuje, samo se pamti do kada vrijedi
 func (h *VrijemeHandler) upozorenja(ctx context.Context, p *PlocaVremena) {
@@ -153,7 +171,6 @@ func (h *VrijemeHandler) upozorenja(ctx context.Context, p *PlocaVremena) {
 	if err != nil {
 		p.Greske = append(p.Greske, "upozorenja DHMZ-a nisu dostupna")
 		p.BezUpozorenja = true
-		return
 	}
 	p.UpozorenjaProcitano = procitano
 	for _, x := range u {
@@ -523,9 +540,7 @@ var plocaVremenaTmpl = template.Must(template.New("ploca").Funcs(template.FuncMa
           {{if .Opis}}<div class="vrijeme-upozorenje-tekst">{{.Opis}}</div>{{end}}
         </div>
         {{else}}
-        {{if .BezUpozorenja}}
-        <div class="reg-card-sub">Upozorenja DHMZ-a trenutno nisu dostupna.</div>
-        {{else}}
+        {{if not .BezUpozorenja}}
         <div class="vrijeme-stanje-mirno">
           <span class="vrijeme-zelena-kvacica">{{icon "check"}}</span>
           <div class="vrijeme-mirno-tekst">
@@ -535,6 +550,7 @@ var plocaVremenaTmpl = template.Must(template.New("ploca").Funcs(template.FuncMa
         </div>
         {{end}}
         {{end}}
+        {{if .BezUpozorenja}}<div class="reg-card-sub">{{.TekstBezUpozorenja}}</div>{{end}}
 
         {{if .Ostala}}
         <details class="vrijeme-details">
