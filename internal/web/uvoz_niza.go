@@ -279,18 +279,18 @@ var oblici = []struct {
 	{"2006-01-02 15:04", false},
 	{"2006-01-02T15:04", false},
 	{"2006-01-02", true},
-	{"02.01.2006. 15:04:05", false},
-	{"02.01.2006 15:04:05", false},
-	{"02.01.2006. 15:04", false},
-	{"02.01.2006 15:04", false},
-	{"02.01.2006.", true},
-	{"02.01.2006", true},
-	{"2.1.2006. 15:04", false},
+	// Dan, mjesec i sat čitaju se s nulom ispred i bez nje, jer Excel nulu
+	// pri spremanju zna izostaviti. Iza točke razmaka nema: makne ga
+	// skupiRazmake, i u „14. 6. 2013. 6:00” i u zapisu HIS2000 " 1. 1.2002  0"
+	// (sat bez minuta).
+	{"2.1.2006.15:04:05", false},
+	{"2.1.2006 15:04:05", false},
+	{"2.1.2006.15:04", false},
+	{"2.1.2006 15:04", false},
+	{"2.1.2006.15", false},
+	{"2.1.2006 15", false},
 	{"2.1.2006.", true},
 	{"2.1.2006", true},
-	// HIS2000 daje sat bez minuta, a dan i mjesec poravnava razmacima:
-	// " 1. 1.2002  0". Razmaci se prije čitanja skupe u jedan.
-	{"2.1.2006 15", false},
 	{"2006-01-02 15", false},
 }
 

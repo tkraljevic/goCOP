@@ -34,3 +34,29 @@ func TestCitajIspravkeExcelObliciVremena(t *testing.T) {
 		t.Fatalf("datum bez sata nije odbijen: %+v", redci)
 	}
 }
+
+// Excel nulu ispred dana, mjeseca i sata zna izostaviti, a točku iza godine
+// ostaviti. Ponoć je sat kao i svaki drugi, a ne samo datum.
+func TestProcitajVrijemeOblici(t *testing.T) {
+	kad := func(h, m, s int) time.Time { return time.Date(2013, 6, 4, h, m, s, 0, time.UTC) }
+	for zapis, zeli := range map[string]time.Time{
+		"4.6.2013 6:00": kad(6, 0, 0), "4.6.2013. 6:00": kad(6, 0, 0), "4. 6. 2013. 6:05": kad(6, 5, 0),
+		"4.6.2013 6:00:30": kad(6, 0, 30), "4.6.2013. 6:00:30": kad(6, 0, 30),
+		"04.06.2013 06:00": kad(6, 0, 0), "04.06.2013. 06:00": kad(6, 0, 0), "04.06.2013. 06:00:30": kad(6, 0, 30),
+		"4.6.2013 0:00": kad(0, 0, 0), " 4. 6.2013  6": kad(6, 0, 0), "4. 6. 2013. 6": kad(6, 0, 0),
+	} {
+		if ima, poDanu, ok := procitajVrijeme(zapis); !ok || poDanu || !ima.Equal(zeli) {
+			t.Errorf("%q: %v, samo datum %v, pročitano %v", zapis, ima, poDanu, ok)
+		}
+	}
+	for _, zapis := range []string{"4.6.2013", "4.6.2013.", "04.06.2013.", "4. 6. 2013."} {
+		if ima, poDanu, ok := procitajVrijeme(zapis); !ok || !poDanu || !ima.Equal(kad(0, 0, 0)) {
+			t.Errorf("%q: %v, samo datum %v, pročitano %v", zapis, ima, poDanu, ok)
+		}
+	}
+	for _, zapis := range []string{"4.6.2013. 25:00", "32.6.2013 6:00", "4.13.2013 6:00", "4.6.13 6:00"} {
+		if ima, _, ok := procitajVrijeme(zapis); ok {
+			t.Errorf("%q pročitano kao %v", zapis, ima)
+		}
+	}
+}
