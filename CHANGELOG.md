@@ -30,7 +30,11 @@ pročitati.
 - **Dnevnik COP-a.** Ne prima zapis za budući dan. Kad ga odbije, upisano ostaje
   u obrascu.
 - **Dnevnici A.02 i A.03.** Krivo upisana temperatura, vjetar, tlak ili oborina
-  više ne briše staru vrijednost, nego piše koje polje treba ispraviti.
+  više ne briše staru vrijednost, nego piše koje polje treba ispraviti. Kad
+  spremiš naslovnicu prepisanog dnevnika, oznaka da je prepisan ostaje.
+- **Skupni unos očitanja.** Kad se postojeća očitanja ne daju pročitati,
+  program to javi, a zalijepljeni tekst ostaje. Prije su svi retci pisali kao
+  novi.
 - **Vodočuvari.** Zadatak i bilješka rukovoditelja ne upišu se dvaput kad pukne
   veza. Uz prijavu s terena piše koje fotografije nisu dodane i zašto.
 - **Dva ručna očitanja u istoj minuti.** Drugo se spremi kako je upisano, a
@@ -50,8 +54,9 @@ pročitati.
   skraćen, to piše u podnaslovu. Na stranici bez pogodaka možeš tražiti dalje
   unatrag.
 - **Izvozi u Excel i CSV.** Znakovi kopirani iz Worda više ne kvare tablicu,
-  telefon zadrži vodeću nulu, a datumi su svugdje napisani isto. U sažetku
-  prognoze „Danas” je stvarno današnji dan i prije 7 h.
+  telefon zadrži vodeću nulu, a datumi su svugdje napisani isto. Napomena koja
+  počinje crticom ili znakom „=” ostaje tekst, i kad tablicu vratiš u program.
+  U sažetku prognoze „Danas” je stvarno današnji dan i prije 7 h.
 - **Slanje e-pošte.** Gumb ostane zaključan dok slanje traje, pa pismo ne može
   otići dvaput. Veliki privitci preuzimaju se jedan po jedan.
 - **Upozorenja DHMZ-a.** Kad upozorenja za danas ili sutra nisu dostupna, to

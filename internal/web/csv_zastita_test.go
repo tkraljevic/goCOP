@@ -221,3 +221,27 @@ func TestOstaliCSVIzvoziStiteSlobodanTekst(t *testing.T) {
 		t.Errorf("poljeTeksta(5) = %q", got)
 	}
 }
+
+// Popis tvrtki, sektora, područja i teritorija izvezen pa vraćen u program ne
+// mijenja podatke: zaštitni navodnik ostaje u tablici.
+func TestVracenCSVOrganizacijeBezZastite(t *testing.T) {
+	tvrtka := models.Contractor{Name: "-Primjer d.o.o.", ShortName: "=PR", Address: "+Ulica 1", Email: "@pr.example", Contact: "'Ivo'", Notes: "- radi vikendom"}
+	c := firmaIzCSV([]string{csvSiguran(tvrtka.Name), csvSiguran(tvrtka.ShortName), "", csvSiguran(tvrtka.Address), "", csvSiguran(tvrtka.Email),
+		csvSiguran(tvrtka.Contact), "", "da", csvSiguran(tvrtka.Notes)}, &tvrtka)
+	if c.Name != tvrtka.Name || c.ShortName != tvrtka.ShortName || c.Address != tvrtka.Address || c.Email != tvrtka.Email ||
+		c.Contact != tvrtka.Contact || c.Notes != tvrtka.Notes {
+		t.Errorf("tvrtka nakon povratka: %+v", c)
+	}
+	for _, izvorno := range []string{"-Područje", "'=x", "'Ivo'", "Primjerovo", "", "-"} {
+		red := []string{csvSiguran(izvorno)}
+		if got := cell(red, 0); got != izvorno {
+			t.Errorf("cell(%q) = %q", red[0], got)
+		}
+		if got := polje(red, 0, "staro"); got != izvorno {
+			t.Errorf("polje(%q) = %q", red[0], got)
+		}
+	}
+	if got := polje(nil, 0, "staro"); got != "staro" || cell(nil, 0) != "" {
+		t.Errorf("stupca nema: %q %q", got, cell(nil, 0))
+	}
+}

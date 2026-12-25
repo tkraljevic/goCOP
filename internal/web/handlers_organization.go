@@ -359,18 +359,15 @@ func isHeader(row []string) bool {
 	return c == "oznaka" || c == strings.ToLower(t.Sector) || c == "sektor" || c == "sector"
 }
 
-func cell(row []string, i int) string {
-	if i < len(row) {
-		return row[i]
-	}
-	return ""
-}
+func cell(row []string, i int) string { return polje(row, i, "") }
 
 // polje vraća ćeliju u stupcu i kad stupac postoji u retku; kad retku taj
 // stupac nedostaje, čuva staru vrijednost da je kraća tablica ne obriše.
+// Navodnik koji je izvoz stavio ispred teksta (csvSiguran) ne ide u podatke.
 func polje(row []string, i int, staro string) string {
 	if i < len(row) {
-		return row[i]
+		bez, _ := csvBezZastite(row[i])
+		return bez
 	}
 	return staro
 }
