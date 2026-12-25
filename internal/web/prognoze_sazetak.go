@@ -507,11 +507,13 @@ func (h *PrognozeHandler) listSazetka(ctx context.Context, k *xlsxw.Knjiga, z Za
 			}
 		}
 	}
-	naslovZadnjeg := fmt.Sprintf("Za %d %s %s", zadnji+1, models.UzBrojHR(zadnji+1, "dan", "dana", "dana"), zadnjiDan)
+	naslovPrvog := oznakaDanaSazetka(data.IzdanoSat, 0) + " " + sutra
+	naslovTreceg := oznakaDanaSazetka(data.IzdanoSat, 2) + " " + tri
+	naslovZadnjeg := oznakaDanaSazetka(data.IzdanoSat, zadnji) + " " + zadnjiDan
 	// zaglavlje u dva retka: termin preko dvaju stupaca, ispod cm i m³/s
 	r0 := l.Redak()
 	l.Dodaj(T("Letva", xlsxw.Zaglavlje), T("Sada", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje),
-		T("Sutra "+sutra, xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje), T("Za 3 dana "+tri, xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje),
+		T(naslovPrvog, xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje), T(naslovTreceg, xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje),
 		T(naslovZadnjeg, xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje), T("Kretanje vodostaja", xlsxw.Zaglavlje),
 		T("Stanje obrane", xlsxw.Zaglavlje), T("Napomena", xlsxw.Zaglavlje))
 	l.Dodaj(T("", xlsxw.Zaglavlje), T("cm", xlsxw.Zaglavlje), T("m³/s", xlsxw.Zaglavlje), T("cm", xlsxw.Zaglavlje), T("m³/s", xlsxw.Zaglavlje),
@@ -618,14 +620,14 @@ func (h *PrognozeHandler) listSazetka(ctx context.Context, k *xlsxw.Knjiga, z Za
 	}
 	dodajUsporedbu(l, naslov, odlomak, "HU", "Usporedba s mađarskom prognozom (hydroinfo.hu)",
 		"HU je mađarska prognoza (hydroinfo.hu) za isti termin. Razlika je naša minus mađarska, u cm; od 10 cm naviše istaknuta je bojom. Mađarska izlazi jednom dnevno, pa zna biti starija od naše.",
-		hu, zadnji)
+		hu, zadnji, data.IzdanoSat)
 	rs := append(h.srpskaNaNase(ctx, data, sve["Dunav"]), srpskeZaUsporedbu(data)...)
 	dodajUsporedbu(l, naslov, odlomak, "RS", "Usporedba sa srpskom prognozom (hidmet.gov.rs)",
 		"RS je srpska prognoza (hidmet.gov.rs) za isti termin. Srpska služba naše letve ne prognozira, pa je za njih "+
 			"preračunata sa susjednih srpskih letvi, pravcem iz dnevnih vodostaja zadnjih deset godina i današnjim odstupanjem "+
 			"(kao u pričuvnom Excelu). Ispod su srpske letve s našom prognozom prenesenom s naših letvi. "+
 			"Razlika je naša minus srpska, u cm; od 10 cm naviše istaknuta je bojom. Srpska izlazi jednom dnevno i seže kraće od naše.",
-		rs, zadnjiTude(rs, zadnji))
+		rs, zadnjiTude(rs, zadnji), data.IzdanoSat)
 
 	l.Dodaj()
 	odlomak("Raspon, satne vrijednosti, grafovi, godišnji vodostaji i opis metode su na sljedećim listovima. "+
@@ -752,7 +754,7 @@ func zadnjiTude(postaje []usporedbaPostaje, zadnji int) int {
 // s razlikom; postaja bez ijedne tuđe vrijednosti u tim danima se preskače,
 // a bez ijedne postaje tablice nema.
 func dodajUsporedbu(l *xlsxw.List, naslov func(string), odlomak func(string, int), oznaka, natpis, napomena string,
-	postaje []usporedbaPostaje, zadnji int) {
+	postaje []usporedbaPostaje, zadnji int, izdanoSat int64) {
 	if zadnji < 2 {
 		return
 	}
@@ -768,7 +770,7 @@ func dodajUsporedbu(l *xlsxw.List, naslov func(string), odlomak func(string, int
 		return
 	}
 	naslov(natpis)
-	zaglavljeUsporedbe(l, oznaka, naslovDana[2], naslovDana[zadnji], zadnji)
+	zaglavljeUsporedbe(l, oznaka, naslovDana[2], naslovDana[zadnji], zadnji, izdanoSat)
 	for _, red := range redovi {
 		l.Dodaj(red...)
 	}
@@ -808,12 +810,56 @@ func redakUsporedbe(p usporedbaPostaje, zadnji int, naslovDana map[int]string) [
 	return red
 }
 
+// kalendarskihDana je broj kalendarskih dana od dana izdanja do dana stupca
+// u našem vremenu (models.Zagreb), bez greške na dan pomaka sata.
+func kalendarskihDana(izdano, stupac time.Time) int {
+	a := izdano.In(models.Zagreb)
+	b := stupac.In(models.Zagreb)
+	dA := time.Date(a.Year(), a.Month(), a.Day(), 0, 0, 0, 0, time.UTC)
+	dB := time.Date(b.Year(), b.Month(), b.Day(), 0, 0, 0, 0, time.UTC)
+	return int(dB.Sub(dA) / (24 * time.Hour))
+}
+
+// nazivRelativnogDana vraća „Danas”, „Sutra”, „Prekosutra” ili „Za N dana”.
+func nazivRelativnogDana(n int) string {
+	switch n {
+	case 0:
+		return "Danas"
+	case 1:
+		return "Sutra"
+	case 2:
+		return "Prekosutra"
+	default:
+		return fmt.Sprintf("Za %d %s", n, models.UzBrojHR(n, "dan", "dana", "dana"))
+	}
+}
+
+// nazivStupcaDana računa naziv stupca prognoze iz dana izdanja i datuma stupca
+// u našem vremenu (models.Zagreb).
+func nazivStupcaDana(izdano, stupac time.Time) string {
+	return nazivRelativnogDana(kalendarskihDana(izdano, stupac))
+}
+
+// oznakaDanaSazetka vraća naziv stupca za indeks i izdanja u satu izdanoSat;
+// kad izdanoSat nije zadan (0), pretpostavlja izdanje od 7 h naviše (i+1 dan).
+func oznakaDanaSazetka(izdanoSat int64, i int) string {
+	if izdanoSat == 0 {
+		return nazivRelativnogDana(i + 1)
+	}
+	izdano := time.Unix(izdanoSat*3600, 0)
+	_, ciljevi := daniPregleda(izdano)
+	if i < 0 || i >= len(ciljevi) {
+		return nazivRelativnogDana(i + 1)
+	}
+	return nazivStupcaDana(izdano, time.Unix(ciljevi[i]*3600, 0))
+}
+
 // zaglavljeUsporedbe: termin preko triju stupaca, ispod naša · tuđa · razlika
-func zaglavljeUsporedbe(l *xlsxw.List, oznaka, treci, zadnjiNaslov string, zadnji int) {
+func zaglavljeUsporedbe(l *xlsxw.List, oznaka, treci, zadnjiNaslov string, zadnji int, izdanoSat int64) {
 	T := xlsxw.T
 	r0 := l.Redak()
-	l.Dodaj(T("Letva", xlsxw.Zaglavlje), T("Za 3 dana ("+treci+")", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje),
-		T(fmt.Sprintf("Za %d %s (%s)", zadnji+1, models.UzBrojHR(zadnji+1, "dan", "dana", "dana"), zadnjiNaslov), xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje))
+	l.Dodaj(T("Letva", xlsxw.Zaglavlje), T(oznakaDanaSazetka(izdanoSat, 2)+" ("+treci+")", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje),
+		T(oznakaDanaSazetka(izdanoSat, zadnji)+" ("+zadnjiNaslov+")", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje), T("", xlsxw.Zaglavlje))
 	l.Dodaj(T("", xlsxw.Zaglavlje), T("naša", xlsxw.Zaglavlje), T(oznaka, xlsxw.Zaglavlje), T("razlika", xlsxw.Zaglavlje),
 		T("naša", xlsxw.Zaglavlje), T(oznaka, xlsxw.Zaglavlje), T("razlika", xlsxw.Zaglavlje))
 	l.Spoji(0, r0, 0, r0+1)
