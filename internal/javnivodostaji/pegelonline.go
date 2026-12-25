@@ -74,8 +74,28 @@ func (p PegelOnline) Ocitanja(ctx context.Context, adresa string) ([]Redak, erro
 }
 
 type pegelOnlineMjerenje struct {
-	Timestamp string  `json:"timestamp"`
-	Value     float64 `json:"value"`
+	Timestamp string          `json:"timestamp"`
+	Value     json.RawMessage `json:"value"`
+}
+
+func opcionalniBroj(raw json.RawMessage) (float64, bool) {
+	s := strings.TrimSpace(string(raw))
+	if s == "" || s == "null" {
+		return 0, false
+	}
+	var v float64
+	if err := json.Unmarshal([]byte(s), &v); err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, false
+	}
+	return v, true
+}
+
+func puniSat(timestamp string) (time.Time, bool) {
+	kad, err := time.Parse(time.RFC3339, timestamp)
+	if err != nil || kad.Minute() != 0 || kad.Second() != 0 || kad.Nanosecond() != 0 {
+		return time.Time{}, false
+	}
+	return kad.UTC(), true
 }
 
 func CitajPegelOnline(b []byte) ([]Redak, error) {
@@ -85,12 +105,15 @@ func CitajPegelOnline(b []byte) ([]Redak, error) {
 	}
 	poVremenu := make(map[int64]Redak)
 	for _, m := range mjerenja {
-		kad, err := time.Parse(time.RFC3339, m.Timestamp)
-		if err != nil || kad.Minute() != 0 || kad.Second() != 0 || kad.Nanosecond() != 0 ||
-			math.IsNaN(m.Value) || math.IsInf(m.Value, 0) {
+		kad, ok := puniSat(m.Timestamp)
+		if !ok {
 			continue
 		}
-		poVremenu[kad.UTC().Unix()] = Redak{Kad: kad.UTC(), LevelCm: intPtr(int(math.Round(m.Value)))}
+		v, ok := opcionalniBroj(m.Value)
+		if !ok {
+			continue
+		}
+		poVremenu[kad.Unix()] = Redak{Kad: kad, LevelCm: intPtr(int(math.Round(v)))}
 	}
 	if len(poVremenu) == 0 {
 		return nil, fmt.Errorf("PEGELONLINE nije vratio nijedno valjano očitanje na punom satu")
