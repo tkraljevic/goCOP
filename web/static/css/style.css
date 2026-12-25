@@ -2285,6 +2285,8 @@ textarea {
 .graf-niza .zadnje-natpis { font-size: 14px; fill: var(--text-secondary); font-family: inherit; }
 .graf-niza .zadnje-tocka { fill: var(--primary); stroke: var(--surface); stroke-width: 2.5; }
 .graf-niza .zadnje-vrijednost { font-size: 15px; font-weight: 700; fill: var(--text); font-family: inherit; }
+.graf-niza .prognoza-tocka { fill: var(--faza-i-crta); stroke: var(--surface); stroke-width: 2.5; }
+.graf-niza .prognoza-vrijednost { font-size: 15px; font-weight: 700; fill: var(--text); font-family: inherit; }
 /* Zadani stil preglednika za [hidden] vrijedi samo za HTML elemente, pa
    skriveni pokazivač u SVG-u ostaje nacrtan — vodilja na x=0 i biljeg u
    gornjem lijevom kutu. Ovdje mu se to kaže izrijekom. */
@@ -2323,6 +2325,7 @@ textarea {
 .graf-uski .biljeg { r: 8; }
 .graf-uski .zadnje-natpis { font-size: 18px; }
 .graf-uski .zadnje-vrijednost { font-size: 19px; }
+.graf-uski .prognoza-vrijednost { font-size: 18px; }
 
 /* Tablica koja se ne može pročitati bez vodoravnog listanja razlaže se u
    kartice: svaki redak postaje blok, a naslov stupca ide uz vrijednost.

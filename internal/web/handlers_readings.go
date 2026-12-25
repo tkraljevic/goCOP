@@ -489,10 +489,11 @@ type Chart struct {
 	PrognozaPojas  string
 	PrognozaOd     float64 // x na kojem prognoza počinje
 	PrognozaSir    float64
-	PrognozaTocke  string          // točke prognoze kao JSON, za pokazivač uz miša
-	PrognozaNatpis string          // što piše ispod grafa
-	PrognozaUdio   int             // postotak ostanka u rasponu, za legendu
-	Zadnje         *ZadnjeMjerenje // okomita crta i oznaka zadnjeg izmjerenog uz prognozu
+	PrognozaTocke  string           // točke prognoze kao JSON, za pokazivač uz miša
+	PrognozaNatpis string           // što piše ispod grafa
+	PrognozaUdio   int              // postotak ostanka u rasponu, za legendu
+	Zadnje         *ZadnjeMjerenje  // okomita crta i oznaka zadnjeg izmjerenog uz prognozu
+	Prognoza7h     []OznakaPrognoze // točke i vrijednosti prognoze u 7 h iznad raspona
 
 	// Koliko je puta crta prekinuta zbog praznine u nizu
 	Praznina int

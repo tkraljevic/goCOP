@@ -242,6 +242,7 @@ bezPragova:
 	}
 	postaviVodoravneOznake(c, g, velicina, prog, xOf)
 	oznaciZadnjeMjerenje(c, velicina, dec, prog)
+	oznaciPrognozu7h(c, velicina, dec, prog, xOf, yOf)
 
 	// Točke za pokazivač uz miša. Sam SVG ih ne crta — sedamsto kružića je
 	// teška slika i nečitljiva crta — nego ih čita skripta i pokazuje onu nad

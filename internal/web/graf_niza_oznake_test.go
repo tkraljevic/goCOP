@@ -168,3 +168,91 @@ func TestLegendaCrteIOkomitaMreza(t *testing.T) {
 		t.Error("crta prognoze nema istu debljinu (3.5) kao izmjerena na uskom grafu")
 	}
 }
+
+// Vrijednosti u 7 h uz prognozu moraju biti jednake onima s kartice letve
+// (brojHRf(v, 0)), uključujući negativne vodostaje i tisućice, i ostati
+// unutar slike iznad raspona.
+func TestPrognoza7hVrijednostiIsteKaoNaKartici(t *testing.T) {
+	izdano := time.Date(2026, 12, 25, 7, 0, 0, 0, models.Zagreb)
+	sVremenomGrafa(t, izdano)
+	ocek := []float64{-42.6, 131.4, 134.6, 1234.6}
+	prog := &PrognozaNiza{Izdano: izdano, Udio: 70}
+	prog.Tocke = append(prog.Tocke, TockaPrognoze{Kad: izdano, Vrijednost: 128, Dolje: 128, Gore: 128})
+	for i, v := range ocek {
+		t7 := time.Date(2026, 12, 26+i, 7, 0, 0, 0, models.Zagreb)
+		prog.Tocke = append(prog.Tocke, TockaPrognoze{Kad: t7, Vrijednost: v, Dolje: v - 15, Gore: v + 15})
+	}
+	c := crtajNizSPrognozom(nizOcitanja(izdano, 7*24), "vodostaj", nil, nil, prog)
+	if len(c.Prognoza7h) != len(ocek) {
+		t.Fatalf("očekujem %d oznaka u 7 h, dobio %d", len(ocek), len(c.Prognoza7h))
+	}
+	for i, v := range ocek {
+		oz := c.Prognoza7h[i]
+		if zelim := brojHRf(v, 0); oz.Tekst != zelim {
+			t.Errorf("dan %d: tekst %q, na kartici je %q", i, oz.Tekst, zelim)
+		}
+		if oz.TekstY < 10 || oz.TekstY > float64(c.Height) || oz.TekstX < 0 || oz.TekstX > float64(c.Width) {
+			t.Errorf("dan %d: natpis izvan slike (%.1f, %.1f)", i, oz.TekstX, oz.TekstY)
+		}
+	}
+}
+
+// Kad niz nema točku točno u 7 h po našem vremenu, za taj dan se ne piše ništa.
+func TestPrognozaBezTockeU7hNePiseNista(t *testing.T) {
+	izdano := time.Date(2026, 12, 25, 7, 0, 0, 0, models.Zagreb)
+	sVremenomGrafa(t, izdano)
+	prog := &PrognozaNiza{
+		Izdano: izdano, Udio: 70,
+		Tocke: []TockaPrognoze{
+			{Kad: izdano, Vrijednost: 128, Dolje: 128, Gore: 128},
+			{Kad: time.Date(2026, 12, 26, 6, 0, 0, 0, models.Zagreb), Vrijednost: 130, Dolje: 120, Gore: 140},
+			{Kad: time.Date(2026, 12, 26, 8, 0, 0, 0, models.Zagreb), Vrijednost: 132, Dolje: 122, Gore: 142},
+			{Kad: time.Date(2026, 12, 27, 7, 30, 0, 0, models.Zagreb), Vrijednost: 140, Dolje: 130, Gore: 150},
+		},
+	}
+	c := crtajNizSPrognozom(nizOcitanja(izdano, 7*24), "vodostaj", nil, nil, prog)
+	if len(c.Prognoza7h) != 0 {
+		t.Errorf("bez točke u 7 h očekujem 0 oznaka, dobio %+v", c.Prognoza7h)
+	}
+}
+
+// oznakeUnutarSlike provjerava da nijedna oznaka prognoze u 7 h ne izlazi iz slike.
+func oznakeUnutarSlike(t *testing.T, c *Chart) {
+	t.Helper()
+	for _, oz := range c.Prognoza7h {
+		if oz.TekstY < 10 || oz.TekstY > float64(c.Height) || oz.TekstX < 0 || oz.TekstX > float64(c.Width) {
+			t.Errorf("natpis %q izvan slike (%.1f, %.1f)", oz.Tekst, oz.TekstX, oz.TekstY)
+		}
+	}
+}
+
+// Na uskom grafu s 30 dana nema mjesta za svih šest vrijednosti: ostaju najviše
+// dvije (najviša i zadnja), a kad je najviša ujedno zadnja ili joj je preblizu,
+// ostaje samo najviša; nijedna ne izlazi iz slike.
+func TestPrognoza7hUskiGraf30DanaNajviseDvije(t *testing.T) {
+	izdano := time.Date(2026, 12, 25, 7, 0, 0, 0, models.Zagreb)
+	sVremenomGrafa(t, izdano)
+
+	// Rastuća prognoza: najviša je ujedno i zadnja -> ostaje samo jedna
+	cRast := crtajNizUzakSPrognozom(nizOcitanja(izdano, 30*24), "vodostaj", nil, nil, nizPrognoze(izdano, 6*24))
+	if len(cRast.Prognoza7h) != 1 {
+		t.Errorf("uski 30 dana (najviša == zadnja): očekujem 1 oznaku, dobio %d (%+v)", len(cRast.Prognoza7h), cRast.Prognoza7h)
+	}
+	oznakeUnutarSlike(t, cRast)
+
+	// Vrh na prvom danu, pad do šestog: najviša i zadnja (najviše 2)
+	progVal := &PrognozaNiza{Izdano: izdano, Udio: 70}
+	progVal.Tocke = append(progVal.Tocke, TockaPrognoze{Kad: izdano, Vrijednost: 200, Dolje: 200, Gore: 200})
+	for i, v := range []float64{380, 340, 310, 280, 250, 220} {
+		t7 := time.Date(2026, 12, 26+i, 7, 0, 0, 0, models.Zagreb)
+		progVal.Tocke = append(progVal.Tocke, TockaPrognoze{Kad: t7, Vrijednost: v, Dolje: v - 15, Gore: v + 15})
+	}
+	cVal := crtajNizUzakSPrognozom(nizOcitanja(izdano, 30*24), "vodostaj", nil, nil, progVal)
+	if len(cVal.Prognoza7h) < 1 || len(cVal.Prognoza7h) > 2 {
+		t.Fatalf("uski 30 dana (val): očekujem 1–2 oznake, dobio %d", len(cVal.Prognoza7h))
+	}
+	if cVal.Prognoza7h[0].Tekst != "380" {
+		t.Errorf("prva oznaka mora biti najviša (380), dobio %q", cVal.Prognoza7h[0].Tekst)
+	}
+	oznakeUnutarSlike(t, cVal)
+}

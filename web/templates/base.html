@@ -433,6 +433,10 @@
   {{if .ImaPrognozu}}
   <path class="prognoza-crta" d="{{.PrognozaPut}}"/>
   {{end}}
+  {{range .Prognoza7h}}
+  <circle class="prognoza-tocka" cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .Y}}" r="{{if $.Uzak}}6{{else}}5{{end}}"/>
+  <text class="prognoza-vrijednost" x="{{printf "%.1f" .TekstX}}" y="{{printf "%.1f" .TekstY}}" text-anchor="middle">{{.Tekst}}</text>
+  {{end}}
   {{with .Zadnje}}
   <text class="zadnje-natpis" x="{{printf "%.1f" .NatpisX}}" y="{{printf "%.1f" $.ZadnjeNatpisY}}" text-anchor="{{.NatpisAnchor}}">{{.Natpis}}</text>
   <circle class="zadnje-tocka" cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .Y}}" r="{{if $.Uzak}}6{{else}}5{{end}}"/>

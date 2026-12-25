@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"time"
 
@@ -147,3 +148,103 @@ func (c *Chart) OsX2() float64 {
 
 // ZadnjeNatpisY je visina natpisa iznad okomite crte zadnjeg mjerenja.
 func (c *Chart) ZadnjeNatpisY() float64 { return c.Vrh - 8 }
+
+// OznakaPrognoze je točka na crti prognoze u 7 h i vrijednost iznad raspona.
+type OznakaPrognoze struct {
+	X, Y       float64
+	Vrijednost float64
+	Tekst      string
+	TekstX     float64
+	TekstY     float64
+}
+
+// fontOznakePrognoze vraća veličinu slova vrijednosti u 7 h, istu kao u CSS-u.
+func fontOznakePrognoze(uzak bool) float64 {
+	if uzak {
+		return 18
+	}
+	return 15
+}
+
+// sirinaBroja procjenjuje vodoravnu širinu brojčane oznake u SVG jedinicama.
+func sirinaBroja(tekst string, font float64) float64 {
+	return float64(len([]rune(tekst)))*font*0.62 + 8
+}
+
+// preklapajuSeOznake javlja jesu li dvije oznake vodoravno preblizu.
+func preklapajuSeOznake(a, b OznakaPrognoze, font float64) bool {
+	potrebno := (sirinaBroja(a.Tekst, font)+sirinaBroja(b.Tekst, font))/2 + 4
+	return math.Abs(a.TekstX-b.TekstX) < potrebno
+}
+
+// sveOznakeStanu javlja mogu li sve oznake stajati bez preklapanja.
+func sveOznakeStanu(oz []OznakaPrognoze, font float64) bool {
+	for i := 1; i < len(oz); i++ {
+		if preklapajuSeOznake(oz[i-1], oz[i], font) {
+			return false
+		}
+	}
+	return true
+}
+
+// odaberiOznakePrognoze zadržava sve oznake kad stanu; inače ostaju najviša i
+// zadnja, a ako su iste ili se preklapaju, samo najviša.
+func odaberiOznakePrognoze(sve []OznakaPrognoze, font float64) []OznakaPrognoze {
+	if len(sve) <= 1 || sveOznakeStanu(sve, font) {
+		return sve
+	}
+	naj := 0
+	for i := 1; i < len(sve); i++ {
+		if sve[i].Vrijednost > sve[naj].Vrijednost {
+			naj = i
+		}
+	}
+	zad := len(sve) - 1
+	if naj == zad || preklapajuSeOznake(sve[naj], sve[zad], font) {
+		return []OznakaPrognoze{sve[naj]}
+	}
+	return []OznakaPrognoze{sve[naj], sve[zad]}
+}
+
+// oznaciPrognozu7h traži točke prognoze točno u 7 h po našem vremenu (iza
+// zadnjeg mjerenja), zaokružuje ih istom funkcijom kao kartica letve (brojHRf)
+// i postavlja natpis iznad raspona, unutar slike i bez preklapanja.
+func oznaciPrognozu7h(c *Chart, velicina string, dec int, prog *PrognozaNiza,
+	xOf func(time.Time) float64, yOf func(float64) float64) {
+	if !jeGrafPrognozeVodostaja(velicina, prog) {
+		return
+	}
+	var granica time.Time
+	if len(c.Points) > 0 {
+		granica = c.Points[len(c.Points)-1].At
+	}
+	tocke := append([]TockaPrognoze(nil), prog.Tocke...)
+	sort.Slice(tocke, func(i, j int) bool { return tocke[i].Kad.Before(tocke[j].Kad) })
+
+	font := fontOznakePrognoze(c.Uzak)
+	odmak := 10.0
+	if c.Uzak {
+		odmak = 12
+	}
+	var sve []OznakaPrognoze
+	for _, q := range tocke {
+		if !granica.IsZero() && !q.Kad.After(granica) {
+			continue
+		}
+		z := q.Kad.In(models.Zagreb)
+		if z.Hour() != 7 || z.Minute() != 0 || z.Second() != 0 {
+			continue
+		}
+		tekst := brojHRf(q.Vrijednost, dec)
+		pola := sirinaBroja(tekst, font) / 2
+		x := xOf(q.Kad)
+		tx := math.Max(c.Lijevo+pola, math.Min(float64(c.Width)-4-pola, x))
+		vrh := math.Max(q.Vrijednost, q.Gore)
+		ty := math.Max(c.Vrh+font, math.Min(c.DnoY()-6, yOf(vrh)-odmak))
+		sve = append(sve, OznakaPrognoze{
+			X: x, Y: yOf(q.Vrijednost), Vrijednost: q.Vrijednost,
+			Tekst: tekst, TekstX: tx, TekstY: ty,
+		})
+	}
+	c.Prognoza7h = odaberiOznakePrognoze(sve, font)
+}
