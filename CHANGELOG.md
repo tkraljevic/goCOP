@@ -4,7 +4,7 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
-## 0.0.94-alfa — u pripremi
+## 0.0.94-alfa — 27. 12. 2026.
 
 Upisano se više ne gubi kad spremanje ne uspije: dnevni list, prijava s
 terena, inventura i obrasci registara vraćaju se s onim što je u njih već
@@ -78,9 +78,9 @@ nije upareno, kreni s praznom mapom podataka.
   odjavi: poslije prijave ponudi ti da nastaviš. Samo fotografije treba
   dodati ponovno. Tako se vraćaju i tekst nacrta akta, bilješka na dnevnom
   listu i urudžba prijave. Uz vraćeni tekst stoji gumb „Odbaci upisano”.
-- **Krivo utipkan broj** više ne briše staru vrijednost. Obrazac letve,
-  dionice, objekta, vode, prijave s terena, područja, županije, općine i
-  naselja ne pošalje se, a poruka kaže koje polje ne valja.
+- **Krivo utipkan broj** u obrascu letve, dionice, objekta, vode, prijave s
+  terena, područja, županije, općine i naselja više ne briše staru
+  vrijednost. Obrazac se ne pošalje, a poruka kaže koje polje ne valja.
 - **Kilometar s točkom.** „rkm 19.1” čita se kao 19,1 km, a ne 191. Za
   „rkm 12.500” obrazac letve, vode i dionice pita misliš li 12,5 ili 12500.
 - **Količina s točkom.** U Sredstvima se „4.200” više ne čita kao 4,2:
@@ -97,8 +97,9 @@ nije upareno, kreni s praznom mapom podataka.
 - **Slanje akta.** Kad je jedna dodatna adresa krivo upisana, akt se ne
   šalje nikome, a poruka kaže koja adresa ne valja. Poslije probnog slanja
   označeni primatelji i upisane adrese ostaju u obrascu. Kad veza pukne usred
-  slanja, uz adresu piše „nije potvrđeno” i da prije ponovnog slanja pitaš
-  primatelja, da akt ne ode dvaput.
+  slanja, poruka odmah poslije slanja kaže za koje se adrese ne zna je li akt
+  otišao i da prije ponovnog slanja pitaš primatelja, da akt ne ode dvaput.
+  Primateljima s popisa to piše i uz adresu.
 - **Nasip na dionici.** Nasip ili objekt bez naziva više ne nestane pri
   spremanju: program stane i pokaže redak. Nasip koji je u registru prešao u
   drugo područje ostaje vezan uz dionicu, a novi, prazan nasip istog naziva
@@ -116,9 +117,11 @@ nije upareno, kreni s praznom mapom podataka.
   Tekst koji spremiš dok se objavljuje prijava, bilješka ili akt više se ne
   gubi.
 - **Prijava s terena** sprema se odjednom s fotografijama. Kad jedna
-  fotografija ne valja, ne sprema se ništa, a upisano ostaje u obrascu. Kad je
-  prijava u međuvremenu promijenjena, objavljena ili obrisana, program to kaže
-  i upisano možeš kopirati.
+  fotografija ne valja, ne sprema se ništa, a upisano ostaje u obrascu. Nacrt
+  otvoren u dvije kartice više ne prepiše ono što je spremljeno u drugoj:
+  program pokaže što je sada spremljeno, a upisano ostane u obrascu. Kad je
+  prijava u međuvremenu objavljena ili obrisana, program to kaže i upisano
+  možeš kopirati.
 - **Kad zaduženje prestane.** Vodočuvar na Naslovnoj i dalje vidi svoje
   nepredane listove iz vremena zaduženja, a sam ih otvara, dopuni i preda.
 - **Vodočuvarski dnevnik** kaže kad se zadaci, popis vodočuvara ili nepredani
@@ -142,6 +145,9 @@ nije upareno, kreni s praznom mapom podataka.
 - **Obrazac letve i vode.** Nedovršen redak u povijesti ili ekstremima više ne
   nestane bez poruke. Stranica koja se nije učitala do kraja više ne briše
   povratne vodostaje, kote, ograde ni ekstreme.
+- **Brojevi u registrima.** Obrazac vode, objekta, dionice i općine pokazuje
+  broj točno kako je upisan. Prije bi se zaokružio i pri izmjeni drugog polja.
+  Ni dnevnik usluge više ne zaokružuje spremljene vremenske prilike i koordinate.
 - **Poruke poslije spremanja** točno kažu što je spremljeno, npr. kad prijava
   nije upisana na dnevni list ili kad se neka letva ne da vezati na vodu.
 - **Promjena lozinke.** Kad ne uspije, potpisni ključ ostaje na dosadašnjoj

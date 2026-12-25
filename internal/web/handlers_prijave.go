@@ -124,6 +124,11 @@ type PrijavePageData struct {
 	// DnevniList je list na kojem je prijava, s brojem kakav sada ima
 	DnevniList *models.VodocuvarskiList
 	Lat, Lon   string
+	// Napisano je polje obrasca po kojem se pri spremanju i objavi zna je li
+	// nacrt u međuvremenu promijenjen (napisanoNaNacrtu). Izmijenjen: baš je to
+	// zaustavilo spremanje, pa je iznad obrasca ono što je sada spremljeno.
+	Napisano   string
+	Izmijenjen bool
 }
 
 func (h *PrijaveHandler) base(r *http.Request) (*models.User, *models.UserPermissions, PrijavePageData) {
@@ -257,11 +262,21 @@ func (h *PrijaveHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/prijave", "error", err.Error())
 		return
 	}
-	d.Prijava, d.Moja = p, true
+	d.Prijava, d.Moja, d.Napisano = p, true, napisanoNaNacrtu(p)
+	d.Izmijenjen = r.URL.Query().Has("izmijenjen")
 	h.popuniMjesto(r.Context(), &d, p)
 	if err := h.tmplForm.ExecuteTemplate(w, "prijava_form.html", d); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// napisanoNaNacrtu je kad je nacrt zadnji put izmijenjen, za polje napisano;
+// prazno za prijavu koja još nije spremljena
+func napisanoNaNacrtu(p *models.PrijavaSTerena) string {
+	if p.UpdatedAt.IsZero() {
+		return ""
+	}
+	return p.UpdatedAt.UTC().Format(time.RFC3339Nano)
 }
 
 // prijavaZaObrazac je nova prijava, ili nacrt osobe s tom oznakom; greška kad
@@ -297,16 +312,26 @@ func zastoBezObrasca(err error) string {
 // errFotografijeNisuStigle: obrazac se nije dao pročitati do kraja
 var errFotografijeNisuStigle = errors.New("fotografije su prevelike ili nisu stigle cijele. Svaka smije imati do 20 MB; dodaj ih manje odjednom.")
 
+// natragNaNacrt je obrazac nove prijave ili nacrta na koji se vraća kad nije
+// spremljen. Uz izmijenjen obrazac pokaže što je sada spremljeno, a iduće
+// spremanje vrijedi.
+func natragNaNacrt(id string, razlog error) string {
+	if id == "" {
+		return "/prijave/nova"
+	}
+	if errors.Is(razlog, repository.ErrPrijavaIzmijenjena) {
+		return "/prijave/" + id + "/uredi?izmijenjen=1"
+	}
+	return "/prijave/" + id + "/uredi"
+}
+
 // nacrtNijeSpremljen vraća na obrazac s razlogom. Kad se obrazac više ne može
 // otvoriti, jer je nacrt objavljen drugdje ili je zaduženje isteklo, vodi na
 // popis, a tko popis više ne otvara na početnu; nesacuvano ondje ispod poruke
 // pokaže upisano (initZadrziUpisano), a ostane dok ga osoba ne odbaci.
 func nacrtNijeSpremljen(w http.ResponseWriter, r *http.Request, s *service.PrijavaService, u *models.User, id string, razlog error) {
 	perms, _ := r.Context().Value(contextKeyPerms).(*models.UserPermissions)
-	natrag, zasto := "/prijave/nova", strings.TrimPrefix(razlog.Error(), "Nacrt nije spremljen: ")
-	if id != "" {
-		natrag = "/prijave/" + id + "/uredi"
-	}
+	natrag, zasto := natragNaNacrt(id, razlog), strings.TrimPrefix(razlog.Error(), "Nacrt nije spremljen: ")
 	if _, err := prijavaZaObrazac(r.Context(), s, u, perms, id); err != nil {
 		zasto = zastoBezObrasca(err)
 		natrag = "/prijave?nesacuvano=1"
@@ -357,7 +382,7 @@ func (h *PrijaveHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 		VodotokCode: r.FormValue("vodotok_code"), Vodotok: r.FormValue("vodotok"), DionicaCode: r.FormValue("dionica"),
 		ObjektID: r.FormValue("objekt_id"), Objekt: r.FormValue("objekt"), Stacionaza: r.FormValue("stacionaza"),
 		Element: r.FormValue("element"), Vaznost: r.FormValue("vaznost"),
-		Latitude: parseOptionalFloat(r.FormValue("lat")), Longitude: parseOptionalFloat(r.FormValue("lon"))}
+		Latitude: parseOptionalFloat(r.FormValue("lat")), Longitude: parseOptionalFloat(r.FormValue("lon")), Zatekao: zatekaoIzObrasca(r)}
 	if r.FormValue("vodotok_code") != "" && unos.Vodotok == "" {
 		unos.Vodotok = r.FormValue("vodotok_code")
 	}
@@ -443,7 +468,7 @@ func (h *PrijaveHandler) ShowPrijava(w http.ResponseWriter, r *http.Request) {
 		h.nedostupna(w, r, u, err)
 		return
 	}
-	d.Prijava, d.Moja = p, p.UserID == u.ID.String()
+	d.Prijava, d.Moja, d.Napisano = p, p.UserID == u.ID.String(), napisanoNaNacrtu(p)
 	d.SmijeRijesiti = s.SmijeRijesiti(perms, p)
 	h.popuniMjesto(r.Context(), &d, p)
 	if h.vod.potpis != nil {
@@ -587,7 +612,7 @@ func (h *PrijaveHandler) HandleRadnja(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		var bezLista string
-		_, bezLista, err = s.Objavi(r.Context(), u, id, func(p *models.PrijavaSTerena) ([]byte, error) {
+		_, bezLista, err = s.Objavi(r.Context(), u, id, zatekaoIzObrasca(r), func(p *models.PrijavaSTerena) ([]byte, error) {
 			pr := h.prilog(r.Context(), r, s, p)
 			if err := service.ProvjeriFotografije(p, pr.Slike, "Prijava nije objavljena"); err != nil {
 				return nil, err

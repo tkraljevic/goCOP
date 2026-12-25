@@ -104,7 +104,7 @@ func TestObjavaPrijaveZaSutraNaNacrtBezBroja(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p, upozorenje, err := prijave.Objavi(ctx, pero, p.ID, pdf)
+		p, upozorenje, err := prijave.Objavi(ctx, pero, p.ID, nil, pdf)
 		if err != nil || upozorenje != "" {
 			t.Fatalf("objava prijave za %s: %v %s", dan.Format("02.01.2006."), err, upozorenje)
 		}

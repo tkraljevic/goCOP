@@ -251,8 +251,8 @@ func ntlmAuthenticate(negotiate, challenge []byte, z *ntlmIzazov, korisnik, lozi
 	return b, nil
 }
 
-// errBezTijela: veza je pukla u koraku prijave koji tijelo zahtjeva ne nosi, pa
-// poslužitelj pismo sigurno nije primio
+// errBezTijela: slanje je stalo u prijavi, prije zahtjeva koji uz prijavu nosi
+// tijelo, pa poslužitelj pismo sigurno nije primio
 type errBezTijela struct{ error }
 
 func (e errBezTijela) Unwrap() error { return e.error }
@@ -311,7 +311,7 @@ func ntlmDo(ctx context.Context, c *http.Client, url, contentType string, tijelo
 	io.Copy(io.Discard, res.Body)
 	res.Body.Close()
 	if shema == "" {
-		return nil, nil, errors.New("poslužitelj ne nudi prijavu sustava Windows (NTLM)")
+		return nil, nil, errBezTijela{errors.New("poslužitelj ne nudi prijavu sustava Windows (NTLM)")}
 	}
 	neg := ntlmNegotiate()
 	res, err = posalji(shema+" "+base64.StdEncoding.EncodeToString(neg), false)
@@ -332,7 +332,7 @@ func ntlmDo(ctx context.Context, c *http.Client, url, contentType string, tijelo
 	res.Body.Close()
 	z, err := procitajIzazov(izazovB)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, errBezTijela{err}
 	}
 	kl := make([]byte, 8)
 	_, _ = rand.Read(kl)
@@ -342,7 +342,7 @@ func ntlmDo(ctx context.Context, c *http.Client, url, contentType string, tijelo
 	}
 	auth, err := ntlmAuthenticate(neg, izazovB, z, r.Korisnik, r.Lozinka, spn, cert, kl, time.Now())
 	if err != nil {
-		return nil, z, err
+		return nil, z, errBezTijela{err}
 	}
 	res, err = posalji(shema+" "+base64.StdEncoding.EncodeToString(auth), true)
 	if err != nil {

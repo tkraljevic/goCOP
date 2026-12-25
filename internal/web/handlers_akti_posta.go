@@ -304,7 +304,7 @@ func porukaSlanja(oznaka string, proba, kopija bool, ishod *service.IshodSlanja,
 	}
 	poruka += porukaKopije(kopija, ishod)
 	if len(ishod.Greske) > 0 {
-		poruka += " Nije prošlo: " + strings.Join(ishod.Greske, "; ") + ". Pokušaj ponovno za te adrese."
+		poruka += " Nije prošlo: " + nizRazloga(ishod.Greske) + ". Pokušaj ponovno za te adrese."
 	}
 	if len(ishod.Nepotvrdjeno) > 0 {
 		poruka += " Ne zna se je li akt " + oznaka + " otišao na: " + strings.Join(ishod.Nepotvrdjeno, "; ") + ", jer je veza prekinuta prije potvrde poslužitelja. " +
@@ -314,6 +314,16 @@ func porukaSlanja(oznaka string, proba, kopija bool, ishod *service.IshodSlanja,
 		poruka += " " + velikoSlovo(strings.TrimSuffix(greska.Error(), ".")) + "."
 	}
 	return strings.TrimSpace(poruka), len(ishod.Greske)+len(ishod.Nepotvrdjeno) == 0 && greska == nil
+}
+
+// nizRazloga spaja razloge za poruku koja se poslije njih nastavlja. Odgovor
+// poslužitelja često već završava točkom, pa bi ih bilo dvije.
+func nizRazloga(razlozi []string) string {
+	bezTocke := make([]string, len(razlozi))
+	for i, r := range razlozi {
+		bezTocke[i] = strings.TrimRight(r, ". ")
+	}
+	return strings.Join(bezTocke, "; ")
 }
 
 // porukaProbe je poruka poslije probnog slanja, koje ide samo pošiljatelju

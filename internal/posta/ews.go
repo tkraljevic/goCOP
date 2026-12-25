@@ -270,6 +270,8 @@ var ErrNeZnaSeJeLiPoslano = errors.New("ne zna se je li pismo otišlo, jer je ve
 func ewsPredaj(ctx context.Context, p Postavke, r Racun, m Poruka) (*ewsOdgovor, error) {
 	var predano atomic.Bool // javlja se iz veze, i nakon što poziv odustane
 	o, err := ewsPozovi(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		// prijava ide u više zahtjeva: vrijedi samo zadnji, jer su prethodni odbijeni
+		GetConn:      func(string) { predano.Store(false) },
 		WroteRequest: func(i httptrace.WroteRequestInfo) { predano.Store(i.Err == nil) },
 	}), p, r, ewsSlanje(m))
 	if bezPotvrde(err, predano.Load()) {

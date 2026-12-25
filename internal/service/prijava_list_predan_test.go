@@ -14,7 +14,7 @@ func TestObjavaPrijaveUzPredanList(t *testing.T) {
 	o := novaOkolinaPrijava(t)
 	sad := time.Now()
 	p := o.nacrt(t, sad, sad)
-	objavljena, bezLista, err := o.prijave.Objavi(context.Background(), o.pero, p.ID, func(p *models.PrijavaSTerena) ([]byte, error) {
+	objavljena, bezLista, err := o.prijave.Objavi(context.Background(), o.pero, p.ID, nil, func(p *models.PrijavaSTerena) ([]byte, error) {
 		_, err := o.baza.Exec(`UPDATE vodocuvarski_listovi SET predano_at = ? WHERE id = ?`, sad.UTC(), p.ListID)
 		return []byte("%PDF-1.4\n%%EOF\n"), err
 	})

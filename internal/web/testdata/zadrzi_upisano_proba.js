@@ -117,6 +117,27 @@ function pokreni() {
     otvori("/prijave/a/uredi?error=x", "pero", [n.f]);
     jednako("polje s data-ne-vracaj ostaje kakvo je", [n.p.naslov.value, n.p.redak1.value], ["", "prvi"]);
   });
+  proba("vrijeme spremljenog nacrta", () => {
+    // stranica kaže što je sada spremljeno, pa vrijedi njezino vrijeme, i kad
+    // iduće spremanje odbije nešto drugo
+    const uzNacrt = (napisano, atributi) => {
+      const p = { id: polje("id", "n", { type: "hidden" }), napisano: polje("napisano", napisano, { type: "hidden", atributi: { "data-zadrzi": "", ...atributi } }), naslov: polje("naslov", "sa stranice", { defaultValue: "sa stranice" }) };
+      return { p, f: obrazac("/prijave", Object.values(p)) };
+    };
+    const stoji = (n) => [n.p.napisano.value, n.p.naslov.value];
+    const prvi = uzNacrt("prvo");
+    otvori("/prijave/n/uredi", "pero", [prvi.f]);
+    prvi.p.naslov.value = "upisano";
+    prvi.f.posalji();
+    const drugi = uzNacrt("drugo", { "data-ne-vracaj": "" });
+    otvori("/prijave/n/uredi?izmijenjen=1&error=x", "pero", [drugi.f]);
+    jednako("uz spremljeno ostaje novo vrijeme", stoji(drugi), ["drugo", "upisano"]);
+    drugi.f.posalji();
+    const treci = uzNacrt("treće");
+    otvori("/prijave/n/uredi?error=x", "pero", [treci.f]);
+    jednako("uz drugu grešku ostaje vrijeme s kojim je pisano", stoji(treci), ["drugo", "upisano"]);
+    spremljeno.delete([...spremljeno.keys()].find((k) => /upisano/.test(spremljeno.get(k))));
+  });
   proba("dio posla je obavljen", () => {
     const n = nacrt("a");
     otvori("/prijave/a/uredi?djelomicno=1&error=x", "pero", [n.f]);
@@ -193,6 +214,13 @@ function pokreni() {
     otvori("/vodocuvar/x", "pero", [natrag.f]);
     otvori("/vodocuvar/x", "pero", [svjez.f]);
     jednako("uz stari tekst polje se isprazni", [natrag.napisano.value, svjez.napisano.value], ["", "novo"]);
+    const razmak = list("noviji tekst \n"), rano = list("noviji tekst");
+    otvori("/vodocuvar/x", "pero", [razmak.f]);
+    jednako("razmak koji spremanje makne nije drugi tekst", razmak.napisano.value, "novo");
+    otvori("/vodocuvar/x", "pero", [rano.f]); // prvi dodir
+    rano.opis.value = "noviji tekst, dopunjen";
+    otvori("/vodocuvar/x", "pero", [rano.f]); // stranica se učitala do kraja
+    jednako("pisano prije kraja učitavanja nije vraćeni tekst", rano.napisano.value, "novo");
     const pisan = list("noviji tekst");
     otvori("/vodocuvar/x", "pero", [pisan.f]);
     pisan.opis.value = "stari tekst";

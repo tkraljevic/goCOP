@@ -260,7 +260,7 @@ func TestPrijavaZaProsliDanNaDanasnjiList(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p, upozorenje, err := prijave.Objavi(ctx, pero, p.ID, pdf)
+		p, upozorenje, err := prijave.Objavi(ctx, pero, p.ID, nil, pdf)
 		if err != nil || upozorenje != "" {
 			t.Fatalf("objava prijave za %s: %v %s", dan.Format("02.01.2006."), err, upozorenje)
 		}
@@ -381,7 +381,7 @@ func TestPrijavaZaDanSPrenesenimListom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, upozorenje, err := prijave.Objavi(ctx, pero, p.ID, func(*models.PrijavaSTerena) ([]byte, error) {
+	p, upozorenje, err := prijave.Objavi(ctx, pero, p.ID, nil, func(*models.PrijavaSTerena) ([]byte, error) {
 		return []byte("%PDF-1.4\n% probna prijava\n%%EOF\n"), nil
 	})
 	if err != nil || upozorenje != "" {

@@ -109,7 +109,7 @@
   <div class="form-row">
     <div class="form-group">
       <label class="form-label" for="zero_datum">Kota „0“ letve (m n. m., Trst)</label>
-      <input type="text" data-broj="broj" inputmode="decimal" id="zero_datum" name="zero_datum" class="form-control" value="{{if .Structure.ZeroDatum}}{{unosD .Structure.ZeroDatum 3}}{{end}}" placeholder="82,060">
+      <input type="text" data-broj="broj" inputmode="decimal" id="zero_datum" name="zero_datum" class="form-control" value="{{if .Structure.ZeroDatum}}{{unosD .Structure.ZeroDatum -1}}{{end}}" placeholder="82,060">
     </div>
     <div class="form-group">
       <label class="form-label" for="watercourse_code">Vodotok</label>
@@ -195,11 +195,11 @@
   <div class="form-row">
     <div class="form-group">
       <label class="form-label" for="latitude">Zemljopisna širina</label>
-      <input type="text" inputmode="decimal" id="latitude" name="latitude" data-broj="koordinata" class="form-control" value="{{if .Structure.Latitude}}{{derefFloat .Structure.Latitude 5}}{{end}}" placeholder="45,6xxxx">
+      <input type="text" inputmode="decimal" id="latitude" name="latitude" data-broj="koordinata" class="form-control" value="{{if .Structure.Latitude}}{{unosD .Structure.Latitude -1}}{{end}}" placeholder="45,6xxxx">
     </div>
     <div class="form-group">
       <label class="form-label" for="longitude">Zemljopisna dužina</label>
-      <input type="text" inputmode="decimal" id="longitude" name="longitude" data-broj="koordinata" class="form-control" value="{{if .Structure.Longitude}}{{derefFloat .Structure.Longitude 5}}{{end}}" placeholder="18,6xxxx">
+      <input type="text" inputmode="decimal" id="longitude" name="longitude" data-broj="koordinata" class="form-control" value="{{if .Structure.Longitude}}{{unosD .Structure.Longitude -1}}{{end}}" placeholder="18,6xxxx">
     </div>
   </div>
   {{if .IsEdit}}<a class="btn btn-link lob-karta" href="/karta#uredi=objekt:{{.Structure.ID}}">Uredi na Karti</a>

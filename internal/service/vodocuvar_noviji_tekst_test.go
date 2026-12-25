@@ -45,7 +45,7 @@ func TestUpisNePrepisujeNovijiTekstLista(t *testing.T) {
 		t.Run("prijava", func(t *testing.T) {
 			o, pisi := priprema(t)
 			p := o.nacrt(t, dan, dan)
-			_, bezLista, err := o.prijave.Objavi(ctx, o.pero, p.ID, func(*models.PrijavaSTerena) ([]byte, error) {
+			_, bezLista, err := o.prijave.Objavi(ctx, o.pero, p.ID, nil, func(*models.PrijavaSTerena) ([]byte, error) {
 				pisi()
 				return []byte("%PDF-1.4\n%%EOF\n"), nil
 			})

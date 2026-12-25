@@ -171,7 +171,7 @@ function spremisteUpisanog(radi) {
 function poljaZaPamcenje(f) {
   const vidjeno = {};
   return Array.from(f.elements).filter((p) => p.name && !["password", "submit", "button", "file"].includes(p.type) &&
-    !p.hasAttribute("data-ne-vracaj") && (p.type !== "hidden" || p.hasAttribute("data-zadrzi"))).map((p) => {
+    (p.type !== "hidden" || p.hasAttribute("data-zadrzi"))).map((p) => {
     const kvacica = p.type === "checkbox" || p.type === "radio";
     let ime = kvacica ? "☑" + p.name + "=" + p.value : p.name;
     vidjeno[ime] = (vidjeno[ime] || 0) + 1;
@@ -230,7 +230,7 @@ function zapamtiUpisano(f, kljuc, osoba, proba) {
 
 function vratiUpisano(f, upisano) {
   f.dataset.vraceno = "1";
-  const polja = poljaZaPamcenje(f).filter((x) => x.ime in upisano.polja);
+  const polja = poljaZaPamcenje(f).filter((x) => x.ime in upisano.polja && !x.p.hasAttribute("data-ne-vracaj"));
   const promijenjena = polja.filter((x) => x.p[x.vrijednost] !== upisano.polja[x.ime]);
   polja.forEach((x) => {
     x.p[x.vrijednost] = upisano.polja[x.ime];
@@ -368,16 +368,20 @@ function initZadrziUpisano() {
 // Na „Natrag” preglednik sam vrati ranije upisani tekst u svježe otvoren
 // dnevni list, a polje napisano, po kojem se vidi je li na listu u međuvremenu
 // spremljen drugi tekst, ostane novo. Tada se isprazni, pa program taj drugi
-// tekst pokaže umjesto da ga prepiše.
+// tekst pokaže umjesto da ga prepiše. Gleda se jednom, prije prvog dodira ili
+// tipke: dok se učitavaju karta i slike, osoba već može pisati, a to nije
+// vraćeni tekst.
 function initTekstIzPreglednika() {
   document.querySelectorAll("form.vodocuvar-obrazac").forEach((f) => {
     const napisano = Array.from(f.elements).find((p) => p.name === "napisano");
-    if (!napisano || f.dataset.vraceno) return;
+    if (!napisano || f.dataset.vraceno || f.dataset.pregledan) return;
+    f.dataset.pregledan = "1";
     const polja = Array.from(f.elements).filter((p) => p.type === "text" || p.type === "textarea");
-    if (polja.some((p) => p.value !== p.defaultValue)) napisano.value = "";
+    if (polja.some((p) => p.value.trim() !== p.defaultValue.trim())) napisano.value = "";
   });
 }
 window.addEventListener("load", initTekstIzPreglednika);
+["pointerdown", "keydown"].forEach((v) => window.addEventListener(v, initTekstIzPreglednika, { capture: true, once: true }));
 
 // Obrazac zaduženja pokazuje samo polja dosega koja odabrana uloga traži
 // (Odluke (16. 11. 2026.), Djelatnici 6): uloga sektora sektor, uloga

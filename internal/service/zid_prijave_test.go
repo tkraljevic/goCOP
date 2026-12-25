@@ -645,7 +645,7 @@ func TestZidNacrtIzBP16ObjavljenUGoCOPu(t *testing.T) {
 
 	// objava kroz goCOP, pa rješenje: oznaka ostaje, zid ne pokazuje ništa
 	p := nacrtIzBP16("Procjeđivanje na nasipu", "bp16:obavijesti_sa_terena:9")
-	if _, _, err := z.prijave.Objavi(z.ctx, z.marko, p.ID, func(*models.PrijavaSTerena) ([]byte, error) {
+	if _, _, err := z.prijave.Objavi(z.ctx, z.marko, p.ID, nil, func(*models.PrijavaSTerena) ([]byte, error) {
 		return []byte("%PDF-1.7 probni izvornik"), nil
 	}); err != nil {
 		t.Fatal(err)

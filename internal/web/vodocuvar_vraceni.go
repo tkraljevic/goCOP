@@ -25,11 +25,23 @@ func unosLista(r *http.Request) service.UnosLista {
 			unos.Zadaci[id] = service.UnosZadatka{Status: v[0], Obavljeno: r.FormValue("zadatak_obavljeno_" + id)}
 		}
 	}
-	if v, ima := r.Form["napisano"]; ima {
-		zatekao, _ := time.Parse(time.RFC3339Nano, v[0]) // prazno je nula: na listu nije bilo teksta
-		unos.Zatekao = &zatekao
-	}
+	unos.Zatekao = zatekaoIzObrasca(r)
 	return unos
+}
+
+// zatekaoIzObrasca je vrijeme iz polja napisano: s kojim je zapisom obrazac
+// otvoren. Prazno polje je nula (zapisa ili teksta tada nije bilo), a nil znači
+// da obrazac polja nema.
+func zatekaoIzObrasca(r *http.Request) *time.Time {
+	v, ima := r.Form["napisano"]
+	if !ima {
+		return nil
+	}
+	zatekao, err := time.Parse(time.RFC3339Nano, v[0])
+	if err != nil {
+		return &time.Time{}
+	}
+	return &zatekao
 }
 
 // napisanoNaListu je polje obrasca po kojem se pri spremanju zna je li na listu
