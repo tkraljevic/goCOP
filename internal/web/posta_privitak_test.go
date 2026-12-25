@@ -340,3 +340,119 @@ func TestShowSanducicNapomenaKadVlastiteMapeNeCitaju(t *testing.T) {
 		t.Error("stranica ne smije curiti tekst greške poslužitelja")
 	}
 }
+
+func TestShowPismoMapeKadPosluziteljNeVratiIliPadnuVlastite(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "pismo_mape.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+
+	rec := ledger.New(baza, "cop-primjerovo")
+	userRepo := repository.NewUserRepository(baza, rec)
+	users := service.NewUserService(userRepo, service.NewAuthService(userRepo, repository.NewSessionRepository(baza)), service.NewSSEBroker())
+	sectionRepo := repository.NewSectionRepository(baza, rec)
+	sections := service.NewSectionService(sectionRepo, service.NewSSEBroker())
+	stationRepo := repository.NewStationRepository(baza, rec)
+	readingRepo := repository.NewReadingRepository(baza, rec)
+	episodes := service.NewEpisodeService(repository.NewEpisodeRepository(baza, rec), readingRepo, stationRepo)
+	aktiRepo := repository.NewAktiRepository(baza, rec)
+	akti := service.NewAktService(aktiRepo, stationRepo, sectionRepo, repository.NewTerritoryRepository(baza, rec), readingRepo, users, episodes, "cop-primjerovo")
+	stations := service.NewStationService(stationRepo, sections, service.NewSSEBroker())
+
+	ctx := context.Background()
+	u := &models.User{ID: uuid.New(), Username: "ppismo", FullName: "Petra Pismo", Email: "petra.pismo@primjer.hr", PasswordHash: "sazetak", IsActive: true}
+	if err := userRepo.CreateUser(u, nil); err != nil {
+		t.Fatal(err)
+	}
+	perms := &models.UserPermissions{User: *u, IsGlobalAdmin: true}
+	_, kljuc, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	akti.SetKljuc(kljuc)
+
+	getFolderPada := true
+	ews := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		tijelo := string(body)
+		w.Header().Set("Content-Type", "text/xml; charset=utf-8")
+		switch {
+		case strings.Contains(tijelo, "<m:GetItem>"):
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><m:GetItemResponse xmlns:m="m" xmlns:t="t"><m:ResponseMessages><m:GetItemResponseMessage ResponseClass="Success"><m:Items><t:Message><t:ItemId Id="p1" ChangeKey="ck1"/><t:Subject>Probno pismo</t:Subject><t:IsRead>true</t:IsRead><t:Body BodyType="Text">Probni tekst</t:Body><t:From><t:Mailbox><t:Name>Ivo Proba</t:Name><t:EmailAddress>ivo.proba@primjer.hr</t:EmailAddress></t:Mailbox></t:From></t:Message></m:Items></m:GetItemResponseMessage></m:ResponseMessages></m:GetItemResponse></s:Body></s:Envelope>`))
+		case strings.Contains(tijelo, "<m:GetFolder>"):
+			if getFolderPada {
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = w.Write([]byte("kvar-mapa"))
+				return
+			}
+			var poruke strings.Builder
+			for range posta.Mape {
+				poruke.WriteString(`<m:GetFolderResponseMessage ResponseClass="Success"><m:Folders><t:Folder><t:UnreadCount>1</t:UnreadCount><t:TotalCount>3</t:TotalCount></t:Folder></m:Folders></m:GetFolderResponseMessage>`)
+			}
+			_, _ = w.Write([]byte(`<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><m:GetFolderResponse xmlns:m="m" xmlns:t="t"><m:ResponseMessages>` + poruke.String() + `</m:ResponseMessages></m:GetFolderResponse></s:Body></s:Envelope>`))
+		case strings.Contains(tijelo, "<m:FindFolder"):
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte("kvar-vlastitih-mapa"))
+		default:
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	}))
+	defer ews.Close()
+
+	pp := posta.Postavke{
+		Nacin:        posta.NacinEWS,
+		Posluzitelj:  ews.URL + "/EWS/Exchange.asmx",
+		DopustiBasic: true,
+		Istek:        5 * time.Second,
+		TLS:          ews.Client().Transport.(*http.Transport).TLSClientConfig,
+	}
+	akti.SetPosta(pp)
+	if err := akti.SpremiPostu(ctx, perms, pp); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := akti.SpremiRacunPoste(ctx, u, "petra.pismo@primjer.hr", "Tajna-3"); err != nil {
+		t.Fatal(err)
+	}
+
+	h := NewAktiHandler(func() *service.AktService { return akti }, users, stations, nil, nil, nil, nil)
+	h.SetSanducic(nil, predlozakStranice(t, "posta_pismo.html"), nil)
+
+	otvoriPismo := func() string {
+		req := httptest.NewRequest(http.MethodGet, "/posta/pismo?id=p1&mapa=inbox", nil)
+		c := context.WithValue(req.Context(), contextKeyUser, u)
+		c = context.WithValue(c, contextKeyPerms, perms)
+		w := httptest.NewRecorder()
+		h.ShowPismo(w, req.WithContext(c))
+		if w.Code != http.StatusOK {
+			t.Fatalf("status %d", w.Code)
+		}
+		return w.Body.String()
+	}
+
+	// 1. Kad poslužitelj uopće ne vrati mape, na pismu nema „Premjesti u…” ni „Arhiviraj”,
+	// a nudi se samo povratak u Sandučić.
+	getFolderPada = true
+	htmlBezMapa := otvoriPismo()
+	if !strings.Contains(htmlBezMapa, "← Sandučić") {
+		t.Error("bez mapa na pismu nedostaje povratak u Sandučić")
+	}
+	for _, zabranjeno := range []string{"Premjesti u…", "Arhiviraj"} {
+		if strings.Contains(htmlBezMapa, zabranjeno) {
+			t.Errorf("kad poslužitelj ne vrati mape, na pismu ne smije biti %q", zabranjeno)
+		}
+	}
+
+	// 2. Kad se ne pročitaju samo vlastite mape, ugrađene mape ostaju na pismu.
+	getFolderPada = false
+	htmlSamoUgradjene := otvoriPismo()
+	for _, mora := range []string{"← Ulazna pošta", "Premjesti u…", "Arhiviraj", "Poslano", "Obrisano"} {
+		if !strings.Contains(htmlSamoUgradjene, mora) {
+			t.Errorf("kad padnu samo vlastite mape, na pismu nedostaje %q", mora)
+		}
+	}
+}

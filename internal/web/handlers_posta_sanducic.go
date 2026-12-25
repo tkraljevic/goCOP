@@ -102,7 +102,7 @@ func (h *AktiHandler) ShowSanducic(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		d.greska(err)
 	} else {
-		ucitajMapeSanducica(r.Context(), s, &d)
+		ucitajMapeSanducica(r.Context(), s, &d, true)
 	}
 	d.NazivMape = d.Mapa
 	for _, m := range d.Mape {
@@ -120,12 +120,12 @@ func (h *AktiHandler) ShowSanducic(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func ucitajMapeSanducica(ctx context.Context, s *service.AktService, d *SanducicData) {
+func ucitajMapeSanducica(ctx context.Context, s *service.AktService, d *SanducicData, ugradjeneKadPrazno bool) {
 	mape, err := s.MapeSanducica(ctx, d.CurrentUser)
 	if err != nil {
 		log.Printf("sandučić: mape nisu pročitane: %v", err)
 		d.VlastiteMapeNecitljive = true
-		if len(mape) == 0 {
+		if len(mape) == 0 && ugradjeneKadPrazno {
 			mape = posta.Mape
 		}
 	}
@@ -143,7 +143,7 @@ func mapeUzPismo(ctx context.Context, s *service.AktService, d *SanducicData) {
 	if d.Pismo == nil {
 		return
 	}
-	ucitajMapeSanducica(ctx, s, d)
+	ucitajMapeSanducica(ctx, s, d, false)
 	for _, m := range d.Mape {
 		if m.ID == d.Mapa {
 			d.NazivMape = m.Naziv
