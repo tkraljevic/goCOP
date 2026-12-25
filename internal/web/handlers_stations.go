@@ -487,6 +487,13 @@ func (h *StationsHandler) HandleUpdateStationAPI(w http.ResponseWriter, r *http.
 	odgovorSpremiLetvu(w, r, natrag, "Izmjene su spremljene.", upozorenjeRacuna, station)
 }
 
+// odgovorLetveJSON je JSON odgovor nakon upisa ili izmjene letve
+type odgovorLetveJSON struct {
+	Success bool           `json:"success"`
+	Station models.Station `json:"station"`
+	Warning string         `json:"warning,omitempty"`
+}
+
 // odgovorSpremiLetvu vraća odgovor nakon upisa ili izmjene letve; upozorenje
 // telemetrije prikazuje se uz poruku da je letva spremljena.
 func odgovorSpremiLetvu(w http.ResponseWriter, r *http.Request, natrag, poruka, upozorenje string, station models.Station) {
@@ -498,8 +505,7 @@ func odgovorSpremiLetvu(w http.ResponseWriter, r *http.Request, natrag, poruka, 
 		redirectWith(w, r, natrag, "success", poruka)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	json.NewEncoder(w).Encode(map[string]any{"success": true, "station": station})
+	writeJSON(w, odgovorLetveJSON{Success: true, Station: station, Warning: upozorenje})
 }
 
 // obrazacPostaje je adresa obrasca s kojeg je izmjena poslana

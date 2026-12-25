@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -141,5 +142,82 @@ func TestNovaLetvaSpremaSvaPoljaITelemetriju(t *testing.T) {
 		if wLos.Code != http.StatusSeeOther || !strings.Contains(wLos.Header().Get("Location"), "error=") {
 			t.Errorf("%s: očekivana greška, dobiveno %d %s", naziv, wLos.Code, wLos.Header().Get("Location"))
 		}
+	}
+}
+
+// Kad vanjski program upiše ili izmijeni letvu s telemetrijom bez upisanog
+// računa telemetrije, letva ostaje spremljena, a JSON odgovor uz uspjeh nosi
+// upozorenje zašto telemetrija nije uključena.
+func TestAPILetvaUpozorenjeTelemetrije(t *testing.T) {
+	l := novaLetvaSPravima(t)
+	h := NewStationsHandler(l.stations, nil)
+	h.watercourseService = l.waters
+	admin := &models.UserPermissions{IsGlobalAdmin: true}
+
+	// Nova letva preko JSON-a s telemetrijom bez računa
+	wCreate := httptest.NewRecorder()
+	h.HandleCreateStationAPI(wCreate, jsonZahtjev(t, "/api/stations/create", map[string]string{
+		"name":             "Bukovica Donja",
+		"section_code":     "P.1.1",
+		"telemetrija_uvoz": "1",
+	}, admin))
+	if wCreate.Code != http.StatusOK {
+		t.Fatalf("create: %d %s", wCreate.Code, wCreate.Body.String())
+	}
+	var respCreate struct {
+		Success bool           `json:"success"`
+		Station models.Station `json:"station"`
+		Warning string         `json:"warning"`
+	}
+	if err := json.Unmarshal(wCreate.Body.Bytes(), &respCreate); err != nil {
+		t.Fatalf("decode create: %v", err)
+	}
+	if !respCreate.Success || respCreate.Station.ID == uuid.Nil || respCreate.Station.TelemetrijaUvoz {
+		t.Fatalf("create odgovor: %+v", respCreate)
+	}
+	if !strings.Contains(respCreate.Warning, "telemetrije nije uključeno") {
+		t.Errorf("create warning = %q, očekivano upozorenje za telemetriju", respCreate.Warning)
+	}
+
+	// Izmjena postojeće letve preko JSON-a s telemetrijom bez računa
+	wUpdate := httptest.NewRecorder()
+	h.HandleUpdateStationAPI(wUpdate, jsonZahtjev(t, "/api/stations/update", map[string]string{
+		"id":               respCreate.Station.ID.String(),
+		"name":             "Bukovica Donja",
+		"telemetrija_uvoz": "1",
+	}, admin))
+	if wUpdate.Code != http.StatusOK {
+		t.Fatalf("update: %d %s", wUpdate.Code, wUpdate.Body.String())
+	}
+	var respUpdate struct {
+		Success bool           `json:"success"`
+		Station models.Station `json:"station"`
+		Warning string         `json:"warning"`
+	}
+	if err := json.Unmarshal(wUpdate.Body.Bytes(), &respUpdate); err != nil {
+		t.Fatalf("decode update: %v", err)
+	}
+	if !respUpdate.Success || respUpdate.Station.TelemetrijaUvoz {
+		t.Fatalf("update odgovor: %+v", respUpdate)
+	}
+	if !strings.Contains(respUpdate.Warning, "telemetrije nije uključeno") {
+		t.Errorf("update warning = %q, očekivano upozorenje za telemetriju", respUpdate.Warning)
+	}
+
+	// Kad nema upozorenja, polje warning ne šalje se
+	wOK := httptest.NewRecorder()
+	h.HandleUpdateStationAPI(wOK, jsonZahtjev(t, "/api/stations/update", map[string]string{
+		"id":   respCreate.Station.ID.String(),
+		"name": "Bukovica Donja",
+	}, admin))
+	if wOK.Code != http.StatusOK {
+		t.Fatalf("update bez telemetrije: %d %s", wOK.Code, wOK.Body.String())
+	}
+	var rawOK map[string]any
+	if err := json.Unmarshal(wOK.Body.Bytes(), &rawOK); err != nil {
+		t.Fatalf("decode ok: %v", err)
+	}
+	if _, ima := rawOK["warning"]; ima {
+		t.Errorf("neočekivano polje warning bez upozorenja: %v", rawOK)
 	}
 }
