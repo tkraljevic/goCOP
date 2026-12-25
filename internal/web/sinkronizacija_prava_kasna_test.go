@@ -151,6 +151,45 @@ func TestPrijelazCekaNaStanjuRazmjene(t *testing.T) {
 	}
 }
 
+// Dužnost čijeg računa ovdje nema ne zaustavlja potpis stanja prava, a
+// stranica je navede globalnom administratoru
+func TestDuznostBezRacunaNaStanjuRazmjene(t *testing.T) {
+	s, baza := cvorIBazaZaWeb(t, "cop-osijek")
+	if err := s.CreateNetwork(context.Background(), "Hrvatske vode"); err != nil {
+		t.Fatal(err)
+	}
+	rec := ledger.New(baza, "cop-osijek")
+	d := models.Duty{ID: uuid.New(), UserID: uuid.New(), Title: "Gost na sastanku", Role: models.RoleGuest, ScopeType: models.ScopeAll,
+		IsActive: true, CreatedAt: time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)}
+	sadrzaj, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := ledger.Version{VersionID: uuid.Must(uuid.NewV7()).String(), Entity: repository.EntityDuties, EntityID: d.ID.String(),
+		NodeID: "laptop-baranja", Payload: sadrzaj, CreatedAt: time.Now(), SchemaVersion: ledger.SchemaVersion}
+	if _, err := rec.Apply(context.Background(), []ledger.Version{v}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repository.PotpisiStanjePrava(context.Background(), baza, rec, s); err != nil {
+		t.Fatal(err)
+	}
+	h := NewSyncHandler(s, predlozakStranice(t, "sinkronizacija.html"))
+	h.prava = &potvrdePrava{baza: func() *sql.DB { return baza }, rec: rec, potpis: s}
+	stranica := func(u uvjetiZahtjeva) string {
+		w := httptest.NewRecorder()
+		h.ShowDashboard(w, zahtjevPostavki(http.MethodGet, "/sinkronizacija", nil, u))
+		return w.Body.String()
+	}
+	if str := stranica(kaoAdmin); !strings.Contains(str, `id="prava-bez-racuna"`) || !strings.Contains(str, "Gost na sastanku, dodijeljena 3. 11. 2026.") {
+		t.Error("stranica ne navodi dužnost bez računa")
+	}
+	drugi := kaoAdmin
+	drugi.perms = &models.UserPermissions{User: models.User{ID: uuid.New()}}
+	if strings.Contains(stranica(drugi), `id="prava-bez-racuna"`) {
+		t.Error("napomenu vidi i korisnik koji nije globalni administrator")
+	}
+}
+
 // Poruka o satu ne ponavlja uvod, a druge greške ga imaju
 func TestOdlukaNijeZapisana(t *testing.T) {
 	if p := odlukaNijeZapisana(fmt.Errorf("users/x: %w", repository.ErrSatOdluke)); !strings.HasPrefix(p, "Promjena prava nije spremljena: ") {

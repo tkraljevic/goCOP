@@ -60,7 +60,10 @@ type PravaPrikaz struct {
 	// PrijelazCeka su računi zbog kojih ovo računalo još nije potpisalo
 	// prava za cijelu mrežu (repository.PrijelazCeka)
 	PrijelazCeka []string
-	Greska       string
+	// BezRacuna su dužnosti koje na ovom računalu ne vrijede jer njihova
+	// računa ovdje nema (repository.DuznostiBezRacuna)
+	BezRacuna []string
+	Greska    string
 }
 
 // Kljucem, Drugdje i Ovdje kažu predlošku gdje se odlučuje
@@ -106,10 +109,11 @@ func (h *SyncHandler) dodajPrava(r *http.Request, data *SyncPageData) {
 	p.Nudi = p.Zabrana == "" && err == nil && nacin != repository.OdlukaDrugdje
 	ceka, odluke, e := repository.PromjenePrava(r.Context(), h.prava.baza(), h.prava.rec, h.prava.potpis, odlukaPravaNaStranici)
 	prijelaz, ep := repository.PrijelazCeka(r.Context(), h.prava.baza(), h.prava.potpis)
-	if err = errors.Join(err, e, ep); err != nil {
+	bezRacuna, eb := repository.DuznostiBezRacuna(r.Context(), h.prava.baza(), h.prava.potpis)
+	if err = errors.Join(err, e, ep, eb); err != nil {
 		p.Greska = "Promjene prava nisu pročitane: " + err.Error()
 	}
-	p.Ceka, p.Odluke, p.PrijelazCeka = ceka, odluke, prijelaz
+	p.Ceka, p.Odluke, p.PrijelazCeka, p.BezRacuna = ceka, odluke, prijelaz, bezRacuna
 	data.Prava = p
 }
 

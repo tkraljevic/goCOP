@@ -110,6 +110,7 @@
 {{else if .Ovdje}}<p class="muted">Ovo računalo još nije u mreži, pa odluka vrijedi samo na njemu.</p>{{end}}
 {{with .Greska}}<div class="alert alert-warning">{{.}}</div>{{end}}
 {{if .PrijelazCeka}}<div class="alert alert-warning" id="prava-prijelaz">Ovo računalo još nije potpisalo prava za cijelu mrežu, jer u povijesti ovih računa stoji zapis s vremenom koje još nije došlo: {{range $i, $r := .PrijelazCeka}}{{if $i}}, {{end}}{{$r}}{{end}}. Provjeri datum i vrijeme na računalu. Ako nisu točni, namjesti ih i ponovno pokreni program. Ako su točni, ponovno pokreni program, na stranici <a href="/administracija/baza">Održavanje baze</a> odaberi „Obriši neispravne zapise”, pa program pokreni još jednom.</div>{{end}}
+{{if .BezRacuna}}<div class="alert alert-warning" id="prava-bez-racuna">Ove dužnosti na ovom računalu ne vrijede, jer ovdje nema računa kojem pripadaju ili računa koji ih je dodijelio: {{range $i, $d := .BezRacuna}}{{if $i}}; {{end}}{{$d}}{{end}}. Kad račun stigne razmjenom, dužnost počinje vrijediti sama.</div>{{end}}
 {{if .Ceka}}
 {{with .Zabrana}}<p class="muted">{{.}}</p>{{end}}
 <div class="table-card"><div class="table-responsive">

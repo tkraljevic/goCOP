@@ -605,7 +605,7 @@ func potpisiSve(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis Po
 }
 
 // dovrsiPrijelaz potpisuje prijelaz kad ga još nema i stavlja na površinu
-// stanje svih računa i dužnosti iz knjige
+// stanje svih računa i dužnosti iz knjige, osim dužnosti bez računa
 func dovrsiPrijelaz(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis PotpisMreze, zapisi [][2]string) error {
 	kljuc, err := kljucMreze(ctx, tx)
 	gotov := false
@@ -618,7 +618,7 @@ func dovrsiPrijelaz(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpi
 	err = potpisiPrijelaz(ctx, tx, rec, potpis, kljuc)
 	for _, z := range zapisi {
 		if err == nil {
-			err = uZapisu(z, obnoviZapis(ctx, tx, z[0], z[1]))
+			err = uZapisu(z, obnoviUzRacun(ctx, tx, z[0], z[1]))
 		}
 	}
 	return err
@@ -659,7 +659,7 @@ func potpisiZapis(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, potpis 
 		promijenjeno, err = odluceneKljucem(ctx, tx, entitet, id)
 	}
 	if err == nil && (polaziste || vlastita || promijenjeno) {
-		err = obnoviZapis(ctx, tx, entitet, id)
+		err = obnoviUzRacun(ctx, tx, entitet, id)
 	}
 	return boolToInt(polaziste) + boolToInt(vlastita), uZapisu([2]string{entitet, id}, err)
 }
