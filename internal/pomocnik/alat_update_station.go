@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gocop/internal/hydro"
 	"gocop/internal/models"
 	"gocop/internal/service"
 )
@@ -214,7 +215,7 @@ func (iz IzvoriUpisa) predloziLetvu(ctx context.Context, k Korisnik, u ulazLetve
 // izmjenaLetve provjerava ulaz i slaže promjene prema letvi kakva je sada
 func (iz IzvoriUpisa) izmjenaLetve(ctx context.Context, st *models.Station, u ulazLetve) (izmjenaLetve, error) {
 	izm := izmjenaLetve{ID: st.ID, ulaz: u}
-	if err := provjeriUlazLetve(u); err != nil {
+	if err := provjeriUlazLetve(u, st.Stationing); err != nil {
 		return izm, err
 	}
 	if u.NeedsReview != nil && !*u.NeedsReview && service.NapomenaCovjeka(st) {
@@ -295,7 +296,7 @@ func obrezano(v *string) *string {
 
 // provjeriUlazLetve: barem jedno polje, koordinate u rasponu, tekst ne
 // prazan i ne predug
-func provjeriUlazLetve(u ulazLetve) error {
+func provjeriUlazLetve(u ulazLetve, staraStacionaza string) error {
 	if u.Latitude == nil && u.Longitude == nil && u.Stationing == nil && u.Watercourse == nil &&
 		u.NeedsReview == nil && u.ReviewNote == nil {
 		return upita("Pošalji barem jedno polje koje se mijenja: latitude, longitude, stationing, " +
@@ -307,7 +308,7 @@ func provjeriUlazLetve(u ulazLetve) error {
 	if izvanRaspona(u.Longitude, 180) {
 		return upita("Geografska dužina mora biti između −180 i 180 stupnjeva (WGS84), ne u metrima.")
 	}
-	return provjeriTekstoveLetve(u)
+	return provjeriTekstoveLetve(u, staraStacionaza)
 }
 
 // izvanRaspona: koordinata je poslana, a nije broj ili je veća od granice
@@ -315,8 +316,9 @@ func izvanRaspona(v *float64, granica float64) bool {
 	return v != nil && (math.IsNaN(*v) || math.Abs(*v) > granica)
 }
 
-// provjeriTekstoveLetve: poslan tekst nije prazan ni predug
-func provjeriTekstoveLetve(u ulazLetve) error {
+// provjeriTekstoveLetve: poslan tekst nije prazan ni predug, a stacionaža
+// nije dvosmislen kilometar
+func provjeriTekstoveLetve(u ulazLetve, staraStacionaza string) error {
 	for _, t := range []struct {
 		polje string
 		v     *string
@@ -330,6 +332,19 @@ func provjeriTekstoveLetve(u ulazLetve) error {
 		if utf8.RuneCountInString(*t.v) > najviseZnakovaPolja {
 			return upita("Polje %s ima najviše %d znakova.", t.polje, najviseZnakovaPolja)
 		}
+	}
+	return provjeriStacionazuLetve(u.Stationing, staraStacionaza)
+}
+
+// provjeriStacionazuLetve odbija dvosmislen kilometar (npr. „rkm 12.500”)
+// istom provjerom i porukom kao obrazac letve; već spremljen zapis ostaje.
+func provjeriStacionazuLetve(upisano *string, spremljeno string) error {
+	if upisano == nil || strings.TrimSpace(*upisano) == strings.TrimSpace(spremljeno) {
+		return nil
+	}
+	if tisuce, decimalno, da := hydro.DvosmislenKm(*upisano); da {
+		return upita("U polju „Stacionaža” piše „%s”, a ne zna se je li to „%s” ili „%s”. Upiši kilometar na jedan od ta dva načina.",
+			strings.TrimSpace(*upisano), decimalno, tisuce)
 	}
 	return nil
 }
