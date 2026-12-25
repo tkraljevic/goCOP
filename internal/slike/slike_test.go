@@ -2,6 +2,8 @@ package slike
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -232,5 +234,113 @@ func TestProcitajOsteceniExifNePuca(t *testing.T) {
 		if err != nil || len(out) == 0 || w != 16 || h != 12 {
 			t.Errorf("%s: Smanji nije spremio fotografiju: %dx%d len=%d err=%v", s.ime, w, h, len(out), err)
 		}
+	}
+}
+
+// Prozirna pozadina PNG slike nakon smanjenja u JPEG mora biti bijela (a ne
+// crna), dok obična neprozirna fotografija mora ostati bajt po bajt ista.
+func TestSmanjiProzirniPNGNaBijeluPodlogu(t *testing.T) {
+	// 1. Potpuno prozirna mala PNG slika -> mora ispasti bijela
+	var proz bytes.Buffer
+	if err := png.Encode(&proz, image.NewNRGBA(image.Rect(0, 0, 60, 40))); err != nil {
+		t.Fatal(err)
+	}
+	out, _, _, err := Smanji(proz.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dek, err := jpeg.Decode(bytes.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, g, b, _ := dek.At(30, 20).RGBA()
+	if r>>8 < 240 || g>>8 < 240 || b>>8 < 240 {
+		t.Errorf("potpuno prozirna PNG slika nije bijela nego RGB(%d,%d,%d)", r>>8, g>>8, b>>8)
+	}
+
+	// 2. Velika prozirna PNG slika (1400×1000) s crnim pravokutnikom u sredini
+	velika := image.NewNRGBA(image.Rect(0, 0, 1400, 1000))
+	for y := 400; y < 600; y++ {
+		for x := 500; x < 900; x++ {
+			velika.SetNRGBA(x, y, color.NRGBA{0, 0, 0, 255})
+		}
+	}
+	var velBuf bytes.Buffer
+	if err := png.Encode(&velBuf, velika); err != nil {
+		t.Fatal(err)
+	}
+	outVel, w, h, err := Smanji(velBuf.Bytes())
+	if err != nil || w != 1000 || h != 714 {
+		t.Fatalf("velika prozirna: %dx%d err=%v", w, h, err)
+	}
+	dekVel, err := jpeg.Decode(bytes.NewReader(outVel))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pr, pg, pb, _ := dekVel.At(20, 20).RGBA()
+	cr, cg, cb, _ := dekVel.At(500, 357).RGBA()
+	if pr>>8 < 240 || pg>>8 < 240 || pb>>8 < 240 {
+		t.Errorf("prozirni kut velike PNG slike nije bijel: RGB(%d,%d,%d)", pr>>8, pg>>8, pb>>8)
+	}
+	if cr>>8 > 30 || cg>>8 > 30 || cb>>8 > 30 {
+		t.Errorf("crni crtež u sredini velike PNG slike nije ostao crn: RGB(%d,%d,%d)", cr>>8, cg>>8, cb>>8)
+	}
+
+	// 3. Obična neprozirna fotografija (mala i velika) mora dati bajt po bajt
+	// isti izlaz kao čisti JPEG/umanji bez podloge.
+	foto := image.NewRGBA(image.Rect(0, 0, 1200, 900))
+	for y := 0; y < 900; y++ {
+		for x := 0; x < 1200; x++ {
+			foto.SetRGBA(x, y, color.RGBA{uint8((x * 3) % 256), uint8((y * 5) % 256), 120, 255})
+		}
+	}
+	var fotoBuf bytes.Buffer
+	if err := jpeg.Encode(&fotoBuf, foto, &jpeg.Options{Quality: 92}); err != nil {
+		t.Fatal(err)
+	}
+	smanjenaFoto, _, _, err := Smanji(fotoBuf.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Referentni izlaz bez ikakvog zahvata na podlozi (isti put kao dosad)
+	ulazFoto, _, err := image.Decode(bytes.NewReader(fotoBuf.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	refImg, _, _ := umanji(ulazFoto)
+	var refBuf bytes.Buffer
+	if err := jpeg.Encode(&refBuf, refImg, &jpeg.Options{Quality: Kvaliteta}); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(smanjenaFoto, refBuf.Bytes()) {
+		h1, h2 := sha256.Sum256(smanjenaFoto), sha256.Sum256(refBuf.Bytes())
+		t.Errorf("obična velika fotografija nije ostala bajt po bajt ista: dobiveno %s, referentno %s",
+			hex.EncodeToString(h1[:]), hex.EncodeToString(h2[:]))
+	}
+	// Isto za malu fotografiju (bez umanji)
+	malaFoto := image.NewRGBA(image.Rect(0, 0, 200, 150))
+	for y := 0; y < 150; y++ {
+		for x := 0; x < 200; x++ {
+			malaFoto.SetRGBA(x, y, color.RGBA{uint8(x), uint8(y), 80, 255})
+		}
+	}
+	var malaFotoBuf bytes.Buffer
+	if err := jpeg.Encode(&malaFotoBuf, malaFoto, &jpeg.Options{Quality: 92}); err != nil {
+		t.Fatal(err)
+	}
+	smanjenaMala, _, _, err := Smanji(malaFotoBuf.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ulazMala, _, err := image.Decode(bytes.NewReader(malaFotoBuf.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var refMalaBuf bytes.Buffer
+	if err := jpeg.Encode(&refMalaBuf, ulazMala, &jpeg.Options{Quality: Kvaliteta}); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(smanjenaMala, refMalaBuf.Bytes()) {
+		t.Error("obična mala fotografija nije ostala bajt po bajt ista")
 	}
 }
