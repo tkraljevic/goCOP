@@ -5136,7 +5136,8 @@ table.akt-poveznice { margin-top: 0.75rem; }
    ne pomiješaju ni kad se gleda jedna jedina točka. */
 .graf-niza .biljeg.prognoza { fill: var(--faza-i-crta); }
 .graf-niza .vodilja.prognoza { stroke: var(--faza-i-crta); }
-.graf-oblacic .ura { display: block; font-variant-numeric: tabular-nums; }
+.graf-oblacic .ura,
+.graf-oblacic .uz-ocitanje { display: block; font-variant-numeric: tabular-nums; }
 .graf-oblacic .znak { display: block; margin-top: 2px; font-size: 0.72rem;
   text-transform: uppercase; letter-spacing: 0.04em; color: var(--faza-i-crta); }
 

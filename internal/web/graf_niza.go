@@ -172,7 +172,7 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 		if i > 0 {
 			sj.WriteByte(',')
 		}
-		zapisiTocku(&sj, p.X, p.Y, p.At, p.Oznaka, false)
+		zapisiTocku(&sj, p.X, p.Y, p.At, p.Oznaka, false, true)
 	}
 	sj.WriteByte(']')
 	c.Tocke = sj.String()
@@ -211,7 +211,7 @@ func nacrtajPrognozu(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64,
 		if q.Gore > q.Dolje {
 			oznaka += " (" + rasponHR(q.Dolje, q.Gore, dec) + ")"
 		}
-		zapisiTocku(&sj, x, y, q.Kad, oznaka, true)
+		zapisiTocku(&sj, x, y, q.Kad, oznaka, true, c.imaIzmjereno(q.Kad))
 	}
 	// Donji rub pojasa ide unatrag, pa se ploha zatvori sama.
 	for i := len(tocke) - 1; i >= 0; i-- {
@@ -235,17 +235,19 @@ func nacrtajPrognozu(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64,
 		strconv.Itoa(prog.Udio) + " % slučajeva." + natpisUpitnog(prog.Upitno)
 }
 
-// zapisiTocku ispisuje jednu točku za pokazivač: mjesto, datum, ura, vrijednost
-// i je li prognozirana. Zadnje polje skripta treba da prognozu označi drukčije
-// — pokazivač koji mjereno i računato pokazuje jednako obmanjuje.
-func zapisiTocku(sj *strings.Builder, x, y float64, kad time.Time, oznaka string, prognoza bool) {
-	pr := 0
-	if prognoza {
-		pr = 1
+// zapisiTocku ispisuje jednu točku za pokazivač: mjesto, datum, vrijednost, ura,
+// je li prognozirana i ima li u to vrijeme izmjerenog. Pokazivač koji mjereno i
+// računato pokazuje jednako obmanjuje, a dok ima izmjerenog, ono ide prvo.
+func zapisiTocku(sj *strings.Builder, x, y float64, kad time.Time, oznaka string, prognoza, izmjereno bool) {
+	broj := func(b bool) int {
+		if b {
+			return 1
+		}
+		return 0
 	}
 	uZagrebu := kad.In(models.Zagreb)
-	fmt.Fprintf(sj, `[%.1f,%.1f,%q,%q,%q,%d]`, x, y,
-		uZagrebu.Format("2.1.2006."), oznaka, uZagrebu.Format("15:04"), pr)
+	fmt.Fprintf(sj, `[%.1f,%.1f,%q,%q,%q,%d,%d]`, x, y,
+		uZagrebu.Format("2.1.2006."), oznaka, uZagrebu.Format("15:04"), broj(prognoza), broj(izmjereno))
 }
 
 // vodoravneOznake bira oznake na vremenskoj osi prema rasponu: mjeseci za

@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -101,6 +102,7 @@ func nacrtajDionice(c *Chart, dionice [][]models.SpojenaVrijednost, xOf func(tim
 			potez = " L"
 		}
 		zadnja := c.Points[len(c.Points)-1]
+		c.mjereno = append(c.mjereno, [2]time.Time{d[0].Kad, zadnja.At})
 		fmt.Fprintf(&ploha, " L%.1f %.1f L%.1f %.1f Z", zadnja.X, dno, c.Points[prva].X, dno)
 		if len(d) == 1 {
 			c.Osamljene = append(c.Osamljene, zadnja)
@@ -108,4 +110,10 @@ func nacrtajDionice(c *Chart, dionice [][]models.SpojenaVrijednost, xOf func(tim
 	}
 	c.Praznina = len(dionice) - 1
 	c.Path, c.Area = strings.TrimSpace(crta.String()), strings.TrimSpace(ploha.String())
+}
+
+// imaIzmjereno javlja pada li vrijeme u neku dionicu izmjerenog, a ne u rupu
+// ili iza zadnjeg očitanja.
+func (c *Chart) imaIzmjereno(kad time.Time) bool {
+	return slices.ContainsFunc(c.mjereno, func(d [2]time.Time) bool { return !kad.Before(d[0]) && !kad.After(d[1]) })
 }

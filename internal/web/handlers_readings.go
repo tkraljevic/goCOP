@@ -506,6 +506,7 @@ type Chart struct {
 	// zbog toga stoje sama, bez crte
 	Praznina  int
 	Osamljene []ChartPoint
+	mjereno   [][2]time.Time // početak i kraj svake dionice izmjerenog
 	From, To  time.Time
 	Min, Max  int
 }
