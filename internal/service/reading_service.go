@@ -600,10 +600,18 @@ func (s *ReadingService) kotaLetve(ctx context.Context, stationID string) bool {
 	return err == nil && st != nil && st.KotaNM
 }
 
-// Create upisuje ručno očitanje u ime prijavljenog korisnika. Pravo se
+// Create upisuje ručno očitanje u ime prijavljenog korisnika
+func (s *ReadingService) Create(ctx context.Context, perms *models.UserPermissions, rd *models.Reading) error {
+	if err := s.pripremiNovo(ctx, perms, rd); err != nil {
+		return err
+	}
+	return s.repo.Create(ctx, rd)
+}
+
+// pripremiNovo provjerava novo očitanje i dopunjuje tko ga je upisao. Pravo se
 // provjerava prije unosa, kao kod izmjene: tko nema pravo, ne dozna pravila
 // unosa.
-func (s *ReadingService) Create(ctx context.Context, perms *models.UserPermissions, rd *models.Reading) error {
+func (s *ReadingService) pripremiNovo(ctx context.Context, perms *models.UserPermissions, rd *models.Reading) error {
 	// Identifikator novog očitanja uvijek daje program, a ne obrazac
 	rd.ID = uuid.Nil
 	kota, err := s.pravoNaNovo(ctx, perms, rd)
@@ -622,7 +630,7 @@ func (s *ReadingService) Create(ctx context.Context, perms *models.UserPermissio
 			rd.Observer = perms.User.FullName
 		}
 	}
-	return s.repo.Create(ctx, rd)
+	return nil
 }
 
 // ErrOdrazObjekta: očitanje letve upisano je na objektu, pa se ispravlja ondje

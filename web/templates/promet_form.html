@@ -19,7 +19,7 @@
 {{/* Zahvat po crtežu 19a (3): vrsta zahvata kao pločice (na mobitelu
      izbornik), polja u karticama. Skripta niže pokazuje i skriva kartice
      po vrsti i sredstvu, pa id-ovi p-* moraju ostati. */}}
-<form class="form-page ob-obrazac" method="POST" action="/sredstva/skladista/{{$sk.ID}}/promet" id="zahvat">
+<form class="form-page ob-obrazac" method="POST" action="/sredstva/skladista/{{$sk.ID}}/promet" id="zahvat" data-zadrzi-upisano data-naziv="Zahvat u skladištu: {{$sk.Naziv}}" data-stranica="/sredstva/skladista/{{$sk.ID}}/promet/novo">
   <section class="os-kartica" aria-labelledby="zh-vrsta">
     <h2 id="zh-vrsta">Vrsta zahvata *</h2>
     <select id="vrsta-izbor" class="form-control sr-vrsta-izbor" aria-label="Vrsta zahvata" onchange="odaberiVrstu(this.value)">
@@ -147,6 +147,7 @@
     </div>
   </section>
 
+  <input type="hidden" name="oznaka_obrasca" value="{{.OznakaObrasca.Vrijednost}}" data-zadrzi{{with .OznakaObrasca.Potrosena}} data-potroseno="{{.}}"{{end}}>
   <div class="form-actions ob-radnje">
     <a href="/sredstva/skladista/{{$sk.ID}}" class="btn btn-link">Odustani</a>
     <button type="submit" name="jos" value="1" class="btn btn-link">Upiši i sljedeći</button>
@@ -224,6 +225,7 @@ function odaberiMjesto(sel) {
 function zadaniOblik() {
   var v = (document.querySelector('input[name=vrsta]:checked') || {}).value || '';
   var o = document.getElementById('oblik');
+  document.getElementById('vrsta-izbor').value = v; // vraćeno upisano označi samo pločicu
   if (v === 'PUNJENJE' || v === 'PRIMKA' || v === 'POCETNO') { o.value = 'PRAZNO'; }
   else if (v === 'IZDANO' || v === 'POVRAT' || v === 'UTROSAK' || v === 'PRAZNJENJE') { o.value = 'PUNJENO'; }
   pokaziPolja();
