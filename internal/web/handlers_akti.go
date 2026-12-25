@@ -295,6 +295,7 @@ func (h *AktiHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	obrazacRadnje(q, &data)
 	obrazacVrijedi(q, &data)
 	data.Unos = unosObrasca(q)
+	oznaciDioniceZaPrekid(r.Context(), h.akti(), &data.Unos)
 	h.letvaObrasca(r.Context(), q.Get("station"), &data)
 	podrucjaSastavljaca(perms, &data)
 	preventivnaObrana(r.Context(), h.akti(), perms, &data)
@@ -544,9 +545,18 @@ func unosObrasca(q url.Values) UnosObrasca {
 	return u
 }
 
-// ImaDionicu javlja je li dionica označena; bez zadržanog unosa jesu sve
+// oznaciDioniceZaPrekid: obrazac otvoren s „Prekini” označi samo dionice na
+// kojima odabrani akt još traje; zadržan unos ostaje kakav je
+func oznaciDioniceZaPrekid(ctx context.Context, s *service.AktService, u *UnosObrasca) {
+	if u.PrekidaAktID != "" && !u.Zadrzan {
+		u.Dionice, _ = s.DioniceZaPrekid(ctx, u.PrekidaAktID) // bez njih su označene sve, kao i bez odabranog akta
+	}
+}
+
+// ImaDionicu javlja je li dionica označena; bez zadržanog unosa i bez dionica
+// odabranog akta jesu sve
 func (u UnosObrasca) ImaDionicu(kod string) bool {
-	return !u.Zadrzan || slices.Contains(u.Dionice, kod)
+	return !u.Zadrzan && len(u.Dionice) == 0 || slices.Contains(u.Dionice, kod)
 }
 
 // ImaDio javlja je li dio dionice označen; bez zadržanog unosa označeni su

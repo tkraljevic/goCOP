@@ -54,7 +54,9 @@ type Akt struct {
 	Zavrsno string `json:"zavrsno,omitempty"`
 	// Akt o prekidu stavlja izvan snage akt o uspostavi: PrekidaAktID je
 	// taj akt, a IzvanSnage rečenica kako stoji na aktu ("Stavlja se izvan
-	// snage Obavijest o uspostavi … B-1/2026 od …"); do ovjere se ispravlja
+	// snage Obavijest o uspostavi … B-1/2026 od …"); do ovjere se ispravlja.
+	// Kad prekid obuhvaća dionice više akata, rečenica navodi sve, a
+	// PrekidaAktID je odabrani ili zadnji od njih
 	PrekidaAktID string `json:"prekida_akt_id,omitempty"`
 	IzvanSnage   string `json:"izvan_snage,omitempty"`
 	// Poveznice su retci na dnu akta, "naziv: adresa", kao na dosadašnjim
@@ -242,14 +244,6 @@ func (a Akt) VrstaNaziv() string {
 		return "Rješenje"
 	}
 	return "Obavijest"
-}
-
-// RecenicaIzvanSnage je rečenica akta o prekidu kojom se akt o uspostavi
-// stavlja izvan snage
-func RecenicaIzvanSnage(u Akt) string {
-	v := u.Vrijedi.In(Zagreb)
-	return "Stavlja se izvan snage " + u.VrstaNaziv() + " o uspostavi " + u.Predmet() + " oznake " + u.Oznaka() +
-		" od " + v.Format("02.01.2006.") + " u " + v.Format("15:04") + " sati."
 }
 
 // Vrsta je naziv akta: RJEŠENJE ili OBAVIJEST

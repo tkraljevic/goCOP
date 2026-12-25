@@ -197,7 +197,7 @@ func TestAktOdVodomjeraDoOvjereKrozRute(t *testing.T) {
 		t.Fatal(err)
 	}
 	mora(zovi(http.MethodGet, "/akti/novi?station="+st.ID.String()+"&stupanj=IZVANREDNA", nil), "obrazac", "Novi akt</h1>", `<a href="/readings/station/`+st.ID.String()+`">Batina</a></h2>`, "652 cm", "640 cm", `name="ocitanje_id"`, `name="tendencija"`, `value="B.34.1" checked`, `value="B.34.2" checked`,
-		"zadnji ovjereni, neprekinuti istog stadija", "nema ovjerenog akta o uspostavi koji je još na snazi",
+		"svi istog stadija koji još vrijede za označene dionice", "nema ovjerenog akta o uspostavi koji je još na snazi",
 		`data-stupanj="IZVANREDNA"><span class="akt-bez-skripte">Izvanredna obrana: </span>Rukovoditelj obrane od poplava Sektora B ili viši. Rukovoditelj branjenog područja izvanrednu obranu ne ovjerava.</p>`)
 	promjenaLetve(t, stationRepo, baza, st, zovi, mora)
 	dvaPodrucja(t, stationRepo, baza, st, zovi, mora)

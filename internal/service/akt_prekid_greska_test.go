@@ -25,10 +25,10 @@ func TestAktKojiSePrekidaGreskaCitanja(t *testing.T) {
 	s := &AktService{repo: repository.NewAktiRepository(baza, ledger.New(baza, "test"))}
 	ctx := context.Background()
 	a := &models.Akt{Radnja: models.AktPrekid, Stupanj: models.PhasePrep, StationID: "primjerovo"}
-	if _, err := s.aktKojiSePrekida(ctx, a, ""); err == nil {
+	if err := s.veziPrekid(ctx, a, ""); err == nil {
 		t.Error("bez zadanog akta: greška čitanja nije vraćena")
 	}
-	if _, err := s.aktKojiSePrekida(ctx, a, "u1"); err == nil {
+	if err := s.veziPrekid(ctx, a, "u1"); err == nil {
 		t.Error("sa zadanim aktom: greška čitanja nije vraćena")
 	}
 	// ni pri ovjeri prekid se ne pušta kad se akti ne daju pročitati
@@ -36,19 +36,14 @@ func TestAktKojiSePrekidaGreskaCitanja(t *testing.T) {
 	if err := s.uspostavaJosZaPrekid(ctx, a); err == nil {
 		t.Error("ovjera prekida: greška čitanja nije vraćena")
 	}
-}
-
-// Ponuda za prekid ima najviše n akata, redom kojim dolaze
-func TestNeprekinuteUspostaveNajviseN(t *testing.T) {
-	akti := []models.Akt{
-		{ID: "u3", Radnja: models.AktUspostava, Stupanj: models.PhasePrep},
-		{ID: "u2", Radnja: models.AktUspostava, Stupanj: models.PhaseRegular},
-		{ID: "u1", Radnja: models.AktUspostava, Stupanj: models.PhasePrep},
+	// obrazac i popis tada ne nude ništa
+	if akti, err := s.AktiZaPrekid(ctx, "primjerovo", ""); err == nil || len(akti) != 0 {
+		t.Errorf("akti za prekid: %v (%v)", akti, err)
 	}
-	if out := neprekinuteUspostave(akti, "", 2); len(out) != 2 || out[0].ID != "u3" || out[1].ID != "u2" {
-		t.Errorf("svi stupnjevi, najviše dva: %+v", out)
+	if dionice, err := s.DioniceZaPrekid(ctx, "u1"); err == nil || len(dionice) != 0 {
+		t.Errorf("dionice za prekid: %v (%v)", dionice, err)
 	}
-	if out := neprekinuteUspostave(akti, models.PhasePrep, 5); len(out) != 2 || out[0].ID != "u3" || out[1].ID != "u1" {
-		t.Errorf("pripremno: %+v", out)
+	if p := s.Prekidljivi(ctx, nil, []models.Akt{{ID: "u1"}}); len(p) != 0 {
+		t.Errorf("„Prekini” bez pročitanih akata: %v", p)
 	}
 }

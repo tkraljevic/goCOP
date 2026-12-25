@@ -232,7 +232,7 @@ func TestRecenicaIzvanSnage(t *testing.T) {
 	u := Akt{Sektor: "B", Broj: 4, Godina: 2026, Stupanj: PhaseRegular, Radnja: AktUspostava,
 		Vrijedi: time.Date(2026, 11, 2, 13, 30, 0, 0, time.UTC)}
 	want := "Stavlja se izvan snage Rješenje o uspostavi redovne obrane od poplava oznake B-4/2026 od 02.11.2026. u 14:30 sati."
-	if got := RecenicaIzvanSnage(u); got != want {
+	if got := RecenicaIzvanSnage(AktUPrekidu{Akt: u}); got != want {
 		t.Errorf("\n %q\nočekivano\n %q", got, want)
 	}
 }
