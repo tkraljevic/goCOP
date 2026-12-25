@@ -240,10 +240,17 @@ func TestNapomenaPrijaveOFotografijama(t *testing.T) {
 			t.Errorf("%s: napomena za drugo stanje: %q", c.ime, n)
 		}
 	}
-	// prijava bez fotografija: napomena kakva je i bila
+	// prijava bez fotografija ne smije tvrditi da su fotografije ugrađene
 	p := &models.PrijavaSTerena{ObjavljenoAt: &sad}
-	if n := napomenaPrijave(p, prilogPrijave{}, false); !strings.HasSuffix(n, "Fotografije su smanjene i ugrađene.") {
-		t.Errorf("prijava bez fotografija: %q", n)
+	if sveFotografijeUgradjene(p, prilogPrijave{}) {
+		t.Error("prijava bez fotografija ne može imati ugrađene fotografije")
+	}
+	if n := napomenaPrijave(p, prilogPrijave{}, false); strings.Contains(strings.ToLower(n), "fotografije su smanjene i ugrađene") {
+		t.Errorf("objavljena prijava bez fotografija: %q", n)
+	}
+	pPren := &models.PrijavaSTerena{ObjavljenoAt: &sad, Rekonstrukcija: true}
+	if n := napomenaPrijave(pPren, prilogPrijave{}, false); strings.Contains(strings.ToLower(n), "fotografije su smanjene i ugrađene") {
+		t.Errorf("prenesena prijava bez fotografija: %q", n)
 	}
 	// fotografija bez mjera ne ugrađuje se ni kad bajtovi postoje
 	p.Slike = []models.SlikaPrijave{{ID: "s1"}}

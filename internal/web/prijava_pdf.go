@@ -462,13 +462,13 @@ func napomenaPrijave(p *models.PrijavaSTerena, pr prilogPrijave, bezPotpisa bool
 	return n
 }
 
-// sveFotografijeUgradjene javlja ima li svaka fotografija prijave bajtove za
-// PDF, istim uvjetom po kojem je PDF ugrađuje
+// sveFotografijeUgradjene javlja ima li prijava barem jednu fotografiju i
+// svaka ima bajtove i mjere za PDF, istim uvjetom po kojem je PDF ugrađuje
 func sveFotografijeUgradjene(p *models.PrijavaSTerena, pr prilogPrijave) bool {
 	for _, sl := range p.Slike {
 		if len(pr.Slike[sl.ID]) == 0 || sl.Sirina == 0 || sl.Visina == 0 {
 			return false
 		}
 	}
-	return true
+	return len(p.Slike) > 0
 }
