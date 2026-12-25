@@ -261,7 +261,7 @@ func pdfPrijave(p *models.PrijavaSTerena, pr prilogPrijave, t models.OrgTerms, c
 	datum := p.Datum.In(models.Zagreb).Format("2.1.2006.")
 	mjestoDatum := datum
 	if mjesto != "" {
-		mjestoDatum = "U " + uMjestu(mjesto) + ", " + datum
+		mjestoDatum = mjesto + ", " + datum
 	}
 	yMD := yPot + visinaPotpisa - 20
 	if kartaUzPotpis {
@@ -412,37 +412,6 @@ func prilozi(p *models.PrijavaSTerena, pr prilogPrijave) string {
 		d = append(d, fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "fotografija", "fotografije", "fotografija")))
 	}
 	return strings.Join(d, ", ")
-}
-
-// uMjestu daje lokativ za najčešća mjesta; ostala ostaju kako jesu
-func uMjestu(m string) string {
-	switch strings.ToLower(m) {
-	case "darda":
-		return "Dardi"
-	case "osijek":
-		return "Osijeku"
-	case "draž":
-		return "Dražu"
-	case "virovitica":
-		return "Virovitici"
-	case "vinkovci":
-		return "Vinkovcima"
-	case "vukovar":
-		return "Vukovaru"
-	case "slavonski brod":
-		return "Slavonskom Brodu"
-	case "županja":
-		return "Županji"
-	case "našice":
-		return "Našicama"
-	case "đakovo":
-		return "Đakovu"
-	case "donji miholjac":
-		return "Donjem Miholjcu"
-	case "zagreb":
-		return "Zagrebu"
-	}
-	return m
 }
 
 // PDFPrijaveRekonstrukcija crta prijavu prenesenu iz ranije evidencije kao
