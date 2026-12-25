@@ -110,7 +110,7 @@
           {{range .ZaPrekid}}<option value="{{.ID}}" data-podrucje="{{.AreaID}}"{{if eq .ID $.Unos.PrekidaAktID}} selected{{end}}>{{.Oznaka}} · {{.VrstaNaziv}} o uspostavi {{.Predmet}} · {{vrijemeLista .Vrijedi}}</option>{{end}}
         </select>
       </div>
-      <div class="form-help">Samo za prekid. Kad za označene dionice vrijedi više akata, nacrt navodi sve. {{if not .ZaPrekid}}Po ovoj letvi nema ovjerenog akta o uspostavi koji je još na snazi; rečenicu možeš upisati u nacrtu.{{end}}</div>
+      <div class="form-help">Samo za prekid. Kad za označene dionice vrijedi više akata, nacrt navodi sve. {{if not .ZaPrekid}}Po ovoj letvi nema ovjerenog akta o uspostavi koji je još na snazi. Akt koji je obranu na istim dionicama proglasio po drugoj letvi nacrt navodi sam, a inače rečenicu možeš upisati u nacrtu.{{end}}</div>
     </div>
     {{/* Akt je uvijek za jedno branjeno područje (Odluke (9. 11. 2026.)); crtež „Novi akt · letva za dva BP-a”.
          Letva mjerodavna za više područja nudi ih kao čipove iznad dionica; skripta pokazuje samo dionice

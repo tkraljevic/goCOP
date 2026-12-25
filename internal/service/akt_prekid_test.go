@@ -12,10 +12,10 @@ import (
 	"gocop/internal/service"
 )
 
-// Prekid stavlja izvan snage samo ovjeren, neponišten akt o uspostavi iste
-// letve i stupnja: bez zadanog akta najnoviji koji još nije prekinut, a
-// zadani se odbija kad je poništen, već prekinut, druge letve ili drugog
-// stupnja
+// Prekid stavlja izvan snage samo ovjeren, neponišten akt o uspostavi istog
+// stupnja koji na njegovim dionicama još traje: bez zadanog akta najnoviji, a
+// zadani se odbija kad je poništen, već prekinut ili drugog stupnja, ili kad
+// na dionici na kojoj je ovjeren po drugoj letvi nije ni uzet u obzir
 func TestPrekidVezanSamoNaNeponistenuNeprekinutuUspostavu(t *testing.T) {
 	o := novaOkolinaAkta(t)
 	ctx := context.Background()
@@ -59,7 +59,7 @@ func TestPrekidVezanSamoNaNeponistenuNeprekinutuUspostavu(t *testing.T) {
 		t.Errorf("zadana uspostava iste letve i stupnja: %+v (%v)", a, err)
 	}
 
-	// akt druge letve
+	// akt druge letve na dionici na kojoj isti stadij već traje, pa ga stanje ne uzima u obzir
 	rec := ledger.New(o.baza, "test")
 	druga := &models.Akt{ID: "druga-letva", Sektor: "P", AreaID: 1, Radnja: models.AktUspostava, Stupanj: models.PhasePrep, Status: models.AktOvjeren,
 		Broj: 9, Godina: 2026, StationID: "druga-letva", OvjerioID: "pperic", OvjeraKod: "KOD-druga", Vrijedi: sat, Dionice: []models.AktDionica{{Code: "P.1.2"}}}

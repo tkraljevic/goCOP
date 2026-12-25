@@ -85,13 +85,15 @@ Poruka kaže koji stadij tada traje. Provjera gleda i već ovjerene akte koji
 stupaju na snagu poslije novog akta.
 
 Akt o prekidu stavlja izvan snage akte o uspostavi čiji stadij na dionicama
-prekida još traje. Kad ih je više, navodi sve. Kad prekid ne obuhvaća sve
-dionice nekog akta, uz njega piše za koje dionice prestaje vrijediti, a za
-ostale taj akt vrijedi i dalje. Prekid se ovjerava samo dok navodi iste akte
-koje bi naveo da se sastavlja u tom trenutku. Ako je poslije sastavljanja
-nacrta ovjeren drugi prekid ili nova uspostava na istim dionicama, ili je
-uspostava poništena, ovjera kaže što se promijenilo i treba pripremiti novi
-prekid.
+prekida još traje. Kad ih je više, navodi sve, i kad je neki od njih proglašen
+po drugoj letvi iste dionice. Kad prekid ne obuhvaća sve dionice nekog akta,
+uz njega piše za koje dionice prestaje vrijediti, a za ostale taj akt vrijedi
+i dalje.
+
+Prekid se ovjerava samo dok navodi iste akte koje bi naveo da se sastavlja u
+tom trenutku. Ako je poslije sastavljanja nacrta ovjeren drugi prekid ili nova
+uspostava na istim dionicama, ili je uspostava poništena, ovjera kaže što se
+promijenilo i treba pripremiti novi prekid.
 
 Uz to, akt se ovjerava samo dok u sektoru traje aktivna obrana, odnosno dok
 je otvoren Dnevnik COP-a. „Vrijedi od” ne smije biti prije otvaranja

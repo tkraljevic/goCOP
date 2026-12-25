@@ -29,11 +29,12 @@ func (s *AktService) aktiNaSnazi(ctx context.Context) (naSnazi, error) {
 }
 
 // uspostave su akti o uspostavi stupnja (prazno = bilo kojeg) po vodomjeru
-// kojima stadij još traje na barem jednoj dionici, najnoviji prvo
+// (prazno = po bilo kojem) kojima stadij još traje na barem jednoj dionici,
+// najnoviji prvo
 func (n naSnazi) uspostave(stationID string, stupanj models.DefensePhase) []models.Akt {
 	var out []models.Akt
 	for _, u := range n.ovjereni {
-		if u.StationID == stationID && neponistenaUspostava(u, stupanj) && len(n.traje[u.ID]) > 0 {
+		if (stationID == "" || u.StationID == stationID) && neponistenaUspostava(u, stupanj) && len(n.traje[u.ID]) > 0 {
 			out = append(out, u)
 		}
 	}
@@ -53,8 +54,8 @@ func (s *AktService) veziPrekid(ctx context.Context, a *models.Akt, odabrani str
 		i = slices.IndexFunc(akti, func(u models.AktUPrekidu) bool { return u.ID == odabrani })
 	}
 	if i < 0 {
-		return fmt.Errorf("odabrani akt nije ovjereni, neponišteni akt o uspostavi istog stadija po vodomjeru %s u %s %d koji na označenim dionicama još traje",
-			a.StationName, models.Terms().Get("bp"), a.AreaID)
+		return fmt.Errorf("odabrani akt nije ovjereni, neponišteni akt o uspostavi istog stadija u %s %d koji na označenim dionicama još traje",
+			models.Terms().Get("bp"), a.AreaID)
 	}
 	if len(akti) > 0 {
 		a.PrekidaAktID, a.IzvanSnage, a.Led = akti[i].ID, models.RecenicaIzvanSnage(akti...), akti[i].Led
@@ -63,10 +64,11 @@ func (s *AktService) veziPrekid(ctx context.Context, a *models.Akt, odabrani str
 }
 
 // aktiZaPrekidUPodrucju su akti o uspostavi koje prekid stavlja izvan snage:
-// istog stupnja, po istom vodomjeru i u istom branjenom području, a stadij
-// koji su proglasili još traje na barem jednoj dionici prekida. Letva
-// mjerodavna za dva područja ima akt za svako, a prekid jednoga ne smije
-// staviti izvan snage akt drugoga.
+// istog stupnja i u istom branjenom području, a stadij koji su proglasili još
+// traje na barem jednoj dionici prekida. Vodomjer akta nije važan: dionica ih
+// može imati više, a prekid po jednom ukida i obranu proglašenu po drugom.
+// Letva mjerodavna za dva područja ima akt za svako, a prekid jednoga ne
+// smije staviti izvan snage akt drugoga.
 func (s *AktService) aktiZaPrekidUPodrucju(ctx context.Context, a *models.Akt) ([]models.AktUPrekidu, error) {
 	n, err := s.aktiNaSnazi(ctx)
 	if err != nil {
@@ -78,7 +80,7 @@ func (s *AktService) aktiZaPrekidUPodrucju(ctx context.Context, a *models.Akt) (
 // uPrekidu: vidi aktiZaPrekidUPodrucju
 func (n naSnazi) uPrekidu(a *models.Akt) []models.AktUPrekidu {
 	var out []models.AktUPrekidu
-	for _, u := range n.uspostave(a.StationID, a.Stupanj) {
+	for _, u := range n.uspostave("", a.Stupanj) {
 		if p, ima := models.UPrekidu(u, n.traje[u.ID], *a); ima && u.AreaID == a.AreaID {
 			out = append(out, p)
 		}

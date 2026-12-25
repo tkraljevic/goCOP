@@ -178,8 +178,8 @@ type ZahtjevAkta struct {
 	RucniCm  *int
 	RucnoKad time.Time
 	// PrekidaAktID je akt o uspostavi koji prekid stavlja izvan snage;
-	// prazno = akti istog stupnja po vodomjeru koji na dionicama prekida još
-	// traju
+	// prazno = akti istog stupnja, po bilo kojem vodomjeru, koji na
+	// dionicama prekida još traju
 	PrekidaAktID string
 	// PotvrdaVrijedi: osoba je izričito potvrdila „Vrijedi od” više od 24
 	// sata unatrag ili više od 3 dana unaprijed (Odluke (8. 10. 2026.),
