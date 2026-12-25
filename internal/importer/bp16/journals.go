@@ -13,8 +13,6 @@ import (
 	"time"
 
 	"gocop/internal/db"
-	"gocop/internal/hydro"
-	"gocop/internal/importer/ugovor"
 	"gocop/internal/models"
 	"gocop/internal/repository"
 )
@@ -93,8 +91,9 @@ type JournalReport struct {
 	Notes        int
 	Supervisor   int
 	NewLocations []string
-	Unmatched    int // upisa bez lokacije (opći upisi)
-	NoDate       int // zapisa bez datuma, preskočenih
+	Spojene      []string // nazivi iz BP16 koji idu na lokaciju drukčijeg naziva
+	Unmatched    int      // upisa bez lokacije (opći upisi)
+	NoDate       int      // zapisa bez datuma, preskočenih
 	NoUser       int
 	PerYear      map[string]int
 	Upozorenja   []string // primjedbe na izvoz koje uvoz ne prekidaju
@@ -286,123 +285,15 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 	if err != nil {
 		return rep, err
 	}
-	vodaByID := map[int]vodaRow{}
-	for _, v := range redovi[vodaRow](zbirke, "vode") {
-		vodaByID[v.ID] = v
-	}
 	users := map[string]userRow{}
 	for _, u := range redovi[userRow](zbirke, zbirkaKorisnika) {
 		users[u.ID] = u
 	}
 	weatherFor := prilikePoDanu(redovi[weatherRow](zbirke, zbirkaVremena))
 
-	// Lokacije područja: postojeće po ključu naziva, nove se stvaraju
-	existing, err := deps.Maintenance.ListWaters(ctx, deps.AreaID)
+	lokacije, err := citajLokacije(ctx, deps, &rep, area.SectorID, redovi[vodaRow](zbirke, "vode"))
 	if err != nil {
 		return rep, err
-	}
-	locByKey := map[string]string{}
-	for _, mw := range existing {
-		locByKey[ugovor.MatchKey(mw.Name)] = mw.ID
-	}
-	// bez popisa nasipa i voda uvoz bi upisao nasip drugi put, a vodi dao
-	// šifru koja je već zauzeta, pa greška čitanja prekida uvoz
-	embByKey := map[string]string{}
-	embs, err := deps.Structures.ListMaticne(ctx, "", deps.AreaID, models.StructureKindEmbankment, "")
-	if err != nil {
-		return rep, fmt.Errorf("čitanje nasipa područja: %w", err)
-	}
-	for _, s := range embs {
-		embByKey[ugovor.MatchKey(s.Name)] = s.ID.String()
-	}
-	waterCodes := map[string]bool{}
-	ws, err := deps.Waters.ListWatercourses(ctx, "", "", false)
-	if err != nil {
-		return rep, fmt.Errorf("čitanje voda: %w", err)
-	}
-	for _, w := range ws {
-		waterCodes[w.Code] = true
-	}
-	locFor := map[int]string{} // Directus id vode → maintained water ID
-	ensureLocation := func(id int) (string, error) {
-		if loc, ok := locFor[id]; ok {
-			return loc, nil
-		}
-		v, ok := vodaByID[id]
-		if !ok || placeholder(v.Voda) {
-			locFor[id] = ""
-			return "", nil
-		}
-		name := strings.Join(strings.Fields(v.Voda), " ")
-		key := ugovor.MatchKey(name)
-		if alias, ok := nameAliases[name]; ok {
-			if loc, ok := locByKey[ugovor.MatchKey(alias)]; ok {
-				locFor[id] = loc
-				return loc, nil
-			}
-		}
-		if loc, ok := locByKey[key]; ok {
-			locFor[id] = loc
-			return loc, nil
-		}
-		program, order, group, kind, embankment := classify(v)
-		mw := models.MaintainedWater{
-			AreaID: deps.AreaID, Program: program, Name: name, Order: order, Group: group, Kind: kind,
-			Source: "evidencija app.bp16.xyz (vode)",
-		}
-		if v.Stavka != nil {
-			mw.Seq = strings.TrimSpace(*v.Stavka)
-		}
-		mw.ID = repository.MaintainedWaterID(deps.AreaID, name)
-		if obrisana, err := obrisanoUKnjizi(ctx, deps.Knjiga, repository.EntityMaintainedWaters, mw.ID); err != nil {
-			return "", err
-		} else if obrisana {
-			rep.Obrisano = append(rep.Obrisano, "lokacija "+name)
-			locFor[id] = ""
-			return "", nil
-		}
-		rep.NewLocations = append(rep.NewLocations, fmt.Sprintf("%s %s [%s %s]", program, name, order, kind))
-		if !deps.DryRun {
-			if embankment {
-				if sid, ok := embByKey[key]; ok {
-					mw.StructureID = sid
-				} else {
-					st := models.Structure{
-						Code: fmt.Sprintf("bp%d-%s", deps.AreaID, hydro.Slug(name)), Name: name,
-						Kind: models.StructureKindEmbankment, SectorID: area.SectorID, AreaID: deps.AreaID, Origin: "DIRECTUS_BP16",
-					}
-					if err := deps.Structures.CreateStructure(ctx, &st); err != nil {
-						return "", err
-					}
-					mw.StructureID = st.ID.String()
-					embByKey[key] = mw.StructureID
-				}
-			} else {
-				code := hydro.Slug(name)
-				if waterCodes[code] {
-					code += fmt.Sprintf("-bp%d", deps.AreaID)
-				}
-				wkind := ""
-				if v.Vrsta != nil {
-					wkind = strings.ToLower(*v.Vrsta)
-				}
-				w := models.Watercourse{Code: code, OfficialName: name, Name: name, Kind: wkind, Origin: "DIRECTUS_BP16"}
-				if first, rest, ok := strings.Cut(name, " "); ok && hydro.NormalizeWaterKind(first) != "" && rest != "" {
-					w.Name, w.Kind = rest, hydro.NormalizeWaterKind(first)
-				}
-				if err := deps.Waters.CreateWatercourse(ctx, &w); err != nil {
-					return "", err
-				}
-				waterCodes[code] = true
-				mw.WatercourseCode = code
-			}
-			if err := deps.Maintenance.UpsertWater(ctx, &mw); err != nil {
-				return "", err
-			}
-		}
-		locByKey[key] = mw.ID
-		locFor[id] = mw.ID
-		return mw.ID, nil
 	}
 
 	gauges := "belisce, osijek, batina"
@@ -485,7 +376,7 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 				side, kind := models.EntrySideContractor, models.EntryKindWork
 				// nadzor: osoba Hrvatskih voda, ili opći upis (voda "Upis"); prazan
 				// naziv kanala je izvođačev rad bez lokacije
-				general := r.NazivVode != nil && strings.EqualFold(strings.TrimSpace(vodaByID[*r.NazivVode].Voda), "Upis")
+				general := r.NazivVode != nil && strings.EqualFold(strings.TrimSpace(lokacije.vode[*r.NazivVode].Voda), "Upis")
 				if strings.HasSuffix(strings.ToLower(user.Email), "@voda.hr") || general {
 					side, kind = models.EntrySideSupervisor, models.EntryKindNote
 				}
@@ -507,13 +398,9 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 				if !hasUser {
 					rep.NoUser++
 				}
-				loc := ""
-				if r.NazivVode != nil {
-					l, err := ensureLocation(*r.NazivVode)
-					if err != nil {
-						return rep, err
-					}
-					loc = l
+				loc, err := lokacije.lokacija(r.NazivVode)
+				if err != nil {
+					return rep, err
 				}
 				if loc == "" {
 					rep.Unmatched++

@@ -114,6 +114,7 @@ func (r JournalReport) Ispis() string {
 	b.WriteString(naslovIzvjesca("Dnevnici održavanja iz BP16", r.DryRun) + r.Summary() + "\n")
 	popis(&b, "Novih upisa po dnevniku", brojevi(r.PerYear))
 	popis(&b, "Nova lokacija", r.NewLocations)
+	popis(&b, "Lokacija u goCOP-u ima drukčiji naziv", r.Spojene)
 	popis(&b, "Obrisano u goCOP-u, ne vraća se", r.Obrisano)
 	popis(&b, "Uvezeno prije, u goCOP-u ostaje kako jest", prvih(r.Razlike))
 	popis(&b, "List su potvrdili izvođač i nadzor, upisi nisu dodani", prvih(r.PotvrdeniListovi()))
