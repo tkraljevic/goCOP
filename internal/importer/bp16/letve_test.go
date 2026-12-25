@@ -100,7 +100,7 @@ func TestUvozBP16VodostajBezLetveSeIspise(t *testing.T) {
 		if !slices.Equal(bez, []string{"CS Probni (unutarnja strana): 3", "Ustava Probna (nizvodno): 1", "Ustava Probna (uzvodno): 1"}) {
 			t.Errorf("suho %v: %q", suho, bez)
 		}
-		if !strings.Contains(rep.Summary(), "vodostaja bez letve u goCOP-u 5 (zapisa bez ičega drugog 1)") {
+		if !strings.Contains(rep.Summary(), "vodostaja bez letve u goCOP-u 5, praznih zapisa preskočeno 1") {
 			t.Errorf("sažetak: %s", rep.Summary())
 		}
 	}
@@ -188,5 +188,29 @@ func TestNepoznatoStanjeIdeUNapomenu(t *testing.T) {
 	}
 	if rds[0].Note != "Telemetrija; stanje: crpljenje" || rds[0].Source != models.ReadingSourceAutomatic || rds[1].Note != "Magla; stanje: crpljenje" {
 		t.Errorf("napomene: %q (%s), %q", rds[0].Note, rds[0].Source, rds[1].Note)
+	}
+}
+
+// Zapis u kojem nema ni vodostaja ni napomene ni stanja preskoči se, i na
+// letvi i na objektu; ručni upis takvo očitanje odbija. Prije je na letvi
+// ostalo prazno ručno očitanje.
+func TestPrazanZapisSePreskace(t *testing.T) {
+	_, deps := registarLetvi(t)
+	src := probniIzvor{zbirke: map[string][]json.RawMessage{
+		"vodomjerna_letva": raw(`{"id":1,"naziv":"Dunav - Budapest (HU)"}`),
+		"ustave":           raw(`{"id":1,"naziv":"Ustava Probna","status":"published"}`),
+		"ostali_vodostaji": raw(
+			`{"id":1,"vodomjer":1,"datum":"2025-06-01","vrijeme":"07:00:00","vodostaj":null,"napomena":null}`,
+			`{"id":2,"vodomjer":1,"datum":"2025-06-02","vrijeme":"07:00:00","vodostaj":null,"napomena":"Telemetrija"}`,
+			`{"id":3,"vodomjer":1,"datum":"2025-06-03","vrijeme":"07:00:00","vodostaj":null,"napomena":"Letva pod ledom"}`),
+		"vodostaji_na_ustavama": raw(
+			`{"id":1,"ustava":1,"datum":"2025-06-01","vrijeme":"07:00:00","vodostaj_uzvodni":null,"vodostaj_nizvodni":null,"zapornica":null}`),
+	}}
+	rep := dvaputUvezi(t, src, deps)
+	if rep.Inserted != 1 || rep.Prazno != 3 || !strings.Contains(rep.Summary(), ", praznih zapisa preskočeno 3") {
+		t.Errorf("izvješće: %s", rep.Summary())
+	}
+	if l := ocitanjaLetve(t, deps, "budapest"); len(l) != 1 || l[0].Note != "Letva pod ledom" {
+		t.Errorf("na letvi: %+v", l)
 	}
 }

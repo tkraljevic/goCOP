@@ -228,8 +228,10 @@ type Report struct {
 	IzvanRaspona int
 	Odbaceno     int
 	// BezLetve su vodostaji objekata koji se ne upisuju jer strana objekta u
-	// goCOP-u nema letvu, po objektu i strani. Dok ih ima, upis staje. Prazno su zapisi koji osim
-	// takvog vodostaja nisu imali ništa, pa nisu upisani.
+	// goCOP-u nema letvu, po objektu i strani. Dok ih ima, upis staje.
+	// Prazno su zapisi u kojima, i kad se takav vodostaj izuzme, nema ničega
+	// za upis: ni vodostaja ni napomene ni stanja. Ne upisuju se, kao ni u
+	// ručnom upisu.
 	BezLetve      map[string]int
 	Prazno        int
 	smijeBezLetve bool // upis je dopušten i s takvim vodostajima

@@ -38,7 +38,9 @@ func (u *uvozOcitanja) dodaj(rd models.Reading) error {
 	if novo, err := u.novo(&rd, udjeli); err != nil || !novo {
 		return err
 	}
-	if !u.samoNaLetve(&rd) {
+	u.samoNaLetve(&rd)
+	if !nosiPodatke(rd) {
+		u.rep.Prazno++
 		return nil
 	}
 	u.zauzmi(rd)
@@ -115,31 +117,21 @@ func (u *uvozOcitanja) prebroji(serija []models.Reading, udjeli [][]udio, sada t
 
 // samoNaLetve makne s očitanja objekta vodostaj strane koja u goCOP-u nema
 // letvu: vodostaj stoji samo na letvi (Odluke (29. 11. 2026.), 1), a na koju
-// bi letvu išao, uvoz ne nagađa. Javlja ima li očitanje poslije toga još
-// nešto za upis.
-func (u *uvozOcitanja) samoNaLetve(rd *models.Reading) bool {
-	st, objekt := u.objekti[rd.StructureID]
-	if !objekt {
-		return true
+// bi letvu išao, uvoz ne nagađa.
+func (u *uvozOcitanja) samoNaLetve(rd *models.Reading) {
+	if st, objekt := u.objekti[rd.StructureID]; objekt {
+		u.makniBezLetve(&rd.LevelCm, st.StationID, nazivStrane(st, false))
+		u.makniBezLetve(&rd.Level2Cm, st.StationDownID, nazivStrane(st, true))
 	}
-	gore := u.makniBezLetve(&rd.LevelCm, st.StationID, nazivStrane(st, false))
-	dolje := u.makniBezLetve(&rd.Level2Cm, st.StationDownID, nazivStrane(st, true))
-	if !gore && !dolje || nosiPodatke(*rd) {
-		return true
-	}
-	u.rep.Prazno++
-	return false
 }
 
 // makniBezLetve makne vodostaj kad strana nema letvu i broji ga pod nazivom
 // strane
-func (u *uvozOcitanja) makniBezLetve(cm **int, letva, strana string) bool {
-	if *cm == nil || letva != "" {
-		return false
+func (u *uvozOcitanja) makniBezLetve(cm **int, letva, strana string) {
+	if *cm != nil && letva == "" {
+		*cm = nil
+		u.rep.BezLetve[strana]++
 	}
-	*cm = nil
-	u.rep.BezLetve[strana]++
-	return true
 }
 
 // nazivStrane je objekt sa stranom na kojoj je letva: ustava ima uzvodnu i
@@ -164,13 +156,10 @@ func (r Report) brojBezLetve() int {
 	return n
 }
 
-// opisBezLetve je dio sažetka o vodostajima bez letve; prazan kad ih nema
+// opisBezLetve je dio sažetka o vodostajima bez letve i o praznim zapisima
 func (r Report) opisBezLetve() string {
-	n := r.brojBezLetve()
-	if n == 0 {
-		return ""
-	}
-	return fmt.Sprintf(", vodostaja bez letve u goCOP-u %d (zapisa bez ičega drugog %d)", n, r.Prazno)
+	return akoIma(", vodostaja bez letve u goCOP-u %d", r.brojBezLetve()) +
+		akoIma(", praznih zapisa preskočeno %d", r.Prazno)
 }
 
 // ispisBezLetve nabraja strane objekata bez letve, a u pregledu kaže i da
