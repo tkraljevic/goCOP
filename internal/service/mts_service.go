@@ -797,9 +797,7 @@ func (s *MtsService) dopuniPopis(ctx context.Context, p *models.Popis) (*models.
 	if p.Zakljucen() {
 		po, err = s.vrstePoOznaci(ctx)
 	} else {
-		var stanje []models.StanjeVrste
-		po, stanje, err = s.sloziStavke(ctx, p)
-		p.Stavke = dodajVrste(uzSadasnjeKnjizno(p.Stavke, po, knjiznoPoOblicima(stanje)), stanje)
+		po, err = s.osvjeziNacrt(ctx, p)
 	}
 	if err != nil {
 		return nil, err
@@ -995,7 +993,11 @@ func (s *MtsService) Popis(ctx context.Context, id string) (*models.Popis, error
 }
 
 func (s *MtsService) Popisi(ctx context.Context, sektor, skladisteID string, godina int) ([]models.Popis, error) {
-	return s.repo.ListPopisi(ctx, sektor, skladisteID, godina)
+	popisi, err := s.repo.ListPopisi(ctx, sektor, skladisteID, godina)
+	if err != nil {
+		return nil, err
+	}
+	return s.dopuniPopise(ctx, popisi)
 }
 
 // ---- potrebe za nabavom

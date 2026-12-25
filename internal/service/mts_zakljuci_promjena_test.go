@@ -237,3 +237,50 @@ func TestMtsPodjelaPoslijeNacrtaUzNeispravno(t *testing.T) {
 	moraProci(t, r.prebrojiIZakljuci(t, nacrt.ID, id, map[string]float64{models.OblikPrazno: 100}))
 	r.moraStajati(t, "zaključeno", r.sk, id, map[string]float64{models.OblikPrazno: 100, models.OblikNeispravno: 10})
 }
+
+func TestPopisiRacunajuRazlikeNacrtaPoSadasnjemKnjiznom(t *testing.T) {
+	const osnovno = models.OblikOsnovni
+	danas := pocetakDana(time.Now().In(models.Zagreb))
+	danZatvorene := danas.AddDate(0, 0, -10)
+	danNacrta := danas.AddDate(0, 0, -4)
+
+	r := novoRacunalo(t, "ured")
+	v := &models.VrstaSredstva{Grupa: models.GrupaMaterijal, Naziv: "Probne cijevi", Jedinica: "kom", Aktivna: true}
+	moraProci(t, r.s.SpremiVrstu(r.ctx, v))
+	r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: v.ID, Oblik: osnovno, Kolicina: 10, Datum: danZatvorene})
+
+	zatvorena := r.inventura(t, r.sk, v.ID, danZatvorene, map[string]float64{osnovno: 10})
+	moraProci(t, r.s.ZakljuciPopis(r.ctx, r.u, r.prava, zatvorena.ID))
+
+	nacrt := r.inventura(t, r.sk, v.ID, danNacrta, map[string]float64{osnovno: 10})
+
+	// Poslije spremanja nacrta upisuje se primka s danom nacrta i jedna s ranijim danom (prije zaključene).
+	r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: v.ID, Oblik: osnovno, Kolicina: 5, Datum: danNacrta})
+	r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometPrimka, VrstaID: v.ID, Oblik: osnovno, Kolicina: 2, Datum: danZatvorene})
+
+	otvoreni, err := r.s.Popis(r.ctx, nacrt.ID)
+	moraProci(t, err)
+	popisi, err := r.s.Popisi(r.ctx, "", r.sk.ID, 0)
+	moraProci(t, err)
+	if len(popisi) != 2 {
+		t.Fatalf("očekivane 2 inventure, dobiveno %d", len(popisi))
+	}
+	var izPopisaNacrt, izPopisaZatvorena *models.Popis
+	for i := range popisi {
+		switch popisi[i].ID {
+		case nacrt.ID:
+			izPopisaNacrt = &popisi[i]
+		case zatvorena.ID:
+			izPopisaZatvorena = &popisi[i]
+		}
+	}
+	if izPopisaNacrt == nil || izPopisaZatvorena == nil {
+		t.Fatalf("nedostaju inventure u popisu: %+v", popisi)
+	}
+	if izPopisaNacrt.Razlika() != otvoreni.Razlika() || izPopisaNacrt.Razlika() != 1 {
+		t.Errorf("nacrt u popisu ima %d razlika, otvoreni nacrt %d, očekivano 1", izPopisaNacrt.Razlika(), otvoreni.Razlika())
+	}
+	if izPopisaZatvorena.Razlika() != 0 {
+		t.Errorf("zaključena inventura promijenila broj razlika na %d, očekivano 0", izPopisaZatvorena.Razlika())
+	}
+}
