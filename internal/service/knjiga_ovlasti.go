@@ -56,6 +56,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 	"unicode"
@@ -65,6 +66,11 @@ import (
 	"gocop/internal/models"
 	"gocop/internal/repository"
 )
+
+// ErrStanjeObraneNeprocitano javlja da se pri provjeri prava za zadavanje
+// zadatka stanje obrane ili popis dionica nisu dali pročitati. Pravo se
+// zbog greške ne širi, ali stranica zna da provjera nije uspjela.
+var ErrStanjeObraneNeprocitano = errors.New("stanje obrane ili popis dionica sada se ne mogu provjeriti")
 
 // radnjaUKnjizi je upis u tuđu knjigu vodočuvara
 type radnjaUKnjizi int
@@ -86,11 +92,24 @@ func (s *VodocuvarService) SetStanjaObrane(f func(ctx context.Context, sektor st
 // stanja obrane po sektoru i dionice po području iz registra. Akti sektora
 // i registar tako se čitaju jednom po popisu, a ne za svakog vodočuvara i
 // svaku dionicu.
+type stanjaPamcena struct {
+	stanja map[string]models.StanjeObrane
+	err    error
+}
+
+type dionicePamcene struct {
+	dionice []string
+	err     error
+}
+
 type pamcenjeKnjige struct {
-	stanja  map[string]map[string]models.StanjeObrane
-	dionice map[int][]string
+	stanja  map[string]stanjaPamcena
+	dionice map[int]dionicePamcene
 	// objekti su dionice objekata po području i objektu (dioniceObjekta)
 	objekti map[kljucObjekta]dioniceObjektaPamcene
+	// greskaZadatka bilježi prvu grešku čitanja stanja obrane ili popisa
+	// dionica pri provjeri prava za zadavanje zadatka
+	greskaZadatka error
 	// mjesta su mjesta svih zaduženja vodočuvara (mozdaUDosegu), pročitana
 	// jednom; bez njih (greška čitanja) provjera ide po povijesti
 	mjesta          map[string][]models.Duty
@@ -114,8 +133,21 @@ type kljucPamcenjaKnjige struct{}
 
 // sPamcenjem daje kontekst s novim pamćenjem za jedan popis
 func sPamcenjem(ctx context.Context) context.Context {
-	return context.WithValue(ctx, kljucPamcenjaKnjige{}, &pamcenjeKnjige{stanja: map[string]map[string]models.StanjeObrane{}, dionice: map[int][]string{},
+	return context.WithValue(ctx, kljucPamcenjaKnjige{}, &pamcenjeKnjige{stanja: map[string]stanjaPamcena{}, dionice: map[int]dionicePamcene{},
 		objekti: map[kljucObjekta]dioniceObjektaPamcene{}})
+}
+
+func zabiljeziGreskuZadatka(ctx context.Context, err error) {
+	if m := pamcenjeIz(ctx); m != nil && err != nil && m.greskaZadatka == nil {
+		m.greskaZadatka = err
+	}
+}
+
+func greskaZadatkaIz(ctx context.Context) error {
+	if m := pamcenjeIz(ctx); m != nil {
+		return m.greskaZadatka
+	}
+	return nil
 }
 
 // pamcenjeIz je pamćenje popisa iz konteksta; nil kad ga nema
@@ -531,9 +563,25 @@ func (s *VodocuvarService) dionicarSmije(ctx context.Context, d models.Duty, l *
 	}
 	podrucje := podrucjeDuznosti(d, l)
 	if r == radnjaZadatak {
-		return s.obranaNaDionicama(ctx, sektorDuznosti(d, l), s.dioniceVeze(ctx, d, s.zaduzenjaCuvara(c, time.Time{}), podrucje))
+		return s.dionicarZadaje(ctx, d, l, c, podrucje)
 	}
 	return len(s.dioniceVeze(ctx, d, s.zaduzenjaCuvara(c, l.Datum), podrucje)) > 0
+}
+
+// dionicarZadaje provjerava smije li rukovoditelj dionice zadati zadatak;
+// grešku čitanja dionica ili stanja obrane bilježi u pamćenju i nikad ne širi pravo
+func (s *VodocuvarService) dionicarZadaje(ctx context.Context, d models.Duty, l *models.VodocuvarskiList, c *cuvar, podrucje int) bool {
+	dionice, err := s.dioniceVezeErr(ctx, d, s.zaduzenjaCuvara(c, time.Time{}), podrucje)
+	if err != nil {
+		zabiljeziGreskuZadatka(ctx, err)
+		return false
+	}
+	ok, err := s.obranaNaDionicamaErr(ctx, sektorDuznosti(d, l), dionice)
+	if err != nil {
+		zabiljeziGreskuZadatka(ctx, err)
+		return false
+	}
+	return ok
 }
 
 // podrucjeDuznosti je branjeno područje na kojem dužnost gleda dionice:
@@ -558,9 +606,21 @@ func sektorDuznosti(d models.Duty, l *models.VodocuvarskiList) string {
 // području lista vodočuvar čuva po nekom od zaduženja zad; dužnost bez
 // upisanih dionica vodi sve dionice područja iz registra
 func (s *VodocuvarService) dioniceVeze(ctx context.Context, d models.Duty, zad []models.Duty, areaID int) []string {
+	out, err := s.dioniceVezeErr(ctx, d, zad, areaID)
+	if err != nil {
+		return nil
+	}
+	return out
+}
+
+func (s *VodocuvarService) dioniceVezeErr(ctx context.Context, d models.Duty, zad []models.Duty, areaID int) ([]string, error) {
 	moje := d.Dionice()
 	if len(moje) == 0 {
-		moje = s.dionicePodrucjaZa(ctx, areaID)
+		var err error
+		moje, err = s.dionicePodrucjaZaErr(ctx, areaID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	var out []string
 	for _, k := range moje {
@@ -568,7 +628,7 @@ func (s *VodocuvarService) dioniceVeze(ctx context.Context, d models.Duty, zad [
 			out = append(out, k)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // cuvaDionicu javlja čuva li vodočuvar dionicu na području po nekom od
@@ -594,32 +654,49 @@ func (s *VodocuvarService) SetDionice(r *repository.SectionRepository) { s.dioni
 // dionicePodrucjaZa su dionicePodrucja, uz pamćenje popisa kad ga
 // kontekst ima
 func (s *VodocuvarService) dionicePodrucjaZa(ctx context.Context, areaID int) []string {
+	out, err := s.dionicePodrucjaZaErr(ctx, areaID)
+	if err != nil {
+		return nil
+	}
+	return out
+}
+
+func (s *VodocuvarService) dionicePodrucjaZaErr(ctx context.Context, areaID int) ([]string, error) {
 	m := pamcenjeIz(ctx)
 	if m == nil {
-		return s.dionicePodrucja(areaID)
+		return s.dionicePodrucjaErr(areaID)
 	}
-	if out, ima := m.dionice[areaID]; ima {
-		return out
+	if z, ima := m.dionice[areaID]; ima {
+		return z.dionice, z.err
 	}
-	m.dionice[areaID] = s.dionicePodrucja(areaID)
-	return m.dionice[areaID]
+	dionice, err := s.dionicePodrucjaErr(areaID)
+	m.dionice[areaID] = dionicePamcene{dionice: dionice, err: err}
+	return dionice, err
 }
 
 // dionicePodrucja su šifre dionica branjenog područja iz registra; bez
 // registra, bez područja ili uz grešku čitanja nijedna
 func (s *VodocuvarService) dionicePodrucja(areaID int) []string {
-	if s.dionice == nil || areaID <= 0 {
+	out, err := s.dionicePodrucjaErr(areaID)
+	if err != nil {
 		return nil
+	}
+	return out
+}
+
+func (s *VodocuvarService) dionicePodrucjaErr(areaID int) ([]string, error) {
+	if s.dionice == nil || areaID <= 0 {
+		return nil, nil
 	}
 	sve, err := s.dionice.ListSections("", areaID, "")
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	out := make([]string, 0, len(sve))
 	for _, x := range sve {
 		out = append(out, x.Code)
 	}
-	return out
+	return out, nil
 }
 
 // obranaNaDionicama javlja traje li na ijednoj od dionica obrana od
@@ -628,25 +705,46 @@ func (s *VodocuvarService) dionicePodrucja(areaID int) []string {
 // izvora stanja obrane, ili kad se akti ne daju pročitati, obrana se ne
 // pretpostavlja.
 func (s *VodocuvarService) obranaNaDionicama(ctx context.Context, sektor string, dionice []string) bool {
-	if s.stanjaObrane == nil || len(dionice) == 0 {
+	ok, err := s.obranaNaDionicamaErr(ctx, sektor, dionice)
+	if err != nil {
 		return false
 	}
-	stanja := s.stanjaSektora(ctx, sektor)
+	return ok
+}
+
+func (s *VodocuvarService) obranaNaDionicamaErr(ctx context.Context, sektor string, dionice []string) (bool, error) {
+	if s.stanjaObrane == nil || len(dionice) == 0 {
+		return false, nil
+	}
+	stanja, err := s.stanjaSektoraErr(ctx, sektor)
+	if err != nil {
+		return false, err
+	}
 	for _, k := range dionice {
 		if stanja[k].Najvisi().Severity() >= models.PhaseRegular.Severity() {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
 // stanjaSektora su stanja obrane dionica sektora sada, jednom po popisu kad
 // kontekst ima pamćenje; uz grešku čitanja nijedno
 func (s *VodocuvarService) stanjaSektora(ctx context.Context, sektor string) map[string]models.StanjeObrane {
+	st, err := s.stanjaSektoraErr(ctx, sektor)
+	if err != nil {
+		return nil
+	}
+	return st
+}
+
+// stanjaSektoraErr čita stanja obrane dionica sektora sada, jednom po popisu
+// kad kontekst ima pamćenje, i vraća grešku ako se akti ne daju pročitati
+func (s *VodocuvarService) stanjaSektoraErr(ctx context.Context, sektor string) (map[string]models.StanjeObrane, error) {
 	m := pamcenjeIz(ctx)
 	if m != nil {
-		if st, ima := m.stanja[sektor]; ima {
-			return st
+		if z, ima := m.stanja[sektor]; ima {
+			return z.stanja, z.err
 		}
 	}
 	st, err := s.stanjaObrane(ctx, sektor, time.Now())
@@ -654,7 +752,7 @@ func (s *VodocuvarService) stanjaSektora(ctx context.Context, sektor string) map
 		st = nil
 	}
 	if m != nil {
-		m.stanja[sektor] = st
+		m.stanja[sektor] = stanjaPamcena{stanja: st, err: err}
 	}
-	return st
+	return st, err
 }

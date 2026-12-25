@@ -865,10 +865,18 @@ func (s *VodocuvarService) pripremiZadatak(ctx context.Context, perms *models.Us
 	if err != nil {
 		return nil, err
 	}
+	ctx = sPamcenjem(ctx)
 	if !s.smijeRadnju(ctx, perms, probni, v, radnjaZadatak) {
-		return nil, ErrUnauthorized
+		return nil, odbijZadatak(ctx)
 	}
 	return &models.Zadatak{UserID: v.ID.String(), Sektor: probni.Sektor, AreaID: probni.AreaID, Tekst: tekst, ZadaoID: u.ID.String(), Zadao: u.FullName, ZadanoAt: time.Now(), Za: za, Status: models.ZadatakOtvoren, Cvor: s.cvor}, nil
+}
+
+func odbijZadatak(ctx context.Context) error {
+	if err := greskaZadatkaIz(ctx); err != nil {
+		return fmt.Errorf("zadatak nije zadan: %w. Pokušaj ponovno", ErrStanjeObraneNeprocitano)
+	}
+	return ErrUnauthorized
 }
 
 // ZadajZadatak zadaje zadatak vodočuvaru; smije tko ovjerava njegov list,
@@ -957,6 +965,7 @@ func (s *VodocuvarService) vodocuvariZa(ctx context.Context, perms *models.UserP
 	ctx = sPamcenjem(ctx)
 	danas := time.Now()
 	var out []models.User
+	var neprovjereno error
 	for i := range svi {
 		probni := zaZadatke(&svi[i])
 		if probni == nil {
@@ -965,9 +974,25 @@ func (s *VodocuvarService) vodocuvariZa(ctx context.Context, perms *models.UserP
 		probni.Datum = danas
 		if s.smijeRadnju(ctx, perms, probni, &svi[i], r) {
 			out = append(out, svi[i])
+		} else if neprovjereno == nil {
+			neprovjereno = neprovjerenoZaRadnju(ctx, r)
 		}
 	}
-	return out, nil
+	return out, omotajNeprovjereno(neprovjereno)
+}
+
+func neprovjerenoZaRadnju(ctx context.Context, r radnjaUKnjizi) error {
+	if r != radnjaZadatak {
+		return nil
+	}
+	return greskaZadatkaIz(ctx)
+}
+
+func omotajNeprovjereno(err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%w: %w", ErrStanjeObraneNeprocitano, err)
 }
 
 // ErrIzvornikNijeOvdje: izvornik predaje postoji, a njegov PDF nije na ovom

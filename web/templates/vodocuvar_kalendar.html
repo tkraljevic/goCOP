@@ -32,6 +32,9 @@
   </div>
 </div>
 
+{{if .ZadatakNeprovjerljiv}}
+<div class="alert alert-warning" role="alert">{{icon "triangle-alert"}} Sada se ne može provjeriti smiješ li zadati zadatak jer se stanje obrane ili popis dionica ne daju pročitati. Pokušaj ponovno.</div>
+{{end}}
 {{if .Vodocuvar}}
 <div class="kalendar">
   <div class="kal-glava"><span>pon</span><span>uto</span><span>sri</span><span>čet</span><span>pet</span><span>sub</span><span>ned</span></div>

@@ -133,6 +133,9 @@ type VodocuvarPageData struct {
 	Filtar      repository.FiltarListova
 	// što se nije dalo pročitati (javiNeprocitano)
 	MojiNisuProcitani, TudjiNisuProcitani, SektoriNisuProcitani, PodrucjaNisuProcitana, VodocuvariNisuProcitani bool
+	// ZadatakNeprovjerljiv: stanje obrane ili popis dionica nisu se dali pročitati,
+	// pa se ne zna smije li rukovoditelj dionice zadati zadatak
+	ZadatakNeprovjerljiv bool
 	// Neprocitano je što još piše o tome što se nije pročitalo (nijeProcitano)
 	Neprocitano []string
 	// Stari: osobi je zaduženje prestalo, pa joj je otvoren samo ovaj
@@ -317,11 +320,16 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	// Vodočuvar koji ne vidi ničiji tuđi dnevnik i nikome ne zadaje zadatke
 	// dobiva samo svoju knjigu: filtri i tuđe knjige mu ništa ne znače, a
 	// svaki suvišan gumb je razlog manje da program uopće otvori.
-	d.SamoMoj = d.VodiDnevnik && len(d.Knjige) == 0 && len(d.Vodocuvari) == 0
+	d.SamoMoj = d.jeSamoMoj()
 	d.javiNeprocitano()
 	if err := h.tmplPopis.ExecuteTemplate(w, "vodocuvar.html", d); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// jeSamoMoj javlja treba li stranica prikazati samo vlastitu knjigu vodočuvara
+func (d *VodocuvarPageData) jeSamoMoj() bool {
+	return d.VodiDnevnik && len(d.Knjige) == 0 && len(d.Vodocuvari) == 0 && !d.ZadatakNeprovjerljiv
 }
 
 // dodijeliOznakeUpisa svakoj knjizi daje vlastitu jednokratnu oznaku obrasca
@@ -1061,7 +1069,7 @@ type KalendarData struct {
 	// SamoSvoj: osoba vodi svoju knjigu i ne bira drugu osobu, pa je kalendar njen i naslov je bez imena
 	SamoSvoj bool
 	// što se nije dalo pročitati, pa stranica ne smije reći da toga nema
-	ZadaciNisuProcitani, VodocuvariNisuProcitani bool
+	ZadaciNisuProcitani, VodocuvariNisuProcitani, ZadatakNeprovjerljiv bool
 
 	Popis PopisDana
 }

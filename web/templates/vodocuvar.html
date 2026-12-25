@@ -42,9 +42,13 @@
 </section>
 {{end}}
 
-{{if .Vodocuvari}}
+{{if or .Vodocuvari .ZadatakNeprovjerljiv}}
 <section class="detail-section knjige-odjeljak knjige-zadaj" id="zadaj-zadatak">
   <h2>Zadaj zadatak vodočuvaru</h2>
+  {{if .ZadatakNeprovjerljiv}}
+  <div class="alert alert-warning" role="alert">{{icon "triangle-alert"}} Sada se ne može provjeriti smiješ li zadati zadatak jer se stanje obrane ili popis dionica ne daju pročitati. Pokušaj ponovno.</div>
+  {{end}}
+  {{if .Vodocuvari}}
   <form method="POST" action="/vodocuvar/zadatak" class="knjige-zadaj-obrazac" data-zadrzi-upisano data-naziv="Zadatak vodočuvaru">
     <input type="hidden" name="oznaka_obrasca" value="{{.OznakaObrasca.Vrijednost}}" data-zadrzi{{with .OznakaObrasca.Potrosena}} data-potroseno="{{.}}"{{end}}>
     <input type="hidden" name="natrag" value="/vodocuvar?sektor={{.Filtar.Sektor}}&amp;podrucje={{with .Filtar.AreaID}}{{.}}{{end}}">
@@ -60,6 +64,7 @@
     <button type="submit" class="btn btn-primary">Zadaj</button>
   </form>
   <p class="knjige-napomena">Zadatak se pojavi na listu vodočuvara za odabrani dan, do 30 dana unaprijed. Dok ga ne obavi, prenosi se na svaki novi list.</p>
+  {{end}}
 </section>
 {{end}}
 {{end}}
