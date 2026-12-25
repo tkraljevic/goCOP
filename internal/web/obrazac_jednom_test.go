@@ -444,3 +444,85 @@ func TestZadatakIzIstogObrascaUpisujeSeJednom(t *testing.T) {
 		t.Errorf("poslije brisanja i dva slanja: %v zadataka, želim 5", n)
 	}
 }
+
+// Upis (bilješka/naredba) poslan dvaput iz istog obrasca upiše se jednom i
+// daje odgovor kao da je prošlo prvi put; dva posebno otvorena obrasca daju
+// dva upisa, a drugi tekst pod potrošenom oznakom se odbija.
+func TestUpisIzIstogObrascaUpisujeSeJednom(t *testing.T) {
+	o := novaOkolinaTerena(t)
+	ana := o.sesija(t, "rukovoditelj")
+	markoID := o.osobe["vodočuvar"].ID.String()
+	oznakaUpisa := func(put string) (string, string) {
+		t.Helper()
+		w := o.posalji(ana, put, nil)
+		_, dio, ima := strings.Cut(w.Body.String(), `action="/vodocuvar/upis"`)
+		if !ima {
+			t.Fatalf("%s nema obrazac /vodocuvar/upis (kod %d)", put, w.Code)
+		}
+		m := rePoljeOznake.FindStringSubmatch(dio)
+		if m == nil {
+			t.Fatalf("%s: obrazac /vodocuvar/upis nema jednokratnu oznaku", put)
+		}
+		return m[1], m[3]
+	}
+	danas := time.Now().In(models.Zagreb).Format("2006-01-02")
+	listRepo := repository.NewVodocuvarRepository(o.baza, o.rec)
+	brojUpisa := func(listID string) int {
+		t.Helper()
+		l, err := listRepo.Get(t.Context(), listID)
+		if err != nil || l == nil {
+			t.Fatalf("list %s: %v", listID, err)
+		}
+		return len(l.Upisi)
+	}
+
+	oznaka, _ := oznakaUpisa("/vodocuvar")
+	upis := url.Values{"vodocuvar": {markoID}, "datum": {danas}, "tekst": {"Pregledati nasip kod Primjerova"}, "natrag": {"/vodocuvar"}}
+	prvi := sa(upis, "oznaka_obrasca", oznaka)
+	poruke := map[string]int{}
+	var listPut string
+	for _, w := range istodobno(func() *httptest.ResponseRecorder { return o.posalji(ana, "/vodocuvar/upis", prvi) }) {
+		put, q := preusmjerenje(t, w)
+		if q.Get("success") == "" {
+			t.Fatalf("neuspjeh: %v", q)
+		}
+		listPut = put
+		poruke[q.Get("success")]++
+	}
+	listID := strings.TrimPrefix(listPut, "/vodocuvar/")
+	if n := brojUpisa(listID); n != 1 || len(poruke) != 2 {
+		t.Fatalf("osam istih slanja: %d upisa, poruke %v", n, poruke)
+	}
+
+	// Na stranici samog lista obrazac /vodocuvar/upis također ima jednokratnu oznaku
+	listOznaka, _ := oznakaUpisa(listPut)
+	saLista := sa(upis, "list", listID, "tekst", "Bilješka sa stranice lista", "natrag", listPut, "oznaka_obrasca", listOznaka)
+	uspjeh(t, o.posalji(ana, "/vodocuvar/upis", saLista))
+	uspjeh(t, o.posalji(ana, "/vodocuvar/upis", saLista))
+	if n := brojUpisa(listID); n != 2 {
+		t.Fatalf("dvaput sa stranice lista: %d upisa", n)
+	}
+
+	// Novi otvoreni obrazac s istim tekstom i stari obrazac bez oznake dodaju nove upise
+	drugaOznaka, _ := oznakaUpisa(listPut)
+	uspjeh(t, o.posalji(ana, "/vodocuvar/upis", sa(saLista, "oznaka_obrasca", drugaOznaka)))
+	uspjeh(t, o.posalji(ana, "/vodocuvar/upis", sa(upis, "list", listID, "tekst", "Bez oznake")))
+	if n := brojUpisa(listID); n != 4 {
+		t.Fatalf("četiri različita upisa: %d", n)
+	}
+
+	// Drugi tekst pod već potrošenom oznakom se odbija i vraća novu oznaku s data-potroseno
+	w := o.posalji(ana, "/vodocuvar/upis", sa(saLista, "tekst", "Drugačiji tekst"))
+	_, q := preusmjerenje(t, w)
+	if !strings.HasPrefix(q.Get("error"), "Ovaj obrazac je već upisan: „Bilješka sa stranice lista”.") {
+		t.Errorf("drugi tekst: %q", q.Get("error"))
+	}
+	nova, potrosena := oznakaUpisa(w.Header().Get("Location"))
+	if potrosena != listOznaka || nova == listOznaka || brojUpisa(listID) != 4 {
+		t.Errorf("potrošena: nova %s, potrošena %s, upisa %d", nova, potrosena, brojUpisa(listID))
+	}
+	uspjeh(t, o.posalji(ana, "/vodocuvar/upis", sa(saLista, "tekst", "Drugačiji tekst", "oznaka_obrasca", nova)))
+	if n := brojUpisa(listID); n != 5 {
+		t.Errorf("upis s novom oznakom: %d", n)
+	}
+}

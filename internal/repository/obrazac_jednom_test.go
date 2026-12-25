@@ -184,3 +184,55 @@ func TestZadatakIzObrascaPoslijeBrisanja(t *testing.T) {
 		t.Errorf("nema knjige: %v", err)
 	}
 }
+
+// Bilješka iz obrasca na dnevni list upiše se jednom; spajanje verzija s dva
+// čvora prepoznaje istu oznaku i s različitim vremenom upisa.
+func TestUpisNaListIzObrascaJednom(t *testing.T) {
+	ctx, o := t.Context(), novaOkolinaOcitanja(t)
+	repo := NewVodocuvarRepository(o.baza, o.rec)
+	dan := time.Date(2026, 10, 9, 0, 0, 0, 0, models.Zagreb)
+	noviList := func() *models.VodocuvarskiList {
+		return &models.VodocuvarskiList{UserID: "vodocuvar-1", Ime: "Pero Perić", Sektor: "P", AreaID: 1, Datum: dan, Broj: 1}
+	}
+	oznaka := models.ZapisIzObrasca("upis", "ruk-1", "obrazac-1").String()
+	upis1 := models.UpisRukovoditelja{UserID: "ruk-1", Ime: "Ana Anić", Kad: u2026(10, 9, 8, 0), Tekst: "obići nasip", Oznaka: oznaka}
+	l1 := noviList()
+	if err := repo.SaveUpisJednom(ctx, l1, upis1); err != nil {
+		t.Fatalf("prvi upis: %v", err)
+	}
+	l2 := noviList()
+	if err := repo.SaveUpisJednom(ctx, l2, upis1); !errors.Is(err, ErrObrazacUpisan) {
+		t.Errorf("drugi upis iste oznake: %v", err)
+	}
+	// Spajanje verzija s dva čvora: različito vrijeme, ista oznaka -> jedan upis
+	upis2 := upis1
+	upis2.Kad = u2026(10, 9, 8, 5)
+	if spojeni := spojiUpise([]models.UpisRukovoditelja{upis1}, []models.UpisRukovoditelja{upis2}); len(spojeni) != 1 {
+		t.Errorf("spajanje s istom oznakom: %+v", spojeni)
+	}
+	// Predani list također prima upis jednom
+	sad := u2026(10, 9, 15, 0)
+	l1.PredanoAt = &sad
+	if err := repo.Save(ctx, l1); err != nil {
+		t.Fatal(err)
+	}
+	druga := models.UpisRukovoditelja{UserID: "ruk-1", Ime: "Ana Anić", Kad: u2026(10, 9, 16, 0), Tekst: "na predani", Oznaka: models.ZapisIzObrasca("upis", "ruk-1", "obrazac-2").String()}
+	if err := repo.SaveUpisJednom(ctx, l1, druga); err != nil {
+		t.Fatalf("upis na predani list: %v", err)
+	}
+	if err := repo.SaveUpisJednom(ctx, l1, druga); !errors.Is(err, ErrObrazacUpisan) {
+		t.Errorf("drugi upis na predani list: %v", err)
+	}
+	// Prekinut kontekst i greška baze
+	zatvoren, prekini := context.WithCancel(context.Background())
+	prekini()
+	if err := repo.SaveUpisJednom(zatvoren, noviList(), upis1); err == nil || errors.Is(err, ErrObrazacUpisan) {
+		t.Errorf("prekinut kontekst: %v", err)
+	}
+	if _, err := o.baza.Exec(`ALTER TABLE vodocuvarski_listovi RENAME TO vl_x`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SaveUpisJednom(ctx, noviList(), upis1); err == nil || errors.Is(err, ErrObrazacUpisan) {
+		t.Errorf("nema tablice: %v", err)
+	}
+}

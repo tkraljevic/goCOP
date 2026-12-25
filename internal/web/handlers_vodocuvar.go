@@ -100,6 +100,8 @@ type KnjigaVodocuvara struct {
 	// SmijeUpisati: osoba smije upisati bilješku u ovu knjigu (obrazac
 	// „Upiši” uz knjigu)
 	SmijeUpisati bool
+	// OznakaUpisa je jednokratna oznaka obrasca bilješke uz ovu knjigu
+	OznakaUpisa OznakaObrasca
 }
 
 // MjesecKnjige je jedan mjesec knjige, s listovima tog mjeseca
@@ -308,6 +310,7 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 		d.Knjige = append(d.Knjige, k)
 	}
 	d.procitajOtvoreneZadatke(r.Context(), s)
+	dodijeliOznakeUpisa(d.Knjige, d.OznakaObrasca.Potrosena)
 	d.MojiMjeseci = poMjesecima(d.Moji)
 	d.Nepredani = nepredaniZa(r.Context(), s, u, true)
 	d.procitajDvostruke(r.Context(), s, perms)
@@ -318,6 +321,14 @@ func (h *VodocuvarHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	d.javiNeprocitano()
 	if err := h.tmplPopis.ExecuteTemplate(w, "vodocuvar.html", d); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+// dodijeliOznakeUpisa svakoj knjizi daje vlastitu jednokratnu oznaku obrasca
+// bilješke, uz potrošenu oznaku iz adrese
+func dodijeliOznakeUpisa(knjige []KnjigaVodocuvara, potrosena string) {
+	for i := range knjige {
+		knjige[i].OznakaUpisa = OznakaObrasca{Vrijednost: uuid.NewString(), Potrosena: potrosena}
 	}
 }
 
@@ -644,6 +655,14 @@ func (h *VodocuvarHandler) ovjeriList(r *http.Request, s *service.VodocuvarServi
 	return "List je ovjeren.", nil
 }
 
+// porukaUpisa je poruka nakon upisane (ili već upisane) bilješke na list
+func porukaUpisa(l *models.VodocuvarskiList, vec bool) string {
+	if vec {
+		return "Upis je već u dnevniku, " + naListu(l) + ", s tvojim imenom i vremenom."
+	}
+	return "Upis je u dnevniku, " + naListu(l) + ", s tvojim imenom i vremenom."
+}
+
 // HandleUpis upisuje bilješku rukovoditelja u dnevnik vodočuvara
 func (h *VodocuvarHandler) HandleUpis(w http.ResponseWriter, r *http.Request) {
 	u, perms, _ := h.base(r)
@@ -652,12 +671,12 @@ func (h *VodocuvarHandler) HandleUpis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	natrag := povratnaPutanja(r.FormValue("natrag"), "/vodocuvar")
-	l, err := s.UpisiNaList(r.Context(), perms, u, r.FormValue("vodocuvar"), danIzObrasca(r.FormValue("datum")), r.FormValue("list"), r.FormValue("tekst"))
+	l, vec, err := s.UpisiNaListJednom(r.Context(), perms, u, r.FormValue("vodocuvar"), danIzObrasca(r.FormValue("datum")), r.FormValue("list"), r.FormValue("tekst"), oznakaIzObrasca(r))
 	if err != nil {
-		redirectWith(w, r, natrag, "error", err.Error())
+		redirectWith(w, r, natragUzOznaku(r, natrag, err), "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", "Upis je u dnevniku, "+naListu(l)+", s tvojim imenom i vremenom.")
+	redirectWith(w, r, "/vodocuvar/"+l.ID, "success", porukaUpisa(l, vec))
 }
 
 // naListu kaže na koji je list upisano: s brojem, na prenesen list, koji broj

@@ -1181,33 +1181,40 @@ func (s *VodocuvarService) Upisi(ctx context.Context, perms *models.UserPermissi
 	return s.UpisiNaList(ctx, perms, u, vodocuvarID, dan, "", tekst)
 }
 
-// UpisiNaList je Upisi sa stranice lista: bilješka ide na otvoreni list
-// kad je to predan list vodočuvara za taj dan (listZaUpis)
-func (s *VodocuvarService) UpisiNaList(ctx context.Context, perms *models.UserPermissions, u *models.User, vodocuvarID string, dan time.Time, listID, tekst string) (*models.VodocuvarskiList, error) {
+// pripremiUpis provjerava bilješku, primatelja, pravo i list te slaže
+// upis rukovoditelja spreman za dodavanje na list
+func (s *VodocuvarService) pripremiUpis(ctx context.Context, perms *models.UserPermissions, u *models.User, vodocuvarID string, dan time.Time, listID, tekst string) (*models.VodocuvarskiList, models.UpisRukovoditelja, error) {
 	tekst = strings.TrimSpace(tekst)
 	if tekst == "" {
-		return nil, fmt.Errorf("upiši bilješku")
+		return nil, models.UpisRukovoditelja{}, fmt.Errorf("upiši bilješku")
 	}
-	vid, err := uuid.Parse(vodocuvarID)
+	v, err := s.vodocuvarPoID(vodocuvarID)
 	if err != nil {
-		return nil, fmt.Errorf("nepoznat vodočuvar")
-	}
-	v, err := s.users.GetUserByID(vid)
-	if err != nil || v == nil {
-		return nil, fmt.Errorf("nepoznat vodočuvar")
+		return nil, models.UpisRukovoditelja{}, err
 	}
 	l, naredba, err := s.listZaBiljesku(ctx, perms, v, dan, listID)
 	if err != nil {
-		return nil, err
+		return nil, models.UpisRukovoditelja{}, err
 	}
 	if err := s.dodijeliBroj(ctx, l); err != nil {
-		return nil, err
+		return nil, models.UpisRukovoditelja{}, err
 	}
 	funkcija := ""
 	if d := najvisaDuznost(u); d != nil {
 		funkcija = d.Title
 	}
-	l.Upisi = append(l.Upisi, models.UpisRukovoditelja{UserID: u.ID.String(), Ime: u.FullName, Funkcija: funkcija, Kad: time.Now(), Tekst: tekst, Biljeska: !naredba})
+	upis := models.UpisRukovoditelja{UserID: u.ID.String(), Ime: u.FullName, Funkcija: funkcija, Kad: time.Now(), Tekst: tekst, Biljeska: !naredba}
+	return l, upis, nil
+}
+
+// UpisiNaList je Upisi sa stranice lista: bilješka ide na otvoreni list
+// kad je to predan list vodočuvara za taj dan (listZaUpis)
+func (s *VodocuvarService) UpisiNaList(ctx context.Context, perms *models.UserPermissions, u *models.User, vodocuvarID string, dan time.Time, listID, tekst string) (*models.VodocuvarskiList, error) {
+	l, upis, err := s.pripremiUpis(ctx, perms, u, vodocuvarID, dan, listID, tekst)
+	if err != nil {
+		return nil, err
+	}
+	l.Upisi = append(l.Upisi, upis)
 	if err := s.spremi(ctx, l); err != nil {
 		return nil, err
 	}

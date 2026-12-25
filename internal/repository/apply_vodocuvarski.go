@@ -365,5 +365,8 @@ func spojiUpise(upisi, drugi []models.UpisRukovoditelja) []models.UpisRukovodite
 
 // kljucUpisa prepoznaje isti upis u dvije verzije lista
 func kljucUpisa(u models.UpisRukovoditelja) string {
+	if u.Oznaka != "" {
+		return "o:" + u.Oznaka
+	}
 	return u.UserID + "|" + u.Kad.UTC().Format(time.RFC3339Nano) + "|" + u.Tekst
 }

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -115,6 +116,30 @@ func (r *VodocuvarRepository) SaveZadatakJednom(ctx context.Context, z *models.Z
 		return ErrObrazacUpisan
 	}
 	if err := r.upisiZadatak(ctx, tx, z); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// SaveUpisJednom dodaje bilješku rukovoditelja na list, osim kad na listu već
+// stoji bilješka s istom oznakom obrasca. Poslije poziva l.ID je oznaka lista.
+func (r *VodocuvarRepository) SaveUpisJednom(ctx context.Context, l *models.VodocuvarskiList, upis models.UpisRukovoditelja) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if l.ID == "" {
+		l.ID = models.IDListaVodocuvara(l.UserID, l.Datum)
+	}
+	if err := dopuniSPovrsine(ctx, tx, l); err != nil {
+		return err
+	}
+	if upis.Oznaka != "" && slices.ContainsFunc(l.Upisi, func(u models.UpisRukovoditelja) bool { return u.Oznaka == upis.Oznaka }) {
+		return ErrObrazacUpisan
+	}
+	l.Upisi = append(l.Upisi, upis)
+	if err := r.upisiListStanja(ctx, tx, l); err != nil {
 		return err
 	}
 	return tx.Commit()

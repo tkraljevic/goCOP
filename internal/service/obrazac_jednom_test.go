@@ -365,3 +365,40 @@ func TestZadatakIzIstogObrasca(t *testing.T) {
 		t.Error("opisZadatka(nil) mora biti prazan")
 	}
 }
+
+// Bilješka rukovoditelja iz istog obrasca upiše se jednom i kad stigne u isti
+// čas; drugi tekst pod istom oznakom se odbija.
+func TestUpisNaListIzIstogObrasca(t *testing.T) {
+	o := novaOkolinaVodocuvara(t)
+	ctx := t.Context()
+	users := repository.NewUserRepository(o.baza, ledger.New(o.baza, "test"))
+	o.vs.users = NewUserService(users, nil, nil)
+	pero := &models.User{Username: "pperic", FullName: "Pero Perić", IsActive: true}
+	d := vdDuznost(models.RoleWaterGuard, 1, true)
+	if err := users.CreateUser(pero, &d); err != nil {
+		t.Fatal(err)
+	}
+	ruk := vdPperic(vdDuznost(models.RoleAreaLeader, 1, true))
+	perms := models.NewUserPermissions(*ruk)
+	oznaka := uuid.NewString()
+	dan := o.vs.sada()
+
+	if n := uIstiCas(t, func() (bool, error) {
+		_, vec, err := o.vs.UpisiNaListJednom(ctx, perms, ruk, pero.ID.String(), dan, "", "nalaz obilaska", oznaka)
+		return vec, err
+	}); n != 1 {
+		t.Fatalf("u isti čas upisano %d puta", n)
+	}
+	if _, vec, err := o.vs.UpisiNaListJednom(ctx, perms, ruk, pero.ID.String(), dan, "", "druga bilješka", oznaka); vec || !errors.Is(err, ErrObrazacVecUpisan) {
+		t.Errorf("drugi tekst: vec=%v err=%v", vec, err)
+	}
+	if _, vec, err := o.vs.UpisiNaListJednom(ctx, perms, ruk, pero.ID.String(), dan, "", "bez oznake", ""); err != nil || vec {
+		t.Errorf("bez oznake: %v %v", vec, err)
+	}
+	if _, vec, err := o.vs.UpisiNaListJednom(ctx, perms, ruk, pero.ID.String(), dan, "", "", uuid.NewString()); err == nil || vec {
+		t.Errorf("prazan tekst: %v %v", vec, err)
+	}
+	if nadjiUpis(nil, "x") != nil || nadjiUpis(&models.VodocuvarskiList{}, "x") != nil || opisUpisa(nil) != "" {
+		t.Error("pomoćne funkcije za nepostojeći upis")
+	}
+}

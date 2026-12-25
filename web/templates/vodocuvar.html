@@ -90,6 +90,7 @@
     {{if not .Listovi}}<p class="form-help">{{if $.TudjiNisuProcitani}}Dnevni listovi vodočuvara nisu pročitani, pa se ne zna ima li ih.{{else}}Još nema listova: list nastaje kad vodočuvar na Terenu otvori „Današnji list”, ili kad ti upišeš bilješku.{{end}}</p>{{end}}
     {{if .SmijeUpisati}}
     <form method="POST" action="/vodocuvar/upis" class="knjiga-upis" data-zadrzi-upisano data-naziv="Upis u dnevnik: {{.Ime}}">
+      <input type="hidden" name="oznaka_obrasca" value="{{.OznakaUpisa.Vrijednost}}" data-zadrzi{{with .OznakaUpisa.Potrosena}} data-potroseno="{{.}}"{{end}}>
       <input type="hidden" name="natrag" value="/vodocuvar?sektor={{$.Filtar.Sektor}}&amp;podrucje={{with $.Filtar.AreaID}}{{.}}{{end}}{{if not $.SveGodine}}&amp;godina={{$.Godina}}{{end}}{{with $.Ceka}}&amp;ceka={{.}}{{end}}">
       <input type="hidden" name="vodocuvar" value="{{.UserID}}">
       <label class="knjige-polje knjige-polje-dan"><span>Dan lista</span>
