@@ -953,9 +953,30 @@ potpisima, pa ih ovi ne zamjenjuju.
 
 Pristup vanjskoj evidenciji (`DIRECTUS_URL`, `DIRECTUS_TOKEN`) čita se iz
 `~/.config/gocop/directus.env` ili iz datoteke zadane s `-directus-env`;
-`-bp16-dir` uvozi iz ranije skinutih JSON datoteka. Isto vrijedi za
+`-bp16-dir` uvozi iz mape s ranije skinutim zbirkama (`<zbirka>.json`) i
+fotografijama (`assets/<oznaka>`, s nastavkom ili bez njega). Isto vrijedi za
 `-import-bp16` (očitanja), `-import-bp16-obilasci` i `-import-bp16-prijave`,
 koji bez `-upisi` također samo izvještavaju.
+
+Za sva četiri uvoza vrijedi:
+
+- Program na tom računalu mora biti ugašen, a baza već postojati (`-db`);
+  inače naredba stane, i kad je samo pregled.
+- Izvješće počinje s „PREGLED, ništa nije upisano” ili „UPISANO”.
+- Prije prvog upisa pročitaju se i provjere sve zbirke. Kad nedostaje zbirka,
+  stupac ili oznaka zapisa, ne upiše se ništa, a poruka kaže gdje je greška.
+- Ponovljeni uvoz ne prepisuje i ne vraća ništa: što je već uvezeno,
+  ispravljeno ili obrisano u goCOP-u ostaje kako jest, a izvješće ispiše
+  razlike.
+- Vodostaj crpne stanice i ustave ide na njihove letve, kao i pri upisu u
+  programu. Kad objekt na toj strani nema letvu, vodostaj se preskoči.
+- Obilazak i prijava osobe koja u goCOP-u nema račun ili čije ime nosi više
+  računa preskoče se i ispišu. Za obilaske osoba treba i zaduženje s
+  branjenim područjem.
+- Kad u mapi nedostaje i jedna fotografija, upis obilazaka i prijava ne kreće;
+  `-bp16-bez-fotografija` ga dopušta. Isto je sa zbirkom `vrijeme_za_list` za
+  obilaske i dnevnike, uz `-bp16-bez-vremena`. Skenovi potpisanih prijava ne
+  prenose se.
 
 Uvoz ugovora o održavanju (radna knjiga iz Excel dodatka Hrvatskih voda,
 program A.02): `gocop -ugovor <datoteka.xlsx>` ispiše izvješće — koje su
