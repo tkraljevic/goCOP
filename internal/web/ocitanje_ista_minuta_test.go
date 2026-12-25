@@ -60,8 +60,9 @@ func TestHandleCreateDrugiVodostajUIstojMinuti(t *testing.T) {
 	ana := &models.User{ID: uuid.New(), FullName: "Ana Anić", IsGlobalAdmin: true}
 	prava := func(u *models.User) *models.UserPermissions { return models.NewUserPermissions(*u) }
 
-	danas := time.Now().In(models.Zagreb)
-	sat7 := time.Date(danas.Year(), danas.Month(), danas.Day(), 7, 0, 0, 0, models.Zagreb)
+	// jučer: današnjih 7 do 10 h je za testa pokrenutog noću u budućnosti
+	jucer := time.Now().In(models.Zagreb).AddDate(0, 0, -1)
+	sat7 := time.Date(jucer.Year(), jucer.Month(), jucer.Day(), 7, 0, 0, 0, models.Zagreb)
 	sat8 := sat7.Add(time.Hour)
 	sat9 := sat7.Add(2 * time.Hour)
 	sat10 := sat7.Add(3 * time.Hour)
