@@ -3,11 +3,11 @@ package bp16
 import (
 	"context"
 	"database/sql"
-	"fmt"
+	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"gocop/internal/db"
 	"gocop/internal/ledger"
@@ -70,143 +70,136 @@ func (p *primjerica) letva(t *testing.T) string {
 	return letva
 }
 
-// Odluke (8. 10. 2026.), pitanje 21: uvoz iz BP16 prima isti raspon kao
-// ručni upis. Tipfeler u staroj evidenciji (21 500 umjesto 215) ne ulazi,
-// nego se bilježi za stranicu letve. Dorada: zapis s vodostajem izvan
-// raspona otpada cijeli, kao u ručnom upisu, i sa stanjem crpne stanice.
+// Uvoz iz BP16 prima isti raspon kao ručni upis. Tipfeler u staroj
+// evidenciji (21 500 umjesto 215) ne ulazi, nego se bilježi za stranicu
+// letve i ispiše. Stanje i sati iz istog zapisa ostaju. Prije je jedan
+// nemoguć vodostaj odbacio cijeli zapis.
 func TestUvozBP16NeUpisujeVodostajIzvanRaspona(t *testing.T) {
 	p := novaPrimjerica(t)
-	database, readings, deps, dir := p.database, p.readings, p.deps, p.dir
-	writeJSON(t, dir, "vodostaji_na_crpnim_stanicama", []map[string]any{
+	ctx := context.Background()
+	writeJSON(t, p.dir, "vodostaji_na_crpnim_stanicama", []map[string]any{
 		{"id": 10, "crpna_stanica": 1, "datum": "2026-09-04", "vrijeme": "07:00:00", "vodostaj": 215, "napomena": "Očitao Pero Perić."},
 		{"id": 11, "crpna_stanica": 1, "datum": "2026-09-05", "vrijeme": "07:00:00", "vodostaj": 21500, "napomena": "Očitao Pero Perić."},
-		{"id": 12, "crpna_stanica": 1, "datum": "2026-09-06", "vrijeme": "07:00:00", "vodostaj": 21600, "stanje_cs": "kvar"},
+		{"id": 12, "crpna_stanica": 1, "datum": "2026-09-06", "vrijeme": "07:00:00", "vodostaj": 21600, "stanje_cs": "kvar", "ag_1": 7},
 	})
-
-	rep, err := Run(context.Background(), DirSource{Dir: dir}, deps)
-	if err != nil {
-		t.Fatal(err)
+	rep := dvaputUvezi(t, DirSource{Dir: p.dir}, p.deps)
+	if !strings.HasPrefix(rep.Summary(), "pročitano 3, upisano 2, već postojalo 0, nije upisano zbog raspona: vrijednosti 2, cijelih zapisa 1") {
+		t.Fatalf("sažetak: %s", rep.Summary())
 	}
-	if rep.Fetched != 3 || rep.Inserted != 1 {
-		t.Fatalf("pročitano %d, upisano %d; očekivano 3 i 1 (zapisi s tipfelerom otpadaju)", rep.Fetched, rep.Inserted)
+	if got := redciUpita(t, p.database, `SELECT COALESCE(level_cm, '–') || ' ' || structure_state || ' ' || COALESCE(ag_hours_1, '–') || ' ' || note
+		FROM readings ORDER BY measured_at, level_cm`); !slices.Equal(got, []string{"–  – ", "215  – ", "– KVAR 7 BP16, nije upisano zbog raspona: " +
+		"CS Primjerica (unutarnja strana), 6. 9. 2026. 07:00, vodostaji_na_crpnim_stanicama, zapis 12: 21600 cm"}) {
+		t.Errorf("upisano %q", got)
 	}
-	var izvan, bezVodostaja int
-	if err := database.QueryRow(`SELECT COUNT(*) FROM readings WHERE level_cm > 3000`).Scan(&izvan); err != nil {
-		t.Fatal(err)
-	}
-	if err := database.QueryRow(`SELECT COUNT(*) FROM readings WHERE structure_state = ?`,
-		models.StructureStateFault).Scan(&bezVodostaja); err != nil {
-		t.Fatal(err)
-	}
-	if izvan != 0 || bezVodostaja != 0 {
-		t.Errorf("izvan raspona upisano %d, stanje bez vodostaja %d", izvan, bezVodostaja)
-	}
-	s, err := readings.SazetakOdbacenih(context.Background(), p.letva(t))
+	s, err := p.readings.SazetakOdbacenih(ctx, p.letva(t))
 	if err != nil || s == nil || s.Broj != 2 || s.Zadnja.Opis != "21600 cm" || s.IzvorLabel() != "evidencija VGI Baranja" {
 		t.Errorf("sažetak: %+v, %v", s, err)
 	}
 
-	// zapis koji nije upisan uvoz ne preskače kao već uvezen: kad se u
-	// evidenciji ispravi, sljedeći ga uvoz upiše
-	writeJSON(t, dir, "vodostaji_na_crpnim_stanicama", []map[string]any{
-		{"id": 11, "crpna_stanica": 1, "datum": "2026-09-05", "vrijeme": "07:00:00", "vodostaj": 216, "napomena": "Očitao Pero Perić."},
-	})
-	rep, err = Run(context.Background(), DirSource{Dir: dir}, deps)
-	if err != nil || rep.Inserted != 1 || rep.Skipped != 0 {
-		t.Errorf("ispravljeni zapis: upisano %d, preskočeno %d, %v", rep.Inserted, rep.Skipped, err)
-	}
-}
-
-// Dorada (Odluke (8. 10. 2026.), pitanje 21): zapis crpne stanice s
-// tipfelerom u vodostaju (21500 umjesto 215) otpada cijeli, sa satima rada
-// agregata, kao u ručnom upisu. Stranica letve broji odbačeni vodostaj s
-// danom i satom zapisa. Kad se zapis u evidenciji BP16 ispravi, sljedeći ga
-// uvoz upiše cijelog: uvoz ga ne preskače kao već uvezen. Prije dorade zapis
-// se upisivao bez vodostaja, a ispravak se više nije mogao uvesti.
-func TestUvozBP16ZapisIzvanRasponaOtpadaSaSatimaAgregata(t *testing.T) {
-	p := novaPrimjerica(t)
-	ctx := context.Background()
-	zapis := map[string]any{"id": 20, "crpna_stanica": 1, "datum": "2026-09-05", "vrijeme": "07:00:00",
-		"vodostaj": 21500, "ag_1": 7, "napomena": "Očitao Pero Perić."}
-	writeJSON(t, p.dir, "vodostaji_na_crpnim_stanicama", []map[string]any{zapis})
-	rep, err := Run(ctx, DirSource{Dir: p.dir}, p.deps)
-	if err != nil || rep.Inserted != 0 || rep.Odbaceno != 1 {
-		t.Fatalf("zapis s tipfelerom: upisano %d, odbačeno %d, %v", rep.Inserted, rep.Odbaceno, err)
-	}
-	var n int
-	if err := p.database.QueryRow(`SELECT COUNT(*) FROM readings`).Scan(&n); err != nil || n != 0 {
-		t.Fatalf("upisano %d očitanja iz zapisa s tipfelerom, %v", n, err)
-	}
-	kad := time.Date(2026, 9, 5, 7, 0, 0, 0, models.Zagreb)
-	s, err := p.readings.SazetakOdbacenih(ctx, p.letva(t))
-	if err != nil || s == nil || s.Broj != 1 || s.Zadnja.Opis != "21500 cm" || !s.Zadnja.Kad.Equal(kad) {
-		t.Fatalf("sažetak: %+v, %v", s, err)
-	}
-
-	// zapis ispravljen u evidenciji BP16: upisuje se cijeli
-	zapis["vodostaj"] = 215
-	writeJSON(t, p.dir, "vodostaji_na_crpnim_stanicama", []map[string]any{zapis})
-	rep, err = Run(ctx, DirSource{Dir: p.dir}, p.deps)
-	if err != nil || rep.Inserted != 1 || rep.Skipped != 0 {
-		t.Fatalf("ispravljeni zapis: upisano %d, preskočeno %d, %v", rep.Inserted, rep.Skipped, err)
-	}
-	var cm, ag int
-	var ocitao string
-	if err := p.database.QueryRow(`SELECT l.level_cm, o.ag_hours_1, o.observer FROM readings o JOIN readings l ON l.preko_objekta = o.structure_id
-		WHERE o.level_cm IS NULL`).Scan(&cm, &ag, &ocitao); err != nil {
-		t.Fatal(err)
-	}
-	if cm != 215 || ag != 7 || ocitao != "Pero Perić" {
-		t.Errorf("ispravljeni zapis: vodostaj %d, %d h agregata, očitao %q", cm, ag, ocitao)
-	}
-}
-
-// Dorada (Odluke (8. 10. 2026.), pitanje 21): pregled uvoza (bez -upisi)
-// kaže isto što uvoz poslije učini. Prije je pregled zapis s tipfelerom
-// brojao kao upisan, a sažetak pravog uvoza ga nije spominjao, pa se
-// pročitano nije zbrajalo. Sažetak sada navodi zapise koji zbog raspona
-// nisu upisani i vrijednosti izvan raspona. Zapis sa satima agregata uz
-// tipfeler otpada cijeli (dorada, Odluke (8. 10. 2026.), pitanje 21).
-func TestUvozBP16PregledIUvozBrojeOdbaceneIzvanRaspona(t *testing.T) {
-	p := novaPrimjerica(t)
-	ctx := context.Background()
+	// zapis koji nije upisan uvoz upiše kad se u evidenciji ispravi, a
+	// ispravak upisanog zapisa ispiše kao razliku
 	writeJSON(t, p.dir, "vodostaji_na_crpnim_stanicama", []map[string]any{
-		{"id": 30, "crpna_stanica": 1, "datum": "2026-09-04", "vrijeme": "07:00:00", "vodostaj": 215, "napomena": "Očitao Pero Perić."},
-		{"id": 31, "crpna_stanica": 1, "datum": "2026-09-05", "vrijeme": "07:00:00", "vodostaj": 21500, "napomena": "Očitao Pero Perić."},
-		{"id": 32, "crpna_stanica": 1, "datum": "2026-09-06", "vrijeme": "07:00:00", "vodostaj": 21600, "ag_1": 3},
+		{"id": 11, "crpna_stanica": 1, "datum": "2026-09-05", "vrijeme": "07:00:00", "vodostaj": 216, "napomena": "Očitao Pero Perić."},
+		{"id": 12, "crpna_stanica": 1, "datum": "2026-09-06", "vrijeme": "07:00:00", "vodostaj": 217, "stanje_cs": "kvar", "ag_1": 7},
 	})
-	const sazetak = "pročitano 3, %s 1, već postojalo 0, nije upisano zbog raspona 2 (vrijednosti izvan raspona 2)"
+	rep = dvaputUvezi(t, DirSource{Dir: p.dir}, p.deps)
+	if rep.Inserted != 1 || rep.Skipped != 1 || len(rep.Razlike) != 1 ||
+		!strings.HasPrefix(rep.Razlike[0], "CS Primjerica, 6. 9. 2026. 07:00: vodostaj BP16 217, goCOP –; napomena BP16 –, goCOP BP16, nije upisano zbog raspona") {
+		t.Errorf("ispravljeni zapisi: %s, %q", rep.Summary(), rep.Razlike)
+	}
+}
 
-	// pregled: objekt CS Primjerica već postoji, ništa se ne upisuje
-	if _, err := Run(ctx, DirSource{Dir: p.dir}, p.deps); err != nil {
+// Jedan nemoguć vodostaj ne odbacuje ostatak zapisa: drugi vodostaj ustave,
+// zapornica, stanje i napomena se upišu. Zapis kojem ne ostane ništa ne
+// upisuje se. Svaki je naveden poimence, a ponovljeni uvoz ne dodaje ništa.
+func TestUvozBP16NemogucVodostajNeOdbacujeZapis(t *testing.T) {
+	_, deps := registarLetvi(t)
+	deps.StvoriObjekte = true
+	for sifra, dan := range map[string]int{"probna-niz": 4, "probna-uzv": 5} {
+		vecUpisano(t, deps, models.Reading{StationID: letvaID(sifra), MeasuredAt: uJutro(dan), LevelCm: cm(141), Source: models.ReadingSourceManual})
+	}
+	src := evidencijaLetvi()
+	src.zbirke["vodostaji_na_crpnim_stanicama"] = raw(
+		`{"id":1,"crpna_stanica":2,"datum":"2025-06-01","vrijeme":"07:00:00","vodostaj":99999,"napomena":"Telemetrija"}`)
+	src.zbirke["vodostaji_na_ustavama"] = raw(
+		`{"id":1,"ustava":1,"datum":"2025-06-01","vrijeme":"07:00:00","vodostaj_uzvodni":-9999,"vodostaj_nizvodni":131,"zapornica":"o"}`,
+		`{"id":2,"ustava":1,"datum":"2025-06-02","vrijeme":"07:00:00","vodostaj_uzvodni":132,"vodostaj_nizvodni":99999}`,
+		`{"id":3,"ustava":1,"datum":"2025-06-03","vrijeme":"07:00:00","vodostaj_uzvodni":-9999,"vodostaj_nizvodni":88888}`,
+		// drugi vodostaj ne ide jer ga letva već ima
+		`{"id":4,"ustava":1,"datum":"2025-06-04","vrijeme":"07:00:00","vodostaj_uzvodni":-9999,"vodostaj_nizvodni":134}`,
+		// letva nemogućeg vodostaja za taj trenutak već ima očitanje
+		`{"id":5,"ustava":1,"datum":"2025-06-05","vrijeme":"07:00:00","vodostaj_uzvodni":-9999,"vodostaj_nizvodni":135}`)
+	src.zbirke["ostali_vodostaji"] = raw(
+		`{"id":1,"vodomjer":2,"datum":"2125-06-01","vrijeme":"07:00:00","vodostaj":310,"napomena":"proba"}`,
+		`{"id":2,"vodomjer":2,"datum":"2025-06-02","vrijeme":"07:00:00","vodostaj":4000,"napomena":"letva pod ledom"}`,
+		`{"id":3,"vodomjer":2,"datum":"2025-06-03","vrijeme":"07:00:00","vodostaj":4001,"napomena":"Telemetrija"}`)
+	rep := dvaputUvezi(t, src, deps)
+	if !strings.HasPrefix(rep.Summary(), "pročitano 9, upisano 4, već postojalo 0, vodostaja za trenutak koji letva već ima 1, "+
+		"nije upisano zbog raspona: vrijednosti 10, cijelih zapisa 4") {
+		t.Fatalf("sažetak: %s", rep.Summary())
+	}
+	const cs, ustave, ostali = "vodostaji_na_crpnim_stanicama", "vodostaji_na_ustavama", "ostali_vodostaji"
+	imena := []string{
+		"CS Vezana (unutarnja strana), 1. 6. 2025. 07:00, " + cs + ", zapis 1: 99999 cm. Zapis se ne upisuje",
+		"Ustava Probna (uzvodno), 1. 6. 2025. 07:00, " + ustave + ", zapis 1: -9999 cm",
+		"Ustava Probna (nizvodno), 2. 6. 2025. 07:00, " + ustave + ", zapis 2: 99999 cm",
+		"Ustava Probna (uzvodno), 3. 6. 2025. 07:00, " + ustave + ", zapis 3: -9999 cm; " +
+			"Ustava Probna (nizvodno), 3. 6. 2025. 07:00, " + ustave + ", zapis 3: 88888 cm. Zapis se ne upisuje",
+		"Ustava Probna (uzvodno), 4. 6. 2025. 07:00, " + ustave + ", zapis 4: -9999 cm",
+		"Ustava Probna (uzvodno), 5. 6. 2025. 07:00, " + ustave + ", zapis 5: -9999 cm",
+		"Dunav - Budapest (HU), 1. 6. 2125. 07:00, " + ostali + ", zapis 1: nemoguće vrijeme. Zapis se ne upisuje",
+		"Dunav - Budapest (HU), 2. 6. 2025. 07:00, " + ostali + ", zapis 2: 4000 cm",
+		"Dunav - Budapest (HU), 3. 6. 2025. 07:00, " + ostali + ", zapis 3: 4001 cm. Zapis se ne upisuje",
+	}
+	if !slices.Equal(rep.IzvanRasponaZapisi, imena) {
+		t.Errorf("izvan raspona:\n%s", strings.Join(rep.IzvanRasponaZapisi, "\n"))
+	}
+	for _, ime := range imena {
+		if !imaRedak(rep.Ispis(), "Nije upisano zbog raspona: "+ime) {
+			t.Errorf("u ispisu nema %q", ime)
+		}
+	}
+	for sifra, ocekivano := range map[string]string{
+		"vezana-rucno": "", "probna-uzv": "5. 6. 141, 2. 6. 132", "probna-niz": "5. 6. 135, 4. 6. 141, 1. 6. 131", "budapest": "2. 6. –"} {
+		var ima []string
+		for _, rd := range ocitanjaLetve(t, deps, sifra) {
+			ima = append(ima, rd.MeasuredAt.In(models.Zagreb).Format("2. 1. ")+iliCrtica(tekstBroja(rd.LevelCm)))
+		}
+		if got := strings.Join(ima, ", "); got != ocekivano {
+			t.Errorf("letva %s: %s, očekivano %s", sifra, got, ocekivano)
+		}
+	}
+	if r := redakLetve(t, rep, "Ustava Probna (uzvodno)"); r.Procitano != 5 || r.Novo.Broj != 1 || *r.Najmanje != 132 {
+		t.Errorf("redak tablice: %+v", r)
+	}
+	if rep := dvaputUvezi(t, src, deps); rep.Inserted != 0 || rep.Skipped != 4 || len(rep.Razlike) != 0 || len(rep.IzvanRasponaZapisi) != 5 {
+		t.Errorf("ponovljeni uvoz: %s, %q, %q", rep.Summary(), rep.Razlike, rep.IzvanRasponaZapisi)
+	}
+
+	// neupisan zapis uređaja upiše se kad se u evidenciji ispravi: naš
+	// zapis o odbačenom ne znači da je kriv i ispravljeni vodostaj
+	src.zbirke["ostali_vodostaji"] = raw(`{"id":3,"vodomjer":2,"datum":"2025-06-03","vrijeme":"07:00:00","vodostaj":401,"napomena":"Telemetrija"}`)
+	if rep := dvaputUvezi(t, src, deps); rep.Inserted != 1 || rep.Krivo != 0 {
+		t.Errorf("ispravljeni zapis uređaja: %s", rep.Summary())
+	}
+}
+
+// Kad se zapis o odbačenoj vrijednosti ne može upisati, uvoz staje prije
+// upisa očitanja: poslije ga više ne bi dopunio.
+func TestUvozBP16OdbacenoSeNeMozeZapisati(t *testing.T) {
+	baza, deps := registarLetvi(t)
+	if _, err := baza.Exec(`CREATE TRIGGER smeta BEFORE INSERT ON odbacena_ocitanja BEGIN SELECT RAISE(ABORT, 'proba'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.database.Exec(`DELETE FROM readings`); err != nil {
-		t.Fatal(err)
+	src := probniIzvor{zbirke: map[string][]json.RawMessage{
+		"crpne_stanice": raw(`{"id":1,"naziv":"CS Vezana","status":"published"}`),
+		"vodostaji_na_crpnim_stanicama": raw(
+			`{"id":1,"crpna_stanica":1,"datum":"2025-06-01","vrijeme":"07:00:00","vodostaj":-9999,"stanje_cs":"kvar"}`),
+	}}
+	if rep, err := Run(context.Background(), src, deps); err == nil || rep.Inserted != 0 {
+		t.Errorf("uvoz bez zapisa o odbačenom: %s, %v", rep.Summary(), err)
 	}
-	pregled := p.deps
-	pregled.DryRun = true
-	rep, err := Run(ctx, DirSource{Dir: p.dir}, pregled)
-	if err != nil || rep.Inserted != 1 || rep.Odbaceno != 2 || rep.IzvanRaspona != 2 {
-		t.Fatalf("pregled: %+v, %v", rep, err)
-	}
-	if !strings.HasPrefix(rep.Summary(), fmt.Sprintf(sazetak, "za upis")) {
-		t.Errorf("sažetak pregleda: %s", rep.Summary())
-	}
-	var n int
-	if err := p.database.QueryRow(`SELECT COUNT(*) FROM readings`).Scan(&n); err != nil || n != 0 {
-		t.Fatalf("pregled je upisao %d očitanja, %v", n, err)
-	}
-
-	rep, err = Run(ctx, DirSource{Dir: p.dir}, p.deps)
-	if err != nil || rep.Inserted != 1 || rep.Odbaceno != 2 || rep.IzvanRaspona != 2 {
-		t.Fatalf("uvoz: %+v, %v", rep, err)
-	}
-	if !strings.HasPrefix(rep.Summary(), fmt.Sprintf(sazetak, "upisano")) {
-		t.Errorf("sažetak uvoza: %s", rep.Summary())
-	}
-	// uvoz bez ičega izvan raspona sažetak ne produljuje
-	if s := (Report{Fetched: 1, Inserted: 1}).Summary(); s != "pročitano 1, upisano 1, već postojalo 0" {
-		t.Errorf("sažetak bez odbačenih: %s", s)
+	if n := redciUpita(t, baza, `SELECT COUNT(*) FROM readings`); n[0] != "0" {
+		t.Errorf("upisano %s očitanja", n[0])
 	}
 }

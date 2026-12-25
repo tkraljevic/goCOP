@@ -33,6 +33,14 @@ func (u *uvozOcitanja) krivoNaLetvi(letva string, rd *models.Reading, ranija []m
 	return odbaceno[rd.MeasuredAt.Unix()], err
 }
 
+// krivVodostaj javlja da zapis o odbačenom znači kriv vodostaj uređaja.
+// Nemoguća vrijednost iz same evidencije BP16 to ne znači: kad se ondje
+// ispravi, treba se upisati.
+func krivVodostaj(z models.OdbacenaVrijednost) bool {
+	izEvidencije := z.Izvor == models.ReadingOriginBP16 && (z.Polje == models.PoljeVodostaj || z.Polje == models.PoljeKota)
+	return slices.Contains(krivaPolja, z.Polje) && !izEvidencije
+}
+
 // odbacenoNaLetvi su trenuci za koje je vodostaj letve odbačen kao kriv.
 // Čitaju se jednom po letvi.
 func (u *uvozOcitanja) odbacenoNaLetvi(letva string) (map[int64]bool, error) {
@@ -45,7 +53,7 @@ func (u *uvozOcitanja) odbacenoNaLetvi(letva string) (map[int64]bool, error) {
 	}
 	trenuci := map[int64]bool{}
 	for _, z := range zapisi {
-		if slices.Contains(krivaPolja, z.Polje) {
+		if krivVodostaj(z) {
 			trenuci[z.Kad.Unix()] = true
 		}
 	}
