@@ -31,7 +31,8 @@ var primjeneAkata = map[string]primjena{
 // zadnja verzija u knjizi, i to samo kad je v ta zadnja: starija verzija
 // koja stigne zaobilazno ne vraća površinu unatrag. Iznimke su akt
 // (aktNaPovrsini), dnevnik (dnevnikNaPovrsini), upis, list i dežurstvo
-// ovjerenog dnevnika (dijeteDnevnikaZaPovrsinu) i opoziv
+// ovjerenog dnevnika (dijeteDnevnikaZaPovrsinu; list se slaže iz svih svojih
+// verzija) i opoziv
 // (opozivZaPovrsinu). Verzija koja u sadržaju nosi drugu oznaku zapisa ne
 // broji se (istaOznaka).
 func verzijaZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Version) (ledger.Version, bool, error) {
