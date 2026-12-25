@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+
+	"gocop/internal/ledger"
 )
 
 // nsGoCOP je prostor imena za determinističke identifikatore seeda.
@@ -57,7 +59,7 @@ func oznakaLetveZauzeta(ctx context.Context, q Execer, oznaka, sifra string) (bo
 	}
 	var sadrzaj string
 	err := q.QueryRowContext(ctx, `SELECT payload FROM record_versions WHERE entity = 'stations' AND entity_id = ?
-		ORDER BY version_id DESC LIMIT 1`, oznaka).Scan(&sadrzaj)
+		AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id DESC LIMIT 1`, oznaka).Scan(&sadrzaj)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -72,6 +74,11 @@ func oznakaLetveZauzeta(ctx context.Context, q Execer, oznaka, sifra string) (bo
 	}
 	return letva.Code != sifra, nil
 }
+
+// SifraVerzijeLetve je izraz za šifru letve iz sadržaja verzije u knjizi;
+// NULL kad sadržaj nije JSON ili šifre nema. Kazalo idx_versions_sifra_letve
+// vrijedi samo za upit koji ima baš ovaj izraz i entity = 'stations'.
+const SifraVerzijeLetve = `CASE WHEN json_valid(payload) THEN json_extract(payload, '$.code') END`
 
 // LetvaPoPovijestiSifara traži letvu na površini po šifri iz zadnje verzije
 // letve pod oznakom id. Kad letve s tom šifrom nema, šifra je promijenjena
@@ -99,8 +106,8 @@ func LetvaPoPovijestiSifara(ctx context.Context, q Execer, id string) (string, e
 // novija od verzije nakon, i oznaku te verzije; prazno kad takve verzije nema
 // ili ne nosi šifru
 func zadnjaSifraLetve(ctx context.Context, q Execer, oznaka, nakon string) (sifra, verzija string, err error) {
-	err = q.QueryRowContext(ctx, `SELECT COALESCE(CASE WHEN json_valid(payload) THEN json_extract(payload, '$.code') END, ''), version_id
-		FROM record_versions WHERE entity = 'stations' AND entity_id = ? AND version_id > ? ORDER BY version_id DESC LIMIT 1`,
+	err = q.QueryRowContext(ctx, `SELECT COALESCE(`+SifraVerzijeLetve+`, ''), version_id
+		FROM record_versions WHERE entity = 'stations' AND entity_id = ? AND version_id > ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id DESC LIMIT 1`,
 		oznaka, nakon).Scan(&sifra, &verzija)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", nil

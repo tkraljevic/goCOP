@@ -335,7 +335,7 @@ func zadnjaVerzijaTx(ctx context.Context, tx *sql.Tx, entity, id string) (*ledge
 	var archived int
 	var payload string
 	err := tx.QueryRowContext(ctx, `SELECT version_id, node_id, supersedes, archived, payload, created_at, schema_version, channel
-		FROM record_versions WHERE entity = ? AND entity_id = ? ORDER BY version_id DESC LIMIT 1`, entity, id).
+		FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id DESC LIMIT 1`, entity, id).
 		Scan(&v.VersionID, &v.NodeID, &v.Supersedes, &archived, &payload, &v.CreatedAt, &v.SchemaVersion, &v.Channel)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ledger.ErrNoVersion

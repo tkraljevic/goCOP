@@ -219,10 +219,16 @@ type Service struct {
 	// dva računala s valjanim članstvom pod istim imenom, već zapisana u
 	// dnevnik (javiSukob)
 	javljenSukob sync.Map
+	// javljeniNecitljivi su redovi tablica s nečitljivim vremenom koji su već
+	// u dnevniku (javiNecitljiv)
+	javljeniNecitljivi sync.Map
 	// neispravne su version_id verzija iz vlastite knjige koje razmjena ne
 	// šalje (zaSlanje); broj se vidi na ploči. Primljene neispravne su u
 	// preskocene.
 	neispravne sync.Map
+	// necitljivih je koliko knjiga ima verzija s nečitljivim vremenom
+	// nastanka (pripremiNecitljive)
+	necitljivih atomic.Int64
 	// preskocene su primljene neispravne verzije (ledger.Ispravna) koje su
 	// već zapisane u dnevnik (preskociNeispravne); na ploči se ne broje.
 	// Pamti ih se najviše najvisePreskocenih (brojPreskocenih).
@@ -520,9 +526,13 @@ func scanPeer(scanner interface{ Scan(...any) error }) (Peer, error) {
 	var p Peer
 	var addrs string
 	var bootstrap int
-	var lastSeen, lastSync sql.NullTime
-	err := scanner.Scan(&p.NodeID, &p.Name, &p.PublicKey, &addrs, &bootstrap, &lastSeen, &lastSync, &p.LastSyncNote, &p.CreatedAt)
-	if err != nil {
+	var lastSeen, lastSync vrijemeCvora
+	upisan := ledger.VrijemeIzBaze{T: &p.CreatedAt}
+	err := scanner.Scan(&p.NodeID, &p.Name, &p.PublicKey, &addrs, &bootstrap, &lastSeen, &lastSync, &p.LastSyncNote, &upisan)
+	if err == nil {
+		err = citljivo(EntityPeers, p.NodeID, upisan)
+	}
+	if err != nil && !errors.As(err, new(*necitljivoVrijeme)) {
 		return p, err
 	}
 	_ = json.Unmarshal([]byte(addrs), &p.Addresses)
@@ -530,15 +540,32 @@ func scanPeer(scanner interface{ Scan(...any) error }) (Peer, error) {
 	// pokazuje, ne zove i ne prenosi dalje
 	p.Addresses = bezTailscalea(p.Addresses)
 	p.IsBootstrap = bootstrap != 0
-	if lastSeen.Valid {
-		t := lastSeen.Time
-		p.LastSeen = &t
-	}
-	if lastSync.Valid {
-		t := lastSync.Time
-		p.LastSync = &t
-	}
+	p.LastSeen, p.LastSync = lastSeen.kad, lastSync.kad
 	return p, nil
+}
+
+// vrijemeCvora je neobavezno vrijeme iz zapisa čvora. Služi
+// samo za prikaz, pa se vrijeme koje se ne da pročitati uzima kao da ga nema.
+type vrijemeCvora struct{ kad *time.Time }
+
+// Scan je sql.Scanner
+func (v *vrijemeCvora) Scan(vrijednost any) error {
+	v.kad = nil
+	if vrijednost == nil {
+		return nil
+	}
+	var kad time.Time
+	citanje := ledger.VrijemeIzBaze{T: &kad}
+	if err := citanje.Scan(vrijednost); err != nil {
+		return err
+	}
+	switch err := citljivo(EntityPeers, "", citanje); {
+	case err == nil:
+		v.kad = &kad
+	case !errors.As(err, new(*necitljivoVrijeme)):
+		return err
+	}
+	return nil
 }
 
 // SavePeer upisuje ili osvježava poznati čvor i ostavlja verziju u knjizi

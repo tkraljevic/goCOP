@@ -310,14 +310,14 @@ func dodijeliBrojAkta(ctx context.Context, tx *sql.Tx, a *models.Akt) error {
 // kod znači drugu ovjeru; kasnija verzija iste ovjere (npr. poništenje)
 // nosi isti kod. Na površini stoji jedna ovjera (aktNaPovrsini), a obje
 // ostaju valjane i potpisane (Odluke (8. 10. 2026.), pitanje 4).
-const drugeOvjereAkata = `SELECT v.version_id, v.entity_id, v.payload FROM record_versions v JOIN akti p ON p.id = v.entity_id
+var drugeOvjereAkata = `SELECT v.version_id, v.entity_id, v.payload FROM record_versions v JOIN akti p ON p.id = v.entity_id
 	WHERE v.entity = '` + EntityAkti + `' AND json_extract(v.payload, '$.status') = '` + models.AktOvjeren + `'
-		AND COALESCE(json_extract(v.payload, '$.ovjera_kod'), '') <> p.ovjera_kod`
+		AND COALESCE(json_extract(v.payload, '$.ovjera_kod'), '') <> p.ovjera_kod AND ` + ledger.UvjetVremena("v.created_at")
 
 // aktiIsteOznakeUpit: druge ovjere i oznake u sukobu slažu se jednom
 // (MATERIALIZED, GROUP BY), a ne posebno za svaki akt, pa vrijeme raste s
 // brojem akata i verzija u knjizi, a ne s njihovim umnoškom
-const aktiIsteOznakeUpit = `WITH druge AS MATERIALIZED (SELECT d.entity_id, json_extract(d.payload, '$.sektor') AS sektor,
+var aktiIsteOznakeUpit = `WITH druge AS MATERIALIZED (SELECT d.entity_id, json_extract(d.payload, '$.sektor') AS sektor,
 		json_extract(d.payload, '$.godina') AS godina, json_extract(d.payload, '$.broj') AS broj FROM (` + drugeOvjereAkata + `) d),
 	oznake AS MATERIALIZED (SELECT sektor, godina, broj FROM akti WHERE broj > 0 GROUP BY sektor, godina, broj HAVING COUNT(*) > 1
 		UNION SELECT sektor, godina, broj FROM druge)
@@ -486,7 +486,7 @@ func (r *AktiRepository) ListAkti(ctx context.Context, f FiltarAkata) ([]models.
 		// kod ovjere nalazi akt i po drugoj ovjeri, koja je samo u knjizi
 		// verzija (drugeOvjereAkata)
 		where = append(where, "(station_name LIKE ? OR dionice LIKE ? OR napomena LIKE ? OR ovjerio LIKE ? OR izradio LIKE ? OR ovjera_kod LIKE ?"+
-			" OR id IN (SELECT entity_id FROM record_versions WHERE entity = '"+EntityAkti+"' AND json_extract(payload, '$.ovjera_kod') LIKE ?))")
+			" OR id IN (SELECT entity_id FROM record_versions WHERE entity = '"+EntityAkti+"' AND json_extract(payload, '$.ovjera_kod') LIKE ? AND "+ledger.UvjetVremena("created_at")+"))")
 		args = append(args, like, like, like, like, like, like, like)
 	}
 	q := `SELECT ` + aktColumns + ` FROM akti WHERE ` + strings.Join(where, " AND ") + ` ORDER BY vrijedi DESC, created_at DESC`
@@ -1149,7 +1149,7 @@ func (r *AktiRepository) PopuniOtiskeRacunaPoste(ctx context.Context, otisak fun
 // sazetakVrijediOd je vrijeme najstarije verzije računa u knjizi koja nosi
 // zadani sažetak lozinke; ok=false kad takve verzije nema
 func (r *AktiRepository) sazetakVrijediOd(ctx context.Context, userID, sazetak string) (time.Time, bool, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT payload, created_at FROM record_versions WHERE entity = ? AND entity_id = ?`, EntityUsers, userID)
+	rows, err := r.db.QueryContext(ctx, `SELECT payload, created_at FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at"), EntityUsers, userID)
 	if err != nil {
 		return time.Time{}, false, err
 	}

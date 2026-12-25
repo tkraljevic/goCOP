@@ -322,7 +322,7 @@ func opisOdluke(ctx context.Context, tx *sql.Tx, p razmjena.PotvrdaPrava) string
 func verzijeZapisaTx(ctx context.Context, tx *sql.Tx, entitet, id string) ([]ledger.Version, error) {
 	var out []ledger.Version
 	err := citajRedove(ctx, tx, `SELECT version_id, node_id, supersedes, archived, payload, created_at, schema_version, channel
-		FROM record_versions WHERE entity = ? AND entity_id = ? ORDER BY version_id`, []any{entitet, id}, func(rows *sql.Rows) error {
+		FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+` ORDER BY version_id`, []any{entitet, id}, func(rows *sql.Rows) error {
 		v := ledger.Version{Entity: entitet, EntityID: id}
 		var sadrzaj string
 		err := rows.Scan(&v.VersionID, &v.NodeID, &v.Supersedes, &v.Archived, &sadrzaj, &v.CreatedAt, &v.SchemaVersion, &v.Channel)
@@ -335,10 +335,15 @@ func verzijeZapisaTx(ctx context.Context, tx *sql.Tx, entitet, id string) ([]led
 	return out, err
 }
 
+// citacRedaka je baza ili transakcija iz koje se čitaju retci
+type citacRedaka interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
 // citajRedove čita retke upita i svaki predaje funkciji red, dok ne javi
 // grešku
-func citajRedove(ctx context.Context, tx *sql.Tx, upit string, args []any, red func(*sql.Rows) error) error {
-	rows, err := tx.QueryContext(ctx, upit, args...)
+func citajRedove(ctx context.Context, q citacRedaka, upit string, args []any, red func(*sql.Rows) error) error {
+	rows, err := q.QueryContext(ctx, upit, args...)
 	if err != nil {
 		return err
 	}

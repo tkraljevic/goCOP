@@ -22,9 +22,9 @@ func dionicaObrisana(ctx context.Context, tx *sql.Tx, code, versionID string) (b
 	var obrisana bool
 	err := tx.QueryRowContext(ctx, `SELECT
 		EXISTS (SELECT 1 FROM record_versions
-			WHERE entity = ? AND entity_id = ? AND archived = 1 AND version_id > ?)
+			WHERE entity = ? AND entity_id = ? AND archived = 1 AND version_id > ? AND `+ledger.UvjetVremena("created_at")+`)
 		OR (NOT EXISTS (SELECT 1 FROM sections WHERE code = ?)
-			AND COALESCE((SELECT archived FROM record_versions WHERE entity = ? AND entity_id = ?
+			AND COALESCE((SELECT archived FROM record_versions WHERE entity = ? AND entity_id = ? AND `+ledger.UvjetVremena("created_at")+`
 				ORDER BY version_id DESC LIMIT 1), 0) = 1)`,
 		EntitySections, code, versionID, code, EntitySections, code).Scan(&obrisana)
 	return obrisana, err

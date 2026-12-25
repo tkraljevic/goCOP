@@ -348,13 +348,14 @@ func (r *Recorder) Novosti() []Novost {
 // schema_version > 1 stoji doslovno: SQLite djelomični indeks
 // idx_versions_shema uzima samo kad uvjet upita doslovno slijedi iz uvjeta
 // indeksa. Kandidate poznatog entiteta daje taj indeks, a zadnju verziju
-// svakoga idx_versions_entity.
-const (
-	zapisaNepoznatog  = `SELECT COUNT(DISTINCT entity_id) FROM record_versions WHERE entity = ?`
+// svakoga idx_versions_entity. Verzije s nečitljivim vremenom ne broje se
+// (UvjetVremena).
+var (
+	zapisaNepoznatog  = `SELECT COUNT(DISTINCT entity_id) FROM record_versions WHERE entity = ? AND NOT ` + izvanGodina
 	zapisaNovijeSheme = `SELECT COUNT(*) FROM (SELECT DISTINCT entity_id FROM record_versions
 		WHERE entity = ?1 AND schema_version > 1 AND schema_version > ?2) k
 		WHERE (SELECT g.schema_version > ?2 AND g.archived = 0 FROM record_versions g
-			WHERE g.entity = ?1 AND g.entity_id = k.entity_id ORDER BY g.version_id DESC LIMIT 1)`
+			WHERE g.entity = ?1 AND g.entity_id = k.entity_id AND ` + UvjetVremena("g.created_at") + ` ORDER BY g.version_id DESC LIMIT 1)`
 )
 
 // CekaNadogradnju broji zapise u knjizi koje ovaj program ne razumije do
@@ -391,7 +392,7 @@ func upitCekanja(n Novost) (string, []any) {
 // djelomičnom indeksu, pa je brzo) i entitete kojih program nema.
 func (r *Recorder) UcitajNovosti(ctx context.Context) error {
 	rows, err := r.db.QueryContext(ctx, `SELECT entity, schema_version, COUNT(*) FROM record_versions
-		WHERE schema_version > 1 GROUP BY entity, schema_version`)
+		WHERE schema_version > 1 AND NOT `+izvanGodina+` GROUP BY entity, schema_version`)
 	if err != nil {
 		return err
 	}

@@ -7,6 +7,7 @@ package peers
 // razmjene idu samo kvarovi koji se sami ne poprave (KvaroviRazmjene).
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"errors"
@@ -49,6 +50,7 @@ const (
 	RazlogNepoznatZapis     = "nepoznat-zapis"
 	RazlogNovijaShema       = "novija-shema"
 	RazlogKrivPotpis        = "kriv-potpis"
+	RazlogVrijemeIzvan      = "vrijeme-izvan" // vrijeme nastanka se ne da upisati ni pročitati
 	RazlogPrevelikaPoruka   = "prevelika-poruka"
 	cuvajOdbijenoDana       = 30
 	kvaroviOdbijenogUnatrag = 24 * time.Hour
@@ -72,14 +74,21 @@ func (s *Service) zabiljeziOdbijeno(ctx context.Context, vrsta, put, razlog, rac
 // krivim potpisom iz jedne poruke)
 func (s *Service) zabiljeziOdbijenoBroj(ctx context.Context, vrsta, put, razlog, racunalo string, broj int) {
 	sada := time.Now().UTC()
+	if err := s.dodajOdbijeno(ctx, vrsta, put, razlog, racunalo, broj, sada); err != nil {
+		log.Printf("razmjena: zapis odbijenog nije spremljen: %v", err)
+	}
+}
+
+// dodajOdbijeno doda broj događaja u zbroj dana kad je bio zadnji
+func (s *Service) dodajOdbijeno(ctx context.Context, vrsta, put, razlog, racunalo string, broj int, zadnje time.Time) error {
 	if _, err := s.db.ExecContext(ctx, `INSERT INTO razmjena_odbijeno (dan, vrsta, put, razlog, racunalo, broj, zadnje)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (dan, vrsta, put, razlog, racunalo) DO UPDATE SET broj = broj + excluded.broj, zadnje = excluded.zadnje`,
-		sada.Format(time.DateOnly), vrsta, put, razlog, racunalo, broj, sada); err != nil {
-		log.Printf("razmjena: zapis odbijenog nije spremljen: %v", err)
-		return
+		zadnje.Format(time.DateOnly), vrsta, put, razlog, racunalo, broj, zadnje); err != nil {
+		return err
 	}
-	s.ocistiOdbijeno(ctx, sada)
+	s.ocistiOdbijeno(ctx, zadnje)
+	return nil
 }
 
 // ocistiOdbijeno briše retke starije od 30 dana, najviše jednom na dan
@@ -222,22 +231,47 @@ func (s *Service) novost(n ledger.Novost, program string) {
 
 // Odbijeno je zapis zadnjih dana, od najnovijeg dana, u danu od najčešćeg
 func (s *Service) Odbijeno(ctx context.Context, dana int) ([]ZapisOdbijenog, error) {
-	od := time.Now().UTC().AddDate(0, 0, 1-dana).Format(time.DateOnly)
+	sada := time.Now().UTC()
+	od := sada.AddDate(0, 0, 1-dana).Format(time.DateOnly)
 	rows, err := s.db.QueryContext(ctx, `SELECT dan, vrsta, put, razlog, racunalo, broj, zadnje
-		FROM razmjena_odbijeno WHERE dan >= ? ORDER BY dan DESC, broj DESC, vrsta, razlog, racunalo`, od)
+		FROM razmjena_odbijeno WHERE dan >= ?`, od)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []ZapisOdbijenog
-	for rows.Next() {
+	for err == nil && rows.Next() {
 		var z ZapisOdbijenog
-		if err := rows.Scan(&z.Dan, &z.Vrsta, &z.Put, &z.Razlog, &z.Racunalo, &z.Broj, &z.Zadnje); err != nil {
-			return nil, err
-		}
+		err = rows.Scan(&z.Dan, &z.Vrsta, &z.Put, &z.Razlog, &z.Racunalo, &z.Broj, &z.Zadnje)
 		out = append(out, z)
 	}
-	return out, rows.Err()
+	if err := errors.Join(err, rows.Err()); err != nil {
+		return nil, err
+	}
+	if n := int(s.necitljivih.Load()); n > 0 {
+		out = uzZapis(out, ZapisOdbijenog{sada.Format(time.DateOnly), VrstaVerzija, "", RazlogVrijemeIzvan, "", n, sada}, od)
+	}
+	slices.SortFunc(out, func(a, b ZapisOdbijenog) int {
+		return cmp.Or(cmp.Compare(b.Dan, a.Dan), cmp.Compare(b.Broj, a.Broj), cmp.Compare(a.Vrsta, b.Vrsta),
+			cmp.Compare(a.Razlog, b.Razlog), cmp.Compare(a.Racunalo, b.Racunalo))
+	})
+	return out, nil
+}
+
+// uzZapis zapisima iz baze doda z, koji nije u bazi, kad je od dana od dalje:
+// u redak istog dana, vrste, puta, razloga i računala, ili kao svoj redak
+func uzZapis(zapisi []ZapisOdbijenog, z ZapisOdbijenog, od string) []ZapisOdbijenog {
+	i := slices.IndexFunc(zapisi, func(x ZapisOdbijenog) bool {
+		return x.Dan == z.Dan && x.Vrsta == z.Vrsta && x.Put == z.Put && x.Razlog == z.Razlog && x.Racunalo == z.Racunalo
+	})
+	switch {
+	case i >= 0:
+		zapisi[i].Broj += z.Broj
+		zapisi[i].Zadnje = z.Zadnje
+	case z.Dan >= od:
+		zapisi = append(zapisi, z)
+	}
+	return zapisi
 }
 
 // KvaroviRazmjene su upozorenja za pločicu razmjene o kvarovima koji se

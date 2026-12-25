@@ -1,0 +1,98 @@
+package repository
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"maps"
+	"slices"
+
+	"gocop/internal/ledger"
+	"gocop/internal/models"
+)
+
+// Sažimanje i verzije koje ne idu na površinu. Na površini stoji zadnja
+// ispravna verzija zapisa (istaOznaka), a sažimanje bi je obrisalo kad je
+// iza nje neispravna: u knjizi bi ostala samo neispravna, pa novi čvor zapis
+// ne bi imao. Isto vrijedi za akt, dnevnik i druge zapise kojima površina
+// ovisi i o starijim verzijama (pravilaSazimanja): neispravna bi zauzela
+// mjesto zadnje verzije koju pravilo čuva. Povijest takvog zapisa zato
+// ostaje cijela.
+
+// verzijeZaProvjeruUpit čita verzije o kojima ovisi smije li se zapis
+// sažeti: za entitete iz pravilaSazimanja sve, a za ostale zadnju. Zapis s
+// jednom verzijom izostaje, jer mu sažimanje nema što obrisati.
+const verzijeZaProvjeruUpit = `SELECT v.entity, v.entity_id, v.version_id, v.node_id, v.archived, v.payload
+	FROM (SELECT entity, entity_id FROM record_versions GROUP BY entity, entity_id HAVING COUNT(*) > 1) z
+	JOIN record_versions v ON v.entity = z.entity AND v.entity_id = z.entity_id
+	WHERE v.entity IN (`
+
+// zapisiSNeispravnima su oznake zapisa koji zbog verzija koje ne idu na
+// površinu ostaju u knjizi cijeli
+func zapisiSNeispravnima(ctx context.Context, db *sql.DB) ([]string, error) {
+	var sPravilom []string
+	for _, p := range pravilaSazimanja {
+		sPravilom = append(sPravilom, p.Entity)
+	}
+	rows, err := db.QueryContext(ctx, verzijeZaProvjeruUpit+popisSQL(sPravilom)+`)
+		OR v.version_id = (SELECT c.version_id FROM record_versions c
+			WHERE c.entity = z.entity AND c.entity_id = z.entity_id AND `+ledger.UvjetVremena("c.created_at")+`
+			ORDER BY c.version_id DESC LIMIT 1)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	oznake := map[string]bool{}
+	for err == nil && rows.Next() {
+		var v ledger.Version
+		var sadrzaj string
+		err = rows.Scan(&v.Entity, &v.EntityID, &v.VersionID, &v.NodeID, &v.Archived, &sadrzaj)
+		v.Payload = json.RawMessage(sadrzaj)
+		if err == nil && !ispravnaZaPovrsinu(v) {
+			oznake[v.EntityID] = true
+		}
+	}
+	if err == nil {
+		err = rows.Err()
+	}
+	return slices.Collect(maps.Keys(oznake)), err
+}
+
+// imaIspravnu javlja ima li među verzijama u knjizi koje ispunjavaju uvjet
+// ijedna koja ide na površinu (ispravnaZaPovrsinu)
+func imaIspravnu(ctx context.Context, q citacRedaka, uvjet string, args ...any) (ima bool, err error) {
+	err = citajRedove(ctx, q, `SELECT entity, entity_id, version_id, node_id, archived, payload FROM record_versions
+		WHERE `+uvjet+` AND `+ledger.UvjetVremena("created_at"), args, func(rows *sql.Rows) error {
+		var v ledger.Version
+		var sadrzaj string
+		err := rows.Scan(&v.Entity, &v.EntityID, &v.VersionID, &v.NodeID, &v.Archived, &sadrzaj)
+		v.Payload = json.RawMessage(sadrzaj)
+		ima = ima || err == nil && ispravnaZaPovrsinu(v)
+		return err
+	})
+	return ima, err
+}
+
+// ZadnjaZaPovrsinu javlja je li v zadnja verzija svog zapisa koja ide na
+// površinu. Bez nje novi čvor zapis ne bi imao, i kad iza nje stoji verzija
+// koja na površinu ne ide.
+func ZadnjaZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Version) (bool, error) {
+	povijest, err := rec.History(ctx, v.Entity, v.EntityID)
+	i := slices.IndexFunc(povijest, ispravnaZaPovrsinu)
+	return err == nil && i >= 0 && povijest[i].VersionID == v.VersionID, err
+}
+
+// ispravnaZaPovrsinu je istaOznaka i za dnevni list vodočuvara i njegove
+// izvornike, čije se verzije inače provjeravaju pri slaganju iz povijesti
+// (verzijeListaTx, verzijeIzvornikaTx)
+func ispravnaZaPovrsinu(v ledger.Version) bool {
+	switch {
+	case v.Archived || !oznakeIzPovijesti[v.Entity]:
+		return istaOznaka(v)
+	case v.Entity == EntityVodocuvarski:
+		var l models.VodocuvarskiList
+		return json.Unmarshal(v.Payload, &l) == nil && vremenaIspravna(&l) && listPodOznakom(v.EntityID, l)
+	}
+	var iz models.IzvornikLista
+	return json.Unmarshal(v.Payload, &iz) == nil && vremenaIspravna(&iz) && izvornikPodOznakom(v.EntityID, iz)
+}

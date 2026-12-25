@@ -22,7 +22,9 @@ import (
 // praznoj goCOP-ovoj bazi. Da razmjena bazi šalje upravo KorakBrisanja.Upiti,
 // i tim redom, čuva TestIzvediSaljeUpiteKoraka u peers. Očekivano je u
 // testdata/koraci-brisanja.txt, prepisano iz ispisa koda prije N05; u N05
-// koraci su iz peers preselili ovamo i zapis je ostao isti.
+// koraci su iz peers preselili ovamo i zapis je ostao isti. Jedina izmjena
+// poslije: zadnja verzija zadatka bira se samo među verzijama s mogućim
+// vremenom nastanka (ledger.UvjetVremena).
 func TestKoraciBrisanjaStalni(t *testing.T) {
 	ctx := context.Background()
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "gocop.db"))
