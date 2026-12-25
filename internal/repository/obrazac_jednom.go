@@ -1,0 +1,94 @@
+package repository
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+
+	"gocop/internal/ledger"
+	"gocop/internal/models"
+)
+
+// Zapisi iz obrasca s jednokratnom oznakom (models.ZapisIzObrasca). Postoji li
+// zapis već gleda se u istoj transakciji u kojoj se upisuje, pa ni dva
+// istodobna slanja istog obrasca ne upišu dva.
+
+// ErrObrazacUpisan: zapis iz istog obrasca već postoji, ništa nije upisano
+var ErrObrazacUpisan = errors.New("ovaj obrazac je već upisan")
+
+// SavePrometJednom upisuje retke jednog poteza, osim kad potez s istom vezom
+// već postoji
+func (r *MtsRepository) SavePrometJednom(ctx context.Context, veza string, redci []models.Promet) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var ima bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM mts_promet WHERE veza_id = ?)`, veza).Scan(&ima); err != nil {
+		return err
+	}
+	if ima {
+		return ErrObrazacUpisan
+	}
+	if err := r.upisiPromet(ctx, tx, redci); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// oznakaIzObrasca vraća oznaku pod kojom se upisuje zapis iz obrasca. Obrisan
+// zapis ne oživljava, nego ponovno upisan dobije drugu oznaku, izvedenu iz
+// njegove. I ona je stalna, pa isto poslano dvaput ni tada ne upiše dva.
+func oznakaIzObrasca(id string, obrisan func(id string) (bool, error)) (string, error) {
+	for {
+		da, err := obrisan(id)
+		if err != nil || !da {
+			return id, err
+		}
+		id = models.ZapisIzObrasca("poslije-brisanja", "", id).String()
+	}
+}
+
+// CreateJednom upisuje novo očitanje kojem je oznaku dao obrazac, osim kad
+// takvo već postoji. Poslije poziva rd.ID je oznaka upisanog, i kad je upisano
+// ranije.
+func (r *ReadingRepository) CreateJednom(ctx context.Context, rd *models.Reading) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	id, err := oznakaIzObrasca(rd.ID.String(), func(id string) (bool, error) { return zapisObrisan(ctx, tx, EntityReadings, id) })
+	if err != nil {
+		return err
+	}
+	rd.ID = uuid.MustParse(id)
+	postojece, err := getReadingTx(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if postojece != nil {
+		return ErrObrazacUpisan
+	}
+	now := time.Now().UTC()
+	rd.CreatedAt, rd.UpdatedAt = now, now
+	if err := r.upisiNovo(ctx, tx, rd); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// OznakaIzObrasca vraća oznaku pod kojom se nacrt iz obrasca sprema ili je već
+// spremljen
+func (r *PrijavaRepository) OznakaIzObrasca(ctx context.Context, id string) (string, error) {
+	return oznakaIzObrasca(id, func(id string) (bool, error) {
+		v, err := r.rec.Latest(ctx, EntityPrijave, id)
+		if errors.Is(err, ledger.ErrNoVersion) {
+			return false, nil
+		}
+		return err == nil && v.Archived, err
+	})
+}

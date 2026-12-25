@@ -377,7 +377,7 @@ type DanVremena struct {
 func slaziDio(m MjestoVremena, p PlocaVremena, kisa *kisaSlivovaPodaci, sada time.Time) VrijemeDio {
 	d := VrijemeDio{Regija: m.Regija, Drugdje: upozorenjaDrugdje(p.Ostala, sada)}
 	d.Upozorenja, d.UpozorenjaPrazno = upozorenjaDijela(p, m, sada)
-	if !p.UpozorenjaProcitano.IsZero() {
+	if !p.BezUpozorenja && !p.UpozorenjaProcitano.IsZero() {
 		d.Procitano = "pročitano u " + satIliDan(p.UpozorenjaProcitano, sada)
 		if d.Drugdje != nil {
 			d.Drugdje.Izvor = "DHMZ, " + satIliDan(p.UpozorenjaProcitano, sada)
@@ -400,15 +400,15 @@ func slaziDio(m MjestoVremena, p PlocaVremena, kisa *kisaSlivovaPodaci, sada tim
 }
 
 // upozorenjaDijela: upozorenja za županiju mjesta; bez njih potvrda da ih
-// nema (s razdobljem bez upozorenja), a kad DHMZ ne odgovori, crta
-// upozorenja s porukom
+// nema (s razdobljem bez upozorenja). Kad se upozorenja ne daju pročitati, uz
+// ona koja se znaju ide poruka, a ne potvrda.
 func upozorenjaDijela(p PlocaVremena, m MjestoVremena, sada time.Time) ([]UpozorenjeVremena, *PraznaKartica) {
-	if p.BezUpozorenja {
-		return nil, &PraznaKartica{Vrsta: PraznoNedostupno, Tekst: "Upozorenja DHMZ-a trenutačno nisu dostupna."}
-	}
 	var out []UpozorenjeVremena
 	for _, u := range p.Upozorenja {
 		out = append(out, upozorenjeVremena(u, sada))
+	}
+	if p.BezUpozorenja {
+		return out, &PraznaKartica{Vrsta: PraznoNedostupno, Tekst: p.tekstBezUpozorenja(sada)}
 	}
 	if len(out) > 0 {
 		return out, nil

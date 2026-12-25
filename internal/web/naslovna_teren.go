@@ -365,7 +365,7 @@ func karticaDnevnogLista(l *models.VodocuvarskiList, sad time.Time) KarticaNaslo
 		k.Tekst = "Otvoren u " + l.CreatedAt.In(models.Zagreb).Format("15:04") + " · još nije predan"
 	}
 	if l != nil && l.ID != "" {
-		k.Gumbi = append(k.Gumbi, GumbNaslovne{Tekst: "Ispiši list", URL: "/vodocuvar/" + l.ID + "/list", SamoSiroko: true})
+		k.Gumbi = append(k.Gumbi, GumbNaslovne{Tekst: "Ispiši list", URL: "/vodocuvar/" + l.ID + "/list.pdf", SamoSiroko: true})
 	}
 	return k
 }

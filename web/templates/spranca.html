@@ -10,7 +10,7 @@
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>Špranca akata, {{term "sektor"}} {{.SektorID}}</h1>
-    <p class="page-desc">Stalni tekst rješenja i obavijesti: pravna osnova, članak Državnog plana po stadiju, završna rečenica i tekst za obranu od leda.
+    <p class="page-desc">Stalni tekst rješenja i obavijesti: pravna osnova, točka Državnog plana po stadiju, završna rečenica i tekst za obranu od leda.
       Vrijedi za nove nacrte; sastavljeni i ovjereni akti zadržavaju svoj tekst.</p>
   </div>
 </div>
@@ -27,12 +27,12 @@
     <div class="form-group">
       <label class="form-label" for="osnova">Pravna osnova</label>
       <textarea id="osnova" name="osnova" class="form-control" rows="3" {{if not .SmijeUrediti}}readonly{{end}}>{{.Spranca.Osnova}}</textarea>
-      <p class="form-help"><span class="mono">{clanak}</span> se zamjenjuje člankom za stadij akta. Iza osnove program dodaje rečenicu o vodostaju ili prognozi (kod obrane od leda o pojavi leda) i „donosim”.</p>
+      <p class="form-help"><span class="mono">{clanak}</span> se zamjenjuje brojem točke Državnog plana za stadij akta. Iza osnove program dodaje rečenicu o vodostaju ili prognozi (kod obrane od leda o pojavi leda) i „donosim”.</p>
     </div>
   </div>
 
   <div class="list-kartica cop-obrazac-kartica">
-    <h2>Članak Državnog plana po stadiju</h2>
+    <h2>Točka Državnog plana po stadiju</h2>
     <div class="spr-clanci">
       {{range .Stupnjevi}}
       <div class="form-group">
@@ -58,7 +58,7 @@
 
   <div class="list-kartica cop-obrazac-kartica">
     <h2>Obrana od leda</h2>
-    <p class="form-help">Akt o obrani od leda ima isti članak po stadiju, a umjesto rečenice o vodostaju stoji „a vezano na pojavu leda na r. …” s pojavom leda za stadij. U nacrtu se smije ispraviti.</p>
+    <p class="form-help">Akt o obrani od leda navodi istu točku po stadiju, a umjesto rečenice o vodostaju stoji „a vezano na pojavu leda na r. …” s pojavom leda za stadij. U nacrtu se smije ispraviti.</p>
     <div class="spr-clanci">
       {{range .StupnjeviLeda}}
       <div class="form-group">
@@ -81,16 +81,16 @@
   <details class="spr-zadano">
     <summary>
       {{icon "info"}}
-      <span><strong>Zadano prema važećim propisima (provjereno 9/2026)</strong>
-        <small>Zakon o vodama, čl. 130. · Državni plan, XXII.–XXV. · Glavni provedbeni plan, izdanje od 1. 3. 2022.</small></span>
+      <span><strong>Zadano prema važećim propisima (provjereno 12/2026)</strong>
+        <small>Zakon o vodama, čl. 130. · Državni plan, XXII.–XXV. · Glavni provedbeni plan, 1. 3. 2022., s 2. izmjenom od 3. 3. 2025.</small></span>
       {{icon "chevron-right"}}
     </summary>
     <ul>
       <li>Zakon o vodama, N.N. br. 66/19, 84/21 i 47/23, članak 130.: obrana od poplava može biti preventivna, redovita i izvanredna; Hrvatske vode upravljaju obranom.</li>
       <li>Državni plan obrane od poplava, N.N. br. 84/10, bez izmjena: XXII. pripremno stanje (određuje rukovoditelj branjenog područja), XXIII. redovita obrana (rješenjem, rukovoditelj branjenog područja), XXIV. izvanredna obrana (rješenjem, rukovoditelj sektora), XXV. izvanredno stanje na zaštitnim vodnim građevinama (rješenjem, rukovoditelj sektora, u hitnim slučajevima rukovoditelj branjenog područja).</li>
-      <li>Dosadašnji akti za redovnu obranu zvali su se na članak XXII; redovitu obranu uređuje XXIII.</li>
+      <li>Dosadašnji akti za redovnu obranu zvali su se na XXII.; redovitu obranu uređuje XXIII. Dijelovi Državnog plana zovu se točke, a ne članci.</li>
       <li>Obrana od leda, Državni plan: pripremno stanje kad ploveći led zauzme 25 % vodne površine (XXII.), redovita obrana kod ledostaja (XXIII.), izvanredna obrana kod ledenog čepa u koritu (XXIV.). Za izvanredno stanje plan nema posebnog okidača za led.</li>
-      <li>Glavni provedbeni plan obrane od poplava: na voda.hr je objavljeno izdanje od 1. ožujka 2022.; akti u mapi navode i prosinac 2022. i ožujak 2025. Upiši izdanje koje vrijedi.</li>
+      <li>Glavni provedbeni plan obrane od poplava donesen je 1. ožujka 2022. i vrijedi. Od 3. ožujka 2025. na snazi je i njegova 2. izmjena, koja mijenja samo raspored rukovoditelja (Privitak 2). 1. izmjena iz siječnja 2024. više ne vrijedi.</li>
     </ul>
   </details>
 

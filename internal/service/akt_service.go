@@ -178,7 +178,8 @@ type ZahtjevAkta struct {
 	RucniCm  *int
 	RucnoKad time.Time
 	// PrekidaAktID je akt o uspostavi koji prekid stavlja izvan snage;
-	// prazno = zadnji ovjereni akt o uspostavi istog stupnja po vodomjeru
+	// prazno = akti istog stupnja, po bilo kojem vodomjeru, koji na
+	// dionicama prekida još traju
 	PrekidaAktID string
 	// PotvrdaVrijedi: osoba je izričito potvrdila „Vrijedi od” više od 24
 	// sata unatrag ili više od 3 dana unaprijed (Odluke (8. 10. 2026.),
@@ -240,10 +241,8 @@ func (s *AktService) Pripremi(ctx context.Context, perms *models.UserPermissions
 		a.Tendencija = z.Tendencija
 	}
 	if a.Radnja == models.AktPrekid {
-		if u, err := s.aktKojiSePrekida(ctx, a, z.PrekidaAktID); err != nil {
+		if err := s.veziPrekid(ctx, a, z.PrekidaAktID); err != nil {
 			return nil, err
-		} else if u != nil {
-			a.PrekidaAktID, a.IzvanSnage, a.Led = u.ID, models.RecenicaIzvanSnage(*u), u.Led
 		}
 	}
 	if a.Led && !models.LedDopusten(a.Stupanj) {
@@ -987,8 +986,8 @@ func (s *AktService) StanjaSektora(ctx context.Context, sektor string, t time.Ti
 
 // provjeriPrijeOvjere: isti preduvjeti na oba puta ovjere (izravno i skenom
 // potpisanog akta): aktivna obrana u sektoru, „Vrijedi od” u tvrdim
-// granicama (Odluke (8. 10. 2026.), pitanje 17), prekid vezan na uspostavu
-// koja se još smije prekinuti i slijed stadija na dionicama akta uz već
+// granicama (Odluke (8. 10. 2026.), pitanje 17), prekid koji navodi iste akte
+// koje bi naveo sada i slijed stadija na dionicama akta uz već
 // ovjerene (docs/stadiji-obrane.md)
 func (s *AktService) provjeriPrijeOvjere(ctx context.Context, a *models.Akt) error {
 	dnevnik, err := s.trebaAktivnu(ctx, a)
@@ -998,7 +997,7 @@ func (s *AktService) provjeriPrijeOvjere(ctx context.Context, a *models.Akt) err
 	if err := vrijediZaOvjeru(a, s.dnevnikGranice(ctx, a, dnevnik), time.Now()); err != nil {
 		return err
 	}
-	if err := s.uspostavaJosZaPrekid(ctx, a); err != nil {
+	if err := s.prekidaIsteAkte(ctx, a); err != nil {
 		return err
 	}
 	ovjereni, err := s.repo.ListAkti(ctx, repository.FiltarAkata{Sektor: a.Sektor, Status: models.AktOvjeren})
@@ -1009,27 +1008,6 @@ func (s *AktService) provjeriPrijeOvjere(ctx context.Context, a *models.Akt) err
 		return fmt.Errorf("akt se ne može ovjeriti — %w", err)
 	}
 	return nil
-}
-
-// uspostavaJosZaPrekid: prekid koji stavlja izvan snage akt o uspostavi
-// ovjerava se samo dok je taj akt i dalje među aktima za prekid (ovjeren,
-// neponišten, neprekinut, iste letve i stupnja). Nacrt je vezan na uspostavu
-// u Pripremi; ako je u međuvremenu ovjeren drugi prekid iste uspostave ili
-// je uspostava poništena, ovjera bi dala dva prekida iste uspostave.
-func (s *AktService) uspostavaJosZaPrekid(ctx context.Context, a *models.Akt) error {
-	if a.Radnja != models.AktPrekid || a.PrekidaAktID == "" {
-		return nil
-	}
-	kandidati, err := s.aktiZaPrekidUPodrucju(ctx, a)
-	if err != nil {
-		return err
-	}
-	for _, k := range kandidati {
-		if k.ID == a.PrekidaAktID {
-			return nil
-		}
-	}
-	return fmt.Errorf("akt se ne može ovjeriti — akt o uspostavi koji ovaj prekid stavlja izvan snage više nije ovjeren i neponišten ili je već prekinut; pripremi novi prekid")
 }
 
 // spremanZaOvjeruSkenom: akt još nije ovjeren i prolazi iste preduvjete kao
@@ -1463,81 +1441,6 @@ func (s *AktService) OcitanjaZaAkt(ctx context.Context, stationID string, limit 
 		}
 	}
 	return out, nil
-}
-
-// aktKojiSePrekida je ovjereni, neponišteni akt o uspostavi istog stupnja
-// po istom vodomjeru koji još nije prekinut, a prekid ga stavlja izvan
-// snage: zadani, ili zadnji. Zadani se prihvaća samo ako je među aktima koje
-// nudi obrazac (AktiZaPrekid), pa ni ručno sastavljen ni zastario obrazac ne
-// veže drugi prekid na već prekinutu uspostavu.
-func (s *AktService) aktKojiSePrekida(ctx context.Context, a *models.Akt, id string) (*models.Akt, error) {
-	kandidati, err := s.aktiZaPrekidUPodrucju(ctx, a)
-	if err != nil {
-		return nil, err
-	}
-	if id == "" {
-		if len(kandidati) == 0 {
-			return nil, nil
-		}
-		return &kandidati[0], nil
-	}
-	for i := range kandidati {
-		if kandidati[i].ID == id {
-			return &kandidati[i], nil
-		}
-	}
-	return nil, fmt.Errorf("odabrani akt nije ovjereni, neponišteni, neprekinuti akt o uspostavi istog stadija po vodomjeru %s u %s %d",
-		a.StationName, models.Terms().Get("bp"), a.AreaID)
-}
-
-// aktiZaPrekidUPodrucju su akti za prekid (AktiZaPrekid) istog branjenog
-// područja kao prekid: letva mjerodavna za dva područja ima akt za svako, a
-// prekid jednoga ne smije staviti izvan snage akt drugoga
-func (s *AktService) aktiZaPrekidUPodrucju(ctx context.Context, a *models.Akt) ([]models.Akt, error) {
-	svi, err := s.AktiZaPrekid(ctx, a.StationID, a.Stupanj)
-	if err != nil {
-		return nil, err
-	}
-	out := svi[:0]
-	for _, k := range svi {
-		if k.AreaID == a.AreaID {
-			out = append(out, k)
-		}
-	}
-	return out, nil
-}
-
-// najviseZaPrekid: koliko se akata o uspostavi nudi za prekid
-const najviseZaPrekid = 20
-
-// AktiZaPrekid su ovjereni, neponišteni akti o uspostavi po vodomjeru koje
-// još nijedan ovjereni, neponišteni prekid ne stavlja izvan snage, najnoviji
-// prvo; stupanj prazno = svi stupnjevi
-func (s *AktService) AktiZaPrekid(ctx context.Context, stationID string, stupanj models.DefensePhase) ([]models.Akt, error) {
-	akti, err := s.repo.ListAkti(ctx, repository.FiltarAkata{StationID: stationID, Status: models.AktOvjeren})
-	if err != nil {
-		return nil, err
-	}
-	return neprekinuteUspostave(akti, stupanj, najviseZaPrekid), nil
-}
-
-// neprekinuteUspostave su neponišteni akti o uspostavi stupnja (prazno =
-// svih) među aktima, njih najviše n redom kojim dolaze, koje nijedan
-// neponišteni prekid među njima ne stavlja izvan snage
-func neprekinuteUspostave(akti []models.Akt, stupanj models.DefensePhase, n int) []models.Akt {
-	prekinut := map[string]bool{}
-	for _, p := range akti {
-		if p.Radnja == models.AktPrekid && !p.Storniran() {
-			prekinut[p.PrekidaAktID] = true
-		}
-	}
-	var out []models.Akt
-	for _, u := range akti {
-		if len(out) < n && neponistenaUspostava(u, stupanj) && !prekinut[u.ID] {
-			out = append(out, u)
-		}
-	}
-	return out
 }
 
 // neponistenaUspostava javlja je li akt neponišten akt o uspostavi stupnja

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -88,37 +89,31 @@ func (s *AktService) ponudaLetve(ctx context.Context, rd models.Reading, perms *
 	if err != nil || !s.SmijeAktZaLetvu(ctx, perms, st, stupanj) {
 		return PonudaLeda{}, false, nil // po letvi osoba ne sastavlja akt tog stupnja
 	}
-	akti, err := s.repo.ListAkti(ctx, repository.FiltarAkata{StationID: st.ID.String()})
-	if err != nil {
+	if ima, err := s.letvaImaAktLeda(ctx, st.ID.String(), stupanj); err != nil || ima {
 		return PonudaLeda{}, false, err
-	}
-	if imaAktLeda(akti, stupanj) {
-		return PonudaLeda{}, false, nil
 	}
 	return PonudaLeda{Letva: *st, Sektor: dionice[0].SectorID, Ocitanje: rd, Stupanj: stupanj}, true, nil
 }
 
-// imaAktLeda javlja ima li letva akt o uspostavi obrane od leda stupnja
-// barem stupanj koji je nacrt ili je ovjeren, a nije poništen ni prekinut
-// ovjerenim prekidom. Nacrt prekida obranu još ne prekida.
-func imaAktLeda(akti []models.Akt, stupanj models.DefensePhase) bool {
-	prekinut := prekinutiAkti(akti)
-	for _, u := range akti {
-		if u.Led && u.Radnja == models.AktUspostava && !u.Storniran() && !prekinut[u.ID] &&
-			u.Stupanj.Severity() >= stupanj.Severity() {
-			return true
-		}
+// letvaImaAktLeda čita akte letve i provjerava ih (imaAktLeda). Traje li
+// obrana na dionicama računa se iz akata svih letvi, jer je na dionici može
+// prekinuti i akt po drugoj letvi.
+func (s *AktService) letvaImaAktLeda(ctx context.Context, stationID string, stupanj models.DefensePhase) (bool, error) {
+	n, err := s.aktiNaSnazi(ctx)
+	if err != nil {
+		return false, err
 	}
-	return false
+	akti, err := s.repo.ListAkti(ctx, repository.FiltarAkata{StationID: stationID})
+	return imaAktLeda(akti, n.traje, stupanj), err
 }
 
-// prekinutiAkti su akti koje prekida ovjeren prekid koji nije poništen
-func prekinutiAkti(akti []models.Akt) map[string]bool {
-	prekinut := map[string]bool{}
-	for _, p := range akti {
-		if p.Radnja == models.AktPrekid && p.Ovjeren() && !p.Storniran() {
-			prekinut[p.PrekidaAktID] = true
-		}
-	}
-	return prekinut
+// imaAktLeda javlja ima li među aktima letve akt o uspostavi obrane od leda
+// stupnja barem stupanj koji je nacrt ili je ovjeren, a stadij koji je
+// proglasio još traje na nekoj dionici (traje, models.TrajePoAktu). Nacrt
+// prekida obranu još ne prekida.
+func imaAktLeda(akti []models.Akt, traje map[string][]string, stupanj models.DefensePhase) bool {
+	return slices.ContainsFunc(akti, func(u models.Akt) bool {
+		return u.Led && u.Radnja == models.AktUspostava && u.Stupanj.Severity() >= stupanj.Severity() &&
+			(!u.Ovjeren() || len(traje[u.ID]) > 0)
+	})
 }

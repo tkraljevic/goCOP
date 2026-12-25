@@ -403,29 +403,21 @@ func (h *StationsHandler) HandleCreateStationAPI(w http.ResponseWriter, r *http.
 		odbijIzmjenuPostaje(w, r, "/stations/new", err)
 		return
 	}
+	if err := form.provjeriBrojeve(nil); err != nil {
+		odbijUnos(w, r, "/stations/new", err)
+		return
+	}
 	station := form.toStation()
-	err = form.provjeriBrojeve(nil)
-	if err == nil {
-		err = h.vodotokIzRegistra(ctx, &station, form.WatercourseCode)
-	}
-	if err == nil {
-		err = h.unesiLetvu(ctx, perms, &station, form.SectionCode)
-	}
-	if err != nil {
-		if wantsPage(r) {
-			redirectWith(w, r, "/stations/new", "error", err.Error())
-			return
-		}
-		http.Error(w, err.Error(), http.StatusBadRequest)
+	if err := h.vodotokIzRegistra(ctx, &station, form.WatercourseCode); err != nil {
+		odbijUnos(w, r, "/stations/new", err)
 		return
 	}
-
-	if wantsPage(r) {
-		redirectWith(w, r, "/stations/"+station.ID.String(), "success", "Letva je upisana u registar.")
+	upozorenjeRacuna := h.namjestiTelemetriju(ctx, &station, form)
+	if err := h.unesiLetvu(ctx, perms, &station, form.SectionCode); err != nil {
+		odbijUnos(w, r, "/stations/new", err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	json.NewEncoder(w).Encode(map[string]any{"success": true, "station": station})
+	odgovorSpremiLetvu(w, r, "/stations/"+station.ID.String(), "Letva je upisana u registar.", upozorenjeRacuna, station)
 }
 
 // HandleUpdateStationAPI mijenja podatke postaje u registru
@@ -488,16 +480,22 @@ func (h *StationsHandler) HandleUpdateStationAPI(w http.ResponseWriter, r *http.
 		return
 	}
 
+	natrag := "/stations/" + stationID.String()
+	if form.Obrazac == obrazacHistorijat {
+		natrag += "/historijat"
+	}
+	odgovorSpremiLetvu(w, r, natrag, "Izmjene su spremljene.", upozorenjeRacuna, station)
+}
+
+// odgovorSpremiLetvu vraća odgovor nakon upisa ili izmjene letve; upozorenje
+// telemetrije prikazuje se uz poruku da je letva spremljena.
+func odgovorSpremiLetvu(w http.ResponseWriter, r *http.Request, natrag, poruka, upozorenje string, station models.Station) {
 	if wantsPage(r) {
-		natrag := "/stations/" + stationID.String()
-		if form.Obrazac == obrazacHistorijat {
-			natrag += "/historijat"
-		}
-		if upozorenjeRacuna != "" {
-			redirectWith(w, r, natrag, "error", "Izmjene su spremljene. "+upozorenjeRacuna)
+		if upozorenje != "" {
+			redirectWith(w, r, natrag, "error", poruka+" "+upozorenje)
 			return
 		}
-		redirectWith(w, r, natrag, "success", "Izmjene su spremljene.")
+		redirectWith(w, r, natrag, "success", poruka)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -806,11 +804,19 @@ const (
 // jest.
 func (f stationForm) primijeni(st *models.Station) {
 	if f.Obrazac == obrazacHistorijat {
-		st.ReturnLevels = parseReturnLevels(f.ReturnLevels)
-		st.ZeroDatumHistory = parseZeroDatumHistory(f.ZeroDatumHistory)
-		st.OgradeNiza = parseOgradeNiza(f.OgradeNiza)
+		f.primijeniHistorijat(st)
 		return
 	}
+	f.primijeniKarticu(st)
+}
+
+func (f stationForm) primijeniHistorijat(st *models.Station) {
+	st.ReturnLevels = parseReturnLevels(f.ReturnLevels)
+	st.ZeroDatumHistory = parseZeroDatumHistory(f.ZeroDatumHistory)
+	st.OgradeNiza = parseOgradeNiza(f.OgradeNiza)
+}
+
+func (f stationForm) primijeniKarticu(st *models.Station) {
 	// Šifra se ne prenosi: ona je identitet letve i obrazac je ne mijenja
 	st.Name = strings.TrimSpace(f.Name)
 	st.Watercourse = strings.TrimSpace(f.Watercourse)
@@ -1036,42 +1042,10 @@ func (h *StationsHandler) dopuniJavnuAdresu(ctx context.Context, st *models.Stat
 }
 
 func (f stationForm) toStation() models.Station {
-	st := models.Station{
-		Code:                  strings.TrimSpace(f.Code),
-		Name:                  strings.TrimSpace(f.Name),
-		Watercourse:           strings.TrimSpace(f.Watercourse),
-		WaterArea:             strings.TrimSpace(f.WaterArea),
-		Stationing:            strings.TrimSpace(f.Stationing),
-		ZeroDatum:             parseOptionalFloat(f.ZeroDatum),
-		ZeroDatumSystem:       strings.TrimSpace(f.ZeroDatumSystem),
-		ZeroDatumNew:          parseOptionalFloat(f.ZeroDatumNew),
-		ZeroDatumNewSystem:    strings.TrimSpace(f.ZeroDatumNewSystem),
-		ZeroDatumBaltic:       parseOptionalFloat(f.ZeroDatumBaltic),
-		ZeroDatumBalticSystem: strings.TrimSpace(f.ZeroDatumBalticSystem),
-		ZeroDatumBalticSource: strings.TrimSpace(f.ZeroDatumBalticSource),
-		ZeroDatumHistory:      parseZeroDatumHistory(f.ZeroDatumHistory),
-		Extremes:              parseExtremes(f.Extremes),
-		ReturnLevels:          parseReturnLevels(f.ReturnLevels),
-		Prep:                  parseThresholdInput(f.Prep),
-		Regular:               parseThresholdInput(f.Regular),
-		Emergency:             parseThresholdInput(f.Emergency),
-		State:                 parseThresholdInput(f.State),
-		Record:                parseThresholdInput(f.Record),
-		Notes:                 strings.TrimSpace(f.Notes),
-
-		Latitude:              parseOptionalFloat(f.Latitude),
-		Longitude:             parseOptionalFloat(f.Longitude),
-		ZeroDatumSource:       strings.TrimSpace(f.ZeroDatumSource),
-		ZeroDatumMethod:       strings.TrimSpace(f.ZeroDatumMethod),
-		ZeroDatumSurveyDate:   strings.TrimSpace(f.ZeroDatumSurveyDate),
-		ZeroDatumDocumentDate: strings.TrimSpace(f.ZeroDatumDocumentDate),
-		SourceName:            strings.TrimSpace(f.SourceName),
-		NeedsReview:           f.NeedsReview == "1" || f.NeedsReview == "on" || f.NeedsReview == "true",
-		ReviewNote:            strings.TrimSpace(f.ReviewNote),
-	}
-	st.JavniURL, st.JavniUvoz = f.javnaVeza()
-	f.primijeniPracenje(&st)
-	f.primijeniUmjerenje(&st)
+	var st models.Station
+	st.Code = strings.TrimSpace(f.Code)
+	f.primijeniKarticu(&st)
+	f.primijeniHistorijat(&st)
 	return st
 }
 

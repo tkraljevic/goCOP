@@ -84,6 +84,7 @@ var obrasciKojiPamte = []struct{ predlozak, trazi string }{
 	{"area_form.html", `action="/organizacija/podrucja/save"`},
 	{"contractor_form.html", `action="/firme/save"`},
 	{"county_form.html", `/territories/county/update{{else}}/territories/county/create`},
+	{"promet_form.html", `action="/sredstva/skladista/{{$sk.ID}}/promet"`}, {"popis_form.html", `/sredstva/popisi{{end}}"`},
 	{"municipality_form.html", `/territories/municipality/update{{else}}/territories/municipality/create`},
 }
 

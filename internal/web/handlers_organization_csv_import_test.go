@@ -615,3 +615,99 @@ func TestUvozZaustavljenUsredTablicePoruka(t *testing.T) {
 		t.Errorf("naselja ne smiju obećati da se redci bez broja neće udvostručiti: %s", loc)
 	}
 }
+
+// cutAreaPrefix preskače prazne oznake i odbija zapise u kojima nakon oznake
+// slijedi slovo umjesto razmaka ili znamenke.
+func TestCutAreaPrefixRubovi(t *testing.T) {
+	if id, ok := cutAreaPrefix("bp 7", []string{"", "bp"}); !ok || id != 7 {
+		t.Errorf("prazan predmetak nije preskočen: id=%d ok=%v", id, ok)
+	}
+	if id, ok := cutAreaPrefix("bpx 7", []string{"bp"}); ok || id != 0 {
+		t.Errorf("slovo iza predmetka ne smije proći: id=%d ok=%v", id, ok)
+	}
+	if id, ok := cutAreaPrefix("bp 0", []string{"bp"}); ok || id != 0 {
+		t.Errorf("nulti broj područja ne smije proći: id=%d ok=%v", id, ok)
+	}
+}
+
+// Ponovni uvoz firme bez upisanog OIB-a pronalazi postojeću firmu po nazivu
+// (neovisno o veličini slova) i osvježava je umjesto stvaranja duplikata.
+func TestUvozFirmiPronalaziPoNazivuBezOIBa(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "firme-naziv.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "test")
+	org := service.NewOrgService(repository.NewOrgRepository(baza, rec), service.NewSSEBroker())
+	oh := NewOrgHandler(org, nil, nil, nil, nil, nil, nil, nil)
+
+	u := &models.User{ID: uuid.New(), FullName: "Pero Perić"}
+	perms := &models.UserPermissions{IsGlobalAdmin: true, User: *u}
+	ctx := context.Background()
+	if err := org.SaveContractor(ctx, perms, &models.Contractor{
+		Name: "Bistra Gradnja d.o.o.", OIB: "22222222222", Phone: "031/100-100", Active: true,
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	csvBezOIBa := "Naziv;Kratki naziv;OIB;Adresa;Telefon;E-pošta;Osoba za obranu;Gdje radi;Aktivan;Napomena\n" +
+		"BISTRA GRADNJA D.O.O.;Bistra;;Ulica 2;031/200-200;;;;da;\n"
+	loc := posaljiCSVZaTest(t, oh.HandleImportContractorsCSV, "/firme/uvoz", "", csvBezOIBa, u, perms)
+	if !strings.Contains(loc, "success") {
+		t.Fatalf("uvoz po nazivu bez OIB-a nije uspio: %s", loc)
+	}
+	firme, err := org.ListContractors(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(firme) != 1 || firme[0].Phone != "031/200-200" {
+		t.Errorf("očekivana 1 osvježena firma, dobiveno: %+v", firme)
+	}
+}
+
+// Uvoz novog naselja bez broja županije dopunjuje županiju iz odabrane općine,
+// a redak s nepostojećim brojem naselja javlja grešku bez tvrdnje o promjeni općine.
+func TestUvozNaseljaDopunaZupanijeINepoznatiID(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "naselja-dopuna.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "test")
+	sse := service.NewSSEBroker()
+	sections := service.NewSectionService(repository.NewSectionRepository(baza, rec), sse)
+	ter := service.NewTerritoryService(repository.NewTerritoryRepository(baza, rec), sections)
+	th := NewTerritoriesHandler(ter, nil)
+
+	u := &models.User{ID: uuid.New(), FullName: "Pero Perić"}
+	perms := &models.UserPermissions{IsGlobalAdmin: true, User: *u}
+	ctx := context.Background()
+
+	zup := &models.County{Code: "91", Name: "Bistra županija"}
+	if err := ter.CreateCounty(ctx, perms, zup); err != nil {
+		t.Fatal(err)
+	}
+	opc := &models.Municipality{CountyID: zup.ID, Name: "Bistra općina", Type: "općina"}
+	if err := ter.CreateMunicipality(ctx, perms, opc); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Novo naselje bez županije (0) -> županija se preuzima iz općine
+	csvDopuna := fmt.Sprintf("Broj;Grad/općina broj;Grad/općina;Županija broj;Županija;Naziv;Poštanski broj;Stanovnika\n;%d;;0;;Novo Bistrice;31200;120\n", opc.ID)
+	loc := posaljiCSVZaTest(t, th.HandleImportTerritoriesCSV, "/territories/uvoz", "naselja", csvDopuna, u, perms)
+	if !strings.Contains(loc, "success") {
+		t.Fatalf("uvoz naselja s dopunom županije nije uspio: %s", loc)
+	}
+	lista, err := ter.ListSettlements(ctx, opc.ID, 0, "")
+	if err != nil || len(lista) != 1 || lista[0].CountyID != zup.ID || lista[0].Name != "Novo Bistrice" {
+		t.Fatalf("županija naselja nije dopunjena iz općine: %+v (%v)", lista, err)
+	}
+
+	// 2. Redak s nepostojećim brojem naselja (99999) ne pada na provjeri promjene općine
+	csvNepoznat := fmt.Sprintf("Broj;Grad/općina broj;Grad/općina;Županija broj;Županija;Naziv;Poštanski broj;Stanovnika\n99999;%d;;%d;;Nepostojeće Selo;31200;50\n", opc.ID, zup.ID)
+	loc = posaljiCSVZaTest(t, th.HandleImportTerritoriesCSV, "/territories/uvoz", "naselja", csvNepoznat, u, perms)
+	if strings.Contains(loc, "općina naselja ne mijenja se uvozom") {
+		t.Errorf("nepostojeći ID naselja ne smije javiti promjenu općine: %s", loc)
+	}
+}

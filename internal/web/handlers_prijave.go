@@ -129,6 +129,8 @@ type PrijavePageData struct {
 	// zaustavilo spremanje, pa je iznad obrasca ono što je sada spremljeno.
 	Napisano   string
 	Izmijenjen bool
+	// OznakaObrasca je jednokratna oznaka obrasca nove prijave (oznaka_obrasca.go)
+	OznakaObrasca OznakaObrasca
 }
 
 func (h *PrijaveHandler) base(r *http.Request) (*models.User, *models.UserPermissions, PrijavePageData) {
@@ -263,7 +265,7 @@ func (h *PrijaveHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.Prijava, d.Moja, d.Napisano = p, true, napisanoNaNacrtu(p)
-	d.Izmijenjen = r.URL.Query().Has("izmijenjen")
+	d.Izmijenjen, d.OznakaObrasca = r.URL.Query().Has("izmijenjen"), novaOznakaObrasca(r)
 	h.popuniMjesto(r.Context(), &d, p)
 	if err := h.tmplForm.ExecuteTemplate(w, "prijava_form.html", d); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -342,7 +344,7 @@ func nacrtNijeSpremljen(w http.ResponseWriter, r *http.Request, s *service.Prija
 	if !strings.HasPrefix(zasto, "Nacrt nije spremljen ") {
 		zasto = "Nacrt nije spremljen: " + zasto
 	}
-	redirectWith(w, r, natrag, "error", zasto)
+	redirectWith(w, r, natragUzOznaku(r, natrag, razlog), "error", zasto)
 }
 
 // provjeriKoordinatePrijave javlja koja koordinata nije broj
@@ -378,6 +380,30 @@ func (h *PrijaveHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.FormValue("id")
+	unos, err := unosPrijaveIz(r)
+	if err != nil {
+		nacrtNijeSpremljen(w, r, s, u, id, err)
+		return
+	}
+	nove, err := fotografijeIzObrasca(r)
+	if err != nil {
+		nacrtNijeSpremljen(w, r, s, u, id, err)
+		return
+	}
+	p, vec, err := s.SpremiIzObrasca(r.Context(), u, id, oznakaIzObrasca(r), unos, nove...)
+	if err != nil {
+		nacrtNijeSpremljen(w, r, s, u, id, err)
+		return
+	}
+	kljuc, poruka := "success", "Prijava je već spremljena."
+	if !vec {
+		kljuc, poruka = porukaNacrta(s, p, len(nove))
+	}
+	redirectWith(w, r, "/prijave/"+p.ID, kljuc, poruka)
+}
+
+// unosPrijaveIz je upisano u obrazac; greška kad koordinata nije broj
+func unosPrijaveIz(r *http.Request) (service.UnosPrijave, error) {
 	unos := service.UnosPrijave{Vrsta: r.FormValue("vrsta"), Naslov: r.FormValue("naslov"), Opis: r.FormValue("opis"),
 		VodotokCode: r.FormValue("vodotok_code"), Vodotok: r.FormValue("vodotok"), DionicaCode: r.FormValue("dionica"),
 		ObjektID: r.FormValue("objekt_id"), Objekt: r.FormValue("objekt"), Stacionaza: r.FormValue("stacionaza"),
@@ -389,22 +415,7 @@ func (h *PrijaveHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 	if t, err := time.ParseInLocation("2006-01-02", r.FormValue("datum"), models.Zagreb); err == nil {
 		unos.Datum = t
 	}
-	if err := provjeriKoordinatePrijave(r); err != nil {
-		nacrtNijeSpremljen(w, r, s, u, id, err)
-		return
-	}
-	nove, err := fotografijeIzObrasca(r)
-	if err != nil {
-		nacrtNijeSpremljen(w, r, s, u, id, err)
-		return
-	}
-	p, err := s.Spremi(r.Context(), u, id, unos, nove...)
-	if err != nil {
-		nacrtNijeSpremljen(w, r, s, u, id, err)
-		return
-	}
-	kljuc, poruka := porukaNacrta(s, p, len(nove))
-	redirectWith(w, r, "/prijave/"+p.ID, kljuc, poruka)
+	return unos, provjeriKoordinatePrijave(r)
 }
 
 // fotografijeIzObrasca smanjuje fotografije poslane s obrascem, a da ništa ne

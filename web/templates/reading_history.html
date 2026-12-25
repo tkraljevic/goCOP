@@ -144,11 +144,13 @@
 </section>
 {{end}}
 
-{{if .Chart}}
+{{if or .Chart .GrafPoruka}}
 <section class="letva-ploca">
   {{template "letvaGraf" .}}
 </section>
+{{end}}
 
+{{if .Chart}}
   {{with .Korito}}
 <section class="letva-ploca">
   <h2>Gdje je voda u koritu</h2>
@@ -598,7 +600,8 @@
   <p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>
   {{end}}
   {{else}}
-  <p class="prog-graf-poruka">U ovom razdoblju nema očitanja.</p>
+  <p class="prog-graf-poruka">{{or .GrafPoruka "U ovom razdoblju nema očitanja."}}</p>
   {{end}}
+  {{with .GrafNapomena}}<p class="graf-natpis" data-izvan-grafa>{{.}}</p>{{end}}
 {{if .SamoGraf}}</div>{{end}}
 {{end}}

@@ -297,9 +297,24 @@ func (p PostavkeKarte) ocisceniStilovi(stilovi map[string]StilObjekta) map[strin
 	return out
 }
 
+// ocistiNazivPodloge pri čitanju uklanja znakove < i > iz zatečenog naziva
+// podloge da podloga ne nestane; ako naziv poslije toga ostane prazan, dobiva
+// ime „Podloga”.
+func ocistiNazivPodloge(naziv string) string {
+	if !strings.ContainsAny(naziv, "<>") {
+		return naziv
+	}
+	c := strings.TrimSpace(strings.NewReplacer("<", "", ">", "").Replace(naziv))
+	if c == "" {
+		return "Podloga"
+	}
+	return c
+}
+
 func ociscenePodloge(podloge []PodlogaKarte) []PodlogaKarte {
 	out := []PodlogaKarte{}
 	for _, pod := range podloge {
+		pod.Naziv = ocistiNazivPodloge(pod.Naziv)
 		if pod, err := pod.provjereno(); err == nil && len(out) < NajvisePodloga {
 			out = append(out, pod)
 		}

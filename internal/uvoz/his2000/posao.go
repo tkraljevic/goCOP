@@ -1,6 +1,8 @@
 package his2000
 
 import (
+	"bytes"
+	"encoding/csv"
 	"fmt"
 	"io"
 	"os"
@@ -28,6 +30,9 @@ type Posao struct {
 	Dnevnik            io.Writer
 
 	Zapisano, Ostavljeno, Sporno int
+	// Napomene su rečenice uz završnu poruku: što je posao odlučio umjesto
+	// osobe, npr. iz kojeg je od dva izvoza uzeta krivulja
+	Napomene []string
 }
 
 func (p *Posao) pisi(format string, a ...any) {
@@ -42,7 +47,7 @@ func (p *Posao) pisi(format string, a ...any) {
 // Vraća opise preskočenih datoteka; greška znači da zapis nije uspio.
 func (p *Posao) Uvezi(datoteke []Datoteka) ([]string, error) {
 	var nizovi []*Sadrzaj
-	var krivulje []krivuljaIzvoz
+	var krivulje []*krivuljaIzvoz
 	var profili []*Sadrzaj
 	var preskoceno []string
 	var mjerenja []Mjerenje
@@ -97,7 +102,7 @@ func (p *Posao) Uvezi(datoteke []Datoteka) ([]string, error) {
 			vidjeniProfili[s.Profil.Datum] = len(profili)
 			profili = append(profili, s)
 		case s.Krivulje != nil:
-			krivulje = append(krivulje, krivuljaIzvoz{s: s, izvornik: sirovo})
+			krivulje = append(krivulje, noviIzvozKrivulja(s, sirovo))
 		case len(s.Niz) > 0:
 			nizovi = append(nizovi, s)
 		default:
@@ -109,17 +114,15 @@ func (p *Posao) Uvezi(datoteke []Datoteka) ([]string, error) {
 		}
 	}
 
-	spojeni, preskoceniNizovi := spojiIzvoze(nizovi)
-	preskoceno = append(preskoceno, preskoceniNizovi...)
-	for _, s := range spojeni {
-		if err := p.Niz(s); err != nil {
-			return preskoceno, err
-		}
+	razlozi, err := p.upisiNizove(nizovi)
+	preskoceno = append(preskoceno, razlozi...)
+	if err != nil {
+		return preskoceno, err
 	}
-	if len(krivulje) > 0 {
-		if err := p.krivulje(krivulje); err != nil {
-			return preskoceno, err
-		}
+	razlozi, err = p.krivulje(krivulje)
+	preskoceno = append(preskoceno, razlozi...)
+	if err != nil {
+		return preskoceno, err
 	}
 	for _, s := range profili {
 		if err := p.Profil(s); err != nil {
@@ -138,67 +141,19 @@ func (p *Posao) Uvezi(datoteke []Datoteka) ([]string, error) {
 	return preskoceno, nil
 }
 
-// spojiIzvoze spaja izvoze iste veličine i gustoće u jedan niz po vremenu.
-// Izvoz koji se ne da spojiti jer se u istom trenutku vrijednosti razlikuju
-// vraća se među preskočenima s brojem razlika.
-func spojiIzvoze(nizovi []*Sadrzaj) ([]*Sadrzaj, []string) {
-	type grupa struct{ spoj *Sadrzaj }
-	redom := []*grupa{}
-	po := map[Vrsta]*grupa{}
-	var preskoceno []string
-	for _, s := range nizovi {
-		g, ima := po[s.Vrsta]
-		if !ima {
-			g = &grupa{spoj: s}
-			po[s.Vrsta] = g
-			redom = append(redom, g)
-			continue
-		}
-		spoj, razlike := spojiDvaNiza(g.spoj, s)
-		if razlike > 0 {
-			preskoceno = append(preskoceno, fmt.Sprintf("%s — u istom trenutku %d %s %s, pa se izvoz ne spaja", s.Ime, razlike,
-				models.UzBrojHR(razlike, "vrijednost", "vrijednosti", "vrijednosti"),
-				models.UzBrojHR(razlike, "se razlikuje", "se razlikuju", "se razlikuje")))
-			continue
-		}
-		g.spoj = spoj
+// upisiNizove spaja izvoze istih nizova i zapisuje ih. Datoteke koje se ne
+// upisuju vraća s razlogom.
+func (p *Posao) upisiNizove(nizovi []*Sadrzaj) ([]string, error) {
+	spojeni, preskoceno, err := p.spojiIzvoze(nizovi)
+	if err != nil {
+		return preskoceno, err
 	}
-	out := make([]*Sadrzaj, 0, len(redom))
-	for _, g := range redom {
-		out = append(out, g.spoj)
-	}
-	return out, preskoceno
-}
-
-// spojiDvaNiza spaja dva izvoza iste veličine i gustoće u jedan niz po
-// vremenu. Vraća spojeni niz i broj trenutaka u kojima se vrijednosti
-// razlikuju; kad je broj veći od nula, nizovi se ne spajaju.
-func spojiDvaNiza(a, b *Sadrzaj) (*Sadrzaj, int) {
-	po := map[time.Time]string{}
-	razlike := 0
-	dodaj := func(s *Sadrzaj) {
-		for _, v := range s.Niz {
-			stari, ima := po[v.Kad]
-			if ima {
-				if !istiBroj(stari, v.V) {
-					razlike++
-				}
-				continue
-			}
-			po[v.Kad] = v.V
+	for _, s := range spojeni {
+		if err := p.Niz(s); err != nil {
+			return preskoceno, err
 		}
 	}
-	dodaj(a)
-	dodaj(b)
-	if razlike > 0 {
-		return nil, razlike
-	}
-	niz := make([]Vrijednost, 0, len(po))
-	for k, v := range po {
-		niz = append(niz, Vrijednost{Kad: k, V: v, Dan: a.Niz[0].Dan})
-	}
-	sort.Slice(niz, func(i, j int) bool { return niz[i].Kad.Before(niz[j].Kad) })
-	return &Sadrzaj{Vrsta: a.Vrsta, Niz: niz, Preskoceno: a.Preskoceno + b.Preskoceno}, 0
+	return preskoceno, nil
 }
 
 // Niz zapisuje jedan vremenski niz pod dogovorenim nazivom. Zatečeni niz se
@@ -278,23 +233,37 @@ func (p *Posao) Niz(s *Sadrzaj) error {
 // Krivulje spaja krivulje jednog izvoza sa zatečenom datotekom letve i čuva
 // izvornik. Proba samo kaže što bi se promijenilo.
 func (p *Posao) Krivulje(s *Sadrzaj, izvornik []byte) error {
-	return p.krivulje([]krivuljaIzvoz{{s: s, izvornik: izvornik}})
+	_, err := p.krivulje([]*krivuljaIzvoz{noviIzvozKrivulja(s, izvornik)})
+	return err
 }
 
-// krivuljaIzvoz je jedan izvoz krivulja protoka sa svojim izvornikom.
-type krivuljaIzvoz struct {
-	s        *Sadrzaj
-	izvornik []byte
-}
-
-// krivulje spaja sve izvoze krivulja protoka, redom po početku, u jednu
-// datoteku i zapiše je jednom.
-func (p *Posao) krivulje(izvozi []krivuljaIzvoz) error {
-	sort.SliceStable(izvozi, func(i, j int) bool {
-		return pocetakKrivulja(izvozi[i].s).Before(pocetakKrivulja(izvozi[j].s))
-	})
+// krivulje spaja sve izvoze krivulja protoka, od starijeg prema novijem, u
+// jednu datoteku i zapiše je jednom. Kad se dva izvoza razlikuju, a ne vidi se
+// koji vrijedi, ne upisuje ništa i vraća razlog za svaku datoteku.
+func (p *Posao) krivulje(izvozi []*krivuljaIzvoz) ([]string, error) {
+	if razlozi := p.izaberiKrivulje(izvozi); len(razlozi) > 0 || len(izvozi) == 0 {
+		return razlozi, nil
+	}
 	ime := fmt.Sprintf("hq/%s_hq_krivulje.csv", p.Letva)
 	put := filepath.Join(p.Cilj, ime)
+	csv, err := p.spojiKrivulje(put, ime, izvozi)
+	if err != nil {
+		return nil, err
+	}
+	if p.Probno {
+		p.Zapisano++
+		return nil, nil
+	}
+	if err := zapisiKrivuljeIzvoze(put, csv, izvozi); err != nil {
+		return nil, err
+	}
+	p.Zapisano++
+	return nil, nil
+}
+
+// spojiKrivulje spaja izvoze redom s datotekom na putu i vraća što bi se
+// upisalo.
+func (p *Posao) spojiKrivulje(put, ime string, izvozi []*krivuljaIzvoz) ([]byte, error) {
 	var csv []byte
 	for i, iz := range izvozi {
 		p.pisiKrivulje(iz.s, ime)
@@ -306,20 +275,12 @@ func (p *Posao) krivulje(izvozi []krivuljaIzvoz) error {
 			sp, err = SpojiKrivulje(csv, iz.s)
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
 		p.pisiSpajanje(sp)
 		csv = sp.CSV
 	}
-	if p.Probno {
-		p.Zapisano++
-		return nil
-	}
-	if err := zapisiKrivuljeIzvoze(put, csv, izvozi); err != nil {
-		return err
-	}
-	p.Zapisano++
-	return nil
+	return csv, nil
 }
 
 // pisiKrivulje kaže u dnevniku što jedan izvoz krivulja nosi.
@@ -338,7 +299,7 @@ func pocetakKrivulja(s *Sadrzaj) time.Time {
 }
 
 // zapisiKrivuljeIzvoze sprema izvornike svih izvoza i spojenu datoteku.
-func zapisiKrivuljeIzvoze(put string, csv []byte, izvozi []krivuljaIzvoz) error {
+func zapisiKrivuljeIzvoze(put string, csv []byte, izvozi []*krivuljaIzvoz) error {
 	mapa := filepath.Join(filepath.Dir(put), "izvornik")
 	if err := os.MkdirAll(mapa, 0o755); err != nil {
 		return err
@@ -440,16 +401,25 @@ func zapisiMjerenja(cilj, letva string, sva []Mjerenje) error {
 	if err := os.MkdirAll(filepath.Join(cilj, "hq"), 0o755); err != nil {
 		return err
 	}
-	var b strings.Builder
-	fmt.Fprintln(&b, "datum;vodostaj_cm;srednja_brzina_ms;protok_m3s;metoda")
-	for _, v := range sva {
-		fmt.Fprintf(&b, "%s;%s;%s;%s;%s\n", v.Datum.Format("2006-01-02"), v.Vodostaj, v.Brzina, v.Protok, v.Metoda)
-	}
 	put := filepath.Join(cilj, imeMjerenja(letva, sva))
-	if err := trajno.Zapisi(put, []byte(b.String()), 0o644); err != nil {
+	if err := trajno.Zapisi(put, mjerenjaCSV(sva), 0o644); err != nil {
 		return err
 	}
 	return makniStaraMjerenja(cilj, letva, put)
+}
+
+// mjerenjaCSV je sadržaj datoteke vodomjerenja. Metoda je komentar mjeritelja,
+// pa točka-zarez ili navodnik u njoj ide pod navodnike.
+func mjerenjaCSV(sva []Mjerenje) []byte {
+	redci := [][]string{{"datum", "vodostaj_cm", "srednja_brzina_ms", "protok_m3s", "metoda"}}
+	for _, v := range sva {
+		redci = append(redci, []string{v.Datum.Format("2006-01-02"), v.Vodostaj, v.Brzina, v.Protok, v.Metoda})
+	}
+	var b bytes.Buffer
+	w := csv.NewWriter(&b)
+	w.Comma = ';'
+	_ = w.WriteAll(redci) // pisanje u bytes.Buffer ne pada
+	return b.Bytes()
 }
 
 // makniStaraMjerenja miče datoteke vodomjerenja pod drugim rasponom u nazivu.
@@ -501,7 +471,8 @@ func procitajMjerenja(put string) ([]Mjerenje, error) {
 		if i == 0 || r == "" {
 			continue
 		}
-		d := strings.Split(r, ";")
+		// metoda je zadnji stupac, pa je sve iza četvrte točke-zareza njezino
+		d := strings.SplitN(r, ";", 5)
 		if len(d) < 5 {
 			return nil, fmt.Errorf("redak %d nije vodomjerenje", i+1)
 		}
@@ -509,9 +480,19 @@ func procitajMjerenja(put string) ([]Mjerenje, error) {
 		if err != nil {
 			return nil, fmt.Errorf("redak %d nije vodomjerenje", i+1)
 		}
-		out = append(out, Mjerenje{Datum: datum, Vodostaj: d[1], Brzina: d[2], Protok: d[3], Metoda: d[4]})
+		out = append(out, Mjerenje{Datum: datum, Vodostaj: d[1], Brzina: d[2], Protok: d[3], Metoda: procitajMetodu(d[4])})
 	}
 	return out, nil
+}
+
+// procitajMetodu čita metodu iz retka datoteke. Pod navodnicima je zapisana
+// kako jest. Bez njih je iz starije datoteke, koja je komentar prepisivala
+// onako kako ga nosi SYLK, s udvojenom točkom-zarezom.
+func procitajMetodu(s string) string {
+	if n := len(s); n >= 2 && s[0] == '"' && s[n-1] == '"' {
+		return strings.ReplaceAll(s[1:n-1], `""`, `"`)
+	}
+	return bezUdvojenih(s)
 }
 
 // spojiMjerenja slaže stara i nova mjerenja po datumu, isto mjerenje zapisuje
@@ -542,7 +523,7 @@ func spojiMjerenja(stara, nova []Mjerenje) ([]Mjerenje, int) {
 	return out, razlika
 }
 
-// Sazetak je jedan redak o cijelom poslu.
+// Sazetak je završna poruka: jedan redak o cijelom poslu, pa napomene.
 func (p *Posao) Sazetak() string {
 	rijec := "zapisano"
 	if p.Probno {
@@ -555,7 +536,7 @@ func (p *Posao) Sazetak() string {
 	if p.Sporno > 0 {
 		s += fmt.Sprintf(", sporno %d", p.Sporno)
 	}
-	return s
+	return strings.Join(append([]string{s}, p.Napomene...), "\n")
 }
 
 // zatecen traži datoteku iste letve, izvora, veličine i gustoće, bez obzira

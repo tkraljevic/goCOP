@@ -27,10 +27,7 @@ func Procitaj(b []byte) Podaci {
 	if seg == nil {
 		return p
 	}
-	t := seg[6:] // TIFF zaglavlje
-	if len(t) < 8 {
-		return p
-	}
+	t := seg[6:] // TIFF zaglavlje (exifSegment jamči barem 14 bajtova)
 	var red binary.ByteOrder
 	switch string(t[:2]) {
 	case "II":

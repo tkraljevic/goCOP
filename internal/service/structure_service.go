@@ -180,11 +180,29 @@ func (s *StructureService) validate(ctx context.Context, st, staro *models.Struc
 	if st.Code == "" {
 		st.Code = fmt.Sprintf("bp%d-%s", st.AreaID, Slugify(st.Name))
 	}
-	if st.ZeroDatum != nil && st.ZeroDatumSystem == "" {
-		st.ZeroDatumSystem = "TRST"
+	if err := urediSustavObjekta(st, staro); err != nil {
+		return err
 	}
 	if st.Origin == "" {
 		st.Origin = "RUČNI_UNOS"
+	}
+	return nil
+}
+
+// urediSustavObjekta provjerava oznaku visinskog sustava kote nule objekta
+// istim pravilom kao za letvu: nova oznaka mora biti poznata, a zatečena
+// ostaje dok se ne promijeni.
+func urediSustavObjekta(st, staro *models.Structure) error {
+	zatecena := ""
+	if staro != nil {
+		zatecena = staro.ZeroDatumSystem
+	}
+	var err error
+	if st.ZeroDatumSystem, err = sustavKote(st.ZeroDatumSystem, zatecena); err != nil {
+		return err
+	}
+	if st.ZeroDatum != nil && st.ZeroDatumSystem == "" {
+		st.ZeroDatumSystem = models.ZeroDatumSystemOld
 	}
 	return nil
 }

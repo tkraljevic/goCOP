@@ -54,7 +54,7 @@ func TestAktObraneOdLeda(t *testing.T) {
 
 	// prekid stavlja izvan snage akt o ledu njegovim naslovom
 	a.Stupanj, a.Radnja, a.Broj, a.Godina, a.Vrijedi = PhaseRegular, AktUspostava, 3, 2026, time.Date(2026, 1, 12, 7, 0, 0, 0, Zagreb)
-	if r := RecenicaIzvanSnage(a); r != "Stavlja se izvan snage Rješenje o uspostavi redovne obrane od leda na r. Primjerica oznake P-3/2026 od 12.01.2026. u 07:00 sati." {
+	if r := RecenicaIzvanSnage(AktUPrekidu{Akt: a}); r != "Stavlja se izvan snage Rješenje o uspostavi redovne obrane od leda na r. Primjerica oznake P-3/2026 od 12.01.2026. u 07:00 sati." {
 		t.Errorf("rečenica izvan snage: %q", r)
 	}
 

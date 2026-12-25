@@ -83,6 +83,19 @@ func izborDijelova(st *models.Station, sec models.Section, izbor []int, izabrano
 	return izbor, nil
 }
 
+// DijeloviAkta su brojevi dijelova dionice koje nabraja njezin opis u već
+// sastavljenom aktu. isti je false kad opis nije složen od dijelova kakvi su
+// sada u registru; tada se ne zna koje je dijelove akt obuhvaćao.
+func (s *AktService) DijeloviAkta(ctx context.Context, sec models.Section, opis string) (izbor []int, isti bool) {
+	uOpisu := strings.Split(opis, "\n")
+	for _, p := range sec.Parts {
+		if r := s.retciDijelova(ctx, sec, []int{p.Seq}); len(r) == 1 && slices.Contains(uOpisu, r[0]) {
+			izbor = append(izbor, p.Seq)
+		}
+	}
+	return izbor, len(izbor) > 0 && strings.Join(s.retciDijelova(ctx, sec, izbor), "\n") == opis
+}
+
 // retciDijelova su retci odabranih dijelova redom dijelova u dionici, s
 // crticom kad dionica ima više dijelova; dio bez retka piše izvorni opis
 func (s *AktService) retciDijelova(ctx context.Context, sec models.Section, izbor []int) []string {

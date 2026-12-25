@@ -209,3 +209,31 @@ func TestCitajVrijemePomicanjeSata(t *testing.T) {
 		})
 	}
 }
+
+// Kad bilten prvi put nije dostupan ili stigne stranica održavanja bez
+// prethodnog dobrog zapisa, Bilten vraća grešku i ne sprema loš odgovor.
+func TestDHMZBiltenGreskaBezSpremnika(t *testing.T) {
+	odgovor := "<html><body>Održavanje</body></html>"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if _, err := w.Write([]byte(odgovor)); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer srv.Close()
+
+	k := &Klijent{Adrese: map[string]string{AdresaBilten: srv.URL}}
+	ctx := context.Background()
+
+	if b, err := k.Bilten(ctx); err == nil || b != nil {
+		t.Fatalf("očekivana greška bez spremnika, dobiveno %+v, err=%v", b, err)
+	}
+
+	odgovor = `<?xml version="1.0" encoding="UTF-8"?><hidro_bilten><datum_upisa>10.04.2026.</datum_upisa><vrijeme_upisa>09:00</vrijeme_upisa><bistra>Vodostaj Bistre opada.</bistra></hidro_bilten>`
+	b, err := k.Bilten(ctx)
+	if err != nil {
+		t.Fatalf("oporavak biltena nije uspio: %v", err)
+	}
+	if b.Tekst["bistra"] != "Vodostaj Bistre opada." || b.Procitano.IsZero() {
+		t.Errorf("neočekivan bilten nakon oporavka: %+v", b)
+	}
+}

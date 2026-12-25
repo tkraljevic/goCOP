@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -25,22 +26,18 @@ import (
 // smanjuju kao i u programu. Ponovni uvoz preskače što već ima, po izvoru,
 // osim fotografija koje ranije nisu stigle.
 
-// KorisnikUvoza je vodočuvar u goCOP-u kojem se prijave pripisuju
-type KorisnikUvoza struct {
-	ID     string
-	Ime    string
-	Sektor string
-	AreaID int // branjeno područje iz zaduženja; 0 kad ga nema
-}
-
 // PrijaveDeps je što uvoz treba od programa
 type PrijaveDeps struct {
 	Prijave   *repository.PrijavaRepository
+	Knjiga    Knjiga                   // zna što je u goCOP-u obrisano
 	Korisnici map[string]KorisnikUvoza // po imenu i prezimenu kako stoji u Directusu
 	Podrucja  map[string]int           // vodočuvarsko područje iz Directusa → branjeno područje
 	Sektor    string
 	Cvor      string
-	Datoteka  func(ctx context.Context, id, upit string) ([]byte, error) // Directus /assets
+	Datoteka  func(ctx context.Context, id, upit string) ([]byte, error) // Directus /assets ili podmapa assets
+	// ProvjeriFotografiju kaže zašto fotografije nema; samo za uvoz iz mape
+	ProvjeriFotografiju func(id string) error
+	BezFotografija      bool // uvezi i kad neka fotografija u mapi nedostaje
 	// IzradiPDF crta izvornik iz podataka kad skena nema; SlikeOdmah briše
 	// izvorne slike čim je izvornik spremljen
 	IzradiPDF func(p *models.PrijavaSTerena, slike map[string][]byte) []byte
@@ -56,15 +53,27 @@ type PrijaveDeps struct {
 type PrijaveReport struct {
 	Ukupno, Upisano, Postoje, BezKorisnika, BezPodrucja int
 	Slika, Skenova, Nacrta                              int
-	Dopunjeno                                           int // prenesene prijave kojima su stigle fotografije, broje se i pod Postoje
-	PoKorisniku, PoPodrucju, Nepoznati                  map[string]int
+	Dopune                                              []string // prenesene prijave kojima se dodaju fotografije, broje se i pod Postoje
+	Obrisano                                            int      // prijave koje je netko u goCOP-u obrisao; uvoz ih ne vraća
+	Razlike                                             []string // prenesene prijave koje se razlikuju od BP16
+	Nepoznati                                           map[string]int
+	SpojenaImena                                        []string // osobe kojima se ime i račun razlikuju samo razmakom ili zapisom slova
+	osobe                                               poOsobi
+	SkenovaOstaje                                       int // skenovi koje uvoz ne prenosi, ostaju u staroj evidenciji
+	Fotografije                                         Fotografije
+	Neprenesene                                         []string // fotografije koje pri upisu nisu prenesene, s razlogom
+	Upozorenja                                          []string // primjedbe na izvoz koje uvoz ne prekidaju
 	DryRun                                              bool
 }
 
+// PoOsobi je tablica upisanog po osobi i branjenom području
+func (r PrijaveReport) PoOsobi() []RedakOsobe { return r.osobe.retci() }
+
 // Summary sažima izvješće u jedan redak
 func (r PrijaveReport) Summary() string {
-	return fmt.Sprintf("%d obavijesti: %d upisano, %d već postoji, %d bez poznatog vodočuvara, %d bez područja; %d slika, %d skenova, %d nacrta",
-		r.Ukupno, r.Upisano, r.Postoje, r.BezKorisnika, r.BezPodrucja, r.Slika, r.Skenova, r.Nacrta)
+	return fmt.Sprintf("%d obavijesti: %d %s, %d već postoji, %d preskočeno zbog osobe, %d bez područja; %d slika, %d skenova, %d nacrta",
+		r.Ukupno, r.Upisano, upisanoIliZaUpis(r.DryRun), r.Postoje, r.BezKorisnika, r.BezPodrucja, r.Slika, r.Skenova, r.Nacrta) +
+		akoIma(tekstObrisano, r.Obrisano) + akoIma(tekstRazlika, len(r.Razlike)) + akoIma(tekstDopuna, len(r.Dopune))
 }
 
 // obavijestRow je zapis zbirke obavijesti_sa_terena
@@ -137,49 +146,37 @@ func vrstaPrijave(s string) string {
 	return models.PrijavaObavijest
 }
 
-// vodePoOznaci čita zbirku vode: naziv vode po oznaci kojom ga obavijest
-// navodi. Greška čitanja prekida uvoz, jer bi obavijest ostala bez vode, a
-// ponovni uvoz je preskače. Ime zbirke u grešku stavlja izvor, kao i za
-// ostale zbirke.
-func vodePoOznaci(ctx context.Context, src Source) (map[int]string, error) {
-	raw, err := src.Items(ctx, "vode")
-	if err != nil {
-		return nil, err
-	}
+// vodePoOznaci je naziv vode po oznaci kojom ga obavijest navodi
+func vodePoOznaci(zbirke procitano) map[int]string {
 	vode := map[int]string{}
-	for _, r := range raw {
-		var v struct {
-			ID   int    `json:"id"`
-			Voda string `json:"voda"`
-		}
-		if json.Unmarshal(r, &v) == nil {
-			vode[v.ID] = v.Voda
-		}
+	for _, v := range redovi[vodaRow](zbirke, "vode") {
+		vode[v.ID] = v.Voda
 	}
-	return vode, nil
+	return vode
 }
 
 // RunPrijave uvozi obavijesti s terena
 func RunPrijave(ctx context.Context, src Source, deps PrijaveDeps) (PrijaveReport, error) {
-	rep := PrijaveReport{DryRun: deps.DryRun, PoKorisniku: map[string]int{}, PoPodrucju: map[string]int{}, Nepoznati: map[string]int{}}
+	rep := PrijaveReport{DryRun: deps.DryRun, Nepoznati: map[string]int{}, osobe: poOsobi{}}
 	u := &uvozPrijava{deps: deps, rep: &rep, logf: zapisnik(deps.Log), brojevi: map[int]int{}}
-	var err error
-	if u.imena, err = imenaKorisnika(ctx, src); err != nil {
-		return rep, err
-	}
-	if u.vode, err = vodePoOznaci(ctx, src); err != nil {
-		return rep, err
-	}
-	redovi, err := obavijestiPoVremenu(ctx, src)
+	zbirke, upozorenja, err := procitaj(ctx, src, zbirkePrijava, false)
+	rep.Upozorenja = upozorenja
 	if err != nil {
 		return rep, err
 	}
-	rep.Ukupno = len(redovi)
-	for _, o := range redovi {
+	u.osobe, u.vode = osobeIz(zbirke, deps.Korisnici), vodePoOznaci(zbirke)
+	obavijesti := obavijestiPoVremenu(zbirke)
+	rep.Ukupno = len(obavijesti)
+	rep.Fotografije = provjeriFotografije(ctx, deps.ProvjeriFotografiju, fotografijeObavijesti(obavijesti), u.logf)
+	if err := rep.Fotografije.zapreka(deps.DryRun || deps.BezFotografija); err != nil {
+		return rep, err
+	}
+	for _, o := range obavijesti {
 		if err := u.uvezi(ctx, o); err != nil {
 			return rep, err
 		}
 	}
+	rep.SpojenaImena = u.osobe.spojenaImena()
 	return rep, nil
 }
 
@@ -189,9 +186,9 @@ type uvozPrijava struct {
 	deps    PrijaveDeps
 	rep     *PrijaveReport
 	logf    func(string, ...any)
-	imena   map[string]string // korisnici Directusa po oznaci
-	vode    map[int]string    // vode po oznaci
-	brojevi map[int]int       // sljedeći broj prijave po godini
+	osobe   osobeBP16
+	vode    map[int]string // vode po oznaci
+	brojevi map[int]int    // sljedeći broj prijave po godini
 }
 
 // zapisnik je zadani zapisnik uvoza, a bez njega zapisnik koji ništa ne piše
@@ -202,49 +199,15 @@ func zapisnik(logf func(string, ...any)) func(string, ...any) {
 	return logf
 }
 
-// imenaKorisnika su imena i prezimena korisnika Directusa po oznaci; izvor
-// bez korisnika, npr. mapa bez directus_users, daje prazan popis
-func imenaKorisnika(ctx context.Context, src Source) (map[string]string, error) {
-	imena := map[string]string{}
-	us, ok := src.(UserSource)
-	if !ok {
-		return imena, nil
+// obavijestiPoVremenu su obavijesti poredane po vremenu upisa, jer brojevi
+// prijava u godini idu redom kojim su obavijesti nastale
+func obavijestiPoVremenu(zbirke procitano) []obavijestRow {
+	out := redovi[obavijestRow](zbirke, "obavijesti_sa_terena")
+	for i := range out {
+		out[i].kad, out[i].imaKad = vrijemeUpisa(out[i])
 	}
-	raw, err := us.Users(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("korisnici: %w", err)
-	}
-	for _, r := range raw {
-		var k struct {
-			ID        string `json:"id"`
-			FirstName string `json:"first_name"`
-			LastName  string `json:"last_name"`
-		}
-		if json.Unmarshal(r, &k) == nil {
-			imena[k.ID] = strings.TrimSpace(k.FirstName + " " + k.LastName)
-		}
-	}
-	return imena, nil
-}
-
-// obavijestiPoVremenu čita zbirku obavijesti poredanu po vremenu upisa, jer
-// brojevi prijava u godini idu redom kojim su obavijesti nastale
-func obavijestiPoVremenu(ctx context.Context, src Source) ([]obavijestRow, error) {
-	raw, err := src.Items(ctx, "obavijesti_sa_terena")
-	if err != nil {
-		return nil, err
-	}
-	redovi := make([]obavijestRow, 0, len(raw))
-	for _, r := range raw {
-		var o obavijestRow
-		if err := json.Unmarshal(r, &o); err != nil {
-			return nil, fmt.Errorf("obavijest: %w", err)
-		}
-		o.kad, o.imaKad = vrijemeUpisa(o)
-		redovi = append(redovi, o)
-	}
-	sort.SliceStable(redovi, func(i, j int) bool { return redovi[i].kad.Before(redovi[j].kad) })
-	return redovi, nil
+	sort.SliceStable(out, func(i, j int) bool { return out[i].kad.Before(out[j].kad) })
+	return out
 }
 
 // uvezi prenosi jednu obavijest. Prenesenoj dopuni fotografije koje joj
@@ -259,20 +222,44 @@ func (u *uvozPrijava) uvezi(ctx context.Context, o obavijestRow) error {
 	if prenesena != nil {
 		return u.dopuni(ctx, o, izvor, prenesena)
 	}
-	p := u.prijava(o, izvor)
-	if p == nil {
-		return nil
-	}
-	if err := u.numeriraj(ctx, p); err != nil {
+	p, err := u.nova(ctx, o, izvor)
+	if err != nil || p == nil {
 		return err
 	}
-	u.rep.PoKorisniku[p.Ime]++
-	u.rep.PoPodrucju[fmt.Sprintf("BP %d (%s)", p.AreaID, o.Podrucje)]++
 	if u.deps.DryRun {
 		u.prebroji(o)
-		return nil
+	} else if err := u.prenesi(ctx, o, izvor, p); err != nil {
+		return err
 	}
-	return u.prenesi(ctx, o, izvor, p)
+	u.upisana(o, p)
+	return nil
+}
+
+// upisana broji prenesenu prijavu i sken koji uz nju nije prenesen
+func (u *uvozPrijava) upisana(o obavijestRow, p *models.PrijavaSTerena) {
+	if o.Datoteka != "" && !u.trebaSken(o) {
+		u.rep.SkenovaOstaje++
+	}
+	u.rep.Upisano++
+	u.rep.osobe.redak(p.Ime, p.AreaID).Novo.dodaj(p.Datum)
+}
+
+// nova slaže prijavu za upis, s brojem; nil kad je prijava u goCOP-u obrisana
+// ili se iz obavijesti ne može složiti
+func (u *uvozPrijava) nova(ctx context.Context, o obavijestRow, izvor string) (*models.PrijavaSTerena, error) {
+	obrisana, err := obrisanoUKnjizi(ctx, u.deps.Knjiga, repository.EntityPrijave, oznakaPrijave(izvor))
+	if err != nil {
+		return nil, fmt.Errorf("obavijest %d: %w", o.ID, err)
+	}
+	if obrisana {
+		u.rep.Obrisano++
+		return nil, nil
+	}
+	p := u.prijava(o, izvor)
+	if p == nil {
+		return nil, nil
+	}
+	return p, u.numeriraj(ctx, p)
 }
 
 // prijava slaže prijavu iz obavijesti; nil kad se ne zna vodočuvar,
@@ -283,7 +270,7 @@ func (u *uvozPrijava) prijava(o obavijestRow, izvor string) *models.PrijavaSTere
 		return nil
 	}
 	if !o.imaKad {
-		u.rep.Nepoznati["vrijeme upisa"]++
+		u.rep.Nepoznati["nema čitljivog vremena upisa"]++
 		u.logf("  obavijest %d nije uvezena: u evidenciji nema čitljivog vremena upisa ni izmjene", o.ID)
 		return nil
 	}
@@ -300,27 +287,37 @@ func (u *uvozPrijava) prijava(o obavijestRow, izvor string) *models.PrijavaSTere
 // osobaIPodrucje nalazi vodočuvara i branjeno područje obavijesti; kad
 // jednog od njih nema, izvješće ga broji pod nepoznato
 func (u *uvozPrijava) osobaIPodrucje(o obavijestRow) (KorisnikUvoza, int, bool) {
-	ime := u.imena[o.UserCreated]
-	k, ok := u.deps.Korisnici[ime]
-	if !ok {
+	k, razlog := u.osobe.racun(o.UserCreated)
+	if razlog != "" {
 		u.rep.BezKorisnika++
-		u.rep.Nepoznati[ime]++
+		u.rep.Nepoznati[razlog]++
 		return k, 0, false
 	}
-	area, ok := u.deps.Podrucja[strings.ToUpper(strings.TrimSpace(o.Podrucje))]
-	if !ok {
+	area := u.deps.podrucje(o)
+	if area == 0 {
 		u.rep.BezPodrucja++
-		u.rep.Nepoznati["područje "+o.Podrucje]++
+		u.rep.Nepoznati["vodočuvarsko područje „"+o.Podrucje+"”, ne zna se branjeno područje"]++
 		return k, 0, false
 	}
 	return k, area, true
+}
+
+// podrucje je branjeno područje obavijesti po vodočuvarskom području; 0 kad
+// se ne zna
+func (d PrijaveDeps) podrucje(o obavijestRow) int {
+	return d.Podrucja[strings.ToUpper(strings.TrimSpace(o.Podrucje))]
+}
+
+// oznakaPrijave je oznaka prenesene prijave, izvedena iz izvora
+func oznakaPrijave(izvor string) string {
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("gocop/"+izvor)).String()
 }
 
 // novaPrijava je rekonstruirana prijava s podacima obavijesti; oznaka je
 // izvedena iz izvora, pa je ista pri svakom uvozu
 func novaPrijava(o obavijestRow, izvor string, k KorisnikUvoza, area int, kad time.Time, deps PrijaveDeps) *models.PrijavaSTerena {
 	p := &models.PrijavaSTerena{
-		ID: uuid.NewSHA1(uuid.NameSpaceURL, []byte("gocop/"+izvor)).String(), UserID: k.ID, Ime: k.Ime, Sektor: deps.Sektor, AreaID: area,
+		ID: oznakaPrijave(izvor), UserID: k.ID, Ime: k.Ime, Sektor: deps.Sektor, AreaID: area,
 		Vrsta: vrstaPrijave(o.Vrsta), Naslov: strings.TrimSpace(o.Naslov), Opis: strings.TrimSpace(o.Opis), Datum: kad,
 		Element: strings.TrimSpace(o.Element), Vaznost: strings.TrimSpace(o.Vaznost), Cvor: deps.Cvor,
 		Izvor: izvor, Rekonstrukcija: true, CreatedAt: kad, UpdatedAt: kad,
@@ -403,22 +400,33 @@ func (u *uvozPrijava) numeriraj(ctx context.Context, p *models.PrijavaSTerena) e
 
 // prebroji broji što bi suhi prolaz prenio, bez preuzimanja
 func (u *uvozPrijava) prebroji(o obavijestRow) {
-	u.rep.Slika += len(slikeObavijesti(o))
-	if o.Datoteka != "" {
+	if u.deps.Datoteka != nil {
+		u.rep.Slika += u.rep.Fotografije.broj(slikeObavijesti(o))
+	}
+	if u.trebaSken(o) {
 		u.rep.Skenova++
 	}
-	u.rep.Upisano++
 }
 
 // slikeObavijesti su oznake fotografija obavijesti u Directusu, redom
-func slikeObavijesti(o obavijestRow) []string {
-	var out []string
-	for _, sid := range []string{o.Slika1, o.Slika2, o.Slika3} {
-		if sid != "" {
-			out = append(out, sid)
+func slikeObavijesti(o obavijestRow) []string { return navedene(o.Slika1, o.Slika2, o.Slika3) }
+
+// fotografijeObavijesti su fotografije svih obavijesti
+func fotografijeObavijesti(obavijesti []obavijestRow) []fotografijaZapisa {
+	var out []fotografijaZapisa
+	for _, o := range obavijesti {
+		for _, id := range slikeObavijesti(o) {
+			out = append(out, fotografijaZapisa{fmt.Sprintf("obavijest %d", o.ID), id})
 		}
 	}
 	return out
+}
+
+// neprenesena zapisuje fotografiju koja nije prenesena, u zapisnik i u
+// izvješće
+func (u *uvozPrijava) neprenesena(oid int, sid string, err error) {
+	u.logf("  obavijest %d: slika %s: %v", oid, sid, err)
+	u.rep.Neprenesene = append(u.rep.Neprenesene, fmt.Sprintf("obavijest %d, fotografija %s: %v", oid, sid, err))
 }
 
 // prenesi preuzima fotografije i sken obavijesti i sprema prijavu
@@ -426,12 +434,7 @@ func (u *uvozPrijava) prenesi(ctx context.Context, o obavijestRow, izvor string,
 	slike := u.fotografije(ctx, o, izvor)
 	staviSlike(p, slike)
 	u.rep.Slika += len(slike)
-	sken := u.sken(ctx, o)
-	if err := u.spremi(ctx, o.ID, p, slike, sken); err != nil {
-		return err
-	}
-	u.rep.Upisano++
-	return nil
+	return u.spremi(ctx, o.ID, p, slike, u.sken(ctx, o))
 }
 
 // slikaUvoza je fotografija obavijesti, opisana za prijavu, sa smanjenim
@@ -467,12 +470,12 @@ func (u *uvozPrijava) fotografija(ctx context.Context, oid int, izvor, sid strin
 		b, err = u.deps.Datoteka(ctx, sid, "width=1600&height=1600&fit=inside&quality=82&format=jpg")
 	}
 	if err != nil {
-		u.logf("  obavijest %d: slika %s: %v", oid, sid, err)
+		u.neprenesena(oid, sid, err)
 		return slikaUvoza{}, false
 	}
 	jpg, w, h, err := slike.Smanji(b)
 	if err != nil {
-		u.logf("  obavijest %d: slika %s: %v", oid, sid, err)
+		u.neprenesena(oid, sid, err)
 		return slikaUvoza{}, false
 	}
 	sl := models.SlikaPrijave{ID: oznakaSlike(izvor, sid), Sirina: w, Visina: h, Bajtova: len(jpg), Sadrzaj: sadrzaj.Otisak(jpg)}
@@ -487,8 +490,8 @@ func (u *uvozPrijava) fotografija(ctx context.Context, oid int, izvor, sid strin
 	return slikaUvoza{SlikaPrijave: sl, jpg: jpg}, true
 }
 
-// oznakaSlike je oznaka fotografije obavijesti, izvedena iz izvora, pa je
-// ista pri svakom uvozu
+// oznakaSlike je oznaka fotografije obavijesti ili obilaska, izvedena iz
+// izvora, pa je ista pri svakom uvozu
 func oznakaSlike(izvor, sid string) string {
 	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("gocop/"+izvor+"/"+sid)).String()
 }
@@ -602,6 +605,10 @@ func (u *uvozPrijava) izvornik(p *models.PrijavaSTerena, slike []slikaUvoza, ske
 // izvornik mora nositi i njih.
 func (u *uvozPrijava) dopuni(ctx context.Context, o obavijestRow, izvor string, p *models.PrijavaSTerena) error {
 	u.rep.Postoje++
+	u.rep.osobe.redak(p.Ime, p.AreaID).Postoji++
+	if r := u.razlikePrijave(o, izvor, p); r != "" {
+		u.rep.Razlike = append(u.rep.Razlike, fmt.Sprintf("obavijest %d, %s, %s: %s", o.ID, p.Ime, tekstDana(p.Datum), r))
+	}
 	if !u.trebaDopunu(o, izvor, p) {
 		return nil
 	}
@@ -609,30 +616,47 @@ func (u *uvozPrijava) dopuni(ctx context.Context, o obavijestRow, izvor string, 
 		u.logf(razlog, o.ID)
 		return nil
 	}
+	n, err := u.dopuniPrijavu(ctx, o, izvor, p)
+	if err != nil || n == 0 {
+		return err
+	}
+	u.rep.Slika += n
+	u.rep.Dopune = append(u.rep.Dopune, fmt.Sprintf("obavijest %d, %s, %s: %s, izvornik (PDF) izrađuje se iznova", o.ID, p.Ime, tekstDana(p.Datum), brojFotografija(n)))
+	return nil
+}
+
+// dopuniPrijavu dodaje prijavi fotografije koje joj nedostaju, iznova izradi
+// izvornik i javlja koliko ih je dodano. Pregled ih samo prebroji.
+func (u *uvozPrijava) dopuniPrijavu(ctx context.Context, o obavijestRow, izvor string, p *models.PrijavaSTerena) (int, error) {
+	if u.deps.DryRun {
+		var stize []string
+		for _, sid := range u.rep.Fotografije.zaPrijenos(slikeObavijesti(o)) {
+			stize = append(stize, oznakaSlike(izvor, sid))
+		}
+		return dopunjuje(p, stize), nil
+	}
 	slike := u.fotografije(ctx, o, izvor)
-	if !dopunjuje(p, slike) {
-		return nil
+	n := dopunjuje(p, oznakeSlika(slike))
+	if n == 0 {
+		return 0, nil
 	}
 	dopunjena := *p
 	dopunjena.Slike = nil
 	staviSlike(&dopunjena, slike)
 	if err := u.spremi(ctx, o.ID, &dopunjena, slike, nil); err != nil {
-		return err
+		return 0, err
 	}
-	n := len(slike) - len(p.Slike)
-	u.rep.Slika += n
-	u.rep.Dopunjeno++
 	u.logf(models.UzBrojHR(n,
 		"  obavijest %d: dodana je %d fotografija koja ranije nije stigla",
 		"  obavijest %d: dodane su %d fotografije koje ranije nisu stigle",
 		"  obavijest %d: dodano je %d fotografija koje ranije nisu stigle"), o.ID, n)
-	return nil
+	return n, nil
 }
 
 // trebaDopunu javlja nedostaje li prenesenoj prijavi fotografija koju bi
-// uvoz mogao preuzeti; suhi prolaz ništa ne preuzima
+// uvoz mogao preuzeti
 func (u *uvozPrijava) trebaDopunu(o obavijestRow, izvor string, p *models.PrijavaSTerena) bool {
-	return !u.deps.DryRun && u.deps.Datoteka != nil && nedostajeSlika(o, izvor, p)
+	return u.deps.Datoteka != nil && nedostajeSlika(o, izvor, p)
 }
 
 // nedostajeSlika javlja navodi li obavijest fotografiju koje na prijavi nema
@@ -662,18 +686,23 @@ func razlogBezDopune(p *models.PrijavaSTerena) string {
 	return ""
 }
 
-// dopunjuje javlja donose li preuzete fotografije nešto novo, a da prijavi
-// ništa ne oduzmu: svaka fotografija koju prijava već ima mora stići i sad,
-// inače bi novi izvornik bio bez nje
-func dopunjuje(p *models.PrijavaSTerena, slike []slikaUvoza) bool {
-	stigle := map[string]bool{}
-	for _, s := range slike {
-		stigle[s.ID] = true
-	}
+// dopunjuje je koliko novih fotografija prijava dobiva od onih koje stižu.
+// Nula je i kad bi joj se koja oduzela: svaka fotografija koju prijava već
+// ima mora stići i sad, inače bi novi izvornik bio bez nje.
+func dopunjuje(p *models.PrijavaSTerena, stize []string) int {
 	for _, sl := range p.Slike {
-		if !stigle[sl.ID] {
-			return false
+		if !slices.Contains(stize, sl.ID) {
+			return 0
 		}
 	}
-	return len(slike) > len(p.Slike)
+	return max(0, len(stize)-len(p.Slike))
+}
+
+// oznakeSlika su oznake fotografija, redom
+func oznakeSlika(slike []slikaUvoza) []string {
+	out := make([]string, 0, len(slike))
+	for _, s := range slike {
+		out = append(out, s.ID)
+	}
+	return out
 }

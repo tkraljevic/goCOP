@@ -386,7 +386,8 @@ func TestPribliziIRazdobljeUAdresi(t *testing.T) {
 		t.Fatalf("graf: %d", wg.Code)
 	}
 	hg := wg.Body.String()
-	for _, zeli := range []string{`href="?pogled=30&amp;priblizi=1"`, `href="?pogled=7" data-priblizi="0" aria-pressed="true"`} {
+	for _, zeli := range []string{`href="/readings/station/` + id + `?pogled=30&amp;priblizi=1"`,
+		`href="/readings/station/` + id + `?pogled=7" data-priblizi="0" aria-pressed="true"`} {
 		if !strings.Contains(hg, zeli) {
 			t.Errorf("izvadak grafa nema %q", zeli)
 		}
@@ -619,16 +620,16 @@ func TestVrijednostOstajeSIsteStranePraga(t *testing.T) {
 	}
 }
 
-// Između dva praga blizu jedan drugome nema mjesta za broj, pa ostaje iznad raspona
+// Između dva praga blizu jedan drugome broju nema mjesta ni iznad ni ispod točke
 func TestPolozajVrijednostiKadNemaMjesta(t *testing.T) {
 	c := &Chart{Height: 400, Vrh: 34, Dno: 52}
-	if y := polozajVrijednosti7h(c, 200, 195, 205, 15, []float64{198, 202}); y != 185 {
-		t.Errorf("bez mjesta: %.0f, treba 185", y)
+	if y, ima := polozajVrijednosti7h(c, 200, 195, 205, 15, []float64{198, 202}); ima {
+		t.Errorf("između pragova na 198 i 202 broj je stao na %.0f", y)
 	}
-	if y := polozajVrijednosti7h(c, 200, 150, 340, 15, []float64{160}); y != 190 {
-		t.Errorf("raspon do dna slike: %.0f, treba 190 (uz točku)", y)
+	if y, ima := polozajVrijednosti7h(c, 200, 150, 340, 15, []float64{160}); !ima || y != 190 {
+		t.Errorf("raspon do dna slike: %.0f, treba 190 (tik iznad točke)", y)
 	}
-	if y := polozajVrijednosti7h(c, 200, 150, 250, 15, []float64{200}); y != 140 {
+	if y, ima := polozajVrijednosti7h(c, 200, 150, 250, 15, []float64{200}); !ima || y != 140 {
 		t.Errorf("vrijednost jednaka pragu: %.0f, treba 140 (iznad crte)", y)
 	}
 }

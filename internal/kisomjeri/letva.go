@@ -84,7 +84,6 @@ func (l *Letva) Preuzmi(ctx context.Context, postaje []Postaja) ([]Mjerenje, err
 type zaustavnaGreska struct{ err error }
 
 func (z zaustavnaGreska) Error() string { return z.err.Error() }
-func (z zaustavnaGreska) Unwrap() error { return z.err }
 
 func (l *Letva) prijava() (string, string, error) {
 	if l.Racun == nil {

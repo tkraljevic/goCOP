@@ -3,6 +3,7 @@ package slike
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"image"
 	"image/color"
@@ -342,5 +343,126 @@ func TestSmanjiProzirniPNGNaBijeluPodlogu(t *testing.T) {
 	}
 	if !bytes.Equal(smanjenaMala, refMalaBuf.Bytes()) {
 		t.Error("obična mala fotografija nije ostala bajt po bajt ista")
+	}
+}
+
+// slikaBezOpaque je image.Image bez metode Opaque, pa imaProzirnost mora
+// oprezno pretpostaviti prozirnost i staviti je na bijelu podlogu.
+type slikaBezOpaque struct {
+	osnova *image.NRGBA
+}
+
+func (s slikaBezOpaque) ColorModel() color.Model { return s.osnova.ColorModel() }
+func (s slikaBezOpaque) Bounds() image.Rectangle { return s.osnova.Bounds() }
+func (s slikaBezOpaque) At(x, y int) color.Color { return s.osnova.At(x, y) }
+
+// Slika bez metode Opaque smatra se potencijalno prozirnom i kod stavljanja
+// na bijelu podlogu prozirne točke postaju bijele, dok neprozirna RGBA ostaje
+// označena kao neprozirna.
+func TestImaProzirnostBezOpaqueMetode(t *testing.T) {
+	neprozirna := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	for y := range 4 {
+		for x := range 4 {
+			neprozirna.SetRGBA(x, y, color.RGBA{10, 20, 30, 255})
+		}
+	}
+	if imaProzirnost(neprozirna) {
+		t.Error("neprozirna RGBA slika prijavljena je kao prozirna")
+	}
+
+	prozirna := image.NewNRGBA(image.Rect(0, 0, 4, 4))
+	if !imaProzirnost(prozirna) {
+		t.Error("prozirna NRGBA slika nije prepoznata kao prozirna")
+	}
+
+	bez := slikaBezOpaque{osnova: prozirna}
+	if !imaProzirnost(bez) {
+		t.Fatal("slika bez metode Opaque mora se smatrati prozirnom")
+	}
+	naBijeloj := naBijeluPodlogu(bez, imaProzirnost(bez))
+	r, g, b, _ := naBijeloj.At(2, 2).RGBA()
+	if r>>8 != 255 || g>>8 != 255 || b>>8 != 255 {
+		t.Errorf("prozirna točka nije postala bijela: RGB(%d,%d,%d)", r>>8, g>>8, b>>8)
+	}
+}
+
+// Little-endian EXIF („II”) s datumom u IFD0 (0x0132 bez 0x9003), južnim i
+// zapadnim GPS koordinatama te modelom koji već počinje nazivom proizvođača
+// mora se ispravno pročitati; neispravan redoslijed bajtova ili TIFF broj
+// vraćaju prazne podatke s okretom 1.
+func TestProcitajLittleEndianJugoZapadIIspravnostTIFF(t *testing.T) {
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, image.NewRGBA(image.Rect(0, 0, 8, 8)), nil); err != nil {
+		t.Fatal(err)
+	}
+	osnova := b.Bytes()
+
+	le16 := func(v uint16) []byte { return binary.LittleEndian.AppendUint16(nil, v) }
+	le32 := func(v uint32) []byte { return binary.LittleEndian.AppendUint32(nil, v) }
+	stavka := func(tag, tip uint16, n uint32, v []byte) []byte {
+		s := append(le16(tag), le16(tip)...)
+		s = append(s, le32(n)...)
+		return append(s, v...)
+	}
+	// IFD0 (4 stavke) @8 -> 8+2+48+4 = 62, GPS (4 stavke) @62 -> 62+2+48+4 = 116
+	var podaci []byte
+	pom := func(raw []byte) []byte {
+		o := uint32(116 + len(podaci))
+		podaci = append(podaci, raw...)
+		return le32(o)
+	}
+	rac := func(br, naz uint32) []byte { return append(le32(br), le32(naz)...) }
+	makeBytes := []byte("Proba\x00")
+	modelBytes := []byte("Proba Cam-9\x00")
+	datumBytes := []byte("2025:08:14 07:15:30\x00")
+	lat := append(append(rac(33, 1), rac(52, 1)...), rac(0, 1)...)
+	lon := append(append(rac(151, 1), rac(12, 1)...), rac(0, 1)...)
+
+	ifd0 := le16(4)
+	ifd0 = append(ifd0, stavka(0x010F, 2, uint32(len(makeBytes)), pom(makeBytes))...)
+	ifd0 = append(ifd0, stavka(0x0110, 2, uint32(len(modelBytes)), pom(modelBytes))...)
+	ifd0 = append(ifd0, stavka(0x0132, 2, uint32(len(datumBytes)), pom(datumBytes))...)
+	ifd0 = append(ifd0, stavka(0x8825, 4, 1, le32(62))...)
+	ifd0 = append(ifd0, le32(0)...)
+
+	gps := le16(4)
+	gps = append(gps, stavka(0x0001, 2, 2, []byte("S\x00\x00\x00"))...)
+	gps = append(gps, stavka(0x0002, 5, 3, pom(lat))...)
+	gps = append(gps, stavka(0x0003, 2, 2, []byte("W\x00\x00\x00"))...)
+	gps = append(gps, stavka(0x0004, 5, 3, pom(lon))...)
+	gps = append(gps, le32(0)...)
+
+	tiff := append([]byte{'I', 'I', 42, 0, 8, 0, 0, 0}, ifd0...)
+	tiff = append(tiff, gps...)
+	tiff = append(tiff, podaci...)
+	umotaj := func(rawTiff []byte) []byte {
+		app1 := append([]byte("Exif\x00\x00"), rawTiff...)
+		seg := append([]byte{0xFF, 0xE1, byte((len(app1) + 2) >> 8), byte(len(app1) + 2)}, app1...)
+		return append(append([]byte{0xFF, 0xD8}, seg...), osnova[2:]...)
+	}
+
+	p := Procitaj(umotaj(tiff))
+	if p.Snimljeno.Format("2006-01-02 15:04:05") != "2025-08-14 07:15:30" {
+		t.Errorf("datum iz IFD0: %v", p.Snimljeno)
+	}
+	if p.Uredjaj != "Proba Cam-9" {
+		t.Errorf("uređaj ne smije udvostručiti proizvođača: %q", p.Uredjaj)
+	}
+	if p.Lat > -33.86 || p.Lat < -33.87 || p.Lon > -151.19 || p.Lon < -151.21 {
+		t.Errorf("južni/zapadni položaj: %.5f, %.5f", p.Lat, p.Lon)
+	}
+
+	// Neispravan redoslijed bajtova ("XX") i pogrešan TIFF broj (43) daju prazne podatke.
+	for _, los := range []struct {
+		ime  string
+		tiff []byte
+	}{
+		{"nepoznat redoslijed bajtova", []byte{'X', 'X', 0, 42, 0, 0, 0, 8}},
+		{"pogrešan TIFF broj", []byte{'M', 'M', 0, 43, 0, 0, 0, 8}},
+	} {
+		q := Procitaj(umotaj(los.tiff))
+		if q.Okret != 1 || q.ImaPolozaj() || !q.Snimljeno.IsZero() || q.Uredjaj != "" {
+			t.Errorf("%s: neočekivani podaci %+v", los.ime, q)
+		}
 	}
 }

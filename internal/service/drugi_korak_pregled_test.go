@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"gocop/internal/models"
 	"gocop/internal/posta"
 	"gocop/internal/repository"
@@ -382,6 +384,42 @@ func TestAdresarNeMijenjaVlastituAdresu(t *testing.T) {
 	}
 	if u, _ := o.repo.GetUserByID(o.osoba.ID); u.Email != "pero.novi@voda.hr" {
 		t.Fatalf("tuđa adresa nije upisana: %q", u.Email)
+	}
+}
+
+// PrimijeniKontakt odbija neispravan i nepoznat identitet djelatnika, a kad
+// izmjena padne na djelatniku bez upisanog imena vraća samu grešku bez praznog
+// prefiksa i ne mijenja zapis.
+func TestPrimijeniKontaktNepoznatIBezImena(t *testing.T) {
+	o := okolinaDrugogKoraka(t)
+	ctx := context.Background()
+	akti := service.NewAktService(nil, nil, nil, nil, nil, o.users, nil, "cvor-a")
+
+	for _, id := range []string{"nije-uuid", uuid.New().String()} {
+		err := akti.PrimijeniKontakt(ctx, o.admin, id, map[string]string{"phone": "031 111 222"})
+		if err == nil || err.Error() != "nepoznat djelatnik" {
+			t.Errorf("id %q: dobiveno %v, očekivano \"nepoznat djelatnik\"", id, err)
+		}
+	}
+
+	bezImena := o.korisnik(t, "bezimena", "bezimena@voda.hr")
+	bezImena.FullName = "   "
+	if err := o.repo.UpdateUser(bezImena); err != nil {
+		t.Fatal(err)
+	}
+	err := akti.PrimijeniKontakt(ctx, o.admin, bezImena.ID.String(), map[string]string{"email": "bezimena.nova@voda.hr"})
+	if err == nil || !strings.Contains(err.Error(), "ime i prezime je obavezno") {
+		t.Fatalf("očekivana greška praznog imena, dobiveno: %v", err)
+	}
+	if strings.HasPrefix(err.Error(), ":") {
+		t.Errorf("greška ima prazan prefiks imena: %q", err.Error())
+	}
+	u, err := o.repo.GetUserByID(bezImena.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Email != "bezimena@voda.hr" {
+		t.Errorf("adresa djelatnika bez imena je promijenjena: %q", u.Email)
 	}
 }
 

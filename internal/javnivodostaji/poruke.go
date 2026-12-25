@@ -2,6 +2,7 @@ package javnivodostaji
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"gocop/internal/models"
@@ -16,16 +17,28 @@ func brojNovihOcitanja(n int) string {
 	return fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "novo očitanje", "nova očitanja", "novih očitanja"))
 }
 
-// redakLetve je redak ispisa za jednu letvu kruga: greška preuzimanja, koliko
-// je novih očitanja upisano ili da nema ništa novo
+// redakLetve je redak ispisa za jednu letvu kruga: greška preuzimanja, broj
+// novih, odbačenih i vrijednosti na čekanju, ili da nema ništa novo
 func redakLetve(ime string, s StanjeLetve) string {
-	switch {
-	case s.Greska != "":
+	if s.Greska != "" {
 		return ime + ": " + s.Greska
-	case s.Novih > 0:
-		return ime + ": " + brojNovihOcitanja(s.Novih)
 	}
-	return ime + ": ništa novo"
+	var dijelovi []string
+	if s.Novih > 0 {
+		dijelovi = append(dijelovi, brojNovihOcitanja(s.Novih))
+	}
+	if odbaceno := s.Odbaceno + s.Skokova; odbaceno > 0 {
+		dijelovi = append(dijelovi, fmt.Sprintf("%d %s", odbaceno,
+			models.UzBrojHR(odbaceno, "odbačeno", "odbačena", "odbačenih")))
+	}
+	if s.Ceka > 0 {
+		dijelovi = append(dijelovi, fmt.Sprintf("%d %s", s.Ceka,
+			models.UzBrojHR(s.Ceka, "čeka", "čekaju", "čeka")))
+	}
+	if len(dijelovi) == 0 {
+		return ime + ": ništa novo"
+	}
+	return ime + ": " + strings.Join(dijelovi, ", ")
 }
 
 // zastoPopis kaže zašto je vodostaj uzet s popisa postaja, a ne sa stranice

@@ -38,4 +38,11 @@ func TestSveLetveZaObrazacKisomjera(t *testing.T) {
 	if len(l) != 1 || l[0].Code != "lipa" {
 		t.Errorf("sveLetve = %+v", l)
 	}
+	// Kad se tablica letava ne može pročitati, sveLetve vraća prazan popis umjesto pada.
+	if _, err := baza.Exec(`ALTER TABLE stations RENAME TO stations_priv`); err != nil {
+		t.Fatal(err)
+	}
+	if got := (&SlivoviHandler{stations: stations}).sveLetve(r); got != nil {
+		t.Errorf("pri grešci čitanja očekivan nil, dobiveno %+v", got)
+	}
 }

@@ -194,8 +194,8 @@ func TestAktZaProsliDanNaDanasnjiList(t *testing.T) {
 }
 
 // Akt koji vrijedi od dana u zaključenoj knjizi, a to je od 16. siječnja, ne
-// mijenja list te knjige; kad za taj dan lista nema, akt ide na današnji list, kao
-// za svaki prošli dan.
+// mijenja list te knjige, a ovjera javlja kome nije upisan; kad za taj dan lista
+// nema, akt ide na današnji list, kao za svaki prošli dan.
 func TestAktIzArhiviraneGodine(t *testing.T) {
 	o := novaOkolinaVodocuvara(t)
 	ctx := context.Background()
@@ -208,7 +208,7 @@ func TestAktIzArhiviraneGodine(t *testing.T) {
 	danas := vdDan(time.January, 16)
 	o.naDan(danas)
 	akt := &models.Akt{Sektor: "P", AreaID: 1, Broj: 1, Godina: silvestrovo.Year(), Vrijedi: silvestrovo.Add(20 * time.Hour), OvjerioID: "01900000-0000-7000-8000-0000000017a2", Ovjerio: "Ana Anić"}
-	if upozorenja := o.vs.UpisiIzAkta(ctx, akt, silvestrovo, "redovna obrana"); len(upozorenja) != 0 {
+	if upozorenja := o.vs.UpisiIzAkta(ctx, akt, silvestrovo, "redovna obrana"); len(upozorenja) != 1 || !strings.HasPrefix(upozorenja[0], "Pero Perić: akt nije upisan na dnevni list: knjiga za ") {
 		t.Fatalf("akt za dan arhivirane knjige: %v", upozorenja)
 	}
 	if l := o.vdListIzBaze(t, pero, silvestrovo); len(l.Upisi) != 0 {

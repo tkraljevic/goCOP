@@ -46,17 +46,17 @@ func TestCitanjePristupnihPodataka(t *testing.T) {
 }
 
 func TestPreslikavanjeStanjaIZapornice(t *testing.T) {
-	for ulaz, ocek := range map[string]string{
-		"Mirovanje":       models.StructureStateIdle,
-		" pokretanje CS ": models.StructureStateStarting,
-		"zaustavljanje":   models.StructureStateStopping,
-		"Sifoniranje cs":  models.StructureStateSiphoning,
-		"KVAR":            models.StructureStateFault,
-		"rad":             "", // nepoznato stanje se ne pogađa
-		"":                "",
+	for ulaz, ocek := range map[string][2]string{
+		"Mirovanje":       {models.StructureStateIdle, ""},
+		" pokretanje CS ": {models.StructureStateStarting, ""},
+		"zaustavljanje":   {models.StructureStateStopping, ""},
+		"Sifoniranje cs":  {models.StructureStateSiphoning, ""},
+		"KVAR":            {models.StructureStateFault, ""},
+		" rad ":           {"", "stanje: rad"}, // nepoznato stanje se ne pogađa
+		"":                {"", ""},
 	} {
-		if got := mapState(ulaz); got != ocek {
-			t.Errorf("stanje %q → %q, očekivano %q", ulaz, got, ocek)
+		if stanje, dodatak := mapState(ulaz); stanje != ocek[0] || dodatak != ocek[1] {
+			t.Errorf("stanje %q → (%q, %q), očekivano %q", ulaz, stanje, dodatak, ocek)
 		}
 	}
 	tekst := func(s string) *string { return &s }
@@ -71,8 +71,8 @@ func TestPreslikavanjeStanjaIZapornice(t *testing.T) {
 		{tekst("DO"), models.GatePartial, ""},
 		{tekst("dz"), models.GatePartial, ""},
 		{tekst("  "), "", ""},
-		// nepoznata oznaka ide u napomenu, s izvornim razmacima
-		{tekst(" pola "), "", "zapornica:  pola "},
+		// nepoznata oznaka ide u napomenu
+		{tekst(" pola "), "", "zapornica: pola"},
 	} {
 		z, d := mapGate(s.ulaz)
 		if z != s.zapornica || d != s.dodatak {
@@ -229,7 +229,10 @@ func TestUvozDnevnikaBezDatumaPada(t *testing.T) {
 	if rep.Records != 2 || rep.NoDate != 1 || rep.Entries != 1 || rep.Journals != 1 {
 		t.Errorf("izvješće: %+v", rep)
 	}
-	if !strings.Contains(rep.Summary(), "1 zapisa bez datuma preskočeno") {
+	if !strings.Contains(rep.Summary(), "1 zapisa bez čitljivog datuma preskočeno") {
 		t.Errorf("sažetak: %s", rep.Summary())
+	}
+	if !strings.Contains(rep.Ispis(), "Preskočeno, treba datum kao 2025-06-01: a02_evidencija_radova, zapis 2: datum „”\n") {
+		t.Errorf("ispis:\n%s", rep.Ispis())
 	}
 }

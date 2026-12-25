@@ -411,7 +411,21 @@ func karticaVremena(p PlocaVremena) KarticaNaslovne {
 	if p.Prognoza != "" {
 		k.Redovi = append(k.Redovi, RedakKartice{Ikona: "calendar", Glavno: "Prognoza · " + p.Regija, Sporedno: p.Prognoza})
 	}
-	if len(k.Redovi) == 0 {
+	return uzNepoznataUpozorenja(k, p, time.Now())
+}
+
+// uzNepoznataUpozorenja stavlja na vrh kartice da se upozorenja ne daju
+// pročitati: kartica bez njih izgledala bi kao da upozorenja nema. Kad se od
+// DHMZ-a ne zna ništa, stoji samo da podaci nisu dostupni.
+func uzNepoznataUpozorenja(k KarticaNaslovne, p PlocaVremena, sada time.Time) KarticaNaslovne {
+	switch {
+	case p.BezUpozorenja && (len(k.Redovi) > 0 || !p.UpozorenjaProcitano.IsZero()):
+		r := RedakKartice{Ikona: "triangle-alert", Glavno: "Upozorenja DHMZ-a ne daju se pročitati"}
+		if !p.UpozorenjaProcitano.IsZero() {
+			r.Sporedno = "zadnja su pročitana " + kadProcitano(p.UpozorenjaProcitano, sada) + " i više ne vrijede"
+		}
+		k.Redovi = append([]RedakKartice{r}, k.Redovi...)
+	case len(k.Redovi) == 0:
 		k.Prazno = &PraznaKartica{Vrsta: PraznoNedostupno, Tekst: "Podaci DHMZ-a trenutačno nisu dostupni."}
 	}
 	return k

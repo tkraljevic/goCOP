@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"html/template"
 	"io/fs"
 	"net/http"
@@ -312,5 +313,50 @@ func TestKartaTeritorijaPrikazujeSvjezeCelnike(t *testing.T) {
 	// Velike datoteke granica smiju se pročitati s diska/iz resursa samo jednom.
 	if citanja["zupanije"] != 1 || citanja["opcine"] != 1 {
 		t.Errorf("granice nisu čitane točno jednom: zupanije=%d, opcine=%d", citanja["zupanije"], citanja["opcine"])
+	}
+}
+
+// Kad datoteka granica županija nije dostupna, countiesGeoJSON vraća nil,
+// a stranica karte se i dalje uredno prikazuje bez ugrađenih granica.
+func TestKartaTeritorijaBezGranicaZupanija(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "web_territories_bez_granica.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+
+	rec := ledger.New(baza, "test-node")
+	secRepo := repository.NewSectionRepository(baza, rec)
+	sections := service.NewSectionService(secRepo, service.NewSSEBroker())
+	terrService := service.NewTerritoryService(repository.NewTerritoryRepository(baza, rec), sections)
+
+	templatesFS, err := fs.Sub(webassets.Files, "templates")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tp, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(templatesFS, DijeloviPredloska("territories.html")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	h := NewTerritoriesHandler(terrService, tp)
+	h.citajGranice = func(string) ([]byte, error) {
+		return nil, errors.New("nema datoteke granica")
+	}
+
+	if got := h.countiesGeoJSON(context.Background()); got != nil {
+		t.Fatalf("očekivan nil bez granica, dobiveno %d bajtova", len(got))
+	}
+
+	r := httptest.NewRequest(http.MethodGet, "/territories?view=map", nil)
+	r = r.WithContext(context.WithValue(r.Context(), contextKeyUser, &models.User{Username: "admin"}))
+	r = r.WithContext(context.WithValue(r.Context(), contextKeyPerms, &models.UserPermissions{IsGlobalAdmin: true}))
+	w := httptest.NewRecorder()
+	h.ShowTerritories(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, očekivano 200", w.Code)
+	}
+	if strings.Contains(w.Body.String(), "Osječko-baranjska županija") {
+		t.Errorf("bez granica stranica ne smije sadržavati ugrađene poligone županija")
 	}
 }

@@ -2277,6 +2277,7 @@ textarea {
 .graf-niza .tick { font-size: 15px; }
 .graf-niza .thr-label { font-size: 15px; }
 .graf-niza .line { stroke-width: 2.5; }
+.graf-niza .osamljena { fill: var(--primary); }
 .graf-niza .grid { stroke-opacity: 0.55; }
 .chart .grid-v, .graf-niza .grid-v { stroke-dasharray: 3 3; stroke-opacity: 0.35; }
 .graf-niza .tick-dan { fill: var(--text); }
@@ -5135,7 +5136,8 @@ table.akt-poveznice { margin-top: 0.75rem; }
    ne pomiješaju ni kad se gleda jedna jedina točka. */
 .graf-niza .biljeg.prognoza { fill: var(--faza-i-crta); }
 .graf-niza .vodilja.prognoza { stroke: var(--faza-i-crta); }
-.graf-oblacic .ura { display: block; font-variant-numeric: tabular-nums; }
+.graf-oblacic .ura,
+.graf-oblacic .uz-ocitanje { display: block; font-variant-numeric: tabular-nums; }
 .graf-oblacic .znak { display: block; margin-top: 2px; font-size: 0.72rem;
   text-transform: uppercase; letter-spacing: 0.04em; color: var(--faza-i-crta); }
 
@@ -7987,6 +7989,9 @@ button.karta-nedostaje-ucrtaj { padding: 0; border: 0; background: none; font-fa
   background: var(--gumb); color: var(--gumb-tekst); font-size: 0.875rem; box-shadow: var(--shadow-lg);
 }
 .odziv-poruka[hidden] { display: none; }
+.odziv-prekini {
+  min-height: 40px; margin-left: 12px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer;
+}
 @media (max-width: 599px) { .odziv-poruka { bottom: calc(var(--donja-visina, 80px) + 12px); } }
 .odziv-ceka { pointer-events: none; opacity: 0.7; }
 /* popis koji se lista bez nove stranice blijedi dok ne stigne sljedeća */

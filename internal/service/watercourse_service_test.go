@@ -102,3 +102,55 @@ func TestRedVodeIzObrasca(t *testing.T) {
 		}
 	}
 }
+
+// Voda koja je na dionici tek u drugoj poddionici ne smije se dati obrisati.
+func TestBrisanjeVodeIzKasnijePoddionice(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "brisanje_poddionica.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = baza.Close() }()
+
+	if _, err := baza.Exec(`
+		INSERT INTO sectors (id, name, vgo_name, center_cop) VALUES ('X', 'Sektor Proba', 'VGO Proba', 'COP Proba');
+		INSERT INTO areas (id, sector_id, name, vgi_name) VALUES (99, 'X', 'Područje Proba', 'VGI Proba');
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	repo := repository.NewWatercourseRepository(baza, ledger.New(baza, "cvor-proba"))
+	svc := NewWatercourseService(repo)
+	ctx := context.Background()
+	admin := &models.UserPermissions{IsGlobalAdmin: true}
+
+	for _, w := range []*models.Watercourse{
+		{Code: "rijeka-proba-prva", OfficialName: "rijeka Proba Prva", Name: "Proba Prva"},
+		{Code: "potok-proba-druga", OfficialName: "potok Proba Druga", Name: "Proba Druga"},
+	} {
+		if err := svc.CreateWatercourse(ctx, admin, w); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	sec := &models.Section{
+		Code:        "X.99.1",
+		AreaID:      99,
+		SectorID:    "X",
+		Description: "Probna dionica s dvije poddionice",
+		Parts: []models.SectionPart{
+			{WatercourseCode: "rijeka-proba-prva", Description: "rijeka Proba Prva"},
+			{WatercourseCode: "potok-proba-druga", Description: "potok Proba Druga"},
+		},
+	}
+	if err := db.WriteSection(ctx, baza, sec); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.DeleteWatercourse(ctx, admin, "potok-proba-druga"); err == nil {
+		t.Fatal("DeleteWatercourse dopustio brisanje vode iz druge poddionice")
+	}
+	ostala, err := svc.GetWatercourse(ctx, "potok-proba-druga")
+	if err != nil || ostala == nil {
+		t.Fatalf("voda je nestala nakon odbijenog brisanja: %+v, %v", ostala, err)
+	}
+}

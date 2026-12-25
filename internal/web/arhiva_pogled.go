@@ -141,8 +141,8 @@ func popuniArhivu(ctx context.Context, r *http.Request, a *repository.ArhivaRepo
 	cijela, _ := a.SpojRaspon(ctx, station.Code, p.ArhVelicina, p.ArhKorak, od, do, 20000, 0, repository.PoVremenu)
 	primijeniIspravke(cijela, ispravci)
 	krivulje, _ := a.Krivulje(ctx, station.Code)
-	p.ArhChart = crtajNiz(prorijediNiz(cijela, 700), p.ArhVelicina, station, krivulje)
-	p.ArhChartUzak = crtajNizUzak(prorijediNiz(cijela, 260), p.ArhVelicina, station, krivulje)
+	p.ArhChart = crtajNiz(cijela, p.ArhVelicina, station, krivulje)
+	p.ArhChartUzak = crtajNizUzak(cijela, p.ArhVelicina, station, krivulje)
 }
 
 // popuniSkupine stavlja uz svaku vrijednost skupinu njezina izvora. Ljestvica

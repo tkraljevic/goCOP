@@ -283,6 +283,44 @@ func TestStranicaKisomjeraPrognozaBezPodatakaINepotpuna(t *testing.T) {
 	if !strings.Contains(prog24, "—") || !strings.Contains(plocice, "ne može pročitati") {
 		t.Errorf("pri grešci čitanja nema crtice ili objašnjenja: %s", plocice)
 	}
+
+	// 5. Bez spremišta oborina -> crtica i poruka da prognoza trenutačno nije dostupna
+	hBez := &KisomjerStranicaHandler{
+		svc:      func() *service.KisomjerService { return svc },
+		arhiva:   func() *repository.ArhivaRepository { return nil },
+		mjerenja: func() *kisomjeri.Spremiste { return nil },
+		tmpl:     kisomjerPredlozak(t),
+		sat:      func() time.Time { return sada },
+	}
+	sBez := kisomjerZahtjev(hBez.ShowOcitanja, "/slivovi/kisomjer/k-prazna", "k-prazna")
+	plociceBez := izmedju(sBez, `<div class="kisa-plocice">`, `</section>`)
+	if !strings.Contains(plociceBez, "Prognoza trenutačno nije dostupna.") {
+		t.Errorf("bez baze oborina nedostaje objašnjenje: %s", plociceBez)
+	}
+	if strings.Contains(izmedju(plociceBez, "Prognoza 24 h", "Prognoza 72 h"), "0,0") {
+		t.Errorf("bez baze oborina Prognoza 24 h piše 0,0")
+	}
+}
+
+// NedostajeSati vraća prazan niz za n <= 0 i pravilnu hrvatsku množinu za n > 0.
+func TestNedostajeSati(t *testing.T) {
+	var p KisomjerStranica
+	for _, s := range []struct {
+		n    int
+		want string
+	}{
+		{-2, ""},
+		{0, ""},
+		{1, "nedostaje 1 sat"},
+		{2, "nedostaju 2 sata"},
+		{5, "nedostaje 5 sati"},
+		{21, "nedostaje 21 sat"},
+		{22, "nedostaju 22 sata"},
+	} {
+		if got := p.NedostajeSati(s.n); got != s.want {
+			t.Errorf("NedostajeSati(%d) = %q, očekivano %q", s.n, got, s.want)
+		}
+	}
 }
 
 // Pločice „Zadnja 24 h” i „Zadnja 72 h” moraju reći koliko sati nedostaje kad

@@ -289,6 +289,18 @@ func (h *UvozHandler) izgradiLetve(p *poslovi.Posao, letve []string, izvor strin
 		ishod.Sirotani = append(ishod.Sirotani, izvj.Sirotani...)
 		uKvaru = append(uKvaru, izvj.CijeliUKvar...)
 	}
+	h.dopuniIshodGradnje(p, letve, izvor, ishod)
+	if his != nil {
+		p.Zavrsi(sazetakHIS(his, letve)+CijeliUKvarRijecima(uKvaru), ishod)
+		return nil
+	}
+	p.Zavrsi(fmt.Sprintf("Upisano i ponovno izgrađeno: %s.", strings.Join(letve, ", "))+CijeliUKvarRijecima(uKvaru), ishod)
+	return nil
+}
+
+// dopuniIshodGradnje bilježi čeka li izvor ulazak u spoj i provjerava bi li
+// se izdanje jedine izgrađene letve promijenilo.
+func (h *UvozHandler) dopuniIshodGradnje(p *poslovi.Posao, letve []string, izvor string, ishod *ishodUvoza) {
 	if izvor != "" && !h.izvorUlaziUSpoj(izvor) {
 		ishod.Cekaizvor = izvor
 	}
@@ -298,12 +310,6 @@ func (h *UvozHandler) izgradiLetve(p *poslovi.Posao, letve []string, izvor strin
 			ishod.Izdanja = &iz
 		}
 	}
-	if his != nil {
-		p.Zavrsi(sazetakHIS(his, letve)+CijeliUKvarRijecima(uKvaru), ishod)
-		return nil
-	}
-	p.Zavrsi(fmt.Sprintf("Upisano i ponovno izgrađeno: %s.", strings.Join(letve, ", "))+CijeliUKvarRijecima(uKvaru), ishod)
-	return nil
 }
 
 // sazetakHIS je završna poruka uvoza iz HIS-2000: cijelim rečenicama kaže

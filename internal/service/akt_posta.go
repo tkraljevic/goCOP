@@ -446,7 +446,9 @@ func ZabranaSlanja(a *models.Akt) error {
 // Adresat je jedna adresa primatelja "na znanje"
 type Adresat struct {
 	Naziv, Skupina, Adresa string
-	Zadnje                 *models.SlanjeAkta // zadnji pokušaj slanja na ovu adresu
+	// Zadnje je zadnje uspjelo slanje na ovu adresu, a dok nijedno nije
+	// uspjelo, zadnji pokušaj (slanjeNaAdresu)
+	Zadnje *models.SlanjeAkta
 }
 
 // Poslano javlja je li akt na ovu adresu već stigao do poslužitelja
@@ -493,16 +495,23 @@ func (s *AktService) AdresatiAkta(ctx context.Context, a *models.Akt) ([]Adresat
 				continue
 			}
 			vidjeno[adr] = true
-			x := Adresat{Naziv: p.Naziv, Skupina: p.Skupina, Adresa: adr}
-			for i := range slanja {
-				if slanja[i].Adresa == adr {
-					x.Zadnje = &slanja[i]
-				}
-			}
-			out = append(out, x)
+			out = append(out, Adresat{Naziv: p.Naziv, Skupina: p.Skupina, Adresa: adr, Zadnje: slanjeNaAdresu(slanja, adr)})
 		}
 	}
 	return out, bez, slanja, nil
+}
+
+// slanjeNaAdresu je slanje po kojem se zna je li akt stigao na adresu:
+// zadnje uspjelo, a kad nijedno nije uspjelo, zadnji pokušaj. Pismo koje je
+// stiglo ne poništava kasniji neuspio pokušaj. Slanja su redom po vremenu.
+func slanjeNaAdresu(slanja []models.SlanjeAkta, adresa string) *models.SlanjeAkta {
+	var x *models.SlanjeAkta
+	for i := range slanja {
+		if slanja[i].Adresa == adresa && (x == nil || !x.Uspjelo || slanja[i].Uspjelo) {
+			x = &slanja[i]
+		}
+	}
+	return x
 }
 
 // PorukaAkta je predmet, tekst i privitak poruke kojom se akt šalje

@@ -148,3 +148,109 @@ func TestVodaNatpisSePomiceOkomitoKadNemaMjestaSaStrane(t *testing.T) {
 		provjeriBezPreklapanjaPraga(t, c, 16, vodaDy)
 	})
 }
+
+// Kad desno od dugačkog natpisa praga nema mjesta, a lijevo od njega ima,
+// natpis vode smješta se lijevo od praga (sidro "end"). Kad ni sa strane nema
+// mjesta, okomito smještanje koristi prostor ispod najnižeg praga, a kad je
+// cijela visina zauzeta bira stranu s više prostora.
+func TestVodaNatpisLijevoOdPragaIOkomiteGrane(t *testing.T) {
+	t.Run("lijevo od dugačkog natpisa praga", func(t *testing.T) {
+		c := &KoritoCrtez{
+			Sirina:      680,
+			Visina:      200,
+			Lijevo:      60,
+			Desno:       60,
+			DvijeOsi:    true,
+			SirinaPlohe: 560,
+			VodaX0:      60,
+			VodaX1:      620,
+			YVode:       100,
+			VodostajCm:  5,
+			KotaVode:    80.05,
+			Pragovi: []KotaOznaka{
+				{Y: 100, Cm: 5, Label: "izvanredno stanje obrane od poplava na dionici uz nasip"},
+			},
+		}
+		c.smjestiVodaNatpis(11)
+		if c.VodaNatpisSidro != "end" {
+			t.Fatalf("očekivano sidro \"end\" lijevo od praga, dobiveno %q (x=%.1f)", c.VodaNatpisSidro, c.VodaNatpisX)
+		}
+		provjeriBezPreklapanjaPraga(t, c, 11, c.VodaNatpisDy)
+	})
+
+	t.Run("ispod najnižeg praga kad gore i odmah ispod crte nema mjesta", func(t *testing.T) {
+		c := &KoritoCrtez{
+			Sirina:      260,
+			Visina:      160,
+			Lijevo:      20,
+			Desno:       20,
+			SirinaPlohe: 220,
+			VodaX0:      20,
+			VodaX1:      240,
+			YVode:       30,
+			VodostajCm:  520,
+			KotaVode:    120.60,
+			Pragovi: []KotaOznaka{
+				{Y: 30, Cm: 520, Label: "redovna"},
+				{Y: 48, Cm: 480, Label: "pripremno"},
+			},
+		}
+		c.smjestiVodaNatpis(16)
+		provjeriBezPreklapanjaPraga(t, c, 16, c.VodaNatpisDy)
+		if c.VodaNatpisDy <= 19 {
+			t.Errorf("očekivan pomak ispod najnižeg praga (dy > 19), dobiveno dy=%.1f", c.VodaNatpisDy)
+		}
+	})
+
+	t.Run("zbijeni pragovi u gornjoj polovici biraju pomak dolje", func(t *testing.T) {
+		c := &KoritoCrtez{
+			Sirina:      240,
+			Visina:      100,
+			Lijevo:      20,
+			Desno:       20,
+			SirinaPlohe: 200,
+			VodaX0:      20,
+			VodaX1:      220,
+			YVode:       40,
+			VodostajCm:  520,
+			KotaVode:    120.60,
+			Pragovi: []KotaOznaka{
+				{Y: 16, Cm: 600, Label: "izvanredno"},
+				{Y: 32, Cm: 550, Label: "izvanredna"},
+				{Y: 48, Cm: 500, Label: "redovna"},
+				{Y: 64, Cm: 450, Label: "pripremno"},
+				{Y: 80, Cm: 400, Label: "niski"},
+			},
+		}
+		c.smjestiVodaNatpis(16)
+		if c.VodaNatpisDy != 19 {
+			t.Errorf("u gornjoj polovici očekivan dy=19, dobiveno %.1f", c.VodaNatpisDy)
+		}
+	})
+
+	t.Run("zbijeni pragovi u donjoj polovici biraju pomak gore", func(t *testing.T) {
+		c := &KoritoCrtez{
+			Sirina:      240,
+			Visina:      100,
+			Lijevo:      20,
+			Desno:       20,
+			SirinaPlohe: 200,
+			VodaX0:      20,
+			VodaX1:      220,
+			YVode:       60,
+			VodostajCm:  520,
+			KotaVode:    120.60,
+			Pragovi: []KotaOznaka{
+				{Y: 16, Cm: 600, Label: "izvanredno"},
+				{Y: 32, Cm: 550, Label: "izvanredna"},
+				{Y: 48, Cm: 500, Label: "redovna"},
+				{Y: 64, Cm: 450, Label: "pripremno"},
+				{Y: 80, Cm: 400, Label: "niski"},
+			},
+		}
+		c.smjestiVodaNatpis(16)
+		if c.VodaNatpisDy >= 0 {
+			t.Errorf("u donjoj polovici očekivan pomak gore (dy < 0), dobiveno %.1f", c.VodaNatpisDy)
+		}
+	})
+}
