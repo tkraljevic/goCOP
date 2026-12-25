@@ -207,6 +207,9 @@ type Report struct {
 	// već ima očitanje, a RazlikeTrenutka oni među njima s drugom vrijednošću
 	IstiTrenutak    int
 	RazlikeTrenutka []string
+	// Krivo su vodostaji uređaja („Telemetrija”) koji nisu upisani jer su za
+	// taj trenutak u goCOP-u označeni kao krivi
+	Krivo int
 	// Razlike su prije uvezena očitanja koja se razlikuju od evidencije: u
 	// njoj ili u goCOP-u su poslije ispravljena. Uvoz ih ne mijenja.
 	Razlike []string
@@ -566,7 +569,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 		return rep, err
 	}
 
-	u := &uvozOcitanja{ctx: ctx, deps: deps, rep: &rep, kote: kote, objekti: objekti, postojeca: existing, letve: opisi, nazivi: nazivi, zauzeto: map[trenutakLetve][]models.Reading{}}
+	u := &uvozOcitanja{ctx: ctx, deps: deps, rep: &rep, kote: kote, objekti: objekti, postojeca: existing, letve: opisi, nazivi: nazivi, zauzeto: map[trenutakLetve][]models.Reading{}, odbaceno: map[string]map[int64]bool{}}
 
 	// 1. Crpne stanice
 	for _, r := range redovi[csRow](zbirke, "vodostaji_na_crpnim_stanicama") {

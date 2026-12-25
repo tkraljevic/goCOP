@@ -15,7 +15,8 @@ import (
 
 // Što goCOP već zna, uvoz ne mijenja: obrisano ne vraća, ispravljeno ne
 // prepisuje, a vodostaj letve koja za isti trenutak već ima očitanje ne
-// upisuje drugi put. Sve to samo broji i ispiše.
+// upisuje drugi put. Ne vraća ni vodostaj uređaja označen kao kriv
+// (kvarovi.go). Sve to samo broji i ispiše.
 
 // Knjiga je knjiga verzija; po njoj uvoz zna što je u goCOP-u obrisano
 type Knjiga interface {
@@ -151,19 +152,19 @@ func (u *uvozOcitanja) usporedi(rd models.Reading, udjeli []udio) error {
 }
 
 // zanemariBezMjesta makne iz usporedbe vodostaj kojeg u goCOP-u nema zato
-// što letve nema ili je za taj trenutak imala drugo očitanje: to nije razlika
-// u podacima
+// što letve nema, što je za taj trenutak imala drugo očitanje ili je vodostaj
+// ondje označen kao kriv: to nije razlika u podacima
 func (u *uvozOcitanja) zanemariBezMjesta(rd, g *models.Reading, udjeli []udio) error {
 	for _, d := range udjeli {
 		cm, letva := d.vodostaj(rd), u.letvaOcitanja(rd, d.druga)
 		if *cm == nil || *d.vodostaj(g) != nil {
 			continue
 		}
-		_, zauzeta, err := u.naLetvi(letva, rd)
+		m, err := u.naLetvi(letva, rd)
 		if err != nil {
 			return err
 		}
-		if zauzeta || letva == "" {
+		if !m.slobodno() || letva == "" {
 			*cm = nil
 		}
 	}
@@ -173,15 +174,16 @@ func (u *uvozOcitanja) zanemariBezMjesta(rd, g *models.Reading, udjeli []udio) e
 // slobodnaLetva javlja da letva vodomjera za trenutak očitanja još nema
 // očitanje
 func (u *uvozOcitanja) slobodnaLetva(rd *models.Reading, d udio) (bool, error) {
-	cm, ima, err := u.naLetvi(rd.StationID, rd)
-	if ima {
-		u.istiTrenutak(d, rd.MeasuredAt, rd.LevelCm, cm)
+	m, err := u.naLetvi(rd.StationID, rd)
+	if err != nil || m.slobodno() {
+		return true, err
 	}
-	return !ima, err
+	u.neUpisuje(d, rd.MeasuredAt, rd.LevelCm, m)
+	return false, nil
 }
 
 // slobodanObjekt makne s očitanja objekta vodostaj strane čija letva za taj
-// trenutak već ima očitanje; stanje, zapornica i sati ostaju. Očitanje
+// trenutak već ima očitanje ili je označen kao kriv; stanje, zapornica i sati ostaju. Očitanje
 // objekta koji je za isti trenutak već upisan u goCOP-u ne upisuje se. Javlja
 // ima li se što upisati.
 func (u *uvozOcitanja) slobodanObjekt(rd *models.Reading, udjeli []udio) (bool, error) {
@@ -197,17 +199,17 @@ func (u *uvozOcitanja) slobodanObjekt(rd *models.Reading, udjeli []udio) (bool, 
 }
 
 // makniZauzet makne vodostaj jedne strane kad njezina letva za taj trenutak
-// već ima očitanje, i javlja je li ga maknuo
+// nije slobodna, i javlja je li ga maknuo
 func (u *uvozOcitanja) makniZauzet(rd *models.Reading, d udio) (bool, error) {
 	cm := d.vodostaj(rd)
 	if *cm == nil {
 		return false, nil
 	}
-	ranije, ima, err := u.naLetvi(u.letvaOcitanja(rd, d.druga), rd)
-	if err != nil || !ima {
+	m, err := u.naLetvi(u.letvaOcitanja(rd, d.druga), rd)
+	if err != nil || m.slobodno() {
 		return false, err
 	}
-	u.istiTrenutak(d, rd.MeasuredAt, *cm, ranije)
+	u.neUpisuje(d, rd.MeasuredAt, *cm, m)
 	*cm = nil
 	return true, nil
 }
@@ -241,27 +243,28 @@ func (u *uvozOcitanja) istiTrenutak(d udio, kad time.Time, bp16, ranije *int) {
 	}
 }
 
-// naLetvi nalazi očitanje koje letva već ima za trenutak očitanja rd, u
-// goCOP-u ili ranije u ovom uvozu. Za zapis s uređaja vrijedi i javno
-// očitanje koje goCOP čuva samo u arhivi; njegova vrijednost se ne čita.
-func (u *uvozOcitanja) naLetvi(letva string, rd *models.Reading) (cm *int, ima bool, err error) {
+// naLetvi javlja što letva već ima za trenutak očitanja rd: očitanje u
+// goCOP-u ili ranije u ovom uvozu, ili oznaku da je vodostaj uređaja kriv.
+// Za zapis s uređaja vrijedi i javno očitanje iz arhive (uArhivi).
+func (u *uvozOcitanja) naLetvi(letva string, rd *models.Reading) (mjesto, error) {
 	if letva == "" {
-		return nil, false, nil
+		return mjesto{}, nil
 	}
 	ranija, err := u.deps.Readings.List(u.ctx, repository.ReadingFilter{StationID: letva, From: rd.MeasuredAt, To: rd.MeasuredAt})
 	if err != nil {
-		return nil, false, err
+		return mjesto{}, err
 	}
 	ranija = append(ranija, u.zauzeto[trenutakLetve{letva, rd.MeasuredAt.Unix()}]...)
 	for _, r := range ranija {
 		if zauzima(&r, rd) {
-			return r.LevelCm, true, nil
+			return mjesto{zauzeto: true, cm: r.LevelCm}, nil
 		}
 	}
-	if sUredjaja(rd.Source) && repository.ImaZaboravljenih(letva, rd.MeasuredAt, rd.MeasuredAt) {
-		return rd.LevelCm, true, nil
+	if uArhivi(letva, rd) {
+		return mjesto{zauzeto: true, cm: rd.LevelCm}, nil
 	}
-	return nil, false, nil
+	krivo, err := u.krivoNaLetvi(letva, rd, ranija)
+	return mjesto{krivo: krivo}, err
 }
 
 // zauzima javlja zauzima li ranije očitanje letve trenutak za očitanje rd.
@@ -329,9 +332,10 @@ const (
 	tekstRazlika  = ", uvezeno prije, a razlikuje se od BP16 %d"
 )
 
-// opisPreskocenog je dio sažetka o obrisanom, istom trenutku i razlikama;
-// prazan kad ih nema
+// opisPreskocenog je dio sažetka o obrisanom, istom trenutku, krivim
+// vodostajima i razlikama; prazan kad ih nema
 func (r Report) opisPreskocenog() string {
 	return akoIma(tekstObrisano, r.Obrisano) + akoIma(", vodostaja za trenutak koji letva već ima %d", r.IstiTrenutak) +
+		akoIma(", vodostaja uređaja koji su u goCOP-u označeni kao krivi %d", r.Krivo) +
 		akoIma(tekstRazlika, len(r.Razlike))
 }

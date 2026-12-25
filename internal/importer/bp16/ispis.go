@@ -41,10 +41,10 @@ func upisanoIliZaUpis(pregled bool) string {
 func (r Report) Ispis() string {
 	var b strings.Builder
 	b.WriteString(naslovIzvjesca("Vodostaji iz BP16", r.DryRun) + r.Summary() + "\n\n")
-	retci := [][]string{{"NAZIV U BP16", "LETVA U goCOP-u", "PROČITANO", "VEĆ POSTOJI", "ISTI TRENUTAK", "OBRISANO", strings.ToUpper(upisanoIliZaUpis(r.DryRun)), "OD – DO", "NAJMANJE – NAJVIŠE"}}
+	retci := [][]string{{"NAZIV U BP16", "LETVA U goCOP-u", "PROČITANO", "VEĆ POSTOJI", "ISTI TRENUTAK", "OBRISANO", "KRIVO", strings.ToUpper(upisanoIliZaUpis(r.DryRun)), "OD – DO", "NAJMANJE – NAJVIŠE"}}
 	for _, l := range r.PoLetvi() {
 		retci = append(retci, []string{l.Naziv, l.Letva, strconv.Itoa(l.Procitano), strconv.Itoa(l.Postoji),
-			strconv.Itoa(l.IstiTrenutak), strconv.Itoa(l.Obrisano), strconv.Itoa(l.Novo.Broj),
+			strconv.Itoa(l.IstiTrenutak), strconv.Itoa(l.Obrisano), strconv.Itoa(l.Krivo), strconv.Itoa(l.Novo.Broj),
 			razdoblje(l.Novo), rasponCm(l.Najmanje, l.Najvise)})
 	}
 	tablica(&b, retci)
