@@ -266,7 +266,7 @@ func (h *UvozHandler) UpisiIzvor(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
-			return h.izgradiLetve(p, ishod.Letve, c.zadatak.Izvor)
+			return h.izgradiLetve(p, ishod.Letve, c.zadatak.Izvor, ishod.His)
 		})
 	d.PosaoID, d.PosaoNaziv = p.ID, p.Naziv
 	h.pisi(w, d)
@@ -275,7 +275,7 @@ func (h *UvozHandler) UpisiIzvor(w http.ResponseWriter, r *http.Request) {
 // izgradiLetve gradi letve na koje je uvoz pisao i zaključi posao, kao i
 // općenita vrata: datoteka koja leži u stablu a nije ušla u arhivu nigdje se
 // ne vidi.
-func (h *UvozHandler) izgradiLetve(p *poslovi.Posao, letve []string, izvor string) error {
+func (h *UvozHandler) izgradiLetve(p *poslovi.Posao, letve []string, izvor string, his *izvori.HisDatoteke) error {
 	ishod := &ishodUvoza{}
 	var uKvaru []arhiva.NizUKvaru
 	for i, l := range letve {
@@ -298,8 +298,46 @@ func (h *UvozHandler) izgradiLetve(p *poslovi.Posao, letve []string, izvor strin
 			ishod.Izdanja = &iz
 		}
 	}
+	if his != nil {
+		p.Zavrsi(sazetakHIS(his, letve)+CijeliUKvarRijecima(uKvaru), ishod)
+		return nil
+	}
 	p.Zavrsi(fmt.Sprintf("Upisano i ponovno izgrađeno: %s.", strings.Join(letve, ", "))+CijeliUKvarRijecima(uKvaru), ishod)
 	return nil
+}
+
+// sazetakHIS je završna poruka uvoza iz HIS-2000: cijelim rečenicama kaže
+// koliko je datoteka upisano, ostavljeno zatečeno, sporno i preskočeno. Kad
+// nije upisano ništa, to piše prvo, a gradnja letve se ne spominje.
+func sazetakHIS(his *izvori.HisDatoteke, letve []string) string {
+	var rec []string
+	if his.Upisano == 0 {
+		rec = append(rec, "Ništa nije upisano.")
+	} else {
+		rec = append(rec, fmt.Sprintf("%s %d %s.",
+			models.UzBrojHR(his.Upisano, "Upisana je", "Upisane su", "Upisano je"),
+			his.Upisano, models.UzBrojHR(his.Upisano, "datoteka", "datoteke", "datoteka")))
+	}
+	if his.Sporno > 0 {
+		rec = append(rec, fmt.Sprintf("U %d %s vrijednosti se razlikuju od zatečenih, pa je ostalo što je bilo.",
+			his.Sporno, models.UzBrojHR(his.Sporno, "datoteci", "datoteke", "datoteka")))
+		rec = append(rec, "Ako su nove točne, ponovi uvoz i označi „prepiši zatečeni niz i kad se vrijednosti razlikuju”.")
+	}
+	if his.Ostavljeno > 0 {
+		rec = append(rec, fmt.Sprintf("%s jer u novom izvozu nema svih podataka koje već imamo.", models.UzBrojHR(his.Ostavljeno,
+			fmt.Sprintf("%d datoteka ostala je kakva jest", his.Ostavljeno),
+			fmt.Sprintf("%d datoteke ostale su kakve jesu", his.Ostavljeno),
+			fmt.Sprintf("%d datoteka ostalo je kakve jesu", his.Ostavljeno))))
+	}
+	if his.Preskoceno > 0 {
+		rec = append(rec, fmt.Sprintf("%s %d %s; razlozi su u ispisu posla.",
+			models.UzBrojHR(his.Preskoceno, "Preskočena je", "Preskočene su", "Preskočeno je"),
+			his.Preskoceno, models.UzBrojHR(his.Preskoceno, "datoteka", "datoteke", "datoteka")))
+	}
+	if his.Upisano > 0 {
+		rec = append(rec, velikimSlovom(strings.Join(letve, ", "))+" je ponovno izgrađena.")
+	}
+	return strings.Join(rec, " ")
 }
 
 // zabranaPovijesti kaže zašto se povijest s HydroViewa ne smije uvesti:
@@ -412,7 +450,7 @@ func (h *UvozHandler) PreuzmiHidroView(w http.ResponseWriter, r *http.Request) {
 					z.Letva, ishod.Vrijednosti, models.UzBrojHR(ishod.Vrijednosti, "vrijednost", "vrijednosti", "vrijednosti")), nil)
 				return nil
 			}
-			return h.izgradiLetve(p, []string{z.Letva}, "")
+			return h.izgradiLetve(p, []string{z.Letva}, "", nil)
 		})
 	d.PosaoID, d.PosaoNaziv = p.ID, p.Naziv
 	h.pisi(w, d)

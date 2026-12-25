@@ -52,12 +52,46 @@
     return w + '+' + ('00' + m).slice(-3);
   }
 
-  // čita 12+440, 12+44 ili 12,44
+  // Zapis kilometra, istim pravilom kao hydro.ParseKm. Točka je oznaka
+  // tisućica samo ispred točno tri znamenke; broj koji počinje nulom nema
+  // tisućica, pa je „0.620” decimalni.
+  var reTisuce = /^-?[1-9][0-9]{0,2}(\.[0-9]{3})+$/;
+  var reCijeliKm = /^-?[0-9]+$/;
+  var reDecimalni = /^(-?(?:[0-9]+|[1-9][0-9]{0,2}(?:[.,][0-9]{3})+))[.,]([0-9]+)$/;
+  var reMetri = /^[0-9]+(\.[0-9]+)?$/;
+  var reDvosmislen = /^([1-9][0-9]{0,2})\.([0-9]{3})$/;
+
+  // čita 271+900, 1.424,85, 19,10, 1.424 ili 12+44 (kilometri i metri);
+  // null kad zapis nije kilometar
   function citajKm(t) {
-    var m = /^\s*(\d+)\s*\+\s*(\d{1,3})\s*$/.exec(t || '');
-    if (m) return parseInt(m[1], 10) + parseInt(m[2], 10) / Math.pow(10, m[2].length);
-    var x = parseFloat(String(t || '').replace(',', '.'));
-    return isFinite(x) ? x : null;
+    var raw = String(t == null ? '' : t).trim();
+    raw = raw.replace(/[.,]+$/, '');
+
+    var plus = raw.indexOf('+');
+    if (plus >= 0) {
+      var km = raw.slice(0, plus), metri = raw.slice(plus + 1);
+      if (reTisuce.test(km)) km = km.replace(/[.,]/g, '');
+      if (!reCijeliKm.test(km) || !reMetri.test(metri)) return null;
+      var whole = parseFloat(km), part = parseFloat(metri);
+      return isFinite(whole) && isFinite(part) ? whole + part / 1000 : null;
+    }
+
+    var m = reDecimalni.exec(raw);
+    if (reTisuce.test(raw)) raw = raw.replace(/[.,]/g, '');
+    else if (m) raw = m[1].replace(/[.,]/g, '') + '.' + m[2];
+    else if (!reCijeliKm.test(raw)) return null;
+    var value = parseFloat(raw);
+    return isFinite(value) ? value : null;
+  }
+
+  // dvosmislen zapis kao „12.500”: može biti 12500 ili 12,5. Vraća oba
+  // zapisa, ili null kad zapis nije dvosmislen (isto kao hydro.DvosmislenKm).
+  function dvosmislenKm(t) {
+    var raw = String(t == null ? '' : t).trim();
+    raw = raw.replace(/[.,]+$/, '');
+    var z = reDvosmislen.exec(raw);
+    if (!z) return null;
+    return { tisuce: z[1] + z[2], decimalno: (z[1] + ',' + z[2]).replace(/0+$/, '').replace(/,+$/, '') };
   }
 
   // mjerilo kao 1 : 48 300 (tvrdi razmaci, da se ne lomi u retku)
@@ -107,7 +141,7 @@
 
   var mjera = {
     udaljenost: udaljenost, duljina: duljina, opseg: opseg, povrsina: povrsina, metri: metri, hektari: hektari,
-    km3: km3, citajKm: citajKm, mjerilo: mjerilo, naCrti: naCrti, dioCrte: dioCrte, broj: broj
+    km3: km3, citajKm: citajKm, dvosmislenKm: dvosmislenKm, mjerilo: mjerilo, naCrti: naCrti, dioCrte: dioCrte, broj: broj
   };
   if (typeof window !== 'undefined') window.mjera = mjera;
   if (typeof module !== 'undefined') module.exports = mjera;

@@ -36,6 +36,50 @@ func TestVracenaDatotekaBezIzmjenaNistaNeMijenja(t *testing.T) {
 	}
 }
 
+// Izvoz piše vrijeme bez sekundi. Vraćena datoteka s istom minutom ne smije
+// biti izmjena vremena, niti očitanju obrisati sekunde.
+func TestVrijemeBezSekundiNijeIzmjena(t *testing.T) {
+	kad := time.Date(2026, 9, 7, 8, 0, 37, 0, models.Zagreb)
+	rd := ocitanjeZaTest(kad, -118)
+	csv := "id;vrijeme;vodostaj_cm;nizvodni_cm;ocitao;napomena;obrisi\n" +
+		rd.ID.String() + ";2026-09-07 08:00;-118;;vodočuvar;;\n"
+
+	redci, err := citajOcitanja([]byte(csv), map[uuid.UUID]models.Reading{rd.ID: rd})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(redci) != 1 {
+		t.Fatalf("redaka %d", len(redci))
+	}
+	if redci[0].Mijenja() {
+		t.Errorf("ista minuta proglašena izmjenom: %v", redci[0].Izmjene)
+	}
+	if !redci[0].Novo.MeasuredAt.Equal(rd.MeasuredAt) {
+		t.Errorf("očitanje je izgubilo sekunde: %v → %v", rd.MeasuredAt, redci[0].Novo.MeasuredAt)
+	}
+}
+
+// Noć povratka na zimsko vrijeme ima sat dvaput. Ista minuta u datoteci ne
+// smije očitanje premjestiti za cijeli sat.
+func TestVrijemeNocPovratkaNaZimsko(t *testing.T) {
+	// prva 02:30 u noći 25. 10. 2026. (CEST, UTC+2)
+	kad := time.Date(2026, 10, 25, 0, 30, 0, 0, time.UTC)
+	rd := ocitanjeZaTest(kad, -118)
+	csv := "id;vrijeme;vodostaj_cm;nizvodni_cm;ocitao;napomena;obrisi\n" +
+		rd.ID.String() + ";2026-10-25 02:30;-118;;vodočuvar;;\n"
+
+	redci, err := citajOcitanja([]byte(csv), map[uuid.UUID]models.Reading{rd.ID: rd})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(redci) != 1 || redci[0].Mijenja() {
+		t.Fatalf("minuta ista, a proglašena izmjena: %+v", redci)
+	}
+	if !redci[0].Novo.MeasuredAt.Equal(rd.MeasuredAt) {
+		t.Errorf("vrijeme se pomaklo za sat: %v → %v", rd.MeasuredAt, redci[0].Novo.MeasuredAt)
+	}
+}
+
 // Ispravak vrijednosti, vremena i brisanje — sve troje zajedno.
 func TestIspravakOcitanjaIzDatoteke(t *testing.T) {
 	kad := time.Date(2026, 9, 7, 8, 0, 0, 0, models.Zagreb)

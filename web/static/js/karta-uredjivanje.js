@@ -50,13 +50,6 @@
     return w + '+' + ('00' + m).slice(-3);
   }
 
-  function citajKm(t) {
-    var m = /^\s*(\d+)\s*\+\s*(\d{1,3})\s*$/.exec(t || '');
-    if (m) return parseInt(m[1], 10) + parseInt(m[2], 10) / Math.pow(10, m[2].length);
-    var x = parseFloat(String(t || '').replace(',', '.'));
-    return isFinite(x) ? x : null;
-  }
-
   // točka na dijelu crte dKm od njegova početka
   function naDijelu(dio, dKm) {
     var mjera = window.mjeraKarte, pre = dKm * 1000;
@@ -158,7 +151,6 @@
   window.kartaUredjivanje = {
     natpisi: HR,
     km3: km3,
-    citajKm: citajKm,
     tockeKm: tockeKm,
     rasponiNiza: rasponiNiza,
     sloziNiz: sloziNiz,
@@ -795,7 +787,10 @@
         if (poDionicama(dij) && el('.karta-stacionaza-po-dionicama').checked) {
           rasponi = aktivno.odsjeci.map(function (o) { return [o.od, o.do]; });
         } else {
-          var od = citajKm(el('.karta-stacionaza-od').value);
+          var upis = el('.karta-stacionaza-od').value;
+          var dv = window.mjera.dvosmislenKm(upis);
+          if (dv) { greska('Početni km „' + upis + '” može biti ' + dv.tisuce + ' ili ' + dv.decimalno + '. Upiši jedan od ta dva zapisa.'); return; }
+          var od = window.mjera.citajKm(upis);
           if (od === null) { greska('Početni km upiši kao 0+000 ili 12,44.'); return; }
           var sPrazninama = dij.length === 1 || el('.karta-stacionaza-praznine').checked;
           var nacrtano = duljinaNiza(niz, sPrazninama), sl = aktivno.duljina_km;
