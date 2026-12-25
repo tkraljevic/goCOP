@@ -1372,6 +1372,9 @@ func (s *Server) setupRoutes() {
 
 	// Što ovo računalo prati: pretplate na kanale; stranicu vidi svaki prijavljeni
 	subsH := NewSubscriptionsHandler(s.peersService, func() *pretplate.Tablica { return s.pretplate }, s.orgService, s.templates["pretplate.html"])
+	subsH.osnovaCtx = func() (context.Context, context.CancelFunc) {
+		return s.gasenje.zaTok(context.Background())
+	}
 	s.mux.Handle("GET /pretplate", s.authMiddleware(http.HandlerFunc(subsH.ShowSubscriptions)))
 	// mijenja samo globalni administrator, s ovog računala ili iz lokalne
 	// mreže; ostali stranicu samo gledaju (Odluke (30. 10. 2026.), 6)
