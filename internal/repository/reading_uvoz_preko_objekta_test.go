@@ -3,8 +3,10 @@ package repository
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gocop/internal/models"
 
@@ -139,6 +141,103 @@ func TestObrisanaPodrijetla(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := o.repo.ObrisanaPodrijetla(ctx, models.ReadingOriginBP16); err == nil {
+		t.Error("zatvorena baza ne daje grešku")
+	}
+}
+
+// uklonjeniDani su dani studenoga 2026. za koje letva ima uklonjen vodostaj
+func uklonjeniDani(t *testing.T, o *okolinaPreko, letva string) []int {
+	t.Helper()
+	uklonjeni, err := o.repo.UklonjeniVodostaji(context.Background(), letva)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dani := make([]int, 0, len(uklonjeni))
+	for _, rd := range uklonjeni {
+		dani = append(dani, rd.MeasuredAt.In(models.Zagreb).Day())
+	}
+	slices.Sort(dani)
+	return dani
+}
+
+// Uklonjen je samo vodostaj uređaja koji je netko ispraznio ili obrisao.
+// Očitanje koje vodostaj nikad nije imalo, ručno, vraćeno, premješteno na
+// drugu letvu ili pospremljeno u arhivu nije među njima.
+func TestUklonjeniVodostaji(t *testing.T) {
+	o := novaOkolinaPreko(t, "a")
+	ctx := context.Background()
+	temp := 8.5
+	upisi := func(dan int, izvor string, cm *int) models.Reading {
+		t.Helper()
+		rd := models.Reading{ID: uuid.New(), StationID: o.gornja, MeasuredAt: kadPreko.AddDate(0, 0, dan-15), LevelCm: cm,
+			TempC: &temp, Source: izvor, Origin: "PROBNI"}
+		if n, err := o.repo.ImportBatch(ctx, []models.Reading{rd}); err != nil || n != 1 {
+			t.Fatalf("upisano %d, %v", n, err)
+		}
+		return rd
+	}
+	uradi := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	isprazni := func(rd models.Reading) {
+		t.Helper()
+		rd.LevelCm = nil
+		uradi(o.repo.Update(ctx, &rd))
+	}
+	obrisi := func(rd models.Reading) { t.Helper(); uradi(o.repo.Delete(ctx, rd.ID)) }
+	// premjesti upisuje obrisano očitanje opet pod istom oznakom, kao kad se
+	// ispravak vrati ili kad objekt dobije drugu letvu
+	premjesti := func(rd models.Reading, letva string) {
+		t.Helper()
+		obrisi(rd)
+		rd.StationID = letva
+		tx, err := o.db.BeginTx(ctx, nil)
+		uradi(err)
+		uradi(o.repo.upisiNaLetvu(ctx, tx, &rd))
+		uradi(tx.Commit())
+	}
+	uredjaj, rucno := models.ReadingSourceImport, models.ReadingSourceManual
+
+	isprazni(upisi(1, uredjaj, cmPreko(140)))
+	obrisi(upisi(2, uredjaj, cmPreko(141)))
+	oboje := upisi(3, uredjaj, cmPreko(142))
+	isprazni(oboje)
+	obrisi(oboje)
+
+	upisi(4, uredjaj, nil)
+	obrisi(upisi(5, uredjaj, nil))
+	obrisi(upisi(6, rucno, cmPreko(143)))
+	isprazni(upisi(7, rucno, cmPreko(144)))
+	upisi(8, uredjaj, cmPreko(145))
+	premjesti(upisi(9, uredjaj, cmPreko(146)), o.gornja)
+	premjesti(upisi(10, uredjaj, cmPreko(147)), o.donja)
+	var pospremljena []string
+	for dan := 12; dan <= 14; dan++ {
+		pospremljena = append(pospremljena, upisi(dan, uredjaj, cmPreko(150)).ID.String())
+	}
+	if _, err := o.rec.ObrisiSVerzijama(ctx, EntityReadings, pospremljena, obrisiOcitanja); err != nil {
+		t.Fatal(err)
+	}
+	if dani := uklonjeniDani(t, o, o.gornja); !slices.Equal(dani, []int{1, 2, 3}) {
+		t.Errorf("uklonjeni vodostaji: %v", dani)
+	}
+	if dani := uklonjeniDani(t, o, o.donja); len(dani) != 0 {
+		t.Errorf("na drugoj letvi: %v", dani)
+	}
+
+	// sažimanje briše ranije verzije: obrisano ostaje, a ništa se ne dodaje
+	if n, err := SazmiKnjigu(ctx, o.db, o.rec, time.Now().Add(time.Hour)); err != nil || n == 0 {
+		t.Fatalf("sažeto %d, %v", n, err)
+	}
+	if dani := uklonjeniDani(t, o, o.gornja); !slices.Equal(dani, []int{2}) {
+		t.Errorf("poslije sažimanja: %v", dani)
+	}
+
+	uradi(o.db.Close())
+	if _, err := o.repo.UklonjeniVodostaji(ctx, o.gornja); err == nil {
 		t.Error("zatvorena baza ne daje grešku")
 	}
 }

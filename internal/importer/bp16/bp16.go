@@ -212,7 +212,7 @@ type Report struct {
 	IstiTrenutak    int
 	RazlikeTrenutka []string
 	// Krivo su vodostaji uređaja („Telemetrija”) koji nisu upisani jer su za
-	// taj trenutak u goCOP-u označeni kao krivi
+	// taj trenutak u goCOP-u označeni kao krivi, obrisani ili ispražnjeni
 	Krivo int
 	// Razlike su prije uvezena očitanja koja se razlikuju od evidencije: u
 	// njoj ili u goCOP-u su poslije ispravljena. Uvoz ih ne mijenja.

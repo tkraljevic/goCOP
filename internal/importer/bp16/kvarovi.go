@@ -1,6 +1,7 @@
 package bp16
 
 import (
+	"errors"
 	"slices"
 	"time"
 
@@ -8,9 +9,9 @@ import (
 	"gocop/internal/repository"
 )
 
-// Vodostaj uređaja koji je u goCOP-u označen kao kriv ne vraća se: stara
-// evidencija ima svoj prijepis istog očitanja („Telemetrija”), a kvar bi se
-// njime vratio u prognozu, arhivu i učenje.
+// Vodostaj uređaja koji je u goCOP-u označen kao kriv ili rukom uklonjen ne
+// vraća se: stara evidencija ima svoj prijepis istog očitanja
+// („Telemetrija”), a kvar bi se njime vratio u prognozu, arhivu i učenje.
 
 // krivaPolja su razlozi zapisa o odbačenim očitanjima koji govore o
 // vodostaju. Očitanje odbačeno jer je stiglo unaprijed nije krivo, a
@@ -19,9 +20,10 @@ var krivaPolja = []string{models.PoljeKvar, models.PoljeSkok, models.PoljeVodost
 	models.PoljeIznadNajviseg, models.PoljeIspravakVodostaja}
 
 // krivoNaLetvi javlja da je vodostaj uređaja za trenutak očitanja rd u
-// goCOP-u označen kao kriv: odbačen je i o tome postoji zapis. Samo očitanje
-// bez vodostaja nije dokaz, jer uređaj zna javiti samo temperaturu, kišu,
-// led ili protok. Ručno očitanje nije vrijednost uređaja, pa za njega to ne
+// goCOP-u označen kao kriv: odbačen je i o tome postoji zapis, ili ga je
+// netko ispraznio ili obrisao, što se vidi iz knjige. Samo očitanje bez
+// vodostaja nije dokaz, jer uređaj zna javiti samo temperaturu, kišu, led
+// ili protok. Ručno očitanje nije vrijednost uređaja, pa za njega to ne
 // vrijedi.
 func (u *uvozOcitanja) krivoNaLetvi(letva string, rd *models.Reading) (bool, error) {
 	if !sUredjaja(rd.Source) || !rd.HasLevel() {
@@ -39,17 +41,21 @@ func krivVodostaj(z models.OdbacenaVrijednost) bool {
 	return slices.Contains(krivaPolja, z.Polje) && !izEvidencije
 }
 
-// odbacenoNaLetvi su trenuci za koje je vodostaj letve odbačen kao kriv.
-// Čitaju se jednom po letvi.
+// odbacenoNaLetvi su trenuci za koje je vodostaj uređaja na letvi odbačen
+// kao kriv ili rukom uklonjen. Čitaju se jednom po letvi.
 func (u *uvozOcitanja) odbacenoNaLetvi(letva string) (map[int64]bool, error) {
 	if trenuci, ima := u.odbaceno[letva]; ima {
 		return trenuci, nil
 	}
 	zapisi, err := u.deps.Readings.OdbaceneOd(u.ctx, models.Reading{StationID: letva}.GaugeKey(), time.Time{})
-	if err != nil {
+	uklonjeni, greska := u.deps.Readings.UklonjeniVodostaji(u.ctx, letva)
+	if err = errors.Join(err, greska); err != nil {
 		return nil, err
 	}
 	trenuci := map[int64]bool{}
+	for _, rd := range uklonjeni {
+		trenuci[rd.MeasuredAt.Unix()] = true
+	}
 	for _, z := range zapisi {
 		if krivVodostaj(z) {
 			trenuci[z.Kad.Unix()] = true
@@ -61,7 +67,7 @@ func (u *uvozOcitanja) odbacenoNaLetvi(letva string) (map[int64]bool, error) {
 
 // mjesto je što letva već ima za trenutak očitanja: drugo očitanje
 // (zauzeto, s vodostajem cm), uvezeno očitanje koje je u goCOP-u obrisano
-// ili oznaku da je vodostaj uređaja kriv
+// ili je vodostaj uređaja kriv (krivoNaLetvi)
 type mjesto struct {
 	zauzeto, obrisano, krivo bool
 	cm                       *int
