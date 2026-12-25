@@ -87,3 +87,87 @@ func TestDHMZ(t *testing.T) {
 		t.Errorf("Bilten = %+v, %v", b, err)
 	}
 }
+
+func TestDHMZOdrzavanjeNeIstiskujeZadnjeDobrePodatke(t *testing.T) {
+	upozorenja := strings.ReplaceAll(capXML, "{istek}", time.Now().AddDate(1, 0, 0).In(Zagreb).Format("2006-01-02 15:04:05-07:00"))
+	odgovorVrijeme := vrijemeXML
+	odgovorCAP := upozorenja
+	odgovorBilten := biltenXML
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v":
+			_, _ = w.Write([]byte(odgovorVrijeme))
+		case "/cap":
+			_, _ = w.Write([]byte(odgovorCAP))
+		case "/b":
+			_, _ = w.Write([]byte(odgovorBilten))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	k := &Klijent{Adrese: map[string]string{
+		AdresaVrijeme:         srv.URL + "/v",
+		AdresaUpozorenjaDanas: srv.URL + "/cap",
+		AdresaUpozorenjaSutra: srv.URL + "/nema",
+		AdresaBilten:          srv.URL + "/b",
+	}}
+	ctx := context.Background()
+
+	// 1. Prvi uspješan dohvat.
+	v1, err := k.Vrijeme(ctx)
+	if err != nil || len(v1.Postaje) != 2 {
+		t.Fatalf("prvo Vrijeme: %+v, %v", v1, err)
+	}
+	u1, uKad1, err := k.Upozorenja(ctx)
+	if err != nil || len(u1) != 2 {
+		t.Fatalf("prva Upozorenja: %+v, %v", u1, err)
+	}
+	b1, err := k.Bilten(ctx)
+	if err != nil || b1.Tekst["drava"] != "Drava stagnira." {
+		t.Fatalf("prvi Bilten: %+v, %v", b1, err)
+	}
+
+	// Premotamo vrijeme čitanja 20 minuta unatrag da spremnik istekne.
+	staro := time.Now().Add(-20 * time.Minute).Truncate(time.Second)
+	k.mu.Lock()
+	for a, z := range k.zapisi {
+		z.kad = staro
+		k.zapisi[a] = z
+	}
+	k.mu.Unlock()
+
+	// 2. DHMZ s urednim statusom 200 vrati stranicu o održavanju ili prekinut XML.
+	for _, los := range []struct {
+		ime, tijelo string
+	}{
+		{"HTML održavanje", "<!DOCTYPE html><html><body><br>Održavanje sustava</body></html>"},
+		{"XHTML održavanje", "<html><body>Održavanje sustava</body></html>"},
+		{"prekinut XML", "<?xml version=\"1.0\"?><Hrvatska><Grad><GradIme>Proba"},
+	} {
+		odgovorVrijeme, odgovorCAP, odgovorBilten = los.tijelo, los.tijelo, los.tijelo
+
+		v2, err := k.Vrijeme(ctx)
+		if err != nil || len(v2.Postaje) != 2 || !v2.Procitano.Equal(staro) {
+			t.Errorf("%s Vrijeme: dobiveno %+v (err=%v), očekivane 2 postaje i vrijeme %v", los.ime, v2, err, staro)
+		}
+		u2, uKad2, err := k.Upozorenja(ctx)
+		if err != nil || len(u2) != 2 || !uKad2.Equal(staro) {
+			t.Errorf("%s Upozorenja: dobiveno %d upozorenja, kad=%v (err=%v), očekivano 2 i %v", los.ime, len(u2), uKad2, err, staro)
+		}
+		b2, err := k.Bilten(ctx)
+		if err != nil || b2.Tekst["drava"] != "Drava stagnira." || !b2.Procitano.Equal(staro) {
+			t.Errorf("%s Bilten: dobiveno %+v (err=%v), očekivani zadnji podaci i vrijeme %v", los.ime, b2, err, staro)
+		}
+	}
+
+	// 3. Kad se DHMZ oporavi, novi dobri podaci odmah se preuzimaju (loši nisu zapamćeni na 15 min).
+	odgovorVrijeme = strings.ReplaceAll(vrijemeXML, "<Temp> 20.0</Temp>", "<Temp> 23.5</Temp>")
+	v3, err := k.Vrijeme(ctx)
+	if err != nil || v3.Postaje[0].Temp == nil || *v3.Postaje[0].Temp != 23.5 || !v3.Procitano.After(staro) {
+		t.Errorf("oporavak DHMZ-a: %+v, err=%v", v3, err)
+	}
+	_ = uKad1
+}
