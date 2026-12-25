@@ -271,6 +271,37 @@ func TestKasnoBrisanjeIOpoziv(t *testing.T) {
 	})
 }
 
+// Opoziv dužnosti ostaje na popisu i kad je računalo s ključem u međuvremenu
+// toj dužnosti promijenilo ulogu unutar uprave organizacije. Na popisu piše
+// uloga koja se sad oduzima.
+func TestKasniOpozivUzPromjenuUloge(t *testing.T) {
+	m, k, laptop, _ := mrezaSUpravom(t)
+	u := noviRacun("ana.anic")
+	nuzno(t, m.racuni(k).CreateUser(&u, nil))
+	d := upravaZa(u.ID)
+	d.Role = models.RoleNationalDeputy
+	kraj := time.Now().Add(24 * time.Hour)
+	d.ExpiresAt = &kraj
+	nuzno(t, m.racuni(k).AddDuty(&d))
+	razmijeniKanalom(t, m.sva())
+	novaMilisekunda()
+	nuzno(t, m.racuni(laptop).RevokeDuty(d.ID))
+	novaMilisekunda()
+	dulje := time.Now().Add(48 * time.Hour)
+	d.Role, d.ExpiresAt = models.RoleGlobalAdmin, &dulje
+	nuzno(t, m.racuni(k).UpdateDuty(&d))
+	razmijeniKanalom(t, m.sva())
+	m.pokreni(t)
+	p := m.jednaKasna(t, opisOduzetaDuznost+models.RoleGlobalAdmin.Label(), true)
+	nuzno(t, PotvrdiPromjenuPrava(ctxRaz, k.db, k.rec, m.potpis, p.VersionID, tkoOdlucuje))
+	razmijeniKanalom(t, m.sva())
+	for _, c := range m.sva() {
+		if stoji(t, c, d) || len(cekaju(t, c)) != 0 {
+			t.Errorf("%s: dužnost vrijedi %v, čeka %d", c.ime, stoji(t, c, d), len(cekaju(t, c)))
+		}
+	}
+}
+
 // Zakašnjela lozinka stoji na popisu, ali se ne može provesti: vratila bi
 // staro. Može se odbiti.
 func TestKasnaLozinkaSamoSeOdbije(t *testing.T) {

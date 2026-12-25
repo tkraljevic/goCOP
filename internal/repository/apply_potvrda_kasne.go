@@ -76,8 +76,8 @@ func kasnePromjene(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, kljuc 
 	return out, err
 }
 
-// neprovedeno je što od zamijenjene promjene p još ne vrijedi, a o čemu ovdje
-// nije odlučeno otkad je stigla; prazno kad je stigla prije odluke koja ju je
+// neprovedeno je što od zamijenjene promjene p još ne vrijedi, opisano prema
+// sadašnjem stanju, a o čemu ovdje nije odlučeno otkad je stigla; prazno kad je stigla prije odluke koja ju je
 // zamijenila, jer je tada bila na popisu
 func neprovedeno(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, kljuc ed25519.PublicKey, p PromjenaPrava) ([]string, error) {
 	prije, poslije, err := potvrdeIza(ctx, tx, rec, kljuc, p)
@@ -90,12 +90,12 @@ func neprovedeno(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, kljuc ed
 	if err == nil {
 		sada, err = o.promjena(ctx, tx, v)
 	}
-	ostaje := zajednicko(promjeneIz(p.Promjene), sada.promjene)
+	ostaje := isteVrste(sada.promjene, promjeneIz(p.Promjene))
 	uprava := upravaRacuna(ctx, tx, o.identitet(v))
 	for _, d := range poslije {
 		if err == nil {
 			sada, err = o.promjenaOd(ctx, tx, o.identitet(v), d.Prava, v, uprava)
-			ostaje = zajednicko(ostaje, sada.promjene)
+			ostaje = isteVrste(ostaje, sada.promjene)
 		}
 	}
 	if err == nil {
@@ -145,9 +145,18 @@ func potvrdeIza(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, kljuc ed2
 	return prije, poslije, err
 }
 
-// zajednicko su nizovi iz a kojih ima i u b
-func zajednicko(a, b []string) []string {
-	return slices.DeleteFunc(a, func(x string) bool { return !slices.Contains(b, x) })
+// isteVrste su promjene iz a čija je vrsta i među promjenama b. Opis iza
+// dvotočke nosi naziv uloge, a ona se u međuvremenu mogla promijeniti.
+func isteVrste(a, b []string) []string {
+	return slices.DeleteFunc(a, func(x string) bool {
+		return !slices.ContainsFunc(b, func(y string) bool { return vrstaPromjene(x) == vrstaPromjene(y) })
+	})
+}
+
+// vrstaPromjene je opis promjene bez naziva uloge
+func vrstaPromjene(opis string) string {
+	vrsta, _, _ := strings.Cut(opis, ": ")
+	return vrsta
 }
 
 // promjenaZaOdluku je promjena o kojoj se na računalu s ključem mreže može
