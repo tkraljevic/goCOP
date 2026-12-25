@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
@@ -32,8 +33,58 @@ func TestIzvozOcitanjaPiseKvalitetu(t *testing.T) {
 	}
 	red := redci[1]
 	zadnji := red[len(red)-4:]
-	if strings.Join(zadnji, "|") != "sumnjivo|nepouzdano očitanje|da|355" {
+	if strings.Join(zadnji, "|") != "sumnjivo|nepouzdano očitanje||355" {
 		t.Errorf("zadnji stupci: %q", zadnji)
+	}
+}
+
+// Kvar je samo ono što je uređaj javio dok je po ručnoj oznaci bio u kvaru.
+// Ispravljeno očitanje i ručno očitanje iz istog vremena vrijede.
+func TestIzvozOcitanjaPiseKvarUredjaja(t *testing.T) {
+	p, letva, oznake := postavaOznake(t, &kvaroviSPamcenjem{})
+	p.mux.HandleFunc("GET /readings/station/{id}/ocitanja.csv", p.h.HandleOcitanjaIzvoz)
+	sat := time.Now().Add(-48 * time.Hour).Truncate(time.Hour)
+	ctx, tko := context.Background(), uuid.NewString()
+	upisi := func(h int, izvor string, sirovo *int) {
+		t.Helper()
+		cm := 100 + h
+		if err := p.ocitanja.Create(ctx, &models.Reading{ID: uuid.New(), StationID: letva.ID.String(), MeasuredAt: sat.Add(time.Duration(h) * time.Hour),
+			LevelCm: &cm, SirovoCm: sirovo, Source: izvor}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sirovo := 90
+	upisi(0, models.ReadingSourceAutomatic, &sirovo) // ispravljeno, prije kvara
+	upisi(5, models.ReadingSourceAutomatic, nil)     // u kvaru
+	upisi(6, models.ReadingSourceManual, nil)        // ručno za vrijeme kvara
+	upisi(10, models.ReadingSourceAutomatic, nil)    // uređaj opet radi
+	upisi(25, models.ReadingSourceAutomatic, nil)    // kvar koji još traje
+	do := sat.Add(8 * time.Hour)
+	for _, k := range []*models.KvarUredjaja{
+		{Letva: letva.Code, Od: sat.Add(4 * time.Hour), Do: &do, Razlog: "stoji", Oznacio: "Ana", OznacioID: tko},
+		{Letva: letva.Code, Od: sat.Add(24 * time.Hour), Razlog: "stoji", Oznacio: "Ana", OznacioID: tko},
+	} {
+		if err := oznake.Oznaci(ctx, k, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put := "/readings/station/" + letva.ID.String() + "/ocitanja.csv"
+	ima := map[string]string{}
+	for _, red := range citajCSV(t, kaoKorisnik(p.mux, http.MethodGet, put, nil, true).Body.String())[1:] {
+		ima[red[2]] = red[len(red)-2]
+	}
+	for cm, zeli := range map[string]string{"100": "", "105": "da", "106": "", "110": "", "125": "da"} {
+		if v, ok := ima[cm]; !ok || v != zeli {
+			t.Errorf("%s cm: kvar %q, u datoteci %v", cm, v, ok)
+		}
+	}
+
+	// oznake se ne daju pročitati: datoteka ne smije tvrditi da kvara nema
+	if _, err := p.baza.Exec(`ALTER TABLE kvarovi_uredjaja RENAME TO kvarovi_stari`); err != nil {
+		t.Fatal(err)
+	}
+	if w := kaoKorisnik(p.mux, http.MethodGet, put, nil, true); w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "Datoteka nije složena") {
+		t.Errorf("bez oznaka: %d %q", w.Code, w.Body.String())
 	}
 }
 

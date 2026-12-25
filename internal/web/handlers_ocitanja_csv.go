@@ -2,8 +2,10 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"strconv"
@@ -104,6 +106,12 @@ func (h *ReadingsHandler) HandleOcitanjaIzvoz(w http.ResponseWriter, r *http.Req
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	// bez oznaka datoteka bi tvrdila da kvara nije bilo
+	oznake, procitane := h.oznakeZaIzvoz(r.Context(), station)
+	if !procitane {
+		http.Error(w, "Datoteka nije složena: oznake kvara mjernog uređaja ne daju se pročitati. Pokušaj ponovno.", http.StatusInternalServerError)
+		return
+	}
 	// Izvozi se ono razdoblje koje je na zaslonu odabrano, da datoteka odgovara
 	// onome što se gledalo. Bez odabira ide sve.
 	sve = uRazdoblju(sve, r.URL.Query().Get("pogled"))
@@ -115,7 +123,8 @@ func (h *ReadingsHandler) HandleOcitanjaIzvoz(w http.ResponseWriter, r *http.Req
 	if sifra == "" {
 		sifra = "letva"
 	}
-	ime := fmt.Sprintf("%s_ocitanja_%s.csv", sifra, time.Now().In(models.Zagreb).Format("2006-01-02"))
+	sada := time.Now()
+	ime := fmt.Sprintf("%s_ocitanja_%s.csv", sifra, sada.In(models.Zagreb).Format("2006-01-02"))
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+ime+`"`)
 	w.Write([]byte{0xEF, 0xBB, 0xBF}) // BOM, da Excel prepozna hrvatska slova
@@ -125,24 +134,10 @@ func (h *ReadingsHandler) HandleOcitanjaIzvoz(w http.ResponseWriter, r *http.Req
 	defer cw.Flush()
 	_ = cw.Write(stupciOcitanja)
 	for _, rd := range sve {
-		_ = cw.Write([]string{
-			rd.ID.String(),
-			rd.LocalTime().Format("2006-01-02 15:04"),
-			cijeliBroj(rd.LevelCm),
-			cijeliBroj(rd.Level2Cm),
-			decimalaUDatoteku(rd.TempC),
-			decimalaUDatoteku(rd.FlowM3s),
-			rd.Observer,
-			rd.Note,
-			"", // ovdje se upisuje "da" za brisanje
-			rd.SourceLabel(),
-			rd.UserName,
-			decimalaUDatoteku(rd.RainMm),
-			models.QualityLabel(rd.Quality),
-			models.NazivVrsteBiljeske(rd.VrstaBiljeske),
-			kvarUredjaja(rd),
-			cijeliBroj(rd.SirovoCm),
-		})
+		if err := cw.Write(redakIzvoza(rd, oznake, sada)); err != nil {
+			log.Printf("izvoz očitanja %s: %v", sifra, err)
+			return
+		}
 	}
 }
 
@@ -183,13 +178,45 @@ func cijeliBroj(v *int) string {
 	return strconv.Itoa(*v)
 }
 
-// kvarUredjaja je "da" kad je očitanje ispravljeno po ručnom: uređaj je dao
-// vrijednost koja nije vrijedila, pa je zapisana prije ispravka u sirovo_cm.
-func kvarUredjaja(rd models.Reading) string {
-	if rd.SirovoCm != nil {
+// kvarUredjaja je "da" za očitanje preuzeto s mjernog uređaja u vrijeme kad
+// je uređaj po ručnoj oznaci bio u kvaru. Ručno očitanje iz istog vremena
+// vrijedi, kao i ono koje je program ispravio po ručnom.
+func kvarUredjaja(rd models.Reading, oznake []models.KvarUredjaja, sada time.Time) string {
+	if rd.Source == models.ReadingSourceAutomatic && pokrivaJos(models.KvarUredjaja{Od: rd.MeasuredAt, Do: &rd.MeasuredAt}, oznake, sada) {
 		return "da"
 	}
 	return ""
+}
+
+// oznakeZaIzvoz su ručne oznake kvara letve; objekt ih nema. Drugi podatak
+// je false kad se ne daju pročitati.
+func (h *ReadingsHandler) oznakeZaIzvoz(ctx context.Context, station *models.Station) ([]models.KvarUredjaja, bool) {
+	if station == nil || h.repoOznaka() == nil {
+		return nil, true
+	}
+	return h.procitaneOznake(ctx, station)
+}
+
+// redakIzvoza su stupci jednog očitanja, redom kao stupciOcitanja
+func redakIzvoza(rd models.Reading, oznake []models.KvarUredjaja, sada time.Time) []string {
+	return []string{
+		rd.ID.String(),
+		rd.LocalTime().Format("2006-01-02 15:04"),
+		cijeliBroj(rd.LevelCm),
+		cijeliBroj(rd.Level2Cm),
+		decimalaUDatoteku(rd.TempC),
+		decimalaUDatoteku(rd.FlowM3s),
+		rd.Observer,
+		rd.Note,
+		"", // ovdje se upisuje "da" za brisanje
+		rd.SourceLabel(),
+		rd.UserName,
+		decimalaUDatoteku(rd.RainMm),
+		models.QualityLabel(rd.Quality),
+		models.NazivVrsteBiljeske(rd.VrstaBiljeske),
+		kvarUredjaja(rd, oznake, sada),
+		cijeliBroj(rd.SirovoCm),
+	}
 }
 
 // RedakOcitanja je jedan redak vraćene datoteke: što je bilo, što bi postalo.
