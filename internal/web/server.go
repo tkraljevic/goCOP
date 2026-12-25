@@ -1053,6 +1053,7 @@ func (s *Server) setupRoutes() {
 	prognozeH.SetArhiva(s.Arhiva)
 	readingsH.SetKrajnosti(prognozeH.KrajnostiLetve)
 	readingsH.SetPrikazPrognoze(prognozeH.PrikazZaLetvu)
+	readingsH.SetSitoGrafa(s.trenutnoSito)
 	prognozeH.SetJavniUvoz(func() *javnivodostaji.Uvoznik { return s.javni })
 	prognozeH.SetPricuvno(func(ctx context.Context) (prognoza.PricuvniPodaci, bool) {
 		if s.pricuvno == nil {
