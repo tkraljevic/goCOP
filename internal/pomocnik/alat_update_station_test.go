@@ -311,8 +311,9 @@ func TestUpdateStationPregled(t *testing.T) {
 	}
 	covjek := models.Station{Name: "Brdo", NeedsReview: true, ReviewNote: "kota sumnjiva", Regular: prag}
 	if _, err := (IzvoriUpisa{}).izmjenaLetve(ctx, &covjek, ulazLetve{NeedsReview: &ne}); err == nil ||
+		!strings.Contains(err.Error(), "upisao operater") ||
 		!strings.Contains(err.Error(), "na kartici letve") || !strings.Contains(err.Error(), "kota sumnjiva") {
-		t.Errorf("napomena čovjeka: %v", err)
+		t.Errorf("napomena operatera: %v", err)
 	}
 	if _, err := (IzvoriUpisa{}).izmjenaLetve(ctx, &covjek, ulazLetve{NeedsReview: &da}); err != nil {
 		t.Errorf("uključen pregled uz napomenu čovjeka: %v", err)

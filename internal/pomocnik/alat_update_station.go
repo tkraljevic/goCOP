@@ -219,7 +219,7 @@ func (iz IzvoriUpisa) izmjenaLetve(ctx context.Context, st *models.Station, u ul
 		return izm, err
 	}
 	if u.NeedsReview != nil && !*u.NeedsReview && service.NapomenaCovjeka(st) {
-		return izm, upita("Letva %s ima napomenu za pregled koju je napisao čovjek: „%s”. Isključivanje pregleda "+
+		return izm, upita("Letva %s ima napomenu za pregled koju je upisao operater: „%s”. Isključivanje pregleda "+
 			"obrisalo bi je, pa ništa nije predloženo. Pregled se isključuje na kartici letve.", st.Name, st.ReviewNote)
 	}
 	var w *models.Watercourse

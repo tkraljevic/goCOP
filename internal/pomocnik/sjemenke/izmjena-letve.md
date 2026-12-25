@@ -36,7 +36,7 @@ uvijek od korisnika.
   provjeriti. U `changes` je ono što će kartica stvarno spremiti: letva bez
   praga u centimetrima ostaje „traži pregled”, a napomena se sprema samo uz
   uključen pregled. Na letvi s pragom pregled ostaje uključen samo uz
-  napomenu čovjeka, a alat napomenu čovjeka ne briše.
+  napomenu operatera, a alat napomenu operatera ne briše.
 
 Kotu nule i pragove alat ne mijenja; to se radi samo na kartici letve.
 Alat ništa ne briše: prazno polje odbija.
@@ -47,7 +47,7 @@ Alat ništa ne briše: prazno polje odbija.
 - Korisnik nema pravo na letvu: letvu mijenja tko smije uređivati barem
   jednu njezinu dionicu.
 - Letva se promijenila nakon prijedloga: napravi novi prijedlog.
-- Letva ima napomenu za pregled koju je napisao čovjek: alat ne isključuje
+- Letva ima napomenu za pregled koju je upisao operater: alat ne isključuje
   pregled, jer bi napomena nestala. Reci korisniku da to napravi na kartici
   letve.
 

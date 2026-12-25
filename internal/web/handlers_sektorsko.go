@@ -284,7 +284,7 @@ func (h *IzvjescaHandler) HandleSektorskoObrisi(w http.ResponseWriter, r *http.R
 		redirectWith(w, r, "/sektorsko-izvjesce/"+id, "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/izvjesca", "success", "Izvješće sektora je obrisano; u knjizi verzija ostaje arhivirano.")
+	redirectWith(w, r, "/izvjesca", "success", "Izvješće sektora je obrisano; u povijesti izmjena ostaje arhivirano.")
 }
 
 // IzvoziSektorsko piše izvješće sektora kao .xlsx

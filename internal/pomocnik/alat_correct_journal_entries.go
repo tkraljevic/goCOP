@@ -441,7 +441,7 @@ func biljeskaIspravka(dnevnik string, ispravljeno, preskoceno int) string {
 	if ispravljeno == 0 {
 		return fmt.Sprintf("Ništa nije ispravljeno u dnevniku %s: nijedan ispravak nije prošao provjeru, razlozi su u skipped.", dnevnik)
 	}
-	out := fmt.Sprintf("Ispravljeno je %d %s u dnevniku %s; prijašnje čitanje ostaje u knjizi verzija.", ispravljeno,
+	out := fmt.Sprintf("Ispravljeno je %d %s u dnevniku %s; prijašnje čitanje ostaje u povijesti izmjena.", ispravljeno,
 		models.UzBrojHR(ispravljeno, "polje", "polja", "polja"), dnevnik)
 	if preskoceno > 0 {
 		out += fmt.Sprintf(" %d se preskače; razlozi su u skipped.", preskoceno)
