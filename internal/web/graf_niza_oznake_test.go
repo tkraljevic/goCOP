@@ -619,16 +619,16 @@ func TestVrijednostOstajeSIsteStranePraga(t *testing.T) {
 	}
 }
 
-// Između dva praga blizu jedan drugome nema mjesta za broj, pa ostaje iznad raspona
+// Između dva praga blizu jedan drugome broju nema mjesta ni iznad ni ispod točke
 func TestPolozajVrijednostiKadNemaMjesta(t *testing.T) {
 	c := &Chart{Height: 400, Vrh: 34, Dno: 52}
-	if y := polozajVrijednosti7h(c, 200, 195, 205, 15, []float64{198, 202}); y != 185 {
-		t.Errorf("bez mjesta: %.0f, treba 185", y)
+	if y, ima := polozajVrijednosti7h(c, 200, 195, 205, 15, []float64{198, 202}); ima {
+		t.Errorf("između pragova na 198 i 202 broj je stao na %.0f", y)
 	}
-	if y := polozajVrijednosti7h(c, 200, 150, 340, 15, []float64{160}); y != 190 {
-		t.Errorf("raspon do dna slike: %.0f, treba 190 (uz točku)", y)
+	if y, ima := polozajVrijednosti7h(c, 200, 150, 340, 15, []float64{160}); !ima || y != 190 {
+		t.Errorf("raspon do dna slike: %.0f, treba 190 (tik iznad točke)", y)
 	}
-	if y := polozajVrijednosti7h(c, 200, 150, 250, 15, []float64{200}); y != 140 {
+	if y, ima := polozajVrijednosti7h(c, 200, 150, 250, 15, []float64{200}); !ima || y != 140 {
 		t.Errorf("vrijednost jednaka pragu: %.0f, treba 140 (iznad crte)", y)
 	}
 }

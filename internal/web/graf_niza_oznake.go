@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"math"
 	"net/url"
-	"slices"
-	"sort"
 	"strconv"
 	"time"
 
@@ -151,44 +149,17 @@ func oznaciZadnjeMjerenje(c *Chart, velicina string, dec int, prog *PrognozaNiza
 	natpis := natpisZadnjeg(zad.At, sadZaGraf())
 	anchor := poravnanjeOznake(zad.X, c.Lijevo, c.DesnoX())
 	vrijednost := brojHRf(zad.Vrijednost, dec)
-	font := 15.0
-	if c.Uzak {
-		font = 19.0
+	font := fontZadnjeg(c.Uzak)
+	m := polozajZadnjeg(c, zad, sirinaBroja(vrijednost, font), font, tockeCrte(c, prog, xOf, yOf), pragY)
+	vx, strana := m.x1, "end"
+	if m.x0 > zad.X {
+		vx, strana = m.x0, "start"
 	}
-	tocke := tockeCrte(c, prog, xOf, yOf)
-	vx, vy, strana := najboljiPolozajZadnjeg(c, zad, vrijednost, font, tocke, pragY)
 	c.Zadnje = &ZadnjeMjerenje{
 		X: zad.X, Y: zad.Y,
 		Natpis: natpis, NatpisX: zad.X, NatpisAnchor: anchor,
-		Vrijednost: vrijednost, VrijednostX: vx, VrijednostY: vy, VrijednostSide: strana,
+		Vrijednost: vrijednost, VrijednostX: vx, VrijednostY: m.y, VrijednostSide: strana,
 	}
-}
-
-func najboljiPolozajZadnjeg(c *Chart, zad ChartPoint, tekst string, font float64, tocke []parXY,
-	pragY []float64) (float64, float64, string) {
-	w := sirinaBroja(tekst, font)
-	vx, strana, x0, x1 := zad.X-8, "end", zad.X-8-w, zad.X-8
-	if zad.X-c.Lijevo < w+12 {
-		vx, strana, x0, x1 = zad.X+8, "start", zad.X+8, zad.X+8+w
-	}
-	gore, dolje := zad.Y-10, zad.Y+font+4
-	kazna := func(y float64) int {
-		ok := okvirSVG{x0, y - font, x1, y + 2}
-		n := brojSudara(ok, nil, tocke)
-		if ok.y0 < c.Vrh || ok.y1 > c.DnoY() {
-			n += 100
-		}
-		if pragIzmedju(zad.Y, y, font, pragY) {
-			n += 50
-		}
-		return n
-	}
-	vy := gore
-	if kazna(dolje) < kazna(gore) {
-		vy = dolje
-	}
-	vy = math.Max(c.Vrh+font, math.Min(c.DnoY()-4, vy))
-	return vx, vy, strana
 }
 
 // visinePragova su visine crta pragova na slici
@@ -199,24 +170,6 @@ func visinePragova(pragovi []pragNiza, yOf func(float64) float64) []float64 {
 	}
 	return out
 }
-
-// pragIzmedju javlja da je crta nekog praga između točke i njezine vrijednosti,
-// preko vrijednosti ili tik uz nju. Takva vrijednost izgleda kao da je s druge strane praga: 288
-// iznad crte od 300 cm kao da je pripremno stanje. Vrijednost jednaka pragu
-// pripada iznad crte.
-func pragIzmedju(tockaY, tekstY, font float64, pragY []float64) bool {
-	return slices.ContainsFunc(pragY, func(p float64) bool {
-		if tekstY <= tockaY {
-			return p < tockaY && p > tekstY-visinaBroja*font-odmakOdPraga
-		}
-		return p >= tockaY && p < tekstY+odmakOdPraga
-	})
-}
-
-const (
-	visinaBroja  = 0.75 // visina znamenke prema veličini slova
-	odmakOdPraga = 5    // najmanji razmak vrijednosti od crte praga
-)
 
 // OsX1 i OsX2 su visine prvog (dan) i drugog retka (dan u tjednu) na donjoj osi.
 func (c *Chart) OsX1() float64 {
@@ -243,6 +196,7 @@ type OznakaPrognoze struct {
 	Tekst      string
 	TekstX     float64
 	TekstY     float64
+	uz         bool // vrijednost stoji uz točku, lijevo ili desno, a ne iznad ili ispod
 }
 
 // fontOznakePrognoze vraća veličinu slova vrijednosti u 7 h, istu kao u CSS-u.
@@ -258,8 +212,12 @@ func sirinaBroja(tekst string, font float64) float64 {
 	return float64(len([]rune(tekst))) * font * 0.6
 }
 
-// preklapajuSeOznake javlja jesu li dvije oznake vodoravno preblizu.
+// preklapajuSeOznake javlja jesu li dvije oznake vodoravno preblizu. Vrijednosti
+// uz točku mjesto je već birano tako da se ne preklapa ni s čim.
 func preklapajuSeOznake(a, b OznakaPrognoze, font float64) bool {
+	if a.uz || b.uz {
+		return false
+	}
 	potrebno := (sirinaBroja(a.Tekst, font)+sirinaBroja(b.Tekst, font))/2 + 3
 	return math.Abs(a.TekstX-b.TekstX) < potrebno
 }
@@ -291,67 +249,6 @@ func odaberiOznakePrognoze(sve []OznakaPrognoze, font float64) []OznakaPrognoze 
 		return []OznakaPrognoze{sve[naj]}
 	}
 	return []OznakaPrognoze{sve[naj], sve[zad]}
-}
-
-// polozajVrijednosti7h vraća visinu vrijednosti uz točku: iznad raspona, a kad bi se
-// ondje našla s druge strane praga, ispod raspona ili uz samu točku. Kad nijedno
-// mjesto ne valja, ostaje iznad raspona.
-func polozajVrijednosti7h(c *Chart, tockaY, vrhY, dnoY, font float64, pragY []float64) float64 {
-	odmak := 10.0
-	if c.Uzak {
-		odmak = 12
-	}
-	ispod := odmak + visinaBroja*font
-	najvise, najnize := c.Vrh+font, c.DnoY()-6
-	iznad := math.Max(najvise, math.Min(najnize, vrhY-odmak))
-	if !pragIzmedju(tockaY, iznad, font, pragY) {
-		return iznad
-	}
-	for _, y := range []float64{dnoY + ispod, tockaY - odmak, tockaY + ispod} {
-		if y >= najvise && y <= najnize && !pragIzmedju(tockaY, y, font, pragY) {
-			return y
-		}
-	}
-	return iznad
-}
-
-// oznaciPrognozu7h traži točke prognoze točno u 7 h po našem vremenu (iza
-// zadnjeg mjerenja), zaokružuje ih istom funkcijom kao kartica letve (brojHRf)
-// i postavlja natpis s iste strane praga kao točku, unutar slike i bez preklapanja.
-func oznaciPrognozu7h(c *Chart, velicina string, dec int, prog *PrognozaNiza, pragY []float64,
-	xOf func(time.Time) float64, yOf func(float64) float64) {
-	if !jeGrafPrognozeVodostaja(velicina, prog) {
-		return
-	}
-	var granica time.Time
-	if len(c.Points) > 0 {
-		granica = c.Points[len(c.Points)-1].At
-	}
-	tocke := append([]TockaPrognoze(nil), prog.Tocke...)
-	sort.Slice(tocke, func(i, j int) bool { return tocke[i].Kad.Before(tocke[j].Kad) })
-
-	font := fontOznakePrognoze(c.Uzak)
-	var sve []OznakaPrognoze
-	for _, q := range tocke {
-		if !granica.IsZero() && !q.Kad.After(granica) {
-			continue
-		}
-		z := q.Kad.In(models.Zagreb)
-		if z.Hour() != 7 || z.Minute() != 0 || z.Second() != 0 {
-			continue
-		}
-		tekst := brojHRf(q.Vrijednost, dec)
-		pola := sirinaBroja(tekst, font) / 2
-		x := xOf(q.Kad)
-		tx := math.Max(c.Lijevo+pola, math.Min(float64(c.Width)-4-pola, x))
-		y := yOf(q.Vrijednost)
-		ty := polozajVrijednosti7h(c, y, yOf(math.Max(q.Vrijednost, q.Gore)), yOf(math.Min(q.Vrijednost, q.Dolje)), font, pragY)
-		sve = append(sve, OznakaPrognoze{
-			X: x, Y: y, Vrijednost: q.Vrijednost,
-			Tekst: tekst, TekstX: tx, TekstY: ty,
-		})
-	}
-	c.Prognoza7h = odaberiOznakePrognoze(sve, font)
 }
 
 // pragNiza je prag obrane pripremljen za crtanje na grafu.
@@ -526,12 +423,8 @@ func smjestiPragove(c *Chart, pragovi []pragNiza, velicina string, prog *Prognoz
 func zauzetiOkviri(c *Chart, font float64) []okvirSVG {
 	var out []okvirSVG
 	if c.Zadnje != nil {
-		w := sirinaBroja(c.Zadnje.Vrijednost, font)
-		x0, x1 := c.Zadnje.VrijednostX-w, c.Zadnje.VrijednostX
-		if c.Zadnje.VrijednostSide == "start" {
-			x0, x1 = c.Zadnje.VrijednostX, c.Zadnje.VrijednostX+w
-		}
-		out = append(out, okvirSVG{x0, c.Zadnje.VrijednostY - font, x1, c.Zadnje.VrijednostY + 4})
+		m := c.Zadnje.mjesto(c.Uzak)
+		out = append(out, okvirSVG{m.x0, m.y - font, m.x1, m.y + 4})
 	}
 	f7 := fontOznakePrognoze(c.Uzak)
 	for _, oz := range c.Prognoza7h {
