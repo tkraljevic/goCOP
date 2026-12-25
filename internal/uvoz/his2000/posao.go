@@ -278,29 +278,149 @@ func (p *Posao) Profil(s *Sadrzaj) error {
 	return nil
 }
 
-// Mjerenja zapisuje vodomjerenja uz krivulje, jer im ondje i služe.
+// Mjerenja zapisuje vodomjerenja uz krivulje, jer im ondje i služe. Nova se
+// spajaju sa zatečenima iste letve: isto mjerenje ide jednom, a mjerenje koje
+// postoji samo u staroj datoteci ostaje.
 func (p *Posao) Mjerenja(m []Mjerenje) error {
-	sort.SliceStable(m, func(i, j int) bool { return m[i].Datum.Before(m[j].Datum) })
-	ime := fmt.Sprintf("hq/%s_vodomjerenja_%d-%d.csv", p.Letva, m[0].Datum.Year(), m[len(m)-1].Datum.Year())
-	p.pisi("%-12s %-9s %7d  %s .. %s\n              → %s\n", "vodomjerenja", "protok", len(m),
-		m[0].Datum.Format("2006-01-02"), m[len(m)-1].Datum.Format("2006-01-02"), ime)
+	stare, err := procitajStaraMjerenja(p.Cilj, p.Letva)
+	if err != nil {
+		return err
+	}
+	sva, razlika := spojiMjerenja(stare, m)
+	p.pisiMjerenja(sva, razlika)
 	if p.Probno {
 		p.Zapisano++
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Join(p.Cilj, "hq"), 0o755); err != nil {
-		return err
-	}
-	var b strings.Builder
-	fmt.Fprintln(&b, "datum;vodostaj_cm;srednja_brzina_ms;protok_m3s;metoda")
-	for _, v := range m {
-		fmt.Fprintf(&b, "%s;%s;%s;%s;%s\n", v.Datum.Format("2006-01-02"), v.Vodostaj, v.Brzina, v.Protok, v.Metoda)
-	}
-	if err := trajno.Zapisi(filepath.Join(p.Cilj, ime), []byte(b.String()), 0o644); err != nil {
+	if err := zapisiMjerenja(p.Cilj, p.Letva, sva); err != nil {
 		return err
 	}
 	p.Zapisano++
 	return nil
+}
+
+// pisiMjerenja kaže u dnevniku koliko je mjerenja i koja se istog dana
+// razlikuju.
+func (p *Posao) pisiMjerenja(sva []Mjerenje, razlika int) {
+	ime := imeMjerenja(p.Letva, sva)
+	p.pisi("%-12s %-9s %7d  %s .. %s\n              → %s\n", "vodomjerenja", "protok", len(sva),
+		sva[0].Datum.Format("2006-01-02"), sva[len(sva)-1].Datum.Format("2006-01-02"), ime)
+	if razlika > 0 {
+		p.pisi("              istog dana ima %d %s s drugim vrijednostima; sva mjerenja ostaju\n", razlika,
+			models.UzBrojHR(razlika, "mjerenje", "mjerenja", "mjerenja"))
+	}
+}
+
+// imeMjerenja je ime datoteke vodomjerenja za spojeni raspon godina.
+func imeMjerenja(letva string, sva []Mjerenje) string {
+	return fmt.Sprintf("hq/%s_vodomjerenja_%d-%d.csv", letva, sva[0].Datum.Year(), sva[len(sva)-1].Datum.Year())
+}
+
+// zapisiMjerenja zapisuje spojena mjerenja i miče stare datoteke drugog
+// raspona tek kad nova stoji.
+func zapisiMjerenja(cilj, letva string, sva []Mjerenje) error {
+	if err := os.MkdirAll(filepath.Join(cilj, "hq"), 0o755); err != nil {
+		return err
+	}
+	var b strings.Builder
+	fmt.Fprintln(&b, "datum;vodostaj_cm;srednja_brzina_ms;protok_m3s;metoda")
+	for _, v := range sva {
+		fmt.Fprintf(&b, "%s;%s;%s;%s;%s\n", v.Datum.Format("2006-01-02"), v.Vodostaj, v.Brzina, v.Protok, v.Metoda)
+	}
+	put := filepath.Join(cilj, imeMjerenja(letva, sva))
+	if err := trajno.Zapisi(put, []byte(b.String()), 0o644); err != nil {
+		return err
+	}
+	return makniStaraMjerenja(cilj, letva, put)
+}
+
+// makniStaraMjerenja miče datoteke vodomjerenja pod drugim rasponom u nazivu.
+func makniStaraMjerenja(cilj, letva, put string) error {
+	stare, err := filepath.Glob(filepath.Join(cilj, "hq", letva+"_vodomjerenja_*.csv"))
+	if err != nil {
+		return err
+	}
+	for _, s := range stare {
+		if filepath.Base(s) == filepath.Base(put) {
+			continue
+		}
+		if err := os.Remove(s); err != nil {
+			return err
+		}
+	}
+	trajno.SpustiMapu(filepath.Join(cilj, "hq"))
+	return nil
+}
+
+// procitajStaraMjerenja čita sve datoteke vodomjerenja letve.
+func procitajStaraMjerenja(cilj, letva string) ([]Mjerenje, error) {
+	var out []Mjerenje
+	putevi, err := filepath.Glob(filepath.Join(cilj, "hq", letva+"_vodomjerenja_*.csv"))
+	if err != nil {
+		return nil, err
+	}
+	for _, put := range putevi {
+		m, err := procitajMjerenja(put)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", filepath.Base(put), err)
+		}
+		out = append(out, m...)
+	}
+	return out, nil
+}
+
+// procitajMjerenja čita jednu datoteku vodomjerenja. Redak koji se ne čita
+// preskače se, kao i kod zatečenih nizova.
+func procitajMjerenja(put string) ([]Mjerenje, error) {
+	b, err := os.ReadFile(put)
+	if err != nil {
+		return nil, err
+	}
+	var out []Mjerenje
+	for i, r := range strings.Split(string(b), "\n") {
+		r = strings.TrimSpace(r)
+		if i == 0 || r == "" {
+			continue
+		}
+		d := strings.Split(r, ";")
+		if len(d) < 5 {
+			continue
+		}
+		datum, err := time.Parse("2006-01-02", strings.TrimSpace(d[0]))
+		if err != nil {
+			continue
+		}
+		out = append(out, Mjerenje{Datum: datum, Vodostaj: d[1], Brzina: d[2], Protok: d[3], Metoda: d[4]})
+	}
+	return out, nil
+}
+
+// spojiMjerenja slaže stara i nova mjerenja po datumu, isto mjerenje zapisuje
+// jednom, a vraća i koliko mjerenja istog dana nosi druge vrijednosti (ona
+// sva ostaju).
+func spojiMjerenja(stara, nova []Mjerenje) ([]Mjerenje, int) {
+	sva := append(append([]Mjerenje(nil), stara...), nova...)
+	sort.SliceStable(sva, func(i, j int) bool { return sva[i].Datum.Before(sva[j].Datum) })
+	vidjeni := map[Mjerenje]bool{}
+	out := make([]Mjerenje, 0, len(sva))
+	for _, m := range sva {
+		if vidjeni[m] {
+			continue
+		}
+		vidjeni[m] = true
+		out = append(out, m)
+	}
+	poDatumu := map[time.Time]int{}
+	for _, m := range out {
+		poDatumu[m.Datum]++
+	}
+	razlika := 0
+	for _, n := range poDatumu {
+		if n > 1 {
+			razlika += n - 1
+		}
+	}
+	return out, razlika
 }
 
 // Sazetak je jedan redak o cijelom poslu.
