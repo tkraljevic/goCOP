@@ -26,7 +26,7 @@ func (h *TerritoriesHandler) ExportCountiesCSV(w http.ResponseWriter, r *http.Re
 	rows := [][]string{{"Broj", "Šifra", "Naziv", "Sjedište", "Župan", "Površina km2", "Stanovnika", "E-pošta", "Telefon", "Web"}}
 	for _, c := range counties {
 		rows = append(rows, []string{strconv.Itoa(c.ID), c.Code, c.Name, c.Seat, c.Prefect,
-			strconv.Itoa(c.AreaSqKm), strconv.Itoa(c.Population), c.Email, c.Phone, c.Website})
+			strconv.Itoa(c.AreaSqKm), strconv.Itoa(c.Population), c.Email, csvText(c.Phone), c.Website})
 	}
 	writeCSV(w, "zupanije.csv", rows)
 }
@@ -45,7 +45,7 @@ func (h *TerritoriesHandler) ExportMunicipalitiesCSV(w http.ResponseWriter, r *h
 	for _, m := range muns {
 		rows = append(rows, []string{strconv.Itoa(m.ID), strconv.Itoa(m.CountyID), names[m.CountyID], m.Name, m.Type,
 			m.HeadTitle, m.HeadName, m.PostalCode, csvFloat(m.AreaSqKm), strconv.Itoa(m.Population),
-			m.Email, m.Phone, m.Website})
+			m.Email, csvText(m.Phone), m.Website})
 	}
 	writeCSV(w, "gradovi-i-opcine.csv", rows)
 }
@@ -261,7 +261,7 @@ func zupanijaIzCSV(row []string, id int, postojeca *models.County) *models.Count
 	c.AreaSqKm = poljeInt(row, 5, c.AreaSqKm)
 	c.Population = poljeInt(row, 6, c.Population)
 	c.Email = polje(row, 7, c.Email)
-	c.Phone = polje(row, 8, c.Phone)
+	c.Phone = poljeTekst(row, 8, c.Phone)
 	c.Website = polje(row, 9, c.Website)
 	return c
 }
@@ -281,7 +281,7 @@ func opcinaIzCSV(row []string, id int, postojeca *models.Municipality) *models.M
 	m.AreaSqKm = poljeFloat(row, 8, m.AreaSqKm)
 	m.Population = poljeInt(row, 9, m.Population)
 	m.Email = polje(row, 10, m.Email)
-	m.Phone = polje(row, 11, m.Phone)
+	m.Phone = poljeTekst(row, 11, m.Phone)
 	m.Website = polje(row, 12, m.Website)
 	return m
 }
