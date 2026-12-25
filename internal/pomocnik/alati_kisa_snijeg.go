@@ -23,7 +23,7 @@ type KisaSlivova struct {
 	BezKise bool      // dnevni model je računao bez kiše
 	Izdanja []KisaIzdanjaSliva
 	// Kartica je stanje međuslivova sada; Greska kad se kiša ne čita, a
-	// PorastIzdano izdanje dnevne prognoze iz koje je porast letava
+	// PorastIzdano izdanje prognoze iz koje je porast letava
 	Kartica      []KisaKartice
 	Greska       string
 	PorastIzdano time.Time
@@ -50,13 +50,14 @@ type KisaKartice struct {
 	Porast                    []PorastSliva
 }
 
-// PorastSliva je najveći porast letve u dnevnoj prognozi uz kišu međusliva
+// PorastSliva je najveći porast letve u prognozi (niz sa stranice Prognoze)
+// uz kišu međusliva
 type PorastSliva struct {
 	Letva, Naziv string
-	Ima          bool // letva ima dnevnu prognozu
+	Ima          bool // letva ima prognozu
 	Cm           float64
 	Dan          int
-	Kad          time.Time // kraj dana najvećeg porasta; nula kad se ne zna
+	Kad          time.Time // kad je vrh; nula kad se ne zna
 }
 
 // SnijegAlpa je snijeg u Alpama kao kartica Snijeg u Alpama
@@ -131,7 +132,7 @@ type SlivIzdanjaJa struct {
 // KarticaKiseJa je kartica Jače oborine sada
 type KarticaKiseJa struct {
 	Error         string          `json:"error,omitempty"`
-	RiseIssuedAt  *time.Time      `json:"rise_from_daily_forecast_issued_at,omitempty"`
+	RiseIssuedAt  *time.Time      `json:"rise_issued_at,omitempty"`
 	AboveUsual    int             `json:"basins_above_usual"`
 	Basins        []SlivKarticeJa `json:"basins"`
 	Rise          []PorastJa      `json:"stations_rise,omitempty"` // svaka letva jednom
@@ -158,13 +159,13 @@ type SlivKarticeJa struct {
 	Below        []string `json:"stations_below,omitempty"`  // imena letvi nizvodno; porast je u card.stations_rise
 }
 
-// PorastJa je porast letve uz kišu međusliva: najveći porast u dnevnoj
-// prognozi i kraj dana u kojem je, riječima („nedjelja 13. 12. u 14:00”)
+// PorastJa je porast letve uz kišu međusliva: najveći porast u prognozi i kad
+// je vrh, riječima („nedjelja 13. 12. u 14:00”)
 type PorastJa struct {
-	Name    string   `json:"name"`
-	NoDaily bool     `json:"no_daily_forecast,omitempty"`
-	RiseCm  *float64 `json:"max_rise_cm,omitempty"`
-	Day     string   `json:"max_rise_by,omitempty"`
+	Name       string   `json:"name"`
+	NoForecast bool     `json:"no_forecast,omitempty"`
+	RiseCm     *float64 `json:"max_rise_cm,omitempty"`
+	Day        string   `json:"max_rise_by,omitempty"`
 }
 
 // bojeRazine su razine kiše riječima, od 0 do 3
@@ -410,7 +411,7 @@ func pragoviJa(p [3]float64, godina int) string {
 }
 
 func porastJa(l PorastSliva, sad time.Time) PorastJa {
-	out := PorastJa{Name: l.Naziv, NoDaily: !l.Ima}
+	out := PorastJa{Name: l.Naziv, NoForecast: !l.Ima}
 	if !l.Ima {
 		return out
 	}
