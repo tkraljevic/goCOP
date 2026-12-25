@@ -837,6 +837,18 @@ func floatField(r *http.Request, key string) *float64 {
 	return &v
 }
 
+// provjeriPrilike javlja koja su brojčana polja prilika na listu popunjena, a
+// nisu broj.
+func provjeriPrilike(r *http.Request) error {
+	p := &provjeraBrojeva{}
+	p.broj("Temperatura", r.FormValue("temperature"))
+	p.broj("Vjetar od", r.FormValue("wind_from"))
+	p.broj("Vjetar do", r.FormValue("wind_to"))
+	p.broj("Tlak", r.FormValue("pressure"))
+	p.broj("Oborine", r.FormValue("precipitation"))
+	return p.greska("Uvjeti nisu spremljeni")
+}
+
 // prilikeObrasca prepisuje vremenske prilike s obrasca na list sh. Obrazac
 // ih pokazuje zaokružene, pa nedirnuto polje ostavlja broj koji je na listu
 // (zadrziBroj); decimale su iste kao u dnevnik_list.html.
@@ -846,6 +858,35 @@ func prilikeObrasca(r *http.Request, sh *models.JournalSheet) {
 	sh.WindTo = zadrziBroj(sh.WindTo, r.FormValue("wind_to"), 0)
 	sh.Pressure = zadrziBroj(sh.Pressure, r.FormValue("pressure"), 0)
 	sh.Precipitation = zadrziBroj(sh.Precipitation, r.FormValue("precipitation"), 1)
+}
+
+// uvjetiIzObrasca čita uvjete, osoblje i strojeve s obrasca na novi primjerak
+// lista; vraća i jesu li vodostaji ručno dirani.
+func uvjetiIzObrasca(r *http.Request, sh *models.JournalSheet) (models.JournalSheet, bool, error) {
+	if err := provjeriPrilike(r); err != nil {
+		return models.JournalSheet{}, false, err
+	}
+	upd := *sh
+	upd.Label = strings.TrimSpace(r.FormValue("label"))
+	upd.Conditions = strings.TrimSpace(r.FormValue("conditions"))
+	prilikeObrasca(r, &upd)
+	var dirani bool
+	upd.WaterLevels, dirani = vodostajiObrasca(r, sh.WaterLevels)
+	upd.Rating, _ = strconv.Atoi(r.FormValue("rating"))
+	upd.RatingNote = strings.TrimSpace(r.FormValue("rating_note"))
+	if r.FormValue("weather_edited") == "1" {
+		upd.WeatherSource = "RUČNO"
+	}
+	osoblje, err := countRows(r, "staff_name", "staff_n")
+	if err != nil {
+		return models.JournalSheet{}, false, errors.New(porukaBroja("broj osoba", err))
+	}
+	strojevi, err := countRows(r, "machine_name", "machine_n")
+	if err != nil {
+		return models.JournalSheet{}, false, errors.New(porukaBroja("broj komada", err))
+	}
+	upd.Staff, upd.Machines = models.JoinCounts(osoblje), models.JoinCounts(strojevi)
+	return upd, dirani, nil
 }
 
 // HandleSheetConditions sprema uvjete, osoblje i strojeve
@@ -863,28 +904,11 @@ func (h *JournalsHandler) HandleSheetConditions(w http.ResponseWriter, r *http.R
 		redirectWith(w, r, sheetPath(j, sh), "error", "Neispravan zahtjev")
 		return
 	}
-	upd := *sh
-	upd.Label = strings.TrimSpace(r.FormValue("label"))
-	upd.Conditions = strings.TrimSpace(r.FormValue("conditions"))
-	prilikeObrasca(r, &upd)
-	var dirani bool
-	upd.WaterLevels, dirani = vodostajiObrasca(r, sh.WaterLevels)
-	upd.Rating, _ = strconv.Atoi(r.FormValue("rating"))
-	upd.RatingNote = strings.TrimSpace(r.FormValue("rating_note"))
-	if r.FormValue("weather_edited") == "1" {
-		upd.WeatherSource = "RUČNO"
-	}
-	osoblje, err := countRows(r, "staff_name", "staff_n")
+	upd, dirani, err := uvjetiIzObrasca(r, sh)
 	if err != nil {
-		redirectWith(w, r, sheetPath(j, sh), "error", porukaBroja("broj osoba", err))
+		redirectWith(w, r, sheetPath(j, sh), "error", err.Error())
 		return
 	}
-	strojevi, err := countRows(r, "machine_name", "machine_n")
-	if err != nil {
-		redirectWith(w, r, sheetPath(j, sh), "error", porukaBroja("broj komada", err))
-		return
-	}
-	upd.Staff, upd.Machines = models.JoinCounts(osoblje), models.JoinCounts(strojevi)
 	if err := h.journals.UpdateSheetObrasca(r.Context(), perms, h.opseg(j, area), j, &upd, dirani); err != nil {
 		redirectWith(w, r, sheetPath(j, sh), "error", err.Error())
 		return
