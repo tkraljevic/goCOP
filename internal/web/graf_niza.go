@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -100,33 +101,19 @@ func crtajNizUzakSPrognozomPriblizeno(vals []models.SpojenaVrijednost, velicina 
 
 func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, station *models.Station,
 	krivulje []models.HQKrivulja, prog *PrognozaNiza, priblizi bool) *Chart {
-	if len(vals) < 2 {
+	if len(vals) == 0 {
 		return nil
 	}
 	pts := poredanNiz(vals)
+	prog = prognozaOd(prog, pts[0].Kad)
 
 	dec := decimalaVelicine(velicina)
 	jed := models.JedinicaVelicine(velicina)
 
 	c := &Chart{Width: int(g.W), Height: int(g.H),
-		Lijevo: g.Lijevo, Desno: g.Desno, Vrh: g.Vrh, Dno: g.Dno, Uzak: g.Uzak,
-		From: pts[0].Kad, To: pts[len(pts)-1].Kad}
-	najn, najv := pts[0].Vrijednost, pts[0].Vrijednost
-	for _, p := range pts {
-		najn = math.Min(najn, p.Vrijednost)
-		najv = math.Max(najv, p.Vrijednost)
-	}
-	// Prognoza razvlači i vrijeme i visinu: os mora obuhvatiti i ono što tek
-	// dolazi, zajedno s pojasom oko njega, inače bi crta izlazila iz slike.
-	if prog != nil && len(prog.Tocke) > 0 {
-		for _, q := range prog.Tocke {
-			najn = math.Min(najn, q.Dolje)
-			najv = math.Max(najv, q.Gore)
-			if q.Kad.After(c.To) {
-				c.To = q.Kad
-			}
-		}
-	}
+		Lijevo: g.Lijevo, Desno: g.Desno, Vrh: g.Vrh, Dno: g.Dno, Uzak: g.Uzak}
+	var najn, najv float64
+	c.From, c.To, najn, najv = rasponGrafa(pts, prog)
 	var pragovi []pragNiza
 	pragovi, najn, najv, c.MozePribliziti = odaberiPragove(station, velicina, krivulje, pts, prog, priblizi, najn, najv)
 	var korak float64
@@ -149,7 +136,7 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 	nacrtajDionice(c, prorijediDionice(dioniceNiza(pts), g.Najvise), xOf, yOf,
 		func(v float64) string { return brojHRf(v, dec) + " " + jed })
 
-	if prog != nil && len(prog.Tocke) > 0 {
+	if prog != nil {
 		nacrtajPrognozu(c, prog, xOf, yOf, left+plotW, dec, jed)
 	}
 
@@ -185,6 +172,45 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 		c.Opis += ", s prognozom do kraja razdoblja"
 	}
 	return c
+}
+
+// prognozaOd je prognoza bez točaka prije od, kad graf počinje: crta starog
+// izdanja inače bi izašla lijevo iz slike, preko oznaka okomite osi. Bez ijedne
+// preostale točke nema prognoze.
+func prognozaOd(prog *PrognozaNiza, od time.Time) *PrognozaNiza {
+	if prog == nil {
+		return nil
+	}
+	p := *prog
+	p.Tocke = slices.DeleteFunc(slices.Clone(prog.Tocke), func(q TockaPrognoze) bool { return q.Kad.Before(od) })
+	if len(p.Tocke) == 0 {
+		return nil
+	}
+	return &p
+}
+
+// rasponGrafa su razdoblje i najniža i najviša vrijednost na grafu. Prognoza
+// razvlači i vrijeme i visinu: os mora obuhvatiti i ono što tek dolazi, zajedno
+// s pojasom oko njega, inače bi crta izlazila iz slike. Jedno očitanje samo nema
+// razdoblja, pa stoji u sredini jednog dana.
+func rasponGrafa(pts []models.SpojenaVrijednost, prog *PrognozaNiza) (od, do time.Time, najn, najv float64) {
+	od, do = pts[0].Kad, pts[len(pts)-1].Kad
+	najn, najv = pts[0].Vrijednost, pts[0].Vrijednost
+	for _, p := range pts {
+		najn, najv = math.Min(najn, p.Vrijednost), math.Max(najv, p.Vrijednost)
+	}
+	if prog != nil {
+		for _, q := range prog.Tocke {
+			najn, najv = math.Min(najn, q.Dolje), math.Max(najv, q.Gore)
+			if q.Kad.After(do) {
+				do = q.Kad
+			}
+		}
+	}
+	if !do.After(od) {
+		od, do = od.Add(-12*time.Hour), do.Add(12*time.Hour)
+	}
+	return od, do, najn, najv
 }
 
 // nacrtajPrognozu dodaje crtu prognoze, pojas oko nje i sjenu preko
@@ -227,7 +253,7 @@ func nacrtajPrognozu(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64,
 	c.PrognozaUdio = prog.Udio
 	c.PrognozaPut = crta.String()
 	c.PrognozaPojas = pojas.String() + " Z"
-	c.PrognozaOd = xOf(pocetak)
+	c.PrognozaOd = math.Max(c.Lijevo, xOf(pocetak)) // izdanje može biti starije od grafa
 	c.PrognozaSir = math.Max(0, desniRub-c.PrognozaOd)
 	c.PrognozaTocke = sj.String()
 	c.PrognozaNatpis = "Prognoza izdana " + pocetak.In(models.Zagreb).Format("2.1.2006. u 15:04") +

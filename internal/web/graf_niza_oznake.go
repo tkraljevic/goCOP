@@ -127,13 +127,17 @@ func dnevneOznake7h(od, do, sad time.Time, xOf func(time.Time) float64) []Dnevna
 }
 
 // natpisZadnjeg vraća „sada” kad je zadnje mjerenje mlađe od 3 sata, a inače
-// datum i sat po našem vremenu (npr. „24. 12. u 6 h”).
+// datum i vrijeme po našem vremenu, npr. „24. 12. u 6 h”, a kad nije puni sat,
+// „24. 12. u 6:50”.
 func natpisZadnjeg(kad, sad time.Time) string {
 	razlika := sad.Sub(kad)
 	if razlika < 3*time.Hour && razlika >= -time.Hour {
 		return "sada"
 	}
 	z := kad.In(models.Zagreb)
+	if z.Minute() != 0 {
+		return fmt.Sprintf("%d. %d. u %d:%02d", z.Day(), z.Month(), z.Hour(), z.Minute())
+	}
 	return fmt.Sprintf("%d. %d. u %d h", z.Day(), z.Month(), z.Hour())
 }
 
