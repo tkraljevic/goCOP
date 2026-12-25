@@ -746,22 +746,6 @@ func (r *ReadingRepository) PrvoOcitanje(ctx context.Context, stationID string) 
 	return kad, err == nil
 }
 
-// Krajnosti vraća najviše i najniže operativno očitanje ove letve, i
-// javnih očitanja koja je baza zaboravila jer ih drži arhiva. Dnevni niz
-// arhive seže dalje unatrag, ali tekuću godinu drže očitanja — a upravo se
-// u njoj događa val zbog kojeg netko i gleda ekstreme. Očitanje izvan
-// općeg raspona nije mjerenje nego kvar mjernog uređaja, pa se ne broji.
-func (r *ReadingRepository) Krajnosti(ctx context.Context, stationID string) []models.KrajnostIzNiza {
-	k := r.KandidatiKrajnosti(ctx, stationID, 1)
-	var out []models.KrajnostIzNiza
-	for _, niz := range [][]KandidatKrajnosti{k.Najvisa, k.Najniza} {
-		if len(niz) > 0 {
-			out = append(out, niz[0].KrajnostIzNiza)
-		}
-	}
-	return out
-}
-
 // KandidatKrajnosti je jedno od najviših ili najnižih očitanja letve, s
 // trenutkom i oznakom je li ga upisao čovjek: sito prognoze automatska
 // očitanja može izbaciti kao kvar, a ručna ne dira.
@@ -783,11 +767,12 @@ type KandidatiKrajnosti struct {
 }
 
 // KandidatiKrajnosti vraća kandidate krajnosti letve, i iz arhive za javna
-// očitanja koja je baza zaboravila; prazno kad letve ili očitanja nema ili
-// se baza ili arhiva ne da pročitati.
-func (r *ReadingRepository) KandidatiKrajnosti(ctx context.Context, stationID string, n int) KandidatiKrajnosti {
+// očitanja koja je baza zaboravila; prazno kad letve ili očitanja nema.
+// Kad se baza ili arhiva ne da pročitati, vraća grešku i ništa: same
+// krajnosti iz baze bile bi samo zadnji dani, kao da su sve.
+func (r *ReadingRepository) KandidatiKrajnosti(ctx context.Context, stationID string, n int) (KandidatiKrajnosti, error) {
 	if r == nil || stationID == "" || n < 1 {
-		return KandidatiKrajnosti{}
+		return KandidatiKrajnosti{}, nil
 	}
 	out := KandidatiKrajnosti{Letva: r.sifraPostaje(ctx, stationID)}
 	od, do := models.RasponVodostaja(models.JeLetvaAkumulacijeHEP(out.Letva))
@@ -798,17 +783,17 @@ func (r *ReadingRepository) KandidatiKrajnosti(ctx context.Context, stationID st
 	var errVisa, errNiza error
 	out.Najvisa, errVisa = r.kandidatiKrajnosti(ctx, stationID, models.ExtremeMax, "DESC", od, do, n)
 	out.Najniza, errNiza = r.kandidatiKrajnosti(ctx, stationID, models.ExtremeMin, "ASC", od, do, n)
-	if errors.Join(errIzvan, errVisa, errNiza) != nil {
-		return KandidatiKrajnosti{}
+	if err := errors.Join(errIzvan, errVisa, errNiza); err != nil {
+		return KandidatiKrajnosti{}, fmt.Errorf("krajnosti iz očitanja: %w", err)
 	}
 	arh, err := r.krajnostiIzArhive(ctx, stationID, out.Letva, od, do, n)
 	if err != nil {
-		return KandidatiKrajnosti{}
+		return KandidatiKrajnosti{}, fmt.Errorf("krajnosti iz arhive: %w", err)
 	}
 	out.IzvanRaspona += arh.izvan
 	out.Najvisa = spojiKandidate(out.Najvisa, arh.najvisa, n, true)
 	out.Najniza = spojiKandidate(out.Najniza, arh.najniza, n, false)
-	return out
+	return out, nil
 }
 
 // sifraPostaje je šifra letve postaje; prazno kad je nema.

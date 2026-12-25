@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"html/template"
 	"log"
 	"math"
@@ -313,12 +314,17 @@ func krajnostiIzSazetka(sazetak []models.SazetakVelicine) []models.KrajnostIzNiz
 // preuzimanje; zato nastaju na jednom mjestu. Izostavljeno je rečenica o
 // očitanjima izostavljenima kao kvar mjernog uređaja, prazna kad ih nema.
 // Kad se kvar ne da provjeriti (sito), krajnosti nema, ni iz arhive, a
-// rečenica to kaže (KrajnostiNeProvjerene).
+// rečenica to kaže (KrajnostiNeProvjerene); kad se ne daju pročitati
+// očitanja ili arhiva, rečenica je KrajnostiNeCitaju.
 func (h *StationsHandler) krajnostiLetve(ctx context.Context, st models.Station, sazetak []models.SazetakVelicine) (k []models.KrajnostIzNiza, izostavljeno string) {
 	arhiva := krajnostiIzSazetka(sazetak)
 	k = arhiva
 	if h.readingService != nil {
 		operativa, kvar, cekaju, najmanje, err := h.readingService.KrajnostiBezKvara(ctx, st.ID.String())
+		if errors.Is(err, service.ErrKrajnostiNeCitaju) {
+			log.Printf("krajnosti letve %s nisu pročitane: %v", st.Name, err)
+			return nil, KrajnostiNeCitaju
+		}
 		if err != nil {
 			log.Printf("krajnosti letve %s nisu provjerene: %v", st.Name, err)
 			return nil, KrajnostiNeProvjerene

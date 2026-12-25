@@ -635,16 +635,23 @@ func prenesiKrajnosti(min, max *Krajnost, izvor, letva models.Station) (*Krajnos
 // koje arhivu nadmaši ima prednost, a letva bez arhive (srpske, mađarske, manje
 // letve BP16) dobiva krajnosti iz evidencije, uz datum od kojeg evidencija ide.
 // Na kartici prognoze ne zove se dok letva čeka arhivu. Isto pravilo vrijedi i
-// na stranici očitanja.
-func uzEvidenciju(ctx context.Context, rs *service.ReadingService, st models.Station, min, max *Krajnost) (*Krajnost, *Krajnost) {
+// na stranici očitanja. Očitanje pod ručnom oznakom kvara nije krajnost
+// (service.ReadingService.Krajnosti). Kad se evidencija ili oznake ne daju
+// pročitati, vraća grešku i nijednu krajnost: sama arhiva bez tekuće godine
+// ne smije stajati kao najviši i najniži.
+func uzEvidenciju(ctx context.Context, rs *service.ReadingService, st models.Station, min, max *Krajnost) (*Krajnost, *Krajnost, error) {
 	if rs == nil {
-		return min, max
+		return min, max, nil
+	}
+	evidencija, err := rs.Krajnosti(ctx, st.ID.String())
+	if err != nil {
+		return nil, nil, err
 	}
 	od := ""
 	if min == nil && max == nil {
 		od = pocetakEvidencije(ctx, rs, st)
 	}
-	for _, k := range rs.Krajnosti(ctx, st.ID.String()) {
+	for _, k := range evidencija {
 		godina, _ := strconv.Atoi(strings.SplitN(k.OnDate, "-", 2)[0])
 		c := &Krajnost{Cm: float64(k.LevelCm), Godina: godina, Datum: danOcitanja(k.OnDate), Najvisi: k.Kind == models.ExtremeMax, IzEvidencije: true, Od: od}
 		if c.Najvisi {
@@ -655,7 +662,23 @@ func uzEvidenciju(ctx context.Context, rs *service.ReadingService, st models.Sta
 			min = c
 		}
 	}
-	return min, max
+	return min, max, nil
+}
+
+// KrajnostiNeCitaju stoji uz letvu umjesto najvišeg i najnižeg vodostaja
+// kad se očitanja, arhiva ili oznake kvara za njih ne daju pročitati.
+const KrajnostiNeCitaju = "Najviši i najniži vodostaj sad se ne daju pročitati."
+
+// krajnostiZaKarticu su krajnosti letve uz evidenciju (uzEvidenciju);
+// kad se ne daju pročitati, grešku zapiše u dnevnik i vrati rečenicu za
+// karticu.
+func krajnostiZaKarticu(ctx context.Context, rs *service.ReadingService, st models.Station, min, max *Krajnost) (*Krajnost, *Krajnost, string) {
+	mn, mx, err := uzEvidenciju(ctx, rs, st, min, max)
+	if err != nil {
+		log.Printf("krajnosti letve %s nisu pročitane: %v", st.Name, err)
+		return nil, nil, KrajnostiNeCitaju
+	}
+	return mn, mx, ""
 }
 
 // pocetakEvidencije je dan prvog očitanja letve, „29. 11. 2022.", ili prazno
