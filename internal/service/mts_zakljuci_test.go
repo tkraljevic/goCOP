@@ -112,14 +112,14 @@ func TestPraznaInventura(t *testing.T) {
 	const (
 		prazno, napunjeno, neispravno = models.OblikPrazno, models.OblikPunjeno, models.OblikNeispravno
 		upisi                         = "Prazna inventura se ne zaključuje: upiši prebrojano stanje."
-		josIma                        = "Prazna inventura se ne zaključuje jer po knjizi u skladištu još ima: "
+		josIma                        = "Prazna inventura se ne zaključuje jer po stanju u skladištu još ima: "
 		akoNema                       = ". Upiši koliko je prebrojano. Ako u skladištu stvarno nema ničega, "
-		otpisiPa                      = akoNema + "prvo otpiši što po knjizi još ima, pa inventuru zaključi ponovno."
-		samoOtpisi                    = akoNema + "otpiši što po knjizi još ima. Kad je stanje nula, inventuru ne treba zaključiti."
-		naDanSe                       = "Prazna inventura na dan 18. 12. 2026. se ne zaključuje jer po knjizi "
+		otpisiPa                      = akoNema + "prvo otpiši što po stanju još ima, pa inventuru zaključi ponovno."
+		samoOtpisi                    = akoNema + "otpiši što po stanju još ima. Kad je stanje nula, inventuru ne treba zaključiti."
+		naDanSe                       = "Prazna inventura na dan 18. 12. 2026. se ne zaključuje jer po stanju "
 		biBilo                        = "Prazna inventura na dan 18. 12. 2026. se ne zaključuje jer bi po njoj danas u skladištu bilo: "
 		promijenilo                   = ". Stanje se od toga dana promijenilo: upiši koliko je tada prebrojano ili napravi inventuru na današnji dan."
-		danasNula                     = ". Stanje se od toga dana promijenilo: danas je po knjizi nula. Ako u skladištu stvarno nema ničega, inventuru ne treba zaključiti."
+		danasNula                     = ". Stanje se od toga dana promijenilo: danas je stanje nula. Ako u skladištu stvarno nema ničega, inventuru ne treba zaključiti."
 	)
 	for _, sl := range []struct {
 		ime         string
@@ -207,7 +207,7 @@ func TestMtsPraznaInventuraNeStvaraRobu(t *testing.T) {
 	r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometOtpis, VrstaID: "lopata", Kolicina: 20, Datum: danas.AddDate(0, 0, -10)})
 	p := r.inventura(t, r.sk, "lopata", danas.AddDate(0, 0, -5), map[string]float64{models.OblikOsnovni: 0})
 	err := r.s.ZakljuciPopis(r.ctx, r.u, r.prava, p.ID)
-	if err == nil || !strings.Contains(err.Error(), "jer bi po njoj danas u skladištu bilo: ") || !strings.Contains(err.Error(), "danas je po knjizi nula") {
+	if err == nil || !strings.Contains(err.Error(), "jer bi po njoj danas u skladištu bilo: ") || !strings.Contains(err.Error(), "danas je stanje nula") {
 		t.Errorf("prazna inventura na dan s minusom: %v", err)
 	}
 	r.moraStajati(t, "odbijeno", r.sk, "lopata", map[string]float64{})

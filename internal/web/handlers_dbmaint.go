@@ -85,7 +85,7 @@ func prostorDatoteka(dbPath, arhivaPut string) []DatotekaProstora {
 	for _, d := range []DatotekaProstora{
 		{Naziv: "Arhiva vodostaja", Put: arhivaPut, Poveznica: "/administracija/uvoz-niza", Natpis: "Unos u arhivu"},
 		{Naziv: "Prognoze", Put: filepath.Join(dir, "prognoze.db")},
-		{Naziv: "Baza", Put: dbPath, Poveznica: "#baz-knjiga", Natpis: "Knjiga verzija"},
+		{Naziv: "Baza", Put: dbPath, Poveznica: "#baz-knjiga", Natpis: "Povijest izmjena"},
 		{Naziv: "Sadržaj, PDF-ovi i slike", Put: filepath.Join(dir, "sadrzaj.db"), Poveznica: "#pohrana", Natpis: "Pohrana",
 			mapa: sadrzaj.MapaUz(filepath.Join(dir, "sadrzaj.db"))},
 		{Naziv: "Oborine", Put: filepath.Join(dir, "oborine.db")},
@@ -288,7 +288,7 @@ func (h *DBMaintHandler) HandleCompact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("Knjiga verzija: %s je s adrese %s sažeo knjigu uz rok od %d dana i obrisao %d %s", opisOsobe(prijavljeni(r)), klijentIz(r), days, n, models.UzBrojHR(int(n), "stariju verziju", "starije verzije", "starijih verzija"))
-	redirectWith(w, r, "/administracija/baza", "success", fmt.Sprintf("Knjiga je sažeta. Obrisano: %d %s; zadnje verzije i spomenici ostaju.", n, models.UzBrojHR(int(n), "starija verzija", "starije verzije", "starijih verzija")))
+	redirectWith(w, r, "/administracija/baza", "success", fmt.Sprintf("Povijest izmjena je sažeta. Obrisano: %d %s; zadnje verzije i spomenici ostaju.", n, models.UzBrojHR(int(n), "starija verzija", "starije verzije", "starijih verzija")))
 }
 
 // HandleReplay obnavlja površinu iz zadnjih verzija u knjizi
@@ -299,10 +299,10 @@ func (h *DBMaintHandler) HandleReplay(w http.ResponseWriter, r *http.Request) {
 	}
 	n, err := repository.ReplaySurface(r.Context(), h.db(), h.rec)
 	if err != nil {
-		redirectWith(w, r, "/administracija/baza", "error", fmt.Sprintf("Obnovljeno iz knjige: %d %s; neki su zapisi preskočeni: %v", n, models.UzBrojHR(n, "zapis", "zapisa", "zapisa"), err))
+		redirectWith(w, r, "/administracija/baza", "error", fmt.Sprintf("Obnovljeno iz povijesti izmjena: %d %s; neki su zapisi preskočeni: %v", n, models.UzBrojHR(n, "zapis", "zapisa", "zapisa"), err))
 		return
 	}
-	redirectWith(w, r, "/administracija/baza", "success", fmt.Sprintf("Zapisi su obnovljeni iz knjige: %d %s.", n, models.UzBrojHR(n, "zapis", "zapisa", "zapisa")))
+	redirectWith(w, r, "/administracija/baza", "success", fmt.Sprintf("Zapisi su obnovljeni iz povijesti izmjena: %d %s.", n, models.UzBrojHR(n, "zapis", "zapisa", "zapisa")))
 }
 
 // HandleOcistiKnjigu briše iz knjige verzije koje razmjena danas ne bi
@@ -312,14 +312,14 @@ func (h *DBMaintHandler) HandleReplay(w http.ResponseWriter, r *http.Request) {
 func (h *DBMaintHandler) HandleOcistiKnjigu(w http.ResponseWriter, r *http.Request) {
 	n, err := h.rec.ObrisiNeispravne(r.Context(), time.Now())
 	if err != nil {
-		redirectWith(w, r, "/administracija/baza", "error", "Knjiga nije očišćena: "+err.Error())
+		redirectWith(w, r, "/administracija/baza", "error", "Povijest izmjena nije očišćena: "+err.Error())
 		return
 	}
 	log.Printf("Knjiga verzija: %s je s adrese %s obrisao %d neispravnih verzija", opisOsobe(prijavljeni(r)), klijentIz(r), n)
 	obrisano := fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "neispravna verzija", "neispravne verzije", "neispravnih verzija"))
-	vrsta, poruka := "success", "Iz knjige je obrisano "+obrisano+", a zapisi su obnovljeni iz knjige."
+	vrsta, poruka := "success", "Iz povijesti izmjena obrisano je "+obrisano+", a zapisi su obnovljeni."
 	if _, err := repository.ReplaySurface(r.Context(), h.db(), h.rec); err != nil {
-		vrsta, poruka = "error", fmt.Sprintf("Obrisano je %s, ali zapisi se nisu obnovili iz knjige: %v. Pokreni Obnovi zapise iz knjige.", obrisano, err)
+		vrsta, poruka = "error", fmt.Sprintf("Obrisano je %s, ali zapisi se nisu obnovili iz povijesti izmjena: %v. Pokreni Obnovi zapise iz povijesti.", obrisano, err)
 	}
 	redirectWith(w, r, "/administracija/baza", vrsta, poruka)
 }

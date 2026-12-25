@@ -42,7 +42,7 @@
 
 {{if .BriseDnevnik}}
 <form method="POST" action="/dnevnici/{{$j.ID}}/obrisi" class="usluga-brisanje"
-  onsubmit="return confirm('Obrisati dnevnik „{{$j.DisplayTitle}}“ sa svim listovima i upisima? U knjizi verzija ostaje arhiviran.');"><button type="submit" class="btn btn-secondary btn-opasno">Obriši dnevnik</button></form>
+  onsubmit="return confirm('Obrisati dnevnik „{{$j.DisplayTitle}}“ sa svim listovima i upisima? U povijesti izmjena ostaje arhiviran.');"><button type="submit" class="btn btn-secondary btn-opasno">Obriši dnevnik</button></form>
 {{end}}
 
 {{if .CanWrite}}

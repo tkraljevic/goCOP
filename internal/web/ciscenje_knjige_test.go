@@ -34,7 +34,7 @@ func TestCiscenjeKnjigeSamoNaRacunalu(t *testing.T) {
 		w := httptest.NewRecorder()
 		ruta.ServeHTTP(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/ocisti-knjigu", nil, x.u))
 		if x.poruka == "" {
-			if _, upit := preusmjerenje(t, w); !strings.HasPrefix(upit.Get("success"), "Iz knjige je obrisano 1 neispravna verzija") {
+			if _, upit := preusmjerenje(t, w); !strings.HasPrefix(upit.Get("success"), "Iz povijesti izmjena obrisano je 1 neispravna verzija") {
 				t.Errorf("%s: %v", x.opis, upit)
 			}
 			if brojNeispravnih() != 0 {
@@ -56,7 +56,7 @@ func TestCiscenjeKnjigeSamoNaRacunalu(t *testing.T) {
 	}
 	w := httptest.NewRecorder()
 	ruta.ServeHTTP(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/ocisti-knjigu", nil, kaoAdmin))
-	if _, upit := preusmjerenje(t, w); !strings.HasPrefix(upit.Get("error"), "Knjiga nije očišćena") {
+	if _, upit := preusmjerenje(t, w); !strings.HasPrefix(upit.Get("error"), "Povijest izmjena nije očišćena") {
 		t.Errorf("zatvorena baza: %v", upit)
 	}
 }

@@ -1488,7 +1488,7 @@ func (h *JournalsHandler) HandleIspraviPrijepis(w http.ResponseWriter, r *http.R
 		redirectWith(w, r, back, "error", err.Error())
 		return
 	}
-	redirectWith(w, r, back, "success", "Zapis je ispravljen; prijašnje čitanje ostaje u knjizi verzija.")
+	redirectWith(w, r, back, "success", "Zapis je ispravljen; prijašnje čitanje ostaje u povijesti izmjena.")
 }
 
 // HandleObrisiDnevnik arhivira dnevnik sa svime što nosi i vraća na popis
@@ -1508,7 +1508,7 @@ func (h *JournalsHandler) HandleObrisiDnevnik(w http.ResponseWriter, r *http.Req
 	if j.AreaID > 0 {
 		popis += "&area=" + strconv.Itoa(j.AreaID)
 	}
-	redirectWith(w, r, popis, "success", fmt.Sprintf("Dnevnik „%s“ je obrisan, s %d %s; u knjizi verzija ostaje arhiviran.", j.DisplayTitle(), n, models.UzBrojHR(n, "zapisom", "zapisa", "zapisa")))
+	redirectWith(w, r, popis, "success", fmt.Sprintf("Dnevnik „%s“ je obrisan, s %d %s; u povijesti izmjena ostaje arhiviran.", j.DisplayTitle(), n, models.UzBrojHR(n, "zapisom", "zapisa", "zapisa")))
 }
 
 // NajviseListova je koliko najnovijih listova dnevnik usluge pokazuje dok se

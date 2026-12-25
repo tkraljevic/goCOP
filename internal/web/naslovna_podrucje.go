@@ -440,6 +440,7 @@ const NovePrijave = 7 * 24 * time.Hour
 
 // stavkePodrucja su ono što rukovoditelj područja treba riješiti
 type stavkePodrucja struct {
+	Akti        []models.Akt
 	Ovjera      []models.VodocuvarskiList
 	Nepredani   []models.VodocuvarskiList
 	Prijave     []models.PrijavaSTerena
@@ -447,11 +448,16 @@ type stavkePodrucja struct {
 	Neprocitano neprocitanoNaslovne
 }
 
-// zaRijesitiPodrucja: listovi koji čekaju ovjeru, nepredani listovi i
-// neriješene prijave s terena područja
+// zaRijesitiPodrucja: akti na potpis, listovi koji čekaju ovjeru, nepredani
+// listovi i neriješene prijave s terena područja
 func (h *DashboardHandler) zaRijesitiPodrucja(ctx context.Context, perms *models.UserPermissions, d models.Duty, sad time.Time) KarticaNaslovne {
 	area, sektor := *d.AreaID, *d.SectorID
 	var s stavkePodrucja
+	if h.izvori.AktiNaPotpis != nil {
+		var err error
+		s.Akti, err = h.izvori.AktiNaPotpis(ctx, perms, sektor)
+		s.Neprocitano.dodaj("akti na potpis", err)
+	}
 	if h.izvori.Listovi != nil {
 		var err error
 		s.Ovjera, err = h.izvori.Listovi(ctx, perms, repository.FiltarListova{AreaID: area, CekaPotvrdu: true, Limit: najviseListova})
@@ -484,10 +490,13 @@ func (h *DashboardHandler) nepredaniPodrucja(ctx context.Context, perms *models.
 	return out
 }
 
-// karticaZaRijesitiPodrucja: ovjera, nepredani listovi, nove prijave svaka
-// u svom retku i starije neriješene prijave u jednom
+// karticaZaRijesitiPodrucja: akti na potpis, ovjera, nepredani listovi, nove
+// prijave svaka u svom retku i starije neriješene prijave u jednom
 func karticaZaRijesitiPodrucja(area int, sektor string, s stavkePodrucja, sad time.Time) KarticaNaslovne {
 	k := glavaKartice(kZaRijesiti)
+	for _, a := range s.Akti {
+		k.Redovi = append(k.Redovi, redakAkta(a))
+	}
 	knjiga := fmt.Sprintf("/vodocuvar?sektor=%s&podrucje=%d", sektor, area)
 	var ovjera []models.VodocuvarskiList
 	for _, l := range s.Ovjera {

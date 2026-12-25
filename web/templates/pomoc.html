@@ -192,7 +192,7 @@
       spremljena posprema samo administrator. Uložena očitanja program briše tek kad neposredno prije
       brisanja ponovno nađe svaku vrijednost u arhivi: isti niz, isto vrijeme i istu vrijednost. Ako i
       jedna nedostaje, ne briše se ništa.</p>
-    <p><strong>Sažimanje knjige verzija.</strong> Sažimanje briše samo starije verzije. Zadnja verzija
+    <p><strong>Sažimanje povijesti izmjena.</strong> Sažimanje briše samo starije verzije. Zadnja verzija
       svakog zapisa, ovjere akata i listovi vodočuvara s dva potpisa ostaju.</p>
 
     <h3 id="prijava-greske-pomoc">Prijava greške, prijedloga ili pitanja</h3>
@@ -214,7 +214,7 @@
     <p>Stanje prijave i odgovor administratora vidiš na <a href="/profile#moje-prijave">Profilu, pod
       Moje prijave</a>. Ondje stiže i odgovor na pitanje.</p>
     <p><strong>Pitanje s odgovorom</strong> administrator može, bez tvog imena, uvrstiti u najčešća
-      pitanja. Isti par pitanja i odgovora ide u učenje pomoćnika Letvice. Odgovor uvijek piše čovjek.</p>
+      pitanja. Isti par pitanja i odgovora ide u učenje pomoćnika Letvice. Odgovor uvijek piše operater.</p>
     <p><strong>Stranica bez kukca.</strong> Stranica koja javi samo kratku poruku o kvaru nema gornju
       traku ni kukca. Vrati se na prethodnu stranicu i prijavi odande.</p>
 
@@ -1684,7 +1684,7 @@
       lažno odskoči i vrati se dobije okvir <em>Mjerni uređaj često odskoči</em> s popisom
       odbačenih skokova.</p>
     <p><strong>Objekti se ne provjeravaju.</strong> Ustave, crpne stanice, elektrane i akumulacije
-      se ne provjeravaju, jer njihovu razinu vodi čovjek ili elektrana.</p>
+      se ne provjeravaju, jer njihovu razinu vodi operater ili elektrana.</p>
 
     <h3 id="ocitanja-rucno">Ispravak po ručnom očitanju</h3>
     <p>Mjerni uređaj s vremenom zna odlutati, pa pokazuje više ili manje nego što stoji na letvi.
@@ -1858,7 +1858,7 @@
     <p>Računalo koje drži izvorne datoteke uvijek može arhivu ponovno izgraditi iz njih. Računalo
       koje letvu dobiva paketom s drugog računala nema njezine izvorne datoteke, pa paket ponovno
       preuzme.</p>
-    <p>Arhiva ne ulazi u knjigu verzija kao niz mjerenja. Razmjenom putuju kazalo izdanih paketa te
+    <p>Arhiva ne ulazi u povijest izmjena kao niz mjerenja. Razmjenom putuju kazalo izdanih paketa te
       ispravci i bilješke uz arhivske vrijednosti. Same vrijednosti niza putuju samo u paketu
       letve.</p>
     <p>Potpisani <code>.cop</code> paket letve računalo dohvaća od bilo kojeg računala koje ga ima, ako ga
@@ -2028,7 +2028,7 @@
     <p>Nikad se ne briše:</p>
     <ul>
       <li>ručno očitanje,</li>
-      <li>očitanje s bilješkom, procijenjeno ili sumnjivo, jer je na njemu trag čovjeka,</li>
+      <li>očitanje s bilješkom, procijenjeno ili sumnjivo, jer ga je označio operater,</li>
       <li>sat koji je arhiva izdvojila kao kvar.</li>
     </ul>
     <p>Dok traje obrana, ne briše se ništa. Stara očitanja i dalje se vide u popisu očitanja, samo
@@ -2052,7 +2052,7 @@
         „letva na suhom” ne ulaže se vodostaj ručnog očitanja, kao ni pri noćnom ulaganju. Ne
         ulaže se ni nemoguć broj. Izmjerena temperatura vode i protok tog očitanja ulažu se.</li>
     </ul>
-    <p>Uložena očitanja i dalje stoje u operativnoj bazi i knjizi verzija. Opterećivati ih prestaju
+    <p>Uložena očitanja i dalje stoje u operativnoj bazi i povijesti izmjena. Opterećivati ih prestaju
       tek nakon pospremanja, koje briše očitanja i njihove verzije.</p>
     <p>Ako uloženo očitanje poslije ispraviš, sljedeće ulaganje uzme ga ponovno i u arhivi zamijeni
       staru vrijednost. Pospremanje ga dotad preskače. Ako mu promijeniš vrijeme ili ga premjestiš na
@@ -2204,7 +2204,7 @@
       programa</em>, gdje radi za sve letve uz pregled i provjeru. Ondje program prije brisanja u
       arhivi traži svaku pojedinu vrijednost.</p>
     <p>Nakon selidbe kartica letve izgleda isto: niz se čita iz arhive, a ne iz operativne baze.
-      Razlika je u tome što se više ne razmjenjuje i ne opterećuje knjigu verzija.</p>
+      Razlika je u tome što se više ne razmjenjuje i ne opterećuje povijest izmjena.</p>
     <p><strong>Alat selidba-arhive.</strong> Administrator poslužitelja ima za izravan rad i alat
       <code>selidba-arhive</code>, koji nije dio isporuke. Postupak ima dva koraka, i drugi se ne
       izvodi dok prvi ne prođe:</p>
@@ -2907,7 +2907,7 @@
     <p>Na ostalim računalima kartica <em>Model snijega</em> samo pokazuje stanje.</p>
     <p><strong>Baza prognoza.</strong> Baza <code>prognoze.db</code> čuva izvedene rezultate i
       parametre prognoze. Nije službena knjiga ni <code>.cop</code> kanal. Izdanja i promjene
-      modela prenose se knjigom verzija, ne kopiranjem cijele baze.</p>
+      modela prenose se kroz povijest izmjena, ne kopiranjem cijele baze.</p>
     <p>Za kasniju usporedbu s mjerenjem koristi se sačuvano izdanje, a ne naknadna rekonstrukcija
       prognoze iz starih ulaza.</p>
   </div>
@@ -2982,9 +2982,9 @@
     <p>Nacrt ovjerava rukovoditelj branjenog područja ili zamjenik, osim akta o izvanrednoj obrani.
       Rukovoditelj sektora ili zamjenik ovjerava akte svih stadija. Ovjerava se gumbom
       <em>Ovjeri u goCOP-u</em> ili skenom potpisanog ispisa.</p>
-    <p><strong>Nacrt koji čeka ovjeru.</strong> Rukovoditelj područja nacrt nalazi u
-      <em>Rješenjima i obavijestima</em>, pod čipom <em>Čeka ovjeru</em>. Program mu ne javlja
-      posebno da nacrt čeka.</p>
+    <p><strong>Nacrt koji čeka ovjeru.</strong> Rukovoditelj područja i njegov zamjenik nacrt
+      koji smiju ovjeriti vide na Naslovnoj, u kartici <em>Čeka tebe</em>, a sve nacrte nalaze u
+      <em>Rješenjima i obavijestima</em>, pod čipom <em>Čeka ovjeru</em>.</p>
     <p>Ovjereni akt mijenja stanje obrane od vremena „Vrijedi od”, a ne od trenutka ovjere. Akt se
       sam bilježi na tri mjesta:</p>
     <ul>
@@ -3182,7 +3182,7 @@
     <p>Krivo izabran opis rada u planu dežurstava uprava centra ispravlja na mjestu
       (<em>ispravi opis</em>), bez micanja i ponovnog upisa. Mjesto rada slijedi iz novog opisa.
       Prije ovjere dnevnika COP-a ispravljeno dežurstvo ponovno čeka potvrdu.</p>
-    <p>Prijašnji opis i tko ga je ispravio ostaju u napomeni i u knjizi verzija.
+    <p>Prijašnji opis i tko ga je ispravio ostaju u napomeni i u povijesti izmjena.
       Tu bilješku u napomenu upisuje samo program. Upis s rukom napisanom bilješkom o ispravku
       opisa ne sprema se.</p>
     <p><strong>Opis koji je ispravila uprava.</strong> Kad uprava ispravi opis, osoba čije je to
@@ -3191,7 +3191,7 @@
       ne upisuje ni ne miče svoje dežurstvo.</p>
     <p>Ispravak tada radi samo uprava centra, i uz svaki ispravak upisuje razlog. Razlog, tko je
       ispravio i kada ostaju u napomeni dežurstva. Zato se zaključan plan ne ispravlja
-      tuđim očima. Kad uprava dežurstvo makne, razlog ostaje u knjizi verzija.</p>
+      tuđim očima. Kad uprava dežurstvo makne, razlog ostaje u povijesti izmjena.</p>
     <p>Ispravljeno dežurstvo ostaje potvrđeno, osim dugog dežurstva ispravljenog u obrascu.</p>
     <p><strong>Ispravak dugog dežurstva.</strong> Dežurstvo dulje od 24 sata bez stanke ispravljeno
       u obrascu poslije ovjere ponovno čeka potvrdu uprave, opet uz razlog. Do tada nije u
@@ -5250,7 +5250,7 @@
       <li id="admin-sudionici"><strong>Sudionici obrane</strong> — uloge koje program poznaje i
         nazivi kojima ih organizacija zove. Ovlasti se time ne mijenjaju.</li>
       <li id="moduli"><strong>Vidljivost modula</strong> — tablica uloga i modula: tko što vidi.
-        Iznimke za pojedinog čovjeka postavljaju se na njegovoj stranici.</li>
+        Iznimke za pojedinog djelatnika postavljaju se na njegovoj stranici.</li>
       <li id="admin-nazivi"><strong>Nazivi</strong> — kako se organizacija i njezine jedinice zovu
         u programu i na ispisima. Tu su naziv organizacije s pravnim oblikom, matičnim brojem i
         OIB-om, znak i tekst na stranici prijave. Znak se vidi u zaglavlju, na prijavi, pri
@@ -5401,7 +5401,7 @@
       daljinu</em>:</p>
     <ol>
       <li>Učitaj zahtjev tog računala.</li>
-      <li>Upiši <em>kod za primanje</em> koji ti čovjek s tog računala pročita telefonom.</li>
+      <li>Upiši <em>kod za primanje</em> koji ti operater s tog računala pročita telefonom.</li>
       <li>Preuzmi potvrdu i pošalji je natrag računalu koje se prima.</li>
     </ol>
     <p>Podmetnut zahtjev ili potvrda ne odgovaraju kodu i odbijaju se.</p>
@@ -5579,8 +5579,8 @@
     </ul>
     <p>Identitet se na svakom putu provjerava ključem računala unutar TLS-a.</p>
     <p>Svako računalo pretplatom bira vrstu zapisa, sektor ili područje, godine, razinu sadržaja i
-      rok lokalnog držanja. Hidrološka arhiva ne ulazi u običnu knjigu verzija kao niz mjerenja.
-      Knjiga prenosi kazalo, a potpisani <code>.cop</code> paket dohvaća se zasebno prema
+      rok lokalnog držanja. Hidrološka arhiva ne ulazi u redovitu povijest izmjena kao niz mjerenja.
+      Povijest izmjena prenosi kazalo, a potpisani <code>.cop</code> paket dohvaća se zasebno prema
       pretplati.</p>
     <p><strong>Čarobnjak za uparivanje.</strong> Čarobnjak za uparivanje ima svoje gumbe
       <em>Pretraži lokalnu mrežu</em> i <em>Razmijeni</em>, ali samo za računalo koje se
@@ -5660,7 +5660,7 @@
 
     <h4 id="admin-baza">Održavanje baze</h4>
     <p>Stranica <em>Održavanje baze</em> pokazuje zauzeće operativne baze. Ondje su i sažimanje
-      knjige verzija, izvoz i obnova.</p>
+      povijesti izmjena, izvoz i obnova.</p>
     <p><strong>Sažimanje noću.</strong> Glavna baza i baza prognoza same se sažmu noću. Sažimanje
       kreće između 3:00 i 3:25, osim subotom. Baza se sažima kad je veća od 100 MB, a barem četvrtina joj je prazna.
       Sažimanje ne kreće dok traje obrana, blizu satnog kruga i uz velike poslove. Ne kreće ni kad
@@ -5672,7 +5672,7 @@
       fotografije s terena. To vrijedi na svim računalima.</p>
     <p>Veliki službeni sadržaji čuvaju se odvojeno od baze, jednom po otisku. To su PDF-ovi,
       fotografije, skenovi, slike potpisa i paketi arhive. Leže kao datoteke u mapi
-      <code>sadrzaj</code> uz bazu, a popis im je u <code>sadrzaj.db</code>. Knjiga verzija
+      <code>sadrzaj</code> uz bazu, a popis im je u <code>sadrzaj.db</code>. Povijest izmjena
       prenosi njihovo kazalo, a bajtove samo računalima koja su ih pretplatom zatražila.</p>
     <p><strong>Računalo izvan mreže.</strong> Dok računalo još nije u mreži, ne zna čiji je potpis
       na paketu. Dotad se i <code>.cop</code> paket uvozi samo s ovog računala ili iz lokalne

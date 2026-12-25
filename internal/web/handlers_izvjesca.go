@@ -483,7 +483,7 @@ func (h *IzvjescaHandler) HandleObrisi(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/izvjesca/"+iz.ID, "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/izvjesca", "success", "Izvješće je obrisano; u knjizi verzija ostaje arhivirano.")
+	redirectWith(w, r, "/izvjesca", "success", "Izvješće je obrisano; u povijesti izmjena ostaje arhivirano.")
 }
 
 // vratiObrazacSGreskom vraća obrazac izvješća s upisanim vrijednostima i
