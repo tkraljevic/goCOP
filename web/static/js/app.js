@@ -347,9 +347,21 @@ function vratiUpisano(f, upisano) {
   if (!upisano.datoteka || !datoteke) return;
   const napomena = document.createElement("p");
   napomena.className = "alert alert-warning";
-  if (upisano.slanje || upisano.nejasno) napomena.textContent = "Provjeri jesu li fotografije (" + upisano.datoteka + ") spremljene. Ako nisu, snimi ih ili dodaj ponovno.";
-  else napomena.textContent = upisano.datoteka === 1 ? "Fotografija nije spremljena. Snimi je ili dodaj ponovno." : "Fotografije (" + upisano.datoteka + ") nisu spremljene. Snimi ih ili dodaj ponovno.";
+  napomena.textContent = napomenaDatoteka(upisano, jeDokument(datoteke));
   datoteke.parentElement.before(napomena);
+}
+
+// jeDokument: polje prima tablicu, PDF ili slično, a ne fotografiju
+function jeDokument(p) {
+  return Boolean(p.accept) && !p.accept.includes("image");
+}
+
+// napomenaDatoteka: odabranu datoteku program ne može vratiti u obrazac
+function napomenaDatoteka(upisano, dokument) {
+  const nejasno = upisano.slanje || upisano.nejasno;
+  if (dokument) return nejasno ? "Provjeri je li datoteka spremljena. Ako nije, odaberi je ponovno." : "Datoteka nije spremljena. Odaberi je ponovno.";
+  if (nejasno) return "Provjeri jesu li fotografije (" + upisano.datoteka + ") spremljene. Ako nisu, snimi ih ili dodaj ponovno.";
+  return upisano.datoteka === 1 ? "Fotografija nije spremljena. Snimi je ili dodaj ponovno." : "Fotografije (" + upisano.datoteka + ") nisu spremljene. Snimi ih ili dodaj ponovno.";
 }
 
 // Na „Natrag” preglednik u svježe otvoren obrazac vrati utipkano, ali ne i

@@ -105,6 +105,14 @@ function pokreni() {
     jednako("greška vraća upisano", stanje(n), PUNO);
     jednako("skripta retka dobije popis", slozeno, "[1,2]");
     jednako("uz fotografije", n.napomene, ["Fotografije (2) nisu spremljene. Snimi ih ili dodaj ponovno."]);
+    const tablica = nacrt("a");
+    tablica.p.slike.accept = ".csv,.xlsx,text/csv";
+    otvori("/prijave/a/uredi?error=x", "pero", [tablica.f]);
+    jednako("uz tablicu ne piše o fotografiji", tablica.napomene, ["Datoteka nije spremljena. Odaberi je ponovno."]);
+    const slika = nacrt("a");
+    slika.p.slike.accept = "image/jpeg,image/png";
+    otvori("/prijave/a/uredi?error=x", "pero", [slika.f]);
+    jednako("polje samo za slike", slika.napomene, n.napomene);
     jednako("otvoren je samo odjeljak s vraćenim poljem", [n.p.sklopljen.details.open, n.p.nedirnut.details.open], [true, false]);
     const opet = nacrt("a");
     otvori("/prijave/a/uredi?error=x", "pero", [opet.f]);
