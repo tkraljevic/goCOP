@@ -241,6 +241,17 @@ func izgledaOdrezano(n int) bool {
 	return n == 1 || n == 5 || n == 25
 }
 
+// trebaVrstu je naziv vrste podatka koju stupac prima
+func trebaVrstu(k reflect.Kind) string {
+	switch k {
+	case reflect.Int:
+		return "cijeli broj"
+	case reflect.String:
+		return "tekst"
+	}
+	return "cijeli zapis"
+}
+
 // vrsteJSON su nazivi vrsta podataka u izvozu za poruku o grešci
 var vrsteJSON = map[string]string{
 	"string": "tekst", "bool": "da ili ne", "object": "cijeli zapis", "array": "popis",
@@ -257,11 +268,7 @@ func opisVrste(err error) error {
 	if !ima {
 		pise = strings.Replace(t.Value, "number", "broj", 1)
 	}
-	treba := "tekst"
-	if t.Type.Kind() == reflect.Int {
-		treba = "cijeli broj"
-	}
-	return fmt.Errorf("u stupcu %s piše %s, a treba %s", t.Field, pise, treba)
+	return fmt.Errorf("u stupcu %s piše %s, a treba %s", t.Field, pise, trebaVrstu(t.Type.Kind()))
 }
 
 // ocistiIzvoz prihvaća datoteku s oznakom BOM na početku i s omotačem

@@ -49,6 +49,20 @@ func (u *uvozOcitanja) dodaj(rd models.Reading) error {
 	return nil
 }
 
+// vrijeme je trenutak očitanja. Zapis kojem se datum ili vrijeme ne da
+// pročitati preskače se i nabroji, a bez vremena se uzima jutarnje
+// očitavanje u sedam sati, što izvješće prebroji.
+func (u *uvozOcitanja) vrijeme(zbirka string, id int, datum, vrijeme string) (time.Time, bool) {
+	kad, err := measured(datum, vrijeme)
+	switch {
+	case err != nil:
+		u.rep.Necitljivi = append(u.rep.Necitljivi, fmt.Sprintf("%s, zapis %d: datum „%s”, vrijeme „%s”", zbirka, id, datum, vrijeme))
+	case vrijeme == "":
+		u.rep.USedam++
+	}
+	return kad, err == nil
+}
+
 // upisi upisuje pripremljenu seriju i pribraja upisana izvješću. Serija je
 // jedna transakcija: pala je poništena cijela, pa se broji tek nakon
 // uspjelog upisa. Pregled ne upisuje ništa, ali broji kao da upisuje: bez

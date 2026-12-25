@@ -93,7 +93,8 @@ type JournalReport struct {
 	NewLocations []string
 	Spojene      []string // nazivi iz BP16 koji idu na lokaciju drukčijeg naziva
 	Unmatched    int      // upisa bez lokacije (opći upisi)
-	NoDate       int      // zapisa bez datuma, preskočenih
+	NoDate       int      // zapisa bez čitljivog datuma, preskočenih
+	Necitljivi   []string // koji su to zapisi
 	NoUser       int
 	PerYear      map[string]int
 	Upozorenja   []string // primjedbe na izvoz koje uvoz ne prekidaju
@@ -115,7 +116,7 @@ type JournalReport struct {
 func (r JournalReport) Summary() string {
 	return fmt.Sprintf("%d zapisa → %d dnevnika, %d listova, %d upisa (%d nadzora) + %d napomena o rekonstrukciji; %d novih lokacija, %d upisa bez lokacije",
 		r.Records, r.Journals, r.Sheets, r.Entries, r.Supervisor, r.Notes, len(r.NewLocations), r.Unmatched) +
-		map[bool]string{true: fmt.Sprintf(", %d zapisa bez datuma preskočeno", r.NoDate)}[r.NoDate > 0] + r.opisPostojeceg()
+		map[bool]string{true: fmt.Sprintf(", %d zapisa bez čitljivog datuma preskočeno", r.NoDate)}[r.NoDate > 0] + r.opisPostojeceg()
 }
 
 // ReconstructionNote je tekst prvog upisa na svakom rekonstruiranom listu
@@ -253,12 +254,13 @@ func placeholder(name string) bool {
 }
 
 // withDate izbacuje zapise bez čitljivog datuma, jer ne pripadaju nijednom
-// listu, i broji ih
-func withDate(rows []evRow, noDate *int) []evRow {
+// listu, i nabroji ih
+func withDate(zbirka string, rows []evRow, rep *JournalReport) []evRow {
 	out := rows[:0]
 	for _, r := range rows {
 		if danEvidencije(r.Datum).IsZero() {
-			*noDate++
+			rep.NoDate++
+			rep.Necitljivi = append(rep.Necitljivi, fmt.Sprintf("%s, zapis %d: datum „%s”", zbirka, r.ID, r.Datum))
 			continue
 		}
 		out = append(out, r)
@@ -306,7 +308,7 @@ func RunJournals(ctx context.Context, src Source, deps JournalDeps) (JournalRepo
 			rep.Upozorenja = append(rep.Upozorenja, fmt.Sprintf("zapisa kojima u zbirci %s nema stavke: %d. Ostaju bez lokacije", prog.stavke, n))
 		}
 		rep.Records += len(rows)
-		rows = withDate(rows, &rep.NoDate)
+		rows = withDate(prog.collection, rows, &rep)
 		sort.Slice(rows, func(i, j int) bool {
 			if rows[i].Datum != rows[j].Datum {
 				return rows[i].Datum < rows[j].Datum

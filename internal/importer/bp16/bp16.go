@@ -234,11 +234,15 @@ type Report struct {
 	Prazno        int
 	smijeBezLetve bool // upis je dopušten i s takvim vodostajima
 	Unmapped      map[string]int
-	Upozorenja    []string // primjedbe na izvoz koje uvoz ne prekidaju
-	DryRun        bool     // pregled: ništa nije upisano
-	poLetvi       map[kljucLetve]*RedakLetve
-	NewStations   []string
-	NoviObjekti   []string
+	// Necitljivi su zapisi koji se preskaču jer im datum ili vrijeme nije
+	// čitljivo, a USedam očitanja bez vremena, kojima se uzima 07:00
+	Necitljivi  []string
+	USedam      int
+	Upozorenja  []string // primjedbe na izvoz koje uvoz ne prekidaju
+	DryRun      bool     // pregled: ništa nije upisano
+	poLetvi     map[kljucLetve]*RedakLetve
+	NewStations []string
+	NoviObjekti []string
 	// DopunjeniPogoni su crpne stanice kojima su prazni kapacitet, vodostaji
 	// pogona ili kota nule dopunjeni iz evidencije
 	DopunjeniPogoni []string
@@ -581,9 +585,8 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			rep.Unmapped[opisNepoznatog("crpna stanica", r.CS, csLookup)]++
 			continue
 		}
-		at, err := measured(r.Datum, r.Vrijeme)
-		if err != nil {
-			rep.Unmapped["neispravan datum"]++
+		at, ok := u.vrijeme("vodostaji_na_crpnim_stanicama", r.ID, r.Datum, r.Vrijeme)
+		if !ok {
 			continue
 		}
 		observer, note := splitNote(r.Napomena)
@@ -607,9 +610,8 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			rep.Unmapped[opisNepoznatog("ustava", r.Ustava, ustavaLookup)]++
 			continue
 		}
-		at, err := measured(r.Datum, r.Vrijeme)
-		if err != nil {
-			rep.Unmapped["neispravan datum"]++
+		at, ok := u.vrijeme("vodostaji_na_ustavama", r.ID, r.Datum, r.Vrijeme)
+		if !ok {
 			continue
 		}
 		observer, note := splitNote(r.Napomena)
@@ -633,9 +635,8 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			rep.Unmapped[opisNepoznatog("vodomjer", r.Vodomjer, gaugeLookup)]++
 			continue
 		}
-		at, err := measured(r.Datum, r.Vrijeme)
-		if err != nil {
-			rep.Unmapped["neispravan datum"]++
+		at, ok := u.vrijeme("ostali_vodostaji", r.ID, r.Datum, r.Vrijeme)
+		if !ok {
 			continue
 		}
 		observer, note := splitNote(r.Napomena)
@@ -666,7 +667,8 @@ func (r Report) opisRaspona() string {
 
 // Summary je jedan redak izvješća za dnevnik
 func (r Report) Summary() string {
-	s := fmt.Sprintf("pročitano %d, %s %d, već postojalo %d", r.Fetched, upisanoIliZaUpis(r.DryRun), r.Inserted, r.Skipped) + r.opisPreskocenog() + r.opisRaspona() + r.opisBezLetve()
+	s := fmt.Sprintf("pročitano %d, %s %d, već postojalo %d", r.Fetched, upisanoIliZaUpis(r.DryRun), r.Inserted, r.Skipped) + r.opisPreskocenog() + r.opisRaspona() + r.opisBezLetve() +
+		akoIma(", preskočeno zbog nečitljivog datuma ili vremena %d", len(r.Necitljivi))
 	if len(r.NewStations) > 0 {
 		s += ", nove postaje: " + strings.Join(r.NewStations, ", ")
 	}

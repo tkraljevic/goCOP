@@ -277,6 +277,7 @@ func (u *uvozObilazaka) osobaIDan(o obilazakRow) (KorisnikUvoza, time.Time, bool
 	dan, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(o.Datum), models.Zagreb)
 	if err != nil {
 		u.rep.Nepoznati["nečitljiv datum „"+o.Datum+"”"]++
+		u.logf("  obilazak %d nije uvezen: datum „%s” nije čitljiv, treba kao 2025-06-01", o.ID, o.Datum)
 		return k, time.Time{}, false
 	}
 	return k, dan, true

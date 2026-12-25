@@ -229,7 +229,10 @@ func TestUvozDnevnikaBezDatumaPada(t *testing.T) {
 	if rep.Records != 2 || rep.NoDate != 1 || rep.Entries != 1 || rep.Journals != 1 {
 		t.Errorf("izvješće: %+v", rep)
 	}
-	if !strings.Contains(rep.Summary(), "1 zapisa bez datuma preskočeno") {
+	if !strings.Contains(rep.Summary(), "1 zapisa bez čitljivog datuma preskočeno") {
 		t.Errorf("sažetak: %s", rep.Summary())
+	}
+	if !strings.Contains(rep.Ispis(), "Preskočeno, treba datum kao 2025-06-01: a02_evidencija_radova, zapis 2: datum „”\n") {
+		t.Errorf("ispis:\n%s", rep.Ispis())
 	}
 }

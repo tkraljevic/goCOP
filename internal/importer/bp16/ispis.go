@@ -50,6 +50,10 @@ func (r Report) Ispis() string {
 	tablica(&b, retci)
 	r.ispisBezLetve(&b)
 	popis(&b, "Preskočeno, nije u goCOP-u", brojevi(r.Unmapped))
+	popis(&b, "Preskočeno, treba datum kao 2025-06-01 i vrijeme kao 07:00:00", prvih(r.Necitljivi))
+	if r.USedam > 0 {
+		popis(&b, "Očitanja bez vremena, uzima se 07:00", []string{strconv.Itoa(r.USedam)})
+	}
 	popis(&b, "Obrisano u goCOP-u, ne vraća se", r.ObrisanoIzRegistra)
 	popis(&b, "Uvezeno prije, u goCOP-u ostaje kako jest", prvih(r.Razlike))
 	popis(&b, "Letva za taj trenutak već ima očitanje", prvih(r.RazlikeTrenutka))
@@ -117,6 +121,7 @@ func (r JournalReport) Ispis() string {
 	var b strings.Builder
 	b.WriteString(naslovIzvjesca("Dnevnici održavanja iz BP16", r.DryRun) + r.Summary() + "\n")
 	popis(&b, "Novih upisa po dnevniku", brojevi(r.PerYear))
+	popis(&b, "Preskočeno, treba datum kao 2025-06-01", prvih(r.Necitljivi))
 	popis(&b, "Nova lokacija", r.NewLocations)
 	popis(&b, "Lokacija u goCOP-u ima drukčiji naziv", r.Spojene)
 	popis(&b, "Obrisano u goCOP-u, ne vraća se", r.Obrisano)

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -144,8 +145,15 @@ func TestUvozBP16StvaraObjekteNaLetvama(t *testing.T) {
 		if rep.Fetched != 3 || rep.Inserted != 3 || rep.Skipped != 0 {
 			t.Errorf("izvješće: %+v", rep)
 		}
-		if rep.Unmapped["neispravan datum"] != 3 || rep.Unmapped["ustava 77, bez naziva u BP16"] != 1 || rep.Unmapped["vodomjer „Dunav - Tikveš” (1)"] != 1 || len(rep.Unmapped) != 3 {
+		if rep.Unmapped["ustava 77, bez naziva u BP16"] != 1 || rep.Unmapped["vodomjer „Dunav - Tikveš” (1)"] != 1 || len(rep.Unmapped) != 2 {
 			t.Errorf("nepreslikano: %v", rep.Unmapped)
+		}
+		if !slices.Equal(rep.Necitljivi, []string{
+			"vodostaji_na_crpnim_stanicama, zapis 2: datum „01.06.2025.”, vrijeme „07:00:00”",
+			"vodostaji_na_ustavama, zapis 3: datum „2025-6-1”, vrijeme „08:00:00”",
+			"ostali_vodostaji, zapis 2: datum „x”, vrijeme „06:00:00”",
+		}) {
+			t.Errorf("nečitljivo: %q", rep.Necitljivi)
 		}
 		if strings.Join(rep.DopunjeneVeze, "; ") != strings.Join(dopunjene, "; ") {
 			t.Errorf("dopunjene veze: %q", rep.DopunjeneVeze)

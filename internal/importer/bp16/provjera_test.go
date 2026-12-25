@@ -58,6 +58,7 @@ func TestUvozBP16ProvjeriIzvozPrijeUpisa(t *testing.T) {
 		{"cijeli objekt umjesto oznake", "vodostaji_na_crpnim_stanicama", `[{"id":1,"crpna_stanica":{"id":3},"datum":"2025-06-01","vrijeme":"06:00:00","vodostaj":1}]`,
 			"zbirka vodostaji_na_crpnim_stanicama, 1. zapis (id 1): u stupcu crpna_stanica piše cijeli zapis, a treba cijeli broj"},
 		{"broj umjesto teksta", "ustave", `[{"id":1,"naziv":5}]`, "zbirka ustave, 1. zapis (id 1): u stupcu naziv piše broj, a treba tekst"},
+		{"zapis kao tekst", "vodomjerna_letva", `[{"id":1,"naziv":{"hr":"A"}}]`, "zbirka vodomjerna_letva, 1. zapis (id 1): u stupcu naziv piše cijeli zapis, a treba tekst"},
 		{"nije zapis", "ustave", `["Ustava Probna"]`, "zbirka ustave, 1. zapis: nije zapis sa stupcima"},
 		{"nije popis", "ustave", `{"errors":[]}`, "ustave: datoteka nije popis zapisa u obliku JSON: "},
 	} {
@@ -179,5 +180,46 @@ func TestUvozDnevnikaBezStavki(t *testing.T) {
 func TestObavijestBezStupcaVode(t *testing.T) {
 	if v := vodotokObavijesti(nil, map[int]string{0: "Kanal Probni"}); v != "" {
 		t.Errorf("voda: %q", v)
+	}
+}
+
+// Mjesto prijave izvezeno kao tekst zaustavi uvoz porukom koja kaže što
+// treba. Prije je pisalo „piše tekst, a treba tekst”.
+func TestMjestoPrijaveKaoTekst(t *testing.T) {
+	src := probniIzvor{zbirke: map[string][]json.RawMessage{
+		"users":                raw(`{"id":"u-1","first_name":"Marko","last_name":"Markić"}`),
+		"obavijesti_sa_terena": raw(`{"id":7,"status":"objavljeno","date_created":"2024-07-03T08:00:00Z","user_created":"u-1","naslov":"Odron","lokacija":"45.6, 18.7"}`),
+	}}
+	_, err := RunPrijave(context.Background(), src, PrijaveDeps{DryRun: true})
+	if err == nil || !strings.HasSuffix(err.Error(), "(id 7): u stupcu lokacija piše tekst, a treba cijeli zapis") {
+		t.Errorf("mjesto kao tekst: %v", err)
+	}
+}
+
+// Zapis kojem se datum ili vrijeme ne da pročitati nabroji se po oznaci, a
+// očitanja bez vremena, kojima se uzima sedam sati, prebroje se.
+func TestNecitljivoVrijemeOcitanja(t *testing.T) {
+	_, deps := registarLetvi(t)
+	src := probniIzvor{zbirke: map[string][]json.RawMessage{
+		"vodomjerna_letva": raw(`{"id":1,"naziv":"Dunav - Budapest (HU)"}`),
+		"ostali_vodostaji": raw(
+			`{"id":1,"vodomjer":1,"datum":"2025-06-01","vrijeme":"","vodostaj":310}`,
+			`{"id":2,"vodomjer":1,"datum":"2025-06-02","vrijeme":"07:00","vodostaj":320}`,
+			`{"id":3,"vodomjer":1,"datum":"2025-06-03","vrijeme":"07:00:00","vodostaj":330}`),
+	}}
+	rep := dvaputUvezi(t, src, deps)
+	if rep.Inserted != 2 || rep.USedam != 1 || !strings.Contains(rep.Summary(), ", preskočeno zbog nečitljivog datuma ili vremena 1") {
+		t.Errorf("sažetak: %s", rep.Summary())
+	}
+	for _, redak := range []string{
+		"Preskočeno, treba datum kao 2025-06-01 i vrijeme kao 07:00:00: ostali_vodostaji, zapis 2: datum „2025-06-02”, vrijeme „07:00”\n",
+		"Očitanja bez vremena, uzima se 07:00: 1\n",
+	} {
+		if !strings.Contains(rep.Ispis(), redak) {
+			t.Errorf("nema %q:\n%s", redak, rep.Ispis())
+		}
+	}
+	if o := ocitanjaLetve(t, deps, "budapest"); len(o) != 2 {
+		t.Errorf("očitanja: %+v", o)
 	}
 }
