@@ -23,7 +23,7 @@
     <h2>Osnovno</h2>
     {{if .IsEdit}}
     <input type="hidden" name="code" value="{{.Section.Code}}">
-    <input type="hidden" id="area_id" name="area_id" value="{{.Section.AreaID}}">
+    <input type="hidden" name="area_id" value="{{.Section.AreaID}}">
     <div class="form-row">
       <div class="form-group">
         <label class="form-label" for="podrucje-prikaz">{{term "podrucje"}}</label>
@@ -668,7 +668,7 @@ function addEmbankment(btn, e) {
 }
 function selectedAreaID() {
   const area = document.getElementById('area_id');
-  return area ? parseInt(area.value || '0', 10) : 0;
+  return area ? parseInt(area.value || '0', 10) : (SECTION.area_id || 0);
 }
 // objekt je u području dionice kad mu je ono matično ili ga prati
 function uPodrucju(x, area) { return x.area === area || x.prate.includes(area); }

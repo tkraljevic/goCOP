@@ -1,10 +1,11 @@
 package web
 
 import (
+	"encoding/json"
+	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -242,40 +243,36 @@ main().catch(e => { console.error(e); process.exit(1); });`
 
 func TestDionicaIzmjenaIzdvajaObjektePodrucja(t *testing.T) {
 	sec := models.Section{Code: "P.16.1", AreaID: 16}
+	secJSON, err := json.Marshal(sec)
+	if err != nil {
+		t.Fatal(err)
+	}
 	htmlEdit := iscrtaj(t, "section_form.html", SectionPageData{
 		CurrentUser: &models.User{FullName: "Proba"},
 		Permissions: &models.UserPermissions{IsGlobalAdmin: true},
 		Section:     sec,
+		SectionJSON: template.JS(secJSON),
 		IsEdit:      true,
 	})
 	htmlNew := iscrtaj(t, "section_form.html", SectionPageData{
 		CurrentUser: &models.User{FullName: "Proba"},
 		Permissions: &models.UserPermissions{IsGlobalAdmin: true},
 		Section:     sec,
+		SectionJSON: template.JS(secJSON),
 		Areas:       []models.Area{{ID: 16, Name: "Područje 16", SectorID: "P"}},
 		IsEdit:      false,
 	})
 	if !strings.Contains(htmlNew, `<select id="area_id" name="area_id"`) {
 		t.Fatal("obrazac nove dionice nema izbornik id=area_id")
 	}
-	reHidden := regexp.MustCompile(`<input[^>]*id="area_id"[^>]*value="([^"]*)"|<input[^>]*value="([^"]*)"[^>]*id="area_id"`)
-	areaVal := ""
-	hasAreaEl := false
-	if m := reHidden.FindStringSubmatch(htmlEdit); m != nil {
-		hasAreaEl = true
-		if m[1] != "" {
-			areaVal = m[1]
-		} else {
-			areaVal = m[2]
-		}
+	if strings.Contains(htmlEdit, `id="area_id"`) {
+		t.Fatal("izmjena dionice ne smije imati id=area_id")
 	}
+	secLine := izmedju(htmlEdit, "const SECTION = ", ";\n")
 
 	const obrazac = "../../web/templates/section_form.html"
-	areaJS := "null"
-	if hasAreaEl {
-		areaJS = `{value: '` + areaVal + `'}`
-	}
 	kod := `
+const SECTION = ` + secLine + `;
 const STRUCTURES = [
   {id: 't1', name: 'CS Druga', kind: 'crpna stanica', area: 17, prate: []},
   {id: 's1', name: 'CS Domaca', kind: 'crpna stanica', area: 16, prate: []},
@@ -283,7 +280,7 @@ const STRUCTURES = [
 const WATERS = [];
 const AREAS = {16: 'BP 16', 17: 'BP 17'};
 const CAN_ADD_WATER = false;
-const areaEl = ` + areaJS + `;
+let areaEl = null;
 const document = {
   getElementById: id => id === 'area_id' ? areaEl : null,
   createElement: tag => ({ tag, children: [], appendChild(c) { this.children.push(c); } }),
@@ -313,11 +310,15 @@ async function main() {
   console.log(String(selectedAreaID()));
   console.log(grupe.join(' | '));
   console.log(pozivi[0] || '');
+  // u upisu nove dionice vrijedi izbornik #area_id
+  areaEl = { value: '17' };
+  console.log(String(selectedAreaID()));
 }
 main().catch(e => { console.error(e); process.exit(1); });`
 	usporediRetke(t, izvrsiSkriptu(t, kod), []string{
 		`16`,
 		`Objekti područja:s:s1 | Objekti drugih područja:s:t1`,
 		`/api/sections/prijedlog-veze?naziv=CS%20Domaca&area=16&voda=voda-1`,
+		`17`,
 	})
 }
