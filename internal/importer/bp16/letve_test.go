@@ -3,6 +3,7 @@ package bp16
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -212,5 +213,27 @@ func TestPrazanZapisSePreskace(t *testing.T) {
 	}
 	if l := ocitanjaLetve(t, deps, "budapest"); len(l) != 1 || l[0].Note != "Letva pod ledom" {
 		t.Errorf("na letvi: %+v", l)
+	}
+}
+
+// Uvoz zaustavljen dok povezuje letve stane i vrati razlog, a ne nastavi kao
+// da letve u registru nema.
+func TestUvozBP16ZaustavljenPriPovezivanjuLetvi(t *testing.T) {
+	baza, deps := registarLetvi(t)
+	ctx, prekini := context.WithCancel(context.Background())
+	src := evidencijaLetvi()
+	src.zbirke["vodomjerna_letva"] = raw(`{"id":1,"naziv":"Nepoznata letva"}`, `{"id":2,"naziv":"Dunav - Zlatna Greda"}`)
+	deps.Log = func(poruka string, _ ...any) {
+		if strings.Contains(poruka, "nije preslikan na postaju") {
+			prekini()
+		}
+	}
+	rep, err := Run(ctx, src, deps)
+	if !errors.Is(err, context.Canceled) || rep.Inserted != 0 || len(rep.NewStations) != 0 {
+		t.Errorf("uvoz %+v, %v", rep, err)
+	}
+	var n int
+	if err := baza.QueryRow(`SELECT COUNT(*) FROM stations WHERE code = 'zlatna-greda'`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("letvi je stvoreno %d, %v", n, err)
 	}
 }
