@@ -85,3 +85,27 @@ func TestZadrziRazine(t *testing.T) {
 		t.Errorf("bez podataka nema zadržane razine: %+v", stanja[1])
 	}
 }
+
+// Kad su dva ranija izdanja dala istu razinu iz različitog razloga, razlog je
+// uvijek iz novijeg: o njemu ovisi što kartica pokazuje na traci.
+func TestRazlogZadrzaneRazineJeIzNovijegIzdanja(t *testing.T) {
+	db, err := Otvori(filepath.Join(t.TempDir(), "p.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	izdaj := func(sat int64, k DnevniNiz) {
+		if _, err := SpremiZapisIzdanja(db, ZapisIzdanja{Izdano: sat, Cvor: "a", Kisa: map[string]DnevniNiz{OborinaKljuc("A"): k}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prag := map[string]PragoviKise{"A": {Dan1: [3]float64{25, 32, 46}, Dan3: [3]float64{50, 69, 105}}}
+	izdaj(100, DnevniNiz{-2: 0, -1: 0, 0: 33})
+	izdaj(101, DnevniNiz{-2: 10, -1: 32, 0: 28})
+	sada := map[string]DnevniNiz{OborinaKljuc("A"): {-2: 0, -1: 0, 0: 2}}
+	for range 40 {
+		if st := slivA(t, StanjeSlivovaSZadrzavanjem(db, 102, sada, prag)); st.Razina != 2 || !st.Zadrzano || st.Zasto != "palo u zadnja 72 sata" {
+			t.Fatalf("zadržana razina: %d %v %q", st.Razina, st.Zadrzano, st.Zasto)
+		}
+	}
+}

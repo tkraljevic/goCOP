@@ -353,10 +353,12 @@ func TestTudeZaPomocnika(t *testing.T) {
 	}
 }
 
-// Kiša izdanja po međuslivu i kartica Jače oborine sa pragovima i porastom
+// Kiša izdanja po međuslivu i kartica Jače oborine sa pragovima i porastom.
+// Porast ide do vrha niza sa stranice Prognoze (296 cm nakon 96 h), a ne do
+// nižeg vrha same dnevne prognoze (260 cm).
 func TestKisaZaPomocnika(t *testing.T) {
 	s := posluziteljPomocnika(t, bazaPomocnika(t))
-	kraj := izdanoPomocnika.Add(48 * time.Hour)
+	kraj, vrh := izdanoPomocnika.Add(48*time.Hour), izdanoPomocnika.Add(96*time.Hour)
 	s.kisaSlivova = func(context.Context) ([]prognoza.StanjeSliva, map[string][]prognoza.DnevnaIzdana, error) {
 		return []prognoza.StanjeSliva{{Sliv: "P1", Ima: true, Palo24: 12, Palo72: 30, Dolazi48: 20, Razina: 1, Zasto: "palo",
 				Ucestalost: "tri puta godišnje", Letve: []string{"p-donja"}, Poslije48: 3, ImaPoslije48: true,
@@ -375,8 +377,8 @@ func TestKisaZaPomocnika(t *testing.T) {
 	}
 	if len(k.Kartica) != 2 || k.Kartica[0].Prag72 != [3]float64{25, 40, 60} || k.Kartica[0].Godina != 30 ||
 		*k.Kartica[0].Poslije48 != 3 || k.Kartica[1].Poslije48 != nil || k.Kartica[0].Oznaka != "pojačana kiša" ||
-		len(k.Kartica[0].Porast) != 1 || !k.Kartica[0].Porast[0].Ima || k.Kartica[0].Porast[0].Cm != 60 ||
-		!k.Kartica[0].Porast[0].Kad.Equal(kraj) || k.PorastIzdano.IsZero() {
+		len(k.Kartica[0].Porast) != 1 || !k.Kartica[0].Porast[0].Ima || k.Kartica[0].Porast[0].Cm != 96 ||
+		!k.Kartica[0].Porast[0].Kad.Equal(vrh) || k.PorastIzdano.IsZero() {
 		t.Errorf("kartica: %+v", k.Kartica)
 	}
 	if _, err := s.PrognozePomocnika().Kisa(context.Background(), izdanoPomocnika.Add(-time.Hour)); !errors.Is(err, pomocnik.ErrBezIzdanja) {

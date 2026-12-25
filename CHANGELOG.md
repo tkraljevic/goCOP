@@ -22,6 +22,10 @@ jednom. Uvoz iz tablica više ne briše ono što u tablici ne piše.
   kvaru nisu na grafu, a sati na osi su po našem vremenu.
 - **Graf uz popis letvi.** Na računalu se brojevi na grafu i na presjeku korita
   mogu pročitati i kad je letva otvorena uz popis.
+- **Jače oborine na Naslovnoj.** Porast letve uz kišu ide do istog vrha koji
+  pokazuje stranica Prognoze; dosad je na početku vala znao biti niži i za
+  metar. Kad traka pokazuje samo zadnja 24 sata, to uz nju piše. Kad kiša padne
+  ispod praga po kojem je dobila oznaku, piše da oznaka ostaje najviše 6 sati.
 - **Donja traka na mobitelu.** Natpisima se više ne odreže donji dio slova.
 - **Akt o prekidu.** Kad na istim dionicama vrijedi više akata, nacrt navodi sve,
   i akt donesen po drugoj letvi. Za djelomičan prekid piše za koje dionice akt

@@ -14,7 +14,9 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"maps"
 	"math"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -69,8 +71,10 @@ var DaniKiseUnaprijed = OborinskiDaniUnaprijed[len(OborinskiDaniUnaprijed)-1]
 // prognoza kiše oko praga mijenja iz sata u sat (Odluke (10. 12. 2026.)).
 const IzdanjaZadrzavanja = 6
 
-// TekstZadrzano kartica piše uz razinu koja se drži
-const TekstZadrzano = "sad malo ispod praga, prognoza se mijenja"
+// TekstZadrzano kartica piše uz razinu koja se drži. Ne kaže da je kiša
+// malo ispod praga: u šest sati iz zbroja zadnja 24 h može ispasti i jaka
+// kiša. „Ovog” praga: kiša zna i dalje biti iznad nižeg.
+const TekstZadrzano = "sad ispod ovog praga, oznaka ostaje najviše 6 sati"
 
 // PragoviIzNiza računa pragove iz dnevnog niza međusliva. Prag koji se iz
 // niza ne da odrediti ostaje 0 mm, a to znači da praga nema (vidi prijeden).
@@ -178,7 +182,8 @@ func StanjeSlivova(oborine map[string]DnevniNiz, pragovi map[string]PragoviKise)
 
 // ZadrziRazine diže razinu međusliva na najvišu iz ranijih stanja kad je
 // sada niža: tako se razina drži dok kiša nije ispod praga u svim ranijim
-// izdanjima. Razlog i učestalost dolaze iz stanja koje je razinu dalo.
+// izdanjima. Razlog i učestalost dolaze iz stanja koje je razinu dalo, a kad
+// ih je više, iz prvoga u popisu.
 func ZadrziRazine(stanja []StanjeSliva, ranija ...[]StanjeSliva) {
 	for i := range stanja {
 		st := &stanja[i]
@@ -205,8 +210,9 @@ func StanjeSlivovaSZadrzavanjem(db *sql.DB, izdano int64, oborine map[string]Dne
 	if err != nil {
 		log.Printf("kiša po slivovima: razine ranijih izdanja: %v", err)
 	}
-	for _, kisa := range ranija {
-		ZadrziRazine(stanja, StanjeSlivova(kisa, pragovi))
+	// od najnovijeg: kad je istu razinu dalo više izdanja, razlog je uvijek isti
+	for _, sat := range slices.Backward(slices.Sorted(maps.Keys(ranija))) {
+		ZadrziRazine(stanja, StanjeSlivova(ranija[sat], pragovi))
 	}
 	return stanja
 }
