@@ -222,6 +222,7 @@ func (f Format) slivZadatka(sliv string) (string, error) {
 	return sliv, arhiva.ProvjeriSliv(sliv)
 }
 
+// nizZaUpis je jedna veličina iz datoteke koja ih nosi više.
 type nizZaUpis struct {
 	velicina string
 	redci    []arhiva.Redak
@@ -236,6 +237,8 @@ func imaRedaka(nizovi []nizZaUpis) bool {
 	return false
 }
 
+// provjeriPostojece pročita zatečene nizove prije prvog upisa: nečitljiv bi
+// inače zaustavio uvoz tek pošto je druga veličina već zamijenjena.
 func provjeriPostojece(z Zadatak, vrsta string, nizovi []nizZaUpis) error {
 	for _, n := range nizovi {
 		if len(n.redci) == 0 {
@@ -248,32 +251,16 @@ func provjeriPostojece(z Zadatak, vrsta string, nizovi []nizZaUpis) error {
 	return nil
 }
 
-func dopuniNizove(z Zadatak, vrsta string, nizovi []nizZaUpis, ishod Ishod, w io.Writer) (Ishod, error) {
-	if err := provjeriPostojece(z, vrsta, nizovi); err != nil {
-		return ishod, err
-	}
+// zapisiNizove redom zapisuje veličine jedne datoteke; veličinu bez vrijednosti
+// preskoči i to napiše, a zatečeni niz te veličine ostaje kakav je.
+func zapisiNizove(z Zadatak, vrsta string, nizovi []nizZaUpis, ishod Ishod, w io.Writer,
+	zapisi func(korijen, sliv, letva, izvor, velicina, vrsta string, redci []arhiva.Redak) (string, error)) (Ishod, error) {
 	for _, n := range nizovi {
 		if len(n.redci) == 0 {
 			_, _ = fmt.Fprintf(w, "%s: nema valjanih vrijednosti, preskočeno\n", n.velicina) // dnevnik uvoza
 			continue
 		}
-		put, err := arhiva.Dopuni(z.Koren, z.Sliv, z.Letva, z.Izvor, n.velicina, vrsta, n.redci)
-		if err = arhiva.JaviOstatak(err, w); err != nil {
-			return ishod, err
-		}
-		_, _ = fmt.Fprintln(w, put) // dnevnik uvoza
-		ishod.Zapisano = append(ishod.Zapisano, put)
-	}
-	return ishod, nil
-}
-
-func upisiNizove(z Zadatak, vrsta string, nizovi []nizZaUpis, ishod Ishod, w io.Writer) (Ishod, error) {
-	for _, n := range nizovi {
-		if len(n.redci) == 0 {
-			_, _ = fmt.Fprintf(w, "%s: nema valjanih vrijednosti, preskočeno\n", n.velicina) // dnevnik uvoza
-			continue
-		}
-		put, err := arhiva.Upisi(z.Koren, z.Sliv, z.Letva, z.Izvor, n.velicina, vrsta, n.redci)
+		put, err := zapisi(z.Koren, z.Sliv, z.Letva, z.Izvor, n.velicina, vrsta, n.redci)
 		if err = arhiva.JaviOstatak(err, w); err != nil {
 			return ishod, err
 		}
@@ -309,7 +296,10 @@ func uveziARSO(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
 		fmt.Fprintln(w, "probni prolaz — ništa nije zapisano")
 		return ishod, nil
 	}
-	return dopuniNizove(z, "srednjak", nizovi, ishod, w)
+	if err := provjeriPostojece(z, "srednjak", nizovi); err != nil {
+		return ishod, err
+	}
+	return zapisiNizove(z, "srednjak", nizovi, ishod, w, arhiva.Dopuni)
 }
 
 func uveziEHYD(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
@@ -406,7 +396,7 @@ func uveziSEBA(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
 		fmt.Fprintln(w, "probni prolaz — ništa nije zapisano")
 		return ishod, nil
 	}
-	return upisiNizove(z, "satni", []nizZaUpis{{"vodostaj", r.Vodostaji}, {"temperatura", r.Temperature}}, ishod, w)
+	return zapisiNizove(z, "satni", []nizZaUpis{{"vodostaj", r.Vodostaji}, {"temperatura", r.Temperature}}, ishod, w, arhiva.Upisi)
 }
 
 func uveziHIS(puts []string, z Zadatak, w io.Writer) (Ishod, error) {

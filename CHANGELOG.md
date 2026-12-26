@@ -56,6 +56,9 @@ pročitati.
 - **Pohrana i opcije.** Prazan ili neispravan rok čuvanja fotografija se odbija;
   prije je bez upozorenja postao 180 dana. Kad se opće postavke ne daju
   pročitati, ništa se ne sprema.
+- **Uvoz SEBA i ARSO.** Datoteka bez temperature uveze vodostaj i napiše da je
+  temperatura preskočena; prije je zamijenila vodostaj pa javila grešku. Kad
+  uvoz ne može proći, ništa se ne mijenja.
 - **Protok iz krivulje.** U popisu očitanja, na karti, u izvješću letve i u
   odgovorima Letvice protok iz krivulje i procjena više se ne zovu izmjerenim.
 - **Ispravak očitanja iz datoteke.** Mijenja samo ono što je pregled pokazao.
