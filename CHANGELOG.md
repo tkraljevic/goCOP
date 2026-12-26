@@ -4,7 +4,7 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
-## 0.0.95-alfa — 28. 12. 2026.
+## 0.0.95-alfa — 26. 12. 2026.
 
 Uz svaku letvu na Prognozama sad možeš otvoriti graf, a sam graf je
 pregledniji: vrijednost za svaki dan, crta za „sada” i pragovi s nazivom.
