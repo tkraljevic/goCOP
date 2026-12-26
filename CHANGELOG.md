@@ -13,6 +13,21 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 - **Pojmovnik u Pomoći.** Vodostaj, kota nule letve, visinski sustavi TRST i
   HVRS71, HQ krivulja i stadij obrane opisani su točnije. Uz stadije sad piše i
   tko koji proglašava.
+- **Vodostaji na Naslovnoj.** „Nijedna letva nije iznad praga.” više ne piše kad u
+  zadnja tri dana nema očitanja. Kad ih nema samo dio letava, piše koliko ih je.
+- **Paket historijata.** Kad se arhiva ne da pročitati, pregled paketa to kaže i
+  nudi novi pokušaj. Prije je pisalo da se ugradnjom ništa ne briše.
+- **Historijat letve.** Kad se ispravci, bilješke, popis godina ili sažetak ne daju
+  pročitati, iznad tablice piše što nedostaje.
+- **Excel historijata.** Dodana je tablica „Ograde uz nizove”, ista kao na stranici.
+- **Oznaka kvara uređaja.** Pitanje prije brisanja otvorene oznake kaže kad dio
+  očitanja i dalje ostaje pod drugom oznakom.
+- **Povijest s HydroViewa.** Kad se neka veličina ne da preuzeti, na kraju piše koja
+  i da posao možeš ponoviti. Prije je izgledalo da vrijednosti nema.
+- **Nacrt prijave s terena.** Kad brisanje nacrta ne uspije, njegove fotografije
+  ostaju.
+- **Arhiva vodostaja.** Za oštećenu ili zauzetu arhivu u dnevniku programa piše
+  razlog, a ne da je nema. Program dotad radi s onom koju je već otvorio.
 
 ## 0.0.96-alfa — 26. 12. 2026.
 
