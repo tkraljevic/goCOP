@@ -1804,12 +1804,30 @@ func (s *ZidService) dnevnikSektora(ctx context.Context, sektor string) (*models
 		log.Printf("zid: dnevnik COP-a sektora %s: %v", sektor, err)
 		return nil, "", true
 	}
-	for i := range dnevnici {
-		if dnevnici[i].EndedAt == nil && !dnevnici[i].Reconstruction {
-			return &dnevnici[i], dnevnici[i].DezurniIme, false
-		}
+	if j := izaberiOtvoreniDnevnikCOP(dnevnici); j != nil {
+		return j, j.DezurniIme, false
 	}
 	return nil, "", false
+}
+
+// izaberiOtvoreniDnevnikCOP bira otvoreni dnevnik COP-a sektora (popis ide
+// od novijeg): prednost ima dnevnik u kojem netko dežura, a ako dežura u
+// više njih ili ni u jednom, noviji.
+func izaberiOtvoreniDnevnikCOP(dnevnici []models.Journal) *models.Journal {
+	var prvi *models.Journal
+	for i := range dnevnici {
+		j := &dnevnici[i]
+		if j.EndedAt != nil || j.Reconstruction {
+			continue
+		}
+		if j.DezurniIme != "" {
+			return j
+		}
+		if prvi == nil {
+			prvi = j
+		}
+	}
+	return prvi
 }
 
 func (s *ZidService) izvjescaSektora(ctx context.Context, izvjesca *IzvjescaService, sektor string, danas time.Time, st *StanjeObrane) {
