@@ -876,6 +876,8 @@ func (s *ReadingService) vodostajZaStadij(ctx context.Context, g *models.GaugeSu
 	}
 	if g.StructureID == "" {
 		g.Latest, g.Previous = prvo, drugo
+	} else {
+		g.VodostajZaStadij, g.PrethodniZaStadij = prvo, drugo
 	}
 	return prvo, nil
 }
