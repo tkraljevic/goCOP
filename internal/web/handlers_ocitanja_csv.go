@@ -461,8 +461,8 @@ func citajOcitanja(sadrzaj []byte, postojeca map[uuid.UUID]models.Reading) ([]Re
 		if iNapomena >= 0 {
 			novo.Note = poljeTeksta(r, iNapomena)
 		}
-		if !novo.HasAnyValue() {
-			red.Greska = "očitanje bez vodostaja, temperature i protoka — za brisanje upiši „da“ u stupac obrisi"
+		if g := greskaPraznogOcitanja(staro, novo); g != "" {
+			red.Greska = g
 			out = append(out, red)
 			continue
 		}
@@ -471,6 +471,19 @@ func citajOcitanja(sadrzaj []byte, postojeca map[uuid.UUID]models.Reading) ([]Re
 		out = append(out, red)
 	}
 	return out, nil
+}
+
+// greskaPraznogOcitanja javlja grešku kad je ispravak iz retka maknuo zadnju
+// izmjerenu vrijednost koju je zapis imao, ili zadnju napomenu zapisa bez
+// izmjerenih vrijednosti i stanja objekta.
+func greskaPraznogOcitanja(staro, novo models.Reading) string {
+	if staro.HasAnyValue() && !novo.HasAnyValue() {
+		return "očitanje bez vodostaja, temperature i protoka — za brisanje upiši „da“ u stupac obrisi"
+	}
+	if staro.ImaSadrzaj() && !novo.ImaSadrzaj() {
+		return "očitanje bez vrijednosti i napomene — za brisanje upiši „da“ u stupac obrisi"
+	}
+	return ""
 }
 
 // dodatnaPoljaIzRetka čita decimalne veličine i ledenu pojavu iz retka CSV-a.
