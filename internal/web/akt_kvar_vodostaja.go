@@ -10,12 +10,16 @@ import (
 )
 
 // kvarNacrta upisuje u stranicu nacrta pitanje uz vodostaj mjernog uređaja
-// koji je označen kao pokvaren, a onomu tko ga smije zamijeniti i očitanja za
-// izbor. Kad se očitanja ne daju pročitati, vodostaj se i dalje može upisati.
+// koji je označen kao pokvaren. Osobi koja je nacrt sastavila daje i očitanja
+// za izbor; kad se ne daju pročitati, vodostaj se i dalje može upisati.
+// Ostalima kaže od koga se ispravak traži i smiju li sami sastaviti nov nacrt.
 func (h *AktiHandler) kvarNacrta(ctx context.Context, s *service.AktService, a *models.Akt, data *AktiPageData) {
-	data.PitanjeKvara = s.PitanjeKvaraZaOvjeru(ctx, a)
-	data.SmijeZamijenitiVodostaj = data.PitanjeKvara != "" && (data.SmijeUreditiNacrt || data.SmijeOvjeriti)
+	if data.PitanjeKvara = s.PitanjeKvaraZaOvjeru(ctx, a); data.PitanjeKvara == "" {
+		return
+	}
+	data.SmijeZamijenitiVodostaj = data.SmijeUreditiNacrt
 	if !data.SmijeZamijenitiVodostaj {
+		data.TkoMijenjaVodostaj, data.SmijeNoviNacrt = service.TkoMijenjaVodostaj(a), service.SmijeSastaviti(data.Permissions, a)
 		return
 	}
 	izbor, err := s.IzborZaZamjenu(ctx, a)

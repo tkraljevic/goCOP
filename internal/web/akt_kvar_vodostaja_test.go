@@ -15,8 +15,8 @@ import (
 
 // Nacrt čiji je vodostaj dao uređaj koji je operater poslije označio kao
 // pokvaren: stranica to kaže svakome tko nacrt otvori, ovjera bez kvačice ne
-// prolazi, a autor i tko ovjerava mogu zamijeniti vodostaj očitanjem ili
-// rukom upisanim. Letva, osobe i brojevi su izmišljeni.
+// prolazi, a vodostaj može zamijeniti samo osoba koja je nacrt sastavila.
+// Ostalima piše tko je to i, ako smiju, da mogu sastaviti nov nacrt. Letva, osobe i brojevi su izmišljeni.
 
 // okolinaKvaraNacrta je nacrt dežurnog operatera s vodostajem uređaja od
 // prije sat vremena i oznakama kvara koje test mijenja.
@@ -93,15 +93,24 @@ func TestNacrtSVodostajemUredjajaUKvaru(t *testing.T) {
 		t.Errorf("ovjera sa stranice otvorene prije oznake: %s", l)
 	}
 
-	for tko, z := range map[string]struct{ mijenja, ovjerava bool }{
-		"dežurni": {true, false}, "zamjenik": {false, false}, "rukovoditelj": {true, true}, "uprava": {true, true},
+	for tko, z := range map[string]struct{ mijenja, ovjerava, sastavlja, brise bool }{
+		"dežurni": {mijenja: true}, "zamjenik": {sastavlja: true}, "rukovoditelj": {ovjerava: true, sastavlja: true, brise: true}, "uprava": {ovjerava: true},
 	} {
 		s := o.stranica(tko)
 		if !strings.Contains(s, "<strong>"+pitanjeKvaraNacrta+"</strong>") {
 			t.Errorf("%s: stranica ne kaže da je uređaj u kvaru", tko)
 		}
-		if strings.Contains(s, `id="vodostaj"`) != z.mijenja || strings.Contains(s, "318 cm") != z.mijenja || strings.Contains(s, "Vodostaj može zamijeniti tko je nacrt sastavio") == z.mijenja {
-			t.Errorf("%s: zamjena vodostaja, očekivano %v", tko, z.mijenja)
+		for tekst, ocekivano := range map[string]bool{
+			`id="vodostaj"`: z.mijenja, `href="#vodostaj"`: z.mijenja, "318 cm": z.mijenja,
+			"samo osoba koja je sastavila nacrt: Iva Ivić. Zatraži ispravak od nje.": !z.mijenja,
+			"sastaviti nov nacrt</a>":                      z.sastavlja,
+			"sastaviti nov nacrt</a> i obrisati ovaj.":     z.brise,
+			"/akti/novi?station=" + o.letva.ID.String():    z.sastavlja,
+			"Ako ovjeriš s ovim vodostajem, to se bilježi": z.ovjerava,
+		} {
+			if strings.Contains(s, tekst) != ocekivano {
+				t.Errorf("%s: %q, očekivano %v", tko, tekst, ocekivano)
+			}
 		}
 		if n := strings.Count(s, `name="potvrda_kvar"`); n != map[bool]int{true: 2}[z.ovjerava] {
 			t.Errorf("%s: kvačica uz ovjeru u goCOP-u i uz sken, a ima ih %d", tko, n)
@@ -131,11 +140,13 @@ func TestZamjenaVodostajaSaStraniceNacrta(t *testing.T) {
 		poruka string
 	}{
 		"bez prava":    {"zamjenik", rucno, service.ErrUnauthorized.Error()},
-		"bez izbora":   {"rukovoditelj", url.Values{}, "odaberi očitanje ili upiši vodostaj"},
-		"nije broj":    {"rukovoditelj", url.Values{"vodostaj_rucno": {"visoko"}}, "nije cijeli broj"},
-		"bez vremena":  {"rukovoditelj", url.Values{"vodostaj_rucno": {"325"}}, "upiši i vrijeme"},
-		"kojeg nema":   {"rukovoditelj", url.Values{"ocitanje_id": {"nema-ga"}}, "nije među očitanjima"},
-		"nema ga akta": {"rukovoditelj", rucno, ""},
+		"tko ovjerava": {"rukovoditelj", rucno, service.ErrUnauthorized.Error()},
+		"uprava":       {"uprava", rucno, service.ErrUnauthorized.Error()},
+		"bez izbora":   {"dežurni", url.Values{}, "odaberi očitanje ili upiši vodostaj"},
+		"nije broj":    {"dežurni", url.Values{"vodostaj_rucno": {"visoko"}}, "nije cijeli broj"},
+		"bez vremena":  {"dežurni", url.Values{"vodostaj_rucno": {"325"}}, "upiši i vrijeme"},
+		"kojeg nema":   {"dežurni", url.Values{"ocitanje_id": {"nema-ga"}}, "nije među očitanjima"},
+		"nema ga akta": {"dežurni", rucno, ""},
 	} {
 		if x.poruka == "" {
 			if w := o.zovi(o.mux, x.tko, http.MethodPost, "/akti/nema-ga/vodostaj", x.f); w.Code != http.StatusNotFound {
@@ -151,7 +162,7 @@ func TestZamjenaVodostajaSaStraniceNacrta(t *testing.T) {
 	if l := o.posalji("dežurni", "tekst", url.Values{"uvod": {"Uvod bez vodostaja."}, "zavrsno": {"Završna rečenica."}}); !strings.Contains(l, "success=") {
 		t.Fatal(l)
 	}
-	l := o.posalji("rukovoditelj", "vodostaj", rucno)
+	l := o.posalji("dežurni", "vodostaj", rucno)
 	for _, x := range []string{"Vodostaj u nacrtu je zamijenjen.", "Vodostaj 325 cm upisan je i u Očitanja letve.", "Uvod je bio ručno ispravljen, pa je složen iznova.", "odgovara li stadij"} {
 		if !strings.Contains(l, x) {
 			t.Errorf("poruka poslije zamjene nema %q: %s", x, l)
@@ -166,18 +177,21 @@ func TestZamjenaVodostajaSaStraniceNacrta(t *testing.T) {
 	}
 }
 
-// Kad se oznake ne daju pročitati, stranica to kaže i nudi iste izlaze; kad
-// se ni očitanja ne daju pročitati, ostaje ručni upis.
+// Kad se oznake ne daju pročitati, stranica to kaže i nudi iste izlaze:
+// potvrdu onomu tko ovjerava, a zamjenu autoru. Kad se ni očitanja ne daju
+// pročitati, ostaje ručni upis.
 func TestNacrtKadSeKvarNeDaProvjeriti(t *testing.T) {
 	o := novaOkolinaKvaraNacrta(t)
 	o.greska = errors.New("baza je zauzeta")
-	if s := o.stranica("rukovoditelj"); !strings.Contains(s, "Ne može se provjeriti je li mjerni uređaj") || !strings.Contains(s, `name="potvrda_kvar"`) || !strings.Contains(s, `id="vodostaj"`) {
-		t.Error("stranica ne kaže da se kvar ne da provjeriti")
+	for tko, izlaz := range map[string]string{"rukovoditelj": `name="potvrda_kvar"`, "dežurni": `id="vodostaj"`} {
+		if s := o.stranica(tko); !strings.Contains(s, "Ne može se provjeriti je li mjerni uređaj") || !strings.Contains(s, izlaz) {
+			t.Errorf("%s: stranica ne kaže da se kvar ne da provjeriti ili nema izlaza", tko)
+		}
 	}
 	if _, err := o.baza.Exec(`DROP TABLE readings`); err != nil {
 		t.Fatal(err)
 	}
-	if s := o.stranica("rukovoditelj"); !strings.Contains(s, "Drugih očitanja nema ili se ne daju pročitati. Upiši vodostaj.") || !strings.Contains(s, `name="vodostaj_rucno"`) {
+	if s := o.stranica("dežurni"); !strings.Contains(s, "Drugih očitanja nema ili se ne daju pročitati. Upiši vodostaj.") || !strings.Contains(s, `name="vodostaj_rucno"`) {
 		t.Error("bez očitanja mora ostati ručni upis")
 	}
 }

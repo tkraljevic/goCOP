@@ -62,8 +62,9 @@
 {{end}}
 {{with .PitanjeKvara}}
 <div class="akt-traka" id="kvar-potvrda">{{icon "triangle-alert"}}
-  <div><strong>{{.}}</strong> {{if $.SmijeZamijenitiVodostaj}}<a href="#vodostaj">Zamijeni vodostaj</a> prije ovjere. Ako ovjeriš s ovim vodostajem, to se bilježi uz akt.{{else}}Vodostaj može zamijeniti tko je nacrt sastavio ili tko ga smije ovjeriti.{{end}}
-  {{if $.SmijeOvjeriti}}<label class="checkbox-label"><input type="checkbox" name="potvrda_kvar" value="1" form="ovjera-obrazac" required> Svejedno ovjeravam s ovim vodostajem (ovjera u goCOP-u)</label>{{end}}</div>
+  <div><strong>{{.}}</strong> {{if $.SmijeZamijenitiVodostaj}}<a href="#vodostaj">Zamijeni vodostaj</a> prije ovjere.{{else}}{{$.TkoMijenjaVodostaj}} Zatraži ispravak od nje.{{if $.SmijeNoviNacrt}} Ako nije dostupna, možeš <a href="/akti/novi?station={{$a.StationID}}&radnja={{$a.Radnja}}&stupanj={{$a.Stupanj}}&podrucje={{$a.AreaID}}{{with $a.PrekidaAktID}}&prekida_akt_id={{.}}{{end}}">sastaviti nov nacrt</a>{{if $.SmijeObrisati}} i obrisati ovaj{{end}}.{{end}}{{end}}
+  {{if $.SmijeOvjeriti}}Ako ovjeriš s ovim vodostajem, to se bilježi uz akt.
+  <label class="checkbox-label"><input type="checkbox" name="potvrda_kvar" value="1" form="ovjera-obrazac" required> Svejedno ovjeravam s ovim vodostajem (ovjera u goCOP-u)</label>{{end}}</div>
 </div>
 {{end}}
 {{if .JosNeVrijedi}}

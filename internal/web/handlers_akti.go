@@ -191,10 +191,13 @@ type AktiPageData struct {
 	PitanjeVrijedi string
 	// PitanjeKvara je pitanje uz vodostaj nacrta s mjernog uređaja koji je
 	// označen kao pokvaren (service.PitanjeKvaraZaOvjeru); prazno kad ga
-	// nema. SmijeZamijenitiVodostaj: osoba ga tada smije zamijeniti, a
-	// Ocitanja su očitanja za izbor
+	// nema. SmijeZamijenitiVodostaj: osoba je sastavila nacrt i smije ga
+	// zamijeniti, a Ocitanja su očitanja za izbor. Ostalima piše
+	// TkoMijenjaVodostaj, a SmijeNoviNacrt da mogu sastaviti nov nacrt.
 	PitanjeKvara            string
 	SmijeZamijenitiVodostaj bool
+	TkoMijenjaVodostaj      string
+	SmijeNoviNacrt          bool
 
 	// špranca
 	Spranca              models.Spranca

@@ -115,25 +115,28 @@ func potvrdiKvarPriOvjeri(a *models.Akt, u *models.User, pitanje string, potvrde
 	case pitanje == "":
 		return nil
 	case !potvrdeno:
-		return &TrebaPotvrduError{Pitanje: "Akt nije ovjeren. " + pitanje + " Na stranici akta zamijeni vodostaj ili potvrdi da ga ovjeravaš s njim."}
+		return &TrebaPotvrduError{Pitanje: "Akt nije ovjeren. " + pitanje + " " + TkoMijenjaVodostaj(a) + " Ako akt svejedno ovjeravaš, potvrdi to na njegovoj stranici."}
 	}
 	a.Potvrde = append(a.Potvrde, models.PotvrdaAkta{Vrsta: models.PotvrdaKvar, Tekst: pitanje + " Svejedno ovjereno.",
 		TkoID: u.ID.String(), Tko: u.FullName, Kad: sad.UTC().Truncate(time.Second)})
 	return nil
 }
 
-// SmijeZamijenitiVodostaj javlja smije li osoba u nacrtu zamijeniti vodostaj
-// uređaja koji je u kvaru (ZamijeniVodostaj): autor nacrta, kao i ostali
-// ispravak (SmijeUreditiNacrt), i onaj tko akt smije ovjeriti, da usred
-// obrane ne čeka da centar sastavi novi nacrt.
-func (s *AktService) SmijeZamijenitiVodostaj(perms *models.UserPermissions, u *models.User, a *models.Akt) bool {
-	return u != nil && a != nil && !a.Ovjeren() && (SmijeUreditiNacrt(perms, u, a) || s.SmijeOvjeriti(perms, a))
+// TkoMijenjaVodostaj kaže od koga se traži ispravak vodostaja u nacrtu. Kao i
+// ostali tekst nacrta, mijenja ga samo osoba koja je nacrt sastavila
+// (SmijeUreditiNacrt); onaj tko ovjerava, ovjerava ga kakav jest ili ne.
+func TkoMijenjaVodostaj(a *models.Akt) string {
+	autor := ""
+	if a.Izradio != "" {
+		autor = ": " + a.Izradio
+	}
+	return "Vodostaj može zamijeniti samo osoba koja je sastavila nacrt" + autor + "."
 }
 
 // ZamijeniVodostaj stavlja u nacrt drugo očitanje ili rukom upisan vodostaj
 // (OcitanjeID, RucniCm i RucnoKad iz z) kad je onaj u nacrtu s mjernog
-// uređaja označenog kao pokvarenog. Drugo se u nacrtu ovako ne mijenja, ni
-// stadij. rucniUvod javlja da je uvod bio ručno ispravljen tako da se stari
+// uređaja označenog kao pokvarenog. Smije samo osoba koja je nacrt sastavila
+// (SmijeUreditiNacrt). Drugo se u nacrtu ovako ne mijenja, ni stadij. rucniUvod javlja da je uvod bio ručno ispravljen tako da se stari
 // vodostaj u njemu ne prepoznaje, pa je složen iznova.
 func (s *AktService) ZamijeniVodostaj(ctx context.Context, perms *models.UserPermissions, u *models.User, id string, z ZahtjevAkta) (a *models.Akt, rucniUvod bool, err error) {
 	if a, err = s.nacrtZaZamjenu(ctx, perms, u, id); err != nil {
@@ -183,7 +186,7 @@ func (s *AktService) nacrtZaZamjenu(ctx context.Context, perms *models.UserPermi
 		return nil, errors.New("akt ne postoji")
 	case a.Ovjeren():
 		return nil, fmt.Errorf("akt %s je ovjeren i ne mijenja se; ispravak je novi akt", a.Oznaka())
-	case !s.SmijeZamijenitiVodostaj(perms, u, a):
+	case !SmijeUreditiNacrt(perms, u, a):
 		return nil, ErrUnauthorized
 	case s.PitanjeKvaraZaOvjeru(ctx, a) == "":
 		return nil, errors.New("vodostaj u nacrtu nije s uređaja koji je označen kao pokvaren, pa se ovdje ne mijenja")

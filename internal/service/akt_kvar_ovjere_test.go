@@ -14,8 +14,8 @@ import (
 )
 
 // Nacrt akta sastavljen prije nego što je operater mjerni uređaj označio kao
-// pokvaren: ovjera ne smije proći bez pitanja, a tko ovjerava mora moći
-// zamijeniti vodostaj. Letva, osobe i brojevi su izmišljeni.
+// pokvaren: ovjera ne smije proći bez pitanja, a vodostaj može zamijeniti
+// samo osoba koja je nacrt sastavila. Letva, osobe i brojevi su izmišljeni.
 
 // oznakeProbe su ručne oznake kvara koje se u testu mijenjaju.
 type oznakeProbe struct {
@@ -76,7 +76,7 @@ func TestOvjeraNacrtaKadJeUredjajPoslijeOznacen(t *testing.T) {
 				t.Fatalf("pitanje: %q", p)
 			}
 			var treba *service.TrebaPotvrduError
-			if _, err := ovjeri(o, a.ID, potvrdaPrimatelja); !errors.As(err, &treba) || !strings.Contains(err.Error(), pitanjeKvara420) || !strings.Contains(err.Error(), "zamijeni vodostaj") {
+			if _, err := ovjeri(o, a.ID, potvrdaPrimatelja); !errors.As(err, &treba) || !strings.Contains(err.Error(), pitanjeKvara420) || !strings.Contains(err.Error(), "samo osoba koja je sastavila nacrt: "+o.dezurni.FullName+".") {
 				t.Fatalf("ovjera bez potvrde: %v", err)
 			}
 			if x, err := o.akti.Get(ctx, a.ID); err != nil || x.Ovjeren() {
@@ -167,8 +167,9 @@ func TestPitanjeKvaraSamoZaVodostajUredjaja(t *testing.T) {
 	neZnaSe("očitanja se ne daju pročitati", *a)
 }
 
-// Zamjena vodostaja: smije je autor nacrta i tko akt ovjerava. Mijenja se
-// samo rečenica o vodostaju, i ovjera poslije nje ništa ne pita.
+// Zamjena vodostaja: smije je samo osoba koja je nacrt sastavila, a ne i ona
+// koja ga ovjerava. Mijenja se samo rečenica o vodostaju, i ovjera poslije
+// nje ništa ne pita.
 func TestZamjenaVodostajaUNacrtu(t *testing.T) {
 	ctx := context.Background()
 	o, oz, a, kad := nacrtUredjaja(t)
@@ -178,7 +179,7 @@ func TestZamjenaVodostajaUNacrtu(t *testing.T) {
 		t.Fatalf("izbor prije oznake: %+v %v", izbor, err)
 	}
 	kvarno, rucno := izbor[0].ID, izbor[1].ID
-	if _, _, err := o.akti.ZamijeniVodostaj(ctx, o.ovlasti, o.rukovod, a.ID, uzOcitanje(rucno)); err == nil || !strings.Contains(err.Error(), "nije s uređaja koji je označen kao pokvaren") {
+	if _, _, err := o.akti.ZamijeniVodostaj(ctx, o.dezOvl, o.dezurni, a.ID, uzOcitanje(rucno)); err == nil || !strings.Contains(err.Error(), "nije s uređaja koji je označen kao pokvaren") {
 		t.Errorf("zamjena bez oznake kvara: %v", err)
 	}
 	oz.stavi(kad.Add(-10 * time.Minute))
@@ -194,15 +195,19 @@ func TestZamjenaVodostajaUNacrtu(t *testing.T) {
 		z      service.ZahtjevAkta
 		poruka string
 	}{
-		"akt kojeg nema":   {o.rukovod, o.ovlasti, uuid.NewString(), uzOcitanje(rucno), "akt ne postoji"},
+		"tko ovjerava":     {o.rukovod, o.ovlasti, a.ID, uzOcitanje(rucno), service.ErrUnauthorized.Error()},
+		"akt kojeg nema":   {o.dezurni, o.dezOvl, uuid.NewString(), uzOcitanje(rucno), "akt ne postoji"},
 		"bez prava":        {nitko, nitkoOvl, a.ID, uzOcitanje(rucno), service.ErrUnauthorized.Error()},
 		"vodočuvar":        {o.vodocuv, o.vodOvl, a.ID, uzOcitanje(rucno), service.ErrUnauthorized.Error()},
-		"bez izbora":       {o.rukovod, o.ovlasti, a.ID, service.ZahtjevAkta{}, "odaberi očitanje ili upiši vodostaj"},
-		"očitanje u kvaru": {o.rukovod, o.ovlasti, a.ID, uzOcitanje(kvarno), "označen kao pokvaren"},
+		"bez izbora":       {o.dezurni, o.dezOvl, a.ID, service.ZahtjevAkta{}, "odaberi očitanje ili upiši vodostaj"},
+		"očitanje u kvaru": {o.dezurni, o.dezOvl, a.ID, uzOcitanje(kvarno), "označen kao pokvaren"},
 	} {
 		if _, _, err := o.akti.ZamijeniVodostaj(ctx, x.perms, x.u, x.id, x.z); err == nil || !strings.Contains(err.Error(), x.poruka) {
 			t.Errorf("%s: %v", naziv, err)
 		}
+	}
+	if x, err := o.akti.Get(ctx, a.ID); err != nil || *x.VodostajCm != 420 || x.Uvod != a.Uvod {
+		t.Fatalf("odbijena zamjena promijenila je nacrt: %+v %v", x, err)
 	}
 
 	// autor je prije toga dopunio uvod; dopuna ostaje
@@ -210,7 +215,7 @@ func TestZamjenaVodostajaUNacrtu(t *testing.T) {
 	if _, err := o.akti.UrediTekst(ctx, o.dezOvl, o.dezurni, a.ID, uvod, "", a.Zavrsno, ""); err != nil {
 		t.Fatal(err)
 	}
-	b, rucniUvod, err := o.akti.ZamijeniVodostaj(ctx, o.ovlasti, o.rukovod, a.ID, uzOcitanje(rucno))
+	b, rucniUvod, err := o.akti.ZamijeniVodostaj(ctx, o.dezOvl, o.dezurni, a.ID, uzOcitanje(rucno))
 	if err != nil || rucniUvod || *b.VodostajCm != 320 || !b.VodostajKad.Equal(izbor[0].MeasuredAt) {
 		t.Fatalf("zamjena očitanjem: %+v %v %v", b, rucniUvod, err)
 	}
@@ -225,14 +230,14 @@ func TestZamjenaVodostajaUNacrtu(t *testing.T) {
 	if err != nil || ovjeren.ImaPotvrdu(models.PotvrdaKvar) {
 		t.Fatalf("ovjera poslije zamjene: %+v %v", ovjeren, err)
 	}
-	if _, _, err := o.akti.ZamijeniVodostaj(ctx, o.ovlasti, o.rukovod, a.ID, uzOcitanje(rucno)); err == nil || !strings.Contains(err.Error(), "ne mijenja se") {
+	if _, _, err := o.akti.ZamijeniVodostaj(ctx, o.dezOvl, o.dezurni, a.ID, uzOcitanje(rucno)); err == nil || !strings.Contains(err.Error(), "ne mijenja se") {
 		t.Errorf("zamjena u ovjerenom aktu: %v", err)
 	}
 }
 
 // Rukom upisan vodostaj prolazi i kad drugih očitanja nema, a uvod koji je
 // netko prije ispravio tako da se stari vodostaj ne prepoznaje slaže se
-// iznova. Nacrt mijenja i onaj tko ga je sastavio.
+// iznova.
 func TestZamjenaVodostajaRukomUpisanim(t *testing.T) {
 	ctx := context.Background()
 	o, oz, a, kad := nacrtUredjaja(t)
@@ -276,7 +281,7 @@ func TestZamjenaVodostajaKadBazaNeRadi(t *testing.T) {
 				}
 			}
 			o.izvrsi(t, upit)
-			if _, _, err := o.akti.ZamijeniVodostaj(ctx, o.ovlasti, o.rukovod, a.ID, service.ZahtjevAkta{RucniCm: &cm, RucnoKad: kad}); err == nil {
+			if _, _, err := o.akti.ZamijeniVodostaj(ctx, o.dezOvl, o.dezurni, a.ID, service.ZahtjevAkta{RucniCm: &cm, RucnoKad: kad}); err == nil {
 				t.Error("greška je prešućena")
 			}
 			if naziv == "letva" {
@@ -285,5 +290,18 @@ func TestZamjenaVodostajaKadBazaNeRadi(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Poruka imenuje osobu koja je nacrt sastavila; stari nacrt bez imena ostaje
+// čitljiv.
+func TestTkoMijenjaVodostaj(t *testing.T) {
+	for ime, ocekivano := range map[string]string{
+		"Iva Ivić": "Vodostaj može zamijeniti samo osoba koja je sastavila nacrt: Iva Ivić.",
+		"":         "Vodostaj može zamijeniti samo osoba koja je sastavila nacrt.",
+	} {
+		if s := service.TkoMijenjaVodostaj(&models.Akt{Izradio: ime}); s != ocekivano {
+			t.Errorf("%q: %s", ime, s)
+		}
 	}
 }
