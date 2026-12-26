@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -370,12 +371,42 @@ func (r *StationRepository) StationScopes(ctx context.Context) (map[string][]str
 // svakom računalu. S nasumičnom oznakom pokretanje programa prekodiralo bi je
 // na stalnu, a verzije potpisane pod nasumičnom ostale bi pod njom.
 func (r *StationRepository) CreateStation(ctx context.Context, st *models.Station) error {
+	return r.CreateStationOnSection(ctx, st, "")
+}
+
+// CreateStationOnSection upisuje novu vodomjernu postaju u registar i, kad je
+// zadana šifra dionice, u istoj je transakciji dodaje dionici i bilježi novu
+// verziju dionice u knjizi. Ako dodavanje dionici ne uspije, poništava se i
+// upis postaje.
+func (r *StationRepository) CreateStationOnSection(ctx context.Context, st *models.Station, sectionCode string) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 
+	if err := r.upisiRedakLetveTx(ctx, tx, st); err != nil {
+		return err
+	}
+	if err := r.zabiljeziLetvuTx(ctx, tx, st.ID.String(), true, st.KotaNM); err != nil {
+		return err
+	}
+	if err := r.dodajLetvuNaDionicuTx(ctx, tx, sectionCode, st.ID.String()); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if sectionCode != "" {
+		st.SectionCodes = []string{sectionCode}
+	}
+	return nil
+}
+
+// upisiRedakLetveTx upisuje redak nove letve u tablicu stations unutar tekuće
+// transakcije.
+func (r *StationRepository) upisiRedakLetveTx(ctx context.Context, tx *sql.Tx, st *models.Station) error {
+	var err error
 	if st.ID == uuid.Nil {
 		if st.ID, err = db.OznakaNoveLetve(ctx, tx, st.Code); err != nil {
 			return err
@@ -421,11 +452,98 @@ func (r *StationRepository) CreateStation(ctx context.Context, st *models.Statio
 	if err != nil {
 		return greskaUnosaLetve(st.Name, err)
 	}
+	return nil
+}
 
-	if err := r.zabiljeziLetvuTx(ctx, tx, st.ID.String(), true, st.KotaNM); err != nil {
+// dodajLetvuNaDionicuTx dodaje letvu među mjerodavne letve dionice istim putem
+// kojim to radi obrazac dionice: ažurira poddionice, obnavlja kazala i bilježi
+// novu verziju dionice u knjizi.
+func (r *StationRepository) dodajLetvuNaDionicuTx(ctx context.Context, tx *sql.Tx, sectionCode, stationID string) error {
+	if sectionCode == "" {
+		return nil
+	}
+	sec, err := citajDionicuZaDodavanje(ctx, tx, sectionCode)
+	if err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := dodajLetvuUPoddionicu(ctx, tx, &sec, stationID); err != nil {
+		return err
+	}
+	sec.UpdatedAt = ""
+	if err := db.WriteSection(ctx, tx, &sec); err != nil {
+		return err
+	}
+	saved, err := getSectionTx(ctx, tx, sec.Code)
+	if err != nil {
+		return err
+	}
+	return zabiljeziSDjecom(ctx, tx, r.rec, EntitySections, sec.Code, saved)
+}
+
+func citajDionicuZaDodavanje(ctx context.Context, tx *sql.Tx, sectionCode string) (models.Section, error) {
+	sec, err := getSectionTx(ctx, tx, sectionCode)
+	if errors.Is(err, sql.ErrNoRows) {
+		return sec, fmt.Errorf("dionica %s ne postoji", sectionCode)
+	}
+	if err := smijeSePrepisati(sec.Necitljivo, err, "dionice"); err != nil {
+		return sec, err
+	}
+	return sec, nil
+}
+
+// dodajLetvuUPoddionicu dodaje letvu na kraj postojećih letava dionice tako da
+// postojeće letve ostanu istim redom. Čuva i zatečene veze iz kazala
+// section_stations ako ih zapis dionice još nije imao u poddionicama.
+func dodajLetvuUPoddionicu(ctx context.Context, tx *sql.Tx, sec *models.Section, stationID string) error {
+	if len(sec.Parts) == 0 {
+		sec.Parts = []models.SectionPart{{
+			Seq:             1,
+			Description:     sec.Description,
+			WatercourseCode: sec.WatercourseCode,
+		}}
+	}
+	if err := sacuvajVezeKazala(ctx, tx, sec); err != nil {
+		return err
+	}
+	if slices.Contains(sec.AllStationIDs(), stationID) {
+		return nil
+	}
+	cilj := zadnjaPoddionicaSLetvama(sec.Parts)
+	sec.Parts[cilj].StationIDs = append(sec.Parts[cilj].StationIDs, stationID)
+	return nil
+}
+
+func zadnjaPoddionicaSLetvama(parts []models.SectionPart) int {
+	for i := len(parts) - 1; i >= 0; i-- {
+		if len(parts[i].StationIDs) > 0 {
+			return i
+		}
+	}
+	return 0
+}
+
+func sacuvajVezeKazala(ctx context.Context, tx *sql.Tx, sec *models.Section) error {
+	rows, err := tx.QueryContext(ctx, `SELECT station_id FROM section_stations WHERE section_code = ? ORDER BY rowid`, sec.Code)
+	if err != nil {
+		return fmt.Errorf("čitanje mjerodavnih letava dionice %s: %w", sec.Code, err)
+	}
+	defer rows.Close()
+
+	imaju := map[string]bool{}
+	for _, id := range sec.AllStationIDs() {
+		imaju[id] = true
+	}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		if !imaju[id] {
+			imaju[id] = true
+			sec.Parts[0].StationIDs = append(sec.Parts[0].StationIDs, id)
+		}
+	}
+	return rows.Err()
 }
 
 // zabiljeziLetvuTx čita letvu iz baze u tekućoj transakciji i upisuje je u
