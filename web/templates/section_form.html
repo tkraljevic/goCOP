@@ -679,6 +679,22 @@ function zatecenaVrsta(row, p) {
   const k = row.dataset.kind !== undefined ? row.dataset.kind : row.dataset.waterKind;
   return k && k === row.dataset.partKind ? p.stationing_kind : (k || '');
 }
+// vrstaIzTeksta čita oznaku vrste stacionaže s početka teksta („rkm 12+450” → „rkm”).
+function vrstaIzTeksta(t) {
+  const m = /^([a-z]+)\s/i.exec((t || '').trim());
+  return m ? m[1].toLowerCase() : '';
+}
+// vrstaObjekta određuje vrstu stacionaže pri spremanju: ručni izbor iz
+// izbornika vrijedi uvijek; kad osoba promijeni oznaku vrste u tekstu,
+// vrijedi ono što je sad upisala; inače se čuva zatečena vrsta, a iz
+// teksta se čita samo kad vrsta nije upisana.
+function vrstaObjekta(row, o, zatecena) {
+  const stara = vrstaIzTeksta(row.dataset.zatecena), nova = vrstaIzTeksta(o.stationing_text);
+  const pocetniIzbor = row.dataset.zatecenaKind || '';
+  if (o.stationing_kind !== pocetniIzbor) return o.stationing_kind || nova;
+  if (nova && nova !== stara) return nova;
+  return o.stationing_kind || zatecena || nova;
+}
 function addEmbankment(btn, e) {
   const el = partOf(btn); e = e || {}; const row = document.getElementById('tpl-emb').content.firstElementChild.cloneNode(true);
   row.querySelector('[data-field=name]').value = e.name || ''; row.querySelector('[data-field=structure_id]').value = e.structure_id || '';
@@ -769,9 +785,15 @@ function addObject(btn, o, poslije) {
   // prazna. Blok s obalom i vrstom stacionaže otvoren je u novom retku i kad
   // odstupaju od poddionice, odnosno od zapisa.
   const bank = (o.bank || '').trim().toUpperCase(), bankOdstupa = bank && bank !== partBank;
-  const kindOdstupa = o.stationing_kind && !/^[a-z]+/i.test(text) && o.stationing_kind !== partKind;
+  const tekstVrsta = vrstaIzTeksta(text);
+  const kindOdstupa = Boolean(o.stationing_kind && (tekstVrsta ? o.stationing_kind !== tekstVrsta : o.stationing_kind !== partKind));
   row.querySelector('[data-field=bank]').value = bank;
-  row.querySelector('[data-field=stationing_kind]').value = kindOdstupa ? o.stationing_kind : '';
+  const vrstaSel = row.querySelector('[data-field=stationing_kind]');
+  if (kindOdstupa && ![...vrstaSel.options].some(x => x.value === o.stationing_kind)) {
+    const opt = document.createElement('option'); opt.value = o.stationing_kind; opt.textContent = o.stationing_kind; vrstaSel.appendChild(opt);
+  }
+  vrstaSel.value = kindOdstupa ? o.stationing_kind : '';
+  row.dataset.zatecenaKind = vrstaSel.value;
   row.dataset.kind = o.stationing_kind || ''; row.dataset.partKind = partKind;
   row.querySelector('[data-role=obj-extra]').hidden = !(novi || bankOdstupa || kindOdstupa);
   // „Dodaj objekt ispod” umeće redak odmah ispod svojega; redoslijed je onaj iz plana
@@ -982,9 +1004,9 @@ function collectParts() {
       const zasto = zastoStacionaze(row, o.stationing_text);
       if (zasto) stani(el, 'Dionica nije spremljena: u poddionici ' + (i + 1) + ', uz „' + name + '”, piše stacionaža „' + o.stationing_text + '”. ' + zasto, row.querySelector('[data-field=stationing_text]'));
       const st = kmRetka(row, o.stationing_text); if (st !== null) o.stationing = st;
-      // vrsta stacionaže: upisana u retku, iz zapisa ("rkm 1428+010") ili
-      // zatečena; inače ostaje prazna, a prikaz uzima vrstu poddionice
-      const m = /^([a-z]+)\s/i.exec(o.stationing_text); if (!o.stationing_kind) o.stationing_kind = m ? m[1].toLowerCase() : zatecenaVrsta(row, p);
+      // vrsta stacionaže: ručni izbor, promijenjena oznaka u tekstu ili
+      // zatečena vrsta; iz teksta se čita tek kad vrsta nije upisana
+      o.stationing_kind = vrstaObjekta(row, o, zatecenaVrsta(row, p));
       if (o.stationing_text && o.stationing_kind && !/^[a-z]/.test(o.stationing_text)) o.stationing_text = o.stationing_kind + ' ' + o.stationing_text;
       p.objects.push(o);
     }
