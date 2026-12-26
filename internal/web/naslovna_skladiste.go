@@ -26,13 +26,23 @@ const (
 	kPrometSredstva = "promet-sredstava"
 )
 
-// duznostSkladista je valjana dužnost skladištara osobe; područje je
+// duznostiSkladista su sve valjane dužnosti skladištara osobe; područje je
 // prazno kad vodi skladišta cijelog sektora
-func duznostSkladista(u *models.User, sad time.Time) *models.Duty {
+func duznostiSkladista(u *models.User, sad time.Time) []models.Duty {
+	var out []models.Duty
 	for _, d := range models.VazecaZaduzenja(u.Duties, sad) {
 		if d.Role == models.RoleWarehouseKeeper && d.SectorID != nil && *d.SectorID != "" {
-			return &d
+			out = append(out, d)
 		}
+	}
+	return out
+}
+
+// duznostSkladista je prva valjana dužnost skladištara osobe; područje je
+// prazno kad vodi skladišta cijelog sektora
+func duznostSkladista(u *models.User, sad time.Time) *models.Duty {
+	if svi := duznostiSkladista(u, sad); len(svi) > 0 {
+		return &svi[0]
 	}
 	return nil
 }
@@ -64,31 +74,116 @@ func (h *DashboardHandler) karticaSkladistara(r *http.Request, perms *models.Use
 	if err != nil {
 		return nedostupna(id, "Sredstva trenutačno nisu dostupna.")
 	}
-	switch id {
-	case kZaRijesiti:
-		return h.popisiZaRijesiti(ctx, skladista, sad)
-	case kPrometSredstva:
+	if id == kPrometSredstva {
 		return h.prometSkladista(ctx, skladista, sektor, sad)
 	}
 	return h.skladiste(ctx, skladista)
 }
 
+type upitSkladista struct {
+	sektor string
+	area   int
+}
+
+func upitiSkladistaDuznosti(duznosti []models.Duty) []upitSkladista {
+	cijeliSektor := map[string]bool{}
+	for _, d := range duznosti {
+		if podrucjeSkladista(d) == 0 {
+			cijeliSektor[*d.SectorID] = true
+		}
+	}
+	vidjeno := map[upitSkladista]bool{}
+	var out []upitSkladista
+	for _, d := range duznosti {
+		u := upitSkladista{sektor: *d.SectorID, area: podrucjeSkladista(d)}
+		if u.area != 0 && cijeliSektor[u.sektor] {
+			continue
+		}
+		if !vidjeno[u] {
+			vidjeno[u] = true
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// zaRijesitiSkladistara skuplja posao svih važećih dužnosti skladištara
+// osobe, bez ponavljanja istog skladišta
+func (h *DashboardHandler) zaRijesitiSkladistara(ctx context.Context, perms *models.UserPermissions, sad time.Time) KarticaNaslovne {
+	duznosti := duznostiSkladista(&perms.User, sad)
+	if len(duznosti) == 0 || h.izvori.Skladista == nil {
+		return nedostupna(kZaRijesiti, "Sredstva trenutačno nisu dostupna.")
+	}
+	upiti := upitiSkladistaDuznosti(duznosti)
+	skladista, uspjelo, n := h.ucitajSkladistaDuznosti(ctx, upiti)
+	if !uspjelo {
+		return nedostupna(kZaRijesiti, "Sredstva trenutačno nisu dostupna.")
+	}
+	return h.popisiZaRijesitiUz(ctx, skladista, len(upiti) > 1, sad, n)
+}
+
+func (h *DashboardHandler) ucitajSkladistaDuznosti(ctx context.Context, upiti []upitSkladista) ([]models.Skladiste, bool, neprocitanoNaslovne) {
+	vidjeno := map[string]bool{}
+	var out []models.Skladiste
+	var n neprocitanoNaslovne
+	uspjelo := false
+	for _, u := range upiti {
+		sk, err := h.izvori.Skladista(ctx, u.sektor, u.area)
+		if err != nil {
+			n.dodaj("skladišta", err)
+			continue
+		}
+		uspjelo = true
+		for _, s := range sk {
+			if !vidjeno[s.ID] {
+				vidjeno[s.ID] = true
+				out = append(out, s)
+			}
+		}
+	}
+	return out, uspjelo, n
+}
+
+func oznakaSkladista(s models.Skladiste) string {
+	if s.AreaID > 0 {
+		return fmt.Sprintf("BP %d", s.AreaID)
+	}
+	if s.Sektor != "" {
+		return "Sektor " + s.Sektor
+	}
+	return ""
+}
+
 // popisiZaRijesiti: pošiljke koje stižu u skladišta, a u prosincu i
 // skladišta čiji godišnji popis još nije zaključen
 func (h *DashboardHandler) popisiZaRijesiti(ctx context.Context, skladista []models.Skladiste, sad time.Time) KarticaNaslovne {
+	return h.popisiZaRijesitiUz(ctx, skladista, false, sad, neprocitanoNaslovne{})
+}
+
+func (h *DashboardHandler) popisiZaRijesitiUz(ctx context.Context, skladista []models.Skladiste, viseDuznosti bool, sad time.Time, n neprocitanoNaslovne) KarticaNaslovne {
 	k := glavaKartice(kZaRijesiti)
-	var n neprocitanoNaslovne
-	var err error
-	k.Redovi, err = h.stizeSkladistima(ctx, skladista)
-	n.dodaj("pošiljke na putu", err)
+	k.Redovi = append(k.Redovi, h.stizeSkladistimaUz(ctx, skladista, viseDuznosti, &n)...)
 	if sad.In(models.Zagreb).Month() >= PopisOdMjeseca && h.izvori.PopisiSredstava != nil {
-		k.Redovi = append(k.Redovi, h.popisiSkladistaZaRijesiti(ctx, skladista, sad.In(models.Zagreb).Year(), &n)...)
+		k.Redovi = append(k.Redovi, h.popisiSkladistaZaRijesiti(ctx, skladista, sad.In(models.Zagreb).Year(), viseDuznosti, &n)...)
 	}
 	dovrsiZaRijesiti(&k, n)
 	return k
 }
 
-func (h *DashboardHandler) popisiSkladistaZaRijesiti(ctx context.Context, skladista []models.Skladiste, godina int, n *neprocitanoNaslovne) []RedakKartice {
+func (h *DashboardHandler) stizeSkladistimaUz(ctx context.Context, skladista []models.Skladiste, viseDuznosti bool, n *neprocitanoNaslovne) []RedakKartice {
+	var out []RedakKartice
+	for _, s := range skladista {
+		r, err := h.stizeSkladistima(ctx, []models.Skladiste{s})
+		n.dodaj("pošiljke na putu", err)
+		if viseDuznosti {
+			prefiksSporedno(r, oznakaSkladista(s))
+		}
+		out = append(out, r...)
+	}
+	return out
+}
+
+func (h *DashboardHandler) popisiSkladistaZaRijesiti(ctx context.Context, skladista []models.Skladiste, godina int, viseDuznosti bool, n *neprocitanoNaslovne) []RedakKartice {
 	var out []RedakKartice
 	for _, s := range skladista {
 		popisi, err := h.izvori.PopisiSredstava(ctx, s.Sektor, s.ID, godina)
@@ -97,6 +192,9 @@ func (h *DashboardHandler) popisiSkladistaZaRijesiti(ctx context.Context, skladi
 			continue
 		}
 		if r, ima := redakPopisa(s, popisi, godina); ima {
+			if viseDuznosti {
+				prefiksSporednoJedan(&r, oznakaSkladista(s))
+			}
 			out = append(out, r)
 		}
 	}

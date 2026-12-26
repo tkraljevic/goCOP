@@ -839,13 +839,13 @@ func dovrsiSpojenuKarticu(k *KarticaNaslovne, nedostupne []string) {
 func (h *DashboardHandler) zaRijesitiUloge(r *http.Request, perms *models.UserPermissions, uloga string, sad time.Time) KarticaNaslovne {
 	switch uloga {
 	case uPodrucje:
-		return h.zaRijesitiPodrucja(r.Context(), perms, *duznostPodrucja(&perms.User, sad), sad)
+		return h.zaRijesitiPodrucjaSve(r.Context(), perms, duznostiPodrucja(&perms.User, sad), sad)
 	case uSektor:
-		return h.zaRijesitiSektora(r, perms, sektorOsobe(perms, sad), sad)
+		return h.zaRijesitiSektore(r, perms, sektoriUprave(&perms.User, sad), sad)
 	case uSkladiste:
-		return h.karticaSkladistara(r, perms, kZaRijesiti, sad)
+		return h.zaRijesitiSkladistara(r.Context(), perms, sad)
 	case uUgovor:
-		return h.karticaUsluga(r, perms, kZaRijesiti, sad)
+		return h.zaRijesitiUgovora(r.Context(), perms, sad)
 	case uDionica:
 		return h.zaRijesitiDionica(r.Context(), perms, duznostiDionica(&perms.User, sad), sad)
 	}
@@ -863,14 +863,31 @@ func (h *DashboardHandler) zaRijesitiUprave(r *http.Request, perms *models.UserP
 	s.Stanja = data.Stanja
 	h.nepredaniPoSektorima(ctx, perms, &s)
 	if uloga == uDezurni {
-		var err error
-		s.NaPutu, err = h.dugoNaPutu(ctx, *dezurnaDuznost(&perms.User, sad).SectorID, sad)
-		s.Neprocitano.dodaj("pošiljke na putu", err)
+		h.dugoNaPutuDezurnog(ctx, perms, sad, &s)
 	}
 	if perms.IsGlobalAdmin {
 		h.stavkeAdmina(ctx, &s)
 	}
 	return karticaZaRijesiti(s, sad)
+}
+
+func (h *DashboardHandler) dugoNaPutuDezurnog(ctx context.Context, perms *models.UserPermissions, sad time.Time, s *stavkeZaRijesiti) {
+	sektori := sektoriDezurnog(&perms.User, sad)
+	vidjeni := map[string]bool{}
+	for _, sektor := range sektori {
+		redovi, err := h.dugoNaPutu(ctx, sektor, sad)
+		s.Neprocitano.dodaj("pošiljke na putu", err)
+		for _, r := range redovi {
+			if r.URL != "" && vidjeni[r.URL] {
+				continue
+			}
+			vidjeni[r.URL] = true
+			if len(sektori) > 1 {
+				prefiksSporednoJedan(&r, "Sektor "+sektor)
+			}
+			s.NaPutu = append(s.NaPutu, r)
+		}
+	}
 }
 
 func (h *DashboardHandler) nepredaniPoSektorima(ctx context.Context, perms *models.UserPermissions, s *stavkeZaRijesiti) {
