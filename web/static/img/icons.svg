@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
-<!-- Lucide ikone (ISC), vidi LICENSE-lucide.txt; "waves", "nasip", "crpna-stanica", "ustava", "brana", "sifon", "zaklopka", "propust", "prag", "pregrada" i "letva-obicna" su vlastite u istom stilu -->
+<!-- Lucide ikone (ISC), vidi LICENSE-lucide.txt; "waves", "nasip", "crpna-stanica", "ustava", "brana", "sifon", "zaklopka", "propust", "prag", "pregrada", "letva-obicna", "karta-puni-zaslon", "karta-polozaj" i "karta-ravnalo" su vlastite u istom stilu -->
   <symbol id="arrow-right" viewBox="0 0 24 24"><path d="M5 12h14" />
   <path d="m12 5 7 7-7 7" /></symbol>
   <symbol id="bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0" />
@@ -100,6 +100,11 @@
   <rect width="7" height="7" x="14" y="3" rx="1" />
   <rect width="7" height="7" x="14" y="14" rx="1" />
   <rect width="7" height="7" x="3" y="14" rx="1" /></symbol>
+  <symbol id="karta-polozaj" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" />
+  <path d="M12 2v3M12 19v3M2 12h3M19 12h3M5.64 5.64l2.12 2.12M16.24 16.24l2.12 2.12M18.36 5.64l-2.12 2.12M7.76 16.24l-2.12 2.12" /></symbol>
+  <symbol id="karta-puni-zaslon" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" /></symbol>
+  <symbol id="karta-ravnalo" viewBox="0 0 24 24"><path d="M3 16 16 3l5 5L8 21Z" />
+  <path d="m7.5 11.5 2 2M10.5 8.5l2 2M13.5 5.5l2 2" /></symbol>
   <symbol id="layers" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2" />
   <polyline points="2 17 12 22 22 17" />
   <polyline points="2 12 12 17 22 12" /></symbol>

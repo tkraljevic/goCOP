@@ -2473,6 +2473,10 @@ textarea {
 .pomoc-slika-tamna { display: none !important; }
 :root[data-theme="dark"] .pomoc-slika-svijetla { display: none !important; }
 :root[data-theme="dark"] .pomoc-slika-tamna { display: block !important; }
+/* Letvica uz odlomak o pitanjima; bijela ploha da se lik vidi i u tamnoj temi */
+.pomoc-letvica { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.75rem; }
+.pomoc-letvica img { flex: 0 0 auto; border-radius: 12px; background: #ffffff; }
+@media (max-width: 599px) { .pomoc-letvica { flex-direction: column; align-items: flex-start; } }
 .pomoc-tekst p { margin: 0 0 0.75rem; }
 .pomoc-tekst p:last-child { margin-bottom: 0; }
 .pomoc-tekst h3 {

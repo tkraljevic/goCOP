@@ -236,7 +236,8 @@ više ne uzimaju njegov broj kao da je dobar.
   naselja i veze s dionicama.
 - **Ikona na Linuxu.** Instalacija na kraju kaže kako se ikona u traci uključuje.
 - **Pomoć.** Početno poglavlje je kraće. Piše i zašto prijavu greške treba
-  otvoriti na stranici na koju se odnosi.
+  otvoriti na stranici na koju se odnosi, i zašto vrijedi slati greške, prijedloge
+  i pitanja. Uz gumbe na karti stoje njihove ikone.
 
 ## 0.0.95-alfa — 26. 12. 2026.
 
