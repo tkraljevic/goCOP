@@ -1073,17 +1073,34 @@ func pregledPrimatelja(ctx context.Context, s *service.AktService, a *models.Akt
 // je osoba vidjela, kvačica uz upozorenje o popisu, kvačica uz „Vrijedi
 // od” izvan uobičajenog raspona i kvačica uz vodostaj uređaja u kvaru
 func potvrdaOvjere(r *http.Request) service.PotvrdaOvjere {
-	return service.PotvrdaOvjere{Otisak: r.FormValue("otisak"), Primatelji: r.FormValue("potvrda_primatelja") == "1",
-		Vrijedi: r.FormValue("potvrda_vrijedi") == "1", Kvar: r.FormValue("potvrda_kvar") == "1"}
+	return service.PotvrdaOvjere{
+		Otisak:       r.FormValue("otisak"),
+		OtisakNacrta: r.FormValue("otisak_nacrta"),
+		Primatelji:   r.FormValue("potvrda_primatelja") == "1",
+		Vrijedi:      r.FormValue("potvrda_vrijedi") == "1",
+		Kvar:         r.FormValue("potvrda_kvar") == "1",
+	}
+}
+
+const errZastarjelaStranicaAkta = "stranica akta je zastarjela; osvježi je, pročitaj nacrt i ovjeri ponovno"
+
+func provjeriOtisakZahtjeva(p service.PotvrdaOvjere, a *models.Akt) error {
+	if p.OtisakNacrta == "" && !a.Ovjeren() {
+		return errors.New(errZastarjelaStranicaAkta)
+	}
+	return nil
 }
 
 // ovjeriSaStranice ovjerava nacrt u goCOP-u sa stranice akta, koja pokazuje
 // popis primatelja složen iznova: bez otiska tog popisa (osoba ga nije
-// vidjela) ovjera se ne izvodi (Odluke (8. 10. 2026.), pitanje 19)
+// vidjela) ni bez otiska nacrta ovjera se ne izvodi
 func ovjeriSaStranice(r *http.Request, s *service.AktService, perms *models.UserPermissions, u *models.User, a *models.Akt) (*models.Akt, []string, error) {
 	p := potvrdaOvjere(r)
 	if p.Otisak == "" && !a.Ovjeren() {
 		return nil, nil, errors.New("prije ovjere otvori stranicu akta i pregledaj popis primatelja koji se slaže pri ovjeri")
+	}
+	if err := provjeriOtisakZahtjeva(p, a); err != nil {
+		return nil, nil, err
 	}
 	return s.Ovjeri(r.Context(), perms, u, a.ID, p)
 }
@@ -1449,7 +1466,12 @@ func (h *AktiHandler) HandleUcitajSken(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, natrag, "error", "Sken nije čitljiv: "+err.Error())
 		return
 	}
-	a, upozorenja, err := s.UcitajSkenirani(r.Context(), perms, u, a.ID, podaci, r.FormValue("potpisnik_id"), potvrdaOvjere(r))
+	p := potvrdaOvjere(r)
+	if err := provjeriOtisakZahtjeva(p, a); err != nil {
+		redirectWith(w, r, natrag, "error", err.Error())
+		return
+	}
+	a, upozorenja, err := s.UcitajSkenirani(r.Context(), perms, u, a.ID, podaci, r.FormValue("potpisnik_id"), p)
 	if err != nil {
 		redirectWith(w, r, natrag, "error", err.Error())
 		return

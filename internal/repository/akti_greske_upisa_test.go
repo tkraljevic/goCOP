@@ -23,7 +23,7 @@ func TestOvjeraSkenomKadIzvornikNijeUpisan(t *testing.T) {
 	_, err := baza.Exec(`CREATE TRIGGER bez_izvornika BEFORE INSERT ON akti_izvornici BEGIN SELECT RAISE(ABORT, 'disk je pun'); END`)
 	nuzno(t, err)
 	pokusaj := *a
-	if err := repo.OvjeriAktSaSkenom(ctx, &pokusaj, ovjeren, &Izvornik{AktID: a.ID, PDF: sken, Sazetak: sadrzaj.Otisak(sken)}); err == nil {
+	if err := repo.OvjeriAktSaSkenom(ctx, &pokusaj, ovjeren, &Izvornik{AktID: a.ID, PDF: sken, Sazetak: sadrzaj.Otisak(sken)}, ""); err == nil {
 		t.Fatal("ovjera skenom bez upisanog izvornika prošla je")
 	}
 	if x, err := repo.GetAkt(ctx, a.ID); err != nil || x == nil || x.Ovjeren() || x.Broj != 0 {

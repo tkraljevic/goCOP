@@ -86,9 +86,10 @@ func TestNacrtSVodostajemUredjajaUKvaru(t *testing.T) {
 		t.Error("nacrt bez oznake kvara pita za vodostaj")
 	}
 	// stranica je otvorena prije oznake: ovjera s nje ne prolazi
-	otisak := otisakSaStranice(t, o.stranica("rukovoditelj"))
+	str := o.stranica("rukovoditelj")
+	otisak := otisakSaStranice(t, str)
 	o.oznaci()
-	f := url.Values{"otisak": {otisak}, "potvrda_primatelja": {"1"}}
+	f := url.Values{"otisak": {otisak}, "otisak_nacrta": {otisakNacrtaSaStranice(t, str)}, "potvrda_primatelja": {"1"}}
 	if l := o.posalji("rukovoditelj", "ovjeri", f); !strings.Contains(l, "error=") || !strings.Contains(l, pitanjeKvaraNacrta) {
 		t.Errorf("ovjera sa stranice otvorene prije oznake: %s", l)
 	}

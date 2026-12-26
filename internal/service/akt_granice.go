@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/repository"
 )
 
 // Granice „Vrijedi od” u aktu (Odluke (8. 10. 2026.), pitanje 17). Tvrdo se
@@ -118,11 +119,23 @@ func potvrdiVrijediPriOvjeri(a *models.Akt, u *models.User, potvrdeno bool, sad 
 	return nil
 }
 
+// provjeriOtisakNacrta zaustavlja ovjeru kad se sadržaj nacrta promijenio
+// otkad ga je osoba otvorila.
+func provjeriOtisakNacrta(a *models.Akt, p PotvrdaOvjere) error {
+	if p.OtisakNacrta != "" && p.OtisakNacrta != a.OtisakNacrta() {
+		return repository.ErrNacrtPromijenjen
+	}
+	return nil
+}
+
 // potvrdeOvjere su izričite potvrde koje ovjera u goCOP-u traži prije
-// upisa: vodostaj mjernog uređaja u kvaru (kvar, PitanjeKvaraZaOvjeru),
-// „Vrijedi od” izvan uobičajenog raspona (pitanje 17) i popis primatelja
-// složen pri ovjeri (pitanje 19)
+// upisa: nepromijenjen nacrt, vodostaj mjernog uređaja u kvaru (kvar,
+// PitanjeKvaraZaOvjeru), „Vrijedi od” izvan uobičajenog raspona (pitanje 17)
+// i popis primatelja složen pri ovjeri (pitanje 19)
 func potvrdeOvjere(u *models.User, a *models.Akt, p PotvrdaOvjere, kvar string, pr PregledPrimatelja, sad time.Time) error {
+	if err := provjeriOtisakNacrta(a, p); err != nil {
+		return err
+	}
 	if err := potvrdiKvarPriOvjeri(a, u, kvar, p.Kvar, sad); err != nil {
 		return err
 	}
@@ -132,10 +145,13 @@ func potvrdeOvjere(u *models.User, a *models.Akt, p PotvrdaOvjere, kvar string, 
 	return primateljiZaOvjeru(u, a, p, pr)
 }
 
-// potvrdeSkena su izričite potvrde koje traži ovjera skenom: vodostaj
-// mjernog uređaja u kvaru, „Vrijedi od” izvan uobičajenog raspona i popis
-// primatelja s ispisa
+// potvrdeSkena su izričite potvrde koje traži ovjera skenom: nepromijenjen
+// nacrt, vodostaj mjernog uređaja u kvaru, „Vrijedi od” izvan uobičajenog
+// raspona i popis primatelja s ispisa
 func potvrdeSkena(u *models.User, a *models.Akt, p PotvrdaOvjere, kvar string, pr PregledPrimatelja, sad time.Time) error {
+	if err := provjeriOtisakNacrta(a, p); err != nil {
+		return err
+	}
 	if err := potvrdiKvarPriOvjeri(a, u, kvar, p.Kvar, sad); err != nil {
 		return err
 	}

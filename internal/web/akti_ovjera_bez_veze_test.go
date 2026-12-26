@@ -112,12 +112,14 @@ func TestOvjeraNeOvisiOPrekiduZahtjeva(t *testing.T) {
 	l := zovi(ctx, http.MethodPost, "/akti/novi", url.Values{"station_id": {st.ID.String()}, "radnja": {"USPOSTAVA"}, "stupanj": {"PRIPREMNO"},
 		"vrijedi": {time.Now().Add(-time.Hour).In(models.Zagreb).Format("2006-01-02T15:04")}}).Header().Get("Location")
 	id = strings.TrimPrefix(strings.SplitN(l, "?", 2)[0], "/akti/")
-	otisak := otisakSaStranice(t, zovi(ctx, http.MethodGet, "/akti/"+id, nil).Body.String())
+	stranica := zovi(ctx, http.MethodGet, "/akti/"+id, nil).Body.String()
+	otisak := otisakSaStranice(t, stranica)
+	otisakNacrta := otisakNacrtaSaStranice(t, stranica)
 
 	zahtjev, prekiniZahtjev := context.WithCancel(ctx)
 	defer prekiniZahtjev()
 	prekini = prekiniZahtjev
-	l = zovi(zahtjev, http.MethodPost, "/akti/"+id+"/ovjeri", url.Values{"otisak": {otisak}, "potvrda_primatelja": {"1"}}).Header().Get("Location")
+	l = zovi(zahtjev, http.MethodPost, "/akti/"+id+"/ovjeri", url.Values{"otisak": {otisak}, "otisak_nacrta": {otisakNacrta}, "potvrda_primatelja": {"1"}}).Header().Get("Location")
 	prekini = nil
 	if a, err := akti.Get(ctx, id); err != nil || a == nil || !a.Ovjeren() {
 		t.Fatalf("akt nije ovjeren: %s", l)

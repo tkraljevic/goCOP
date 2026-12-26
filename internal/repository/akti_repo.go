@@ -251,13 +251,19 @@ const sljedeciBrojAkta = `1 + MAX(
 // drugi pokušaj ovjere istog nacrta ne prolazi. dovrsi dovršava akt kad je
 // broj poznat: potpis ključem čvora pokriva i oznaku.
 func (r *AktiRepository) OvjeriAkt(ctx context.Context, a *models.Akt, dovrsi func(*models.Akt)) error {
-	return r.OvjeriAktSaSkenom(ctx, a, dovrsi, nil)
+	return r.OvjeriAktSaSkenom(ctx, a, dovrsi, nil, "")
 }
+
+// ErrNacrtPromijenjen: nacrt akta promijenio se otkad ga je osoba otvorila,
+// pa ovjera ne prolazi dok ga ponovno ne pročita.
+var ErrNacrtPromijenjen = errors.New("nacrt se u međuvremenu promijenio; pročitaj ga ponovno pa onda ovjeri")
 
 // OvjeriAktSaSkenom ovjerava akt kao OvjeriAkt, a sken potpisanog akta (kad
 // ga ima) sprema kao izvornik u istoj transakciji: sken postaje izvornik
-// samo ako ovjera uspije, a ovjera skenom uspijeva samo sa skenom.
-func (r *AktiRepository) OvjeriAktSaSkenom(ctx context.Context, a *models.Akt, dovrsi func(*models.Akt), sken *Izvornik) error {
+// samo ako ovjera uspije, a ovjera skenom uspijeva samo sa skenom. Kad je
+// zadan otisakNacrta, u istoj transakciji provjerava da se sadržaj nacrta u
+// međuvremenu nije promijenio.
+func (r *AktiRepository) OvjeriAktSaSkenom(ctx context.Context, a *models.Akt, dovrsi func(*models.Akt), sken *Izvornik, otisakNacrta string) error {
 	if err := r.smijeSeSpremiti(ctx, a.ID); err != nil {
 		return err
 	}
@@ -266,6 +272,9 @@ func (r *AktiRepository) OvjeriAktSaSkenom(ctx context.Context, a *models.Akt, d
 		return err
 	}
 	defer tx.Rollback()
+	if err := istiOtisakNacrta(ctx, tx, a.ID, otisakNacrta); err != nil {
+		return err
+	}
 	if err := dodijeliBrojAkta(ctx, tx, a); err != nil {
 		return err
 	}
@@ -281,6 +290,31 @@ func (r *AktiRepository) OvjeriAktSaSkenom(ctx context.Context, a *models.Akt, d
 		return err
 	}
 	return tx.Commit()
+}
+
+// istiOtisakNacrta uzima pravo pisanja u bazu i provjerava da sadržaj nacrta
+// (OtisakNacrta) odgovara onome što je osoba vidjela. Usporedba i upis teku u
+// istoj transakciji.
+func istiOtisakNacrta(ctx context.Context, tx *sql.Tx, id, ocekivani string) error {
+	if ocekivani == "" {
+		return nil
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE akti SET updated_at = updated_at WHERE id = ? AND broj = 0`, id)
+	if err != nil {
+		return fmt.Errorf("provjera nacrta akta: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil || n != 1 {
+		return fmt.Errorf("akt nije nacrt: već je ovjeren ili ga nema")
+	}
+	sada, err := scanAkt(tx.QueryRowContext(ctx, `SELECT `+aktColumns+` FROM akti WHERE id = ?`, id))
+	if err != nil {
+		return fmt.Errorf("provjera nacrta akta: %w", err)
+	}
+	if sada.OtisakNacrta() != ocekivani {
+		return ErrNacrtPromijenjen
+	}
+	return nil
 }
 
 // dodijeliBrojAkta daje nacrtu sljedeći broj u sektoru i godini i pomiče

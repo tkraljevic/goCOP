@@ -81,7 +81,7 @@ func TestOvjeraSkenomIzvornikSamoUzOvjeru(t *testing.T) {
 	_, err := baza.Exec(`CREATE TRIGGER zabrana BEFORE UPDATE OF status ON akti BEGIN SELECT RAISE(ABORT, 'zabranjeno'); END`)
 	nuzno(t, err)
 	pokusaj := *a
-	if err := repo.OvjeriAktSaSkenom(ctx, &pokusaj, ovjeren, iz); err == nil {
+	if err := repo.OvjeriAktSaSkenom(ctx, &pokusaj, ovjeren, iz, ""); err == nil {
 		t.Fatal("ovjera koju baza ne primi prošla je")
 	}
 	if z, err := repo.ZapisIzvornika(ctx, a.ID); err != nil || z != nil {
@@ -93,7 +93,7 @@ func TestOvjeraSkenomIzvornikSamoUzOvjeru(t *testing.T) {
 
 	_, err = baza.Exec(`DROP TRIGGER zabrana`)
 	nuzno(t, err)
-	nuzno(t, repo.OvjeriAktSaSkenom(ctx, a, ovjeren, iz))
+	nuzno(t, repo.OvjeriAktSaSkenom(ctx, a, ovjeren, iz, ""))
 	if x, err := repo.GetIzvornik(ctx, a.ID); err != nil || x == nil || string(x.PDF) != string(sken) {
 		t.Errorf("izvornik nakon ovjere skenom: %+v %v", x, err)
 	}

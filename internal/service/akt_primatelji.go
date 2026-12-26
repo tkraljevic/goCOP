@@ -481,6 +481,10 @@ type PotvrdaOvjere struct {
 	// (PregledPrimatelja); kad se popis u međuvremenu promijenio, ovjera se
 	// ne izvodi. Prazno: pozivatelj popis nije prikazao, pa se ne uspoređuje.
 	Otisak string
+	// OtisakNacrta je sažetak sadržaja nacrta koji je osoba vidjela na stranici
+	// akta (models.Akt.OtisakNacrta); kad se nacrt u međuvremenu promijenio,
+	// ovjera ne prolazi.
+	OtisakNacrta string
 	// Primatelji: osoba potvrđuje ovjeru dok stoji upozorenje o popisu
 	// primatelja
 	Primatelji bool
