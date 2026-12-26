@@ -56,35 +56,44 @@ func TestVerzijaNaPovrsiniJedinaCitljivaVerzijaLista(t *testing.T) {
 	provjeriOdbijenoPrikazano(t, "jedina čitljiva", obrisiSProvjerom(t, c, jedina))
 }
 
-// Objavljena prijava slaže se usporedbom s verzijom koju je izmjena
-// zamijenila, pa joj ostaju sve objavljene verzije. Nacrt od prije objave i
-// verzije obrisane prijave smiju se obrisati.
+// Objavljena prijava slaže se iz svih verzija: klasa upisana u uredu stoji na
+// njoj i kad je rješenje s terena kasnije, pa se njezina verzija ne smije
+// obrisati. Verzija bez koje je prijava ista, stari nacrt i verzije obrisane
+// prijave smiju.
 func TestVerzijaNaPovrsiniPrijava(t *testing.T) {
-	c := racunalaSPrijavom(t, "ured")[0]
-	upisiKlasu(t, c, "k-1")
-	oznaciRijesenom(t, c, "u2")
+	r := racunalaSPrijavom(t, "ured", "teren")
+	ured, teren := r[0], r[1]
+	upisiKlasu(t, ured, "k-1")
+	oznaciRijesenom(t, teren, "u2")
+	uObaSmjera(t, ured, teren)
+	prije := stanjePrijave(prijavaNa(t, ured))
 
-	v := verzijeOd(t, c, EntityPrijave, probnaPrijava)
-	for _, id := range v {
-		if ima := prikazanaVerzija(t, c, EntityPrijave, probnaPrijava, id); !ima {
-			t.Errorf("objavljena verzija %s ne vodi se kao prikazana", id)
-		}
+	v := verzijeOd(t, ured, EntityPrijave, probnaPrijava)
+	if len(v) != 3 {
+		t.Fatalf("verzija prijave: %d, htio 3", len(v))
 	}
-	provjeriOdbijenoPrikazano(t, "verzija prije urudžbe", obrisiSProvjerom(t, c, v[0]))
+	provjeriOdbijenoPrikazano(t, "verzija s klasom", obrisiSProvjerom(t, ured, v[1]))
+	if !prikazanaVerzija(t, ured, EntityPrijave, probnaPrijava, v[2]) {
+		t.Error("zadnja verzija ne vodi se kao prikazana")
+	}
+	nuzno(t, obrisiSProvjerom(t, ured, v[0]))
+	ocekujPrijavu(t, ured, prije)
 
 	nacrt := models.PrijavaSTerena{ID: "nacrt-proba", Status: models.PrijavaNacrt}
-	stari, err := c.rec.Record(ctxRaz, c.db, EntityPrijave, nacrt.ID, nacrt)
+	stari, err := ured.rec.Record(ctxRaz, ured.db, EntityPrijave, nacrt.ID, nacrt)
 	nuzno(t, err)
 	nacrt.Opis = "dopunjeno"
-	zadnji, err := c.rec.Record(ctxRaz, c.db, EntityPrijave, nacrt.ID, nacrt)
+	zadnji, err := ured.rec.Record(ctxRaz, ured.db, EntityPrijave, nacrt.ID, nacrt)
 	nuzno(t, err)
-	if prikazanaVerzija(t, c, EntityPrijave, nacrt.ID, stari) || !prikazanaVerzija(t, c, EntityPrijave, nacrt.ID, zadnji) {
+	if prikazanaVerzija(t, ured, EntityPrijave, nacrt.ID, stari) || !prikazanaVerzija(t, ured, EntityPrijave, nacrt.ID, zadnji) {
 		t.Error("od dva nacrta prikazan je samo zadnji")
 	}
 
-	_, err = c.rec.Archive(ctxRaz, c.db, EntityPrijave, probnaPrijava, prijavaNa(t, c))
+	_, err = ured.rec.Archive(ctxRaz, ured.db, EntityPrijave, probnaPrijava, prijavaNa(t, ured))
 	nuzno(t, err)
-	nuzno(t, obrisiSProvjerom(t, c, v[0]))
+	if prikazanaVerzija(t, ured, EntityPrijave, probnaPrijava, v[1]) {
+		t.Error("obrisana prijava nema prikazanih verzija")
+	}
 }
 
 func prikazanaVerzija(t *testing.T, c *cvor, entitet, id, verzija string) bool {
