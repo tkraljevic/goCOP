@@ -449,3 +449,32 @@ func TestCSVTabliceRuboviIGreske(t *testing.T) {
 		t.Errorf("knjiga izmjena narasla za nepromijenjenu + odbijenu firmu")
 	}
 }
+
+// Preimenovan drugi stupac zaglavlja ne smije zaglavlje pretvoriti u podatak:
+// redak se preskoči kad prvi stupac jasno kaže koja je tablica, inače se
+// datoteka odbije.
+func TestCSVPreimenovanDrugiStupacZaglavlja(t *testing.T) {
+	for _, c := range []struct {
+		vrsta     vrstaCSV
+		zaglavlje []string
+		prolazi   bool
+	}{
+		{csvSektori, []string{"Oznaka", "Ime sektora"}, true},
+		{csvSektori, []string{"Sektor", "Naziv"}, false},
+		{csvPodrucja, []string{"Sektor", "Broj BP"}, true},
+		{csvPodrucja, []string{"Oznaka", "Ime"}, false},
+		{csvFirme, []string{"Naziv", "Skraćeno"}, true},
+		{csvFirme, []string{"Naziv"}, true},
+		{csvZupanije, []string{"Broj", "Kod"}, false},
+		{csvNaselja, []string{"Naziv", "Broj"}, false},
+	} {
+		redci := []csvRedak{{Broj: 1, Polja: c.zaglavlje}, {Broj: 2, Polja: []string{"1", "x"}}}
+		ostaje, poruka := pripremiRedkeCSV(redci, c.vrsta)
+		if c.prolazi && (poruka != "" || len(ostaje) != 1 || ostaje[0].Broj != 2) {
+			t.Errorf("%s %q: ostaje %v, poruka %q; očekivan samo redak 2", c.vrsta, c.zaglavlje, ostaje, poruka)
+		}
+		if !c.prolazi && (poruka != porukaNejasnoZaglavlje || len(ostaje) != 0) {
+			t.Errorf("%s %q: ostaje %v, poruka %q; očekivano odbijanje", c.vrsta, c.zaglavlje, ostaje, poruka)
+		}
+	}
+}

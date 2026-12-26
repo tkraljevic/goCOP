@@ -125,10 +125,31 @@ func pripremiRedkeCSV(rows []csvRedak, izabrano vrstaCSV) ([]csvRedak, string) {
 		}
 		return rows[1:], ""
 	}
+	if tablice := tablicePoPrvomStupcu(rows[0].Polja); len(tablice) > 0 {
+		if len(tablice) > 1 || tablice[0] != izabrano {
+			return nil, porukaNejasnoZaglavlje
+		}
+		return rows[1:], ""
+	}
 	if poruka := provjeriRedkeBezZaglavlja(rows, izabrano); poruka != "" {
 		return nil, poruka
 	}
 	return rows, ""
+}
+
+const porukaNejasnoZaglavlje = "Zaglavlje datoteke ne odgovara izabranoj tablici. Prepiši ga iz izvezene tablice pa pokušaj ponovno. Ništa nije upisano."
+
+// tablicePoPrvomStupcu daje tablice kojima zaglavlje počinje istim stupcem
+// kao redak row. Služi kad je drugi stupac zaglavlja preimenovan: takav redak
+// nije podatak, pa se ne smije upisati.
+func tablicePoPrvomStupcu(row []string) []vrstaCSV {
+	var out []vrstaCSV
+	for _, v := range sveVrsteCSV {
+		if odgovaraStupcuZaglavlja(cell(row, 0), csvZaglavlje(v)[0], v, 0) {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func provjeriRedkeBezZaglavlja(rows []csvRedak, izabrano vrstaCSV) string {
