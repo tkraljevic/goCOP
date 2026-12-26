@@ -1,9 +1,11 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html/template"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -48,23 +50,26 @@ type MaintenanceKindGroup struct {
 
 // MaintenancePageData su podaci stranice
 type MaintenancePageData struct {
-	CurrentUser   *models.User
-	Permissions   *models.UserPermissions
-	Areas         []models.Area
-	Area          *models.Area
-	Groups        []MaintenanceGroup
-	WaterCount    int
-	Unlinked      int
-	Items         []models.WorkItem
-	InactiveItems int
-	ShowAll       bool
-	CanEdit       bool
-	Candidates    []models.Watercourse // za vezivanje lokacija: sve vode registra
-	Embankments   []models.Structure   // nasipi područja
-	Kinds         []string
-	ImportReport  *ugovor.Report // izvješće uvoza ugovora, prije upisa
-	ImportToken   string         // datoteka koja čeka potvrdu
-	ImportFile    string
+	CurrentUser         *models.User
+	Permissions         *models.UserPermissions
+	Areas               []models.Area
+	Area                *models.Area
+	Groups              []MaintenanceGroup
+	WaterCount          int
+	Unlinked            int
+	Items               []models.WorkItem
+	InactiveItems       int
+	ShowAll             bool
+	CanEdit             bool
+	LokacijeNeprocitane bool                 // popis lokacija nije se dao pročitati
+	StavkeNeprocitane   bool                 // popis stavki radova nije se dao pročitati
+	RegistarNeprocitan  bool                 // popis voda ili nasipa registra nije se dao pročitati
+	Candidates          []models.Watercourse // za vezivanje lokacija: sve vode registra
+	Embankments         []models.Structure   // nasipi područja
+	Kinds               []string
+	ImportReport        *ugovor.Report // izvješće uvoza ugovora, prije upisa
+	ImportToken         string         // datoteka koja čeka potvrdu
+	ImportFile          string
 	// ImportNoveVode je broj novih voda u ugovoru koje upisuje samo uprava
 	// područja ili sektora, a osoba nije uprava
 	ImportNoveVode int
@@ -81,37 +86,65 @@ func (h *MaintenanceHandler) base(r *http.Request) (*models.User, *models.UserPe
 }
 
 // area čita područje iz upita ili obrasca; kad ga nema, uzima prvo u kojem
-// korisnik ima ovlasti, ili prvo uopće
-func (h *MaintenanceHandler) area(r *http.Request, perms *models.UserPermissions) (*models.Area, []models.Area) {
-	areas, _ := h.users.ListAreas("")
+// korisnik ima ovlasti, ili prvo uopće. Grešku čitanja popisa područja ne
+// prešućuje, da se razlikuje od nepostojećeg broja područja.
+func (h *MaintenanceHandler) area(r *http.Request, perms *models.UserPermissions) (*models.Area, []models.Area, error) {
+	areas, err := h.users.ListAreas("")
+	if err != nil {
+		log.Printf("održavanje: popis područja: %v", err)
+		return nil, nil, err
+	}
+	want := zeljenoPodrucjeOdrzavanja(r, perms, areas)
+	for i := range areas {
+		if areas[i].ID == want {
+			return &areas[i], areas, nil
+		}
+	}
+	if len(areas) > 0 && want == 0 {
+		return &areas[0], areas, nil
+	}
+	return nil, areas, nil
+}
+
+func zeljenoPodrucjeOdrzavanja(r *http.Request, perms *models.UserPermissions, areas []models.Area) int {
 	want, _ := strconv.Atoi(r.FormValue("area"))
 	if want == 0 {
 		want, _ = strconv.Atoi(r.PathValue("area"))
 	}
-	if want == 0 && perms != nil {
-		for _, a := range areas {
-			if perms.AdminAreas[a.ID] || perms.RadiUPodrucju(a.ID) || perms.RadiUSektoru(a.SectorID) || perms.AdminSectors[a.SectorID] {
-				want = a.ID
-				break
-			}
+	if want != 0 || perms == nil {
+		return want
+	}
+	for _, a := range areas {
+		if imaOvlastUPodrucju(perms, a) {
+			return a.ID
 		}
 	}
-	for i := range areas {
-		if areas[i].ID == want {
-			return &areas[i], areas
-		}
+	return 0
+}
+
+func imaOvlastUPodrucju(perms *models.UserPermissions, a models.Area) bool {
+	return perms.AdminAreas[a.ID] || perms.RadiUPodrucju(a.ID) || perms.RadiUSektoru(a.SectorID) || perms.AdminSectors[a.SectorID]
+}
+
+func (h *MaintenanceHandler) podrucjeZaRadnju(w http.ResponseWriter, r *http.Request, perms *models.UserPermissions) (*models.Area, bool) {
+	area, _, err := h.area(r, perms)
+	if err != nil {
+		redirectWith(w, r, "/odrzavanje", "error", "Popis branjenih područja trenutačno se ne da pročitati.")
+		return nil, false
 	}
-	if len(areas) > 0 && want == 0 {
-		return &areas[0], areas
+	if area == nil {
+		redirectWith(w, r, "/odrzavanje", "error", "Nepoznato područje")
+		return nil, false
 	}
-	return nil, areas
+	return area, true
 }
 
 // ShowMaintenance prikazuje popis lokacija i stavke radova područja
 func (h *MaintenanceHandler) ShowMaintenance(w http.ResponseWriter, r *http.Request) {
 	data, err := h.pageFor(r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		log.Printf("održavanje: učitavanje stranice: %v", err)
+		http.Error(w, "Stranica održavanja trenutačno nije dostupna.", http.StatusInternalServerError)
 		return
 	}
 	h.render(w, data)
@@ -121,21 +154,42 @@ func (h *MaintenanceHandler) ShowMaintenance(w http.ResponseWriter, r *http.Requ
 func (h *MaintenanceHandler) pageFor(r *http.Request) (MaintenancePageData, error) {
 	ctx := r.Context()
 	u, perms := h.base(r)
-	area, areas := h.area(r, perms)
+	area, areas, err := h.area(r, perms)
 	data := MaintenancePageData{
 		CurrentUser: u, Permissions: perms, Areas: areas, Area: area, Kinds: models.MaintenanceKinds,
 		SuccessMessage: r.URL.Query().Get("success"), ErrorMessage: r.URL.Query().Get("error"),
 		ActiveNav: "maintenance", ViewAsBanner: viewBanner(r), ShowAll: r.URL.Query().Get("sve") == "1",
+	}
+	if err != nil {
+		data.ErrorMessage = spojiPorukuGreske(data.ErrorMessage, "Popis branjenih područja trenutačno se ne da pročitati.")
+		return data, nil
 	}
 	if area == nil {
 		data.ErrorMessage = "Nema branjenog područja s tim brojem."
 		return data, nil
 	}
 	data.CanEdit = h.maintenance.CanEdit(perms, *area)
+	var nedostaje []string
+	if !h.ucitajLokacijeOdrzavanja(ctx, area.ID, &data) {
+		nedostaje = append(nedostaje, "lokacije izvršenja usluga")
+	}
+	if !h.ucitajStavkeOdrzavanja(ctx, area.ID, &data) {
+		nedostaje = append(nedostaje, "stavke radova")
+	}
+	if data.CanEdit {
+		nedostaje = append(nedostaje, h.ucitajRegistarOdrzavanja(ctx, area.ID, &data)...)
+	}
+	sve := data.LokacijeNeprocitane && data.StavkeNeprocitane
+	data.ErrorMessage = spojiPorukuGreske(data.ErrorMessage, porukaNeprocitanih(nedostaje, sve))
+	return data, nil
+}
 
-	waters, err := h.maintenance.ListWaters(ctx, area.ID)
+func (h *MaintenanceHandler) ucitajLokacijeOdrzavanja(ctx context.Context, areaID int, data *MaintenancePageData) bool {
+	waters, err := h.maintenance.ListWaters(ctx, areaID)
 	if err != nil {
-		return data, err
+		log.Printf("održavanje: lokacije područja %d: %v", areaID, err)
+		data.LokacijeNeprocitane = true
+		return false
 	}
 	data.WaterCount = len(waters)
 	data.Groups = groupWaters(waters)
@@ -144,10 +198,15 @@ func (h *MaintenanceHandler) pageFor(r *http.Request) (MaintenancePageData, erro
 			data.Unlinked++
 		}
 	}
+	return true
+}
 
-	items, err := h.maintenance.ListItems(ctx, area.ID, true)
+func (h *MaintenanceHandler) ucitajStavkeOdrzavanja(ctx context.Context, areaID int, data *MaintenancePageData) bool {
+	items, err := h.maintenance.ListItems(ctx, areaID, true)
 	if err != nil {
-		return data, err
+		log.Printf("održavanje: stavke radova područja %d: %v", areaID, err)
+		data.StavkeNeprocitane = true
+		return false
 	}
 	for _, it := range items {
 		if !it.Active {
@@ -157,12 +216,26 @@ func (h *MaintenanceHandler) pageFor(r *http.Request) (MaintenancePageData, erro
 			data.Items = append(data.Items, it)
 		}
 	}
+	return true
+}
 
-	if data.CanEdit {
-		data.Candidates, _ = h.waters.ListWatercourses(ctx, "", "", false)
-		data.Embankments, _ = h.structures.ListMaticne(ctx, "", area.ID, models.StructureKindEmbankment, "") // bez popisa nasipa obrazac i dalje radi
+func (h *MaintenanceHandler) ucitajRegistarOdrzavanja(ctx context.Context, areaID int, data *MaintenancePageData) []string {
+	var nedostaje []string
+	if v, err := h.waters.ListWatercourses(ctx, "", "", false); err == nil {
+		data.Candidates = v
+	} else {
+		log.Printf("održavanje: registar vodotoka: %v", err)
+		data.RegistarNeprocitan = true
+		nedostaje = append(nedostaje, "registar vodotoka")
 	}
-	return data, nil
+	if n, err := h.structures.ListMaticne(ctx, "", areaID, models.StructureKindEmbankment, ""); err == nil {
+		data.Embankments = n
+	} else {
+		log.Printf("održavanje: popis nasipa područja %d: %v", areaID, err)
+		data.RegistarNeprocitan = true
+		nedostaje = append(nedostaje, "popis nasipa")
+	}
+	return nedostaje
 }
 
 // HandleAddWater ručno dodaje lokaciju u popis
@@ -172,9 +245,8 @@ func (h *MaintenanceHandler) HandleAddWater(w http.ResponseWriter, r *http.Reque
 		redirectWith(w, r, "/odrzavanje", "error", "Neispravan zahtjev")
 		return
 	}
-	area, _ := h.area(r, perms)
-	if area == nil {
-		redirectWith(w, r, "/odrzavanje", "error", "Nepoznato područje")
+	area, ok := h.podrucjeZaRadnju(w, r, perms)
+	if !ok {
 		return
 	}
 	m := models.MaintainedWater{
@@ -202,9 +274,8 @@ func (h *MaintenanceHandler) HandleImportUpload(w http.ResponseWriter, r *http.R
 		redirectWith(w, r, "/odrzavanje", "error", "Datoteka nije primljena: "+err.Error())
 		return
 	}
-	area, _ := h.area(r, perms)
-	if area == nil {
-		redirectWith(w, r, "/odrzavanje", "error", "Nepoznato područje")
+	area, ok := h.podrucjeZaRadnju(w, r, perms)
+	if !ok {
 		return
 	}
 	f, hdr, err := r.FormFile("file")
@@ -238,9 +309,8 @@ func (h *MaintenanceHandler) HandleImportWrite(w http.ResponseWriter, r *http.Re
 		redirectWith(w, r, "/odrzavanje", "error", "Neispravan zahtjev")
 		return
 	}
-	area, _ := h.area(r, perms)
-	if area == nil {
-		redirectWith(w, r, "/odrzavanje", "error", "Nepoznato područje")
+	area, ok := h.podrucjeZaRadnju(w, r, perms)
+	if !ok {
 		return
 	}
 	token := r.FormValue("token")
@@ -258,13 +328,13 @@ func (h *MaintenanceHandler) showImport(w http.ResponseWriter, r *http.Request, 
 		redirectWith(w, r, h.back(area)+"#uvoz", "error", "Učitana datoteka više ne čeka; učitaj je ponovno.")
 		return
 	}
-	areas, _ := h.users.ListAreas("")
-	aliases := map[string]string{}
-	for k, vals := range r.Form {
-		if name, ok := strings.CutPrefix(k, "veza:"); ok && len(vals) > 0 && strings.TrimSpace(vals[0]) != "" {
-			aliases[name] = strings.TrimSpace(vals[0])
-		}
+	areas, err := h.users.ListAreas("")
+	if err != nil {
+		log.Printf("održavanje: uvoz ugovora, popis područja: %v", err)
+		redirectWith(w, r, h.back(area)+"#uvoz", "error", "Popis branjenih područja trenutačno se ne da pročitati.")
+		return
 	}
+	aliases := rucneVezeIzObrasca(r)
 	rep, err := h.maintenance.ImportContract(r.Context(), perms, *area, areas, path, aliases, write)
 	var noveVode service.ErrNoveVodeUpisujeUprava
 	if errors.As(err, &noveVode) {
@@ -285,6 +355,16 @@ func (h *MaintenanceHandler) showImport(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	h.prikaziIzvjesceUvoza(w, r, perms, area, rep, token, filename, "")
+}
+
+func rucneVezeIzObrasca(r *http.Request) map[string]string {
+	aliases := map[string]string{}
+	for k, vals := range r.Form {
+		if name, ok := strings.CutPrefix(k, "veza:"); ok && len(vals) > 0 && strings.TrimSpace(vals[0]) != "" {
+			aliases[name] = strings.TrimSpace(vals[0])
+		}
+	}
+	return aliases
 }
 
 // prikaziIzvjesceUvoza prikazuje izvješće uvoza na istoj stranici, s
@@ -359,9 +439,8 @@ func (h *MaintenanceHandler) HandleSaveItem(w http.ResponseWriter, r *http.Reque
 		redirectWith(w, r, "/odrzavanje", "error", "Neispravan zahtjev")
 		return
 	}
-	area, _ := h.area(r, perms)
-	if area == nil {
-		redirectWith(w, r, "/odrzavanje", "error", "Nepoznato područje")
+	area, ok := h.podrucjeZaRadnju(w, r, perms)
+	if !ok {
 		return
 	}
 	sort, _ := strconv.Atoi(r.FormValue("sort_order"))
@@ -387,9 +466,8 @@ func (h *MaintenanceHandler) HandleDeleteItem(w http.ResponseWriter, r *http.Req
 		redirectWith(w, r, "/odrzavanje", "error", "Neispravan zahtjev")
 		return
 	}
-	area, _ := h.area(r, perms)
-	if area == nil {
-		redirectWith(w, r, "/odrzavanje", "error", "Nepoznato područje")
+	area, ok := h.podrucjeZaRadnju(w, r, perms)
+	if !ok {
 		return
 	}
 	if err := h.maintenance.DeleteItem(r.Context(), perms, *area, r.PathValue("id")); err != nil {
@@ -406,9 +484,8 @@ func (h *MaintenanceHandler) HandleLinkWater(w http.ResponseWriter, r *http.Requ
 		redirectWith(w, r, "/odrzavanje", "error", "Neispravan zahtjev")
 		return
 	}
-	area, _ := h.area(r, perms)
-	if area == nil {
-		redirectWith(w, r, "/odrzavanje", "error", "Nepoznato područje")
+	area, ok := h.podrucjeZaRadnju(w, r, perms)
+	if !ok {
 		return
 	}
 	if err := h.maintenance.LinkWater(r.Context(), perms, *area, r.PathValue("id"), r.FormValue("target")); err != nil {
@@ -425,9 +502,8 @@ func (h *MaintenanceHandler) HandleDeleteWater(w http.ResponseWriter, r *http.Re
 		redirectWith(w, r, "/odrzavanje", "error", "Neispravan zahtjev")
 		return
 	}
-	area, _ := h.area(r, perms)
-	if area == nil {
-		redirectWith(w, r, "/odrzavanje", "error", "Nepoznato područje")
+	area, ok := h.podrucjeZaRadnju(w, r, perms)
+	if !ok {
 		return
 	}
 	if err := h.maintenance.DeleteWater(r.Context(), perms, *area, r.PathValue("id")); err != nil {

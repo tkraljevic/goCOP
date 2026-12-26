@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"html/template"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -72,20 +73,32 @@ type LetvaTelemetrije struct {
 
 // TelemetrijaPageData je ono što stranica prikazuje.
 type TelemetrijaPageData struct {
-	CurrentUser    *models.User
-	Permissions    *models.UserPermissions
-	ActiveNav      string
-	Adresa         string
-	Korisnik       string
-	Upisano        time.Time
-	Letve          []LetvaTelemetrije
-	MLetva         string // adresa sustava
-	MLetvaKorisnik string
-	MLetvaUpisano  time.Time
-	Preuzima       bool // čvor preuzima vodostaje s izvora (uloga čvora)
-	SuccessMessage string
-	ErrorMessage   string
+	CurrentUser      *models.User
+	Permissions      *models.UserPermissions
+	ActiveNav        string
+	Adresa           string
+	Korisnik         string
+	Upisano          time.Time
+	HVGreska         bool // račun za HydroView se nije dao pročitati
+	Letve            []LetvaTelemetrije
+	LetveGreska      bool   // popis letava se nije dao pročitati
+	LetveRacunGreska bool   // račun neke letve se nije dao pročitati
+	MLetva           string // adresa sustava
+	MLetvaKorisnik   string
+	MLetvaUpisano    time.Time
+	MLetvaGreska     bool // račun za mobilnu stranicu se nije dao pročitati
+	Preuzima         bool // čvor preuzima vodostaje s izvora (uloga čvora)
+	SuccessMessage   string
+	ErrorMessage     string
 	ViewAsBanner
+}
+
+func (h *TelemetrijaHandler) zapis(format string, args ...any) {
+	if h.zapisnik != nil {
+		h.zapisnik(format, args...)
+		return
+	}
+	log.Printf(format, args...)
 }
 
 // Prikazi ispisuje račun i letve koje se odande čitaju.
@@ -94,60 +107,115 @@ func (h *TelemetrijaHandler) Prikazi(w http.ResponseWriter, r *http.Request) {
 	currUser, _ := ctx.Value(contextKeyUser).(*models.User)
 	perms, _ := ctx.Value(contextKeyPerms).(*models.UserPermissions)
 	data := TelemetrijaPageData{
-		CurrentUser:  currUser,
-		Permissions:  perms,
-		ActiveNav:    "admin",
-		Adresa:       hidroview.ZadanaAdresa,
-		ViewAsBanner: viewBanner(r),
-		Preuzima:     h.preuzima == nil || h.preuzima(),
+		CurrentUser:    currUser,
+		Permissions:    perms,
+		ActiveNav:      "admin",
+		Adresa:         hidroview.ZadanaAdresa,
+		MLetva:         mletva.ZadanaAdresa,
+		ViewAsBanner:   viewBanner(r),
+		Preuzima:       h.preuzima == nil || h.preuzima(),
+		SuccessMessage: r.URL.Query().Get("success"),
+		ErrorMessage:   r.URL.Query().Get("error"),
 	}
-	data.SuccessMessage = r.URL.Query().Get("success")
-	data.ErrorMessage = r.URL.Query().Get("error")
-
-	repo := h.repo()
-	if repo != nil {
-		if racun, err := repo.Racun(ctx, ""); err == nil && racun != nil {
-			data.Korisnik, data.Upisano = racun.Korisnik, racun.UpdatedAt
-		}
-	}
-	data.Letve = h.letve(ctx, repo)
-	data.MLetva = mletva.ZadanaAdresa
-	if sr := h.sustaviRepo(); sr != nil {
-		if racun, err := sr.Racun(ctx, mletva.Podrijetlo); err == nil && racun != nil {
-			data.MLetvaKorisnik, data.MLetvaUpisano = racun.Korisnik, racun.UpdatedAt
-		}
-	}
+	nedostaje, ukupno := h.ucitajStranicu(ctx, &data)
+	data.ErrorMessage = spojiPorukuGreske(data.ErrorMessage, porukaNeprocitanih(nedostaje, ukupno > 0 && len(nedostaje) == ukupno))
 	if err := h.tmpl.ExecuteTemplate(w, "administracija_telemetrija.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
 }
 
+func (h *TelemetrijaHandler) ucitajStranicu(ctx context.Context, data *TelemetrijaPageData) ([]string, int) {
+	var nedostaje []string
+	ukupno := 0
+	repo := h.repo()
+	if repo != nil {
+		ukupno++
+		if !h.ucitajHV(ctx, repo, data) {
+			nedostaje = append(nedostaje, "račun za HydroView")
+		}
+	}
+	if sr := h.sustaviRepo(); sr != nil {
+		ukupno++
+		if !h.ucitajMLetvu(ctx, sr, data) {
+			nedostaje = append(nedostaje, "račun za mobilnu stranicu")
+		}
+	}
+	if h.postaje != nil {
+		ukupno++
+		letve, err := h.letve(ctx, repo)
+		if err != nil {
+			data.LetveGreska = true
+			nedostaje = append(nedostaje, "popis letava")
+		} else {
+			data.Letve = letve
+		}
+	}
+	return nedostaje, ukupno
+}
+
+func (h *TelemetrijaHandler) ucitajHV(ctx context.Context, repo *repository.HidroViewRepository, data *TelemetrijaPageData) bool {
+	racun, err := repo.Racun(ctx, "")
+	if err != nil {
+		h.zapis("telemetrija: čitanje računa za HydroView: %v", err)
+		data.HVGreska = true
+		return false
+	}
+	if racun != nil {
+		data.Korisnik, data.Upisano = racun.Korisnik, racun.UpdatedAt
+	}
+	return true
+}
+
+func (h *TelemetrijaHandler) ucitajMLetvu(ctx context.Context, sr *repository.RacuniSustavaRepository, data *TelemetrijaPageData) bool {
+	racun, err := sr.Racun(ctx, mletva.Podrijetlo)
+	if err != nil {
+		h.zapis("telemetrija: čitanje računa za mobilnu stranicu: %v", err)
+		data.MLetvaGreska = true
+		return false
+	}
+	if racun != nil {
+		data.MLetvaKorisnik, data.MLetvaUpisano = racun.Korisnik, racun.UpdatedAt
+	}
+	return true
+}
+
 // letve su postaje čija javna adresa vodi na telemetriju.
-func (h *TelemetrijaHandler) letve(ctx context.Context, repo *repository.HidroViewRepository) []LetvaTelemetrije {
+func (h *TelemetrijaHandler) letve(ctx context.Context, repo *repository.HidroViewRepository) ([]LetvaTelemetrije, error) {
 	if h.postaje == nil {
-		return nil
+		return nil, nil
 	}
 	sve, err := h.postaje.ListStations(ctx, "", "", "", false)
 	if err != nil {
-		return nil
+		h.zapis("telemetrija: čitanje popisa letava: %v", err)
+		return nil, err
 	}
 	var out []LetvaTelemetrije
 	for _, st := range sve {
 		if !strings.Contains(strings.ToLower(st.JavniURL), "hdv.voda.hr") {
 			continue
 		}
-		l := LetvaTelemetrije{ID: st.ID.String(), Naziv: st.Name, Uvoz: st.JavniUvoz}
-		if h.stanje != nil {
-			l.Dohvat, l.DohvatZnan = h.stanje(l.ID)
-		}
-		if repo != nil {
-			if r, err := repo.Racun(ctx, st.Code); err == nil && r != nil && r.Letva == st.Code {
-				l.Svoj, l.Korisnik = true, r.Korisnik
-			}
-		}
-		out = append(out, l)
+		out = append(out, h.redakLetve(ctx, repo, st))
 	}
-	return out
+	return out, nil
+}
+
+func (h *TelemetrijaHandler) redakLetve(ctx context.Context, repo *repository.HidroViewRepository, st models.Station) LetvaTelemetrije {
+	l := LetvaTelemetrije{ID: st.ID.String(), Naziv: st.Name, Uvoz: st.JavniUvoz}
+	if h.stanje != nil {
+		l.Dohvat, l.DohvatZnan = h.stanje(l.ID)
+	}
+	if repo == nil {
+		return l
+	}
+	r, err := repo.Racun(ctx, st.Code)
+	if err != nil {
+		h.zapis("telemetrija: čitanje računa letve %s: %v", st.Code, err)
+		return l
+	}
+	if r != nil && r.Letva == st.Code {
+		l.Svoj, l.Korisnik = true, r.Korisnik
+	}
+	return l
 }
 
 // Spremi upisuje račun čvora. Prijava se prvo provjeri na samom sustavu:

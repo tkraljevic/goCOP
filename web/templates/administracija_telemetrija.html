@@ -34,10 +34,13 @@
 <section class="adm-kartica" aria-labelledby="tel-hv">
   <div class="tel-glava">
     <h2 id="tel-hv">Geolux HydroView</h2>
-    {{if .Korisnik}}<span class="rac-cip dobro">upisan</span>{{else}}<span class="rac-cip">nije upisan</span>{{end}}
+    {{if .HVGreska}}<span class="rac-cip pozor">nije pročitano</span>{{else if .Korisnik}}<span class="rac-cip dobro">upisan</span>{{else}}<span class="rac-cip">nije upisan</span>{{end}}
   </div>
   <a class="tel-adresa" href="{{.Adresa}}" target="_blank" rel="noopener">{{.Adresa}}</a>
   <p class="uv-opis">Radarske i tlačne letve Hrvatskih voda na Geoluxovom sustavu HydroView. Račun daje Geolux, odnosno Hrvatske vode za taj sustav; nije račun domene.</p>
+  {{if .HVGreska}}
+  <p class="tel-stanje">{{icon "triangle-alert"}}<span>Podaci o računu za HydroView trenutačno se ne daju pročitati, pa spremanje i brisanje nisu ponuđeni.</span></p>
+  {{else}}
   <p class="tel-stanje">{{icon "user"}}<span>{{if .Korisnik}}Upisan je račun <strong>{{.Korisnik}}</strong>, od {{formatDate .Upisano}}.{{else}}Račun još nije upisan, pa letve na tom sustavu ne mogu preuzimati.{{end}}</span></p>
   <form method="post" action="/administracija/telemetrija" class="adm-obrazac">
     <div class="adm-polja dva">
@@ -50,15 +53,19 @@
       <button type="submit" class="btn btn-primary">Spremi račun</button>
     </div>
   </form>
+  {{end}}
 </section>
 
 <section class="adm-kartica" aria-labelledby="tel-ml">
   <div class="tel-glava">
     <h2 id="tel-ml">Mobilna stranica Hrvatskih voda</h2>
-    {{if .MLetvaKorisnik}}<span class="rac-cip dobro">upisan</span>{{else}}<span class="rac-cip">nije upisan</span>{{end}}
+    {{if .MLetvaGreska}}<span class="rac-cip pozor">nije pročitano</span>{{else if .MLetvaKorisnik}}<span class="rac-cip dobro">upisan</span>{{else}}<span class="rac-cip">nije upisan</span>{{end}}
   </div>
   <a class="tel-adresa" href="{{.MLetva}}" target="_blank" rel="noopener">{{.MLetva}}</a>
   <p class="uv-opis">Uz javne i postaje koje javnost ne vidi: istjecanje i preljev hidroelektrana na Dravi, gornja voda i rep akumulacija. Prijava je računom domene, istim kao za e-poštu.</p>
+  {{if .MLetvaGreska}}
+  <p class="tel-stanje">{{icon "triangle-alert"}}<span>Podaci o računu za mobilnu stranicu Hrvatskih voda trenutačno se ne daju pročitati, pa spremanje i brisanje nisu ponuđeni.</span></p>
+  {{else}}
   <p class="tel-stanje">{{icon "user"}}<span>{{if .MLetvaKorisnik}}Upisan je račun <strong>{{.MLetvaKorisnik}}</strong>, od {{formatDate .MLetvaUpisano}}.{{else}}Račun još nije upisan.{{end}}</span></p>
   <form method="post" action="/administracija/telemetrija/mletva" class="adm-obrazac">
     <div class="adm-polja dva">
@@ -72,10 +79,16 @@
       <button type="submit" class="btn btn-primary">Spremi račun</button>
     </div>
   </form>
+  {{end}}
 </section>
 </div>
 
-{{if .Letve}}
+{{if .LetveGreska}}
+<section class="adm-kartica" aria-labelledby="tel-letve">
+  <h2 id="tel-letve">Letve koje se odande čitaju</h2>
+  <p class="tel-stanje">{{icon "triangle-alert"}}<span>Popis letava na telemetriji trenutačno se ne da pročitati.</span></p>
+</section>
+{{else if .Letve}}
 <section class="adm-kartica" aria-labelledby="tel-letve">
   <h2 id="tel-letve">Letve koje se odande čitaju</h2>
   <p class="form-help">Preuzimanje se uključuje u kartici letve.</p>

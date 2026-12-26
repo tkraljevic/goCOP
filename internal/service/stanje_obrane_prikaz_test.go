@@ -81,26 +81,26 @@ func TestStadijDioniceZaIzvjesce(t *testing.T) {
 }
 
 // Zid broji dionice u obrani i najviši stadij iz akata, uz zatečene epizode
-// dionica bez akata
+// dionica bez akata; kad se izvor ne da pročitati, javlja što nedostaje
 func TestObranaSektoraNaZidu(t *testing.T) {
 	z := &ZidService{episodes: soEpizode(t)}
-	if broj, stadij := z.obranaSektora(context.Background(), "P"); broj != 1 || stadij != models.PhasePrep {
-		t.Errorf("samo epizoda: %d %s", broj, stadij)
+	if broj, stadij, ned := z.obranaSektora(context.Background(), "P"); broj != 1 || stadij != models.PhasePrep || len(ned) != 0 {
+		t.Errorf("samo epizoda: %d %s %v", broj, stadij, ned)
 	}
 	z.SetStanjaSektora(func(context.Context, string, time.Time) (map[string]models.StanjeObrane, error) {
 		return map[string]models.StanjeObrane{"P.1.1": stanjeSa(models.PhasePrep, models.PhaseEmergency), "P.1.2": stanjeSa(), "P.1.3": stanjeSa()}, nil
 	})
-	if broj, stadij := z.obranaSektora(context.Background(), "P"); broj != 1 || stadij != models.PhaseEmergency {
-		t.Errorf("iz akata (P.1.3 prekinuta aktom): %d %s", broj, stadij)
+	if broj, stadij, ned := z.obranaSektora(context.Background(), "P"); broj != 1 || stadij != models.PhaseEmergency || len(ned) != 0 {
+		t.Errorf("iz akata (P.1.3 prekinuta aktom): %d %s %v", broj, stadij, ned)
 	}
 	z.SetStanjaSektora(func(context.Context, string, time.Time) (map[string]models.StanjeObrane, error) {
 		return nil, errors.New("akti se ne daju pročitati")
 	})
-	if broj, stadij := z.obranaSektora(context.Background(), "P"); broj != 1 || stadij != models.PhasePrep {
-		t.Errorf("greška akata, epizoda: %d %s", broj, stadij)
+	if broj, stadij, ned := z.obranaSektora(context.Background(), "P"); broj != 1 || stadij != models.PhasePrep || len(ned) != 1 || ned[0] != "akti obrane" {
+		t.Errorf("greška akata, epizoda: %d %s %v", broj, stadij, ned)
 	}
-	if broj, stadij := (&ZidService{}).obranaSektora(context.Background(), "P"); broj != 0 || stadij != models.PhaseNormal {
-		t.Errorf("bez ičega: %d %s", broj, stadij)
+	if broj, stadij, ned := (&ZidService{}).obranaSektora(context.Background(), "P"); broj != 0 || stadij != models.PhaseNormal || len(ned) != 0 {
+		t.Errorf("bez ičega: %d %s %v", broj, stadij, ned)
 	}
 }
 

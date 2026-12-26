@@ -226,26 +226,33 @@ type DBMaintPageData struct {
 	CurrentUser *models.User
 	Permissions *models.UserPermissions
 
-	DBPath            string
-	Prostor           []DatotekaProstora
-	SizeBytes         int64
-	WALBytes          int64
-	Stats             ledger.Stats
-	Channels          []peers.ChannelStat
-	Compactable       int // verzija koje bi sažimanje maknulo uz zadani rok
-	KeepDays          int
-	Spomenika         int           // arhiviranih verzija (spomenika)
-	Neispravnih       int           // verzija u knjizi koje razmjena danas ne bi primila
-	BrisanjePovijesti bool          // prekidač uključen
-	Opcije            models.Opcije // dio „Pohrana”: rok čuvanja fotografija s terena
-	RokNeprocitan     bool          // opcije se nisu dale pročitati, pa Pohrana pokazuje zadani rok
-	UpisaniRok        string        // vraćeni unos roka kad je spremanje odbijeno
-	ImaUpisaniRok     bool
-	Readings          int
-	Journals          int
-	Sessions          int
-	Import            *peers.ImportReport
-	Postavke          *PostavkeStranice // postavke ovog čvora iz gocop.toml; nil za ne-administratora
+	DBPath                string
+	Prostor               []DatotekaProstora
+	SizeBytes             int64
+	WALBytes              int64
+	Stats                 ledger.Stats
+	Channels              []peers.ChannelStat
+	Compactable           int // verzija koje bi sažimanje maknulo uz zadani rok
+	KeepDays              int
+	Spomenika             int           // arhiviranih verzija (spomenika)
+	Neispravnih           int           // verzija u knjizi koje razmjena danas ne bi primila
+	BrisanjePovijesti     bool          // prekidač uključen
+	Opcije                models.Opcije // dio „Pohrana”: rok čuvanja fotografija s terena
+	RokNeprocitan         bool          // opcije se nisu dale pročitati, pa Pohrana pokazuje zadani rok
+	UpisaniRok            string        // vraćeni unos roka kad je spremanje odbijeno
+	ImaUpisaniRok         bool
+	Readings              int
+	Journals              int
+	Sessions              int
+	VelicinaNeprocitana   bool // datoteka baze nije se dala pročitati (os.Stat)
+	StatsNeprocitani      bool // stanje knjige verzija nije pročitano
+	KanaliNeprocitani     bool // popis kanala nije pročitan
+	SazimanjeNeprocitano  bool // broj verzija za sažimanje nije pročitan
+	SpomeniciNeprocitani  bool // broj spomenika nije pročitan
+	NeispravniNeprocitani bool // provjera neispravnih zapisa nije pročitana
+	BrojkeNeprocitane     bool // broj očitanja, dnevnika ili sesija nije pročitan
+	Import                *peers.ImportReport
+	Postavke              *PostavkeStranice // postavke ovog čvora iz gocop.toml; nil za ne-administratora
 
 	SuccessMessage string
 	ErrorMessage   string
@@ -281,38 +288,118 @@ func (h *DBMaintHandler) ShowMaintenance(w http.ResponseWriter, r *http.Request)
 	ctx := r.Context()
 	data := h.pageData(r)
 	data.BrisanjePovijesti = h.brisanjePovijesti(ctx)
-	if data.BrisanjePovijesti {
-		data.Spomenika, _ = h.rec.SpomeniciZaBrisanje(ctx) // bez broja je gumb isključen
-	}
-	if days, _ := strconv.Atoi(r.URL.Query().Get("days")); days > 0 || (days == 0 && r.URL.Query().Get("days") == "0" && data.BrisanjePovijesti) {
+	if days, ok := rokSazimanjaIzUpita(r, data.BrisanjePovijesti); ok {
 		data.KeepDays = days
 	}
 	data.DBPath = h.dbPath()
 	data.Postavke = h.postavkeCvora.za(r, "/administracija/baza")
-	if fi, err := os.Stat(data.DBPath); err == nil {
-		data.SizeBytes = fi.Size()
-	}
-	if fi, err := os.Stat(data.DBPath + "-wal"); err == nil {
-		data.WALBytes = fi.Size()
-	}
 	data.Prostor = prostorDatoteka(data.DBPath, h.arhiva())
-	data.Neispravnih, _, _ = h.rec.NeispravneUKnjizi(ctx, time.Now(), 0) // bez broja se gumb za čišćenje ne pokaže
-	if st, err := h.rec.Stats(ctx); err == nil {
-		data.Stats = st
-	} else {
-		data.ErrorMessage = err.Error()
-	}
-	data.Channels, _ = h.peers.Channels(ctx)
-	data.Compactable, _ = repository.ZaSazimanje(ctx, h.rec, time.Now().AddDate(0, 0, -data.KeepDays))
-	if db := h.db(); db != nil {
-		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readings`).Scan(&data.Readings)
-		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM journals`).Scan(&data.Journals)
-		_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions`).Scan(&data.Sessions)
-	}
+
+	var nedostaje []string
+	nedostaje = append(nedostaje, ucitajVelicinuBaze(&data)...)
+	nedostaje = append(nedostaje, h.ucitajKnjiguBaze(ctx, &data)...)
+	nedostaje = append(nedostaje, h.ucitajKanaleIBrojkeBaze(ctx, &data)...)
+	sve := data.StatsNeprocitani && data.KanaliNeprocitani && data.BrojkeNeprocitane
+	data.ErrorMessage = spojiPorukuGreske(data.ErrorMessage, porukaNeprocitanih(nedostaje, sve))
 
 	if err := h.tmpl.ExecuteTemplate(w, "baza.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+func rokSazimanjaIzUpita(r *http.Request, brisanje bool) (int, bool) {
+	s := r.URL.Query().Get("days")
+	days, err := strconv.Atoi(s)
+	if err != nil {
+		return 0, false
+	}
+	if days > 0 || (days == 0 && s == "0" && brisanje) {
+		return days, true
+	}
+	return 0, false
+}
+
+func ucitajVelicinuBaze(data *DBMaintPageData) []string {
+	var nedostaje []string
+	if data.DBPath != "" {
+		if fi, err := os.Stat(data.DBPath); err == nil {
+			data.SizeBytes = fi.Size()
+		} else if !os.IsNotExist(err) {
+			log.Printf("Održavanje baze: veličina datoteke baze: %v", err)
+			data.VelicinaNeprocitana = true
+			nedostaje = append(nedostaje, "veličina datoteke baze")
+		}
+		if fi, err := os.Stat(data.DBPath + "-wal"); err == nil {
+			data.WALBytes = fi.Size()
+		} else if !os.IsNotExist(err) {
+			log.Printf("Održavanje baze: veličina WAL datoteke: %v", err)
+		}
+	}
+	return nedostaje
+}
+
+func (h *DBMaintHandler) ucitajKnjiguBaze(ctx context.Context, data *DBMaintPageData) []string {
+	var nedostaje []string
+	if st, err := h.rec.Stats(ctx); err == nil {
+		data.Stats = st
+	} else {
+		log.Printf("Održavanje baze: stanje povijesti izmjena: %v", err)
+		data.StatsNeprocitani = true
+		nedostaje = append(nedostaje, "stanje povijesti izmjena")
+	}
+	if n, _, err := h.rec.NeispravneUKnjizi(ctx, time.Now(), 0); err == nil {
+		data.Neispravnih = n
+	} else {
+		log.Printf("Održavanje baze: provjera neispravnih zapisa: %v", err)
+		data.NeispravniNeprocitani = true
+		nedostaje = append(nedostaje, "provjera neispravnih zapisa")
+	}
+	if n, err := repository.ZaSazimanje(ctx, h.rec, time.Now().AddDate(0, 0, -data.KeepDays)); err == nil {
+		data.Compactable = n
+	} else {
+		log.Printf("Održavanje baze: broj verzija za sažimanje: %v", err)
+		data.SazimanjeNeprocitano = true
+		nedostaje = append(nedostaje, "broj verzija za sažimanje")
+	}
+	if data.BrisanjePovijesti {
+		if n, err := h.rec.SpomeniciZaBrisanje(ctx); err == nil {
+			data.Spomenika = n
+		} else {
+			log.Printf("Održavanje baze: broj spomenika: %v", err)
+			data.SpomeniciNeprocitani = true
+			nedostaje = append(nedostaje, "broj spomenika")
+		}
+	}
+	return nedostaje
+}
+
+func (h *DBMaintHandler) ucitajKanaleIBrojkeBaze(ctx context.Context, data *DBMaintPageData) []string {
+	var nedostaje []string
+	if ch, err := h.peers.Channels(ctx); err == nil {
+		data.Channels = ch
+	} else {
+		log.Printf("Održavanje baze: popis kanala: %v", err)
+		data.KanaliNeprocitani = true
+		nedostaje = append(nedostaje, "kanali na računalu")
+	}
+	if db := h.db(); db != nil {
+		okR := brojRedakaBaze(ctx, db, `SELECT COUNT(*) FROM readings`, "očitanja", &data.Readings)
+		okJ := brojRedakaBaze(ctx, db, `SELECT COUNT(*) FROM journals`, "dnevnici", &data.Journals)
+		okS := brojRedakaBaze(ctx, db, `SELECT COUNT(*) FROM sessions`, "sesije", &data.Sessions)
+		if !okR || !okJ || !okS {
+			data.BrojkeNeprocitane = true
+			nedostaje = append(nedostaje, "broj zapisa u bazi")
+		}
+	}
+	return nedostaje
+}
+
+func brojRedakaBaze(ctx context.Context, db *sql.DB, upit, naziv string, dst *int) bool {
+	if err := db.QueryRowContext(ctx, upit).Scan(dst); err != nil {
+		log.Printf("Održavanje baze: broj redaka (%s): %v", naziv, err)
+		return false
+	}
+	return true
 }
 
 // HandleCompact sažima knjigu: ostaju zadnje verzije i spomenici

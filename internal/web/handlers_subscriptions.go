@@ -91,6 +91,9 @@ type SubscriptionsPageData struct {
 	// Zabrana kaže zašto osoba pretplate i brisanje samo gleda; prazno
 	// kad ih smije mijenjati, pa stranica pokazuje obrasce
 	Zabrana            string
+	PravilaNeprocitana bool   // popis pravila nije se dao pročitati
+	KanaliNeprocitani  bool   // tablica kanala na računalu nije se dala pročitati
+	UstrojNeprocitan   bool   // popis sektora ili područja nije se dao pročitati
 	PreuzimanjePrije   string // poruka o dodanom pravilu prije poveznice na Stanje razmjene
 	PreuzimanjePoslije string // ostatak poruke poslije poveznice na Stanje razmjene
 	SuccessMessage     string
@@ -108,29 +111,62 @@ func (h *SubscriptionsHandler) ShowSubscriptions(w http.ResponseWriter, r *http.
 	data := SubscriptionsPageData{
 		CurrentUser: currUser, Permissions: perms, All: h.peers.WantsAll(), Cvor: opisCvora(h.peers.Node()),
 		ThisYear: godina, OdGodine: godina - 1,
-		SuccessMessage: r.URL.Query().Get("success"), ErrorMessage: r.URL.Query().Get("error"),
+		PovijestMjeseci: repository.MjeseciPovijestiOcitanja(),
+		SuccessMessage:  r.URL.Query().Get("success"), ErrorMessage: r.URL.Query().Get("error"),
 		ActiveNav: "profile", ViewAsBanner: viewBanner(r),
 	}
 	if perms != nil && perms.IsGlobalAdmin { // administrator dolazi iz Administracije
 		data.ActiveNav = "admin"
 	}
-	data.Rules, _ = h.pravila(ctx) // bez pravila stranica pokaže prazan popis, kao i prije
-	data.PovijestMjeseci = repository.MjeseciPovijestiOcitanja()
-	if ch, err := h.kanaliStranice(r, data.PovijestMjeseci); err == nil {
-		data.Channels = ch
-	} else {
-		log.Printf("Stranica pretplata: tablica kanala nije složena: %v", err)
-		data.ErrorMessage = porukaTabliceKanala
-	}
-	data.Sectors, _ = h.org.ListSectors(ctx)
-	data.Areas, _ = h.org.ListAreas(ctx, "")
-	data.Predlog = predlogPretplate(currUser, data.Rules, data.ThisYear)
+	h.ucitajPodatkePretplata(r, currUser, &data)
 	data.Postavke = h.postavkeCvora.za(r, "/pretplate")
 	data.Zabrana = zabranaPracenja(r)
 	postaviPorukuPreuzimanja(r, &data)
 	if err := h.tmpl.ExecuteTemplate(w, "pretplate.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+func (h *SubscriptionsHandler) ucitajPodatkePretplata(r *http.Request, currUser *models.User, data *SubscriptionsPageData) {
+	ctx := r.Context()
+	var nedostaje []string
+	if rules, err := h.pravila(ctx); err == nil {
+		data.Rules = rules
+		data.Predlog = predlogPretplate(currUser, data.Rules, data.ThisYear)
+	} else {
+		log.Printf("Stranica pretplata: popis pravila nije pročitan: %v", err)
+		data.PravilaNeprocitana = true
+		nedostaje = append(nedostaje, "popis pretplata")
+	}
+	if ch, err := h.kanaliStranice(r, data.PovijestMjeseci); err == nil {
+		data.Channels = ch
+	} else {
+		log.Printf("Stranica pretplata: tablica kanala nije složena: %v", err)
+		data.KanaliNeprocitani = true
+		data.ErrorMessage = spojiPorukuGreske(data.ErrorMessage, porukaTabliceKanala)
+	}
+	nedostaje = append(nedostaje, h.ucitajUstrojPretplata(ctx, data)...)
+	sve := data.PravilaNeprocitana && data.KanaliNeprocitani && data.UstrojNeprocitan
+	data.ErrorMessage = spojiPorukuGreske(data.ErrorMessage, porukaNeprocitanih(nedostaje, sve))
+}
+
+func (h *SubscriptionsHandler) ucitajUstrojPretplata(ctx context.Context, data *SubscriptionsPageData) []string {
+	var nedostaje []string
+	if sectors, err := h.org.ListSectors(ctx); err == nil {
+		data.Sectors = sectors
+	} else {
+		log.Printf("Stranica pretplata: popis sektora nije pročitan: %v", err)
+		data.UstrojNeprocitan = true
+		nedostaje = append(nedostaje, "popis sektora")
+	}
+	if areas, err := h.org.ListAreas(ctx, ""); err == nil {
+		data.Areas = areas
+	} else {
+		log.Printf("Stranica pretplata: popis područja nije pročitan: %v", err)
+		data.UstrojNeprocitan = true
+		nedostaje = append(nedostaje, "popis područja")
+	}
+	return nedostaje
 }
 
 // opisCvora je ime ovog računala za vrh stranice: naziv i ime u mreži
