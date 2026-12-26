@@ -506,16 +506,28 @@ func (o Sirotan) redakIspisa() string {
 }
 
 // bezDatoteke vraća nizove, snimke korita i krivulje protoka koji stoje u
-// arhivi bez datoteke u stablu. Snimke i krivulje idu na isti popis, jer i njih
-// miče čovjek, a ne gradnja.
+// arhivi bez datoteke u stablu, a pritom briše ispravljene nizove bez
+// datoteke (za slaganje arhive). Snimke i krivulje idu na isti popis, jer i
+// njih miče čovjek, a ne gradnja.
 func bezDatoteke(db *sql.DB, koren string, nizovi map[string]*niz, samo string,
 	nedostupni map[string]bool) ([]Sirotan, error) {
+	return bezDatotekeUz(db, koren, nizovi, samo, nedostupni, true)
+}
+
+// bezDatotekeUz traži sirotane u arhivi; kad je brisiIspravljene laž (samo
+// pregled), ispravljene nizove bez datoteke preskače bez pisanja u bazu.
+func bezDatotekeUz(db *sql.DB, koren string, nizovi map[string]*niz, samo string,
+	nedostupni map[string]bool, brisiIspravljene bool) ([]Sirotan, error) {
 	out, err := nadiSirotane(db, nizovi, samo, nedostupni)
 	if err != nil {
 		return nil, err
 	}
-	if out, err = makniIspravljeneBezDatoteke(db, out); err != nil {
-		return nil, err
+	if brisiIspravljene {
+		if out, err = makniIspravljeneBezDatoteke(db, out); err != nil {
+			return nil, err
+		}
+	} else {
+		out = bezIspravljenihSirotana(out)
 	}
 	snimke, err := snimkeBezDatoteke(db, koren, samo)
 	if err != nil {
@@ -2557,7 +2569,7 @@ func Sirotani(db *sql.DB, koren string) ([]Sirotan, error) {
 			}
 		}
 	}
-	return bezDatoteke(db, koren, nizovi, "", nedostupni)
+	return bezDatotekeUz(db, koren, nizovi, "", nedostupni, false)
 }
 
 // MakniKrivulje briše iz arhive krivulje protoka letve kojoj datoteke krivulja

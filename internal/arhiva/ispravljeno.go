@@ -159,6 +159,24 @@ func makniDatotekeNiza(mapa, letva, izvor, velicina, vrsta string) error {
 	return greske
 }
 
+// jeIspravljeniNiz javlja je li sirotan ispravljeni niz (-ispravljeno), a ne
+// snimka ili krivulja.
+func jeIspravljeniNiz(o Sirotan) bool {
+	return JeIspravljeno(o.Izvor) && !o.Snimka && !o.Krivulje
+}
+
+// bezIspravljenihSirotana preskače ispravljene nizove bez datoteke bez
+// diranja baze; briše ih tek slaganje arhive (makniIspravljeneBezDatoteke).
+func bezIspravljenihSirotana(sirotani []Sirotan) []Sirotan {
+	out := sirotani[:0]
+	for _, o := range sirotani {
+		if !jeIspravljeniNiz(o) {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
 // makniIspravljeneBezDatoteke briše iz arhive ispravljene nizove kojima je
 // datoteka nestala iz stabla, a sirotane ostale vraća. Takav niz nastaje samo
 // ulaganjem uz izvorni niz iste letve, pa s datotekom i nestaje: ispravak mu
@@ -166,7 +184,7 @@ func makniDatotekeNiza(mapa, letva, izvor, velicina, vrsta string) error {
 func makniIspravljeneBezDatoteke(db Izvrsitelj, sirotani []Sirotan) ([]Sirotan, error) {
 	out := sirotani[:0]
 	for _, o := range sirotani {
-		if !JeIspravljeno(o.Izvor) || o.Snimka || o.Krivulje {
+		if !jeIspravljeniNiz(o) {
 			out = append(out, o)
 			continue
 		}
