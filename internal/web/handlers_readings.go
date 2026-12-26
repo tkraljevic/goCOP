@@ -1067,14 +1067,8 @@ func (h *ReadingsHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().In(models.Zagreb)
 	rd := &models.Reading{MeasuredAt: now, Source: models.ReadingSourceManual}
 	if idStr := r.PathValue("id"); idStr != "" {
-		id, err := uuid.Parse(idStr)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		existing, err := h.readingService.Get(ctx, id)
-		if err != nil || existing == nil {
-			http.NotFound(w, r)
+		existing, ok := h.ucitajOcitanje(w, r, idStr)
+		if !ok {
 			return
 		}
 		if !h.readingService.CanEdit(ctx, perms, existing) {

@@ -587,15 +587,25 @@ func prvaOtvorena(oznake []models.KvarUredjaja) *models.KvarUredjaja {
 	return prva
 }
 
+const porukaOznakaKvaraNeCita = "Oznaka kvara trenutačno se ne da pročitati. Pokušaj ponovno."
+
 // oznakaLetve provjerava da oznaka iz adrese postoji i pripada letvi iz
-// adrese, i vraća je; ok je false kad nije, a odgovor je tada već poslan.
+// adrese, i vraća je; ok je false kad nije ili kad se ne da pročitati, a
+// odgovor je tada već poslan.
 func (h *ReadingsHandler) oznakaLetve(w http.ResponseWriter, r *http.Request) (*models.Station, *models.KvarUredjaja, string, bool) {
 	st, back, ok := h.letvaOznake(w, r, false)
 	if !ok {
 		return nil, nil, "", false
 	}
 	k, err := h.repoOznaka().Kvar(r.Context(), r.PathValue("kvar"))
-	if err != nil || k == nil || k.Letva != st.Code {
+	if err != nil {
+		if !errors.Is(err, context.Canceled) {
+			log.Printf("čitanje oznake kvara (%s/%s): %v", st.Code, r.PathValue("kvar"), err)
+		}
+		redirectWith(w, r, back, "error", porukaOznakaKvaraNeCita)
+		return nil, nil, "", false
+	}
+	if k == nil || k.Letva != st.Code {
 		h.zaboraviStanje(st.Code) // okvir sa zastarjelom oznakom ne smije ostati
 		redirectWith(w, r, back, "error", "Oznaka kvara nije pronađena; možda ju je netko u međuvremenu obrisao.")
 		return nil, nil, "", false
