@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"log"
 	"math"
 	"slices"
 	"strings"
@@ -387,9 +388,21 @@ func recenicaMadjara(sve map[string][]postajaSazetka) string {
 
 // recenicaKise opisuje kišu po slivovima jednom rečenicom
 func recenicaKise(stanja []prognoza.StanjeSliva, err error) string {
-	if err != nil || stanja == nil {
+	if err != nil {
+		log.Printf("sažetak prognoze: kiša po slivovima: %v", err)
+		return "Jača kiša na slivovima se ne može ocijeniti: podaci o kiši trenutačno nisu dostupni."
+	}
+	if stanja == nil {
 		return ""
 	}
+	o := ocjeniStanjaKise(stanja)
+	if o.ocijenjeno == 0 {
+		return o.neocijenjeno("Jača kiša na slivovima se ne može ocijeniti")
+	}
+	return spojiNapomenuKise(opisJaceKiseSlivova(stanja), o.napomena())
+}
+
+func opisJaceKiseSlivova(stanja []prognoza.StanjeSliva) string {
 	var u []string
 	for _, st := range stanja {
 		if st.Razina == 0 {

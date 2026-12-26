@@ -102,7 +102,12 @@ func TestKarticaJacihOborina(t *testing.T) {
 	if g := karticaJacihOborina(kisaSlivovaPodaci{Greska: "nema"}, sadNaslovne); g.Prazno == nil || g.Prazno.Vrsta != PraznoNedostupno || g.Prazno.Tekst != "nema" {
 		t.Errorf("greška: %+v", g)
 	}
-	if m := karticaJacihOborina(kisaSlivovaPodaci{}, sadNaslovne); m.Prazno == nil || m.Prazno.Vrsta != PraznoGotovo {
+	if m := karticaJacihOborina(kisaSlivovaPodaci{}, sadNaslovne); m.Prazno == nil || m.Prazno.Vrsta != PraznoNedostupno {
+		t.Errorf("bez podataka: %+v", m)
+	}
+	mirno := kisaSlivovaPodaci{Slivovi: []SlivUKisi{{StanjeSliva: prognoza.StanjeSliva{Sliv: "A", Ima: true,
+		Pragovi: prognoza.PragoviKise{Dan1: [3]float64{30, 50, 80}, Dan3: [3]float64{50, 80, 120}, Godina: 30}}}}}
+	if m := karticaJacihOborina(mirno, sadNaslovne); m.Prazno == nil || m.Prazno.Vrsta != PraznoGotovo {
 		t.Errorf("mirno: %+v", m)
 	}
 }

@@ -335,13 +335,12 @@ func karticaJacihOborina(p kisaSlivovaPodaci, sad time.Time) KarticaNaslovne {
 	for _, s := range samoDolazi(p.Slivovi) {
 		k.Redovi = append(k.Redovi, redakKarticeKise(s, prognoza.NapomenaDolazi72(s.StanjeSliva), false))
 	}
-	switch {
-	case len(k.Redovi) > 0:
+	ocjena := ocjeniSlivove(p.Slivovi)
+	if len(k.Redovi) > 0 {
 		k.Tijelo, k.Podaci = "kisa", kisaNaslovne(p, slivovi, sad)
-	case p.Greska != "":
-		k.Prazno = &PraznaKartica{Vrsta: PraznoNedostupno, Tekst: p.Greska}
-	default:
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Nema jače kiše."}
+		k.Napomena = ocjena.napomena()
+	} else {
+		k.Prazno = praznaKarticaKise(p, ocjena)
 	}
 	return k
 }
