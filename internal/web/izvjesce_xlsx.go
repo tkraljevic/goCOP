@@ -247,6 +247,7 @@ func (x listLetve) historijat(iz IzvjesceLetve) {
 		}
 		x.tablica([]string{"Veličina", "Korak", "Razdoblje", "Zapisa", "Izvori"}, rows)
 	}
+	x.ogradeUzNizove(iz)
 	if len(iz.Krivulje) > 0 {
 		x.naslov("Krivulje protoka")
 		var rows [][]string
@@ -287,6 +288,56 @@ func (x listLetve) historijat(iz IzvjesceLetve) {
 		}
 		x.tablica([]string{"Dionica", "Od", "Do", "Dana", "Vrh", "Najviši stadij"}, rows)
 	}
+}
+
+// ogradeUzNizove ispisuje izdavačeve i vlastite ograde uz izvorne nizove
+// istim redom i riječima kao stranica historijata; bez ograda tablice nema.
+// Tekst ide kroz tablica/xlsxw.T kao inlineStr, pa vodeći =, +, - ili @
+// u Excelu ostaju običan tekst.
+func (x listLetve) ogradeUzNizove(iz IzvjesceLetve) {
+	var rows [][]string
+	for _, n := range iz.Nizovi {
+		if t := strings.TrimSpace(n.Napomena); t != "" {
+			rows = append(rows, []string{
+				models.NazivVelicine(n.Velicina), models.NazivIzvora(n.Izvor),
+				datumXLSX(n.Od) + " – " + datumXLSX(n.Do), t + " (iz izdanja)",
+			})
+		}
+		for _, o := range iz.Station.OgradeNiza {
+			if !o.VrijediZa(n.Izvor, n.Velicina) {
+				continue
+			}
+			rows = append(rows, []string{
+				models.NazivVelicine(n.Velicina), models.NazivIzvora(n.Izvor),
+				razdobljeOgradeXLSX(n, o), tekstOgradeXLSX(o),
+			})
+		}
+	}
+	if len(rows) == 0 {
+		return
+	}
+	x.naslov("Ograde uz nizove")
+	x.tablica([]string{"Veličina", "Izvor", "Razdoblje", "Što treba znati"}, rows)
+}
+
+func razdobljeOgradeXLSX(n models.HidroNiz, o models.OgradaNiza) string {
+	switch {
+	case o.Od != "" && o.Do != "":
+		return datumXLSX(o.Od) + " – " + datumXLSX(o.Do)
+	case o.Od != "":
+		return "od " + datumXLSX(o.Od)
+	case o.Do != "":
+		return "do " + datumXLSX(o.Do)
+	default:
+		return datumXLSX(n.Od) + " – " + datumXLSX(n.Do)
+	}
+}
+
+func tekstOgradeXLSX(o models.OgradaNiza) string {
+	if r := o.Raspon(); r != "" {
+		return r + ": " + o.Tekst
+	}
+	return o.Tekst
 }
 
 // tablicaValova daje zaglavlje i retke tablice najviših valova: početak i
