@@ -64,15 +64,18 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
   i pokaže nov tekst. Isto vrijedi i kad učitavaš sken.
 - **Izvješća dionice i sektora.** Kad isto izvješće u isto vrijeme uređuju dvije
   osobe, drugo spremanje više ne prepiše prvo. Program pokaže u čemu se razlikuju,
-  a tvoj unos ostane u obrascu.
+  a tvoj unos ostane u obrascu. Ostane i kad je izvješće u međuvremenu predano ili
+  obrisano.
 - **Letva maknuta s dionice.** Ostaje maknuta i kad njezin redak stoji u Planu.
-  Prije se vraćala pri svakom spremanju dionice i pokretanju programa.
+  Prije se vraćala pri svakom spremanju dionice i pokretanju programa. Letvu koju
+  si u registar upisao poslije dionice dodaj gumbom „Dodaj letvu”.
 - **Ponovni uvoz ugovora.** Veza lokacije na vodu ili nasip koju je netko već
   postavio ostaje. Pregled pokaže gdje bi uvoz izabrao drukčije.
 - **Koordinate područja.** Traženje koordinata mijenja samo koordinate, pa ne
   poništi ono što je netko upisao dok je traženje trajalo.
 - **Starija očitanja.** Kad arhiva vodostaja nije otvorena, stranica letve i Excel
   kažu da starija očitanja nedostaju. Dnevnik u tom slučaju ne uzima stariji broj.
+  Skupni unos i ispravci iz datoteke i dalje rade za novija očitanja.
 - **Održavanje baze.** „Sažmi” odbija krivo upisan broj dana. Prije je tada uzimao
   90 dana.
 - **Upis i popis očitanja u Pomoći.** Koraci pokazuju gumbe kakvi su u programu, a
