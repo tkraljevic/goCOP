@@ -53,6 +53,7 @@ func (r *OrgRepository) ListContractors(ctx context.Context) ([]models.Contracto
 			out[i].Assignments = append(out[i].Assignments, a)
 		}
 	}
+	sloziHrvatski(out, func(c models.Contractor) string { return c.Name })
 	return out, nil
 }
 

@@ -105,8 +105,8 @@ func (r *WatercourseRepository) ListWatercourses(ctx context.Context, search, ca
 	var args []any
 
 	if term := strings.TrimSpace(search); term != "" {
-		query += ` AND (w.name LIKE ? OR w.official_name LIKE ?)`
-		like := "%" + term + "%"
+		query += ` AND (mala_slova(w.name) LIKE ? OR mala_slova(w.official_name) LIKE ?)`
+		like := uzorakPretrage(term)
 		args = append(args, like, like)
 	}
 	if cat := strings.TrimSpace(category); cat != "" {
@@ -136,6 +136,7 @@ func (r *WatercourseRepository) ListWatercourses(ctx context.Context, search, ca
 		}
 		waters = append(waters, w)
 	}
+	sloziHrvatski(waters, func(w models.Watercourse) string { return w.Name })
 	return waters, rows.Err()
 }
 

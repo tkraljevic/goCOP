@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -175,8 +174,8 @@ func (r *StationRepository) ListStations(ctx context.Context, search, watercours
 	var args []any
 
 	if term := strings.TrimSpace(search); term != "" {
-		query += ` AND (s.name LIKE ? OR s.code LIKE ? OR s.source_name LIKE ?)`
-		like := "%" + term + "%"
+		query += ` AND (mala_slova(s.name) LIKE ? OR mala_slova(s.code) LIKE ? OR mala_slova(s.source_name) LIKE ?)`
+		like := uzorakPretrage(term)
 		args = append(args, like, like, like)
 	}
 	if wc := strings.TrimSpace(watercourse); wc != "" {
@@ -213,6 +212,7 @@ func (r *StationRepository) ListStations(ctx context.Context, search, watercours
 	if err := r.attachSectionCodes(ctx, stations); err != nil {
 		return nil, err
 	}
+	sloziHrvatski(stations, func(s models.Station) string { return s.Name })
 
 	return stations, nil
 }
@@ -340,6 +340,7 @@ func (r *StationRepository) GetStationsForSection(ctx context.Context, sectionCo
 		}
 		stations = append(stations, st)
 	}
+	sloziHrvatski(stations, func(s models.Station) string { return s.Name })
 	return stations, rows.Err()
 }
 
@@ -660,6 +661,7 @@ func (r *StationRepository) ListWatercourses(ctx context.Context) ([]string, err
 		}
 		list = append(list, wc)
 	}
+	sloziHrvatski(list, func(s string) string { return s })
 	return list, rows.Err()
 }
 
@@ -699,7 +701,7 @@ func (r *StationRepository) ListCountries(ctx context.Context) ([]string, error)
 			others = append(others, c)
 		}
 	}
-	sort.Strings(others)
+	sloziHrvatski(others, func(s string) string { return s })
 
 	var list []string
 	if hasHR {

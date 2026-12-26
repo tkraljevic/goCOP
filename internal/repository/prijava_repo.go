@@ -433,8 +433,8 @@ func (r *PrijavaRepository) List(ctx context.Context, f FiltarPrijava) ([]models
 		args = append(args, fmt.Sprint(f.Godina))
 	}
 	if t := strings.TrimSpace(f.Trazi); t != "" {
-		q += ` AND (naslov LIKE ? OR opis LIKE ? OR podaci LIKE ?)`
-		like := "%" + t + "%"
+		q += ` AND (mala_slova(naslov) LIKE ? OR mala_slova(opis) LIKE ? OR mala_slova(podaci) LIKE ?)`
+		like := uzorakPretrage(t)
 		args = append(args, like, like, like)
 	}
 	q += ` ORDER BY datum DESC, created_at DESC`
