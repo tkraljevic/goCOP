@@ -3,6 +3,7 @@ package service
 import (
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"testing"
 	"time"
 
@@ -11,8 +12,10 @@ import (
 
 // Bez kvara izvješće u 07:00 i list dnevnika biraju isto očitanje kao
 // program prije provjere kvara (999fa763), znak po znak, i kad je provjera
-// spojena a kvara nema. Nizovi su slučajni, sa stalnim sjemenom; vremena,
-// izvori i brojevi su izmišljeni.
+// spojena a kvara nema. Jedina je razlika kad su dva očitanja jednako dobra
+// po vremenu: prije je odlučivao red iz baze, a sad ručno ide prvo
+// (rucnoPrvo). Nizovi su slučajni, sa stalnim sjemenom; vremena, izvori i
+// brojevi su izmišljeni.
 func TestBezKvaraIsteVrijednostiKaoPrije(t *testing.T) {
 	g := rand.New(rand.NewPCG(23, 12))
 	sedam := uSat(7, 0)
@@ -39,7 +42,7 @@ func TestBezKvaraIsteVrijednostiKaoPrije(t *testing.T) {
 	for n := range 3000 {
 		rds := niz(uSat(5, 0), 4*time.Hour+time.Minute)
 		staro := models.VodostajUIzvjescu{Sat: "07:00", Jedinica: "cm"}
-		staroU7(&staro, rds, sedam)
+		staroU7(&staro, rucnoPrvo(rds), sedam)
 		for _, k := range bez {
 			v := models.VodostajUIzvjescu{Sat: "07:00", Jedinica: "cm"}
 			vodostajU7(&v, rds, sedam, k)
@@ -48,13 +51,30 @@ func TestBezKvaraIsteVrijednostiKaoPrije(t *testing.T) {
 			}
 		}
 		rds = niz(danKvara.Add(-50*time.Hour), 80*time.Hour)
-		prije := staraLetva(ravnica, rds, pocetak, kraj)
+		prije := staraLetva(ravnica, rucnoPrvo(rds), pocetak, kraj)
 		for _, k := range bez {
 			if r := vodostajLetve(ravnica, rds, pocetak, kraj, k); fmt.Sprint(r) != fmt.Sprint(prije) {
 				t.Fatalf("niz %d, list (provjera %v): %q, prije %q\n%s", n, k.provjereno, r, prije, opisNiza(rds))
 			}
 		}
 	}
+}
+
+// rucnoPrvo slaže očitanja tako da stari izbor, koji od jednako dobrih uzme
+// prvo, nađe ručno prije uređaja, a nepouzdano ručno zadnje.
+func rucnoPrvo(rds []models.Reading) []models.Reading {
+	var rucna, uredjaji, nepouzdana []models.Reading
+	for _, r := range rds {
+		switch {
+		case r.Source != models.ReadingSourceManual:
+			uredjaji = append(uredjaji, r)
+		case r.VrstaBiljeske == models.BiljeskaNepouzdano:
+			nepouzdana = append(nepouzdana, r)
+		default:
+			rucna = append(rucna, r)
+		}
+	}
+	return slices.Concat(rucna, uredjaji, nepouzdana)
 }
 
 func opisNiza(rds []models.Reading) string {

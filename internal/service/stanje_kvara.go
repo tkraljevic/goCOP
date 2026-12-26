@@ -307,6 +307,38 @@ func kvarIzbora(kandidat *models.Reading, s, trenutak StanjeOcitanja) StanjeOcit
 	return s
 }
 
+// novije je izbor za list dnevnika: kasnije očitanje, a od dva iz istog
+// trenutka ono koje je rucnoIspred.
+func novije(a, b *models.Reading) bool {
+	return a.MeasuredAt.After(b.MeasuredAt) || a.MeasuredAt.Equal(b.MeasuredAt) && rucnoIspred(a, b)
+}
+
+// blizeTrenutku je izbor za izvješće: očitanje bliže trenutku t, a od dva
+// jednako blizu ono koje je rucnoIspred.
+func blizeTrenutku(t time.Time) func(a, b *models.Reading) bool {
+	return func(a, b *models.Reading) bool {
+		ra, rb := razmak(a.MeasuredAt, t), razmak(b.MeasuredAt, t)
+		return ra < rb || ra == rb && rucnoIspred(a, b)
+	}
+}
+
+// rucnoIspred javlja da od dva inače jednako dobra očitanja dokument uzima
+// a: ručno ide ispred vrijednosti uređaja, a iza nje je ono koje je operater
+// označio kao nepouzdano. Baza očitanja iz istog trenutka vraća bez reda, pa
+// bi inače odlučilo koje je prvo upisano.
+func rucnoIspred(a, b *models.Reading) bool { return redIzbora(a) < redIzbora(b) }
+
+// redIzbora je mjesto očitanja među istodobnima, od nule.
+func redIzbora(r *models.Reading) int {
+	switch {
+	case !r.VodostajZaStadij():
+		return 2
+	case r.Source == models.ReadingSourceManual:
+		return 0
+	}
+	return 1
+}
+
 // prvoOcitanje je prvo očitanje po bolje među onima s vodostajem koja uzmi
 // prima, i njegovo stanje kvara; nil kad takvog nema.
 func prvoOcitanje(rds []models.Reading, k KvarLetve, bolje func(a, b *models.Reading) bool,

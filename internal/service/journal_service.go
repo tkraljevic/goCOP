@@ -749,7 +749,8 @@ func (s *JournalService) vodostajiDana(ctx context.Context, j *models.Journal, d
 }
 
 // vodostajLetve je vodostaj letve st za list: zadnje očitanje do kraja
-// dana to, s datumom kad je starije od početka dana; prazno bez očitanja.
+// dana to, a od dva iz istog trenutka ručno, s datumom kad je starije od
+// početka dana; prazno bez očitanja.
 // Uz kvar mjernog uređaja bira vodostajUzKvar, s trenutkom u zadnjem satu
 // dana: ručno očitanje tog dana ima prednost, vrijednost uređaja pod ručnom
 // oznakom kvara (A) ili u kvaru koji nije potvrđen (B) ne ide na list, a u
@@ -763,7 +764,6 @@ func vodostajLetve(st *models.Station, rds []models.Reading, dayStart, to time.T
 			doKraja = append(doKraja, r)
 		}
 	}
-	novije := func(a, b *models.Reading) bool { return a.MeasuredAt.After(b.MeasuredAt) }
 	togDana := func(r *models.Reading) bool { return !r.MeasuredAt.Before(dayStart.UTC()) }
 	r, uz := vodostajUzKvar(doKraja, k, k.UTrenutku(to.Add(-time.Hour)), novije, togDana)
 	if r == nil && uz.Slucaj == BezKvara {

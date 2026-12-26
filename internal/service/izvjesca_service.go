@@ -173,14 +173,13 @@ func (s *IzvjescaService) vodostajiU7(ctx context.Context, sec *models.Section, 
 	return out
 }
 
-// vodostajU7 upisuje u redak očitanje najbliže sedam. Uz kvar mjernog
-// uređaja bira vodostajUzKvar: prednost ima ručno očitanje, vrijednost
-// uređaja pod ručnom oznakom kvara (A) i u kvaru koji nije potvrđen (B) ne
-// uzima se sama, a kad se kvar ne da provjeriti (C), broj ostaje uz
-// napomenu. Kad broja nema, napomena kaže zašto.
+// vodostajU7 upisuje u redak očitanje najbliže sedam, a od dva jednako
+// blizu ručno. Uz kvar mjernog uređaja bira vodostajUzKvar: prednost ima
+// ručno očitanje, vrijednost uređaja pod ručnom oznakom kvara (A) i u kvaru
+// koji nije potvrđen (B) ne uzima se sama, a kad se kvar ne da provjeriti
+// (C), broj ostaje uz napomenu. Kad broja nema, napomena kaže zašto.
 func vodostajU7(v *models.VodostajUIzvjescu, rds []models.Reading, sedam time.Time, k KvarLetve) {
-	blize := func(a, b *models.Reading) bool { return razmak(a.MeasuredAt, sedam) < razmak(b.MeasuredAt, sedam) }
-	r, uz := vodostajUzKvar(rds, k, k.UTrenutku(sedam), blize, func(*models.Reading) bool { return true })
+	r, uz := vodostajUzKvar(rds, k, k.UTrenutku(sedam), blizeTrenutku(sedam), func(*models.Reading) bool { return true })
 	v.Napomena = uz.Napomena()
 	if r != nil {
 		v.Vrijednost = fmt.Sprintf("%+d", *r.LevelCm)

@@ -287,3 +287,34 @@ func TestUredjajOznacenPoOznaciKojaTraje(t *testing.T) {
 		}
 	}
 }
+
+// Kad ručno očitanje i vrijednost uređaja stoje uz isti trenutak, izvješće i
+// list uzimaju ručno, kojim god ga redom baza vrati. Ručno koje je operater
+// označio kao nepouzdano nema tu prednost. U izvješću isto vrijedi za dva
+// očitanja jednako daleko od sedam.
+func TestDokumentUzimaRucnoIzIstogTrenutka(t *testing.T) {
+	sedam := uSat(7, 0)
+	nepouzdano := rucno(395, sedam)
+	nepouzdano.Quality = models.QualityUncertain
+	for _, s := range []struct {
+		ime             string
+		rds             []models.Reading
+		izvjesce, naDan string
+	}{
+		{"ručno i uređaj", []models.Reading{uredjaja(410, sedam), rucno(395, sedam)}, "+395", "Ravna - Ravnica: 395 cm"},
+		{"nepouzdano ručno i uređaj", []models.Reading{uredjaja(410, sedam), nepouzdano}, "+410", "Ravna - Ravnica: 410 cm"},
+		{"jednako daleko od sedam", []models.Reading{uredjaja(410, uSat(7, 10)), rucno(395, uSat(6, 50))}, "+395", "Ravna - Ravnica: 410 cm"},
+		{"uređaj bliže i kasnije", []models.Reading{uredjaja(410, sedam), rucno(395, uSat(6, 50))}, "+410", "Ravna - Ravnica: 410 cm"},
+	} {
+		for _, rds := range [][]models.Reading{s.rds, {s.rds[1], s.rds[0]}} {
+			var v models.VodostajUIzvjescu
+			vodostajU7(&v, rds, sedam, KvarLetve{})
+			if v.Vrijednost != s.izvjesce {
+				t.Errorf("%s: u izvješću %s, želim %s", s.ime, v.Vrijednost, s.izvjesce)
+			}
+			if got := vodostajLetve(ravnica, rds, danKvara, danKvara.AddDate(0, 0, 1), KvarLetve{}); len(got) != 1 || got[0] != s.naDan {
+				t.Errorf("%s: na listu %v, želim %s", s.ime, got, s.naDan)
+			}
+		}
+	}
+}
