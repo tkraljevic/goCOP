@@ -203,17 +203,12 @@ func TestUvozPegelonlineGreskeIProba(t *testing.T) {
 	}
 }
 
-// SEBA mora zapisati oba niza; kad jedan nema vrijednosti, zapis staje.
+// SEBA bez vodostaja ili bez traženih stupaca odbija se prije upisa.
 func TestUvozSEBAGreske(t *testing.T) {
 	koren := t.TempDir()
 	z := Zadatak{Koren: koren, Sliv: "dunav", Letva: "tikves"}
-	for ime, redak := range map[string]string{
-		"bez vodostaja":   "2025-01-01 12:00,5,,8.2\n",
-		"bez temperature": "2025-01-01 12:00,5,1.234,\n",
-	} {
-		if _, _, err := uvezi(t, "seba", []Datoteka{{Ime: "a.csv", Sadrzaj: []byte(sebaGlava + redak)}}, z); err == nil {
-			t.Errorf("%s: zapis je prošao", ime)
-		}
+	if _, _, err := uvezi(t, "seba", []Datoteka{{Ime: "a.csv", Sadrzaj: []byte(sebaGlava + "2025-01-01 12:00,5,,8.2\n")}}, z); err == nil {
+		t.Error("bez vodostaja: zapis je prošao")
 	}
 	if _, _, err := uvezi(t, "seba", []Datoteka{{Ime: "a.csv", Sadrzaj: []byte("Time\n")}}, z); err == nil {
 		t.Error("izvoz bez stupaca je prošao")
