@@ -1368,7 +1368,9 @@ type GodinaVodostaja struct {
 var PreracunKaoMjerenje = map[string]bool{"preracun-bezdan": true}
 
 // GodisnjiVodostaji vraća po godinama srednjak, najniži i najviši vodostaj
-// letve iz spojenog niza, od najstarije godine. Godina je po UTC-u.
+// letve iz spojenog niza, od najstarije godine. Godina je po našem vremenu,
+// kao u SpojGodine: Nova godina je uvijek u zimskom računanju, pa se vrijeme
+// pomiče za sat, a dnevni zapis u ponoć UTC-a ostaje u istom danu.
 func (r *ArhivaRepository) GodisnjiVodostaji(ctx context.Context, letva string) ([]GodinaVodostaja, error) {
 	return r.GodisnjeVrijednosti(ctx, letva, "vodostaj")
 }
@@ -1386,7 +1388,7 @@ func (r *ArhivaRepository) GodisnjeVrijednosti(ctx context.Context, letva, velic
 	sort.Strings(kaoMjerenje)
 	u := strings.Join(kaoMjerenje, ",")
 	citaj := func(korak string, fn func(g *GodinaVodostaja, sr, mn, mx float64, n, preracunato, susjedno int)) error {
-		rows, err := r.db.QueryContext(ctx, `SELECT CAST(strftime('%Y', vrijeme, 'unixepoch') AS INTEGER) AS g,
+		rows, err := r.db.QueryContext(ctx, `SELECT CAST(strftime('%Y', vrijeme + 3600, 'unixepoch') AS INTEGER) AS g,
 			avg(vrijednost), min(vrijednost), max(vrijednost), count(*),
 			sum(izvor LIKE 'preracun-%' AND izvor NOT IN (`+u+`)), sum(izvor IN (`+u+`))
 			FROM spoj WHERE letva = ? AND velicina = ? AND korak = ? GROUP BY g`, letva, velicina, korak)

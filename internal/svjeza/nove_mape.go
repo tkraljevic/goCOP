@@ -117,8 +117,8 @@ func (u *Ulagac) zatecen(sliv string, n niz, iz *Ishod) (bool, error) {
 // imaDatoteku javlja ima li satni niz u mapi letve ili točke ijednu datoteku.
 // Sliv i letva su iz stabla i baze; upis ih ionako provjerava (arhiva.Dopuni).
 func imaDatoteku(koren, sliv string, n niz) (bool, error) {
-	puts, err := filepath.Glob(filepath.Join(koren, sliv, n.letva,
-		strings.Join([]string{n.letva, n.izvor, n.velicina, "satni"}, "_")+"_*.csv"))
+	puts, err := arhiva.DatotekePoUzorku(filepath.Join(koren, sliv, n.letva),
+		strings.Join([]string{n.letva, n.izvor, n.velicina, "satni"}, "_")+"_*.csv")
 	return len(puts) > 0, err
 }
 

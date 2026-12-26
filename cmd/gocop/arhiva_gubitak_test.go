@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -628,8 +629,15 @@ func TestPaketKojiSeNeDaUgraditi(t *testing.T) {
 			p.Izdanje = 5
 			laptop.kazaloOd("ured", p)
 		},
-		"ugradnja ne uspije": func(_, laptop *cvorArhive) {
-			laptop.r.ugradi = func(*arhiva.Sadrzaj) error { return errors.New("disk je pun") }
+		"starije izdanje pri ugradnji": func(_, laptop *cvorArhive) {
+			laptop.r.ugradi = func(*arhiva.Sadrzaj) error {
+				return &arhiva.Unatrag{Letva: "vodograd", Imamo: &arhiva.PrimljenoIzdanje{Izdanje: 2}, Stize: arhiva.Manifest{Izdanje: 1}}
+			}
+		},
+		"neispravan sadržaj pri ugradnji": func(_, laptop *cvorArhive) {
+			if _, err := laptop.arh.Exec(`CREATE TRIGGER odbij_redak BEFORE INSERT ON ocitanja BEGIN SELECT RAISE(ABORT, 'neispravan sadržaj'); END`); err != nil {
+				laptop.t.Fatal(err)
+			}
 		},
 		"upisalo ga je drugo računalo": func(ured, laptop *cvorArhive) {
 			laptop.kazaloOd("kucni", ured.zadnjeKazalo("vodograd"))
@@ -704,6 +712,107 @@ func TestPaketCekaArhivuKojaSeNeDaProcitati(t *testing.T) {
 	laptop.r.primi(ctx)
 	if n := laptop.ocitanja("vodograd"); n != 10 {
 		t.Errorf("idući krug ugradio je %d očitanja, želim 10", n)
+	}
+}
+
+// Paket odbijen pri ugradnji zbog punog diska ne odbija se trajno: u dnevnik
+// ide jednom, ostaje na čekanju i ugradi se čim se disk oslobodi, bez
+// ponovnog pokretanja.
+func TestPaketSePonovnoUgradiNakonPunogDiska(t *testing.T) {
+	ctx := context.Background()
+	dnevnik := zapisDnevnika(t)
+	ured, laptop := noviCvorArhive(t, "ured"), noviCvorArhive(t, "laptop")
+	ured.gradi("vodograd", sati(9))
+	ured.izdajIObjavi()
+	ured.prenesi(laptop, true)
+
+	prava := laptop.r.ugradi
+	punDisk := true
+	laptop.r.ugradi = func(s *arhiva.Sadrzaj) error {
+		if punDisk {
+			return errors.New("database or disk is full")
+		}
+		return prava(s)
+	}
+
+	laptop.r.primi(ctx)
+	laptop.r.primi(ctx)
+	if n := laptop.ocitanja("vodograd"); n != 0 {
+		t.Fatalf("dok je disk pun ugrađeno %d očitanja", n)
+	}
+	if st := laptop.r.stanje(ctx); st.Odbijeno != 0 || st.Ceka != 1 || st.Stiglo != 1 {
+		t.Errorf("stanje dok je disk pun: %+v", st)
+	}
+	if c := strings.Count(dnevnik.String(), "database or disk is full"); c != 1 {
+		t.Errorf("greška punog diska u dnevniku %d puta, želim 1:\n%s", c, dnevnik)
+	}
+
+	zelim := "Paket letve vodograd nije ugrađen. Program će pokušati ponovno. Provjeri ima li na disku mjesta ili javi administratoru."
+	if z := laptop.r.zapeleRijecima(ctx, laptop.r.stanje(ctx).Zapele, nil); !slices.Equal(z, []string{zelim}) {
+		t.Errorf("na pločici: %q", z)
+	}
+
+	punDisk = false
+	laptop.r.primi(ctx)
+	if n := laptop.ocitanja("vodograd"); n != 10 {
+		t.Fatalf("nakon oslobađanja diska ugrađeno %d očitanja, želim 10", n)
+	}
+	if st := laptop.r.stanje(ctx); st.Ugradjeno != 1 || st.Ceka != 0 || st.Odbijeno != 0 {
+		t.Errorf("stanje nakon ugradnje: %+v", st)
+	} else if len(st.Zapele) != 0 {
+		t.Errorf("upozorenje je ostalo i nakon ugradnje: %+v", st.Zapele)
+	}
+}
+
+// punaBaza je prava greška SQLitea kad na disku nema mjesta
+func punaBaza(t *testing.T) error {
+	t.Helper()
+	baza, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "puna.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	baza.SetMaxOpenConns(1)
+	if _, err := baza.Exec(`CREATE TABLE redci (sadrzaj BLOB); PRAGMA max_page_count = 2`); err != nil {
+		t.Fatal(err)
+	}
+	_, err = baza.Exec(`INSERT INTO redci VALUES (zeroblob(1000000))`)
+	if err == nil {
+		t.Fatal("upis u punu bazu je prošao")
+	}
+	return err
+}
+
+// Smetnja diska srušila bi svaki paket, pa se ostali u istom krugu ne
+// pokušavaju. Greška jednog paketa ne zaustavlja ostale.
+func TestSmetnjaDiskaZaustavljaKrug(t *testing.T) {
+	ctx := context.Background()
+	for ime, c := range map[string]struct {
+		greska   error
+		pokusaja int
+	}{
+		"nema mjesta za arhivu": {fmt.Errorf("upis: %w", punaBaza(t)), 1},
+		"nema mjesta za bravu":  {&os.PathError{Op: "open", Path: "vodostaji.db.lock", Err: errors.New("no space left on device")}, 1},
+		"nešto u jednom paketu": {errors.New("prekinuto"), 2},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			ured, laptop := noviCvorArhive(t, "ured"), noviCvorArhive(t, "laptop")
+			ured.gradi("vodograd", sati(9))
+			ured.gradi("mlinovi", sati(9))
+			ured.izdajIObjavi()
+			ured.prenesi(laptop, true)
+			prava, pokusaja := laptop.r.ugradi, 0
+			laptop.r.ugradi = func(*arhiva.Sadrzaj) error { pokusaja++; return c.greska }
+			laptop.r.primi(ctx)
+			if st := laptop.r.stanje(ctx); pokusaja != c.pokusaja || st.Ceka != 2 || st.Odbijeno != 0 || len(st.Zapele) != c.pokusaja {
+				t.Errorf("pokušaja %d, želim %d; stanje %+v", pokusaja, c.pokusaja, st)
+			}
+			laptop.r.ugradi = prava
+			laptop.r.primi(ctx)
+			if st := laptop.r.stanje(ctx); st.Ugradjeno != 2 || len(st.Zapele) != 0 {
+				t.Errorf("nakon smetnje: %+v", st)
+			}
+		})
 	}
 }
 

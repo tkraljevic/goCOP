@@ -137,7 +137,7 @@ func (u *Ulagac) nizRucnih(sliv, letva string, p rucnaPromjene, iz *Ishod) (stri
 // datoteke (<letva>_<izvor>_vodostaj_<vrsta>_<razdoblje>.csv).
 func vrsteUStablu(koren, sliv, letva, izvor string) ([]string, error) {
 	prefiks := strings.Join([]string{letva, izvor, "vodostaj"}, "_") + "_"
-	puts, err := filepath.Glob(filepath.Join(koren, sliv, letva, prefiks+"*_*.csv"))
+	puts, err := arhiva.DatotekePoUzorku(filepath.Join(koren, sliv, letva), prefiks+"*_*.csv")
 	var vrste []string
 	for _, put := range puts {
 		vrsta, _, _ := strings.Cut(strings.TrimPrefix(filepath.Base(put), prefiks), "_")

@@ -125,15 +125,33 @@ func TestPopisKrivuljaBezDatotekeKojiSeNeDaSloziti(t *testing.T) {
 	if _, err := krivuljeBezDatoteke(db, filepath.Join(t.TempDir(), "nema"), ""); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("stablo koje ne postoji: %v", err)
 	}
-	if _, err := letveSDatotekomKrivulja(filepath.Join(t.TempDir(), "mapa[")); !errors.Is(err, filepath.ErrBadPattern) {
-		t.Errorf("krivi uzorak putanje: %v", err)
-	}
-	mapa := filepath.Join(t.TempDir(), "mapa[")
-	if err := os.MkdirAll(mapa, 0o755); err != nil {
+	zakljucana := filepath.Join(t.TempDir(), "zakljucano")
+	if err := os.MkdirAll(zakljucana, 0o000); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := krivuljeBezDatoteke(db, mapa, ""); !errors.Is(err, filepath.ErrBadPattern) {
-		t.Errorf("stablo s krivim uzorkom: %v", err)
+	t.Cleanup(func() {
+		if err := os.Chmod(zakljucana, 0o755); err != nil {
+			t.Logf("chmod: %v", err)
+		}
+	})
+	if _, err := letveSDatotekomKrivulja(zakljucana); err == nil {
+		t.Error("nečitljivo stablo: očekivana greška")
+	}
+	mapa := t.TempDir()
+	hqMapa := filepath.Join(mapa, "dunav", "vodograd", "hq")
+	if err := os.MkdirAll(hqMapa, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(hqMapa, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(hqMapa, 0o755); err != nil {
+			t.Logf("chmod: %v", err)
+		}
+	})
+	if _, err := krivuljeBezDatoteke(db, mapa, ""); err == nil {
+		t.Error("stablo s nečitljivom mapom krivulja: očekivana greška")
 	}
 
 	for _, tablica := range []string{"primljena_izdanja", "hq_krivulje"} {
