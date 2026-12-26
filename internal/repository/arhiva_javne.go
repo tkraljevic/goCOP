@@ -23,6 +23,10 @@ type JavnaVrijednost struct {
 // JavneVrijednosti vraća vrijednosti jednog izvora letve u [od, do), po
 // vremenu. Čita izvorne nizove (ocitanja), ne spoj: spoj bira između izvora,
 // a ovdje treba baš ono što je taj izvor rekao, uz ispravljeni vodostaj.
+// Ispravljeni vodostaj vrijedi samo uz vodostaj izvora iz istog trenutka, kao u
+// spojenom nizu (paket arhiva) i u KrajnostiJavnih: kad je vodostaj
+// izvora odvojen u niz kvarova ili izbačen, krivo je i ono što je iz njega
+// izračunato.
 func (r *ArhivaRepository) JavneVrijednosti(ctx context.Context, letva, izvor string, od, do time.Time) ([]JavnaVrijednost, error) {
 	if r == nil {
 		return nil, nil
@@ -75,11 +79,17 @@ func upisiJavnu(poTrenutku map[int64]*JavnaVrijednost, kad int64, velicina strin
 	}
 }
 
-// poredaneJavne su vrijednosti po vremenu, od najstarije.
+// poredaneJavne su vrijednosti po vremenu, od najstarije, bez ispravljenog
+// vodostaja kojem fali vodostaj izvora.
 func poredaneJavne(poTrenutku map[int64]*JavnaVrijednost) []JavnaVrijednost {
 	out := make([]JavnaVrijednost, 0, len(poTrenutku))
 	for _, jv := range poTrenutku {
-		out = append(out, *jv)
+		if jv.Vodostaj == nil {
+			jv.Ispravljeno = nil
+		}
+		if jv.Vodostaj != nil || jv.Protok != nil || jv.Temperatura != nil {
+			out = append(out, *jv)
+		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Kad.Before(out[j].Kad) })
 	return out
