@@ -360,12 +360,42 @@ func (l *Linker) LinkNewGauges(sec, prev *models.Section) {
 		return
 	}
 	stari := vodomjeriPoPoddionici(prev.Parts)
+	dodani := dodaniVodomjeri(sec.Parts, prev.Parts)
 	broj := map[string]int{}
 	for i := range sec.Parts {
 		p := &sec.Parts[i]
 		kljuc := kljucPoddionice(p.WatercourseCode, broj)
-		l.linkGauges(p, noviVodomjeri(p.Gauges, stari[kljuc]))
+		l.linkGauges(p, noviVodomjeri(p, stari[kljuc], dodani))
 	}
+}
+
+// vodomjerNaVodi je naziv vodomjera iz Plana na jednoj vodi
+type vodomjerNaVodi struct {
+	voda, ime string
+}
+
+// dodaniVodomjeri su nazivi kojih na vodi ima više redaka nego prije. Sam redni
+// broj poddionice nije dovoljan: kad se jedna poddionica obriše ili umetne,
+// ostale promijene broj, a njihovi su redci isti kao i prije.
+func dodaniVodomjeri(sad, prije []models.SectionPart) map[vodomjerNaVodi]bool {
+	brojSad, brojPrije := brojVodomjera(sad), brojVodomjera(prije)
+	out := map[vodomjerNaVodi]bool{}
+	for k, n := range brojSad {
+		if n > brojPrije[k] {
+			out[k] = true
+		}
+	}
+	return out
+}
+
+func brojVodomjera(parts []models.SectionPart) map[vodomjerNaVodi]int {
+	out := map[vodomjerNaVodi]int{}
+	for _, p := range parts {
+		for _, g := range p.Gauges {
+			out[vodomjerNaVodi{p.WatercourseCode, strings.TrimSpace(g.StationName)}]++
+		}
+	}
+	return out
 }
 
 // kljucDijela prepoznaje poddionicu između dva spremanja: po vodi i po redu
@@ -397,10 +427,12 @@ func vodomjeriPoPoddionici(parts []models.SectionPart) map[kljucDijela]map[strin
 	return out
 }
 
-func noviVodomjeri(gauges []models.GaugeItem, stari map[string]bool) []models.GaugeItem {
+// noviVodomjeri su redci poddionice kojih na njoj nije bilo, a na vodi su dodani
+func noviVodomjeri(p *models.SectionPart, stari map[string]bool, dodani map[vodomjerNaVodi]bool) []models.GaugeItem {
 	var out []models.GaugeItem
-	for _, g := range gauges {
-		if !stari[strings.TrimSpace(g.StationName)] {
+	for _, g := range p.Gauges {
+		ime := strings.TrimSpace(g.StationName)
+		if !stari[ime] && dodani[vodomjerNaVodi{p.WatercourseCode, ime}] {
 			out = append(out, g)
 		}
 	}

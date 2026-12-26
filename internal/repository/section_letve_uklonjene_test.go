@@ -148,3 +148,63 @@ func TestDionicaUklonjenaLetvaNeVracaSe(t *testing.T) {
 		t.Errorf("ponovno pokretanje vratilo je uklonjenu letvu: %v", nakonPokretanja.Parts[0].StationIDs)
 	}
 }
+
+// Maknuta letva ne vraća se ni kad se obriše ili umetne druga poddionica iste
+// vode, a isti naziv dodan na drugu poddionicu veže svoju letvu.
+func TestUklonjenaLetvaUzPromjenuPoddionica(t *testing.T) {
+	ctx := context.Background()
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "poddionice.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { baza.Close() })
+	for _, q := range []string{
+		`INSERT INTO sectors (id, name, vgo_name, center_cop) VALUES ('P', 'Sektor P', 'VGO Primjerovo', 'COP Primjerovo')`,
+		`INSERT INTO areas (id, sector_id, name, vgi_name, subcenter) VALUES (1, 'P', 'Mali sliv Primjerica', 'VGI Primjerica', '')`,
+		`INSERT INTO watercourses (code, official_name, name, kind) VALUES ('rijeka-primjerica', 'rijeka Primjerica', 'Primjerica', 'rijeka')`,
+		`INSERT INTO stations (id, code, name, stationing, watercourse_code, created_at, updated_at) VALUES
+			('letva-a', 'st-a', 'Primjerovo', 'km 10,0', 'rijeka-primjerica', '2026-01-01', '2026-01-01'),
+			('letva-b', 'st-b', 'Gornji Most', 'km 20,0', 'rijeka-primjerica', '2026-01-01', '2026-01-01'),
+			('letva-c', 'st-c', 'Donji Prag', 'km 30,0', 'rijeka-primjerica', '2026-01-01', '2026-01-01')`,
+	} {
+		if _, err := baza.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo := NewSectionRepository(baza, ledger.New(baza, "test-cvor"))
+	dio := func(naziv string) models.SectionPart {
+		return models.SectionPart{WatercourseCode: "rijeka-primjerica", Gauges: []models.GaugeItem{{StationName: naziv}}}
+	}
+	spremi := func(sec *models.Section) *models.Section {
+		t.Helper()
+		if err := repo.SaveSection(ctx, sec); err != nil {
+			t.Fatal(err)
+		}
+		out, err := repo.GetSectionByCode("P.1.1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	sec := spremi(&models.Section{Code: "P.1.1", AreaID: 1, SectorID: "P", Parts: []models.SectionPart{dio("Primjerovo"), dio("Gornji Most")}})
+	sec.Parts[1].StationIDs = nil
+	sec = spremi(sec)
+
+	// umetnuta poddionica veže svoju letvu, a maknuta ostaje maknuta
+	sec.Parts = slices.Insert(sec.Parts, 0, dio("Donji Prag"))
+	sec = spremi(sec)
+	if !slices.Equal(sec.Parts[0].StationIDs, []string{"letva-c"}) || len(sec.Parts[2].StationIDs) != 0 {
+		t.Errorf("poslije umetanja: %v %v", sec.Parts[0].StationIDs, sec.Parts[2].StationIDs)
+	}
+	// isti naziv dodan i na drugu poddionicu veže letvu i ondje
+	sec.Parts[1].Gauges = append(sec.Parts[1].Gauges, models.GaugeItem{StationName: "Donji Prag"})
+	sec = spremi(sec)
+	if !slices.Equal(sec.Parts[1].StationIDs, []string{"letva-a", "letva-c"}) || len(sec.Parts[2].StationIDs) != 0 {
+		t.Errorf("poslije dodavanja na drugu poddionicu: %v %v", sec.Parts[1].StationIDs, sec.Parts[2].StationIDs)
+	}
+	// obrisane obje poddionice ispred nje
+	sec.Parts = sec.Parts[2:]
+	if sec = spremi(sec); len(sec.Parts[0].StationIDs) != 0 {
+		t.Errorf("poslije brisanja vratila se letva: %v", sec.Parts[0].StationIDs)
+	}
+}
