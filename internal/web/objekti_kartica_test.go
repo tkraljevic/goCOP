@@ -28,7 +28,7 @@ func TestKarticaObjektaPoCrtezu(t *testing.T) {
 		StartText: "145", StopText: "80", ImaUstavu: true, UpdatedAt: time.Date(2026, 11, 4, 9, 0, 0, 0, time.UTC)}
 	html := iscrtaj(t, "structure_detail.html", StructurePageData{
 		CurrentUser: &models.User{FullName: "P"}, Permissions: &models.UserPermissions{IsGlobalAdmin: true},
-		Structure: cs, CanEdit: true, Register: reg,
+		Structure: cs, CanEdit: true, CanRecord: true, Register: reg,
 	})
 	for _, want := range []string{
 		`class="povratna-poveznica">← ` + reg.Title, "<h2>Podaci</h2>", "izmijenjen 4. 11. 2026.",

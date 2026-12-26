@@ -763,6 +763,7 @@ func (s *Server) setupRoutes() {
 	sectionsH.SetStructureService(s.structureService)
 	structuresH.SetKarta(func() KartaPostavke { return s.karta })
 	structuresH.SetPovezanost(s.watercourseService, s.templates["povezanost_objekata.html"])
+	structuresH.SetCanRecord(s.readingService.CanRecordStructure)
 	sectionsH.SetWatercourseService(s.watercourseService)
 	modulesH := NewModulesHandler(s.moduleService, s.templates["moduli.html"])
 	s.mux.Handle("GET /moduli", s.authMiddleware(http.HandlerFunc(modulesH.ShowMatrix)))

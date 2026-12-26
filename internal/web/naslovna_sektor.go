@@ -85,7 +85,7 @@ func (h *DashboardHandler) naTerenuPoPodrucju(ctx context.Context, perms *models
 // zaRijesitiSektora: akti koji čekaju potpis, sektorsko izvješće,
 // nepredani listovi i prijave s terena sektora
 func (h *DashboardHandler) zaRijesitiSektora(r *http.Request, perms *models.UserPermissions, sektor string, sad time.Time) KarticaNaslovne {
-	s := stavkeZaRijesiti{Nepredani: map[string][]models.VodocuvarskiList{}, Sektor: sektor}
+	s := stavkeZaRijesiti{Perms: perms, Nepredani: map[string][]models.VodocuvarskiList{}, Sektor: sektor}
 	data := DashboardViewData{ViewAsBanner: viewBanner(r)}
 	h.samoStanjeObrane(r, perms, &data) // kartica treba samo stanje, zid ne
 	if st := stanjeSektora(data.Stanja, sektor); st != nil {

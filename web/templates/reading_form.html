@@ -86,7 +86,7 @@
   </div>
   {{end}}
 
-  {{with .ZapornicaNa}}<p class="form-help">Ustava je u sklopu crpne stanice, pa se zapornica upisuje u očitanju stanice: <a href="/readings/new?structure={{.ID}}">{{.Name}}</a>.</p>{{end}}
+  {{with .ZapornicaNa}}<p class="form-help">Ustava je u sklopu crpne stanice, pa se zapornica upisuje u očitanju stanice: {{if $.ZapornicaBezUpisa}}{{.Name}}{{else}}<a href="/readings/new?structure={{.ID}}">{{.Name}}</a>{{end}}.</p>{{end}}
   {{if or .ImaZapornicu .Reading.Gate .Reading.GatePct}}
   <div class="form-group">
     <label class="form-label" for="gate">Zapornica</label>

@@ -6,7 +6,7 @@
 {{define "sidroPomoci"}}#dogadjanja{{end}}
 
 {{define "content"}}
-<a href="/dnevnici" class="povratna-poveznica">← Dokumenti</a>
+{{if .Sees "dnevnici"}}<a href="/dnevnici" class="povratna-poveznica">← Dokumenti</a>{{end}}
 <div class="page-header list-glava dog-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>Događanja</h1>

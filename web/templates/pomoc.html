@@ -2652,7 +2652,7 @@
     <p>Modeli se provjeravaju unatrag na arhivi i na poplavnim valovima iz arhive kojima je vrh bio
       iznad pripremnog stanja. Svaki val provjerava se modelom koji ga nije vidio. Rezultate
       pokazuje stranica <em>O prognozi</em>.</p>
-    <p>Na stranici <a href="/prognoze/o-prognozi#suradnja">O prognozi</a>, u odjeljku <em>Suradnja i
+    <p>Na stranici {{if .VidiOcitanja}}<a href="/prognoze/o-prognozi#suradnja">O prognozi</a>{{else}}O prognozi{{end}}, u odjeljku <em>Suradnja i
       podaci</em>, mogu se preuzeti izdanja kao CSV (zadano zadnji mjesec, vremena u UTC) i datoteke
       provjere unatrag, kad postoje. Djelatnici uz njih dobiju R skriptu koja računa točnost prognoze.
       Gost je ne vidi.</p>
@@ -2696,7 +2696,7 @@
     <h3 id="prognoze-model">Model za novu letvu</h3>
     <p>Letva izvan glavnog lanca Drave i Dunava, na primjer na rječici ili kanalu, može dobiti svoju
       prognozu bez novog izdanja programa. Model joj slaže globalni administrator, na računalu koje
-      izdaje prognozu, na stranici <a href="/prognoze/model">Model prognoze</a>. Ostali vide što je
+      izdaje prognozu, na stranici {{if .VidiOcitanja}}<a href="/prognoze/model">Model prognoze</a>{{else}}Model prognoze{{end}}. Ostali vide što je
       složeno, ali ne mogu mijenjati.</p>
     <p>Letva mora imati upisan sektor.</p>
     <p><strong>Letve s računom iz programa.</strong> Iznimka su Miholjački Poreč na Karašici,
