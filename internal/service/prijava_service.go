@@ -718,7 +718,7 @@ func (s *PrijavaService) Rijesi(ctx context.Context, perms *models.UserPermissio
 	}
 	sad := time.Now()
 	p.Status, p.RijesioID, p.Rijesio, p.RijesenoAt = models.PrijavaRijesena, u.ID.String(), u.FullName, &sad
-	return p, s.repo.Save(ctx, p)
+	return p, s.repo.Rijesi(ctx, p)
 }
 
 // RijesiSUrudzbom zatvara prijavu kao Rijesi, a prije toga upisuje klasu i
