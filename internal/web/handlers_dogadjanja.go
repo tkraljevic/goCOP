@@ -5,6 +5,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -135,7 +136,8 @@ func (h *DogadjanjaHandler) ShowDogadjanja(w http.ResponseWriter, r *http.Reques
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	data := DogadjanjaPageData{CurrentUser: u, Permissions: perms, Dogadjaji: st.Dogadjaji, Filtar: f, Od: od, Do: do,
+	vis, _ := ctx.Value(contextKeyModules).(models.Visibility)
+	data := DogadjanjaPageData{CurrentUser: u, Permissions: perms, Dogadjaji: ocistiPovezniceDogadjaja(st.Dogadjaji, vis), Filtar: f, Od: od, Do: do,
 		Dalje: st.Dalje, PregledanoDo: formatPregledanoDo(st.PregledanoDo),
 		ActiveNav: "journals", ViewAsBanner: viewBanner(r)}
 	data.Sektori, _ = h.users.ListSectors()
@@ -152,6 +154,18 @@ func formatPregledanoDo(t time.Time) string {
 		return ""
 	}
 	return t.In(models.Zagreb).Format("2. 1. 2006. 15:04")
+}
+
+// ocistiPovezniceDogadjaja skida poveznice s događanja koje vode u modul koji
+// osoba ne vidi (npr. izvođaču na /sections/...), pa naslov ostaje kao tekst.
+func ocistiPovezniceDogadjaja(dogadjaji []service.Dogadjaj, vis models.Visibility) []service.Dogadjaj {
+	out := slices.Clone(dogadjaji)
+	for i := range out {
+		if out[i].Link != "" && !vidiPutanju(out[i].Link, vis) {
+			out[i].Link = ""
+		}
+	}
+	return out
 }
 
 // IzvoziDogadjanja piše kronologiju po istim filtrima kao .xlsx

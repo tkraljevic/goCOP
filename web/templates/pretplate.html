@@ -4,7 +4,7 @@
 
 {{define "content"}}
 {{if .PreuzimanjePrije}}
-<div class="alert alert-success">{{.PreuzimanjePrije}}<a href="/sinkronizacija">Stanje razmjene</a>{{.PreuzimanjePoslije}}</div>
+<div class="alert alert-success">{{.PreuzimanjePrije}}{{if .Sees "administracija"}}<a href="/sinkronizacija">Stanje razmjene</a>{{else}}Stanje razmjene{{end}}{{.PreuzimanjePoslije}}</div>
 {{end}}
 {{/* Što ovo računalo prati po crtežu 18b · 3 (goCOP-m3): povratak, čip
      računala ispod naslova, Pretplate s prijedlogom iz zaduženja kao

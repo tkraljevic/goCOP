@@ -28,6 +28,17 @@ type StructuresHandler struct {
 	karta            func() KartaPostavke
 	vodotociSvc      *service.WatercourseService
 	tmplPovezanost   *template.Template
+	canRecord        func(*models.UserPermissions, *models.Structure) bool
+}
+
+// SetCanRecord daje rukovatelju pravilo smije li osoba upisati očitanje na
+// objekt (isto pravilo kao /readings/new?structure=…).
+func (h *StructuresHandler) SetCanRecord(f func(*models.UserPermissions, *models.Structure) bool) {
+	h.canRecord = f
+}
+
+func (h *StructuresHandler) smijeUpisati(perms *models.UserPermissions, st *models.Structure) bool {
+	return h.canRecord != nil && h.canRecord(perms, st)
 }
 
 // SetPovezanost daje registar vodotoka (izbor na obrascu objekta) i
@@ -83,6 +94,7 @@ type StructurePageData struct {
 	// kojima stoji; nil kod drugih vrsta objekata
 	Mjerodavni *MjerodavniNasipa
 	CanEdit    bool
+	CanRecord  bool
 	IsEdit     bool
 
 	Karta        KartaPostavke
@@ -215,6 +227,7 @@ func (h *StructuresHandler) ShowStructure(w http.ResponseWriter, r *http.Request
 	}
 	data.Structure = st
 	data.CanEdit = h.structureService.CanEdit(data.Permissions, st)
+	data.CanRecord = h.smijeUpisati(data.Permissions, st)
 	h.oznaciRegistar(&data)
 	for _, code := range st.SectionCodes {
 		if sec, err := h.sectionService.GetSectionWithDetails(code); err == nil && sec != nil {

@@ -594,6 +594,7 @@ func opisPodataka(b *BrojkePodataka) string {
 
 // stavkeZaRijesiti su izvori kartice Čeka tebe globalnog administratora
 type stavkeZaRijesiti struct {
+	Perms      *models.UserPermissions
 	Stanja     []service.StanjeObrane
 	Nepredani  map[string][]models.VodocuvarskiList // sektor → nepredani listovi
 	PravaCeka  int
@@ -700,7 +701,7 @@ func (h *DashboardHandler) zaRijesitiUloge(r *http.Request, perms *models.UserPe
 // administratoru i promjene prava i nove djelatnike
 func (h *DashboardHandler) zaRijesitiUprave(r *http.Request, perms *models.UserPermissions, uloga string, sad time.Time) KarticaNaslovne {
 	ctx := r.Context()
-	s := stavkeZaRijesiti{Nepredani: map[string][]models.VodocuvarskiList{}}
+	s := stavkeZaRijesiti{Perms: perms, Nepredani: map[string][]models.VodocuvarskiList{}}
 	data := DashboardViewData{ViewAsBanner: viewBanner(r)}
 	h.samoStanjeObrane(r, perms, &data) // kartica treba samo stanje, zid ne
 	s.Stanja = data.Stanja
@@ -796,7 +797,7 @@ func karticaZaRijesiti(s stavkeZaRijesiti, sad time.Time) KarticaNaslovne {
 	for _, st := range s.Stanja {
 		if st.Stadij.InForce() && !st.Sektorsko {
 			k.Redovi = append(k.Redovi, RedakKartice{Ikona: "file-text", Glavno: "Sektorsko izvješće " + st.Sektor + " još nije sastavljeno",
-				Sporedno: st.Stadij.Naziv() + " · rok 10:00", URL: "/sektorsko-izvjesce/novo?sektor=" + st.Sektor, Hitno: true})
+				Sporedno: st.Stadij.Naziv() + " · rok 10:00", URL: urlSektorskogIzvjesca(s.Perms, st.Sektor), Hitno: true})
 		}
 	}
 	k.Redovi = append(k.Redovi, redoviNepredanih(s.Nepredani)...)
@@ -813,6 +814,15 @@ func karticaZaRijesiti(s stavkeZaRijesiti, sad time.Time) KarticaNaslovne {
 	}
 	dovrsiZaRijesiti(&k, s.Neprocitano)
 	return k
+}
+
+// urlSektorskogIzvjesca vraća poveznicu na sastavljanje sektorskog izvješća
+// samo onome tko smije otvoriti ShowSektorskoNovo (UpravaSektora).
+func urlSektorskogIzvjesca(perms *models.UserPermissions, sektor string) string {
+	if perms == nil || sektor == "" || !perms.CanAdminister(sektor, 0) {
+		return ""
+	}
+	return "/sektorsko-izvjesce/novo?sektor=" + sektor
 }
 
 // redoviNepredanih: po sektoru koliko listova nije predano i od kada

@@ -225,10 +225,21 @@ func (h *DashboardHandler) karticaKojaPostoji(r *http.Request, perms *models.Use
 	return h.kartica(r, perms, data, id), true
 }
 
+// preusmjeriKisuBezRegistara preusmjerava karticu Jača kiša bez modula
+// Registri na /prognoze/vrijeme (otvoreno svima s Očitanjima), jer je ondje
+// ista kiša po međuslivovima.
+func preusmjeriKisuBezRegistara(k KarticaNaslovne, vis models.Visibility) KarticaNaslovne {
+	if k.ID == kJaceOborine && !vis.Sees(models.ModuleRegisters) && vis.Sees(models.ModuleReadings) {
+		k.Poveznica, k.URL = "Vrijeme", "/prognoze/vrijeme"
+	}
+	return k
+}
+
 // poveznicaKojuVidi skida poveznicu kartice koja vodi u modul koji račun ne
 // vidi, da ne vodi na zabranjenu stranicu (voditelj usluga ima karticu
 // Vrijeme, a modul Očitanja s Prognozama zadano nema)
 func poveznicaKojuVidi(k KarticaNaslovne, vis models.Visibility) KarticaNaslovne {
+	k = preusmjeriKisuBezRegistara(k, vis)
 	if !vidiPutanju(k.URL, vis) {
 		k.Poveznica, k.URL = "", ""
 	}

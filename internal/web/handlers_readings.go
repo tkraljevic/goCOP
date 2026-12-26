@@ -430,7 +430,8 @@ type ReadingFormData struct {
 	ImaZapornicu bool
 	// ZapornicaNa je crpna stanica u čijem je sklopu ustava; zapornica se
 	// upisuje u njezinu očitanju
-	ZapornicaNa *models.Structure
+	ZapornicaNa       *models.Structure
+	ZapornicaBezUpisa bool
 	// DrugaLetva: crpna stanica ima i letvu vanjske strane, pa očitanje
 	// nosi oba vodostaja (unutarnja i vanjska strana)
 	DrugaLetva bool
@@ -1099,6 +1100,7 @@ func (h *ReadingsHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	if data.Structure != nil {
 		data.postaviVrstuObjekta()
 		data.ImaZapornicu, data.ZapornicaNa = h.structureService.ZapornicaObjekta(ctx, data.Structure)
+		data.ZapornicaBezUpisa = h.zapornicaBezUpisa(perms, data.ZapornicaNa)
 		if latest, err := h.readingService.List(ctx, repository.ReadingFilter{StructureID: data.Structure.ID.String(), Limit: 1}); err == nil && len(latest) > 0 {
 			data.Latest = &latest[0]
 		}
@@ -1372,6 +1374,10 @@ func (h *ReadingsHandler) protokLetve(ctx context.Context, g models.GaugeSummary
 	krivulje, _ := a.Krivulje(ctx, st.Code)
 	q, izvan := protokIzKrivulje(krivulje, g.Latest.LocalTime(), g.Latest.LevelCm)
 	return ProtokLetve{Q: q, Izvan: izvan}
+}
+
+func (h *ReadingsHandler) zapornicaBezUpisa(perms *models.UserPermissions, cs *models.Structure) bool {
+	return cs != nil && !h.readingService.CanRecordStructure(perms, cs)
 }
 
 // pravoNaNovoUObrascu javlja smije li osoba otvoriti obrazac novog
