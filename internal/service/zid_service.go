@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"sort"
 	"strings"
@@ -1552,22 +1553,56 @@ func absF(v float64) float64 {
 // obranaSektora: koliko je dionica sektora sada u obrani i najviši stadij
 // koji vrijedi — iz ovjerenih akata, a za dionice bez akata iz zatečenih
 // epizoda
-func (s *ZidService) obranaSektora(ctx context.Context, sektor string) (int, models.DefensePhase) {
-	stanja := map[string]models.StanjeObrane{}
-	if s.stanjaSektora != nil {
-		if st, err := s.stanjaSektora(ctx, sektor, time.Now()); err == nil {
-			stanja = st
+// obranaSektora broji dionice sektora u obrani i najviši stadij iz akata i
+// zatečenih epizoda. Kad se neki izvor ne da pročitati, u nedostaje vraća
+// koji dio nedostaje, a u dnevnik upiše grešku.
+func (s *ZidService) obranaSektora(ctx context.Context, sektor string) (int, models.DefensePhase, []string) {
+	stanja, okAkti := s.procitajStanjaAkata(ctx, sektor)
+	okEpizode := s.dodajEpizodeSektora(ctx, sektor, stanja)
+	var nedostaje []string
+	if !okAkti {
+		nedostaje = append(nedostaje, "akti obrane")
+	}
+	if !okEpizode {
+		nedostaje = append(nedostaje, "epizode obrane")
+	}
+	broj, stadij := zbrojiObranuSektora(stanja)
+	return broj, stadij, nedostaje
+}
+
+func (s *ZidService) procitajStanjaAkata(ctx context.Context, sektor string) (map[string]models.StanjeObrane, bool) {
+	if s.stanjaSektora == nil {
+		return map[string]models.StanjeObrane{}, true
+	}
+	st, err := s.stanjaSektora(ctx, sektor, time.Now())
+	if err != nil {
+		log.Printf("zid: stanje obrane sektora %s iz akata: %v", sektor, err)
+		return map[string]models.StanjeObrane{}, false
+	}
+	if st == nil {
+		return map[string]models.StanjeObrane{}, true
+	}
+	return st, true
+}
+
+func (s *ZidService) dodajEpizodeSektora(ctx context.Context, sektor string, stanja map[string]models.StanjeObrane) bool {
+	if s.episodes == nil {
+		return true
+	}
+	ep, err := s.episodes.OpenEpisodesInSector(ctx, sektor)
+	if err != nil {
+		log.Printf("zid: otvorene epizode obrane sektora %s: %v", sektor, err)
+		return false
+	}
+	for _, e := range ep {
+		if _, izAkata := stanja[e.SectionCode]; !izAkata {
+			stanja[e.SectionCode] = models.StanjeObrane{Aktivni: []models.AktivniStadij{{Stupanj: e.Phase}}}
 		}
 	}
-	if s.episodes != nil {
-		if ep, err := s.episodes.OpenEpisodesInSector(ctx, sektor); err == nil {
-			for _, e := range ep {
-				if _, izAkata := stanja[e.SectionCode]; !izAkata {
-					stanja[e.SectionCode] = models.StanjeObrane{Aktivni: []models.AktivniStadij{{Stupanj: e.Phase}}}
-				}
-			}
-		}
-	}
+	return true
+}
+
+func zbrojiObranuSektora(stanja map[string]models.StanjeObrane) (int, models.DefensePhase) {
 	broj, stadij := 0, models.PhaseNormal
 	for _, st := range stanja {
 		if !st.Traje() {
@@ -1617,15 +1652,19 @@ func (s *ZidService) ObranaTraje(ctx context.Context) bool {
 
 // StanjeObrane je traka stanja na naslovnoj: po sektoru koji osoba vidi
 type StanjeObrane struct {
-	Sektor        string
-	Centar        string
-	Dnevnik       *models.Journal // otvoren dnevnik COP-a
-	Stadij        models.DefensePhase
-	DionicaUObr   int
-	Dezurni       string
-	DanasIzvjesca int
-	Sektorsko     bool
-	NaTerenu      []string // „4 000 kom vreća 50x80 (napunjeno)“
+	Sektor               string
+	Centar               string
+	Dnevnik              *models.Journal // otvoren dnevnik COP-a
+	Stadij               models.DefensePhase
+	DionicaUObr          int
+	Dezurni              string
+	DanasIzvjesca        int
+	Sektorsko            bool
+	NaTerenu             []string // „4 000 kom vreća 50x80 (napunjeno)“
+	ObranaNeprocitana    bool     // akti ili epizode obrane nisu se dali pročitati
+	ObranaNedostaje      []string // koji izvor obrane nije pročitan
+	DnevnikNeprocitan    bool     // dnevnik COP-a nije se dao pročitati
+	SektorskoNeprocitano bool     // sektorska izvješća nisu se dala pročitati
 }
 
 // Stanje slaže traku za sektore koje osoba vidi
@@ -1641,69 +1680,113 @@ func (s *ZidService) Stanje(ctx context.Context, perms *models.UserPermissions, 
 			continue
 		}
 		st := StanjeObrane{Sektor: sk.ID, Centar: sk.CenterCop, Stadij: models.PhaseNormal}
-		if s.journals != nil {
-			if dnevnici, err := s.journals.ListCOPJournals(ctx, sk.ID); err == nil {
-				for i := range dnevnici {
-					if dnevnici[i].EndedAt == nil && !dnevnici[i].Reconstruction {
-						st.Dnevnik = &dnevnici[i]
-						st.Dezurni = dnevnici[i].DezurniIme
-						break
-					}
-				}
-			}
-		}
-		st.DionicaUObr, st.Stadij = s.obranaSektora(ctx, sk.ID)
-		if izvjesca != nil {
-			if sve, err := izvjesca.IzvjescaDana(ctx, sk.ID, danas); err == nil {
-				for _, iz := range sve {
-					if iz.Predano() {
-						st.DanasIzvjesca++
-					}
-				}
-			}
-			if sekt, err := izvjesca.ListSektorska(ctx, sk.ID); err == nil {
-				for _, x := range sekt {
-					if x.Dan.Equal(danas) {
-						st.Sektorsko = true
-					}
-				}
-			}
-		}
-		if mts != nil {
-			if teren, err := mts.NaTerenu(ctx, "", sk.ID); err == nil {
-				zbroj := map[string]float64{}
-				var red []string
-				for _, t := range teren {
-					k := t.VrstaID + "|" + t.Oblik
-					if _, ok := zbroj[k]; !ok {
-						red = append(red, k)
-					}
-					zbroj[k] += t.Kolicina
-				}
-				sort.Strings(red)
-				c := &opisivac{s: s, ctx: ctx, vrste: map[string]*models.VrstaSredstva{}}
-				for _, k := range red {
-					if zbroj[k] == 0 {
-						continue
-					}
-					vrsta, oblik, _ := strings.Cut(k, "|")
-					t := kolicinaTekst(zbroj[k]) + " " + c.jedinica(vrsta) + " " + c.vrsta(vrsta)
-					if oblik != "" {
-						t += " (" + models.OblikNaziv(oblik) + ")"
-					}
-					st.NaTerenu = append(st.NaTerenu, t)
-				}
-			}
-		}
-		// samo sektori u kojima se nešto događa ili koje osoba vodi
+		st.Dnevnik, st.Dezurni, st.DnevnikNeprocitan = s.dnevnikSektora(ctx, sk.ID)
+		st.DionicaUObr, st.Stadij, st.ObranaNedostaje = s.obranaSektora(ctx, sk.ID)
+		st.ObranaNeprocitana = len(st.ObranaNedostaje) > 0
+		s.izvjescaSektora(ctx, izvjesca, sk.ID, danas, &st)
+		st.NaTerenu = s.sredstvaNaTerenuSektora(ctx, mts, sk.ID)
 		out = append(out, st)
 	}
 	return out
 }
 
-// Mirno javlja da u sektoru nema ni obrane ni otvorenog dnevnika
+func (s *ZidService) dnevnikSektora(ctx context.Context, sektor string) (*models.Journal, string, bool) {
+	if s.journals == nil {
+		return nil, "", false
+	}
+	dnevnici, err := s.journals.ListCOPJournals(ctx, sektor)
+	if err != nil {
+		log.Printf("zid: dnevnik COP-a sektora %s: %v", sektor, err)
+		return nil, "", true
+	}
+	for i := range dnevnici {
+		if dnevnici[i].EndedAt == nil && !dnevnici[i].Reconstruction {
+			return &dnevnici[i], dnevnici[i].DezurniIme, false
+		}
+	}
+	return nil, "", false
+}
+
+func (s *ZidService) izvjescaSektora(ctx context.Context, izvjesca *IzvjescaService, sektor string, danas time.Time, st *StanjeObrane) {
+	if izvjesca == nil {
+		return
+	}
+	st.DanasIzvjesca = brojPredanihIzvjescaDana(ctx, izvjesca, sektor, danas)
+	st.Sektorsko, st.SektorskoNeprocitano = imaSektorskoDana(ctx, izvjesca, sektor, danas)
+}
+
+func brojPredanihIzvjescaDana(ctx context.Context, izvjesca *IzvjescaService, sektor string, danas time.Time) int {
+	sve, err := izvjesca.IzvjescaDana(ctx, sektor, danas)
+	if err != nil {
+		log.Printf("zid: dnevna izvješća sektora %s: %v", sektor, err)
+		return 0
+	}
+	n := 0
+	for _, iz := range sve {
+		if iz.Predano() {
+			n++
+		}
+	}
+	return n
+}
+
+func imaSektorskoDana(ctx context.Context, izvjesca *IzvjescaService, sektor string, danas time.Time) (ima, neprocitano bool) {
+	sekt, err := izvjesca.ListSektorska(ctx, sektor)
+	if err != nil {
+		log.Printf("zid: sektorska izvješća sektora %s: %v", sektor, err)
+		return false, true
+	}
+	for _, x := range sekt {
+		if x.Dan.Equal(danas) {
+			return true, false
+		}
+	}
+	return false, false
+}
+
+func (s *ZidService) sredstvaNaTerenuSektora(ctx context.Context, mts *MtsService, sektor string) []string {
+	if mts == nil {
+		return nil
+	}
+	teren, err := mts.NaTerenu(ctx, "", sektor)
+	if err != nil {
+		log.Printf("zid: sredstva na terenu sektora %s: %v", sektor, err)
+		return nil
+	}
+	zbroj, red := zbrojiSredstvaTerena(teren)
+	c := &opisivac{s: s, ctx: ctx, vrste: map[string]*models.VrstaSredstva{}}
+	var out []string
+	for _, k := range red {
+		if zbroj[k] == 0 {
+			continue
+		}
+		vrsta, oblik, _ := strings.Cut(k, "|")
+		t := kolicinaTekst(zbroj[k]) + " " + c.jedinica(vrsta) + " " + c.vrsta(vrsta)
+		if oblik != "" {
+			t += " (" + models.OblikNaziv(oblik) + ")"
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+func zbrojiSredstvaTerena(teren []models.Stanje) (map[string]float64, []string) {
+	zbroj := map[string]float64{}
+	var red []string
+	for _, t := range teren {
+		k := t.VrstaID + "|" + t.Oblik
+		if _, ok := zbroj[k]; !ok {
+			red = append(red, k)
+		}
+		zbroj[k] += t.Kolicina
+	}
+	sort.Strings(red)
+	return zbroj, red
+}
+
+// Mirno javlja da je stanje pročitano i u sektoru nema obrane, otvorenog dnevnika ni sredstava
 func (s StanjeObrane) Mirno() bool {
-	return s.Dnevnik == nil && s.DionicaUObr == 0 && len(s.NaTerenu) == 0
+	return !s.ObranaNeprocitana && !s.DnevnikNeprocitan && s.Dnevnik == nil && s.DionicaUObr == 0 && len(s.NaTerenu) == 0
 }
 
 // ErrNijeSPloce: verzija ne pripada nijednom zapisu koji oglasna ploča

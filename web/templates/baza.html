@@ -26,21 +26,21 @@
 {{template "trakaPonovnogPokretanja" .Postavke}}
 
 <div class="baz-plocice">
-  <div class="baz-plocica"><span class="n">{{humanBytes .SizeBytes}}</span><span class="l">baza na disku</span></div>
-  <div class="baz-plocica"><span class="n">{{.Stats.Versions}}</span><span class="l">verzija u povijesti</span></div>
-  <div class="baz-plocica"><span class="n">{{.Stats.Records}}</span><span class="l">zapisa</span></div>
-  <div class="baz-plocica"><span class="n">{{if .Stats.Oldest}}{{(localTime .Stats.Oldest).Format "2. 1. 2006."}}{{else}}—{{end}}</span><span class="l">najstarija verzija</span></div>
+  <div class="baz-plocica"><span class="n">{{if .VelicinaNeprocitana}}—{{else}}{{humanBytes .SizeBytes}}{{end}}</span><span class="l">baza na disku</span></div>
+  <div class="baz-plocica"><span class="n">{{if .StatsNeprocitani}}—{{else}}{{.Stats.Versions}}{{end}}</span><span class="l">verzija u povijesti</span></div>
+  <div class="baz-plocica"><span class="n">{{if .StatsNeprocitani}}—{{else}}{{.Stats.Records}}{{end}}</span><span class="l">zapisa</span></div>
+  <div class="baz-plocica"><span class="n">{{if .StatsNeprocitani}}—{{else if .Stats.Oldest}}{{(localTime .Stats.Oldest).Format "2. 1. 2006."}}{{else}}—{{end}}</span><span class="l">najstarija verzija</span></div>
 </div>
 
 <section class="adm-kartica" aria-labelledby="baz-datoteka">
   <h2 id="baz-datoteka">Datoteka baze <span class="rac-doseg" title="Vrijedi samo na ovom računalu i ne ide razmjenom.">R</span></h2>
   <dl class="baz-cinjenice">
     <dt>Datoteka baze</dt><dd class="mono">{{.DBPath}}</dd>
-    <dt>Na disku</dt><dd>{{humanBytes .SizeBytes}}{{if .WALBytes}} + WAL {{humanBytes .WALBytes}}{{end}}</dd>
-    <dt>U bazi</dt><dd>{{.Readings}} {{uzBroj .Readings "očitanje" "očitanja" "očitanja"}} · {{.Journals}} {{uzBroj .Journals "dnevnik" "dnevnika" "dnevnika"}} · {{.Sessions}} {{uzBroj .Sessions "sesija" "sesije" "sesija"}} · {{.Spomenika}} {{uzBroj .Spomenika "spomenik" "spomenika" "spomenika"}}</dd>
+    <dt>Na disku</dt><dd>{{if .VelicinaNeprocitana}}nije pročitano{{else}}{{humanBytes .SizeBytes}}{{if .WALBytes}} + WAL {{humanBytes .WALBytes}}{{end}}{{end}}</dd>
+    <dt>U bazi</dt><dd>{{if .BrojkeNeprocitane}}nije pročitano{{else}}{{.Readings}} {{uzBroj .Readings "očitanje" "očitanja" "očitanja"}} · {{.Journals}} {{uzBroj .Journals "dnevnik" "dnevnika" "dnevnika"}} · {{.Sessions}} {{uzBroj .Sessions "sesija" "sesije" "sesija"}}{{end}} · {{if .SpomeniciNeprocitani}}spomenici: nije pročitano{{else}}{{.Spomenika}} {{uzBroj .Spomenika "spomenik" "spomenika" "spomenika"}}{{end}}</dd>
   </dl>
   {{with .Postavke}}{{template "postavkeCvora" (.Dio "baza")}}{{end}}
-  {{if .Permissions.IsGlobalAdmin}}
+  {{if and .Permissions.IsGlobalAdmin (not .BrojkeNeprocitane) (not .StatsNeprocitani)}}
   <div class="adm-dno">
     <p class="form-help">Obrisani redci oslobađaju prostor unutar datoteke; ovo ga vraća disku.</p>
     <form method="POST" action="/administracija/baza/vacuum" onsubmit="return confirm('Sažeti datoteku na disku? Traje ovisno o veličini, program za to vrijeme radi sporije.')">
@@ -67,6 +67,9 @@
 <section class="adm-kartica" aria-labelledby="baz-knjiga">
   <h2 id="baz-knjiga">Povijest izmjena <span class="rac-doseg" title="Vrijedi samo na ovom računalu i ne ide razmjenom.">R</span></h2>
   <p class="form-help">Svaka izmjena je nova verzija iznad prethodne; to se razmjenjuje. Svaki zapis zadržava svoju zadnju verziju, a obrisani zapisi svoj spomenik, da ih zakašnjelo računalo ne vrati. Sažimanje briše samo stariju povijest izmjena. Akt zadržava i zadnju verziju svake svoje ovjere. Dnevni list vodočuvara koji su pisala dva računala prije sažimanja se upisuje kao nova verzija kakav vrijedi, a list predan na dva računala se ne sažima.</p>
+  {{if or .StatsNeprocitani .SazimanjeNeprocitano}}
+  <p class="baz-recenica">Podaci o povijesti izmjena trenutačno se ne daju pročitati, pa sažimanje i čišćenje nisu ponuđeni.</p>
+  {{else}}
   {{with .VrsteUKnjizi}}<ul class="baz-vrste">{{range .}}<li><span>{{.Naziv}}</span><span class="broj">{{.Broj}}</span></li>{{end}}</ul>{{end}}
   <form method="GET" action="/administracija/baza" class="baz-rok">
     <div class="form-group list-polje">{{icon "history"}}<label class="form-label" for="days">Ostavi povijest zadnjih (dana)</label><input type="text" inputmode="numeric" id="days" name="days" class="form-control" value="{{.KeepDays}}"></div>
@@ -80,7 +83,7 @@
       <input type="hidden" name="days" value="{{.KeepDays}}">
       <button type="submit" class="btn btn-primary" {{if not .Compactable}}disabled{{end}}>{{icon "trash"}} Sažmi povijest</button>
     </form>
-    {{if .BrisanjePovijesti}}
+    {{if and .BrisanjePovijesti (not .SpomeniciNeprocitani)}}
     <form method="POST" action="/administracija/baza/spomenici" onsubmit="return confirm('Obrisati {{.Spomenika}} {{uzBroj .Spomenika "spomenik obrisanog zapisa" "spomenika obrisanih zapisa" "spomenika obrisanih zapisa"}}? Zakašnjelo računalo tada može obrisani zapis vratiti; samo za testno računalo.')">
       <button type="submit" class="btn btn-secondary btn-opasno" {{if not .Spomenika}}disabled{{end}}>{{icon "trash"}} Obriši spomenike ({{.Spomenika}})</button>
     </form>
@@ -88,13 +91,14 @@
     <form method="POST" action="/administracija/baza/obnovi" onsubmit="return confirm('Ponovno upisati zadnje stanje svih zapisa iz povijesti izmjena? To može potrajati.')">
       <button type="submit" class="btn btn-secondary">{{icon "history"}} Obnovi zapise iz povijesti</button>
     </form>
-    {{if .Neispravnih}}
+    {{if and .Neispravnih (not .NeispravniNeprocitani)}}
     <form method="POST" action="/administracija/baza/ocisti-knjigu" onsubmit="return confirm('Obrisati neispravne zapise iz povijesti izmjena? To se ne da vratiti.')">
       <button type="submit" class="btn btn-danger">{{icon "trash"}} Obriši neispravne zapise</button>
     </form>
     {{end}}
   </div>
-  {{if .Neispravnih}}<div class="form-help">Neispravnih zapisa u povijesti izmjena: {{.Neispravnih}}. Razmjena ih danas ne bi primila, npr. zbog vremena iz budućnosti. Razmjena ih ne šalje dalje; brisanje ih makne iz povijesti i obnovi zapise. Briše samo globalni administrator, s ovog računala ili iz lokalne mreže.</div>{{end}}
+  {{if .NeispravniNeprocitani}}<div class="form-help">Provjera neispravnih zapisa u povijesti izmjena trenutačno se ne da pročitati.</div>{{else if .Neispravnih}}<div class="form-help">Neispravnih zapisa u povijesti izmjena: {{.Neispravnih}}. Razmjena ih danas ne bi primila, npr. zbog vremena iz budućnosti. Razmjena ih ne šalje dalje; brisanje ih makne iz povijesti i obnovi zapise. Briše samo globalni administrator, s ovog računala ili iz lokalne mreže.</div>{{end}}
+  {{end}}
   {{end}}
 </section>
 
@@ -130,7 +134,9 @@
   <div class="baz-paketi">
     <section class="upar-ploca" aria-labelledby="baz-izdaj">
       <h3 id="baz-izdaj">Izdaj paket</h3>
-      {{if .Channels}}
+      {{if .KanaliNeprocitani}}
+      <p class="form-help">Popis kanala trenutačno se ne da pročitati, pa izdavanje paketa nije ponuđeno.</p>
+      {{else if .Channels}}
   <form method="GET" action="/administracija/baza/izvoz" class="baz-obrazac" data-preuzimanje>
     <div class="form-group m-0">
       <label class="form-label" for="kind">Što</label>
@@ -166,6 +172,9 @@
     <section class="upar-ploca" aria-labelledby="baz-ugradi">
       <h3 id="baz-ugradi">Ugradi paket</h3>
       <p class="form-help"><span class="mono">.cop</span> paket s računala iste mreže ili stara <span class="mono">.db</span> arhiva. Radi kao razmjena: dodaju se samo verzije kojih ovdje nema, ništa se ne briše. Starije izdanje istog izdavača se odbija, a ponovljena ugradnja iste datoteke ne mijenja ništa. Stara <span class="mono">.db</span> arhiva nema potpis, pa se uvozi samo kad je računalo u mreži, i to samo s ovog računala ili iz lokalne mreže. Računalo koje još nije u mreži ugrađuje samo vlastite <span class="mono">.cop</span> pakete, isto samo s ovog računala ili iz lokalne mreže.</p>
+  {{if .StatsNeprocitani}}
+  <p class="form-help">Stanje baze trenutačno se ne da pročitati, pa ugradnja paketa nije ponuđena.</p>
+  {{else}}
   <form method="POST" action="/administracija/baza/uvoz" enctype="multipart/form-data" class="baz-obrazac">
     <div class="form-group m-0">
       <label class="form-label" for="archive">Datoteka (.cop ili .db)</label>
@@ -173,6 +182,7 @@
     </div>
     <button type="submit" class="btn btn-primary">{{icon "download"}} Ugradi</button>
   </form>
+  {{end}}
     </section>
   </div>
   {{if .Channels}}

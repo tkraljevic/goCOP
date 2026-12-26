@@ -795,7 +795,7 @@ func karticaZaRijesiti(s stavkeZaRijesiti, sad time.Time) KarticaNaslovne {
 		k.Redovi = append(k.Redovi, redakAkta(a))
 	}
 	for _, st := range s.Stanja {
-		if st.Stadij.InForce() && !st.Sektorsko {
+		if trebaSektorsko(st) {
 			k.Redovi = append(k.Redovi, RedakKartice{Ikona: "file-text", Glavno: "Sektorsko izvješće " + st.Sektor + " još nije sastavljeno",
 				Sporedno: st.Stadij.Naziv() + " · rok 10:00", URL: urlSektorskogIzvjesca(s.Perms, st.Sektor), Hitno: true})
 		}
@@ -814,6 +814,10 @@ func karticaZaRijesiti(s stavkeZaRijesiti, sad time.Time) KarticaNaslovne {
 	}
 	dovrsiZaRijesiti(&k, s.Neprocitano)
 	return k
+}
+
+func trebaSektorsko(st service.StanjeObrane) bool {
+	return st.Stadij.InForce() && !st.Sektorsko && !st.SektorskoNeprocitano
 }
 
 // urlSektorskogIzvjesca vraća poveznicu na sastavljanje sektorskog izvješća

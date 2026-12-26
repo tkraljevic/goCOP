@@ -47,7 +47,10 @@
 {{end}}
 
 <section class="adm-kartica" aria-labelledby="pre-pretplate">
-  <h2 id="pre-pretplate">Pretplate <span class="rac-broj">{{len .Rules}}</span></h2>
+  <h2 id="pre-pretplate">Pretplate{{if not .PravilaNeprocitana}} <span class="rac-broj">{{len .Rules}}</span>{{end}}</h2>
+  {{if .PravilaNeprocitana}}
+  <p class="form-help">Popis pretplata trenutačno se ne da pročitati.</p>
+  {{else}}
   {{if not .Zabrana}}
   {{with .Predlog}}
   <form method="POST" action="/pretplate/dodaj" class="mod-napomena pre-predlog">{{icon "info"}}
@@ -75,12 +78,16 @@
   {{else}}
   <p class="form-help">Bez pretplate ovo računalo prima samo ono što stiže svakom računalu.</p>
   {{end}}
+  {{end}}
 </section>
 
   {{if not .Zabrana}}
 <section class="adm-kartica" aria-labelledby="pre-nova">
 
   <h2 id="pre-nova">Nova pretplata</h2>
+  {{if or .PravilaNeprocitana .UstrojNeprocitan}}
+  <p class="form-help">Dio podataka trenutačno se ne da pročitati, pa dodavanje nove pretplate nije ponuđeno.</p>
+  {{else}}
   <form class="adm-obrazac" method="POST" action="/pretplate/dodaj">
     <div class="adm-polja tri">
       <div class="form-group list-polje">{{icon "list"}}<label class="form-label" for="kind">Što</label>
@@ -129,13 +136,16 @@
       <button type="submit" name="sync" value="1" class="btn btn-primary">Dodaj i preuzmi sada</button>
     </div>
   </form>
+  {{end}}
 </section>
   {{end}}
 
 <section class="adm-kartica" aria-labelledby="pre-drzi">
-  <h2 id="pre-drzi">Što računalo drži <span class="rac-broj">{{len .Channels}} {{uzBroj (len .Channels) "kanal" "kanala" "kanala"}}</span></h2>
+  <h2 id="pre-drzi">Što računalo drži{{if not .KanaliNeprocitani}} <span class="rac-broj">{{len .Channels}} {{uzBroj (len .Channels) "kanal" "kanala" "kanala"}}</span>{{end}}</h2>
   <p class="form-help">Po vrsti, području i godini. Što pretplata više ne pokriva, {{if .Zabrana}}s ovog računala briše administrator{{else}}možeš obrisati s ovog računala{{end}}. Briše se samo ono što je stiglo s drugih računala; ono što je nastalo ovdje ostaje.</p>
-  {{if .Channels}}
+  {{if .KanaliNeprocitani}}
+  <p class="form-help">Popis kanala na računalu trenutačno se ne da pročitati, pa brisanje s računala nije ponuđeno.</p>
+  {{else if .Channels}}
   <div class="table-responsive">
     <table class="data-table pre-tablica">
       <thead><tr><th>Vrsta</th><th>{{term "bp"}}</th><th>Godina</th><th>Verzija</th><th>Pretplata</th><th></th></tr></thead>

@@ -26,18 +26,18 @@
     <tr>
       <td class="pv-objekt"><a class="dl-poveznica" href="{{.Objekt.Path}}">{{.Objekt.Name}}</a>
         <span class="dl-sitno">{{if .Objekt.IsPumpingStation}}crpna stanica, {{.Objekt.SmjerNaziv}}{{if .Objekt.ImaSifon}}, sa sifonom{{end}}{{else}}ustava{{end}}{{if not $.Podrucje}} · {{term "bp"}} {{.Objekt.AreaID}}{{end}}</span></td>
-      <td class="pv-strana"><span class="usluga-samo-usko">Prva strana: </span>{{if .Letva}}{{.Letva}}{{else}}<span class="oznaka-stanja pozor">nema letve</span>{{end}}
-        <span class="dl-sitno">{{if .Vodotok}}{{.Vodotok}}{{else}}<span class="oznaka-stanja pozor">nema vodotoka</span>{{end}}</span></td>
-      <td class="pv-strana"><span class="usluga-samo-usko">Druga strana: </span>{{if .LetvaDruge}}{{.LetvaDruge}}{{else}}<span class="oznaka-stanja pozor">nema letve</span>{{end}}
-        <span class="dl-sitno">{{if .VodotokDruge}}{{.VodotokDruge}}{{else}}<span class="oznaka-stanja pozor">nema vodotoka</span>{{end}}</span></td>
-      <td class="pv-veza">{{if .USklopu}}ustava u sklopu: {{.USklopu}}{{else if .Objekt.ImaUstavu}}ugrađena ustava{{else if not .Objekt.IsPumpingStation}}samostalna{{else}}—{{end}}</td>
+      <td class="pv-strana"><span class="usluga-samo-usko">Prva strana: </span>{{if .Letva}}{{.Letva}}{{else if $.LetveNeprocitane}}<span class="muted">nije pročitano</span>{{else}}<span class="oznaka-stanja pozor">nema letve</span>{{end}}
+        <span class="dl-sitno">{{if .Vodotok}}{{.Vodotok}}{{else if $.VodotociNeprocitani}}<span class="muted">nije pročitano</span>{{else}}<span class="oznaka-stanja pozor">nema vodotoka</span>{{end}}</span></td>
+      <td class="pv-strana"><span class="usluga-samo-usko">Druga strana: </span>{{if .LetvaDruge}}{{.LetvaDruge}}{{else if $.LetveNeprocitane}}<span class="muted">nije pročitano</span>{{else}}<span class="oznaka-stanja pozor">nema letve</span>{{end}}
+        <span class="dl-sitno">{{if .VodotokDruge}}{{.VodotokDruge}}{{else if $.VodotociNeprocitani}}<span class="muted">nije pročitano</span>{{else}}<span class="oznaka-stanja pozor">nema vodotoka</span>{{end}}</span></td>
+      <td class="pv-veza">{{if .USklopu}}ustava u sklopu: {{.USklopu}}{{else if and .Objekt.USklopuID $.CrpneNeprocitane}}<span class="muted">nije pročitano</span>{{else if .Objekt.ImaUstavu}}ugrađena ustava{{else if not .Objekt.IsPumpingStation}}samostalna{{else}}—{{end}}</td>
       <td class="pv-uredi">{{if .MozeUredjivati}}<a href="{{.Objekt.Path}}/edit" class="btn btn-link">Uredi</a>{{end}}</td>
     </tr>
     {{else}}
-    <tr class="dl-prazno"><td colspan="5"><p>Na ovom području nema ustava ni crpnih stanica.</p></td></tr>
+    <tr class="dl-prazno"><td colspan="5"><p>{{if or .CrpneNeprocitane .UstaveNeprocitane}}Podaci o ustavama i crpnim stanicama trenutačno se ne daju pročitati.{{else}}Na ovom području nema ustava ni crpnih stanica.{{end}}</p></td></tr>
     {{end}}
     </tbody>
   </table>
 </div>
-<p class="dio-podnozje">{{len .Redovi}} {{uzBroj (len .Redovi) "objekt" "objekta" "objekata"}}{{if .Podrucje}} u {{term "bp"}} {{.Podrucje}}{{end}} · nepotpunih: {{.Nepotpunih}}</p>
+<p class="dio-podnozje">{{len .Redovi}} {{uzBroj (len .Redovi) "objekt" "objekta" "objekata"}}{{if .Podrucje}} u {{term "bp"}} {{.Podrucje}}{{end}}{{if or .CrpneNeprocitane .UstaveNeprocitane}} (djelomičan popis){{end}} · nepotpunih: {{if or .VodotociNeprocitani .LetveNeprocitane .CrpneNeprocitane .UstaveNeprocitane}}nije pročitano{{else}}{{.Nepotpunih}}{{end}}</p>
 {{end}}
