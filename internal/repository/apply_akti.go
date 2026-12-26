@@ -26,6 +26,15 @@ var primjeneAkata = map[string]primjena{
 	EntityPostavke:       {upis: primijeniPostavku, brisanje: makniPostavku},
 }
 
+// izCijelePovijesti su zapisi čija se verzija za površinu bira ili slaže iz
+// svih verzija zapisa, i funkcija koja to radi
+var izCijelePovijesti = map[string]func([]ledger.Version) ledger.Version{
+	EntityAkti:     aktNaPovrsini,
+	EntityJournals: dnevnikNaPovrsini,
+	EntityUsers:    vazeciRacun,
+	EntityPrijave:  prijavaNaPovrsini,
+}
+
 // verzijaZaPovrsinu je verzija zapisa koja ide na površinu kad razmjena
 // donese v, i javlja treba li je primijeniti. Za većinu zapisa to je
 // zadnja verzija u knjizi, i to samo kad je v ta zadnja: starija verzija
@@ -36,19 +45,14 @@ var primjeneAkata = map[string]primjena{
 // (prijavaNaPovrsini), račun (vazeciRacun) i opoziv (opozivZaPovrsinu).
 // Verzija koja u sadržaju nosi drugu oznaku zapisa ne broji se (istaOznaka).
 func verzijaZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Version) (ledger.Version, bool, error) {
+	if slozi := izCijelePovijesti[v.Entity]; slozi != nil {
+		return izPovijesti(ctx, rec, v, slozi)
+	}
 	switch v.Entity {
-	case EntityAkti:
-		return izPovijesti(ctx, rec, v, aktNaPovrsini)
-	case EntityJournals:
-		return izPovijesti(ctx, rec, v, dnevnikNaPovrsini)
-	case EntityUsers:
-		return izPovijesti(ctx, rec, v, vazeciRacun)
 	case EntityJournalSheets:
 		return listDnevnikaZaPovrsinu(ctx, rec, v)
 	case EntityJournalEntries, EntityDezurstva:
 		return dijeteDnevnikaZaPovrsinu(ctx, rec, v)
-	case EntityPrijave:
-		return izPovijesti(ctx, rec, v, prijavaNaPovrsini)
 	case entitetOpozivi:
 		return opozivZaPovrsinu(ctx, rec, v)
 	}
