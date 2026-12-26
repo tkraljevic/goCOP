@@ -189,6 +189,8 @@ više ne uzimaju njegov broj kao da je dobar.
   mjestu, program kaže da se prijaviš novom, a ne da radiš nov potpisni ključ.
 - **Kota nule.** Uz nju piše visinski sustav koji je stvarno upisan.
 - **Slike u PDF-u.** Slika s poluprozirnim rubovima više ne potamni.
+- **Puni zaslon karte.** Na stranici Karta gumb za puni zaslon radi i u pregledniku
+  koji nema svoj puni zaslon, npr. na iPhoneu. Prije se promijenila samo ikona.
 - **Mobitel.** Gumb „Karta” na Teritoriju i kartica „Protok” u novom očitanju
   više nisu odrezani.
 - **Letvica.** Uz zadnje očitanje kaže i led. Uz prag letve kaže kad je uređaj u

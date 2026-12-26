@@ -7859,6 +7859,9 @@ button.karta-nedostaje-ucrtaj { padding: 0; border: 0; background: none; font-fa
 @media (max-width: 599px) {
   .karta-stranica { height: calc(100dvh - var(--vrh-visina, 64px) - var(--donja-visina, 80px)); }
 }
+/* Puni zaslon bez podrške preglednika (npr. na iPhoneu): karta prekrije
+   cijelu stranicu, zajedno s gornjom i donjom trakom */
+.karta-stranica.karta-puni-zaslon { position: fixed; inset: 0; z-index: 10000; width: 100vw; height: 100vh; height: 100dvh; }
 
 /* ── Dnevnik COP-a: plan dežurstava ─────────────────────────────────────────
    „Dodaj dežurstvo” je gumb koji otvara obrazac iznad popisa; popis je
