@@ -484,6 +484,30 @@ func TestOdrzavanjeUvozUgovora(t *testing.T) {
 	if l := upisi(token); !strings.Contains(l, "error=Učitana datoteka više ne čeka") {
 		t.Errorf("drugi upis iste datoteke: %s", l)
 	}
+
+	// Ponovni uvoz iste datoteke bez izmjena javlja da izmjena nema, a uz ručno
+	// promijenjenu vezu pregled pokazuje sadašnju vezu i izbor uvoza.
+	w2 := ucitaj(o.peroOvl, "1", datotekaObrasca{"file", "Ugovor-A02.XLSX", string(ugovor)})
+	tok2 := reTokenUgovora.FindStringSubmatch(w2.Body.String())[1]
+	if l := upisi(tok2); l != "/odrzavanje?area=1&success=Ugovor je već upisan bez izmjena." {
+		t.Errorf("ponovni upis bez izmjena: %s", l)
+	}
+	ws, err := o.odrz.ListWaters(context.Background(), 1)
+	if err != nil || len(ws) == 0 {
+		t.Fatalf("lokacije: %d %v", len(ws), err)
+	}
+	ws[0].WatercourseCode, ws[0].StructureID = "kanal-probni", ""
+	if err := o.odrz.UpsertWater(context.Background(), &ws[0]); err != nil {
+		t.Fatal(err)
+	}
+	w3 := ucitaj(o.peroOvl, "1", datotekaObrasca{"file", "Ugovor-A02.XLSX", string(ugovor)})
+	if w3.Code != http.StatusOK || !strings.Contains(w3.Body.String(), "kanal Probni") || !strings.Contains(w3.Body.String(), "uvoz bi izabrao:") {
+		t.Errorf("pregled zadržane veze ne pokazuje sadašnju vezu i izbor uvoza: %d", w3.Code)
+	}
+	tok3 := reTokenUgovora.FindStringSubmatch(w3.Body.String())[1]
+	if l := upisi(tok3); l != "/odrzavanje?area=1&success=Ugovor je već upisan bez izmjena (postojeća veza zadržana za 1 lokaciju)." {
+		t.Errorf("ponovni upis sa zadržanom vezom: %s", l)
+	}
 }
 
 // Popis se slaže redom kojim lokacije stižu; lokacija bez reda ide pod

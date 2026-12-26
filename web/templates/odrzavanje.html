@@ -147,9 +147,10 @@
       <input type="hidden" name="token" value="{{.ImportToken}}">
       <input type="hidden" name="filename" value="{{.ImportFile}}">
       <div class="alert alert-success mb-3">
-        {{.ImportFile}} — BP {{$rep.Area}}: {{len $rep.Locations}} {{uzBroj (len $rep.Locations) "lokacija" "lokacije" "lokacija"}} ({{$rep.Existing}} u registru, {{$rep.Created}} {{uzBroj $rep.Created "nova" "nove" "novih"}},
+        {{.ImportFile}} — BP {{$rep.Area}}: {{len $rep.Locations}} {{uzBroj (len $rep.Locations) "lokacija" "lokacije" "lokacija"}} ({{$rep.Existing}} u registru{{if $rep.Kept}}, {{$rep.Kept}} sa zadržanom vezom{{end}}, {{$rep.Created}} {{uzBroj $rep.Created "nova" "nove" "novih"}},
         {{$rep.Suggested}} s prijedlogom, {{$rep.Ambiguous}} {{uzBroj $rep.Ambiguous "dvoznačna" "dvoznačne" "dvoznačnih"}}), {{$rep.ItemsTotal}} {{uzBroj $rep.ItemsTotal "stavka radova" "stavke radova" "stavki radova"}} ({{$rep.ItemsNew}} {{uzBroj $rep.ItemsNew "nova" "nove" "novih"}}, {{$rep.ItemsExisting}} {{uzBroj $rep.ItemsExisting "već upisana" "već upisane" "već upisanih"}}).
       </div>
+      {{if $rep.DifferentLinks}}<div class="alert alert-warning mb-3">{{$rep.DifferentLinks}} {{uzBroj $rep.DifferentLinks "lokacija već ima vezu" "lokacije već imaju vezu" "lokacija već ima vezu"}} koju uvoz ne mijenja iako bi sam izabrao drukčije; pogledaj označene retke ispod.</div>{{end}}
       {{with .ImportNoveVode}}<div class="alert alert-warning mb-3">{{.}} {{uzBroj . "voda iz ugovora nije" "vode iz ugovora nisu" "voda iz ugovora nije"}} u registru vodnih tijela. Nove vode dodaje uprava branjenog područja ili sektora: veži ih na vode iz registra ili zamoli upravu da upiše ugovor.</div>{{end}}
       <div class="table-responsive">
         <table class="data-table">
@@ -161,11 +162,12 @@
             <td>{{.Location.Name}}{{if .Structure}} <span class="oznaka-stanja obrub">nasip</span>{{end}}</td>
             <td>
               {{if eq .Status "postoji"}}<span class="badge badge-active">postoji</span>
+              {{else if eq .Status "zadržano"}}<span class="badge badge-active">zadržano</span>
               {{else if eq .Status "novo"}}<span class="badge badge-pending">novo u registru</span>
               {{else}}<span class="badge badge-inactive">{{.Status}}</span>{{end}}
             </td>
             <td>
-              {{if eq .Status "postoji"}}{{.Display}} <span class="odr-sitno">({{.Code}})</span>
+              {{if or (eq .Status "postoji") (eq .Status "zadržano")}}{{.Display}} <span class="odr-sitno">({{if .Structure}}nasip{{else}}{{.Code}}{{end}})</span>{{if .ImportChoice}}<div class="odr-sitno">zadržana postojeća veza; uvoz bi izabrao: {{.ImportChoice}}</div>{{else if eq .Status "zadržano"}}<div class="odr-sitno">zadržana postojeća veza</div>{{end}}
               {{else if eq .Status "novo"}}<span class="odr-sitno">dodaje se kao {{if .Structure}}objekt (nasip){{else}}voda{{end}}</span>
               {{else}}
                 <input type="text" name="veza:{{.Location.Name}}" list="registar-sifre" class="form-control odr-veza-polje" placeholder="šifra iz registra" autocomplete="off">
