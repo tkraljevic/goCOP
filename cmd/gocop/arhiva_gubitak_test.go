@@ -702,14 +702,17 @@ func TestPaketCekaArhivuKojaSeNeDaProcitati(t *testing.T) {
 	}
 
 	laptop.r.primi(ctx)
-	if !strings.Contains(dnevnik.String(), "čeka idući krug, jer se arhiva ne da pročitati") {
+	if !strings.Contains(dnevnik.String(), "čeka idući krug, ugradnja nije uspjela: arhiva se ne da pročitati") {
 		t.Errorf("dnevnik: %s", dnevnik)
 	}
-	if st := laptop.r.stanje(ctx); st.Odbijeno != 0 || st.Ceka != 1 || len(st.Zapele) != 0 {
+	if st := laptop.r.stanje(ctx); st.Odbijeno != 0 || st.Ceka != 1 || len(st.Zapele) != 1 {
 		t.Errorf("stanje: %+v", st)
 	}
 	laptop.r.arhivaPut = laptop.put
 	laptop.r.primi(ctx)
+	if st := laptop.r.stanje(ctx); len(st.Zapele) != 0 {
+		t.Errorf("upozorenje je ostalo: %+v", st.Zapele)
+	}
 	if n := laptop.ocitanja("vodograd"); n != 10 {
 		t.Errorf("idući krug ugradio je %d očitanja, želim 10", n)
 	}
@@ -761,6 +764,41 @@ func TestPaketSePonovnoUgradiNakonPunogDiska(t *testing.T) {
 		t.Errorf("stanje nakon ugradnje: %+v", st)
 	} else if len(st.Zapele) != 0 {
 		t.Errorf("upozorenje je ostalo i nakon ugradnje: %+v", st.Zapele)
+	}
+}
+
+// Upozorenje na pločici vrijedi dok paket ovdje još treba. Nestane i kad je
+// ugrađen sa stranice Paket, a ne razmjenom, i kad se letva više ne prati.
+func TestUpozorenjeNestaneKadPaketViseNeTreba(t *testing.T) {
+	ctx := context.Background()
+	for ime, rijesi := range map[string]func(c *cvorArhive, prava func(*arhiva.Sadrzaj) error, s *arhiva.Sadrzaj) error{
+		"ugrađen mimo razmjene": func(_ *cvorArhive, prava func(*arhiva.Sadrzaj) error, s *arhiva.Sadrzaj) error { return prava(s) },
+		"letva se više ne prati": func(c *cvorArhive, _ func(*arhiva.Sadrzaj) error, _ *arhiva.Sadrzaj) error {
+			c.r.zeli = func(context.Context, string, string) bool { return false }
+			return nil
+		},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			ured, laptop := noviCvorArhive(t, "ured"), noviCvorArhive(t, "laptop")
+			ured.gradi("vodograd", sati(9))
+			ured.izdajIObjavi()
+			ured.prenesi(laptop, true)
+			var stigao *arhiva.Sadrzaj
+			prava := laptop.r.ugradi
+			laptop.r.ugradi = func(s *arhiva.Sadrzaj) error { stigao = s; return errors.New("prekinuto") }
+			laptop.r.zapamtiZapelu("objava:mlinovi", zapeliPaket{objava: true, letva: "mlinovi"})
+			laptop.r.primi(ctx)
+			if st := laptop.r.stanje(ctx); len(st.Zapele) != 2 {
+				t.Fatalf("poslije neuspjele ugradnje: %+v", st.Zapele)
+			}
+			if err := rijesi(laptop, prava, stigao); err != nil {
+				t.Fatal(err)
+			}
+			laptop.r.primi(ctx)
+			if st := laptop.r.stanje(ctx); len(st.Zapele) != 1 || !st.Zapele[0].objava {
+				t.Errorf("na pločici treba ostati samo neobjavljeni paket: %+v", st.Zapele)
+			}
+		})
 	}
 }
 

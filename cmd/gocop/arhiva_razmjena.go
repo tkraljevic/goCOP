@@ -302,8 +302,8 @@ func (r *razmjenaArhive) uMrezi(letva string) (bool, error) {
 }
 
 // zapeliPaket je paket koji nije ugrađen ili objavljen (gubitak očitanja,
-// nečitljiva datoteka ili smetnja pri ugradnji). Letva i računalo su šifre; rečenicu s
-// nazivima slaže pločica (zapeleRijecima), jer dežurni šifre ne zna.
+// nečitljiva datoteka ili smetnja pri ugradnji). Letva i računalo su šifre;
+// rečenicu s nazivima slaže pločica (zapeleRijecima), jer dežurni šifre ne zna.
 type zapeliPaket struct {
 	objava    bool     // ovo računalo nije objavilo svoj paket; inače nije ugradilo tuđi
 	necitljiv bool     // paket koji je stigao ne da se pročitati s diska
@@ -360,6 +360,16 @@ func (r *razmjenaArhive) makniZapelu(kljuc string) {
 	r.jm.Lock()
 	defer r.jm.Unlock()
 	delete(r.zapele, kljuc)
+}
+
+// makniRijesene briše zapele primljene pakete letvi kojima paket više ne
+// treba: ugrađen je sa stranice Paket, stiglo je novije izdanje, letva se
+// više ne prati ili je njezin paket povučen. Bez toga bi upozorenje ostalo na
+// pločici do ponovnog pokretanja. Neobjavljeni paketi ostaju.
+func (r *razmjenaArhive) makniRijesene(ceka map[string]bool) {
+	r.jm.Lock()
+	defer r.jm.Unlock()
+	maps.DeleteFunc(r.zapele, func(_ string, z zapeliPaket) bool { return !z.objava && !ceka[z.letva] })
 }
 
 // zapeleRijecima su rečenice zapelih paketa za pločicu: letva nazivom iz
@@ -457,6 +467,7 @@ func (r *razmjenaArhive) primi(ctx context.Context) {
 		}
 	}
 	trazeno, ugradjeno, zauzeta := 0, 0, false
+	ceka := map[string]bool{} // letve čiji paket ovdje još treba
 	for _, v := range verzije {
 		if v.NodeID == r.rec.Cvor() || v.Archived {
 			continue
@@ -481,6 +492,7 @@ func (r *razmjenaArhive) primi(ctx context.Context) {
 		if !r.zeli(ctx, p.Kanal, VrstaPaketa) {
 			continue
 		}
+		ceka[p.Letva] = true
 		if !r.sp.Ima(ctx, p.Sadrzaj) {
 			if err := r.sp.Zeli(ctx, p.Sadrzaj, VrstaPaketa, int(p.Bajtova), "arhiva", p.Kanal); err == nil {
 				trazeno++
@@ -501,6 +513,7 @@ func (r *razmjenaArhive) primi(ctx context.Context) {
 			}
 		}
 	}
+	r.makniRijesene(ceka)
 	if trazeno > 0 {
 		log.Printf("arhiva: zatraženo %d paketa od drugih čvorova", trazeno)
 	}
@@ -623,8 +636,7 @@ func procitajIProvjeriPaket(autor string, p paketUKnjizi, b []byte) (*arhiva.Sad
 // je upisalo ne ugrađuje se: po izdavatelju se odlučuje koje se skupine
 // uspoređuju (gubitakPrimanja). Kad bi paket odnio očitanja koja arhiva ima
 // (gubitakPrimanja), ne ugrađuje ga: to javi u dnevnik i na pločicu i vrati
-// true. True vraća i kad se arhiva ne da pročitati; paket tada ide u idući
-// krug.
+// true. Kad se arhiva ne da pročitati, vraća grešku, pa paket ide u idući krug.
 func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, autor string, p paketUKnjizi, b []byte) (bool, error) {
 	s, err := procitajIProvjeriPaket(autor, p, b)
 	if err != nil {
@@ -632,9 +644,7 @@ func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, autor string, p paketUKnjizi, b
 	}
 	g, err := gubitakPrimanja(ro, s)
 	if err != nil {
-		r.javiJednom(fmt.Sprintf("citanje:%s|%d", p.Letva, p.Izdanje),
-			"arhiva: paket letve %s (v%d) čeka idući krug, jer se arhiva ne da pročitati: %v", p.Letva, p.Izdanje, err)
-		return true, nil
+		return false, fmt.Errorf("arhiva se ne da pročitati: %w", err)
 	}
 	if g.Ima() {
 		izdao := s.Manifest.Izdao
