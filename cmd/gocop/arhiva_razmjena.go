@@ -120,14 +120,18 @@ func novaRazmjenaArhive(baza *sql.DB, rec *ledger.Recorder, sp *sadrzaj.Spremist
 }
 
 // kanalLetve je kanal sadržaja paketa: područje prve dionice uz letvu, a
-// strana i meteorološka letva su područje 0
-func kanalLetve(ctx context.Context, baza *sql.DB, letva string) string {
+// strana i meteorološka letva (nema retka) su područje 0. Greška čitanja
+// vraća se pozivatelju, da paket ne ode u kanal bez područja.
+func kanalLetve(ctx context.Context, baza *sql.DB, letva string) (string, error) {
 	var area int
-	_ = baza.QueryRowContext(ctx, `SELECT s.area_id FROM stations st
+	err := baza.QueryRowContext(ctx, `SELECT s.area_id FROM stations st
 		JOIN section_stations ss ON ss.station_id = st.id
 		JOIN sections s ON s.code = ss.section_code
 		WHERE st.code = ? ORDER BY s.code LIMIT 1`, letva).Scan(&area)
-	return fmt.Sprintf("%s/%d/0", ledger.ChannelArhiva, area)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	return fmt.Sprintf("%s/%d/0", ledger.ChannelArhiva, area), nil
 }
 
 // objavi zapisuje u knjigu kazalo svakog paketa iz kataloga ovog čvora
@@ -189,7 +193,20 @@ func (r *razmjenaArhive) objaviPaket(ctx context.Context, p arhiva.UPaketu) (boo
 	if r.odnosiObjavljeno(ctx, p, b) {
 		return false, nil
 	}
-	if err := r.upisiUKazalo(ctx, p, b); err != nil {
+	return r.objaviUKazalo(ctx, p, b)
+}
+
+// objaviUKazalo određuje kanal letve i upisuje paket u spremište i kazalo.
+// Greška čitanja područja zadržava samo taj paket za idući krug i ide u
+// dnevnik najviše jednom dok traje.
+func (r *razmjenaArhive) objaviUKazalo(ctx context.Context, p arhiva.UPaketu, b []byte) (bool, error) {
+	kanal, err := kanalLetve(ctx, r.baza, p.Letva)
+	if err != nil {
+		r.javiJednom("kanal:"+p.Letva, "arhiva: područje letve %s nije pročitano, paket čeka idući krug: %v", p.Letva, err)
+		return false, nil
+	}
+	r.zaboraviJavljeno("kanal:" + p.Letva)
+	if err := r.upisiUKazalo(ctx, p, b, kanal); err != nil {
 		return false, err
 	}
 	r.makniZapelu("objava:" + p.Letva)
@@ -394,9 +411,8 @@ func (r *razmjenaArhive) uKazalu(letva string) (int, string) {
 }
 
 // upisiUKazalo stavlja paket u spremište sadržaja i upisuje njegovo kazalo u
-// knjigu.
-func (r *razmjenaArhive) upisiUKazalo(ctx context.Context, p arhiva.UPaketu, b []byte) error {
-	kanal := kanalLetve(ctx, r.baza, p.Letva)
+// knjigu pod zadanim kanalom.
+func (r *razmjenaArhive) upisiUKazalo(ctx context.Context, p arhiva.UPaketu, b []byte, kanal string) error {
 	otisak, err := r.sp.Upisi(ctx, VrstaPaketa, b, "ovdje",
 		sadrzaj.Veza{Entitet: EntitetArhive, EntitetID: p.Letva, Uloga: "paket", Kanal: kanal})
 	if err != nil {
@@ -599,6 +615,12 @@ func (r *razmjenaArhive) jeJavljeno(kljuc string) bool {
 	r.jm.Lock()
 	defer r.jm.Unlock()
 	return r.javljeno[kljuc]
+}
+
+func (r *razmjenaArhive) zaboraviJavljeno(kljuc string) {
+	r.jm.Lock()
+	delete(r.javljeno, kljuc)
+	r.jm.Unlock()
 }
 
 // stanjeArhive je napredak arhive za pločicu razmjene

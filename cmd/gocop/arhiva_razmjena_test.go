@@ -438,13 +438,10 @@ func TestObjavaKojaNeUspije(t *testing.T) {
 	})
 	t.Run("kazalo se ne da upisati", func(t *testing.T) {
 		a, _ := cvor(t)
-		zatvorena, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "zatvorena.db"))
-		if err != nil {
+		if _, err := a.baza.Exec(`CREATE TRIGGER bez_upisa_kazala BEFORE INSERT ON record_versions BEGIN SELECT RAISE(ABORT, 'upis kazala odbijen'); END`); err != nil {
 			t.Fatal(err)
 		}
-		zatvorena.Close()
-		a.baza = zatvorena
-		greska(t, a, "database is closed")
+		greska(t, a, "upis kazala odbijen")
 		if _, err := a.rec.Latest(ctx, EntitetArhive, "pljusak-x"); !errors.Is(err, ledger.ErrNoVersion) {
 			t.Errorf("kazalo je upisano iako upis nije uspio: %v", err)
 		}
@@ -573,7 +570,7 @@ func TestKazaloSLetvomIzvanPravilaNaziva(t *testing.T) {
 		{Letva: "../../izvan", Izdanje: 1, Otisak: "o1", Datoteka: "izvan_v1.cop"},
 		{Letva: "batina", Izdanje: 1, Otisak: "o2", Datoteka: "batina_v1.cop"},
 	} {
-		if err := a.upisiUKazalo(ctx, p, []byte("paket "+p.Letva)); err != nil {
+		if err := a.upisiUKazalo(ctx, p, []byte("paket "+p.Letva), ledger.ChannelArhiva+"/0/0"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -611,5 +608,105 @@ func TestKazaloZaStanje(t *testing.T) {
 		if _, ima := kazaloZaStanje(p.v); ima != p.kazalo {
 			t.Errorf("%s (obrisano %v): %v", p.v.Payload, p.v.Archived, ima)
 		}
+	}
+}
+
+// Greška pri čitanju područja letve ne smije objaviti paket u kanal bez
+// područja: taj paket čeka idući krug uz jednu poruku u dnevniku dok kvar
+// traje, ostali paketi objave se odmah, a letva bez dionice i dalje ide u
+// područje 0. Kad čitanje opet uspije, paket ide u pravo područje.
+func TestObjavaPreskacePaketKodGreskeCitanjaPodrucja(t *testing.T) {
+	ctx := context.Background()
+	baza, rec, _ := cvorZaTest(t, "osijek")
+	dir := t.TempDir()
+	put := filepath.Join(dir, "vodostaji.db")
+	arh, err := sql.Open("sqlite", put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer arh.Close()
+	if err := arhiva.PripremiPraznu(arh); err != nil {
+		t.Fatal(err)
+	}
+	for _, letva := range []string{"bistrica", "mreznica", "korana"} {
+		res, err := arh.Exec(`INSERT INTO nizovi (sliv, letva, izvor, velicina, vrsta, zapisa) VALUES ('drava', ?, 'his2000', 'vodostaj', 'satni', 1)`, letva)
+		if err != nil {
+			t.Fatal(err)
+		}
+		niz, err := res.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := arh.Exec(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (?, 1000, 120)`, niz); err != nil {
+			t.Fatal(err)
+		}
+	}
+	paketi := filepath.Join(dir, "pakete")
+	if _, err := arhiva.Izdaj(arh, paketi, rec.Cvor(), "", false, nil, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`PRAGMA foreign_keys = OFF`,
+		`INSERT INTO stations (id, code, name, created_at, updated_at) VALUES ('st-b', 'bistrica', 'Bistrica', datetime('now'), datetime('now'))`,
+		`INSERT INTO stations (id, code, name, created_at, updated_at) VALUES ('st-k', 'korana', 'Korana', datetime('now'), datetime('now'))`,
+		`INSERT INTO sections (code, area_id, sector_id, description, created_at, updated_at) VALUES ('X.1.1', 'kvar', 'X', 'Pokvarena dionica', datetime('now'), datetime('now'))`,
+		`INSERT INTO sections (code, area_id, sector_id, description, created_at, updated_at) VALUES ('X.16.1', 16, 'X', 'Ispravna dionica', datetime('now'), datetime('now'))`,
+		`INSERT INTO section_stations (id, section_code, station_id, created_at) VALUES ('ss-b', 'X.1.1', 'st-b', datetime('now'))`,
+		`INSERT INTO section_stations (id, section_code, station_id, created_at) VALUES ('ss-k', 'X.16.1', 'st-k', datetime('now'))`,
+	} {
+		if _, err := baza.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	sp, err := sadrzaj.Otvori("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dnevnik := zapisDnevnika(t)
+	a := &razmjenaArhive{baza: baza, rec: rec, sp: sp, arhivaPut: put, paketiDir: paketi, javljeno: map[string]bool{}}
+
+	if n, err := a.objavi(ctx); err != nil || n != 2 {
+		t.Fatalf("prvi krug: objavljeno %d (%v), očekivano 2", n, err)
+	}
+	if _, err := rec.Latest(ctx, EntitetArhive, "bistrica"); !errors.Is(err, ledger.ErrNoVersion) {
+		t.Fatalf("bistrica je objavljena unatoč grešci čitanja područja: %v", err)
+	}
+	provjeriKanal := func(letva, zelim string) string {
+		t.Helper()
+		v, err := rec.Latest(ctx, EntitetArhive, letva)
+		if err != nil {
+			t.Fatalf("kazalo %s: %v", letva, err)
+		}
+		var p paketUKnjizi
+		if err := json.Unmarshal(v.Payload, &p); err != nil {
+			t.Fatal(err)
+		}
+		if p.Kanal != zelim {
+			t.Errorf("kanal %s = %q, želim %q", letva, p.Kanal, zelim)
+		}
+		return v.VersionID
+	}
+	verMreznica := provjeriKanal("mreznica", ledger.ChannelArhiva+"/0/0")
+	verKorana := provjeriKanal("korana", ledger.ChannelArhiva+"/16/0")
+
+	// drugi krug dok kvar traje: i dalje bez objave i bez nove poruke u dnevniku
+	if n, err := a.objavi(ctx); err != nil || n != 0 {
+		t.Fatalf("drugi krug: objavljeno %d (%v), očekivano 0", n, err)
+	}
+	if c := strings.Count(dnevnik.String(), "područje letve bistrica"); c != 1 {
+		t.Errorf("poruka u dnevniku %d puta, želim 1:\n%s", c, dnevnik)
+	}
+
+	// kvar nestaje: bistrica ide u pravo područje, već objavljeni se ne diraju
+	if _, err := baza.Exec(`UPDATE sections SET area_id = 7 WHERE code = 'X.1.1'`); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := a.objavi(ctx); err != nil || n != 1 {
+		t.Fatalf("treći krug: objavljeno %d (%v), očekivano 1", n, err)
+	}
+	provjeriKanal("bistrica", ledger.ChannelArhiva+"/7/0")
+	if provjeriKanal("mreznica", ledger.ChannelArhiva+"/0/0") != verMreznica ||
+		provjeriKanal("korana", ledger.ChannelArhiva+"/16/0") != verKorana {
+		t.Error("već objavljeni paketi su promijenjeni")
 	}
 }
