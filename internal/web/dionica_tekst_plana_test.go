@@ -131,7 +131,7 @@ func TestDodajTekstPlanaUObrascuDionice(t *testing.T) {
 		}
 	}
 	tplEmb := izmedju(html, `<template id="tpl-emb">`, "</template>")
-	for _, want := range []string{`data-role="dodaj-nasip-plana"`, "Dodaj tekst iz Plana"} {
+	for _, want := range []string{`data-role="dodaj-nasip-plana"`, `data-natpis="nasip-plana"`, "Dodaj tekst iz Plana"} {
 		if !strings.Contains(tplEmb, want) {
 			t.Errorf("tpl-emb nema %q", want)
 		}
@@ -165,7 +165,8 @@ func TestSkriptaDodajTekstPlanaUNodeu(t *testing.T) {
 		t.Skip("node nije dostupan; skripta obrasca se ne izvodi")
 	}
 	const obrazac = "../../web/templates/section_form.html"
-	kod := "function otvoriTekstPlana(" + dioDatoteke(t, obrazac, "function otvoriTekstPlana(", "// Otvorena je jedna poddionica") +
+	kod := "function natpisTekstaPlana(" + dioDatoteke(t, obrazac, "function natpisTekstaPlana(", "// otvoriTekstPlana otvara") +
+		"\nfunction otvoriTekstPlana(" + dioDatoteke(t, obrazac, "function otvoriTekstPlana(", "// Otvorena je jedna poddionica") +
 		"\nfunction partOf(btn) { return btn.closest ? btn.closest('.part-edit') : btn; }\n" +
 		"function upisanoUNasip(" + dioDatoteke(t, obrazac, "function upisanoUNasip(", "function upisanoUObjekt(") + `
 const greske = [];
@@ -260,6 +261,10 @@ function novaPoddionica(p) {
     },
   };
 }
+
+// Gumb uz nasip kaže što dodaje
+jednako("natpis gumba uz nasip", [{}, { data: "x" }, { protected_text: "y" }].map(natpisTekstaPlana),
+  ["Dodaj tekst iz Plana", "Dodaj ugroženo područje iz Plana", "Dodaj nasip iz Plana"]);
 
 // 1. Nov obrazac / nova poddionica bez teksta iz Plana: polja skrivena, gumbi vidljivi
 const p1 = novaPoddionica({});

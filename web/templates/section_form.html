@@ -225,7 +225,7 @@
     <button type="button" class="btn btn-sm btn-secondary" onclick="const p = partOf(this); this.closest('.emb-row').remove(); renderChips(p);" title="Ukloni">{{icon "x"}}</button>
     <div class="redak-iz-plana" data-role="nasip-plana" hidden><span>Nasip iz Plana</span><textarea class="form-control" rows="1" data-plan="data" aria-label="Nasip iz Plana"></textarea></div>
     <div class="redak-iz-plana" data-role="nasip-ugrozeno-plana" hidden><span>Ugroženo područje uz nasip iz Plana</span><textarea class="form-control" rows="1" data-plan="protected_text" aria-label="Ugroženo područje uz nasip iz Plana"></textarea></div>
-    <div class="redak-iz-plana" data-role="dodaj-nasip-plana"><button type="button" class="btn btn-sm btn-secondary" onclick="otvoriTekstPlana(this, ['nasip-plana', 'nasip-ugrozeno-plana'])">{{icon "plus"}} Dodaj tekst iz Plana</button></div>
+    <div class="redak-iz-plana" data-role="dodaj-nasip-plana"><button type="button" class="btn btn-sm btn-secondary" onclick="otvoriTekstPlana(this, ['nasip-plana', 'nasip-ugrozeno-plana'])">{{icon "plus"}} <span data-natpis="nasip-plana">Dodaj tekst iz Plana</span></button></div>
   </div>
 </template>
 
@@ -346,6 +346,12 @@ function addPart(p) {
   renumber();
   osvjeziSazetke();
   return el;
+}
+// natpisTekstaPlana kaže što gumb uz nasip dodaje: jedno polje kad drugo
+// već ima tekst, inače oba
+function natpisTekstaPlana(e) {
+  if (e.data) return 'Dodaj ugroženo područje iz Plana';
+  return e.protected_text ? 'Dodaj nasip iz Plana' : 'Dodaj tekst iz Plana';
 }
 // otvoriTekstPlana otvara skriveni blok teksta iz Plana u poddionici ili
 // retku nasipa i skriva njegov gumb; jednom otvoreno polje ostaje vidljivo
@@ -690,6 +696,7 @@ function addEmbankment(btn, e) {
     row.querySelector('[data-role=' + uloga + ']').hidden = !e[polje];
   }
   row.querySelector('[data-role=dodaj-nasip-plana]').hidden = !!(e.data && e.protected_text);
+  row.querySelector('[data-natpis=nasip-plana]').textContent = natpisTekstaPlana(e);
   row.querySelector('[data-field=ugrozeno_poddionice]').checked = !!e.ugrozeno_poddionice;
   el.querySelector('[data-role=emb-rows]').appendChild(row); fillEmbankmentChoices(row); renderChips(el);
 }

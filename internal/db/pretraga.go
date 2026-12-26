@@ -12,9 +12,7 @@ import (
 // Zove se samo u upitima, nikad u shemi (indeks, pogled, okidač), jer
 // datoteku baze otvaraju i drugi programi.
 func init() {
-	if err := sqlite.RegisterDeterministicScalarFunction("mala_slova", 1, malaSlovaSQL); err != nil {
-		panic("prijava funkcije mala_slova u sqlite: " + err.Error())
-	}
+	sqlite.MustRegisterDeterministicScalarFunction("mala_slova", 1, malaSlovaSQL)
 }
 
 func malaSlovaSQL(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
