@@ -69,6 +69,13 @@ pročitati.
 - **Uvoz SEBA i ARSO.** Datoteka bez temperature uveze vodostaj i napiše da je
   temperatura preskočena; prije je zamijenila vodostaj pa javila grešku. Kad
   uvoz ne može proći, ništa se ne mijenja.
+- **Uvoz iz posebnih izvora.** PEGELONLINE, eHYD, GKD, SEBA i godišnjak
+  dopunjuju niz koji arhiva već ima. Prije je uvoz kratkog razdoblja izbrisao
+  ostatak niza. Na pregledu piše koliko je vrijednosti novih, a koliko
+  promijenjenih, a ako izabereš „Zamijeni”, i koliko ih nestaje.
+- **Uvoz niza u arhivu.** Isti dan više se ne upisuje dvaput kad jedna tablica
+  uz datum piše 0:00, a druga samo datum. Nova vrijednost zamijeni staru i za
+  sat koji se u jesen ponavlja.
 - **Protok iz krivulje.** U popisu očitanja, na karti, u izvješću letve i u
   odgovorima Letvice protok iz krivulje i procjena više se ne zovu izmjerenim.
 - **Ispravak očitanja iz datoteke.** Mijenja samo ono što je pregled pokazao.
@@ -125,6 +132,13 @@ pročitati.
 - **List dnevnika.** „Spremi uvjete” mijenja samo ono što je u tom obrascu
   promijenjeno, pa ostaje i ono što je netko drugi u međuvremenu upisao. Kad je
   promijenjeno isto polje, poruka kaže što je prije pisalo.
+- **List dnevnika na dva računala.** Kad izvođač potvrdi list na jednom
+  računalu, a nadzor na drugom, ostaju obje potvrde, a ostaje i vodostaj upisan
+  rukom. Potvrđen list više ne mijenja potvrda koja s trećeg računala stigne
+  poslije.
+- **Prijave s terena na dva računala.** Kad na jednom računalu upišeš klasu, a na
+  drugom rješenje, ostaje oboje, i poslije sažimanja povijesti. Filtar
+  „riješene” nađe i prijave riješene u starijem izdanju.
 - **Crpne stanice i ustave u Očitanjima.** Kad je zadnje očitanje nepouzdano,
   popis pokaže zadnji pouzdani vodostaj i kad je izmjeren.
 - **Obilazak letava.** Kad se ne zna je li letva danas očitana, to uz nju i
