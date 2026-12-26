@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -375,6 +376,12 @@ func usporedbaSMadjarima(p postajaSazetka) (usporedjeno int, najv float64, gdje 
 	return usporedjeno, najv, gdje
 }
 
+// madjariPrognoziraju javlja daje li mađarska služba inače prognozu za letvu.
+// Vukovar, Ilok i naše pritoke nema nikad, pa se ne spominju kao da nedostaju.
+func madjariPrognoziraju(kod string) bool {
+	return slices.Contains(slices.Collect(maps.Values(prognoza.NaseLetve)), kod)
+}
+
 func dodajNeusporedjene(osnova string, bez []string) string {
 	if len(bez) == 0 {
 		return osnova
@@ -383,8 +390,8 @@ func dodajNeusporedjene(osnova string, bez []string) string {
 }
 
 // recenicaMadjara navodi postaje na kojima se mađarska prognoza od naše
-// razlikuje 10 cm ili više; kad mađarske prognoze nema to jasno kaže, a kad
-// je uspoređen samo dio letava navodi i ostale.
+// razlikuje 10 cm ili više. Kad mađarske prognoze nema, to i kaže, a kad je
+// nema samo za dio letava koje inače prognoziraju, navodi koje su to.
 func recenicaMadjara(sve map[string][]postajaSazetka) string {
 	var r, bez []string
 	ukupno := 0
@@ -392,7 +399,7 @@ func recenicaMadjara(sve map[string][]postajaSazetka) string {
 		for _, p := range sve[g.Voda] {
 			n, najv, gdje := usporedbaSMadjarima(p)
 			ukupno += n
-			if n == 0 {
+			if n == 0 && madjariPrognoziraju(p.Kod) {
 				bez = append(bez, p.Ime)
 			} else if najv >= 10 {
 				r = append(r, fmt.Sprintf("%s (%s: naša %s, mađarska %s cm)", p.Ime, danS(p.Naslovi[gdje]),
