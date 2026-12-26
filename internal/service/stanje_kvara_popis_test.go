@@ -381,17 +381,11 @@ func TestPopisUJednomRoku(t *testing.T) {
 	prov, letve := p.provjera(), p.pregled(t)
 	ctx := SJednimRokom(context.Background())
 	for i := range 2 {
-		var red []models.GaugeSummary
-		if i == 0 {
-			red = p.rs.UzKvarZaPoredak(ctx, prov, letve)
-		} else {
-			// da se čita ponovno, uređaj bi bio bez kvara
-			p.mjerila.traje = nil
-			red = p.rs.UzKvar(ctx, prov, letve, nil)
-		}
-		if k := letvaPopisa(t, red, p.primjerovo).Kvar; k == nil || k.Faza != models.PhaseRegular {
+		if k := letvaPopisa(t, p.rs.UzKvar(ctx, prov, letve, nil), p.primjerovo).Kvar; k == nil || k.Faza != models.PhaseRegular {
 			t.Errorf("čitanje %d: %+v", i+1, k)
 		}
+		// da se čita ponovno, uređaj bi bio bez kvara
+		p.mjerila.traje = nil
 	}
 	if p.dobra.iznad != 1 {
 		t.Errorf("letve iznad praga pročitane su %d puta", p.dobra.iznad)
@@ -548,10 +542,8 @@ func TestPopisBezProvjere(t *testing.T) {
 	if bez.UzPopise(nil, p.dobra) != nil {
 		t.Error("UzPopise bez provjere")
 	}
-	for ime, red := range map[string][]models.GaugeSummary{"UzKvar": p.rs.UzKvar(ctx, bez, letve, nil), "poredak": p.rs.UzKvarZaPoredak(ctx, bez, letve)} {
-		if len(red) != len(letve) || letvaPopisa(t, red, p.primjerovo).Kvar != nil {
-			t.Errorf("%s bez provjere mijenja popis", ime)
-		}
+	if red := p.rs.UzKvar(ctx, bez, letve, nil); len(red) != len(letve) || letvaPopisa(t, red, p.primjerovo).Kvar != nil {
+		t.Error("UzKvar bez provjere mijenja popis")
 	}
 	if len(bez.UredjajiLetava(ctx, letve))+len(bez.UredjajiRazdoblja(ctx, []string{"ravnica"})) != 0 {
 		t.Error("stanje uređaja bez provjere")

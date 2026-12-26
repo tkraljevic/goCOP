@@ -394,6 +394,12 @@ func (p *ProvjeraKvara) letveIznadPraga(ctx context.Context) (map[string]bool, e
 // vrijednost u kvaru; sve to unutar istog RokUredjaja. Popis se zatim
 // ponovno složi po stadiju. Kvar iz ranijeg poziva se zanemaruje i računa
 // iznova.
+//
+// Popis koji se dijeli na stranice zove ga prvo za sve letve, pa u istom
+// SJednimRokom za letve stranice. Letva kojoj je zadnje dobro u višem
+// stadiju od zadnjeg očitanja, bilo ono ispod praga ili u nižem stadiju
+// obrane, tako ne ostane na drugoj stranici, a letva stranice čije stanje
+// nije stiglo čita se još jednom.
 func (s *ReadingService) UzKvar(ctx context.Context, p *ProvjeraKvara, letve []models.GaugeSummary, uredjaji map[string]UredjajLetve) []models.GaugeSummary {
 	if p == nil {
 		return letve
@@ -403,18 +409,6 @@ func (s *ReadingService) UzKvar(ctx context.Context, p *ProvjeraKvara, letve []m
 		citati = p.sifreZaUredjaj(ctx, letve)
 	}
 	return s.uzKvar(ctx, p, letve, uredjaji, citati)
-}
-
-// UzKvarZaPoredak je UzKvar prije dijeljenja popisa na stranice: stanje
-// uređaja čita samo za letve kojima ono mijenja mjesto na popisu
-// (sifreSpustenih). Letva koju je uređaj spustio ispod praga, a zadnje
-// dobro joj je u obrani, tako ne ostane na drugoj stranici. Za letve
-// stranice zatim treba pozvati UzKvar, u istom SJednimRokom.
-func (s *ReadingService) UzKvarZaPoredak(ctx context.Context, p *ProvjeraKvara, letve []models.GaugeSummary) []models.GaugeSummary {
-	if p == nil {
-		return letve
-	}
-	return s.uzKvar(ctx, p, letve, nil, p.sifreSpustenih(ctx, letve))
 }
 
 // uzKvar je UzKvar koji, kad uredjaji nije zadan, čita stanje uređaja

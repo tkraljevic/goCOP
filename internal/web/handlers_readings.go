@@ -609,10 +609,10 @@ func (h *ReadingsHandler) ShowOverview(w http.ResponseWriter, r *http.Request) {
 	data.Okno, data.Odabrana = q.Get("okno") == "1", q.Get("odabrana")
 	// letva kojoj je stadij iz zadnjeg dobrog očitanja ide po njemu već pri
 	// dijeljenju na stranice, inače bi letva u obrani ostala na drugoj
-	// stranici; stanje uređaja ostalih čita se poslije, samo za letve
-	// stranice; oba čitanja zajedno čekaju najviše jedan rok
+	// stranici; za letve stranice poslije se čita samo ono što nije stiglo,
+	// a oba čitanja zajedno čekaju najviše jedan rok
 	ctxKvara := service.SJednimRokom(ctx)
-	poKvaru := h.readingService.UzKvarZaPoredak(ctxKvara, h.provjeraKvara(), shown)
+	poKvaru := h.readingService.UzKvar(ctxKvara, h.provjeraKvara(), shown, nil)
 	data.Gauges, data.Pager = paginate(poKvaru, r, poStraniciPopisa(data.Okno))
 	data.Protok = map[string]ProtokLetve{}
 	for _, g := range data.Gauges {

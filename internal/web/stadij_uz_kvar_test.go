@@ -908,8 +908,7 @@ func TestPopisOznacenaNaPrvojStranici(t *testing.T) {
 
 // Popis čita stanje kvara dvaput, prije i poslije dijeljenja na stranice,
 // ali uređaj koji ne odgovara čeka se najviše jedan rok za cijeli prikaz i
-// kratko čekanje drugog prolaza (150 ms): stanje označene letve čita prvi
-// prolaz, a uređaj letve iznad praga drugi.
+// kratko čekanje drugog prolaza (150 ms).
 func TestPopisCekaJedanRok(t *testing.T) {
 	kv := &kvaroviZadani{}
 	p := novaPostavaStadija(t, kv)

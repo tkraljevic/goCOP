@@ -22,8 +22,14 @@ import (
 // uređaj od prije 2 h stoji na 120 cm.
 func (p *postavaStadija) spustena(t *testing.T) {
 	t.Helper()
+	p.spustenaNa(t, 120)
+}
+
+// spustenaNa je spustena s uređajem koji stoji na cm.
+func (p *postavaStadija) spustenaNa(t *testing.T, cm int) {
+	t.Helper()
 	p.zamijeniOcitanja(t, []models.Reading{p.rucnoU(p.sat.Add(-3*time.Hour), 398),
-		p.uredjajU(p.sat.Add(-2*time.Hour), 120), p.uredjajU(p.sat.Add(-time.Hour), 120)})
+		p.uredjajU(p.sat.Add(-2*time.Hour), cm), p.uredjajU(p.sat.Add(-time.Hour), cm)})
 }
 
 // zaglavljena je kvar Primjerske Luke koji traje od prije 2 h.
@@ -88,6 +94,23 @@ func TestLetvaUBPoStadijuZadnjegDobrog(t *testing.T) {
 	k := karticaVodostaja(p.h.readingService.UzKvar(context.Background(), p.prov, pregled, nil), bezPrije, time.Now())
 	if len(k.Redovi) == 0 || k.Redovi[0].Letva != p.luka.ID.String() {
 		t.Errorf("prvi redak naslovne nije Primjerska Luka: %+v", k.Redovi[:min(len(k.Redovi), 1)])
+	}
+}
+
+// Uređaj u kvaru koji je letvu spustio samo u niži stadij obrane: zadnje
+// dobro joj je u redovnoj obrani, a uređaj stoji u pripremnom stanju. I ona
+// ide prije letava u pripremnom stanju, a ne na drugu stranicu.
+func TestLetvaUNizemStadijuNaPrvojStranici(t *testing.T) {
+	kv := &kvaroviZadani{}
+	p := novaPostavaStadija(t, kv)
+	p.spustenaNa(t, 320)
+	p.letveUPripremi(t, registryPerPage+10)
+	kv.stanje = p.zaglavljena()
+
+	z := znackaPopisaRe.FindStringSubmatch(zoviKao(t, p.mux, "/readings"))
+	want := "Redovna obrana (iz očitanja " + satDobrog(p.sat.Add(-3*time.Hour), time.Now()) + ", 398 cm) · nije potvrđeno"
+	if z == nil || z[1] != want {
+		t.Errorf("prva značka popisa %q; treba %q", z, want)
 	}
 }
 
