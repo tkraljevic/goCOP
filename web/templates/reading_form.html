@@ -58,7 +58,7 @@
     <div class="form-group">
       <label class="form-label" for="oborina_mm">Oborina (mm)</label>
       <input type="text" inputmode="decimal" id="oborina_mm" name="oborina_mm" class="form-control level-input"
-             value="{{if .Reading.RainMm}}{{brojHRf (deref .Reading.RainMm) 1}}{{end}}" placeholder="npr. 12,4">
+             value="{{unosD .Reading.RainMm -1}}" placeholder="npr. 12,4">
       <div class="form-help">{{with .Kisomjer}}Kišomjer {{.Naziv}}. {{end}}Kiša od jutra prethodnog dana do ovog očitanja; upisuje se pod prethodni dan.</div>
     </div>
     {{end}}
@@ -150,7 +150,7 @@
         <div class="unos-predznak">
         <button type="button" class="btn btn-secondary predznak-gumb" data-predznak-za="temp_c" aria-label="Promijeni predznak (plus ili minus)" title="Plus ili minus">±</button>
         <input type="text" inputmode="decimal" id="temp_c" name="temp_c" class="form-control level-input"
-               value="{{if .Reading.TempC}}{{brojHRf (deref .Reading.TempC) 1}}{{end}}" placeholder="npr. 12,5">
+               value="{{unosD .Reading.TempC -1}}" placeholder="npr. 12,5">
         </div>
         <div class="form-help">Očitana na letvi ili termometrom u vodi; jedna decimala je dovoljna.</div>
       </div>
@@ -166,7 +166,7 @@
       <div class="form-group">
         <label class="form-label" for="flow_m3s">Izmjereni protok (m³/s)</label>
         <input type="text" inputmode="decimal" id="flow_m3s" name="flow_m3s" class="form-control level-input"
-               value="{{if .Reading.FlowM3s}}{{brojHRf (deref .Reading.FlowM3s) 1}}{{end}}" placeholder="npr. 1250">
+               value="{{unosD .Reading.FlowM3s -1}}" placeholder="npr. 1250">
         <div class="form-help">Iz hidrometrijskog mjerenja. {{if .ImaKrivulju}}Procjena iz HQ krivulje računa se sama uz svaki vodostaj{{if .ProtokIzKrivulje}}; za zadnje očitanje daje <strong>{{.ProtokIzKrivulje}} m³/s</strong>{{if .ProtokIzvan}}, uz upozorenje da je vodostaj izvan raspona krivulje{{end}}{{end}}.{{else}}Ova letva nema krivulju protoka, pa se protok zna samo kad se izmjeri.{{end}}</div>
       </div>
       <div class="form-group">

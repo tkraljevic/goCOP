@@ -64,6 +64,9 @@ jednom. Uvoz iz tablica više ne briše ono što u tablici ne piše.
 - **Izmjena letve.** Kad letvu uređuješ na računalu na kojem nije upisan račun
   za telemetriju, čitanje s telemetrije ostaje uključeno. Prije ga je svako
   spremanje ugasilo, i na ostalim računalima.
+- **Izmjena očitanja.** Protok, kiša i temperatura ostaju kakvi su upisani. Prije
+  ih je svaka izmjena, i samo napomene, zaokružila na jednu decimalu, pa je mali
+  protok mogao postati 0.
 - **Uvoz iz tablica.** Tablica kojoj nedostaju zadnji stupci ili ima praznu
   ćeliju više ne briše što je već upisano. Kad se postojeći zapisi ne daju
   pročitati, uvoz stane i ne upisuje iste zapise dvaput. Broj retka u poruci
