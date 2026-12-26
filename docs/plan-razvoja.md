@@ -101,7 +101,7 @@ Proširenja su:
     koliko posto;
   - vodostaj upisan na objektu ide na njegove letve;
   - crpna stanica uz očitanje bilježi stanje (mirovanje, pokretanje,
-    zaustavljanje, sifoniranje, kvar) i sate rada za najviše tri agregata;
+    zaustavljanje, sifoniranje, kvar) i sate rada svakog agregata;
   - stanica ima broj agregata i smjer rada.
 
   Još dolazi: početak i kraj rada svakog agregata posebno i dnevnik
