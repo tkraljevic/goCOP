@@ -21,6 +21,8 @@ pročitati.
 - **Postavke i registri ostaju sačuvani.** Lozinka e-pošte, postavke karata i
   tema, tok i letve vode, letva i crpna stanica objekta te preuzeta karta bez
   interneta više se ne brišu kad se pri spremanju ne daju pročitati.
+- **Pretraga i popisi s našim slovima.** Pretraga nađe „Čvorovo” i kad upišeš
+  „čvor”. Nazivi na Č, Ć, Đ, Š i Ž stoje na svojem mjestu u abecedi, a ne iza Z.
 - **Više otvorenih kartica.** Program radi i kad ga držiš otvorenog u više od
   šest kartica preglednika.
 - **Dnevno izvješće dionice.** Kad promijeniš dan, vodostaji se učitaju za taj
@@ -42,8 +44,11 @@ pročitati.
   poruka upozori na prvo.
 - **Nova letva.** Kad je letva s tom šifrom već upisana, obrazac zadrži upisano
   i ponudi poveznicu na nju.
+- **Brisanje letve.** Kad se očitanja letve ne daju prebrojiti, letva se ne može
+  obrisati. Prije upozorenje o njima nije ništa reklo.
 - **Obrazac dionice.** Objekti branjenog područja dionice opet su prvi u
-  izborniku, a uz naselja piše „Općina” i „Grad”.
+  izborniku, a uz naselja piše „Općina” i „Grad”. Gumb „Dodaj tekst iz Plana”
+  otvara polje za tekst iz Plana i ondje gdje ga još nema.
 - **Provjera dionice.** Kilometri se računaju i na nasipu nacrtanom u više
   dijelova.
 - **Opis objekta.** Naslovi, podnaslovi i poveznice ostaju ispravni kad obrazac
@@ -65,6 +70,8 @@ pročitati.
 - **Preuzimanje vodostaja.** Kad ne uspije upit za protok ili temperaturu vode,
   vodostaj se svejedno upiše. Kad je javna stranica jednog sektora nedostupna,
   popis postaja ostaje potpun.
+- **Promjena lozinke.** Kad je lozinka u međuvremenu promijenjena na drugom
+  mjestu, program kaže da se prijaviš novom, a ne da radiš nov potpisni ključ.
 - **Kota nule.** Uz nju piše visinski sustav koji je stvarno upisan.
 - **Poveznice.** Poveznicu na stranicu vidi samo tko je smije otvoriti.
 - **Slike u PDF-u.** Slika s poluprozirnim rubovima više ne potamni.
