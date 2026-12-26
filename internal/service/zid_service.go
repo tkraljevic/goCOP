@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1808,5 +1809,7 @@ func (s *ZidService) ObrisiDogadjaj(ctx context.Context, perms *models.UserPermi
 	if len(v) > 0 && (modulEntiteta(v[0].Entity) == "" || modulEntiteta(v[0].Entity) == ModulDjelatnici) {
 		return ErrNijeSPloce
 	}
-	return s.rec.DeleteVersion(ctx, versionID)
+	return s.rec.DeleteVersionUz(ctx, versionID, func(tx *sql.Tx, ver ledger.Version) error {
+		return repository.ProvjeriBrisanjeVerzije(ctx, tx, ver)
+	})
 }
