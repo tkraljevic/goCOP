@@ -93,8 +93,8 @@ func (r *ArhivaRepository) otisakArhive() otisakDatoteke {
 }
 
 // OpenArhiva otvara arhivu za čitanje. Vraća nil bez greške samo kad datoteke
-// nema; oštećena, zauzeta ili nečitljiva datoteka vraća grešku, a datoteku ne
-// dira.
+// nema ili je prazna (0 bajtova, ostane kad se prvo pisanje prekine);
+// oštećena, zauzeta ili nečitljiva datoteka vraća grešku, a datoteku ne dira.
 func OpenArhiva(path string) (*ArhivaRepository, error) {
 	ima, err := postojiArhiva(path)
 	if err != nil || !ima {
@@ -127,7 +127,7 @@ func postojiArhiva(path string) (bool, error) {
 	if fi.IsDir() {
 		return false, fmt.Errorf("arhiva %s je mapa, a ne datoteka", path)
 	}
-	return true, nil
+	return fi.Size() > 0, nil
 }
 
 func provjeriBazuArhive(db *sql.DB, path string) error {

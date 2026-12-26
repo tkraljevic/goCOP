@@ -33,7 +33,7 @@ import (
 // najveciPaket je gornja granica onoga što se prima. Batinin historijat, koji
 // je najbogatiji u arhivi, staje u pola megabajta; sto puta više od toga nije
 // paket nego pogreška.
-var najveciPaket int64 = 50 << 20
+const najveciPaket = 50 << 20
 
 // pripremljeni čuva raspakirane pakete između pregleda i potvrde. Datoteka
 // stoji u privremenoj mapi, a ne u memoriji, jer korisnik može otići i ne

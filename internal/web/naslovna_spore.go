@@ -328,7 +328,7 @@ func karticaVodostaja(letve []models.GaugeSummary, prije func(models.GaugeSummar
 // praznaKarticaVodostaja daje stanje kartice Vodostaji kad nema redaka iznad
 // praga. Letve bez pragova i objekti ne broje se među letve bez svježeg
 // očitanja; kad nijedna letva s pragom nema svježe očitanje, kartica ne
-// pokazuje zelenu kvačicu.
+// pokazuje zelenu kvačicu. Tko prati samo letve bez praga, nema što čekati.
 func praznaKarticaVodostaja(letve []models.GaugeSummary, sad time.Time) *PraznaKartica {
 	svjezih, bez := 0, 0
 	for _, g := range letve {
@@ -341,7 +341,7 @@ func praznaKarticaVodostaja(letve []models.GaugeSummary, sad time.Time) *PraznaK
 			bez++
 		}
 	}
-	if svjezih == 0 {
+	if svjezih == 0 && (bez > 0 || len(letve) == 0) {
 		return &PraznaKartica{Vrsta: PraznoCeka, Tekst: "U zadnja tri dana nema očitanja letava."}
 	}
 	tekst := "Nijedna letva nije iznad praga."

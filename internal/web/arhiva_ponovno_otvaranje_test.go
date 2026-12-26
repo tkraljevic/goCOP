@@ -53,8 +53,11 @@ func TestPonovoOtvoriArhivuZadrzavaStaruPriKvaru(t *testing.T) {
 	log.SetOutput(&buf)
 	defer log.SetOutput(stariIzlaz)
 
-	if err := s.ponovoOtvoriArhivu(); err == nil {
-		t.Fatal("očekivana greška za oštećenu arhivu")
+	if err := s.ponovoOtvoriArhivu(); err != nil {
+		t.Fatalf("izmjena je upisana, a javlja se greška: %v", err)
+	}
+	if err := (&Server{arhivaPut: ostecena}).ponovoOtvoriArhivu(); err == nil {
+		t.Error("bez ijedne otvorene arhive greška se mora vratiti")
 	}
 	if s.Arhiva() != stara {
 		t.Error("dotadašnja arhiva nije zadržana nakon greške ponovnog otvaranja")
@@ -69,8 +72,8 @@ func TestPonovoOtvoriArhivuZadrzavaStaruPriKvaru(t *testing.T) {
 	// 2. Datoteka ne postoji -> stara arhiva ostaje otvorena, razlog u dnevniku
 	buf.Reset()
 	s.SetArhivaPut(filepath.Join(t.TempDir(), "nema.db"))
-	if err := s.ponovoOtvoriArhivu(); err == nil {
-		t.Fatal("očekivana greška kad arhiva nedostaje nakon upisa")
+	if err := s.ponovoOtvoriArhivu(); err != nil {
+		t.Fatalf("izmjena je upisana, a javlja se greška: %v", err)
 	}
 	if s.Arhiva() != stara {
 		t.Error("dotadašnja arhiva nije zadržana kad nove datoteke nema")

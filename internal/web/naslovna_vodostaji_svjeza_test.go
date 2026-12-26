@@ -88,6 +88,10 @@ func TestKarticaVodostajaSvjezaOcitanja(t *testing.T) {
 		}
 	}
 
+	if k := karticaVodostaja([]models.GaugeSummary{svjezaBezPraga}, bezPrije, sad); k.Prazno == nil || k.Prazno.Vrsta != PraznoGotovo {
+		t.Errorf("sve letve su bez praga, a imaju očitanje: %+v", k.Prazno)
+	}
+
 	// 5. Ručna oznaka kvara: svježe dobro očitanje vrijedi kao svježe, a staro ili nikakvo ne
 	dobroSvjeze := models.GaugeSummary{
 		Name: "Oznaka Svježa", StationID: "os1", Phase: models.PhaseNormal,

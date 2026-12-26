@@ -2460,21 +2460,23 @@ func (s *Server) UgradiPaket(sadrzaj *arhiva.Sadrzaj) error {
 	return s.ponovoOtvoriArhivu()
 }
 
-// ponovoOtvoriArhivu otvara arhivu iznova i zamjenjuje čitača. Kad ponovno
-// otvaranje ne uspije, dotadašnja otvorena arhiva ostaje u radu, a razlog ide
-// u dnevnik programa.
+// ponovoOtvoriArhivu otvara arhivu iznova i zamjenjuje čitača. Zove se kad je
+// izmjena već upisana, pa neuspjelo otvaranje ne smije izgledati kao neuspio
+// upis: dotadašnja otvorena arhiva ostaje u radu, a razlog ide u dnevnik
+// programa. Greška se vraća samo kad nijedna arhiva nije otvorena.
 func (s *Server) ponovoOtvoriArhivu() error {
 	novo, err := repository.OpenArhiva(s.arhivaPut)
-	if err != nil {
-		log.Printf("Arhiva vodostaja nije ponovno otvorena (%s), ostaje dosadašnja: %v", s.arhivaPut, err)
+	if err == nil && novo == nil {
+		err = fmt.Errorf("arhiva %s nije pronađena nakon upisa", s.arhivaPut)
+	}
+	if err == nil {
+		s.zamijeniArhivu(novo)
+		return nil
+	}
+	if s.Arhiva() == nil {
 		return err
 	}
-	if novo == nil {
-		err := fmt.Errorf("arhiva %s nije pronađena nakon upisa", s.arhivaPut)
-		log.Printf("Arhiva vodostaja nije ponovno otvorena (%s), ostaje dosadašnja: %v", s.arhivaPut, err)
-		return err
-	}
-	s.zamijeniArhivu(novo)
+	log.Printf("Arhiva vodostaja nije ponovno otvorena (%s), ostaje dosadašnja: %v", s.arhivaPut, err)
 	return nil
 }
 

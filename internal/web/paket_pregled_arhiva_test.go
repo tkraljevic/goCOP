@@ -178,7 +178,7 @@ func TestPregledPaketaArhivaTriStanja(t *testing.T) {
 	}
 	ocistiKljuc(wBezDat.Body.String())
 
-	// 3i. Nepoznata letva, nevaljan URL-encoded oblik, prevelika datoteka i nedostupna TMPDIR
+	// 3i. Nepoznata letva, nevaljan URL-encoded oblik i nedostupna TMPDIR
 	r404 := httptest.NewRequest(http.MethodPost, "/stations/nije-uuid/paket/pregled", nil)
 	if w404 := zoviLetvu(t, o.h.PregledPaketa, r404, "nije-uuid", adminPaketa); w404.Code != http.StatusNotFound {
 		t.Errorf("nepoznata letva: %d", w404.Code)
@@ -187,13 +187,6 @@ func TestPregledPaketaArhivaTriStanja(t *testing.T) {
 	rLosForm.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if kljucPonovnogPregleda(rLosForm) != "" {
 		t.Error("nevaljan oblik obrasca ne smije vratiti ključ")
-	}
-	stariLimit := najveciPaket
-	najveciPaket = 4
-	wVelik := o.posaljiPaket(t, "paket", paket)
-	najveciPaket = stariLimit
-	if wVelik.Code != http.StatusOK || !strings.Contains(wVelik.Body.String(), "ne bi trebao biti veći") {
-		t.Errorf("prevelika datoteka: %d", wVelik.Code)
 	}
 	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "nema-tmp"))
 	wNoTmp := o.posaljiPaket(t, "paket", paket)

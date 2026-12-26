@@ -17,6 +17,15 @@ func TestOpenArhivaRazlikujeNepostojecuOdOstecene(t *testing.T) {
 		t.Fatalf("nepostojeća arhiva: r=%v, err=%v", r, err)
 	}
 
+	// 1b. Prazna datoteka je kao da je nema: prva ugradnja paketa je popuni
+	prazna := filepath.Join(t.TempDir(), "prazna.db")
+	if err := os.WriteFile(prazna, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := OpenArhiva(prazna); err != nil || r != nil {
+		t.Fatalf("prazna datoteka: r=%v, err=%v", r, err)
+	}
+
 	// 2. Pročitano i ima (ispravna arhiva)
 	ispravna := filepath.Join(t.TempDir(), "ispravna.db")
 	db, err := sql.Open("sqlite", ispravna)
