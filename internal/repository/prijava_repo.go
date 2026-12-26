@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -581,7 +582,8 @@ func (r *PrijavaRepository) SljedeciBroj(ctx context.Context, sektor string, god
 }
 
 // Delete briše nacrt, sa spomenikom u knjizi u kanalu prijave, kao i upis, i
-// u svakom drugom kanalu u kojem nacrt ima verzija; slike idu s njim
+// u svakom drugom kanalu u kojem nacrt ima verzija; fotografije se uklanjaju
+// tek nakon uspješnog spremanja brisanja.
 func (r *PrijavaRepository) Delete(ctx context.Context, id string) error {
 	p, err := r.Get(ctx, id)
 	if err != nil || p == nil {
@@ -595,13 +597,24 @@ func (r *PrijavaRepository) Delete(ctx context.Context, id string) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM prijave WHERE id = ?`, id); err != nil {
 		return err
 	}
-	for _, sl := range p.Slike {
-		_ = r.DeleteSlika(ctx, p.ID, sl.ID) // nacrt se briše i bez fotografije; ostatak u spremištu samo zauzima mjesto
-	}
 	if err := arhivirajUKanalimaZapisa(ctx, tx, r.rec, prijavaChannel(p), EntityPrijave, id, p); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	r.obrisiSlikePrijave(ctx, p)
+	return nil
+}
+
+// obrisiSlikePrijave uklanja fotografije već obrisanog nacrta iz lokalnog
+// spremišta; kvar brisanja fotografije samo se zapisuje u dnevnik programa.
+func (r *PrijavaRepository) obrisiSlikePrijave(ctx context.Context, p *models.PrijavaSTerena) {
+	for _, sl := range p.Slike {
+		if err := r.DeleteSlika(ctx, p.ID, sl.ID); err != nil {
+			log.Printf("prijava %s: brisanje fotografije %s: %v", p.ID, sl.ID, err)
+		}
+	}
 }
 
 // arhivirajUKanalimaZapisa bilježi brisanje u kanalu u kojem je zapis sada i
