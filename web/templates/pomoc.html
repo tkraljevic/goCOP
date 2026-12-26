@@ -206,10 +206,12 @@
       računala 30 dana nakon što je prijava riješena, a prijava i tekst ostaju.</p>
     <p>Stanje prijave i odgovor administratora vidiš na <a href="/profile#moje-prijave">Profilu, pod
       Moje prijave</a>. Ondje stiže i odgovor na pitanje.</p>
+    {{template "pomocSlika" (list "prijava-moje" "Moje prijave na Profilu: prijava greške na stranici Dokumenti je nova i još nema odgovora, a pitanje o oznaci Pripremno stanje na stranici Očitanja je riješeno i ispod njega je odgovor administratora." "736")}}
     <p><strong>Pitanje s odgovorom</strong> administrator može, bez tvog imena, uvrstiti u najčešća
-      pitanja. Isti par pitanja i odgovora ide u učenje pomoćnika Letvice. Odgovor uvijek piše administrator.</p>
+      pitanja. Isti par pitanja i odgovora ide u učenje pomoćnika Letvice. Odgovor piše
+      administrator ili osoba koja radi na učenju Letvice.</p>
     <p><strong>Stranica bez ikone kukca.</strong> Stranica koja javi samo kratku poruku o kvaru nema
-      gornju traku ni tu ikonu. Vrati se na prethodnu stranicu i prijavi odande.</p>
+      gornju traku ni tu ikonu. Vrati se na prethodnu stranicu i prijavi grešku odande.</p>
 
     <h4 id="pocetak-prijava-slanje">Što se šalje uz prijavu i kome stiže</h4>
     <p>Uz prijavu greške, prijedloga ili pitanja program sam doda podatke o stranici. Zato je
@@ -218,8 +220,8 @@
       najviše pet, otkad je stranica otvorena.</p>
     <p>Uz pitanje se greške stranice ne šalju, nego samo stranica, izdanje programa, računalo i
       preglednik. Sadržaj stranice, lozinke i kolačići se ne šalju.</p>
-    <p>Prijava stiže na sva računala u mreži i ne može se povući, pa u nju ne piši osobne podatke
-      koji nisu nužni. Prijava ostaje unutar tvoje mreže, a izvan nje ide samo poruka
+    <p>Prijava stiže na sva računala u mreži i ne može se povući. Zato je bitno da u nju ne pišeš
+      osobne podatke koji nisu nužni. Prijava ostaje unutar tvoje mreže, a izvan nje ide samo poruka
       administratoru.</p>
     <p>Administrator prijave čita pod <em>Administracija → Prijave grešaka, prijedlozi i
       pitanja</em>. Kad je na računalu s kojeg šalješ podešena e-pošta, dobije i poruku.</p>
@@ -235,13 +237,34 @@
       potpisi</a>). Inače u poruci piše da je prijava u programu pod <em>Administracija → Prijave
       grešaka, prijedlozi i pitanja</em>.</p>
 
+    <h4 id="pocetak-prijava-zasto">Zašto je bitno prijavljivati greške, davati prijedloge i postavljati pitanja</h4>
+    <p><strong>Greške.</strong> Greška koju prijaviš prije se otkrije i prije ispravi. Prijavi i
+      sitnicu. Ne moraš znati zašto se dogodila, dovoljno je napisati što se vidi na zaslonu.</p>
+    <p><strong>Prijedlozi.</strong> Svaki se prijedlog ocjenjuje. Što više ljudi predloži isto, to
+      program prije ide u tom smjeru. Prijedlozi su zato kao demokratsko glasanje o tome kako će se
+      program razvijati i koje će mogućnosti dobiti. Pošalji svoj i kad znaš da je netko već
+      predložio isto.</p>
+    <div class="pomoc-letvica">
+      <img src="{{statika "img/letvica.svg"}}" alt="Letvica, budući pomoćnik u programu: nasmijana crveno-bijela vodomjerna letva koja stoji u vodi i maše." width="112" height="140" loading="lazy">
+      <div>
+        <p><strong>Pitanja.</strong> Program će jednog dana imati pomoćnika. Zove se Letvica i ovako
+          je zamišljena. Da bude pouzdana i da radi bez vanjskih servisa, moramo je sami naučiti na
+          pitanjima i točnim odgovorima.</p>
+        <p>Za to treba snažno računalo u centru obrane od poplava i od 500 do 10.000 pitanja s
+          odgovorima. Što su pitanja raznolikija, a odgovori točniji, to će Letvica biti korisnija.
+          Zato pitaj sve što ti u programu nije jasno.</p>
+      </div>
+    </div>
+
     <h3 id="karte">Karte</h3>
-    <p>Gumbi gore desno na karti uključuju i isključuju <strong>puni zaslon</strong> te, uz
-      dopuštenje preglednika, centriraju kartu na <strong>tvoj položaj</strong>. Plavi krug pokazuje
-      približnu točnost.</p>
+    <p>Gumbi su gore desno na karti. Gumb {{icon "karta-puni-zaslon"}} uključuje i isključuje
+      <strong>puni zaslon</strong>. Gumb {{icon "karta-polozaj"}} pomakne kartu na
+      <strong>tvoj položaj</strong>, ako to dopustiš u pregledniku. Plavi krug pokazuje koliko je
+      položaj točan.</p>
     <p>Kotačić miša ili pomak s dva prsta povećava i smanjuje kartu kao gumbi <strong>+</strong> i
       <strong>−</strong>. Strelice je pomiču gore, dolje, lijevo i desno.
-      Strelice, <strong>+</strong> i <strong>−</strong> stoje dolje desno, iznad gumba sa slojevima.
+      Strelice, <strong>+</strong> i <strong>−</strong> stoje dolje desno, iznad gumba sa slojevima
+      {{icon "layers"}}.
       Strelice su jedan kvadrat: pritisak uz njegov gornji, donji, lijevi ili desni rub pomiče kartu
       na tu stranu.</p>
     <p><strong>Niska karta.</strong> Na niskoj karti u stranici nema strelica, a na najnižoj ni gumba
@@ -249,10 +272,11 @@
     <p><strong>Položaj</strong> služi samo za orijentaciju: ne sprema se i ne šalje programu. Na
       obrascu prijave poseban gumb <em>Moj položaj</em> namjerno upisuje koordinate u obrazac.
       Određivanje položaja radi na lokalnom računalu ili preko zaštićene HTTPS veze.</p>
-    <p><strong>Ravnalo</strong> je gumb gore desno, ispod položaja. Mjeri:</p>
+    <p><strong>Ravnalo</strong> {{icon "karta-ravnalo"}} je gumb gore desno, ispod položaja. Mjeri:</p>
     <ul>
       <li><em>udaljenost</em> točku po točku, uz duljinu svakog dijela,</li>
-      <li><em>površinu</em> lika s opsegom, do 1 ha u m², a iznad toga u hektarima,</li>
+      <li><em>površinu</em> lika s opsegom, do 1 ha u m², a iznad toga u hektarima (1 ha =
+        10.000 m²),</li>
       <li>duljinu <em>po nasipu</em> ili vodi između dviju točaka, s km stacionaže na oba kraja kad
         ih crta ima.</li>
     </ul>
@@ -262,7 +286,7 @@
       i pritisni <em>Dodaj točku</em>.</p>
     <p><strong>Ravnalo pri crtanju.</strong> Dok se crta, ravnalo ne radi, jer uređivač sam piše
       duljinu.</p>
-    <p><strong>Podloga</strong> se bira gumbom sa slojevima, dolje desno. Prva je uvijek obična karta,
+    <p><strong>Podloga</strong> se bira gumbom sa slojevima {{icon "layers"}}, dolje desno. Prva je uvijek obična karta,
       a uz nju mogu biti satelit i druge podloge iz Administracije › Karte. Te podloge obično dolaze s
       interneta.</p>
     <p><strong>Karta bez interneta.</strong> Kad interneta nema, izaberi podlogu
@@ -562,7 +586,7 @@
     <p><em>Moje dežurstvo</em> kaže do kada dežuraš i tko preuzima smjenu, ili tko dežura sada.
       <em>Dnevnik COP-a</em> pokazuje zadnje upise i gumb <em>Upiši u dnevnik</em>. Dok sektor
       nije u obrani, dnevnik nije otvoren.</p>
-    {{template "pomocSlika" (list "naslovna-dezurni" "Prve tri kartice dežurnog operatera: Moje dežurstvo kaže da je Sektor B u preventivnoj obrani pa dežurstva nema, kartica Čeka tebe je prazna, a Stanje obrane · Sektor B pokazuje BP 34 u preventivnoj obrani s rukovoditeljem i jednim čovjekom na terenu." "359")}}
+    {{template "pomocSlika" (list "naslovna-dezurni" "Prve tri kartice dežurnog operatera: Moje dežurstvo kaže da je Sektor B u preventivnoj obrani pa dežurstva nema, kartica Čeka tebe je prazna, a Stanje obrane · Sektor B pokazuje BP 34 u preventivnoj obrani s rukovoditeljem i jednom osobom na terenu." "359")}}
     <p>Kartica <em>Stanje obrane</em> daje sve sektore koje smiješ vidjeti. Imaju je uprava,
       preglednik, gost te rukovoditelj obrane izvođača i zamjenik. Sektor u obrani je u svom
       retku, s dežurnim i brojem dionica u obrani. Sektori bez obrane su zajedno u jednom
