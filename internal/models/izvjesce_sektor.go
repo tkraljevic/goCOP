@@ -183,11 +183,26 @@ func (i SektorskoIzvjesce) DanKey() string { return i.Dan.In(Zagreb).Format("200
 func (i SektorskoIzvjesce) NajvisiStadij() DefensePhase {
 	naj := PhaseNormal
 	for _, v := range i.Sadrzaj.Pregled.Vodotoci {
-		if v.Stadij.Severity() > naj.Severity() {
-			naj = v.Stadij
-		}
+		naj = visiStadij(naj, v.Stadij)
+	}
+	for _, p := range i.Sadrzaj.Pregled.Podrucja {
+		naj = najvisiStadijDionica(naj, p.Dionice)
 	}
 	return naj
+}
+
+func najvisiStadijDionica(naj DefensePhase, dionice []DionicaUPregledu) DefensePhase {
+	for _, d := range dionice {
+		naj = visiStadij(naj, d.Stadij)
+	}
+	return naj
+}
+
+func visiStadij(a, b DefensePhase) DefensePhase {
+	if b.Severity() > a.Severity() {
+		return b
+	}
+	return a
 }
 
 // Prazno javlja ima li išta osim zaglavlja: bar jedno izvješće dionice ili

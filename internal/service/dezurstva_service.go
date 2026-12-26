@@ -947,8 +947,8 @@ func (s *JournalService) PreuzmiDezurstvo(ctx context.Context, u *models.User, p
 	if j == nil || j.CentarSektor == "" {
 		return errors.New("dežurstvo se preuzima u dnevniku COP-a")
 	}
-	if j.EndedAt != nil {
-		return errors.New("dnevnik je zaključen")
+	if err := otvorenZaDezurstvo(j); err != nil {
+		return err
 	}
 	if !s.MozeSebeUPlan(perms, o, j) {
 		return errors.New("dežurstvo preuzima tko radi u sektoru centra, osim izvođača")
@@ -997,16 +997,40 @@ const porukaPredajaBezOvlasti = "dežurstvo nije predano: tvoje ovlasti nisu se 
 // porukaPredajaIzvodjaca kaže tko predaje smjenu izvođača
 const porukaPredajaIzvodjaca = "izvođač ne piše u dnevnik COP-a ni pri predaji: smjenu izvođača predaje voditelj ili zamjenik centra"
 
+func otvorenZaDezurstvo(j *models.Journal) error {
+	if err := neOvjeren(j); err != nil {
+		return err
+	}
+	if j.EndedAt != nil {
+		return errors.New("dnevnik je zaključen")
+	}
+	return nil
+}
+
 // PredajDezurstvo zaključuje dežurstvo osobe koja dežura; uprava centra
 // može predati i tuđe. Izvođač ne piše u dnevnik COP-a ni pri predaji:
 // njegovu smjenu predaje uprava centra (Odluke (30. 10. 2026.), dopuna 8).
 func (s *JournalService) PredajDezurstvo(ctx context.Context, u *models.User, perms *models.UserPermissions, j *models.Journal) error {
+	if err := predajaDopustena(u, j); err != nil {
+		return err
+	}
+	if err := s.pravoPredajeDezurstva(u, perms, j); err != nil {
+		return err
+	}
+	return s.zakljuciDezurstvo(ctx, u, j, time.Now().In(models.Zagreb), "", s.UpravaCentra(perms, j))
+}
+
+func predajaDopustena(u *models.User, j *models.Journal) error {
 	if u == nil {
 		return errors.New("upis zahtijeva prijavu")
 	}
 	if j == nil || !j.NetkoDezura() {
 		return errors.New("nitko ne dežura")
 	}
+	return neOvjeren(j)
+}
+
+func (s *JournalService) pravoPredajeDezurstva(u *models.User, perms *models.UserPermissions, j *models.Journal) error {
 	if perms == nil {
 		return errors.New(porukaPredajaBezOvlasti)
 	}
@@ -1016,7 +1040,26 @@ func (s *JournalService) PredajDezurstvo(ctx context.Context, u *models.User, pe
 	if j.DezurniID != u.ID.String() && !s.UpravaCentra(perms, j) {
 		return errors.New("dežurstvo predaje tko dežura, ili uprava centra")
 	}
-	return s.zakljuciDezurstvo(ctx, u, j, time.Now().In(models.Zagreb), "", s.UpravaCentra(perms, j))
+	return nil
+}
+
+// vrijemePredaje određuje kraj razmaka u planu i dan/vrijeme zapisa o
+// predaji: u dnevniku s upisanim krajem ne smiju prijeći kraj tog dana,
+// a kad je kraj dnevnika raniji od početka dežurstva predaja se odbija.
+func vrijemePredaje(j *models.Journal, od, sad time.Time) (razmakKad, zapisDan, zapisKad time.Time, err error) {
+	if j.EndedAt == nil {
+		return sad, pocetakDana(sad), sad, nil
+	}
+	krajDan := pocetakDana(j.EndedAt.In(models.Zagreb))
+	krajDana := krajDan.AddDate(0, 0, 1)
+	if !od.Before(krajDana) {
+		return time.Time{}, time.Time{}, time.Time{}, fmt.Errorf("kraj dnevnika (%s) je raniji od početka dežurstva (%s): ispravi kraj u zaglavlju dnevnika pa onda predaj dežurstvo",
+			krajDan.Format("2. 1. 2006."), od.Format("2. 1. 2006. 15:04"))
+	}
+	if !sad.Before(krajDana) {
+		return krajDana, krajDan, krajDana.Add(-time.Minute), nil
+	}
+	return sad, pocetakDana(sad), sad, nil
 }
 
 // zakljuciDezurstvo upisuje predaju: zapis u dnevnik, razmak u plan, dnevnik
@@ -1026,11 +1069,15 @@ func (s *JournalService) PredajDezurstvo(ctx context.Context, u *models.User, pe
 // osvježi isti razmak, a ne upiše još jedan.
 func (s *JournalService) zakljuciDezurstvo(ctx context.Context, u *models.User, j *models.Journal, kad time.Time, napomena string, potvrdi bool) error {
 	od := j.DezurniOd.In(models.Zagreb)
-	if err := s.razmakPredaje(ctx, u, j, od, kad, napomena, potvrdi); err != nil {
+	razmakKad, zapisDan, zapisKad, err := vrijemePredaje(j, od, kad)
+	if err != nil {
 		return err
 	}
-	tekst := "Dežurstvo predaje " + j.DezurniIme + " (od " + od.Format("2.1. 15:04") + ", " + satiTekst(kad.Sub(od)) + " h)" + napomena + "."
-	if err := s.repo.SaveEntry(ctx, &models.JournalEntry{JournalID: j.ID, Date: pocetakDana(kad), Kind: models.EntryKindDuty, HappenedAt: &kad,
+	if err := s.razmakPredaje(ctx, u, j, od, razmakKad, napomena, potvrdi); err != nil {
+		return err
+	}
+	tekst := "Dežurstvo predaje " + j.DezurniIme + " (od " + od.Format("2.1. 15:04") + ", " + satiTekst(razmakKad.Sub(od)) + " h)" + napomena + "."
+	if err := s.repo.SaveEntry(ctx, &models.JournalEntry{JournalID: j.ID, Date: zapisDan, Kind: models.EntryKindDuty, HappenedAt: &zapisKad,
 		Text: tekst, UserID: u.ID.String(), UserName: u.FullName}); err != nil {
 		return err
 	}

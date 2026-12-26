@@ -45,12 +45,13 @@ func (s *JournalService) AktivnaObrana(ctx context.Context, sektor string) (*mod
 // (models.Journal.NosiAktivnuObranu)
 func otvorenDnevnikObrane(j models.Journal) bool { return j.NosiAktivnuObranu() }
 
-// PocetakAktivneObrane vraća najranije otvoren dnevnik COP-a sektora, s
-// poznatim otvaranjem: od tada traje aktivna obrana i kad je u sektoru
-// otvoren još koji dnevnik (novi godišnji dok stari još nije zaključen, ili
-// po jedan na dva čvora). Njegovo je otvaranje donja granica „Vrijedi od”
-// u aktu (Odluke (8. 10. 2026.), pitanje 17). (nil, nil) kad takvog nema;
-// greška kad se dnevnici ne daju pročitati.
+// PocetakAktivneObrane vraća dnevnik od kojeg bez prekida traje aktivna
+// obrana sektora: kreće od najranije otvorenog dnevnika COP-a i unatrag
+// nadovezuje zaključene žive dnevnike koji traju do dana prije početka
+// sljedećeg ili dulje (prijelaz kalendarske godine). Njegovo je
+// otvaranje donja granica „Vrijedi od” u aktu (Odluke (8. 10. 2026.),
+// pitanje 17). (nil, nil) kad u sektoru nema otvorenog dnevnika; greška kad
+// se dnevnici ne daju pročitati.
 func (s *JournalService) PocetakAktivneObrane(ctx context.Context, sektor string) (*models.Journal, error) {
 	if s == nil || sektor == "" {
 		return nil, nil
@@ -59,7 +60,48 @@ func (s *JournalService) PocetakAktivneObrane(ctx context.Context, sektor string
 	if err != nil {
 		return nil, err
 	}
-	return najranijiOtvoren(dnevnici), nil
+	return pocetakNeprekinuteObrane(dnevnici), nil
+}
+
+// pocetakNeprekinuteObrane kreće od najranijeg otvorenog dnevnika i unatrag
+// spaja zaključene žive dnevnike koji traju bar do dana prije njegova početka,
+// po našem vremenu; dan bez dnevnika između njih prekida lanac.
+func pocetakNeprekinuteObrane(dnevnici []models.Journal) *models.Journal {
+	out := najranijiOtvoren(dnevnici)
+	if out == nil {
+		return nil
+	}
+	for {
+		prethodni := prethodniZakljuceniDnevnik(dnevnici, out)
+		if prethodni == nil {
+			return out
+		}
+		out = prethodni
+	}
+}
+
+// prethodniZakljuceniDnevnik traži najranije otvoren zaključeni živi dnevnik
+// koji se danom završetka nadovezuje na dnevnik poslije i ima raniji početak.
+func prethodniZakljuceniDnevnik(dnevnici []models.Journal, poslije *models.Journal) *models.Journal {
+	var out *models.Journal
+	for i := range dnevnici {
+		j := &dnevnici[i]
+		if nadovezujeSeNa(*j, *poslije) && (out == nil || j.StartedAt.Before(*out.StartedAt)) {
+			out = j
+		}
+	}
+	return out
+}
+
+func nadovezujeSeNa(j, poslije models.Journal) bool {
+	if j.Reconstruction || j.EndedAt == nil || j.StartedAt == nil {
+		return false
+	}
+	if !j.StartedAt.Before(*poslije.StartedAt) {
+		return false
+	}
+	danPrije := pocetakDana(poslije.StartedAt.In(models.Zagreb)).AddDate(0, 0, -1)
+	return !pocetakDana(j.EndedAt.In(models.Zagreb)).Before(danPrije)
 }
 
 // najranijiOtvoren je otvoren dnevnik obrane (otvorenDnevnikObrane) s
@@ -125,13 +167,22 @@ func TekstPonistenja(a *models.Akt) string {
 		". Akt ne vrijedi i ne ulazi u stanje obrane. Poništio " + a.Storno.Ponistio + "."
 }
 
+// izvorAkta je početak polja „Javio” u obavijesti o ovjerenom aktu
+const izvorAkta = "goCOP, akt "
+
+// zapisOAktu javlja je li zapis dnevnika obavijest koju je program upisao uz
+// ovjeru akta
+func zapisOAktu(e models.JournalEntry) bool {
+	return e.Kind == models.EntryKindNotice && strings.HasPrefix(e.ReportedBy, izvorAkta)
+}
+
 // upisAkta je ono što se o aktu upisuje u dnevnike: uz ovjeru tekst akta,
 // dan od kojeg vrijedi i ovjeritelj; uz poništenje tekst poništenja, vrijeme
 // poništenja i osoba koja ga je poništila. Vraća kopiju akta s tim
 // vremenom (Vrijedi) i osobom (Ovjerio), jer se po njima upisuje.
 func upisAkta(a *models.Akt) (*models.Akt, string, string) {
 	if !a.Storniran() {
-		return a, TekstObjave(a), "goCOP, akt " + a.Oznaka()
+		return a, TekstObjave(a), izvorAkta + a.Oznaka()
 	}
 	p := *a
 	p.Vrijedi, p.OvjerioID, p.Ovjerio = a.Storno.PonistenoAt, a.Storno.PonistioID, a.Storno.Ponistio
@@ -179,22 +230,103 @@ func (o *ObjavaAkta) upisiUDnevnikCOPa(ctx context.Context, j *models.Journal, a
 	return nil
 }
 
-// upisiUDnevnikeOdrzavanja upisuje napomenu nadzora o aktu u otvorene
-// dnevnike održavanja područja (A.02 i A.03); grešku čitanja ili upisa vraća
-// kao upozorenje.
+// upisiUDnevnikeOdrzavanja upisuje napomenu nadzora o aktu u dnevnike
+// održavanja područja (A.02 i A.03) čije razdoblje obuhvaća dan akta;
+// grešku čitanja ili upisa, ili izostanak dnevnika za taj dan, vraća kao
+// upozorenje.
 func (o *ObjavaAkta) upisiUDnevnikeOdrzavanja(ctx context.Context, a *models.Akt, dan time.Time, tekst string) []string {
-	dnevnici, err := o.journals.OtvoreniDnevniciOdrzavanja(ctx, a.AreaID)
+	dnevnici, err := o.journals.DnevniciOdrzavanjaPodrucja(ctx, a.AreaID)
 	if err != nil {
 		return []string{"dnevnici održavanja: " + err.Error()}
 	}
 	var upozorenja []string
-	for _, d := range dnevnici {
+	for _, vrsta := range models.JournalKindsUsluga {
+		upozorenja = append(upozorenja, o.upisiUVrstuOdrzavanja(ctx, dnevnici, vrsta, a, dan, tekst)...)
+	}
+	return upozorenja
+}
+
+func (o *ObjavaAkta) upisiUVrstuOdrzavanja(ctx context.Context, dnevnici []models.Journal, vrsta string, a *models.Akt, dan time.Time, tekst string) []string {
+	imaVrste, odabrani := dnevniciVrsteZaDan(dnevnici, vrsta, dan)
+	if !imaVrste {
+		return nil
+	}
+	if len(odabrani) == 0 {
+		return []string{fmt.Sprintf("%s: za %s nema otvorenog dnevnika, pa napomena nije upisana",
+			nazivDnevnikaOdrzavanja(vrsta), dan.In(models.Zagreb).Format("2. 1. 2006."))}
+	}
+	var upozorenja []string
+	for _, d := range odabrani {
 		d := d
 		if err := o.journals.NapomenaNadzoraIzAkta(ctx, &d, dan, a, tekst); err != nil {
 			upozorenja = append(upozorenja, d.DisplayTitle()+": "+err.Error())
 		}
 	}
 	return upozorenja
+}
+
+func dnevniciVrsteZaDan(dnevnici []models.Journal, vrsta string, dan time.Time) (bool, []models.Journal) {
+	var imaVrste bool
+	var odabrani []models.Journal
+	for _, d := range dnevnici {
+		if d.Kind != vrsta {
+			continue
+		}
+		imaVrste = true
+		if dnevnikOdrzavanjaPrimaDan(d, dan) {
+			odabrani = append(odabrani, d)
+		}
+	}
+	return imaVrste, odabrani
+}
+
+func dnevnikOdrzavanjaPrimaDan(j models.Journal, dan time.Time) bool {
+	d := pocetakDana(dan.In(models.Zagreb))
+	return !prijePocetkaDnevnika(j, d) && !poslijeKrajaDnevnika(j, d)
+}
+
+func prijePocetkaDnevnika(j models.Journal, d time.Time) bool {
+	if j.StartedAt != nil {
+		return d.Before(pocetakDana(j.StartedAt.In(models.Zagreb)))
+	}
+	return j.Year > 0 && d.Year() < j.Year
+}
+
+func poslijeKrajaDnevnika(j models.Journal, d time.Time) bool {
+	if j.EndedAt != nil {
+		return d.After(pocetakDana(j.EndedAt.In(models.Zagreb)))
+	}
+	return j.Year > 0 && d.Year() > j.Year
+}
+
+func nazivDnevnikaOdrzavanja(vrsta string) string {
+	if vrsta == models.JournalKindMaintenanceA03 {
+		return "dnevnik radova A.03"
+	}
+	return "dnevnik radova A.02"
+}
+
+// DnevniciOdrzavanjaPodrucja vraća žive dnevnike usluga A.02 i A.03 područja,
+// uključujući one s upisanim završetkom (bez prijepisa i dnevnika COP-a).
+func (s *JournalService) DnevniciOdrzavanjaPodrucja(ctx context.Context, areaID int) ([]models.Journal, error) {
+	if s == nil || areaID == 0 {
+		return nil, nil
+	}
+	svi, err := s.repo.ListJournals(ctx, areaID)
+	if err != nil {
+		return nil, err
+	}
+	var out []models.Journal
+	for _, j := range svi {
+		if jeZiviDnevnikOdrzavanja(j) {
+			out = append(out, j)
+		}
+	}
+	return out, nil
+}
+
+func jeZiviDnevnikOdrzavanja(j models.Journal) bool {
+	return (j.Kind == models.JournalKindMaintenanceA02 || j.Kind == models.JournalKindMaintenanceA03) && !j.Reconstruction && j.CentarSektor == ""
 }
 
 // ZapisIzAkta upisuje obavijest o aktu u dnevnik COP-a; akt je ovjeren pa
@@ -218,25 +350,6 @@ func (s *JournalService) ZapisIzAkta(ctx context.Context, j *models.Journal, e *
 	e.JournalID = j.ID
 	e.DueDate, e.Status, e.WorkItemID = nil, "", ""
 	return s.repo.SaveEntry(ctx, e)
-}
-
-// OtvoreniDnevniciOdrzavanja vraća dnevnike usluga A.02 i A.03 područja koji
-// još traju: u njih ide napomena nadzora o promjeni stupnja obrane
-func (s *JournalService) OtvoreniDnevniciOdrzavanja(ctx context.Context, areaID int) ([]models.Journal, error) {
-	if s == nil || areaID == 0 {
-		return nil, nil
-	}
-	svi, err := s.repo.ListJournals(ctx, areaID)
-	if err != nil {
-		return nil, err
-	}
-	var out []models.Journal
-	for _, j := range svi {
-		if (j.Kind == models.JournalKindMaintenanceA02 || j.Kind == models.JournalKindMaintenanceA03) && j.EndedAt == nil && !j.Reconstruction && j.CentarSektor == "" {
-			out = append(out, j)
-		}
-	}
-	return out, nil
 }
 
 // NapomenaNadzoraIzAkta upisuje napomenu nadzora o aktu na list dana u

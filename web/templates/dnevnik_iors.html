@@ -21,6 +21,14 @@
   </div>
 </div>
 
+<form method="GET" action="/dnevnici/{{.Journal.ID}}/obracun/{{.IORS.UserID}}" class="obracun-filtar">
+  <div class="form-group list-polje">{{icon "calendar"}}<label for="od" class="form-label">Od</label>
+    <input type="date" id="od" name="od" class="form-control" value="{{.From}}"></div>
+  <div class="form-group list-polje">{{icon "calendar"}}<label for="do" class="form-label">Do (uključivo)</label>
+    <input type="date" id="do" name="do" class="form-control" value="{{.To}}"></div>
+  <button type="submit" class="btn btn-secondary">Prikaži</button>
+</form>
+
 {{if .IORS.CekaPotvrdu}}
 <div class="alert alert-warning obracun-traka">{{icon "triangle-alert"}}
   <span class="obracun-traka-tekst"><strong>{{sati .IORS.CekaPotvrdu}} h</strong> u razdoblju još čeka potvrdu uprave centra: vidi se u popisu, ali nije u obračunu.</span></div>
