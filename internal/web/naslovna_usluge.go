@@ -156,25 +156,37 @@ func (h *DashboardHandler) dnevniciUslugaPoPodrucju(ctx context.Context, duznost
 func (h *DashboardHandler) sloziZaRijesitiUgovora(ctx context.Context, perms *models.UserPermissions, duznosti []models.Duty, poPodrucju map[int][]models.Journal, greske map[int]error, sad time.Time) KarticaNaslovne {
 	k := glavaKartice(kZaRijesiti)
 	var nepr neprocitanoNaslovne
+	var nisuOtvoreni []string
 	for _, d := range duznosti {
 		area := *d.AreaID
 		if err := greske[area]; err != nil {
 			nepr.dodaj("dnevnik radova", err)
 			continue
 		}
-		redovi, n := h.redoviDuznostiUgovora(ctx, perms, d, poPodrucju[area], sad)
+		d2 := h.dnevniciDuznosti(ctx, perms, d, poPodrucju[area], sad)
+		izvori := d2.izvori()
+		redovi := redoviUgovoraZaRijesiti(izvori, sad)
+		n := spojiNeprocitanoDnevnika(d2, izvori)
+		if nemaOtvorenogNiStavki(d2, len(redovi), n) {
+			nisuOtvoreni = append(nisuOtvoreni, d2.nijeOtvoren(k).Prazno.Tekst)
+		}
 		nepr.spoji(n)
 		prefiksSporedno(redovi, fmt.Sprintf("%s · BP %d", d.Role.ProgramUgovora(), area))
 		k.Redovi = append(k.Redovi, redovi...)
 	}
 	dovrsiZaRijesiti(&k, nepr)
+	if k.Broj == 0 && nepr.poruka() == "" && len(nisuOtvoreni) > 0 {
+		k.Prazno = &PraznaKartica{Vrsta: PraznoCeka, Tekst: strings.Join(nisuOtvoreni, " ")}
+	}
 	if k.Broj > 0 && nepr.poruka() != "" {
 		k.Napomena = "Popis nije cijeli. " + k.Napomena
 	}
 	return k
 }
 
-func (h *DashboardHandler) redoviDuznostiUgovora(ctx context.Context, perms *models.UserPermissions, d models.Duty, svi []models.Journal, sad time.Time) ([]RedakKartice, neprocitanoNaslovne) {
+// dnevniciDuznosti su dnevnici jedne dužnosti, tekuće i prethodne godine,
+// izabrani iz već pročitanih dnevnika njezina područja
+func (h *DashboardHandler) dnevniciDuznosti(ctx context.Context, perms *models.UserPermissions, d models.Duty, svi []models.Journal, sad time.Time) dnevnikRadova {
 	var moji []models.Journal
 	for _, j := range svi {
 		if dnevnikPripadaUsluzi(j, perms, d) {
@@ -183,8 +195,7 @@ func (h *DashboardHandler) redoviDuznostiUgovora(ctx context.Context, perms *mod
 	}
 	d2 := dnevnikRadova{Dnevnik: dnevnikDanas(moji), Program: d.Role.ProgramUgovora(), Podrucje: *d.AreaID}
 	h.ucitajDnevnikeDvijeGodine(ctx, &d2, moji, sad)
-	izvori := d2.izvori()
-	return redoviUgovoraZaRijesiti(izvori, sad), spojiNeprocitanoDnevnika(d2, izvori)
+	return d2
 }
 
 func karticaSkupljaViseDnevnika(id string) bool {

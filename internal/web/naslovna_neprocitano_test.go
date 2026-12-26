@@ -142,7 +142,7 @@ func TestCekaTebeKazeKadNestoNijeProcitano(t *testing.T) {
 			Posiljke:        func(context.Context, repository.FiltarPosiljki) ([]models.Posiljka, error) { return nil, kvar },
 			PopisiSredstava: func(context.Context, string, string, int) ([]models.Popis, error) { return nil, kvar },
 		}}
-		k := h.popisiZaRijesiti(ctx, sk, time.Date(2026, 12, 15, 10, 0, 0, 0, models.Zagreb))
+		k := h.popisiZaRijesiti(ctx, sk, false, time.Date(2026, 12, 15, 10, 0, 0, 0, models.Zagreb), neprocitanoNaslovne{})
 		if k.Prazno == nil || k.Prazno.Vrsta != PraznoNedostupno || strings.Contains(k.Prazno.Tekst, nista) {
 			t.Fatalf("skladištar u prosincu bez izvora: %+v", k.Prazno)
 		}

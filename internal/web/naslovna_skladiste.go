@@ -119,7 +119,7 @@ func (h *DashboardHandler) zaRijesitiSkladistara(ctx context.Context, perms *mod
 	if !uspjelo {
 		return nedostupna(kZaRijesiti, "Sredstva trenutačno nisu dostupna.")
 	}
-	return h.popisiZaRijesitiUz(ctx, skladista, len(upiti) > 1, sad, n)
+	return h.popisiZaRijesiti(ctx, skladista, len(upiti) > 1, sad, n)
 }
 
 func (h *DashboardHandler) ucitajSkladistaDuznosti(ctx context.Context, upiti []upitSkladista) ([]models.Skladiste, bool, neprocitanoNaslovne) {
@@ -156,11 +156,7 @@ func oznakaSkladista(s models.Skladiste) string {
 
 // popisiZaRijesiti: pošiljke koje stižu u skladišta, a u prosincu i
 // skladišta čiji godišnji popis još nije zaključen
-func (h *DashboardHandler) popisiZaRijesiti(ctx context.Context, skladista []models.Skladiste, sad time.Time) KarticaNaslovne {
-	return h.popisiZaRijesitiUz(ctx, skladista, false, sad, neprocitanoNaslovne{})
-}
-
-func (h *DashboardHandler) popisiZaRijesitiUz(ctx context.Context, skladista []models.Skladiste, viseDuznosti bool, sad time.Time, n neprocitanoNaslovne) KarticaNaslovne {
+func (h *DashboardHandler) popisiZaRijesiti(ctx context.Context, skladista []models.Skladiste, viseDuznosti bool, sad time.Time, n neprocitanoNaslovne) KarticaNaslovne {
 	k := glavaKartice(kZaRijesiti)
 	k.Redovi = append(k.Redovi, h.stizeSkladistimaUz(ctx, skladista, viseDuznosti, &n)...)
 	if sad.In(models.Zagreb).Month() >= PopisOdMjeseca && h.izvori.PopisiSredstava != nil {

@@ -78,7 +78,8 @@ func TestCekaTebeViseDuznostiOvlastenika(t *testing.T) {
 		t.Errorf("listovi dnevnika čitani previše puta: %v", poziviListova)
 	}
 
-	// Kad nijedna dužnost nema posla i sve je pročitano -> „Ništa te ne čeka.”
+	// Kad nijedna dužnost nema posla: neotvoren dnevnik se kaže, a „Ništa te ne
+	// čeka.” stoji samo kad su otvoreni i pročitani svi
 	h.SetIzvori(IzvoriNaslovne{
 		DnevniciUsluga: func(_ context.Context, area int) ([]models.Journal, error) {
 			return []models.Journal{{ID: "dn-a2", Kind: models.JournalKindMaintenanceA02, AreaID: 11, Year: 2026}}, nil
@@ -86,8 +87,19 @@ func TestCekaTebeViseDuznostiOvlastenika(t *testing.T) {
 		ListoviDnevnika: func(context.Context, string) ([]models.JournalSheet, error) { return nil, nil },
 		Zapisi:          func(context.Context, string) ([]models.JournalEntry, error) { return nil, nil },
 	})
+	if k := h.zaRijesiti(req, p, sad); k.Prazno == nil || k.Prazno.Vrsta != PraznoCeka || k.Prazno.Tekst != "Dnevnik radova A.03 za BP 11 još nije otvoren." {
+		t.Errorf("dnevnik A.03 nije otvoren: %+v", k.Prazno)
+	}
+	h.SetIzvori(IzvoriNaslovne{
+		DnevniciUsluga: func(context.Context, int) ([]models.Journal, error) {
+			return []models.Journal{{ID: "dn-a2", Kind: models.JournalKindMaintenanceA02, AreaID: 11, Year: 2026},
+				{ID: "dn-a3", Kind: models.JournalKindMaintenanceA03, AreaID: 11, Year: 2026}}, nil
+		},
+		ListoviDnevnika: func(context.Context, string) ([]models.JournalSheet, error) { return nil, nil },
+		Zapisi:          func(context.Context, string) ([]models.JournalEntry, error) { return nil, nil },
+	})
 	if k := h.zaRijesiti(req, p, sad); k.Prazno == nil || k.Prazno.Vrsta != PraznoGotovo || k.Prazno.Tekst != "Ništa te ne čeka." {
-		t.Errorf("prazno za obje dužnosti: %+v", k)
+		t.Errorf("prazno za obje dužnosti: %+v", k.Prazno)
 	}
 
 	// Kvar čitanja drugog područja ne smije vratiti „Ništa te ne čeka.”
