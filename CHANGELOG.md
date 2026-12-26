@@ -42,6 +42,9 @@ pročitati.
   veza. Uz prijavu s terena piše koje fotografije nisu dodane i zašto.
 - **Dva ručna očitanja u istoj minuti.** Drugo se spremi kako je upisano, a
   poruka upozori na prvo.
+- **Jače oborine.** Kad podaci o kiši nisu stigli ili nema povijesti za
+  usporedbu, piše da se jača kiša ne može ocijeniti i za koje slivove. Prije
+  je i tada pisalo „Nema jače kiše”.
 - **Izmjena očitanja.** Protok, kiša i temperatura ostaju točno kakvi su
   upisani; prije ih je izmjena, i samo napomene, zaokružila na jednu decimalu,
   pa je mali protok mogao postati 0. Drugi vodostaj, zapornica, stanje crpne
