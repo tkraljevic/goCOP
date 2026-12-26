@@ -42,7 +42,7 @@
              value="{{if .Reading.LevelCm}}{{intOf .Reading.LevelCm}}{{end}}" placeholder="0" {{if not .IsEdit}}autofocus{{end}}>
       </div>
     </div>
-    {{if or .IsSluice .DrugaLetva}}
+    {{if or .IsSluice .DrugaLetva .Reading.Level2Cm}}
     <div class="form-group">
       <label class="form-label" for="level2_cm">{{if .IsSluice}}Nizvodni vodostaj (cm){{else}}Vanjska strana (cm){{end}}</label>
       <div class="unos-predznak">
@@ -87,7 +87,7 @@
   {{end}}
 
   {{with .ZapornicaNa}}<p class="form-help">Ustava je u sklopu crpne stanice, pa se zapornica upisuje u očitanju stanice: <a href="/readings/new?structure={{.ID}}">{{.Name}}</a>.</p>{{end}}
-  {{if .ImaZapornicu}}
+  {{if or .ImaZapornicu .Reading.Gate .Reading.GatePct}}
   <div class="form-group">
     <label class="form-label" for="gate">Zapornica</label>
     <select id="gate" name="gate" class="form-control">
@@ -105,7 +105,7 @@
   </div>
   {{end}}
 
-  {{if .IsPump}}
+  {{if or .IsPump .Reading.StructureState}}
   <div class="form-row">
     <div class="form-group">
       <label class="form-label" for="structure_state">Stanje crpne stanice</label>
@@ -115,6 +115,8 @@
       </select>
     </div>
   </div>
+  {{end}}
+  {{if or .IsPump .Reading.HasAgHours}}
   <details {{if .Reading.HasAgHours}}open{{end}} class="mb-4">
     <summary class="form-label cursor-pointer">Sati rada agregata</summary>
     <div class="form-row mt-2">
@@ -174,6 +176,7 @@
         <select id="flow_method" name="flow_method" class="form-control">
           <option value="">— nije zapisano —</option>
           {{range flowMethods}}<option value="{{.}}" {{if eq . $.Reading.FlowMethod}}selected{{end}}>{{flowMethod .}}</option>{{end}}
+          {{if eq .Reading.FlowMethod "KRIVULJA"}}<option value="KRIVULJA" selected>{{flowMethod "KRIVULJA"}}</option>{{end}}
         </select>
       </div>
     </div>
