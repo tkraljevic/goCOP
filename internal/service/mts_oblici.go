@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -146,14 +147,16 @@ func stavkeNacrta(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSr
 // kataloga, sadašnjim knjižnim stanjem na dan inventure i već upisanim
 // usklađenjima te inventure
 func osvjeziStavkeNacrta(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredstva, stanje []models.StanjeVrste, knjizno map[string]float64, upisana []models.Promet) []models.PopisnaStavka {
-	stavke = dodajVrste(uzSadasnjeKnjizno(stavkeNacrta(stavke, vrste, knjizno), vrste, knjizno), stanje)
+	stavke = dodajVrste(uzSadasnjeKnjizno(stavkeNacrta(stavke, vrste, knjizno), knjizno), stanje)
 	return dodajUskladjenja(stavke, vrste, knjizno, upisana)
 }
 
 // dodajUskladjenja dodaje otvorenom nacrtu retke za vrste i oblike koji već
 // imaju upisano usklađenje te inventure (s drugog računala), a u nacrtu ih
 // nema — i kad im je knjižno stanje bez usklađenja nula. Bez toga nacrt ostane
-// zapeo jer zaključenje traži da se ti retci prebroje.
+// zapeo jer zaključenje traži da se ti retci prebroje. Kao prebrojano stoji
+// koliko ih sada ima s tim usklađenjem: tko redak spremi, a ne prebroji ga, ne
+// izbriše robu prebrojanu na drugom računalu.
 func dodajUskladjenja(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredstva, knjizno map[string]float64, upisana []models.Promet) []models.PopisnaStavka {
 	if len(upisana) == 0 {
 		return stavke
@@ -162,18 +165,27 @@ func dodajUskladjenja(stavke []models.PopisnaStavka, vrste map[string]models.Vrs
 	for _, st := range stavke {
 		ima[st.VrstaID+"|"+st.Oblik] = true
 	}
+	sada := uzUskladjenja(knjizno, vrste, upisana)
 	for _, x := range upisana {
-		v := vrste[x.VrstaID]
-		o := v.VodiKao(x.Oblik)
+		o := vrste[x.VrstaID].VodiKao(x.Oblik)
 		kljuc := x.VrstaID + "|" + o
 		if ima[kljuc] {
 			continue
 		}
 		ima[kljuc] = true
-		k := knjizno[kljuc]
-		stavke = append(stavke, models.PopisnaStavka{VrstaID: x.VrstaID, Oblik: o, Utvrdjeno: k, Knjizno: k, Dodano: true})
+		stavke = append(stavke, models.PopisnaStavka{VrstaID: x.VrstaID, Oblik: o, Utvrdjeno: max(sada[kljuc], 0), Knjizno: knjizno[kljuc], Dodano: true})
 	}
 	return stavke
+}
+
+// uzUskladjenja je knjižno stanje (ključ "vrsta|oblik") zajedno s već upisanim
+// usklađenjima inventure
+func uzUskladjenja(knjizno map[string]float64, vrste map[string]models.VrstaSredstva, upisana []models.Promet) map[string]float64 {
+	out := maps.Clone(knjizno)
+	for _, x := range upisana {
+		out[x.VrstaID+"|"+vrste[x.VrstaID].VodiKao(x.Oblik)] += x.Kolicina
+	}
+	return out
 }
 
 // osvjeziNacrt računa stavke jednog otvorenog nacrta sa sadašnjim knjižnim

@@ -46,7 +46,7 @@ func zakljuciNacrt(z *repository.Zakljucenje, sk *models.Skladiste, u *models.Us
 	p, naDan := z.Popis, slozi(z.Vrste, z.NaDan)
 	prazna := nistaPrebrojano(p) // prije redaka koje slaganje doda s količinom iz knjige
 	if prazna {
-		if err := (praznaInventura{dan: p.Dan, danas: sad, naDan: naDan, sada: slozi(z.Vrste, z.Sada), imaUpisana: len(z.Upisana) > 0}).provjeri(); err != nil {
+		if err := (praznaInventura{dan: p.Dan, danas: sad, naDan: naDan, sada: slozi(z.Vrste, z.Sada), upisana: z.Upisana}).provjeri(); err != nil {
 			return nil, err
 		}
 	} else if izvan := vrsteIzvanNacrta(p.Stavke, naDan); len(izvan) > 0 {
@@ -105,8 +105,12 @@ func bezRetka(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredst
 // izdana upisala kao višak.
 func promjeneKnjiznog(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredstva, knjizno map[string]float64) []string {
 	var out []string
-	for _, st := range uzSadasnjeKnjizno(stavke, vrste, knjizno) {
-		if v := vrste[st.VrstaID]; st.KnjiznoPrije != nil {
+	for _, st := range uzSadasnjeKnjizno(stavke, knjizno) {
+		v, uKatalogu := vrste[st.VrstaID]
+		if !uKatalogu {
+			v.Naziv = "sredstvo obrisano iz kataloga (" + st.VrstaID + ")"
+		}
+		if st.KnjiznoPrije != nil {
 			out = append(out, fmt.Sprintf("%s bilo %s, sada %s %s", nazivRetka(v, st.Oblik), kolicinaTekst(*st.KnjiznoPrije), kolicinaTekst(st.Knjizno), v.Jedinica))
 		}
 	}
@@ -115,14 +119,14 @@ func promjeneKnjiznog(stavke []models.PopisnaStavka, vrste map[string]models.Vrs
 
 // uzSadasnjeKnjizno vraća retke nacrta sa sadašnjim knjižnim stanjem (ključ
 // "vrsta|oblik"). Redak kojem se ono promijenilo pamti i koliko je bilo.
-// Prebrojano ostaje kako je upisano. Vrsta koje u katalogu nema ostaje kakva
-// jest, jer se njezino stanje ne vidi.
-func uzSadasnjeKnjizno(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredstva, knjizno map[string]float64) []models.PopisnaStavka {
+// Prebrojano ostaje kako je upisano. Isto vrijedi za vrstu obrisanu iz
+// kataloga: njezina roba i dalje stoji u knjizi.
+func uzSadasnjeKnjizno(stavke []models.PopisnaStavka, knjizno map[string]float64) []models.PopisnaStavka {
 	out := slices.Clone(stavke)
 	for i := range out {
 		st := &out[i]
 		k, prije := knjizno[st.VrstaID+"|"+st.Oblik], st.Knjizno
-		if _, uKatalogu := vrste[st.VrstaID]; uKatalogu && razlicitoOdNule(k-prije) {
+		if razlicitoOdNule(k - prije) {
 			st.Knjizno, st.KnjiznoPrije = k, &prije
 		}
 	}
@@ -140,34 +144,56 @@ func nistaPrebrojano(p *models.Popis) bool {
 type praznaInventura struct {
 	dan, danas  time.Time
 	naDan, sada []models.StanjeVrste
-	imaUpisana  bool // inventura već ima proknjižena usklađenja s drugog računala
+	upisana     []models.Promet // usklađenja koja je ova inventura već upisala na drugom računalu
 }
 
 // provjeri odbija zaključiti praznu inventuru, jer bi izbrisala robu koju
 // knjiga pokazuje ili upisala robu koje nema. Prolazi samo kad na dan inventure
-// nijednog oblika nijedne vrste nema više od nule, a nekog ima manje (ili ova
-// inventura već ima proknjižena usklađenja s drugog računala), i kad poslije
-// usklađenja ni danas ničega nema: tada nule ispravljaju knjigu. Zbroj po
-// vrsti nije dovoljan. Uz prazno -30 i napunjeno 30 on je nula, a 30
-// napunjenih može doista stajati u skladištu.
+// nijednog oblika nijedne vrste nema više od nule, a nekog ima manje, i kad
+// poslije usklađenja ni danas ničega nema: tada nule ispravljaju knjigu. Zbroj
+// po vrsti nije dovoljan. Uz prazno -30 i napunjeno 30 on je nula, a 30
+// napunjenih može doista stajati u skladištu. Roba koju je ista inventura
+// prebrojala na drugom računalu otpisuje se izričito, ne praznom inventurom.
 func (p praznaInventura) provjeri() error {
 	tada, minus := kolicine(p.naDan, viseOdNule), kolicine(p.naDan, manjeOdNule)
 	poslije := kolicine(p.poslijeUskladjenja(), razlicitoOdNule)
 	switch {
-	case len(tada) == 0 && len(minus) == 0: // toga dana nema što ispraviti osim već upisanih usklađenja
+	case len(tada) == 0 && len(minus) == 0: // toga dana nema što ispraviti
 		if manjak := kolicine(p.sada, manjeOdNule); len(manjak) > 0 {
 			return fmt.Errorf("Prazna inventura na dan %s se ne zaključuje jer je manjak nastao poslije toga dana (%s). Napravi inventuru na današnji dan.",
 				p.dan.Format("2. 1. 2006."), prvihNekoliko(manjak))
 		}
-		if p.imaUpisana {
-			return nil
-		}
-		return errors.New("Prazna inventura se ne zaključuje: upiši prebrojano stanje.")
+		return p.vecPrebrojano()
 	case len(poslije) > 0:
 		return p.promijenjenoPoslije(tada, poslije)
 	case len(tada) > 0:
 		return errors.New("Prazna inventura se ne zaključuje jer po stanju u skladištu još ima: " + prvihNekoliko(tada) +
 			". Upiši koliko je prebrojano. Ako u skladištu stvarno nema ničega, " + p.kakoOtpisati(len(minus) > 0))
+	}
+	return nil
+}
+
+// vecPrebrojano odlučuje o praznoj inventuri kojoj po knjizi nema što
+// ispraviti. Kad je drugo računalo po istoj inventuri upisalo robu, nule bi je
+// izbrisale, pa je prvo treba otpisati; kad je upisalo samo manjak, nule ga
+// ispravljaju.
+func (p praznaInventura) vecPrebrojano() error {
+	vrste := map[string]models.VrstaSredstva{}
+	for _, sv := range p.naDan {
+		vrste[sv.Vrsta.ID] = sv.Vrsta
+	}
+	var ima []string
+	for _, x := range p.upisana {
+		if v := vrste[x.VrstaID]; viseOdNule(x.Kolicina) {
+			ima = append(ima, nazivRetka(v, v.VodiKao(x.Oblik))+" "+kolicinaTekst(x.Kolicina)+" "+v.Jedinica)
+		}
+	}
+	switch {
+	case len(p.upisana) == 0:
+		return errors.New("Prazna inventura se ne zaključuje: upiši prebrojano stanje.")
+	case len(ima) > 0:
+		return errors.New("Prazna inventura se ne zaključuje jer je na drugom računalu po njoj već prebrojano: " + prvihNekoliko(ima) +
+			". Upiši koliko je prebrojano. Ako u skladištu stvarno nema ničega, " + p.kakoOtpisati(true))
 	}
 	return nil
 }
