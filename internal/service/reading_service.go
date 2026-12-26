@@ -1069,7 +1069,9 @@ func (s *ReadingService) Obilazak(ctx context.Context, u *models.User, letve []m
 	}
 	navike, err := s.repo.HabitsFor(ctx, u.ID.String(), u.FullName, time.Now().AddDate(0, 0, -90))
 	if err != nil {
-		log.Printf("obilazak: navike osobe: %v", err)
+		if !errors.Is(err, context.Canceled) {
+			log.Printf("obilazak: navike osobe: %v", err)
+		}
 		return nil // popis Očitanja se tada pokaže bez obilaska
 	}
 	od := pocetakDanas(time.Now())

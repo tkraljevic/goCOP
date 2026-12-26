@@ -271,7 +271,7 @@
     if (!obrazac || polje.dataset.zadano === undefined) { return; }
     let dirano = false;
     const oznaciDirano = function () {
-      if (obrazac.dataset.vracaUpisano) { return; }
+      if (obrazac.dataset && obrazac.dataset.vracaUpisano) { return; }
       dirano = true;
       delete polje.dataset.programsko;
     };

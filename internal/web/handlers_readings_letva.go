@@ -1,6 +1,8 @@
 package web
 
 import (
+	"context"
+	"errors"
 	"log"
 	"net/http"
 
@@ -10,11 +12,14 @@ import (
 const porukaLetvaNeCitaju = "Podaci letve trenutačno se ne daju pročitati. Pokušaj ponovno."
 
 // ucitajLetvu čita postaju ili objekt i razlikuje grešku čitanja (500 s
-// porukom, greška ide u dnevnik) od zapisa kojeg stvarno nema (404).
+// porukom, greška ide u dnevnik osim kad je preglednik prekinuo zahtjev) od
+// zapisa kojeg stvarno nema (404).
 func (h *ReadingsHandler) ucitajLetvu(w http.ResponseWriter, r *http.Request, stationID, structureID string) (*models.Station, *models.Structure, bool) {
 	station, structure, err := h.gauge(r, stationID, structureID)
 	if err != nil {
-		log.Printf("čitanje letve (%s/%s): %v", stationID, structureID, err)
+		if !errors.Is(err, context.Canceled) {
+			log.Printf("čitanje letve (%s/%s): %v", stationID, structureID, err)
+		}
 		http.Error(w, porukaLetvaNeCitaju, http.StatusInternalServerError)
 		return nil, nil, false
 	}
