@@ -193,11 +193,17 @@ func (r *PrijavaRepository) Save(ctx context.Context, p *models.PrijavaSTerena) 
 		return err
 	}
 	defer tx.Rollback()
+	if err := r.upisi(ctx, tx, p, zateceno); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// upisi upisuje prijavu i njezinu verziju u transakciji tx; zateceno je
+// vrijeme izmjene s kojim je nacrt pročitan
+func (r *PrijavaRepository) upisi(ctx context.Context, tx *sql.Tx, p *models.PrijavaSTerena, zateceno time.Time) error {
 	if p.ObjavljenoAt != nil {
-		if err := r.izmijeniObjavljenu(ctx, tx, p, nil); err != nil {
-			return err
-		}
-		return tx.Commit()
+		return r.izmijeniObjavljenu(ctx, tx, p, nil)
 	}
 	if err := nacrtKakavJeProcitan(ctx, tx, p.ID, zateceno); err != nil {
 		return err
@@ -205,10 +211,8 @@ func (r *PrijavaRepository) Save(ctx context.Context, p *models.PrijavaSTerena) 
 	if _, err := tx.ExecContext(ctx, prijavaUpsert, prijavaArgs(p)...); err != nil {
 		return fmt.Errorf("upis prijave: %w", err)
 	}
-	if _, err := r.rec.RecordIn(ctx, tx, prijavaChannel(p), EntityPrijave, p.ID, p); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := r.rec.RecordIn(ctx, tx, prijavaChannel(p), EntityPrijave, p.ID, p)
+	return err
 }
 
 // smijeSeObjaviti odbija objavu kad se zatečeni zapis ne da pročitati ili
