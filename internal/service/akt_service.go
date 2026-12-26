@@ -1881,22 +1881,24 @@ func (s *AktService) SpremiOpcije(ctx context.Context, perms *models.UserPermiss
 	return s.repo.SavePostavka(ctx, repository.PostavkaOpcije, string(b))
 }
 
+// ErrOpcijeNeprocitane javlja se kad se zapis općih postavki u bazi ne da
+// pročitati, pa izmjena ne smije pregaziti ostala polja zadanima.
+var ErrOpcijeNeprocitane = errors.New("opće postavke se ne daju pročitati")
+
 // IzmijeniOpcije mijenja samo ona polja koja izmjena dira, a ostala ostavlja
-// kakva su spremljena. Opcije su jedan zapis, a uređuju ih dvije stranice
-// (Administracija › Opcije i Postavke prognoze), pa svaka mijenja samo svoje.
-// Kad se zapis ne da pročitati, ništa se ne sprema, da se tuđa polja ne
-// vrate na zadano.
+// kakva su spremljena. Opcije su jedan zapis, a uređuju ih tri stranice
+// (Administracija › Opcije, Održavanje baze › Pohrana i Postavke prognoze),
+// pa svaka mijenja samo svoje. Kad se zapis ne da pročitati (ni zbog baze
+// ni zbog oštećenog JSON-a), ništa se ne sprema, da se tuđa polja ne vrate
+// na zadano.
 func (s *AktService) IzmijeniOpcije(ctx context.Context, perms *models.UserPermissions, izmjena func(*models.Opcije)) error {
 	if perms == nil || !perms.IsGlobalAdmin {
 		return ErrUnauthorized
 	}
-	v, err := s.repo.GetPostavka(ctx, repository.PostavkaOpcije)
+	o, err := s.ProcitajOpcije(ctx)
 	if err != nil {
-		return err
-	}
-	var o models.Opcije
-	if v != "" {
-		_ = json.Unmarshal([]byte(v), &o) // neispravan zapis čita se kao sve isključeno, kao u Opcije
+		log.Printf("opće postavke se ne daju pročitati pri izmjeni: %v", err)
+		return ErrOpcijeNeprocitane
 	}
 	izmjena(&o)
 	return s.SpremiOpcije(ctx, perms, o)
