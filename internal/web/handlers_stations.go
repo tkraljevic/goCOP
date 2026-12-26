@@ -406,7 +406,7 @@ func (h *StationsHandler) HandleCreateStationAPI(w http.ResponseWriter, r *http.
 
 	form, err := decodeStationForm(r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		odgovorNeispravnogObrasca(w, r, err, "/stations/new")
 		return
 	}
 
@@ -483,13 +483,13 @@ func (h *StationsHandler) HandleUpdateStationAPI(w http.ResponseWriter, r *http.
 
 	form, err := decodeStationForm(r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		odgovorNeispravnogObrasca(w, r, err, "/stations")
 		return
 	}
 
 	stationID, err := uuid.Parse(strings.TrimSpace(form.ID))
 	if err != nil {
-		http.Error(w, "Neispravan identifikator letve", http.StatusBadRequest)
+		odgovorNeispravnogObrasca(w, r, errors.New("Neispravan identifikator letve"), "/stations")
 		return
 	}
 

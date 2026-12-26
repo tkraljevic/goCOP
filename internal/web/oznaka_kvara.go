@@ -245,9 +245,8 @@ func satOznake(t time.Time) string {
 // kad letve nema, osoba nema pravo ili (oznaci: stavlja novu oznaku)
 // prognoza letvu ne čita, a odgovor je tada već poslan.
 func (h *ReadingsHandler) letvaOznake(w http.ResponseWriter, r *http.Request, oznaci bool) (*models.Station, string, bool) {
-	st, _ := h.gauge(r, r.PathValue("id"), "")
-	if st == nil {
-		http.NotFound(w, r)
+	st, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
+	if !ok {
 		return nil, "", false
 	}
 	back := "/readings/station/" + st.ID.String()

@@ -62,6 +62,7 @@ func (h *DashboardHandler) mojiObjekti(ctx context.Context, perms *models.UserPe
 		objekti = objektiOcitanja(fo.Others)
 	}
 	k := karticaMojihObjekata(objekti, sad)
+	dodajNeprocitanoKartici(&k, fo.PorukaNeprocitanog())
 	k.URL = ocitanjaPodrucja(fo.Area)
 	return k
 }
@@ -82,14 +83,18 @@ func objektiOcitanja(letve []models.GaugeSummary) []models.GaugeSummary {
 func karticaMojihObjekata(objekti []models.GaugeSummary, sad time.Time) KarticaNaslovne {
 	k := glavaKartice(kMojiObjekti)
 	for _, g := range objekti {
-		if g.Danas == nil {
+		switch {
+		case g.Danas != nil:
+			g.Latest = g.Danas // redak pokazuje očitanje čovjeka, ne kasnije s uređaja
+			k.Redovi = append(k.Redovi, redakObjekta(g, stanjeObjekta(*g.Latest, g.Kind), sad))
+		case g.DanasNepoznato:
+			r := RedakKartice{Ikona: ikonaObjekta(g), Glavno: g.Name, URL: g.URL, Sporedno: "ne zna se je li danas očitan"}
+			k.Redovi = append(k.Redovi, r)
+		default:
 			r := RedakKartice{Ikona: ikonaObjekta(g), Glavno: g.Name, URL: g.URL, Sporedno: "danas još nije očitan",
 				Gumb: &GumbNaslovne{Tekst: "Upiši", URL: g.NewURL + "&back=/"}}
 			k.Redovi = append(k.Redovi, r)
-			continue
 		}
-		g.Latest = g.Danas // redak pokazuje očitanje čovjeka, ne kasnije s uređaja
-		k.Redovi = append(k.Redovi, redakObjekta(g, stanjeObjekta(*g.Latest, g.Kind), sad))
 	}
 	if len(k.Redovi) == 0 {
 		k.Prazno = &PraznaKartica{Vrsta: PraznoCeka, Tekst: "Na području nema crpnih stanica ni ustava koje se očitavaju."}

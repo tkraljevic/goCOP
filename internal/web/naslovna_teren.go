@@ -417,8 +417,23 @@ func (h *DashboardHandler) mojeLetve(ctx context.Context, perms *models.UserPerm
 		return nedostupna(kMojeLetve, "Letve trenutačno nisu dostupne.")
 	}
 	k := karticaMojihLetava(fo.Mine, sad)
+	dodajNeprocitanoKartici(&k, fo.PorukaNeprocitanog())
 	k.URL = ocitanjaPodrucja(fo.Area)
 	return k
+}
+
+// dodajNeprocitanoKartici stavlja poruku o nepročitanom dijelu terenskog
+// pogleda iznad popisa, a kad je popis prazan umjesto „nema” javlja da se
+// podaci nisu dali pročitati.
+func dodajNeprocitanoKartici(k *KarticaNaslovne, poruka string) {
+	if poruka == "" {
+		return
+	}
+	if len(k.Redovi) == 0 {
+		k.Prazno = &PraznaKartica{Vrsta: PraznoNedostupno, Tekst: poruka}
+		return
+	}
+	k.Tekst = poruka
 }
 
 // ocitanjaPodrucja su Očitanja sužena na područje terenskog pogleda; stranica
@@ -436,13 +451,16 @@ func karticaMojihLetava(letve []models.GaugeSummary, sad time.Time) KarticaNaslo
 	k := glavaKartice(kMojeLetve)
 	for _, g := range letve {
 		r := RedakKartice{Ikona: "ruler", Glavno: g.Name, URL: g.URL}
-		if g.Danas != nil {
+		switch {
+		case g.Danas != nil:
 			r.Sporedno = "upisano " + kadNaslovne(g.Danas.MeasuredAt, sad)
 			if o := strings.TrimSpace(g.Danas.Observer); o != "" {
 				r.Sporedno += " · " + o
 			}
 			r.Vrijednost = vrijednostDanas(g.Danas)
-		} else {
+		case g.DanasNepoznato:
+			r.Sporedno = "ne zna se je li danas očitana"
+		default:
 			r.Sporedno, r.Gumb = "danas još nije očitana", &GumbNaslovne{Tekst: "Upiši", URL: g.NewURL + "&back=/"}
 		}
 		k.Redovi = append(k.Redovi, r)

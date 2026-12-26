@@ -556,7 +556,11 @@ func (s *ReadingService) pravoNaObjekt(ctx context.Context, perms *models.UserPe
 		return fmt.Errorf("neispravan objekt")
 	}
 	st, err := s.structureRepo.GetStructure(ctx, id)
-	if err != nil || st == nil {
+	if err != nil {
+		log.Printf("očitanje: čitanje objekta %s: %v", structureID, err)
+		return errors.New(porukaPodaciObjektaNeCitaju)
+	}
+	if st == nil {
 		return fmt.Errorf("objekt ne postoji")
 	}
 	if !s.CanRecordStructure(perms, st) {
@@ -566,13 +570,18 @@ func (s *ReadingService) pravoNaObjekt(ctx context.Context, perms *models.UserPe
 }
 
 // postajaZaUpis je postaja na koju se upisuje očitanje, s porukom kad je nema
+// ili se podaci trenutačno ne daju pročitati.
 func (s *ReadingService) postajaZaUpis(ctx context.Context, stationID string) (*models.Station, error) {
 	id, err := uuid.Parse(stationID)
 	if err != nil {
 		return nil, fmt.Errorf("neispravna letva")
 	}
 	st, err := s.stationRepo.GetStationByID(ctx, id)
-	if err != nil || st == nil {
+	if err != nil {
+		log.Printf("očitanje: čitanje letve %s: %v", stationID, err)
+		return nil, errors.New(porukaPodaciLetveNeCitaju)
+	}
+	if st == nil {
 		return nil, fmt.Errorf("letva ne postoji")
 	}
 	return st, nil
@@ -876,6 +885,8 @@ func (s *ReadingService) vodostajZaStadij(ctx context.Context, g *models.GaugeSu
 	}
 	if g.StructureID == "" {
 		g.Latest, g.Previous = prvo, drugo
+	} else {
+		g.VodostajZaStadij, g.PrethodniZaStadij = prvo, drugo
 	}
 	return prvo, nil
 }
@@ -923,12 +934,14 @@ func (s *ReadingService) PhaseFor(station *models.Station, level *int) models.De
 // FieldOverview je terenski pogled jedne osobe: letve koje obično očitava,
 // ostale letve njezina područja i što je danas već obavljeno
 type FieldOverview struct {
-	Area   *models.Area
-	Areas  []models.Area // područja koja osoba smije birati (više dužnosti ili administrator)
-	Mine   []models.GaugeSummary
-	Others []models.GaugeSummary
-	Done   int
-	Total  int
+	Area           *models.Area
+	Areas          []models.Area // područja koja osoba smije birati (više dužnosti ili administrator)
+	Mine           []models.GaugeSummary
+	Others         []models.GaugeSummary
+	Done           int
+	Total          int
+	NepoznatoDanas int
+	Neprocitano    []string
 }
 
 // podrucjaIzbora vraća područja koja osoba smije birati na terenu:
@@ -993,20 +1006,8 @@ func (s *ReadingService) FieldOverview(ctx context.Context, perms *models.UserPe
 		return nil, err
 	}
 	// Letve područja: objekti područja i postaje mjerodavne za njegove dionice
-	inArea := map[string]bool{}
-	if areaID > 0 {
-		secs, _ := s.sectionService.ListSections("", areaID, "")
-		for _, sec := range secs {
-			sts, _ := s.stationRepo.GetStationsForSection(ctx, sec.Code)
-			for _, st := range sts {
-				inArea["station:"+st.ID.String()] = true
-			}
-		}
-	}
-	var habits map[string]repository.GaugeHabit
-	if u != nil {
-		habits, _ = s.repo.HabitsFor(ctx, u.ID.String(), u.FullName, time.Now().AddDate(0, 0, -90))
-	}
+	inArea := s.letvePodrucja(ctx, areaID, fo)
+	habits := s.navikeOsobe(ctx, u, fo)
 	pocetakDana := pocetakDanas(time.Now())
 	for _, g := range all {
 		if g.StructureID != "" && g.AreaID == areaID {
@@ -1016,7 +1017,9 @@ func (s *ReadingService) FieldOverview(ctx context.Context, perms *models.UserPe
 		if !mine && !inArea[g.Key] {
 			continue
 		}
-		s.oznaciDanas(ctx, &g, pocetakDana)
+		if !s.oznaciDanas(ctx, &g, pocetakDana) {
+			fo.dodajNeprocitano("jesu li neke letve danas očitane")
+		}
 		if mine {
 			g.Habit, g.UsualMin = h.Count, h.UsualMin
 			fo.Mine = append(fo.Mine, g)
@@ -1031,12 +1034,7 @@ func (s *ReadingService) FieldOverview(ctx context.Context, perms *models.UserPe
 		}
 		return fo.Others[i].Name < fo.Others[j].Name
 	})
-	for _, g := range fo.Mine {
-		fo.Total++
-		if g.DoneToday {
-			fo.Done++
-		}
-	}
+	zbrojiDanas(fo)
 	return fo, nil
 }
 
@@ -1048,13 +1046,19 @@ func pocetakDanas(sad time.Time) time.Time {
 
 // oznaciDanas upisuje današnje očitanje koje je upisao čovjek. Satno
 // očitanje uređaja i skupni unos ne znače da je letva obiđena (Odluke
-// (14. 11. 2026.)).
-func (s *ReadingService) oznaciDanas(ctx context.Context, g *models.GaugeSummary, od time.Time) {
+// (14. 11. 2026.)). Kad čitanje ne uspije, postavi DanasNepoznato, zapiše
+// grešku u dnevnik programa i vrati false.
+func (s *ReadingService) oznaciDanas(ctx context.Context, g *models.GaugeSummary, od time.Time) bool {
 	rd, err := s.repo.ZadnjeRucnoOd(ctx, g.StationID, g.StructureID, od)
-	if err != nil || rd == nil {
-		return
+	if err != nil {
+		log.Printf("današnje očitanje %s: %v", g.Key, err)
+		g.DanasNepoznato = true
+		return false
 	}
-	g.Danas, g.DoneToday = rd, true
+	if rd != nil {
+		g.Danas, g.DoneToday = rd, true
+	}
+	return true
 }
 
 // Obilazak su moje letve iz zadanog popisa redom obilaska (po uobičajenom
@@ -1065,6 +1069,9 @@ func (s *ReadingService) Obilazak(ctx context.Context, u *models.User, letve []m
 	}
 	navike, err := s.repo.HabitsFor(ctx, u.ID.String(), u.FullName, time.Now().AddDate(0, 0, -90))
 	if err != nil {
+		if !errors.Is(err, context.Canceled) {
+			log.Printf("obilazak: navike osobe: %v", err)
+		}
 		return nil // popis Očitanja se tada pokaže bez obilaska
 	}
 	od := pocetakDanas(time.Now())

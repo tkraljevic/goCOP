@@ -85,7 +85,7 @@
   </div>
   <details class="sek-zig-sken"{{if not .Zig}} open{{end}}>
     <summary>{{if .Zig}}Zamijeni sken{{else}}Učitaj sken žiga{{end}}</summary>
-    <form method="POST" action="/organizacija/sektori/{{.Sektor.ID}}/zig" enctype="multipart/form-data">
+    <form method="POST" action="/organizacija/sektori/{{.Sektor.ID}}/zig" enctype="multipart/form-data" data-max-datoteka="{{granicaDatoteke "/organizacija/sektori/{id}/zig"}}">
       <div class="form-group">
         <label class="form-label" for="slika">{{if .Zig}}Novi sken žiga{{else}}Sken žiga{{end}}</label>
         <input type="file" class="form-control" id="slika" name="slika" accept="image/png,image/jpeg" required>

@@ -53,8 +53,11 @@ func (h *ReadingsHandler) HandleArhivaIzvoz(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "Arhiva nije dostupna", http.StatusNotFound)
 		return
 	}
-	station, _ := h.gauge(r, r.PathValue("id"), "")
-	if station == nil || station.Code == "" {
+	station, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	if station.Code == "" {
 		http.NotFound(w, r)
 		return
 	}
@@ -254,8 +257,15 @@ type PregledIspravaka struct {
 // godinu.
 func (h *ReadingsHandler) HandleArhivaUvoz(w http.ResponseWriter, r *http.Request) {
 	a := h.arh()
-	station, _ := h.gauge(r, r.PathValue("id"), "")
-	if a == nil || station == nil || station.Code == "" {
+	if a == nil {
+		http.NotFound(w, r)
+		return
+	}
+	station, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	if station.Code == "" {
 		http.NotFound(w, r)
 		return
 	}
@@ -334,10 +344,13 @@ func (h *ReadingsHandler) HandleArhivaUvoz(w http.ResponseWriter, r *http.Reques
 
 // HandleArhivaPotvrda upisuje ispravke koje je čovjek vidio i potvrdio.
 func (h *ReadingsHandler) HandleArhivaPotvrda(w http.ResponseWriter, r *http.Request) {
-	station, _ := h.gauge(r, r.PathValue("id"), "")
 	repo := h.isp()
-	if station == nil || repo == nil {
+	if repo == nil {
 		http.NotFound(w, r)
+		return
+	}
+	station, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
+	if !ok {
 		return
 	}
 	back := "/readings/station/" + station.ID.String() + "#arhiva"

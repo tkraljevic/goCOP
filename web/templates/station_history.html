@@ -212,6 +212,7 @@
       </a>
       {{if .Permissions.IsGlobalAdmin}}
       <form method="POST" action="/readings/station/{{.Station.ID}}/uvoz" enctype="multipart/form-data"
+            data-max-datoteka="{{granicaDatoteke "/readings/station/{id}/uvoz"}}"
             class="d-flex gap-2 items-center flex-wrap m-0">
         <input type="hidden" name="v" value="{{.ArhVelicina}}">
         <input type="hidden" name="korak" value="{{.ArhKorak}}">
@@ -577,6 +578,7 @@
   {{/* Paket na disku je put koji radi kad ne radi ništa drugo — ni mreža, ni
        domena. Zato stoji ovdje, a ne čeka katalog. */}}
   <form method="POST" action="/stations/{{.Station.ID}}/paket/pregled" enctype="multipart/form-data"
+        data-max-datoteka="{{granicaDatoteke "/stations/{id}/paket/pregled"}}"
         class="d-flex gap-2 items-center flex-wrap m-0">
     <input type="file" name="paket" accept=".cop" required class="form-control max-w-16">
     <button type="submit" class="btn btn-secondary"

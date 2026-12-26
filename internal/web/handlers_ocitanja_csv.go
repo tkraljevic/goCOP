@@ -64,11 +64,11 @@ func decimalaIliCrta(v *float64) string {
 
 // letvaIzPutanje čita letvu iz putanje, postaju ili objekt, kako je već
 // stranica povijesti pozvana.
-func (h *ReadingsHandler) letvaIzPutanje(r *http.Request) (*models.Station, *models.Structure) {
+func (h *ReadingsHandler) letvaIzPutanje(w http.ResponseWriter, r *http.Request) (*models.Station, *models.Structure, bool) {
 	if strings.HasPrefix(r.URL.Path, "/readings/structure/") {
-		return h.gauge(r, "", r.PathValue("id"))
+		return h.ucitajLetvu(w, r, "", r.PathValue("id"))
 	}
-	return h.gauge(r, r.PathValue("id"), "")
+	return h.ucitajLetvu(w, r, r.PathValue("id"), "")
 }
 
 // vezaLetve je putanja natrag na stranicu te letve.
@@ -90,9 +90,8 @@ func povratakIspravaka(station *models.Station, structure *models.Structure) str
 
 // HandleOcitanjaIzvoz šalje očitanja letve kao CSV, za pregled i ispravak.
 func (h *ReadingsHandler) HandleOcitanjaIzvoz(w http.ResponseWriter, r *http.Request) {
-	station, structure := h.letvaIzPutanje(r)
-	if station == nil && structure == nil {
-		http.NotFound(w, r)
+	station, structure, ok := h.letvaIzPutanje(w, r)
+	if !ok {
 		return
 	}
 	f := repository.ReadingFilter{}
@@ -601,9 +600,8 @@ type PregledOcitanja struct {
 
 // HandleOcitanjaUvoz prima vraćenu datoteku i pokazuje što bi se promijenilo.
 func (h *ReadingsHandler) HandleOcitanjaUvoz(w http.ResponseWriter, r *http.Request) {
-	station, structure := h.letvaIzPutanje(r)
-	if station == nil && structure == nil {
-		http.NotFound(w, r)
+	station, structure, ok := h.letvaIzPutanje(w, r)
+	if !ok {
 		return
 	}
 	back := povratakIspravaka(station, structure)
@@ -684,9 +682,8 @@ func (h *ReadingsHandler) pokaziPregledIspravaka(w http.ResponseWriter, r *http.
 // to redak po redak kroz servis, pa svaka izmjena prolazi iste provjere i
 // istu knjigu verzija kao izmjena jednog očitanja.
 func (h *ReadingsHandler) HandleOcitanjaPotvrda(w http.ResponseWriter, r *http.Request) {
-	station, structure := h.letvaIzPutanje(r)
-	if station == nil && structure == nil {
-		http.NotFound(w, r)
+	station, structure, ok := h.letvaIzPutanje(w, r)
+	if !ok {
 		return
 	}
 	back := povratakIspravaka(station, structure)

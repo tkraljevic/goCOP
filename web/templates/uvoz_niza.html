@@ -351,6 +351,7 @@
   <label><input type="radio" name="uni-vrsta" value="hidroview"><span>Povijest s HydroViewa</span></label>
 </div>
 <form method="POST" action="/administracija/uvoz-niza/pregled" enctype="multipart/form-data"
+      data-max-datoteka="{{granicaDatoteke "/administracija/uvoz-niza/pregled"}}"
       class="uni-ploca" data-vrsta="niz">
   <h3 class="izvor-naziv">Niz iz datoteke (CSV/Excel)</h3>
   <p class="form-help">CSV ili Excel, u bilo kakvom obliku. Program pogodi koji je stupac vrijeme, a koji vrijednost.</p>
@@ -365,6 +366,7 @@
 </form>
 
 <form method="POST" action="/administracija/uvoz-krivulja/pregled" enctype="multipart/form-data"
+      data-max-datoteka="{{granicaDatoteke "/administracija/uvoz-krivulja/pregled"}}"
       class="uni-ploca" data-vrsta="krivulje">
   <h3 class="izvor-naziv">Krivulje protoka iz HIS-2000</h3>
   <p class="page-desc mt-1 mb-3">
@@ -394,6 +396,7 @@
 </form>
 
 <form method="POST" action="/administracija/uvoz-profila/pregled" enctype="multipart/form-data"
+      data-max-datoteka="{{granicaDatoteke "/administracija/uvoz-profila/pregled"}}"
       class="uni-ploca" data-vrsta="profili">
   <h3 class="izvor-naziv">Snimke poprečnog profila korita</h3>
   <p class="page-desc mt-1 mb-3">
@@ -416,6 +419,7 @@
 </form>
 
 <form method="POST" action="/administracija/uvoz-izvora/pregled" enctype="multipart/form-data"
+      data-max-datoteka="{{granicaDatoteke "/administracija/uvoz-izvora/pregled"}}"
       class="uni-ploca" data-vrsta="izvori" id="obrazac-izvora">
   <h3 class="izvor-naziv">Posebni izvori</h3>
   <p class="page-desc mt-1 mb-3">

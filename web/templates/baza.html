@@ -175,7 +175,7 @@
   {{if .StatsNeprocitani}}
   <p class="form-help">Stanje baze trenutačno se ne da pročitati, pa ugradnja paketa nije ponuđena.</p>
   {{else}}
-  <form method="POST" action="/administracija/baza/uvoz" enctype="multipart/form-data" class="baz-obrazac">
+  <form method="POST" action="/administracija/baza/uvoz" enctype="multipart/form-data" class="baz-obrazac" data-max-datoteka="{{granicaDatoteke "/administracija/baza/uvoz"}}">
     <div class="form-group m-0">
       <label class="form-label" for="archive">Datoteka (.cop ili .db)</label>
       <input type="file" id="archive" name="archive" class="form-control" accept=".cop,.db,.sqlite,application/octet-stream,application/vnd.sqlite3" required>

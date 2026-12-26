@@ -69,7 +69,7 @@
   <details class="uv-terminal" id="ikone">
     <summary>{{icon "upload"}}<span><span class="uv-terminal-naslov">Učitaj ikonu</span><span class="uv-napomena">SVG s crtama i oblicima na mreži 24 × 24; na karti je bijela na krugu. Ikona istog naziva zamjenjuje staru.</span></span>{{icon "chevron-right"}}</summary>
     <p class="form-help">Program iz datoteke zadrži samo crte i oblike, a boje zamijeni bijelom. Učitavanje ponovno otvara stranicu, pa se nespremljene izmjene u tablici gube: prvo spremi.</p>
-    <form method="POST" action="/administracija/karte/ikona" enctype="multipart/form-data" class="baz-obrazac">
+    <form method="POST" action="/administracija/karte/ikona" enctype="multipart/form-data" class="baz-obrazac" data-max-datoteka="{{granicaDatoteke "/administracija/karte/ikona"}}">
       <div class="form-group list-polje">{{icon "pencil"}}<label class="form-label" for="ikona_naziv">Naziv ikone</label><input type="text" id="ikona_naziv" name="naziv" maxlength="40" required class="form-control" placeholder="Crpka velika"></div>
       <div class="form-group list-polje">{{icon "upload"}}<label class="form-label" for="ikona_datoteka">SVG datoteka</label><input type="file" id="ikona_datoteka" name="datoteka" accept=".svg,image/svg+xml" required class="form-control"></div>
       <button type="submit" class="btn btn-link">Učitaj ikonu</button>
@@ -135,7 +135,7 @@
   {{end}}
   <details class="uv-terminal">
   <summary>{{icon "upload"}}<span><span class="uv-terminal-naslov">Učitaj novu kartu</span><span class="uv-napomena">naziv, izvor i datoteka .pmtiles ili paket karte .cop</span></span>{{icon "chevron-right"}}</summary>
-  <form method="POST" action="/administracija/karte/vektorska" enctype="multipart/form-data" class="kar-ucitaj">
+  <form method="POST" action="/administracija/karte/vektorska" enctype="multipart/form-data" class="kar-ucitaj" data-max-datoteka="{{granicaDatoteke "/administracija/karte/vektorska"}}">
     <div class="form-row">
       <div class="form-group"><label for="karta_naziv">Naziv karte</label><input type="text" id="karta_naziv" name="naziv" maxlength="40" class="form-control" placeholder="Sektor B"></div>
       <div class="form-group"><label for="karta_izvor">Izvor</label><input type="text" id="karta_izvor" name="izvor" maxlength="120" class="form-control" placeholder="OpenStreetMap (Protomaps, 27. 10. 2026.)"></div>

@@ -270,7 +270,13 @@
     const obrazac = polje && polje.form;
     if (!obrazac || polje.dataset.zadano === undefined) { return; }
     let dirano = false;
-    polje.addEventListener('input', function () { dirano = true; delete polje.dataset.programsko; });
+    const oznaciDirano = function () {
+      if (obrazac.dataset && obrazac.dataset.vracaUpisano) { return; }
+      dirano = true;
+      delete polje.dataset.programsko;
+    };
+    polje.addEventListener('input', oznaciDirano);
+    polje.addEventListener('change', oznaciDirano);
     // Vraćeno upisano nosi vrijeme kad je poslano. Osvježeno bi bilo drugo
     // očitanje, a program je prvo možda već upisao.
     obrazac.addEventListener('upisano-vraceno', function () { dirano = true; });

@@ -122,7 +122,7 @@
   <section class="list-kartica akt-panel akt-storno" id="zamjena-skena">
     <h2>Zamijeni sken</h2>
     <p class="form-help mt-0">Za sken koji je nečitak, kojem fali stranica ili na kojem je krivi papir. Akt, ovjera i potpisnik ostaju isti. Stari sken ostaje u povijesti akta, a zamjena se bilježi s tvojim imenom i razlogom. Ako je pogrešan sam akt, poništi ga i izdaj novi.</p>
-    <form method="POST" action="/akti/{{$a.ID}}/zamjena-skena" enctype="multipart/form-data">
+    <form method="POST" action="/akti/{{$a.ID}}/zamjena-skena" enctype="multipart/form-data" data-max-datoteka="{{granicaDatoteke "/akti/{id}/zamjena-skena"}}">
       <div class="form-group list-polje">{{icon "upload"}}<label class="form-label" for="zamjena-sken">Novi sken u PDF-u</label><input type="file" id="zamjena-sken" name="sken" accept="application/pdf,.pdf" required class="form-control"></div>
       <div class="form-group list-polje">{{icon "pencil"}}<label class="form-label" for="zamjena-razlog">Zašto se sken zamjenjuje</label><textarea id="zamjena-razlog" name="razlog" class="form-control" rows="2" placeholder="npr. nečitka druga stranica" required></textarea></div>
       <div class="akt-storno-gumbi"><button type="submit" class="btn btn-primary">{{icon "upload"}} Zamijeni sken</button><a href="/akti/{{$a.ID}}" class="btn btn-link">Odustani</a></div>
@@ -347,7 +347,7 @@
     <h2>Ispis, potpis i žig</h2>
     <p class="form-help mt-0">Kad treba i papir sa žigom, ispiši nacrt, rukovoditelj ga potpiše, udari žig i sken učitaj. Sken tada postaje izvornik i akt je time ovjeren.{{if not .SmijeOvjeriti}} Sken učitava onaj tko akt smije ovjeriti.{{end}}</p>
     <a href="/akti/{{$a.ID}}/za-ispis.pdf" target="_blank" class="btn btn-secondary">{{icon "printer"}} PDF za ispis</a>
-    {{if .SmijeOvjeriti}}<form method="POST" action="/akti/{{$a.ID}}/sken" enctype="multipart/form-data" class="akt-sken">
+    {{if .SmijeOvjeriti}}<form method="POST" action="/akti/{{$a.ID}}/sken" enctype="multipart/form-data" class="akt-sken" data-max-datoteka="{{granicaDatoteke "/akti/{id}/sken"}}">
       <div class="form-group list-polje">{{icon "upload"}}<label class="form-label" for="sken">Sken u PDF-u</label><input type="file" id="sken" name="sken" accept="application/pdf,.pdf" required class="form-control"></div>
       <div class="form-group list-polje">{{icon "user"}}<label class="form-label" for="potpisnik_id">Tko je potpisao</label>
         <select id="potpisnik_id" name="potpisnik_id" class="form-control" required>

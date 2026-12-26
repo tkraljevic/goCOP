@@ -1,0 +1,33 @@
+{{template "base.html" .}}
+
+{{define "title"}}goCOP — {{.Naslov}}{{end}}
+
+{{define "sidroPomoci"}}{{end}}
+
+{{define "content"}}
+<div class="adm-stranica odbijenica">
+  {{if .NatragURL}}<a class="adm-natrag" href="{{.NatragURL}}">{{icon "arrow-left"}} Natrag na obrazac</a>{{end}}
+  <div class="page-header">
+    <div>
+      <h1 class="page-title" data-naziv-stranice>{{.Naslov}}</h1>
+    </div>
+  </div>
+
+  <section class="adm-kartica odbijenica-kartica" aria-labelledby="gr-poruka">
+    <span class="odbijenica-ikona" aria-hidden="true">{{icon "triangle-alert"}}</span>
+    <div class="odbijenica-tekst">
+      <h2 id="gr-poruka">{{.Poruka}}</h2>
+      {{with .Napomena}}<p class="form-help">{{.}}</p>{{end}}
+    </div>
+  </section>
+
+  <div class="adm-dno odbijenica-dno">
+    {{if .NatragURL}}
+    <a class="btn btn-primary" href="{{.NatragURL}}">Natrag na obrazac</a>
+    <a class="btn btn-secondary" href="/">Na Naslovnu</a>
+    {{else}}
+    <a class="btn btn-primary" href="/">Na Naslovnu</a>
+    {{end}}
+  </div>
+</div>
+{{end}}

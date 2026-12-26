@@ -272,7 +272,7 @@
       <div class="zig-pregled">
         {{if .ImaPotpisSliku}}<img src="/profile/potpis-slika?t={{.User.UpdatedAt.Unix}}" alt="Potpis" class="potpis-slika">{{else}}<div class="zig-prazno">Potpis još nije skeniran.</div>{{end}}
       </div>
-      <form method="POST" action="/profile/potpis-slika" enctype="multipart/form-data" class="form-page">
+      <form method="POST" action="/profile/potpis-slika" enctype="multipart/form-data" class="form-page" data-max-datoteka="{{granicaDatoteke "/profile/potpis-slika"}}">
         <div class="form-group">
           <label class="form-label" for="potpis-sken">Novi sken potpisa</label>
           <input type="file" class="form-control" id="potpis-sken" name="slika" accept="image/png,image/jpeg" required>

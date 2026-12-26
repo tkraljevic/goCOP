@@ -26,7 +26,7 @@
         <p class="org-csv-naslov">{{term "sektori"}}</p>
         <a href="/organizacija/sektori.csv" title="Izvoz u CSV (Excel)">{{icon "download"}} Izvoz</a>
         {{if $admin}}
-        <form method="POST" action="/organizacija/uvoz" enctype="multipart/form-data">
+        <form method="POST" action="/organizacija/uvoz" enctype="multipart/form-data" data-max-datoteka="{{granicaDatoteke "/organizacija/uvoz"}}">
           <input type="hidden" name="kind" value="sektori">
           <input type="file" name="csv" accept=".csv,text/csv" class="form-control" required aria-label="CSV datoteka: {{terml "sektori"}}">
           <button type="submit" class="btn btn-sm btn-secondary">Uvezi</button>
@@ -35,7 +35,7 @@
         <p class="org-csv-naslov">{{term "podrucja"}}</p>
         <a href="/organizacija/podrucja.csv" title="Izvoz u CSV (Excel)">{{icon "download"}} Izvoz</a>
         {{if $admin}}
-        <form method="POST" action="/organizacija/uvoz" enctype="multipart/form-data">
+        <form method="POST" action="/organizacija/uvoz" enctype="multipart/form-data" data-max-datoteka="{{granicaDatoteke "/organizacija/uvoz"}}">
           <input type="hidden" name="kind" value="podrucja">
           <input type="file" name="csv" accept=".csv,text/csv" class="form-control" required aria-label="CSV datoteka: {{terml "podrucja"}}">
           <button type="submit" class="btn btn-sm btn-secondary">Uvezi</button>

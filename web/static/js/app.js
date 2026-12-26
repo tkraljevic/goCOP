@@ -309,6 +309,10 @@ function danasnjiDan() { return new Date().toLocaleDateString("hr-HR"); }
 
 function sadasnjiSat() { return new Date().toLocaleTimeString("hr-HR", { hour: "2-digit", minute: "2-digit" }); }
 
+function programskaPolja(f) {
+  return Array.from(f.elements).filter((p) => p.dataset && p.dataset.programsko !== undefined).map((p) => p.name);
+}
+
 // Uz proba (poslana je samo proba akta) vrati u adresi vraća upisano; poslije
 // pravog slanja s iste stranice ne, da akt ne ode dvaput. Uz nejasno je isto
 // već bilo poslano bez odgovora: možda je spremljeno, i kad je ovo odbijeno.
@@ -320,7 +324,7 @@ function zapamtiUpisano(f, kljuc, osoba, proba, slanje) {
   q.delete("slanje");
   const ranije = spremisteUpisanog((s) => JSON.parse(s.getItem(kljuc))) || {};
   const nejasno = ranije.osoba === osoba && Boolean(ranije.nejasno || ranije.slanje && !odgovorSlanja(ranije.slanje));
-  const upisano = { osoba, proba, slanje, nejasno, dan: danasnjiDan(), prije: {}, naziv: nazivObrasca(f), kad: sadasnjiSat(), tekst: tekstUpisanog(f), stranica: f.getAttribute("data-stranica") || window.location.pathname + (q.toString() ? "?" + q.toString() : ""), polja: {}, datoteka: 0 };
+  const upisano = { osoba, proba, slanje, nejasno, dan: danasnjiDan(), prije: {}, programsko: programskaPolja(f), naziv: nazivObrasca(f), kad: sadasnjiSat(), tekst: tekstUpisanog(f), stranica: f.getAttribute("data-stranica") || window.location.pathname + (q.toString() ? "?" + q.toString() : ""), polja: {}, datoteka: 0 };
   poljaZaPamcenje(f).forEach((x) => { upisano.polja[x.ime] = x.p[x.vrijednost]; upisano.prije[x.ime] = saStranice(x); });
   Array.from(f.elements).filter((p) => p.type === "file").forEach((p) => { upisano.datoteka += p.files.length; });
   return spremisteUpisanog((s) => { s.setItem(kljuc, JSON.stringify(upisano)); return true; });
@@ -332,17 +336,25 @@ function vratiUpisano(f, upisano) {
   const polja = poljaZaPamcenje(f).filter((x) => x.ime in upisano.polja && !x.p.hasAttribute("data-ne-vracaj") &&
     x.p.getAttribute("data-potroseno") !== upisano.polja[x.ime]);
   const promijenjena = polja.filter((x) => x.p[x.vrijednost] !== upisano.polja[x.ime]);
-  polja.forEach((x) => {
-    x.p[x.vrijednost] = upisano.polja[x.ime];
-    x.p.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  // promjena jednog polja zna drugo prepisati ili mu tek složiti izbor
-  polja.forEach((x) => { x.p[x.vrijednost] = upisano.polja[x.ime]; });
+  f.dataset.vracaUpisano = "1";
+  try {
+    polja.forEach((x) => {
+      x.p[x.vrijednost] = upisano.polja[x.ime];
+      x.p.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    // promjena jednog polja zna drugo prepisati ili mu tek složiti izbor
+    polja.forEach((x) => { x.p[x.vrijednost] = upisano.polja[x.ime]; });
+  } finally {
+    delete f.dataset.vracaUpisano;
+  }
   // što je vraćeno mora se i vidjeti, i kad je odjeljak bio sklopljen
   promijenjena.forEach((x) => {
     for (let d = x.p.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
   });
   f.dispatchEvent(new CustomEvent("upisano-vraceno", { detail: upisano.polja }));
+  if (Array.isArray(upisano.programsko) && upisano.programsko.length) {
+    Array.from(f.elements).filter((p) => p.dataset && upisano.programsko.includes(p.name)).forEach((p) => { p.dataset.programsko = ""; });
+  }
   const datoteke = Array.from(f.elements).find((p) => p.type === "file");
   if (!upisano.datoteka || !datoteke) return;
   const napomena = document.createElement("p");
@@ -373,8 +385,7 @@ function zapamtiPoslano(f, kljuc, osoba, slanje) {
   if (!Array.from(f.elements).some((p) => p.name === "oznaka_obrasca")) return;
   const polja = {};
   poljaZaPamcenje(f).forEach((x) => { polja[x.ime] = x.p[x.vrijednost]; });
-  const programsko = Array.from(f.elements).filter((p) => p.dataset && p.dataset.programsko !== undefined).map((p) => p.name);
-  window.history.replaceState({ ...window.history.state, poslano: { kljuc, osoba, polja, programsko, slanje, dan: danasnjiDan(), kad: sadasnjiSat() } }, "");
+  window.history.replaceState({ ...window.history.state, poslano: { kljuc, osoba, polja, programsko: programskaPolja(f), slanje, dan: danasnjiDan(), kad: sadasnjiSat() } }, "");
 }
 
 function porukaPoslanog(poslano, odgovor) {
@@ -383,19 +394,25 @@ function porukaPoslanog(poslano, odgovor) {
   return "Ovaj obrazac već je poslan " + kadPoslano(poslano) + ". Za novi upis pritisni „Odbaci upisano”. ";
 }
 
-// vratiPoslano ne dira ono što je preglednik sam vratio: poslije „Natrag” možda
-// je već mijenjano. Polje koje je na stranici kao svježe, npr. vrijeme očitanja,
-// dobije poslanu vrijednost. Kad je poslano u međuvremenu mijenjano, vrati se
-// samo oznaka: prazno polje tada je osoba sama ispraznila. Uz to na vrhu piše
-// je li obrazac već poslan ili odbijen, s gumbom za prazan.
+// vratiPoslano u obrazac vraća točno ono što je zadnje poslano s ove stranice:
+// preglednik ne vraća polja s autocomplete="off" (npr. Očitao), zna vratiti
+// starije vrijeme od zadnjeg slanja, a vraćanje samo dijela polja može
+// pregaziti ovisan izbor (npr. oblik u zahvatu u skladištu). Kad je poslano
+// nakon povratka već mijenjano bez novog slanja, vraća se samo oznaka, da
+// korisnikove izmjene ostanu. Tuđe poslano u istoj kartici se odbacuje.
 function vratiPoslano(f, kljuc, osoba, upisano) {
   const poslano = (window.history.state || {}).poslano;
-  if (!poslano || poslano.kljuc !== kljuc || poslano.osoba !== osoba) return;
+  if (!poslano || poslano.kljuc !== kljuc) return;
+  if (poslano.osoba !== osoba) {
+    const ostalo = { ...window.history.state };
+    delete ostalo.poslano;
+    window.history.replaceState(Object.keys(ostalo).length ? ostalo : null, "");
+    return;
+  }
   const polja = {};
-  poljaZaPamcenje(f).filter((x) => x.ime in poslano.polja && (x.ime === "oznaka_obrasca" || !poslano.mijenjano && (x.p.type === "hidden" || istaVrijednost(x.p[x.vrijednost], saStranice(x)))))
+  poljaZaPamcenje(f).filter((x) => x.ime in poslano.polja && (!poslano.mijenjano || x.ime === "oznaka_obrasca"))
     .forEach((x) => { polja[x.ime] = poslano.polja[x.ime]; });
-  vratiUpisano(f, { polja });
-  if (!poslano.mijenjano) Array.from(f.elements).filter((p) => p.dataset && poslano.programsko.includes(p.name)).forEach((p) => { p.dataset.programsko = ""; });
+  vratiUpisano(f, { polja, programsko: poslano.mijenjano ? [] : poslano.programsko });
   const odgovor = poslano.odgovor || (poslano.slanje && odgovorSlanja(poslano.slanje)) ||
     (upisano && upisano.osoba === osoba && upisano.zadnjeSlanje === poslano.slanje && upisano.odgovor) || "";
   if (odgovor && !poslano.odgovor) {
@@ -403,14 +420,21 @@ function vratiPoslano(f, kljuc, osoba, upisano) {
     window.history.replaceState({ ...window.history.state, poslano }, "");
   }
   porukaObrasca(f, porukaPoslanog(poslano, odgovor), gumbOdbaci(() => odbaciVraceno([kljuc], f.getAttribute("data-prazan"))));
-  ["input", "change"].forEach((v) => f.addEventListener(v, () => pratiPromjenu(f, poslano)));
+  if (!f._pratiPoslano) {
+    f._pratiPoslano = true;
+    ["input", "change"].forEach((v) => f.addEventListener(v, () => pratiPromjenu(f, kljuc, osoba)));
+  }
 }
 
 // pratiPromjenu zapamti da se poslani obrazac poslije „Natrag” mijenja, i to
 // jednom javi stranici (poslano-promijenjeno): to više nije ono što je poslano.
-// Isti događaj zna poslati i preglednik dok sam vraća polja, pa se gleda sadržaj.
-function pratiPromjenu(f, poslano) {
-  if (poslano.mijenjano || poljaZaPamcenje(f).every((x) => x.p.type === "hidden" || x.ime in poslano.polja && istaVrijednost(x.p[x.vrijednost], poslano.polja[x.ime]))) return;
+// Čita trenutno poslano iz povijesti, da stari slušač nikad ne pregazi novo
+// slanje, i šuti dok se upisano vraća ili dok slanje upravo odlazi.
+function pratiPromjenu(f, kljuc, osoba) {
+  if (f.dataset.saljePoslano || f.dataset.vracaUpisano) return;
+  const poslano = (window.history.state || {}).poslano;
+  if (!poslano || poslano.kljuc !== kljuc || poslano.osoba !== osoba || poslano.mijenjano) return;
+  if (poljaZaPamcenje(f).every((x) => x.p.type === "hidden" || x.ime in poslano.polja && istaVrijednost(x.p[x.vrijednost], poslano.polja[x.ime]))) return;
   poslano.mijenjano = true;
   window.history.replaceState({ ...window.history.state, poslano }, "");
   f.dispatchEvent(new CustomEvent("poslano-promijenjeno", { detail: poslano }));
@@ -599,12 +623,14 @@ function initZadrziUpisano() {
       // slanje koje je stranica zaustavila ne pamti se: skrivena polja tada nose stare retke. Isto vrijedi
       // za drugi pritisak dok prvo slanje traje (odziv.js): odgovor će stići na oznaku prvoga.
       if (e.defaultPrevented || f.dataset.odzivSalje) return;
+      f.dataset.saljePoslano = "1";
       const slanje = novaOznakaSlanja();
       zapamtiPoslano(f, kljuc, osoba, slanje);
       if (zapamtiUpisano(f, kljuc, osoba, Boolean(e.submitter && e.submitter.name === "proba"), slanje)) oznaciSlanje(f, e.submitter, slanje);
     });
     // Natrag zna vratiti stranicu iz predmemorije, s tekstom, ali bez ovih provjera
     window.addEventListener("pageshow", (e) => {
+      delete f.dataset.saljePoslano;
       const poslano = e.persisted && procitaj(kljuc);
       if (poslano && (bezOdgovora(poslano, kljuc) || poslano.istekla)) porukaObrasca(f, nijePotvrdeno(poslano) + "Provjeri ga i pokušaj ponovno.");
       else if (e.persisted) vratiPoslano(f, kljuc, osoba, poslano);
