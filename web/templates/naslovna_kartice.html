@@ -88,7 +88,7 @@
 </ul>
 <ul class="kisa-kljuc">
   <li><span class="kisa-kljuc-boja kisa-palo"></span>pala oborina</li>
-  {{if .ImaOcekivanoNaTraci}}<li><span class="kisa-kljuc-boja kisa-ocekivano"></span>očekivana oborina</li>{{end}}
+  {{if .ImaOcekivanoNaTraci}}<li{{if not .ImaOcekivanoNaTraciMobitel}} class="samo-siroko"{{end}}><span class="kisa-kljuc-boja kisa-ocekivano"></span>očekivana oborina</li>{{end}}
 </ul>
 {{with .Vise}}{{if $.ViseURL}}<a class="kartica-vise samo-siroko" href="{{$.ViseURL}}">{{.}} →</a>{{else}}<span class="kartica-vise samo-siroko">{{.}}</span>{{end}}{{end}}
 {{with .ViseMobitel}}{{if $.ViseURL}}<a class="kartica-vise samo-mobitel" href="{{$.ViseURL}}">{{.}} →</a>{{else}}<span class="kartica-vise samo-mobitel">{{.}}</span>{{end}}{{end}}

@@ -11,7 +11,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/repository"
 	"gocop/internal/service"
 )
 
@@ -159,5 +161,109 @@ func TestObilazakIKarticeSaNepoznatimDanas(t *testing.T) {
 	}
 	if k := dh.mojiObjekti(context.Background(), perms, sad); !strings.Contains(k.Tekst, "popis dionica područja") {
 		t.Errorf("mojiObjekti nema poruku iznad popisa: %+v", k)
+	}
+}
+
+// ShowForm pri izmjeni očitanja i izravne rute oznake kvara (zatvaranje i
+// brisanje) smiju vratiti „ne postoji / nije pronađena” samo kad zapisa
+// stvarno nema; kod greške čitanja iz baze vraćaju kratku poruku da se
+// podaci trenutačno ne daju pročitati (bez teksta greške baze).
+func TestShowFormIOznakaKvaraGreskaCitanja(t *testing.T) {
+	o := novaOkolinaPrava(t)
+	stID := o.st.ID.String()
+	rdID := o.perino.ID.String()
+	kvarRepo := repository.NewKvarUredjajaRepository(o.baza, ledger.New(o.baza, "test"))
+	o.h.SetOznakeKvara(func() *repository.KvarUredjajaRepository { return kvarRepo },
+		func(*models.UserPermissions, string) (bool, error) { return true, nil })
+
+	// 1. ShowForm: postojeće očitanje -> 200; neispravan ili nepostojeći UUID -> 404
+	rOK := httptest.NewRequest(http.MethodGet, "/readings/edit/"+rdID, nil)
+	rOK.SetPathValue("id", rdID)
+	wOK := httptest.NewRecorder()
+	o.h.ShowForm(wOK, zahtjevSKorisnikom(rOK, o.pero, o.peroOvl))
+	if wOK.Code != http.StatusOK {
+		t.Fatalf("postojeće očitanje: %d, želim 200", wOK.Code)
+	}
+	for _, bad := range []string{"los-uuid", uuid.NewString()} {
+		r404 := httptest.NewRequest(http.MethodGet, "/readings/edit/"+bad, nil)
+		r404.SetPathValue("id", bad)
+		w404 := httptest.NewRecorder()
+		o.h.ShowForm(w404, zahtjevSKorisnikom(r404, o.pero, o.peroOvl))
+		if w404.Code != http.StatusNotFound {
+			t.Fatalf("ShowForm(%s): %d, želim 404", bad, w404.Code)
+		}
+	}
+
+	// 2. Oznaka kvara koja ne postoji -> preusmjerava s „nije pronađena”
+	rNema := httptest.NewRequest(http.MethodPost, "/readings/station/"+stID+"/kvar-uredjaja/nema-je/zatvori", nil)
+	rNema.SetPathValue("id", stID)
+	rNema.SetPathValue("kvar", "nema-je")
+	wNema := httptest.NewRecorder()
+	o.h.ZatvoriKvarUredjaja(wNema, zahtjevSKorisnikom(rNema, o.pero, o.peroOvl))
+	locNema, err := url.QueryUnescape(wNema.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wNema.Code != http.StatusSeeOther || !strings.Contains(locNema, "nije pronađena") {
+		t.Fatalf("nepostojeća oznaka kvara: %d %s", wNema.Code, locNema)
+	}
+
+	// 3. Pokvarimo tablicu kvarovi_uredjaja (letva se i dalje čita):
+	// zatvaranje i brisanje oznake kvara ne smiju reći „nije pronađena”.
+	if _, err := o.baza.Exec(`ALTER TABLE kvarovi_uredjaja RENAME TO kvarovi_uredjaja_priv`); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		naziv string
+		poziv http.HandlerFunc
+	}{
+		{"zatvori", o.h.ZatvoriKvarUredjaja},
+		{"obrisi", o.h.ObrisiKvarUredjaja},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/readings/station/"+stID+"/kvar-uredjaja/k1/"+tc.naziv, nil)
+		r.SetPathValue("id", stID)
+		r.SetPathValue("kvar", "k1")
+		w := httptest.NewRecorder()
+		tc.poziv(w, zahtjevSKorisnikom(r, o.pero, o.peroOvl))
+		loc, err := url.QueryUnescape(w.Header().Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != http.StatusSeeOther || strings.Contains(loc, "nije pronađena") || !strings.Contains(loc, "ne da pročitati") || strings.Contains(loc, "no such table") {
+			t.Errorf("%s uz grešku baze: %d %s", tc.naziv, w.Code, loc)
+		}
+	}
+	// Prekinut kontekst za oznakaLetve (ne smije pasti ni reći „nije pronađena”)
+	ctxOtk, otkazi := context.WithCancel(context.Background())
+	otkazi()
+	rOtkKvar := httptest.NewRequest(http.MethodPost, "/readings/station/"+stID+"/kvar-uredjaja/k1/zatvori", nil).WithContext(ctxOtk)
+	rOtkKvar.SetPathValue("id", stID)
+	rOtkKvar.SetPathValue("kvar", "k1")
+	wOtkKvar := httptest.NewRecorder()
+	o.h.ZatvoriKvarUredjaja(wOtkKvar, zahtjevSKorisnikom(rOtkKvar, o.pero, o.peroOvl))
+	if wOtkKvar.Code != http.StatusInternalServerError && wOtkKvar.Code != http.StatusSeeOther {
+		t.Errorf("otkazan kontekst za kvar: %d", wOtkKvar.Code)
+	}
+
+	// 4. Pokvarimo tablicu readings: ShowForm pri izmjeni vraća 500 s kratkom
+	// porukom (NE 404 i NE tekst greške baze).
+	if _, err := o.baza.Exec(`ALTER TABLE readings RENAME TO readings_priv`); err != nil {
+		t.Fatal(err)
+	}
+	rErr := httptest.NewRequest(http.MethodGet, "/readings/edit/"+rdID, nil)
+	rErr.SetPathValue("id", rdID)
+	wErr := httptest.NewRecorder()
+	o.h.ShowForm(wErr, zahtjevSKorisnikom(rErr, o.pero, o.peroOvl))
+	if wErr.Code != http.StatusInternalServerError || !strings.Contains(wErr.Body.String(), "ne daju pročitati") || strings.Contains(wErr.Body.String(), "no such table") {
+		t.Errorf("ShowForm uz grešku baze: %d %q", wErr.Code, wErr.Body.String())
+	}
+
+	// Otkazan kontekst pri ShowForm -> 500 bez upisa u dnevnik
+	rOtk := httptest.NewRequest(http.MethodGet, "/readings/edit/"+rdID, nil).WithContext(ctxOtk)
+	rOtk.SetPathValue("id", rdID)
+	wOtk := httptest.NewRecorder()
+	o.h.ShowForm(wOtk, zahtjevSKorisnikom(rOtk, o.pero, o.peroOvl))
+	if wOtk.Code != http.StatusInternalServerError || !strings.Contains(wOtk.Body.String(), "ne daju pročitati") {
+		t.Errorf("ShowForm uz otkazan kontekst: %d %q", wOtk.Code, wOtk.Body.String())
 	}
 }
