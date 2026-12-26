@@ -21,10 +21,10 @@ func (p *posluziteljStadija) trendLuke(t *testing.T, sada int) {
 	if _, err := p.baza.Exec(`DELETE FROM readings WHERE station_id = ?`, p.luka.ID.String()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.baza.Exec(`UPDATE kvarovi_uredjaja SET od = ? WHERE letva = ?`, p.sad.Add(-25*time.Hour-30*time.Minute).UTC(), p.luka.Code); err != nil {
+	sat := p.sad.Truncate(time.Hour) // i oznaka se računa od punog sata, da test ne ovisi o minuti
+	if _, err := p.baza.Exec(`UPDATE kvarovi_uredjaja SET od = ? WHERE letva = ?`, sat.Add(-25*time.Hour-30*time.Minute).UTC(), p.luka.Code); err != nil {
 		t.Fatal(err)
 	}
-	sat := p.sad.Truncate(time.Hour)
 	var rds []models.Reading
 	dodaj := func(prije time.Duration, cm int, izvor string) {
 		rds = append(rds, models.Reading{ID: uuid.New(), StationID: p.luka.ID.String(), MeasuredAt: sat.Add(-prije), LevelCm: &cm, Source: izvor})
