@@ -253,8 +253,8 @@ func TestJavnaIzArhiveIspravljeno(t *testing.T) {
 	if got := razine(sva); !jednako(got, []int{143, 131, 130, 120}) {
 		t.Fatalf("popis: %v, očekivano 143, 131, 130, 120", got)
 	}
-	if isp := sva[0]; !isp.IzArhive || isp.SirovoCm == nil || *isp.SirovoCm != 140 || isp.IspravakCm() != 3 {
-		t.Errorf("ispravljeno očitanje: iz arhive %v, izvor %v, ispravak %d", isp.IzArhive, isp.SirovoCm, isp.IspravakCm())
+	if isp := sva[0]; !isp.IzArhive || isp.SirovoCm == nil || *isp.SirovoCm != 140 || isp.IspravakPoRucnom(models.Umjerenje{}) != 3 {
+		t.Errorf("ispravljeno očitanje: iz arhive %v, izvor %v, ispravak %d", isp.IzArhive, isp.SirovoCm, isp.IspravakPoRucnom(models.Umjerenje{}))
 	}
 	if sva[2].SirovoCm != nil {
 		t.Errorf("sat bez ispravka nosi vrijednost izvora %d", *sva[2].SirovoCm)

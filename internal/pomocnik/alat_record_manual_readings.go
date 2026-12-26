@@ -261,7 +261,7 @@ func (iz IzvoriUpisa) razvrstajRucna(ctx context.Context, st *models.Station, oc
 			preskocena = append(preskocena, r)
 			continue
 		}
-		if cm, ok := uredjajBlizu(postojeca, r.At); ok {
+		if cm, ok := uredjajBlizu(postojeca, st.Umjerenje(), r.At); ok {
 			razlika := r.ManualCm - cm
 			r.DeviceCm, r.DifferCm = &cm, &razlika
 		}
@@ -270,20 +270,16 @@ func (iz IzvoriUpisa) razvrstajRucna(ctx context.Context, st *models.Station, oc
 	return nove, preskocena, nil
 }
 
-// uredjajBlizu je vrijednost mjernog uređaja (prije ispravka) najbliža
-// trenutku, unutar sat i pol
-func uredjajBlizu(ocitanja []models.Reading, kad time.Time) (int, bool) {
+// uredjajBlizu je vrijednost mjernog uređaja (prije ispravka, preračunata
+// umjerenjem letve u) najbliža trenutku, unutar sat i pol
+func uredjajBlizu(ocitanja []models.Reading, u models.Umjerenje, kad time.Time) (int, bool) {
 	najblize, vrijednost, ima := blizuUredjaja+1, 0, false
 	for _, o := range ocitanja {
 		if o.Source != models.ReadingSourceImport || o.LevelCm == nil {
 			continue
 		}
-		cm := *o.LevelCm
-		if o.SirovoCm != nil {
-			cm = *o.SirovoCm
-		}
 		if d := o.MeasuredAt.Sub(kad).Abs(); d < najblize {
-			najblize, vrijednost, ima = d, cm, true
+			najblize, vrijednost, ima = d, o.UredjajNaLetvi(u), true
 		}
 	}
 	return vrijednost, ima

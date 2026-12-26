@@ -17,11 +17,32 @@ func (s Station) ImaUmjerenje() bool {
 		*s.UmjerenjeNagib >= NajmanjiNagibUmjerenja && *s.UmjerenjeNagib <= NajveciNagibUmjerenja
 }
 
+// Umjerenje je umjerenje mjernog uređaja letve: uređaj = odsječak + nagib ·
+// letva, u cm. Nula vrijednost je letva bez umjerenja.
+type Umjerenje struct {
+	odsjecak, nagib float64
+}
+
+// Umjerenje je umjerenje letve, za računanje bez cijelog zapisa letve; bez
+// njega ili s nagibom izvan granica (ImaUmjerenje) je nula vrijednost.
+func (s Station) Umjerenje() Umjerenje {
+	if !s.ImaUmjerenje() {
+		return Umjerenje{}
+	}
+	return Umjerenje{odsjecak: *s.UmjerenjeOdsjecak, nagib: *s.UmjerenjeNagib}
+}
+
+// Ima javlja preračunavaju li se vrijednosti uređaja na letvu.
+func (u Umjerenje) Ima() bool { return u.nagib != 0 }
+
 // Umjeri preračunava vrijednost mjernog uređaja na letvu:
 // letva = (uređaj − odsječak) / nagib. Bez umjerenja vraća vrijednost kakva jest.
-func (s Station) Umjeri(uredjaj int) int {
-	if !s.ImaUmjerenje() {
+func (u Umjerenje) Umjeri(uredjaj int) int {
+	if !u.Ima() {
 		return uredjaj
 	}
-	return int(math.Round((float64(uredjaj) - *s.UmjerenjeOdsjecak) / *s.UmjerenjeNagib))
+	return int(math.Round((float64(uredjaj) - u.odsjecak) / u.nagib))
 }
+
+// Umjeri preračunava vrijednost mjernog uređaja na letvu (Umjerenje.Umjeri).
+func (s Station) Umjeri(uredjaj int) int { return s.Umjerenje().Umjeri(uredjaj) }

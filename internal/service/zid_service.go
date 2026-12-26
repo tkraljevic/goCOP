@@ -580,7 +580,7 @@ func (c *opisivac) kvarOcitanja(st *models.Station, r models.Reading) StanjeOcit
 		return StanjeOcitanja{}
 	}
 	c.procitajKvarove([]string{st.Code})
-	return c.kvarovi[st.Code].Za(r)
+	return c.kvarovi[st.Code].UzUmjerenje(st.Umjerenje()).Za(r)
 }
 
 func (c *opisivac) journal(id string) *models.Journal {

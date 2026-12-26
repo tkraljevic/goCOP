@@ -247,8 +247,10 @@ vrstu. Vrsta koja nešto tvrdi o brojci (npr. „procjena, nije očitano”,
 `note_kind`.
 
 Kad telemetrija ima `device_cm` i `correction`, uređaj je pokazao
-`device_cm`, a program je vrijednost ispravio po ručnom očitanju. U
-odgovoru navedi ispravljenu vrijednost i reci da je ispravljena.
+`device_cm`, a program je vrijednost ispravio po ručnom očitanju ili
+preračunao po umjerenju letve; što od toga, piše u `correction`. U
+odgovoru navedi upisanu vrijednost i reci da je ispravljena ili
+preračunata.
 
 ## Kvar mjernog uređaja
 

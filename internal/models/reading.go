@@ -374,7 +374,8 @@ type GaugeSummary struct {
 	URL         string
 	NewURL      string
 	StationID   string
-	Sifra       string // šifra postaje letve (Station.Code); prazno za objekt
+	Sifra       string    // šifra postaje letve (Station.Code); prazno za objekt
+	Umjerenje   Umjerenje // umjerenje mjernog uređaja postaje
 	StructureID string
 	SectorID    string
 	AreaID      int
@@ -475,22 +476,43 @@ const (
 	IspadUredjajaSati = 6
 )
 
-// OpisIspravka kaže, uz ispravljeno očitanje, što je pokazao mjerni uređaj i
-// za koliko je ispravljeno; prazno kad očitanje nije ispravljano.
-func (r Reading) OpisIspravka() string {
-	if r.IspravakCm() == 0 {
+// OpisIspravka kaže, uz očitanje letve s umjerenjem u, što je pokazao mjerni
+// uređaj, je li to preračunato po umjerenju i za koliko je ispravljeno po
+// ručnom; prazno kad vodostaj nije mijenjan.
+func (r Reading) OpisIspravka(u Umjerenje) string {
+	ispravak := r.IspravakPoRucnom(u)
+	umjereno := u.Ima() && !r.IzArhive && r.LevelCm != nil && r.SirovoCm != nil
+	switch {
+	case umjereno && ispravak == 0:
+		return fmt.Sprintf("uređaj %d cm, preračunato po umjerenju", *r.SirovoCm)
+	case umjereno:
+		return fmt.Sprintf("uređaj %d cm, preračunato po umjerenju i ispravljeno %+d cm po ručnom očitanju", *r.SirovoCm, ispravak)
+	case ispravak == 0:
 		return ""
 	}
-	return fmt.Sprintf("uređaj %d cm, ispravljeno %+d cm po ručnom očitanju", *r.SirovoCm, r.IspravakCm())
+	return fmt.Sprintf("uređaj %d cm, ispravljeno %+d cm po ručnom očitanju", *r.SirovoCm, ispravak)
 }
 
-// IspravakCm je za koliko je preuzeto očitanje ispravljeno po ručnom: nula
-// kad nije ispravljano.
-func (r Reading) IspravakCm() int {
+// IspravakPoRucnom je za koliko je preuzeto očitanje ispravljeno po ručnom:
+// vodostaj manje vrijednost uređaja preračunata umjerenjem letve u (Odluke
+// (23. 11. 2026.)). Nula kad nije ispravljano. Očitanje iz arhive uz vodostaj
+// nosi već preračunatu vrijednost, pa se ona ne preračunava još jednom.
+func (r Reading) IspravakPoRucnom(u Umjerenje) int {
 	if r.LevelCm == nil || r.SirovoCm == nil {
 		return 0
 	}
-	return *r.LevelCm - *r.SirovoCm
+	return *r.LevelCm - r.UredjajNaLetvi(u)
+}
+
+// UredjajNaLetvi je vrijednost mjernog uređaja očitanja s vodostajem,
+// preračunata umjerenjem letve u: ona se uspoređuje s ručnim očitanjem.
+// Očitanje bez vrijednosti uređaja upisano je kakvo ga je izvor dao.
+func (r Reading) UredjajNaLetvi(u Umjerenje) int {
+	uredjaj := *r.vrijednostUredjaja()
+	if r.IzArhive {
+		return uredjaj
+	}
+	return u.Umjeri(uredjaj)
 }
 
 // UpisanoOcitanje je vodostaj koji letva već ima, onoliko koliko ispravak
@@ -541,9 +563,9 @@ type StanjeIspravka struct {
 	PomakCm int
 	// Zadnje pouzdano ručno očitanje (Reading.RucnoPouzdano) iza kojeg je
 	// preuzeto barem jedno očitanje mjernog uređaja, i vrijednost uređaja uz
-	// njega; ImaRucno je netočno kad jednog od toga nema. Ručno bez
-	// preuzetog iza sebe još nije ispravilo uređaj unatrag, pa se gleda
-	// prethodno (Odluke (19. 12. 2026.)). Prethodno se gleda i kad je ručno
+	// njega, preračunata umjerenjem letve (Umjerenje.Umjeri); ImaRucno je
+	// netočno kad jednog od toga nema. Ručno bez preuzetog iza sebe još nije
+	// ispravilo uređaj unatrag, pa se gleda prethodno (Odluke (19. 12. 2026.)). Prethodno se gleda i kad je ručno
 	// iz vremena kvara uređaja (Odluke (23. 12. 2026.)).
 	ImaRucno bool
 	RucnoKad time.Time

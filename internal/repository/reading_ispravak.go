@@ -11,33 +11,48 @@ import (
 
 // Stanje ispravka telemetrije po ručnom očitanju, za stranicu letve i popis.
 // Računa se na svakom čvoru iz očitanja koja ima: ispravak je onaj kojim je
-// ispravljeno zadnje preuzeto očitanje (level_cm − sirovo_cm). Preuzeto
-// očitanje kojem je vodostaj upisao čovjek (models.UvjetZamijenjenog) kaže
-// samo da je uređaj tada javljao: ni ispravka ni vrijednosti uređaja nema.
+// ispravljeno zadnje preuzeto očitanje (models.Reading.IspravakPoRucnom).
+// Letvi s umjerenjem uređaja vrijednost uređaja se prije usporedbe s
+// upisanim i s ručnim vodostajem preračuna na letvu, isto kao pri
+// preuzimanju (javnivodostaji). Preuzeto očitanje kojem je vodostaj upisao
+// čovjek (models.UvjetZamijenjenog) kaže samo da je uređaj tada javljao: ni
+// ispravka ni vrijednosti uređaja nema.
 
 // IspravciTelemetrije vraća, po postaji, ispravak zadnjeg preuzetog očitanja
 // za letve s uključenim preuzimanjem; letve bez ispravka nisu u mapi.
 func (r *ReadingRepository) IspravciTelemetrije(ctx context.Context) (map[string]int, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT s.id, (SELECT z.level_cm - COALESCE(z.sirovo_cm, z.level_cm) FROM readings z
-			WHERE z.station_id = s.id AND z.source = ? AND z.level_cm IS NOT NULL AND NOT `+models.UvjetZamijenjenog("z")+`
-			ORDER BY z.measured_at DESC LIMIT 1)
-		FROM stations s WHERE `+uvjetPreuzimanja, models.ReadingSourceImport)
+	rows, err := r.db.QueryContext(ctx, `SELECT s.id, s.umjerenje_odsjecak, s.umjerenje_nagib, z.level_cm, z.sirovo_cm
+		FROM stations s JOIN readings z ON z.id = (SELECT p.id FROM readings p
+			WHERE p.station_id = s.id AND p.source = ? AND p.level_cm IS NOT NULL AND NOT `+models.UvjetZamijenjenog("p")+`
+			ORDER BY p.measured_at DESC LIMIT 1)
+		WHERE `+uvjetPreuzimanja, models.ReadingSourceImport)
+	out := map[string]int{}
+	err = zaRedove(rows, err, func() error {
+		var id string
+		var st models.Station
+		var rd models.Reading
+		err := rows.Scan(&id, &st.UmjerenjeOdsjecak, &st.UmjerenjeNagib, &rd.LevelCm, &rd.SirovoCm)
+		if pomak := rd.IspravakPoRucnom(st.Umjerenje()); pomak != 0 {
+			out[id] = pomak
+		}
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := map[string]int{}
-	for rows.Next() {
-		var id string
-		var pomak sql.NullInt64
-		if err := rows.Scan(&id, &pomak); err != nil {
-			return nil, err
-		}
-		if pomak.Int64 != 0 {
-			out[id] = int(pomak.Int64)
-		}
+	return out, nil
+}
+
+// umjerenjeLetve je umjerenje mjernog uređaja letve; prazno kad ga letva
+// nema ili letve nema.
+func (r *ReadingRepository) umjerenjeLetve(ctx context.Context, stationID string) (models.Umjerenje, error) {
+	var st models.Station
+	err := r.db.QueryRowContext(ctx, `SELECT umjerenje_odsjecak, umjerenje_nagib FROM stations WHERE id = ?`, stationID).
+		Scan(&st.UmjerenjeOdsjecak, &st.UmjerenjeNagib)
+	if errors.Is(err, sql.ErrNoRows) {
+		return models.Umjerenje{}, nil
 	}
-	return out, rows.Err()
+	return st.Umjerenje(), err
 }
 
 // StanjeIspravka vraća stanje ispravka jedne letve: ispravak zadnjeg
@@ -50,15 +65,13 @@ func (r *ReadingRepository) IspravciTelemetrije(ctx context.Context) (map[string
 // models.RokCekanjaRucnogDana dana gleda se u trenutku sada: tada vrijednosti
 // uređaja više ne čekaju novo ručno (Odluke (22. 12. 2026.)).
 func (r *ReadingRepository) StanjeIspravka(ctx context.Context, stationID string, sada time.Time) (models.StanjeIspravka, error) {
-	pomak, err := r.zadnjiPomak(ctx, stationID)
-	if err != nil {
+	umjerenje, errU := r.umjerenjeLetve(ctx, stationID)
+	pomak, errP := r.zadnjiPomak(ctx, stationID, umjerenje)
+	oznaceni, errO := razdobljaKvara(ctx, r.db, stationID)
+	if err := errors.Join(errU, errP, errO); err != nil {
 		return models.StanjeIspravka{}, err
 	}
-	oznaceni, err := razdobljaKvara(ctx, r.db, stationID)
-	if err != nil {
-		return models.StanjeIspravka{}, err
-	}
-	l := letvaStanja{id: stationID, sada: sada, pomak: pomak, kvar: oznaceni}
+	l := letvaStanja{id: stationID, sada: sada, pomak: pomak, kvar: oznaceni, umjerenje: umjerenje}
 	s, err := r.stanjeUz(ctx, l)
 	if err != nil {
 		return s, err
@@ -66,26 +79,28 @@ func (r *ReadingRepository) StanjeIspravka(ctx context.Context, stationID string
 	return r.uzPrepoznate(ctx, l, s)
 }
 
-// zadnjiPomak je ispravak zadnjeg preuzetog očitanja letve; nula bez njega.
-func (r *ReadingRepository) zadnjiPomak(ctx context.Context, stationID string) (int, error) {
-	var pomak int
-	err := r.db.QueryRowContext(ctx, `SELECT level_cm - COALESCE(sirovo_cm, level_cm) FROM readings
+// zadnjiPomak je ispravak zadnjeg preuzetog očitanja letve s umjerenjem u;
+// nula bez njega.
+func (r *ReadingRepository) zadnjiPomak(ctx context.Context, stationID string, u models.Umjerenje) (int, error) {
+	var rd models.Reading
+	err := r.db.QueryRowContext(ctx, `SELECT level_cm, sirovo_cm FROM readings
 		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND NOT `+models.UvjetZamijenjenog("readings")+`
-		ORDER BY measured_at DESC LIMIT 1`, stationID, models.ReadingSourceImport).Scan(&pomak)
+		ORDER BY measured_at DESC LIMIT 1`, stationID, models.ReadingSourceImport).Scan(&rd.LevelCm, &rd.SirovoCm)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}
-	return pomak, err
+	return rd.IspravakPoRucnom(u), err
 }
 
 // letvaStanja je letva kojoj se računa stanje ispravka u trenutku sada, s
-// ispravkom zadnjeg preuzetog očitanja i kvarovima uređaja iz kojih se ručna
-// očitanja ne gledaju.
+// ispravkom zadnjeg preuzetog očitanja, kvarovima uređaja iz kojih se ručna
+// očitanja ne gledaju i umjerenjem uređaja.
 type letvaStanja struct {
-	id    string
-	sada  time.Time
-	pomak int
-	kvar  models.RazdobljaKvara
+	id        string
+	sada      time.Time
+	pomak     int
+	kvar      models.RazdobljaKvara
+	umjerenje models.Umjerenje
 }
 
 // stanjeUz je stanje ispravka letve uz zadane kvarove.
@@ -117,7 +132,7 @@ type rucnoZaStanje struct {
 func (r *ReadingRepository) zadnjeRucno(ctx context.Context, l letvaStanja, s *models.StanjeIspravka) (time.Time, error) {
 	rucna, err := r.rucnaZaStanje(ctx, l, s)
 	for i, o := range rucna {
-		sirovo, uredjajKad, ima, err := r.uredjajUz(ctx, l.id, o.kad)
+		sirovo, uredjajKad, ima, err := r.uredjajUz(ctx, l, o.kad)
 		if err != nil {
 			return o.kad, err
 		}
@@ -181,7 +196,7 @@ func (r *ReadingRepository) razlikaOd(ctx context.Context, l letvaStanja, rucna 
 		od = rucna[0].kad
 	}
 	for _, o := range rucna[1:] {
-		sirovo, uredjajKad, ima, err := r.uredjajUz(ctx, l.id, o.kad)
+		sirovo, uredjajKad, ima, err := r.uredjajUz(ctx, l, o.kad)
 		if err != nil {
 			return od, err
 		}
@@ -248,13 +263,15 @@ func ispadi(vremena []time.Time, od time.Time, preuzimanja []models.Preuzimanje)
 }
 
 // uredjajUz je vrijednost mjernog uređaja najbliža zadanom trenutku, unutar
-// sat i pol, i kad ju je uređaj javio; ok je netočno kad takve nema.
-func (r *ReadingRepository) uredjajUz(ctx context.Context, stationID string, kad time.Time) (int, time.Time, bool, error) {
+// sat i pol, preračunata umjerenjem na letvu, i kad ju je uređaj javio; ok je
+// netočno kad takve nema. Očitanje bez vrijednosti uređaja upisano je prije
+// umjerenja, kakvo ga je izvor dao, pa se preračunava i ono.
+func (r *ReadingRepository) uredjajUz(ctx context.Context, l letvaStanja, kad time.Time) (int, time.Time, bool, error) {
 	const blizu = 90 * time.Minute
 	rows, err := r.db.QueryContext(ctx, `SELECT measured_at, COALESCE(sirovo_cm, level_cm) FROM readings
 		WHERE station_id = ? AND source = ? AND level_cm IS NOT NULL AND measured_at BETWEEN ? AND ?
 			AND NOT `+models.UvjetZamijenjenog("readings"),
-		stationID, models.ReadingSourceImport, kad.Add(-blizu).UTC(), kad.Add(blizu).UTC())
+		l.id, models.ReadingSourceImport, kad.Add(-blizu).UTC(), kad.Add(blizu).UTC())
 	if err != nil {
 		return 0, time.Time{}, false, err
 	}
@@ -270,6 +287,9 @@ func (r *ReadingRepository) uredjajUz(ctx context.Context, stationID string, kad
 		if d := t.Sub(kad).Abs(); d < najblize {
 			najblize, vrijednost, kada, ima = d, cm, t.UTC(), true
 		}
+	}
+	if ima {
+		vrijednost = l.umjerenje.Umjeri(vrijednost)
 	}
 	return vrijednost, kada, ima, rows.Err()
 }

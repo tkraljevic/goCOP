@@ -69,14 +69,16 @@ const najviseRucnihPrijeCekanja = 240
 func (r *ReadingRepository) neSlazuSeOd(ctx context.Context, stationID string, od time.Time) (time.Time, error) {
 	var prvo time.Time
 	kvar, errKvara := razdobljaKvara(ctx, r.db, stationID)
-	rucna, err := r.rucnaPrije(ctx, stationID, od)
-	if err = errors.Join(errKvara, err); err != nil {
+	umjerenje, errUmjerenja := r.umjerenjeLetve(ctx, stationID)
+	l := letvaStanja{id: stationID, umjerenje: umjerenje}
+	rucna, err := r.rucnaPrije(ctx, l, od)
+	if err = errors.Join(errKvara, errUmjerenja, err); err != nil {
 		return prvo, err
 	}
 	for _, o := range rucna {
 		s := models.StanjeIspravka{RucnoCm: o.cm, PomakCm: o.pomak}
 		var uredjajKad time.Time
-		if s.SirovoCm, uredjajKad, s.ImaRucno, err = r.uredjajUz(ctx, stationID, o.kad); err != nil {
+		if s.SirovoCm, uredjajKad, s.ImaRucno, err = r.uredjajUz(ctx, l, o.kad); err != nil {
 			return prvo, err
 		}
 		if uKvaru(kvar, o.kad) || uKvaru(kvar, uredjajKad) {
@@ -100,19 +102,22 @@ type rucnoSPomakom struct {
 
 // rucnaPrije su pouzdana ručna očitanja letve prije trenutka od, najnovije
 // prvo, svako s ispravkom koji je vrijedio poslije njega.
-func (r *ReadingRepository) rucnaPrije(ctx context.Context, stationID string, od time.Time) ([]rucnoSPomakom, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT o.measured_at, o.level_cm, COALESCE((SELECT z.level_cm - COALESCE(z.sirovo_cm, z.level_cm) FROM readings z
-			WHERE z.station_id = o.station_id AND z.source = ? AND z.level_cm IS NOT NULL AND z.measured_at > o.measured_at
-				AND NOT `+models.UvjetZamijenjenog("z")+`
-			ORDER BY z.measured_at LIMIT 1), 0)
-		FROM readings o WHERE o.station_id = ? AND o.source = ? AND o.level_cm IS NOT NULL AND `+models.UvjetRucnogZaRacun("o")+`
+func (r *ReadingRepository) rucnaPrije(ctx context.Context, l letvaStanja, od time.Time) ([]rucnoSPomakom, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT o.measured_at, o.level_cm, z.level_cm, z.sirovo_cm
+		FROM readings o LEFT JOIN readings z ON z.id = (SELECT p.id FROM readings p
+			WHERE p.station_id = o.station_id AND p.source = ? AND p.level_cm IS NOT NULL AND p.measured_at > o.measured_at
+				AND NOT `+models.UvjetZamijenjenog("p")+`
+			ORDER BY p.measured_at LIMIT 1)
+		WHERE o.station_id = ? AND o.source = ? AND o.level_cm IS NOT NULL AND `+models.UvjetRucnogZaRacun("o")+`
 			AND o.measured_at < ?
 		ORDER BY o.measured_at DESC LIMIT ?`,
-		models.ReadingSourceImport, stationID, models.ReadingSourceManual, od.UTC(), najviseRucnihPrijeCekanja)
+		models.ReadingSourceImport, l.id, models.ReadingSourceManual, od.UTC(), najviseRucnihPrijeCekanja)
 	var out []rucnoSPomakom
 	err = zaRedove(rows, err, func() error {
 		var o rucnoSPomakom
-		err := rows.Scan(&o.kad, &o.cm, &o.pomak)
+		var poslije models.Reading
+		err := rows.Scan(&o.kad, &o.cm, &poslije.LevelCm, &poslije.SirovoCm)
+		o.pomak = poslije.IspravakPoRucnom(l.umjerenje)
 		out = append(out, o)
 		return err
 	})

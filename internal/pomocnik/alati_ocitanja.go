@@ -382,7 +382,7 @@ func letvaKratko(st models.Station) LetvaKratko {
 // ocitanjeJa je očitanje za odgovor, sa stadijem po pragovima letve
 func (iz IzvoriOcitanja) ocitanjeJa(st *models.Station, rd models.Reading) OcitanjeJa {
 	o := OcitanjeJa{At: rd.LocalTime(), LevelCm: rd.LevelCm, Level2Cm: rd.Level2Cm, DeviceCm: rd.SirovoCm,
-		Correction: rd.OpisIspravka(), TempC: rd.TempC, RainMm: rd.RainMm,
+		Correction: rd.OpisIspravka(st.Umjerenje()), TempC: rd.TempC, RainMm: rd.RainMm,
 		Source: vrstaIzvora(rd), Origin: rd.OriginLabel(), Quality: models.QualityLabel(rd.Quality),
 		DerivedFrom: rd.DerivedFrom, Observer: rd.Observer, Note: rd.Note, Ice: rd.OpisLeda()}
 	// preuzeto očitanje u observer nosi isto što i origin, a obična

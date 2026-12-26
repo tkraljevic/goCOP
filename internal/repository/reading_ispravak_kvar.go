@@ -89,6 +89,6 @@ func (r *ReadingRepository) rucnoUPrepoznatom(ctx context.Context, l letvaStanja
 	if err != nil {
 		return false, err
 	}
-	_, uredjajKad, _, err := r.uredjajUz(ctx, l.id, rucno)
+	_, uredjajKad, _, err := r.uredjajUz(ctx, l, rucno)
 	return uKvaru(kvar, rucno) || uKvaru(kvar, uredjajKad), err
 }

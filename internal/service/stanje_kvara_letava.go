@@ -433,9 +433,9 @@ func (s *ReadingService) uzKvar(ctx context.Context, p *ProvjeraKvara, letve []m
 		out[i].Kvar = nil
 		switch {
 		case oznacene[g.Sifra]:
-			out[i].Kvar = s.stadijIzDobrog(ctx, p, g, KvarIz(oznake[g.Sifra], greska, razdoblja[g.Sifra]))
+			out[i].Kvar = s.stadijIzDobrog(ctx, p, g, KvarIz(oznake[g.Sifra], greska, razdoblja[g.Sifra]).UzUmjerenje(g.Umjerenje))
 		case naPopisuKvara(g):
-			out[i].Kvar = s.kvarUredjaja(ctx, p, g, KvarIz(oznake[g.Sifra], greska, uredjaji[g.Sifra]))
+			out[i].Kvar = s.kvarUredjaja(ctx, p, g, KvarIz(oznake[g.Sifra], greska, uredjaji[g.Sifra]).UzUmjerenje(g.Umjerenje))
 		}
 	}
 	if slices.ContainsFunc(out, func(g models.GaugeSummary) bool { return g.FazaUzKvar() != g.Phase }) {

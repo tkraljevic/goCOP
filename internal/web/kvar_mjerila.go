@@ -195,7 +195,7 @@ func (h *ReadingsHandler) upozorenjaMjerila(ctx context.Context, data *ReadingHi
 	s := h.readingService.StanjeIspravka(ctx, st.ID.String(), time.Now())
 	data.Ispravak = ispravakLetve(s)
 	if u := umjerenjeLetve(st); u != nil {
-		data.Ispravak = u
+		data.Ispravak, data.Umjerenje = u, st.Umjerenje()
 	}
 	data.KvarNeprovjeren = h.kvarNeprovjeren(st)
 	m := h.mjerila()

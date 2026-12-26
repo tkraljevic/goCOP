@@ -94,6 +94,7 @@ type KvarLetve struct {
 	greska     bool
 	// prijeNepoznato: vidi UredjajLetve
 	prijeNepoznato bool
+	umjerenje      models.Umjerenje // umjerenje uređaja letve (UzUmjerenje)
 }
 
 // prepoznatKvar su puni sati od od do do u kojima je program prepoznao
@@ -139,6 +140,14 @@ func (u UredjajLetve) nepotvrden() bool { return len(u.kvarovi) > 0 || !u.cekaOd
 // greskaOznaka javlja da se ručne oznake nisu dale pročitati.
 func KvarIz(oznake []models.KvarUredjaja, greskaOznaka bool, u UredjajLetve) KvarLetve {
 	return KvarLetve{provjereno: true, oznake: oznake, kvarovi: u.kvarovi, cekaOd: u.cekaOd, greska: greskaOznaka || u.greska, prijeNepoznato: u.prijeNepoznato}
+}
+
+// UzUmjerenje je stanje kvara letve čiji uređaj ima umjerenje u: bez njega
+// bi se preračunavanje s uređaja na letvu vidjelo kao ispravak po ručnom, a
+// svako očitanje uz razliku veću od models.NajveciIspravak kao kvar.
+func (k KvarLetve) UzUmjerenje(u models.Umjerenje) KvarLetve {
+	k.umjerenje = u
+	return k
 }
 
 // Neprovjeren javlja da se kvar letve ne da provjeriti (oznake ili stanje
@@ -206,7 +215,7 @@ func (k KvarLetve) Za(o models.Reading) StanjeOcitanja {
 	switch {
 	case s.Slucaj != BezKvara:
 		return s
-	case prevelikIspravak(o):
+	case k.prevelikIspravak(o):
 		return StanjeOcitanja{Slucaj: KvarNepotvrden, Razlog: RazlogVjerojatnogKvara}
 	case k.greska:
 		return StanjeOcitanja{Slucaj: KvarNeprovjeren, Razlog: RazlogProvjeraNeRadi}
@@ -306,13 +315,10 @@ func (s StanjeOcitanja) preskace() bool { return s.Slucaj == KvarOznacen || s.Sl
 
 // prevelikIspravak javlja je li automatsko očitanje upisano uz ispravak
 // veći od models.NajveciIspravak (models.StanjeIspravka.PrevelikIspravak):
-// takav se više ne upisuje, ali stari zapisi ostaju.
-func prevelikIspravak(o models.Reading) bool {
-	if o.LevelCm == nil || o.SirovoCm == nil {
-		return false
-	}
-	d := *o.LevelCm - *o.SirovoCm
-	return d > models.NajveciIspravak || -d > models.NajveciIspravak
+// takav se više ne upisuje, ali stari zapisi ostaju. Preračunavanje po
+// umjerenju letve nije ispravak.
+func (k KvarLetve) prevelikIspravak(o models.Reading) bool {
+	return models.StanjeIspravka{PomakCm: o.IspravakPoRucnom(k.umjerenje)}.PrevelikIspravak()
 }
 
 // MjerilaKvara daje kvarove mjernog uređaja koje je prepoznao program
@@ -369,7 +375,7 @@ func (p *ProvjeraKvara) Letve(ctx context.Context, st *models.Station, od, do ti
 		return KvarLetve{}
 	}
 	oz, greska := p.oznakeLetve(ctx, st.Code)
-	return KvarIz(oz, greska, p.uredjajRazdoblja(ctx, st.Code, od, krajCitanja(do, p.sada())))
+	return KvarIz(oz, greska, p.uredjajRazdoblja(ctx, st.Code, od, krajCitanja(do, p.sada()))).UzUmjerenje(st.Umjerenje())
 }
 
 // uredjajRazdoblja je stanje uređaja letve bez ručnih oznaka u očitanjima
@@ -416,7 +422,7 @@ func (p *ProvjeraKvara) Trenutno(ctx context.Context, st *models.Station, od tim
 	case plato.Nenaucena:
 		u.greska = true
 	}
-	return KvarIz(oz, greska, u)
+	return KvarIz(oz, greska, u).UzUmjerenje(st.Umjerenje())
 }
 
 // naucenostKvara je prepoznavanje koje zna je li letva naučena

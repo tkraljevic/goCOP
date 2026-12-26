@@ -162,8 +162,8 @@ func TestVracenoOpetDobivaIspravak(t *testing.T) {
 			if err := p.ocitanja.Vrati(ctx, stavke, uSat(0, krug)); err != nil {
 				t.Fatal(err)
 			}
-			if rd := p.preuzetoU(t, sat); *rd.LevelCm != 355+pomak || rd.IspravakCm() != pomak {
-				t.Errorf("%s: vraćeno %d s ispravkom %d, želim %d", n.ime, *rd.LevelCm, rd.IspravakCm(), pomak)
+			if rd := p.preuzetoU(t, sat); *rd.LevelCm != 355+pomak || rd.IspravakPoRucnom(models.Umjerenje{}) != pomak {
+				t.Errorf("%s: vraćeno %d s ispravkom %d, želim %d", n.ime, *rd.LevelCm, rd.IspravakPoRucnom(models.Umjerenje{}), pomak)
 			}
 			p.upisiRucno(t, 12, 312)
 			p.upisiRucno(t, 36, 313)

@@ -296,6 +296,7 @@ type ReadingHistoryData struct {
 	CurrentUser *models.User
 	Permissions *models.UserPermissions
 	Station     *models.Station
+	Umjerenje   models.Umjerenje // umjerenje mjernog uređaja postaje
 	Structure   *models.Structure
 	GaugeName   string
 	GaugeSub    string

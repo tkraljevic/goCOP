@@ -73,7 +73,7 @@ func TestIspravakTelemetrijeUBazi(t *testing.T) {
 		t.Fatal(err)
 	}
 	nazad, err := readings.Get(ctx, prije.ID)
-	if err != nil || nazad == nil || *nazad.LevelCm != 312 || nazad.IspravakCm() != -43 {
+	if err != nil || nazad == nil || *nazad.LevelCm != 312 || nazad.IspravakPoRucnom(models.Umjerenje{}) != -43 {
 		t.Fatalf("usklađeno očitanje: %+v (%v)", nazad, err)
 	}
 	if r, err := readings.Get(ctx, rucno.ID); err != nil || r == nil || *r.LevelCm != 312 || r.SirovoCm != nil {
@@ -200,7 +200,7 @@ func TestIspravakTelemetrijeGreskeBaze(t *testing.T) {
 	if _, err := readings.StanjeIspravka(ctx, "x", time.Now()); err == nil {
 		t.Error("StanjeIspravka: bez greške")
 	}
-	if _, _, _, err := readings.uredjajUz(ctx, "x", time.Now()); err == nil {
+	if _, _, _, err := readings.uredjajUz(ctx, letvaStanja{id: "x"}, time.Now()); err == nil {
 		t.Error("uredjajUz: bez greške")
 	}
 }
@@ -290,7 +290,7 @@ func TestIspravakTelemetrijeGreskeUsredPosla(t *testing.T) {
 		t.Error("ispravak koji nije cijeli broj: bez greške u stanju")
 	}
 	ubaci(models.ReadingSourceImport, -5, 334.5, nil)
-	if _, _, _, err := readings.uredjajUz(ctx, jezero.ID.String(), sada.Add(-5*time.Hour)); err == nil {
+	if _, _, _, err := readings.uredjajUz(ctx, letvaStanja{id: jezero.ID.String()}, sada.Add(-5*time.Hour)); err == nil {
 		t.Error("vrijednost uređaja koja nije cijeli broj: bez greške")
 	}
 }

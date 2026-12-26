@@ -1,9 +1,13 @@
 package web
 
 import (
+	"context"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
 
 	"gocop/internal/models"
 )
@@ -41,5 +45,28 @@ func TestUmjerenjeIzObrascaLetve(t *testing.T) {
 	o := umjerenjeLetve(&st)
 	if o == nil || !o.Teren || !strings.Contains(o.Tekst, "120,5 + 0,8500 · letva") {
 		t.Errorf("okvir umjerenja: %+v", o)
+	}
+}
+
+// Uz očitanje letve s umjerenjem stranica kaže da je broj s uređaja
+// preračunat, a ne da je ispravljen po ručnom očitanju; popis očitanja takvoj
+// letvi ne stavlja znak za teren. Letva i brojke su izmišljene.
+func TestOcitanjeUzUmjerenjeNaStranici(t *testing.T) {
+	p := novaPostavaKvara(t, kvaroviZadani{})
+	p.donji.UmjerenjeOdsjecak, p.donji.UmjerenjeNagib = new(220.0), new(1.0)
+	if err := p.stanice.UpdateStation(context.Background(), p.donji); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.ocitanja.ImportBatch(context.Background(), []models.Reading{{ID: uuid.New(), StationID: p.donji.ID.String(),
+		MeasuredAt: time.Now().Add(-10 * time.Minute).Truncate(time.Minute), LevelCm: new(180), SirovoCm: new(400),
+		Source: models.ReadingSourceImport, Origin: "primjer.test"}}); err != nil {
+		t.Fatal(err)
+	}
+	html := zoviKao(t, p.mux, "/readings/station/"+p.donji.ID.String())
+	if n := strings.Count(html, "uređaj 400 cm, preračunato po umjerenju"); n != 2 || strings.Contains(html, "po ručnom očitanju") {
+		t.Errorf("stranica letve: %d puta preračunato, želim uz zadnje i u popisu, bez ispravka po ručnom", n)
+	}
+	if popis := zoviKao(t, p.mux, "/readings"); strings.Contains(popis, "data-znak-terena") {
+		t.Error("umjerena letva ima znak za teren")
 	}
 }
