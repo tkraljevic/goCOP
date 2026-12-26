@@ -1047,3 +1047,26 @@ func TestSitoArhiveZaKandidateIzArhive(t *testing.T) {
 		t.Errorf("greška sita arhive: %v", err)
 	}
 }
+
+// Overview označava BezPraga za letve bez upotrebljivih pragova obrane,
+// kako kartica Vodostaji takve letve ne bi brojala među one bez svježeg
+// očitanja.
+func TestOverviewOznacavaBezPraga(t *testing.T) {
+	o := novaOkolinaCitanja(t)
+	pregled, err := o.rs.Overview(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	po := map[string]models.GaugeSummary{}
+	for _, g := range pregled {
+		if g.StationID != "" {
+			po[g.Sifra] = g
+		}
+	}
+	if po["primjerovo"].BezPraga {
+		t.Error("letva s pragovima ne smije imati BezPraga")
+	}
+	if !po["probno"].BezPraga {
+		t.Error("letva bez pragova mora imati BezPraga")
+	}
+}

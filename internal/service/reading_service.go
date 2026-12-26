@@ -848,7 +848,7 @@ func (s *ReadingService) Overview(ctx context.Context) ([]models.GaugeSummary, e
 		g := models.GaugeSummary{
 			Key: "station:" + st.ID.String(), Name: st.Name, URL: "/readings/station/" + st.ID.String(),
 			NewURL: "/readings/new?station=" + st.ID.String(), StationID: st.ID.String(), Sifra: st.Code,
-			Umjerenje: st.Umjerenje(), Kind: "POSTAJA",
+			Umjerenje: st.Umjerenje(), Kind: "POSTAJA", BezPraga: !st.HasUsableThresholds(),
 		}
 		g.SektoriDionica = stationSectors[st.ID.String()]
 		g.SectorIDs, g.AreaIDs = st.Pracenje().Mjesta(g.SektoriDionica, stationAreas[st.ID.String()], sektorPodrucja)

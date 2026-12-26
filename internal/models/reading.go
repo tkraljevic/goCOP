@@ -388,10 +388,12 @@ type GaugeSummary struct {
 	// SamoNavodnjava: crpna stanica samo navodnjava, pa joj je dovodna
 	// strana vanjska (Level2Cm), a ne kanal
 	SamoNavodnjava bool
-	Latest         *Reading
-	Previous       *Reading
-	Phase          DefensePhase
-	Count          int
+	// BezPraga: letva nema nijedan upotrebljiv prag obrane u centimetrima
+	BezPraga bool
+	Latest   *Reading
+	Previous *Reading
+	Phase    DefensePhase
+	Count    int
 	// IzvanStadija je najnovije očitanje kad mu vodostaj ne diže stadij
 	// (Reading.VodostajIzvanStadija). Letvi su tada Latest i Previous zadnja
 	// dva očitanja koja ga dižu. Objekt zadrži najnovije očitanje u

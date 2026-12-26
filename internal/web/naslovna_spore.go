@@ -320,9 +320,43 @@ func karticaVodostaja(letve []models.GaugeSummary, prije func(models.GaugeSummar
 	// letva kojoj se stadij ne zna ne broji se, pa ide iza
 	slices.SortStableFunc(k.Redovi, func(a, b RedakKartice) int { return cmp.Compare(boolBroj(b.Hitno), boolBroj(a.Hitno)) })
 	if len(k.Redovi) == 0 {
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Nijedna letva nije iznad praga."}
+		k.Prazno = praznaKarticaVodostaja(letve, sad)
 	}
 	return k
+}
+
+// praznaKarticaVodostaja daje stanje kartice Vodostaji kad nema redaka iznad
+// praga. Letve bez pragova i objekti ne broje se među letve bez svježeg
+// očitanja; kad nijedna letva s pragom nema svježe očitanje, kartica ne
+// pokazuje zelenu kvačicu.
+func praznaKarticaVodostaja(letve []models.GaugeSummary, sad time.Time) *PraznaKartica {
+	svjezih, bez := 0, 0
+	for _, g := range letve {
+		if g.StructureID != "" || g.BezPraga {
+			continue
+		}
+		if imaSvjeziVodostaj(g, sad) {
+			svjezih++
+		} else {
+			bez++
+		}
+	}
+	if svjezih == 0 {
+		return &PraznaKartica{Vrsta: PraznoCeka, Tekst: "U zadnja tri dana nema očitanja letava."}
+	}
+	tekst := "Nijedna letva nije iznad praga."
+	if bez > 0 {
+		tekst += fmt.Sprintf(" %d %s očitanja u zadnja tri dana.", bez, models.UzBrojHR(bez, "letva nema", "letve nemaju", "letava nema"))
+	}
+	return &PraznaKartica{Vrsta: PraznoGotovo, Tekst: tekst}
+}
+
+func imaSvjeziVodostaj(g models.GaugeSummary, sad time.Time) bool {
+	if g.Kvar != nil && g.Kvar.Oznacen {
+		d := g.Kvar.Dobro
+		return d != nil && d.LevelCm != nil && sad.Sub(d.MeasuredAt) <= NeaktualnoOcitanje
+	}
+	return svjeze(g, sad) && g.Latest.LevelCm != nil
 }
 
 // redakIznadPraga je redak letve na državnoj kartici Vodostaji; false kad
