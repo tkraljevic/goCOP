@@ -9,11 +9,40 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 Kad se neki podaci ne daju pročitati, program to sad kaže, umjesto da pokaže
 prazan popis ili nulu. Upisano u obrascima ostaje i kad spremanje ne uspije, a
 postojeći podaci više se ne brišu samo zato što se trenutačno nisu dali
-pročitati.
+pročitati. Kad je mjerni uređaj letve u kvaru, stadij, akt, izvješće i dnevnik
+više ne uzimaju njegov broj kao da je dobar.
 
 - **Čeka tebe.** Rukovoditelj branjenog područja i zamjenik na Naslovnoj vide
   nacrte akata koje smiju ovjeriti. „Ništa te ne čeka.” piše samo kad je sve
   pročitano; inače piše što nije.
+- **Stadij uz kvar uređaja.** Kad je uređaj označen u kvaru, stadij je iz zadnjeg
+  dobrog očitanja u 14 dana, a uz njega piše iz kojeg, npr. „(iz očitanja u
+  07:00, 398 cm)”. Kad program sam posumnja u kvar, stadij ostaje, a uz njega
+  piše „nije potvrđeno”. Kad se kvar ne da provjeriti, piše „nije provjereno”.
+  Tako je na Naslovnoj, u Očitanjima, u Događanjima i u izvješću letve.
+- **Akt, izvješće i dnevnik uz kvar uređaja.** Broj uređaja u kvaru više se ne
+  upisuje sam. U izvješću i dnevniku umjesto njega je crtica s razlogom, a nacrt
+  akta ima napomenu da vodostaj provjeriš prije ovjere. Ručno očitanje vrijedi i
+  usred kvara, a u istoj minuti ide ispred uređaja.
+- **Upis bez vodostaja.** Kad upišeš samo temperaturu vode ili led, letva u
+  obrani više ne ostane bez stadija.
+- **Ispravljen vodostaj ostaje.** Kad preuzetom očitanju promijeniš vodostaj,
+  program ga više ne prepiše ni ne obriše kad zastari, pa se prijašnji može
+  vratiti.
+- **Ispravak po ručnom očitanju.** Ručno očitanje iz vremena kvara više ne mijenja
+  ispravak uređaja, a kad krivo ručno obrišeš, nestane i ispravak koji je dalo.
+  Letva s umjerenjem više ne čeka ručno očitanje samo zato što se broj s uređaja
+  preračunava.
+- **Prognoza uz kvar uređaja.** Oznaka kvara vrijedi do zadnje minute, i kad
+  provjera uređaja ne uspije. Kad se oznake ne daju pročitati, prognoza ne uzima
+  uređaj te letve i to piše uz izdanje. Ručno očitanje vrijedi i kad je uređaj u
+  istom satu u kvaru, a između dva ručna više nema lažnog vala.
+- **Arhiva uz kvar uređaja.** Kad očitanje obrišeš ili mu makneš vodostaj, iduće
+  noći izađe i iz arhive. Lažni skokovi u nju ne ulaze. Ispravljeni vodostaj u
+  spojenom nizu stoji umjesto broja s uređaja, a uvezene službene vrijednosti
+  ostaju.
+- **Najviši i najniži vodostaj.** Očitanje pod oznakom kvara više nije ni najviše
+  ni najniže. Kad se ne daju pročitati, to i piše.
 - **Kad se podaci ne daju pročitati.** Naslovna, dnevnici, izvješća, prijave s
   terena, organizacija, teritorij i skladište kažu što nije pročitano. Prazan
   ispis, izvješće ili inventura tada se ne mogu spremiti, a obračun sati ne
@@ -130,8 +159,9 @@ pročitati.
 - **Slike u PDF-u.** Slika s poluprozirnim rubovima više ne potamni.
 - **Mobitel.** Gumb „Karta” na Teritoriju i kartica „Protok” u novom očitanju
   više nisu odrezani.
-- **Letvica.** Uz zadnje očitanje kaže i led. Kad skupni upis stane na pola,
-  kaže koliko je upisano. Za ključ koji više ne vrijedi piše kako napraviti nov.
+- **Letvica.** Uz zadnje očitanje kaže i led. Uz prag letve kaže kad je uređaj u
+  kvaru i iz kojeg je očitanja prag. Kad skupni upis stane na pola, kaže koliko
+  je upisano. Za ključ koji više ne vrijedi piše kako napraviti nov.
 - **Graf letve.** Prognoza na grafu ista je kao u tablici i dok letva kasni s
   mjerenjem.
 - **Dodaj i preuzmi.** Pravilo na stranici „Što ovo računalo prati” doda se
