@@ -478,13 +478,19 @@ func protokJa(p *ProtokOcitanja) (*float64, string) {
 		return nil, ""
 	}
 	q := models.ZaokruziProtok(p.M3s)
+	return &q, kakoProtok(p)
+}
+
+func kakoProtok(p *ProtokOcitanja) string {
 	switch {
+	case p.Opis != "":
+		return p.Opis
 	case p.Izmjeren:
-		return &q, ProtokIzmjeren
+		return ProtokIzmjeren
 	case p.Izvan:
-		return &q, ProtokIzvanKrivulje
+		return ProtokIzvanKrivulje
 	}
-	return &q, ProtokIzKrivulje
+	return ProtokIzKrivulje
 }
 
 func vodostajJa(k *KrajnostVodostaja, razdoblje string) *VodostajJa {

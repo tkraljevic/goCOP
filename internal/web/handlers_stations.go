@@ -159,7 +159,7 @@ func (h *StationsHandler) stationMapItem(ctx context.Context, st models.Station)
 				item.LatestLevel = fmt.Sprintf("%+d cm", *rs[0].LevelCm)
 			}
 			if rs[0].FlowM3s != nil {
-				item.LatestFlow = brojProtoka(*rs[0].FlowM3s) + " m³/s"
+				item.LatestFlow = protokNaKarti(rs[0])
 			} else if rs[0].LevelCm != nil && st.Code != "" {
 				if a := h.arh(); a != nil {
 					krivulje, _ := a.Krivulje(ctx, st.Code)
@@ -177,6 +177,14 @@ func (h *StationsHandler) stationMapItem(ctx context.Context, st models.Station)
 		}
 	}
 	return item
+}
+
+func protokNaKarti(rd models.Reading) string {
+	s := brojProtoka(*rd.FlowM3s) + " m³/s"
+	if !protokJeIzmjeren(rd) {
+		return s + " (" + models.OpisProtoka(rd.FlowMethod, rd.FlowNote) + ")"
+	}
+	return s
 }
 
 func stationMapThreshold(t models.Threshold) string {
