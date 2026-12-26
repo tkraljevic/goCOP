@@ -116,8 +116,9 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 	c.From, c.To, najn, najv = rasponGrafa(pts, prog)
 	var pragovi []pragNiza
 	pragovi, najn, najv, c.MozePribliziti = odaberiPragove(station, velicina, krivulje, pts, prog, priblizi, najn, najv)
-	var korak float64
-	c.Min, c.Max, korak = graniceOsi(najn, najv, jeGrafPrognozeVodostaja(velicina, prog))
+	var minY, maxY, korak float64
+	minY, maxY, korak = graniceOsiVelicine(najn, najv, velicina, prog)
+	c.Min, c.Max = int(math.Floor(minY)), int(math.Ceil(maxY))
 
 	g = prilagodiGeometriju(g, c, velicina, prog)
 	left, right, top, bottom := g.Lijevo, g.Desno, g.Vrh, g.Dno
@@ -126,18 +127,18 @@ func crtajNizG(g geometrija, vals []models.SpojenaVrijednost, velicina string, s
 	_ = right
 	span := c.To.Sub(c.From).Seconds()
 	yOf := func(v float64) float64 {
-		return top + plotH - (v-float64(c.Min))/float64(c.Max-c.Min)*plotH
+		return top + plotH - (v-minY)/(maxY-minY)*plotH
 	}
 	xOf := func(t time.Time) float64 { return left + t.Sub(c.From).Seconds()/span*plotW }
 
 	nacrtajDionice(c, prorijediDionice(dioniceNiza(pts), g.Najvise), xOf, yOf,
-		func(v float64) string { return brojHRf(v, dec) + " " + jed })
+		func(v float64) string { return oznakaVelicine(velicina, dec, v, jed) })
 
 	if prog != nil {
-		nacrtajPrognozu(c, prog, xOf, yOf, left+plotW, dec, jed)
+		nacrtajPrognozu(c, prog, xOf, yOf, left+plotW, velicina, dec, jed)
 	}
 
-	for _, v := range podjeleOsi(float64(c.Min), float64(c.Max), korak) {
+	for _, v := range podjeleOsi(minY, maxY, korak) {
 		c.YTicks = append(c.YTicks, ChartTick{Pos: yOf(v), Label: brojHRf(v, decimalaOsi(korak))})
 	}
 	postaviVodoravneOznake(c, g, velicina, prog, xOf)
@@ -213,7 +214,7 @@ func rasponGrafa(pts []models.SpojenaVrijednost, prog *PrognozaNiza) (od, do tim
 // nacrtajPrognozu dodaje crtu prognoze, pojas oko nje i sjenu preko
 // prognoziranog razdoblja. Pojas se crta ispod crte, da je ne prekriva.
 func nacrtajPrognozu(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64,
-	yOf func(float64) float64, desniRub float64, dec int, jed string) {
+	yOf func(float64) float64, desniRub float64, velicina string, dec int, jed string) {
 	tocke := append([]TockaPrognoze(nil), prog.Tocke...)
 	sort.Slice(tocke, func(i, j int) bool { return tocke[i].Kad.Before(tocke[j].Kad) })
 
@@ -230,10 +231,7 @@ func nacrtajPrognozu(c *Chart, prog *PrognozaNiza, xOf func(time.Time) float64,
 		if i > 0 {
 			sj.WriteByte(',')
 		}
-		oznaka := brojHRf(q.Vrijednost, dec) + " " + jed
-		if q.Gore > q.Dolje {
-			oznaka += " (" + rasponHR(q.Dolje, q.Gore, dec) + ")"
-		}
+		oznaka := oznakaPrognozeVelicine(velicina, dec, q, jed)
 		zapisiTocku(&sj, x, y, q.Kad, oznaka, true, c.imaIzmjereno(q.Kad))
 	}
 	// Donji rub pojasa ide unatrag, pa se ploha zatvori sama.
@@ -391,6 +389,8 @@ func krivuljaZa(krivulje []models.HQKrivulja, kad time.Time) *models.HQKrivulja 
 // decimalaVelicine je koliko decimala veličina traži da bi značila ono što piše.
 func decimalaVelicine(v string) int {
 	switch v {
+	case "protok":
+		return 2
 	case "temperatura", "koncentracija", "oborina", "snijeg", "temperatura-zraka":
 		return 1
 	}
@@ -402,19 +402,22 @@ func decimalaVelicine(v string) int {
 // nulu, a zbrajanje koraka ostatak, pa bi na osi umjesto 0 pisalo „-0”.
 func podjeleOsi(od, do, korak float64) []float64 {
 	var podjele []float64
-	for n := int(math.Ceil(od / korak)); float64(n)*korak <= do; n++ {
+	for n := int(math.Ceil(od/korak - 1e-9)); float64(n)*korak <= do+1e-9; n++ {
 		podjele = append(podjele, float64(n)*korak)
 	}
 	return podjele
 }
 
-// decimalaOsi bira decimale oznaka na osi prema koraku: korak od 0,5 bez
-// decimale bio bi niz istih brojeva.
+// decimalaOsi bira decimale oznaka na osi prema koraku: veliki korak (>= 1)
+// nema decimale, korak od 0,1 do 1 nosi jednu, a manji dvije.
 func decimalaOsi(korak float64) int {
-	if korak >= 1 {
+	switch {
+	case korak >= 1:
 		return 0
+	case korak >= 0.1:
+		return 1
 	}
-	return 1
+	return 2
 }
 
 // istakni označava na grafu razdoblje koje je upravo prikazano u tablici.

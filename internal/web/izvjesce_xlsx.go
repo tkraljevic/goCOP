@@ -231,7 +231,7 @@ func (x listLetve) historijat(iz IzvjesceLetve) {
 		x.naslov("Niz mjerenja")
 		var rows [][]string
 		for _, s := range iz.Sazetak {
-			rows = append(rows, []string{models.NazivVelicine(s.Velicina), datumXLSX(s.Od) + " – " + datumXLSX(s.Do), brojHR(s.Zapisa), brojHRf(s.Srednjak, 1), brojHRf(s.Min, 1) + " (" + datumXLSX(s.MinNa) + ")", brojHRf(s.Max, 1) + " (" + datumXLSX(s.MaxNa) + ")"})
+			rows = append(rows, []string{models.NazivVelicine(s.Velicina), datumXLSX(s.Od) + " – " + datumXLSX(s.Do), brojHR(s.Zapisa), vrijednostSazetka(s, s.Srednjak), vrijednostSazetka(s, s.Min) + " (" + datumXLSX(s.MinNa) + ")", vrijednostSazetka(s, s.Max) + " (" + datumXLSX(s.MaxNa) + ")"})
 		}
 		x.tablica([]string{"Veličina", "Razdoblje", "Zapisa", "Srednjak", "Najmanje", "Najviše"}, rows)
 	}
@@ -380,23 +380,20 @@ func (x listLetve) ocitanja(iz IzvjesceLetve) {
 				}
 			}
 			if imaQ {
-				row = append(row, xlsxw.N(q, xlsxw.TablicaBroj))
+				row = append(row, xlsxw.N(models.ZaokruziProtok(q), xlsxw.Tablica))
 			} else {
 				row = append(row, xlsxw.T("", xlsxw.Tablica))
 			}
 		}
-		for _, d := range []struct {
-			ima bool
-			v   *float64
-		}{{imaTemp, o.TempC}, {imaIzmjeren, o.FlowM3s}} {
-			if !d.ima {
-				continue
-			}
-			if d.v != nil {
-				row = append(row, xlsxw.N(*d.v, xlsxw.TablicaBroj))
+		if imaTemp {
+			if o.TempC != nil {
+				row = append(row, xlsxw.N(*o.TempC, xlsxw.TablicaBroj))
 			} else {
 				row = append(row, xlsxw.T("", xlsxw.Tablica))
 			}
+		}
+		if imaIzmjeren {
+			row = append(row, brojProtokaCelija(o.FlowM3s, xlsxw.Tablica))
 		}
 		odakle := o.OriginLabel()
 		if odakle == "" {

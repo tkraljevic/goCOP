@@ -156,8 +156,8 @@ func (p postajaSazetka) danQ(i int) *float64 {
 	return nil
 }
 
-// qS piše protok zaokružen na cijeli m³/s, s točkom tisućica
-func qS(v float64) string { return brojHRf(math.Round(v), 0) }
+// qS piše protok po zajedničkom pravilu protoka (brojProtoka)
+func qS(v float64) string { return brojProtoka(v) }
 
 // postajeSazetka skuplja postaje sažetka iz podataka izvoza
 func postajeSazetka(data PrognozePageData) map[string][]postajaSazetka {
@@ -573,10 +573,7 @@ func (h *PrognozeHandler) listSazetka(ctx context.Context, k *xlsxw.Knjiga, z Za
 		if prema != "" {
 			stil = xlsxw.TablicaKurziv // procjena sa susjedne postaje
 		}
-		if v == nil {
-			return T("", stil)
-		}
-		return N(math.Round(*v), stil)
+		return brojProtokaCelija(v, stil)
 	}
 	var premaNapomena []string
 	for _, g := range sazetakSkupine {

@@ -123,17 +123,18 @@ func stupacVelicine(v string) string {
 
 // RedakIspravka je jedan redak vraćene datoteke koji nešto mijenja.
 type RedakIspravka struct {
-	Kad    time.Time
-	Staro  float64
-	Novo   float64
-	Izvor  string // izvor stare vrijednosti
-	Razlog string
-	Redak  int
-	Greska string
+	Kad         time.Time
+	Staro       float64
+	Novo        float64
+	Izvor       string // izvor stare vrijednosti
+	Razlog      string
+	Redak       int
+	Greska      string
+	bezPromjene bool
 }
 
 // Promjena govori je li redak stvarno mijenja vrijednost.
-func (r RedakIspravka) Promjena() bool { return r.Greska == "" && r.Staro != r.Novo }
+func (r RedakIspravka) Promjena() bool { return r.Greska == "" && !r.bezPromjene && r.Staro != r.Novo }
 
 // vrijemeIspravka čita vrijeme iz vraćene datoteke istim pravilima kao uvoz
 // niza. Zapis samo s datumom ne govori koji se sat mijenja, pa se odbija.
@@ -173,7 +174,7 @@ func citajIspravke(sadrzaj []byte, postojece map[int64]models.SpojenaVrijednost,
 		}
 		return -1
 	}
-	iVrijeme, iIspravak, iRazlog := stupac("vrijeme"), stupac("ispravak"), stupac("razlog")
+	iVrijeme, iIspravak, iRazlog, iVrijednost := stupac("vrijeme"), stupac("ispravak"), stupac("razlog"), stupacVrijednosti(glava)
 	if iVrijeme < 0 {
 		iVrijeme = stupac("vrijeme_utc") // datoteke izvezene prije preimenovanja
 	}
@@ -218,9 +219,7 @@ func citajIspravke(sadrzaj []byte, postojece map[int64]models.SpojenaVrijednost,
 			continue
 		}
 		red.Staro, red.Izvor = staro.Vrijednost, staro.Izvor
-		if red.Razlog == "" {
-			red.Greska = "ispravak bez razloga — upiši zašto se mijenja"
-		}
+		provjeriPromjenuRetka(&red, dec, r, iVrijednost)
 		out = append(out, red)
 	}
 	return out, nil
