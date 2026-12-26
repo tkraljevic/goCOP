@@ -112,3 +112,49 @@ func TestARSONeMijenjaVodostajKadDrugaVelicinaPada(t *testing.T) {
 		t.Fatal("prazna ARSO datoteka bez vrijednosti je prošla")
 	}
 }
+
+// ARSO datoteka u kojoj su sve ćelije prazne odbija se već na pregledu, pa
+// stranica nema što ponuditi za upis; ni upis je ne prikaže kao uspjeh.
+func TestARSOPraznaOdbijaVecNaPregledu(t *testing.T) {
+	koren := t.TempDir()
+	prazna := []Datoteka{{Ime: "prazno.csv", Sadrzaj: []byte(arsoGlava + "02.01.2024;-;-;-\n")}}
+	for _, probno := range []bool{true, false} {
+		ishod, _, err := uvezi(t, "arso", prazna, Zadatak{Koren: koren, Sliv: "drava", Letva: "primjerovo", Probno: probno})
+		if err == nil || !strings.Contains(err.Error(), "nema nijedne valjane vrijednosti") {
+			t.Errorf("probno %v: greška %v", probno, err)
+		}
+		if len(ishod.Letve)+len(ishod.Zapisano) != 0 {
+			t.Errorf("probno %v: ishod %+v", probno, ishod)
+		}
+	}
+	if d := datoteke(t, koren); len(d) != 0 {
+		t.Errorf("zapisano je %v", d)
+	}
+}
+
+// Zamjena baca samo niz za koji datoteka ima vrijednosti: bez ijedne
+// temperature zatečena temperatura ostaje, a pregled pokaže samo vodostaj.
+func TestSEBABezTemperatureUzZamjenu(t *testing.T) {
+	koren := t.TempDir()
+	z := Zadatak{Koren: koren, Sliv: "dunav", Letva: "primjerovo"}
+	oba := []Datoteka{{Ime: "oba.csv", Sadrzaj: []byte(sebaGlava + "2024-01-01 12:00,5,1.100,9.1\n")}}
+	if _, _, err := uvezi(t, "seba", oba, z); err != nil {
+		t.Fatal(err)
+	}
+	samoH := []Datoteka{{Ime: "samo_h.csv", Sadrzaj: []byte(sebaGlava + "2025-01-01 12:00,5,1.234,\n")}}
+	z.Zamijeni = true
+	for _, probno := range []bool{true, false} {
+		z.Probno = probno
+		ishod, _, err := uvezi(t, "seba", samoH, z)
+		if err != nil {
+			t.Fatalf("probno %v: %v", probno, err)
+		}
+		if len(ishod.Nizovi) != 1 || ishod.Nizovi[0].Velicina != "vodostaj" || ishod.Nizovi[0].Nestaje != 1 {
+			t.Errorf("probno %v: nizovi %+v", probno, ishod.Nizovi)
+		}
+	}
+	if d := strings.Join(datoteke(t, koren), " "); !strings.Contains(d, "temperatura_satni_2024.csv") ||
+		!strings.Contains(d, "vodostaj_satni_2025.csv") || strings.Contains(d, "vodostaj_satni_2024.csv") {
+		t.Errorf("u stablu je %s", d)
+	}
+}
