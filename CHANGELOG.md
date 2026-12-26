@@ -34,6 +34,8 @@ jednom. Uvoz iz tablica više ne briše ono što u tablici ne piše.
 - **Nacrt akta.** Obrazac poslije greške zadrži sve upisano, a bez označene
   dionice nacrt ne nastaje. Novi akt umjesto poništenog nosi iste dionice.
   Ponuda akta o ledu prati traje li ta obrana.
+  Kad letva vrijedi za dva područja, a obrazac se vrati s greškom, i na drugom
+  području ostaju označeni dijelovi dionica.
 - **Špranca akta.** Uvod akta sad glasi „odredbi točke XXII Državnog plana”, jer
   se dijelovi tog plana zovu točke. Uz Glavni provedbeni plan navodi se i
   njegova 2. izmjena iz ožujka 2025., a poveznica na plan opet radi. Ako na dnu

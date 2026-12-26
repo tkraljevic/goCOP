@@ -125,13 +125,14 @@
         {{end}}</div>
       {{else}}{{range $podrucja}}<input type="hidden" name="podrucje" value="{{.ID}}">{{end}}{{end}}
       {{/* Dionica s više dijelova nudi kvačice dijelova: akt nabraja samo označene, svaki u svom retku
-           (Odluke (14. 12. 2026.)). Uz kvačicu stoji redak kako će pisati na aktu. */}}
+           (Odluke (14. 12. 2026.)). Uz kvačicu stoji redak kako će pisati na aktu. Dijelovi područja koje
+           nije izabrano ne šalju se, pa ondje uvijek stoje zadani. */}}
       {{if .Dionice}}<input type="hidden" name="dionice" value="1">{{end}}
       {{if .ImaVisestrukih}}<input type="hidden" name="dijelovi" value="1">{{end}}
-      {{range .Dionice}}{{$dd := index $.Dijelovi .Code}}{{$kod := .Code}}<label class="akt-dionica" data-podrucje="{{.AreaID}}"><input type="checkbox" name="dionica" value="{{.Code}}"{{if and ($.Unos.ImaDionicu .Code) (eq .AreaID $bp)}} checked{{end}}> <strong class="mono">{{.Code}}</strong> <span>{{if eq (len $dd) 1}}{{or (index $dd 0).Redak .Description}}{{else if not $dd}}{{.Description}}{{end}}</span></label>
+      {{range .Dionice}}{{$dd := index $.Dijelovi .Code}}{{$kod := .Code}}{{$ap := .AreaID}}<label class="akt-dionica" data-podrucje="{{.AreaID}}"><input type="checkbox" name="dionica" value="{{.Code}}"{{if and ($.Unos.ImaDionicu .Code) (eq .AreaID $bp)}} checked{{end}}> <strong class="mono">{{.Code}}</strong> <span>{{if eq (len $dd) 1}}{{or (index $dd 0).Redak .Description}}{{else if not $dd}}{{.Description}}{{end}}</span></label>
       {{if gt (len $dd) 1}}<div class="akt-dijelovi" data-podrucje="{{.AreaID}}" role="group" aria-label="Dijelovi dionice {{.Code}} u tekstu akta">
         <span class="akt-dijelovi-natpis">Dijelovi dionice u tekstu akta</span>
-        {{range $dd}}<label class="akt-dio"><input type="checkbox" name="dio" value="{{$kod}}/{{.Seq}}"{{if $.Unos.ImaDio $kod .}} checked{{end}}> <span>{{.Redak}}</span></label>
+        {{range $dd}}<label class="akt-dio"><input type="checkbox" name="dio" value="{{$kod}}/{{.Seq}}"{{if or ($.Unos.ImaDio $kod .) (and .Zadan (ne $ap $bp))}} checked{{end}}> <span>{{.Redak}}</span></label>
         {{end}}</div>
       {{end}}{{end}}<div class="form-help">{{if gt (len $podrucja) 1}}Letva je mjerodavna za dionice u {{if eq (len $podrucja) 2}}dva branjena područja{{else}}više branjenih područja{{end}}. Za svako se izdaje zaseban akt.{{with .PodrucjaNaSnazi}} {{.}}{{end}}{{else}}Sve dionice za koje je letva mjerodavna; odznači one koje akt ne obuhvaća.{{end}}{{if .ImaVisestrukih}} Kod dionice s više dijelova označeni su dijelovi za koje je letva mjerodavna; akt nabraja samo označene.{{end}}</div>
     </fieldset>
