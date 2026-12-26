@@ -1075,9 +1075,9 @@ func TestRukovateljBezPohraneNePada(t *testing.T) {
 	if h.arh() != nil || h.isp() != nil {
 		t.Error("prazan dohvatnik mora vratiti prazno")
 	}
-	if m := ispravciIz(context.Background(), nil, "batina", "vodostaj", "dnevni",
-		time.Now().AddDate(-1, 0, 0), time.Now()); m != nil {
-		t.Error("bez pohrane ispravaka ne smije se ništa dohvaćati")
+	if m, err := ispravciIz(context.Background(), nil, "batina", "vodostaj", "dnevni",
+		time.Now().AddDate(-1, 0, 0), time.Now()); err != nil || m != nil {
+		t.Errorf("bez pohrane ispravaka ne smije se ništa dohvaćati: %v, %v", m, err)
 	}
 
 	// prazan repozitorij bez baze ne pada, nego vraća prazno
