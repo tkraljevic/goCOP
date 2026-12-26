@@ -141,14 +141,42 @@ func stavkeNacrta(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSr
 }
 
 // osvjeziStavkeNacrta usklađuje stavke otvorenog nacrta sa sadašnjim oblicima
-// kataloga i sadašnjim knjižnim stanjem na dan inventure
-func osvjeziStavkeNacrta(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredstva, stanje []models.StanjeVrste) []models.PopisnaStavka {
+// kataloga, sadašnjim knjižnim stanjem na dan inventure i već upisanim
+// usklađenjima te inventure
+func osvjeziStavkeNacrta(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredstva, stanje []models.StanjeVrste, upisana []models.Promet) []models.PopisnaStavka {
 	knjizno := knjiznoPoOblicima(stanje)
-	return dodajVrste(uzSadasnjeKnjizno(stavkeNacrta(stavke, vrste, knjizno), vrste, knjizno), stanje)
+	stavke = dodajVrste(uzSadasnjeKnjizno(stavkeNacrta(stavke, vrste, knjizno), vrste, knjizno), stanje)
+	return dodajUskladjenja(stavke, vrste, knjizno, upisana)
+}
+
+// dodajUskladjenja dodaje otvorenom nacrtu retke za vrste i oblike koji već
+// imaju upisano usklađenje te inventure (s drugog računala), a u nacrtu ih
+// nema — i kad im je knjižno stanje bez usklađenja nula. Bez toga nacrt ostane
+// zapeo jer zaključenje traži da se ti retci prebroje.
+func dodajUskladjenja(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredstva, knjizno map[string]float64, upisana []models.Promet) []models.PopisnaStavka {
+	if len(upisana) == 0 {
+		return stavke
+	}
+	ima := map[string]bool{}
+	for _, st := range stavke {
+		ima[st.VrstaID+"|"+st.Oblik] = true
+	}
+	for _, x := range upisana {
+		v := vrste[x.VrstaID]
+		o := v.VodiKao(x.Oblik)
+		kljuc := x.VrstaID + "|" + o
+		if ima[kljuc] {
+			continue
+		}
+		ima[kljuc] = true
+		k := knjizno[kljuc]
+		stavke = append(stavke, models.PopisnaStavka{VrstaID: x.VrstaID, Oblik: o, Utvrdjeno: k, Knjizno: k, Dodano: true})
+	}
+	return stavke
 }
 
 // osvjeziNacrt računa stavke jednog otvorenog nacrta sa sadašnjim knjižnim
-// stanjem na dan inventure
+// stanjem na dan inventure i već upisanim usklađenjima te inventure
 func (s *MtsService) osvjeziNacrt(ctx context.Context, p *models.Popis) (map[string]models.VrstaSredstva, error) {
 	po, err := s.vrstePoOznaci(ctx)
 	if err != nil {
@@ -158,7 +186,11 @@ func (s *MtsService) osvjeziNacrt(ctx context.Context, p *models.Popis) (map[str
 	if err != nil {
 		return nil, err
 	}
-	p.Stavke = osvjeziStavkeNacrta(p.Stavke, po, stanje)
+	upisana, err := s.repo.UskladjenjaPopisa(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	p.Stavke = osvjeziStavkeNacrta(p.Stavke, po, stanje, upisana)
 	return po, nil
 }
 
@@ -175,21 +207,29 @@ func (s *MtsService) dopuniPopise(ctx context.Context, popisi []models.Popis) ([
 	if err != nil {
 		return nil, err
 	}
-	po := make(map[string]models.VrstaSredstva, len(vrste))
-	for _, v := range vrste {
-		po[v.ID] = v
-	}
+	po := poOznaci(vrste)
 	for i := range popisi {
 		if popisi[i].Zakljucen() {
 			continue
 		}
-		stanja, err := s.repo.StanjeZaPopis(ctx, &popisi[i])
-		if err != nil {
+		if err := s.osvjeziStavkePopisa(ctx, &popisi[i], vrste, po); err != nil {
 			return nil, err
 		}
-		popisi[i].Stavke = osvjeziStavkeNacrta(popisi[i].Stavke, po, bezPraznihUgasenih(slozi(vrste, stanja)))
 	}
 	return popisi, nil
+}
+
+func (s *MtsService) osvjeziStavkePopisa(ctx context.Context, p *models.Popis, vrste []models.VrstaSredstva, po map[string]models.VrstaSredstva) error {
+	stanja, err := s.repo.StanjeZaPopis(ctx, p)
+	if err != nil {
+		return err
+	}
+	upisana, err := s.repo.UskladjenjaPopisa(ctx, p.ID)
+	if err != nil {
+		return err
+	}
+	p.Stavke = osvjeziStavkeNacrta(p.Stavke, po, bezPraznihUgasenih(slozi(vrste, stanja)), upisana)
+	return nil
 }
 
 // obliciPopisa su oblici u kojima inventura broji vrstu. Neispravno se broji

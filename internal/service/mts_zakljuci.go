@@ -46,7 +46,7 @@ func zakljuciNacrt(z *repository.Zakljucenje, sk *models.Skladiste, u *models.Us
 	p, naDan := z.Popis, slozi(z.Vrste, z.NaDan)
 	prazna := nistaPrebrojano(p) // prije redaka koje slaganje doda s količinom iz knjige
 	if prazna {
-		if err := (praznaInventura{dan: p.Dan, danas: sad, naDan: naDan, sada: slozi(z.Vrste, z.Sada)}).provjeri(); err != nil {
+		if err := (praznaInventura{dan: p.Dan, danas: sad, naDan: naDan, sada: slozi(z.Vrste, z.Sada), imaUpisana: len(z.Upisana) > 0}).provjeri(); err != nil {
 			return nil, err
 		}
 	} else if izvan := vrsteIzvanNacrta(p.Stavke, naDan); len(izvan) > 0 {
@@ -140,22 +140,27 @@ func nistaPrebrojano(p *models.Popis) bool {
 type praznaInventura struct {
 	dan, danas  time.Time
 	naDan, sada []models.StanjeVrste
+	imaUpisana  bool // inventura već ima proknjižena usklađenja s drugog računala
 }
 
 // provjeri odbija zaključiti praznu inventuru, jer bi izbrisala robu koju
 // knjiga pokazuje ili upisala robu koje nema. Prolazi samo kad na dan inventure
-// nijednog oblika nijedne vrste nema više od nule, a nekog ima manje, i kad
-// poslije usklađenja ni danas ničega nema: tada nule ispravljaju knjigu. Zbroj
-// po vrsti nije dovoljan. Uz prazno -30 i napunjeno 30 on je nula, a 30
+// nijednog oblika nijedne vrste nema više od nule, a nekog ima manje (ili ova
+// inventura već ima proknjižena usklađenja s drugog računala), i kad poslije
+// usklađenja ni danas ničega nema: tada nule ispravljaju knjigu. Zbroj po
+// vrsti nije dovoljan. Uz prazno -30 i napunjeno 30 on je nula, a 30
 // napunjenih može doista stajati u skladištu.
 func (p praznaInventura) provjeri() error {
 	tada, minus := kolicine(p.naDan, viseOdNule), kolicine(p.naDan, manjeOdNule)
 	poslije := kolicine(p.poslijeUskladjenja(), razlicitoOdNule)
 	switch {
-	case len(tada) == 0 && len(minus) == 0: // toga dana nema što ispraviti
+	case len(tada) == 0 && len(minus) == 0: // toga dana nema što ispraviti osim već upisanih usklađenja
 		if manjak := kolicine(p.sada, manjeOdNule); len(manjak) > 0 {
 			return fmt.Errorf("Prazna inventura na dan %s se ne zaključuje jer je manjak nastao poslije toga dana (%s). Napravi inventuru na današnji dan.",
 				p.dan.Format("2. 1. 2006."), prvihNekoliko(manjak))
+		}
+		if p.imaUpisana {
+			return nil
 		}
 		return errors.New("Prazna inventura se ne zaključuje: upiši prebrojano stanje.")
 	case len(poslije) > 0:
