@@ -28,6 +28,23 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
   ostaju.
 - **Arhiva vodostaja.** Za oštećenu ili zauzetu arhivu u dnevniku programa piše
   razlog, a ne da je nema. Program dotad radi s onom koju je već otvorio.
+- **Čeka tebe.** Tko ima više istih dužnosti, na Naslovnoj vidi posao svih: oba
+  ugovora, sva svoja područja i sva svoja skladišta. Uz stavku piše na što se
+  odnosi.
+- **Inventura.** Nacrt nudi i sredstva koja je drugo računalo po istoj inventuri
+  već prebrojalo, pa više ne zapne. Sredstvo obrisano iz kataloga pri zaključenju
+  više ne udvostruči zalihu.
+- **Ispravak očitanja iz datoteke.** Redak koji ima samo napomenu ili stanje
+  objekta više se ne odbija.
+- **Izvori.** Uz sate mjernog uređaja u kvaru piše da ne ulaze u račun, a kvačice
+  više nema.
+- **Nizovi bez datoteke.** Popis se otvori i kad među njima ima ispravljenih
+  nizova.
+- **Najviši i najniži vodostaj na Prognozama.** Kad stigne nova arhiva, računaju se
+  iznova isti dan, a ne tek sutradan.
+- **Led.** Temperatura vode iz registra vidi se i kad se arhiva ne da otvoriti.
+- **Upis i popis očitanja u Pomoći.** Koraci pokazuju gumbe kakvi su u programu, a
+  nazivi polja pisani su kao u obrascu.
 
 ## 0.0.96-alfa — 26. 12. 2026.
 
