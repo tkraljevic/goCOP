@@ -18,12 +18,12 @@ import (
 // Površina se zato slaže iz svih živih verzija u knjizi, od najstarije
 // (sloziListDnevnika):
 //
-//   - kad neka verzija nosi obje potvrde, vrijede njezin sadržaj i njezine
-//     potvrde, a od više takvih zadnja: potvrđen list ne zamjenjuje verzija
-//     bez potvrde;
-//   - dok takve nema, sadržaj je iz zadnje verzije, a svaka strana zadrži
-//     svoju prvu potvrdu. Čim su skupljene obje, list je potvrđen i kasnije
-//     verzije ga više ne mijenjaju. Program potvrdu ne povlači;
+//   - sadržaj je iz zadnje verzije, a svaka strana zadrži svoju prvu
+//     potvrdu. Čim su skupljene obje, list je potvrđen i kasnije verzije ga
+//     više ne mijenjaju, ni kad same nose obje potvrde: takvu upiše računalo
+//     koje za potvrđen list još ne zna. Program potvrdu ne povlači;
+//   - kad list potvrdi verzija koja sama nosi obje potvrde, vrijede njezine:
+//     na tom su računalu obje strane potvrdile isti list;
 //   - vodostaji ostaju dok ih kasnija verzija nije svjesno promijenila
 //     (vodostajiLista). Tako ručni vodostaj upisan prije potvrde ostaje i na
 //     listu koji su obje strane potvrdile na računalu koje za njega nije znalo.
@@ -94,29 +94,17 @@ func verzijeListaDnevnika(ctx context.Context, tx *sql.Tx, id string) ([]verzija
 // sloziListDnevnika je list kakav vrijedi po verzijama, od najstarije; barem
 // jedna mora postojati
 func sloziListDnevnika(verzije []verzijaListaDnevnika) models.JournalSheet {
-	zadnja := zadnjaSObjePotvrde(verzije)
 	l := verzije[0].list
 	voda := vodostajiLista{prije: map[kljucVodostaja]bool{}}
-	for i, v := range verzije {
+	for _, v := range verzije {
 		l = sPotvrdamaLista(v.list, l)
 		voda.dodaj(v)
-		if i == zadnja || zadnja < 0 && l.IsConfirmed() {
+		if l.IsConfirmed() {
 			break
 		}
 	}
 	l.WaterLevels, l.VodostajiPrograma = voda.tekst, voda.programa
 	return l
-}
-
-// zadnjaSObjePotvrde je mjesto zadnje verzije koja sama nosi obje potvrde, a
-// -1 kad takve nema
-func zadnjaSObjePotvrde(verzije []verzijaListaDnevnika) int {
-	for i, v := range slices.Backward(verzije) {
-		if v.list.IsConfirmed() {
-			return i
-		}
-	}
-	return -1
 }
 
 // sPotvrdamaLista je list l s potvrdama koje je list imao u ranijim

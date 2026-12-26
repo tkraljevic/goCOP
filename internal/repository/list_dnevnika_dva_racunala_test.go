@@ -443,3 +443,119 @@ func TestListDnevnikaObrisanOstajeObrisan(t *testing.T) {
 		}
 	}
 }
+
+// List potvrđen potvrdama s dva računala ostaje kakav je i kad treće, koje za
+// potvrdu izvođača ne zna, upiše verziju s obje potvrde
+func TestListDnevnikaPotvrdenNeMijenjaTreceRacunalo(t *testing.T) {
+	sNedovrsenima(t)
+	a, b, c := noviCvor(t, "ured"), noviCvor(t, "teren"), noviCvor(t, "stariji program")
+	l := programskiList(t, a, "Proba 240 cm")
+	uObaSmjera(t, a, b)
+	uObaSmjera(t, a, c)
+	izmijeni(t, a, l.ID, rucno("Proba 251 cm"))
+	izmijeni(t, a, l.ID, potvrda(true, "Iva Izvođač"))
+	izmijeni(t, b, l.ID, potvrda(false, "Nela Nadzor"))
+	uObaSmjera(t, a, b)
+	uObaSmjera(t, b, c)
+	potvrdeno := opisLista(t, a, l.ID)
+	if !strings.HasPrefix(potvrdeno, "RADNIK:2|Proba 251 cm||Iva Izvođač ") {
+		t.Fatalf("list prije treće potvrde: %s", potvrdeno)
+	}
+
+	// stariji program pokazuje zadnju verziju, na kojoj izvođača nema
+	starijeIzdanjeMijenja(t, c, l.ID, potvrda(true, "Drugi Izvođač"))
+	uObaSmjera(t, c, a)
+	uObaSmjera(t, a, b)
+	for _, x := range []*cvor{a, b} {
+		if got := opisLista(t, x, l.ID); got != potvrdeno {
+			t.Errorf("%s: potvrđen list je promijenjen:\n%s\nprije:\n%s", x.ime, got, potvrdeno)
+		}
+	}
+}
+
+// sviRedoslijedi su svi redoslijedi brojeva od 0 do n-1
+func sviRedoslijedi(n int) [][]int {
+	out := [][]int{{}}
+	for i := range n {
+		var dalje [][]int
+		for _, r := range out {
+			for mjesto := range len(r) + 1 {
+				dalje = append(dalje, slices.Insert(slices.Clone(r), mjesto, i))
+			}
+		}
+		out = dalje
+	}
+	return out
+}
+
+// Iste verzije lista daju isti list kojim god redom stigle, a tako ostaje i
+// poslije ponovnog pokretanja i sažimanja povijesti
+func TestListDnevnikaSviRedoslijedi(t *testing.T) {
+	const program, rucni = "Proba 240 cm", "Proba 251 cm"
+	kad := func(sat int) *time.Time { v := danRedoslijeda.Add(time.Duration(sat) * time.Hour); return &v }
+	list := func(osoblje, voda string, izvodjac string, izvodjacKad *time.Time, nadzor string, nadzorKad *time.Time) models.JournalSheet {
+		l := models.JournalSheet{JournalID: osnovaDnevnik, Number: 1, Date: danRedoslijeda, Staff: osoblje, WaterLevels: voda,
+			ContractorConfirmedBy: izvodjac, ContractorConfirmedAt: izvodjacKad, SupervisorConfirmedBy: nadzor, SupervisorConfirmedAt: nadzorKad}
+		if voda == program {
+			l.VodostajiPrograma = program
+		}
+		return l
+	}
+	type upisana struct {
+		cvor string
+		list models.JournalSheet
+	}
+	sNedovrsenima(t)
+	c := noviCvor(t, "novo")
+	ocekivano := map[string][2]string{} // po oznaci lista: što se provjerava i što na listu treba pisati
+	provjeri := func(kada string) {
+		t.Helper()
+		for id, x := range ocekivano {
+			if got := opisLista(t, c, id); !strings.HasPrefix(got, x[1]) {
+				t.Errorf("%s, %s: list %s ima %s, očekivano %s", x[0], kada, id, got, x[1])
+			}
+		}
+	}
+	for i, s := range []struct {
+		opis    string
+		verzije []upisana
+		ocekuje string
+	}{
+		{"potvrde s dva računala, pa obje s trećeg", []upisana{
+			{"ured", list("RADNIK:2", program, "", nil, "", nil)},
+			{"ured", list("RADNIK:2", rucni, "Iva Izvođač", kad(2), "", nil)},
+			{"teren", list("RADNIK:2", program, "", nil, "Nela Nadzor", kad(3))},
+			{"centar", list("RADNIK:7", program, "Drugi Izvođač", kad(4), "Nela Nadzor", kad(3))},
+			{"ured", list("RADNIK:9", rucni, "Iva Izvođač", kad(2), "", nil)},
+		}, "RADNIK:2|Proba 251 cm||Iva Izvođač 2026-09-20T02:00:00Z|Nela Nadzor 2026-09-20T03:00:00Z|"},
+		{"obje potvrde s jednog, ručni vodostaj s drugog", []upisana{
+			{"ured", list("RADNIK:2", program, "", nil, "", nil)},
+			{"ured", list("RADNIK:2", rucni, "", nil, "", nil)},
+			{"teren", list("RADNIK:3", program, "Iva Izvođač", kad(3), "", nil)},
+			{"teren", list("RADNIK:3", program, "Iva Izvođač", kad(3), "Nela Nadzor", kad(4))},
+			{"ured", list("RADNIK:9", rucni, "", nil, "", nil)},
+		}, "RADNIK:3|Proba 251 cm||Iva Izvođač 2026-09-20T03:00:00Z|Nela Nadzor 2026-09-20T04:00:00Z|"},
+	} {
+		for j, red := range sviRedoslijedi(len(s.verzije)) {
+			broj := 10000*(i+1) + 10*j
+			id := vid(broj + 9)
+			for _, n := range red {
+				v := s.verzije[n]
+				v.list.ID, v.list.UpdatedAt = id, *kad(10 + n)
+				x := verzijaZa(t, EntityJournalSheets, id, vid(broj+n), v.list)
+				x.NodeID = v.cvor
+				nuzno(t, primiPaket(t, c, x))
+			}
+			ocekivano[id] = [2]string{s.opis, s.ocekuje}
+		}
+	}
+	provjeri("poslije primanja")
+	_, err := ponovnoPokretanje(t, c)
+	nuzno(t, err)
+	provjeri("poslije ponovnog pokretanja")
+	_, err = SazmiKnjigu(ctxRaz, c.db, c.rec, time.Now().Add(time.Hour))
+	nuzno(t, err)
+	_, err = ponovnoPokretanje(t, c)
+	nuzno(t, err)
+	provjeri("poslije sažimanja")
+}
