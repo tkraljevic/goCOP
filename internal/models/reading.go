@@ -655,15 +655,19 @@ const (
 // svojim uspješnim preuzimanjima, redom (Odluke (9. 12. 2026.)). Uređaj je
 // mogao javiti još koji sat poslije a koji nije upisan, jer za taj sat već
 // ima ručno očitanje. Šutnja se zato mjeri od najnovijeg što je izvor dao,
-// a ispad je tek kad preuzimanje poslije toga nije dalo ništa novije.
+// a ispad je tek kad preuzimanje poslije toga nije dalo ništa novije. I
+// prvo preuzimanje u rupi to može pokazati, npr. kad je računalo dotad bilo
+// ugašeno.
 func StanjeRupe(a, b time.Time, preuzimanja []Preuzimanje) Rupa {
 	stanje, zadnje := RupaNepoznata, a
 	for _, p := range preuzimanja {
-		switch {
-		case !p.Kad.After(a) || p.Kad.After(b):
-		case p.Zadnje.After(zadnje):
+		if !p.Kad.After(a) || p.Kad.After(b) {
+			continue
+		}
+		if p.Zadnje.After(zadnje) {
 			stanje, zadnje = RupaUredjajRadio, p.Zadnje
-		case p.Kad.Sub(zadnje) > IspadUredjajaSati*time.Hour:
+		}
+		if p.Kad.Sub(zadnje) > IspadUredjajaSati*time.Hour {
 			return RupaIspad
 		}
 	}

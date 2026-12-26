@@ -405,9 +405,9 @@ func TestSkokNijeRadUredjaja(t *testing.T) {
 	}{
 		{"skok pa šutnja, skok još čeka", niz(650), nil, 0, models.RupaIspad},
 		{"skokovi i vrijednosti iznad granice", niz(650, 900, 650, 900, 650, 900, 650, 900), nil, 0, models.RupaIspad},
-		{"skok između dobrih", niz(205, 650, 210), nil, 3 * time.Hour, models.RupaUredjajRadio},
-		{"nova razina potvrđena", niz(650, 655), nil, 2 * time.Hour, models.RupaUredjajRadio},
-		{"ne zna se što je skok", niz(650), errors.New("baza zauzeta"), time.Hour, models.RupaUredjajRadio},
+		{"skok između dobrih", niz(205, 650, 210, 211, 212, 213), nil, 6 * time.Hour, models.RupaUredjajRadio},
+		{"nova razina potvrđena", niz(650, 655, 656, 657, 658), nil, 5 * time.Hour, models.RupaUredjajRadio},
+		{"ne zna se što je skok", niz(650, 655, 656, 657, 658), errors.New("baza zauzeta"), 5 * time.Hour, models.RupaUredjajRadio},
 	} {
 		u, sp, st := probnaLetva(x.redci)
 		u.Granica = granicaProbne

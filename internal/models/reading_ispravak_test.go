@@ -159,6 +159,8 @@ func TestStanjeRupe(t *testing.T) {
 		{"šutio je", []Preuzimanje{{Kad: a.Add(8 * time.Hour), Zadnje: a}}, RupaIspad},
 		{"šutio je prekratko", []Preuzimanje{{Kad: a.Add(5 * time.Hour), Zadnje: a}}, RupaNepoznata},
 		{"javio još jedan sat, pa šutio", []Preuzimanje{{Kad: a.Add(2 * time.Hour), Zadnje: a.Add(time.Hour)}, {Kad: a.Add(8 * time.Hour), Zadnje: a.Add(time.Hour)}}, RupaIspad},
+		{"prvo preuzimanje tek poslije šutnje", []Preuzimanje{{Kad: a.Add(8 * time.Hour), Zadnje: a.Add(time.Hour)}, {Kad: b, Zadnje: b}}, RupaIspad},
+		{"prvo preuzimanje poslije kratke šutnje", []Preuzimanje{{Kad: a.Add(7 * time.Hour), Zadnje: a.Add(time.Hour)}}, RupaUredjajRadio},
 		{"javlja se cijelo vrijeme", []Preuzimanje{{Kad: a.Add(8 * time.Hour), Zadnje: a.Add(7 * time.Hour)}, {Kad: a.Add(24 * time.Hour), Zadnje: a.Add(23 * time.Hour)}}, RupaUredjajRadio},
 	} {
 		if got := StanjeRupe(a, b, s.p); got != s.htio {
