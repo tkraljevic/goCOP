@@ -1276,6 +1276,18 @@ func (s *JournalService) zaglavljeCOP(ctx context.Context, perms *models.UserPer
 	if err != nil {
 		return err
 	}
+	if err := smijeZaglavljeCOP(cur, perms); err != nil {
+		return err
+	}
+	if err := s.provjeriGraniceZapisaCOP(ctx, cur, j); err != nil {
+		return err
+	}
+	cur.Title, cur.StartedAt, cur.EndedAt, cur.Notes = j.Title, j.StartedAt, j.EndedAt, j.Notes
+	*j = *cur
+	return nil
+}
+
+func smijeZaglavljeCOP(cur *models.Journal, perms *models.UserPermissions) error {
 	if cur == nil || cur.CentarSektor == "" {
 		return errors.New("dnevnik COP-a nije pronađen")
 	}
@@ -1285,9 +1297,110 @@ func (s *JournalService) zaglavljeCOP(ctx context.Context, perms *models.UserPer
 	if !UpravljaDnevnikomCOP(perms, cur.CentarSektor) {
 		return errors.New("zaglavlje dnevnika COP-a mijenja voditelj ili zamjenik centra")
 	}
-	cur.Title, cur.StartedAt, cur.EndedAt, cur.Notes = j.Title, j.StartedAt, j.EndedAt, j.Notes
-	*j = *cur
 	return nil
+}
+
+func (s *JournalService) provjeriGraniceZapisaCOP(ctx context.Context, cur, novi *models.Journal) error {
+	provjeriPocetak := datumMijenjan(cur.StartedAt, novi.StartedAt)
+	provjeriKraj := datumMijenjan(cur.EndedAt, novi.EndedAt)
+	if !provjeriPocetak && !provjeriKraj {
+		return nil
+	}
+	zapisi, err := s.repo.EntriesForJournal(ctx, cur.ID)
+	if err != nil {
+		return err
+	}
+	prvi, zadnji := rubniZapisiCOP(zapisi)
+	return provjeriRuboveZapisa(prvi, zadnji, provjeriPocetak, provjeriKraj, novi)
+}
+
+func datumMijenjan(stari, novi *time.Time) bool {
+	return novi != nil && !istiDanOpcionalno(stari, novi)
+}
+
+func provjeriRuboveZapisa(prvi, zadnji *models.JournalEntry, provjeriPocetak, provjeriKraj bool, novi *models.Journal) error {
+	if provjeriKraj {
+		if err := provjeriKrajPoZapisu(zadnji, *novi.EndedAt); err != nil {
+			return err
+		}
+	}
+	if provjeriPocetak {
+		return provjeriPocetakPoZapisu(prvi, *novi.StartedAt)
+	}
+	return nil
+}
+
+func istiDanOpcionalno(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return pocetakDana(a.In(models.Zagreb)).Equal(pocetakDana(b.In(models.Zagreb)))
+}
+
+func rubniZapisiCOP(zapisi []models.JournalEntry) (prvi, zadnji *models.JournalEntry) {
+	for i := range zapisi {
+		e := &zapisi[i]
+		if e.Voided {
+			continue
+		}
+		prvi = ranijiZapis(prvi, e)
+		zadnji = kasnijiZapis(zadnji, e)
+	}
+	return prvi, zadnji
+}
+
+func ranijiZapis(cur, e *models.JournalEntry) *models.JournalEntry {
+	if cur == nil || zapisPrije(*e, *cur) {
+		return e
+	}
+	return cur
+}
+
+func kasnijiZapis(cur, e *models.JournalEntry) *models.JournalEntry {
+	if cur == nil || zapisPrije(*cur, *e) {
+		return e
+	}
+	return cur
+}
+
+func vrijemeZapisa(e models.JournalEntry) time.Time {
+	if e.HappenedAt != nil {
+		return e.HappenedAt.In(models.Zagreb)
+	}
+	return pocetakDana(e.Date.In(models.Zagreb))
+}
+
+func zapisPrije(a, b models.JournalEntry) bool {
+	da, db := pocetakDana(a.Date.In(models.Zagreb)), pocetakDana(b.Date.In(models.Zagreb))
+	if !da.Equal(db) {
+		return da.Before(db)
+	}
+	va, vb := vrijemeZapisa(a), vrijemeZapisa(b)
+	if !va.Equal(vb) {
+		return va.Before(vb)
+	}
+	return a.Number < b.Number
+}
+
+func provjeriKrajPoZapisu(zadnji *models.JournalEntry, kraj time.Time) error {
+	if zadnji != nil && pocetakDana(zadnji.Date.In(models.Zagreb)).After(pocetakDana(kraj.In(models.Zagreb))) {
+		return fmt.Errorf("kraj dnevnika ne može biti prije zadnjeg zapisa (%s)", opisVremenaZapisa(*zadnji))
+	}
+	return nil
+}
+
+func provjeriPocetakPoZapisu(prvi *models.JournalEntry, pocetak time.Time) error {
+	if prvi != nil && pocetakDana(prvi.Date.In(models.Zagreb)).Before(pocetakDana(pocetak.In(models.Zagreb))) {
+		return fmt.Errorf("početak dnevnika ne može biti poslije prvog zapisa (%s)", opisVremenaZapisa(*prvi))
+	}
+	return nil
+}
+
+func opisVremenaZapisa(e models.JournalEntry) string {
+	if e.HappenedAt != nil {
+		return e.HappenedAt.In(models.Zagreb).Format("2. 1. 2006. u 15:04")
+	}
+	return e.Date.In(models.Zagreb).Format("2. 1. 2006.")
 }
 
 // otvaranjeCOP: novi dnevnik COP-a otvara uprava sektora ili rukovoditelj

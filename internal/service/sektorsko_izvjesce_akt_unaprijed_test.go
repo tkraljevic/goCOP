@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
-
 	"gocop/internal/models"
 )
 
@@ -34,9 +32,10 @@ func TestAktNajavljenUnaprijedUIzvjescuPoslijeZakljucenja(t *testing.T) {
 	}
 	prvi, zadnji := izAkta(novaGodina, "Redovna obrana P-2/2027"), izAkta(zadnjiDan, "Prestanak obrane P-3/2027")
 
-	u := &models.User{ID: uuid.New(), FullName: "Pero Perić"}
-	zatvoren := models.Journal{ID: stari.ID, CentarSektor: "P", Title: stari.Title, StartedAt: &od, EndedAt: &kraj}
-	if err := js.SpremiCOPDnevnik(ctx, u, &models.UserPermissions{IsGlobalAdmin: true, User: *u}, &zatvoren); err != nil {
+	// U bazi (npr. nakon razmjene s drugog računala ili ranijeg zaključenja)
+	// dnevnik je zaključen 31. 12. dok nosi zapise najavljenih akata za novu godinu.
+	stari.EndedAt = &kraj
+	if err := o.dnevnici.SaveJournal(ctx, stari); err != nil {
 		t.Fatal(err)
 	}
 	if err := o.dnevnici.SaveJournal(ctx, &models.Journal{Kind: models.JournalKindDefense, CentarSektor: "P", Title: "Dnevnik 2027.", Year: 2027, StartedAt: &novaGodina}); err != nil {
