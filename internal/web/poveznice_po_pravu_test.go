@@ -24,7 +24,7 @@ var reHref = regexp.MustCompile(`href="(/[^"]*)"`)
 
 // Točka 3: kartica Jača kiša bez modula Registri preusmjerava na /prognoze/vrijeme
 // kad osoba vidi Očitanja, a skriva poveznicu kad ne vidi ni Očitanja.
-func TestG240_NaslovnaJacaKisaPreusmjeriBezRegistara(t *testing.T) {
+func TestPovezniceNaslovnaJacaKisaPreusmjeriBezRegistara(t *testing.T) {
 	p := kisaSlivovaPodaci{
 		Izdano: time.Date(2026, 10, 10, 12, 0, 0, 0, models.Zagreb),
 		Slivovi: []SlivUKisi{{
@@ -55,7 +55,7 @@ func TestG240_NaslovnaJacaKisaPreusmjeriBezRegistara(t *testing.T) {
 // Točka 8: u kartici Čeka tebe redak o sektorskom izvješću ostaje i za
 // dežurnog, ali bez poveznice na /sektorsko-izvjesce/novo koju smije otvoriti
 // samo uprava sektora (voditelj COP-a / rukovoditelj sektora / admin).
-func TestG240_ZaRijesitiSektorskoIzvjesceBezPrava(t *testing.T) {
+func TestPovezniceZaRijesitiSektorskoIzvjesceBezPrava(t *testing.T) {
 	sad := time.Date(2026, 10, 10, 8, 0, 0, 0, models.Zagreb)
 	voditelj := pravaDuznosti(models.RoleCopLeader, models.ScopeSector, "P", 0, "")
 	dezurni := pravaDuznosti(models.RoleOperator, models.ScopeSector, "P", 0, "")
@@ -75,7 +75,7 @@ func TestG240_ZaRijesitiSektorskoIzvjesceBezPrava(t *testing.T) {
 
 // Točka 9: u Događanjima naslov „Proglašena obrana” vodi na /sections/...
 // samo onome tko vidi Registre; izvođaču ostaje naslov bez poveznice.
-func TestG240_DogadjanjaDionicaBezRegistara(t *testing.T) {
+func TestPovezniceDogadjanjaDionicaBezRegistara(t *testing.T) {
 	dogadjaji := []service.Dogadjaj{
 		{Modul: service.ModulObrana, Naslov: "Proglašena obrana", Tekst: "P.1.1 · Redovna obrana", Link: "/sections/P.1.1", Vazno: true, Kad: time.Now()},
 	}
@@ -117,10 +117,10 @@ func TestG240_DogadjanjaDionicaBezRegistara(t *testing.T) {
 // Dopuna: kartica objekta pokazuje „Upiši očitanje” (/readings/new?structure=…)
 // samo onome tko smije upisati očitanje na taj objekt (CanRecordStructure) i
 // vidi Očitanja; isto vrijedi za poveznicu zapornice u reading_form.html.
-func TestG240_KarticaObjektaIObrazacUpisOcitanjaPoPravu(t *testing.T) {
+func TestPovezniceKarticaObjektaIObrazacUpisOcitanjaPoPravu(t *testing.T) {
 	p := noviPosluziteljOcitanja(t)
 	ctx := context.Background()
-	cs := &models.Structure{Code: "cs-g240", Name: "CS Primjerovo", Kind: models.StructureKindPumpingStation, SectorID: "P", AreaID: 1}
+	cs := &models.Structure{Code: "cs-poveznice", Name: "CS Primjerovo", Kind: models.StructureKindPumpingStation, SectorID: "P", AreaID: 1}
 	if err := p.structures.Create(ctx, &models.UserPermissions{IsGlobalAdmin: true}, cs); err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestG240_KarticaObjektaIObrazacUpisOcitanjaPoPravu(t *testing.T) {
 }
 
 // Točke 1, 2, 7 i dopuna (zvonce, letva/objekt u registru, historijat, pretplate).
-func TestG240_ZvonceLetvaHistorijatIPretplate(t *testing.T) {
+func TestPovezniceZvonceLetvaHistorijatIPretplate(t *testing.T) {
 	st := &models.Station{ID: uuid.New(), Name: "Primjerovo", Code: "primjerovo"}
 	cs := &models.Structure{ID: uuid.New(), Name: "CS Primjerovo", Kind: models.StructureKindPumpingStation}
 	u := &models.User{ID: uuid.New(), FullName: "Osoba"}
@@ -229,7 +229,7 @@ func TestG240_ZvonceLetvaHistorijatIPretplate(t *testing.T) {
 // Za više uloga iscrtava Naslovnu i Očitanja (i srodne stranice koje uloga
 // smije otvoriti) te svaku poveznicu provjerava istim pravilima koja čuvaju
 // putanje (nijedna ne smije vratiti 403 Zabranjeno).
-func TestG240_NaslovnaIOcitanjaSvePoveznicePoUlogama(t *testing.T) {
+func TestPovezniceNaslovnaIOcitanjaSvePoveznicePoUlogama(t *testing.T) {
 	p := noviPosluziteljOcitanja(t)
 	ctx := context.Background()
 	cs := &models.Structure{Code: "cs-svi", Name: "CS Primjerovo", Kind: models.StructureKindPumpingStation, SectorID: "P", AreaID: 1}

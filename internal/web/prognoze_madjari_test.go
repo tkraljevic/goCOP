@@ -16,8 +16,8 @@ func TestRecenicaMadjara(t *testing.T) {
 	}
 	bezHU := map[string][]postajaSazetka{
 		"Dunav": {
-			{Kod: "batina", Ime: "Batina", Dani: []*float64{fp(210)}, HU: []*float64{nil}, Naslovi: []string{"pet 15. 5."}},
-			{Kod: "ilok", Ime: "Ilok", Dani: []*float64{fp(180)}, Naslovi: []string{"pet 15. 5."}},
+			{Kod: "batina", Ime: "Gornja letva", Dani: []*float64{fp(210)}, HU: []*float64{nil}, Naslovi: []string{"pet 15. 5."}},
+			{Kod: "ilok", Ime: "Donja letva", Dani: []*float64{fp(180)}, Naslovi: []string{"pet 15. 5."}},
 		},
 	}
 	if got := recenicaMadjara(bezHU); got != "Mađarske prognoze za ovo izdanje nema." {
@@ -27,7 +27,7 @@ func TestRecenicaMadjara(t *testing.T) {
 	// Sve letve uspoređene i razlike < 10 cm (uključivo 9,9 cm).
 	sveSlazu := map[string][]postajaSazetka{
 		"Dunav": {
-			{Kod: "batina", Ime: "Batina", Dani: []*float64{fp(210), fp(219.9)}, HU: []*float64{fp(210), fp(210)}, Naslovi: []string{"pet 15. 5.", "sub 16. 5."}},
+			{Kod: "batina", Ime: "Gornja letva", Dani: []*float64{fp(210), fp(219.9)}, HU: []*float64{fp(210), fp(210)}, Naslovi: []string{"pet 15. 5.", "sub 16. 5."}},
 		},
 	}
 	if got := recenicaMadjara(sveSlazu); got != "Mađarska prognoza slaže se s našom (razlike manje od 10 cm)." {
@@ -37,15 +37,15 @@ func TestRecenicaMadjara(t *testing.T) {
 	// Uspoređen samo dio letava, razlike < 10 cm -> rečenica vrijedi za njih, ostale navedene.
 	dioSlazu := map[string][]postajaSazetka{
 		"Dunav": {
-			{Kod: "batina", Ime: "Batina", Dani: []*float64{fp(210)}, HU: []*float64{fp(215)}, Naslovi: []string{"pet 15. 5."}},
-			{Kod: "vukovar", Ime: "Vukovar", Dani: []*float64{fp(190)}, HU: []*float64{nil}, Naslovi: []string{"pet 15. 5."}},
-			{Kod: "aljmas", Ime: "Aljmaš", Dani: []*float64{fp(190)}, HU: []*float64{nil}, Naslovi: []string{"pet 15. 5."}},
+			{Kod: "batina", Ime: "Gornja letva", Dani: []*float64{fp(210)}, HU: []*float64{fp(215)}, Naslovi: []string{"pet 15. 5."}},
+			{Kod: "vukovar", Ime: "Srednja letva", Dani: []*float64{fp(190)}, HU: []*float64{nil}, Naslovi: []string{"pet 15. 5."}},
+			{Kod: "aljmas", Ime: "Letva na ušću", Dani: []*float64{fp(190)}, HU: []*float64{nil}, Naslovi: []string{"pet 15. 5."}},
 		},
 		"Drava": {
-			{Kod: "osijek", Ime: "Osijek", Dani: []*float64{fp(100)}, Naslovi: []string{"pet 15. 5."}},
+			{Kod: "osijek", Ime: "Letva na pritoku", Dani: []*float64{fp(100)}, Naslovi: []string{"pet 15. 5."}},
 		},
 	}
-	wantDio := "Mađarska prognoza slaže se s našom (razlike manje od 10 cm). Bez usporedbe: Aljmaš, Osijek."
+	wantDio := "Mađarska prognoza slaže se s našom (razlike manje od 10 cm). Bez usporedbe: Letva na ušću, Letva na pritoku."
 	if got := recenicaMadjara(dioSlazu); got != wantDio {
 		t.Errorf("dio se slaže:\n got: %q\nwant: %q", got, wantDio)
 	}
@@ -53,12 +53,12 @@ func TestRecenicaMadjara(t *testing.T) {
 	// Razlika točno 10 cm na jednoj letvi, druga bez HU.
 	dioRazlika := map[string][]postajaSazetka{
 		"Dunav": {
-			{Kod: "batina", Ime: "Batina", Dani: []*float64{fp(220)}, HU: []*float64{fp(210)}, Naslovi: []string{"pet 15. 5."}},
-			{Kod: "ilok", Ime: "Ilok", Dani: []*float64{fp(180)}, Naslovi: []string{"pet 15. 5."}},
-			{Kod: "aljmas", Ime: "Aljmaš", Dani: []*float64{fp(180)}, Naslovi: []string{"pet 15. 5."}},
+			{Kod: "batina", Ime: "Gornja letva", Dani: []*float64{fp(220)}, HU: []*float64{fp(210)}, Naslovi: []string{"pet 15. 5."}},
+			{Kod: "ilok", Ime: "Donja letva", Dani: []*float64{fp(180)}, Naslovi: []string{"pet 15. 5."}},
+			{Kod: "aljmas", Ime: "Letva na ušću", Dani: []*float64{fp(180)}, Naslovi: []string{"pet 15. 5."}},
 		},
 	}
-	wantRazlika := "Mađarska prognoza razlikuje se od naše 10 cm ili više: Batina (15. 5.: naša 220, mađarska 210 cm). Bez usporedbe: Aljmaš."
+	wantRazlika := "Mađarska prognoza razlikuje se od naše 10 cm ili više: Gornja letva (15. 5.: naša 220, mađarska 210 cm). Bez usporedbe: Letva na ušću."
 	if got := recenicaMadjara(dioRazlika); got != wantRazlika {
 		t.Errorf("dio s razlikom:\n got: %q\nwant: %q", got, wantRazlika)
 	}
@@ -66,10 +66,10 @@ func TestRecenicaMadjara(t *testing.T) {
 	// Sve letve uspoređene i postoji razlika >= 10 cm -> bez dodatka „Bez usporedbe”.
 	sveRazlika := map[string][]postajaSazetka{
 		"Dunav": {
-			{Kod: "batina", Ime: "Batina", Dani: []*float64{fp(225)}, HU: []*float64{fp(210)}, Naslovi: []string{"pet 15. 5."}},
+			{Kod: "batina", Ime: "Gornja letva", Dani: []*float64{fp(225)}, HU: []*float64{fp(210)}, Naslovi: []string{"pet 15. 5."}},
 		},
 	}
-	wantSveRazlika := "Mađarska prognoza razlikuje se od naše 10 cm ili više: Batina (15. 5.: naša 225, mađarska 210 cm)."
+	wantSveRazlika := "Mađarska prognoza razlikuje se od naše 10 cm ili više: Gornja letva (15. 5.: naša 225, mađarska 210 cm)."
 	if got := recenicaMadjara(sveRazlika); got != wantSveRazlika {
 		t.Errorf("sve s razlikom:\n got: %q\nwant: %q", got, wantSveRazlika)
 	}
