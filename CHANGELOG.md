@@ -32,6 +32,16 @@ pročitati.
   dvosmislenog „1.500” program pita što si mislio.
 - **Dnevnik COP-a.** Ne prima zapis za budući dan. Kad ga odbije, upisano ostaje
   u obrascu.
+- **Isti obrazac poslan dvaput.** Kad pukne veza pa zapis u dnevniku COP-a, nov
+  akt ili nov dnevnik pošalješ ponovno, upiše se jednom, a program otvori ono
+  što je već upisano. Ako je to u međuvremenu poništeno, obrisano ili ovjereno,
+  to i piše.
+- **Ovjeren zapis ostaje.** Iz Događanja se više ne može obrisati zapis koji
+  program upravo prikazuje, npr. ovjeren dnevnik COP-a.
+- **Napomena iz akta.** Kad se ne uspije upisati u dnevnik održavanja, u njemu
+  više ne ostane prazan list.
+- **Inventura na dva računala.** Kad je zaključe oba, a samo jedno vrstu vodi
+  prazno i napunjeno, stanje je na oba jednako prebrojanom.
 - **Dnevnici A.02 i A.03.** Krivo upisana temperatura, vjetar, tlak ili oborina
   više ne briše staru vrijednost, nego piše koje polje treba ispraviti. Kad
   spremiš naslovnicu prepisanog dnevnika, oznaka da je prepisan ostaje.
