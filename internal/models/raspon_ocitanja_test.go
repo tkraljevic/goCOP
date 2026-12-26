@@ -60,7 +60,7 @@ func TestVrijednostiIzvanRaspona(t *testing.T) {
 		{PoljeVodostaj, "−1102 cm", "vodostaj −1102 cm je izvan raspona: program prima od −500 do 3000 cm. Provjeri broj."},
 		{PoljeNizvodni, "3500 cm nizvodno", "vodostaj 3500 cm je izvan raspona: program prima od −500 do 3000 cm. Provjeri broj."},
 		{PoljeTemperatura, "temperatura 85,0 °C", "temperatura vode 85,0 °C je izvan raspona: program prima od −5 do 45 °C. Provjeri broj."},
-		{PoljeProtok, "protok −3,0 m³/s", "protok −3,0 m³/s je izvan raspona: program prima od 0 do 100 000 m³/s. Provjeri broj."},
+		{PoljeProtok, "protok −3,0 m³/s", "protok −3,0 m³/s je izvan raspona: program prima od 0 do 20 000 m³/s. Provjeri broj."},
 	}
 	if len(izvan) != len(ocekivano) {
 		t.Fatalf("odbačeno %d: %+v", len(izvan), izvan)
@@ -80,8 +80,11 @@ func TestVrijednostiIzvanRaspona(t *testing.T) {
 		t.Errorf("kota akumulacije Varaždin je moguća: %+v", izvan)
 	}
 	// rubovi i NaN
-	if izvan := VrijednostiIzvanRaspona(Reading{LevelCm: cmR(-500), Level2Cm: cmR(3000), TempC: broj(-5), FlowM3s: broj(100000)}, false); len(izvan) != 0 {
+	if izvan := VrijednostiIzvanRaspona(Reading{LevelCm: cmR(-500), Level2Cm: cmR(3000), TempC: broj(-5), FlowM3s: broj(20000)}, false); len(izvan) != 0 {
 		t.Errorf("rubovi su mogući: %+v", izvan)
+	}
+	if izvan := VrijednostiIzvanRaspona(Reading{FlowM3s: broj(20000.1)}, false); len(izvan) != 1 || izvan[0].Polje != PoljeProtok {
+		t.Errorf("protok iznad granice: %+v", izvan)
 	}
 	if izvan := VrijednostiIzvanRaspona(Reading{TempC: broj(math.NaN()), FlowM3s: broj(math.NaN())}, false); len(izvan) != 2 {
 		t.Errorf("NaN nije broj: %+v", izvan)

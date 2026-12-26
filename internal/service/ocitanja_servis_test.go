@@ -184,8 +184,8 @@ func TestProvjeraOcitanja(t *testing.T) {
 		{"temperatura 45,1", func(r *models.Reading) { r.TempC = brojP(45.1) }, "temperatura"},
 		{"protok 0", func(r *models.Reading) { r.FlowM3s = brojP(0) }, ""},
 		{"protok negativan", func(r *models.Reading) { r.FlowM3s = brojP(-0.1) }, "protok"},
-		{"protok 100000", func(r *models.Reading) { r.FlowM3s = brojP(100000) }, ""},
-		{"protok iznad", func(r *models.Reading) { r.FlowM3s = brojP(100000.1) }, "protok"},
+		{"protok 20000", func(r *models.Reading) { r.FlowM3s = brojP(20000) }, ""},
+		{"protok iznad", func(r *models.Reading) { r.FlowM3s = brojP(20000.1) }, "protok"},
 		{"protok beskonačan", func(r *models.Reading) { r.FlowM3s = brojP(math.Inf(1)) }, "protok"},
 		// NaN nije broj: ne prolazi ni kao temperatura ni kao protok
 		{"temperatura NaN", func(r *models.Reading) { r.TempC = brojP(math.NaN()) }, "temperatura"},
