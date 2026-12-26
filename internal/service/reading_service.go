@@ -704,6 +704,8 @@ func (s *ReadingService) DrugoRucnoUIstojMinuti(ctx context.Context, rd *models.
 	return drugoRucnoOcitanje(ocitanja, rd, pocetak)
 }
 
+// greskaCitanjaBaze: ručna očitanja se ne brišu iz baze, pa zatvorena arhiva
+// ovdje nije prepreka.
 func greskaCitanjaBaze(err error) bool {
 	return err != nil && !errors.Is(err, repository.ErrArhivaZaboravljenih)
 }

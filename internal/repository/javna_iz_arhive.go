@@ -138,6 +138,8 @@ func (r *ReadingRepository) dopuniIzArhive(ctx context.Context, stationIDs []str
 	return out, nil
 }
 
+// otvorenaArhiva je arhiva vodostaja, a nil kad je program nema ili nije
+// otvorena
 func (r *ReadingRepository) otvorenaArhiva() *ArhivaRepository {
 	if r.javna == nil {
 		return nil

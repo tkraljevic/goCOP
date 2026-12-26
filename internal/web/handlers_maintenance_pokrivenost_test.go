@@ -489,7 +489,7 @@ func TestOdrzavanjeUvozUgovora(t *testing.T) {
 	// promijenjenu vezu pregled pokazuje sadašnju vezu i izbor uvoza.
 	w2 := ucitaj(o.peroOvl, "1", datotekaObrasca{"file", "Ugovor-A02.XLSX", string(ugovor)})
 	tok2 := reTokenUgovora.FindStringSubmatch(w2.Body.String())[1]
-	if l := upisi(tok2); l != "/odrzavanje?area=1&success=Ugovor je već upisan bez izmjena." {
+	if l := upisi(tok2); l != "/odrzavanje?area=1&success=Ugovor je već upisan i ništa se nije promijenilo." {
 		t.Errorf("ponovni upis bez izmjena: %s", l)
 	}
 	ws, err := o.odrz.ListWaters(context.Background(), 1)
@@ -505,7 +505,7 @@ func TestOdrzavanjeUvozUgovora(t *testing.T) {
 		t.Errorf("pregled zadržane veze ne pokazuje sadašnju vezu i izbor uvoza: %d", w3.Code)
 	}
 	tok3 := reTokenUgovora.FindStringSubmatch(w3.Body.String())[1]
-	if l := upisi(tok3); l != "/odrzavanje?area=1&success=Ugovor je već upisan bez izmjena (postojeća veza zadržana za 1 lokaciju)." {
+	if l := upisi(tok3); l != "/odrzavanje?area=1&success=Ugovor je već upisan i ništa se nije promijenilo (postojeća veza zadržana za 1 lokaciju)." {
 		t.Errorf("ponovni upis sa zadržanom vezom: %s", l)
 	}
 }

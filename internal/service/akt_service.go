@@ -435,12 +435,14 @@ func (s *AktService) kvarStarijih(ctx context.Context, st *models.Station, sva [
 	return s.kvar.Letve(ctx, st, sva[len(sva)-1].MeasuredAt, sva[0].MeasuredAt)
 }
 
-// ocitanjaPrije su očitanja letve za akt (kao OcitanjaZaAkt) starija od
-// prije, najviše limit.
+// zaustavljaIzborOcitanja: kad starija očitanja drži zatvorena arhiva, nude se
+// ona iz baze; izbor staje tek kad u bazi nema nijednog.
 func zaustavljaIzborOcitanja(sva []models.Reading, err error) bool {
 	return err != nil && (!errors.Is(err, repository.ErrArhivaZaboravljenih) || len(sva) == 0)
 }
 
+// ocitanjaPrije su očitanja letve za akt (kao OcitanjaZaAkt) starija od
+// prije, najviše limit.
 func (s *AktService) ocitanjaPrije(ctx context.Context, stationID string, prije time.Time, limit int) ([]models.Reading, error) {
 	sva, err := s.readings.List(ctx, repository.ReadingFilter{StationID: stationID, To: prije.Add(-time.Nanosecond), Limit: limit})
 	if zaustavljaIzborOcitanja(sva, err) {
@@ -1160,6 +1162,8 @@ func (s *AktService) Ovjeri(ctx context.Context, perms *models.UserPermissions, 
 	return s.zakljuciOvjeruSaSkenom(ctx, perms, u, a, time.Now(), nil, ocekivaniOtisakNacrta(a, p))
 }
 
+// ocekivaniOtisakNacrta je otisak koji nacrt mora imati u trenutku upisa
+// ovjere: onaj sa stranice, a bez njega onaj koji je ovjera upravo pročitala.
 func ocekivaniOtisakNacrta(a *models.Akt, p PotvrdaOvjere) string {
 	if p.OtisakNacrta != "" {
 		return p.OtisakNacrta

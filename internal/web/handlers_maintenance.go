@@ -359,7 +359,7 @@ func porukaUpisaUgovora(rep ugovor.Report) string {
 			models.UzBrojHR(rep.DifferentLinks, "lokaciju", "lokacije", "lokacija") + ")"
 	}
 	if rep.LocationsWritten == 0 && rep.ItemsNew == 0 {
-		return "Ugovor je već upisan bez izmjena" + zadrzano + "."
+		return "Ugovor je već upisan i ništa se nije promijenilo" + zadrzano + "."
 	}
 	return "Ugovor je upisan: " + strconv.Itoa(rep.LocationsWritten) + " " +
 		models.UzBrojHR(rep.LocationsWritten, "lokacija", "lokacije", "lokacija") + ", " +

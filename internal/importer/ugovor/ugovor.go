@@ -693,6 +693,9 @@ func Run(ctx context.Context, o Options) (Report, error) {
 	return rep, nil
 }
 
+// poljaLokacije su polja lokacije po kojima uvoz zna ima li što promijeniti.
+// Izvor nije među njima: ime učitane datoteke svaki put je drukčije, pa bi i
+// ponovni uvoz istog ugovora upisao sve lokacije iznova.
 type poljaLokacije struct {
 	areaID          int
 	program         string
@@ -713,10 +716,12 @@ func stanjeLokacije(m models.MaintainedWater) poljaLokacije {
 	}
 }
 
+// imaVazecuVezu: lokacija je vezana na vodu ili nasip koji u registru postoji
 func imaVazecuVezu(ex *models.MaintainedWater) bool {
 	return ex != nil && ex.WaterName != "" && (ex.WatercourseCode != "" || ex.StructureID != "")
 }
 
+// postojeceLokacije su već upisane lokacije područja, po identitetu
 func postojeceLokacije(ctx context.Context, maint *repository.MaintenanceRepository, areaID int) (map[string]models.MaintainedWater, error) {
 	ws, err := maint.ListWaters(ctx, areaID)
 	if err != nil {
@@ -729,6 +734,7 @@ func postojeceLokacije(ctx context.Context, maint *repository.MaintenanceReposit
 	return out, nil
 }
 
+// dodajIshod dodaje lokaciju u izvješće i u zbroj njezina ishoda
 func dodajIshod(rep *Report, m Match) {
 	switch m.Status {
 	case StatusExisting:

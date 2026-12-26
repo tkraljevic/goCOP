@@ -147,9 +147,11 @@ func (h *ReadingsHandler) HandleOcitanjaIzvoz(w http.ResponseWriter, r *http.Req
 	}
 }
 
+// greskaIzvozaOcitanja: datoteka bez starijih očitanja izgledala bi kao da ih
+// nije bilo, pa se uz zatvorenu arhivu ne slaže.
 func greskaIzvozaOcitanja(w http.ResponseWriter, err error) {
 	if errors.Is(err, repository.ErrArhivaZaboravljenih) {
-		http.Error(w, "Datoteka nije složena: "+porukaArhivaNedostupna, http.StatusServiceUnavailable)
+		http.Error(w, "Datoteka nije složena: starija očitanja čuva arhiva vodostaja, a ona sad nije otvorena. Pokušaj ponovno kasnije.", http.StatusServiceUnavailable)
 		return
 	}
 	http.Error(w, err.Error(), http.StatusInternalServerError)

@@ -1084,6 +1084,8 @@ func potvrdaOvjere(r *http.Request) service.PotvrdaOvjere {
 
 const errZastarjelaStranicaAkta = "stranica akta je zastarjela; osvježi je, pročitaj nacrt i ovjeri ponovno"
 
+// provjeriOtisakZahtjeva odbija ovjeru sa stranice otvorene prije nego što je
+// program počeo provjeravati je li se nacrt promijenio.
 func provjeriOtisakZahtjeva(p service.PotvrdaOvjere, a *models.Akt) error {
 	if p.OtisakNacrta == "" && !a.Ovjeren() {
 		return errors.New(errZastarjelaStranicaAkta)
