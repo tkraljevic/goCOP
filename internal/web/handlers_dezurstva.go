@@ -281,7 +281,7 @@ func (h *JournalsHandler) ShowIORS(w http.ResponseWriter, r *http.Request) {
 	}
 	data.UpravaCentra = h.journals.UpravaCentra(data.Permissions, j)
 	od, do := h.razdobljeObracuna(r, j)
-	data.From, data.To = od.Format("2006-01-02"), do.AddDate(0, 0, -1).Format("2006-01-02")
+	postaviRazdobljeIORS(&data, od, do)
 	var err error
 	if data.IORS, data.RadnoVrijeme, _, err = h.izracunajIORS(r.Context(), j, userID, od, do); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -296,6 +296,13 @@ func (h *JournalsHandler) ShowIORS(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Razredi = obracun.Razredi
 	h.render(w, h.tmplIORS, "dnevnik_iors.html", data)
+}
+
+func postaviRazdobljeIORS(data *JournalPageData, od, do time.Time) {
+	data.From, data.To = od.Format("2006-01-02"), do.AddDate(0, 0, -1).Format("2006-01-02")
+	if !do.After(od) {
+		data.ErrorMessage = "Dan „Od” je poslije dana „Do”: provjeri razdoblje."
+	}
 }
 
 // HandlePreuzmiDezurstvo: operater dolaskom preuzima dežurstvo
