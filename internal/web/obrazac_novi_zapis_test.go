@@ -49,6 +49,7 @@ func TestObrazacNovogZapisaNemaTudjeg(t *testing.T) {
 		"izmjena":         {obrazacNaStranici(t, o.posalji(vodocuvar, "/readings/edit/"+o.ocitanje(t, vodocuvar), nil)), false},
 		"nova prijava":    {obrazacNaStranici(t, o.posalji(vodocuvar, "/prijave/nova", nil)), true},
 		"spremljen nacrt": {obrazacNaStranici(t, o.posalji(vodocuvar, nacrt+"/uredi", nil)), false},
+		"nova inventura":  {obrazacNaStranici(t, o.posalji(ana, "/sredstva/skladista/"+o.skladiste.ID+"/popis?uredi=1", nil)), true},
 		"zahvat":          {obrazacNaStranici(t, o.posalji(ana, "/sredstva/skladista/"+o.skladiste.ID+"/promet/novo?vrsta="+models.PrometOtpis, nil)), true},
 	} {
 		if strings.Contains(s.obrazac, " data-novi-zapis") != s.nov {

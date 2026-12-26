@@ -251,9 +251,11 @@ function vidljivaUpisana(f, upisano) {
   return poljaZaPamcenje(f).filter((x) => x.p.type !== "hidden" && x.ime in upisano.polja);
 }
 
-// istoKaoNaStranici: program na stranici već pokazuje sve što je upisano
+// istoKaoNaStranici: program na stranici već pokazuje sve što je upisano. Na
+// obrascu novog zapisa to ne znači da je spremljeno: ondje stoje samo zadane
+// vrijednosti, npr. stanje po knjizi u novoj inventuri.
 function istoKaoNaStranici(f, upisano) {
-  return !upisano.datoteka && vidljivaUpisana(f, upisano).every((x) => istaVrijednost(saStranice(x), upisano.polja[x.ime]));
+  return !f.hasAttribute("data-novi-zapis") && !upisano.datoteka && vidljivaUpisana(f, upisano).every((x) => istaVrijednost(saStranice(x), upisano.polja[x.ime]));
 }
 
 // promijenjenoDrugdje je tekst koji je na stranici sada, a nije ni upisano ni

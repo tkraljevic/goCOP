@@ -84,7 +84,7 @@
 {{if .Station}}
   {{/* Odbijen nacrt vrati poslužitelj sa svime upisanim; data-zadrzi-upisano služi kad prijava istekne. data-prazan je obrazac bez upisanog, za „Odbaci upisano”.
        Polje otvoren razlikuje upisano za dva akta iste letve. */}}
-  <form method="POST" action="/akti/novi" class="vodocuvar-obrazac" id="akt-obrazac" data-zadrzi-upisano{{if .Unos.Vracen}} data-prazan="/akti/novi?{{.Unos.Otvoren}}"{{end}}>
+  <form method="POST" action="/akti/novi" class="vodocuvar-obrazac" id="akt-obrazac" data-zadrzi-upisano data-novi-zapis{{if .Unos.Vracen}} data-prazan="/akti/novi?{{.Unos.Otvoren}}"{{end}}>
     <input type="hidden" name="station_id" value="{{.Station.ID}}">
     <input type="hidden" name="otvoren" value="{{.Unos.Otvoren}}">
     <fieldset class="prog-segment akt-radnja">

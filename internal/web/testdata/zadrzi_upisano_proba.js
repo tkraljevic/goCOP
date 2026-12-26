@@ -342,6 +342,16 @@ function pokreni() {
     jednako("a zaključena drugoga dana ne smeta", ponuda()[1].href, "/popis?uredi=1");
     bezObrasca = null;
   });
+  proba("nova inventura kojoj se stanje slaže s knjigom", "", () => {
+    spremljeno.clear();
+    const inventura = (atributi) => obrazac("/popisi", [polje("u:v:PRAZNO", "4200")], { "data-zapis": "inventura s 2026-01-05", ...atributi });
+    const nova = { "data-novi-zapis": "" }, prva = inventura(nova);
+    otvori("/popis", "pero", [prva]);
+    prva.posalji();
+    const vrh = otvori("/popis", "pero", [inventura(nova)]);
+    jednako("bez odgovora programa nije rečeno da je spremljena", [/možda nije spremljen/.test(vrh[0].dijelovi[0]), spremljeno.size], [true, 1]);
+    jednako("a uz spremljen nacrt s istim brojevima jest", [/na stranici je sve/.test(otvori("/popisi/x/uredi", "pero", [inventura({})])[0].dijelovi[0]), spremljeno.size], [true, 0]);
+  });
   proba("izmjena očitanja s drugim vremenom", "", () => {
     const vrijeme = { type: "datetime-local", atributi: { "data-usporedi": "" }, labels: [{ textContent: "Vrijeme očitanja", querySelector: () => null }] };
     const ocitanje = (utc, kad, cm) => {
