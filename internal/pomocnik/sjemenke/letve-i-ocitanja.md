@@ -174,7 +174,9 @@ To računa alat, ne ti:
   `summary`, zajedno s najvišim i najnižim vodostajem razdoblja
   (`period_highest`, `period_lowest`) i zadnjim u razdoblju
   (`last_in_period`). Sažetak je iz svih očitanja razdoblja, i kad je
-  popis odrezan (`truncated`). `by_day` za svaki dan razdoblja daje prvi,
+  popis odrezan (`truncated`), ali bez vrijednosti uređaja pod oznakom
+  kvara koju je stavio operater. Kad `summary` nema, a očitanja ima,
+  dobrog vodostaja u razdoblju nema: to i reci. `by_day` za svaki dan razdoblja daje prvi,
   zadnji, najniži i najviši vodostaj, dane najnovije prvo; za pitanje po
   danima čitaj njega, a ne grupiraj retke sam.
 - `vs_thresholds` u `get_station` uspoređuje zadnji vodostaj s pragovima

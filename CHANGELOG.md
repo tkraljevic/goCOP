@@ -173,8 +173,9 @@ više ne uzimaju njegov broj kao da je dobar.
 - **Mobitel.** Gumb „Karta” na Teritoriju i kartica „Protok” u novom očitanju
   više nisu odrezani.
 - **Letvica.** Uz zadnje očitanje kaže i led. Uz prag letve kaže kad je uređaj u
-  kvaru i iz kojeg je očitanja prag. Kad skupni upis stane na pola, kaže koliko
-  je upisano. Za ključ koji više ne vrijedi piše kako napraviti nov.
+  kvaru i iz kojeg je očitanja prag. U najviši, najniži i zadnji vodostaj
+  razdoblja ne ulazi uređaj pod oznakom kvara. Kad skupni upis stane na pola, kaže
+  koliko je upisano. Za ključ koji više ne vrijedi piše kako napraviti nov.
 - **Graf letve.** Prognoza na grafu ista je kao u tablici i dok letva kasni s
   mjerenjem.
 - **Dodaj i preuzmi.** Pravilo na stranici „Što ovo računalo prati” doda se

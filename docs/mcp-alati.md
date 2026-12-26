@@ -247,7 +247,9 @@ danima.
 - **Što mu se zadaje:** letva (`station`); razdoblje od–do (`from`,
   `to`) ili zadnjih toliko sati (`hours`) ili dana (`days`); najviše
   očitanja (`limit`, zadano 500).
-- **Što vraća:** očitanja, najnovije prvo, i sažetak razdoblja.
+- **Što vraća:** očitanja, najnovije prvo, i sažetak razdoblja. Vrijednosti
+  uređaja koji je operater označio u kvaru ostaju na popisu, ali u sažetak ne
+  ulaze.
 - **Pazi:** najviše 31 dan; bez razdoblja zadnjih 7 dana. Za staru
   povijest je `get_history`.
 - **Primjer:** „Kako se kretala Karašica zadnjih tjedan dana?”
