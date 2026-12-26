@@ -359,31 +359,54 @@ func godinaS(k *Krajnost) string {
 	return fmt.Sprintf(", %d.", k.Godina)
 }
 
+// usporedbaSMadjarima broji uspoređene dane jedne postaje i vraća najveću
+// razliku (cm) i dan na koji pada.
+func usporedbaSMadjarima(p postajaSazetka) (usporedjeno int, najv float64, gdje int) {
+	gdje = -1
+	for i := range p.Dani {
+		if p.Dani[i] == nil || i >= len(p.HU) || p.HU[i] == nil {
+			continue
+		}
+		usporedjeno++
+		if d := math.Abs(*p.Dani[i] - *p.HU[i]); d > najv {
+			najv, gdje = d, i
+		}
+	}
+	return usporedjeno, najv, gdje
+}
+
+func dodajNeusporedjene(osnova string, bez []string) string {
+	if len(bez) == 0 {
+		return osnova
+	}
+	return osnova + " Bez usporedbe: " + strings.Join(bez, ", ") + "."
+}
+
 // recenicaMadjara navodi postaje na kojima se mađarska prognoza od naše
-// razlikuje 10 cm ili više
+// razlikuje 10 cm ili više; kad mađarske prognoze nema to jasno kaže, a kad
+// je uspoređen samo dio letava navodi i ostale.
 func recenicaMadjara(sve map[string][]postajaSazetka) string {
-	var r []string
+	var r, bez []string
+	ukupno := 0
 	for _, g := range sazetakSkupine {
 		for _, p := range sve[g.Voda] {
-			najv, gdje := 0.0, -1
-			for i := range p.Dani {
-				if p.Dani[i] == nil || i >= len(p.HU) || p.HU[i] == nil {
-					continue
-				}
-				if d := math.Abs(*p.Dani[i] - *p.HU[i]); d > najv {
-					najv, gdje = d, i
-				}
-			}
-			if gdje >= 0 && najv >= 10 {
+			n, najv, gdje := usporedbaSMadjarima(p)
+			ukupno += n
+			if n == 0 {
+				bez = append(bez, p.Ime)
+			} else if najv >= 10 {
 				r = append(r, fmt.Sprintf("%s (%s: naša %s, mađarska %s cm)", p.Ime, danS(p.Naslovi[gdje]),
 					cmS(*p.Dani[gdje]), cmS(*p.HU[gdje])))
 			}
 		}
 	}
-	if len(r) == 0 {
-		return "Mađarska prognoza slaže se s našom (razlike manje od 10 cm)."
+	if ukupno == 0 {
+		return "Mađarske prognoze za ovo izdanje nema."
 	}
-	return "Mađarska prognoza razlikuje se od naše 10 cm ili više: " + strings.Join(r, "; ") + "."
+	if len(r) == 0 {
+		return dodajNeusporedjene("Mađarska prognoza slaže se s našom (razlike manje od 10 cm).", bez)
+	}
+	return dodajNeusporedjene("Mađarska prognoza razlikuje se od naše 10 cm ili više: "+strings.Join(r, "; ")+".", bez)
 }
 
 // recenicaKise opisuje kišu po slivovima jednom rečenicom
