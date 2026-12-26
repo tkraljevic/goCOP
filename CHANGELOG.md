@@ -62,6 +62,10 @@ pročitati.
   Bazu: stranica kaže što nedostaje i ne nudi obrasce za taj dio.
 - **Poveznice.** Naslovna, Događanja, kartica objekta, unos očitanja, Pretplate
   i Pomoć ne nude poveznice na stranice koje osoba ne smije otvoriti.
+- **Uvoz tablica u registre.** Tablice teritorija, organizacije i licenciranih
+  firmi prihvaćaju se samo kad odgovaraju izabranoj vrsti. Prije je tablica
+  naselja, uz izbor ostavljen na županijama, prepisala županije. Retci bez
+  izmjene ne upisuju se ponovno, a poruka kaže koliko ih je.
 - **Uvoz SEBA i ARSO.** Datoteka bez temperature uveze vodostaj i napiše da je
   temperatura preskočena; prije je zamijenila vodostaj pa javila grešku. Kad
   uvoz ne može proći, ništa se ne mijenja.
@@ -70,6 +74,8 @@ pročitati.
 - **Ispravak očitanja iz datoteke.** Mijenja samo ono što je pregled pokazao.
   Ako je netko očitanje izmijenio poslije pregleda, redak se preskoči i piše
   koji je; prije bi njegova izmjena bila pregažena.
+- **Očitanje koje se ne da pročitati.** Izmjena očitanja i oznaka kvara uređaja
+  tada to i kažu; prije je pisalo da očitanje ili oznaka ne postoji.
 - **Izmjena očitanja.** Drugi vodostaj, zapornica, stanje crpne stanice i sati
   rada više se ne brišu kad ih objekt danas više nema.
 - **Nova letva.** Kad je letva s tom šifrom već upisana, obrazac zadrži upisano
