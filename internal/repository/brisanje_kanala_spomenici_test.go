@@ -94,14 +94,16 @@ func TestSpomenikLista(t *testing.T) {
 		t.Errorf("spomenik bez nepoznatog: %s", got)
 	}
 
-	// ista bilješka iz obrasca poznata je i kad joj je vrijeme drugo
+	// ista bilješka iz obrasca poznata je i kad su joj vrijeme i tekst drugi;
+	// druga bilješka na istom listu nije
 	izObrasca, ponovno := poznata, nova
 	izObrasca.Oznaka, ponovno.Oznaka = "obrazac-1", "obrazac-1"
-	got, err = SpomenikLista(ctxRaz, nil, sadrzajVerzije(t, nacrt(&kad, izObrasca)), sadrzajVerzije(t, nacrt(&kad, ponovno)))
+	druga := models.UpisRukovoditelja{UserID: "r-2", Ime: "Iva Ivić", Kad: kad, Tekst: "javiti stanje"}
+	got, err = SpomenikLista(ctxRaz, nil, sadrzajVerzije(t, nacrt(&kad, izObrasca)), sadrzajVerzije(t, nacrt(&kad, ponovno, druga)))
 	nuzno(t, err)
 	l = models.VodocuvarskiList{}
 	nuzno(t, json.Unmarshal(got, &l))
-	if len(l.Upisi) != 1 {
+	if len(l.Upisi) != 1 || l.Upisi[0].Oznaka != "obrazac-1" {
 		t.Errorf("bilješka iz istog obrasca: %+v", l.Upisi)
 	}
 
