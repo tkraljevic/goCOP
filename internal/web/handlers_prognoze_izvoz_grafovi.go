@@ -390,20 +390,38 @@ func listGrafova(k *xlsxw.Knjiga, z ZaglavljeIzvoza, data PrognozePageData, letv
 	}
 }
 
-// godisnjiVodostaji pamti godišnje vodostaje letvi jednom na dan: arhiva se
-// unatrag ne mijenja, a upit po letvi traje desetinku. Brava drži samo
+// godisnjiVodostaji pamti godišnje vodostaje letvi jednom na dan, ali ih
+// odbacuje čim se datoteka arhive promijeni (OtisakArhive). Brava drži samo
 // predmemoriju, ne upit, pa stranica prognoza koja čita najniže vodostaje ne
 // čeka izvoz ni punjenje u pozadini.
 type godisnjiVodostaji struct {
-	mu    sync.Mutex
-	dan   string
-	po    map[string][]repository.GodinaVodostaja
-	jucer map[string][]repository.GodinaVodostaja // prethodni dan, dok se današnji ne izračuna
-	puni  bool                                    // punjenje u pozadini upravo traje
+	mu     sync.Mutex
+	dan    string
+	otisak repository.OtisakDatoteke
+	po     map[string][]repository.GodinaVodostaja
+	jucer  map[string][]repository.GodinaVodostaja // prethodni dan, dok se današnji ne izračuna
+	puni   bool                                    // punjenje u pozadini upravo traje
 }
 
 // danas je dan predmemorije, po našem vremenu.
 func danas() string { return time.Now().In(models.Zagreb).Format("2006-01-02") }
+
+// osvjeziOtisak odbacuje zapamćeno (i današnje i jučerašnje) kad se datoteka
+// arhive promijenila.
+func (g *godisnjiVodostaji) osvjeziOtisak(otisak repository.OtisakDatoteke) {
+	if otisak == (repository.OtisakDatoteke{}) {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.otisak == otisak {
+		return
+	}
+	g.otisak = otisak
+	g.dan = danas()
+	g.po = map[string][]repository.GodinaVodostaja{}
+	g.jucer = nil
+}
 
 // noviDan počinje predmemoriju iznova, a jučerašnju čuva dok se današnja ne
 // izračuna. Poziva se pod bravom.
@@ -442,10 +460,34 @@ func (g *godisnjiVodostaji) zadnje(kod string) (v []repository.GodinaVodostaja, 
 
 // zapamti sprema izračun letve za danas.
 func (g *godisnjiVodostaji) zapamti(kod string, v []repository.GodinaVodostaja) {
+	g.zapamtiUz(kod, v, repository.OtisakDatoteke{})
+}
+
+// zapamtiUz sprema izračun letve za danas, osim ako se arhiva u međuvremenu
+// promijenila pa je izračun zastario.
+func (g *godisnjiVodostaji) zapamtiUz(kod string, v []repository.GodinaVodostaja, otisak repository.OtisakDatoteke) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if otisak != (repository.OtisakDatoteke{}) && g.otisak != otisak {
+		return
+	}
 	g.noviDan()
 	g.po[kod] = v
+}
+
+// dohvati vraća zapamćene godišnje vrijednosti kad je otisak arhive isti;
+// inače zove citaj i pamti samo uspješno pročitano (grešku ne pamti).
+func (g *godisnjiVodostaji) dohvati(kljuc string, otisak repository.OtisakDatoteke, citaj func() ([]repository.GodinaVodostaja, error)) ([]repository.GodinaVodostaja, error) {
+	g.osvjeziOtisak(otisak)
+	if v, ima := g.izPredmemorije(kljuc); ima {
+		return v, nil
+	}
+	v, err := citaj()
+	if err != nil {
+		return nil, err
+	}
+	g.zapamtiUz(kljuc, v, otisak)
+	return v, nil
 }
 
 // godisnje vraća godišnje vodostaje letvi iz arhive; što danas još nije
@@ -464,22 +506,20 @@ func (h *PrognozeHandler) godisnjeVelicine(ctx context.Context, velicina string,
 	if a == nil {
 		return nil
 	}
+	otisak := a.OtisakArhive()
 	out := map[string][]repository.GodinaVodostaja{}
 	for _, kod := range kodovi {
 		kljuc := kod
 		if velicina != "vodostaj" {
 			kljuc = velicina + ":" + kod
 		}
-		if v, ima := h.godisnji.izPredmemorije(kljuc); ima {
-			out[kod] = v
-			continue
-		}
-		v, err := a.GodisnjeVrijednosti(ctx, kod, velicina)
+		v, err := h.godisnji.dohvati(kljuc, otisak, func() ([]repository.GodinaVodostaja, error) {
+			return a.GodisnjeVrijednosti(ctx, kod, velicina)
+		})
 		if err != nil {
 			log.Printf("Arhiva: godišnje vrijednosti letve %s nisu pročitane: %v", kod, err)
 			continue // arhiva zauzeta: pokušat će se pri idućem izvozu
 		}
-		h.godisnji.zapamti(kljuc, v)
 		out[kod] = v
 	}
 	return out
@@ -705,9 +745,23 @@ func danOcitanja(dan string) string {
 // prognoza ne smije čekati desetak sekundi arhive. Dok traje novi izračun,
 // vrijede jučerašnje; letva koje nema ni jučer ide u cekaju, jer za nju još
 // ne znamo ima li niz u arhivi. Računalo bez arhive (ured) ne čeka ništa.
+// uskladiArhivuGodisnjih provjerava ima li arhive i odbacuje zapamćeno ako se
+// njezina datoteka promijenila.
+func (h *PrognozeHandler) uskladiArhivuGodisnjih() bool {
+	if h.arhiva == nil {
+		return false
+	}
+	a := h.arhiva()
+	if a == nil {
+		return false
+	}
+	h.godisnji.osvjeziOtisak(a.OtisakArhive())
+	return true
+}
+
 func (h *PrognozeHandler) krajnosti(kodovi []string) (out map[string][2]*Krajnost, cekaju map[string]bool) {
 	out, cekaju = map[string][2]*Krajnost{}, map[string]bool{}
-	imaArhivu := h.arhiva != nil && h.arhiva() != nil
+	imaArhivu := h.uskladiArhivuGodisnjih()
 	var fale []string
 	for _, kod := range kodovi {
 		godine, ima, svjeze := h.godisnji.zadnje(kod)

@@ -33,12 +33,12 @@ type ArhivaRepository struct {
 	put string
 	// zapamceno drži izračune iz arhive (sati satnog vodostaja, dosezi i
 	// sažetak spojenih nizova, pregled niza) dok se datoteka arhive ne
-	// promijeni (otisakDatoteke). Arhiva se mijenja samo ugradnjom paketa ili
+	// promijeni (OtisakDatoteke). Arhiva se mijenja samo ugradnjom paketa ili
 	// alatom arhive, a te brojke stranice traže pri svakom otvaranju; s
 	// otiskom se ne mogu razići s podacima iz kojih su nastale.
 	zapamcenoMu     sync.Mutex
 	zapamceno       map[string]any
-	zapamcenoOtisak otisakDatoteke
+	zapamcenoOtisak OtisakDatoteke
 }
 
 // satniLetve je ishod SatniVodostaj.
@@ -77,13 +77,21 @@ func zapamti[T any](ctx context.Context, r *ArhivaRepository, kljuc string, izra
 	return x, nil
 }
 
-// otisakDatoteke su veličina i vrijeme izmjene arhive i njezina dnevnika
+// OtisakDatoteke su veličina i vrijeme izmjene arhive i njezina dnevnika
 // (-wal): svaki upis u arhivu mijenja barem jedno od toga.
-type otisakDatoteke [4]int64
+type OtisakDatoteke [4]int64
+
+// OtisakArhive je sadašnji otisak datoteke arhive; nula kad čitač nema datoteku.
+func (r *ArhivaRepository) OtisakArhive() OtisakDatoteke {
+	if r == nil || r.put == "" {
+		return OtisakDatoteke{}
+	}
+	return r.otisakArhive()
+}
 
 // otisakArhive je sadašnji otisak datoteke arhive.
-func (r *ArhivaRepository) otisakArhive() otisakDatoteke {
-	var o otisakDatoteke
+func (r *ArhivaRepository) otisakArhive() OtisakDatoteke {
+	var o OtisakDatoteke
 	for i, dodatak := range []string{"", "-wal"} {
 		if fi, err := os.Stat(r.put + dodatak); err == nil {
 			o[2*i], o[2*i+1] = fi.Size(), fi.ModTime().UnixNano()

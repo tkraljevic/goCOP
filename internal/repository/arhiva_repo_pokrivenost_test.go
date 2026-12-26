@@ -646,4 +646,14 @@ func TestBezArhiveSvePrazno(t *testing.T) {
 	if g, err := r.GodisnjiVodostaji(ctx, "x"); g != nil || err != nil {
 		t.Error("GodisnjiVodostaji")
 	}
+	if o := r.OtisakArhive(); o != (OtisakDatoteke{}) {
+		t.Errorf("OtisakArhive bez arhive: %+v", o)
+	}
+	if o := (&ArhivaRepository{}).OtisakArhive(); o != (OtisakDatoteke{}) {
+		t.Errorf("OtisakArhive bez datoteke: %+v", o)
+	}
+	rDat := punaArhiva(t)
+	if o := rDat.OtisakArhive(); o == (OtisakDatoteke{}) {
+		t.Error("OtisakArhive nad datotekom mora biti neprazan")
+	}
 }
