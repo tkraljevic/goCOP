@@ -596,8 +596,9 @@ type StanjeIspravka struct {
 // Preuzimanje je jedno uspješno preuzimanje letve na ovom računalu: kad je
 // izvor odgovorio (Kad) i trenutak najnovijeg očitanja vodostaja koje bi
 // upis primio, umjerenog i ispravljenog po ručnom (Zadnje; nula kad
-// nijednog). Vrijednost koju upis odbaci, izvan raspona ili iznad gornje
-// granice letve, ne kaže da je uređaj radio (Odluke (22. 12. 2026.)).
+// nijednog). Vrijednost koju upis odbaci, izvan raspona, iznad gornje
+// granice letve ili kao lažni skok, ne kaže da je uređaj radio (Odluke
+// (22. 12. 2026.)).
 type Preuzimanje struct {
 	Kad, Zadnje time.Time
 }

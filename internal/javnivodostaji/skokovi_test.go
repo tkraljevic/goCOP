@@ -382,3 +382,43 @@ func TestPreuzimanjeBezIcegaZaUpis(t *testing.T) {
 		t.Errorf("samo iz budućnosti: %+v", s)
 	}
 }
+
+// Vrijednost koju upis odbaci kao skok, ili još čeka iduće očitanje, ne kaže
+// da je uređaj radio: uz preuzimanje se bilježi zadnja primljena. Zato niz
+// takvih dulji od 6 sati vrijedi kao ispad uređaja, a ispravak poslije njega
+// čeka ručno očitanje. Letva i brojevi su izmišljeni.
+func TestSkokNijeRadUredjaja(t *testing.T) {
+	a := time.Now().UTC().Truncate(time.Hour).Add(-9 * time.Hour) // zadnje upisano, 200 cm
+	niz := func(cm ...int) []Redak {
+		out := []Redak{{Kad: a, LevelCm: intPtr(200)}}
+		for i, v := range cm {
+			out = append(out, Redak{Kad: a.Add(time.Duration(i+1) * time.Hour), LevelCm: intPtr(v)})
+		}
+		return out
+	}
+	for _, x := range []struct {
+		ime          string
+		redci        []Redak
+		greskaRazina error
+		zadnje       time.Duration // poslije a
+		rupa         models.Rupa   // od a do idućeg očitanja za sat
+	}{
+		{"skok pa šutnja, skok još čeka", niz(650), nil, 0, models.RupaIspad},
+		{"skokovi i vrijednosti iznad granice", niz(650, 900, 650, 900, 650, 900, 650, 900), nil, 0, models.RupaIspad},
+		{"skok između dobrih", niz(205, 650, 210), nil, 3 * time.Hour, models.RupaUredjajRadio},
+		{"nova razina potvrđena", niz(650, 655), nil, 2 * time.Hour, models.RupaUredjajRadio},
+		{"ne zna se što je skok", niz(650), errors.New("baza zauzeta"), time.Hour, models.RupaUredjajRadio},
+	} {
+		u, sp, st := probnaLetva(x.redci)
+		u.Granica = granicaProbne
+		sp.postojeca, sp.razine, sp.greskaRazina = map[int64]bool{a.Unix(): true}, map[int64]int{a.Unix(): 200}, x.greskaRazina
+		u.Preuzmi(context.Background(), st)
+		if len(sp.preuzimanja) != 1 || !sp.preuzimanja[0].Zadnje.Equal(a.Add(x.zadnje)) {
+			t.Errorf("%s: zabilježeno %+v, želim zadnje %v", x.ime, sp.preuzimanja, a.Add(x.zadnje))
+			continue
+		}
+		if rupa := models.StanjeRupe(a, a.Add(10*time.Hour), sp.preuzimanja); rupa != x.rupa {
+			t.Errorf("%s: rupa %v, želim %v", x.ime, rupa, x.rupa)
+		}
+	}
+}
