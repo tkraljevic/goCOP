@@ -90,8 +90,13 @@ type Prosijano struct {
 // biti pod njom, a drugo, koje je sito uzelo, poslije nje. Ono pod oznakom ne
 // valja ni tada.
 func (p Prosijano) Izbaceno(t time.Time) bool {
-	sat := satOcitanja(t.Unix())
-	return p.izbaceni[sat] || p.gledani[sat] && !p.rucni[sat] &&
+	return p.izbaceni[satOcitanja(t.Unix())] || p.podOznakom(t)
+}
+
+// podOznakom javlja je li automatsko očitanje iz trenutka t, koje je sito
+// gledalo, pod ručnom oznakom kvara.
+func (p Prosijano) podOznakom(t time.Time) bool {
+	return p.Gledano(t) && !p.Rucni(t) &&
 		slices.ContainsFunc(p.oznake, func(o plato.Oznaka) bool { return o.Pokriva(t) })
 }
 
@@ -127,7 +132,7 @@ func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Pros
 	if err != nil {
 		return Prosijano{}, err
 	}
-	p, automatski := gledaniSati(sati)
+	p, automatski := gledaniSati(sati), automatskaOcitanja(sati)
 	s.o.bezSkokova(ctx, letva, sati)
 	kvarovi, err := s.o.kvaroviIIzbaci(ctx, letva, sati)
 	if err != nil {
@@ -149,7 +154,7 @@ func (s *Sito) ProsijOcitanja(ctx context.Context, letva string, rs []models.Rea
 	rs = slices.Clone(rs)
 	slices.SortStableFunc(rs, func(a, b models.Reading) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	sati := satiOcitanja(rs)
-	p, automatski := gledaniSati(sati)
+	p, automatski := gledaniSati(sati), automatskaOcitanja(sati)
 	s.o.bezSkokova(ctx, letva, sati)
 	kvarovi, err := s.o.kvaroviIIzbaci(ctx, letva, sati)
 	if err != nil {
@@ -180,17 +185,24 @@ func satiOcitanja(rs []models.Reading) map[int64]sirovoOcitanje {
 }
 
 // gledaniSati je prosijano u kojem je svaki sat gledan, a nijedan još
-// izbačen, i automatska očitanja iz tih sati.
-func gledaniSati(sati map[int64]sirovoOcitanje) (Prosijano, map[int64]sirovoOcitanje) {
+// izbačen.
+func gledaniSati(sati map[int64]sirovoOcitanje) Prosijano {
 	p := Prosijano{gledani: map[int64]bool{}, rucni: map[int64]bool{}, izbaceni: map[int64]bool{}}
-	automatski := map[int64]sirovoOcitanje{}
 	for sat, x := range sati {
 		p.gledani[sat], p.rucni[sat] = true, x.rucno
+	}
+	return p
+}
+
+// automatskaOcitanja su automatska očitanja iz zadanih sati, po satu.
+func automatskaOcitanja(sati map[int64]sirovoOcitanje) map[int64]sirovoOcitanje {
+	automatski := map[int64]sirovoOcitanje{}
+	for sat, x := range sati {
 		if !x.rucno {
 			automatski[sat] = x
 		}
 	}
-	return p, automatski
+	return automatski
 }
 
 // oznaciIzbacene upiše među izbačene automatske sate iz kojih su pravila

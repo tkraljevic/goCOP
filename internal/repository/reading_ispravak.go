@@ -285,11 +285,8 @@ func (r *ReadingRepository) uredjajUz(ctx context.Context, l letvaStanja, kad ti
 			return 0, time.Time{}, false, err
 		}
 		if d := t.Sub(kad).Abs(); d < najblize {
-			najblize, vrijednost, kada, ima = d, cm, t.UTC(), true
+			najblize, vrijednost, kada, ima = d, l.umjerenje.Umjeri(cm), t.UTC(), true
 		}
-	}
-	if ima {
-		vrijednost = l.umjerenje.Umjeri(vrijednost)
 	}
 	return vrijednost, kada, ima, rows.Err()
 }

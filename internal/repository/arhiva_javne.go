@@ -84,15 +84,22 @@ func upisiJavnu(poTrenutku map[int64]*JavnaVrijednost, kad int64, velicina strin
 func poredaneJavne(poTrenutku map[int64]*JavnaVrijednost) []JavnaVrijednost {
 	out := make([]JavnaVrijednost, 0, len(poTrenutku))
 	for _, jv := range poTrenutku {
-		if jv.Vodostaj == nil {
-			jv.Ispravljeno = nil
-		}
-		if jv.Vodostaj != nil || jv.Protok != nil || jv.Temperatura != nil {
-			out = append(out, *jv)
-		}
+		out = jv.dodajNa(out)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Kad.Before(out[j].Kad) })
 	return out
+}
+
+// dodajNa dodaje vrijednost trenutka na popis. Ispravljeno bez vodostaja ne
+// ide, a trenutak u kojem osim njega nema ničega ispada.
+func (jv *JavnaVrijednost) dodajNa(out []JavnaVrijednost) []JavnaVrijednost {
+	if jv.Vodostaj == nil {
+		jv.Ispravljeno = nil
+	}
+	if jv.Vodostaj == nil && jv.Protok == nil && jv.Temperatura == nil {
+		return out
+	}
+	return append(out, *jv)
 }
 
 // SatiKvara su trenuci u [od, do) u kojima je vodostaj ili protok izvora

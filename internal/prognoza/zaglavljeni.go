@@ -178,10 +178,16 @@ func (o *Osvjezivac) prepoznati(ctx context.Context, letva string, tocke []plato
 	if err == nil {
 		return kvarovi, nil
 	}
+	return slices.DeleteFunc(slices.Clone(kvarovi), func(k plato.Kvar) bool { return k.Oznaka == nil }), greskaKvarova(err)
+}
+
+// greskaKvarova je greška prepoznavača; kad se ručne oznake kvara nisu dale
+// pročitati, i errOznake, po kojoj letva ostaje bez vrijednosti uređaja.
+func greskaKvarova(err error) error {
 	if errors.Is(err, plato.ErrOznake) {
-		err = fmt.Errorf("%w: %w", errOznake, err)
+		return fmt.Errorf("%w: %w", errOznake, err)
 	}
-	return slices.DeleteFunc(slices.Clone(kvarovi), func(k plato.Kvar) bool { return k.Oznaka == nil }), err
+	return err
 }
 
 // cekanjeRucnog je kvar od sata od kojega vrijednosti uređaja čekaju

@@ -480,17 +480,24 @@ const (
 // uređaj, je li to preračunato po umjerenju i za koliko je ispravljeno po
 // ručnom; prazno kad vodostaj nije mijenjan.
 func (r Reading) OpisIspravka(u Umjerenje) string {
-	ispravak := r.IspravakPoRucnom(u)
-	umjereno := u.Ima() && !r.IzArhive && r.LevelCm != nil && r.SirovoCm != nil
-	switch {
-	case umjereno && ispravak == 0:
-		return fmt.Sprintf("uređaj %d cm, preračunato po umjerenju", *r.SirovoCm)
-	case umjereno:
-		return fmt.Sprintf("uređaj %d cm, preračunato po umjerenju i ispravljeno %+d cm po ručnom očitanju", *r.SirovoCm, ispravak)
-	case ispravak == 0:
+	izmjene := r.izmjeneVodostaja(u)
+	if len(izmjene) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("uređaj %d cm, ispravljeno %+d cm po ručnom očitanju", *r.SirovoCm, ispravak)
+	return fmt.Sprintf("uređaj %d cm, %s", *r.SirovoCm, strings.Join(izmjene, " i "))
+}
+
+// izmjeneVodostaja su, riječima, izmjene vrijednosti uređaja do vodostaja
+// očitanja: preračunavanje po umjerenju u i ispravak po ručnom.
+func (r Reading) izmjeneVodostaja(u Umjerenje) []string {
+	var izmjene []string
+	if u.Ima() && !r.IzArhive && r.LevelCm != nil && r.SirovoCm != nil {
+		izmjene = append(izmjene, "preračunato po umjerenju")
+	}
+	if ispravak := r.IspravakPoRucnom(u); ispravak != 0 {
+		izmjene = append(izmjene, fmt.Sprintf("ispravljeno %+d cm po ručnom očitanju", ispravak))
+	}
+	return izmjene
 }
 
 // IspravakPoRucnom je za koliko je preuzeto očitanje ispravljeno po ručnom:
@@ -565,8 +572,9 @@ type StanjeIspravka struct {
 	// preuzeto barem jedno očitanje mjernog uređaja, i vrijednost uređaja uz
 	// njega, preračunata umjerenjem letve (Umjerenje.Umjeri); ImaRucno je
 	// netočno kad jednog od toga nema. Ručno bez preuzetog iza sebe još nije
-	// ispravilo uređaj unatrag, pa se gleda prethodno (Odluke (19. 12. 2026.)). Prethodno se gleda i kad je ručno
-	// iz vremena kvara uređaja (Odluke (23. 12. 2026.)).
+	// ispravilo uređaj unatrag, pa se gleda prethodno (Odluke
+	// (19. 12. 2026.)). Prethodno se gleda i kad je ručno iz vremena kvara
+	// uređaja (Odluke (23. 12. 2026.)).
 	ImaRucno bool
 	RucnoKad time.Time
 	RucnoCm  int
