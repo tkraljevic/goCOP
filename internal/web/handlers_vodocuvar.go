@@ -967,14 +967,10 @@ func (h *VodocuvarHandler) HandleKoordinatePodrucja(w http.ResponseWriter, r *ht
 			if err != nil {
 				greske = append(greske, fmt.Sprintf("%d (%s)", a.ID, mjesto))
 				fmt.Fprintf(zad, "BP %d, %s: %v\n", a.ID, mjesto, err)
+			} else if dodano, err := spremiKoordinatePodrucja(context.Background(), org, a.ID, mjesto, t, zad); err != nil {
+				greske = append(greske, fmt.Sprint(a.ID))
 			} else {
-				a.Latitude, a.Longitude = t.Lat, t.Lon
-				if err := org.SaveArea(context.Background(), &a); err != nil {
-					greske = append(greske, fmt.Sprint(a.ID))
-				} else {
-					n++
-					fmt.Fprintf(zad, "BP %d, %s: %.5f, %.5f (%s)\n", a.ID, mjesto, t.Lat, t.Lon, t.Naziv)
-				}
+				n += dodano
 			}
 			if i < len(bez)-1 {
 				time.Sleep(1100 * time.Millisecond) // OpenStreetMap traži najviše jedan upit u sekundi
@@ -993,6 +989,30 @@ func (h *VodocuvarHandler) HandleKoordinatePodrucja(w http.ResponseWriter, r *ht
 	if err := h.tmplPosao.ExecuteTemplate(w, "posao.html", d); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// spremiKoordinatePodrucja ponovno čita područje iz baze prije upisa kako ne bi
+// vratilo polja promijenjena u međuvremenu; obrisano područje i ono koje je već
+// dobilo koordinate preskače bez greške.
+func spremiKoordinatePodrucja(ctx context.Context, org *repository.OrgRepository, id int, mjesto string, t *weather.Tocka, zad *poslovi.Posao) (int, error) {
+	svjeze, err := org.GetArea(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	if svjeze == nil {
+		fmt.Fprintf(zad, "BP %d: obrisano u međuvremenu, preskočeno\n", id)
+		return 0, nil
+	}
+	if svjeze.ImaKoordinate() {
+		fmt.Fprintf(zad, "BP %d: već ima koordinate, preskočeno\n", id)
+		return 0, nil
+	}
+	svjeze.Latitude, svjeze.Longitude = t.Lat, t.Lon
+	if err := org.SaveArea(ctx, svjeze); err != nil {
+		return 0, err
+	}
+	fmt.Fprintf(zad, "BP %d, %s: %.5f, %.5f (%s)\n", id, mjesto, t.Lat, t.Lon, t.Naziv)
+	return 1, nil
 }
 
 // poMjesecima dijeli listove knjige na mjesece, najnoviji prvo; otvoren je
