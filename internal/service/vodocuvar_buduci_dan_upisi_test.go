@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -83,6 +84,36 @@ func TestUpisIzAktaNajvise30DanaUnaprijed(t *testing.T) {
 	}
 	if l := o.vdListIzBaze(t, pero, zadnji); l == nil || l.Broj != 0 || len(l.Upisi) != 1 {
 		t.Errorf("list 30 dana unaprijed iz akta: %+v", l)
+	}
+}
+
+// Kad se dnevni listovi ne daju pročitati ili raniji nacrt ne može dobiti
+// redni broj, akt nije na listu, a upozorenje imenuje vodočuvara.
+func TestUpisIzAktaKadListNeUspije(t *testing.T) {
+	danas := vdDan(time.March, 10)
+	akt := &models.Akt{Sektor: "P", AreaID: 1, Broj: 3, Godina: danas.Year(), OvjerioID: "01900000-0000-7000-8000-0000000017a2", Ovjerio: "Ana Anić"}
+	for ime, kvar := range map[string]string{
+		"listovi se ne čitaju":          `ALTER TABLE vodocuvarski_listovi RENAME TO listovi_maknuti`,
+		"raniji nacrt ostaje bez broja": `CREATE TRIGGER proba BEFORE UPDATE ON vodocuvarski_listovi BEGIN SELECT RAISE(ABORT, 'baza ne prima upis'); END`,
+	} {
+		t.Run(ime, func(t *testing.T) {
+			o := novaOkolinaVodocuvara(t)
+			ctx := context.Background()
+			o.vdVodocuvarUBazi(t)
+			o.vs.sad = func() time.Time { return danas.Add(9 * time.Hour) }
+			sutra := danas.AddDate(0, 0, 1)
+			if upozorenja := o.vs.UpisiIzAkta(ctx, akt, sutra, "pripremno stanje"); len(upozorenja) != 0 {
+				t.Fatalf("nacrt za sutra: %v", upozorenja)
+			}
+			if _, err := o.baza.Exec(kvar); err != nil {
+				t.Fatal(err)
+			}
+			o.vs.sad = func() time.Time { return sutra.AddDate(0, 0, 1).Add(9 * time.Hour) }
+			upozorenja := o.vs.UpisiIzAkta(ctx, akt, sutra.AddDate(0, 0, 1), "redovna obrana")
+			if len(upozorenja) != 1 || !strings.HasPrefix(upozorenja[0], "Pero Perić: ") {
+				t.Errorf("upozorenja: %q", upozorenja)
+			}
+		})
 	}
 }
 

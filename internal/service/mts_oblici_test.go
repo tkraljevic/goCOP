@@ -416,9 +416,13 @@ func TestMtsUkljucenaPodjelaCitaPrometKaoPrazno(t *testing.T) {
 			moraProci(t, r.s.ZakljuciPopis(r.ctx, r.u, r.prava, p.ID))
 			r.moraStajati(t, "poslije inventure", r.sk, id, map[string]float64{models.OblikPrazno: 60, models.OblikPunjeno: 40})
 
-			// obrazac otvoren prije izmjene šalje zahvat bez oblika
-			r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometOtpis, VrstaID: id, Kolicina: 60})
-			r.moraStajati(t, "otpis bez oblika", r.sk, id, map[string]float64{models.OblikPunjeno: 40})
+			// obrazac otvoren prije izmjene šalje zahvat bez oblika: sada se odbija
+			// s porukom da se odabere oblik, a s odabranim oblikom prolazi
+			if _, err := r.s.Provedi(r.ctx, r.u, r.prava, Zahvat{Vrsta: models.PrometOtpis, SkladisteID: r.sk.ID, VrstaID: id, Kolicina: 60}); err == nil || !strings.Contains(err.Error(), "odaberi oblik") {
+				t.Errorf("otpis bez oblika za sredstvo s oblicima: %v", err)
+			}
+			r.zahvat(t, r.sk, Zahvat{Vrsta: models.PrometOtpis, VrstaID: id, Oblik: models.OblikPrazno, Kolicina: 60})
+			r.moraStajati(t, "otpis praznog", r.sk, id, map[string]float64{models.OblikPunjeno: 40})
 		})
 	}
 }

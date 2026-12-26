@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"html/template"
 	"log"
@@ -26,7 +27,8 @@ type KisaSlivovaFunc func(ctx context.Context) ([]prognoza.StanjeSliva, map[stri
 // SetKisaSlivova uključuje pločicu kiše po slivovima.
 func (s *Server) SetKisaSlivova(f KisaSlivovaFunc) { s.kisaSlivova = f }
 
-// PorastLetve je najveći porast u dnevnoj prognozi
+// PorastLetve je najveći porast letve u prognozi, u nizu kakav pokazuje
+// stranica Prognoze (izvorPorasta)
 type PorastLetve struct {
 	Letva string // oznaka letve u prognozi („aljmas”)
 	Naziv string
@@ -34,7 +36,7 @@ type PorastLetve struct {
 	Dan   int
 	Ima   bool
 	Od    float64   // vodostaj od kojega se porast broji (sat izdanja ili dan 0)
-	Kad   time.Time // kraj dana najvećeg porasta (dnevna u 7 h); nula kad se ne zna
+	Kad   time.Time // sat vrha, a iz dnevne prognoze kraj dana vrha; nula kad se ne zna
 }
 
 // Kada kaže kad je porast najveći: „u ned. 22. 11.”, a bez sata završetka
@@ -61,11 +63,10 @@ type SlivUKisi struct {
 	Oznaka string // riječima
 }
 
-// BezDnevne kaže za koje letve sliva porast nije poznat jer u izdanju nemaju
-// dnevnu prognozu: prazno kad je imaju sve, „dnevne prognoze nema” kad je
-// nema nijedna, inače koje su bez nje. Mohács bez mjerenja: dunavske letve
-// nemaju dnevnu, a dravske je imaju, pa izdanje ima dnevnu prognozu.
-func (s SlivUKisi) BezDnevne() string {
+// BezPrognoze kaže za koje letve sliva porast nije poznat jer ih u izdanju
+// nema: prazno kad su sve u njemu, „prognoze nema” kad nije nijedna, inače
+// koje su bez nje.
+func (s SlivUKisi) BezPrognoze() string {
 	var bez []string
 	for _, l := range s.Letve {
 		if !l.Ima {
@@ -76,9 +77,9 @@ func (s SlivUKisi) BezDnevne() string {
 	case 0:
 		return ""
 	case len(s.Letve):
-		return "dnevne prognoze nema"
+		return "prognoze nema"
 	}
-	return "bez dnevne prognoze: " + strings.Join(bez, ", ")
+	return "bez prognoze: " + strings.Join(bez, ", ")
 }
 
 type kisaSlivovaPodaci struct {
@@ -125,9 +126,11 @@ func (s *Server) podaciKiseSlivova(ctx context.Context) kisaSlivovaPodaci {
 		p.Greska = nedostupnaKisa
 	}
 	nazivSliva, nazivLetve := s.naziviSlivova(ctx), s.naziviLetava(ctx)
-	polazista := s.prognoze.PolazistaZa(izdanjeDnevne(dnevne))
+	p.Izdano = s.izdanjePorasta(ctx, dnevne)
+	izvor := izvorPorasta{izdano: p.Izdano, nizovi: s.prognozeH.nizoviZaslona(ctx, p.Izdano), dnevne: dnevne,
+		polazista: s.prognoze.PolazistaZa(p.Izdano)}
 	for _, st := range stanja {
-		x := slivUKisi(st, nazivSliva[st.Sliv], nazivLetve, dnevne, polazista, &p.Izdano)
+		x := slivUKisi(st, nazivSliva[st.Sliv], nazivLetve, izvor)
 		p.Slivovi = append(p.Slivovi, x)
 		if st.Razina > 0 {
 			p.Upozorenja = append(p.Upozorenja, x)
@@ -187,26 +190,30 @@ func izdanjeDnevne(dnevne map[string][]prognoza.DnevnaIzdana) time.Time {
 	return time.Time{}
 }
 
+// izdanjePorasta je sat izdanja iz kojeg je porast letava: izdanje dnevne
+// prognoze, a kad je u njemu nema, traženo ranije ili zadnje izdanje. Porast
+// tada ide iz satne prognoze, kao na stranici Prognoze.
+func (s *Server) izdanjePorasta(ctx context.Context, dnevne map[string][]prognoza.DnevnaIzdana) time.Time {
+	if t := izdanjeDnevne(dnevne); !t.IsZero() {
+		return t
+	}
+	if sat, ranije := IzdanjeZahtjeva(ctx); ranije {
+		return time.Unix(sat*3600, 0)
+	}
+	t, ima := s.prognoze.ZadnjeIzdano()
+	if !ima {
+		return time.Time{}
+	}
+	return t
+}
+
 // slivUKisi slaže međusliv za pločicu: ime, najveći porast svake letve u
-// dnevnoj prognozi i razinu kiše; izdano dobije sat izdanja prognoze.
-// Porast se broji od vodostaja u satu izdanja (polazista), a bez njega od
-// dana 0, prosjeka zadnja 24 sata.
-func slivUKisi(st prognoza.StanjeSliva, naziv string, nazivLetve map[string]string, dnevne map[string][]prognoza.DnevnaIzdana,
-	polazista map[string]float64, izdano *time.Time) SlivUKisi {
+// prognozi i razinu kiše. Porast se broji od vodostaja u satu izdanja, a bez
+// njega od dana 0 dnevne prognoze, prosjeka zadnja 24 sata.
+func slivUKisi(st prognoza.StanjeSliva, naziv string, nazivLetve map[string]string, izvor izvorPorasta) SlivUKisi {
 	x := SlivUKisi{StanjeSliva: st, Naziv: naziv}
 	for _, l := range st.Letve {
-		pl := PorastLetve{Letva: l, Naziv: nazivLetve[l]}
-		if pl.Naziv == "" {
-			pl.Naziv = l
-		}
-		polaziste, imaPolaziste := polazista[l]
-		pl.Cm, pl.Dan, pl.Ima = najveciPorast(dnevne[l], polaziste, imaPolaziste)
-		pl.Od = polazistePorasta(dnevne[l], polaziste, imaPolaziste)
-		pl.Kad = krajDana(dnevne[l], pl.Dan)
-		if izdano.IsZero() && len(dnevne[l]) > 0 {
-			*izdano = time.Unix(dnevne[l][0].Izdano*3600, 0) // izdanje je isto za sve letve
-		}
-		x.Letve = append(x.Letve, pl)
+		x.Letve = append(x.Letve, izvor.letva(l, cmp.Or(nazivLetve[l], l)))
 	}
 	x.Klasa, x.Oznaka = razineKise[st.Razina][0], razineKise[st.Razina][1]
 	return x
@@ -260,8 +267,11 @@ func najveciPorast(d []prognoza.DnevnaIzdana, polaziste float64, imaPolaziste bo
 			najv, dan = x.Vrijednost-danas, x.Dan
 		}
 	}
-	return math.Round(najv), dan, true
+	return cijeliCm(najv), dan, true
 }
+
+// cijeliCm je porast u cijelim centimetrima
+func cijeliCm(v float64) float64 { return math.Round(v) }
 
 var kisaSlivovaTmpl = template.Must(template.New("kisa").Funcs(template.FuncMap{
 	"mm":  func(v float64) string { return strings.Replace(strconv.FormatFloat(v, 'f', 1, 64), ".", ",", 1) },
@@ -287,7 +297,7 @@ var kisaSlivovaTmpl = template.Must(template.New("kisa").Funcs(template.FuncMap{
     <div class="kisa-brojke">palo 24 h <strong>{{mm .Palo24}} mm</strong> · 72 h <strong>{{mm .Palo72}} mm</strong> · očekuje se 48 h <strong>{{mm .Dolazi48}} mm</strong></div>
     <div class="kisa-letve">{{icon "trending-up"}} Voda će rasti na:
       {{range $i, $l := .Letve}}{{if $i}}, {{end}}<strong>{{$l.Naziv}}</strong>{{if $l.Ima}}{{if ge $l.Cm 5.0}} <span class="kisa-porast">+{{cm $l.Cm}} cm {{$l.Kada}}</span>{{end}}{{end}}{{end}}
-      {{with .BezDnevne}}<span class="reg-card-sub">({{.}})</span>{{end}}
+      {{with .BezPrognoze}}<span class="reg-card-sub">({{.}})</span>{{end}}
     </div>
   </div>
   {{else}}
@@ -316,7 +326,7 @@ var kisaSlivovaTmpl = template.Must(template.New("kisa").Funcs(template.FuncMap{
       </tr>{{end}}
       </tbody>
     </table></div>
-    <p class="reg-card-sub" style="margin:0.4rem 0 0;">mm, srednjak međusliva. Žuto: palo ili se očekuje koliko prosječno padne tri puta godišnje, narančasto jednom godišnje, crveno jednom u pet godina.{{if not .Izdano.IsZero}} Porast vode iz dnevne prognoze izdane {{sat .Izdano}}.{{else}} Porasta vode nema: zadnje izdanje nema dnevne prognoze.{{end}} <a href="/slivovi">Slivovi</a> · <a href="/prognoze">Prognoze</a></p>
+    <p class="reg-card-sub" style="margin:0.4rem 0 0;">mm, srednjak međusliva. Žuto: palo ili se očekuje koliko prosječno padne tri puta godišnje, narančasto jednom godišnje, crveno jednom u pet godina.{{if not .Izdano.IsZero}} Porast vode iz prognoze izdane {{sat .Izdano}}.{{else}} Porasta vode nema: nijedna prognoza još nije izdana.{{end}} <a href="/slivovi">Slivovi</a> · <a href="/prognoze">Prognoze</a></p>
   </details>
   {{end}}
 </div>

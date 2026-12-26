@@ -12,10 +12,12 @@
   </div>
 </div>
 
-
-<form class="form-page upis-dijalog" method="POST" action="{{if .IsEdit}}/readings/update{{else}}/readings/create{{end}}">
+{{/* Upisano pripada očitanju ili letvi, a ne putu kojim je obrazac otvoren
+     (back) ni vremenu koje se spremanjem promijeni (measured_at_utc). */}}
+<form class="form-page upis-dijalog" method="POST" action="{{if .IsEdit}}/readings/update{{else}}/readings/create{{end}}" data-zadrzi-upisano data-zapis="{{if .IsEdit}}ocitanje {{.Reading.ID}}{{else}}novo ocitanje {{.Reading.StationID}} {{.Reading.StructureID}}{{end}}"{{if not .IsEdit}} data-novi-zapis{{end}}>
   {{if .IsEdit}}<input type="hidden" name="id" value="{{.Reading.ID}}">
-  <input type="hidden" name="measured_at_utc" value="{{.IzvornoUTC}}">{{end}}
+  <input type="hidden" name="measured_at_utc" value="{{.IzvornoUTC}}">
+  {{else}}<input type="hidden" name="oznaka_obrasca" value="{{.OznakaObrasca.Vrijednost}}" data-zadrzi{{with .OznakaObrasca.Potrosena}} data-potroseno="{{.}}"{{end}}>{{end}}
   <input type="hidden" name="station_id" value="{{.Reading.StationID}}">
   <input type="hidden" name="structure_id" value="{{.Reading.StructureID}}">
   <input type="hidden" name="back" value="{{.BackURL}}">
@@ -56,7 +58,7 @@
     <div class="form-group">
       <label class="form-label" for="oborina_mm">Oborina (mm)</label>
       <input type="text" inputmode="decimal" id="oborina_mm" name="oborina_mm" class="form-control level-input"
-             value="{{if .Reading.RainMm}}{{brojHRf (deref .Reading.RainMm) 1}}{{end}}" placeholder="npr. 12,4">
+             value="{{unosD .Reading.RainMm -1}}" placeholder="npr. 12,4">
       <div class="form-help">{{with .Kisomjer}}Kišomjer {{.Naziv}}. {{end}}Kiša od jutra prethodnog dana do ovog očitanja; upisuje se pod prethodni dan.</div>
     </div>
     {{end}}
@@ -148,7 +150,7 @@
         <div class="unos-predznak">
         <button type="button" class="btn btn-secondary predznak-gumb" data-predznak-za="temp_c" aria-label="Promijeni predznak (plus ili minus)" title="Plus ili minus">±</button>
         <input type="text" inputmode="decimal" id="temp_c" name="temp_c" class="form-control level-input"
-               value="{{if .Reading.TempC}}{{brojHRf (deref .Reading.TempC) 1}}{{end}}" placeholder="npr. 12,5">
+               value="{{unosD .Reading.TempC -1}}" placeholder="npr. 12,5">
         </div>
         <div class="form-help">Očitana na letvi ili termometrom u vodi; jedna decimala je dovoljna.</div>
       </div>
@@ -164,7 +166,7 @@
       <div class="form-group">
         <label class="form-label" for="flow_m3s">Izmjereni protok (m³/s)</label>
         <input type="text" inputmode="decimal" id="flow_m3s" name="flow_m3s" class="form-control level-input"
-               value="{{if .Reading.FlowM3s}}{{brojHRf (deref .Reading.FlowM3s) 1}}{{end}}" placeholder="npr. 1250">
+               value="{{unosD .Reading.FlowM3s -1}}" placeholder="npr. 1250">
         <div class="form-help">Iz hidrometrijskog mjerenja. {{if .ImaKrivulju}}Procjena iz HQ krivulje računa se sama uz svaki vodostaj{{if .ProtokIzKrivulje}}; za zadnje očitanje daje <strong>{{.ProtokIzKrivulje}} m³/s</strong>{{if .ProtokIzvan}}, uz upozorenje da je vodostaj izvan raspona krivulje{{end}}{{end}}.{{else}}Ova letva nema krivulju protoka, pa se protok zna samo kad se izmjeri.{{end}}</div>
       </div>
       <div class="form-group">
@@ -187,7 +189,7 @@
     <div class="form-group">
       <label class="form-label" for="measured_at">Vrijeme očitanja</label>
       <input type="datetime-local" id="measured_at" name="measured_at" class="form-control" value="{{.LocalValue}}"
-             {{if not .IsEdit}}data-zadano="{{.LocalValue}}" {{end}}required>
+             {{if .IsEdit}}data-usporedi{{else}}data-zadano="{{.LocalValue}}"{{end}} required>
       {{if not .IsEdit}}<div class="form-help">Zadano je sad; promijeni kad upisuješ naknadno.</div>{{end}}
     </div>
     {{if .IsField}}
@@ -240,10 +242,14 @@
     };
     gumbi.forEach((g) => g.addEventListener('click', () => otvori(g, true)));
     document.addEventListener('input', oznaci);
-    oznaci();
-    // pri uređivanju otvori karticu koja jedina ima vrijednost
-    const otvorene = Array.from(gumbi).filter(ima);
-    otvori(otvorene.length === 1 ? otvorene[0] : gumbi[0], false);
+    // pri uređivanju i kad se vrati nespremljeno otvori karticu koja jedina ima vrijednost
+    const pokazi = () => {
+      oznaci();
+      const otvorene = Array.from(gumbi).filter(ima);
+      otvori(otvorene.length === 1 ? otvorene[0] : gumbi[0], false);
+    };
+    pokazi();
+    gumbi[0].closest('form').addEventListener('upisano-vraceno', pokazi);
   })();
   </script>
 
@@ -261,7 +267,19 @@
     const obrazac = polje && polje.form;
     if (!obrazac || polje.dataset.zadano === undefined) { return; }
     let dirano = false;
-    polje.addEventListener('input', function () { dirano = true; });
+    polje.addEventListener('input', function () { dirano = true; delete polje.dataset.programsko; });
+    // Vraćeno upisano nosi vrijeme kad je poslano. Osvježeno bi bilo drugo
+    // očitanje, a program je prvo možda već upisao.
+    obrazac.addEventListener('upisano-vraceno', function () { dirano = true; });
+    // „Natrag” poslije spremljenog vrati i vrijeme s kojim je očitanje poslano.
+    // Čim se tada nešto promijeni, to je novo očitanje: vrijeme koje je upisao
+    // program (data-programsko, app.js) opet je sadašnje, a ono koje je osoba
+    // sama upisala ostaje.
+    obrazac.addEventListener('poslano-promijenjeno', function (e) {
+      if (polje.dataset.programsko === undefined || polje.value !== e.detail.polja.measured_at) { return; }
+      polje.dataset.zadano = polje.value = sada();
+      dirano = false;
+    });
     function sada() {
       const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
       return d.toISOString().slice(0, 16);
@@ -269,6 +287,8 @@
     obrazac.addEventListener('submit', function (e) {
       if (!dirano && polje.value === polje.dataset.zadano) {
         polje.value = sada();   // stajao otvoren; vrijedi trenutak slanja
+        polje.dataset.programsko = '';
+        dirano = true;          // i ostaje isti kad se isto očitanje šalje ponovno
         return;
       }
       const razlika = (Date.now() - new Date(polje.value).getTime()) / 60000;

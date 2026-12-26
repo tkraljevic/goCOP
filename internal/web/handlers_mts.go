@@ -126,6 +126,8 @@ type MtsPageData struct {
 	VratiUpisano bool
 	Upisano      map[string]string
 	Neispravno   map[string]bool
+	// OznakaObrasca je jednokratna oznaka obrasca zahvata (oznaka_obrasca.go)
+	OznakaObrasca OznakaObrasca
 	// OznakeRedaka (ključ "vrsta:oblik") uz redak nacrta inventure kažu što
 	// još treba prebrojati (sredstva_inventura_oblici.go)
 	OznakeRedaka map[string]string
@@ -451,6 +453,7 @@ func (h *MtsHandler) ShowPrometForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.popuniObrazacPrometa(r, &data, sk)
+	data.OznakaObrasca = novaOznakaObrasca(r)
 	data.Zahvat = zahvatIzAdrese(r.URL.Query(), sk.ID)
 	h.render(w, "promet_form.html", data)
 }
@@ -496,21 +499,18 @@ func (h *MtsHandler) HandleSavePromet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	f := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
 	u := noviUpisaniBrojevi(r)
-	z := service.Zahvat{Vrsta: f("vrsta"), SkladisteID: id, VrstaID: f("sredstvo"), Oblik: f("oblik"), UOblik: f("u_oblik"),
-		NaSkladisteID: f("na_skladiste"), SectionCode: f("dionica"), StructureID: f("objekt"), Mjesto: f("mjesto"), JournalID: f("obrana"),
-		Nalozio: f("nalozio"), Preuzeo: f("preuzeo"), Dokument: f("dokument"), Napomena: f("napomena")}
-	z.AreaID, _ = strconv.Atoi(f("podrucje"))
-	if t, err := time.ParseInLocation("2006-01-02", f("datum"), models.Zagreb); err == nil {
-		z.Datum = t
-	}
+	z := zahvatIzObrasca(r, id)
 	if krivo := h.kolicineZahvata(r, u, &z); krivo != "" {
 		h.ponoviObrazacZahvata(w, r, data, z, u, krivo)
 		return
 	}
-	redci, err := h.svc().Provedi(r.Context(), data.CurrentUser, data.Permissions, z)
+	z.Oznaka = oznakaIzObrasca(r)
+	redci, vec, err := h.svc().ProvediJednom(r.Context(), data.CurrentUser, data.Permissions, z)
 	if err != nil {
+		if errors.Is(err, service.ErrObrazacVecUpisan) {
+			data.OznakaObrasca = novaOznakaObrasca(r)
+		}
 		h.ponoviObrazacZahvata(w, r, data, z, u, err.Error())
 		return
 	}
@@ -518,20 +518,44 @@ func (h *MtsHandler) HandleSavePromet(w http.ResponseWriter, r *http.Request) {
 	if len(redci) > 0 && redci[0].Jedinica != "" {
 		poruka += " " + redci[0].Jedinica
 	}
+	poruka += upisanoIliVec(vec)
 	upozorenje := upozorenjeInventure(z.Datum, h.zakljucenaInventura(r, id))
 	veza := ""
 	if len(redci) > 0 {
 		veza = redci[0].VezaID
 	}
 	if r.FormValue("jos") == "1" {
-		redirectWith(w, r, "/sredstva/skladista/"+id+"/promet/novo?vrsta="+z.Vrsta+"&potvrda="+veza, "success", poruka+" je upisano; sljedeći zahvat."+upozorenje)
+		redirectWith(w, r, "/sredstva/skladista/"+id+"/promet/novo?vrsta="+z.Vrsta+"&potvrda="+veza, "success", poruka+"; sljedeći zahvat."+upozorenje)
 		return
 	}
-	redirectWith(w, r, "/sredstva/skladista/"+id+"?potvrda="+veza, "success", poruka+" je upisano."+upozorenje)
+	redirectWith(w, r, "/sredstva/skladista/"+id+"?potvrda="+veza, "success", poruka+"."+upozorenje)
 }
 
-// kolicineZahvata čita količinu i oštećeno, a vraća poruku kad se neko ne
-// prima. Oba se polja čitaju uvijek: obrazac se vraća s oba upisana.
+// zahvatIzObrasca čita polja zahvata iz obrasca; polja prijenosa te mjesta i
+// obrane čitaju se samo za vrste zahvata kojima trebaju.
+func zahvatIzObrasca(r *http.Request, skladisteID string) service.Zahvat {
+	f := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
+	z := service.Zahvat{
+		Vrsta: f("vrsta"), SkladisteID: skladisteID, VrstaID: f("sredstvo"), Oblik: f("oblik"), UOblik: f("u_oblik"),
+		Nalozio: f("nalozio"), Preuzeo: f("preuzeo"), Dokument: f("dokument"), Napomena: f("napomena"),
+	}
+	if z.Vrsta == models.PrometPrijenos {
+		z.NaSkladisteID = f("na_skladiste")
+	}
+	if service.ZahvatImaTeren(z.Vrsta) {
+		if areaID, err := strconv.Atoi(f("podrucje")); err == nil {
+			z.AreaID = areaID
+		}
+		z.SectionCode, z.StructureID, z.Mjesto, z.JournalID = f("dionica"), f("objekt"), f("mjesto"), f("obrana")
+	}
+	if t, err := time.ParseInLocation("2006-01-02", f("datum"), models.Zagreb); err == nil {
+		z.Datum = t
+	}
+	return z
+}
+
+// kolicineZahvata čita količinu i oštećeno (samo za pražnjenje), a vraća
+// poruku kad se neko ne prima.
 func (h *MtsHandler) kolicineZahvata(r *http.Request, u *upisaniBrojevi, z *service.Zahvat) string {
 	jedinica := h.jedinicaVrste(r.Context(), z.VrstaID)
 	naTerenu := jedinica
@@ -543,7 +567,7 @@ func (h *MtsHandler) kolicineZahvata(r *http.Request, u *upisaniBrojevi, z *serv
 	if z.Kolicina = k; krivo != "" {
 		poruke = append(poruke, krivo)
 	}
-	if u.tekst("osteceno") != "" {
+	if z.Vrsta == models.PrometPraznjenje && u.tekst("osteceno") != "" {
 		if z.Osteceno, krivo = u.kolicina("osteceno", "Od toga oštećeno", jedinica, "3 ili ostavi prazno"); krivo != "" {
 			poruke = append(poruke, krivo)
 		}
@@ -586,6 +610,9 @@ func (h *MtsHandler) ponoviObrazacZahvata(w http.ResponseWriter, r *http.Request
 		return
 	}
 	h.popuniObrazacPrometa(r, &data, sk)
+	if data.OznakaObrasca.Vrijednost == "" { // ništa nije upisano, pa vrijedi ista
+		data.OznakaObrasca = zadrzanaOznakaObrasca(r)
+	}
 	data.Zahvat = z
 	data.vratiUpisano(u, poruka)
 	h.render(w, "promet_form.html", data)
@@ -735,11 +762,21 @@ func (h *MtsHandler) ShowPopisNovo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p.ID != "" {
-		http.Redirect(w, r, "/sredstva/popisi/"+p.ID, http.StatusSeeOther)
+		http.Redirect(w, r, adresaPostojecePopisa(p, r.URL.Query().Get("uredi") == "1"), http.StatusSeeOther)
 		return
 	}
 	data.Popis = p
 	h.render(w, "popis_form.html", data)
+}
+
+// adresaPostojecePopisa je stranica već spremljene inventure; uz uredi se nacrt
+// otvara za upis, jer se ondje vraća ono što prije nije spremljeno. Zaključena
+// ondje kaže da se više ne može mijenjati (ShowPopisUredi).
+func adresaPostojecePopisa(p *models.Popis, uredi bool) string {
+	if uredi {
+		return "/sredstva/popisi/" + p.ID + "/uredi"
+	}
+	return "/sredstva/popisi/" + p.ID
 }
 
 func (h *MtsHandler) ucitajPopis(w http.ResponseWriter, r *http.Request, data *MtsPageData) (*models.Popis, bool) {
@@ -773,15 +810,23 @@ func (h *MtsHandler) ShowPopis(w http.ResponseWriter, r *http.Request) {
 	h.render(w, "popis.html", data)
 }
 
-// ShowPopisUredi prikazuje obrazac nezaključenog popisa
+// ShowPopisUredi prikazuje obrazac nezaključenog popisa. Zaključen se na istoj
+// adresi pokaže kao dokument: ondje se ponudi i upisano koje nije spremljeno
+// (javiSacuvano u app.js), da se može prepisati.
 func (h *MtsHandler) ShowPopisUredi(w http.ResponseWriter, r *http.Request) {
 	data := h.pageData(r)
 	p, ok := h.ucitajPopis(w, r, &data)
 	if !ok {
 		return
 	}
-	if !data.SmijePisati || p.Zakljucen() {
-		http.Error(w, "Zaključena inventura se ne mijenja", http.StatusForbidden)
+	if p.Zakljucen() {
+		data.ErrorMessage = "Ova inventura je zaključena, pa se više ne može mijenjati."
+		w.WriteHeader(http.StatusForbidden)
+		h.render(w, "popis.html", data)
+		return
+	}
+	if !data.SmijePisati {
+		http.Error(w, "Inventuru vodi uprava branjenog područja ili sektora", http.StatusForbidden)
 		return
 	}
 	data.IsEdit = true

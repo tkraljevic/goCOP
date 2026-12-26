@@ -1884,7 +1884,7 @@ func (s *Server) provjeriSesiju(w http.ResponseWriter, r *http.Request, sessionI
 		return nil
 	case err != nil || view.User == nil:
 		obrisiNevaljanuSesiju(w, r, err)
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		naPrijavu(w, r)
 		return nil
 	}
 	return view
@@ -1911,13 +1911,13 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(imeKolacicaSesije)
 		if err != nil {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			naPrijavu(w, r)
 			return
 		}
 
 		sessionID, err := uuid.Parse(cookie.Value)
 		if err != nil {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			naPrijavu(w, r)
 			return
 		}
 
@@ -1970,7 +1970,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(uzOdgovorSlanja(w, r), r)
 	})
 }
 

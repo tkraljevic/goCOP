@@ -217,19 +217,12 @@ func TestCitanjeIzMape(t *testing.T) {
 	if _, err := src.Items(ctx, "pokvarena"); err == nil || !strings.HasPrefix(err.Error(), "pokvarena:") {
 		t.Errorf("nečitljiva zbirka: %v", err)
 	}
-
-	var redci []struct {
-		ID string `json:"id"`
+	// datoteka koja postoji, a ne da se pročitati
+	if err := os.Mkdir(filepath.Join(mapa, "mapa.json"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	if err := fetchInto(ctx, src, "directus_users", &redci); err != nil || len(redci) != 1 || redci[0].ID != "u1" {
-		t.Errorf("fetchInto: %+v, %v", redci, err)
-	}
-	if err := fetchInto(ctx, src, "nema", &redci); err == nil {
-		t.Error("fetchInto bez zbirke je prošao")
-	}
-	var krivTip []int
-	if err := fetchInto(ctx, src, "directus_users", &krivTip); err == nil {
-		t.Error("fetchInto u krivi tip je prošao")
+	if _, err := src.Items(ctx, "mapa"); err == nil || strings.Contains(err.Error(), "nema datoteke") {
+		t.Errorf("mapa umjesto datoteke: %v", err)
 	}
 }
 
@@ -297,21 +290,21 @@ func TestSazeciIzvjesca(t *testing.T) {
 	r := Report{Fetched: 10, Inserted: 6, Skipped: 2, IzvanRaspona: 3, Odbaceno: 1,
 		NewStations: []string{"batina", "kopacevo"}, NoviObjekti: []string{"bp16-cs-draz"},
 		DopunjeneVeze: []string{"a", "b"}, Unmapped: map[string]int{"Kanal Probni": 4}}
-	ocekivano := "pročitano 10, upisano 6, već postojalo 2, nije upisano zbog raspona 1 (vrijednosti izvan raspona 3)" +
-		", nove postaje: batina, kopacevo, novih objekata 1, objekata s dopunjenim letvama 2, preskočeno bez veze: Kanal Probni (4)"
+	ocekivano := "pročitano 10, upisano 6, već postojalo 2, nije upisano zbog raspona: vrijednosti 3, cijelih zapisa 1" +
+		", nove postaje: batina, kopacevo, novih objekata 1, objekata s dopunjenim letvama 2, preskočeno bez veze: Kanal Probni: 4"
 	if got := r.Summary(); got != ocekivano {
 		t.Errorf("sažetak uvoza:\n%s", got)
 	}
 
 	o := ObilasciReport{Ukupno: 5, Upisano: 3, Postoje: 1, Preskoceno: 1, BezKorisnika: 2, Listova: 4,
 		SOdgovorom: 2, BezOdgovora: 1, Slika: 7, SObuhvatom: 1, VrijemeIzEvidencije: 2, VrijemeIzArhive: 1}
-	if got := o.Summary(); got != "5 obilazaka: 3 upisano, 1 već postoji, 1 preskočeno, 2 bez poznatog vodočuvara; "+
+	if got := o.Summary(); got != "5 obilazaka: 3 upisano, 1 već postoji, 1 još u planu, 2 preskočeno zbog osobe; "+
 		"4 listova, 2 s odgovorom, 1 bez odgovora, 7 fotografija, 1 s ucrtanim obuhvatom; vrijeme: 2 iz evidencije, 1 iz arhive" {
 		t.Errorf("sažetak obilazaka:\n%s", got)
 	}
 
 	p := PrijaveReport{Ukupno: 4, Upisano: 2, Postoje: 1, BezKorisnika: 1, BezPodrucja: 0, Slika: 3, Skenova: 1, Nacrta: 2}
-	if got := p.Summary(); got != "4 obavijesti: 2 upisano, 1 već postoji, 1 bez poznatog vodočuvara, 0 bez područja; 3 slika, 1 skenova, 2 nacrta" {
+	if got := p.Summary(); got != "4 obavijesti: 2 upisano, 1 već postoji, 1 preskočeno zbog osobe, 0 bez područja; 3 slika, 1 skenova, 2 nacrta" {
 		t.Errorf("sažetak prijava:\n%s", got)
 	}
 

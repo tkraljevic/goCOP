@@ -605,6 +605,9 @@
       i na kojoj će letvi porasti voda prema prognozi. Gleda se i kiša koja tek dolazi, pa se
       upozorenje može pojaviti dan-dva prije nego kiša padne. Bez jače kiše kartica kaže „Nema
       jače kiše.”</p>
+    <p>Kad prag prijeđe već kiša zadnja 24 sata, traka pokazuje samo nju i ispod trake to piše.
+      Kad kiša padne ispod praga po kojem je dobila oznaku, oznaka ostaje još najviše 6 sati, da
+      se ne mijenja iz sata u sat. Redak tada kaže da je kiša sad ispod tog praga.</p>
     <p>Boja gleda kišu do 48 sati unaprijed. Kad bi kiša sljedećih 72 sata prešla viši prag nego
       što kaže boja, kartica to piše u retku, npr. „U sljedeća 72 h dolazi 70 mm, više nego što
       ondje prosječno padne tri puta godišnje.” Takav redak dobije i međusliv bez boje: rub mu je
@@ -1612,6 +1615,8 @@
         ili ispravak koji stigne poslije;</li>
       <li>kad je kriva samo temperatura ili protok, otpada samo ta vrijednost, a vodostaj ostaje.</li>
     </ul>
+    <p>Iz evidencije BP16 krivi vodostaj ne odbacuje cijeli zapis. Drugi vodostaj, stanje, zapornica i
+      sati rada agregata se upišu, a u napomeni piše što nije upisano.</p>
     <p>Očitanje kojem ništa ne ostane ne upisuje se. Očitanje upisano bez odbačene vrijednosti
       preuzimanje i uvoz poslije ne dopunjuju.</p>
     <p>Stranica letve pokazuje samo broj i zadnju odbačenu vrijednost, s danom i satom, npr.
@@ -3006,7 +3011,8 @@
     <p>Uprava sektora od izvješća dionica i zapisa dnevnika COP-a slaže izvješće sektora. Predaje
       ga Glavnom centru obrane od poplava (Glavni COP), a rok je 10:00.</p>
     <p>Stadij se prekida gumbom <em>Prekini</em> na ovjerenom aktu. Prekid je novi akt o prekidu,
-      koji se ovjerava kao i uspostava.</p>
+      koji se ovjerava kao i uspostava. U obrascu su označene samo dionice na kojima akt još traje.
+      Ako je akt u međuvremenu prekinut, obrazac kaže kojim aktom i ne označi nijednu dionicu.</p>
     <p>Na završetku obrane radi se ovim redom:</p>
     <ol>
       <li>Predaju se aktivna dežurstva.</li>
@@ -3070,8 +3076,8 @@
     <p>Uz zapis stoje vrsta zapisa i branjeno područje, na primjer <em>BP 34</em>. Ispod onoga tko
       je javio piše tko je zapis upisao.</p>
     <p><strong>Pogrešan zapis.</strong> Zapis se ne prepisuje i ne briše, nego se poništava uz
-      razlog. Poništen zapis ostaje vidljiv u dnevniku. Tko piše samo za svoje područje, poništava
-      samo svoje zapise.</p>
+      razlog. Poništen zapis ostaje vidljiv u dnevniku i ne poništava se ponovno. Tko piše samo za
+      svoje područje, poništava samo svoje zapise.</p>
     <p><strong>Prijepis.</strong> Prijepis iz stare evidencije može se ispraviti dok je označen kao
       prijepis.</p>
 
@@ -3600,6 +3606,21 @@
       današnji list, uz napomenu od kada akt vrijedi.</p>
     <p>Prijava s terena za takav dan upisuje se na današnji list, uz dan događaja.</p>
 
+    <h4 id="vodocuvar-bez-signala">Kad pri spremanju nema signala</h4>
+    <p>Kad pritisneš <em>Spremi</em>, a mobitel nema signala, preglednik pokaže da se stranica ne
+      može otvoriti. Karticu nemoj zatvoriti, jer je ono što si upisao sačuvano u njoj.</p>
+    <p>Kad se signal vrati, ponovno otvori program. Na vrhu piše koji obrazac možda nije spremljen i
+      kad je poslan. Pritisni <em>Otvori obrazac</em>: upisano je opet u poljima. Provjeri ga i
+      spremi. Ako ti više ne treba, pritisni <em>Odbaci upisano</em>.</p>
+    <p>Isto vrijedi za očitanje, prijavu s terena, zahvat u skladištu i inventuru. Fotografije se ne mogu vratiti: uz polje za
+      fotografije piše koliko ih je bilo, pa ih dodaj ponovno ako nisu spremljene.</p>
+    <p>Slobodno ponovno pritisni gumb i kad nisi siguran je li očitanje, prijava ili zahvat već upisan. Program isti obrazac
+      upiše samo jednom i kaže da je već upisan. Kad si u međuvremenu nešto promijenio, pita te je li to nov upis.</p>
+    <p>Na slaboj mreži fotografije se šalju i nekoliko minuta. Dok piše da se još šalju, pričekaj. Ako želiš
+      odustati i pokušati ponovno, pritisni <em>Prekini slanje</em>.</p>
+    <p>Ako je netko u međuvremenu na istom mjestu spremio drugi tekst, stranica ga pokaže uz tvoj,
+      da ga ne prepišeš.</p>
+
     <h4 id="vodocuvar-preneseni">List prenesen iz ranije evidencije</h4>
     <p>Dio dnevnih listova vodočuvara prenesen je iz ranije evidencije, npr. iz BP16. Listovi
       preneseni iz ranije evidencije nikad ne dobivaju redni broj.</p>
@@ -3805,15 +3826,19 @@
       vrijedi. Primatelje program slaže sam iz registara, a označavaju se tek pri slanju.</p>
     <p>Tekst nacrta smije se ispraviti. Za drugu letvu, druge dionice ili drugo „Vrijedi od” treba
       novi nacrt. Nakon ovjere akt dobiva oznaku, izvornik i trag slanja. Akt o prekidu povezuje se
-      s aktom koji stavlja izvan snage.</p>
+      s aktom koji stavlja izvan snage. Kad su dionice ušle u obranu s više akata, prekid navodi
+      sve, i one koji su doneseni po drugoj letvi iste dionice. Ako se poslije sastavljanja nacrta promijeni koje akte prekid stavlja izvan snage, nacrt
+      se ne može ovjeriti: poruka kaže što se promijenilo i treba novi nacrt prekida.</p>
     <p>Na popisu akata sektor i stanje biraju se čipovima. Čipovi stanja su: svi, čeka ovjeru i
       ovjereni. Uz čipove stanja je polje <em>Traži</em>. <em>Ostali filtri</em> su područje,
       stadij, radnja i godina, i mogu se sklopiti.</p>
     <p>Akt o prekidu i poništen akt na popisu su tiši od ostalih. PDF akta otvara se na stranici
       akta.</p>
-    <p>Ovjeren akt o uspostavi koji još nije prekinut ima gumb <em>Prekini</em>, na svojoj stranici i
-      na popisu. Gumb otvara obrazac prekida s istom letvom i stadijem, vezan na taj akt, pa ne treba
-      ići na letvu. Gumb vidi samo onaj tko smije sastaviti nacrt prekida.</p>
+    <p>Ovjeren akt o uspostavi koji još vrijedi barem za jednu dionicu ima gumb <em>Prekini</em>, na
+      svojoj stranici i na popisu. Gumb otvara obrazac prekida s istom letvom i stadijem, vezan na
+      taj akt, pa ne treba ići na letvu. Označene su dionice za koje akt još vrijedi. Ako prekidaš
+      samo neke, za ostale akt vrijedi i dalje. Gumb vidi samo onaj tko smije sastaviti nacrt
+      prekida.</p>
     <p><strong>Popis na mobitelu.</strong> Sektor se bira iz izbornika. <em>Ostali filtri</em> su
       sklopljeni dok nijedan nije izabran.</p>
 
@@ -3851,6 +3876,8 @@
       označene dijelove, svaki u svom retku. Obrana se i dalje proglašava za cijelu dionicu, pa se
       stanje obrane, primatelji i e-pošta ne mijenjaju. Dionica bez ijednog označenog dijela vraća
       obrazac s porukom.</p>
+    <p><strong>Vraćen obrazac.</strong> Kad program nacrt ne može sastaviti, obrazac se vrati s
+      porukom što treba ispraviti, a sve upisano ostane u njemu.</p>
 
     <h4 id="akti-ocitanje">Očitanje i „Vrijedi od”</h4>
     <p>Tko sastavlja nacrt, u obrascu <em>Novi akt</em> bira očitanje letve na koje se akt poziva.
@@ -3894,7 +3921,7 @@
       ne proglašava: nacrt dopuniš i daš na ovjeru.</p>
     <p>Ponudu vidi samo onaj tko po toj letvi sastavlja nacrte akata. Opažanje vrijedi dva dana,
       a kasnije upisano „nema leda” ga gasi. Ponuda nestaje čim je sastavljen akt tog ili višeg
-      stadija.</p>
+      stadija, i nema je dok obrana od leda po tom aktu traje na barem jednoj dionici.</p>
     <p><strong>Led na Dunavu.</strong> Od Dunaföldvára do Vukovara led na Dunavu lomi se zajedno
       s Mađarskom, a mađarski ledolomci rade i nizvodno od granice. Kako rade ledolomci, kad se
       led smije minirati i tko o čemu odlučuje, piše u <a href="/propisi/pravilnik-za-obranu-od-leda-na-sektoru-r-dunava-od-zajednickog-interesa-od-dunaf">Pravilniku za
@@ -4260,6 +4287,9 @@
       knjiži i dokument se više ne mijenja. Ako se poslije spremanja nacrta promijeni knjižno
       stanje nekog retka, inventuru možeš zaključiti tek kad klikneš <em>Uredi</em>, taj redak
       ponovno prebrojiš i spremiš nacrt.</p>
+    <p>Brojanje zna potrajati, pa povremeno pritisni <em>Spremi nacrt</em>. Ako te program u
+      međuvremenu odjavi ili nestane signala, upisano se poslije vrati u obrazac. Redak kojem se
+      knjižno stanje dotad promijenilo označen je i treba ga ponovno prebrojati.</p>
     <p>Ako istu inventuru dvije osobe zaključe na dva računala koja još nisu razmijenila podatke,
       vrijedi ona zaključena kasnije. Prebrojano i napomene iz ranije više se ne vide, zato se
       prije zaključenja dogovorite tko je zaključuje. To vrijedi samo kad je nacrt inventure već bio
@@ -4482,7 +4512,8 @@
       COP-a u međuvremenu zaključen, poništenje ide u ostale dnevnike, a stranica akta javi da u
       dnevnik COP-a nije upisano.</p>
     <p>Na stranici poništenog akta, u kartici Poništenje, gumb <em>Novi akt</em> otvara obrazac s
-      istom letvom, radnjom i stadijem. U napomeni već piše koji akt novi akt zamjenjuje.</p>
+      istom letvom, radnjom i stadijem. Označene su iste dionice i isti njihovi dijelovi kao na
+      poništenom aktu. U napomeni već piše koji akt novi akt zamjenjuje.</p>
     <p><strong>Samo najkasniji akt.</strong> Poništava se najkasniji akt dionice.</p>
 
     <h3 id="potpisi-sken-zig">Sken potpisa i žig centra</h3>

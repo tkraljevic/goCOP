@@ -152,7 +152,7 @@ func TestTemperaturaIProtokKrozRute(t *testing.T) {
 	// (skripta), a obrazac nosi vrijednost
 	samoTemp, _ := readingRepo.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), Limit: 1})
 	mux.HandleFunc("GET /readings/edit/{id}", h.ShowForm)
-	mora(zovi(http.MethodGet, "/readings/edit/"+samoTemp[0].ID.String(), nil), "uređivanje", `value="8,0"`)
+	mora(zovi(http.MethodGet, "/readings/edit/"+samoTemp[0].ID.String(), nil), "uređivanje", `value="8"`)
 
 	// temperatura ispod nule (gumb ± dodaje minus ispred upisanog)
 	w = zovi(http.MethodPost, "/readings/create", url.Values{"station_id": {st.ID.String()}, "temp_c": {"-0,4"}, "measured_at": {jucer + "T11:00"}})

@@ -50,7 +50,7 @@ import (
 
 // verzijaPrograma je izdanje goCOP-a. Alfa traje dok se ne zaokruže
 // funkcionalnosti koje program treba imati; mijenja se pri izdavanju.
-const verzijaPrograma = "0.0.94-alfa"
+const verzijaPrograma = "0.0.95-alfa"
 
 // version se može zadati pri prevođenju (-ldflags "-X main.version=…");
 // prazno znači verzijaPrograma, s oznakom commita iz kojega je prevedeno.
@@ -599,8 +599,8 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// baza pokrenuta s drugim imenom protokola mreže od onog pod kojim je
 	// ušla u mrežu. Provjera samo čita bazu, prije nego što se išta zapiše.
 	// Pod Postavom odbijeni čvor čeka da ga ona zaustavi, da ga ne zamijeni
-	// prethodnim izdanjem.
-	if err := provjeriPokretanje(cfg, cfgFrom, z.noviKljucCvora); err != nil {
+	// prethodnim izdanjem. Uvoz iz BP16 prije toga provjeri smije li krenuti.
+	if err := provjeriPokretanjeIliUvoz(z, cfg, cfgFrom); err != nil {
 		return odbijPokretanje(ctx, z.podPostavom, cfg.Addr, err, ulaz)
 	}
 
@@ -835,12 +835,13 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// Uvoz iz Directusa je zaseban način rada: uveze i završi (privremeno,
 	// uvoz_bp16.go)
 	if z.trazenUvozBP16() {
-		return uveziBP16(z, ovisnostiUvozaBP16{
+		return uveziBP16(ctx, z, ovisnostiUvozaBP16{
 			baza: database, knjiga: recorder, cvor: node,
 			dnevnici: journalRepo, odrzavanje: maintenanceRepo, organizacija: orgRepo,
 			ocitanja: readingRepo, postaje: stationRepo, objekti: structureRepo,
 			korisnici: userRepo, djelatnici: userService, vode: watercourseRepo,
 			karta: web.KartaPostavke{Plocice: cfg.Karta.Plocice, Zasluge: cfg.Karta.Zasluge, NajviseZ: cfg.Karta.NajviseZ},
+			ispis: os.Stdout,
 		})
 	}
 

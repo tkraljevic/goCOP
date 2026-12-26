@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -396,6 +397,29 @@ func TestKarticaKisaU24hIIza48h(t *testing.T) {
 	}
 	if r.Porast != "u prognozi Batina raste s −55 na 36 cm do čet. 26. 11." {
 		t.Errorf("porast %q", r.Porast)
+	}
+	if r.Traka != "na traci 24 mm u zadnja 24 h" || !strings.HasPrefix(r.Opis, r.Traka+"; palo 26 mm u 72 h") {
+		t.Errorf("natpis trake %q, opis %q", r.Traka, r.Opis)
+	}
+	if (KisaNaslovne{Retci: []RedakJaceKise{r}}).ImaOcekivanoNaTraci() {
+		t.Error("traka zadnja 24 h nema očekivane kiše")
+	}
+	// očekivana kiša tek u retku koji kartica ne crta ne ide u ključ
+	skriven := append(slices.Repeat([]RedakJaceKise{r}, NajviseRedaka), RedakJaceKise{Dijelovi: []DioTrake{{Ocekivano: true}}})
+	if (KisaNaslovne{Retci: skriven}).ImaOcekivanoNaTraci() {
+		t.Error("ključ gleda i retke koji se ne crtaju")
+	}
+	// bez kiše prijašnjih dana i redak govori o 24 h, pa natpis ne treba
+	samo24 := s
+	samo24.ImaDan[0] = false
+	if r := redakKise(samo24, izdano); r.Traka != "" || !strings.HasSuffix(r.Palo, "mm u 24 h") {
+		t.Errorf("traka i redak govore isto: %q / %q", r.Traka, r.Palo)
+	}
+	// razina od kiše u 72 h: traka i redak pokazuju isto, pa natpisa nema
+	tri := s
+	tri.Zasto, tri.Dani[3] = "palo u zadnja 72 sata", 5
+	if r := redakKise(tri, izdano); r.Traka != "" || !(KisaNaslovne{Retci: []RedakJaceKise{r}}).ImaOcekivanoNaTraci() {
+		t.Errorf("traka za 72 h: %q %+v", r.Traka, r.Dijelovi)
 	}
 	if !strings.HasSuffix(r.Opis, "prag za 24 h 14 mm") {
 		t.Errorf("opis %q", r.Opis)

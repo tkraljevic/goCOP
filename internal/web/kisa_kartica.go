@@ -87,7 +87,10 @@ type RedakJaceKise struct {
 	Crtice                     []CrticaTrake
 	Opis                       string // traka riječima, za čitač zaslona
 	Palo, Ocekivano, Porast    string
-	// Zadrzano: razina se drži iako je kiša sad malo ispod praga
+	// Traka kaže što traka pokazuje kad to nije kiša iz retka Palo: samo
+	// zadnja 24 h (natpisTrake)
+	Traka string
+	// Zadrzano: razina se drži iako je kiša sad ispod praga
 	Zadrzano string
 	// Dolazi: kiša sljedeća 72 h prešla bi viši prag nego što kaže boja
 	// (prognoza.NapomenaDolazi72)
@@ -196,6 +199,14 @@ func (k KisaNaslovne) ImaOcekivano() bool {
 	return false
 }
 
+// ImaOcekivanoNaTraci kaže pokazuje li koja traka očekivanu kišu, da je ključ
+// ispod redaka ne objašnjava kad je nema; gleda samo retke koje kartica crta
+func (k KisaNaslovne) ImaOcekivanoNaTraci() bool {
+	return slices.ContainsFunc(k.Retci[:min(len(k.Retci), NajviseRedaka)], func(r RedakJaceKise) bool {
+		return slices.ContainsFunc(r.Dijelovi, func(d DioTrake) bool { return d.Ocekivano })
+	})
+}
+
 // imeSliva: naziv iz registra, a bez njega oznaka
 func imeSliva(s SlivUKisi) string {
 	if s.Naziv != "" {
@@ -210,14 +221,24 @@ func redakKise(s SlivUKisi, izdano time.Time) RedakJaceKise {
 		Rijetko: spoji(" ", strings.TrimPrefix(s.Ucestalost, pocetakUcestalosti), prozoriOznake[s.Zasto])}
 	r.Dijelovi, r.Crtice = trakaKise(s, izdano)
 	r.Palo, r.Ocekivano = kisaRetka(s, izdano)
+	r.Traka = natpisTrake(s, r)
 	r.Porast = porastRetka(s)
 	if s.Zadrzano {
 		r.Zadrzano = prognoza.TekstZadrzano
 	}
 	r.Dolazi = prognoza.NapomenaDolazi72(s.StanjeSliva)
-	r.Opis = strings.Join(slices.DeleteFunc([]string{r.Palo, r.Ocekivano, pragRetka(s), r.Zadrzano},
+	r.Opis = strings.Join(slices.DeleteFunc([]string{r.Traka, r.Palo, r.Ocekivano, pragRetka(s), r.Zadrzano},
 		func(t string) bool { return t == "" }), "; ")
 	return r
+}
+
+// natpisTrake: „na traci 25 mm u zadnja 24 h”, kad traka pokazuje samo njih, a
+// redak ispod nje kišu u 72 h (kisaRetka); inače ništa
+func natpisTrake(s SlivUKisi, r RedakJaceKise) string {
+	if s.Zasto != zasto24 || len(r.Dijelovi) == 0 || !s.ImaDan[0] || !s.ImaDan[1] {
+		return ""
+	}
+	return "na traci " + brojHRf(s.Palo24, 0) + " mm u zadnja 24 h"
 }
 
 // redakDolazi je redak međusliva bez boje kojem bi kiša sljedeća 72 h

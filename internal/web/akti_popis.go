@@ -63,9 +63,9 @@ func cipoviSektoraPo(staza, ime string, osnova url.Values, sektori []models.Sect
 	return out
 }
 
-// NatpisClanka je natpis polja članka na šprancu: „Članak za redovnu obranu”.
+// NatpisClanka je natpis polja točke Državnog plana na šprancu: „Točka za redovnu obranu”.
 func (AktiPageData) NatpisClanka(p models.DefensePhase) string {
-	return "Članak za " + strings.ReplaceAll(strings.ToLower(p.Label()), "na obrana", "nu obranu")
+	return "Točka za " + strings.ReplaceAll(strings.ToLower(p.Label()), "na obrana", "nu obranu")
 }
 
 // StupnjeviLeda su stupnjevi koji se proglašavaju zbog leda, za polja
@@ -76,7 +76,7 @@ func (AktiPageData) StupnjeviLeda() []models.DefensePhase {
 
 // NatpisOkidacaLeda je natpis polja pojave leda na šprancu: „Pojava leda za redovnu obranu”.
 func (d AktiPageData) NatpisOkidacaLeda(p models.DefensePhase) string {
-	return "Pojava leda za " + strings.TrimPrefix(d.NatpisClanka(p), "Članak za ")
+	return "Pojava leda za " + strings.TrimPrefix(d.NatpisClanka(p), "Točka za ")
 }
 
 // SkupinaPrimatelja je kartica na stranici primatelja: „Službe (9)”.

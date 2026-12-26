@@ -4,12 +4,13 @@ Verzije prate [shemu iz administratorskih uputa](docs/INSTALACIJA.md#8-verzije):
 `0.y.x` od `0.1.0` (`v0.1.0-beta`), stabilno `z.y.x` od `1.0.0` (`v1.0.0`).
 Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 
-## 0.0.95-alfa — u pripremi
+## 0.0.95-alfa — 26. 12. 2026.
 
 Uz svaku letvu na Prognozama sad možeš otvoriti graf, a sam graf je
 pregledniji: vrijednost za svaki dan, crta za „sada” i pragovi s nazivom.
-Uvoz iz tablica više ne briše ono što u tablici ne piše, a popravljeno je i
-niz sitnica u dnevnicima, skladištu, pošti i na karti.
+Akt o prekidu obrane navodi sve akte koje stavlja izvan snage. Kad na terenu
+nestane signala, upisano ostaje sačuvano, a isti obrazac poslan dvaput upiše se
+jednom. Uvoz iz tablica više ne briše ono što u tablici ne piše.
 
 - **Graf na Prognozama.** Na kartici letve je gumb „Prikaži graf”, za 7 ili 30
   dana. Možeš otvoriti više letvi odjednom.
@@ -21,7 +22,53 @@ niz sitnica u dnevnicima, skladištu, pošti i na karti.
   kvaru nisu na grafu, a sati na osi su po našem vremenu.
 - **Graf uz popis letvi.** Na računalu se brojevi na grafu i na presjeku korita
   mogu pročitati i kad je letva otvorena uz popis.
+- **Jače oborine na Naslovnoj.** Porast letve uz kišu ide do istog vrha koji
+  pokazuje stranica Prognoze; dosad je na početku vala znao biti niži i za
+  metar. Kad traka pokazuje samo zadnja 24 sata, to uz nju piše. Kad kiša padne
+  ispod praga po kojem je dobila oznaku, piše da oznaka ostaje najviše 6 sati.
 - **Donja traka na mobitelu.** Natpisima se više ne odreže donji dio slova.
+- **Akt o prekidu.** Kad na istim dionicama vrijedi više akata, nacrt navodi sve,
+  i akt donesen po drugoj letvi. Za djelomičan prekid piše za koje dionice akt
+  prestaje vrijediti. „Prekini” označi samo dionice na kojima obrana još traje.
+  Ako se to do ovjere promijeni, program kaže što i traži novi nacrt.
+- **Nacrt akta.** Obrazac poslije greške zadrži sve upisano, a bez označene
+  dionice nacrt ne nastaje. Novi akt umjesto poništenog nosi iste dionice.
+  Ponuda akta o ledu prati traje li ta obrana.
+  Kad letva vrijedi za dva područja, a obrazac se vrati s greškom, i na drugom
+  području ostaju označeni dijelovi dionica.
+- **Špranca akta.** Uvod akta sad glasi „odredbi točke XXII Državnog plana”, jer
+  se dijelovi tog plana zovu točke. Uz Glavni provedbeni plan navodi se i
+  njegova 2. izmjena iz ožujka 2025., a poveznica na plan opet radi. Ako na dnu
+  šprance piše „Zadnje uredio”, spremljeni tekst ostaje kakav je: klikni „Vrati
+  zadano” ili ga ispravi sam.
+- **Akt u dnevnicima.** Akt stiže i na drugo područje vodočuvara koji radi u dva.
+  List otvoren zbog akta više nema tuđe osoblje i strojeve. Kad se akt ne može
+  upisati u neki dnevnik ili u već zaključenu knjigu, to piše uz ovjeru.
+- **Dnevnik COP-a.** U PDF-u uz zapis piše branjeno područje, a uz poništen tko ga
+  je i kada poništio. Poništen zapis ne može se poništiti drugi put.
+- **Izvješće sektora na prijelazu godine.** Ulaze i zapisi iz starog dnevnika
+  COP-a, i akt ovjeren 31. 12. koji vrijedi od 1. 1.
+- **Kad nema signala.** Upisano ostaje u kartici i vraća se u obrazac, uz poruku
+  da možda nije spremljeno. Fotografije treba dodati ponovno.
+- **Dvaput poslan obrazac.** Očitanje, nova prijava s terena i zahvat u skladištu
+  upišu se jednom i kad isti obrazac pošalješ dvaput ili se na njega vratiš
+  gumbom „Natrag”. Na vrhu tada piše kad je poslan, uz gumb za prazan obrazac.
+  Ako u njemu nešto promijeniš, program pita je li to novi upis. Ista fotografija
+  nacrtu se doda samo jednom.
+- **Fotografije na slaboj mreži.** Dok se šalju, ponovni pritisak na gumb više ne
+  prekida slanje. Ako ne želiš čekati, pritisni „Prekini slanje”.
+- **Inventura i zahvat u skladištu.** Upisano se vrati i kad te program odjavi ili
+  nestane signala, a redak kojem se stanje u međuvremenu promijenilo označen je
+  za ponovno brojanje. Za vreće i box barijere bira se prazno, napunjeno ili
+  neispravno, a „osnovno” se više ne nudi.
+- **Nova letva.** Pri prvom spremanju ostaju i početak rada, opis vodokaza,
+  povijest i telemetrija.
+- **Izmjena letve.** Kad letvu uređuješ na računalu na kojem nije upisan račun
+  za telemetriju, čitanje s telemetrije ostaje uključeno. Prije ga je svako
+  spremanje ugasilo, i na ostalim računalima.
+- **Izmjena očitanja.** Protok, kiša i temperatura ostaju kakvi su upisani. Prije
+  ih je svaka izmjena, i samo napomene, zaokružila na jednu decimalu, pa je mali
+  protok mogao postati 0.
 - **Uvoz iz tablica.** Tablica kojoj nedostaju zadnji stupci ili ima praznu
   ćeliju više ne briše što je već upisano. Kad se postojeći zapisi ne daju
   pročitati, uvoz stane i ne upisuje iste zapise dvaput. Broj retka u poruci
@@ -40,6 +87,13 @@ niz sitnica u dnevnicima, skladištu, pošti i na karti.
   nekom ranijem.
 - **Izvoz očitanja u CSV** ima kakvoću i ispravak, a kvarom se zove samo ono
   što je uređaj javio u kvaru.
+- **Uvoz iz BP 16.** Prije upisa pregled pokaže što će se upisati i što neće.
+  Upis vodostaja ne kreće dok neki objekt nema letvu. Vodostaj koji je u
+  programu obrisan ili odbačen kao kvar ne vraća se, a na potvrđen list
+  dnevnika ništa se ne dopisuje. Nemoguć vodostaj ne ulazi, a ostatak zapisa
+  se upiše i piše koji je to zapis. Na kraju piše koji je zapis preskočen i
+  zašto, i što se u BP 16 promijenilo poslije uvoza. Uvoz možeš prekinuti i
+  nastaviti istom naredbom.
 - **Uvoz ugovora** istu novu lokaciju više ne otvara dvaput.
 - **Tablica vodostaja.** Kad je isti dan upisan dvaput s različitim vodostajem,
   to piše u pregledu prije uvoza.

@@ -54,7 +54,9 @@ type Akt struct {
 	Zavrsno string `json:"zavrsno,omitempty"`
 	// Akt o prekidu stavlja izvan snage akt o uspostavi: PrekidaAktID je
 	// taj akt, a IzvanSnage rečenica kako stoji na aktu ("Stavlja se izvan
-	// snage Obavijest o uspostavi … B-1/2026 od …"); do ovjere se ispravlja
+	// snage Obavijest o uspostavi … B-1/2026 od …"); do ovjere se ispravlja.
+	// Kad prekid obuhvaća dionice više akata, rečenica navodi sve, a
+	// PrekidaAktID je odabrani ili zadnji od njih
 	PrekidaAktID string `json:"prekida_akt_id,omitempty"`
 	IzvanSnage   string `json:"izvan_snage,omitempty"`
 	// Poveznice su retci na dnu akta, "naziv: adresa", kao na dosadašnjim
@@ -244,14 +246,6 @@ func (a Akt) VrstaNaziv() string {
 	return "Obavijest"
 }
 
-// RecenicaIzvanSnage je rečenica akta o prekidu kojom se akt o uspostavi
-// stavlja izvan snage
-func RecenicaIzvanSnage(u Akt) string {
-	v := u.Vrijedi.In(Zagreb)
-	return "Stavlja se izvan snage " + u.VrstaNaziv() + " o uspostavi " + u.Predmet() + " oznake " + u.Oznaka() +
-		" od " + v.Format("02.01.2006.") + " u " + v.Format("15:04") + " sati."
-}
-
 // Vrsta je naziv akta: RJEŠENJE ili OBAVIJEST
 func (a Akt) Vrsta() string {
 	if a.JeRjesenje() {
@@ -260,13 +254,13 @@ func (a Akt) Vrsta() string {
 	return "OBAVIJEST"
 }
 
-// Clanak je članak Državnog plana obrane od poplava (NN 84/10) koji uređuje
+// Clanak je točka Državnog plana obrane od poplava (NN 84/10) koji uređuje
 // stupanj: XXII pripremno stanje, XXIII redovita obrana, XXIV izvanredna
 // obrana, XXV izvanredno stanje. Dosadašnji akti za redovnu obranu zvali su
 // se na XXII, a redovitu uređuje XXIII.
 func (a Akt) Clanak() string { return ZadaniClanak(a.Stupanj) }
 
-// ZadaniClanak je članak Državnog plana za stupanj
+// ZadaniClanak je točka Državnog plana za stupanj
 func ZadaniClanak(p DefensePhase) string {
 	switch p {
 	case PhaseRegular:
@@ -279,12 +273,19 @@ func ZadaniClanak(p DefensePhase) string {
 	return "XXII"
 }
 
+// prijasnjaSpranca vraća zadani tekst kakav je bio do 25. 12. 2026.: „članka”
+// umjesto „točke” i bez 2. izmjene Glavnog provedbenog plana. Vrijedi za akt
+// bez spremljenog teksta, jer tekst ulazi u kod ovjere (Sazetak).
+func prijasnjaSpranca(tekst string) string {
+	return strings.NewReplacer("odredbi točke ", "odredbi članka ", ", s 2. izmjenom iz ožujka 2025.)", ")").Replace(tekst)
+}
+
 // TekstUvoda je prvi odlomak akta: spremljen, ili iz zadane špranče
 func (a Akt) TekstUvoda() string {
 	if strings.TrimSpace(a.Uvod) != "" {
 		return a.Uvod
 	}
-	return ZadanaSpranca(a.Sektor).Uvod(a)
+	return prijasnjaSpranca(ZadanaSpranca(a.Sektor).Uvod(a))
 }
 
 // TekstZavrsni je rečenica o postupanju na kraju akta
@@ -292,7 +293,7 @@ func (a Akt) TekstZavrsni() string {
 	if strings.TrimSpace(a.Zavrsno) != "" {
 		return a.Zavrsno
 	}
-	return ZadanaSpranca(a.Sektor).ZavrsnoZa(a)
+	return prijasnjaSpranca(ZadanaSpranca(a.Sektor).ZavrsnoZa(a))
 }
 
 // Spranca je predložak teksta akata za sektor: pravna osnova, članci
@@ -318,27 +319,27 @@ type Spranca struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// ZadanaSpranca je špranca prema važećim propisima (provjereno 9/2026):
+// ZadanaSpranca je špranca prema važećim propisima (provjereno 12/2026):
 // Zakon o vodama NN 66/19, 84/21, 47/23, čl. 130; Državni plan obrane od
 // poplava NN 84/10; Glavni provedbeni plan kako je objavljen na voda.hr
 func ZadanaSpranca(sektor string) Spranca {
 	return Spranca{
 		Sektor: sektor,
-		Osnova: "Na temelju Zakona o vodama, članak 130. (N.N. br. 66/19, 84/21 i 47/23) te odredbi članka {clanak} " +
-			"Državnog plana obrane od poplava (N.N. br. 84/10) i Glavnog provedbenog plana obrane od poplava (Hrvatske vode, ožujak 2022.),",
+		Osnova: "Na temelju Zakona o vodama, članak 130. (N.N. br. 66/19, 84/21 i 47/23) te odredbi točke {clanak} " +
+			"Državnog plana obrane od poplava (N.N. br. 84/10) i Glavnog provedbenog plana obrane od poplava (Hrvatske vode, ožujak 2022., s 2. izmjenom iz ožujka 2025.),",
 		Clanci: map[DefensePhase]string{PhasePrep: "XXII", PhaseRegular: "XXIII", PhaseEmergency: "XXIV", PhaseState: "XXV"},
 		Zavrsno: "Za vrijeme provođenja mjera obrane od poplava treba postupiti prema odredbama Državnog plana obrane od poplava " +
-			"(N.N. br. 84/10) i Glavnog provedbenog plana obrane od poplava (Hrvatske vode, ožujak 2022.)!",
+			"(N.N. br. 84/10) i Glavnog provedbenog plana obrane od poplava (Hrvatske vode, ožujak 2022., s 2. izmjenom iz ožujka 2025.)!",
 		OkidaciLeda: map[DefensePhase]string{PhasePrep: ZadaniOkidacLeda(PhasePrep), PhaseRegular: ZadaniOkidacLeda(PhaseRegular),
 			PhaseEmergency: ZadaniOkidacLeda(PhaseEmergency)},
 		ZavrsnoLed: "Za vrijeme provođenja mjera obrane od leda treba postupiti prema odredbama Državnog plana obrane od poplava " +
-			"(N.N. br. 84/10) i Glavnog provedbenog plana obrane od poplava (Hrvatske vode, ožujak 2022.)!",
-		Poveznice: "Glavni provedbeni plan obrane od poplava: https://www.voda.hr/hr/novost/glavni-provedbeni-plan-obrane-od-poplava\n" +
+			"(N.N. br. 84/10) i Glavnog provedbenog plana obrane od poplava (Hrvatske vode, ožujak 2022., s 2. izmjenom iz ožujka 2025.)!",
+		Poveznice: "Glavni provedbeni plan obrane od poplava: https://www.voda.hr/hr/node/3509\n" +
 			"Državni plan obrane od poplava: https://narodne-novine.nn.hr/clanci/sluzbeni/2010_07_84_2389.html",
 	}
 }
 
-// ClanakZa je članak za stupanj po ovoj špranči, ili zadani
+// ClanakZa je točka Državnog plana za stupanj po ovoj špranči, ili zadani
 func (sp Spranca) ClanakZa(p DefensePhase) string {
 	if c := strings.TrimSpace(sp.Clanci[p]); c != "" {
 		return c

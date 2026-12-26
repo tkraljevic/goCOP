@@ -7989,6 +7989,9 @@ button.karta-nedostaje-ucrtaj { padding: 0; border: 0; background: none; font-fa
   background: var(--gumb); color: var(--gumb-tekst); font-size: 0.875rem; box-shadow: var(--shadow-lg);
 }
 .odziv-poruka[hidden] { display: none; }
+.odziv-prekini {
+  min-height: 40px; margin-left: 12px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer;
+}
 @media (max-width: 599px) { .odziv-poruka { bottom: calc(var(--donja-visina, 80px) + 12px); } }
 .odziv-ceka { pointer-events: none; opacity: 0.7; }
 /* popis koji se lista bez nove stranice blijedi dok ne stigne sljedeća */
@@ -9275,6 +9278,7 @@ summary.ocitanja-cip { padding-right: 8px; }
 .akt-ovjera form { margin-bottom: 8px; }
 .akt-panel:not(:target) { display: none; }
 .akt-panel, .akt-slanje { scroll-margin-top: 80px; }
+.main-content > .alert { scroll-margin-top: calc(var(--vrh-visina, 4rem) + 1rem); }
 .akt-panel h2 { margin: 0 0 8px; }
 .akt-panel.akt-brisanje:target { display: block; }
 .akt-ploca:has(.akt-panel:target) .akt-ovjera, .akt-ploca:has(.akt-panel:target) #primatelji { display: none; }

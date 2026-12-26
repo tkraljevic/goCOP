@@ -76,6 +76,7 @@
     <a href="{{$r.URL}}">
       <span class="kisa-redak-glava"><span class="kisa-redak-ime">{{$r.Naziv}}</span>{{with $r.Rijetko}}<span class="badge {{$r.Klasa}}">{{.}}</span>{{end}}</span>
       {{if $r.Dijelovi}}<span class="kisa-traka" role="img" aria-label="{{$r.Opis}}">{{range $r.Dijelovi}}<span class="kisa-traka-dio{{if .Ocekivano}} ocekivano{{end}}" style="left: {{.Lijevo}}%; width: {{.Sirina}}%" title="{{.Naslov}}"></span>{{end}}{{range $r.Crtice}}<span class="kisa-traka-crtica {{.Klasa}}" style="left: {{.Lijevo}}%" title="{{.Naslov}}"></span>{{end}}</span>{{end}}
+      {{with $r.Traka}}<span class="kisa-redak-sporedno">{{.}}</span>{{end}}
       {{with $r.Palo}}<span class="kisa-redak-palo">{{.}}</span>{{end}}
       {{with $r.Zadrzano}}<span class="kisa-redak-sporedno">{{.}}</span>{{end}}
       {{with $r.Ocekivano}}<span class="kisa-redak-sporedno">{{.}}</span>{{end}}
@@ -87,7 +88,7 @@
 </ul>
 <ul class="kisa-kljuc">
   <li><span class="kisa-kljuc-boja kisa-palo"></span>pala oborina</li>
-  <li><span class="kisa-kljuc-boja kisa-ocekivano"></span>očekivana oborina</li>
+  {{if .ImaOcekivanoNaTraci}}<li><span class="kisa-kljuc-boja kisa-ocekivano"></span>očekivana oborina</li>{{end}}
 </ul>
 {{with .Vise}}<a class="kartica-vise samo-siroko" href="/slivovi#kisa">{{.}} →</a>{{end}}
 {{with .ViseMobitel}}<a class="kartica-vise samo-mobitel" href="/slivovi#kisa">{{.}} →</a>{{end}}

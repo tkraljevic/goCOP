@@ -100,8 +100,8 @@ func TestUvozObavijestiRubniSlucajevi(t *testing.T) {
 	sken := []byte("%PDF-1.4\nsken potpisanog ispisa")
 	var trazeno, zapisnik []string
 	src := probniIzvor{zbirke: map[string][]json.RawMessage{
-		"users": raw(`{"id":"u-1","first_name":"Marko","last_name":"Markić"}`, `"nije korisnik"`),
-		"vode":  raw(`{"id":201,"voda":"Kanal B1"}`, `"nije voda"`),
+		"users": raw(`{"id":"u-1","first_name":"Marko","last_name":"Markić"}`),
+		"vode":  raw(`{"id":201,"voda":"Kanal B1"}`),
 		"obavijesti_sa_terena": raw(
 			`{"id":20,"status":"objavljeno","date_created":"2024-07-01T08:00:00Z","user_created":"u-1","vodocuvarsko_podrucje":"Nepoznato","naslov":"Tuđe područje"}`,
 			`{"id":21,"status":"objavljeno","date_created":"2024-07-02T08:00:00Z","user_created":"u-1","vodocuvarsko_podrucje":" karašica sektor ","naslov":"  ","naziv_vodotoka":{"voda":"Kanal C3"},"slika_1":"s-mala","slika_2":"s-nema","slika_3":"s-kriva","datoteka":"d-nije-pdf","lokacija":{"type":"Point","coordinates":[2.35,48.85]}}`,
@@ -140,8 +140,11 @@ func TestUvozObavijestiRubniSlucajevi(t *testing.T) {
 	if rep.Ukupno != 5 || rep.Upisano != 3 || rep.BezPodrucja != 1 || rep.Nacrta != 0 || rep.Skenova != 1 || rep.Slika != 2 {
 		t.Fatalf("izvješće: %+v", rep)
 	}
-	if rep.Nepoznati["područje Nepoznato"] != 1 || rep.Nepoznati["vrijeme upisa"] != 1 || rep.PoPodrucju["BP 16 ( karašica sektor )"] != 1 || rep.PoPodrucju["BP 16 (KARAŠICA SEKTOR)"] != 2 {
-		t.Errorf("po području: %v, nepoznato %v", rep.PoPodrucju, rep.Nepoznati)
+	if rep.Nepoznati["vodočuvarsko područje „Nepoznato”, ne zna se branjeno područje"] != 1 || rep.Nepoznati["nema čitljivog vremena upisa"] != 1 {
+		t.Errorf("nepoznato %v", rep.Nepoznati)
+	}
+	if o := rep.PoOsobi(); len(o) != 1 || o[0].Podrucje != 16 || o[0].Novo.Broj != 3 || o[0].Postoji != 0 {
+		t.Errorf("po osobi: %+v", o)
 	}
 	// smanjena slika traži se tek kad izvorne nema; sken se dohvaća jer
 	// PDF iz podataka nije moguć
@@ -237,7 +240,7 @@ func TestUvozObavijestiGreske(t *testing.T) {
 	}
 	pokvarena := jedna()
 	pokvarena.zbirke["obavijesti_sa_terena"] = raw(`{"id":"trideset"}`)
-	if _, err := RunPrijave(ctx, pokvarena, deps(repo)); err == nil || !strings.HasPrefix(err.Error(), "obavijest: ") {
+	if _, err := RunPrijave(ctx, pokvarena, deps(repo)); err == nil || !strings.HasPrefix(err.Error(), "zbirka obavijesti_sa_terena, 1. zapis ") {
 		t.Errorf("nečitljiva obavijest: %v", err)
 	}
 	// bez zbirke vode obavijest bi ostala bez vode, a ponovni uvoz je
@@ -466,7 +469,7 @@ func TestUvozObavijestiVrijemeIzmjene(t *testing.T) {
 		Sektor:    "B",
 		Log:       func(f string, a ...any) { zapisnik = append(zapisnik, fmt.Sprintf(f, a...)) },
 	})
-	if err != nil || rep.Ukupno != 5 || rep.Upisano != 3 || rep.Nepoznati["vrijeme upisa"] != 2 || len(rep.Nepoznati) != 1 {
+	if err != nil || rep.Ukupno != 5 || rep.Upisano != 3 || rep.Nepoznati["nema čitljivog vremena upisa"] != 2 || len(rep.Nepoznati) != 1 {
 		t.Fatalf("uvoz: %+v, %v", rep, err)
 	}
 	for _, s := range []struct {
@@ -558,23 +561,39 @@ func TestPonovniUvozDohvacaFotografijuObavijesti(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// suhi prolaz i uvoz bez dohvata datoteka ne traže ništa
+	// pregled najavi što će se dopuniti, a ništa ne dohvaća. Nacrt i
+	// urudžbirana prijava ne dopunjuju se; koje fotografije Directus neće
+	// dati, pregled ne zna.
 	nema, dohvaceno = map[string]bool{"s5": true, "s8": true}, nil
 	deps.DryRun = true
 	rep, err := RunPrijave(ctx, src, deps)
-	deps.DryRun = false
-	if err != nil || rep.Postoje != 5 || rep.Dopunjeno != 0 || len(dohvaceno) != 0 {
-		t.Fatalf("suhi prolaz: %+v, %v, dohvaćeno %v", rep, err, dohvaceno)
+	if err != nil || rep.Postoje != 5 || len(rep.Dopune) != 3 || rep.Slika != 3 || len(dohvaceno) != 0 {
+		t.Fatalf("pregled: %+v, %v, dohvaćeno %v", rep, err, dohvaceno)
 	}
+	if ispis := rep.Ispis(); !strings.Contains(ispis, "Uvezeno prije, dobiva fotografije koje ranije nisu stigle: obavijest 60, Marko Markić, 10. 7. 2024.: 1 fotografija, izvornik (PDF) izrađuje se iznova\n") {
+		t.Errorf("pregled dopune:\n%s", ispis)
+	}
+	// uz provjeru mape pregled zna i koje fotografije neće stići
+	saProvjerom := deps
+	saProvjerom.ProvjeriFotografiju = func(id string) error {
+		if nema[id] {
+			return errors.New("nema datoteke")
+		}
+		return nil
+	}
+	if rep, err := RunPrijave(ctx, src, saProvjerom); err != nil || len(rep.Dopune) != 1 || rep.Slika != 1 {
+		t.Errorf("pregled uz provjeru: %+v, %v", rep, err)
+	}
+	deps.DryRun = false
 	bezDatoteka := deps
 	bezDatoteka.Datoteka = nil
-	if rep, err := RunPrijave(ctx, src, bezDatoteka); err != nil || rep.Postoje != 5 || rep.Dopunjeno != 0 {
+	if rep, err := RunPrijave(ctx, src, bezDatoteka); err != nil || rep.Postoje != 5 || len(rep.Dopune) != 0 {
 		t.Fatalf("bez dohvata datoteka: %+v, %v", rep, err)
 	}
 
 	zapisnik = nil
 	rep, err = RunPrijave(ctx, src, deps)
-	if err != nil || rep.Postoje != 5 || rep.Dopunjeno != 1 || rep.Slika != 1 || rep.Upisano != 0 {
+	if err != nil || rep.Postoje != 5 || len(rep.Dopune) != 1 || rep.Slika != 1 || rep.Upisano != 0 {
 		t.Fatalf("ponovni uvoz: %+v, %v", rep, err)
 	}
 	p := prijava(60)
@@ -620,7 +639,7 @@ func TestPonovniUvozDohvacaFotografijuObavijesti(t *testing.T) {
 
 	// kad stignu sve, dopuni se i prijava 63; potpuna prijava 60 ne traži ništa
 	dohvaceno = nil
-	if rep, err := RunPrijave(ctx, src, deps); err != nil || rep.Dopunjeno != 2 || rep.Slika != 2 {
+	if rep, err := RunPrijave(ctx, src, deps); err != nil || len(rep.Dopune) != 2 || rep.Slika != 2 {
 		t.Fatalf("treći uvoz: %+v, %v", rep, err)
 	}
 	if got := strings.Join(dohvaceno, " "); got != "s5 s6 s7 s8" {

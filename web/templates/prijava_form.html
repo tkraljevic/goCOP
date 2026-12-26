@@ -35,8 +35,9 @@
   </dl>
 </section>
 {{end}}
-<form method="POST" action="/prijave" enctype="multipart/form-data" class="vodocuvar-obrazac obrazac-prijave" data-zadrzi-upisano>
+<form method="POST" action="/prijave" enctype="multipart/form-data" class="vodocuvar-obrazac obrazac-prijave" data-zadrzi-upisano{{if not $p.ID}} data-novi-zapis{{end}}>
   <input type="hidden" name="id" value="{{$p.ID}}">
+  {{if not $p.ID}}<input type="hidden" name="oznaka_obrasca" value="{{.OznakaObrasca.Vrijednost}}" data-zadrzi{{with .OznakaObrasca.Potrosena}} data-potroseno="{{.}}"{{end}}>{{end}}
   {{/* data-zadrzi: vraćeno upisano i dalje nosi ono što je zateklo kad je pisano, osim kad je iznad obrasca pokazano što je sada spremljeno */}}
   <input type="hidden" name="napisano" value="{{.Napisano}}" data-zadrzi{{if .Izmijenjen}} data-ne-vracaj{{end}}>
   <fieldset class="vrste-prijave">
@@ -71,8 +72,8 @@
         <button type="button" class="btn btn-secondary" id="ocisti-tocku">Ukloni točku</button>
       </div>
       <div class="list-dva">
-        <div class="form-group list-polje"><label class="form-label" for="lat">Širina</label><input class="form-control" id="lat" name="lat" data-broj="koordinata" inputmode="decimal" value="{{if $p.ImaKoordinate}}{{.Lat}}{{end}}" placeholder="45.5"></div>
-        <div class="form-group list-polje"><label class="form-label" for="lon">Dužina</label><input class="form-control" id="lon" name="lon" data-broj="koordinata" inputmode="decimal" value="{{if $p.ImaKoordinate}}{{.Lon}}{{end}}" placeholder="18.7"></div>
+        <div class="form-group list-polje"><label class="form-label" for="lat">Širina</label><input class="form-control" id="lat" name="lat" data-iz-fotografije data-broj="koordinata" inputmode="decimal" value="{{if $p.ImaKoordinate}}{{.Lat}}{{end}}" placeholder="45.5"></div>
+        <div class="form-group list-polje"><label class="form-label" for="lon">Dužina</label><input class="form-control" id="lon" name="lon" data-iz-fotografije data-broj="koordinata" inputmode="decimal" value="{{if $p.ImaKoordinate}}{{.Lon}}{{end}}" placeholder="18.7"></div>
       </div>
     </div>
     <div class="polja-prijave">

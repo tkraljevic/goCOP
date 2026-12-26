@@ -273,7 +273,8 @@ func TestUpisiNaListIzProsinca(t *testing.T) {
 	o.uTrenutku(rokProsao)
 	_, err := o.vs.UpisiNaList(ctx, perms, ana, pero.ID.String(), silvestrovo26, list.ID, "prekasno")
 	vdGreska(t, err, "bilješka nije upisana: knjiga za 2026. zaključena je nakon 15. siječnja 2027. i u nju se više ne upisuje")
-	if upozorenja := o.vs.UpisiIzAkta(ctx, akt, silvestrovo26, "redovna obrana"); len(upozorenja) != 0 {
+	if upozorenja := o.vs.UpisiIzAkta(ctx, akt, silvestrovo26, "redovna obrana"); len(upozorenja) != 1 ||
+		!strings.HasPrefix(upozorenja[0], "Pero Perić: akt nije upisan na dnevni list: knjiga za 2026. zaključena je nakon 15. siječnja 2027.") {
 		t.Errorf("akt 16. siječnja: %v", upozorenja)
 	}
 	if l := o.vdListIzBaze(t, pero, silvestrovo26); len(l.Upisi) != 2 {

@@ -131,7 +131,7 @@ func (s *PrijavaService) Spremi(ctx context.Context, u *models.User, id string, 
 	if err != nil {
 		return nil, err
 	}
-	if err := upisiNaZatecen(p, unos, len(nove)); err != nil {
+	if err := upisiNaZatecen(p, unos); err != nil {
 		return nil, err
 	}
 	return p, s.spremiSFotografijama(ctx, p, nove)
@@ -139,14 +139,14 @@ func (s *PrijavaService) Spremi(ctx context.Context, u *models.User, id string, 
 
 // upisiNaZatecen prenosi upisano na nacrt. Nacrt promijenjen otkad je obrazac
 // otvoren, npr. u drugoj kartici, zadržava vrijeme koje je vodočuvar vidio, pa
-// ga spremanje odbije (repository.ErrPrijavaIzmijenjena). Isti tekst bez novih
-// fotografija nije sukob: gumb je pritisnut dvaput.
-func upisiNaZatecen(p *models.PrijavaSTerena, unos UnosPrijave, novih int) error {
+// ga spremanje odbije (repository.ErrPrijavaIzmijenjena). Isti tekst nije
+// sukob: gumb je pritisnut dvaput, a nove fotografije ne prepisuju ništa.
+func upisiNaZatecen(p *models.PrijavaSTerena, unos UnosPrijave) error {
 	prije := tekstPrijave(p)
 	if err := upisiUnos(p, unos); err != nil {
 		return err
 	}
-	if unos.Zatekao != nil && (novih > 0 || tekstPrijave(p) != prije) {
+	if unos.Zatekao != nil && tekstPrijave(p) != prije {
 		p.UpdatedAt = *unos.Zatekao
 	}
 	return nil

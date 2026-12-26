@@ -2,6 +2,9 @@ package web
 
 import (
 	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -88,5 +91,33 @@ func TestOdzivZaSkripte(t *testing.T) {
 				t.Errorf("%s otvara stranicu bez odziva (%s)", datoteka, izravno)
 			}
 		}
+	}
+}
+
+// Fotografije na slaboj mreži putuju dulje od 45 s, a drugi pritisak bi slanje
+// počeo ispočetka. Gumb zato ostaje zauzet dok osoba slanje sama ne prekine.
+func TestGumbOstajeZauzetDokSeSaljuFotografije(t *testing.T) {
+	js, err := fs.ReadFile(web.Files, "static/js/odziv.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nije dostupan; skripta se ne izvodi")
+	}
+	proba, err := os.ReadFile("testdata/odziv_proba.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := filepath.Join(t.TempDir(), "proba.js")
+	if err := os.WriteFile(put, []byte(string(proba)+"\nfunction SKRIPTA() {\n"+string(js)+"\n}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	izlaz, err := exec.Command(node, put).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, izlaz)
+	}
+	if s := strings.TrimSpace(string(izlaz)); s != "sve u redu" {
+		t.Error(s)
 	}
 }

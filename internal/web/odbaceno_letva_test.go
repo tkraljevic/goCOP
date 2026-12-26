@@ -269,6 +269,7 @@ func TestPomocKazeKadOtpadaCijeloOcitanje(t *testing.T) {
 		}
 	}
 	for _, s := range []string{"ne upisuje se cijelo očitanje", "protok koji izvor računa iz vodostaja",
+		"Iz evidencije BP16 krivi vodostaj ne odbacuje cijeli zapis",
 		"Sat tako ostaje slobodan", "otpada samo ta vrijednost", "Očitanje kojem ništa ne ostane ne upisuje se", "ne dopunjuju"} {
 		if !strings.Contains(h, s) {
 			t.Errorf("pomoć ne spominje %q", s)
