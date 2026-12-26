@@ -290,6 +290,10 @@ func (h *UvozHandler) UpisiIzvor(w http.ResponseWriter, r *http.Request) {
 // općenita vrata: datoteka koja leži u stablu a nije ušla u arhivu nigdje se
 // ne vidi.
 func (h *UvozHandler) izgradiLetve(p *poslovi.Posao, letve []string, izvor string, his *izvori.HisDatoteke) error {
+	return h.izgradiLetveUz(p, letve, izvor, his, "")
+}
+
+func (h *UvozHandler) izgradiLetveUz(p *poslovi.Posao, letve []string, izvor string, his *izvori.HisDatoteke, dodatak string) error {
 	ishod := &ishodUvoza{}
 	var uKvaru []arhiva.NizUKvaru
 	for i, l := range letve {
@@ -305,10 +309,10 @@ func (h *UvozHandler) izgradiLetve(p *poslovi.Posao, letve []string, izvor strin
 	}
 	h.dopuniIshodGradnje(p, letve, izvor, ishod)
 	if his != nil {
-		p.Zavrsi(sazetakHIS(his, letve)+CijeliUKvarRijecima(uKvaru), ishod)
+		p.Zavrsi(sazetakHIS(his, letve)+CijeliUKvarRijecima(uKvaru)+dodatak, ishod)
 		return nil
 	}
-	p.Zavrsi(fmt.Sprintf("Upisano i ponovno izgrađeno: %s.", strings.Join(letve, ", "))+CijeliUKvarRijecima(uKvaru), ishod)
+	p.Zavrsi(fmt.Sprintf("Upisano i ponovno izgrađeno: %s.", strings.Join(letve, ", "))+CijeliUKvarRijecima(uKvaru)+dodatak, ishod)
 	return nil
 }
 
@@ -465,13 +469,27 @@ func (h *UvozHandler) PreuzmiHidroView(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
-			if z.Probno || len(ishod.Zapisano) == 0 {
-				p.Zavrsi(fmt.Sprintf("Na HydroViewu za %s ima %d %s u razdoblju; ništa nije zapisano.",
-					z.Letva, ishod.Vrijednosti, models.UzBrojHR(ishod.Vrijednosti, "vrijednost", "vrijednosti", "vrijednosti")), nil)
-				return nil
-			}
-			return h.izgradiLetve(p, []string{z.Letva}, "", nil)
+			return h.zavrsiHidroView(p, z, ishod)
 		})
 	d.PosaoID, d.PosaoNaziv = p.ID, p.Naziv
 	h.pisi(w, d)
+}
+
+func (h *UvozHandler) zavrsiHidroView(p *poslovi.Posao, z hvpovijest.Zadatak, ishod hvpovijest.Ishod) error {
+	napomena := napomenaNeuspjelihHV(ishod.Neuspjele)
+	if z.Probno || len(ishod.Zapisano) == 0 {
+		p.Zavrsi(fmt.Sprintf("Na HydroViewu za %s ima %d %s u razdoblju; ništa nije zapisano.",
+			z.Letva, ishod.Vrijednosti, models.UzBrojHR(ishod.Vrijednosti, "vrijednost", "vrijednosti", "vrijednosti"))+napomena, nil)
+		return nil
+	}
+	return h.izgradiLetveUz(p, []string{z.Letva}, "", nil, napomena)
+}
+
+func napomenaNeuspjelihHV(neuspjele []string) string {
+	if len(neuspjele) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" %s: %s. Posao možeš ponoviti.",
+		models.UzBrojHR(len(neuspjele), "Nije preuzeta veličina", "Nisu preuzete veličine", "Nisu preuzete veličine"),
+		strings.Join(neuspjele, ", "))
 }
