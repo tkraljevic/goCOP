@@ -11380,7 +11380,7 @@ td .odr-sitno { margin-top: 2px; }
 .baz-obrazac .form-group { flex: 1 1 140px; margin: 0; }
 .baz-obrazac .form-control { width: 100%; max-width: none; border: 1px solid var(--md-sys-color-outline); border-radius: 4px; background: var(--md-sys-color-surface); }
 .baz-obrazac .form-label { font-size: 0.75rem; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--md-sys-color-on-surface-variant); }
-#pohrana .form-page { padding: 0; border: 0; background: none; box-shadow: none; }
+#pohrana .form-page { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 #pohrana .form-page::before { display: none; }
 .uv-terminal .rac-broj { margin-left: 0; }
 @media (max-width: 1099px) {

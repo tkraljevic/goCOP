@@ -32,7 +32,7 @@
     <tbody>{{range $.Razlike}}<tr><td data-stupac="Polje">{{.Naziv}}</td><td data-stupac="Spremljeno" class="upisano-tekst">{{or .Spremljeno "—"}}</td><td data-stupac="Tvoj unos" class="upisano-tekst">{{or .Upisano "—"}}</td></tr>{{end}}</tbody>
   </table>
   {{else}}<p>Tekst i brojevi su isti kao u tvom unosu.</p>{{end}}
-  <p class="form-help mb-0">Tvoj unos je u obrascu ispod. Kad ga spremiš, zamijenit će spremljeno, pa prije toga dopiši što iz spremljenog treba ostati. Ako ti tvoj unos ne treba, <a href="/izvjesca/{{.ID}}/uredi">otvori spremljeno</a>.</p>
+  <p class="form-help mt-3 mb-0">Tvoj unos je u obrascu ispod. Kad ga spremiš, zamijenit će spremljeno, pa prije toga dopiši što iz spremljenog treba ostati. Ako ti tvoj unos ne treba, <a href="/izvjesca/{{.ID}}/uredi">otvori spremljeno</a>.</p>
 </section>
 {{end}}
 
