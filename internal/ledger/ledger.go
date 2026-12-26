@@ -786,9 +786,25 @@ func (r *Recorder) Compactable(ctx context.Context, olderThan time.Time, zadrzi 
 // arhivirana verzija svake vrijednosti JSON puta Kljuc u sadržaju (npr.
 // svake ovjere akta, "$.ovjera_kod"). Sadržaj koji SQLite ne može pročitati
 // kao JSON (npr. dublji od njegove granice) pada u jednu skupinu.
+//
+// Bez ključa ostaje svaka verzija entiteta, i kad više njih ima isti sadržaj.
+// To treba entitetu čija se površina slaže i po tome koju je verziju koja
+// zamijenila (Supersedes): dvije verzije istog sadržaja tada nisu iste.
 type ZadrziPo struct {
 	Entity string
 	Kljuc  string
+}
+
+// uvjet su verzije koje sažimanje po ovom pravilu smije obrisati, s argumentima
+func (z ZadrziPo) uvjet() (string, []any) {
+	if z.Kljuc == "" {
+		return `
+		  AND entity <> ?`, []any{z.Entity}
+	}
+	return `
+		  AND version_id NOT IN (SELECT MAX(version_id) FROM record_versions WHERE entity = ?
+		                         GROUP BY entity_id, archived, CASE WHEN json_valid(payload) THEN json_extract(payload, ?) END)`,
+		[]any{z.Entity, z.Kljuc}
 }
 
 // sazimljive je uvjet za verzije koje sažimanje briše, s argumentima: starije
@@ -812,10 +828,9 @@ func sazimljive(olderThan time.Time, cuvaj []string, zadrzi []ZadrziPo) (string,
 		}
 	}
 	for _, z := range zadrzi {
-		uvjet += `
-		  AND version_id NOT IN (SELECT MAX(version_id) FROM record_versions WHERE entity = ?
-		                         GROUP BY entity_id, archived, CASE WHEN json_valid(payload) THEN json_extract(payload, ?) END)`
-		args = append(args, z.Entity, z.Kljuc)
+		ostaje, a := z.uvjet()
+		uvjet += ostaje
+		args = append(args, a...)
 	}
 	return uvjet, args
 }
@@ -963,10 +978,9 @@ var ErrZadnjiUpisCvora = errors.New("zapis nije obrisan: to je zadnje što je je
 // nema vrstu, područje ni godinu
 var ErrZadnjiZajednickiUpisCvora = errors.New("zapis nije obrisan: to je zadnje što je jedno računalo upisalo u zajedničke podatke, npr. ustroj ili registre, pa bi ga razmjena vratila. Obrisati se može kad to računalo upiše bilo što novije u zajedničke podatke")
 
-// stanjeZaBrisanje kaže je li verzija spomenik, njezin kanal, je li zadnja
-// verzija svog zapisa i zadnja verzija svog autora u svom kanalu (granica
-// razmjene)
-const stanjeZaBrisanje = `SELECT v.archived, v.channel,
+// stanjeZaBrisanje čita verziju i javlja je li zadnja verzija svog zapisa te
+// zadnja verzija svog autora u svom kanalu (granica razmjene)
+const stanjeZaBrisanje = `SELECT v.entity, v.entity_id, v.node_id, v.archived, v.payload, v.channel, v.schema_version,
 	NOT EXISTS (SELECT 1 FROM record_versions z WHERE z.entity = v.entity AND z.entity_id = v.entity_id AND z.version_id > v.version_id),
 	NOT EXISTS (SELECT 1 FROM record_versions g WHERE g.node_id = v.node_id AND g.channel = v.channel AND g.version_id > v.version_id)
 	FROM record_versions v WHERE v.version_id = ?`
@@ -976,23 +990,59 @@ const stanjeZaBrisanje = `SELECT v.archived, v.channel,
 // ostale neusklađene, a bez spomenika bi se obrisani zapis vratio. Ne briše
 // se ni zadnji upis autora u kanalu, jer bi ga razmjena vratila.
 func (r *Recorder) DeleteVersion(ctx context.Context, versionID string) error {
-	var archived, zadnjaZapisa, zadnjaAutora bool
-	var kanal string
-	err := r.db.QueryRowContext(ctx, stanjeZaBrisanje, versionID).Scan(&archived, &kanal, &zadnjaZapisa, &zadnjaAutora)
-	if err == sql.ErrNoRows {
-		return errors.New("zapis više ne postoji")
-	}
+	return r.DeleteVersionUz(ctx, versionID, nil)
+}
+
+// DeleteVersionUz briše verziju kao DeleteVersion, ali u istoj transakciji
+// provjerava i dodatno pravilo provjera (npr. da verzija nije prikazana na
+// površini).
+func (r *Recorder) DeleteVersionUz(ctx context.Context, versionID string, provjera func(tx *sql.Tx, v Version) error) error {
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("čitanje verzije za brisanje: %w", err)
 	}
+	defer tx.Rollback()
+	v, zadnjaZapisa, zadnjaAutora, err := citajStanjeBrisanja(ctx, tx, versionID)
+	if err != nil {
+		return err
+	}
+	if err := provjeriBrisanjeVerzije(tx, v, zadnjaZapisa, zadnjaAutora, provjera); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM record_versions WHERE version_id = ?`, versionID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func citajStanjeBrisanja(ctx context.Context, tx *sql.Tx, versionID string) (v Version, zadnjaZapisa, zadnjaAutora bool, err error) {
+	v.VersionID = versionID
+	var payload string
+	err = tx.QueryRowContext(ctx, stanjeZaBrisanje, versionID).Scan(
+		&v.Entity, &v.EntityID, &v.NodeID, &v.Archived, &payload, &v.Channel, &v.SchemaVersion, &zadnjaZapisa, &zadnjaAutora)
+	if err == sql.ErrNoRows {
+		return Version{}, false, false, errors.New("zapis više ne postoji")
+	}
+	if err != nil {
+		return Version{}, false, false, fmt.Errorf("čitanje verzije za brisanje: %w", err)
+	}
+	v.Payload = json.RawMessage(payload)
+	return v, zadnjaZapisa, zadnjaAutora, nil
+}
+
+func provjeriBrisanjeVerzije(tx *sql.Tx, v Version, zadnjaZapisa, zadnjaAutora bool, provjera func(*sql.Tx, Version) error) error {
 	if zadnjaZapisa {
-		return zadnjaVerzijaSeNeBrise(archived)
+		return zadnjaVerzijaSeNeBrise(v.Archived)
+	}
+	if provjera != nil {
+		if err := provjera(tx, v); err != nil {
+			return err
+		}
 	}
 	if zadnjaAutora {
-		return zadnjiUpisSeNeBrise(kanal)
+		return zadnjiUpisSeNeBrise(v.Channel)
 	}
-	_, err = r.db.ExecContext(ctx, `DELETE FROM record_versions WHERE version_id = ?`, versionID)
-	return err
+	return nil
 }
 
 // zadnjiUpisSeNeBrise je razlog zašto DeleteVersion odbija zadnji upis

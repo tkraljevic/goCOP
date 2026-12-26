@@ -465,7 +465,7 @@ func TestSpremanjeNacinaPrikazaPrognoze(t *testing.T) {
 		t.Errorf("nepoznat način bez susjeda: %+v", opcije)
 	}
 	greska = fmt.Errorf("baza je zaključana")
-	if k, p := posalji(admin, "prognoza_prikaz=satni"); k != "error" || p != "baza je zaključana" || opcije.PrognozaPrikaz != models.PrognozaKombinacija {
+	if k, p := posalji(admin, "prognoza_prikaz=satni"); k != "error" || p != "Način prikaza prognoze nije spremljen: baza je zaključana." || opcije.PrognozaPrikaz != models.PrognozaKombinacija {
 		t.Errorf("greška pri spremanju: %s %q %+v", k, p, opcije)
 	}
 }

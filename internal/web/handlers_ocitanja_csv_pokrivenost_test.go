@@ -362,6 +362,8 @@ func TestPotvrdaIspravkaOcitanja(t *testing.T) {
 
 	forma := url.Values{
 		"id":          {krivo.ID.String(), visak.ID.String(), isto.ID.String(), "nije-id"},
+		"stanje":      {stanjeOcitanja(krivo), stanjeOcitanja(visak), stanjeOcitanja(isto), ""},
+		"polja":       {"vrijeme,vodostaj,temperatura,očitao,napomena", "", "vodostaj", "vodostaj"},
 		"vrijeme":     {rfc(kad.Add(30 * time.Minute)), rfc(visak.MeasuredAt), rfc(isto.MeasuredAt), rfc(kad)},
 		"vodostaj":    {"-118", "-120", "-119", "1"},
 		"nizvodni":    {"", "", "", ""},
@@ -398,12 +400,14 @@ func TestPotvrdaIspravkaOcitanja(t *testing.T) {
 	}
 	// isti podaci drugi put ne mijenjaju ništa
 	_, poruka = porukaPreusmjerenja(t, p.obrazac("vodočuvar", put, url.Values{"id": {isto.ID.String()},
+		"stanje": {stanjeOcitanja(isto)}, "polja": {"vrijeme,vodostaj"},
 		"vrijeme": {rfc(isto.MeasuredAt)}, "vodostaj": {"-119"}}), "error")
 	if poruka != "Nijedan redak nije promijenjen" {
 		t.Errorf("bez promjene: %q", poruka)
 	}
 	// nečitljivo vrijeme ne prolazi
 	_, poruka = porukaPreusmjerenja(t, p.obrazac("vodočuvar", put, url.Values{"id": {isto.ID.String()},
+		"stanje": {stanjeOcitanja(isto)}, "polja": {"vrijeme,vodostaj"},
 		"vrijeme": {"2.3.2014. 07:00"}, "vodostaj": {"-100"}}), "error")
 	if poruka != "Nijedan redak nije promijenjen: vrijeme nije čitljivo" {
 		t.Errorf("nečitljivo vrijeme: %q", poruka)
@@ -421,6 +425,8 @@ func TestPotvrdaIspravkaPoPravuRetka(t *testing.T) {
 	rfc := func(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 	forma := url.Values{
 		"id":       {svoje.ID.String(), tudje.ID.String(), tudje2.ID.String()},
+		"stanje":   {stanjeOcitanja(svoje), stanjeOcitanja(tudje), stanjeOcitanja(tudje2)},
+		"polja":    {"vodostaj", "", "vodostaj"},
 		"vrijeme":  {rfc(svoje.MeasuredAt), rfc(tudje.MeasuredAt), rfc(tudje2.MeasuredAt)},
 		"vodostaj": {"-118", "-120", "-100"},
 		"obrisi":   {"", "da", ""},

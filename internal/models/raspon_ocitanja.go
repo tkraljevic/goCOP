@@ -129,8 +129,9 @@ func IzvanRasponaOcitanja(rd Reading, kota bool, sada time.Time) []IzvanRaspona 
 // Kad je izvan raspona vrijeme ili razina (vodostaj, nizvodni vodostaj,
 // kota), očitanje otpada cijelo, kao u ručnom upisu, i ostaje netaknuto:
 // sve mu vrijednosti pripadaju nemogućem trenutku ili krivom zapisu (protok
-// koji izvor računa iz vodostaja, sati rada agregata iz istog zapisa BP16),
-// a sat mora ostati slobodan za rezervni izvor i ispravak. Kad je izvan
+// koji izvor računa iz vodostaja), a sat mora ostati slobodan za rezervni
+// izvor i ispravak. Uvoz iz BP16 nemoguć vodostaj makne prije ove provjere,
+// jer se ta evidencija gasi i ispravka više neće biti. Kad je izvan
 // raspona samo temperatura ili protok, iz očitanja se uklanja samo ta
 // vrijednost, jer pokvaren termometar ne smije odnijeti dobar vodostaj;
 // očitanje se tada ne upisuje kad ne nosi više ništa od onoga što prima

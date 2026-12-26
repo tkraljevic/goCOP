@@ -29,7 +29,7 @@
     {{/* Izvješće piše rukovoditelj dionice ili zamjenik; uprava područja ili
          sektora ga ne piše, ali ga briše, a ono koje je bilo predano, i dok
          čeka ponovnu predaju, briše samo ona. */}}
-    {{if .SmijeBrisati}}<form method="POST" action="/izvjesca/{{$iz.ID}}/obrisi" class="d-inline" onsubmit="return confirm('Obrisati izvješće? U knjizi verzija ostaje arhivirano.');"><button type="submit" class="btn btn-link">Obriši</button></form>{{end}}
+    {{if .SmijeBrisati}}<form method="POST" action="/izvjesca/{{$iz.ID}}/obrisi" class="d-inline" onsubmit="return confirm('Obrisati izvješće? U povijesti izmjena ostaje arhivirano.');"><button type="submit" class="btn btn-link">Obriši</button></form>{{end}}
   </div>
 </div>
 

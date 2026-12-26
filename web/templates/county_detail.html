@@ -24,13 +24,13 @@
 <div class="stupci-stranice list-stupci">
 <div class="dio-lijevo">
 <section class="list-kartica dio-veze" id="sluzbe">
-  <h2>Službe za obranu ({{len .Sluzbe}}){{if .SmijeSluzbe}}<a href="/territories/counties/{{.County.ID}}#sluzba" class="dio-broj">Nova služba</a>{{end}}</h2>
+  <h2>Službe za obranu{{if not .SluzbeNisuProcitane}} ({{len .Sluzbe}}){{end}}{{if .SmijeSluzbe}}<a href="/territories/counties/{{.County.ID}}#sluzba" class="dio-broj">Nova služba</a>{{end}}</h2>
   {{range .Sluzbe}}
   {{if $.SmijeSluzbe}}<a class="redak" href="/territories/counties/{{$.County.ID}}?uredi={{.ID}}#sluzba">{{else}}<div class="redak">{{end}}
     {{icon "shield"}}<span class="redak-tekst"><span class="redak-glavno">{{.Naziv}}</span><span class="redak-sporedno">{{sluzbaKratko .Vrsta}}{{with .Phone}} · {{.}}{{end}}{{with .Email}} · {{.}}{{end}}{{if .MunicipalityID}} · vrijedi za {{.MunicipalityName}}{{end}}{{with .Napomena}} · {{.}}{{end}}</span></span>
   {{if $.SmijeSluzbe}}{{icon "chevron-right"}}</a>{{else}}</div>{{end}}
   {{else}}
-  <p class="reg-empty mb-0">Još nije upisana nijedna služba.</p>
+  <p class="reg-empty mb-0">{{if .SluzbeNisuProcitane}}Službe za obranu trenutačno se ne daju pročitati. Pokušaj ponovno.{{else}}Još nije upisana nijedna služba.{{end}}</p>
   {{end}}
   <p class="form-help zup-napomena">Rješenja i obavijesti o obrani obavještavaju ove službe kad dionica ima ugroženo područje u ovoj županiji.
     Služba vezana uz grad ili općinu, npr. policijska postaja, ide na akt samo kad je taj grad ili općina ugroženo područje.
@@ -69,13 +69,13 @@
 {{end}}
 
 <section class="list-kartica">
-  <h2>Gradovi i općine ({{len .Municipalities}}){{if $admin}}<a href="/territories/municipalities/new?county_id={{.County.ID}}" class="dio-broj">Novi grad ili općina</a>{{end}}</h2>
+  <h2>Gradovi i općine{{if not .OpcineNisuProcitane}} ({{len .Municipalities}}){{end}}{{if $admin}}<a href="/territories/municipalities/new?county_id={{.County.ID}}" class="dio-broj">Novi grad ili općina</a>{{end}}</h2>
   {{if .Municipalities}}
   <ul class="zup-cipovi">
     {{range .Municipalities}}<li><a href="/territories/municipalities/{{.ID}}">{{.Name}}{{if eq .Type "GRAD"}}<span> · grad</span>{{end}}</a></li>{{end}}
   </ul>
   {{else}}
-  <p class="reg-empty mb-0">Još nema upisanih gradova ni općina.</p>
+  <p class="reg-empty mb-0">{{if .OpcineNisuProcitane}}Gradovi i općine trenutačno se ne daju pročitati. Pokušaj ponovno.{{else}}Još nema upisanih gradova ni općina.{{end}}</p>
   {{end}}
 </section>
 </div>

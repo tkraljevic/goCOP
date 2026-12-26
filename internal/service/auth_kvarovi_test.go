@@ -34,7 +34,7 @@ func TestPrijavaISesijaKadBazaZakaze(t *testing.T) {
 		t.Fatal(err)
 	}
 	o.zabrani(t, "zabrana_sesije", "INSERT", "sessions")
-	if _, _, err := o.auth.Login("pperic", "lozinka1", "127.0.0.1", "proba"); err == nil || !strings.Contains(err.Error(), "zabranjeno") {
+	if _, _, err := o.auth.Login("pperic", "lozinka1", "127.0.0.1", "proba"); err == nil || strings.Contains(err.Error(), "zabranjeno") || !strings.Contains(err.Error(), "pokušaj ponovno") {
 		t.Errorf("prijava kad se sesija ne da spremiti: %v", err)
 	}
 	o.izvrsi(t, `DROP TRIGGER zabrana_sesije`)

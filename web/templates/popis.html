@@ -10,7 +10,7 @@
      naziva vrste, tablica u kartici, potpis ispod */}}
 <div class="page-header">
   <div>
-    <h1 class="page-title" data-naziv-stranice>Inventura na dan {{$p.Dan.Format "2.1.2006."}}</h1>
+    <h1 class="page-title" data-naziv-stranice{{if $p.Zakljucen}} data-bez-obrasca="inventura {{$sk.ID}} {{$p.Dan.Format "2006-01-02"}}"{{end}}>Inventura na dan {{$p.Dan.Format "2.1.2006."}}</h1>
     <p class="page-desc">{{$sk.Naziv}}{{if $sk.AreaName}} · BP {{$sk.AreaID}} {{$sk.AreaName}}{{end}} · {{term "sektor"}} {{$sk.Sektor}}</p>
     <div class="sr-oznake">{{if $p.Zakljucen}}<span class="badge">zaključena {{$p.ZakljucenoAt.Format "2.1.2006. 15:04"}}</span>{{else}}<span class="badge badge-pending">nacrt</span>{{end}}{{if $p.Razlika}}<span class="reg-chip">{{$p.Razlika}} {{uzBroj $p.Razlika "redak" "retka" "redaka"}} s razlikom</span>{{end}}</div>
   </div>

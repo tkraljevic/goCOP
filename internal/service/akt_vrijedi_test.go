@@ -18,8 +18,8 @@ func TestVrijediOdNovogNacrta(t *testing.T) {
 	o := novaOkolinaAkta(t)
 	ctx := context.Background()
 	otvoren := time.Now().Add(-72 * time.Hour).Truncate(time.Hour)
-	o.akti.SetObrana(func(context.Context, string) *models.Journal {
-		return &models.Journal{ID: "dnevnik-cop", CentarSektor: "P", StartedAt: &otvoren}
+	o.akti.SetObrana(func(context.Context, string) (*models.Journal, error) {
+		return &models.Journal{ID: "dnevnik-cop", CentarSektor: "P", StartedAt: &otvoren}, nil
 	}, nil)
 	nacrt := func(vrijedi time.Time, potvrda bool) (*models.Akt, error) {
 		t.Helper()
@@ -74,7 +74,7 @@ func TestVrijediOdNovogNacrta(t *testing.T) {
 	if err := o.akti.Spremi(ctx, o.dezOvl, &bez); err == nil || !strings.Contains(err.Error(), "upiši dan i sat") {
 		t.Errorf("nacrt bez „Vrijedi od”: %v", err)
 	}
-	o.akti.SetObrana(func(context.Context, string) *models.Journal { return nil }, nil)
+	o.akti.SetObrana(func(context.Context, string) (*models.Journal, error) { return nil, nil }, nil)
 	bez.Vrijedi = time.Now()
 	var preventivna service.ErrPreventivnaObrana
 	if err := o.akti.Spremi(ctx, o.dezOvl, &bez); !errors.As(err, &preventivna) {

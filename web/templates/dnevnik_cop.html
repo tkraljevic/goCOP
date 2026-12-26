@@ -128,7 +128,8 @@
 {{/* Dan i vrijeme su odvojeni: dan je obvezan, vrijeme se upisuje kad se
      zna kad se dogodilo; kad je upisano vidi se iz zapisa samog. */}}
 {{if and .CanWrite .AllowedKinds (not .Journal.Ovjeren)}}
-<form method="POST" action="/dnevnici/{{.Journal.ID}}/zapisi" id="novi-zapis" class="unos-zapisa">
+<form method="POST" action="/dnevnici/{{.Journal.ID}}/zapisi" id="novi-zapis" class="unos-zapisa" data-zadrzi-upisano>
+  <input type="hidden" name="oznaka_obrasca" value="{{.OznakaObrasca.Vrijednost}}" data-zadrzi{{with .OznakaObrasca.Potrosena}} data-potroseno="{{.}}"{{end}}>
   {{/* Unos je redak u bilježnici: tekst prvi i najveći, ostalo su sitnice s
        razumnim zadanim vrijednostima: sad, dojava, cijeli sektor. Dan je
        skriven dok se ne traži drugi. Ctrl+Enter upisuje. */}}

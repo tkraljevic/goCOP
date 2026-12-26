@@ -741,7 +741,7 @@ func (h *PrognozeHandler) SpremiPostavke(w http.ResponseWriter, r *http.Request)
 		o.PrognozaBezSusjeda = r.FormValue("prognoza_susjedi") != "1" // „samo satni lanac” šalje prazno
 	})
 	if err != nil {
-		redirectWith(w, r, "/prognoze/postavke#prikaz", "error", err.Error())
+		redirectWith(w, r, "/prognoze/postavke#prikaz", "error", "Način prikaza prognoze nije spremljen: "+err.Error()+".")
 		return
 	}
 	redirectWith(w, r, "/prognoze/postavke#prikaz", "success", "Način prikaza prognoze je spremljen.")
@@ -1033,7 +1033,7 @@ func (h *PrognozeHandler) opisiLetve(popis map[string]models.Station, letve []Pr
 				v.Slabija = !cm.BoljaOdPostojanosti
 			}
 			if imaQ {
-				v.Q, v.QRaspon = brojHRf(q.Vrijednost, 0), granice(q)
+				v.Q, v.QRaspon = brojProtoka(q.Vrijednost), rasponProtoka(q.Vrijednost, q.Dolje, q.Gore)
 				v.QV = ptr(q.Vrijednost, true)
 				if !imaCm {
 					v.Slabija = !q.BoljaOdPostojanosti
@@ -1092,6 +1092,9 @@ func uVelicini(sada map[string]float64, velicina string) string {
 	v, ima := sada[velicina]
 	if !ima {
 		return ""
+	}
+	if velicina == "protok" {
+		return brojProtoka(v)
 	}
 	return brojHRf(v, 0)
 }
@@ -1887,9 +1890,9 @@ func celijeDana(letva string, odDana int, l PregledLetve, ciljevi []int64, dnevn
 		c.IzSatne, c.BezDnevne = zamjenaDnevne(bez, imaSatni, k+1, odDana)
 		c.doseg = l.Doseg
 		if imaQ {
-			c.Q = brojHRf(q.Vrijednost, 0)
+			c.Q = brojProtoka(q.Vrijednost)
 			c.QV = ptr(q.Vrijednost, true)
-			c.QRaspon = rasponUz(q.Vrijednost, q.Dolje, q.Gore)
+			c.QRaspon = rasponProtoka(q.Vrijednost, q.Dolje, q.Gore)
 		}
 		if ima {
 			c.Cm = brojHRf(v, 0)

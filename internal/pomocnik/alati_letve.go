@@ -73,10 +73,13 @@ type Krajnosti interface {
 
 // ProtokOcitanja je protok uz očitanje. Izvan: procjena je produljenje
 // krivulje izvan njezina raspona (stranica uz nju piše upozorenje).
+// Opis nosi podrijetlo protoka kad je zapisan uz očitanje a nije izmjeren
+// (iz naše ili tuđe krivulje, procjena — models.OpisProtoka).
 type ProtokOcitanja struct {
 	M3s      float64
 	Izmjeren bool
 	Izvan    bool
+	Opis     string
 }
 
 // KrajnostVodostaja je najviši ili najniži vodostaj izmjeren na letvi; Q je

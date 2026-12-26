@@ -1,9 +1,12 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"log"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -523,6 +526,11 @@ type Zahvat struct {
 	Preuzeo  string
 	Dokument string
 	Napomena string
+
+	// Oznaka je jednokratna oznaka obrasca, a iz nje su veza poteza i oznaka
+	// prvog retka (ProvediJednom); prazno za zahvat koji nije iz obrasca
+	Oznaka          string
+	veza, prviRedak string
 }
 
 // Provedi upisuje zahvat kao promet. Vraća retke koji su nastali.
@@ -550,32 +558,21 @@ func (s *MtsService) Provedi(ctx context.Context, u *models.User, perms *models.
 	if !s.SmijePisati(perms, sk) {
 		return nil, errors.New("Promet sredstava upisuje skladištar ili uprava branjenog područja i sektora.")
 	}
-	if z.Datum.IsZero() {
-		z.Datum = time.Now().In(models.Zagreb)
+	if err := pripremiDanIOblik(vrsta, &z); err != nil {
+		return nil, err
 	}
-	if pocetakDana(z.Datum).After(pocetakDana(time.Now().In(models.Zagreb))) {
-		return nil, errors.New("Promet se upisuje za danas ili unatrag, ne unaprijed.")
-	}
-	z.Oblik = vrsta.VodiKao(z.Oblik)
 
 	osnova := models.Promet{Datum: z.Datum, VrstaID: z.VrstaID, Oblik: z.Oblik, Vrsta: z.Vrsta, Sektor: sk.Sektor, JournalID: z.JournalID,
 		Nalozio: strings.TrimSpace(z.Nalozio), Preuzeo: strings.TrimSpace(z.Preuzeo), Dokument: strings.TrimSpace(z.Dokument),
 		Napomena: strings.TrimSpace(z.Napomena), UserID: u.ID.String(), UserName: u.FullName}
-	veza := uuid.New().String()
+	veza := cmp.Or(z.veza, uuid.NewString())
 	osnova.VezaID = veza
 
-	// mjesto na terenu, kad ga zahvat ima; povrat, utrošak, punjenje i
-	// pražnjenje bez obrane dobivaju obranu robe koja ondje stoji
-	naTeren := z.AreaID > 0 || z.SectionCode != "" || z.StructureID != "" || strings.TrimSpace(z.Mjesto) != ""
-	var teren models.MjestoTerena
-	switch z.Vrsta {
-	case models.PrometIzdano, models.PrometPovrat, models.PrometUtrosak:
-		naTeren = true
-	}
-	if naTeren {
-		if teren, err = s.terenZahvata(ctx, &z, sk.Sektor); err != nil {
-			return nil, err
-		}
+	// mjesto na terenu i obrana čitaju se samo za zahvate kojima trebaju;
+	// povrat, utrošak, punjenje i pražnjenje bez obrane dobivaju obranu robe koja ondje stoji
+	teren, naTeren, err := s.razrijesiTeren(ctx, &z, sk.Sektor)
+	if err != nil {
+		return nil, err
 	}
 	osnova.JournalID = z.JournalID
 	naTerenu := func(p *models.Promet) {
@@ -693,10 +690,90 @@ func (s *MtsService) Provedi(ctx context.Context, u *models.User, perms *models.
 		return nil, fmt.Errorf("Nepoznata vrsta prometa %q.", z.Vrsta)
 	}
 
-	if err := s.repo.SavePromet(ctx, redci); err != nil {
+	if err := s.spremiZahvat(ctx, z, redci); err != nil {
 		return nil, err
 	}
 	return redci, nil
+}
+
+// pripremiDanIOblik dopunjuje prazan datum današnjim, odbija datum unaprijed
+// i provjerava oblik sredstva.
+func pripremiDanIOblik(vrsta *models.VrstaSredstva, z *Zahvat) error {
+	if z.Datum.IsZero() {
+		z.Datum = time.Now().In(models.Zagreb)
+	}
+	if pocetakDana(z.Datum).After(pocetakDana(time.Now().In(models.Zagreb))) {
+		return errors.New("Promet se upisuje za danas ili unatrag, ne unaprijed.")
+	}
+	oblik, err := oblikZahvata(vrsta, *z)
+	if err != nil {
+		return err
+	}
+	z.Oblik = oblik
+	return nil
+}
+
+// oblikZahvata vraća oblik u kojem se zahvat vodi. Sredstvo bez oblika uvijek
+// je u osnovnom obliku; sredstvo s oblicima ne prima „osnovno”, osim kod
+// punjenja i pražnjenja koji oblik znaju sami.
+func oblikZahvata(vrsta *models.VrstaSredstva, z Zahvat) (string, error) {
+	if !vrsta.ImaOblike() || z.Vrsta == models.PrometPunjenje || z.Vrsta == models.PrometPraznjenje {
+		return vrsta.VodiKao(z.Oblik), nil
+	}
+	oblik := strings.TrimSpace(z.Oblik)
+	if oblik == models.OblikOsnovni {
+		return "", fmt.Errorf("Za „%s” odaberi oblik: %s.", vrsta.Naziv, naziviDozvoljenihOblika(vrsta))
+	}
+	return oblik, nil
+}
+
+// naziviDozvoljenihOblika nabraja oblike koji se smiju izabrati za sredstvo
+// s oblicima (uključujući neispravno).
+func naziviDozvoljenihOblika(vrsta *models.VrstaSredstva) string {
+	oblici := append([]string{}, vrsta.Oblici...)
+	if !slices.Contains(oblici, models.OblikNeispravno) {
+		oblici = append(oblici, models.OblikNeispravno)
+	}
+	nazivi := make([]string, len(oblici))
+	for i, o := range oblici {
+		nazivi[i] = models.OblikNaziv(o)
+	}
+	if len(nazivi) == 1 {
+		return nazivi[0]
+	}
+	return strings.Join(nazivi[:len(nazivi)-1], ", ") + " ili " + nazivi[len(nazivi)-1]
+}
+
+// ZahvatImaTeren javlja može li vrsta zahvata imati mjesto na terenu i obranu.
+func ZahvatImaTeren(vrsta string) bool {
+	switch vrsta {
+	case models.PrometIzdano, models.PrometPovrat, models.PrometUtrosak, models.PrometPunjenje, models.PrometPraznjenje:
+		return true
+	}
+	return false
+}
+
+func imaPodatkeTerena(z Zahvat) bool {
+	return z.AreaID > 0 || z.SectionCode != "" || z.StructureID != "" || strings.TrimSpace(z.Mjesto) != ""
+}
+
+func zahvatTraziTeren(vrsta string) bool {
+	return vrsta == models.PrometIzdano || vrsta == models.PrometPovrat || vrsta == models.PrometUtrosak
+}
+
+// razrijesiTeren čita mjesto na terenu i obranu samo za zahvate kojima trebaju;
+// za ostale briše polja terena i obranu.
+func (s *MtsService) razrijesiTeren(ctx context.Context, z *Zahvat, sektor string) (models.MjestoTerena, bool, error) {
+	if !ZahvatImaTeren(z.Vrsta) {
+		z.AreaID, z.SectionCode, z.StructureID, z.Mjesto, z.JournalID = 0, "", "", "", ""
+		return models.MjestoTerena{}, false, nil
+	}
+	if !zahvatTraziTeren(z.Vrsta) && !imaPodatkeTerena(*z) {
+		z.JournalID = ""
+		return models.MjestoTerena{}, false, nil
+	}
+	teren, err := s.terenZahvata(ctx, z, sektor)
+	return teren, true, err
 }
 
 // kolicinaTekst piše količinu bez suvišnih nula, sa zarezom i razmakom
@@ -1168,11 +1245,9 @@ func (s *MtsService) tablica(ctx context.Context, sektor string, skladista []mod
 	t := &TablicaSredstava{Sektor: sektor, Dan: dan, Godina: models.GodinaPotreba(dan), Skladista: skladista, Vrste: vrste,
 		stanje: map[string]map[string]float64{}, potrebe: map[string]map[string]float64{}, Popisi: map[string]*models.Popis{}}
 	for _, sk := range skladista {
-		t.stanje[sk.ID], t.potrebe[sk.ID] = map[string]float64{}, map[string]float64{}
-		if potrebe, err := s.repo.Potrebe(ctx, "", sk.ID, t.Godina); err == nil {
-			for _, x := range potrebe {
-				t.potrebe[sk.ID][x.VrstaID] += x.Kolicina
-			}
+		t.stanje[sk.ID] = map[string]float64{}
+		if t.potrebe[sk.ID], err = s.potrebeSkladista(ctx, sk.ID, t.Godina); err != nil {
+			return nil, err
 		}
 		p, err := s.popisZaTablicu(ctx, sk.ID, dan)
 		if err != nil {
@@ -1194,6 +1269,21 @@ func (s *MtsService) tablica(ctx context.Context, sektor string, skladista []mod
 		}
 	}
 	return t, nil
+}
+
+// potrebeSkladista čita potrebe skladišta za zadanu godinu; kad se ne daju
+// pročitati, vraća poruku umjesto praznih nula u tablici.
+func (s *MtsService) potrebeSkladista(ctx context.Context, skladisteID string, godina int) (map[string]float64, error) {
+	potrebe, err := s.repo.Potrebe(ctx, "", skladisteID, godina)
+	if err != nil {
+		log.Printf("mts: potrebe skladišta %s za %d. nisu pročitane: %v", skladisteID, godina, err)
+		return nil, errors.New("Potrebe za nabavom sada se ne daju pročitati. Pokušaj ponovno.")
+	}
+	out := map[string]float64{}
+	for _, x := range potrebe {
+		out[x.VrstaID] += x.Kolicina
+	}
+	return out, nil
 }
 
 // popisZaTablicu vraća inventuru skladišta na dan, ili nil. Nacrt ima iste

@@ -218,6 +218,7 @@
   <section class="list-kartica">
     <h2>Upis u dnevnik: {{$l.Ime}}, {{$l.Datum.Format "2. 1. 2006."}}</h2>
     <form method="POST" action="/vodocuvar/upis" class="list-upis" data-zadrzi-upisano data-naziv="Upis u dnevnik: {{$l.Ime}}, {{$l.Datum.Format "2. 1. 2006."}}">
+      <input type="hidden" name="oznaka_obrasca" value="{{.OznakaObrasca.Vrijednost}}" data-zadrzi{{with .OznakaObrasca.Potrosena}} data-potroseno="{{.}}"{{end}}>
       <input type="hidden" name="vodocuvar" value="{{$l.UserID}}">
       <input type="hidden" name="datum" value="{{$l.Datum.Format "2006-01-02"}}">
       <input type="hidden" name="list" value="{{$l.ID}}">

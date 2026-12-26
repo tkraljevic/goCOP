@@ -634,7 +634,9 @@ func procitajAdresu(n string) (*mail.Address, error) {
 // („Ana Anić <ana@primjer.hr>”) ili više adresa odvojenih razmakom.
 func DodatneAdrese(s string) (ispravne, krive []string) {
 	for _, dio := range dijeliAdrese(ocistiNevidljivo(s)) {
-		for _, n := range adreseDijela(strings.TrimSpace(dio)) {
+		adrese, sporne := adreseDijela(strings.TrimSpace(dio))
+		krive = append(krive, sporne...)
+		for _, n := range adrese {
 			a, err := procitajAdresu(n)
 			if err != nil {
 				krive = append(krive, n)
@@ -647,15 +649,46 @@ func DodatneAdrese(s string) (ispravne, krive []string) {
 }
 
 // adreseDijela vraća adrese iz jednog dijela popisa: bez imena ispred adrese,
-// a više adresa odvojenih razmakom svaku zasebno
-func adreseDijela(dio string) []string {
+// a više adresa odvojenih razmakom svaku zasebno. Krivo je ono što u imenu
+// sliči adresi, a nije ona iz šiljastih zagrada.
+func adreseDijela(dio string) (adrese, krive []string) {
+	if ime, adresa, ima := imeUNavodnicima(dio); ima && strings.Contains(ime, "@") {
+		if drugaAdresa(ime, adresa) {
+			krive = []string{ime}
+		}
+		return []string{adresa}, krive
+	}
 	if i := strings.LastIndex(dio, "<"); i > 0 && strings.HasSuffix(dio, ">") && !strings.Contains(dio[:i], "@") {
-		return append(adreseBezZnaka(dio[:i], dio[i:]), dio[i:])
+		return []string{dio[i:]}, adreseBezZnaka(dio[:i], dio[i:])
 	}
 	if dio == "" || strings.Count(dio, "@") > 1 {
-		return strings.Fields(dio)
+		return strings.Fields(dio), nil
 	}
-	return []string{dio}
+	return []string{dio}, nil
+}
+
+// imeUNavodnicima dijeli „"ime" <adresa>” na ime s navodnicima i adresu sa
+// šiljastim zagradama.
+func imeUNavodnicima(dio string) (ime, adresa string, ima bool) {
+	znakovi := []rune(dio)
+	if len(znakovi) == 0 || !jeOtvoreni(znakovi[0]) {
+		return "", "", false
+	}
+	kraj := nadjiZavrsni(znakovi, 0)
+	if kraj < 0 {
+		return "", "", false
+	}
+	adresa = strings.TrimSpace(string(znakovi[kraj+1:]))
+	ima = strings.HasPrefix(adresa, "<") && strings.HasSuffix(adresa, ">") && strings.Count(adresa, "<") == 1
+	return string(znakovi[:kraj+1]), adresa, ima
+}
+
+// drugaAdresa javlja je li ime uz adresu i samo adresa (jedna riječ sa znakom
+// @), ali drugoga. Program za poštu kao ime zna upisati istu adresu, a dvije
+// različite znače da se ne zna kome pismo ide.
+func drugaAdresa(ime, adresa string) bool {
+	cisto, _ := skiniVanjskeNavodnike(ime)
+	return !strings.Contains(cisto, " ") && !strings.EqualFold(cisto, strings.Trim(adresa, "<> "))
 }
 
 // reAdresaBezZnaka je riječ koja sliči adresi bez znaka @, npr.

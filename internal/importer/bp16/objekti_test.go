@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gocop/internal/db"
 	"gocop/internal/ledger"
@@ -76,6 +78,7 @@ func depsLetvi(baza *sql.DB) Deps {
 		Readings:   repository.NewReadingRepository(baza, rec),
 		Stations:   repository.NewStationRepository(baza, rec),
 		Structures: repository.NewStructureRepository(baza, rec),
+		Knjiga:     rec,
 	}
 }
 
@@ -116,6 +119,13 @@ func evidencijaLetvi() probniIzvor {
 	}}
 }
 
+// redakCS je i-to očitanje crpne stanice cs, svako u svojoj minuti od 1. 5. 2025.
+func redakCS(i, cs int) string {
+	kad := time.Date(2025, 5, 1, 0, i, 0, 0, time.UTC)
+	return fmt.Sprintf(`{"id":%d,"crpna_stanica":%d,"datum":"%s","vrijeme":"%s","vodostaj":%d}`,
+		i, cs, kad.Format("2006-01-02"), kad.Format("15:04:05"), 100+i%50)
+}
+
 func letvaID(sifra string) string { return db.StableID("station", sifra).String() }
 
 func TestUvozBP16StvaraObjekteNaLetvama(t *testing.T) {
@@ -135,8 +145,15 @@ func TestUvozBP16StvaraObjekteNaLetvama(t *testing.T) {
 		if rep.Fetched != 3 || rep.Inserted != 3 || rep.Skipped != 0 {
 			t.Errorf("izvješće: %+v", rep)
 		}
-		if rep.Unmapped["neispravan datum"] != 3 || rep.Unmapped["ustava:77"] != 1 || rep.Unmapped["vodomjer:1"] != 1 || len(rep.Unmapped) != 3 {
+		if rep.Unmapped["ustava 77, bez naziva u BP16"] != 1 || rep.Unmapped["vodomjer „Dunav - Tikveš” (1)"] != 1 || len(rep.Unmapped) != 2 {
 			t.Errorf("nepreslikano: %v", rep.Unmapped)
+		}
+		if !slices.Equal(rep.Necitljivi, []string{
+			"vodostaji_na_crpnim_stanicama, zapis 2: datum „01.06.2025.”, vrijeme „07:00:00”",
+			"vodostaji_na_ustavama, zapis 3: datum „2025-6-1”, vrijeme „08:00:00”",
+			"ostali_vodostaji, zapis 2: datum „x”, vrijeme „06:00:00”",
+		}) {
+			t.Errorf("nečitljivo: %q", rep.Necitljivi)
 		}
 		if strings.Join(rep.DopunjeneVeze, "; ") != strings.Join(dopunjene, "; ") {
 			t.Errorf("dopunjene veze: %q", rep.DopunjeneVeze)
@@ -176,9 +193,9 @@ func TestUvozBP16StvaraObjekteNaLetvama(t *testing.T) {
 	z := strings.Join(zapisnik, "\n")
 	for _, poruka := range []string{
 		"Uvoz BP16: objekt „CS Probni“ dobiva letve (bp16-cs-probni → cs-probni-letva)",
-		"Uvoz BP16: stvoren objekt „CS Sama“ (bp16-cs-sama (bez letve))",
+		"Uvoz BP16: nov objekt „CS Sama“ (bp16-cs-sama (bez letve))",
 		"Uvoz BP16: postaja „Dunav - Tikveš“ (tikves) ne postoji u registru — očitanja se preskaču",
-		"Uvoz BP16: stvorena postaja „Budapest (HU)“ (budapest)",
+		"Uvoz BP16: nova letva „Budapest (HU)“ (budapest)",
 	} {
 		if !strings.Contains(z, poruka) {
 			t.Errorf("u zapisniku nema %q:\n%s", poruka, z)
@@ -236,7 +253,7 @@ func TestUvozBP16BezStvaranjaObjekata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.Inserted != 1 || len(rep.NoviObjekti) != 0 || len(rep.DopunjeneVeze) != 0 || rep.Unmapped["crpna_stanica:3"] != 1 || rep.Unmapped["ustava:2"] != 2 {
+	if rep.Inserted != 1 || len(rep.NoviObjekti) != 0 || len(rep.DopunjeneVeze) != 0 || rep.Unmapped["crpna stanica „CS Zmajevac” (3)"] != 1 || rep.Unmapped["ustava „Ustava Kopačevo” (2)"] != 2 {
 		t.Errorf("izvješće: %+v", rep)
 	}
 	if z := strings.Join(zapisnik, "\n"); !strings.Contains(z, "Uvoz BP16: crpna stanica „ CS Puškaš “ nema objekt u registru — očitanja se preskaču") ||
@@ -257,7 +274,7 @@ func TestUvozBP16PoTisucu(t *testing.T) {
 	src := evidencijaLetvi()
 	var redci []string
 	for i := 1; i <= 1001; i++ {
-		redci = append(redci, fmt.Sprintf(`{"id":%d,"crpna_stanica":1,"datum":"2025-05-%02d","vrijeme":"07:00:00","vodostaj":%d}`, i, 1+i%28, 100+i%50))
+		redci = append(redci, redakCS(i, 2))
 	}
 	src.zbirke["vodostaji_na_crpnim_stanicama"] = raw(redci...)
 	deps.DryRun = true
@@ -290,7 +307,8 @@ func TestUvozBP16PoTisucu(t *testing.T) {
 	if err := baza.QueryRow(`SELECT COUNT(*) FROM readings WHERE source_ref = 'directus:ostali_vodostaji:1'`).Scan(&vodomjera); err != nil {
 		t.Fatal(err)
 	}
-	if ukupno != 1000 || prvih != 1000 || vodomjera != 0 {
+	// uz svako očitanje crpne stanice stoji i vodostaj na njezinoj letvi
+	if ukupno != 2000 || prvih != 1000 || vodomjera != 0 {
 		t.Errorf("u bazi %d očitanja, iz prve serije %d, vodomjera %d", ukupno, prvih, vodomjera)
 	}
 }
@@ -307,10 +325,9 @@ func TestUvozBP16Greske(t *testing.T) {
 			t.Errorf("%s: %v", zbirka, err)
 		}
 	}
-	// zapis koji nije JSON ne da se ni prepisati
 	src := evidencijaLetvi()
 	src.zbirke["ustave"] = raw(`{"id":`)
-	if _, err := Run(ctx, src, deps); err == nil || !strings.Contains(err.Error(), "MarshalJSON") {
+	if _, err := Run(ctx, src, deps); err == nil || !strings.HasPrefix(err.Error(), "zbirka ustave, 1. zapis: ") {
 		t.Errorf("nečitljiv zapis: %v", err)
 	}
 
@@ -332,7 +349,7 @@ func TestUvozBP16Greske(t *testing.T) {
 	puno := evidencijaLetvi()
 	var redci []string
 	for i := 1; i <= 1000; i++ {
-		redci = append(redci, fmt.Sprintf(`{"id":%d,"crpna_stanica":1,"datum":"2025-05-%02d","vrijeme":"07:00:00","vodostaj":100}`, i, 1+i%28))
+		redci = append(redci, redakCS(i, 2))
 	}
 	puno.zbirke["vodostaji_na_crpnim_stanicama"] = raw(redci...)
 	skoroPuno := evidencijaLetvi()

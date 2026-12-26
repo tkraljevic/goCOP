@@ -7,30 +7,17 @@ import (
 )
 
 // Prekidljivi su akti među zadanima uz koje se nudi „Prekini”: ovjereni,
-// neponišteni akti o uspostavi koje još nijedan prekid ne stavlja izvan
-// snage (AktiZaPrekid), u sektoru u kojem osoba sastavlja nacrte
-// (SmijeSastaviti). Prekid se tako sastavlja sa stranice akta ili s popisa,
-// bez odlaska na letvu.
+// neponišteni akti o uspostavi kojima stadij još traje na barem jednoj
+// dionici, u sektoru u kojem osoba sastavlja nacrte (SmijeSastaviti). Prekid
+// se tako sastavlja sa stranice akta ili s popisa, bez odlaska na letvu.
 func (s *AktService) Prekidljivi(ctx context.Context, perms *models.UserPermissions, akti []models.Akt) map[string]bool {
 	out := map[string]bool{}
-	naSnazi := map[string]map[string]bool{} // letva → neprekinute uspostave
+	n, err := s.aktiNaSnazi(ctx)
+	if err != nil {
+		return out // bez popisa se prekid ne nudi; nudi ga letva
+	}
 	for _, a := range akti {
-		if !a.Ovjeren() || !neponistenaUspostava(a, "") || !SmijeSastaviti(perms, &a) {
-			continue
-		}
-		ids, ok := naSnazi[a.StationID]
-		if !ok {
-			ids = map[string]bool{}
-			svi, err := s.AktiZaPrekid(ctx, a.StationID, "")
-			if err != nil {
-				continue // bez popisa se prekid ne nudi; nudi ga letva
-			}
-			for _, k := range svi {
-				ids[k.ID] = true
-			}
-			naSnazi[a.StationID] = ids
-		}
-		if ids[a.ID] {
+		if a.Ovjeren() && neponistenaUspostava(a, "") && len(n.traje[a.ID]) > 0 && SmijeSastaviti(perms, &a) {
 			out[a.ID] = true
 		}
 	}

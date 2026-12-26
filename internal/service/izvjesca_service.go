@@ -91,20 +91,39 @@ func (s *IzvjescaService) Dionica(code string) (*models.Section, error) {
 	return s.sections.GetSectionByCode(code)
 }
 
-// stadijDionice je stadij obrane koji sada vrijedi na dionici: iz ovjerenih
-// akata, a za dionicu bez akata iz zatečene epizode
-func (s *IzvjescaService) stadijDionice(ctx context.Context, sec *models.Section) models.DefensePhase {
+// trenutakStadija je trenutak za koji novo izvješće dionice uzima stadij
+// obrane: za današnji dan sada, a za prijašnji dan u 07:00 po našem vremenu.
+func trenutakStadija(dan, sada time.Time) time.Time {
+	dan = pocetakDana(dan)
+	if !dan.Before(pocetakDana(sada)) {
+		return sada
+	}
+	return time.Date(dan.Year(), dan.Month(), dan.Day(), 7, 0, 0, 0, models.Zagreb)
+}
+
+// stadijDionice je stadij obrane koji vrijedi na dionici za dan novog
+// izvješća: iz ovjerenih akata (za današnji dan sada, za prijašnji u 07:00
+// po našem vremenu), a za dionicu bez akata iz zatečene otvorene epizode
+// koja je tada već trajala.
+func (s *IzvjescaService) stadijDionice(ctx context.Context, sec *models.Section, dan time.Time) models.DefensePhase {
+	trenutak := trenutakStadija(dan, time.Now())
 	if s.stanjeObrane != nil {
-		if st, _, err := s.stanjeObrane(ctx, sec.SectorID, sec.Code, time.Now()); err == nil && st.IzAkata {
+		if st, _, err := s.stanjeObrane(ctx, sec.SectorID, sec.Code, trenutak); err == nil && st.IzAkata {
 			return st.Najvisi()
 		}
 	}
-	if s.episodes != nil {
-		if e, err := s.episodes.OpenEpisode(ctx, sec.Code); err == nil && e != nil {
-			return e.Phase
-		}
+	return s.epizodaUTrenutku(ctx, sec.Code, trenutak)
+}
+
+func (s *IzvjescaService) epizodaUTrenutku(ctx context.Context, sectionCode string, trenutak time.Time) models.DefensePhase {
+	if s.episodes == nil {
+		return models.PhaseNormal
 	}
-	return models.PhaseNormal
+	e, err := s.episodes.OpenEpisode(ctx, sectionCode)
+	if err != nil || e == nil || e.StartedAt.After(trenutak) {
+		return models.PhaseNormal
+	}
+	return e.Phase
 }
 
 // Predlozak slaže novo izvješće dionice za dan, popunjeno iz onoga što
@@ -118,8 +137,8 @@ func (s *IzvjescaService) Predlozak(ctx context.Context, sec *models.Section, da
 	}
 	iz := &models.DnevnoIzvjesce{SectionCode: sec.Code, Dan: dan, Stadij: models.PhaseNormal}
 	iz.Sadrzaj.Vodotok = vodotokDionice(sec)
-	// stadij: proglašena obrana na dionici
-	iz.Stadij = s.stadijDionice(ctx, sec)
+	// stadij: proglašena obrana na dionici za dan izvješća
+	iz.Stadij = s.stadijDionice(ctx, sec, dan)
 	// obrana: otvoren dnevnik COP-a sektora
 	if s.journals != nil {
 		if dnevnici, err := s.journals.ListCOPJournals(ctx, sec.SectorID); err == nil {

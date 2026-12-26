@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -113,16 +114,38 @@ func TestLetvaGreskaJednePostajeNeZaustavljaOstale(t *testing.T) {
 	}
 }
 
-func posluziteljPrijave(t *testing.T, izazovB64 string) (*httptest.Server, map[string]int) {
+// zahtjevi broji koliko je puta zatražena koja postaja; poslužitelj ih bilježi
+// u svojoj dretvi, a test čita u svojoj
+type zahtjevi struct {
+	mu   sync.Mutex
+	broj map[string]int
+}
+
+func (z *zahtjevi) zabiljezi(sifra string) {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	if z.broj == nil {
+		z.broj = map[string]int{}
+	}
+	z.broj[sifra]++
+}
+
+func (z *zahtjevi) koliko(sifra string) int {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	return z.broj[sifra]
+}
+
+func posluziteljPrijave(t *testing.T, izazovB64 string) (*httptest.Server, *zahtjevi) {
 	t.Helper()
-	zatrazeno := map[string]int{}
+	zatrazeno := &zahtjevi{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		odgovoriPrijava(t, w, r, izazovB64, zatrazeno)
 	}))
 	return srv, zatrazeno
 }
 
-func odgovoriPrijava(t *testing.T, w http.ResponseWriter, r *http.Request, izazovB64 string, zatrazeno map[string]int) {
+func odgovoriPrijava(t *testing.T, w http.ResponseWriter, r *http.Request, izazovB64 string, zatrazeno *zahtjevi) {
 	t.Helper()
 	if err := r.ParseForm(); err != nil {
 		t.Errorf("čitanje obrasca: %v", err)
@@ -130,7 +153,7 @@ func odgovoriPrijava(t *testing.T, w http.ResponseWriter, r *http.Request, izazo
 	}
 	sifra := r.PostForm.Get("postaje")
 	if sifra != "" {
-		zatrazeno[sifra]++
+		zatrazeno.zabiljezi(sifra)
 	}
 	if sifra == "p1" || sifra == "p3" {
 		_, _ = w.Write([]byte(tablicaPostajeA))
@@ -174,8 +197,8 @@ func TestLetvaPrijavaZaustavljaPreuzimanje(t *testing.T) {
 	if len(mjerenja) != 1 || mjerenja[0].Kisomjer != "k1" {
 		t.Errorf("vraćena mjerenja %+v", mjerenja)
 	}
-	if zatrazeno["p3"] != 0 {
-		t.Errorf("postaja nakon neuspjele prijave ipak je zatražena %d puta", zatrazeno["p3"])
+	if n := zatrazeno.koliko("p3"); n != 0 {
+		t.Errorf("postaja nakon neuspjele prijave ipak je zatražena %d puta", n)
 	}
 	// preuzmiPostaju za 401 vraća zaustavnaGreska čiji Error nosi poruku prijave.
 	_, zerr := letvaZaTest(srv).preuzmiPostaju(context.Background(), srv.URL,
@@ -186,23 +209,23 @@ func TestLetvaPrijavaZaustavljaPreuzimanje(t *testing.T) {
 	}
 }
 
-func posluziteljBezVeze(t *testing.T) (*httptest.Server, map[string]int) {
+func posluziteljBezVeze(t *testing.T) (*httptest.Server, *zahtjevi) {
 	t.Helper()
-	zatrazeno := map[string]int{}
+	zatrazeno := &zahtjevi{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		odgovoriBezVeze(t, w, r, zatrazeno)
 	}))
 	return srv, zatrazeno
 }
 
-func odgovoriBezVeze(t *testing.T, w http.ResponseWriter, r *http.Request, zatrazeno map[string]int) {
+func odgovoriBezVeze(t *testing.T, w http.ResponseWriter, r *http.Request, zatrazeno *zahtjevi) {
 	t.Helper()
 	if err := r.ParseForm(); err != nil {
 		t.Errorf("čitanje obrasca: %v", err)
 		return
 	}
 	sifra := r.PostForm.Get("postaje")
-	zatrazeno[sifra]++
+	zatrazeno.zabiljezi(sifra)
 	if sifra == "p2" {
 		conn, _, err := w.(http.Hijacker).Hijack()
 		if err == nil {
@@ -232,7 +255,7 @@ func TestLetvaNemaVezeZaustavljaPreuzimanje(t *testing.T) {
 	if len(mjerenja) != 1 || mjerenja[0].Kisomjer != "k1" {
 		t.Errorf("vraćena mjerenja %+v", mjerenja)
 	}
-	if zatrazeno["p3"] != 0 {
-		t.Errorf("postaja nakon gubitka veze ipak je zatražena %d puta", zatrazeno["p3"])
+	if n := zatrazeno.koliko("p3"); n != 0 {
+		t.Errorf("postaja nakon gubitka veze ipak je zatražena %d puta", n)
 	}
 }

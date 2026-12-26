@@ -15,6 +15,9 @@
   </div>
 </div>
 
+{{if .ObrazacNeprocitano}}
+<div class="alert alert-danger">{{.ObrazacNeprocitano}}</div>
+{{else}}
 {{if $iz.Predano}}<div class="alert alert-warning">{{icon "triangle-alert"}} Izvješće je {{$iz.OpisPredaje "Glavnom centru" "2.1.2006. 15:04"}}.
   Spremljena izmjena vraća ga u nacrt koji treba ponovo predati, s novim vremenom predaje; prvo vrijeme predaje ostaje zapisano,
   a uz izvješće piše tko ga je mijenjao. Spremanje bez promjene teksta i odabira ostavlja ga predanim, s tablicama kakve su predane.</div>
@@ -113,7 +116,7 @@
       {{end}}
       </tbody>
     </table></div>
-    {{else}}<p class="cop-prazno">{{if $iz.JournalID}}Dnevnik COP-a nema zapisa za taj dan.{{else}}Nema otvorenog dnevnika COP-a za sektor, pa nema ni zapisa.{{end}}</p>{{end}}
+    {{else}}<p class="cop-prazno">{{if $iz.JournalID}}Dnevnik COP-a nema zapisa za taj dan.{{else}}Nema otvorenog dnevnika COP-a za sektor, a ni zapisa za taj dan.{{end}}</p>{{end}}
   </section>
 
   <section class="list-kartica">
@@ -131,4 +134,5 @@
     <button type="submit" name="predaj" value="1" class="btn btn-primary">{{if $iz.BiloPredano}}Spremi i ponovo predaj{{else}}Spremi i predaj{{end}}</button>
   </div>
 </form>
+{{end}}
 {{end}}

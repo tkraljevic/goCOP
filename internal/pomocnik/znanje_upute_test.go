@@ -102,6 +102,45 @@ func TestUputaUKazaluIReadHelp(t *testing.T) {
 	}
 }
 
+// Kriva poveznica na uputu ide modelu kao greška upita s uputom da uzme
+// poveznicu iz pretrage, a pravi kvar čitanja ostaje greška računala.
+func TestReadHelpGreskaUpute(t *testing.T) {
+	ctx := context.Background()
+	o := novaOkolina(t)
+	z := otvorenoZnanje(t)
+	u := Sjemenka{Ime: "led", Naslov: "Kako čitati led", Kada: "kad pita za led", Tekst: "## Uvod\nTekst."}
+	if err := z.Ucitaj(ctx, []Sjemenka{u}, nil, "test"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Novi(Postavke{Moduli: o.moduli, Zapis: &lazniZapis{},
+		Alati: OsnovniAlati(Izvori{Ustroj: o.ustroj, Moduli: o.moduli, Znanje: z})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := izmisljeni("aanic", vodocuvar())
+	for _, sidro := range []string{"uputa:nema", "uputa:led#krivi"} {
+		_, err := s.Pozovi(ctx, k, "read_help", json.RawMessage(`{"anchor":"`+sidro+`"}`), IzvorMCP)
+		if !errors.Is(err, ErrNemaUpute) {
+			t.Fatalf("%s: očekivao ErrNemaUpute, dobio %v", sidro, err)
+		}
+		var gu *GreskaUpita
+		if !errors.As(err, &gu) {
+			t.Fatalf("%s: nije GreskaUpita: %v", sidro, err)
+		}
+		if !strings.Contains(err.Error(), "search_knowledge") || strings.Contains(err.Error(), "ovom računalu") {
+			t.Errorf("%s: neočekivana poruka %q", sidro, err.Error())
+		}
+	}
+	if err := z.Zatvori(); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.Pozovi(ctx, k, "read_help", json.RawMessage(`{"anchor":"uputa:led"}`), IzvorMCP)
+	var gr *greskaRacunala
+	if !errors.As(err, &gr) {
+		t.Errorf("zatvorena baza: očekivao greskaRacunala, dobio %T: %v", err, err)
+	}
+}
+
 // Slaganje kazala vraća grešku baze u svakom koraku: brisanje, čitanje
 // uputa, upis odjeljka i upis Pomoći.
 func TestSlaziKazaloGreske(t *testing.T) {

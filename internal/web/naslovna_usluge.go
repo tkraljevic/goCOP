@@ -86,7 +86,7 @@ func (h *DashboardHandler) karticaUsluga(r *http.Request, perms *models.UserPerm
 	d2 := dnevnikRadova{Dnevnik: j, Program: d.Role.ProgramUgovora(), Podrucje: *d.AreaID}
 	if j != nil {
 		d2.Program = j.Program()
-		d2.Listovi, d2.Upisi = h.sadrzajDnevnika(ctx, j.ID)
+		d2.Listovi, d2.Upisi, d2.Neprocitano = h.sadrzajDnevnika(ctx, j.ID)
 	}
 	switch id {
 	case kUgovor:
@@ -103,11 +103,12 @@ func (h *DashboardHandler) karticaUsluga(r *http.Request, perms *models.UserPerm
 
 // dnevnikRadova je otvoren dnevnik radova osobe s listovima i upisima
 type dnevnikRadova struct {
-	Dnevnik  *models.Journal // nil dok dnevnik nije otvoren
-	Program  string          // A.02 ili A.03
-	Podrucje int
-	Listovi  []models.JournalSheet
-	Upisi    []models.JournalEntry
+	Dnevnik     *models.Journal // nil dok dnevnik nije otvoren
+	Program     string          // A.02 ili A.03
+	Podrucje    int
+	Listovi     []models.JournalSheet
+	Upisi       []models.JournalEntry
+	Neprocitano neprocitanoNaslovne
 }
 
 // dnevnikUsluge je otvoren dnevnik radova područja: ovlašteniku dnevnik
@@ -127,16 +128,21 @@ func (h *DashboardHandler) dnevnikUsluge(ctx context.Context, perms *models.User
 }
 
 // sadrzajDnevnika su listovi i upisi dnevnika; bez izvora prazno
-func (h *DashboardHandler) sadrzajDnevnika(ctx context.Context, id string) ([]models.JournalSheet, []models.JournalEntry) {
+func (h *DashboardHandler) sadrzajDnevnika(ctx context.Context, id string) ([]models.JournalSheet, []models.JournalEntry, neprocitanoNaslovne) {
 	var listovi []models.JournalSheet
 	var upisi []models.JournalEntry
+	var n neprocitanoNaslovne
 	if h.izvori.ListoviDnevnika != nil {
-		listovi, _ = h.izvori.ListoviDnevnika(ctx, id) // bez listova kartice kažu da list nije otvoren
+		var err error
+		listovi, err = h.izvori.ListoviDnevnika(ctx, id)
+		n.dodaj("listovi dnevnika", err)
 	}
 	if h.izvori.Zapisi != nil {
-		upisi, _ = h.izvori.Zapisi(ctx, id) // bez upisa kartice su bez naloga
+		var err error
+		upisi, err = h.izvori.Zapisi(ctx, id)
+		n.dodaj("upisi dnevnika", err)
 	}
-	return listovi, upisi
+	return listovi, upisi, n
 }
 
 // nijeOtvoren je prazna kartica dok dnevnik radova nije otvoren
@@ -221,10 +227,7 @@ func karticaZaRijesitiUgovora(d dnevnikRadova, sad time.Time) KarticaNaslovne {
 				Sporedno: "rok " + danNaslovne(*e.DueDate, sad), URL: d.adresaLista(e.SheetID)})
 		}
 	}
-	k.Broj = len(k.Redovi)
-	if k.Broj == 0 {
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Ništa te ne čeka."}
-	}
+	dovrsiZaRijesiti(&k, d.Neprocitano)
 	return k
 }
 

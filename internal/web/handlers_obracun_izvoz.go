@@ -114,6 +114,9 @@ func (h *JournalsHandler) ZaglavljeIzvozaDnevnika(j *models.Journal) ZaglavljeIz
 // nazivi područja po broju, za "za koga"
 func (h *JournalsHandler) naziviPodrucja(sektor string) map[int]string {
 	nazivi := map[int]string{}
+	if h.users == nil {
+		return nazivi
+	}
 	if podrucja, err := h.users.ListAreas(sektor); err == nil {
 		for _, a := range podrucja {
 			nazivi[a.ID] = a.Name
@@ -136,9 +139,7 @@ func (h *JournalsHandler) IzvoziObracun(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	od, do := h.razdobljeObracuna(r, j)
-	postavke := h.postavkeObracuna()
-	koef := postavke.Koeficijenti(r.Context())
-	obr, err := h.journals.Obracun(r.Context(), j, od, do, postavke.Kalendar(r.Context()), koef, h.naziviPodrucja(j.CentarSektor))
+	obr, rv, koef, err := h.izracunajObracun(r.Context(), j, od, do)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -146,7 +147,7 @@ func (h *JournalsHandler) IzvoziObracun(w http.ResponseWriter, r *http.Request) 
 	z := h.ZaglavljeIzvozaDnevnika(j)
 	koefTerena := koef[obracun.Teren][obracun.RRV]
 	z.koefTerenaRRV = &koefTerena
-	knjiga := KnjigaObracuna(obr, postavke.RadnoVrijeme(r.Context()), z, od, do.AddDate(0, 0, -1))
+	knjiga := KnjigaObracuna(obr, rv, z, od, do.AddDate(0, 0, -1))
 	ime := fmt.Sprintf("Obracun_sati_%s_%s_%s.xlsx", service.OznakaIzNaziva(z.Centar), od.Format("2006-01-02"), do.AddDate(0, 0, -1).Format("2006-01-02"))
 	posaljiXLSX(w, ime, knjiga)
 }
@@ -167,9 +168,7 @@ func (h *JournalsHandler) IzvoziIORS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	od, do := h.razdobljeObracuna(r, j)
-	postavke := h.postavkeObracuna()
-	koef := postavke.Koeficijenti(r.Context())
-	iors, err := h.journals.ObracunOsobe(r.Context(), j, userID, od, do, postavke.Kalendar(r.Context()), koef, h.naziviPodrucja(j.CentarSektor))
+	iors, rv, koef, err := h.izracunajIORS(r.Context(), j, userID, od, do)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -182,7 +181,7 @@ func (h *JournalsHandler) IzvoziIORS(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	z := h.ZaglavljeIzvozaDnevnika(j)
-	knjiga := KnjigaIORS(iors, koef, postavke.RadnoVrijeme(r.Context()), z, j.DisplayTitle(), od, do.AddDate(0, 0, -1))
+	knjiga := KnjigaIORS(iors, koef, rv, z, j.DisplayTitle(), od, do.AddDate(0, 0, -1))
 	ime := fmt.Sprintf("IORS_%s_%s_%s.xlsx", service.OznakaIzNaziva(iors.UserName), od.Format("2006-01-02"), do.AddDate(0, 0, -1).Format("2006-01-02"))
 	posaljiXLSX(w, ime, knjiga)
 }

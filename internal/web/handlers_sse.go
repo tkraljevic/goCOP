@@ -37,8 +37,10 @@ func (h *SSEHandler) ServeSSE(w http.ResponseWriter, r *http.Request) {
 	clientChan := h.broker.Subscribe()
 	defer h.broker.Unsubscribe(clientChan)
 
-	// Početni handshake
-	fmt.Fprintf(w, "event: connected\ndata: {\"status\":\"online\"}\n\n")
+	// prva poruka kaže koliko je promjena dosad bilo, da stranica koja je
+	// čekala u pozadini zna je li neku propustila
+	stanje := h.broker.Stanje()
+	fmt.Fprintf(w, "event: connected\ndata: {\"pokretanje\":%q,\"broj\":%d}\n\n", stanje.Pokretanje, stanje.Broj)
 	if err := rc.Flush(); err != nil {
 		return // odgovor se ne da slati u dijelovima
 	}

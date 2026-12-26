@@ -50,13 +50,14 @@
   <section class="ocitanja-skupina obilazak" aria-label="Moje letve">
     <div class="obilazak-glava">
       <h2 class="ocitanja-voda">Moje letve</h2>
-      <span class="obilazak-broj">{{.Ocitano}} od {{len .Letve}} danas</span>
+      <span class="obilazak-broj">{{.Ocitano}} od {{.Poznato}} danas{{if .Nepoznato}} · {{.Nepoznato}} nepoznato{{end}}</span>
     </div>
     <p class="obilazak-opis">Letve s tvojim očitanjima iz zadnjih 90 dana, redom kojim ih obično obilaziš.</p>
+    {{with .Neprocitano}}<p class="alert alert-warning" role="status">{{icon "triangle-alert"}} <span>{{.}}</span></p>{{end}}
     <div class="obilazak-traka" role="progressbar" aria-label="Očitano danas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Postotak}}"><span style="width: {{.Postotak}}%"></span></div>
     {{if .NastaviURL}}
     <a class="btn btn-primary obilazak-nastavi" href="{{.NastaviURL}}">{{icon "arrow-right"}}<span>Nastavi obilazak: {{.NastaviIme}}</span></a>
-    {{else if eq .Ocitano (len .Letve)}}
+    {{else if and (gt .Poznato 0) (eq .Ocitano .Poznato) (eq .Nepoznato 0)}}
     <p class="obilazak-gotovo">{{icon "check"}}Sve moje letve su danas očitane.</p>
     {{end}}
     <ul class="ocitanja-letve">
@@ -64,7 +65,7 @@
       <li class="obilazak-redak">
         <a class="obilazak-letva" href="{{.G.URL}}">
           <span class="ocitanja-ime">{{.G.Name}}</span>
-          <span class="ocitanja-opis">{{if .Danas}}danas {{.Danas}}{{else}}danas još nije očitana{{with .Obicno}} · {{.}}{{end}}{{end}}</span>
+          <span class="ocitanja-opis">{{if .Danas}}danas {{.Danas}}{{else if .Nepoznato}}ne zna se je li danas očitana{{with .Obicno}} · {{.}}{{end}}{{else}}danas još nije očitana{{with .Obicno}} · {{.}}{{end}}{{end}}</span>
         </a>
         {{if .Danas}}<span class="ocitanja-vrijednost obilazak-ocitano">{{icon "check"}}{{.Vrijed}}</span>
         {{else if .UpisURL}}<a class="btn btn-secondary obilazak-upisi" href="{{.UpisURL}}">{{icon "plus"}}<span>Upiši</span></a>{{end}}
@@ -87,12 +88,12 @@
           </span>
           <span class="ocitanja-tekst">
             <span class="ocitanja-ime">{{.G.Name}}</span>
-            {{if .G.Latest}}<span class="ocitanja-opis{{if .G.Stale}} reading-stale{{end}}" title="{{formatDate .G.Latest.LocalTime}}">{{.Kad}} · {{.Opis}}</span>
-            {{else if .IzvanStadijaZa}}<span class="ocitanja-opis">{{.IzvanStadijaZa}}</span>
+            {{if .Ocitanje}}<span class="ocitanja-opis{{if .Staro}} reading-stale{{end}}" title="{{formatDate .Ocitanje.LocalTime}}">{{.Kad}} · {{.Opis}}</span>
+            {{else if .IzvanStadijaZa}}<span class="ocitanja-opis">Nema pouzdanog vodostaja · {{.IzvanStadijaZa}}</span>
             {{else}}<span class="ocitanja-opis">Još nema očitanja{{with .G.Sub}} · {{.}}{{end}}</span>{{end}}
             {{with .Stadij}}<span class="badge {{.Razred}} ocitanja-faza">{{.Tekst}}</span>{{end}}
             {{with .BezDobrog}}<span class="badge badge-inactive ocitanja-faza" data-bez-dobrog>{{.}}</span>{{end}}
-            {{with .G.Latest}}{{with .VrstaIzvanRacuna}}<span class="badge badge-inactive ocitanja-faza" data-vrsta-zadnjeg>{{.}}</span>{{end}}{{end}}
+            {{with .Ocitanje}}{{with .VrstaIzvanRacuna}}<span class="badge badge-inactive ocitanja-faza" data-vrsta-zadnjeg>{{.}}</span>{{end}}{{end}}
             {{if .IzvanStadija}}<span class="badge badge-inactive ocitanja-faza" title="{{.IzvanStadijaZa}}" data-izvan-stadija>{{.IzvanStadija}}</span>{{end}}
             {{if .Kvar}}<span class="ocitanja-kvar" title="{{.KvarZa}}" data-znak-kvara>{{.Kvar}}</span>{{end}}
             {{if .Skokova}}<span class="ocitanja-kvar" title="Broj lažnih skokova u zadnjih {{$.SkokoviDana}} dana: {{.Skokova}}." data-znak-skokova>Česti lažni skokovi mjernog uređaja.</span>{{end}}

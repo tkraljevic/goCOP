@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -96,13 +97,26 @@ func (h *VodocuvarHandler) nijeSpremljen(w http.ResponseWriter, r *http.Request,
 // ne vraća.
 func (h *VodocuvarHandler) vratiObrazac(w http.ResponseWriter, r *http.Request, dan time.Time, unos service.UnosLista, err error) {
 	u, perms, d := h.base(r)
-	d.Vracen, d.ErrorMessage = true, porukaVracenog(err)
+	d.Vracen, d.ErrorMessage = true, porukaVracenogLista(dan, r.FormValue("radnja") == "predaj", err)
 	if !unos.Otvoreno.IsZero() {
 		d.Otvoreno = r.FormValue("otvoreno")
 	}
 	d.zatecenoNaVracenom(r, h.svc().SpremljeniList(r.Context(), u, dan), err)
 	w.WriteHeader(http.StatusUnprocessableEntity)
 	h.prikazi(w, r, d, perms, h.svc().ListSUpisanim(r.Context(), u, dan, unos), true)
+}
+
+// porukaVracenogLista skriva tehničke greške baze (zapisuje ih u dnevnik
+// programa bez sadržaja obrasca i lozinke), a naše poruke ostavlja kakve jesu.
+func porukaVracenogLista(dan time.Time, predaj bool, err error) string {
+	if service.JeTehnickaGreskaBaze(err) {
+		log.Printf("vodočuvarski dnevnik: spremanje lista za %s nije uspjelo: %v", dan.Format("2006-01-02"), err)
+		if predaj {
+			return "List nije predan ni spremljen jer ga program trenutačno nije uspio spremiti. Pokušaj ponovno. Upisano je ostalo na stranici."
+		}
+		return "List nije spremljen jer ga program trenutačno nije uspio spremiti. Pokušaj ponovno. Upisano je ostalo na stranici."
+	}
+	return porukaVracenog(err)
 }
 
 // oznaciOtvaranje upisuje na obrazac s kojim je tekstom na listu otvoren

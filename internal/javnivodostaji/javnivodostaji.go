@@ -422,21 +422,29 @@ func (c *Client) popis(ctx context.Context) ([]Postaja, error) {
 	return out, nil
 }
 
-// Postaje vraća javni popis postaja sa sektorima, poredan po nazivu
-func (c *Client) Postaje(ctx context.Context) ([]Postaja, error) {
+// postajeSaSektorima čita javni popis i pokušava dopuniti sektore; potpun je
+// true kad je popis sektora uspješno pročitan.
+func (c *Client) postajeSaSektorima(ctx context.Context) (postaje []Postaja, potpun bool, err error) {
 	out, err := c.popis(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	// sektor treba samo adresi stranice; kad se popis ne pročita, adresa
 	// ostaje stara i preuzimanje i dalje radi
-	if po, err := c.SektoriPostaja(ctx); err == nil {
+	if po, serr := c.SektoriPostaja(ctx); serr == nil {
 		for i := range out {
 			out[i].Sektor = po[out[i].ID]
 		}
+		potpun = true
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Naziv < out[j].Naziv })
-	return out, nil
+	return out, potpun, nil
+}
+
+// Postaje vraća javni popis postaja sa sektorima, poredan po nazivu
+func (c *Client) Postaje(ctx context.Context) ([]Postaja, error) {
+	out, _, err := c.postajeSaSektorima(ctx)
+	return out, err
 }
 
 // Ocitanja vraća satna očitanja postaje za zadnja dva-tri dana, najstarije prvo
@@ -618,9 +626,13 @@ type Uvoznik struct {
 	// znači da se ne računa.
 	Krivulje KrivuljeLetve
 
-	mu      sync.Mutex
-	stanja  map[string]StanjeLetve // po ID-u postaje
-	postaje []Postaja              // javni popis, predmemoriran
+	mu             sync.Mutex
+	popisMu        sync.Mutex             // da dva istodobna poziva Postaje ne zovu stranicu dvaput
+	popisPao       time.Time              // kad se popis zadnji put nije dao pročitati
+	stanja         map[string]StanjeLetve // po ID-u postaje
+	postaje        []Postaja              // javni popis, predmemoriran (potpun ili privremeno bez sektora)
+	potpunePostaje []Postaja              // zadnji potpun popis (sa sektorima), kad postoji
+	popisPotpun    bool                   // je li zadnje osvježavanje imalo sektore
 	// cekaju su očitanja koja su odskočila i čekaju iduće, i kad je koje
 	// prvi put stiglo, po ID-u postaje (bezSkokova). Samo u memoriji: nakon
 	// ponovnog pokretanja izvor ih obično opet vrati, pa se odluči iznova.
@@ -744,26 +756,74 @@ func (u *Uvoznik) Stanje(stationID string) (StanjeLetve, bool) {
 	return s, ok
 }
 
-// Postaje vraća javni popis za obrazac letve, predmemoriran jedan dan; prazno
-// kad stranica nije dostupna, da obrazac radi i bez interneta. Vodostaji s
-// njega su zato stari do dana; očitanja se uzimaju iz popisa kruga (sPopisa).
-func (u *Uvoznik) Postaje(ctx context.Context) []Postaja {
-	u.mu.Lock()
-	if u.postaje != nil && time.Since(u.popisOd) < 24*time.Hour {
-		defer u.mu.Unlock()
-		return u.postaje
+const (
+	trajanjePopisa           = 24 * time.Hour
+	trajanjeNepotpunogPopisa = 5 * time.Minute
+)
+
+func (u *Uvoznik) rokZapamcenogPopisa() time.Duration {
+	if u.popisPotpun {
+		return trajanjePopisa
 	}
-	u.mu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, rokPopisa)
-	defer cancel()
-	p, err := u.Client.Postaje(ctx)
+	return trajanjeNepotpunogPopisa
+}
+
+func (u *Uvoznik) zapamceniPopis() ([]Postaja, bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.postaje != nil && time.Since(u.popisOd) < u.rokZapamcenogPopisa() {
+		return u.postaje, true
+	}
+	return nil, false
+}
+
+func (u *Uvoznik) spremiPopis(p []Postaja, potpun bool, err error) []Postaja {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if err == nil && potpun {
+		u.potpunePostaje = p
+		u.postaje, u.popisPotpun, u.popisOd = p, true, time.Now()
+		return p
+	}
+	if u.potpunePostaje != nil {
+		u.postaje, u.popisPotpun, u.popisOd = u.potpunePostaje, false, time.Now()
+		return u.potpunePostaje
+	}
 	if err != nil {
+		u.popisPao = time.Now()
 		return nil
 	}
-	u.mu.Lock()
-	u.postaje, u.popisOd = p, time.Now()
-	u.mu.Unlock()
+	u.postaje, u.popisPotpun, u.popisOd = p, false, time.Now()
 	return p
+}
+
+// paoOd javlja je li čitanje popisa palo dok je ovaj zahtjev čekao na red: tada
+// ne čeka još jednom puni rok na stranicu koja ne odgovara.
+func (u *Uvoznik) paoOd(pocetak time.Time) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.popisPao.After(pocetak)
+}
+
+// Postaje vraća javni popis za obrazac letve, predmemoriran jedan dan kad ima
+// sektore, a nekoliko minuta kad se sektori nisu dali pročitati. Kad postoji
+// raniji potpun popis, vraća njega umjesto nepotpunog; bez popisa je prazno,
+// da obrazac radi i bez interneta. Vodostaji s njega su zato stari do dana;
+// očitanja se uzimaju iz popisa kruga (sPopisa).
+func (u *Uvoznik) Postaje(ctx context.Context) []Postaja {
+	if p, ok := u.zapamceniPopis(); ok {
+		return p
+	}
+	pocetak := time.Now()
+	u.popisMu.Lock()
+	defer u.popisMu.Unlock()
+	if p, ok := u.zapamceniPopis(); ok || u.paoOd(pocetak) {
+		return p
+	}
+	ctx, cancel := context.WithTimeout(ctx, rokPopisa)
+	defer cancel()
+	p, potpun, err := u.Client.postajeSaSektorima(ctx)
+	return u.spremiPopis(p, potpun, err)
 }
 
 // Krug je ishod jednog prolaza kroz sve letve.

@@ -16,15 +16,17 @@ import (
 
 // RedakLetve je jedan redak popisa Očitanja
 type RedakLetve struct {
-	G       models.GaugeSummary
-	Trend   string // gore, dolje, ravno ili prazno kad nema prethodnog očitanja
-	Kad     string // „07:00”, „jučer 19:05” ili „3. 11. 2026. 07:00”
-	Opis    string // „ručno · Marko Primjer · nizvodno 105 cm · 1.250 m³/s”
-	Vrijed  string // „312 cm”, „—” ili „nije očitan”
-	Kvar    string // rečenica za korisnika kad mjerni uređaj vjerojatno ne radi
-	KvarZa  string // dulji opis kvara (title)
-	Skokova int
-	Teren   string // koliko mjerni uređaj odstupa, kad ga treba ispraviti na terenu
+	G        models.GaugeSummary
+	Ocitanje *models.Reading // očitanje iz kojeg su vodostaj, vrijeme i stadij u retku
+	Staro    bool            // Ocitanje kasni (starije od ZadnjeKasniNakon)
+	Trend    string          // gore, dolje, ravno ili prazno kad nema prethodnog očitanja
+	Kad      string          // „07:00”, „jučer 19:05” ili „3. 11. 2026. 07:00”
+	Opis     string          // „ručno · Marko Primjer · nizvodno 105 cm · 1.250 m³/s”
+	Vrijed   string          // „312 cm”, „—” ili „nije očitan”
+	Kvar     string          // rečenica za korisnika kad mjerni uređaj vjerojatno ne radi
+	KvarZa   string          // dulji opis kvara (title)
+	Skokova  int
+	Teren    string // koliko mjerni uređaj odstupa, kad ga treba ispraviti na terenu
 	// CekaRucno je rečenica zašto vrijednosti uređaja čekaju ručno očitanje
 	CekaRucno string
 	Odabran   bool
@@ -101,17 +103,18 @@ func kvarUPopisu(znak ZnakLetve) string {
 func redakOcitanja(g models.GaugeSummary, protok ProtokLetve, znak ZnakLetve, sad time.Time) RedakLetve {
 	r := RedakLetve{G: g, Trend: smjerTrenda(g), Skokova: znak.Skokova, KvarZa: znak.Kvar, Teren: znak.Teren, CekaRucno: znak.CekaRucno,
 		Kvar: kvarUPopisu(znak)}
-	r.IzvanStadija, r.IzvanStadijaZa = izvanStadijaURetku(g.IzvanStadija, sad)
+	r.IzvanStadija, r.IzvanStadijaZa = izvanStadijaURetku(izvanStadijaLetve(g), sad)
 	r.Stadij, r.BezDobrog = znackaPopisa(g, sad), bezDobrogURetku(g.Kvar)
 	r.Neprovjereno = g.Kvar != nil && g.Kvar.Neprovjereno && (r.Stadij != nil || r.BezDobrog != "")
 	l, protok := ocitanjeRetka(g, protok)
 	if l == nil {
 		return r
 	}
-	if l != g.Latest {
-		// i title s točnim vremenom i oznaka starog očitanja su iz njega
-		r.G.Latest, r.Trend = l, ""
+	if l != g.OcitanjeVodostaja() {
+		r.Trend = "" // trend je iz vrijednosti uređaja u kvaru
 	}
+	r.Ocitanje = l
+	r.Staro = sad.Sub(l.MeasuredAt) > models.ZadnjeKasniNakon
 	r.Kad = kadOcitano(l.MeasuredAt, sad)
 	r.Opis = opisOcitanja(*l, protok)
 	if n := novijiUpis(g.BezVodostaja, sad); n != "" {
@@ -122,6 +125,18 @@ func redakOcitanja(g models.GaugeSummary, protok ProtokLetve, znak ZnakLetve, sa
 		r.Vrijed = "—"
 	}
 	return r
+}
+
+// izvanStadijaLetve je najnovije očitanje čiji vodostaj ne diže stadij, za
+// sivu značku u retku; nil kad takvog nema
+func izvanStadijaLetve(g models.GaugeSummary) *models.Reading {
+	if g.IzvanStadija != nil {
+		return g.IzvanStadija
+	}
+	if g.StructureID != "" && g.Latest != nil && g.Latest.VodostajIzvanStadija() {
+		return g.Latest
+	}
+	return nil
 }
 
 // vrijednostRetka je vodostaj desno u retku popisa
@@ -143,12 +158,12 @@ func vrijednostRetka(l models.Reading) string {
 // redak ima crticu (bezDobrogURetku), pa ni tada nema protoka.
 func ocitanjeRetka(g models.GaugeSummary, protok ProtokLetve) (*models.Reading, ProtokLetve) {
 	if g.Kvar == nil || !g.Kvar.Oznacen {
-		return g.Latest, protok
+		return g.OcitanjeVodostaja(), protok
 	}
 	if g.Kvar.Dobro != nil {
 		return g.Kvar.Dobro, ProtokLetve{}
 	}
-	return g.Latest, ProtokLetve{}
+	return g.OcitanjeVodostaja(), ProtokLetve{}
 }
 
 // bezDobrogURetku je siva značka letve u A bez dobrog očitanja; prazno
@@ -165,7 +180,8 @@ func bezDobrogURetku(k *models.StadijUzKvar) string {
 
 // izvanStadijaURetku je siva značka uz letvu kojoj najnovije očitanje ima
 // vodostaj izvan stadija: naziv vrste bilješke, a kad je razlog kvaliteta,
-// njezin naziv. Uz nju ide kad je očitano i koliko.
+// njezin naziv; za nemoguću brojku bez vrste stoji da je izvan mogućeg raspona.
+// Uz nju ide kad je očitano i koliko.
 func izvanStadijaURetku(rd *models.Reading, sad time.Time) (znacka, kad string) {
 	if rd == nil || rd.LevelCm == nil {
 		return "", ""
@@ -173,6 +189,9 @@ func izvanStadijaURetku(rd *models.Reading, sad time.Time) (znacka, kad string) 
 	znacka = rd.VrstaIzvanRacuna()
 	if znacka == "" && !models.KvalitetaRucnogPouzdana(rd.Quality) {
 		znacka = models.QualityLabel(rd.Quality)
+	}
+	if znacka == "" && !models.MoguciVodostaj(float64(*rd.LevelCm)) {
+		znacka = "izvan mogućeg raspona"
 	}
 	return znacka, fmt.Sprintf("%s · %d cm", kadOcitano(rd.MeasuredAt, sad), *rd.LevelCm)
 }
@@ -201,6 +220,26 @@ func novijiUpis(rd *models.Reading, sad time.Time) string {
 	return s
 }
 
+// protokJeIzmjeren javlja je li protok očitanja stvarno mjerenje: protok iz
+// naše ili tuđe krivulje, procjena ili uz neispravljeni uređaj nisu mjerenja.
+func protokJeIzmjeren(rd models.Reading) bool {
+	if models.ProtokIzNaseKrivulje(rd.FlowMethod, rd.FlowNote) {
+		return false
+	}
+	if strings.HasSuffix(rd.FlowNote, models.BiljeskaNeispravljenogUredjaja) {
+		return false
+	}
+	return rd.FlowMethod != models.FlowMethodKrivulja && rd.FlowMethod != models.FlowMethodProcjena
+}
+
+func protokOpisRetka(l models.Reading, protok ProtokLetve) string {
+	q := protok.Q + " m³/s"
+	if !protok.Izmjeren || !protokJeIzmjeren(l) {
+		return "≈ " + q
+	}
+	return q
+}
+
 // opisOcitanja: kako je očitano i tko, uz nizvodnu stranu, protok,
 // temperaturu i kišu kad ih ima
 func opisOcitanja(l models.Reading, protok ProtokLetve) string {
@@ -212,11 +251,7 @@ func opisOcitanja(l models.Reading, protok ProtokLetve) string {
 		dijelovi = append(dijelovi, fmt.Sprintf("nizvodno %d cm", *l.Level2Cm))
 	}
 	if protok.Q != "" {
-		q := protok.Q + " m³/s"
-		if !protok.Izmjeren {
-			q = "≈ " + q
-		}
-		dijelovi = append(dijelovi, q)
+		dijelovi = append(dijelovi, protokOpisRetka(l, protok))
 	}
 	if l.TempC != nil {
 		dijelovi = append(dijelovi, brojHRf(*l.TempC, 1)+" °C")

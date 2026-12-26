@@ -14,14 +14,16 @@
   });
 })();
 
-// Stranica prijave umjesto odgovora na poslan obrazac znači da je prijava
-// istekla i da obrazac nije spremljen. Skripta aplikacije (initZadrziUpisano)
-// ga po ovoj oznaci poslije prijave ponudi istoj osobi.
+// Upisano koje je program odbio s porukom, a prijava je istekla prije nego što
+// je popravljeno, nije spremljeno. Skripta aplikacije (initZadrziUpisano) ga po
+// ovoj oznaci poslije prijave ponudi istoj osobi. Za ostalo sama gleda što je
+// program odgovorio: slanje bez odgovora možda je spremljeno prije isteka.
 (function () {
   try {
     var s = window.sessionStorage;
     Object.keys(s).filter(function (k) { return k.indexOf('upisano:') === 0; }).forEach(function (k) {
       var upisano = JSON.parse(s.getItem(k));
+      if (upisano.slanje) return;
       upisano.istekla = true;
       s.setItem(k, JSON.stringify(upisano));
     });

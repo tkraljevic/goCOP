@@ -771,7 +771,10 @@ var godisnjiVodostajiVrsta = vrstaGodisnjih{
 // decimaleProtoka: mali protok (Bednja, Vučica, sušni Dunav nikad) nosi
 // desetinku, veliki cijele m³/s — kao u hidrološkim godišnjacima.
 func decimaleProtoka(x float64) int {
-	if math.Abs(x) < 100 {
+	switch a := math.Abs(x); {
+	case a < 1:
+		return 2
+	case a < 100:
 		return 1
 	}
 	return 0

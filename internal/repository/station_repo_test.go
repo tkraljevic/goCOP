@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -224,16 +225,16 @@ func TestBrojeviRegistraPostaja(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if n := o.repo.BrojOcitanja(ctx, o.primjerovo.ID); n != 2 {
-		t.Errorf("očitanja Primjerova: %d, očekivana 2", n)
+	if n, err := o.repo.BrojOcitanja(ctx, o.primjerovo.ID); err != nil || n != 2 {
+		t.Errorf("očitanja Primjerova: %d (%v), očekivana 2", n, err)
 	}
-	if n := o.repo.BrojOcitanja(ctx, o.probno.ID); n != 0 {
-		t.Errorf("očitanja Probnog: %d, očekivano 0", n)
+	if n, err := o.repo.BrojOcitanja(ctx, o.probno.ID); err != nil || n != 0 {
+		t.Errorf("očitanja Probnog: %d (%v), očekivano 0", n, err)
 	}
 }
 
 // Greška baze ne prolazi tiho: iz zatvorene baze popisi i brojevi registra
-// vraćaju grešku, a ne prazan rezultat; broj očitanja tada je nula
+// vraćaju grešku, a ne prazan rezultat
 func TestPostajeIzZatvoreneBaze(t *testing.T) {
 	o := novaOkolinaPostaja(t)
 	ctx := context.Background()
@@ -250,8 +251,8 @@ func TestPostajeIzZatvoreneBaze(t *testing.T) {
 	if _, _, _, err := o.repo.CountStations(ctx); err == nil {
 		t.Error("brojevi registra iz zatvorene baze bez greške")
 	}
-	if n := o.repo.BrojOcitanja(ctx, o.primjerovo.ID); n != 0 {
-		t.Errorf("broj očitanja iz zatvorene baze: %d", n)
+	if _, err := o.repo.BrojOcitanja(ctx, o.primjerovo.ID); err == nil {
+		t.Error("broj očitanja iz zatvorene baze bez greške")
 	}
 }
 
@@ -321,5 +322,40 @@ func TestIzmjenaPostajeKojeNema(t *testing.T) {
 	}
 	if v, err := o.rec.History(ctx, EntityStations, nema.ID.String()); err != nil || len(v) != 0 {
 		t.Errorf("letva koje nema ima %d verzija (%v)", len(v), err)
+	}
+}
+
+// Upis nove letve sa zauzetom šifrom vraća ErrPostajaVecPostoji, a druga greška
+// baze ostaje umotana uz naziv letve.
+func TestCreateStationDuplaSifra(t *testing.T) {
+	o := novaOkolinaPostaja(t)
+	ctx := context.Background()
+	err := o.repo.CreateStation(ctx, &models.Station{Code: "probno", Name: "Probno opet"})
+	if !errors.Is(err, ErrPostajaVecPostoji) {
+		t.Errorf("dupla šifra: očekivano ErrPostajaVecPostoji, dobiveno %v", err)
+	}
+	if !errors.Is(greskaUnosaLetve("X", errors.New("UNIQUE constraint failed: stations.code")), ErrPostajaVecPostoji) {
+		t.Error("tekstualni sudar jedinstvenosti nije prepoznat")
+	}
+	druga := errors.New("baza zaključana")
+	if got := greskaUnosaLetve("X", druga); errors.Is(got, ErrPostajaVecPostoji) || !errors.Is(got, druga) {
+		t.Errorf("druga greška: %v", got)
+	}
+}
+
+// Dohvat letve po šifri javlja grešku kad se njezine dionice ne daju
+// pročitati, umjesto da vrati letvu kao da nema dionica.
+func TestGetStationByCodeVezeSeNeDajuProcitati(t *testing.T) {
+	o := novaOkolinaPostaja(t)
+	ctx := context.Background()
+	if _, err := o.baza.Exec(`ALTER TABLE section_stations RENAME TO section_stations_negdje`); err != nil {
+		t.Fatal(err)
+	}
+	st, err := o.repo.GetStationByCode(ctx, "primjerovo")
+	if err == nil {
+		t.Fatalf("očekivana greška čitanja dionica, dobivena letva %+v", st)
+	}
+	if st != nil {
+		t.Errorf("uz grešku letva mora biti nil, dobiveno %+v", st)
 	}
 }

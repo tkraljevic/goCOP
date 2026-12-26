@@ -2,6 +2,9 @@ package web
 
 import (
 	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -88,5 +91,60 @@ func TestOdzivZaSkripte(t *testing.T) {
 				t.Errorf("%s otvara stranicu bez odziva (%s)", datoteka, izravno)
 			}
 		}
+	}
+}
+
+// Fotografije na slaboj mreži putuju dulje od 45 s, a drugi pritisak bi slanje
+// počeo ispočetka. Gumb zato ostaje zauzet dok osoba slanje sama ne prekine.
+func TestGumbOstajeZauzetDokSeSaljuFotografije(t *testing.T) {
+	js, err := fs.ReadFile(web.Files, "static/js/odziv.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nije dostupan; skripta se ne izvodi")
+	}
+	proba, err := os.ReadFile("testdata/odziv_proba.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := filepath.Join(t.TempDir(), "proba.js")
+	if err := os.WriteFile(put, []byte(string(proba)+"\nfunction SKRIPTA() {\n"+string(js)+"\n}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	izlaz, err := exec.Command(node, put).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, izlaz)
+	}
+	if s := strings.TrimSpace(string(izlaz)); s != "sve u redu" {
+		t.Error(s)
+	}
+}
+
+// Svi obrasci i gumbi koji šalju e-poštu označeni su s data-slanje-poste, pa
+// im odziv.js poslije 45 s ne oslobađa gumb dok slanje još možda traje.
+func TestOdzivSlanjaPosteUObrascima(t *testing.T) {
+	for datoteka, trazi := range map[string]string{
+		"templates/akt.html":                           `action="/akti/{{$a.ID}}/posalji" id="akt-slanje-obrazac" data-zadrzi-upisano data-slanje-poste="`,
+		"templates/posta_novo.html":                    `action="/posta/novo" enctype="multipart/form-data" class="posta-novo" data-slanje-poste="`,
+		"templates/administracija_posta.html":          `formaction="/administracija/posta/proba" data-slanje-poste="`,
+		"templates/administracija_prijava_izvana.html": `action="/administracija/posta/pin/proba" class="mt-3" data-slanje-poste="`,
+	} {
+		b, err := fs.ReadFile(web.Files, datoteka)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), trazi) {
+			t.Errorf("%s: slanje pošte nije označeno (%s)", datoteka, trazi)
+		}
+	}
+	// Na administracija_posta.html oznaka je samo na gumbu za probno pismo, ne na spremanju postavki
+	b, err := fs.ReadFile(web.Files, "templates/administracija_posta.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), `action="/administracija/posta" id="posta-obrazac" class="adm-obrazac pos-obrazac" data-slanje-poste`) {
+		t.Error("administracija_posta.html: cijeli obrazac postavki ne smije imati data-slanje-poste")
 	}
 }

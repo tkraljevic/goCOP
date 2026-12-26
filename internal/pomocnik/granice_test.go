@@ -110,3 +110,96 @@ func TestJednaPoruka(t *testing.T) {
 type pokvarenoTijelo struct{}
 
 func (pokvarenoTijelo) Read([]byte) (int, error) { return 0, errIzmisljena }
+
+// Skupni upis koji istekne nakon roka vraća u poruci koliko je već upisano,
+// da upis nije završio i da prije ponavljanja treba pogledati stranicu letve,
+// a trag djelomičnog upisa ostaje u zapisu poziva. Kad se veza prekine usred
+// upisa (otkazan kontekst), poziv se ipak zapiše u bazu s tragom upisanog.
+func TestSkupniUpisPrekinutNaPola(t *testing.T) {
+	o := novaOkolinaRegistara(t)
+	k := upisniKorisnik(korisnik("admin", true))
+	kad := time.Date(2026, 3, 10, 7, 0, 0, 0, time.UTC)
+
+	upisniServis := func(izvedi Izvedba, najdulje time.Duration) *Servis {
+		s, err := Novi(Postavke{Moduli: o.moduli, Zapis: NoviZapisPoziva(o.baza), NajduljiPoziv: najdulje,
+			Alati: []Alat{{Ime: "record_manual_readings", Opis: "probni skupni upis",
+				Modul: Uvijek, Upis: true, Ulaz: json.RawMessage(`{"type":"object"}`), Izvedi: izvedi}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+
+	// 1) Istek roka nakon 2 upisana očitanja (bez čekanja od 30 s)
+	sRok := upisniServis(func(ctx context.Context, _ Korisnik, _ json.RawMessage) (any, error) {
+		<-ctx.Done()
+		out := &UpisRucnihJa{Station: "Brdo", Code: "p-brdo", Added: []RucnoJa{
+			{At: kad, ManualCm: 120}, {At: kad.Add(time.Hour), ManualCm: 125},
+		}}
+		return out, ctx.Err()
+	}, 20*time.Millisecond)
+
+	_, err := sRok.Pozovi(context.Background(), k, "record_manual_readings", json.RawMessage(`{"proposal":"p-1","confirm":true}`), IzvorMCP)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("očekivan DeadlineExceeded, dobiveno %v", err)
+	}
+	for _, want := range []string{"upis nije završio", "2 očitanja", "Brdo", "stranicu letve"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("poruka isteka %q ne sadrži %q", err.Error(), want)
+		}
+	}
+	var ulaz string
+	if err := o.baza.QueryRow(`SELECT ulaz FROM pomocnik_pozivi ORDER BY id DESC LIMIT 1`).Scan(&ulaz); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(ulaz, "record_manual_readings p-brdo: upisano 2") {
+		t.Errorf("zapis poziva kod isteka nema trag upisanog: %q", ulaz)
+	}
+
+	// 2) Prekid veze usred upisa (otkazan roditeljski kontekst): poziv se ipak
+	// zapisuje u bazu s tragom već upisanog.
+	ctx, otkazi := context.WithCancel(context.Background())
+	sPrekid := upisniServis(func(ctx context.Context, _ Korisnik, _ json.RawMessage) (any, error) {
+		otkazi()
+		<-ctx.Done()
+		out := &UpisRucnihJa{Station: "Brdo", Code: "p-brdo", Added: []RucnoJa{{At: kad, ManualCm: 130}}}
+		return out, upitaZbog(ctx.Err(), "Prekinuto nakon 1 očitanja.")
+	}, time.Second)
+
+	var prije int
+	if err := o.baza.QueryRow(`SELECT COUNT(*) FROM pomocnik_pozivi`).Scan(&prije); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sPrekid.Pozovi(ctx, k, "record_manual_readings", json.RawMessage(`{"proposal":"p-2","confirm":true}`), IzvorMCP); !errors.Is(err, context.Canceled) {
+		t.Fatalf("očekivan Canceled, dobiveno %v", err)
+	}
+	var poslije int
+	if err := o.baza.QueryRow(`SELECT COUNT(*) FROM pomocnik_pozivi`).Scan(&poslije); err != nil {
+		t.Fatal(err)
+	}
+	if poslije != prije+1 {
+		t.Fatalf("poziv kod prekida veze nije zapisan (prije=%d, poslije=%d)", prije, poslije)
+	}
+	if err := o.baza.QueryRow(`SELECT ulaz FROM pomocnik_pozivi ORDER BY id DESC LIMIT 1`).Scan(&ulaz); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(ulaz, "record_manual_readings p-brdo: upisano 1") {
+		t.Errorf("zapis poziva kod prekida veze nema trag upisanog: %q", ulaz)
+	}
+
+	// 3) Istek kod ispravka dnevnika i općenitog alata s tragom
+	errDnevnik := greskaIsteka("correct_journal_entries", 30*time.Second, &UpisIspravkaJa{
+		Journal: "Dnevnik COP-a, ožujak 2026.",
+		Applied: []IspravakZapisaJa{{Entry: 1, Field: "text", Old: "a", New: "b"}},
+	})
+	if !strings.Contains(errDnevnik.Error(), "1 polje") || !strings.Contains(errDnevnik.Error(), "pogledaj dnevnik") {
+		t.Errorf("poruka isteka za dnevnik: %v", errDnevnik)
+	}
+	errOpci := greskaIsteka("update_station", 30*time.Second, &UpisLetveJa{
+		Station: "Brdo", Code: "p-brdo",
+		Changes: []PromjenaJa{{Field: "stationing", Old: "", New: "rkm 1+000"}},
+	})
+	if !strings.Contains(errOpci.Error(), "upis nije završio") || !strings.Contains(errOpci.Error(), "update_station p-brdo") {
+		t.Errorf("poruka isteka za opći upis: %v", errOpci)
+	}
+}

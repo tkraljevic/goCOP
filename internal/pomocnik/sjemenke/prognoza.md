@@ -224,7 +224,8 @@ vremenu dolaska vala, jer se dan kasnije opet slažu.
   izdanja) i je li dnevni model računao bez kiše. `card` je kartica Jače
   oborine sada: palo u 24 i 72 sata, očekuje se u 48, razina prema
   pragovima i koliko je rijetko. Uz međusliv su letve nizvodno
-  (`stations_below`), a porast svake letve je jednom, u `card.stations_rise`.
+  (`stations_below`), a porast svake letve je jednom, u `card.stations_rise`:
+  do istog vrha koji pokazuje stranica Prognoze, a `max_rise_by` je kad je vrh.
 - `level` je razina kiše: 0 bez upozorenja, 1 žuto, 2 narančasto,
   3 crveno. Riječima je u `level_color` („narančasto (jaka kiša)”);
   prepiši je, ne prevodi broj sam. Pragovi su „10 / 20 / 30” mm za žuto,

@@ -178,6 +178,7 @@
     <div><dt>Datoteka</dt><dd>{{len .IzvorPregled.Datoteke}}</dd></div>
   </dl>
   <pre class="uvoz-dnevnik prelomi">{{.IzvorPregled.Dnevnik}}</pre>
+  {{template "izvor-nizovi" .IzvorPregled}}
   {{if .IzvorPregled.Letve}}
   <div class="mt-3">
     <button type="submit" class="btn btn-primary">{{icon "check"}} Upiši i izgradi</button>
@@ -351,6 +352,7 @@
   <label><input type="radio" name="uni-vrsta" value="hidroview"><span>Povijest s HydroViewa</span></label>
 </div>
 <form method="POST" action="/administracija/uvoz-niza/pregled" enctype="multipart/form-data"
+      data-max-datoteka="{{granicaDatoteke "/administracija/uvoz-niza/pregled"}}"
       class="uni-ploca" data-vrsta="niz">
   <h3 class="izvor-naziv">Niz iz datoteke (CSV/Excel)</h3>
   <p class="form-help">CSV ili Excel, u bilo kakvom obliku. Program pogodi koji je stupac vrijeme, a koji vrijednost.</p>
@@ -365,6 +367,7 @@
 </form>
 
 <form method="POST" action="/administracija/uvoz-krivulja/pregled" enctype="multipart/form-data"
+      data-max-datoteka="{{granicaDatoteke "/administracija/uvoz-krivulja/pregled"}}"
       class="uni-ploca" data-vrsta="krivulje">
   <h3 class="izvor-naziv">Krivulje protoka iz HIS-2000</h3>
   <p class="page-desc mt-1 mb-3">
@@ -394,6 +397,7 @@
 </form>
 
 <form method="POST" action="/administracija/uvoz-profila/pregled" enctype="multipart/form-data"
+      data-max-datoteka="{{granicaDatoteke "/administracija/uvoz-profila/pregled"}}"
       class="uni-ploca" data-vrsta="profili">
   <h3 class="izvor-naziv">Snimke poprečnog profila korita</h3>
   <p class="page-desc mt-1 mb-3">
@@ -416,6 +420,7 @@
 </form>
 
 <form method="POST" action="/administracija/uvoz-izvora/pregled" enctype="multipart/form-data"
+      data-max-datoteka="{{granicaDatoteke "/administracija/uvoz-izvora/pregled"}}"
       class="uni-ploca" data-vrsta="izvori" id="obrazac-izvora">
   <h3 class="izvor-naziv">Posebni izvori</h3>
   <p class="page-desc mt-1 mb-3">
@@ -824,6 +829,7 @@
 {{end}}
 
 {{define "zatecen-niz"}}
+{{if .Vrijednosti}}<p class="reading-meta mt-0 mb-2">Iz datoteke se čitaju: <strong>{{.Vrijednosti}}</strong>.</p>{{end}}
 {{if .Zatecen}}
     <div class="izvor-napomena">
       <span class="part-label">Niz već postoji</span>
@@ -855,4 +861,40 @@
       {{end}}
     </div>
     {{end}}
+{{end}}
+
+{{/* Što bi uvoz iz posebnog izvora promijenio u nizovima koje arhiva već
+     ima, i izbor između dopune i zamjene kad ga izvor nudi. */}}
+{{define "izvor-nizovi"}}
+{{if .Nizovi}}
+  <div class="table-card mt-3"><div class="table-responsive">
+    <table class="data-table">
+      <thead><tr><th>Letva</th><th>Niz</th><th class="text-right">Arhiva već ima</th><th class="text-right">Novih</th><th class="text-right">Promijenjenih</th><th class="text-right">Ostaje kako jest</th></tr></thead>
+      <tbody>
+      {{range .Nizovi}}
+        <tr><td>{{.Letva}}</td><td>{{.Velicina}}, {{.Vrsta}}</td>
+        {{if .Greska}}<td colspan="4">Stari niz se ne da pročitati do kraja, pa ga ne možeš dopuniti. Što ne valja: {{.Greska}}</td>
+        {{else}}<td class="text-right mono">{{brojHR .Zateceno}}</td><td class="text-right mono">{{brojHR .Novih}}</td><td class="text-right mono">{{brojHR .Promijenjenih}}</td><td class="text-right mono">{{brojHR .Ostaje}}</td>{{end}}</tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div></div>
+  {{if .NudiZamjenu}}
+  <div class="izvor-napomena mt-3">
+    <label class="uvoz-nacin">
+      <input type="radio" name="nacin" value="dopuni" checked>
+      <span><strong>Dopuni</strong> — ostaje sve što arhiva već ima. Za isti trenutak vrijedi vrijednost iz datoteke.</span>
+    </label>
+    <label class="uvoz-nacin">
+      <input type="radio" name="nacin" value="zamijeni">
+      <span><strong>Zamijeni</strong> — staro se briše i ostaje samo ovo iz datoteke. Izaberi to samo kad je staro krivo.</span>
+    </label>
+    {{range .Nizovi}}{{if .Greska}}
+    <div class="alert alert-warning mt-2 mb-0">Ako zamijeniš niz „{{.Velicina}}, {{.Vrsta}}”, ne zna se koliko vrijednosti nestaje, jer se stari niz ne da pročitati.</div>
+    {{else if .Nestaje}}
+    <div class="alert alert-warning mt-2 mb-0">Ako zamijeniš niz „{{.Velicina}}, {{.Vrsta}}”, {{uzBroj .Nestaje "nestaje" "nestaju" "nestaje"}} <strong>{{brojHR .Nestaje}}</strong> {{uzBroj .Nestaje "vrijednost" "vrijednosti" "vrijednosti"}} iz razdoblja {{.RazdobljeNestanka}}</div>
+    {{end}}{{end}}
+  </div>
+  {{end}}
+{{end}}
 {{end}}

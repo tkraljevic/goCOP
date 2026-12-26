@@ -125,7 +125,7 @@ func TestParsirajPostaje(t *testing.T) {
 	}
 }
 
-// Stari niz koji se nije dao maknuti ne zaustavlja uvoz: vodostaj je
+// Stari niz koji se nije dao maknuti ne zaustavlja zamjenu: vodostaj je
 // zapisan, ide se i na temperaturu, a dnevnik uvoza nosi upozorenje. Prije
 // je uvoz stao bez temperature i javio da ništa nije zapisano.
 func TestSEBAStariNizNeZaustavljaUvoz(t *testing.T) {
@@ -137,7 +137,7 @@ func TestSEBAStariNizNeZaustavljaUvoz(t *testing.T) {
 	}
 	dat := []Datoteka{{Ime: "prva.csv", Sadrzaj: []byte(sebaGlava + "2025-01-01 12:00,5,1.234,8.2\n")}}
 	var dnevnik strings.Builder
-	ishod, err := f.Uvezi(dat, Zadatak{Koren: koren, Sliv: "dunav", Letva: "tikves"}, &dnevnik)
+	ishod, err := f.Uvezi(dat, Zadatak{Koren: koren, Sliv: "dunav", Letva: "tikves", Zamijeni: true}, &dnevnik)
 	if err != nil {
 		t.Fatal(err)
 	}

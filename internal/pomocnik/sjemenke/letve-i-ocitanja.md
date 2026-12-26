@@ -96,8 +96,9 @@ takvog; ne dodaj decimale i ne zaokružuj dalje.
 `get_station` daje sve to u jednom pozivu:
 
 - `latest` je zadnje očitanje s vodostajem, s vremenom i izvorom. Protok uz
-  njega (`flow_how`) je ili izmjeren, ili procjena iz krivulje protoka.
-  Procjenu tako i nazovi. Kad piše da je izvan raspona krivulje, reci da
+  njega (`flow_how`) je ili izmjeren, ili iz krivulje protoka, ili procjena.
+  Izmjerenim zovi samo onaj uz koji piše „izmjeren”, a uz ostale reci odakle
+  su. Kad piše da je izvan raspona krivulje, reci da
   je procjena manje pouzdana.
 - `highest` i `lowest` su najviši i najniži vodostaj izmjeren na toj
   letvi, s danom. Vodostaj preračunat sa susjedne postaje tu nije.

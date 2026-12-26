@@ -16,8 +16,10 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -104,13 +106,17 @@ func primaryKey(collection string) string {
 type DirSource struct{ Dir string }
 
 func (s DirSource) Items(_ context.Context, collection string) ([]json.RawMessage, error) {
-	raw, err := os.ReadFile(filepath.Join(s.Dir, collection+".json"))
+	put := filepath.Join(s.Dir, collection+".json")
+	raw, err := os.ReadFile(put)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("nema datoteke %s", put)
+	}
 	if err != nil {
 		return nil, err
 	}
 	var out []json.RawMessage
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, fmt.Errorf("%s: %w", collection, err)
+	if err := json.Unmarshal(ocistiIzvoz(raw), &out); err != nil {
+		return nil, fmt.Errorf("%s: datoteka nije popis zapisa u obliku JSON: %w", collection, err)
 	}
 	return out, nil
 }
@@ -180,6 +186,7 @@ type Deps struct {
 	Readings   *repository.ReadingRepository
 	Stations   *repository.StationRepository
 	Structures *repository.StructureRepository
+	Knjiga     Knjiga // zna što je u goCOP-u obrisano
 	Log        func(format string, args ...any)
 	// DryRun samo broji: ne stvara postaje ni objekte i ne upisuje očitanja
 	DryRun bool
@@ -187,6 +194,7 @@ type Deps struct {
 	// istom šifrom kakvu daje sjeme (bp16-…), i veže je na letve istog
 	// imena. Bez toga se njihova očitanja preskaču.
 	StvoriObjekte bool
+	BezLetve      bool // upiši i kad neka strana objekta u goCOP-u nema letvu
 }
 
 // Report je sažetak jednog uvoza
@@ -194,16 +202,52 @@ type Report struct {
 	Fetched  int
 	Inserted int
 	Skipped  int // već postojala
-	// IzvanRaspona su vrijednosti izvan raspona ručnog upisa (Odluke (8. 10.
-	// 2026.), pitanje 21). Zapis s vodostajem izvan raspona ne upisuje se
-	// cijeli, kao u ručnom upisu, pa ga uvoz upiše kad se u evidenciji
-	// ispravi. Odbaceno su zapisi koji zato nisu upisani. Pregled ih broji
-	// isto kao uvoz.
-	IzvanRaspona int
-	Odbaceno     int
-	Unmapped     map[string]int
-	NewStations  []string
-	NoviObjekti  []string
+	// Obrisano su očitanja koja je netko u goCOP-u obrisao; uvoz ih ne vraća.
+	// Među njima su i drugi zapisi iz BP16 za isti trenutak, koje nabraja
+	// ObrisaniTrenuci.
+	Obrisano        int
+	ObrisaniTrenuci []string
+	// IstiTrenutak su vodostaji koji nisu upisani jer letva za taj trenutak
+	// već ima očitanje, a RazlikeTrenutka oni među njima s drugom vrijednošću
+	IstiTrenutak    int
+	RazlikeTrenutka []string
+	// Krivo su vodostaji uređaja („Telemetrija”) koji nisu upisani jer su za
+	// taj trenutak u goCOP-u označeni kao krivi, obrisani ili ispražnjeni
+	Krivo int
+	// Razlike su prije uvezena očitanja koja se razlikuju od evidencije: u
+	// njoj ili u goCOP-u su poslije ispravljena. Uvoz ih ne mijenja.
+	Razlike []string
+	// ObrisanoIzRegistra su letve i objekti koje je netko u goCOP-u obrisao;
+	// uvoz ih ne stvara opet, a njihova očitanja preskače
+	ObrisanoIzRegistra []string
+	// IzvanRaspona su vrijednosti izvan raspona ručnog upisa, koje se ne
+	// upisuju. Ostatak zapisa se upiše, a Odbaceno su zapisi kojima bez tih
+	// vrijednosti ne ostane ništa ili im je nemoguće vrijeme. Njih uvoz
+	// upiše kad se u evidenciji isprave. IzvanRasponaZapisi ih sve nabraja.
+	IzvanRaspona       int
+	Odbaceno           int
+	IzvanRasponaZapisi []string
+	// BezLetve su vodostaji objekata koji se ne upisuju jer strana objekta u
+	// goCOP-u nema letvu, po objektu i strani. Dok ih ima, upis staje.
+	// Prazno su zapisi u kojima, i kad se takav vodostaj izuzme, nema ničega
+	// za upis: ni vodostaja ni napomene ni stanja. Ne upisuju se, kao ni u
+	// ručnom upisu.
+	BezLetve      map[string]int
+	Prazno        int
+	smijeBezLetve bool // upis je dopušten i s takvim vodostajima
+	Unmapped      map[string]int
+	// Nepoznata su stanja crpnih stanica i zapornica kojih goCOP nema na
+	// popisu; uvoz ih upisuje u napomenu očitanja
+	Nepoznata map[string]int
+	// Necitljivi su zapisi koji se preskaču jer im datum ili vrijeme nije
+	// čitljivo, a USedam očitanja bez vremena, kojima se uzima 07:00
+	Necitljivi  []string
+	USedam      int
+	Upozorenja  []string // primjedbe na izvoz koje uvoz ne prekidaju
+	DryRun      bool     // pregled: ništa nije upisano
+	poLetvi     map[kljucLetve]*RedakLetve
+	NewStations []string
+	NoviObjekti []string
 	// DopunjeniPogoni su crpne stanice kojima su prazni kapacitet, vodostaji
 	// pogona ili kota nule dopunjeni iz evidencije
 	DopunjeniPogoni []string
@@ -325,20 +369,24 @@ func tidyRest(rest string) string {
 	return strings.TrimSpace(strings.TrimRight(rest, "."))
 }
 
-func mapState(s string) string {
+// mapState prevodi stanje crpne stanice; stanje kojeg na popisu nema ide u
+// napomenu
+func mapState(s string) (stanje, extra string) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "mirovanje":
-		return models.StructureStateIdle
+		return models.StructureStateIdle, ""
 	case "pokretanje cs", "pokretanje":
-		return models.StructureStateStarting
+		return models.StructureStateStarting, ""
 	case "zaustavljanje cs", "zaustavljanje":
-		return models.StructureStateStopping
+		return models.StructureStateStopping, ""
 	case "sifoniranje cs", "sifoniranje":
-		return models.StructureStateSiphoning
+		return models.StructureStateSiphoning, ""
 	case "kvar":
-		return models.StructureStateFault
+		return models.StructureStateFault, ""
+	case "":
+		return "", ""
 	}
-	return ""
+	return "", "stanje: " + strings.TrimSpace(s)
 }
 
 func mapGate(raw *string) (gate, extra string) {
@@ -355,7 +403,7 @@ func mapGate(raw *string) (gate, extra string) {
 	case "":
 		return "", ""
 	}
-	return "", "zapornica: " + *raw
+	return "", "zapornica: " + strings.TrimSpace(*raw)
 }
 
 func measured(datum, vrijeme string) (time.Time, error) {
@@ -389,13 +437,48 @@ func sourceFor(note string) string {
 	return models.ReadingSourceManual
 }
 
+// novaLetva upisuje letvu koje u registru nema. Vraća nil kad se njezina
+// očitanja preskaču: uvoz joj ne zna naziv ili ju je netko u goCOP-u obrisao.
+func novaLetva(ctx context.Context, deps Deps, rep *Report, spec stationSpec, naziv string, logf func(string, ...any)) (*models.Station, error) {
+	if spec.Name == "" {
+		logf("Uvoz BP16: postaja „%s“ (%s) ne postoji u registru — očitanja se preskaču", naziv, spec.Code)
+		return nil, nil
+	}
+	st := &models.Station{
+		ID: db.StableID("station", spec.Code), Code: spec.Code, Name: spec.Name,
+		Watercourse: spec.Watercourse, WatercourseSource: models.WatercourseFromName,
+		SourceName: naziv, Notes: spec.Note, NeedsReview: true,
+		ReviewNote:      "postaja uvezena iz evidencije VGI Baranja bez pragova obrane",
+		ZeroDatumSystem: "TRST", ZeroDatumNewSystem: "HVRS71",
+	}
+	if obrisana, err := obrisanoUKnjizi(ctx, deps.Knjiga, repository.EntityStations, st.ID.String()); err != nil {
+		return nil, err
+	} else if obrisana {
+		rep.ObrisanoIzRegistra = append(rep.ObrisanoIzRegistra, "letva "+spec.Name)
+		return nil, nil
+	}
+	if !deps.DryRun {
+		if err := deps.Stations.CreateStation(ctx, st); err != nil {
+			return nil, fmt.Errorf("stvaranje postaje %s: %w", spec.Code, err)
+		}
+	}
+	rep.NewStations = append(rep.NewStations, spec.Name)
+	logf("Uvoz BP16: nova letva „%s“ (%s)", spec.Name, spec.Code)
+	return st, nil
+}
+
 // Run izvodi uvoz: pročita šifrarnike, preslika ih na naše registre, pa
 // očitanja upiše u serijama po 1000 s verzijama u knjizi
 func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
-	rep := Report{Unmapped: map[string]int{}}
+	rep := Report{Unmapped: map[string]int{}, Nepoznata: map[string]int{}, BezLetve: map[string]int{}, smijeBezLetve: deps.BezLetve, DryRun: deps.DryRun, poLetvi: map[kljucLetve]*RedakLetve{}}
 	logf := deps.Log
 	if logf == nil {
 		logf = func(string, ...any) {}
+	}
+	zbirke, upozorenja, err := procitajOcitanja(ctx, src, deps)
+	rep.Upozorenja = upozorenja
+	if err != nil {
+		return rep, err
 	}
 
 	structures, err := deps.Structures.ListMaticne(ctx, "", 16, "", "")
@@ -412,9 +495,11 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 	if err != nil {
 		return rep, err
 	}
+	objekti := map[string]models.Structure{}
 	letvaPoImenu := map[string]string{}
-	kote := map[string]bool{}
+	kote, opisi := map[string]bool{}, map[string]string{}
 	for _, l := range letve {
+		opisi[l.ID.String()] = opisLetve(l)
 		letvaPoImenu[strings.ToLower(strings.TrimSpace(l.Name))] = l.ID.String()
 		kote[l.ID.String()] = l.KotaNM
 	}
@@ -428,10 +513,12 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 				// samo prazna polja, ručno upisano se ne dira
 				if st, ima := postojeci[strings.ToLower(naziv)]; ima && deps.StvoriObjekte {
 					d := dopuna{ctx: ctx, deps: deps, rep: &rep, logf: logf, letve: letve}
-					if err := d.postojeci(st, r, vrsta, letvaPoImenu); err != nil {
+					if err := d.postojeci(&st, r, vrsta, letvaPoImenu); err != nil {
 						return out, err
 					}
+					postojeci[strings.ToLower(naziv)] = st
 				}
+				objekti[id] = postojeci[strings.ToLower(naziv)]
 				continue
 			}
 			if r.Status == "archived" {
@@ -445,6 +532,12 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			if err != nil {
 				return out, err
 			}
+			if obrisan, err := obrisanoUKnjizi(ctx, deps.Knjiga, repository.EntityStructures, o.ID.String()); err != nil {
+				return out, err
+			} else if obrisan {
+				rep.ObrisanoIzRegistra = append(rep.ObrisanoIzRegistra, collection+" "+naziv)
+				continue
+			}
 			d := dopuna{ctx: ctx, deps: deps, rep: &rep, logf: logf, letve: letve}
 			d.pogon(o, r)
 			if !deps.DryRun {
@@ -454,8 +547,10 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			}
 			structByName[strings.ToLower(naziv)] = o.ID.String()
 			out[r.ID] = o.ID.String()
+			postojeci[strings.ToLower(naziv)] = *o
+			objekti[o.ID.String()] = *o
 			rep.NoviObjekti = append(rep.NoviObjekti, opisObjekta(o, letve))
-			logf("Uvoz BP16: stvoren objekt „%s“ (%s)", naziv, opisObjekta(o, letve))
+			logf("Uvoz BP16: nov objekt „%s“ (%s)", naziv, opisObjekta(o, letve))
 			if err := d.kota(o, r); err != nil {
 				return out, err
 			}
@@ -463,16 +558,9 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 		return out, nil
 	}
 
-	var csLookup, ustavaLookup, gaugeLookup []lookupRow
-	if err := fetchInto(ctx, src, "crpne_stanice", &csLookup); err != nil {
-		return rep, err
-	}
-	if err := fetchInto(ctx, src, "ustave", &ustavaLookup); err != nil {
-		return rep, err
-	}
-	if err := fetchInto(ctx, src, "vodomjerna_letva", &gaugeLookup); err != nil {
-		return rep, err
-	}
+	csLookup := redovi[lookupRow](zbirke, "crpne_stanice")
+	ustavaLookup := redovi[lookupRow](zbirke, "ustave")
+	gaugeLookup := redovi[lookupRow](zbirke, "vodomjerna_letva")
 	csMap, err := resolveStructure("crpna stanica", models.StructureKindPumpingStation, csLookup)
 	if err != nil {
 		return rep, err
@@ -482,7 +570,7 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 		return rep, err
 	}
 
-	gaugeMap := map[int]string{}
+	gaugeMap, nazivi := map[int]string{}, map[string]string{}
 	for _, g := range gaugeLookup {
 		spec, ok := gaugeStations[strings.TrimSpace(g.Naziv)]
 		if !ok {
@@ -494,100 +582,64 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			return rep, err
 		}
 		if st == nil {
-			if spec.Name == "" {
-				logf("Uvoz BP16: postaja „%s“ (%s) ne postoji u registru — očitanja se preskaču", g.Naziv, spec.Code)
+			if st, err = novaLetva(ctx, deps, &rep, spec, g.Naziv, logf); err != nil {
+				return rep, err
+			}
+			if st == nil {
 				continue
 			}
-			st = &models.Station{
-				ID: db.StableID("station", spec.Code), Code: spec.Code, Name: spec.Name,
-				Watercourse: spec.Watercourse, WatercourseSource: models.WatercourseFromName,
-				SourceName: g.Naziv, Notes: spec.Note, NeedsReview: true,
-				ReviewNote:      "postaja uvezena iz evidencije VGI Baranja bez pragova obrane",
-				ZeroDatumSystem: "TRST", ZeroDatumNewSystem: "HVRS71",
-			}
-			if !deps.DryRun {
-				if err := deps.Stations.CreateStation(ctx, st); err != nil {
-					return rep, fmt.Errorf("stvaranje postaje %s: %w", spec.Code, err)
-				}
-			}
-			rep.NewStations = append(rep.NewStations, spec.Name)
-			logf("Uvoz BP16: stvorena postaja „%s“ (%s)", spec.Name, spec.Code)
+			opisi[st.ID.String()] = opisLetve(*st) + ", NOVA"
 		}
 		gaugeMap[g.ID] = st.ID.String()
+		nazivi[st.ID.String()] = g.Naziv
 	}
 
-	existing, err := deps.Readings.ExistingIDs(ctx, models.ReadingOriginBP16)
-	if err != nil {
+	u := &uvozOcitanja{ctx: ctx, deps: deps, rep: &rep, kote: kote, objekti: objekti, letve: opisi, nazivi: nazivi, zauzeto: map[trenutakLetve][]models.Reading{}, odbaceno: map[string]map[int64]bool{}}
+	if err := u.citajUvezeno(); err != nil {
 		return rep, err
-	}
-
-	var batch []models.Reading
-	flush := func() error {
-		err := upisiSeriju(ctx, deps, batch, kote, &rep)
-		batch = batch[:0]
-		return err
-	}
-	add := func(rd models.Reading) error {
-		rep.Fetched++
-		if existing[rd.ID.String()] {
-			rep.Skipped++
-			return nil
-		}
-		batch = append(batch, rd)
-		if len(batch) >= 1000 {
-			return flush()
-		}
-		return nil
 	}
 
 	// 1. Crpne stanice
-	var csRows []csRow
-	if err := fetchInto(ctx, src, "vodostaji_na_crpnim_stanicama", &csRows); err != nil {
-		return rep, err
-	}
-	for _, r := range csRows {
+	for _, r := range redovi[csRow](zbirke, "vodostaji_na_crpnim_stanicama") {
 		sid, ok := csMap[r.CS]
 		if !ok {
-			rep.Unmapped["crpna_stanica:"+strconv.Itoa(r.CS)]++
+			rep.Unmapped[opisNepoznatog("crpna stanica", r.CS, csLookup)]++
 			continue
 		}
-		at, err := measured(r.Datum, r.Vrijeme)
-		if err != nil {
-			rep.Unmapped["neispravan datum"]++
+		at, ok := u.vrijeme("vodostaji_na_crpnim_stanicama", r.ID, r.Datum, r.Vrijeme)
+		if !ok {
 			continue
 		}
 		observer, note := splitNote(r.Napomena)
+		stanje, extra := mapState(r.Stanje)
+		u.nepoznato(extra)
 		rd := models.Reading{
 			ID: db.StableID("reading-bp16-cs", strconv.Itoa(r.ID)), StructureID: sid, MeasuredAt: at.UTC(),
 			LevelCm: r.Vodostaj, Source: sourceFor(note), Origin: models.ReadingOriginBP16,
 			SourceRef: "directus:vodostaji_na_crpnim_stanicama:" + strconv.Itoa(r.ID),
-			Observer:  observer, StructureState: mapState(r.Stanje), AgHours1: r.Ag1, AgHours2: r.Ag2, AgHours3: r.Ag3,
-			Note: note, CreatedAt: created(r.DateCreated),
+			Observer:  observer, StructureState: stanje, AgHours1: r.Ag1, AgHours2: r.Ag2, AgHours3: r.Ag3,
+			Note: joinNote(note, extra), CreatedAt: created(r.DateCreated),
 		}
 		rd.UpdatedAt = rd.CreatedAt
-		if err := add(rd); err != nil {
+		if err := u.dodaj(rd); err != nil {
 			return rep, err
 		}
 	}
 
 	// 2. Ustave
-	var ustavaRows []ustavaRow
-	if err := fetchInto(ctx, src, "vodostaji_na_ustavama", &ustavaRows); err != nil {
-		return rep, err
-	}
-	for _, r := range ustavaRows {
+	for _, r := range redovi[ustavaRow](zbirke, "vodostaji_na_ustavama") {
 		sid, ok := ustavaMap[r.Ustava]
 		if !ok {
-			rep.Unmapped["ustava:"+strconv.Itoa(r.Ustava)]++
+			rep.Unmapped[opisNepoznatog("ustava", r.Ustava, ustavaLookup)]++
 			continue
 		}
-		at, err := measured(r.Datum, r.Vrijeme)
-		if err != nil {
-			rep.Unmapped["neispravan datum"]++
+		at, ok := u.vrijeme("vodostaji_na_ustavama", r.ID, r.Datum, r.Vrijeme)
+		if !ok {
 			continue
 		}
 		observer, note := splitNote(r.Napomena)
 		gate, extra := mapGate(r.Zapornica)
+		u.nepoznato(extra)
 		rd := models.Reading{
 			ID: db.StableID("reading-bp16-ustava", strconv.Itoa(r.ID)), StructureID: sid, MeasuredAt: at.UTC(),
 			LevelCm: r.Uzvodni, Level2Cm: r.Nizvodni, Source: sourceFor(note), Origin: models.ReadingOriginBP16,
@@ -595,25 +647,20 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			Observer:  observer, Gate: gate, Note: joinNote(note, extra), CreatedAt: created(r.DateCreated),
 		}
 		rd.UpdatedAt = rd.CreatedAt
-		if err := add(rd); err != nil {
+		if err := u.dodaj(rd); err != nil {
 			return rep, err
 		}
 	}
 
 	// 3. Ostali vodomjeri
-	var ostaliRows []ostaliRow
-	if err := fetchInto(ctx, src, "ostali_vodostaji", &ostaliRows); err != nil {
-		return rep, err
-	}
-	for _, r := range ostaliRows {
+	for _, r := range redovi[ostaliRow](zbirke, "ostali_vodostaji") {
 		sid, ok := gaugeMap[r.Vodomjer]
 		if !ok {
-			rep.Unmapped["vodomjer:"+strconv.Itoa(r.Vodomjer)]++
+			rep.Unmapped[opisNepoznatog("vodomjer", r.Vodomjer, gaugeLookup)]++
 			continue
 		}
-		at, err := measured(r.Datum, r.Vrijeme)
-		if err != nil {
-			rep.Unmapped["neispravan datum"]++
+		at, ok := u.vrijeme("ostali_vodostaji", r.ID, r.Datum, r.Vrijeme)
+		if !ok {
 			continue
 		}
 		observer, note := splitNote(r.Napomena)
@@ -624,60 +671,14 @@ func Run(ctx context.Context, src Source, deps Deps) (Report, error) {
 			Observer:  observer, Note: note, CreatedAt: created(r.DateCreated),
 		}
 		rd.UpdatedAt = rd.CreatedAt
-		if err := add(rd); err != nil {
+		if err := u.dodaj(rd); err != nil {
 			return rep, err
 		}
 	}
-	if err := flush(); err != nil {
+	if err := u.upisi(); err != nil {
 		return rep, err
 	}
 	return rep, nil
-}
-
-// upisiSeriju upisuje seriju očitanja i pribraja upisana izvješću. Serija je
-// jedna transakcija: pala je poništena cijela, pa se broji tek nakon
-// uspjelog upisa. Pregled ne upisuje ništa, ali broji kao da upisuje: bez
-// zapisa koje bi provjera raspona odbacila. kote su letve koje vode kotu u
-// cm n. m., po identifikatoru.
-func upisiSeriju(ctx context.Context, deps Deps, batch []models.Reading, kote map[string]bool, rep *Report) error {
-	if len(batch) == 0 {
-		return nil
-	}
-	izvan, odbaceno := procijeniRaspon(batch, kote, time.Now())
-	if deps.DryRun {
-		rep.Inserted += len(batch) - odbaceno
-		rep.dodajRaspon(izvan, odbaceno)
-		return nil
-	}
-	n, err := deps.Readings.ImportBatch(ctx, batch)
-	if err != nil {
-		return err
-	}
-	rep.Inserted += n
-	rep.dodajRaspon(izvan, odbaceno)
-	return nil
-}
-
-// procijeniRaspon broji što će iz serije odbaciti zajednička provjera
-// raspona, ista koju serija prolazi pri upisu (models.OcistiOcitanje):
-// vrijednosti izvan raspona i zapise koji zato ne bi bili upisani. Serija
-// se ne dira.
-func procijeniRaspon(batch []models.Reading, kote map[string]bool, sada time.Time) (izvan, odbaceno int) {
-	for _, rd := range batch {
-		odbacene, upisati := models.OcistiOcitanje(&rd, kote[rd.StationID], sada)
-		izvan += len(odbacene)
-		if !upisati {
-			odbaceno++
-		}
-	}
-	return izvan, odbaceno
-}
-
-// dodajRaspon pribraja izvješću vrijednosti izvan raspona i zapise koji
-// zato nisu upisani
-func (r *Report) dodajRaspon(izvan, odbaceno int) {
-	r.IzvanRaspona += izvan
-	r.Odbaceno += odbaceno
 }
 
 // opisRaspona je dio sažetka o odbačenom izvan raspona; prazan kad ga nema
@@ -685,24 +686,13 @@ func (r Report) opisRaspona() string {
 	if r.IzvanRaspona == 0 {
 		return ""
 	}
-	return fmt.Sprintf(", nije upisano zbog raspona %d (vrijednosti izvan raspona %d)", r.Odbaceno, r.IzvanRaspona)
-}
-
-func fetchInto(ctx context.Context, src Source, collection string, dst any) error {
-	items, err := src.Items(ctx, collection)
-	if err != nil {
-		return err
-	}
-	raw, err := json.Marshal(items)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(raw, dst)
+	return fmt.Sprintf(", nije upisano zbog raspona: vrijednosti %d, cijelih zapisa %d", r.IzvanRaspona, r.Odbaceno)
 }
 
 // Summary je jedan redak izvješća za dnevnik
 func (r Report) Summary() string {
-	s := fmt.Sprintf("pročitano %d, upisano %d, već postojalo %d", r.Fetched, r.Inserted, r.Skipped) + r.opisRaspona()
+	s := fmt.Sprintf("pročitano %d, %s %d, već postojalo %d", r.Fetched, upisanoIliZaUpis(r.DryRun), r.Inserted, r.Skipped) + r.opisPreskocenog() + r.opisRaspona() + r.opisBezLetve() +
+		akoIma(", preskočeno zbog nečitljivog datuma ili vremena %d", len(r.Necitljivi))
 	if len(r.NewStations) > 0 {
 		s += ", nove postaje: " + strings.Join(r.NewStations, ", ")
 	}
@@ -720,11 +710,7 @@ func (r Report) Summary() string {
 		}
 	}
 	if len(r.Unmapped) > 0 {
-		var parts []string
-		for k, v := range r.Unmapped {
-			parts = append(parts, fmt.Sprintf("%s (%d)", k, v))
-		}
-		s += ", preskočeno bez veze: " + strings.Join(parts, ", ")
+		s += ", preskočeno bez veze: " + strings.Join(brojevi(r.Unmapped), ", ")
 	}
 	return s
 }
@@ -825,19 +811,19 @@ type dopuna struct {
 
 // postojeci dopuni objektu koji već postoji prazne veze na letve, a crpnoj
 // stanici i pogon i kotu nule letve
-func (d dopuna) postojeci(st models.Structure, r lookupRow, vrsta string, letvaPoImenu map[string]string) error {
+func (d dopuna) postojeci(st *models.Structure, r lookupRow, vrsta string, letvaPoImenu map[string]string) error {
 	o, _ := noviObjekt(st.Name, vrsta, letvaPoImenu) // noviObjekt ne javlja grešku; potpis je zbog stvaranja
-	veze := dopuniVeze(&st, o)
-	if pogon := d.pogon(&st, r); (veze || pogon) && !d.deps.DryRun {
-		if err := d.deps.Structures.UpdateStructure(d.ctx, &st); err != nil {
+	veze := dopuniVeze(st, o)
+	if pogon := d.pogon(st, r); (veze || pogon) && !d.deps.DryRun {
+		if err := d.deps.Structures.UpdateStructure(d.ctx, st); err != nil {
 			return fmt.Errorf("dopuna objekta %s: %w", st.Name, err)
 		}
 	}
 	if veze {
-		d.rep.DopunjeneVeze = append(d.rep.DopunjeneVeze, opisObjekta(&st, d.letve))
-		d.logf("Uvoz BP16: objekt „%s“ dobiva letve (%s)", st.Name, opisObjekta(&st, d.letve))
+		d.rep.DopunjeneVeze = append(d.rep.DopunjeneVeze, opisObjekta(st, d.letve))
+		d.logf("Uvoz BP16: objekt „%s“ dobiva letve (%s)", st.Name, opisObjekta(st, d.letve))
 	}
-	return d.kota(&st, r)
+	return d.kota(st, r)
 }
 
 // dopuniVeze postavi objektu letve koje nema, a ima ih objekt istog imena

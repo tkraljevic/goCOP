@@ -34,6 +34,11 @@ const prijavaIzvornikUpsert = `INSERT INTO prijave_izvornici (prijava_id, otisak
 	ON CONFLICT(prijava_id) DO UPDATE SET otisak = excluded.otisak, bajtova = excluded.bajtova, vrsta = excluded.vrsta,
 		sazetak = excluded.sazetak, updated_at = excluded.updated_at`
 
+// prijavaArhivirana je stanje kojim je starije izdanje pisalo riješenu
+// prijavu. Zapis s takvog računala u knjizi ostaje kakav je stigao, pa ga
+// čitanje i filtar po stanju razumiju kao riješenu (scanPrijava, List).
+const prijavaArhivirana = "ARHIVIRANA"
+
 // podaciPrijave su polja koja se ne pretražuju, spremljena kao JSON
 type podaciPrijave struct {
 	VodotokCode    string                `json:"vodotok_code,omitempty"`
@@ -93,7 +98,7 @@ func scanPrijava(row rowScanner) (*models.PrijavaSTerena, error) {
 	p.Element, p.Vaznost, p.Klasa, p.Urbroj, p.PrimljenoAt = x.Element, x.Vaznost, x.Klasa, x.Urbroj, x.PrimljenoAt
 	p.Rekonstrukcija, p.Izvor, p.Sken = x.Rekonstrukcija, x.Izvor, x.Sken
 	p.ListID, p.ListBroj, p.RijesioID, p.Rijesio, p.RijesenoAt, p.Cvor = x.ListID, x.ListBroj, x.RijesioID, x.Rijesio, x.RijesenoAt, x.Cvor
-	if p.Status == "ARHIVIRANA" { // zapis otprije preimenovanja, s drugog čvora
+	if p.Status == prijavaArhivirana {
 		p.Status = models.PrijavaRijesena
 	}
 	return &p, nil
@@ -188,18 +193,26 @@ func (r *PrijavaRepository) Save(ctx context.Context, p *models.PrijavaSTerena) 
 		return err
 	}
 	defer tx.Rollback()
-	if p.ObjavljenoAt == nil {
-		if err := nacrtKakavJeProcitan(ctx, tx, p.ID, zateceno); err != nil {
-			return err
-		}
+	if err := r.upisi(ctx, tx, p, zateceno); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// upisi upisuje prijavu i njezinu verziju u transakciji tx; zateceno je
+// vrijeme izmjene s kojim je nacrt pročitan
+func (r *PrijavaRepository) upisi(ctx context.Context, tx *sql.Tx, p *models.PrijavaSTerena, zateceno time.Time) error {
+	if p.ObjavljenoAt != nil {
+		return r.izmijeniObjavljenu(ctx, tx, p, nil)
+	}
+	if err := nacrtKakavJeProcitan(ctx, tx, p.ID, zateceno); err != nil {
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, prijavaUpsert, prijavaArgs(p)...); err != nil {
 		return fmt.Errorf("upis prijave: %w", err)
 	}
-	if _, err := r.rec.RecordIn(ctx, tx, prijavaChannel(p), EntityPrijave, p.ID, p); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := r.rec.RecordIn(ctx, tx, prijavaChannel(p), EntityPrijave, p.ID, p)
+	return err
 }
 
 // smijeSeObjaviti odbija objavu kad se zatečeni zapis ne da pročitati ili
@@ -265,8 +278,92 @@ func (r *PrijavaRepository) Objavi(ctx context.Context, p *models.PrijavaSTerena
 	return tx.Commit()
 }
 
+// izmijeniObjavljenu upisuje izmjenu objavljene prijave p, s verzijom u
+// knjizi. Izmjena se tiče samo dijela mijenja; ostale dijelove uzima s
+// površine, jer ih je netko mogao upisati otkad je prijava pročitana. Kad je
+// površina spojena iz izmjena s dva računala, a zadnja verzija u knjizi to
+// nije, spojeno se stanje prije izmjene upiše kao zasebna verzija
+// (apply_prijave.go).
+func (r *PrijavaRepository) izmijeniObjavljenu(ctx context.Context, tx *sql.Tx, p *models.PrijavaSTerena, mijenja *dioPrijave) error {
+	// upis bez izmjene drži bazu do kraja transakcije, pa površinu između
+	// čitanja i upisa ne mijenja nitko drugi
+	if _, err := tx.ExecContext(ctx, `UPDATE prijave SET updated_at = updated_at WHERE id = ?`, p.ID); err != nil {
+		return fmt.Errorf("upis prijave: %w", err)
+	}
+	zatecena, err := scanPrijava(tx.QueryRowContext(ctx, `SELECT `+prijavaColumns+` FROM prijave WHERE id = ?`, p.ID))
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("čitanje prijave prije upisa: %w", err)
+	}
+	if err == nil && zatecena.Objavljena() {
+		if err := r.zabiljeziSpojenu(ctx, tx, zatecena); err != nil {
+			return err
+		}
+		zadrziOstaleDijelove(p, zatecena, mijenja)
+	}
+	if _, err := tx.ExecContext(ctx, prijavaUpsert, prijavaArgs(p)...); err != nil {
+		return fmt.Errorf("upis prijave: %w", err)
+	}
+	_, err = r.rec.RecordIn(ctx, tx, prijavaChannel(p), EntityPrijave, p.ID, p)
+	return err
+}
+
+// zadrziOstaleDijelove vraća prijavi p dijelove sa zatečene, osim onoga koji
+// ova izmjena mijenja; bez zadanog dijela p ostaje kakva jest
+func zadrziOstaleDijelove(p, zatecena *models.PrijavaSTerena, mijenja *dioPrijave) {
+	for _, d := range dijeloviPrijave {
+		if mijenja != nil && d != mijenja {
+			d.prepisi(p, zatecena)
+		}
+	}
+}
+
+// zabiljeziSpojenu upisuje u knjigu prijavu kakva je na površini kad je
+// zadnja verzija nema takvu: urudžba ili rješenje stigli su s drugog
+// računala, a zadnja verzija za njih nije znala. Nosi vrijeme izmjene koje
+// prijava već ima, pa se po njemu zna da nije ničija izmjena (zapisSpajanja).
+func (r *PrijavaRepository) zabiljeziSpojenu(ctx context.Context, tx *sql.Tx, zatecena *models.PrijavaSTerena) error {
+	var sadrzaj string
+	err := tx.QueryRowContext(ctx, `SELECT payload FROM record_versions WHERE entity = ? AND entity_id = ? ORDER BY version_id DESC LIMIT 1`,
+		EntityPrijave, zatecena.ID).Scan(&sadrzaj)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	var zadnja models.PrijavaSTerena
+	if err == nil {
+		err = json.Unmarshal([]byte(sadrzaj), &zadnja)
+	}
+	if err != nil {
+		return fmt.Errorf("čitanje zadnje verzije prijave: %w", err)
+	}
+	if dioUrudzba.jednak(&zadnja, zatecena) && dioRjesenje.jednak(&zadnja, zatecena) {
+		return nil
+	}
+	_, err = r.rec.RecordIn(ctx, tx, prijavaChannel(zatecena), EntityPrijave, zatecena.ID, zatecena)
+	return err
+}
+
+// Rijesi sprema rješenje objavljene prijave: tko ju je i kad riješio. Klasa i
+// urudžbeni broj koje je netko upisao otkad je prijava pročitana ostaju.
+func (r *PrijavaRepository) Rijesi(ctx context.Context, p *models.PrijavaSTerena) (err error) {
+	if err := r.smijeSeSpremiti(ctx, p.ID); err != nil {
+		return err
+	}
+	defer vratiVrijemeIzmjene(p, p.UpdatedAt, &err)
+	p.UpdatedAt = time.Now().UTC()
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := r.izmijeniObjavljenu(ctx, tx, p, dioRjesenje); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // Urudzbiraj sprema klasu i urbroj na objavljenu prijavu i, kad je zadan,
-// izvornik dopunjen bilješkom urudžbe, u jednoj transakciji
+// izvornik dopunjen bilješkom urudžbe, u jednoj transakciji. Rješenje upisano
+// otkad je prijava pročitana ostaje.
 func (r *PrijavaRepository) Urudzbiraj(ctx context.Context, p *models.PrijavaSTerena, pdf []byte, sazetak string) error {
 	if err := r.smijeSeSpremiti(ctx, p.ID); err != nil {
 		return err
@@ -285,10 +382,7 @@ func (r *PrijavaRepository) Urudzbiraj(ctx context.Context, p *models.PrijavaSTe
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, prijavaUpsert, prijavaArgs(p)...); err != nil {
-		return fmt.Errorf("upis urudžbe: %w", err)
-	}
-	if _, err := r.rec.RecordIn(ctx, tx, prijavaChannel(p), EntityPrijave, p.ID, p); err != nil {
+	if err := r.izmijeniObjavljenu(ctx, tx, p, dioUrudzba); err != nil {
 		return err
 	}
 	if len(pdf) > 0 {
@@ -425,16 +519,17 @@ func (r *PrijavaRepository) List(ctx context.Context, f FiltarPrijava) ([]models
 		args = append(args, f.UserID)
 	}
 	if f.Status != "" {
-		q += ` AND status = ?`
-		args = append(args, f.Status)
+		// staro stanje traži se kao što se i čita: kao riješena
+		q += ` AND CASE status WHEN ? THEN ? ELSE status END = ?`
+		args = append(args, prijavaArhivirana, models.PrijavaRijesena, f.Status)
 	}
 	if f.Godina > 0 {
 		q += ` AND substr(datum, 1, 4) = ?`
 		args = append(args, fmt.Sprint(f.Godina))
 	}
 	if t := strings.TrimSpace(f.Trazi); t != "" {
-		q += ` AND (naslov LIKE ? OR opis LIKE ? OR podaci LIKE ?)`
-		like := "%" + t + "%"
+		q += ` AND (mala_slova(naslov) LIKE ? OR mala_slova(opis) LIKE ? OR mala_slova(podaci) LIKE ?)`
+		like := uzorakPretrage(t)
 		args = append(args, like, like, like)
 	}
 	q += ` ORDER BY datum DESC, created_at DESC`

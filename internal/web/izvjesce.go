@@ -438,9 +438,9 @@ func (iz IzvjesceLetve) niz(d *docx.Dokument) {
 			models.NazivVelicine(s.Velicina),
 			datumHR(s.Od) + " – " + datumHR(s.Do),
 			brojHR(s.Zapisa),
-			brojHRf(s.Srednjak, 1),
-			brojHRf(s.Min, 1) + " (" + datumHR(s.MinNa) + ")",
-			brojHRf(s.Max, 1) + " (" + datumHR(s.MaxNa) + ")",
+			vrijednostSazetka(s, s.Srednjak),
+			vrijednostSazetka(s, s.Min) + " (" + datumHR(s.MinNa) + ")",
+			vrijednostSazetka(s, s.Max) + " (" + datumHR(s.MaxNa) + ")",
 		})
 	}
 	d.Tablica([]string{"Veličina", "Razdoblje", "Zapisa", "Srednjak", "Najmanje", "Najviše"}, redci)
@@ -788,26 +788,52 @@ func (iz IzvjesceLetve) ogradeUzNizove(d *docx.Dokument) {
 	d.Tablica([]string{"Veličina", "Izvor", "Razdoblje", "Što treba znati"}, redci)
 }
 
+func vrstaProtokaOcitanja(o models.Reading) string {
+	switch {
+	case o.FlowM3s == nil:
+		return ""
+	case models.ProtokIzNaseKrivulje(o.FlowMethod, o.FlowNote):
+		return "nasa"
+	case o.FlowMethod == models.FlowMethodKrivulja:
+		return "krivulja"
+	case o.FlowMethod == models.FlowMethodProcjena:
+		return "procjena"
+	default:
+		return "izmjeren"
+	}
+}
+
+var naslovJedneVrsteProtoka = map[string]string{
+	"izmjeren": "Izmjereni protok",
+	"krivulja": "Protok službe (iz krivulje)",
+	"nasa":     "Protok iz krivulje goCOP-a",
+	"procjena": "Procijenjeni protok",
+}
+
+func naslovViseVrstaProtoka(vrste map[string]bool) string {
+	if len(vrste) == 0 {
+		return "Izmjereni protok"
+	}
+	if len(vrste) == 2 && vrste["izmjeren"] && vrste["krivulja"] {
+		return "Izmjereni ili preuzeti protok"
+	}
+	return "Protok"
+}
+
 // naslovProtoka je naslov stupca protoka s očitanja. „Izmjereni” samo kad
-// nijedan nije iz krivulje: protok koji je služba izračunala iz vodostaja
-// (Mađarska, ARSO) nosi onoliko obavijesti koliko i vodostaj, pa se ne smije
-// predstaviti kao hidrometrijsko mjerenje.
+// nijedan nije iz krivulje ni procjena: protok iz krivulje nosi onoliko
+// obavijesti koliko i vodostaj, pa se ne smije predstaviti kao mjerenje.
 func naslovProtoka(ocitanja []models.Reading) string {
-	izmjeren, krivulja := false, false
+	vrste := map[string]bool{}
 	for _, o := range ocitanja {
-		switch {
-		case o.FlowM3s == nil:
-		case o.FlowMethod == models.FlowMethodKrivulja:
-			krivulja = true
-		default:
-			izmjeren = true
+		if v := vrstaProtokaOcitanja(o); v != "" {
+			vrste[v] = true
 		}
 	}
-	switch {
-	case izmjeren && krivulja:
-		return "Izmjereni ili preuzeti protok"
-	case krivulja:
-		return "Protok službe (iz krivulje)"
+	if len(vrste) == 1 {
+		for v := range vrste {
+			return naslovJedneVrsteProtoka[v]
+		}
 	}
-	return "Izmjereni protok"
+	return naslovViseVrstaProtoka(vrste)
 }

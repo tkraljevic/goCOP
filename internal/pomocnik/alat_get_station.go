@@ -57,8 +57,8 @@ type LetvaJa struct {
 
 // SadaLetveJa je zadnji vodostaj letve s protokom (latest: ime ne tvrdi da
 // je sada, jer zadnje očitanje zna biti od jučer). FlowHow kaže je li
-// protok izmjeren ili procijenjen iz krivulje (i je li izvan njezina
-// raspona); krivulja sama nije u odgovoru.
+// protok izmjeren, iz krivulje (naše ili izvora, i je li izvan njezina
+// raspona) ili procijenjen; krivulja sama nije u odgovoru.
 //
 // AgeHours i Stale su starost zadnjeg očitanja i kasni li, kao u
 // get_latest_readings: na ispitu je model očitanje od jučer davao kao
@@ -385,7 +385,10 @@ func (iz IzvoriOcitanja) preracunJa(ctx context.Context, k *KrajnostPreracuna, r
 // početnim slovom
 func (iz IzvoriOcitanja) imeLetve(ctx context.Context, sifra string) string {
 	if iz.Letve != nil {
-		if st, err := iz.Letve.GetStationByCode(ctx, sifra); err == nil && st != nil && st.Name != "" {
+		st, err := iz.Letve.GetStationByCode(ctx, sifra)
+		if err != nil {
+			log.Printf("pomoćnik: naziv letve %s se ne da pročitati: %v", sifra, err)
+		} else if st != nil && st.Name != "" {
 			return st.Name
 		}
 	}
@@ -541,13 +544,19 @@ func protokJa(p *ProtokOcitanja) (*float64, string) {
 		return nil, ""
 	}
 	q := models.ZaokruziProtok(p.M3s)
+	return &q, kakoProtok(p)
+}
+
+func kakoProtok(p *ProtokOcitanja) string {
 	switch {
+	case p.Opis != "":
+		return p.Opis
 	case p.Izmjeren:
-		return &q, ProtokIzmjeren
+		return ProtokIzmjeren
 	case p.Izvan:
-		return &q, ProtokIzvanKrivulje
+		return ProtokIzvanKrivulje
 	}
-	return &q, ProtokIzKrivulje
+	return ProtokIzKrivulje
 }
 
 func vodostajJa(k *KrajnostVodostaja, razdoblje string) *VodostajJa {

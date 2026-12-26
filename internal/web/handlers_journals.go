@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -129,36 +130,39 @@ type JournalPageData struct {
 	Dezurstva []models.Dezurstvo
 	Osobe     []models.User // koga se može staviti u plan; samo za upravu centra
 	// UpravaCentra slaže plan dežurstava; CanManage (nadzor) za to nije dovoljan
-	UpravaCentra   bool
-	CitaCOP        bool   // smije otvoriti dnevnike COP-a i plan dežurstava; izvođač ne smije
-	VidiPlan       bool   // smije vidjeti plan dežurstava ovog dnevnika COP-a (VidiPlanDezurstava)
-	VidiObracun    bool   // smije vidjeti obračun sati, za karticu u zaglavlju
-	KarticaCOP     string // kartica dnevnika COP-a na kojoj se stoji: zapisi, plan ili obracun
-	DanaCOP        int    // kalendarski dani dnevnika COP-a, za zaglavlje
-	VoditeljCOP    bool
-	IzvornikCOP    service.StanjeIzvornika // nalaz provjere izvornika ovjerenog dnevnika COP-a
-	MozeSebe       bool                    // smije upisati vlastito dežurstvo
-	Podrucje       int                     // filtar dnevnika COP-a po području; 0 = sve
-	ImaDanas       bool                    // dnevnik COP-a ima zapise za danas, za skok
-	OpisiRada      []models.OpisRada
-	Obracun        service.Obracun
-	IORS           service.IORS
-	Razredi        []obracun.Razred
-	RadnoVrijeme   obracun.RadnoVrijeme
-	CanWrite       bool
-	CanSupervise   bool
-	NalogUObrani   bool // piše nalog u dnevnik A.02 jer na području traje obrana, a nije nadzor
-	PrimaNalog     bool // izvođač u obrani upisuje primljeni nalog
-	Davatelji      []service.DavateljNaloga
-	CanManage      bool
-	BriseDnevnik   bool // smije obrisati dnevnik usluge: uprava sektora ili globalni administrator
-	IsContractor   bool
-	IsEdit         bool
-	PrintSheets    []PrintSheet
-	From, To       string
-	SuccessMessage string
-	ErrorMessage   string
-	ActiveNav      string
+	UpravaCentra         bool
+	CitaCOP              bool   // smije otvoriti dnevnike COP-a i plan dežurstava; izvođač ne smije
+	VidiPlan             bool   // smije vidjeti plan dežurstava ovog dnevnika COP-a (VidiPlanDezurstava)
+	VidiObracun          bool   // smije vidjeti obračun sati, za karticu u zaglavlju
+	KarticaCOP           string // kartica dnevnika COP-a na kojoj se stoji: zapisi, plan ili obracun
+	DanaCOP              int    // kalendarski dani dnevnika COP-a, za zaglavlje
+	VoditeljCOP          bool
+	IzvornikCOP          service.StanjeIzvornika // nalaz provjere izvornika ovjerenog dnevnika COP-a
+	MozeSebe             bool                    // smije upisati vlastito dežurstvo
+	Podrucje             int                     // filtar dnevnika COP-a po području; 0 = sve
+	ImaDanas             bool                    // dnevnik COP-a ima zapise za danas, za skok
+	OpisiRada            []models.OpisRada
+	Obracun              service.Obracun
+	IORS                 service.IORS
+	Razredi              []obracun.Razred
+	RadnoVrijeme         obracun.RadnoVrijeme
+	CanWrite             bool
+	CanSupervise         bool
+	NalogUObrani         bool // piše nalog u dnevnik A.02 jer na području traje obrana, a nije nadzor
+	PrimaNalog           bool // izvođač u obrani upisuje primljeni nalog
+	Davatelji            []service.DavateljNaloga
+	CanManage            bool
+	BriseDnevnik         bool // smije obrisati dnevnik usluge: uprava sektora ili globalni administrator
+	IsContractor         bool
+	IsEdit               bool
+	PrintSheets          []PrintSheet
+	From, To             string
+	ListoviNisuProcitani bool
+	UpisiNisuProcitani   bool
+	OznakaObrasca        OznakaObrasca
+	SuccessMessage       string
+	ErrorMessage         string
+	ActiveNav            string
 	ViewAsBanner
 }
 
@@ -536,6 +540,7 @@ func (h *JournalsHandler) ShowJournalForm(w http.ResponseWriter, r *http.Request
 		}
 		data.Journal = &models.Journal{Kind: vrsta, Year: time.Now().In(models.Zagreb).Year(),
 			Investor: "Hrvatske vode, Ulica grada Vukovara 220, 10000 Zagreb"}
+		data.OznakaObrasca = novaOznakaObrasca(r)
 		if data.Area != nil {
 			data.Journal.AreaID = data.Area.ID
 		}
@@ -568,8 +573,8 @@ func koordinataDnevnika(s string) *float64 {
 func journalFromForm(r *http.Request) models.Journal {
 	f := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
 	j := models.Journal{
-		ID: f("id"), Kind: f("kind"), Title: f("title"), Contract: f("contract"), SectionCode: f("section_code"),
-		StructureID: f("structure_id"), Contractor: f("contractor"), ContractorLead: f("contractor_lead"),
+		ID: f("id"), Kind: f("kind"), Title: f("title"), Contract: f("contract"),
+		Contractor: f("contractor"), ContractorLead: f("contractor_lead"),
 		ContractorLeadAct: f("contractor_lead_act"), Supervisor: f("supervisor"), SupervisorAct: f("supervisor_act"),
 		SupervisorDeputy: f("supervisor_deputy"), ChiefSupervisor: f("chief_supervisor"), Investor: f("investor"),
 		Gauges: f("gauges"), Notes: f("notes"),
@@ -628,11 +633,49 @@ func (h *JournalsHandler) HandleSaveJournal(w http.ResponseWriter, r *http.Reque
 		redirectWith(w, r, putanjaNaslovnice(r, j.ID, area.ID), "error", err.Error())
 		return
 	}
-	if err := h.journals.SaveJournal(r.Context(), u, perms, *area, &j); err != nil {
-		redirectWith(w, r, putanjaNaslovnice(r, j.ID, area.ID), "error", err.Error())
+	vec, err := h.journals.SaveJournalJednom(r.Context(), u, perms, *area, &j, oznakaIzObrasca(r))
+	if err != nil {
+		redirectWith(w, r, natragUzOznaku(r, putanjaNaslovnice(r, j.ID, area.ID), err), "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/dnevnici/"+j.ID, "success", "Naslovnica dnevnika je spremljena.")
+	redirectWith(w, r, "/dnevnici/"+j.ID, "success", porukaNaslovnice(vec))
+}
+
+func porukaNaslovnice(vec bool) string {
+	if vec {
+		return "Naslovnica dnevnika je već spremljena."
+	}
+	return "Naslovnica dnevnika je spremljena."
+}
+
+const (
+	listoviDnevnikaNisuProcitani = "Listovi dnevnika trenutačno se ne daju pročitati. Pokušaj ponovno."
+	upisiDnevnikaNisuProcitani   = "Upisi se trenutačno ne daju pročitati. Pokušaj ponovno."
+)
+
+// dodajNeprocitano bilježi grešku u zapisnik i dodaje poruku na vrh stranice,
+// bez ponavljanja iste poruke. Javlja je li čitanje propalo.
+func (d *JournalPageData) dodajNeprocitano(mjesto, poruka string, err error) bool {
+	if err == nil {
+		return false
+	}
+	log.Printf("%s: %v", mjesto, err)
+	if !strings.Contains(d.ErrorMessage, poruka) {
+		d.ErrorMessage = strings.TrimSpace(d.ErrorMessage + " " + poruka)
+	}
+	return true
+}
+
+func (h *JournalsHandler) ucitajListoveDnevnika(ctx context.Context, d *JournalPageData, id string) {
+	var err error
+	d.Sheets, err = h.journals.ListSheets(ctx, id)
+	d.ListoviNisuProcitani = d.dodajNeprocitano("dnevnik, listovi", listoviDnevnikaNisuProcitani, err)
+	d.OpenTasks, err = h.journals.OpenTasks(ctx, id)
+	d.UpisiNisuProcitani = d.dodajNeprocitano("dnevnik, otvoreni nalozi", upisiDnevnikaNisuProcitani, err)
+	d.Gaps, err = h.journals.NumberGaps(ctx, id)
+	if d.dodajNeprocitano("dnevnik, rupe brojeva", upisiDnevnikaNisuProcitani, err) {
+		d.UpisiNisuProcitani = true
+	}
 }
 
 // ShowJournal prikazuje dnevnik: naslovnicu, listove, otvorene naloge i kontrolu brojeva
@@ -651,10 +694,8 @@ func (h *JournalsHandler) ShowJournal(w http.ResponseWriter, r *http.Request) {
 		h.showDnevnikCOP(w, r, data, j, area)
 		return
 	}
-	data.Sheets, _ = h.journals.ListSheets(ctx, j.ID) // bez listova naslovnica ostaje, s praznim popisom
 	data.SviListovi = r.URL.Query().Get("listovi") == "svi"
-	data.OpenTasks, _ = h.journals.OpenTasks(ctx, j.ID) // bez naloga stranica samo nema popisa otvorenih
-	data.Gaps, _ = h.journals.NumberGaps(ctx, j.ID)     // rupe u brojevima su upozorenje, ne uvjet
+	h.ucitajListoveDnevnika(ctx, &data, j.ID)
 	h.render(w, h.tmplJournal, "dnevnik.html", data)
 }
 
@@ -683,7 +724,8 @@ func (h *JournalsHandler) showDnevnikCOP(w http.ResponseWriter, r *http.Request,
 	ctx := r.Context()
 	zapisi, err := h.journals.EntriesForJournal(ctx, j.ID)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		log.Printf("dnevnik COP-a, upisi: %v", err)
+		http.Error(w, upisiDnevnikaNisuProcitani, http.StatusInternalServerError)
 		return
 	}
 	if j.Reconstruction {
@@ -711,6 +753,7 @@ func (h *JournalsHandler) showDnevnikCOP(w http.ResponseWriter, r *http.Request,
 		}
 	}
 	data.VoditeljCOP = h.journals.VoditeljCOP(data.CurrentUser, j)
+	data.OznakaObrasca = novaOznakaObrasca(r)
 	h.render(w, h.tmplCOP, "dnevnik_cop.html", data)
 }
 
@@ -764,7 +807,9 @@ func (h *JournalsHandler) ShowSheet(w http.ResponseWriter, r *http.Request) {
 	data.Journal, data.Area, data.Sheet = j, area, sh
 	h.fillRights(&data)
 	ctx := r.Context()
-	data.Entries, _ = h.journals.EntriesForSheet(ctx, sh.ID)
+	var err error
+	data.Entries, err = h.journals.EntriesForSheet(ctx, sh.ID)
+	data.UpisiNisuProcitani = data.dodajNeprocitano("list dnevnika, upisi", upisiDnevnikaNisuProcitani, err)
 	data.StaffRows, data.MachineRows = models.ParseCounts(sh.Staff), models.ParseCounts(sh.Machines)
 	data.Capacity = service.SheetCapacity
 	data.Used = service.ContractorEntries(data.Entries)
@@ -837,15 +882,44 @@ func floatField(r *http.Request, key string) *float64 {
 	return &v
 }
 
-// prilikeObrasca prepisuje vremenske prilike s obrasca na list sh. Obrazac
-// ih pokazuje zaokružene, pa nedirnuto polje ostavlja broj koji je na listu
-// (zadrziBroj); decimale su iste kao u dnevnik_list.html.
-func prilikeObrasca(r *http.Request, sh *models.JournalSheet) {
-	sh.Temperature = zadrziBroj(sh.Temperature, r.FormValue("temperature"), 0)
-	sh.WindFrom = zadrziBroj(sh.WindFrom, r.FormValue("wind_from"), 0)
-	sh.WindTo = zadrziBroj(sh.WindTo, r.FormValue("wind_to"), 0)
-	sh.Pressure = zadrziBroj(sh.Pressure, r.FormValue("pressure"), 0)
-	sh.Precipitation = zadrziBroj(sh.Precipitation, r.FormValue("precipitation"), 1)
+// provjeriPrilike javlja koja su brojčana polja prilika na listu popunjena, a
+// nisu broj.
+func provjeriPrilike(r *http.Request) error {
+	p := &provjeraBrojeva{}
+	p.broj("Temperatura", r.FormValue("temperature"))
+	p.broj("Vjetar od", r.FormValue("wind_from"))
+	p.broj("Vjetar do", r.FormValue("wind_to"))
+	p.broj("Tlak", r.FormValue("pressure"))
+	p.broj("Oborine", r.FormValue("precipitation"))
+	return p.greska("Uvjeti nisu spremljeni")
+}
+
+// uvjetiIzObrasca čita uvjete, osoblje i strojeve s obrasca i za svako polje
+// bilježi je li ga osoba dirala u odnosu na skriveno polje *_prije.
+func uvjetiIzObrasca(r *http.Request, sh *models.JournalSheet) (service.ObrazacUvjeta, error) {
+	if err := provjeriPrilike(r); err != nil {
+		return service.ObrazacUvjeta{}, err
+	}
+	ob := service.ObrazacUvjeta{List: models.JournalSheet{ID: sh.ID}}
+	ob.List.Label, ob.Prije.Label, ob.Dirano.Label, ob.ImaPrije.Label = tekstObrasca(r, "label", "label_prije")
+	ob.List.Conditions, ob.Prije.Conditions, ob.Dirano.Conditions, ob.ImaPrije.Conditions = tekstObrasca(r, "conditions", "conditions_prije")
+	prilikeIzObrasca(r, sh, &ob)
+	vodostajiIzObrasca(r, sh.WaterLevels, &ob)
+	ob.List.Rating, ob.Prije.Rating, ob.Dirano.Rating, ob.ImaPrije.Rating = ocjenaObrasca(r)
+	ob.List.RatingNote, ob.Prije.RatingNote, ob.Dirano.RatingNote, ob.ImaPrije.RatingNote = tekstObrasca(r, "rating_note", "rating_note_prije")
+	if r.FormValue("weather_edited") == "1" {
+		ob.List.WeatherSource = "RUČNO"
+	}
+	var err error
+	ob.List.Staff, ob.Prije.Staff, ob.Dirano.Staff, ob.ImaPrije.Staff, err = stavkeObrasca(r, "staff_name", "staff_n", "staff_prije", "broj osoba")
+	if err != nil {
+		return service.ObrazacUvjeta{}, err
+	}
+	ob.List.Machines, ob.Prije.Machines, ob.Dirano.Machines, ob.ImaPrije.Machines, err = stavkeObrasca(r, "machine_name", "machine_n", "machines_prije", "broj komada")
+	if err != nil {
+		return service.ObrazacUvjeta{}, err
+	}
+	return ob, nil
 }
 
 // HandleSheetConditions sprema uvjete, osoblje i strojeve
@@ -863,42 +937,24 @@ func (h *JournalsHandler) HandleSheetConditions(w http.ResponseWriter, r *http.R
 		redirectWith(w, r, sheetPath(j, sh), "error", "Neispravan zahtjev")
 		return
 	}
-	upd := *sh
-	upd.Label = strings.TrimSpace(r.FormValue("label"))
-	upd.Conditions = strings.TrimSpace(r.FormValue("conditions"))
-	prilikeObrasca(r, &upd)
-	var dirani bool
-	upd.WaterLevels, dirani = vodostajiObrasca(r, sh.WaterLevels)
-	upd.Rating, _ = strconv.Atoi(r.FormValue("rating"))
-	upd.RatingNote = strings.TrimSpace(r.FormValue("rating_note"))
-	if r.FormValue("weather_edited") == "1" {
-		upd.WeatherSource = "RUČNO"
-	}
-	osoblje, err := countRows(r, "staff_name", "staff_n")
+	ob, err := uvjetiIzObrasca(r, sh)
 	if err != nil {
-		redirectWith(w, r, sheetPath(j, sh), "error", porukaBroja("broj osoba", err))
-		return
-	}
-	strojevi, err := countRows(r, "machine_name", "machine_n")
-	if err != nil {
-		redirectWith(w, r, sheetPath(j, sh), "error", porukaBroja("broj komada", err))
-		return
-	}
-	upd.Staff, upd.Machines = models.JoinCounts(osoblje), models.JoinCounts(strojevi)
-	if err := h.journals.UpdateSheetObrasca(r.Context(), perms, h.opseg(j, area), j, &upd, dirani); err != nil {
 		redirectWith(w, r, sheetPath(j, sh), "error", err.Error())
 		return
 	}
-	redirectWith(w, r, sheetPath(j, sh), "success", "Uvjeti na listu su spremljeni.")
+	_, sukobi, err := h.journals.SpremiUvjeteLista(r.Context(), perms, h.opseg(j, area), j, ob)
+	if err != nil {
+		redirectWith(w, r, sheetPath(j, sh), "error", err.Error())
+		return
+	}
+	redirectWith(w, r, sheetPath(j, sh), "success", porukaSpremanjaUvjeta(sukobi))
 }
 
 // vodostajiObrasca je tekst polja Vodostaji s obrasca lista i je li ga
 // osoba dirala: razlikuje li se, bez razmaka, od teksta koji je obrazac
 // prikazao (vodostaji_prije). Obrazac otvoren prije nadogradnje to polje
 // nema, pa se tekst uspoređuje s onim na listu (naListu); razlika znači
-// ručno. Zahtjev bez polja Vodostaji ga nije dirao. Preglednik iz
-// tekstnog polja izbaci prijelome redaka, a iz skrivenog ne, pa se
-// izbacuju i iz prikazanog teksta.
+// ručno. Zahtjev bez polja Vodostaji ga nije dirao.
 func vodostajiObrasca(r *http.Request, naListu string) (string, bool) {
 	upisano, ima := r.Form["water_levels"]
 	if !ima || len(upisano) == 0 {
@@ -908,9 +964,8 @@ func vodostajiObrasca(r *http.Request, naListu string) (string, bool) {
 	if prije, ima := r.Form["vodostaji_prije"]; ima && len(prije) > 0 {
 		prikazano = prije[0]
 	}
-	prikazano = strings.NewReplacer("\r", "", "\n", "").Replace(prikazano)
 	tekst := strings.TrimSpace(upisano[0])
-	return tekst, strings.Join(strings.Fields(tekst), " ") != strings.Join(strings.Fields(prikazano), " ")
+	return tekst, !service.IstiTekstObrasca(tekst, prikazano)
 }
 
 // najviseURetku je najveći broj osoba ili komada u jednom retku lista. U
@@ -1212,6 +1267,32 @@ func (h *JournalsHandler) HandleOdgovorNaNalog(w http.ResponseWriter, r *http.Re
 	redirectWith(w, r, back+"#upisi", "success", "Odgovor na nalog je upisan.")
 }
 
+// listoviZaIspis čita listove i njihove upise u zadanom razdoblju; kad čitanje
+// ne uspije, javlja što se nije dalo pročitati kako ispis ne bi izašao nepotpun
+func (h *JournalsHandler) listoviZaIspis(ctx context.Context, journalID, from, to string) ([]PrintSheet, string, error) {
+	sheets, err := h.journals.ListSheets(ctx, journalID)
+	if err != nil {
+		return nil, listoviDnevnikaNisuProcitani, err
+	}
+	var out []PrintSheet
+	for i := len(sheets) - 1; i >= 0; i-- { // od najstarijeg
+		sh := sheets[i]
+		if !listURazdoblju(sh.DateKey(), from, to) {
+			continue
+		}
+		entries, err := h.journals.EntriesForSheet(ctx, sh.ID)
+		if err != nil {
+			return nil, upisiDnevnikaNisuProcitani, err
+		}
+		out = append(out, PrintSheet{Sheet: sh, Entries: entries})
+	}
+	return out, "", nil
+}
+
+func listURazdoblju(key, from, to string) bool {
+	return (from == "" || key >= from) && (to == "" || key <= to)
+}
+
 // ShowPrint prikazuje listove za ispis u obliku obrasca, u zadanom razdoblju
 func (h *JournalsHandler) ShowPrint(w http.ResponseWriter, r *http.Request) {
 	j, area, ok := h.loadJournal(w, r)
@@ -1221,17 +1302,13 @@ func (h *JournalsHandler) ShowPrint(w http.ResponseWriter, r *http.Request) {
 	data := h.pageData(r)
 	data.Journal, data.Area = j, area
 	data.From, data.To = r.URL.Query().Get("od"), r.URL.Query().Get("do")
-	ctx := r.Context()
-	sheets, _ := h.journals.ListSheets(ctx, j.ID)
-	for i := len(sheets) - 1; i >= 0; i-- { // od najstarijeg
-		sh := sheets[i]
-		key := sh.DateKey()
-		if (data.From != "" && key < data.From) || (data.To != "" && key > data.To) {
-			continue
-		}
-		entries, _ := h.journals.EntriesForSheet(ctx, sh.ID)
-		data.PrintSheets = append(data.PrintSheets, PrintSheet{Sheet: sh, Entries: entries})
+	sheets, poruka, err := h.listoviZaIspis(r.Context(), j.ID, data.From, data.To)
+	if err != nil {
+		log.Printf("ispis dnevnika: %v", err)
+		http.Error(w, poruka, http.StatusInternalServerError)
+		return
 	}
+	data.PrintSheets = sheets
 	h.render(w, h.tmplPrint, "dnevnik_ispis.html", data)
 }
 
@@ -1347,21 +1424,43 @@ func (h *JournalsHandler) HandleAddCOPEntry(w http.ResponseWriter, r *http.Reque
 	if n, err := strconv.Atoi(f("podrucje")); err == nil && n > 0 {
 		e.Podrucje = &n
 	}
-	dan, err := time.ParseInLocation("2006-01-02", f("date"), models.Zagreb)
+	dan, err := danZapisaCOP(f("date"), time.Now())
 	if err != nil {
-		redirectWith(w, r, back, "error", "Upiši dan zapisa")
+		redirectWith(w, r, back, "error", err.Error())
 		return
 	}
 	e.Date = dan
 	if kad, err := time.ParseInLocation("2006-01-02 15:04", f("date")+" "+f("time"), models.Zagreb); err == nil {
 		e.HappenedAt = &kad
 	}
-	if err := h.journals.DodajZapisCOP(r.Context(), u, perms, h.opseg(j, area), j, &e); err != nil {
-		redirectWith(w, r, back, "error", err.Error())
+	vec, err := h.journals.DodajZapisCOPJednom(r.Context(), u, perms, h.opseg(j, area), j, &e, oznakaIzObrasca(r))
+	if err != nil {
+		redirectWith(w, r, natragUzOznaku(r, back, err), "error", err.Error())
 		return
 	}
 	// Natrag na sam zapis: on je iznad trake za unos i nakratko zasvijetli.
-	redirectWith(w, r, "/dnevnici/"+j.ID+"#zapis-"+strconv.Itoa(e.Number), "success", fmt.Sprintf("Zapis br. %d je upisan.", e.Number))
+	redirectWith(w, r, "/dnevnici/"+j.ID+"#zapis-"+strconv.Itoa(e.Number), "success", porukaZapisaCOP(e.Number, vec))
+}
+
+func porukaZapisaCOP(broj int, vec bool) string {
+	if vec {
+		return fmt.Sprintf("Zapis br. %d je već upisan.", broj)
+	}
+	return fmt.Sprintf("Zapis br. %d je upisan.", broj)
+}
+
+// danZapisaCOP čita dan zapisa dnevnika COP-a u našem vremenu (models.Zagreb)
+// i odbija dan poslije današnjega. Danas i raniji dani (uključivo obrazac
+// otvoren prije ponoći i poslan poslije ponoći) prolaze.
+func danZapisaCOP(sirovo string, sada time.Time) (time.Time, error) {
+	dan, err := time.ParseInLocation("2006-01-02", sirovo, models.Zagreb)
+	if err != nil {
+		return time.Time{}, errors.New("Upiši dan zapisa")
+	}
+	if dan.After(ponocDana(sada)) {
+		return time.Time{}, errors.New("Zapis dnevnika COP-a ne može biti za budući dan.")
+	}
+	return dan, nil
 }
 
 // HandleIspraviPrijepis ispravlja krivo pročitan zapis prijepisa na mjestu;
@@ -1394,7 +1493,7 @@ func (h *JournalsHandler) HandleIspraviPrijepis(w http.ResponseWriter, r *http.R
 		redirectWith(w, r, back, "error", err.Error())
 		return
 	}
-	redirectWith(w, r, back, "success", "Zapis je ispravljen; prijašnje čitanje ostaje u knjizi verzija.")
+	redirectWith(w, r, back, "success", "Zapis je ispravljen; prijašnje čitanje ostaje u povijesti izmjena.")
 }
 
 // HandleObrisiDnevnik arhivira dnevnik sa svime što nosi i vraća na popis
@@ -1414,7 +1513,7 @@ func (h *JournalsHandler) HandleObrisiDnevnik(w http.ResponseWriter, r *http.Req
 	if j.AreaID > 0 {
 		popis += "&area=" + strconv.Itoa(j.AreaID)
 	}
-	redirectWith(w, r, popis, "success", fmt.Sprintf("Dnevnik „%s“ je obrisan, s %d %s; u knjizi verzija ostaje arhiviran.", j.DisplayTitle(), n, models.UzBrojHR(n, "zapisom", "zapisa", "zapisa")))
+	redirectWith(w, r, popis, "success", fmt.Sprintf("Dnevnik „%s“ je obrisan, s %d %s; u povijesti izmjena ostaje arhiviran.", j.DisplayTitle(), n, models.UzBrojHR(n, "zapisom", "zapisa", "zapisa")))
 }
 
 // NajviseListova je koliko najnovijih listova dnevnik usluge pokazuje dok se

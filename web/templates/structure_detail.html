@@ -19,9 +19,9 @@
     <p class="page-desc">{{$s.KindLabel}} · {{term "sektor"}} {{$s.SectorID}} · {{term "bp"}} {{$s.AreaID}}{{if $s.AreaName}} {{$s.AreaName}}{{end}}</p>
   </div>
   <div class="page-actions">
-  {{if $s.TakesReadings}}
+  {{if and $s.TakesReadings (.Sees "vodostaji")}}
     <a href="/readings/structure/{{$s.ID}}" class="btn btn-link">Očitanja</a>
-    <a href="/readings/new?structure={{$s.ID}}" class="btn btn-primary">Upiši očitanje</a>
+    {{if .CanRecord}}<a href="/readings/new?structure={{$s.ID}}" class="btn btn-primary">Upiši očitanje</a>{{end}}
   {{end}}
   {{if .CanEdit}}
     <a href="{{$s.Path}}/edit" class="btn {{if $s.TakesReadings}}btn-secondary{{else}}btn-primary{{end}}">Uredi</a>

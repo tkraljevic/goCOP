@@ -42,18 +42,20 @@
   <div class="form-group">
     <label class="form-label" for="label">Ekipa / gradilište</label>
     <input type="text" id="label" name="label" class="form-control" value="{{.Sheet.Label}}" placeholder="kad istog dana radi više ekipa, npr. košnja ili bager">
+    <input type="hidden" name="label_prije" value="{{.Sheet.Label}}">
   </div>
   <div class="form-group">
     <label class="form-label" for="conditions">Hidrometeorološki uvjeti</label>
     <input type="text" id="conditions" name="conditions" class="form-control" value="{{.Sheet.Conditions}}" list="uvjeti-rijeci" placeholder="sunčano, toplo">
+    <input type="hidden" name="conditions_prije" value="{{.Sheet.Conditions}}">
     <datalist id="uvjeti-rijeci">{{range .ConditionWords}}<option value="{{.}}">{{end}}</datalist>
   </div>
   <div class="lista-prilike">
-    <div class="form-group"><label class="form-label" for="temperature">Temperatura °C</label><input type="text" inputmode="decimal" id="temperature" name="temperature" class="form-control" value="{{if .Sheet.Temperature}}{{unosD .Sheet.Temperature 0}}{{end}}" oninput="document.getElementById('weather_edited').value='1'"></div>
-    <div class="form-group"><label class="form-label" for="wind_from">Vjetar od m/s</label><input type="text" inputmode="decimal" id="wind_from" name="wind_from" class="form-control" value="{{if .Sheet.WindFrom}}{{unosD .Sheet.WindFrom 0}}{{end}}" oninput="document.getElementById('weather_edited').value='1'"></div>
-    <div class="form-group"><label class="form-label" for="wind_to">do m/s</label><input type="text" inputmode="decimal" id="wind_to" name="wind_to" class="form-control" value="{{if .Sheet.WindTo}}{{unosD .Sheet.WindTo 0}}{{end}}" oninput="document.getElementById('weather_edited').value='1'"></div>
-    <div class="form-group"><label class="form-label" for="pressure">Tlak hPa</label><input type="text" inputmode="decimal" id="pressure" name="pressure" class="form-control" value="{{if .Sheet.Pressure}}{{unosD .Sheet.Pressure 0}}{{end}}" oninput="document.getElementById('weather_edited').value='1'"></div>
-    <div class="form-group"><label class="form-label" for="precipitation">Oborine mm</label><input type="text" inputmode="decimal" id="precipitation" name="precipitation" class="form-control" value="{{if .Sheet.Precipitation}}{{unosD .Sheet.Precipitation 1}}{{end}}" oninput="document.getElementById('weather_edited').value='1'"></div>
+    <div class="form-group"><label class="form-label" for="temperature">Temperatura °C</label><input type="text" inputmode="decimal" id="temperature" name="temperature" class="form-control" value="{{if .Sheet.Temperature}}{{unosD .Sheet.Temperature 0}}{{end}}" oninput="document.getElementById('weather_edited').value='1'"><input type="hidden" name="temperature_prije" value="{{unosD .Sheet.Temperature -1}}"></div>
+    <div class="form-group"><label class="form-label" for="wind_from">Vjetar od m/s</label><input type="text" inputmode="decimal" id="wind_from" name="wind_from" class="form-control" value="{{if .Sheet.WindFrom}}{{unosD .Sheet.WindFrom 0}}{{end}}" oninput="document.getElementById('weather_edited').value='1'"><input type="hidden" name="wind_from_prije" value="{{unosD .Sheet.WindFrom -1}}"></div>
+    <div class="form-group"><label class="form-label" for="wind_to">do m/s</label><input type="text" inputmode="decimal" id="wind_to" name="wind_to" class="form-control" value="{{if .Sheet.WindTo}}{{unosD .Sheet.WindTo 0}}{{end}}" oninput="document.getElementById('weather_edited').value='1'"><input type="hidden" name="wind_to_prije" value="{{unosD .Sheet.WindTo -1}}"></div>
+    <div class="form-group"><label class="form-label" for="pressure">Tlak hPa</label><input type="text" inputmode="decimal" id="pressure" name="pressure" class="form-control" value="{{if .Sheet.Pressure}}{{unosD .Sheet.Pressure 0}}{{end}}" oninput="document.getElementById('weather_edited').value='1'"><input type="hidden" name="pressure_prije" value="{{unosD .Sheet.Pressure -1}}"></div>
+    <div class="form-group"><label class="form-label" for="precipitation">Oborine mm</label><input type="text" inputmode="decimal" id="precipitation" name="precipitation" class="form-control" value="{{if .Sheet.Precipitation}}{{unosD .Sheet.Precipitation 1}}{{end}}" oninput="document.getElementById('weather_edited').value='1'"><input type="hidden" name="precipitation_prije" value="{{unosD .Sheet.Precipitation -1}}"></div>
   </div>
   <input type="hidden" id="weather_edited" name="weather_edited" value="0">
   <p class="form-help">{{if eq .Sheet.WeatherSource "OPEN_METEO"}}Prilike su povučene s Open-Meteo za dan lista.{{else if eq .Sheet.WeatherSource "RUČNO"}}Prilike su upisane ručno.{{else}}Prilike još nisu upisane.{{end}}</p>
@@ -69,16 +71,19 @@
         <option value="0" {{if eq .Sheet.Rating 0}}selected{{end}}>neocijenjeno</option>
         {{range .Ratings}}<option value="{{.}}" {{if eq $.Sheet.Rating .}}selected{{end}}>{{ratingLabel .}}</option>{{end}}
       </select>
+      <input type="hidden" name="rating_prije" value="{{.Sheet.Rating}}">
     </div>
     <div class="form-group">
       <label class="form-label" for="rating_note">Obrazloženje (obvezno kad su uvjeti nemogući)</label>
       <input type="text" id="rating_note" name="rating_note" class="form-control" value="{{.Sheet.RatingNote}}">
+      <input type="hidden" name="rating_note_prije" value="{{.Sheet.RatingNote}}">
     </div>
   </div>
 
   <datalist id="uloge">{{range .StaffRoles}}<option value="{{.}}">{{end}}</datalist>
   <datalist id="strojevi">{{range .MachineTypes}}<option value="{{.}}">{{end}}</datalist>
   <h3 class="lista-podnaslov">Struktura osoblja{{with countsZbroj .Sheet.Staff}}: {{.}}{{end}}</h3>
+  <input type="hidden" name="staff_prije" value="{{.Sheet.Staff}}">
   <div class="lista-redovi" id="staff-rows" data-natpis="Uloga" data-broj="Broj">
     {{range .StaffRows}}<div class="lista-redak"><div class="form-group"><label class="form-label">Uloga</label><input type="text" name="staff_name" value="{{.Name}}" list="uloge" class="form-control"></div><div class="form-group"><label class="form-label">Broj</label><input type="number" min="0" name="staff_n" value="{{.N}}" max="999999" class="form-control"></div></div>
     {{else}}<div class="lista-redak"><div class="form-group"><label class="form-label">Uloga</label><input type="text" name="staff_name" list="uloge" class="form-control" placeholder="npr. STROJAR"></div><div class="form-group"><label class="form-label">Broj</label><input type="number" min="0" name="staff_n" max="999999" class="form-control"></div></div>{{end}}
@@ -86,6 +91,7 @@
   <button type="button" class="btn btn-link lista-jos" onclick="addCountRow('staff-rows','staff_name','staff_n','uloge')">+ Još jedan redak</button>
 
   <h3 class="lista-podnaslov">Struktura strojeva, alata i opreme{{with countsZbroj .Sheet.Machines}}: {{.}}{{end}}</h3>
+  <input type="hidden" name="machines_prije" value="{{.Sheet.Machines}}">
   <p class="form-help">Svaki izvođač ima svoje strojeve i alate: upiši naziv kako ga vodiš, popis nudi uobičajene vrste. Retci s nulom se ne spremaju.</p>
   <div class="lista-redovi" id="machine-rows" data-natpis="Stroj ili alat" data-broj="Komada">
     {{range .MachineRows}}<div class="lista-redak"><div class="form-group"><label class="form-label">Stroj ili alat</label><input type="text" name="machine_name" value="{{.Name}}" list="strojevi" class="form-control"></div><div class="form-group"><label class="form-label">Komada</label><input type="number" min="0" name="machine_n" value="{{.N}}" max="999999" class="form-control"></div></div>
@@ -135,7 +141,7 @@
 {{end}}
 
 <section class="cop-okvir usluga-okvir" id="upisi">
-  <h2>Upisi <span class="reg-chip" title="izvođačevi upisi / mjesta na listu">{{.Used}} / {{.Capacity}}</span></h2>
+  <h2>Upisi{{if not .UpisiNisuProcitani}} <span class="reg-chip" title="izvođačevi upisi / mjesta na listu">{{.Used}} / {{.Capacity}}</span>{{end}}</h2>
   {{if .CanWrite}}
   <form method="POST" action="/dnevnici/{{.Journal.ID}}/listovi" class="lista-novi-list">
     <input type="hidden" name="date" value="{{.Sheet.DateKey}}">
@@ -193,7 +199,7 @@
       {{end}}
     </tr>
     {{else}}
-    <tr><td colspan="6" class="cop-prazno">Na listu još nema upisa.</td></tr>
+    <tr><td colspan="6" class="cop-prazno">{{if .UpisiNisuProcitani}}Upisi se trenutačno ne daju pročitati. Pokušaj ponovno.{{else}}Na listu još nema upisa.{{end}}</td></tr>
     {{end}}
     </tbody>
   </table>

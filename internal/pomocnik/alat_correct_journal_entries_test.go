@@ -165,7 +165,7 @@ func TestCorrectJournalEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(u.Applied) != 6 || len(u.Skipped) != 5 || !strings.Contains(u.Note, "knjizi verzija") {
+	if len(u.Applied) != 6 || len(u.Skipped) != 5 || !strings.Contains(u.Note, "povijesti izmjena") {
 		t.Errorf("upis %+v", u)
 	}
 	e := o.zapisIzBaze(t, 1)
@@ -329,8 +329,8 @@ func TestBiljeskaIspravka(t *testing.T) {
 		treba                   string
 	}{
 		{0, 3, "Ništa nije ispravljeno u dnevniku D: nijedan ispravak nije prošao provjeru, razlozi su u skipped."},
-		{2, 0, "Ispravljeno je 2 polja u dnevniku D; prijašnje čitanje ostaje u knjizi verzija."},
-		{1, 1, "Ispravljeno je 1 polje u dnevniku D; prijašnje čitanje ostaje u knjizi verzija. 1 se preskače; razlozi su u skipped."},
+		{2, 0, "Ispravljeno je 2 polja u dnevniku D; prijašnje čitanje ostaje u povijesti izmjena."},
+		{1, 1, "Ispravljeno je 1 polje u dnevniku D; prijašnje čitanje ostaje u povijesti izmjena. 1 se preskače; razlozi su u skipped."},
 	} {
 		if got := biljeskaIspravka("D", s.ispravljeno, s.preskoceno); got != s.treba {
 			t.Errorf("%d/%d: %q", s.ispravljeno, s.preskoceno, got)

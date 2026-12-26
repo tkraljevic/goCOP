@@ -85,26 +85,37 @@ func (h *DashboardHandler) naTerenuPoPodrucju(ctx context.Context, perms *models
 // zaRijesitiSektora: akti koji čekaju potpis, sektorsko izvješće,
 // nepredani listovi i prijave s terena sektora
 func (h *DashboardHandler) zaRijesitiSektora(r *http.Request, perms *models.UserPermissions, sektor string, sad time.Time) KarticaNaslovne {
-	ctx := r.Context()
-	s := stavkeZaRijesiti{Nepredani: map[string][]models.VodocuvarskiList{}, Sektor: sektor}
+	s := stavkeZaRijesiti{Perms: perms, Nepredani: map[string][]models.VodocuvarskiList{}, Sektor: sektor}
 	data := DashboardViewData{ViewAsBanner: viewBanner(r)}
 	h.samoStanjeObrane(r, perms, &data) // kartica treba samo stanje, zid ne
 	if st := stanjeSektora(data.Stanja, sektor); st != nil {
 		s.Stanja = []service.StanjeObrane{*st}
 	}
+	h.ucitajStavkeSektora(r.Context(), perms, sektor, sad, &s)
+	return karticaZaRijesiti(s, sad)
+}
+
+func (h *DashboardHandler) ucitajStavkeSektora(ctx context.Context, perms *models.UserPermissions, sektor string, sad time.Time, s *stavkeZaRijesiti) {
 	if h.izvori.Nepredani != nil {
-		if l, err := h.izvori.Nepredani(ctx, perms, sektor); err == nil && len(l) > 0 {
+		l, err := h.izvori.Nepredani(ctx, perms, sektor)
+		s.Neprocitano.dodaj("nepredani dnevni listovi", err)
+		if len(l) > 0 {
 			s.Nepredani[sektor] = l
 		}
 	}
 	if h.izvori.AktiNaPotpis != nil {
-		s.Akti, _ = h.izvori.AktiNaPotpis(ctx, perms, sektor) // bez akata redak izostaje
+		var err error
+		s.Akti, err = h.izvori.AktiNaPotpis(ctx, perms, sektor)
+		s.Neprocitano.dodaj("akti na potpis", err)
 	}
 	if h.izvori.Prijave != nil {
-		s.Prijave, _ = h.izvori.Prijave(ctx, perms, repository.FiltarPrijava{Sektor: sektor, Status: models.PrijavaObjavljena, Limit: 5000}) // bez prijava redak izostaje
+		var err error
+		s.Prijave, err = h.izvori.Prijave(ctx, perms, repository.FiltarPrijava{Sektor: sektor, Status: models.PrijavaObjavljena, Limit: 5000})
+		s.Neprocitano.dodaj("prijave s terena", err)
 	}
-	s.NaPutu = h.dugoNaPutu(ctx, sektor, sad)
-	return karticaZaRijesiti(s, sad)
+	var err error
+	s.NaPutu, err = h.dugoNaPutu(ctx, sektor, sad)
+	s.Neprocitano.dodaj("pošiljke na putu", err)
 }
 
 // redakAkta: nacrt akta koji čeka potpis osobe

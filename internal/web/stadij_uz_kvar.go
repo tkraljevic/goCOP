@@ -67,7 +67,7 @@ func dodatakStadija(k *models.StadijUzKvar, sad time.Time) string {
 func znackaPopisa(g models.GaugeSummary, sad time.Time) *ZnackaStadija {
 	f := g.FazaUzKvar()
 	switch {
-	case g.Latest == nil:
+	case g.OcitanjeVodostaja() == nil:
 		return nil
 	case stadijSeNeZna(g.Kvar):
 		return znackaNeprovjereno()

@@ -108,6 +108,9 @@ func TestZaglavljeDatotekeNiza(t *testing.T) {
 	}{
 		{"vodostaj", []Redak{{Vrijednost: 120}}, "vrijeme_utc;vodostaj_cm"},
 		{"protok", []Redak{{PoDanu: true}}, "datum;protok_m3s"},
+		// izvanredno očitanje sa satom ispred dana: niz je i dalje po danu
+		{"vodostaj", []Redak{{}, {PoDanu: true}, {PoDanu: true}}, "datum;vodostaj_cm"},
+		{"vodostaj", []Redak{{}, {}, {PoDanu: true}}, "vrijeme_utc;vodostaj_cm"},
 		{"visina-snijega", nil, "vrijeme_utc;visina_snijega_cm"},
 		{"kota", nil, "vrijeme_utc;kota"},
 	} {

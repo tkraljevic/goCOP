@@ -156,11 +156,13 @@
 </section>
 {{end}}
 
-{{if .Chart}}
+{{if or .Chart .GrafPoruka}}
 <section class="letva-ploca">
   {{template "letvaGraf" .}}
 </section>
+{{end}}
 
+{{if .Chart}}
   {{with .Korito}}
 <section class="letva-ploca">
   <h2>Gdje je voda u koritu</h2>
@@ -243,7 +245,7 @@
     <span class="badge badge-inactive">{{icon "triangle-alert"}} {{.Tekst}}{{with .IzvorLabel}} ({{.}}){{end}}</span>
     Vrijednosti izvan raspona ručnog upisa ne upisuju se ni s javnih stranica, telemetrije ni iz uvoza:
     uz vodostaj izvan raspona ne upisuje se cijelo očitanje, a uz temperaturu ili protok izvan raspona
-    ostale vrijednosti istog očitanja upisuju se. Ovdje se broje odbačene. S preuzimanja su obično znak da je mjerni uređaj u kvaru, a iz uvoza starih evidencija
+    ostale vrijednosti istog očitanja upisuju se. Iz evidencije BP16 upiše se i ostatak zapisa s krivim vodostajem. Ovdje se broje odbačene. S preuzimanja su obično znak da je mjerni uređaj u kvaru, a iz uvoza starih evidencija
     greška u zapisu; broj se ne poništava, pa datum zadnje kaže traje li to još. Broje se i vrijednosti koje je
     odbacilo računalo koje letvu preuzima: zapis o njima putuje razmjenom kao i očitanja.
     Skok je vodostaj s javne stranice ili telemetrije koji je odskočio od prethodnog više nego što ova letva
@@ -343,7 +345,7 @@
   <section class="letva-ploca" id="ispravci">
     <h2>Vrati s ispravcima</h2>
     <p class="letva-uputa">Izvezi CSV, ispravi ga u Excelu i učitaj natrag. Prije upisa vidiš što se mijenja.</p>
-    <form method="POST" action="{{.GaugeURL}}/ocitanja/uvoz" enctype="multipart/form-data" class="letva-polje">
+    <form method="POST" action="{{.GaugeURL}}/ocitanja/uvoz" enctype="multipart/form-data" class="letva-polje" data-max-datoteka="{{granicaDatoteke (printf "%s/ocitanja/uvoz" .GaugeURL)}}">
       <label for="ispravci-datoteka">CSV datoteka</label>
       <input id="ispravci-datoteka" type="file" name="datoteka" accept=".csv,text/csv" required class="form-control">
       <button type="submit" class="btn btn-primary">Učitaj i pogledaj</button>
@@ -361,7 +363,7 @@
     <h2>Unesi više očitanja odjednom</h2>
     <p class="letva-uputa">Zalijepi ispis s letva.voda.hr ili stupce iz Excela (vrijeme i vodostaj u cm), ili odaberi
       datoteku — tekst, CSV (i s točkom-zarezom) ili Excel (.xlsx). Program prvo pokaže što bi se upisalo; već upisana očitanja se preskaču.</p>
-    <form method="POST" action="/readings/station/{{.Station.ID}}/zalijepi" enctype="multipart/form-data" class="letva-polje">
+    <form method="POST" action="/readings/station/{{.Station.ID}}/zalijepi" enctype="multipart/form-data" class="letva-polje" data-max-datoteka="{{granicaDatoteke "/readings/station/{id}/zalijepi"}}" data-zadrzi-upisano>
       <label for="tekst">Zalijepi ovdje</label>
       <textarea id="tekst" name="tekst" class="form-control letva-zalijepi" rows="6" spellcheck="false"
                 placeholder="07.09.2026. 00 h    -118&#10;07.09.2026. 01 h    -118&#10;07.09.2026. 02 h    -119"></textarea>
@@ -545,13 +547,15 @@
       </tr>
       {{if .Mijenja}}
       <input type="hidden" name="id" value="{{.ID}}">
+      <input type="hidden" name="stanje" value="{{.Stanje}}">
+      <input type="hidden" name="polja" value="{{.PoljaIzmjena}}">
       <input type="hidden" name="obrisi" value="{{if .Brisati}}da{{end}}">
       <input type="hidden" name="vrijeme" value="{{.Novo.MeasuredAt.Format "2006-01-02T15:04:05Z07:00"}}">
       <input type="hidden" name="vodostaj" value="{{if .Novo.LevelCm}}{{intOf .Novo.LevelCm}}{{end}}">
       <input type="hidden" name="nizvodni" value="{{if .Novo.Level2Cm}}{{intOf .Novo.Level2Cm}}{{end}}">
-      <input type="hidden" name="temperatura" value="{{if .Novo.TempC}}{{deref .Novo.TempC}}{{end}}">
-      <input type="hidden" name="oborina" value="{{if .Novo.RainMm}}{{deref .Novo.RainMm}}{{end}}">
-      <input type="hidden" name="protok" value="{{if .Novo.FlowM3s}}{{deref .Novo.FlowM3s}}{{end}}">
+      <input type="hidden" name="temperatura" value="{{unosD .Novo.TempC -1}}">
+      <input type="hidden" name="oborina" value="{{unosD .Novo.RainMm -1}}">
+      <input type="hidden" name="protok" value="{{unosD .Novo.FlowM3s -1}}">
       <input type="hidden" name="ocitao" value="{{.Novo.Observer}}">
       <input type="hidden" name="napomena" value="{{.Novo.Note}}">
       {{end}}
@@ -610,7 +614,8 @@
   <p class="graf-natpis">{{.Chart.PrognozaNatpis}}</p>
   {{end}}
   {{else}}
-  <p class="prog-graf-poruka">U ovom razdoblju nema očitanja.</p>
+  <p class="prog-graf-poruka">{{or .GrafPoruka "U ovom razdoblju nema očitanja."}}</p>
   {{end}}
+  {{with .GrafNapomena}}<p class="graf-natpis" data-izvan-grafa>{{.}}</p>{{end}}
 {{if .SamoGraf}}</div>{{end}}
 {{end}}

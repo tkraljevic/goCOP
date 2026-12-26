@@ -10,6 +10,9 @@ import (
 	"strconv"
 	"strings"
 
+	"golang.org/x/text/collate"
+	"golang.org/x/text/language"
+
 	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
@@ -83,8 +86,8 @@ func (r *SectionRepository) ListSections(sectorID string, areaID int, search str
 		args = append(args, areaID)
 	}
 	if s := strings.TrimSpace(search); s != "" {
-		like := "%" + s + "%"
-		query += ` AND (s.code LIKE ? OR s.description LIKE ? OR w.name LIKE ? OR s.protected_area LIKE ? OR s.parts LIKE ? OR s.notes LIKE ?)`
+		like := uzorakPretrage(s)
+		query += ` AND (mala_slova(s.code) LIKE ? OR mala_slova(s.description) LIKE ? OR mala_slova(w.name) LIKE ? OR mala_slova(s.protected_area) LIKE ? OR mala_slova(s.parts) LIKE ? OR mala_slova(s.notes) LIKE ?)`
 		args = append(args, like, like, like, like, like, like)
 	}
 	query += " ORDER BY s.sector_id ASC, s.area_id ASC, s.code ASC"
@@ -503,6 +506,7 @@ func (r *SectionRepository) GetSectionPersonnel(code string, areaID int, sectorI
 	// teren. Unutar razine ide po težini uloge, kako ih slaže katalog —
 	// rukovoditelj pred zamjenikom — pa tek onda po imenu. Razinu i težinu zna
 	// katalog, a ne baza, pa se popis slaže ovdje.
+	hr := collate.New(language.Croatian)
 	sort.SliceStable(officers, func(i, j int) bool {
 		a, b := officers[i], officers[j]
 		if a.Rank != b.Rank {
@@ -512,7 +516,7 @@ func (r *SectionRepository) GetSectionPersonnel(code string, areaID int, sectorI
 		if ia != ib {
 			return ia < ib
 		}
-		return a.FullName < b.FullName
+		return hr.CompareString(a.FullName, b.FullName) < 0
 	})
 	return spojiDuznosti(officers), nil
 }

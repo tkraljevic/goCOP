@@ -57,7 +57,7 @@ func TestZakljucenjeOvjereDodjeljujeBrojSpremljenomNacrtu(t *testing.T) {
 	svc := NewAktService(repo, nil, nil, nil, nil, nil, nil, "cvor-probni")
 	dnevnik := &models.Journal{ID: "dnevnik-cop", CentarSektor: "P"}
 	var objavljeno []string
-	svc.SetObrana(func(context.Context, string) *models.Journal { return dnevnik }, func(_ context.Context, _ *models.User, a *models.Akt, j *models.Journal) []string {
+	svc.SetObrana(func(context.Context, string) (*models.Journal, error) { return dnevnik, nil }, func(_ context.Context, _ *models.User, a *models.Akt, j *models.Journal) []string {
 		objavljeno = append(objavljeno, a.Oznaka()+" u "+j.ID)
 		return []string{"dnevnik vodočuvara: probno upozorenje"}
 	})

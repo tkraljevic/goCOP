@@ -87,7 +87,10 @@ type RedakJaceKise struct {
 	Crtice                     []CrticaTrake
 	Opis                       string // traka riječima, za čitač zaslona
 	Palo, Ocekivano, Porast    string
-	// Zadrzano: razina se drži iako je kiša sad malo ispod praga
+	// Traka kaže što traka pokazuje kad to nije kiša iz retka Palo: samo
+	// zadnja 24 h (natpisTrake)
+	Traka string
+	// Zadrzano: razina se drži iako je kiša sad ispod praga
 	Zadrzano string
 	// Dolazi: kiša sljedeća 72 h prešla bi viši prag nego što kaže boja
 	// (prognoza.NapomenaDolazi72)
@@ -99,6 +102,7 @@ type KisaNaslovne struct {
 	Lanac             []RijekaKise
 	Retci             []RedakJaceKise
 	Vise, ViseMobitel string
+	ViseURL           string
 }
 
 // danKise je oznaka dana d (-2…2): prozor od 24 h koji završava d dana od
@@ -196,6 +200,24 @@ func (k KisaNaslovne) ImaOcekivano() bool {
 	return false
 }
 
+func imaOcekivanoURetcima(retci []RedakJaceKise, najvise int) bool {
+	return slices.ContainsFunc(retci[:min(len(retci), najvise)], func(r RedakJaceKise) bool {
+		return slices.ContainsFunc(r.Dijelovi, func(d DioTrake) bool { return d.Ocekivano })
+	})
+}
+
+// ImaOcekivanoNaTraci kaže pokazuje li koja traka očekivanu kišu, da je ključ
+// ispod redaka ne objašnjava kad je nema; gleda samo retke koje kartica crta
+func (k KisaNaslovne) ImaOcekivanoNaTraci() bool {
+	return imaOcekivanoURetcima(k.Retci, NajviseRedaka)
+}
+
+// ImaOcekivanoNaTraciMobitel kaže pokazuje li koja od traka vidljivih na
+// mobitelu (prva NajviseRedakaMobitel retka) očekivanu kišu
+func (k KisaNaslovne) ImaOcekivanoNaTraciMobitel() bool {
+	return imaOcekivanoURetcima(k.Retci, NajviseRedakaMobitel)
+}
+
 // imeSliva: naziv iz registra, a bez njega oznaka
 func imeSliva(s SlivUKisi) string {
 	if s.Naziv != "" {
@@ -210,14 +232,24 @@ func redakKise(s SlivUKisi, izdano time.Time) RedakJaceKise {
 		Rijetko: spoji(" ", strings.TrimPrefix(s.Ucestalost, pocetakUcestalosti), prozoriOznake[s.Zasto])}
 	r.Dijelovi, r.Crtice = trakaKise(s, izdano)
 	r.Palo, r.Ocekivano = kisaRetka(s, izdano)
+	r.Traka = natpisTrake(s, r)
 	r.Porast = porastRetka(s)
 	if s.Zadrzano {
 		r.Zadrzano = prognoza.TekstZadrzano
 	}
 	r.Dolazi = prognoza.NapomenaDolazi72(s.StanjeSliva)
-	r.Opis = strings.Join(slices.DeleteFunc([]string{r.Palo, r.Ocekivano, pragRetka(s), r.Zadrzano},
+	r.Opis = strings.Join(slices.DeleteFunc([]string{r.Traka, r.Palo, r.Ocekivano, pragRetka(s), r.Zadrzano},
 		func(t string) bool { return t == "" }), "; ")
 	return r
+}
+
+// natpisTrake: „na traci 25 mm u zadnja 24 h”, kad traka pokazuje samo njih, a
+// redak ispod nje kišu u 72 h (kisaRetka); inače ništa
+func natpisTrake(s SlivUKisi, r RedakJaceKise) string {
+	if s.Zasto != zasto24 || len(r.Dijelovi) == 0 || !s.ImaDan[0] || !s.ImaDan[1] {
+		return ""
+	}
+	return "na traci " + brojHRf(s.Palo24, 0) + " mm u zadnja 24 h"
 }
 
 // redakDolazi je redak međusliva bez boje kojem bi kiša sljedeća 72 h
@@ -279,8 +311,8 @@ var krajMedjusliva = map[string]string{
 	"K": "komarom", "L": "komarom", "M": "komarom", "N": "komarom", "O": "komarom",
 }
 
-// porastRetka: porast letve na kraju međusliva u dnevnoj prognozi; bez
-// porasta te letve ništa. Kad je letva nepoznata ili je nema u nizu, prva
+// porastRetka: porast letve na kraju međusliva u prognozi; bez porasta te
+// letve ništa. Kad je letva nepoznata ili je nema u nizu, prva
 // letva međusliva s porastom.
 func porastRetka(s SlivUKisi) string {
 	if kraj, ok := krajMedjusliva[s.Sliv]; ok {
@@ -418,7 +450,7 @@ func kisaNaslovne(p kisaSlivovaPodaci, upozorenja []SlivUKisi, sad time.Time) Ki
 	if izdano.IsZero() {
 		izdano = sad
 	}
-	k := KisaNaslovne{Lanac: lanacKise(p.Slivovi)}
+	k := KisaNaslovne{Lanac: lanacKise(p.Slivovi), ViseURL: "/slivovi#kisa"}
 	for _, s := range upozorenja {
 		k.Retci = append(k.Retci, redakKise(s, izdano))
 	}

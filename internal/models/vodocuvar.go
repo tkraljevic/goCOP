@@ -433,6 +433,9 @@ type UpisRukovoditelja struct {
 	// ne zna: takav upis pokazuje pod naredbama, a kad sam izmijeni list,
 	// polje se gubi.
 	Biljeska bool `json:"biljeska,omitempty"`
+	// Oznaka je stalna oznaka upisa iz obrasca (ZapisIzObrasca), pa isto
+	// poslano dvaput (ni na dva čvora) ne dodaje istu bilješku dvaput
+	Oznaka string `json:"oznaka,omitempty"`
 }
 
 // UpisiNaredbe su upisi u list koji stoje pod naredbama rukovoditelja

@@ -28,8 +28,8 @@ import (
 const pegelPrimjerova = `[{"timestamp":"2026-08-21T02:00:00+02:00","value":253},{"timestamp":"2026-08-21T03:00:00+02:00","value":255}]`
 
 // Pregled posebnog izvora ne otvara se bez prava; obrazac koji nije
-// višedijelni, nepoznat izvor, tuđa letva i datoteka koju format ne čita
-// vraćaju poruku, a ništa ne čeka potvrdu.
+// višedijelni, nepoznat izvor, tuđa letva, datoteka koju format ne čita i
+// datoteka bez ijedne vrijednosti vraćaju poruku, a ništa ne čeka potvrdu.
 func TestPosebniIzvorPregledOdbija(t *testing.T) {
 	o := novaOkolinaVrata(t)
 	pegel := datotekaObrasca{"datoteke", "primjerovo.json", pegelPrimjerova}
@@ -56,6 +56,9 @@ func TestPosebniIzvorPregledOdbija(t *testing.T) {
 			"letva drugovo nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja"},
 		{"format je ne čita", o.pero, o.peroOvl, viseDijelni(t, "/", obrazac(),
 			datotekaObrasca{"datoteke", "primjerovo.txt", pegelPrimjerova}), http.StatusOK, "ne prima datoteke s nastavkom .txt"},
+		{"datoteka bez ijedne vrijednosti", o.pero, o.peroOvl, viseDijelni(t, "/", obrazac("format", "arso"),
+			datotekaObrasca{"datoteke", "primjerovo.csv", "Datum;Vodostaj (cm);Pretok (m3/s);Temp (°C)\n01.01.2026;-;-;-\n"}),
+			http.StatusOK, "u datoteci nema nijedne valjane vrijednosti, pa ništa nije zapisano"},
 	} {
 		t.Run(s.opis, func(t *testing.T) {
 			w := odgovor(o.h.PregledIzvora, s.r, s.u, s.p)

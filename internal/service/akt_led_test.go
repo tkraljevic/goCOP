@@ -64,7 +64,7 @@ func TestAktObraneOdLeda(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !u.Led || u.Naslov() != "RJEŠENJE o uspostavi redovne obrane od leda na r. Primjerica" ||
-		!strings.Contains(u.Uvod, "članka XXIII ") || !strings.HasSuffix(u.Uvod, "a vezano na pojavu leda na r. Primjerica: ledostaj na vodotoku, donosim") ||
+		!strings.Contains(u.Uvod, "točke XXIII ") || !strings.HasSuffix(u.Uvod, "a vezano na pojavu leda na r. Primjerica: ledostaj na vodotoku, donosim") ||
 		!strings.HasPrefix(u.Zavrsno, "Za vrijeme provođenja mjera obrane od leda") {
 		t.Fatalf("nacrt akta o ledu: %q\n%q\n%q", u.Naslov(), u.Uvod, u.Zavrsno)
 	}
@@ -108,24 +108,30 @@ func TestAktObraneOdLeda(t *testing.T) {
 	}
 }
 
-// Primatelji uz led ne idu kad se špranča ne da pročitati, ali nacrt nosi
-// upozorenje, pa ovjera traži potvrdu
+// Primatelji uz led ne idu kad se špranča naknadno ne da pročitati, pa pregled
+// primatelja na postojećem nacrtu nosi upozorenje i ovjera traži potvrdu.
+// Novi nacrt se dok je špranča nečitljiva ne slaže.
 func TestPrimateljiLedaBezSprance(t *testing.T) {
 	o := novaOkolinaAkta(t)
 	ctx := context.Background()
-	if _, err := o.baza.Exec(`INSERT INTO akti_sprance (sektor, podaci, updated_at) VALUES ('P', 'nije json', ?)`, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, service.ZahtjevAkta{StationID: o.letva.ID.String(), Radnja: models.AktUspostava,
-		Stupanj: models.PhasePrep, Vrijedi: time.Now().Truncate(time.Minute), Led: true})
+	req := service.ZahtjevAkta{StationID: o.letva.ID.String(), Radnja: models.AktUspostava,
+		Stupanj: models.PhasePrep, Vrijedi: time.Now().Truncate(time.Minute), Led: true}
+	a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, req)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := o.baza.Exec(`INSERT INTO akti_sprance (sektor, podaci, updated_at) VALUES ('P', 'nije json', ?)`, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, req); err == nil {
+		t.Fatal("Pripremi s pokvarenom šprančom mora vratiti grešku")
+	}
+	pr := o.akti.PregledPrimatelja(ctx, a)
 	ima := false
-	for _, u := range a.UpozorenjaPrimatelja {
+	for _, u := range pr.Upozorenja {
 		ima = ima || strings.Contains(u, "obranu od leda")
 	}
 	if !ima || !strings.Contains(a.Uvod, "ploveći led na 25 % vodne površine") {
-		t.Errorf("upozorenja %q, uvod %q", a.UpozorenjaPrimatelja, a.Uvod)
+		t.Errorf("upozorenja %q, uvod %q", pr.Upozorenja, a.Uvod)
 	}
 }

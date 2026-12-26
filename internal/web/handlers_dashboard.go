@@ -159,7 +159,7 @@ func (h *DashboardHandler) samoStanjeObrane(r *http.Request, perms *models.UserP
 		return nil
 	}
 	vis := data.Modules
-	sektori, _ := h.userService.ListSectors() // bez popisa sektora pločica stanja ostane prazna, zid se i dalje prikaže
+	sektori := h.sektoriNaslovne()
 	var izv *service.IzvjescaService
 	var mts *service.MtsService
 	if h.izvjesca != nil && vis.Sees(models.ModuleJournals) {
@@ -170,6 +170,14 @@ func (h *DashboardHandler) samoStanjeObrane(r *http.Request, perms *models.UserP
 	}
 	data.Stanja = zid.Stanje(r.Context(), perms, sektori, izv, mts)
 	return zid
+}
+
+func (h *DashboardHandler) sektoriNaslovne() []models.Sector {
+	sektori, err := h.userService.ListSectors()
+	if err != nil {
+		log.Printf("naslovna: popis sektora nije pročitan: %v", err)
+	}
+	return sektori
 }
 
 // cekaUlogu: račun nema nijednu dužnost koja sada vrijedi ni zastavicu

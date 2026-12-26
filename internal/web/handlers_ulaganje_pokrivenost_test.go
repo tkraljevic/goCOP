@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -265,5 +266,74 @@ func TestMakniSirotana(t *testing.T) {
 	}
 	if len(trazeno) != 2 || trazeno[1] != "primjerovo/stari/vodostaj/dnevni" {
 		t.Errorf("traženo micanje: %v", trazeno)
+	}
+}
+
+// Ručno ulaganje u arhivu računa dane od ponoći do ponoći po vremenu
+// Europe/Zagreb (zimski dan, ljetni dan i oba dana pomaka sata).
+func TestZahtjevIzObrascaRacunaDanePoZagrebu(t *testing.T) {
+	h := &UvozHandler{
+		baza:      func() *sql.DB { return nil },
+		arhivaPut: func() string { return "" },
+		podaciDir: func() string { return "" },
+	}
+	slucajevi := []struct {
+		ime     string
+		dan     string
+		odUTC   time.Time
+		doUTC   time.Time
+		trajane time.Duration
+	}{
+		{
+			ime:     "zimski dan",
+			dan:     "2026-01-15",
+			odUTC:   time.Date(2026, 1, 14, 23, 0, 0, 0, time.UTC),
+			doUTC:   time.Date(2026, 1, 15, 22, 59, 59, 0, time.UTC),
+			trajane: 24*time.Hour - time.Second,
+		},
+		{
+			ime:     "ljetni dan",
+			dan:     "2026-07-15",
+			odUTC:   time.Date(2026, 7, 14, 22, 0, 0, 0, time.UTC),
+			doUTC:   time.Date(2026, 7, 15, 21, 59, 59, 0, time.UTC),
+			trajane: 24*time.Hour - time.Second,
+		},
+		{
+			ime:     "proljetni pomak sata (23 h)",
+			dan:     "2026-03-29",
+			odUTC:   time.Date(2026, 3, 28, 23, 0, 0, 0, time.UTC),
+			doUTC:   time.Date(2026, 3, 29, 21, 59, 59, 0, time.UTC),
+			trajane: 23*time.Hour - time.Second,
+		},
+		{
+			ime:     "jesenski pomak sata (25 h)",
+			dan:     "2026-10-25",
+			odUTC:   time.Date(2026, 10, 24, 22, 0, 0, 0, time.UTC),
+			doUTC:   time.Date(2026, 10, 25, 22, 59, 59, 0, time.UTC),
+			trajane: 25*time.Hour - time.Second,
+		},
+	}
+	for _, s := range slucajevi {
+		t.Run(s.ime, func(t *testing.T) {
+			f := ulaganjeForma("primjerovo", s.dan, s.dan)
+			req := httptest.NewRequest(http.MethodPost, "/administracija/ulaganje/pregled", strings.NewReader(f.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			z, odS, doS, err := h.zahtjevIzObrasca(req)
+			if err != nil {
+				t.Fatalf("zahtjevIzObrasca: %v", err)
+			}
+			if odS != s.dan || doS != s.dan {
+				t.Errorf("datumi %q..%q, očekivano %q", odS, doS, s.dan)
+			}
+			if !z.Od.UTC().Equal(s.odUTC) {
+				t.Errorf("Od = %v (UTC %v), očekivano %v", z.Od, z.Od.UTC(), s.odUTC)
+			}
+			if !z.Do.UTC().Equal(s.doUTC) {
+				t.Errorf("Do = %v (UTC %v), očekivano %v", z.Do, z.Do.UTC(), s.doUTC)
+			}
+			if got := z.Do.Sub(z.Od); got != s.trajane {
+				t.Errorf("trajanje dana = %v, očekivano %v", got, s.trajane)
+			}
+		})
 	}
 }

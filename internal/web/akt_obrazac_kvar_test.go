@@ -103,14 +103,14 @@ func TestObrazacAktaKadZadnjeNijePotvrdeno(t *testing.T) {
 		t.Error("bez kvara zadano nije zadnje očitanje")
 	}
 	// povratak s pitanjem: „— bez očitanja —” ostaje odabran i kad kvara više nema
-	s = obrazac(service.IzborAkta{Ocitanja: []service.OcitanjeZaAkt{dobro}}, unosObrasca(url.Values{"potvrdi": {"vrijedi"}, "bez_ocitanja": {"1"}}))
+	s = obrazac(service.IzborAkta{Ocitanja: []service.OcitanjeZaAkt{dobro}}, unosObrasca(url.Values{"vraceno": {"1"}, "potvrdi": {"vrijedi"}, "bez_ocitanja": {"1"}}))
 	ima("povratak bez očitanja", s, `<option value="" selected>— bez očitanja —</option>`, `name="bez_ocitanja" value="1"`)
 	if odabrano(s, dobro) {
 		t.Error("povratak bez očitanja odabrao je zadnje")
 	}
 	// povratak s odabranim očitanjem: bez_ocitanja ne vrijedi
 	s = obrazac(service.IzborAkta{Ocitanja: []service.OcitanjeZaAkt{kvarno, dobro}, Zadano: -1, BezZadanog: b},
-		unosObrasca(url.Values{"potvrdi": {"vrijedi"}, "bez_ocitanja": {"1"}, "ocitanje_id": {dobro.ID.String()}}))
+		unosObrasca(url.Values{"vraceno": {"1"}, "potvrdi": {"vrijedi"}, "bez_ocitanja": {"1"}, "ocitanje_id": {dobro.ID.String()}}))
 	if !odabrano(s, dobro) || strings.Contains(s, `<option value="" selected>`) {
 		t.Error("povratak s odabranim očitanjem")
 	}
@@ -142,15 +142,30 @@ func TestTrakaNapomeneVodostajaNaNacrtu(t *testing.T) {
 // Obrazac šalje „— bez očitanja —” poljem bez_ocitanja; zahtjev ga nosi do
 // servisa samo kad očitanje nije izabrano.
 func TestZahtjevAktaBezOcitanja(t *testing.T) {
-	if z := zahtjevIzObrasca(url.Values{"station_id": {"letva-1"}, "bez_ocitanja": {"1"}}); !z.BezOcitanja || z.OcitanjeID != "" {
+	zahtjev := func(f url.Values) service.ZahtjevAkta {
+		t.Helper()
+		z, err := zahtjevIzObrasca(poslanObrazac(f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return z
+	}
+	if z := zahtjev(url.Values{"station_id": {"letva-1"}, "bez_ocitanja": {"1"}}); !z.BezOcitanja || z.OcitanjeID != "" {
 		t.Errorf("bez očitanja: %+v", z)
 	}
-	if z := zahtjevIzObrasca(url.Values{"station_id": {"letva-1"}}); z.BezOcitanja {
+	if z := zahtjev(url.Values{"station_id": {"letva-1"}}); z.BezOcitanja {
 		t.Errorf("obrazac bez polja: %+v", z)
 	}
-	if z := zahtjevIzObrasca(url.Values{"ocitanje_id": {"o-1"}, "bez_ocitanja": {"1"}, "vrijedi": {"2026-12-23T08:00"}}); z.OcitanjeID != "o-1" || z.Vrijedi.IsZero() {
+	if z := zahtjev(url.Values{"ocitanje_id": {"o-1"}, "bez_ocitanja": {"1"}, "vrijedi": {"2026-12-23T08:00"}}); z.OcitanjeID != "o-1" || z.Vrijedi.IsZero() {
 		t.Errorf("izabrano očitanje: %+v", z)
 	}
+}
+
+// poslanObrazac je zahtjev s pročitanim poljima obrasca f.
+func poslanObrazac(f url.Values) *http.Request {
+	r := httptest.NewRequest(http.MethodPost, "/akti/novi", nil)
+	r.Form, r.PostForm = f, f
+	return r
 }
 
 // Obrazac koji se ne da pročitati vraća na novi akt s porukom i ne sastavlja

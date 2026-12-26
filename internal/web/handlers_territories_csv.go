@@ -23,10 +23,10 @@ func (h *TerritoriesHandler) ExportCountiesCSV(w http.ResponseWriter, r *http.Re
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	rows := [][]string{{"Broj", "Šifra", "Naziv", "Sjedište", "Župan", "Površina km2", "Stanovnika", "E-pošta", "Telefon", "Web"}}
+	rows := [][]string{csvZaglavlje(csvZupanije)}
 	for _, c := range counties {
-		rows = append(rows, []string{strconv.Itoa(c.ID), c.Code, c.Name, c.Seat, c.Prefect,
-			strconv.Itoa(c.AreaSqKm), strconv.Itoa(c.Population), c.Email, c.Phone, c.Website})
+		rows = append(rows, []string{strconv.Itoa(c.ID), csvSiguran(c.Code), csvSiguran(c.Name), csvSiguran(c.Seat), csvSiguran(c.Prefect),
+			strconv.Itoa(c.AreaSqKm), strconv.Itoa(c.Population), csvSiguran(c.Email), csvText(c.Phone), csvSiguran(c.Website)})
 	}
 	writeCSV(w, "zupanije.csv", rows)
 }
@@ -40,12 +40,11 @@ func (h *TerritoriesHandler) ExportMunicipalitiesCSV(w http.ResponseWriter, r *h
 		return
 	}
 	names := h.countyNames(r)
-	rows := [][]string{{"Broj", "Županija broj", "Županija", "Naziv", "Vrsta", "Titula čelnika", "Čelnik", "Poštanski broj",
-		"Površina km2", "Stanovnika", "E-pošta", "Telefon", "Web"}}
+	rows := [][]string{csvZaglavlje(csvOpcine)}
 	for _, m := range muns {
-		rows = append(rows, []string{strconv.Itoa(m.ID), strconv.Itoa(m.CountyID), names[m.CountyID], m.Name, m.Type,
-			m.HeadTitle, m.HeadName, m.PostalCode, csvFloat(m.AreaSqKm), strconv.Itoa(m.Population),
-			m.Email, m.Phone, m.Website})
+		rows = append(rows, []string{strconv.Itoa(m.ID), strconv.Itoa(m.CountyID), csvSiguran(names[m.CountyID]), csvSiguran(m.Name), csvSiguran(m.Type),
+			csvSiguran(m.HeadTitle), csvSiguran(m.HeadName), csvSiguran(m.PostalCode), csvFloat(m.AreaSqKm), strconv.Itoa(m.Population),
+			csvSiguran(m.Email), csvText(m.Phone), csvSiguran(m.Website)})
 	}
 	writeCSV(w, "gradovi-i-opcine.csv", rows)
 }
@@ -64,10 +63,10 @@ func (h *TerritoriesHandler) ExportSettlementsCSV(w http.ResponseWriter, r *http
 		munName[m.ID] = m.Name
 	}
 	names := h.countyNames(r)
-	rows := [][]string{{"Broj", "Grad/općina broj", "Grad/općina", "Županija broj", "Županija", "Naziv", "Poštanski broj", "Stanovnika"}}
+	rows := [][]string{csvZaglavlje(csvNaselja)}
 	for _, s := range sets {
-		rows = append(rows, []string{strconv.Itoa(s.ID), strconv.Itoa(s.MunicipalityID), munName[s.MunicipalityID],
-			strconv.Itoa(s.CountyID), names[s.CountyID], s.Name, s.PostalCode, strconv.Itoa(s.Population)})
+		rows = append(rows, []string{strconv.Itoa(s.ID), strconv.Itoa(s.MunicipalityID), csvSiguran(munName[s.MunicipalityID]),
+			strconv.Itoa(s.CountyID), csvSiguran(names[s.CountyID]), csvSiguran(s.Name), csvSiguran(s.PostalCode), strconv.Itoa(s.Population)})
 	}
 	writeCSV(w, "naselja.csv", rows)
 }
@@ -103,37 +102,33 @@ func (h *TerritoriesHandler) HandleImportTerritoriesCSV(w http.ResponseWriter, r
 		redirectWith(w, r, "/territories", "error", err.Error())
 		return
 	}
-	if len(rows) > 0 && strings.EqualFold(cell(rows[0].Polja, 0), "Broj") {
-		rows = rows[1:]
+	vrsta := vrstaTeritorija(r.FormValue("kind"))
+	rows, krivo := pripremiRedkeCSV(rows, vrsta)
+	if krivo != "" {
+		redirectWith(w, r, "/territories", "error", krivo)
+		return
 	}
 	ctx := r.Context()
-	kind := r.FormValue("kind")
-	naseljaPoID, err := h.indeksNaselja(ctx, kind)
+	naseljaPoID, err := h.indeksNaselja(ctx, string(vrsta))
 	if err != nil {
 		redirectWith(w, r, "/territories", "error", "Uvoz je zaustavljen: postojeći podaci se nisu mogli pročitati.")
 		return
 	}
-	var added, updated int
+	var brojaci brojaciUvoza
 	var errs []string
 	for _, row := range rows {
 		id := atoi(cell(row.Polja, 0))
-		upisano, errCitanja, err := h.uveziRedakTeritorija(ctx, perms, kind, id, row.Polja, naseljaPoID)
+		ishod, errCitanja, err := h.uveziRedakTeritorija(ctx, perms, string(vrsta), id, row.Polja, naseljaPoID)
 		if errCitanja != nil {
-			redirectWith(w, r, "/territories", "error", porukaZaustavljenogUvoza(row.Broj, added, updated, false))
+			redirectWith(w, r, "/territories", "error", porukaZaustavljenogUvoza(row.Broj, brojaci.dodano, brojaci.osvjezeno, false))
 			return
 		}
-		if upisano {
-			if id > 0 {
-				updated++
-			} else {
-				added++
-			}
-		}
+		brojaci.zabiljezi(ishod)
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("redak %d: %s", row.Broj, err.Error()))
 		}
 	}
-	msg := fmt.Sprintf("Uvoz: novih %d, osvježenih %d.", added, updated)
+	msg := brojaci.poruka("Uvoz")
 	if len(errs) > 0 {
 		if len(errs) > 5 {
 			errs = append(errs[:5], fmt.Sprintf("… i još %d", len(errs)-5))
@@ -159,7 +154,7 @@ func (h *TerritoriesHandler) indeksNaselja(ctx context.Context, kind string) (ma
 	return out, nil
 }
 
-func (h *TerritoriesHandler) uveziRedakTeritorija(ctx context.Context, perms *models.UserPermissions, kind string, id int, row []string, naseljaPoID map[int]models.Settlement) (upisano bool, errCitanja, errPoruka error) {
+func (h *TerritoriesHandler) uveziRedakTeritorija(ctx context.Context, perms *models.UserPermissions, kind string, id int, row []string, naseljaPoID map[int]models.Settlement) (ishod ishodRetka, errCitanja, errPoruka error) {
 	switch kind {
 	case "opcine":
 		return h.uveziRedakOpcine(ctx, perms, id, row)
@@ -170,68 +165,86 @@ func (h *TerritoriesHandler) uveziRedakTeritorija(ctx context.Context, perms *mo
 	}
 }
 
-func (h *TerritoriesHandler) uveziRedakZupanije(ctx context.Context, perms *models.UserPermissions, id int, row []string) (bool, error, error) {
-	var postojeca *models.County
-	if id > 0 {
-		var err error
-		postojeca, err = h.territoryService.GetCountyByID(ctx, id)
-		if err != nil {
-			return false, err, nil
+func uveziJedinicuPoID[T any](
+	perms *models.UserPermissions, id int, row []string,
+	dohvati func(int) (*T, error),
+	slozi func([]string, int, *T) *T,
+	isto func(*T, *T) bool,
+	osvjezi, dodaj func(*T) error,
+) (ishodRetka, error, error) {
+	if id <= 0 {
+		if err := dodaj(slozi(row, 0, nil)); err != nil {
+			return ishodPreskocen, nil, err
 		}
+		return ishodDodan, nil, nil
 	}
-	c := zupanijaIzCSV(row, id, postojeca)
-	var err error
-	if id > 0 {
-		err = h.territoryService.UpdateCounty(ctx, perms, c)
-	} else {
-		err = h.territoryService.CreateCounty(ctx, perms, c)
+	postojeca, err := dohvati(id)
+	if err != nil {
+		return ishodPreskocen, err, nil
 	}
-	return err == nil, nil, err
+	v := slozi(row, id, postojeca)
+	if jeGlobalAdmin(perms) && isto(v, postojeca) {
+		return ishodNepromijenjen, nil, nil
+	}
+	if err := osvjezi(v); err != nil {
+		return ishodPreskocen, nil, err
+	}
+	return ishodOsvjezen, nil, nil
 }
 
-func (h *TerritoriesHandler) uveziRedakOpcine(ctx context.Context, perms *models.UserPermissions, id int, row []string) (bool, error, error) {
-	var postojeca *models.Municipality
-	if id > 0 {
-		var err error
-		postojeca, err = h.territoryService.GetMunicipalityByID(ctx, id)
-		if err != nil {
-			return false, err, nil
-		}
-	}
-	m := opcinaIzCSV(row, id, postojeca)
-	var err error
-	if id > 0 {
-		err = h.territoryService.UpdateMunicipality(ctx, perms, m)
-	} else {
-		err = h.territoryService.CreateMunicipality(ctx, perms, m)
-	}
-	return err == nil, nil, err
+func (h *TerritoriesHandler) uveziRedakZupanije(ctx context.Context, perms *models.UserPermissions, id int, row []string) (ishodRetka, error, error) {
+	return uveziJedinicuPoID(perms, id, row,
+		func(id int) (*models.County, error) { return h.territoryService.GetCountyByID(ctx, id) },
+		zupanijaIzCSV, zupanijaIsta,
+		func(c *models.County) error { return h.territoryService.UpdateCounty(ctx, perms, c) },
+		func(c *models.County) error { return h.territoryService.CreateCounty(ctx, perms, c) },
+	)
 }
 
-func (h *TerritoriesHandler) uveziRedakNaselja(ctx context.Context, perms *models.UserPermissions, id int, row []string, naseljaPoID map[int]models.Settlement) (bool, error, error) {
+func (h *TerritoriesHandler) uveziRedakOpcine(ctx context.Context, perms *models.UserPermissions, id int, row []string) (ishodRetka, error, error) {
+	return uveziJedinicuPoID(perms, id, row,
+		func(id int) (*models.Municipality, error) { return h.territoryService.GetMunicipalityByID(ctx, id) },
+		opcinaIzCSV, opcinaIsta,
+		func(m *models.Municipality) error { return h.territoryService.UpdateMunicipality(ctx, perms, m) },
+		func(m *models.Municipality) error { return h.territoryService.CreateMunicipality(ctx, perms, m) },
+	)
+}
+
+func (h *TerritoriesHandler) uveziRedakNaselja(ctx context.Context, perms *models.UserPermissions, id int, row []string, naseljaPoID map[int]models.Settlement) (ishodRetka, error, error) {
 	var postojece *models.Settlement
 	if s, ok := naseljaPoID[id]; ok {
 		postojece = &s
 	}
 	s := naseljeIzCSV(row, id, postojece)
 	if err := h.dopuniZupanijuNaselja(ctx, s); err != nil {
-		return false, err, nil
+		return ishodPreskocen, err, nil
 	}
 	if id <= 0 {
-		err := h.territoryService.CreateSettlement(ctx, perms, s)
-		return err == nil, nil, err
+		if err := h.territoryService.CreateSettlement(ctx, perms, s); err != nil {
+			return ishodPreskocen, nil, err
+		}
+		return ishodDodan, nil, nil
 	}
+	return h.osvjeziNaseljeCSV(ctx, perms, s, postojece)
+}
+
+func (h *TerritoriesHandler) osvjeziNaseljeCSV(ctx context.Context, perms *models.UserPermissions, s, postojece *models.Settlement) (ishodRetka, error, error) {
 	drugaOpcina := naseljeTraziDruguOpcinu(s, postojece)
-	if drugaOpcina && naseljeIsto(s, postojece) {
-		return false, nil, errors.New("općina naselja ne mijenja se uvozom")
+	if postojece != nil && naseljeIsto(s, postojece) {
+		if drugaOpcina {
+			return ishodPreskocen, nil, errors.New("općina naselja ne mijenja se uvozom")
+		}
+		if jeGlobalAdmin(perms) {
+			return ishodNepromijenjen, nil, nil
+		}
 	}
 	if err := h.territoryService.UpdateSettlement(ctx, perms, s); err != nil {
-		return false, nil, err
+		return ishodPreskocen, nil, err
 	}
 	if drugaOpcina {
-		return true, nil, errors.New("općina naselja ne mijenja se uvozom")
+		return ishodOsvjezen, nil, errors.New("općina naselja ne mijenja se uvozom")
 	}
-	return true, nil, nil
+	return ishodOsvjezen, nil, nil
 }
 
 func naseljeTraziDruguOpcinu(s, postojece *models.Settlement) bool {
@@ -261,7 +274,7 @@ func zupanijaIzCSV(row []string, id int, postojeca *models.County) *models.Count
 	c.AreaSqKm = poljeInt(row, 5, c.AreaSqKm)
 	c.Population = poljeInt(row, 6, c.Population)
 	c.Email = polje(row, 7, c.Email)
-	c.Phone = polje(row, 8, c.Phone)
+	c.Phone = poljeTekst(row, 8, c.Phone)
 	c.Website = polje(row, 9, c.Website)
 	return c
 }
@@ -281,7 +294,7 @@ func opcinaIzCSV(row []string, id int, postojeca *models.Municipality) *models.M
 	m.AreaSqKm = poljeFloat(row, 8, m.AreaSqKm)
 	m.Population = poljeInt(row, 9, m.Population)
 	m.Email = polje(row, 10, m.Email)
-	m.Phone = polje(row, 11, m.Phone)
+	m.Phone = poljeTekst(row, 11, m.Phone)
 	m.Website = polje(row, 12, m.Website)
 	return m
 }

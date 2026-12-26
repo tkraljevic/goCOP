@@ -137,8 +137,7 @@ func TestOpcijeSpremaSamoUpravaOrganizacije(t *testing.T) {
 
 // IzmijeniOpcije mijenja samo polja koja izmjena dira, a ostala ostavlja
 // kakva su spremljena. Bez ovlasti se ništa ne mijenja i izmjena se ni ne
-// poziva; neispravan zapis čita se kao sve isključeno; kad se zapis ne da
-// pročitati, ništa se ne sprema.
+// poziva; kad je zapis oštećen ili se ne da pročitati, ništa se ne sprema.
 func TestIzmijeniOpcijeCuvaOstalaPolja(t *testing.T) {
 	o := novaOkolinaAkta(t)
 	ctx := context.Background()
@@ -163,17 +162,20 @@ func TestIzmijeniOpcijeCuvaOstalaPolja(t *testing.T) {
 	if err := repoAkata(o).SavePostavka(ctx, repository.PostavkaOpcije, "{nije json"); err != nil {
 		t.Fatal(err)
 	}
-	if err := o.akti.IzmijeniOpcije(ctx, upravaOrganizacije, func(x *models.Opcije) { x.SimulacijaKljuca = true }); err != nil {
-		t.Fatal(err)
+	if err := o.akti.IzmijeniOpcije(ctx, upravaOrganizacije, func(x *models.Opcije) {
+		t.Error("izmjena pozvana, a zapis je oštećen")
+		x.SimulacijaKljuca = true
+	}); !errors.Is(err, service.ErrOpcijeNeprocitane) {
+		t.Errorf("izmjena neispravnog zapisa: %v, želi ErrOpcijeNeprocitane", err)
 	}
-	if got := o.akti.Opcije(ctx); got != (models.Opcije{SimulacijaKljuca: true}) {
-		t.Errorf("izmjena neispravnog zapisa: %+v", got)
+	if v, err := repoAkata(o).GetPostavka(ctx, repository.PostavkaOpcije); err != nil || v != "{nije json" {
+		t.Errorf("neispravan zapis je promijenjen: %q, err=%v", v, err)
 	}
 
 	pokvariTablicu(t, o, "postavke")
 	err := o.akti.IzmijeniOpcije(ctx, upravaOrganizacije, func(*models.Opcije) { t.Error("izmjena pozvana, a zapis se ne da pročitati") })
-	if err == nil {
-		t.Error("izmjena nepročitanog zapisa javila je uspjeh")
+	if !errors.Is(err, service.ErrOpcijeNeprocitane) {
+		t.Errorf("izmjena nepročitanog zapisa: %v, želi ErrOpcijeNeprocitane", err)
 	}
 }
 

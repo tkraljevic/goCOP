@@ -10,6 +10,7 @@
 {{if .IsEdit}}<a href="/stations/{{.Station.ID}}" class="povratna-poveznica">← {{.Station.Name}}</a>
 {{else}}<a href="/stations" class="povratna-poveznica">← Letve</a>{{end}}
 {{with .Station.Necitljivo}}<div class="alert alert-danger">{{.Objasnjenje "ove letve"}}</div>{{end}}
+{{with .PostojecaLetva}}<div class="alert alert-info">Već upisana letva: <a href="/stations/{{.ID}}">{{.Name}}</a>{{with .Code}} ({{.}}){{end}}.</div>{{end}}
 <div class="page-header list-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>{{if .IsEdit}}Uredi letvu (vodomjernu postaju){{else}}Nova letva (vodomjerna postaja){{end}}</h1>
@@ -23,8 +24,10 @@
   {{if .IsEdit}}<input type="hidden" name="id" value="{{.Station.ID}}">{{end}}
   <input type="hidden" name="obrazac" value="kartica">
   <input type="hidden" name="code" value="{{.Station.Code}}">
-  <input type="hidden" name="zero_datum_system" value="{{if .Station.ZeroDatumSystem}}{{.Station.ZeroDatumSystem}}{{else}}TRST{{end}}">
-  <input type="hidden" name="zero_datum_new_system" value="{{if .Station.ZeroDatumNewSystem}}{{.Station.ZeroDatumNewSystem}}{{else}}HVRS71{{end}}">
+  {{$drugiStari := and .Station.ZeroDatumSystem (ne .Station.ZeroDatumSystem "TRST") (ne .Station.ZeroDatumSystem "HVRS71")}}
+  {{$drugiNovi := and .Station.ZeroDatumNewSystem (ne .Station.ZeroDatumNewSystem "TRST") (ne .Station.ZeroDatumNewSystem "HVRS71")}}
+  {{if not $drugiStari}}<input type="hidden" name="zero_datum_system" value="{{if .Station.ZeroDatumSystem}}{{.Station.ZeroDatumSystem}}{{else}}TRST{{end}}">{{end}}
+  {{if not $drugiNovi}}<input type="hidden" name="zero_datum_new_system" value="{{if .Station.ZeroDatumNewSystem}}{{.Station.ZeroDatumNewSystem}}{{else}}HVRS71{{end}}">{{end}}
 
   <section class="list-kartica">
   <h3>Osnovno</h3>
@@ -131,11 +134,27 @@
       <input type="text" inputmode="decimal" id="zero_datum_new" name="zero_datum_new" data-broj="broj" class="form-control"
              value="{{if .Station.ZeroDatumNew}}{{unosD .Station.ZeroDatumNew 3}}{{end}}" placeholder="81,250">
       <div class="form-help">Ne preračunava se iz stare kote.</div>
+      {{if $drugiNovi}}
+      <select id="zero_datum_new_system" name="zero_datum_new_system" class="form-control mt-2" aria-label="Visinski sustav nove kote nule">
+        <option value="{{.Station.ZeroDatumNewSystem}}" selected>{{.Station.ZeroDatumNewSystem}}</option>
+        <option value="HVRS71">HVRS71</option>
+        <option value="TRST">Trst</option>
+      </select>
+      <div class="form-help">Zatečena oznaka sustava je „{{.Station.ZeroDatumNewSystem}}”. Možeš je ispraviti izborom jednog od dva sustava; bez izmjene ostaje kakva jest.</div>
+      {{end}}
     </div>
     <div class="form-group">
       <label class="form-label" for="zero_datum">Kota „0“ — {{if and .Station.ZeroDatumSystem (ne .Station.ZeroDatumSystem "TRST")}}{{.Station.ZeroDatumSystem}}{{else}}Trst{{end}} (m)</label>
       <input type="text" inputmode="decimal" id="zero_datum" name="zero_datum" data-broj="broj" class="form-control"
              value="{{if .Station.ZeroDatum}}{{unosD .Station.ZeroDatum 3}}{{end}}" placeholder="81,500">
+      {{if $drugiStari}}
+      <select id="zero_datum_system" name="zero_datum_system" class="form-control mt-2" aria-label="Visinski sustav kote nule">
+        <option value="{{.Station.ZeroDatumSystem}}" selected>{{.Station.ZeroDatumSystem}}</option>
+        <option value="TRST">Trst</option>
+        <option value="HVRS71">HVRS71</option>
+      </select>
+      <div class="form-help">Zatečena oznaka sustava je „{{.Station.ZeroDatumSystem}}”. Možeš je ispraviti izborom jednog od dva sustava; bez izmjene ostaje kakva jest.</div>
+      {{end}}
     </div>
   </div>
   <div class="form-row">
@@ -378,10 +397,10 @@
       <span class="mono">{{.Station.TelemetrijaSite}}</span>{{end}}. Uzima se vodostaj sveden na nulu letve,
       uz temperaturu vode i protok gdje ih letva mjeri.
       Čita se računom <strong>{{.TelemetrijaRacun}}</strong>, upisanim u
-      <a href="/administracija/telemetrija">Administraciji</a>.
+      {{if and .Permissions .Permissions.IsGlobalAdmin (.Sees "administracija")}}<a href="/administracija/telemetrija">Administraciji</a>{{else}}Administraciji{{end}}.
     {{else}}
       Sklopka je zasivljena jer na ovom računalu nije upisan račun za telemetriju. Globalni
-      administrator ga upisuje u <a href="/administracija/telemetrija">Administracija › Telemetrija</a>,
+      administrator ga upisuje u {{if and .Permissions .Permissions.IsGlobalAdmin (.Sees "administracija")}}<a href="/administracija/telemetrija">Administracija › Telemetrija</a>{{else}}Administracija › Telemetrija{{end}},
       pa se ovdje može uključiti.
     {{end}}
   </div>

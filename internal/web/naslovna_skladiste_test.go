@@ -175,7 +175,10 @@ func TestNaslovnaSkladistara(t *testing.T) {
 	if k := (&DashboardHandler{izvori: IzvoriNaslovne{SredstvaNaTerenu: func(context.Context, string) ([]models.Stanje, error) { return nil, nil }}}).sredstvaNaTerenu(context.Background(), "B", 0); k.Prazno == nil || k.Prazno.Vrsta != PraznoGotovo {
 		t.Errorf("ništa na terenu: %+v", k)
 	}
-	if h.trakaZaPodrucje(context.Background(), 16, "B") != nil || (&DashboardHandler{}).trakaZaPodrucje(context.Background(), 16, "B") != nil {
+	if traka := h.trakaZaPodrucje(context.Background(), 16, "B"); traka == nil || traka.Razred != "" || !strings.Contains(traka.Tekst, "ne da pročitati") || strings.Contains(traka.Tekst, "preventivna") {
+		t.Errorf("traka kad se akti ne daju pročitati: %+v", traka)
+	}
+	if (&DashboardHandler{}).trakaZaPodrucje(context.Background(), 16, "B") != nil {
 		t.Error("traka bez akata")
 	}
 	if k := (&DashboardHandler{izvori: IzvoriNaslovne{Skladista: func(context.Context, string, int) ([]models.Skladiste, error) { return nil, greska }}}).karticaSkladistara(zahtjevSDozvolama(p), p, kSkladiste, sad); k.Prazno == nil {

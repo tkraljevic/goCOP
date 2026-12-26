@@ -307,7 +307,7 @@ func (d *Doc) SlikaPNG(podaci []byte, x, y, w, h float64) error {
 	for py := b.Min.Y; py < b.Max.Y; py++ {
 		for px := b.Min.X; px < b.Max.X; px++ {
 			r, g, bl, a := img.At(px, py).RGBA()
-			// stapanje s bijelom: c = c*a + 65535*(1-a)
+			// stapanje s bijelom: RGBA() već vraća boju pomnoženu s prozirnošću
 			rgb = append(rgb, stopi(r, a), stopi(g, a), stopi(bl, a))
 		}
 	}
@@ -317,8 +317,7 @@ func (d *Doc) SlikaPNG(podaci []byte, x, y, w, h float64) error {
 }
 
 func stopi(c, a uint32) byte {
-	v := (float64(c)*float64(a) + 65535*(65535-float64(a))) / 65535
-	return byte(v / 257)
+	return byte((c + 65535 - a) / 257)
 }
 
 // Bajtovi sastavlja PDF
