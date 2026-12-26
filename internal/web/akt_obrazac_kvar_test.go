@@ -99,7 +99,7 @@ func TestObrazacAktaKadZadnjeNijePotvrdeno(t *testing.T) {
 	}
 
 	s = obrazac(service.IzborAkta{Ocitanja: []service.OcitanjeZaAkt{dobro}}, UnosObrasca{})
-	if strings.Contains(s, "bez očitanja") || strings.Contains(s, "bez_ocitanja") || !odabrano(s, dobro) {
+	if strings.Contains(s, ">— bez očitanja —<") || strings.Contains(s, `name="bez_ocitanja"`) || !odabrano(s, dobro) {
 		t.Error("bez kvara zadano nije zadnje očitanje")
 	}
 	// povratak s pitanjem: „— bez očitanja —” ostaje odabran i kad kvara više nema
@@ -159,6 +159,50 @@ func TestZahtjevAktaBezOcitanja(t *testing.T) {
 	if z := zahtjev(url.Values{"ocitanje_id": {"o-1"}, "bez_ocitanja": {"1"}, "vrijedi": {"2026-12-23T08:00"}}); z.OcitanjeID != "o-1" || z.Vrijedi.IsZero() {
 		t.Errorf("izabrano očitanje: %+v", z)
 	}
+}
+
+// Nacrt odbijen zbog obične greške, a ne zbog pitanja o „Vrijedi od”, vrati
+// obrazac s istim izborom očitanja, pa se ispravljen akt ne pozove na zadnje.
+func TestOdbijenNacrtZadrziBezOcitanja(t *testing.T) {
+	o := novaOkolinaObrasca(t)
+	f := o.polja("USPOSTAVA", 1, "P.1.1")
+	f.Set("bez_ocitanja", "1")
+	f.Set("vodostaj_rucno", "305,5")
+	l := o.posalji(f).Header().Get("Location")
+	if !strings.Contains(mustUnescape(l), "nije cijeli broj centimetara") {
+		t.Fatalf("nacrt nije odbijen: %s", mustUnescape(l))
+	}
+	if s := o.otvori(l); !strings.Contains(s, `<option value="" selected>— bez očitanja —</option>`) || !strings.Contains(s, `name="bez_ocitanja" value="1"`) {
+		t.Error("vraćeni obrazac ne drži „— bez očitanja —”")
+	}
+}
+
+// Kad istekne prijava, upisano vraća preglednik, a kvar mjernog uređaja se
+// dotad mogao promijeniti. Upisano se zato ne traži po polju bez_ocitanja, a
+// izbor kojeg na popisu više nema ne ostane prazan.
+func TestVraceniIzborOcitanjaKojegViseNema(t *testing.T) {
+	const obrazac = "../../web/templates/akt_form.html"
+	if s := dioDatoteke(t, obrazac, `name="bez_ocitanja"`, ">"); !strings.Contains(s, "data-nije-zapis") {
+		t.Error("po polju bez_ocitanja upisano se ne nađe kad se kvar promijeni")
+	}
+	kod := `
+let ocitanje, vrati;
+const document = {getElementById: () => ocitanje, createElement: () => ({})};
+class Option { constructor(text, value, zadan, selected) { Object.assign(this, {text, value, selected}); } }
+const obrazac = {addEventListener: (v, s) => { vrati = s; }};
+obrazac.addEventListener('upisano-vraceno', ` + dioDatoteke(t, obrazac, "obrazac.addEventListener('upisano-vraceno', ", "\n  }\n") + `
+for (const [izbor, polja] of [[0, {ocitanje_id: 'o-1'}], [-1, {ocitanje_id: ''}], [-1, {ocitanje_id: 'o-2'}], [-1, {}]]) {
+  const dodano = [];
+  ocitanje = {selectedIndex: izbor, add: (o, gdje) => dodano.push(gdje, o.text, o.value, o.selected), after: p => dodano.push(p.type, p.name, p.value)};
+  vrati({detail: polja});
+  console.log(JSON.stringify(dodano));
+}`
+	usporediRetke(t, izvrsiSkriptu(t, kod), []string{
+		`[]`,
+		`[0,"— bez očitanja —","",true,"hidden","bez_ocitanja","1"]`,
+		`[0,"izabrano očitanje više se ne nudi","o-2",true]`,
+		`[]`,
+	})
 }
 
 // poslanObrazac je zahtjev s pročitanim poljima obrasca f.

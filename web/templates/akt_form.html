@@ -144,7 +144,7 @@
           {{if $prazan}}<option value=""{{if $.Unos.Ocitanje "" (lt $zadano 0)}} selected{{end}}>— bez očitanja —</option>{{end}}
           {{range $i, $o := .Ocitanja}}<option value="{{$o.ID}}"{{if $.Unos.Ocitanje (print $o.ID) (eq $i $zadano)}} selected{{end}}>{{vrijemeLista $o.MeasuredAt}} · {{intOf $o.LevelCm}} cm{{if $o.OriginLabel}} · {{$o.OriginLabel}}{{end}}{{with $o.Stanje.Dodatak}} · {{.}}{{end}}</option>{{end}}
         </select>
-        {{if $prazan}}<input type="hidden" name="bez_ocitanja" value="1">{{end}}
+        {{if $prazan}}<input type="hidden" name="bez_ocitanja" value="1" data-nije-zapis>{{end}}
       </div>
       <div class="form-help">{{.PomocOcitanja}}</div>
     </div>
@@ -247,6 +247,19 @@
     stupanj.addEventListener('change', osvjezi);
     osvjezi();
     osvjeziPodrucje();
+    // Popis očitanja ovisi o kvaru mjernog uređaja, a kvar se od slanja mogao
+    // promijeniti. Vraćeni izbor kojeg više nema ostao bi prazan i akt bi se
+    // pozvao na zadnje očitanje, pa se dopiše: „bez očitanja” i dalje vrijedi,
+    // a za očitanje koje se više ne nudi program pri slanju kaže zašto.
+    obrazac.addEventListener('upisano-vraceno', (e) => {
+      const ocitanje = document.getElementById('ocitanje_id'), izabrano = e.detail.ocitanje_id;
+      if (ocitanje.selectedIndex >= 0 || izabrano === undefined) return;
+      ocitanje.add(new Option(izabrano ? 'izabrano očitanje više se ne nudi' : '— bez očitanja —', izabrano, false, true), 0);
+      if (izabrano) return;
+      const bez = document.createElement('input');
+      bez.type = 'hidden'; bez.name = 'bez_ocitanja'; bez.value = '1';
+      ocitanje.after(bez);
+    });
   }
   // u preventivnoj obrani nema ni izbora letve ni obrasca
   if (!izbor) return;
