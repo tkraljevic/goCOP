@@ -218,6 +218,10 @@ func (h *IzvjescaHandler) HandleSektorskoSpremi(w http.ResponseWriter, r *http.R
 			h.vratiSukobSektorskog(w, r, svc, iz, r.Form["izvjesce"], r.Form["zapis"], sukob)
 			return
 		}
+		if errors.Is(err, service.ErrIzvjesceObrisano) {
+			h.vratiObrisanoSektorsko(w, r, iz, r.Form["izvjesce"], r.Form["zapis"])
+			return
+		}
 		back := "/sektorsko-izvjesce/novo?sektor=" + iz.Sektor + "&dan=" + iz.Dan.Format("2006-01-02")
 		if iz.ID != "" {
 			back = "/sektorsko-izvjesce/" + iz.ID + "/uredi"
@@ -247,20 +251,35 @@ func (h *IzvjescaHandler) vratiSukobSektorskog(w http.ResponseWriter, r *http.Re
 	}
 	iz.ID = zatecen.ID
 	iz.PredanoAt, iz.PrvoPredanoAt = zatecen.PredanoAt, zatecen.PrvoPredanoAt
-	uklj := map[string]bool{}
-	for _, id := range izvjesca {
-		uklj[id] = true
-	}
-	h.popuniObrazacSektorskog(r, &data, iz, uklj)
-	data.UkljuceniZapisi = map[string]bool{}
-	for _, id := range zapisi {
-		data.UkljuceniZapisi[id] = true
-	}
+	h.popuniSUnosom(r, &data, iz, izvjesca, zapisi)
 	data.ZatecenSektorsko, data.Zatekao = zatecen, verzijaIzvjesca(zatecen.UpdatedAt)
 	data.Razlike = razlikePolja(poljaSektorskogIzvjesca, zatecen, iz)
 	data.ErrorMessage = sukob.Error()
 	w.WriteHeader(http.StatusUnprocessableEntity)
 	h.renderSektorsko(w, h.tmplSektObr, "sektorsko_form.html", data)
+}
+
+// vratiObrisanoSektorsko vraća upisano kao novo izvješće kad je ono koje se
+// uređivalo u međuvremenu obrisano.
+func (h *IzvjescaHandler) vratiObrisanoSektorsko(w http.ResponseWriter, r *http.Request, iz *models.SektorskoIzvjesce, izvjesca, zapisi []string) {
+	data := h.sektorskoData(r)
+	iz.ID = ""
+	h.popuniSUnosom(r, &data, iz, izvjesca, zapisi)
+	data.ErrorMessage = porukaObrisanogIzvjesca
+	h.renderSektorsko(w, h.tmplSektObr, "sektorsko_form.html", data)
+}
+
+// popuniSUnosom puni obrazac onim što je osoba upisala i odabrala
+func (h *IzvjescaHandler) popuniSUnosom(r *http.Request, data *SektorskoPageData, iz *models.SektorskoIzvjesce, izvjesca, zapisi []string) {
+	uklj := map[string]bool{}
+	for _, id := range izvjesca {
+		uklj[id] = true
+	}
+	h.popuniObrazacSektorskog(r, data, iz, uklj)
+	data.UkljuceniZapisi = map[string]bool{}
+	for _, id := range zapisi {
+		data.UkljuceniZapisi[id] = true
+	}
 }
 
 // porukaSpremanjaSektorskog kaže što je spremanje napravilo. Izmjena

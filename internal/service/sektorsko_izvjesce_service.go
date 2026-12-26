@@ -503,6 +503,9 @@ func (s *IzvjescaService) ucitajSektorskoZaIzmjenu(ctx context.Context, u *model
 	if err != nil {
 		return nil, false, err
 	}
+	if cur == nil {
+		return nil, false, ErrIzvjesceObrisano
+	}
 	// zadani ID mora biti izvješće istog sektora
 	if !cur.IzSektora(iz.Sektor) {
 		return nil, false, errors.New("izvješće nije pronađeno")

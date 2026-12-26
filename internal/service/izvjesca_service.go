@@ -320,6 +320,9 @@ func (s *IzvjescaService) ucitajZaIzmjenu(ctx context.Context, u *models.User, p
 	if err != nil {
 		return nil, false, err
 	}
+	if cur == nil {
+		return nil, false, ErrIzvjesceObrisano
+	}
 	// zadani ID mora biti izvješće ove dionice, kao kod predaje i brisanja
 	if !cur.IzDionice(sec.Code) {
 		return nil, false, errors.New("izvješće nije pronađeno")
@@ -363,6 +366,10 @@ func zadrziAutora(iz, cur *models.DnevnoIzvjesce, u *models.User) {
 		iz.IzradioID, iz.Izradio = u.ID.String(), u.FullName
 	}
 }
+
+// ErrIzvjesceObrisano: izvješća koje se sprema više nema, jer ga je netko
+// obrisao dok je obrazac bio otvoren.
+var ErrIzvjesceObrisano = errors.New("izvješće nije pronađeno")
 
 // ErrPredanoMijenjaAutor: izvješće koje je bilo predano mijenja onaj tko ga
 // je izradio, a drugi rukovoditelj ili zamjenik tek kad on više ne vodi

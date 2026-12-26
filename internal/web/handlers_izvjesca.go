@@ -427,9 +427,7 @@ func (h *IzvjescaHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 func (h *IzvjescaHandler) spremiIPredaj(w http.ResponseWriter, r *http.Request, svc *service.IzvjescaService, sec *models.Section, iz *models.DnevnoIzvjesce) {
 	d := h.pageData(r)
 	if err := svc.Spremi(r.Context(), d.CurrentUser, d.Permissions, sec, iz); err != nil {
-		var sukob *repository.ErrIzvjescePromijenjeno
-		if errors.As(err, &sukob) {
-			h.vratiSukobIzvjesca(w, r, svc, sec, iz, sukob)
+		if h.vratiNespremljeno(w, r, svc, sec, iz, err) {
 			return
 		}
 		back := "/izvjesca/novo?dionica=" + iz.SectionCode + "&dan=" + iz.Dan.Format("2006-01-02")
@@ -542,6 +540,33 @@ func (h *IzvjescaHandler) vratiObrazacSGreskom(w http.ResponseWriter, r *http.Re
 	data.Zatekao = r.FormValue("zatekao")
 	data.VratiUpisano, data.Upisano, data.Neispravno, data.ErrorMessage = true, upisano, neispravno, poruka
 	h.render(w, h.tmplObr, "izvjesce_form.html", data)
+}
+
+const porukaPredanogIzvjesca = "Tvoj unos nije spremljen: izvješće je već predano, a mijenja ga onaj tko ga je izradio. Unos je još u obrascu, pa ga prepiši i javi toj osobi što treba dopuniti."
+
+const porukaObrisanogIzvjesca = "Tvoj unos nije spremljen jer je izvješće u međuvremenu obrisano. Unos je u obrascu: ako ga spremiš, nastaje novo izvješće."
+
+// vratiNespremljeno vraća obrazac s upisanim kad je izvješće dok je obrazac
+// bio otvoren promijenjeno, predano ili obrisano. Za ostale greške vraća false.
+func (h *IzvjescaHandler) vratiNespremljeno(w http.ResponseWriter, r *http.Request, svc *service.IzvjescaService, sec *models.Section, iz *models.DnevnoIzvjesce, err error) bool {
+	var sukob *repository.ErrIzvjescePromijenjeno
+	poruka := ""
+	switch {
+	case errors.As(err, &sukob):
+		h.vratiSukobIzvjesca(w, r, svc, sec, iz, sukob)
+		return true
+	case errors.Is(err, service.ErrPredanoMijenjaAutor):
+		poruka = porukaPredanogIzvjesca
+	case errors.Is(err, service.ErrIzvjesceObrisano):
+		iz.ID = ""
+		r.Form.Set("zatekao", "")
+		poruka = porukaObrisanogIzvjesca
+	default:
+		return false
+	}
+	_, _, _, upisano, neispravno, _ := povrsineIzObrasca(r)
+	h.vratiObrazacSGreskom(w, r, sec, iz, upisano, neispravno, poruka)
+	return true
 }
 
 // vratiSukobIzvjesca vraća obrazac s upisanim vrijednostima i spremljenim
