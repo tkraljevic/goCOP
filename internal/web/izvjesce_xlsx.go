@@ -380,20 +380,23 @@ func (x listLetve) ocitanja(iz IzvjesceLetve) {
 				}
 			}
 			if imaQ {
-				row = append(row, xlsxw.N(models.ZaokruziProtok(q), xlsxw.Tablica))
+				row = append(row, xlsxw.N(q, xlsxw.TablicaBroj))
 			} else {
 				row = append(row, xlsxw.T("", xlsxw.Tablica))
 			}
 		}
-		if imaTemp {
-			if o.TempC != nil {
-				row = append(row, xlsxw.N(*o.TempC, xlsxw.TablicaBroj))
+		for _, d := range []struct {
+			ima bool
+			v   *float64
+		}{{imaTemp, o.TempC}, {imaIzmjeren, o.FlowM3s}} {
+			if !d.ima {
+				continue
+			}
+			if d.v != nil {
+				row = append(row, xlsxw.N(*d.v, xlsxw.TablicaBroj))
 			} else {
 				row = append(row, xlsxw.T("", xlsxw.Tablica))
 			}
-		}
-		if imaIzmjeren {
-			row = append(row, brojProtokaCelija(o.FlowM3s, xlsxw.Tablica))
 		}
 		odakle := o.OriginLabel()
 		if odakle == "" {

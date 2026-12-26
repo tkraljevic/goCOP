@@ -364,9 +364,9 @@ func (iz IzvjesceLetve) niz(d *docx.Dokument) {
 			models.NazivVelicine(s.Velicina),
 			datumHR(s.Od) + " – " + datumHR(s.Do),
 			brojHR(s.Zapisa),
-			brojHRf(s.Srednjak, 1),
-			brojHRf(s.Min, 1) + " (" + datumHR(s.MinNa) + ")",
-			brojHRf(s.Max, 1) + " (" + datumHR(s.MaxNa) + ")",
+			vrijednostSazetka(s, s.Srednjak),
+			vrijednostSazetka(s, s.Min) + " (" + datumHR(s.MinNa) + ")",
+			vrijednostSazetka(s, s.Max) + " (" + datumHR(s.MaxNa) + ")",
 		})
 	}
 	d.Tablica([]string{"Veličina", "Razdoblje", "Zapisa", "Srednjak", "Najmanje", "Najviše"}, redci)

@@ -738,7 +738,7 @@ func (h *PrognozeHandler) SpremiPostavke(w http.ResponseWriter, r *http.Request)
 		o.PrognozaBezSusjeda = r.FormValue("prognoza_susjedi") != "1" // „samo satni lanac” šalje prazno
 	})
 	if err != nil {
-		redirectWith(w, r, "/prognoze/postavke#prikaz", "error", err.Error())
+		redirectWith(w, r, "/prognoze/postavke#prikaz", "error", "Način prikaza prognoze nije spremljen: "+err.Error()+".")
 		return
 	}
 	redirectWith(w, r, "/prognoze/postavke#prikaz", "success", "Način prikaza prognoze je spremljen.")

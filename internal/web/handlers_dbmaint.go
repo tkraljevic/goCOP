@@ -180,7 +180,7 @@ func (h *DBMaintHandler) HandlePohrana(w http.ResponseWriter, r *http.Request) {
 		o.SlikeOdmah = slikeOdmah
 	})
 	if err != nil {
-		redirectWith(w, r, natragNaPohranu(r), "error", "Rok čuvanja fotografija nije spremljen: "+err.Error())
+		redirectWith(w, r, natragNaPohranu(r), "error", "Rok čuvanja fotografija nije spremljen: "+err.Error()+".")
 		return
 	}
 	redirectWith(w, r, "/administracija/baza", "success", "Rok čuvanja fotografija je spremljen i vrijedi na svim računalima.")

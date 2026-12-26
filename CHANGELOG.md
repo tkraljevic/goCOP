@@ -47,6 +47,15 @@ pročitati.
   je i tada pisalo „Nema jače kiše”.
 - **Sažetak prognoze u Excelu.** Kad mađarska prognoza nije stigla, to i
   piše. Prije je pisalo da se slaže s našom.
+- **Mali protok.** Na stranici Prognoze, u Sažetku, na grafu, u arhivi letve,
+  u izvozu i u izvješću letve protok ispod 10 m³/s piše se s decimalama. Prije
+  je na maloj vodi pisalo 0. Izvezena datoteka vraćena bez izmjena ne mijenja
+  ništa, ni kad je izvezena starijom verzijom.
+- **Stacionaža objekta na dionici.** Upisana vrsta (npr. nkm) ostaje kakva je
+  upisana; prije je pri spremanju postala ona iz teksta stacionaže.
+- **Pohrana i opcije.** Prazan ili neispravan rok čuvanja fotografija se odbija;
+  prije je bez upozorenja postao 180 dana. Kad se opće postavke ne daju
+  pročitati, ništa se ne sprema.
 - **Izmjena očitanja.** Protok, kiša i temperatura ostaju točno kakvi su
   upisani; prije ih je izmjena, i samo napomene, zaokružila na jednu decimalu,
   pa je mali protok mogao postati 0. Drugi vodostaj, zapornica, stanje crpne

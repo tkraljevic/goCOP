@@ -332,7 +332,13 @@ func TestMaliProtokUExceluLetve(t *testing.T) {
 		}
 	}
 
-	// Očitanja: protok u ćeliji ostaje broj (ne tekst), zaokružen po ZaokruziProtok.
+	// Isto piše i izvješće u Wordu.
+	if tekst := dokumentXML(t, izH); !strings.Contains(tekst, "0,04 (") || !strings.Contains(tekst, "4,3 (") {
+		t.Error("izvješće u Wordu nema mali protok s decimalama")
+	}
+
+	// Očitanja: protok u ćeliji je broj točno kako je izmjeren, jer se s njim
+	// dalje računa; na dvije decimale ga samo prikazuje oblik ćelije.
 	izO := probnoIzvjesce(t)
 	izO.Dio = izvjesceOcitanja
 	cm := 50
@@ -368,9 +374,34 @@ func TestMaliProtokUExceluLetve(t *testing.T) {
 			sheet = string(b)
 		}
 	}
-	for _, want := range []string{"<v>0.04</v>", "<v>4.3</v>", "<v>1235</v>"} {
+	for _, want := range []string{"<v>0.043</v>", "<v>4.34</v>", "<v>1234.6</v>"} {
 		if !strings.Contains(sheet, want) {
 			t.Errorf("Excel očitanja nema brojčani protok %s", want)
+		}
+	}
+}
+
+// Prepisana izvezena vrijednost nije ispravak, a točnija od nje jest.
+func TestImaStvarnePromjene(t *testing.T) {
+	for _, p := range []struct {
+		staro, novo float64
+		dec         int
+		izvezeno    float64
+		ima, zeli   bool
+	}{
+		{0.346, 0.35, 2, 0.35, true, false},
+		{0.125, 0.12, 2, 0.12, true, false}, // u datoteci je zaokruženo na paran broj
+		{2.675, 2.67, 2, 2.67, true, false},
+		{0.03, 0.034, 2, 0.03, true, true}, // točniji broj od izvezenog
+		{0.346, 0.346, 2, 0, false, false},
+		{4.34, 4, 2, 4, true, false},   // stara datoteka s cijelim brojevima
+		{4.34, 4, 2, 4.34, true, true}, // namjerno upisan cijeli broj
+		{4.34, 4, 2, 0, false, true},
+		{676, 681, 0, 676, true, true},
+		{676.4, 676, 0, 676, true, false},
+	} {
+		if got := imaStvarnePromjene(p.staro, p.novo, p.dec, p.izvezeno, p.ima); got != p.zeli {
+			t.Errorf("%v → %v (izvezeno %v): %v, želi %v", p.staro, p.novo, p.izvezeno, got, p.zeli)
 		}
 	}
 }

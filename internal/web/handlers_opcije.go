@@ -65,7 +65,7 @@ func (h *AktiHandler) HandleOpcije(w http.ResponseWriter, r *http.Request) {
 		o.SimulacijaKljuca = r.FormValue("simulacija_kljuca") == "1"
 	})
 	if err != nil {
-		redirectWith(w, r, "/administracija/opcije", "error", err.Error())
+		redirectWith(w, r, "/administracija/opcije", "error", "Opcije nisu spremljene: "+err.Error()+".")
 		return
 	}
 	redirectWith(w, r, "/administracija/opcije", "success", "Opcije su spremljene i vrijede na svim računalima.")

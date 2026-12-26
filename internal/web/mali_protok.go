@@ -36,7 +36,7 @@ func brojProtokaCelija(v *float64, stil int) xlsxw.Celija {
 	return xlsxw.N(models.ZaokruziProtok(*v), stil)
 }
 
-// vrijednostSazetka piše vrijednost iz sažetka arhive u Excelu letve: protok
+// vrijednostSazetka piše vrijednost iz sažetka arhive u izvješću letve: protok
 // po pravilu protoka, a ostale veličine s jednom decimalom kao i dosad.
 func vrijednostSazetka(s models.SazetakVelicine, v float64) string {
 	if s.Velicina == "protok" {
@@ -70,7 +70,7 @@ func oznakaPrognozeVelicine(velicina string, dec int, q TockaPrognoze, jed strin
 // (< 10 m³/s) radi u decimalama da crta ne leži na dnu, a za veliki protok i
 // ostale veličine čuva cijele granice (os ne dobiva decimale).
 func graniceOsiVelicine(najn, najv float64, velicina string, prog *PrognozaNiza) (float64, float64, float64) {
-	if velicina != "protok" || najv-najn >= 10 {
+	if velicina != "protok" || najv >= 10 {
 		mn, mx, k := graniceOsi(najn, najv, jeGrafPrognozeVodostaja(velicina, prog))
 		return float64(mn), float64(mx), k
 	}
@@ -87,25 +87,21 @@ func graniceOsiVelicine(najn, najv float64, velicina string, prog *PrognozaNiza)
 	return dno, vrh, korak
 }
 
-func zaokruziDec(v float64, dec int) float64 {
-	if dec <= 0 {
-		return math.Round(v)
-	}
-	m := math.Pow(10, float64(dec))
-	return math.Round(v*m) / m
+// kakoJeIzvezeno je broj koji za tu vrijednost stoji u izvezenoj datoteci.
+func kakoJeIzvezeno(v float64, dec int) float64 {
+	x, _ := parseBroj(unos(v, dec))
+	return x
 }
 
-// imaStvarnePromjene provjerava razlikuju li se stara i nova vrijednost na
-// broju decimala veličine. Stara datoteka izvezena s cijelim brojevima ne
-// smije zaokruženom vrijednošću pregaziti točnu vrijednost iz arhive.
+// imaStvarnePromjene javlja mijenja li broj iz stupca „ispravak” vrijednost u
+// arhivi. Prepisana izvezena vrijednost nije ispravak: zaokružena je, pa bi
+// pregazila točnu. Protok se nekad izvozio kao cijeli broj, pa isto vrijedi i
+// za takav broj kad je baš on stajao u datoteci.
 func imaStvarnePromjene(staro, novo float64, dec int, izvezeno float64, imaIzvezeno bool) bool {
-	if zaokruziDec(staro, dec) == zaokruziDec(novo, dec) {
+	if novo == staro || novo == kakoJeIzvezeno(staro, dec) {
 		return false
 	}
-	if imaIzvezeno && dec > 0 && novo == izvezeno && math.Round(staro) == izvezeno {
-		return false
-	}
-	return true
+	return !imaIzvezeno || novo != izvezeno || izvezeno != kakoJeIzvezeno(staro, 0)
 }
 
 // stupacVrijednosti traži u zaglavlju CSV-a stupac izvezene vrijednosti.
