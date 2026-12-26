@@ -391,7 +391,7 @@ func (r *StationRepository) CreateStationOnSection(ctx context.Context, st *mode
 	if err := r.zabiljeziLetvuTx(ctx, tx, st.ID.String(), true, st.KotaNM); err != nil {
 		return err
 	}
-	if err := r.dodajLetvuNaDionicuTx(ctx, tx, sectionCode, st.ID.String()); err != nil {
+	if err := r.dodajLetvuNaDionicuTx(ctx, tx, sectionCode, st); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -458,7 +458,7 @@ func (r *StationRepository) upisiRedakLetveTx(ctx context.Context, tx *sql.Tx, s
 // dodajLetvuNaDionicuTx dodaje letvu među mjerodavne letve dionice istim putem
 // kojim to radi obrazac dionice: ažurira poddionice, obnavlja kazala i bilježi
 // novu verziju dionice u knjizi.
-func (r *StationRepository) dodajLetvuNaDionicuTx(ctx context.Context, tx *sql.Tx, sectionCode, stationID string) error {
+func (r *StationRepository) dodajLetvuNaDionicuTx(ctx context.Context, tx *sql.Tx, sectionCode string, st *models.Station) error {
 	if sectionCode == "" {
 		return nil
 	}
@@ -466,7 +466,7 @@ func (r *StationRepository) dodajLetvuNaDionicuTx(ctx context.Context, tx *sql.T
 	if err != nil {
 		return err
 	}
-	if err := dodajLetvuUPoddionicu(ctx, tx, &sec, stationID); err != nil {
+	if err := dodajLetvuUPoddionicu(ctx, tx, &sec, st); err != nil {
 		return err
 	}
 	sec.UpdatedAt = ""
@@ -491,10 +491,11 @@ func citajDionicuZaDodavanje(ctx context.Context, tx *sql.Tx, sectionCode string
 	return sec, nil
 }
 
-// dodajLetvuUPoddionicu dodaje letvu na kraj postojećih letava dionice tako da
-// postojeće letve ostanu istim redom. Čuva i zatečene veze iz kazala
-// section_stations ako ih zapis dionice još nije imao u poddionicama.
-func dodajLetvuUPoddionicu(ctx context.Context, tx *sql.Tx, sec *models.Section, stationID string) error {
+// dodajLetvuUPoddionicu dodaje letvu na kraj letava jedne poddionice
+// (poddionicaZaLetvu); postojeće letve ostaju istim redom. Čuva i zatečene
+// veze iz kazala section_stations ako ih zapis dionice još nije imao u
+// poddionicama.
+func dodajLetvuUPoddionicu(ctx context.Context, tx *sql.Tx, sec *models.Section, st *models.Station) error {
 	if len(sec.Parts) == 0 {
 		sec.Parts = []models.SectionPart{{
 			Seq:             1,
@@ -505,19 +506,38 @@ func dodajLetvuUPoddionicu(ctx context.Context, tx *sql.Tx, sec *models.Section,
 	if err := sacuvajVezeKazala(ctx, tx, sec); err != nil {
 		return err
 	}
-	if slices.Contains(sec.AllStationIDs(), stationID) {
+	if slices.Contains(sec.AllStationIDs(), st.ID.String()) {
 		return nil
 	}
-	cilj := zadnjaPoddionicaSLetvama(sec.Parts)
-	sec.Parts[cilj].StationIDs = append(sec.Parts[cilj].StationIDs, stationID)
+	cilj := poddionicaZaLetvu(sec.Parts, st.WatercourseCode)
+	sec.Parts[cilj].StationIDs = append(sec.Parts[cilj].StationIDs, st.ID.String())
 	return nil
 }
 
-func zadnjaPoddionicaSLetvama(parts []models.SectionPart) int {
-	for i := len(parts) - 1; i >= 0; i-- {
-		if len(parts[i].StationIDs) > 0 {
-			return i
+// poddionicaZaLetvu je poddionica kojoj se dodaje nova letva: dionica zna
+// imati više voda, svaku sa svojim letvama, pa letva ide uz svoju vodu. Od
+// više takvih poddionica uzima se zadnja koja već ima letvu. Kad vode letve
+// na dionici nema ili nije odabrana, gleda se cijela dionica.
+func poddionicaZaLetvu(parts []models.SectionPart, voda string) int {
+	prva, sLetvom := -1, -1
+	for i, p := range parts {
+		if voda != "" && p.WatercourseCode != voda {
+			continue
 		}
+		if prva < 0 {
+			prva = i
+		}
+		if len(p.StationIDs) > 0 {
+			sLetvom = i
+		}
+	}
+	switch {
+	case sLetvom >= 0:
+		return sLetvom
+	case prva >= 0:
+		return prva
+	case voda != "":
+		return poddionicaZaLetvu(parts, "")
 	}
 	return 0
 }

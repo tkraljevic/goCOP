@@ -430,7 +430,15 @@ func (h *StationsHandler) HandleCreateStationAPI(w http.ResponseWriter, r *http.
 		odbijNovuLetvu(w, r, err)
 		return
 	}
-	odgovorSpremiLetvu(w, r, "/stations/"+station.ID.String(), "Letva je upisana u registar.", upozorenjeRacuna, station)
+	odgovorSpremiLetvu(w, r, "/stations/"+station.ID.String(), porukaNoveLetve(station), upozorenjeRacuna, station)
+}
+
+// porukaNoveLetve kaže da je letva upisana i na koju je dionicu dodana
+func porukaNoveLetve(st models.Station) string {
+	if len(st.SectionCodes) == 0 {
+		return "Letva je upisana u registar."
+	}
+	return "Letva je upisana u registar i dodana na dionicu " + st.SectionCodes[0] + "."
 }
 
 // pripremiNovuLetvu veže vodotok iz registra i provjerava postoji li već letva

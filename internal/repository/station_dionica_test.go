@@ -271,3 +271,30 @@ func TestCreateStationOnSectionPonistenjeKodKvarova(t *testing.T) {
 		}
 	})
 }
+
+// Dionica s više voda ima mjerodavne letve uz svaku vodu, pa nova letva ide
+// uz svoju, a ne uz zadnju poddionicu.
+func TestNovaLetvaIdeUzSvojuVodu(t *testing.T) {
+	dio := func(voda string, letve ...string) models.SectionPart {
+		return models.SectionPart{WatercourseCode: voda, StationIDs: letve}
+	}
+	for ime, c := range map[string]struct {
+		dijelovi []models.SectionPart
+		voda     string
+		zelim    int
+	}{
+		"prva od dviju voda":          {[]models.SectionPart{dio("rijeka-a", "1"), dio("kanal-b", "2")}, "rijeka-a", 0},
+		"njezina voda još bez letve":  {[]models.SectionPart{dio("rijeka-a", "1"), dio("kanal-b"), dio("kanal-c", "3")}, "kanal-b", 1},
+		"ista voda na dva dijela":     {[]models.SectionPart{dio("rijeka-a", "1"), dio("rijeka-a", "2"), dio("rijeka-a")}, "rijeka-a", 1},
+		"vode letve na dionici nema":  {[]models.SectionPart{dio("rijeka-a", "1"), dio("kanal-b", "2"), dio("kanal-c")}, "potok-d", 1},
+		"voda nije odabrana":          {[]models.SectionPart{dio("rijeka-a", "1"), dio("kanal-b")}, "", 0},
+		"dionica bez ijedne letve":    {[]models.SectionPart{dio("rijeka-a"), dio("kanal-b")}, "", 0},
+		"bez dijelova nema ni izbora": {nil, "rijeka-a", 0},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			if got := poddionicaZaLetvu(c.dijelovi, c.voda); got != c.zelim {
+				t.Errorf("poddionica %d, želim %d", got, c.zelim)
+			}
+		})
+	}
+}
