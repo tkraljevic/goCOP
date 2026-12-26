@@ -991,16 +991,10 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		"db": *dbPath, "arhiva": arhivaPut, "skenovi": skenovi, "podaci": z.podaci, "pakete": z.paketi})
 	server.SetPostavkeCvora(postavkeCvora)
 	javiMapeArhive(postavkeCvora, z.podaci, z.paketi, log.Printf)
-	if arhiva, err := repository.OpenArhiva(arhivaPut); err != nil {
-		log.Printf("Arhiva vodostaja %s: %v", arhivaPut, err)
-	} else if arhiva == nil {
-		server.SetArhivaPut(arhivaPut)
-		log.Printf("Arhiva vodostaja nije pronađena (%s) — letve rade bez povijesti; paket se može učitati", arhivaPut)
-	} else {
+	server.SetArhivaPut(arhivaPut)
+	if arhiva := otvoriArhivuNaPokretanju(arhivaPut, log.Printf); arhiva != nil {
 		defer arhiva.Close()
 		server.SetArhiva(arhiva)
-		server.SetArhivaPut(arhivaPut)
-		log.Printf("Arhiva vodostaja: %s", arhivaPut)
 	}
 	mjerilo.korak("postavke poslužitelja i arhiva vodostaja")
 	// javna očitanja obrisana iz baze jer ih drži arhiva čitaju se iz arhive
@@ -1338,4 +1332,21 @@ func zabiljeziPotpisStanja(n int, err error) {
 	case n > 0:
 		log.Printf("razmjena: potpisano %d potvrda stanja prava ključem mreže", n)
 	}
+}
+
+// otvoriArhivuNaPokretanju otvara arhivu pri pokretanju programa. „Nije
+// pronađena” bilježi se samo kad datoteke nema; oštećena ili zauzeta arhiva
+// ide u dnevnik s razlogom, a program se svejedno pokreće.
+func otvoriArhivuNaPokretanju(arhivaPut string, logf func(string, ...any)) *repository.ArhivaRepository {
+	arhiva, err := repository.OpenArhiva(arhivaPut)
+	if err != nil {
+		logf("Arhiva vodostaja ne da se otvoriti (%s): %v", arhivaPut, err)
+		return nil
+	}
+	if arhiva == nil {
+		logf("Arhiva vodostaja nije pronađena (%s) — letve rade bez povijesti; paket se može učitati", arhivaPut)
+		return nil
+	}
+	logf("Arhiva vodostaja: %s", arhivaPut)
+	return arhiva
 }

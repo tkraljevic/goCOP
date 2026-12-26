@@ -151,8 +151,8 @@ func TestOpenArhivaBezDatotekeIBezNizova(t *testing.T) {
 	_, err = db.Exec(`CREATE TABLE nesto (x INTEGER)`)
 	nuzno(t, err)
 	db.Close()
-	if r, err := OpenArhiva(put); err != nil || r != nil {
-		t.Errorf("arhiva bez nizova: %v, %v", r, err)
+	if r, err := OpenArhiva(put); err == nil || r != nil {
+		t.Errorf("arhiva bez nizova mora vratiti grešku: %v, %v", r, err)
 	}
 	if _, err := os.Stat(put); err != nil {
 		t.Errorf("datoteka je nestala: %v", err)

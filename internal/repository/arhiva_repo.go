@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -91,35 +92,65 @@ func (r *ArhivaRepository) otisakArhive() otisakDatoteke {
 	return o
 }
 
-// OpenArhiva otvara arhivu za čitanje. Vraća nil bez greške kad datoteke nema.
+// OpenArhiva otvara arhivu za čitanje. Vraća nil bez greške samo kad datoteke
+// nema; oštećena, zauzeta ili nečitljiva datoteka vraća grešku, a datoteku ne
+// dira.
 func OpenArhiva(path string) (*ArhivaRepository, error) {
+	ima, err := postojiArhiva(path)
+	if err != nil || !ima {
+		return nil, err
+	}
 	db, err := sql.Open("sqlite", gocopdb.SamoZaCitanje(path)+"&_pragma=busy_timeout(3000)")
 	if err != nil {
 		return nil, err
 	}
-	if err := db.Ping(); err != nil {
+	if err := provjeriBazuArhive(db, path); err != nil {
 		db.Close()
-		return nil, nil
-	}
-	var n int
-	if err := db.QueryRow(`SELECT count(*) FROM nizovi`).Scan(&n); err != nil {
-		db.Close()
-		return nil, nil
+		return nil, err
 	}
 	// Arhiva se otvara samo za čitanje, pa se ovdje ne može dopuniti. Starije
 	// arhive nemaju napomenu uz niz; čitanje mora raditi i s njima, jer čvor
 	// koji je preuzeo staro izdanje ne smije ostati bez povijesti.
 	r := &ArhivaRepository{db: db, put: path}
+	r.procitajStupceArhive()
+	return r, nil
+}
+
+func postojiArhiva(path string) (bool, error) {
+	fi, err := os.Stat(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, fmt.Errorf("arhiva %s: %w", path, err)
+	}
+	if fi.IsDir() {
+		return false, fmt.Errorf("arhiva %s je mapa, a ne datoteka", path)
+	}
+	return true, nil
+}
+
+func provjeriBazuArhive(db *sql.DB, path string) error {
+	if err := db.Ping(); err != nil {
+		return fmt.Errorf("otvaranje arhive %s: %w", path, err)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM nizovi`).Scan(&n); err != nil {
+		return fmt.Errorf("čitanje arhive %s: %w", path, err)
+	}
+	return nil
+}
+
+func (r *ArhivaRepository) procitajStupceArhive() {
 	var ima int
-	if err := db.QueryRow(
+	if err := r.db.QueryRow(
 		`SELECT count(*) FROM pragma_table_info('nizovi') WHERE name = 'napomena'`).Scan(&ima); err == nil {
 		r.imaNapomenu = ima > 0
 	}
-	if err := db.QueryRow(
+	if err := r.db.QueryRow(
 		`SELECT count(*) FROM pragma_table_info('profili') WHERE name = 'crtaj'`).Scan(&ima); err == nil {
 		r.imaCrtaj = ima > 0
 	}
-	return r, nil
 }
 
 func (r *ArhivaRepository) Close() error {

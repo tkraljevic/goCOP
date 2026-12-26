@@ -2457,8 +2457,21 @@ func (s *Server) UgradiPaket(sadrzaj *arhiva.Sadrzaj) error {
 	if err := db.Close(); err != nil {
 		return err
 	}
+	return s.ponovoOtvoriArhivu()
+}
+
+// ponovoOtvoriArhivu otvara arhivu iznova i zamjenjuje čitača. Kad ponovno
+// otvaranje ne uspije, dotadašnja otvorena arhiva ostaje u radu, a razlog ide
+// u dnevnik programa.
+func (s *Server) ponovoOtvoriArhivu() error {
 	novo, err := repository.OpenArhiva(s.arhivaPut)
 	if err != nil {
+		log.Printf("Arhiva vodostaja nije ponovno otvorena (%s), ostaje dosadašnja: %v", s.arhivaPut, err)
+		return err
+	}
+	if novo == nil {
+		err := fmt.Errorf("arhiva %s nije pronađena nakon upisa", s.arhivaPut)
+		log.Printf("Arhiva vodostaja nije ponovno otvorena (%s), ostaje dosadašnja: %v", s.arhivaPut, err)
 		return err
 	}
 	s.zamijeniArhivu(novo)
@@ -2490,12 +2503,7 @@ func (s *Server) PostaviIzvor(i arhiva.Izvor) ([]string, error) {
 	if len(letve) == 0 {
 		return nil, nil
 	}
-	novo, err := repository.OpenArhiva(s.arhivaPut)
-	if err != nil {
-		return letve, err
-	}
-	s.zamijeniArhivu(novo)
-	return letve, nil
+	return letve, s.ponovoOtvoriArhivu()
 }
 
 // IzgradiLetvu gradi jednu letvu iz stabla s datotekama. Tijek se piše u
@@ -2518,12 +2526,7 @@ func (s *Server) IzgradiLetvu(letva string, zapisi io.Writer) (arhiva.Izvjestaj,
 		return iz, err
 	}
 	fmt.Fprintf(zapisi, "\nnizova %d, očitanja %d, spojenih vrijednosti %d\n", iz.Nizova, iz.Ocitanja, iz.Spojenih)
-	novo, err := repository.OpenArhiva(s.arhivaPut)
-	if err != nil {
-		return iz, err
-	}
-	s.zamijeniArhivu(novo)
-	return iz, nil
+	return iz, s.ponovoOtvoriArhivu()
 }
 
 // potpisnikPaketa javlja tko je potpisao paket letve; bez razmjene računalo
@@ -2559,10 +2562,7 @@ func (s *Server) urediArhivu(izmjena func(db *sql.DB) (int, error)) (int, error)
 	if err != nil {
 		return 0, err
 	}
-	if novo, err := repository.OpenArhiva(s.arhivaPut); err == nil {
-		s.zamijeniArhivu(novo)
-	}
-	return n, nil
+	return n, s.ponovoOtvoriArhivu()
 }
 
 // MakniSnimku briše snimku korita koja je ostala u arhivi iako joj datoteke u
