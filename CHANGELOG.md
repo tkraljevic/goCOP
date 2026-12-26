@@ -10,6 +10,9 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
   isključeni su kad se Karta otvori. Uključiš ih prekidačem „Ostali objekti” u
   ploči Slojevi. Kad takav objekt otvoriš s popisa „Ucrtano” ili ga upravo
   ucrtaš, sloj se uključi sam.
+- **Pojmovnik u Pomoći.** Vodostaj, kota nule letve, visinski sustavi TRST i
+  HVRS71, HQ krivulja i stadij obrane opisani su točnije. Uz stadije sad piše i
+  tko koji proglašava.
 
 ## 0.0.96-alfa — 26. 12. 2026.
 

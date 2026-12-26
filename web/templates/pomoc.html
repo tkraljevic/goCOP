@@ -6379,23 +6379,40 @@
   <h2>{{icon "book-open"}} Pojmovnik</h2>
   <div class="reg-card pomoc-tekst">
     <dl class="pomoc-pojmovi">
-      <dt>Letva</dt><dd>Mjesto na kojem se mjeri vodostaj. U propisima se zove vodomjerna postaja.</dd>
-      <dt>Vodostaj</dt><dd>Visina vode na letvi, u centimetrima od nule letve. Nula letve nije
-        razina mora: svaka letva ima svoju nulu, pa se vodostaji dviju letava ne uspoređuju
-        izravno. Kad je voda ispod nule letve, vodostaj je negativan. Visinu vode prema moru daje
-        kota vode.</dd>
-      <dt>Kota nule</dt><dd>Apsolutna visina na kojoj letva počinje mjeriti. Vodostaj + kota
-        nule = kota vode.</dd>
-      <dt>TRST i HVRS71</dt><dd>Dva visinska sustava. Isto mjesto ima u njima različitu kotu, pa
-        se uvijek piše u kojem je sustavu brojka.</dd>
-      <dt>HQ krivulja</dt><dd>Veza vodostaja i protoka za tu letvu. Postavlja je DHMZ, a program
-        je prepisuje iz HIS-2000 i ne mijenja. Sastoji se od <em>odsječaka</em>: dok voda teče
-        glavnim koritom odnos nije isti kao kad se razlije u širi profil, pa svaki odsječak
-        vrijedi u svom rasponu vodostaja. Izvan tog raspona protok se ne računa — DHMZ ga
-        objavljuje s razlogom. Krivulja se postavlja iznova, najčešće svake godine.</dd>
-      <dt>Stadiji obrane</dt><dd>Pripremno stanje, redovna obrana, izvanredna obrana,
-        izvanredno stanje. Obranu proglašava rukovoditelj obrane; prijelaz praga je povod, ne
-        odluka.</dd>
+      <dt>Letva</dt><dd>Mjesto na kojem se mjeri vodostaj. Misli se na vodomjernu postaju.</dd>
+      <dt>Vodostaj</dt><dd>Vertikalna udaljenost vodene površine od zadane lokalne referentne
+        točke, nule vodokazne letve, izražena u centimetrima. Kad razina vode padne ispod nule
+        letve, vodostaj je negativan. Svaka postaja ima svoju nulu, pa se vodostaji dviju postaja
+        ne mogu izravno uspoređivati. Razina vode izražena u odnosu na razinu mora zove se
+        <strong>kota vode</strong>.</dd>
+      <dt>Kota nule letve (nula vodokaza)</dt><dd>Nadmorska visina početne točke vodokazne letve,
+        oznake „0”, izražena u metrima nad morem (m n. m.). Služi kao lokalna referentna razina na
+        mjernoj postaji. S njom se očitani vodostaj preračunava u apsolutnu visinu vodene
+        površine, odnosno u kotu vode.</dd>
+      <dt>TRST</dt><dd>Stariji visinski sustav, prema razini mora u Trstu iz 1875. Na njemu se još
+        uvijek temelje mnogi povijesni podaci i starije kote nula vodokaza.</dd>
+      <dt>HVRS71</dt><dd>Važeći službeni visinski sustav Republike Hrvatske, temeljen na pet
+        jadranskih mareografa. Kote u TRST-u i HVRS71 nisu jednake i ne smiju se miješati bez
+        preračuna.</dd>
+      <dt>HQ krivulja (H-Q krivulja, krivulja protoka ili konsumpcijska krivulja)</dt><dd>Grafički ili matematički
+        prikaz ovisnosti između vodostaja (<em>H</em>, u cm) i protoka vode (<em>Q</em>, u m³/s) na
+        određenom riječnom profilu, odnosno mjernoj postaji. Izrađuje se iz niza izravnih
+        hidrometrijskih mjerenja protoka pri različitim vodostajima. S njom se iz vodostaja koji se
+        stalno mjeri izračuna trenutačni protok, bez stalnih mjerenja na terenu.
+        Krivulje najčešće postavlja DHMZ, obično svake godine iznova, a program ih preuzima i ne
+        mijenja. Krivulja može imati više <em>odsječaka</em>, a svaki vrijedi u svom rasponu
+        vodostaja.</dd>
+      <dt>Stadij obrane od poplava</dt><dd>Propisana razina pripravnosti i djelovanja vodopravnih
+        službi i sustava civilne zaštite (stupanj mjera obrane od poplava). Po Državnom planu obrane
+        od poplava uspostavlja se kad vodostaj na mjerodavnom vodomjeru dosegne unaprijed utvrđenu
+        vrijednost ili kad nastanu drugi rizični uvjeti, npr. pojava leda ili oštećenje nasipa.
+        Stadija su četiri: <strong>pripremno stanje</strong>, <strong>redovna obrana</strong>,
+        <strong>izvanredna obrana</strong> i <strong>izvanredno stanje</strong>.</dd>
+      <dt>Tko proglašava stadij</dt><dd>Pripremno stanje i redovnu obranu proglašava rukovoditelj
+        obrane branjenog područja. Izvanrednu obranu i izvanredno stanje proglašava rukovoditelj
+        obrane sektora. U hitnim slučajevima izvanredno stanje može proglasiti i rukovoditelj
+        područja. Program pokaže da je prag dosegnut, ali obranu ne proglašava sam. Vidi
+        <a href="#dionica-obrana">Proglašavanje obrane</a>.</dd>
       <dt>Preventivna i aktivna obrana</dt><dd>Bez otvorenog dnevnika COP-a sektor je u
         preventivnoj obrani. Otvaranjem dnevnika počinje aktivna obrana u kojoj se vode
         dežurstva, proglašavaju stadiji i izrađuju izvješća. Dionica na kojoj nije proglašen
