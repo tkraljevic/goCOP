@@ -453,7 +453,7 @@ function pokreni() {
     prvo.f.posalji();
     const uzProgramsko = window.history.state;
     jednako("zna se je li vrijeme upisao program ili osoba", [programsko(naPovratku("pero", uzProgramsko, "druga", "120", "10:05")), programsko(naPovratku("pero", natrag, "druga", "120", "10:05"))], [true, false]);
-    jednako("prepravljeno ostaje", stoji(naPovratku("pero", natrag, "druga", "125", "10:05")), ["prva", "125", "10:00"]);
+    jednako("zastarjelo iz preglednika dobije zadnje poslano", stoji(naPovratku("pero", natrag, "druga", "125", "10:05")), ["prva", "120", "10:00"]);
     jednako("obrazac s izbornika je nov", stoji(naPovratku("pero", null, "druga", "", "10:05")), ["druga", "", "10:05"]);
     jednako("druga osoba ima svoj", stoji(naPovratku("ana", natrag, "druga", "", "10:05")), ["druga", "", "10:05"]);
     jednako("potrošena oznaka ostaje potrošena", stoji(naPovratku("pero", natrag, "druga", "120", "10:05", { "data-potroseno": "prva" }))[0], "druga");
@@ -472,6 +472,7 @@ function pokreni() {
     mijenjan.f.upisi(mijenjan.p.razina, "125");
     mijenjan.f.upisi(mijenjan.p.razina, "126");
     jednako("promjena se javi jednom", vraceno.map((v) => v[0]), ["upisano-vraceno", "poslano-promijenjeno"]);
+    jednako("prepravljeno bez novog slanja ostaje", stoji(naPovratku("pero", window.history.state, "treca", "126", "10:09")), ["prva", "126", "10:09"]);
     jednako("ispražnjeno ostaje prazno, a oznaka se vrati", stoji(naPovratku("pero", window.history.state, "treca", "", "10:09")), ["prva", "", "10:09"]);
     const prozorski = ocitanje("druga", "", "10:05"), vrh = otvori(novo, "pero", [prozorski.f]);
     prozorski.p.razina.value = "130";
