@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"gocop/internal/db"
 	"gocop/internal/ledger"
@@ -90,5 +91,42 @@ func TestListPosiljke(t *testing.T) {
 	}
 	if _, err := repo.ListPosiljke(ctx, FiltarPosiljki{}); err == nil {
 		t.Error("zatvorena baza")
+	}
+}
+
+// ListPosiljke uz NaDan vraća samo pošiljke poslane najkasnije tog dana (u
+// našem vremenu) koje do tada nisu u cijelosti zaprimljene ni zatvorene.
+func TestListPosiljkeNaDan(t *testing.T) {
+	ctx := context.Background()
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "gocop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	repo := NewMtsRepository(baza, ledger.New(baza, "test"))
+	for _, sk := range []*models.Skladiste{{ID: "osijek", Sektor: "B", Naziv: "Osijek", Aktivno: true}, {ID: "sava", Sektor: "D", Naziv: "Sava", Aktivno: true}} {
+		if err := repo.SaveSkladiste(ctx, sk); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d30 := time.Date(2025, 12, 30, 10, 0, 0, 0, models.Zagreb)
+	d31 := time.Date(2025, 12, 31, 10, 0, 0, 0, models.Zagreb)
+	d02 := time.Date(2026, 1, 2, 10, 0, 0, 0, models.Zagreb)
+	if err := repo.SavePromet(ctx, []models.Promet{
+		{Datum: d30, VrstaID: "lopata", Vrsta: models.PrometPrijenos, Sektor: "B", SkladisteID: "osijek", PremaSkladisteID: "sava", Kolicina: -10, VezaID: "v1"},
+		{Datum: d02, VrstaID: "lopata", Vrsta: models.PrometPrijenos, Sektor: "D", SkladisteID: "sava", Kolicina: 10, VezaID: "v1"},
+		{Datum: d30, VrstaID: "lopata", Vrsta: models.PrometPrijenos, Sektor: "B", SkladisteID: "osijek", PremaSkladisteID: "sava", Kolicina: -4, VezaID: "v2"},
+		{Datum: d31, VrstaID: "lopata", Vrsta: models.PrometPrijenos, Sektor: "D", SkladisteID: "sava", Kolicina: 4, VezaID: "v2"},
+		{Datum: d02, VrstaID: "lopata", Vrsta: models.PrometPrijenos, Sektor: "B", SkladisteID: "osijek", PremaSkladisteID: "sava", Kolicina: -7, VezaID: "v3"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// UTC 30.12. 23:30 je 31.12. 00:30 u Zagrebu
+	danUTC := time.Date(2025, 12, 30, 23, 30, 0, 0, time.UTC)
+	for _, sektor := range []string{"B", "D"} {
+		p, err := repo.ListPosiljke(ctx, FiltarPosiljki{Sektor: sektor, NaDan: &danUTC})
+		if err != nil || len(p) != 1 || p[0].Slanje.VezaID != "v1" || p[0].NaPutu() != 10 {
+			t.Errorf("sektor %s na 31.12.: %+v %v", sektor, p, err)
+		}
 	}
 }

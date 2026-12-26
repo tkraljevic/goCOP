@@ -40,6 +40,13 @@ func (s *MtsService) NaPutu(ctx context.Context, f repository.FiltarPosiljki) ([
 	return s.repo.ListPosiljke(ctx, f)
 }
 
+// NaPutuNaDan vraća robu koja je na zadani dan (u našem vremenu) bila na putu:
+// poslana najkasnije tog dana, a zaprimljena poslije ili još nezaprimljena.
+func (s *MtsService) NaPutuNaDan(ctx context.Context, sektor string, dan time.Time) ([]models.Posiljka, error) {
+	d := pocetakDana(dan)
+	return s.repo.ListPosiljke(ctx, repository.FiltarPosiljki{Sektor: sektor, NaDan: &d})
+}
+
 // Viskovi vraća pošiljke kojima je zaprimljeno više nego što je poslano,
 // najstariju prvu. Program ih samo pokaže, a višak ispravlja odredište.
 func (s *MtsService) Viskovi(ctx context.Context, f repository.FiltarPosiljki) ([]models.Posiljka, error) {
