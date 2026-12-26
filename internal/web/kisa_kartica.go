@@ -200,12 +200,22 @@ func (k KisaNaslovne) ImaOcekivano() bool {
 	return false
 }
 
+func imaOcekivanoURetcima(retci []RedakJaceKise, najvise int) bool {
+	return slices.ContainsFunc(retci[:min(len(retci), najvise)], func(r RedakJaceKise) bool {
+		return slices.ContainsFunc(r.Dijelovi, func(d DioTrake) bool { return d.Ocekivano })
+	})
+}
+
 // ImaOcekivanoNaTraci kaže pokazuje li koja traka očekivanu kišu, da je ključ
 // ispod redaka ne objašnjava kad je nema; gleda samo retke koje kartica crta
 func (k KisaNaslovne) ImaOcekivanoNaTraci() bool {
-	return slices.ContainsFunc(k.Retci[:min(len(k.Retci), NajviseRedaka)], func(r RedakJaceKise) bool {
-		return slices.ContainsFunc(r.Dijelovi, func(d DioTrake) bool { return d.Ocekivano })
-	})
+	return imaOcekivanoURetcima(k.Retci, NajviseRedaka)
+}
+
+// ImaOcekivanoNaTraciMobitel kaže pokazuje li koja od traka vidljivih na
+// mobitelu (prva NajviseRedakaMobitel retka) očekivanu kišu
+func (k KisaNaslovne) ImaOcekivanoNaTraciMobitel() bool {
+	return imaOcekivanoURetcima(k.Retci, NajviseRedakaMobitel)
 }
 
 // imeSliva: naziv iz registra, a bez njega oznaka
