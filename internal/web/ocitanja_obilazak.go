@@ -48,7 +48,8 @@ type RedakObilaska struct {
 // slozObilazak slaže obilazak iz mojih letava redom obilaska; bez mojih
 // letava nema ni obilaska. „Upiši” i „Nastavi obilazak” vode samo na letve
 // na koje osoba smije upisati. Letve za koje se ne zna jesu li danas
-// očitane ne broje se ni kao obavljene ni kao neobavljene.
+// očitane ne broje se ni kao obavljene ni kao neobavljene, ali na njih se i
+// dalje može upisati.
 func slozObilazak(letve []models.GaugeSummary, povratak string, sad time.Time, smije func(models.GaugeSummary) bool) *Obilazak {
 	if len(letve) == 0 {
 		return nil
@@ -69,7 +70,7 @@ func slozObilazak(letve []models.GaugeSummary, povratak string, sad time.Time, s
 
 func redakObilaska(g models.GaugeSummary, povratak string, sad time.Time, smije func(models.GaugeSummary) bool) RedakObilaska {
 	r := RedakObilaska{G: g, Nepoznato: g.DanasNepoznato}
-	if !g.DanasNepoznato && smije(g) {
+	if smije(g) {
 		r.UpisURL = g.NewURL + "&back=" + url.QueryEscape(povratak)
 	}
 	if t := g.UsualTime(); t != "" {

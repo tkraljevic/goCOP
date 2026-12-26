@@ -50,9 +50,9 @@ type ObrazacUvjeta struct {
 	ImaPrije PoljaLista
 }
 
-// SukobPolja bilježi da je druga osoba u međuvremenu promijenila isto polje
-// lista. Bilo je ono što je ondje pisalo; Zadrzano znači da je to i ostalo
-// (ispražnjeno polje Vodostaji ne briše broj koji je upisala druga osoba).
+// SukobPolja bilježi da je isto polje lista promijenjeno otkad je obrazac
+// otvoren. Bilo je ono što je ondje pisalo; Zadrzano znači da je to i ostalo
+// (ispražnjeno polje Vodostaji ne briše broj upisan u međuvremenu).
 type SukobPolja struct {
 	Polje    string
 	Bilo     string
@@ -60,9 +60,9 @@ type SukobPolja struct {
 }
 
 // SpremiUvjeteLista sprema samo polja obrasca koja je osoba dirala. Kad je
-// isto polje u međuvremenu promijenila druga osoba, sprema se novi unos i
-// vraća se popis takvih polja s onim što je ondje pisalo; ispražnjeno polje
-// Vodostaji ne briše broj koji je u međuvremenu upisala druga osoba.
+// isto polje u međuvremenu promijenjeno, sprema se novi unos i vraća se popis
+// takvih polja s onim što je ondje pisalo; ispražnjeno polje Vodostaji ne
+// briše broj koji je u međuvremenu upisan.
 func (s *JournalService) SpremiUvjeteLista(ctx context.Context, perms *models.UserPermissions, o models.Opseg, j *models.Journal,
 	ob ObrazacUvjeta) (*models.JournalSheet, []SukobPolja, error) {
 	if err := bezListova(j); err != nil {

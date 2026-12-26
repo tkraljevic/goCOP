@@ -118,6 +118,19 @@ pročitati.
   odgovor nije stigao.
 - **Popis računala.** U Stanju razmjene vidi se i računalo primljeno na daljinu.
   Ponovno uparivanje ne briše naziv koji je računalo već imalo.
+- **List dnevnika.** „Spremi uvjete” mijenja samo ono što je u tom obrascu
+  promijenjeno, pa ostaje i ono što je netko drugi u međuvremenu upisao. Kad je
+  promijenjeno isto polje, poruka kaže što je prije pisalo.
+- **Crpne stanice i ustave u Očitanjima.** Kad je zadnje očitanje nepouzdano,
+  popis pokaže zadnji pouzdani vodostaj i kad je izmjeren.
+- **Obilazak letava.** Kad se ne zna je li letva danas očitana, to uz nju i
+  piše, a upisati se i dalje može. Kad se letva trenutačno ne da pročitati,
+  program više ne kaže da ne postoji.
+- **Prevelika datoteka.** Čim je odabereš, piše kolika smije biti. Prije se pri
+  slanju otvorila prazna stranica.
+- **„Natrag” poslije slanja.** I kad se na poslani obrazac vratiš više puta,
+  pokaže ono što je zadnje poslano. Prije je vratio starije vrijeme, a polje
+  „Očitao” ostalo je prazno.
 - **Povijest izmjena.** Tako se sad u cijelom programu i Pomoći zove ono što je
   prije bilo „knjiga verzija”, a gumb za sažimanje zove se „Sažmi povijest”.
 

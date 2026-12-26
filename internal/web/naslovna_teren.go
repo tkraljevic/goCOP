@@ -445,14 +445,15 @@ func ocitanjaPodrucja(a *models.Area) string {
 	return fmt.Sprintf("/readings?area=%d", a.ID)
 }
 
-// karticaMojihLetava: očitana letva s vodostajem i vremenom, neočitana s
-// gumbom „Upiši” koji se vraća na Naslovnu
+// karticaMojihLetava: očitana letva s vodostajem i vremenom, ostale s gumbom
+// „Upiši” koji se vraća na Naslovnu, i kad se ne zna je li danas očitana
 func karticaMojihLetava(letve []models.GaugeSummary, sad time.Time) KarticaNaslovne {
 	k := glavaKartice(kMojeLetve)
 	for _, g := range letve {
-		r := RedakKartice{Ikona: "ruler", Glavno: g.Name, URL: g.URL}
+		r := RedakKartice{Ikona: "ruler", Glavno: g.Name, URL: g.URL, Gumb: &GumbNaslovne{Tekst: "Upiši", URL: g.NewURL + "&back=/"}}
 		switch {
 		case g.Danas != nil:
+			r.Gumb = nil
 			r.Sporedno = "upisano " + kadNaslovne(g.Danas.MeasuredAt, sad)
 			if o := strings.TrimSpace(g.Danas.Observer); o != "" {
 				r.Sporedno += " · " + o
@@ -461,7 +462,7 @@ func karticaMojihLetava(letve []models.GaugeSummary, sad time.Time) KarticaNaslo
 		case g.DanasNepoznato:
 			r.Sporedno = "ne zna se je li danas očitana"
 		default:
-			r.Sporedno, r.Gumb = "danas još nije očitana", &GumbNaslovne{Tekst: "Upiši", URL: g.NewURL + "&back=/"}
+			r.Sporedno = "danas još nije očitana"
 		}
 		k.Redovi = append(k.Redovi, r)
 	}

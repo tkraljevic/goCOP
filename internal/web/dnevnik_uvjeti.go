@@ -75,9 +75,12 @@ func vodostajiIzObrasca(r *http.Request, naListu string, ob *service.ObrazacUvje
 	}
 }
 
-// porukaSpremanjaUvjeta slaže poruku nakon spremanja uvjeta; kad je druga
-// osoba u međuvremenu promijenila isto polje, navodi koje je polje i što je
-// ondje pisalo.
+// najviseSukobaZnakova: poruka o listu ide kroz adresu, pa se dug tekst krati
+const najviseSukobaZnakova = 300
+
+// porukaSpremanjaUvjeta slaže poruku nakon spremanja uvjeta; kad je isto polje
+// u međuvremenu promijenjeno, navodi koje je i što je ondje pisalo. Ne kaže
+// tko: nakon „Natrag” to može biti i ista osoba.
 func porukaSpremanjaUvjeta(sukobi []service.SukobPolja) string {
 	if len(sukobi) == 0 {
 		return "Uvjeti na listu su spremljeni."
@@ -93,17 +96,17 @@ func porukaSpremanjaUvjeta(sukobi []service.SukobPolja) string {
 	}
 	poruka := "Uvjeti na listu su spremljeni."
 	if len(promijenjeno) > 0 {
-		poruka += " U međuvremenu je druga osoba promijenila: " + strings.Join(promijenjeno, "; ") + "."
+		poruka += " U međuvremenu je bilo promijenjeno i: " + strings.Join(promijenjeno, "; ") + "."
 	}
 	if zadrzaniVodostaji != "" {
-		poruka += " Polje Vodostaji nije ispražnjeno jer je druga osoba u međuvremenu upisala „" + zadrzaniVodostaji + "”."
+		poruka += " Polje Vodostaji nije ispražnjeno jer je ondje u međuvremenu upisano „" + skrati(zadrzaniVodostaji, najviseSukobaZnakova) + "”."
 	}
 	return poruka
 }
 
 func opisSukobaPolja(s service.SukobPolja) string {
 	if s.Bilo == "" {
-		return s.Polje + " (u međuvremenu bilo ispražnjeno)"
+		return s.Polje + " (bilo je prazno)"
 	}
-	return s.Polje + " (ondje je pisalo: „" + s.Bilo + "”)"
+	return s.Polje + " (pisalo je „" + skrati(s.Bilo, najviseSukobaZnakova) + "”)"
 }

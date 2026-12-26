@@ -98,9 +98,9 @@ func TestUvjetiListaDvaKorisnikaIstoPolje(t *testing.T) {
 	prva.Set("water_levels", "")
 	m := porukaLista(t, p.posalji(t, p.put+"/uvjeti", prva), "success")
 	for _, dio := range []string{
-		"Ekipa / gradilište (u međuvremenu bilo ispražnjeno)",
-		"Struktura osoblja (ondje je pisalo: „STROJAR: 4”)",
-		"Polje Vodostaji nije ispražnjeno jer je druga osoba u međuvremenu upisala „Primjerovo: 305 cm”.",
+		"U međuvremenu je bilo promijenjeno i: Ekipa / gradilište (bilo je prazno)",
+		"Struktura osoblja (pisalo je „STROJAR: 4”)",
+		"Polje Vodostaji nije ispražnjeno jer je ondje u međuvremenu upisano „Primjerovo: 305 cm”.",
 	} {
 		if !strings.Contains(m, dio) {
 			t.Errorf("poruka ne sadrži %q: %q", dio, m)

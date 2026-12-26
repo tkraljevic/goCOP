@@ -94,7 +94,8 @@ func TestGaugeIHanldeCreateGreskaCitanja(t *testing.T) {
 
 // Kad se za dio letava ne zna jesu li danas očitane, obilazak i kartice
 // Naslovne pokazuju poruku iznad popisa, uz letvu piše da se ne zna i letva
-// se ne broji ni kao obavljena ni kao neobavljena.
+// se ne broji ni kao obavljena ni kao neobavljena. „Upiši” ostaje: dojavljeni
+// vodostaj uvijek se može upisati.
 func TestObilazakIKarticeSaNepoznatimDanas(t *testing.T) {
 	sad := time.Date(2026, 6, 15, 10, 0, 0, 0, models.Zagreb)
 	cm := 120
@@ -108,7 +109,7 @@ func TestObilazakIKarticeSaNepoznatimDanas(t *testing.T) {
 	if ob.Ocitano != 1 || ob.Poznato != 2 || ob.Nepoznato != 1 || ob.Postotak != 50 {
 		t.Errorf("brojevi obilaska: %+v", ob)
 	}
-	if ob.NastaviIme != "Neočitana" || ob.Letve[1].UpisURL != "" || !ob.Letve[1].Nepoznato || ob.Neprocitano == "" {
+	if ob.NastaviIme != "Neočitana" || ob.Letve[1].UpisURL != "/readings/new?station=2&back=%2Freadings" || !ob.Letve[1].Nepoznato || ob.Neprocitano == "" {
 		t.Errorf("redak nepoznate letve u obilasku: %+v", ob)
 	}
 
@@ -120,7 +121,7 @@ func TestObilazakIKarticeSaNepoznatimDanas(t *testing.T) {
 
 	// Kartice Naslovne: Moje letve i Moji objekti
 	kLetve := karticaMojihLetava(letve, sad)
-	if kLetve.Redovi[1].Sporedno != "ne zna se je li danas očitana" || kLetve.Redovi[1].Gumb != nil {
+	if kLetve.Redovi[1].Sporedno != "ne zna se je li danas očitana" || kLetve.Redovi[1].Gumb == nil || kLetve.Redovi[1].Gumb.URL != "/readings/new?station=2&back=/" || kLetve.Redovi[0].Gumb != nil {
 		t.Errorf("kartica mojih letava, nepoznata: %+v", kLetve.Redovi[1])
 	}
 	dodajNeprocitanoKartici(&kLetve, "Popis možda nije potpun.")
@@ -135,10 +136,10 @@ func TestObilazakIKarticeSaNepoznatimDanas(t *testing.T) {
 	}
 
 	objekti := []models.GaugeSummary{
-		{Name: "CS Probna", StructureID: "cs1", Kind: models.StructureKindPumpingStation, URL: "/readings/structure/cs1", DanasNepoznato: true},
+		{Name: "CS Probna", StructureID: "cs1", Kind: models.StructureKindPumpingStation, URL: "/readings/structure/cs1", NewURL: "/readings/new?structure=cs1", DanasNepoznato: true},
 	}
 	kObj := karticaMojihObjekata(objekti, sad)
-	if len(kObj.Redovi) != 1 || kObj.Redovi[0].Sporedno != "ne zna se je li danas očitan" || kObj.Redovi[0].Gumb != nil {
+	if len(kObj.Redovi) != 1 || kObj.Redovi[0].Sporedno != "ne zna se je li danas očitan" || kObj.Redovi[0].Gumb == nil || kObj.Redovi[0].Gumb.URL != "/readings/new?structure=cs1&back=/" {
 		t.Errorf("kartica mojih objekata, nepoznat: %+v", kObj.Redovi)
 	}
 
