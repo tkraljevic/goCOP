@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -475,6 +476,25 @@ func TestCSVPreimenovanDrugiStupacZaglavlja(t *testing.T) {
 		}
 		if !c.prolazi && (poruka != porukaNejasnoZaglavlje || len(ostaje) != 0) {
 			t.Errorf("%s %q: ostaje %v, poruka %q; očekivano odbijanje", c.vrsta, c.zaglavlje, ostaje, poruka)
+		}
+	}
+}
+
+// Kad se registar ne da pročitati, izvoz javi grešku umjesto prazne tablice:
+// prazna bi se tablica mogla spremiti kao da registra nema.
+func TestCSVIzvozKadSeRegistarNeCita(t *testing.T) {
+	e := novoCSVOkruzenje(t)
+	if err := e.baza.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for ime, izvoz := range map[string]http.HandlerFunc{
+		"županije": e.th.ExportCountiesCSV, "općine": e.th.ExportMunicipalitiesCSV, "naselja": e.th.ExportSettlementsCSV,
+		"sektori": e.oh.ExportSectorsCSV, "područja": e.oh.ExportAreasCSV, "firme": e.oh.ExportContractorsCSV,
+	} {
+		w := httptest.NewRecorder()
+		izvoz(w, httptest.NewRequest(http.MethodGet, "/izvoz.csv", nil))
+		if w.Code != http.StatusInternalServerError || strings.Contains(w.Header().Get("Content-Type"), "csv") {
+			t.Errorf("%s: status %d, vrsta %q; očekivana greška 500 bez tablice", ime, w.Code, w.Header().Get("Content-Type"))
 		}
 	}
 }
