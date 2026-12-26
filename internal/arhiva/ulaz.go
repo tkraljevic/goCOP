@@ -363,14 +363,18 @@ func Dopuni(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (s
 	if err != nil {
 		return "", fmt.Errorf("niz nije dopunjen, jer se zatečeni niz u stablu ne da pročitati do kraja: %w", err)
 	}
-	return upisi(koren, sliv, letva, izvor, velicina, vrsta, spojiRetke(stare, redci))
+	return upisi(koren, sliv, letva, izvor, velicina, vrsta, spojiRetke(stare, redci, zonaIzvora(izvor)))
 }
 
-// spojiRetke spaja zatečene i nove retke. Isti trenutak nosi novu vrijednost.
-func spojiRetke(stari, novi []Redak) []Redak {
+// spojiRetke spaja zatečene i nove retke. Isti trenutak nosi novu vrijednost,
+// a tako i isti zapisani sat kad ga niz ima samo jednom (ponovljeni_sat.go).
+func spojiRetke(stari, novi []Redak, zona *time.Location) []Redak {
 	po := make(map[int64]Redak, len(stari)+len(novi))
 	for _, r := range stari {
 		po[r.Vrijeme.Unix()] = r
+	}
+	for _, r := range novi {
+		makniPonovljeniSat(po, r, zona)
 	}
 	for _, r := range novi {
 		po[r.Vrijeme.Unix()] = r
@@ -432,7 +436,8 @@ func redciDatoteke(put string, zona *time.Location) ([]Redak, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s redak 1: %w", filepath.Base(put), err)
 	}
-	return redciIspodZaglavlja(cr, filepath.Base(put), zona, jeZaglavljeDana(glava))
+	redci, err := redciIspodZaglavlja(cr, filepath.Base(put), zona, jeZaglavljeDana(glava))
+	return razdvojiPonovljeniSat(redci, zona), err
 }
 
 // redciIspodZaglavlja čita retke datoteke niza. Redak bez vrijednosti gradnja

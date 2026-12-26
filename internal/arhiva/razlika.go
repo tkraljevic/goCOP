@@ -29,7 +29,7 @@ func UsporediUpis(koren, sliv, letva, izvor, velicina, vrsta string, novi []Reda
 	zona := zonaIzvora(izvor)
 	prije, izDatoteke := procitanNatrag(stari, zona), procitanNatrag(novi, zona)
 	r := RazlikaUpisa{Zateceno: len(prije)}
-	for kad, v := range procitanNatrag(spojiRetke(stari, novi), zona) {
+	for kad, v := range procitanNatrag(spojiRetke(stari, novi, zona), zona) {
 		if s, ima := prije[kad]; !ima {
 			r.Novih++
 		} else if s != v {

@@ -1,6 +1,7 @@
 package arhiva
 
 import (
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -11,9 +12,9 @@ import (
 // Hrvatski izvori drže LOKALNO vrijeme u stupcu nazvanom vrijeme_utc i mi ih
 // tako i pišemo. Pri povratku na zimsko vrijeme 02 h dolazi dvaput — jednom po
 // ljetnom, jednom po zimskom — a oba ispadnu isti redak "…02:00:00". Vrijednost
-// se ne gubi pri pisanju: oba retka su u datoteci. Ali kad se datoteka pročita
-// natrag, oba se čitaju kao isti trenutak, pa sljedeća dopuna od dvije
-// vrijednosti zadrži jednu.
+// se ne gubi pri pisanju: oba retka su u datoteci. Dopuna ih po redu u datoteci
+// opet razdvoji i oba zadrži (ponovljeni_sat.go), a gradnja od njih u arhivu
+// upiše jednu vrijednost, onu zadnju.
 //
 // Na Dalju je to bila točno jedna vrijednost od 225.622. Više od toga ne može
 // ni biti: po jedna po postaji i po jesenskom prijelazu, i to samo ondje gdje je
@@ -45,19 +46,18 @@ func TestDvostrukiSatPriPovratkuNaZimsko(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Pisanje ne baca ništa.
-	if len(natrag) != 2 {
-		t.Fatalf("upisana 2 retka, pročitano %d — pisanje je nešto bacilo", len(natrag))
+	// Pisanje ne baca ništa, a čitanje za dopunu vraća oba sata kakva su bila.
+	if !istiRedci(natrag, redci) {
+		t.Errorf("upisano %+v, pročitano %+v", redci, natrag)
 	}
-	// Ali oba se vraćaju kao isti trenutak; to je ono što dopuna poslije sažme.
-	if !natrag[0].Vrijeme.Equal(natrag[1].Vrijeme) {
-		t.Skip("čitanje razlikuje dvostruki sat — granica je popravljena, opis iznad treba osvježiti")
+	// Gradnja oba čita kao isti trenutak.
+	n := &niz{letva: "proba", izvor: "his2000", velicina: "vodostaj", vrsta: "satni",
+		datoteke: []string{filepath.Join(koren, "dunav", "proba", "proba_his2000_vodostaj_satni_1986.csv")}}
+	zapisi, _, err := procitajNiz(n)
+	if err != nil {
+		t.Fatal(err)
 	}
-	spojeno := map[int64]float64{}
-	for _, r := range natrag {
-		spojeno[r.Vrijeme.Unix()] = r.Vrijednost
-	}
-	if len(spojeno) != 1 {
-		t.Errorf("dvostruki sat dao %d trenutka", len(spojeno))
+	if len(zapisi) != 2 || zapisi[0].t != zapisi[1].t || zapisi[1].v != 222 {
+		t.Errorf("gradnja je pročitala %+v", zapisi)
 	}
 }
