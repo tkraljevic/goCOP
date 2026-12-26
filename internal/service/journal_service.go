@@ -1337,10 +1337,13 @@ func istiDanOpcionalno(a, b *time.Time) bool {
 	return pocetakDana(a.In(models.Zagreb)).Equal(pocetakDana(b.In(models.Zagreb)))
 }
 
+// rubniZapisiCOP su prvi i zadnji zapis koje je netko upisao. Obavijest o
+// ovjerenom aktu program upisuje na dan od kojeg akt vrijedi, i do 7 dana
+// unaprijed, pa ona ne smije spriječiti zaključenje dnevnika prije tog dana.
 func rubniZapisiCOP(zapisi []models.JournalEntry) (prvi, zadnji *models.JournalEntry) {
 	for i := range zapisi {
 		e := &zapisi[i]
-		if e.Voided {
+		if e.Voided || zapisOAktu(*e) {
 			continue
 		}
 		prvi = ranijiZapis(prvi, e)

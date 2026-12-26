@@ -47,8 +47,8 @@ func otvorenDnevnikObrane(j models.Journal) bool { return j.NosiAktivnuObranu() 
 
 // PocetakAktivneObrane vraća dnevnik od kojeg bez prekida traje aktivna
 // obrana sektora: kreće od najranije otvorenog dnevnika COP-a i unatrag
-// nadovezuje zaključene žive dnevnike čiji je zadnji dan isti dan ili dan
-// prije početka sljedećeg (prijelaz kalendarske godine). Njegovo je
+// nadovezuje zaključene žive dnevnike koji traju do dana prije početka
+// sljedećeg ili dulje (prijelaz kalendarske godine). Njegovo je
 // otvaranje donja granica „Vrijedi od” u aktu (Odluke (8. 10. 2026.),
 // pitanje 17). (nil, nil) kad u sektoru nema otvorenog dnevnika; greška kad
 // se dnevnici ne daju pročitati.
@@ -64,8 +64,8 @@ func (s *JournalService) PocetakAktivneObrane(ctx context.Context, sektor string
 }
 
 // pocetakNeprekinuteObrane kreće od najranijeg otvorenog dnevnika i unatrag
-// spaja zaključene žive dnevnike koji se nastavljaju istog ili prethodnog
-// kalendarskog dana u našem vremenu; razmak od dva ili više dana prekida lanac.
+// spaja zaključene žive dnevnike koji traju bar do dana prije njegova početka,
+// po našem vremenu; dan bez dnevnika između njih prekida lanac.
 func pocetakNeprekinuteObrane(dnevnici []models.Journal) *models.Journal {
 	out := najranijiOtvoren(dnevnici)
 	if out == nil {
@@ -100,9 +100,8 @@ func nadovezujeSeNa(j, poslije models.Journal) bool {
 	if !j.StartedAt.Before(*poslije.StartedAt) {
 		return false
 	}
-	danPoc := pocetakDana(poslije.StartedAt.In(models.Zagreb))
-	danKraj := pocetakDana(j.EndedAt.In(models.Zagreb))
-	return danKraj.Equal(danPoc) || danKraj.Equal(danPoc.AddDate(0, 0, -1))
+	danPrije := pocetakDana(poslije.StartedAt.In(models.Zagreb)).AddDate(0, 0, -1)
+	return !pocetakDana(j.EndedAt.In(models.Zagreb)).Before(danPrije)
 }
 
 // najranijiOtvoren je otvoren dnevnik obrane (otvorenDnevnikObrane) s
@@ -168,13 +167,22 @@ func TekstPonistenja(a *models.Akt) string {
 		". Akt ne vrijedi i ne ulazi u stanje obrane. Poništio " + a.Storno.Ponistio + "."
 }
 
+// izvorAkta je početak polja „Javio” u obavijesti o ovjerenom aktu
+const izvorAkta = "goCOP, akt "
+
+// zapisOAktu javlja je li zapis dnevnika obavijest koju je program upisao uz
+// ovjeru akta
+func zapisOAktu(e models.JournalEntry) bool {
+	return e.Kind == models.EntryKindNotice && strings.HasPrefix(e.ReportedBy, izvorAkta)
+}
+
 // upisAkta je ono što se o aktu upisuje u dnevnike: uz ovjeru tekst akta,
 // dan od kojeg vrijedi i ovjeritelj; uz poništenje tekst poništenja, vrijeme
 // poništenja i osoba koja ga je poništila. Vraća kopiju akta s tim
 // vremenom (Vrijedi) i osobom (Ovjerio), jer se po njima upisuje.
 func upisAkta(a *models.Akt) (*models.Akt, string, string) {
 	if !a.Storniran() {
-		return a, TekstObjave(a), "goCOP, akt " + a.Oznaka()
+		return a, TekstObjave(a), izvorAkta + a.Oznaka()
 	}
 	p := *a
 	p.Vrijedi, p.OvjerioID, p.Ovjerio = a.Storno.PonistenoAt, a.Storno.PonistioID, a.Storno.Ponistio

@@ -117,6 +117,21 @@ func TestPocetakAktivneObraneLanacDnevnika(t *testing.T) {
 		t.Errorf("spajanje po našem vremenu (CET/UTC): %+v %v", got, err)
 	}
 
+	// Stari dnevnik zaključen tek 2. 1. preklapa se s novim od 1. 1.: obrana
+	// nije prekinuta, pa početak ostaje u starom
+	if _, err := baza.Exec(`INSERT INTO sectors (id, name, vgo_name, center_cop) VALUES ('T', 'Sektor T', 'VGO', 'COP')`); err != nil {
+		t.Fatal(err)
+	}
+	preklapa := &models.Journal{CentarSektor: "T", Title: "Zaključen 2. 1.", Year: 2026, StartedAt: zg(2026, 12, 28, 8, 0), EndedAt: zg(2027, 1, 2, 0, 0)}
+	for _, j := range []*models.Journal{preklapa, {CentarSektor: "T", Title: "Novi", Year: 2027, StartedAt: zg(2027, 1, 1, 0, 0)}} {
+		if err := repo.SaveJournal(ctx, j); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := js.PocetakAktivneObrane(ctx, "T"); err != nil || got == nil || got.ID != preklapa.ID {
+		t.Errorf("dnevnici koji se preklapaju: %+v %v", got, err)
+	}
+
 	// 3. Kad nema nijednog otvorenog dnevnika, aktivne obrane nema (nil)
 	samoZaklj := &models.Journal{CentarSektor: "S", Title: "Samo zaključen", Year: 2026, StartedAt: &utcPrviPoc, EndedAt: &utcKraj}
 	if err := repo.SaveJournal(ctx, samoZaklj); err != nil {
