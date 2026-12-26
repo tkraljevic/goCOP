@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 
 	"gocop/internal/models"
-	"gocop/internal/pomocnik"
 )
 
 // Protok iz naše krivulje, iz krivulje izvora i procjena ne smiju se
@@ -141,22 +140,21 @@ func TestNaslovProtokaINatpisiBezLaznogIzmjerenog(t *testing.T) {
 		t.Errorf("kratkoPodrijetlo(procjena) = %q", got)
 	}
 
-	// Karta (stationMapItem): protok iz naše ili tuđe krivulje nosi opis, a
-	// izmjereni ostaje samo broj s jedinicom.
-	if got := protokNaKarti(adcp); got != "120 m³/s" {
-		t.Errorf("karta izmjeren = %q", got)
-	}
-	if got := protokNaKarti(nasa); got != "120 m³/s (iz krivulje goCOP-a, izvor nije dao protok)" {
-		t.Errorf("karta naša krivulja = %q", got)
-	}
-	if got := protokNaKarti(izvor); got != "120 m³/s (iz krivulje)" {
-		t.Errorf("karta krivulja izvora = %q", got)
-	}
-
-	// Provjera tipa ProtokOcitanja za pomocnik.
-	var po pomocnik.ProtokOcitanja
-	po.Opis = "iz krivulje"
-	if po.Opis != "iz krivulje" {
-		t.Fatal("ProtokOcitanja.Opis")
+	// Karta (stationMapItem): uz protok koji nije izmjeren kratko piše odakle
+	// je; opis s bilješkom u oblačić ne stane.
+	uzUredjaj := izvor
+	uzUredjaj.FlowMethod, uzUredjaj.FlowNote = "", models.BiljeskaNeispravljenogUredjaja
+	for _, p := range []struct {
+		rd   models.Reading
+		zeli string
+	}{
+		{adcp, "120 m³/s"},
+		{nasa, "120 m³/s (iz krivulje)"},
+		{izvor, "120 m³/s (iz krivulje)"},
+		{uzUredjaj, "≈ 120 m³/s"},
+	} {
+		if got := protokNaKarti(p.rd); got != p.zeli {
+			t.Errorf("karta = %q, želi %q", got, p.zeli)
+		}
 	}
 }

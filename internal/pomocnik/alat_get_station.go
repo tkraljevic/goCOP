@@ -56,8 +56,8 @@ type LetvaJa struct {
 
 // SadaLetveJa je zadnji vodostaj letve s protokom (latest: ime ne tvrdi da
 // je sada, jer zadnje očitanje zna biti od jučer). FlowHow kaže je li
-// protok izmjeren ili procijenjen iz krivulje (i je li izvan njezina
-// raspona); krivulja sama nije u odgovoru.
+// protok izmjeren, iz krivulje (naše ili izvora, i je li izvan njezina
+// raspona) ili procijenjen; krivulja sama nije u odgovoru.
 //
 // AgeHours i Stale su starost zadnjeg očitanja i kasni li, kao u
 // get_latest_readings: na ispitu je model očitanje od jučer davao kao

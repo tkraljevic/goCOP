@@ -179,12 +179,17 @@ func (h *StationsHandler) stationMapItem(ctx context.Context, st models.Station)
 	return item
 }
 
+// protokNaKarti piše protok očitanja u oblačiću letve, kratko: uz neizmjeren
+// kaže odakle je, a bez poznatog načina samo da je približan.
 func protokNaKarti(rd models.Reading) string {
 	s := brojProtoka(*rd.FlowM3s) + " m³/s"
-	if !protokJeIzmjeren(rd) {
-		return s + " (" + models.OpisProtoka(rd.FlowMethod, rd.FlowNote) + ")"
+	if protokJeIzmjeren(rd) {
+		return s
 	}
-	return s
+	if odakle, ima := kratkiOpisProtoka[rd.FlowMethod]; ima {
+		return s + " (" + odakle + ")"
+	}
+	return "≈ " + s
 }
 
 func stationMapThreshold(t models.Threshold) string {
