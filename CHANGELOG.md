@@ -60,6 +60,21 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 - **Kiša s kišomjera u arhivi.** Kad je arhiva noću zauzeta, program pokuša ponovno
   isti dan, a ne tek sutradan.
 - **Mapa arhive.** Stari sati se ne gube ni kad je u nazivu mape uglata zagrada.
+- **Ovjera akta.** Kad se nacrt promijeni dok ti je stranica otvorena, ovjera stane
+  i pokaže nov tekst. Isto vrijedi i kad učitavaš sken.
+- **Izvješća dionice i sektora.** Kad isto izvješće u isto vrijeme uređuju dvije
+  osobe, drugo spremanje više ne prepiše prvo. Program pokaže u čemu se razlikuju,
+  a tvoj unos ostane u obrascu.
+- **Letva maknuta s dionice.** Ostaje maknuta i kad njezin redak stoji u Planu.
+  Prije se vraćala pri svakom spremanju dionice i pokretanju programa.
+- **Ponovni uvoz ugovora.** Veza lokacije na vodu ili nasip koju je netko već
+  postavio ostaje. Pregled pokaže gdje bi uvoz izabrao drukčije.
+- **Koordinate područja.** Traženje koordinata mijenja samo koordinate, pa ne
+  poništi ono što je netko upisao dok je traženje trajalo.
+- **Starija očitanja.** Kad arhiva vodostaja nije otvorena, stranica letve i Excel
+  kažu da starija očitanja nedostaju. Dnevnik u tom slučaju ne uzima stariji broj.
+- **Održavanje baze.** „Sažmi” odbija krivo upisan broj dana. Prije je tada uzimao
+  90 dana.
 - **Upis i popis očitanja u Pomoći.** Koraci pokazuju gumbe kakvi su u programu, a
   nazivi polja pisani su kao u obrascu.
 
