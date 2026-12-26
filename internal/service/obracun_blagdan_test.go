@@ -116,3 +116,50 @@ func TestSpremiBlagdanGreskaBaze(t *testing.T) {
 		t.Errorf("očekivana greška upisa, dobiveno %v", err)
 	}
 }
+
+func TestObracunPostavkeCitanjeIGreske(t *testing.T) {
+	ctx := context.Background()
+	var prazan *ObracunService
+	if kal, err := prazan.Kalendar(ctx); err != nil || kal == nil {
+		t.Errorf("nil servis Kalendar: %v %v", kal, err)
+	}
+	if rv, err := prazan.RadnoVrijeme(ctx); err != nil || rv != obracun.Zadano {
+		t.Errorf("nil servis RadnoVrijeme: %+v %v", rv, err)
+	}
+	if k, err := prazan.Koeficijenti(ctx); err != nil || len(k) == 0 {
+		t.Errorf("nil servis Koeficijenti: %v %v", k, err)
+	}
+
+	baza, svc := novaOkolinaBlagdana(t)
+	if _, err := svc.Kalendar(ctx); err != nil {
+		t.Fatalf("prazni blagdani moraju vratiti zadani kalendar bez greške: %v", err)
+	}
+	if err := svc.SpremiBlagdan(ctx, obracun.Pravilo{Naziv: "Dan Primjerova", Vrsta: obracun.Stalni, Mjesec: 5, Dan: 30}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Kalendar(ctx); err != nil {
+		t.Fatalf("upisani blagdani: %v", err)
+	}
+	if k, err := svc.Koeficijenti(ctx); err != nil || len(k) == 0 {
+		t.Fatalf("zadani koeficijenti iz prazne tablice: %v %v", k, err)
+	}
+
+	// greška čitanja svake tablice vraća poruku s nazivom i uputom za ponovni pokušaj
+	provjeri := func(tablica, rijec string, fn func() error) {
+		t.Helper()
+		if _, err := baza.Exec(`ALTER TABLE ` + tablica + ` RENAME TO ` + tablica + `_sakriveno`); err != nil {
+			t.Fatal(err)
+		}
+		err := fn()
+		if _, e := baza.Exec(`ALTER TABLE ` + tablica + `_sakriveno RENAME TO ` + tablica); e != nil {
+			t.Fatal(e)
+		}
+		if err == nil || !strings.Contains(err.Error(), rijec) || !strings.Contains(err.Error(), "pokušaj ponovno") {
+			t.Errorf("bez tablice %s: očekivana poruka s %q i „pokušaj ponovno”, dobiveno %v", tablica, rijec, err)
+		}
+	}
+	provjeri("blagdani", "blagdani", func() error { _, err := svc.Kalendar(ctx); return err })
+	provjeri("obracun_postavke", "radno vrijeme", func() error { _, err := svc.Kalendar(ctx); return err })
+	provjeri("obracun_postavke", "radno vrijeme", func() error { _, err := svc.RadnoVrijeme(ctx); return err })
+	provjeri("koeficijenti", "koeficijenti", func() error { _, err := svc.Koeficijenti(ctx); return err })
+}

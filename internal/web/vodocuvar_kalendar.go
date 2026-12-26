@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"gocop/internal/models"
 )
 
@@ -73,7 +75,21 @@ func ponudiZadavanje(tjedni [][]DanKalendara, vodocuvarID string, mjesec time.Ti
 		for i := range tjedan {
 			if !tjedan[i].Proslost && !tjedan[i].Predaleko {
 				tjedan[i].Zadaj, tjedan[i].VodocuvarID, tjedan[i].Natrag = true, vodocuvarID, natrag
+				tjedan[i].OznakaObrasca = OznakaObrasca{Vrijednost: uuid.NewString()}
 			}
+		}
+	}
+}
+
+// oznaciPotrosenu prenosi potrošenu oznaku na obrasce dana kalendara, da
+// vraćeno upisano ne vrati već upisanu oznaku
+func oznaciPotrosenu(tjedni [][]DanKalendara, potrosena string) {
+	if potrosena == "" {
+		return
+	}
+	for _, tjedan := range tjedni {
+		for i := range tjedan {
+			tjedan[i].OznakaObrasca.Potrosena = potrosena
 		}
 	}
 }

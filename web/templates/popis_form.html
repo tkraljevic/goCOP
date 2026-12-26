@@ -19,8 +19,11 @@
 
 
 {{/* Obrazac inventure po crtežu 19b (8a): tablica s poljima u kartici; na
-     mobitelu kartica po vrsti s velikim poljem „Prebrojano” */}}
-<form class="form-page ob-obrazac" method="POST" action="{{if $p.ID}}/sredstva/popisi/{{$p.ID}}{{else}}/sredstva/popisi{{end}}">
+     mobitelu kartica po vrsti s velikim poljem „Prebrojano”. Skladište i dan
+     imaju jednu inventuru, pa se nespremljeno vraća i kad je nacrt u
+     međuvremenu nastao (data-zapis). Knjižno se pamti da se vidi je li se
+     promijenilo, ali se ne vraća (sredstva-inventura.js). */}}
+<form class="form-page ob-obrazac" method="POST" action="{{if $p.ID}}/sredstva/popisi/{{$p.ID}}{{else}}/sredstva/popisi{{end}}" data-zadrzi-upisano data-zapis="inventura {{$sk.ID}} {{$p.Dan.Format "2006-01-02"}}"{{if not $p.ID}} data-novi-zapis{{end}} data-naziv="Inventura: {{$sk.Naziv}}, {{$p.Dan.Format "2. 1. 2006."}}" data-stranica="{{if $p.ID}}/sredstva/popisi/{{$p.ID}}/uredi{{else}}/sredstva/skladista/{{$sk.ID}}/popis?dan={{$p.Dan.Format "2006-01-02"}}&amp;uredi=1{{end}}">
   <input type="hidden" name="skladiste" value="{{$sk.ID}}">
   <input type="hidden" name="dan" value="{{$p.Dan.Format "2006-01-02"}}">
   <p class="sr-napomena-iznad">{{icon "info"}}<span>Prebrojano je unaprijed jednako knjižnom. Promijeni samo ono što na polici nije tako.</span></p>
@@ -39,10 +42,10 @@
         <td class="mono sr-inv-rbr">{{if .RedniBroj}}{{.RedniBroj}}.{{end}}</td>
         <td class="sr-inv-naziv">{{.VrstaNaziv}}{{if .Oblik}}<span class="reg-card-sub">{{oblik .Oblik}}</span>{{end}}{{with index $.OznakeRedaka $k}}<span class="reg-card-sub">{{.}}</span>{{end}}</td>
         <td class="sr-inv-jed">{{.Jedinica}}</td>
-        <td class="mono br sr-inv-knjizno" data-oznaka="knjižno" data-jed="{{.Jedinica}}">{{kolicina .Knjizno}}<input type="hidden" name="k:{{$k}}" value="{{.Knjizno}}"></td>
-        <td class="br sr-inv-broj" data-oznaka="Prebrojano"><input type="text" name="u:{{$k}}" aria-label="Prebrojano: {{.VrstaNaziv}}" class="form-control mono mts-broj" inputmode="decimal"{{if index $.Neispravno (printf "u:%s" $k)}} aria-invalid="true"{{end}} value="{{if $.VratiUpisano}}{{index $.Upisano (printf "u:%s" $k)}}{{else if .Utvrdjeno}}{{kolicinaPlain .Utvrdjeno}}{{end}}"></td>
+        <td class="mono br sr-inv-knjizno" data-oznaka="knjižno" data-jed="{{.Jedinica}}">{{kolicina .Knjizno}}<input type="hidden" name="k:{{$k}}" value="{{.Knjizno}}" data-zadrzi data-ne-vracaj></td>
+        <td class="br sr-inv-broj" data-oznaka="Prebrojano"><input type="text" name="u:{{$k}}" aria-label="Prebrojano: {{.VrstaNaziv}}{{with .Oblik}}, {{oblik .}}{{end}}" class="form-control mono mts-broj" inputmode="decimal"{{if index $.Neispravno (printf "u:%s" $k)}} aria-invalid="true"{{end}} value="{{if $.VratiUpisano}}{{index $.Upisano (printf "u:%s" $k)}}{{else if .Utvrdjeno}}{{kolicinaPlain .Utvrdjeno}}{{end}}"></td>
         <td class="mono br sr-inv-razlika{{if lt .Razlika 0.0}} mts-minus{{else if gt .Razlika 0.0}} mts-plus{{end}}" data-oznaka="Razlika">{{if .Razlika}}{{kolicinaZnak .Razlika}}{{end}}</td>
-        <td class="sr-inv-nap"><input type="text" name="n:{{$k}}" class="form-control" placeholder="napomena" aria-label="Napomena: {{.VrstaNaziv}}" value="{{if $.VratiUpisano}}{{index $.Upisano (printf "n:%s" $k)}}{{else}}{{.Napomena}}{{end}}"></td>
+        <td class="sr-inv-nap"><input type="text" name="n:{{$k}}" class="form-control" placeholder="napomena" aria-label="Napomena: {{.VrstaNaziv}}{{with .Oblik}}, {{oblik .}}{{end}}" value="{{if $.VratiUpisano}}{{index $.Upisano (printf "n:%s" $k)}}{{else}}{{.Napomena}}{{end}}"></td>
       </tr>
       {{end}}
       {{end}}

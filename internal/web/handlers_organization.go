@@ -91,7 +91,8 @@ type OrgPageData struct {
 
 	// IzvodjaciNepoznati: djelatnici se nisu mogli pročitati, pa se ne zna
 	// tko su rukovoditelji obrane izvođača
-	IzvodjaciNepoznati bool
+	IzvodjaciNepoznati    bool
+	PodrucjaNisuProcitana bool
 }
 
 func (h *OrgHandler) pageData(r *http.Request) OrgPageData {
@@ -114,7 +115,8 @@ func (h *OrgHandler) ShowOrganization(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	areas, _ := h.org.ListAreas(ctx, "")
+	areas, err := h.org.ListAreas(ctx, "")
+	data.PodrucjaNisuProcitana = zabiljeziNeprocitano(&data.ErrorMessage, "organizacija, područja", orgPodrucjaNisuProcitana, err)
 	data.TotalAreas = len(areas)
 	idx, _ := h.org.ContractorIndex(ctx)
 	bySector := map[string][]AreaView{}
@@ -234,10 +236,9 @@ func (h *OrgHandler) ExportSectorsCSV(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	t := models.Terms()
-	rows := [][]string{{"Oznaka", "Naziv", t.SectorOffice, t.Center, "Adresa", "Telefon", "E-pošta", "Razina", "Telefon odjela"}}
+	rows := [][]string{csvZaglavlje(csvSektori)}
 	for _, s := range sectors {
-		rows = append(rows, []string{s.ID, s.Name, s.VgoName, s.CenterCop, s.Address, s.Phone, s.Email, strconv.Itoa(s.Level), s.VgoPhone})
+		rows = append(rows, []string{csvSiguran(s.ID), csvSiguran(s.Name), csvSiguran(s.VgoName), csvSiguran(s.CenterCop), csvSiguran(s.Address), csvText(s.Phone), csvSiguran(s.Email), strconv.Itoa(s.Level), csvText(s.VgoPhone)})
 	}
 	writeCSV(w, "sektori.csv", rows)
 }
@@ -249,9 +250,8 @@ func (h *OrgHandler) ExportAreasCSV(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	t := models.Terms()
 	idx, _ := h.org.ContractorIndex(r.Context())
-	rows := [][]string{{t.Sector, t.AreaShort, "Naziv", t.AreaOffice, t.Subcenter, "Licencirane firme", "Izravno pod razinom 2", "Telefon ispostave"}}
+	rows := [][]string{csvZaglavlje(csvPodrucja)}
 	for _, a := range areas {
 		direct := ""
 		if a.DirectToSector {
@@ -261,7 +261,7 @@ func (h *OrgHandler) ExportAreasCSV(w http.ResponseWriter, r *http.Request) {
 		for _, c := range append(idx.BySector[a.SectorID], idx.ByArea[a.ID]...) {
 			names = append(names, c.Name)
 		}
-		rows = append(rows, []string{a.SectorID, strconv.Itoa(a.ID), a.Name, a.VgiName, a.Subcenter, strings.Join(names, ", "), direct, a.VgiPhone})
+		rows = append(rows, []string{csvSiguran(a.SectorID), strconv.Itoa(a.ID), csvSiguran(a.Name), csvSiguran(a.VgiName), csvSiguran(a.Subcenter), csvSiguran(strings.Join(names, ", ")), direct, csvText(a.VgiPhone)})
 	}
 	writeCSV(w, "branjena-podrucja.csv", rows)
 }
@@ -347,28 +347,24 @@ func ocistiRedakCSV(r []string) bool {
 	return prazan
 }
 
-// isHeader prepoznaje redak zaglavlja: prvi stupac je naziv, ne oznaka
-func isHeader(row []string) bool {
-	if len(row) == 0 {
-		return false
-	}
-	c := strings.ToLower(row[0])
-	t := models.Terms()
-	return c == "oznaka" || c == strings.ToLower(t.Sector) || c == "sektor" || c == "sector"
-}
-
-func cell(row []string, i int) string {
-	if i < len(row) {
-		return row[i]
-	}
-	return ""
-}
+func cell(row []string, i int) string { return polje(row, i, "") }
 
 // polje vraća ćeliju u stupcu i kad stupac postoji u retku; kad retku taj
 // stupac nedostaje, čuva staru vrijednost da je kraća tablica ne obriše.
+// Navodnik koji je izvoz stavio ispred teksta (csvSiguran) ne ide u podatke.
 func polje(row []string, i int, staro string) string {
 	if i < len(row) {
-		return row[i]
+		bez, _ := csvBezZastite(row[i])
+		return bez
+	}
+	return staro
+}
+
+// poljeTekst vraća ćeliju u stupcu i bez Excelovog omota ="…" kad stupac
+// postoji u retku; kad retku taj stupac nedostaje, čuva staru vrijednost.
+func poljeTekst(row []string, i int, staro string) string {
+	if i < len(row) {
+		return csvPlainText(row[i])
 	}
 	return staro
 }
@@ -405,7 +401,7 @@ func podrucjeIzCSV(row []string, postojece *models.Area) *models.Area {
 		direct := strings.ToLower(row[6])
 		a.DirectToSector = direct == "da" || direct == "1" || direct == "x"
 	}
-	a.VgiPhone = polje(row, 7, a.VgiPhone)
+	a.VgiPhone = poljeTekst(row, 7, a.VgiPhone)
 	return a
 }
 
@@ -422,10 +418,10 @@ func sektorIzCSV(row []string, postojeci *models.Sector) *models.Sector {
 	s.VgoName = polje(row, 2, s.VgoName)
 	s.CenterCop = polje(row, 3, s.CenterCop)
 	s.Address = polje(row, 4, s.Address)
-	s.Phone = polje(row, 5, s.Phone)
+	s.Phone = poljeTekst(row, 5, s.Phone)
 	s.Email = polje(row, 6, s.Email)
 	s.Level = poljeInt(row, 7, s.Level)
-	s.VgoPhone = polje(row, 8, s.VgoPhone)
+	s.VgoPhone = poljeTekst(row, 8, s.VgoPhone)
 	return s
 }
 
@@ -448,30 +444,28 @@ func (h *OrgHandler) HandleImportCSV(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/organizacija", "error", err.Error())
 		return
 	}
-	if len(rows) > 0 && isHeader(rows[0].Polja) {
-		rows = rows[1:]
+	vrsta := vrstaOrg(r.FormValue("kind"))
+	rows, krivo := pripremiRedkeCSV(rows, vrsta)
+	if krivo != "" {
+		redirectWith(w, r, "/organizacija", "error", krivo)
+		return
 	}
-	kind := r.FormValue("kind")
 	ctx := r.Context()
-	var added, updated int
+	var brojaci brojaciUvoza
 	var errs []string
 	for _, row := range rows {
-		isNew, errCitanja, err := h.uveziRedakOrg(ctx, perms, kind, row.Polja)
+		ishod, errCitanja, err := h.uveziRedakOrg(ctx, perms, string(vrsta), row.Polja)
 		if errCitanja != nil {
-			redirectWith(w, r, "/organizacija", "error", porukaZaustavljenogUvoza(row.Broj, added, updated, true))
+			redirectWith(w, r, "/organizacija", "error", porukaZaustavljenogUvoza(row.Broj, brojaci.dodano, brojaci.osvjezeno, true))
 			return
 		}
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("redak %d: %s", row.Broj, err.Error()))
 			continue
 		}
-		if isNew {
-			added++
-		} else {
-			updated++
-		}
+		brojaci.zabiljezi(ishod)
 	}
-	msg := fmt.Sprintf("Uvoz: novih %d, osvježenih %d.", added, updated)
+	msg := brojaci.poruka("Uvoz")
 	if len(errs) > 0 {
 		redirectWith(w, r, "/organizacija", "error", msg+" Preskočeno: "+strings.Join(errs, "; "))
 		return
@@ -500,22 +494,48 @@ func porukaZaustavljenogUvoza(redak, added, updated int, sigurnoPonoviti bool) s
 	return osnova + " Pokušaj ponovno."
 }
 
-func (h *OrgHandler) uveziRedakOrg(ctx context.Context, perms *models.UserPermissions, kind string, row []string) (isNew bool, errCitanja, errSpremanja error) {
+func (h *OrgHandler) uveziRedakOrg(ctx context.Context, perms *models.UserPermissions, kind string, row []string) (ishod ishodRetka, errCitanja, errSpremanja error) {
 	if kind == "podrucja" {
-		id := atoi(cell(row, 1))
-		existing, err := h.org.GetArea(ctx, id)
-		if err != nil {
-			return false, err, nil
-		}
-		a := podrucjeIzCSV(row, existing)
-		return existing == nil, nil, h.org.SaveArea(ctx, perms, a, existing == nil)
+		return h.uveziRedakPodrucja(ctx, perms, row)
 	}
+	return h.uveziRedakSektora(ctx, perms, row)
+}
+
+func (h *OrgHandler) uveziRedakPodrucja(ctx context.Context, perms *models.UserPermissions, row []string) (ishodRetka, error, error) {
+	id := atoi(cell(row, 1))
+	existing, err := h.org.GetArea(ctx, id)
+	if err != nil {
+		return ishodPreskocen, err, nil
+	}
+	a := podrucjeIzCSV(row, existing)
+	if jeGlobalAdmin(perms) && podrucjeIsto(a, existing) {
+		return ishodNepromijenjen, nil, nil
+	}
+	if err := h.org.SaveArea(ctx, perms, a, existing == nil); err != nil {
+		return ishodPreskocen, nil, err
+	}
+	if existing == nil {
+		return ishodDodan, nil, nil
+	}
+	return ishodOsvjezen, nil, nil
+}
+
+func (h *OrgHandler) uveziRedakSektora(ctx context.Context, perms *models.UserPermissions, row []string) (ishodRetka, error, error) {
 	existing, err := h.org.GetSector(ctx, strings.ToUpper(cell(row, 0)))
 	if err != nil {
-		return false, err, nil
+		return ishodPreskocen, err, nil
 	}
 	s := sektorIzCSV(row, existing)
-	return existing == nil, nil, h.org.SaveSector(ctx, perms, s, existing == nil)
+	if jeGlobalAdmin(perms) && sektorIsti(s, existing) {
+		return ishodNepromijenjen, nil, nil
+	}
+	if err := h.org.SaveSector(ctx, perms, s, existing == nil); err != nil {
+		return ishodPreskocen, nil, err
+	}
+	if existing == nil {
+		return ishodDodan, nil, nil
+	}
+	return ishodOsvjezen, nil, nil
 }
 
 // ShowContractors je registar licenciranih firmi kao vlastita stranica pod Registrima
@@ -568,7 +588,7 @@ func (h *OrgHandler) ExportContractorsCSV(w http.ResponseWriter, r *http.Request
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	rows := [][]string{{"Naziv", "Kratki naziv", "OIB", "Adresa", "Telefon", "E-pošta", "Osoba za obranu", "Gdje radi", "Aktivan", "Napomena"}}
+	rows := [][]string{csvZaglavlje(csvFirme)}
 	for _, c := range list {
 		var where []string
 		for _, a := range c.Assignments {
@@ -578,7 +598,7 @@ func (h *OrgHandler) ExportContractorsCSV(w http.ResponseWriter, r *http.Request
 		if !c.Active {
 			active = "ne"
 		}
-		rows = append(rows, []string{c.Name, c.ShortName, csvText(c.OIB), c.Address, c.Phone, c.Email, c.Contact, strings.Join(where, ", "), active, c.Notes})
+		rows = append(rows, []string{csvSiguran(c.Name), csvSiguran(c.ShortName), csvText(c.OIB), csvSiguran(c.Address), csvText(c.Phone), csvSiguran(c.Email), csvSiguran(c.Contact), csvSiguran(strings.Join(where, ", ")), active, csvSiguran(c.Notes)})
 	}
 	writeCSV(w, "licencirane-firme.csv", rows)
 }
@@ -605,8 +625,10 @@ func (h *OrgHandler) HandleImportContractorsCSV(w http.ResponseWriter, r *http.R
 		redirectWith(w, r, "/administracija/uvozi", "error", err.Error())
 		return
 	}
-	if len(rows) > 0 && strings.EqualFold(cell(rows[0].Polja, 0), "Naziv") {
-		rows = rows[1:]
+	rows, krivo := pripremiRedkeCSV(rows, csvFirme)
+	if krivo != "" {
+		redirectWith(w, r, "/administracija/uvozi", "error", krivo)
+		return
 	}
 	ctx := r.Context()
 	poOIB, poNazivu, err := h.indeksFirmi(ctx)
@@ -615,30 +637,21 @@ func (h *OrgHandler) HandleImportContractorsCSV(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	var added, updated int
+	var brojaci brojaciUvoza
 	var errs []string
 	for _, row := range rows {
 		naziv := cell(row.Polja, 0)
 		if naziv == "" {
 			continue
 		}
-		postojeca := pronadjiFirmu(naziv, csvPlainText(cell(row.Polja, 2)), poOIB, poNazivu)
-		c := firmaIzCSV(row.Polja, postojeca)
-		where, err := mjestaZaUvoz(cell(row.Polja, 7), postojeca)
-		if err == nil {
-			err = h.org.SaveContractor(ctx, perms, c, where)
-		}
+		ishod, ime, err := h.uveziRedakFirme(ctx, perms, row.Polja, poOIB, poNazivu)
 		if err != nil {
-			errs = append(errs, fmt.Sprintf("redak %d (%s): %s", row.Broj, c.Name, err.Error()))
+			errs = append(errs, fmt.Sprintf("redak %d (%s): %s", row.Broj, ime, err.Error()))
 			continue
 		}
-		if postojeca == nil {
-			added++
-		} else {
-			updated++
-		}
+		brojaci.zabiljezi(ishod)
 	}
-	msg := fmt.Sprintf("Firme: novih %d, osvježenih %d.", added, updated)
+	msg := brojaci.poruka("Firme")
 	if len(errs) > 0 {
 		if len(errs) > 5 {
 			errs = append(errs[:5], fmt.Sprintf("… i još %d", len(errs)-5))
@@ -647,6 +660,25 @@ func (h *OrgHandler) HandleImportContractorsCSV(w http.ResponseWriter, r *http.R
 		return
 	}
 	redirectWith(w, r, "/administracija/uvozi", "success", msg)
+}
+
+func (h *OrgHandler) uveziRedakFirme(ctx context.Context, perms *models.UserPermissions, row []string, poOIB, poNazivu map[string]models.Contractor) (ishodRetka, string, error) {
+	postojeca := pronadjiFirmu(cell(row, 0), csvPlainText(cell(row, 2)), poOIB, poNazivu)
+	c := firmaIzCSV(row, postojeca)
+	where, err := mjestaZaUvoz(perms, cell(row, 7), postojeca)
+	if err != nil {
+		return ishodPreskocen, c.Name, err
+	}
+	if firmaIsta(perms, c, postojeca, where) {
+		return ishodNepromijenjen, c.Name, nil
+	}
+	if err := h.org.SaveContractor(ctx, perms, c, where); err != nil {
+		return ishodPreskocen, c.Name, err
+	}
+	if postojeca == nil {
+		return ishodDodan, c.Name, nil
+	}
+	return ishodOsvjezen, c.Name, nil
 }
 
 func (h *OrgHandler) indeksFirmi(ctx context.Context) (poOIB, poNazivu map[string]models.Contractor, err error) {
@@ -690,7 +722,7 @@ func firmaIzCSV(row []string, postojeca *models.Contractor) *models.Contractor {
 		c.OIB = csvPlainText(row[2])
 	}
 	c.Address = polje(row, 3, c.Address)
-	c.Phone = polje(row, 4, c.Phone)
+	c.Phone = poljeTekst(row, 4, c.Phone)
 	c.Email = polje(row, 5, c.Email)
 	c.Contact = polje(row, 6, c.Contact)
 	if 8 < len(row) {
@@ -701,13 +733,21 @@ func firmaIzCSV(row []string, postojeca *models.Contractor) *models.Contractor {
 }
 
 // mjestaZaUvoz čita stupac „Gdje radi”; prazan stupac kod postojeće firme
-// ostavlja postojeća mjesta rada, a neprepoznat zapis javlja grešku.
-func mjestaZaUvoz(raw string, postojeca *models.Contractor) ([]models.ContractorAssignment, error) {
+// ostavlja postojeća mjesta rada, a neprepoznat zapis javlja grešku. Od
+// postojećih vraća samo ona koja osoba vodi: tuđa bi spremanje odbilo, a samo
+// ih ostavlja firmi.
+func mjestaZaUvoz(perms *models.UserPermissions, raw string, postojeca *models.Contractor) ([]models.ContractorAssignment, error) {
 	if strings.TrimSpace(raw) == "" {
-		if postojeca != nil {
-			return postojeca.Assignments, nil
+		if postojeca == nil {
+			return nil, nil
 		}
-		return nil, nil
+		var svoja []models.ContractorAssignment
+		for _, a := range postojeca.Assignments {
+			if perms.CanAdminister(a.SectorID, a.AreaID) {
+				svoja = append(svoja, a)
+			}
+		}
+		return svoja, nil
 	}
 	where, nepoznato := procitajMjestaRada(raw)
 	if len(nepoznato) > 0 {

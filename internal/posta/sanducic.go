@@ -407,21 +407,54 @@ func ProcitajPismo(ctx context.Context, p Postavke, r Racun, id string) (*Pismo,
 		return nil, errors.New("pismo nije pronađeno")
 	}
 	pismo := o.Poruke[0].pismo()
+	velicinePrivitaka.zapamti(pismo.Privitci)
 	return &pismo, nil
 }
 
 // errPrevelikPrivitak je poruka za privitak veći od najvecaDatoteka
 var errPrevelikPrivitak = fmt.Errorf("prevelik je, a može imati najviše %d MB. Otvori pismo u Outlooku", najvecaDatoteka)
 
-// PreuzmiPrivitak vraća datoteku privitka; veći od najvecaDatoteka je greška
+// PreuzmiPrivitak vraća datoteku privitka; veći od najvecaDatoteka je greška.
+// Privitci iznad GranicaVelikogPrivitka (10 MB) ili nepoznate veličine
+// preuzimaju se jedan po jedan u cijelom programu.
 func PreuzmiPrivitak(ctx context.Context, p Postavke, r Racun, id string) (*PrivitakPisma, []byte, error) {
-	podaci, err := ewsSirovoDo(ctx, p, r, `<m:GetAttachment><m:AttachmentIds><t:AttachmentId Id="`+xmlAttr(id)+`"/></m:AttachmentIds></m:GetAttachment>`, granicaPrivitka)
+	tijelo := `<m:GetAttachment><m:AttachmentIds><t:AttachmentId Id="` + xmlAttr(id) + `"/></m:AttachmentIds></m:GetAttachment>`
+	if v := velicinePrivitaka.velicina(id); v > 0 && v <= GranicaVelikogPrivitka {
+		podaci, err := ewsSirovoDo(ctx, p, r, tijelo, granicaMalogPrivitka)
+		if !errors.Is(err, errPrevelikOdgovor) {
+			if err != nil {
+				return nil, nil, err
+			}
+			return dekodirajPrivitak(podaci, id)
+		}
+	}
+	return preuzmiVelikiPrivitak(ctx, p, r, id, tijelo)
+}
+
+func preuzmiVelikiPrivitak(ctx context.Context, p Postavke, r Racun, id, tijelo string) (*PrivitakPisma, []byte, error) {
+	otpusti, err := zauzmiMjestoPrivitka(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer otpusti()
+	podaci, err := ewsSirovoDo(ctx, p, r, tijelo, granicaPrivitka)
 	if errors.Is(err, errPrevelikOdgovor) {
 		return nil, nil, errPrevelikPrivitak
 	}
 	if err != nil {
 		return nil, nil, err
 	}
+	return dekodirajPrivitak(podaci, id)
+}
+
+func dekodirajBase64(s string) ([]byte, error) {
+	if strings.ContainsAny(s, " \t") {
+		s = strings.Join(strings.Fields(s), "")
+	}
+	return base64.StdEncoding.DecodeString(s)
+}
+
+func dekodirajPrivitak(podaci []byte, id string) (*PrivitakPisma, []byte, error) {
 	var o struct {
 		Privitci []struct {
 			Name        string `xml:"Name"`
@@ -435,7 +468,7 @@ func PreuzmiPrivitak(ctx context.Context, p Postavke, r Racun, id string) (*Priv
 	if len(o.Privitci) == 0 {
 		return nil, nil, errors.New("privitak nije pronađen")
 	}
-	b, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(o.Privitci[0].Content), ""))
+	b, err := dekodirajBase64(o.Privitci[0].Content)
 	if err != nil {
 		return nil, nil, fmt.Errorf("privitak nije čitljiv: %w", err)
 	}

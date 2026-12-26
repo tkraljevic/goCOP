@@ -63,8 +63,7 @@ type KrivuljaZaPrikaz struct {
 // PregledUvozaKrivulja čita poslanu datoteku i pokazuje što bi ušlo.
 func (h *UvozHandler) PregledUvozaKrivulja(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Podatke u arhivu unosi administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Podatke u arhivu unosi administrator") {
 		return
 	}
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
@@ -73,8 +72,9 @@ func (h *UvozHandler) PregledUvozaKrivulja(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	letva := strings.TrimSpace(r.FormValue("letva"))
-	if !h.smijeZa(d.Permissions, letva) {
-		d.ErrorMessage = "Letva " + letva + " nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja."
+	if err := h.provjeriPravoLetve(d.Permissions, letva,
+		"Letva "+letva+" nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja."); err != nil {
+		d.ErrorMessage = err.Error()
 		h.pisi(w, d)
 		return
 	}
@@ -246,8 +246,7 @@ func putKrivulja(koren, letva string) (string, error) {
 // letvu.
 func (h *UvozHandler) UpisiKrivulje(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Podatke u arhivu unosi administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Podatke u arhivu unosi administrator") {
 		return
 	}
 	letva, put, err := h.upisiPotvrdjeneKrivulje(d, r)
@@ -276,8 +275,8 @@ func (h *UvozHandler) upisiPotvrdjeneKrivulje(d UvozPageData, r *http.Request) (
 		return "", "", err
 	}
 	letva = strings.TrimSpace(r.FormValue("letva"))
-	if !h.smijeZa(d.Permissions, letva) {
-		return "", "", errors.New("Letva " + letva + " nije na tvojim dionicama.")
+	if err := h.provjeriPravoLetve(d.Permissions, letva, "Letva "+letva+" nije na tvojim dionicama."); err != nil {
+		return "", "", err
 	}
 	ceka, ima := uvozi.uzmi(r.FormValue("id"), korisnikUvoza(d))
 	if !ima {

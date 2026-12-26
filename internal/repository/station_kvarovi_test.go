@@ -159,6 +159,13 @@ func TestPopisPostajaZaPregledIGreske(t *testing.T) {
 		t.Errorf("vodomjeri dionice s nečitljivom letvom bez greške: %v", nazivi(postaje))
 	}
 
+	// Registar koji se prekine usred čitanja ne daje kraći popis država.
+	izvrsiSve(t, o, `ALTER TABLE stations RENAME TO stations_negdje`,
+		`CREATE VIEW stations AS SELECT name, source_name, javni_url FROM stations_negdje UNION ALL SELECT json('{'), '', ''`)
+	if drzave, err := o.repo.ListCountries(ctx); err == nil {
+		t.Errorf("prekinuto čitanje država bez greške: %v", drzave)
+	}
+
 	o.baza.Close()
 	if _, err := o.repo.ListStations(ctx, "", "", "", false); err == nil || !strings.Contains(err.Error(), "greška pri dohvaćanju vodomjernih postaja") {
 		t.Errorf("popis iz zatvorene baze: %v", err)

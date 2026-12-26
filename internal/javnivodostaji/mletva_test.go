@@ -1,7 +1,9 @@
 package javnivodostaji
 
 import (
+	"bytes"
 	"context"
+	"log"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -141,5 +143,65 @@ func TestMLetvaKrivaLozinka(t *testing.T) {
 	_, err := m.Ocitanja(context.Background(), "https://mletva.voda.hr/Home/PregledVodostajaPostaje?sektorID=1&bpID=0&postajaID=143")
 	if err == nil || !strings.Contains(err.Error(), "odbio prijavu") {
 		t.Fatalf("greška %v", err)
+	}
+}
+
+// Kad na mletva.voda.hr stranica vodostaja radi, a stranica protoka vrati
+// grešku, pročitani vodostaj se ipak vraća, a greška protoka zapisuje u
+// zapisnik. Kad nema vodostaja (elektrana) ili padne sam vodostaj, vraća se
+// greška kao i dosad.
+func TestMLetvaVracaVodostajKadProtokPadne(t *testing.T) {
+	laziSStatusom := func(vodStatus int, vodHTML string, protStatus int) *httptest.Server {
+		t.Helper()
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/Account/LogOn" {
+				http.SetCookie(w, &http.Cookie{Name: ".ASPXAUTH", Value: "da", Path: "/"})
+				http.Redirect(w, r, "/", http.StatusFound)
+				return
+			}
+			switch r.URL.Path {
+			case "/Home/PregledVodostajaPostaje":
+				w.WriteHeader(vodStatus)
+				_, _ = w.Write([]byte(vodHTML))
+			case "/Home/PregledProtokaPostaje":
+				w.WriteHeader(protStatus)
+				_, _ = w.Write([]byte("greška protoka"))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		t.Cleanup(s.Close)
+		return s
+	}
+
+	var zapisnik bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&zapisnik)
+	t.Cleanup(func() { log.SetOutput(stari) })
+
+	adresa := "https://mletva.voda.hr/Home/PregledVodostajaPostaje?sektorID=1&bpID=0&postajaID=286"
+	// 1. vodostaj radi, protok vraća 500 -> vodostaj se vraća, greška protoka u zapisniku
+	s := laziSStatusom(http.StatusOK, tablica("Vodostaj", [3]string{"15.07.00.", "20:00", "145"}), http.StatusInternalServerError)
+	redci, err := mletvaZaTest(s).Ocitanja(context.Background(), adresa)
+	if err != nil {
+		t.Fatalf("očekivan vodostaj bez greške, dobiveno: %v", err)
+	}
+	if len(redci) != 1 || redci[0].LevelCm == nil || *redci[0].LevelCm != 145 || redci[0].FlowM3s != nil {
+		t.Fatalf("neočekivani redci: %+v", redci)
+	}
+	if !strings.Contains(zapisnik.String(), "protok") {
+		t.Errorf("greška protoka nije zapisana u zapisnik: %q", zapisnik.String())
+	}
+
+	// 2. elektrana (nema vodostaja) + protok vraća 500 -> vraća grešku
+	sEl := laziSStatusom(http.StatusOK, tablica("Vodostaj"), http.StatusInternalServerError)
+	if _, err := mletvaZaTest(sEl).Ocitanja(context.Background(), adresa); err == nil {
+		t.Error("elektrana bez vodostaja mora vratiti grešku kad protok padne")
+	}
+
+	// 3. kad padne sam upit za vodostaj -> vraća grešku
+	sVod := laziSStatusom(http.StatusInternalServerError, "", http.StatusOK)
+	if _, err := mletvaZaTest(sVod).Ocitanja(context.Background(), adresa); err == nil {
+		t.Error("neuspjeh upita za vodostaj mora vratiti grešku")
 	}
 }

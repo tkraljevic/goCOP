@@ -89,7 +89,7 @@ func TestGrafLetveZadanoIBezSkoljke(t *testing.T) {
 	}
 	tijelo := w.Body.String()
 	for _, zeli := range []string{
-		`data-graf-izvadak`, `href="?pogled=7"`, `href="?pogled=30"`,
+		`data-graf-izvadak`, `href="/readings/station/` + id + `?pogled=7"`, `href="/readings/station/` + id + `?pogled=30"`,
 		`data-pogled="7" aria-pressed="true"`, `data-pogled="30" aria-pressed="false"`,
 		`class="prognoza-crta"`, `class="prognoza-pojas"`, `class="graf-natpis"`, `68 %`,
 	} {
@@ -177,7 +177,7 @@ func TestGrafLetveBezOcitanjaINepoznata(t *testing.T) {
 	if !strings.Contains(tijelo, "U ovom razdoblju nema očitanja.") {
 		t.Errorf("prazna letva nema poruku: %s", tijelo)
 	}
-	if !strings.Contains(tijelo, `href="?pogled=30"`) {
+	if !strings.Contains(tijelo, `href="/readings/station/`+prazna.ID.String()+`?pogled=30"`) {
 		t.Error("prazna letva mora zadržati izbor 30 dana")
 	}
 

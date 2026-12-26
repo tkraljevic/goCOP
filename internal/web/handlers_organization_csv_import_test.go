@@ -711,3 +711,210 @@ func TestUvozNaseljaDopunaZupanijeINepoznatiID(t *testing.T) {
 		t.Errorf("nepostojeći ID naselja ne smije javiti promjenu općine: %s", loc)
 	}
 }
+
+func izveziCSVZaTest(t *testing.T, handler http.HandlerFunc, putanja string) string {
+	t.Helper()
+	r := httptest.NewRequest(http.MethodGet, putanja, nil)
+	w := httptest.NewRecorder()
+	handler(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("izvoz %s: status %d (%s)", putanja, w.Code, w.Body.String())
+	}
+	return w.Body.String()
+}
+
+// Telefoni upisani samo znamenkama izvoze se u omotu ="…" kao OIB da im Excel
+// ne skine vodeću nulu, a uvoz taj omot skida; krug izvoz → uvoz vraća točno
+// isti telefon za sve oblike, i uvoz stare datoteke bez omota i dalje radi.
+func TestCSVIzvozIUvozTelefona(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "telefoni-csv.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	rec := ledger.New(baza, "test")
+	sse := service.NewSSEBroker()
+	org := service.NewOrgService(repository.NewOrgRepository(baza, rec), sse)
+	sections := service.NewSectionService(repository.NewSectionRepository(baza, rec), sse)
+	ter := service.NewTerritoryService(repository.NewTerritoryRepository(baza, rec), sections)
+	oh := NewOrgHandler(org, nil, nil, nil, nil, nil, nil, nil)
+	th := NewTerritoriesHandler(ter, nil)
+
+	u := &models.User{ID: uuid.New(), FullName: "Pero Perić"}
+	perms := &models.UserPermissions{IsGlobalAdmin: true, User: *u}
+	ctx := context.Background()
+
+	// 1. Sektori: samo znamenke (oba stupca), s razmacima, +385, prazno, dva broja
+	sektori := []*models.Sector{
+		{ID: "S1", Name: "Sektor Jedan", Phone: "031123456", VgoPhone: "014567890", Level: 2},
+		{ID: "S2", Name: "Sektor Dva", Phone: "031 123 456", VgoPhone: "+385 31 123 456", Level: 2},
+		{ID: "S3", Name: "Sektor Tri", Phone: "", VgoPhone: "031123456, 098123456", Level: 2},
+	}
+	for _, s := range sektori {
+		if err := org.SaveSector(ctx, perms, s, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	csvSektori := izveziCSVZaTest(t, oh.ExportSectorsCSV, "/organizacija/izvoz-sektori")
+	for _, want := range []string{`"=""031123456"""`, `"=""014567890"""`} {
+		if !strings.Contains(csvSektori, want) {
+			t.Errorf("izvoz sektora ne štiti znamenke telefona (%s): %s", want, csvSektori)
+		}
+	}
+	if loc := posaljiCSVZaTest(t, oh.HandleImportCSV, "/organizacija/uvoz", "sektori", csvSektori, u, perms); !strings.Contains(loc, "success") {
+		t.Fatalf("uvoz sektora nije uspio: %s", loc)
+	}
+	for _, want := range sektori {
+		got, err := org.GetSector(ctx, want.ID)
+		if err != nil || got.Phone != want.Phone || got.VgoPhone != want.VgoPhone {
+			t.Errorf("sektor %s nakon kruga: (%q, %q), očekivano (%q, %q)", want.ID, got.Phone, got.VgoPhone, want.Phone, want.VgoPhone)
+		}
+	}
+	// Stari format bez omota
+	csvStariSektor := "Oznaka;Naziv;VGO;COP;Adresa;Telefon;E-pošta;Razina;Telefon odjela\nS1;Sektor Jedan;;;;031999888;;2;01999888\n"
+	posaljiCSVZaTest(t, oh.HandleImportCSV, "/organizacija/uvoz", "sektori", csvStariSektor, u, perms)
+	if got, err := org.GetSector(ctx, "S1"); err != nil || got.Phone != "031999888" || got.VgoPhone != "01999888" {
+		t.Errorf("stari CSV sektora: (%q, %q) (%v)", got.Phone, got.VgoPhone, err)
+	}
+
+	// 2. Područja: Telefon ispostave
+	podrucja := []*models.Area{
+		{ID: 11, SectorID: "S1", Name: "Područje 11", VgiPhone: "031222333"},
+		{ID: 12, SectorID: "S1", Name: "Područje 12", VgiPhone: "031 222 333"},
+		{ID: 13, SectorID: "S1", Name: "Područje 13", VgiPhone: "+385 31 222 333"},
+		{ID: 14, SectorID: "S1", Name: "Područje 14", VgiPhone: ""},
+		{ID: 15, SectorID: "S1", Name: "Područje 15", VgiPhone: "031222333, 099222333"},
+	}
+	for _, a := range podrucja {
+		if err := org.SaveArea(ctx, perms, a, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	csvPodrucja := izveziCSVZaTest(t, oh.ExportAreasCSV, "/organizacija/izvoz-podrucja")
+	if !strings.Contains(csvPodrucja, `"=""031222333"""`) {
+		t.Errorf("izvoz područja ne štiti znamenke telefona: %s", csvPodrucja)
+	}
+	if loc := posaljiCSVZaTest(t, oh.HandleImportCSV, "/organizacija/uvoz", "podrucja", csvPodrucja, u, perms); !strings.Contains(loc, "success") {
+		t.Fatalf("uvoz područja nije uspio: %s", loc)
+	}
+	for _, want := range podrucja {
+		got, err := org.GetArea(ctx, want.ID)
+		if err != nil || got.VgiPhone != want.VgiPhone {
+			t.Errorf("područje %d nakon kruga: %q, očekivano %q", want.ID, got.VgiPhone, want.VgiPhone)
+		}
+	}
+	csvStaroPodrucje := "Sektor;BP;Naziv;VGI;Podcentar;Licencirane firme;Izravno pod razinom 2;Telefon ispostave\nS1;11;Područje 11;;;;;031888777\n"
+	posaljiCSVZaTest(t, oh.HandleImportCSV, "/organizacija/uvoz", "podrucja", csvStaroPodrucje, u, perms)
+	if got, err := org.GetArea(ctx, 11); err != nil || got.VgiPhone != "031888777" {
+		t.Errorf("stari CSV područja: %q (%v)", got.VgiPhone, err)
+	}
+
+	// 3. Licencirane firme: Telefon
+	firme := []*models.Contractor{
+		{Name: "Firma Jedan d.o.o.", OIB: "11111111111", Phone: "031333444", Active: true},
+		{Name: "Firma Dva d.o.o.", OIB: "22222222222", Phone: "031 333 444", Active: true},
+		{Name: "Firma Tri d.o.o.", OIB: "33333333333", Phone: "+385 31 333 444", Active: true},
+		{Name: "Firma Četiri d.o.o.", OIB: "44444444444", Phone: "", Active: true},
+		{Name: "Firma Pet d.o.o.", OIB: "55555555555", Phone: "031333444, 098333444", Active: true},
+	}
+	for _, c := range firme {
+		if err := org.SaveContractor(ctx, perms, c, []models.ContractorAssignment{{AreaID: 11}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	csvFirme := izveziCSVZaTest(t, oh.ExportContractorsCSV, "/firme/izvoz")
+	if !strings.Contains(csvFirme, `"=""031333444"""`) {
+		t.Errorf("izvoz firmi ne štiti znamenke telefona: %s", csvFirme)
+	}
+	if loc := posaljiCSVZaTest(t, oh.HandleImportContractorsCSV, "/firme/uvoz", "", csvFirme, u, perms); !strings.Contains(loc, "success") {
+		t.Fatalf("uvoz firmi nije uspio: %s", loc)
+	}
+	gotFirme, err := org.ListContractors(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	poOIB := map[string]string{}
+	for _, c := range gotFirme {
+		poOIB[c.OIB] = c.Phone
+	}
+	for _, want := range firme {
+		if poOIB[want.OIB] != want.Phone {
+			t.Errorf("firma %s nakon kruga: %q, očekivano %q", want.OIB, poOIB[want.OIB], want.Phone)
+		}
+	}
+	csvStaraFirma := "Naziv;Kratki naziv;OIB;Adresa;Telefon;E-pošta;Osoba za obranu;Gdje radi;Aktivan;Napomena\nFirma Jedan d.o.o.;;11111111111;;031777666;;;;da;\n"
+	posaljiCSVZaTest(t, oh.HandleImportContractorsCSV, "/firme/uvoz", "", csvStaraFirma, u, perms)
+	gotFirme, err = org.ListContractors(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range gotFirme {
+		if c.OIB == "11111111111" && c.Phone != "031777666" {
+			t.Errorf("stari CSV firme: %q", c.Phone)
+		}
+	}
+
+	// 4. Županije: Telefon
+	zupanije := []*models.County{
+		{Code: "51", Name: "Županija 1", Phone: "031444555"},
+		{Code: "52", Name: "Županija 2", Phone: "031 444 555"},
+		{Code: "53", Name: "Županija 3", Phone: "+385 31 444 555"},
+		{Code: "54", Name: "Županija 4", Phone: ""},
+		{Code: "55", Name: "Županija 5", Phone: "031444555, 098444555"},
+	}
+	for _, z := range zupanije {
+		if err := ter.CreateCounty(ctx, perms, z); err != nil {
+			t.Fatal(err)
+		}
+	}
+	csvZup := izveziCSVZaTest(t, th.ExportCountiesCSV, "/territories/export/counties")
+	if !strings.Contains(csvZup, `"=""031444555"""`) {
+		t.Errorf("izvoz županija ne štiti znamenke telefona: %s", csvZup)
+	}
+	if loc := posaljiCSVZaTest(t, th.HandleImportTerritoriesCSV, "/territories/uvoz", "zupanije", csvZup, u, perms); !strings.Contains(loc, "success") {
+		t.Fatalf("uvoz županija nije uspio: %s", loc)
+	}
+	for _, want := range zupanije {
+		got, err := ter.GetCountyByID(ctx, want.ID)
+		if err != nil || got.Phone != want.Phone {
+			t.Errorf("županija %d nakon kruga: %q, očekivano %q", want.ID, got.Phone, want.Phone)
+		}
+	}
+	csvStaraZup := fmt.Sprintf("Broj;Šifra;Naziv;Sjedište;Župan;Površina km2;Stanovnika;E-pošta;Telefon;Web\n%d;51;Županija 1;;;0;0;;031666555;\n", zupanije[0].ID)
+	posaljiCSVZaTest(t, th.HandleImportTerritoriesCSV, "/territories/uvoz", "zupanije", csvStaraZup, u, perms)
+	if got, err := ter.GetCountyByID(ctx, zupanije[0].ID); err != nil || got.Phone != "031666555" {
+		t.Errorf("stari CSV županije: %q (%v)", got.Phone, err)
+	}
+
+	// 5. Gradovi i općine: Telefon
+	opcine := []*models.Municipality{
+		{CountyID: zupanije[0].ID, Name: "Općina 1", Type: "općina", Phone: "031555666"},
+		{CountyID: zupanije[0].ID, Name: "Općina 2", Type: "općina", Phone: "031 555 666"},
+		{CountyID: zupanije[0].ID, Name: "Općina 3", Type: "općina", Phone: "+385 31 555 666"},
+		{CountyID: zupanije[0].ID, Name: "Općina 4", Type: "općina", Phone: ""},
+		{CountyID: zupanije[0].ID, Name: "Općina 5", Type: "općina", Phone: "031555666, 098555666"},
+	}
+	for _, m := range opcine {
+		if err := ter.CreateMunicipality(ctx, perms, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	csvOpc := izveziCSVZaTest(t, th.ExportMunicipalitiesCSV, "/territories/export/municipalities")
+	if !strings.Contains(csvOpc, `"=""031555666"""`) {
+		t.Errorf("izvoz općina ne štiti znamenke telefona: %s", csvOpc)
+	}
+	if loc := posaljiCSVZaTest(t, th.HandleImportTerritoriesCSV, "/territories/uvoz", "opcine", csvOpc, u, perms); !strings.Contains(loc, "success") {
+		t.Fatalf("uvoz općina nije uspio: %s", loc)
+	}
+	for _, want := range opcine {
+		got, err := ter.GetMunicipalityByID(ctx, want.ID)
+		if err != nil || got.Phone != want.Phone {
+			t.Errorf("općina %d nakon kruga: %q, očekivano %q", want.ID, got.Phone, want.Phone)
+		}
+	}
+	csvStaraOpc := fmt.Sprintf("Broj;Županija broj;Županija;Naziv;Vrsta;Titula čelnika;Čelnik;Poštanski broj;Površina km2;Stanovnika;E-pošta;Telefon;Web\n%d;%d;;Općina 1;općina;;;;0;0;;031555444;\n", opcine[0].ID, zupanije[0].ID)
+	posaljiCSVZaTest(t, th.HandleImportTerritoriesCSV, "/territories/uvoz", "opcine", csvStaraOpc, u, perms)
+	if got, err := ter.GetMunicipalityByID(ctx, opcine[0].ID); err != nil || got.Phone != "031555444" {
+		t.Errorf("stari CSV općine: %q (%v)", got.Phone, err)
+	}
+}

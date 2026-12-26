@@ -1,12 +1,15 @@
 package web
 
 import (
+	"context"
 	"html/template"
+	"log"
 	"net/http"
 	"strings"
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/service"
 )
 
 // Sektorsko dnevno izvješće: voditelj COP-a slaže ga iz izvješća dionica i
@@ -21,11 +24,12 @@ type SektorskoPageData struct {
 	Centar    string
 
 	// obrazac: što je dostupno za taj dan i što je uključeno
-	Dostupna        []models.DnevnoIzvjesce
-	Ukljucena       map[string]bool
-	DostupniZapisi  []models.ZapisUIzvjescu
-	UkljuceniZapisi map[string]bool
-	Uprava          bool
+	Dostupna           []models.DnevnoIzvjesce
+	Ukljucena          map[string]bool
+	DostupniZapisi     []models.ZapisUIzvjescu
+	UkljuceniZapisi    map[string]bool
+	ObrazacNeprocitano string
+	Uprava             bool
 }
 
 // SetSektorsko daje rukovatelju predloške sektorskog izvješća
@@ -83,13 +87,40 @@ func (h *IzvjescaHandler) ShowSektorskoNovo(w http.ResponseWriter, r *http.Reque
 	h.renderSektorsko(w, h.tmplSektObr, "sektorsko_form.html", data)
 }
 
+// popisiZaSektorsko čita izvješća dionica i zapise dnevnika COP-a za dan
+// izvješća sektora. Kad se bilo koji popis ne da pročitati, vraća poruku
+// što nije pročitano i uputu da se stranica otvori ponovno malo kasnije.
+func popisiZaSektorsko(ctx context.Context, svc *service.IzvjescaService, iz *models.SektorskoIzvjesce) ([]models.DnevnoIzvjesce, []models.ZapisUIzvjescu, string) {
+	var fali []string
+	dostupna, err := svc.IzvjescaDana(ctx, iz.Sektor, iz.Dan)
+	if err != nil {
+		log.Printf("izvješće sektora %s: izvješća dionica nisu pročitana: %v", iz.Sektor, err)
+		fali = append(fali, "izvješća dionica")
+	}
+	zapisi, err := svc.ZapisiDana(ctx, iz.Sektor, iz.Dan)
+	if err != nil {
+		log.Printf("izvješće sektora %s: zapisi dnevnika COP-a nisu pročitani: %v", iz.Sektor, err)
+		fali = append(fali, "zapisi dnevnika COP-a")
+	}
+	if len(fali) > 0 {
+		return nil, nil, "Trenutačno se ne daju pročitati: " + nabrojiNeprocitano(fali) + ". Otvori stranicu ponovno malo kasnije."
+	}
+	return dostupna, zapisi, ""
+}
+
 // popuniObrazacSektorskog skuplja što obrazac nudi: izvješća dionica dana i
-// zapise dnevnika, s oznakom što je uključeno (nil = predana i svi zapisi)
+// zapise dnevnika, s oznakom što je uključeno (nil = predana i svi zapisi).
+// Kad se bilo koji popis ne da pročitati, obrazac se ne nudi.
 func (h *IzvjescaHandler) popuniObrazacSektorskog(r *http.Request, data *SektorskoPageData, iz *models.SektorskoIzvjesce, ukljucena map[string]bool) {
 	svc := h.svc()
 	data.Sektorsko, data.Sektor, data.Uprava = iz, iz.Sektor, true
 	data.Centar = h.nazivCentra(iz.Sektor)
-	data.Dostupna, _ = svc.IzvjescaDana(r.Context(), iz.Sektor, iz.Dan)
+	dostupna, zapisi, neprocitano := popisiZaSektorsko(r.Context(), svc, iz)
+	if neprocitano != "" {
+		data.ObrazacNeprocitano = neprocitano
+		return
+	}
+	data.Dostupna = dostupna
 	data.Ukljucena = map[string]bool{}
 	if ukljucena == nil {
 		for _, d := range data.Dostupna {
@@ -98,7 +129,7 @@ func (h *IzvjescaHandler) popuniObrazacSektorskog(r *http.Request, data *Sektors
 	} else {
 		data.Ukljucena = ukljucena
 	}
-	data.DostupniZapisi, _ = svc.ZapisiDana(r.Context(), iz.JournalID, iz.Dan)
+	data.DostupniZapisi = zapisi
 	data.UkljuceniZapisi = map[string]bool{}
 	if iz.ID == "" {
 		for _, z := range data.DostupniZapisi {
@@ -253,7 +284,7 @@ func (h *IzvjescaHandler) HandleSektorskoObrisi(w http.ResponseWriter, r *http.R
 		redirectWith(w, r, "/sektorsko-izvjesce/"+id, "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/izvjesca", "success", "Izvješće sektora je obrisano; u knjizi verzija ostaje arhivirano.")
+	redirectWith(w, r, "/izvjesca", "success", "Izvješće sektora je obrisano; u povijesti izmjena ostaje arhivirano.")
 }
 
 // IzvoziSektorsko piše izvješće sektora kao .xlsx

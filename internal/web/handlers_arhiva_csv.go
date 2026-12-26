@@ -53,8 +53,11 @@ func (h *ReadingsHandler) HandleArhivaIzvoz(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "Arhiva nije dostupna", http.StatusNotFound)
 		return
 	}
-	station, _ := h.gauge(r, r.PathValue("id"), "")
-	if station == nil || station.Code == "" {
+	station, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	if station.Code == "" {
 		http.NotFound(w, r)
 		return
 	}
@@ -98,7 +101,7 @@ func (h *ReadingsHandler) HandleArhivaIzvoz(w http.ResponseWriter, r *http.Reque
 		_ = cw.Write([]string{
 			v.Kad.In(models.Zagreb).Format("2006-01-02 15:04:05"),
 			unos(v.Vrijednost, dec),
-			v.Izvor,
+			csvSiguran(v.Izvor),
 			unos(v.Tocnost, 0),
 			"", // korisnik upisuje ispravljenu vrijednost ovdje
 			"", // i razlog zašto
@@ -123,17 +126,18 @@ func stupacVelicine(v string) string {
 
 // RedakIspravka je jedan redak vraćene datoteke koji nešto mijenja.
 type RedakIspravka struct {
-	Kad    time.Time
-	Staro  float64
-	Novo   float64
-	Izvor  string // izvor stare vrijednosti
-	Razlog string
-	Redak  int
-	Greska string
+	Kad         time.Time
+	Staro       float64
+	Novo        float64
+	Izvor       string // izvor stare vrijednosti
+	Razlog      string
+	Redak       int
+	Greska      string
+	bezPromjene bool
 }
 
 // Promjena govori je li redak stvarno mijenja vrijednost.
-func (r RedakIspravka) Promjena() bool { return r.Greska == "" && r.Staro != r.Novo }
+func (r RedakIspravka) Promjena() bool { return r.Greska == "" && !r.bezPromjene && r.Staro != r.Novo }
 
 // vrijemeIspravka čita vrijeme iz vraćene datoteke istim pravilima kao uvoz
 // niza. Zapis samo s datumom ne govori koji se sat mijenja, pa se odbija.
@@ -173,7 +177,7 @@ func citajIspravke(sadrzaj []byte, postojece map[int64]models.SpojenaVrijednost,
 		}
 		return -1
 	}
-	iVrijeme, iIspravak, iRazlog := stupac("vrijeme"), stupac("ispravak"), stupac("razlog")
+	iVrijeme, iIspravak, iRazlog, iVrijednost := stupac("vrijeme"), stupac("ispravak"), stupac("razlog"), stupacVrijednosti(glava)
 	if iVrijeme < 0 {
 		iVrijeme = stupac("vrijeme_utc") // datoteke izvezene prije preimenovanja
 	}
@@ -218,9 +222,7 @@ func citajIspravke(sadrzaj []byte, postojece map[int64]models.SpojenaVrijednost,
 			continue
 		}
 		red.Staro, red.Izvor = staro.Vrijednost, staro.Izvor
-		if red.Razlog == "" {
-			red.Greska = "ispravak bez razloga — upiši zašto se mijenja"
-		}
+		provjeriPromjenuRetka(&red, dec, r, iVrijednost)
 		out = append(out, red)
 	}
 	return out, nil
@@ -255,8 +257,15 @@ type PregledIspravaka struct {
 // godinu.
 func (h *ReadingsHandler) HandleArhivaUvoz(w http.ResponseWriter, r *http.Request) {
 	a := h.arh()
-	station, _ := h.gauge(r, r.PathValue("id"), "")
-	if a == nil || station == nil || station.Code == "" {
+	if a == nil {
+		http.NotFound(w, r)
+		return
+	}
+	station, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	if station.Code == "" {
 		http.NotFound(w, r)
 		return
 	}
@@ -335,10 +344,13 @@ func (h *ReadingsHandler) HandleArhivaUvoz(w http.ResponseWriter, r *http.Reques
 
 // HandleArhivaPotvrda upisuje ispravke koje je čovjek vidio i potvrdio.
 func (h *ReadingsHandler) HandleArhivaPotvrda(w http.ResponseWriter, r *http.Request) {
-	station, _ := h.gauge(r, r.PathValue("id"), "")
 	repo := h.isp()
-	if station == nil || repo == nil {
+	if repo == nil {
 		http.NotFound(w, r)
+		return
+	}
+	station, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
+	if !ok {
 		return
 	}
 	back := "/readings/station/" + station.ID.String() + "#arhiva"

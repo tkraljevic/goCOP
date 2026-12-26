@@ -514,6 +514,20 @@ func (r *ReadingRepository) ExistingIDs(ctx context.Context, origin string) (map
 // bilježi za stranicu letve; uz vrijeme ili vodostaj izvan raspona, i kad
 // očitanju ništa ne ostane, preskače se cijelo očitanje.
 func (r *ReadingRepository) ImportBatch(ctx context.Context, readings []models.Reading) (int, error) {
+	return r.uveziSeriju(ctx, readings, r.uveziRedak)
+}
+
+// serijaUvoza je transakcija jednog uvoza sa zajedničkom provjerom raspona
+type serijaUvoza struct {
+	tx     *sql.Tx
+	stmt   *sql.Stmt
+	raspon *provjeraRaspona
+}
+
+// uveziSeriju upisuje niz očitanja u jednoj transakciji; upis je način na
+// koji se upisuje jedno očitanje koje je prošlo provjeru raspona
+func (r *ReadingRepository) uveziSeriju(ctx context.Context, readings []models.Reading,
+	upis func(context.Context, *serijaUvoza, *models.Reading) (bool, error)) (int, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -525,38 +539,52 @@ func (r *ReadingRepository) ImportBatch(ctx context.Context, readings []models.R
 		return 0, err
 	}
 	defer stmt.Close()
-	raspon := novaProvjeraRaspona(tx, r.rec)
+	s := &serijaUvoza{tx: tx, stmt: stmt, raspon: novaProvjeraRaspona(tx, r.rec)}
 	inserted := 0
 	for i := range readings {
-		rd := &readings[i]
-		if rd.ID == uuid.Nil {
-			return 0, fmt.Errorf("očitanje bez identifikatora")
-		}
-		popuniVrijemeUpisa(rd)
-		upisati, err := raspon.propusti(ctx, rd)
+		upisano, err := s.propusti(ctx, &readings[i], upis)
 		if err != nil {
 			return 0, err
 		}
-		if !upisati {
-			continue
+		if upisano {
+			inserted++
 		}
-		res, err := stmt.ExecContext(ctx, readingArgs(rd)...)
-		if err != nil {
-			return 0, fmt.Errorf("greška pri uvozu očitanja %s: %w", rd.SourceRef, err)
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			continue
-		}
-		if err := r.zabiljeziUvezeno(ctx, tx, raspon, rd); err != nil {
-			return 0, err
-		}
-		inserted++
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
-	raspon.javi()
+	s.raspon.javi()
 	return inserted, nil
+}
+
+// propusti provjeri jedno očitanje i preda ga upisu; javlja je li upisano
+func (s *serijaUvoza) propusti(ctx context.Context, rd *models.Reading,
+	upis func(context.Context, *serijaUvoza, *models.Reading) (bool, error)) (bool, error) {
+	if rd.ID == uuid.Nil {
+		return false, fmt.Errorf("očitanje bez identifikatora")
+	}
+	popuniVrijemeUpisa(rd)
+	upisati, err := s.raspon.propusti(ctx, rd)
+	if err != nil || !upisati {
+		return false, err
+	}
+	return upis(ctx, s, rd)
+}
+
+// uveziRedak upisuje jedno očitanje kakvo jest, s verzijom; postojeći
+// identifikator preskače i javlja da nije upisan
+func (r *ReadingRepository) uveziRedak(ctx context.Context, s *serijaUvoza, rd *models.Reading) (bool, error) {
+	res, err := s.stmt.ExecContext(ctx, readingArgs(rd)...)
+	if err != nil {
+		return false, fmt.Errorf("greška pri uvozu očitanja %s: %w", rd.SourceRef, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return false, err
+	}
+	if err := r.zabiljeziUvezeno(ctx, s.tx, s.raspon, rd); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // zabiljeziUvezeno daje upisanom uvezenom očitanju kanal i verziju u knjizi

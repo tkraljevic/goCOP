@@ -42,7 +42,7 @@
 
 {{if .BriseDnevnik}}
 <form method="POST" action="/dnevnici/{{$j.ID}}/obrisi" class="usluga-brisanje"
-  onsubmit="return confirm('Obrisati dnevnik „{{$j.DisplayTitle}}“ sa svim listovima i upisima? U knjizi verzija ostaje arhiviran.');"><button type="submit" class="btn btn-secondary btn-opasno">Obriši dnevnik</button></form>
+  onsubmit="return confirm('Obrisati dnevnik „{{$j.DisplayTitle}}“ sa svim listovima i upisima? U povijesti izmjena ostaje arhiviran.');"><button type="submit" class="btn btn-secondary btn-opasno">Obriši dnevnik</button></form>
 {{end}}
 
 {{if .CanWrite}}
@@ -85,7 +85,7 @@
 {{end}}
 
 <section class="cop-okvir usluga-okvir" id="listovi">
-  <h2>Listovi dnevnika ({{len .Sheets}})</h2>
+  <h2>Listovi dnevnika{{if not .ListoviNisuProcitani}} ({{len .Sheets}}){{end}}</h2>
   <table class="data-table cop-tablica kartice-na-mobitelu usluga-listovi">
     <thead><tr><th>List</th><th>Dan</th><th>Uvjeti</th><th>Upisa</th><th>Potvrde</th></tr></thead>
     <tbody>
@@ -104,7 +104,7 @@
       </td>
     </tr>
     {{else}}
-    <tr><td colspan="5" class="cop-prazno">Još nema nijednog lista.</td></tr>
+    <tr><td colspan="5" class="cop-prazno">{{if .ListoviNisuProcitani}}Listovi dnevnika trenutačno se ne daju pročitati. Pokušaj ponovno.{{else}}Još nema nijednog lista.{{end}}</td></tr>
     {{end}}
     </tbody>
   </table>

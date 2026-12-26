@@ -93,8 +93,12 @@ func vrijednostCelije(r string) (string, bool) {
 	if m == nil {
 		return "", false
 	}
-	return strings.Trim(m[1], `"`), true
+	return bezUdvojenih(strings.Trim(m[1], `"`)), true
 }
+
+// bezUdvojenih vraća točku-zarez kakva je u tekstu: SYLK je unutar vrijednosti
+// udvoji, jer jednom dijeli polja zapisa.
+func bezUdvojenih(s string) string { return strings.ReplaceAll(s, ";;", ";") }
 
 // pomakniPolozaj čita polja Y i X zapisa F; i C;, do polja K (vrijednost
 // može nositi bilo kakav tekst). Drugi zapisi položaj ne mijenjaju.

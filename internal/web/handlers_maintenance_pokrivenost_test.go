@@ -121,8 +121,8 @@ func TestOdrzavanjeBiraPodrucjeIPrava(t *testing.T) {
 	// broj područja iz putanje
 	r := httptest.NewRequest(http.MethodGet, "/odrzavanje/3", nil)
 	r.SetPathValue("area", "3")
-	if a, _ := o.h.area(r, o.markOvl); a == nil || a.ID != 3 {
-		t.Errorf("područje iz putanje: %+v", a)
+	if a, _, err := o.h.area(r, o.markOvl); err != nil || a == nil || a.ID != 3 {
+		t.Errorf("područje iz putanje: %v %+v", err, a)
 	}
 
 	w := odgovor(o.h.ShowMaintenance, httptest.NewRequest(http.MethodGet, "/odrzavanje?area=1", nil), o.pero, o.peroOvl)
@@ -339,8 +339,8 @@ func TestOdrzavanjeNeispravanZahtjev(t *testing.T) {
 	}
 }
 
-// Stranica koja ne može pročitati popis lokacija ili stavki javlja grešku
-// poslužitelja, a ne prazan popis.
+// Stranica koja ne može pročitati popis lokacija ili stavki pokazuje kratku
+// poruku bez SQL greške, skriva pripadne obrasce i prikazuje dio koji jest pročitan.
 func TestOdrzavanjeGreskaCitanja(t *testing.T) {
 	o, exec := novaOkolinaOdrzavanja(t)
 	otvori := func() *httptest.ResponseRecorder {
@@ -349,14 +349,16 @@ func TestOdrzavanjeGreskaCitanja(t *testing.T) {
 	if err := exec(`ALTER TABLE work_items RENAME TO nema_work_items`); err != nil {
 		t.Fatal(err)
 	}
-	if w := otvori(); w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "work_items") {
-		t.Errorf("stavke koje se ne čitaju: %d %s", w.Code, w.Body.String())
+	w := otvori()
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Stavke radova trenutačno se ne daju pročitati") || strings.Contains(w.Body.String(), "work_items") {
+		t.Errorf("stavke koje se ne čitaju: %d", w.Code)
 	}
 	if err := exec(`ALTER TABLE maintained_waters RENAME TO nema_maintained_waters`); err != nil {
 		t.Fatal(err)
 	}
-	if w := otvori(); w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "maintained_waters") {
-		t.Errorf("lokacije koje se ne čitaju: %d %s", w.Code, w.Body.String())
+	w = otvori()
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Popis lokacija trenutačno se ne da pročitati") || strings.Contains(w.Body.String(), "maintained_waters") {
+		t.Errorf("lokacije koje se ne čitaju: %d", w.Code)
 	}
 }
 

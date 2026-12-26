@@ -69,9 +69,12 @@ func (h *UvozHandler) smijePrijedlog(d *UvozPageData) error {
 	if err := d.stabloCitljivo(); err != nil {
 		return err
 	}
-	if d.Prijedlg.Letva != "" && !h.smijeZa(d.Permissions, d.Prijedlg.Letva) {
-		return fmt.Errorf("letva %s nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja",
-			d.Prijedlg.Letva)
+	if d.Prijedlg.Letva != "" {
+		if err := h.provjeriPravoLetve(d.Permissions, d.Prijedlg.Letva,
+			fmt.Sprintf("letva %s nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja",
+				d.Prijedlg.Letva)); err != nil {
+			return err
+		}
 	}
 	return d.smijeSliv(d.Prijedlg.Sliv, []string{d.Prijedlg.Letva})
 }

@@ -225,16 +225,59 @@ func (h *DashboardHandler) karticaKojaPostoji(r *http.Request, perms *models.Use
 	return h.kartica(r, perms, data, id), true
 }
 
+// preusmjeriKisuBezRegistara preusmjerava karticu Jača kiša bez modula
+// Registri na /prognoze/vrijeme (otvoreno svima s Očitanjima), jer je ondje
+// ista kiša po međuslivovima.
+func preusmjeriKisuBezRegistara(k KarticaNaslovne, vis models.Visibility) KarticaNaslovne {
+	if k.ID == kJaceOborine && !vis.Sees(models.ModuleRegisters) && vis.Sees(models.ModuleReadings) {
+		k.Poveznica, k.URL = "Vrijeme", "/prognoze/vrijeme"
+	}
+	return k
+}
+
 // poveznicaKojuVidi skida poveznicu kartice koja vodi u modul koji račun ne
 // vidi, da ne vodi na zabranjenu stranicu (voditelj usluga ima karticu
 // Vrijeme, a modul Očitanja s Prognozama zadano nema)
 func poveznicaKojuVidi(k KarticaNaslovne, vis models.Visibility) KarticaNaslovne {
-	putanja, _, _ := strings.Cut(k.URL, "?")
-	putanja, _, _ = strings.Cut(putanja, "#")
-	if m := moduleForPath(putanja); m != "" && !vis.Sees(m) {
+	k = preusmjeriKisuBezRegistara(k, vis)
+	if !vidiPutanju(k.URL, vis) {
 		k.Poveznica, k.URL = "", ""
 	}
+	if len(k.Redovi) > 0 {
+		k.Redovi = slices.Clone(k.Redovi)
+		for i := range k.Redovi {
+			if !vidiPutanju(k.Redovi[i].URL, vis) {
+				k.Redovi[i].URL = ""
+			}
+		}
+	}
+	if p, ok := k.Podaci.(KisaNaslovne); ok && !vis.Sees(models.ModuleRegisters) {
+		k.Podaci = ocistiPovezniceKise(p)
+	}
 	return k
+}
+
+func vidiPutanju(u string, vis models.Visibility) bool {
+	putanja, _, _ := strings.Cut(u, "?")
+	putanja, _, _ = strings.Cut(putanja, "#")
+	m := moduleForPath(putanja)
+	return m == "" || vis.Sees(m)
+}
+
+func ocistiPovezniceKise(p KisaNaslovne) KisaNaslovne {
+	p.ViseURL = ""
+	p.Lanac = slices.Clone(p.Lanac)
+	for i := range p.Lanac {
+		p.Lanac[i].Polja = slices.Clone(p.Lanac[i].Polja)
+		for j := range p.Lanac[i].Polja {
+			p.Lanac[i].Polja[j].URL = ""
+		}
+	}
+	p.Retci = slices.Clone(p.Retci)
+	for i := range p.Retci {
+		p.Retci[i].URL = ""
+	}
+	return p
 }
 
 // kartica slaže jednu karticu po oznaci

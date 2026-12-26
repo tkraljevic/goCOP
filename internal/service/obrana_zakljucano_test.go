@@ -108,6 +108,12 @@ func (o *okolinaObrane) ovjeriAkt(t *testing.T, letva, radnja string, stupanj mo
 	for _, d := range dionice {
 		a.Dionice = append(a.Dionice, models.AktDionica{Code: d})
 	}
+	if radnja == models.AktPrekid {
+		// akte koje prekida nacrt navodi iz Pripreme, a ovjera ih provjerava
+		if err := o.akti.veziPrekid(ctx, a, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// Testovi obrane namjerno proglašavaju i unatrag: „Vrijedi od” izvan
 	// uobičajenog raspona je potvrđen (Odluke (8. 10. 2026.), pitanje 17).
 	a.Potvrde = potvrdeVrijedi(a, o.pero, true, time.Now())

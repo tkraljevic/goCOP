@@ -162,3 +162,16 @@ func TestSkupineVelicina(t *testing.T) {
 		t.Errorf("odgovor ima %d bajtova, a smije najviše 40 KB", n)
 	}
 }
+
+// Kad čitanje letve u skupini padne, usporedba vraća grešku umjesto da tiho
+// preskoči skupinu i javi da tuđih prognoza nema.
+func TestSkupineGreskaCitanjaLetve(t *testing.T) {
+	o := novaOkolinaOcitanja(t)
+	lp := &laznaPrognoza{svih: []LetvaUIzdanju{{Letva: "p-ravnica", Izdanje: valIzdanja()}}}
+	ls := &lazneSkupine{s: []SkupinaTudih{{Letve: []LetvaSkupine{{Letva: "p-ravnica"}}}}}
+	s := o.servisSkupina(t, lp, ls)
+	if _, err := o.baza.Exec(`ALTER TABLE section_stations RENAME TO section_stations_negdje`); err != nil {
+		t.Fatal(err)
+	}
+	greskaAlata(t, s, izmisljeni("aanic", vodocuvar()), "compare_forecasts", `{}`, nil)
+}

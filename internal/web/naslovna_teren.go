@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -59,7 +60,7 @@ func (h *DashboardHandler) naslovnaVodocuvara(r *http.Request, data *DashboardVi
 }
 
 // trakaZaPodrucje je traka stanja obrane područja iz akata; nil dok akti
-// nisu dostupni
+// nisu spojeni
 func (h *DashboardHandler) trakaZaPodrucje(ctx context.Context, area int, sektor string) *TrakaNaslovne {
 	t, _ := h.trakaVodocuvara(ctx, []models.Duty{{AreaID: &area, SectorID: &sektor}})
 	return t
@@ -71,6 +72,12 @@ type stanjaSektora struct {
 	stanja   map[string]models.StanjeObrane
 	dionice  []models.Section
 	podrucja []int
+}
+
+// trakaNeprocitana stoji umjesto trake kad se akti ne daju pročitati: bez nje
+// se ne vidi razlika prema danu bez obrane.
+func trakaNeprocitana() *TrakaNaslovne {
+	return &TrakaNaslovne{Tekst: "Stanje obrane trenutačno se ne da pročitati.", Ikona: "triangle-alert"}
 }
 
 // trakaVodocuvara je traka za sva područja dužnosti i redoslijed područja
@@ -86,7 +93,8 @@ func (h *DashboardHandler) trakaVodocuvara(ctx context.Context, ds []models.Duty
 		if i < 0 {
 			stanja, dionice, err := h.izvori.StanjaSektora(ctx, *d.SectorID)
 			if err != nil {
-				return nil, nil
+				log.Printf("naslovna: traka stanja obrane, sektor %s: %v", *d.SectorID, err)
+				return trakaNeprocitana(), nil
 			}
 			ss, i = append(ss, stanjaSektora{sektor: *d.SectorID, stanja: stanja, dionice: dionice}), len(ss)
 		}
@@ -409,8 +417,23 @@ func (h *DashboardHandler) mojeLetve(ctx context.Context, perms *models.UserPerm
 		return nedostupna(kMojeLetve, "Letve trenutačno nisu dostupne.")
 	}
 	k := karticaMojihLetava(fo.Mine, sad)
+	dodajNeprocitanoKartici(&k, fo.PorukaNeprocitanog())
 	k.URL = ocitanjaPodrucja(fo.Area)
 	return k
+}
+
+// dodajNeprocitanoKartici stavlja poruku o nepročitanom dijelu terenskog
+// pogleda iznad popisa, a kad je popis prazan umjesto „nema” javlja da se
+// podaci nisu dali pročitati.
+func dodajNeprocitanoKartici(k *KarticaNaslovne, poruka string) {
+	if poruka == "" {
+		return
+	}
+	if len(k.Redovi) == 0 {
+		k.Prazno = &PraznaKartica{Vrsta: PraznoNedostupno, Tekst: poruka}
+		return
+	}
+	k.Tekst = poruka
 }
 
 // ocitanjaPodrucja su Očitanja sužena na područje terenskog pogleda; stranica
@@ -422,20 +445,24 @@ func ocitanjaPodrucja(a *models.Area) string {
 	return fmt.Sprintf("/readings?area=%d", a.ID)
 }
 
-// karticaMojihLetava: očitana letva s vodostajem i vremenom, neočitana s
-// gumbom „Upiši” koji se vraća na Naslovnu
+// karticaMojihLetava: očitana letva s vodostajem i vremenom, ostale s gumbom
+// „Upiši” koji se vraća na Naslovnu, i kad se ne zna je li danas očitana
 func karticaMojihLetava(letve []models.GaugeSummary, sad time.Time) KarticaNaslovne {
 	k := glavaKartice(kMojeLetve)
 	for _, g := range letve {
-		r := RedakKartice{Ikona: "ruler", Glavno: g.Name, URL: g.URL}
-		if g.Danas != nil {
+		r := RedakKartice{Ikona: "ruler", Glavno: g.Name, URL: g.URL, Gumb: &GumbNaslovne{Tekst: "Upiši", URL: g.NewURL + "&back=/"}}
+		switch {
+		case g.Danas != nil:
+			r.Gumb = nil
 			r.Sporedno = "upisano " + kadNaslovne(g.Danas.MeasuredAt, sad)
 			if o := strings.TrimSpace(g.Danas.Observer); o != "" {
 				r.Sporedno += " · " + o
 			}
 			r.Vrijednost = vrijednostDanas(g.Danas)
-		} else {
-			r.Sporedno, r.Gumb = "danas još nije očitana", &GumbNaslovne{Tekst: "Upiši", URL: g.NewURL + "&back=/"}
+		case g.DanasNepoznato:
+			r.Sporedno = "ne zna se je li danas očitana"
+		default:
+			r.Sporedno = "danas još nije očitana"
 		}
 		k.Redovi = append(k.Redovi, r)
 	}

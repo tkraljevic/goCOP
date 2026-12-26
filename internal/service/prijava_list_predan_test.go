@@ -21,7 +21,7 @@ func TestObjavaPrijaveUzPredanList(t *testing.T) {
 	if err != nil || objavljena.Status != models.PrijavaObjavljena || bezLista != ListPrijavePredan {
 		t.Errorf("%+v %q %v", objavljena, bezLista, err)
 	}
-	if got := bezUpisaNaList(errors.New("disk je pun")); got != "disk je pun" {
+	if got := bezUpisaNaList(errors.New("disk je pun")); got != ListPrijaveNijeSpremljen {
 		t.Error(got)
 	}
 }

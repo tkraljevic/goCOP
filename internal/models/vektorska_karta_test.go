@@ -109,6 +109,20 @@ func TestPostavkeKarteBezKarte(t *testing.T) {
 	if PostavkeKartePrograma().Vektorska == nil {
 		t.Error("zadane postavke karata maknule su kartu")
 	}
+
+	SetVektorskaKartaNepoznata()
+	if !VektorskaKartaNepoznata() || VektorskaKartaPrograma() != nil {
+		t.Error("nepoznata karta mora biti označena bez aktivnog opisa")
+	}
+	SetVektorskaKarta(nil)
+	if VektorskaKartaNepoznata() {
+		t.Error("SetVektorskaKarta(nil) mora skinuti oznaku nepoznate karte")
+	}
+	SetVektorskaKartaNepoznata()
+	SetVektorskaKarta(&ok)
+	if VektorskaKartaNepoznata() || VektorskaKartaPrograma() == nil {
+		t.Error("SetVektorskaKarta(&ok) mora skinuti oznaku nepoznate karte")
+	}
 }
 
 // Dijelovi karte u opisu: bez dijelova je opis ispravan, a s dijelovima

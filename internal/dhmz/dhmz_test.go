@@ -38,6 +38,8 @@ func TestDHMZ(t *testing.T) {
 			w.Write([]byte(vrijemeXML))
 		case "/cap":
 			w.Write([]byte(upozorenja))
+		case "/cap-sutra":
+			w.Write([]byte(`<alert/>`))
 		case "/b":
 			w.Write([]byte(biltenXML))
 		default:
@@ -46,7 +48,7 @@ func TestDHMZ(t *testing.T) {
 	}))
 	defer srv.Close()
 	k := &Klijent{Adrese: map[string]string{AdresaVrijeme: srv.URL + "/v", AdresaUpozorenjaDanas: srv.URL + "/cap",
-		AdresaUpozorenjaSutra: srv.URL + "/nema", AdresaBilten: srv.URL + "/b"}}
+		AdresaUpozorenjaSutra: srv.URL + "/cap-sutra", AdresaBilten: srv.URL + "/b"}}
 	ctx := context.Background()
 
 	v, err := k.Vrijeme(ctx)
@@ -92,6 +94,7 @@ func TestDHMZOdrzavanjeNeIstiskujeZadnjeDobrePodatke(t *testing.T) {
 	upozorenja := strings.ReplaceAll(capXML, "{istek}", time.Now().AddDate(1, 0, 0).In(Zagreb).Format("2006-01-02 15:04:05-07:00"))
 	odgovorVrijeme := vrijemeXML
 	odgovorCAP := upozorenja
+	odgovorCAPSutra := `<alert/>`
 	odgovorBilten := biltenXML
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -100,6 +103,8 @@ func TestDHMZOdrzavanjeNeIstiskujeZadnjeDobrePodatke(t *testing.T) {
 			_, _ = w.Write([]byte(odgovorVrijeme))
 		case "/cap":
 			_, _ = w.Write([]byte(odgovorCAP))
+		case "/cap-sutra":
+			_, _ = w.Write([]byte(odgovorCAPSutra))
 		case "/b":
 			_, _ = w.Write([]byte(odgovorBilten))
 		default:
@@ -111,7 +116,7 @@ func TestDHMZOdrzavanjeNeIstiskujeZadnjeDobrePodatke(t *testing.T) {
 	k := &Klijent{Adrese: map[string]string{
 		AdresaVrijeme:         srv.URL + "/v",
 		AdresaUpozorenjaDanas: srv.URL + "/cap",
-		AdresaUpozorenjaSutra: srv.URL + "/nema",
+		AdresaUpozorenjaSutra: srv.URL + "/cap-sutra",
 		AdresaBilten:          srv.URL + "/b",
 	}}
 	ctx := context.Background()
@@ -147,7 +152,7 @@ func TestDHMZOdrzavanjeNeIstiskujeZadnjeDobrePodatke(t *testing.T) {
 		{"XHTML održavanje", "<html><body>Održavanje sustava</body></html>"},
 		{"prekinut XML", "<?xml version=\"1.0\"?><Hrvatska><Grad><GradIme>Proba"},
 	} {
-		odgovorVrijeme, odgovorCAP, odgovorBilten = los.tijelo, los.tijelo, los.tijelo
+		odgovorVrijeme, odgovorCAP, odgovorCAPSutra, odgovorBilten = los.tijelo, los.tijelo, los.tijelo, los.tijelo
 
 		v2, err := k.Vrijeme(ctx)
 		if err != nil || len(v2.Postaje) != 2 || !v2.Procitano.Equal(staro) {

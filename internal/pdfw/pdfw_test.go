@@ -201,3 +201,29 @@ func TestNevidljiviZnakoviSePreskacu(t *testing.T) {
 		t.Error("nevidljivi znak je ušao u dokument")
 	}
 }
+
+// Poluprozirni PNG na bijeloj podlozi ne smije potamnjeti: RGBA() već vraća
+// boju pomnoženu s prozirnošću, pa poluprozirna bijela točka ostaje bijela,
+// potpuno prozirna postaje bijela, a potpuno puna ostaje ista.
+func TestStopiProzirnost(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 3, 1))
+	img.SetNRGBA(0, 0, color.NRGBA{R: 255, G: 255, B: 255, A: 128})
+	img.SetNRGBA(1, 0, color.NRGBA{R: 0, G: 0, B: 0, A: 0})
+	img.SetNRGBA(2, 0, color.NRGBA{R: 40, G: 120, B: 210, A: 255})
+	var p bytes.Buffer
+	if err := png.Encode(&p, img); err != nil {
+		t.Fatal(err)
+	}
+	d := Novi("proba", "proba")
+	if err := d.SlikaPNG(p.Bytes(), d.Lijevo, d.Y, 12, 4); err != nil {
+		t.Fatal(err)
+	}
+	want := []byte{
+		255, 255, 255, // bijela s pola prozirnosti ostaje bijela
+		255, 255, 255, // potpuno prozirna postaje bijela
+		40, 120, 210, // potpuno puna ostaje ista
+	}
+	if !bytes.Equal(d.slike[0].rgb, want) {
+		t.Errorf("stopljene točke %v, želim %v", d.slike[0].rgb, want)
+	}
+}

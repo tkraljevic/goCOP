@@ -12,11 +12,12 @@
     var n = parseFloat(t.replace(',', '.'));
     return isNaN(n) ? 0 : n;
   }
-  function hr(n) {
+  function iznos(n) {
     var a = Math.abs(n), dijelovi = String(Math.round(a * 1000) / 1000).split('.');
     var cijeli = dijelovi[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-    return (n > 0 ? '+' : '−') + cijeli + (dijelovi[1] ? ',' + dijelovi[1] : '');
+    return cijeli + (dijelovi[1] ? ',' + dijelovi[1] : '');
   }
+  function hr(n) { return (n > 0 ? '+' : '−') + iznos(n); }
   function racunaj() {
     var manjak = 0, visak = 0;
     tablica.querySelectorAll('tr[data-red]').forEach(function (tr) {
@@ -32,6 +33,35 @@
       zbroj.textContent = n ? 'S razlikom: ' + n + ' ' + uzBroj(n, 'redak', 'retka', 'redaka') + ' (manjak ' + manjak + ', višak ' + visak + ').' : 'Bez razlike prema knjizi.';
     }
   }
+  // oznakaVracenog kaže zašto redak treba prebrojati ponovno, kao program kad
+  // sam vrati obrazac (oznakaRetka). Polja su po vrsti i obliku sredstva, a
+  // redak kojeg prije nije bilo ostaje s količinom po knjizi.
+  function oznakaVracenog(polja, kljuc, sada) {
+    var prije = polja['k:' + kljuc];
+    if (prije === undefined) {
+      var vrsta = 'u:' + kljuc.split(':')[0] + ':';
+      return sada || Object.keys(polja).some(function (ime) { return ime.indexOf(vrsta) === 0; }) ? 'redak je dodan, prebroji ga' : '';
+    }
+    return Math.abs((parseFloat(prije) || 0) - sada) > 1e-9 ? 'knjižno je bilo ' + iznos(parseFloat(prije) || 0) + ', prebroji ponovno' : '';
+  }
+  // upisano prije isteka prijave ili gubitka signala vraćeno je u polja (app.js)
+  function vraceno(polja) {
+    var oznaceno = 0;
+    tablica.querySelectorAll('tr[data-red]').forEach(function (tr) {
+      var u = tr.querySelector('input[name^="u:"]');
+      if (u.value.trim()) tr.setAttribute('data-ima', '1'); // vraćeno se mora vidjeti
+      var oznaka = oznakaVracenog(polja, u.name.slice(2), parseFloat(tr.querySelector('input[name^="k:"]').value) || 0);
+      if (!oznaka) return;
+      oznaceno++;
+      var s = document.createElement('span');
+      s.className = 'reg-card-sub';
+      s.textContent = oznaka;
+      tr.querySelector('.sr-inv-naziv').appendChild(s);
+    });
+    if (oznaceno) porukaNaVrhu('Knjižno stanje se u međuvremenu promijenilo. Redci koje treba ponovno prebrojati označeni su u tablici.');
+    racunaj();
+  }
   tablica.addEventListener('input', racunaj);
+  tablica.closest('form').addEventListener('upisano-vraceno', function (e) { vraceno(e.detail); });
   racunaj();
 })();

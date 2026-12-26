@@ -158,8 +158,8 @@ func (r *TerritoryRepository) ListMunicipalities(ctx context.Context, countyID i
 		args = append(args, strings.ToUpper(mType))
 	}
 	if strings.TrimSpace(query) != "" {
-		queryBuilder += " AND (m.name LIKE ? OR c.name LIKE ? OR m.postal_code LIKE ? OR m.head_name LIKE ?)"
-		searchTerm := "%" + strings.TrimSpace(query) + "%"
+		queryBuilder += " AND (mala_slova(m.name) LIKE ? OR mala_slova(c.name) LIKE ? OR mala_slova(m.postal_code) LIKE ? OR mala_slova(m.head_name) LIKE ?)"
+		searchTerm := uzorakPretrage(strings.TrimSpace(query))
 		args = append(args, searchTerm, searchTerm, searchTerm, searchTerm)
 	}
 
@@ -190,6 +190,7 @@ func (r *TerritoryRepository) ListMunicipalities(ctx context.Context, countyID i
 
 		list = append(list, m)
 	}
+	sloziHrvatski(list, func(m models.Municipality) string { return m.Name })
 	return list, nil
 }
 
@@ -211,8 +212,8 @@ func (r *TerritoryRepository) ListSettlements(ctx context.Context, municipalityI
 		args = append(args, countyID)
 	}
 	if strings.TrimSpace(query) != "" {
-		queryBuilder += " AND (name LIKE ? OR postal_code LIKE ?)"
-		searchTerm := "%" + strings.TrimSpace(query) + "%"
+		queryBuilder += " AND (mala_slova(name) LIKE ? OR mala_slova(postal_code) LIKE ?)"
+		searchTerm := uzorakPretrage(strings.TrimSpace(query))
 		args = append(args, searchTerm, searchTerm)
 	}
 
@@ -238,6 +239,7 @@ func (r *TerritoryRepository) ListSettlements(ctx context.Context, municipalityI
 
 		list = append(list, s)
 	}
+	sloziHrvatski(list, func(s models.Settlement) string { return s.Name })
 	return list, nil
 }
 
@@ -280,6 +282,7 @@ func (r *TerritoryRepository) GetSectionTerritories(ctx context.Context, section
 		}
 		list = append(list, item)
 	}
+	sloziTeritorijeDionice(list)
 	return list, nil
 }
 

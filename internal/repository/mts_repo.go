@@ -352,6 +352,7 @@ func (r *MtsRepository) ListSkladista(ctx context.Context, sektor string, areaID
 		}
 		out = append(out, s)
 	}
+	sloziSkladista(out)
 	return out, rows.Err()
 }
 

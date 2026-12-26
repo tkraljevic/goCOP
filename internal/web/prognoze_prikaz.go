@@ -364,7 +364,7 @@ func upisiIzNiza(c *CelijaDana, cm, q tockaPrikaza, st models.Station) {
 	c.Cm, c.CmV, c.Raspon = brojHRf(cm.Vrijednost, 0), ptr(cm.Vrijednost, true), rasponUz(cm.Vrijednost, cm.Dolje, cm.Gore)
 	c.Q, c.QV, c.QRaspon = "", nil, ""
 	if q.Ima {
-		c.Q, c.QV, c.QRaspon = brojHRf(q.Vrijednost, 0), ptr(q.Vrijednost, true), rasponUz(q.Vrijednost, q.Dolje, q.Gore)
+		c.Q, c.QV, c.QRaspon = brojProtoka(q.Vrijednost), ptr(q.Vrijednost, true), rasponProtoka(q.Vrijednost, q.Dolje, q.Gore)
 	}
 	c.IzSusjeda = cm.Susjedi > 0
 	c.Dnevna, c.Kombinacija = !c.IzSusjeda && cm.Dnevni == 1, !c.IzSusjeda && cm.Dnevni < 1
@@ -561,7 +561,7 @@ func satniStupci(letve []LetvaPrognoze, prikaz map[string]nizPrikaza) {
 				v.Slabija, v.Oznaka = !cm.BoljaOdPostojanosti, oznakaTocke(cm)
 			}
 			if q := n.Q[d]; q.Ima {
-				v.Q, v.QRaspon, v.QV = brojHRf(q.Vrijednost, 0), granice(q.PregledVrijednost), ptr(q.Vrijednost, true)
+				v.Q, v.QRaspon, v.QV = brojProtoka(q.Vrijednost), rasponProtoka(q.Vrijednost, q.Dolje, q.Gore), ptr(q.Vrijednost, true)
 				if !v.Ima {
 					v.Slabija, v.Oznaka = !q.BoljaOdPostojanosti, oznakaTocke(q)
 				}
@@ -583,11 +583,15 @@ func (h *PrognozeHandler) PrikazZaLetvu(ctx context.Context, letva, velicina str
 	if err != nil || len(letve) == 0 {
 		return nil
 	}
-	n, ima := h.nizoviIzdanja(ctx, c, izdano, letve, h.postaje(ctx)).nizovi[letva]
+	// Niz ovisi o zadnjem mjerenju (sadaIzdanja), a točka u satu izdanja
+	// ostaje iz izdanja: starije mjerenje ondje bi bilo na krivom satu.
+	sada, postaje := sadaLetve(letve, letva, velicina), h.postaje(ctx)
+	h.sadaIzdanja(ctx, postaje, letve, c, izdano)
+	n, ima := h.nizoviIzdanja(ctx, c, izdano, letve, postaje).nizovi[letva]
 	if !ima {
 		return nil
 	}
-	p := prognozaIzNiza(izdano, sadaLetve(letve, letva, velicina), n.uVelicini(velicina))
+	p := prognozaIzNiza(izdano, sada, n.uVelicini(velicina))
 	if p == nil {
 		return nil
 	}

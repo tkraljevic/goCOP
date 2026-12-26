@@ -1,13 +1,11 @@
 package web
 
 import (
-	"bytes"
 	"context"
 	"crypto/ed25519"
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"html"
 	"html/template"
 	"io"
 	"io/fs"
@@ -46,7 +44,6 @@ import (
 	webassets "gocop/web"
 
 	"github.com/google/uuid"
-	"github.com/yuin/goldmark"
 )
 
 type contextKey string
@@ -225,15 +222,16 @@ func templateFuncs() template.FuncMap {
 		// Hrvatski broj uz imenicu: 1 vrijednost, 2 vrijednosti, 5 vrijednosti,
 		// ali 11 vrijednosti i 21 vrijednost. Bez toga na stranici piše
 		// "31 vrijednosti", što odmah bode oko.
-		"uzBroj":        models.UzBrojHR,
-		"vrstaDnevnika": models.JournalKindLabel,
-		"danTjedna":     danTjednaHR,
-		"danKratko":     danKratko,
-		"rasponDana":    rasponDana,
-		"danNaZaslonu":  danNaZaslonu,
-		"statika":       statickaAdresa,
-		"recenicePuta":  recenicePuta,
-		"frazePuta":     frazePuta,
+		"uzBroj":          models.UzBrojHR,
+		"vrstaDnevnika":   models.JournalKindLabel,
+		"danTjedna":       danTjednaHR,
+		"danKratko":       danKratko,
+		"rasponDana":      rasponDana,
+		"danNaZaslonu":    danNaZaslonu,
+		"statika":         statickaAdresa,
+		"granicaDatoteke": granicaDatoteke,
+		"recenicePuta":    recenicePuta,
+		"frazePuta":       frazePuta,
 		// rok članstva ili ovlasti na Postavkama
 		"opisRoka":   razmjenarijecima.OpisRoka,
 		"oznakaRoka": razmjenarijecima.OznakaRoka,
@@ -484,9 +482,12 @@ func templateFuncs() template.FuncMap {
 			}
 			return *v
 		},
-		"unos":       unos,
-		"unosD":      unosD,
-		"imaVodotok": imaVodotok,
+		"unos":        unos,
+		"unosD":       unosD,
+		"imaVodotok":  imaVodotok,
+		"imaLetvu":    imaLetvu,
+		"imaObjekt":   imaObjekt,
+		"imaPodrucje": imaPodrucjeUIzboru,
 		// dan izmjene zapisa kako ga pišu crteži: „4. 11. 2026.”
 		"datumDana": func(t time.Time) string { return t.In(models.Zagreb).Format("2. 1. 2006.") },
 		"derefFloat": func(f *float64, decimals int) string {
@@ -599,16 +600,7 @@ func templateFuncs() template.FuncMap {
 			label := strings.TrimPrefix(strings.TrimPrefix(raw, "https://"), "http://")
 			return strings.TrimSuffix(label, "/")
 		},
-		"renderMarkdown": func(input string) template.HTML {
-			if strings.TrimSpace(input) == "" {
-				return ""
-			}
-			var buf bytes.Buffer
-			if err := goldmark.Convert([]byte(input), &buf); err != nil {
-				return template.HTML(html.EscapeString(input))
-			}
-			return template.HTML(buf.String())
-		},
+		"renderMarkdown": renderMarkdownHTML,
 	}
 }
 
@@ -772,6 +764,7 @@ func (s *Server) setupRoutes() {
 	sectionsH.SetStructureService(s.structureService)
 	structuresH.SetKarta(func() KartaPostavke { return s.karta })
 	structuresH.SetPovezanost(s.watercourseService, s.templates["povezanost_objekata.html"])
+	structuresH.SetCanRecord(s.readingService.CanRecordStructure)
 	sectionsH.SetWatercourseService(s.watercourseService)
 	modulesH := NewModulesHandler(s.moduleService, s.templates["moduli.html"])
 	s.mux.Handle("GET /moduli", s.authMiddleware(http.HandlerFunc(modulesH.ShowMatrix)))
@@ -1053,6 +1046,7 @@ func (s *Server) setupRoutes() {
 	prognozeH.SetArhiva(s.Arhiva)
 	readingsH.SetKrajnosti(prognozeH.KrajnostiLetve)
 	readingsH.SetPrikazPrognoze(prognozeH.PrikazZaLetvu)
+	readingsH.SetSitoGrafa(s.trenutnoSito)
 	prognozeH.SetJavniUvoz(func() *javnivodostaji.Uvoznik { return s.javni })
 	prognozeH.SetPricuvno(func(ctx context.Context) (prognoza.PricuvniPodaci, bool) {
 		if s.pricuvno == nil {
@@ -1380,6 +1374,9 @@ func (s *Server) setupRoutes() {
 
 	// Što ovo računalo prati: pretplate na kanale; stranicu vidi svaki prijavljeni
 	subsH := NewSubscriptionsHandler(s.peersService, func() *pretplate.Tablica { return s.pretplate }, s.orgService, s.templates["pretplate.html"])
+	subsH.osnovaCtx = func() (context.Context, context.CancelFunc) {
+		return s.gasenje.zaTok(context.Background())
+	}
 	s.mux.Handle("GET /pretplate", s.authMiddleware(http.HandlerFunc(subsH.ShowSubscriptions)))
 	// mijenja samo globalni administrator, s ovog računala ili iz lokalne
 	// mreže; ostali stranicu samo gledaju (Odluke (30. 10. 2026.), 6)
@@ -1594,16 +1591,7 @@ func (s *Server) setupRoutes() {
 			return nil
 		}
 		return repository.NewHidroViewRepository(s.db)
-	}, func() []byte { return s.hidroviewKljuc }, func(ctx context.Context, letva string) string {
-		if s.stationService == nil {
-			return ""
-		}
-		st, err := s.stationService.GetStationByCode(ctx, letva)
-		if err != nil || st == nil {
-			return ""
-		}
-		return st.Name
-	})
+	}, func() []byte { return s.hidroviewKljuc }, s.nazivLetvePoSifri)
 	s.mux.Handle("POST /administracija/uvoz-izvora/pregled", s.authMiddleware(http.HandlerFunc(uvozH.PregledIzvora)))
 	s.mux.Handle("POST /administracija/uvoz-izvora/upisi", s.authMiddleware(http.HandlerFunc(uvozH.UpisiIzvor)))
 	s.mux.Handle("POST /administracija/uvoz-izvora/hidroview", s.authMiddleware(http.HandlerFunc(uvozH.PreuzmiHidroView)))
@@ -1883,7 +1871,7 @@ func (s *Server) provjeriSesiju(w http.ResponseWriter, r *http.Request, sessionI
 		return nil
 	case err != nil || view.User == nil:
 		obrisiNevaljanuSesiju(w, r, err)
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		naPrijavu(w, r)
 		return nil
 	}
 	return view
@@ -1910,13 +1898,13 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(imeKolacicaSesije)
 		if err != nil {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			naPrijavu(w, r)
 			return
 		}
 
 		sessionID, err := uuid.Parse(cookie.Value)
 		if err != nil {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			naPrijavu(w, r)
 			return
 		}
 
@@ -1969,7 +1957,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(uzOdgovorSlanja(w, r), r)
 	})
 }
 
@@ -2612,14 +2600,35 @@ func danTjednaHR(t time.Time) string {
 		"Četvrtak", "Petak", "Subota"}[int(t.Weekday())]
 }
 
+// nazivLetvePoSifri daje naziv letve iz registra po šifri; grešku čitanja
+// bilježi u dnevnik programa i vraća prazno da stranica nastavi.
+func (s *Server) nazivLetvePoSifri(ctx context.Context, letva string) string {
+	if s.stationService == nil {
+		return ""
+	}
+	st, err := s.stationService.GetStationByCode(ctx, letva)
+	if err != nil {
+		log.Printf("uvoz HydroView: naziv letve %s se ne da pročitati: %v", letva, err)
+		return ""
+	}
+	if st == nil {
+		return ""
+	}
+	return st.Name
+}
+
 // karticaLetve daje put do kartice letve i njezin naziv po šifri; prazno
-// kad letve nema u registru
+// kad letve nema u registru ili se ne da pročitati
 func (s *Server) karticaLetve(ctx context.Context, letva string) (kartica, naziv string) {
 	if s.stationService == nil {
 		return "", ""
 	}
 	st, err := s.stationService.GetStationByCode(ctx, letva)
-	if err != nil || st == nil {
+	if err != nil {
+		log.Printf("kartica letve %s se ne da pročitati: %v", letva, err)
+		return "", ""
+	}
+	if st == nil {
 		return "", ""
 	}
 	return "/stations/" + st.ID.String(), st.Name
@@ -2634,24 +2643,23 @@ func (s *Server) karticaLetve(ctx context.Context, letva string) (kartica, naziv
 //
 // Letva koju registar ne poznaje ne pripada nikome, pa je smije dirati samo
 // globalni administrator.
-func (s *Server) smijeUrediLetvu(perms *models.UserPermissions, letva string) bool {
+func (s *Server) smijeUrediLetvu(perms *models.UserPermissions, letva string) (bool, error) {
 	if perms == nil || perms.IsGlobalAdmin {
-		return perms != nil
+		return perms != nil, nil
 	}
-	st := s.letvaIzRegistra(letva)
-	return st != nil && s.stationService.ProvjeriIzmjenu(perms, st) == nil
+	st, err := s.letvaIzRegistra(letva)
+	if err != nil {
+		return false, err
+	}
+	return st != nil && s.stationService.ProvjeriIzmjenu(perms, st) == nil, nil
 }
 
 // letvaIzRegistra je letva zadana šifrom; nil kad je registar nema
-func (s *Server) letvaIzRegistra(letva string) *models.Station {
+func (s *Server) letvaIzRegistra(letva string) (*models.Station, error) {
 	if s.stationService == nil || strings.TrimSpace(letva) == "" {
-		return nil
+		return nil, nil
 	}
-	st, err := s.stationService.GetStationByCode(context.Background(), strings.TrimSpace(letva))
-	if err != nil {
-		return nil
-	}
-	return st
+	return s.stationService.GetStationByCode(context.Background(), strings.TrimSpace(letva))
 }
 
 // oznakeKvara je repozitorij ručnih oznaka kvara mjernog uređaja; nil bez
@@ -2670,12 +2678,21 @@ func (s *Server) oznakeKvara() *repository.KvarUredjajaRepository {
 // bilo kojeg sektora. Bez njih 36 letvi koje prognoza čita ne bi imao tko
 // označiti, jer nemaju dionicu. Oznaka kvara nije izmjena registra, pa je
 // stavlja i vodočuvar te dionice.
-func (s *Server) smijeOznacitiKvar(perms *models.UserPermissions, letva string) bool {
-	if perms.SmijeGeneriratiPrognozu() || s.smijeUrediLetvu(perms, letva) {
-		return true
+func (s *Server) smijeOznacitiKvar(perms *models.UserPermissions, letva string) (bool, error) {
+	if perms == nil {
+		return false, nil
 	}
-	st := s.letvaIzRegistra(letva)
-	return perms != nil && st != nil && slices.ContainsFunc(st.SectionCodes, func(code string) bool { return perms.AllowedSections[code] })
+	if perms.SmijeGeneriratiPrognozu() {
+		return true, nil
+	}
+	st, err := s.letvaIzRegistra(letva)
+	if err != nil || st == nil {
+		return false, err
+	}
+	if s.stationService.ProvjeriIzmjenu(perms, st) == nil {
+		return true, nil
+	}
+	return slices.ContainsFunc(st.SectionCodes, func(code string) bool { return perms.AllowedSections[code] }), nil
 }
 
 // letvaUStablu javlja drži li ovaj čvor izvorne datoteke letve: unos u
@@ -2691,13 +2708,10 @@ func (s *Server) letvaUStablu(letva string) bool {
 // da se ta brojka usporedi s ove dvije. Razlika je na Dravi dvadesetak
 // centimetara: premalo da iskoči kao greška, dovoljno da izgleda kao da se
 // korito produbilo.
-func (s *Server) koteNuleLetve(letva string) (stara, nova float64, ok bool) {
-	if s.stationService == nil || strings.TrimSpace(letva) == "" {
-		return 0, 0, false
-	}
-	st, err := s.stationService.GetStationByCode(context.Background(), strings.TrimSpace(letva))
+func (s *Server) koteNuleLetve(letva string) (stara, nova float64, ok bool, err error) {
+	st, err := s.letvaIzRegistra(letva)
 	if err != nil || st == nil {
-		return 0, 0, false
+		return 0, 0, false, err
 	}
 	if st.ZeroDatum != nil {
 		stara = *st.ZeroDatum
@@ -2705,7 +2719,7 @@ func (s *Server) koteNuleLetve(letva string) (stara, nova float64, ok bool) {
 	if st.ZeroDatumNew != nil {
 		nova = *st.ZeroDatumNew
 	}
-	return stara, nova, stara != 0 || nova != 0
+	return stara, nova, stara != 0 || nova != 0, nil
 }
 
 // sektoriZaPopis su sektori za čipove na popisima; bez imenika nema ih.

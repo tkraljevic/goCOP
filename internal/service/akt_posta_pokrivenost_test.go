@@ -106,6 +106,14 @@ func TestPostavkePosteUProgramuIIzDatoteke(t *testing.T) {
 	if p := o.akti.Posta(ctx); p.Nacin != posta.NacinSMTP || p.Sigurnost != posta.STARTTLS || p.Port != 587 {
 		t.Errorf("spremljeni način: %+v", p)
 	}
+
+	// kad se spremljene postavke u bazi ne daju pročitati, Posta vraća zadane iz datoteke
+	if _, err := o.db.Exec(`UPDATE postavke SET vrijednost = '{neispravno' WHERE id = ?`, repository.PostavkaPosta); err != nil {
+		t.Fatal(err)
+	}
+	if p := o.akti.Posta(ctx); p.Nacin != posta.NacinEWS || p.Posluzitelj != "owa.datoteka.test" || p.Domena != "DATOTEKA" {
+		t.Errorf("uz oštećen zapis u bazi očekivane zadane postavke iz datoteke, dobiveno: %+v", p)
+	}
 }
 
 func TestSanducicBezLozinkeIBezPoste(t *testing.T) {

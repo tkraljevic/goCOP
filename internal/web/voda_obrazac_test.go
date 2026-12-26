@@ -2,12 +2,17 @@ package web
 
 import (
 	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"html/template"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -176,5 +181,144 @@ func TestObrazacVodeCuvaUpisaniRed(t *testing.T) {
 	}
 	if w, err := svc.GetWatercourse(context.Background(), "kanal-proba"); err != nil || w == nil || w.Red != "I" {
 		t.Fatalf("upisani red izgubljen: %+v %v", w, err)
+	}
+}
+
+type jednokretniKonektorVoda struct {
+	drv   driver.Driver
+	dsn   string
+	padni *atomic.Bool
+}
+
+func (k *jednokretniKonektorVoda) Connect(context.Context) (driver.Conn, error) {
+	c, err := k.drv.Open(k.dsn)
+	if err != nil {
+		return nil, err
+	}
+	return &jednokretnaVezaVoda{Conn: c, padni: k.padni}, nil
+}
+
+func (k *jednokretniKonektorVoda) Driver() driver.Driver { return k.drv }
+
+type jednokretnaVezaVoda struct {
+	driver.Conn
+	padni *atomic.Bool
+}
+
+func (v *jednokretnaVezaVoda) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	if strings.Contains(query, "FROM watercourses") && v.padni.CompareAndSwap(true, false) {
+		return nil, errors.New("baza je zauzeta")
+	}
+	if qc, ok := v.Conn.(driver.QueryerContext); ok {
+		return qc.QueryContext(ctx, query, args)
+	}
+	return nil, driver.ErrSkip
+}
+
+func (v *jednokretnaVezaVoda) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	if ec, ok := v.Conn.(driver.ExecerContext); ok {
+		return ec.ExecContext(ctx, query, args)
+	}
+	return nil, driver.ErrSkip
+}
+
+func (v *jednokretnaVezaVoda) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
+	if bt, ok := v.Conn.(driver.ConnBeginTx); ok {
+		return bt.BeginTx(ctx, opts)
+	}
+	return nil, errors.New("veza ne podržava BeginTx")
+}
+
+// Kad čitanje postojeće vode u bazi ne uspije (a upis odmah zatim bi uspio),
+// izmjena vode ne smije ništa spremiti niti obrisati tok ili dodatne letve,
+// nego vraća na obrazac s porukom.
+func TestIzmjenaVodeNeBriseTokKadCitanjeNeUspije(t *testing.T) {
+	put := filepath.Join(t.TempDir(), "voda_citanje.db")
+	predlozak, err := db.BazaIzPredloska(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	drv := predlozak.Driver()
+	_ = predlozak.Close()
+
+	var padni atomic.Bool
+	baza := sql.OpenDB(&jednokretniKonektorVoda{drv: drv, dsn: put, padni: &padni})
+	baza.SetMaxOpenConns(1)
+	defer baza.Close()
+
+	rec := ledger.New(baza, "test-node")
+	repo := repository.NewWatercourseRepository(baza, rec)
+	svc := service.NewWatercourseService(repo)
+	h := NewWatercoursesHandler(svc, service.NewSectionService(repository.NewSectionRepository(baza, rec), service.NewSSEBroker()), nil)
+
+	const tok = `{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"LineString","coordinates":[[18.0,45.5],[18.1,45.6]]},"properties":{}}]}`
+	letvaID := uuid.NewString()
+	bg := context.Background()
+	if err := repo.CreateWatercourse(bg, &models.Watercourse{
+		Code:            "rijeka-proba",
+		OfficialName:    "rijeka Proba",
+		Name:            "Proba",
+		Origin:          models.WatercourseOriginDecree,
+		Geometry:        tok,
+		ExtraStationIDs: []string{letvaID},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	adminCtx := context.WithValue(bg, contextKeyPerms, &models.UserPermissions{IsGlobalAdmin: true})
+	padni.Store(true)
+	forma := url.Values{
+		"code":          {"rijeka-proba"},
+		"official_name": {"rijeka Proba"},
+		"name":          {"Proba (novo ime)"},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/watercourses/update", strings.NewReader(forma.Encode())).WithContext(adminCtx)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	h.HandleUpdateWatercourseAPI(rr, req)
+
+	loc, err := url.QueryUnescape(rr.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rr.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/watercourses/rijeka-proba/edit?error=") {
+		t.Errorf("očekivano vraćanje na obrazac s porukom greške, dobiveno status=%d location=%q", rr.Code, loc)
+	}
+
+	w, err := svc.GetWatercourse(bg, "rijeka-proba")
+	if err != nil || w == nil {
+		t.Fatalf("čitanje vode nakon odbijene izmjene: %+v %v", w, err)
+	}
+	if w.Name != "Proba" {
+		t.Errorf("voda je spremljena iako čitanje nije uspjelo: naziv=%q", w.Name)
+	}
+	if w.Geometry != tok {
+		t.Errorf("tok na karti je obrisan ili promijenjen: %q", w.Geometry)
+	}
+	if len(w.ExtraStationIDs) != 1 || w.ExtraStationIDs[0] != letvaID {
+		t.Errorf("dodatne letve su obrisane ili promijenjene: %v", w.ExtraStationIDs)
+	}
+
+	// Kad voda stvarno ne postoji, izmjena se također odbija bez spremanja
+	formaNema := url.Values{"code": {"nepostojeca-voda"}, "official_name": {"potok Nema"}}
+	reqNema := httptest.NewRequest(http.MethodPost, "/api/watercourses/update", strings.NewReader(formaNema.Encode())).WithContext(adminCtx)
+	reqNema.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rrNema := httptest.NewRecorder()
+	h.HandleUpdateWatercourseAPI(rrNema, reqNema)
+	if locNema := rrNema.Header().Get("Location"); rrNema.Code != http.StatusSeeOther || !strings.Contains(locNema, "/watercourses/nepostojeca-voda/edit?error=") {
+		t.Errorf("nepostojeća voda: status=%d location=%q", rrNema.Code, locNema)
+	}
+
+	// Uredna izmjena čuva tok, dodatne letve i podrijetlo (Origin) u zapisu
+	reqOK := httptest.NewRequest(http.MethodPost, "/api/watercourses/update", strings.NewReader(forma.Encode())).WithContext(adminCtx)
+	reqOK.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rrOK := httptest.NewRecorder()
+	h.HandleUpdateWatercourseAPI(rrOK, reqOK)
+	if rrOK.Code != http.StatusSeeOther || !strings.Contains(rrOK.Header().Get("Location"), "success=") {
+		t.Fatalf("uredna izmjena: status=%d location=%q", rrOK.Code, rrOK.Header().Get("Location"))
+	}
+	w, err = svc.GetWatercourse(bg, "rijeka-proba")
+	if err != nil || w == nil || w.Name != "Proba (novo ime)" || w.Geometry != tok || len(w.ExtraStationIDs) != 1 || w.Origin != models.WatercourseOriginDecree {
+		t.Fatalf("nakon uredne izmjene: %+v %v", w, err)
 	}
 }

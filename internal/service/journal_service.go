@@ -454,11 +454,35 @@ func (s *JournalService) SaveJournal(ctx context.Context, u *models.User, perms 
 		return err
 	}
 	if cur != nil {
-		j.CreatedAt, j.CreatedBy = cur.CreatedAt, cur.CreatedBy
+		primijeniNaslovnicu(cur, j)
 	} else if u != nil {
 		j.CreatedBy = u.ID.String()
 	}
 	return s.repo.SaveJournal(ctx, j)
+}
+
+// primijeniNaslovnicu prenosi na spremljeni dnevnik samo polja koja obrazac
+// naslovnice dnevnika usluge stvarno ima; oznaka prijepisa (Reconstruction),
+// veze na dionicu/objekt i ostala polja izvan obrasca ostaju kakva jesu.
+func primijeniNaslovnicu(cur, j *models.Journal) {
+	cur.Title = j.Title
+	cur.Year = j.Year
+	cur.Contract = j.Contract
+	cur.Contractor = j.Contractor
+	cur.ContractorLead = j.ContractorLead
+	cur.ContractorLeadAct = j.ContractorLeadAct
+	cur.Supervisor = j.Supervisor
+	cur.SupervisorAct = j.SupervisorAct
+	cur.SupervisorDeputy = j.SupervisorDeputy
+	cur.ChiefSupervisor = j.ChiefSupervisor
+	cur.Investor = j.Investor
+	cur.StartedAt = j.StartedAt
+	cur.EndedAt = j.EndedAt
+	cur.Latitude = j.Latitude
+	cur.Longitude = j.Longitude
+	cur.Gauges = j.Gauges
+	cur.Notes = j.Notes
+	*j = *cur
 }
 
 // porukaVrstaDnevnika kaže da se vrsta dnevnika ne mijenja
@@ -512,8 +536,8 @@ func (s *JournalService) NewSheet(ctx context.Context, u *models.User, perms *mo
 	}
 	// osoblje i strojevi se prepisuju s prethodnog lista: posada je iz dana u
 	// dan uglavnom ista, a svaki izvođač ima svoje strojeve i alate
-	if prev, err := s.repo.ListSheets(ctx, j.ID); err == nil && len(prev) > 0 {
-		sh.Staff, sh.Machines = prev[0].Staff, prev[0].Machines
+	if prev, err := s.repo.ListSheets(ctx, j.ID); err == nil {
+		sh.Staff, sh.Machines = zadnjaPosada(prev)
 	}
 	sh.WaterLevels = s.waterLevels(ctx, j, day)
 	sh.VodostajiPrograma = sh.WaterLevels
@@ -524,6 +548,19 @@ func (s *JournalService) NewSheet(ctx context.Context, u *models.User, perms *mo
 		return nil, err
 	}
 	return sh, nil
+}
+
+// zadnjaPosada su osoblje i strojevi s najnovijeg lista; listovi su redom od
+// najnovijeg. List koji je program otvorio zbog akta o obrani
+// (NapomenaNadzoraIzAkta), a posadu na njega još nitko nije upisao, preskače
+// se, da novi list i dalje dobije posadu zadnjeg radnog dana.
+func zadnjaPosada(listovi []models.JournalSheet) (osoblje, strojevi string) {
+	for _, l := range listovi {
+		if l.CreatedBy != "" || l.Staff != "" || l.Machines != "" {
+			return l.Staff, l.Machines
+		}
+	}
+	return "", ""
 }
 
 // bezListova odbija listove u dnevniku COP-a: to je zapisnik dežurstva i
@@ -782,29 +819,21 @@ func (s *JournalService) UpdateSheet(ctx context.Context, perms *models.UserPerm
 // stari tekst ni obrisati tuđi ručni broj.
 func (s *JournalService) UpdateSheetObrasca(ctx context.Context, perms *models.UserPermissions, o models.Opseg, j *models.Journal,
 	sh *models.JournalSheet, diraniVodostaji bool) error {
-	if err := bezListova(j); err != nil {
-		return err
-	}
-	if !s.CanWrite(perms, o) {
-		return errors.New("nemaš pravo pisati u ovaj dnevnik")
-	}
-	if _, err := s.listZaIzmjenu(ctx, sh.ID); err != nil {
-		return err
-	}
-	if sh.Rating == 1 && strings.TrimSpace(sh.RatingNote) == "" {
-		return errors.New("kad su uvjeti nemogući, obrazloženje je obvezno")
-	}
-	novi, err := s.repo.IzmijeniList(ctx, sh.ID, upisiObrazac(sh, diraniVodostaji))
+	novi, _, err := s.SpremiUvjeteLista(ctx, perms, o, j, ObrazacUvjeta{
+		List:   *sh,
+		Dirano: svaPoljaLista(diraniVodostaji),
+	})
 	if err != nil {
-		return poNestalomListu(err)
+		return err
 	}
 	*sh = *novi
 	return nil
 }
 
-// upisiObrazac prepisuje polja obrasca lista na list kakav je sad u bazi;
-// vodostaje samo kad ih je osoba dirala (UpdateSheetObrasca)
-func upisiObrazac(sh *models.JournalSheet, diraniVodostaji bool) func(*models.JournalSheet) error {
+// upisiObrazac prepisuje na list kakav je sad u bazi samo polja koja je
+// osoba dirala, i bilježi polja koja je u međuvremenu promijenila druga
+// osoba (SpremiUvjeteLista).
+func upisiObrazac(ob ObrazacUvjeta, sukobi *[]SukobPolja) func(*models.JournalSheet) error {
 	return func(cur *models.JournalSheet) error {
 		if cur.IsConfirmed() {
 			return errors.New(porukaPotvrdenList)
@@ -815,15 +844,10 @@ func upisiObrazac(sh *models.JournalSheet, diraniVodostaji bool) func(*models.Jo
 		if cur.WaterLevels == "" || cur.RucniVodostaji() {
 			cur.VodostajiPrograma = ""
 		}
-		cur.Label = sh.Label
-		cur.Conditions, cur.Temperature, cur.WindFrom, cur.WindTo = sh.Conditions, sh.Temperature, sh.WindFrom, sh.WindTo
-		cur.Pressure, cur.Precipitation = sh.Pressure, sh.Precipitation
-		cur.Rating, cur.RatingNote, cur.Staff, cur.Machines = sh.Rating, sh.RatingNote, sh.Staff, sh.Machines
-		if diraniVodostaji {
-			cur.WaterLevels, cur.VodostajiPrograma = sh.WaterLevels, ""
-		}
-		if sh.WeatherSource != "" {
-			cur.WeatherSource = sh.WeatherSource
+		*sukobi = nil
+		spojiPoljaLista(cur, ob, sukobi)
+		if cur.Rating == 1 && strings.TrimSpace(cur.RatingNote) == "" {
+			return errors.New("kad su uvjeti nemogući, obrazloženje je obvezno")
 		}
 		return nil
 	}
@@ -1001,6 +1025,32 @@ func neOvjeren(j *models.Journal) error {
 	return nil
 }
 
+// zapisZaPonistenje je zapis dnevnika koji još nije poništen: drugo bi
+// poništenje prepisalo ime, vrijeme i razlog prvoga
+func (s *JournalService) zapisZaPonistenje(ctx context.Context, j *models.Journal, id string) (*models.JournalEntry, error) {
+	e, err := s.zapisUDnevniku(ctx, j, id)
+	if err == nil && e.Voided {
+		err = vecPonisten(e)
+	}
+	return e, err
+}
+
+// vecPonisten kaže tko je i kada poništio zapis, koliko uz njega piše
+func vecPonisten(e *models.JournalEntry) error {
+	var trag []string
+	if e.VoidedBy != "" {
+		trag = append(trag, e.VoidedBy)
+	}
+	if !e.UpdatedAt.IsZero() {
+		trag = append(trag, e.UpdatedAt.In(models.Zagreb).Format("2. 1. 2006. u 15:04"))
+	}
+	uz := ""
+	if len(trag) > 0 {
+		uz = " (" + strings.Join(trag, ", ") + ")"
+	}
+	return errors.New("zapis je već poništen" + uz + ", pa se ne može poništiti ponovno")
+}
+
 // VoidEntry stornira upis dnevnika j: ostaje na listu s brojem i razlogom
 func (s *JournalService) VoidEntry(ctx context.Context, u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, id, reason string) error {
 	if u == nil || !s.PiseUDnevnik(perms, o, j) {
@@ -1009,7 +1059,7 @@ func (s *JournalService) VoidEntry(ctx context.Context, u *models.User, perms *m
 	if err := neOvjeren(j); err != nil {
 		return err
 	}
-	e, err := s.zapisUDnevniku(ctx, j, id)
+	e, err := s.zapisZaPonistenje(ctx, j, id)
 	if err != nil {
 		return err
 	}

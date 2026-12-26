@@ -51,12 +51,13 @@ type StationPageData struct {
 	JavnePostaje         []javnivodostaji.Postaja // javni popis postaja za povezivanje; prazno bez interneta
 	// Telemetrija: je li na čvoru upisan račun kojim se smije čitati, i koji
 	// je to račun. Bez njega sklopka na kartici stoji zasivljena.
-	TelemetrijaMoguca bool
-	TelemetrijaRacun  string
-	PragoviQ          []PragProtok // isti pragovi iskazani u protoku
-	ImaProtok         bool         // ima li ijedan prag protok, pa tablica treba stupac
-	BrojOcitanja      int          // koliko je očitanja upisano na letvi — za upozorenje pri brisanju
-	PragoviKote       []PragKota   // isti pragovi kao apsolutna kota vodne plohe
+	TelemetrijaMoguca    bool
+	TelemetrijaRacun     string
+	PragoviQ             []PragProtok // isti pragovi iskazani u protoku
+	ImaProtok            bool         // ima li ijedan prag protok, pa tablica treba stupac
+	BrojOcitanja         int          // koliko je očitanja upisano na letvi — za upozorenje pri brisanju
+	BrojOcitanjaNepoznat bool         // brojanje očitanja nije uspjelo — brisanje se ne nudi
+	PragoviKote          []PragKota   // isti pragovi kao apsolutna kota vodne plohe
 	// Sazeto sklapa zabilježene ekstreme. Na kartici letve su predmet i stoje
 	// otvoreni, pa ostaje netočno; polje postoji da zajednički predložak radi
 	// s objema stranicama.
@@ -99,6 +100,7 @@ type StationPageData struct {
 	// VisiVrh je kulminacija koju pojedinačna dojava drži iznad spojenog niza.
 	// Stoji uz krajnosti kao upozorenje, ne kao vrijednost za upis.
 	VisiVrh        *models.VisiVrh
+	PostojecaLetva *models.Station
 	IsEdit         bool
 	SuccessMessage string
 	ErrorMessage   string
@@ -443,7 +445,7 @@ func (h *StationsHandler) podaciLetve(w http.ResponseWriter, r *http.Request) (S
 		p := h.readingService.PravaNaLetvu(data.Permissions, st)
 		data.CanRecord, data.UpisUzIzvor = p.Upisuje, p.UzIzvor
 	}
-	data.BrojOcitanja = h.stationService.BrojOcitanja(ctx, st.ID)
+	h.ucitajBrojOcitanja(ctx, &data, st.ID)
 	if h.karta != nil {
 		data.Karta = h.karta()
 	}
@@ -543,6 +545,18 @@ func (h *StationsHandler) podaciLetve(w http.ResponseWriter, r *http.Request) (S
 	return data, true
 }
 
+// ucitajBrojOcitanja upisuje broj očitanja letve za upozorenje prije brisanja;
+// kad brojanje ne uspije, označava ga nepoznatim da se brisanje ne nudi.
+func (h *StationsHandler) ucitajBrojOcitanja(ctx context.Context, data *StationPageData, id uuid.UUID) {
+	n, err := h.stationService.BrojOcitanja(ctx, id)
+	if err != nil {
+		log.Printf("kartica letve %s: brojanje očitanja: %v", id, err)
+		data.BrojOcitanjaNepoznat = true
+		return
+	}
+	data.BrojOcitanja = n
+}
+
 // obraneLetve vraća obrane vođene po letvi. Ista letva mjerodavna je za više
 // dionica — Batina za cijelo BP 34 — pa se vide obrane svih njih, svaka sa
 // svojim stupnjem. Greška čitanja ne ruši stranicu letve, ali ide u dnevnik:
@@ -628,9 +642,27 @@ func (h *StationsHandler) ShowStationForm(w http.ResponseWriter, r *http.Request
 	data.TelemetrijaRacun = h.racunHidroView(r.Context(), data.Station.Code)
 	data.TelemetrijaMoguca = data.TelemetrijaRacun != ""
 	data.IzborPracenja = izborPracenja(h.sektoriIPodrucja())
+	data.PostojecaLetva = h.postojecaLetvaObrasca(r, data)
 	if err := h.tmplForm.ExecuteTemplate(w, "station_form.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// postojecaLetvaObrasca vraća postojeću letvu kad je unos nove odbijen jer
+// letva s tom šifrom već postoji, a osoba je smije vidjeti.
+func (h *StationsHandler) postojecaLetvaObrasca(r *http.Request, data StationPageData) *models.Station {
+	if data.IsEdit || data.ErrorMessage == "" || !smijeVidjetiLetvu(r) {
+		return nil
+	}
+	id, err := uuid.Parse(strings.TrimSpace(r.URL.Query().Get("postojeca")))
+	if err != nil {
+		return nil
+	}
+	st, err := h.stationService.GetStation(r.Context(), id)
+	if err != nil {
+		return nil
+	}
+	return st
 }
 
 // racunHidroView javlja kojim se računom ova letva smije čitati s

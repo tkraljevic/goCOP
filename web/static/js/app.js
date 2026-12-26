@@ -152,15 +152,60 @@ function initProfilOkvir() {
 }
 
 // Obrazac s data-zadrzi-upisano pamti upisano dok se šalje. Kad se stranica
-// vrati s greškom (?error=), ili kad je umjesto spremanja došla stranica
-// prijave jer je prijava istekla, upisano se vrati u polja, da čovjek ne mora
-// sve ispočetka. Lozinke se ne pamte, a izabrane datoteke preglednik ne da
-// vratiti, pa uz njih piše da ih treba dodati ponovno. Skriveno polje pamti se
-// samo kad je označeno s data-zadrzi: takvo nosi retke koje skripta stranice
-// slaže, i na promjenu ih složi iznova. Polje s data-ne-vracaj ostaje kakvo je
+// vrati s greškom (?error=), kad je umjesto spremanja došla stranica prijave
+// jer je prijava istekla, ili kad odgovor uopće nije stigao jer nema signala,
+// upisano se vrati u polja, da čovjek ne mora sve ispočetka. Lozinke se ne
+// pamte, a izabrane datoteke preglednik ne da vratiti, pa uz njih piše da ih
+// treba dodati ponovno. Skriveno polje pamti se samo kad je označeno s
+// data-zadrzi: takvo nosi retke koje skripta stranice slaže, i na promjenu ih
+// složi iznova. Polje s data-ne-vracaj ostaje kakvo je
 // na stranici: primatelj kojem je akt u međuvremenu poslan ne označi se opet.
 // data-stranica je adresa obrasca kad se ona na kojoj stoji ne da otvoriti.
+// data-zapis kaže o kojem je zapisu riječ kad to ne kažu skrivena polja, a
+// data-novi-zapis da na stranici još nema ničijeg teksta. Polje s data-usporedi
+// uspoređuje se kao i tekst kad je drugdje spremljeno nešto drugo. Poslije vraćanja
+// obrazac dobije događaj upisano-vraceno, da stranica složi što o tome ovisi.
 const UPISANO = "upisano:";
+
+// Svako slanje nosi u adresi svoju oznaku (slanje=…), a program je uz odgovor
+// vrati kolačićem (odgovor_slanja.go). Bez tog kolačića ne zna se je li upisano
+// spremljeno, pa se ne zaboravlja: „1” je primljeno, „0” odbijeno uz poruku, a
+// „2” odbijeno jer je prijava istekla.
+const SLANJE = "gocop_slanje_";
+
+function novaOznakaSlanja() {
+  return Array.from(window.crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// oznaciSlanje stavlja oznaku u adresu na koju obrazac ide; gumb zna imati svoju adresu
+function oznaciSlanje(f, gumb, oznaka) {
+  const uGumbu = Boolean(gumb && gumb.getAttribute && gumb.getAttribute("formaction"));
+  const nosi = uGumbu ? gumb : f, ime = uGumbu ? "formaction" : "action";
+  const adresa = new URL(nosi.getAttribute(ime) || "", window.location.href);
+  adresa.searchParams.set("slanje", oznaka);
+  nosi.setAttribute(ime, adresa.pathname + adresa.search + adresa.hash);
+}
+
+function odgovorSlanja(oznaka) {
+  const kolacic = document.cookie.split("; ").find((k) => k.startsWith(SLANJE + oznaka + "="));
+  return kolacic ? kolacic.slice(kolacic.indexOf("=") + 1) : "";
+}
+
+// bezOdgovora javlja da za poslano ne znamo je li spremljeno. Odgovor se troši
+// jednom: dalje o njemu govori oznaka uz upisano. Odbijeno je bez odgovora dok
+// osoba ne otvori stranicu na kojoj piše zašto.
+function bezOdgovora(upisano, kljuc) {
+  if (!upisano || !upisano.slanje) return false;
+  const odgovor = odgovorSlanja(upisano.slanje);
+  if (!odgovor || odgovor === "0" && !new URLSearchParams(window.location.search).has("error")) return true;
+  document.cookie = SLANJE + upisano.slanje + "=; Path=/; Max-Age=0" + (window.location.protocol === "https:" ? "; Secure" : "");
+  upisano.zadnjeSlanje = upisano.slanje;
+  upisano.odgovor = odgovor;
+  upisano.slanje = "";
+  upisano.istekla = odgovor === "2";
+  spremisteUpisanog((s) => s.setItem(kljuc, JSON.stringify(upisano)));
+  return false;
+}
 
 function spremisteUpisanog(radi) {
   try { return radi(window.sessionStorage); } catch (e) { return null; } // bez njega obrazac radi kao prije
@@ -184,22 +229,63 @@ function poljaZaPamcenje(f) {
 // kažu skrivena polja kakva su pri otvaranju. Upisano u jedan zapis ne vraća se u drugi.
 // Polje s data-nije-zapis mijenja se pri svakom otvaranju, pa ne kaže koji je zapis.
 function kljucUpisanog(f) {
+  if (f.getAttribute("data-zapis")) return UPISANO + f.getAttribute("data-zapis");
   const zapis = Array.from(f.elements).filter((p) => p.type === "hidden" && p.name && !p.hasAttribute("data-zadrzi") && !p.hasAttribute("data-nije-zapis"));
   return UPISANO + f.getAttribute("action") + " " + zapis.map((p) => p.name + "=" + p.value).join("&");
+}
+
+// saStranice je vrijednost polja kakvu je poslao program, prije ičijeg pisanja
+function saStranice({ p, vrijednost }) {
+  if (vrijednost === "checked") return p.defaultChecked;
+  if (!p.options) return p.defaultValue;
+  const izbor = Array.from(p.options).find((o) => o.defaultSelected) || p.options[0];
+  return izbor ? izbor.value : "";
+}
+
+// istaVrijednost ne gleda razmake na kraju, koje spremanje makne
+function istaVrijednost(a, b) {
+  const bezRazmaka = (v) => (typeof v === "string" ? v.replace(/\r\n/g, "\n").trim() : Boolean(v));
+  return bezRazmaka(a) === bezRazmaka(b);
+}
+
+// vidljivaUpisana su polja koja osoba vidi, a u upisanom imaju vrijednost
+function vidljivaUpisana(f, upisano) {
+  return poljaZaPamcenje(f).filter((x) => x.p.type !== "hidden" && x.ime in upisano.polja);
+}
+
+// istoKaoNaStranici: program na stranici već pokazuje sve što je upisano. Na
+// obrascu novog zapisa to ne znači da je spremljeno: ondje stoje samo zadane
+// vrijednosti, npr. stanje po knjizi u novoj inventuri.
+function istoKaoNaStranici(f, upisano) {
+  return !f.hasAttribute("data-novi-zapis") && !upisano.datoteka && vidljivaUpisana(f, upisano).every((x) => istaVrijednost(saStranice(x), upisano.polja[x.ime]));
+}
+
+// promijenjenoDrugdje je tekst koji je na stranici sada, a nije ni upisano ni
+// ono što je ondje pisalo kad se počelo pisati: spremljen je u međuvremenu.
+// Polje s data-iz-fotografije program popuni i sam, iz poslane fotografije.
+function promijenjenoDrugdje(f, upisano) {
+  if (f.hasAttribute("data-novi-zapis")) return "";
+  const prije = upisano.prije || {};
+  return vidljivaUpisana(f, upisano).filter((x) => (["text", "textarea", "email", "tel"].includes(x.p.type) || x.p.hasAttribute("data-usporedi")) && x.ime in prije &&
+    !(upisano.datoteka && x.p.hasAttribute("data-iz-fotografije")) &&
+    !istaVrijednost(saStranice(x), prije[x.ime]) && !istaVrijednost(saStranice(x), upisano.polja[x.ime]))
+    .map((x) => (natpisPolja(x.p) ? natpisPolja(x.p) + ": " : "") + (saStranice(x).trim() || "(prazno)")).join("\n");
+}
+
+function natpisPolja(p) {
+  const l = p.labels && p.labels[0];
+  if (!l) return (p.getAttribute && p.getAttribute("aria-label")) || ""; // polja u tablici
+  return (l.querySelector("span") || l).textContent.replace(/[*\s]+/g, " ").trim();
 }
 
 // tekstUpisanog je upisano kao običan tekst s nazivima polja, za kopiranje kad
 // se obrazac više ne može otvoriti
 function tekstUpisanog(f) {
-  const natpis = (p) => {
-    const l = p.labels && p.labels[0];
-    return l ? (l.querySelector("span") || l).textContent.replace(/[*\s]+/g, " ").trim() : "";
-  };
   return poljaZaPamcenje(f).filter((x) => x.p.type !== "hidden" && x.p.type !== "checkbox" && (x.p.type !== "radio" || x.p.checked)).map(({ p }) => {
-    if (p.type === "radio") return natpis(p);
+    if (p.type === "radio") return natpisPolja(p);
     const izbor = p.selectedOptions && p.selectedOptions[0];
     const vrijednost = (izbor && p.value ? izbor.textContent : p.value).trim();
-    return vrijednost && (natpis(p) ? natpis(p) + ": " : "") + vrijednost;
+    return vrijednost && (natpisPolja(p) ? natpisPolja(p) + ": " : "") + vrijednost;
   }).filter(Boolean).join("\n");
 }
 
@@ -212,42 +298,148 @@ function nazivObrasca(f) {
 
 // nijeSpremljeno kaže koji obrazac nije spremljen, da se poruke razlikuju kad ih je više
 function nijeSpremljeno(upisano) {
-  return upisano.naziv ? "Obrazac „" + upisano.naziv + "”, poslan u " + upisano.kad + ", nije spremljen" : "Upisano nije spremljeno";
+  const nije = upisano.slanje && !upisano.istekla || upisano.nejasno ? "možda nije" : "nije";
+  return upisano.naziv ? "Obrazac „" + upisano.naziv + "”, poslan " + kadPoslano(upisano) + ", " + nije + " spremljen" : "Upisano " + nije + " spremljeno";
+}
+
+// kadPoslano je „u 10:15”, a kad je slanje od nekog ranijeg dana, uz to i dan
+function kadPoslano(upisano) {
+  return (upisano.dan && upisano.dan !== danasnjiDan() ? upisano.dan + " " : "") + "u " + upisano.kad;
+}
+
+function danasnjiDan() { return new Date().toLocaleDateString("hr-HR"); }
+
+function sadasnjiSat() { return new Date().toLocaleTimeString("hr-HR", { hour: "2-digit", minute: "2-digit" }); }
+
+function programskaPolja(f) {
+  return Array.from(f.elements).filter((p) => p.dataset && p.dataset.programsko !== undefined).map((p) => p.name);
 }
 
 // Uz proba (poslana je samo proba akta) vrati u adresi vraća upisano; poslije
-// pravog slanja s iste stranice ne, da akt ne ode dvaput.
-function zapamtiUpisano(f, kljuc, osoba, proba) {
+// pravog slanja s iste stranice ne, da akt ne ode dvaput. Uz nejasno je isto
+// već bilo poslano bez odgovora: možda je spremljeno, i kad je ovo odbijeno.
+function zapamtiUpisano(f, kljuc, osoba, proba, slanje) {
   const q = new URLSearchParams(window.location.search);
   q.delete("error");
   q.delete("success");
   q.delete("vrati");
-  const upisano = { osoba, proba, naziv: nazivObrasca(f), kad: new Date().toLocaleTimeString("hr-HR", { hour: "2-digit", minute: "2-digit" }), tekst: tekstUpisanog(f), stranica: f.getAttribute("data-stranica") || window.location.pathname + (q.toString() ? "?" + q.toString() : ""), polja: {}, datoteka: 0 };
-  poljaZaPamcenje(f).forEach((x) => { upisano.polja[x.ime] = x.p[x.vrijednost]; });
+  q.delete("slanje");
+  const ranije = spremisteUpisanog((s) => JSON.parse(s.getItem(kljuc))) || {};
+  const nejasno = ranije.osoba === osoba && Boolean(ranije.nejasno || ranije.slanje && !odgovorSlanja(ranije.slanje));
+  const upisano = { osoba, proba, slanje, nejasno, dan: danasnjiDan(), prije: {}, programsko: programskaPolja(f), naziv: nazivObrasca(f), kad: sadasnjiSat(), tekst: tekstUpisanog(f), stranica: f.getAttribute("data-stranica") || window.location.pathname + (q.toString() ? "?" + q.toString() : ""), polja: {}, datoteka: 0 };
+  poljaZaPamcenje(f).forEach((x) => { upisano.polja[x.ime] = x.p[x.vrijednost]; upisano.prije[x.ime] = saStranice(x); });
   Array.from(f.elements).filter((p) => p.type === "file").forEach((p) => { upisano.datoteka += p.files.length; });
-  spremisteUpisanog((s) => s.setItem(kljuc, JSON.stringify(upisano)));
+  return spremisteUpisanog((s) => { s.setItem(kljuc, JSON.stringify(upisano)); return true; });
 }
 
 function vratiUpisano(f, upisano) {
   f.dataset.vraceno = "1";
-  const polja = poljaZaPamcenje(f).filter((x) => x.ime in upisano.polja && !x.p.hasAttribute("data-ne-vracaj"));
+  // data-potroseno je oznaka obrasca pod kojom je već upisano nešto drugo (oznaka_obrasca.go)
+  const polja = poljaZaPamcenje(f).filter((x) => x.ime in upisano.polja && !x.p.hasAttribute("data-ne-vracaj") &&
+    x.p.getAttribute("data-potroseno") !== upisano.polja[x.ime]);
   const promijenjena = polja.filter((x) => x.p[x.vrijednost] !== upisano.polja[x.ime]);
-  polja.forEach((x) => {
-    x.p[x.vrijednost] = upisano.polja[x.ime];
-    x.p.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  // promjena jednog polja zna drugo prepisati ili mu tek složiti izbor
-  polja.forEach((x) => { x.p[x.vrijednost] = upisano.polja[x.ime]; });
+  f.dataset.vracaUpisano = "1";
+  try {
+    polja.forEach((x) => {
+      x.p[x.vrijednost] = upisano.polja[x.ime];
+      x.p.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    // promjena jednog polja zna drugo prepisati ili mu tek složiti izbor
+    polja.forEach((x) => { x.p[x.vrijednost] = upisano.polja[x.ime]; });
+  } finally {
+    delete f.dataset.vracaUpisano;
+  }
   // što je vraćeno mora se i vidjeti, i kad je odjeljak bio sklopljen
   promijenjena.forEach((x) => {
     for (let d = x.p.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
   });
+  f.dispatchEvent(new CustomEvent("upisano-vraceno", { detail: upisano.polja }));
+  if (Array.isArray(upisano.programsko) && upisano.programsko.length) {
+    Array.from(f.elements).filter((p) => p.dataset && upisano.programsko.includes(p.name)).forEach((p) => { p.dataset.programsko = ""; });
+  }
   const datoteke = Array.from(f.elements).find((p) => p.type === "file");
   if (!upisano.datoteka || !datoteke) return;
   const napomena = document.createElement("p");
   napomena.className = "alert alert-warning";
-  napomena.textContent = upisano.datoteka === 1 ? "Fotografija nije spremljena. Snimi je ili dodaj ponovno." : "Fotografije (" + upisano.datoteka + ") nisu spremljene. Snimi ih ili dodaj ponovno.";
+  napomena.textContent = napomenaDatoteka(upisano, jeDokument(datoteke));
   datoteke.parentElement.before(napomena);
+}
+
+// jeDokument: polje prima tablicu, PDF ili slično, a ne fotografiju
+function jeDokument(p) {
+  return Boolean(p.accept) && !p.accept.includes("image");
+}
+
+// napomenaDatoteka: odabranu datoteku program ne može vratiti u obrazac
+function napomenaDatoteka(upisano, dokument) {
+  const nejasno = upisano.slanje || upisano.nejasno;
+  if (dokument) return nejasno ? "Provjeri je li datoteka spremljena. Ako nije, odaberi je ponovno." : "Datoteka nije spremljena. Odaberi je ponovno.";
+  if (nejasno) return "Provjeri jesu li fotografije (" + upisano.datoteka + ") spremljene. Ako nisu, snimi ih ili dodaj ponovno.";
+  return upisano.datoteka === 1 ? "Fotografija nije spremljena. Snimi je ili dodaj ponovno." : "Fotografije (" + upisano.datoteka + ") nisu spremljene. Snimi ih ili dodaj ponovno.";
+}
+
+// Na „Natrag” preglednik u svježe otvoren obrazac vrati utipkano, ali ne i
+// jednokratnu oznaku s kojom je poslano (oznaka_obrasca.go), pa bi isto bilo
+// novi upis. Zato poslano ostane i uz tu stranicu u povijesti kartice. Obrazac
+// otvoren s izbornika nova je stranica i toga nema. Polje s data-programsko je
+// ono koje je pri slanju popunio program, a ne osoba, npr. sadašnje vrijeme.
+function zapamtiPoslano(f, kljuc, osoba, slanje) {
+  if (!Array.from(f.elements).some((p) => p.name === "oznaka_obrasca")) return;
+  const polja = {};
+  poljaZaPamcenje(f).forEach((x) => { polja[x.ime] = x.p[x.vrijednost]; });
+  window.history.replaceState({ ...window.history.state, poslano: { kljuc, osoba, polja, programsko: programskaPolja(f), slanje, dan: danasnjiDan(), kad: sadasnjiSat() } }, "");
+}
+
+function porukaPoslanog(poslano, odgovor) {
+  if (odgovor === "0") return "Zapis nije spremljen jer je program odbio slanje " + kadPoslano(poslano) + ". Provjeri obrazac i pokušaj ponovno, ili pritisni „Odbaci upisano”. ";
+  if (odgovor === "2") return "Zapis nije spremljen jer te program u međuvremenu odjavio. Provjeri obrazac i pokušaj ponovno, ili pritisni „Odbaci upisano”. ";
+  return "Ovaj obrazac već je poslan " + kadPoslano(poslano) + ". Za novi upis pritisni „Odbaci upisano”. ";
+}
+
+// vratiPoslano u obrazac vraća točno ono što je zadnje poslano s ove stranice:
+// preglednik ne vraća polja s autocomplete="off" (npr. Očitao), zna vratiti
+// starije vrijeme od zadnjeg slanja, a vraćanje samo dijela polja može
+// pregaziti ovisan izbor (npr. oblik u zahvatu u skladištu). Kad je poslano
+// nakon povratka već mijenjano bez novog slanja, vraća se samo oznaka, da
+// korisnikove izmjene ostanu. Tuđe poslano u istoj kartici se odbacuje.
+function vratiPoslano(f, kljuc, osoba, upisano) {
+  const poslano = (window.history.state || {}).poslano;
+  if (!poslano || poslano.kljuc !== kljuc) return;
+  if (poslano.osoba !== osoba) {
+    const ostalo = { ...window.history.state };
+    delete ostalo.poslano;
+    window.history.replaceState(Object.keys(ostalo).length ? ostalo : null, "");
+    return;
+  }
+  const polja = {};
+  poljaZaPamcenje(f).filter((x) => x.ime in poslano.polja && (!poslano.mijenjano || x.ime === "oznaka_obrasca"))
+    .forEach((x) => { polja[x.ime] = poslano.polja[x.ime]; });
+  vratiUpisano(f, { polja, programsko: poslano.mijenjano ? [] : poslano.programsko });
+  const odgovor = poslano.odgovor || (poslano.slanje && odgovorSlanja(poslano.slanje)) ||
+    (upisano && upisano.osoba === osoba && upisano.zadnjeSlanje === poslano.slanje && upisano.odgovor) || "";
+  if (odgovor && !poslano.odgovor) {
+    poslano.odgovor = odgovor;
+    window.history.replaceState({ ...window.history.state, poslano }, "");
+  }
+  porukaObrasca(f, porukaPoslanog(poslano, odgovor), gumbOdbaci(() => odbaciVraceno([kljuc], f.getAttribute("data-prazan"))));
+  if (!f._pratiPoslano) {
+    f._pratiPoslano = true;
+    ["input", "change"].forEach((v) => f.addEventListener(v, () => pratiPromjenu(f, kljuc, osoba)));
+  }
+}
+
+// pratiPromjenu zapamti da se poslani obrazac poslije „Natrag” mijenja, i to
+// jednom javi stranici (poslano-promijenjeno): to više nije ono što je poslano.
+// Čita trenutno poslano iz povijesti, da stari slušač nikad ne pregazi novo
+// slanje, i šuti dok se upisano vraća ili dok slanje upravo odlazi.
+function pratiPromjenu(f, kljuc, osoba) {
+  if (f.dataset.saljePoslano || f.dataset.vracaUpisano) return;
+  const poslano = (window.history.state || {}).poslano;
+  if (!poslano || poslano.kljuc !== kljuc || poslano.osoba !== osoba || poslano.mijenjano) return;
+  if (poljaZaPamcenje(f).every((x) => x.p.type === "hidden" || x.ime in poslano.polja && istaVrijednost(x.p[x.vrijednost], poslano.polja[x.ime]))) return;
+  poslano.mijenjano = true;
+  window.history.replaceState({ ...window.history.state, poslano }, "");
+  f.dispatchEvent(new CustomEvent("poslano-promijenjeno", { detail: poslano }));
 }
 
 // porukaNaVrhu dodaje na vrh stranice poruku o upisanom
@@ -261,51 +453,90 @@ function porukaNaVrhu(...dijelovi) {
   return poruka;
 }
 
+// porukaObrasca je poruka na vrhu o obrascu f, i stoji jednom. Poslije „Natrag”
+// preglednik vrati i pomak stranice, pa bi poruka ostala iznad zaslona: zato se
+// stranica na nju pomakne, osim kad se u obrazac već piše.
+function porukaObrasca(f, ...dijelovi) {
+  if (f.porukaObrasca) f.porukaObrasca.remove();
+  const poruka = porukaNaVrhu(...dijelovi);
+  f.porukaObrasca = poruka;
+  if (!poruka) return;
+  const dovedi = () => window.setTimeout(() => { if (!f.contains(document.activeElement)) poruka.scrollIntoView({ block: "start" }); });
+  if (document.readyState === "complete") dovedi();
+  else window.addEventListener("load", dovedi, { once: true });
+}
+
 // pokaziUpisano je sklopljen prikaz upisanog, samo za čitanje i kopiranje
-function pokaziUpisano(upisano) {
+function pokaziUpisano(upisano) { return sklopljenTekst("Pokaži upisano", upisano.tekst || ""); }
+
+function sklopljenTekst(natpis, sadrzaj) {
   const prikaz = document.createElement("details");
   const naslov = document.createElement("summary");
-  naslov.textContent = "Pokaži upisano";
+  naslov.textContent = natpis;
   const tekst = document.createElement("pre");
   tekst.className = "upisano-tekst";
-  tekst.textContent = upisano.tekst || "";
+  tekst.textContent = sadrzaj;
   prikaz.append(naslov, tekst);
   return prikaz;
+}
+
+// Poruke kad program nije potvrdio slanje: nije bilo signala ili je javio kvar.
+// Upisano je možda i spremio, pa ne piše da sigurno nije.
+function nijePotvrdeno(upisano) {
+  return upisano.istekla && !upisano.nejasno ? "Upisano nije spremljeno jer te program u međuvremenu odjavio. " : "Upisano " + kadPoslano(upisano) + " možda nije spremljeno jer program to nije potvrdio. ";
+}
+
+function javiPromijenjeno(f, upisano) {
+  const drugdje = promijenjenoDrugdje(f, upisano);
+  if (drugdje) porukaNaVrhu("U međuvremenu je ovdje spremljeno nešto drugo. Pogledaj što, pa u obrazac prepiši što ti od toga treba. ", sklopljenTekst("Pokaži što je spremljeno", drugdje));
+}
+
+function javiIstoKaoNaStranici(upisano) {
+  porukaNaVrhu("Program nije potvrdio slanje " + kadPoslano(upisano) + ", ali na stranici je sve što je tada upisano. Provjeri treba li još što spremiti ili predati.");
 }
 
 // javiVraceno kaže da su polja popunjena onim što je bilo upisano. Uz grešku
 // to stoji u poruci o njoj, a poslije isteka prijave je zasebno. Ista poruka
 // stoji jednom, i kad je vraćeno više obrazaca iste stranice (receno).
 // Uz poruku je gumb odbaci, za onoga tko isti obrazac želi prazan.
-function javiVraceno(upisano, receno, odbaci) {
-  const vrsta = upisano.bezObrasca ? "bez obrasca" : upisano.istekla ? "istekla" : "greška";
+function javiVraceno(f, upisano, receno, odbaci) {
+  const vrsta = upisano.bezObrasca ? "bez obrasca" : upisano.istekla ? "istekla" : upisano.slanje ? "bez odgovora" : "greška";
   if (receno.has(vrsta)) return;
   receno.add(vrsta);
   const greska = document.querySelector("main.main-content > .alert-danger");
-  if (upisano.bezObrasca) porukaNaVrhu("Ovo ranije nije spremljeno. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
-  else if (upisano.istekla) porukaNaVrhu("Upisano nije spremljeno jer te program u međuvremenu odjavio. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
+  if (vrsta === "istekla" || vrsta === "bez odgovora") {
+    javiPromijenjeno(f, upisano);
+    porukaObrasca(f, nijePotvrdeno(upisano) + "Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
+  } else if (upisano.bezObrasca) porukaNaVrhu("Ovo ranije nije spremljeno. Vraćeno je u obrazac: provjeri ga i pokušaj ponovno. ", gumbOdbaci(odbaci));
   else if (greska) greska.append((/[.!?]\s*$/.test(greska.textContent) ? "" : ".") + " Upisano je vraćeno u obrazac. ", gumbOdbaci(odbaci));
 }
 
-// odbaciVraceno zaboravi upisano i ponovno otvori stranicu bez poruke o grešci
-function odbaciVraceno(kljucevi) {
+// odbaciVraceno zaboravi upisano i ponovno otvori stranicu bez poruke o grešci.
+// Kad upisano vraća i poslužitelj, prazan je adresa obrasca bez njega.
+function odbaciVraceno(kljucevi, prazan) {
   if (!window.confirm("Odbaciti sve što je upisano u obrazac? To se ne može vratiti.")) return;
   spremisteUpisanog((s) => kljucevi.forEach((k) => s.removeItem(k)));
+  window.history.replaceState(null, ""); // ista adresa inače zadrži ono iz zapamtiPoslano
+  if (prazan) { window.location.replace(prazan); return; }
   const q = new URLSearchParams(window.location.search);
-  ["error", "success", "vrati", "nesacuvano"].forEach((ime) => q.delete(ime));
+  ["error", "success", "vrati", "nesacuvano", "slanje"].forEach((ime) => q.delete(ime));
   window.location.replace(window.location.pathname + (q.toString() ? "?" + q.toString() : ""));
 }
 
-// javiSacuvano nudi obrazac koji nije spremljen jer je prijava istekla;
-// zaboravi briše upisano
-function javiSacuvano(upisano, zaboravi) {
-  // na adresi obrasca, a obrasca nema: list je predan ili akt ovjeren drugdje
-  const zatvoren = upisano.stranica.split("#")[0] === window.location.pathname + window.location.search;
+// javiSacuvano nudi obrazac koji nije spremljen jer je prijava istekla ili jer
+// program slanje nije potvrdio; zaboravi briše upisano
+function javiSacuvano(upisano, kljuc, zaboravi) {
+  // na adresi obrasca, a obrasca nema: list je predan ili akt ovjeren drugdje.
+  // Stranica to može i sama reći, s data-zapis obrasca u data-bez-obrasca.
+  const zapis = document.querySelector("[data-bez-obrasca]");
+  const zatvoren = upisano.stranica.split("#")[0] === window.location.pathname + window.location.search ||
+    Boolean(zapis) && kljuc === UPISANO + zapis.getAttribute("data-bez-obrasca");
   const veza = document.createElement(zatvoren ? "span" : "a");
   if (!zatvoren) veza.href = upisano.stranica;
   veza.textContent = zatvoren ? "Obrazac se više ne može otvoriti, a upisano možeš kopirati." : "Otvori obrazac";
   const gumb = gumbOdbaci(() => { zaboravi(); poruka.remove(); });
-  const poruka = porukaNaVrhu(nijeSpremljeno(upisano) + " jer te program u međuvremenu odjavio. Upisano je sačuvano na ovom uređaju dok ne zatvoriš karticu. ", veza, " ", gumb, pokaziUpisano(upisano));
+  const zasto = upisano.istekla && !upisano.nejasno ? " jer te program u međuvremenu odjavio." : " jer program to nije potvrdio.";
+  const poruka = porukaNaVrhu(nijeSpremljeno(upisano) + zasto + " Upisano je sačuvano na ovom uređaju dok ne zatvoriš karticu. ", veza, " ", gumb, pokaziUpisano(upisano));
 }
 
 // javiBezObrasca pokaže upisano kad se obrazac više ne može otvoriti, npr. jer
@@ -329,6 +560,46 @@ function gumbOdbaci(radi) {
   return gumb;
 }
 
+// pratiProgramskiDatum osvježava datum koji je upisao program (data-zadano na
+// input[type=date]) kad se poslije „Natrag” poslan obrazac mijenja za novi
+// upis. Datum koji je upisala osoba ostaje. Pri slanju se datum ne mijenja, ni
+// kad je obrazac otvoren preko ponoći: osoba šalje dan koji vidi, a događaj je
+// možda od jučer.
+function pratiProgramskiDatum(f) {
+  Array.from(f.elements).filter((p) => p.type === "date" && p.dataset && p.dataset.zadano !== undefined).forEach((polje) => {
+    let dirano = false, osvjezavam = false;
+    const danas = () => {
+      const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+      return d.toISOString().slice(0, 10);
+    };
+    const postavi = (v) => {
+      polje.value = v;
+      if (polje.max && polje.max < v) polje.max = v;
+      osvjezavam = true;
+      polje.dispatchEvent(new Event("change"));
+      osvjezavam = false;
+    };
+    const oznaciDirano = () => { if (!osvjezavam) { dirano = true; delete polje.dataset.programsko; } };
+    polje.addEventListener("input", oznaciDirano);
+    polje.addEventListener("change", oznaciDirano);
+    f.addEventListener("upisano-vraceno", () => { dirano = true; });
+    f.addEventListener("poslano-promijenjeno", (e) => {
+      if (polje.dataset.programsko === undefined || polje.value !== e.detail.polja[polje.name]) return;
+      const d = danas();
+      polje.dataset.zadano = d;
+      postavi(d);
+      dirano = false;
+    });
+    f.addEventListener("submit", (e) => {
+      if (e.defaultPrevented || f.dataset.odzivSalje) return;
+      if (!dirano && polje.value === polje.dataset.zadano) {
+        polje.dataset.programsko = "";
+        dirano = true;
+      }
+    });
+  });
+}
+
 function initZadrziUpisano() {
   const upit = new URLSearchParams(window.location.search);
   // djelomicno: akt je dijelu primatelja već poslan, pa se isti izbor ne nudi ponovno
@@ -339,28 +610,47 @@ function initZadrziUpisano() {
   const receno = new Set();
   const zadrzi = {}; // vraćeno ostaje sačuvano dok se obrazac ne spremi: mobitel zna stranicu učitati ponovno
   document.querySelectorAll("form[data-zadrzi-upisano]").forEach((f) => {
-    const kljuc = kljucUpisanog(f), upisano = procitaj(kljuc);
-    if (upisano && (greska || upisano.proba && upit.has("vrati") || upisano.istekla || upisano.bezObrasca) && upisano.osoba === osoba) {
-      // isti obrazac zna na stranici stajati dvaput, za uski i široki zaslon
-      if (!zadrzi[kljuc]) javiVraceno(upisano, receno, () => odbaciVraceno(Object.keys(zadrzi)));
-      zadrzi[kljuc] = true;
+    pratiProgramskiDatum(f);
+    const kljuc = kljucUpisanog(f), upisano = procitaj(kljuc), ceka = bezOdgovora(upisano, kljuc);
+    if (upisano && upisano.osoba === osoba && (upisano.istekla ? upisano.nejasno : ceka) && istoKaoNaStranici(f, upisano)) {
+      javiIstoKaoNaStranici(upisano);
+      makni(kljuc);
+    } else if (upisano && (greska || upisano.proba && upit.has("vrati") || upisano.istekla || upisano.bezObrasca || ceka) && upisano.osoba === osoba) {
       vratiUpisano(f, upisano);
-    }
-    // slanje koje je stranica zaustavila ne pamti se: skrivena polja tada nose stare retke
-    f.addEventListener("submit", (e) => { if (!e.defaultPrevented) zapamtiUpisano(f, kljuc, osoba, Boolean(e.submitter && e.submitter.name === "proba")); });
+      // isti obrazac zna na stranici stajati dvaput, za uski i široki zaslon
+      if (!zadrzi[kljuc]) javiVraceno(f, upisano, receno, () => odbaciVraceno(Object.keys(zadrzi), f.getAttribute("data-prazan")));
+      zadrzi[kljuc] = true;
+    } else vratiPoslano(f, kljuc, osoba, upisano);
+    f.addEventListener("submit", (e) => {
+      // slanje koje je stranica zaustavila ne pamti se: skrivena polja tada nose stare retke. Isto vrijedi
+      // za drugi pritisak dok prvo slanje traje (odziv.js): odgovor će stići na oznaku prvoga.
+      if (e.defaultPrevented || f.dataset.odzivSalje) return;
+      f.dataset.saljePoslano = "1";
+      const slanje = novaOznakaSlanja();
+      zapamtiPoslano(f, kljuc, osoba, slanje);
+      if (zapamtiUpisano(f, kljuc, osoba, Boolean(e.submitter && e.submitter.name === "proba"), slanje)) oznaciSlanje(f, e.submitter, slanje);
+    });
+    // Natrag zna vratiti stranicu iz predmemorije, s tekstom, ali bez ovih provjera
+    window.addEventListener("pageshow", (e) => {
+      delete f.dataset.saljePoslano;
+      const poslano = e.persisted && procitaj(kljuc);
+      if (poslano && (bezOdgovora(poslano, kljuc) || poslano.istekla)) porukaObrasca(f, nijePotvrdeno(poslano) + "Provjeri ga i pokušaj ponovno.");
+      else if (e.persisted) vratiPoslano(f, kljuc, osoba, poslano);
+    });
   });
-  // što je ostalo pripada drugom obrascu: spremljen je, pa se zaboravlja,
-  // osim onoga kojem je prijava istekla prije spremanja (prijava.js)
+  // što je ostalo pripada drugom obrascu: spremljen je, pa se zaboravlja, osim
+  // onoga kojem je prijava istekla prije spremanja (prijava.js) i onoga na čije
+  // slanje program nije odgovorio
   const ostalo = spremisteUpisanog((s) => Object.keys(s).filter((k) => k.startsWith(UPISANO))) || [];
   ostalo.filter((kljuc) => !zadrzi[kljuc]).forEach((kljuc) => {
-    const upisano = procitaj(kljuc);
-    const uzPoruku = upit.has("nesacuvano") && !(upisano && upisano.istekla);
+    const upisano = procitaj(kljuc), ceka = bezOdgovora(upisano, kljuc);
+    const uzPoruku = upit.has("nesacuvano") && !(upisano && upisano.istekla) && !ceka;
     if (!upisano || upisano.osoba !== osoba) makni(kljuc);
     else if (uzPoruku || upisano.bezObrasca) {
       upisano.bezObrasca = true;
       spremisteUpisanog((s) => s.setItem(kljuc, JSON.stringify(upisano)));
       javiBezObrasca(upisano, uzPoruku, () => makni(kljuc));
-    } else if (upisano.istekla) javiSacuvano(upisano, () => makni(kljuc));
+    } else if (upisano.istekla || ceka) javiSacuvano(upisano, kljuc, () => makni(kljuc));
     else makni(kljuc);
   });
 }
@@ -407,32 +697,51 @@ function initDosegPoUlozi() {
   });
 }
 
-// Real-time SSE sinkronizacija
+// koliko stranica u pozadini još drži vezu za događaje: dovoljno da je kratak
+// odlazak na drugu karticu ni odlazak sa stranice ne prekinu
+const VEZA_U_POZADINI_MS = 2000;
+
+// Događaji s poslužitelja (promjene djelatnika i zaduženja). Vezu drži samo
+// kartica koja se gleda: preglednik bez https-a dopušta šest veza prema istom
+// računalu, pa bi ih kartice u pozadini zauzele i sljedeća se ne bi učitala.
 function initSSE() {
-  const statusText = document.getElementById("sync-status-text");
-  const evtSource = new EventSource("/api/events");
-
-  evtSource.onopen = () => {
-    if (statusText) statusText.textContent = "Sinkronizirano (Online)";
+  let tok = null, zadnje = null, cekaZatvaranje = 0;
+  const zatvori = () => {
+    if (tok) tok.close();
+    tok = null;
   };
-
-  // promjene djelatnika i zaduženja osvježe stranicu, osim kad bi to
-  // izbrisalo nešto: upisano u obrazac ili kodove koji se vide samo jednom
-  [
-    ["users_updated", "Ažurirani podaci djelatnika"],
-    ["user_deleted", "Profil djelatnika obrisan"],
-    ["duty_added", "Dodijeljeno novo zaduženje"],
-    ["duty_revoked", "Opozvano zaduženje"],
-  ].forEach(([vrsta, zadano]) => {
-    evtSource.addEventListener(vrsta, (e) => {
-      const data = JSON.parse(e.data);
-      osvjeziAkoSmije(data.message || zadano);
+  const otvori = () => {
+    clearTimeout(cekaZatvaranje);
+    if (tok) return;
+    tok = new EventSource("/api/events");
+    // prva poruka kaže koliko je promjena dosad bilo: kad ih je više nego
+    // prije odlaska u pozadinu, stranica je neku propustila
+    tok.addEventListener("connected", (e) => {
+      const stanje = JSON.parse(e.data), prije = zadnje;
+      zadnje = stanje;
+      if (prije && prije.pokretanje === stanje.pokretanje && prije.broj !== stanje.broj) osvjeziAkoSmije("Podaci djelatnika u međuvremenu su promijenjeni");
+      if (document.hidden) zatvori(); // stranica otvorena u pozadini
     });
-  });
-
-  evtSource.onerror = () => {
-    if (statusText) statusText.textContent = "Povezivanje...";
+    // promjene djelatnika i zaduženja osvježe stranicu, osim kad bi to
+    // izbrisalo nešto: upisano u obrazac ili kodove koji se vide samo jednom
+    [
+      ["users_updated", "Ažurirani podaci djelatnika"],
+      ["user_deleted", "Profil djelatnika obrisan"],
+      ["duty_added", "Dodijeljeno novo zaduženje"],
+      ["duty_revoked", "Opozvano zaduženje"],
+    ].forEach(([vrsta, zadano]) => {
+      tok.addEventListener(vrsta, (e) => {
+        const data = JSON.parse(e.data);
+        if (zadnje) zadnje.broj = data.broj;
+        osvjeziAkoSmije(data.message || zadano);
+      });
+    });
   };
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) cekaZatvaranje = setTimeout(zatvori, VEZA_U_POZADINI_MS);
+    else otvori();
+  });
+  otvori();
 }
 
 // Je li čovjek nešto upisao u obrazac na ovoj stranici: tada se stranica
@@ -691,7 +1000,7 @@ function closeChangePasswordModal() {
 // Markdown renderer za responzivni prikaz teksta s oblikovanjem (bold, italic, liste, naslovi, odlomci)
 function renderMarkdown(md) {
   if (!md) return '';
-  let text = String(md).trim();
+  let text = String(md).replace(/\u0000/g, '').trim();
 
   // Znakovi HTML-a postaju tekst, i navodnici, da adresa poveznice ne može
   // izaći iz atributa
@@ -702,28 +1011,37 @@ function renderMarkdown(md) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-  // Naslovi (###, ##, #)
-  text = text.replace(/^### (.*$)/gim, '<h5 class="md-h5">$1</h5>');
-  text = text.replace(/^## (.*$)/gim, '<h4 class="md-h4">$1</h4>');
-  text = text.replace(/^# (.*$)/gim, '<h3 class="md-h3">$1</h3>');
+  const formatInline = (s) => s
+    // Podebljani tekst (**tekst** ili __tekst__)
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^\p{L}\p{N}_])__([^_\n]+?)__(?![\p{L}\p{N}_])/gu, '$1<strong>$2</strong>')
+    // Kurziv (*tekst* ili _tekst_)
+    .replace(/\*([^\*\n]+)\*/g, '<em>$1</em>')
+    .replace(/(^|[^\p{L}\p{N}_])_([^_\n]+)_(?![\p{L}\p{N}_])/gu, '$1<em>$2</em>')
+    // Kôd (`kôd`)
+    .replace(/`([^`\n]+)`/g, '<code class="md-code">$1</code>');
 
-  // Podebljani tekst (**tekst** ili __tekst__)
-  text = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-  text = text.replace(/__(.*?)__/g, '<strong>$1</strong>');
+  // Naslovi (# do ######), iste razine kao na poslužitelju
+  text = text.replace(/^(#{1,6}) (.*)$/gm, function (_, oznake, naslov) {
+    return '<h' + oznake.length + '>' + naslov + '</h' + oznake.length + '>';
+  });
 
-  // Kurziv (*tekst* ili _tekst_)
-  text = text.replace(/\*([^\*]+)\*/g, '<em>$1</em>');
-  text = text.replace(/_([^_]+)_/g, '<em>$1</em>');
-
-  // Kôd (`kôd`)
-  text = text.replace(/`([^`]+)`/g, '<code class="md-code">$1</code>');
-
-  // Poveznice ([tekst](url)): samo http, https, mailto, tel, mjesto na
-  // stranici i staza na ovom poslužitelju, i bez oznaka koje su gore dodali
-  // kurziv ili kôd; ostalo ostaje tekst
+  // Poveznice ([tekst](url)) obrađuju se prije podebljanog, kurziva i kôda
+  // da podvlake i zvjezdice u adresi ne postanu oblikovanje. Dopuštene su
+  // samo http, https, mailto, tel, mjesto na stranici i staza na ovom
+  // poslužitelju, bez razmaka, prijeloma retka, navodnika i znakova kôda.
+  const poveznice = [];
   text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (cijelo, natpis, adresa) {
-    if (!/^(https?:\/\/|mailto:|tel:|#|\/(?![\/\\]))[^<]*$/i.test(adresa)) return cijelo;
-    return '<a href="' + adresa + '" target="_blank" rel="noopener" class="md-link">' + natpis + '</a>';
+    if (!/^(https?:\/\/|mailto:|tel:|#|\/(?![\/\\]))[^\s<>`]*$/i.test(adresa)) return cijelo;
+    if (/&quot;|&#39;/.test(adresa)) return cijelo;
+    const i = poveznice.length;
+    poveznice.push('<a href="' + adresa + '" target="_blank" rel="noopener" class="md-link">' + formatInline(natpis) + '</a>');
+    return '\u0000L' + i + '\u0000';
+  });
+
+  text = formatInline(text);
+  text = text.replace(/\u0000L(\d+)\u0000/g, function (_, i) {
+    return poveznice[Number(i)];
   });
 
   // Višelinijsko parsiranje popisa s grafičkim oznakama (- ili *)
@@ -787,37 +1105,52 @@ function renderMarkdown(md) {
     if (!svg || !oblacic || !pokazivac) return;
     box.dataset.pokazivacPostavljen = '1';
 
-    // Prognoza se nastavlja na očitanja, pa pokazivač ide i preko nje: gledatelj
-    // koji hoće znati koliko će biti u utorak u 6 h ne smije ostati bez odgovora
-    // samo zato što taj utorak još nije došao. Obje skupine već su poredane po
-    // vodoravnoj osi i prognoza počinje ondje gdje očitanja prestaju.
-    var tocke, prognoza;
+    // Pokazivač ide i preko prognoze: gledatelj koji hoće znati koliko će biti u
+    // utorak u 6 h ne smije ostati bez odgovora samo zato što taj utorak još nije
+    // došao. Izdanje je starije od zadnjeg očitanja, pa se prvi sati prognoze
+    // preklapaju s izmjerenim; zato dva niza ostaju odvojena, svaki poredan po
+    // vodoravnoj osi.
+    var mjereno, prognoza;
     try {
-      tocke = JSON.parse(box.dataset.tocke || '[]');
+      mjereno = JSON.parse(box.dataset.tocke || '[]');
       prognoza = JSON.parse(box.dataset.prognoza || '[]');
     } catch (e) { return; }
-    if (prognoza.length) tocke = tocke.concat(prognoza);
-    if (!tocke.length) return;
+    if (!mjereno.length && !prognoza.length) return;
 
     var vodilja = pokazivac.querySelector('.vodilja');
     var biljeg = pokazivac.querySelector('.biljeg');
     var vb = svg.viewBox.baseVal;
 
-    function najbliza(x) {
-      var lo = 0, hi = tocke.length - 1;
+    function najbliza(niz, x) {
+      var lo = 0, hi = niz.length - 1;
       while (lo < hi) {
         var sr = (lo + hi) >> 1;
-        if (tocke[sr][0] < x) lo = sr + 1; else hi = sr;
+        if (niz[sr][0] < x) lo = sr + 1; else hi = sr;
       }
-      if (lo > 0 && Math.abs(tocke[lo - 1][0] - x) < Math.abs(tocke[lo][0] - x)) lo--;
-      return tocke[lo];
+      if (lo > 0 && Math.abs(niz[lo - 1][0] - x) < Math.abs(niz[lo][0] - x)) lo--;
+      return niz[lo];
+    }
+
+    // Dok ima izmjerenog, pokazuje se izmjereno; prognoza je glavna samo u rupi
+    // i iza zadnjeg očitanja.
+    function glavna(x) {
+      var m = najbliza(mjereno, x);
+      var p = najbliza(prognoza, x);
+      if (!m) return p;
+      return p && !p[6] && Math.abs(p[0] - x) < Math.abs(m[0] - x) ? p : m;
+    }
+
+    // Prognoza za isti dan i uru kao očitanje, za drugi redak oblačića.
+    function istiSat(t) {
+      if (t[5] === 1) return null;
+      return prognoza.filter(function (p) { return p[2] === t[2] && p[4] === t[4]; })[0];
     }
 
     function pomak(ev) {
       var r = svg.getBoundingClientRect();
       if (!r.width) return;
       var x = (ev.clientX - r.left) / r.width * vb.width;
-      var t = najbliza(x);
+      var t = glavna(x);
       pokazivac.removeAttribute('hidden');
       vodilja.setAttribute('x1', t[0]);
       vodilja.setAttribute('x2', t[0]);
@@ -825,6 +1158,7 @@ function renderMarkdown(md) {
       biljeg.setAttribute('cy', t[1]);
 
       var jePrognoza = t[5] === 1;
+      var uzOcitanje = istiSat(t);
       biljeg.classList.toggle('prognoza', jePrognoza);
       vodilja.classList.toggle('prognoza', jePrognoza);
 
@@ -834,7 +1168,8 @@ function renderMarkdown(md) {
       oblacic.classList.toggle('prognoza', jePrognoza);
       oblacic.innerHTML = '<strong>' + t[3] + '</strong><span>' + t[2] + '</span>' +
         (t[4] ? '<span class="ura">' + t[4] + '</span>' : '') +
-        (jePrognoza ? '<span class="znak">prognoza</span>' : '');
+        (jePrognoza ? '<span class="znak">prognoza</span>' : '') +
+        (uzOcitanje ? '<span class="uz-ocitanje">prognoza ' + uzOcitanje[3] + '</span>' : '');
       // oblačić prati miša, ali ne izlazi iz okvira
       var lijevo = (t[0] / vb.width) * r.width;
       var sirina = oblacic.offsetWidth || 120;
@@ -864,7 +1199,11 @@ function renderMarkdown(md) {
   }
 
   // Graf letve na stranici Prognoze: dohvaća se tek pri prvom otvaranju,
-  // pamti se kad se sakrije, a 7/30 dana mijenja samo graf te kartice.
+  // pamti se kad se sakrije, a 7/30 dana mijenja samo graf te kartice. Zapamćen
+  // graf stariji od deset minuta pri otvaranju se dohvaća ponovno: na njemu piše
+  // „sada”, a stranica zna stajati otvorena cijelo dežurstvo.
+  var GRAF_VRIJEDI = 10 * 60 * 1000;
+
   function postaviGumbGrafa(gumb) {
     var url = gumb.dataset.grafUrl;
     var prostor = document.getElementById(gumb.getAttribute('aria-controls'));
@@ -873,6 +1212,7 @@ function renderMarkdown(md) {
 
     var stanje = 'prazno'; // prazno | ucitava | ucitano | greska
     var zahtjev = 0;
+    var ucitanoU = 0;
     var pogled = '7';
     var priblizi = false;
 
@@ -901,6 +1241,7 @@ function renderMarkdown(md) {
         if (!izvadak) throw new Error('izvadak');
         prostor.replaceChildren(document.adoptNode(izvadak));
         stanje = 'ucitano';
+        ucitanoU = Date.now();
         prostor.querySelectorAll('.graf-niza').forEach(postavi);
       }).catch(function () {
         if (moj !== zahtjev) return;
@@ -916,6 +1257,10 @@ function renderMarkdown(md) {
       ev.preventDefault();
       if (stanje === 'ucitano') {
         var otvori = prostor.hidden;
+        if (otvori && Date.now() - ucitanoU > GRAF_VRIJEDI) {
+          ucitaj(pogled, priblizi);
+          return;
+        }
         prostor.hidden = !otvori;
         oznaci(otvori);
         return;
@@ -2253,7 +2598,13 @@ function dodajKontroleKarte(karta, platno, opcije) {
     if (!f.hasAttribute || !f.hasAttribute('data-brisanje-letve')) return;
 
     var naziv = f.getAttribute('data-naziv') || '';
-    var ocitanja = parseInt(f.getAttribute('data-ocitanja') || '0', 10);
+    var rawOcitanja = f.getAttribute('data-ocitanja');
+    if (rawOcitanja === null || !/^\d+$/.test(rawOcitanja.trim())) {
+      e.preventDefault();
+      window.alert('Očitanja letve trenutačno se ne daju prebrojiti. Pokušaj ponovno.');
+      return;
+    }
+    var ocitanja = parseInt(rawOcitanja.trim(), 10);
     var dionica = parseInt(f.getAttribute('data-dionice') || '0', 10);
 
     var posljedice = ['Brisanjem letve „' + naziv + '" nestaju:',

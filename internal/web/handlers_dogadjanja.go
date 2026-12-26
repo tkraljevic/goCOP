@@ -2,8 +2,10 @@ package web
 
 import (
 	"context"
+	"errors"
 	"html/template"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -17,10 +19,11 @@ import (
 // i područjem, i s izvozom — kronologija obrane koja se prilaže izvješću.
 
 type DogadjanjaHandler struct {
-	zid    func() *service.ZidService
-	users  *service.UserService
-	tmpl   *template.Template
-	opcije func(ctx context.Context) models.Opcije // nil = sve isključeno
+	zid           func() *service.ZidService
+	users         *service.UserService
+	tmpl          *template.Template
+	opcije        func(ctx context.Context) models.Opcije // nil = sve isključeno
+	graniceIzvoza service.GraniceIzvoza                   // nula = zadane granice servisa
 }
 
 // SetOpcije daje rukovatelju uvid u opće prekidače
@@ -55,12 +58,13 @@ type DogadjanjaPageData struct {
 	CurrentUser *models.User
 	Permissions *models.UserPermissions
 
-	Dogadjaji []service.Dogadjaj
-	Sektori   []models.Sector
-	Podrucja  []models.Area
-	Filtar    service.FiltarZida
-	Od, Do    string
-	Dalje     string // oznaka za listanje unatrag
+	Dogadjaji    []service.Dogadjaj
+	Sektori      []models.Sector
+	Podrucja     []models.Area
+	Filtar       service.FiltarZida
+	Od, Do       string
+	Dalje        string // oznaka za listanje unatrag
+	PregledanoDo string // datum i sat do kojeg je stranica tražila unatrag
 
 	CipoviModula []CipPopisa
 	Razdoblje    string // „19. – 26. 10. 2026.”
@@ -127,12 +131,14 @@ func (h *DogadjanjaHandler) ShowDogadjanja(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	f, od, do := h.filtar(r, perms)
-	dogadjaji, dalje, err := svc.Zadnji(ctx, perms, f)
+	st, err := svc.Stranica(ctx, perms, f)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	data := DogadjanjaPageData{CurrentUser: u, Permissions: perms, Dogadjaji: dogadjaji, Filtar: f, Od: od, Do: do, Dalje: dalje,
+	vis, _ := ctx.Value(contextKeyModules).(models.Visibility)
+	data := DogadjanjaPageData{CurrentUser: u, Permissions: perms, Dogadjaji: ocistiPovezniceDogadjaja(st.Dogadjaji, vis), Filtar: f, Od: od, Do: do,
+		Dalje: st.Dalje, PregledanoDo: formatPregledanoDo(st.PregledanoDo),
 		ActiveNav: "journals", ViewAsBanner: viewBanner(r)}
 	data.Sektori, _ = h.users.ListSectors()
 	data.Podrucja, _ = h.users.ListAreas(f.Sektor)
@@ -143,29 +149,89 @@ func (h *DogadjanjaHandler) ShowDogadjanja(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+func formatPregledanoDo(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.In(models.Zagreb).Format("2. 1. 2006. 15:04")
+}
+
+// ocistiPovezniceDogadjaja skida poveznice s događanja koje vode u modul koji
+// osoba ne vidi (npr. izvođaču na /sections/...), pa naslov ostaje kao tekst.
+func ocistiPovezniceDogadjaja(dogadjaji []service.Dogadjaj, vis models.Visibility) []service.Dogadjaj {
+	out := slices.Clone(dogadjaji)
+	for i := range out {
+		if out[i].Link != "" && !vidiPutanju(out[i].Link, vis) {
+			out[i].Link = ""
+		}
+	}
+	return out
+}
+
 // IzvoziDogadjanja piše kronologiju po istim filtrima kao .xlsx
 func (h *DogadjanjaHandler) IzvoziDogadjanja(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	perms, _ := ctx.Value(contextKeyPerms).(*models.UserPermissions)
+	svc := h.zid()
+	if svc == nil {
+		http.Error(w, "događanja nisu dostupna", http.StatusServiceUnavailable)
+		return
+	}
 	f, od, do := h.filtar(r, perms)
-	f.Limit, f.Prije = 2000, ""
-	dogadjaji, _, err := h.zid().Zadnji(ctx, perms, f)
+	f.Prije = ""
+	const stupaca = 8
+	k, l, redPodnaslova, podnaslov := h.pripremiListDogadjanja(f, od, do, stupaca)
+	ishod, err := svc.Izvezi(ctx, perms, f, h.graniceIzvoza, func(d service.Dogadjaj) error {
+		dodajRedakDogadjanja(l, d)
+		return nil
+	})
 	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			return
+		}
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	if ishod.Skraceno {
+		azurirajPodnaslovIzvoza(l, redPodnaslova, stupaca, podnaslovSkraceno(podnaslov, ishod.OdDatuma))
+	}
+	napomenaLista(l, "Iz programa goCOP: svaka promjena zapisa, s vremenom i osobom koja ju je napravila; očitanja samo iznad praga obrane. Stupac Obrisano: kad je zapis poslije obrisan i tko ga je obrisao.", stupaca, 24)
+	posaljiXLSX(w, "dogadjanja_"+time.Now().In(models.Zagreb).Format("2006-01-02")+".xlsx", k)
+}
+
+func (h *DogadjanjaHandler) pripremiListDogadjanja(f service.FiltarZida, od, do string, stupaca int) (*xlsxw.Knjiga, *xlsxw.List, int, string) {
+	z := h.zaglavljeDogadjanja(f.Sektor)
+	podnaslov := podnaslovDogadjanja(f, od, do)
+	k := &xlsxw.Knjiga{LogoPNG: z.LogoPNG}
+	B := xlsxw.T
+	l := k.NoviList("Događanja")
+	l.Vodoravno = true
+	l.Sirine = []float64{16, 13, 28, 54, 20, 7, 6, 25}
+	sljedeci := zaglavljeLista(l, z, "KRONOLOGIJA DOGAĐANJA", podnaslov, stupaca)
+	rr := l.Redak()
+	l.Dodaj(B("Vrijeme", xlsxw.Zaglavlje), B("Modul", xlsxw.Zaglavlje), B("Događaj", xlsxw.Zaglavlje), B("Što", xlsxw.Zaglavlje), B("Tko", xlsxw.Zaglavlje), B("Sektor", xlsxw.Zaglavlje), B("BP", xlsxw.Zaglavlje), B("Obrisano", xlsxw.Zaglavlje))
+	l.Visina(rr, 22)
+	l.PonoviRetke(rr, rr)
+	return k, l, sljedeci - 2, podnaslov
+}
+
+func (h *DogadjanjaHandler) zaglavljeDogadjanja(sektor string) ZaglavljeIzvoza {
 	terms := models.Terms()
-	z := ZaglavljeIzvoza{Organizacija: terms.OrgName, Sektor: f.Sektor, Datum: time.Now().In(models.Zagreb)}
+	z := ZaglavljeIzvoza{Organizacija: terms.OrgName, Sektor: sektor, Datum: time.Now().In(models.Zagreb)}
 	if terms.HasLogo() && terms.LogoMime == "image/png" {
 		z.LogoPNG = terms.Logo
 	}
 	if sektori, err := h.users.ListSectors(); err == nil {
 		for _, s := range sektori {
-			if s.ID == f.Sektor {
+			if s.ID == sektor {
 				z.Odjel, z.Centar = s.VgoName, s.CenterCop
 			}
 		}
 	}
+	return z
+}
+
+func podnaslovDogadjanja(f service.FiltarZida, od, do string) string {
 	var opis []string
 	if od != "" {
 		opis = append(opis, "od "+od)
@@ -179,34 +245,48 @@ func (h *DogadjanjaHandler) IzvoziDogadjanja(w http.ResponseWriter, r *http.Requ
 	if f.Osoba != "" {
 		opis = append(opis, f.Osoba)
 	}
-	podnaslov := strings.Join(opis, " · ")
+	if len(opis) == 0 {
+		return "sva događanja, najnovije prvo"
+	}
+	return strings.Join(opis, " · ")
+}
+
+func podnaslovSkraceno(podnaslov string, odDatuma time.Time) string {
+	dodatak := "kronologija je skraćena"
+	if !odDatuma.IsZero() {
+		dodatak = "kronologija je skraćena, podaci od " + odDatuma.In(models.Zagreb).Format("2. 1. 2006.")
+	}
 	if podnaslov == "" {
-		podnaslov = "sva događanja, najnovije prvo"
+		return dodatak
 	}
-	k := &xlsxw.Knjiga{LogoPNG: z.LogoPNG}
+	return podnaslov + " · " + dodatak
+}
+
+func azurirajPodnaslovIzvoza(l *xlsxw.List, red, stupaca int, podnaslov string) {
+	if red < 0 || red >= len(l.Redci) || len(l.Redci[red]) == 0 {
+		return
+	}
+	l.Redci[red][0] = xlsxw.T(podnaslov, xlsxw.Tekst)
+	var sirina float64
+	for i := 0; i < stupaca && i < len(l.Sirine); i++ {
+		sirina += l.Sirine[i]
+	}
+	if sirina > 0 {
+		l.Visina(red, visinaTeksta(podnaslov, int(sirina*1.1), 15, 0))
+	}
+}
+
+func dodajRedakDogadjanja(l *xlsxw.List, d service.Dogadjaj) {
 	B := xlsxw.T
-	const stupaca = 8
-	l := k.NoviList("Događanja")
-	l.Vodoravno = true
-	l.Sirine = []float64{16, 13, 28, 54, 20, 7, 6, 25}
-	zaglavljeLista(l, z, "KRONOLOGIJA DOGAĐANJA", podnaslov, stupaca)
-	rr := l.Redak()
-	l.Dodaj(B("Vrijeme", xlsxw.Zaglavlje), B("Modul", xlsxw.Zaglavlje), B("Događaj", xlsxw.Zaglavlje), B("Što", xlsxw.Zaglavlje), B("Tko", xlsxw.Zaglavlje), B("Sektor", xlsxw.Zaglavlje), B("BP", xlsxw.Zaglavlje), B("Obrisano", xlsxw.Zaglavlje))
-	l.Visina(rr, 22)
-	l.PonoviRetke(rr, rr)
-	for _, d := range dogadjaji {
-		bp := ""
-		if d.AreaID > 0 {
-			bp = strconv.Itoa(d.AreaID)
-		}
-		obrisano := stupacObrisano(d)
-		r := l.Redak()
-		l.Dodaj(B(d.Kad.In(models.Zagreb).Format("02.01.2006. 15:04"), xlsxw.TablicaSredina), B(d.ModulNaziv(), xlsxw.Tablica), B(d.Naslov, xlsxw.Tablica),
-			B(d.Tekst, xlsxw.TablicaTekst), B(d.Tko, xlsxw.Tablica), B(d.Sektor, xlsxw.TablicaSredina), B(bp, xlsxw.TablicaSredina), B(obrisano, xlsxw.TablicaTekst))
-		l.Visina(r, visinaTeksta(d.Tekst, 54, 18, visinaTeksta(obrisano, 25, 18, 0)))
+	bp := ""
+	if d.AreaID > 0 {
+		bp = strconv.Itoa(d.AreaID)
 	}
-	napomenaLista(l, "Iz programa goCOP: svaka promjena zapisa, s vremenom i osobom koja ju je napravila; očitanja samo iznad praga obrane. Stupac Obrisano: kad je zapis poslije obrisan i tko ga je obrisao.", stupaca, 24)
-	posaljiXLSX(w, "dogadjanja_"+time.Now().In(models.Zagreb).Format("2006-01-02")+".xlsx", k)
+	obrisano := stupacObrisano(d)
+	r := l.Redak()
+	l.Dodaj(B(d.Kad.In(models.Zagreb).Format("02.01.2006. 15:04"), xlsxw.TablicaSredina), B(d.ModulNaziv(), xlsxw.Tablica), B(d.Naslov, xlsxw.Tablica),
+		B(d.Tekst, xlsxw.TablicaTekst), B(d.Tko, xlsxw.Tablica), B(d.Sektor, xlsxw.TablicaSredina), B(bp, xlsxw.TablicaSredina), B(obrisano, xlsxw.TablicaTekst))
+	l.Visina(r, visinaTeksta(d.Tekst, 54, 18, visinaTeksta(obrisano, 25, 18, 0)))
 }
 
 // stupacObrisano je stupac Obrisano u izvozu: kad i tko je zapis retka

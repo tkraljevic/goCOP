@@ -18,7 +18,7 @@ import (
 const PrefiksUpute = "uputa:"
 
 // ErrNemaUpute: nema upute (ili njezina odjeljka) po toj poveznici
-var ErrNemaUpute = errors.New("nema upute po toj poveznici; uzmi poveznicu koju vrati search_knowledge")
+var ErrNemaUpute error = &GreskaUpita{Poruka: "Nema upute po toj poveznici. Pozovi search_knowledge s riječima pitanja i uzmi poveznicu iz rezultata; poveznicu ne sastavljaj sam."}
 
 // OdjeljakUpute je jedan odjeljak ## upute: sidro (prazno za uputu bez
 // odjeljaka), naslov upute s naslovom odjeljka i tekst bez naslova

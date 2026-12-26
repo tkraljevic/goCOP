@@ -41,8 +41,8 @@ func TestNepouzdanoNaObjektuNeDizeStadij(t *testing.T) {
 		t.Errorf("letva: izvan računa %+v", g.IzvanStadija)
 	}
 	c := pregled["CS Probni"]
-	if c.Phase != models.PhaseUnknown || c.IzvanStadija == nil || c.Latest == nil || c.Latest.StructureID != cs {
-		t.Errorf("objekt: stadij %s, izvan računa %+v, zadnje %+v", c.Phase, c.IzvanStadija, c.Latest)
+	if c.Phase != models.PhaseUnknown || c.IzvanStadija == nil || c.Latest == nil || c.Latest.StructureID != cs || c.VodostajZaStadij != nil {
+		t.Errorf("objekt: stadij %s, izvan računa %+v, zadnje %+v, za stadij %+v", c.Phase, c.IzvanStadija, c.Latest, c.VodostajZaStadij)
 	}
 	if n := iznadPragaNaZidu(t, o); n != 0 {
 		t.Errorf("nepouzdano očitanje dalo je %d događaja iznad praga", n)

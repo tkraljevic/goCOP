@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -66,6 +67,7 @@ func depsDnevnika(baza *sql.DB) JournalDeps {
 		Maintenance: repository.NewMaintenanceRepository(baza, rec),
 		Waters:      repository.NewWatercourseRepository(baza, rec),
 		Structures:  repository.NewStructureRepository(baza, rec),
+		Knjiga:      rec,
 		Areas:       []models.Area{{ID: 3, SectorID: "A", Name: "Drugo područje"}, {ID: 16, SectorID: "B", Name: "Područje 16"}},
 		AreaID:      16,
 	}
@@ -77,7 +79,6 @@ func izvorRadova() probniIzvor {
 		"users": raw(
 			`{"id":"u-nadzor","first_name":"Iva","last_name":"Ivić","email":"iva.ivic@VODA.hr"}`,
 			`{"id":"u-izv","first_name":"Pero","last_name":"Perić","email":"pero@izvodjac.example"}`,
-			`"nije korisnik"`,
 		),
 		"vrijeme_za_list": raw(
 			`{"datum":"2024-03-04","vrijeme":"05:00:00","vrijeme_opisno":"oblačno, temperatura zraka: 4 °C"}`,
@@ -188,16 +189,11 @@ func TestUvozDnevnikaRadova(t *testing.T) {
 	}
 
 	deps.DryRun = false
-	var zapisnik []string
-	deps.Log = func(f string, a ...any) { zapisnik = append(zapisnik, fmt.Sprintf(f, a...)) }
 	rep, err = RunJournals(ctx, izvorRadova(), deps)
 	if err != nil {
 		t.Fatal(err)
 	}
 	provjeri(rep, false)
-	if len(zapisnik) != 0 {
-		t.Errorf("zapisnik bez grešaka: %q", zapisnik)
-	}
 
 	dnevnici, err := deps.Journals.ListJournals(ctx, 16)
 	if err != nil || len(dnevnici) != 3 {
@@ -318,7 +314,8 @@ func TestUvozDnevnikaRadova(t *testing.T) {
 
 	// ponovni uvoz ne stvara nove lokacije ni dvostruke upise
 	rep, err = RunJournals(ctx, izvorRadova(), deps)
-	if err != nil || len(rep.NewLocations) != 0 || rep.Entries != 18 {
+	if err != nil || len(rep.NewLocations) != 0 || rep.Entries != 0 || rep.Sheets != 0 || rep.Journals != 0 ||
+		rep.PostojiDnevnika != 3 || rep.PostojiListova != 5 || rep.PostojiUpisa != 18 {
 		t.Fatalf("ponovni uvoz: %+v, %v", rep, err)
 	}
 	var upisa, nasipa int
@@ -333,22 +330,21 @@ func TestUvozDnevnikaRadova(t *testing.T) {
 	}
 }
 
-// Nedostupni korisnici i vrijeme samo se zapišu; greška izvora ili baze
+// Uz izričito dopuštenje nedostupno vrijeme samo se napiše u izvješće; greška izvora ili baze
 // prekida uvoz.
 func TestUvozDnevnikaRadovaGreske(t *testing.T) {
 	ctx := context.Background()
 
 	predlozak, deps := bazaDnevnika(t)
-	var zapisnik []string
-	deps.Log = func(f string, a ...any) { zapisnik = append(zapisnik, fmt.Sprintf(f, a...)) }
-	deps.DryRun = true
-	rep, err := RunJournals(ctx, pokvareniIzvor{probniIzvor: izvorRadova(), korisnici: errors.New("401"),
-		greske: map[string]error{"vrijeme_za_list": errors.New("403")}}, deps)
-	if err != nil || rep.NoUser != rep.Entries || rep.Supervisor != 1 {
-		t.Fatalf("bez korisnika i vremena: %+v, %v", rep, err)
+	deps.DryRun, deps.BezVremena = true, true
+	rep, err := RunJournals(ctx, pokvareniIzvor{probniIzvor: izvorRadova(), greske: map[string]error{"vrijeme_za_list": errors.New("403")}}, deps)
+	if err != nil || rep.Entries != 18 || !slices.ContainsFunc(rep.Upozorenja, func(u string) bool {
+		return strings.Contains(u, "vrijeme_za_list nije pročitana (403)")
+	}) {
+		t.Fatalf("bez vremena: %+v, %v", rep, err)
 	}
-	if strings.Join(zapisnik, "\n") != "Korisnici Directusa nisu dostupni (401): upisi ostaju bez imena\nvrijeme_za_list nije dostupno (403): listovi bez prilika" {
-		t.Errorf("zapisnik: %q", zapisnik)
+	if rep, err := RunJournals(ctx, pokvareniIzvor{probniIzvor: izvorRadova(), korisnici: errors.New("401")}, deps); err == nil || err.Error() != "korisnici: 401" || rep.Entries != 0 {
+		t.Errorf("bez korisnika: %+v, %v", rep, err)
 	}
 
 	for _, zbirka := range []string{"vode", "a02_stavke", "a02_evidencija_radova", "a03_stavke", "a03_evidencija_radova"} {

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"html/template"
 	"io/fs"
 	"net/http"
@@ -74,7 +75,10 @@ func TestKnjigaVodocuvaraKrozRutePoOdlukama(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	templatesFS, _ := fs.Sub(webassets.Files, "templates")
+	templatesFS, err := fs.Sub(webassets.Files, "templates")
+	if err != nil {
+		t.Fatal(err)
+	}
 	tmpl := func(stranica string) *template.Template {
 		t.Helper()
 		tp, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(templatesFS, DijeloviPredloska(stranica)...)
@@ -220,5 +224,140 @@ func TestVodocuvariUOdabiru(t *testing.T) {
 		if got := imena(uOdabiru(svi, s.f)); got != s.ime {
 			t.Errorf("%s: %q, očekivano %q", s.naziv, got, s.ime)
 		}
+	}
+}
+
+// Kad se stanje obrane ili popis dionica ne daju pročitati, rukovoditelj
+// dionice otvori stranicu, na mjestu obrasca za zadatak piše da se to sada
+// ne da provjeriti i da pokuša ponovno, a izravno slanje zadatka se odbija.
+// Kad obrane stvarno nema, poruke nema i sve ostaje kao dosad.
+func TestRukovoditeljDioniceVidiPorukuKadSeObranaNeDaProcitati(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "obrana_greska.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	for _, q := range []string{
+		`INSERT INTO sectors (id, name, vgo_name, center_cop, address, phone, email) VALUES ('P', 'Sektor P', 'VGO Primjerica', 'COP Primjerica', 'Primjerska 1', '01/000-000', 'cop@primjer.hr')`,
+		`INSERT INTO areas (id, sector_id, name, vgi_name, subcenter) VALUES (1, 'P', 'Primjerica', 'VGI Primjerica', 'Primjerica')`,
+		`INSERT INTO sections (code, area_id, sector_id, description, created_at, updated_at) VALUES ('P.1.1', 1, 'P', 'Dionica Primjerica', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+	} {
+		if _, err := baza.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := ledger.New(baza, "cop-primjer")
+	userRepo := repository.NewUserRepository(baza, rec)
+	users := service.NewUserService(userRepo, service.NewAuthService(userRepo, repository.NewSessionRepository(baza)), service.NewSSEBroker())
+	p, bp := "P", 1
+	osoba := func(korisnik, ime string, d models.Duty) *models.User {
+		t.Helper()
+		u := &models.User{ID: uuid.New(), Username: korisnik, FullName: ime, IsActive: true}
+		d.SectorID, d.IsPrimary = &p, true
+		if err := userRepo.CreateUser(u, &d); err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	vodocuvar := osoba("pperic", "Pero Perić", models.Duty{Title: "Vodočuvar Primjerica", Role: models.RoleWaterGuard, ScopeType: models.ScopeSection, AreaID: &bp, SectionCodes: "P.1.1"})
+	dionicar := osoba("iivic", "Ivo Ivić", models.Duty{Title: "Rukovoditelj dionice P.1.1", Role: models.RoleSectionLeader, ScopeType: models.ScopeSection, AreaID: &bp, SectionCodes: "P.1.1"})
+	svihDionica := osoba("aanic", "Ana Anić", models.Duty{Title: "Rukovoditelj dionica BP 1", Role: models.RoleSectionLeader, ScopeType: models.ScopeArea, AreaID: &bp})
+
+	orgRepo := repository.NewOrgRepository(baza, rec)
+	vodRepo := repository.NewVodocuvarRepository(baza, rec)
+	secRepo := repository.NewSectionRepository(baza, rec)
+	vod := service.NewVodocuvarService(vodRepo, users, "cop-primjer")
+	vod.SetOrg(orgRepo)
+	vod.SetDionice(secRepo)
+	vod.SetWeather(nil)
+
+	var stanjeErr error
+	var stanja map[string]models.StanjeObrane
+	vod.SetStanjaObrane(func(context.Context, string, time.Time) (map[string]models.StanjeObrane, error) {
+		return stanja, stanjeErr
+	})
+
+	templatesFS, err := fs.Sub(webassets.Files, "templates")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := func(stranica string) *template.Template {
+		t.Helper()
+		tp, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(templatesFS, DijeloviPredloska(stranica)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tp
+	}
+	h := NewVodocuvarHandler(func() *service.VodocuvarService { return vod }, users, func() *repository.OrgRepository { return orgRepo }, tmpl("vodocuvar.html"), tmpl("vodocuvar_list.html"))
+	h.SetOpcije(func(context.Context) models.Opcije { return models.Opcije{} })
+	h.SetKalendar(tmpl("vodocuvar_kalendar.html"))
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /vodocuvar", h.ShowPopis)
+	mux.HandleFunc("GET /vodocuvar/kalendar", h.ShowKalendar)
+	mux.HandleFunc("POST /vodocuvar/zadatak", h.HandleZadatak)
+	zovi := func(u *models.User, metoda, putanja string, forma url.Values) *httptest.ResponseRecorder {
+		t.Helper()
+		var r *http.Request
+		if forma != nil {
+			r = httptest.NewRequest(metoda, putanja, strings.NewReader(forma.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		} else {
+			r = httptest.NewRequest(metoda, putanja, nil)
+		}
+		cijeli, err := users.GetUserByID(u.ID)
+		if err != nil || cijeli == nil {
+			t.Fatalf("%s: %v", u.FullName, err)
+		}
+		c := context.WithValue(context.WithValue(r.Context(), contextKeyUser, cijeli), contextKeyPerms, models.NewUserPermissions(*cijeli))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r.WithContext(c))
+		return w
+	}
+
+	const poruka = "ne može provjeriti"
+	// 1. Obrana stvarno ne traje -> nema ni obrasca ni poruke o grešci
+	stanja, stanjeErr = map[string]models.StanjeObrane{}, nil
+	w := zovi(dionicar, http.MethodGet, "/vodocuvar", nil)
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), `action="/vodocuvar/zadatak"`) || strings.Contains(w.Body.String(), poruka) {
+		t.Fatalf("bez obrane: kod %d, neočekivan obrazac ili poruka", w.Code)
+	}
+
+	// 2. Greška čitanja stanja obrane -> stranica se otvori, na mjestu obrasca piše poruka, izravni POST pada
+	stanja, stanjeErr = nil, errors.New("oštećen akt")
+	w = zovi(dionicar, http.MethodGet, "/vodocuvar", nil)
+	if body := w.Body.String(); w.Code != http.StatusOK || strings.Contains(body, `action="/vodocuvar/zadatak"`) || !strings.Contains(body, `id="zadaj-zadatak"`) || !strings.Contains(body, poruka) || !strings.Contains(body, "Pokušaj ponovno") {
+		t.Errorf("greška stanja obrane na popisu: kod %d, body ima zadaj-zadatak=%v, poruku=%v", w.Code, strings.Contains(body, `id="zadaj-zadatak"`), strings.Contains(body, poruka))
+	}
+	wKal := zovi(dionicar, http.MethodGet, "/vodocuvar/kalendar?vodocuvar="+vodocuvar.ID.String(), nil)
+	if body := wKal.Body.String(); wKal.Code != http.StatusOK || strings.Contains(body, `action="/vodocuvar/zadatak"`) || !strings.Contains(body, poruka) {
+		t.Errorf("greška stanja obrane u kalendaru: kod %d", wKal.Code)
+	}
+	wPost := zovi(dionicar, http.MethodPost, "/vodocuvar/zadatak", url.Values{"vodocuvar": {vodocuvar.ID.String()}, "tekst": {"Obići nasip"}})
+	if loc := mustUnescape(wPost.Header().Get("Location")); !strings.Contains(loc, "error=") {
+		t.Errorf("izravno slanje zadatka uz grešku stanja obrane mora biti odbijeno: %s", loc)
+	}
+	if zadaci := bezGreske(vod.Zadaci(t.Context(), vodocuvar.ID.String())); len(zadaci) != 0 {
+		t.Fatalf("zadatak je upisan unatoč grešci stanja obrane: %+v", zadaci)
+	}
+
+	// 3. Greška čitanja popisa dionica za rukovoditelja svih dionica područja -> isto
+	stanja, stanjeErr = map[string]models.StanjeObrane{"P.1.1": {Aktivni: []models.AktivniStadij{{Stupanj: models.PhaseRegular}}}}, nil
+	zatvorena, err := db.OpenDB(filepath.Join(t.TempDir(), "zatvorena.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zatvorena.Close()
+	vod.SetDionice(repository.NewSectionRepository(zatvorena, nil))
+	w = zovi(svihDionica, http.MethodGet, "/vodocuvar", nil)
+	if body := w.Body.String(); w.Code != http.StatusOK || strings.Contains(body, `action="/vodocuvar/zadatak"`) || !strings.Contains(body, `id="zadaj-zadatak"`) || !strings.Contains(body, poruka) {
+		t.Errorf("greška popisa dionica na popisu: kod %d, zadaj-zadatak=%v, poruka=%v", w.Code, strings.Contains(body, `id="zadaj-zadatak"`), strings.Contains(body, poruka))
+	}
+	wPost = zovi(svihDionica, http.MethodPost, "/vodocuvar/zadatak", url.Values{"vodocuvar": {vodocuvar.ID.String()}, "tekst": {"Obići nasip"}})
+	if loc := mustUnescape(wPost.Header().Get("Location")); !strings.Contains(loc, "error=") {
+		t.Errorf("izravno slanje uz grešku dionica mora biti odbijeno: %s", loc)
+	}
+	if zadaci := bezGreske(vod.Zadaci(t.Context(), vodocuvar.ID.String())); len(zadaci) != 0 {
+		t.Fatalf("zadatak je upisan unatoč grešci popisa dionica: %+v", zadaci)
 	}
 }

@@ -17,10 +17,10 @@ func TestTrenutakValaUDomacemVremenu(t *testing.T) {
 		korak string
 		want  string
 	}{
-		{"satni", kad, "satni", "11.6.2024. 00h"},
-		{"dnevni", kad, "dnevni", "11.6.2024."},
-		{"bez koraka kao dnevni", kad, "", "11.6.2024."},
-		{"zimi", time.Date(2013, 1, 5, 7, 0, 0, 0, Zagreb), "satni", "5.1.2013. 07h"},
+		{"satni", kad, "satni", "11.\u00a06.\u00a02024. u\u00a00\u00a0h"},
+		{"dnevni", kad, "dnevni", "11.\u00a06.\u00a02024."},
+		{"bez koraka kao dnevni", kad, "", "11.\u00a06.\u00a02024."},
+		{"zimi", time.Date(2013, 1, 5, 7, 0, 0, 0, Zagreb), "satni", "5.\u00a01.\u00a02013. u\u00a07\u00a0h"},
 		{"prazan trenutak", time.Time{}, "satni", "—"},
 	} {
 		if got := trenutakHR(s.kad, s.korak); got != s.want {
@@ -49,7 +49,7 @@ func TestIspisValaIStupnja(t *testing.T) {
 	if s.Sati() != 432 {
 		t.Errorf("pola sata zaokružuje se naviše: %d h", s.Sati())
 	}
-	if s.PoceloHR() != "3.6.2024. 14h" || s.ZavrsiloHR() != "23.6.2024. 14h" {
+	if s.PoceloHR() != "3.\u00a06.\u00a02024. u\u00a014\u00a0h" || s.ZavrsiloHR() != "23.\u00a06.\u00a02024. u\u00a014\u00a0h" {
 		t.Errorf("trenuci stupnja: %q – %q", s.PoceloHR(), s.ZavrsiloHR())
 	}
 	if s.Raspon() != 20*24*time.Hour {
@@ -65,9 +65,9 @@ func TestIspisValaIStupnja(t *testing.T) {
 		Stupnjevi: []StupanjVala{{Stupanj: PhasePrep, TrajanjeIznad: 36 * time.Hour}, s},
 	}
 	for _, p := range []struct{ ime, got, want string }{
-		{"početak", v.PoceloHR(), "3.6.2024."},
-		{"kraj", v.ZavrsiloHR(), "5.6.2024."},
-		{"vrh kad", v.VrhKadHR(), "4.6.2024."},
+		{"početak", v.PoceloHR(), "3.\u00a06.\u00a02024."},
+		{"kraj", v.ZavrsiloHR(), "5.\u00a06.\u00a02024."},
+		{"vrh kad", v.VrhKadHR(), "4.\u00a06.\u00a02024."},
 		{"vrh", v.VrhLabel(), "+813 cm"},
 		{"trajanje", v.TrajanjeHR(), "36 sati"},
 	} {

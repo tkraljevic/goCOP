@@ -236,7 +236,7 @@ func (h *WatercoursesHandler) HandleCreateWatercourseAPI(w http.ResponseWriter, 
 
 	form, err := decodeWatercourseForm(r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		odgovorNeispravnogObrasca(w, r, err, "/watercourses/new")
 		return
 	}
 
@@ -268,34 +268,16 @@ func (h *WatercoursesHandler) HandleUpdateWatercourseAPI(w http.ResponseWriter, 
 
 	form, err := decodeWatercourseForm(r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		odgovorNeispravnogObrasca(w, r, err, "/watercourses")
 		return
 	}
 	code := strings.TrimSpace(form.Code)
 	if code == "" {
-		http.Error(w, "Šifra vodnog tijela je obavezna", http.StatusBadRequest)
+		odgovorNeispravnogObrasca(w, r, errors.New("Šifra vodnog tijela je obavezna"), "/watercourses")
 		return
 	}
 
-	existing, errStare := h.watercourseService.GetWatercourse(ctx, code)
-	usce := ""
-	if errStare == nil && existing != nil {
-		usce = existing.Mouth
-	}
-	if err := form.provjeriBrojeve(usce); err != nil {
-		odbijUnos(w, r, "/watercourses/"+code+"/edit", err)
-		return
-	}
-
-	water := form.toWatercourse()
-	// Sačuvaj postojeću geometriju ako obrazac ne šalje novu, a dodatne letve
-	// ako ih ne šalje
-	if errStare == nil && existing != nil {
-		water.Geometry = existing.Geometry
-		water.ExtraStationIDs = existing.ExtraStationIDs
-		water.Red = redIzObrasca(*existing, water)
-	}
-	zaVezati, err := form.dopuniVodu(&water)
+	water, zaVezati, err := h.pripremiIzmjenuVode(ctx, form, code)
 	if err != nil {
 		odbijUnos(w, r, "/watercourses/"+code+"/edit", err)
 		return
@@ -315,6 +297,33 @@ func (h *WatercoursesHandler) HandleUpdateWatercourseAPI(w http.ResponseWriter, 
 		return
 	}
 	writeJSON(w, map[string]any{"success": true, "watercourse": water})
+}
+
+// pripremiIzmjenuVode čita postojeću vodu, provjerava brojeve obrasca i čuva
+// polja koja obrazac ne šalje (tok, dodatne letve, podrijetlo i izvedeni red).
+// Kad se postojeća voda ne da pročitati ili ne postoji, ništa se ne sprema.
+func (h *WatercoursesHandler) pripremiIzmjenuVode(ctx context.Context, form watercourseForm, code string) (models.Watercourse, []string, error) {
+	existing, err := h.watercourseService.GetWatercourse(ctx, code)
+	if err != nil {
+		return models.Watercourse{}, nil, fmt.Errorf("postojeći podaci vode nisu se dali pročitati; pokušaj ponovno: %w", err)
+	}
+	usce := ""
+	if existing != nil {
+		usce = existing.Mouth
+	}
+	if err := form.provjeriBrojeve(usce); err != nil {
+		return models.Watercourse{}, nil, err
+	}
+	if existing == nil {
+		return models.Watercourse{}, nil, fmt.Errorf("vodno tijelo nije pronađeno")
+	}
+	water := form.toWatercourse()
+	water.Origin = existing.Origin
+	water.Geometry = existing.Geometry
+	water.ExtraStationIDs = existing.ExtraStationIDs
+	water.Red = redIzObrasca(*existing, water)
+	zaVezati, err := form.dopuniVodu(&water)
+	return water, zaVezati, err
 }
 
 // dopuniVodu upisuje u vodu dodatne letve i napomenu toka kad ih obrazac

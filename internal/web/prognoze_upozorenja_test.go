@@ -767,15 +767,15 @@ func TestNatpisGrafaUpitno(t *testing.T) {
 	}
 }
 
-// Pločica kiše bez dnevne prognoze to kaže, umjesto da porast tiho izostane.
-func TestKisaSlivovaBezDnevne(t *testing.T) {
+// Pločica kiše bez prognoze to kaže, umjesto da porast tiho izostane.
+func TestKisaSlivovaBezPrognoze(t *testing.T) {
 	sliv := SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "A", Razina: 1}, Naziv: "Gornji sliv", Klasa: "kisa-zuto",
 		Letve: []PorastLetve{{Naziv: "Donji Grad"}}}
 	var b strings.Builder
 	if err := kisaSlivovaTmpl.Execute(&b, kisaSlivovaPodaci{Slivovi: []SlivUKisi{sliv}, Upozorenja: []SlivUKisi{sliv}}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"(dnevne prognoze nema)", "zadnje izdanje nema dnevne prognoze"} {
+	for _, want := range []string{"(prognoze nema)", "nijedna prognoza još nije izdana"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("pločica nema %q", want)
 		}
@@ -785,15 +785,14 @@ func TestKisaSlivovaBezDnevne(t *testing.T) {
 	if err := kisaSlivovaTmpl.Execute(&b, kisaSlivovaPodaci{Slivovi: []SlivUKisi{sliv}, Upozorenja: []SlivUKisi{sliv}, Izdano: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(b.String(), "dnevne prognoze nema") || !strings.Contains(b.String(), "Porast vode iz dnevne prognoze izdane") {
-		t.Errorf("pločica s dnevnom: %s", b.String())
+	if strings.Contains(b.String(), "prognoze nema") || !strings.Contains(b.String(), "Porast vode iz prognoze izdane") {
+		t.Errorf("pločica s prognozom: %s", b.String())
 	}
 }
 
-// Kad dnevne nema samo za neke letve, a za druge u izdanju ima (Mohács bez
-// mjerenja: dunavske letve bez dnevne, dravske s njom), pločica mora reći za
-// koje, umjesto da im porast tiho izostane.
-func TestKisaSlivovaBezDnevneZaDioLetvi(t *testing.T) {
+// Kad prognoze nema samo za neke letve, a za druge u izdanju ima, pločica mora
+// reći za koje, umjesto da im porast tiho izostane.
+func TestKisaSlivovaBezPrognozeZaDioLetvi(t *testing.T) {
 	iscrtajSliv := func(letve ...PorastLetve) string {
 		t.Helper()
 		sliv := SlivUKisi{StanjeSliva: prognoza.StanjeSliva{Sliv: "H", Razina: 1}, Naziv: "Donji sliv", Klasa: "kisa-zuto", Letve: letve}
@@ -805,13 +804,13 @@ func TestKisaSlivovaBezDnevneZaDioLetvi(t *testing.T) {
 		return b.String()
 	}
 	s := iscrtajSliv(PorastLetve{Naziv: "Donji Grad"}, PorastLetve{Naziv: "Preko"}, PorastLetve{Naziv: "Belo Selo", Ima: true, Cm: 12, Dan: 2})
-	for _, want := range []string{"(bez dnevne prognoze: Donji Grad, Preko)", "+12 cm (2. dan)", "Porast vode iz dnevne prognoze izdane"} {
+	for _, want := range []string{"(bez prognoze: Donji Grad, Preko)", "+12 cm (2. dan)", "Porast vode iz prognoze izdane"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("pločica nema %q:\n%s", want, s)
 		}
 	}
-	if s := iscrtajSliv(PorastLetve{Naziv: "Donji Grad"}, PorastLetve{Naziv: "Preko"}); !strings.Contains(s, "(dnevne prognoze nema)") {
-		t.Errorf("nijedna letva sliva nema dnevnu, a pločica to ne kaže:\n%s", s)
+	if s := iscrtajSliv(PorastLetve{Naziv: "Donji Grad"}, PorastLetve{Naziv: "Preko"}); !strings.Contains(s, "(prognoze nema)") {
+		t.Errorf("nijedna letva sliva nema prognozu, a pločica to ne kaže:\n%s", s)
 	}
 }
 

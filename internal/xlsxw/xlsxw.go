@@ -543,5 +543,34 @@ func (l *List) xml(crtez bool) string {
 func broj(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
 func esc(s string) string {
-	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace(s)
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		switch r {
+		case '&':
+			b.WriteString("&amp;")
+		case '<':
+			b.WriteString("&lt;")
+		case '>':
+			b.WriteString("&gt;")
+		case '"':
+			b.WriteString("&quot;")
+		default:
+			if !xmlZnakDopusten(r) {
+				b.WriteByte(' ')
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	return b.String()
+}
+
+// xmlZnakDopusten javlja dopušta li XML 1.0 znak dobiven iz range po stringu
+// (UTF-8 surogati i znakovi iznad U+10FFFF već su pretvoreni u U+FFFD).
+func xmlZnakDopusten(r rune) bool {
+	if r < 0x20 {
+		return r == '\t' || r == '\n' || r == '\r'
+	}
+	return r != 0xFFFE && r != 0xFFFF
 }

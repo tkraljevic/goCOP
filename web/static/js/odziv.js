@@ -9,6 +9,10 @@
 // ostavlja stranicu gdje jest, pa se kod njih gumb odblokira sam. Takvu
 // adresu bez nastavka označava data-preuzimanje. Obrasci i poveznice koje
 // skripta sama obrađuje (preventDefault) ovdje se ne diraju.
+//
+// Fotografije na slaboj mreži putuju i minutama, a drugi pritisak bi slanje
+// prekinuo i počeo ispočetka. Obrascu s datotekama gumb se zato ne odblokira
+// sam: osoba čeka ili slanje prekine gumbom u poruci.
 (function () {
   var TRAKA_NAKON = 200;      // ms do trake pri vrhu
   var SPORO_NAKON = 15000;    // ms do poruke da traje dulje
@@ -22,10 +26,14 @@
   var SPORO = {
     ucitavanje: 'Učitavanje traje dulje nego obično…',
     spremanje: 'Spremanje traje dulje nego obično…',
-    obrada: 'Obrada traje dulje nego obično…'
+    obrada: 'Obrada traje dulje nego obično…',
+    posta: 'Slanje pisma traje dulje nego obično…',
+    fotografije: 'Slanje fotografija traje dulje nego obično…',
+    datoteke: 'Slanje datoteka traje dulje nego obično…'
   };
+  var JOS_SALJE = { fotografije: 'Fotografije se još šalju. Pričekaj.', datoteke: 'Datoteke se još šalju. Pričekaj.' };
 
-  var traka = null, poruka = null, satovi = [];
+  var traka = null, poruka = null, satovi = [], aktivnaPosta = null;
 
   function element(oznaka, razred) {
     var e = document.createElement(oznaka);
@@ -37,6 +45,7 @@
   function ocisti() {
     satovi.forEach(clearTimeout);
     satovi = [];
+    aktivnaPosta = null;
     if (traka) traka.classList.remove('aktivna');
     if (poruka) poruka.hidden = true;
   }
@@ -50,9 +59,30 @@
     poruka.hidden = false;
   }
 
+  function javiNakratko(tekst) {
+    ocisti();
+    javi(tekst);
+    satovi.push(setTimeout(function () { poruka.hidden = true; }, 8000));
+  }
+
+  // javiJosSalje nudi prekid slanja datoteka koje još traje
+  function javiJosSalje(vrsta, kraj) {
+    javi(JOS_SALJE[vrsta]);
+    var gumb = document.createElement('button');
+    gumb.type = 'button';
+    gumb.className = 'odziv-prekini';
+    gumb.textContent = 'Prekini slanje';
+    gumb.addEventListener('click', function () {
+      window.stop();
+      kraj();
+      javiNakratko('Slanje je prekinuto. Možeš pokušati ponovno.');
+    });
+    poruka.appendChild(gumb);
+  }
+
   // pocni pokazuje traku pri vrhu i, kad odgovor kasni, poruku; kraj se
   // zove kad se zna da stranica ostaje (preuzimanje, odustajanje)
-  function pocni(vrsta, trajanje, kraj) {
+  function pocni(vrsta, trajanje, kraj, postaGdje) {
     ocisti();
     if (!traka) traka = element('div', 'odziv-traka');
     satovi.push(setTimeout(function () { traka.classList.add('aktivna'); }, TRAKA_NAKON));
@@ -60,15 +90,25 @@
       satovi.push(setTimeout(function () { ocisti(); if (kraj) kraj(); }, trajanje));
       return;
     }
+    if (vrsta === 'posta') aktivnaPosta = { kraj: kraj, gdje: postaGdje };
     satovi.push(setTimeout(function () {
       javi(SPORO[vrsta] || SPORO.ucitavanje);
     }, SPORO_NAKON));
     satovi.push(setTimeout(function () {
+      if (vrsta === 'posta') { javi('Slanje pisma još traje. ' + postaGdje); return; }
+      if (JOS_SALJE[vrsta]) { javiJosSalje(vrsta, kraj); return; }
       if (kraj) kraj();
-      ocisti();
-      javi('Odgovor nije stigao. Provjeri vezu i pokušaj ponovno.');
-      satovi.push(setTimeout(function () { poruka.hidden = true; }, 8000));
+      javiNakratko('Odgovor nije stigao. Provjeri vezu i pokušaj ponovno.');
     }, ODUSTANI_NAKON));
+  }
+
+  // gdjePosta daje uputu gdje provjeriti je li pismo otišlo za obrazac ili
+  // gumb označen s data-slanje-poste; null kad obrazac ne šalje poštu
+  function gdjePosta(nacin, obrazac, pritisnut) {
+    if (nacin.toLowerCase() !== 'post') return null;
+    var el = (pritisnut && pritisnut.hasAttribute('data-slanje-poste')) ? pritisnut : (obrazac.hasAttribute('data-slanje-poste') ? obrazac : null);
+    if (!el) return null;
+    return el.getAttribute('data-slanje-poste') || 'Je li pismo otišlo provjeri u mapi Poslano.';
   }
 
   // vrstaSlanja: obrazac koji samo traži učitava, brisanje je obrada, a
@@ -79,6 +119,13 @@
       if (BRISANJE.test(new URL(adresa, location.href).pathname)) return 'obrada';
     } catch (e) {}
     return 'spremanje';
+  }
+
+  // vrstaDatoteka: „fotografije” ili „datoteke” kad ih obrazac šalje, inače prazno
+  function vrstaDatoteka(nacin, obrazac) {
+    var polja = Array.prototype.filter.call(obrazac.elements, function (p) { return p.type === 'file' && !p.disabled && p.files.length > 0; });
+    if (nacin.toLowerCase() !== 'post' || !polja.length) return '';
+    return polja.every(function (p) { return /^image\//.test(p.accept); }) ? 'fotografije' : 'datoteke';
   }
 
   function preuzima(el, adresa) {
@@ -128,7 +175,9 @@
     var adresa = (pritisnut && pritisnut.getAttribute('formaction')) || obrazac.getAttribute('action') || location.href;
     zauzmi(obrazac, pritisnut);
     var datoteka = preuzima(obrazac, adresa) || (pritisnut && pritisnut.hasAttribute('data-preuzimanje'));
-    pocni(vrstaSlanja(nacin, adresa), datoteka ? PREUZIMANJE : 0, function () { oslobodi(obrazac); });
+    var postaGdje = gdjePosta(nacin, obrazac, pritisnut);
+    var vrsta = postaGdje !== null ? 'posta' : (vrstaDatoteka(nacin, obrazac) || vrstaSlanja(nacin, adresa));
+    pocni(vrsta, datoteka ? PREUZIMANJE : 0, function () { oslobodi(obrazac); }, postaGdje);
   });
 
   // poveznica na drugu stranicu: samo traka, bez blokiranja
@@ -206,6 +255,14 @@
     gumb: function (natpis, gumb) { return cekaj(gumb || (zadnji && Date.now() - zadnjiKad < 2000 ? zadnji : null), natpis); },
     traka: function () { return cekaj(null); }
   };
+
+  // kad veza stvarno pukne dok pismo čeka odgovor, gumb se oslobodi
+  window.addEventListener('offline', function () {
+    if (!aktivnaPosta) return;
+    var p = aktivnaPosta;
+    if (p.kraj) p.kraj();
+    javiNakratko('Veza je prekinuta. ' + p.gdje + ' Zatim možeš pokušati ponovno.');
+  });
 
   // povratak gumbom Natrag vraća stranicu iz predmemorije s gumbima kakvi su
   // ostali, pa ih treba osloboditi

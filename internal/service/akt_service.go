@@ -13,6 +13,7 @@ import (
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
+	"log"
 	"slices"
 	"sort"
 	"strings"
@@ -48,15 +49,17 @@ type AktService struct {
 	// voda kako je upisana uz letvu
 	vode  *repository.WatercourseRepository
 	posta posta.Postavke // poslužitelj e-pošte za slanje akata
-	// aktivna vraća otvoren dnevnik COP-a sektora: bez njega je obrana
-	// preventivna i akti se ne sastavljaju ni ne ovjeravaju; objavi upisuje
-	// ovjeren akt u dnevnike. Bez oboje (u testu) pravilo ne vrijedi.
-	aktivna func(ctx context.Context, sektor string) *models.Journal
+	// aktivna vraća otvoren dnevnik COP-a sektora: bez njega (nil, nil) je
+	// obrana preventivna i akti se ne sastavljaju ni ne ovjeravaju; greška
+	// znači da se dnevnici nisu dali pročitati, pa se ne traži otvaranje
+	// novog dnevnika. objavi upisuje ovjeren akt u dnevnike. Bez oboje (u
+	// testu) pravilo ne vrijedi.
+	aktivna func(ctx context.Context, sektor string) (*models.Journal, error)
 	objavi  func(ctx context.Context, u *models.User, a *models.Akt, j *models.Journal) []string
 	// pocetak vraća najranije otvoren dnevnik COP-a sektora, čije je
 	// otvaranje donja granica „Vrijedi od”; bez njega granica je otvaranje
 	// dnevnika koji vraća aktivna
-	pocetak func(ctx context.Context, sektor string) *models.Journal
+	pocetak func(ctx context.Context, sektor string) (*models.Journal, error)
 	// povijest drži po jednu bravu po sektoru (sektor → *sync.Mutex):
 	// izvođenje povijesti obrane, od čitanja akata do upisa epizoda, jedan
 	// je kritični odsječak, pa se ovjera, storno i krug čvora ne preklapaju
@@ -76,40 +79,49 @@ func (s *AktService) bravaPovijesti(sektor string) *sync.Mutex {
 }
 
 // SetObrana daje servisu pravilo aktivne obrane i objavu akata u dnevnike
-func (s *AktService) SetObrana(aktivna func(ctx context.Context, sektor string) *models.Journal, objavi func(ctx context.Context, u *models.User, a *models.Akt, j *models.Journal) []string) {
+func (s *AktService) SetObrana(aktivna func(ctx context.Context, sektor string) (*models.Journal, error), objavi func(ctx context.Context, u *models.User, a *models.Akt, j *models.Journal) []string) {
 	s.aktivna, s.objavi = aktivna, objavi
 }
 
 // SetPocetakObrane daje servisu najranije otvoren dnevnik COP-a sektora:
 // „Vrijedi od” ne smije biti prije otvaranja aktivne obrane, ni kad je u
 // sektoru otvoren i noviji dnevnik (Odluke (8. 10. 2026.), pitanje 17)
-func (s *AktService) SetPocetakObrane(pocetak func(ctx context.Context, sektor string) *models.Journal) {
+func (s *AktService) SetPocetakObrane(pocetak func(ctx context.Context, sektor string) (*models.Journal, error)) {
 	s.pocetak = pocetak
 }
 
-// AktivnaObrana vraća otvoren dnevnik COP-a sektora, ili nil kad je obrana
-// preventivna; bez pravila (nil) vraća nil, a ErrPreventivna se ne diže
-func (s *AktService) AktivnaObrana(ctx context.Context, sektor string) *models.Journal {
+// AktivnaObrana vraća otvoren dnevnik COP-a sektora, (nil, nil) kad je obrana
+// preventivna, ili grešku kad se dnevnici nisu dali pročitati; bez pravila
+// (nil) vraća (nil, nil), a ErrPreventivna se ne diže
+func (s *AktService) AktivnaObrana(ctx context.Context, sektor string) (*models.Journal, error) {
 	if s == nil || s.aktivna == nil {
-		return nil
+		return nil, nil
 	}
 	return s.aktivna(ctx, sektor)
 }
 
 // UPreventivnoj javlja je li sektor u preventivnoj obrani: nema otvorenog
 // dnevnika COP-a, pa se akt ne sastavlja, nego se prvo otvara dnevnik (Odluke
-// (6. 11. 2026.)). Bez pravila aktivne obrane nije, kao u trebaAktivnu.
+// (6. 11. 2026.)). Bez pravila aktivne obrane i kad se dnevnici ne daju
+// pročitati nije, kao u trebaAktivnu.
 func (s *AktService) UPreventivnoj(ctx context.Context, sektor string) bool {
-	return s != nil && s.aktivna != nil && sektor != "" && s.aktivna(ctx, sektor) == nil
+	if s == nil || s.aktivna == nil || sektor == "" {
+		return false
+	}
+	return nemaOtvorenogDnevnika(s.aktivna(ctx, sektor))
 }
 
-// trebaAktivnu provjerava da je obrana u sektoru akta aktivna
+// nemaOtvorenogDnevnika javlja da su dnevnici uredno pročitani i otvorenog nema
+func nemaOtvorenogDnevnika(j *models.Journal, err error) bool { return err == nil && j == nil }
+
+// trebaAktivnu provjerava da je obrana u sektoru akta aktivna; kad se
+// dnevnici ne daju pročitati, ne brani ovjeru ni ne traži novi dnevnik
 func (s *AktService) trebaAktivnu(ctx context.Context, a *models.Akt) (*models.Journal, error) {
 	if s.aktivna == nil {
 		return nil, nil
 	}
-	j := s.aktivna(ctx, a.Sektor)
-	if j == nil {
+	j, err := s.aktivna(ctx, a.Sektor)
+	if nemaOtvorenogDnevnika(j, err) {
 		return nil, ErrPreventivnaObrana{Sektor: a.Sektor}
 	}
 	return j, nil
@@ -178,7 +190,8 @@ type ZahtjevAkta struct {
 	RucniCm  *int
 	RucnoKad time.Time
 	// PrekidaAktID je akt o uspostavi koji prekid stavlja izvan snage;
-	// prazno = zadnji ovjereni akt o uspostavi istog stupnja po vodomjeru
+	// prazno = akti istog stupnja, po bilo kojem vodomjeru, koji na
+	// dionicama prekida još traju
 	PrekidaAktID string
 	// PotvrdaVrijedi: osoba je izričito potvrdila „Vrijedi od” više od 24
 	// sata unatrag ili više od 3 dana unaprijed (Odluke (8. 10. 2026.),
@@ -240,10 +253,8 @@ func (s *AktService) Pripremi(ctx context.Context, perms *models.UserPermissions
 		a.Tendencija = z.Tendencija
 	}
 	if a.Radnja == models.AktPrekid {
-		if u, err := s.aktKojiSePrekida(ctx, a, z.PrekidaAktID); err != nil {
+		if err := s.veziPrekid(ctx, a, z.PrekidaAktID); err != nil {
 			return nil, err
-		} else if u != nil {
-			a.PrekidaAktID, a.IzvanSnage, a.Led = u.ID, models.RecenicaIzvanSnage(*u), u.Led
 		}
 	}
 	if a.Led && !models.LedDopusten(a.Stupanj) {
@@ -252,7 +263,17 @@ func (s *AktService) Pripremi(ctx context.Context, perms *models.UserPermissions
 	a.Potpisnik = s.potpisnik(a)
 	a.Potvrde = potvrdeVrijedi(a, u, z.PotvrdaVrijedi, time.Now())
 	a.Primatelji, a.UpozorenjaPrimatelja = s.sloziPrimatelje(ctx, a)
-	sp, _ := s.repo.GetSpranca(ctx, a.Sektor)
+	return s.upisiTekstIzSprance(ctx, a)
+}
+
+// upisiTekstIzSprance čita tekst akata sektora i upisuje ga u nacrt; kad se
+// spremljeni tekst sektora ne da pročitati, nacrt se ne slaže.
+func (s *AktService) upisiTekstIzSprance(ctx context.Context, a *models.Akt) (*models.Akt, error) {
+	sp, err := s.repo.GetSpranca(ctx, a.Sektor)
+	if err != nil {
+		log.Printf("akt, špranča sektora %s: %v", a.Sektor, err)
+		return nil, fmt.Errorf("tekst akata sektora %s trenutačno se ne da pročitati; pokušaj ponovno malo kasnije", a.Sektor)
+	}
 	a.Uvod, a.Zavrsno, a.Poveznice = sp.Uvod(*a), sp.ZavrsnoZa(*a), strings.TrimSpace(sp.Poveznice)
 	return a, nil
 }
@@ -987,8 +1008,8 @@ func (s *AktService) StanjaSektora(ctx context.Context, sektor string, t time.Ti
 
 // provjeriPrijeOvjere: isti preduvjeti na oba puta ovjere (izravno i skenom
 // potpisanog akta): aktivna obrana u sektoru, „Vrijedi od” u tvrdim
-// granicama (Odluke (8. 10. 2026.), pitanje 17), prekid vezan na uspostavu
-// koja se još smije prekinuti i slijed stadija na dionicama akta uz već
+// granicama (Odluke (8. 10. 2026.), pitanje 17), prekid koji navodi iste akte
+// koje bi naveo sada i slijed stadija na dionicama akta uz već
 // ovjerene (docs/stadiji-obrane.md)
 func (s *AktService) provjeriPrijeOvjere(ctx context.Context, a *models.Akt) error {
 	dnevnik, err := s.trebaAktivnu(ctx, a)
@@ -998,7 +1019,7 @@ func (s *AktService) provjeriPrijeOvjere(ctx context.Context, a *models.Akt) err
 	if err := vrijediZaOvjeru(a, s.dnevnikGranice(ctx, a, dnevnik), time.Now()); err != nil {
 		return err
 	}
-	if err := s.uspostavaJosZaPrekid(ctx, a); err != nil {
+	if err := s.prekidaIsteAkte(ctx, a); err != nil {
 		return err
 	}
 	ovjereni, err := s.repo.ListAkti(ctx, repository.FiltarAkata{Sektor: a.Sektor, Status: models.AktOvjeren})
@@ -1009,27 +1030,6 @@ func (s *AktService) provjeriPrijeOvjere(ctx context.Context, a *models.Akt) err
 		return fmt.Errorf("akt se ne može ovjeriti — %w", err)
 	}
 	return nil
-}
-
-// uspostavaJosZaPrekid: prekid koji stavlja izvan snage akt o uspostavi
-// ovjerava se samo dok je taj akt i dalje među aktima za prekid (ovjeren,
-// neponišten, neprekinut, iste letve i stupnja). Nacrt je vezan na uspostavu
-// u Pripremi; ako je u međuvremenu ovjeren drugi prekid iste uspostave ili
-// je uspostava poništena, ovjera bi dala dva prekida iste uspostave.
-func (s *AktService) uspostavaJosZaPrekid(ctx context.Context, a *models.Akt) error {
-	if a.Radnja != models.AktPrekid || a.PrekidaAktID == "" {
-		return nil
-	}
-	kandidati, err := s.aktiZaPrekidUPodrucju(ctx, a)
-	if err != nil {
-		return err
-	}
-	for _, k := range kandidati {
-		if k.ID == a.PrekidaAktID {
-			return nil
-		}
-	}
-	return fmt.Errorf("akt se ne može ovjeriti — akt o uspostavi koji ovaj prekid stavlja izvan snage više nije ovjeren i neponišten ili je već prekinut; pripremi novi prekid")
 }
 
 // spremanZaOvjeruSkenom: akt još nije ovjeren i prolazi iste preduvjete kao
@@ -1242,14 +1242,33 @@ func (s *AktService) zakljuciOvjeruSaSkenom(ctx context.Context, potpisnikPerms 
 // objaviUDnevnike upisuje ovjeren ili poništen akt u dnevnike: COP-a,
 // vodočuvara i održavanja; što ne uspije vraća kao upozorenja
 func (s *AktService) objaviUDnevnike(ctx context.Context, u *models.User, a *models.Akt) []string {
+	j, err := s.AktivnaObrana(ctx, a.Sektor)
+	var upozorenja []string
+	if err != nil {
+		upozorenja = append(upozorenja, upozorenjeDnevnikaCOPa(err))
+	}
 	if s.objavi == nil {
-		return nil
+		return upozorenja
 	}
-	var j *models.Journal
-	if s.aktivna != nil {
-		j = s.aktivna(ctx, a.Sektor)
+	return dodajUpozorenjaObjave(upozorenja, s.objavi(ctx, u, a, j), err != nil)
+}
+
+// upozorenjeDnevnikaCOPa kaže da akt nije upisan u dnevnik COP-a i da
+// prije otvaranja novog treba provjeriti postoji li već jedan
+func upozorenjeDnevnikaCOPa(err error) string {
+	return "dnevnik COP-a: akt u njega nije upisan, jer se dnevnici nisu dali pročitati (" + err.Error() + "); upiši ga rukom, a prije otvaranja novog dnevnika provjeri postoji li već jedan"
+}
+
+// dodajUpozorenjaObjave dodaje upozorenja objave uz već složena; kad se
+// dnevnici COP-a nisu dali pročitati, preskače poruku da otvorenog dnevnika nema
+func dodajUpozorenjaObjave(out, nova []string, greskaCOP bool) []string {
+	for _, u := range nova {
+		if greskaCOP && strings.HasPrefix(u, "dnevnik COP-a: ") {
+			continue
+		}
+		out = append(out, u)
 	}
-	return s.objavi(ctx, u, a, j)
+	return out
 }
 
 // odrediPotpisnika upisuje potpisnika i "u.z.": izvanredno stanje u hitnom
@@ -1463,81 +1482,6 @@ func (s *AktService) OcitanjaZaAkt(ctx context.Context, stationID string, limit 
 		}
 	}
 	return out, nil
-}
-
-// aktKojiSePrekida je ovjereni, neponišteni akt o uspostavi istog stupnja
-// po istom vodomjeru koji još nije prekinut, a prekid ga stavlja izvan
-// snage: zadani, ili zadnji. Zadani se prihvaća samo ako je među aktima koje
-// nudi obrazac (AktiZaPrekid), pa ni ručno sastavljen ni zastario obrazac ne
-// veže drugi prekid na već prekinutu uspostavu.
-func (s *AktService) aktKojiSePrekida(ctx context.Context, a *models.Akt, id string) (*models.Akt, error) {
-	kandidati, err := s.aktiZaPrekidUPodrucju(ctx, a)
-	if err != nil {
-		return nil, err
-	}
-	if id == "" {
-		if len(kandidati) == 0 {
-			return nil, nil
-		}
-		return &kandidati[0], nil
-	}
-	for i := range kandidati {
-		if kandidati[i].ID == id {
-			return &kandidati[i], nil
-		}
-	}
-	return nil, fmt.Errorf("odabrani akt nije ovjereni, neponišteni, neprekinuti akt o uspostavi istog stadija po vodomjeru %s u %s %d",
-		a.StationName, models.Terms().Get("bp"), a.AreaID)
-}
-
-// aktiZaPrekidUPodrucju su akti za prekid (AktiZaPrekid) istog branjenog
-// područja kao prekid: letva mjerodavna za dva područja ima akt za svako, a
-// prekid jednoga ne smije staviti izvan snage akt drugoga
-func (s *AktService) aktiZaPrekidUPodrucju(ctx context.Context, a *models.Akt) ([]models.Akt, error) {
-	svi, err := s.AktiZaPrekid(ctx, a.StationID, a.Stupanj)
-	if err != nil {
-		return nil, err
-	}
-	out := svi[:0]
-	for _, k := range svi {
-		if k.AreaID == a.AreaID {
-			out = append(out, k)
-		}
-	}
-	return out, nil
-}
-
-// najviseZaPrekid: koliko se akata o uspostavi nudi za prekid
-const najviseZaPrekid = 20
-
-// AktiZaPrekid su ovjereni, neponišteni akti o uspostavi po vodomjeru koje
-// još nijedan ovjereni, neponišteni prekid ne stavlja izvan snage, najnoviji
-// prvo; stupanj prazno = svi stupnjevi
-func (s *AktService) AktiZaPrekid(ctx context.Context, stationID string, stupanj models.DefensePhase) ([]models.Akt, error) {
-	akti, err := s.repo.ListAkti(ctx, repository.FiltarAkata{StationID: stationID, Status: models.AktOvjeren})
-	if err != nil {
-		return nil, err
-	}
-	return neprekinuteUspostave(akti, stupanj, najviseZaPrekid), nil
-}
-
-// neprekinuteUspostave su neponišteni akti o uspostavi stupnja (prazno =
-// svih) među aktima, njih najviše n redom kojim dolaze, koje nijedan
-// neponišteni prekid među njima ne stavlja izvan snage
-func neprekinuteUspostave(akti []models.Akt, stupanj models.DefensePhase, n int) []models.Akt {
-	prekinut := map[string]bool{}
-	for _, p := range akti {
-		if p.Radnja == models.AktPrekid && !p.Storniran() {
-			prekinut[p.PrekidaAktID] = true
-		}
-	}
-	var out []models.Akt
-	for _, u := range akti {
-		if len(out) < n && neponistenaUspostava(u, stupanj) && !prekinut[u.ID] {
-			out = append(out, u)
-		}
-	}
-	return out
 }
 
 // neponistenaUspostava javlja je li akt neponišten akt o uspostavi stupnja
@@ -1937,31 +1881,47 @@ func (s *AktService) SpremiOpcije(ctx context.Context, perms *models.UserPermiss
 	return s.repo.SavePostavka(ctx, repository.PostavkaOpcije, string(b))
 }
 
+// ErrOpcijeNeprocitane javlja se kad se zapis općih postavki u bazi ne da
+// pročitati, pa izmjena ne smije pregaziti ostala polja zadanima.
+var ErrOpcijeNeprocitane = errors.New("opće postavke se ne daju pročitati")
+
 // IzmijeniOpcije mijenja samo ona polja koja izmjena dira, a ostala ostavlja
-// kakva su spremljena. Opcije su jedan zapis, a uređuju ih dvije stranice
-// (Administracija › Opcije i Postavke prognoze), pa svaka mijenja samo svoje.
-// Kad se zapis ne da pročitati, ništa se ne sprema, da se tuđa polja ne
-// vrate na zadano.
+// kakva su spremljena. Opcije su jedan zapis, a uređuju ih tri stranice
+// (Administracija › Opcije, Održavanje baze › Pohrana i Postavke prognoze),
+// pa svaka mijenja samo svoje. Kad se zapis ne da pročitati (ni zbog baze
+// ni zbog oštećenog JSON-a), ništa se ne sprema, da se tuđa polja ne vrate
+// na zadano.
 func (s *AktService) IzmijeniOpcije(ctx context.Context, perms *models.UserPermissions, izmjena func(*models.Opcije)) error {
 	if perms == nil || !perms.IsGlobalAdmin {
 		return ErrUnauthorized
 	}
-	v, err := s.repo.GetPostavka(ctx, repository.PostavkaOpcije)
+	o, err := s.ProcitajOpcije(ctx)
 	if err != nil {
-		return err
-	}
-	var o models.Opcije
-	if v != "" {
-		_ = json.Unmarshal([]byte(v), &o) // neispravan zapis čita se kao sve isključeno, kao u Opcije
+		log.Printf("opće postavke se ne daju pročitati pri izmjeni: %v", err)
+		return ErrOpcijeNeprocitane
 	}
 	izmjena(&o)
 	return s.SpremiOpcije(ctx, perms, o)
 }
 
-// Tema vraća boje programa iz Administracije › Tema
+// Tema vraća boje programa iz Administracije › Tema; pri grešci čitanja
+// vrijede zadane boje da stranice i dalje rade.
 func (s *AktService) Tema(ctx context.Context) models.Tema {
-	v, _ := s.repo.GetPostavka(ctx, repository.PostavkaTema)
-	return models.CitajTemu(v)
+	t, err := s.ProcitajTemu(ctx)
+	if err != nil {
+		return models.Tema{}
+	}
+	return t
+}
+
+// ProcitajTemu je Tema koja javlja i grešku čitanja. Kad tema još nikad
+// nije spremljena, greške nema i vrijede zadane boje.
+func (s *AktService) ProcitajTemu(ctx context.Context) (models.Tema, error) {
+	v, err := s.procitajJSONPostavku(ctx, repository.PostavkaTema)
+	if err != nil {
+		return models.Tema{}, err
+	}
+	return models.CitajTemu(v), nil
 }
 
 // SpremiTemu sprema boje programa; smije samo uprava organizacije. Boja s
@@ -1989,10 +1949,35 @@ func (s *AktService) SpremiTemu(ctx context.Context, perms *models.UserPermissio
 	return nil
 }
 
-// PostavkeKarte vraća izgled objekata i podloge iz Administracije › Karte
+// PostavkeKarte vraća izgled objekata i podloge iz Administracije › Karte;
+// pri grešci čitanja vrijede zadane postavke da karta i dalje radi.
 func (s *AktService) PostavkeKarte(ctx context.Context) models.PostavkeKarte {
-	v, _ := s.repo.GetPostavka(ctx, repository.PostavkaKarta) // bez zapisa ili baze vrijede zadane postavke
-	return models.CitajPostavkeKarte(v)
+	p, err := s.ProcitajPostavkeKarte(ctx)
+	if err != nil {
+		return models.ZadanePostavkeKarte()
+	}
+	return p
+}
+
+// ProcitajPostavkeKarte je PostavkeKarte koja javlja i grešku čitanja. Kad
+// postavke još nikad nisu spremljene, greške nema i vrijede zadane.
+func (s *AktService) ProcitajPostavkeKarte(ctx context.Context) (models.PostavkeKarte, error) {
+	v, err := s.procitajJSONPostavku(ctx, repository.PostavkaKarta)
+	if err != nil {
+		return models.ZadanePostavkeKarte(), err
+	}
+	return models.CitajPostavkeKarte(v), nil
+}
+
+func (s *AktService) procitajJSONPostavku(ctx context.Context, kljuc string) (string, error) {
+	v, err := s.repo.GetPostavka(ctx, kljuc)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(v) != "" && !json.Valid([]byte(v)) {
+		return "", errors.New("zapis postavke nije čitljiv")
+	}
+	return v, nil
 }
 
 // SpremiPostavkeKarte sprema izgled objekata i podloge; smije samo uprava
@@ -2018,10 +2003,14 @@ func (s *AktService) SpremiPostavkeKarte(ctx context.Context, perms *models.User
 	return nil
 }
 
-// KartaBezInterneta vraća opis zadane karte bez interneta, nil kad je nema
-func (s *AktService) KartaBezInterneta(ctx context.Context) *models.VektorskaKarta {
-	v, _ := s.repo.GetPostavka(ctx, repository.PostavkaKartaBezInterneta) // bez zapisa ili baze karte nema
-	return models.CitajVektorskuKartu(v)
+// KartaBezInterneta vraća opis zadane karte bez interneta, nil kad je nema,
+// ili grešku kad se postavka ne da pročitati iz baze.
+func (s *AktService) KartaBezInterneta(ctx context.Context) (*models.VektorskaKarta, error) {
+	v, err := s.repo.GetPostavka(ctx, repository.PostavkaKartaBezInterneta)
+	if err != nil {
+		return nil, err
+	}
+	return models.CitajVektorskuKartu(v), nil
 }
 
 // SpremiKartuBezInterneta sprema opis zadane karte bez interneta; smije samo

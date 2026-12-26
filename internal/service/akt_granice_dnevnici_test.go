@@ -51,20 +51,20 @@ func TestDonjaGranicaVrijediOdJeNajranijiOtvorenDnevnik(t *testing.T) {
 			t.Fatalf("%s: %v", opis, err)
 		}
 	}
-	if j := js.AktivnaObrana(ctx, "B"); j == nil || j.ID != dnevnici["siječanj"].ID {
-		t.Fatalf("aktivna obrana (objava akta) ide u noviji dnevnik: %+v", j)
+	if j, err := js.AktivnaObrana(ctx, "B"); err != nil || j == nil || j.ID != dnevnici["siječanj"].ID {
+		t.Fatalf("aktivna obrana (objava akta) ide u noviji dnevnik: %+v %v", j, err)
 	}
-	if j := js.PocetakAktivneObrane(ctx, "B"); j == nil || j.ID != dnevnici["prosinac"].ID {
-		t.Fatalf("početak aktivne obrane je najranije otvoren dnevnik: %+v", j)
+	if j, err := js.PocetakAktivneObrane(ctx, "B"); err != nil || j == nil || j.ID != dnevnici["prosinac"].ID {
+		t.Fatalf("početak aktivne obrane je najranije otvoren dnevnik: %+v %v", j, err)
 	}
-	if j := js.PocetakAktivneObrane(ctx, "C"); j != nil {
-		t.Errorf("sektor bez dnevnika nema početak obrane: %+v", j)
+	if j, err := js.PocetakAktivneObrane(ctx, "C"); err != nil || j != nil {
+		t.Errorf("sektor bez dnevnika nema početak obrane: %+v %v", j, err)
 	}
-	if j := js.PocetakAktivneObrane(ctx, ""); j != nil {
-		t.Errorf("bez sektora nema početka obrane: %+v", j)
+	if j, err := js.PocetakAktivneObrane(ctx, ""); err != nil || j != nil {
+		t.Errorf("bez sektora nema početka obrane: %+v %v", j, err)
 	}
-	if j := (*JournalService)(nil).PocetakAktivneObrane(ctx, "B"); j != nil {
-		t.Errorf("bez servisa dnevnika nema početka obrane: %+v", j)
+	if j, err := (*JournalService)(nil).PocetakAktivneObrane(ctx, "B"); err != nil || j != nil {
+		t.Errorf("bez servisa dnevnika nema početka obrane: %+v %v", j, err)
 	}
 
 	s := &AktService{}
@@ -76,7 +76,11 @@ func TestDonjaGranicaVrijediOdJeNajranijiOtvorenDnevnik(t *testing.T) {
 	if err := s.provjeriNoviNacrt(ctx, krajProsinca, sad); err != nil {
 		t.Errorf("„Vrijedi od” 28. 12. 2026. u obrani od 20. 12. 2026.: %v", err)
 	}
-	if err := vrijediZaOvjeru(krajProsinca, s.dnevnikGranice(ctx, krajProsinca, js.AktivnaObrana(ctx, "B")), sad); err != nil {
+	aktivniB, err := js.AktivnaObrana(ctx, "B")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := vrijediZaOvjeru(krajProsinca, s.dnevnikGranice(ctx, krajProsinca, aktivniB), sad); err != nil {
 		t.Errorf("ovjera akta s „Vrijedi od” 28. 12. 2026.: %v", err)
 	}
 	prijeObrane := &models.Akt{Sektor: "B", Vrijedi: *zg(2026, 12, 19, 10)}
@@ -93,15 +97,18 @@ func TestDonjaGranicaVrijediOdJeNajranijiOtvorenDnevnik(t *testing.T) {
 	}
 	// početak obrane koji ne nađe dnevnik (zaključen u međuvremenu) ne
 	// ukida granicu dnevnika aktivne obrane
-	bez.SetPocetakObrane(func(context.Context, string) *models.Journal { return nil })
+	bez.SetPocetakObrane(func(context.Context, string) (*models.Journal, error) { return nil, nil })
 	if err := bez.provjeriNoviNacrt(ctx, krajProsinca, sad); err == nil || !strings.Contains(err.Error(), "prije otvaranja Dnevnika COP-a (1. 1. 2027.") {
 		t.Errorf("početak obrane bez dnevnika: %v", err)
 	}
-	// dnevnici koji se ne daju pročitati ne daju ni početak obrane
+	// dnevnici koji se ne daju pročitati javljaju grešku
 	if _, err := baza.Exec(`DROP TABLE journals`); err != nil {
 		t.Fatal(err)
 	}
-	if j := js.PocetakAktivneObrane(ctx, "B"); j != nil {
-		t.Errorf("početak obrane bez tablice dnevnika: %+v", j)
+	if j, err := js.AktivnaObrana(ctx, "B"); j != nil || err == nil {
+		t.Errorf("aktivna obrana bez tablice dnevnika mora vratiti grešku: %+v %v", j, err)
+	}
+	if j, err := js.PocetakAktivneObrane(ctx, "B"); j != nil || err == nil {
+		t.Errorf("početak obrane bez tablice dnevnika mora vratiti grešku: %+v %v", j, err)
 	}
 }

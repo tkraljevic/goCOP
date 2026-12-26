@@ -133,6 +133,12 @@
     var imeSlike = okno.querySelector('.pg-slika-ime');
     var naziv = '';
     var adresaSlike = '';
+    var najvecaSlika = Number(ulazSlike.getAttribute('data-max-datoteka')) || NAJVECA_SLIKA;
+
+    function opisVelicine(n) {
+      if (n >= 1048576) return Math.floor(n / 1048576) + ' MB';
+      return Math.max(1, Math.floor(n / 1024)) + ' kB';
+    }
 
     function javi(tekst) {
       poruka.textContent = tekst;
@@ -152,7 +158,7 @@
 
     function razlogOdbijanjaSlike(datoteka) {
       if (datoteka.type && VRSTE_SLIKE.indexOf(datoteka.type) < 0) return 'Slika mora biti PNG, JPEG ili WebP. Odaberi drugu datoteku.';
-      if (datoteka.size > NAJVECA_SLIKA) return 'Slika je prevelika. Najviše je 2 MB. Odaberi manju.';
+      if (datoteka.size > najvecaSlika) return 'Slika je prevelika. Najviše je ' + opisVelicine(najvecaSlika) + '. Odaberi manju.';
       if (!datoteka.size) return 'Datoteka je prazna. Odaberi drugu.';
       return '';
     }
@@ -231,7 +237,7 @@
     function procitaj(r) {
       var vrsta = r.headers.get('Content-Type') || '';
       if (vrsta.indexOf('application/json') >= 0) return r.json();
-      if (r.status === 413) return { success: false, error: 'Slika je prevelika. Najviše je 2 MB. Odaberi manju ili je ukloni pa pošalji.' };
+      if (r.status === 413) return { success: false, error: 'Slika je prevelika. Najviše je ' + opisVelicine(najvecaSlika) + '. Odaberi manju ili je ukloni pa pošalji.' };
       if (r.status === 403) return r.text().then(function (t) { return { success: false, error: t.slice(0, 300) }; });
       if (r.redirected || r.status === 401) return { success: false, error: 'Prijava nije poslana. Možda si odjavljen ili moraš promijeniti lozinku: otvori program u novoj kartici pa pošalji ponovno. Tekst je ostao ovdje.' };
       return { success: false, error: 'Prijava nije poslana. Tekst je ostao ovdje, pa pokušaj ponovno za koji trenutak.' };

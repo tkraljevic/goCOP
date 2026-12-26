@@ -7,6 +7,7 @@
   <title>Postavljanje | goCOP — {{term "org"}}</title>
   <meta name="color-scheme" content="light dark">
   <script src="{{statika "js/tema.js"}}"></script>
+  <script src="{{statika "js/provjera-datoteke.js"}}" defer></script>
   <link rel="stylesheet" href="{{statika "css/tokens.css"}}">
   <link rel="stylesheet" href="{{statika "css/style.css"}}">
   {{with temaCSS}}<link rel="stylesheet" href="{{.}}">{{end}}
@@ -109,7 +110,7 @@
           </div></li>
           <li><span class="num" aria-hidden="true">3</span><div class="step-tijelo">
             <p>Učitaj potvrdu koju ti primatelj vrati. Program je sam provjerava: podmetnuta potvrda se ne prihvaća.</p>
-            {{if .KodPrimanja}}<form action="/postavljanje/potvrda" method="POST" enctype="multipart/form-data" class="post-potvrda">
+            {{if .KodPrimanja}}<form action="/postavljanje/potvrda" method="POST" enctype="multipart/form-data" class="post-potvrda" data-max-datoteka="{{granicaDatoteke "/postavljanje/potvrda"}}">
               <input type="hidden" name="kod" value="{{.Kod}}">
               <div class="form-group list-polje">{{icon "upload"}}<label class="form-label" for="datoteka">Potvrda od primatelja</label><input type="file" id="datoteka" name="datoteka" class="form-control" accept=".json,application/json" required></div>
               <button type="submit" class="btn btn-primary">Uđi u mrežu</button>

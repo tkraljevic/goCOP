@@ -1,6 +1,7 @@
 package izvori
 
 import (
+	"errors"
 	"fmt"
 	"io"
 
@@ -24,17 +25,34 @@ type NizUvoza struct {
 	Greska string
 }
 
-// upisiNizove upiše nizove jedne datoteke. Zadano ih dopuni, a zatečeni niz
-// baci samo kad zadatak izričito traži zamjenu. Svi se nizovi provjere prije
-// prvog upisa, da niz koji se ne da dopuniti ne ostavi uvoz napola.
-func upisiNizove(z Zadatak, nizovi []niz, w io.Writer) (Ishod, error) {
-	ishod := Ishod{Letve: []string{z.Letva}}
+// neprazni ostavlja nizove koji u datoteci imaju bar jednu vrijednost, a za
+// ostale u dnevnik napiše da su preskočeni. Zatečeni niz preskočene veličine
+// ostaje kakav je, i kad se traži zamjena.
+func neprazni(nizovi []niz, w io.Writer) []niz {
+	var out []niz
 	for _, n := range nizovi {
-		nu, err := usporediNiz(z, n)
-		ishod.Nizovi = append(ishod.Nizovi, nu)
-		if err != nil {
-			return ishod, err
+		if len(n.redci) == 0 {
+			_, _ = fmt.Fprintf(w, "%s: nema valjanih vrijednosti, preskočeno\n", n.velicina) // dnevnik posla
+			continue
 		}
+		out = append(out, n)
+	}
+	return out
+}
+
+// upisiNizove upiše nizove jedne datoteke koji imaju vrijednosti. Zadano ih
+// dopuni, a zatečeni niz baci samo kad zadatak izričito traži zamjenu. Svi se
+// nizovi provjere prije prvog upisa, da niz koji se ne da dopuniti ne ostavi
+// uvoz napola.
+func upisiNizove(z Zadatak, procitani []niz, w io.Writer) (Ishod, error) {
+	nizovi := neprazni(procitani, w)
+	if len(nizovi) == 0 {
+		return Ishod{}, errors.New("u datoteci nema nijedne valjane vrijednosti, pa ništa nije zapisano")
+	}
+	usporedbe, err := usporediNizove(z, nizovi)
+	ishod := Ishod{Letve: []string{z.Letva}, Nizovi: usporedbe}
+	if err != nil {
+		return ishod, err
 	}
 	if z.Probno {
 		_, _ = fmt.Fprintln(w, "probni prolaz — ništa nije zapisano") // dnevnik posla; pregled ne staje zbog njega
@@ -57,14 +75,25 @@ func upisiNizove(z Zadatak, nizovi []niz, w io.Writer) (Ishod, error) {
 	return ishod, nil
 }
 
+// usporediNizove uspoređuje redom sve nizove i staje na prvom koji se ne smije
+// dopuniti; vraća i njega, da se vidi što ne valja.
+func usporediNizove(z Zadatak, nizovi []niz) ([]NizUvoza, error) {
+	var out []NizUvoza
+	for _, n := range nizovi {
+		nu, err := usporediNiz(z, n)
+		out = append(out, nu)
+		if err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
 // usporediNiz uspoređuje niz iz datoteke sa zatečenim. Zatečeni koji se ne da
 // pročitati zaustavi samo dopunu koja bi pisala: pregled ga pokaže, a zamjena
 // ga ionako baca.
 func usporediNiz(z Zadatak, n niz) (NizUvoza, error) {
 	nu := NizUvoza{Letva: z.Letva, Velicina: n.velicina, Vrsta: n.vrsta}
-	if len(n.redci) == 0 {
-		return nu, fmt.Errorf("u datoteci nema nijedne vrijednosti za %s, pa ništa nije zapisano", n.velicina)
-	}
 	r, err := arhiva.UsporediUpis(z.Koren, z.Sliv, z.Letva, z.Izvor, n.velicina, n.vrsta, n.redci)
 	nu.RazlikaUpisa = r
 	if err == nil {

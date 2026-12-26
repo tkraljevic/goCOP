@@ -63,6 +63,7 @@ func novaStranicaPretplata(t *testing.T) stranicaPretplata {
 	svc.PostaviPretplate(tablica)
 	org := service.NewOrgService(repository.NewOrgRepository(baza, rec), service.NewSSEBroker())
 	h := NewSubscriptionsHandler(svc, func() *pretplate.Tablica { return tablica }, org, predlozakStranice(t, "pretplate.html"))
+	t.Cleanup(func() { h.razmjene.Wait() })
 	return stranicaPretplata{h: h, baza: baza, rec: rec}
 }
 
@@ -270,7 +271,7 @@ func TestPretplataSeUpisujeStrogo(t *testing.T) {
 	}
 
 	dobro := url.Values{"kind": {"prijave"}, "sector_id": {"B"}, "area_id": {"16"}, "year_from": {"2025"}, "year_to": {"2026"}, "drzi_dana": {"90"}, "sync": {"1"}}
-	if q := obrazacPretplata(t, s.h.HandleAdd, "/pretplate/dodaj", dobro); q.Get("success") != "Pretplata je dodana: prijave s terena, BP 16, 2025.–2026., sadržaj 90 dana." {
+	if q := obrazacPretplata(t, s.h.HandleAdd, "/pretplate/dodaj", dobro); q.Get("preuzimanje") != "1" || q.Get("success") != "Pretplata je dodana: prijave s terena, BP 16, 2025.–2026., sadržaj 90 dana. Preuzimanje je počelo; tijek se vidi na stranici Stanje razmjene." {
 		t.Errorf("dobro upisano: %v", q)
 	}
 	if q := obrazacPretplata(t, s.h.HandleAdd, "/pretplate/dodaj", dobro); q.Get("error") != "Pretplata nije dodana: isto pravilo već postoji." {

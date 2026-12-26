@@ -15,14 +15,17 @@
 <div class="page-header">
   <div>
     <h1 class="page-title" data-naziv-stranice>Tema</h1>
-    <p class="page-desc">Boje programa. Zadane su boje Hrvatskih voda: tamnoplava i zelena. Po temi se biraju tri boje, a iz njih program sam izvodi sve nijanse: prelazak mišem, svijetle podloge, rubove, značke i traku na pločama. Boje stadija obrane, upozorenja DHMZ-a i slojeva karte propisane su i ne mijenjaju se ovdje. Tema vrijedi na svim računalima; mijenja je samo globalni administrator, a promjena ostaje u knjizi verzija.</p>
+    <p class="page-desc">Boje programa. Zadane su boje Hrvatskih voda: tamnoplava i zelena. Po temi se biraju tri boje, a iz njih program sam izvodi sve nijanse: prelazak mišem, svijetle podloge, rubove, značke i traku na pločama. Boje stadija obrane, upozorenja DHMZ-a i slojeva karte propisane su i ne mijenjaju se ovdje. Tema vrijedi na svim računalima; mijenja je samo globalni administrator, a promjena ostaje u povijesti izmjena.</p>
     <span class="adm-doseg" title="Vrijedi na svim računalima u mreži; promjena ide razmjenom.">M · cijela mreža</span>
   </div>
   <div class="page-actions"><button type="submit" form="tema-obrazac" name="radnja" value="zadano" class="btn btn-link" formnovalidate onclick="return confirm('Vratiti zadane boje Hrvatskih voda na svim računalima?')">Vrati zadane boje</button></div>
 </div>
 
 
+{{if .Neprocitane}}<div class="alert alert-error" id="tema-neprocitane">Tema sada nije pročitana, pa ovdje stoje zadane boje umjesto spremljenih. Učitaj stranicu ponovno prije nego što išta spremiš.</div>{{end}}
+
 <form method="POST" action="/administracija/tema" id="tema-obrazac">
+  {{if .Neprocitane}}<input type="hidden" name="neprocitane" value="1">{{end}}
   <div class="tema-stupci">
     {{range .Stupci}}
     {{$k := .Kljuc}}
@@ -99,7 +102,7 @@
   <p class="form-help tema-greska" id="tema-greska" hidden></p>
 
   <div class="adm-dno tema-radnje">
-    <button type="submit" class="btn btn-primary" id="tema-spremi">Spremi temu</button>
+    <button type="submit" class="btn btn-primary" id="tema-spremi"{{if .Neprocitane}} disabled{{end}}>Spremi temu</button>
   </div>
 </form>
 

@@ -111,7 +111,8 @@
     <div id="zero-rows"></div>
   </div>
   <p class="form-help his-prazno">Kota nule nije mijenjana.</p>
-  <p class="form-help his-sada">Sada: HVRS71 {{if .Station.ZeroDatumNew}}{{brojHRd .Station.ZeroDatumNew 3}} m{{else}}nije upisana{{end}} · Trst {{if .Station.ZeroDatum}}{{brojHRd .Station.ZeroDatum 3}} m{{else}}nije upisana{{end}}</p>
+  <p class="form-help his-sada">Sada: {{if .Station.ZeroDatumNewSystem}}{{.Station.ZeroDatumNewSystem}}{{else}}HVRS71{{end}} {{if .Station.ZeroDatumNew}}{{brojHRd .Station.ZeroDatumNew 3}} m{{else}}nije upisana{{end}} · {{if and .Station.ZeroDatumSystem (ne .Station.ZeroDatumSystem "TRST")}}{{.Station.ZeroDatumSystem}}{{else}}Trst{{end}} {{if .Station.ZeroDatum}}{{brojHRd .Station.ZeroDatum 3}} m{{else}}nije upisana{{end}}</p>
+  {{$drugiUPovijesti := false}}{{range .Station.ZeroDatumHistory}}{{if and .System (ne .System "TRST") (ne .System "HVRS71")}}{{$drugiUPovijesti = true}}{{end}}{{end}}{{if $drugiUPovijesti}}<p class="form-help">Zatečenu oznaku sustava u retku možeš ispraviti izborom jednog od dva sustava; bez izmjene ostaje kakva jest.</p>{{end}}
   <button type="button" class="btn btn-sm btn-secondary" onclick="addZeroRow()">{{icon "plus"}} Dodaj promjenu kote</button>
   <template id="tpl-zero">
     <div class="zero-row">

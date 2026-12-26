@@ -335,13 +335,12 @@ func karticaJacihOborina(p kisaSlivovaPodaci, sad time.Time) KarticaNaslovne {
 	for _, s := range samoDolazi(p.Slivovi) {
 		k.Redovi = append(k.Redovi, redakKarticeKise(s, prognoza.NapomenaDolazi72(s.StanjeSliva), false))
 	}
-	switch {
-	case len(k.Redovi) > 0:
+	ocjena := ocjeniSlivove(p.Slivovi)
+	if len(k.Redovi) > 0 {
 		k.Tijelo, k.Podaci = "kisa", kisaNaslovne(p, slivovi, sad)
-	case p.Greska != "":
-		k.Prazno = &PraznaKartica{Vrsta: PraznoNedostupno, Tekst: p.Greska}
-	default:
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Nema jače kiše."}
+		k.Napomena = ocjena.napomena()
+	} else {
+		k.Prazno = praznaKarticaKise(p, ocjena)
 	}
 	return k
 }
@@ -411,10 +410,31 @@ func karticaVremena(p PlocaVremena) KarticaNaslovne {
 	if p.Prognoza != "" {
 		k.Redovi = append(k.Redovi, RedakKartice{Ikona: "calendar", Glavno: "Prognoza · " + p.Regija, Sporedno: p.Prognoza})
 	}
-	if len(k.Redovi) == 0 {
+	return uzNepoznataUpozorenja(k, p, time.Now())
+}
+
+// uzNepoznataUpozorenja stavlja na vrh kartice da se upozorenja ne daju
+// pročitati: kartica bez njih izgledala bi kao da upozorenja nema. Kad se od
+// DHMZ-a ne zna ništa, stoji samo da podaci nisu dostupni.
+func uzNepoznataUpozorenja(k KarticaNaslovne, p PlocaVremena, sada time.Time) KarticaNaslovne {
+	switch {
+	case p.BezUpozorenja && (len(k.Redovi) > 0 || p.zastarjelaUpozorenja() || p.imaJedanDanUpozorenja()):
+		k.Redovi = append([]RedakKartice{redakNedostupnihUpozorenja(p, sada)}, k.Redovi...)
+	case len(k.Redovi) == 0:
 		k.Prazno = &PraznaKartica{Vrsta: PraznoNedostupno, Tekst: "Podaci DHMZ-a trenutačno nisu dostupni."}
 	}
 	return k
+}
+
+func redakNedostupnihUpozorenja(p PlocaVremena, sada time.Time) RedakKartice {
+	if p.zastarjelaUpozorenja() {
+		return RedakKartice{
+			Ikona:    "triangle-alert",
+			Glavno:   "Upozorenja DHMZ-a ne daju se pročitati",
+			Sporedno: "zadnja su pročitana " + kadProcitano(p.UpozorenjaProcitano, sada) + " i više ne vrijede",
+		}
+	}
+	return RedakKartice{Ikona: "triangle-alert", Glavno: p.porukaNedostupnihUpozorenja()}
 }
 
 // razineUpozorenja su riječi i razredi crte za razine upozorenja DHMZ-a
@@ -574,6 +594,7 @@ func opisPodataka(b *BrojkePodataka) string {
 
 // stavkeZaRijesiti su izvori kartice Čeka tebe globalnog administratora
 type stavkeZaRijesiti struct {
+	Perms      *models.UserPermissions
 	Stanja     []service.StanjeObrane
 	Nepredani  map[string][]models.VodocuvarskiList // sektor → nepredani listovi
 	PravaCeka  int
@@ -588,7 +609,8 @@ type stavkeZaRijesiti struct {
 	NaPutu  []RedakKartice // COP: pošiljke dugo na putu
 	// Model je upozorenje tjedne pripreme lanca prognoze (globalni
 	// administrator); prazno bez njega
-	Model string
+	Model       string
+	Neprocitano neprocitanoNaslovne
 }
 
 // zaRijesiti spaja posao svih uloga osobe koje imaju tu karticu
@@ -607,7 +629,7 @@ func (h *DashboardHandler) zaRijesiti(r *http.Request, perms *models.UserPermiss
 
 // spojiZaRijesiti spaja kartice Čeka tebe više uloga: retci bez
 // ponavljanja, a prazna je tek kad nijedna uloga nema posla. Nedostupan
-// izvor jedne uloge piše se samo kad drugih redaka nema.
+// izvor bilo koje uloge ostaje vidljiv i uz pročitane retke.
 func spojiZaRijesiti(kartice []KarticaNaslovne) KarticaNaslovne {
 	if len(kartice) == 0 {
 		k := glavaKartice(kZaRijesiti)
@@ -615,24 +637,45 @@ func spojiZaRijesiti(kartice []KarticaNaslovne) KarticaNaslovne {
 		return k
 	}
 	k := kartice[0]
-	k.Redovi = nil
+	k.Redovi, k.Napomena = nil, ""
 	vidjeno := map[string]bool{}
+	var nedostupne []string
 	for _, d := range kartice {
-		for _, red := range d.Redovi {
-			if kljuc := red.URL + "|" + red.Glavno + "|" + red.Sporedno; !vidjeno[kljuc] {
-				vidjeno[kljuc] = true
-				k.Redovi = append(k.Redovi, red)
-			}
-		}
-		if d.Prazno != nil && d.Prazno.Vrsta == PraznoNedostupno {
-			k.Prazno = d.Prazno
+		nedostupne = spojiStavkeKartice(&k, d, vidjeno, nedostupne)
+	}
+	dovrsiSpojenuKarticu(&k, nedostupne)
+	return k
+}
+
+func spojiStavkeKartice(k *KarticaNaslovne, d KarticaNaslovne, vidjeno map[string]bool, nedostupne []string) []string {
+	for _, red := range d.Redovi {
+		if kljuc := red.URL + "|" + red.Glavno + "|" + red.Sporedno; !vidjeno[kljuc] {
+			vidjeno[kljuc] = true
+			k.Redovi = append(k.Redovi, red)
 		}
 	}
+	k.Napomena = spojiNapomenu(k.Napomena, d.Napomena)
+	if d.Prazno != nil && d.Prazno.Vrsta == PraznoNedostupno {
+		k.Prazno = d.Prazno
+		if d.Prazno.Tekst != "" && !slices.Contains(nedostupne, d.Prazno.Tekst) {
+			nedostupne = append(nedostupne, d.Prazno.Tekst)
+		}
+	}
+	return nedostupne
+}
+
+func dovrsiSpojenuKarticu(k *KarticaNaslovne, nedostupne []string) {
 	k.Broj = len(k.Redovi)
 	if k.Broj > 0 {
 		k.Prazno = nil
+		for _, t := range nedostupne {
+			k.Napomena = spojiNapomenu(k.Napomena, t)
+		}
+		return
 	}
-	return k
+	if len(nedostupne) > 1 {
+		k.Prazno = &PraznaKartica{Vrsta: PraznoNedostupno, Tekst: strings.Join(nedostupne, " ")}
+	}
 }
 
 // zaRijesitiUloge je kartica Čeka tebe jedne uloge: područje, sektor,
@@ -658,44 +701,63 @@ func (h *DashboardHandler) zaRijesitiUloge(r *http.Request, perms *models.UserPe
 // administratoru i promjene prava i nove djelatnike
 func (h *DashboardHandler) zaRijesitiUprave(r *http.Request, perms *models.UserPermissions, uloga string, sad time.Time) KarticaNaslovne {
 	ctx := r.Context()
-	s := stavkeZaRijesiti{Nepredani: map[string][]models.VodocuvarskiList{}}
+	s := stavkeZaRijesiti{Perms: perms, Nepredani: map[string][]models.VodocuvarskiList{}}
 	data := DashboardViewData{ViewAsBanner: viewBanner(r)}
 	h.samoStanjeObrane(r, perms, &data) // kartica treba samo stanje, zid ne
 	s.Stanja = data.Stanja
+	h.nepredaniPoSektorima(ctx, perms, &s)
+	if uloga == uDezurni {
+		var err error
+		s.NaPutu, err = h.dugoNaPutu(ctx, *dezurnaDuznost(&perms.User, sad).SectorID, sad)
+		s.Neprocitano.dodaj("pošiljke na putu", err)
+	}
+	if perms.IsGlobalAdmin {
+		h.stavkeAdmina(ctx, &s)
+	}
+	return karticaZaRijesiti(s, sad)
+}
+
+func (h *DashboardHandler) nepredaniPoSektorima(ctx context.Context, perms *models.UserPermissions, s *stavkeZaRijesiti) {
+	if h.izvori.Nepredani == nil {
+		return
+	}
 	for _, st := range s.Stanja {
-		if h.izvori.Nepredani == nil {
-			break
-		}
-		if l, err := h.izvori.Nepredani(ctx, perms, st.Sektor); err == nil && len(l) > 0 {
+		l, err := h.izvori.Nepredani(ctx, perms, st.Sektor)
+		s.Neprocitano.dodaj("nepredani dnevni listovi", err)
+		if len(l) > 0 {
 			s.Nepredani[st.Sektor] = l
 		}
 	}
-	if uloga == uDezurni {
-		s.NaPutu = h.dugoNaPutu(ctx, *dezurnaDuznost(&perms.User, sad).SectorID, sad)
-	}
-	if !perms.IsGlobalAdmin {
-		return karticaZaRijesiti(s, sad) // prava i nove djelatnike rješava samo globalni administrator
-	}
+}
+
+func (h *DashboardHandler) stavkeAdmina(ctx context.Context, s *stavkeZaRijesiti) {
 	if h.izvori.Prava != nil {
-		s.PravaCeka, s.PravaNacin, _ = h.izvori.Prava(ctx) // bez knjige prava redak izostaje
+		var err error
+		s.PravaCeka, s.PravaNacin, err = h.izvori.Prava(ctx)
+		s.Neprocitano.dodaj("promjene prava", err)
 	}
-	s.BezUloge, s.BezZaduzenja = h.racuniBezUloge()
+	var err error
+	s.BezUloge, s.BezZaduzenja, err = h.racuniBezUloge()
+	s.Neprocitano.dodaj("djelatnici", err)
 	s.Model = upozorenjeModela(h.izvori.Tjedna)
-	return karticaZaRijesiti(s, sad)
 }
 
 // racuniBezUloge su računi koji su se prijavili, a nemaju zaduženje: novi i
 // oni koji su ga imali; bez imenika nema ni jednih
-func (h *DashboardHandler) racuniBezUloge() (novi, bivsi []models.User) {
+func (h *DashboardHandler) racuniBezUloge() (novi, bivsi []models.User, err error) {
 	if h.izvori.Djelatnici == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
-	svi, _ := h.izvori.Djelatnici() // bez imenika redak izostaje
+	svi, err := h.izvori.Djelatnici()
+	if err != nil {
+		return nil, nil, err
+	}
 	var imali map[uuid.UUID]bool
 	if h.izvori.SaZaduzenjem != nil {
 		imali, _ = h.izvori.SaZaduzenjem() // bez popisa svi bez uloge su novi, kao prije
 	}
-	return razdvojiBezUloge(noviBezUloge(svi), imali)
+	novi, bivsi = razdvojiBezUloge(noviBezUloge(svi), imali)
+	return novi, bivsi, nil
 }
 
 // noviBezUloge su računi koji su se prijavili, a još nemaju ulogu. Djelatnik
@@ -733,9 +795,9 @@ func karticaZaRijesiti(s stavkeZaRijesiti, sad time.Time) KarticaNaslovne {
 		k.Redovi = append(k.Redovi, redakAkta(a))
 	}
 	for _, st := range s.Stanja {
-		if st.Stadij.InForce() && !st.Sektorsko {
+		if trebaSektorsko(st) {
 			k.Redovi = append(k.Redovi, RedakKartice{Ikona: "file-text", Glavno: "Sektorsko izvješće " + st.Sektor + " još nije sastavljeno",
-				Sporedno: st.Stadij.Naziv() + " · rok 10:00", URL: "/sektorsko-izvjesce/novo?sektor=" + st.Sektor, Hitno: true})
+				Sporedno: st.Stadij.Naziv() + " · rok 10:00", URL: urlSektorskogIzvjesca(s.Perms, st.Sektor), Hitno: true})
 		}
 	}
 	k.Redovi = append(k.Redovi, redoviNepredanih(s.Nepredani)...)
@@ -750,11 +812,21 @@ func karticaZaRijesiti(s stavkeZaRijesiti, sad time.Time) KarticaNaslovne {
 	if r, ima := redakBezZaduzenja(s.BezZaduzenja); ima {
 		k.Redovi = append(k.Redovi, r)
 	}
-	k.Broj = len(k.Redovi)
-	if k.Broj == 0 {
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Ništa te ne čeka."}
-	}
+	dovrsiZaRijesiti(&k, s.Neprocitano)
 	return k
+}
+
+func trebaSektorsko(st service.StanjeObrane) bool {
+	return st.Stadij.InForce() && !st.Sektorsko && !st.SektorskoNeprocitano
+}
+
+// urlSektorskogIzvjesca vraća poveznicu na sastavljanje sektorskog izvješća
+// samo onome tko smije otvoriti ShowSektorskoNovo (UpravaSektora).
+func urlSektorskogIzvjesca(perms *models.UserPermissions, sektor string) string {
+	if perms == nil || sektor == "" || !perms.CanAdminister(sektor, 0) {
+		return ""
+	}
+	return "/sektorsko-izvjesce/novo?sektor=" + sektor
 }
 
 // redoviNepredanih: po sektoru koliko listova nije predano i od kada

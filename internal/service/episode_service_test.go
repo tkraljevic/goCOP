@@ -172,6 +172,50 @@ func TestPragUzimaZadnjiValPrijeProglasenja(t *testing.T) {
 	})
 }
 
+// Kratak pad ispod praga (voda titra oko njega ili je elektrana nakratko
+// spusti) ne počinje novi val, a pad od dana ili duže počinje. Sati su od
+// proglašenja, prag je 300 cm.
+func TestPrijelazPragaKratakPadNePrekidaVal(t *testing.T) {
+	prag := 300
+	letva := models.Station{}
+	letva.Prep.Cm = &prag
+	proglaseno := time.Date(2026, 5, 20, 7, 0, 0, 0, time.UTC)
+	type mjerenje struct {
+		sat float64
+		cm  int
+	}
+	const nema = -1000.0
+	for _, s := range []struct {
+		ime string
+		niz []mjerenje
+		sat float64
+	}{
+		{"pad sat prije proglašenja, poslije opet iznad", []mjerenje{{-72, 310}, {-24, 320}, {-1, 299}, {1, 301}}, -72},
+		{"pad sat prije proglašenja, voda dalje pada", []mjerenje{{-72, 310}, {-24, 320}, {-1, 299}, {1, 298}}, -72},
+		{"proglašenje usred pada koji poslije traje danima", []mjerenje{{-72, 310}, {-23, 299}, {60, 305}}, -72},
+		{"proglašenje dan nakon početka pada", []mjerenje{{-72, 310}, {-24, 299}, {-2, 298}, {5, 305}}, 5},
+		{"dva kratka pada za redom", []mjerenje{{-80, 290}, {-72, 310}, {-60, 299}, {-50, 301}, {-40, 298}, {-20, 297}, {-17, 302}}, -72},
+		{"pad kraći od dana, očitan više puta", []mjerenje{{-72, 310}, {-40, 299}, {-30, 290}, {-16.5, 301}}, -72},
+		{"pad od točno jednog dana", []mjerenje{{-72, 310}, {-40, 299}, {-16, 301}}, -16},
+		{"dva odvojena vala", []mjerenje{{-200, 330}, {-150, 260}, {-48, 315}, {-10, 299}, {-9, 340}}, -48},
+		{"iznad praga u trenutku proglašenja", []mjerenje{{-2, 290}, {0, 300}}, 0},
+		{"stalno ispod praga", []mjerenje{{-30, 280}, {-1, 299}, {4, 298}}, nema},
+		{"bez očitanja", nil, nema},
+	} {
+		var niz []ocitanje
+		for _, m := range s.niz {
+			niz = append(niz, ocitanje{proglaseno.Add(time.Duration(m.sat * float64(time.Hour))), m.cm})
+		}
+		dobiveno := nema
+		if at := prijelazPraga(niz, letva, proglaseno); at != nil {
+			dobiveno = at.Sub(proglaseno).Hours()
+		}
+		if dobiveno != s.sat {
+			t.Errorf("%s: prijelaz na %v h od proglašenja, očekivano %v h (%v h znači da ga nema)", s.ime, dobiveno, s.sat, nema)
+		}
+	}
+}
+
 // Kad se očitanja ne daju pročitati, trenutak prelaska praga ostaje prazan, a
 // epizoda se svejedno može spremiti.
 func TestPragBezCitljivihOcitanjaOstajePrazan(t *testing.T) {

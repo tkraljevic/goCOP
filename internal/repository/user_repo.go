@@ -396,19 +396,19 @@ func (r *UserRepository) ListUsersDomena(sectorID string, areaID int, role, sear
 	query += uvjet
 	args = append(args, argumenti...)
 	if s := strings.TrimSpace(search); s != "" {
-		searchLike := "%" + s + "%"
+		searchLike := uzorakPretrage(s)
 		query += ` AND (
-			u.full_name LIKE ? OR
-			u.username LIKE ? OR
-			u.title LIKE ? OR
-			u.org_name LIKE ? OR
-			u.phone LIKE ? OR
-			u.mobile_phone LIKE ? OR
-			u.short_phone LIKE ? OR
-			u.short_mobile LIKE ? OR
-			u.email LIKE ? OR
-			d.title LIKE ? OR
-			d.section_codes LIKE ?
+			mala_slova(u.full_name) LIKE ? OR
+			mala_slova(u.username) LIKE ? OR
+			mala_slova(u.title) LIKE ? OR
+			mala_slova(u.org_name) LIKE ? OR
+			mala_slova(u.phone) LIKE ? OR
+			mala_slova(u.mobile_phone) LIKE ? OR
+			mala_slova(u.short_phone) LIKE ? OR
+			mala_slova(u.short_mobile) LIKE ? OR
+			mala_slova(u.email) LIKE ? OR
+			mala_slova(d.title) LIKE ? OR
+			mala_slova(d.section_codes) LIKE ?
 		)`
 		for i := 0; i < 11; i++ {
 			args = append(args, searchLike)

@@ -229,11 +229,7 @@ func (f Format) slivZadatka(sliv string) (string, error) {
 	return sliv, arhiva.ProvjeriSliv(sliv)
 }
 
-func uveziARSO(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
-	r, err := arso.Citaj(puts)
-	if err != nil {
-		return Ishod{}, err
-	}
+func ispisiARSO(w io.Writer, r arso.Rezultat) {
 	fmt.Fprintf(w, "redaka: %d; nečitljivih datuma: %d; duplikata: %d; sukoba: %d\n",
 		r.Izvjestaj.Redaka, r.Izvjestaj.NeispravnihDatuma, r.Izvjestaj.Duplikata, r.Izvjestaj.Sukoba)
 	fmt.Fprintf(w, "vodostaja: %d; praznih: %d; neispravnih: %d\n",
@@ -242,14 +238,16 @@ func uveziARSO(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
 		len(r.Protoci), r.Izvjestaj.BezProtoka, r.Izvjestaj.NeispravnihProtoka)
 	fmt.Fprintf(w, "temperatura: %d; praznih: %d; neispravnih: %d\n",
 		len(r.Temperature), r.Izvjestaj.BezTemperature, r.Izvjestaj.NeispravnihTemperatura)
-	var nizovi []niz
-	for _, n := range []niz{{"vodostaj", "srednjak", r.Vodostaji}, {"protok", "srednjak", r.Protoci}, {"temperatura", "srednjak", r.Temperature}} {
-		if len(n.redci) > 0 {
-			nizovi = append(nizovi, n)
-		}
+}
+
+func uveziARSO(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
+	r, err := arso.Citaj(puts)
+	if err != nil {
+		return Ishod{}, err
 	}
+	ispisiARSO(w, r)
 	z.Zamijeni = false // stranica za ARSO zamjenu ne nudi
-	return upisiNizove(z, nizovi, w)
+	return upisiNizove(z, []niz{{"vodostaj", "srednjak", r.Vodostaji}, {"protok", "srednjak", r.Protoci}, {"temperatura", "srednjak", r.Temperature}}, w)
 }
 
 func uveziEHYD(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
@@ -290,17 +288,24 @@ func uveziPegel(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
 	return upisiNizove(z, []niz{{"vodostaj", "satni", r.Vodostaji}}, w)
 }
 
-func uveziSEBA(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
-	r, err := seba.Citaj(puts)
-	if err != nil {
-		return Ishod{}, err
-	}
+func ispisiSEBA(w io.Writer, r seba.Rezultat) {
 	fmt.Fprintf(w, "izvornih redaka: %d; duplikata: %d; sukoba vrijednosti: %d\n",
 		r.Izvjestaj.Redaka, r.Izvjestaj.Duplikata, r.Izvjestaj.Sukoba)
 	fmt.Fprintf(w, "vodostaja: %d; praznih: %d; neispravnih: %d\n",
 		len(r.Vodostaji), r.Izvjestaj.BezVodostaja, r.Izvjestaj.NeispravnihVodostaja)
 	fmt.Fprintf(w, "temperatura: %d; praznih: %d; neispravnih: %d\n",
 		len(r.Temperature), r.Izvjestaj.BezTemperature, r.Izvjestaj.NeispravnihTemperatura)
+}
+
+func uveziSEBA(puts []string, z Zadatak, w io.Writer) (Ishod, error) {
+	r, err := seba.Citaj(puts)
+	if err != nil {
+		return Ishod{}, err
+	}
+	ispisiSEBA(w, r)
+	if len(r.Vodostaji) == 0 {
+		return Ishod{}, fmt.Errorf("datoteka nema nijednog valjanog vodostaja")
+	}
 	return upisiNizove(z, []niz{{"vodostaj", "satni", r.Vodostaji}, {"temperatura", "satni", r.Temperature}}, w)
 }
 

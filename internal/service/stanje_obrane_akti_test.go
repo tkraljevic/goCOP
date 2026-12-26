@@ -123,7 +123,7 @@ func TestOvjeraSkenomIstiPreduvjeti(t *testing.T) {
 	// bez otvorenog dnevnika COP-a (preventivna obrana) sken se ne ovjerava,
 	// kao ni izravno
 	uspostava := nacrt(models.AktUspostava, models.PhasePrep, sat)
-	o.akti.SetObrana(func(context.Context, string) *models.Journal { return nil }, nil)
+	o.akti.SetObrana(func(context.Context, string) (*models.Journal, error) { return nil, nil }, nil)
 	if _, _, err := o.akti.UcitajSkenirani(ctx, o.ovlasti, o.rukovod, uspostava.ID, sken, o.rukovod.ID.String(), potvrdaPrimatelja); err == nil || !strings.Contains(err.Error(), "preventivnoj obrani") {
 		t.Errorf("sken u preventivnoj obrani: %v", err)
 	}

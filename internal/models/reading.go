@@ -393,14 +393,18 @@ type GaugeSummary struct {
 	// IzvanStadija je najnovije očitanje kad mu vodostaj ne diže stadij
 	// (Reading.VodostajIzvanStadija). Letvi su tada Latest i Previous zadnja
 	// dva očitanja koja ga dižu. Objekt zadrži najnovije očitanje u
-	// Latest, jer nosi stanje objekta, a stadij mu je iz zadnjeg pouzdanog.
-	IzvanStadija *Reading
+	// Latest, jer nosi stanje objekta, a pouzdani vodostaj i prethodno
+	// očitanje za stadij i trend stoje u VodostajZaStadij i PrethodniZaStadij.
+	IzvanStadija      *Reading
+	VodostajZaStadij  *Reading
+	PrethodniZaStadij *Reading
 
 	// Za terenski pogled
-	DoneToday bool     // danas ju je očitao čovjek (Danas nije nil)
-	Danas     *Reading // zadnje današnje očitanje koje je upisao čovjek, ne uređaj ni uvoz
-	Habit     int      // koliko je puta ova osoba očitala letvu u zadnjih 90 dana
-	UsualMin  int      // uobičajeno vrijeme očitanja, minuta u danu (za redoslijed obilaska)
+	DoneToday      bool     // danas ju je očitao čovjek (Danas nije nil)
+	DanasNepoznato bool     // današnje očitanje nije se dalo pročitati
+	Danas          *Reading // zadnje današnje očitanje koje je upisao čovjek, ne uređaj ni uvoz
+	Habit          int      // koliko je puta ova osoba očitala letvu u zadnjih 90 dana
+	UsualMin       int      // uobičajeno vrijeme očitanja, minuta u danu (za redoslijed obilaska)
 }
 
 // UsualTime je uobičajeno vrijeme očitanja kao "07:25"
@@ -411,12 +415,32 @@ func (g GaugeSummary) UsualTime() string {
 	return fmt.Sprintf("%02d:%02d", g.UsualMin/60, g.UsualMin%60)
 }
 
+// OcitanjeVodostaja je očitanje iz kojeg idu vodostaj, vrijeme i stadij u
+// retku popisa. Letvi je to Latest; objektu kad je najnovije očitanje izvan
+// stadija to je VodostajZaStadij (nil kad pouzdanog očitanja nema).
+func (g GaugeSummary) OcitanjeVodostaja() *Reading {
+	if g.StructureID != "" && (g.IzvanStadija != nil || (g.Latest != nil && g.Latest.VodostajIzvanStadija())) {
+		return g.VodostajZaStadij
+	}
+	return g.Latest
+}
+
+// PrethodnoVodostaja je prethodno očitanje za trend vodostaja: objektu s
+// nepouzdanim najnovijim ili prethodnim očitanjem uzima PrethodniZaStadij.
+func (g GaugeSummary) PrethodnoVodostaja() *Reading {
+	if g.StructureID != "" && (g.IzvanStadija != nil || g.PrethodniZaStadij != nil) {
+		return g.PrethodniZaStadij
+	}
+	return g.Previous
+}
+
 // Trend je promjena vodostaja prema prethodnom očitanju u cm; nil kad nema usporedbe
 func (g GaugeSummary) Trend() *int {
-	if g.Latest == nil || g.Previous == nil || g.Latest.LevelCm == nil || g.Previous.LevelCm == nil {
+	l, p := g.OcitanjeVodostaja(), g.PrethodnoVodostaja()
+	if l == nil || p == nil || l.LevelCm == nil || p.LevelCm == nil {
 		return nil
 	}
-	d := *g.Latest.LevelCm - *g.Previous.LevelCm
+	d := *l.LevelCm - *p.LevelCm
 	return &d
 }
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
@@ -131,7 +132,7 @@ func (s *PrijavaService) Spremi(ctx context.Context, u *models.User, id string, 
 	if err != nil {
 		return nil, err
 	}
-	if err := upisiNaZatecen(p, unos, len(nove)); err != nil {
+	if err := upisiNaZatecen(p, unos); err != nil {
 		return nil, err
 	}
 	return p, s.spremiSFotografijama(ctx, p, nove)
@@ -139,14 +140,14 @@ func (s *PrijavaService) Spremi(ctx context.Context, u *models.User, id string, 
 
 // upisiNaZatecen prenosi upisano na nacrt. Nacrt promijenjen otkad je obrazac
 // otvoren, npr. u drugoj kartici, zadržava vrijeme koje je vodočuvar vidio, pa
-// ga spremanje odbije (repository.ErrPrijavaIzmijenjena). Isti tekst bez novih
-// fotografija nije sukob: gumb je pritisnut dvaput.
-func upisiNaZatecen(p *models.PrijavaSTerena, unos UnosPrijave, novih int) error {
+// ga spremanje odbije (repository.ErrPrijavaIzmijenjena). Isti tekst nije
+// sukob: gumb je pritisnut dvaput, a nove fotografije ne prepisuju ništa.
+func upisiNaZatecen(p *models.PrijavaSTerena, unos UnosPrijave) error {
 	prije := tekstPrijave(p)
 	if err := upisiUnos(p, unos); err != nil {
 		return err
 	}
-	if unos.Zatekao != nil && (novih > 0 || tekstPrijave(p) != prije) {
+	if unos.Zatekao != nil && tekstPrijave(p) != prije {
 		p.UpdatedAt = *unos.Zatekao
 	}
 	return nil
@@ -475,7 +476,13 @@ func (s *PrijavaService) Objavi(ctx context.Context, u *models.User, id string, 
 // predan list više ne može dopuniti
 const ListPrijavePredan = "list je već predan"
 
-// bezUpisaNaList je razlog zašto prijava nije upisana na list; prazno kad jest
+// ListPrijaveNijeSpremljen je razlog kad upis objavljene prijave na dnevni
+// list ne uspije zbog tehničkog kvara baze; uzrok ide u dnevnik programa.
+const ListPrijaveNijeSpremljen = "dnevni list se trenutačno nije dao spremiti; pokušaj ponovno"
+
+// bezUpisaNaList je razlog zašto prijava nije upisana na list; prazno kad jest.
+// Predan list i novija shema zadržavaju svoju poruku, a tehnički kvar baze
+// zapisuje se u dnevnik programa bez sadržaja obrasca.
 func bezUpisaNaList(err error) string {
 	switch {
 	case err == nil:
@@ -483,7 +490,12 @@ func bezUpisaNaList(err error) string {
 	case errors.Is(err, repository.ErrListPredanUMedjuvremenu):
 		return ListPrijavePredan
 	}
-	return err.Error()
+	var novija *ledger.NovijaShemaError
+	if errors.As(err, &novija) {
+		return err.Error()
+	}
+	log.Printf("prijave s terena: upis na dnevni list nije uspio: %v", err)
+	return ListPrijaveNijeSpremljen
 }
 
 // objaviSBrojem dodjeljuje prijavi broj, sastavlja PDF s tim brojem i

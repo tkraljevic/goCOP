@@ -17,11 +17,11 @@ func TestUPreventivnoj(t *testing.T) {
 	if s.UPreventivnoj(ctx, "B") {
 		t.Error("bez pravila aktivne obrane sektor nije u preventivnoj")
 	}
-	s.aktivna = func(_ context.Context, sektor string) *models.Journal {
+	s.aktivna = func(_ context.Context, sektor string) (*models.Journal, error) {
 		if otvoren[sektor] {
-			return &models.Journal{CentarSektor: sektor}
+			return &models.Journal{CentarSektor: sektor}, nil
 		}
-		return nil
+		return nil, nil
 	}
 	for _, x := range []struct {
 		sektor string

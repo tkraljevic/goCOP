@@ -69,6 +69,11 @@ func (d *VodocuvarPageData) procitajVodocuvare(ctx context.Context, s *service.V
 	svi, err := s.Vodocuvari(ctx, perms)
 	zaBiljesku, errBiljeska := s.VodocuvariZaBiljesku(ctx, perms)
 	d.Vodocuvari = uOdabiru(svi, d.Filtar)
+	if errors.Is(err, service.ErrStanjeObraneNeprocitano) {
+		log.Printf("vodočuvarski dnevnik: provjera obrane za zadatke: %v", err)
+		d.ZadatakNeprovjerljiv = true
+		err = nil
+	}
 	if err = errors.Join(err, errBiljeska); biraVodocuvare(perms) {
 		d.nijeProcitano(vodocuvariNisuProcitani, err)
 		d.VodocuvariNisuProcitani = err != nil
@@ -119,6 +124,10 @@ func (d *KalendarData) javiVodocuvare(err error) {
 	}
 	log.Printf("kalendar zadataka, vodočuvari: %v", err)
 	d.VodocuvariNisuProcitani = true
+	if errors.Is(err, service.ErrStanjeObraneNeprocitano) {
+		d.ZadatakNeprovjerljiv = true
+		return
+	}
 	if biraVodocuvare(d.Permissions) {
 		d.ErrorMessage = strings.TrimSpace(d.ErrorMessage + " " + vodocuvariNisuUKalendaru + " " + ucitajPonovno)
 	}

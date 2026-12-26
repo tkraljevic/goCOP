@@ -88,3 +88,49 @@ func TestNaslovnicaDnevnikaSKrivomKoordinatomSeNeSprema(t *testing.T) {
 		t.Errorf("obrazac ne pamti upisano ili koordinate nemaju provjeru broja u pregledniku")
 	}
 }
+
+// Izmjena naslovnice kroz HTTP obrazac čuva oznaku prijepisa (Reconstruction)
+// i ostala polja kojih nema na obrascu, dok ispražnjena polja obrasca ostaju
+// prazna. Podaci su izmišljeni.
+func TestHandleSaveJournalCuvaRekonstrukcijuIPrazniPoljaObrasca(t *testing.T) {
+	p := novaUslugeProba(t)
+	prvo := 1
+	ovlastenik := p.osoba(t, "oovlastenik2", "Mirko Nadzornić", "", models.Duty{Title: "Ovlaštenik A2", Role: models.RoleContractOfficerA2, ScopeType: models.ScopeArea, AreaID: &prvo})
+	j := &models.Journal{
+		AreaID: prvo, Kind: models.JournalKindMaintenanceA02, Title: "A.02 prijepis", Year: 2024,
+		Contract: "Klasa 10", Reconstruction: true, SectionCode: "P.1.1", StructureID: "obj-9",
+		Contractor: "Primjer d.o.o.", Notes: "stara napomena",
+	}
+	if err := p.journalRepo.SaveJournal(context.Background(), j); err != nil {
+		t.Fatal(err)
+	}
+	forma := url.Values{
+		"area": {"1"}, "kind": {j.Kind}, "title": {"A.02 prijepis izmijenjen"}, "year": {"2024"},
+		"contract": {""}, "contractor": {"Novi d.o.o."}, "notes": {""},
+	}
+	cijeli, err := p.users.GetUserByID(ovlastenik.ID)
+	if err != nil || cijeli == nil {
+		t.Fatalf("%s: %v", ovlastenik.FullName, err)
+	}
+	r := httptest.NewRequest(http.MethodPost, "/dnevnici/"+j.ID, strings.NewReader(forma.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.SetPathValue("id", j.ID)
+	w := httptest.NewRecorder()
+	c := context.WithValue(context.WithValue(r.Context(), contextKeyUser, cijeli), contextKeyPerms, models.NewUserPermissions(*cijeli))
+	p.h.HandleSaveJournal(w, r.WithContext(c))
+	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "?success=") {
+		t.Fatalf("odgovor %d %s", w.Code, w.Header().Get("Location"))
+	}
+	got, err := p.journalRepo.GetJournal(context.Background(), j.ID)
+	if err != nil || got == nil {
+		t.Fatalf("GetJournal: %v", err)
+	}
+	if !got.Reconstruction || got.SectionCode != "P.1.1" || got.StructureID != "obj-9" {
+		t.Errorf("izgubljena polja izvan obrasca: Reconstruction=%v SectionCode=%q StructureID=%q",
+			got.Reconstruction, got.SectionCode, got.StructureID)
+	}
+	if got.Title != "A.02 prijepis izmijenjen" || got.Contractor != "Novi d.o.o." || got.Contract != "" || got.Notes != "" {
+		t.Errorf("polja obrasca nisu dobro spremljena: Title=%q Contractor=%q Contract=%q Notes=%q",
+			got.Title, got.Contractor, got.Contract, got.Notes)
+	}
+}

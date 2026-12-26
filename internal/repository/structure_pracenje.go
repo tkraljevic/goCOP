@@ -68,8 +68,8 @@ func (f filterObjekata) upit() (string, []any) {
 		dodaj(" AND kind = ?", []any{f.vrsta})
 	}
 	if term := strings.TrimSpace(f.trazi); term != "" {
-		like := "%" + term + "%"
-		dodaj(" AND (name LIKE ? OR code LIKE ? OR notes LIKE ?)", []any{like, like, like})
+		like := uzorakPretrage(term)
+		dodaj(" AND (mala_slova(name) LIKE ? OR mala_slova(code) LIKE ? OR mala_slova(notes) LIKE ?)", []any{like, like, like})
 	}
 	return query + " ORDER BY area_id, kind, name COLLATE NOCASE", args
 }
@@ -97,6 +97,7 @@ func (r *StructureRepository) popis(ctx context.Context, f filterObjekata) ([]mo
 		}
 	}
 	out, err = procitano(out, rows, err)
+	sloziObjekte(out)
 	for i := range out {
 		r.decorate(ctx, &out[i])
 	}

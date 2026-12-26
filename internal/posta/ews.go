@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"strings"
+	"sync"
 	"sync/atomic"
 )
 
@@ -102,15 +103,77 @@ func ewsPozovi(ctx context.Context, p Postavke, r Racun, tijelo string) (*ewsOdg
 	return o, err
 }
 
-// najvecaDatoteka je najveći privitak koji se preuzima i prosljeđuje, u MB
-const najvecaDatoteka = 50
+// najvecaDatoteka je najveći privitak koji se preuzima i prosljeđuje, u MB.
+// Privitci iznad GranicaVelikogPrivitka (10 MB) ili nepoznate veličine u
+// cijelom se programu preuzimaju jedan po jedan.
+const (
+	najvecaDatoteka        = 50
+	GranicaVelikogPrivitka = 10 << 20
+)
 
 // granice odgovora poslužitelja: običan (popis, pismo) i s privitkom, koji u
 // odgovoru putuje kao base64 i s prijelomima redaka je za 37 % veći od datoteke
 const (
-	granicaOdgovora = 4 << 20
-	granicaPrivitka = najvecaDatoteka<<20*4/3*78/76 + 1<<20
+	granicaOdgovora      = 4 << 20
+	granicaMalogPrivitka = GranicaVelikogPrivitka*4/3*78/76 + 1<<20
+	granicaPrivitka      = najvecaDatoteka<<20*4/3*78/76 + 1<<20
 )
+
+// redVelikihPrivitaka ograničava preuzimanje velikih privitaka na jedan po
+// jedan u cijelom programu.
+var redVelikihPrivitaka = make(chan struct{}, 1)
+
+// zauzmiMjestoPrivitka čeka slobodno mjesto za preuzimanje velikog privitka.
+// Prekid konteksta (odustajanje ili zatvorena stranica) odmah vraća grešku.
+func zauzmiMjestoPrivitka(ctx context.Context) (func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	select {
+	case redVelikihPrivitaka <- struct{}{}:
+		return func() { <-redVelikihPrivitaka }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+const maxZapamcenihVelicina = 2048
+
+type spremnikVelicina struct {
+	mu   sync.Mutex
+	poID map[string]int
+	red  []string
+}
+
+var velicinePrivitaka = &spremnikVelicina{poID: map[string]int{}}
+
+func (s *spremnikVelicina) zapamti(privitci []PrivitakPisma) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, p := range privitci {
+		if p.ID == "" || p.Velicina <= 0 {
+			continue
+		}
+		s.upisi(p.ID, p.Velicina)
+	}
+}
+
+func (s *spremnikVelicina) upisi(id string, velicina int) {
+	if _, ima := s.poID[id]; !ima {
+		if len(s.red) >= maxZapamcenihVelicina {
+			delete(s.poID, s.red[0])
+			s.red = s.red[1:]
+		}
+		s.red = append(s.red, id)
+	}
+	s.poID[id] = velicina
+}
+
+func (s *spremnikVelicina) velicina(id string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.poID[id]
+}
 
 // errPrevelikOdgovor: poslužitelj je poslao više od granice, a ostatak se ne čita
 var errPrevelikOdgovor = errors.New("pismo ili popis je prevelik za prikaz ovdje. Otvori ga u Outlooku")

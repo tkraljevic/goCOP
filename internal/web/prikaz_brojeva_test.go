@@ -910,7 +910,7 @@ func TestGrafZaSvakuVelicinu(t *testing.T) {
 		}
 		dug = append(dug, models.SpojenaVrijednost{Kad: poc.Add(time.Duration(i) * time.Hour), Vrijednost: v})
 	}
-	kraci := prorijediNiz(dug, 700)
+	kraci := crtajNiz(dug, "pronos", letva, nil).Points
 	if len(kraci) > 900 {
 		t.Errorf("prorijeđeno na %d točaka", len(kraci))
 	}

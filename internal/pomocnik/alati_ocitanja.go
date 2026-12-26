@@ -69,7 +69,8 @@ func alatGetLatestReadings(iz IzvoriOcitanja) Alat {
 			"koje čekaju ručno očitanje), ista kao znak uz letvu na stranici. Uz kvar ili čekanje ručnog očitanja " +
 			"vodostaj uređaja ne navodi kao pouzdan, a uz vodu ispod dosega uređaja prava voda je niža od level_cm. " +
 			"Uz ispravak na terenu level_cm je već ispravljen: navedi ga i reci da je ispravljen, ne oduzimaj " +
-			"ništa. Kad uz letvu stoje i kvar i ispravak na terenu, prednost ima kvar. Letva koja javlja samo protok ima flow_m3s umjesto level_cm.",
+			"ništa. Kad uz letvu stoje i kvar i ispravak na terenu, prednost ima kvar. Letva koja javlja samo protok ima flow_m3s umjesto level_cm. " +
+			"Kad zadnje očitanje ima upisanu ledenu pojavu (s vodostajem ili bez njega), dolazi i polje ice.",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `,` +
 			`"threshold":{"type":"string","enum":["prep","regular","emergency","state"],"description":"prag ` +
@@ -472,8 +473,11 @@ type ZadnjeJa struct {
 	// FlowM3s i FlowHow su protok letve koja vodostaj ne javlja (strane
 	// letve koje daju samo protok, istjecanje elektrane); uz vodostaj ih
 	// nema, da popis ostane kratak
-	FlowM3s   *float64  `json:"flow_m3s,omitempty"`
-	FlowHow   string    `json:"flow_how,omitempty"`
+	FlowM3s *float64 `json:"flow_m3s,omitempty"`
+	FlowHow string   `json:"flow_how,omitempty"`
+	// Ice je ledena pojava upisana uz zadnje očitanje letve, riječima (npr.
+	// „ledohod, 30 % površine”)
+	Ice       string    `json:"ice,omitempty"`
 	At        time.Time `json:"at"`
 	AgeHours  float64   `json:"age_hours"`
 	Stale     bool      `json:"stale"`
@@ -549,7 +553,7 @@ func (iz IzvoriOcitanja) getLatestReadings(ctx context.Context, _ Korisnik, ulaz
 func zadnjeJa(l letvaUzSazetak, sad time.Time) ZadnjeJa {
 	rd := *l.g.Latest
 	sati, kasni, upitno := starostOcitanja(rd.MeasuredAt, sad)
-	z := ZadnjeJa{LetvaKratko: letvaKratko(l.st), LevelCm: rd.LevelCm, At: rd.LocalTime(),
+	z := ZadnjeJa{LetvaKratko: letvaKratko(l.st), LevelCm: rd.LevelCm, Ice: rd.OpisLeda(), At: rd.LocalTime(),
 		AgeHours: sati, Stale: kasni, TimeNote: upitno, Source: vrstaIzvora(rd),
 		Origin: rd.OriginLabel(), Quality: models.QualityLabel(rd.Quality), ChangeCm: l.g.Trend(), Threshold: dosegnutiPrag(l.g.Phase)}
 	if rd.LevelCm == nil && rd.FlowM3s != nil {

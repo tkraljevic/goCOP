@@ -93,8 +93,8 @@ func TestSpremanjePostavkiKarteNeNosiKartu(t *testing.T) {
 	karta := models.VektorskaKarta{Naziv: " Baranja ", Otisak: strings.Repeat("ab", 32), Bajtova: 150,
 		Obuhvat: [4]float64{18.3, 45.5, 18.95, 45.95}, NajviseZ: 15, Dio: 100, Dijelovi: []string{strings.Repeat("cd", 32), strings.Repeat("ef", 32)}}
 
-	if o.akti.KartaBezInterneta(ctx) != nil {
-		t.Fatal("karta bez zapisa")
+	if k, err := o.akti.KartaBezInterneta(ctx); err != nil || k != nil {
+		t.Fatalf("karta bez zapisa: %+v, %v", k, err)
 	}
 	for _, perms := range []*models.UserPermissions{nil, upravaSektoraP} {
 		if err := o.akti.SpremiKartuBezInterneta(ctx, perms, &karta); !errors.Is(err, service.ErrUnauthorized) {
@@ -123,8 +123,8 @@ func TestSpremanjePostavkiKarteNeNosiKartu(t *testing.T) {
 	if err := o.akti.SpremiKartuBezInterneta(ctx, upravaOrganizacije, &karta); err != nil || verzijaOpisa() != 1 {
 		t.Fatalf("ista karta: %d verzija opisa, %v", verzijaOpisa(), err)
 	}
-	if k := o.akti.KartaBezInterneta(ctx); k == nil || k.Naziv != "Baranja" || len(k.Dijelovi) != 2 {
-		t.Fatalf("spremljena karta: %+v", k)
+	if k, err := o.akti.KartaBezInterneta(ctx); err != nil || k == nil || k.Naziv != "Baranja" || len(k.Dijelovi) != 2 {
+		t.Fatalf("spremljena karta: %+v, %v", k, err)
 	}
 	if k := models.VektorskaKartaPrograma(); k == nil || k.Naziv != "Baranja" {
 		t.Fatalf("karta ne vrijedi odmah: %+v", k)
@@ -142,8 +142,8 @@ func TestSpremanjePostavkiKarteNeNosiKartu(t *testing.T) {
 		if v := zapis(repository.PostavkaKarta); strings.Contains(v, "vektorska") || strings.Contains(v, karta.Otisak) {
 			t.Errorf("%s: zapis postavki karata nosi kartu: %s", opis, v)
 		}
-		if o.akti.KartaBezInterneta(ctx) == nil || models.VektorskaKartaPrograma() == nil || models.PostavkeKartePrograma().Vektorska == nil {
-			t.Errorf("%s: spremanje postavki karata maknulo je kartu", opis)
+		if k, err := o.akti.KartaBezInterneta(ctx); err != nil || k == nil || models.VektorskaKartaPrograma() == nil || models.PostavkeKartePrograma().Vektorska == nil {
+			t.Errorf("%s: spremanje postavki karata maknulo je kartu (%v)", opis, err)
 		}
 	}
 	var uKnjizi, sKartom int
@@ -155,8 +155,8 @@ func TestSpremanjePostavkiKarteNeNosiKartu(t *testing.T) {
 	if err := o.akti.SpremiKartuBezInterneta(ctx, upravaOrganizacije, nil); err != nil {
 		t.Fatal(err)
 	}
-	if v := zapis(repository.PostavkaKartaBezInterneta); v != "" || o.akti.KartaBezInterneta(ctx) != nil || models.VektorskaKartaPrograma() != nil {
-		t.Errorf("maknuta karta: %q", v)
+	if k, err := o.akti.KartaBezInterneta(ctx); err != nil || zapis(repository.PostavkaKartaBezInterneta) != "" || k != nil || models.VektorskaKartaPrograma() != nil {
+		t.Errorf("maknuta karta: %+v, %v", k, err)
 	}
 	if err := o.akti.SpremiKartuBezInterneta(ctx, upravaOrganizacije, nil); err != nil || verzijaOpisa() != 2 {
 		t.Errorf("ponovno micanje: %d verzija opisa, %v", verzijaOpisa(), err)
@@ -190,7 +190,71 @@ func TestSpremanjePostavkiKarteNeNosiKartu(t *testing.T) {
 	if models.VektorskaKartaPrograma() == nil {
 		t.Error("neuspjelo micanje maknulo je kartu programa")
 	}
-	if o.akti.KartaBezInterneta(ctx) != nil {
-		t.Error("karta bez baze postavki")
+	if k, err := o.akti.KartaBezInterneta(ctx); err == nil || k != nil {
+		t.Errorf("karta bez baze postavki mora vratiti grešku: %+v, %v", k, err)
+	}
+}
+
+func TestProcitajPostavkeKarteITemuJavljaGreskuCitanja(t *testing.T) {
+	o := novaOkolinaAkta(t)
+	ctx := context.Background()
+	prijeP, prijeT := models.PostavkeKartePrograma(), models.TemaPrograma()
+	t.Cleanup(func() { models.SetPostavkeKarte(prijeP); models.SetTema(prijeT) })
+
+	provjeriPraznePostavke(t, o.akti, ctx)
+	provjeriSpremljenePostavke(t, o.akti, ctx)
+	for _, kljuc := range []string{repository.PostavkaKarta, repository.PostavkaTema} {
+		if _, err := o.baza.Exec(`UPDATE postavke SET vrijednost = '{neispravno' WHERE id = ?`, kljuc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	provjeriZadanoUzGresku(t, o.akti, ctx)
+	pokvariTablicu(t, o, "postavke")
+	provjeriZadanoUzGresku(t, o.akti, ctx)
+}
+
+func provjeriPraznePostavke(t *testing.T, akti *service.AktService, ctx context.Context) {
+	t.Helper()
+	if p, err := akti.ProcitajPostavkeKarte(ctx); err != nil || len(p.Podloge) != 1 || p.Podloge[0] != models.SatelitEsri {
+		t.Fatalf("prazne postavke karata: %+v, %v", p, err)
+	}
+	if tm, err := akti.ProcitajTemu(ctx); err != nil || !tm.Prazna() {
+		t.Fatalf("prazna tema: %+v, %v", tm, err)
+	}
+}
+
+func provjeriSpremljenePostavke(t *testing.T, akti *service.AktService, ctx context.Context) {
+	t.Helper()
+	nove := models.PostavkeKarte{
+		Podloge: []models.PodlogaKarte{{Naziv: "Topo", Vrsta: models.PodlogaXYZ, URL: "https://t.example/{z}/{x}/{y}.png"}},
+	}
+	tema := models.Tema{Svijetla: models.BojeTeme{Glavna: "#0b3d2e"}}
+	if err := akti.SpremiPostavkeKarte(ctx, upravaOrganizacije, &nove); err != nil {
+		t.Fatal(err)
+	}
+	if err := akti.SpremiTemu(ctx, upravaOrganizacije, tema); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := akti.ProcitajPostavkeKarte(ctx); err != nil || len(p.Podloge) != 1 || p.Podloge[0].Naziv != "Topo" {
+		t.Fatalf("spremljene postavke karata: %+v, %v", p, err)
+	}
+	if tm, err := akti.ProcitajTemu(ctx); err != nil || tm != tema {
+		t.Fatalf("spremljena tema: %+v, %v", tm, err)
+	}
+}
+
+func provjeriZadanoUzGresku(t *testing.T, akti *service.AktService, ctx context.Context) {
+	t.Helper()
+	if p, err := akti.ProcitajPostavkeKarte(ctx); err == nil || len(p.Podloge) != 1 || p.Podloge[0] != models.SatelitEsri {
+		t.Errorf("ProcitajPostavkeKarte: %+v, %v", p, err)
+	}
+	if p := akti.PostavkeKarte(ctx); len(p.Podloge) != 1 || p.Podloge[0] != models.SatelitEsri {
+		t.Errorf("PostavkeKarte bez čitanja: %+v", p)
+	}
+	if tm, err := akti.ProcitajTemu(ctx); err == nil || !tm.Prazna() {
+		t.Errorf("ProcitajTemu: %+v, %v", tm, err)
+	}
+	if tm := akti.Tema(ctx); !tm.Prazna() {
+		t.Errorf("Tema bez čitanja: %+v", tm)
 	}
 }

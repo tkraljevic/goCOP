@@ -90,3 +90,24 @@ func TestPamcenjeKnjige(t *testing.T) {
 		t.Error("pamćenje bez konteksta s pamćenjem")
 	}
 }
+
+// Kad čitanje tablice dionica iz baze ne uspije, dionicePodrucjaZa i
+// dioniceVeze vraćaju prazno bez širenja ovlasti.
+func TestDionicePodrucjaIVezeGreskaBaze(t *testing.T) {
+	k := novaKnjigaProba(t)
+	vs := k.o.vs
+	if _, err := k.o.baza.Exec(`ALTER TABLE sections RENAME TO sections_nema`); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if got := vs.dionicePodrucjaZa(ctx, k.p1); got != nil {
+		t.Errorf("dionicePodrucjaZa uz grešku baze: %v, želim nil", got)
+	}
+	if got := vs.dioniceUpisa(ctx, "P.1.1", k.p1); len(got) != 1 || got[0] != "P.1.1" {
+		t.Errorf("dioniceUpisa bez čitljivog registra: %v", got)
+	}
+	duznostBezDionica := models.Duty{Role: models.RoleSectionLeader, SectorID: &k.sektor, AreaID: &k.p1, IsActive: true}
+	if got := vs.dioniceVeze(ctx, duznostBezDionica, k.ana.Duties, k.p1); got != nil {
+		t.Errorf("dioniceVeze uz grešku baze: %v, želim nil", got)
+	}
+}

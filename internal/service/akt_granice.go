@@ -154,7 +154,7 @@ func (s *AktService) dnevnikGranice(ctx context.Context, a *models.Akt, aktivni 
 	if s.pocetak == nil || aktivni == nil {
 		return aktivni
 	}
-	if j := s.pocetak(ctx, a.Sektor); j != nil {
+	if j, err := s.pocetak(ctx, a.Sektor); err == nil && j != nil {
 		return j
 	}
 	return aktivni

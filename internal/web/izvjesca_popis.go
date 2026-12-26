@@ -62,22 +62,68 @@ func prvoSektor(r RedakIzvjesca) int {
 	return 1
 }
 
-// cipoviVrsteIzvjesca su Sva, Dionice i Sektor s brojem redaka; mijenjaju
-// samo parametar vrsta, ostali izbor ostaje.
+// cipoviVrsteIzvjesca su Sva, Dionice i Sektor s brojem redaka (negativan broj
+// izostavlja zbroj kad se ta vrsta nije dala pročitati); mijenjaju samo
+// parametar vrsta, ostali izbor ostaje.
 func cipoviVrsteIzvjesca(osnova url.Values, izabrana string, dionica, sektor int) []CipPopisa {
 	out := make([]CipPopisa, 0, 3)
 	for _, v := range []struct {
 		naziv, vrsta string
 		broj         int
-	}{{"Sva", "", dionica + sektor}, {"Dionice", vrstaIzvjescaDionice, dionica}, {"Sektor", vrstaIzvjescaSektor, sektor}} {
+	}{{"Sva", "", brojSvihVrsta(dionica, sektor)}, {"Dionice", vrstaIzvjescaDionice, dionica}, {"Sektor", vrstaIzvjescaSektor, sektor}} {
 		izbor := maps.Clone(osnova)
 		izbor.Del("vrsta")
 		if v.vrsta != "" {
 			izbor.Set("vrsta", v.vrsta)
 		}
-		out = append(out, CipPopisa{Naziv: v.naziv + " (" + strconv.Itoa(v.broj) + ")", URL: adresaSIzborom("/izvjesca", izbor), Odabran: v.vrsta == izabrana})
+		out = append(out, CipPopisa{Naziv: nazivCipaVrste(v.naziv, v.broj), URL: adresaSIzborom("/izvjesca", izbor), Odabran: v.vrsta == izabrana})
 	}
 	return out
+}
+
+func brojSvihVrsta(dionica, sektor int) int {
+	if dionica < 0 || sektor < 0 {
+		return -1
+	}
+	return dionica + sektor
+}
+
+func nazivCipaVrste(naziv string, broj int) string {
+	if broj < 0 {
+		return naziv
+	}
+	return naziv + " (" + strconv.Itoa(broj) + ")"
+}
+
+func cipoviVrstePopisa(q url.Values, data *IzvjescaPageData, dionica, sektor int) []CipPopisa {
+	if data.IzvjescaNisuProcitana {
+		dionica = -1
+	}
+	if data.SektorskaNisuProcitana {
+		sektor = -1
+	}
+	return cipoviVrsteIzvjesca(zadrziParametre(q, "sektor", "dan", "dionica"), data.Vrsta, dionica, sektor)
+}
+
+func karteSektoraPopisa(dan string, data *IzvjescaPageData) []KartaSektora {
+	if data.SektorskaNisuProcitana {
+		return nil
+	}
+	return karteSektora(dan, data.Sektor, data.Sektori, data.Sektorska)
+}
+
+func porukaNeprocitanogPopisa(data *IzvjescaPageData) string {
+	var fali []string
+	if data.IzvjescaNisuProcitana && data.Vrsta != vrstaIzvjescaSektor {
+		fali = append(fali, "izvješća dionica")
+	}
+	if data.SektorskaNisuProcitana && data.Vrsta != vrstaIzvjescaDionice && data.Sifra == "" {
+		fali = append(fali, "izvješća sektora")
+	}
+	if len(fali) == 0 {
+		return ""
+	}
+	return "Trenutačno se ne daju pročitati: " + nabrojiNeprocitano(fali) + ". Pokušaj ponovno."
 }
 
 // karteSektora su izvješća sektora za jedan dan: za izabrani sektor, inače

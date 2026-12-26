@@ -46,7 +46,7 @@ func TestUsporedbaSaSrpskomPrognozom(t *testing.T) {
 	var naslovi, odlomci []string
 	naslov := func(s string) { naslovi = append(naslovi, s); l.Dodaj(xlsxw.T(s, xlsxw.Podnaslov)) }
 	odlomak := func(s string, stil int) { odlomci = append(odlomci, s); l.Dodaj(xlsxw.T(s, stil)) }
-	dodajUsporedbu(l, naslov, odlomak, "RS", "Usporedba sa srpskom prognozom (hidmet.gov.rs)", "RS je srpska prognoza.", rs, zadnjiTude(rs, 5))
+	dodajUsporedbu(l, naslov, odlomak, "RS", "Usporedba sa srpskom prognozom (hidmet.gov.rs)", "RS je srpska prognoza.", rs, zadnjiTude(rs, 5), 0)
 	txt := tekstKnjige(t, k)
 	for _, want := range []string{">Gornje Selo<", "Za 3 dana (27. 9.)", "Za 4 dana (28. 9.)", ">202<", ">199<", ">203<", ">215<", ">RS<", ">razlika<"} {
 		if !strings.Contains(txt, want) {
@@ -61,8 +61,8 @@ func TestUsporedbaSaSrpskomPrognozom(t *testing.T) {
 	prazna := &xlsxw.Knjiga{}
 	l = prazna.NoviList("Sažetak")
 	naslovi = nil
-	dodajUsporedbu(l, naslov, odlomak, "RS", "x", "y", rs[1:], zadnjiTude(rs[1:], 5))
-	dodajUsporedbu(l, naslov, odlomak, "RS", "x", "y", rs, 1)
+	dodajUsporedbu(l, naslov, odlomak, "RS", "x", "y", rs[1:], zadnjiTude(rs[1:], 5), 0)
+	dodajUsporedbu(l, naslov, odlomak, "RS", "x", "y", rs, 1, 0)
 	if len(naslovi) != 0 {
 		t.Errorf("tablica bez ijedne srpske vrijednosti: %v", naslovi)
 	}
