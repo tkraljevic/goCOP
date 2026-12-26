@@ -24,6 +24,9 @@ više ne uzimaju njegov broj kao da je dobar.
   upisuje sam. U izvješću i dnevniku umjesto njega je crtica s razlogom, a nacrt
   akta ima napomenu da vodostaj provjeriš prije ovjere. Ručno očitanje vrijedi i
   usred kvara, a u istoj minuti ide ispred uređaja.
+- **Ručno ide ispred uređaja.** Kad ručno očitanje i uređaj imaju isto vrijeme, a
+  ne slažu se, svugdje vrijedi ručno: na Naslovnoj, u Očitanjima, na karti, u aktu
+  i u odgovoru Letvice. Prije je vrijedilo ono koje je kasnije upisano.
 - **Upis bez vodostaja.** Kad upišeš samo temperaturu vode ili led, letva u
   obrani više ne ostane bez stadija.
 - **Ispravljen vodostaj ostaje.** Kad preuzetom očitanju promijeniš vodostaj,
