@@ -1355,7 +1355,7 @@ func (h *ReadingsHandler) protokLetve(ctx context.Context, g models.GaugeSummary
 		return ProtokLetve{}
 	}
 	if g.Latest.FlowM3s != nil {
-		return ProtokLetve{Q: brojProtoka(*g.Latest.FlowM3s), Izmjeren: true}
+		return ProtokLetve{Q: brojProtoka(*g.Latest.FlowM3s), Izmjeren: protokJeIzmjeren(*g.Latest)}
 	}
 	a := h.arh()
 	if a == nil || g.Latest.LevelCm == nil {
@@ -1830,11 +1830,16 @@ type PoljeAgregata struct {
 	Sati *int
 }
 
+var kratkiOpisProtoka = map[string]string{
+	models.FlowMethodKrivulja: "iz krivulje",
+	models.FlowMethodProcjena: "procjena",
+}
+
 // kratkoPodrijetlo je odakle je protok očitanja, kratko za natpis na slici
-// korita: protok iz krivulje nije izmjeren
+// korita: protok iz krivulje i procjena nisu izmjereni
 func kratkoPodrijetlo(metoda string) string {
-	if metoda == models.FlowMethodKrivulja {
-		return "iz krivulje"
+	if s, ok := kratkiOpisProtoka[metoda]; ok {
+		return s
 	}
 	return "izmjereno"
 }

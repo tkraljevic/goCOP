@@ -124,6 +124,26 @@ func izvanStadijaURetku(rd *models.Reading, sad time.Time) (znacka, kad string) 
 	return znacka, fmt.Sprintf("%s · %d cm", kadOcitano(rd.MeasuredAt, sad), *rd.LevelCm)
 }
 
+// protokJeIzmjeren javlja je li protok očitanja stvarno mjerenje: protok iz
+// naše ili tuđe krivulje, procjena ili uz neispravljeni uređaj nisu mjerenja.
+func protokJeIzmjeren(rd models.Reading) bool {
+	if models.ProtokIzNaseKrivulje(rd.FlowMethod, rd.FlowNote) {
+		return false
+	}
+	if strings.HasSuffix(rd.FlowNote, models.BiljeskaNeispravljenogUredjaja) {
+		return false
+	}
+	return rd.FlowMethod != models.FlowMethodKrivulja && rd.FlowMethod != models.FlowMethodProcjena
+}
+
+func protokOpisRetka(l models.Reading, protok ProtokLetve) string {
+	q := protok.Q + " m³/s"
+	if !protok.Izmjeren || !protokJeIzmjeren(l) {
+		return "≈ " + q
+	}
+	return q
+}
+
 // opisOcitanja: kako je očitano i tko, uz nizvodnu stranu, protok,
 // temperaturu i kišu kad ih ima
 func opisOcitanja(l models.Reading, protok ProtokLetve) string {
@@ -135,11 +155,7 @@ func opisOcitanja(l models.Reading, protok ProtokLetve) string {
 		dijelovi = append(dijelovi, fmt.Sprintf("nizvodno %d cm", *l.Level2Cm))
 	}
 	if protok.Q != "" {
-		q := protok.Q + " m³/s"
-		if !protok.Izmjeren {
-			q = "≈ " + q
-		}
-		dijelovi = append(dijelovi, q)
+		dijelovi = append(dijelovi, protokOpisRetka(l, protok))
 	}
 	if l.TempC != nil {
 		dijelovi = append(dijelovi, brojHRf(*l.TempC, 1)+" °C")
