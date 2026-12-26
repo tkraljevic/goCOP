@@ -24,6 +24,27 @@
 </figure>
 {{end}}
 
+{{/* Animacija u Pomoći: ime, opis za čitač zaslona, širina, visina i natpis.
+     Učita se tek kad je osoba otvori i prikaže se jednom; zatvaranje je vrati
+     na početak (app.js, pripremiAnimacije). Kome su u sustavu animacije
+     isključene, dobije mirnu sliku istog imena s -mirna. */}}
+{{define "pomocAnimacija"}}
+<details class="pomoc-animacija" data-pomoc-animacija>
+  <summary>{{index . 4}}</summary>
+  <figure class="pomoc-slika">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="{{statika (printf "img/pomoc/%s-mirna-svijetla.webp" (index . 0))}}">
+      <img class="pomoc-slika-svijetla" src="{{statika (printf "img/pomoc/%s-svijetla.webp" (index . 0))}}" alt="{{index . 1}}" width="{{index . 2}}" height="{{index . 3}}" loading="lazy">
+    </picture>
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="{{statika (printf "img/pomoc/%s-mirna-tamna.webp" (index . 0))}}">
+      <img class="pomoc-slika-tamna" src="{{statika (printf "img/pomoc/%s-tamna.webp" (index . 0))}}" alt="{{index . 1}}" width="{{index . 2}}" height="{{index . 3}}" loading="lazy">
+    </picture>
+    <figcaption>Traje pola minute. Za ponovni prikaz zatvori i opet otvori.</figcaption>
+  </figure>
+</details>
+{{end}}
+
 {{define "content"}}
 {{/* Odluke (16. 11. 2026.), Pomoć 1, drugi korak: skripta pokazuje ulaz ili
      jedno poglavlje prema sidru u adresi (data-prikaz); bez skripte sve je
@@ -261,12 +282,16 @@
       <strong>puni zaslon</strong>. Gumb {{icon "karta-polozaj"}} pomakne kartu na
       <strong>tvoj položaj</strong>, ako to dopustiš u pregledniku. Plavi krug pokazuje koliko je
       položaj točan.</p>
-    <p>Kotačić miša ili pomak s dva prsta povećava i smanjuje kartu kao gumbi <strong>+</strong> i
+    <p>Kartu pomakneš tako da je povučeš mišem ili prstom.
+      Kotačić miša ili pomak s dva prsta povećava i smanjuje kartu kao gumbi <strong>+</strong> i
       <strong>−</strong>. Strelice je pomiču gore, dolje, lijevo i desno.
       Strelice, <strong>+</strong> i <strong>−</strong> stoje dolje desno, iznad gumba sa slojevima
       {{icon "layers"}}.
       Strelice su jedan kvadrat: pritisak uz njegov gornji, donji, lijevi ili desni rub pomiče kartu
       na tu stranu.</p>
+    {{template "pomocAnimacija" (list "karta-kretanje" "Animacija kretanja po karti u šest koraka: karta se povuče mišem, približi i udalji kotačićem, gumbima plus i minus i s dva prsta, otvori preko cijelog zaslona i vrati, pokaže izmišljen položaj plavim krugom, u ploči Slojevi isključi i opet uključi nasipe, a klik na letvu Osijek otvori prozorčić s poveznicom na stranicu." "480" "606" "Pogledaj kako se kreće po karti")}}
+    <p>Kako se uključuju slojevi i što pokaže klik na letvu ili objekt piše pod
+      <a href="#karta-ploca">Ploča Slojevi</a>.</p>
     <p><strong>Niska karta.</strong> Na niskoj karti u stranici nema strelica, a na najnižoj ni gumba
       za položaj. Puni zaslon ih vraća.</p>
     <p><strong>Položaj</strong> služi samo za orijentaciju: ne sprema se i ne šalje programu. Na

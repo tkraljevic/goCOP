@@ -1560,7 +1560,22 @@ function renderMarkdown(md) {
     }
   }
 
-  function pripremi() { pripremiPomoc(); pripremiPodnaslove(); pripremiPoglavlja(); pripremiNovuSkupinu(); }
+  // Animacija u Pomoći prikaže se jednom i stane na zadnjem kadru. Kad se
+  // zatvori, slika se isprazni i vrati, pa sljedeće otvaranje kreće od početka.
+  function pripremiAnimacije() {
+    document.querySelectorAll('[data-pomoc-animacija]').forEach(function (d) {
+      d.addEventListener('toggle', function () {
+        if (d.open) { return; }
+        d.querySelectorAll('img').forEach(function (slika) {
+          var adresa = slika.getAttribute('src');
+          slika.setAttribute('src', '');
+          slika.setAttribute('src', adresa);
+        });
+      });
+    });
+  }
+
+  function pripremi() { pripremiPomoc(); pripremiPodnaslove(); pripremiPoglavlja(); pripremiNovuSkupinu(); pripremiAnimacije(); }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', pripremi);
   } else {
