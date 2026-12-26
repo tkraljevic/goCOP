@@ -73,23 +73,22 @@ type LetvaTelemetrije struct {
 
 // TelemetrijaPageData je ono što stranica prikazuje.
 type TelemetrijaPageData struct {
-	CurrentUser      *models.User
-	Permissions      *models.UserPermissions
-	ActiveNav        string
-	Adresa           string
-	Korisnik         string
-	Upisano          time.Time
-	HVGreska         bool // račun za HydroView se nije dao pročitati
-	Letve            []LetvaTelemetrije
-	LetveGreska      bool   // popis letava se nije dao pročitati
-	LetveRacunGreska bool   // račun neke letve se nije dao pročitati
-	MLetva           string // adresa sustava
-	MLetvaKorisnik   string
-	MLetvaUpisano    time.Time
-	MLetvaGreska     bool // račun za mobilnu stranicu se nije dao pročitati
-	Preuzima         bool // čvor preuzima vodostaje s izvora (uloga čvora)
-	SuccessMessage   string
-	ErrorMessage     string
+	CurrentUser    *models.User
+	Permissions    *models.UserPermissions
+	ActiveNav      string
+	Adresa         string
+	Korisnik       string
+	Upisano        time.Time
+	HVGreska       bool // račun za HydroView se nije dao pročitati
+	Letve          []LetvaTelemetrije
+	LetveGreska    bool   // popis letava se nije dao pročitati
+	MLetva         string // adresa sustava
+	MLetvaKorisnik string
+	MLetvaUpisano  time.Time
+	MLetvaGreska   bool // račun za mobilnu stranicu se nije dao pročitati
+	Preuzima       bool // čvor preuzima vodostaje s izvora (uloga čvora)
+	SuccessMessage string
+	ErrorMessage   string
 	ViewAsBanner
 }
 

@@ -63,7 +63,6 @@ type MaintenancePageData struct {
 	CanEdit             bool
 	LokacijeNeprocitane bool                 // popis lokacija nije se dao pročitati
 	StavkeNeprocitane   bool                 // popis stavki radova nije se dao pročitati
-	RegistarNeprocitan  bool                 // popis voda ili nasipa registra nije se dao pročitati
 	Candidates          []models.Watercourse // za vezivanje lokacija: sve vode registra
 	Embankments         []models.Structure   // nasipi područja
 	Kinds               []string
@@ -225,14 +224,12 @@ func (h *MaintenanceHandler) ucitajRegistarOdrzavanja(ctx context.Context, areaI
 		data.Candidates = v
 	} else {
 		log.Printf("održavanje: registar vodotoka: %v", err)
-		data.RegistarNeprocitan = true
 		nedostaje = append(nedostaje, "registar vodotoka")
 	}
 	if n, err := h.structures.ListMaticne(ctx, "", areaID, models.StructureKindEmbankment, ""); err == nil {
 		data.Embankments = n
 	} else {
 		log.Printf("održavanje: popis nasipa područja %d: %v", areaID, err)
-		data.RegistarNeprocitan = true
 		nedostaje = append(nedostaje, "popis nasipa")
 	}
 	return nedostaje

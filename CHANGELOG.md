@@ -56,6 +56,12 @@ pročitati.
 - **Pohrana i opcije.** Prazan ili neispravan rok čuvanja fotografija se odbija;
   prije je bez upozorenja postao 180 dana. Kad se opće postavke ne daju
   pročitati, ništa se ne sprema.
+- **Kad se podaci ne daju pročitati.** Traka stanja obrane na Naslovnoj to
+  sad napiše, a prije je mogla pokazati preventivnu obranu i usred obrane.
+  Isto vrijedi za Telemetriju, Povezanost objekata, Pretplate, Održavanje i
+  Bazu: stranica kaže što nedostaje i ne nudi obrasce za taj dio.
+- **Poveznice.** Naslovna, Događanja, kartica objekta, unos očitanja, Pretplate
+  i Pomoć ne nude poveznice na stranice koje osoba ne smije otvoriti.
 - **Uvoz SEBA i ARSO.** Datoteka bez temperature uveze vodostaj i napiše da je
   temperatura preskočena; prije je zamijenila vodostaj pa javila grešku. Kad
   uvoz ne može proći, ništa se ne mijenja.

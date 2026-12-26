@@ -1552,10 +1552,8 @@ func absF(v float64) float64 {
 
 // obranaSektora: koliko je dionica sektora sada u obrani i najviši stadij
 // koji vrijedi — iz ovjerenih akata, a za dionice bez akata iz zatečenih
-// epizoda
-// obranaSektora broji dionice sektora u obrani i najviši stadij iz akata i
-// zatečenih epizoda. Kad se neki izvor ne da pročitati, u nedostaje vraća
-// koji dio nedostaje, a u dnevnik upiše grešku.
+// epizoda. Izvori koji se ne daju pročitati vraćaju se imenom, da traka ne
+// pokaže preventivnu obranu kad se zapravo ne zna.
 func (s *ZidService) obranaSektora(ctx context.Context, sektor string) (int, models.DefensePhase, []string) {
 	stanja, okAkti := s.procitajStanjaAkata(ctx, sektor)
 	okEpizode := s.dodajEpizodeSektora(ctx, sektor, stanja)
