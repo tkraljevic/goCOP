@@ -2493,6 +2493,9 @@ textarea {
 }
 .pomoc-tekst ul, .pomoc-tekst ol { margin: 0 0 0.75rem; padding-left: 1.2rem; }
 .pomoc-tekst li { margin-bottom: 0.4rem; }
+/* gumb i naziv polja iz obrasca, prikazani u tekstu kako izgledaju u programu */
+.btn.pomoc-gumb { min-height: 0; padding: 4px var(--space-12); pointer-events: none; vertical-align: middle; }
+.pomoc-polje { text-transform: uppercase; font-size: 0.9em; letter-spacing: 0.03em; }
 .pomoc-pojmovi dt { font-weight: 700; color: var(--text-strong); margin-top: 0.6rem; }
 .pomoc-pojmovi dd { margin: 0.1rem 0 0; color: var(--text-secondary); }
 .pomoc-licence {

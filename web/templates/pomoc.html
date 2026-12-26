@@ -1457,18 +1457,19 @@
     <h3 id="ocitanja-popis">Upis i popis očitanja</h3>
     <p>Vodostaj letve upisuje se ovim redom:</p>
     <ol>
-      <li>Otvori letvu.</li>
-      <li>Pritisni <em>Upiši očitanje</em>.</li>
+      <li>{{icon "ruler"}} Otvori letvu.</li>
+      <li>Pritisni <span class="btn btn-primary btn-sm pomoc-gumb">{{icon "plus"}} Upiši očitanje</span></li>
       <li>Upiši vodostaj u centimetrima.</li>
-      <li>Pritisni <em>Spremi očitanje</em>.</li>
+      <li>Pritisni <span class="btn btn-primary btn-sm pomoc-gumb">Spremi očitanje</span></li>
     </ol>
     <p>Na telefonu se očitanje upisuje velikim poljem za broj, da se na terenu ne pogađa sitna
       tipka. Brojčana tipkovnica na mobitelu nema minus, pa predznak mijenja gumb
       <strong>±</strong> uz polje.</p>
     {{template "pomocSlika" (list "ocitanja-upis" "Upis vodostaja na mobitelu za letvu Donji Miholjac: ispod naslova je zadnje očitanje, otvorena je kartica Vodostaj, a u veliko polje upisano je 145 cm, uz gumb ± za minus." "359")}}
-    <p>Vrijeme je zadano sad. Promijeni ga samo kad upisuješ naknadno. Temperatura vode, protok,
-      led i kiša upisuju se u istom obrascu (<a href="#ocitanja-uz-vodostaj">Temperatura, protok,
-      led i kiša</a>).</p>
+    <p>Zadano vrijeme očitanja namješteno je na trenutno vrijeme. Promijeni ga ako upisuješ vodostaj
+      za prošlo vrijeme, tj. retroaktivno. Temperatura vode, protok, led i kiša upisuju se u istom
+      obrascu za isto vrijeme (<a href="#ocitanja-uz-vodostaj">Temperatura, protok, led i
+      kiša</a>).</p>
     <p><strong>Bez signala</strong> se očitanje ne može spremiti, jer program radi samo dok mobitel
       ima vezu. Tada ovako:</p>
     <ol>
@@ -1483,7 +1484,7 @@
 
     <h4 id="ocitanja-polja">Ostala polja obrasca očitanja</h4>
     <p>Uz vodostaj i vrijeme, obrazac kojim se upisuje očitanje letve ima još nekoliko polja. Polje
-      <strong>Što ovo očitanje jest</strong> ima zadano <em>obična napomena</em>. Drugo odaberi kad
+      <strong class="pomoc-polje">Što ovo očitanje jest</strong> ima zadano <em>obična napomena</em>. Drugo odaberi kad
       vrijednost nije obično očitanje:</p>
     <ul>
       <li><em>očitan maksimum</em> ili <em>očitan minimum</em> kad je viđen vrh ili dno vala,</li>
@@ -1510,26 +1511,25 @@
     <p>Kad u napomenu upišeš npr. „maksimum” ili „minimum”, program sam predloži vrstu.</p>
     <p>Uz to obrazac ima još ova polja:</p>
     <ul>
-      <li><strong>Napomena uz vodostaj</strong> — slobodan tekst, npr. „letva oštećena, procjena”.</li>
-      <li><strong>Vrijeme očitanja</strong> — ako ga ne diraš, vrijedi trenutak kad pritisneš
+      <li><strong class="pomoc-polje">Napomena uz vodostaj</strong> — slobodan tekst, npr. „letva oštećena, procjena”.</li>
+      <li><strong class="pomoc-polje">Vrijeme očitanja</strong> — ako ga ne diraš, vrijedi trenutak kad pritisneš
         <em>Spremi očitanje</em>.</li>
-      <li><strong>Način</strong> — <em>ručno</em> kad je letvu očitao mjeritelj ili vodočuvar, ti ili onaj tko ti je vrijednost
+      <li><strong class="pomoc-polje">Način</strong> — <em>ručno</em> kad je letvu očitao mjeritelj ili vodočuvar, ti ili onaj tko ti je vrijednost
         javio, <em>automatski</em> kad prepisuješ vrijednost mjernog uređaja. Samo ručno očitanje
         služi za <a href="#ocitanja-rucno">ispravak mjernog uređaja</a>.</li>
-      <li><strong>Očitao</strong> — tko je letvu očitao. Prazno znači ti. Ime upiši kad upisuješ
-        tuđe očitanje, npr. vodočuvara koji ti ga je javio telefonom.</li>
+      <li><strong class="pomoc-polje">Očitao</strong> — tko je letvu očitao. Prazno znači ti. Ime i
+        prezime upiši kad upisuješ tuđe očitanje, npr. vodočuvara koji ti ga je javio telefonom ili
+        porukom.</li>
     </ul>
     <p><strong>Na terenu nema polja Način.</strong> Vodočuvar, strojar i ostali na terenu polje
       <em>Način</em> ne vide. Njihovo očitanje je uvijek ručno.</p>
 
     <h4 id="ocitanja-tko-upisuje">Tko upisuje, ispravlja i briše očitanje</h4>
-    <p>Očitanje na letvu upisuje svatko s dužnošću u sektoru koji letvu prati, i Dežurni operater
+    <p>Očitanje na letvu upisuje svatko s dužnošću u sektoru koji prati letvu, i Dežurni operater
       u COP-u. Gost i Preglednik ne upisuju.</p>
     <p>Sektor letve dolazi preko njezinih dionica. Stranoj letvi sektor se upisuje u obrascu letve
-      (<a href="#stations">Letve</a>). Letvu bez ijednog sektora upisuje svatko tko igdje upisuje,
-      dok joj se sektor ne upiše.</p>
-    <p>Svoje očitanje ispravljaš dok imaš dužnost u sektoru letve, a kad je izgubiš, još 72 sata
-      od upisa.</p>
+      (<a href="#stations">Letve</a>). Za letvu bez odabranog sektora vodostaj može upisati, i
+      svoj upis ispraviti, bilo tko osim Gosta i Preglednika, dok joj se ne upiše sektor.</p>
     <p>Brisati, i ispravljati tuđe, smije samo onaj tko odgovara za letvu. To su dužnost na njezinoj
       dionici, uprava njezina branjenog područja ili sektora i razina 1. Za letvu bez dionica
       odgovara uprava sektora koji je prati. Obrisano očitanje ostaje u povijesti zapisa.</p>
@@ -1604,7 +1604,7 @@
     <p><strong>Ispravak prenesenog vodostaja.</strong> Takvo očitanje letve ispravlja se i briše
       samo na objektu.</p>
     <p><strong>Vrsta uz vodostaj objekta.</strong> Obrazac objekta zasad ima jedno polje
-      <em>Što ovo očitanje jest</em> za oba vodostaja. Procjena, voda preko letve, letva na suhom i
+      <strong class="pomoc-polje">Što ovo očitanje jest</strong> za oba vodostaja. Procjena, voda preko letve, letva na suhom i
       nepouzdano očitanje zato vrijede za obje letve. Maksimum, minimum i događaj ostaju samo na
       objektu, a na letvama je vodostaj obično očitanje.</p>
 
