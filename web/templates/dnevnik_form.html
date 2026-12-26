@@ -17,6 +17,7 @@
 
 
 <form class="form-page naslovnica-obrazac" method="POST" action="{{if .IsEdit}}/dnevnici/{{.Journal.ID}}{{else}}/dnevnici{{end}}" data-zadrzi-upisano{{if not .IsEdit}} data-novi-zapis{{end}}>
+  {{if not .IsEdit}}<input type="hidden" name="oznaka_obrasca" value="{{.OznakaObrasca.Vrijednost}}" data-zadrzi{{with .OznakaObrasca.Potrosena}} data-potroseno="{{.}}"{{end}}>{{end}}
   <input type="hidden" name="area" value="{{.Journal.AreaID}}">
 
   <div class="form-row">

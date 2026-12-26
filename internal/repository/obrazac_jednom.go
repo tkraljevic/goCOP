@@ -2,7 +2,9 @@ package repository
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -140,6 +142,106 @@ func (r *VodocuvarRepository) SaveUpisJednom(ctx context.Context, l *models.Vodo
 	}
 	l.Upisi = append(l.Upisi, upis)
 	if err := r.upisiListStanja(ctx, tx, l); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// zapisPostojiIliObrisan javlja da zapis pod oznakom iz obrasca već postoji
+// na površini ili je obrisan u knjizi verzija, pa ga ponovno slanje ne smije
+// ni ponovno upisati ni vratiti.
+func zapisPostojiIliObrisan(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, error) {
+	ima, err := naPovrsini(ctx, tx, entitet, id)
+	if err != nil || ima {
+		return ima, err
+	}
+	return zapisObrisan(ctx, tx, entitet, id)
+}
+
+// SaveEntryJednom upisuje zapis kojem je oznaku dao obrazac, osim kad zapis s
+// tom oznakom već postoji ili je obrisan. Redni broj dodjeljuje se tek kod
+// stvarnog upisa.
+func (r *JournalRepository) SaveEntryJednom(ctx context.Context, e *models.JournalEntry) error {
+	now := time.Now().UTC()
+	if e.CreatedAt.IsZero() {
+		e.CreatedAt = now
+	}
+	e.UpdatedAt = now
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	ima, err := zapisPostojiIliObrisan(ctx, tx, EntityJournalEntries, e.ID)
+	if err != nil {
+		return err
+	}
+	if ima {
+		return ErrObrazacUpisan
+	}
+	if err := r.upisiUpisUTx(ctx, tx, e); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// SaveJournalJednom otvara novi dnevnik kojem je oznaku dao obrazac, osim kad
+// dnevnik s tom oznakom već postoji ili je obrisan.
+func (r *JournalRepository) SaveJournalJednom(ctx context.Context, j *models.Journal) error {
+	now := time.Now().UTC()
+	if j.CreatedAt.IsZero() {
+		j.CreatedAt = now
+	}
+	j.UpdatedAt = now
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	ima, err := zapisPostojiIliObrisan(ctx, tx, EntityJournals, j.ID)
+	if err != nil {
+		return err
+	}
+	if ima {
+		return ErrObrazacUpisan
+	}
+	if err := r.upisiDnevnikUTx(ctx, tx, j); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (r *JournalRepository) upisiDnevnikUTx(ctx context.Context, tx *sql.Tx, j *models.Journal) error {
+	if _, err := tx.ExecContext(ctx, journalUpsert, journalArgs(j)...); err != nil {
+		return fmt.Errorf("greška pri upisu dnevnika: %w", err)
+	}
+	channel := journalChannel(j)
+	if _, err := tx.ExecContext(ctx, `UPDATE journals SET channel = ? WHERE id = ?`, channel, j.ID); err != nil {
+		return err
+	}
+	_, err := r.rec.RecordIn(ctx, tx, channel, EntityJournals, j.ID, j)
+	return err
+}
+
+// SaveNacrtJednom upisuje novi nacrt akta kojem je oznaku dao obrazac, osim
+// kad akt s tom oznakom već postoji (nacrt ili ovjeren) ili je obrisan.
+func (r *AktiRepository) SaveNacrtJednom(ctx context.Context, a *models.Akt) error {
+	if a.Status != models.AktNacrt || a.Broj != 0 {
+		return fmt.Errorf("upis nacrta: akt %s nije nacrt", a.Oznaka())
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	ima, err := zapisPostojiIliObrisan(ctx, tx, EntityAkti, a.ID)
+	if err != nil {
+		return err
+	}
+	if ima {
+		return ErrObrazacUpisan
+	}
+	if err := r.upisiAkt(ctx, tx, a); err != nil {
 		return err
 	}
 	return tx.Commit()
