@@ -230,8 +230,11 @@ func Upisi(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (st
 
 // redUpisa pušta upise u stablo jedan za drugim. Dopuna pročita niz pa ga
 // zapiše cijelog; kad bi u isto vrijeme isti niz dopunjavala i svježa
-// arhiva i uvoz datoteke, jedan bi drugome obrisao što je dodao.
-var redUpisa sync.Mutex
+// arhiva i uvoz datoteke, jedan bi drugome obrisao što je dodao. I čitanje
+// niza čeka upis u tijeku: upis koji niz produži na novu godinu piše ga pod
+// novim imenom i staru datoteku miče, pa bi je čitanje usred toga tražilo, a
+// nje više nema.
+var redUpisa sync.RWMutex
 
 // upisi je Upisi bez reda; zove se dok pozivatelj drži redUpisa.
 func upisi(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (string, error) {
@@ -361,7 +364,7 @@ func Dopuni(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (s
 	}
 	redUpisa.Lock()
 	defer redUpisa.Unlock()
-	stare, err := PostojeciRedci(koren, sliv, letva, izvor, velicina, vrsta)
+	stare, err := postojeciRedci(koren, sliv, letva, izvor, velicina, vrsta)
 	if err != nil {
 		return "", fmt.Errorf("niz nije dopunjen, jer se zatečeni niz u stablu ne da pročitati do kraja: %w", err)
 	}
@@ -399,6 +402,14 @@ func spojiRetke(stari, novi []Redak, zona *time.Location) []Redak {
 // prepisala bez njih. Redak koji se ne da pročitati sad je greška, pa dopuna
 // odbije upis i datoteka ostane kakva je bila.
 func PostojeciRedci(koren, sliv, letva, izvor, velicina, vrsta string) ([]Redak, error) {
+	redUpisa.RLock()
+	defer redUpisa.RUnlock()
+	return postojeciRedci(koren, sliv, letva, izvor, velicina, vrsta)
+}
+
+// postojeciRedci je PostojeciRedci bez reda; zove se dok pozivatelj drži
+// redUpisa.
+func postojeciRedci(koren, sliv, letva, izvor, velicina, vrsta string) ([]Redak, error) {
 	mapa, err := MapaLetve(koren, sliv, letva)
 	if err != nil || ProvjeriDjelove(letva, izvor, velicina, vrsta) != nil {
 		// Niza nema ondje gdje mapa ne smije ni stajati ni pod imenom koje se

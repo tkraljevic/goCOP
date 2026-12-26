@@ -72,7 +72,8 @@ func MakniRetke(koren, sliv, letva, izvor, velicina, vrsta string, trenuci []tim
 
 // zamijeniRetke upiše niz kakav daje nove iz zatečenih redaka u stablu.
 // Niz koji ostane bez ijednog retka makne se iz stabla, a nepromijenjen se
-// ne prepisuje.
+// ne prepisuje. Od čitanja do upisa drži redUpisa, da dopuna istog niza u isto
+// vrijeme ne izgubi što je dodala; nove zato ne smije ni čitati ni pisati niz.
 func zamijeniRetke(koren, sliv, letva, izvor, velicina, vrsta string, nove func([]Redak) []Redak) error {
 	if err := ProvjeriDjelove(letva, izvor, velicina, vrsta); err != nil {
 		return err
@@ -81,14 +82,17 @@ func zamijeniRetke(koren, sliv, letva, izvor, velicina, vrsta string, nove func(
 	if err != nil {
 		return err
 	}
-	stare, err := PostojeciRedci(koren, sliv, letva, izvor, velicina, vrsta)
+	redUpisa.Lock()
+	defer redUpisa.Unlock()
+	stare, err := postojeciRedci(koren, sliv, letva, izvor, velicina, vrsta)
 	if err != nil {
 		return fmt.Errorf("niz nije prepisan, jer se zatečeni niz u stablu ne da pročitati do kraja: %w", err)
 	}
 	return upisiZamijenjene(koren, sliv, letva, izvor, velicina, vrsta, mapa, stare, nove(stare))
 }
 
-// upisiZamijenjene upiše nove retke niza umjesto zatečenih.
+// upisiZamijenjene upiše nove retke niza umjesto zatečenih; zove se dok
+// pozivatelj drži redUpisa.
 func upisiZamijenjene(koren, sliv, letva, izvor, velicina, vrsta, mapa string, stare, nove []Redak) error {
 	switch {
 	case istiRedci(stare, nove):
@@ -96,7 +100,7 @@ func upisiZamijenjene(koren, sliv, letva, izvor, velicina, vrsta, mapa string, s
 	case len(nove) == 0:
 		return makniDatotekeNiza(mapa, letva, izvor, velicina, vrsta)
 	}
-	_, err := Upisi(koren, sliv, letva, izvor, velicina, vrsta, nove)
+	_, err := upisi(koren, sliv, letva, izvor, velicina, vrsta, nove)
 	return err
 }
 
