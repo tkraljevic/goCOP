@@ -134,33 +134,35 @@
        razumnim zadanim vrijednostima: sad, dojava, cijeli sektor. Dan je
        skriven dok se ne traži drugi. Ctrl+Enter upisuje. */}}
   <h2 class="unos-naslov"><label for="z-text">Novi zapis</label></h2>
+  {{$p := .PredispunZapisa}}
   <div class="unos-red">
     <textarea id="z-text" name="text" class="form-control unos-tekst" rows="1" required autofocus
       placeholder="Što se dogodilo…" aria-label="Zapis"
-      onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){this.form.requestSubmit();}"></textarea>
+      onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){this.form.requestSubmit();}">{{if $p}}{{$p.Tekst}}{{end}}</textarea>
     <label class="unos-polje" title="Kad se dogodilo; kad je upisano vidi se samo">
-      <span>u</span><input type="time" id="z-time" name="time" class="form-control" value="{{.Sada}}">
+      <span>u</span><input type="time" id="z-time" name="time" class="form-control" value="{{if $p}}{{$p.Sat}}{{else}}{{.Sada}}{{end}}">
     </label>
     <label class="unos-polje">
       <select id="z-kind" name="kind" class="form-control" required title="Vrsta zapisa">
-        {{range .AllowedKinds}}<option value="{{.}}">{{entryKind .}}</option>{{end}}
+        {{range .AllowedKinds}}<option value="{{.}}"{{if and $p (eq . "OBAVIJEST")}} selected{{end}}>{{entryKind .}}</option>{{end}}
       </select>
     </label>
     <label class="unos-polje">
       <span>za</span>
+      {{$izabranoPodrucje := .Podrucje}}{{if $p}}{{$izabranoPodrucje = $p.AreaID}}{{end}}
       {{if or .UpisCijeliSektor (gt (len .PodrucjaUpisa) 1)}}
       <select id="z-podrucje" name="podrucje" class="form-control" title="Na koje se područje odnosi">
         {{if .UpisCijeliSektor}}<option value="">cijeli {{terml "sektor"}} {{.Journal.CentarSektor}}</option>{{end}}
-        {{range .PodrucjaUpisa}}<option value="{{.ID}}"{{if eq .ID $.Podrucje}} selected{{end}}>BP {{.ID}} {{.Name}}</option>{{end}}
+        {{range .PodrucjaUpisa}}<option value="{{.ID}}"{{if eq .ID $izabranoPodrucje}} selected{{end}}>BP {{.ID}} {{.Name}}</option>{{end}}
       </select>
       {{else}}{{range .PodrucjaUpisa}}<input type="hidden" name="podrucje" value="{{.ID}}"><span title="{{.Name}}">BP {{.ID}}</span>{{end}}{{end}}
     </label>
     <label class="unos-polje unos-javio">
-      <span>javio</span><input type="text" id="z-reported" name="reported_by" class="form-control" placeholder="tko je javio, ako nisi ti" autocomplete="off">
+      <span>javio</span><input type="text" id="z-reported" name="reported_by" class="form-control" value="{{if $p}}{{$p.Javio}}{{end}}" placeholder="tko je javio, ako nisi ti" autocomplete="off">
     </label>
-    <details class="unos-dan">
+    <details class="unos-dan"{{if and $p (ne $p.Dan .Today)}} open{{end}}>
       <summary title="Zapis za drugi dan">dan: <span class="unos-dan-vrijednost">danas</span></summary>
-      <input type="date" id="z-date" name="date" class="form-control" value="{{.Today}}" required>
+      <input type="date" id="z-date" name="date" class="form-control" value="{{if $p}}{{$p.Dan}}{{else}}{{.Today}}{{end}}" required>
     </details>
     <button type="submit" class="btn btn-primary unos-gumb">{{icon "check"}} Upiši</button>
   </div>
@@ -216,6 +218,37 @@
   {{else}}
   <p class="reading-meta">Dnevnik još treba ovjeriti voditelj COP-a ili zamjenik.</p>
   {{end}}
+</div>
+{{end}}
+
+{{if .AktiNisuProcitani}}
+<div class="alert alert-warning cop-akti-upozorenje">
+  {{icon "triangle-alert"}}
+  <p>Ne zna se imaju li svi ovjereni akti obavijest u ovom dnevniku jer se akti trenutačno ne daju pročitati. Pokušaj ponovno.</p>
+</div>
+{{else if .NedostajuceObavijesti}}
+<div class="alert alert-warning cop-akti-upozorenje">
+  {{icon "triangle-alert"}}
+  <div class="cop-akti-sadrzaj">
+    <p><strong>U ovom dnevniku nema obavijesti za {{if eq (len .NedostajuceObavijesti) 1}}ovjeren akt{{else}}ovjerene akte{{end}}:</strong></p>
+    <ul class="cop-akti-popis">
+      {{range .NedostajuceObavijesti}}
+      <li>
+        <a href="/akti/{{.AktID}}">{{.Oznaka}}</a>
+        {{if $.SmijeUpisatiPodrucje .AreaID}}
+        <a href="/dnevnici/{{$.Journal.ID}}?akt={{.AktID}}#novi-zapis"
+          class="btn btn-secondary btn-sm cop-akt-gumb"
+          data-akt-tekst="{{.Tekst}}"
+          data-akt-javio="{{.Javio}}"
+          data-akt-vrsta="OBAVIJEST"
+          data-akt-podrucje="{{.AreaID}}"
+          data-akt-dan="{{.Dan}}"
+          data-akt-sat="{{.Sat}}">Otvori zapis</a>
+        {{end}}
+      </li>
+      {{end}}
+    </ul>
+  </div>
 </div>
 {{end}}
 

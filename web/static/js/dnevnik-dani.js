@@ -52,9 +52,48 @@
     osvjezi();
   }
 
+  function gumbiAkata() {
+    if (!document.querySelectorAll) return;
+    var gumbi = document.querySelectorAll(".cop-akt-gumb");
+    var ponudjeno = "";
+    for (var i = 0; i < gumbi.length; i++) {
+      var g = gumbi[i];
+      if (!g || !g.dataset || !g.dataset.aktTekst || !g.addEventListener) continue;
+      g.addEventListener("click", function (ev) {
+        var tekst = document.getElementById("z-text");
+        if (!tekst) return;
+        ev.preventDefault();
+        var d = this.dataset;
+        // započet zapis ne nestaje bez pitanja; ponuđen tekst drugog akta smije
+        if (tekst.value.trim() && tekst.value !== ponudjeno &&
+          !window.confirm("U polju zapisa već nešto piše. Zamijeniti to obaviješću o aktu?")) return;
+        ponudjeno = tekst.value = d.aktTekst || "";
+        var vrsta = document.getElementById("z-kind");
+        if (vrsta && d.aktVrsta) vrsta.value = d.aktVrsta;
+        var podr = document.getElementById("z-podrucje");
+        if (podr && d.aktPodrucje) podr.value = d.aktPodrucje;
+        var javio = document.getElementById("z-reported");
+        if (javio) javio.value = d.aktJavio || "";
+        var sat = document.getElementById("z-time");
+        if (sat && d.aktSat) sat.value = d.aktSat;
+        var dan = document.getElementById("z-date");
+        if (dan && d.aktDan) {
+          dan.value = d.aktDan;
+          if (dan.dispatchEvent) dan.dispatchEvent(new Event("change"));
+          var det = dan.closest && dan.closest("details");
+          if (det && d.aktDan !== naseVrijeme().dan) det.open = true;
+        }
+        var obrazac = document.getElementById("novi-zapis");
+        if (obrazac && obrazac.scrollIntoView) obrazac.scrollIntoView();
+        if (tekst.focus) tekst.focus();
+      });
+    }
+  }
+
   window.addEventListener("hashchange", otvori);
   document.addEventListener("DOMContentLoaded", function () {
     otvori();
     danUnosa();
+    gumbiAkata();
   });
 })();

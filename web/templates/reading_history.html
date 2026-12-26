@@ -351,7 +351,7 @@
       <button type="submit" class="btn btn-primary">Učitaj i pogledaj</button>
     </form>
     <p class="form-help">Stupac <strong>id</strong> govori koji je
-      redak koji — ne diraj ga i ne dodaj retke. Mijenja se vrijeme, vodostaj, nizvodni, temperatura, protok, tko je
+      redak koji — ne diraj ga i ne dodaj retke. Mijenja se vrijeme, vodostaj, nizvodni, temperatura, protok, oborina, led, tko je
       očitao i napomena;
       {{if or .BriseNaLetvi .Structure}}za brisanje upiši <strong>da</strong> u stupac <strong>obrisi</strong>.
       {{else}}ispraviti možeš samo svoja očitanja, a tuđa ispravlja i briše onaj tko odgovara za letvu.
@@ -558,6 +558,8 @@
       <input type="hidden" name="protok" value="{{unosD .Novo.FlowM3s -1}}">
       <input type="hidden" name="ocitao" value="{{.Novo.Observer}}">
       <input type="hidden" name="napomena" value="{{.Novo.Note}}">
+      <input type="hidden" name="led" value="{{.Novo.Led}}">
+      <input type="hidden" name="led_posto" value="{{if .Novo.LedPosto}}{{intOf .Novo.LedPosto}}{{end}}">
       {{end}}
       {{end}}
       {{if not (or .Izmjena .Brisanja .Greske)}}

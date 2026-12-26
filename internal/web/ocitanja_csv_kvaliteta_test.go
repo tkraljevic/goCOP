@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,13 +29,13 @@ func TestIzvozOcitanjaPiseKvalitetu(t *testing.T) {
 	if len(redci) != 2 {
 		t.Fatalf("redaka %d", len(redci))
 	}
-	if !strings.HasSuffix(strings.Join(redci[0], ";"), "kakvoca;vrsta_biljeske;kvar_uredjaja;sirovo_cm") {
+	if !strings.Contains(strings.Join(redci[0], ";"), "kakvoca;vrsta_biljeske;kvar_uredjaja;sirovo_cm") {
 		t.Errorf("zaglavlje nema nove stupce: %q", redci[0])
 	}
 	red := redci[1]
-	zadnji := red[len(red)-4:]
-	if strings.Join(zadnji, "|") != "sumnjivo|nepouzdano očitanje||355" {
-		t.Errorf("zadnji stupci: %q", zadnji)
+	k := len(red) - 6
+	if strings.Join(red[k:k+4], "|") != "sumnjivo|nepouzdano očitanje||355" {
+		t.Errorf("stupci kakvoće: %q", red[k:k+4])
 	}
 }
 
@@ -70,8 +71,10 @@ func TestIzvozOcitanjaPiseKvarUredjaja(t *testing.T) {
 	}
 	put := "/readings/station/" + letva.ID.String() + "/ocitanja.csv"
 	ima := map[string]string{}
-	for _, red := range citajCSV(t, kaoKorisnik(p.mux, http.MethodGet, put, nil, true).Body.String())[1:] {
-		ima[red[2]] = red[len(red)-2]
+	redci := citajCSV(t, kaoKorisnik(p.mux, http.MethodGet, put, nil, true).Body.String())
+	iKvar := slices.Index(redci[0], "kvar_uredjaja")
+	for _, red := range redci[1:] {
+		ima[red[2]] = red[iKvar]
 	}
 	for cm, zeli := range map[string]string{"100": "", "105": "da", "106": "", "110": "", "125": "da"} {
 		if v, ok := ima[cm]; !ok || v != zeli {

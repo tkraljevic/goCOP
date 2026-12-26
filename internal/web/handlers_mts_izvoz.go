@@ -777,6 +777,8 @@ func KnjigaMts(t *service.TablicaSredstava, nazivSektora string, z ZaglavljeIzvo
 		}
 	}
 
+	dodajNaPutuUMts(l, t, stupaca)
+
 	// odakle su stupci: popis ili knjiga
 	l.Dodaj()
 	var izvori []string
@@ -787,6 +789,81 @@ func KnjigaMts(t *service.TablicaSredstava, nazivSektora string, z ZaglavljeIzvo
 		strings.Join(izvori, "; ")+". Vreće su zbrojene prazne i napunjene. Iz programa goCOP.", stupaca, 40)
 	potpisiLista(l, z, stupaca, []PotpisnikIzvoza{{Funkcija: "sastavio"}, {Funkcija: "rukovoditelj obrane od poplava " + models.Terms().Lower("sektor") + "a " + t.Sektor}})
 	return k
+}
+
+// vrstaPosiljke je naziv vrste s oblikom kad se vrsta vodi u više oblika
+func vrstaPosiljke(s models.Promet) string {
+	if s.Oblik == "" {
+		return s.VrstaNaziv
+	}
+	return s.VrstaNaziv + " (" + models.OblikNaziv(s.Oblik) + ")"
+}
+
+// mjestoPosiljke dodaje oznaku sektora kad je mjesto u drugom sektoru od tablice
+func mjestoPosiljke(naziv, sektorMjesta, sektorTablice string) string {
+	if sektorMjesta != "" && sektorTablice != "" && sektorMjesta != sektorTablice {
+		return naziv + " (sektor " + sektorMjesta + ")"
+	}
+	return naziv
+}
+
+// dodajNaPutuUMts dodaje ispod tablice za Glavni centar zaseban popis robe na
+// putu na dan tablice; kad ničega nema, ne dodaje ništa.
+func dodajNaPutuUMts(l *xlsxw.List, t *service.TablicaSredstava, stupaca int) {
+	if t.NaPutuGreska != "" {
+		napomenaLista(l, t.NaPutuGreska, stupaca, 24)
+		return
+	}
+	if len(t.NaPutu) == 0 {
+		return
+	}
+	B := xlsxw.T
+	l.Dodaj()
+	rNaslov := l.Redak()
+	naslovRed := make([]xlsxw.Celija, stupaca)
+	for c := range naslovRed {
+		naslovRed[c] = B("", xlsxw.TablicaPod)
+	}
+	naslovRed[0] = B("ROBA NA PUTU NA DAN "+t.Dan.Format("02.01.2006."), xlsxw.TablicaPod)
+	l.Dodaj(naslovRed...)
+	l.Spoji(0, rNaslov, stupaca-1, rNaslov)
+
+	rGlava := l.Redak()
+	glava := redakNaPutuCelije(stupaca, xlsxw.Zaglavlje,
+		B("R. br.", xlsxw.Zaglavlje), B("Vrsta sredstva", xlsxw.Zaglavlje), B("Jed. mj.", xlsxw.Zaglavlje),
+		B("Količina", xlsxw.Zaglavlje), B("Iz skladišta", xlsxw.Zaglavlje), B("U skladište", xlsxw.Zaglavlje), B("Dan slanja", xlsxw.Zaglavlje))
+	l.Dodaj(glava...)
+	spojiRedakNaPutu(l, rGlava, stupaca)
+	l.Visina(rGlava, 24)
+
+	for i, p := range t.NaPutu {
+		r := l.Redak()
+		odakle := mjestoPosiljke(p.Slanje.MjestoNaziv(), p.Slanje.Sektor, t.Sektor)
+		kamo := mjestoPosiljke(p.Slanje.PremaNaziv(), p.PremaSektor, t.Sektor)
+		red := redakNaPutuCelije(stupaca, xlsxw.TablicaTekst,
+			B(strconv.Itoa(i+1)+".", xlsxw.TablicaSredina), B(vrstaPosiljke(p.Slanje), xlsxw.TablicaTekst),
+			B(p.Slanje.Jedinica, xlsxw.TablicaSredina), xlsxw.N(p.NaPutu(), xlsxw.TablicaBroj),
+			B(odakle, xlsxw.TablicaTekst), B(kamo, xlsxw.TablicaTekst), B(p.Slanje.Datum.Format("02.01.2006."), xlsxw.TablicaSredina))
+		l.Dodaj(red...)
+		spojiRedakNaPutu(l, r, stupaca)
+	}
+}
+
+func redakNaPutuCelije(stupaca, stilPrazno int, rbr, vrsta, jed, kol, odakle, kamo, dan xlsxw.Celija) []xlsxw.Celija {
+	red := make([]xlsxw.Celija, stupaca)
+	for c := range red {
+		red[c] = xlsxw.T("", stilPrazno)
+	}
+	red[0], red[1], red[2], red[3] = rbr, vrsta, jed, kol
+	red[4], red[6], red[stupaca-1] = odakle, kamo, dan
+	return red
+}
+
+func spojiRedakNaPutu(l *xlsxw.List, r, stupaca int) {
+	l.Spoji(4, r, 5, r)
+	if stupaca-2 > 6 {
+		l.Spoji(6, r, stupaca-2, r)
+	}
 }
 
 // drugoMjestoPotvrde je mjesto zahvata osim skladišta: teren ili skladište u

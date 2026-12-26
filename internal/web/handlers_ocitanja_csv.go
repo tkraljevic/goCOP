@@ -43,6 +43,9 @@ var stupciOcitanja = []string{
 	// kakvoća, vrsta bilješke, kvar uređaja i vrijednost prije ispravka idu
 	// na kraj: vraćena datoteka ih ne čita, a starija bez njih i dalje prolazi
 	"kakvoca", "vrsta_biljeske", "kvar_uredjaja", "sirovo_cm",
+	// ledena pojava i postotak površine pod ledom: na kraju tablice; vraćena
+	// datoteka ih čita, a starija bez njih ne dira upisani led
+	"led", "led_posto",
 }
 
 // decimalaUDatoteku ispisuje decimalni broj za datoteku: decimalni zarez kao
@@ -266,7 +269,18 @@ func redakIzvoza(rd models.Reading, oznake []models.KvarUredjaja, sada time.Time
 		models.NazivVrsteBiljeske(rd.VrstaBiljeske),
 		kvarUredjaja(rd, oznake, sada),
 		cijeliBroj(rd.SirovoCm),
+		ledZaIzvoz(rd.Led),
+		cijeliBroj(rd.LedPosto),
 	}
+}
+
+// ledZaIzvoz piše naziv ledene pojave; nepoznatu vrijednost novijeg programa
+// ostavlja kakva je upisana, da je povratak bez izmjena ne dira.
+func ledZaIzvoz(led string) string {
+	if n := models.NazivLeda(led); n != "" {
+		return n
+	}
+	return led
 }
 
 // RedakOcitanja je jedan redak vraćene datoteke: što je bilo, što bi postalo.
@@ -359,8 +373,9 @@ func citajOcitanja(sadrzaj []byte, postojeca map[uuid.UUID]models.Reading) ([]Re
 	iID, iVrijeme := stupac("id"), stupac("vrijeme")
 	iVodostaj, iNizvodni := stupac("vodostaj_cm"), stupac("nizvodni_cm")
 	iOcitao, iNapomena, iObrisi := stupac("ocitao"), stupac("napomena"), stupac("obrisi")
-	// starija datoteka bez ovih stupaca ne dira temperaturu, protok ni kišu
+	// starija datoteka bez ovih stupaca ne dira temperaturu, protok, kišu ni led
 	iTemperatura, iProtok, iKisa := stupac("temperatura_c"), stupac("protok_m3s"), stupac("oborina_mm")
+	iLed, iLedPosto := stupac("led"), stupac("led_posto")
 	if iID < 0 || iVrijeme < 0 || iVodostaj < 0 {
 		return nil, fmt.Errorf("datoteci nedostaje stupac „id“, „vrijeme“ ili „vodostaj_cm“ — je li izvezena odavde?")
 	}
@@ -433,7 +448,7 @@ func citajOcitanja(sadrzaj []byte, postojeca map[uuid.UUID]models.Reading) ([]Re
 		} else {
 			novo.Level2Cm = v
 		}
-		if g := decimaleIzRetka(&novo, func(i int) string { return polje(r, i) }, iTemperatura, iProtok, iKisa); g != "" {
+		if g := dodatnaPoljaIzRetka(&novo, func(i int) string { return polje(r, i) }, iTemperatura, iProtok, iKisa, iLed, iLedPosto); g != "" {
 			red.Greska = g
 			out = append(out, red)
 			continue
@@ -454,6 +469,112 @@ func citajOcitanja(sadrzaj []byte, postojeca map[uuid.UUID]models.Reading) ([]Re
 		out = append(out, red)
 	}
 	return out, nil
+}
+
+// dodatnaPoljaIzRetka čita decimalne veličine i ledenu pojavu iz retka CSV-a.
+func dodatnaPoljaIzRetka(novo *models.Reading, vrijednost func(int) string, iTemp, iProtok, iKisa, iLed, iLedPosto int) string {
+	if g := decimaleIzRetka(novo, vrijednost, iTemp, iProtok, iKisa); g != "" {
+		return g
+	}
+	return ledIzRetka(novo, vrijednost, iLed, iLedPosto)
+}
+
+var ledoviIzCSV = map[string]string{
+	models.LedNema: models.LedNema,
+	strings.ToLower(models.NazivLeda(models.LedNema)): models.LedNema,
+	models.LedFrazil: models.LedFrazil,
+	strings.ToLower(models.NazivLeda(models.LedFrazil)): models.LedFrazil,
+	models.LedObalni: models.LedObalni,
+	strings.ToLower(models.NazivLeda(models.LedObalni)): models.LedObalni,
+	models.LedLedohod:    models.LedLedohod,
+	models.LedLedostaj:   models.LedLedostaj,
+	models.LedNeodredjen: models.LedNeodredjen,
+	strings.ToLower(models.NazivLeda(models.LedNeodredjen)): models.LedNeodredjen,
+}
+
+func ledIzCSV(s string) (string, bool) {
+	kod, ok := ledoviIzCSV[strings.ToLower(strings.TrimSpace(s))]
+	return kod, ok
+}
+
+// neobavezanPosto čita postotak površine pod ledom (cijeli broj; dopušta "%" i
+// Excelovo ",00").
+func neobavezanPosto(s string) (*int, error) {
+	s = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(s), "%"))
+	if s == "" {
+		return nil, nil
+	}
+	if z := strings.IndexAny(s, ",."); z >= 0 && strings.TrimRight(s[z+1:], "0") == "" {
+		s = s[:z]
+	}
+	v, err := strconv.Atoi(s)
+	if err != nil {
+		return nil, fmt.Errorf("postotak leda mora biti cijeli broj: %s", s)
+	}
+	return &v, nil
+}
+
+// ledIzRetka čita stupce led i led_posto kad postoje u datoteci. Starija
+// datoteka bez njih ne dira upisani led, a prazna ćelija leda ne briše led.
+func ledIzRetka(novo *models.Reading, vrijednost func(int) string, iLed, iLedPosto int) string {
+	if iLed < 0 && iLedPosto < 0 {
+		return ""
+	}
+	stariLed, stariPosto := novo.Led, novo.LedPosto
+	if g := ucitajVrstuLeda(novo, vrijednost, iLed); g != "" {
+		return g
+	}
+	if g := ucitajPostoLeda(novo, vrijednost, iLedPosto); g != "" {
+		return g
+	}
+	return provjeriIzmjenuLeda(novo, stariLed, stariPosto)
+}
+
+func provjeriIzmjenuLeda(novo *models.Reading, stariLed string, stariPosto *int) string {
+	if novo.Led == stariLed && istiCm(novo.LedPosto, stariPosto) {
+		return ""
+	}
+	if err := novo.ProvjeriLed(); err != nil {
+		return "led: " + err.Error()
+	}
+	return ""
+}
+
+func ucitajVrstuLeda(novo *models.Reading, vrijednost func(int) string, iLed int) string {
+	if iLed < 0 {
+		return ""
+	}
+	sirov := vrijednost(iLed)
+	if sirov == "" {
+		if novo.Led != "" {
+			return "led se ne briše praznom ćelijom — obriši ga na stranici očitanja"
+		}
+		return ""
+	}
+	if sirov == ledZaIzvoz(novo.Led) {
+		return ""
+	}
+	kod, ok := ledIzCSV(sirov)
+	if !ok {
+		return fmt.Sprintf("led: nepoznata ledena pojava %q", sirov)
+	}
+	novo.Led = kod
+	return ""
+}
+
+func ucitajPostoLeda(novo *models.Reading, vrijednost func(int) string, iLedPosto int) string {
+	if iLedPosto < 0 {
+		if novo.Led != models.LedLedohod {
+			novo.LedPosto = nil
+		}
+		return ""
+	}
+	v, err := neobavezanPosto(vrijednost(iLedPosto))
+	if err != nil {
+		return "led: " + err.Error()
+	}
+	novo.LedPosto = v
+	return ""
 }
 
 // decimaleIzRetka čita temperaturu, protok i kišu iz retka datoteke; stupac
@@ -506,6 +627,13 @@ func razlike(staro, novo models.Reading) []Izmjena {
 	}
 	if staro.Note != novo.Note {
 		out = append(out, Izmjena{"napomena", staro.Note, novo.Note})
+	}
+	return dodajRazlikuLeda(out, staro, novo)
+}
+
+func dodajRazlikuLeda(out []Izmjena, staro, novo models.Reading) []Izmjena {
+	if staro.Led != novo.Led || !istiCm(staro.LedPosto, novo.LedPosto) {
+		return append(out, Izmjena{"led", staro.OpisLeda(), novo.OpisLeda()})
 	}
 	return out
 }
@@ -779,6 +907,20 @@ var primjenaPoljaPotvrde = map[string]func(*models.Reading, url.Values, int) err
 		novo.Note = strings.TrimSpace(nth(f["napomena"], i))
 		return nil
 	},
+	"led": primijeniLedPotvrde,
+}
+
+func primijeniLedPotvrde(novo *models.Reading, f url.Values, i int) error {
+	led := strings.TrimSpace(nth(f["led"], i))
+	if led == "" && novo.Led != "" {
+		return fmt.Errorf("led se briše na stranici očitanja")
+	}
+	posto, err := neobavezanPosto(nth(f["led_posto"], i))
+	if err != nil {
+		return err
+	}
+	novo.Led, novo.LedPosto = led, posto
+	return novo.ProvjeriLed()
 }
 
 func postaviDecimalu(dst **float64, f url.Values, naziv string, i int) error {

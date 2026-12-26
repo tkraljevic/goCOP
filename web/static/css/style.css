@@ -9597,6 +9597,13 @@ table.cop-tablica { border-collapse: separate; border-spacing: 0 8px; }
 .cop-ovjera-obrazac { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
 .cop-ovjera-obrazac .form-label { margin: 0; }
 .cop-ovjera-obrazac .form-control { flex: 0 1 320px; width: auto; min-width: 0; }
+.cop-akti-upozorenje { display: flex; align-items: flex-start; gap: 12px; }
+.cop-akti-upozorenje > .icon { flex: none; width: 24px; height: 24px; margin: 0; }
+.cop-akti-upozorenje > p { flex: 1; margin: 0; }
+.cop-akti-sadrzaj { flex: 1; min-width: 0; }
+.cop-akti-sadrzaj > p { margin: 0 0 8px; }
+.cop-akti-popis { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cop-akti-popis li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 @media (max-width: 599px) {
   .cop-alati { display: block; }
   .cop-alati-skok { display: none; }
