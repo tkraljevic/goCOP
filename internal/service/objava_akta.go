@@ -179,22 +179,103 @@ func (o *ObjavaAkta) upisiUDnevnikCOPa(ctx context.Context, j *models.Journal, a
 	return nil
 }
 
-// upisiUDnevnikeOdrzavanja upisuje napomenu nadzora o aktu u otvorene
-// dnevnike održavanja područja (A.02 i A.03); grešku čitanja ili upisa vraća
-// kao upozorenje.
+// upisiUDnevnikeOdrzavanja upisuje napomenu nadzora o aktu u dnevnike
+// održavanja područja (A.02 i A.03) čije razdoblje obuhvaća dan akta;
+// grešku čitanja ili upisa, ili izostanak dnevnika za taj dan, vraća kao
+// upozorenje.
 func (o *ObjavaAkta) upisiUDnevnikeOdrzavanja(ctx context.Context, a *models.Akt, dan time.Time, tekst string) []string {
-	dnevnici, err := o.journals.OtvoreniDnevniciOdrzavanja(ctx, a.AreaID)
+	dnevnici, err := o.journals.DnevniciOdrzavanjaPodrucja(ctx, a.AreaID)
 	if err != nil {
 		return []string{"dnevnici održavanja: " + err.Error()}
 	}
 	var upozorenja []string
-	for _, d := range dnevnici {
+	for _, vrsta := range models.JournalKindsUsluga {
+		upozorenja = append(upozorenja, o.upisiUVrstuOdrzavanja(ctx, dnevnici, vrsta, a, dan, tekst)...)
+	}
+	return upozorenja
+}
+
+func (o *ObjavaAkta) upisiUVrstuOdrzavanja(ctx context.Context, dnevnici []models.Journal, vrsta string, a *models.Akt, dan time.Time, tekst string) []string {
+	imaVrste, odabrani := dnevniciVrsteZaDan(dnevnici, vrsta, dan)
+	if !imaVrste {
+		return nil
+	}
+	if len(odabrani) == 0 {
+		return []string{fmt.Sprintf("%s: za %s nema otvorenog dnevnika, pa napomena nije upisana",
+			nazivDnevnikaOdrzavanja(vrsta), dan.In(models.Zagreb).Format("2. 1. 2006."))}
+	}
+	var upozorenja []string
+	for _, d := range odabrani {
 		d := d
 		if err := o.journals.NapomenaNadzoraIzAkta(ctx, &d, dan, a, tekst); err != nil {
 			upozorenja = append(upozorenja, d.DisplayTitle()+": "+err.Error())
 		}
 	}
 	return upozorenja
+}
+
+func dnevniciVrsteZaDan(dnevnici []models.Journal, vrsta string, dan time.Time) (bool, []models.Journal) {
+	var imaVrste bool
+	var odabrani []models.Journal
+	for _, d := range dnevnici {
+		if d.Kind != vrsta {
+			continue
+		}
+		imaVrste = true
+		if dnevnikOdrzavanjaPrimaDan(d, dan) {
+			odabrani = append(odabrani, d)
+		}
+	}
+	return imaVrste, odabrani
+}
+
+func dnevnikOdrzavanjaPrimaDan(j models.Journal, dan time.Time) bool {
+	d := pocetakDana(dan.In(models.Zagreb))
+	return !prijePocetkaDnevnika(j, d) && !poslijeKrajaDnevnika(j, d)
+}
+
+func prijePocetkaDnevnika(j models.Journal, d time.Time) bool {
+	if j.StartedAt != nil {
+		return d.Before(pocetakDana(j.StartedAt.In(models.Zagreb)))
+	}
+	return j.Year > 0 && d.Year() < j.Year
+}
+
+func poslijeKrajaDnevnika(j models.Journal, d time.Time) bool {
+	if j.EndedAt != nil {
+		return d.After(pocetakDana(j.EndedAt.In(models.Zagreb)))
+	}
+	return j.Year > 0 && d.Year() > j.Year
+}
+
+func nazivDnevnikaOdrzavanja(vrsta string) string {
+	if vrsta == models.JournalKindMaintenanceA03 {
+		return "dnevnik radova A.03"
+	}
+	return "dnevnik radova A.02"
+}
+
+// DnevniciOdrzavanjaPodrucja vraća žive dnevnike usluga A.02 i A.03 područja,
+// uključujući one s upisanim završetkom (bez prijepisa i dnevnika COP-a).
+func (s *JournalService) DnevniciOdrzavanjaPodrucja(ctx context.Context, areaID int) ([]models.Journal, error) {
+	if s == nil || areaID == 0 {
+		return nil, nil
+	}
+	svi, err := s.repo.ListJournals(ctx, areaID)
+	if err != nil {
+		return nil, err
+	}
+	var out []models.Journal
+	for _, j := range svi {
+		if jeZiviDnevnikOdrzavanja(j) {
+			out = append(out, j)
+		}
+	}
+	return out, nil
+}
+
+func jeZiviDnevnikOdrzavanja(j models.Journal) bool {
+	return (j.Kind == models.JournalKindMaintenanceA02 || j.Kind == models.JournalKindMaintenanceA03) && !j.Reconstruction && j.CentarSektor == ""
 }
 
 // ZapisIzAkta upisuje obavijest o aktu u dnevnik COP-a; akt je ovjeren pa
