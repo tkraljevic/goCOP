@@ -44,15 +44,20 @@ func ProvjeriBrisanjeVerzije(ctx context.Context, tx *sql.Tx, v ledger.Version) 
 
 // VerzijaNaPovrsiniTx javlja prikazuje li se verzija v trenutačno u programu
 // (ili ulazi u složeni prikaz), po istim pravilima kojima razmjena i obnova
-// slažu površinu (verzijaZaPovrsinu, apply_vodocuvarski.go, akti_sazimanje.go).
+// slažu površinu (verzijaZaPovrsinu, apply_vodocuvarski.go,
+// apply_dnevnik_list.go, apply_prijave.go, akti_sazimanje.go).
 func VerzijaNaPovrsiniTx(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
 	switch v.Entity {
 	case EntityAkti:
 		return aktVerzijaNaPovrsini(ctx, tx, v)
 	case EntityJournals:
 		return dnevnikVerzijaNaPovrsini(ctx, tx, v)
-	case EntityJournalEntries, EntityJournalSheets, EntityDezurstva:
+	case EntityJournalSheets:
+		return listVerzijaNaPovrsini(ctx, tx, v)
+	case EntityJournalEntries, EntityDezurstva:
 		return dijeteDnevnikaNaPovrsini(ctx, tx, v)
+	case EntityPrijave:
+		return prijavaVerzijaNaPovrsini(ctx, tx, v)
 	case entitetOpozivi:
 		return opozivVerzijaNaPovrsini(ctx, tx, v)
 	case EntityVodocuvarski:
@@ -132,6 +137,34 @@ func povijestDjetetaIDnevnika(ctx context.Context, tx *sql.Tx, v ledger.Version)
 		dnevnik, err = povijestTx(ctx, tx, EntityJournals, dnevnikDjeteta(dijete[0]))
 	}
 	return dijete, dnevnik, err
+}
+
+// listVerzijaNaPovrsini: list dnevnika slaže se iz svih svojih verzija
+// (sloziListDnevnika), pa uz onu koja mu daje sadržaj ostaje i svaka bez koje
+// bi izgledao drukčije, npr. ona s ranijom potvrdom ili ručnim vodostajem.
+func listVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
+	prikazana, err := dijeteDnevnikaNaPovrsini(ctx, tx, v)
+	if err != nil || prikazana || v.Archived {
+		return prikazana, err
+	}
+	povijest, err := povijestTx(ctx, tx, v.Entity, v.EntityID)
+	if err != nil || !sadrziVerziju(povijest, v.VersionID) {
+		return false, err
+	}
+	sve, bez := listoviVerzija(povijest), listoviVerzija(bezVerzije(povijest, v.VersionID))
+	return len(sve) > 0 && (len(bez) == 0 || !reflect.DeepEqual(sloziListDnevnika(sve), sloziListDnevnika(bez))), nil
+}
+
+// prijavaVerzijaNaPovrsini: objavljena prijava slaže se usporedbom svake
+// verzije s onom koju je zamijenila (apply_prijave.go), pa dok nije obrisana
+// ostaju joj sve objavljene verzije, kao i pri sažimanju (pravilaSazimanja).
+func prijavaVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
+	povijest, err := povijestTx(ctx, tx, v.Entity, v.EntityID)
+	if err != nil || !sadrziVerziju(povijest, v.VersionID) || povijest[0].Archived {
+		return false, err
+	}
+	objavljena := len(objavljeneVerzije([]ledger.Version{v})) > 0
+	return objavljena || povijest[0].VersionID == v.VersionID, nil
 }
 
 func opozivVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {

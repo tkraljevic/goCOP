@@ -230,7 +230,7 @@ func TestVerzijaNaPovrsiniOstaliIKvarovi(t *testing.T) {
 	// Prazna povijest za sve grane i kvar čitanja knjige
 	tx, err := c.db.BeginTx(ctxRaz, nil)
 	nuzno(t, err)
-	for _, ent := range []string{EntityAkti, EntityJournals, EntityJournalEntries, entitetOpozivi, EntityVodocuvarski, EntityReadings} {
+	for _, ent := range []string{EntityAkti, EntityJournals, EntityJournalSheets, EntityJournalEntries, EntityPrijave, entitetOpozivi, EntityVodocuvarski, EntityReadings} {
 		if ima, err := VerzijaNaPovrsiniTx(ctxRaz, tx, ledger.Version{Entity: ent, EntityID: "nema", VersionID: "v0"}); err != nil || ima {
 			t.Errorf("%s prazna povijest: ima=%v err=%v", ent, ima, err)
 		}
@@ -242,7 +242,7 @@ func TestVerzijaNaPovrsiniOstaliIKvarovi(t *testing.T) {
 	prekini()
 	txK, err := c.db.BeginTx(ctxRaz, nil)
 	nuzno(t, err)
-	for _, ent := range []string{EntityAkti, EntityJournals, EntityJournalEntries, entitetOpozivi, EntityVodocuvarski, EntityReadings} {
+	for _, ent := range []string{EntityAkti, EntityJournals, EntityJournalSheets, EntityJournalEntries, EntityPrijave, entitetOpozivi, EntityVodocuvarski, EntityReadings} {
 		if err := ProvjeriBrisanjeVerzije(prekinuto, txK, ledger.Version{Entity: ent, EntityID: "x", VersionID: "v0"}); err == nil || errors.Is(err, ErrVerzijaNaPovrsini) {
 			t.Errorf("%s prekinut kontekst: %v", ent, err)
 		}

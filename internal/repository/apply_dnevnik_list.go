@@ -81,6 +81,12 @@ func postaviListDnevnika(ctx context.Context, tx *sql.Tx, id string, l models.Jo
 // javlja primjena.
 func verzijeListaDnevnika(ctx context.Context, tx *sql.Tx, id string) ([]verzijaListaDnevnika, error) {
 	povijest, err := povijestTx(ctx, tx, EntityJournalSheets, id)
+	return listoviVerzija(povijest), err
+}
+
+// listoviVerzija su žive verzije lista iz povijesti (od najnovije), od
+// najstarije, bez onih koje se ne daju pročitati
+func listoviVerzija(povijest []ledger.Version) []verzijaListaDnevnika {
 	var out []verzijaListaDnevnika
 	for _, v := range slices.Backward(povijest) {
 		x := verzijaListaDnevnika{cvor: v.NodeID}
@@ -88,7 +94,7 @@ func verzijeListaDnevnika(ctx context.Context, tx *sql.Tx, id string) ([]verzija
 			out = append(out, x)
 		}
 	}
-	return out, err
+	return out
 }
 
 // sloziListDnevnika je list kakav vrijedi po verzijama, od najstarije; barem
