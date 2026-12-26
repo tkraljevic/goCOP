@@ -342,8 +342,9 @@ func TestOznakeBezTablice(t *testing.T) {
 	if _, err := p.Stanje(ctx, "donji-brod"); err == nil {
 		t.Error("stanje bez greške")
 	}
-	if _, err := (BezCekanja{P: p}).Kvarovi(ctx, "donji-brod", nil); err == nil {
-		t.Error("bez čekanja bez greške")
+	// novi Procjenitelj: učenje koje je pokrenulo Stanje smije dotad završiti
+	if _, err := (BezCekanja{P: Novi(baza, nil, nil, nil)}).Kvarovi(ctx, "donji-brod", nil); !errors.Is(err, ErrOznake) {
+		t.Errorf("bez čekanja: %v", err)
 	}
 }
 
