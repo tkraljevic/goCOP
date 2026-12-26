@@ -89,10 +89,12 @@ type IzvjescaPageData struct {
 	ErrorMessage   string
 	Zatekao        string
 	Zatecen        *models.DnevnoIzvjesce
-	VratiUpisano   bool
-	Upisano        map[string]string
-	Neispravno     map[string]bool
-	ActiveNav      string
+	// Razlike su polja u kojima se spremljeno izvješće i upisano razlikuju
+	Razlike      []RazlikaPolja
+	VratiUpisano bool
+	Upisano      map[string]string
+	Neispravno   map[string]bool
+	ActiveNav    string
 	ViewAsBanner
 }
 
@@ -376,6 +378,8 @@ func (h *IzvjescaHandler) ShowUredi(w http.ResponseWriter, r *http.Request) {
 	h.render(w, h.tmplObr, "izvjesce_form.html", data)
 }
 
+// verzijaIzvjesca je vrijeme zadnjeg upisa kakvo obrazac nosi u polju
+// zatekao; prazno za izvješće koje još nije spremljeno.
 func verzijaIzvjesca(t time.Time) string {
 	if t.IsZero() {
 		return ""
@@ -383,6 +387,8 @@ func verzijaIzvjesca(t time.Time) string {
 	return t.UTC().Format(time.RFC3339Nano)
 }
 
+// zatekaoIzPolja čita polje zatekao: nil kad ga obrazac nema, a nulto vrijeme
+// kad je prazno, pa svako spremljeno izvješće vrijedi kao novije.
 func zatekaoIzPolja(r *http.Request, polje string) *time.Time {
 	v, ima := r.Form[polje]
 	if !ima {
@@ -553,6 +559,7 @@ func (h *IzvjescaHandler) vratiSukobIzvjesca(w http.ResponseWriter, r *http.Requ
 	_, _, _, upisano, _, _ := povrsineIzObrasca(r)
 	data.Izvjesce, data.Dionica, data.SmijePisati, data.IsEdit = iz, sec, true, true
 	data.Zatecen, data.Zatekao = zatecen, verzijaIzvjesca(zatecen.UpdatedAt)
+	data.Razlike = razlikePolja(poljaDnevnogIzvjesca, zatecen, iz)
 	data.VratiUpisano, data.Upisano, data.ErrorMessage = true, upisano, sukob.Error()
 	w.WriteHeader(http.StatusUnprocessableEntity)
 	h.render(w, h.tmplObr, "izvjesce_form.html", data)

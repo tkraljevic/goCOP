@@ -110,6 +110,7 @@ func (r *SektorskaIzvjescaRepository) Save(ctx context.Context, i *models.Sektor
 	return nil
 }
 
+// provjeriVerzijuSektorskogTx je provjeriVerzijuDnevnogTx za izvješće sektora
 func provjeriVerzijuSektorskogTx(ctx context.Context, tx *sql.Tx, i *models.SektorskoIzvjesce, novo bool) error {
 	if i.ZatekaoVerziju == nil {
 		return nil

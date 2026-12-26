@@ -257,6 +257,7 @@ func (h *IzvjescaHandler) vratiSukobSektorskog(w http.ResponseWriter, r *http.Re
 		data.UkljuceniZapisi[id] = true
 	}
 	data.ZatecenSektorsko, data.Zatekao = zatecen, verzijaIzvjesca(zatecen.UpdatedAt)
+	data.Razlike = razlikePolja(poljaSektorskogIzvjesca, zatecen, iz)
 	data.ErrorMessage = sukob.Error()
 	w.WriteHeader(http.StatusUnprocessableEntity)
 	h.renderSektorsko(w, h.tmplSektObr, "sektorsko_form.html", data)

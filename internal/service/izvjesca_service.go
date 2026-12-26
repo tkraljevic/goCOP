@@ -189,6 +189,8 @@ func (s *IzvjescaService) vodostajiU7(ctx context.Context, sec *models.Section, 
 	return out
 }
 
+// popuniVodostajU7 traži očitanje oko 7 h. Kad ga drži zatvorena arhiva, u
+// napomenu piše da ga nema otkud pročitati.
 func (s *IzvjescaService) popuniVodostajU7(ctx context.Context, v *models.VodostajUIzvjescu, st *models.Station, id string, sedam time.Time) {
 	od, do := sedam.Add(-2*time.Hour), sedam.Add(2*time.Hour)
 	rds, err := s.readings.ListForGauges(ctx, []string{id}, nil, od.UTC(), do.UTC())
@@ -284,6 +286,8 @@ func (s *IzvjescaService) Spremi(ctx context.Context, u *models.User, perms *mod
 	return s.spremiDnevno(ctx, iz, prije, u)
 }
 
+// provjeriPostojeceZaDan odbija novo izvješće za dan koji ga već ima. Kad je
+// sadržaj isti (obrazac poslan dvaput), javlja da je već spremljeno.
 func (s *IzvjescaService) provjeriPostojeceZaDan(u *models.User, perms *models.UserPermissions, sec *models.Section, iz, postojece *models.DnevnoIzvjesce) (bool, error) {
 	if postojece == nil || postojece.ID == iz.ID {
 		return false, nil
@@ -305,6 +309,8 @@ func (s *IzvjescaService) provjeriPostojeceZaDan(u *models.User, perms *models.U
 	}
 }
 
+// ucitajZaIzmjenu vraća spremljenu inačicu izvješća koje se mijenja, a nil za
+// novo; true kad je isti sadržaj već spremljen, pa se nema što upisati.
 func (s *IzvjescaService) ucitajZaIzmjenu(ctx context.Context, u *models.User, perms *models.UserPermissions, sec *models.Section, iz *models.DnevnoIzvjesce) (*models.DnevnoIzvjesce, bool, error) {
 	if iz.ID == "" {
 		iz.IzradioID, iz.Izradio, iz.TragPredaje = u.ID.String(), u.FullName, models.TragPredaje{}
@@ -314,6 +320,7 @@ func (s *IzvjescaService) ucitajZaIzmjenu(ctx context.Context, u *models.User, p
 	if err != nil {
 		return nil, false, err
 	}
+	// zadani ID mora biti izvješće ove dionice, kao kod predaje i brisanja
 	if !cur.IzDionice(sec.Code) {
 		return nil, false, errors.New("izvješće nije pronađeno")
 	}
@@ -327,6 +334,8 @@ func (s *IzvjescaService) ucitajZaIzmjenu(ctx context.Context, u *models.User, p
 	return cur, false, nil
 }
 
+// provjeriVerzijuDnevnog uspoređuje verziju s obrasca sa spremljenom; true kad
+// je u međuvremenu spremljen isti sadržaj.
 func provjeriVerzijuDnevnog(iz, cur *models.DnevnoIzvjesce) (bool, error) {
 	if iz.ZatekaoVerziju == nil || cur.UpdatedAt.Equal(*iz.ZatekaoVerziju) {
 		return false, nil

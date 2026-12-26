@@ -118,7 +118,7 @@ func TestIstodobnoUredjivanjeIzvjescaKrozRute(t *testing.T) {
 	// Ana spremi prva
 	w := zovi(ana, http.MethodPost, "/izvjesca", url.Values{
 		"dionica": {"P.1.1"}, "dan": {dan}, "stadij": {"NORMALNO"},
-		"pregled": {"Anin pregled stanja"}, "zatekao": {zAna},
+		"pregled": {"Anin pregled stanja"}, "vrece": {"350 kom"}, "zatekao": {zAna},
 	})
 	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "success=") {
 		t.Fatalf("Ana sprema prazan obrazac: %d %s", w.Code, w.Header().Get("Location"))
@@ -135,7 +135,7 @@ func TestIstodobnoUredjivanjeIzvjescaKrozRute(t *testing.T) {
 		t.Fatalf("očekivan 422 za sukob praznog obrasca, dobiveno %d (%s)", wSukob.Code, wSukob.Header().Get("Location"))
 	}
 	tijelo := wSukob.Body.String()
-	for _, ocek := range []string{"Ana Anić", "Anin pregled stanja", "Markov pregled stanja", `action="/izvjesca/` + id + `"`} {
+	for _, ocek := range []string{"Ana Anić", "Anin pregled stanja", "Markov pregled stanja", "Ugrađene vreće", "350 kom", `action="/izvjesca/` + id + `"`} {
 		if !strings.Contains(tijelo, ocek) {
 			t.Errorf("vraćeni obrazac nema %q", ocek)
 		}

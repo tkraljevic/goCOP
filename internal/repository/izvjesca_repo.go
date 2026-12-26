@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -117,15 +118,13 @@ type ErrIzvjescePromijenjeno struct {
 
 func (e *ErrIzvjescePromijenjeno) Error() string {
 	opis := ""
-	if e.Tko != "" && !e.Kada.IsZero() {
-		opis = fmt.Sprintf(" (spremio %s, %s)", e.Tko, e.Kada.In(models.Zagreb).Format("2.1.2006. u 15:04"))
-	} else if !e.Kada.IsZero() {
-		opis = fmt.Sprintf(" (spremljeno %s)", e.Kada.In(models.Zagreb).Format("2.1.2006. u 15:04"))
+	if !e.Kada.IsZero() {
+		opis = " (zadnji upis: " + strings.TrimPrefix(e.Tko+", ", ", ") + e.Kada.In(models.Zagreb).Format("2.1.2006. u 15:04") + ")"
 	}
 	if e.Oznaka != "" {
-		return e.Oznaka + " već postoji" + opis + "; ništa nije prepisano. Pogledaj spremljeni tekst iznad obrasca, dopuni svoj unos i spremi ponovno."
+		return "Tvoj unos nije spremljen: " + e.Oznaka + " već postoji" + opis + "."
 	}
-	return "izvješće je u međuvremenu promijenjeno" + opis + "; ništa nije prepisano. Pogledaj spremljeni tekst iznad obrasca, dopuni svoj unos i spremi ponovno."
+	return "Tvoj unos nije spremljen: izvješće je u međuvremenu promijenjeno" + opis + "."
 }
 
 // Save upisuje ili mijenja izvješće i bilježi verziju; kad je zadana
@@ -167,6 +166,8 @@ func (r *IzvjescaRepository) Save(ctx context.Context, i *models.DnevnoIzvjesce)
 	return nil
 }
 
+// upisiIzvjesceTx upisuje izvješće i njegovu verziju u istoj transakciji,
+// kanalom dnevnika COP-a kad ga ima.
 func upisiIzvjesceTx(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, upsertSQL, errPrefix, journalID, entity, id string, payload any, args []any) error {
 	if _, err := tx.ExecContext(ctx, upsertSQL, args...); err != nil {
 		return fmt.Errorf("%s: %w", errPrefix, err)
@@ -179,6 +180,8 @@ func upisiIzvjesceTx(ctx context.Context, tx *sql.Tx, rec *ledger.Recorder, upse
 	return err
 }
 
+// osvjeziZatekao poslije upisa pamti novu verziju, da isti zapis u memoriji
+// smije spremiti još jednom.
 func osvjeziZatekao(zatekao **time.Time, updated time.Time) {
 	if *zatekao != nil {
 		t := updated
@@ -186,6 +189,8 @@ func osvjeziZatekao(zatekao **time.Time, updated time.Time) {
 	}
 }
 
+// provjeriVerzijuDnevnogTx odbija upis kad je izvješće u međuvremenu nastalo
+// ili se promijenilo. Izvješće koje je netko obrisao smije se spremiti.
 func provjeriVerzijuDnevnogTx(ctx context.Context, tx *sql.Tx, i *models.DnevnoIzvjesce, novo bool) error {
 	if i.ZatekaoVerziju == nil {
 		return nil

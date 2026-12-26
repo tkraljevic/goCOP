@@ -471,6 +471,7 @@ func (s *IzvjescaService) SpremiSektorsko(ctx context.Context, u *models.User, p
 	return s.spremiSektorsko(ctx, iz, prije, u, dostupno)
 }
 
+// provjeriPostojeceSektorskoZaDan je provjeriPostojeceZaDan za izvješće sektora
 func provjeriPostojeceSektorskoZaDan(iz, postojece *models.SektorskoIzvjesce, dostupno map[string]bool) (bool, error) {
 	if postojece == nil || postojece.ID == iz.ID {
 		return false, nil
@@ -489,6 +490,7 @@ func provjeriPostojeceSektorskoZaDan(iz, postojece *models.SektorskoIzvjesce, do
 	}
 }
 
+// ucitajSektorskoZaIzmjenu je ucitajZaIzmjenu za izvješće sektora
 func (s *IzvjescaService) ucitajSektorskoZaIzmjenu(ctx context.Context, u *models.User, iz *models.SektorskoIzvjesce, dostupno map[string]bool) (*models.SektorskoIzvjesce, bool, error) {
 	if iz.ID == "" {
 		iz.IzradioID, iz.Izradio, iz.TragPredaje = u.ID.String(), u.FullName, models.TragPredaje{}
@@ -501,6 +503,7 @@ func (s *IzvjescaService) ucitajSektorskoZaIzmjenu(ctx context.Context, u *model
 	if err != nil {
 		return nil, false, err
 	}
+	// zadani ID mora biti izvješće istog sektora
 	if !cur.IzSektora(iz.Sektor) {
 		return nil, false, errors.New("izvješće nije pronađeno")
 	}
@@ -512,6 +515,7 @@ func (s *IzvjescaService) ucitajSektorskoZaIzmjenu(ctx context.Context, u *model
 	return cur, false, nil
 }
 
+// provjeriVerzijuSektorskog je provjeriVerzijuDnevnog za izvješće sektora
 func provjeriVerzijuSektorskog(iz, cur *models.SektorskoIzvjesce, dostupno map[string]bool) (bool, error) {
 	if iz.ZatekaoVerziju == nil || cur.UpdatedAt.Equal(*iz.ZatekaoVerziju) {
 		return false, nil
