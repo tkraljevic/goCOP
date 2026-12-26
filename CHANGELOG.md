@@ -27,6 +27,8 @@ više ne uzimaju njegov broj kao da je dobar.
 - **Ručno ide ispred uređaja.** Kad ručno očitanje i uređaj imaju isto vrijeme, a
   ne slažu se, svugdje vrijedi ručno: na Naslovnoj, u Očitanjima, na karti, u aktu
   i u odgovoru Letvice. Prije je vrijedilo ono koje je kasnije upisano.
+- **Raste ili pada.** Kad je uređaj označen u kvaru, a vodostaj se očitava rukom,
+  strelica i promjena u 24 h više se ne računaju prema krivom broju s uređaja.
 - **Upis bez vodostaja.** Kad upišeš samo temperaturu vode ili led, letva u
   obrani više ne ostane bez stadija.
 - **Ispravljen vodostaj ostaje.** Kad preuzetom očitanju promijeniš vodostaj,

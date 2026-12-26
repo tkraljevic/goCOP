@@ -86,3 +86,20 @@ func TestSazetakBezOznacenogKvara(t *testing.T) {
 		t.Errorf("nepotvrđen kvar: %+v", out.Summary)
 	}
 }
+
+// Zadnje je ručno, a uređaj je prije njega bio pod oznakom: get_station
+// promjenu i trend računa iz očitanja uređaja prije oznake.
+func TestTijekLetveBezOznacenogKvara(t *testing.T) {
+	o := novaOkolinaOcitanja(t)
+	o.ocitanjaRavnice(t, sUredjaja(27, 340), sUredjaja(13, 342), sUredjaja(7, 345), sUredjaja(4, 20), sUredjaja(1, 20), rukom(0, 470))
+	iz := o.izvori(nil)
+	iz.Stadij = lazniStadij{k: kvarA}
+	l := ravnicaIz(t, iz).Latest
+	if l == nil || l.LevelCm != 470 || l.Change24hCm == nil || *l.Change24hCm != 5 || l.Trend != trendRaste {
+		t.Fatalf("zadnje i tijek %+v", l)
+	}
+	iz.Stadij = nil
+	if l := ravnicaIz(t, iz).Latest; l == nil || l.Trend != trendPada {
+		t.Errorf("bez oznake %+v", l)
+	}
+}

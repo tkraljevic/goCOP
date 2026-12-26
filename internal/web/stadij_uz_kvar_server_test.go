@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -24,6 +25,7 @@ import (
 // uređaj vjerojatno u kvaru (B).
 type posluziteljStadija struct {
 	s           *Server
+	baza        *sql.DB
 	srv         http.Handler
 	sesija      string
 	luka, brod  *models.Station
@@ -55,7 +57,7 @@ func noviPosluziteljStadija(t *testing.T) *posluziteljStadija {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &posluziteljStadija{s: s, srv: s.Handler(), readingRepo: readingRepo, sad: time.Now()}
+	p := &posluziteljStadija{s: s, baza: baza, srv: s.Handler(), readingRepo: readingRepo, sad: time.Now()}
 	sat := p.sad.Truncate(time.Hour)
 	pragovi := func(st *models.Station) *models.Station {
 		st.Prep, st.Regular, st.Emergency = models.Threshold{Cm: cmPtr(300)}, models.Threshold{Cm: cmPtr(350)}, models.Threshold{Cm: cmPtr(400)}

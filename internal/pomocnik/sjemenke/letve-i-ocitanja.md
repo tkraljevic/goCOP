@@ -169,7 +169,8 @@ To računa alat, ne ti:
   ručnim, preuzeto s preuzetim. Mjerni uređaj zna odstupati od letve dok
   se ne ispravi po ručnom, pa razlika ručnog i preuzetog očitanja nije
   rast ni pad vode. Kad je zadnje ručno, a ručnog od prije nema, tijek je
-  iz preuzetih očitanja, i to piše u osnovi.
+  iz preuzetih očitanja, i to piše u osnovi. Vrijednosti uređaja pod
+  oznakom kvara u promjenu i trend ne ulaze.
 - U `get_station` su ta polja uz `latest`. U `get_readings` su u
   `summary`, zajedno s najvišim i najnižim vodostajem razdoblja
   (`period_highest`, `period_lowest`) i zadnjim u razdoblju
@@ -226,8 +227,9 @@ elektrane). U `get_latest_readings` takva letva umjesto `level_cm` ima
 kvara.
 
 `change_cm` u `get_latest_readings` nije promjena za 24 h, nego prema
-prethodnom očitanju, koje zna biti od prije sat ili od prije dan. Za
-promjenu za 24 h jedne letve pozovi `get_station`.
+prethodnom očitanju, koje zna biti od prije sat ili od prije dan; uređaj
+pod oznakom kvara se preskače, pa zna biti i starije. Za promjenu za 24 h
+jedne letve pozovi `get_station`.
 
 ## Ručno, javna stranica i telemetrija
 

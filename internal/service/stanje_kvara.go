@@ -507,6 +507,18 @@ func (p *ProvjeraKvara) naucenost(ctx context.Context, sifra string) plato.Nauce
 	return plato.Naucena
 }
 
+// BezOznacenih su očitanja letve sifra bez vrijednosti uređaja pod ručnom
+// oznakom kvara. ok je netočno kad se oznake ne daju pročitati: tada se ne
+// zna koja su očitanja dobra.
+func (p *ProvjeraKvara) BezOznacenih(ctx context.Context, sifra string, sva []models.Reading) (dobra []models.Reading, ok bool) {
+	odUredjaja := func(o models.Reading) bool { return o.Source != models.ReadingSourceManual }
+	if p == nil || !slices.ContainsFunc(sva, odUredjaja) {
+		return sva, true
+	}
+	oz, greska := p.oznakeLetve(ctx, sifra)
+	return slices.DeleteFunc(slices.Clone(sva), KvarIz(oz, greska, UredjajLetve{}).PodOznakom), !greska
+}
+
 // oznakeLetve su ručne oznake kvara letve i je li ih se dalo pročitati.
 func (p *ProvjeraKvara) oznakeLetve(ctx context.Context, sifra string) ([]models.KvarUredjaja, bool) {
 	if p.oznake == nil {

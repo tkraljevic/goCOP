@@ -231,7 +231,8 @@ višegodišnji srednji protok, kota nule i kvar mjernog uređaja.
 - **Što mu se zadaje:** šifra ili ime letve (`station`); mjesec za
   srednji protok (`month`, 1–12, zadano sadašnji).
 - **Što vraća:** sadašnje stanje letve i promjenu za 24 sata. Srednji
-  protok stiže za godinu i za izabrani mjesec, iz arhive.
+  protok stiže za godinu i za izabrani mjesec, iz arhive. U promjenu ne
+  ulaze vrijednosti uređaja koji je operater označio u kvaru.
 - **Pazi:** prag koji vodostaj doseže nije proglašena obrana. Je li obrana
   proglašena, kaže `get_defense_status`. Kad arhiva nema dovoljno punih
   godina, srednjeg protoka nema, a odgovor kaže koliko godina ima.

@@ -159,14 +159,21 @@ const najstarijePrijeDan = 30 * time.Hour
 
 // vodostajPrijeDan je vodostaj letve ili objekta oko 24 h prije zadnjeg
 // očitanja; nil kad ga nema, kad je prestaro ili kad ne smije dići stadij
-// (procjena, nepouzdano)
+// (procjena, nepouzdano). Vrijednost uređaja pod ručnom oznakom kvara se
+// preskače: zadnje može biti ručno, a uređaj je dan prije bio u kvaru. Kad
+// se oznake ne daju pročitati, promjena se ne zna.
 func (s *Server) vodostajPrijeDan(ctx context.Context, g models.GaugeSummary) *int {
 	if g.Latest == nil {
 		return nil
 	}
-	f := repository.ReadingFilter{StationID: g.StationID, StructureID: g.StructureID, To: g.Latest.MeasuredAt.Add(-24 * time.Hour), Limit: 1}
+	f := repository.ReadingFilter{StationID: g.StationID, StructureID: g.StructureID,
+		From: g.Latest.MeasuredAt.Add(-najstarijePrijeDan), To: g.Latest.MeasuredAt.Add(-24 * time.Hour)}
 	r, err := s.readingService.List(ctx, f)
-	if err != nil || len(r) == 0 || !r[0].VodostajZaStadij() || g.Latest.MeasuredAt.Sub(r[0].MeasuredAt) > najstarijePrijeDan {
+	if err != nil {
+		return nil
+	}
+	r, ok := s.stadijKvara.BezOznacenih(ctx, g.Sifra, r)
+	if !ok || len(r) == 0 || !r[0].VodostajZaStadij() {
 		return nil
 	}
 	return r[0].LevelCm
