@@ -45,7 +45,9 @@ više ne uzimaju njegov broj kao da je dobar.
 - **Prognoza uz kvar uređaja.** Oznaka kvara vrijedi do zadnje minute, i kad
   provjera uređaja ne uspije. Kad se oznake ne daju pročitati, prognoza ne uzima
   uređaj te letve i to piše uz izdanje. Ručno očitanje vrijedi i kad je uređaj u
-  istom satu u kvaru, a između dva ručna više nema lažnog vala.
+  istom satu u kvaru, a između dva ručna više nema lažnog vala. Uređaj koji na
+  vrhu vala odjednom padne na nisku vodu i ondje stane više se ne tumači kao voda
+  ispod njegova dosega, pa ga prognoza ne uzima.
 - **Arhiva uz kvar uređaja.** Kad očitanje obrišeš ili mu makneš vodostaj, iduće
   noći izađe i iz arhive. Lažni skokovi u nju ne ulaze. Ispravljeni vodostaj u
   spojenom nizu stoji umjesto broja s uređaja, a uvezene službene vrijednosti
