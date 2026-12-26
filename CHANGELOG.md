@@ -61,6 +61,9 @@ jednom. Uvoz iz tablica više ne briše ono što u tablici ne piše.
   neispravno, a „osnovno” se više ne nudi.
 - **Nova letva.** Pri prvom spremanju ostaju i početak rada, opis vodokaza,
   povijest i telemetrija.
+- **Izmjena letve.** Kad letvu uređuješ na računalu na kojem nije upisan račun
+  za telemetriju, čitanje s telemetrije ostaje uključeno. Prije ga je svako
+  spremanje ugasilo, i na ostalim računalima.
 - **Uvoz iz tablica.** Tablica kojoj nedostaju zadnji stupci ili ima praznu
   ćeliju više ne briše što je već upisano. Kad se postojeći zapisi ne daju
   pročitati, uvoz stane i ne upisuje iste zapise dvaput. Broj retka u poruci

@@ -472,7 +472,7 @@ func (h *StationsHandler) HandleUpdateStationAPI(w http.ResponseWriter, r *http.
 	// Sklopka za telemetriju: pri uključenju treba i šifra postaje na tom
 	// sustavu, pa se ona potraži po nazivu letve.
 	upozorenjeRacuna := ""
-	if form.Obrazac != obrazacHistorijat {
+	if form.mijenjaTelemetriju() {
 		upozorenjeRacuna = h.namjestiTelemetriju(ctx, &station, form)
 	}
 	if err := h.spremiLetvu(ctx, perms, &station, postojeca); err != nil {
@@ -863,6 +863,13 @@ func (f stationForm) primijeniUmjerenje(st *models.Station) {
 	if f.UmjerenjeNagib != nil {
 		st.UmjerenjeNagib = zadrziBroj(st.UmjerenjeNagib, *f.UmjerenjeNagib, 4)
 	}
+}
+
+// mijenjaTelemetriju kaže je li obrazac uopće ponudio sklopku telemetrije. Na
+// računalu bez upisanog računa ona je zaključana pa je preglednik ne šalje, a
+// polja poveznice nema: letva tada zadrži što joj je upisano.
+func (f stationForm) mijenjaTelemetriju() bool {
+	return f.Obrazac != obrazacHistorijat && (f.TelemetrijaUvoz != "" || f.TelemetrijaSite != nil)
 }
 
 // namjestiTelemetriju uključuje ili gasi čitanje s telemetrije. Račun stoji
