@@ -28,7 +28,8 @@ const napomenaObrisanog = "očitanje je u bazi obrisano, ostalo bez te vrijednos
 // je obrisana iz registra, kanal se više ne prati ili je knjiga očišćena.
 // Očitanje koje je baza samo zaboravila, jer ga arhiva drži, ostaje u arhivi
 // (zaboravljeno). Kad se baza ne da pročitati, ostaju svi stari retci, a kad
-// se stablo letve ne da pročitati, njezini; greška se javi.
+// se stablo letve ne da pročitati, njezini; greška se javi. Uz to iz stabla
+// miče ispravljene vodostaje istih očitanja (makniIspravljeneObrisanih).
 func (u *Ulagac) retciObrisanih(stari []arhiva.KvarPrograma) ([]arhiva.KvarPrograma, error) {
 	m, err := u.maknuta(stari)
 	if err != nil {
@@ -44,7 +45,55 @@ func (u *Ulagac) retciObrisanih(stari []arhiva.KvarPrograma) ([]arhiva.KvarProgr
 		}
 		out = append(out, retci...)
 	}
-	return out, greske
+	return out, errors.Join(greske, u.makniIspravljeneObrisanih(m))
+}
+
+// makniIspravljeneObrisanih miče iz stabla ispravljene vodostaje kojima u
+// bazi više nema očitanja, ili je nepouzdano. Ispravljeni vodostaj nije
+// podatak izvora, nego naš račun iz tog očitanja, pa ne vrijedi bez njega. Ne
+// pomaže što popis izdvaja vrijednost uređaja: služba u isti niz zna dati
+// svoju, redak tada nestane, a ispravljeni bi u spoju stajao ispred
+// službene.
+func (u *Ulagac) makniIspravljeneObrisanih(m maknuta) error {
+	stablo, greske := arhiva.LetveStabla(u.Koren)
+	for _, letva := range slices.Sorted(maps.Keys(m)) {
+		for _, n := range poredani(m[letva]) {
+			if n.velicina != "vodostaj" || stablo[letva] == "" {
+				continue
+			}
+			if err := u.makniIspravljeneNiza(stablo[letva], n, m[letva][n]); err != nil {
+				greske = errors.Join(greske, fmt.Errorf("ispravljeni vodostaj obrisanih očitanja letve %s: %w", letva, err))
+			}
+		}
+	}
+	return greske
+}
+
+// makniIspravljeneNiza je makniIspravljeneObrisanih za jedan niz. Sat za koji
+// baza ima drugo pouzdano očitanje istog izvora ostaje.
+func (u *Ulagac) makniIspravljeneNiza(sliv string, n niz, m *maknutiNiz) error {
+	izvor := arhiva.Ispravljeni(n.izvor)
+	redci, err := arhiva.PostojeciRedci(u.Koren, sliv, n.letva, izvor, n.velicina, "satni")
+	redci = slices.DeleteFunc(redci, func(r arhiva.Redak) bool {
+		_, maknuto := m.maknuto(n.velicina, false, r.Vrijeme.Unix())
+		return !maknuto
+	})
+	if err != nil || len(redci) == 0 {
+		return err
+	}
+	poVremenu := func(a, b arhiva.Redak) int { return a.Vrijeme.Compare(b.Vrijeme) }
+	od, do := slices.MinFunc(redci, poVremenu).Vrijeme, slices.MaxFunc(redci, poVremenu).Vrijeme
+	uBazi, err := u.vrijednostiBaze(n.letva, od, do.Add(time.Second))
+	if err != nil {
+		return err
+	}
+	makni := map[int64]bool{}
+	for _, r := range redci {
+		t := r.Vrijeme.Unix()
+		makni[t] = len(uBazi[n][t]) == 0
+	}
+	return arhiva.PrepisiSate(u.Koren, sliv, n.letva, izvor, n.velicina, "satni",
+		func(t time.Time) bool { return makni[t.Unix()] }, nil)
 }
 
 // stariObrisani su upisani retci obrisanih očitanja živih izvora letve;

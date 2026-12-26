@@ -2,12 +2,15 @@ package svjeza
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 
 	"gocop/internal/arhiva"
 	"gocop/internal/javnivodostaji"
@@ -277,5 +280,138 @@ func TestPrazanDvojnikNeIzdvajaDobroOcitanje(t *testing.T) {
 	ulozi(t, u, 25)
 	if uPopisu(t, koren, "hv-uzivo", "vodostaj", kad, 300) {
 		t.Errorf("dobro očitanje je u popisu: %+v", popisPrograma(t, koren))
+	}
+}
+
+// ispravljenaSluzbena je sluzbenaLetva kojoj je svaki vodostaj ispravljen po
+// ručnom očitanju, s 300 na 320 cm.
+func ispravljenaSluzbena(t *testing.T) (*Ulagac, string, *repository.ReadingRepository) {
+	t.Helper()
+	u, koren := cvor(t)
+	repo := repository.NewReadingRepository(u.Baza, ledger.New(u.Baza, "proba"))
+	var sva []models.Reading
+	for kad := zg(2026, 11, 1, 0); kad.Before(zg(2026, 11, 26, 0)); kad = kad.Add(time.Hour) {
+		rd := uSluzbenom(kad, 300)
+		rd.LevelCm, rd.SirovoCm = new(320), new(300)
+		sva = append(sva, rd)
+	}
+	preuzmi(t, repo, sva...)
+	ulozi(t, u, 25)
+	return u, koren, repo
+}
+
+// vodostajSpoja je vodostaj letve „proba” u spojenom nizu arhive sagrađene iz
+// stabla, u trenutku kad, i izvor iz kojeg je došao.
+func vodostajSpoja(t *testing.T, koren string, kad time.Time) (v float64, izvor string) {
+	t.Helper()
+	put := filepath.Join(t.TempDir(), "arhiva.db")
+	if _, err := arhiva.Izgradi(koren, put, "proba", nil); err != nil {
+		t.Fatal(err)
+	}
+	a, err := sql.Open("sqlite", put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if err := a.QueryRow(`SELECT vrijednost, izvor FROM spoj WHERE letva = 'proba' AND velicina = 'vodostaj' AND korak = 'satni' AND vrijeme = ?`,
+		kad.Unix()).Scan(&v, &izvor); err != nil {
+		t.Fatal(err)
+	}
+	return v, izvor
+}
+
+// Ispravljeni vodostaj izračunat iz očitanja koje je poslije obrisano kao
+// krivo ili je nepouzdano ne stoji u arhivi ispred službenog, ni kad je
+// očitanje starije od sati koji se svaki put prepisuju. Očitanje koje je baza
+// samo zaboravila ostaje kakvo je bilo, a obrisano koje se vrati vrati se s
+// ispravkom. Susjedni sati ostaju ispravljeni.
+func TestIspravljenoObrisanogNeUlaziIspredSluzbenog(t *testing.T) {
+	kad := zg(2026, 11, 10, 5)
+	obrisi := func(u *Ulagac, repo *repository.ReadingRepository) error {
+		return repo.Delete(context.Background(), uSluzbenom(kad, 300).ID)
+	}
+	const sluzbeno, ispravljeno = 305, 320
+	for _, x := range []struct {
+		ime      string
+		makni    func(u *Ulagac, repo *repository.ReadingRepository) error
+		vrati    bool
+		vodostaj float64
+	}{
+		{ime: "obrisano", makni: obrisi, vodostaj: sluzbeno},
+		{ime: "nepouzdano", makni: func(u *Ulagac, _ *repository.ReadingRepository) error {
+			_, err := u.Baza.Exec(`UPDATE readings SET quality = ?, updated_at = ? WHERE id = ?`, models.QualityUncertain,
+				zg(2026, 11, 26, 0).UTC(), uSluzbenom(kad, 300).ID.String())
+			return err
+		}, vodostaj: sluzbeno},
+		{ime: "zaboravljeno", makni: func(u *Ulagac, _ *repository.ReadingRepository) error {
+			_, err := u.Baza.Exec(`DELETE FROM readings WHERE id = ?`, uSluzbenom(kad, 300).ID.String())
+			return err
+		}, vodostaj: ispravljeno},
+		{ime: "obrisano pa vraćeno", makni: obrisi, vrati: true, vodostaj: ispravljeno},
+	} {
+		u, koren, repo := ispravljenaSluzbena(t)
+		if err := x.makni(u, repo); err != nil {
+			t.Fatal(err)
+		}
+		ulozi(t, u, 26)
+		uvezi(t, koren, 8, 12, "vodostaj")
+		if x.vrati {
+			rd := uSluzbenom(kad, 300)
+			rd.LevelCm, rd.SirovoCm, rd.UpdatedAt = new(ispravljeno), new(300), zg(2026, 11, 26, 3).UTC()
+			preuzmi(t, repo, rd)
+		}
+		ulozi(t, u, 27)
+		if v, izvor := vodostajSpoja(t, koren, kad); v != x.vodostaj {
+			t.Errorf("%s: u spoju je %v (%s), želim %v", x.ime, v, izvor, x.vodostaj)
+		}
+		if v, izvor := vodostajSpoja(t, koren, kad.Add(time.Hour)); v != ispravljeno {
+			t.Errorf("%s: idući sat ima %v (%s), želim %v", x.ime, v, izvor, float64(ispravljeno))
+		}
+	}
+}
+
+// Sat kojem je obrisan samo višak istog izvora ostaje ispravljen. Kad se baza
+// ili ispravljeni niz ne daju pročitati, ništa se ne miče, a greška se javi.
+func TestIspravljenoOstajeUzDvojnikaIGresku(t *testing.T) {
+	kad := zg(2026, 11, 10, 5)
+	u, koren, repo := ispravljenaSluzbena(t)
+	dvojnik := uSluzbenom(kad, 300)
+	dvojnik.ID = uuid.New()
+	preuzmi(t, repo, dvojnik)
+	if err := repo.Delete(context.Background(), dvojnik.ID); err != nil {
+		t.Fatal(err)
+	}
+	ulozi(t, u, 26)
+	sati := func() int { return len(redci(t, koren, "dunav", "proba", "vituki-ispravljeno", "vodostaj")) }
+	if n := sati(); n != 25*24 {
+		t.Errorf("uz dvojnika je ispravljeno %d sati, želim %d", n, 25*24)
+	}
+	if err := repo.Delete(context.Background(), uSluzbenom(kad, 300).ID); err != nil {
+		t.Fatal(err)
+	}
+	sve, err := u.maknuta(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put, err := filepath.Glob(filepath.Join(koren, "dunav", "proba", "proba_vituki-ispravljeno_vodostaj_satni_*.csv"))
+	if err != nil || len(put) != 1 {
+		t.Fatalf("datoteke niza: %v %v", put, err)
+	}
+	dobro, err := os.ReadFile(put[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(put[0], []byte("vrijeme;vodostaj\nnije vrijeme;300\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.makniIspravljeneObrisanih(sve); err == nil || !strings.Contains(err.Error(), "letve proba") {
+		t.Errorf("nečitljiv niz: %v", err)
+	}
+	if err := os.WriteFile(put[0], dobro, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_ = u.Baza.Close() // namjerno zatvorena: čitanje baze mora javiti grešku
+	if err := u.makniIspravljeneObrisanih(sve); err == nil || sati() != 25*24 {
+		t.Errorf("zatvorena baza: %v, ostalo je %d sati", err, sati())
 	}
 }
