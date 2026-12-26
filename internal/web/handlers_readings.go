@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -326,6 +327,8 @@ type ReadingHistoryData struct {
 
 	// KrajnostiNeCitaju je rečenica umjesto MAX i MIN kad se ne daju pročitati
 	KrajnostiNeCitaju string
+	// NapomenaArhive javlja da starija očitanja iz arhive trenutačno nisu dostupna
+	NapomenaArhive string
 
 	// Stadij uz kvar mjernog uređaja (kvarNaStranici); prazno bez kvara.
 	// KvarOcitanja je slučaj svakog očitanja s kvarom, UKvaru očitanja
@@ -811,7 +814,7 @@ func (h *ReadingsHandler) ShowGraf(w http.ResponseWriter, r *http.Request) {
 		dana = 30
 	}
 	granica := time.Now().AddDate(0, 0, -dana)
-	all, err := h.readingService.List(r.Context(), repository.ReadingFilter{StationID: station.ID.String(), From: granica.Add(-OkoSita)})
+	all, napomenaArhive, err := h.ocitanjaZaPrikaz(r.Context(), repository.ReadingFilter{StationID: station.ID.String(), From: granica.Add(-OkoSita)})
 	if err != nil {
 		http.Error(w, porukaStraniceNeIde, http.StatusInternalServerError)
 		return
@@ -820,15 +823,28 @@ func (h *ReadingsHandler) ShowGraf(w http.ResponseWriter, r *http.Request) {
 	priblizi := r.URL.Query().Get("priblizi") == "1"
 	w.Header().Set("Cache-Control", "private, no-store")
 	data := ReadingHistoryData{
-		Pogled:     strconv.Itoa(dana),
-		PogledOpis: fmt.Sprintf("zadnjih %d dana", dana),
-		Dana:       dana,
-		GaugeURL:   vezaLetve(station, nil),
-		SamoGraf:   true,
+		Pogled:         strconv.Itoa(dana),
+		PogledOpis:     fmt.Sprintf("zadnjih %d dana", dana),
+		Dana:           dana,
+		GaugeURL:       vezaLetve(station, nil),
+		SamoGraf:       true,
+		NapomenaArhive: napomenaArhive,
 	}
 	h.postaviGraf(r.Context(), &data, all, shown, station, station, priblizi)
 	postaviAdreseGrafa(&data, nil, data.Pogled, priblizi)
 	posaljiStranicu(w, h.tmplHistory, "letvaGraf", data, "graf letve")
+}
+
+const porukaArhivaNedostupna = "Starija očitanja čuva arhiva vodostaja koja trenutačno nije otvorena, pa su prikazana samo očitanja iz baze."
+
+// ocitanjaZaPrikaz čita očitanja za stranicu ili graf: kad starija očitanja
+// drži zatvorena arhiva, vraća ono iz baze i napomenu, bez rušenja.
+func (h *ReadingsHandler) ocitanjaZaPrikaz(ctx context.Context, f repository.ReadingFilter) ([]models.Reading, string, error) {
+	all, err := h.readingService.List(ctx, f)
+	if errors.Is(err, repository.ErrArhivaZaboravljenih) {
+		return all, porukaArhivaNedostupna, nil
+	}
+	return all, "", err
 }
 
 // ocitanjaPoslije vraća očitanja novija od zadane granice vremena.
@@ -909,9 +925,11 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 		data.CanRecord, data.UpisUzIzvor = p.Upisuje, p.UzIzvor
 	}
 	data.CanEdit = data.CanRecord
-	all, err := h.readingService.List(ctx, f)
+	all, napomenaArhive, err := h.ocitanjaZaPrikaz(ctx, f)
+	data.NapomenaArhive = napomenaArhive
 	if err != nil {
-		data.ErrorMessage = err.Error()
+		log.Printf("očitanja %s: %v", data.GaugeKey, err)
+		data.ErrorMessage = "Očitanja se trenutačno ne daju pročitati. Pokušaj ponovno."
 	}
 	data.Count = len(all)
 

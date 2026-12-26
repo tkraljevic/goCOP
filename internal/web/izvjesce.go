@@ -65,6 +65,8 @@ type IzvjesceLetve struct {
 	// KvarOcitanja je slučaj kvara mjernog uređaja očitanja, kao na stranici
 	// letve (kvarNaStranici); prazno bez kvara
 	KvarOcitanja map[uuid.UUID]service.StanjeOcitanja
+	// NapomenaArhive javlja da starija očitanja iz arhive trenutačno nisu dostupna
+	NapomenaArhive string
 	// TraziKvar: program sam traži kvar mjernog uređaja ove letve (nije
 	// izuzeta, a računalo ima prepoznavanje kvara)
 	TraziKvar bool
@@ -608,16 +610,14 @@ func (iz IzvjesceLetve) podrijetloPodataka(d *docx.Dokument) {
 // ovoj letvi. Za razliku od arhive, ovo su vrijednosti koje su ljudi unijeli i
 // po kojima se vodi obrana, pa uz svaku stoji tko je očitao i odakle je došla.
 func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
-	if len(iz.Ocitanja) == 0 {
-		d.Poglavlje("Očitanja")
-		d.Napomena("U odabranom razdoblju nema upisanih očitanja.")
-		return
-	}
 	naslov := "Očitanja"
 	if iz.OcitanjaOpis != "" {
 		naslov += " — " + iz.OcitanjaOpis
 	}
 	d.Poglavlje(naslov)
+	if !iz.uvodOcitanja(d.Napomena) {
+		return
+	}
 
 	glave := []string{"Vrijeme", "Vodostaj"}
 	kote := iz.Station.ImaKotuNule()

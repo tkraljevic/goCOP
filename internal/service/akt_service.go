@@ -437,9 +437,13 @@ func (s *AktService) kvarStarijih(ctx context.Context, st *models.Station, sva [
 
 // ocitanjaPrije su očitanja letve za akt (kao OcitanjaZaAkt) starija od
 // prije, najviše limit.
+func zaustavljaIzborOcitanja(sva []models.Reading, err error) bool {
+	return err != nil && (!errors.Is(err, repository.ErrArhivaZaboravljenih) || len(sva) == 0)
+}
+
 func (s *AktService) ocitanjaPrije(ctx context.Context, stationID string, prije time.Time, limit int) ([]models.Reading, error) {
 	sva, err := s.readings.List(ctx, repository.ReadingFilter{StationID: stationID, To: prije.Add(-time.Nanosecond), Limit: limit})
-	if err != nil {
+	if zaustavljaIzborOcitanja(sva, err) {
 		return nil, err
 	}
 	return slices.DeleteFunc(sva, func(o models.Reading) bool { return !o.VodostajZaStadij() }), nil
@@ -1690,7 +1694,7 @@ func (s *AktService) OcitanjaZaAkt(ctx context.Context, stationID string, limit 
 		limit = 200
 	}
 	sva, err := s.readings.List(ctx, repository.ReadingFilter{StationID: stationID, Limit: limit})
-	if err != nil {
+	if zaustavljaIzborOcitanja(sva, err) {
 		return nil, err
 	}
 	out := sva[:0]

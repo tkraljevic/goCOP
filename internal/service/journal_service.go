@@ -802,10 +802,10 @@ func (s *JournalService) vodostajiDana(ctx context.Context, j *models.Journal, d
 	for _, code := range j.GaugeCodes() {
 		st, err := s.stations.GetStationByCode(ctx, code)
 		if err == nil && st != nil {
-			var rds []models.Reading
-			rds, err = s.readings.ListForGauges(ctx, []string{st.ID.String()}, nil, from.UTC(), to.UTC())
+			var dio []string
+			dio, err = s.vodostajLetveZaDan(ctx, st, from, dayStart, to)
 			if err == nil {
-				parts = append(parts, vodostajLetve(st, rds, dayStart, to, s.kvar.Letve(ctx, st, dayStart, to))...)
+				parts = append(parts, dio...)
 			}
 		}
 		switch {
@@ -819,6 +819,44 @@ func (s *JournalService) vodostajiDana(ctx context.Context, j *models.Journal, d
 		}
 	}
 	return strings.Join(parts, ", "), bezRegistra, prva
+}
+
+// vodostajLetveZaDan čita vodostaj letve za dan lista: prvo očitanja samog
+// dana kako stariji zaborav ne bi blokirao današnje očitanje u bazi, a ako
+// današnjeg nema, traži unatrag do from i odbija uzeti stariji broj ako su
+// novija očitanja u zatvorenoj arhivi.
+func (s *JournalService) vodostajLetveZaDan(ctx context.Context, st *models.Station, from, dayStart, to time.Time) ([]string, error) {
+	k := s.kvar.Letve(ctx, st, dayStart, to)
+	rds, err := s.readings.ListForGauges(ctx, []string{st.ID.String()}, nil, dayStart.UTC(), to.UTC())
+	if err != nil {
+		return nil, err
+	}
+	if dio := vodostajLetve(st, rds, dayStart, to, k); len(dio) > 0 {
+		return dio, nil
+	}
+	rds, err = s.readings.ListForGauges(ctx, []string{st.ID.String()}, nil, from.UTC(), dayStart.UTC())
+	if err != nil {
+		if !errors.Is(err, repository.ErrArhivaZaboravljenih) || !s.bezZaboravaPoslijeZadnjeg(ctx, st.ID.String(), rds, dayStart) {
+			return nil, err
+		}
+	}
+	return vodostajLetve(st, rds, dayStart, to, k), nil
+}
+
+// bezZaboravaPoslijeZadnjeg javlja ima li među rds valjano očitanje nakon
+// kojega do dayStart nema nijednog zaboravljenog razdoblja.
+func (s *JournalService) bezZaboravaPoslijeZadnjeg(ctx context.Context, stationID string, rds []models.Reading, dayStart time.Time) bool {
+	var zadnje time.Time
+	for _, r := range rds {
+		if r.LevelCm != nil && r.MeasuredAt.After(zadnje) {
+			zadnje = r.MeasuredAt
+		}
+	}
+	if zadnje.IsZero() {
+		return false
+	}
+	z, err := s.readings.Zaboravljeno(ctx, []string{stationID}, zadnje.UTC(), dayStart.UTC())
+	return err == nil && len(z) == 0
 }
 
 // vodostajLetve je vodostaj letve st za list: zadnje očitanje do kraja

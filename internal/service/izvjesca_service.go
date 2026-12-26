@@ -182,14 +182,21 @@ func (s *IzvjescaService) vodostajiU7(ctx context.Context, sec *models.Section, 
 			v.Postaja = st.Watercourse + " – " + st.Name
 		}
 		if s.readings != nil {
-			od, do := sedam.Add(-2*time.Hour), sedam.Add(2*time.Hour)
-			if rds, err := s.readings.ListForGauges(ctx, []string{id}, nil, od.UTC(), do.UTC()); err == nil {
-				vodostajU7(&v, rds, sedam, s.kvar.Letve(ctx, st, od, do))
-			}
+			s.popuniVodostajU7(ctx, &v, st, id, sedam)
 		}
 		out = append(out, v)
 	}
 	return out
+}
+
+func (s *IzvjescaService) popuniVodostajU7(ctx context.Context, v *models.VodostajUIzvjescu, st *models.Station, id string, sedam time.Time) {
+	od, do := sedam.Add(-2*time.Hour), sedam.Add(2*time.Hour)
+	rds, err := s.readings.ListForGauges(ctx, []string{id}, nil, od.UTC(), do.UTC())
+	if err == nil {
+		vodostajU7(v, rds, sedam, s.kvar.Letve(ctx, st, od, do))
+	} else if errors.Is(err, repository.ErrArhivaZaboravljenih) {
+		v.Napomena = "starija očitanja iz arhive sad nisu dostupna"
+	}
 }
 
 // vodostajU7 upisuje u redak očitanje najbliže sedam, a od dva jednako

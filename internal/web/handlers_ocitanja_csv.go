@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/csv"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -109,7 +110,7 @@ func (h *ReadingsHandler) HandleOcitanjaIzvoz(w http.ResponseWriter, r *http.Req
 	}
 	sve, err := h.readingService.List(r.Context(), f)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		greskaIzvozaOcitanja(w, err)
 		return
 	}
 	// bez oznaka datoteka bi tvrdila da kvara nije bilo
@@ -144,6 +145,14 @@ func (h *ReadingsHandler) HandleOcitanjaIzvoz(w http.ResponseWriter, r *http.Req
 			return
 		}
 	}
+}
+
+func greskaIzvozaOcitanja(w http.ResponseWriter, err error) {
+	if errors.Is(err, repository.ErrArhivaZaboravljenih) {
+		http.Error(w, "Datoteka nije složena: "+porukaArhivaNedostupna, http.StatusServiceUnavailable)
+		return
+	}
+	http.Error(w, err.Error(), http.StatusInternalServerError)
 }
 
 // uRazdoblju sužava popis na isti pogled koji stranica pokazuje.

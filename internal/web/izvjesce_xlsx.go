@@ -401,8 +401,7 @@ func (x listLetve) ocitanja(iz IzvjesceLetve) {
 		naslov += " — " + iz.OcitanjaOpis
 	}
 	x.naslov(naslov)
-	if len(iz.Ocitanja) == 0 {
-		x.napomena("U odabranom razdoblju nema upisanih očitanja.")
+	if !iz.uvodOcitanja(x.napomena) {
 		return
 	}
 	glave := []string{"Vrijeme", "Vodostaj (cm)"}
@@ -506,4 +505,19 @@ func (x listLetve) ocitanja(iz IzvjesceLetve) {
 	}
 	x.napomena(iz.napomenaStarihKvara())
 	x.napomena("Kota vode i protok nisu mjereni nego preračunati iz kote nule vodomjera i službene krivulje protoka koja je tada vrijedila.")
+}
+
+// uvodOcitanja upisuje napomenu o nedostupnoj arhivi ili praznom razdoblju
+// i javlja treba li nastaviti s tablicom očitanja.
+func (iz IzvjesceLetve) uvodOcitanja(napomena func(string)) bool {
+	if iz.NapomenaArhive != "" {
+		napomena(iz.NapomenaArhive)
+	}
+	if len(iz.Ocitanja) == 0 {
+		if iz.NapomenaArhive == "" {
+			napomena("U odabranom razdoblju nema upisanih očitanja.")
+		}
+		return false
+	}
+	return true
 }
