@@ -377,12 +377,23 @@ func (h *MaintenanceHandler) prikaziIzvjesceUvoza(w http.ResponseWriter, r *http
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	if data.LokacijeNeprocitane || data.StavkeNeprocitane {
+		ukloniPrivremeniUvoz(filepath.Join(importDir(), token+".xlsx"))
+		redirectWith(w, r, h.back(area), "error", "Podaci održavanja trenutačno se ne daju pročitati, pa uvoz ugovora nije ponuđen.")
+		return
+	}
 	data.ImportReport, data.ImportToken, data.ImportFile = &rep, token, filename
 	data.ImportNoveVode = service.NoveVodeBezPrava(perms, *area, rep)
 	if greska != "" {
 		data.ErrorMessage = greska
 	}
 	h.render(w, data)
+}
+
+func ukloniPrivremeniUvoz(put string) {
+	if err := os.Remove(put); err != nil && !os.IsNotExist(err) {
+		log.Printf("održavanje: uklanjanje privremenog uvoza: %v", err)
+	}
 }
 
 func (h *MaintenanceHandler) render(w http.ResponseWriter, data MaintenancePageData) {
