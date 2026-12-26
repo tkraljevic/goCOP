@@ -316,6 +316,52 @@ func TestAktNalaziDobraOcitanjaIzaDugeOznake(t *testing.T) {
 	}
 }
 
+// kvarRazdoblja je kvar koji je program prepoznao, a vidi ga samo tko čita
+// razdoblje u kojem je bio, kao u programu (plato.Procjenitelj).
+type kvarRazdoblja struct {
+	lazanKvar
+	kvar   plato.Kvar
+	citano *int
+}
+
+func (k kvarRazdoblja) KvaroviRazdoblja(_ context.Context, _ string, od, do time.Time) ([]plato.Kvar, error) {
+	*k.citano++
+	if k.kvar.Do.Before(od.Add(-plato.ProzorStanja)) || k.kvar.Od.After(do) {
+		return nil, nil
+	}
+	return []plato.Kvar{k.kvar}, nil
+}
+
+// Očitanje prije duge oznake kvara koje je bilo u kvaru koji je prepoznao
+// program nije potvrđeno, iako stiže tek s nastavkom popisa unatrag. Stanje
+// kvara se za stranicu koja je cijela pod oznakom ne čita ponovno.
+func TestAktIzaDugeOznakeZnaIPrepoznatiKvar(t *testing.T) {
+	o := novaOkolinaAkta(t)
+	sat := time.Now().Truncate(time.Hour)
+	const dan = 24 * time.Hour
+	for h := 1; h <= 13; h++ { // uz dva ručna točno tri stranice po 5
+		o.uredjaj(t, 850, sat.Add(-2*dan-time.Duration(h)*time.Hour), models.ReadingSourceAutomatic)
+	}
+	uKvaru := o.uredjaj(t, 790, sat.Add(-21*dan), models.ReadingSourceAutomatic)
+	dobro := o.uredjaj(t, 300, sat.Add(-22*dan), models.ReadingSourceAutomatic)
+	citano := 0
+	mjerila := kvarRazdoblja{kvar: plato.Kvar{Od: sat.Add(-21*dan - 2*time.Hour), Do: sat.Add(-21*dan + 2*time.Hour)}, citano: &citano}
+	o.akti.SetProvjeraKvara(service.NovaProvjeraKvara(mjerila, oznakeOd(sat.Add(-20*dan)), nil))
+	izbor, err := o.akti.IzborOcitanja(context.Background(), o.letva, 5)
+	if err != nil || len(izbor.Ocitanja) != 4 || izbor.Ocitanja[2].ID != uKvaru || izbor.Ocitanja[3].ID != dobro {
+		t.Fatalf("izbor: %+v, %v", izbor.Ocitanja, err)
+	}
+	if s := izbor.Ocitanja[2].Stanje; s.Slucaj != service.KvarNepotvrden {
+		t.Errorf("očitanje iz prepoznatog kvara: %+v, želim nepotvrđeno", s)
+	}
+	if s := izbor.Ocitanja[3].Stanje; s.Slucaj != service.BezKvara {
+		t.Errorf("dobro očitanje prije kvara: %+v", s)
+	}
+	if citano != 2 {
+		t.Errorf("stanje kvara čitano %d puta, želim za prvu stranicu i za onu s očitanjima izvan oznake", citano)
+	}
+}
+
 // Kad se očitanja prije oznake kvara ne daju pročitati, akt se ne sastavlja
 // kao da letva dobrih očitanja nema, nego javi grešku. Dojavljen vodostaj i
 // tada ulazi u akt.

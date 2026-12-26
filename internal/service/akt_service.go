@@ -379,7 +379,7 @@ func (s *AktService) IzborOcitanja(ctx context.Context, st *models.Station, limi
 	}
 	k := s.kvar.Letve(ctx, st, od, sada)
 	izbor.dodaj(sva, k, limit)
-	if err := s.dopuniIzbor(ctx, st.ID.String(), &izbor, sva, k, limit); err != nil {
+	if err := s.dopuniIzbor(ctx, st, &izbor, sva, k, limit); err != nil {
 		return izbor, err
 	}
 	izbor.Zadano, izbor.BezZadanog = zadanoOcitanje(izbor.Ocitanja, izbor.zadnjePodOznakom, k.UTrenutku(sada), sada)
@@ -391,16 +391,28 @@ func (s *AktService) IzborOcitanja(ctx context.Context, st *models.Station, limi
 const najviseStranicaIzbora = 10
 
 // dopuniIzbor dodaje u izbor očitanja starija od sva dok ih nije limit, kad
-// su neka izostavljena jer su pod ručnom oznakom kvara.
-func (s *AktService) dopuniIzbor(ctx context.Context, stationID string, izbor *IzborAkta, sva []models.Reading, k KvarLetve, limit int) error {
+// su neka izostavljena jer su pod ručnom oznakom kvara; k je stanje kvara u
+// razdoblju očitanja sva.
+func (s *AktService) dopuniIzbor(ctx context.Context, st *models.Station, izbor *IzborAkta, sva []models.Reading, k KvarLetve, limit int) error {
 	for stranica := 0; stranica < najviseStranicaIzbora && len(izbor.podOznakom) > 0 && len(izbor.Ocitanja) < limit && len(sva) > 0; stranica++ {
 		var err error
-		if sva, err = s.ocitanjaPrije(ctx, stationID, sva[len(sva)-1].MeasuredAt, limit); err != nil {
+		if sva, err = s.ocitanjaPrije(ctx, st.ID.String(), sva[len(sva)-1].MeasuredAt, limit); err != nil {
 			return err
 		}
-		izbor.dodaj(sva, k, limit)
+		izbor.dodaj(sva, s.kvarStarijih(ctx, st, sva, k), limit)
 	}
 	return nil
+}
+
+// kvarStarijih je stanje kvara letve za starija očitanja sva, od najnovijeg.
+// Stanje k pročitano je za novija i ne zna kvarove koje je program prepoznao
+// prije njih, pa se čita ponovno. Ne čita se dok su sva pod ručnom oznakom
+// kvara: nju k zna u cijelosti.
+func (s *AktService) kvarStarijih(ctx context.Context, st *models.Station, sva []models.Reading, k KvarLetve) KvarLetve {
+	if !slices.ContainsFunc(sva, func(o models.Reading) bool { return !k.PodOznakom(o) }) {
+		return k
+	}
+	return s.kvar.Letve(ctx, st, sva[len(sva)-1].MeasuredAt, sva[0].MeasuredAt)
 }
 
 // ocitanjaPrije su očitanja letve za akt (kao OcitanjaZaAkt) starija od
