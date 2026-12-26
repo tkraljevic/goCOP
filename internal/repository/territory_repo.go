@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"gocop/internal/db"
 	"gocop/internal/ledger"
 	"gocop/internal/models"
 )
@@ -391,7 +392,10 @@ func (r *TerritoryRepository) CreateMunicipality(ctx context.Context, m *models.
 	return tx.Commit()
 }
 
-// UpdateMunicipality ažurira grad ili općinu
+// UpdateMunicipality ažurira grad ili općinu. Kad se općini promijeni županija,
+// u istoj transakciji mijenja županiju njezinim naseljima (koja već nisu u
+// novoj županiji) i njihovim vezama s dionicama te svaku promjenu zapisuje u
+// knjigu verzija.
 func (r *TerritoryRepository) UpdateMunicipality(ctx context.Context, m *models.Municipality) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -399,6 +403,13 @@ func (r *TerritoryRepository) UpdateMunicipality(ctx context.Context, m *models.
 	}
 	defer tx.Rollback()
 
+	if err := r.azurirajOpcinuTx(ctx, tx, m); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (r *TerritoryRepository) azurirajOpcinuTx(ctx context.Context, tx *sql.Tx, m *models.Municipality) error {
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE municipalities
 		SET county_id = ?, name = ?, type = ?, head_title = ?, head_name = ?, postal_code = ?, area_sqkm = ?, population = ?,
@@ -410,7 +421,100 @@ func (r *TerritoryRepository) UpdateMunicipality(ctx context.Context, m *models.
 	if _, err := r.rec.Record(ctx, tx, EntityMunicipalities, strconv.Itoa(m.ID), m); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := r.premjestiNaseljaOpcine(ctx, tx, m.ID, m.CountyID); err != nil {
+		return err
+	}
+	return r.premjestiVezeDionicaOpcine(ctx, tx, m.ID, m.CountyID)
+}
+
+func (r *TerritoryRepository) premjestiNaseljaOpcine(ctx context.Context, tx *sql.Tx, muniID, countyID int) error {
+	naselja, err := naseljaOpcineIzvanZupanije(ctx, tx, muniID, countyID)
+	if err != nil {
+		return err
+	}
+	for _, st := range naselja {
+		st.CountyID = countyID
+		if _, err := tx.ExecContext(ctx, `UPDATE settlements SET county_id = ? WHERE id = ?`, countyID, st.ID); err != nil {
+			return err
+		}
+		if _, err := r.rec.Record(ctx, tx, EntitySettlements, strconv.Itoa(st.ID), st); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func naseljaOpcineIzvanZupanije(ctx context.Context, tx *sql.Tx, muniID, countyID int) ([]models.Settlement, error) {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT id, municipality_id, county_id, name, postal_code, population
+		FROM settlements
+		WHERE municipality_id = ? AND county_id != ?
+		ORDER BY id ASC
+	`, muniID, countyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.Settlement
+	for rows.Next() {
+		var st models.Settlement
+		var postal sql.NullString
+		var pop sql.NullInt64
+		if err := rows.Scan(&st.ID, &st.MunicipalityID, &st.CountyID, &st.Name, &postal, &pop); err != nil {
+			return nil, err
+		}
+		st.PostalCode, st.Population = postal.String, int(pop.Int64)
+		out = append(out, st)
+	}
+	return out, rows.Err()
+}
+
+func (r *TerritoryRepository) premjestiVezeDionicaOpcine(ctx context.Context, tx *sql.Tx, muniID, countyID int) error {
+	codes, err := idsOf(ctx, tx, `
+		SELECT DISTINCT section_code FROM section_territories
+		WHERE municipality_id = ? AND county_id != ?
+		ORDER BY section_code ASC
+	`, muniID, countyID)
+	if err != nil {
+		return err
+	}
+	for _, code := range codes {
+		if err := r.premjestiDionicuOpcine(ctx, tx, code, muniID, countyID); err != nil {
+			return err
+		}
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE section_territories SET county_id = ? WHERE municipality_id = ? AND county_id != ?`, countyID, muniID, countyID)
+	return err
+}
+
+func (r *TerritoryRepository) premjestiDionicuOpcine(ctx context.Context, tx *sql.Tx, code string, muniID, countyID int) error {
+	sec, err := getSectionTx(ctx, tx, code)
+	if err != nil {
+		return err
+	}
+	if !promijeniZupanijuUDionici(&sec, muniID, countyID) {
+		return nil
+	}
+	sec.UpdatedAt = ""
+	if err := db.WriteSection(ctx, tx, &sec); err != nil {
+		return err
+	}
+	_, err = r.rec.Record(ctx, tx, EntitySections, sec.Code, sec)
+	return err
+}
+
+func promijeniZupanijuUDionici(sec *models.Section, muniID, countyID int) bool {
+	var promijenjeno bool
+	for i := range sec.Parts {
+		for j := range sec.Parts[i].Territories {
+			t := &sec.Parts[i].Territories[j]
+			if t.MunicipalityID == muniID && t.CountyID != countyID {
+				t.CountyID = countyID
+				promijenjeno = true
+			}
+		}
+	}
+	return promijenjeno
 }
 
 // DeleteMunicipality uklanja grad ili općinu, njena naselja i veze s dionicama;
