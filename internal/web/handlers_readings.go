@@ -1447,8 +1447,9 @@ func (h *ReadingsHandler) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Nedostaje identifikator očitanja", http.StatusBadRequest)
 		return
 	}
-	if zadrziVrstu(r) {
-		rd.VrstaBiljeske = service.ZadrziVrstuBiljeske
+	if err := h.dopuniIzmjenu(r, rd); err != nil {
+		redirectWith(w, r, "/readings/edit/"+rd.ID.String(), "error", err.Error())
+		return
 	}
 	if err := h.readingService.Update(r.Context(), perms, rd); err != nil {
 		redirectWith(w, r, "/readings/edit/"+rd.ID.String(), "error", err.Error())
@@ -1820,10 +1821,7 @@ func (d *ReadingFormData) postaviVrstuObjekta() {
 	d.DrugaLetva = d.IsPump && d.Structure.StationDownID != ""
 	d.States = d.Structure.StanjaObjekta(d.Reading.StructureState)
 	d.BrojCrpki = d.Structure.BrojCrpki()
-	sati := d.Reading.SatiAgregata()
-	for i := range d.Structure.AgregataZaOcitanje(*d.Reading) {
-		d.Agregati = append(d.Agregati, PoljeAgregata{Broj: i + 1, Sati: sati[i]})
-	}
+	d.Agregati = agregatiObrasca(d.Structure, *d.Reading)
 }
 
 // PoljeAgregata je polje za sate rada jednog agregata u obrascu očitanja
