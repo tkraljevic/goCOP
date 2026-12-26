@@ -103,7 +103,7 @@ type razmjenaArhive struct {
 	mu       sync.Mutex             // jedan krug objave i primanja u isto vrijeme
 	jm       sync.Mutex             // čuva javljeno; stanje ga čita dok krug traje
 	javljeno map[string]bool        // što je jednom zapisano u dnevnik, da se ne ponavlja svaki krug
-	zapele   map[string]zapeliPaket // paket koji nije ugrađen ili objavljen (gubitak očitanja ili nečitljiva datoteka), po „primanje:”, „objava:” ili „necitljiv:” i letvi (pod jm)
+	zapele   map[string]zapeliPaket // paket koji nije ugrađen ili objavljen (gubitak očitanja, nečitljiva datoteka, smetnja pri ugradnji), po „primanje:”, „objava:”, „necitljiv:” ili „ugradnja:” i letvi (pod jm)
 	potakni  chan struct{}
 	nakon    func() // zove se nakon ugradnje primljenih paketa (pod jm); nil bez nje
 }
@@ -215,6 +215,7 @@ func (r *razmjenaArhive) objaviUKazalo(ctx context.Context, p arhiva.UPaketu, b 
 	r.makniZapelu("objava:" + p.Letva)
 	r.makniZapelu("primanje:" + p.Letva)
 	r.makniZapelu("necitljiv:" + p.Letva)
+	r.makniZapelu("ugradnja:" + p.Letva)
 	return true, nil
 }
 
@@ -300,12 +301,13 @@ func (r *razmjenaArhive) uMrezi(letva string) (bool, error) {
 	return !v.Archived, nil
 }
 
-// zapeliPaket je paket koji nije ugrađen ili objavljen (gubitak očitanja
-// ili nečitljiva datoteka na disku). Letva i računalo su šifre; rečenicu s
+// zapeliPaket je paket koji nije ugrađen ili objavljen (gubitak očitanja,
+// nečitljiva datoteka ili smetnja pri ugradnji). Letva i računalo su šifre; rečenicu s
 // nazivima slaže pločica (zapeleRijecima), jer dežurni šifre ne zna.
 type zapeliPaket struct {
 	objava    bool     // ovo računalo nije objavilo svoj paket; inače nije ugradilo tuđi
 	necitljiv bool     // paket koji je stigao ne da se pročitati s diska
+	ceka      bool     // ugradnja nije uspjela zbog prolazne smetnje i ponavlja se
 	letva     string   // šifra letve
 	racunalo  string   // tko je izdao paket koji nije ugrađen, ili tko je objavio očitanja koja nedostaju
 	razdoblje string   // razdoblje očitanja koja bi nestala, arhiva.Gubitak.Razdoblje
@@ -316,6 +318,9 @@ type zapeliPaket struct {
 func (z zapeliPaket) recenica(letva, racunalo string) string {
 	if z.necitljiv {
 		return fmt.Sprintf("Paket letve %s ne da se pročitati s diska. Provjeri disk i prava datoteka ili javi administratoru.", letva)
+	}
+	if z.ceka {
+		return fmt.Sprintf("Paket letve %s nije ugrađen. Program će pokušati ponovno. Provjeri ima li na disku mjesta ili javi administratoru.", letva)
 	}
 	if z.objava {
 		return fmt.Sprintf("Nije objavljeno: paket letve %s nema očitanja %s koja je objavilo računalo %s.%s "+
@@ -534,11 +539,24 @@ func jeTrajnaGreskaUgradnje(err error) bool {
 	return false
 }
 
+// smetaSvimPaketima javlja je li ugradnja pala zbog arhive ili njezina diska
+// (nema mjesta, samo za čitanje, oštećena datoteka). Ista bi smetnja srušila
+// i svaki sljedeći paket u krugu.
+func smetaSvimPaketima(err error) bool {
+	var se *sqlite.Error
+	if errors.As(err, &se) {
+		return slices.Contains([]int{sqlite3.SQLITE_FULL, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_IOERR,
+			sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB}, se.Code()&0xff)
+	}
+	var staza *os.PathError // npr. brava uz arhivu na punom disku
+	return errors.As(err, &staza)
+}
+
 // ugradiStigli ugradi paket koji je već stigao i javi je li ugrađen. Trajno
-// neispravan paket pamti se kao odbijen i više se ne pokušava; privremena
-// greška ugradnje (pun disk, samo za čitanje, prekid) i zauzeta arhiva
-// čekaju idući krug.
-func (r *razmjenaArhive) ugradiStigli(ctx context.Context, ro *sql.DB, autor string, p paketUKnjizi) (ugradjen, zauzeta bool) {
+// neispravan paket pamti se kao odbijen i više se ne pokušava. Privremena
+// greška ugradnje (npr. pun disk) i zauzeta arhiva čekaju idući krug; stani
+// kaže da ostale pakete u ovom krugu ne treba ni pokušavati.
+func (r *razmjenaArhive) ugradiStigli(ctx context.Context, ro *sql.DB, autor string, p paketUKnjizi) (ugradjen, stani bool) {
 	kljuc := fmt.Sprintf("%s|%d", p.Letva, p.Izdanje)
 	if r.jeJavljeno("neuspjelo:" + kljuc) {
 		return false, false
@@ -555,14 +573,16 @@ func (r *razmjenaArhive) ugradiStigli(ctx context.Context, ro *sql.DB, autor str
 	if err == nil {
 		r.zaboraviJavljeno("ugradnja:" + kljuc)
 		r.zaboraviJavljeno("zauzeto:" + kljuc)
+		r.makniZapelu("ugradnja:" + p.Letva)
 		return !odbijen, false
 	}
 	return false, r.obradiGreskuUgradnje(kljuc, p, err)
 }
 
 // obradiGreskuUgradnje bilježi grešku ugradnje u dnevnik najviše jednom i
-// javlja je li arhiva zauzeta pa krug treba stati. Trajne greške paketa
-// pamte se kao „neuspjelo”, a privremene čekaju idući krug.
+// javlja treba li krug stati (arhiva je zauzeta ili joj smeta disk). Trajne
+// greške paketa pamte se kao „neuspjelo”, a privremene čekaju idući krug i
+// stoje na pločici.
 func (r *razmjenaArhive) obradiGreskuUgradnje(kljuc string, p paketUKnjizi, err error) bool {
 	var trajna trajnaGreskaPaketa
 	switch {
@@ -571,8 +591,11 @@ func (r *razmjenaArhive) obradiGreskuUgradnje(kljuc string, p paketUKnjizi, err 
 		return true
 	case errors.As(err, &trajna):
 		r.javiJednom("neuspjelo:"+kljuc, "arhiva: paket %s v%d nije ugrađen: %v", p.Letva, p.Izdanje, err)
+		r.makniZapelu("ugradnja:" + p.Letva)
 	default:
 		r.javiJednom("ugradnja:"+kljuc, "arhiva: paket letve %s (v%d) čeka idući krug, ugradnja nije uspjela: %v", p.Letva, p.Izdanje, err)
+		r.zapamtiZapelu("ugradnja:"+p.Letva, zapeliPaket{ceka: true, letva: p.Letva})
+		return smetaSvimPaketima(err)
 	}
 	return false
 }
@@ -701,8 +724,8 @@ type stanjeArhive struct {
 	NePrati     int    // pretplata ih ne pokriva
 	Odbijeno    int    // nisu se dali ugraditi
 	Trenutno    string // posao koji upravo drži arhivu
-	// Zapele su paketi koji nisu ugrađeni ili objavljeni (gubitak očitanja
-	// ili nečitljiva datoteka), poredani po ključu
+	// Zapele su paketi koji nisu ugrađeni ili objavljeni (gubitak očitanja,
+	// nečitljiva datoteka ili smetnja pri ugradnji), poredani po ključu
 	Zapele []zapeliPaket
 }
 
