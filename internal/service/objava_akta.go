@@ -352,25 +352,6 @@ func (s *JournalService) ZapisIzAkta(ctx context.Context, j *models.Journal, e *
 	return s.repo.SaveEntry(ctx, e)
 }
 
-// OtvoreniDnevniciOdrzavanja vraća dnevnike usluga A.02 i A.03 područja koji
-// još traju: u njih ide napomena nadzora o promjeni stupnja obrane
-func (s *JournalService) OtvoreniDnevniciOdrzavanja(ctx context.Context, areaID int) ([]models.Journal, error) {
-	if s == nil || areaID == 0 {
-		return nil, nil
-	}
-	svi, err := s.repo.ListJournals(ctx, areaID)
-	if err != nil {
-		return nil, err
-	}
-	var out []models.Journal
-	for _, j := range svi {
-		if (j.Kind == models.JournalKindMaintenanceA02 || j.Kind == models.JournalKindMaintenanceA03) && j.EndedAt == nil && !j.Reconstruction && j.CentarSektor == "" {
-			out = append(out, j)
-		}
-	}
-	return out, nil
-}
-
 // NapomenaNadzoraIzAkta upisuje napomenu nadzora o aktu na list dana u
 // dnevniku održavanja; list za taj dan nastaje ako ga nema, u istoj
 // transakciji s napomenom (SaveSheetWithEntry), bez osoblja i strojeva:
