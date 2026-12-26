@@ -121,6 +121,17 @@ func poOznaci(vrste []models.VrstaSredstva) map[string]models.VrstaSredstva {
 	return po
 }
 
+// vrstaRetka je vrsta iz kataloga i oblik u kojem se zapisano sada vodi. Vrsti
+// obrisanoj iz kataloga ostaje zapisan oblik, kao i u knjizi: inače bi isto
+// usklađenje dobilo još jedan redak bez oblika, pa bi se knjižilo dvaput.
+func vrstaRetka(vrste map[string]models.VrstaSredstva, id, oblik string) (models.VrstaSredstva, string) {
+	v, uKatalogu := vrste[id]
+	if !uKatalogu {
+		return models.VrstaSredstva{ID: id, Naziv: "sredstvo obrisano iz kataloga (" + id + ")"}, oblik
+	}
+	return v, v.VodiKao(oblik)
+}
+
 // sloziStavke slaže stavke inventure koja nije zaključena po oblicima u kojima
 // se vrste sada vode, s recima za neispravno, i vraća katalog i knjižno stanje
 // na dan inventure (uključujući vrste obrisane iz kataloga)
@@ -167,7 +178,7 @@ func dodajUskladjenja(stavke []models.PopisnaStavka, vrste map[string]models.Vrs
 	}
 	sada := uzUskladjenja(knjizno, vrste, upisana)
 	for _, x := range upisana {
-		o := vrste[x.VrstaID].VodiKao(x.Oblik)
+		_, o := vrstaRetka(vrste, x.VrstaID, x.Oblik)
 		kljuc := x.VrstaID + "|" + o
 		if ima[kljuc] {
 			continue
@@ -183,7 +194,8 @@ func dodajUskladjenja(stavke []models.PopisnaStavka, vrste map[string]models.Vrs
 func uzUskladjenja(knjizno map[string]float64, vrste map[string]models.VrstaSredstva, upisana []models.Promet) map[string]float64 {
 	out := maps.Clone(knjizno)
 	for _, x := range upisana {
-		out[x.VrstaID+"|"+vrste[x.VrstaID].VodiKao(x.Oblik)] += x.Kolicina
+		_, o := vrstaRetka(vrste, x.VrstaID, x.Oblik)
+		out[x.VrstaID+"|"+o] += x.Kolicina
 	}
 	return out
 }

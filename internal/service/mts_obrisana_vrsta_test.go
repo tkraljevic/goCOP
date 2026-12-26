@@ -1,6 +1,8 @@
 package service
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -92,5 +94,37 @@ func TestMtsVrstaObrisanaIzKatalogaZaVrijemeInventure(t *testing.T) {
 	moraProci(t, a.s.ZakljuciPopis(a.ctx, a.u, a.prava, p.ID))
 	if got := stanjeVrste(); got != 7 {
 		t.Fatalf("zaliha obrisane vrste poslije prebrojavanja na 7 = %v, očekivano 7", got)
+	}
+}
+
+// Vrsta koja se vodila prazno i napunjeno, a obrisana je iz kataloga: drugo
+// računalo je po istoj inventuri već upisalo razliku za napunjeno. Redak
+// napunjenog ostaje jedini, pa se razlika ne knjiži dvaput.
+func TestObrisanaVrstaSOblicimaNeDobijeDvaRetka(t *testing.T) {
+	vrste := map[string]models.VrstaSredstva{}
+	knjizno := map[string]float64{"probne-vrece|" + models.OblikPunjeno: 3}
+	upisana := []models.Promet{{VrstaID: "probne-vrece", Oblik: models.OblikPunjeno, Kolicina: 2}}
+	redak := models.PopisnaStavka{VrstaID: "probne-vrece", Oblik: models.OblikPunjeno, Utvrdjeno: 5, Knjizno: 3}
+	dodan := redak
+	dodan.Dodano = true
+
+	for ime, c := range map[string]struct{ stavke, zelim []models.PopisnaStavka }{
+		"redak je u nacrtu": {[]models.PopisnaStavka{redak}, []models.PopisnaStavka{redak}},
+		"nacrt ga još nema": {nil, []models.PopisnaStavka{dodan}},
+	} {
+		got := osvjeziStavkeNacrta(c.stavke, vrste, nil, knjizno, upisana)
+		if !slices.Equal(got, c.zelim) {
+			t.Errorf("%s: %+v", ime, got)
+		}
+		if b := bezRetka(got, vrste, upisana); len(b) != 0 {
+			t.Errorf("%s: zaključenje bi stalo zbog %v", ime, b)
+		}
+	}
+	naziv := "sredstvo obrisano iz kataloga (probne-vrece) (" + models.OblikNaziv(models.OblikPunjeno) + ")"
+	if b := bezRetka(nil, vrste, upisana); !slices.Equal(b, []string{naziv}) {
+		t.Errorf("bez retka: %q", b)
+	}
+	if err := (praznaInventura{upisana: upisana}).vecPrebrojano(); err == nil || !strings.Contains(err.Error(), naziv+" 2") {
+		t.Errorf("prazna inventura: %v", err)
 	}
 }

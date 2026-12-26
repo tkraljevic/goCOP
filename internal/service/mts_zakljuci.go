@@ -91,8 +91,7 @@ func bezRetka(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredst
 	}
 	var out []string
 	for _, x := range upisana {
-		v := vrste[x.VrstaID]
-		if o := v.VodiKao(x.Oblik); !ima[x.VrstaID+"|"+o] {
+		if v, o := vrstaRetka(vrste, x.VrstaID, x.Oblik); !ima[x.VrstaID+"|"+o] {
 			out = append(out, nazivRetka(v, o))
 		}
 	}
@@ -106,11 +105,8 @@ func bezRetka(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredst
 func promjeneKnjiznog(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredstva, knjizno map[string]float64) []string {
 	var out []string
 	for _, st := range uzSadasnjeKnjizno(stavke, knjizno) {
-		v, uKatalogu := vrste[st.VrstaID]
-		if !uKatalogu {
-			v.Naziv = "sredstvo obrisano iz kataloga (" + st.VrstaID + ")"
-		}
 		if st.KnjiznoPrije != nil {
+			v, _ := vrstaRetka(vrste, st.VrstaID, st.Oblik)
 			out = append(out, fmt.Sprintf("%s bilo %s, sada %s %s", nazivRetka(v, st.Oblik), kolicinaTekst(*st.KnjiznoPrije), kolicinaTekst(st.Knjizno), v.Jedinica))
 		}
 	}
@@ -184,8 +180,8 @@ func (p praznaInventura) vecPrebrojano() error {
 	}
 	var ima []string
 	for _, x := range p.upisana {
-		if v := vrste[x.VrstaID]; viseOdNule(x.Kolicina) {
-			ima = append(ima, nazivRetka(v, v.VodiKao(x.Oblik))+" "+kolicinaTekst(x.Kolicina)+" "+v.Jedinica)
+		if v, o := vrstaRetka(vrste, x.VrstaID, x.Oblik); viseOdNule(x.Kolicina) {
+			ima = append(ima, nazivRetka(v, o)+" "+kolicinaTekst(x.Kolicina)+" "+v.Jedinica)
 		}
 	}
 	switch {
