@@ -300,6 +300,53 @@ func TestSazimanjeCuvaSpojenuPrijavu(t *testing.T) {
 	ocekujPrijavu(t, r[1], "k-2|ur-k-2|OBJAVLJENA||")
 }
 
+// Dva računala s istom spojenom prijavom prije svoje izmjene upišu jednak
+// zapis spajanja. Sažimanje ostavlja oba, jer se svaka izmjena oslanja na
+// svoj: bez njega se ne zna što je osoba promijenila, pa bi se na računalu
+// koje je povijest sažeo vratilo staro rješenje.
+func TestSazimanjeCuvaJednakeZapiseSpajanja(t *testing.T) {
+	for ime, s := range map[string]struct {
+		izmjene func(t *testing.T, a, b, c *cvor)
+		htio    string
+	}{
+		"riješena na trećem, klase na prva dva": {func(t *testing.T, a, b, c *cvor) {
+			oznaciRijesenom(t, c, "r-2")
+			upisiKlasu(t, a, "k-2")
+			upisiKlasu(t, b, "k-3")
+		}, "k-3|ur-k-3|RIJESENA|r-2|Osoba r-2"},
+		"na jednom ponovno otvorena, na drugom nova klasa": {func(t *testing.T, a, b, _ *cvor) {
+			ponovnoOtvori(t, a)
+			upisiKlasu(t, b, "k-2")
+		}, "k-2|ur-k-2|OBJAVLJENA||"},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			sNedovrsenima(t)
+			r := racunalaSPrijavom(t, "a", "b", "c")
+			a, b, c := r[0], r[1], r[2]
+			upisiKlasu(t, a, "k-1")
+			oznaciRijesenom(t, b, "r-1")
+			posalji(t, a, b)
+			posalji(t, b, a)
+			s.izmjene(t, a, b, c)
+			for range 2 {
+				posalji(t, a, b)
+				posalji(t, b, c)
+				posalji(t, c, a)
+			}
+			for _, x := range r {
+				ocekujPrijavu(t, x, s.htio)
+			}
+			prije := verzijaZapisa(t, a.db, EntityPrijave, probnaPrijava)
+			_, err := SazmiKnjigu(ctxRaz, a.db, a.rec, time.Now().Add(time.Hour))
+			nuzno(t, err)
+			if n := verzijaZapisa(t, a.db, EntityPrijave, probnaPrijava); n != prije {
+				t.Errorf("sažimanje je ostavilo %d od %d verzija prijave", n, prije)
+			}
+			ocekujPrijavu(t, a, s.htio)
+		})
+	}
+}
+
 // Računalo starijeg izdanja pokazuje zadnju verziju i iz nje piše cijelu
 // prijavu. Klasu koju tako upiše, a za rješenje ne zna, novi program spoji.
 func TestPrijavaSRacunalaStarijegIzdanja(t *testing.T) {

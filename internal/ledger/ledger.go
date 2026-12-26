@@ -786,9 +786,25 @@ func (r *Recorder) Compactable(ctx context.Context, olderThan time.Time, zadrzi 
 // arhivirana verzija svake vrijednosti JSON puta Kljuc u sadržaju (npr.
 // svake ovjere akta, "$.ovjera_kod"). Sadržaj koji SQLite ne može pročitati
 // kao JSON (npr. dublji od njegove granice) pada u jednu skupinu.
+//
+// Bez ključa ostaje svaka verzija entiteta, i kad više njih ima isti sadržaj.
+// To treba entitetu čija se površina slaže i po tome koju je verziju koja
+// zamijenila (Supersedes): dvije verzije istog sadržaja tada nisu iste.
 type ZadrziPo struct {
 	Entity string
 	Kljuc  string
+}
+
+// uvjet su verzije koje sažimanje po ovom pravilu smije obrisati, s argumentima
+func (z ZadrziPo) uvjet() (string, []any) {
+	if z.Kljuc == "" {
+		return `
+		  AND entity <> ?`, []any{z.Entity}
+	}
+	return `
+		  AND version_id NOT IN (SELECT MAX(version_id) FROM record_versions WHERE entity = ?
+		                         GROUP BY entity_id, archived, CASE WHEN json_valid(payload) THEN json_extract(payload, ?) END)`,
+		[]any{z.Entity, z.Kljuc}
 }
 
 // sazimljive je uvjet za verzije koje sažimanje briše, s argumentima: starije
@@ -812,10 +828,9 @@ func sazimljive(olderThan time.Time, cuvaj []string, zadrzi []ZadrziPo) (string,
 		}
 	}
 	for _, z := range zadrzi {
-		uvjet += `
-		  AND version_id NOT IN (SELECT MAX(version_id) FROM record_versions WHERE entity = ?
-		                         GROUP BY entity_id, archived, CASE WHEN json_valid(payload) THEN json_extract(payload, ?) END)`
-		args = append(args, z.Entity, z.Kljuc)
+		ostaje, a := z.uvjet()
+		uvjet += ostaje
+		args = append(args, a...)
 	}
 	return uvjet, args
 }

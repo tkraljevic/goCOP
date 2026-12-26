@@ -43,7 +43,9 @@ import (
 //
 // Prijava s terena zadržava svaku verziju: urudžba i rješenje s dva računala
 // spajaju se usporedbom verzije s onom koju je zamijenila (apply_prijave.go).
-// Prijava ima malo verzija, pa ne zauzimaju mjesto.
+// Zato pravilo nema ključa: dva računala koja imaju istu spojenu prijavu prije
+// svoje izmjene upišu jednak zapis spajanja, a svaka se izmjena oslanja na
+// svoj. Prijava ima malo verzija, pa ne zauzimaju mjesto.
 var pravilaSazimanja = []ledger.ZadrziPo{
 	{Entity: EntityAkti, Kljuc: "$.ovjera_kod"},
 	{Entity: EntityAkti, Kljuc: "$.storno"},
@@ -60,7 +62,7 @@ var pravilaSazimanja = []ledger.ZadrziPo{
 	// drugačijim tekstom dijelova
 	{Entity: EntityPropisi, Kljuc: "$.otisak"},
 	{Entity: EntityPropisiIzmjene, Kljuc: "$.otisak"},
-	{Entity: EntityPrijave, Kljuc: "$"},
+	{Entity: EntityPrijave},
 }
 
 // ZaSazimanje broji verzije koje bi SazmiKnjigu obrisala, za pregled prije
