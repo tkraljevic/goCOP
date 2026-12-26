@@ -567,9 +567,52 @@ func krivuljeBezDatoteke(db Izvrsitelj, koren, samo string) ([]Sirotan, error) {
 	return out, nil
 }
 
+// citajPodmape vraća nazive podmapa u mapi, poredane po nazivu; mapa koje
+// nema vraća prazan popis bez greške.
+func citajPodmape(dir string) ([]string, error) {
+	unosi, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var imena []string
+	for _, u := range unosi {
+		if u.IsDir() {
+			imena = append(imena, u.Name())
+		}
+	}
+	return imena, nil
+}
+
+// datotekePodmape vraća sve datoteke iz <koren>/<sliv>/<letva>/<podmapa>/<uzorak>
+// bez filepath.Glob nad stazom korijena, poredane po slivu, letvi i nazivu.
+func datotekePodmape(koren, podmapa, uzorak string) ([]string, error) {
+	slivovi, err := citajPodmape(koren)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, sliv := range slivovi {
+		letve, err := citajPodmape(filepath.Join(koren, sliv))
+		if err != nil {
+			return nil, err
+		}
+		for _, letva := range letve {
+			puts, err := DatotekePoUzorku(filepath.Join(koren, sliv, letva, podmapa), uzorak)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, puts...)
+		}
+	}
+	return out, nil
+}
+
 // letveSDatotekomKrivulja vraća letve koje u stablu imaju datoteku krivulja.
 func letveSDatotekomKrivulja(koren string) (map[string]bool, error) {
-	puts, err := filepath.Glob(filepath.Join(koren, "*", "*", "hq", "*_hq_krivulje.csv"))
+	puts, err := datotekePodmape(koren, "hq", "*_hq_krivulje.csv")
 	if err != nil {
 		return nil, err
 	}
@@ -651,7 +694,7 @@ func snimkeBezSvojeDatoteke(sve []Sirotan, letve map[string]string, uStablu map[
 // datoteke snimki koje se ne daju pročitati. Dan snimke čita se iz datoteke,
 // kao i pri gradnji, a ne iz njezina imena.
 func snimkeUStablu(koren, samo string) (map[string]bool, []Sirotan, error) {
-	puts, err := filepath.Glob(filepath.Join(koren, "*", "*", "profil", "*.csv"))
+	puts, err := datotekePodmape(koren, "profil", "*.csv")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1421,7 +1464,7 @@ func poravnanjaProfila(koren string) (map[string]Poravnanje, error) {
 }
 
 func profili(db *sql.DB, koren, samo string, poravnanja map[string]Poravnanje) error {
-	puts, err := filepath.Glob(filepath.Join(koren, "*", "*", "profil", "*.csv"))
+	puts, err := datotekePodmape(koren, "profil", "*.csv")
 	if err != nil {
 		return err
 	}
@@ -1586,7 +1629,7 @@ func kotaNule(ostatak string) (float64, string, error) {
 // a krivulja iz datoteke ne zamjenjuje drukčiju krivulju istog početka
 // valjanosti, nego se vraća kao neupisana.
 func krivulje(db *sql.DB, koren, samo string) (krivuljeGradnje, error) {
-	puts, err := filepath.Glob(filepath.Join(koren, "*", "*", "hq", "*_hq_krivulje.csv"))
+	puts, err := datotekePodmape(koren, "hq", "*_hq_krivulje.csv")
 	if err != nil {
 		return krivuljeGradnje{}, err
 	}

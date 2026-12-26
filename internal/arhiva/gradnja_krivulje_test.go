@@ -372,11 +372,19 @@ func TestKrivuljeKojeSeNeDajuProcitati(t *testing.T) {
 	ispravna := "vrijedi_od;vrijedi_do;od_cm;do_cm;oblik;p1;p2;p3;p4;izvor;napomena\n" +
 		"2001-01-01;;-100;600;polinom;1;2;3;;DHMZ;\n"
 
-	t.Run("krivi uzorak putanje", func(t *testing.T) {
+	t.Run("nečitljiva mapa stabla", func(t *testing.T) {
 		db := praznaArhiva(t)
-		_, err := krivulje(db, filepath.Join(t.TempDir(), "mapa["), "")
-		if !errors.Is(err, filepath.ErrBadPattern) {
-			t.Errorf("greška %v, očekivan krivi uzorak", err)
+		necitljiva := filepath.Join(t.TempDir(), "zakljucano")
+		if err := os.MkdirAll(necitljiva, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.Chmod(necitljiva, 0o755); err != nil {
+				t.Logf("chmod: %v", err)
+			}
+		})
+		if _, err := krivulje(db, necitljiva, ""); err == nil {
+			t.Error("očekivana greška za nečitljivu mapu stabla")
 		}
 	})
 	t.Run("veza na datoteku koje nema", func(t *testing.T) {

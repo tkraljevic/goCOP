@@ -47,15 +47,33 @@ func TestPopisBezDatotekeKojiSeNeDaSloziti(t *testing.T) {
 	if _, err := snimkeBezDatoteke(db, nema, ""); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("stablo koje ne postoji: %v", err)
 	}
-	if _, _, err := snimkeUStablu(filepath.Join(t.TempDir(), "mapa["), ""); !errors.Is(err, filepath.ErrBadPattern) {
-		t.Errorf("krivi uzorak putanje: %v", err)
-	}
-	mapa := filepath.Join(t.TempDir(), "mapa[")
-	if err := os.MkdirAll(mapa, 0o755); err != nil {
+	zakljucana := filepath.Join(t.TempDir(), "zakljucano")
+	if err := os.MkdirAll(zakljucana, 0o000); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := snimkeBezDatoteke(db, mapa, ""); !errors.Is(err, filepath.ErrBadPattern) {
-		t.Errorf("stablo s krivim uzorkom: %v", err)
+	t.Cleanup(func() {
+		if err := os.Chmod(zakljucana, 0o755); err != nil {
+			t.Logf("chmod: %v", err)
+		}
+	})
+	if _, _, err := snimkeUStablu(zakljucana, ""); err == nil {
+		t.Error("nečitljivo stablo: očekivana greška")
+	}
+	mapa := t.TempDir()
+	profMapa := filepath.Join(mapa, "dunav", "vodograd", "profil")
+	if err := os.MkdirAll(profMapa, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(profMapa, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(profMapa, 0o755); err != nil {
+			t.Logf("chmod: %v", err)
+		}
+	})
+	if _, err := snimkeBezDatoteke(db, mapa, ""); err == nil {
+		t.Error("stablo s nečitljivom mapom profila: očekivana greška")
 	}
 
 	koren := t.TempDir()

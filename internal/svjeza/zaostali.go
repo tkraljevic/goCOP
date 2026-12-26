@@ -155,7 +155,7 @@ func krajeviPrije(koren, sliv, letva string, od time.Time) (map[niz]time.Time, e
 	if err != nil {
 		return nil, err
 	}
-	puts, err := filepath.Glob(filepath.Join(mapa, letva+"_*_satni_*.csv"))
+	puts, err := arhiva.DatotekePoUzorku(mapa, letva+"_*_satni_*.csv")
 	out := map[niz]time.Time{}
 	procitani := map[niz]bool{}
 	for _, p := range puts {
