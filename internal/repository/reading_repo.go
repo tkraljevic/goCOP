@@ -176,11 +176,24 @@ func (r *ReadingRepository) dopuniPopis(ctx context.Context, f ReadingFilter, ou
 	if f.StationID == "" || f.StructureID != "" {
 		return out, nil
 	}
-	out, err := r.dopuniIzArhive(ctx, []string{f.StationID}, f.From, f.To, out)
+	out, err := r.dopuniIzArhive(ctx, []string{f.StationID}, donjaGranicaPopisa(f, out), f.To, out)
 	if f.Limit > 0 && len(out) > f.Limit {
 		out = out[:f.Limit]
 	}
 	return out, err
+}
+
+// donjaGranicaPopisa sužava upit u arhivu kad je traženi Limit već ispunjen
+// novijim očitanjima iz baze: starija zaboravljena razdoblja ionako ne bi
+// ušla u prvih Limit očitanja.
+func donjaGranicaPopisa(f ReadingFilter, out []models.Reading) time.Time {
+	od := f.From
+	if f.Limit > 0 && len(out) >= f.Limit {
+		if granica := out[len(out)-1].MeasuredAt; od.IsZero() || granica.After(od) {
+			return granica
+		}
+	}
+	return od
 }
 
 // procitajZaPrikaz čita očitanja upitom q i očitanjima objekta dodaje

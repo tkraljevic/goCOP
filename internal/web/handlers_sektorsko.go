@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"html/template"
 	"log"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/repository"
 	"gocop/internal/service"
 )
 
@@ -19,9 +21,10 @@ import (
 // SektorskoPageData je ono što stranice sektorskog izvješća trebaju
 type SektorskoPageData struct {
 	IzvjescaPageData
-	Sektorsko *models.SektorskoIzvjesce
-	Sektor    string
-	Centar    string
+	Sektorsko        *models.SektorskoIzvjesce
+	ZatecenSektorsko *models.SektorskoIzvjesce
+	Sektor           string
+	Centar           string
 
 	// obrazac: što je dostupno za taj dan i što je uključeno
 	Dostupna           []models.DnevnoIzvjesce
@@ -190,6 +193,7 @@ func (h *IzvjescaHandler) ShowSektorskoUredi(w http.ResponseWriter, r *http.Requ
 		}
 	}
 	h.popuniObrazacSektorskog(r, &data, iz, ukljucena)
+	data.Zatekao = verzijaIzvjesca(iz.UpdatedAt)
 	h.renderSektorsko(w, h.tmplSektObr, "sektorsko_form.html", data)
 }
 
@@ -202,13 +206,18 @@ func (h *IzvjescaHandler) HandleSektorskoSpremi(w http.ResponseWriter, r *http.R
 	}
 	svc := h.svc()
 	f := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
-	iz := &models.SektorskoIzvjesce{ID: r.PathValue("id"), Sektor: f("sektor")}
+	iz := &models.SektorskoIzvjesce{ID: r.PathValue("id"), Sektor: f("sektor"), ZatekaoVerziju: zatekaoIzPolja(r, "zatekao")}
 	if t, err := time.ParseInLocation("2006-01-02", f("dan"), models.Zagreb); err == nil {
 		iz.Dan = t
 	}
 	iz.Sadrzaj = models.SektorskiSadrzaj{Hidrometeo: r.FormValue("hidrometeo"), Ostecenja: r.FormValue("ostecenja"), Mjere: r.FormValue("mjere"),
 		Objekti: r.FormValue("objekti"), Poplavljeno: r.FormValue("poplavljeno"), Evakuacija: r.FormValue("evakuacija"), Napomena: r.FormValue("napomena")}
 	if err := svc.SpremiSektorsko(r.Context(), data.CurrentUser, data.Permissions, iz, r.Form["izvjesce"], r.Form["zapis"]); err != nil {
+		var sukob *repository.ErrIzvjescePromijenjeno
+		if errors.As(err, &sukob) {
+			h.vratiSukobSektorskog(w, r, svc, iz, r.Form["izvjesce"], r.Form["zapis"], sukob)
+			return
+		}
 		back := "/sektorsko-izvjesce/novo?sektor=" + iz.Sektor + "&dan=" + iz.Dan.Format("2006-01-02")
 		if iz.ID != "" {
 			back = "/sektorsko-izvjesce/" + iz.ID + "/uredi"
@@ -225,6 +234,33 @@ func (h *IzvjescaHandler) HandleSektorskoSpremi(w http.ResponseWriter, r *http.R
 		return
 	}
 	redirectWith(w, r, "/sektorsko-izvjesce/"+iz.ID, "success", porukaSpremanjaSektorskog(iz, false))
+}
+
+// vratiSukobSektorskog vraća obrazac sektorskog izvješća s upisanim tekstom i
+// odabirima te spremljenim izvješćem iznad obrasca.
+func (h *IzvjescaHandler) vratiSukobSektorskog(w http.ResponseWriter, r *http.Request, svc *service.IzvjescaService, iz *models.SektorskoIzvjesce, izvjesca, zapisi []string, sukob *repository.ErrIzvjescePromijenjeno) {
+	data := h.sektorskoData(r)
+	zatecen, err := svc.GetSektorsko(r.Context(), sukob.ID)
+	if err != nil || zatecen == nil {
+		redirectWith(w, r, "/izvjesca", "error", sukob.Error())
+		return
+	}
+	iz.ID = zatecen.ID
+	iz.PredanoAt, iz.PrvoPredanoAt = zatecen.PredanoAt, zatecen.PrvoPredanoAt
+	uklj := map[string]bool{}
+	for _, id := range izvjesca {
+		uklj[id] = true
+	}
+	h.popuniObrazacSektorskog(r, &data, iz, uklj)
+	data.UkljuceniZapisi = map[string]bool{}
+	for _, id := range zapisi {
+		data.UkljuceniZapisi[id] = true
+	}
+	data.ZatecenSektorsko, data.Zatekao = zatecen, verzijaIzvjesca(zatecen.UpdatedAt)
+	data.Razlike = razlikePolja(poljaSektorskogIzvjesca, zatecen, iz)
+	data.ErrorMessage = sukob.Error()
+	w.WriteHeader(http.StatusUnprocessableEntity)
+	h.renderSektorsko(w, h.tmplSektObr, "sektorsko_form.html", data)
 }
 
 // porukaSpremanjaSektorskog kaže što je spremanje napravilo. Izmjena

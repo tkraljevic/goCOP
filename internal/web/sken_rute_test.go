@@ -136,6 +136,11 @@ func TestRucniPotpisISkenKrozRute(t *testing.T) {
 		// dionica nema teritorija: sken s tim popisom ovjerava se uz potvrdu
 		// (Odluke (8. 10. 2026.), pitanje 19)
 		_ = mw.WriteField("potvrda_primatelja", "1")
+		if a, err := akti.Get(ctx, id); err == nil && a != nil {
+			if err := mw.WriteField("otisak_nacrta", a.OtisakNacrta()); err != nil {
+				t.Fatal(err)
+			}
+		}
 		_ = mw.Close()
 		r := httptest.NewRequest(http.MethodPost, "/akti/"+id+"/sken", &tijelo)
 		r.Header.Set("Content-Type", mw.FormDataContentType())
@@ -309,8 +314,9 @@ func TestRucniPotpisISkenKrozRute(t *testing.T) {
 	if w := zovi(httptest.NewRequest(http.MethodGet, "/akti/"+id2+"/za-ispis.pdf", nil)); bytes.Contains(w.Body.Bytes(), []byte("/Subtype /Image")) {
 		t.Error("ispis za vlastoručni potpis ne nosi skenirani žig")
 	}
-	otisak := otisakSaStranice(t, zovi(httptest.NewRequest(http.MethodGet, "/akti/"+id2, nil)).Body.String())
-	r3 := httptest.NewRequest(http.MethodPost, "/akti/"+id2+"/ovjeri", strings.NewReader(url.Values{"otisak": {otisak}, "potvrda_primatelja": {"1"}}.Encode()))
+	str2 := zovi(httptest.NewRequest(http.MethodGet, "/akti/"+id2, nil)).Body.String()
+	otisak := otisakSaStranice(t, str2)
+	r3 := httptest.NewRequest(http.MethodPost, "/akti/"+id2+"/ovjeri", strings.NewReader(url.Values{"otisak": {otisak}, "otisak_nacrta": {otisakNacrtaSaStranice(t, str2)}, "potvrda_primatelja": {"1"}}.Encode()))
 	r3.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if loc := mustUnescape(zovi(r3).Header().Get("Location")); !strings.Contains(loc, "success") {
 		t.Fatalf("ovjera u goCOP-u: %s", loc)

@@ -306,7 +306,7 @@ func TestAktOdVodomjeraDoOvjereKrozRute(t *testing.T) {
 	ovjeriSaStranice := func(put string) *httptest.ResponseRecorder {
 		t.Helper()
 		stranica := zovi(http.MethodGet, put, nil).Body.String()
-		return zovi(http.MethodPost, put+"/ovjeri", url.Values{"otisak": {otisakSaStranice(t, stranica)}, "potvrda_primatelja": {"1"}})
+		return zovi(http.MethodPost, put+"/ovjeri", url.Values{"otisak": {otisakSaStranice(t, stranica)}, "otisak_nacrta": {otisakNacrtaSaStranice(t, stranica)}, "potvrda_primatelja": {"1"}})
 	}
 	w = ovjeriSaStranice(putanja)
 	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "ovjeren") {

@@ -23,8 +23,23 @@
   a uz izvješće piše tko ga je mijenjao. Spremanje bez promjene teksta i odabira ostavlja ga predanim, s tablicama kakve su predane.</div>
 {{else if $iz.BiloPredano}}<div class="alert alert-warning">{{icon "triangle-alert"}} Izvješće je nacrt: {{$iz.OpisPredaje "Glavnom centru" "2.1.2006. 15:04"}}.</div>{{end}}
 
+{{with .ZatecenSektorsko}}
+<section class="detail-section list-kartica" data-razlike-izvjesca>
+  <h2>Spremljeno izvješće sektora je drukčije</h2>
+  <p class="form-help mt-0">Zadnji upis: {{with .ZadnjiSpremio .PredanoAt .Izradio}}{{.}}, {{end}}{{(localTime .UpdatedAt).Format "2.1.2006. u 15:04"}}.</p>
+  {{if $.Razlike}}
+  <table class="data-table cop-tablica kartice-na-mobitelu">
+    <thead><tr><th>Polje</th><th>Spremljeno</th><th>Tvoj unos</th></tr></thead>
+    <tbody>{{range $.Razlike}}<tr><td data-stupac="Polje">{{.Naziv}}</td><td data-stupac="Spremljeno" class="upisano-tekst">{{or .Spremljeno "—"}}</td><td data-stupac="Tvoj unos" class="upisano-tekst">{{or .Upisano "—"}}</td></tr>{{end}}</tbody>
+  </table>
+  {{else}}<p>Tekst i brojevi su isti kao u tvom unosu.</p>{{end}}
+  <p class="form-help mb-0">Tvoj unos je u obrascu ispod. Kad ga spremiš, zamijenit će spremljeno, pa prije toga dopiši što iz spremljenog treba ostati. Ako ti tvoj unos ne treba, <a href="/sektorsko-izvjesce/{{.ID}}/uredi">otvori spremljeno</a>.</p>
+</section>
+{{end}}
+
 <form class="izvjesce-obrazac izv-obrazac" method="POST" action="{{if $iz.ID}}/sektorsko-izvjesce/{{$iz.ID}}{{else}}/sektorsko-izvjesce{{end}}">
   <input type="hidden" name="sektor" value="{{.Sektor}}">
+  <input type="hidden" name="zatekao" value="{{.Zatekao}}" data-nije-zapis>
   <section class="list-kartica">
     <h2>Za dan i sektor</h2>
     <div class="izv-mreza izv-mreza-2">

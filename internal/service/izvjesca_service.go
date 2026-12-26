@@ -182,14 +182,23 @@ func (s *IzvjescaService) vodostajiU7(ctx context.Context, sec *models.Section, 
 			v.Postaja = st.Watercourse + " – " + st.Name
 		}
 		if s.readings != nil {
-			od, do := sedam.Add(-2*time.Hour), sedam.Add(2*time.Hour)
-			if rds, err := s.readings.ListForGauges(ctx, []string{id}, nil, od.UTC(), do.UTC()); err == nil {
-				vodostajU7(&v, rds, sedam, s.kvar.Letve(ctx, st, od, do))
-			}
+			s.popuniVodostajU7(ctx, &v, st, id, sedam)
 		}
 		out = append(out, v)
 	}
 	return out
+}
+
+// popuniVodostajU7 traži očitanje oko 7 h. Kad ga drži zatvorena arhiva, u
+// napomenu piše da ga nema otkud pročitati.
+func (s *IzvjescaService) popuniVodostajU7(ctx context.Context, v *models.VodostajUIzvjescu, st *models.Station, id string, sedam time.Time) {
+	od, do := sedam.Add(-2*time.Hour), sedam.Add(2*time.Hour)
+	rds, err := s.readings.ListForGauges(ctx, []string{id}, nil, od.UTC(), do.UTC())
+	if err == nil {
+		vodostajU7(v, rds, sedam, s.kvar.Letve(ctx, st, od, do))
+	} else if errors.Is(err, repository.ErrArhivaZaboravljenih) {
+		v.Napomena = "starija očitanja iz arhive sad nisu dostupna"
+	}
 }
 
 // vodostajU7 upisuje u redak očitanje najbliže sedam, a od dva jednako
@@ -264,31 +273,84 @@ func (s *IzvjescaService) Spremi(ctx context.Context, u *models.User, perms *mod
 	if err != nil {
 		return err
 	}
-	if postojece != nil && postojece.ID != iz.ID {
-		return fmt.Errorf("izvješće dionice %s za %s već postoji", sec.Code, iz.Dan.Format("2.1.2006."))
-	}
-	var prije *models.DnevnoIzvjesce // spremljena inačica; nil za novo izvješće
-	if iz.ID != "" {
-		cur, err := s.repo.Get(ctx, iz.ID)
-		if err != nil {
-			return err
-		}
-		// zadani ID mora biti izvješće ove dionice, kao kod predaje i brisanja
-		if !cur.IzDionice(sec.Code) {
-			return errors.New("izvješće nije pronađeno")
-		}
-		if !s.SmijeMijenjati(u, perms, sec, cur) {
-			return ErrPredanoMijenjaAutor
-		}
-		zadrziAutora(iz, cur, u)
-		prije = cur
-	} else {
-		iz.IzradioID, iz.Izradio, iz.TragPredaje = u.ID.String(), u.FullName, models.TragPredaje{}
-	}
 	if iz.Sadrzaj.Vodotok == "" {
 		iz.Sadrzaj.Vodotok = vodotokDionice(sec)
 	}
+	if isto, err := s.provjeriPostojeceZaDan(u, perms, sec, iz, postojece); err != nil || isto {
+		return err
+	}
+	prije, isto, err := s.ucitajZaIzmjenu(ctx, u, perms, sec, iz)
+	if err != nil || isto {
+		return err
+	}
 	return s.spremiDnevno(ctx, iz, prije, u)
+}
+
+// provjeriPostojeceZaDan odbija novo izvješće za dan koji ga već ima. Kad je
+// sadržaj isti (obrazac poslan dvaput), javlja da je već spremljeno.
+func (s *IzvjescaService) provjeriPostojeceZaDan(u *models.User, perms *models.UserPermissions, sec *models.Section, iz, postojece *models.DnevnoIzvjesce) (bool, error) {
+	if postojece == nil || postojece.ID == iz.ID {
+		return false, nil
+	}
+	if !s.SmijeMijenjati(u, perms, sec, postojece) {
+		return false, ErrPredanoMijenjaAutor
+	}
+	if iz.ZatekaoVerziju != nil && iz.IstogSadrzaja(postojece) {
+		*iz = *postojece
+		t := postojece.UpdatedAt
+		iz.ZatekaoVerziju = &t
+		return true, nil
+	}
+	return false, &repository.ErrIzvjescePromijenjeno{
+		ID:     postojece.ID,
+		Oznaka: fmt.Sprintf("izvješće dionice %s za %s", sec.Code, iz.Dan.Format("2.1.2006.")),
+		Tko:    postojece.ZadnjiSpremio(postojece.PredanoAt, postojece.Izradio),
+		Kada:   postojece.UpdatedAt,
+	}
+}
+
+// ucitajZaIzmjenu vraća spremljenu inačicu izvješća koje se mijenja, a nil za
+// novo; true kad je isti sadržaj već spremljen, pa se nema što upisati.
+func (s *IzvjescaService) ucitajZaIzmjenu(ctx context.Context, u *models.User, perms *models.UserPermissions, sec *models.Section, iz *models.DnevnoIzvjesce) (*models.DnevnoIzvjesce, bool, error) {
+	if iz.ID == "" {
+		iz.IzradioID, iz.Izradio, iz.TragPredaje = u.ID.String(), u.FullName, models.TragPredaje{}
+		return nil, false, nil
+	}
+	cur, err := s.repo.Get(ctx, iz.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	// zadani ID mora biti izvješće ove dionice, kao kod predaje i brisanja
+	if !cur.IzDionice(sec.Code) {
+		return nil, false, errors.New("izvješće nije pronađeno")
+	}
+	if !s.SmijeMijenjati(u, perms, sec, cur) {
+		return nil, false, ErrPredanoMijenjaAutor
+	}
+	if isto, err := provjeriVerzijuDnevnog(iz, cur); err != nil || isto {
+		return nil, isto, err
+	}
+	zadrziAutora(iz, cur, u)
+	return cur, false, nil
+}
+
+// provjeriVerzijuDnevnog uspoređuje verziju s obrasca sa spremljenom; true kad
+// je u međuvremenu spremljen isti sadržaj.
+func provjeriVerzijuDnevnog(iz, cur *models.DnevnoIzvjesce) (bool, error) {
+	if iz.ZatekaoVerziju == nil || cur.UpdatedAt.Equal(*iz.ZatekaoVerziju) {
+		return false, nil
+	}
+	if iz.IstogSadrzaja(cur) {
+		*iz = *cur
+		t := cur.UpdatedAt
+		iz.ZatekaoVerziju = &t
+		return true, nil
+	}
+	return false, &repository.ErrIzvjescePromijenjeno{
+		ID:   cur.ID,
+		Tko:  cur.ZadnjiSpremio(cur.PredanoAt, cur.Izradio),
+		Kada: cur.UpdatedAt,
+	}
 }
 
 // zadrziAutora: izmjena zadržava vrijeme nastanka, autora i trag predaje
@@ -355,7 +417,12 @@ func (s *IzvjescaService) racunObrisan(id uuid.UUID) bool {
 // spremanje ne mijenja ostaje predano i ništa se ne upisuje: u nacrt ga
 // vraća samo izmjena.
 func (s *IzvjescaService) spremiDnevno(ctx context.Context, iz, prije *models.DnevnoIzvjesce, u *models.User) error {
+	imaVerziju := iz.ZatekaoVerziju != nil
 	if !iz.PripremiSpremanje(prije, u, time.Now().In(models.Zagreb)) {
+		if imaVerziju {
+			t := iz.UpdatedAt
+			iz.ZatekaoVerziju = &t
+		}
 		return nil
 	}
 	return s.repo.Save(ctx, iz)

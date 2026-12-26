@@ -359,3 +359,69 @@ func TestLinkAllSectionsUpisujeVezano(t *testing.T) {
 		t.Errorf("dionica nakon vezanja: %q %q", voda, napomena)
 	}
 }
+
+// LinkRegistries ne dira letve; LinkNewGauges veže sve retke kod nove dionice,
+// a kod postojeće samo nove ili promijenjene unutar pripadne poddionice.
+func TestLinkNewGaugesILinkRegistries(t *testing.T) {
+	database, _ := bazaKazala(t)
+	for _, q := range []string{
+		`INSERT INTO watercourses (code, official_name, name, kind) VALUES
+			('voda-prva', 'rijeka Prva', 'Prva', 'rijeka'),
+			('voda-druga', 'potok Drugi', 'Drugi', 'potok')`,
+		`INSERT INTO stations (id, code, name, stationing, watercourse_code, created_at, updated_at) VALUES
+			('st-1', 's1', 'Mjerna Jedan', 'km 1,0', 'voda-prva', '2026-01-01', '2026-01-01'),
+			('st-2', 's2', 'Mjerna Dva', 'km 2,0', 'voda-prva', '2026-01-01', '2026-01-01'),
+			('st-d1', 'sd1', 'Mjerna Ista', 'km 3,0', 'voda-prva', '2026-01-01', '2026-01-01'),
+			('st-d2', 'sd2', 'Mjerna Ista', 'km 3,0', 'voda-druga', '2026-01-01', '2026-01-01')`,
+	} {
+		if _, err := database.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l, tx := linkerKazala(t, database)
+
+	// LinkRegistries ne veže letve iz Plana
+	sec := dionicaPodrucja61(models.SectionPart{
+		WatercourseCode: "voda-prva",
+		Gauges:          []models.GaugeItem{{StationName: "Mjerna Jedan"}},
+	})
+	if err := l.LinkRegistries(context.Background(), sec); err != nil {
+		t.Fatal(err)
+	}
+	if len(sec.Parts[0].StationIDs) != 0 {
+		t.Errorf("LinkRegistries je vezao letvu: %v", sec.Parts[0].StationIDs)
+	}
+
+	// Nova dionica (prev == nil): veže sve retke
+	l.LinkNewGauges(sec, nil)
+	if !slices.Equal(sec.Parts[0].StationIDs, []string{"st-1"}) {
+		t.Errorf("nova dionica: %v", sec.Parts[0].StationIDs)
+	}
+
+	// Postojeća dionica s dvije vode: maknuta letva ostaje maknuta, novi redak
+	// na drugoj poddionici istog naziva veže svoju letvu
+	prev := dionicaPodrucja61(
+		models.SectionPart{WatercourseCode: "voda-prva", Gauges: []models.GaugeItem{{StationName: "Mjerna Jedan"}, {StationName: "Mjerna Ista"}}},
+		models.SectionPart{WatercourseCode: "voda-druga"},
+	)
+	nova := dionicaPodrucja61(
+		models.SectionPart{WatercourseCode: "voda-prva", Gauges: []models.GaugeItem{{StationName: "Mjerna Jedan"}, {StationName: "Mjerna Ista"}, {StationName: "Mjerna Dva"}}},
+		models.SectionPart{WatercourseCode: "voda-druga", Gauges: []models.GaugeItem{{StationName: "Mjerna Ista"}}},
+	)
+	l.LinkNewGauges(nova, prev)
+	if !slices.Equal(nova.Parts[0].StationIDs, []string{"st-2"}) {
+		t.Errorf("prva poddionica: %v, očekivano [st-2]", nova.Parts[0].StationIDs)
+	}
+	if !slices.Equal(nova.Parts[1].StationIDs, []string{"st-d2"}) {
+		t.Errorf("druga poddionica: %v, očekivano [st-d2]", nova.Parts[1].StationIDs)
+	}
+
+	// Kvar upisa nove vode u LinkRegistries vraća grešku
+	if _, err := tx.Exec(`DROP TABLE watercourses`); err != nil {
+		t.Fatal(err)
+	}
+	secKvar := dionicaPodrucja61(models.SectionPart{Description: "potok Kvarni, lijeva obala"})
+	if err := l.LinkRegistries(context.Background(), secKvar); err == nil {
+		t.Error("očekivana greška kad tablica watercourses ne postoji")
+	}
+}

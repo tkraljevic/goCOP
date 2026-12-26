@@ -242,7 +242,7 @@ func (u *uvozOcitanja) naLetvi(letva string, rd *models.Reading) (mjesto, error)
 		return mjesto{}, nil
 	}
 	ranija, err := u.deps.Readings.List(u.ctx, repository.ReadingFilter{StationID: letva, From: rd.MeasuredAt, To: rd.MeasuredAt})
-	if err != nil {
+	if greskaCitanjaLetve(err) {
 		return mjesto{}, err
 	}
 	ranija = append(ranija, u.zauzeto[trenutakLetve{letva, rd.MeasuredAt.Unix()}]...)
@@ -259,6 +259,12 @@ func (u *uvozOcitanja) naLetvi(letva string, rd *models.Reading) (mjesto, error)
 	}
 	krivo, err := u.krivoNaLetvi(letva, rd)
 	return mjesto{krivo: krivo}, err
+}
+
+// greskaCitanjaLetve: zatvorena arhiva ovdje nije prepreka jer uArhivi
+// prepoznaje zaboravljenu telemetriju, a ručna očitanja ostaju u bazi.
+func greskaCitanjaLetve(err error) bool {
+	return err != nil && !errors.Is(err, repository.ErrArhivaZaboravljenih)
 }
 
 // zauzima javlja zauzima li ranije očitanje letve trenutak za očitanje rd.

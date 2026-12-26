@@ -361,8 +361,12 @@ func uveziUgovor(z zastavice, users *service.UserService, deps ugovor.Deps) {
 			what = "nasip"
 		}
 		switch m.Status {
-		case "postoji":
-			log.Printf("  %-10s %-6s %-45q → %s (%s)", m.Status, m.Location.Seq, m.Location.Name, m.Display, m.Code)
+		case ugovor.StatusExisting, ugovor.StatusKept:
+			if m.ImportChoice != "" {
+				log.Printf("  %-10s %-6s %-45q → %s (%s) [zadržana postojeća veza; uvoz bi izabrao: %s]", m.Status, m.Location.Seq, m.Location.Name, m.Display, m.Code, m.ImportChoice)
+			} else {
+				log.Printf("  %-10s %-6s %-45q → %s (%s)", m.Status, m.Location.Seq, m.Location.Name, m.Display, m.Code)
+			}
 		case "novo":
 			log.Printf("  %-10s %-6s %-45q → %s se dodaje u registar", "NOVO", m.Location.Seq, m.Location.Name, what)
 		default:

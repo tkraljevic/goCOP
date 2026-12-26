@@ -202,8 +202,8 @@ func TestJavnaIzArhiveRubovi(t *testing.T) {
 		t.Fatal(err)
 	}
 	repo.PostaviJavnaIzArhive(func() *ArhivaRepository { return nil }, map[string]string{podrijetloJ: "hv-uzivo"})
-	if sva, err := repo.List(ctx, ReadingFilter{StationID: letvaJavna}); err != nil || len(sva) != 2 {
-		t.Errorf("bez arhive: %d očitanja, %v", len(sva), err)
+	if sva, err := repo.List(ctx, ReadingFilter{StationID: letvaJavna}); !errors.Is(err, ErrArhivaZaboravljenih) || len(sva) != 2 {
+		t.Errorf("bez arhive uz zaborav: %d očitanja, %v", len(sva), err)
 	}
 	if z, err := repo.Zaboravljeno(ctx, nil, time.Time{}, time.Time{}); err != nil || z != nil {
 		t.Errorf("bez letava: %v, %v", z, err)

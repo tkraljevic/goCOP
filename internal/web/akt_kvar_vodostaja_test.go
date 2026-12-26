@@ -86,9 +86,10 @@ func TestNacrtSVodostajemUredjajaUKvaru(t *testing.T) {
 		t.Error("nacrt bez oznake kvara pita za vodostaj")
 	}
 	// stranica je otvorena prije oznake: ovjera s nje ne prolazi
-	otisak := otisakSaStranice(t, o.stranica("rukovoditelj"))
+	str := o.stranica("rukovoditelj")
+	otisak := otisakSaStranice(t, str)
 	o.oznaci()
-	f := url.Values{"otisak": {otisak}, "potvrda_primatelja": {"1"}}
+	f := url.Values{"otisak": {otisak}, "otisak_nacrta": {otisakNacrtaSaStranice(t, str)}, "potvrda_primatelja": {"1"}}
 	if l := o.posalji("rukovoditelj", "ovjeri", f); !strings.Contains(l, "error=") || !strings.Contains(l, pitanjeKvaraNacrta) {
 		t.Errorf("ovjera sa stranice otvorene prije oznake: %s", l)
 	}
@@ -172,7 +173,7 @@ func TestZamjenaVodostajaSaStraniceNacrta(t *testing.T) {
 	if strings.Contains(s, "potvrda_kvar") || strings.Contains(s, "420") || !strings.Contains(s, "vodostaj od 325 cm") {
 		t.Error("nacrt poslije zamjene")
 	}
-	if l := o.posalji("rukovoditelj", "ovjeri", url.Values{"otisak": {otisakSaStranice(t, s)}, "potvrda_primatelja": {"1"}}); !strings.Contains(l, "success=") {
+	if l := o.posalji("rukovoditelj", "ovjeri", url.Values{"otisak": {otisakSaStranice(t, s)}, "otisak_nacrta": {otisakNacrtaSaStranice(t, s)}, "potvrda_primatelja": {"1"}}); !strings.Contains(l, "success=") {
 		t.Errorf("ovjera poslije zamjene: %s", l)
 	}
 }

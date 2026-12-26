@@ -346,12 +346,26 @@ func (h *MaintenanceHandler) showImport(w http.ResponseWriter, r *http.Request, 
 	}
 	if write {
 		os.Remove(path)
-		redirectWith(w, r, h.back(area), "success",
-			"Ugovor je upisan: "+strconv.Itoa(len(rep.Locations))+" "+models.UzBrojHR(len(rep.Locations), "lokacija", "lokacije", "lokacija")+", "+
-				strconv.Itoa(rep.ItemsNew)+" "+models.UzBrojHR(rep.ItemsNew, "nova stavka radova", "nove stavke radova", "novih stavki radova")+".")
+		redirectWith(w, r, h.back(area), "success", porukaUpisaUgovora(rep))
 		return
 	}
 	h.prikaziIzvjesceUvoza(w, r, perms, area, rep, token, filename, "")
+}
+
+func porukaUpisaUgovora(rep ugovor.Report) string {
+	zadrzano := ""
+	if rep.DifferentLinks > 0 {
+		zadrzano = " (postojeća veza zadržana za " + strconv.Itoa(rep.DifferentLinks) + " " +
+			models.UzBrojHR(rep.DifferentLinks, "lokaciju", "lokacije", "lokacija") + ")"
+	}
+	if rep.LocationsWritten == 0 && rep.ItemsNew == 0 {
+		return "Ugovor je već upisan i ništa se nije promijenilo" + zadrzano + "."
+	}
+	return "Ugovor je upisan: " + strconv.Itoa(rep.LocationsWritten) + " " +
+		models.UzBrojHR(rep.LocationsWritten, "lokacija", "lokacije", "lokacija") + ", " +
+		strconv.Itoa(rep.ItemsNew) + " " +
+		models.UzBrojHR(rep.ItemsNew, "nova stavka radova", "nove stavke radova", "novih stavki radova") +
+		zadrzano + "."
 }
 
 func rucneVezeIzObrasca(r *http.Request) map[string]string {

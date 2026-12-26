@@ -695,13 +695,19 @@ func (s *ReadingService) DrugoRucnoUIstojMinuti(ctx context.Context, rd *models.
 		StationID: rd.StationID, StructureID: rd.StructureID,
 		From: pocetak, To: pocetak.Add(time.Minute),
 	})
-	if err != nil {
+	if greskaCitanjaBaze(err) {
 		if !errors.Is(err, context.Canceled) {
 			log.Printf("provjera drugog ručnog očitanja u istoj minuti: %v", err)
 		}
 		return nil
 	}
 	return drugoRucnoOcitanje(ocitanja, rd, pocetak)
+}
+
+// greskaCitanjaBaze: ručna očitanja se ne brišu iz baze, pa zatvorena arhiva
+// ovdje nije prepreka.
+func greskaCitanjaBaze(err error) bool {
+	return err != nil && !errors.Is(err, repository.ErrArhivaZaboravljenih)
 }
 
 func drugoRucnoOcitanje(ocitanja []models.Reading, rd *models.Reading, minuta time.Time) *models.Reading {

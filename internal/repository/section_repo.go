@@ -265,6 +265,7 @@ func (r *SectionRepository) SaveSectionUzProvjeru(ctx context.Context, s *models
 	if err := linker.LinkRegistries(ctx, s); err != nil {
 		return err
 	}
+	linker.LinkNewGauges(s, &dosad)
 	if provjeri != nil {
 		nove, err := noveVezeDionice(ctx, tx, dosad, s, linker.Created)
 		if err != nil {

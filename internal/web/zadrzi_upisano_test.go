@@ -69,7 +69,7 @@ func TestKontaktiZadrzavajuUpisanoNakonGreske(t *testing.T) {
 
 // obrasciKojiPamte su obrasci koji poslije odbijenog spremanja vrate upisano
 var obrasciKojiPamte = []struct{ predlozak, trazi string }{
-	{"akt.html", `/posalji"`}, {"akt.html", `/tekst" class="form-page" data-zadrzi-upisano data-stranica="/akti/{{$a.ID}}#uredi"`},
+	{"akt.html", `/posalji"`}, {"akt.html", `/sken"`}, {"akt.html", `/tekst" class="form-page" data-zadrzi-upisano data-stranica="/akti/{{$a.ID}}#uredi"`},
 	{"prijava_form.html", `action="/prijave"`},
 	{"prijava.html", `class="prijava-terena-obrazac" data`}, // urudžba; objava nosi samo lozinku
 	{"vodocuvar.html", `action="/vodocuvar/zadatak"`}, {"vodocuvar_kalendar.html", `action="/vodocuvar/zadatak"`},

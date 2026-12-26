@@ -3,6 +3,7 @@ package web
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"gocop/internal/models"
+	"gocop/internal/repository"
 	"gocop/internal/service"
 )
 
@@ -85,10 +87,14 @@ type IzvjescaPageData struct {
 
 	SuccessMessage string
 	ErrorMessage   string
-	VratiUpisano   bool
-	Upisano        map[string]string
-	Neispravno     map[string]bool
-	ActiveNav      string
+	Zatekao        string
+	Zatecen        *models.DnevnoIzvjesce
+	// Razlike su polja u kojima se spremljeno izvješće i upisano razlikuju
+	Razlike      []RazlikaPolja
+	VratiUpisano bool
+	Upisano      map[string]string
+	Neispravno   map[string]bool
+	ActiveNav    string
 	ViewAsBanner
 }
 
@@ -368,7 +374,31 @@ func (h *IzvjescaHandler) ShowUredi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.IsEdit = true
+	data.Zatekao = verzijaIzvjesca(data.Izvjesce.UpdatedAt)
 	h.render(w, h.tmplObr, "izvjesce_form.html", data)
+}
+
+// verzijaIzvjesca je vrijeme zadnjeg upisa kakvo obrazac nosi u polju
+// zatekao; prazno za izvješće koje još nije spremljeno.
+func verzijaIzvjesca(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339Nano)
+}
+
+// zatekaoIzPolja čita polje zatekao: nil kad ga obrazac nema, a nulto vrijeme
+// kad je prazno, pa svako spremljeno izvješće vrijedi kao novije.
+func zatekaoIzPolja(r *http.Request, polje string) *time.Time {
+	v, ima := r.Form[polje]
+	if !ima {
+		return nil
+	}
+	t, err := time.Parse(time.RFC3339Nano, v[0])
+	if err != nil {
+		return &time.Time{}
+	}
+	return &t
 }
 
 // HandleSpremi upisuje obrazac (novo ili izmjenu)
@@ -397,6 +427,11 @@ func (h *IzvjescaHandler) HandleSpremi(w http.ResponseWriter, r *http.Request) {
 func (h *IzvjescaHandler) spremiIPredaj(w http.ResponseWriter, r *http.Request, svc *service.IzvjescaService, sec *models.Section, iz *models.DnevnoIzvjesce) {
 	d := h.pageData(r)
 	if err := svc.Spremi(r.Context(), d.CurrentUser, d.Permissions, sec, iz); err != nil {
+		var sukob *repository.ErrIzvjescePromijenjeno
+		if errors.As(err, &sukob) {
+			h.vratiSukobIzvjesca(w, r, svc, sec, iz, sukob)
+			return
+		}
 		back := "/izvjesca/novo?dionica=" + iz.SectionCode + "&dan=" + iz.Dan.Format("2006-01-02")
 		if iz.ID != "" {
 			back = "/izvjesca/" + iz.ID + "/uredi"
@@ -504,7 +539,29 @@ func (h *IzvjescaHandler) vratiObrazacSGreskom(w http.ResponseWriter, r *http.Re
 		data.Dionice = dionice
 	}
 	data.Izvjesce, data.Dionica, data.SmijePisati = iz, sec, true
+	data.Zatekao = r.FormValue("zatekao")
 	data.VratiUpisano, data.Upisano, data.Neispravno, data.ErrorMessage = true, upisano, neispravno, poruka
+	h.render(w, h.tmplObr, "izvjesce_form.html", data)
+}
+
+// vratiSukobIzvjesca vraća obrazac s upisanim vrijednostima i spremljenim
+// izvješćem iznad obrasca kako bi osoba mogla usporediti i spremiti bez
+// prepisivanja rukom.
+func (h *IzvjescaHandler) vratiSukobIzvjesca(w http.ResponseWriter, r *http.Request, svc *service.IzvjescaService, sec *models.Section, iz *models.DnevnoIzvjesce, sukob *repository.ErrIzvjescePromijenjeno) {
+	data := h.pageData(r)
+	zatecen, err := svc.Get(r.Context(), sukob.ID)
+	if err != nil || zatecen == nil {
+		redirectWith(w, r, "/izvjesca", "error", sukob.Error())
+		return
+	}
+	iz.ID = zatecen.ID
+	iz.PredanoAt, iz.PrvoPredanoAt = zatecen.PredanoAt, zatecen.PrvoPredanoAt
+	_, _, _, upisano, _, _ := povrsineIzObrasca(r)
+	data.Izvjesce, data.Dionica, data.SmijePisati, data.IsEdit = iz, sec, true, true
+	data.Zatecen, data.Zatekao = zatecen, verzijaIzvjesca(zatecen.UpdatedAt)
+	data.Razlike = razlikePolja(poljaDnevnogIzvjesca, zatecen, iz)
+	data.VratiUpisano, data.Upisano, data.ErrorMessage = true, upisano, sukob.Error()
+	w.WriteHeader(http.StatusUnprocessableEntity)
 	h.render(w, h.tmplObr, "izvjesce_form.html", data)
 }
 
@@ -601,7 +658,7 @@ func izvjesceIzObrasca(r *http.Request) *models.DnevnoIzvjesce {
 		n, _ := strconv.Atoi(strings.ReplaceAll(f(k), ",", ".")) // prazno polje je 0
 		return n
 	}
-	iz := &models.DnevnoIzvjesce{SectionCode: f("dionica"), Stadij: models.DefensePhase(f("stadij"))}
+	iz := &models.DnevnoIzvjesce{SectionCode: f("dionica"), Stadij: models.DefensePhase(f("stadij")), ZatekaoVerziju: zatekaoIzPolja(r, "zatekao")}
 	if t, err := time.ParseInLocation("2006-01-02", f("dan"), models.Zagreb); err == nil {
 		iz.Dan = t
 	}
