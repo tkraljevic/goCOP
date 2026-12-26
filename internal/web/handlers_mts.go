@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-	"log"
 	"maps"
 	"net/http"
 	"slices"
@@ -118,10 +117,6 @@ type MtsPageData struct {
 	Stize, Poslano []PosiljkaNaPutu
 	Viskovi        []PosiljkaNaPutu // zaprimljeno više nego što je poslano
 	Posiljka       *PosiljkaNaPutu
-	// pregled na dan i zaseban popis robe na putu ispod tablice
-	NaDan         *time.Time
-	NaPutuTablica []RedakNaPutuTablice
-	NaPutuGreska  string
 
 	Kartica string // kartica modula na kojoj se stoji (sredstva_traka.go)
 	// SviSektori: pregled zbraja skladišta svih sektora (?sektor=svi); Sektor je tada prazan
@@ -303,19 +298,15 @@ func (h *MtsHandler) ShowPregled(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "sredstva nisu dostupna", http.StatusServiceUnavailable)
 		return
 	}
-	if t, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(r.URL.Query().Get("dan")), models.Zagreb); err == nil {
-		data.NaDan = &t
-	}
 	var err error
 	if data.Skladista, err = svc.Skladista(r.Context(), data.Sektor, 0, false); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if data.Stanje, err = svc.StanjeSektora(r.Context(), data.Sektor, data.NaDan); err != nil {
+	if data.Stanje, err = svc.StanjeSektora(r.Context(), data.Sektor, nil); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	h.ucitajNaPutuPregleda(r, svc, &data)
 	data.VrstaUSkladistu, _ = svc.BrojVrstaPoSkladistu(r.Context(), data.Sektor) // bez broja kartica skladišta ostaje bez njega
 	if !data.SviSektori {                                                        // novo skladište se upisuje u jedan sektor
 		data.Podrucja, _ = h.users.ListAreas(data.Sektor) // bez područja gumb vidi samo uprava sektora
@@ -323,51 +314,6 @@ func (h *MtsHandler) ShowPregled(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Kartica = "pregled"
 	h.render(w, "sredstva.html", data)
-}
-
-// RedakNaPutuTablice je jedan redak zasebnog popisa robe na putu ispod tablice
-type RedakNaPutuTablice struct {
-	Vrsta     string
-	Kolicina  float64
-	Jedinica  string
-	Odakle    string
-	Kamo      string
-	DanSlanja time.Time
-}
-
-// ucitajNaPutuPregleda čita robu na putu za pregled (na zadani dan ili sada).
-// Kad se pošiljke ne daju pročitati, upisuje kratku poruku kako bi tablica ostala.
-func (h *MtsHandler) ucitajNaPutuPregleda(r *http.Request, svc *service.MtsService, data *MtsPageData) {
-	var (
-		posiljke []models.Posiljka
-		err      error
-	)
-	if data.NaDan != nil {
-		posiljke, err = svc.NaPutuNaDan(r.Context(), data.Sektor, *data.NaDan)
-	} else {
-		posiljke, err = svc.NaPutu(r.Context(), repository.FiltarPosiljki{Sektor: data.Sektor})
-	}
-	if err != nil {
-		log.Printf("sredstva pregled: roba na putu (%s) nije pročitana: %v", data.Sektor, err)
-		data.NaPutuGreska = "Roba na putu sada se ne da pročitati."
-		return
-	}
-	data.NaPutuTablica = redciNaPutuTablice(posiljke, data.Sektor)
-}
-
-func redciNaPutuTablice(posiljke []models.Posiljka, sektor string) []RedakNaPutuTablice {
-	out := make([]RedakNaPutuTablice, 0, len(posiljke))
-	for _, p := range posiljke {
-		out = append(out, RedakNaPutuTablice{
-			Vrsta:     vrstaPosiljke(p.Slanje),
-			Kolicina:  p.NaPutu(),
-			Jedinica:  p.Slanje.Jedinica,
-			Odakle:    mjestoPosiljke(p.Slanje.MjestoNaziv(), p.Slanje.Sektor, sektor),
-			Kamo:      mjestoPosiljke(p.Slanje.PremaNaziv(), p.PremaSektor, sektor),
-			DanSlanja: p.Slanje.Datum,
-		})
-	}
-	return out
 }
 
 // ---- skladišta

@@ -2,8 +2,6 @@ package web
 
 import (
 	"context"
-	"html/template"
-	"io/fs"
 	"net/http"
 	"strings"
 	"testing"
@@ -11,7 +9,6 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/service"
-	webassets "gocop/web"
 )
 
 func xlsxTekstRedaka(t *testing.T, sadrzaj []byte) string {
@@ -25,26 +22,6 @@ func xlsxTekstRedaka(t *testing.T, sadrzaj []byte) string {
 		sve = append(sve, strings.Join(r, "|"))
 	}
 	return strings.Join(sve, "\n")
-}
-
-func stvarniPredlozakSredstava(t *testing.T) func(string) *template.Template {
-	t.Helper()
-	templatesFS, err := fs.Sub(webassets.Files, "templates")
-	if err != nil {
-		t.Fatal(err)
-	}
-	predlosci := map[string]*template.Template{}
-	return func(stranica string) *template.Template {
-		if tp, ok := predlosci[stranica]; ok {
-			return tp
-		}
-		tp, err := template.New("base.html").Funcs(templateFuncs()).ParseFS(templatesFS, DijeloviPredloska(stranica)...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		predlosci[stranica] = tp
-		return tp
-	}
 }
 
 func pripremiMedusektorskiPrijenos(t *testing.T) (*okolinaSredstava, *models.Skladiste, *models.UserPermissions) {
@@ -123,33 +100,6 @@ func TestTablicaNaPutuExcel(t *testing.T) {
 	tekst := xlsxTekstRedaka(t, wErr.Body.Bytes())
 	if !strings.Contains(tekst, "ne da pročitati") || strings.Contains(tekst, "no such column") {
 		t.Errorf("excel poruka kvara: %s", tekst)
-	}
-}
-
-// Stranica /sredstva na dan pokazuje popis robe na putu ispod tablice kad ima
-// pošiljaka, ne pokazuje ga kad ih nema, i ispisuje poruku kad se ne daju pročitati.
-func TestTablicaNaPutuStranica(t *testing.T) {
-	o, metkovic, svi := pripremiMedusektorskiPrijenos(t)
-	o.h.tmpl = stvarniPredlozakSredstava(t)
-
-	wPrazno := o.zovi(t, svi, http.MethodGet, "/sredstva?sektor=B&dan=2025-12-29", nil)
-	if wPrazno.Code != http.StatusOK || strings.Contains(wPrazno.Body.String(), "Roba na putu") {
-		t.Fatalf("stranica 29.12.: %d", wPrazno.Code)
-	}
-	w := o.zovi(t, svi, http.MethodGet, "/sredstva?sektor=B&dan=2025-12-31", nil)
-	if w.Code != http.StatusOK {
-		t.Fatalf("stranica 31.12.: %d", w.Code)
-	}
-	provjeriSadrzi(t, "stranica 31.12.", w.Body.String(),
-		"Roba na putu na dan 31. 12. 2025.", "Lopata", "12", o.sk.Naziv, metkovic.Naziv, "30.12.2025.")
-
-	if _, err := o.baza.Exec(`ALTER TABLE mts_promet RENAME COLUMN prema_mjesto TO prema_mjesto_staro`); err != nil {
-		t.Fatal(err)
-	}
-	wErr := o.zovi(t, svi, http.MethodGet, "/sredstva?sektor=B&dan=2025-12-31", nil)
-	body := wErr.Body.String()
-	if wErr.Code != http.StatusOK || !strings.Contains(body, "ne da pročitati") || strings.Contains(body, "no such column") {
-		t.Errorf("stranica bez pošiljaka: %d", wErr.Code)
 	}
 }
 

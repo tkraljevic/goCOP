@@ -268,7 +268,8 @@ const gumb = {
   },
   addEventListener(v, s) { if (v === 'click') this.klik = s; },
 };
-const window = { addEventListener() {}, setInterval() {} }, location = { hash: '' };
+let pitanja = 0, odgovor = false;
+const window = { addEventListener() {}, setInterval() {}, confirm() { pitanja++; return odgovor; } }, location = { hash: '' };
 const document = {
   addEventListener(v, s) { if (v === 'DOMContentLoaded') spremi = s; },
   getElementById: (id) => polja[id] || null,
@@ -285,8 +286,22 @@ console.log([
   polja['z-date'].value, polja['z-time'].value, natpis.textContent,
   polja['z-text'].value,
 ].join('|'));
+// drugi klik smije zamijeniti ponuđeni tekst bez pitanja, a započet zapis
+// tek kad osoba potvrdi
+gumb.dataset.aktTekst = 'Drugi akt.';
+gumb.klik.call(gumb, { preventDefault() {} });
+console.log(pitanja + '|' + polja['z-text'].value);
+polja['z-text'].value = 'Pukao nasip';
+gumb.klik.call(gumb, { preventDefault() {} });
+console.log(pitanja + '|' + polja['z-text'].value);
+odgovor = true;
+gumb.klik.call(gumb, { preventDefault() {} });
+console.log(pitanja + '|' + polja['z-text'].value);
 `
 	usporediRetke(t, izvrsiSkriptu(t, kod), []string{
 		"true|true|true|true|OBAVIJEST|71|goCOP, akt P-5/2026|2026-12-15|08:15|15. 12. 2026.|Redovna obrana (P-5/2026), vrijedi od 15.12.2026. u 08:15.",
+		"0|Drugi akt.",
+		"1|Pukao nasip",
+		"2|Drugi akt.",
 	})
 }

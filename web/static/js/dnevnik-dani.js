@@ -55,6 +55,7 @@
   function gumbiAkata() {
     if (!document.querySelectorAll) return;
     var gumbi = document.querySelectorAll(".cop-akt-gumb");
+    var ponudjeno = "";
     for (var i = 0; i < gumbi.length; i++) {
       var g = gumbi[i];
       if (!g || !g.dataset || !g.dataset.aktTekst || !g.addEventListener) continue;
@@ -63,7 +64,10 @@
         if (!tekst) return;
         ev.preventDefault();
         var d = this.dataset;
-        tekst.value = d.aktTekst || "";
+        // započet zapis ne nestaje bez pitanja; ponuđen tekst drugog akta smije
+        if (tekst.value.trim() && tekst.value !== ponudjeno &&
+          !window.confirm("U polju zapisa već nešto piše. Zamijeniti to obaviješću o aktu?")) return;
+        ponudjeno = tekst.value = d.aktTekst || "";
         var vrsta = document.getElementById("z-kind");
         if (vrsta && d.aktVrsta) vrsta.value = d.aktVrsta;
         var podr = document.getElementById("z-podrucje");
