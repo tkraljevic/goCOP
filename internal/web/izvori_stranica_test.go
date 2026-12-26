@@ -305,3 +305,61 @@ func TestIzvoriTocnostCuvaDecimale(t *testing.T) {
 		t.Errorf("spremljena točnost = %v (status %d), očekivano 2.75 (ispisano %q)", spremljen.Tocnost, w.Code, m[1])
 	}
 }
+
+// Izvor s nastavkom -kvar na stranici Izvori ne nudi kvačicu, a izravno
+// poslan zahtjev za uključivanje odbija se s porukom zašto; napomena se
+// smije spremiti.
+func TestIzvorKvaraNaStraniciIzvora(t *testing.T) {
+	put := filepath.Join(t.TempDir(), "vodostaji.db")
+	db, err := sql.Open("sqlite", put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := arhiva.PripremiPraznu(db); err != nil {
+		t.Fatal(err)
+	}
+	kvar := arhiva.Kvarni("mjerilo-proba")
+	if _, err := db.Exec(`INSERT INTO izvori (naziv, tocnost, red, ukljucen, napomena) VALUES (?, 20, 20, 0, 'sati mjernog uređaja u kvaru; ne ulazi u račun')`, kvar); err != nil {
+		t.Fatal(err)
+	}
+
+	html := iscrtaj(t, "izvori.html", IzvoriPageData{
+		Izvori: []IzvorURedu{{Izvor: arhiva.Izvor{Naziv: kvar, Tocnost: 20, Red: 20, Napomena: "sati mjernog uređaja u kvaru; ne ulazi u račun"}}},
+	})
+	if strings.Contains(html, `name="ukljucen"`) {
+		t.Errorf("izvor -kvar ne smije nuditi kvačicu:\n%s", html)
+	}
+	if !strings.Contains(html, "Sati mjernog uređaja u kvaru") || !strings.Contains(html, `name="napomena"`) {
+		t.Errorf("izvor -kvar mora pokazati objašnjenje i polje napomene:\n%s", html)
+	}
+
+	h := NewIzvoriHandler(nil, nil, func(i arhiva.Izvor) ([]string, error) {
+		return arhiva.PostaviIzvor(db, i)
+	}, nil)
+	r := zahtjevPostavki(http.MethodPost, "/administracija/izvori", url.Values{
+		"naziv": {kvar}, "tocnost": {"20"}, "red": {"20"}, "ukljucen": {"1"}, "napomena": {"test"},
+	}, kaoAdmin)
+	w := httptest.NewRecorder()
+	h.SpremiIzvor(w, r)
+	loc, err := url.QueryUnescape(w.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusSeeOther || !strings.Contains(loc, "error=") || !strings.Contains(loc, "kvar") {
+		t.Errorf("izravno uključivanje -kvar izvora mora vratiti grešku s razlogom, lokacija: %q", loc)
+	}
+
+	r2 := zahtjevPostavki(http.MethodPost, "/administracija/izvori", url.Values{
+		"naziv": {kvar}, "tocnost": {"20"}, "red": {"20"}, "napomena": {"ručno upisano"},
+	}, kaoAdmin)
+	w2 := httptest.NewRecorder()
+	h.SpremiIzvor(w2, r2)
+	loc2, err := url.QueryUnescape(w2.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w2.Code != http.StatusSeeOther || !strings.Contains(loc2, "success=") {
+		t.Errorf("spremanje napomene bez kvačice mora uspjeti, lokacija: %q", loc2)
+	}
+}

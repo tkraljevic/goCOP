@@ -76,6 +76,10 @@ func (i IzvorURedu) Neiskoristen() bool { return i.Nizova > 0 && i.Iskljucen() }
 // ondje gdje mjerenja nema, pa nema kvačice ni reda povjerenja.
 func (i IzvorURedu) Preracun() bool { return arhiva.JePreracun(i.Naziv) }
 
+// Kvar je izvor u koji program odlaže sate mjernog uređaja u kvaru (-kvar):
+// ne ulazi u spojeni niz, pa stranica ne nudi kvačicu.
+func (i IzvorURedu) Kvar() bool { return arhiva.JeKvar(i.Naziv) }
+
 // Iskljucen je izvor koji ne ulazi u spoj. Preračun nikad nije isključen,
 // kako god mu stoji kvačica u popisu.
 func (i IzvorURedu) Iskljucen() bool { return !i.Ukljucen && !i.Preracun() }

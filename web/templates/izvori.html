@@ -94,6 +94,8 @@
 
     {{if .Preracun}}
     <p class="form-help">Ulazi uvijek, samo za dane bez mjerenja.{{if .NijeNaPopisu}} Nije na popisu izvora, pa vrijedi zadana točnost i ne mijenja se odavde.{{end}}</p>
+    {{else if .Kvar}}
+    <p class="form-help">Sati mjernog uređaja u kvaru; ne ulazi u spojeni niz.</p>
     {{else}}
     <label class="izvor-sklopka">
       <input type="checkbox" name="ukljucen" value="1" {{if .Ukljucen}}checked{{end}}{{if $zak}} disabled{{end}}>

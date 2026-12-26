@@ -49,6 +49,9 @@ const nastavakKvara = "-kvar"
 
 func jeKvar(izvor string) bool { return strings.HasSuffix(izvor, nastavakKvara) }
 
+// JeKvar javlja je li izvor niz sati mjernog uređaja u kvaru (-kvar).
+func JeKvar(izvor string) bool { return jeKvar(izvor) }
+
 // Kvarni je izvor u koji se odvajaju krivi retci izvora.
 func Kvarni(izvor string) string { return izvor + nastavakKvara }
 

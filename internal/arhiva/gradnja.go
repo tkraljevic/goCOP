@@ -1951,6 +1951,11 @@ func ZadanaTocnost(izvor string) float64 { return zadanaTocnost(izvor) }
 // kaže je li točnost, red ili uključenost izvora postavka ovog računala.
 func ZadaniIzvori() []Izvor { return slices.Clone(zadaniIzvori) }
 
+const (
+	napomenaNoviIzvor = "novi izvor — uključiti ručno"
+	napomenaKvar      = "sati mjernog uređaja u kvaru; ne ulazi u račun"
+)
+
 // upisiZadaneIzvore puni tablicu prvi put i dopunjuje ju izvorima koji su se
 // u međuvremenu pojavili u nizovima. Novi izvor ulazi **isključen**: bolje da
 // čeka odluku nego da tiho promijeni brojeve po kojima se brani od poplave.
@@ -1969,10 +1974,26 @@ func upisiZadaneIzvore(db Izvrsitelj) error {
 	if _, err := db.Exec(`UPDATE izvori SET napomena = ? WHERE napomena = ?`, napomenaIspravljeno, napomenaPrijeSpoja); err != nil {
 		return fmt.Errorf("napomena ispravljenih izvora: %w", err)
 	}
+	if err := upisiKvarIzvore(db); err != nil {
+		return err
+	}
 	_, err := db.Exec(`INSERT OR IGNORE INTO izvori (naziv, tocnost, red, ukljucen, napomena)
-		SELECT DISTINCT izvor, ?, 20, 0, 'novi izvor — uključiti ručno'
-		FROM nizovi WHERE izvor NOT LIKE 'preracun-%'`, zadanaTocnost(""))
+		SELECT DISTINCT izvor, ?, 20, 0, ?
+		FROM nizovi WHERE izvor NOT LIKE 'preracun-%'`, zadanaTocnost(""), napomenaNoviIzvor)
 	return err
+}
+
+func upisiKvarIzvore(db Izvrsitelj) error {
+	if _, err := db.Exec(`INSERT OR IGNORE INTO izvori (naziv, tocnost, red, ukljucen, napomena)
+		SELECT DISTINCT izvor, ?, 20, 0, ? FROM nizovi WHERE izvor LIKE ?`,
+		zadanaTocnost(""), napomenaKvar, "%"+nastavakKvara); err != nil {
+		return fmt.Errorf("upis izvora u kvaru: %w", err)
+	}
+	if _, err := db.Exec(`UPDATE izvori SET napomena = ? WHERE naziv LIKE ? AND napomena = ?`,
+		napomenaKvar, "%"+nastavakKvara, napomenaNoviIzvor); err != nil {
+		return fmt.Errorf("napomena izvora u kvaru: %w", err)
+	}
+	return nil
 }
 
 // Izvori vraća sve izvore koje arhiva poznaje, po redu povjerenja. Služi
@@ -2018,7 +2039,10 @@ func PostaviIzvor(db *sql.DB, i Izvor) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("izvor %q: %w", i.Naziv, err)
 	}
-	i = zaUpis(prije, i)
+	i, err = zaUpis(prije, i)
+	if err != nil {
+		return nil, err
+	}
 	if _, err := db.Exec(`UPDATE izvori SET tocnost=?, red=?, ukljucen=?, mapa=?, napomena=? WHERE naziv=?`,
 		i.Tocnost, i.Red, i.Ukljucen, i.Mapa, i.Napomena, i.Naziv); err != nil {
 		return nil, fmt.Errorf("upis izvora %q: %w", i.Naziv, err)
@@ -2028,7 +2052,11 @@ func PostaviIzvor(db *sql.DB, i Izvor) ([]string, error) {
 	if !mijenjaSpoj(prije, i) {
 		return nil, nil
 	}
-	rows, err := db.Query(`SELECT DISTINCT letva FROM nizovi WHERE izvor=? ORDER BY letva`, i.Naziv)
+	return letveIzvora(db, i.Naziv)
+}
+
+func letveIzvora(db *sql.DB, naziv string) ([]string, error) {
+	rows, err := db.Query(`SELECT DISTINCT letva FROM nizovi WHERE izvor=? ORDER BY letva`, naziv)
 	if err != nil {
 		return nil, err
 	}
@@ -2045,17 +2073,21 @@ func PostaviIzvor(db *sql.DB, i Izvor) ([]string, error) {
 }
 
 // zaUpis je izvor kako se upisuje: preračunu kvačica ostaje kakva je bila,
-// jer je spajanje ne čita, a stranica je i ne šalje. Ispravljeni izvor i
-// niz kvarova uvijek su isključeni: ispravljeni ulazi u spoj uz svoj
-// izvorni niz (ispraviSatne), a niz kvarova nikad.
-func zaUpis(prije, i Izvor) Izvor {
+// jer je spajanje ne čita, a stranica je i ne šalje. Ispravljeni izvor je
+// uvijek isključen (ulazi u spoj uz svoj izvorni niz), a izravno uključivanje
+// niza kvarova (-kvar) odbija se s porukom jer ti sati ne smiju u račun.
+func zaUpis(prije, i Izvor) (Izvor, error) {
 	switch {
 	case JePreracun(i.Naziv):
 		i.Ukljucen = prije.Ukljucen
-	case JeIspravljeno(i.Naziv), jeKvar(i.Naziv):
+	case JeIspravljeno(i.Naziv):
 		i.Ukljucen = false
+	case jeKvar(i.Naziv):
+		if i.Ukljucen {
+			return i, fmt.Errorf("izvor %q čuva sate mjernog uređaja u kvaru i ne može se uključiti u spojeni niz", i.Naziv)
+		}
 	}
-	return i
+	return i, nil
 }
 
 // mijenjaSpoj javlja mijenja li izmjena izvora spojeni niz. Napomena ne
