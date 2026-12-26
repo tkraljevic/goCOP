@@ -198,7 +198,7 @@ func TestStranicaIIzvozOcitanjaUzZatvorenuArhivu(t *testing.T) {
 
 	// 5. CSV izvoz staje s jasnom porukom (503) kad arhiva nije otvorena, a uvodOcitanja pokriva i DOCX.
 	wCSV := zovi("/readings/station/" + st.ID.String() + "/izvoz.csv")
-	if wCSV.Code != http.StatusServiceUnavailable || !strings.Contains(wCSV.Body.String(), "Starija očitanja") {
+	if wCSV.Code != http.StatusServiceUnavailable || !strings.Contains(wCSV.Body.String(), "starija očitanja čuva arhiva vodostaja, a ona sad nije otvorena") {
 		t.Errorf("CSV izvoz uz zatvorenu arhivu: %d %q", wCSV.Code, wCSV.Body.String())
 	}
 	if wCSV404 := zovi("/readings/station/" + uuid.NewString() + "/izvoz.csv"); wCSV404.Code != http.StatusNotFound {

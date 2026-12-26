@@ -71,7 +71,7 @@ func TestSaveIzvjescaProvjeravaVerzijuUTransakciji(t *testing.T) {
 
 	nulaS2 := time.Time{}
 	sDupli := &models.SektorskoIzvjesce{Sektor: "P", Dan: dan, ZatekaoVerziju: &nulaS2}
-	if err := sRepo.Save(ctx, sDupli); !errors.As(err, &sukob) || sukob.ID != s1.ID || !strings.Contains(err.Error(), "spremljeno") {
+	if err := sRepo.Save(ctx, sDupli); !errors.As(err, &sukob) || sukob.ID != s1.ID || !strings.Contains(err.Error(), "već postoji (zadnji upis: ") {
 		t.Fatalf("očekivan sukob bez imena autora za sektorsko: %v", err)
 	}
 
