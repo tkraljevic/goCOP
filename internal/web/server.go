@@ -2548,17 +2548,14 @@ func (s *Server) MakniNiz(letva, izvor, velicina, vrsta string) (int, error) {
 	})
 }
 
-// urediArhivu otvara arhivu za izmjenu koju zatraži čovjek, npr. micanje niza
+// urediArhivu otvara arhivu za izmjenu koju zatraži operater, npr. micanje niza
 // ili snimke bez datoteke, a poslije je otvara iznova da program odmah vidi
 // novo stanje.
 func (s *Server) urediArhivu(izmjena func(db *sql.DB) (int, error)) (int, error) {
 	if s.arhivaPut == "" {
 		return 0, fmt.Errorf("nije poznato gdje arhiva stoji")
 	}
-	db, err := sql.Open("sqlite", gocopdb.ZaPisanje(s.arhivaPut))
-	if err != nil {
-		return 0, err
-	}
+	db, _ := sql.Open("sqlite", gocopdb.ZaPisanje(s.arhivaPut)) // upravljač je upisan, a adresu provjerava tek prva naredba
 	defer db.Close()
 	n, err := izmjena(db)
 	if err != nil {

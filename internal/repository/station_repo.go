@@ -515,13 +515,22 @@ func dodajLetvuUPoddionicu(ctx context.Context, tx *sql.Tx, sec *models.Section,
 }
 
 // poddionicaZaLetvu je poddionica kojoj se dodaje nova letva: dionica zna
-// imati više voda, svaku sa svojim letvama, pa letva ide uz svoju vodu. Od
-// više takvih poddionica uzima se zadnja koja već ima letvu. Kad vode letve
-// na dionici nema ili nije odabrana, gleda se cijela dionica.
+// imati više voda, svaku sa svojim letvama, pa letva ide uz svoju vodu. Kad
+// vode letve na dionici nema ili nije odabrana, gleda se cijela dionica.
 func poddionicaZaLetvu(parts []models.SectionPart, voda string) int {
+	uzVodu := func(p models.SectionPart) bool { return voda != "" && p.WatercourseCode == voda }
+	if i := zadnjaSLetvom(parts, uzVodu); i >= 0 {
+		return i
+	}
+	return max(zadnjaSLetvom(parts, func(models.SectionPart) bool { return true }), 0)
+}
+
+// zadnjaSLetvom je zadnja poddionica iz izbora koja već ima letvu, a kad je
+// nijedna nema, prva iz izbora; −1 kad je izbor prazan
+func zadnjaSLetvom(parts []models.SectionPart, izbor func(models.SectionPart) bool) int {
 	prva, sLetvom := -1, -1
 	for i, p := range parts {
-		if voda != "" && p.WatercourseCode != voda {
+		if !izbor(p) {
 			continue
 		}
 		if prva < 0 {
@@ -531,15 +540,10 @@ func poddionicaZaLetvu(parts []models.SectionPart, voda string) int {
 			sLetvom = i
 		}
 	}
-	switch {
-	case sLetvom >= 0:
+	if sLetvom >= 0 {
 		return sLetvom
-	case prva >= 0:
-		return prva
-	case voda != "":
-		return poddionicaZaLetvu(parts, "")
 	}
-	return 0
+	return prva
 }
 
 func sacuvajVezeKazala(ctx context.Context, tx *sql.Tx, sec *models.Section) error {

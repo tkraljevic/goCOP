@@ -263,6 +263,41 @@ func TestCreateStationOnSectionPonistenjeKodKvarova(t *testing.T) {
 		provjeriNemaLetve(t, stRepo, "kvar-knjige")
 	})
 
+	// Kvarovi koje baza javi tek usred posla: letva ne smije ostati upisana
+	// bez veze s dionicom.
+	for ime, kvar := range map[string]string{
+		"veza bez letve u kazalu": `DROP TABLE section_stations;
+			CREATE TABLE section_stations (id TEXT, section_code TEXT, station_id TEXT, created_at DATETIME);
+			INSERT INTO section_stations (section_code) VALUES ('P.1.1')`,
+		"povijest izmjena letve se ne da upisati": `CREATE TRIGGER kvar_knjige_letve BEFORE INSERT ON record_versions
+			WHEN NEW.entity = 'stations' BEGIN SELECT RAISE(ABORT, 'nema mjesta'); END`,
+		"dionica nestane poslije upisa": `CREATE TRIGGER kvar_poslije_upisa AFTER INSERT ON section_stations
+			BEGIN DELETE FROM sections WHERE code = NEW.section_code; END`,
+		"kvar pri potvrdi": `CREATE TABLE kvar_potvrde (letva TEXT REFERENCES stations(id) DEFERRABLE INITIALLY DEFERRED);
+			CREATE TRIGGER kvar_potvrde_letve AFTER INSERT ON stations
+			BEGIN INSERT INTO kvar_potvrde VALUES ('nema-je'); END`,
+	} {
+		t.Run(ime, func(t *testing.T) {
+			baza, _, stRepo, secRepo := novaBazaDionice(t, "ured-p")
+			if err := secRepo.SaveSection(ctx, &models.Section{
+				Code: "P.1.1", AreaID: 1, SectorID: "P",
+				Parts: []models.SectionPart{{Seq: 1, Description: "rijeka"}},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := baza.Exec(kvar); err != nil {
+				t.Fatal(err)
+			}
+			if err := stRepo.CreateStationOnSection(ctx, &models.Station{Code: "kvar-usred", Name: "Kvar usred"}, "P.1.1"); err == nil {
+				t.Fatal("upis je prošao uz kvar baze")
+			}
+			var n int
+			if err := baza.QueryRow(`SELECT COUNT(*) FROM stations WHERE code = 'kvar-usred'`).Scan(&n); err != nil || n != 0 {
+				t.Errorf("letva je ostala upisana: %d %v", n, err)
+			}
+		})
+	}
+
 	t.Run("zatvorena baza", func(t *testing.T) {
 		baza, _, stRepo, _ := novaBazaDionice(t, "ured-p")
 		baza.Close()
