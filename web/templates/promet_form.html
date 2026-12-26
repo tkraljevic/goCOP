@@ -37,16 +37,18 @@
     <div class="form-row">
       <div class="form-group">
         <label class="form-label" for="datum">Datum *</label>
-        <input type="date" id="datum" name="datum" class="form-control" value="{{$z.Datum.Format "2006-01-02"}}" max="{{.Danas}}" required{{if not .ZakljucenaInventura.IsZero}} data-inventura="{{.ZakljucenaInventura.Format "2006-01-02"}}"{{end}} onchange="pokaziInventuru()">
+        <input type="date" id="datum" name="datum" class="form-control" value="{{$z.Datum.Format "2006-01-02"}}" max="{{.Danas}}"{{if not .VratiUpisano}} data-zadano="{{$z.Datum.Format "2006-01-02"}}"{{end}} required{{if not .ZakljucenaInventura.IsZero}} data-inventura="{{.ZakljucenaInventura.Format "2006-01-02"}}"{{end}} onchange="pokaziInventuru()">
       </div>
       <div class="form-group">
         <label class="form-label" for="sredstvo">Sredstvo *</label>
         <select id="sredstvo" name="sredstvo" class="form-control" required onchange="pokaziPolja()">
           <option value="">— odaberi —</option>
-          {{range $g := .Grupe}}<optgroup label="{{$g.Rimski}} {{$g.Naziv}}">
+          {{range $g := .Grupe}}<optgroup label="{{$g.Rimski}} {{$g.Naziv}}" data-grupa="{{$g.ID}}">
           {{range $.Vrste}}{{if eq .Grupa $g.ID}}<option value="{{.ID}}" data-jed="{{.Jedinica}}" data-oblici="{{join .Oblici ","}}" data-stanje="{{index $.StanjeUSkladistu .ID}}"{{if eq .ID $z.VrstaID}} selected{{end}}>{{.Redoslijed}}. {{.Naziv}} ({{.Jedinica}})</option>{{end}}{{end}}
+          {{if eq $z.Vrsta "OTPIS"}}{{range $.IskljuceneZaOtpis}}{{if eq .Grupa $g.ID}}<option value="{{.ID}}" data-jed="{{.Jedinica}}" data-oblici="{{join .Oblici ","}}" data-stanje="{{index $.StanjeUSkladistu .ID}}" data-iskljucena="1" data-grupa="{{.Grupa}}"{{if eq .ID $z.VrstaID}} selected{{end}}>{{.Redoslijed}}. {{.Naziv}} ({{.Jedinica}}) (isključena)</option>{{end}}{{end}}{{end}}
           </optgroup>{{end}}
         </select>
+        {{if .IskljuceneZaOtpis}}<template id="vrste-za-otpis">{{range .IskljuceneZaOtpis}}<option value="{{.ID}}" data-jed="{{.Jedinica}}" data-oblici="{{join .Oblici ","}}" data-stanje="{{index $.StanjeUSkladistu .ID}}" data-iskljucena="1" data-grupa="{{.Grupa}}">{{.Redoslijed}}. {{.Naziv}} ({{.Jedinica}}) (isključena)</option>{{end}}</template>{{end}}
       </div>
     </div>
     {{if not .ZakljucenaInventura.IsZero}}<p class="form-help sr-recenica sr-upozorenje" id="p-inventura" hidden>{{icon "triangle-alert"}} <span>Inventura ovog skladišta zaključena je {{.ZakljucenaInventura.Format "2. 1. 2006."}} Zahvat s tim danom ili ranijim mijenja stanje koje je ona utvrdila; upisat će se, ali provjeri dan.</span></p>{{end}}
@@ -161,8 +163,29 @@ function prikaziDio(id, prikazi) {
   el.style.display = prikazi ? '' : 'none';
   el.querySelectorAll('input, select, textarea').forEach(function (p) { p.disabled = !prikazi; });
 }
+function azurirajIskljucene(dopusti) {
+  var s = document.getElementById('sredstvo');
+  if (!s || !s.querySelectorAll) { return; }
+  var ima = s.querySelectorAll('option[data-iskljucena="1"]');
+  if (!dopusti) {
+    if (ima.length) {
+      var sel = s.options[s.selectedIndex];
+      if (sel && sel.getAttribute('data-iskljucena') === '1') { s.value = ''; }
+      ima.forEach(function (o) { o.remove(); });
+    }
+    return;
+  }
+  if (ima.length) { return; }
+  var tpl = document.getElementById('vrste-za-otpis');
+  if (!tpl) { return; }
+  tpl.content.querySelectorAll('option').forEach(function (o) {
+    var g = s.querySelector('optgroup[data-grupa="' + o.getAttribute('data-grupa') + '"]');
+    (g || s).appendChild(o.cloneNode(true));
+  });
+}
 function pokaziPolja() {
   var v = (document.querySelector('input[name=vrsta]:checked') || {}).value || '';
+  azurirajIskljucene(v === 'OTPIS');
   var s = document.getElementById('sredstvo');
   var opt = s.options[s.selectedIndex] || {};
   var oblici = (opt.getAttribute && opt.getAttribute('data-oblici')) || '';

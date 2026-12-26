@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"html/template"
 	"net/http"
 	"strconv"
@@ -69,13 +70,10 @@ func (h *ObracunPostavkeHandler) ShowPostavke(w http.ResponseWriter, r *http.Req
 		http.Error(w, "postavke obračuna nisu dostupne", http.StatusServiceUnavailable)
 		return
 	}
-	var err error
-	if data.Blagdani, err = svc.Blagdani(r.Context()); err != nil {
+	if err := ucitajPodatkePostavki(r.Context(), svc, &data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	data.Koeficijenti = svc.Koeficijenti(r.Context())
-	data.RadnoVrijeme = svc.RadnoVrijeme(r.Context())
 	data.Godina = time.Now().In(models.Zagreb).Year()
 	if g, err := strconv.Atoi(r.URL.Query().Get("godina")); err == nil && g > 1900 && g < 2200 {
 		data.Godina = g
@@ -85,6 +83,20 @@ func (h *ObracunPostavkeHandler) ShowPostavke(w http.ResponseWriter, r *http.Req
 	if err := h.tmpl.ExecuteTemplate(w, "obracun_postavke.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+// ucitajPodatkePostavki čita blagdane, koeficijente i radno vrijeme za stranicu
+// postavki obračuna
+func ucitajPodatkePostavki(ctx context.Context, svc *service.ObracunService, data *ObracunPostavkePageData) error {
+	var err error
+	if data.Blagdani, err = svc.Blagdani(ctx); err != nil {
+		return err
+	}
+	if data.Koeficijenti, err = svc.Koeficijenti(ctx); err != nil {
+		return err
+	}
+	data.RadnoVrijeme, err = svc.RadnoVrijeme(ctx)
+	return err
 }
 
 // DanBlagdana je datum blagdana u odabranoj godini, za čip; blagdan u

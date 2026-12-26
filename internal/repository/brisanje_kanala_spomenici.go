@@ -44,7 +44,7 @@ func SpomenikLista(_ context.Context, _ *sql.Tx, tudje, nasa ledger.Version) (js
 func listZaKojiSeZnalo(sadrzaj json.RawMessage, w, v models.VodocuvarskiList) (json.RawMessage, error) {
 	var polja map[string]json.RawMessage
 	err := json.Unmarshal(sadrzaj, &polja)
-	upisi, errU := json.Marshal(samoPoznati(v.Upisi, w.Upisi, kljucUpisa))
+	upisi, errU := json.Marshal(samoPoznatiUpisi(v.Upisi, w.Upisi))
 	prijave, errP := json.Marshal(samoPoznati(v.Prijave, w.Prijave, oznakaPrijave))
 	parafe, errF := json.Marshal(samoPoznati(v.Parafe, w.Parafe, oznakaParafe))
 	if err := errors.Join(err, errU, errP, errF); err != nil {
@@ -58,6 +58,16 @@ func listZaKojiSeZnalo(sadrzaj json.RawMessage, w, v models.VodocuvarskiList) (j
 func samoPoznati[T any](popis, poznati []T, oznaka func(T) string) []T {
 	ima := oznake(poznati, oznaka)
 	return slices.DeleteFunc(slices.Clone(popis), func(x T) bool { return !ima[oznaka(x)] })
+}
+
+// samoPoznatiUpisi su upisi popisa koji su i među poznatima, istim pravilom
+// po kojem se upisi spajaju (kljuceviUpisa)
+func samoPoznatiUpisi(popis, poznati []models.UpisRukovoditelja) []models.UpisRukovoditelja {
+	ima := skupUpisa{}
+	for _, u := range poznati {
+		ima.dodaj(u)
+	}
+	return slices.DeleteFunc(slices.Clone(popis), func(u models.UpisRukovoditelja) bool { return !ima.sadrzi(u) })
 }
 
 // SpomenikIzvornikaLista: izvornik pripada potpisu lista, pa brisanje

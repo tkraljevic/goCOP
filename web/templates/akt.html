@@ -55,6 +55,18 @@
   <div><strong>Elektronički potpis ne vrijedi.</strong> Sadržaj akta razlikuje se od ovjerenoga ili potpis nije ispravan; akt ne treba koristiti dok se ne provjeri.</div>
 </div>
 {{end}}
+{{if and (not $a.Ovjeren) $a.VodostajNapomena}}
+<div class="akt-traka" id="vodostaj-napomena">{{icon "triangle-alert"}}
+  <div><strong>{{$a.VodostajNapomena}}</strong> Provjeri vodostaj prije ovjere. Ova napomena ne ulazi u tekst akta.</div>
+</div>
+{{end}}
+{{with .PitanjeKvara}}
+<div class="akt-traka" id="kvar-potvrda">{{icon "triangle-alert"}}
+  <div><strong>{{.}}</strong> {{if $.SmijeZamijenitiVodostaj}}<a href="#vodostaj">Zamijeni vodostaj</a> prije ovjere.{{else}}{{$.TkoMijenjaVodostaj}} Zatraži ispravak od nje.{{if $.SmijeNoviNacrt}} Ako nije dostupna, možeš <a href="/akti/novi?station={{$a.StationID}}&radnja={{$a.Radnja}}&stupanj={{$a.Stupanj}}&podrucje={{$a.AreaID}}{{with $a.PrekidaAktID}}&prekida_akt_id={{.}}{{end}}">sastaviti nov nacrt</a>{{if $.SmijeObrisati}} i obrisati ovaj{{end}}.{{end}}{{end}}
+  {{if $.SmijeOvjeriti}}Ako ovjeriš s ovim vodostajem, to se bilježi uz akt.
+  <label class="checkbox-label"><input type="checkbox" name="potvrda_kvar" value="1" form="ovjera-obrazac" required> Svejedno ovjeravam s ovim vodostajem (ovjera u goCOP-u)</label>{{end}}</div>
+</div>
+{{end}}
 {{if .JosNeVrijedi}}
 <div class="akt-traka neutralna">{{icon "clock"}}
   <div>Akt je ovjeren, ali još ne vrijedi. Stupa na snagu {{vrijemeLista $a.Vrijedi}}. Dotad stanje dionica ostaje kakvo jest.</div>
@@ -122,7 +134,7 @@
   <section class="list-kartica akt-panel akt-storno" id="zamjena-skena">
     <h2>Zamijeni sken</h2>
     <p class="form-help mt-0">Za sken koji je nečitak, kojem fali stranica ili na kojem je krivi papir. Akt, ovjera i potpisnik ostaju isti. Stari sken ostaje u povijesti akta, a zamjena se bilježi s tvojim imenom i razlogom. Ako je pogrešan sam akt, poništi ga i izdaj novi.</p>
-    <form method="POST" action="/akti/{{$a.ID}}/zamjena-skena" enctype="multipart/form-data">
+    <form method="POST" action="/akti/{{$a.ID}}/zamjena-skena" enctype="multipart/form-data" data-max-datoteka="{{granicaDatoteke "/akti/{id}/zamjena-skena"}}">
       <div class="form-group list-polje">{{icon "upload"}}<label class="form-label" for="zamjena-sken">Novi sken u PDF-u</label><input type="file" id="zamjena-sken" name="sken" accept="application/pdf,.pdf" required class="form-control"></div>
       <div class="form-group list-polje">{{icon "pencil"}}<label class="form-label" for="zamjena-razlog">Zašto se sken zamjenjuje</label><textarea id="zamjena-razlog" name="razlog" class="form-control" rows="2" placeholder="npr. nečitka druga stranica" required></textarea></div>
       <div class="akt-storno-gumbi"><button type="submit" class="btn btn-primary">{{icon "upload"}} Zamijeni sken</button><a href="/akti/{{$a.ID}}" class="btn btn-link">Odustani</a></div>
@@ -182,7 +194,7 @@
   <section class="list-kartica akt-slanje" id="slanje">
     <div class="akt-slanje-glava"><h2>Slanje na znanje</h2>{{if .Adresati}}<span class="akt-slanje-broj">{{.BrojPoslanih}} od {{len .Adresati}}</span>{{end}}</div>
     {{with .Greska}}<div class="alert alert-danger">{{.}}</div>{{end}}{{with .Uspjeh}}<div class="alert alert-success">{{.}}</div>{{end}}
-    {{if not .Podesena}}<div class="alert alert-warning">E-pošta nije uključena: administrator upisuje poslužitelj u <a href="/administracija/posta">Administraciji › E-pošta</a>.</div>
+    {{if not .Podesena}}<div class="alert alert-warning">E-pošta nije uključena: administrator upisuje poslužitelj u {{if and $.Permissions $.Permissions.IsGlobalAdmin ($.Sees "administracija")}}<a href="/administracija/posta">Administraciji › E-pošta</a>{{else}}Administraciji › E-pošta{{end}}.</div>
     {{else if not .Posiljatelj}}<div class="alert alert-warning">U tvom profilu nema adrese e-pošte; s nje se akt šalje.</div>
     {{else if not .Racun}}<div class="alert alert-warning">Za slanje upiši lozinku e-pošte: <a href="/profile/posta">Profil › Lozinka e-pošte</a>.</div>{{end}}
     {{if .ZapisiNeCitaju}}<div class="alert alert-warning">Slanje sada nije moguće: zapisi dosadašnjih slanja ne mogu se pročitati, pa se ne zna kome je akt već stigao. Osvježi stranicu za koji trenutak; ako se ne popravi, javi to kukcem.</div>
@@ -191,7 +203,7 @@
     {{if $.UpozoriNaOznaku}}<div class="alert alert-info akt-slanje-sukob">{{icon "triangle-alert"}} <span>Akt ima istu oznaku kao drugi akt. Možeš ga poslati, ali primatelje upozori na to.</span></div>{{end}}
     <details class="akt-slanje-popis"{{if .ImaPokusaja}} open{{end}}>
     <summary class="btn btn-secondary">Otvori popis primatelja</summary>
-    <form method="POST" action="/akti/{{$a.ID}}/posalji" id="akt-slanje-obrazac" data-zadrzi-upisano>
+    <form method="POST" action="/akti/{{$a.ID}}/posalji" id="akt-slanje-obrazac" data-zadrzi-upisano data-slanje-poste="Je li pismo otišlo provjeri na stranici akta i u mapi Poslano.">
       <div class="alert alert-info akt-slanje-uputa">{{icon "triangle-alert"}} <span>Ništa se ne šalje dok ne označiš primatelje. Za probu koristi „Probno samo meni”.</span></div>
       <p class="form-help akt-slanje-odabir">
         <a href="#" data-odaberi="sve">označi sve</a> · <a href="#" data-odaberi="nista">ništa</a> · <a href="#" data-odaberi="neposlane">samo one kojima još nije poslano</a>
@@ -347,13 +359,14 @@
     <h2>Ispis, potpis i žig</h2>
     <p class="form-help mt-0">Kad treba i papir sa žigom, ispiši nacrt, rukovoditelj ga potpiše, udari žig i sken učitaj. Sken tada postaje izvornik i akt je time ovjeren.{{if not .SmijeOvjeriti}} Sken učitava onaj tko akt smije ovjeriti.{{end}}</p>
     <a href="/akti/{{$a.ID}}/za-ispis.pdf" target="_blank" class="btn btn-secondary">{{icon "printer"}} PDF za ispis</a>
-    {{if .SmijeOvjeriti}}<form method="POST" action="/akti/{{$a.ID}}/sken" enctype="multipart/form-data" class="akt-sken">
+    {{if .SmijeOvjeriti}}<form method="POST" action="/akti/{{$a.ID}}/sken" enctype="multipart/form-data" class="akt-sken" data-max-datoteka="{{granicaDatoteke "/akti/{id}/sken"}}">
       <div class="form-group list-polje">{{icon "upload"}}<label class="form-label" for="sken">Sken u PDF-u</label><input type="file" id="sken" name="sken" accept="application/pdf,.pdf" required class="form-control"></div>
       <div class="form-group list-polje">{{icon "user"}}<label class="form-label" for="potpisnik_id">Tko je potpisao</label>
         <select id="potpisnik_id" name="potpisnik_id" class="form-control" required>
           <option value="">— tko je potpisao —</option>
           {{range .MoguPotpisati}}<option value="{{.ID}}">{{.FullName}}{{with .PrimaryDuty}} · {{.Title}}{{end}}</option>{{end}}
         </select></div>
+      {{with .PitanjeKvara}}<label class="checkbox-label"><input type="checkbox" name="potvrda_kvar" value="1" required> {{.}} Svejedno ovjeravam s vodostajem s ispisa</label>{{end}}
       {{with .PitanjeVrijedi}}<label class="checkbox-label"><input type="checkbox" name="potvrda_vrijedi" value="1" required> {{.}} Da, točno je upisan</label>{{end}}
       {{with .Pregled}}{{with .Upozorenja}}<div class="alert alert-warning">{{icon "triangle-alert"}} <div><strong>Upozorenje uz popis koji ulazi u ovjeru:</strong>
         <ul class="mb-0">{{range .}}<li>{{.}}</li>{{end}}</ul></div></div>{{end}}{{end}}
@@ -361,6 +374,32 @@
       <button type="submit" class="btn btn-primary">{{icon "upload"}} Učitaj sken</button>
     </form>
     <p class="form-help mb-0">Potpis na skenu program ne može provjeriti, pa ovjeru bilježi na osobu koju odabereš i na onoga tko je sken učitao.</p>{{end}}
+  </section>
+  {{end}}
+
+  {{if .SmijeZamijenitiVodostaj}}
+  <section class="list-kartica akt-panel akt-uredi" id="vodostaj">
+    <h2>Zamijeni vodostaj</h2>
+    <p class="form-help mt-0">Mijenja se samo vodostaj u tekstu akta. Ako mu stadij iz akta više ne odgovara, obriši nacrt i sastavi novi. Ako je nacrt već ispisan za potpis, ispiši ga ponovno.</p>
+    <form method="POST" action="/akti/{{$a.ID}}/vodostaj" class="form-page" data-zadrzi-upisano data-stranica="/akti/{{$a.ID}}#vodostaj">
+      {{if .Ocitanja}}<div class="form-group">
+        <label class="form-label" for="ocitanje_id">Drugo očitanje</label>
+        <select id="ocitanje_id" name="ocitanje_id" class="form-control">
+          <option value="">— odaberi očitanje —</option>
+          {{range .Ocitanja}}<option value="{{.ID}}">{{vrijemeLista .MeasuredAt}} · {{intOf .LevelCm}} cm{{if .OriginLabel}} · {{.OriginLabel}}{{end}}{{with .Stanje.Dodatak}} · {{.}}{{end}}</option>{{end}}
+        </select>
+      </div>{{else}}<p class="form-help">Drugih očitanja nema ili se ne daju pročitati. Upiši vodostaj.</p>{{end}}
+      <div class="form-group">
+        <label class="form-label" for="vodostaj_rucno">{{if .Ocitanja}}Ili upiši{{else}}Upiši{{end}} vodostaj (cm)</label>
+        <input type="number" step="1" inputmode="numeric" id="vodostaj_rucno" name="vodostaj_rucno" class="form-control" placeholder="npr. 412">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="vodostaj_kad">u vrijeme</label>
+        <input type="datetime-local" id="vodostaj_kad" name="vodostaj_kad" class="form-control">
+      </div>
+      <div class="form-help">Upiši vodostaj koji ti je netko dojavio i vrijeme očitanja. Upisan vodostaj ima prednost pred odabranim očitanjem i upisuje se i u Očitanja letve.</div>
+      <div class="form-actions"><button type="submit" class="btn btn-primary">Zamijeni vodostaj</button></div>
+    </form>
   </section>
   {{end}}
 
@@ -404,6 +443,7 @@
   <nav class="list-kartica akt-jos" aria-label="Još">
     <h2>Još</h2>
     {{if .SmijeOvjeriti}}<a href="#ovjera" class="akt-jos-ovjera">Ovjeri u goCOP-u {{icon "chevron-right"}}</a>{{end}}
+    {{if .SmijeZamijenitiVodostaj}}<a href="#vodostaj">Zamijeni vodostaj {{icon "chevron-right"}}</a>{{end}}
     {{if .SmijeUreditiNacrt}}<a href="#uredi">Ispravi tekst nacrta {{icon "chevron-right"}}</a><span class="akt-jos-racunalo">Tekst nacrta ispravlja se na računalu.</span>{{end}}
     {{if .SmijePripremiti}}<a href="#ispis">Ispis, potpis i žig (PDF za ispis, sken) {{icon "chevron-right"}}</a>{{end}}
     {{if .SmijeObrisati}}<a href="#brisanje" class="opasno">Obriši nacrt {{icon "chevron-right"}}</a>{{end}}

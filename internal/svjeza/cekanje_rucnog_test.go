@@ -57,7 +57,7 @@ func vrijednostiArhive(t *testing.T, koren, letva string) map[string][]string {
 		t.Fatal(err)
 	}
 	out := map[string][]string{"spoj": spoj}
-	for _, izvor := range []string{"hv-uzivo", "hv-uzivo-kvar", "hv-uzivo-ispravljeno", "hv-uzivo-ispravljeno-kvar"} {
+	for _, izvor := range []string{"hv-uzivo", "hv-uzivo-kvar", "hv-uzivo-ispravljeno", "hv-uzivo-ispravljeno-kvar", "geolux-uzivo", "geolux-uzivo-kvar"} {
 		v, err := stupac(a, `SELECT strftime('%H', o.vrijeme, 'unixepoch') || '=' || CAST(o.vrijednost AS INTEGER)
 			FROM ocitanja o JOIN nizovi n ON n.id = o.niz
 			WHERE n.letva = ? AND n.izvor = ? AND n.velicina = 'vodostaj' AND n.vrsta = 'satni' ORDER BY o.vrijeme`, letva, izvor)
@@ -108,8 +108,9 @@ func TestPopisKvarovaCekanjeRucnog(t *testing.T) {
 	// UTC: 24. 11. u 0 h po našem je 23 h prethodnog dana, pa su sati
 	// prije ispada 23 i 0–4, a poslije ispada 13–22
 	prije := append([]string{"23=300"}, zapisiSati(0, 4, 300)...)
+	ispravljeno := append([]string{"23=270"}, zapisiSati(0, 4, 270)...)
 	v := vrijednostiArhive(t, koren, "ceka")
-	if !slices.Equal(v["spoj"], prije) || !slices.Equal(v["hv-uzivo"], prije) || !slices.Equal(v["hv-uzivo-kvar"], zapisiSati(13, 22, 300)) ||
+	if !slices.Equal(v["spoj"], ispravljeno) || !slices.Equal(v["hv-uzivo"], prije) || !slices.Equal(v["hv-uzivo-kvar"], zapisiSati(13, 22, 300)) ||
 		len(v["hv-uzivo-ispravljeno-kvar"]) != 0 {
 		t.Errorf("dok čeka: %v", v)
 	}
@@ -128,8 +129,9 @@ func TestPopisKvarovaCekanjeRucnog(t *testing.T) {
 	}
 	poslije := slices.Concat(prije, zapisiSati(13, 22, 300))
 	v = vrijednostiArhive(t, koren, "ceka")
-	if !slices.Equal(v["spoj"], poslije) || !slices.Equal(v["hv-uzivo"], poslije) || len(v["hv-uzivo-kvar"]) != 0 ||
-		!slices.Equal(v["hv-uzivo-ispravljeno"], slices.Concat([]string{"23=270"}, zapisiSati(0, 4, 270), zapisiSati(13, 22, 260))) {
+	novi := slices.Concat(ispravljeno, zapisiSati(13, 22, 260))
+	if !slices.Equal(v["spoj"], novi) || !slices.Equal(v["hv-uzivo"], poslije) || len(v["hv-uzivo-kvar"]) != 0 ||
+		!slices.Equal(v["hv-uzivo-ispravljeno"], novi) {
 		t.Errorf("nakon ručnog: %v", v)
 	}
 
@@ -142,7 +144,7 @@ func TestPopisKvarovaCekanjeRucnog(t *testing.T) {
 		t.Fatal(err)
 	}
 	v = vrijednostiArhive(t, koren, "ceka")
-	if !slices.Equal(v["spoj"], poslije) || !slices.Equal(v["hv-uzivo-ispravljeno"], slices.Concat([]string{"23=270"}, zapisiSati(0, 4, 270))) {
+	if !slices.Equal(v["spoj"], slices.Concat(ispravljeno, zapisiSati(13, 22, 300))) || !slices.Equal(v["hv-uzivo-ispravljeno"], ispravljeno) {
 		t.Errorf("ručno se slaže s uređajem: %v", v)
 	}
 }

@@ -12,6 +12,7 @@ import (
 // Slike u Pomoći (Odluke (16. 11. 2026.)): svaka ima svijetlu i tamnu
 // snimku, opis za čitač zaslona i širinu, a u mapi nema slike koju Pomoć
 // ne prikazuje. Snimke dolaze s pokazne kopije s izmišljenim podacima.
+// Animacija uz to ima i mirnu sliku za onoga tko je animacije isključio.
 func TestSlikeUPomociPostojeIImajuOpis(t *testing.T) {
 	h := pomocHTML(t)
 	staticFS, err := fs.Sub(webassets.Files, "static")
@@ -22,6 +23,13 @@ func TestSlikeUPomociPostojeIImajuOpis(t *testing.T) {
 	slike := regexp.MustCompile(`\{\{template "pomocSlika" \(list "([a-z0-9-]+)" "([^"]*)" "([^"]*)"\)\}\}`).FindAllStringSubmatch(h, -1)
 	if len(slike) < 3 {
 		t.Fatalf("u Pomoći je %d slika, očekujem barem 3", len(slike))
+	}
+	animacije := regexp.MustCompile(`\{\{template "pomocAnimacija" \(list "([a-z0-9-]+)" "([^"]*)" "([^"]*)" "[0-9]+" "[^"]+"\)\}\}`).FindAllStringSubmatch(h, -1)
+	if len(animacije) == 0 {
+		t.Error("u Pomoći nema nijedne animacije")
+	}
+	for _, a := range animacije {
+		slike = append(slike, a, []string{"", a[1] + "-mirna", a[2], a[3]})
 	}
 	for _, s := range slike {
 		ime, opis, sirina := s[1], s[2], s[3]

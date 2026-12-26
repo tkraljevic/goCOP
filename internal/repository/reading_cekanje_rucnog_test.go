@@ -1,10 +1,13 @@
 package repository
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log"
 	"maps"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -273,5 +276,229 @@ func TestCekanjeJedneLetveNeZaustavljaOstale(t *testing.T) {
 	poPostaji, err := o.readings.CekanjaRucnogPoPostaji(o.ctx, sada)
 	if !errors.As(err, &lose) || lose[o.bara.ID.String()] == nil || len(poPostaji) != 1 {
 		t.Errorf("po postaji %v (%v)", poPostaji, err)
+	}
+}
+
+// Od kojeg se ručnog niz s uređajem ne slaže: samo račun prognoze gleda i
+// ručna ispred onoga od kojega se čeka. Niz prekida ručno koje je razliku
+// potvrdilo i ručno uz koje uređaj nije javljao, a nepouzdano ručno ga ni
+// prekida ni produljuje. Razlika se mjeri prema ispravku koji je vrijedio
+// poslije tog ručnog, i kad je ispravak u međuvremenu ukinut.
+func TestRucnaZaredomNeSlazuSe(t *testing.T) {
+	pocetak := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	sat := func(h float64) time.Time { return pocetak.Add(time.Duration(h * float64(time.Hour))) }
+	type ocitano struct {
+		h                float64
+		cm               int
+		kvaliteta, vrsta string
+	}
+	for ime, x := range map[string]struct {
+		rucna     []ocitano
+		ispravak  [2]int // od prvog do drugog sata uređaj je ispravljen za +30
+		rupa      [2]int // sati u kojima uređaj šuti
+		od, prvo  float64
+		stanje    models.StanjeCekanja
+		bezRanije bool
+	}{
+		"samo zadnje":            {rucna: []ocitano{{h: 10, cm: 271}, {h: 20, cm: 300}}, od: 20, prvo: 20, stanje: models.CekaDrugoRucno, bezRanije: true},
+		"jedino":                 {rucna: []ocitano{{h: 20, cm: 300}}, od: 20, prvo: 20, stanje: models.CekaDrugoRucno, bezRanije: true},
+		"tri zaredom":            {rucna: []ocitano{{h: 5, cm: 290}, {h: 10, cm: 271}, {h: 20, cm: 300}, {h: 23, cm: 320}, {h: 26, cm: 340}}, od: 26, prvo: 20, stanje: models.CekaDrugoRucno},
+		"potvrda prekida":        {rucna: []ocitano{{h: 10, cm: 271}, {h: 20, cm: 300}, {h: 23, cm: 302}, {h: 26, cm: 330}}, ispravak: [2]int{24, 30}, od: 26, prvo: 26, stanje: models.CekaDrugoRucno, bezRanije: true},
+		"uređaj je šutio":        {rucna: []ocitano{{h: 17, cm: 300}, {h: 20.5, cm: 320}, {h: 26, cm: 340}}, rupa: [2]int{19, 22}, od: 26, prvo: 26, stanje: models.CekaDrugoRucno, bezRanije: true},
+		"veća od 150":            {rucna: []ocitano{{h: 10, cm: 271}, {h: 17, cm: 300}, {h: 20, cm: 440}, {h: 23, cm: 460}}, od: 20, prvo: 17, stanje: models.RazlikaVecaOd150},
+		"ukinut ispravak":        {rucna: []ocitano{{h: 10, cm: 271}, {h: 17, cm: 270}, {h: 20, cm: 440}, {h: 23, cm: 460}}, ispravak: [2]int{5, 24}, od: 20, prvo: 20, stanje: models.RazlikaVecaOd150, bezRanije: true},
+		"nepouzdano usred niza":  {rucna: []ocitano{{h: 10, cm: 271}, {h: 17, cm: 300}, {h: 20, cm: 271, vrsta: models.BiljeskaNepouzdano}, {h: 23, cm: 320}, {h: 26, cm: 340}}, od: 26, prvo: 17, stanje: models.CekaDrugoRucno},
+		"nepouzdano ispred niza": {rucna: []ocitano{{h: 10, cm: 271}, {h: 14, cm: 330, kvaliteta: models.QualityUncertain}, {h: 17, cm: 300}, {h: 20, cm: 320}}, od: 20, prvo: 17, stanje: models.CekaDrugoRucno},
+		"velika među manjima":    {rucna: []ocitano{{h: 10, cm: 271}, {h: 17, cm: 300}, {h: 20, cm: 440}, {h: 23, cm: 320}, {h: 26, cm: 340}}, od: 26, prvo: 17, stanje: models.CekaDrugoRucno},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			o, kraj := novaOkolinaCekanja(t)
+			defer kraj()
+			for h := range 30 {
+				pomak := 0
+				if h >= x.ispravak[0] && h < x.ispravak[1] {
+					pomak = 30
+				}
+				if x.rupa == [2]int{} || h < x.rupa[0] || h > x.rupa[1] {
+					o.preuzeto(o.bara, pomak, sat(float64(h)))
+				}
+			}
+			for _, r := range x.rucna {
+				o.rucnoS(o.bara, sat(r.h), r.cm, r.kvaliteta, r.vrsta)
+			}
+			c, err := o.readings.CekanjeRucnogZaPrognozu(o.ctx, o.bara.Code, sat(30))
+			if err != nil || !c.Od.Equal(sat(x.od)) || c.Stanje != x.stanje || !c.PrvoRucno().Equal(sat(x.prvo)) || c.NeSlazuSeOd.IsZero() != x.bezRanije {
+				t.Errorf("%+v (%v)", c, err)
+			}
+			if b, err := o.readings.CekanjeRucnog(o.ctx, o.bara.Code, sat(30)); err != nil || !b.Od.Equal(c.Od) || b.Stanje != c.Stanje || !b.NeSlazuSeOd.IsZero() {
+				t.Errorf("čekanje bez niza ispred: %+v (%v)", b, err)
+			}
+			ctx, otkazi := context.WithCancel(o.ctx)
+			otkazi()
+			if _, err := o.readings.neSlazuSeOd(ctx, o.bara.ID.String(), sat(x.od)); !errors.Is(err, context.Canceled) {
+				t.Errorf("prekinuto čitanje: %v", err)
+			}
+		})
+	}
+}
+
+// Preuzeto očitanje kojem je vodostaj promijenio čovjek ne kaže koji je
+// ispravak vrijedio: gleda se iduće. Ručno u 23 h razliku je potvrdilo, pa
+// niz počinje tek ručnim od kojega se čeka, i kad je čovjek poslije njega
+// promijenio prvo preuzeto očitanje. Brojevi su izmišljeni.
+func TestRucnaZaredomPromijenjenoPreuzeto(t *testing.T) {
+	pocetak := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	sat := func(h int) time.Time { return pocetak.Add(time.Duration(h) * time.Hour) }
+	o, kraj := novaOkolinaCekanja(t)
+	defer kraj()
+	for h := range 30 {
+		pomak := 0
+		if h >= 24 {
+			pomak = 30
+		}
+		o.preuzeto(o.bara, pomak, sat(h))
+	}
+	for h, cm := range map[int]int{10: 271, 20: 300, 23: 302, 26: 330} {
+		o.rucno(o.bara, sat(h), cm)
+	}
+	svi, err := o.readings.List(o.ctx, ReadingFilter{StationID: o.bara.ID.String(), From: sat(24), To: sat(24)})
+	if err != nil || len(svi) != 1 {
+		t.Fatalf("preuzeto u 24 h: %d (%v)", len(svi), err)
+	}
+	promijenjeno := 400
+	svi[0].LevelCm = &promijenjeno
+	if err := o.readings.Update(o.ctx, &svi[0]); err != nil {
+		t.Fatal(err)
+	}
+	c, err := o.readings.CekanjeRucnogZaPrognozu(o.ctx, o.bara.Code, sat(30))
+	if err != nil || !c.Od.Equal(sat(26)) || !c.NeSlazuSeOd.IsZero() {
+		t.Errorf("%+v (%v), želim čekanje od 26 h bez ranijih ručnih", c, err)
+	}
+}
+
+// Ručno iz označenog kvara ne ulazi u niz koji se s uređajem ne slaže, ni
+// ono uz koje je najbliža vrijednost uređaja iz kvara: preskače se, a niz se
+// traži dalje. Bez oznake ulazi kao i svako drugo. Uređaj javlja 270 cm, a od
+// 14 do 20 h 700. Brojevi su izmišljeni.
+func TestRucnaZaredomPreskociKvar(t *testing.T) {
+	pocetak := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	sat := func(h float64) time.Time { return pocetak.Add(time.Duration(h * float64(time.Hour))) }
+	for ime, x := range map[string]struct {
+		rucna    map[float64]int
+		oznacen  bool
+		od, prvo float64
+	}{
+		"iz označenog kvara":            {map[float64]int{10: 271, 17: 272, 26: 300}, true, 26, 26},
+		"bez oznake":                    {map[float64]int{10: 271, 17: 272, 26: 300}, false, 17, 17},
+		"uz uređaj iz kvara":            {map[float64]int{10: 271, 13.6: 272, 26: 300}, true, 26, 26},
+		"kvar između dva neslaganja":    {map[float64]int{5: 271, 10: 290, 17: 272, 26: 300}, true, 26, 10},
+		"neslaganje izvan kvara ostaje": {map[float64]int{10: 271, 17: 272, 23: 300, 26: 330}, true, 26, 23},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			o, kraj := novaOkolinaCekanja(t)
+			defer kraj()
+			for h := range 30 {
+				o.preuzeto(o.bara, 0, sat(float64(h)))
+			}
+			if _, err := o.readings.db.Exec(`UPDATE readings SET level_cm = 700 WHERE measured_at BETWEEN ? AND ?`, sat(14), sat(20)); err != nil {
+				t.Fatal(err)
+			}
+			for h, cm := range x.rucna {
+				o.rucno(o.bara, sat(h), cm)
+			}
+			if x.oznacen {
+				do := sat(20.5)
+				k := &models.KvarUredjaja{Letva: "bara", Od: sat(14), Do: &do, Razlog: "proba", Oznacio: "Pero Perić", OznacioID: "pero"}
+				if err := NewKvarUredjajaRepository(o.readings.db, o.readings.rec).Oznaci(o.ctx, k, sat(30)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c, err := o.readings.CekanjeRucnogZaPrognozu(o.ctx, "bara", sat(30))
+			if err != nil || !c.Od.Equal(sat(x.od)) || !c.PrvoRucno().Equal(sat(x.prvo)) {
+				t.Errorf("%+v (%v), želim čekanje od %v h i niz od %v h", c, err, x.od, x.prvo)
+			}
+		})
+	}
+}
+
+// Niz ručnih ispred traži se samo kad letva čeka zbog razlike. Letva koja
+// čeka poslije ispada, koja ne čeka ili koje nema daje račun prognoze isto
+// čekanje kao i inače, a greška čitanja se javlja.
+func TestCekanjeZaPrognozuBezRazlike(t *testing.T) {
+	o, kraj := novaOkolinaCekanja(t)
+	defer kraj()
+	pocetak := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	sat := func(h int) time.Time { return pocetak.Add(time.Duration(h) * time.Hour) }
+	for h := range 28 {
+		if h > 12 && h < 21 {
+			continue // ispad
+		}
+		pomak := -30
+		if h == 11 {
+			pomak = 0 // ispravak iza ručnog u 10 h još nije vrijedio
+		}
+		o.preuzeto(o.jezero, pomak, sat(h))
+		o.preuzeto(o.bara, 0, sat(h))
+	}
+	o.rucno(o.jezero, sat(10), 270)
+	o.dokaz(o.jezero, sat(20), sat(12))
+	for letva, zelim := range map[string]models.CekanjeRucnog{
+		"jezero":  {Od: sat(21), Stanje: models.NakonIspada},
+		"bara":    {},
+		"nema-je": {},
+	} {
+		c, err := o.readings.CekanjeRucnogZaPrognozu(o.ctx, letva, sat(28))
+		if err != nil || !jednakoCekanje(c, zelim) || !c.NeSlazuSeOd.IsZero() {
+			t.Errorf("%s: %+v (%v), želim %+v", letva, c, err, zelim)
+		}
+		if b, err := o.readings.CekanjeRucnog(o.ctx, letva, sat(28)); err != nil || !jednakoCekanje(b, c) {
+			t.Errorf("%s: čekanje %+v (%v), a za prognozu %+v", letva, b, err, c)
+		}
+	}
+	kraj()
+	if _, err := o.readings.CekanjeRucnogZaPrognozu(o.ctx, "jezero", sat(28)); err == nil {
+		t.Error("zatvorena baza nije javila grešku")
+	}
+}
+
+// Kad se ranija ručna očitanja ne daju pročitati, letva i dalje čeka: gubi
+// se samo podatak o nizu ispred, a greška ide u dnevnik. Neispravan redak
+// ne smije proći kao ručno od nula centimetara. Neispravno ručno je dublje
+// od dvadeset zadnjih, koja čita i stanje ispravka.
+func TestCekanjeOstajeKadRanijaRucnaNeProcita(t *testing.T) {
+	pocetak := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	sat := func(h int) time.Time { return pocetak.Add(time.Duration(h) * time.Hour) }
+	for ime, x := range map[string]struct {
+		izvor string
+		h     int // sat čiji vodostaj nije cijeli broj
+	}{
+		"ručno":           {models.ReadingSourceManual, 3},
+		"uređaj uz ručno": {models.ReadingSourceImport, 10},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			o, kraj := novaOkolinaCekanja(t)
+			defer kraj()
+			for h := range 30 {
+				o.preuzeto(o.bara, 0, sat(h))
+			}
+			for h := 3; h <= 24; h++ {
+				o.rucno(o.bara, sat(h), 300)
+			}
+			if _, err := o.readings.db.Exec(`UPDATE readings SET level_cm = 290.5 WHERE station_id = ? AND source = ? AND measured_at = ?`,
+				o.bara.ID.String(), x.izvor, sat(x.h)); err != nil {
+				t.Fatal(err)
+			}
+			var dnevnik bytes.Buffer
+			prije := log.Writer()
+			log.SetOutput(&dnevnik)
+			defer log.SetOutput(prije)
+			c, err := o.readings.CekanjeRucnogZaPrognozu(o.ctx, o.bara.Code, sat(30))
+			if zelim := (models.CekanjeRucnog{Od: sat(24), Stanje: models.CekaDrugoRucno}); err != nil || !c.Od.Equal(zelim.Od) || c.Stanje != zelim.Stanje || !c.NeSlazuSeOd.IsZero() {
+				t.Errorf("%+v (%v), želim %+v", c, err, zelim)
+			}
+			if !strings.Contains(dnevnik.String(), o.bara.Code) {
+				t.Errorf("dnevnik bez greške: %q", dnevnik.String())
+			}
+		})
 	}
 }

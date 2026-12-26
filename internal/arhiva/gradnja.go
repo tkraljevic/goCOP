@@ -236,6 +236,10 @@ type niz struct {
 	// niza primio i upisuje uz svoje datoteke
 	pravila        []pravilo
 	losi, odvojeni []zapis
+	// odbijeni su retci skoka po kojima ispravljeni niz gubi vodostaje, a
+	// odbijeno koliko ih je izgubio (bezOdbijenih)
+	odbijeni []KvarPrograma
+	odbijeno int
 }
 
 // Zagreb je vremenska zona hrvatskih izvora.
@@ -874,7 +878,7 @@ func procitajNiz(n *niz) (dobri []zapis, poDanu bool, err error) {
 			return nil, false, err
 		}
 		poDanu = poDanu || d
-		z = odvojiKvarove(n, z)
+		z = bezOdbijenih(n, odvojiKvarove(n, z))
 		dobri = append(dobri, ocisti(n.velicina, z)...)
 	}
 	if len(n.odvojeni) > 0 {
@@ -889,14 +893,20 @@ func procitajNiz(n *niz) (dobri []zapis, poDanu bool, err error) {
 // zapis: popis kvarova u njemu više ništa ne pogađa, a takav niz nastaje samo
 // iz popisa, pa s njim i nestaje.
 func makniPrazanKvar(db *sql.DB, n *niz, zapisi io.Writer) error {
+	return makniPrazan(db, n, "popis kvarova u njemu više ništa ne pogađa", zapisi)
+}
+
+// makniPrazan briše iz arhive niz u koji gradnja nema što upisati, i u ispis
+// napiše zašto.
+func makniPrazan(db *sql.DB, n *niz, zasto string, zapisi io.Writer) error {
 	res, err := db.Exec(`DELETE FROM nizovi WHERE letva=? AND izvor=? AND velicina=? AND vrsta=?`,
 		n.letva, n.izvor, n.velicina, n.vrsta)
 	if err != nil {
 		return err
 	}
 	if b, _ := res.RowsAffected(); b > 0 {
-		_, _ = fmt.Fprintf(zapisi, "%-8s %-16s %-22s %-12s %-10s maknut — popis kvarova u njemu više ništa ne pogađa\n",
-			n.sliv, n.letva, n.izvor, n.velicina, n.vrsta)
+		_, _ = fmt.Fprintf(zapisi, "%-8s %-16s %-22s %-12s %-10s maknut — %s\n", // ispis gradnje je samo za čitanje
+			n.sliv, n.letva, n.izvor, n.velicina, n.vrsta, zasto)
 	}
 	return nil
 }
@@ -1956,6 +1966,9 @@ func upisiZadaneIzvore(db Izvrsitelj) error {
 		zadanaTocnost(""), napomenaIspravljeno, "%"+NastavakIspravljeno); err != nil {
 		return fmt.Errorf("upis ispravljenih izvora: %w", err)
 	}
+	if _, err := db.Exec(`UPDATE izvori SET napomena = ? WHERE napomena = ?`, napomenaIspravljeno, napomenaPrijeSpoja); err != nil {
+		return fmt.Errorf("napomena ispravljenih izvora: %w", err)
+	}
 	_, err := db.Exec(`INSERT OR IGNORE INTO izvori (naziv, tocnost, red, ukljucen, napomena)
 		SELECT DISTINCT izvor, ?, 20, 0, 'novi izvor — uključiti ručno'
 		FROM nizovi WHERE izvor NOT LIKE 'preracun-%'`, zadanaTocnost(""))
@@ -2033,7 +2046,8 @@ func PostaviIzvor(db *sql.DB, i Izvor) ([]string, error) {
 
 // zaUpis je izvor kako se upisuje: preračunu kvačica ostaje kakva je bila,
 // jer je spajanje ne čita, a stranica je i ne šalje. Ispravljeni izvor i
-// niz kvarova uvijek su isključeni.
+// niz kvarova uvijek su isključeni: ispravljeni ulazi u spoj uz svoj
+// izvorni niz (ispraviSatne), a niz kvarova nikad.
 func zaUpis(prije, i Izvor) Izvor {
 	switch {
 	case JePreracun(i.Naziv):
@@ -2071,8 +2085,9 @@ func citajIzvore(db Izvrsitelj) (red []string, tocnosti map[string]float64, err 
 			return nil, nil, err
 		}
 		tocnosti[n] = t
-		// ispravljeni izvor i niz kvarova ne ulaze u spoj ni kad ih netko
-		// uključi: u nizu kvarova su vrijednosti mjernog uređaja u kvaru
+		// ispravljeni izvor i niz kvarova nisu u redu spajanja ni kad ih
+		// netko uključi: ispravljeni vodostaj ide uz svoj izvor
+		// (ispraviSatne), a u nizu kvarova su vrijednosti uređaja u kvaru
 		if ukljucen && !JeIspravljeno(n) && !jeKvar(n) {
 			red = append(red, n)
 		}
@@ -2253,6 +2268,27 @@ func dopuniBezSrednjaka(dnevni, jutarnja map[int64]spojena) {
 	}
 }
 
+// nizSpoja je niz letve i veličine koju spajanje slaže.
+type nizSpoja struct {
+	id           int64
+	izvor, vrsta string
+}
+
+// uzmiSatne uzima satne nizove redom spajanja.
+func uzmiSatne(nizovi []nizSpoja, redSpajanja []string, uzmi func(nizSpoja) error) error {
+	for _, izvor := range redSpajanja {
+		for _, n := range nizovi {
+			if n.izvor != izvor || n.vrsta != "satni" {
+				continue
+			}
+			if err := uzmi(n); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, tocnosti map[string]float64) (int, error) {
 	tocnost := func(izvor string) float64 {
 		if t, ok := tocnosti[izvor]; ok {
@@ -2265,14 +2301,9 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 	if err != nil {
 		return 0, err
 	}
-	type niz struct {
-		id    int64
-		izvor string
-		vrsta string
-	}
-	var nizovi []niz
+	var nizovi []nizSpoja
 	for rows.Next() {
-		var n niz
+		var n nizSpoja
 		if err := rows.Scan(&n.id, &n.izvor, &n.vrsta); err != nil {
 			rows.Close()
 			return 0, err
@@ -2284,7 +2315,7 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 	satni := map[int64]spojena{}
 	dnevni := map[int64]spojena{}
 
-	uzmi := func(cilj map[int64]spojena, n niz, vrsta string, poDanu bool) error {
+	uzmi := func(cilj map[int64]spojena, n nizSpoja, vrsta string, poDanu bool) error {
 		r, err := db.Query(`SELECT vrijeme, vrijednost FROM ocitanja WHERE niz = ?`, n.id)
 		if err != nil {
 			return err
@@ -2308,15 +2339,13 @@ func spojiJedan(db Izvrsitelj, letva, velicina string, redSpajanja []string, toc
 		return r.Err()
 	}
 
-	// satni: samo nizovi koji doista imaju sat
-	for _, izvor := range redSpajanja {
-		for _, n := range nizovi {
-			if n.izvor == izvor && n.vrsta == "satni" {
-				if err := uzmi(satni, n, "trenutna", false); err != nil {
-					return 0, err
-				}
-			}
-		}
+	// satni: samo nizovi koji doista imaju sat, pa ispravljeni vodostaj
+	// umjesto vrijednosti uređaja
+	if err := uzmiSatne(nizovi, redSpajanja, func(n nizSpoja) error { return uzmi(satni, n, "trenutna", false) }); err != nil {
+		return 0, err
+	}
+	if err := ispraviSatne(db, letva, velicina, redSpajanja, satni, tocnost); err != nil {
+		return 0, err
 	}
 	// dnevni: prvo ovjereni srednjaci, pa srednjak izveden iz spojenog satnog,
 	// pa jutarnja očitanja, pa rekonstrukcija
@@ -2406,8 +2435,10 @@ func upisiSpoj(db Izvrsitelj, letva, velicina string, satni, dnevni map[int64]sp
 // spojeni niz. Zove se samo kad čovjek to zatraži. Gradnja sama ne briše niz
 // kojemu je nestala datoteka, jer izvor s nedostupnom mapom izgleda isto kao
 // izvor kojeg više nema. Sama miče samo niz -kvar koji popis više ne traži
-// (makniPrazanKvar) i niz kojemu popis kvarova odvaja sve retke
-// (makniOdvojeneNizove); retci tog niza ostaju u datoteci i u nizu -kvar.
+// (makniPrazanKvar), niz kojemu popis kvarova odvaja sve retke
+// (makniOdvojeneNizove), a retci mu ostaju u datoteci i u nizu -kvar, i
+// ispravljeni niz kojemu su odbijeni svi vodostaji (ostaoPrazan), a oni
+// ostaju u datoteci.
 //
 // Arhiva se poslije ovoga i dalje da izgraditi iznova iz stabla: ondje te
 // datoteke nema, pa je i nema što vratiti.

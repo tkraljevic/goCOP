@@ -12,6 +12,7 @@ import (
 	"gocop/internal/models"
 	"gocop/internal/plato"
 	"gocop/internal/repository"
+	"gocop/internal/service"
 )
 
 // LetvaJa je odgovor alata get_station
@@ -56,8 +57,8 @@ type LetvaJa struct {
 
 // SadaLetveJa je zadnji vodostaj letve s protokom (latest: ime ne tvrdi da
 // je sada, jer zadnje očitanje zna biti od jučer). FlowHow kaže je li
-// protok izmjeren ili procijenjen iz krivulje (i je li izvan njezina
-// raspona); krivulja sama nije u odgovoru.
+// protok izmjeren, iz krivulje (naše ili izvora, i je li izvan njezina
+// raspona) ili procijenjen; krivulja sama nije u odgovoru.
 //
 // AgeHours i Stale su starost zadnjeg očitanja i kasni li, kao u
 // get_latest_readings: na ispitu je model očitanje od jučer davao kao
@@ -272,15 +273,24 @@ func (iz IzvoriOcitanja) srednjiProtok(ctx context.Context, st models.Station, m
 	return srednjiProtokJa(s, mjesec, q, ovaj)
 }
 
-// sadaLetve je zadnje očitanje s vodostajem: starost, tijek i protok uz njega
-func (iz IzvoriOcitanja) sadaLetve(ctx context.Context, st models.Station, rd models.Reading) (*SadaLetveJa, error) {
+// sadaLetve je sadašnji vodostaj (sadaUzKvar.rd): starost, tijek i protok uz
+// njega; nil kad vodostaja nema. Pod ručnom oznakom kvara tijeka i protoka
+// nema, kao ni na zaslonu: sadašnji su samo od uređaja u kvaru.
+func (iz IzvoriOcitanja) sadaLetve(ctx context.Context, st models.Station, sada sadaUzKvar) (*SadaLetveJa, error) {
+	if sada.rd == nil {
+		return nil, nil
+	}
+	rd := *sada.rd
 	sati, kasni, upitno := starostOcitanja(rd.MeasuredAt, iz.Sat())
-	tijek, err := iz.tijekDo(ctx, st, rd)
-	if err != nil {
+	out := &SadaLetveJa{LevelCm: *rd.LevelCm, At: rd.LocalTime(), AgeHours: sati, Stale: kasni, TimeNote: upitno,
+		Source: vrstaIzvora(rd)}
+	if sada.oznacen {
+		return out, nil
+	}
+	var err error
+	if out.TijekJa, err = iz.tijekDo(ctx, st, rd, sada.kvar); err != nil {
 		return nil, err
 	}
-	out := &SadaLetveJa{LevelCm: *rd.LevelCm, At: rd.LocalTime(), AgeHours: sati, Stale: kasni, TimeNote: upitno,
-		Source: vrstaIzvora(rd), TijekJa: tijek}
 	if iz.Krajnosti != nil {
 		p := iz.Krajnosti.Protok(ctx, st, rd)
 		out.FlowM3s, out.FlowHow = protokJa(p)
@@ -294,20 +304,17 @@ func (iz IzvoriOcitanja) sadaLetve(ctx context.Context, st models.Station, rd mo
 // sadaIKrajnosti dodaje zadnji vodostaj s protokom i krajnosti letve, kao
 // pločice stranice letve
 func (iz IzvoriOcitanja) sadaIKrajnosti(ctx context.Context, st models.Station, out *LetvaJa) error {
-	rd, err := iz.zadnjiVodostaj(ctx, st)
+	rd, err := iz.Ocitanja.ZadnjeZaStadij(ctx, models.Reading{StationID: st.ID.String()})
 	if err != nil {
 		return err
 	}
-	zadnjiDan := ""
-	var razina *int
-	if rd != nil {
-		razina = rd.LevelCm
+	sada := iz.stanjeSada(ctx, st, rd)
+	out.VsThresholds = sada.pragovi
+	if out.Latest, err = iz.sadaLetve(ctx, st, sada); err != nil {
+		return err
 	}
-	out.VsThresholds = pragoviSada(st, razina)
+	zadnjiDan := ""
 	if rd != nil {
-		if out.Latest, err = iz.sadaLetve(ctx, st, *rd); err != nil {
-			return err
-		}
 		zadnjiDan = rd.LocalTime().Format(time.DateOnly)
 	}
 	if iz.Krajnosti == nil {
@@ -378,7 +385,10 @@ func (iz IzvoriOcitanja) preracunJa(ctx context.Context, k *KrajnostPreracuna, r
 // početnim slovom
 func (iz IzvoriOcitanja) imeLetve(ctx context.Context, sifra string) string {
 	if iz.Letve != nil {
-		if st, err := iz.Letve.GetStationByCode(ctx, sifra); err == nil && st != nil && st.Name != "" {
+		st, err := iz.Letve.GetStationByCode(ctx, sifra)
+		if err != nil {
+			log.Printf("pomoćnik: naziv letve %s se ne da pročitati: %v", sifra, err)
+		} else if st != nil && st.Name != "" {
 			return st.Name
 		}
 	}
@@ -436,24 +446,87 @@ func datumHR(d string) string {
 	return d
 }
 
-// zadnjiVodostaj je najnovije očitanje letve s vodostajem koji ide u račun
-// (kao vrh stranice letve); nil kad ga nema
-func (iz IzvoriOcitanja) zadnjiVodostaj(ctx context.Context, st models.Station) (*models.Reading, error) {
-	ocitanja, err := iz.Ocitanja.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), Limit: 20})
-	if err != nil {
-		return nil, err
+// sadaUzKvar je sadašnji vodostaj letve za get_station, uz kvar mjernog
+// uređaja isti kao na vrhu stranice letve.
+type sadaUzKvar struct {
+	pragovi *PragoviSadaJa
+	// rd je očitanje koje se daje kao sadašnji vodostaj: zadnje, a kad je
+	// uređaj pod ručnom oznakom kvara (A) zadnje dobro; nil kad ga nema
+	rd *models.Reading
+	// oznacen: A, pa uz rd nema promjene, trenda ni protoka
+	oznacen bool
+	// kvar je stanje kvara letve, da promjena i trend preskoče vrijednosti
+	// uređaja pod ručnom oznakom
+	kvar service.KvarLetve
+}
+
+// stanjeSada je sadašnji vodostaj letve i pragovi prema njemu, iz zadnjeg
+// očitanja rd koje diže stadij. Pod ručnom oznakom kvara i vodostaj i
+// pragovi su iz zadnjeg dobrog očitanja; broj uređaja u kvaru se ne daje, ni
+// kad dobrog nema. Kad kvar nije potvrđen, vodostaj je zadnji, a pragovi
+// onog od dvaju čiji je stadij viši (pragoviNepotvrdeni).
+func (iz IzvoriOcitanja) stanjeSada(ctx context.Context, st models.Station, rd *models.Reading) sadaUzKvar {
+	if rd == nil {
+		return sadaUzKvar{pragovi: pragoviSada(st, nil)}
 	}
-	for i := range ocitanja {
-		if ocitanja[i].VodostajZaStadij() {
-			return &ocitanja[i], nil
-		}
+	sad := iz.Sat()
+	// bez iz.Stadij k je prazan, pa nema ni A ni B
+	k, bez := iz.kvarLetveZa(ctx, &st, sad)
+	if k.UredjajOznacen(*rd, sad) {
+		// i uređaj koji od oznake šuti, kao na zaslonu
+		d, err := iz.Stadij.ZadnjeDobro(ctx, st.ID.String(), k)
+		s := izDobrog(service.RazlogKvaraOperatera, d, err != nil || k.DobroNeprovjereno(d))
+		return sadaUzKvar{pragovi: pragoviIzDobrog(st, d, s), rd: d, oznacen: true}
 	}
-	return nil, nil
+	s := k.Za(*rd)
+	if s.Slucaj == service.KvarNepotvrden {
+		return sadaUzKvar{pragovi: iz.pragoviNepotvrdeni(ctx, st, k, *rd, s), rd: rd, kvar: k}
+	}
+	if neprovjerenoStaro(s, *rd, sad) {
+		s = service.StanjeOcitanja{}
+	}
+	return sadaUzKvar{pragovi: iz.pragoviZadnjeg(st, *rd, s, bez), rd: rd, kvar: k}
+}
+
+// pragoviZadnjeg su pragovi letve prema zadnjem očitanju rd, uz njegovo
+// stanje kvara s i razlog bez zašto se kvar ne provjerava.
+func (iz IzvoriOcitanja) pragoviZadnjeg(st models.Station, rd models.Reading, s service.StanjeOcitanja, bez string) *PragoviSadaJa {
+	out := pragoviSada(st, rd.LevelCm)
+	out.StadijUzKvarJa = stadijUzKvar(s, rd, bez, iz.Ocitanja.PhaseFor(&st, rd.LevelCm).InForce())
+	return out
+}
+
+// pragoviNepotvrdeni su pragovi letve čija zadnja vrijednost rd nije
+// potvrđena (B): prema zadnjem dobrom očitanju kad mu je stadij viši, inače
+// prema rd. Kad se zadnje dobro ne da pročitati, a rd je ispod praga, ne zna
+// se je li prag dosegnut.
+func (iz IzvoriOcitanja) pragoviNepotvrdeni(ctx context.Context, st models.Station, k service.KvarLetve, rd models.Reading, s service.StanjeOcitanja) *PragoviSadaJa {
+	faza := iz.Ocitanja.PhaseFor(&st, rd.LevelCm)
+	d, err := iz.Stadij.ZadnjeDobro(ctx, st.ID.String(), k)
+	switch {
+	case err != nil && !faza.InForce():
+		return pragoviIzDobrog(st, nil, izDobrog(s.Razlog, nil, true))
+	case d != nil && iz.Ocitanja.PhaseFor(&st, d.LevelCm).Severity() > faza.Severity():
+		return pragoviIzDobrog(st, d, StadijUzKvarJa{ThresholdStatus: PragNepotvrden, ThresholdNote: s.Razlog}.iz(d))
+	}
+	return iz.pragoviZadnjeg(st, rd, s, "")
+}
+
+// pragoviIzDobrog su pragovi letve prema zadnjem dobrom očitanju d, uz
+// stanje praga s; bez d samo s, jer očitanja ima, ali ne vrijede za prag.
+func pragoviIzDobrog(st models.Station, d *models.Reading, s StadijUzKvarJa) *PragoviSadaJa {
+	if d == nil {
+		return &PragoviSadaJa{StadijUzKvarJa: s}
+	}
+	out := pragoviSada(st, d.LevelCm)
+	out.StadijUzKvarJa = s
+	return out
 }
 
 // tijekDo je promjena za 24 h i trend do zadnjeg očitanja: čita očitanja
-// letve od 28 h prije njega
-func (iz IzvoriOcitanja) tijekDo(ctx context.Context, st models.Station, zadnje models.Reading) (TijekJa, error) {
+// letve od 28 h prije njega, bez vrijednosti uređaja pod ručnom oznakom
+// kvara k
+func (iz IzvoriOcitanja) tijekDo(ctx context.Context, st models.Station, zadnje models.Reading, k service.KvarLetve) (TijekJa, error) {
 	ocitanja, err := iz.Ocitanja.List(ctx, repository.ReadingFilter{StationID: st.ID.String(),
 		From: zadnje.MeasuredAt.Add(-razmakPromjene - odstupanjeDana), To: zadnje.MeasuredAt})
 	if err != nil {
@@ -461,7 +534,7 @@ func (iz IzvoriOcitanja) tijekDo(ctx context.Context, st models.Station, zadnje 
 	}
 	// zadnje je prvo, i kad u istom trenutku ima još jedno očitanje
 	niz := []models.Reading{zadnje}
-	for _, rd := range sVodostajem(ocitanja) {
+	for _, rd := range sVodostajem(bezOznacenih(ocitanja, k)) {
 		if rd.ID != zadnje.ID {
 			niz = append(niz, rd)
 		}
@@ -475,13 +548,19 @@ func protokJa(p *ProtokOcitanja) (*float64, string) {
 		return nil, ""
 	}
 	q := models.ZaokruziProtok(p.M3s)
+	return &q, kakoProtok(p)
+}
+
+func kakoProtok(p *ProtokOcitanja) string {
 	switch {
+	case p.Opis != "":
+		return p.Opis
 	case p.Izmjeren:
-		return &q, ProtokIzmjeren
+		return ProtokIzmjeren
 	case p.Izvan:
-		return &q, ProtokIzvanKrivulje
+		return ProtokIzvanKrivulje
 	}
-	return &q, ProtokIzKrivulje
+	return ProtokIzKrivulje
 }
 
 func vodostajJa(k *KrajnostVodostaja, razdoblje string) *VodostajJa {
@@ -623,7 +702,7 @@ func (iz IzvoriOcitanja) kvarLetve(ctx context.Context, sifra string) KvarJa {
 		return KvarJa{WhyNotChecked: "letva je izuzeta iz provjere kvara"}
 	case err != nil:
 		log.Printf("pomoćnik: kvar mjerila %s se ne da provjeriti: %v", sifra, err)
-		return KvarJa{WhyNotChecked: "provjera kvara trenutno ne radi"}
+		return KvarJa{WhyNotChecked: service.RazlogProvjeraNeRadi}
 	case k == nil:
 		return KvarJa{Checked: true}
 	}
@@ -663,6 +742,9 @@ func ispravakJa(s models.StanjeIspravka) *IspravakJa {
 	}
 	out := &IspravakJa{OffsetCm: s.PomakCm, NeedsFieldCheck: s.TrebaTeren(), AwaitingConfirmation: s.CekaPotvrdu(),
 		AwaitingManualAfterOutage: s.CekaRucnoNakonIspada(), AwaitingManualText: s.TekstNakonIspada()}
+	if out.AwaitingManualText != "" {
+		out.AwaitingManualText += s.TekstUKvaru()
+	}
 	if s.ImaRucno {
 		kad := s.RucnoKad.In(models.Zagreb)
 		out.LastManualAt, out.LastManualCm, out.DeviceCm = &kad, &s.RucnoCm, &s.SirovoCm

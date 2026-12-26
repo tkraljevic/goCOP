@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,6 +88,33 @@ func TestOpisCekanjaRucnog(t *testing.T) {
 	}
 }
 
+// Poslije ispada ručno očitanje je stiglo, a uređaj se od tada još nije
+// javio, pa čekanje traje: napomena ne kaže da se ručno čeka. Ručno izmjeren
+// protok nije očitanje koje se čeka.
+func TestOpisCekanjaKadJeRucnoStiglo(t *testing.T) {
+	k := KvarMjerila{Letva: "donji-brod", Kvar: plato.Kvar{Od: satDB(14), Do: satDB(23), Traje: true, CekaRucno: models.NakonIspada},
+		Drzi: true, DrziRucno: true}
+	pocetak := "mjerni uređaj opet javlja od 22. 10. u 14 h, poslije ispada, a ispravak od prije ispada čeka potvrdu ručnim očitanjem; "
+	for ime, x := range map[string]struct {
+		rucni, protok []int64
+		zelim         string
+	}{
+		"vodostaj": {[]int64{satOd(satDB(23))}, nil,
+			"ručno očitanje je stiglo; dok se uređaj poslije njega ne javi, prognoza drži to očitanje"},
+		"samo protok": {nil, []int64{satOd(satDB(23))},
+			"dok ono ne stigne, prognoza ne uzima vrijednosti uređaja, nego drži zadnje ručno očitanje"},
+	} {
+		k.Rucni, k.RucniProtok = x.rucni, x.protok
+		if got := opisKvara(k); got != pocetak+x.zelim {
+			t.Errorf("%s: %q", ime, got)
+		}
+	}
+	k.Rucni, k.Drzi, k.DrziRucno = []int64{satOd(satDB(23))}, false, false
+	if got := opisKvara(k); strings.Contains(got, "drži") {
+		t.Errorf("letva koja nije vrh lanca ništa ne drži: %q", got)
+	}
+}
+
 // Čekanje ručnog vrijedi za cijeli uređaj: izbacuje i sate bez vodostaja
 // (elektrana javlja samo protok), a ručno upisano ostaje. U napomenama
 // stoji uz automatski kvar istog početka, a ne umjesto njega.
@@ -158,7 +186,7 @@ func TestRupaOdCekanjaRucnog(t *testing.T) {
 // Kad se čekanje ručnog ne da pročitati, lanac ipak izbaci sate kvara koji
 // potvrđuje susjed i sate pod ručnom oznakom, a kad se kvarovi ne daju
 // provjeriti, izbaci sate koji čekaju ručno. Greška jednog dijela ne baca
-// drugi, nego se samo zapiše.
+// drugi, nego stoji uz izdanje.
 func TestGreskaJednogDijelaNeBacaDrugi(t *testing.T) {
 	k := &kvaroviZadani{kvarovi: []plato.Kvar{
 		{Vrsta: plato.Zaglavljen, Od: satDB(5), Do: satDB(8), Cm: 412, Susjed: &plato.Pomak{Letva: "gornji-brod", Cm: 38}},

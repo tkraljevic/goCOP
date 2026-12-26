@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"html/template"
 	"math"
 	"net/http"
@@ -65,8 +66,11 @@ type PlocaVremena struct {
 	KisomjerBlizu bool
 	Prognozno     *PrognoznaKisa
 
-	Greske        []string
-	BezUpozorenja bool // upozorenja se nisu dala dohvatiti: ne smije pisati da ih nema
+	Greske               []string
+	BezUpozorenja        bool // barem jedan dan upozorenja nije pročitan: ne smije pisati da ih nema
+	BezUpozorenjaDanas   bool
+	BezUpozorenjaSutra   bool
+	UpozorenjaZastarjela bool // zadnje čitanje starije je od TrajanjeUpozorenja
 }
 
 // RijekaBiltena je rijeka iz hidrološkog biltena
@@ -152,11 +156,54 @@ func (h *VrijemeHandler) ploca(r *http.Request, saBiltenom bool) PlocaVremena {
 func (p PlocaVremena) TekstBezUpozorenja() string { return p.tekstBezUpozorenja(time.Now()) }
 
 func (p PlocaVremena) tekstBezUpozorenja(sada time.Time) string {
-	if p.UpozorenjaProcitano.IsZero() {
+	if p.zastarjelaUpozorenja() {
+		return "Upozorenja DHMZ-a ne daju se pročitati. Zadnja su pročitana " + kadProcitano(p.UpozorenjaProcitano, sada) +
+			" i više ne vrijede. Pogledaj ih na meteo.hr."
+	}
+	return p.porukaNedostupnihUpozorenja()
+}
+
+// zastarjelaUpozorenja javlja da nijedan dan nije pročitan, a zadnje čitanje je
+// starije od šest sati (uključivo ručno složen PlocaVremena samo s
+// BezUpozorenja i UpozorenjaProcitano). Kad je jedan dan pročitan, njegova
+// upozorenja vrijede, pa se piše samo koji dan nedostaje.
+func (p PlocaVremena) zastarjelaUpozorenja() bool {
+	if p.UpozorenjaProcitano.IsZero() || p.imaJedanDanUpozorenja() {
+		return false
+	}
+	return p.UpozorenjaZastarjela || !p.BezUpozorenjaDanas
+}
+
+// imaJedanDanUpozorenja javlja da je jedan dan upozorenja pročitan, a drugi nije.
+func (p PlocaVremena) imaJedanDanUpozorenja() bool {
+	return p.BezUpozorenjaDanas != p.BezUpozorenjaSutra
+}
+
+// porukaNedostupnihUpozorenja kaže za koji dan upozorenja DHMZ-a trenutačno
+// nisu dostupna: za danas, za sutra ili općenito kad nijedan dan nije pročitan.
+func (p PlocaVremena) porukaNedostupnihUpozorenja() string {
+	switch {
+	case p.BezUpozorenjaDanas && !p.BezUpozorenjaSutra:
+		return "Upozorenja DHMZ-a za danas trenutačno nisu dostupna."
+	case p.BezUpozorenjaSutra && !p.BezUpozorenjaDanas:
+		return "Upozorenja DHMZ-a za sutra trenutačno nisu dostupna."
+	default:
 		return "Upozorenja DHMZ-a trenutačno nisu dostupna."
 	}
-	return "Upozorenja DHMZ-a ne daju se pročitati. Zadnja su pročitana " + kadProcitano(p.UpozorenjaProcitano, sada) +
-		" i više ne vrijede. Pogledaj ih na meteo.hr."
+}
+
+func zabiljeziGreskuUpozorenja(p *PlocaVremena, err error) {
+	if err == nil {
+		return
+	}
+	p.BezUpozorenja = true
+	p.UpozorenjaZastarjela = errors.Is(err, dhmz.ErrStaraUpozorenja)
+	var g *dhmz.GreskaUpozorenja
+	if errors.As(err, &g) {
+		p.BezUpozorenjaDanas, p.BezUpozorenjaSutra = g.BezDanas, g.BezSutra
+	}
+	poruka := strings.Replace(p.porukaNedostupnihUpozorenja(), "Upozorenja", "upozorenja", 1)
+	p.Greske = append(p.Greske, strings.TrimSuffix(poruka, "."))
 }
 
 // kadProcitano: „danas u 07:30”, „4. 11. u 07:30”
@@ -168,10 +215,7 @@ func kadProcitano(t, sada time.Time) string {
 // zeleno se ne prikazuje, samo se pamti do kada vrijedi
 func (h *VrijemeHandler) upozorenja(ctx context.Context, p *PlocaVremena) {
 	u, procitano, err := h.dhmz.Upozorenja(ctx)
-	if err != nil {
-		p.Greske = append(p.Greske, "upozorenja DHMZ-a nisu dostupna")
-		p.BezUpozorenja = true
-	}
+	zabiljeziGreskuUpozorenja(p, err)
 	p.UpozorenjaProcitano = procitano
 	for _, x := range u {
 		switch {

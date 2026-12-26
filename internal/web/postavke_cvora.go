@@ -491,7 +491,7 @@ var (
 		neprovjeren: "Ovo računalo još nije u mreži, pa ne može provjeriti čiji je potpis na paketu. Zato se paket s diska " +
 			"dotad uvozi samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
 		starije:  "Starije izdanje dopušta se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
-		knjiga:   "Neispravni zapisi iz knjige brišu se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
+		knjiga:   "Neispravni zapisi iz povijesti izmjena brišu se samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
 		ispravci: "Ispravak se označava pregledanim samo s ovog računala ili iz lokalne mreže, a ne izvana ni kroz tunel.",
 	}
 )

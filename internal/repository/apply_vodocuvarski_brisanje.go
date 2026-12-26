@@ -43,7 +43,7 @@ func brisanjeZnaTekst(w, v verzijaLista) bool {
 func bezPoznatog(v, w models.VodocuvarskiList) models.VodocuvarskiList {
 	v.Prilike, v.Naredbe, v.Opis, v.Zapazanja, v.NapisanoAt, v.Prilozi = "", "", "", "", nil, nil
 	v.Zadaci = otvoreniZadaci(v.Zadaci)
-	v.Upisi = bezPoznatih(v.Upisi, w.Upisi, kljucUpisa)
+	v.Upisi = bezPoznatihUpisa(v.Upisi, w.Upisi)
 	v.Prijave = bezPoznatih(v.Prijave, w.Prijave, oznakaPrijave)
 	return v
 }

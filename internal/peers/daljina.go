@@ -19,6 +19,7 @@ package peers
 // svaka traži skupi izvod ključa).
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/hmac"
@@ -369,7 +370,7 @@ func (z Zahtjev) kljucAkoKodOdgovara(kod string) ([]byte, error) {
 		return nil, err
 	}
 	if !dokazOdgovara(kljuc, verzijaZahtjeva, z.signedBytes(), z.Dokaz) {
-		return nil, fmt.Errorf("%w zahtjevu: provjeri kod s čovjekom na tom računalu; ako se i dalje ne slaže, zahtjev je možda podmetnut — neka napravi novi", ErrKodPrimanja)
+		return nil, fmt.Errorf("%w zahtjevu: provjeri kod s osobom na tom računalu; ako se i dalje ne slaže, zahtjev je možda podmetnut — neka napravi novi", ErrKodPrimanja)
 	}
 	return kljuc, nil
 }
@@ -577,6 +578,7 @@ func (s *Service) upisiCvorIzPotvrde(ctx context.Context, mrezni ed25519.PublicK
 	peer.LastSeen, peer.LastSync, peer.LastSyncNote, peer.CreatedAt = nil, nil, "", time.Time{}
 	samoOvdje, err = s.upisiCvorPrijema(ctx, peer.NodeID, func(postojeci *Peer) (*Peer, error) {
 		if postojeci != nil {
+			peer.Name = cmp.Or(peer.Name, postojeci.Name) // primatelj na starijem programu zna poslati prazan
 			peer.Addresses = dedupe(append(postojeci.Addresses, peer.Addresses...))
 			peer.CreatedAt = postojeci.CreatedAt
 			peer.IsBootstrap = peer.IsBootstrap || postojeci.IsBootstrap

@@ -18,7 +18,7 @@ func karticaStanjaObrane(stanja []service.StanjeObrane, imena map[string]string,
 	k := KarticaNaslovne{ID: "stanje-obrane", Naslov: "Stanje obrane"}
 	var mirni []string
 	for _, st := range stanja {
-		if st.Stadij == models.PhaseNormal && st.Dnevnik == nil {
+		if sektorJeMiran(st) {
 			mirni = append(mirni, st.Sektor)
 			continue
 		}
@@ -37,30 +37,70 @@ func karticaStanjaObrane(stanja []service.StanjeObrane, imena map[string]string,
 	return k
 }
 
-// redakSektoraUObrani je redak sektora s proglašenom obranom ili otvorenim
-// dnevnikom COP-a
+func sektorJeMiran(st service.StanjeObrane) bool {
+	return st.Stadij == models.PhaseNormal && st.Dnevnik == nil && !st.ObranaNeprocitana && !st.DnevnikNeprocitan
+}
+
+// redakSektoraUObrani je redak sektora s proglašenom obranom, otvorenim
+// dnevnikom COP-a ili nepročitanim stanjem
 func redakSektoraUObrani(st service.StanjeObrane, ime string, vidiDnevnike, imenaDezurnih bool) RedakKartice {
 	r := RedakKartice{Glavno: sektorNaslovne(st.Sektor, ime), Hitno: true}
-	if st.Stadij != models.PhaseNormal {
-		r.Istaknuto, r.Vrijednost, r.Tiho = st.Stadij.PillClass(), st.Stadij.Naziv(), true
-	}
-	var dijelovi []string
-	switch {
-	case st.Dezurni != "" && imenaDezurnih:
-		dijelovi = append(dijelovi, "dežurni "+st.Dezurni)
-	case st.Dezurni != "":
-		dijelovi = append(dijelovi, "dežurstvo traje")
-	case st.Dnevnik != nil:
-		dijelovi = append(dijelovi, "nitko ne dežura")
-	}
-	if st.DionicaUObr > 0 {
-		dijelovi = append(dijelovi, fmt.Sprintf("%d %s u obrani", st.DionicaUObr, models.UzBrojHR(st.DionicaUObr, "dionica", "dionice", "dionica")))
-	}
-	r.Sporedno = strings.Join(dijelovi, " · ")
+	oznakaStanjaSektora(st, &r)
+	r.Sporedno = strings.Join(dijeloviSektoraUObrani(st, imenaDezurnih), " · ")
 	if st.Dnevnik != nil && vidiDnevnike {
 		r.URL = "/dnevnici/" + st.Dnevnik.ID
 	}
 	return r
+}
+
+func oznakaStanjaSektora(st service.StanjeObrane, r *RedakKartice) {
+	switch {
+	case st.Stadij != models.PhaseNormal:
+		r.Istaknuto, r.Vrijednost, r.Tiho = st.Stadij.PillClass(), st.Stadij.Naziv(), true
+	case st.ObranaNeprocitana:
+		r.Ikona, r.Vrijednost = "triangle-alert", "nije pročitano"
+	case st.DnevnikNeprocitan:
+		r.Vrijednost, r.Tiho = "preventivna obrana", true
+	}
+}
+
+func dijeloviSektoraUObrani(st service.StanjeObrane, imenaDezurnih bool) []string {
+	var dijelovi []string
+	if opis := opisDezurstvaSektora(st, imenaDezurnih); opis != "" {
+		dijelovi = append(dijelovi, opis)
+	}
+	if st.DionicaUObr > 0 {
+		dijelovi = append(dijelovi, fmt.Sprintf("%d %s u obrani", st.DionicaUObr, models.UzBrojHR(st.DionicaUObr, "dionica", "dionice", "dionica")))
+	}
+	if napomena := napomenaNeprocitaneObrane(st); napomena != "" {
+		dijelovi = append(dijelovi, napomena)
+	}
+	return dijelovi
+}
+
+func opisDezurstvaSektora(st service.StanjeObrane, imenaDezurnih bool) string {
+	switch {
+	case st.DnevnikNeprocitan:
+		return "dnevnik COP-a se trenutačno ne da pročitati"
+	case st.Dezurni != "" && imenaDezurnih:
+		return "dežurni " + st.Dezurni
+	case st.Dezurni != "":
+		return "dežurstvo traje"
+	case st.Dnevnik != nil:
+		return "nitko ne dežura"
+	default:
+		return ""
+	}
+}
+
+func napomenaNeprocitaneObrane(st service.StanjeObrane) string {
+	if !st.ObranaNeprocitana {
+		return ""
+	}
+	if len(st.ObranaNedostaje) == 1 || (st.Stadij != models.PhaseNormal && len(st.ObranaNedostaje) > 0) {
+		return "nedostaju: " + strings.Join(st.ObranaNedostaje, ", ")
+	}
+	return "stanje obrane se trenutačno ne da pročitati"
 }
 
 // sektorNaslovne: „Sektor B · Dunav i donja Drava” iz imena u registru

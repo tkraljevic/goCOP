@@ -116,7 +116,9 @@ func (h *SyncHandler) dodajProvjeruRacunala(r *http.Request, data *SyncPageData)
 	}
 	if data.Status != nil {
 		for _, ps := range data.Status.Peers {
-			p.Racunala = append(p.Racunala, IzborRacunala{NodeID: ps.NodeID, Naziv: nazivIliOznaka(ps.Name, ps.NodeID)})
+			if !ps.SamoClanstvo { // bez zapisa mu ovdje nema adrese za provjeru
+				p.Racunala = append(p.Racunala, IzborRacunala{NodeID: ps.NodeID, Naziv: nazivIliOznaka(ps.Name, ps.NodeID)})
+			}
 		}
 	}
 	if p.Zadnja != nil {

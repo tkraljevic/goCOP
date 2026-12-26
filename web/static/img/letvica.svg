@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="300" viewBox="0 0 240 300">
+  <title>Letvica</title>
+  <g id="letvica-pozdrav">
+    <g id="letvica-pozdrav-tijelo">
+      <path id="letvica-pozdrav-tijelo-podloga" d="M94 56 L146 56 C153.732 56 160 62.268 160 70 L160 248 C160 255.732 153.732 262 146 262 L94 262 C86.268 262 80 255.732 80 248 L80 70 C80 62.268 86.268 56 94 56 Z" fill="#ffffff"/>
+      <path id="letvica-pozdrav-kapa" d="M80 72 L80 70 C80 62.268 86.268 56 94 56 L146 56 C153.732 56 160 62.268 160 70 L160 72 Z" fill="#d6312b"/>
+      <polygon id="letvica-pozdrav-oznaka-1" points="80,150 122,150 122,154 89,154 89,158 112,158 112,162 89,162 89,166 122,166 122,170 80,170" fill="#d6312b"/>
+      <polygon id="letvica-pozdrav-oznaka-2" points="160,190 118,190 118,194 151,194 151,198 128,198 128,202 151,202 151,206 118,206 118,210 160,210" fill="#d6312b"/>
+      <polygon id="letvica-pozdrav-oznaka-3" points="80,230 122,230 122,234 89,234 89,238 112,238 112,242 89,242 89,246 122,246 122,250 80,250" fill="#d6312b"/>
+      <path id="letvica-pozdrav-sjena" d="M150 58 L150 58 C155.239 59.592 158.737 64.529 158.5 70 L158.5 262 L150 262 Z" fill="#000000" fill-opacity="0.08"/>
+      <path id="letvica-pozdrav-obris" d="M94 56 L146 56 C153.732 56 160 62.268 160 70 L160 248 C160 255.732 153.732 262 146 262 L94 262 C86.268 262 80 255.732 80 248 L80 70 C80 62.268 86.268 56 94 56 Z" fill="none" stroke="#263238" stroke-width="3"/>
+    </g>
+    <g id="letvica-pozdrav-oci">
+      <path d="M98 102 C104 93.333 110 93.333 116 102" fill="none" stroke="#263238" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M124 102 C130 93.333 136 93.333 142 102" fill="none" stroke="#263238" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="letvica-pozdrav-obrve">
+      <path d="M97 77 C103.667 73 110.333 73 117 77" fill="none" stroke="#263238" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M123 77 C129.667 73 136.333 73 143 77" fill="none" stroke="#263238" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="letvica-pozdrav-usta">
+      <path d="M105 116 C115 130.667 125 130.667 135 116 Z" fill="#7a1f1f" stroke="#263238" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M112.5 127 C117.5 123.667 122.5 123.667 127.5 127 C122.5 131.333 117.5 131.333 112.5 127 Z" fill="#f28b82"/>
+    </g>
+    <g id="letvica-pozdrav-ruke">
+      <path d="M81 150 C71 159.333 64.667 170.667 62 184" fill="none" stroke="#263238" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="61" cy="190" r="7" fill="#ffffff" stroke="#263238" stroke-width="2.5"/>
+      <path d="M159 150 C173 142 182.667 127.333 188 106" fill="none" stroke="#263238" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="190" cy="99" r="7" fill="#ffffff" stroke="#263238" stroke-width="2.5"/>
+    </g>
+    <g id="letvica-pozdrav-dodaci">
+      <g id="letvica-pozdrav-rumenilo">
+        <ellipse cx="96" cy="116" rx="7" ry="3.5" fill="#f48fb1" fill-opacity="0.6"/>
+        <ellipse cx="144" cy="116" rx="7" ry="3.5" fill="#f48fb1" fill-opacity="0.6"/>
+      </g>
+      <path d="M202 88 C206 94 206.667 100 204 106" fill="none" stroke="#263238" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M209 81 C215 90.333 216 100 212 110" fill="none" stroke="#263238" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="letvica-pozdrav-voda">
+      <g id="letvica-pozdrav-voda-2">
+        <path d="M0 248 C5 244 10 244 15 248 C20 252 25 252 30 248 C35 244 45 244 60 248 C75 252 85 252 90 248 C95 244 105 244 120 248 C135 252 145 252 150 248 C155 244 165 244 180 248 C195 252 205 252 210 248 C215 244 225 244 240 248 C255 252 265 252 270 248 L270 300 L0 300 Z" fill="#3b82c4"/>
+        <path d="M30 260 C36.667 257.333 43.333 257.333 50 260 M150 266 C158 262.667 166 262.667 174 266 M196 257 C201.333 255 206.667 255 212 257" fill="none" stroke="#8cc3ec" stroke-width="2" stroke-linecap="round"/>
+      </g>
+    </g>
+  </g>
+</svg>

@@ -410,16 +410,12 @@ func karticaVodostajaMjesta(letve []models.GaugeSummary, prije func(models.Gauge
 	k := glavaKartice(kVodostaji)
 	k.HitnoNaziv = "iznad praga"
 	for _, g := range letve {
-		if !svjeze(g, sad) || g.Latest.LevelCm == nil {
+		if len(k.Redovi) >= NajviseRedaka {
+			prije = bezPrije
+		}
+		r, ok := redakMjesta(g, prije, sad)
+		if !ok {
 			continue
-		}
-		var p *int
-		if len(k.Redovi) < NajviseRedaka {
-			p = prije(g)
-		}
-		r := redakLetve(g, p, sad)
-		if !g.Phase.InForce() {
-			r.Oznaka, r.Hitno = nil, false
 		}
 		if d := dionice[g.StationID]; d != "" {
 			r.Sporedno += " · za " + d
@@ -433,6 +429,43 @@ func karticaVodostajaMjesta(letve []models.GaugeSummary, prije func(models.Gauge
 	return k
 }
 
+// redakMjesta je redak letve na kartici područja, sektora ili dionice;
+// false bez svježeg očitanja s vodostajem.
+func redakMjesta(g models.GaugeSummary, prije func(models.GaugeSummary) *int, sad time.Time) (RedakKartice, bool) {
+	if g.Kvar != nil && g.Kvar.Oznacen {
+		return redakOznacenogMjesta(g, sad)
+	}
+	if !svjeze(g, sad) || g.Latest.LevelCm == nil {
+		return RedakKartice{}, false
+	}
+	return redakLetve(g, prije, sad), true
+}
+
+// redakOznacenogMjesta je redak letve pod ručnom oznakom kvara na kartici
+// područja, sektora ili dionice. Kao na naslovnoj (redakOznacenog), a uz
+// to letva ostaje i kad je zadnje dobro ispod praga ili ga nema, ako je
+// zadnje dobro ili zadnje očitanje uređaja svježe (NeaktualnoOcitanje):
+// tko gleda svoje područje, treba vidjeti da je letva tu i da joj je
+// uređaj u kvaru. Uređaj koji ispod praga šuti dulje od toga nema retka.
+func redakOznacenogMjesta(g models.GaugeSummary, sad time.Time) (RedakKartice, bool) {
+	if r, ok := redakOznacenog(g, sad); ok {
+		return r, true
+	}
+	d := g.Kvar.Dobro
+	imaDobro := d != nil && d.LevelCm != nil
+	if !svjeze(g, sad) && (!imaDobro || sad.Sub(d.MeasuredAt) > NeaktualnoOcitanje) {
+		return RedakKartice{}, false
+	}
+	r := RedakKartice{Ikona: "minus", Glavno: g.Name, URL: g.URL, Letva: g.StationID}
+	if !imaDobro {
+		r.Sporedno, r.Vrijednost, r.Staro = "nema dobrog očitanja · "+g.Kvar.Razlog, "—", true
+		return r, true
+	}
+	r.Sporedno, r.Vrijednost = satOcitanja(d.MeasuredAt, sad)+" · "+g.Kvar.Razlog, fmt.Sprintf("%d cm", *d.LevelCm)
+	r.Staro = sad.Sub(d.MeasuredAt) > StaroOcitanje
+	return r, true
+}
+
 // NovePrijave je koliko dugo objavljena prijava s terena stoji na kartici
 // Čeka tebe u svom retku; starije neriješene sažme jedan redak (u
 // ranijoj evidenciji ih je mnogo koje nitko nije zatvorio)
@@ -440,39 +473,63 @@ const NovePrijave = 7 * 24 * time.Hour
 
 // stavkePodrucja su ono što rukovoditelj područja treba riješiti
 type stavkePodrucja struct {
-	Ovjera    []models.VodocuvarskiList
-	Nepredani []models.VodocuvarskiList
-	Prijave   []models.PrijavaSTerena
-	Stize     []RedakKartice // roba na putu prema terenu područja
+	Akti        []models.Akt
+	Ovjera      []models.VodocuvarskiList
+	Nepredani   []models.VodocuvarskiList
+	Prijave     []models.PrijavaSTerena
+	Stize       []RedakKartice // roba na putu prema terenu područja
+	Neprocitano neprocitanoNaslovne
 }
 
-// zaRijesitiPodrucja: listovi koji čekaju ovjeru, nepredani listovi i
-// neriješene prijave s terena područja
+// zaRijesitiPodrucja: akti na potpis, listovi koji čekaju ovjeru, nepredani
+// listovi i neriješene prijave s terena područja
 func (h *DashboardHandler) zaRijesitiPodrucja(ctx context.Context, perms *models.UserPermissions, d models.Duty, sad time.Time) KarticaNaslovne {
 	area, sektor := *d.AreaID, *d.SectorID
 	var s stavkePodrucja
+	if h.izvori.AktiNaPotpis != nil {
+		var err error
+		s.Akti, err = h.izvori.AktiNaPotpis(ctx, perms, sektor)
+		s.Neprocitano.dodaj("akti na potpis", err)
+	}
 	if h.izvori.Listovi != nil {
-		s.Ovjera, _ = h.izvori.Listovi(ctx, perms, repository.FiltarListova{AreaID: area, CekaPotvrdu: true, Limit: najviseListova}) // bez dnevnika redak izostaje
+		var err error
+		s.Ovjera, err = h.izvori.Listovi(ctx, perms, repository.FiltarListova{AreaID: area, CekaPotvrdu: true, Limit: najviseListova})
+		s.Neprocitano.dodaj("dnevni listovi za ovjeru", err)
 	}
-	if h.izvori.Nepredani != nil {
-		l, _ := h.izvori.Nepredani(ctx, perms, sektor) // bez dnevnika redak izostaje
-		for _, x := range l {
-			if x.AreaID == area {
-				s.Nepredani = append(s.Nepredani, x)
-			}
-		}
-	}
+	s.Nepredani = h.nepredaniPodrucja(ctx, perms, sektor, area, &s.Neprocitano)
 	if h.izvori.Prijave != nil {
-		s.Prijave, _ = h.izvori.Prijave(ctx, perms, repository.FiltarPrijava{Sektor: sektor, AreaID: area, Status: models.PrijavaObjavljena, Limit: 2000}) // bez prijava redak izostaje
+		var err error
+		s.Prijave, err = h.izvori.Prijave(ctx, perms, repository.FiltarPrijava{Sektor: sektor, AreaID: area, Status: models.PrijavaObjavljena, Limit: 2000})
+		s.Neprocitano.dodaj("prijave s terena", err)
 	}
-	s.Stize = h.stizeNaTeren(ctx, sektor, area)
+	var err error
+	s.Stize, err = h.stizeNaTeren(ctx, sektor, area)
+	s.Neprocitano.dodaj("pošiljke na putu", err)
 	return karticaZaRijesitiPodrucja(area, sektor, s, sad)
 }
 
-// karticaZaRijesitiPodrucja: ovjera, nepredani listovi, nove prijave svaka
-// u svom retku i starije neriješene prijave u jednom
+func (h *DashboardHandler) nepredaniPodrucja(ctx context.Context, perms *models.UserPermissions, sektor string, area int, n *neprocitanoNaslovne) []models.VodocuvarskiList {
+	if h.izvori.Nepredani == nil {
+		return nil
+	}
+	l, err := h.izvori.Nepredani(ctx, perms, sektor)
+	n.dodaj("nepredani dnevni listovi", err)
+	var out []models.VodocuvarskiList
+	for _, x := range l {
+		if x.AreaID == area {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// karticaZaRijesitiPodrucja: akti na potpis, ovjera, nepredani listovi, nove
+// prijave svaka u svom retku i starije neriješene prijave u jednom
 func karticaZaRijesitiPodrucja(area int, sektor string, s stavkePodrucja, sad time.Time) KarticaNaslovne {
 	k := glavaKartice(kZaRijesiti)
+	for _, a := range s.Akti {
+		k.Redovi = append(k.Redovi, redakAkta(a))
+	}
 	knjiga := fmt.Sprintf("/vodocuvar?sektor=%s&podrucje=%d", sektor, area)
 	var ovjera []models.VodocuvarskiList
 	for _, l := range s.Ovjera {
@@ -488,10 +545,7 @@ func karticaZaRijesitiPodrucja(area int, sektor string, s stavkePodrucja, sad ti
 	}
 	k.Redovi = append(k.Redovi, redoviPrijava(s.Prijave, sektor, sad)...)
 	k.Redovi = append(k.Redovi, s.Stize...)
-	k.Broj = len(k.Redovi)
-	if k.Broj == 0 {
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Ništa te ne čeka."}
-	}
+	dovrsiZaRijesiti(&k, s.Neprocitano)
 	return k
 }
 

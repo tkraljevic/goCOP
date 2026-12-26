@@ -49,12 +49,13 @@ type MtsPageData struct {
 	Sektori  []models.Sector
 	Podrucja []models.Area
 
-	Skladista []models.Skladiste
-	Skladiste *models.Skladiste
-	Stanje    []models.StanjeVrste
-	Grupe     []struct{ ID, Rimski, Naziv string }
-	Vrste     []models.VrstaSredstva
-	Vrsta     *models.VrstaSredstva
+	Skladista         []models.Skladiste
+	Skladiste         *models.Skladiste
+	Stanje            []models.StanjeVrste
+	Grupe             []struct{ ID, Rimski, Naziv string }
+	Vrste             []models.VrstaSredstva
+	IskljuceneZaOtpis []models.VrstaSredstva
+	Vrsta             *models.VrstaSredstva
 
 	// ZaInventuru su skladišta u kojima osoba smije otvoriti inventuru
 	ZaInventuru []models.Skladiste
@@ -847,17 +848,12 @@ func (h *MtsHandler) HandleSavePopis(w http.ResponseWriter, r *http.Request) {
 	if t, err := time.ParseInLocation("2006-01-02", f("dan"), models.Zagreb); err == nil {
 		p.Dan = t
 	}
-	vrste, _ := h.svc().SveVrste(r.Context()) // bez kataloga obrazac nema redaka, pa servis javi praznu inventuru
-	for _, v := range vrste {
-		for _, o := range obliciObrasca(r, v) {
-			kljuc := v.ID + ":" + o
-			// Sprema se knjižno koje je obrazac pokazao, a ne sadašnje. Inače
-			// zaključenje ne bi vidjelo da se u međuvremenu promijenilo.
-			kn, _ := parseBroj(f("k:" + kljuc)) // skriveno polje koje je program sam upisao
-			st := models.PopisnaStavka{VrstaID: v.ID, Oblik: o, Utvrdjeno: u.broj("u:"+kljuc, redakVrste(v, o), v.Jedinica), Knjizno: kn, Napomena: u.tekst("n:" + kljuc)}
-			p.Stavke = append(p.Stavke, st)
-		}
+	stavke, err := h.stavkeIzObrascaPopisa(r, u)
+	if err != nil {
+		h.ponoviObrazacPopisa(w, r, data, p, u, err.Error())
+		return
 	}
+	p.Stavke = stavke
 	if poruka := u.Poruka("Prebrojano"); poruka != "" {
 		h.ponoviObrazacPopisa(w, r, data, p, u, poruka)
 		return
@@ -875,6 +871,43 @@ func (h *MtsHandler) HandleSavePopis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirectWith(w, r, "/sredstva/popisi/"+p.ID, "success", "Inventura je spremljena kao nacrt.")
+}
+
+// stavkeIzObrascaPopisa čita stavke inventure iz obrasca prema katalogu.
+// Kad se katalog ne da pročitati, pamti sva upisana polja i vraća poruku,
+// da se ne spremi prazan nacrt.
+func (h *MtsHandler) stavkeIzObrascaPopisa(r *http.Request, u *upisaniBrojevi) ([]models.PopisnaStavka, error) {
+	vrste, err := h.svc().SveVrste(r.Context())
+	if err != nil {
+		zapamtiPoljaPopisa(u, r)
+		return nil, errors.New("Katalog sredstava sada se ne da pročitati, pa inventura nije spremljena. Pokušaj ponovno.")
+	}
+	var stavke []models.PopisnaStavka
+	for _, v := range vrste {
+		for _, o := range obliciObrasca(r, v) {
+			kljuc := v.ID + ":" + o
+			// Sprema se knjižno koje je obrazac pokazao, a ne sadašnje. Inače
+			// zaključenje ne bi vidjelo da se u međuvremenu promijenilo.
+			kn, _ := parseBroj(strings.TrimSpace(r.FormValue("k:" + kljuc))) // skriveno polje koje je program sam upisao
+			stavke = append(stavke, models.PopisnaStavka{
+				VrstaID: v.ID, Oblik: o,
+				Utvrdjeno: u.broj("u:"+kljuc, redakVrste(v, o), v.Jedinica),
+				Knjizno:   kn,
+				Napomena:  u.tekst("n:" + kljuc),
+			})
+		}
+	}
+	return stavke, nil
+}
+
+// zapamtiPoljaPopisa čuva poslana polja prebrojanog i napomena kad se katalog
+// ne da pročitati, da se upisano vrati u obrazac.
+func zapamtiPoljaPopisa(u *upisaniBrojevi, r *http.Request) {
+	for k := range r.Form {
+		if strings.HasPrefix(k, "u:") || strings.HasPrefix(k, "n:") {
+			u.tekst(k)
+		}
+	}
 }
 
 // obliciObrasca su oblici za koje obrazac inventure nosi prebrojano. Kad se u

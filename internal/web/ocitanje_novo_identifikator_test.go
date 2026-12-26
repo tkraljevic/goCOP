@@ -57,7 +57,7 @@ func TestNovoOcitanjeZanemarujePoslaniIdentifikator(t *testing.T) {
 
 	// Identifikator postojećeg očitanja: ovdje se provjerava da upis uspije
 	// pod novim identifikatorom, a ne samo da postojeće ostane kakvo je bilo
-	if _, upit := upis(o.ana, o.anaOvl, o.perino.ID.String(), "135"); upit.Get("success") != "Očitanje je upisano." {
+	if _, upit := upis(o.ana, o.anaOvl, o.perino.ID.String(), "135"); !strings.HasPrefix(upit.Get("success"), "Očitanje je upisano. Za to vrijeme već postoji") {
 		t.Fatalf("upis s identifikatorom postojećeg očitanja: %v", upit)
 	}
 	if cm := o.vodostajOcitanja(t, o.perino.ID); cm == nil || *cm != 102 {

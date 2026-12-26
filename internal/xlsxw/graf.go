@@ -144,13 +144,23 @@ func brojevi(ref string, v []float64) string {
 	return `<c:numRef><c:f>` + esc(ref) + `</c:f><c:numCache>` + cache.String() + `</c:numCache></c:numRef>`
 }
 
-// boja čisti oznaku boje; prazno je tamnoplava.
+// boja čisti oznaku boje; prazno ili nevaljano je tamnoplava.
 func boja(s string) string {
 	s = strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(s)), "#")
-	if len(s) != 6 {
+	if len(s) != 6 || !jeHex(s) {
 		return "1F4E9A"
 	}
 	return s
+}
+
+func jeHex(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < '0' || c > '9') && (c < 'A' || c > 'F') {
+			return false
+		}
+	}
+	return true
 }
 
 // sidroGrafa smješta graf između ćelija i upućuje na njegov dio.

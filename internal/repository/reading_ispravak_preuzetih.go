@@ -213,14 +213,30 @@ func (r *ReadingRepository) ispraviJedno(ctx context.Context, tx *sql.Tx, isp Is
 	if err := isp.istoKaoUPrijedlogu(rd, s); err != nil {
 		return err
 	}
-	if _, err := zabiljeziOdbacenu(ctx, tx, r.rec, models.TragIspravka(*rd, isp.Protok, s.Stara, oznaka), sada); err != nil {
+	novo := isp.promijenjeno(*rd, s.Nova)
+	brise := isp.Radnja == RadnjaUkloni && !ostajeNesto(novo)
+	trag := models.TragIspravka(*rd, isp.Protok, s.Stara, oznaka)
+	if !brise {
+		trag.Upisano = &models.UpisaniVodostaj{Cm: novo.LevelCm}
+	}
+	if err := r.tragIspravka(ctx, tx, isp, trag, &novo, sada); err != nil {
 		return err
 	}
-	novo := isp.promijenjeno(*rd, s.Nova)
-	if isp.Radnja == RadnjaUkloni && !ostajeNesto(novo) {
+	if brise {
 		return r.obrisiUTx(ctx, tx, rd)
 	}
 	return r.isprazniUTx(ctx, tx, novo, sada)
+}
+
+// tragIspravka upisuje trag ispravka. Uz protok vrijedi prvi trag i ne
+// vraća se, pa se drugi ne upisuje.
+func (r *ReadingRepository) tragIspravka(ctx context.Context, tx *sql.Tx, isp IspravakOcitanja, o models.OdbacenaVrijednost, novo *models.Reading, sada time.Time) error {
+	if isp.Protok {
+		o.Upisano = nil // samo uz vodostaj
+		_, err := zabiljeziOdbacenu(ctx, tx, r.rec, o, sada)
+		return err
+	}
+	return zabiljeziTrag(ctx, tx, r.rec, o, novo, sada)
 }
 
 // istoKaoUPrijedlogu: očitanje još postoji i ima vrijednost iz prijedloga
@@ -255,10 +271,7 @@ func (isp IspravakOcitanja) promijenjeno(rd models.Reading, nova *float64) model
 		v := int(math.Round(*nova))
 		rd.LevelCm = &v
 	}
-	if rd.FlowMethod == models.FlowMethodKrivulja {
-		rd.FlowM3s, rd.FlowMethod, rd.FlowNote = nil, "", ""
-	}
-	return rd
+	return rd.BezRacunatogProtoka()
 }
 
 // ostajeNesto: očitanje i bez uklonjene vrijednosti nosi vodostaj ili neko

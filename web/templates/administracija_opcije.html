@@ -18,7 +18,7 @@
 <div class="page-header">
   <div>
     <h1 class="page-title" data-naziv-stranice>Opcije</h1>
-    <p class="page-desc">Opći prekidači programa. Svaki nosi objašnjenje što uključuje i kada ga treba držati isključenim. Vrijede na svim računalima; mijenja ih samo globalni administrator, a promjena ostaje u knjizi verzija. Rok čuvanja fotografija s terena je na stranici <a href="/administracija/baza#pohrana">Održavanje baze</a>, u dijelu Pohrana.</p>
+    <p class="page-desc">Opći prekidači programa. Svaki nosi objašnjenje što uključuje i kada ga treba držati isključenim. Vrijede na svim računalima; mijenja ih samo globalni administrator, a promjena ostaje u povijesti izmjena. Rok čuvanja fotografija s terena je na stranici <a href="/administracija/baza#pohrana">Održavanje baze</a>, u dijelu Pohrana.</p>
     <span class="adm-doseg" title="Vrijedi na svim računalima u mreži; promjena ide razmjenom.">M · cijela mreža</span>
   </div>
 </div>
@@ -35,7 +35,7 @@
         <span class="rac-cip {{if .Opcije.BrisanjeOvjerenihAkata}}opc-ukljuceno{{else}}dobro{{end}}">{{if .Opcije.BrisanjeOvjerenihAkata}}uključeno{{else}}isključeno{{end}}</span>
       </label>
       <dl class="opc-redci">
-        <dt>Što radi</dt><dd>na ovjerenom aktu uprava organizacije i uprava sektora dobivaju gumb „Obriši trajno”. Briše se akt, njegov izvornik (PDF s ovjerom, žigom i potpisom) i dnevnik slanja primateljima. Brisanje ostaje zabilježeno u knjizi verzija, s imenom i vremenom.</dd>
+        <dt>Što radi</dt><dd>na ovjerenom aktu uprava organizacije i uprava sektora dobivaju gumb „Obriši trajno”. Briše se akt, njegov izvornik (PDF s ovjerom, žigom i potpisom) i dnevnik slanja primateljima. Brisanje ostaje zabilježeno u povijesti izmjena, s imenom i vremenom.</dd>
         <dt>Što ne radi</dt><dd>ne povlači pisma koja su već poslana primateljima i ne vraća stanje obrane na dionicama koje je akt proglasio; to se po potrebi zaključuje ručno. Redni brojevi akata ostaju s prazninom.</dd>
         <dt>Kada uključiti</dt><dd>samo u testnom okruženju, dok se program isprobava probnim aktima. <strong>U operativnom radu drži isključeno:</strong> ovjereno rješenje ili obavijest ima pravni učinak i mora ostati u evidenciji, pa se ispravlja novim aktom, ne brisanjem.</dd>
       </dl>

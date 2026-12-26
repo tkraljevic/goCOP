@@ -25,6 +25,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -421,21 +422,29 @@ func (c *Client) popis(ctx context.Context) ([]Postaja, error) {
 	return out, nil
 }
 
-// Postaje vraća javni popis postaja sa sektorima, poredan po nazivu
-func (c *Client) Postaje(ctx context.Context) ([]Postaja, error) {
+// postajeSaSektorima čita javni popis i pokušava dopuniti sektore; potpun je
+// true kad je popis sektora uspješno pročitan.
+func (c *Client) postajeSaSektorima(ctx context.Context) (postaje []Postaja, potpun bool, err error) {
 	out, err := c.popis(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	// sektor treba samo adresi stranice; kad se popis ne pročita, adresa
 	// ostaje stara i preuzimanje i dalje radi
-	if po, err := c.SektoriPostaja(ctx); err == nil {
+	if po, serr := c.SektoriPostaja(ctx); serr == nil {
 		for i := range out {
 			out[i].Sektor = po[out[i].ID]
 		}
+		potpun = true
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Naziv < out[j].Naziv })
-	return out, nil
+	return out, potpun, nil
+}
+
+// Postaje vraća javni popis postaja sa sektorima, poredan po nazivu
+func (c *Client) Postaje(ctx context.Context) ([]Postaja, error) {
+	out, _, err := c.postajeSaSektorima(ctx)
+	return out, err
 }
 
 // Ocitanja vraća satna očitanja postaje za zadnja dva-tri dana, najstarije prvo
@@ -519,15 +528,25 @@ type Spremiste interface {
 	ZabiljeziOdbacene(ctx context.Context, odbacene []models.OdbacenaVrijednost) error
 	// Vodostaji vraća vodostaje koje letva ima u razdoblju, zadnji preuzeti
 	// prije njega i zadnje ručno iz deset dana prije njega s prvim preuzetim
-	// prije i poslije njega: iz njih se računa ispravak po ručnom očitanju
+	// prije i poslije njega: iz njih se računa ispravak po ručnom očitanju.
+	// Ručna koja za ispravak više ne vrijede vraća kao poništena
+	// (UpisanoOcitanje.Ponisteno), da se skine i ispravak koji su dala, a uz
+	// preuzeto kaže je li mu vodostaj upisao čovjek (Zamijenjeno)
 	Vodostaji(ctx context.Context, stationID string, od, do time.Time) ([]models.UpisanoOcitanje, error)
 	// OdbaceniSati vraća trenutke (UTC, unix) u razdoblju za koje je letvi
-	// odbačen vodostaj (izvan raspona, skok, iznad granice letve): iz takve
-	// vrijednosti uređaja ispravak po ručnom očitanju se ne izvodi
+	// odbačen vodostaj (izvan raspona, skok, iznad granice letve, uklonjen
+	// kao kvar ili zamijenjen ispravnim): iz takvog retka izvora ispravak
+	// po ručnom očitanju se ne izvodi
 	OdbaceniSati(ctx context.Context, stationID string, od, do time.Time) (map[int64]bool, error)
+	// OznakeKvara su razdoblja u kojima je operater označio da je mjerni
+	// uređaj letve u kvaru
+	OznakeKvara(ctx context.Context, stationID string) (models.RazdobljaKvara, error)
 	// Ispravi mijenja vodostaj već upisanih preuzetih očitanja kad se ispravak
 	// promijeni, a protok uz njega krivuljama letve (nil kad ih nema)
 	Ispravi(ctx context.Context, ispravci []models.IspravljenoOcitanje, krivulje []models.HQKrivulja) error
+	// VratiUpisano vraća vodostaj koji je upisao čovjek na preuzeta očitanja
+	// letve kojima ga je program poslije prepisao, i javlja koliko ih je bilo
+	VratiUpisano(ctx context.Context, stationID string) (int, error)
 	// ZabiljeziPreuzimanje bilježi uspješno preuzimanje letve na ovom
 	// računalu, a Preuzimanja ih vraća: po njima se zna je li rupa u
 	// očitanjima ispad mjernog uređaja (models.DokazanIspad). Lokalno.
@@ -596,18 +615,30 @@ type Uvoznik struct {
 	// upisuje se. Netočno kad je letva nema; nil znači da je nema nijedna.
 	Granica func(ctx context.Context, sifra string) (models.GranicaLetve, bool)
 
+	// Kvarovi daje kvarove mjernog uređaja letve po šifri koje je program
+	// prepoznao, a potvrdila susjedna letva (prognoza.Sito.PotvrdjeniKvarovi).
+	// Uz ručne oznake (Spremiste.OznakeKvara) iz tih se sati ne izvodi
+	// ispravak po ručnom očitanju; nil znači da vrijede samo ručne oznake.
+	Kvarovi func(ctx context.Context, sifra string, od, do time.Time) (models.RazdobljaKvara, error)
+
 	// Krivulje daje naše krivulje protoka letve iz arhive. Kad izvor da
 	// vodostaj bez protoka, protok se izračuna njima (protokIzKrivulje); nil
 	// znači da se ne računa.
 	Krivulje KrivuljeLetve
 
-	mu      sync.Mutex
-	stanja  map[string]StanjeLetve // po ID-u postaje
-	postaje []Postaja              // javni popis, predmemoriran
+	mu             sync.Mutex
+	popisMu        sync.Mutex             // da dva istodobna poziva Postaje ne zovu stranicu dvaput
+	popisPao       time.Time              // kad se popis zadnji put nije dao pročitati
+	stanja         map[string]StanjeLetve // po ID-u postaje
+	postaje        []Postaja              // javni popis, predmemoriran (potpun ili privremeno bez sektora)
+	potpunePostaje []Postaja              // zadnji potpun popis (sa sektorima), kad postoji
+	popisPotpun    bool                   // je li zadnje osvježavanje imalo sektore
 	// cekaju su očitanja koja su odskočila i čekaju iduće, i kad je koje
 	// prvi put stiglo, po ID-u postaje (bezSkokova). Samo u memoriji: nakon
 	// ponovnog pokretanja izvor ih obično opet vrati, pa se odluči iznova.
 	cekaju map[string]cekanjeLetve
+	// neprovjereni su letve, po ID-u postaje, s KvarNeprovjeren
+	neprovjereni sync.Map
 
 	// spori broji, po izvoru, koliko je letvi zaredom u ovom krugu isteklo
 	// čekanje (sporIzvor); briše se na početku kruga
@@ -725,26 +756,74 @@ func (u *Uvoznik) Stanje(stationID string) (StanjeLetve, bool) {
 	return s, ok
 }
 
-// Postaje vraća javni popis za obrazac letve, predmemoriran jedan dan; prazno
-// kad stranica nije dostupna, da obrazac radi i bez interneta. Vodostaji s
-// njega su zato stari do dana; očitanja se uzimaju iz popisa kruga (sPopisa).
-func (u *Uvoznik) Postaje(ctx context.Context) []Postaja {
-	u.mu.Lock()
-	if u.postaje != nil && time.Since(u.popisOd) < 24*time.Hour {
-		defer u.mu.Unlock()
-		return u.postaje
+const (
+	trajanjePopisa           = 24 * time.Hour
+	trajanjeNepotpunogPopisa = 5 * time.Minute
+)
+
+func (u *Uvoznik) rokZapamcenogPopisa() time.Duration {
+	if u.popisPotpun {
+		return trajanjePopisa
 	}
-	u.mu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, rokPopisa)
-	defer cancel()
-	p, err := u.Client.Postaje(ctx)
+	return trajanjeNepotpunogPopisa
+}
+
+func (u *Uvoznik) zapamceniPopis() ([]Postaja, bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.postaje != nil && time.Since(u.popisOd) < u.rokZapamcenogPopisa() {
+		return u.postaje, true
+	}
+	return nil, false
+}
+
+func (u *Uvoznik) spremiPopis(p []Postaja, potpun bool, err error) []Postaja {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if err == nil && potpun {
+		u.potpunePostaje = p
+		u.postaje, u.popisPotpun, u.popisOd = p, true, time.Now()
+		return p
+	}
+	if u.potpunePostaje != nil {
+		u.postaje, u.popisPotpun, u.popisOd = u.potpunePostaje, false, time.Now()
+		return u.potpunePostaje
+	}
 	if err != nil {
+		u.popisPao = time.Now()
 		return nil
 	}
-	u.mu.Lock()
-	u.postaje, u.popisOd = p, time.Now()
-	u.mu.Unlock()
+	u.postaje, u.popisPotpun, u.popisOd = p, false, time.Now()
 	return p
+}
+
+// paoOd javlja je li čitanje popisa palo dok je ovaj zahtjev čekao na red: tada
+// ne čeka još jednom puni rok na stranicu koja ne odgovara.
+func (u *Uvoznik) paoOd(pocetak time.Time) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.popisPao.After(pocetak)
+}
+
+// Postaje vraća javni popis za obrazac letve, predmemoriran jedan dan kad ima
+// sektore, a nekoliko minuta kad se sektori nisu dali pročitati. Kad postoji
+// raniji potpun popis, vraća njega umjesto nepotpunog; bez popisa je prazno,
+// da obrazac radi i bez interneta. Vodostaji s njega su zato stari do dana;
+// očitanja se uzimaju iz popisa kruga (sPopisa).
+func (u *Uvoznik) Postaje(ctx context.Context) []Postaja {
+	if p, ok := u.zapamceniPopis(); ok {
+		return p
+	}
+	pocetak := time.Now()
+	u.popisMu.Lock()
+	defer u.popisMu.Unlock()
+	if p, ok := u.zapamceniPopis(); ok || u.paoOd(pocetak) {
+		return p
+	}
+	ctx, cancel := context.WithTimeout(ctx, rokPopisa)
+	defer cancel()
+	p, potpun, err := u.Client.postajeSaSektorima(ctx)
+	return u.spremiPopis(p, potpun, err)
 }
 
 // Krug je ishod jednog prolaza kroz sve letve.
@@ -960,7 +1039,8 @@ func (u *Uvoznik) preuzmi(ctx context.Context, st *models.Station, krug *krugLet
 		return s
 	}
 	// preuzimanje se bilježi iza ispravka, kad su retci umjereni i
-	// ispravljeni kako ih vidi upis
+	// ispravljeni kako ih vidi upis, a kad se upisuje, tek iza upisa: do
+	// tada se ne zna što je skok
 	err = u.ispraviPoRucnom(ctx, st, izvor.Naziv(), redci)
 	procitano := cmp.Or(d.procitano, s.Kad)
 	poruka, uspjelo := d.ocjenaPopisa(procitano)
@@ -968,10 +1048,13 @@ func (u *Uvoznik) preuzmi(ctx context.Context, st *models.Station, krug *krugLet
 		s.Greska = poruka
 		u.Zapisnik("javni vodostaji: %s: %s", st.Name, poruka)
 	}
-	if uspjelo {
-		u.zabiljeziPreuzimanje(ctx, st, s.Kad, redci, rezerva)
+	zabiljezi := func(nijePrimljeno map[int64]bool) {
+		if uspjelo {
+			u.zabiljeziPreuzimanje(ctx, st, s.Kad, bezTrenutaka(redci, nijePrimljeno), bezTrenutaka(rezerva, nijePrimljeno))
+		}
 	}
 	if err != nil {
+		zabiljezi(nil)
 		s.Greska = err.Error()
 		u.Zapisnik("javni vodostaji: %s: ispravak po ručnom očitanju: %v", st.Name, err)
 		return s
@@ -980,11 +1063,12 @@ func (u *Uvoznik) preuzmi(ctx context.Context, st *models.Station, krug *krugLet
 	s.Preuzeto = len(redci) + len(rezerva)
 	svi := retciZaUpis(redci, izvor.Naziv(), rezerva, procitano)
 	if len(svi) == 0 {
+		zabiljezi(nil)
 		return s
 	}
 	od, do := razdobljeRedaka(svi)
 	s.ZadnjeKad = do
-	u.upisiNovo(ctx, st, svi, od, do, &s)
+	zabiljezi(u.upisiNovo(ctx, st, svi, od, do, &s))
 	return s
 }
 
@@ -1081,13 +1165,19 @@ func (u *Uvoznik) dopuniRezervom(ctx context.Context, st *models.Station, d dohv
 // očitanje vodostaja dao. Vrijednost koju upis odbaci ne broji se: uređaj
 // koji šalje samo takve šuti kao u ispadu (Odluke (22. 12. 2026.)). Retci
 // moraju biti onakvi kakve ih vidi upis, umjereni i ispravljeni po ručnom
-// (ispraviPoRucnom). Kad se preuzimanje ne da zabilježiti, preuzimanje ide
-// dalje, a rupa poslije se ne broji kao ispad uređaja.
+// (ispraviPoRucnom), i bez onih koje je upis odbacio kao skok ili još čekaju
+// iduće očitanje (upisiNovo). Kad se preuzimanje ne da zabilježiti,
+// preuzimanje ide dalje, a rupa poslije se ne broji kao ispad uređaja.
 func (u *Uvoznik) zabiljeziPreuzimanje(ctx context.Context, st *models.Station, kad time.Time, redci ...[]Redak) {
 	p := models.Preuzimanje{Kad: kad, Zadnje: zadnjiUpisiv(st, u.granicaZa(ctx, st.Code).Najvise(), kad, redci...)}
 	if err := u.Spremiste.ZabiljeziPreuzimanje(ctx, st.ID.String(), p); err != nil {
 		u.Zapisnik("javni vodostaji: %s: preuzimanje se ne da zabilježiti: %v", st.Name, err)
 	}
+}
+
+// bezTrenutaka su retci bez onih u zadanim trenucima (UTC, unix).
+func bezTrenutaka(redci []Redak, trenuci map[int64]bool) []Redak {
+	return slices.DeleteFunc(slices.Clone(redci), func(r Redak) bool { return trenuci[r.Kad.Unix()] })
 }
 
 // zadnjiUpisiv je trenutak najnovijeg retka čiji bi vodostaj upis primio:
@@ -1114,31 +1204,47 @@ func upisivVodostaj(st *models.Station, r Redak, granica float64, sada time.Time
 // upisiNovo upiše od redaka izvora ono što letva još nema, bez vrijednosti
 // izvan raspona (upis ih odbaci i zabilježi), bez lažnih skokova i bez
 // vrijednosti iznad gornje granice letve (bezSkokova), i to zapiše u stanje
-// letve.
-func (u *Uvoznik) upisiNovo(ctx context.Context, st *models.Station, svi []izRedak, od, do time.Time, s *StanjeLetve) {
+// letve. Vraća trenutke (UTC, unix) čiji vodostaj nije primljen, jer je
+// odbačen ili čeka iduće očitanje; uz grešku se to ne zna, pa ih nema.
+func (u *Uvoznik) upisiNovo(ctx context.Context, st *models.Station, svi []izRedak, od, do time.Time, s *StanjeLetve) map[int64]bool {
 	postojeca, err := u.Spremiste.Postojeca(ctx, st.ID.String(), od.Add(-time.Minute), do.Add(time.Minute))
 	if err != nil {
 		s.Greska = err.Error()
-		return
+		return nil
 	}
-	var nova []models.Reading
-	nova, s.Odbaceno = novaOcitanja(st, svi, postojeca, time.Now())
-	if nova, err = u.bezSkokova(ctx, st, nova, time.Now(), s); err != nil {
+	stigla, odbaceno := novaOcitanja(st, svi, postojeca, time.Now())
+	s.Odbaceno = odbaceno
+	nova, err := u.bezSkokova(ctx, st, stigla, time.Now(), s)
+	if err != nil {
 		s.Greska = err.Error()
 		u.Zapisnik("javni vodostaji: %s: skokovi: %v", st.Name, err)
-		return
+		return nil
 	}
+	nijePrimljeno := trenuciBez(stigla, nova)
 	if len(nova) == 0 {
-		return
+		return nijePrimljeno
 	}
 	n, err := u.Spremiste.Upisi(ctx, nova)
 	if err != nil {
 		s.Greska = err.Error()
 		u.Zapisnik("javni vodostaji: %s: upis: %v", st.Name, err)
-		return
+		return nijePrimljeno
 	}
 	s.Novih = n
 	s.UkupnoNovo += n
+	return nijePrimljeno
+}
+
+// trenuciBez su trenuci (UTC, unix) očitanja kojih nema među primljenima.
+func trenuciBez(stigla, primljena []models.Reading) map[int64]bool {
+	out := make(map[int64]bool, len(stigla))
+	for _, rd := range stigla {
+		out[rd.MeasuredAt.Unix()] = true
+	}
+	for _, rd := range primljena {
+		delete(out, rd.MeasuredAt.Unix())
+	}
+	return out
 }
 
 // izRedak je redak s izvora uz naziv izvora s kojeg je stigao

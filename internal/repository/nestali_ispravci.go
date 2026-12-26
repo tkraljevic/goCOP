@@ -18,8 +18,8 @@ import (
 type NestaoIspravak struct {
 	Ispravak ledger.Version
 	// Vidljiva je verzija koju program sada pokazuje. Sadržaj joj je
-	// onakav kakav je na površini: list vodočuvara složen iz povijesti,
-	// račun i dužnost bez promjene koja čeka potvrdu.
+	// onakav kakav je na površini: list vodočuvara i list dnevnika
+	// složeni iz povijesti, račun i dužnost bez promjene koja čeka potvrdu.
 	Vidljiva ledger.Version
 }
 
@@ -118,6 +118,8 @@ func vidljivaUz(ctx context.Context, db *sql.DB, rec *ledger.Recorder, v ledger.
 	switch v.Entity {
 	case EntityVodocuvarski:
 		return listUz(ctx, db, *top, v)
+	case EntityJournalSheets:
+		return listDnevnikaUz(ctx, rec, *top, v)
 	case EntityUsers:
 		u, err := getUserTx(ctx, db, v.EntityID)
 		return sPovrsine(*top, versionOfUser(u), err)
@@ -127,6 +129,20 @@ func vidljivaUz(ctx context.Context, db *sql.DB, rec *ledger.Recorder, v ledger.
 	}
 	vidljiva, _, err = verzijaZaPovrsinu(ctx, rec, *top)
 	return vidljiva, vidljiva.VersionID == v.VersionID, err
+}
+
+// listDnevnikaUz slaže list dnevnika kakav program pokazuje (sloziListDnevnika):
+// potvrda iz ispravka v vrijedi i kad je zadnja verzija nema
+func listDnevnikaUz(ctx context.Context, rec *ledger.Recorder, top, v ledger.Version) (ledger.Version, bool, error) {
+	vidljiva, _, err := verzijaZaPovrsinu(ctx, rec, top)
+	if err != nil || vidljiva.Archived {
+		return vidljiva, vidljiva.VersionID == v.VersionID, err
+	}
+	povijest, err := rec.History(ctx, v.Entity, v.EntityID)
+	if verzije := listoviVerzija(sIstomOznakom(povijest)); err == nil && len(verzije) > 0 {
+		return sPovrsine(vidljiva, sloziListDnevnika(verzije), nil)
+	}
+	return vidljiva, false, err
 }
 
 // listUz slaže list vodočuvara kakav vrijedi; vrijedi je true kad ispravak
@@ -151,7 +167,7 @@ func listUz(ctx context.Context, db *sql.DB, top, v ledger.Version) (ledger.Vers
 
 // sPovrsine je verzija top sa sadržajem zapisa kakav je na površini; bez
 // retka na površini zapis je obrisan
-func sPovrsine[T models.VodocuvarskiList | userVersion | models.Duty](top ledger.Version, zapis T, err error) (ledger.Version, bool, error) {
+func sPovrsine[T models.VodocuvarskiList | models.JournalSheet | userVersion | models.Duty](top ledger.Version, zapis T, err error) (ledger.Version, bool, error) {
 	top.Archived = errors.Is(err, sql.ErrNoRows)
 	if err != nil {
 		if top.Archived {

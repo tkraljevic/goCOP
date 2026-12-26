@@ -296,16 +296,17 @@ func TestTragIspravkaPrekoStarijegRacunala(t *testing.T) {
 	}
 	laptop.posalji(t, stari, "")
 	// stariji program novih stupaca nema: na površini ostaje samo opis
-	if _, err := stari.db.Exec(`UPDATE odbacena_ocitanja SET vrijednost = NULL, ispravak = '', ocitanje = ''`); err != nil {
+	if _, err := stari.db.Exec(`UPDATE odbacena_ocitanja SET vrijednost = NULL, ispravak = '', ocitanje = '', sirovo_cm = NULL`); err != nil {
 		t.Fatal(err)
 	}
 	stari.posalji(t, treci, "")
 	var vrijednost float64
+	var sirovo int
 	var ispravak, ocitanje string
-	if err := treci.db.QueryRow(`SELECT vrijednost, ispravak, ocitanje FROM odbacena_ocitanja WHERE polje = ?`,
-		models.PoljeIspravakVodostaja).Scan(&vrijednost, &ispravak, &ocitanje); err != nil ||
-		vrijednost != 812 || ispravak != "p-posrednik" || ocitanje != krivo.ID.String() {
-		t.Errorf("trag preko starijeg računala: %v %q %q %v", vrijednost, ispravak, ocitanje, err)
+	if err := treci.db.QueryRow(`SELECT vrijednost, ispravak, ocitanje, sirovo_cm FROM odbacena_ocitanja WHERE polje = ?`,
+		models.PoljeIspravakVodostaja).Scan(&vrijednost, &ispravak, &ocitanje, &sirovo); err != nil ||
+		vrijednost != 812 || ispravak != "p-posrednik" || ocitanje != krivo.ID.String() || sirovo != 812 {
+		t.Errorf("trag preko starijeg računala: %v %q %q %d %v", vrijednost, ispravak, ocitanje, sirovo, err)
 	}
 }
 

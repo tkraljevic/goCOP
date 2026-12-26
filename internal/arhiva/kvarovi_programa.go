@@ -26,6 +26,8 @@ import (
 const (
 	RazlogOznaka   = "oznaka"   // ručna oznaka kvara mjernog uređaja
 	RazlogSusjed   = "susjed"   // kvar koji je potvrdila susjedna letva
+	RazlogSkok     = "skok"     // vrijednost koju ni prognoza ne uzima: lažan skok, iznad gornje granice ili poslije ispada
+	RazlogObrisano = "obrisano" // očitanje uređaja je obrisano, ispražnjeno ili nepouzdano
 	RazlogBiljeska = "biljeska" // ručno očitanje čiji vodostaj ne smije u račun
 )
 
@@ -39,7 +41,9 @@ type KvarPrograma struct {
 	Od                     time.Time
 	Do                     *time.Time // nil: bez kraja (oznaka koja traje)
 	// Najmanje i Najvise su raspon vrijednosti koje se odvajaju; nil: sve.
-	// Imaju ga samo retci preneseni na ostale dojave letve (PreneseniRetci).
+	// Imaju ga retci preneseni na ostale dojave letve (PreneseniRetci),
+	// retci obrisanih očitanja (DijeloviNiza) i skokovi u nizovima koji drže
+	// i službene vrijednosti (Sluzbeni).
 	Najmanje, Najvise *float64
 	Napomena, Razlog  string
 }
@@ -166,6 +170,12 @@ func BrojUPopisu(v *float64) string {
 		return ""
 	}
 	return strconv.FormatFloat(*v, 'f', -1, 64)
+}
+
+// KakoUStablu je vrijednost kakva se poslije upisa pročita iz stabla.
+func KakoUStablu(v float64) float64 {
+	z, _ := strconv.ParseFloat(brojUCSV(v), 64) // napisan broj uvijek se pročita
+	return z
 }
 
 // cistaNapomena je napomena bez znakova koji u ručnom popisu smetaju

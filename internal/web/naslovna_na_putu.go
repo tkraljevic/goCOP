@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -17,14 +18,12 @@ import (
 // na Naslovnoj; mjeri se od upisa slanja
 const NaPutuDuljeOd = 24 * time.Hour
 
-// posiljke čita robu na putu po filtru; nil bez izvora ili uz grešku, jer
-// bez knjige puta redak samo izostaje
-func (h *DashboardHandler) posiljke(ctx context.Context, f repository.FiltarPosiljki) []models.Posiljka {
+// posiljke čita robu na putu po filtru; nil bez izvora, a greška kad čitanje ne uspije
+func (h *DashboardHandler) posiljke(ctx context.Context, f repository.FiltarPosiljki) ([]models.Posiljka, error) {
 	if h.izvori.Posiljke == nil {
-		return nil
+		return nil, nil
 	}
-	p, _ := h.izvori.Posiljke(ctx, f) // bez knjige puta redak izostaje
-	return p
+	return h.izvori.Posiljke(ctx, f)
 }
 
 // brojPosiljaka: „3 pošiljke”
@@ -33,37 +32,47 @@ func brojPosiljaka(n int) string {
 }
 
 // stizeSkladistima: skladište kojem nešto stiže dobije redak „Stiže”
-func (h *DashboardHandler) stizeSkladistima(ctx context.Context, skladista []models.Skladiste) []RedakKartice {
+func (h *DashboardHandler) stizeSkladistima(ctx context.Context, skladista []models.Skladiste) ([]RedakKartice, error) {
 	var out []RedakKartice
+	var err error
 	for _, s := range skladista {
-		if n := len(h.posiljke(ctx, repository.FiltarPosiljki{PremaSkladisteID: s.ID})); n > 0 {
+		p, e := h.posiljke(ctx, repository.FiltarPosiljki{PremaSkladisteID: s.ID})
+		if e != nil {
+			err = errors.Join(err, e)
+			continue
+		}
+		if n := len(p); n > 0 {
 			out = append(out, RedakKartice{Ikona: "package", Glavno: "Stiže: " + brojPosiljaka(n), Sporedno: s.Naziv + " · zaprimi kad roba stigne",
 				URL: "/sredstva/skladista/" + s.ID})
 		}
 	}
-	return out
+	return out, err
 }
 
 // stizeNaTeren: redak „Stiže na teren” za branjeno područje
-func (h *DashboardHandler) stizeNaTeren(ctx context.Context, sektor string, area int) []RedakKartice {
-	n := len(h.posiljke(ctx, repository.FiltarPosiljki{PremaAreaID: area}))
-	if n == 0 {
-		return nil
+func (h *DashboardHandler) stizeNaTeren(ctx context.Context, sektor string, area int) ([]RedakKartice, error) {
+	p, err := h.posiljke(ctx, repository.FiltarPosiljki{PremaAreaID: area})
+	if err != nil || len(p) == 0 {
+		return nil, err
 	}
-	return []RedakKartice{{Ikona: "package", Glavno: "Stiže na teren: " + brojPosiljaka(n), Sporedno: "zaprimi kad roba stigne",
-		URL: "/sredstva/na-terenu?sektor=" + sektor}}
+	return []RedakKartice{{Ikona: "package", Glavno: "Stiže na teren: " + brojPosiljaka(len(p)), Sporedno: "zaprimi kad roba stigne",
+		URL: "/sredstva/na-terenu?sektor=" + sektor}}, nil
 }
 
 // dugoNaPutu: pošiljke sektora koje su na putu dulje od dana, svaka u svom
 // retku, s poveznicom na zaprimanje koje dežurni smije upisati umjesto
 // odredišta
-func (h *DashboardHandler) dugoNaPutu(ctx context.Context, sektor string, sad time.Time) []RedakKartice {
+func (h *DashboardHandler) dugoNaPutu(ctx context.Context, sektor string, sad time.Time) ([]RedakKartice, error) {
 	if sektor == "" {
-		return nil
+		return nil, nil
+	}
+	posiljke, err := h.posiljke(ctx, repository.FiltarPosiljki{Sektor: sektor})
+	if err != nil {
+		return nil, err
 	}
 	vrste := h.vrsteSredstava(ctx)
 	var out []RedakKartice
-	for _, p := range h.posiljke(ctx, repository.FiltarPosiljki{Sektor: sektor}) {
+	for _, p := range posiljke {
 		if sad.Sub(p.Slanje.CreatedAt) < NaPutuDuljeOd {
 			continue
 		}
@@ -71,5 +80,5 @@ func (h *DashboardHandler) dugoNaPutu(ctx context.Context, sektor string, sad ti
 		out = append(out, RedakKartice{Ikona: "package", Glavno: "Na putu dulje od 24 h: " + kolicinaSredstva(p.NaPutu(), vrste[p.Slanje.VrstaID], p.Slanje.VrstaID),
 			Sporedno: pp.Odakle() + " → " + pp.Kamo() + " · poslano " + danNaslovne(p.Slanje.Datum, sad), URL: "/sredstva/na-putu/" + p.Slanje.VezaID})
 	}
-	return out
+	return out, nil
 }

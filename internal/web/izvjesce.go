@@ -6,8 +6,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"gocop/internal/docx"
 	"gocop/internal/models"
+	"gocop/internal/plato"
+	"gocop/internal/service"
 )
 
 // Izvješće o letvi: sve što program o njoj zna i sve što je iz njezina niza
@@ -58,6 +62,51 @@ type IzvjesceLetve struct {
 	Ocitanja      []models.Reading
 	OcitanjaOpis  string // koje je razdoblje odabrano, npr. „zadnjih 30 dana"
 	OcitanjaFazne []models.PragObrane
+	// KvarOcitanja je slučaj kvara mjernog uređaja očitanja, kao na stranici
+	// letve (kvarNaStranici); prazno bez kvara
+	KvarOcitanja map[uuid.UUID]service.StanjeOcitanja
+	// TraziKvar: program sam traži kvar mjernog uređaja ove letve (nije
+	// izuzeta, a računalo ima prepoznavanje kvara)
+	TraziKvar bool
+}
+
+// stadijOcitanja je stupac „Stadij obrane”: naziv stadija, u B i C s
+// dodatkom („Redovna obrana · nije potvrđeno”); prazno ispod praga i za
+// vrijednost uređaja pod ručnom oznakom kvara.
+func (iz IzvjesceLetve) stadijOcitanja(o models.Reading) string {
+	if !o.Phase.InForce() {
+		return ""
+	}
+	if k, ima := iz.KvarOcitanja[o.ID]; ima && k.Dodatak() != "" {
+		return o.Phase.Label() + " · " + k.Dodatak()
+	}
+	return o.Phase.Label()
+}
+
+// napomenaOcitanja je stupac „Napomena”: napomena očitanja, a uz vrijednost
+// uređaja pod ručnom oznakom kvara i „mjerni uređaj je u kvaru”.
+func (iz IzvjesceLetve) napomenaOcitanja(o models.Reading) string {
+	k, ima := iz.KvarOcitanja[o.ID]
+	if !ima || k.Slucaj != service.KvarOznacen {
+		return o.Note
+	}
+	if n := strings.TrimSpace(o.Note); n != "" {
+		return k.Razlog + " · " + n
+	}
+	return k.Razlog
+}
+
+// napomenaExcela je stupac „Napomena” u Excelu: kao napomenaOcitanja, a uz
+// vrijednost uređaja koja nije potvrđena (B) ili provjerena (C) i kratki
+// razlog. U C samo uz stadij, jer „nije provjereno” govori o njemu; u B
+// uvijek, jer uređaj koji stoji prenisko može skrivati visoku vodu.
+func (iz IzvjesceLetve) napomenaExcela(o models.Reading) string {
+	k := iz.KvarOcitanja[o.ID]
+	switch {
+	case k.Slucaj == service.KvarNepotvrden, k.Slucaj == service.KvarNeprovjeren && o.Phase.InForce():
+		return strings.TrimSuffix(k.Razlog+" · "+strings.TrimSpace(o.Note), " · ")
+	}
+	return iz.napomenaOcitanja(o)
 }
 
 const (
@@ -70,6 +119,31 @@ const (
 // ima 693 vala; svi bi dali tablicu od dvadesetak stranica koju nitko ne čita,
 // a zbroj iznad nje ionako govori o svima.
 const valovaUIzvjescu = 25
+
+// napomenaStarihKvara je rečenica ispod tablice očitanja kad u njoj ima
+// očitanja starijih od plato.NajdaljeUnatrag: za njih program kvar
+// mjernog uređaja sam ne traži, a ručna oznaka vrijedi. Prazno inače, i
+// kad program kvar ove letve ne traži ni za novija očitanja.
+func (iz IzvjesceLetve) napomenaStarihKvara() string {
+	if !iz.TraziKvar {
+		return ""
+	}
+	granica := iz.Kad.Add(-plato.NajdaljeUnatrag)
+	for _, o := range iz.Ocitanja {
+		if o.MeasuredAt.Before(granica) {
+			return fmt.Sprintf("Za očitanja starija od %d dana program ne traži sam kvar mjernog uređaja. "+
+				"Ručna oznaka kvara vrijedi i za njih.", int(plato.NajdaljeUnatrag.Hours()/24))
+		}
+	}
+	return ""
+}
+
+// napomenaAkoIma dodaje napomenu s u dokument; prazno ništa.
+func napomenaAkoIma(d *docx.Dokument, s string) {
+	if s != "" {
+		d.Napomena(s)
+	}
+}
 
 // Sastavi gradi dokument.
 func (iz IzvjesceLetve) Sastavi() *docx.Dokument {
@@ -364,9 +438,9 @@ func (iz IzvjesceLetve) niz(d *docx.Dokument) {
 			models.NazivVelicine(s.Velicina),
 			datumHR(s.Od) + " – " + datumHR(s.Do),
 			brojHR(s.Zapisa),
-			brojHRf(s.Srednjak, 1),
-			brojHRf(s.Min, 1) + " (" + datumHR(s.MinNa) + ")",
-			brojHRf(s.Max, 1) + " (" + datumHR(s.MaxNa) + ")",
+			vrijednostSazetka(s, s.Srednjak),
+			vrijednostSazetka(s, s.Min) + " (" + datumHR(s.MinNa) + ")",
+			vrijednostSazetka(s, s.Max) + " (" + datumHR(s.MaxNa) + ")",
 		})
 	}
 	d.Tablica([]string{"Veličina", "Razdoblje", "Zapisa", "Srednjak", "Najmanje", "Najviše"}, redci)
@@ -482,39 +556,6 @@ func najvisiValovi(valovi []models.Val, koliko int) []models.Val {
 	return po
 }
 
-func (iz IzvjesceLetve) koritoOpis(d *docx.Dokument) {
-	c := iz.Crtez
-	if c == nil {
-		return
-	}
-	d.Poglavlje("Korito")
-	if iz.Profil != nil && iz.Profil.Spojen() {
-		var dijelovi []string
-		for _, s := range iz.Profil.Sastav {
-			dijelovi = append(dijelovi, fmt.Sprintf("%s (%s–%s m)",
-				datumHR(s.Datum), brojHRf(s.OdM, 0), brojHRf(s.DoM, 0)))
-		}
-		d.Par("Presjek spojen iz snimaka", strings.Join(dijelovi, ", "))
-	} else {
-		d.Par("Presjek snimljen", c.Datum)
-	}
-	d.Par("Voda ucrtana po", fmt.Sprintf("%s cm, kota %s m", brojHR(c.VodostajCm), brojHRf(c.KotaVode, 2)))
-	d.Par("Dubina nad dnom", brojHRf(c.DubinaM, 2)+" m")
-	if c.SirinaVodeM > 0 {
-		d.Par("Širina vode", brojHRf(c.SirinaVodeM, 0)+" m")
-	}
-	d.Par("Dno korita", fmt.Sprintf("%s cm na letvi, kota %s m", brojHR(c.DnoCm), brojHRf(c.Dno, 2)))
-	d.Par("Obale snimka", fmt.Sprintf("lijeva %s cm, desna %s cm", brojHR(c.LijevaCm), brojHR(c.DesnaCm)))
-	if c.Sustav != "" {
-		d.Napomena(fmt.Sprintf("Kote su preračunate u %s; profil je snimljen u sustavu %s. "+
-			"Razlika se računa iz kota nule same letve.", c.Sustav, iz.Station.ZeroDatumSystem))
-	}
-	if c.OdrezanSnimak {
-		d.Napomena(fmt.Sprintf("Snimak seže do %s cm, a voda je iznad toga — koliko korita "+
-			"ostaje iznad te razine iz njega se ne vidi.", brojHR(c.NizaObalaCm)))
-	}
-}
-
 func (iz IzvjesceLetve) krivuljeProtoka(d *docx.Dokument) {
 	if len(iz.Krivulje) == 0 {
 		return
@@ -589,7 +630,7 @@ func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
 	imaStupanj, imaNapomenu, imaTemp, imaIzmjeren := false, false, false, false
 	for _, o := range iz.Ocitanja {
 		imaStupanj = imaStupanj || o.Phase.InForce()
-		imaNapomenu = imaNapomenu || strings.TrimSpace(o.Note) != ""
+		imaNapomenu = imaNapomenu || strings.TrimSpace(iz.napomenaOcitanja(o)) != ""
 		imaTemp, imaIzmjeren = imaTemp || o.TempC != nil, imaIzmjeren || o.FlowM3s != nil
 	}
 	if imaTemp {
@@ -652,11 +693,7 @@ func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
 			red = append(red, q)
 		}
 		if imaStupanj {
-			stupanj := ""
-			if o.Phase.InForce() {
-				stupanj = o.Phase.Label()
-			}
-			red = append(red, stupanj)
+			red = append(red, iz.stadijOcitanja(o))
 		}
 		odakle := o.OriginLabel()
 		if odakle == "" {
@@ -664,11 +701,12 @@ func (iz IzvjesceLetve) ocitanjaPoglavlje(d *docx.Dokument) {
 		}
 		red = append(red, o.Observer, odakle)
 		if imaNapomenu {
-			red = append(red, o.Note)
+			red = append(red, iz.napomenaOcitanja(o))
 		}
 		redci = append(redci, red)
 	}
 	d.Tablica(glave, redci)
+	napomenaAkoIma(d, iz.napomenaStarihKvara())
 
 	d.Napomena("Očitanja su ono što je upisano na ovoj letvi i po čemu se vodi obrana. " +
 		"Kota vode i protok nisu mjereni nego preračunati — kota iz kote nule vodomjera, " +
@@ -717,26 +755,52 @@ func (iz IzvjesceLetve) ogradeUzNizove(d *docx.Dokument) {
 	d.Tablica([]string{"Veličina", "Izvor", "Razdoblje", "Što treba znati"}, redci)
 }
 
+func vrstaProtokaOcitanja(o models.Reading) string {
+	switch {
+	case o.FlowM3s == nil:
+		return ""
+	case models.ProtokIzNaseKrivulje(o.FlowMethod, o.FlowNote):
+		return "nasa"
+	case o.FlowMethod == models.FlowMethodKrivulja:
+		return "krivulja"
+	case o.FlowMethod == models.FlowMethodProcjena:
+		return "procjena"
+	default:
+		return "izmjeren"
+	}
+}
+
+var naslovJedneVrsteProtoka = map[string]string{
+	"izmjeren": "Izmjereni protok",
+	"krivulja": "Protok službe (iz krivulje)",
+	"nasa":     "Protok iz krivulje goCOP-a",
+	"procjena": "Procijenjeni protok",
+}
+
+func naslovViseVrstaProtoka(vrste map[string]bool) string {
+	if len(vrste) == 0 {
+		return "Izmjereni protok"
+	}
+	if len(vrste) == 2 && vrste["izmjeren"] && vrste["krivulja"] {
+		return "Izmjereni ili preuzeti protok"
+	}
+	return "Protok"
+}
+
 // naslovProtoka je naslov stupca protoka s očitanja. „Izmjereni” samo kad
-// nijedan nije iz krivulje: protok koji je služba izračunala iz vodostaja
-// (Mađarska, ARSO) nosi onoliko obavijesti koliko i vodostaj, pa se ne smije
-// predstaviti kao hidrometrijsko mjerenje.
+// nijedan nije iz krivulje ni procjena: protok iz krivulje nosi onoliko
+// obavijesti koliko i vodostaj, pa se ne smije predstaviti kao mjerenje.
 func naslovProtoka(ocitanja []models.Reading) string {
-	izmjeren, krivulja := false, false
+	vrste := map[string]bool{}
 	for _, o := range ocitanja {
-		switch {
-		case o.FlowM3s == nil:
-		case o.FlowMethod == models.FlowMethodKrivulja:
-			krivulja = true
-		default:
-			izmjeren = true
+		if v := vrstaProtokaOcitanja(o); v != "" {
+			vrste[v] = true
 		}
 	}
-	switch {
-	case izmjeren && krivulja:
-		return "Izmjereni ili preuzeti protok"
-	case krivulja:
-		return "Protok službe (iz krivulje)"
+	if len(vrste) == 1 {
+		for v := range vrste {
+			return naslovJedneVrsteProtoka[v]
+		}
 	}
-	return "Izmjereni protok"
+	return naslovViseVrstaProtoka(vrste)
 }

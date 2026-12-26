@@ -42,8 +42,8 @@ func NewAktiRepository(db *sql.DB, rec *ledger.Recorder) *AktiRepository {
 const aktUpsert = `INSERT INTO akti (id, sektor, area_id, broj, godina, radnja, stupanj, station_id, station_name, watercourse,
 	vodostaj_cm, vodostaj_kad, tendencija, prognoza, uvod, zavrsno, poveznice, prekida_akt_id, izvan_snage, rucno, storno, dionice, vrijedi, napomena, potpisnik, primatelji,
 	status, izradio_id, izradio, izradeno_at, ovjerio_id, ovjerio, ovjereno_at, ovjera_kod, u_zamjeni, potpis, kljuc_cvora, cvor, created_at, updated_at,
-	potvrde, upozorenja_primatelja, zamjene_skena, led)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	potvrde, upozorenja_primatelja, zamjene_skena, led, vodostaj_napomena)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO UPDATE SET sektor = excluded.sektor, area_id = excluded.area_id, broj = excluded.broj, godina = excluded.godina,
 		radnja = excluded.radnja, stupanj = excluded.stupanj, station_id = excluded.station_id, station_name = excluded.station_name,
 		watercourse = excluded.watercourse, vodostaj_cm = excluded.vodostaj_cm, vodostaj_kad = excluded.vodostaj_kad,
@@ -52,12 +52,13 @@ const aktUpsert = `INSERT INTO akti (id, sektor, area_id, broj, godina, radnja, 
 		izradio_id = excluded.izradio_id, izradio = excluded.izradio, izradeno_at = excluded.izradeno_at,
 		ovjerio_id = excluded.ovjerio_id, ovjerio = excluded.ovjerio, ovjereno_at = excluded.ovjereno_at,
 		ovjera_kod = excluded.ovjera_kod, u_zamjeni = excluded.u_zamjeni, potpis = excluded.potpis, kljuc_cvora = excluded.kljuc_cvora, cvor = excluded.cvor, created_at = excluded.created_at, updated_at = excluded.updated_at,
-		potvrde = excluded.potvrde, upozorenja_primatelja = excluded.upozorenja_primatelja, zamjene_skena = excluded.zamjene_skena, led = excluded.led`
+		potvrde = excluded.potvrde, upozorenja_primatelja = excluded.upozorenja_primatelja, zamjene_skena = excluded.zamjene_skena, led = excluded.led,
+		vodostaj_napomena = excluded.vodostaj_napomena`
 
 const aktColumns = `id, sektor, area_id, broj, godina, radnja, stupanj, station_id, station_name, watercourse,
 	vodostaj_cm, vodostaj_kad, tendencija, prognoza, uvod, zavrsno, poveznice, prekida_akt_id, izvan_snage, rucno, storno, dionice, vrijedi, napomena, potpisnik, primatelji,
 	status, izradio_id, izradio, izradeno_at, ovjerio_id, ovjerio, ovjereno_at, ovjera_kod, u_zamjeni, potpis, kljuc_cvora, cvor, created_at, updated_at,
-	potvrde, upozorenja_primatelja, zamjene_skena, led`
+	potvrde, upozorenja_primatelja, zamjene_skena, led, vodostaj_napomena`
 
 func aktArgs(a *models.Akt) []any {
 	dionice, _ := json.Marshal(a.Dionice)
@@ -81,7 +82,7 @@ func aktArgs(a *models.Akt) []any {
 	return []any{a.ID, a.Sektor, a.AreaID, a.Broj, a.Godina, a.Radnja, string(a.Stupanj), a.StationID, a.StationName, a.Watercourse,
 		a.VodostajCm, vodostajKad, a.Tendencija, a.Prognoza, a.Uvod, a.Zavrsno, a.Poveznice, a.PrekidaAktID, a.IzvanSnage, rucno, storno, string(dionice), a.Vrijedi.UTC(), a.Napomena, a.Potpisnik, string(primatelji),
 		a.Status, a.IzradioID, a.Izradio, a.IzradenoAt.UTC(), a.OvjerioID, a.Ovjerio, ovjerenoAt, a.OvjeraKod, boolInt(a.UZamjeni), a.Potpis, a.KljucCvora, a.Cvor, a.CreatedAt.UTC(), a.UpdatedAt.UTC(),
-		jsonIliPrazno(a.Potvrde), jsonIliPrazno(a.UpozorenjaPrimatelja), jsonIliPrazno(a.ZamjeneSkena), boolInt(a.Led)}
+		jsonIliPrazno(a.Potvrde), jsonIliPrazno(a.UpozorenjaPrimatelja), jsonIliPrazno(a.ZamjeneSkena), boolInt(a.Led), a.VodostajNapomena}
 }
 
 // jsonIliPrazno je vrijednost kao JSON za stupac teksta; prazno kad je nema
@@ -110,7 +111,7 @@ func scanAkt(sc interface{ Scan(...any) error }) (models.Akt, error) {
 	err := sc.Scan(&a.ID, &a.Sektor, &a.AreaID, &a.Broj, &a.Godina, &a.Radnja, &stupanj, &a.StationID, &a.StationName, &a.Watercourse,
 		&vodostaj, &vodostajKad, &a.Tendencija, &a.Prognoza, &a.Uvod, &a.Zavrsno, &a.Poveznice, &a.PrekidaAktID, &a.IzvanSnage, &rucno, &storno, &dionice, &a.Vrijedi, &a.Napomena, &a.Potpisnik, &primatelji,
 		&a.Status, &a.IzradioID, &a.Izradio, &a.IzradenoAt, &a.OvjerioID, &a.Ovjerio, &ovjerenoAt, &a.OvjeraKod, &uZamjeni, &a.Potpis, &a.KljucCvora, &a.Cvor, &a.CreatedAt, &a.UpdatedAt,
-		&potvrde, &upozorenja, &zamjene, &led)
+		&potvrde, &upozorenja, &zamjene, &led, &a.VodostajNapomena)
 	if err != nil {
 		return a, err
 	}
@@ -482,11 +483,11 @@ func (r *AktiRepository) ListAkti(ctx context.Context, f FiltarAkata) ([]models.
 		where, args = append(where, "godina = ?"), append(args, f.Godina)
 	}
 	if t := strings.TrimSpace(f.Trazi); t != "" {
-		like := "%" + t + "%"
+		like := uzorakPretrage(t)
 		// kod ovjere nalazi akt i po drugoj ovjeri, koja je samo u knjizi
 		// verzija (drugeOvjereAkata)
-		where = append(where, "(station_name LIKE ? OR dionice LIKE ? OR napomena LIKE ? OR ovjerio LIKE ? OR izradio LIKE ? OR ovjera_kod LIKE ?"+
-			" OR id IN (SELECT entity_id FROM record_versions WHERE entity = '"+EntityAkti+"' AND json_extract(payload, '$.ovjera_kod') LIKE ? AND "+ledger.UvjetVremena("created_at")+"))")
+		where = append(where, "(mala_slova(station_name) LIKE ? OR mala_slova(dionice) LIKE ? OR mala_slova(napomena) LIKE ? OR mala_slova(ovjerio) LIKE ? OR mala_slova(izradio) LIKE ? OR mala_slova(ovjera_kod) LIKE ?"+
+			" OR id IN (SELECT entity_id FROM record_versions WHERE entity = '"+EntityAkti+"' AND mala_slova(json_extract(payload, '$.ovjera_kod')) LIKE ? AND "+ledger.UvjetVremena("created_at")+"))")
 		args = append(args, like, like, like, like, like, like, like)
 	}
 	q := `SELECT ` + aktColumns + ` FROM akti WHERE ` + strings.Join(where, " AND ") + ` ORDER BY vrijedi DESC, created_at DESC`
@@ -675,7 +676,8 @@ func sprancaArgs(sp *models.Spranca) []any {
 	return []any{sp.Sektor, string(b), sp.UpdatedAt.UTC()}
 }
 
-// GetSpranca čita šprancu sektora; zadana kad je nitko nije uredio
+// GetSpranca čita šprancu sektora; zadana kad je nitko nije uredio.
+// Pri grešci čitanja ili zapisa vraća praznu strukturu i grešku.
 func (r *AktiRepository) GetSpranca(ctx context.Context, sektor string) (models.Spranca, error) {
 	var podaci string
 	err := r.db.QueryRowContext(ctx, `SELECT podaci FROM akti_sprance WHERE sektor = ?`, sektor).Scan(&podaci)
@@ -683,11 +685,11 @@ func (r *AktiRepository) GetSpranca(ctx context.Context, sektor string) (models.
 		return models.ZadanaSpranca(sektor), nil
 	}
 	if err != nil {
-		return models.ZadanaSpranca(sektor), err
+		return models.Spranca{}, err
 	}
 	sp := models.ZadanaSpranca(sektor)
 	if err := json.Unmarshal([]byte(podaci), &sp); err != nil {
-		return models.ZadanaSpranca(sektor), err
+		return models.Spranca{}, err
 	}
 	return sp, nil
 }

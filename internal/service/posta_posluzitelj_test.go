@@ -115,6 +115,68 @@ func TestLozinkaPosteIdeSamoSvomPosluzitelju(t *testing.T) {
 	}
 }
 
+// Kad se postavke e-pošte u bazi ne daju pročitati, spremljena lozinka se ne
+// briše ni kad u datoteci postavki piše drugi poslužitelj; briše se tek kad
+// su postavke uredno pročitane i poslužitelj je stvarno promijenjen.
+func TestLozinkaPosteOstajeKadSePostavkeNeCitaju(t *testing.T) {
+	ctx := context.Background()
+	o := novaOkolinaOvlasti(t)
+	const lozinka = "Probna-Lozinka-322"
+	srv, err := posta.PokreniProbniEWS(`voda.int\milan`, lozinka)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Zatvori()
+	pp := srv.Postavke()
+	pp.Domena = "voda.int"
+	drugi := pp
+	drugi.Posluzitelj = "https://stari.primjer.test/EWS/Exchange.asmx"
+	o.akti.SetPosta(drugi)
+	if err := o.akti.SpremiPostu(ctx, o.admin, pp); err != nil {
+		t.Fatal(err)
+	}
+	milan := o.osoba(t, "milan", service.AddDutyRequest{Role: models.RoleWaterGuard, AreaID: podrucjeP(5)})
+	if _, err := o.akti.SpremiRacunPoste(ctx, milan, "milan@voda.hr", lozinka); err != nil {
+		t.Fatal(err)
+	}
+
+	// greška čitanja tablice postavki ne smije obrisati spremljenu lozinku
+	if _, err := o.db.Exec(`ALTER TABLE postavke RENAME TO postavke_sakriveno`); err != nil {
+		t.Fatal(err)
+	}
+	_, l, err := o.akti.RacunPosteOtkljucan(ctx, milan)
+	if err == nil || errors.Is(err, service.ErrNemaLozinkePoste) || l != "" {
+		t.Errorf("uz grešku čitanja postavki očekivana je greška čitanja bez otključavanja, dobiveno: err=%v, otkljucano=%v", err, l != "")
+	}
+	if _, err := o.db.Exec(`ALTER TABLE postavke_sakriveno RENAME TO postavke`); err != nil {
+		t.Fatal(err)
+	}
+	if n := o.sanducicOsobe(t, milan.ID); n != 1 {
+		t.Fatalf("lozinka je obrisana kad se postavke nisu dale pročitati (%d)", n)
+	}
+	if _, l, err := o.akti.RacunPosteOtkljucan(ctx, milan); err != nil || l != lozinka {
+		t.Fatalf("nakon oporavka čitanja lozinka mora vrijediti: err=%v, podudara=%v", err, l == lozinka)
+	}
+
+	// neispravan zapis postavki u bazi također ne briše spremljenu lozinku
+	var stariZapis string
+	if err := o.db.QueryRow(`SELECT vrijednost FROM postavke WHERE id = ?`, repository.PostavkaPosta).Scan(&stariZapis); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.db.Exec(`UPDATE postavke SET vrijednost = '{neispravno' WHERE id = ?`, repository.PostavkaPosta); err != nil {
+		t.Fatal(err)
+	}
+	if _, l, err := o.akti.RacunPosteOtkljucan(ctx, milan); err == nil || errors.Is(err, service.ErrNemaLozinkePoste) || l != "" {
+		t.Errorf("uz oštećen zapis postavki očekivana je greška bez otključavanja: err=%v, otkljucano=%v", err, l != "")
+	}
+	if _, err := o.db.Exec(`UPDATE postavke SET vrijednost = ? WHERE id = ?`, stariZapis, repository.PostavkaPosta); err != nil {
+		t.Fatal(err)
+	}
+	if n := o.sanducicOsobe(t, milan.ID); n != 1 {
+		t.Fatalf("lozinka je obrisana uz oštećen zapis postavki (%d)", n)
+	}
+}
+
 // Lozinka računa za slanje PIN-a ide samo poslužitelju za koji je račun
 // upisan; za drugi poslužitelj račun se briše, a PIN ne odlazi. Račun
 // upisan prije otiska poslužitelja veže se uz poslužitelj samo pri

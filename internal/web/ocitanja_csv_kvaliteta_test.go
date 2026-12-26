@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,13 +29,13 @@ func TestIzvozOcitanjaPiseKvalitetu(t *testing.T) {
 	if len(redci) != 2 {
 		t.Fatalf("redaka %d", len(redci))
 	}
-	if !strings.HasSuffix(strings.Join(redci[0], ";"), "kakvoca;vrsta_biljeske;kvar_uredjaja;sirovo_cm") {
+	if !strings.Contains(strings.Join(redci[0], ";"), "kakvoca;vrsta_biljeske;kvar_uredjaja;sirovo_cm") {
 		t.Errorf("zaglavlje nema nove stupce: %q", redci[0])
 	}
 	red := redci[1]
-	zadnji := red[len(red)-4:]
-	if strings.Join(zadnji, "|") != "sumnjivo|nepouzdano očitanje||355" {
-		t.Errorf("zadnji stupci: %q", zadnji)
+	k := len(red) - 6
+	if strings.Join(red[k:k+4], "|") != "sumnjivo|nepouzdano očitanje||355" {
+		t.Errorf("stupci kakvoće: %q", red[k:k+4])
 	}
 }
 
@@ -70,8 +71,10 @@ func TestIzvozOcitanjaPiseKvarUredjaja(t *testing.T) {
 	}
 	put := "/readings/station/" + letva.ID.String() + "/ocitanja.csv"
 	ima := map[string]string{}
-	for _, red := range citajCSV(t, kaoKorisnik(p.mux, http.MethodGet, put, nil, true).Body.String())[1:] {
-		ima[red[2]] = red[len(red)-2]
+	redci := citajCSV(t, kaoKorisnik(p.mux, http.MethodGet, put, nil, true).Body.String())
+	iKvar := slices.Index(redci[0], "kvar_uredjaja")
+	for _, red := range redci[1:] {
+		ima[red[2]] = red[iKvar]
 	}
 	for cm, zeli := range map[string]string{"100": "", "105": "da", "106": "", "110": "", "125": "da"} {
 		if v, ok := ima[cm]; !ok || v != zeli {
@@ -85,6 +88,25 @@ func TestIzvozOcitanjaPiseKvarUredjaja(t *testing.T) {
 	}
 	if w := kaoKorisnik(p.mux, http.MethodGet, put, nil, true); w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "Datoteka nije složena") {
 		t.Errorf("bez oznaka: %d %q", w.Code, w.Body.String())
+	}
+}
+
+// Stupac kvara vrijedi po istom pravilu kao prognoza: oznaka od punog sata
+// vrijedi i za očitanje koje mu je najbliže, a zatvorena usred sata do te
+// minute.
+func TestKvarUredjajaUIzvozuPoPraviluPrognoze(t *testing.T) {
+	od := time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC)
+	do := od.Add(2*time.Hour + 15*time.Minute)
+	oznake := []models.KvarUredjaja{{Od: od, Do: &do}}
+	for min, zeli := range map[int]string{-40: "", -20: "da", 0: "da", 134: "da", 136: ""} {
+		rd := models.Reading{Source: models.ReadingSourceAutomatic, MeasuredAt: od.Add(time.Duration(min) * time.Minute)}
+		if ima := kvarUredjaja(rd, oznake); ima != zeli {
+			t.Errorf("%d min od početka oznake: %q, želim %q", min, ima, zeli)
+		}
+		rd.Source = models.ReadingSourceManual
+		if ima := kvarUredjaja(rd, oznake); ima != "" {
+			t.Errorf("ručno očitanje %d min od početka oznake: %q", min, ima)
+		}
 	}
 }
 

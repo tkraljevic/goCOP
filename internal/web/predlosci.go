@@ -33,7 +33,7 @@ var straniceSBazom = []string{
 	"spranca.html", "posta_racun.html", "administracija_posta.html", "posta_sanducic.html", "posta_pismo.html",
 	"posta_novo.html", "posta_potpis.html", "sektor.html", "administracija_opcije.html",
 	"administracija_tema.html", "administracija_karte.html", "administracija_telemetrija.html",
-	"imenik_exchange.html", "county_detail.html", "djelatnici_dezurstva.html", "odbijenica.html",
+	"imenik_exchange.html", "county_detail.html", "djelatnici_dezurstva.html", "odbijenica.html", "greska_zahtjeva.html",
 	"administracija_prijava_izvana.html", "propisi.html", "propis.html", "propis_izmjena.html",
 	"propisi_ucitaj.html", "propisi_provjera.html", "propisi_provjera_izmjene.html", "propisi_slaganje.html",
 	"propisi_ispravi.html", "propisi_stanja.html",

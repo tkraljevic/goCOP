@@ -130,3 +130,126 @@ func TestOznakaPrijaveIzObrasca(t *testing.T) {
 		t.Error("bez knjige se ne zna je li nacrt obrisan, a greške nema")
 	}
 }
+
+// Zadatak iz obrasca upiše se jednom; kad je u međuvremenu obrisan (arhiviran
+// u knjizi), ponovno slanje ne vraća staru oznaku nego dobije sljedeću stalnu.
+func TestZadatakIzObrascaPoslijeBrisanja(t *testing.T) {
+	ctx, o := t.Context(), novaOkolinaOcitanja(t)
+	repo := NewVodocuvarRepository(o.baza, o.rec)
+	izObrasca := models.ZapisIzObrasca("zadatak", "osoba", "obrazac").String()
+	posalji := func(zeli error) string {
+		t.Helper()
+		z := &models.Zadatak{ID: izObrasca, UserID: "vodocuvar-1", Sektor: "P", AreaID: 1, Tekst: "obići nasip", Status: models.ZadatakOtvoren}
+		if err := repo.SaveZadatakJednom(ctx, z); !errors.Is(err, zeli) {
+			t.Fatalf("upis: %v, želim %v", err, zeli)
+		}
+		if upisan, err := repo.GetZadatak(ctx, z.ID); err != nil || upisan == nil {
+			t.Fatalf("pod oznakom %s nema zadatka: %v", z.ID, err)
+		}
+		return z.ID
+	}
+	bila := map[string]bool{}
+	for i := range 3 {
+		id := posalji(nil)
+		if bila[id] || i == 0 && id != izObrasca {
+			t.Errorf("upis %d ima oznaku %s", i+1, id)
+		}
+		bila[id] = true
+		if opet := posalji(ErrObrazacUpisan); opet != id {
+			t.Errorf("ponovno slanje vodi na %s, a upisano je %s", opet, id)
+		}
+		if _, err := o.baza.Exec(`DELETE FROM vodocuvarski_zadaci WHERE id = ?`, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := o.rec.Archive(ctx, o.baza, EntityZadaci, id, &models.Zadatak{ID: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Prekinut kontekst i oštećena tablica vraćaju grešku, a ne ErrObrazacUpisan
+	zatvoren, prekini := context.WithCancel(context.Background())
+	prekini()
+	if err := repo.SaveZadatakJednom(zatvoren, &models.Zadatak{ID: izObrasca}); err == nil || errors.Is(err, ErrObrazacUpisan) {
+		t.Errorf("prekinut kontekst: %v", err)
+	}
+	if _, err := o.baza.Exec(`CREATE TRIGGER odbij_z BEFORE INSERT ON vodocuvarski_zadaci BEGIN SELECT RAISE(ABORT, 'ne'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SaveZadatakJednom(ctx, &models.Zadatak{ID: uuid.NewString(), UserID: "vodocuvar-1", Sektor: "P", AreaID: 1, Tekst: "obići"}); err == nil || errors.Is(err, ErrObrazacUpisan) {
+		t.Errorf("odbijen upis: %v", err)
+	}
+	if _, err := o.baza.Exec(`ALTER TABLE record_versions RENAME TO rv_x`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SaveZadatakJednom(ctx, &models.Zadatak{ID: izObrasca}); err == nil || errors.Is(err, ErrObrazacUpisan) {
+		t.Errorf("nema knjige: %v", err)
+	}
+}
+
+// Bilješka iz obrasca na dnevni list upiše se jednom; spajanje verzija s dva
+// čvora prepoznaje istu oznaku i s različitim vremenom upisa.
+func TestUpisNaListIzObrascaJednom(t *testing.T) {
+	ctx, o := t.Context(), novaOkolinaOcitanja(t)
+	repo := NewVodocuvarRepository(o.baza, o.rec)
+	dan := time.Date(2026, 10, 9, 0, 0, 0, 0, models.Zagreb)
+	noviList := func() *models.VodocuvarskiList {
+		return &models.VodocuvarskiList{UserID: "vodocuvar-1", Ime: "Pero Perić", Sektor: "P", AreaID: 1, Datum: dan, Broj: 1}
+	}
+	oznaka := models.ZapisIzObrasca("upis", "ruk-1", "obrazac-1").String()
+	upis1 := models.UpisRukovoditelja{UserID: "ruk-1", Ime: "Ana Anić", Kad: u2026(10, 9, 8, 0), Tekst: "obići nasip", Oznaka: oznaka}
+	l1 := noviList()
+	if err := repo.SaveUpisJednom(ctx, l1, upis1); err != nil {
+		t.Fatalf("prvi upis: %v", err)
+	}
+	l2 := noviList()
+	if err := repo.SaveUpisJednom(ctx, l2, upis1); !errors.Is(err, ErrObrazacUpisan) {
+		t.Errorf("drugi upis iste oznake: %v", err)
+	}
+	// Spajanje verzija s dva čvora: različito vrijeme, ista oznaka -> jedan upis
+	upis2 := upis1
+	upis2.Kad = u2026(10, 9, 8, 5)
+	if spojeni := spojiUpise([]models.UpisRukovoditelja{upis1}, []models.UpisRukovoditelja{upis2}); len(spojeni) != 1 {
+		t.Errorf("spajanje s istom oznakom: %+v", spojeni)
+	}
+	// Starija verzija programa list spremi bez oznake: i to je isti upis, a
+	// drugi upis u istom trenutku nije
+	bezOznake, drugo := upis1, upis1
+	bezOznake.Oznaka, drugo.Oznaka, drugo.Tekst = "", "", "obići ustavu"
+	jedan := []models.UpisRukovoditelja{upis1}
+	for ime, spojeni := range map[string][]models.UpisRukovoditelja{
+		"bez oznake poslije":    spojiUpise(jedan, []models.UpisRukovoditelja{bezOznake}),
+		"bez oznake prije":      spojiUpise([]models.UpisRukovoditelja{bezOznake}, jedan),
+		"bez oznake pa kasnije": spojiUpise([]models.UpisRukovoditelja{bezOznake}, []models.UpisRukovoditelja{upis1, upis2}),
+	} {
+		if len(spojeni) != 1 {
+			t.Errorf("%s: %+v", ime, spojeni)
+		}
+	}
+	if spojeni := spojiUpise(jedan, []models.UpisRukovoditelja{bezOznake, drugo}); len(spojeni) != 2 {
+		t.Errorf("drugi upis se izgubio: %+v", spojeni)
+	}
+	// Predani list također prima upis jednom
+	sad := u2026(10, 9, 15, 0)
+	l1.PredanoAt = &sad
+	if err := repo.Save(ctx, l1); err != nil {
+		t.Fatal(err)
+	}
+	druga := models.UpisRukovoditelja{UserID: "ruk-1", Ime: "Ana Anić", Kad: u2026(10, 9, 16, 0), Tekst: "na predani", Oznaka: models.ZapisIzObrasca("upis", "ruk-1", "obrazac-2").String()}
+	if err := repo.SaveUpisJednom(ctx, l1, druga); err != nil {
+		t.Fatalf("upis na predani list: %v", err)
+	}
+	if err := repo.SaveUpisJednom(ctx, l1, druga); !errors.Is(err, ErrObrazacUpisan) {
+		t.Errorf("drugi upis na predani list: %v", err)
+	}
+	// Prekinut kontekst i greška baze
+	zatvoren, prekini := context.WithCancel(context.Background())
+	prekini()
+	if err := repo.SaveUpisJednom(zatvoren, noviList(), upis1); err == nil || errors.Is(err, ErrObrazacUpisan) {
+		t.Errorf("prekinut kontekst: %v", err)
+	}
+	if _, err := o.baza.Exec(`ALTER TABLE vodocuvarski_listovi RENAME TO vl_x`); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SaveUpisJednom(ctx, noviList(), upis1); err == nil || errors.Is(err, ErrObrazacUpisan) {
+		t.Errorf("nema tablice: %v", err)
+	}
+}

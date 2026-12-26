@@ -94,6 +94,17 @@ func TestSpomenikLista(t *testing.T) {
 		t.Errorf("spomenik bez nepoznatog: %s", got)
 	}
 
+	// ista bilješka iz obrasca poznata je i kad joj je vrijeme drugo
+	izObrasca, ponovno := poznata, nova
+	izObrasca.Oznaka, ponovno.Oznaka = "obrazac-1", "obrazac-1"
+	got, err = SpomenikLista(ctxRaz, nil, sadrzajVerzije(t, nacrt(&kad, izObrasca)), sadrzajVerzije(t, nacrt(&kad, ponovno)))
+	nuzno(t, err)
+	l = models.VodocuvarskiList{}
+	nuzno(t, json.Unmarshal(got, &l))
+	if len(l.Upisi) != 1 {
+		t.Errorf("bilješka iz istog obrasca: %+v", l.Upisi)
+	}
+
 	necitljivoBrisanje(t, SpomenikLista, sadrzajVerzije(t, nacrt(&kad)), `{"upisi":3}`, `{"napisano_at":"jučer"}`)
 	if got, err := listZaKojiSeZnalo(json.RawMessage(`[]`), models.VodocuvarskiList{}, models.VodocuvarskiList{}); err == nil || got != nil {
 		t.Errorf("sadržaj koji nije zapis: %s %v", got, err)

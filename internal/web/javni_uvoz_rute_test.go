@@ -133,9 +133,9 @@ func TestPreuzimanjeSJavneStraniceKrozRute(t *testing.T) {
 	if err := stationRepo.CreateStation(ctx, hv); err != nil {
 		t.Fatal(err)
 	}
-	letve := tel.letve(ctx, nil)
-	if len(letve) != 1 || letve[0].Naziv != "Radarska" || letve[0].DohvatZnan {
-		t.Errorf("letve telemetrije: %+v", letve)
+	letve, err := tel.letve(ctx, nil)
+	if err != nil || len(letve) != 1 || letve[0].Naziv != "Radarska" || letve[0].DohvatZnan {
+		t.Errorf("letve telemetrije: %v %+v", err, letve)
 	}
 	var b strings.Builder
 	d := TelemetrijaPageData{CurrentUser: admin, Permissions: perms, Letve: []LetvaTelemetrije{

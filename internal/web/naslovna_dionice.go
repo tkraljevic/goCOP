@@ -13,6 +13,7 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/repository"
+	"gocop/internal/service"
 )
 
 // Naslovna rukovoditelja dionice i zamjenika (Odluke (31. 10. 2026.)).
@@ -92,7 +93,8 @@ func (h *DashboardHandler) dioniceOsobe(ctx context.Context, duznosti []models.D
 // karticaRukovoditeljaDionice slaže spore kartice rukovoditelja dionice
 func (h *DashboardHandler) karticaRukovoditeljaDionice(r *http.Request, perms *models.UserPermissions, id string, sad time.Time) KarticaNaslovne {
 	duznosti := duznostiDionica(&perms.User, sad)
-	ctx := r.Context()
+	// pregled letava i stadij uz kvar zajedno čekaju jedan rok
+	ctx := service.SJednimRokom(r.Context())
 	if len(duznosti) == 0 || h.izvori.StanjaSektora == nil {
 		return nedostupna(id, "Dionice trenutačno nisu dostupne.")
 	}
@@ -372,6 +374,10 @@ func (h *DashboardHandler) vodostajiDionica(ctx context.Context, dionice []model
 			}
 		}
 	}
+	if h.izvori.UzKvar != nil {
+		_, u, _ := h.pregledLetava(ctx) // bez pregleda je u nil, pa stanje uređaja čita UzKvar
+		letve = h.izvori.UzKvar(ctx, letve, u)
+	}
 	var moje []models.GaugeSummary
 	for _, g := range letve {
 		if g.StructureID == "" && dionicaLetve[g.StationID] != "" {
@@ -387,20 +393,25 @@ func (h *DashboardHandler) vodostajiDionica(ctx context.Context, dionice []model
 
 // zaRijesitiNaPodrucju: listovi koji čekaju parafu i prijave s terena na
 // jednom području
-func (h *DashboardHandler) zaRijesitiNaPodrucju(ctx context.Context, perms *models.UserPermissions, sektor string, area int, sad time.Time) []RedakKartice {
+func (h *DashboardHandler) zaRijesitiNaPodrucju(ctx context.Context, perms *models.UserPermissions, sektor string, area int, sad time.Time) ([]RedakKartice, neprocitanoNaslovne) {
 	var out []RedakKartice
+	var n neprocitanoNaslovne
 	if h.izvori.CekajuParafu != nil {
-		l, _ := h.izvori.CekajuParafu(ctx, perms, area) // bez dnevnika redak izostaje
-		if n := len(l); n > 0 {
-			out = append(out, redakListova(l, fmt.Sprintf("%d %s", n, models.UzBrojHR(n, "dnevni list čeka parafu", "dnevna lista čekaju parafu", "dnevnih listova čeka parafu")),
+		l, err := h.izvori.CekajuParafu(ctx, perms, area)
+		n.dodaj("dnevni listovi za parafu", err)
+		if len(l) > 0 {
+			out = append(out, redakListova(l, fmt.Sprintf("%d %s", len(l), models.UzBrojHR(len(l), "dnevni list čeka parafu", "dnevna lista čekaju parafu", "dnevnih listova čeka parafu")),
 				fmt.Sprintf("/vodocuvar?sektor=%s&podrucje=%d&ceka=%s", sektor, area, cekaParafu)))
 		}
 	}
 	if h.izvori.Prijave != nil {
-		p, _ := h.izvori.Prijave(ctx, perms, repository.FiltarPrijava{Sektor: sektor, AreaID: area, Status: models.PrijavaObjavljena, Limit: 2000}) // bez prijava redak izostaje
+		p, err := h.izvori.Prijave(ctx, perms, repository.FiltarPrijava{Sektor: sektor, AreaID: area, Status: models.PrijavaObjavljena, Limit: 2000})
+		n.dodaj("prijave s terena", err)
 		out = append(out, redoviPrijava(p, sektor, sad)...)
 	}
-	return append(out, h.stizeNaTeren(ctx, sektor, area)...)
+	stize, err := h.stizeNaTeren(ctx, sektor, area)
+	n.dodaj("pošiljke na putu", err)
+	return append(out, stize...), n
 }
 
 // zaRijesitiDionica: listovi koji čekaju parafu i prijave s terena na
@@ -411,8 +422,10 @@ func (h *DashboardHandler) zaRijesitiDionica(ctx context.Context, perms *models.
 	for _, d := range duznosti {
 		podrucja[*d.AreaID] = *d.SectorID
 	}
+	var n neprocitanoNaslovne
 	for _, area := range slices.Sorted(maps.Keys(podrucja)) {
-		redovi := h.zaRijesitiNaPodrucju(ctx, perms, podrucja[area], area, sad)
+		redovi, np := h.zaRijesitiNaPodrucju(ctx, perms, podrucja[area], area, sad)
+		n.spoji(np)
 		if len(podrucja) > 1 {
 			for i := range redovi {
 				redovi[i].Sporedno = strings.TrimSuffix(fmt.Sprintf("BP %d · %s", area, redovi[i].Sporedno), " · ")
@@ -420,9 +433,6 @@ func (h *DashboardHandler) zaRijesitiDionica(ctx context.Context, perms *models.
 		}
 		k.Redovi = append(k.Redovi, redovi...)
 	}
-	k.Broj = len(k.Redovi)
-	if k.Broj == 0 {
-		k.Prazno = &PraznaKartica{Vrsta: PraznoGotovo, Tekst: "Ništa te ne čeka."}
-	}
+	dovrsiZaRijesiti(&k, n)
 	return k
 }

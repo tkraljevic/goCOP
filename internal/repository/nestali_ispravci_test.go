@@ -60,7 +60,11 @@ func nestaliNa(t *testing.T, c *cvor) []NestaoIspravak {
 // Na popis ide samo ispravak koji nešto mijenja, a administrator ga može
 // ponovno upisati
 func TestNestaliIspravciZaPopis(t *testing.T) {
-	letva, sluzba, akt := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	letva, sluzba, akt, list := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	listS := func(polja string) string {
+		return `{"id":"` + list + `","journal_id":"d-1","date":"2026-10-05T00:00:00Z","created_at":"2026-10-05T08:00:00Z","updated_at":"2026-10-05T08:00:00Z"` + polja + `}`
+	}
+	const potvrda = `,"contractor_confirmed_by":"Ana Anić","contractor_confirmed_at":"2026-10-05T10:00:00Z"`
 	letvaS := func(ime string) string { return `{"id":"` + letva + `","name":"` + ime + `","code":"x"}` }
 	aktS := func(status string) string {
 		return `{"id":"` + akt + `","status":"` + status + `","napomena":"` + status + `"}`
@@ -81,6 +85,11 @@ func TestNestaliIspravciZaPopis(t *testing.T) {
 		"model prognoze":                    {parVerzija{entitet: "prognoza_model", zapis: "x", vidi: `{"a":1}`, pisalo: `{"a":2}`}, false},
 		"brisanje ponovljeno iza tuđeg":     {parVerzija{entitet: EntityStations, zapis: letva, vidi: letvaS("Vrbik"), pisalo: letvaS("Vrbik"), brisanje: true, nastao: time.Hour}, false},
 		"nacrt akta ispred ovjerenog":       {parVerzija{entitet: EntityAkti, zapis: akt, vidi: aktS("OVJEREN"), pisalo: aktS("NACRT")}, true},
+		"potvrda lista dnevnika":            {parVerzija{entitet: EntityJournalSheets, zapis: list, vidi: listS(""), pisalo: listS(potvrda)}, false},
+		"drugi tekst uz potvrdu lista":      {parVerzija{entitet: EntityJournalSheets, zapis: list, vidi: listS(""), pisalo: listS(potvrda + `,"conditions":"kiša"`)}, true},
+		"brisanje lista dnevnika":           {parVerzija{entitet: EntityJournalSheets, zapis: list, vidi: listS(""), pisalo: listS(""), brisanje: true}, true},
+		"ispravak obrisanog lista":          {parVerzija{entitet: EntityJournalSheets, zapis: list, vidi: listS(""), pisalo: listS(""), obrisano: true}, true},
+		"nečitljiv zadnji list":             {parVerzija{entitet: EntityJournalSheets, zapis: list, vidi: `{"id":3}`, pisalo: `{"id":4}`}, true},
 		"ovjeren akt koji program pokazuje": {parVerzija{entitet: EntityAkti, zapis: akt, vidi: aktS("NACRT"), pisalo: aktS("OVJEREN")}, false},
 	} {
 		c := noviCvor(t, "laptop-c")
@@ -386,7 +395,8 @@ func TestPrazanIspravakRacunaKojiCeka(t *testing.T) {
 }
 
 // Dok ispravak nije pregledan, sažimanje ga čuva, a poslije ga smije
-// obrisati: i kod zapisa koji se slažu iz cijele povijesti
+// obrisati. List dnevnika slaže se iz svih svojih verzija, pa mu ispravak
+// ostaje i poslije.
 func TestSazimanjePoslijePregledaBriseIspravak(t *testing.T) {
 	for _, entitet := range []string{EntityStations, EntityAkti, EntityJournals, EntityJournalSheets, EntityJournalEntries, EntityDezurstva} {
 		c := noviCvor(t, "laptop-c")
@@ -406,8 +416,8 @@ func TestSazimanjePoslijePregledaBriseIspravak(t *testing.T) {
 			t.Errorf("%s: sažimanje je obrisalo nepregledan ispravak", entitet)
 		}
 		nuzno(t, c.rec.OznaciPregledanim(ctxRaz, ispravak, "Ana Anić"))
-		if stoji() != 0 {
-			t.Errorf("%s: pregledan ispravak je ostao i nakon sažimanja", entitet)
+		if ostaje := entitet == EntityJournalSheets; (stoji() == 1) != ostaje {
+			t.Errorf("%s: poslije pregleda i sažimanja ispravak ostaje: %v", entitet, !ostaje)
 		}
 	}
 }

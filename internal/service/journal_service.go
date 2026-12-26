@@ -38,6 +38,9 @@ type JournalService struct {
 	stations *repository.StationRepository
 	readings *repository.ReadingRepository
 	weather  *weather.Client
+	// kvar je provjera kvara mjernog uređaja za vodostaje na listu; nil je
+	// kao prije
+	kvar *ProvjeraKvara
 	// imaoUlogu javlja je li osoba ikad imala zaduženje s ulogom
 	// (UserService.ImaoUlogu), za izvođača u dnevnicima usluga
 	// (IzvodjacZaDnevnike); bez njega (nil) gleda se samo valjana dužnost
@@ -82,6 +85,9 @@ func NewJournalService(repo *repository.JournalRepository, stations *repository.
 
 // SetWeather daje servisu klijent za vremenske prilike (za testove drugi)
 func (s *JournalService) SetWeather(c *weather.Client) { s.weather = c }
+
+// SetProvjeraKvara daje dnevniku provjeru kvara mjernog uređaja.
+func (s *JournalService) SetProvjeraKvara(p *ProvjeraKvara) { s.kvar = p }
 
 // IsContractor govori je li osoba na strani izvođača: aktivna dužnost
 // voditelja usluga / poslovođe ili rukovoditelja obrane izvođača i
@@ -428,6 +434,23 @@ func (s *JournalService) GetJournal(ctx context.Context, id string) (*models.Jou
 
 // SaveJournal upisuje ili mijenja naslovnicu
 func (s *JournalService) SaveJournal(ctx context.Context, u *models.User, perms *models.UserPermissions, area models.Area, j *models.Journal) error {
+	if err := s.pripremiDnevnik(u, perms, area, j); err != nil {
+		return err
+	}
+	cur, err := s.postojecaNaslovnica(ctx, u, perms, area, j)
+	if err != nil {
+		return err
+	}
+	if cur != nil {
+		primijeniNaslovnicu(cur, j)
+	} else if u != nil {
+		j.CreatedBy = u.ID.String()
+	}
+	return s.repo.SaveJournal(ctx, j)
+}
+
+// pripremiDnevnik provjerava pravo i polja naslovnice te popunjava zadano
+func (s *JournalService) pripremiDnevnik(u *models.User, perms *models.UserPermissions, area models.Area, j *models.Journal) error {
 	if !s.CanManage(u, perms, models.OpsegPodrucja(area), j) {
 		return errors.New(porukaNaslovnica)
 	}
@@ -449,16 +472,31 @@ func (s *JournalService) SaveJournal(ctx context.Context, u *models.User, perms 
 	if j.Investor == "" {
 		j.Investor = "Hrvatske vode, Ulica grada Vukovara 220, 10000 Zagreb"
 	}
-	cur, err := s.postojecaNaslovnica(ctx, u, perms, area, j)
-	if err != nil {
-		return err
-	}
-	if cur != nil {
-		j.CreatedAt, j.CreatedBy = cur.CreatedAt, cur.CreatedBy
-	} else if u != nil {
-		j.CreatedBy = u.ID.String()
-	}
-	return s.repo.SaveJournal(ctx, j)
+	return nil
+}
+
+// primijeniNaslovnicu prenosi na spremljeni dnevnik samo polja koja obrazac
+// naslovnice dnevnika usluge stvarno ima; oznaka prijepisa (Reconstruction),
+// veze na dionicu/objekt i ostala polja izvan obrasca ostaju kakva jesu.
+func primijeniNaslovnicu(cur, j *models.Journal) {
+	cur.Title = j.Title
+	cur.Year = j.Year
+	cur.Contract = j.Contract
+	cur.Contractor = j.Contractor
+	cur.ContractorLead = j.ContractorLead
+	cur.ContractorLeadAct = j.ContractorLeadAct
+	cur.Supervisor = j.Supervisor
+	cur.SupervisorAct = j.SupervisorAct
+	cur.SupervisorDeputy = j.SupervisorDeputy
+	cur.ChiefSupervisor = j.ChiefSupervisor
+	cur.Investor = j.Investor
+	cur.StartedAt = j.StartedAt
+	cur.EndedAt = j.EndedAt
+	cur.Latitude = j.Latitude
+	cur.Longitude = j.Longitude
+	cur.Gauges = j.Gauges
+	cur.Notes = j.Notes
+	*j = *cur
 }
 
 // porukaVrstaDnevnika kaže da se vrsta dnevnika ne mijenja
@@ -500,11 +538,8 @@ func (s *JournalService) GetSheet(ctx context.Context, id string) (*models.Journ
 // strojevima s prethodnog lista i, kad ima interneta, vremenskim prilikama.
 // U danu može biti više listova — po ekipi, kao u tiskanom dnevniku.
 func (s *JournalService) NewSheet(ctx context.Context, u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, day time.Time, label string) (*models.JournalSheet, error) {
-	if err := bezListova(j); err != nil {
+	if err := s.provjeriNoviList(perms, o, j, day); err != nil {
 		return nil, err
-	}
-	if !s.CanWrite(perms, o) {
-		return nil, errors.New("nemaš pravo pisati u ovaj dnevnik")
 	}
 	sh := &models.JournalSheet{JournalID: j.ID, Date: day, Label: strings.TrimSpace(label)}
 	if u != nil {
@@ -546,6 +581,37 @@ func bezListova(j *models.Journal) error {
 		return errors.New("dnevnik COP-a nema listova: zapis upiši izravno u dnevnik")
 	}
 	return nil
+}
+
+func (s *JournalService) provjeriNoviList(perms *models.UserPermissions, o models.Opseg, j *models.Journal, day time.Time) error {
+	if err := bezListova(j); err != nil {
+		return err
+	}
+	if !s.CanWrite(perms, o) {
+		return errors.New("nemaš pravo pisati u ovaj dnevnik")
+	}
+	return danListaURazdoblju(j, day)
+}
+
+func danListaURazdoblju(j *models.Journal, day time.Time) error {
+	if j.Reconstruction {
+		return nil
+	}
+	dan := pocetakDana(day.In(models.Zagreb))
+	if j.StartedAt != nil && dan.Before(pocetakDana(j.StartedAt.In(models.Zagreb))) {
+		return fmt.Errorf("list mora biti u razdoblju dnevnika (%s)", razdobljeDnevnikaTekst(j))
+	}
+	if j.EndedAt != nil && dan.After(pocetakDana(j.EndedAt.In(models.Zagreb))) {
+		return fmt.Errorf("list mora biti u razdoblju dnevnika (%s)", razdobljeDnevnikaTekst(j))
+	}
+	return nil
+}
+
+func razdobljeDnevnikaTekst(j *models.Journal) string {
+	if j.StartedAt != nil {
+		return j.Razdoblje()
+	}
+	return "do " + j.EndedAt.In(models.Zagreb).Format("2. 1. 2006.")
 }
 
 // fillWeather puni prilike s Open-Meteo; bez interneta ostaje prazno, bez greške
@@ -739,7 +805,7 @@ func (s *JournalService) vodostajiDana(ctx context.Context, j *models.Journal, d
 			var rds []models.Reading
 			rds, err = s.readings.ListForGauges(ctx, []string{st.ID.String()}, nil, from.UTC(), to.UTC())
 			if err == nil {
-				parts = append(parts, vodostajLetve(st, rds, dayStart, to)...)
+				parts = append(parts, vodostajLetve(st, rds, dayStart, to, s.kvar.Letve(ctx, st, dayStart, to))...)
 			}
 		}
 		switch {
@@ -756,30 +822,51 @@ func (s *JournalService) vodostajiDana(ctx context.Context, j *models.Journal, d
 }
 
 // vodostajLetve je vodostaj letve st za list: zadnje očitanje do kraja
-// dana to, s datumom kad je starije od početka dana; prazno bez očitanja.
-func vodostajLetve(st *models.Station, rds []models.Reading, dayStart, to time.Time) []string {
-	var best *models.Reading
-	for i := range rds {
-		r := &rds[i]
-		if r.LevelCm == nil || r.MeasuredAt.After(to.UTC()) {
-			continue
-		}
-		if best == nil || r.MeasuredAt.After(best.MeasuredAt) {
-			best = r
+// dana to, a od dva iz istog trenutka ručno, s datumom kad je starije od
+// početka dana; prazno bez očitanja.
+// Uz kvar mjernog uređaja bira vodostajUzKvar, s trenutkom u zadnjem satu
+// dana: ručno očitanje tog dana ima prednost, vrijednost uređaja pod ručnom
+// oznakom kvara (A) ili u kvaru koji nije potvrđen (B) ne ide na list, a u
+// A se uzme dobro očitanje na dan lista. Stariji broj s datumom tada ne ide,
+// nego crtica i napomena. Kad se kvar ne da provjeriti (C), uz broj piše
+// „nije provjereno”.
+func vodostajLetve(st *models.Station, rds []models.Reading, dayStart, to time.Time, k KvarLetve) []string {
+	doKraja := make([]models.Reading, 0, len(rds))
+	for _, r := range rds {
+		if !r.MeasuredAt.After(to.UTC()) {
+			doKraja = append(doKraja, r)
 		}
 	}
-	if best == nil {
+	togDana := func(r *models.Reading) bool { return !r.MeasuredAt.Before(dayStart.UTC()) }
+	r, uz := vodostajUzKvar(doKraja, k, k.UTrenutku(to.Add(-time.Hour)), novije, togDana)
+	if r == nil && uz.Slucaj == BezKvara {
 		return nil
 	}
 	name := st.Name
 	if st.Watercourse != "" {
 		name = st.Watercourse + " - " + st.Name
 	}
-	when := ""
-	if best.MeasuredAt.Before(dayStart.UTC()) {
-		when = " (" + best.MeasuredAt.In(models.Zagreb).Format("02.01.") + ")"
+	if r == nil {
+		return []string{fmt.Sprintf("%s: — (%s)", name, uz.Napomena())}
 	}
-	return []string{fmt.Sprintf("%s: %d cm%s", name, *best.LevelCm, when)}
+	return []string{fmt.Sprintf("%s: %d cm%s", name, *r.LevelCm, zagradaVodostaja(r, uz, dayStart))}
+}
+
+// zagradaVodostaja je dodatak u zagradi iza vodostaja na listu: datum kad je
+// očitanje starije od početka dana, i što uz broj piše zbog kvara; prazno
+// kad nema ni jednog ni drugog.
+func zagradaVodostaja(r *models.Reading, uz StanjeOcitanja, dayStart time.Time) string {
+	var zagrada []string
+	if r.MeasuredAt.Before(dayStart.UTC()) {
+		zagrada = append(zagrada, r.MeasuredAt.In(models.Zagreb).Format("02.01."))
+	}
+	if n := uz.uzBroj(); n != "" {
+		zagrada = append(zagrada, n)
+	}
+	if len(zagrada) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(zagrada, ", ") + ")"
 }
 
 // UpdateSheet mijenja uvjete, osoblje i strojeve na listu; potvrde se ne
@@ -795,29 +882,21 @@ func (s *JournalService) UpdateSheet(ctx context.Context, perms *models.UserPerm
 // stari tekst ni obrisati tuđi ručni broj.
 func (s *JournalService) UpdateSheetObrasca(ctx context.Context, perms *models.UserPermissions, o models.Opseg, j *models.Journal,
 	sh *models.JournalSheet, diraniVodostaji bool) error {
-	if err := bezListova(j); err != nil {
-		return err
-	}
-	if !s.CanWrite(perms, o) {
-		return errors.New("nemaš pravo pisati u ovaj dnevnik")
-	}
-	if _, err := s.listZaIzmjenu(ctx, sh.ID); err != nil {
-		return err
-	}
-	if sh.Rating == 1 && strings.TrimSpace(sh.RatingNote) == "" {
-		return errors.New("kad su uvjeti nemogući, obrazloženje je obvezno")
-	}
-	novi, err := s.repo.IzmijeniList(ctx, sh.ID, upisiObrazac(sh, diraniVodostaji))
+	novi, _, err := s.SpremiUvjeteLista(ctx, perms, o, j, ObrazacUvjeta{
+		List:   *sh,
+		Dirano: svaPoljaLista(diraniVodostaji),
+	})
 	if err != nil {
-		return poNestalomListu(err)
+		return err
 	}
 	*sh = *novi
 	return nil
 }
 
-// upisiObrazac prepisuje polja obrasca lista na list kakav je sad u bazi;
-// vodostaje samo kad ih je osoba dirala (UpdateSheetObrasca)
-func upisiObrazac(sh *models.JournalSheet, diraniVodostaji bool) func(*models.JournalSheet) error {
+// upisiObrazac prepisuje na list kakav je sad u bazi samo polja koja je
+// osoba dirala, i bilježi polja koja je u međuvremenu promijenila druga
+// osoba (SpremiUvjeteLista).
+func upisiObrazac(ob ObrazacUvjeta, sukobi *[]SukobPolja) func(*models.JournalSheet) error {
 	return func(cur *models.JournalSheet) error {
 		if cur.IsConfirmed() {
 			return errors.New(porukaPotvrdenList)
@@ -828,15 +907,10 @@ func upisiObrazac(sh *models.JournalSheet, diraniVodostaji bool) func(*models.Jo
 		if cur.WaterLevels == "" || cur.RucniVodostaji() {
 			cur.VodostajiPrograma = ""
 		}
-		cur.Label = sh.Label
-		cur.Conditions, cur.Temperature, cur.WindFrom, cur.WindTo = sh.Conditions, sh.Temperature, sh.WindFrom, sh.WindTo
-		cur.Pressure, cur.Precipitation = sh.Pressure, sh.Precipitation
-		cur.Rating, cur.RatingNote, cur.Staff, cur.Machines = sh.Rating, sh.RatingNote, sh.Staff, sh.Machines
-		if diraniVodostaji {
-			cur.WaterLevels, cur.VodostajiPrograma = sh.WaterLevels, ""
-		}
-		if sh.WeatherSource != "" {
-			cur.WeatherSource = sh.WeatherSource
+		*sukobi = nil
+		spojiPoljaLista(cur, ob, sukobi)
+		if cur.Rating == 1 && strings.TrimSpace(cur.RatingNote) == "" {
+			return errors.New("kad su uvjeti nemogući, obrazloženje je obvezno")
 		}
 		return nil
 	}
@@ -1202,6 +1276,18 @@ func (s *JournalService) zaglavljeCOP(ctx context.Context, perms *models.UserPer
 	if err != nil {
 		return err
 	}
+	if err := smijeZaglavljeCOP(cur, perms); err != nil {
+		return err
+	}
+	if err := s.provjeriGraniceZapisaCOP(ctx, cur, j); err != nil {
+		return err
+	}
+	cur.Title, cur.StartedAt, cur.EndedAt, cur.Notes = j.Title, j.StartedAt, j.EndedAt, j.Notes
+	*j = *cur
+	return nil
+}
+
+func smijeZaglavljeCOP(cur *models.Journal, perms *models.UserPermissions) error {
 	if cur == nil || cur.CentarSektor == "" {
 		return errors.New("dnevnik COP-a nije pronađen")
 	}
@@ -1211,9 +1297,113 @@ func (s *JournalService) zaglavljeCOP(ctx context.Context, perms *models.UserPer
 	if !UpravljaDnevnikomCOP(perms, cur.CentarSektor) {
 		return errors.New("zaglavlje dnevnika COP-a mijenja voditelj ili zamjenik centra")
 	}
-	cur.Title, cur.StartedAt, cur.EndedAt, cur.Notes = j.Title, j.StartedAt, j.EndedAt, j.Notes
-	*j = *cur
 	return nil
+}
+
+func (s *JournalService) provjeriGraniceZapisaCOP(ctx context.Context, cur, novi *models.Journal) error {
+	provjeriPocetak := datumMijenjan(cur.StartedAt, novi.StartedAt)
+	provjeriKraj := datumMijenjan(cur.EndedAt, novi.EndedAt)
+	if !provjeriPocetak && !provjeriKraj {
+		return nil
+	}
+	zapisi, err := s.repo.EntriesForJournal(ctx, cur.ID)
+	if err != nil {
+		return err
+	}
+	prvi, zadnji := rubniZapisiCOP(zapisi)
+	return provjeriRuboveZapisa(prvi, zadnji, provjeriPocetak, provjeriKraj, novi)
+}
+
+func datumMijenjan(stari, novi *time.Time) bool {
+	return novi != nil && !istiDanOpcionalno(stari, novi)
+}
+
+func provjeriRuboveZapisa(prvi, zadnji *models.JournalEntry, provjeriPocetak, provjeriKraj bool, novi *models.Journal) error {
+	if provjeriKraj {
+		if err := provjeriKrajPoZapisu(zadnji, *novi.EndedAt); err != nil {
+			return err
+		}
+	}
+	if provjeriPocetak {
+		return provjeriPocetakPoZapisu(prvi, *novi.StartedAt)
+	}
+	return nil
+}
+
+func istiDanOpcionalno(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return pocetakDana(a.In(models.Zagreb)).Equal(pocetakDana(b.In(models.Zagreb)))
+}
+
+// rubniZapisiCOP su prvi i zadnji zapis koje je netko upisao. Obavijest o
+// ovjerenom aktu program upisuje na dan od kojeg akt vrijedi, i do 7 dana
+// unaprijed, pa ona ne smije spriječiti zaključenje dnevnika prije tog dana.
+func rubniZapisiCOP(zapisi []models.JournalEntry) (prvi, zadnji *models.JournalEntry) {
+	for i := range zapisi {
+		e := &zapisi[i]
+		if e.Voided || zapisOAktu(*e) {
+			continue
+		}
+		prvi = ranijiZapis(prvi, e)
+		zadnji = kasnijiZapis(zadnji, e)
+	}
+	return prvi, zadnji
+}
+
+func ranijiZapis(cur, e *models.JournalEntry) *models.JournalEntry {
+	if cur == nil || zapisPrije(*e, *cur) {
+		return e
+	}
+	return cur
+}
+
+func kasnijiZapis(cur, e *models.JournalEntry) *models.JournalEntry {
+	if cur == nil || zapisPrije(*cur, *e) {
+		return e
+	}
+	return cur
+}
+
+func vrijemeZapisa(e models.JournalEntry) time.Time {
+	if e.HappenedAt != nil {
+		return e.HappenedAt.In(models.Zagreb)
+	}
+	return pocetakDana(e.Date.In(models.Zagreb))
+}
+
+func zapisPrije(a, b models.JournalEntry) bool {
+	da, db := pocetakDana(a.Date.In(models.Zagreb)), pocetakDana(b.Date.In(models.Zagreb))
+	if !da.Equal(db) {
+		return da.Before(db)
+	}
+	va, vb := vrijemeZapisa(a), vrijemeZapisa(b)
+	if !va.Equal(vb) {
+		return va.Before(vb)
+	}
+	return a.Number < b.Number
+}
+
+func provjeriKrajPoZapisu(zadnji *models.JournalEntry, kraj time.Time) error {
+	if zadnji != nil && pocetakDana(zadnji.Date.In(models.Zagreb)).After(pocetakDana(kraj.In(models.Zagreb))) {
+		return fmt.Errorf("kraj dnevnika ne može biti prije zadnjeg zapisa (%s)", opisVremenaZapisa(*zadnji))
+	}
+	return nil
+}
+
+func provjeriPocetakPoZapisu(prvi *models.JournalEntry, pocetak time.Time) error {
+	if prvi != nil && pocetakDana(prvi.Date.In(models.Zagreb)).Before(pocetakDana(pocetak.In(models.Zagreb))) {
+		return fmt.Errorf("početak dnevnika ne može biti poslije prvog zapisa (%s)", opisVremenaZapisa(*prvi))
+	}
+	return nil
+}
+
+func opisVremenaZapisa(e models.JournalEntry) string {
+	if e.HappenedAt != nil {
+		return e.HappenedAt.In(models.Zagreb).Format("2. 1. 2006. u 15:04")
+	}
+	return e.Date.In(models.Zagreb).Format("2. 1. 2006.")
 }
 
 // otvaranjeCOP: novi dnevnik COP-a otvara uprava sektora ili rukovoditelj
@@ -1394,6 +1584,32 @@ func (s *JournalService) CentriZaOtvaranje(perms *models.UserPermissions, sektor
 // tekst. Tko je upisao dolazi iz prijave, ne iz obrasca — to je onaj koji
 // odgovara za zapis, dok za sadržaj odgovara onaj tko je javio.
 func (s *JournalService) DodajZapisCOP(ctx context.Context, u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, e *models.JournalEntry) error {
+	if err := s.pripremiZapisCOP(u, perms, o, j, e); err != nil {
+		return err
+	}
+	return s.repo.SaveEntry(ctx, e)
+}
+
+func (s *JournalService) pripremiZapisCOP(u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, e *models.JournalEntry) error {
+	if err := s.provjeriPravoZapisaCOP(u, perms, o, j, e); err != nil {
+		return err
+	}
+	if err := provjeriSadrzajZapisaCOP(j, e); err != nil {
+		return err
+	}
+	if err := podrucjeUpisaCOP(perms, o, e.Podrucje); err != nil {
+		return err
+	}
+	e.ID, e.Number, e.SheetID, e.Side = "", 0, "", ""
+	e.JournalID = j.ID
+	e.ReportedBy = strings.TrimSpace(e.ReportedBy)
+	e.UserID, e.UserName = u.ID.String(), u.FullName
+	e.DueDate, e.Status, e.WorkItemID = nil, "", ""
+	e.Voided, e.VoidReason, e.VoidedBy = false, "", ""
+	return nil
+}
+
+func (s *JournalService) provjeriPravoZapisaCOP(u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, e *models.JournalEntry) error {
 	if u == nil {
 		return errors.New("upis zahtijeva prijavu")
 	}
@@ -1406,6 +1622,10 @@ func (s *JournalService) DodajZapisCOP(ctx context.Context, u *models.User, perm
 	if !slices.Contains(s.AllowedKinds(u, perms, o, j), e.Kind) {
 		return errors.New("nemaš pravo na tu vrstu zapisa u ovaj dnevnik")
 	}
+	return nil
+}
+
+func provjeriSadrzajZapisaCOP(j *models.Journal, e *models.JournalEntry) error {
 	e.Text = strings.TrimSpace(e.Text)
 	if e.Text == "" {
 		return errors.New("zapis mora imati tekst")
@@ -1421,16 +1641,7 @@ func (s *JournalService) DodajZapisCOP(ctx context.Context, u *models.User, perm
 	if j.StartedAt != nil && e.Date.Before(*j.StartedAt) {
 		return fmt.Errorf("dnevnik počinje %s: zapis prije toga u njega ne ide", j.StartedAt.In(models.Zagreb).Format("2.1.2006."))
 	}
-	if err := podrucjeUpisaCOP(perms, o, e.Podrucje); err != nil {
-		return err
-	}
-	e.ID, e.Number, e.SheetID, e.Side = "", 0, "", ""
-	e.JournalID = j.ID
-	e.ReportedBy = strings.TrimSpace(e.ReportedBy)
-	e.UserID, e.UserName = u.ID.String(), u.FullName
-	e.DueDate, e.Status, e.WorkItemID = nil, "", ""
-	e.Voided, e.VoidReason, e.VoidedBy = false, "", ""
-	return s.repo.SaveEntry(ctx, e)
+	return nil
 }
 
 func (s *JournalService) GetEntry(ctx context.Context, id string) (*models.JournalEntry, error) {

@@ -128,6 +128,7 @@ func TestPopravakVremenaTragCovjeka(t *testing.T) {
 		"bilješka":  {models.Reading{LevelCm: broj(150), Note: "vidio na letvi"}, "vodostaj 150 cm; vidio na letvi"},
 		"vrsta":     {models.Reading{LevelCm: broj(150), VrstaBiljeske: "x"}, "vodostaj 150 cm"},
 		"kakvoća":   {models.Reading{LevelCm: broj(150), Quality: "PROCIJENJENO"}, "vodostaj 150 cm"},
+		"ispravak":  {models.Reading{LevelCm: broj(150)}, "vodostaj 150 cm"},
 		"korisnik":  {models.Reading{LevelCm: broj(150), UserID: osnovaKorisnik.String()}, "vodostaj 150 cm"},
 		"led":       {models.Reading{Source: models.ReadingSourceManual, Led: models.LedLedohod, LedPosto: broj(30)}, "ledohod 30 %"},
 		"samo led":  {models.Reading{Source: models.ReadingSourceManual, Led: models.LedObalni}, "obalni led"},
@@ -150,6 +151,9 @@ func TestPopravakVremenaTragCovjeka(t *testing.T) {
 			t.Errorf("%s: pravilo u bazi kaže %v, a u programu %v", id, trag, !trag)
 		}
 	}
+	_, err := c.db.Exec(`INSERT INTO odbacena_ocitanja (id, letva, kad, polje, zabiljezeno, ocitanje) VALUES ('trag', 'station:druga', ?, ?, ?, 'ispravak')`,
+		vrijemePunila, models.PoljeIspravakVodostaja, vrijemePunila)
+	nuzno(t, err)
 	pokreniPopravak(t, c)
 	popis, err := PopravljenaVremena(ctxRaz, c.db)
 	nuzno(t, err)

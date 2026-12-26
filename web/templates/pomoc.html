@@ -24,6 +24,27 @@
 </figure>
 {{end}}
 
+{{/* Animacija u Pomoći: ime, opis za čitač zaslona, širina, visina i natpis.
+     Učita se tek kad je osoba otvori i prikaže se jednom; zatvaranje je vrati
+     na početak (app.js, pripremiAnimacije). Kome su u sustavu animacije
+     isključene, dobije mirnu sliku istog imena s -mirna. */}}
+{{define "pomocAnimacija"}}
+<details class="pomoc-animacija" data-pomoc-animacija>
+  <summary>{{index . 4}}</summary>
+  <figure class="pomoc-slika">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="{{statika (printf "img/pomoc/%s-mirna-svijetla.webp" (index . 0))}}">
+      <img class="pomoc-slika-svijetla" src="{{statika (printf "img/pomoc/%s-svijetla.webp" (index . 0))}}" alt="{{index . 1}}" width="{{index . 2}}" height="{{index . 3}}" loading="lazy">
+    </picture>
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="{{statika (printf "img/pomoc/%s-mirna-tamna.webp" (index . 0))}}">
+      <img class="pomoc-slika-tamna" src="{{statika (printf "img/pomoc/%s-tamna.webp" (index . 0))}}" alt="{{index . 1}}" width="{{index . 2}}" height="{{index . 3}}" loading="lazy">
+    </picture>
+    <figcaption>Traje pola minute. Za ponovni prikaz zatvori i opet otvori.</figcaption>
+  </figure>
+</details>
+{{end}}
+
 {{define "content"}}
 {{/* Odluke (16. 11. 2026.), Pomoć 1, drugi korak: skripta pokazuje ulaz ili
      jedno poglavlje prema sidru u adresi (data-prikaz); bez skripte sve je
@@ -127,8 +148,8 @@
     <summary><small>U ovom poglavlju</small><span>5 podnaslova</span>{{icon "chevron-down"}}</summary>
     <nav aria-label="U ovom poglavlju: Kako se program koristi">
       <a href="#pocetak-program">Što program vodi i što vidiš</a>
-      <a href="#pocetak-zapisi">Nacrt i službeni zapis</a>
-      <a href="#prijava-greske-pomoc">Prijava greške, prijedloga ili pitanja</a>
+      <a href="#pocetak-zapisi">Koncept nacrta i službenog zapisa</a>
+      <a href="#prijava-greske-pomoc">Prijavi grešku, dodaj svoj prijedlog ili postavi pitanje</a>
       <a href="#karte">Karte</a>
       <a href="#karta-uredjivanje">Crtanje na karti</a>
     </nav>
@@ -136,30 +157,20 @@
   <div class="reg-card pomoc-tekst">
     <h3 id="pocetak-program">Što program vodi i što vidiš</h3>
     <p>goCOP vodi evidenciju obrane od poplava: vodostaje, dionice, objekte, dnevnike, dokumente,
-      sredstva i ljude koji su u obrani.</p>
-    <p>Osnovni rad ne treba internet. Svako računalo drži svoju bazu, a računala se usklađuju kad se
-      vide. Mrežne karte, javni vodostaji, vrijeme, Exchange i sinkronizacija rade samo kada je
-      njihova mreža dostupna.</p>
-    <p><strong>Što vidiš ovisi o ulozi.</strong> Izbornik ne pokazuje sve svima: dijelovi koje tvoja
-      uloga ne treba jednostavno nisu tu.</p>
-    <p>Ako ti nešto nedostaje, a misliš da ti treba, to uređuje globalni administrator. Pravilo za
-      ulogu postavlja pod <em>Administracija → Vidljivost modula</em>, a iznimku za jedan račun na
-      kartonu te osobe u Djelatnicima.</p>
+      materijalno-tehnička sredstva (MTS) i ljude koji su u obrani.</p>
+    <p>Osnovni rad programa koji je instaliran na tvojem računalu u pravilu ne treba internet. Svako
+      računalo drži svoju bazu, a računala se usklađuju kad se vide. Mrežne karte, javni vodostaji,
+      vrijeme, službena e-pošta (Exchange, poslužitelj e-pošte za adrese na voda.hr) i
+      sinkronizacija rade samo kada je njihova mreža dostupna.</p>
+    <p><strong>Ono što vidiš u programu ovisi o tvojoj ulozi.</strong> Izbornik ne pokazuje sve svima:
+      dijelovi koje tvoja uloga ne treba jednostavno nisu tu.</p>
     <p><strong>Na mobitelu</strong> izbornik otvara <em>Više</em> {{icon "layout-grid"}} u donjoj traci, a na
       tabletu gumb {{icon "menu"}} gore lijevo. Na mobitelu u gornjoj traci nema znaka <strong>?</strong>,
       pa se Pomoć otvara iz izbornika.</p>
-    <p><strong>Uski zaslon.</strong> Grafovi i tablice imaju svoj oblik za uski zaslon: isti podaci,
-      drukčije složeni. Na mobitelu se popisi, na primjer letve, objekti, dionice, akti i dnevnici,
-      uvijek slažu u kartice. Druga tablica postaje kartice kad ne stane u širinu ili bi joj stupci
-      bili preuski. Tablice koje stanu ostaju tablice.</p>
-    <p>U karticama uz svaku vrijednost stoji naslov stupca, pa se ništa ne mora listati ustranu.</p>
-    <p><strong>Tablice koje se listaju ustranu.</strong> Neke tablice ni na uskom zaslonu ne postaju
-      kartice: tablice sektorskog izvješća, tablica uloga i modula u Administraciji i tablice u
-      tekstu propisa. Njih se lista ustranu.</p>
 
-    <h3 id="pocetak-zapisi">Nacrt i službeni zapis</h3>
-    <p><strong>Nacrt još nije službeni zapis.</strong> Može se mijenjati dok ga ovlaštena osoba ne
-      objavi ili ovjeri.</p>
+    <h3 id="pocetak-zapisi">Koncept nacrta i službenog zapisa</h3>
+    <p><strong>Nacrt još nije službeni zapis.</strong> Nacrt se može mijenjati dok ga ovlaštena
+      osoba ne objavi ili ovjeri.</p>
     <p>Objavom ili ovjerom zaključavaju se sadržaj zapisa s prilozima i njegov potpisani PDF,
       izvornik. Zapis ostaje gdje je i bio, na primjer u Dokumentima, samo dobije stanje objavljen
       ili ovjeren. Potpisani PDF program čuva zasebno i razmjenjuje ga s drugim računalima.</p>
@@ -175,7 +186,8 @@
       vodočuvara i dalje vrijedi. Kad se prijava s terena urudžbira, na njezin potpisani PDF
       dopiše se bilješka o urudžbi. Treća iznimka je zamjena skena ovjerenog akta.</p>
     <p><strong>Zamjena skena.</strong> Sken ovjerenog akta smije zamijeniti onaj tko akt smije
-      ovjeriti, uz upisan razlog. Stari sken ostaje u povijesti akta.</p>
+      ovjeriti, uz upisan razlog, npr. da stari sken nije čitak. Stari sken ostaje u povijesti
+      akta.</p>
 
     <h4 id="pocetak-zapisi-cuvanje">Čuvanje i pospremanje službenih zapisa</h4>
     <p>Objavljene i ovjerene zapise i njihove potpisane PDF-ove program čuva trajno i sam ih ne
@@ -192,15 +204,17 @@
       spremljena posprema samo administrator. Uložena očitanja program briše tek kad neposredno prije
       brisanja ponovno nađe svaku vrijednost u arhivi: isti niz, isto vrijeme i istu vrijednost. Ako i
       jedna nedostaje, ne briše se ništa.</p>
-    <p><strong>Sažimanje knjige verzija.</strong> Sažimanje briše samo starije verzije. Ostaju zadnja
+    <p><strong>Sažimanje povijesti izmjena.</strong> Sažimanje briše samo starije verzije. Ostaju zadnja
       verzija svakog zapisa, cijela povijest računa i dužnosti, ovjere akata i listovi vodočuvara s
       dva potpisa.</p>
 
-    <h3 id="prijava-greske-pomoc">Prijava greške, prijedloga ili pitanja</h3>
+    <h3 id="prijava-greske-pomoc">Prijavi grešku, dodaj svoj prijedlog ili postavi pitanje</h3>
     <p>Kad u programu naiđeš na grešku, imaš prijedlog ili nešto ne razumiješ, javi to
-      administratoru prijavom. Kukac {{icon "bug"}} u gornjoj traci otvara kratak obrazac.</p>
+      administratoru prijavom. Ikona kukca {{icon "bug"}} u gornjoj traci otvara kratak
+      obrazac.</p>
     <ol>
-      <li>Pritisni kukac {{icon "bug"}} u gornjoj traci.</li>
+      <li>Otvori stranicu na koju se odnosi greška, prijedlog ili pitanje.</li>
+      <li>Pritisni ikonu kukca {{icon "bug"}} u gornjoj traci.</li>
       <li>Pod <em>Vrsta prijave</em> odaberi <em>Greška</em>, <em>Prijedlog</em> ili
         <em>Pitanje</em>. Kad nešto u programu ne razumiješ, odaberi <em>Pitanje</em> i pitaj
         bilo što.</li>
@@ -214,19 +228,22 @@
       računala 30 dana nakon što je prijava riješena, a prijava i tekst ostaju.</p>
     <p>Stanje prijave i odgovor administratora vidiš na <a href="/profile#moje-prijave">Profilu, pod
       Moje prijave</a>. Ondje stiže i odgovor na pitanje.</p>
+    {{template "pomocSlika" (list "prijava-moje" "Moje prijave na Profilu: prijava greške na stranici Dokumenti je nova i još nema odgovora, a pitanje o oznaci Pripremno stanje na stranici Očitanja je riješeno i ispod njega je odgovor administratora." "736")}}
     <p><strong>Pitanje s odgovorom</strong> administrator može, bez tvog imena, uvrstiti u najčešća
-      pitanja. Isti par pitanja i odgovora ide u učenje pomoćnika Letvice. Odgovor uvijek piše čovjek.</p>
-    <p><strong>Stranica bez kukca.</strong> Stranica koja javi samo kratku poruku o kvaru nema gornju
-      traku ni kukca. Vrati se na prethodnu stranicu i prijavi odande.</p>
+      pitanja. Isti par pitanja i odgovora ide u učenje pomoćnika Letvice. Odgovor piše
+      administrator ili osoba koja radi na učenju Letvice.</p>
+    <p><strong>Stranica bez ikone kukca.</strong> Stranica koja javi samo kratku poruku o kvaru nema
+      gornju traku ni tu ikonu. Vrati se na prethodnu stranicu i prijavi grešku odande.</p>
 
     <h4 id="pocetak-prijava-slanje">Što se šalje uz prijavu i kome stiže</h4>
-    <p>Uz prijavu greške, prijedloga ili pitanja program sam doda podatke o stranici. Uz grešku i
-      prijedlog to su stranica na kojoj si, izdanje programa, računalo, preglednik i zadnje greške te
-      stranice, najviše pet, otkad je stranica otvorena.</p>
+    <p>Uz prijavu greške, prijedloga ili pitanja program sam doda podatke o stranici. Zato je
+      bitno da prijavu otvoriš baš na stranici na koju se odnosi. Uz grešku i prijedlog to su
+      stranica na kojoj si, izdanje programa, računalo, preglednik i zadnje greške te stranice,
+      najviše pet, otkad je stranica otvorena.</p>
     <p>Uz pitanje se greške stranice ne šalju, nego samo stranica, izdanje programa, računalo i
       preglednik. Sadržaj stranice, lozinke i kolačići se ne šalju.</p>
-    <p>Prijava stiže na sva računala u mreži i ne može se povući, pa u nju ne piši osobne podatke
-      koji nisu nužni. Prijava ostaje unutar tvoje mreže, a izvan nje ide samo poruka
+    <p>Prijava stiže na sva računala u mreži i ne može se povući. Zato je bitno da u nju ne pišeš
+      osobne podatke koji nisu nužni. Prijava ostaje unutar tvoje mreže, a izvan nje ide samo poruka
       administratoru.</p>
     <p>Administrator prijave čita pod <em>Administracija → Prijave grešaka, prijedlozi i
       pitanja</em>. Kad je na računalu s kojeg šalješ podešena e-pošta, dobije i poruku.</p>
@@ -242,24 +259,50 @@
       potpisi</a>). Inače u poruci piše da je prijava u programu pod <em>Administracija → Prijave
       grešaka, prijedlozi i pitanja</em>.</p>
 
+    <h4 id="pocetak-prijava-zasto">Zašto je bitno prijavljivati greške, davati prijedloge i postavljati pitanja</h4>
+    <p><strong>Greške.</strong> Greška koju prijaviš prije se otkrije i prije ispravi. Prijavi i
+      sitnicu. Ne moraš znati zašto se dogodila, dovoljno je napisati što se vidi na zaslonu.</p>
+    <p><strong>Prijedlozi.</strong> Svaki se prijedlog ocjenjuje. Što više ljudi predloži isto, to
+      program prije ide u tom smjeru. Prijedlozi su zato kao demokratsko glasanje o tome kako će se
+      program razvijati i koje će mogućnosti dobiti. Pošalji svoj i kad znaš da je netko već
+      predložio isto.</p>
+    <div class="pomoc-letvica">
+      <img src="{{statika "img/letvica.svg"}}" alt="Letvica, budući pomoćnik u programu: nasmijana crveno-bijela vodomjerna letva koja stoji u vodi i maše." width="112" height="140" loading="lazy">
+      <div>
+        <p><strong>Pitanja.</strong> Program će jednog dana imati pomoćnika. Zove se Letvica i ovako
+          je zamišljena. Da bude pouzdana i da radi bez vanjskih servisa, moramo je sami naučiti na
+          pitanjima i točnim odgovorima.</p>
+        <p>Za to treba snažno računalo u centru obrane od poplava i od 500 do 10.000 pitanja s
+          odgovorima. Što su pitanja raznolikija, a odgovori točniji, to će Letvica biti korisnija.
+          Zato pitaj sve što ti u programu nije jasno.</p>
+      </div>
+    </div>
+
     <h3 id="karte">Karte</h3>
-    <p>Gumbi gore desno na karti uključuju i isključuju <strong>puni zaslon</strong> te, uz
-      dopuštenje preglednika, centriraju kartu na <strong>tvoj položaj</strong>. Plavi krug pokazuje
-      približnu točnost.</p>
-    <p>Kotačić miša ili pomak s dva prsta povećava i smanjuje kartu kao gumbi <strong>+</strong> i
+    <p>Gumbi su gore desno na karti. Gumb {{icon "karta-puni-zaslon"}} uključuje i isključuje
+      <strong>puni zaslon</strong>. Gumb {{icon "karta-polozaj"}} pomakne kartu na
+      <strong>tvoj položaj</strong>, ako to dopustiš u pregledniku. Plavi krug pokazuje koliko je
+      položaj točan.</p>
+    <p>Kartu pomakneš tako da je povučeš mišem ili prstom.
+      Kotačić miša ili pomak s dva prsta povećava i smanjuje kartu kao gumbi <strong>+</strong> i
       <strong>−</strong>. Strelice je pomiču gore, dolje, lijevo i desno.
-      Strelice, <strong>+</strong> i <strong>−</strong> stoje dolje desno, iznad gumba sa slojevima.
+      Strelice, <strong>+</strong> i <strong>−</strong> stoje dolje desno, iznad gumba sa slojevima
+      {{icon "layers"}}.
       Strelice su jedan kvadrat: pritisak uz njegov gornji, donji, lijevi ili desni rub pomiče kartu
       na tu stranu.</p>
+    {{template "pomocAnimacija" (list "karta-kretanje" "Animacija kretanja po karti u šest koraka: karta se povuče mišem, približi i udalji kotačićem, gumbima plus i minus i s dva prsta, otvori preko cijelog zaslona i vrati, pokaže izmišljen položaj plavim krugom, u ploči Slojevi isključi i opet uključi nasipe, a klik na letvu Osijek otvori prozorčić s poveznicom na stranicu." "480" "606" "Pogledaj kako se kreće po karti")}}
+    <p>Kako se uključuju slojevi i što pokaže klik na letvu ili objekt piše pod
+      <a href="#karta-ploca">Ploča Slojevi</a>.</p>
     <p><strong>Niska karta.</strong> Na niskoj karti u stranici nema strelica, a na najnižoj ni gumba
       za položaj. Puni zaslon ih vraća.</p>
     <p><strong>Položaj</strong> služi samo za orijentaciju: ne sprema se i ne šalje programu. Na
       obrascu prijave poseban gumb <em>Moj položaj</em> namjerno upisuje koordinate u obrazac.
       Određivanje položaja radi na lokalnom računalu ili preko zaštićene HTTPS veze.</p>
-    <p><strong>Ravnalo</strong> je gumb gore desno, ispod položaja. Mjeri:</p>
+    <p><strong>Ravnalo</strong> {{icon "karta-ravnalo"}} je gumb gore desno, ispod položaja. Mjeri:</p>
     <ul>
       <li><em>udaljenost</em> točku po točku, uz duljinu svakog dijela,</li>
-      <li><em>površinu</em> lika s opsegom, do 1 ha u m², a iznad toga u hektarima,</li>
+      <li><em>površinu</em> lika s opsegom, do 1 ha u m², a iznad toga u hektarima (1 ha =
+        10.000 m²),</li>
       <li>duljinu <em>po nasipu</em> ili vodi između dviju točaka, s km stacionaže na oba kraja kad
         ih crta ima.</li>
     </ul>
@@ -269,7 +312,7 @@
       i pritisni <em>Dodaj točku</em>.</p>
     <p><strong>Ravnalo pri crtanju.</strong> Dok se crta, ravnalo ne radi, jer uređivač sam piše
       duljinu.</p>
-    <p><strong>Podloga</strong> se bira gumbom sa slojevima, dolje desno. Prva je uvijek obična karta,
+    <p><strong>Podloga</strong> se bira gumbom sa slojevima {{icon "layers"}}, dolje desno. Prva je uvijek obična karta,
       a uz nju mogu biti satelit i druge podloge iz Administracije › Karte. Te podloge obično dolaze s
       interneta.</p>
     <p><strong>Karta bez interneta.</strong> Kad interneta nema, izaberi podlogu
@@ -569,7 +612,7 @@
     <p><em>Moje dežurstvo</em> kaže do kada dežuraš i tko preuzima smjenu, ili tko dežura sada.
       <em>Dnevnik COP-a</em> pokazuje zadnje upise i gumb <em>Upiši u dnevnik</em>. Dok sektor
       nije u obrani, dnevnik nije otvoren.</p>
-    {{template "pomocSlika" (list "naslovna-dezurni" "Prve tri kartice dežurnog operatera: Moje dežurstvo kaže da je Sektor B u preventivnoj obrani pa dežurstva nema, kartica Čeka tebe je prazna, a Stanje obrane · Sektor B pokazuje BP 34 u preventivnoj obrani s rukovoditeljem i jednim čovjekom na terenu." "359")}}
+    {{template "pomocSlika" (list "naslovna-dezurni" "Prve tri kartice dežurnog operatera: Moje dežurstvo kaže da je Sektor B u preventivnoj obrani pa dežurstva nema, kartica Čeka tebe je prazna, a Stanje obrane · Sektor B pokazuje BP 34 u preventivnoj obrani s rukovoditeljem i jednom osobom na terenu." "359")}}
     <p>Kartica <em>Stanje obrane</em> daje sve sektore koje smiješ vidjeti. Imaju je uprava,
       preglednik, gost te rukovoditelj obrane izvođača i zamjenik. Sektor u obrani je u svom
       retku, s dežurnim i brojem dionica u obrani. Sektori bez obrane su zajedno u jednom
@@ -606,6 +649,9 @@
       i na kojoj će letvi porasti voda prema prognozi. Gleda se i kiša koja tek dolazi, pa se
       upozorenje može pojaviti dan-dva prije nego kiša padne. Bez jače kiše kartica kaže „Nema
       jače kiše.”</p>
+    <p>Kad prag prijeđe već kiša zadnja 24 sata, traka pokazuje samo nju i ispod trake to piše.
+      Kad kiša padne ispod praga po kojem je dobila oznaku, oznaka ostaje još najviše 6 sati, da
+      se ne mijenja iz sata u sat. Redak tada kaže da je kiša sad ispod tog praga.</p>
     <p>Boja gleda kišu do 48 sati unaprijed. Kad bi kiša sljedećih 72 sata prešla viši prag nego
       što kaže boja, kartica to piše u retku, npr. „U sljedeća 72 h dolazi 70 mm, više nego što
       ondje prosječno padne tri puta godišnje.” Takav redak dobije i međusliv bez boje: rub mu je
@@ -969,7 +1015,7 @@
       ukloniti. Letvu iz registra koju upišeš u redak program pri spremanju pridruži dionici.
       Letvu koja više ne vrijedi zato ukloni i iz retka i iz mjerodavnih letava. Tekst poddionice
       i ugroženog područja mijenjaš u poljima <em>Poddionica iz Plana</em> i <em>Ugroženo područje
-      iz Plana</em>. Pragovi po kojima program računa stadij
+      iz Plana</em>. Kad takvog polja nema, otvara ga gumb <em>Dodaj tekst iz Plana</em>. Pragovi po kojima program računa stadij
       obrane ostaju na kartici letve.</p>
     <p><strong>Kriterij koji nije letva.</strong> Zapis iz dokumentacije koji
       <strong>nije</strong> letva, kao kota u metrima ili uputa na pravilnik, ne ulazi u
@@ -1666,6 +1712,12 @@
       umjesto oko 180 cm.</p>
     <p>Tada je na vrhu stranice letve okvir <em>Mjerni uređaj je vjerojatno u kvaru</em>, a u popisu
       Očitanja uz letvu trokut i ista rečenica. Okvir nestane sam kad mjerni uređaj opet radi.</p>
+    <p><strong>Što piše uz stadij obrane.</strong> <em>Nije potvrđeno</em> znači da je uređaj
+      vjerojatno u kvaru, da javlja nagli pad vodostaja ili čeka ručno očitanje, pa vodostaj
+      provjeri na letvi i upiši ga.
+      <em>Nije provjereno</em> znači da program još nije uspio provjeriti je li uređaj u kvaru.
+      <em>(iz očitanja u 07:00, 398 cm)</em> znači da je stadij iz zadnjeg dobrog očitanja, a ne iz
+      onoga što uređaj sada pokazuje.</p>
     <p>Uređaj koji danima stoji na istoj vrijednosti ostaje prepoznat kao kvar dok ne proradi.
       Program takvo dugo stajanje ne uzima kao normalno mirovanje letve ni njezinih susjeda, ni kad
       je već u arhivi.</p>
@@ -1680,12 +1732,13 @@
       samo spuštaju vjerojatno nije kvar: voda je pala ispod dosega mjernog uređaja. Tada okvir kaže
       <em>Voda je vjerojatno ispod dosega mjernog uređaja</em>. Prognoza ta očitanja uzima, jer prava
       razina nije viša od njih. Ako se ijedna susjedna letva za to vrijeme digla, makar samo na
-      početku, to je i dalje kvar, i kad traje danima.</p>
+      početku, ili je uređaj na nisku vrijednost pao odjednom, to je i dalje kvar, i kad traje
+      danima.</p>
     <p><strong>Uređaj koji često odskoči.</strong> Mjerni uređaj koji u tjedan dana barem tri puta
       lažno odskoči i vrati se dobije okvir <em>Mjerni uređaj često odskoči</em> s popisom
       odbačenih skokova.</p>
     <p><strong>Objekti se ne provjeravaju.</strong> Ustave, crpne stanice, elektrane i akumulacije
-      se ne provjeravaju, jer njihovu razinu vodi čovjek ili elektrana.</p>
+      se ne provjeravaju, jer njihovu razinu vodi operater ili elektrana.</p>
 
     <h3 id="ocitanja-rucno">Ispravak po ručnom očitanju</h3>
     <p>Mjerni uređaj s vremenom zna odlutati, pa pokazuje više ili manje nego što stoji na letvi.
@@ -1707,11 +1760,20 @@
       Računalo koje je za vrijeme ispada bilo ugašeno računa po starom pravilu dok ne stigne drugo
       ručno očitanje, a očitanja koja su već upisana ne prepravlja.</p>
     <p>Isto vrijedi kad se mjerni uređaj vrati nakon niza vrijednosti koje program odbaci, jer su
-      izvan mogućeg raspona ili više od 100 cm iznad najvišeg zabilježenog vodostaja i najvišeg
-      praga obrane letve (<a href="#ocitanja-raspon-preuzimanje">Odbačeno pri preuzimanju i
+      izvan mogućeg raspona, lažni skok ili više od 100 cm iznad najvišeg zabilježenog vodostaja i
+      najvišeg praga obrane letve (<a href="#ocitanja-raspon-preuzimanje">Odbačeno pri preuzimanju i
       uvozu</a>). Takav niz dulji od 6 sati program broji kao ispad, pa očitanja poslije njega
       čekaju ručno očitanje. Na letvi bez ispravka po ručnom očitanju vrijednosti uređaja ne
       čekaju ručno očitanje.</p>
+    <p><strong>Dok je uređaj u kvaru.</strong> Ručno očitanje upisano dok je mjerni uređaj u kvaru
+      sprema se kao i svako drugo, ali se po njemu uređaj ne ispravlja, jer razlika tada govori o
+      kvaru. Isto je kad je kvar označio operater i kad ga je prepoznao program, a potvrdila
+      susjedna letva. Poslije kvara vrijedi ispravak od prije njega dok novi ne potvrde dva ručna
+      očitanja. Zato kad uređaj proradi upiši dva ručna očitanja. Ako se već prvo slaže s uređajem
+      na 5 cm, ispravak odmah prestaje.</p>
+    <p>Kad program ne može provjeriti je li uređaj bio u kvaru, npr. zato što ne može pročitati
+      arhivu vodostaja, novi ispravak ne uvodi, a dosadašnji ostaje. To piše na stranici letve na
+      računalu koje preuzima vodostaje.</p>
     <p><strong>Kad vrijednosti uređaja čekaju ručno očitanje.</strong> Program ne uzima
       vrijednosti mjernog uređaja kad se uređaj javi poslije ispada, a ispravak od prije ispada još
       nije potvrđen. Isto vrijedi kad je zadnje ručno očitanje dalo novu razliku prema uređaju, pa
@@ -1720,7 +1782,8 @@
       ne uzima. U popisu Očitanja uz letvu piše <em>Mjerni uređaj čeka ručno očitanje</em>.
       Čekanje završava samo pouzdano ručno očitanje. Ne završava ga ručno očitanje označeno kao
       procjena, voda preko letve, letva na suhom ili nepouzdano očitanje, ni ono označeno kao
-      sumnjivo ili preračunato.</p>
+      sumnjivo ili preračunato. Ne završava ga ni ručno očitanje upisano dok je uređaj bio u
+      kvaru.</p>
     <p>To traje dok ne stigne ručno očitanje, a najdulje 10 dana od zadnjeg pouzdanog ručnog
       očitanja. Ručno očitanje koje ne završava čekanje, npr. voda preko letve, ne pokreće ni rok
       od 10 dana iznova. Ako na letvi nitko nije ručno očitao više od 10 dana, ručnog očitanja tamo
@@ -1729,7 +1792,8 @@
       očitanja poslije ispada ne čekaju ručno očitanje, nego ulaze s dosadašnjim ispravkom. Kod
       razlike veće od 150 cm
       čeka se dok se ručno očitanje i uređaj opet ne slože, koliko god dugo. Kad ručno očitanje
-      stigne ili prođe 10 dana, arhiva iduće noći vrati te sate onakve kakve ih je dao uređaj.</p>
+      stigne ili prođe 10 dana, arhiva iduće noći vrati te sate. Kad ispravak vrijedi, u spojenom
+      nizu stoji ispravljeni vodostaj, a vrijednost uređaja ostaje spremljena.</p>
     <p><strong>Protok uz ispravljeni vodostaj.</strong> Protok koji daje izvor vrijedi za ono što je
       pokazao uređaj. Kad je vodostaj ispravljen, program protok izračuna svojom krivuljom iz
       ispravljenog vodostaja, a uz njega piše <em>iz krivulje goCOP-a, iz ispravljenog vodostaja</em>.
@@ -1753,11 +1817,13 @@
       a nagib mora biti između 0,2 i 5; uređaj koji griješi više treba popraviti.</p>
     <p>Računalo tada preuzeta očitanja preračuna na letvu, a uz svako čuva i vrijednost uređaja.
       Ispravak po ručnom očitanju računa se od preračunate vrijednosti. Na vrhu stranice letve
-      stoji okvir <em>Mjerni uređaj treba umjeriti na terenu.</em> Kad uređaj umjere, umjerenje na
+      stoji okvir <em>Mjerni uređaj treba umjeriti na terenu.</em> Kad vrijednosti uređaja usto
+      čekaju ručno očitanje, iznad njega je i okvir koji to kaže. Kad uređaj umjere, umjerenje na
       letvi obriši.</p>
     {{template "pomocSlika" (list "ocitanja-odstupa" "Okvir na vrhu stranice letve Osijek: ručno očitanje je dvadesetak centimetara niže od onoga što je uređaj tada pokazivao, a razlika čeka potvrdu sljedećeg ručnog očitanja. Ispod je zadnje očitanje s pragovima." "728")}}
-    <p><strong>Krivo upisano ručno očitanje.</strong> Ako je očitanje krivo upisano, ispravi ga.
-      Program tada sam ponovno izračuna preuzeta očitanja poslije njega.</p>
+    <p><strong>Krivo upisano ručno očitanje.</strong> Ako je očitanje krivo upisano, ispravi ga ili
+      ga obriši. Isto vrijedi kad je upisano u krivi sat. Program tada sam ponovno izračuna preuzeta
+      očitanja poslije njega, najviše deset dana unatrag.</p>
     <p><strong>Prevelika razlika.</strong> Razliku veću od 150 cm program ne ispravlja. Toliko uređaj
       ne odluta, nego je u kvaru, pa bi ispravak samo sakrio kvar. Okvir tada kaže <em>Ručno očitanje
       i mjerni uređaj jako se razlikuju</em>.</p>
@@ -1859,7 +1925,7 @@
     <p>Računalo koje drži izvorne datoteke uvijek može arhivu ponovno izgraditi iz njih. Računalo
       koje letvu dobiva paketom s drugog računala nema njezine izvorne datoteke, pa paket ponovno
       preuzme.</p>
-    <p>Arhiva ne ulazi u knjigu verzija kao niz mjerenja. Razmjenom putuju kazalo izdanih paketa te
+    <p>Arhiva ne ulazi u povijest izmjena kao niz mjerenja. Razmjenom putuju kazalo izdanih paketa te
       ispravci i bilješke uz arhivske vrijednosti. Same vrijednosti niza putuju samo u paketu
       letve.</p>
     <p>Potpisani <code>.cop</code> paket letve računalo dohvaća od bilo kojeg računala koje ga ima, ako ga
@@ -2000,7 +2066,12 @@
     <p>Uz vodostaj s izvora (na letvi s umjerenjem preračunat na letvu) računalo ulaže i
       vodostaj ispravljen po ručnom očitanju. Ručno
       očitanje može promijeniti ispravak do deset dana unatrag, pa računalo pri svakom ulaganju
-      letve iznova upiše ispravljene vodostaje za barem zadnjih 11 dana.</p>
+      letve iznova upiše ispravljene vodostaje za barem zadnjih 11 dana. U spojenom nizu stoji
+      ispravljeni vodostaj, a ne vrijednost uređaja. Protok koji je izvor dao uz neispravljenu
+      vrijednost ne ulazi.</p>
+    <p>U arhivu ne ulazi ni vrijednost uređaja koju prognoza ne uzima jer je naglo odskočila ili je
+      previsoka za letvu. Kad preuzeto očitanje obrišeš ili mu makneš vodostaj, ono iduće noći izađe
+      iz arhive. Vrijednost uređaja ostaje spremljena, ali prognoza iz nje ne uči.</p>
     <p>Na isti način ulaže i ručna očitanja s letve, kao zaseban izvor, onakva kakva su očitana. To
       radi i za letvu koja ima samo ručna očitanja, ako ovo računalo drži izvorne datoteke arhive te
       letve. Ne ulazi očitanje uz koje je bilješka „procjena, nije očitano”, „nepouzdano očitanje”,
@@ -2029,7 +2100,7 @@
     <p>Nikad se ne briše:</p>
     <ul>
       <li>ručno očitanje,</li>
-      <li>očitanje s bilješkom, procijenjeno ili sumnjivo, jer je na njemu trag čovjeka,</li>
+      <li>očitanje s bilješkom, procijenjeno ili sumnjivo, jer ga je označio operater,</li>
       <li>sat koji je arhiva izdvojila kao kvar.</li>
     </ul>
     <p>Dok traje obrana, ne briše se ništa. Stara očitanja i dalje se vide u popisu očitanja, samo
@@ -2053,7 +2124,7 @@
         „letva na suhom” ne ulaže se vodostaj ručnog očitanja, kao ni pri noćnom ulaganju. Ne
         ulaže se ni nemoguć broj. Izmjerena temperatura vode i protok tog očitanja ulažu se.</li>
     </ul>
-    <p>Uložena očitanja i dalje stoje u operativnoj bazi i knjizi verzija. Opterećivati ih prestaju
+    <p>Uložena očitanja i dalje stoje u operativnoj bazi i povijesti izmjena. Opterećivati ih prestaju
       tek nakon pospremanja, koje briše očitanja i njihove verzije.</p>
     <p>Ako uloženo očitanje poslije ispraviš, sljedeće ulaganje uzme ga ponovno i u arhivi zamijeni
       staru vrijednost. Pospremanje ga dotad preskače. Ako mu promijeniš vrijeme ili ga premjestiš na
@@ -2125,10 +2196,11 @@
       izabere <em>Zamijeni</em>. Tada ostaje samo ono iz datoteke, a pregled prije upisa kaže
       koliko bi vrijednosti zamjena odnijela. Upisom se promijeni datoteka i arhiva se izgradi
       iznova.</p>
-    <p><strong>Posebni izvori.</strong> ARSO i HydroView dopunjuju niz, a eHYD, GKD, PEGELONLINE i
-      SEBA zamjenjuju niz istog izvora. HIS-2000 ne dira zatečeni niz kad novi izvoz nema sve što
-      zatečeni ima. Ne dira ga ni kad se vrijednosti razlikuju, osim ako je označeno „prepiši
-      zatečeni niz i kad se vrijednosti razlikuju”.</p>
+    <p><strong>Posebni izvori.</strong> I uvoz iz posebnih izvora dopunjuje niz. Za eHYD, GKD,
+      PEGELONLINE i SEBA na pregledu možeš izabrati <em>Zamijeni</em>, a ondje piše koliko
+      vrijednosti tada nestaje i iz kojeg razdoblja. HIS-2000 ne dira zatečeni niz kad novi izvoz
+      nema sve što zatečeni ima. Ne dira ga ni kad se vrijednosti razlikuju, osim ako je označeno
+      „prepiši zatečeni niz i kad se vrijednosti razlikuju”.</p>
     <p><strong>Povijest s HydroViewa.</strong> Povijest letve s Geolux HydroViewa preuzima se na
       istoj stranici, izborom <em>Povijest s HydroViewa</em> pod <em>Što unosiš</em>. To je
       zaseban izbor uz <em>Posebne izvore</em>, ne dio njih. Preuzima se računom upisanim pod
@@ -2205,7 +2277,7 @@
       programa</em>, gdje radi za sve letve uz pregled i provjeru. Ondje program prije brisanja u
       arhivi traži svaku pojedinu vrijednost.</p>
     <p>Nakon selidbe kartica letve izgleda isto: niz se čita iz arhive, a ne iz operativne baze.
-      Razlika je u tome što se više ne razmjenjuje i ne opterećuje knjigu verzija.</p>
+      Razlika je u tome što se više ne razmjenjuje i ne opterećuje povijest izmjena.</p>
     <p><strong>Alat selidba-arhive.</strong> Administrator poslužitelja ima za izravan rad i alat
       <code>selidba-arhive</code>, koji nije dio isporuke. Postupak ima dva koraka, i drugi se ne
       izvodi dok prvi ne prođe:</p>
@@ -2650,7 +2722,7 @@
     <p>Modeli se provjeravaju unatrag na arhivi i na poplavnim valovima iz arhive kojima je vrh bio
       iznad pripremnog stanja. Svaki val provjerava se modelom koji ga nije vidio. Rezultate
       pokazuje stranica <em>O prognozi</em>.</p>
-    <p>Na stranici <a href="/prognoze/o-prognozi#suradnja">O prognozi</a>, u odjeljku <em>Suradnja i
+    <p>Na stranici {{if .VidiOcitanja}}<a href="/prognoze/o-prognozi#suradnja">O prognozi</a>{{else}}O prognozi{{end}}, u odjeljku <em>Suradnja i
       podaci</em>, mogu se preuzeti izdanja kao CSV (zadano zadnji mjesec, vremena u UTC) i datoteke
       provjere unatrag, kad postoje. Djelatnici uz njih dobiju R skriptu koja računa točnost prognoze.
       Gost je ne vidi.</p>
@@ -2694,7 +2766,7 @@
     <h3 id="prognoze-model">Model za novu letvu</h3>
     <p>Letva izvan glavnog lanca Drave i Dunava, na primjer na rječici ili kanalu, može dobiti svoju
       prognozu bez novog izdanja programa. Model joj slaže globalni administrator, na računalu koje
-      izdaje prognozu, na stranici <a href="/prognoze/model">Model prognoze</a>. Ostali vide što je
+      izdaje prognozu, na stranici {{if .VidiOcitanja}}<a href="/prognoze/model">Model prognoze</a>{{else}}Model prognoze{{end}}. Ostali vide što je
       složeno, ali ne mogu mijenjati.</p>
     <p>Letva mora imati upisan sektor.</p>
     <p><strong>Letve s računom iz programa.</strong> Iznimka su Miholjački Poreč na Karašici,
@@ -2908,7 +2980,7 @@
     <p>Na ostalim računalima kartica <em>Model snijega</em> samo pokazuje stanje.</p>
     <p><strong>Baza prognoza.</strong> Baza <code>prognoze.db</code> čuva izvedene rezultate i
       parametre prognoze. Nije službena knjiga ni <code>.cop</code> kanal. Izdanja i promjene
-      modela prenose se knjigom verzija, ne kopiranjem cijele baze.</p>
+      modela prenose se kroz povijest izmjena, ne kopiranjem cijele baze.</p>
     <p>Za kasniju usporedbu s mjerenjem koristi se sačuvano izdanje, a ne naknadna rekonstrukcija
       prognoze iz starih ulaza.</p>
   </div>
@@ -2983,9 +3055,9 @@
     <p>Nacrt ovjerava rukovoditelj branjenog područja ili zamjenik, osim akta o izvanrednoj obrani.
       Rukovoditelj sektora ili zamjenik ovjerava akte svih stadija. Ovjerava se gumbom
       <em>Ovjeri u goCOP-u</em> ili skenom potpisanog ispisa.</p>
-    <p><strong>Nacrt koji čeka ovjeru.</strong> Rukovoditelj područja nacrt nalazi u
-      <em>Rješenjima i obavijestima</em>, pod čipom <em>Čeka ovjeru</em>. Program mu ne javlja
-      posebno da nacrt čeka.</p>
+    <p><strong>Nacrt koji čeka ovjeru.</strong> Rukovoditelj područja i njegov zamjenik nacrt
+      koji smiju ovjeriti vide na Naslovnoj, u kartici <em>Čeka tebe</em>, a sve nacrte nalaze u
+      <em>Rješenjima i obavijestima</em>, pod čipom <em>Čeka ovjeru</em>.</p>
     <p>Ovjereni akt mijenja stanje obrane od vremena „Vrijedi od”, a ne od trenutka ovjere. Akt se
       sam bilježi na tri mjesta:</p>
     <ul>
@@ -3183,7 +3255,7 @@
     <p>Krivo izabran opis rada u planu dežurstava uprava centra ispravlja na mjestu
       (<em>ispravi opis</em>), bez micanja i ponovnog upisa. Mjesto rada slijedi iz novog opisa.
       Prije ovjere dnevnika COP-a ispravljeno dežurstvo ponovno čeka potvrdu.</p>
-    <p>Prijašnji opis i tko ga je ispravio ostaju u napomeni i u knjizi verzija.
+    <p>Prijašnji opis i tko ga je ispravio ostaju u napomeni i u povijesti izmjena.
       Tu bilješku u napomenu upisuje samo program. Upis s rukom napisanom bilješkom o ispravku
       opisa ne sprema se.</p>
     <p><strong>Opis koji je ispravila uprava.</strong> Kad uprava ispravi opis, osoba čije je to
@@ -3192,7 +3264,7 @@
       ne upisuje ni ne miče svoje dežurstvo.</p>
     <p>Ispravak tada radi samo uprava centra, i uz svaki ispravak upisuje razlog. Razlog, tko je
       ispravio i kada ostaju u napomeni dežurstva. Zato se zaključan plan ne ispravlja
-      tuđim očima. Kad uprava dežurstvo makne, razlog ostaje u knjizi verzija.</p>
+      tuđim očima. Kad uprava dežurstvo makne, razlog ostaje u povijesti izmjena.</p>
     <p>Ispravljeno dežurstvo ostaje potvrđeno, osim dugog dežurstva ispravljenog u obrascu.</p>
     <p><strong>Ispravak dugog dežurstva.</strong> Dežurstvo dulje od 24 sata bez stanke ispravljeno
       u obrascu poslije ovjere ponovno čeka potvrdu uprave, opet uz razlog. Do tada nije u
@@ -3997,6 +4069,7 @@
       <li>da je akt poništen,</li>
       <li>da elektronički potpis ne vrijedi,</li>
       <li>pitanje uz „Vrijedi od”,</li>
+      <li>da je vodostaj u nacrtu s uređaja označenog kao pokvaren,</li>
       <li>sukob oznake.</li>
     </ul>
     <p>Na poništenom aktu preko teksta stoji žig PONIŠTEN.</p>
@@ -4023,6 +4096,15 @@
     <p>Sken učitava onaj tko akt smije ovjeriti. Nacrt za potpis ispisuju i ostali koji rade s
       aktom. Potpis na skenu program ne može provjeriti. Zato ovjeru bilježi na odabranu osobu i na
       onoga tko je sken učitao.</p>
+    <p><strong>Uređaj označen kao pokvaren.</strong> Kad je vodostaj u nacrtu dao mjerni uređaj koji
+      je za to vrijeme označen kao pokvaren, to piše na vrhu nacrta, i kad je krivo očitanje u
+      međuvremenu obrisano. Ako je nacrt tvoj, pod <em>Zamijeni vodostaj</em> odaberi drugo
+      očitanje ili upiši vodostaj. Mijenja se samo vodostaj u tekstu, a ne i stadij. Ako stadij više
+      ne odgovara, obriši nacrt i sastavi novi.</p>
+    <p>Ostalima piše tko je nacrt sastavio, pa ispravak zatraži od te osobe. Ako nije dostupna, a
+      smiješ sastavljati nacrte, sastavi nov nacrt. Akt se može ovjeriti i s tim vodostajem, i
+      skenom. Tada ovjera traži potvrdu, koja se bilježi uz akt. Isto vrijedi kad se oznaka kvara ne
+      da provjeriti.</p>
     <p>Ovjereni izvornik akta šalje se označenim primateljima, svakom pojedinačno. Primatelji se
       označavaju tek pri slanju. Za probu postoji radnja <em>Probno samo meni</em>.</p>
     <p>Kad uz adresu piše <em>nije potvrđeno</em>, veza je pukla prije potvrde poslužitelja, pa se ne
@@ -5251,7 +5333,7 @@
       <li id="admin-sudionici"><strong>Sudionici obrane</strong> — uloge koje program poznaje i
         nazivi kojima ih organizacija zove. Ovlasti se time ne mijenjaju.</li>
       <li id="moduli"><strong>Vidljivost modula</strong> — tablica uloga i modula: tko što vidi.
-        Iznimke za pojedinog čovjeka postavljaju se na njegovoj stranici.</li>
+        Iznimke za pojedinog djelatnika postavljaju se na njegovoj stranici.</li>
       <li id="admin-nazivi"><strong>Nazivi</strong> — kako se organizacija i njezine jedinice zovu
         u programu i na ispisima. Tu su naziv organizacije s pravnim oblikom, matičnim brojem i
         OIB-om, znak i tekst na stranici prijave. Znak se vidi u zaglavlju, na prijavi, pri
@@ -5404,7 +5486,7 @@
       daljinu</em>:</p>
     <ol>
       <li>Učitaj zahtjev tog računala.</li>
-      <li>Upiši <em>kod za primanje</em> koji ti čovjek s tog računala pročita telefonom.</li>
+      <li>Upiši <em>kod za primanje</em> koji ti osoba s tog računala pročita telefonom.</li>
       <li>Preuzmi potvrdu i pošalji je natrag računalu koje se prima.</li>
     </ol>
     <p>Podmetnut zahtjev ili potvrda ne odgovaraju kodu i odbijaju se.</p>
@@ -5571,6 +5653,9 @@
     <p>Uz svako računalo stoji put zadnje razmjene i koliko je razmjena tim putem uspjelo otkad ide
       njime. Adrese računala i greške razmjene vidi samo globalni administrator. Za računalo koje ne
       odgovara samo on vidi i zadnji pokušaj na svakoj adresi.</p>
+    <p>Računalo primljeno na daljinu na popisu je s oznakom umjesto naziva, a uz nju piše
+      „primljeno na daljinu”. Ovo računalo mu ne zna adresu, pa uz njega nema gumba
+      <em>Razmijeni</em>. Podaci stižu kad ono nazove ovo računalo ili preko domenskog računala.</p>
     <p>Razmjena ide jednim od ovih putova:</p>
     <ul>
       <li>u lokalnoj mreži ili na privatnu adresu računala (LAN sync),</li>
@@ -5582,8 +5667,8 @@
     </ul>
     <p>Identitet se na svakom putu provjerava ključem računala unutar TLS-a.</p>
     <p>Svako računalo pretplatom bira vrstu zapisa, sektor ili područje, godine, razinu sadržaja i
-      rok lokalnog držanja. Hidrološka arhiva ne ulazi u običnu knjigu verzija kao niz mjerenja.
-      Knjiga prenosi kazalo, a potpisani <code>.cop</code> paket dohvaća se zasebno prema
+      rok lokalnog držanja. Hidrološka arhiva ne ulazi u redovitu povijest izmjena kao niz mjerenja.
+      Povijest izmjena prenosi kazalo, a potpisani <code>.cop</code> paket dohvaća se zasebno prema
       pretplati.</p>
     <p><strong>Čarobnjak za uparivanje.</strong> Čarobnjak za uparivanje ima svoje gumbe
       <em>Pretraži lokalnu mrežu</em> i <em>Razmijeni</em>, ali samo za računalo koje se
@@ -5667,7 +5752,7 @@
 
     <h4 id="admin-baza">Održavanje baze</h4>
     <p>Stranica <em>Održavanje baze</em> pokazuje zauzeće operativne baze. Ondje su i sažimanje
-      knjige verzija, izvoz i obnova.</p>
+      povijesti izmjena, izvoz i obnova.</p>
     <p><strong>Sažimanje noću.</strong> Glavna baza i baza prognoza same se sažmu noću. Sažimanje
       kreće između 3:00 i 3:25, osim subotom. Baza se sažima kad je veća od 100 MB, a barem četvrtina joj je prazna.
       Sažimanje ne kreće dok traje obrana, blizu satnog kruga i uz velike poslove. Ne kreće ni kad
@@ -5685,7 +5770,7 @@
       fotografije s terena. To vrijedi na svim računalima.</p>
     <p>Veliki službeni sadržaji čuvaju se odvojeno od baze, jednom po otisku. To su PDF-ovi,
       fotografije, skenovi, slike potpisa i paketi arhive. Leže kao datoteke u mapi
-      <code>sadrzaj</code> uz bazu, a popis im je u <code>sadrzaj.db</code>. Knjiga verzija
+      <code>sadrzaj</code> uz bazu, a popis im je u <code>sadrzaj.db</code>. Povijest izmjena
       prenosi njihovo kazalo, a bajtove samo računalima koja su ih pretplatom zatražila.</p>
     <p><strong>Računalo izvan mreže.</strong> Dok računalo još nije u mreži, ne zna čiji je potpis
       na paketu. Dotad se i <code>.cop</code> paket uvozi samo s ovog računala ili iz lokalne
@@ -6080,6 +6165,11 @@
     <p>Prijedlog je praćenje od prošle godine. Za dnevnike i prijave stižu slike bez PDF-ova, a
       primljeni sadržaj ostaje 90 dana. Ako administrator nema zaduženo područje, prijedloga
       nema.</p>
+    <p><strong>Dodaj i preuzmi.</strong> Pravilo se upisuje odmah, a preuzimanje podataka s drugih
+      računala teče u pozadini. Tijek i eventualnu grešku razmjene vidiš na stranici
+      {{if .VidiAdministraciju}}<a href="/sinkronizacija">Stanje razmjene</a>{{else}}Stanje
+      razmjene{{end}}. Dok jedno preuzimanje traje, novo se ne pokreće, nego pravilo dolazi na red
+      u idućoj razmjeni.</p>
     <p>Pakete arhive vodostaja dohvaća računalo koje na ovoj stranici prati sve ili ima pravilo
       <em>Arhiva vodostaja</em> ili <em>Sve vrste</em>. Godine se tada ne gledaju, jer paket
       nosi cijelu povijest letve.</p>

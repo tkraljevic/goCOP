@@ -10,7 +10,7 @@ i bez interneta; kopije na različitim računalima međusobno se usklađuju.
 Repozitorij nosi program i praznu shemu baze, a podatke unosi ili uvozi
 organizacija koja ga koristi.
 
-> **Status: alfa, izdanje 0.0.94-alfa (25. 12. 2026.), za testiranje i daljnji
+> **Status: alfa, izdanje 0.0.96-alfa (26. 12. 2026.), za testiranje i daljnji
 > razvoj.** Nije za operativnu upotrebu. Sve se još mijenja. Što je u kojem
 > izdanju, piše u [popisu izmjena](../CHANGELOG.md).
 >
@@ -882,7 +882,7 @@ tog računala ili iz lokalne mreže. Kad u knjizi ima zapisa koje razmjena
 ne prima, npr. s vremenom više od jednog dana u budućnosti, stranica to
 kaže i nudi gumb *Obriši neispravne zapise*; briše samo globalni
 administrator, s tog računala ili iz lokalne mreže. Program zatim te zapise
-vrati na zadnje ispravno stanje iz knjige. Ako neki ne može vratiti, poruka
+vrati na zadnje ispravno stanje iz povijesti izmjena. Ako neki ne može vratiti, poruka
 kaže koliko ih je, pa njih provjeri. Prije brisanja provjeri sat računala, koji piše uz gumb: ako
 kasni, i uredni zapisi izgledaju kao da su iz budućnosti. Kad program ne
 može znati jesu li krivi zapisi ili sat, prvi klik ne briše ništa. Stranica

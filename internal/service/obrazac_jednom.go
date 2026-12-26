@@ -257,3 +257,103 @@ func mjestoDodaloSlanje(p *models.PrijavaSTerena, zatekao *time.Time) bool {
 		return sl.ImaPolozaj() && sl.Lat == *p.Latitude && sl.Lon == *p.Longitude
 	})
 }
+
+// ZadajZadatakJednom zadaje zadatak iz obrasca s tom oznakom. Kad je isti
+// zadatak iz tog obrasca već upisan, vraća njega i vec, a ne upisuje ništa.
+func (s *VodocuvarService) ZadajZadatakJednom(ctx context.Context, perms *models.UserPermissions, u *models.User, vodocuvarID, tekst string, za time.Time, oznaka string) (*models.Zadatak, bool, error) {
+	if u == nil || oznaka == "" {
+		z, err := s.ZadajZadatak(ctx, perms, u, vodocuvarID, tekst, za)
+		return z, false, err
+	}
+	z, err := s.pripremiZadatak(ctx, perms, u, vodocuvarID, tekst, za)
+	if err != nil {
+		return nil, false, err
+	}
+	z.ID = models.ZapisIzObrasca("zadatak", u.ID.String(), oznaka).String()
+	if err := s.repo.SaveZadatakJednom(ctx, z); !errors.Is(err, repository.ErrObrazacUpisan) {
+		return z, false, err
+	}
+	return s.vecZadanZadatak(ctx, z)
+}
+
+func (s *VodocuvarService) vecZadanZadatak(ctx context.Context, z *models.Zadatak) (*models.Zadatak, bool, error) {
+	upisan, err := s.repo.GetZadatak(ctx, z.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	if upisan == nil || !istiZadatak(*upisan, *z) {
+		return nil, false, porukaError{"Ovaj obrazac je već upisan" + opisZadatka(upisan) + ". Sad je u njemu nešto drugo, pa to nije upisano. " +
+			"Ako zadaješ novi zadatak, ponovno pritisni „Zadaj”.", ErrObrazacVecUpisan}
+	}
+	return upisan, true, nil
+}
+
+// istiZadatak uspoređuje ono što osoba upisuje u obrazac zadatka
+func istiZadatak(a, b models.Zadatak) bool {
+	return a.UserID == b.UserID && a.Tekst == b.Tekst && istiDanZadatka(a.Za, b.Za)
+}
+
+func istiDanZadatka(a, b time.Time) bool {
+	if a.IsZero() || b.IsZero() {
+		return a.IsZero() && b.IsZero()
+	}
+	return istiDan(a, b)
+}
+
+func opisZadatka(z *models.Zadatak) string {
+	if z == nil {
+		return ""
+	}
+	return ": „" + z.Tekst + "”"
+}
+
+// UpisiNaListJednom upisuje bilješku rukovoditelja iz obrasca s tom oznakom.
+// Kad je ista bilješka iz tog obrasca već upisana na list, vraća list i vec,
+// a ne upisuje ništa.
+func (s *VodocuvarService) UpisiNaListJednom(ctx context.Context, perms *models.UserPermissions, u *models.User, vodocuvarID string, dan time.Time, listID, tekst, oznaka string) (*models.VodocuvarskiList, bool, error) {
+	if u == nil || oznaka == "" {
+		l, err := s.UpisiNaList(ctx, perms, u, vodocuvarID, dan, listID, tekst)
+		return l, false, err
+	}
+	l, upis, err := s.pripremiUpis(ctx, perms, u, vodocuvarID, dan, listID, tekst)
+	if err != nil {
+		return nil, false, err
+	}
+	upis.Oznaka = models.ZapisIzObrasca("upis", u.ID.String(), oznaka).String()
+	if err := s.repo.SaveUpisJednom(ctx, l, upis); !errors.Is(err, repository.ErrObrazacUpisan) {
+		return l, false, err
+	}
+	return s.vecUpisanaBiljeska(ctx, l.ID, upis)
+}
+
+func (s *VodocuvarService) vecUpisanaBiljeska(ctx context.Context, listID string, upis models.UpisRukovoditelja) (*models.VodocuvarskiList, bool, error) {
+	l, err := s.repo.Get(ctx, listID)
+	if err != nil {
+		return nil, false, err
+	}
+	postojeci := nadjiUpis(l, upis.Oznaka)
+	if postojeci == nil || postojeci.Tekst != upis.Tekst {
+		return nil, false, porukaError{"Ovaj obrazac je već upisan" + opisUpisa(postojeci) + ". Sad je u njemu nešto drugo, pa to nije upisano. " +
+			"Ako upisuješ novu bilješku, ponovno pritisni „Upiši”.", ErrObrazacVecUpisan}
+	}
+	return l, true, nil
+}
+
+func nadjiUpis(l *models.VodocuvarskiList, oznaka string) *models.UpisRukovoditelja {
+	if l == nil {
+		return nil
+	}
+	for i := range l.Upisi {
+		if l.Upisi[i].Oznaka == oznaka {
+			return &l.Upisi[i]
+		}
+	}
+	return nil
+}
+
+func opisUpisa(u *models.UpisRukovoditelja) string {
+	if u == nil {
+		return ""
+	}
+	return ": „" + u.Tekst + "”"
+}

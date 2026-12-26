@@ -641,6 +641,54 @@ func TestPocistiMapuKarata(t *testing.T) {
 	d.pocisti(k.Otisak, true)
 }
 
+// Kad pri pokretanju čitanje opisa karte iz baze ne uspije, prijenos karte ne
+// smije pospremiti dotad stigle dijelove dok se ne sazna koja je karta zadana.
+func TestNepoznataKartaNePospremaMapu(t *testing.T) {
+	prijeK, bilaNepoznata := models.VektorskaKartaPrograma(), models.VektorskaKartaNepoznata()
+	t.Cleanup(func() {
+		if bilaNepoznata {
+			models.SetVektorskaKartaNepoznata()
+		} else {
+			models.SetVektorskaKarta(prijeK)
+		}
+	})
+
+	k, _, _ := kartaUDijelovima(t, 1000, 128, 10)
+	mapa := t.TempDir()
+	djelomicna := putDjelomicne(mapa, k.Otisak)
+	if err := os.WriteFile(djelomicna, []byte("dotad stigli dijelovi"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	models.SetVektorskaKartaNepoznata()
+	p := Novi(mapa, models.VektorskaKartaPrograma, nil)
+	if _, err := os.Stat(djelomicna); err != nil {
+		t.Fatalf("djelomična datoteka je obrisana dok je opis karte nepoznat: %v", err)
+	}
+	if st := p.Stanje(context.Background()); st.Prenosi || st.Slozena {
+		t.Errorf("stanje uz nepoznat opis: %+v", st)
+	}
+	if _, err := os.Stat(djelomicna); err != nil {
+		t.Fatalf("Stanje je obrisalo djelomičnu datoteku dok je opis nepoznat: %v", err)
+	}
+
+	// Kad se naknadno pročita opis karte, djelomična datoteka ostaje i prijenos krene
+	models.SetVektorskaKarta(&k)
+	if st := p.Stanje(context.Background()); !st.Prenosi {
+		t.Errorf("nakon čitanja opisa prijenos nije krenuo: %+v", st)
+	}
+	if _, err := os.Stat(djelomicna); err != nil {
+		t.Fatalf("djelomična datoteka je nestala nakon čitanja istog opisa: %v", err)
+	}
+
+	// Kad se naknadno sazna da karte ipak nema, djelomična datoteka se pospremi
+	models.SetVektorskaKarta(nil)
+	p.Stanje(context.Background())
+	if _, err := os.Stat(djelomicna); !os.IsNotExist(err) {
+		t.Errorf("nakon potvrde da karte nema djelomična datoteka je ostala: %v", err)
+	}
+}
+
 // datotekaKojaPada je djelomična datoteka čiji zadani poziv padne
 type datotekaKojaPada struct {
 	datotekaKarte

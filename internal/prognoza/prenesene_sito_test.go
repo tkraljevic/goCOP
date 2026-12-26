@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -161,6 +162,9 @@ func TestDnevneIzEvidencijeBezSatiKvaraArhive(t *testing.T) {
 	}
 	dodajOcitanje(t, ocitanja, "vodograd", dan(19, 1), 120, nil)
 	dodajOcitanje(t, ocitanja, "vodograd", dan(19, 3), 120, nil)
+	if _, err := ocitanja.Exec(`UPDATE readings SET source = ?`, models.ReadingSourceImport); err != nil {
+		t.Fatal(err)
+	}
 	arhiva := arhivaDnevnihOdDana(t, dan(1, 0), map[string]map[int]float64{"vodograd": {0: 90}})
 	for _, q := range []string{
 		`INSERT INTO nizovi VALUES (1, 'vodograd', 'hv-uzivo-kvar', 'vodostaj', 'satni'), (2, 'vodograd', 'hv-uzivo', 'vodostaj', 'satni')`,
@@ -196,5 +200,37 @@ func TestDnevneIzEvidencijeBezSatiKvaraArhive(t *testing.T) {
 	}
 	if got := o.dnevneIzEvidencije(context.Background(), "vodograd", sada); got != nil {
 		t.Errorf("bez sati kvara iz arhive: %v", got)
+	}
+}
+
+// U arhivi je izdvojen uređaj u 5 h i ručno očitanje u 8 h. Ručno upisano u
+// 5 h ulazi u srednjak dana, a ono u 8 h ne ulazi. Dojava uređaja u 6 h
+// ulazi iako je u tom satu izdvojeno ručno. Brojevi su izmišljeni.
+func TestDnevneIzEvidencijeRucnoUzKvarUredjaja(t *testing.T) {
+	sat := func(h int) time.Time { return time.Date(2026, 12, 10, h, 0, 0, 0, time.UTC) }
+	ocitanja := praznaOcitanjaRacuna(t)
+	for h := range 24 {
+		cm := map[int]int{5: 148, 8: 900}[h]
+		if cm == 0 {
+			cm = 100
+		}
+		dodajOcitanje(t, ocitanja, "vodograd", sat(h), cm, nil)
+	}
+	if _, err := ocitanja.Exec(`UPDATE readings SET source = ? WHERE level_cm = 100`, models.ReadingSourceImport); err != nil {
+		t.Fatal(err)
+	}
+	arhiva := arhivaDnevnihOdDana(t, sat(0), nil)
+	for _, q := range []string{
+		`INSERT INTO nizovi VALUES (1, 'vodograd', 'hv-uzivo-kvar', 'vodostaj', 'satni'), (2, 'vodograd', 'cop-rucno-kvar', 'vodostaj', 'satni')`,
+		fmt.Sprintf(`INSERT INTO ocitanja VALUES (1, %d, 500), (2, %d, 900), (2, %d, 900)`, sat(5).Unix(), sat(6).Unix(), sat(8).Unix()),
+	} {
+		if _, err := arhiva.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o := &Osvjezivac{Ocitanja: ocitanja, Arhiva: arhiva}
+	got := o.dnevneIzEvidencije(context.Background(), "vodograd", sat(0).AddDate(0, 0, 9))
+	if v, zelim := got["2026-12-10"], (22*100+148)/23.0; math.Abs(v-zelim) > 1e-9 {
+		t.Errorf("srednjak dana %v, želim %v", v, zelim)
 	}
 }

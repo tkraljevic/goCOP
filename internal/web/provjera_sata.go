@@ -42,7 +42,7 @@ func (h *DBMaintHandler) dodajProvjeruSata(r *http.Request, sada time.Time, data
 	b, err := h.rec.VerzijeIzBuducnosti(r.Context(), sada)
 	if err != nil {
 		log.Printf("Provjera sata: %v", err)
-		data.ErrorMessage = "Zapisi s vremenom iz budućnosti sada se ne mogu prikazati: " + popisSeNeCita
+		data.ErrorMessage = spojiPorukuGreske(data.ErrorMessage, "Zapisi s vremenom iz budućnosti sada se ne mogu prikazati: "+popisSeNeCita)
 		return
 	}
 	if b.Broj > 0 {

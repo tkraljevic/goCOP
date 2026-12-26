@@ -194,6 +194,7 @@ provjeri_zbroj gocop.service "izdanje je starije od ove skripte, pa jedinicu ne 
 # ---------- ikona u traci (Postava) ----------
 
 # Prije čvora: ako ovdje nešto ne uspije, čvor još nije dirnut.
+POSTAVLJEN_IZBORNIK=0
 if [ -n "$POSTAVA_IZVOR" ]; then
 	if [ -f "$POSTAVA" ] && cmp -s "$POSTAVA_IZVOR" "$POSTAVA"; then
 		poruka "Postava je već postavljena ($("$POSTAVA" -version))"
@@ -218,6 +219,7 @@ Terminal=false
 Categories=Network;Utility;
 UNOS
 	install -D -o root -g root -m 0644 "$PRIVREMENO/gocop-postava.desktop" "$IZBORNIK"
+	POSTAVLJEN_IZBORNIK=1
 	if command -v gtk-update-icon-cache >/dev/null 2>&1; then
 		gtk-update-icon-cache -q -t /usr/share/icons/hicolor || true
 	fi
@@ -387,3 +389,12 @@ if [ -n "$KOD" ]; then
 	echo "a s računala u lokalnoj mreži http://<adresa ovog računala>${WEB#http://127.0.0.1}/postavljanje?kod=$KOD"
 	echo "Do tada čvor ne izlažite internetu (docs/linux.md, SECURITY.md)."
 fi
+
+uputa_za_ikonu() {
+	if [ "${POSTAVLJEN_IZBORNIK:-0}" -eq 1 ] && [ -f "$IZBORNIK" ]; then
+		echo
+		echo "Ikona u traci: otvori goCOP iz popisa programa jednom da se uključi,"
+		echo "a poslije se pokreće sama pri prijavi. goCOP radi i bez nje."
+	fi
+}
+uputa_za_ikonu

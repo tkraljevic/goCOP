@@ -31,9 +31,10 @@ var primjeneAkata = map[string]primjena{
 // zadnja verzija u knjizi, i to samo kad je v ta zadnja: starija verzija
 // koja stigne zaobilazno ne vraća površinu unatrag. Iznimke su akt
 // (aktNaPovrsini), dnevnik (dnevnikNaPovrsini), upis, list i dežurstvo
-// ovjerenog dnevnika (dijeteDnevnikaZaPovrsinu), račun (vazeciRacun) i
-// opoziv (opozivZaPovrsinu). Verzija koja u sadržaju nosi drugu oznaku zapisa ne
-// broji se (istaOznaka).
+// ovjerenog dnevnika (dijeteDnevnikaZaPovrsinu), list dnevnika složen iz
+// svih svojih verzija (listDnevnikaZaPovrsinu), prijava s terena
+// (prijavaNaPovrsini), račun (vazeciRacun) i opoziv (opozivZaPovrsinu).
+// Verzija koja u sadržaju nosi drugu oznaku zapisa ne broji se (istaOznaka).
 func verzijaZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Version) (ledger.Version, bool, error) {
 	switch v.Entity {
 	case EntityAkti:
@@ -42,8 +43,12 @@ func verzijaZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Versi
 		return izPovijesti(ctx, rec, v, dnevnikNaPovrsini)
 	case EntityUsers:
 		return izPovijesti(ctx, rec, v, vazeciRacun)
-	case EntityJournalEntries, EntityJournalSheets, EntityDezurstva:
+	case EntityJournalSheets:
+		return listDnevnikaZaPovrsinu(ctx, rec, v)
+	case EntityJournalEntries, EntityDezurstva:
 		return dijeteDnevnikaZaPovrsinu(ctx, rec, v)
+	case EntityPrijave:
+		return izPovijesti(ctx, rec, v, prijavaNaPovrsini)
 	case entitetOpozivi:
 		return opozivZaPovrsinu(ctx, rec, v)
 	}
@@ -66,7 +71,7 @@ func zadnjaZaPovrsinu(ctx context.Context, rec *ledger.Recorder, v ledger.Versio
 	return v, primjenjujeSe(top, v), nil
 }
 
-// izPovijesti je verzija akta ili dnevnika koja ide na površinu kad
+// izPovijesti je verzija akta, dnevnika ili prijave koja ide na površinu kad
 // razmjena donese bilo koju njegovu verziju: izbor je bira iz povijesti
 // zapisa, od najnovije prema najstarijoj. Primjena je ista kad je površina
 // već njezina, pa se primjenjuje uvijek: tako i starija verzija, ovjera s

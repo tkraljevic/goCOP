@@ -352,6 +352,7 @@ func (r *MtsRepository) ListSkladista(ctx context.Context, sektor string, areaID
 		}
 		out = append(out, s)
 	}
+	sloziSkladista(out)
 	return out, rows.Err()
 }
 
@@ -535,15 +536,19 @@ func (r *MtsRepository) IzvorPoteza(ctx context.Context, veza string) (sektor, s
 
 // FiltarPosiljki sužava robu na putu; prazna polja ne sužavaju
 type FiltarPosiljki struct {
-	VezaID           string // jedna pošiljka
-	SkladisteID      string // poslano iz skladišta
-	PremaSkladisteID string // stiže u skladište
-	PremaAreaID      int    // stiže na teren u branjeno područje
-	Sektor           string // poslao ili prima sektor
+	VezaID           string     // jedna pošiljka
+	SkladisteID      string     // poslano iz skladišta
+	PremaSkladisteID string     // stiže u skladište
+	PremaAreaID      int        // stiže na teren u branjeno područje
+	Sektor           string     // poslao ili prima sektor
+	NaDan            *time.Time // stanje na putu na zadani dan (u našem vremenu)
 }
 
 // zaprimljenoSQL zbraja retke s plusom istog poteza: zaprimanja i manjak pri prijevozu
 const zaprimljenoSQL = `COALESCE((SELECT SUM(z.kolicina) FROM mts_promet z WHERE z.veza_id = p.veza_id AND z.veza_id <> '' AND z.kolicina > 0), 0)`
+
+// zaprimljenoDoDanaSQL zbraja zaprimanja i manjak upisane zaključno sa zadanim danom
+const zaprimljenoDoDanaSQL = `COALESCE((SELECT SUM(z.kolicina) FROM mts_promet z WHERE z.veza_id = p.veza_id AND z.veza_id <> '' AND z.kolicina > 0 AND z.datum <= ?), 0)`
 
 // naOdredistuSQL je zaprimljeno bez otpisanog manjka: koliko je pošiljka
 // donijela u stanje odredišta. Kad manjak otpišu dva računala, zaprimljenoSQL
@@ -551,8 +556,13 @@ const zaprimljenoSQL = `COALESCE((SELECT SUM(z.kolicina) FROM mts_promet z WHERE
 const naOdredistuSQL = `COALESCE((SELECT SUM(z.kolicina) FROM mts_promet z WHERE z.veza_id = p.veza_id AND z.veza_id <> ''
 	AND (z.kolicina > 0 OR z.vrsta = '` + models.PrometOtpis + `')), 0)`
 
-// ListPosiljke vraća robu na putu: slanja kojima nije sve zaprimljeno, najstarija prva
+// ListPosiljke vraća robu na putu: slanja kojima nije sve zaprimljeno, najstarija prva.
+// Uz NaDan vraća robu poslanu najkasnije tog dana koja je zaprimljena poslije ili još ne.
 func (r *MtsRepository) ListPosiljke(ctx context.Context, f FiltarPosiljki) ([]models.Posiljka, error) {
+	if f.NaDan != nil {
+		dan := dayKey(*f.NaDan)
+		return r.posiljke(ctx, f, zaprimljenoDoDanaSQL, `p.datum <= ? AND -p.kolicina - `+zaprimljenoDoDanaSQL+` > 1e-9`, dan, dan, dan)
+	}
 	return r.posiljke(ctx, f, zaprimljenoSQL, `-p.kolicina - `+zaprimljenoSQL+` > 1e-9`)
 }
 
@@ -564,12 +574,10 @@ func (r *MtsRepository) ListViskovi(ctx context.Context, f FiltarPosiljki) ([]mo
 	return r.posiljke(ctx, f, naOdredistuSQL, naOdredistuSQL+` + p.kolicina > 1e-9`)
 }
 
-// posiljke čita slanja na put koja ispunjavaju uvjet, uz zaprimljeno po zadanom izrazu
-func (r *MtsRepository) posiljke(ctx context.Context, f FiltarPosiljki, zaprimljeno, uvjet string) ([]models.Posiljka, error) {
-	q := `SELECT ` + prometColumns + `, ` + zaprimljeno + `, COALESCE(ps.sektor, p.sektor), ` + oblikPrometaSQL + prometFrom +
-		` WHERE p.kolicina < 0 AND (p.prema_skladiste_id <> '' OR p.prema_area_id > 0) AND ` + uvjet
-	var args []any
-	for _, uvjet := range []struct {
+// posiljkeUvjeti dodaje uvjete filtra iza osnovnog WHERE izraza
+func posiljkeUvjeti(f FiltarPosiljki, args []any) (string, []any) {
+	var q string
+	for _, u := range []struct {
 		sql        string
 		vrijednost any
 		ima        bool
@@ -579,16 +587,24 @@ func (r *MtsRepository) posiljke(ctx context.Context, f FiltarPosiljki, zaprimlj
 		{` AND p.prema_skladiste_id = ?`, f.PremaSkladisteID, f.PremaSkladisteID != ""},
 		{` AND p.prema_area_id = ?`, f.PremaAreaID, f.PremaAreaID > 0},
 	} {
-		if uvjet.ima {
-			q += uvjet.sql
-			args = append(args, uvjet.vrijednost)
+		if u.ima {
+			q += u.sql
+			args = append(args, u.vrijednost)
 		}
 	}
 	if f.Sektor != "" {
 		q += ` AND (p.sektor = ? OR ps.sektor = ?)`
 		args = append(args, f.Sektor, f.Sektor)
 	}
-	q += ` ORDER BY p.datum, p.created_at`
+	return q, args
+}
+
+// posiljke čita slanja na put koja ispunjavaju uvjet, uz zaprimljeno po zadanom izrazu
+func (r *MtsRepository) posiljke(ctx context.Context, f FiltarPosiljki, zaprimljeno, uvjet string, pocetniArgs ...any) ([]models.Posiljka, error) {
+	q := `SELECT ` + prometColumns + `, ` + zaprimljeno + `, COALESCE(ps.sektor, p.sektor), ` + oblikPrometaSQL + prometFrom +
+		` WHERE p.kolicina < 0 AND (p.prema_skladiste_id <> '' OR p.prema_area_id > 0) AND ` + uvjet
+	dodatno, args := posiljkeUvjeti(f, pocetniArgs)
+	q += dodatno + ` ORDER BY p.datum, p.created_at`
 	rows, err := r.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err

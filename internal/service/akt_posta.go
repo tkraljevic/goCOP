@@ -46,16 +46,29 @@ func (s *AktService) SetPosta(p posta.Postavke) { s.posta = p }
 
 // Posta vraća važeće postavke poslužitelja: iz baze ako su spremljene, inače zadane
 func (s *AktService) Posta(ctx context.Context) posta.Postavke {
-	v, err := s.repo.GetPostavka(ctx, repository.PostavkaPosta)
-	if err != nil || v == "" {
+	p, err := s.procitajPostu(ctx)
+	if err != nil {
 		return s.posta
+	}
+	return p
+}
+
+// procitajPostu čita važeće postavke poslužitelja i javlja grešku kad se
+// spremljene postavke u bazi ne daju pročitati
+func (s *AktService) procitajPostu(ctx context.Context) (posta.Postavke, error) {
+	v, err := s.repo.GetPostavka(ctx, repository.PostavkaPosta)
+	if err != nil {
+		return posta.Postavke{}, err
+	}
+	if v == "" {
+		return s.posta, nil
 	}
 	var p posta.Postavke
-	if json.Unmarshal([]byte(v), &p) != nil {
-		return s.posta
+	if err := json.Unmarshal([]byte(v), &p); err != nil {
+		return posta.Postavke{}, err
 	}
 	p.TLS, p.DopustiBasic, p.Istek = s.posta.TLS, s.posta.DopustiBasic, s.posta.Istek
-	return p
+	return p, nil
 }
 
 // PostaSpremljena javlja jesu li postavke spremljene u programu (a ne samo u datoteci)
@@ -149,7 +162,10 @@ func (s *AktService) vazeciRacunPoste(ctx context.Context, userID string) (*repo
 	if err != nil || r == nil {
 		return nil, "", err
 	}
-	razlog := s.razlogBrisanjaRacuna(ctx, r)
+	razlog, err := s.razlogBrisanjaRacuna(ctx, r)
+	if err != nil {
+		return nil, "", err
+	}
 	if razlog == "" {
 		return r, "", nil
 	}
@@ -167,11 +183,12 @@ const (
 )
 
 // razlogBrisanjaRacuna kaže zašto spremljena lozinka e-pošte više ne
-// vrijedi; prazno kad vrijedi
-func (s *AktService) razlogBrisanjaRacuna(ctx context.Context, r *repository.RacunPoste) string {
+// vrijedi; prazno kad vrijedi. Greška čitanja postavki poslužitelja vraća
+// se bez brisanja lozinke.
+func (s *AktService) razlogBrisanjaRacuna(ctx context.Context, r *repository.RacunPoste) (string, error) {
 	ot := s.otisakLozinkeRacuna(r.SazetakLozinke)
 	if len(ot) == 0 || !hmac.Equal(ot, r.OtisakLozinke) {
-		return razlogLozinkaRacuna
+		return razlogLozinkaRacuna, nil
 	}
 	return s.razlogPosluzitelja(ctx, r)
 }
@@ -179,13 +196,19 @@ func (s *AktService) razlogBrisanjaRacuna(ctx context.Context, r *repository.Rac
 // razlogPosluzitelja: lozinka vrijedi za poslužitelj za koji je spremljena;
 // dok pošta nije podešena, lozinka se nikamo ne šalje. Zapis bez otiska
 // poslužitelja ne vrijedi: zapise iz ranijih izdanja veže
-// PopuniOtiskeSanducica pri pokretanju čvora.
-func (s *AktService) razlogPosluzitelja(ctx context.Context, r *repository.RacunPoste) string {
-	sada := s.Posta(ctx).Otisak()
-	if sada == "" || r.Posluzitelj == sada {
-		return ""
+// PopuniOtiskeSanducica pri pokretanju čvora. Kad se postavke pošte u bazi
+// ne daju pročitati, vraća grešku da se lozinka ne bi obrisala po zadanom
+// poslužitelju iz datoteke.
+func (s *AktService) razlogPosluzitelja(ctx context.Context, r *repository.RacunPoste) (string, error) {
+	pp, err := s.procitajPostu(ctx)
+	if err != nil {
+		return "", err
 	}
-	return razlogPosluzitelj
+	sada := pp.Otisak()
+	if sada == "" || r.Posluzitelj == sada {
+		return "", nil
+	}
+	return razlogPosluzitelj, nil
 }
 
 // ZaboraviSanducic briše spremljenu lozinku sandučića osobe s ovog čvora

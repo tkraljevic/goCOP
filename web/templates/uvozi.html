@@ -36,7 +36,7 @@
         <span role="cell"><a href="{{.Export}}" class="btn btn-link btn-sm" title="Izvoz u CSV (Excel)">CSV {{icon "download"}}</a></span>
         <span role="cell">
           {{if .Import}}
-          <form method="POST" action="{{.Import}}" enctype="multipart/form-data" class="uv-uvoz">
+          <form method="POST" action="{{.Import}}" enctype="multipart/form-data" class="uv-uvoz" data-max-datoteka="{{granicaDatoteke .Import}}">
             {{if .Kind}}<input type="hidden" name="kind" value="{{.Kind}}">{{end}}
             <input type="file" name="csv" accept=".csv,text/csv" required class="form-control" aria-label="Datoteka za {{.Name}}">
             <button type="submit" class="btn btn-link btn-sm">Uvezi {{icon "upload"}}</button>

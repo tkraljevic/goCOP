@@ -114,12 +114,18 @@ func CitajVektorskuKartu(s string) *VektorskaKarta {
 	return &k
 }
 
-var trenutnaVektorskaKarta atomic.Pointer[VektorskaKarta]
+var (
+	trenutnaVektorskaKarta  atomic.Pointer[VektorskaKarta]
+	nepoznataVektorskaKarta atomic.Bool
+)
 
 // SetVektorskaKarta postavlja zadanu kartu bez interneta (nil kad je nema);
 // zove se pri startu, nakon učitavanja ili micanja i nakon primitka
 // razmjenom
 func SetVektorskaKarta(k *VektorskaKarta) {
+	// tek kad je opis postavljen: prijenos koji između vidi „nema karte”
+	// pospremio bi mapu
+	defer nepoznataVektorskaKarta.Store(false)
 	if k == nil {
 		trenutnaVektorskaKarta.Store(nil)
 		return
@@ -127,6 +133,19 @@ func SetVektorskaKarta(k *VektorskaKarta) {
 	c := *k
 	c.Dijelovi = slices.Clone(k.Dijelovi)
 	trenutnaVektorskaKarta.Store(&c)
+}
+
+// SetVektorskaKartaNepoznata bilježi da se pri pokretanju nije dalo pročitati
+// koja je karta zadana; prijenos karte dotad ne posprema mapu karata.
+func SetVektorskaKartaNepoznata() {
+	nepoznataVektorskaKarta.Store(true)
+	trenutnaVektorskaKarta.Store(nil)
+}
+
+// VektorskaKartaNepoznata javlja da se još ne zna koja je karta zadana jer
+// čitanje iz baze nije uspjelo.
+func VektorskaKartaNepoznata() bool {
+	return nepoznataVektorskaKarta.Load()
 }
 
 // VektorskaKartaPrograma vraća kopiju zadane karte bez interneta, nil kad

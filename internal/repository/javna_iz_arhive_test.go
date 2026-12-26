@@ -253,14 +253,42 @@ func TestJavnaIzArhiveIspravljeno(t *testing.T) {
 	if got := razine(sva); !jednako(got, []int{143, 131, 130, 120}) {
 		t.Fatalf("popis: %v, očekivano 143, 131, 130, 120", got)
 	}
-	if isp := sva[0]; !isp.IzArhive || isp.SirovoCm == nil || *isp.SirovoCm != 140 || isp.IspravakCm() != 3 {
-		t.Errorf("ispravljeno očitanje: iz arhive %v, izvor %v, ispravak %d", isp.IzArhive, isp.SirovoCm, isp.IspravakCm())
+	if isp := sva[0]; !isp.IzArhive || isp.SirovoCm == nil || *isp.SirovoCm != 140 || isp.IspravakPoRucnom(models.Umjerenje{}) != 3 {
+		t.Errorf("ispravljeno očitanje: iz arhive %v, izvor %v, ispravak %d", isp.IzArhive, isp.SirovoCm, isp.IspravakPoRucnom(models.Umjerenje{}))
 	}
 	if sva[2].SirovoCm != nil {
 		t.Errorf("sat bez ispravka nosi vrijednost izvora %d", *sva[2].SirovoCm)
 	}
 	if cmIz(nil) != nil {
 		t.Error("vodostaj kojeg nema dobio je vrijednost")
+	}
+}
+
+// Vodostaj izvora odvojen u niz kvarova ne vraća se na popis ni kao
+// ispravljeni: i on je izračunat iz krive vrijednosti. Protok i temperatura
+// istog sata ostaju, bez vodostaja.
+func TestIspravljenoIzKvaraNijeNaPopisu(t *testing.T) {
+	kvar, uzTemperaturu := itoa64(satJavni(2, 8).Unix()), itoa64(satJavni(2, 9).Unix())
+	repo, arh := bazaSJavnim(t, `INSERT INTO ocitanja VALUES (5, `+kvar+`, 1010),
+		(6, `+uzTemperaturu+`, 999), (5, `+uzTemperaturu+`, 1010), (4, `+uzTemperaturu+`, 7.0)`)
+	ctx := context.Background()
+	if err := repo.ZapamtiZaboravljeno(ctx, ZaboravljenoRazdoblje{StationID: letvaJavna, Origin: podrijetloJ,
+		Od: satJavni(1, 0), Do: satJavni(4, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	iz, err := repo.JavnaIzArhive(ctx, letvaJavna, satJavni(1, 0), satJavni(4, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := razine(iz); !jednako(got, []int{143, 130, 120}) {
+		t.Errorf("vodostaji iz arhive %v, želim 143, 130 i 120", got)
+	}
+	v, err := arh.JavneVrijednosti(ctx, "lipovac", "hv-uzivo", satJavni(2, 8), satJavni(2, 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v) != 1 || !v[0].Kad.Equal(satJavni(2, 9)) || v[0].Ispravljeno != nil || v[0].Temperatura == nil {
+		t.Errorf("iz sati u kvaru: %+v, želim samo temperaturu iz 9 h", v)
 	}
 }
 

@@ -133,6 +133,19 @@ func TestProvjeraVezeSRacunalomNaSinkronizaciji(t *testing.T) {
 	}
 }
 
+// Računalo primljeno na daljinu nema zapis ni adresu: provjeriti ga se ne može.
+func TestProvjeraVezeNeNudiClanaBezZapisa(t *testing.T) {
+	s, _ := cvorIBazaZaWeb(t, "cop-osijek")
+	h := NewSyncHandler(s, nil)
+	data := &SyncPageData{Status: &peers.Status{Peers: []peers.PeerStatus{
+		{Peer: peers.Peer{NodeID: "ured-vukovar"}}, {Peer: peers.Peer{NodeID: "laptop-ilok"}, SamoClanstvo: true}}}}
+	data.Permissions = &models.UserPermissions{IsGlobalAdmin: true}
+	h.dodajProvjeruRacunala(zahtjevPostavki(http.MethodGet, "/sinkronizacija", nil, kaoAdmin), data)
+	if p := data.ProvjeraRacunala; p == nil || len(p.Racunala) != 1 || p.Racunala[0].NodeID != "ured-vukovar" {
+		t.Errorf("za provjeru se nudi: %+v", data.ProvjeraRacunala)
+	}
+}
+
 // Bez ijednog drugog računala izbornika nema, nego rečenica; poslužitelj bez
 // mjerenja mreže ga ne daje
 func TestProvjeraVezeBezDrugihRacunala(t *testing.T) {

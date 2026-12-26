@@ -2,9 +2,11 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"sort"
 	"strings"
@@ -175,7 +177,15 @@ type ZidService struct {
 	// izvodjac javlja gleda li se osoba u dnevniku COP-a kao izvođač
 	// (JournalService.IzvodjacZaCOP); nil dok se ne postavi
 	izvodjac func(u *models.User) bool
+	// provjeraKvara daje stadij očitanja uz kvar mjernog uređaja; nil bez
+	// provjere (tada je zid kao i prije)
+	provjeraKvara *ProvjeraKvara
 }
+
+// SetProvjeraKvara postavlja provjeru kvara mjernog uređaja: vrijednost
+// uređaja pod ručnom oznakom kvara ne diže događaj, a u B i C iza stadija
+// stoji „nije potvrđeno” ili „nije provjereno” (Odluke (23. 12. 2026.)).
+func (s *ZidService) SetProvjeraKvara(p *ProvjeraKvara) { s.provjeraKvara = p }
 
 // SetStanjaSektora postavlja stanja obrane iz ovjerenih akata (AktService)
 func (s *ZidService) SetStanjaSektora(f func(ctx context.Context, sektor string, t time.Time) (map[string]models.StanjeObrane, error)) {
@@ -271,9 +281,46 @@ func modulEntiteta(entity string) string {
 	return ""
 }
 
+// StranicaZida je jedna stranica zida: događaji, oznaka za nastavak unatrag i
+// vrijeme zadnje pregledane verzije kad pregled nije stigao do kraja razdoblja.
+type StranicaZida struct {
+	Dogadjaji    []Dogadjaj
+	Dalje        string
+	PregledanoDo time.Time
+}
+
+// Granice izvoza kronologije u Excel: najviše redaka i najdulje čitanje.
+const (
+	velicinaKomada      = 200
+	NajviseRedakaIzvoza = 5000
+	NajduljeIzvoz       = 15 * time.Second
+)
+
+// GraniceIzvoza ograničava izvoz kronologije po broju redaka i trajanju.
+// Nula znači zadanu granicu (NajviseRedakaIzvoza, NajduljeIzvoz).
+type GraniceIzvoza struct {
+	NajviseRedaka int
+	Rok           time.Duration
+}
+
+// IshodIzvoza je sažetak izvoza kronologije: broj izvezenih redaka, je li
+// kronologija skraćena na granici i od kojeg datuma ima podatke.
+type IshodIzvoza struct {
+	Redaka   int
+	Skraceno bool
+	OdDatuma time.Time
+}
+
 // Zadnji vraća događaje koje osoba smije vidjeti, najnoviji prvi, i oznaku
 // za listanje unatrag (prazna kad više nema)
 func (s *ZidService) Zadnji(ctx context.Context, perms *models.UserPermissions, f FiltarZida) ([]Dogadjaj, string, error) {
+	st, err := s.Stranica(ctx, perms, f)
+	return st.Dogadjaji, st.Dalje, err
+}
+
+// Stranica vraća stranicu događaja, oznaku za listanje unatrag i vrijeme do
+// kojeg je knjiga pregledana kad nije došla do kraja razdoblja.
+func (s *ZidService) Stranica(ctx context.Context, perms *models.UserPermissions, f FiltarZida) (StranicaZida, error) {
 	if f.Limit <= 0 {
 		f.Limit = 50
 	}
@@ -293,67 +340,123 @@ const (
 // brojanje stalo na granici, pa je broj najmanje toliki.
 func (s *ZidService) Prebroji(ctx context.Context, perms *models.UserPermissions, f FiltarZida) (int, bool, error) {
 	f.Prije, f.Limit = "", najviseBrojanja
-	out, dalje, err := s.skupi(ctx, perms, f, krugovaBrojanja)
-	return len(out), dalje == "", err
+	st, err := s.skupi(ctx, perms, f, krugovaBrojanja)
+	return len(st.Dogadjaji), st.Dalje == "", err
 }
 
-// skupi čita knjigu u komadima, najviše krugova puta, dok ne skupi f.Limit
-// vidljivih događaja; vraća i oznaku za listanje unatrag
-func (s *ZidService) skupi(ctx context.Context, perms *models.UserPermissions, f FiltarZida, krugova int) ([]Dogadjaj, string, error) {
+// noviSkupljac priprema skupljač zida i popis entiteta za filtar.
+func (s *ZidService) noviSkupljac(ctx context.Context, perms *models.UserPermissions, f FiltarZida) (*skupljacZida, []string) {
 	f.Skriveni = s.skriveniIzvodjacu(perms, f.Skriveni)
 	entiteti := entitetiZida(f)
 	podrucja := s.podrucjaPoSektoru()
 	c := &opisivac{s: s, ctx: ctx, journali: map[string]*models.Journal{}, dionice: map[string]*models.Section{},
 		vrste: map[string]*models.VrstaSredstva{}, skladista: map[string]*models.Skladiste{}, imena: map[string]string{}, postaje: map[string]*models.Station{},
 		podrucja: podrucja}
-	sk := &skupljacZida{s: s, perms: perms, f: f, c: c, podrucja: podrucja, prije: f.Prije, videneVeze: map[string]bool{}}
+	return &skupljacZida{s: s, perms: perms, f: f, c: c, podrucja: podrucja, prije: f.Prije, videneVeze: map[string]bool{}}, entiteti
+}
+
+// skupi čita knjigu u komadima, najviše krugova puta, dok ne skupi f.Limit
+// vidljivih događaja; vraća i oznaku za listanje unatrag te vrijeme zadnje
+// pregledane verzije kad pregled nije stigao do kraja.
+func (s *ZidService) skupi(ctx context.Context, perms *models.UserPermissions, f FiltarZida, krugova int) (StranicaZida, error) {
+	sk, entiteti := s.noviSkupljac(ctx, perms, f)
 	// knjiga se čita u komadima dok se ne skupi dovoljno vidljivih događaja
 	for krug := 0; krug < krugova && len(sk.out) < f.Limit; krug++ {
-		verzije, err := s.rec.Recent(ctx, entiteti, sk.prije, f.Od, f.Do, 200)
+		if err := ctx.Err(); err != nil {
+			return StranicaZida{}, err
+		}
+		verzije, err := s.rec.Recent(ctx, entiteti, sk.prije, f.Od, f.Do, velicinaKomada)
 		if err != nil {
-			return nil, "", err
+			return StranicaZida{}, err
 		}
 		if len(verzije) == 0 {
-			sk.prije = ""
+			sk.prije, sk.zadnjiDatum = "", time.Time{}
 			break
 		}
 		sk.komad(verzije)
-		if len(verzije) < 200 {
+		if len(verzije) < velicinaKomada {
 			if len(sk.out) < f.Limit {
-				sk.prije = ""
+				sk.prije, sk.zadnjiDatum = "", time.Time{}
 			}
 			break
 		}
 	}
-	poVremenu(sk.out)
-	return sk.out, sk.prije, nil
+	PoVremenu(sk.out)
+	return StranicaZida{Dogadjaji: sk.out, Dalje: sk.prije, PregledanoDo: sk.zadnjiDatum}, nil
 }
 
-// poVremenu slaže događaje po vremenu koje piše uz redak, najnoviji prvi.
+// Izvezi čita knjigu u komadima do kraja izabranog razdoblja i svaki vidljivi
+// događaj predaje funkciji obradi bez držanja svih verzija u memoriji. Staje
+// kad dosegne granicu redaka ili vremena (IshodIzvoza.Skraceno = true) ili kad
+// se zahtjev prekine (ctx). Događaje predaje redom knjige; po vremenu ih slaže
+// onaj tko ih prima (PoVremenu).
+func (s *ZidService) Izvezi(ctx context.Context, perms *models.UserPermissions, f FiltarZida, g GraniceIzvoza, obradi func(Dogadjaj) error) (IshodIzvoza, error) {
+	g = normirajGraniceIzvoza(g)
+	f.Prije = ""
+	sk, entiteti := s.noviSkupljac(ctx, perms, f)
+	pocetak := time.Now()
+	var ishod IshodIzvoza
+	var zadnjiIzvezeni time.Time
+	for {
+		if err := ctx.Err(); err != nil {
+			return ishod, err
+		}
+		if time.Since(pocetak) >= g.Rok {
+			ishod.Skraceno, ishod.OdDatuma = true, sk.zadnjiDatum
+			return ishod, nil
+		}
+		verzije, err := s.rec.Recent(ctx, entiteti, sk.prije, f.Od, f.Do, velicinaKomada)
+		if err != nil {
+			return ishod, err
+		}
+		if len(verzije) == 0 {
+			return ishod, nil
+		}
+		stani, err := sk.komadIzvoza(ctx, verzije, g.NajviseRedaka, &ishod, &zadnjiIzvezeni, obradi)
+		if err != nil || stani || len(verzije) < velicinaKomada {
+			return ishod, err
+		}
+	}
+}
+
+func normirajGraniceIzvoza(g GraniceIzvoza) GraniceIzvoza {
+	if g.NajviseRedaka <= 0 {
+		g.NajviseRedaka = NajviseRedakaIzvoza
+	}
+	if g.Rok <= 0 {
+		g.Rok = NajduljeIzvoz
+	}
+	return g
+}
+
+// PoVremenu slaže događaje po vremenu koje piše uz redak, najnoviji prvi.
 // Knjiga ih daje redom oznaka, a verzija koja stoji iza druge kojoj je sat
 // bio naprijed ima oznaku ispred svog vremena.
-func poVremenu(d []Dogadjaj) {
+func PoVremenu(d []Dogadjaj) {
 	slices.SortStableFunc(d, func(a, b Dogadjaj) int { return b.Kad.Compare(a.Kad) })
 }
 
 // skupljacZida skuplja vidljive događaje kroz komade knjige
 type skupljacZida struct {
-	s          *ZidService
-	perms      *models.UserPermissions
-	f          FiltarZida
-	c          *opisivac
-	podrucja   map[int]string
-	prije      string
-	videneVeze map[string]bool
-	out        []Dogadjaj
+	s           *ZidService
+	perms       *models.UserPermissions
+	f           FiltarZida
+	c           *opisivac
+	podrucja    map[int]string
+	prije       string
+	zadnjiDatum time.Time
+	videneVeze  map[string]bool
+	out         []Dogadjaj
 }
 
 // komad opisuje jedan komad knjige i uzima događaje koji prolaze filtar;
 // staje kad ih je f.Limit
 func (k *skupljacZida) komad(verzije []ledger.Version) {
+	k.c.brisanjaOcitanja = map[string]*Ponistenje{}
 	k.c.ucitajBrisanjaOcitanja(verzije)
+	k.c.ucitajKvarove(verzije)
 	for i, v := range verzije {
-		k.prije = v.VersionID
+		k.prije, k.zadnjiDatum = v.VersionID, v.CreatedAt
 		d, ok := k.c.opisiPromjenu(v)
 		if !ok || k.vidjenPotez(v) || !k.prolazi(d) {
 			continue
@@ -364,6 +467,38 @@ func (k *skupljacZida) komad(verzije []ledger.Version) {
 			return
 		}
 	}
+}
+
+// komadIzvoza opisuje jedan komad knjige i predaje vidljive događaje izvozu;
+// javlja stani=true kad dosegne najviseRedaka uz još jedan pogodak.
+func (k *skupljacZida) komadIzvoza(ctx context.Context, verzije []ledger.Version, najvise int, ishod *IshodIzvoza, zadnji *time.Time, obradi func(Dogadjaj) error) (bool, error) {
+	k.c.brisanjaOcitanja = map[string]*Ponistenje{}
+	k.c.ucitajBrisanjaOcitanja(verzije)
+	// Izvoz traje dulje od stranice, pa svaki komad ima svoj rok za stanje
+	// uređaja: inače bi uz letve iz starijih komada uvijek pisalo „nije
+	// provjereno”.
+	k.c.rokKvara = time.Time{}
+	k.c.ucitajKvarove(verzije)
+	for _, v := range verzije {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		k.prije, k.zadnjiDatum = v.VersionID, v.CreatedAt
+		d, ok := k.c.opisiPromjenu(v)
+		if !ok || k.vidjenPotez(v) || !k.prolazi(d) {
+			continue
+		}
+		if ishod.Redaka >= najvise {
+			ishod.Skraceno, ishod.OdDatuma = true, *zadnji
+			return true, nil
+		}
+		if err := obradi(d); err != nil {
+			return false, err
+		}
+		ishod.Redaka++
+		*zadnji = d.Kad
+	}
+	return false, nil
 }
 
 // vidjenPotez: redak poteza čiji je par već uzet (kljucPoteza); prvi redak
@@ -518,6 +653,71 @@ type opisivac struct {
 	// brisanjaOcitanja: po očitanju (identifikator zapisa u knjizi) njegovo
 	// brisanje, nil dok očitanje vrijedi (ucitajBrisanjaOcitanja)
 	brisanjaOcitanja map[string]*Ponistenje
+	// kvarovi: stanje kvara mjernog uređaja po šifri letve, sa svim
+	// kvarovima u ProzorDobrog, čita se jednom po iscrtavanju zida
+	// (ucitajKvarove); nil dok nijedno nije pročitano
+	kvarovi      map[string]KvarLetve
+	oznake       map[string][]models.KvarUredjaja
+	greskaOznaka bool
+	// rokKvara je zajednički rok za stanje uređaja svih letava jednog
+	// iscrtavanja zida, a u izvozu jednog komada knjige: RokUredjaja od
+	// prvog čitanja; prazan dok se ne čita
+	rokKvara time.Time
+}
+
+// ucitajKvarove čita stanje kvara mjernih uređaja svih letava čije novo
+// očitanje iznad praga stoji u komadu knjige, sve odjednom: spora letva
+// tako ne potroši rok ostalima.
+func (c *opisivac) ucitajKvarove(verzije []ledger.Version) {
+	if c.s.provjeraKvara == nil {
+		return
+	}
+	var sifre []string
+	for _, v := range verzije {
+		if v.Entity != repository.EntityReadings {
+			continue
+		}
+		if r, ok := novoOcitanje(v, v.Supersedes == ""); ok {
+			if st, _ := c.letvaUObrani(r); st != nil && st.Code != "" {
+				sifre = append(sifre, st.Code)
+			}
+		}
+	}
+	c.procitajKvarove(sifre)
+}
+
+// procitajKvarove čita stanje kvara letava sifre koje zid još nije
+// pročitao. Ručne oznake svih letava čitaju se jednim upitom, a stanje
+// uređaja u zajedničkom roku RokUredjaja; što ne stigne, slučaj je C.
+func (c *opisivac) procitajKvarove(sifre []string) {
+	p := c.s.provjeraKvara
+	slices.Sort(sifre)
+	nove := slices.DeleteFunc(slices.Compact(sifre), func(s string) bool { _, ima := c.kvarovi[s]; return ima })
+	if len(nove) == 0 {
+		return
+	}
+	if c.kvarovi == nil {
+		c.kvarovi = map[string]KvarLetve{}
+		c.oznake, c.greskaOznaka = p.Oznake(c.ctx)
+	}
+	if c.rokKvara.IsZero() {
+		c.rokKvara = time.Now().Add(RokUredjaja)
+	}
+	ctx, odustani := context.WithDeadline(c.ctx, c.rokKvara)
+	defer odustani()
+	for s, u := range p.UredjajiRazdoblja(ctx, nove) {
+		c.kvarovi[s] = KvarIz(c.oznake[s], c.greskaOznaka, u)
+	}
+}
+
+// kvarOcitanja je slučaj očitanja r letve st na zidu; bez provjere kvara
+// bez kvara.
+func (c *opisivac) kvarOcitanja(st *models.Station, r models.Reading) StanjeOcitanja {
+	if c.s.provjeraKvara == nil || st.Code == "" {
+		return StanjeOcitanja{}
+	}
+	c.procitajKvarove([]string{st.Code})
+	return c.kvarovi[st.Code].UzUmjerenje(st.Umjerenje()).Za(r)
 }
 
 func (c *opisivac) journal(id string) *models.Journal {
@@ -1048,24 +1248,51 @@ func (c *opisivac) potrebaNabave(d *Dogadjaj, v ledger.Version, _ bool) bool {
 	return true
 }
 
+// letvaUObrani je letva očitanja r i njezin stadij po njemu; nil kad letve
+// nema ili nije ni u jednom stadiju obrane.
+func (c *opisivac) letvaUObrani(r models.Reading) (*models.Station, models.DefensePhase) {
+	st := c.postaja(r.StationID)
+	if st == nil {
+		return nil, models.PhaseUnknown
+	}
+	faza := st.CalculateDefensePhase(*r.LevelCm)
+	if !faza.InForce() {
+		return nil, faza
+	}
+	return st, faza
+}
+
+// stadijNaZidu je naziv stadija s onim što uz njega piše zbog kvara mjernog
+// uređaja: u B i razlog, a u C samo da nije provjereno.
+func stadijNaZidu(faza models.DefensePhase, s StanjeOcitanja) string {
+	switch s.Slucaj {
+	case KvarNepotvrden:
+		return faza.Label() + " · " + s.Napomena()
+	case KvarNeprovjeren:
+		return faza.Label() + " · " + s.Dodatak()
+	}
+	return faza.Label()
+}
+
 // ocitanjeIznadPraga: novo očitanje vodostaja na zidu je samo kad je letva
 // u nekom stadiju obrane; izvanredna obrana i stanje su istaknuti. Očitanje
-// čiji vodostaj ne ide u račun (procjena, nepouzdano) ne diže događaj.
+// čiji vodostaj ne ide u račun (procjena, nepouzdano) ne diže događaj, kao
+// ni vrijednost uređaja pod ručnom oznakom kvara.
 func (c *opisivac) ocitanjeIznadPraga(d *Dogadjaj, v ledger.Version, nova bool) bool {
 	r, ok := novoOcitanje(v, nova)
 	if !ok {
 		return false
 	}
-	st := c.postaja(r.StationID)
+	st, faza := c.letvaUObrani(r)
 	if st == nil {
 		return false
 	}
-	faza := st.CalculateDefensePhase(*r.LevelCm)
-	if faza == models.PhaseNormal || faza == models.PhaseUnknown {
+	kvar := c.kvarOcitanja(st, r)
+	if kvar.Slucaj == KvarOznacen {
 		return false
 	}
 	d.Naslov, d.Vazno = "Očitanje iznad praga", faza.Severity() >= models.PhaseEmergency.Severity()
-	d.Tekst = fmt.Sprintf("%s: %s · %s · %s", st.Name, vodostajDogadaja(r), faza.Label(), r.MeasuredAt.In(models.Zagreb).Format("2.1. 15:04"))
+	d.Tekst = fmt.Sprintf("%s: %s · %s · %s", st.Name, vodostajDogadaja(r), stadijNaZidu(faza, kvar), r.MeasuredAt.In(models.Zagreb).Format("2.1. 15:04"))
 	d.Link, d.Letva = "/stations/"+r.StationID, r.StationID
 	d.Tko = c.ime(r.UserID)
 	c.sektorLetve(d, st)
@@ -1101,12 +1328,15 @@ func (c *opisivac) ucitajBrisanjaOcitanja(verzije []ledger.Version) {
 	}
 }
 
-// novaOcitanjaBezBrisanja su zapisi novih očitanja u komadu knjige čije
-// brisanje zid još nije pročitao, svaki jednom
+// novaOcitanjaBezBrisanja su zapisi novih očitanja iznad praga u komadu knjige
+// čije brisanje zid još nije pročitao, svaki jednom
 func (c *opisivac) novaOcitanjaBezBrisanja(verzije []ledger.Version) []string {
 	var ids []string
 	for _, v := range verzije {
 		if v.Entity != repository.EntityReadings || v.Archived || v.Supersedes != "" {
+			continue
+		}
+		if len(v.Payload) > 0 && !c.ocitanjeIznadPragaBrzo(v) {
 			continue
 		}
 		if _, ima := c.brisanjaOcitanja[v.EntityID]; !ima && !slices.Contains(ids, v.EntityID) {
@@ -1114,6 +1344,21 @@ func (c *opisivac) novaOcitanjaBezBrisanja(verzije []ledger.Version) []string {
 		}
 	}
 	return ids
+}
+
+// ocitanjeIznadPragaBrzo provjerava prelazi li novo očitanje prag obrane bez
+// čitanja brisanja, da tisuće očitanja ispod praga ne pokreću upite u knjigu.
+func (c *opisivac) ocitanjeIznadPragaBrzo(v ledger.Version) bool {
+	r, ok := novoOcitanje(v, true)
+	if !ok {
+		return false
+	}
+	st := c.postaja(r.StationID)
+	if st == nil {
+		return false
+	}
+	faza := st.CalculateDefensePhase(*r.LevelCm)
+	return faza != models.PhaseNormal && faza != models.PhaseUnknown
 }
 
 // brisanjeOcitanja je brisanje očitanja, nil dok vrijedi; redak opisan
@@ -1444,23 +1689,55 @@ func absF(v float64) float64 {
 
 // obranaSektora: koliko je dionica sektora sada u obrani i najviši stadij
 // koji vrijedi — iz ovjerenih akata, a za dionice bez akata iz zatečenih
-// epizoda
-func (s *ZidService) obranaSektora(ctx context.Context, sektor string) (int, models.DefensePhase) {
-	stanja := map[string]models.StanjeObrane{}
-	if s.stanjaSektora != nil {
-		if st, err := s.stanjaSektora(ctx, sektor, time.Now()); err == nil {
-			stanja = st
+// epizoda. Izvori koji se ne daju pročitati vraćaju se imenom, da traka ne
+// pokaže preventivnu obranu kad se zapravo ne zna.
+func (s *ZidService) obranaSektora(ctx context.Context, sektor string) (int, models.DefensePhase, []string) {
+	stanja, okAkti := s.procitajStanjaAkata(ctx, sektor)
+	okEpizode := s.dodajEpizodeSektora(ctx, sektor, stanja)
+	var nedostaje []string
+	if !okAkti {
+		nedostaje = append(nedostaje, "akti obrane")
+	}
+	if !okEpizode {
+		nedostaje = append(nedostaje, "ranija proglašenja")
+	}
+	broj, stadij := zbrojiObranuSektora(stanja)
+	return broj, stadij, nedostaje
+}
+
+func (s *ZidService) procitajStanjaAkata(ctx context.Context, sektor string) (map[string]models.StanjeObrane, bool) {
+	if s.stanjaSektora == nil {
+		return map[string]models.StanjeObrane{}, true
+	}
+	st, err := s.stanjaSektora(ctx, sektor, time.Now())
+	if err != nil {
+		log.Printf("zid: stanje obrane sektora %s iz akata: %v", sektor, err)
+		return map[string]models.StanjeObrane{}, false
+	}
+	if st == nil {
+		return map[string]models.StanjeObrane{}, true
+	}
+	return st, true
+}
+
+func (s *ZidService) dodajEpizodeSektora(ctx context.Context, sektor string, stanja map[string]models.StanjeObrane) bool {
+	if s.episodes == nil {
+		return true
+	}
+	ep, err := s.episodes.OpenEpisodesInSector(ctx, sektor)
+	if err != nil {
+		log.Printf("zid: otvorene epizode obrane sektora %s: %v", sektor, err)
+		return false
+	}
+	for _, e := range ep {
+		if _, izAkata := stanja[e.SectionCode]; !izAkata {
+			stanja[e.SectionCode] = models.StanjeObrane{Aktivni: []models.AktivniStadij{{Stupanj: e.Phase}}}
 		}
 	}
-	if s.episodes != nil {
-		if ep, err := s.episodes.OpenEpisodesInSector(ctx, sektor); err == nil {
-			for _, e := range ep {
-				if _, izAkata := stanja[e.SectionCode]; !izAkata {
-					stanja[e.SectionCode] = models.StanjeObrane{Aktivni: []models.AktivniStadij{{Stupanj: e.Phase}}}
-				}
-			}
-		}
-	}
+	return true
+}
+
+func zbrojiObranuSektora(stanja map[string]models.StanjeObrane) (int, models.DefensePhase) {
 	broj, stadij := 0, models.PhaseNormal
 	for _, st := range stanja {
 		if !st.Traje() {
@@ -1510,15 +1787,19 @@ func (s *ZidService) ObranaTraje(ctx context.Context) bool {
 
 // StanjeObrane je traka stanja na naslovnoj: po sektoru koji osoba vidi
 type StanjeObrane struct {
-	Sektor        string
-	Centar        string
-	Dnevnik       *models.Journal // otvoren dnevnik COP-a
-	Stadij        models.DefensePhase
-	DionicaUObr   int
-	Dezurni       string
-	DanasIzvjesca int
-	Sektorsko     bool
-	NaTerenu      []string // „4 000 kom vreća 50x80 (napunjeno)“
+	Sektor               string
+	Centar               string
+	Dnevnik              *models.Journal // otvoren dnevnik COP-a
+	Stadij               models.DefensePhase
+	DionicaUObr          int
+	Dezurni              string
+	DanasIzvjesca        int
+	Sektorsko            bool
+	NaTerenu             []string // „4 000 kom vreća 50x80 (napunjeno)“
+	ObranaNeprocitana    bool     // akti ili epizode obrane nisu se dali pročitati
+	ObranaNedostaje      []string // koji izvor obrane nije pročitan
+	DnevnikNeprocitan    bool     // dnevnik COP-a nije se dao pročitati
+	SektorskoNeprocitano bool     // sektorska izvješća nisu se dala pročitati
 }
 
 // Stanje slaže traku za sektore koje osoba vidi
@@ -1534,69 +1815,131 @@ func (s *ZidService) Stanje(ctx context.Context, perms *models.UserPermissions, 
 			continue
 		}
 		st := StanjeObrane{Sektor: sk.ID, Centar: sk.CenterCop, Stadij: models.PhaseNormal}
-		if s.journals != nil {
-			if dnevnici, err := s.journals.ListCOPJournals(ctx, sk.ID); err == nil {
-				for i := range dnevnici {
-					if dnevnici[i].EndedAt == nil && !dnevnici[i].Reconstruction {
-						st.Dnevnik = &dnevnici[i]
-						st.Dezurni = dnevnici[i].DezurniIme
-						break
-					}
-				}
-			}
-		}
-		st.DionicaUObr, st.Stadij = s.obranaSektora(ctx, sk.ID)
-		if izvjesca != nil {
-			if sve, err := izvjesca.IzvjescaDana(ctx, sk.ID, danas); err == nil {
-				for _, iz := range sve {
-					if iz.Predano() {
-						st.DanasIzvjesca++
-					}
-				}
-			}
-			if sekt, err := izvjesca.ListSektorska(ctx, sk.ID); err == nil {
-				for _, x := range sekt {
-					if x.Dan.Equal(danas) {
-						st.Sektorsko = true
-					}
-				}
-			}
-		}
-		if mts != nil {
-			if teren, err := mts.NaTerenu(ctx, "", sk.ID); err == nil {
-				zbroj := map[string]float64{}
-				var red []string
-				for _, t := range teren {
-					k := t.VrstaID + "|" + t.Oblik
-					if _, ok := zbroj[k]; !ok {
-						red = append(red, k)
-					}
-					zbroj[k] += t.Kolicina
-				}
-				sort.Strings(red)
-				c := &opisivac{s: s, ctx: ctx, vrste: map[string]*models.VrstaSredstva{}}
-				for _, k := range red {
-					if zbroj[k] == 0 {
-						continue
-					}
-					vrsta, oblik, _ := strings.Cut(k, "|")
-					t := kolicinaTekst(zbroj[k]) + " " + c.jedinica(vrsta) + " " + c.vrsta(vrsta)
-					if oblik != "" {
-						t += " (" + models.OblikNaziv(oblik) + ")"
-					}
-					st.NaTerenu = append(st.NaTerenu, t)
-				}
-			}
-		}
-		// samo sektori u kojima se nešto događa ili koje osoba vodi
+		st.Dnevnik, st.Dezurni, st.DnevnikNeprocitan = s.dnevnikSektora(ctx, sk.ID)
+		st.DionicaUObr, st.Stadij, st.ObranaNedostaje = s.obranaSektora(ctx, sk.ID)
+		st.ObranaNeprocitana = len(st.ObranaNedostaje) > 0
+		s.izvjescaSektora(ctx, izvjesca, sk.ID, danas, &st)
+		st.NaTerenu = s.sredstvaNaTerenuSektora(ctx, mts, sk.ID)
 		out = append(out, st)
 	}
 	return out
 }
 
-// Mirno javlja da u sektoru nema ni obrane ni otvorenog dnevnika
+func (s *ZidService) dnevnikSektora(ctx context.Context, sektor string) (*models.Journal, string, bool) {
+	if s.journals == nil {
+		return nil, "", false
+	}
+	dnevnici, err := s.journals.ListCOPJournals(ctx, sektor)
+	if err != nil {
+		log.Printf("zid: dnevnik COP-a sektora %s: %v", sektor, err)
+		return nil, "", true
+	}
+	if j := izaberiOtvoreniDnevnikCOP(dnevnici); j != nil {
+		return j, j.DezurniIme, false
+	}
+	return nil, "", false
+}
+
+// izaberiOtvoreniDnevnikCOP bira otvoreni dnevnik COP-a sektora (popis ide
+// od novijeg): prednost ima dnevnik u kojem netko dežura, a ako dežura u
+// više njih ili ni u jednom, noviji.
+func izaberiOtvoreniDnevnikCOP(dnevnici []models.Journal) *models.Journal {
+	var prvi *models.Journal
+	for i := range dnevnici {
+		j := &dnevnici[i]
+		if j.EndedAt != nil || j.Reconstruction {
+			continue
+		}
+		if j.DezurniIme != "" {
+			return j
+		}
+		if prvi == nil {
+			prvi = j
+		}
+	}
+	return prvi
+}
+
+func (s *ZidService) izvjescaSektora(ctx context.Context, izvjesca *IzvjescaService, sektor string, danas time.Time, st *StanjeObrane) {
+	if izvjesca == nil {
+		return
+	}
+	st.DanasIzvjesca = brojPredanihIzvjescaDana(ctx, izvjesca, sektor, danas)
+	st.Sektorsko, st.SektorskoNeprocitano = imaSektorskoDana(ctx, izvjesca, sektor, danas)
+}
+
+func brojPredanihIzvjescaDana(ctx context.Context, izvjesca *IzvjescaService, sektor string, danas time.Time) int {
+	sve, err := izvjesca.IzvjescaDana(ctx, sektor, danas)
+	if err != nil {
+		log.Printf("zid: dnevna izvješća sektora %s: %v", sektor, err)
+		return 0
+	}
+	n := 0
+	for _, iz := range sve {
+		if iz.Predano() {
+			n++
+		}
+	}
+	return n
+}
+
+func imaSektorskoDana(ctx context.Context, izvjesca *IzvjescaService, sektor string, danas time.Time) (ima, neprocitano bool) {
+	sekt, err := izvjesca.ListSektorska(ctx, sektor)
+	if err != nil {
+		log.Printf("zid: sektorska izvješća sektora %s: %v", sektor, err)
+		return false, true
+	}
+	for _, x := range sekt {
+		if x.Dan.Equal(danas) {
+			return true, false
+		}
+	}
+	return false, false
+}
+
+func (s *ZidService) sredstvaNaTerenuSektora(ctx context.Context, mts *MtsService, sektor string) []string {
+	if mts == nil {
+		return nil
+	}
+	teren, err := mts.NaTerenu(ctx, "", sektor)
+	if err != nil {
+		log.Printf("zid: sredstva na terenu sektora %s: %v", sektor, err)
+		return nil
+	}
+	zbroj, red := zbrojiSredstvaTerena(teren)
+	c := &opisivac{s: s, ctx: ctx, vrste: map[string]*models.VrstaSredstva{}}
+	var out []string
+	for _, k := range red {
+		if zbroj[k] == 0 {
+			continue
+		}
+		vrsta, oblik, _ := strings.Cut(k, "|")
+		t := kolicinaTekst(zbroj[k]) + " " + c.jedinica(vrsta) + " " + c.vrsta(vrsta)
+		if oblik != "" {
+			t += " (" + models.OblikNaziv(oblik) + ")"
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+func zbrojiSredstvaTerena(teren []models.Stanje) (map[string]float64, []string) {
+	zbroj := map[string]float64{}
+	var red []string
+	for _, t := range teren {
+		k := t.VrstaID + "|" + t.Oblik
+		if _, ok := zbroj[k]; !ok {
+			red = append(red, k)
+		}
+		zbroj[k] += t.Kolicina
+	}
+	sort.Strings(red)
+	return zbroj, red
+}
+
+// Mirno javlja da je stanje pročitano i u sektoru nema obrane, otvorenog dnevnika ni sredstava
 func (s StanjeObrane) Mirno() bool {
-	return s.Dnevnik == nil && s.DionicaUObr == 0 && len(s.NaTerenu) == 0
+	return !s.ObranaNeprocitana && !s.DnevnikNeprocitan && s.Dnevnik == nil && s.DionicaUObr == 0 && len(s.NaTerenu) == 0
 }
 
 // ErrNijeSPloce: verzija ne pripada nijednom zapisu koji oglasna ploča
@@ -1625,7 +1968,9 @@ func (s *ZidService) ObrisiDogadjaj(ctx context.Context, perms *models.UserPermi
 			return err
 		}
 	}
-	return s.rec.DeleteVersion(ctx, versionID)
+	return s.rec.DeleteVersionUz(ctx, versionID, func(tx *sql.Tx, ver ledger.Version) error {
+		return repository.ProvjeriBrisanjeVerzije(ctx, tx, ver)
+	})
 }
 
 // zadnjaSeNeBrise odbija brisanje zadnje verzije zapisa koju program

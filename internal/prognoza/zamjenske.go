@@ -28,7 +28,6 @@ package prognoza
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"math"
 	"sort"
@@ -190,10 +189,10 @@ func PopuniSirovo(letva, druga map[int64]sirovoOcitanje) (int, Zamjena) {
 		if !d.cm.Valid {
 			continue
 		}
-		if s, ima := letva[t]; ima && (s.cm.Valid || s.q.Valid) {
+		if letva[t].izmjeren() {
 			continue
 		}
-		letva[t] = sirovoOcitanje{cm: sql.NullInt64{Int64: d.cm.Int64 + pomak, Valid: true}}
+		upisiCm(letva, t, d.cm.Int64+pomak)
 		n++
 	}
 	return n, Zamjena{Pomak: pomak, Zajed: zajed}
@@ -214,6 +213,7 @@ func (o *Osvjezivac) zamjenaNaKraju(ctx context.Context, letva string, od time.T
 	if err != nil {
 		return Zamjena{}, false
 	}
+	premostiPrijeRucnih(drugo) // kao u dopuniDrugomObalom
 	var zadnji int64
 	for t, s := range vlastito {
 		if s.cm.Valid && t > zadnji {

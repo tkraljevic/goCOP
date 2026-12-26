@@ -682,7 +682,10 @@ func TestFazaZaOcitanje(t *testing.T) {
 		t.Error("650 cm na Primjerovu je izvanredna obrana")
 	}
 	var prazan *ReadingService
-	if _, ima := prazan.PrvoOcitanje(context.Background(), o.primjerovo.ID.String()); ima || prazan.Krajnosti(context.Background(), "") != nil {
+	if k, err := prazan.Krajnosti(context.Background(), ""); k != nil || err != nil {
+		t.Error("servis bez spremišta zna krajnosti")
+	}
+	if _, ima := prazan.PrvoOcitanje(context.Background(), o.primjerovo.ID.String()); ima {
 		t.Error("servis bez spremišta ne zna ni prvo očitanje ni krajnosti")
 	}
 }
@@ -740,8 +743,8 @@ func TestCitanjeOcitanja(t *testing.T) {
 	if kad, ima := o.rs.PrvoOcitanje(ctx, o.primjerovo.ID.String()); !ima || !kad.Equal(prvo) {
 		t.Errorf("PrvoOcitanje: %v %v", kad, ima)
 	}
-	if k := o.rs.Krajnosti(ctx, o.primjerovo.ID.String()); len(k) == 0 {
-		t.Error("Krajnosti: prazno")
+	if k, err := o.rs.Krajnosti(ctx, o.primjerovo.ID.String()); len(k) == 0 || err != nil {
+		t.Errorf("Krajnosti: %v, %v", k, err)
 	}
 }
 
@@ -999,9 +1002,10 @@ func TestKrajnostiPreskacuOcitanjeBezSuda(t *testing.T) {
 	}
 }
 
-// Kandidat iz arhive ide kroz sito arhive, koje očitanja oko sebe čita
-// kroz popis letve; kandidat iz baze ide kroz obično sito. Bez sita arhive
-// i kandidat iz arhive ide kroz obično sito.
+// Uz sito arhive svaki kandidat, i onaj iz baze, ide kroz njega, a ono
+// očitanja oko sebe čita kroz popis letve (baza i arhiva): kvar koji je
+// počeo u danima koje je baza zaboravila sito baze ne prepozna. Bez sita
+// arhive i kandidat iz arhive ide kroz obično sito.
 func TestSitoArhiveZaKandidateIzArhive(t *testing.T) {
 	o := novaOkolinaCitanja(t)
 	ctx := context.Background()
@@ -1035,8 +1039,9 @@ func TestSitoArhiveZaKandidateIzArhive(t *testing.T) {
 	if iz, err := f(repository.KandidatKrajnosti{IzArhive: true, Kad: kad}); iz != KrajnostKvar || err != nil || procitano != 1 {
 		t.Errorf("kandidat iz arhive: pročitano %d, %v", procitano, err)
 	}
-	if iz, err := f(repository.KandidatKrajnosti{Kad: kad}); iz != KrajnostMjerenje || err != nil {
-		t.Errorf("kandidat iz baze prošao kroz sito arhive: %v, %v", iz, err)
+	procitano = -1
+	if iz, err := f(repository.KandidatKrajnosti{Kad: kad}); iz != KrajnostKvar || err != nil || procitano != 1 {
+		t.Errorf("kandidat iz baze: pročitano %d, %v, %v", procitano, iz, err)
 	}
 	if _, err := f(repository.KandidatKrajnosti{IzArhive: true}); !errors.Is(err, nece) {
 		t.Errorf("greška sita arhive: %v", err)

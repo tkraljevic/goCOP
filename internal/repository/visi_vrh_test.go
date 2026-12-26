@@ -73,6 +73,20 @@ func TestVisiVrhNadeZagladenuKulminaciju(t *testing.T) {
 	}
 }
 
+// Uređaj koji pokazuje previše nije vrh: u satima u kojima spoj drži
+// vodostaj ispravljen po ručnom očitanju njegova se viša vrijednost ne gleda.
+func TestVisiVrhNeGledaIspravljeneSate(t *testing.T) {
+	r := arhivaSVrhom(t,
+		map[string][]float64{"hv-uzivo": {642, 645, 649, 652, 654, 651, 647, 644}},
+		[]float64{636, 637, 639, 640, 640, 640, 639, 638})
+	if _, err := r.db.Exec(`UPDATE spoj SET izvor = 'hv-uzivo-ispravljeno'`); err != nil {
+		t.Fatal(err)
+	}
+	if v := r.visiVrh(context.Background(), "primjer", "vodostaj", "2019-04-09", 640); v != nil {
+		t.Errorf("neispravljena vrijednost uređaja javljena je kao vrh: %+v", v)
+	}
+}
+
 // Kratak skok jednog mjerila: dva sata iznad, susjedni sati ga ne
 // potvrđuju. To je šum mjerila i ne smije podići rekord.
 func TestVisiVrhOdbijaKratakSkok(t *testing.T) {

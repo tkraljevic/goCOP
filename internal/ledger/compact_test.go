@@ -361,3 +361,33 @@ func TestSazimanjeRazlikujeOblikIKanal(t *testing.T) {
 		}
 	}
 }
+
+// Pravilo bez ključa ostavlja svaku verziju entiteta, i kad su dvije istog
+// sadržaja; ostali se entiteti sažimaju kao prije.
+func TestSazimanjePravilomBezKljucaCuvaSveVerzije(t *testing.T) {
+	db := openTestDB(t)
+	rec := New(db, "ured")
+	ctx := context.Background()
+	for _, entitet := range []string{"prijave", "stations"} {
+		for _, prag := range []int{600, 600, 610, 610} {
+			if _, err := rec.Record(ctx, db, entitet, "p-1", probni{"Proba", prag}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := db.Exec(`UPDATE record_versions SET created_at = ?`, time.Now().AddDate(0, 0, -200)); err != nil {
+		t.Fatal(err)
+	}
+	rok, pravilo := time.Now().AddDate(0, 0, -90), ZadrziPo{Entity: "prijave"}
+	if n, err := rec.Compactable(ctx, rok, pravilo); err != nil || n != 3 {
+		t.Errorf("za brisanje su tri verzije druge vrste zapisa, javljeno %d (%v)", n, err)
+	}
+	if n, err := rec.Compact(ctx, rok, pravilo); err != nil || n != 3 {
+		t.Errorf("obrisano %d (%v), očekivano 3", n, err)
+	}
+	for entitet, ocekivano := range map[string]int{"prijave": 4, "stations": 1} {
+		if h, err := rec.History(ctx, entitet, "p-1"); err != nil || len(h) != ocekivano {
+			t.Errorf("%s: %d verzija (%v), očekivano %d", entitet, len(h), err, ocekivano)
+		}
+	}
+}

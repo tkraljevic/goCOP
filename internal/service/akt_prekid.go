@@ -43,19 +43,18 @@ func (n naSnazi) uspostave(stationID string, stupanj models.DefensePhase) []mode
 
 // veziPrekid upisuje u nacrt prekida akte o uspostavi koje stavlja izvan
 // snage: rečenicu sa svima, odabrani ili zadnji kao poveznicu i njegov
-// razlog (led). Bez takvog akta prekid ostaje bez rečenice.
+// razlog (led). Bez takvog akta prekid ostaje bez rečenice. Kad označene
+// dionice imaju važeće akte i obrane od poplava i obrane od leda, nacrt se
+// ne sastavlja.
 func (s *AktService) veziPrekid(ctx context.Context, a *models.Akt, odabrani string) error {
-	akti, err := s.aktiZaPrekidUPodrucju(ctx, a)
+	n, err := s.aktiNaSnazi(ctx)
 	if err != nil {
 		return err
 	}
-	i := 0
-	if odabrani != "" {
-		i = slices.IndexFunc(akti, func(u models.AktUPrekidu) bool { return u.ID == odabrani })
-	}
-	if i < 0 {
-		return fmt.Errorf("odabrani akt nije ovjereni, neponišteni akt o uspostavi istog stadija u %s %d koji na označenim dionicama još traje",
-			models.Terms().Get("bp"), a.AreaID)
+	akti := n.uPrekidu(a)
+	i, err := izaberiAktPrekida(n, a, akti, odabrani)
+	if err != nil {
+		return err
 	}
 	if len(akti) > 0 {
 		a.PrekidaAktID, a.IzvanSnage, a.Led = akti[i].ID, models.RecenicaIzvanSnage(akti...), akti[i].Led
@@ -63,21 +62,68 @@ func (s *AktService) veziPrekid(ctx context.Context, a *models.Akt, odabrani str
 	return nil
 }
 
-// aktiZaPrekidUPodrucju su akti o uspostavi koje prekid stavlja izvan snage:
-// istog stupnja i u istom branjenom području, a stadij koji su proglasili još
-// traje na barem jednoj dionici prekida. Vodomjer akta nije važan: dionica ih
-// može imati više, a prekid po jednom ukida i obranu proglašenu po drugom.
-// Letva mjerodavna za dva područja ima akt za svako, a prekid jednoga ne
-// smije staviti izvan snage akt drugoga.
-func (s *AktService) aktiZaPrekidUPodrucju(ctx context.Context, a *models.Akt) ([]models.AktUPrekidu, error) {
-	n, err := s.aktiNaSnazi(ctx)
-	if err != nil {
-		return nil, err
+// izaberiAktPrekida provjerava odabrani akt i da označene dionice ne miješaju
+// obranu od poplava i obranu od leda, pa vraća indeks akta na koji se prekid veže.
+func izaberiAktPrekida(n naSnazi, a *models.Akt, akti []models.AktUPrekidu, odabrani string) (int, error) {
+	i := 0
+	if odabrani != "" {
+		i = slices.IndexFunc(akti, func(u models.AktUPrekidu) bool { return u.ID == odabrani })
 	}
-	return n.uPrekidu(a), nil
+	if i < 0 {
+		return -1, fmt.Errorf("odabrani akt nije ovjereni, neponišteni akt o uspostavi istog stadija u %s %d koji na označenim dionicama još traje",
+			models.Terms().Get("bp"), a.AreaID)
+	}
+	if err := provjeriJednuVrstuPrekida(n, a, akti); err != nil {
+		return -1, err
+	}
+	return i, nil
 }
 
-// uPrekidu: vidi aktiZaPrekidUPodrucju
+// provjeriJednuVrstuPrekida odbija nacrt prekida kad označene dionice imaju
+// važeće akte i obrane od poplava i obrane od leda.
+func provjeriJednuVrstuPrekida(n naSnazi, a *models.Akt, akti []models.AktUPrekidu) error {
+	poplava, led := dionicePoVrstiPrekida(n, a.Sifre(), akti)
+	if len(poplava) == 0 || len(led) == 0 {
+		return nil
+	}
+	return fmt.Errorf("za obranu od poplava i obranu od leda treba zaseban prekid — za obranu od poplava: %s; za obranu od leda: %s",
+		opisDionicaPrekida(poplava), opisDionicaPrekida(led))
+}
+
+func dionicePoVrstiPrekida(n naSnazi, oznacene []string, akti []models.AktUPrekidu) (poplava, led []string) {
+	for _, u := range akti {
+		cilj := &poplava
+		if u.Led {
+			cilj = &led
+		}
+		dodajOznacene(cilj, n.traje[u.ID], oznacene)
+	}
+	slices.Sort(poplava)
+	slices.Sort(led)
+	return poplava, led
+}
+
+func dodajOznacene(cilj *[]string, traje, oznacene []string) {
+	for _, kod := range traje {
+		if slices.Contains(oznacene, kod) && !slices.Contains(*cilj, kod) {
+			*cilj = append(*cilj, kod)
+		}
+	}
+}
+
+func opisDionicaPrekida(dionice []string) string {
+	if len(dionice) == 1 {
+		return "dionica " + dionice[0]
+	}
+	return "dionice " + strings.Join(dionice[:len(dionice)-1], ", ") + " i " + dionice[len(dionice)-1]
+}
+
+// uPrekidu su akti o uspostavi koje prekid stavlja izvan snage: istog stupnja
+// i u istom branjenom području, a stadij koji su proglasili još traje na barem
+// jednoj dionici prekida. Vodomjer akta nije važan: dionica ih može imati
+// više, a prekid po jednom ukida i obranu proglašenu po drugom. Letva
+// mjerodavna za dva područja ima akt za svako, a prekid jednoga ne smije
+// staviti izvan snage akt drugoga.
 func (n naSnazi) uPrekidu(a *models.Akt) []models.AktUPrekidu {
 	var out []models.AktUPrekidu
 	for _, u := range n.uspostave("", a.Stupanj) {

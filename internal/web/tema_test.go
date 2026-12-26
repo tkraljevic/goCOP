@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"html/template"
 	"io/fs"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"gocop/internal/models"
+	"gocop/internal/repository"
 	webassets "gocop/web"
 )
 
@@ -113,5 +115,50 @@ func TestPregledTemeNosiSpremljenuTemu(t *testing.T) {
 	stil = stil[:strings.Index(stil, "</style>")]
 	if !strings.Contains(stil, `[data-tema-pregled="light"] {`) || !strings.Contains(stil, "--primary: #7a1f5c;") {
 		t.Errorf("pregled ne nosi spremljenu temu: %q", stil)
+	}
+}
+
+func TestTemaNePrepisujeKadSeNeDaProcitati(t *testing.T) {
+	prije := models.TemaPrograma()
+	t.Cleanup(func() { models.SetTema(prije) })
+	baza, h, akti, uprava := novaOkolinaKarataITeme(t)
+	h.SetTema(predlozakStranice(t, "administracija_tema.html"))
+	boje := url.Values{
+		"svijetla_glavna": {"#0b3d2e"}, "svijetla_naglasak": {"#20ba70"}, "svijetla_gumb": {"#0b3d2e"},
+		"tamna_glavna": {"#6f9bd9"}, "tamna_naglasak": {"#2fd08a"}, "tamna_gumb": {"#3a6db5"},
+	}
+	if loc := mustUnescape(zoviKaoUprava(http.MethodPost, "/administracija/tema", boje, uprava, h.HandleTema).Header().Get("Location")); !strings.Contains(loc, "success=") {
+		t.Fatalf("prvo spremanje teme: %q", loc)
+	}
+	var spremljeniJSON string
+	if err := baza.QueryRow(`SELECT vrijednost FROM postavke WHERE id = ?`, repository.PostavkaTema).Scan(&spremljeniJSON); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := baza.Exec(`UPDATE postavke SET vrijednost = '{neispravno' WHERE id = ?`, repository.PostavkaTema); err != nil {
+		t.Fatal(err)
+	}
+	stranica := zoviKaoUprava(http.MethodGet, "/administracija/tema", nil, uprava, h.ShowTema).Body.String()
+	for _, mora := range []string{`id="tema-neprocitane"`, `name="neprocitane" value="1"`} {
+		if !strings.Contains(stranica, mora) {
+			t.Errorf("stranica teme bez upozorenja %q", mora)
+		}
+	}
+	if loc := mustUnescape(zoviKaoUprava(http.MethodPost, "/administracija/tema", boje, uprava, h.HandleTema).Header().Get("Location")); !strings.Contains(loc, "error=") {
+		t.Errorf("spremanje nečitljive teme nije odbijeno: %q", loc)
+	}
+	provjeriSirovuPostavku(t, baza, repository.PostavkaTema, "{neispravno")
+	if _, err := baza.Exec(`UPDATE postavke SET vrijednost = ? WHERE id = ?`, spremljeniJSON, repository.PostavkaTema); err != nil {
+		t.Fatal(err)
+	}
+	bojeStare := url.Values{"neprocitane": {"1"}, "svijetla_glavna": {"#173e74"}, "svijetla_gumb": {"#173e74"}}
+	if loc := mustUnescape(zoviKaoUprava(http.MethodPost, "/administracija/tema", bojeStare, uprava, h.HandleTema).Header().Get("Location")); !strings.Contains(loc, "error=") {
+		t.Errorf("obrazac teme s neprocitane=1 nije odbijen: %q", loc)
+	}
+	if got := akti.Tema(context.Background()); got.Svijetla.Glavna != "#0b3d2e" {
+		t.Errorf("postojeća tema je pregažena: %+v", got)
+	}
+	stranica = zoviKaoUprava(http.MethodGet, "/administracija/tema", nil, uprava, h.ShowTema).Body.String()
+	if !strings.Contains(stranica, "#0b3d2e") || strings.Contains(stranica, `id="tema-neprocitane"`) {
+		t.Error("stranica pročitane teme ne pokazuje spremljenu boju ili nosi upozorenje")
 	}
 }

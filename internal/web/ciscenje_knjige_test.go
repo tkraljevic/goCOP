@@ -39,7 +39,7 @@ func TestCiscenjeKnjigeSamoNaRacunalu(t *testing.T) {
 		w := httptest.NewRecorder()
 		ruta.ServeHTTP(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/ocisti-knjigu", nil, x.u))
 		if x.poruka == "" {
-			if _, upit := preusmjerenje(t, w); !strings.HasPrefix(upit.Get("success"), "Iz knjige je obrisano 1 neispravna verzija") {
+			if _, upit := preusmjerenje(t, w); !strings.HasPrefix(upit.Get("success"), "Iz povijesti izmjena obrisano je 1 neispravna verzija") {
 				t.Errorf("%s: %v", x.opis, upit)
 			}
 			if brojNeispravnih() != 0 {
@@ -61,7 +61,7 @@ func TestCiscenjeKnjigeSamoNaRacunalu(t *testing.T) {
 	}
 	w := httptest.NewRecorder()
 	ruta.ServeHTTP(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/ocisti-knjigu", nil, kaoAdmin))
-	if _, upit := preusmjerenje(t, w); !strings.HasPrefix(upit.Get("error"), "Knjiga nije očišćena") {
+	if _, upit := preusmjerenje(t, w); !strings.HasPrefix(upit.Get("error"), "Povijest izmjena nije očišćena") {
 		t.Errorf("zatvorena baza: %v", upit)
 	}
 }
@@ -89,7 +89,7 @@ func TestCiscenjeKnjigeOsvjeziPopisOdbijenog(t *testing.T) {
 	}
 	w := httptest.NewRecorder()
 	h.HandleOcistiKnjigu(w, zahtjevPostavki(http.MethodPost, "/administracija/baza/ocisti-knjigu", nil, kaoAdmin))
-	if _, upit := preusmjerenje(t, w); !strings.HasPrefix(upit.Get("success"), "Iz knjige je obrisano 1 neispravna verzija") {
+	if _, upit := preusmjerenje(t, w); !strings.HasPrefix(upit.Get("success"), "Iz povijesti izmjena obrisano je 1 neispravna verzija") {
 		t.Errorf("čišćenje: %v", upit)
 	}
 	if r := popis(); len(r) != 0 {
@@ -133,7 +133,7 @@ func TestCiscenjeKnjigeUzSatKojiKasni(t *testing.T) {
 		t.Error("druga potvrda stoji i prije prvog klika")
 	}
 	upit := klik(nil)
-	if e := upit.Get("error"); !strings.HasPrefix(e, "Ništa nije obrisano. ") || !strings.HasSuffix(e, "Što treba provjeriti, piše niže, u dijelu Knjiga verzija.") {
+	if e := upit.Get("error"); !strings.HasPrefix(e, "Ništa nije obrisano. ") || !strings.HasSuffix(e, "Što treba provjeriti, piše niže, u dijelu Povijest izmjena.") {
 		t.Errorf("prvi klik: %v", upit)
 	}
 	ostalo(2)
@@ -162,7 +162,7 @@ func TestCiscenjeKnjigeUzSatKojiKasni(t *testing.T) {
 		t.Errorf("nepoznata potvrda: %v", upit)
 	}
 	ostalo(2)
-	if upit := klik(url.Values{"sat": {"tocan"}}); !strings.HasPrefix(upit.Get("success"), "Iz knjige je obrisano 2 neispravne verzije") {
+	if upit := klik(url.Values{"sat": {"tocan"}}); !strings.HasPrefix(upit.Get("success"), "Iz povijesti izmjena obrisano je 2 neispravne verzije") {
 		t.Errorf("drugi klik: %v", upit)
 	}
 	ostalo(0)
@@ -215,7 +215,7 @@ func TestCiscenjeKnjigeTraziPonovnoPokretanje(t *testing.T) {
 	if s := stranica(); strings.Count(s, gumb) != 2 || strings.Contains(s, trazi) {
 		t.Error("uz malu razliku stranica ne nudi brisanje i potvrdu")
 	}
-	if upit := brisi(); !strings.HasPrefix(upit.Get("success"), "Iz knjige je obrisano 1 neispravna verzija. ") {
+	if upit := brisi(); !strings.HasPrefix(upit.Get("success"), "Iz povijesti izmjena obrisano je 1 neispravna verzija. ") {
 		t.Errorf("brisanje uz malu razliku: %v", upit)
 	}
 }

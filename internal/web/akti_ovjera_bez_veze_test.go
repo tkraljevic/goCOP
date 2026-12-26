@@ -57,11 +57,11 @@ func TestOvjeraNeOvisiOPrekiduZahtjeva(t *testing.T) {
 	var id string
 	objava := errors.New("objava nije pozvana")
 	otvoren := time.Now().AddDate(0, 0, -1)
-	akti.SetObrana(func(context.Context, string) *models.Journal {
+	akti.SetObrana(func(context.Context, string) (*models.Journal, error) {
 		if a, err := akti.Get(context.Background(), id); err == nil && prekini != nil && a != nil && a.Ovjeren() {
 			prekini()
 		}
-		return &models.Journal{ID: "dnevnik-cop", CentarSektor: "B", StartedAt: &otvoren}
+		return &models.Journal{ID: "dnevnik-cop", CentarSektor: "B", StartedAt: &otvoren}, nil
 	}, func(ctx context.Context, _ *models.User, _ *models.Akt, _ *models.Journal) []string {
 		objava = ctx.Err()
 		return nil

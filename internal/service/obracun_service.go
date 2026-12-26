@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"gocop/internal/obracun"
@@ -20,28 +21,43 @@ func NewObracunService(repo *repository.ObracunRepository) *ObracunService {
 	return &ObracunService{repo: repo}
 }
 
-// Kalendar vraća blagdane iz baze; bez baze hrvatski zakon
-func (s *ObracunService) Kalendar(ctx context.Context) obracun.Kalendar {
+// Kalendar vraća blagdane i radno vrijeme iz baze; bez baze hrvatski zakon.
+// Kad se blagdani ili radno vrijeme ne daju pročitati iz baze, vraća grešku.
+func (s *ObracunService) Kalendar(ctx context.Context) (obracun.Kalendar, error) {
 	if s == nil || s.repo == nil {
-		return obracun.Hrvatski{}
+		return obracun.Hrvatski{}, nil
 	}
-	var kal obracun.Kalendar = obracun.Hrvatski{}
-	if ps, err := s.repo.Blagdani(ctx); err == nil && len(ps) > 0 {
-		kal = ps
+	ps, err := s.repo.Blagdani(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("blagdani se trenutno ne mogu pročitati; pokušaj ponovno: %w", err)
 	}
-	return obracun.SRadnimVremenom{Kalendar: kal, RV: s.RadnoVrijeme(ctx)}
+	rv, err := s.RadnoVrijeme(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return obracun.SRadnimVremenom{Kalendar: kalendarIzPravila(ps), RV: rv}, nil
 }
 
-// RadnoVrijeme vraća redovno radno vrijeme iz baze; bez baze zadano
-func (s *ObracunService) RadnoVrijeme(ctx context.Context) obracun.RadnoVrijeme {
+// kalendarIzPravila vraća upisana pravila blagdana, ili zakonska kad tablica
+// nema nijednog retka
+func kalendarIzPravila(ps obracun.Pravila) obracun.Kalendar {
+	if len(ps) > 0 {
+		return ps
+	}
+	return obracun.Hrvatski{}
+}
+
+// RadnoVrijeme vraća redovno radno vrijeme iz baze; bez baze zadano.
+// Kad se radno vrijeme ne da pročitati iz baze, vraća grešku.
+func (s *ObracunService) RadnoVrijeme(ctx context.Context) (obracun.RadnoVrijeme, error) {
 	if s == nil || s.repo == nil {
-		return obracun.Zadano
+		return obracun.Zadano, nil
 	}
 	rv, err := s.repo.RadnoVrijeme(ctx)
 	if err != nil {
-		return obracun.Zadano
+		return obracun.RadnoVrijeme{}, fmt.Errorf("radno vrijeme se trenutno ne može pročitati; pokušaj ponovno: %w", err)
 	}
-	return rv
+	return rv, nil
 }
 
 // SpremiRadnoVrijeme upisuje redovno radno vrijeme
@@ -49,16 +65,17 @@ func (s *ObracunService) SpremiRadnoVrijeme(ctx context.Context, rv obracun.Radn
 	return s.repo.SaveRadnoVrijeme(ctx, rv)
 }
 
-// Koeficijenti vraća množitelje iz baze; bez baze one iz obrasca IORS 2026
-func (s *ObracunService) Koeficijenti(ctx context.Context) obracun.Koeficijenti {
+// Koeficijenti vraća množitelje iz baze; bez baze one iz obrasca IORS 2026.
+// Kad se koeficijenti ne daju pročitati iz baze, vraća grešku.
+func (s *ObracunService) Koeficijenti(ctx context.Context) (obracun.Koeficijenti, error) {
 	if s == nil || s.repo == nil {
-		return obracun.IORS2026
+		return obracun.IORS2026, nil
 	}
 	k, err := s.repo.Koeficijenti(ctx)
 	if err != nil {
-		return obracun.IORS2026
+		return nil, fmt.Errorf("koeficijenti obračuna se trenutno ne mogu pročitati; pokušaj ponovno: %w", err)
 	}
-	return k
+	return k, nil
 }
 
 // Blagdani vraća pravila za uređivanje

@@ -13,7 +13,7 @@
     <p class="page-desc">Za svaki dan dok traje obrana, po dionici; predaju se do 08:00 u podcentar. Iz njih voditelj centra slaže
       izvješće sektora.</p>
   </div>
-  {{if .Dionice}}<a href="/izvjesca/novo{{if .Sifra}}?dionica={{.Sifra}}{{end}}" class="btn btn-primary">{{icon "plus"}} Novo izvješće</a>{{end}}
+  {{if .Dionice}}<a href="/izvjesca/novo{{if and .Sifra .Dan}}?dionica={{.Sifra | urlquery}}&amp;dan={{.Dan}}{{else if .Sifra}}?dionica={{.Sifra | urlquery}}{{else if .Dan}}?dan={{.Dan}}{{end}}" class="btn btn-primary">{{icon "plus"}} Novo izvješće</a>{{end}}
 </div>
 
 
@@ -67,6 +67,8 @@
     {{end}}
     </tbody>
   </table>
+  {{else if .IzvjescaNisuProcitana}}
+  <p class="cop-prazno">Izvješća dionica trenutačno se ne daju pročitati. Pokušaj ponovno.</p>
   {{else}}
   <p class="cop-prazno">Nema izvješća dionica za taj dan.{{if .Dionice}} Novo se piše gumbom „Novo izvješće“.{{end}}</p>
   {{end}}
@@ -124,6 +126,8 @@
     </tbody>
   </table>
 </div>
+{{else if .PorukaNeprocitanog}}
+<div class="reg-empty">{{.PorukaNeprocitanog}}</div>
 {{else}}
 <div class="reg-empty">Nema izvješća{{if or .Dan .Sifra .Sektor .Vrsta}} za taj izbor{{end}}.{{if .Dionice}} Novo se piše gumbom „Novo izvješće“.{{end}}</div>
 {{end}}

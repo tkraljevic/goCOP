@@ -125,7 +125,7 @@ func TestPosebniIzvorPregledPaUpis(t *testing.T) {
 // Godišnjak piše na više letava; smije se samo ako je svaka od njih tvoja.
 func TestPosebniIzvorTraziPravoNaSveLetve(t *testing.T) {
 	h := &UvozHandler{}
-	h.SetOvlastiLetve(func(p *models.UserPermissions, letva string) bool { return letva == "bezdan" })
+	h.SetOvlastiLetve(func(p *models.UserPermissions, letva string) (bool, error) { return letva == "bezdan", nil })
 	podrucje := &models.UserPermissions{AllowedSections: map[string]bool{"x": true}}
 	f := izvoriFormat(t, "godisnjak")
 	if letve, err := h.smijeSveLetve(podrucje, f, izvoriZadatak("42010=bezdan")); err != nil || len(letve) != 1 || letve[0] != "bezdan" {

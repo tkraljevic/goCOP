@@ -62,3 +62,16 @@ func UvjetVodostajaZaStadij(t string) string {
 		"%[1]slevel_cm > %[5]d AND %[1]slevel_cm < %[6]d))",
 		p, UvjetRucnogZaRacun(t), BiljeskaIznad, popisSQL(PouzdaneKvalitete), NajniziMoguciVodostaj, NajvisiMoguciVodostaj)
 }
+
+// NajnovijePrvo je redoslijed SQL-a nad tablicom readings: od najnovijeg
+// očitanja, a u istom trenutku ručno koje diže stadij ispred svih ostalih.
+// Tako popisi, akt i alati uzimaju isto očitanje kao izvješće i dnevnik.
+// Vrijeme upisa tu ne odlučuje: operater upiše očitanje na jednom računalu,
+// a drugo isti sat preuzme s izvora i upiše ga poslije. Među ostalima je
+// prvo zadnje upisano, pa se led ili nepouzdano očitanje upisano uz uređaj
+// i dalje vidi. Prvi stupac je samo measured_at, pa baza čita kazalo letve
+// i slaže samo očitanja istog trenutka.
+func NajnovijePrvo() string {
+	return "measured_at DESC, CASE WHEN source = '" + ReadingSourceManual + "' AND level_cm IS NOT NULL AND " +
+		UvjetVodostajaZaStadij("") + " THEN 0 ELSE 1 END, created_at DESC"
+}

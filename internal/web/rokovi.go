@@ -43,6 +43,7 @@ const (
 type pravilo struct {
 	dugo      bool  // rok čitanja i pisanja rokDugogPosla
 	tijelo    int64 // najveće tijelo; 0 = najveceTijelo
+	datoteka  int64 // najveća datoteka za provjeru u pregledniku; 0 = tijelo (ili najveceTijelo)
 	tok       bool  // bez rokova (tok događaja); tijelo zadano
 	netaknuto bool  // ni rokova ni ograde tijela (tunel razmjene: veza se preuzima)
 }
@@ -64,38 +65,38 @@ var pravilaRuta = map[string]pravilo{
 	"GET " + razmjena.PutSignala: {netaknuto: true},
 
 	// primanje datoteka
-	"POST /administracija/baza/uvoz":              {dugo: true, tijelo: 2<<30 + 1<<20}, // .cop do 2 GiB (peers.najveciCop) ili cijela baza
-	"POST /administracija/baza/uvoz/ugradi":       {dugo: true},                        // ugradnja paketa nakon pregleda
-	"POST /stations/{id}/paket/pregled":           {dugo: true, tijelo: najveciPaket + 1<<20},
-	"POST /administracija/uvoz-niza/pregled":      {dugo: true, tijelo: najveciUvoz + 1<<20},
-	"POST /administracija/uvoz-izvora/pregled":    {dugo: true, tijelo: najveciUvozIzvora + 1<<20},
-	"POST /administracija/uvoz-krivulja/pregled":  {dugo: true, tijelo: 8<<20 + 1<<20},
-	"POST /administracija/uvoz-profila/pregled":   {dugo: true, tijelo: 32 << 20},
-	"POST /akti/{id}/sken":                        {dugo: true, tijelo: 32<<20 + 1<<20},
-	"POST /akti/{id}/zamjena-skena":               {dugo: true, tijelo: 32<<20 + 1<<20},
-	"POST /posta/novo":                            {dugo: true, tijelo: 40 << 20},
-	"GET /posta/privitak":                         {dugo: true},                                               // do 50 MB, prvo s poslužitelja pošte pa korisniku
-	"POST /prijave":                               {dugo: true, tijelo: models.NajviseSlika*(20<<20) + 1<<20}, // šest fotografija do 20 MB i polja obrasca
-	"POST /readings/station/{id}/uvoz":            {dugo: true, tijelo: 32<<20 + 1<<20},
-	"POST /readings/station/{id}/ocitanja/uvoz":   {dugo: true, tijelo: 32<<20 + 1<<20},
-	"POST /readings/structure/{id}/ocitanja/uvoz": {dugo: true, tijelo: 32<<20 + 1<<20},
-	"POST /readings/station/{id}/zalijepi":        {dugo: true, tijelo: 16<<20 + 1<<20},
-	"POST /propisi/ucitaj":                        {dugo: true, tijelo: najveciTekstPropisa + 1<<20}, // zalijepljen tekst ili .txt do 16 MiB
-	"POST /propisi/{propis}/dodaj-izmjenu":        {dugo: true, tijelo: najveciTekstPropisa + 1<<20},
-	"POST /territories/uvoz":                      {dugo: true, tijelo: 4<<20 + 1<<20},
-	"POST /organizacija/uvoz":                     {dugo: true, tijelo: 4<<20 + 1<<20},
-	"POST /firme/uvoz":                            {dugo: true, tijelo: 4<<20 + 1<<20},
-	"POST /odrzavanje/uvoz":                       {dugo: true, tijelo: 32 << 20},
-	"POST /administracija/nazivi":                 {tijelo: 3 << 20},                                        // grb do models.LogoMaxBytes
-	"POST /administracija/zig":                    {tijelo: 3 << 20},                                        // žig do models.ZigMaxBytes
-	"POST /organizacija/sektori/{id}/zig":         {tijelo: 3 << 20},                                        // žig do models.ZigMaxBytes
-	"POST /administracija/karte/ikona":            {tijelo: 64 << 10},                                       // SVG ikona do models.NajvecaIkonaSVG
-	"POST /administracija/karte/vektorska":        {dugo: true, tijelo: 2<<30 + 2<<20},                      // karta do vektorskakarta.NajvecaKarta, paket uz 1 MiB
-	"GET /administracija/karte/vektorska.cop":     {dugo: true},                                             // paket karte, stotine MB
-	"GET /karta/vektor/{ime}":                     {dugo: true},                                             // karta po dijelovima (Range)
-	"POST /profile/potpis-slika":                  {tijelo: 2 << 20},                                        // potpis do 1 MiB
-	"POST /prijava-greske":                        {dugo: true, tijelo: models.NajvecaSlikaPrijave + 1<<20}, // slika zaslona i polja obrasca, i na sporoj vezi s terena
-	"POST /profile/potpis":                        {tijelo: 10 << 20},                                       // HTML potpisa e-pošte može nositi slike
+	"POST /administracija/baza/uvoz":              {dugo: true, datoteka: 2 << 30, tijelo: 2<<30 + 1<<20}, // .cop do 2 GiB (peers.najveciCop) ili cijela baza
+	"POST /administracija/baza/uvoz/ugradi":       {dugo: true},                                           // ugradnja paketa nakon pregleda
+	"POST /stations/{id}/paket/pregled":           {dugo: true, datoteka: najveciPaket, tijelo: najveciPaket + 1<<20},
+	"POST /administracija/uvoz-niza/pregled":      {dugo: true, datoteka: najveciUvoz, tijelo: najveciUvoz + 1<<20},
+	"POST /administracija/uvoz-izvora/pregled":    {dugo: true, datoteka: najveciUvozIzvora, tijelo: najveciUvozIzvora + 1<<20},
+	"POST /administracija/uvoz-krivulja/pregled":  {dugo: true, datoteka: 8 << 20, tijelo: 8<<20 + 1<<20},
+	"POST /administracija/uvoz-profila/pregled":   {dugo: true, datoteka: 32 << 20, tijelo: 32 << 20},
+	"POST /akti/{id}/sken":                        {dugo: true, datoteka: 32 << 20, tijelo: 32<<20 + 1<<20},
+	"POST /akti/{id}/zamjena-skena":               {dugo: true, datoteka: 32 << 20, tijelo: 32<<20 + 1<<20},
+	"POST /posta/novo":                            {dugo: true, datoteka: 40 << 20, tijelo: 40 << 20},
+	"GET /posta/privitak":                         {dugo: true},                                                                                           // do 50 MB, prvo s poslužitelja pošte pa korisniku
+	"POST /prijave":                               {dugo: true, datoteka: models.NajviseSlika * (20 << 20), tijelo: models.NajviseSlika*(20<<20) + 1<<20}, // šest fotografija do 20 MB i polja obrasca
+	"POST /readings/station/{id}/uvoz":            {dugo: true, datoteka: 32 << 20, tijelo: 32<<20 + 1<<20},
+	"POST /readings/station/{id}/ocitanja/uvoz":   {dugo: true, datoteka: 32 << 20, tijelo: 32<<20 + 1<<20},
+	"POST /readings/structure/{id}/ocitanja/uvoz": {dugo: true, datoteka: 32 << 20, tijelo: 32<<20 + 1<<20},
+	"POST /readings/station/{id}/zalijepi":        {dugo: true, datoteka: 16 << 20, tijelo: 16<<20 + 1<<20},
+	"POST /propisi/ucitaj":                        {dugo: true, datoteka: najveciTekstPropisa, tijelo: najveciTekstPropisa + 1<<20}, // zalijepljen tekst ili .txt do 16 MiB
+	"POST /propisi/{propis}/dodaj-izmjenu":        {dugo: true, datoteka: najveciTekstPropisa, tijelo: najveciTekstPropisa + 1<<20},
+	"POST /territories/uvoz":                      {dugo: true, datoteka: 4 << 20, tijelo: 4<<20 + 1<<20},
+	"POST /organizacija/uvoz":                     {dugo: true, datoteka: 4 << 20, tijelo: 4<<20 + 1<<20},
+	"POST /firme/uvoz":                            {dugo: true, datoteka: 4 << 20, tijelo: 4<<20 + 1<<20},
+	"POST /odrzavanje/uvoz":                       {dugo: true, datoteka: 32 << 20, tijelo: 32 << 20},
+	"POST /administracija/nazivi":                 {datoteka: models.LogoMaxBytes, tijelo: 3 << 20},                                               // grb do models.LogoMaxBytes
+	"POST /administracija/zig":                    {datoteka: models.ZigMaxBytes, tijelo: 3 << 20},                                                // žig do models.ZigMaxBytes
+	"POST /organizacija/sektori/{id}/zig":         {datoteka: models.ZigMaxBytes, tijelo: 3 << 20},                                                // žig do models.ZigMaxBytes
+	"POST /administracija/karte/ikona":            {datoteka: models.NajvecaIkonaSVG, tijelo: 64 << 10},                                           // SVG ikona do models.NajvecaIkonaSVG
+	"POST /administracija/karte/vektorska":        {dugo: true, datoteka: 2 << 30, tijelo: 2<<30 + 2<<20},                                         // karta do vektorskakarta.NajvecaKarta, paket uz 1 MiB
+	"GET /administracija/karte/vektorska.cop":     {dugo: true},                                                                                   // paket karte, stotine MB
+	"GET /karta/vektor/{ime}":                     {dugo: true},                                                                                   // karta po dijelovima (Range)
+	"POST /profile/potpis-slika":                  {datoteka: 1 << 20, tijelo: 2 << 20},                                                           // potpis do 1 MiB
+	"POST /prijava-greske":                        {dugo: true, datoteka: models.NajvecaSlikaPrijave, tijelo: models.NajvecaSlikaPrijave + 1<<20}, // slika zaslona i polja obrasca, i na sporoj vezi s terena
+	"POST /profile/potpis":                        {tijelo: 10 << 20},                                                                             // HTML potpisa e-pošte može nositi slike
 
 	// geometrija u JSON-u
 	"POST /api/watercourses/create":       {tijelo: tijeloGeometrije},
@@ -147,7 +148,6 @@ var pravilaRuta = map[string]pravilo{
 	"POST /api/peers/pair/dial":        {dugo: true},
 	"POST /api/peers/pair/confirm":     {dugo: true},
 	"POST /api/sync/all":               {dugo: true},
-	"POST /pretplate/dodaj":            {dugo: true}, // uz „razmijeni odmah” povuče sve iz novih kanala
 	"POST /api/peers/{node}/sync":      {dugo: true},
 	"POST /api/peers/{node}/bootstrap": {dugo: true},
 
@@ -240,7 +240,7 @@ func (s *Server) rokoviZahtjeva(w http.ResponseWriter, r *http.Request, p pravil
 		najvise = najveceTijelo
 	}
 	if r.ContentLength > najvise {
-		odbijPreveliko(w, najvise)
+		s.odbijPreveliko(w, r, najvise)
 		return
 	}
 	if r.Body != nil && r.Body != http.NoBody {
@@ -269,10 +269,20 @@ func (s *Server) rokoviZahtjeva(w http.ResponseWriter, r *http.Request, p pravil
 	next.ServeHTTP(w, r)
 }
 
-// odbijPreveliko odgovara 413 kad tijelo prelazi granicu rute
-func odbijPreveliko(w http.ResponseWriter, najvise int64) {
+// odbijPreveliko odgovara 413 kad tijelo prelazi granicu rute, bez čitanja
+// tijela do kraja. Zahtjevu iz obrasca u pregledniku vraća stranicu programa
+// s izbornikom, porukom i sigurnom poveznicom natrag; skripti, alatu i
+// razmjeni vraća običan tekst kao dosad.
+func (s *Server) odbijPreveliko(w http.ResponseWriter, r *http.Request, najvise int64) {
 	w.Header().Set("Connection", "close")
-	http.Error(w, fmt.Sprintf("Zahtjev je prevelik: najviše %s.", opisVelicine(najvise)), http.StatusRequestEntityTooLarge)
+	poruka := fmt.Sprintf("Zahtjev je prevelik: najviše %s.", opisVelicine(najvise))
+	if !obrazacUPregledniku(r) {
+		http.Error(w, poruka, http.StatusRequestEntityTooLarge)
+		return
+	}
+	r = s.kontekstIzKolacica(r)
+	posaljiGreskuZahtjeva(w, r, s.predlozakGreske(), http.StatusRequestEntityTooLarge,
+		"Datoteka ili obrazac je prevelik", poruka, "Odaberi manju datoteku ili smanji unos pa pokušaj ponovno.", "")
 }
 
 // procitajDatoteku čita poslanu datoteku do najvise bajtova. Veća se ne

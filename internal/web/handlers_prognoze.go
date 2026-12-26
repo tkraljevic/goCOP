@@ -173,7 +173,10 @@ type LetvaPrognoze struct {
 	// se njezin stupanj ne čita kao obrana u tom sektoru (Odluke 5. 11. 2026.)
 	TudjiSektor string
 	Pragovi     []PragKartice
-	Prelazak    *Prelazak // prvi termin u kojem prognoza prelazi prag
+	// KrajnostiNeCitaju je rečenica umjesto MAX i MIN kad se ne daju
+	// pročitati (krajnostiZaKarticu)
+	KrajnostiNeCitaju string
+	Prelazak          *Prelazak // prvi termin u kojem prognoza prelazi prag
 	// Najniži i najviši zabilježeni vodostaj kao brojevi, za sažetak izvoza
 	KrajMin, KrajMax *Krajnost
 	// ZadnjeMjerenje stoji umjesto „sada” letvi iz zapisa modela koja u satu
@@ -738,7 +741,7 @@ func (h *PrognozeHandler) SpremiPostavke(w http.ResponseWriter, r *http.Request)
 		o.PrognozaBezSusjeda = r.FormValue("prognoza_susjedi") != "1" // „samo satni lanac” šalje prazno
 	})
 	if err != nil {
-		redirectWith(w, r, "/prognoze/postavke#prikaz", "error", err.Error())
+		redirectWith(w, r, "/prognoze/postavke#prikaz", "error", "Način prikaza prognoze nije spremljen: "+err.Error()+".")
 		return
 	}
 	redirectWith(w, r, "/prognoze/postavke#prikaz", "success", "Način prikaza prognoze je spremljen.")
@@ -1010,7 +1013,7 @@ func (h *PrognozeHandler) opisiLetve(popis map[string]models.Station, letve []Pr
 				// kao MIN i MAX pokazala bi samo ono što je ona zapamtila.
 				if !strings.HasPrefix(l.Letva, "he-") && !cekaju[l.Letva] {
 					k := krajnosti[l.Letva]
-					mn, mx = uzEvidenciju(context.Background(), h.readings, st, k[0], k[1])
+					mn, mx, red.KrajnostiNeCitaju = krajnostiZaKarticu(context.Background(), h.readings, st, k[0], k[1])
 				}
 				red.Pragovi = pragoviKartice(st, mn, mx)
 				// Za sažetak samo kad je arhiva već pročitana: sama evidencija
@@ -1030,7 +1033,7 @@ func (h *PrognozeHandler) opisiLetve(popis map[string]models.Station, letve []Pr
 				v.Slabija = !cm.BoljaOdPostojanosti
 			}
 			if imaQ {
-				v.Q, v.QRaspon = brojHRf(q.Vrijednost, 0), granice(q)
+				v.Q, v.QRaspon = brojProtoka(q.Vrijednost), rasponProtoka(q.Vrijednost, q.Dolje, q.Gore)
 				v.QV = ptr(q.Vrijednost, true)
 				if !imaCm {
 					v.Slabija = !q.BoljaOdPostojanosti
@@ -1089,6 +1092,9 @@ func uVelicini(sada map[string]float64, velicina string) string {
 	v, ima := sada[velicina]
 	if !ima {
 		return ""
+	}
+	if velicina == "protok" {
+		return brojProtoka(v)
 	}
 	return brojHRf(v, 0)
 }
@@ -1884,9 +1890,9 @@ func celijeDana(letva string, odDana int, l PregledLetve, ciljevi []int64, dnevn
 		c.IzSatne, c.BezDnevne = zamjenaDnevne(bez, imaSatni, k+1, odDana)
 		c.doseg = l.Doseg
 		if imaQ {
-			c.Q = brojHRf(q.Vrijednost, 0)
+			c.Q = brojProtoka(q.Vrijednost)
 			c.QV = ptr(q.Vrijednost, true)
-			c.QRaspon = rasponUz(q.Vrijednost, q.Dolje, q.Gore)
+			c.QRaspon = rasponProtoka(q.Vrijednost, q.Dolje, q.Gore)
 		}
 		if ima {
 			c.Cm = brojHRf(v, 0)

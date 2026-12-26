@@ -120,6 +120,10 @@
   {{if .UnosUArhivu}}<a href="/administracija/uvoz-niza?letva={{.Station.Code}}" class="btn btn-secondary"
      title="Niz, krivulje ili snimke korita ove letve iz datoteke, u arhivu ovog računala">{{icon "upload"}} Unos u arhivu</a>{{end}}
   {{if .CanEdit}}{{if .Permissions.IsGlobalAdmin}}
+  {{if .BrojOcitanjaNepoznat}}
+  <button type="button" class="btn btn-danger" disabled>{{icon "trash"}} Obriši</button>
+  <span class="reg-card-sub">Očitanja letve trenutačno se ne daju prebrojiti. Pokušaj ponovno.</span>
+  {{else}}
   <form method="POST" action="/api/stations/delete" class="m-0"
         data-brisanje-letve
         data-naziv="{{.Station.Name}}"
@@ -128,6 +132,7 @@
     <input type="hidden" name="station_id" value="{{.Station.ID}}">
     <button type="submit" class="btn btn-danger">{{icon "trash"}} Obriši</button>
   </form>
+  {{end}}
   {{end}}{{end}}
 </div>
 

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -282,16 +283,7 @@ func istiPotpis(a, b models.VodocuvarskiList) bool {
 
 // imaUpise javlja jesu li svi upisi drugi i među upisima
 func imaUpise(upisi, drugi []models.UpisRukovoditelja) bool {
-	ima := map[string]bool{}
-	for _, u := range upisi {
-		ima[kljucUpisa(u)] = true
-	}
-	for _, u := range drugi {
-		if !ima[kljucUpisa(u)] {
-			return false
-		}
-	}
-	return true
+	return len(bezPoznatihUpisa(drugi, upisi)) == 0
 }
 
 // imaPrijave javlja jesu li sve prijave drugi i među prijavama
@@ -372,28 +364,53 @@ func spojiPrijave(prijave, drugi []models.PrijavaNaListu) []models.PrijavaNaList
 }
 
 // spojiUpise dodaje upisima lista upise iz drugih verzija kojih na njemu
-// nema; isti upis je ista osoba, isto vrijeme i isti tekst. Kad je nešto
-// dodano, upisi se slažu po vremenu upisa.
+// nema. Kad je nešto dodano, upisi se slažu po vremenu upisa.
 func spojiUpise(upisi, drugi []models.UpisRukovoditelja) []models.UpisRukovoditelja {
-	ima := map[string]bool{}
-	for _, u := range upisi {
-		ima[kljucUpisa(u)] = true
-	}
-	out := append([]models.UpisRukovoditelja(nil), upisi...)
-	for _, u := range drugi {
-		if k := kljucUpisa(u); !ima[k] {
-			ima[k] = true
-			out = append(out, u)
-		}
-	}
-	if len(out) == len(upisi) {
+	novi := bezPoznatihUpisa(drugi, upisi)
+	if len(novi) == 0 {
 		return upisi
 	}
+	out := append(append([]models.UpisRukovoditelja(nil), upisi...), novi...)
 	sort.SliceStable(out, func(a, b int) bool { return out[a].Kad.Before(out[b].Kad) })
 	return out
 }
 
-// kljucUpisa prepoznaje isti upis u dvije verzije lista
-func kljucUpisa(u models.UpisRukovoditelja) string {
-	return u.UserID + "|" + u.Kad.UTC().Format(time.RFC3339Nano) + "|" + u.Tekst
+// bezPoznatihUpisa su upisi popisa kojih nema među poznatima, svaki jednom
+func bezPoznatihUpisa(popis, poznati []models.UpisRukovoditelja) []models.UpisRukovoditelja {
+	ima := skupUpisa{}
+	for _, u := range poznati {
+		ima.dodaj(u)
+	}
+	var out []models.UpisRukovoditelja
+	for _, u := range popis {
+		if !ima.sadrzi(u) {
+			out = append(out, u)
+		}
+		ima.dodaj(u)
+	}
+	return out
+}
+
+// skupUpisa pamti upise u list po kljuceviUpisa
+type skupUpisa map[string]bool
+
+func (s skupUpisa) dodaj(u models.UpisRukovoditelja) {
+	for _, k := range kljuceviUpisa(u) {
+		s[k] = true
+	}
+}
+
+func (s skupUpisa) sadrzi(u models.UpisRukovoditelja) bool {
+	return slices.ContainsFunc(kljuceviUpisa(u), func(k string) bool { return s[k] })
+}
+
+// kljuceviUpisa prepoznaju isti upis u dvije verzije lista: ista osoba,
+// vrijeme i tekst, ili ista oznaka obrasca. Vrijedi i jedno i drugo, jer
+// oznaka nestane kad list spremi starija verzija programa.
+func kljuceviUpisa(u models.UpisRukovoditelja) []string {
+	kljucevi := []string{u.UserID + "|" + u.Kad.UTC().Format(time.RFC3339Nano) + "|" + u.Tekst}
+	if u.Oznaka != "" {
+		kljucevi = append(kljucevi, u.Oznaka)
+	}
+	return kljucevi
 }

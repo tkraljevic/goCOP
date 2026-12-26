@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -309,6 +310,20 @@ func TestKartaImaZajednickeKontrole(t *testing.T) {
 	}
 	if strings.Contains(js, "scrollWheelZoom: false") {
 		t.Error("Karta ne smije isključiti zumiranje kotačićem")
+	}
+}
+
+// Gdje preglednik nema pravi puni zaslon (iPhone), app.js okviru karte doda
+// razred karta-puni-zaslon. Bez pravila u stilu gumb samo promijeni ikonu.
+func TestPuniZaslonKarteBezPodrskePreglednika(t *testing.T) {
+	b, err := fs.ReadFile(webassets.Files, "static/css/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, okvir := range []string{".karta-stranica", ".karta-teritorij-sekcija", ".karta-platno"} {
+		if !regexp.MustCompile(`\n` + regexp.QuoteMeta(okvir) + `\.karta-puni-zaslon \{[^}]*position: fixed`).Match(b) {
+			t.Errorf("%s nema pravilo za puni zaslon", okvir)
+		}
 	}
 }
 

@@ -107,6 +107,12 @@ func TestListSpajanjeVisinaIspis(t *testing.T) {
 	l.Spoji(0, 0, 3, 0)
 	l.Spoji(1, 1, 2, 2)
 	l.Visina(0, 28)
+	if v, ima := l.VisinaRetka(0); !ima || v != 28 {
+		t.Errorf("visina naslova %v, %v", v, ima)
+	}
+	if v, ima := l.VisinaRetka(1); ima || v != 0 {
+		t.Errorf("redak bez zadane visine: %v, %v", v, ima)
+	}
 	x := l.xml(false)
 	for _, s := range []string{
 		`<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>`,

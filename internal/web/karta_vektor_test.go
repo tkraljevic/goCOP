@@ -106,8 +106,8 @@ func TestKartaBezInterneta(t *testing.T) {
 	if k == nil || k.Naziv != "Baranja" || !kartaOvdje(k) || !imaVektorskuKartu() {
 		t.Fatalf("zadana karta: %+v", k)
 	}
-	if s := akti.KartaBezInterneta(context.Background()); s == nil || s.Otisak != k.Otisak || s.Dio != vektorskakarta.VelicinaDijelaKarte || len(s.Dijelovi) != 1 {
-		t.Fatalf("spremljen opis karte: %+v", s)
+	if s, err := akti.KartaBezInterneta(context.Background()); err != nil || s == nil || s.Otisak != k.Otisak || s.Dio != vektorskakarta.VelicinaDijelaKarte || len(s.Dijelovi) != 1 {
+		t.Fatalf("spremljen opis karte: %+v, %v", s, err)
 	}
 	zapisKarte := func() string {
 		v, _ := repository.NewAktiRepository(baza, rec).GetPostavka(context.Background(), repository.PostavkaKarta) // bez zapisa je prazno
@@ -176,8 +176,8 @@ func TestKartaBezInterneta(t *testing.T) {
 		if loc := mustUnescape(w.Header().Get("Location")); !strings.Contains(loc, "success=") {
 			t.Errorf("%s: %s", radnja, loc)
 		}
-		if models.PostavkeKartePrograma().Vektorska == nil || akti.KartaBezInterneta(context.Background()) == nil {
-			t.Errorf("%s: maknuta je karta", radnja)
+		if k, err := akti.KartaBezInterneta(context.Background()); err != nil || models.PostavkeKartePrograma().Vektorska == nil || k == nil {
+			t.Errorf("%s: maknuta je karta (%v)", radnja, err)
 		}
 		if v := zapisKarte(); strings.Contains(v, "vektorska") {
 			t.Errorf("%s: postavke karata nose kartu: %s", radnja, v)
@@ -204,8 +204,8 @@ func TestKartaBezInterneta(t *testing.T) {
 
 	w = httptest.NewRecorder()
 	h.HandleMakniKartu(w, kao(httptest.NewRequest(http.MethodPost, "/administracija/karte/vektorska/makni", nil)))
-	if models.PostavkeKartePrograma().Vektorska != nil || akti.KartaBezInterneta(context.Background()) != nil {
-		t.Error("karta nije maknuta")
+	if k, err := akti.KartaBezInterneta(context.Background()); err != nil || models.PostavkeKartePrograma().Vektorska != nil || k != nil {
+		t.Errorf("karta nije maknuta (%v)", err)
 	}
 	if _, err := os.Stat(vektorskakarta.PutKarte(mapaKarataCvora(), k.Otisak)); !os.IsNotExist(err) {
 		t.Errorf("datoteka karte ostala: %v", err)

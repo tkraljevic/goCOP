@@ -206,7 +206,7 @@ func TestNaslovnaUsluga(t *testing.T) {
 	if w := o.zovi("/naslovna/kartica/nalozi", ovl).Body.String(); !strings.Contains(w, "Dnevnik radova trenutačno nije dostupan.") {
 		t.Errorf("s greškom: %s", w)
 	}
-	if l, u := (&DashboardHandler{}).sadrzajDnevnika(context.Background(), "dn"); l != nil || u != nil {
+	if l, u, n := (&DashboardHandler{}).sadrzajDnevnika(context.Background(), "dn"); l != nil || u != nil || n.poruka() != "" {
 		t.Error("sadržaj bez izvora")
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"gocop/internal/models"
 	"gocop/internal/pomocnik"
 	"gocop/internal/web"
 	webdatoteke "gocop/web"
@@ -37,6 +38,8 @@ type izvoriPomocnika struct {
 	letve     pomocnik.Letve
 	ocitanja  pomocnik.Ocitanja
 	kvarovi   pomocnik.Kvarovi
+	stadij    pomocnik.StadijKvara
+	uzKvar    func(ctx context.Context, letve []models.GaugeSummary) []models.GaugeSummary
 	odbacene  pomocnik.Odbacene
 	krajnosti pomocnik.Krajnosti
 	prognoze  pomocnik.Prognoze
@@ -56,7 +59,7 @@ type izvoriPomocnika struct {
 var alatiPomocnika = func(iz izvoriPomocnika, znanje *pomocnik.Znanje) []pomocnik.Alat {
 	return slices.Concat(pomocnik.OsnovniAlati(pomocnik.Izvori{Ustroj: iz.ustroj, Moduli: iz.moduli, Znanje: znanje}),
 		pomocnik.AlatiOcitanja(pomocnik.IzvoriOcitanja{Letve: iz.letve, Ocitanja: iz.ocitanja, Kvarovi: iz.kvarovi,
-			Odbacene: iz.odbacene, Krajnosti: iz.krajnosti, Ustroj: iz.ustroj, Moduli: iz.moduli}),
+			Stadij: iz.stadij, UzKvar: iz.uzKvar, Odbacene: iz.odbacene, Krajnosti: iz.krajnosti, Ustroj: iz.ustroj, Moduli: iz.moduli}),
 		pomocnik.AlatiPrognoze(pomocnik.IzvoriPrognoze{Letve: iz.letve, Prognoze: iz.prognoze, Obrana: &iz.registri,
 			Skupine: skupineIz(iz.prognoze)}),
 		pomocnik.AlatiRegistara(iz.registri),

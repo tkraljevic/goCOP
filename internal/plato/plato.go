@@ -199,6 +199,10 @@ type Kvar struct {
 	// (models.CekanjeRucnog, Odluke (19. 12. 2026.)); prazno kad ne čekaju.
 	// Kvar ne nalazi prepoznavanje, nego ga dodaje prognoza.
 	CekaRucno models.StanjeCekanja
+	// RucnaOd je prvo ručno očitanje u nizu koji se s uređajem ne slaže
+	// (models.CekanjeRucnog.PrvoRucno), najkasnije Od; nula kad se ne čeka
+	// zbog takve razlike. Kvar ne produljuje.
+	RucnaOd time.Time
 }
 
 // Pocetak je kada je kvar stvarno počeo: Izvorni kad je kvar obrezan iza
@@ -341,8 +345,11 @@ func zaglavljen(t []Tocka, i, j int, s Svojstva, susjedi map[string][]Tocka) Kva
 // oni: vrijednost je niska (ispod Raspon.Nisko), a nijedan se susjed za
 // kvara nije digao iznad razine s početka; spuštao se smije (Siga 19 cm u
 // rujnu i listopadu 2026.: Batina je pala još 40 cm, a nijednom se nije
-// vratila na razinu s kojom je kvar počeo). Bez susjeda moguće je dno samo
-// najniža vrijednost u arhivi. Vrijednost daleko izvan raspona nije dno.
+// vratila na razinu s kojom je kvar počeo). Voda na dno dođe polako, pa
+// vrijednost u koju se ušlo skokom uz takve susjede nije dno: na vrhu vala
+// svi susjedi samo padaju, a uređaj je pao za metre u jednom satu. Bez
+// susjeda moguće je dno samo najniža vrijednost u arhivi. Vrijednost daleko
+// izvan raspona nije dno.
 func naDnu(k Kvar, s Svojstva, nizovi map[string][]Tocka) (dno, poSusjedu bool) {
 	if s.Raspon == nil || k.Izvan {
 		return false, false
@@ -356,7 +363,8 @@ func naDnu(k Kvar, s Svojstva, nizovi map[string][]Tocka) (dno, poSusjedu bool) 
 		gledano = gledano || ima
 	}
 	if gledano {
-		return k.Cm <= s.Raspon.Nisko, k.Cm <= s.Raspon.Nisko
+		dno = k.Cm <= s.Raspon.Nisko && !k.Skokom
+		return dno, dno
 	}
 	return k.Cm <= s.Raspon.Najniza+Pojas, false
 }

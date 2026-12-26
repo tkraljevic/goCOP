@@ -121,3 +121,30 @@ func TestGumbOstajeZauzetDokSeSaljuFotografije(t *testing.T) {
 		t.Error(s)
 	}
 }
+
+// Svi obrasci i gumbi koji šalju e-poštu označeni su s data-slanje-poste, pa
+// im odziv.js poslije 45 s ne oslobađa gumb dok slanje još možda traje.
+func TestOdzivSlanjaPosteUObrascima(t *testing.T) {
+	for datoteka, trazi := range map[string]string{
+		"templates/akt.html":                           `action="/akti/{{$a.ID}}/posalji" id="akt-slanje-obrazac" data-zadrzi-upisano data-slanje-poste="`,
+		"templates/posta_novo.html":                    `action="/posta/novo" enctype="multipart/form-data" class="posta-novo" data-slanje-poste="`,
+		"templates/administracija_posta.html":          `formaction="/administracija/posta/proba" data-slanje-poste="`,
+		"templates/administracija_prijava_izvana.html": `action="/administracija/posta/pin/proba" class="mt-3" data-slanje-poste="`,
+	} {
+		b, err := fs.ReadFile(web.Files, datoteka)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), trazi) {
+			t.Errorf("%s: slanje pošte nije označeno (%s)", datoteka, trazi)
+		}
+	}
+	// Na administracija_posta.html oznaka je samo na gumbu za probno pismo, ne na spremanju postavki
+	b, err := fs.ReadFile(web.Files, "templates/administracija_posta.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), `action="/administracija/posta" id="posta-obrazac" class="adm-obrazac pos-obrazac" data-slanje-poste`) {
+		t.Error("administracija_posta.html: cijeli obrazac postavki ne smije imati data-slanje-poste")
+	}
+}

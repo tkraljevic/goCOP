@@ -156,7 +156,7 @@ func zadnjaPrava(ctx context.Context, tx *sql.Tx, entitet, id string) (ledger.Ve
 	if err == nil && entitet == EntityDuties {
 		v, err = uzIstekPopravkom(ctx, tx, v, v.VersionID)
 	}
-	return v, err == nil, bezVerzije(err)
+	return v, err == nil, osimNemaVerzije(err)
 }
 
 // samoNecitljiveTx: knjiga ima živu verziju zapisa kojoj se neko vrijeme u

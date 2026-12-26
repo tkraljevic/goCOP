@@ -1,21 +1,16 @@
 package godisnjak
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
-
-	"gocop/internal/arhiva"
-	"gocop/internal/trajno"
 )
 
 // Zadatak je jedan uvoz: koji godišnjaci, koje postaje i kamo.
@@ -42,6 +37,7 @@ func (z Zadatak) kontekst() context.Context {
 type Ishod struct {
 	Letve    []string
 	Zapisano []string
+	Nizovi   []Niz // što upis mijenja u onome što arhiva već ima, po letvi
 }
 
 // Dan2 je dan s godinom, jer niz ide kroz više godišnjaka.
@@ -58,7 +54,7 @@ func (a Dan2) Prije(b Dan2) bool {
 	return a.Dan < b.Dan
 }
 
-// Uvezi čita godišnjake i zapiše dnevni niz vodostaja svake tražene postaje.
+// Uvezi čita godišnjake i dopuni dnevni niz vodostaja svake tražene postaje.
 func Uvezi(z Zadatak) (Ishod, error) {
 	ctx := z.kontekst()
 	pisi := func(format string, a ...any) {
@@ -116,43 +112,8 @@ func Uvezi(z Zadatak) (Ishod, error) {
 		pisi("  upozorenje: %s\n", r)
 	}
 
-	letve := make([]string, 0, len(nizovi))
-	for l := range nizovi {
-		letve = append(letve, l)
-	}
-	sort.Strings(letve)
-	for _, letva := range letve {
-		dani := nizovi[letva]
-		if len(dani) == 0 {
-			continue
-		}
-		popis := poredaniDani(dani)
-		od, do := popis[0].Godina, popis[len(popis)-1].Godina
-		ime := fmt.Sprintf("%s_hidmet_vodostaj_srednjak_%d-%d.csv", letva, od, do)
-		mapa, err := z.mapaLetve(letva)
-		if err != nil {
-			return ishod, err
-		}
-		put := filepath.Join(mapa, ime)
-		pisi("\n%-10s %6d dana, %d.-%d.\n              → %s\n", letva, len(dani), od, do, ime)
-		ishod.Letve = append(ishod.Letve, letva)
-		if z.Probno {
-			continue
-		}
-		if err := os.MkdirAll(filepath.Dir(put), 0o755); err != nil {
-			return ishod, err
-		}
-		if err := zapisiNiz(put, popis, dani); err != nil {
-			return ishod, err
-		}
-		ishod.Zapisano = append(ishod.Zapisano, put)
-	}
-	if z.Probno {
-		pisi("\nproba — ništa nije zapisano\n")
-		return ishod, nil
-	}
-	pisi("\nzapisano %d nizova\n", len(ishod.Zapisano))
-	return ishod, nil
+	err := z.dopuni(nizovi, &ishod, pisi)
+	return ishod, err
 }
 
 // poredaniDani su dani niza od najstarijeg.
@@ -163,45 +124,6 @@ func poredaniDani(dani map[Dan2]int) []Dan2 {
 	}
 	sort.Slice(popis, func(i, j int) bool { return popis[i].Prije(popis[j]) })
 	return popis
-}
-
-// mapaLetve je mapa letve u stablu: u slivu u kojem letva već stoji, a nova
-// u zadanom slivu.
-func (z Zadatak) mapaLetve(letva string) (string, error) {
-	sliv := z.Sliv
-	if s, ima := z.SlivZa[letva]; ima {
-		sliv = s
-	}
-	return arhiva.MapaLetve(z.Koren, sliv, letva)
-}
-
-// zapisiNiz zapisuje dnevni niz letve u CSV. Ide preko trajno.Zapisi, pa se
-// stara datoteka istog imena ne isprazni prije nego što nova stane.
-func zapisiNiz(put string, popis []Dan2, dani map[Dan2]int) error {
-	var b strings.Builder
-	fmt.Fprintln(&b, "datum;vodostaj_cm")
-	for _, d := range popis {
-		fmt.Fprintf(&b, "%04d-%02d-%02d;%d\n", d.Godina, d.Mjesec, d.Dan, dani[d])
-	}
-	return trajno.Zapisi(put, []byte(b.String()), 0o644)
-}
-
-// upisiNiz piše zaglavlje i dane u otvorenu datoteku i zatvara je. Greška
-// pisanja se gleda: os.File je ne pamti, pa bi pun disk ostavio niz bez
-// dijela dana, a uvoz bi ga javio kao zapisan (bufio.Writer prvu grešku
-// pamti i vraća iz Flush). Nepotpun niz miče se iz stabla, jer bi ga
-// gradnja pročitala kao cijeli.
-func upisiNiz(f *os.File, popis []Dan2, dani map[Dan2]int) error {
-	w := bufio.NewWriter(f)
-	fmt.Fprintln(w, "datum;vodostaj_cm")
-	for _, d := range popis {
-		fmt.Fprintf(w, "%04d-%02d-%02d;%d\n", d.Godina, d.Mjesec, d.Dan, dani[d])
-	}
-	err := errors.Join(w.Flush(), f.Close())
-	if err != nil {
-		return errors.Join(fmt.Errorf("niz %s nije zapisan do kraja: %w", filepath.Base(f.Name()), err), os.Remove(f.Name()))
-	}
-	return nil
 }
 
 func akoGreske(g []string) string {

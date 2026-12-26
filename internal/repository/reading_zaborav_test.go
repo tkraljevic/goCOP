@@ -510,3 +510,39 @@ func TestZaboraviJavnaOstavljaNepregledanIspravak(t *testing.T) {
 		t.Errorf("nakon pregleda: %+v, %v; očekivano obrisano 1", iz, err)
 	}
 }
+
+// Očitanje kojem je čovjek promijenio vodostaj ostaje, i bez bilješke i kad
+// arhiva drži isti broj: bez njega i njegovih verzija stari se vodostaj više
+// ne bi mogao vratiti. Kad se vrati, očitanje je opet samo preuzeto i briše
+// se kao i ostala.
+func TestZaboraviJavnaOstavljaIzmijenjeno(t *testing.T) {
+	ctx := context.Background()
+	repo, _ := bazaSJavnim(t)
+	izmijenjeno := javnoUBazi(satJavni(2, 6), 112, "")
+	if _, err := repo.ImportBatch(ctx, []models.Reading{javnoUBazi(satJavni(1, 6), 120, ""), izmijenjeno}); err != nil {
+		t.Fatal(err)
+	}
+	cm := 130 // kao u arhivi
+	izmijenjeno.LevelCm = &cm
+	if err := repo.Update(ctx, &izmijenjeno); err != nil {
+		t.Fatal(err)
+	}
+	iz, err := repo.ZaboraviJavna(ctx, satJavni(3, 0))
+	if err != nil || iz.Obrisano != 1 || iz.Biljeska != 1 {
+		t.Fatalf("ishod %+v, %v; očekivano obrisano 1, a ostalo 1 koje je promijenio čovjek", iz, err)
+	}
+	stavke, _, err := repo.PlanVracanja(ctx, []LetvaIspravka{{ID: letvaJavna, Sifra: "lipovac"}}, satJavni(2, 6), satJavni(2, 6), false, "")
+	if err != nil || len(stavke) != 1 {
+		t.Fatalf("plan vraćanja: %+v, %v", stavke, err)
+	}
+	if err := repo.Vrati(ctx, stavke, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	rd, err := repo.Get(ctx, izmijenjeno.ID)
+	if err != nil || rd == nil || rd.LevelCm == nil || *rd.LevelCm != 112 {
+		t.Fatalf("poslije vraćanja: %+v, %v; očekivano 112", rd, err)
+	}
+	if iz, err = repo.ZaboraviJavna(ctx, satJavni(3, 0)); err != nil || iz.Biljeska != 0 {
+		t.Errorf("poslije vraćanja: %+v, %v; očekivano da ga trag čovjeka više ne čuva", iz, err)
+	}
+}

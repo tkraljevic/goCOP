@@ -43,7 +43,7 @@
     <input class="form-control" id="f-q" name="q" value="{{.Filtar.Trazi}}" placeholder="naslov, opis, mjesto" enterkeyhint="search">
   </div>
   <button type="submit" class="btn btn-secondary prijave-gumb-trazi">Traži</button>
-  <span class="prijave-broj">{{.Ukupno}} {{uzBroj .Ukupno "prijava" "prijave" "prijava"}}{{if gt .Ukupno (len .Prijave)}}, prikazano {{len .Prijave}}{{end}}</span>
+  {{if not .PrijaveNisuProcitane}}<span class="prijave-broj">{{.Ukupno}} {{uzBroj .Ukupno "prijava" "prijave" "prijava"}}{{if gt .Ukupno (len .Prijave)}}, prikazano {{len .Prijave}}{{end}}</span>{{end}}
 </form>
 
 {{if .Prijave}}
@@ -75,6 +75,8 @@
   {{if .Sljedeca}}<a class="btn btn-link" href="/prijave?{{.Upit}}&amp;stranica={{.Sljedeca}}">Starije {{icon "chevron-right"}}</a>{{else}}<span class="btn btn-link prijave-nema-dalje">Starije {{icon "chevron-right"}}</span>{{end}}
 </nav>
 {{end}}
+{{else if .PrijaveNisuProcitane}}
+<div class="prijave-prazno"><p>Prijave s terena trenutačno se ne daju pročitati. Pokušaj ponovno.</p></div>
 {{else if .JosNemaPrijava}}
 <div class="prijave-prazno"><strong>Još nemaš prijava.</strong><p>Što zatekneš na terenu upiši ovdje, s mjestom na karti i fotografijama. Novu otvaraš gumbom gore.</p></div>
 {{else}}

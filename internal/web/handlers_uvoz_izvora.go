@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -80,7 +81,16 @@ type PregledIzvora struct {
 	Zadatak  izvori.Zadatak
 	Datoteke []string
 	Letve    []string
+	Nizovi   []izvori.NizUvoza // što bi upis promijenio u nizovima koje arhiva već ima
 	Dnevnik  string
+}
+
+// NudiZamjenu kaže bira li se između dopune i zamjene: izvor je nudi, a
+// arhiva barem jedan od nizova već ima.
+func (p PregledIzvora) NudiZamjenu() bool {
+	return p.Format.Zamjena && slices.ContainsFunc(p.Nizovi, func(n izvori.NizUvoza) bool {
+		return n.Zateceno > 0 || n.Greska != ""
+	})
 }
 
 // SetHidroView daje vratima račun za HydroView, za preuzimanje povijesti.
@@ -151,8 +161,9 @@ func (h *UvozHandler) smijeSveLetve(perms *models.UserPermissions, f izvori.Form
 		return nil, err
 	}
 	for _, l := range letve {
-		if !h.smijeZa(perms, l) {
-			return nil, fmt.Errorf("letva %s nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja", l)
+		if err := h.provjeriPravoLetve(perms, l,
+			fmt.Sprintf("letva %s nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja", l)); err != nil {
+			return nil, err
 		}
 	}
 	return letve, nil
@@ -162,8 +173,7 @@ func (h *UvozHandler) smijeSveLetve(perms *models.UserPermissions, f izvori.Form
 // se ne upisuje: datoteke čekaju potvrdu pola sata.
 func (h *UvozHandler) PregledIzvora(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Podatke u arhivu unosi administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Podatke u arhivu unosi administrator") {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, najveciUvozIzvora+(1<<20))
@@ -224,7 +234,7 @@ func (h *UvozHandler) PregledIzvora(w http.ResponseWriter, r *http.Request) {
 	z.Probno = false
 	id := novIdUvoza()
 	uvoziIzvora.spremi(id, cekaIzvor{format: f.Kod, zadatak: z, datoteke: dat, korisnik: korisnik})
-	p := &PregledIzvora{Id: id, Format: f, Zadatak: z, Letve: ishod.Letve, Dnevnik: dnevnik.String()}
+	p := &PregledIzvora{Id: id, Format: f, Zadatak: z, Letve: ishod.Letve, Nizovi: ishod.Nizovi, Dnevnik: dnevnik.String()}
 	for _, x := range dat {
 		p.Datoteke = append(p.Datoteke, x.Ime)
 	}
@@ -235,8 +245,7 @@ func (h *UvozHandler) PregledIzvora(w http.ResponseWriter, r *http.Request) {
 // UpisiIzvor upisuje potvrđeni uvoz i gradi pogođene letve u pozadini.
 func (h *UvozHandler) UpisiIzvor(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Podatke u arhivu unosi administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Podatke u arhivu unosi administrator") {
 		return
 	}
 	korisnik := ""
@@ -258,6 +267,11 @@ func (h *UvozHandler) UpisiIzvor(w http.ResponseWriter, r *http.Request) {
 		d.ErrorMessage = err.Error()
 		h.pisi(w, d)
 		return
+	}
+	if f.Zamjena {
+		// Zamjena vrijedi samo kad je izabrana na pregledu, uz brojke o tome
+		// što nestaje; sve drugo je dopuna.
+		c.zadatak.Zamijeni = r.FormValue("nacin") == "zamijeni"
 	}
 	uvoziIzvora.makni(id)
 	p := h.poslovi.Pokreni("Uvoz: "+f.Naziv, korisnik, "/administracija/uvoz-niza?posao={id}",
@@ -350,8 +364,9 @@ func sazetakHIS(his *izvori.HisDatoteke, letve []string) string {
 // letvu uvozi onaj tko je smije dirati, a u novi sliv samo globalni
 // administrator (smijeSliv). Prazno znači da smije.
 func (h *UvozHandler) zabranaPovijesti(d *UvozPageData, letva, sliv string) string {
-	if !h.smijeZa(d.Permissions, letva) {
-		return "Nemaš pravo uvoziti podatke letve " + letva + " — uvozi ih administrator njezina područja."
+	if err := h.provjeriPravoLetve(d.Permissions, letva,
+		"Nemaš pravo uvoziti podatke letve "+letva+" — uvozi ih administrator njezina područja."); err != nil {
+		return err.Error()
 	}
 	if err := d.smijeSliv(sliv, []string{letva}); err != nil {
 		return velikimSlovom(err.Error()) + "."
@@ -364,8 +379,7 @@ func (h *UvozHandler) zabranaPovijesti(d *UvozPageData, letva, sliv string) stri
 // posao; „Samo provjeri” pokaže što bi se preuzelo bez upisa.
 func (h *UvozHandler) PreuzmiHidroView(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Podatke u arhivu unosi administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Podatke u arhivu unosi administrator") {
 		return
 	}
 	if err := r.ParseForm(); err != nil {

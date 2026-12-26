@@ -75,6 +75,27 @@ func (s StanjeCekanja) Napomena() string {
 type CekanjeRucnog struct {
 	Od     time.Time
 	Stanje StanjeCekanja
+	// NeSlazuSeOd je prvo od uzastopnih ručnih očitanja koja se s uređajem
+	// ne slažu, a završavaju onim od kojega se čeka; nula kad ispred njega
+	// takvih nema. Čekanje ne pomiče: treba samo računu prognoze, koji
+	// između takvih ručnih ne uzima uređaj. Daje ga samo upit za račun
+	// prognoze (ReadingRepository.CekanjeRucnogZaPrognozu).
+	NeSlazuSeOd time.Time
+}
+
+// PrvoRucno je prvo ručno očitanje u nizu koji se s uređajem ne slaže: ono
+// od kojega se čeka, ili NeSlazuSeOd kad takvih ima i ispred njega.
+func (c CekanjeRucnog) PrvoRucno() time.Time {
+	if !c.NeSlazuSeOd.IsZero() {
+		return c.NeSlazuSeOd
+	}
+	return c.Od
+}
+
+// CekaRazliku javlja da čekanje traje zbog razlike ručnog očitanja i
+// uređaja. Čekanje poslije ispada počinje od uređaja, a ne od ručnog.
+func (c CekanjeRucnog) CekaRazliku() bool {
+	return c.Stanje == CekaDrugoRucno || c.Stanje == RazlikaVecaOd150
 }
 
 // Ceka javlja čekaju li vrijednosti uređaja ručno očitanje.
@@ -109,11 +130,16 @@ func (c CekanjeRucnog) Recenica() string {
 		return "Mjerni uređaj javlja se od " + DanSat(c.Od) + " poslije ispada, a ispravak od prije ispada čeka potvrdu ručnim očitanjem." + dok
 	case c.Stanje == CekaDrugoRucno:
 		return "Zadnje ručno očitanje dalo je novu razliku prema mjernom uređaju, a ona čeka potvrdu drugim ručnim očitanjem." +
-			" Dok ne stigne drugo ručno očitanje, prognoza ne uzima vrijednosti uređaja."
+			" Dok ne stigne drugo ručno očitanje, prognoza ne uzima vrijednosti uređaja." + OznakaZavrsava
 	}
 	return fmt.Sprintf("Ručno očitanje i mjerni uređaj razlikuju se za više od %d cm.", NajveciIspravak) +
-		" Dok se opet ne slože, prognoza ne uzima vrijednosti uređaja."
+		" Dok se opet ne slože, prognoza ne uzima vrijednosti uređaja." + OznakaZavrsava
 }
+
+// OznakaZavrsava kaže da razlika prema uređaju prestaje čekati i kad je
+// operater označi kao kvar: ručno iz kvara koji je prepoznao samo program i
+// dalje čeka drugo ručno (Odluke (23. 12. 2026.)).
+const OznakaZavrsava = " Čekanje završava i kad se označi da je uređaj tada bio u kvaru."
 
 // DanSat je trenutak po našem vremenu kao „19. 12. u 07:00”.
 func DanSat(t time.Time) string {

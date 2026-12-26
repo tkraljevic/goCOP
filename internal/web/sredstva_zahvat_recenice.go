@@ -122,11 +122,33 @@ func upozorenjeInventure(datum, inventura time.Time) string {
 	return " Dan zahvata nije poslije zaključene inventure od " + inventura.Format("2. 1. 2006.") + ", pa se njezino stanje više ne slaže s knjigom."
 }
 
+// iskljuceneZaOtpis su isključene vrste koje u ovom skladištu još imaju
+// pozitivnu zalihu (barem jedan oblik > 0), pa se nude samo u otpisu.
+func iskljuceneZaOtpis(stanje []models.StanjeVrste) []models.VrstaSredstva {
+	var out []models.VrstaSredstva
+	for _, sv := range stanje {
+		if !sv.Vrsta.Aktivna && imaPozitivneZalihe(sv) {
+			out = append(out, sv.Vrsta)
+		}
+	}
+	return out
+}
+
+func imaPozitivneZalihe(sv models.StanjeVrste) bool {
+	for _, k := range sv.PoOblicima {
+		if k > 1e-9 {
+			return true
+		}
+	}
+	return false
+}
+
 // receniceObrasca puni rečenice obrasca zahvata za skladište; što se ne da
 // pročitati, obrazac prikaže bez rečenice
 func (h *MtsHandler) receniceObrasca(r *http.Request, data *MtsPageData, sk *models.Skladiste) {
 	if stanje, err := h.svc().StanjeSkladista(r.Context(), sk.ID, nil); err == nil {
 		data.StanjeUSkladistu = stanjaZaRecenicu(stanje)
+		data.IskljuceneZaOtpis = iskljuceneZaOtpis(stanje)
 	}
 	if teren, err := h.svc().NaTerenu(r.Context(), "", sk.Sektor); err == nil {
 		data.StojiNaMjestu = stojiNaMjestima(teren, data.Vrste)

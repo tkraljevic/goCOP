@@ -194,7 +194,7 @@ func zapisObrisan(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, er
 	}
 	v, err := zadnjaIspravnaTx(ctx, tx, entitet, id)
 	if err != nil {
-		return false, bezVerzije(err)
+		return false, osimNemaVerzije(err)
 	}
 	if v.Archived {
 		return true, nil

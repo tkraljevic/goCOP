@@ -653,7 +653,7 @@ func TestMLetvaRubovi(t *testing.T) {
 	for _, c := range []struct{ vodostaj, protok, want string }{
 		{"Sorry, an error occurred", tablica("Protok"), "grešku"},
 		{tablica("Vodostaj", [3]string{"15.07.00.", "20:00", "12,5"}), tablica("Protok"), "nije u cijelim centimetrima"},
-		{tablica("Vodostaj", [3]string{"15.07.00.", "20:00", "12"}), "Sorry, an error occurred", "grešku"},
+		{tablica("Vodostaj"), "Sorry, an error occurred", "grešku"},
 		{tablica("Vodostaj"), tablica("Protok"), "ni vodostaja ni protoka"},
 	} {
 		s, _ := laziMLetvu(t, c.vodostaj, c.protok)

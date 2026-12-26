@@ -357,7 +357,7 @@ func ponovnoOdluci(ctx context.Context, tx *sql.Tx, z zapisKnjige) error {
 	if err == nil {
 		_, err = tx.ExecContext(ctx, `DELETE FROM prava_na_potvrdi WHERE version_id = ? AND stanje = ?`, v.VersionID, PravaZamijenjeno)
 	}
-	return bezVerzije(err)
+	return osimNemaVerzije(err)
 }
 
 // makniDvojnikeBezPotpisa miče s površine dvojnike lista

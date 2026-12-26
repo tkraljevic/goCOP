@@ -26,7 +26,7 @@
     {{else}}<form method="POST" action="/sektorsko-izvjesce/{{$iz.ID}}/povuci" class="d-inline" onsubmit="return confirm('Povući predaju? Izvješće se vraća u nacrt i treba ga ponovo predati Glavnom centru.');"><button type="submit" class="btn btn-link" title="Vrati izvješće u nacrt">Povuci predaju</button></form>{{end}}
     {{/* Izvješće koje je bilo predano Glavnom centru ne briše se: otišlo je.
          Briše se samo nacrt koji nikad nije predan. */}}
-    {{if not $iz.BiloPredano}}<form method="POST" action="/sektorsko-izvjesce/{{$iz.ID}}/obrisi" class="d-inline" onsubmit="return confirm('Obrisati izvješće sektora? U knjizi verzija ostaje arhivirano.');"><button type="submit" class="btn btn-link">Obriši</button></form>{{end}}
+    {{if not $iz.BiloPredano}}<form method="POST" action="/sektorsko-izvjesce/{{$iz.ID}}/obrisi" class="d-inline" onsubmit="return confirm('Obrisati izvješće sektora? U povijesti izmjena ostaje arhivirano.');"><button type="submit" class="btn btn-link">Obriši</button></form>{{end}}
     {{end}}
   </div>
 </div>

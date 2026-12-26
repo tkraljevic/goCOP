@@ -141,6 +141,8 @@ func NazivIzvora(i string) string {
 		return naziv
 	}
 	switch {
+	case strings.HasSuffix(i, "-ispravljeno"):
+		return NazivIzvora(strings.TrimSuffix(i, "-ispravljeno")) + ", ispravljeno po ručnom očitanju"
 	case strings.HasSuffix(i, "-izvan"):
 		// Odnos dviju letvi vrijedi samo u rasponu u kojem je izmjeren; ovdje
 		// je produljen izvan njega, pa to mora pisati uz svaku vrijednost.

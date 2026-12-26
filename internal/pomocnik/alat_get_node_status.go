@@ -1,6 +1,7 @@
 package pomocnik
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"math"
@@ -136,7 +137,7 @@ func upozorenjaBezAdresa(upozorenja []string) []string {
 func racunalaMreze(peerovi []peers.PeerStatus) []RacunaloMrezeJa {
 	out := []RacunaloMrezeJa{}
 	for _, p := range peerovi {
-		out = append(out, RacunaloMrezeJa{Name: p.Name, Reachability: dostupnostRijecju(p.Reachability),
+		out = append(out, RacunaloMrezeJa{Name: cmp.Or(p.Name, p.NodeID), Reachability: dostupnostRijecju(p.Reachability),
 			LastExchangeAt: uNaseVrijeme(p.State.LastOK), PendingRecords: p.Backlog, FailsInRow: p.State.Fails,
 			LastError: bezAdresa(models.OcistiRedak(p.State.LastError)), Version: p.Program, DifferentVersion: p.RazlicitProgram,
 			MemberProblem: p.MemberProblem})

@@ -180,14 +180,57 @@ func TestExcelHistorijataNosiOstaleOdjeljkeStranice(t *testing.T) {
 		StartedAt: time.Date(2024, 6, 3, 8, 0, 0, 0, time.UTC), EndedAt: &kraj}}
 	s := tekstKnjigeLetve(t, iz)
 	for _, want := range []string{
-		"Promjene kote nule", "od početka mjerenja", "1. 3. 2015.", "HVRS71", "novi elaborat",
-		"Niz mjerenja", "Vodostaj", "1. 1. 1950. – 30. 9. 2026.",
+		"Promjene kote nule", "od početka mjerenja", "1.\u00a03.\u00a02015.", "HVRS71", "novi elaborat",
+		"Niz mjerenja", "Vodostaj", "1.\u00a01.\u00a01950. – 30.\u00a09.\u00a02026.",
 		"Odakle podaci dolaze", "dnevni", models.NazivIzvora("his2000"),
-		"Krivulje protoka", "1. 1. 2010. – 31. 12. 2019.", "1. 1. 2020. – do danas", "-100 do 300 cm\n300 do 900 cm",
-		"Proglašene obrane", "P.1.1", "03.06.2024. 10:00", "09.06.2024. 12:00", models.PhaseRegular.Label(),
+		"Krivulje protoka", "1.\u00a01.\u00a02010. – 31.\u00a012.\u00a02019.", "1.\u00a01.\u00a02020. – do danas", "-100 do 300 cm\n300 do 900 cm",
+		"Proglašene obrane", "P.1.1", "3.\u00a06.\u00a02024. 10:00", "9.\u00a06.\u00a02024. 12:00", models.PhaseRegular.Label(),
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("u Excelu historijata nema %q", want)
 		}
+	}
+}
+
+// Svi datumi u sva tri Excela letve (kartica, historijat, očitanja) pišu se
+// zajedničkim zapisom s neprelomivim razmakom (U+00A0): 2. 1. 2006.,
+// 2. 1. 2006. u 7 h za satne valove i 2. 1. 2006. 15:04 za točno vrijeme;
+// bez oblika 02.01.2006. i 2.1.2006. 07h.
+func TestExcelLetveJedinstveniDatumi(t *testing.T) {
+	// Kartica: ekstremi i vrijeme sastavljanja; nepročitan tekst ostaje kakav jest.
+	izK := probnoIzvjesce(t)
+	izK.Dio = izvjesceKartica
+	izK.Station.Extremes[0].OnDate = "2010-05-02"
+	izK.Station.Extremes[1].OnDate = "oko 1970."
+	sK := tekstKnjigeLetve(t, izK)
+	for _, want := range []string{"2.\u00a05.\u00a02010.", "oko 1970.", "9.\u00a09.\u00a02026. 11:00"} {
+		if !strings.Contains(sK, want) {
+			t.Errorf("kartica nema %q", want)
+		}
+	}
+	if strings.Contains(sK, "09.09.2026.") {
+		t.Errorf("kartica još sadrži zapis 02.01.2006.")
+	}
+
+	// Historijat: satni val ima „2. 1. 2006. u 7 h” s U+00A0.
+	izH := probnoIzvjesce(t)
+	izH.Dio = izvjesceHistorijat
+	sH := tekstKnjigeLetve(t, izH)
+	if !strings.Contains(sH, "u\u00a0") || !strings.Contains(sH, "\u00a0h") {
+		t.Errorf("historijat nema zapis sata vala s U+00A0")
+	}
+
+	// Očitanja: vrijeme očitanja i vrijeme sastavljanja.
+	izO := probnoIzvjesce(t)
+	izO.Dio = izvjesceOcitanja
+	izO.Ocitanja = probnaOcitanja(time.Date(2026, 9, 8, 7, 0, 0, 0, models.Zagreb))
+	sO := tekstKnjigeLetve(t, izO)
+	for _, want := range []string{"8.\u00a09.\u00a02026. 07:00", "9.\u00a09.\u00a02026. 11:00"} {
+		if !strings.Contains(sO, want) {
+			t.Errorf("očitanja nemaju %q", want)
+		}
+	}
+	if strings.Contains(sO, "08.09.2026.") {
+		t.Errorf("očitanja još sadrže zapis 02.01.2006.")
 	}
 }

@@ -153,15 +153,17 @@ func (r *VodocuvarRepository) Save(ctx context.Context, l *models.VodocuvarskiLi
 	if err := dopuniSPovrsine(ctx, tx, l); err != nil {
 		return err
 	}
-	if l.PredanoAt == nil {
-		err = r.upisiNepredan(ctx, tx, l, ErrListPredanUMedjuvremenu)
-	} else {
-		err = r.upisiList(ctx, tx, l)
-	}
-	if err != nil {
+	if err := r.upisiListStanja(ctx, tx, l); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+func (r *VodocuvarRepository) upisiListStanja(ctx context.Context, tx *sql.Tx, l *models.VodocuvarskiList) error {
+	if l.PredanoAt == nil {
+		return r.upisiNepredan(ctx, tx, l, ErrListPredanUMedjuvremenu)
+	}
+	return r.upisiList(ctx, tx, l)
 }
 
 // upisiList upisuje list i njegovu verziju u knjizi, unutar transakcije.

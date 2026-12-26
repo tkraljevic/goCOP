@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"strings"
@@ -212,7 +213,11 @@ func (h *AktiHandler) HandleMakniKartu(w http.ResponseWriter, r *http.Request) {
 	if s == nil {
 		return
 	}
-	stara := s.KartaBezInterneta(r.Context())
+	stara, err := s.KartaBezInterneta(r.Context())
+	if err != nil {
+		log.Printf("micanje karte bez interneta: opis nije pročitan: %v", err)
+		stara = models.VektorskaKartaPrograma()
+	}
 	if err := s.SpremiKartuBezInterneta(r.Context(), perms, nil); err != nil {
 		redirectWith(w, r, "/administracija/karte#karta-bez-interneta", "error", err.Error())
 		return

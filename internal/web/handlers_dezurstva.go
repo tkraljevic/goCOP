@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/obracun"
+	"gocop/internal/service"
 )
 
 // Plan dežurstava stoji uz dnevnik COP-a: uprava centra ga slaže, dežurni ga
@@ -189,19 +191,50 @@ func (h *JournalsHandler) ShowObracun(w http.ResponseWriter, r *http.Request) {
 	od, do := h.razdobljeObracuna(r, j)
 	data.From, data.To = od.Format("2006-01-02"), do.AddDate(0, 0, -1).Format("2006-01-02")
 	var err error
-	postavke := h.postavkeObracuna()
-	nazivi := map[int]string{}
-	if podrucja, err := h.users.ListAreas(j.CentarSektor); err == nil {
-		for _, a := range podrucja {
-			nazivi[a.ID] = a.Name
-		}
-	}
-	data.RadnoVrijeme = postavke.RadnoVrijeme(r.Context())
-	if data.Obracun, err = h.journals.Obracun(r.Context(), j, od, do, postavke.Kalendar(r.Context()), postavke.Koeficijenti(r.Context()), nazivi); err != nil {
+	if data.Obracun, data.RadnoVrijeme, _, err = h.izracunajObracun(r.Context(), j, od, do); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	h.render(w, h.tmplObracun, "dnevnik_obracun.html", data)
+}
+
+// ucitajPostavkeObracuna čita radno vrijeme, kalendar i koeficijente iz baze;
+// kad se nešto ne da pročitati, vraća grešku bez pada na zadane vrijednosti
+func (h *JournalsHandler) ucitajPostavkeObracuna(ctx context.Context) (obracun.RadnoVrijeme, obracun.Kalendar, obracun.Koeficijenti, error) {
+	postavke := h.postavkeObracuna()
+	rv, err := postavke.RadnoVrijeme(ctx)
+	if err != nil {
+		return obracun.RadnoVrijeme{}, nil, nil, err
+	}
+	kal, err := postavke.Kalendar(ctx)
+	if err != nil {
+		return obracun.RadnoVrijeme{}, nil, nil, err
+	}
+	koef, err := postavke.Koeficijenti(ctx)
+	if err != nil {
+		return obracun.RadnoVrijeme{}, nil, nil, err
+	}
+	return rv, kal, koef, nil
+}
+
+// izracunajObracun učitava postavke obračuna i računa skupni obračun za razdoblje
+func (h *JournalsHandler) izracunajObracun(ctx context.Context, j *models.Journal, od, do time.Time) (service.Obracun, obracun.RadnoVrijeme, obracun.Koeficijenti, error) {
+	rv, kal, koef, err := h.ucitajPostavkeObracuna(ctx)
+	if err != nil {
+		return service.Obracun{}, rv, nil, err
+	}
+	obr, err := h.journals.Obracun(ctx, j, od, do, kal, koef, h.naziviPodrucja(j.CentarSektor))
+	return obr, rv, koef, err
+}
+
+// izracunajIORS učitava postavke obračuna i računa IORS jedne osobe za razdoblje
+func (h *JournalsHandler) izracunajIORS(ctx context.Context, j *models.Journal, userID string, od, do time.Time) (service.IORS, obracun.RadnoVrijeme, obracun.Koeficijenti, error) {
+	rv, kal, koef, err := h.ucitajPostavkeObracuna(ctx)
+	if err != nil {
+		return service.IORS{}, rv, nil, err
+	}
+	iors, err := h.journals.ObracunOsobe(ctx, j, userID, od, do, kal, koef, h.naziviPodrucja(j.CentarSektor))
+	return iors, rv, koef, err
 }
 
 // razdobljeObracuna: zadano od početka dnevnika do kraja plana; ?od i ?do
@@ -248,17 +281,9 @@ func (h *JournalsHandler) ShowIORS(w http.ResponseWriter, r *http.Request) {
 	}
 	data.UpravaCentra = h.journals.UpravaCentra(data.Permissions, j)
 	od, do := h.razdobljeObracuna(r, j)
-	data.From, data.To = od.Format("2006-01-02"), do.AddDate(0, 0, -1).Format("2006-01-02")
-	postavke := h.postavkeObracuna()
-	nazivi := map[int]string{}
-	if podrucja, err := h.users.ListAreas(j.CentarSektor); err == nil {
-		for _, a := range podrucja {
-			nazivi[a.ID] = a.Name
-		}
-	}
+	postaviRazdobljeIORS(&data, od, do)
 	var err error
-	data.RadnoVrijeme = postavke.RadnoVrijeme(r.Context())
-	if data.IORS, err = h.journals.ObracunOsobe(r.Context(), j, userID, od, do, postavke.Kalendar(r.Context()), postavke.Koeficijenti(r.Context()), nazivi); err != nil {
+	if data.IORS, data.RadnoVrijeme, _, err = h.izracunajIORS(r.Context(), j, userID, od, do); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -271,6 +296,13 @@ func (h *JournalsHandler) ShowIORS(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Razredi = obracun.Razredi
 	h.render(w, h.tmplIORS, "dnevnik_iors.html", data)
+}
+
+func postaviRazdobljeIORS(data *JournalPageData, od, do time.Time) {
+	data.From, data.To = od.Format("2006-01-02"), do.AddDate(0, 0, -1).Format("2006-01-02")
+	if !do.After(od) {
+		data.ErrorMessage = "Dan „Od” je poslije dana „Do”: provjeri razdoblje."
+	}
 }
 
 // HandlePreuzmiDezurstvo: operater dolaskom preuzima dežurstvo

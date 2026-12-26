@@ -101,7 +101,7 @@ var tabliceVremena = []tablicaVremena{
 
 	// zapis o jednom trenutku
 	{tablica: EntityReadings, trenutak: "measured_at", stupci: "created_at updated_at", trag: &trag{
-		uvjet:      "source = 'RUČNO' OR user_id <> '' OR " + tragCovjekaSQL,
+		uvjet:      "source = 'RUČNO' OR user_id <> '' OR " + tragCovjekaSQL + " OR " + models.UvjetZamijenjenog("readings"),
 		letva:      "CASE WHEN structure_id <> '' THEN structure_id ELSE station_id END",
 		vrijednost: vrijednostOcitanja,
 		tko:        "CASE WHEN user_id <> '' THEN user_id ELSE observer END"}},
@@ -446,15 +446,15 @@ func zaObavijest(ctx context.Context, tx *sql.Tx, t tablicaVremena, r necitljivR
 func vracaRaniji(ctx context.Context, tx *sql.Tx, entitet, id string) (bool, error) {
 	ispravna, err := zadnjaIspravnaTx(ctx, tx, entitet, id)
 	if err != nil {
-		return false, bezVerzije(err)
+		return false, osimNemaVerzije(err)
 	}
 	var zadnja string
 	err = tx.QueryRowContext(ctx, `SELECT MAX(version_id) FROM record_versions WHERE entity = ? AND entity_id = ? AND archived = 0`, entitet, id).Scan(&zadnja)
 	return zadnja > ispravna.VersionID, err
 }
 
-// bezVerzije je greška čitanja verzije; zapis bez verzije nije greška
-func bezVerzije(err error) error {
+// osimNemaVerzije je greška čitanja verzije; zapis bez verzije nije greška
+func osimNemaVerzije(err error) error {
 	if errors.Is(err, ledger.ErrNoVersion) {
 		return nil
 	}
@@ -739,7 +739,7 @@ func pravaKaoUKnjizi(ctx context.Context, baza *sql.DB, id string) (bool, error)
 	defer tx.Rollback()
 	v, err := zadnjaIspravnaTx(ctx, tx, EntityUsers, id)
 	if err != nil {
-		return false, bezVerzije(err)
+		return false, osimNemaVerzije(err)
 	}
 	uKnjizi, citljivo := pravaVerzijeRacuna(v)
 	povrsina, _, err := pravaRacunaSPovrsine(ctx, tx, id)

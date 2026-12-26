@@ -14,7 +14,8 @@ import (
 
 // Kad automatika u vrijeme akta ne pokazuje dobro, vodostaj i vrijeme
 // upisuju se rukom i imaju prednost pred odabranim očitanjem. Tendencija je
-// prema zadnjem očitanju letve prije upisanog vremena. Bez vremena, s
+// prema zadnjem očitanju letve prije upisanog vremena; bez ranijeg očitanja
+// ne upisuje se sama (Odluke (23. 12. 2026.)). Bez vremena, s
 // vremenom u budućnosti ili s nemogućim vodostajem nacrta nema. Brojevi su
 // izmišljeni.
 func TestAktSRukomUpisanimVodostajem(t *testing.T) {
@@ -37,8 +38,8 @@ func TestAktSRukomUpisanimVodostajem(t *testing.T) {
 	if a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, rucno(320, sad.Add(-90*time.Minute))); err != nil || a.Tendencija != models.TendencijaStagnacija {
 		t.Errorf("isti vodostaj kao prije: %v %v", err, a)
 	}
-	if a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, rucno(250, sad.Add(-200*24*time.Hour))); err != nil || a.Tendencija != models.TendencijaStagnacija {
-		t.Errorf("prije svih očitanja tendencija je stagnacija: %v %v", err, a)
+	if a, err := o.akti.Pripremi(ctx, o.dezOvl, o.dezurni, rucno(250, sad.Add(-200*24*time.Hour))); err != nil || a.Tendencija != "" {
+		t.Errorf("prije svih očitanja tendencija se ne upisuje sama (bira je onaj tko piše akt): %v %v", err, a)
 	}
 
 	for _, slucaj := range []struct {

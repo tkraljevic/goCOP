@@ -323,7 +323,7 @@ func TestGetRain(t *testing.T) {
 		t.Errorf("razina riječima: %q %q, %q", p1.LevelColor, p1.HowRare, p2.LevelColor)
 	}
 	if len(c.Rise) != 3 || *c.Rise[0].RiseCm != 42 || c.Rise[0].Day != "prekosutra 12. 3. u 07:00" || c.Rise[1].Day != "" ||
-		c.Rise[0].NoDaily || !c.Rise[2].NoDaily || c.Rise[2].RiseCm != nil || !slices.Equal(p1.Below, []string{"Ravnica", "Brdo", "Tiho"}) {
+		c.Rise[0].NoForecast || !c.Rise[2].NoForecast || c.Rise[2].RiseCm != nil || !slices.Equal(p1.Below, []string{"Ravnica", "Brdo", "Tiho"}) {
 		t.Errorf("porast: %+v, nizvodno %v", c.Rise, p1.Below)
 	}
 

@@ -35,7 +35,9 @@ Zadano gleda zadnjih 30 dana; `days` može biti od 1 do 90.
   odstupa, a ispravak čeka sljedeće ručno.
 - `manual_vs_device`: ručna očitanja s vrijednošću uređaja uz njih,
   najnovija prva. `manual_minus_device_cm` je ručno − uređaj: minus
-  znači da uređaj pokazuje više od letve.
+  znači da uređaj pokazuje više od letve. Kad letva ima
+  `device_calibration`, `device_cm` je ovdje i u `correction` vrijednost
+  uređaja već preračunata na letvu, a ne broj koji je uređaj poslao.
 - `fault`: zaglavljena vrijednost koja traje, istom rečenicom kao na
   stranici letve. `fault.active` false ne znači da uređaj radi: uređaj
   koji ne šalje ništa nema zaglavljenu vrijednost. Je li uređaj prestao

@@ -68,12 +68,12 @@ func ocistiPragove(t *testing.T) {
 	t.Helper()
 	z := &pragoviPredmemorija
 	z.Lock()
-	dan, pragovi := z.dan, z.pragovi
-	z.dan, z.pragovi = "", nil
+	dan, pragovi, praznoDo := z.dan, z.pragovi, z.praznoDo
+	z.dan, z.pragovi, z.praznoDo = "", nil, time.Time{}
 	z.Unlock()
 	t.Cleanup(func() {
 		z.Lock()
-		z.dan, z.pragovi = dan, pragovi
+		z.dan, z.pragovi, z.praznoDo = dan, pragovi, praznoDo
 		z.Unlock()
 	})
 }

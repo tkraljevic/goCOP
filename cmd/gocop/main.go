@@ -33,6 +33,7 @@ import (
 	"gocop/internal/mletva"
 	"gocop/internal/models"
 	"gocop/internal/peers"
+	"gocop/internal/plato"
 	"gocop/internal/pomocnik"
 	"gocop/internal/posta"
 	"gocop/internal/potrosnja"
@@ -49,7 +50,7 @@ import (
 
 // verzijaPrograma je izdanje goCOP-a. Alfa traje dok se ne zaokruže
 // funkcionalnosti koje program treba imati; mijenja se pri izdavanju.
-const verzijaPrograma = "0.0.94-alfa"
+const verzijaPrograma = "0.0.96-alfa"
 
 // version se može zadati pri prevođenju (-ldflags "-X main.version=…");
 // prazno znači verzijaPrograma, s oznakom commita iz kojega je prevedeno.
@@ -875,7 +876,7 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	go pratiAkteNaSnazi(ctx, aktService, 10*time.Minute)
 	models.SetTema(aktService.Tema(context.Background()))
 	models.SetPostavkeKarte(aktService.PostavkeKarte(context.Background()))
-	models.SetVektorskaKarta(aktService.KartaBezInterneta(context.Background()))
+	ucitajKartuBezInterneta(ctx, aktService.KartaBezInterneta)
 	led.SetSezona(aktService.SezonaLeda(context.Background()))
 	aktService.SetKljuc(node.PrivateKey())
 	aktService.SetVode(watercourseRepo)
@@ -1047,15 +1048,24 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// prognoza (Odluke (25. 10. 2026.)).
 	kvarovi := kvaroviMjerila(*dbPath, arhivaPut, pragovi)
 	server.SetKvaroviMjerila(kvarovi)
+	// Akt, izvješće u 07:00 i list dnevnika COP-a ne upisuju sami vrijednost
+	// uređaja u kvaru (Odluke (23. 12. 2026.)). Isto pravilo daje stadij
+	// letve na naslovnoj, popisu letava, stranici letve, zidu i izvješću letve.
+	kvarRepo := repository.NewKvarUredjajaRepository(database, recorder)
+	provjeraKvara := spojiProvjeruKvara(kvarovi, kvarRepo, readingRepo,
+		primateljiKvara{akt: aktService, izvjesca: izvjescaService, dnevnik: journalService, server: server, zid: zid})
 	// Vrijednost s izvora više od 100 cm iznad najvišeg zabilježenog
 	// vodostaja i najvišeg praga obrane letve ne upisuje se; ista granica
 	// vrijedi i u prognozi.
 	javniUvoznik.Granica = kvarovi.GornjaGranica
+	// Iz sati kvara ne izvodi se ispravak po ručnom očitanju.
+	javniUvoznik.Kvarovi = kvaroviZaIspravak(sitoIspravka(*dbPath, pragovi, kvarovi))
 	// Što prognoza ne uzima kao mjerenje (lažni skok, vrijednost iznad
 	// granice letve, kvar koji potvrđuje susjedna letva), ne uzima ni
 	// stranica Prognoze kad sama čita očitanja.
-	spojiSita(server, readingRepo, *dbPath, pragovi, kvarovi)
+	cekanje := spojiSita(server, readingRepo, *dbPath, pragovi, kvarovi)
 	go potrosnja.Radi(syncCtx, potrosnja.KvaroviMjerila, func(ctx context.Context) { pripremiKvarove(ctx, kvarovi) })
+	go prebrojiOcitanja(syncCtx, readingRepo)
 	// procesor zadnjih 10 minuta za stranicu Potrošnja resursa
 	go potrosnja.Uzorkuj(syncCtx)
 	// snimke po poslovima u mapi potrosnja uz bazu; ne idu razmjenom. Pri
@@ -1071,6 +1081,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 	// (postaviCitacPrognoza), a kiša i snijeg u pokreniPrognozu.
 	pomocnikCvora := pokreniPomocnika(*dbPath, database, izvoriPomocnika{moduli: moduleService, ustroj: orgService,
 		letve: stationService, ocitanja: readingService, odbacene: readingService, kvarovi: kvarovi, prognoze: server.PrognozePomocnika(),
+		stadij: provjeraKvara, uzKvar: func(ctx context.Context, l []models.GaugeSummary) []models.GaugeSummary {
+			return readingService.UzKvar(ctx, provjeraKvara, l, nil)
+		},
 		registri: pomocnik.IzvoriRegistara{Dionice: sectionService, Teritorij: territoryService, Objekti: structureService,
 			Vode: watercourseService, Letve: stationService, Ocitanja: readingService, Obrana: aktService, Epizode: episodeService,
 			Imenik: userService, Zid: zid, Ustroj: orgService, Rukovodstvo: orgService, Moduli: moduleService,
@@ -1098,10 +1111,11 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		baza: database, knjiga: recorder, mreza: peersService, cvor: node, posluzitelj: server,
 		uvoznik: javniUvoznik, razmjenaArh: razmjenaArh, ctx: syncCtx,
 		dbPath: *dbPath, prognozePut: prognozePut, arhivaPut: arhivaPut, pragovi: pragovi, kvarovi: kvarovi, granica: kvarovi.GornjaGranica,
+		strogo: plato.Strogo{P: kvarovi},
 		podaci: z.podaci, nazivCvora: nazivCvora,
 		ulogePostavljene: ulogePostavljene, ulogeErr: ulogeErr,
 		obrana:  obranaUAktima(zid.ObranaTraje, aktService.StanjaSektora, aktService.Get),
-		cekanje: readingRepo,
+		cekanje: cekanje,
 	})
 	mjerilo.korak("razmjena arhive, nadzor diska i priprema prognoze")
 	go pokreniBrisanjeJavnih(syncCtx, &brisanjeJavnih{zaboravi: readingRepo.ZaboraviJavna,
