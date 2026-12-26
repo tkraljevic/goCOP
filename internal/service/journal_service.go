@@ -787,11 +787,8 @@ func zagradaVodostaja(r *models.Reading, uz StanjeOcitanja, dayStart time.Time) 
 	if r.MeasuredAt.Before(dayStart.UTC()) {
 		zagrada = append(zagrada, r.MeasuredAt.In(models.Zagreb).Format("02.01."))
 	}
-	switch uz.Slucaj {
-	case KvarNeprovjeren:
-		zagrada = append(zagrada, uz.Dodatak())
-	case KvarOznacen:
-		zagrada = append(zagrada, uz.Razlog) // dobro očitanje uređaja prije ili poslije oznake kvara
+	if n := uz.uzBroj(); n != "" {
+		zagrada = append(zagrada, n)
 	}
 	if len(zagrada) == 0 {
 		return ""

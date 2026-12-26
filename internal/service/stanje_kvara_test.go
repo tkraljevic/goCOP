@@ -133,6 +133,7 @@ func TestVodostajU7KadJeUredjajUKvaru(t *testing.T) {
 	b := kvarLetveIz(&probnaMjerila{kvarovi: kvarOd(uSat(6, 0))}, nil, nil)
 	a := kvarLetveIz(nil, oznakaOd(uSat(6, 30), nil), nil)
 	c := kvarLetveIz(&probnaMjerila{err: errors.New("arhiva")}, nil, nil)
+	ac := kvarLetveIz(&probnaMjerila{err: errors.New("arhiva")}, oznakaOd(uSat(6, 30), nil), nil)
 	for _, s := range []struct {
 		ime                   string
 		k                     KvarLetve
@@ -146,6 +147,8 @@ func TestVodostajU7KadJeUredjajUKvaru(t *testing.T) {
 		{"B", b, []models.Reading{uredjaja(412, uSat(7, 0))}, "", "07:00", "nije potvrđeno: " + RazlogVjerojatnogKvara},
 		{"B, ručno usred kvara", b, []models.Reading{uredjaja(412, uSat(7, 0)), rucno(398, uSat(8, 30))}, "+398", "08:30", ""},
 		{"C", c, []models.Reading{uredjaja(412, uSat(7, 0))}, "+412", "07:00", "nije provjereno: " + RazlogProvjeraNeRadi},
+		{"A i C, očitanje prije oznake", ac, []models.Reading{uredjaja(405, uSat(6, 0)), uredjaja(412, uSat(7, 0))}, "+405", "06:00", "nije provjereno: " + RazlogKvaraOperatera},
+		{"A i C, ručno očitanje", ac, []models.Reading{uredjaja(405, uSat(6, 0)), rucno(408, uSat(8, 30)), uredjaja(412, uSat(7, 0))}, "+408", "08:30", ""},
 		{"bez očitanja", b, nil, "", "07:00", ""},
 	} {
 		v := models.VodostajUIzvjescu{Sat: "07:00"}
@@ -162,6 +165,7 @@ func TestVodostajNaListuKadJeUredjajUKvaru(t *testing.T) {
 	a := kvarLetveIz(nil, oznakaOd(uSat(6, 30), nil), nil)
 	aOdJucer := kvarLetveIz(nil, oznakaOd(danKvara.Add(-40*time.Hour), nil), nil)
 	c := kvarLetveIz(&probnaMjerila{err: errors.New("arhiva")}, nil, nil)
+	ac := kvarLetveIz(&probnaMjerila{err: errors.New("arhiva")}, oznakaOd(uSat(6, 30), nil), nil)
 	jucer := danKvara.Add(-36 * time.Hour)
 	for _, s := range []struct {
 		ime string
@@ -178,6 +182,8 @@ func TestVodostajNaListuKadJeUredjajUKvaru(t *testing.T) {
 		{"B", b, []models.Reading{uredjaja(412, uSat(7, 0))}, "Ravna - Ravnica: — (nije potvrđeno: mjerni uređaj je vjerojatno u kvaru)"},
 		{"B, ručno usred kvara", b, []models.Reading{uredjaja(412, uSat(9, 0)), rucno(401, uSat(8, 0))}, "Ravna - Ravnica: 401 cm"},
 		{"C", c, []models.Reading{uredjaja(412, uSat(7, 0))}, "Ravna - Ravnica: 412 cm (nije provjereno)"},
+		{"A i C, očitanje prije oznake", ac, []models.Reading{uredjaja(398, uSat(6, 0)), uredjaja(412, uSat(7, 0))}, "Ravna - Ravnica: 398 cm (nije provjereno: mjerni uređaj je u kvaru)"},
+		{"A i C, samo pod oznakom", ac, []models.Reading{uredjaja(412, uSat(7, 0))}, "Ravna - Ravnica: — (mjerni uređaj je u kvaru)"},
 		{"C, starije", c, []models.Reading{uredjaja(412, jucer)}, "Ravna - Ravnica: 412 cm (21.12., nije provjereno)"},
 		{"bez očitanja", b, nil, ""},
 	} {

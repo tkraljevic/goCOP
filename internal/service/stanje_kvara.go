@@ -75,6 +75,15 @@ func (s StanjeOcitanja) Napomena() string {
 	return ""
 }
 
+// uzBroj je napomena uz broj na listu dnevnika: kao Napomena, a kad provjera
+// kvara samo ne radi (C), kratko „nije provjereno”.
+func (s StanjeOcitanja) uzBroj() string {
+	if s.Razlog == RazlogProvjeraNeRadi {
+		return s.Dodatak()
+	}
+	return s.Napomena()
+}
+
 // NapomenaKvara javlja je li n napomena koju dokument piše uz kvar mjernog
 // uređaja (Napomena), a ne tekst koji je netko sam upisao.
 func NapomenaKvara(n string) bool {
@@ -251,7 +260,8 @@ func (k KvarLetve) UTrenutku(t time.Time) StanjeOcitanja {
 // kvaru, ono je izbor, kao prije. Inače prednost ima ručno očitanje iz
 // razdoblja dokumenta (uRazdoblju), opet prvo po bolje. Bez njega u C
 // ostaje isto očitanje uz „nije provjereno”, u B vodostaja nema, a u A se
-// uzme dobro očitanje uređaja iz razdoblja, ako ga ima. uz je slučaj koji
+// uzme dobro očitanje uređaja iz razdoblja, ako ga ima; kad se za njega kvar
+// ne da provjeriti, slučaj je C, a razlog ostaje oznaka. uz je slučaj koji
 // dokument navodi uz broj, ili kao razlog kad broja nema; bez kvara je
 // prazan, i kad je očitanja uopće nema.
 func vodostajUzKvar(rds []models.Reading, k KvarLetve, trenutak StanjeOcitanja,
@@ -272,9 +282,20 @@ func vodostajUzKvar(rds []models.Reading, k KvarLetve, trenutak StanjeOcitanja,
 	case kvar.Slucaj == KvarNepotvrden:
 		return nil, kvar
 	}
-	// dobro očitanje uređaja prije ili poslije ručne oznake kvara
-	dobro, _ := prvoOcitanje(rds, k, bolje, func(r *models.Reading, s StanjeOcitanja) bool { return !s.preskace() && uRazdoblju(r) })
-	return dobro, kvar
+	return dobroUzOznaku(rds, k, kvar, bolje, uRazdoblju)
+}
+
+// dobroUzOznaku je izbor vodostajUzKvar u slučaju A bez ručnog očitanja:
+// dobro očitanje uređaja prije ili poslije ručne oznake kvara, uz razlog
+// oznaku. Kad se ne zna je li uređaj i tada bio u kvaru, slučaj je C, pa
+// dokument uz razlog piše „nije provjereno”.
+func dobroUzOznaku(rds []models.Reading, k KvarLetve, oznaka StanjeOcitanja,
+	bolje func(a, b *models.Reading) bool, uRazdoblju func(*models.Reading) bool) (*models.Reading, StanjeOcitanja) {
+	dobro, stanje := prvoOcitanje(rds, k, bolje, func(r *models.Reading, s StanjeOcitanja) bool { return !s.preskace() && uRazdoblju(r) })
+	if stanje.Slucaj == KvarNeprovjeren {
+		oznaka.Slucaj = KvarNeprovjeren
+	}
+	return dobro, oznaka
 }
 
 // kvarIzbora je kvar po kojem dokument bira vodostaj: kvar očitanja
