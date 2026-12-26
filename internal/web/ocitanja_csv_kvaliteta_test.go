@@ -91,6 +91,25 @@ func TestIzvozOcitanjaPiseKvarUredjaja(t *testing.T) {
 	}
 }
 
+// Stupac kvara vrijedi po istom pravilu kao prognoza: oznaka od punog sata
+// vrijedi i za očitanje koje mu je najbliže, a zatvorena usred sata do te
+// minute.
+func TestKvarUredjajaUIzvozuPoPraviluPrognoze(t *testing.T) {
+	od := time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC)
+	do := od.Add(2*time.Hour + 15*time.Minute)
+	oznake := []models.KvarUredjaja{{Od: od, Do: &do}}
+	for min, zeli := range map[int]string{-40: "", -20: "da", 0: "da", 134: "da", 136: ""} {
+		rd := models.Reading{Source: models.ReadingSourceAutomatic, MeasuredAt: od.Add(time.Duration(min) * time.Minute)}
+		if ima := kvarUredjaja(rd, oznake); ima != zeli {
+			t.Errorf("%d min od početka oznake: %q, želim %q", min, ima, zeli)
+		}
+		rd.Source = models.ReadingSourceManual
+		if ima := kvarUredjaja(rd, oznake); ima != "" {
+			t.Errorf("ručno očitanje %d min od početka oznake: %q", min, ima)
+		}
+	}
+}
+
 // Vraćena datoteka s novim stupcima ih ne čita i ništa ne mijenja, a stara
 // datoteka bez njih i dalje prolazi.
 func TestVracenaDatotekaNeDiraKvalitetu(t *testing.T) {

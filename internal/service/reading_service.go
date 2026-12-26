@@ -236,11 +236,10 @@ func (s *ReadingService) Krajnosti(ctx context.Context, stationID string) ([]mod
 func uvijekMjerenje(repository.KandidatKrajnosti) (SudKrajnosti, error) { return KrajnostMjerenje, nil }
 
 // podOznakom kaže je li automatsko očitanje kandidata pod ručnom oznakom
-// kvara letve, kao sito prognoze: očitanje pripada najbližem punom satu, a
-// sat je pod oznakom od njezina početka do kraja, uključivo. Ručno upisano
-// očitanje uvijek je mjerenje, i pod oznakom. Oznake čita jednom, tek kad
-// zatreba; greška čitanja se vraća. Bez šifre letve svaki je kandidat
-// mjerenje.
+// kvara letve, istim pravilom kao sito prognoze
+// (models.KvarUredjaja.PokrivaOcitanje). Ručno upisano očitanje uvijek je
+// mjerenje, i pod oznakom. Oznake čita jednom, tek kad zatreba; greška
+// čitanja se vraća. Bez šifre letve svaki je kandidat mjerenje.
 func (s *ReadingService) podOznakom(ctx context.Context, letva string) func(repository.KandidatKrajnosti) (SudKrajnosti, error) {
 	if letva == "" {
 		return uvijekMjerenje
@@ -251,20 +250,11 @@ func (s *ReadingService) podOznakom(ctx context.Context, letva string) func(repo
 		if err != nil {
 			return KrajnostMjerenje, fmt.Errorf("%w: oznake kvara: %w", ErrKrajnostiNeCitaju, err)
 		}
-		if !c.Rucno && satPodOznakom(oznake, c.Kad) {
+		if !c.Rucno && slices.ContainsFunc(oznake, func(o models.KvarUredjaja) bool { return o.PokrivaOcitanje(c.Kad) }) {
 			return KrajnostKvar, nil
 		}
 		return KrajnostMjerenje, nil
 	}
-}
-
-// satPodOznakom javlja je li puni sat kojem pripada trenutak kad pod nekom
-// od oznaka kvara, od njezina početka do kraja, uključivo.
-func satPodOznakom(oznake []models.KvarUredjaja, kad time.Time) bool {
-	sat := kad.Add(30 * time.Minute).Truncate(time.Hour)
-	return slices.ContainsFunc(oznake, func(o models.KvarUredjaja) bool {
-		return !sat.Before(o.Od) && (o.Do == nil || !sat.After(*o.Do))
-	})
 }
 
 // KrajnostiBezKvara vraća najviše i najniže operativno očitanje letve koje

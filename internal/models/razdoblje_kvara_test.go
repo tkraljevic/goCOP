@@ -44,5 +44,12 @@ func TestOznakaPokrivaOcitanje(t *testing.T) {
 		if got := (RazdobljeKvara{Od: u(7, 0), Do: s.do}).PokrivaOcitanje(s.t); got != s.zelimo {
 			t.Errorf("%s: %v, želim %v", s.ime, got, s.zelimo)
 		}
+		oznaka := KvarUredjaja{Od: u(7, 0)}
+		if !s.do.IsZero() {
+			oznaka.Do = &s.do
+		}
+		if got := oznaka.PokrivaOcitanje(s.t); got != s.zelimo {
+			t.Errorf("oznaka kvara, %s: %v, želim %v", s.ime, got, s.zelimo)
+		}
 	}
 }

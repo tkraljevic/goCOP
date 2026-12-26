@@ -186,11 +186,7 @@ func (k KvarLetve) podOznakom(t time.Time) bool {
 // najraniji kad ih je više; ima je netočno kad ga ne pokriva nijedna.
 func (k KvarLetve) oznacenOd(t time.Time) (od time.Time, ima bool) {
 	for _, z := range k.oznake {
-		r := models.RazdobljeKvara{Od: z.Od}
-		if z.Do != nil {
-			r.Do = *z.Do
-		}
-		if r.PokrivaOcitanje(t) && (!ima || z.Od.Before(od)) {
+		if z.PokrivaOcitanje(t) && (!ima || z.Od.Before(od)) {
 			od, ima = z.Od, true
 		}
 	}
