@@ -26,6 +26,7 @@ func UsporediUpis(koren, sliv, letva, izvor, velicina, vrsta string, novi []Reda
 	if err != nil {
 		return RazlikaUpisa{}, err
 	}
+	stari, novi = uskladiDane(stari, novi, izvor, vrsta)
 	zona := zonaIzvora(izvor)
 	prije, izDatoteke := procitanNatrag(stari, zona), procitanNatrag(novi, zona)
 	r := RazlikaUpisa{Zateceno: len(prije)}

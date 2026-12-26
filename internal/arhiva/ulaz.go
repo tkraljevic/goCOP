@@ -111,10 +111,12 @@ func Slivovi(koren string) ([]string, error) {
 }
 
 // KanonskoIme slaže naziv po ugovoru. Razdoblje je godina, ili raspon godina
-// kad ih niz obuhvaća više.
+// kad ih niz obuhvaća više, u zoni izvora, kako piše i u datoteci. Po
+// UTC-u bi se niz od 1. siječnja u ponoć zvao po godini prije.
 func KanonskoIme(letva, izvor, velicina, vrsta string, od, do time.Time) string {
-	razdoblje := od.Format("2006")
-	if g := do.Format("2006"); g != razdoblje {
+	zona := zonaIzvora(izvor)
+	razdoblje := od.In(zona).Format("2006")
+	if g := do.In(zona).Format("2006"); g != razdoblje {
 		razdoblje += "-" + g
 	}
 	return strings.Join([]string{letva, izvor, velicina, vrsta, razdoblje}, "_") + ".csv"
@@ -363,6 +365,7 @@ func Dopuni(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (s
 	if err != nil {
 		return "", fmt.Errorf("niz nije dopunjen, jer se zatečeni niz u stablu ne da pročitati do kraja: %w", err)
 	}
+	stare, redci = uskladiDane(stare, redci, izvor, vrsta)
 	return upisi(koren, sliv, letva, izvor, velicina, vrsta, spojiRetke(stare, redci, zonaIzvora(izvor)))
 }
 
