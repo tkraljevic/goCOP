@@ -1562,7 +1562,7 @@ func (s *ZidService) obranaSektora(ctx context.Context, sektor string) (int, mod
 		nedostaje = append(nedostaje, "akti obrane")
 	}
 	if !okEpizode {
-		nedostaje = append(nedostaje, "epizode obrane")
+		nedostaje = append(nedostaje, "ranija proglašenja")
 	}
 	broj, stadij := zbrojiObranuSektora(stanja)
 	return broj, stadij, nedostaje

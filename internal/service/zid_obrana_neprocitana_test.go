@@ -44,7 +44,7 @@ func TestZidStanjeNeprocitanaObrana(t *testing.T) {
 		if len(st) != 1 || st[0].DionicaUObr != 1 || st[0].Stadij != models.PhaseRegular || !st[0].ObranaNeprocitana {
 			t.Fatalf("djelomično čitanje: %+v", st)
 		}
-		if !slices.Equal(st[0].ObranaNedostaje, []string{"epizode obrane"}) {
+		if !slices.Equal(st[0].ObranaNedostaje, []string{"ranija proglašenja"}) {
 			t.Errorf("nedostaje: %v", st[0].ObranaNedostaje)
 		}
 	})
@@ -62,7 +62,7 @@ func TestZidStanjeNeprocitanaObrana(t *testing.T) {
 		if len(st) != 1 || !st[0].ObranaNeprocitana || !st[0].DnevnikNeprocitan || st[0].Mirno() {
 			t.Fatalf("sve neuspješno: %+v", st)
 		}
-		if !slices.Equal(st[0].ObranaNedostaje, []string{"akti obrane", "epizode obrane"}) {
+		if !slices.Equal(st[0].ObranaNedostaje, []string{"akti obrane", "ranija proglašenja"}) {
 			t.Errorf("nedostaje: %v", st[0].ObranaNedostaje)
 		}
 	})

@@ -30,7 +30,7 @@ func TestGreskeCitanja_NaslovnaStanjeObrane(t *testing.T) {
 
 	t.Run("obrana nepročitana ne izgleda kao preventivna obrana", func(t *testing.T) {
 		stanja := []service.StanjeObrane{
-			{Sektor: "P", Stadij: models.PhaseNormal, ObranaNeprocitana: true, ObranaNedostaje: []string{"akti obrane", "epizode obrane"}},
+			{Sektor: "P", Stadij: models.PhaseNormal, ObranaNeprocitana: true, ObranaNedostaje: []string{"akti obrane", "ranija proglašenja"}},
 			{Sektor: "Q", Stadij: models.PhaseNormal},
 		}
 		k := karticaStanjaObrane(stanja, imena, true, true)

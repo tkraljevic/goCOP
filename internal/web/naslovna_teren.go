@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -59,7 +60,7 @@ func (h *DashboardHandler) naslovnaVodocuvara(r *http.Request, data *DashboardVi
 }
 
 // trakaZaPodrucje je traka stanja obrane područja iz akata; nil dok akti
-// nisu dostupni
+// nisu spojeni
 func (h *DashboardHandler) trakaZaPodrucje(ctx context.Context, area int, sektor string) *TrakaNaslovne {
 	t, _ := h.trakaVodocuvara(ctx, []models.Duty{{AreaID: &area, SectorID: &sektor}})
 	return t
@@ -71,6 +72,12 @@ type stanjaSektora struct {
 	stanja   map[string]models.StanjeObrane
 	dionice  []models.Section
 	podrucja []int
+}
+
+// trakaNeprocitana stoji umjesto trake kad se akti ne daju pročitati: bez nje
+// se ne vidi razlika prema danu bez obrane.
+func trakaNeprocitana() *TrakaNaslovne {
+	return &TrakaNaslovne{Tekst: "Stanje obrane trenutačno se ne da pročitati.", Ikona: "triangle-alert"}
 }
 
 // trakaVodocuvara je traka za sva područja dužnosti i redoslijed područja
@@ -86,7 +93,8 @@ func (h *DashboardHandler) trakaVodocuvara(ctx context.Context, ds []models.Duty
 		if i < 0 {
 			stanja, dionice, err := h.izvori.StanjaSektora(ctx, *d.SectorID)
 			if err != nil {
-				return nil, nil
+				log.Printf("naslovna: traka stanja obrane, sektor %s: %v", *d.SectorID, err)
+				return trakaNeprocitana(), nil
 			}
 			ss, i = append(ss, stanjaSektora{sektor: *d.SectorID, stanja: stanja, dionice: dionice}), len(ss)
 		}

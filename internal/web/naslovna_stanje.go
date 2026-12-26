@@ -97,11 +97,8 @@ func napomenaNeprocitaneObrane(st service.StanjeObrane) string {
 	if !st.ObranaNeprocitana {
 		return ""
 	}
-	if st.Stadij != models.PhaseNormal && len(st.ObranaNedostaje) > 0 {
+	if len(st.ObranaNedostaje) == 1 || (st.Stadij != models.PhaseNormal && len(st.ObranaNedostaje) > 0) {
 		return "nedostaju: " + strings.Join(st.ObranaNedostaje, ", ")
-	}
-	if len(st.ObranaNedostaje) == 1 {
-		return "stanje obrane nije potpuno pročitano (nedostaju: " + st.ObranaNedostaje[0] + ")"
 	}
 	return "stanje obrane se trenutačno ne da pročitati"
 }
