@@ -1126,7 +1126,8 @@ func smijeSpremiti(perms *models.UserPermissions, a, postojeci *models.Akt) bool
 // je odluka donesena, a stanje se može ispraviti na dionici. Popis
 // primatelja slaže se pri ovjeri ponovno; dok stoji upozorenje o popisu,
 // ovjera traži potvrdu (Odluke (8. 10. 2026.), pitanje 19), kao i „Vrijedi
-// od” izvan uobičajenog raspona koji nacrt nije potvrdio (pitanje 17).
+// od” izvan uobičajenog raspona koji nacrt nije potvrdio (pitanje 17) i
+// vodostaj uređaja koji je označen kao pokvaren (PitanjeKvaraZaOvjeru).
 // Tuđim očima se akt ne ovjerava (ErrTudjimOcima): izvornik bi nosio pravi
 // sken potpisa osobe koja ga nije ovjerila.
 func (s *AktService) Ovjeri(ctx context.Context, perms *models.UserPermissions, u *models.User, id string, p PotvrdaOvjere) (*models.Akt, []string, error) {
@@ -1149,7 +1150,7 @@ func (s *AktService) Ovjeri(ctx context.Context, perms *models.UserPermissions, 
 	if err := s.provjeriPrijeOvjere(ctx, a); err != nil {
 		return nil, nil, err
 	}
-	if err := potvrdeOvjere(u, a, p, s.PregledPrimatelja(ctx, a), time.Now()); err != nil {
+	if err := potvrdeOvjere(u, a, p, s.PitanjeKvaraZaOvjeru(ctx, a), s.PregledPrimatelja(ctx, a), time.Now()); err != nil {
 		return nil, nil, err
 	}
 	return s.zakljuciOvjeru(ctx, perms, u, a, time.Now())
@@ -1576,7 +1577,8 @@ func (s *AktService) MoguPotpisati(a *models.Akt) []models.User {
 // sam smije ovjeriti (Odluke (11. 10. 2026.)). Sken postaje izvornik. Sken nosi
 // popis primatelja s ispisa nacrta; dok stoji upozorenje o tom popisu ili
 // bi popis složen sada bio drukčiji, ovjera traži potvrdu (Odluke
-// (8. 10. 2026.), pitanje 19). Tuđim očima se sken ne učitava.
+// (8. 10. 2026.), pitanje 19), kao i vodostaj uređaja koji je označen kao
+// pokvaren. Tuđim očima se sken ne učitava.
 func (s *AktService) UcitajSkenirani(ctx context.Context, perms *models.UserPermissions, u *models.User, id string, datoteka []byte, potpisnikID string, p PotvrdaOvjere) (*models.Akt, []string, error) {
 	a, err := s.repo.GetAkt(ctx, id)
 	if err != nil {
@@ -1607,7 +1609,7 @@ func (s *AktService) UcitajSkenirani(ctx context.Context, perms *models.UserPerm
 	if !s.SmijeOvjeriti(potpisnikPerms, a) {
 		return nil, nil, fmt.Errorf("%s po zaduženjima ne smije ovjeriti %s", potpisnik.FullName, strings.ToLower(a.Naslov()))
 	}
-	if err := potvrdeSkena(u, a, p, s.PregledPrimatelja(ctx, a), time.Now()); err != nil {
+	if err := potvrdeSkena(u, a, p, s.PitanjeKvaraZaOvjeru(ctx, a), s.PregledPrimatelja(ctx, a), time.Now()); err != nil {
 		return nil, nil, err
 	}
 	h := sha256.Sum256(pdf)

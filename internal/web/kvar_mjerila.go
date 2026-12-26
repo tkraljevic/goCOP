@@ -171,8 +171,10 @@ func nepotvrdjen(s models.StanjeIspravka, o *IspravakLetve) *IspravakLetve {
 
 // umjerenjeLetve je okvir za letvu čiji se mjerni uređaj preračunava po
 // umjerenju (Odluke (23. 11. 2026.)); nil kad umjerenja nema. Ima prednost
-// pred okvirom o ispravku po ručnom, jer se ispravak tada računa od već
-// preračunate vrijednosti, a uređaj ionako treba umjeriti na terenu.
+// pred okvirom o ispravku po ručnom koji vrijedi, jer se ispravak tada
+// računa od već preračunate vrijednosti, a uređaj ionako treba umjeriti na
+// terenu. Okvir koji traži ručno očitanje ili provjeru (trebaProvjeriti)
+// stoji uz njega.
 func umjerenjeLetve(st *models.Station) *IspravakLetve {
 	if !st.ImaUmjerenje() {
 		return nil
@@ -181,6 +183,26 @@ func umjerenjeLetve(st *models.Station) *IspravakLetve {
 		Tekst: "Uređaj krivo mjeri promjenu razine, pa program njegova očitanja preračunava po umjerenju upisanom na letvi (uređaj = " +
 			brojHRf(*st.UmjerenjeOdsjecak, 1) + " + " + brojHRf(*st.UmjerenjeNagib, 4) + " · letva). " +
 			"Uz svako očitanje čuva i vrijednost uređaja. Kad uređaj umjere, umjerenje na letvi treba obrisati."}
+}
+
+// trebaProvjeriti javlja da okvir o ispravku po ručnom ne kaže samo da
+// ispravak vrijedi: vrijednosti uređaja čekaju ručno očitanje, ispravak je
+// prevelik ili ga dugo nije potvrdilo nijedno ručno.
+func trebaProvjeriti(s models.StanjeIspravka) bool {
+	return s.Cekanje().Ceka() || s.PrevelikIspravak() || s.BezRucnogDulje()
+}
+
+// okviriIspravka upisuje okvir o ispravku po ručnom očitanju i okvir o
+// umjerenju uređaja letve st.
+func (data *ReadingHistoryData) okviriIspravka(s models.StanjeIspravka, st *models.Station) {
+	data.Ispravak, data.OkvirUmjerenja = ispravakLetve(s), umjerenjeLetve(st)
+	if data.OkvirUmjerenja == nil {
+		return
+	}
+	data.Umjerenje = st.Umjerenje()
+	if !trebaProvjeriti(s) {
+		data.Ispravak = nil
+	}
 }
 
 // upozorenjaMjerila priprema okvire o kvaru mjerila i čestim skokovima za
@@ -193,10 +215,7 @@ func (h *ReadingsHandler) upozorenjaMjerila(ctx context.Context, data *ReadingHi
 	// kvara: razinu akumulacije vodi čovjek, ali je mjeri uređaj koji zna
 	// odlutati.
 	s := h.readingService.StanjeIspravka(ctx, st.ID.String(), time.Now())
-	data.Ispravak = ispravakLetve(s)
-	if u := umjerenjeLetve(st); u != nil {
-		data.Ispravak, data.Umjerenje = u, st.Umjerenje()
-	}
+	data.okviriIspravka(s, st)
 	data.KvarNeprovjeren = h.kvarNeprovjeren(st)
 	m := h.mjerila()
 	k := stanjeMjerila(ctx, m, st.Code)

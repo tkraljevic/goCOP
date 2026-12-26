@@ -86,6 +86,11 @@
   <strong>{{icon "triangle-alert"}} {{.Naslov}}</strong>{{if .Ceka}} <span class="badge badge-pending">čeka potvrdu</span>{{end}} {{.Tekst}}
 </div>
 {{end}}
+{{with .OkvirUmjerenja}}
+<div class="alert alert-warning" data-okvir-umjerenja>
+  <strong>{{icon "triangle-alert"}} {{.Naslov}}</strong> {{.Tekst}}
+</div>
+{{end}}
 {{if .KvarNeprovjeren}}
 <div class="alert alert-warning" data-kvar-neprovjeren>
   <strong>{{icon "triangle-alert"}} Ispravak po ručnom očitanju zasad se ne mijenja.</strong>

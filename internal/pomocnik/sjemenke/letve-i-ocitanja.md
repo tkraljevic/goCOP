@@ -67,8 +67,8 @@ drugim oblikom istog imena.
   - `not_known`: uređaj je u kvaru koji je označio operater, a dobrog
     očitanja u zadnjih 14 dana nema. Vodostaja, praga i stadija tada nema;
     reci da se ne znaju i zašto.
-  - `not_confirmed`: program je prepoznao kvar ili vrijednosti uređaja
-    čekaju ručno očitanje. Prag navedi, ali reci da nije potvrđen. Kad uz
+  - `not_confirmed`: program je prepoznao kvar, uređaj javlja nagli pad
+    vodostaja kroz prag ili njegove vrijednosti čekaju ručno očitanje. Prag navedi, ali reci da nije potvrđen. Kad uz
     njega stoje `threshold_from` i `threshold_from_cm`, prag je iz
     zadnjeg dobrog očitanja, a `level_cm` je ono što uređaj sada
     pokazuje. Tada reci oboje: vrijeme i vodostaj očitanja iz kojeg je
@@ -169,12 +169,15 @@ To računa alat, ne ti:
   ručnim, preuzeto s preuzetim. Mjerni uređaj zna odstupati od letve dok
   se ne ispravi po ručnom, pa razlika ručnog i preuzetog očitanja nije
   rast ni pad vode. Kad je zadnje ručno, a ručnog od prije nema, tijek je
-  iz preuzetih očitanja, i to piše u osnovi.
+  iz preuzetih očitanja, i to piše u osnovi. Vrijednosti uređaja pod
+  oznakom kvara u promjenu i trend ne ulaze.
 - U `get_station` su ta polja uz `latest`. U `get_readings` su u
   `summary`, zajedno s najvišim i najnižim vodostajem razdoblja
   (`period_highest`, `period_lowest`) i zadnjim u razdoblju
   (`last_in_period`). Sažetak je iz svih očitanja razdoblja, i kad je
-  popis odrezan (`truncated`). `by_day` za svaki dan razdoblja daje prvi,
+  popis odrezan (`truncated`), ali bez vrijednosti uređaja pod oznakom
+  kvara koju je stavio operater. Kad `summary` nema, a očitanja ima,
+  dobrog vodostaja u razdoblju nema: to i reci. `by_day` za svaki dan razdoblja daje prvi,
   zadnji, najniži i najviši vodostaj, dane najnovije prvo; za pitanje po
   danima čitaj njega, a ne grupiraj retke sam.
 - `vs_thresholds` u `get_station` uspoređuje zadnji vodostaj s pragovima
@@ -224,8 +227,9 @@ elektrane). U `get_latest_readings` takva letva umjesto `level_cm` ima
 kvara.
 
 `change_cm` u `get_latest_readings` nije promjena za 24 h, nego prema
-prethodnom očitanju, koje zna biti od prije sat ili od prije dan. Za
-promjenu za 24 h jedne letve pozovi `get_station`.
+prethodnom očitanju, koje zna biti od prije sat ili od prije dan; uređaj
+pod oznakom kvara se preskače, pa zna biti i starije. Za promjenu za 24 h
+jedne letve pozovi `get_station`.
 
 ## Ručno, javna stranica i telemetrija
 

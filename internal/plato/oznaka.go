@@ -8,6 +8,8 @@ import (
 	"math"
 	"slices"
 	"time"
+
+	"gocop/internal/models"
 )
 
 // Ručna oznaka kvara (Odluke (18. 12. 2026.)): operater smije označiti da je
@@ -34,10 +36,17 @@ type Oznaka struct {
 // Otvorena javlja je li uređaj još u kvaru.
 func (o Oznaka) Otvorena() bool { return o.Do.IsZero() }
 
-// Pokriva javlja je li trenutak t pod oznakom: od početka do kraja, a kod
-// otvorene od početka nadalje.
+// ista javlja govori li druga oznaka isto što i o.
+func (o Oznaka) ista(druga Oznaka) bool {
+	return o.ID == druga.ID && o.Od.Equal(druga.Od) && o.Do.Equal(druga.Do) && o.Stavljeno.Equal(druga.Stavljeno) &&
+		o.Razlog == druga.Razlog && o.Oznacio == druga.Oznacio
+}
+
+// Pokriva javlja je li očitanje izmjereno u t pod oznakom, istim pravilom
+// kao na Naslovnoj, na popisu i u dokumentima
+// (models.RazdobljeKvara.PokrivaOcitanje).
 func (o Oznaka) Pokriva(t time.Time) bool {
-	return !t.Before(o.Od) && (o.Otvorena() || !t.After(o.Do))
+	return models.RazdobljeKvara{Od: o.Od, Do: o.Do}.PokrivaOcitanje(t)
 }
 
 // uProzoru javlja seže li oznaka u vrijeme od pocetak do kraj; otvorena

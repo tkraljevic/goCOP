@@ -644,7 +644,7 @@ const (
 	// ugašeno), pa ne zna je li uređaj šutio.
 	RupaNepoznata Rupa = iota
 	// RupaIspad: računalo je u rupi, nakon IspadUredjajaSati sati šutnje,
-	// uspješno preuzelo letvu, a izvor nije dao ništa novije od početka rupe.
+	// uspješno preuzelo letvu, a izvor za to vrijeme nije dao ništa novo.
 	RupaIspad
 	// RupaUredjajRadio: preuzimanje u rupi dalo je novije očitanje, pa
 	// uređaj nije šutio.
@@ -652,15 +652,18 @@ const (
 )
 
 // StanjeRupe kaže što ovo računalo zna o rupi u očitanjima od a do b, po
-// svojim uspješnim preuzimanjima (Odluke (9. 12. 2026.)).
+// svojim uspješnim preuzimanjima, redom (Odluke (9. 12. 2026.)). Uređaj je
+// mogao javiti još koji sat poslije a koji nije upisan, jer za taj sat već
+// ima ručno očitanje. Šutnja se zato mjeri od najnovijeg što je izvor dao,
+// a ispad je tek kad preuzimanje poslije toga nije dalo ništa novije.
 func StanjeRupe(a, b time.Time, preuzimanja []Preuzimanje) Rupa {
-	stanje := RupaNepoznata
+	stanje, zadnje := RupaNepoznata, a
 	for _, p := range preuzimanja {
 		switch {
 		case !p.Kad.After(a) || p.Kad.After(b):
-		case p.Zadnje.After(a):
-			stanje = RupaUredjajRadio
-		case p.Kad.After(a.Add(IspadUredjajaSati * time.Hour)):
+		case p.Zadnje.After(zadnje):
+			stanje, zadnje = RupaUredjajRadio, p.Zadnje
+		case p.Kad.Sub(zadnje) > IspadUredjajaSati*time.Hour:
 			return RupaIspad
 		}
 	}

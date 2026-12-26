@@ -42,7 +42,7 @@ func alatGetReadings(iz IzvoriOcitanja) Alat {
 	return Alat{
 		Ime: "get_readings",
 		Opis: "Zovi za tijek jedne letve kroz razdoblje do 31 dan (zadano 7), najnovije prvo; najviši i najniži u razdoblju i " +
-			"po danima, promjenu za 24 h i trend već daje summary, ne računaj ih iz redaka. Ne za sadašnji vodostaj s vremenom " +
+			"po danima, promjenu za 24 h i trend već daje summary (bez uređaja pod oznakom kvara), ne računaj ih iz redaka. Ne za sadašnji vodostaj s vremenom " +
 			"očitanja (get_station) ni za rekorde i stare valove (get_history).",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` +
@@ -118,7 +118,8 @@ type OdgovorOcitanja struct {
 // SazetakJa je ono što model inače računa iz redaka, izračunato iz svih
 // očitanja razdoblja (i kad je popis odrezan): zadnji, najviši i najniži
 // vodostaj u razdoblju, promjena za 24 h, trend do zadnjeg i vodostaj po
-// danima
+// danima. Vrijednosti uređaja pod ručnom oznakom kvara u njemu nema
+// (bezOznacenih)
 type SazetakJa struct {
 	LastInPeriod  VodostajUJa  `json:"last_in_period"`
 	PeriodHighest *VodostajUJa `json:"period_highest"`
@@ -209,8 +210,8 @@ func (iz IzvoriOcitanja) getReadings(ctx context.Context, _ Korisnik, ulaz json.
 	}
 	out := OdgovorOcitanja{Station: letvaKratko(*st), From: od.In(models.Zagreb), To: do.In(models.Zagreb),
 		Total: len(sva), Readings: []OcitanjeJa{}}
-	out.Summary = sazetakOcitanja(sva)
 	k, bez := iz.kvarLetveZa(ctx, st, od)
+	out.Summary = sazetakOcitanja(bezOznacenih(sva, k))
 	for _, rd := range sva[:min(len(sva), u.granica())] {
 		o := iz.ocitanjeJa(st, rd)
 		o.uzKvar(k.Za(rd), rd, bez, iz.Sat())

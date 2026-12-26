@@ -15,6 +15,20 @@ func (r RazdobljeKvara) Sadrzi(t time.Time) bool {
 	return !t.Before(r.Od) && (r.Do.IsZero() || !t.After(r.Do))
 }
 
+// PokrivaOcitanje javlja vrijedi li ručna oznaka kvara (razdoblje r) za
+// očitanje uređaja izmjereno u t. Oznaka se u obrascu upisuje po punim
+// satima, pa vrijedi i za očitanja koja se svode na njezin sat: ona od 7 h
+// i za 06:40, a ona do 7 h i za 07:10. „Uređaj opet radi” upisuje trenutak
+// klika. Oznaka zatvorena usred sata zato vrijedi do te minute: sve prije
+// nje je krivo, a prvo poslije nje je dobro.
+func (r RazdobljeKvara) PokrivaOcitanje(t time.Time) bool {
+	usredSata := !r.Do.Equal(r.Do.Truncate(time.Hour))
+	if usredSata && t.After(r.Do) {
+		return false
+	}
+	return r.Sadrzi(t) || r.Sadrzi(t.Add(30*time.Minute).Truncate(time.Hour))
+}
+
 // RazdobljaKvara su kvarovi mjernog uređaja jedne letve, bilo kojim redom;
 // smiju se preklapati.
 type RazdobljaKvara []RazdobljeKvara

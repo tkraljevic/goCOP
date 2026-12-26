@@ -144,7 +144,7 @@ func (r *ReadingRepository) List(ctx context.Context, f ReadingFilter) ([]models
 	if len(where) > 0 {
 		q += " WHERE " + strings.Join(where, " AND ")
 	}
-	q += " ORDER BY measured_at DESC, created_at DESC"
+	q += " ORDER BY " + redPopisa(f)
 	if f.Limit > 0 {
 		q += fmt.Sprintf(" LIMIT %d", f.Limit)
 	}
@@ -154,6 +154,20 @@ func (r *ReadingRepository) List(ctx context.Context, f ReadingFilter) ([]models
 	}
 	return r.dopuniPopis(ctx, f, out)
 }
+
+// redPopisa je redoslijed popisa. Od dva očitanja letve iz istog trenutka
+// ručno je ispred uređaja (models.NajnovijePrvo). Očitanju objekta vodostaj
+// stoji na letvi (dopuniSLetava), pa ondje odlučuje samo vrijeme upisa.
+func redPopisa(f ReadingFilter) string {
+	if f.StructureID != "" {
+		return najnovijeObjekta
+	}
+	return models.NajnovijePrvo()
+}
+
+// najnovijeObjekta je redoslijed očitanja objekta: od najnovijeg, a u istom
+// trenutku od zadnje upisanog
+const najnovijeObjekta = "measured_at DESC, created_at DESC"
 
 // dopuniPopis dodaje popisu jedne letve javna očitanja iz arhive (vidi
 // dopuniIzArhive) i drži granicu broja.
@@ -211,10 +225,10 @@ func getReadingTx(ctx context.Context, q interface {
 func (r *ReadingRepository) LatestPerGauge(ctx context.Context) (map[string][]models.Reading, error) {
 	out := map[string][]models.Reading{}
 	// +structure_id: bez plusa SQLite uzme indeks objekata, u kojem su sve letve zajedno
-	if err := r.zadnjaOcitanja(ctx, "station_id", `station_id = ? AND +structure_id = ''`, out); err != nil {
+	if err := r.zadnjaOcitanja(ctx, "station_id", `station_id = ? AND +structure_id = '' ORDER BY `+models.NajnovijePrvo(), out); err != nil {
 		return nil, err
 	}
-	if err := r.zadnjaOcitanja(ctx, "structure_id", `structure_id = ?`, out); err != nil {
+	if err := r.zadnjaOcitanja(ctx, "structure_id", `structure_id = ? ORDER BY `+najnovijeObjekta, out); err != nil {
 		return nil, err
 	}
 	for key, zadnja := range out {
@@ -225,15 +239,15 @@ func (r *ReadingRepository) LatestPerGauge(ctx context.Context) (map[string][]mo
 	return out, nil
 }
 
-// zadnjaOcitanja dodaje zadnja dva očitanja svake letve iz zadanog stupca.
-func (r *ReadingRepository) zadnjaOcitanja(ctx context.Context, stupac, uvjet string, out map[string][]models.Reading) error {
+// zadnjaOcitanja dodaje prva dva očitanja svake letve iz zadanog stupca,
+// po uvjetu i redoslijedu uvjetIRed.
+func (r *ReadingRepository) zadnjaOcitanja(ctx context.Context, stupac, uvjetIRed string, out map[string][]models.Reading) error {
 	letve, err := r.brojPoStupcu(ctx, stupac)
 	if err != nil {
 		return err
 	}
 	for letva := range letve {
-		rows, err := r.db.QueryContext(ctx, `SELECT `+readingColumns+` FROM readings WHERE `+uvjet+`
-			ORDER BY measured_at DESC, created_at DESC LIMIT 2`, letva)
+		rows, err := r.db.QueryContext(ctx, `SELECT `+readingColumns+` FROM readings WHERE `+uvjetIRed+` LIMIT 2`, letva)
 		if err != nil {
 			return err
 		}
@@ -258,7 +272,7 @@ func (r *ReadingRepository) ZadnjaZaStadij(ctx context.Context, rd models.Readin
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT `+readingColumns+` FROM readings WHERE station_id = ? AND +structure_id = ''
 		AND level_cm IS NOT NULL AND `+models.UvjetVodostajaZaStadij("")+`
-		ORDER BY measured_at DESC, created_at DESC LIMIT 2`, rd.StationID)
+		ORDER BY `+models.NajnovijePrvo()+` LIMIT 2`, rd.StationID)
 	if err != nil {
 		return nil, err
 	}
@@ -290,7 +304,7 @@ func (r *ReadingRepository) LetveIznadPragaOd(ctx context.Context, od time.Time)
 func (r *ReadingRepository) ZadnjeZaStadijGdje(ctx context.Context, stationID string, od time.Time, dobro func(models.Reading) bool) (*models.Reading, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT `+readingColumns+` FROM readings WHERE station_id = ? AND +structure_id = ''
 		AND level_cm IS NOT NULL AND measured_at >= ? AND `+models.UvjetVodostajaZaStadij("")+`
-		ORDER BY measured_at DESC, created_at DESC`, stationID, od.UTC())
+		ORDER BY `+models.NajnovijePrvo(), stationID, od.UTC())
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +330,7 @@ const najviseOcitanjaObjekta = 20
 // pravilo (models.Reading.VodostajZaStadij) primjenjuje tek nakon dopune.
 func (r *ReadingRepository) zadnjaObjektaZaStadij(ctx context.Context, id string) ([]models.Reading, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT `+readingColumns+` FROM readings WHERE structure_id = ?
-		ORDER BY measured_at DESC, created_at DESC LIMIT ?`, id, najviseOcitanjaObjekta)
+		ORDER BY `+najnovijeObjekta+` LIMIT ?`, id, najviseOcitanjaObjekta)
 	if err != nil {
 		return nil, err
 	}

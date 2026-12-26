@@ -77,3 +77,20 @@ func TestOznakaZavrsavaUsredSata(t *testing.T) {
 		}
 	}
 }
+
+// Kad u satu u kojem je oznaka zatvorena postoji samo očitanje poslije nje,
+// ono je dobro i ulazi, iako puni sat na koji se svodi pada pod oznaku.
+// Popunjen sat nema svoje vrijeme, pa se gleda sat.
+func TestOcitanjePoslijeOznakeIzIstogSata(t *testing.T) {
+	u := func(h, m int) time.Time { return time.Date(2026, 11, 10, h, m, 0, 0, time.UTC) }
+	k := plato.Kvar{Vrsta: plato.Zaglavljen, Od: u(8, 0), Do: u(10, 15), Oznaka: &plato.Oznaka{ID: "o", Od: u(8, 0), Do: u(10, 15)}}
+	deset := u(10, 0).Unix() / 3600
+	for _, x := range []struct {
+		kad   int64
+		krivo bool
+	}{{u(10, 20).Unix(), false}, {u(10, 10).Unix(), true}, {0, true}} {
+		if got := (sirovoOcitanje{kad: x.kad}).uKvaru(deset, k); got != x.krivo {
+			t.Errorf("izmjereno %d: u kvaru %v", x.kad, got)
+		}
+	}
+}

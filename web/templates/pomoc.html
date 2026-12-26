@@ -1663,7 +1663,8 @@
     <p>Tada je na vrhu stranice letve okvir <em>Mjerni uređaj je vjerojatno u kvaru</em>, a u popisu
       Očitanja uz letvu trokut i ista rečenica. Okvir nestane sam kad mjerni uređaj opet radi.</p>
     <p><strong>Što piše uz stadij obrane.</strong> <em>Nije potvrđeno</em> znači da je uređaj
-      vjerojatno u kvaru ili čeka ručno očitanje, pa vodostaj provjeri na letvi.
+      vjerojatno u kvaru, da javlja nagli pad vodostaja ili čeka ručno očitanje, pa vodostaj
+      provjeri na letvi i upiši ga.
       <em>Nije provjereno</em> znači da program još nije uspio provjeriti je li uređaj u kvaru.
       <em>(iz očitanja u 07:00, 398 cm)</em> znači da je stadij iz zadnjeg dobrog očitanja, a ne iz
       onoga što uređaj sada pokazuje.</p>
@@ -1681,7 +1682,8 @@
       samo spuštaju vjerojatno nije kvar: voda je pala ispod dosega mjernog uređaja. Tada okvir kaže
       <em>Voda je vjerojatno ispod dosega mjernog uređaja</em>. Prognoza ta očitanja uzima, jer prava
       razina nije viša od njih. Ako se ijedna susjedna letva za to vrijeme digla, makar samo na
-      početku, to je i dalje kvar, i kad traje danima.</p>
+      početku, ili je uređaj na nisku vrijednost pao odjednom, to je i dalje kvar, i kad traje
+      danima.</p>
     <p><strong>Uređaj koji često odskoči.</strong> Mjerni uređaj koji u tjedan dana barem tri puta
       lažno odskoči i vrati se dobije okvir <em>Mjerni uređaj često odskoči</em> s popisom
       odbačenih skokova.</p>
@@ -1765,7 +1767,8 @@
       a nagib mora biti između 0,2 i 5; uređaj koji griješi više treba popraviti.</p>
     <p>Računalo tada preuzeta očitanja preračuna na letvu, a uz svako čuva i vrijednost uređaja.
       Ispravak po ručnom očitanju računa se od preračunate vrijednosti. Na vrhu stranice letve
-      stoji okvir <em>Mjerni uređaj treba umjeriti na terenu.</em> Kad uređaj umjere, umjerenje na
+      stoji okvir <em>Mjerni uređaj treba umjeriti na terenu.</em> Kad vrijednosti uređaja usto
+      čekaju ručno očitanje, iznad njega je i okvir koji to kaže. Kad uređaj umjere, umjerenje na
       letvi obriši.</p>
     {{template "pomocSlika" (list "ocitanja-odstupa" "Okvir na vrhu stranice letve Osijek: ručno očitanje je dvadesetak centimetara niže od onoga što je uređaj tada pokazivao, a razlika čeka potvrdu sljedećeg ručnog očitanja. Ispod je zadnje očitanje s pragovima." "728")}}
     <p><strong>Krivo upisano ručno očitanje.</strong> Ako je očitanje krivo upisano, ispravi ga ili
@@ -4016,6 +4019,7 @@
       <li>da je akt poništen,</li>
       <li>da elektronički potpis ne vrijedi,</li>
       <li>pitanje uz „Vrijedi od”,</li>
+      <li>da je vodostaj u nacrtu s uređaja označenog kao pokvaren,</li>
       <li>sukob oznake.</li>
     </ul>
     <p>Na poništenom aktu preko teksta stoji žig PONIŠTEN.</p>
@@ -4042,6 +4046,14 @@
     <p>Sken učitava onaj tko akt smije ovjeriti. Nacrt za potpis ispisuju i ostali koji rade s
       aktom. Potpis na skenu program ne može provjeriti. Zato ovjeru bilježi na odabranu osobu i na
       onoga tko je sken učitao.</p>
+    <p><strong>Uređaj označen kao pokvaren.</strong> Kad je vodostaj u nacrtu dao mjerni uređaj koji
+      je za to vrijeme označen kao pokvaren, to piše na vrhu nacrta. Ako je nacrt tvoj, pod
+      <em>Zamijeni vodostaj</em> odaberi drugo očitanje ili upiši vodostaj. Mijenja se samo vodostaj u
+      tekstu, a ne i stadij. Ako stadij više ne odgovara, obriši nacrt i sastavi novi.</p>
+    <p>Ostalima piše tko je nacrt sastavio, pa ispravak zatraži od te osobe. Ako nije dostupna, a
+      smiješ sastavljati nacrte, sastavi nov nacrt. Akt se može ovjeriti i s tim vodostajem, i
+      skenom. Tada ovjera traži potvrdu, koja se bilježi uz akt. Isto vrijedi kad se oznaka kvara ne
+      da provjeriti.</p>
     <p>Ovjereni izvornik akta šalje se označenim primateljima, svakom pojedinačno. Primatelji se
       označavaju tek pri slanju. Za probu postoji radnja <em>Probno samo meni</em>.</p>
     <p>Kad uz adresu piše <em>nije potvrđeno</em>, veza je pukla prije potvrde poslužitelja, pa se ne

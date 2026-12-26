@@ -427,6 +427,8 @@ type ReadingHistoryData struct {
 	IzdvojeniSati []string
 	// Ispravak je okvir o ispravku telemetrije po ručnom očitanju
 	Ispravak *IspravakLetve
+	// OkvirUmjerenja je okvir o uređaju koji se preračunava po umjerenju
+	OkvirUmjerenja *IspravakLetve
 	// KvarNeprovjeren: program ne može provjeriti je li uređaj bio u kvaru,
 	// pa novi ispravak po ručnom očitanju nije uveden
 	KvarNeprovjeren bool

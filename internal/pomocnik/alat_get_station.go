@@ -288,7 +288,7 @@ func (iz IzvoriOcitanja) sadaLetve(ctx context.Context, st models.Station, sada 
 		return out, nil
 	}
 	var err error
-	if out.TijekJa, err = iz.tijekDo(ctx, st, rd); err != nil {
+	if out.TijekJa, err = iz.tijekDo(ctx, st, rd, sada.kvar); err != nil {
 		return nil, err
 	}
 	if iz.Krajnosti != nil {
@@ -455,6 +455,9 @@ type sadaUzKvar struct {
 	rd *models.Reading
 	// oznacen: A, pa uz rd nema promjene, trenda ni protoka
 	oznacen bool
+	// kvar je stanje kvara letve, da promjena i trend preskoče vrijednosti
+	// uređaja pod ručnom oznakom
+	kvar service.KvarLetve
 }
 
 // stanjeSada je sadašnji vodostaj letve i pragovi prema njemu, iz zadnjeg
@@ -477,12 +480,12 @@ func (iz IzvoriOcitanja) stanjeSada(ctx context.Context, st models.Station, rd *
 	}
 	s := k.Za(*rd)
 	if s.Slucaj == service.KvarNepotvrden {
-		return sadaUzKvar{pragovi: iz.pragoviNepotvrdeni(ctx, st, k, *rd, s), rd: rd}
+		return sadaUzKvar{pragovi: iz.pragoviNepotvrdeni(ctx, st, k, *rd, s), rd: rd, kvar: k}
 	}
 	if neprovjerenoStaro(s, *rd, sad) {
 		s = service.StanjeOcitanja{}
 	}
-	return sadaUzKvar{pragovi: iz.pragoviZadnjeg(st, *rd, s, bez), rd: rd}
+	return sadaUzKvar{pragovi: iz.pragoviZadnjeg(st, *rd, s, bez), rd: rd, kvar: k}
 }
 
 // pragoviZadnjeg su pragovi letve prema zadnjem očitanju rd, uz njegovo
@@ -521,8 +524,9 @@ func pragoviIzDobrog(st models.Station, d *models.Reading, s StadijUzKvarJa) *Pr
 }
 
 // tijekDo je promjena za 24 h i trend do zadnjeg očitanja: čita očitanja
-// letve od 28 h prije njega
-func (iz IzvoriOcitanja) tijekDo(ctx context.Context, st models.Station, zadnje models.Reading) (TijekJa, error) {
+// letve od 28 h prije njega, bez vrijednosti uređaja pod ručnom oznakom
+// kvara k
+func (iz IzvoriOcitanja) tijekDo(ctx context.Context, st models.Station, zadnje models.Reading, k service.KvarLetve) (TijekJa, error) {
 	ocitanja, err := iz.Ocitanja.List(ctx, repository.ReadingFilter{StationID: st.ID.String(),
 		From: zadnje.MeasuredAt.Add(-razmakPromjene - odstupanjeDana), To: zadnje.MeasuredAt})
 	if err != nil {
@@ -530,7 +534,7 @@ func (iz IzvoriOcitanja) tijekDo(ctx context.Context, st models.Station, zadnje 
 	}
 	// zadnje je prvo, i kad u istom trenutku ima još jedno očitanje
 	niz := []models.Reading{zadnje}
-	for _, rd := range sVodostajem(ocitanja) {
+	for _, rd := range sVodostajem(bezOznacenih(ocitanja, k)) {
 		if rd.ID != zadnje.ID {
 			niz = append(niz, rd)
 		}

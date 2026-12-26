@@ -2,6 +2,7 @@ package pomocnik
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"gocop/internal/models"
@@ -77,6 +78,13 @@ func (iz IzvoriOcitanja) kvarLetveZa(ctx context.Context, st *models.Station, od
 		od = prozor
 	}
 	return iz.Stadij.Trenutno(ctx, st, od), iz.Stadij.BezProvjere(ctx, st.Code)
+}
+
+// bezOznacenih su očitanja bez vrijednosti uređaja pod ručnom oznakom
+// kvara: one nisu vodostaj, pa ne smiju biti ni zadnji, najviši ili najniži,
+// ni početak ili kraj promjene i trenda.
+func bezOznacenih(ocitanja []models.Reading, k service.KvarLetve) []models.Reading {
+	return slices.DeleteFunc(slices.Clone(ocitanja), k.PodOznakom)
 }
 
 // bezProvjereZa je razlog zašto se kvar letve ne provjerava, za popis

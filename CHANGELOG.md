@@ -19,11 +19,28 @@ više ne uzimaju njegov broj kao da je dobar.
   dobrog očitanja u 14 dana, a uz njega piše iz kojeg, npr. „(iz očitanja u
   07:00, 398 cm)”. Kad program sam posumnja u kvar, stadij ostaje, a uz njega
   piše „nije potvrđeno”. Kad se kvar ne da provjeriti, piše „nije provjereno”.
-  Tako je na Naslovnoj, u Očitanjima, u Događanjima i u izvješću letve.
+  Tako je na Naslovnoj, u Očitanjima, u Događanjima i u izvješću letve. Kad
+  klikneš „Uređaj opet radi”, uređaj opet vrijedi od te minute.
+- **Nagli pad u obrani.** Kad uređaj letve u obrani odjednom padne na nisku vodu, a
+  to ne potvrdi ni susjedna letva ni ručno očitanje, letva ostaje na Naslovnoj sa
+  stadijem prije pada i natpisom „nije potvrđeno”. Prije je s Naslovne nestala.
+  Kad je pad stvaran, upiši ručno očitanje.
 - **Akt, izvješće i dnevnik uz kvar uređaja.** Broj uređaja u kvaru više se ne
   upisuje sam. U izvješću i dnevniku umjesto njega je crtica s razlogom, a nacrt
   akta ima napomenu da vodostaj provjeriš prije ovjere. Ručno očitanje vrijedi i
   usred kvara, a u istoj minuti ide ispred uređaja.
+- **Ovjera uz kvar uređaja.** Kad je uređaj označen u kvaru tek poslije
+  sastavljanja nacrta, stranica nacrta to kaže, a ovjera, i ona skenom, traži
+  potvrdu. Osoba koja je nacrt sastavila može u njemu zamijeniti vodostaj drugim
+  očitanjem ili ga upisati. Ostalima piše od koga će zatražiti ispravak.
+- **Ručno ide ispred uređaja.** Kad ručno očitanje i uređaj imaju isto vrijeme, a
+  ne slažu se, svugdje vrijedi ručno: na Naslovnoj, u Očitanjima, na karti, u aktu
+  i u odgovoru Letvice. Prije je vrijedilo ono koje je kasnije upisano.
+- **Oznaka kvara s drugog računala.** Kad uređaj označiš u kvaru, ili tu oznaku
+  zatvoriš ili obrišeš, drugo računalo to pokaže čim promjena stigne razmjenom.
+  Prije je na stranici letve još pet minuta pisalo staro.
+- **Raste ili pada.** Kad je uređaj označen u kvaru, a vodostaj se očitava rukom,
+  strelica i promjena u 24 h više se ne računaju prema krivom broju s uređaja.
 - **Upis bez vodostaja.** Kad upišeš samo temperaturu vode ili led, letva u
   obrani više ne ostane bez stadija.
 - **Ispravljen vodostaj ostaje.** Kad preuzetom očitanju promijeniš vodostaj,
@@ -32,11 +49,15 @@ više ne uzimaju njegov broj kao da je dobar.
 - **Ispravak po ručnom očitanju.** Ručno očitanje iz vremena kvara više ne mijenja
   ispravak uređaja, a kad krivo ručno obrišeš, nestane i ispravak koji je dalo.
   Letva s umjerenjem više ne čeka ručno očitanje samo zato što se broj s uređaja
-  preračunava.
+  preračunava. Na njezinoj stranici uz okvir o umjerenju sad stoji i upozorenje
+  kad se uređaj i ručno očitanje jako razlikuju ili se čeka ručno. Dulja šutnja
+  uređaja prepozna se i kad je baš za sat prije nje upisano ručno očitanje.
 - **Prognoza uz kvar uređaja.** Oznaka kvara vrijedi do zadnje minute, i kad
   provjera uređaja ne uspije. Kad se oznake ne daju pročitati, prognoza ne uzima
   uređaj te letve i to piše uz izdanje. Ručno očitanje vrijedi i kad je uređaj u
-  istom satu u kvaru, a između dva ručna više nema lažnog vala.
+  istom satu u kvaru, a između dva ručna više nema lažnog vala. Uređaj koji na
+  vrhu vala odjednom padne na nisku vodu i ondje stane više se ne tumači kao voda
+  ispod njegova dosega, pa ga prognoza ne uzima.
 - **Arhiva uz kvar uređaja.** Kad očitanje obrišeš ili mu makneš vodostaj, iduće
   noći izađe i iz arhive. Lažni skokovi u nju ne ulaze. Ispravljeni vodostaj u
   spojenom nizu stoji umjesto broja s uređaja, a uvezene službene vrijednosti
@@ -170,8 +191,9 @@ više ne uzimaju njegov broj kao da je dobar.
 - **Mobitel.** Gumb „Karta” na Teritoriju i kartica „Protok” u novom očitanju
   više nisu odrezani.
 - **Letvica.** Uz zadnje očitanje kaže i led. Uz prag letve kaže kad je uređaj u
-  kvaru i iz kojeg je očitanja prag. Kad skupni upis stane na pola, kaže koliko
-  je upisano. Za ključ koji više ne vrijedi piše kako napraviti nov.
+  kvaru i iz kojeg je očitanja prag. U najviši, najniži i zadnji vodostaj
+  razdoblja ne ulazi uređaj pod oznakom kvara. Kad skupni upis stane na pola, kaže
+  koliko je upisano. Za ključ koji više ne vrijedi piše kako napraviti nov.
 - **Graf letve.** Prognoza na grafu ista je kao u tablici i dok letva kasni s
   mjerenjem.
 - **Dodaj i preuzmi.** Pravilo na stranici „Što ovo računalo prati” doda se

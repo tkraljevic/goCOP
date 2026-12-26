@@ -261,6 +261,57 @@ func TestProcjeniteljSOznakom(t *testing.T) {
 	}
 }
 
+// Oznaka koja stigne razmjenom upisuje se ravno u bazu, bez Zaboravi: stanje
+// letve vidi je odmah, i kad je stavljena i kad je promijenjena, zatvorena
+// ili obrisana. Dok se oznake ne mijenjaju, zapamćeno stanje vrijedi kao i
+// dosad.
+func TestStanjeVidiOznakuIzRazmjene(t *testing.T) {
+	ctx := context.Background()
+	baza := probnaBaza(t)
+	upisi(t, baza, "d", "IMPORT", 0, 150, 151, 153, 152, 150, 149, 151, 152, 153, 151)
+	p := Novi(baza, nil, nil, nil)
+	p.sada = func() time.Time { return sat(9).Add(10 * time.Minute) }
+	p.zapamti(p.svojstva, "donji-brod", Svojstva{})
+	stanje := func(naziv string, oznaka, razlog string) *Kvar {
+		t.Helper()
+		k, err := p.Stanje(ctx, "donji-brod")
+		if err != nil {
+			t.Fatalf("%s: %v", naziv, err)
+		}
+		if ima := k != nil && k.Oznaka != nil; ima != (oznaka != "") || ima && (k.Oznaka.ID != oznaka || k.Oznaka.Razlog != razlog) {
+			t.Errorf("%s: %+v", naziv, k)
+		}
+		return k
+	}
+	izmijeni := func(upit string, args ...any) {
+		t.Helper()
+		if _, err := baza.Exec(upit, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stanje("bez oznake", "", "")
+	oznaci(t, baza, "tudja", "ustava-brod", sat(4), time.Time{})
+	stanje("oznaka druge letve", "", "")
+	oznaci(t, baza, "o1", "donji-brod", sat(4), time.Time{})
+	izmijeni(`UPDATE kvarovi_uredjaja SET razlog = 'stoji' WHERE id = 'o1'`)
+	k := stanje("stavljena", "o1", "stoji")
+	if stanje("bez promjene", "o1", "stoji") != k {
+		t.Error("stanje se računa iznova i kad se oznake ne mijenjaju")
+	}
+	izmijeni(`UPDATE kvarovi_uredjaja SET razlog = 'struja' WHERE id = 'o1'`)
+	stanje("promijenjen razlog", "o1", "struja")
+	izmijeni(`UPDATE kvarovi_uredjaja SET do_ = ? WHERE id = 'o1'`, sat(7).UTC())
+	stanje("zatvorena", "", "")
+	izmijeni(`UPDATE kvarovi_uredjaja SET do_ = NULL WHERE id = 'o1'`)
+	stanje("ponovno otvorena", "o1", "struja")
+	izmijeni(`DELETE FROM kvarovi_uredjaja WHERE id = 'o1'`)
+	stanje("obrisana", "", "")
+	izmijeni(`DROP TABLE kvarovi_uredjaja`)
+	if _, err := p.Stanje(ctx, "donji-brod"); !errors.Is(err, ErrOznake) {
+		t.Errorf("oznake koje se ne daju pročitati: %v", err)
+	}
+}
+
 // Oznake koje se ne daju pročitati: greška, ne prazno stanje. Isto i
 // očitanja letve s otvorenom oznakom.
 func TestOznakeBezTablice(t *testing.T) {
@@ -291,8 +342,9 @@ func TestOznakeBezTablice(t *testing.T) {
 	if _, err := p.Stanje(ctx, "donji-brod"); err == nil {
 		t.Error("stanje bez greške")
 	}
-	if _, err := (BezCekanja{P: p}).Kvarovi(ctx, "donji-brod", nil); err == nil {
-		t.Error("bez čekanja bez greške")
+	// novi Procjenitelj: učenje koje je pokrenulo Stanje smije dotad završiti
+	if _, err := (BezCekanja{P: Novi(baza, nil, nil, nil)}).Kvarovi(ctx, "donji-brod", nil); !errors.Is(err, ErrOznake) {
+		t.Errorf("bez čekanja: %v", err)
 	}
 }
 

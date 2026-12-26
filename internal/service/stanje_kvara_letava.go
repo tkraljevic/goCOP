@@ -429,13 +429,36 @@ func (s *ReadingService) uzKvar(ctx context.Context, p *ProvjeraKvara, letve []m
 		case oznacene[g.Sifra]:
 			out[i].Kvar = s.stadijIzDobrog(ctx, p, g, KvarIz(oznake[g.Sifra], greska, razdoblja[g.Sifra]).UzUmjerenje(g.Umjerenje))
 		case naPopisuKvara(g):
-			out[i].Kvar = s.kvarUredjaja(ctx, p, g, KvarIz(oznake[g.Sifra], greska, uredjaji[g.Sifra]).UzUmjerenje(g.Umjerenje))
+			k := KvarIz(oznake[g.Sifra], greska, uredjaji[g.Sifra]).UzUmjerenje(g.Umjerenje)
+			out[i].Kvar, out[i].Previous = s.kvarUredjaja(ctx, p, g, k), p.prethodnoIzvanOznake(ctx, g, k)
 		}
 	}
 	if slices.ContainsFunc(out, func(g models.GaugeSummary) bool { return g.FazaUzKvar() != g.Phase }) {
 		poStadijuUzKvar(out)
 	}
 	return out
+}
+
+// prethodnoIzvanOznake je prethodno očitanje letve g za trend. Kad je
+// zadnje ručno, a prethodno vrijednost uređaja pod ručnom oznakom kvara, to
+// je prvo ranije koje nije pod oznakom, u ProzorDobrog; nil kad takvog nema
+// ili se ne da pročitati, pa trenda tada nema.
+func (p *ProvjeraKvara) prethodnoIzvanOznake(ctx context.Context, g models.GaugeSummary, k KvarLetve) *models.Reading {
+	if g.Previous == nil || !k.PodOznakom(*g.Previous) {
+		return g.Previous
+	}
+	if p.dobra == nil {
+		return nil
+	}
+	prije := g.Previous.MeasuredAt
+	rd, err := p.dobra.ZadnjeZaStadijGdje(ctx, g.StationID, prije.Add(-ProzorDobrog), func(o models.Reading) bool {
+		return o.MeasuredAt.Before(prije) && !k.PodOznakom(o)
+	})
+	if err != nil {
+		log.Printf("prethodno očitanje letve %s se ne da pročitati: %v", g.StationID, err)
+		return nil
+	}
+	return rd
 }
 
 // naPopisuKvara javlja da letva popisa može imati kvar uređaja: ima šifru
