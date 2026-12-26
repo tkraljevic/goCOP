@@ -467,7 +467,6 @@ func (r *JournalRepository) SaveSheet(ctx context.Context, s *models.JournalShee
 	if s.CreatedAt.IsZero() {
 		s.CreatedAt = now
 	}
-	s.UpdatedAt = now
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -478,10 +477,7 @@ func (r *JournalRepository) SaveSheet(ctx context.Context, s *models.JournalShee
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, sheetUpsert, sheetArgs(s)...); err != nil {
-		return fmt.Errorf("greška pri upisu lista: %w", err)
-	}
-	if _, err := r.rec.RecordIn(ctx, tx, channelOfJournal(ctx, tx, s.JournalID), EntityJournalSheets, s.ID, s); err != nil {
+	if err := r.upisiListUTx(ctx, tx, s); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -523,15 +519,22 @@ func listUTx(ctx context.Context, tx *sql.Tx, id string) (*models.JournalSheet, 
 	return &s, err
 }
 
-// upisiListUTx sprema list s na površinu i njegovu verziju u knjigu, u
-// transakciji tx
+// upisiListUTx sprema list s u knjigu i na površinu, u transakciji tx. Na
+// površinu ide list složen iz svih verzija (postaviListDnevnika), isti koji
+// će nakon razmjene pokazati i druga računala.
 func (r *JournalRepository) upisiListUTx(ctx context.Context, tx *sql.Tx, s *models.JournalSheet) error {
 	s.UpdatedAt = time.Now().UTC()
-	if _, err := tx.ExecContext(ctx, sheetUpsert, sheetArgs(s)...); err != nil {
+	kanal := channelOfJournal(ctx, tx, s.JournalID)
+	if err := r.zabiljeziVodostaje(ctx, tx, kanal, s); err != nil {
+		return err
+	}
+	if _, err := r.rec.RecordIn(ctx, tx, kanal, EntityJournalSheets, s.ID, s); err != nil {
+		return err
+	}
+	if err := postaviListDnevnika(ctx, tx, s.ID, *s); err != nil {
 		return fmt.Errorf("greška pri upisu lista: %w", err)
 	}
-	_, err := r.rec.RecordIn(ctx, tx, channelOfJournal(ctx, tx, s.JournalID), EntityJournalSheets, s.ID, s)
-	return err
+	return nil
 }
 
 // --- upis ---

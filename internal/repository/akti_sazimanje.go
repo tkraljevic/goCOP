@@ -18,12 +18,14 @@ import (
 // povijesti ovjere (sPonistenjemIZamjenama), pa bi bez toga obnova površine
 // vratila poništen akt ili izgubila zamjenu skena s drugog računala.
 //
-// Dnevnik zadržava zadnju verziju svake ovjere, a upis, list i dežurstvo
+// Dnevnik zadržava zadnju verziju svake ovjere, a upis i dežurstvo
 // zadnju živu verziju: na površini ovjerenog dnevnika stoji najnovija
 // ovjerena verzija i ono što brisanje s čvora bez ovjere nije odnijelo
 // (dnevnikNaPovrsini, zivoDijeteOvjerenog). Bez toga bi obnova površine
 // nakon sažimanja skinula ovjeru ili obrisala zapise ovjerenog dnevnika
-// (Odluke (30. 10. 2026.)).
+// (Odluke (30. 10. 2026.)). List zadržava svaku različitu verziju: na površini
+// stoji list složen iz svih (sloziListDnevnika), pa bi bez njih nestala
+// potvrda ili vodostaj s drugog računala.
 //
 // Članstvo ostaje svako (po potpisu): razmjena ključ računala bira iz svih
 // članstava u knjizi, a vrijedi prvo izdano (peers, clanstvo_oznake.go).
@@ -48,7 +50,7 @@ var pravilaSazimanja = []ledger.ZadrziPo{
 	{Entity: EntityAkti, Kljuc: "$.zamjene_skena"},
 	{Entity: EntityJournals, Kljuc: "$.zakljuceno_at"},
 	{Entity: EntityJournalEntries, Kljuc: "$.journal_id"},
-	{Entity: EntityJournalSheets, Kljuc: "$.journal_id"},
+	{Entity: EntityJournalSheets, Kljuc: "$"},
 	{Entity: EntityDezurstva, Kljuc: "$.journal_id"},
 	{Entity: "memberships", Kljuc: "$.signature"},
 	{Entity: "ovlasti", Kljuc: "$.signature"},
