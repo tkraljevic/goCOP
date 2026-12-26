@@ -535,13 +535,15 @@
       </tr>
       {{if .Mijenja}}
       <input type="hidden" name="id" value="{{.ID}}">
+      <input type="hidden" name="stanje" value="{{.Stanje}}">
+      <input type="hidden" name="polja" value="{{.PoljaIzmjena}}">
       <input type="hidden" name="obrisi" value="{{if .Brisati}}da{{end}}">
       <input type="hidden" name="vrijeme" value="{{.Novo.MeasuredAt.Format "2006-01-02T15:04:05Z07:00"}}">
       <input type="hidden" name="vodostaj" value="{{if .Novo.LevelCm}}{{intOf .Novo.LevelCm}}{{end}}">
       <input type="hidden" name="nizvodni" value="{{if .Novo.Level2Cm}}{{intOf .Novo.Level2Cm}}{{end}}">
-      <input type="hidden" name="temperatura" value="{{if .Novo.TempC}}{{deref .Novo.TempC}}{{end}}">
-      <input type="hidden" name="oborina" value="{{if .Novo.RainMm}}{{deref .Novo.RainMm}}{{end}}">
-      <input type="hidden" name="protok" value="{{if .Novo.FlowM3s}}{{deref .Novo.FlowM3s}}{{end}}">
+      <input type="hidden" name="temperatura" value="{{unosD .Novo.TempC -1}}">
+      <input type="hidden" name="oborina" value="{{unosD .Novo.RainMm -1}}">
+      <input type="hidden" name="protok" value="{{unosD .Novo.FlowM3s -1}}">
       <input type="hidden" name="ocitao" value="{{.Novo.Observer}}">
       <input type="hidden" name="napomena" value="{{.Novo.Note}}">
       {{end}}

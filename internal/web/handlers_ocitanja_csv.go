@@ -3,11 +3,14 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/csv"
+	"encoding/hex"
 	"fmt"
 	"log"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -56,7 +59,7 @@ func decimalaIliCrta(v *float64) string {
 	if v == nil {
 		return ""
 	}
-	return brojHRf(*v, 1)
+	return brojHRf(*v, -1)
 }
 
 // letvaIzPutanje čita letvu iz putanje, postaju ili objekt, kako je već
@@ -284,6 +287,37 @@ type Izmjena struct {
 }
 
 func (r RedakOcitanja) Mijenja() bool { return r.Greska == "" && (r.Brisati || len(r.Izmjene) > 0) }
+
+// Stanje je otisak zapisa u trenutku pregleda; ako se očitanje promijeni prije
+// potvrde, otisak više ne odgovara i redak se preskače.
+func (r RedakOcitanja) Stanje() string { return stanjeOcitanja(r.Staro) }
+
+// PoljaIzmjena nabraja polja koja je pregled pokazao kao promijenjena, da
+// potvrda ne dira ostala polja zapisa.
+func (r RedakOcitanja) PoljaIzmjena() string {
+	if r.Brisati || len(r.Izmjene) == 0 {
+		return ""
+	}
+	nazivi := make([]string, len(r.Izmjene))
+	for i, iz := range r.Izmjene {
+		nazivi[i] = iz.Polje
+	}
+	return strings.Join(nazivi, ",")
+}
+
+func stanjeOcitanja(rd models.Reading) string {
+	b := fmt.Appendf(nil, "%s|%s|%s|%s|%s|%s|%s|%s|%q|%q|%q|%q|%q|%q|%q|%q|%q|%s|%q|%q|%s",
+		rd.UpdatedAt.UTC().Format(time.RFC3339Nano),
+		rd.MeasuredAt.UTC().Format(time.RFC3339Nano),
+		cijeliBroj(rd.LevelCm), cijeliBroj(rd.Level2Cm), cijeliBroj(rd.SirovoCm),
+		decimalaUDatoteku(rd.TempC), decimalaUDatoteku(rd.FlowM3s), decimalaUDatoteku(rd.RainMm),
+		rd.Observer, rd.Note, rd.VrstaBiljeske, rd.Quality, rd.Source,
+		rd.FlowMethod, rd.FlowNote, rd.TempNote,
+		rd.Led, cijeliBroj(rd.LedPosto), rd.StructureState, rd.Gate, cijeliBroj(rd.GatePct),
+	)
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:16])
+}
 
 // tekstOcitanja vraća sadržaj datoteke kao UTF-8: datoteka koju je Excel na
 // Windowsima spremio u windows-1250 pretvara se, a ispravan UTF-8 ne dira.
@@ -672,7 +706,7 @@ func (h *ReadingsHandler) HandleOcitanjaPotvrda(w http.ResponseWriter, r *http.R
 	}
 
 	var promijenjeno, obrisano int
-	var greske []string
+	var preskoceno, greske []string
 	for i, sirovID := range r.Form["id"] {
 		id, err := uuid.Parse(sirovID)
 		if err != nil {
@@ -683,6 +717,10 @@ func (h *ReadingsHandler) HandleOcitanjaPotvrda(w http.ResponseWriter, r *http.R
 			greske = append(greske, "očitanje više ne postoji")
 			continue
 		}
+		if nth(r.Form["stanje"], i) != stanjeOcitanja(staro) {
+			preskoceno = append(preskoceno, staro.LocalTime().Format("2.1.2006. 15:04"))
+			continue
+		}
 		if da(nth(r.Form["obrisi"], i)) {
 			if _, err := h.readingService.Delete(r.Context(), perms, id); err != nil {
 				greske = append(greske, err.Error())
@@ -691,20 +729,11 @@ func (h *ReadingsHandler) HandleOcitanjaPotvrda(w http.ResponseWriter, r *http.R
 			obrisano++
 			continue
 		}
-		novo := staro
-		kad, err := time.Parse(time.RFC3339, nth(r.Form["vrijeme"], i))
+		novo, err := primijeniPoljaPotvrde(staro, r.Form, i)
 		if err != nil {
-			greske = append(greske, "vrijeme nije čitljivo")
+			greske = append(greske, err.Error())
 			continue
 		}
-		novo.MeasuredAt = kad.UTC()
-		novo.LevelCm = cmIzObrasca(nth(r.Form["vodostaj"], i))
-		novo.Level2Cm = cmIzObrasca(nth(r.Form["nizvodni"], i))
-		novo.TempC, _ = decimalaIzObrasca(nth(r.Form["temperatura"], i))
-		novo.FlowM3s, _ = decimalaIzObrasca(nth(r.Form["protok"], i))
-		novo.RainMm, _ = decimalaIzObrasca(nth(r.Form["oborina"], i)) // pregled je broj već provjerio; prazno je bez kiše
-		novo.Observer = strings.TrimSpace(nth(r.Form["ocitao"], i))
-		novo.Note = strings.TrimSpace(nth(r.Form["napomena"], i))
 		if len(razlike(staro, novo)) == 0 {
 			continue
 		}
@@ -715,23 +744,108 @@ func (h *ReadingsHandler) HandleOcitanjaPotvrda(w http.ResponseWriter, r *http.R
 		promijenjeno++
 	}
 
+	vrsta, poruka := ishodPotvrdeOcitanja(promijenjeno, obrisano, preskoceno, greske)
+	redirectWith(w, r, back, vrsta, poruka)
+}
+
+var primjenaPoljaPotvrde = map[string]func(*models.Reading, url.Values, int) error{
+	"vrijeme": func(novo *models.Reading, f url.Values, i int) error {
+		kad, err := time.Parse(time.RFC3339, nth(f["vrijeme"], i))
+		if err != nil {
+			return fmt.Errorf("vrijeme nije čitljivo")
+		}
+		novo.MeasuredAt = kad.UTC()
+		return nil
+	},
+	"vodostaj": func(novo *models.Reading, f url.Values, i int) error {
+		novo.LevelCm = cmIzObrasca(nth(f["vodostaj"], i))
+		return nil
+	},
+	"nizvodni": func(novo *models.Reading, f url.Values, i int) error {
+		novo.Level2Cm = cmIzObrasca(nth(f["nizvodni"], i))
+		return nil
+	},
+	"temperatura": func(novo *models.Reading, f url.Values, i int) error {
+		return postaviDecimalu(&novo.TempC, f, "temperatura", i)
+	},
+	"protok": func(novo *models.Reading, f url.Values, i int) error {
+		return postaviDecimalu(&novo.FlowM3s, f, "protok", i)
+	},
+	"oborina": func(novo *models.Reading, f url.Values, i int) error {
+		return postaviDecimalu(&novo.RainMm, f, "oborina", i)
+	},
+	"očitao": func(novo *models.Reading, f url.Values, i int) error {
+		novo.Observer = strings.TrimSpace(nth(f["ocitao"], i))
+		return nil
+	},
+	"napomena": func(novo *models.Reading, f url.Values, i int) error {
+		novo.Note = strings.TrimSpace(nth(f["napomena"], i))
+		return nil
+	},
+}
+
+func postaviDecimalu(dst **float64, f url.Values, naziv string, i int) error {
+	v, err := decimalaIzObrasca(nth(f[naziv], i))
+	if err != nil {
+		return err
+	}
+	*dst = v
+	return nil
+}
+
+func primijeniPoljaPotvrde(staro models.Reading, f url.Values, i int) (models.Reading, error) {
+	novo := staro
+	for _, naziv := range strings.Split(nth(f["polja"], i), ",") {
+		fn, ok := primjenaPoljaPotvrde[strings.TrimSpace(naziv)]
+		if !ok {
+			continue
+		}
+		if err := fn(&novo, f, i); err != nil {
+			return staro, err
+		}
+	}
+	return novo, nil
+}
+
+func porukaPreskocenih(preskoceno []string) string {
+	n := len(preskoceno)
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s %d %s (%s) — ponovno %s pregledaj.",
+		models.UzBrojHR(n, "Preskočen", "Preskočena", "Preskočeno"),
+		n,
+		models.UzBrojHR(n, "redak jer se u međuvremenu promijenio", "retka jer su se u međuvremenu promijenila", "redaka jer su se u međuvremenu promijenili"),
+		strings.Join(preskoceno, ", "),
+		models.UzBrojHR(n, "ga", "ih", "ih"))
+}
+
+func dodajPorukePotvrde(poruka string, preskoceno, greske []string) string {
+	if p := porukaPreskocenih(preskoceno); p != "" {
+		poruka += " " + p
+	}
+	if len(greske) > 0 {
+		poruka += fmt.Sprintf(" %d %s: %s", len(greske), models.UzBrojHR(len(greske), "redak nije prošao", "retka nisu prošla", "redaka nije prošlo"), greske[0])
+	}
+	return poruka
+}
+
+func ishodPotvrdeOcitanja(promijenjeno, obrisano int, preskoceno, greske []string) (string, string) {
 	if promijenjeno == 0 && obrisano == 0 {
 		poruka := "Nijedan redak nije promijenjen"
 		if len(greske) > 0 {
 			poruka += ": " + greske[0]
 		}
-		redirectWith(w, r, back, "error", poruka)
-		return
+		if p := porukaPreskocenih(preskoceno); p != "" {
+			poruka += ". " + p
+		}
+		return "error", poruka
 	}
 	poruka := fmt.Sprintf("Ispravljeno %s", ocitanja(promijenjeno))
 	if obrisano > 0 {
 		poruka += fmt.Sprintf(", obrisano %s", ocitanja(obrisano))
 	}
-	poruka += ". Svaka izmjena ostaje zapisana."
-	if len(greske) > 0 {
-		poruka += fmt.Sprintf(" %d %s: %s", len(greske), models.UzBrojHR(len(greske), "redak nije prošao", "retka nisu prošla", "redaka nije prošlo"), greske[0])
-	}
-	redirectWith(w, r, back, "success", poruka)
+	return "success", dodajPorukePotvrde(poruka+". Svaka izmjena ostaje zapisana.", preskoceno, greske)
 }
 
 // smijeMijenjati otvara ispravak iz datoteke onome tko smije upisati
