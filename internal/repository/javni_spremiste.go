@@ -74,14 +74,15 @@ func (s *JavniSpremiste) Postojeca(ctx context.Context, stationID string, od, do
 // prije razdoblja kaže da je ispred novih rupa, a ne nova letva: prvo
 // očitanje nakon ispada mjeri se prema idućima (skok.PoRupi). Ručno čiji
 // vodostaj ne smije u račun (models.UvjetRucnogZaRacun) nije razina: uz
-// procjenu ili vodu preko letve ispravno mjerenje izgledalo bi kao skok.
+// procjenu ili vodu preko letve ispravno mjerenje izgledalo bi kao skok. Od
+// dva očitanja iz istog trenutka razina je ručno (models.NajnovijePrvo).
 func (s *JavniSpremiste) Razine(ctx context.Context, stationID string, od, do time.Time) (map[int64]int, error) {
-	uvjet := models.UvjetRucnogZaRacun("")
+	uvjet := `station_id = ? AND level_cm IS NOT NULL AND ` + models.UvjetRucnogZaRacun("")
 	rows, err := s.db.QueryContext(ctx, `SELECT measured_at, level_cm FROM readings
-		WHERE station_id = ? AND measured_at BETWEEN ? AND ? AND level_cm IS NOT NULL AND `+uvjet+`
-		UNION ALL SELECT * FROM (SELECT measured_at, level_cm FROM readings
-		WHERE station_id = ? AND measured_at < ? AND level_cm IS NOT NULL AND `+uvjet+` ORDER BY measured_at DESC LIMIT 1)`,
-		stationID, od.UTC(), do.UTC(), stationID, od.UTC())
+		WHERE `+uvjet+` AND measured_at <= ? AND measured_at >= COALESCE(
+			(SELECT measured_at FROM readings WHERE `+uvjet+` AND measured_at < ? ORDER BY measured_at DESC LIMIT 1), ?)
+		ORDER BY `+models.NajnovijePrvo(),
+		stationID, do.UTC(), stationID, od.UTC(), od.UTC())
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +94,9 @@ func (s *JavniSpremiste) Razine(ctx context.Context, stationID string, od, do ti
 		if err := rows.Scan(&t, &cm); err != nil {
 			return nil, err
 		}
-		out[t.UTC().Unix()] = cm
+		if _, ima := out[t.UTC().Unix()]; !ima {
+			out[t.UTC().Unix()] = cm
+		}
 	}
 	return out, rows.Err()
 }
