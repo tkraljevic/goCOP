@@ -84,8 +84,10 @@ drugim oblikom istog imena.
 - Najviši zabilježeni vodostaj (`record`) nije prag obrane.
 - **Led uz očitanje** (`ice`) je ledena pojava koju je čovjek vidio na
   rijeci kod letve, npr. ledohod s postotkom površine pod plovećim ledom.
-  Kad je letva pod ledom, očitanje ima samo led, bez vodostaja. Za
-  prognozu leda služi `get_ice`.
+  Kad je letva pod ledom, očitanje ima samo led, bez vodostaja. Uz
+  `ice_at` (u `get_latest_readings`) led je upisan u to vrijeme, a
+  vodostaj je stariji, iz `at`: navedi oba vremena. Za prognozu leda
+  služi `get_ice`.
 
 ## Sadašnji, najviši i najniži vodostaj i protok
 

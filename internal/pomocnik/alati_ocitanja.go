@@ -1,6 +1,7 @@
 package pomocnik
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -73,7 +74,8 @@ func alatGetLatestReadings(iz IzvoriOcitanja) Alat {
 			"vodostaj uređaja ne navodi kao pouzdan, a uz vodu ispod dosega uređaja prava voda je niža od level_cm. " +
 			"Uz ispravak na terenu level_cm je već ispravljen: navedi ga i reci da je ispravljen, ne oduzimaj " +
 			"ništa. Kad uz letvu stoje i kvar i ispravak na terenu, prednost ima kvar. Letva koja javlja samo protok ima flow_m3s umjesto level_cm. " +
-			"Kad zadnje očitanje ima upisanu ledenu pojavu (s vodostajem ili bez njega), dolazi i polje ice.",
+			"Kad zadnje očitanje ima upisanu ledenu pojavu (s vodostajem ili bez njega), dolazi i polje ice, a uz " +
+			"njega ice_at kad je led upisan poslije vodostaja (at).",
 		Modul: models.ModuleReadings, SamoCita: true,
 		Ulaz: json.RawMessage(`{"type":"object","properties":{` + filtriLetava + `,` +
 			`"threshold":{"type":"string","enum":["prep","regular","emergency","state"],"description":"prag ` +
@@ -499,16 +501,19 @@ type ZadnjeJa struct {
 	FlowHow string   `json:"flow_how,omitempty"`
 	// Ice je ledena pojava upisana uz zadnje očitanje letve, riječima (npr.
 	// „ledohod, 30 % površine”)
-	Ice       string    `json:"ice,omitempty"`
-	At        time.Time `json:"at"`
-	AgeHours  float64   `json:"age_hours"`
-	Stale     bool      `json:"stale"`
-	TimeNote  string    `json:"time_note,omitempty"`
-	Source    string    `json:"source"`
-	Origin    string    `json:"origin,omitempty"`
-	Quality   string    `json:"quality"`
-	ChangeCm  *int      `json:"change_cm,omitempty"`
-	Threshold string    `json:"threshold_reached,omitempty"`
+	Ice string `json:"ice,omitempty"`
+	// IceAt je vrijeme ledene pojave kad je upisana poslije očitanja iz
+	// kojeg je vodostaj (At); inače prazno
+	IceAt     *time.Time `json:"ice_at,omitempty"`
+	At        time.Time  `json:"at"`
+	AgeHours  float64    `json:"age_hours"`
+	Stale     bool       `json:"stale"`
+	TimeNote  string     `json:"time_note,omitempty"`
+	Source    string     `json:"source"`
+	Origin    string     `json:"origin,omitempty"`
+	Quality   string     `json:"quality"`
+	ChangeCm  *int       `json:"change_cm,omitempty"`
+	Threshold string     `json:"threshold_reached,omitempty"`
 	StadijUzKvarJa
 	// DeviceNote su rečenice o mjernom uređaju letve, iste kao znak uz
 	// letvu na stranici Očitanja: kvar koji traje, uređaj koji treba
@@ -595,12 +600,13 @@ func zadnjeJa(l letvaUzSazetak, sad time.Time) ZadnjeJa {
 // zadnjeg dobrog, bez promjene, a bez dobrog ga nema: broj uređaja u kvaru
 // se ne daje, kao ni na zaslonu.
 func (iz IzvoriOcitanja) zadnjeUzKvar(ctx context.Context, l letvaUzSazetak, sad time.Time) ZadnjeJa {
-	k := l.g.Kvar
+	k, upis := l.g.Kvar, zadnjiUpis(l.g)
 	oznacen := k != nil && k.Oznacen
 	if oznacen && k.Dobro != nil {
 		l.g.Latest = k.Dobro
 	}
 	z := zadnjeJa(l, sad)
+	z.noviLed(*upis)
 	z.StadijUzKvarJa = iz.stadijPopisa(ctx, l)
 	z.Threshold = dosegnutiPrag(l.g.FazaUzKvar())
 	if oznacen {
@@ -610,6 +616,21 @@ func (iz IzvoriOcitanja) zadnjeUzKvar(ctx context.Context, l letvaUzSazetak, sad
 		}
 	}
 	return z
+}
+
+// zadnjiUpis je najnovije očitanje letve popisa, i kad vodostaj i vrijeme u
+// odgovoru idu iz starijeg: jer ga najnovije nema ili ne diže stadij.
+func zadnjiUpis(g models.GaugeSummary) *models.Reading {
+	return cmp.Or(g.BezVodostaja, g.IzvanStadija, g.Latest)
+}
+
+// noviLed upisuje ledenu pojavu iz zadnjeg upisa letve kad je novija od
+// očitanja iz kojeg je vodostaj, uz njezino vrijeme.
+func (z *ZadnjeJa) noviLed(upis models.Reading) {
+	if led := upis.OpisLeda(); led != "" && upis.MeasuredAt.After(z.At) {
+		kad := upis.LocalTime()
+		z.Ice, z.IceAt = led, &kad
+	}
 }
 
 // uzKvar je popis letava sa stadijem uz kvar mjernog uređaja (UzKvar),

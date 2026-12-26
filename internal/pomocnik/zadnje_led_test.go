@@ -108,3 +108,36 @@ func TestGetLatestReadingsLed(t *testing.T) {
 		t.Errorf("opis alata get_latest_readings ne spominje polje ice: %q", opis)
 	}
 }
+
+// Led upisan poslije vodostaja ne nestane kad vodostaj, vrijeme i prag idu iz
+// starijeg očitanja: jer najnoviji upis vodostaja nema, jer mu vodostaj ne
+// diže stadij ili jer je uređaj označen kao pokvaren. Uz led tada stoji
+// njegovo vrijeme, a kad je led iz istog očitanja kao vodostaj, vremena nema.
+func TestZadnjiLedUzStarijiVodostaj(t *testing.T) {
+	sad := time.Date(2026, 1, 15, 9, 0, 0, 0, models.Zagreb)
+	vodostaj := models.Reading{MeasuredAt: sad.Add(-20 * time.Hour), Source: models.ReadingSourceManual, LevelCm: new(430), Led: models.LedObalni}
+	uredjaj := models.Reading{MeasuredAt: sad.Add(-time.Hour), Source: models.ReadingSourceAutomatic, LevelCm: new(90)}
+	led := models.Reading{MeasuredAt: sad.Add(-2 * time.Hour), Source: models.ReadingSourceManual, Led: models.LedLedohod, LedPosto: new(40)}
+	procjena := led
+	procjena.LevelCm, procjena.VrstaBiljeske = new(445), models.BiljeskaProcjena
+	oznacen := &models.StadijUzKvar{Oznacen: true, Dobro: &vodostaj, Faza: models.PhaseRegular}
+	for ime, x := range map[string]struct {
+		g   models.GaugeSummary
+		ice string
+		kad *models.Reading
+	}{
+		"zadnji upis bez vodostaja":     {models.GaugeSummary{Latest: &vodostaj, BezVodostaja: &led}, led.OpisLeda(), &led},
+		"zadnji vodostaj je procjena":   {models.GaugeSummary{Latest: &vodostaj, IzvanStadija: &procjena}, led.OpisLeda(), &led},
+		"uređaj u kvaru, led poslije":   {models.GaugeSummary{Latest: &led, Kvar: oznacen}, led.OpisLeda(), &led},
+		"uređaj u kvaru, led uz dobro":  {models.GaugeSummary{Latest: &uredjaj, Kvar: oznacen}, vodostaj.OpisLeda(), nil},
+		"vodostaj i led istog očitanja": {models.GaugeSummary{Latest: &vodostaj}, vodostaj.OpisLeda(), nil},
+	} {
+		z := IzvoriOcitanja{}.zadnjeUzKvar(context.Background(), letvaUzSazetak{g: x.g}, sad)
+		if z.Ice != x.ice || (z.IceAt != nil) != (x.kad != nil) || z.IceAt != nil && !z.IceAt.Equal(x.kad.MeasuredAt) {
+			t.Errorf("%s: ice=%q, ice_at=%v", ime, z.Ice, z.IceAt)
+		}
+		if z.LevelCm == nil || *z.LevelCm != 430 || !z.At.Equal(vodostaj.MeasuredAt) {
+			t.Errorf("%s: vodostaj %v u %v", ime, z.LevelCm, z.At)
+		}
+	}
+}
