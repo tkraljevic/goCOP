@@ -33,6 +33,16 @@ type PragoviKise struct {
 	Godina     int // koliko je godina niza iza pragova
 }
 
+// Ima javlja postoje li pragovi s kojima se kiša međusliva može usporediti.
+func (p PragoviKise) Ima() bool {
+	for i := range p.Dan1 {
+		if p.Dan1[i] > 0 || p.Dan3[i] > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // StanjeSliva je kiša jednog međusliva sada.
 type StanjeSliva struct {
 	Sliv                     string
@@ -125,23 +135,57 @@ func pragUcestalosti(v []float64, puta float64) float64 {
 	return s[len(s)-k]
 }
 
-// pragoviPredmemorija drži pragove jedan dan: arhiva se mijenja rijetko.
-var pragoviPredmemorija struct {
-	sync.Mutex
-	dan     string
+// rokPraznihPragova je koliko dugo se pamti prazan rezultat PragoviSlivova
+// prije novog čitanja arhive, da svako otvaranje stranice ne čita cijelu
+// povijest kad arhiva još nema dovoljno dug niz.
+var rokPraznihPragova = 10 * time.Minute
+
+// sadaPragova i citajDnevneOborine zamjenjuju se u testovima.
+var (
+	sadaPragova        = time.Now
+	citajDnevneOborine = UkupneDnevneOborine
+)
+
+type pozivPragova struct {
+	gotovo  chan struct{}
 	pragovi map[string]PragoviKise
+	err     error
 }
 
-// PragoviSlivova vraća pragove za međuslivove iz arhive (ERA5), računate
-// jednom dnevno, na ukupnoj oborini (kiša i snijeg), bez modela snijega.
-func PragoviSlivova(arhiva *sql.DB, tocke []OborinskaTocka) (map[string]PragoviKise, error) {
-	danas := time.Now().Format("2006-01-02")
-	pragoviPredmemorija.Lock()
-	defer pragoviPredmemorija.Unlock()
-	if pragoviPredmemorija.dan == danas && pragoviPredmemorija.pragovi != nil {
-		return pragoviPredmemorija.pragovi, nil
+// pragoviPredmemorija drži pragove jedan dan: arhiva se mijenja rijetko.
+// Prazan rezultat drži se kratko (rokPraznihPragova), a istodobni zahtjevi
+// dijele jedno čitanje arhive (uTijeku).
+var pragoviPredmemorija struct {
+	sync.Mutex
+	dan      string
+	pragovi  map[string]PragoviKise
+	praznoDo time.Time
+	uTijeku  *pozivPragova
+}
+
+func zapamceniPragovi(sad time.Time, danas string) (map[string]PragoviKise, bool) {
+	if pragoviPredmemorija.dan == danas && len(pragoviPredmemorija.pragovi) > 0 {
+		return pragoviPredmemorija.pragovi, true
 	}
-	ob, err := UkupneDnevneOborine(arhiva, tocke)
+	if sad.Before(pragoviPredmemorija.praznoDo) {
+		return map[string]PragoviKise{}, true
+	}
+	return nil, false
+}
+
+func spremiPragove(sad time.Time, out map[string]PragoviKise) {
+	if len(out) > 0 {
+		pragoviPredmemorija.dan = sad.Format("2006-01-02")
+		pragoviPredmemorija.pragovi = out
+		pragoviPredmemorija.praznoDo = time.Time{}
+		return
+	}
+	pragoviPredmemorija.dan, pragoviPredmemorija.pragovi = "", nil
+	pragoviPredmemorija.praznoDo = sad.Add(rokPraznihPragova)
+}
+
+func racunajPragove(arhiva *sql.DB, tocke []OborinskaTocka) (map[string]PragoviKise, error) {
+	ob, err := citajDnevneOborine(arhiva, tocke)
 	if err != nil {
 		return nil, err
 	}
@@ -151,8 +195,41 @@ func PragoviSlivova(arhiva *sql.DB, tocke []OborinskaTocka) (map[string]PragoviK
 			out[s] = p
 		}
 	}
-	pragoviPredmemorija.dan, pragoviPredmemorija.pragovi = danas, out
 	return out, nil
+}
+
+// PragoviSlivova vraća pragove za međuslivove iz arhive (ERA5), računate
+// jednom dnevno, na ukupnoj oborini (kiša i snijeg), bez modela snijega.
+// Prazan rezultat pamti se samo kratko, a istodobni zahtjevi dijele jedno
+// čitanje arhive.
+func PragoviSlivova(arhiva *sql.DB, tocke []OborinskaTocka) (map[string]PragoviKise, error) {
+	sad := sadaPragova()
+	danas := sad.Format("2006-01-02")
+	pragoviPredmemorija.Lock()
+	if p, ok := zapamceniPragovi(sad, danas); ok {
+		pragoviPredmemorija.Unlock()
+		return p, nil
+	}
+	if poziv := pragoviPredmemorija.uTijeku; poziv != nil {
+		pragoviPredmemorija.Unlock()
+		<-poziv.gotovo
+		return poziv.pragovi, poziv.err
+	}
+	poziv := &pozivPragova{gotovo: make(chan struct{})}
+	pragoviPredmemorija.uTijeku = poziv
+	pragoviPredmemorija.Unlock()
+
+	out, err := racunajPragove(arhiva, tocke)
+
+	pragoviPredmemorija.Lock()
+	poziv.pragovi, poziv.err = out, err
+	if err == nil {
+		spremiPragove(sadaPragova(), out)
+	}
+	pragoviPredmemorija.uTijeku = nil
+	close(poziv.gotovo)
+	pragoviPredmemorija.Unlock()
+	return out, err
 }
 
 // StanjeSlivova uspoređuje kišu oko sada (OborineOkoSada: ključ 0 su 24 sata

@@ -654,7 +654,7 @@ func redakSliva(s SlivUKisi) RedakSliva {
 			r.Dolazi6 = mmSliva(s.Dolazi6)
 			r.Ukratko += " · " + strconv.Itoa(prognoza.DaniKiseUnaprijed) + " dana " + r.Dolazi6
 		}
-		r.Rijetko = rijetkostKise(s.Razina, s.Ucestalost, s.Zasto)
+		r.Rijetko = rijetkostKise(s.Razina, s.Ucestalost, s.Zasto, s.Pragovi.Ima())
 		if s.Zadrzano {
 			r.Rijetko = spoji(" · ", r.Rijetko, prognoza.TekstZadrzano)
 		}
@@ -677,14 +677,17 @@ func mmSliva(v float64) string {
 // nije zadnja 24 h, jer stupci pokazuju samo palo 24 h i očekivano 48 h
 var prozoriKise = map[string]string{"palo u zadnja 72 sata": "palo u 72 h", "palo i očekuje se u 72 sata": "palo i očekivano u 72 h"}
 
-// rijetkostKise: „uobičajeno” ispod svih pragova, inače koliko često
-// toliko padne i, kad nije riječ o zadnja 24 h, u kojem razdoblju
-// („jednom godišnje · palo u 72 h”)
-func rijetkostKise(razina int, ucestalost, zasto string) string {
-	if razina == 0 || ucestalost == "" {
-		return "uobičajeno"
+// rijetkostKise: „uobičajeno” ispod svih pragova kad usporedba postoji,
+// poruka da nema povijesti kad pragova nema, inače koliko često toliko padne
+// i, kad nije riječ o zadnja 24 h, u kojem razdoblju („jednom godišnje · palo u 72 h”)
+func rijetkostKise(razina int, ucestalost, zasto string, imaPragove bool) string {
+	if razina > 0 && ucestalost != "" {
+		return spoji(" · ", strings.TrimPrefix(ucestalost, pocetakUcestalosti), prozoriKise[zasto])
 	}
-	return spoji(" · ", strings.TrimPrefix(ucestalost, pocetakUcestalosti), prozoriKise[zasto])
+	if !imaPragove {
+		return "nema povijesti za usporedbu"
+	}
+	return "uobičajeno"
 }
 
 // porastiSliva: „Osijek +45 cm u pon.” za letve s porastom od 5 cm i više
