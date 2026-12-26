@@ -103,9 +103,32 @@ func TestOvjeraNacrtaKadJeUredjajPoslijeOznacen(t *testing.T) {
 	})
 }
 
-// Pitanje se postavlja samo za vrijednost uređaja: ne za vodostaj koji je u
-// istom trenutku upisala osoba, ni za akt koji se na vodostaj ne poziva. Kad
-// se oznake, očitanja ili letva ne daju pročitati, ovjera to kaže i pita.
+// Krivo očitanje uređaja može se poslije oznake kvara i obrisati. Nacrt s tim
+// vodostajem ni tada ne prolazi ovjeru bez potvrde, a pitanje ne tvrdi da
+// očitanje postoji. Kad isti vodostaj stoji kao ručno očitanje, pitanja nema.
+func TestOvjeraNacrtaKadJeOcitanjeUredjajaObrisano(t *testing.T) {
+	ctx := context.Background()
+	o, oz, a, kad := nacrtUredjaja(t)
+	oz.stavi(kad.Add(-10 * time.Minute))
+	o.izvrsi(t, `DELETE FROM readings WHERE level_cm = 420`)
+	p := o.akti.PitanjeKvaraZaOvjeru(ctx, a)
+	if p != "Vodostaja 420 cm iz akta nema među očitanjima letve Primjerovo, a njezin je mjerni uređaj za to vrijeme označen kao pokvaren." {
+		t.Errorf("pitanje: %q", p)
+	}
+	var treba *service.TrebaPotvrduError
+	if _, _, err := o.akti.Ovjeri(ctx, o.ovlasti, o.rukovod, a.ID, potvrdaPrimatelja); !errors.As(err, &treba) {
+		t.Fatalf("ovjera bez potvrde: %v", err)
+	}
+	o.uredjaj(t, 420, kad, models.ReadingSourceManual)
+	ovjeren, _, err := o.akti.Ovjeri(ctx, o.ovlasti, o.rukovod, a.ID, potvrdaPrimatelja)
+	if err != nil || ovjeren.ImaPotvrdu(models.PotvrdaKvar) {
+		t.Errorf("ovjera uz ručno očitanje: %+v %v", ovjeren, err)
+	}
+}
+
+// Pitanje se postavlja samo za vrijeme pod oznakom kvara: ne za vodostaj koji
+// je u istom trenutku upisala osoba, ni za akt koji se na vodostaj ne poziva.
+// Kad se oznake, očitanja ili letva ne daju pročitati, ovjera to kaže i pita.
 func TestPitanjeKvaraSamoZaVodostajUredjaja(t *testing.T) {
 	ctx := context.Background()
 	o, oz, a, kad := nacrtUredjaja(t)
@@ -132,11 +155,9 @@ func TestPitanjeKvaraSamoZaVodostajUredjaja(t *testing.T) {
 	x.VodostajKad = time.Time{}
 	bezPitanja("vodostaj bez vremena", x)
 	x = *a
-	x.VodostajKad = kad.Add(-7 * time.Minute)
-	bezPitanja("vodostaj kojeg nema među očitanjima", x)
-	x = *a
-	x.VodostajKad = kad.Add(-20 * time.Minute)
-	o.uredjaj(t, 418, x.VodostajKad, models.ReadingSourceAutomatic)
+	x.VodostajKad = kad.Add(-2 * time.Hour)
+	bezPitanja("vodostaj prije oznake, bez očitanja", x)
+	o.uredjaj(t, 420, x.VodostajKad, models.ReadingSourceAutomatic)
 	bezPitanja("očitanje uređaja prije oznake", x)
 	x = *a
 	x.StationID = uuid.NewString()
@@ -154,8 +175,12 @@ func TestPitanjeKvaraSamoZaVodostajUredjaja(t *testing.T) {
 	x = *a
 	drugi := 335
 	x.VodostajCm = &drugi
+	if p := o.akti.PitanjeKvaraZaOvjeru(ctx, &x); !strings.HasPrefix(p, "Vodostaja 335 cm iz akta nema među očitanjima") {
+		t.Errorf("upisan vodostaj bez ručnog očitanja: %q", p)
+	}
+	o.uredjaj(t, drugi, kad, models.ReadingSourceManual)
 	bezPitanja("dojavljen vodostaj iz istog trenutka kao uređaj", x)
-	o.izvrsi(t, `UPDATE readings SET level_cm = 431, sirovo_cm = 420 WHERE level_cm = 420`)
+	o.izvrsi(t, `UPDATE readings SET level_cm = 431, sirovo_cm = 420 WHERE level_cm = 420 AND measured_at = (SELECT MAX(measured_at) FROM readings WHERE level_cm = 420)`)
 	if p := o.akti.PitanjeKvaraZaOvjeru(ctx, a); p != pitanjeKvara420 {
 		t.Errorf("vodostaj uređaja koji je poslije ispravljen: %q", p)
 	}
@@ -253,6 +278,8 @@ func TestZamjenaVodostajaRukomUpisanim(t *testing.T) {
 	if strings.Contains(b.Uvod, "420") || !strings.Contains(b.Uvod, "vodostaj od 335 cm") || b.Zavrsno != "Vlastita završna rečenica." {
 		t.Errorf("tekst poslije zamjene: %q %q", b.Uvod, b.Zavrsno)
 	}
+	// stranica nacrta upisani vodostaj odmah upiše i u Očitanja letve
+	o.uredjaj(t, cm, kad.Add(20*time.Minute), models.ReadingSourceManual)
 	if p := o.akti.PitanjeKvaraZaOvjeru(ctx, b); p != "" {
 		t.Errorf("pitanje poslije zamjene: %q", p)
 	}

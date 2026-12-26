@@ -16,27 +16,25 @@ import (
 
 // pitanjeNeprovjerenogKvara stoji uz nacrt kad se očitanja letve ili oznake
 // kvara ne daju pročitati: ne zna se je li vodostaj u aktu dobar.
-const pitanjeNeprovjerenogKvara = "Ne može se provjeriti je li mjerni uređaj koji je dao vodostaj u aktu označen kao pokvaren."
+const pitanjeNeprovjerenogKvara = "Ne može se provjeriti je li mjerni uređaj bio u kvaru kad je izmjeren vodostaj u aktu."
 
 // PitanjeKvaraZaOvjeru je pitanje koje ovjera nacrta postavlja kad je
 // vodostaj u njemu s mjernog uređaja koji je operater, najčešće poslije
-// sastavljanja nacrta, za to vrijeme označio kao pokvaren. Isto pita i kad se
+// sastavljanja nacrta, za to vrijeme označio kao pokvaren. Pita i kad takvog
+// vodostaja među očitanjima više nema, npr. jer je krivo obrisano, i kad se
 // to ne da provjeriti. Prazno kad potvrda ne treba: akt je već ovjeren, ne
-// poziva se na vodostaj (obrana od leda, prognoza) ili je vodostaj upisala
-// osoba.
+// poziva se na vodostaj (obrana od leda, prognoza) ili isti vodostaj stoji
+// kao ručno očitanje.
 func (s *AktService) PitanjeKvaraZaOvjeru(ctx context.Context, a *models.Akt) string {
 	if s.kvar == nil || a.Ovjeren() || !vodostajUTekstu(a) {
 		return ""
 	}
-	oznacen, err := s.vodostajPodOznakom(ctx, a)
-	switch {
-	case err != nil:
+	pitanje, err := s.pitanjeUzOznaku(ctx, a)
+	if err != nil {
 		log.Printf("akt %s: vodostaj letve %s se ne da provjeriti: %v", a.ID, a.StationName, err)
 		return pitanjeNeprovjerenogKvara
-	case !oznacen:
-		return ""
 	}
-	return fmt.Sprintf("Vodostaj %d cm u aktu dao je mjerni uređaj letve %s, a on je za to vrijeme označen kao pokvaren.", *a.VodostajCm, a.StationName)
+	return pitanje
 }
 
 // vodostajUTekstu javlja poziva li se akt na vodostaj iz poznatog trenutka.
@@ -44,44 +42,50 @@ func vodostajUTekstu(a *models.Akt) bool {
 	return !a.Led && a.VodostajCm != nil && !a.VodostajKad.IsZero()
 }
 
-// vodostajPodOznakom javlja je li vodostaj nacrta vrijednost mjernog uređaja
-// pod ručnom oznakom kvara. Akt ne pamti otkud mu je vodostaj, pa se to vidi
-// iz očitanja letve u istom trenutku.
-func (s *AktService) vodostajPodOznakom(ctx context.Context, a *models.Akt) (bool, error) {
+// pitanjeUzOznaku je pitanje uz vodostaj nacrta iz vremena koje je pod ručnom
+// oznakom kvara; prazno kad nije pod oznakom ili ga je upisala osoba. Akt ne
+// pamti otkud mu je vodostaj, pa se to vidi iz očitanja letve u istom
+// trenutku. Kad ga ondje nema, piše samo to: možda ga je dao uređaj pa je
+// obrisan, a možda ručni upis nije stigao u Očitanja.
+func (s *AktService) pitanjeUzOznaku(ctx context.Context, a *models.Akt) (string, error) {
 	st, err := s.letvaNacrta(ctx, a)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	rds, err := s.readings.List(ctx, repository.ReadingFilter{StationID: st.ID.String(), From: a.VodostajKad, To: a.VodostajKad})
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	uredjaj := vodostajUredjaja(rds, *a.VodostajCm)
-	if uredjaj == nil {
-		return false, nil
+	uredjaj, rucno := tkoJeDaoVodostaj(rds, *a.VodostajCm)
+	if rucno {
+		return "", nil
 	}
 	k := s.kvar.samoOznake(ctx, st.Code)
-	if k.Neprovjeren() {
-		return false, errors.New("oznake kvara se ne daju pročitati")
+	switch {
+	case k.Neprovjeren():
+		return "", errors.New("oznake kvara se ne daju pročitati")
+	case !k.podOznakom(a.VodostajKad):
+		return "", nil
+	case uredjaj:
+		return fmt.Sprintf("Vodostaj %d cm u aktu dao je mjerni uređaj letve %s, a on je za to vrijeme označen kao pokvaren.", *a.VodostajCm, a.StationName), nil
 	}
-	return k.PodOznakom(*uredjaj), nil
+	return fmt.Sprintf("Vodostaja %d cm iz akta nema među očitanjima letve %s, a njezin je mjerni uređaj za to vrijeme označen kao pokvaren.", *a.VodostajCm, a.StationName), nil
 }
 
-// vodostajUredjaja je očitanje uređaja, među očitanjima iz istog trenutka, na
-// koje se poziva akt s vodostajem cm; nil kad ga uređaj nije dao ili kad je
-// isti vodostaj u tom trenutku upisala i osoba.
-func vodostajUredjaja(rds []models.Reading, cm int) *models.Reading {
-	var uredjaj *models.Reading
-	for i := range rds {
-		switch {
-		case !daoVodostaj(rds[i], cm):
-		case rds[i].Source == models.ReadingSourceManual:
-			return nil
-		default:
-			uredjaj = &rds[i]
+// tkoJeDaoVodostaj javlja je li među očitanjima iz istog trenutka vodostaj cm
+// dao uređaj i je li ga upisala osoba.
+func tkoJeDaoVodostaj(rds []models.Reading, cm int) (uredjaj, rucno bool) {
+	for _, o := range rds {
+		if !daoVodostaj(o, cm) {
+			continue
+		}
+		if o.Source == models.ReadingSourceManual {
+			rucno = true
+		} else {
+			uredjaj = true
 		}
 	}
-	return uredjaj
+	return uredjaj, rucno
 }
 
 // daoVodostaj javlja je li cm vodostaj očitanja, onaj na letvi ili onaj kako
@@ -136,8 +140,9 @@ func TkoMijenjaVodostaj(a *models.Akt) string {
 // ZamijeniVodostaj stavlja u nacrt drugo očitanje ili rukom upisan vodostaj
 // (OcitanjeID, RucniCm i RucnoKad iz z) kad je onaj u nacrtu s mjernog
 // uređaja označenog kao pokvarenog. Smije samo osoba koja je nacrt sastavila
-// (SmijeUreditiNacrt). Drugo se u nacrtu ovako ne mijenja, ni stadij. rucniUvod javlja da je uvod bio ručno ispravljen tako da se stari
-// vodostaj u njemu ne prepoznaje, pa je složen iznova.
+// (SmijeUreditiNacrt). Drugo se u nacrtu ovako ne mijenja, ni stadij.
+// rucniUvod javlja da je uvod bio ručno ispravljen tako da se stari vodostaj u
+// njemu ne prepoznaje, pa je složen iznova.
 func (s *AktService) ZamijeniVodostaj(ctx context.Context, perms *models.UserPermissions, u *models.User, id string, z ZahtjevAkta) (a *models.Akt, rucniUvod bool, err error) {
 	if a, err = s.nacrtZaZamjenu(ctx, perms, u, id); err != nil {
 		return nil, false, err
