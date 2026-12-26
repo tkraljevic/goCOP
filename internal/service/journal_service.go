@@ -538,11 +538,8 @@ func (s *JournalService) GetSheet(ctx context.Context, id string) (*models.Journ
 // strojevima s prethodnog lista i, kad ima interneta, vremenskim prilikama.
 // U danu može biti više listova — po ekipi, kao u tiskanom dnevniku.
 func (s *JournalService) NewSheet(ctx context.Context, u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, day time.Time, label string) (*models.JournalSheet, error) {
-	if err := bezListova(j); err != nil {
+	if err := s.provjeriNoviList(perms, o, j, day); err != nil {
 		return nil, err
-	}
-	if !s.CanWrite(perms, o) {
-		return nil, errors.New("nemaš pravo pisati u ovaj dnevnik")
 	}
 	sh := &models.JournalSheet{JournalID: j.ID, Date: day, Label: strings.TrimSpace(label)}
 	if u != nil {
@@ -584,6 +581,37 @@ func bezListova(j *models.Journal) error {
 		return errors.New("dnevnik COP-a nema listova: zapis upiši izravno u dnevnik")
 	}
 	return nil
+}
+
+func (s *JournalService) provjeriNoviList(perms *models.UserPermissions, o models.Opseg, j *models.Journal, day time.Time) error {
+	if err := bezListova(j); err != nil {
+		return err
+	}
+	if !s.CanWrite(perms, o) {
+		return errors.New("nemaš pravo pisati u ovaj dnevnik")
+	}
+	return danListaURazdoblju(j, day)
+}
+
+func danListaURazdoblju(j *models.Journal, day time.Time) error {
+	if j.Reconstruction {
+		return nil
+	}
+	dan := pocetakDana(day.In(models.Zagreb))
+	if j.StartedAt != nil && dan.Before(pocetakDana(j.StartedAt.In(models.Zagreb))) {
+		return fmt.Errorf("list mora biti u razdoblju dnevnika (%s)", razdobljeDnevnikaTekst(j))
+	}
+	if j.EndedAt != nil && dan.After(pocetakDana(j.EndedAt.In(models.Zagreb))) {
+		return fmt.Errorf("list mora biti u razdoblju dnevnika (%s)", razdobljeDnevnikaTekst(j))
+	}
+	return nil
+}
+
+func razdobljeDnevnikaTekst(j *models.Journal) string {
+	if j.StartedAt != nil {
+		return j.Razdoblje()
+	}
+	return "do " + j.EndedAt.In(models.Zagreb).Format("2. 1. 2006.")
 }
 
 // fillWeather puni prilike s Open-Meteo; bez interneta ostaje prazno, bez greške
