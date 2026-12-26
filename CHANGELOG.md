@@ -43,6 +43,23 @@ Alfa traje dok se ne zaokruže funkcionalnosti koje program treba imati.
 - **Najviši i najniži vodostaj na Prognozama.** Kad stigne nova arhiva, računaju se
   iznova isti dan, a ne tek sutradan.
 - **Led.** Temperatura vode iz registra vidi se i kad se arhiva ne da otvoriti.
+- **Sati rada agregata.** U očitanje crpne stanice upisuješ sate rada svih
+  agregata, a ne samo prva tri. Računalo sa starijim izdanjem sate od četvrtog
+  agregata dalje ne prikazuje, ali ih čuva i pokaže kad se nadogradi.
+- **Najveći protok.** Program prima protok do 20 000 m³/s. Prije je primao do
+  100 000, pa je prošao i broj s nulom viška.
+- **Nova letva.** „Dodaj na dionicu” stvarno doda letvu na dionicu, uz njezinu
+  vodu, pa je možeš i dalje uređivati.
+- **Najviši i najniži vodostaj godine.** Očitanje od 1. siječnja u 0 h više se ne
+  broji u staru godinu.
+- **Paket arhive koji čeka.** Kad se paket ne da pročitati ili ugraditi, npr. jer je
+  disk pun, pločica razmjene kaže što provjeriti. Program pokušava ponovno, bez
+  ponovnog pokretanja.
+- **Paket arhive i područje letve.** Kad se područje ne da pročitati, paket čeka
+  idući krug. Prije ga računala koja prate samo to područje nisu dobila.
+- **Kiša s kišomjera u arhivi.** Kad je arhiva noću zauzeta, program pokuša ponovno
+  isti dan, a ne tek sutradan.
+- **Mapa arhive.** Stari sati se ne gube ni kad je u nazivu mape uglata zagrada.
 - **Upis i popis očitanja u Pomoći.** Koraci pokazuju gumbe kakvi su u programu, a
   nazivi polja pisani su kao u obrascu.
 
