@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"slices"
 	"time"
@@ -155,16 +156,29 @@ func listVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (b
 	return len(sve) > 0 && (len(bez) == 0 || !reflect.DeepEqual(sloziListDnevnika(sve), sloziListDnevnika(bez))), nil
 }
 
-// prijavaVerzijaNaPovrsini: objavljena prijava slaže se usporedbom svake
-// verzije s onom koju je zamijenila (apply_prijave.go), pa dok nije obrisana
-// ostaju joj sve objavljene verzije, kao i pri sažimanju (pravilaSazimanja).
+// prijavaVerzijaNaPovrsini: objavljena prijava slaže se iz svih objavljenih
+// verzija (prijavaNaPovrsini), pa uz zadnju ostaje i svaka bez koje bi
+// izgledala drukčije, npr. ona s klasom upisanom na drugom računalu.
 func prijavaVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
 	povijest, err := povijestTx(ctx, tx, v.Entity, v.EntityID)
 	if err != nil || !sadrziVerziju(povijest, v.VersionID) || povijest[0].Archived {
 		return false, err
 	}
-	objavljena := len(objavljeneVerzije([]ledger.Version{v})) > 0
-	return objavljena || povijest[0].VersionID == v.VersionID, nil
+	if povijest[0].VersionID == v.VersionID {
+		return true, nil
+	}
+	return !istaPrijava(prijavaNaPovrsini(povijest), prijavaNaPovrsini(bezVerzije(povijest, v.VersionID))), nil
+}
+
+// istaPrijava uspoređuje sadržaj, a ne zapis: spojena prijava zapisana je
+// iznova, pa joj se zapis razlikuje i kad je sve isto
+func istaPrijava(a, b ledger.Version) bool {
+	if bytes.Equal(a.Payload, b.Payload) {
+		return true
+	}
+	var x, y models.PrijavaSTerena
+	greska := errors.Join(json.Unmarshal(a.Payload, &x), json.Unmarshal(b.Payload, &y))
+	return greska == nil && reflect.DeepEqual(x, y)
 }
 
 func opozivVerzijaNaPovrsini(ctx context.Context, tx *sql.Tx, v ledger.Version) (bool, error) {
