@@ -100,7 +100,7 @@ type razmjenaArhive struct {
 	mu       sync.Mutex             // jedan krug objave i primanja u isto vrijeme
 	jm       sync.Mutex             // čuva javljeno; stanje ga čita dok krug traje
 	javljeno map[string]bool        // što je jednom zapisano u dnevnik, da se ne ponavlja svaki krug
-	zapele   map[string]zapeliPaket // paket koji nije ugrađen ili objavljen jer bi nestala očitanja, po „primanje:” ili „objava:” i letvi (pod jm)
+	zapele   map[string]zapeliPaket // paket koji nije ugrađen ili objavljen (gubitak očitanja ili nečitljiva datoteka), po „primanje:”, „objava:” ili „necitljiv:” i letvi (pod jm)
 	potakni  chan struct{}
 	nakon    func() // zove se nakon ugradnje primljenih paketa (pod jm); nil bez nje
 }
@@ -211,6 +211,7 @@ func (r *razmjenaArhive) objaviUKazalo(ctx context.Context, p arhiva.UPaketu, b 
 	}
 	r.makniZapelu("objava:" + p.Letva)
 	r.makniZapelu("primanje:" + p.Letva)
+	r.makniZapelu("necitljiv:" + p.Letva)
 	return true, nil
 }
 
@@ -296,11 +297,12 @@ func (r *razmjenaArhive) uMrezi(letva string) (bool, error) {
 	return !v.Archived, nil
 }
 
-// zapeliPaket je paket koji nije ugrađen ili objavljen jer bi nestala
-// očitanja. Letva i računalo su šifre; rečenicu s nazivima slaže pločica
-// (zapeleRijecima), jer dežurni šifre ne zna.
+// zapeliPaket je paket koji nije ugrađen ili objavljen (gubitak očitanja
+// ili nečitljiva datoteka na disku). Letva i računalo su šifre; rečenicu s
+// nazivima slaže pločica (zapeleRijecima), jer dežurni šifre ne zna.
 type zapeliPaket struct {
 	objava    bool     // ovo računalo nije objavilo svoj paket; inače nije ugradilo tuđi
+	necitljiv bool     // paket koji je stigao ne da se pročitati s diska
 	letva     string   // šifra letve
 	racunalo  string   // tko je izdao paket koji nije ugrađen, ili tko je objavio očitanja koja nedostaju
 	razdoblje string   // razdoblje očitanja koja bi nestala, arhiva.Gubitak.Razdoblje
@@ -309,6 +311,9 @@ type zapeliPaket struct {
 
 // recenica je zapeli paket riječima dežurnog, uz naziv letve i računala
 func (z zapeliPaket) recenica(letva, racunalo string) string {
+	if z.necitljiv {
+		return fmt.Sprintf("Paket letve %s ne da se pročitati s diska. Provjeri disk i prava datoteka ili javi administratoru.", letva)
+	}
 	if z.objava {
 		return fmt.Sprintf("Nije objavljeno: paket letve %s nema očitanja %s koja je objavilo računalo %s.%s "+
 			"Na ovom računalu treba dopuniti izvorne datoteke (javi administratoru). Na drugim računalima ostaju dosadašnja očitanja.",
@@ -512,8 +517,12 @@ func (r *razmjenaArhive) ugradiStigli(ctx context.Context, ro *sql.DB, autor str
 	}
 	b, _, err := r.sp.Citaj(ctx, p.Sadrzaj)
 	if err != nil {
+		r.javiJednom("necitljiv:"+kljuc, "arhiva: paket letve %s (v%d) ne da se pročitati s diska: %v", p.Letva, p.Izdanje, err)
+		r.zapamtiZapelu("necitljiv:"+p.Letva, zapeliPaket{necitljiv: true, letva: p.Letva})
 		return false, false
 	}
+	r.zaboraviJavljeno("necitljiv:" + kljuc)
+	r.makniZapelu("necitljiv:" + p.Letva)
 	odbijen, err := r.ugradiPaket(ro, autor, p, b)
 	switch {
 	case arhiva.JeZauzeta(err):
@@ -634,8 +643,8 @@ type stanjeArhive struct {
 	NePrati     int    // pretplata ih ne pokriva
 	Odbijeno    int    // nisu se dali ugraditi
 	Trenutno    string // posao koji upravo drži arhivu
-	// Zapele su paketi koji nisu ugrađeni ili objavljeni jer bi nestala
-	// očitanja, poredani po letvi
+	// Zapele su paketi koji nisu ugrađeni ili objavljeni (gubitak očitanja
+	// ili nečitljiva datoteka), poredani po ključu
 	Zapele []zapeliPaket
 }
 

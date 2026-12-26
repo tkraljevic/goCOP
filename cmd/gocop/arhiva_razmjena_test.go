@@ -710,3 +710,142 @@ func TestObjavaPreskacePaketKodGreskeCitanjaPodrucja(t *testing.T) {
 		t.Error("već objavljeni paketi su promijenjeni")
 	}
 }
+
+// Paket koji je stigao, a ne da se pročitati s diska, jednom zapiše grešku
+// u dnevnik i pokaže kratko objašnjenje na pločici razmjene (bez puta i
+// sirove greške). Kad se poslije pročita i ugradi, poruka s pločice nestane.
+func TestNecitljivPaketNaDiskuJavljaSeNaPlocici(t *testing.T) {
+	ctx := context.Background()
+	bazaA, recA, _ := cvorZaTest(t, "osijek")
+	bazaB, recB, _ := cvorZaTest(t, "laptop")
+	dirA, dirB := t.TempDir(), t.TempDir()
+
+	putA := filepath.Join(dirA, "vodostaji.db")
+	arhA, err := sql.Open("sqlite", putA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer arhA.Close()
+	if err := arhiva.PripremiPraznu(arhA); err != nil {
+		t.Fatal(err)
+	}
+	res, err := arhA.Exec(`INSERT INTO nizovi (sliv, letva, izvor, velicina, vrsta, zapisa) VALUES ('drava','bistrica','his2000','vodostaj','satni',1)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	niz, err := res.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := arhA.Exec(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (?,1000,150)`, niz); err != nil {
+		t.Fatal(err)
+	}
+	paketi := filepath.Join(dirA, "pakete")
+	if _, err := arhiva.Izdaj(arhA, paketi, recA.Cvor(), "", false, nil, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+
+	spA, err := sadrzaj.Otvori("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &razmjenaArhive{baza: bazaA, rec: recA, sp: spA, arhivaPut: putA, paketiDir: paketi, javljeno: map[string]bool{}}
+	if n, err := a.objavi(ctx); err != nil || n != 1 {
+		t.Fatalf("objava: %d %v", n, err)
+	}
+	verzije, err := recA.Since(ctx, "", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := recB.Apply(ctx, verzije); err != nil {
+		t.Fatal(err)
+	}
+
+	spPutB := filepath.Join(dirB, "sadrzaj.db")
+	spB, err := otvoriSadrzaj(spPutB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := spB.Zatvori(); err != nil {
+			t.Logf("zatvaranje spremišta: %v", err)
+		}
+	})
+	var kazalo paketUKnjizi
+	if err := json.Unmarshal(verzije[len(verzije)-1].Payload, &kazalo); err != nil {
+		t.Fatal(err)
+	}
+	bajtovi, vrsta, err := spA.Citaj(ctx, kazalo.Sadrzaj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := spB.UpisiProvjereno(ctx, kazalo.Sadrzaj, vrsta, bajtovi, "osijek"); err != nil {
+		t.Fatal(err)
+	}
+
+	// pronađi datoteku paketa na disku i učini je nečitljivom
+	var datoteka string
+	if err := filepath.WalkDir(sadrzaj.MapaUz(spPutB), func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".cop") {
+			datoteka = p
+		}
+		return err
+	}); err != nil || datoteka == "" {
+		t.Fatalf("datoteka paketa nije nađena (%q): %v", datoteka, err)
+	}
+	if err := os.Chmod(datoteka, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(datoteka, 0o600); err != nil {
+			t.Logf("vraćanje prava: %v", err)
+		}
+	})
+
+	if _, err := bazaB.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at) VALUES ('st-b', 'bistrica', 'Bistrica most', datetime('now'), datetime('now'))`); err != nil {
+		t.Fatal(err)
+	}
+	putB := filepath.Join(dirB, "vodostaji.db")
+	b := &razmjenaArhive{baza: bazaB, rec: recB, sp: spB, arhivaPut: putB, javljeno: map[string]bool{}, zapele: map[string]zapeliPaket{},
+		zeli: func(context.Context, string, string) bool { return true },
+		ugradi: func(s *arhiva.Sadrzaj) error {
+			arhB, err := sql.Open("sqlite", putB)
+			if err != nil {
+				return err
+			}
+			defer arhB.Close()
+			if err := arhiva.PripremiPraznu(arhB); err != nil {
+				return err
+			}
+			return arhiva.Ugradi(arhB, putB, s)
+		}}
+
+	dnevnik := zapisDnevnika(t)
+	b.primi(ctx)
+	b.primi(ctx)
+
+	if c := strings.Count(dnevnik.String(), "paket letve bistrica (v1) ne da se pročitati s diska"); c != 1 {
+		t.Errorf("poruka u dnevniku %d puta, želim 1:\n%s", c, dnevnik)
+	}
+	st := b.stanje(ctx)
+	if st.Ceka != 1 || st.Odbijeno != 0 || len(st.Zapele) != 1 {
+		t.Fatalf("stanje dok je nečitljiv: %+v", st)
+	}
+	poruke := b.zapeleRijecima(ctx, st.Zapele, nil)
+	if len(poruke) != 1 || !strings.Contains(poruke[0], "Bistrica most") {
+		t.Fatalf("poruka na pločici: %q", poruke)
+	}
+	if strings.Contains(poruke[0], datoteka) || strings.Contains(poruke[0], "permission denied") {
+		t.Errorf("poruka na pločici ne smije sadržavati put ni grešku sustava: %q", poruke[0])
+	}
+
+	// nakon vraćanja prava čitanja paket se ugradi i poruka nestaje s pločice
+	if err := os.Chmod(datoteka, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b.primi(ctx)
+	st = b.stanje(ctx)
+	if st.Ugradjeno != 1 || st.Ceka != 0 || len(st.Zapele) != 0 {
+		t.Errorf("stanje nakon oporavka: %+v", st)
+	}
+}
