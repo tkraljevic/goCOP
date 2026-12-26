@@ -173,7 +173,7 @@ func TestZamjenaVodostajaSaStraniceNacrta(t *testing.T) {
 	if strings.Contains(s, "potvrda_kvar") || strings.Contains(s, "420") || !strings.Contains(s, "vodostaj od 325 cm") {
 		t.Error("nacrt poslije zamjene")
 	}
-	if l := o.posalji("rukovoditelj", "ovjeri", url.Values{"otisak": {otisakSaStranice(t, s)}, "potvrda_primatelja": {"1"}}); !strings.Contains(l, "success=") {
+	if l := o.posalji("rukovoditelj", "ovjeri", url.Values{"otisak": {otisakSaStranice(t, s)}, "otisak_nacrta": {otisakNacrtaSaStranice(t, s)}, "potvrda_primatelja": {"1"}}); !strings.Contains(l, "success=") {
 		t.Errorf("ovjera poslije zamjene: %s", l)
 	}
 }
