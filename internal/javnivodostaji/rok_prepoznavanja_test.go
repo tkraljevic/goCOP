@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -80,11 +81,11 @@ func TestPreuzimanjeNeCekaUcenje(t *testing.T) {
 				}
 				var dnevnik []string
 				u.Zapisnik = func(f string, a ...any) { dnevnik = append(dnevnik, f) }
-				nauceno := false
+				var nauceno atomic.Bool
 				u.Kvarovi = func(ctx context.Context, _ string, _, _ time.Time) (models.RazdobljaKvara, error) {
 					select {
 					case <-time.After(s.uci):
-						nauceno = true
+						nauceno.Store(true)
 					case <-ctx.Done():
 					}
 					return nil, ctx.Err()
@@ -109,8 +110,8 @@ func TestPreuzimanjeNeCekaUcenje(t *testing.T) {
 					t.Errorf("dnevnik: %q", dnevnik)
 				}
 				time.Sleep(2 * time.Minute)
-				if nauceno != s.nauceno {
-					t.Errorf("učenje dovršeno: %v, želim %v", nauceno, s.nauceno)
+				if nauceno.Load() != s.nauceno {
+					t.Errorf("učenje dovršeno: %v, želim %v", nauceno.Load(), s.nauceno)
 				}
 			})
 		})
