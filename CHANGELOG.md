@@ -201,8 +201,22 @@ više ne uzimaju njegov broj kao da je dobar.
   „Očitao” ostalo je prazno.
 - **Povijest izmjena.** Tako se sad u cijelom programu i Pomoći zove ono što je
   prije bilo „knjiga verzija”, a gumb za sažimanje zove se „Sažmi povijest”.
+- **Akt bez obavijesti u dnevniku COP-a.** Kad je obavijest o ovjerenom aktu
+  završila u već zaključenom dnevniku, otvoreni dnevnik COP-a to kaže, a gumb
+  otvori nov zapis s već upisanim tekstom.
+- **Prekid obrane od poplava i leda.** Kad su označene dionice s obje vrste
+  obrane, program traži zaseban prekid za svaku i kaže koje su dionice u kojoj.
+- **Roba na putu u tablici za Glavni centar.** Ispod tablice stoji zaseban popis
+  robe koja je tog dana bila na putu. U zbroj skladišta ne ulazi.
+- **Led u CSV tablici očitanja.** Izvoz očitanja letve ima ledenu pojavu i
+  postotak leda, a ispravci se čitaju natrag. Starija tablica led ne dira.
+- **Županija općine.** Kad općini promijeniš županiju, s njom prijeđu i njezina
+  naselja i veze s dionicama.
+- **Ikona na Linuxu.** Instalacija na kraju kaže kako se ikona u traci uključuje.
+- **Pomoć.** Početno poglavlje je kraće. Piše i zašto prijavu greške treba
+  otvoriti na stranici na koju se odnosi.
 
-## 0.0.95-alfa — 28. 12. 2026.
+## 0.0.95-alfa — 26. 12. 2026.
 
 Uz svaku letvu na Prognozama sad možeš otvoriti graf, a sam graf je
 pregledniji: vrijednost za svaki dan, crta za „sada” i pragovi s nazivom.
