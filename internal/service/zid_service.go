@@ -465,6 +465,11 @@ func (k *skupljacZida) komad(verzije []ledger.Version) {
 func (k *skupljacZida) komadIzvoza(ctx context.Context, verzije []ledger.Version, najvise int, ishod *IshodIzvoza, zadnji *time.Time, obradi func(Dogadjaj) error) (bool, error) {
 	k.c.brisanjaOcitanja = map[string]*Ponistenje{}
 	k.c.ucitajBrisanjaOcitanja(verzije)
+	// Izvoz traje dulje od stranice, pa svaki komad ima svoj rok za stanje
+	// uređaja: inače bi uz letve iz starijih komada uvijek pisalo „nije
+	// provjereno”.
+	k.c.rokKvara = time.Time{}
+	k.c.ucitajKvarove(verzije)
 	for _, v := range verzije {
 		if err := ctx.Err(); err != nil {
 			return false, err
@@ -646,7 +651,8 @@ type opisivac struct {
 	oznake       map[string][]models.KvarUredjaja
 	greskaOznaka bool
 	// rokKvara je zajednički rok za stanje uređaja svih letava jednog
-	// iscrtavanja zida: RokUredjaja od prvog čitanja
+	// iscrtavanja zida, a u izvozu jednog komada knjige: RokUredjaja od
+	// prvog čitanja; prazan dok se ne čita
 	rokKvara time.Time
 }
 
@@ -684,6 +690,8 @@ func (c *opisivac) procitajKvarove(sifre []string) {
 	if c.kvarovi == nil {
 		c.kvarovi = map[string]KvarLetve{}
 		c.oznake, c.greskaOznaka = p.Oznake(c.ctx)
+	}
+	if c.rokKvara.IsZero() {
 		c.rokKvara = time.Now().Add(RokUredjaja)
 	}
 	ctx, odustani := context.WithDeadline(c.ctx, c.rokKvara)
