@@ -183,15 +183,15 @@ func TestArhivaNizoviRedomPovjerenja(t *testing.T) {
 		t.Error("satni niz označen kao dnevni")
 	}
 
-	s := r.StanjeLetve(ctx, "batina")
-	if s == nil || s.Nizova != 5 || s.Zapisa != 9 || s.Od != "1950-03-01" || s.Do != "2020-06-03" {
-		t.Errorf("stanje letve: %+v", s)
+	s, err := r.StanjeLetve(ctx, "batina")
+	if err != nil || s == nil || s.Nizova != 5 || s.Zapisa != 9 || s.Od != "1950-03-01" || s.Do != "2020-06-03" {
+		t.Errorf("stanje letve: %+v, %v", s, err)
 	}
-	if s := r.StanjeLetve(ctx, "ilok"); s != nil {
-		t.Errorf("letva bez nizova: %+v", s)
+	if s, err := r.StanjeLetve(ctx, "ilok"); err != nil || s != nil {
+		t.Errorf("letva bez nizova: %+v, %v", s, err)
 	}
-	if s := r.StanjeLetve(ctx, ""); s != nil {
-		t.Errorf("prazna letva: %+v", s)
+	if s, err := r.StanjeLetve(ctx, ""); err != nil || s != nil {
+		t.Errorf("prazna letva: %+v, %v", s, err)
 	}
 }
 
@@ -631,7 +631,7 @@ func TestBezArhiveSvePrazno(t *testing.T) {
 	if n, kad := r.SpojOtisak(ctx, "x", "v"); n != 0 || !kad.IsZero() {
 		t.Error("SpojOtisak")
 	}
-	if r.StanjeLetve(ctx, "x") != nil {
+	if s, err := r.StanjeLetve(ctx, "x"); s != nil || err != nil {
 		t.Error("StanjeLetve")
 	}
 	if b, err := r.Brojke(ctx); b != nil || err != nil {

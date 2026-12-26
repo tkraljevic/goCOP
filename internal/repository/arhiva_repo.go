@@ -1164,19 +1164,24 @@ func (r *ArhivaRepository) izbrojiSatni(ctx context.Context, letva string) (satn
 
 // StanjeLetve je kratak opis onoga što arhiva o letvi već drži: koliko
 // nizova i zapisa, i koje razdoblje. Pregled paketa ga pokazuje prije
-// ugradnje, a što bi ugradnja obrisala računa arhiva.StoOdlazi.
-func (r *ArhivaRepository) StanjeLetve(ctx context.Context, letva string) *models.StanjeLetve {
+// ugradnje, a što bi ugradnja obrisala računa arhiva.StoOdlazi. Vraća
+// (nil, nil) kad arhive nema ili letva nema nijednog niza, a grešku kad se
+// arhiva ne da pročitati.
+func (r *ArhivaRepository) StanjeLetve(ctx context.Context, letva string) (*models.StanjeLetve, error) {
 	if r == nil || letva == "" {
-		return nil
+		return nil, nil
 	}
 	var s models.StanjeLetve
 	err := r.db.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(zapisa),0),
 		coalesce(min(nullif(od,'')),''), coalesce(max(nullif(do_,'')),'')
 		FROM nizovi WHERE letva = ?`, letva).Scan(&s.Nizova, &s.Zapisa, &s.Od, &s.Do)
-	if err != nil || s.Nizova == 0 {
-		return nil
+	if err != nil {
+		return nil, fmt.Errorf("stanje letve %s u arhivi: %w", letva, err)
 	}
-	return &s
+	if s.Nizova == 0 {
+		return nil, nil
+	}
+	return &s, nil
 }
 
 // RedNizova je zbroj nizova arhive jedne veličine, vrste i izvora.

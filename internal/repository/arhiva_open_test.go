@@ -109,3 +109,20 @@ func TestOpenArhivaRazlikujeNepostojecuOdOstecene(t *testing.T) {
 		t.Errorf("zauzeta arhiva mora vratiti grešku: r=%v, err=%v", r, err)
 	}
 }
+
+// StanjeLetve razlikuje: letva ima nizove, letva nema nizova i arhiva se ne
+// da pročitati (zatvorena baza vraća grešku, ne nil bez greške).
+func TestStanjeLetveKvarCitanja(t *testing.T) {
+	r := punaArhiva(t)
+	ctx := t.Context()
+	if s, err := r.StanjeLetve(ctx, "batina"); err != nil || s == nil || s.Nizova == 0 {
+		t.Fatalf("postojeća letva: %+v, %v", s, err)
+	}
+	if s, err := r.StanjeLetve(ctx, "nema-je"); err != nil || s != nil {
+		t.Fatalf("letva bez nizova: %+v, %v", s, err)
+	}
+	_ = r.Close()
+	if s, err := r.StanjeLetve(ctx, "batina"); err == nil || s != nil {
+		t.Errorf("zatvorena arhiva mora vratiti grešku: %+v, %v", s, err)
+	}
+}
