@@ -597,7 +597,10 @@ func tudjaNapomenaKvara(f url.Values, i int, v models.VodostajUIzvjescu) bool {
 // izvjesceIzObrasca čita obrazac iz zahtjeva; polja su nazvana po odjeljcima
 func izvjesceIzObrasca(r *http.Request) *models.DnevnoIzvjesce {
 	f := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
-	broj := func(k string) int { n, _ := strconv.Atoi(strings.ReplaceAll(f(k), ",", ".")); return n }
+	broj := func(k string) int {
+		n, _ := strconv.Atoi(strings.ReplaceAll(f(k), ",", ".")) // prazno polje je 0
+		return n
+	}
 	iz := &models.DnevnoIzvjesce{SectionCode: f("dionica"), Stadij: models.DefensePhase(f("stadij"))}
 	if t, err := time.ParseInLocation("2006-01-02", f("dan"), models.Zagreb); err == nil {
 		iz.Dan = t
