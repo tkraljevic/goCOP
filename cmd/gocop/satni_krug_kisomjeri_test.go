@@ -227,3 +227,88 @@ func TestKisomjeriBezStabla(t *testing.T) {
 		t.Errorf("bez zadanog stabla: dan %q, uloženo %d puta", k.kisUlozeno, *pozvano)
 	}
 }
+
+// Kad je arhiva noću zauzeta, kišomjeri ne čekaju sutra: idući krug istog
+// dana izgradi i izda preostale letve, a poruka o zauzetosti ide u dnevnik
+// jednom dok traje. Kad sve prođu, dan je gotov.
+func TestKisomjeriPonoveKadJeArhivaZauzeta(t *testing.T) {
+	k, a := krugSKisomjerom(t)
+	k.razmjenaArh = &razmjenaArhive{potakni: make(chan struct{}, 1)}
+	a.zauzeta = true
+	pozvano := lazanUlog(t, []string{"kisomjer-a", "kisomjer-b"}, nil)
+	dnevnik := dnevnikTesta(t)
+	sada := time.Date(2026, 11, 20, 0, 30, 0, 0, kisomjeri.Zagreb)
+
+	k.ulaziKisomjereJednomDnevno(context.Background(), sada)
+	k.ulaziKisomjereJednomDnevno(context.Background(), sada.Add(time.Hour))
+	if *pozvano != 1 {
+		t.Errorf("ulaganje u stablo %d puta, želim 1", *pozvano)
+	}
+	if len(a.izdane) != 0 {
+		t.Fatalf("dok je zauzeta izdane %q", a.izdane)
+	}
+	if n := strings.Count(dnevnik.String(), "arhiva je zauzeta"); n != 1 {
+		t.Errorf("zauzetost u dnevniku %d puta, želim 1:\n%s", n, dnevnik)
+	}
+
+	a.zauzeta = false
+	k.ulaziKisomjereJednomDnevno(context.Background(), sada.Add(2*time.Hour))
+	if !reflect.DeepEqual(a.izdane, []string{"kisomjer-a", "kisomjer-b"}) {
+		t.Fatalf("nakon oslobađanja izdane %q, želim a i b", a.izdane)
+	}
+	if len(k.razmjenaArh.potakni) != 1 {
+		t.Error("razmjena arhive nije potaknuta nakon naknadnog izdavanja")
+	}
+
+	gradnjiPrije := a.gradnji
+	k.ulaziKisomjereJednomDnevno(context.Background(), sada.Add(3*time.Hour))
+	if a.gradnji != gradnjiPrije {
+		t.Errorf("nakon završenog dana gradilo se još (%d -> %d)", gradnjiPrije, a.gradnji)
+	}
+}
+
+// Letva koja trajno ne uspijeva ne smije svaki sat iznova slagati već
+// završene letve niti ponavljati istu grešku u dnevniku; idućeg dana
+// zaostale se opet pokušaju.
+func TestKisomjeriTrajnaGreskaNeSlazeOstaleIDnevnikJednom(t *testing.T) {
+	k, a := krugSKisomjerom(t)
+	a.neGradi, a.neIzdaje = "kisomjer-a", "kisomjer-b"
+	pozvano := lazanUlog(t, []string{"kisomjer-a", "kisomjer-b", "kisomjer-c"}, nil)
+	dnevnik := dnevnikTesta(t)
+	sada := time.Date(2026, 11, 21, 0, 30, 0, 0, kisomjeri.Zagreb)
+
+	for h := range 3 {
+		k.ulaziKisomjereJednomDnevno(context.Background(), sada.Add(time.Duration(h)*time.Hour))
+	}
+	if *pozvano != 1 {
+		t.Errorf("ulaganje u stablo %d puta, želim 1", *pozvano)
+	}
+	if !reflect.DeepEqual(a.izdane, []string{"kisomjer-c"}) {
+		t.Errorf("izdane %q, želim samo jednom kisomjer-c", a.izdane)
+	}
+	cGradnji := 0
+	for _, l := range a.pokusane {
+		if l == "kisomjer-c" {
+			cGradnji++
+		}
+	}
+	if cGradnji != 1 {
+		t.Errorf("kisomjer-c građen %d puta, želim 1 (%q)", cGradnji, a.pokusane)
+	}
+	if n := strings.Count(dnevnik.String(), "gradnja kisomjer-a:"); n != 1 {
+		t.Errorf("greška gradnje u dnevniku %d puta, želim 1:\n%s", n, dnevnik)
+	}
+	if n := strings.Count(dnevnik.String(), "izdavanje kisomjer-b:"); n != 1 {
+		t.Errorf("greška izdavanja u dnevniku %d puta, želim 1:\n%s", n, dnevnik)
+	}
+
+	// idući dan: kvar je uklonjen, a zaostale letve iz jučerašnjeg dana prođu
+	a.neGradi, a.neIzdaje = "", ""
+	k.ulaziKisomjereJednomDnevno(context.Background(), sada.Add(24*time.Hour))
+	if *pozvano != 2 {
+		t.Errorf("idući dan ulaganje %d puta, želim 2", *pozvano)
+	}
+	if !reflect.DeepEqual(a.izdane, []string{"kisomjer-c", "kisomjer-a", "kisomjer-b", "kisomjer-c"}) {
+		t.Errorf("idući dan izdane %q", a.izdane)
+	}
+}
