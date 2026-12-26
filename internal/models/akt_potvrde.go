@@ -6,7 +6,7 @@ import "time"
 // potvrdio i kada (Odluke (8. 10. 2026.)). Bilježi se uz akt, a ne ulazi u
 // potpisani sadržaj.
 type PotvrdaAkta struct {
-	Vrsta string    `json:"vrsta"` // PotvrdaVrijedi, PotvrdaPrimatelji
+	Vrsta string    `json:"vrsta"` // PotvrdaVrijedi, PotvrdaPrimatelji, PotvrdaKvar
 	Tekst string    `json:"tekst"` // što je potvrđeno, kako je pitano
 	TkoID string    `json:"tko_id"`
 	Tko   string    `json:"tko"`
@@ -21,6 +21,9 @@ const (
 	// PotvrdaPrimatelji: akt je ovjeren dok je stajalo upozorenje o popisu
 	// primatelja (Odluke (8. 10. 2026.), pitanje 19)
 	PotvrdaPrimatelji = "PRIMATELJI"
+	// PotvrdaKvar: akt je ovjeren s vodostajem mjernog uređaja koji je za to
+	// vrijeme označen kao pokvaren, ili se to nije dalo provjeriti
+	PotvrdaKvar = "KVAR"
 )
 
 // ImaPotvrdu javlja nosi li akt potvrdu te vrste

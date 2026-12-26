@@ -189,6 +189,12 @@ type AktiPageData struct {
 	// PitanjeVrijedi je pitanje uz „Vrijedi od” izvan uobičajenog raspona
 	// koje ovjera nacrta postavlja (pitanje 17); prazno kad potvrda ne treba
 	PitanjeVrijedi string
+	// PitanjeKvara je pitanje uz vodostaj nacrta s mjernog uređaja koji je
+	// označen kao pokvaren (service.PitanjeKvaraZaOvjeru); prazno kad ga
+	// nema. SmijeZamijenitiVodostaj: osoba ga tada smije zamijeniti, a
+	// Ocitanja su očitanja za izbor
+	PitanjeKvara            string
+	SmijeZamijenitiVodostaj bool
 
 	// špranca
 	Spranca              models.Spranca
@@ -998,6 +1004,7 @@ func (h *AktiHandler) ShowAkt(w http.ResponseWriter, r *http.Request) {
 	odbijenoPonistenje(r, s, perms, &data)
 	h.sukobAkta(r.Context(), s, perms, a, &data)
 	pregledPrimatelja(r.Context(), s, a, &data)
+	h.kvarNacrta(r.Context(), s, a, &data)
 	for i := range data.Sektori {
 		if data.Sektori[i].ID == a.Sektor {
 			data.Sektor = &data.Sektori[i]
@@ -1060,11 +1067,11 @@ func pregledPrimatelja(ctx context.Context, s *service.AktService, a *models.Akt
 }
 
 // potvrdaOvjere su potvrde iz obrasca ovjere: otisak popisa primatelja koji
-// je osoba vidjela, kvačica uz upozorenje o popisu i kvačica uz „Vrijedi
-// od” izvan uobičajenog raspona
+// je osoba vidjela, kvačica uz upozorenje o popisu, kvačica uz „Vrijedi
+// od” izvan uobičajenog raspona i kvačica uz vodostaj uređaja u kvaru
 func potvrdaOvjere(r *http.Request) service.PotvrdaOvjere {
 	return service.PotvrdaOvjere{Otisak: r.FormValue("otisak"), Primatelji: r.FormValue("potvrda_primatelja") == "1",
-		Vrijedi: r.FormValue("potvrda_vrijedi") == "1"}
+		Vrijedi: r.FormValue("potvrda_vrijedi") == "1", Kvar: r.FormValue("potvrda_kvar") == "1"}
 }
 
 // ovjeriSaStranice ovjerava nacrt u goCOP-u sa stranice akta, koja pokazuje

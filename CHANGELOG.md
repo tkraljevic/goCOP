@@ -29,6 +29,10 @@ više ne uzimaju njegov broj kao da je dobar.
   upisuje sam. U izvješću i dnevniku umjesto njega je crtica s razlogom, a nacrt
   akta ima napomenu da vodostaj provjeriš prije ovjere. Ručno očitanje vrijedi i
   usred kvara, a u istoj minuti ide ispred uređaja.
+- **Ovjera uz kvar uređaja.** Kad je uređaj označen u kvaru tek poslije
+  sastavljanja nacrta, stranica nacrta to kaže, a ovjera, i ona skenom, traži
+  potvrdu. Vodostaj u nacrtu tada možeš zamijeniti drugim očitanjem ili ga
+  upisati, i kad nacrt nisi sastavio, a smiješ ga ovjeriti.
 - **Ručno ide ispred uređaja.** Kad ručno očitanje i uređaj imaju isto vrijeme, a
   ne slažu se, svugdje vrijedi ručno: na Naslovnoj, u Očitanjima, na karti, u aktu
   i u odgovoru Letvice. Prije je vrijedilo ono koje je kasnije upisano.

@@ -444,6 +444,14 @@ func (p *ProvjeraKvara) Letve(ctx context.Context, st *models.Station, od, do ti
 	return KvarIz(oz, greska, p.uredjajRazdoblja(ctx, st.Code, od, krajCitanja(do, p.sada()))).UzUmjerenje(st.Umjerenje())
 }
 
+// samoOznake je stanje kvara letve samo po ručnim oznakama operatera, bez
+// onoga što prepoznaje program; Neprovjeren kaže da se oznake ne daju
+// pročitati.
+func (p *ProvjeraKvara) samoOznake(ctx context.Context, sifra string) KvarLetve {
+	oz, greska := p.oznakeLetve(ctx, sifra)
+	return KvarIz(oz, greska, UredjajLetve{})
+}
+
 // uredjajRazdoblja je stanje uređaja letve bez ručnih oznaka u očitanjima
 // od od do do: čekanje ručnog očitanja i svi kvarovi koje je prepoznao
 // program, i oni koji su prestali. Nenaučenu letvu uči (najviše
@@ -548,8 +556,8 @@ func (p *ProvjeraKvara) BezOznacenih(ctx context.Context, sifra string, sva []mo
 	if p == nil || !slices.ContainsFunc(sva, odUredjaja) {
 		return sva, true
 	}
-	oz, greska := p.oznakeLetve(ctx, sifra)
-	return slices.DeleteFunc(slices.Clone(sva), KvarIz(oz, greska, UredjajLetve{}).PodOznakom), !greska
+	k := p.samoOznake(ctx, sifra)
+	return slices.DeleteFunc(slices.Clone(sva), k.PodOznakom), !k.Neprovjeren()
 }
 
 // oznakeLetve su ručne oznake kvara letve i je li ih se dalo pročitati.

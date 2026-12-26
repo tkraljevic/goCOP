@@ -119,18 +119,26 @@ func potvrdiVrijediPriOvjeri(a *models.Akt, u *models.User, potvrdeno bool, sad 
 }
 
 // potvrdeOvjere su izričite potvrde koje ovjera u goCOP-u traži prije
-// upisa: „Vrijedi od” izvan uobičajenog raspona (pitanje 17) i popis
-// primatelja složen pri ovjeri (pitanje 19)
-func potvrdeOvjere(u *models.User, a *models.Akt, p PotvrdaOvjere, pr PregledPrimatelja, sad time.Time) error {
+// upisa: vodostaj mjernog uređaja u kvaru (kvar, PitanjeKvaraZaOvjeru),
+// „Vrijedi od” izvan uobičajenog raspona (pitanje 17) i popis primatelja
+// složen pri ovjeri (pitanje 19)
+func potvrdeOvjere(u *models.User, a *models.Akt, p PotvrdaOvjere, kvar string, pr PregledPrimatelja, sad time.Time) error {
+	if err := potvrdiKvarPriOvjeri(a, u, kvar, p.Kvar, sad); err != nil {
+		return err
+	}
 	if err := potvrdiVrijediPriOvjeri(a, u, p.Vrijedi, sad); err != nil {
 		return err
 	}
 	return primateljiZaOvjeru(u, a, p, pr)
 }
 
-// potvrdeSkena su izričite potvrde koje traži ovjera skenom: „Vrijedi od”
-// izvan uobičajenog raspona i popis primatelja s ispisa
-func potvrdeSkena(u *models.User, a *models.Akt, p PotvrdaOvjere, pr PregledPrimatelja, sad time.Time) error {
+// potvrdeSkena su izričite potvrde koje traži ovjera skenom: vodostaj
+// mjernog uređaja u kvaru, „Vrijedi od” izvan uobičajenog raspona i popis
+// primatelja s ispisa
+func potvrdeSkena(u *models.User, a *models.Akt, p PotvrdaOvjere, kvar string, pr PregledPrimatelja, sad time.Time) error {
+	if err := potvrdiKvarPriOvjeri(a, u, kvar, p.Kvar, sad); err != nil {
+		return err
+	}
 	if err := potvrdiVrijediPriOvjeri(a, u, p.Vrijedi, sad); err != nil {
 		return err
 	}

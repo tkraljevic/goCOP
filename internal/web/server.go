@@ -1495,6 +1495,7 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("POST /akti/spranca", s.authMiddleware(http.HandlerFunc(aktiH.HandleSpranca)))
 	s.mux.Handle("GET /akti/{id}", s.authMiddleware(http.HandlerFunc(aktiH.ShowAkt)))
 	s.mux.Handle("POST /akti/{id}/tekst", s.authMiddleware(http.HandlerFunc(aktiH.HandleTekst)))
+	s.mux.Handle("POST /akti/{id}/vodostaj", s.authMiddleware(http.HandlerFunc(aktiH.HandleVodostaj)))
 	s.mux.Handle("GET /akti/{id}/akt.pdf", s.authMiddleware(http.HandlerFunc(aktiH.IzvoziPDF)))
 	s.mux.Handle("POST /akti/{id}/ovjeri", s.authMiddleware(http.HandlerFunc(aktiH.HandleOvjeri)))
 	s.mux.Handle("POST /akti/{id}/storno", s.authMiddleware(http.HandlerFunc(aktiH.HandleStorno)))
