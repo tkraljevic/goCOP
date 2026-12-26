@@ -475,10 +475,10 @@ func (g *godisnjiVodostaji) zapamtiUz(kod string, v []repository.GodinaVodostaja
 	g.po[kod] = v
 }
 
-// dohvati vraća zapamćene godišnje vrijednosti kad je otisak arhive isti;
-// inače zove citaj i pamti samo uspješno pročitano (grešku ne pamti).
+// dohvati vraća zapamćene godišnje vrijednosti, a inače zove citaj i pamti
+// samo uspješno pročitano (grešku ne pamti). Otisak je onaj s početka čitanja:
+// što se pročita iz arhive koja se u međuvremenu promijenila, ne pamti se.
 func (g *godisnjiVodostaji) dohvati(kljuc string, otisak repository.OtisakDatoteke, citaj func() ([]repository.GodinaVodostaja, error)) ([]repository.GodinaVodostaja, error) {
-	g.osvjeziOtisak(otisak)
 	if v, ima := g.izPredmemorije(kljuc); ima {
 		return v, nil
 	}
@@ -507,6 +507,7 @@ func (h *PrognozeHandler) godisnjeVelicine(ctx context.Context, velicina string,
 		return nil
 	}
 	otisak := a.OtisakArhive()
+	h.godisnji.osvjeziOtisak(otisak)
 	out := map[string][]repository.GodinaVodostaja{}
 	for _, kod := range kodovi {
 		kljuc := kod
@@ -745,20 +746,6 @@ func danOcitanja(dan string) string {
 // prognoza ne smije čekati desetak sekundi arhive. Dok traje novi izračun,
 // vrijede jučerašnje; letva koje nema ni jučer ide u cekaju, jer za nju još
 // ne znamo ima li niz u arhivi. Računalo bez arhive (ured) ne čeka ništa.
-// uskladiArhivuGodisnjih provjerava ima li arhive i odbacuje zapamćeno ako se
-// njezina datoteka promijenila.
-func (h *PrognozeHandler) uskladiArhivuGodisnjih() bool {
-	if h.arhiva == nil {
-		return false
-	}
-	a := h.arhiva()
-	if a == nil {
-		return false
-	}
-	h.godisnji.osvjeziOtisak(a.OtisakArhive())
-	return true
-}
-
 func (h *PrognozeHandler) krajnosti(kodovi []string) (out map[string][2]*Krajnost, cekaju map[string]bool) {
 	out, cekaju = map[string][2]*Krajnost{}, map[string]bool{}
 	imaArhivu := h.uskladiArhivuGodisnjih()
@@ -793,6 +780,20 @@ func (h *PrognozeHandler) krajnosti(kodovi []string) (out map[string][2]*Krajnos
 		}
 	}
 	return out, cekaju
+}
+
+// uskladiArhivuGodisnjih javlja ima li računalo arhivu, a zapamćeno odbacuje
+// kad se njezina datoteka promijenila.
+func (h *PrognozeHandler) uskladiArhivuGodisnjih() bool {
+	if h.arhiva == nil {
+		return false
+	}
+	a := h.arhiva()
+	if a == nil {
+		return false
+	}
+	h.godisnji.osvjeziOtisak(a.OtisakArhive())
+	return true
 }
 
 // Standardno razdoblje karakterističnih vrijednosti: trideset godina, kako ga

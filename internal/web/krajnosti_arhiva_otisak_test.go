@@ -156,6 +156,7 @@ func TestGodisnjiVodostajiBrojCitanjaIOtisak(t *testing.T) {
 	}
 
 	for range 5 {
+		g.osvjeziOtisak(o1)
 		got, err := g.dohvati("letva-proba", o1, citaj(420))
 		if err != nil || len(got) != 1 || got[0].Max != 420 {
 			t.Fatalf("o1: %+v %v", got, err)
@@ -166,6 +167,7 @@ func TestGodisnjiVodostajiBrojCitanjaIOtisak(t *testing.T) {
 	}
 
 	// Greška na novom otisku ne smije se zapamtiti
+	g.osvjeziOtisak(o2)
 	if _, err := g.dohvati("letva-proba", o2, func() ([]repository.GodinaVodostaja, error) {
 		citanja++
 		return nil, errors.New("arhiva zauzeta")
@@ -181,6 +183,17 @@ func TestGodisnjiVodostajiBrojCitanjaIOtisak(t *testing.T) {
 	g.zapamtiUz("letva-proba", []repository.GodinaVodostaja{{Godina: 2024, Max: 999}}, o1)
 	if v, ima := g.izPredmemorije("letva-proba"); !ima || len(v) != 1 || v[0].Max != 250 {
 		t.Fatalf("zastarjeli upis za stari otisak pregazio je predmemoriju: %+v", v)
+	}
+
+	// Čitanje započeto prije promjene ne pamti se, a zapamćeno za o2 ostaje
+	if got, err := g.dohvati("letva-druga", o1, citaj(300)); err != nil || got[0].Max != 300 {
+		t.Fatalf("čitanje uz stari otisak: %+v %v", got, err)
+	}
+	if _, ima := g.izPredmemorije("letva-druga"); ima {
+		t.Error("zastarjelo čitanje je zapamćeno")
+	}
+	if _, ima := g.izPredmemorije("letva-proba"); !ima {
+		t.Error("zastarjelo čitanje odbacilo je zapamćeno za novu arhivu")
 	}
 
 	// uskladiArhivuGodisnjih bez arhive vraća false
