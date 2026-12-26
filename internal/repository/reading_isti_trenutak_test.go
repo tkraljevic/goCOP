@@ -164,3 +164,29 @@ func TestDvaRacunalaIstiSatRucnoIUredjaj(t *testing.T) {
 		}
 	}
 }
+
+// Skok nove vrijednosti s izvora mjeri se od ručnog očitanja, a ne od uređaja
+// iz istog trenutka, i u razdoblju i kad je to zadnja razina prije njega.
+func TestRazineRucnoIspredUredjajaUIstomTrenutku(t *testing.T) {
+	ctx := context.Background()
+	sedam := u2026(time.March, 2, 7, 0)
+	for ime, upis := range map[string][2]time.Duration{
+		"uređaj upisan poslije": {time.Minute, 5 * time.Minute},
+		"ručno upisano poslije": {5 * time.Minute, time.Minute},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			o := novaOkolinaOcitanja(t)
+			o.istiTrenutak(t, sedam, upis[0], upis[1])
+			sp := NewJavniSpremiste(o.repo.db, o.repo)
+			for _, s := range []struct {
+				od   time.Time
+				broj int
+			}{{sedam.Add(-time.Hour), 2}, {sedam, 2}, {sedam.Add(time.Hour), 1}} {
+				razine, err := sp.Razine(ctx, letvaPrimjerovo, s.od, sedam.Add(3*time.Hour))
+				if err != nil || len(razine) != s.broj || razine[sedam.Unix()] != 380 {
+					t.Errorf("od %s: %v (%v), želim %d razina i ručnih 380 cm u 7 h", s.od.Format("15:04"), razine, err, s.broj)
+				}
+			}
+		})
+	}
+}

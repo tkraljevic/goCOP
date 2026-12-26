@@ -45,10 +45,10 @@ func (s *Sito) Skokovi(ctx context.Context, letva string, od, do time.Time) (*Su
 		// sat izbačenog uređaja zna pripasti ručnom očitanju (izbaciUredjaj)
 		if o, ostao := sati[sat]; !ostao || o.rucno != tocke[i].Stalna {
 			sud.izbaceni[sat] = tocke[i].Cm
-			continue
 		}
-		sud.redom, sud.prihvaceni = append(sud.redom, sat), append(sud.prihvaceni, tocke[i])
 	}
+	// među prihvaćenima je i ručno očitanje kojem je sat tako pripao
+	sud.redom, sud.prihvaceni = tockeSirovih(sati, sud.kota)
 	return sud, nil
 }
 

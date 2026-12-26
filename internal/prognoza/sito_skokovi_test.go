@@ -60,3 +60,54 @@ func TestSudSkokaDrugogIzvora(t *testing.T) {
 		}
 	}
 }
+
+// U 10 h uređaj javi lažan skok, a operater u 10:15 upiše ručno očitanje. Kad
+// skok ispadne, sat vodi ručno: vrijednost drugog izvora iz tog sata ostaje i
+// kad se od ručnog razlikuje, a susjedni sati mjere se i od njega. Kad je
+// ručno samo procjena, sat ne vodi nitko. Letva i brojevi su izmišljeni.
+func TestSudSkokaUzVracenoRucno(t *testing.T) {
+	ctx := context.Background()
+	for ime, x := range map[string]struct {
+		vrsta          string
+		drugo, susjedi bool // ispada li drugi izvor u 10 h i u 11 h uz ručnih 520 cm
+	}{
+		"ručno očitanje": {"", false, false},
+		"procjena":       {models.BiljeskaProcjena, true, true},
+	} {
+		t.Run(ime, func(t *testing.T) {
+			db := praznaOcitanjaRacuna(t)
+			for h := range 24 {
+				dodajOcitanje(t, db, "primjerovo", satDB(h).UTC(), map[bool]int{true: 650, false: 300}[h == 10], nil)
+			}
+			if _, err := db.Exec(`UPDATE readings SET source = ?`, models.ReadingSourceImport); err != nil {
+				t.Fatal(err)
+			}
+			dodajOcitanje(t, db, "primjerovo", satDB(10).Add(15*time.Minute).UTC(), 520, nil)
+			if _, err := db.Exec(`UPDATE readings SET vrsta_biljeske = ? WHERE level_cm = 520`, x.vrsta); err != nil {
+				t.Fatal(err)
+			}
+			sud, err := NovoSito(db, nil, nil).SGranicom(func(context.Context, string) (models.GranicaLetve, bool) {
+				return models.GranicaLetve{Cm: 700 + models.IznadNajvisegCm}, true
+			}).Skokovi(ctx, "primjerovo", satDB(0), satDB(23))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, s := range []struct {
+				ime     string
+				h, min  int
+				cm      float64
+				odbacen bool
+			}{
+				{"lažan skok", 10, 0, 650, true},
+				{"drugi izvor u istom satu", 10, 5, 500, x.drugo},
+				{"drugi izvor iznad granice", 10, 5, 1900, true},
+				{"drugi izvor sat poslije", 11, 5, 515, x.susjedi},
+				{"dobro sat prije", 9, 5, 301, false},
+			} {
+				if got := sud.Odbacuje(satDB(s.h).Add(time.Duration(s.min)*time.Minute), s.cm); got != s.odbacen {
+					t.Errorf("%s: odbačeno %v", s.ime, got)
+				}
+			}
+		})
+	}
+}

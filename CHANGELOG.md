@@ -31,8 +31,9 @@ više ne uzimaju njegov broj kao da je dobar.
   usred kvara, a u istoj minuti ide ispred uređaja.
 - **Ovjera uz kvar uređaja.** Kad je uređaj označen u kvaru tek poslije
   sastavljanja nacrta, stranica nacrta to kaže, a ovjera, i ona skenom, traži
-  potvrdu. Osoba koja je nacrt sastavila može u njemu zamijeniti vodostaj drugim
-  očitanjem ili ga upisati. Ostalima piše od koga će zatražiti ispravak.
+  potvrdu. Tako je i kad je krivo očitanje u međuvremenu obrisano. Osoba koja je
+  nacrt sastavila može u njemu zamijeniti vodostaj drugim očitanjem ili ga
+  upisati. Ostalima piše od koga će zatražiti ispravak.
 - **Ručno ide ispred uređaja.** Kad ručno očitanje i uređaj imaju isto vrijeme, a
   ne slažu se, svugdje vrijedi ručno: na Naslovnoj, u Očitanjima, na karti, u aktu
   i u odgovoru Letvice. Prije je vrijedilo ono koje je kasnije upisano.

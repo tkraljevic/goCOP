@@ -11,6 +11,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -128,8 +129,7 @@ func (h *ReadingsHandler) HandleOcitanjaIzvoz(w http.ResponseWriter, r *http.Req
 	if sifra == "" {
 		sifra = "letva"
 	}
-	sada := time.Now()
-	ime := fmt.Sprintf("%s_ocitanja_%s.csv", sifra, sada.In(models.Zagreb).Format("2006-01-02"))
+	ime := fmt.Sprintf("%s_ocitanja_%s.csv", sifra, time.Now().In(models.Zagreb).Format("2006-01-02"))
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+ime+`"`)
 	w.Write([]byte{0xEF, 0xBB, 0xBF}) // BOM, da Excel prepozna hrvatska slova
@@ -139,7 +139,7 @@ func (h *ReadingsHandler) HandleOcitanjaIzvoz(w http.ResponseWriter, r *http.Req
 	defer cw.Flush()
 	_ = cw.Write(stupciOcitanja)
 	for _, rd := range sve {
-		if err := cw.Write(redakIzvoza(rd, oznake, sada)); err != nil {
+		if err := cw.Write(redakIzvoza(rd, oznake)); err != nil {
 			log.Printf("izvoz očitanja %s: %v", sifra, err)
 			return
 		}
@@ -184,10 +184,12 @@ func cijeliBroj(v *int) string {
 }
 
 // kvarUredjaja je "da" za očitanje preuzeto s mjernog uređaja u vrijeme kad
-// je uređaj po ručnoj oznaci bio u kvaru. Ručno očitanje iz istog vremena
+// je uređaj po ručnoj oznaci bio u kvaru, istim pravilom kao u prognozi
+// (models.KvarUredjaja.PokrivaOcitanje). Ručno očitanje iz istog vremena
 // vrijedi, kao i ono koje je program ispravio po ručnom.
-func kvarUredjaja(rd models.Reading, oznake []models.KvarUredjaja, sada time.Time) string {
-	if rd.Source == models.ReadingSourceAutomatic && pokrivaJos(models.KvarUredjaja{Od: rd.MeasuredAt, Do: &rd.MeasuredAt}, oznake, sada) {
+func kvarUredjaja(rd models.Reading, oznake []models.KvarUredjaja) string {
+	if rd.Source == models.ReadingSourceAutomatic &&
+		slices.ContainsFunc(oznake, func(o models.KvarUredjaja) bool { return o.PokrivaOcitanje(rd.MeasuredAt) }) {
 		return "da"
 	}
 	return ""
@@ -251,7 +253,7 @@ func poljeTeksta(r []string, i int) string {
 }
 
 // redakIzvoza su stupci jednog očitanja, redom kao stupciOcitanja
-func redakIzvoza(rd models.Reading, oznake []models.KvarUredjaja, sada time.Time) []string {
+func redakIzvoza(rd models.Reading, oznake []models.KvarUredjaja) []string {
 	return []string{
 		rd.ID.String(),
 		rd.LocalTime().Format("2006-01-02 15:04"),
@@ -267,7 +269,7 @@ func redakIzvoza(rd models.Reading, oznake []models.KvarUredjaja, sada time.Time
 		decimalaUDatoteku(rd.RainMm),
 		models.QualityLabel(rd.Quality),
 		models.NazivVrsteBiljeske(rd.VrstaBiljeske),
-		kvarUredjaja(rd, oznake, sada),
+		kvarUredjaja(rd, oznake),
 		cijeliBroj(rd.SirovoCm),
 		ledZaIzvoz(rd.Led),
 		cijeliBroj(rd.LedPosto),

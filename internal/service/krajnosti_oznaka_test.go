@@ -109,3 +109,33 @@ func TestKrajnostiKadSeOznakeNeDajuProcitati(t *testing.T) {
 		t.Errorf("servis koji nije postavljen: %+v, %v", k, err)
 	}
 }
+
+// Oznaka se zatvara i usred sata, klikom „Uređaj opet radi”. Krivo očitanje
+// prije klika tada nije najviši vodostaj, ni kad je bliže idućem punom satu, a
+// prvo očitanje poslije klika jest mjerenje. Isto vrijedi u prognozi.
+func TestKrajnostiUzOznakuZatvorenuUsredSata(t *testing.T) {
+	od := time.Date(2026, 3, 10, 8, 0, 0, 0, time.UTC)
+	for _, s := range []struct {
+		ime          string
+		kraj, uredaj time.Duration
+		najvisi      int
+	}{
+		{"krivo prije zatvaranja", 2*time.Hour + 45*time.Minute, 2*time.Hour + 40*time.Minute, 200},
+		{"dobro poslije zatvaranja", 2*time.Hour + 15*time.Minute, 2*time.Hour + 20*time.Minute, 950},
+		{"zatvoreno na puni sat", 2 * time.Hour, 2*time.Hour + 20*time.Minute, 200},
+	} {
+		t.Run(s.ime, func(t *testing.T) {
+			o := novaOkolinaCitanja(t)
+			id, do := o.primjerovo.ID.String(), od.Add(s.kraj)
+			for kad, cm := range map[time.Time]int{od.Add(-2 * time.Hour): 150, od.Add(-time.Hour): 200, od.Add(s.uredaj): 950} {
+				o.upisi(t, models.Reading{StationID: id, MeasuredAt: kad, LevelCm: cmP(cm), Source: models.ReadingSourceImport})
+			}
+			o.rs.SetOznakeKvara(func(context.Context, string) ([]models.KvarUredjaja, error) {
+				return []models.KvarUredjaja{{Letva: "primjerovo", Od: od, Do: &do}}, nil
+			})
+			if v, n := krajnostiLetve(t, o.rs, id); v != s.najvisi || n != 150 {
+				t.Errorf("najviši %d i najniži %d, želim %d i 150", v, n, s.najvisi)
+			}
+		})
+	}
+}

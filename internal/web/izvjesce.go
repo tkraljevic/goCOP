@@ -556,39 +556,6 @@ func najvisiValovi(valovi []models.Val, koliko int) []models.Val {
 	return po
 }
 
-func (iz IzvjesceLetve) koritoOpis(d *docx.Dokument) {
-	c := iz.Crtez
-	if c == nil {
-		return
-	}
-	d.Poglavlje("Korito")
-	if iz.Profil != nil && iz.Profil.Spojen() {
-		var dijelovi []string
-		for _, s := range iz.Profil.Sastav {
-			dijelovi = append(dijelovi, fmt.Sprintf("%s (%s–%s m)",
-				datumHR(s.Datum), brojHRf(s.OdM, 0), brojHRf(s.DoM, 0)))
-		}
-		d.Par("Presjek spojen iz snimaka", strings.Join(dijelovi, ", "))
-	} else {
-		d.Par("Presjek snimljen", c.Datum)
-	}
-	d.Par("Voda ucrtana po", fmt.Sprintf("%s cm, kota %s m", brojHR(c.VodostajCm), brojHRf(c.KotaVode, 2)))
-	d.Par("Dubina nad dnom", brojHRf(c.DubinaM, 2)+" m")
-	if c.SirinaVodeM > 0 {
-		d.Par("Širina vode", brojHRf(c.SirinaVodeM, 0)+" m")
-	}
-	d.Par("Dno korita", fmt.Sprintf("%s cm na letvi, kota %s m", brojHR(c.DnoCm), brojHRf(c.Dno, 2)))
-	d.Par("Obale snimka", fmt.Sprintf("lijeva %s cm, desna %s cm", brojHR(c.LijevaCm), brojHR(c.DesnaCm)))
-	if c.Sustav != "" {
-		d.Napomena(fmt.Sprintf("Kote su preračunate u %s; profil je snimljen u sustavu %s. "+
-			"Razlika se računa iz kota nule same letve.", c.Sustav, iz.Station.ZeroDatumSystem))
-	}
-	if c.OdrezanSnimak {
-		d.Napomena(fmt.Sprintf("Snimak seže do %s cm, a voda je iznad toga — koliko korita "+
-			"ostaje iznad te razine iz njega se ne vidi.", brojHR(c.NizaObalaCm)))
-	}
-}
-
 func (iz IzvjesceLetve) krivuljeProtoka(d *docx.Dokument) {
 	if len(iz.Krivulje) == 0 {
 		return
