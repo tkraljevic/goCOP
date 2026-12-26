@@ -15,6 +15,7 @@ import (
 
 	"gocop/internal/models"
 	"gocop/internal/obracun"
+	"gocop/internal/repository"
 	"gocop/internal/service"
 )
 
@@ -41,11 +42,15 @@ type JournalsHandler struct {
 	obracun  func() *service.ObracunService
 	izvjesca func() *service.IzvjescaService
 	potpis   func() *service.PotpisService
+	akti     func() *service.AktService
 	opcije   func(context.Context) models.Opcije
 }
 
 func (h *JournalsHandler) SetPotpis(f func() *service.PotpisService)       { h.potpis = f }
 func (h *JournalsHandler) SetOpcije(f func(context.Context) models.Opcije) { h.opcije = f }
+
+// SetAkti spaja dnevnik COP-a s aktima, radi provjere nedostajućih obavijesti
+func (h *JournalsHandler) SetAkti(f func() *service.AktService) { h.akti = f }
 
 // SetIzvjesca spaja razdjelnicu s dnevnim izvješćima, radi broja na kartici
 func (h *JournalsHandler) SetIzvjesca(f func() *service.IzvjescaService) { h.izvjesca = f }
@@ -130,39 +135,42 @@ type JournalPageData struct {
 	Dezurstva []models.Dezurstvo
 	Osobe     []models.User // koga se može staviti u plan; samo za upravu centra
 	// UpravaCentra slaže plan dežurstava; CanManage (nadzor) za to nije dovoljan
-	UpravaCentra         bool
-	CitaCOP              bool   // smije otvoriti dnevnike COP-a i plan dežurstava; izvođač ne smije
-	VidiPlan             bool   // smije vidjeti plan dežurstava ovog dnevnika COP-a (VidiPlanDezurstava)
-	VidiObracun          bool   // smije vidjeti obračun sati, za karticu u zaglavlju
-	KarticaCOP           string // kartica dnevnika COP-a na kojoj se stoji: zapisi, plan ili obracun
-	DanaCOP              int    // kalendarski dani dnevnika COP-a, za zaglavlje
-	VoditeljCOP          bool
-	IzvornikCOP          service.StanjeIzvornika // nalaz provjere izvornika ovjerenog dnevnika COP-a
-	MozeSebe             bool                    // smije upisati vlastito dežurstvo
-	Podrucje             int                     // filtar dnevnika COP-a po području; 0 = sve
-	ImaDanas             bool                    // dnevnik COP-a ima zapise za danas, za skok
-	OpisiRada            []models.OpisRada
-	Obracun              service.Obracun
-	IORS                 service.IORS
-	Razredi              []obracun.Razred
-	RadnoVrijeme         obracun.RadnoVrijeme
-	CanWrite             bool
-	CanSupervise         bool
-	NalogUObrani         bool // piše nalog u dnevnik A.02 jer na području traje obrana, a nije nadzor
-	PrimaNalog           bool // izvođač u obrani upisuje primljeni nalog
-	Davatelji            []service.DavateljNaloga
-	CanManage            bool
-	BriseDnevnik         bool // smije obrisati dnevnik usluge: uprava sektora ili globalni administrator
-	IsContractor         bool
-	IsEdit               bool
-	PrintSheets          []PrintSheet
-	From, To             string
-	ListoviNisuProcitani bool
-	UpisiNisuProcitani   bool
-	OznakaObrasca        OznakaObrasca
-	SuccessMessage       string
-	ErrorMessage         string
-	ActiveNav            string
+	UpravaCentra          bool
+	CitaCOP               bool   // smije otvoriti dnevnike COP-a i plan dežurstava; izvođač ne smije
+	VidiPlan              bool   // smije vidjeti plan dežurstava ovog dnevnika COP-a (VidiPlanDezurstava)
+	VidiObracun           bool   // smije vidjeti obračun sati, za karticu u zaglavlju
+	KarticaCOP            string // kartica dnevnika COP-a na kojoj se stoji: zapisi, plan ili obracun
+	DanaCOP               int    // kalendarski dani dnevnika COP-a, za zaglavlje
+	VoditeljCOP           bool
+	IzvornikCOP           service.StanjeIzvornika // nalaz provjere izvornika ovjerenog dnevnika COP-a
+	MozeSebe              bool                    // smije upisati vlastito dežurstvo
+	Podrucje              int                     // filtar dnevnika COP-a po području; 0 = sve
+	ImaDanas              bool                    // dnevnik COP-a ima zapise za danas, za skok
+	OpisiRada             []models.OpisRada
+	Obracun               service.Obracun
+	IORS                  service.IORS
+	Razredi               []obracun.Razred
+	RadnoVrijeme          obracun.RadnoVrijeme
+	CanWrite              bool
+	CanSupervise          bool
+	NalogUObrani          bool // piše nalog u dnevnik A.02 jer na području traje obrana, a nije nadzor
+	PrimaNalog            bool // izvođač u obrani upisuje primljeni nalog
+	Davatelji             []service.DavateljNaloga
+	CanManage             bool
+	BriseDnevnik          bool // smije obrisati dnevnik usluge: uprava sektora ili globalni administrator
+	IsContractor          bool
+	IsEdit                bool
+	PrintSheets           []PrintSheet
+	From, To              string
+	ListoviNisuProcitani  bool
+	UpisiNisuProcitani    bool
+	NedostajuceObavijesti []service.NeobjavljenAkt
+	AktiNisuProcitani     bool
+	PredispunZapisa       *service.NeobjavljenAkt
+	OznakaObrasca         OznakaObrasca
+	SuccessMessage        string
+	ErrorMessage          string
+	ActiveNav             string
 	ViewAsBanner
 }
 
@@ -735,6 +743,7 @@ func (h *JournalsHandler) showDnevnikCOP(w http.ResponseWriter, r *http.Request,
 	// područja i one za cijeli sektor, jer se sektorski tiču svakoga.
 	data.Areas, _ = h.users.ListAreas(j.CentarSektor)
 	data.PodrucjaUpisa, data.UpisCijeliSektor = podrucjaUpisa(data.Permissions, data.Opseg, data.Areas)
+	h.ucitajNeobjavljeneAkteCOP(ctx, &data, j, zapisi, r.URL.Query().Get("akt"))
 	if data.Podrucje, _ = strconv.Atoi(r.URL.Query().Get("podrucje")); data.Podrucje > 0 {
 		var samo []models.JournalEntry
 		for _, z := range zapisi {
@@ -1549,4 +1558,50 @@ func podrucjaUpisa(perms *models.UserPermissions, o models.Opseg, sva []models.A
 		}
 	}
 	return out, false
+}
+
+// SmijeUpisatiPodrucje javlja smije li osoba u dnevnik COP-a upisati zapis
+// za zadano branjeno područje.
+func (d JournalPageData) SmijeUpisatiPodrucje(areaID int) bool {
+	if !d.CanWrite || len(d.AllowedKinds) == 0 || d.Journal == nil || d.Journal.Ovjeren() {
+		return false
+	}
+	if d.UpisCijeliSektor {
+		return true
+	}
+	return slices.ContainsFunc(d.PodrucjaUpisa, func(a models.Area) bool { return a.ID == areaID })
+}
+
+func (h *JournalsHandler) ucitajNeobjavljeneAkteCOP(ctx context.Context, data *JournalPageData, j *models.Journal, zapisi []models.JournalEntry, aktID string) {
+	if h.akti == nil {
+		return
+	}
+	aktiSvc := h.akti()
+	if aktiSvc == nil {
+		return
+	}
+	citaj := func(c context.Context, sektor string) ([]models.Akt, error) {
+		return aktiSvc.List(c, nil, repository.FiltarAkata{Sektor: sektor, Status: models.AktOvjeren})
+	}
+	nedostaju, err := h.journals.NeobjavljeniAktiCOP(ctx, j, zapisi, citaj, time.Now())
+	if err != nil {
+		log.Printf("dnevnik COP-a, obavijesti akata: %v", err)
+		data.AktiNisuProcitani = true
+		return
+	}
+	data.NedostajuceObavijesti = nedostaju
+	data.PredispunZapisa = odabraniNeobjavljenAkt(data, aktID)
+}
+
+func odabraniNeobjavljenAkt(data *JournalPageData, aktID string) *service.NeobjavljenAkt {
+	if aktID == "" {
+		return nil
+	}
+	for i := range data.NedostajuceObavijesti {
+		a := &data.NedostajuceObavijesti[i]
+		if a.AktID == aktID && data.SmijeUpisatiPodrucje(a.AreaID) {
+			return a
+		}
+	}
+	return nil
 }

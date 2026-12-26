@@ -918,6 +918,7 @@ func (s *Server) setupRoutes() {
 	journalsH := NewJournalsHandler(s.journalService, s.userService, s.maintenanceService, s.sectionService, s.stationService,
 		s.templates["dnevnici_izbor.html"], s.templates["dnevnici.html"], s.templates["dnevnik_form.html"], s.templates["dnevnik.html"], s.templates["dnevnik_cop.html"], s.templates["dnevnik_cop_form.html"], s.templates["dnevnik_list.html"], s.templates["dnevnik_ispis.html"], s.templates["dnevnik_obracun.html"], s.templates["dnevnik_dezurstva.html"], s.templates["dnevnik_iors.html"])
 	journalsH.SetPotpis(func() *service.PotpisService { return s.potpis })
+	journalsH.SetAkti(func() *service.AktService { return s.akti })
 	journalsH.SetOpcije(s.opcije)
 	prijaveH.SetZaglavlje(func(sektor string) ZaglavljeIzvoza {
 		return journalsH.ZaglavljeIzvozaDnevnika(&models.Journal{CentarSektor: sektor})
