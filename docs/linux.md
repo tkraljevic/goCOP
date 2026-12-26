@@ -562,11 +562,14 @@ potpisom kao i program i postavi:
 | unos u izborniku programa (goCOP) | `/usr/share/applications/gocop-postava.desktop` |
 | ikona | `/usr/share/icons/hicolor/256x256/apps/gocop.png` |
 
-U izborniku programa zove se **goCOP**. Pokreće se kao obični korisnik, ne
-kao root. Kad nađe uslugu `gocop`, ne pokreće drugi čvor, nego radi s
-uslugom. Pri prvom pokretanju sama uključi *Pokreni pri prijavi* (unos u
-`~/.config/autostart`), samo jednom: ako ga korisnik poslije isključi, ostaje
-isključeno. Svoj dnevnik piše u `~/.local/share/gocop/data/postava.log`.
+U izborniku programa zove se **goCOP**. Skripta instalacije je ne pokreće
+sama: ikona u traci uključi se kad jednom otvoriš **goCOP** iz popisa
+programa, a poslije se pokreće sama pri prijavi; goCOP radi i bez nje.
+Pokreće se kao obični korisnik, ne kao root. Kad nađe uslugu `gocop`, ne
+pokreće drugi čvor, nego radi s uslugom. Pri prvom pokretanju sama uključi
+*Pokreni pri prijavi* (unos u `~/.config/autostart`), samo jednom: ako ga
+korisnik poslije isključi, ostaje isključeno. Svoj dnevnik piše u
+`~/.local/share/gocop/data/postava.log`.
 
 Izbornik ikone:
 

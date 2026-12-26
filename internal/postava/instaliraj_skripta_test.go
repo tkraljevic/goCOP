@@ -404,3 +404,75 @@ func TestInstalirajPortWeba(t *testing.T) {
 		})
 	}
 }
+
+// TestInstalirajUputaZaIkonu: na kraju instalacije ispisuje se uputa za ikonu
+// samo kad je unos u izborniku stvarno postavljen.
+func TestInstalirajUputaZaIkonu(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("samo uz bash")
+	}
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("nema bash-a")
+	}
+	skripta := procitajSkriptu(t)
+	funkcija, ostatak := razdvojiFunkciju(t, skripta, "uputa_za_ikonu")
+	if !strings.Contains(ostatak, "\nuputa_za_ikonu") {
+		t.Fatal("skripta ne poziva uputa_za_ikonu")
+	}
+	postojeci := filepath.Join(t.TempDir(), "gocop-postava.desktop")
+	if err := os.WriteFile(postojeci, []byte("[Desktop Entry]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	nepostojeci := filepath.Join(t.TempDir(), "nema.desktop")
+
+	for _, s := range []struct {
+		ime        string
+		postavljen string
+		izbornik   string
+		treba      bool
+	}{
+		{"postavljen unos u izborniku", "1", postojeci, true},
+		{"bez grafičkog unosa (nije postavljen)", "0", postojeci, false},
+		{"datoteka unosa ne postoji", "1", nepostojeci, false},
+		{"prazno i bez datoteke", "0", nepostojeci, false},
+	} {
+		t.Run(s.ime, func(t *testing.T) {
+			kod := fmt.Sprintf("set -euo pipefail\nPOSTAVLJEN_IZBORNIK=%q\nIZBORNIK=%q\n%s\nuputa_za_ikonu\n",
+				s.postavljen, s.izbornik, funkcija)
+			b, err := exec.Command(bash, "-c", kod).CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v: %s", err, b)
+			}
+			provjeriIzlazUpute(t, string(b), s.treba)
+		})
+	}
+}
+
+func provjeriIzlazUpute(t *testing.T, out string, treba bool) {
+	t.Helper()
+	if !treba {
+		if out != "" {
+			t.Errorf("očekivan prazan ispis, dobiveno: %q", out)
+		}
+		return
+	}
+	for _, dio := range []string{"goCOP", "prijav", "bez nje"} {
+		if !strings.Contains(out, dio) {
+			t.Errorf("u uputi nedostaje %q: %q", dio, out)
+		}
+	}
+}
+
+func TestInstalirajSintaksa(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("samo uz bash")
+	}
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("nema bash-a")
+	}
+	if b, err := exec.Command(bash, "-n", skriptaInstalacije).CombinedOutput(); err != nil {
+		t.Fatalf("bash -n: %v: %s", err, b)
+	}
+}
