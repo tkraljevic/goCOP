@@ -498,12 +498,12 @@ func TestUvjetiIzObrascaOcjena(t *testing.T) {
 		if err := r.ParseForm(); err != nil {
 			t.Fatal(err)
 		}
-		upd, _, err := uvjetiIzObrasca(r, sh)
+		ob, err := uvjetiIzObrasca(r, sh)
 		if err != nil {
 			t.Fatalf("rating=%q: neočekivana greška: %v", s.unos, err)
 		}
-		if upd.Rating != s.zeli {
-			t.Errorf("rating=%q: dobiveno %d, želim %d", s.unos, upd.Rating, s.zeli)
+		if ob.List.Rating != s.zeli {
+			t.Errorf("rating=%q: dobiveno %d, želim %d", s.unos, ob.List.Rating, s.zeli)
 		}
 	}
 }

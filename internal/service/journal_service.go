@@ -819,29 +819,21 @@ func (s *JournalService) UpdateSheet(ctx context.Context, perms *models.UserPerm
 // stari tekst ni obrisati tuđi ručni broj.
 func (s *JournalService) UpdateSheetObrasca(ctx context.Context, perms *models.UserPermissions, o models.Opseg, j *models.Journal,
 	sh *models.JournalSheet, diraniVodostaji bool) error {
-	if err := bezListova(j); err != nil {
-		return err
-	}
-	if !s.CanWrite(perms, o) {
-		return errors.New("nemaš pravo pisati u ovaj dnevnik")
-	}
-	if _, err := s.listZaIzmjenu(ctx, sh.ID); err != nil {
-		return err
-	}
-	if sh.Rating == 1 && strings.TrimSpace(sh.RatingNote) == "" {
-		return errors.New("kad su uvjeti nemogući, obrazloženje je obvezno")
-	}
-	novi, err := s.repo.IzmijeniList(ctx, sh.ID, upisiObrazac(sh, diraniVodostaji))
+	novi, _, err := s.SpremiUvjeteLista(ctx, perms, o, j, ObrazacUvjeta{
+		List:   *sh,
+		Dirano: svaPoljaLista(diraniVodostaji),
+	})
 	if err != nil {
-		return poNestalomListu(err)
+		return err
 	}
 	*sh = *novi
 	return nil
 }
 
-// upisiObrazac prepisuje polja obrasca lista na list kakav je sad u bazi;
-// vodostaje samo kad ih je osoba dirala (UpdateSheetObrasca)
-func upisiObrazac(sh *models.JournalSheet, diraniVodostaji bool) func(*models.JournalSheet) error {
+// upisiObrazac prepisuje na list kakav je sad u bazi samo polja koja je
+// osoba dirala, i bilježi polja koja je u međuvremenu promijenila druga
+// osoba (SpremiUvjeteLista).
+func upisiObrazac(ob ObrazacUvjeta, sukobi *[]SukobPolja) func(*models.JournalSheet) error {
 	return func(cur *models.JournalSheet) error {
 		if cur.IsConfirmed() {
 			return errors.New(porukaPotvrdenList)
@@ -852,15 +844,10 @@ func upisiObrazac(sh *models.JournalSheet, diraniVodostaji bool) func(*models.Jo
 		if cur.WaterLevels == "" || cur.RucniVodostaji() {
 			cur.VodostajiPrograma = ""
 		}
-		cur.Label = sh.Label
-		cur.Conditions, cur.Temperature, cur.WindFrom, cur.WindTo = sh.Conditions, sh.Temperature, sh.WindFrom, sh.WindTo
-		cur.Pressure, cur.Precipitation = sh.Pressure, sh.Precipitation
-		cur.Rating, cur.RatingNote, cur.Staff, cur.Machines = sh.Rating, sh.RatingNote, sh.Staff, sh.Machines
-		if diraniVodostaji {
-			cur.WaterLevels, cur.VodostajiPrograma = sh.WaterLevels, ""
-		}
-		if sh.WeatherSource != "" {
-			cur.WeatherSource = sh.WeatherSource
+		*sukobi = nil
+		spojiPoljaLista(cur, ob, sukobi)
+		if cur.Rating == 1 && strings.TrimSpace(cur.RatingNote) == "" {
+			return errors.New("kad su uvjeti nemogući, obrazloženje je obvezno")
 		}
 		return nil
 	}

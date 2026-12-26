@@ -883,44 +883,32 @@ func provjeriPrilike(r *http.Request) error {
 	return p.greska("Uvjeti nisu spremljeni")
 }
 
-// prilikeObrasca prepisuje vremenske prilike s obrasca na list sh. Obrazac
-// ih pokazuje zaokružene, pa nedirnuto polje ostavlja broj koji je na listu
-// (zadrziBroj); decimale su iste kao u dnevnik_list.html.
-func prilikeObrasca(r *http.Request, sh *models.JournalSheet) {
-	sh.Temperature = zadrziBroj(sh.Temperature, r.FormValue("temperature"), 0)
-	sh.WindFrom = zadrziBroj(sh.WindFrom, r.FormValue("wind_from"), 0)
-	sh.WindTo = zadrziBroj(sh.WindTo, r.FormValue("wind_to"), 0)
-	sh.Pressure = zadrziBroj(sh.Pressure, r.FormValue("pressure"), 0)
-	sh.Precipitation = zadrziBroj(sh.Precipitation, r.FormValue("precipitation"), 1)
-}
-
-// uvjetiIzObrasca čita uvjete, osoblje i strojeve s obrasca na novi primjerak
-// lista; vraća i jesu li vodostaji ručno dirani.
-func uvjetiIzObrasca(r *http.Request, sh *models.JournalSheet) (models.JournalSheet, bool, error) {
+// uvjetiIzObrasca čita uvjete, osoblje i strojeve s obrasca i za svako polje
+// bilježi je li ga osoba dirala u odnosu na skriveno polje *_prije.
+func uvjetiIzObrasca(r *http.Request, sh *models.JournalSheet) (service.ObrazacUvjeta, error) {
 	if err := provjeriPrilike(r); err != nil {
-		return models.JournalSheet{}, false, err
+		return service.ObrazacUvjeta{}, err
 	}
-	upd := *sh
-	upd.Label = strings.TrimSpace(r.FormValue("label"))
-	upd.Conditions = strings.TrimSpace(r.FormValue("conditions"))
-	prilikeObrasca(r, &upd)
-	var dirani bool
-	upd.WaterLevels, dirani = vodostajiObrasca(r, sh.WaterLevels)
-	upd.Rating, _ = strconv.Atoi(r.FormValue("rating")) // prazno ili nečitljiv broj znači neocijenjeno (0)
-	upd.RatingNote = strings.TrimSpace(r.FormValue("rating_note"))
+	ob := service.ObrazacUvjeta{List: models.JournalSheet{ID: sh.ID}}
+	ob.List.Label, ob.Prije.Label, ob.Dirano.Label, ob.ImaPrije.Label = tekstObrasca(r, "label", "label_prije")
+	ob.List.Conditions, ob.Prije.Conditions, ob.Dirano.Conditions, ob.ImaPrije.Conditions = tekstObrasca(r, "conditions", "conditions_prije")
+	prilikeIzObrasca(r, sh, &ob)
+	vodostajiIzObrasca(r, sh.WaterLevels, &ob)
+	ob.List.Rating, ob.Prije.Rating, ob.Dirano.Rating, ob.ImaPrije.Rating = ocjenaObrasca(r)
+	ob.List.RatingNote, ob.Prije.RatingNote, ob.Dirano.RatingNote, ob.ImaPrije.RatingNote = tekstObrasca(r, "rating_note", "rating_note_prije")
 	if r.FormValue("weather_edited") == "1" {
-		upd.WeatherSource = "RUČNO"
+		ob.List.WeatherSource = "RUČNO"
 	}
-	osoblje, err := countRows(r, "staff_name", "staff_n")
+	var err error
+	ob.List.Staff, ob.Prije.Staff, ob.Dirano.Staff, ob.ImaPrije.Staff, err = stavkeObrasca(r, "staff_name", "staff_n", "staff_prije", "broj osoba")
 	if err != nil {
-		return models.JournalSheet{}, false, errors.New(porukaBroja("broj osoba", err))
+		return service.ObrazacUvjeta{}, err
 	}
-	strojevi, err := countRows(r, "machine_name", "machine_n")
+	ob.List.Machines, ob.Prije.Machines, ob.Dirano.Machines, ob.ImaPrije.Machines, err = stavkeObrasca(r, "machine_name", "machine_n", "machines_prije", "broj komada")
 	if err != nil {
-		return models.JournalSheet{}, false, errors.New(porukaBroja("broj komada", err))
+		return service.ObrazacUvjeta{}, err
 	}
-	upd.Staff, upd.Machines = models.JoinCounts(osoblje), models.JoinCounts(strojevi)
-	return upd, dirani, nil
+	return ob, nil
 }
 
 // HandleSheetConditions sprema uvjete, osoblje i strojeve
@@ -938,25 +926,24 @@ func (h *JournalsHandler) HandleSheetConditions(w http.ResponseWriter, r *http.R
 		redirectWith(w, r, sheetPath(j, sh), "error", "Neispravan zahtjev")
 		return
 	}
-	upd, dirani, err := uvjetiIzObrasca(r, sh)
+	ob, err := uvjetiIzObrasca(r, sh)
 	if err != nil {
 		redirectWith(w, r, sheetPath(j, sh), "error", err.Error())
 		return
 	}
-	if err := h.journals.UpdateSheetObrasca(r.Context(), perms, h.opseg(j, area), j, &upd, dirani); err != nil {
+	_, sukobi, err := h.journals.SpremiUvjeteLista(r.Context(), perms, h.opseg(j, area), j, ob)
+	if err != nil {
 		redirectWith(w, r, sheetPath(j, sh), "error", err.Error())
 		return
 	}
-	redirectWith(w, r, sheetPath(j, sh), "success", "Uvjeti na listu su spremljeni.")
+	redirectWith(w, r, sheetPath(j, sh), "success", porukaSpremanjaUvjeta(sukobi))
 }
 
 // vodostajiObrasca je tekst polja Vodostaji s obrasca lista i je li ga
 // osoba dirala: razlikuje li se, bez razmaka, od teksta koji je obrazac
 // prikazao (vodostaji_prije). Obrazac otvoren prije nadogradnje to polje
 // nema, pa se tekst uspoređuje s onim na listu (naListu); razlika znači
-// ručno. Zahtjev bez polja Vodostaji ga nije dirao. Preglednik iz
-// tekstnog polja izbaci prijelome redaka, a iz skrivenog ne, pa se
-// izbacuju i iz prikazanog teksta.
+// ručno. Zahtjev bez polja Vodostaji ga nije dirao.
 func vodostajiObrasca(r *http.Request, naListu string) (string, bool) {
 	upisano, ima := r.Form["water_levels"]
 	if !ima || len(upisano) == 0 {
@@ -966,9 +953,8 @@ func vodostajiObrasca(r *http.Request, naListu string) (string, bool) {
 	if prije, ima := r.Form["vodostaji_prije"]; ima && len(prije) > 0 {
 		prikazano = prije[0]
 	}
-	prikazano = strings.NewReplacer("\r", "", "\n", "").Replace(prikazano)
 	tekst := strings.TrimSpace(upisano[0])
-	return tekst, strings.Join(strings.Fields(tekst), " ") != strings.Join(strings.Fields(prikazano), " ")
+	return tekst, !service.IstiTekstObrasca(tekst, prikazano)
 }
 
 // najviseURetku je najveći broj osoba ili komada u jednom retku lista. U
