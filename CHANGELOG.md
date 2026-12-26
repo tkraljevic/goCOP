@@ -42,6 +42,10 @@ pročitati.
   veza. Uz prijavu s terena piše koje fotografije nisu dodane i zašto.
 - **Dva ručna očitanja u istoj minuti.** Drugo se spremi kako je upisano, a
   poruka upozori na prvo.
+- **Izmjena očitanja.** Protok, kiša i temperatura ostaju točno kakvi su
+  upisani; prije ih je izmjena, i samo napomene, zaokružila na jednu decimalu,
+  pa je mali protok mogao postati 0. Drugi vodostaj, zapornica, stanje crpne
+  stanice i sati rada više se ne brišu kad ih objekt danas više nema.
 - **Nova letva.** Kad je letva s tom šifrom već upisana, obrazac zadrži upisano
   i ponudi poveznicu na nju.
 - **Brisanje letve.** Kad se očitanja letve ne daju prebrojiti, letva se ne može
