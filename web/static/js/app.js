@@ -38,6 +38,9 @@ function stationMapPopup(st, hideDetails) {
     latestHtml = '<div class="karta-popup-vodostaj">' +
       (st.latest_level ? '<div class="karta-popup-sitno">Najsvježiji vodostaj:</div>' +
       '<div class="karta-popup-vodostaj-vrijednost">' + escapeHtml(st.latest_level) + '</div>' : '') +
+      (st.latest_fault ? '<div class="karta-popup-kvar" data-znak-kvara>' +
+      '<svg class="icon" aria-hidden="true"><use href="/static/img/icons.svg#triangle-alert"/></svg>' +
+      '<span>' + escapeHtml(st.latest_fault) + '</span></div>' : '') +
       (st.latest_flow ? '<div>Protok: <strong>' + escapeHtml(st.latest_flow) + '</strong></div>' : '') +
       (st.latest_time ? '<div class="karta-popup-sitno">' + escapeHtml(st.latest_time) + '</div>' : '') +
       '</div>';

@@ -635,3 +635,108 @@ func (s *ReadingService) fazaLetve(ctx context.Context, stationID string, cm int
 
 // errBezPragova: letva čiji se pragovi traže nije nađena.
 var errBezPragova = errors.New("letva nije nađena")
+
+// ProvjeraOcitanja je jedno očitanje letve za skupnu provjeru kvara mjernog
+// uređaja (StanjaOcitanja).
+type ProvjeraOcitanja struct {
+	Sifra     string
+	Umjerenje models.Umjerenje
+	Ocitanje  models.Reading
+}
+
+// StanjaOcitanja vraća stanje kvara mjernog uređaja za svako očitanje u
+// popisu, istim redom. Ručna očitanja ostaju bez kvara, ručne oznake čitaju
+// se jednim upitom (Oznake), a stanje uređaja samo za letve čije očitanje
+// nije ručno i nije pod ručnom oznakom, unutar jednog RokUredjaja.
+func (p *ProvjeraKvara) StanjaOcitanja(ctx context.Context, lista []ProvjeraOcitanja) []StanjeOcitanja {
+	out := make([]StanjeOcitanja, len(lista))
+	if p == nil || len(lista) == 0 {
+		return out
+	}
+	kandidati := indeksiUredjaja(lista)
+	if len(kandidati) == 0 {
+		return out
+	}
+	oznake, greska := p.oznakeZaListu(ctx, lista, kandidati)
+	sifre, ostali := oznaciPodOznakom(lista, kandidati, oznake, out)
+	uredjaji := stanjaURoku(ctx, sifre, p.uredjajSada)
+	for _, i := range ostali {
+		x := lista[i]
+		k := KvarIz(oznake[x.Sifra], greska[x.Sifra], uredjaji[x.Sifra]).UzUmjerenje(x.Umjerenje)
+		out[i] = k.Za(x.Ocitanje)
+	}
+	return out
+}
+
+// indeksiUredjaja su indeksi očitanja mjernog uređaja u listi, bez ručnih
+// očitanja i letava bez šifre.
+func indeksiUredjaja(lista []ProvjeraOcitanja) []int {
+	var out []int
+	for i, x := range lista {
+		if x.Sifra != "" && x.Ocitanje.Source != models.ReadingSourceManual {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// oznakeZaListu čita ručne oznake kvara za kandidate: jednim upitom kad je
+// postavljen skupni čitač (sveOznake), inače po šifri letve.
+func (p *ProvjeraKvara) oznakeZaListu(ctx context.Context, lista []ProvjeraOcitanja, kandidati []int) (map[string][]models.KvarUredjaja, map[string]bool) {
+	if p.sveOznake != nil {
+		return p.skupneOznakeZaListu(ctx, lista, kandidati)
+	}
+	return p.pojedinacneOznakeZaListu(ctx, lista, kandidati)
+}
+
+// skupneOznakeZaListu čita sve ručne oznake kvara jednim upitom i bilježi
+// grešku za sve kandidate kad čitanje ne uspije.
+func (p *ProvjeraKvara) skupneOznakeZaListu(ctx context.Context, lista []ProvjeraOcitanja, kandidati []int) (map[string][]models.KvarUredjaja, map[string]bool) {
+	greska := map[string]bool{}
+	oz, err := p.Oznake(ctx)
+	if err {
+		for _, i := range kandidati {
+			greska[lista[i].Sifra] = true
+		}
+	}
+	return oz, greska
+}
+
+// pojedinacneOznakeZaListu čita ručne oznake kvara po jedinstvenoj šifri
+// letve kad skupni čitač nije postavljen.
+func (p *ProvjeraKvara) pojedinacneOznakeZaListu(ctx context.Context, lista []ProvjeraOcitanja, kandidati []int) (map[string][]models.KvarUredjaja, map[string]bool) {
+	greska := map[string]bool{}
+	if p.oznake == nil {
+		return nil, greska
+	}
+	oznake := map[string][]models.KvarUredjaja{}
+	for _, i := range kandidati {
+		s := lista[i].Sifra
+		if _, vec := oznake[s]; vec || greska[s] {
+			continue
+		}
+		oz, err := p.oznakeLetve(ctx, s)
+		oznake[s], greska[s] = oz, err
+	}
+	return oznake, greska
+}
+
+// oznaciPodOznakom upisuje ručnu oznaku kvara za očitanja koja ona već
+// pokriva i vraća jedinstvene šifre te indekse preostalih kandidata.
+func oznaciPodOznakom(lista []ProvjeraOcitanja, kandidati []int, oznake map[string][]models.KvarUredjaja, out []StanjeOcitanja) (sifre []string, ostali []int) {
+	vidjeno := map[string]bool{}
+	for _, i := range kandidati {
+		x := lista[i]
+		k := KvarIz(oznake[x.Sifra], false, UredjajLetve{}).UzUmjerenje(x.Umjerenje)
+		if s := k.Za(x.Ocitanje); s.Slucaj == KvarOznacen {
+			out[i] = s
+			continue
+		}
+		ostali = append(ostali, i)
+		if !vidjeno[x.Sifra] {
+			vidjeno[x.Sifra] = true
+			sifre = append(sifre, x.Sifra)
+		}
+	}
+	return sifre, ostali
+}
