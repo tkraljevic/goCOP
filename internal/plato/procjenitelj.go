@@ -602,7 +602,9 @@ func staroZaDopunu(rd models.Reading, od, do time.Time) bool {
 // očitanjima (sPocetkom), pa kvar smije početi prije prve točke. Izuzeta
 // letva (ustava, elektrana, akumulacija) nema automatski prepoznatih
 // kvarova. Uz njih su kvarovi po ručnim oznakama (sOznakama), i na izuzetoj
-// letvi.
+// letvi. Kad automatsko prepoznavanje ne uspije, uz grešku vraća kvarove po
+// ručnim oznakama: operater ih je stavio i vrijede i bez njega. Kad se ne
+// daju pročitati same oznake, greška je ErrOznake i kvarova nema.
 func (p *Procjenitelj) Kvarovi(ctx context.Context, sifra string, tocke []Tocka) ([]Kvar, error) {
 	return p.kvaroviUz(ctx, sifra, tocke, p.Svojstva)
 }
@@ -614,10 +616,7 @@ func (p *Procjenitelj) kvaroviUz(ctx context.Context, sifra string, tocke []Tock
 		return nil, err
 	}
 	kvarovi, err := p.automatski(ctx, sifra, tocke, svojstva)
-	if err != nil {
-		return nil, err
-	}
-	return sOznakama(kvarovi, oznake, tocke, p.sada()), nil
+	return sOznakama(kvarovi, oznake, tocke, p.sada()), err
 }
 
 // dajeSvojstva daje svojstva letve ili grešku, uz koju se kvar ne traži.

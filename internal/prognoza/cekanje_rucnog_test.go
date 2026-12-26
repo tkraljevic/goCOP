@@ -186,7 +186,7 @@ func TestRupaOdCekanjaRucnog(t *testing.T) {
 // Kad se čekanje ručnog ne da pročitati, lanac ipak izbaci sate kvara koji
 // potvrđuje susjed i sate pod ručnom oznakom, a kad se kvarovi ne daju
 // provjeriti, izbaci sate koji čekaju ručno. Greška jednog dijela ne baca
-// drugi, nego se samo zapiše.
+// drugi, nego stoji uz izdanje.
 func TestGreskaJednogDijelaNeBacaDrugi(t *testing.T) {
 	k := &kvaroviZadani{kvarovi: []plato.Kvar{
 		{Vrsta: plato.Zaglavljen, Od: satDB(5), Do: satDB(8), Cm: 412, Susjed: &plato.Pomak{Letva: "gornji-brod", Cm: 38}},

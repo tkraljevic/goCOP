@@ -3,6 +3,7 @@ package plato
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -57,12 +58,25 @@ const (
 	SumPodOznakom        = 2.0
 )
 
-// oznake su ručne oznake kvara letve iz baze čvora, po početku.
+// ErrOznake: ručne oznake kvara letve ne daju se pročitati, pa se ne zna
+// koje je vrijednosti uređaja operater označio kao krive.
+var ErrOznake = errors.New("oznake kvara")
+
+// oznake su ručne oznake kvara letve iz baze čvora, po početku. Greška je
+// uvijek ErrOznake.
 func (p *Procjenitelj) oznake(ctx context.Context, sifra string) ([]Oznaka, error) {
+	out, err := p.citajOznake(ctx, sifra)
+	if err != nil {
+		return nil, fmt.Errorf("%w %s: %w", ErrOznake, sifra, err)
+	}
+	return out, nil
+}
+
+func (p *Procjenitelj) citajOznake(ctx context.Context, sifra string) ([]Oznaka, error) {
 	rows, err := p.ocitanja.QueryContext(ctx, `SELECT id, od, do_, razlog, oznacio, created_at FROM kvarovi_uredjaja
 		WHERE letva = ? ORDER BY od`, sifra)
 	if err != nil {
-		return nil, fmt.Errorf("oznake kvara %s: %w", sifra, err)
+		return nil, err
 	}
 	defer rows.Close()
 	var out []Oznaka
@@ -70,7 +84,7 @@ func (p *Procjenitelj) oznake(ctx context.Context, sifra string) ([]Oznaka, erro
 		var o Oznaka
 		var do sql.NullTime
 		if err := rows.Scan(&o.ID, &o.Od, &do, &o.Razlog, &o.Oznacio, &o.Stavljeno); err != nil {
-			return nil, fmt.Errorf("oznake kvara %s: %w", sifra, err)
+			return nil, err
 		}
 		o.Do = do.Time
 		out = append(out, o)

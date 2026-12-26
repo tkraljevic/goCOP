@@ -46,6 +46,9 @@ import (
 
 // PrepoznavacKvarova prepoznaje kvar mjerila u automatskim očitanjima
 // letve (plato.Procjenitelj).
+//
+// Uz grešku smije vratiti kvarove po ručnim oznakama, a kad se ni oznake ne
+// daju pročitati, greška mora biti plato.ErrOznake.
 type PrepoznavacKvarova interface {
 	Kvarovi(ctx context.Context, letva string, tocke []plato.Tocka) ([]plato.Kvar, error)
 }
@@ -83,9 +86,10 @@ type kvarLetve struct {
 
 type kljucKvarova struct{}
 
-// sBiljeznikomKvarova daje kontekst izdanja koji pamti kvarove mjerila.
+// sBiljeznikomKvarova daje kontekst izdanja koji pamti kvarove mjerila i
+// letve kojima se kvar nije dao provjeriti.
 func sBiljeznikomKvarova(ctx context.Context) context.Context {
-	return context.WithValue(ctx, kljucKvarova{}, &kvaroviKruga{po: map[kvarLetve]KvarMjerila{}})
+	return context.WithValue(sBiljeznikomNeprovjerenih(ctx), kljucKvarova{}, &kvaroviKruga{po: map[kvarLetve]KvarMjerila{}})
 }
 
 // zabiljeziKvar pamti kvar, kad kontekst ima bilježnik. Kvar koji vrh već
@@ -117,12 +121,14 @@ func kvaroviIzdanja(ctx context.Context) []KvarMjerila {
 }
 
 // bezZaglavljenih je kvaroviIIzbaci za lanac: kad se kvar ili čekanje ne da
-// provjeriti (baza), greška se samo zapiše, a izbačeno je ono što se dalo
-// pročitati.
+// provjeriti (baza), izbačeno je ono što se dalo pročitati, a greška stoji
+// uz izdanje. Kad se ne daju pročitati ručne oznake, izbačene su sve
+// vrijednosti uređaja (neprovjerenKvar).
 func (o *Osvjezivac) bezZaglavljenih(ctx context.Context, letva string, sati map[int64]sirovoOcitanje) []plato.Kvar {
 	kvarovi, err := o.kvaroviIIzbaci(ctx, letva, sati)
 	if err != nil {
 		log.Printf("prognoza: kvar mjerila %s se ne da provjeriti: %v", letva, err)
+		neprovjerenKvar(ctx, letva, sati, err)
 	}
 	return kvarovi
 }
@@ -162,17 +168,20 @@ func (o *Osvjezivac) kvaroviICekanje(ctx context.Context, letva string, tocke []
 }
 
 // prepoznati su kvarovi mjerila koje prepoznavač nađe u točkama letve;
-// bez prepoznavača nijedan. Kad prepoznavač javi grešku, nijedan: ni dio
-// izračuna koji je pao nije kvar.
+// bez prepoznavača nijedan. Kad prepoznavač javi grešku, samo ručne oznake:
+// dio izračuna koji je pao nije kvar, a oznaka je operaterova.
 func (o *Osvjezivac) prepoznati(ctx context.Context, letva string, tocke []plato.Tocka) ([]plato.Kvar, error) {
 	if o.Kvarovi == nil {
 		return nil, nil
 	}
 	kvarovi, err := o.Kvarovi.Kvarovi(ctx, letva, tocke)
-	if err != nil {
-		return nil, err
+	if err == nil {
+		return kvarovi, nil
 	}
-	return kvarovi, nil
+	if errors.Is(err, plato.ErrOznake) {
+		err = fmt.Errorf("%w: %w", errOznake, err)
+	}
+	return slices.DeleteFunc(slices.Clone(kvarovi), func(k plato.Kvar) bool { return k.Oznaka == nil }), err
 }
 
 // cekanjeRucnog je kvar od sata od kojega vrijednosti uređaja čekaju
@@ -185,7 +194,7 @@ func (o *Osvjezivac) cekanjeRucnog(ctx context.Context, letva string) (plato.Kva
 	}
 	c, err := o.CekanjeRucnog(ctx, letva)
 	if err != nil {
-		return plato.Kvar{}, false, fmt.Errorf("čeka li ručno očitanje: %w", err)
+		return plato.Kvar{}, false, fmt.Errorf("%w: %w", errCekanje, err)
 	}
 	if !c.Ceka() {
 		return plato.Kvar{}, false, nil

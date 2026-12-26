@@ -3,6 +3,7 @@ package plato
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -292,5 +293,28 @@ func TestOznakeBezTablice(t *testing.T) {
 	}
 	if _, err := (BezCekanja{P: p}).Kvarovi(ctx, "donji-brod", nil); err == nil {
 		t.Error("bez čekanja bez greške")
+	}
+}
+
+// Kad automatsko prepoznavanje ne uspije, operaterova oznaka ne propada s
+// njim: uz grešku se vraćaju kvarovi po oznakama. Greška samih oznaka je
+// ErrOznake.
+func TestOznakeUzGreskuPrepoznavanja(t *testing.T) {
+	ctx := context.Background()
+	baza := probnaBaza(t)
+	tocke := niz(0, 1, 2, 3)
+	oznaci(t, baza, "o1", "donji-brod", tocke[1].Kad, time.Time{})
+	if _, err := baza.Exec(`DROP TABLE readings`); err != nil {
+		t.Fatal(err)
+	}
+	k, err := Novi(baza, nil, nil, map[string][]string{"donji-brod": {"gornji-brod"}}).Kvarovi(ctx, "donji-brod", tocke)
+	if err == nil || errors.Is(err, ErrOznake) || len(k) != 1 || k[0].Oznaka == nil || k[0].Oznaka.ID != "o1" {
+		t.Errorf("uz grešku prepoznavanja: %+v (%v)", k, err)
+	}
+	if _, err := baza.Exec(`DROP TABLE kvarovi_uredjaja`); err != nil {
+		t.Fatal(err)
+	}
+	if k, err := Novi(baza, nil, nil, nil).Kvarovi(ctx, "donji-brod", tocke); !errors.Is(err, ErrOznake) || k != nil {
+		t.Errorf("bez oznaka: %+v (%v)", k, err)
 	}
 }

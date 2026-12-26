@@ -513,7 +513,8 @@ func upozorenjaOdvojenih(ctx context.Context, izvod izvodOdvojenih, dobri map[st
 	skokovi := slices.DeleteFunc(skokoviIzdanja(ctx), func(s IzbaceniSkok) bool { return !jeNova(s.Letva) })
 	kvarovi := slices.DeleteFunc(kvaroviIzdanja(ctx), func(k KvarMjerila) bool { return !jeNova(k.Letva) })
 	out = append(out, upozorenjaSkokova(skokovi, u.sada)...)
-	return append(out, upozorenjaKvarova(kvarovi, u.sada)...)
+	neprovjerene := slices.DeleteFunc(upozorenjaNeprovjerenih(ctx), func(n Upozorenje) bool { return !jeNova(n.Letva) })
+	return append(append(out, upozorenjaKvarova(kvarovi, u.sada)...), neprovjerene...)
 }
 
 // upozorenjaIskljucenih kažu koji se zapis modela ne računa. Letva glavnog računa

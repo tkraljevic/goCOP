@@ -255,7 +255,7 @@ func (o *Osvjezivac) Osvjezi(ctx context.Context) (*Ishod, error) {
 
 	sada, ok := ZadnjiZajednicki(nizovi, vrhovi)
 	if !ok {
-		return nil, fmt.Errorf("nijedna ulazna letva nema svježa očitanja")
+		return nil, bezUlaznihOcitanja(ctx)
 	}
 	ishod := &Ishod{Sada: sada, Promasaji: promasaji, Izbor: izbor,
 		Vrhovi: map[Izvor]int64{}, BezPrognoze: map[string]error{}}
@@ -419,6 +419,7 @@ func (o *Osvjezivac) Osvjezi(ctx context.Context) (*Ishod, error) {
 		o.dodatniKrug(ctx, ishod, glavniRacun{racunalo: r, inacice: inacice, pojasi: pojasi, nizovi: nizovi, od: od, najdalje: najdalje})
 	})
 	potrosnja.Korak(ctx, potrosnja.KorakDnevniModel, func(ctx context.Context) { o.dnevniKrugZapisa(ctx, ishod, inacice, od) })
+	ishod.primiNeprovjerene(ctx)
 	return ishod, nil
 }
 

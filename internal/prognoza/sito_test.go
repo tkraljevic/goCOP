@@ -295,7 +295,7 @@ func TestSitoProsijOcitanjaRucnoKaoCitajSate(t *testing.T) {
 }
 
 // Lanac uz prepoznavač kvarova koji pada računa isto kao bez prepoznavača:
-// greška se samo zapiše, a izbačen je samo lažni skok.
+// greška stoji uz izdanje, a izbačen je samo lažni skok.
 func TestLanacIstiUzPrepoznavacKojiPada(t *testing.T) {
 	ctx := context.Background()
 	pada := &kvaroviZadani{greska: errors.New("arhiva zauzeta"), kvarovi: []plato.Kvar{
