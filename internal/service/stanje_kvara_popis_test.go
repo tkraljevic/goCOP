@@ -635,10 +635,11 @@ func TestZidSporaLetvaIPrestaliKvar(t *testing.T) {
 	if strings.Count(tekst, "nije") != 2 {
 		t.Errorf("očitanje poslije kvara je dobro:\n%s", tekst)
 	}
-	// kvar koji traje zna se i dok raniji kasne, a ostalo nije provjereno
-	p.mjerila.cekaTraje, p.mjerila.raniji = nil, nil
-	p.mjerila.traje = map[string]*plato.Kvar{druga.Code: zaglavljenOd(p.sada.Add(-3*time.Hour), 510)}
-	p.mjerila.cekaRaniji = map[string]time.Duration{druga.Code: 5 * time.Second}
+	// kvar koji traje zna se i dok raniji kasne, a ostalo nije provjereno;
+	// mjerila su nova, jer spora provjera iz prvog dijela još čita stara
+	p.mjerila = &mjerilaPopisa{naucenost: plato.Naucena,
+		traje:      map[string]*plato.Kvar{druga.Code: zaglavljenOd(p.sada.Add(-3*time.Hour), 510)},
+		cekaRaniji: map[string]time.Duration{druga.Code: 5 * time.Second}}
 	tekst = redci()
 	if !strings.Contains(tekst, "+510 cm · Redovna obrana · nije potvrđeno: ") || !strings.Contains(tekst, "+520 cm · Redovna obrana · nije provjereno") {
 		t.Errorf("raniji kvarovi kasne:\n%s", tekst)
