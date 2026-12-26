@@ -113,9 +113,8 @@ func (h *ReadingsHandler) uvoznik() *javnivodostaji.Uvoznik {
 // HandlePreuzmiJavno odmah preuzme očitanja letve s javne stranice, ne
 // čekajući sat; isto što radi i satno preuzimanje
 func (h *ReadingsHandler) HandlePreuzmiJavno(w http.ResponseWriter, r *http.Request) {
-	station, _ := h.gauge(r, r.PathValue("id"), "")
-	if station == nil {
-		http.NotFound(w, r)
+	station, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
+	if !ok {
 		return
 	}
 	back, letva := natragPreuzimanja(r, station)
@@ -675,28 +674,33 @@ func gaugeInArea(g models.GaugeSummary, areaID int) bool {
 	return areaID > 0 && (g.AreaID == areaID || slices.Contains(g.AreaIDs, areaID))
 }
 
-// gauge učitava letvu iz putanje ili upita: postaju ili objekt
-func (h *ReadingsHandler) gauge(r *http.Request, stationID, structureID string) (*models.Station, *models.Structure) {
+// gauge učitava letvu iz putanje ili upita: postaju ili objekt. Grešku
+// čitanja vraća pozivatelju kako se ne bi pretvorila u „letva ne postoji”.
+func (h *ReadingsHandler) gauge(r *http.Request, stationID, structureID string) (*models.Station, *models.Structure, error) {
 	if structureID != "" {
-		if id, err := uuid.Parse(structureID); err == nil {
-			if st, err := h.structureService.Get(r.Context(), id); err == nil && st != nil {
-				return nil, st
-			}
+		id, err := uuid.Parse(structureID)
+		if err != nil {
+			return nil, nil, nil
 		}
-		return nil, nil
+		st, err := h.structureService.Get(r.Context(), id)
+		return nil, st, err
 	}
-	if id, err := uuid.Parse(stationID); err == nil {
-		if st, err := h.stationService.GetStation(r.Context(), id); err == nil && st != nil {
-			return st, nil
-		}
+	id, err := uuid.Parse(stationID)
+	if err != nil {
+		return nil, nil, nil
 	}
-	return nil, nil
+	st, err := h.stationService.GetStation(r.Context(), id)
+	return st, nil, err
 }
 
 // smijeUpisati: osoba smije upisati očitanje na letvu ili objekt s popisa,
 // po istom pravilu kao gumb „Upiši očitanje” na stranici letve
 func (h *ReadingsHandler) smijeUpisati(r *http.Request, perms *models.UserPermissions, g models.GaugeSummary) bool {
-	station, structure := h.gauge(r, g.StationID, g.StructureID)
+	station, structure, err := h.gauge(r, g.StationID, g.StructureID)
+	if err != nil {
+		log.Printf("provjera prava upisa za %s: %v", g.Key, err)
+		return false
+	}
 	if structure != nil {
 		return h.readingService.CanRecordStructure(perms, structure)
 	}
@@ -755,9 +759,8 @@ func (h *ReadingsHandler) ShowUvozIzvoz(w http.ResponseWriter, r *http.Request) 
 // stranice, za kartice na stranici Prognoze. Zadano je 7 dana (prognoza ide
 // šest dana), 30 na zahtjev, a sve ostale vrijednosti daju 7.
 func (h *ReadingsHandler) ShowGraf(w http.ResponseWriter, r *http.Request) {
-	station, _ := h.gauge(r, r.PathValue("id"), "")
-	if station == nil {
-		http.NotFound(w, r)
+	station, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
+	if !ok {
 		return
 	}
 	dana := 7
@@ -824,13 +827,13 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 	u, perms := h.base(r)
 	var station *models.Station
 	var structure *models.Structure
+	var ok bool
 	if strings.HasPrefix(r.URL.Path, "/readings/structure/") {
-		station, structure = h.gauge(r, "", r.PathValue("id"))
+		station, structure, ok = h.ucitajLetvu(w, r, "", r.PathValue("id"))
 	} else {
-		station, structure = h.gauge(r, r.PathValue("id"), "")
+		station, structure, ok = h.ucitajLetvu(w, r, r.PathValue("id"), "")
 	}
-	if station == nil && structure == nil {
-		http.NotFound(w, r)
+	if !ok {
 		return ReadingHistoryData{}, nil, false
 	}
 	data := ReadingHistoryData{
@@ -1084,9 +1087,9 @@ func (h *ReadingsHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	} else {
 		rd = noviIzUpita(r, rd, data.ErrorMessage != "")
 	}
-	data.Station, data.Structure = h.gauge(r, rd.StationID, rd.StructureID)
-	if data.Station == nil && data.Structure == nil {
-		http.NotFound(w, r)
+	var ok bool
+	data.Station, data.Structure, ok = h.ucitajLetvu(w, r, rd.StationID, rd.StructureID)
+	if !ok {
 		return
 	}
 	if !data.IsEdit && !h.pravoNaNovoUObrascu(perms, &data) {
@@ -1623,9 +1626,8 @@ func primijeniBiljeske(vals []models.SpojenaVrijednost, biljeske map[int64]model
 // HandleZalijepiPregled čita zalijepljena očitanja i pokazuje što bi se
 // upisalo. Ništa se ne upisuje dok čovjek ne potvrdi.
 func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.Request) {
-	station, _ := h.gauge(r, r.PathValue("id"), "")
-	if station == nil {
-		http.NotFound(w, r)
+	station, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
+	if !ok {
 		return
 	}
 	// skupni unos se vraća u karticu Uvoz i izvoz, gdje je i obrazac
@@ -1736,9 +1738,8 @@ func (h *ReadingsHandler) pokaziPregledUnosa(w http.ResponseWriter, r *http.Requ
 
 // HandleZalijepiPotvrda upisuje očitanja koja je čovjek vidio i potvrdio.
 func (h *ReadingsHandler) HandleZalijepiPotvrda(w http.ResponseWriter, r *http.Request) {
-	station, _ := h.gauge(r, r.PathValue("id"), "")
-	if station == nil {
-		http.NotFound(w, r)
+	station, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
+	if !ok {
 		return
 	}
 	// skupni unos se vraća u karticu Uvoz i izvoz, gdje je i obrazac

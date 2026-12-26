@@ -400,10 +400,11 @@ type GaugeSummary struct {
 	PrethodniZaStadij *Reading
 
 	// Za terenski pogled
-	DoneToday bool     // danas ju je očitao čovjek (Danas nije nil)
-	Danas     *Reading // zadnje današnje očitanje koje je upisao čovjek, ne uređaj ni uvoz
-	Habit     int      // koliko je puta ova osoba očitala letvu u zadnjih 90 dana
-	UsualMin  int      // uobičajeno vrijeme očitanja, minuta u danu (za redoslijed obilaska)
+	DoneToday      bool     // danas ju je očitao čovjek (Danas nije nil)
+	DanasNepoznato bool     // današnje očitanje nije se dalo pročitati
+	Danas          *Reading // zadnje današnje očitanje koje je upisao čovjek, ne uređaj ni uvoz
+	Habit          int      // koliko je puta ova osoba očitala letvu u zadnjih 90 dana
+	UsualMin       int      // uobičajeno vrijeme očitanja, minuta u danu (za redoslijed obilaska)
 }
 
 // UsualTime je uobičajeno vrijeme očitanja kao "07:25"
