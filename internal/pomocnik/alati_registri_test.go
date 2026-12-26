@@ -245,6 +245,12 @@ func TestGetStructureCrpnaStanica(t *testing.T) {
 		t.Errorf("očitanje crpne stanice: %+v", rd)
 	}
 
+	// sati četvrtog agregata i dalje idu iza prva tri, s praznim mjestom u sredini
+	vise := ocitanjeObjekta(models.Reading{AgHours1: new(5), AgHoursDalje: []*int{nil, new(8)}})
+	if len(vise.PumpHours) != 5 || vise.PumpHours[3] != nil || *vise.PumpHours[4] != 8 {
+		t.Errorf("sati pet agregata: %v", vise.PumpHours)
+	}
+
 	// nasip se ne očitava; više nasipa istog naziva traži id
 	if n := pozovi[ObjektJa](t, s, k, "get_structure", `{"structure":"p-nasip-dvojnik-1"}`); n.Readings != nil || len(n.Gauges) != 0 {
 		t.Errorf("nasip: %+v", n)

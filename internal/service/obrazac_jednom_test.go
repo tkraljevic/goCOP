@@ -53,6 +53,27 @@ func TestOcitanjeObjektaIzIstogObrasca(t *testing.T) {
 	}
 }
 
+// Sati rada četvrtog agregata dio su onoga što osoba upisuje: isti obrazac
+// poslan ponovno prepozna se kao isti, i kad je u sredini prazno mjesto, a
+// promijenjen četvrti agregat javi se kao druga vrijednost
+func TestSatiCetvrtogAgregataIzIstogObrasca(t *testing.T) {
+	o := novaOkolinaCitanja(t)
+	oznaka, kad := uuid.NewString(), time.Now().Add(-time.Hour).Truncate(time.Minute)
+	posalji := func(sati ...*int) (bool, error) {
+		rd := &models.Reading{StructureID: o.csProbni.ID.String(), MeasuredAt: kad, StructureState: models.StructureStateIdle}
+		rd.PostaviSateAgregata(sati)
+		return o.rs.CreateJednom(t.Context(), o.adminOvl, rd, oznaka)
+	}
+	for i, zelimVec := range []bool{false, true} {
+		if vec, err := posalji(cmP(2), nil, nil, nil, cmP(6)); err != nil || vec != zelimVec {
+			t.Fatalf("slanje %d: %v %v", i+1, vec, err)
+		}
+	}
+	if vec, err := posalji(cmP(2), nil, nil, cmP(4), cmP(6)); vec || !errors.Is(err, ErrObrazacVecUpisan) {
+		t.Errorf("dodan četvrti agregat: %v %v", vec, err)
+	}
+}
+
 // Nacrt je mjesto uzeo s prve poslane fotografije, a obrazac ga nema jer je
 // otvoren prije toga. Ponovno poslan isti obrazac zato nije drugi tekst. Kad
 // osoba na svježem obrascu mjesto ukloni, ukloni se.

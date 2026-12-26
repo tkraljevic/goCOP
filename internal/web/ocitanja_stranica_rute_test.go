@@ -440,6 +440,8 @@ func TestOcitanjeIzObrascaKrivaPolja(t *testing.T) {
 		"ag_hours_1":  "agregat 1: „x“ nije broj",
 		"ag_hours_2":  "agregat 2: „x“ nije broj",
 		"ag_hours_3":  "agregat 3: „x“ nije broj",
+		"ag_hours_4":  "agregat 4: „x“ nije broj",
+		"ag_hours_20": "agregat 20: „x“ nije broj",
 		"temp_c":      "temperatura: „x“ nije broj",
 		"flow_m3s":    "protok: „x“ nije broj",
 		"oborina_mm":  "oborina: „x“ nije broj",

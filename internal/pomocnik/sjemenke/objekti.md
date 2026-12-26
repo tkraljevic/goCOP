@@ -50,7 +50,8 @@ praćenje navedi posebno.
 - U očitanju `state` kaže je li stanica u mirovanju, pokretanju,
   zaustavljanju, sifoniranju ili u kvaru, a `pump_hours` sate rada
   svakog agregata redom (prazno mjesto znači da za taj agregat nije
-  upisano).
+  upisano). Agregat iza kraja popisa isto nema upisanih sati, a koliko ih
+  stanica ima, piše u `operation`.
 
 ## Vodostaj na objektu stoji na letvama
 

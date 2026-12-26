@@ -193,15 +193,23 @@ func TestObrazacCrpneStaniceAgregatiPoBrojuCrpki(t *testing.T) {
 		t.Error("stanica s jednom crpkom ne nudi točno jedan agregat")
 	}
 	s = obrazac("2,5 + 2x1,75", &models.Reading{})
-	if !strings.Contains(s, `name="ag_hours_3"`) || strings.Contains(s, "Broj crpki na stanici") {
-		t.Error("stanica s tri crpke nema tri agregata ili javlja višak crpki")
+	if !strings.Contains(s, `name="ag_hours_3"`) || strings.Contains(s, `name="ag_hours_4"`) {
+		t.Error("stanica s tri crpke ne nudi točno tri agregata")
+	}
+	if s = obrazac("", &models.Reading{}); !strings.Contains(s, `name="ag_hours_3"`) || strings.Contains(s, `name="ag_hours_4"`) {
+		t.Error("stanica bez poznatog broja crpki ne nudi točno tri agregata")
 	}
 	sati := 7
 	s = obrazac("1,5", &models.Reading{AgHours2: &sati})
 	if !strings.Contains(s, `name="ag_hours_2"`) || !strings.Contains(s, `value="7"`) {
 		t.Error("upisani sati drugog agregata nisu vidljivi pri izmjeni")
 	}
-	if s = obrazac("2x1 + 2x1", &models.Reading{}); !strings.Contains(s, "Broj crpki na stanici: 4.") || strings.Contains(s, `name="ag_hours_4"`) {
-		t.Error("stanica s četiri crpke ne javlja da očitanje bilježi samo tri agregata")
+	s = obrazac("2x1 + 2x1", &models.Reading{})
+	if !strings.Contains(s, `name="ag_hours_4"`) || strings.Contains(s, `name="ag_hours_5"`) || strings.Contains(s, "tri agregata") {
+		t.Error("stanica s četiri crpke ne nudi točno četiri agregata")
+	}
+	// kartica s upisanim satima četvrtog agregata označi se kao popunjena
+	if !strings.Contains(s, `ag_hours_3,ag_hours_4">`) {
+		t.Error("kartica Vodostaj ne zna za polje četvrtog agregata")
 	}
 }

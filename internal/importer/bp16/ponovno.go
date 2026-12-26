@@ -46,7 +46,9 @@ func akoIma(tekst string, n int) string {
 	return fmt.Sprintf(tekst, n)
 }
 
-// poljaOcitanja su podaci očitanja koje evidencija nosi, iz BP16 i iz goCOP-a
+// poljaOcitanja su podaci očitanja koje evidencija nosi, iz BP16 i iz
+// goCOP-a. Evidencija zna sate samo za tri agregata, pa se četvrti i dalje ne
+// uspoređuju: upisani su u goCOP-u i nisu razlika.
 func poljaOcitanja(b, g *models.Reading) []polje {
 	return []polje{
 		{"vrijeme", tekstTrenutka(b.MeasuredAt), tekstTrenutka(g.MeasuredAt)},

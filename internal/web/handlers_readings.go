@@ -470,10 +470,8 @@ type ReadingFormData struct {
 	// DrugaLetva: crpna stanica ima i letvu vanjske strane, pa očitanje
 	// nosi oba vodostaja (unutarnja i vanjska strana)
 	DrugaLetva bool
-	// Agregati su polja za sate rada, onoliko koliko stanica ima crpki;
-	// BrojCrpki je broj crpki iz kapaciteta, 0 kad se ne zna
+	// Agregati su polja za sate rada, onoliko koliko stanica ima crpki
 	Agregati   []PoljeAgregata
-	BrojCrpki  int
 	IsField    bool   // terencu je način uvijek ručno, pa ga obrazac ne pita
 	LocalValue string // vrijednost za datetime-local
 	// Izvorni trenutak očitanja pri izmjeni (RFC 3339, UTC): obrazac ga
@@ -1211,9 +1209,9 @@ func izvorniTrenutak(r *http.Request, polje string, procitano time.Time) time.Ti
 // očitanju daje program, pa se poslani iz obrasca izbaci prije čitanja.
 // poljaUpisa su polja obrasca očitanja koja se nakon neuspjelog upisa vraćaju
 // u obrazac (adresom preusmjeravanja), da se upisano ne izgubi
-var poljaUpisa = []string{"level_cm", "level2_cm", "oborina_mm", "temp_c", "temp_note", "flow_m3s",
-	"flow_method", "flow_note", "gate", "gate_pct", "structure_state", "ag_hours_1", "ag_hours_2",
-	"ag_hours_3", "vrsta_biljeske", "note", "measured_at", "source", "observer", "led", "led_posto"}
+var poljaUpisa = append(poljaSati(), "level_cm", "level2_cm", "oborina_mm", "temp_c", "temp_note", "flow_m3s",
+	"flow_method", "flow_note", "gate", "gate_pct", "structure_state",
+	"vrsta_biljeske", "note", "measured_at", "source", "observer", "led", "led_posto")
 
 // upisanoUObrascu je dio adrese s onim što je u obrazac bilo upisano
 // noviIzUpita postavi letvu ili objekt iz upita. Upis koji nije prošao
@@ -1297,14 +1295,8 @@ func readingFromForm(r *http.Request) (*models.Reading, error) {
 	if rd.GatePct, err = otvorenostIzObrasca(r, rd.Gate); err != nil {
 		return nil, err
 	}
-	if rd.AgHours1, err = parseOptionalInt(r.FormValue("ag_hours_1")); err != nil {
-		return nil, fmt.Errorf("agregat 1: %w", err)
-	}
-	if rd.AgHours2, err = parseOptionalInt(r.FormValue("ag_hours_2")); err != nil {
-		return nil, fmt.Errorf("agregat 2: %w", err)
-	}
-	if rd.AgHours3, err = parseOptionalInt(r.FormValue("ag_hours_3")); err != nil {
-		return nil, fmt.Errorf("agregat 3: %w", err)
+	if err := satiIzObrasca(r, rd); err != nil {
+		return nil, err
 	}
 	if err := decimaleIzObrasca(r, rd); err != nil {
 		return nil, err
@@ -1867,7 +1859,6 @@ func (d *ReadingFormData) postaviVrstuObjekta() {
 	d.IsSluice = d.Structure.Kind == models.StructureKindSluice
 	d.DrugaLetva = d.IsPump && d.Structure.StationDownID != ""
 	d.States = d.Structure.StanjaObjekta(d.Reading.StructureState)
-	d.BrojCrpki = d.Structure.BrojCrpki()
 	d.Agregati = agregatiObrasca(d.Structure, *d.Reading)
 }
 
