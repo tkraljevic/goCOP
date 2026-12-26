@@ -368,6 +368,8 @@ func (l *Linker) LinkNewGauges(sec, prev *models.Section) {
 	}
 }
 
+// kljucDijela prepoznaje poddionicu između dva spremanja: po vodi i po redu
+// među poddionicama iste vode.
 type kljucDijela struct {
 	voda string
 	red  int
@@ -485,6 +487,7 @@ func (l *Linker) linkGauges(p *models.SectionPart, gauges []models.GaugeItem) {
 	}
 }
 
+// postajeVodomjera su letve registra na koje upućuje redak vodomjera iz Plana
 func (l *Linker) postajeVodomjera(g models.GaugeItem, voda string) []string {
 	name, stac := hydro.ParseStationName(g.StationName)
 	name = ImeIzProtoka(name)
@@ -764,28 +767,10 @@ func LinkAllSections(ctx context.Context, database *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT code, area_id, sector_id, description, description_custom, length_km, embankment_km, notes, parts, created_at, updated_at FROM sections`)
+	secs, err := dioniceIzBaze(ctx, tx)
 	if err != nil {
 		return err
 	}
-	var secs []models.Section
-	for rows.Next() {
-		var s models.Section
-		var custom int
-		var parts sql.NullString
-		var notes sql.NullString
-		if err := rows.Scan(&s.Code, &s.AreaID, &s.SectorID, &s.Description, &custom, &s.LengthKm, &s.EmbankmentKm, &notes, &parts, &s.CreatedAt, &s.UpdatedAt); err != nil {
-			rows.Close()
-			return err
-		}
-		s.DescriptionCustom = custom != 0
-		s.Notes = notes.String
-		if parts.Valid && parts.String != "" {
-			_ = json.Unmarshal([]byte(parts.String), &s.Parts)
-		}
-		secs = append(secs, s)
-	}
-	rows.Close()
 	for i := range secs {
 		before, _ := json.Marshal(secs[i].Parts)
 		if err := linker.Link(ctx, &secs[i]); err != nil {
@@ -801,4 +786,55 @@ func LinkAllSections(ctx context.Context, database *sql.DB) error {
 		}
 	}
 	return tx.Commit()
+}
+
+// obnoviKazalaDionica obnavlja kazala svih dionica iz onoga što u njima piše,
+// bez novih veza. Kazalo zna zaostati: dionica primljena dok je letva bila
+// obrisana nema je u kazalu ni kad se letva poslije vrati. Dionici koja se ne
+// da pročitati kazala ostaju kakva jesu.
+func obnoviKazalaDionica(ctx context.Context, database *sql.DB) error {
+	tx, err := database.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	secs, err := dioniceIzBaze(ctx, tx)
+	if err != nil {
+		return err
+	}
+	for i := range secs {
+		if secs[i].Parts == nil {
+			continue
+		}
+		if err := RebuildSectionIndexes(ctx, tx, &secs[i]); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// dioniceIzBaze čita sve dionice s površine. Dionica bez poddionica, ili s
+// poddionicama koje se ne daju pročitati, nema Parts.
+func dioniceIzBaze(ctx context.Context, tx Execer) ([]models.Section, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT code, area_id, sector_id, description, description_custom, length_km, embankment_km,
+		COALESCE(notes, ''), COALESCE(parts, ''), created_at, updated_at FROM sections`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var secs []models.Section
+	for rows.Next() {
+		var s models.Section
+		var custom int
+		var parts string
+		if err := rows.Scan(&s.Code, &s.AreaID, &s.SectorID, &s.Description, &custom, &s.LengthKm, &s.EmbankmentKm, &s.Notes, &parts, &s.CreatedAt, &s.UpdatedAt); err != nil {
+			return nil, err
+		}
+		s.DescriptionCustom = custom != 0
+		if json.Unmarshal([]byte(parts), &s.Parts) != nil {
+			s.Parts = nil
+		}
+		secs = append(secs, s)
+	}
+	return secs, rows.Err()
 }

@@ -11,7 +11,7 @@ import (
 	"gocop/internal/models"
 )
 
-// G-270: letva uklonjena s dionice ne smije se vratiti pri spremanju ako redak
+// Letva uklonjena s dionice ne smije se vratiti pri spremanju ako redak
 // iz Plana ostane isti; nov ili promijenjen redak iz Plana veže svoju letvu;
 // na dionici s više voda redak pripada svojoj poddionici; ponovno pokretanje
 // programa (SeedInitialData) ne smije vratiti uklonjenu letvu.

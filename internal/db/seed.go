@@ -263,8 +263,8 @@ func SeedInitialData(database *sql.DB) ([]PocetnaLozinka, error) {
 	}
 
 	// 9. Poddionice na registre: vode, postaje, teritorij, nasipi i brane;
-	// iz toga se obnavljaju kazala veza (samo pri prvom punjenju dionica)
-	if err := veziPocetneDionice(context.Background(), database, sectionCount == 0); err != nil {
+	// iz toga se obnavljaju kazala veza
+	if err := uskladiDionice(context.Background(), database, sectionCount == 0); err != nil {
 		return nil, err
 	}
 
@@ -281,21 +281,21 @@ func SeedInitialData(database *sql.DB) ([]PocetnaLozinka, error) {
 	}
 
 	// 12. Objekti s poddionica na registar objekata, sad kad ga ima
-	if err := veziPocetneDionice(context.Background(), database, sectionCount == 0); err != nil {
+	if err := uskladiDionice(context.Background(), database, sectionCount == 0); err != nil {
 		return nil, err
 	}
 
 	return lozinke, nil
 }
 
-// veziPocetneDionice povezuje dionice na registre samo kad je tablica dionica
-// na početku bila prazna; na već napunjenoj bazi ponovno pokretanje ne smije
-// vratiti letve uklonjene s dionica.
-func veziPocetneDionice(ctx context.Context, database *sql.DB, pocetne bool) error {
-	if !pocetne {
-		return nil
+// uskladiDionice veže dionice na registre samo pri prvom punjenju. Poslije
+// toga pokretanje programa obnavlja kazala, a ne dodaje veze: letva uklonjena
+// s dionice inače bi se vratila po nazivu iz Plana.
+func uskladiDionice(ctx context.Context, database *sql.DB, pocetne bool) error {
+	if pocetne {
+		return LinkAllSections(ctx, database)
 	}
-	return LinkAllSections(ctx, database)
+	return obnoviKazalaDionica(ctx, database)
 }
 
 // LoadSections čita prijepis dionica uz bazu (data/sections.json). Služi
