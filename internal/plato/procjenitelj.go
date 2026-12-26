@@ -951,13 +951,17 @@ func kvarKojiTraje(kvarovi []Kvar) *Kvar {
 	return cmp.Or(oznacen, bez, zadnji)
 }
 
+// satTocke je puni sat kojem očitanje iz trenutka t pripada: najbliži, a na
+// pola sata kasniji.
+func satTocke(t time.Time) time.Time { return t.Add(30 * time.Minute).Truncate(time.Hour) }
+
 // PoSatu svodi očitanja (po vremenu) na pune sate kao prognoza: svaki puni
 // sat uzima očitanje najbliže sebi, najviše pola sata prije ili poslije, a
 // od dva jednako udaljena ranije.
 func PoSatu(t []Tocka) []Tocka {
 	po := map[int64]Tocka{}
 	for _, x := range t {
-		sat := x.Kad.Add(30 * time.Minute).Truncate(time.Hour)
+		sat := satTocke(x.Kad)
 		if prije, ima := po[sat.Unix()]; ima && udaljenost(prije.Kad, sat) <= udaljenost(x.Kad, sat) {
 			continue
 		}
