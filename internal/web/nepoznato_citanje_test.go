@@ -154,3 +154,16 @@ func TestImeSusjedneLetve(t *testing.T) {
 		t.Errorf("letva koja se ne da pročitati: %q", ime)
 	}
 }
+
+// Potvrđena datoteka koja se više ne čita kao tablica vraća grešku, a ne
+// prazan niz.
+func TestRedciPotvrdjenog(t *testing.T) {
+	u := UvozNiza{StupacVrijeme: 0, StupacVrijednost: 1, Zona: "UTC"}
+	if redci, err := redciPotvrdjenog("niz.csv", []byte("samo zaglavlje\n"), u); err == nil || len(redci) != 0 {
+		t.Errorf("datoteka bez redaka: %v %v", redci, err)
+	}
+	redci, err := redciPotvrdjenog("niz.csv", []byte("vrijeme;vodostaj\n2026-08-21 02:00;253\n2026-08-21 03:00;255\n"), u)
+	if err != nil || len(redci) != 2 {
+		t.Errorf("ispravna datoteka: %v %v", redci, err)
+	}
+}

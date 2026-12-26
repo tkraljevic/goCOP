@@ -906,6 +906,17 @@ func (h *UvozHandler) PonoviPregled(w http.ResponseWriter, r *http.Request) {
 	h.pisi(w, d)
 }
 
+// redciPotvrdjenog ponovno čita odabranu datoteku i pretvara je kako je
+// potvrđeno na pregledu.
+func redciPotvrdjenog(ime string, sadrzaj []byte, u UvozNiza) ([]arhiva.Redak, error) {
+	_, tijelo, err := pogodi(ime, sadrzaj)
+	if err != nil {
+		return nil, err
+	}
+	redci, _, err := pretvori(tijelo, u)
+	return redci, err
+}
+
 // UpisiUvoz zapisuje potvrđeni niz u stablo i gradi tu letvu iznova.
 func (h *UvozHandler) UpisiUvoz(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
@@ -950,13 +961,7 @@ func (h *UvozHandler) UpisiUvoz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, tijelo, err := pogodi(ceka.ime, ceka.sadrzaj)
-	if err != nil {
-		d.ErrorMessage = err.Error()
-		h.pisi(w, d)
-		return
-	}
-	redci, _, err := pretvori(tijelo, u)
+	redci, err := redciPotvrdjenog(ceka.ime, ceka.sadrzaj, u)
 	if err != nil {
 		d.ErrorMessage = err.Error()
 		h.pisi(w, d)
