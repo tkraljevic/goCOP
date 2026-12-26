@@ -326,10 +326,18 @@ func izbaciSate(sati map[int64]sirovoOcitanje, redom []int64, k plato.Kvar) {
 		redom = slices.Collect(maps.Keys(sati))
 	}
 	for _, sat := range redom {
-		if !sati[sat].rucno && k.U(time.Unix(sat*3600, 0)) {
+		if s := sati[sat]; !s.rucno && s.uKvaru(sat, k) {
 			izbaciUredjaj(sati, sat)
 		}
 	}
+}
+
+// uKvaru javlja je li očitanje iz sata unutar kvara. Ručna oznaka smije
+// početi i završiti usred sata, a očitanje se svodi na najbliži puni sat, pa
+// se uz sat gleda i kad je izmjereno: iz 11:45 ide u 12 h, a pod oznakom do
+// 11:50 je krivo.
+func (s sirovoOcitanje) uKvaru(sat int64, k plato.Kvar) bool {
+	return k.U(time.Unix(sat*3600, 0)) || s.kad != 0 && k.Oznaka != nil && k.Oznaka.Pokriva(time.Unix(s.kad, 0))
 }
 
 // usredKvara javlja da je zadnje mjerenje ispred rupe usred kvara: kvar je

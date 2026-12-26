@@ -101,7 +101,8 @@ func TestRucnoBezPouzdanogVodostajaUSatima(t *testing.T) {
 		t.Errorf("sati %+v; želim %+v", sati, zelim)
 	}
 	for h, z := range zelim {
-		if g, ima := sati[sat(h)]; !ima || g != z {
+		g, ima := sati[sat(h)]
+		if g.kad = 0; !ima || g != z { // kad je izmjereno, ovdje nije važno
 			t.Errorf("sat %d h: %+v, %v; želim %+v", h, g, ima, z)
 		}
 	}
@@ -135,7 +136,8 @@ func TestRucnoNepouzdaneKvaliteteNeUlazi(t *testing.T) {
 		t.Errorf("sati %+v; želim %+v", sati, zelim)
 	}
 	for h, z := range zelim {
-		if g, ima := sati[sat(h)]; !ima || g != z {
+		g, ima := sati[sat(h)]
+		if g.kad = 0; !ima || g != z { // kad je izmjereno, ovdje nije važno
 			t.Errorf("sat %d h: %+v, %v; želim %+v", h, g, ima, z)
 		}
 	}

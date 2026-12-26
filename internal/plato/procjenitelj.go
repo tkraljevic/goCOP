@@ -441,7 +441,7 @@ func bezOznaka(niz []Tocka, oznake []Oznaka) []Tocka {
 		return niz
 	}
 	return slices.DeleteFunc(slices.Clone(niz), func(t Tocka) bool {
-		return slices.ContainsFunc(oznake, func(o Oznaka) bool { return o.pokriva(t.Kad) })
+		return slices.ContainsFunc(oznake, func(o Oznaka) bool { return o.Pokriva(t.Kad) })
 	})
 }
 

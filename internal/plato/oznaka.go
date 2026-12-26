@@ -34,9 +34,9 @@ type Oznaka struct {
 // Otvorena javlja je li uređaj još u kvaru.
 func (o Oznaka) Otvorena() bool { return o.Do.IsZero() }
 
-// pokriva javlja je li trenutak t pod oznakom: od početka do kraja, a kod
+// Pokriva javlja je li trenutak t pod oznakom: od početka do kraja, a kod
 // otvorene od početka nadalje.
-func (o Oznaka) pokriva(t time.Time) bool {
+func (o Oznaka) Pokriva(t time.Time) bool {
 	return !t.Before(o.Od) && (o.Otvorena() || !t.After(o.Do))
 }
 

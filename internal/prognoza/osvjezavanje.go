@@ -1223,6 +1223,9 @@ type sirovoOcitanje struct {
 	cm    sql.NullInt64
 	q     sql.NullFloat64
 	rucno bool // upisao ga je čovjek; filtar skoka ga ne dira
+	// kad je sekunda u kojoj je očitanje izmjereno, a ne sat na koji je
+	// svedeno; nula kad je sat popunjen
+	kad int64
 	// istisnuto je ručno očitanje istog sata, kad je sat pripao uređaju jer
 	// je bliže punom satu. U račun ulazi tek kad se uređaj iz tog sata
 	// izbaci (izbaciUredjaj).
@@ -1331,6 +1334,7 @@ func noviSatiOcitanja() ocitanjaPoSatu {
 // očitanje bez ijedne vrijednosti preskoči. Ručno samo s protokom ide
 // odvojeno i kad je bliže punom satu, da ne istisne ručni vodostaj istog sata.
 func (p ocitanjaPoSatu) dodaj(t time.Time, s sirovoOcitanje, bezVodostaja bool) {
+	s.kad = t.Unix()
 	switch {
 	case !s.cm.Valid && !s.q.Valid:
 	case bezVodostaja:

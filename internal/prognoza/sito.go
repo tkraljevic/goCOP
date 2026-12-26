@@ -82,10 +82,18 @@ type Prosijano struct {
 	rucni    map[int64]bool // gledani sati koje je sito vodilo kao ručne
 	izbaceni map[int64]bool // sati čije automatsko očitanje prognoza ne uzima
 	uKvaru   map[int64]bool // sati automatskog očitanja unutar prepoznatog kvara mjerila
+	oznake   []plato.Oznaka // ručne oznake kvara, s pravim početkom i krajem
 }
 
 // Izbaceno javlja ne uzima li prognoza automatsko očitanje iz trenutka t.
-func (p Prosijano) Izbaceno(t time.Time) bool { return p.izbaceni[satOcitanja(t.Unix())] }
+// Oznaka smije završiti usred sata, pa od dva očitanja istog sata jedno može
+// biti pod njom, a drugo, koje je sito uzelo, poslije nje. Ono pod oznakom ne
+// valja ni tada.
+func (p Prosijano) Izbaceno(t time.Time) bool {
+	sat := satOcitanja(t.Unix())
+	return p.izbaceni[sat] || p.gledani[sat] && !p.rucni[sat] &&
+		slices.ContainsFunc(p.oznake, func(o plato.Oznaka) bool { return o.Pokriva(t) })
+}
 
 // Gledano javlja je li sito vidjelo očitanje iz sata trenutka t. Očitanje
 // koje nije vidjelo stiglo je poslije, pa o njemu ne govori ništa.
@@ -126,7 +134,7 @@ func (s *Sito) Prosij(ctx context.Context, letva string, od, do time.Time) (Pros
 		return Prosijano{}, err
 	}
 	p.oznaciIzbacene(automatski, sati)
-	p.uKvaru = satiUKvaru(automatski, kvarovi)
+	p.uKvaru, p.oznake = satiUKvaru(automatski, kvarovi), rucneOznake(kvarovi)
 	return p, nil
 }
 
@@ -148,7 +156,7 @@ func (s *Sito) ProsijOcitanja(ctx context.Context, letva string, rs []models.Rea
 		return Prosijano{}, err
 	}
 	p.oznaciIzbacene(automatski, sati)
-	p.uKvaru = satiUKvaru(automatski, kvarovi)
+	p.uKvaru, p.oznake = satiUKvaru(automatski, kvarovi), rucneOznake(kvarovi)
 	return p, nil
 }
 
@@ -172,12 +180,15 @@ func satiOcitanja(rs []models.Reading) map[int64]sirovoOcitanje {
 }
 
 // gledaniSati je prosijano u kojem je svaki sat gledan, a nijedan još
-// izbačen, i koji su od tih sati automatski.
-func gledaniSati(sati map[int64]sirovoOcitanje) (Prosijano, map[int64]bool) {
+// izbačen, i automatska očitanja iz tih sati.
+func gledaniSati(sati map[int64]sirovoOcitanje) (Prosijano, map[int64]sirovoOcitanje) {
 	p := Prosijano{gledani: map[int64]bool{}, rucni: map[int64]bool{}, izbaceni: map[int64]bool{}}
-	automatski := map[int64]bool{}
+	automatski := map[int64]sirovoOcitanje{}
 	for sat, x := range sati {
-		p.gledani[sat], p.rucni[sat], automatski[sat] = true, x.rucno, !x.rucno
+		p.gledani[sat], p.rucni[sat] = true, x.rucno
+		if !x.rucno {
+			automatski[sat] = x
+		}
 	}
 	return p, automatski
 }
@@ -185,9 +196,9 @@ func gledaniSati(sati map[int64]sirovoOcitanje) (Prosijano, map[int64]bool) {
 // oznaciIzbacene upiše među izbačene automatske sate iz kojih su pravila
 // maknula uređaj: takvog sata više nema ili je pripao ručnom očitanju
 // (izbaciUredjaj).
-func (p Prosijano) oznaciIzbacene(automatski map[int64]bool, sati map[int64]sirovoOcitanje) {
-	for sat, auto := range automatski {
-		if s, ostao := sati[sat]; auto && (!ostao || s.rucno) {
+func (p Prosijano) oznaciIzbacene(automatski, sati map[int64]sirovoOcitanje) {
+	for sat := range automatski {
+		if s, ostao := sati[sat]; !ostao || s.rucno {
 			p.izbaceni[sat] = true
 		}
 	}
@@ -233,11 +244,22 @@ func (s *Sito) samoOznake(letva string) bool {
 }
 
 // satiUKvaru su automatski sati unutar nekog od kvarova.
-func satiUKvaru(automatski map[int64]bool, kvarovi []plato.Kvar) map[int64]bool {
+func satiUKvaru(automatski map[int64]sirovoOcitanje, kvarovi []plato.Kvar) map[int64]bool {
 	out := map[int64]bool{}
-	for sat, auto := range automatski {
-		if auto && slices.ContainsFunc(kvarovi, func(k plato.Kvar) bool { return k.U(time.Unix(sat*3600, 0)) }) {
+	for sat, x := range automatski {
+		if slices.ContainsFunc(kvarovi, func(k plato.Kvar) bool { return x.uKvaru(sat, k) }) {
 			out[sat] = true
+		}
+	}
+	return out
+}
+
+// rucneOznake su ručne oznake među kvarovima.
+func rucneOznake(kvarovi []plato.Kvar) []plato.Oznaka {
+	var out []plato.Oznaka
+	for _, k := range kvarovi {
+		if k.Oznaka != nil {
+			out = append(out, *k.Oznaka)
 		}
 	}
 	return out
