@@ -226,12 +226,13 @@ func brojeviSlojeva(skupine []SkupinaSlojeva) map[string][2]int {
 }
 
 // slojeviObjekata: jedan sloj po registru objekata (nasipi, crpne stanice,
-// ustave, brane, ostali objekti), kao u izborniku Registri
+// ustave, brane, ostali objekti), kao u izborniku Registri. Ostali objekti
+// (sifoni, čepovi, propusti…) zadano su isključeni, da ne zatrpaju kartu.
 func slojeviObjekata(objekti []models.Structure, zbirka *geoZbirka, smije pravaKarte) []SlojKarte {
 	slojevi := make([]SlojKarte, 0, len(models.StructureRegisters))
 	for _, reg := range models.StructureRegisters {
 		sloj := SlojKarte{Kljuc: strings.TrimPrefix(reg.Path, "/"), Naziv: reg.Title, Ikona: reg.Icon, Vrsta: reg.Kind,
-			Crta: reg.Kind == models.StructureKindEmbankment, Opis: "ucrtano", Ukljucen: true}
+			Crta: reg.Kind == models.StructureKindEmbankment, Opis: "ucrtano", Ukljucen: reg.Kind != models.StructureKindSiphon}
 		for _, s := range objekti {
 			if !reg.Ima(s.Kind) {
 				continue
