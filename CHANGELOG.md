@@ -46,7 +46,10 @@ više ne uzimaju njegov broj kao da je dobar.
 - **Kad se podaci ne daju pročitati.** Naslovna, dnevnici, izvješća, prijave s
   terena, organizacija, teritorij i skladište kažu što nije pročitano. Prazan
   ispis, izvješće ili inventura tada se ne mogu spremiti, a obračun sati ne
-  računa tiho sa zadanim blagdanima i koeficijentima.
+  računa tiho sa zadanim blagdanima i koeficijentima. Traka stanja obrane na
+  Naslovnoj više ne može pokazati preventivnu obranu usred obrane. Telemetrija,
+  Povezanost objekata, Pretplate, Održavanje i Baza ne nude obrasce za dio koji
+  nije pročitan.
 - **Postavke i registri ostaju sačuvani.** Lozinka e-pošte, postavke karata i
   tema, tok i letve vode, letva i crpna stanica objekta te preuzeta karta bez
   interneta više se ne brišu kad se pri spremanju ne daju pročitati.
@@ -60,7 +63,17 @@ više ne uzimaju njegov broj kao da je dobar.
   7 h. Površina se može upisati i s jedinicom, „12 ha”, a kod
   dvosmislenog „1.500” program pita što si mislio.
 - **Dnevnik COP-a.** Ne prima zapis za budući dan. Kad ga odbije, upisano ostaje
-  u obrascu.
+  u obrascu. Kraj dnevnika ne može biti prije zadnjeg zapisa, a početak poslije
+  prvog. Kad je kraj upisan, a netko još dežura, dežurstvo se i dalje može
+  predati.
+- **Obrana preko Nove godine.** Kad je dnevnik COP-a zaključen 31. 12., a novi
+  otvoren 1. 1., akt od 31. 12. i dalje se može ovjeriti. Naslovna pokaže tko
+  dežura i kad su otvorena oba dnevnika. Listovi i nalozi iz prosinca ostaju na
+  Naslovnoj dok se ne potvrde i zatvore, uz godinu.
+- **Izvješće sektora.** Stadij u zaglavlju, na popisu i u Excelu uzima i dionice
+  bez upisanog vodotoka.
+- **Izvješće o satima.** Na svojem izvješću možeš izabrati razdoblje, a Excel
+  uzme isto.
 - **Isti obrazac poslan dvaput.** Kad pukne veza pa zapis u dnevniku COP-a, nov
   akt ili nov dnevnik pošalješ ponovno, upiše se jednom, a program otvori ono
   što je već upisano. Ako je to u međuvremenu poništeno, obrisano ili ovjereno,
@@ -68,12 +81,14 @@ više ne uzimaju njegov broj kao da je dobar.
 - **Ovjeren zapis ostaje.** Iz Događanja se više ne može obrisati zapis koji
   program upravo prikazuje, npr. ovjeren dnevnik COP-a.
 - **Napomena iz akta.** Kad se ne uspije upisati u dnevnik održavanja, u njemu
-  više ne ostane prazan list.
+  više ne ostane prazan list. Upisuje se u dnevnik godine u koju pada dan akta,
+  a kad takvog nema, to piše uz ovjeru.
 - **Inventura na dva računala.** Kad je zaključe oba, a samo jedno vrstu vodi
   prazno i napunjeno, stanje je na oba jednako prebrojanom.
 - **Dnevnici A.02 i A.03.** Krivo upisana temperatura, vjetar, tlak ili oborina
   više ne briše staru vrijednost, nego piše koje polje treba ispraviti. Kad
-  spremiš naslovnicu prepisanog dnevnika, oznaka da je prepisan ostaje.
+  spremiš naslovnicu prepisanog dnevnika, oznaka da je prepisan ostaje. List se
+  ne može otvoriti za dan izvan razdoblja dnevnika.
 - **Skupni unos očitanja.** Kad se postojeća očitanja ne daju pročitati,
   program to javi, a zalijepljeni tekst ostaje. Prije su svi retci pisali kao
   novi.
@@ -95,10 +110,6 @@ više ne uzimaju njegov broj kao da je dobar.
 - **Pohrana i opcije.** Prazan ili neispravan rok čuvanja fotografija se odbija;
   prije je bez upozorenja postao 180 dana. Kad se opće postavke ne daju
   pročitati, ništa se ne sprema.
-- **Kad se podaci ne daju pročitati.** Traka stanja obrane na Naslovnoj to
-  sad napiše, a prije je mogla pokazati preventivnu obranu i usred obrane.
-  Isto vrijedi za Telemetriju, Povezanost objekata, Pretplate, Održavanje i
-  Bazu: stranica kaže što nedostaje i ne nudi obrasce za taj dio.
 - **Poveznice.** Naslovna, Događanja, kartica objekta, unos očitanja, Pretplate
   i Pomoć ne nude poveznice na stranice koje osoba ne smije otvoriti.
 - **Uvoz tablica u registre.** Tablice teritorija, organizacije i licenciranih
@@ -155,7 +166,6 @@ više ne uzimaju njegov broj kao da je dobar.
 - **Promjena lozinke.** Kad je lozinka u međuvremenu promijenjena na drugom
   mjestu, program kaže da se prijaviš novom, a ne da radiš nov potpisni ključ.
 - **Kota nule.** Uz nju piše visinski sustav koji je stvarno upisan.
-- **Poveznice.** Poveznicu na stranicu vidi samo tko je smije otvoriti.
 - **Slike u PDF-u.** Slika s poluprozirnim rubovima više ne potamni.
 - **Mobitel.** Gumb „Karta” na Teritoriju i kartica „Protok” u novom očitanju
   više nisu odrezani.
