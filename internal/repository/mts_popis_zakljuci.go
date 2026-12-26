@@ -83,7 +83,9 @@ func procitajZakljucenje(ctx context.Context, tx *sql.Tx, id string) (*Zakljucen
 // bezUskladjenja su redci koje inventura više nema, za brisanje: upisana
 // usklađenja kojih među novima nema i stavke bez razlike. Stavka se briše i kad
 // usklađenja ovdje nikad nije imala, jer ga je drugo računalo moglo upisati po
-// drukčijem broju, pa bi poslije razmjene ostalo uz ovu inventuru.
+// drukčijem broju, pa bi poslije razmjene ostalo uz ovu inventuru. Uz stavku
+// bez oblika briše se i usklađenje za napunjeno, jer drugo računalo istu vrstu
+// može već voditi prazno i napunjeno.
 func bezUskladjenja(p *models.Popis, upisana []models.Promet, nova map[string]bool) []models.Promet {
 	var out []models.Promet
 	vidjeno := map[string]bool{}
@@ -97,8 +99,15 @@ func bezUskladjenja(p *models.Popis, upisana []models.Promet, nova map[string]bo
 		dodaj(x)
 	}
 	for _, st := range p.Stavke {
-		dodaj(models.Promet{ID: models.IDUskladjenja(p.ID, st.VrstaID, st.Oblik), Datum: p.Dan, VrstaID: st.VrstaID, Oblik: st.Oblik,
-			Vrsta: models.PrometPopis, Sektor: p.Sektor, SkladisteID: p.SkladisteID, PopisID: p.ID})
+		dodaj(redakBrisanjaUskladjenja(p, st.VrstaID, st.Oblik))
+		if st.Oblik == models.OblikOsnovni {
+			dodaj(redakBrisanjaUskladjenja(p, st.VrstaID, models.OblikPunjeno))
+		}
 	}
 	return out
+}
+
+func redakBrisanjaUskladjenja(p *models.Popis, vrstaID, oblik string) models.Promet {
+	return models.Promet{ID: models.IDUskladjenja(p.ID, vrstaID, oblik), Datum: p.Dan, VrstaID: vrstaID, Oblik: oblik,
+		Vrsta: models.PrometPopis, Sektor: p.Sektor, SkladisteID: p.SkladisteID, PopisID: p.ID}
 }

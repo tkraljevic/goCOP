@@ -240,45 +240,39 @@ func (s *JournalService) OtvoreniDnevniciOdrzavanja(ctx context.Context, areaID 
 }
 
 // NapomenaNadzoraIzAkta upisuje napomenu nadzora o aktu na list dana u
-// dnevniku održavanja; list za taj dan nastaje ako ga nema, bez osoblja i
-// strojeva: program ne zna tko je tog dana radio, to upisuje izvođač.
-// Potvrda lista provjerava se u istoj transakciji u kojoj se napomena
-// sprema: kad su ga obje strane potvrdile trenutak prije, napomena ide na
-// novi list tog dana.
+// dnevniku održavanja; list za taj dan nastaje ako ga nema, u istoj
+// transakciji s napomenom (SaveSheetWithEntry), bez osoblja i strojeva:
+// program ne zna tko je tog dana radio, to upisuje izvođač, a neuspjela
+// napomena ne ostavlja prazan list. Potvrda zatečenog lista provjerava se u
+// istoj transakciji u kojoj se napomena sprema: kad su ga obje strane
+// potvrdile trenutak prije, napomena i novi list tog dana upisuju se zajedno.
 func (s *JournalService) NapomenaNadzoraIzAkta(ctx context.Context, j *models.Journal, dan time.Time, a *models.Akt, tekst string) error {
 	listovi, err := s.repo.ListSheets(ctx, j.ID)
 	if err != nil {
 		return err
 	}
-	var sh *models.JournalSheet
-	for i := range listovi {
-		if pocetakDana(listovi[i].Date.In(models.Zagreb)).Equal(dan) && !listovi[i].IsConfirmed() {
-			sh = &listovi[i]
-			break
-		}
-	}
-	noviList := func() error {
-		sh = &models.JournalSheet{JournalID: j.ID, Date: dan}
-		return s.repo.SaveSheet(ctx, sh)
-	}
-	if sh == nil {
-		if err := noviList(); err != nil {
-			return err
-		}
-	}
-	upisi := func() error {
-		e := &models.JournalEntry{JournalID: j.ID, SheetID: sh.ID, Date: sh.Date, Kind: models.EntryKindNote, Side: models.EntrySideSupervisor,
+	napomena := func(sheetID string, datum time.Time) *models.JournalEntry {
+		return &models.JournalEntry{JournalID: j.ID, SheetID: sheetID, Date: datum, Kind: models.EntryKindNote, Side: models.EntrySideSupervisor,
 			SectionCode: prvaDionica(a), Text: "Obrana od poplava: " + tekst, UserID: a.OvjerioID, UserName: a.Ovjerio}
-		return s.repo.SaveEntryNaListu(ctx, e, nijePotvrden)
 	}
-	err = upisi()
+	sh := otvoreniListDana(listovi, dan)
+	if sh == nil {
+		return s.repo.SaveSheetWithEntry(ctx, &models.JournalSheet{JournalID: j.ID, Date: dan}, napomena("", dan))
+	}
+	err = s.repo.SaveEntryNaListu(ctx, napomena(sh.ID, sh.Date), nijePotvrden)
 	if errors.Is(err, errUpisNaPotvrden) {
-		if err := noviList(); err != nil {
-			return err
-		}
-		err = upisi()
+		return s.repo.SaveSheetWithEntry(ctx, &models.JournalSheet{JournalID: j.ID, Date: dan}, napomena("", dan))
 	}
 	return err
+}
+
+func otvoreniListDana(listovi []models.JournalSheet, dan time.Time) *models.JournalSheet {
+	for i := range listovi {
+		if pocetakDana(listovi[i].Date.In(models.Zagreb)).Equal(dan) && !listovi[i].IsConfirmed() {
+			return &listovi[i]
+		}
+	}
+	return nil
 }
 
 func prvaDionica(a *models.Akt) string {

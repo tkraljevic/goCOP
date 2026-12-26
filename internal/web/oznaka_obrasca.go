@@ -54,16 +54,22 @@ func procitajOznaku(s string) string {
 }
 
 // natragUzOznaku je adresa obrasca na koji se vraća kad upis nije prošao. Je li
-// iz obrasca već upisano nešto drugo, idući pritisak upisuje novo.
+// iz obrasca već upisano nešto drugo, idući pritisak upisuje novo. Sidro ostaje
+// na kraju adrese, iza upita.
 func natragUzOznaku(r *http.Request, natrag string, razlog error) string {
 	if !errors.Is(razlog, service.ErrObrazacVecUpisan) {
 		return natrag
 	}
+	put, sidro, imaSidro := strings.Cut(natrag, "#")
 	spoj := "?"
-	if strings.Contains(natrag, "?") {
+	if strings.Contains(put, "?") {
 		spoj = "&"
 	}
-	return natrag + spoj + "potrosena=" + url.QueryEscape(oznakaIzObrasca(r))
+	out := put + spoj + "potrosena=" + url.QueryEscape(oznakaIzObrasca(r))
+	if imaSidro {
+		out += "#" + sidro
+	}
+	return out
 }
 
 // upisanoIliVec je kraj poruke o zahvatu

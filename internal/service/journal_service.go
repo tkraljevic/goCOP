@@ -428,6 +428,23 @@ func (s *JournalService) GetJournal(ctx context.Context, id string) (*models.Jou
 
 // SaveJournal upisuje ili mijenja naslovnicu
 func (s *JournalService) SaveJournal(ctx context.Context, u *models.User, perms *models.UserPermissions, area models.Area, j *models.Journal) error {
+	if err := s.pripremiDnevnik(u, perms, area, j); err != nil {
+		return err
+	}
+	cur, err := s.postojecaNaslovnica(ctx, u, perms, area, j)
+	if err != nil {
+		return err
+	}
+	if cur != nil {
+		primijeniNaslovnicu(cur, j)
+	} else if u != nil {
+		j.CreatedBy = u.ID.String()
+	}
+	return s.repo.SaveJournal(ctx, j)
+}
+
+// pripremiDnevnik provjerava pravo i polja naslovnice te popunjava zadano
+func (s *JournalService) pripremiDnevnik(u *models.User, perms *models.UserPermissions, area models.Area, j *models.Journal) error {
 	if !s.CanManage(u, perms, models.OpsegPodrucja(area), j) {
 		return errors.New(porukaNaslovnica)
 	}
@@ -449,16 +466,7 @@ func (s *JournalService) SaveJournal(ctx context.Context, u *models.User, perms 
 	if j.Investor == "" {
 		j.Investor = "Hrvatske vode, Ulica grada Vukovara 220, 10000 Zagreb"
 	}
-	cur, err := s.postojecaNaslovnica(ctx, u, perms, area, j)
-	if err != nil {
-		return err
-	}
-	if cur != nil {
-		primijeniNaslovnicu(cur, j)
-	} else if u != nil {
-		j.CreatedBy = u.ID.String()
-	}
-	return s.repo.SaveJournal(ctx, j)
+	return nil
 }
 
 // primijeniNaslovnicu prenosi na spremljeni dnevnik samo polja koja obrazac
@@ -1405,6 +1413,32 @@ func (s *JournalService) CentriZaOtvaranje(perms *models.UserPermissions, sektor
 // tekst. Tko je upisao dolazi iz prijave, ne iz obrasca — to je onaj koji
 // odgovara za zapis, dok za sadržaj odgovara onaj tko je javio.
 func (s *JournalService) DodajZapisCOP(ctx context.Context, u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, e *models.JournalEntry) error {
+	if err := s.pripremiZapisCOP(u, perms, o, j, e); err != nil {
+		return err
+	}
+	return s.repo.SaveEntry(ctx, e)
+}
+
+func (s *JournalService) pripremiZapisCOP(u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, e *models.JournalEntry) error {
+	if err := s.provjeriPravoZapisaCOP(u, perms, o, j, e); err != nil {
+		return err
+	}
+	if err := provjeriSadrzajZapisaCOP(j, e); err != nil {
+		return err
+	}
+	if err := podrucjeUpisaCOP(perms, o, e.Podrucje); err != nil {
+		return err
+	}
+	e.ID, e.Number, e.SheetID, e.Side = "", 0, "", ""
+	e.JournalID = j.ID
+	e.ReportedBy = strings.TrimSpace(e.ReportedBy)
+	e.UserID, e.UserName = u.ID.String(), u.FullName
+	e.DueDate, e.Status, e.WorkItemID = nil, "", ""
+	e.Voided, e.VoidReason, e.VoidedBy = false, "", ""
+	return nil
+}
+
+func (s *JournalService) provjeriPravoZapisaCOP(u *models.User, perms *models.UserPermissions, o models.Opseg, j *models.Journal, e *models.JournalEntry) error {
 	if u == nil {
 		return errors.New("upis zahtijeva prijavu")
 	}
@@ -1417,6 +1451,10 @@ func (s *JournalService) DodajZapisCOP(ctx context.Context, u *models.User, perm
 	if !slices.Contains(s.AllowedKinds(u, perms, o, j), e.Kind) {
 		return errors.New("nemaš pravo na tu vrstu zapisa u ovaj dnevnik")
 	}
+	return nil
+}
+
+func provjeriSadrzajZapisaCOP(j *models.Journal, e *models.JournalEntry) error {
 	e.Text = strings.TrimSpace(e.Text)
 	if e.Text == "" {
 		return errors.New("zapis mora imati tekst")
@@ -1432,16 +1470,7 @@ func (s *JournalService) DodajZapisCOP(ctx context.Context, u *models.User, perm
 	if j.StartedAt != nil && e.Date.Before(*j.StartedAt) {
 		return fmt.Errorf("dnevnik počinje %s: zapis prije toga u njega ne ide", j.StartedAt.In(models.Zagreb).Format("2.1.2006."))
 	}
-	if err := podrucjeUpisaCOP(perms, o, e.Podrucje); err != nil {
-		return err
-	}
-	e.ID, e.Number, e.SheetID, e.Side = "", 0, "", ""
-	e.JournalID = j.ID
-	e.ReportedBy = strings.TrimSpace(e.ReportedBy)
-	e.UserID, e.UserName = u.ID.String(), u.FullName
-	e.DueDate, e.Status, e.WorkItemID = nil, "", ""
-	e.Voided, e.VoidReason, e.VoidedBy = false, "", ""
-	return s.repo.SaveEntry(ctx, e)
+	return nil
 }
 
 func (s *JournalService) GetEntry(ctx context.Context, id string) (*models.JournalEntry, error) {

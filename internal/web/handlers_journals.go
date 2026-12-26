@@ -159,6 +159,7 @@ type JournalPageData struct {
 	From, To             string
 	ListoviNisuProcitani bool
 	UpisiNisuProcitani   bool
+	OznakaObrasca        OznakaObrasca
 	SuccessMessage       string
 	ErrorMessage         string
 	ActiveNav            string
@@ -539,6 +540,7 @@ func (h *JournalsHandler) ShowJournalForm(w http.ResponseWriter, r *http.Request
 		}
 		data.Journal = &models.Journal{Kind: vrsta, Year: time.Now().In(models.Zagreb).Year(),
 			Investor: "Hrvatske vode, Ulica grada Vukovara 220, 10000 Zagreb"}
+		data.OznakaObrasca = novaOznakaObrasca(r)
 		if data.Area != nil {
 			data.Journal.AreaID = data.Area.ID
 		}
@@ -631,11 +633,19 @@ func (h *JournalsHandler) HandleSaveJournal(w http.ResponseWriter, r *http.Reque
 		redirectWith(w, r, putanjaNaslovnice(r, j.ID, area.ID), "error", err.Error())
 		return
 	}
-	if err := h.journals.SaveJournal(r.Context(), u, perms, *area, &j); err != nil {
-		redirectWith(w, r, putanjaNaslovnice(r, j.ID, area.ID), "error", err.Error())
+	vec, err := h.journals.SaveJournalJednom(r.Context(), u, perms, *area, &j, oznakaIzObrasca(r))
+	if err != nil {
+		redirectWith(w, r, natragUzOznaku(r, putanjaNaslovnice(r, j.ID, area.ID), err), "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/dnevnici/"+j.ID, "success", "Naslovnica dnevnika je spremljena.")
+	redirectWith(w, r, "/dnevnici/"+j.ID, "success", porukaNaslovnice(vec))
+}
+
+func porukaNaslovnice(vec bool) string {
+	if vec {
+		return "Naslovnica dnevnika je već spremljena."
+	}
+	return "Naslovnica dnevnika je spremljena."
 }
 
 const (
@@ -743,6 +753,7 @@ func (h *JournalsHandler) showDnevnikCOP(w http.ResponseWriter, r *http.Request,
 		}
 	}
 	data.VoditeljCOP = h.journals.VoditeljCOP(data.CurrentUser, j)
+	data.OznakaObrasca = novaOznakaObrasca(r)
 	h.render(w, h.tmplCOP, "dnevnik_cop.html", data)
 }
 
@@ -1422,12 +1433,20 @@ func (h *JournalsHandler) HandleAddCOPEntry(w http.ResponseWriter, r *http.Reque
 	if kad, err := time.ParseInLocation("2006-01-02 15:04", f("date")+" "+f("time"), models.Zagreb); err == nil {
 		e.HappenedAt = &kad
 	}
-	if err := h.journals.DodajZapisCOP(r.Context(), u, perms, h.opseg(j, area), j, &e); err != nil {
-		redirectWith(w, r, back, "error", err.Error())
+	vec, err := h.journals.DodajZapisCOPJednom(r.Context(), u, perms, h.opseg(j, area), j, &e, oznakaIzObrasca(r))
+	if err != nil {
+		redirectWith(w, r, natragUzOznaku(r, back, err), "error", err.Error())
 		return
 	}
 	// Natrag na sam zapis: on je iznad trake za unos i nakratko zasvijetli.
-	redirectWith(w, r, "/dnevnici/"+j.ID+"#zapis-"+strconv.Itoa(e.Number), "success", fmt.Sprintf("Zapis br. %d je upisan.", e.Number))
+	redirectWith(w, r, "/dnevnici/"+j.ID+"#zapis-"+strconv.Itoa(e.Number), "success", porukaZapisaCOP(e.Number, vec))
+}
+
+func porukaZapisaCOP(broj int, vec bool) string {
+	if vec {
+		return fmt.Sprintf("Zapis br. %d je već upisan.", broj)
+	}
+	return fmt.Sprintf("Zapis br. %d je upisan.", broj)
 }
 
 // danZapisaCOP čita dan zapisa dnevnika COP-a u našem vremenu (models.Zagreb)

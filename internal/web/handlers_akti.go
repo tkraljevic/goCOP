@@ -128,7 +128,8 @@ type AktiPageData struct {
 	// potvrdu (Odluke (8. 10. 2026.), pitanje 17); obrazac je nudi
 	TraziPotvrduVrijedi bool
 	// Unos je ono što je osoba upisala prije pitanja; obrazac ga zadrži
-	Unos UnosObrasca
+	Unos          UnosObrasca
+	OznakaObrasca OznakaObrasca
 
 	// jedan akt
 	Sektor   *models.Sector
@@ -301,6 +302,7 @@ func (h *AktiHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	obrazacRadnje(q, &data)
 	obrazacVrijedi(q, &data)
 	data.Unos = unosObrasca(q)
+	data.OznakaObrasca = novaOznakaObrasca(r)
 	h.letvaObrasca(r.Context(), q.Get("station"), &data)
 	pocetneDionice(r.Context(), h.akti(), q.Get("umjesto"), &data)
 	podrucjaSastavljaca(perms, &data)
@@ -733,7 +735,7 @@ func natragNaObrazac(r *http.Request, err error) string {
 	for _, k := range []string{"radnja", "stupanj", "podrucje", "ocitanje_id", "vodostaj_rucno", "vodostaj_kad", "tendencija", "prekida_akt_id", "prognoza", "napomena", "led", "otvoren"} {
 		q.Set(k, r.FormValue(k))
 	}
-	return "/akti/novi?" + q.Encode()
+	return natragUzOznaku(r, "/akti/novi?"+q.Encode(), err)
 }
 
 // NoviUmjestoPonistenog je adresa obrasca za akt koji ispravlja poništen akt:
@@ -805,14 +807,15 @@ func (h *AktiHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	z, err := zahtjevIzObrasca(r)
 	var a *models.Akt
+	var vec bool
 	if err == nil {
-		a, err = noviNacrt(r.Context(), s, perms, u, z)
+		a, vec, err = s.SastaviNacrtJednom(r.Context(), perms, u, z, oznakaIzObrasca(r))
 	}
 	if err != nil {
 		redirectWith(w, r, natragNaObrazac(r, err), "error", err.Error())
 		return
 	}
-	redirectWith(w, r, "/akti/"+a.ID, "success", "Nacrt je sastavljen. "+h.upisiRucnoOcitanje(r.Context(), perms, u, z)+"Pregledaj ga i ovjeri.")
+	redirectWith(w, r, "/akti/"+a.ID, "success", h.porukaNovogAkta(r.Context(), perms, u, z, a, vec))
 }
 
 // zahtjevIzObrasca čita zahtjev za nacrt iz poslanog obrasca
@@ -842,13 +845,16 @@ func oznaceneDionice(f url.Values) error {
 	return nil
 }
 
-// noviNacrt priprema i sprema nacrt
-func noviNacrt(ctx context.Context, s *service.AktService, perms *models.UserPermissions, u *models.User, z service.ZahtjevAkta) (*models.Akt, error) {
-	a, err := s.Pripremi(ctx, perms, u, z)
-	if err != nil {
-		return nil, err
+// porukaNovogAkta je poruka nakon sastavljanja nacrta; pri ponovnom slanju ne
+// upisuje ponovno ručno očitanje i javlja je li akt u međuvremenu već ovjeren
+func (h *AktiHandler) porukaNovogAkta(ctx context.Context, perms *models.UserPermissions, u *models.User, z service.ZahtjevAkta, a *models.Akt, vec bool) string {
+	if !vec {
+		return "Nacrt je sastavljen. " + h.upisiRucnoOcitanje(ctx, perms, u, z) + "Pregledaj ga i ovjeri."
 	}
-	return a, s.Spremi(ctx, perms, a)
+	if a.Ovjeren() {
+		return "Akt " + a.Oznaka() + " iz ovog obrasca već je sastavljen i ovjeren."
+	}
+	return "Nacrt je već sastavljen. Pregledaj ga i ovjeri."
 }
 
 // upisiRucnoOcitanje upisuje rukom upisan vodostaj akta i kao očitanje
