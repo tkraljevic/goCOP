@@ -20,6 +20,10 @@ više ne uzimaju njegov broj kao da je dobar.
   07:00, 398 cm)”. Kad program sam posumnja u kvar, stadij ostaje, a uz njega
   piše „nije potvrđeno”. Kad se kvar ne da provjeriti, piše „nije provjereno”.
   Tako je na Naslovnoj, u Očitanjima, u Događanjima i u izvješću letve.
+- **Nagli pad u obrani.** Kad uređaj letve u obrani odjednom padne na nisku vodu, a
+  to ne potvrdi ni susjedna letva ni ručno očitanje, letva ostaje na Naslovnoj sa
+  stadijem prije pada i natpisom „nije potvrđeno”. Prije je s Naslovne nestala.
+  Kad je pad stvaran, upiši ručno očitanje.
 - **Akt, izvješće i dnevnik uz kvar uređaja.** Broj uređaja u kvaru više se ne
   upisuje sam. U izvješću i dnevniku umjesto njega je crtica s razlogom, a nacrt
   akta ima napomenu da vodostaj provjeriš prije ovjere. Ručno očitanje vrijedi i

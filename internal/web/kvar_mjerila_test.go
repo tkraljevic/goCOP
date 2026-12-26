@@ -32,6 +32,11 @@ type kvaroviZadani struct {
 	greska   error
 	sifre    map[string]string
 	izuzete  map[string]bool
+	padovi   map[string][]plato.Pad
+}
+
+func (k kvaroviZadani) PadoviStadija(_ context.Context, sifra string, _, _ time.Time) ([]plato.Pad, error) {
+	return k.padovi[sifra], k.greska
 }
 
 func (k kvaroviZadani) Izuzeta(_ context.Context, sifra string) bool { return k.izuzete[sifra] }

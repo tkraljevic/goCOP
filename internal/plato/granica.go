@@ -83,6 +83,17 @@ func (z zapisNajviseg) granica() *models.GranicaLetve {
 	return &g
 }
 
+// pragovi su pragovi obrane letve upisani u cm.
+func (z zapisNajviseg) pragovi() []float64 {
+	var out []float64
+	for _, v := range z.pragCm {
+		if v.Valid {
+			out = append(out, float64(v.Int64))
+		}
+	}
+	return out
+}
+
 // cmIzStupca je broj iz stupca registra; nil kad je stupac prazan.
 func cmIzStupca(v sql.NullInt64) *int {
 	if !v.Valid {

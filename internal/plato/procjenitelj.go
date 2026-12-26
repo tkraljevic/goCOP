@@ -132,7 +132,7 @@ func citajRegistar(ctx context.Context, baza *sql.DB) ([]Stanica, error) {
 		if err := rows.Scan(append([]any{&s.ID, &s.Sifra, &s.Ime, &s.Voda, &s.Stacionaza, &s.KotaNM, &s.UzObjekt}, z.stupci()...)...); err != nil {
 			return nil, fmt.Errorf("registar letvi: %w", err)
 		}
-		s.Granica = z.granica()
+		s.Granica, s.Pragovi = z.granica(), z.pragovi()
 		out = append(out, s)
 	}
 	return out, rows.Err()

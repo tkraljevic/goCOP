@@ -67,8 +67,8 @@ drugim oblikom istog imena.
   - `not_known`: uređaj je u kvaru koji je označio operater, a dobrog
     očitanja u zadnjih 14 dana nema. Vodostaja, praga i stadija tada nema;
     reci da se ne znaju i zašto.
-  - `not_confirmed`: program je prepoznao kvar ili vrijednosti uređaja
-    čekaju ručno očitanje. Prag navedi, ali reci da nije potvrđen. Kad uz
+  - `not_confirmed`: program je prepoznao kvar, uređaj javlja nagli pad
+    vodostaja kroz prag ili njegove vrijednosti čekaju ručno očitanje. Prag navedi, ali reci da nije potvrđen. Kad uz
     njega stoje `threshold_from` i `threshold_from_cm`, prag je iz
     zadnjeg dobrog očitanja, a `level_cm` je ono što uređaj sada
     pokazuje. Tada reci oboje: vrijeme i vodostaj očitanja iz kojeg je

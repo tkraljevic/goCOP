@@ -37,6 +37,8 @@ type Stanica struct {
 	// (models.Station.GranicaAutomatskih); nil kad registar nema ni najviši
 	// zabilježeni vodostaj u cm ni prag obrane u cm (GornjaGranica).
 	Granica *models.GranicaLetve
+	// Pragovi su pragovi obrane letve u cm; prazno kad ih nema
+	Pragovi []float64
 }
 
 // VodiCovjek su letve kojima razinu vodi čovjek, a registar to ne kaže ni

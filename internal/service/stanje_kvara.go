@@ -41,6 +41,7 @@ const (
 	RazlogVjerojatnogKvara = "mjerni uređaj je vjerojatno u kvaru"
 	RazlogVodeIspodDosega  = "voda je vjerojatno ispod dosega mjernog uređaja"
 	RazlogCekanjaRucnog    = "mjerni uređaj čeka ručno očitanje"
+	RazlogNaglogPada       = "mjerni uređaj javlja nagli pad vodostaja"
 	RazlogProvjeraNeRadi   = "kvar mjernog uređaja nije provjeren"
 )
 
@@ -465,6 +466,36 @@ func (p *ProvjeraKvara) uzKvaroveRazdoblja(ctx context.Context, sifra string, od
 			u.kvarovi = append(u.kvarovi, prepoznatKvar{od: x.Od, do: x.Do, razlog: razlogPrepoznatog(x)})
 		}
 	}
+	return p.uzPadove(ctx, sifra, od, do, u)
+}
+
+// padoviMjerila je prepoznavanje koje zna i nagle padove kroz prag obrane
+// koje ništa ne potvrđuje (plato.Procjenitelj.PadoviStadija).
+type padoviMjerila interface {
+	PadoviStadija(ctx context.Context, sifra string, od, do time.Time) ([]plato.Pad, error)
+}
+
+// uzPadove je stanje u s dodanim naglim padovima letve u očitanjima od od do
+// do. Pad je slučaj B kao i prepoznat kvar: stadij ostaje iz zadnjeg dobrog
+// očitanja, uz „nije potvrđeno”, dok ga operater ne potvrdi ručnim
+// očitanjem ili uređaj ne označi u kvaru. Na prognozu i arhivu ne utječe.
+func (p *ProvjeraKvara) uzPadove(ctx context.Context, sifra string, od, do time.Time, u UredjajLetve) UredjajLetve {
+	m, ok := p.mjerila.(padoviMjerila)
+	if !ok || u.greska {
+		return u
+	}
+	padovi, err := m.PadoviStadija(ctx, sifra, od, do)
+	if err != nil {
+		log.Printf("nagli pad vodostaja letve %s se ne da provjeriti: %v", sifra, err)
+		u.greska = true
+	}
+	for _, x := range padovi {
+		k := prepoznatKvar{od: x.Od, do: x.Do, razlog: RazlogNaglogPada}
+		if x.Traje {
+			k.do = time.Time{}
+		}
+		u.kvarovi = append(u.kvarovi, k)
+	}
 	return u
 }
 
@@ -556,7 +587,7 @@ func (p *ProvjeraKvara) cekanje(ctx context.Context, sifra string) UredjajLetve 
 }
 
 // uzKvarKojiTraje je stanje u s dodanim kvarom koji je prepoznao program i
-// koji traje. Letva koja još nije naučena je slučaj C; računalo bez arhive
+// koji traje, i naglim padovima (uzPadove). Letva koja još nije naučena je slučaj C; računalo bez arhive
 // kvar ne prepoznaje (BezProvjere).
 func (p *ProvjeraKvara) uzKvarKojiTraje(ctx context.Context, sifra string, u UredjajLetve) UredjajLetve {
 	switch p.naucenost(ctx, sifra) {
@@ -573,7 +604,8 @@ func (p *ProvjeraKvara) uzKvarKojiTraje(ctx context.Context, sifra string, u Ure
 	} else if kv != nil && kv.Oznaka == nil {
 		u.kvarovi = []prepoznatKvar{{od: kv.Pocetak(), razlog: razlogPrepoznatog(*kv)}}
 	}
-	return u
+	sada := p.sada()
+	return p.uzPadove(ctx, sifra, sada.Add(-ProzorDobrog), sada, u)
 }
 
 // uredjajPopisa je stanje uređaja letve bez ručnih oznaka za popise letava:
