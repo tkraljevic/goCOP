@@ -12,6 +12,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -220,6 +221,18 @@ func sadrziNiz(s []string, x string) bool {
 // (JaviOstatak).
 // Relativno stablo koje je vjerojatno drugdje ne počinje iznova (NemaMape).
 func Upisi(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (string, error) {
+	redUpisa.Lock()
+	defer redUpisa.Unlock()
+	return upisi(koren, sliv, letva, izvor, velicina, vrsta, redci)
+}
+
+// redUpisa pušta upise u stablo jedan za drugim. Dopuna pročita niz pa ga
+// zapiše cijelog; kad bi u isto vrijeme isti niz dopunjavala i svježa
+// arhiva i uvoz datoteke, jedan bi drugome obrisao što je dodao.
+var redUpisa sync.Mutex
+
+// upisi je Upisi bez reda; zove se dok pozivatelj drži redUpisa.
+func upisi(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (string, error) {
 	if err := ProvjeriKoren(koren); err != nil {
 		return "", err
 	}
@@ -344,22 +357,29 @@ func Dopuni(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (s
 	if err := ProvjeriSliv(sliv); err != nil {
 		return "", err
 	}
+	redUpisa.Lock()
+	defer redUpisa.Unlock()
 	stare, err := PostojeciRedci(koren, sliv, letva, izvor, velicina, vrsta)
 	if err != nil {
 		return "", fmt.Errorf("niz nije dopunjen, jer se zatečeni niz u stablu ne da pročitati do kraja: %w", err)
 	}
-	po := map[int64]Redak{}
-	for _, r := range stare {
+	return upisi(koren, sliv, letva, izvor, velicina, vrsta, spojiRetke(stare, redci))
+}
+
+// spojiRetke spaja zatečene i nove retke. Isti trenutak nosi novu vrijednost.
+func spojiRetke(stari, novi []Redak) []Redak {
+	po := make(map[int64]Redak, len(stari)+len(novi))
+	for _, r := range stari {
 		po[r.Vrijeme.Unix()] = r
 	}
-	for _, r := range redci {
+	for _, r := range novi {
 		po[r.Vrijeme.Unix()] = r
 	}
 	spojeno := make([]Redak, 0, len(po))
 	for _, r := range po {
 		spojeno = append(spojeno, r)
 	}
-	return Upisi(koren, sliv, letva, izvor, velicina, vrsta, spojeno)
+	return spojeno
 }
 
 // PostojeciRedci čita ono što niz već ima u stablu. Niza može i ne biti — tada
