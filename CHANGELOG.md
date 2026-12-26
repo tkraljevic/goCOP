@@ -41,7 +41,8 @@ više ne uzimaju njegov broj kao da je dobar.
 - **Ispravak po ručnom očitanju.** Ručno očitanje iz vremena kvara više ne mijenja
   ispravak uređaja, a kad krivo ručno obrišeš, nestane i ispravak koji je dalo.
   Letva s umjerenjem više ne čeka ručno očitanje samo zato što se broj s uređaja
-  preračunava.
+  preračunava. Dulja šutnja uređaja prepozna se i kad je baš za sat prije nje
+  upisano ručno očitanje.
 - **Prognoza uz kvar uređaja.** Oznaka kvara vrijedi do zadnje minute, i kad
   provjera uređaja ne uspije. Kad se oznake ne daju pročitati, prognoza ne uzima
   uređaj te letve i to piše uz izdanje. Ručno očitanje vrijedi i kad je uređaj u
