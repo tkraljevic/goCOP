@@ -69,8 +69,8 @@ func alatGetLatestReadings(iz IzvoriOcitanja) Alat {
 			"računaj. Letve s kvarom mjernog uređaja ili starim mjerenjem nisu u poretku nego u outside_order, " +
 			"s razlogom i pragom na kojem su (threshold_reached); letva sa zadnjim ručnim očitanjem ostaje u " +
 			"poretku. Uz threshold_status from_last_good level_cm i at su iz zadnjeg dobrog očitanja. " +
-			"device_note je rečenica o mjernom uređaju letve (kvar, ispravak na terenu, vrijednosti " +
-			"koje čekaju ručno očitanje), ista kao znak uz letvu na stranici. Uz kvar ili čekanje ručnog očitanja " +
+			"device_note je rečenica o mjernom uređaju letve (kvar, česti lažni skokovi, ispravak na terenu, " +
+			"vrijednosti koje čekaju ručno očitanje), ista kao znak uz letvu na stranici. Uz kvar ili čekanje ručnog očitanja " +
 			"vodostaj uređaja ne navodi kao pouzdan, a uz vodu ispod dosega uređaja prava voda je niža od level_cm. " +
 			"Uz ispravak na terenu level_cm je već ispravljen: navedi ga i reci da je ispravljen, ne oduzimaj " +
 			"ništa. Kad uz letvu stoje i kvar i ispravak na terenu, prednost ima kvar. Letva koja javlja samo protok ima flow_m3s umjesto level_cm. " +

@@ -50,6 +50,7 @@ type Ocitanja interface {
 	// postaje; isto što stranica Očitanja pokazuje kao znak uz letvu
 	CekanjaRucnog(ctx context.Context, sada time.Time) map[string]models.CekanjeRucnog
 	IspravciTelemetrije(ctx context.Context) map[string]int
+	BrojNedavnihSkokova(ctx context.Context, od time.Time) (map[string]int, error)
 }
 
 // Kvarovi prepoznaju kvar mjernog uređaja letve (plato.Procjenitelj), isto
