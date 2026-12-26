@@ -73,7 +73,7 @@ func TestObrazacAktaVratiCijeliUnosNakonGreske(t *testing.T) {
 	if l := o.zovi(o.mux, "rukovoditelj", http.MethodPost, "/akti/novi?a=%zz", unos).Header().Get("Location"); !strings.Contains(mustUnescape(l), "Neispravan zahtjev") {
 		t.Errorf("zahtjev koji se ne da pročitati: %s", l)
 	}
-	if s := o.otvori("/akti/novi?station=" + o.letva.ID.String()); !strings.Contains(s, `id="akt-obrazac" data-zadrzi-upisano>`) || !strings.Contains(s, `<input type="hidden" name="dionice" value="1">`) {
+	if s := o.otvori("/akti/novi?station=" + o.letva.ID.String()); !strings.Contains(s, `id="akt-obrazac" data-zadrzi-upisano data-novi-zapis>`) || !strings.Contains(s, `<input type="hidden" name="dionice" value="1">`) {
 		t.Error("obrazac ne pamti upisano za slučaj da prijava istekne ili ne kaže da nudi dionice")
 	}
 }

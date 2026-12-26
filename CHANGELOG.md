@@ -70,10 +70,8 @@ pročitati.
 - **Ispravak očitanja iz datoteke.** Mijenja samo ono što je pregled pokazao.
   Ako je netko očitanje izmijenio poslije pregleda, redak se preskoči i piše
   koji je; prije bi njegova izmjena bila pregažena.
-- **Izmjena očitanja.** Protok, kiša i temperatura ostaju točno kakvi su
-  upisani; prije ih je izmjena, i samo napomene, zaokružila na jednu decimalu,
-  pa je mali protok mogao postati 0. Drugi vodostaj, zapornica, stanje crpne
-  stanice i sati rada više se ne brišu kad ih objekt danas više nema.
+- **Izmjena očitanja.** Drugi vodostaj, zapornica, stanje crpne stanice i sati
+  rada više se ne brišu kad ih objekt danas više nema.
 - **Nova letva.** Kad je letva s tom šifrom već upisana, obrazac zadrži upisano
   i ponudi poveznicu na nju.
 - **Brisanje letve.** Kad se očitanja letve ne daju prebrojiti, letva se ne može
@@ -164,6 +162,8 @@ jednom. Uvoz iz tablica više ne briše ono što u tablici ne piše.
 - **Nacrt akta.** Obrazac poslije greške zadrži sve upisano, a bez označene
   dionice nacrt ne nastaje. Novi akt umjesto poništenog nosi iste dionice.
   Ponuda akta o ledu prati traje li ta obrana.
+  Kad letva vrijedi za dva područja, a obrazac se vrati s greškom, i na drugom
+  području ostaju označeni dijelovi dionica.
 - **Špranca akta.** Uvod akta sad glasi „odredbi točke XXII Državnog plana”, jer
   se dijelovi tog plana zovu točke. Uz Glavni provedbeni plan navodi se i
   njegova 2. izmjena iz ožujka 2025., a poveznica na plan opet radi. Ako na dnu
@@ -191,6 +191,12 @@ jednom. Uvoz iz tablica više ne briše ono što u tablici ne piše.
   neispravno, a „osnovno” se više ne nudi.
 - **Nova letva.** Pri prvom spremanju ostaju i početak rada, opis vodokaza,
   povijest i telemetrija.
+- **Izmjena letve.** Kad letvu uređuješ na računalu na kojem nije upisan račun
+  za telemetriju, čitanje s telemetrije ostaje uključeno. Prije ga je svako
+  spremanje ugasilo, i na ostalim računalima.
+- **Izmjena očitanja.** Protok, kiša i temperatura ostaju kakvi su upisani. Prije
+  ih je svaka izmjena, i samo napomene, zaokružila na jednu decimalu, pa je mali
+  protok mogao postati 0.
 - **Uvoz iz tablica.** Tablica kojoj nedostaju zadnji stupci ili ima praznu
   ćeliju više ne briše što je već upisano. Kad se postojeći zapisi ne daju
   pročitati, uvoz stane i ne upisuje iste zapise dvaput. Broj retka u poruci

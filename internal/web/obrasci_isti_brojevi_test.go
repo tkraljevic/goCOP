@@ -5,14 +5,16 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
 	"gocop/internal/models"
 )
 
-// Obrazac vode, objekta, dionice, dnevnika i općine otvoren pa spremljen bez izmjene
-// vraća iste brojeve: duljina 12,345 km ne smije postati 12,3.
+// Obrazac vode, objekta, dionice, dnevnika, općine i očitanja otvoren pa spremljen
+// bez izmjene vraća iste brojeve: duljina 12,345 km ne smije postati 12,3, ni mali
+// protok 0.
 func TestObrasciRegistraVracajuIsteBrojeve(t *testing.T) {
 	b := func(v float64) *float64 { return &v }
 	osoba, admin := &models.User{FullName: "Ivo Ivić"}, &models.UserPermissions{IsGlobalAdmin: true}
@@ -20,6 +22,7 @@ func TestObrasciRegistraVracajuIsteBrojeve(t *testing.T) {
 	objekt := &models.Structure{ID: uuid.New(), Code: "ustava-proba", Name: "Ustava Proba", Kind: models.StructureKindSluice, SectorID: "P", AreaID: 1, ZeroDatum: b(81.2505), Latitude: b(45.5512345), Longitude: b(18.6912345)}
 	dionica := models.Section{Code: "P.1.1", AreaID: 1, SectorID: "P", LengthKm: b(9.1234), EmbankmentKm: b(8.0625)}
 	dnevnik := &models.Journal{ID: "d1", Kind: models.JournalKindMaintenanceA02, Title: "Proba", Latitude: b(45.5512345), Longitude: b(18.6912345)}
+	ocitanje := &models.Reading{ID: uuid.New(), MeasuredAt: time.Now(), FlowM3s: b(0.034), TempC: b(12.35), RainMm: b(12.46)}
 	opcina := models.Municipality{ID: 302, CountyID: 14, Name: "Primjerovo", Type: "OPCINA", AreaSqKm: 61.74}
 
 	for _, c := range []struct {
@@ -54,6 +57,10 @@ func TestObrasciRegistraVracajuIsteBrojeve(t *testing.T) {
 			}, []*float64{dnevnik.Latitude, dnevnik.Longitude}},
 		{"municipality_form.html", "/territories/municipality/update", TerritoryPageData{CurrentUser: osoba, Permissions: admin, Municipality: opcina, IsEdit: true},
 			func(r *http.Request) ([]*float64, error) { return []*float64{b(atof(r.FormValue("area_sqkm")))}, nil }, []*float64{&opcina.AreaSqKm}},
+		{"reading_form.html", "/readings/update", ReadingFormData{CurrentUser: osoba, Permissions: admin, Reading: ocitanje, Station: &models.Station{Name: "Primjerovo"}, GaugeName: "Primjerovo", IsEdit: true},
+			func(r *http.Request) ([]*float64, error) {
+				return []*float64{parseOptionalFloat(r.FormValue("flow_m3s")), parseOptionalFloat(r.FormValue("temp_c")), parseOptionalFloat(r.FormValue("oborina_mm"))}, nil
+			}, []*float64{ocitanje.FlowM3s, ocitanje.TempC, ocitanje.RainMm}},
 	} {
 		polja := poljaObrasca(t, iscrtaj(t, c.predlozak, c.stranica), c.akcija)
 		r := httptest.NewRequest(http.MethodPost, c.akcija, strings.NewReader(polja.Encode()))
