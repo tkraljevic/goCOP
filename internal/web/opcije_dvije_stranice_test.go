@@ -90,10 +90,18 @@ func TestSpremanjeJedneStraniceOpcijaCuvaDrugu(t *testing.T) {
 		t.Errorf("isključivanje prekidača:\n ima %+v\nželi %+v", got, zeli)
 	}
 
-	// Pohrana mijenja samo rok: prazno polje je zadani rok, prekidači ostaju
+	// Pohrana mijenja samo rok: prazno polje se odbija, a valjan rok čuva prekidače
 	posalji("/administracija/opcije", url.Values{"upis_tudjim_ocima": {"1"}}, opcijeH.HandleOpcije)
-	posalji("/administracija/baza/pohrana", url.Values{"cuvanje_slika_dana": {""}}, bazaH.HandlePohrana)
-	zeli = models.Opcije{UpisTudjimOcima: true, PrognozaPrikaz: models.PrognozaDnevni}
+	praznoReq := httptest.NewRequest(http.MethodPost, "/administracija/baza/pohrana", strings.NewReader(url.Values{"cuvanje_slika_dana": {""}}.Encode()))
+	praznoReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	praznoReq = praznoReq.WithContext(context.WithValue(context.WithValue(praznoReq.Context(), contextKeyUser, uprava), contextKeyPerms, &models.UserPermissions{IsGlobalAdmin: true}))
+	praznoW := httptest.NewRecorder()
+	bazaH.HandlePohrana(praznoW, praznoReq)
+	if loc := mustUnescape(praznoW.Header().Get("Location")); !strings.Contains(loc, "error=") {
+		t.Errorf("Pohrana s praznim rokom: %s", loc)
+	}
+	posalji("/administracija/baza/pohrana", url.Values{"cuvanje_slika_dana": {"180"}}, bazaH.HandlePohrana)
+	zeli = models.Opcije{UpisTudjimOcima: true, CuvanjeSlikaDana: 180, PrognozaPrikaz: models.PrognozaDnevni}
 	if got := akti.Opcije(ctx); got != zeli || got.CuvanjeSlika() != models.ZadanoCuvanjeSlikaDana {
 		t.Errorf("Pohrana:\n ima %+v\nželi %+v", got, zeli)
 	}

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -122,6 +123,41 @@ func (h *DBMaintHandler) SetIzmjenaOpcija(f func(ctx context.Context, p *models.
 	h.izmijeniOpcije = f
 }
 
+const (
+	minCuvanjeSlikaDana = 7
+	maxCuvanjeSlikaDana = 3650
+)
+
+// rokCuvanjaIzObrasca provjerava upisani rok čuvanja fotografija u danima:
+// polje ne smije biti prazno, mora biti cijeli broj i u rasponu 7–3650 dana.
+func rokCuvanjaIzObrasca(s string) (int, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0, fmt.Errorf("upiši rok čuvanja fotografija u danima (od %d do %d)", minCuvanjeSlikaDana, maxCuvanjeSlikaDana)
+	}
+	dana, err := strconv.Atoi(s)
+	if err != nil {
+		return 0, fmt.Errorf("rok čuvanja „%s” nije cijeli broj dana", s)
+	}
+	if dana < minCuvanjeSlikaDana || dana > maxCuvanjeSlikaDana {
+		return 0, fmt.Errorf("rok čuvanja mora biti od %d do %d dana", minCuvanjeSlikaDana, maxCuvanjeSlikaDana)
+	}
+	return dana, nil
+}
+
+// natragNaPohranu slaže povratak na stranicu baze uz upisane vrijednosti
+// obrasca Pohrane, kako se unos ne bi izgubio kad spremanje bude odbijeno.
+func natragNaPohranu(r *http.Request) string {
+	q := url.Values{}
+	q.Set("cuvanje_slika_dana", strings.TrimSpace(r.FormValue("cuvanje_slika_dana")))
+	if r.FormValue("slike_odmah") == "1" {
+		q.Set("slike_odmah", "1")
+	} else {
+		q.Set("slike_odmah", "0")
+	}
+	return "/administracija/baza?" + q.Encode()
+}
+
 // HandlePohrana sprema rok čuvanja fotografija s terena i brisanje odmah po
 // objavi. Postavka je ista kao prije na stranici Opcije (isti ključ i
 // JSON), pa je stariji čvorovi čitaju jednako; ostale opcije ostaju kakve
@@ -133,12 +169,18 @@ func (h *DBMaintHandler) HandlePohrana(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, "/administracija/baza", "error", "Rok čuvanja fotografija ne može se spremiti na ovom računalu.")
 		return
 	}
-	err := h.izmijeniOpcije(r.Context(), perms, func(o *models.Opcije) {
-		o.CuvanjeSlikaDana, _ = strconv.Atoi(r.FormValue("cuvanje_slika_dana")) // prazno ili neispravno je 0, a to je zadani rok
-		o.SlikeOdmah = r.FormValue("slike_odmah") == "1"
+	dana, err := rokCuvanjaIzObrasca(r.FormValue("cuvanje_slika_dana"))
+	if err != nil {
+		redirectWith(w, r, natragNaPohranu(r), "error", "Rok čuvanja fotografija nije spremljen: "+err.Error()+".")
+		return
+	}
+	slikeOdmah := r.FormValue("slike_odmah") == "1"
+	err = h.izmijeniOpcije(r.Context(), perms, func(o *models.Opcije) {
+		o.CuvanjeSlikaDana = dana
+		o.SlikeOdmah = slikeOdmah
 	})
 	if err != nil {
-		redirectWith(w, r, "/administracija/baza", "error", "Rok čuvanja fotografija nije spremljen: "+err.Error())
+		redirectWith(w, r, natragNaPohranu(r), "error", "Rok čuvanja fotografija nije spremljen: "+err.Error())
 		return
 	}
 	redirectWith(w, r, "/administracija/baza", "success", "Rok čuvanja fotografija je spremljen i vrijedi na svim računalima.")
@@ -197,6 +239,8 @@ type DBMaintPageData struct {
 	BrisanjePovijesti bool          // prekidač uključen
 	Opcije            models.Opcije // dio „Pohrana”: rok čuvanja fotografija s terena
 	RokNeprocitan     bool          // opcije se nisu dale pročitati, pa Pohrana pokazuje zadani rok
+	UpisaniRok        string        // vraćeni unos roka kad je spremanje odbijeno
+	ImaUpisaniRok     bool
 	Readings          int
 	Journals          int
 	Sessions          int
@@ -220,9 +264,14 @@ func (h *DBMaintHandler) pageData(r *http.Request) DBMaintPageData {
 	if err != nil {
 		log.Printf("Održavanje baze: rok čuvanja fotografija nije pročitan: %v", err)
 	}
+	q := r.URL.Query()
+	if q.Has("slike_odmah") {
+		o.SlikeOdmah = q.Get("slike_odmah") == "1"
+	}
 	return DBMaintPageData{
 		CurrentUser: currUser, Permissions: perms, KeepDays: DefaultKeepDays, Opcije: o, RokNeprocitan: err != nil,
-		SuccessMessage: r.URL.Query().Get("success"), ErrorMessage: r.URL.Query().Get("error"),
+		UpisaniRok: q.Get("cuvanje_slika_dana"), ImaUpisaniRok: q.Has("cuvanje_slika_dana"),
+		SuccessMessage: q.Get("success"), ErrorMessage: q.Get("error"),
 		ActiveNav: "admin", ViewAsBanner: viewBanner(r),
 	}
 }

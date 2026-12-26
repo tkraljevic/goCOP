@@ -103,10 +103,10 @@
   <p class="form-help">Fotografije s terena program odmah smanji (najdulja stranica 1 000 px, JPEG) i pri objavi ugradi u potpisani PDF prijave, koji ostaje trajno i putuje među računalima. Izvorne smanjene slike ostaju na računalu onoliko dana koliko je zadano niže, za pregled na stranici, a zatim se brišu. Vrijedi na svim računalima, a promjena ostaje u povijesti izmjena.</p>
   {{if .RokNeprocitan}}<div class="alert alert-error" id="rok-neprocitan">Rok čuvanja fotografija nije pročitan, pa ovdje piše zadani rok, a ne onaj koji je spremljen. Učitaj stranicu ponovno prije nego što išta spremiš: uz kraći rok fotografije se brišu ranije i ne mogu se vratiti. Ako se poruka ponovi, upiši rok iznova i spremi ga.</div>{{end}}
   {{if .Permissions.IsGlobalAdmin}}
-  <form method="POST" action="/administracija/baza/pohrana" class="form-page">
+  <form method="POST" action="/administracija/baza/pohrana" class="form-page" data-zadrzi-upisano>
     <div class="form-group">
       <label class="form-label" for="cuvanje_slika_dana">Čuvanje fotografija s terena (dana)</label>
-      <input type="number" class="form-control max-w-8" id="cuvanje_slika_dana" name="cuvanje_slika_dana" min="7" max="3650" value="{{.Opcije.CuvanjeSlika}}">
+      <input type="text" inputmode="numeric" class="form-control max-w-8" id="cuvanje_slika_dana" name="cuvanje_slika_dana" value="{{if .ImaUpisaniRok}}{{.UpisaniRok}}{{else}}{{.Opcije.CuvanjeSlika}}{{end}}">
     </div>
     <div class="form-group">
       <label class="opcija-red">
