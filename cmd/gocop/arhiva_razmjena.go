@@ -42,6 +42,9 @@ import (
 	"gocop/internal/sadrzaj"
 	"gocop/internal/ulogecvora"
 	"gocop/internal/web"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // EntitetArhive je kazalo jednog paketa u knjizi; ključ je letva
@@ -507,9 +510,34 @@ func (r *razmjenaArhive) primi(ctx context.Context) {
 	}
 }
 
-// ugradiStigli ugradi paket koji je već stigao i javi je li ugrađen. Paket
-// koji nije uspio pamti se kao odbijen i više se ne pokušava, osim kad arhivu
-// upravo drži drugi posao: tada je zauzeta istina, a paket čeka idući krug.
+// trajnaGreskaPaketa označava grešku paketa koju ponavljanje ne može
+// popraviti: kriv sadržaj, neslaganje s kazalom, krivi izdavatelj, starije
+// izdanje ili kršenje ograničenja tablice pri upisu.
+type trajnaGreskaPaketa struct{ err error }
+
+func (e trajnaGreskaPaketa) Error() string { return e.err.Error() }
+func (e trajnaGreskaPaketa) Unwrap() error { return e.err }
+
+// jeTrajnaGreskaUgradnje javlja je li greška iz r.ugradi nastala zbog
+// sadržaja samog paketa (starije izdanje ili neispravan redak koji odbija
+// ograničenje baze), a ne zbog diska, brave ili prekida.
+func jeTrajnaGreskaUgradnje(err error) bool {
+	var unatrag *arhiva.Unatrag
+	if errors.As(err, &unatrag) {
+		return true
+	}
+	var se *sqlite.Error
+	if errors.As(err, &se) {
+		osnovni := se.Code() & 0xff
+		return osnovni == sqlite3.SQLITE_CONSTRAINT || osnovni == sqlite3.SQLITE_MISMATCH
+	}
+	return false
+}
+
+// ugradiStigli ugradi paket koji je već stigao i javi je li ugrađen. Trajno
+// neispravan paket pamti se kao odbijen i više se ne pokušava; privremena
+// greška ugradnje (pun disk, samo za čitanje, prekid) i zauzeta arhiva
+// čekaju idući krug.
 func (r *razmjenaArhive) ugradiStigli(ctx context.Context, ro *sql.DB, autor string, p paketUKnjizi) (ugradjen, zauzeta bool) {
 	kljuc := fmt.Sprintf("%s|%d", p.Letva, p.Izdanje)
 	if r.jeJavljeno("neuspjelo:" + kljuc) {
@@ -524,14 +552,47 @@ func (r *razmjenaArhive) ugradiStigli(ctx context.Context, ro *sql.DB, autor str
 	r.zaboraviJavljeno("necitljiv:" + kljuc)
 	r.makniZapelu("necitljiv:" + p.Letva)
 	odbijen, err := r.ugradiPaket(ro, autor, p, b)
+	if err == nil {
+		r.zaboraviJavljeno("ugradnja:" + kljuc)
+		r.zaboraviJavljeno("zauzeto:" + kljuc)
+		return !odbijen, false
+	}
+	return false, r.obradiGreskuUgradnje(kljuc, p, err)
+}
+
+// obradiGreskuUgradnje bilježi grešku ugradnje u dnevnik najviše jednom i
+// javlja je li arhiva zauzeta pa krug treba stati. Trajne greške paketa
+// pamte se kao „neuspjelo”, a privremene čekaju idući krug.
+func (r *razmjenaArhive) obradiGreskuUgradnje(kljuc string, p paketUKnjizi, err error) bool {
+	var trajna trajnaGreskaPaketa
 	switch {
 	case arhiva.JeZauzeta(err):
 		r.javiJednom("zauzeto:"+kljuc, "arhiva: paket letve %s (v%d) čeka idući krug, jer arhivu sad drži drugi posao: %v", p.Letva, p.Izdanje, err)
-		return false, true
-	case err != nil:
+		return true
+	case errors.As(err, &trajna):
 		r.javiJednom("neuspjelo:"+kljuc, "arhiva: paket %s v%d nije ugrađen: %v", p.Letva, p.Izdanje, err)
+	default:
+		r.javiJednom("ugradnja:"+kljuc, "arhiva: paket letve %s (v%d) čeka idući krug, ugradnja nije uspjela: %v", p.Letva, p.Izdanje, err)
 	}
-	return !odbijen && err == nil, false
+	return false
+}
+
+// procitajIProvjeriPaket čita bajtove paketa i provjerava slaganje s kazalom
+// i izdavateljem. Svaka greška ovdje je trajna za to izdanje paketa.
+func procitajIProvjeriPaket(autor string, p paketUKnjizi, b []byte) (*arhiva.Sadrzaj, error) {
+	s, err := arhiva.Procitaj(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		return nil, trajnaGreskaPaketa{err}
+	}
+	if s.Manifest.Letva != p.Letva || s.Manifest.Izdanje != p.Izdanje || s.Manifest.Otisak != p.Otisak {
+		return nil, trajnaGreskaPaketa{fmt.Errorf("paket je %s v%d, a kazalo kaže %s v%d",
+			s.Manifest.Letva, s.Manifest.Izdanje, p.Letva, p.Izdanje)}
+	}
+	if s.Manifest.Izdao != autor {
+		return nil, trajnaGreskaPaketa{fmt.Errorf("paket je izdalo računalo %q, a u kazalo ga je upisalo %s",
+			s.Manifest.Izdao, autor)}
+	}
+	return s, nil
 }
 
 // ugradiPaket čita primljeni paket b, koji je u kazalo upisalo računalo
@@ -542,15 +603,9 @@ func (r *razmjenaArhive) ugradiStigli(ctx context.Context, ro *sql.DB, autor str
 // true. True vraća i kad se arhiva ne da pročitati; paket tada ide u idući
 // krug.
 func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, autor string, p paketUKnjizi, b []byte) (bool, error) {
-	s, err := arhiva.Procitaj(bytes.NewReader(b), int64(len(b)))
+	s, err := procitajIProvjeriPaket(autor, p, b)
 	if err != nil {
 		return false, err
-	}
-	if s.Manifest.Letva != p.Letva || s.Manifest.Izdanje != p.Izdanje || s.Manifest.Otisak != p.Otisak {
-		return false, fmt.Errorf("paket je %s v%d, a kazalo kaže %s v%d", s.Manifest.Letva, s.Manifest.Izdanje, p.Letva, p.Izdanje)
-	}
-	if s.Manifest.Izdao != autor {
-		return false, fmt.Errorf("paket je izdalo računalo %q, a u kazalo ga je upisalo %s", s.Manifest.Izdao, autor)
 	}
 	g, err := gubitakPrimanja(ro, s)
 	if err != nil {
@@ -567,6 +622,9 @@ func (r *razmjenaArhive) ugradiPaket(ro *sql.DB, autor string, p paketUKnjizi, b
 		return true, nil
 	}
 	if err := r.ugradi(s); err != nil {
+		if jeTrajnaGreskaUgradnje(err) {
+			return false, trajnaGreskaPaketa{err}
+		}
 		return false, err
 	}
 	r.makniZapelu("primanje:" + p.Letva)

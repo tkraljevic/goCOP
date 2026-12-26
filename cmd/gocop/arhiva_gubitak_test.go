@@ -628,8 +628,15 @@ func TestPaketKojiSeNeDaUgraditi(t *testing.T) {
 			p.Izdanje = 5
 			laptop.kazaloOd("ured", p)
 		},
-		"ugradnja ne uspije": func(_, laptop *cvorArhive) {
-			laptop.r.ugradi = func(*arhiva.Sadrzaj) error { return errors.New("disk je pun") }
+		"starije izdanje pri ugradnji": func(_, laptop *cvorArhive) {
+			laptop.r.ugradi = func(*arhiva.Sadrzaj) error {
+				return &arhiva.Unatrag{Letva: "vodograd", Imamo: &arhiva.PrimljenoIzdanje{Izdanje: 2}, Stize: arhiva.Manifest{Izdanje: 1}}
+			}
+		},
+		"neispravan sadržaj pri ugradnji": func(_, laptop *cvorArhive) {
+			if _, err := laptop.arh.Exec(`CREATE TRIGGER odbij_redak BEFORE INSERT ON ocitanja BEGIN SELECT RAISE(ABORT, 'neispravan sadržaj'); END`); err != nil {
+				laptop.t.Fatal(err)
+			}
 		},
 		"upisalo ga je drugo računalo": func(ured, laptop *cvorArhive) {
 			laptop.kazaloOd("kucni", ured.zadnjeKazalo("vodograd"))
@@ -704,6 +711,48 @@ func TestPaketCekaArhivuKojaSeNeDaProcitati(t *testing.T) {
 	laptop.r.primi(ctx)
 	if n := laptop.ocitanja("vodograd"); n != 10 {
 		t.Errorf("idući krug ugradio je %d očitanja, želim 10", n)
+	}
+}
+
+// Paket odbijen pri ugradnji zbog punog diska ne odbija se trajno: u dnevnik
+// ide jednom, ostaje na čekanju i ugradi se čim se disk oslobodi, bez
+// ponovnog pokretanja.
+func TestPaketSePonovnoUgradiNakonPunogDiska(t *testing.T) {
+	ctx := context.Background()
+	dnevnik := zapisDnevnika(t)
+	ured, laptop := noviCvorArhive(t, "ured"), noviCvorArhive(t, "laptop")
+	ured.gradi("vodograd", sati(9))
+	ured.izdajIObjavi()
+	ured.prenesi(laptop, true)
+
+	prava := laptop.r.ugradi
+	punDisk := true
+	laptop.r.ugradi = func(s *arhiva.Sadrzaj) error {
+		if punDisk {
+			return errors.New("database or disk is full")
+		}
+		return prava(s)
+	}
+
+	laptop.r.primi(ctx)
+	laptop.r.primi(ctx)
+	if n := laptop.ocitanja("vodograd"); n != 0 {
+		t.Fatalf("dok je disk pun ugrađeno %d očitanja", n)
+	}
+	if st := laptop.r.stanje(ctx); st.Odbijeno != 0 || st.Ceka != 1 || st.Stiglo != 1 {
+		t.Errorf("stanje dok je disk pun: %+v", st)
+	}
+	if c := strings.Count(dnevnik.String(), "database or disk is full"); c != 1 {
+		t.Errorf("greška punog diska u dnevniku %d puta, želim 1:\n%s", c, dnevnik)
+	}
+
+	punDisk = false
+	laptop.r.primi(ctx)
+	if n := laptop.ocitanja("vodograd"); n != 10 {
+		t.Fatalf("nakon oslobađanja diska ugrađeno %d očitanja, želim 10", n)
+	}
+	if st := laptop.r.stanje(ctx); st.Ugradjeno != 1 || st.Ceka != 0 || st.Odbijeno != 0 {
+		t.Errorf("stanje nakon ugradnje: %+v", st)
 	}
 }
 
