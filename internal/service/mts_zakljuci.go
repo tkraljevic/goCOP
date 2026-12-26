@@ -53,7 +53,7 @@ func zakljuciNacrt(z *repository.Zakljucenje, sk *models.Skladiste, u *models.Us
 		return nil, fmt.Errorf("U nacrtu nisu upisane vrste kojih po knjizi ima: %s. Klikni „Uredi”, prebroji dodane retke i spremi, pa inventuru zaključi ponovno.",
 			strings.Join(kolicine(izvan, razlicitoOdNule), ", "))
 	}
-	knjizno, vrste := knjiznoPoOblicima(naDan), poOznaci(z.Vrste)
+	knjizno, vrste := knjiznoStanja(z.NaDan), poOznaci(z.Vrste)
 	if bez := bezRetka(p.Stavke, vrste, z.Upisana); len(bez) > 0 {
 		return nil, fmt.Errorf("Ova je inventura već zaključena na drugom računalu, a u ovom nacrtu nema redaka koji su ondje prebrojani: %s. Klikni „Uredi”, prebroji ih i spremi, pa inventuru zaključi ponovno.",
 			strings.Join(bez, ", "))
@@ -278,13 +278,12 @@ func prvihNekoliko(popis []string) string {
 	return strings.Join(popis[:najvise], ", ") + " i drugo"
 }
 
-// knjiznoPoOblicima je knjižno stanje po vrsti i obliku (ključ "vrsta|oblik")
-func knjiznoPoOblicima(stanje []models.StanjeVrste) map[string]float64 {
+// knjiznoStanja je knjižno stanje po vrsti i obliku (ključ "vrsta|oblik"),
+// izravno iz redaka stanja — pa uključuje i vrste obrisane iz kataloga.
+func knjiznoStanja(stanja []models.Stanje) map[string]float64 {
 	knjizno := map[string]float64{}
-	for _, sv := range stanje {
-		for o, k := range sv.PoOblicima {
-			knjizno[sv.Vrsta.ID+"|"+o] = k
-		}
+	for _, st := range stanja {
+		knjizno[st.VrstaID+"|"+st.Oblik] += st.Kolicina
 	}
 	return knjizno
 }

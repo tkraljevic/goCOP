@@ -122,16 +122,18 @@ func poOznaci(vrste []models.VrstaSredstva) map[string]models.VrstaSredstva {
 
 // sloziStavke slaže stavke inventure koja nije zaključena po oblicima u kojima
 // se vrste sada vode, s recima za neispravno, i vraća katalog i knjižno stanje
-// na dan inventure (StanjeZaPopis)
-func (s *MtsService) sloziStavke(ctx context.Context, p *models.Popis) (vrste map[string]models.VrstaSredstva, stanje []models.StanjeVrste, err error) {
+// na dan inventure (uključujući vrste obrisane iz kataloga)
+func (s *MtsService) sloziStavke(ctx context.Context, p *models.Popis) (vrste map[string]models.VrstaSredstva, knjizno map[string]float64, err error) {
 	if vrste, err = s.vrstePoOznaci(ctx); err != nil {
 		return nil, nil, err
 	}
-	if stanje, err = s.StanjeZaPopis(ctx, p); err != nil {
+	stanja, err := s.repo.StanjeZaPopis(ctx, p)
+	if err != nil {
 		return nil, nil, err
 	}
-	p.Stavke = stavkeNacrta(p.Stavke, vrste, knjiznoPoOblicima(stanje))
-	return vrste, stanje, nil
+	knjizno = knjiznoStanja(stanja)
+	p.Stavke = stavkeNacrta(p.Stavke, vrste, knjizno)
+	return vrste, knjizno, nil
 }
 
 // stavkeNacrta slaže stavke nacrta prema katalogu i knjižnom stanju (ključ
@@ -143,8 +145,7 @@ func stavkeNacrta(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSr
 // osvjeziStavkeNacrta usklađuje stavke otvorenog nacrta sa sadašnjim oblicima
 // kataloga, sadašnjim knjižnim stanjem na dan inventure i već upisanim
 // usklađenjima te inventure
-func osvjeziStavkeNacrta(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredstva, stanje []models.StanjeVrste, upisana []models.Promet) []models.PopisnaStavka {
-	knjizno := knjiznoPoOblicima(stanje)
+func osvjeziStavkeNacrta(stavke []models.PopisnaStavka, vrste map[string]models.VrstaSredstva, stanje []models.StanjeVrste, knjizno map[string]float64, upisana []models.Promet) []models.PopisnaStavka {
 	stavke = dodajVrste(uzSadasnjeKnjizno(stavkeNacrta(stavke, vrste, knjizno), vrste, knjizno), stanje)
 	return dodajUskladjenja(stavke, vrste, knjizno, upisana)
 }
@@ -178,19 +179,14 @@ func dodajUskladjenja(stavke []models.PopisnaStavka, vrste map[string]models.Vrs
 // osvjeziNacrt računa stavke jednog otvorenog nacrta sa sadašnjim knjižnim
 // stanjem na dan inventure i već upisanim usklađenjima te inventure
 func (s *MtsService) osvjeziNacrt(ctx context.Context, p *models.Popis) (map[string]models.VrstaSredstva, error) {
-	po, err := s.vrstePoOznaci(ctx)
+	vrste, err := s.repo.ListVrste(ctx, true)
 	if err != nil {
 		return nil, err
 	}
-	stanje, err := s.StanjeZaPopis(ctx, p)
-	if err != nil {
+	po := poOznaci(vrste)
+	if err := s.osvjeziStavkePopisa(ctx, p, vrste, po); err != nil {
 		return nil, err
 	}
-	upisana, err := s.repo.UskladjenjaPopisa(ctx, p.ID)
-	if err != nil {
-		return nil, err
-	}
-	p.Stavke = osvjeziStavkeNacrta(p.Stavke, po, stanje, upisana)
 	return po, nil
 }
 
@@ -228,7 +224,7 @@ func (s *MtsService) osvjeziStavkePopisa(ctx context.Context, p *models.Popis, v
 	if err != nil {
 		return err
 	}
-	p.Stavke = osvjeziStavkeNacrta(p.Stavke, po, bezPraznihUgasenih(slozi(vrste, stanja)), upisana)
+	p.Stavke = osvjeziStavkeNacrta(p.Stavke, po, bezPraznihUgasenih(slozi(vrste, stanja)), knjiznoStanja(stanja), upisana)
 	return nil
 }
 
