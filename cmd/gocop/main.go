@@ -1105,8 +1105,9 @@ func run(ctx context.Context, args []string, ulaz io.Reader) int {
 		dbPath: *dbPath, prognozePut: prognozePut, arhivaPut: arhivaPut, pragovi: pragovi, kvarovi: kvarovi, granica: kvarovi.GornjaGranica,
 		podaci: z.podaci, nazivCvora: nazivCvora,
 		ulogePostavljene: ulogePostavljene, ulogeErr: ulogeErr,
-		obrana:  obranaUAktima(zid.ObranaTraje, aktService.StanjaSektora, aktService.Get),
-		cekanje: readingRepo,
+		obrana:       obranaUAktima(zid.ObranaTraje, aktService.StanjaSektora, aktService.Get),
+		cekanje:      readingRepo,
+		paketAnalize: cfg.PaketAnalize,
 	})
 	mjerilo.korak("razmjena arhive, nadzor diska i priprema prognoze")
 	go pokreniBrisanjeJavnih(syncCtx, &brisanjeJavnih{zaboravi: readingRepo.ZaboraviJavna,

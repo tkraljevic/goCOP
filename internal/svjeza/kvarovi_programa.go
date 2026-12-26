@@ -39,6 +39,28 @@ type KvarLetve struct {
 	Susjed string // šifra susjedne letve
 }
 
+// ErrPopisNijeNapisan javlja da popis kvarova programa nije napisan iznova,
+// pa u stablu stoji stari. Ostale greške popisa ne zaustavljaju: popis je
+// napisan, a letva kojoj se redak ne da napisati zadrži stare retke.
+var ErrPopisNijeNapisan = errors.New("nije napisan")
+
+// nijeNapisan omata grešku zbog koje popis kvarova programa nije napisan.
+func nijeNapisan(err error) error { return fmt.Errorf("%w: %w", ErrPopisNijeNapisan, err) }
+
+// OsvjeziKvarove napiše popis kvarova programa iznova, kao ulaganje, ali
+// bez novih kvarova koje prepoznavanje traži u uloženim letvama: ručne
+// oznake, čekanja ručnog očitanja i bilješke su svježe, a upisani kvarovi
+// susjedne letve ostaju. Zove se prije noćnog paketa za analizu, da u
+// njega ne uđe ono što je operater u međuvremenu označio. Vraća letve
+// kojima se popis promijenio. Kad popis nije napisan, greška je
+// ErrPopisNijeNapisan.
+func (u *Ulagac) OsvjeziKvarove(sada time.Time) ([]string, error) {
+	var iz Ishod
+	var ostaci error
+	err := u.popisiKvarove(sada, nil, &iz, &ostaci)
+	return iz.Kvarovi, errors.Join(err, ostaci)
+}
+
 // popisiKvarove napiše popis kvarova programa iznova: ručne oznake iz baze
 // čvora, vrijednosti koje čekaju ručno očitanje, upisane kvarove koje je
 // potvrdila susjedna letva, nove kvarove letvi koje su sad uložene i ručna
@@ -51,11 +73,11 @@ type KvarLetve struct {
 func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod, ostaci *error) error {
 	stari, err := arhiva.CitajKvarovePrograma(u.Koren)
 	if err != nil {
-		return err // preko pokvarenog popisa se ne piše; gradnja na njemu ionako staje
+		return nijeNapisan(err) // preko pokvarenog popisa se ne piše; gradnja na njemu ionako staje
 	}
 	novi, grOznaka, err := u.retciOznakaICekanja(sada, stari)
 	if err != nil {
-		return err
+		return nijeNapisan(err)
 	}
 	potvrdjeni, greske := u.retciPotvrdjenih(sada, letve, stari)
 	zivi := slices.Concat(novi, potvrdjeni)
@@ -491,15 +513,15 @@ func (u *Ulagac) zamijeniPopis(stari, novi []arhiva.KvarPrograma, iz *Ishod) err
 	promijenjene := promijenjeneLetve(s, n)
 	velike, greske, err := u.velikePromjene(s, n, promijenjene)
 	if err != nil {
-		return err
+		return nijeNapisan(err)
 	}
 	for _, letva := range velike {
 		if _, err := u.Baza.Exec(`UPDATE svjeza_arhiva SET ceka = 1, velika = 1 WHERE kljuc = ?`, letva); err != nil {
-			return err
+			return nijeNapisan(err)
 		}
 	}
 	if err := arhiva.PisiKvarovePrograma(u.Koren, novi); err != nil {
-		return errors.Join(greske, err)
+		return errors.Join(greske, nijeNapisan(err))
 	}
 	iz.Kvarovi = append(iz.Kvarovi, promijenjene...)
 	return greske

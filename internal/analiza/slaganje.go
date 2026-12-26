@@ -53,6 +53,13 @@ type Ulaz struct {
 	// Dnevnik prima retke o slaganju: koje retke modela model ne uzima i
 	// zašto, i što paket nije mogao provjeriti kao model. Može biti nil.
 	Dnevnik io.Writer
+	// SamoSUlogom: u paket idu samo letve registra kojima model daje ulogu,
+	// po programu i po zapisima modela (noćni paket, sliv Drave i Dunava).
+	// Koliko je ostalih, kaže sažetak (KljucBezUloge).
+	SamoSUlogom bool
+	// BezOtisaka: paket nema otisci.csv. Otisak paketa letve računa se iz
+	// cijele povijesti letve, pa ga noćni paket ne računa.
+	BezOtisaka bool
 }
 
 // ErrNemaPrognoza javlja da paket nema baze prognoza, a nije zatražen paket
@@ -89,10 +96,16 @@ const KljucOdbijeniZapisi = "zapisi_modela_odbijeni"
 // gleda.
 const KljucBezSektora = "bez_sektora"
 
+// KljucBezUloge je ključ sažetka s brojem letava registra kojima model ne
+// daje ulogu, pa ne idu u paket koji traži samo letve s ulogom
+// (Ulaz.SamoSUlogom).
+const KljucBezUloge = "letve_bez_uloge"
+
 // Slozi u mapu piše paket za analizu. Iz arhive idu letve, satni i dnevni
 // niz, izvori, kvarovi, krivulje, vodomjerenja, promjene kote, otisci paketa
 // letava te dnevna oborina točaka i kiša međuslivova, a iz baze prognoza
-// izdane prognoze, kiša izdanja, promašaji i naučeni satni lanac. Letva bez
+// izdane prognoze, kiša izdanja, promašaji i naučeni satni lanac. Otisaka
+// nema uz BezOtisaka, a uz SamoSUlogom idu samo letve s ulogom. Letva bez
 // podataka u arhivi stoji samo u letve.csv. Mapa podataka (Stablo) je
 // obavezna, jer su u njoj popisi kvarova. Mapa paketa mora biti puna staza
 // izvan mape podataka, prazna ili je ne smije biti. Datoteke nastaju u
@@ -143,6 +156,14 @@ func provjeriUlaz(u Ulaz) error {
 func (s *slaganje) slozi() error {
 	if err := s.izSnimke(); err != nil {
 		return err
+	}
+	return s.pisiOtiske()
+}
+
+// pisiOtiske piše otisci.csv, osim u paketu bez otisaka (Ulaz.BezOtisaka).
+func (s *slaganje) pisiOtiske() error {
+	if s.u.BezOtisaka {
+		return nil
 	}
 	return s.pisi("otisci.csv", glavaOtisaka, s.otisci)
 }
@@ -204,6 +225,7 @@ type slaganje struct {
 	kvarniDani      map[danNiza]bool                    // dani s izostavljenim satom
 	satiKvara       map[satNiza]bool                    // izostavljeni sati
 	slivoviKise     map[string][]string                 // šifre točaka i kišomjera po slivu kiše izdanja
+	vanOpsega       map[string]bool                     // letve registra koje paket izostavlja (uOpsegu)
 
 	ob             *oborineTocaka           // točke i kiša međuslivova
 	izmjereni      map[kljucNiza]*izmjereno // pročitani satni nizovi, uz prognoze
@@ -276,6 +298,7 @@ func (s *slaganje) posloziLetve() {
 	s.letve = slices.Clone(s.u.Letve)
 	slices.SortStableFunc(s.letve, func(a, b Letva) int { return cmp.Compare(a.Sifra, b.Sifra) })
 	s.letve = slices.CompactFunc(s.letve, func(a, b Letva) bool { return a.Sifra == b.Sifra })
+	s.letve = s.uOpsegu(s.letve)
 	s.velicine, s.izvezena = map[string]string{}, map[string]bool{}
 	for _, l := range s.letve {
 		s.velicine[l.Sifra] = s.uloge[l.Sifra].VelicinaModela()
@@ -293,11 +316,36 @@ func (s *slaganje) posloziLetve() {
 func (s *slaganje) izvanRegistra() int {
 	n := 0
 	for l := range s.imaPodatke {
-		if !s.izvezena[l] && !s.ob.letve[l] {
+		if !s.uRegistru(l) {
 			n++
 		}
 	}
 	return n
+}
+
+// uRegistru javlja zna li registar letvu s podacima u arhivi: letva paketa,
+// točka kiše ili letva koju paket namjerno izostavlja (uOpsegu).
+func (s *slaganje) uRegistru(l string) bool {
+	return s.izvezena[l] || s.ob.letve[l] || s.vanOpsega[l]
+}
+
+// uOpsegu su letve koje idu u paket: sve, a uz Ulaz.SamoSUlogom samo one
+// kojima model daje ulogu. Izostavljene se pamte, a broj im ide u sažetak.
+func (s *slaganje) uOpsegu(letve []Letva) []Letva {
+	s.vanOpsega = map[string]bool{}
+	if !s.u.SamoSUlogom {
+		return letve
+	}
+	var out []Letva
+	for _, l := range letve {
+		if len(s.uloge[l.Sifra].Uloge) == 0 {
+			s.vanOpsega[l.Sifra] = true
+			continue
+		}
+		out = append(out, l)
+	}
+	s.sazetak[KljucBezUloge] = len(s.vanOpsega)
+	return out
 }
 
 // ucitajUloge: uloge letava kako ih model računa uz retke modela iz snimke

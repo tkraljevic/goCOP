@@ -37,6 +37,9 @@ type Config struct {
 	// https://gocop.voda.hr; ide u QR kod na dokumentima. Prazno: QR nosi
 	// samo oznaku dokumenta.
 	JavnaAdresa string `toml:"javna_adresa" comment:"Adresa na kojoj se program otvara izvana; ide u QR kod na\ndokumentima. Prazno = QR nosi samo oznaku dokumenta.\n  javna_adresa = 'https://cop.primjer.hr'"`
+	// PaketAnalize je mapa noćnog paketa podataka za analizu modela;
+	// prazno znači da ovo računalo paket ne slaže.
+	PaketAnalize string `toml:"paket_analize" comment:"Mapa u koju računalo svaku noć slaže paket podataka za analizu modela\n(ZIP dijelovi s kazalom, nekoliko stotina MB; čuva se samo zadnji). Prazno =\nne slaže se. Puna putanja, izvan mape podataka i izvan sigurnosne kopije.\nSlaže ga samo računalo koje preuzima vodostaje.\n  paket_analize = '/arhiva/paket-analize'"`
 
 	Web struct {
 		PouzdaniPosrednici []string `toml:"pouzdani_posrednici" comment:"Posrednici (tunel, nginx) kojima se vjeruje adresa klijenta iz\nzaglavlja; zahtjev koji dođe preko njih uvijek je vanjski.\nPrazno = ovo računalo i privatne mreže.\n  pouzdani_posrednici = ['172.17.0.1']   # cloudflared u Dockeru, preko mosta\n  pouzdani_posrednici = ['127.0.0.1']    # nginx na istom računalu"`
