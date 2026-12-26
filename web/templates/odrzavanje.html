@@ -134,7 +134,7 @@
       izvješće: što je u registru prepoznato, što bi bilo novo i gdje treba ručna veza. Upis tek na potvrdu.
       Pozicije plana i cjenici se ne uvoze. Isto radi i naredba <code>gocop -ugovor &lt;datoteka.xlsx&gt;</code> (bez <code>-upisi</code> samo izvješće).
     </p>
-    <form method="POST" action="/odrzavanje/uvoz" enctype="multipart/form-data" class="odr-uvoz">
+    <form method="POST" action="/odrzavanje/uvoz" enctype="multipart/form-data" class="odr-uvoz" data-max-datoteka="{{granicaDatoteke "/odrzavanje/uvoz"}}">
       <input type="hidden" name="area" value="{{.Area.ID}}">
       <input type="file" name="file" accept=".xlsx" required class="form-control" aria-label="Ugovor (xlsx)">
       <button type="submit" class="btn btn-secondary">Pročitaj i prikaži izvješće</button>

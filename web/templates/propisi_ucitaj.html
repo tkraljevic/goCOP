@@ -48,7 +48,7 @@
 </div>
 {{end}}
 
-<form method="POST" action="{{if and .ZaIzmjenu $.Stranica}}/propisi/{{$.Stranica.Propis.Adresa}}/dodaj-izmjenu{{else}}/propisi/ucitaj{{end}}" enctype="multipart/form-data" class="propisi-ucitaj">
+<form method="POST" action="{{if and .ZaIzmjenu $.Stranica}}/propisi/{{$.Stranica.Propis.Adresa}}/dodaj-izmjenu{{else}}/propisi/ucitaj{{end}}" enctype="multipart/form-data" class="propisi-ucitaj" data-max-datoteka="{{granicaDatoteke "/propisi/ucitaj"}}">
   <section class="reg-card">
     <h2>{{if .ZaIzmjenu}}Izmjena u Narodnim novinama{{else}}Akt u Narodnim novinama{{end}}</h2>
     <div class="list-dva">

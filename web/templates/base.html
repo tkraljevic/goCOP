@@ -25,6 +25,7 @@
   <script src="{{statika "js/brojevi.js"}}" defer></script>
   <script src="{{statika "js/odziv.js"}}" defer></script>
   <script src="{{statika "js/app.js"}}" defer></script>
+  <script src="{{statika "js/provjera-datoteke.js"}}" defer></script>
   <script src="{{statika "js/ocitanja-okno.js"}}" defer></script>
 </head>
 <body class="skoljka"{{with .CurrentUser}} data-osoba="{{.ID}}"{{end}}>
@@ -244,7 +245,7 @@
     </div>
     <div class="pg-slika">
       <label class="pg-slika-dodaj">
-        <input class="pg-slika-ulaz" type="file" name="slika" accept="image/png,image/jpeg,image/webp">
+        <input class="pg-slika-ulaz" type="file" name="slika" accept="image/png,image/jpeg,image/webp" data-max-datoteka="{{granicaDatoteke "/prijava-greske"}}">
         {{icon "upload"}}<span>Dodaj sliku zaslona (po želji)</span>
       </label>
       <div class="pg-slika-dodana" hidden>

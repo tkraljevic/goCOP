@@ -333,7 +333,7 @@
   <section class="letva-ploca" id="ispravci">
     <h2>Vrati s ispravcima</h2>
     <p class="letva-uputa">Izvezi CSV, ispravi ga u Excelu i učitaj natrag. Prije upisa vidiš što se mijenja.</p>
-    <form method="POST" action="{{.GaugeURL}}/ocitanja/uvoz" enctype="multipart/form-data" class="letva-polje">
+    <form method="POST" action="{{.GaugeURL}}/ocitanja/uvoz" enctype="multipart/form-data" class="letva-polje" data-max-datoteka="{{granicaDatoteke (printf "%s/ocitanja/uvoz" .GaugeURL)}}">
       <label for="ispravci-datoteka">CSV datoteka</label>
       <input id="ispravci-datoteka" type="file" name="datoteka" accept=".csv,text/csv" required class="form-control">
       <button type="submit" class="btn btn-primary">Učitaj i pogledaj</button>
@@ -351,7 +351,7 @@
     <h2>Unesi više očitanja odjednom</h2>
     <p class="letva-uputa">Zalijepi ispis s letva.voda.hr ili stupce iz Excela (vrijeme i vodostaj u cm), ili odaberi
       datoteku — tekst, CSV (i s točkom-zarezom) ili Excel (.xlsx). Program prvo pokaže što bi se upisalo; već upisana očitanja se preskaču.</p>
-    <form method="POST" action="/readings/station/{{.Station.ID}}/zalijepi" enctype="multipart/form-data" class="letva-polje" data-zadrzi-upisano>
+    <form method="POST" action="/readings/station/{{.Station.ID}}/zalijepi" enctype="multipart/form-data" class="letva-polje" data-max-datoteka="{{granicaDatoteke "/readings/station/{id}/zalijepi"}}" data-zadrzi-upisano>
       <label for="tekst">Zalijepi ovdje</label>
       <textarea id="tekst" name="tekst" class="form-control letva-zalijepi" rows="6" spellcheck="false"
                 placeholder="07.09.2026. 00 h    -118&#10;07.09.2026. 01 h    -118&#10;07.09.2026. 02 h    -119"></textarea>

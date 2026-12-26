@@ -236,7 +236,7 @@ func (h *WatercoursesHandler) HandleCreateWatercourseAPI(w http.ResponseWriter, 
 
 	form, err := decodeWatercourseForm(r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		odgovorNeispravnogObrasca(w, r, err, "/watercourses/new")
 		return
 	}
 
@@ -268,12 +268,12 @@ func (h *WatercoursesHandler) HandleUpdateWatercourseAPI(w http.ResponseWriter, 
 
 	form, err := decodeWatercourseForm(r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		odgovorNeispravnogObrasca(w, r, err, "/watercourses")
 		return
 	}
 	code := strings.TrimSpace(form.Code)
 	if code == "" {
-		http.Error(w, "Šifra vodnog tijela je obavezna", http.StatusBadRequest)
+		odgovorNeispravnogObrasca(w, r, errors.New("Šifra vodnog tijela je obavezna"), "/watercourses")
 		return
 	}
 
