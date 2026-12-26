@@ -2115,6 +2115,8 @@ textarea {
 .rows-gauge { --cols: minmax(11rem, 2fr) repeat(5, minmax(6rem, 1fr)) minmax(6rem, 1fr) 2.25rem; margin-top: 0.4rem; }
 .rows-gauge[hidden], .emb-row [data-role][hidden] { display: none; }
 .redak-iz-plana { grid-column: 1 / -1; font-size: 0.8rem; color: var(--text-secondary); }
+.emb-row [data-role=dodaj-nasip-plana] .btn { width: auto; max-width: 100%; height: auto; padding: 7px var(--space-12); white-space: normal; }
+.part-edit [data-role^=dodaj-] .btn { max-width: 100%; white-space: normal; }
 .gauge-row textarea, .redak-iz-plana textarea { resize: vertical; field-sizing: content; min-height: 0; width: 100%; font-family: inherit; }
 .rows-head, .emb-row, .obj-row, .gauge-row { display: grid; gap: 0.4rem; grid-template-columns: var(--cols); align-items: center; }
 .rows-head { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary); margin-bottom: 0.25rem; }

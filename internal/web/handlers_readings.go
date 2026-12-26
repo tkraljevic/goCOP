@@ -52,7 +52,7 @@ type ReadingsHandler struct {
 	kisomjeri        func() *service.KisomjerService
 	// ručne oznake kvara mjernog uređaja (oznaka_kvara.go)
 	oznakeKvara       func() *repository.KvarUredjajaRepository
-	smijeOznacitiKvar func(*models.UserPermissions, string) bool
+	smijeOznacitiKvar func(*models.UserPermissions, string) (bool, error)
 	// stablo arhive s popisom kvarova programa (izdvojeni_sati.go)
 	stablo func() string
 }

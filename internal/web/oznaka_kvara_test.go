@@ -43,7 +43,9 @@ func postavaOznake(t *testing.T, k *kvaroviSPamcenjem) (*postavaKvara, *models.S
 	}
 	repo := repository.NewKvarUredjajaRepository(p.baza, p.rec)
 	p.h.SetOznakeKvara(func() *repository.KvarUredjajaRepository { return repo },
-		func(perms *models.UserPermissions, _ string) bool { return perms != nil && perms.IsGlobalAdmin })
+		func(perms *models.UserPermissions, _ string) (bool, error) {
+			return perms != nil && perms.IsGlobalAdmin, nil
+		})
 	p.mux.HandleFunc("POST /readings/station/{id}/kvar-uredjaja", p.h.OznaciKvarUredjaja)
 	p.mux.HandleFunc("POST /readings/station/{id}/kvar-uredjaja/{kvar}/zatvori", p.h.ZatvoriKvarUredjaja)
 	p.mux.HandleFunc("POST /readings/station/{id}/kvar-uredjaja/{kvar}/obrisi", p.h.ObrisiKvarUredjaja)
@@ -416,19 +418,22 @@ func TestOznakaKvaraGreskaBaze(t *testing.T) {
 // Pravo na oznaku: tko smije uređivati letvu ili ručno pokrenuti prognozu.
 func TestPravoNaOznakuKvara(t *testing.T) {
 	s := &Server{}
-	if s.smijeOznacitiKvar(nil, "x") || s.smijeOznacitiKvar(&models.UserPermissions{}, "x") {
-		t.Error("bez prava smije")
+	if ok, err := s.smijeOznacitiKvar(nil, "x"); err != nil || ok {
+		t.Errorf("nil perms: (%v, %v)", ok, err)
 	}
-	if !s.smijeOznacitiKvar(&models.UserPermissions{IsGlobalAdmin: true}, "x") {
-		t.Error("globalni administrator ne smije")
+	if ok, err := s.smijeOznacitiKvar(&models.UserPermissions{}, "x"); err != nil || ok {
+		t.Errorf("bez prava: (%v, %v)", ok, err)
+	}
+	if ok, err := s.smijeOznacitiKvar(&models.UserPermissions{IsGlobalAdmin: true}, "x"); err != nil || !ok {
+		t.Errorf("globalni administrator: (%v, %v)", ok, err)
 	}
 	var h ReadingsHandler
-	if h.pravoNaOznaku(&models.UserPermissions{IsGlobalAdmin: true}, &models.Station{Code: "x"}) {
-		t.Error("pravo bez repozitorija")
+	if ok, err := h.pravoNaOznaku(&models.UserPermissions{IsGlobalAdmin: true}, &models.Station{Code: "x"}); err != nil || ok {
+		t.Errorf("pravo bez repozitorija: (%v, %v)", ok, err)
 	}
 	h.SetOznakeKvara(s.oznakeKvara, s.smijeOznacitiKvar)
-	if h.pravoNaOznaku(&models.UserPermissions{IsGlobalAdmin: true}, &models.Station{Code: "x"}) {
-		t.Error("pravo bez baze")
+	if ok, err := h.pravoNaOznaku(&models.UserPermissions{IsGlobalAdmin: true}, &models.Station{Code: "x"}); err != nil || ok {
+		t.Errorf("pravo bez baze: (%v, %v)", ok, err)
 	}
 	p := novaPostavaKvara(t, kvaroviZadani{})
 	if (&Server{db: p.baza, recorder: p.rec}).oznakeKvara() == nil {
@@ -849,17 +854,27 @@ func TestOznakaKvaraNijeIzmjenaRegistra(t *testing.T) {
 		{"bez prijave", nil, "primjerovo", false, false},
 		{"globalni administrator", &models.UserPermissions{IsGlobalAdmin: true}, "nema-je", true, true},
 	} {
-		if got := s.smijeUrediLetvu(x.perms, x.letva); got != x.uredi {
-			t.Errorf("%s: izmjena letve = %v", x.opis, got)
+		if got, err := s.smijeUrediLetvu(x.perms, x.letva); err != nil || got != x.uredi {
+			t.Errorf("%s: izmjena letve = (%v, %v), očekivano (%v, nil)", x.opis, got, err, x.uredi)
 		}
-		if got := s.smijeOznacitiKvar(x.perms, x.letva); got != x.oznaci {
-			t.Errorf("%s: oznaka kvara = %v", x.opis, got)
+		if got, err := s.smijeOznacitiKvar(x.perms, x.letva); err != nil || got != x.oznaci {
+			t.Errorf("%s: oznaka kvara = (%v, %v), očekivano (%v, nil)", x.opis, got, err, x.oznaci)
 		}
+	}
+	if got := s.nazivLetvePoSifri(context.Background(), "primjerovo"); got == "" {
+		t.Error("nazivLetvePoSifri za postojeću letvu je prazan")
+	}
+	if got := s.nazivLetvePoSifri(context.Background(), "nema-je"); got != "" {
+		t.Errorf("nazivLetvePoSifri za nepostojeću letvu: %q", got)
+	}
+	if got := (&Server{}).nazivLetvePoSifri(context.Background(), "primjerovo"); got != "" {
+		t.Errorf("nazivLetvePoSifri bez servisa: %q", got)
 	}
 }
 
 // Kad se registar ne da pročitati, nitko osim globalnog administratora ne
-// dobiva pravo na letvu.
+// dobiva pravo na letvu, a provjera javlja grešku čitanja umjesto šutljive
+// zabrane.
 func TestPravoNaLetvuKadSeBazaNeCita(t *testing.T) {
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "zatvorena.db"))
 	if err != nil {
@@ -871,10 +886,54 @@ func TestPravoNaLetvuKadSeBazaNeCita(t *testing.T) {
 	if err := baza.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if s.smijeUrediLetvu(sDioniceLetve(), "primjerovo") || s.smijeOznacitiKvar(sDioniceLetve(), "primjerovo") {
-		t.Error("nečitljiv registar daje pravo na letvu")
+	if ok, err := s.smijeUrediLetvu(sDioniceLetve(), "primjerovo"); ok || err == nil {
+		t.Errorf("nečitljiv registar (uredi): ok=%v err=%v", ok, err)
 	}
-	if !s.smijeUrediLetvu(&models.UserPermissions{IsGlobalAdmin: true}, "primjerovo") {
-		t.Error("globalni administrator nema pravo na letvu")
+	if ok, err := s.smijeOznacitiKvar(sDioniceLetve(), "primjerovo"); ok || err == nil {
+		t.Errorf("nečitljiv registar (kvar): ok=%v err=%v", ok, err)
+	}
+	if ok, err := s.smijeUrediLetvu(&models.UserPermissions{IsGlobalAdmin: true}, "primjerovo"); !ok || err != nil {
+		t.Errorf("globalni administrator: ok=%v err=%v", ok, err)
+	}
+	if _, _, _, err := s.koteNuleLetve("primjerovo"); err == nil {
+		t.Error("koteNuleLetve na zatvorenoj bazi treba vratiti grešku")
+	}
+	if got := s.nazivLetvePoSifri(context.Background(), "primjerovo"); got != "" {
+		t.Errorf("nazivLetvePoSifri na zatvorenoj bazi: %q", got)
+	}
+	if k, n := s.karticaLetve(context.Background(), "primjerovo"); k != "" || n != "" {
+		t.Errorf("karticaLetve na zatvorenoj bazi: %q %q", k, n)
+	}
+}
+
+// Kad provjera prava za oznaku kvara padne pri čitanju baze, osoba ne dobiva
+// poruku „Nemaš pravo” nego kratku poruku da pokuša ponovno, a stranica se
+// i dalje prikaže.
+func TestOznakaKvaraGreskaCitanjaPrava(t *testing.T) {
+	p, st, repo := postavaOznake(t, &kvaroviSPamcenjem{})
+	kvar := errors.New("sql: baza zauzeta")
+	p.h.SetOznakeKvara(func() *repository.KvarUredjajaRepository { return repo },
+		func(*models.UserPermissions, string) (bool, error) { return false, kvar })
+	r := kaoKorisnik(p.mux, http.MethodPost, "/readings/station/"+st.ID.String()+"/kvar-uredjaja",
+		url.Values{"od": {"2026-01-01T08:00"}}, false)
+	if r.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, očekivano 303", r.Code)
+	}
+	loc, err := url.QueryUnescape(r.Header().Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(loc, "Nemaš pravo") || strings.Contains(loc, "sql:") {
+		t.Errorf("kriva poruka pri grešci čitanja: %q", loc)
+	}
+	if !strings.Contains(loc, "Pokušaj ponovno") {
+		t.Errorf("nedostaje uputa da pokuša ponovno: %q", loc)
+	}
+	data := &ReadingHistoryData{Permissions: &models.UserPermissions{}}
+	if p.h.provjeriOznakuNaStranici(data, st) {
+		t.Error("provjeriOznakuNaStranici treba vratiti false uz grešku")
+	}
+	if data.ErrorMessage == "" || strings.Contains(data.ErrorMessage, "sql:") {
+		t.Errorf("ErrorMessage = %q", data.ErrorMessage)
 	}
 }

@@ -51,12 +51,13 @@ type StationPageData struct {
 	JavnePostaje         []javnivodostaji.Postaja // javni popis postaja za povezivanje; prazno bez interneta
 	// Telemetrija: je li na čvoru upisan račun kojim se smije čitati, i koji
 	// je to račun. Bez njega sklopka na kartici stoji zasivljena.
-	TelemetrijaMoguca bool
-	TelemetrijaRacun  string
-	PragoviQ          []PragProtok // isti pragovi iskazani u protoku
-	ImaProtok         bool         // ima li ijedan prag protok, pa tablica treba stupac
-	BrojOcitanja      int          // koliko je očitanja upisano na letvi — za upozorenje pri brisanju
-	PragoviKote       []PragKota   // isti pragovi kao apsolutna kota vodne plohe
+	TelemetrijaMoguca    bool
+	TelemetrijaRacun     string
+	PragoviQ             []PragProtok // isti pragovi iskazani u protoku
+	ImaProtok            bool         // ima li ijedan prag protok, pa tablica treba stupac
+	BrojOcitanja         int          // koliko je očitanja upisano na letvi — za upozorenje pri brisanju
+	BrojOcitanjaNepoznat bool         // brojanje očitanja nije uspjelo — brisanje se ne nudi
+	PragoviKote          []PragKota   // isti pragovi kao apsolutna kota vodne plohe
 	// Sazeto sklapa zabilježene ekstreme. Na kartici letve su predmet i stoje
 	// otvoreni, pa ostaje netočno; polje postoji da zajednički predložak radi
 	// s objema stranicama.
@@ -444,7 +445,7 @@ func (h *StationsHandler) podaciLetve(w http.ResponseWriter, r *http.Request) (S
 		p := h.readingService.PravaNaLetvu(data.Permissions, st)
 		data.CanRecord, data.UpisUzIzvor = p.Upisuje, p.UzIzvor
 	}
-	data.BrojOcitanja = h.stationService.BrojOcitanja(ctx, st.ID)
+	h.ucitajBrojOcitanja(ctx, &data, st.ID)
 	if h.karta != nil {
 		data.Karta = h.karta()
 	}
@@ -542,6 +543,18 @@ func (h *StationsHandler) podaciLetve(w http.ResponseWriter, r *http.Request) (S
 	data.PragoviKote = sProtokom(pragoviUKotama(data.Station), data.PragoviQ)
 	data.ImaProtok = imaProtok(data.PragoviKote)
 	return data, true
+}
+
+// ucitajBrojOcitanja upisuje broj očitanja letve za upozorenje prije brisanja;
+// kad brojanje ne uspije, označava ga nepoznatim da se brisanje ne nudi.
+func (h *StationsHandler) ucitajBrojOcitanja(ctx context.Context, data *StationPageData, id uuid.UUID) {
+	n, err := h.stationService.BrojOcitanja(ctx, id)
+	if err != nil {
+		log.Printf("kartica letve %s: brojanje očitanja: %v", id, err)
+		data.BrojOcitanjaNepoznat = true
+		return
+	}
+	data.BrojOcitanja = n
 }
 
 // obraneLetve vraća obrane vođene po letvi. Ista letva mjerodavna je za više

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -175,8 +174,8 @@ func (r *StationRepository) ListStations(ctx context.Context, search, watercours
 	var args []any
 
 	if term := strings.TrimSpace(search); term != "" {
-		query += ` AND (s.name LIKE ? OR s.code LIKE ? OR s.source_name LIKE ?)`
-		like := "%" + term + "%"
+		query += ` AND (mala_slova(s.name) LIKE ? OR mala_slova(s.code) LIKE ? OR mala_slova(s.source_name) LIKE ?)`
+		like := uzorakPretrage(term)
 		args = append(args, like, like, like)
 	}
 	if wc := strings.TrimSpace(watercourse); wc != "" {
@@ -213,6 +212,7 @@ func (r *StationRepository) ListStations(ctx context.Context, search, watercours
 	if err := r.attachSectionCodes(ctx, stations); err != nil {
 		return nil, err
 	}
+	sloziHrvatski(stations, func(s models.Station) string { return s.Name })
 
 	return stations, nil
 }
@@ -267,7 +267,11 @@ func (r *StationRepository) GetStationByCode(ctx context.Context, code string) (
 	if err != nil {
 		return nil, err
 	}
-	st.SectionCodes, _ = r.GetSectionCodesForStation(ctx, st.ID)
+	codes, err := r.GetSectionCodesForStation(ctx, st.ID)
+	if err != nil {
+		return nil, err
+	}
+	st.SectionCodes = codes
 	return &st, nil
 }
 
@@ -336,6 +340,7 @@ func (r *StationRepository) GetStationsForSection(ctx context.Context, sectionCo
 		}
 		stations = append(stations, st)
 	}
+	sloziHrvatski(stations, func(s models.Station) string { return s.Name })
 	return stations, rows.Err()
 }
 
@@ -515,13 +520,13 @@ func (r *StationRepository) izmijeniLetvu(ctx context.Context, st *models.Statio
 // BrojOcitanja govori koliko je očitanja upisano na ovoj letvi. Očitanja nemaju
 // vezu na postaju s kaskadnim brisanjem, pa brisanjem letve ne nestaju nego
 // ostaju bez nje — brojka služi da se to prije brisanja i kaže.
-func (r *StationRepository) BrojOcitanja(ctx context.Context, id uuid.UUID) int {
+func (r *StationRepository) BrojOcitanja(ctx context.Context, id uuid.UUID) (int, error) {
 	var n int
 	if err := r.db.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM readings WHERE station_id = ?`, id.String()).Scan(&n); err != nil {
-		return 0
+		return 0, fmt.Errorf("greška pri brojanju očitanja letve: %w", err)
 	}
-	return n
+	return n, nil
 }
 
 // ErrPostajaNePostoji: postaje nema u registru, npr. jer ju je netko u
@@ -656,6 +661,7 @@ func (r *StationRepository) ListWatercourses(ctx context.Context) ([]string, err
 		}
 		list = append(list, wc)
 	}
+	sloziHrvatski(list, func(s string) string { return s })
 	return list, rows.Err()
 }
 
@@ -695,7 +701,7 @@ func (r *StationRepository) ListCountries(ctx context.Context) ([]string, error)
 			others = append(others, c)
 		}
 	}
-	sort.Strings(others)
+	sloziHrvatski(others, func(s string) string { return s })
 
 	var list []string
 	if hasHR {

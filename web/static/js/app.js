@@ -2570,7 +2570,13 @@ function dodajKontroleKarte(karta, platno, opcije) {
     if (!f.hasAttribute || !f.hasAttribute('data-brisanje-letve')) return;
 
     var naziv = f.getAttribute('data-naziv') || '';
-    var ocitanja = parseInt(f.getAttribute('data-ocitanja') || '0', 10);
+    var rawOcitanja = f.getAttribute('data-ocitanja');
+    if (rawOcitanja === null || !/^\d+$/.test(rawOcitanja.trim())) {
+      e.preventDefault();
+      window.alert('Očitanja letve trenutačno se ne daju prebrojiti. Pokušaj ponovno.');
+      return;
+    }
+    var ocitanja = parseInt(rawOcitanja.trim(), 10);
     var dionica = parseInt(f.getAttribute('data-dionice') || '0', 10);
 
     var posljedice = ['Brisanjem letve „' + naziv + '" nestaju:',

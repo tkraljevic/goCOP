@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 
@@ -47,7 +48,7 @@ func (s *StationService) StationScopes(ctx context.Context) (map[string][]string
 }
 
 // BrojOcitanja govori koliko je očitanja upisano na letvi.
-func (s *StationService) BrojOcitanja(ctx context.Context, id uuid.UUID) int {
+func (s *StationService) BrojOcitanja(ctx context.Context, id uuid.UUID) (int, error) {
 	return s.stationRepo.BrojOcitanja(ctx, id)
 }
 
@@ -186,6 +187,7 @@ func (s *StationService) upisiNovuLetvu(ctx context.Context, station *models.Sta
 	if errors.Is(err, repository.ErrPostajaVecPostoji) {
 		existing, gerr := s.stationRepo.GetStationByCode(ctx, station.Code)
 		if gerr != nil {
+			log.Printf("čitanje postojeće letve %s nakon sudara šifre: %v", station.Code, gerr)
 			existing = nil
 		}
 		return &GreskaPostajaPostoji{Postaja: existing, Sifra: station.Code}
@@ -237,7 +239,8 @@ func (s *StationService) ProvjeriNovuSifru(ctx context.Context, station *models.
 	}
 	existing, err := s.stationRepo.GetStationByCode(ctx, sifra)
 	if err != nil {
-		return err
+		log.Printf("provjera šifre nove letve %s: %v", sifra, err)
+		return errors.New("Provjera šifre letve trenutačno nije uspjela. Pokušaj ponovno.")
 	}
 	if existing != nil {
 		return &GreskaPostajaPostoji{Postaja: existing, Sifra: sifra}
@@ -425,11 +428,19 @@ func podrijetloVode(station, existing *models.Station) {
 	}
 }
 
+// ErrBrojOcitanjaNepoznat: očitanja letve ne daju se prebrojiti, pa brisanje
+// nije dopušteno dok se ne zna koliko ih visi o letvi.
+var ErrBrojOcitanjaNepoznat = errors.New("Očitanja letve trenutačno se ne daju prebrojiti, pa brisanje nije dopušteno. Pokušaj ponovno.")
+
 // DeleteStation briše postaju iz registra. Postaja mjerodavna za neku dionicu
 // briše se samo odlukom globalnog administratora, jer nestaje sa svih dionica.
 func (s *StationService) DeleteStation(ctx context.Context, perms *models.UserPermissions, id uuid.UUID) error {
 	if perms == nil || !perms.IsGlobalAdmin {
 		return fmt.Errorf("letvu iz registra može obrisati samo globalni administrator")
+	}
+	if _, err := s.stationRepo.BrojOcitanja(ctx, id); err != nil {
+		log.Printf("brisanje letve %s: brojanje očitanja: %v", id, err)
+		return ErrBrojOcitanjaNepoznat
 	}
 	return s.stationRepo.DeleteStation(ctx, id)
 }

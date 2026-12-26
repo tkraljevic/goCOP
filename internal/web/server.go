@@ -1589,16 +1589,7 @@ func (s *Server) setupRoutes() {
 			return nil
 		}
 		return repository.NewHidroViewRepository(s.db)
-	}, func() []byte { return s.hidroviewKljuc }, func(ctx context.Context, letva string) string {
-		if s.stationService == nil {
-			return ""
-		}
-		st, err := s.stationService.GetStationByCode(ctx, letva)
-		if err != nil || st == nil {
-			return ""
-		}
-		return st.Name
-	})
+	}, func() []byte { return s.hidroviewKljuc }, s.nazivLetvePoSifri)
 	s.mux.Handle("POST /administracija/uvoz-izvora/pregled", s.authMiddleware(http.HandlerFunc(uvozH.PregledIzvora)))
 	s.mux.Handle("POST /administracija/uvoz-izvora/upisi", s.authMiddleware(http.HandlerFunc(uvozH.UpisiIzvor)))
 	s.mux.Handle("POST /administracija/uvoz-izvora/hidroview", s.authMiddleware(http.HandlerFunc(uvozH.PreuzmiHidroView)))
@@ -2607,14 +2598,35 @@ func danTjednaHR(t time.Time) string {
 		"Četvrtak", "Petak", "Subota"}[int(t.Weekday())]
 }
 
+// nazivLetvePoSifri daje naziv letve iz registra po šifri; grešku čitanja
+// bilježi u dnevnik programa i vraća prazno da stranica nastavi.
+func (s *Server) nazivLetvePoSifri(ctx context.Context, letva string) string {
+	if s.stationService == nil {
+		return ""
+	}
+	st, err := s.stationService.GetStationByCode(ctx, letva)
+	if err != nil {
+		log.Printf("uvoz HydroView: naziv letve %s se ne da pročitati: %v", letva, err)
+		return ""
+	}
+	if st == nil {
+		return ""
+	}
+	return st.Name
+}
+
 // karticaLetve daje put do kartice letve i njezin naziv po šifri; prazno
-// kad letve nema u registru
+// kad letve nema u registru ili se ne da pročitati
 func (s *Server) karticaLetve(ctx context.Context, letva string) (kartica, naziv string) {
 	if s.stationService == nil {
 		return "", ""
 	}
 	st, err := s.stationService.GetStationByCode(ctx, letva)
-	if err != nil || st == nil {
+	if err != nil {
+		log.Printf("kartica letve %s se ne da pročitati: %v", letva, err)
+		return "", ""
+	}
+	if st == nil {
 		return "", ""
 	}
 	return "/stations/" + st.ID.String(), st.Name
@@ -2629,24 +2641,23 @@ func (s *Server) karticaLetve(ctx context.Context, letva string) (kartica, naziv
 //
 // Letva koju registar ne poznaje ne pripada nikome, pa je smije dirati samo
 // globalni administrator.
-func (s *Server) smijeUrediLetvu(perms *models.UserPermissions, letva string) bool {
+func (s *Server) smijeUrediLetvu(perms *models.UserPermissions, letva string) (bool, error) {
 	if perms == nil || perms.IsGlobalAdmin {
-		return perms != nil
+		return perms != nil, nil
 	}
-	st := s.letvaIzRegistra(letva)
-	return st != nil && s.stationService.ProvjeriIzmjenu(perms, st) == nil
+	st, err := s.letvaIzRegistra(letva)
+	if err != nil {
+		return false, err
+	}
+	return st != nil && s.stationService.ProvjeriIzmjenu(perms, st) == nil, nil
 }
 
 // letvaIzRegistra je letva zadana šifrom; nil kad je registar nema
-func (s *Server) letvaIzRegistra(letva string) *models.Station {
+func (s *Server) letvaIzRegistra(letva string) (*models.Station, error) {
 	if s.stationService == nil || strings.TrimSpace(letva) == "" {
-		return nil
+		return nil, nil
 	}
-	st, err := s.stationService.GetStationByCode(context.Background(), strings.TrimSpace(letva))
-	if err != nil {
-		return nil
-	}
-	return st
+	return s.stationService.GetStationByCode(context.Background(), strings.TrimSpace(letva))
 }
 
 // oznakeKvara je repozitorij ručnih oznaka kvara mjernog uređaja; nil bez
@@ -2665,12 +2676,21 @@ func (s *Server) oznakeKvara() *repository.KvarUredjajaRepository {
 // bilo kojeg sektora. Bez njih 36 letvi koje prognoza čita ne bi imao tko
 // označiti, jer nemaju dionicu. Oznaka kvara nije izmjena registra, pa je
 // stavlja i vodočuvar te dionice.
-func (s *Server) smijeOznacitiKvar(perms *models.UserPermissions, letva string) bool {
-	if perms.SmijeGeneriratiPrognozu() || s.smijeUrediLetvu(perms, letva) {
-		return true
+func (s *Server) smijeOznacitiKvar(perms *models.UserPermissions, letva string) (bool, error) {
+	if perms == nil {
+		return false, nil
 	}
-	st := s.letvaIzRegistra(letva)
-	return perms != nil && st != nil && slices.ContainsFunc(st.SectionCodes, func(code string) bool { return perms.AllowedSections[code] })
+	if perms.SmijeGeneriratiPrognozu() {
+		return true, nil
+	}
+	st, err := s.letvaIzRegistra(letva)
+	if err != nil || st == nil {
+		return false, err
+	}
+	if s.stationService.ProvjeriIzmjenu(perms, st) == nil {
+		return true, nil
+	}
+	return slices.ContainsFunc(st.SectionCodes, func(code string) bool { return perms.AllowedSections[code] }), nil
 }
 
 // letvaUStablu javlja drži li ovaj čvor izvorne datoteke letve: unos u
@@ -2686,13 +2706,10 @@ func (s *Server) letvaUStablu(letva string) bool {
 // da se ta brojka usporedi s ove dvije. Razlika je na Dravi dvadesetak
 // centimetara: premalo da iskoči kao greška, dovoljno da izgleda kao da se
 // korito produbilo.
-func (s *Server) koteNuleLetve(letva string) (stara, nova float64, ok bool) {
-	if s.stationService == nil || strings.TrimSpace(letva) == "" {
-		return 0, 0, false
-	}
-	st, err := s.stationService.GetStationByCode(context.Background(), strings.TrimSpace(letva))
+func (s *Server) koteNuleLetve(letva string) (stara, nova float64, ok bool, err error) {
+	st, err := s.letvaIzRegistra(letva)
 	if err != nil || st == nil {
-		return 0, 0, false
+		return 0, 0, false, err
 	}
 	if st.ZeroDatum != nil {
 		stara = *st.ZeroDatum
@@ -2700,7 +2717,7 @@ func (s *Server) koteNuleLetve(letva string) (stara, nova float64, ok bool) {
 	if st.ZeroDatumNew != nil {
 		nova = *st.ZeroDatumNew
 	}
-	return stara, nova, stara != 0 || nova != 0
+	return stara, nova, stara != 0 || nova != 0, nil
 }
 
 // sektoriZaPopis su sektori za čipove na popisima; bez imenika nema ih.

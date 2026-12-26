@@ -482,11 +482,11 @@ func (r *AktiRepository) ListAkti(ctx context.Context, f FiltarAkata) ([]models.
 		where, args = append(where, "godina = ?"), append(args, f.Godina)
 	}
 	if t := strings.TrimSpace(f.Trazi); t != "" {
-		like := "%" + t + "%"
+		like := uzorakPretrage(t)
 		// kod ovjere nalazi akt i po drugoj ovjeri, koja je samo u knjizi
 		// verzija (drugeOvjereAkata)
-		where = append(where, "(station_name LIKE ? OR dionice LIKE ? OR napomena LIKE ? OR ovjerio LIKE ? OR izradio LIKE ? OR ovjera_kod LIKE ?"+
-			" OR id IN (SELECT entity_id FROM record_versions WHERE entity = '"+EntityAkti+"' AND json_extract(payload, '$.ovjera_kod') LIKE ?))")
+		where = append(where, "(mala_slova(station_name) LIKE ? OR mala_slova(dionice) LIKE ? OR mala_slova(napomena) LIKE ? OR mala_slova(ovjerio) LIKE ? OR mala_slova(izradio) LIKE ? OR mala_slova(ovjera_kod) LIKE ?"+
+			" OR id IN (SELECT entity_id FROM record_versions WHERE entity = '"+EntityAkti+"' AND mala_slova(json_extract(payload, '$.ovjera_kod')) LIKE ?))")
 		args = append(args, like, like, like, like, like, like, like)
 	}
 	q := `SELECT ` + aktColumns + ` FROM akti WHERE ` + strings.Join(where, " AND ") + ` ORDER BY vrijedi DESC, created_at DESC`

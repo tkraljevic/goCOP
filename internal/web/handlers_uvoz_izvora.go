@@ -151,8 +151,9 @@ func (h *UvozHandler) smijeSveLetve(perms *models.UserPermissions, f izvori.Form
 		return nil, err
 	}
 	for _, l := range letve {
-		if !h.smijeZa(perms, l) {
-			return nil, fmt.Errorf("letva %s nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja", l)
+		if err := h.provjeriPravoLetve(perms, l,
+			fmt.Sprintf("letva %s nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja", l)); err != nil {
+			return nil, err
 		}
 	}
 	return letve, nil
@@ -162,8 +163,7 @@ func (h *UvozHandler) smijeSveLetve(perms *models.UserPermissions, f izvori.Form
 // se ne upisuje: datoteke čekaju potvrdu pola sata.
 func (h *UvozHandler) PregledIzvora(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Podatke u arhivu unosi administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Podatke u arhivu unosi administrator") {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, najveciUvozIzvora+(1<<20))
@@ -235,8 +235,7 @@ func (h *UvozHandler) PregledIzvora(w http.ResponseWriter, r *http.Request) {
 // UpisiIzvor upisuje potvrđeni uvoz i gradi pogođene letve u pozadini.
 func (h *UvozHandler) UpisiIzvor(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Podatke u arhivu unosi administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Podatke u arhivu unosi administrator") {
 		return
 	}
 	korisnik := ""
@@ -350,8 +349,9 @@ func sazetakHIS(his *izvori.HisDatoteke, letve []string) string {
 // letvu uvozi onaj tko je smije dirati, a u novi sliv samo globalni
 // administrator (smijeSliv). Prazno znači da smije.
 func (h *UvozHandler) zabranaPovijesti(d *UvozPageData, letva, sliv string) string {
-	if !h.smijeZa(d.Permissions, letva) {
-		return "Nemaš pravo uvoziti podatke letve " + letva + " — uvozi ih administrator njezina područja."
+	if err := h.provjeriPravoLetve(d.Permissions, letva,
+		"Nemaš pravo uvoziti podatke letve "+letva+" — uvozi ih administrator njezina područja."); err != nil {
+		return err.Error()
 	}
 	if err := d.smijeSliv(sliv, []string{letva}); err != nil {
 		return velikimSlovom(err.Error()) + "."
@@ -364,8 +364,7 @@ func (h *UvozHandler) zabranaPovijesti(d *UvozPageData, letva, sliv string) stri
 // posao; „Samo provjeri” pokaže što bi se preuzelo bez upisa.
 func (h *UvozHandler) PreuzmiHidroView(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Podatke u arhivu unosi administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Podatke u arhivu unosi administrator") {
 		return
 	}
 	if err := r.ParseForm(); err != nil {

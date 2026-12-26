@@ -33,8 +33,8 @@ func TestRegistarPostajaKrozServis(t *testing.T) {
 	if ukupno, zaPregled, veze, err := o.svc.Counts(ctx); err != nil || ukupno != 4 || zaPregled != 1 || veze != 3 {
 		t.Errorf("brojevi registra: %d %d %d %v", ukupno, zaPregled, veze, err)
 	}
-	if n := o.svc.BrojOcitanja(ctx, st.ID); n != 0 {
-		t.Errorf("očitanja prije upisa: %d", n)
+	if n, err := o.svc.BrojOcitanja(ctx, st.ID); err != nil || n != 0 {
+		t.Errorf("očitanja prije upisa: %d (%v)", n, err)
 	}
 	cm := 120
 	rd := models.Reading{ID: uuid.New(), StationID: st.ID.String(), MeasuredAt: time.Date(2026, 3, 10, 6, 0, 0, 0, time.UTC), LevelCm: &cm,
@@ -42,8 +42,8 @@ func TestRegistarPostajaKrozServis(t *testing.T) {
 	if err := repository.NewReadingRepository(o.baza, ledger.New(o.baza, "test")).Create(ctx, &rd); err != nil {
 		t.Fatal(err)
 	}
-	if n := o.svc.BrojOcitanja(ctx, st.ID); n != 1 {
-		t.Errorf("očitanja nakon upisa: %d", n)
+	if n, err := o.svc.BrojOcitanja(ctx, st.ID); err != nil || n != 1 {
+		t.Errorf("očitanja nakon upisa: %d (%v)", n, err)
 	}
 }
 
