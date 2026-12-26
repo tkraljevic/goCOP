@@ -255,12 +255,13 @@ func (s *Server) vrsteSredstavaNaslovne(ctx context.Context) ([]models.VrstaSred
 // errDnevniciZatvoreni je greška izvora dok dnevnici nisu otvoreni
 var errDnevniciZatvoreni = errors.New("dnevnici još nisu otvoreni")
 
-// dnevniciUslugaNaslovne su otvoreni dnevnici radova A.02 i A.03 područja
+// dnevniciUslugaNaslovne su živi dnevnici radova A.02 i A.03 područja,
+// uključujući zaključene (za listove i naloge iz prethodne godine)
 func (s *Server) dnevniciUslugaNaslovne(ctx context.Context, area int) ([]models.Journal, error) {
 	if s.journalService == nil {
 		return nil, errDnevniciZatvoreni
 	}
-	return s.journalService.OtvoreniDnevniciOdrzavanja(ctx, area)
+	return s.journalService.DnevniciOdrzavanjaPodrucja(ctx, area)
 }
 
 // listoviDnevnikaNaslovne su dnevni listovi dnevnika radova
