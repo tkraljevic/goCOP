@@ -706,6 +706,7 @@ func (s *ReadingService) Update(ctx context.Context, perms *models.UserPermissio
 	rd.StationID, rd.StructureID = existing.StationID, existing.StructureID
 	rd.Origin, rd.SourceRef, rd.UserID, rd.CreatedAt = existing.Origin, existing.SourceRef, existing.UserID, existing.CreatedAt
 	rd.VrstaBiljeske = vrstaZaIzmjenu(rd.VrstaBiljeske, existing.VrstaBiljeske)
+	skiniOznakuKrivulje(rd, existing)
 	if err := s.validate(rd, s.kotaLetve(ctx, rd.StationID)); err != nil {
 		return err
 	}

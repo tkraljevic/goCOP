@@ -807,6 +807,16 @@ func primijeniPoljaPotvrde(staro models.Reading, f url.Values, i int) (models.Re
 	return novo, nil
 }
 
+// popisPreskocenih nabraja vremena preskočenih redaka, najviše pet: poruka ide
+// kroz adresu stranice, a dvaput poslana potvrda preskoči sve retke.
+func popisPreskocenih(preskoceno []string) string {
+	const najvise = 5
+	if len(preskoceno) <= najvise {
+		return strings.Join(preskoceno, ", ")
+	}
+	return fmt.Sprintf("%s i još %d", strings.Join(preskoceno[:najvise], ", "), len(preskoceno)-najvise)
+}
+
 func porukaPreskocenih(preskoceno []string) string {
 	n := len(preskoceno)
 	if n == 0 {
@@ -816,7 +826,7 @@ func porukaPreskocenih(preskoceno []string) string {
 		models.UzBrojHR(n, "Preskočen", "Preskočena", "Preskočeno"),
 		n,
 		models.UzBrojHR(n, "redak jer se u međuvremenu promijenio", "retka jer su se u međuvremenu promijenila", "redaka jer su se u međuvremenu promijenili"),
-		strings.Join(preskoceno, ", "),
+		popisPreskocenih(preskoceno),
 		models.UzBrojHR(n, "ga", "ih", "ih"))
 }
 

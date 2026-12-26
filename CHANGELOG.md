@@ -56,6 +56,9 @@ pročitati.
 - **Pohrana i opcije.** Prazan ili neispravan rok čuvanja fotografija se odbija;
   prije je bez upozorenja postao 180 dana. Kad se opće postavke ne daju
   pročitati, ništa se ne sprema.
+- **Ispravak očitanja iz datoteke.** Mijenja samo ono što je pregled pokazao.
+  Ako je netko očitanje izmijenio poslije pregleda, redak se preskoči i piše
+  koji je; prije bi njegova izmjena bila pregažena.
 - **Izmjena očitanja.** Protok, kiša i temperatura ostaju točno kakvi su
   upisani; prije ih je izmjena, i samo napomene, zaokružila na jednu decimalu,
   pa je mali protok mogao postati 0. Drugi vodostaj, zapornica, stanje crpne

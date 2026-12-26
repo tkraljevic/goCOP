@@ -82,14 +82,13 @@ func dopuniTekstove(polja url.Values, rd, staro *models.Reading) {
 
 // dopuniNacinProtoka čuva način mjerenja kad polje nije poslano i zadržava
 // uvezeni „iz krivulje” kad ga je očitanje već nosilo, a obrazac ga vratio
-// nepromijenjenog. Rukom promijenjen protok više nije iz krivulje: s tom bi ga
-// oznakom kasniji ispravak vodostaja obrisao ili preračunao.
+// nepromijenjenog. Uz promijenjen broj oznaku skida servis.
 func dopuniNacinProtoka(polja url.Values, rd, staro *models.Reading) {
 	if !polja.Has("flow_method") {
 		rd.FlowMethod = staro.FlowMethod
 		return
 	}
-	if staro.FlowMethod == models.FlowMethodKrivulja && istaDecimala(rd.FlowM3s, staro.FlowM3s) &&
+	if staro.FlowMethod == models.FlowMethodKrivulja &&
 		strings.EqualFold(strings.TrimSpace(polja.Get("flow_method")), models.FlowMethodKrivulja) {
 		rd.FlowMethod = models.FlowMethodKrivulja
 	}

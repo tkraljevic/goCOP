@@ -201,3 +201,18 @@ func TestPregledIspravakaSvaPoljaIMaleDecimale(t *testing.T) {
 		t.Error("neispravna temperatura prošla bez greške")
 	}
 }
+
+// Dvaput poslana potvrda preskoči sve retke; poruka ide kroz adresu stranice,
+// pa ne smije rasti s brojem redaka.
+func TestPorukaPreskocenihOstajeKratka(t *testing.T) {
+	var puno []string
+	for range 800 {
+		puno = append(puno, "2.5.2026. 07:00")
+	}
+	if p := porukaPreskocenih(puno); len(p) > 300 || !strings.Contains(p, "i još 795") || !strings.Contains(p, "800 redaka") {
+		t.Errorf("poruka (%d znakova): %.300s", len(p), p)
+	}
+	if p := porukaPreskocenih(puno[:5]); strings.Contains(p, "i još") || strings.Count(p, "07:00") != 5 {
+		t.Errorf("pet redaka: %s", p)
+	}
+}
