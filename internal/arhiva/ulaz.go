@@ -238,24 +238,11 @@ var redUpisa sync.RWMutex
 
 // upisi je Upisi bez reda; zove se dok pozivatelj drži redUpisa.
 func upisi(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (string, error) {
-	if err := ProvjeriKoren(koren); err != nil {
-		return "", err
-	}
-	if err := ProvjeriDjelove(letva, izvor, velicina, vrsta); err != nil {
-		return "", err
-	}
-	mapa, err := MapaLetve(koren, sliv, letva)
+	mapa, err := mapaZaUpis(koren, sliv, letva, izvor, velicina, vrsta, len(redci))
 	if err != nil {
 		return "", err
 	}
-	if len(redci) == 0 {
-		return "", fmt.Errorf("nema nijednog retka za upis")
-	}
 	sort.Slice(redci, func(a, b int) bool { return redci[a].Vrijeme.Before(redci[b].Vrijeme) })
-
-	if err := os.MkdirAll(mapa, 0o755); err != nil {
-		return "", err
-	}
 	put := filepath.Join(mapa, KanonskoIme(letva, izvor, velicina, vrsta,
 		redci[0].Vrijeme, redci[len(redci)-1].Vrijeme))
 
@@ -263,14 +250,8 @@ func upisi(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (st
 	// drže LOKALNI sat u stupcu nazvanom vrijeme_utc — naziv je zatečen i
 	// pogrešan, ali gradnja tako čita, pa bi pravi UTC ovdje značio da se svaka
 	// upisana vrijednost pri sljedećoj gradnji pomakne za sat ili dva.
-	zona := zonaIzvora(izvor)
 	privremeno := put + ".nova"
-	if err := zapisiCSV(privremeno, velicina, zona, redci); err != nil {
-		os.Remove(privremeno)
-		return "", err
-	}
-	if err := provjeriZapisano(privremeno, zona, redci); err != nil {
-		os.Remove(privremeno)
+	if err := zapisiProvjereno(privremeno, velicina, zonaIzvora(izvor), redci); err != nil {
 		return "", err
 	}
 	// Isti niz zna prije stajati pod drugim razdobljem u nazivu; ono što bi
@@ -291,6 +272,38 @@ func upisi(koren, sliv, letva, izvor, velicina, vrsta string, redci []Redak) (st
 	}
 	trajno.SpustiMapu(mapa) // i brisanje starih mora na disk
 	return put, ostali
+}
+
+// mapaZaUpis provjeri smije li se niz od n redaka upisati i vrati mapu letve u
+// koju ide; mapu koje nema napravi.
+func mapaZaUpis(koren, sliv, letva, izvor, velicina, vrsta string, n int) (string, error) {
+	if err := ProvjeriKoren(koren); err != nil {
+		return "", err
+	}
+	if err := ProvjeriDjelove(letva, izvor, velicina, vrsta); err != nil {
+		return "", err
+	}
+	mapa, err := MapaLetve(koren, sliv, letva)
+	if err != nil {
+		return "", err
+	}
+	if n == 0 {
+		return "", fmt.Errorf("nema nijednog retka za upis")
+	}
+	return mapa, os.MkdirAll(mapa, 0o755)
+}
+
+// zapisiProvjereno zapiše retke u datoteku i pročita je natrag. Datoteka koja
+// nije zapisana do kraja ili ne nosi isto što i retci ne ostaje na disku.
+func zapisiProvjereno(put, velicina string, zona *time.Location, redci []Redak) error {
+	err := zapisiCSV(put, velicina, zona, redci)
+	if err == nil {
+		err = provjeriZapisano(put, zona, redci)
+	}
+	if err != nil {
+		_ = os.Remove(put) // javlja se prva greška; ostatak pod imenom .nova gradnja ne čita
+	}
+	return err
 }
 
 // makniStari miče niz koji je ostao pod starim razdobljem u nazivu. Ako se
