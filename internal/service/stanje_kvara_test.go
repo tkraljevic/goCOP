@@ -246,3 +246,38 @@ func TestKrajCitanjaKvaraDokumenta(t *testing.T) {
 		}
 	}
 }
+
+// Je li uređaj letve sada označen kao pokvaren gleda se po oznaci koja
+// traje: ručno očitanje iz ranije, zatvorene oznake ne skriva novu. Ručno
+// poslije početka oznake koja traje vrijedi kao zadnje.
+func TestUredjajOznacenPoOznaciKojaTraje(t *testing.T) {
+	oznaka := func(od int, do ...int) models.KvarUredjaja {
+		z := models.KvarUredjaja{Letva: "ravnica", Od: uSat(od, 0)}
+		if len(do) > 0 {
+			kraj := uSat(do[0], 0)
+			z.Do = &kraj
+		}
+		return z
+	}
+	stara, nova := oznaka(2, 4), oznaka(9)
+	for _, s := range []struct {
+		ime     string
+		oznake  []models.KvarUredjaja
+		zadnje  models.Reading
+		oznacen bool
+	}{
+		{"ručno iz zatvorene oznake", []models.KvarUredjaja{stara, nova}, rucno(520, uSat(3, 0)), true},
+		{"isto, oznake drugim redom", []models.KvarUredjaja{nova, stara}, rucno(520, uSat(3, 0)), true},
+		{"ručno između oznaka", []models.KvarUredjaja{stara, nova}, rucno(520, uSat(6, 0)), true},
+		{"ručno u satu početka nove", []models.KvarUredjaja{stara, nova}, rucno(520, uSat(8, 40)), false},
+		{"ručno poslije početka nove", []models.KvarUredjaja{stara, nova}, rucno(520, uSat(10, 0)), false},
+		{"ručno u ranijoj od dviju koje traju", []models.KvarUredjaja{nova, oznaka(5)}, rucno(520, uSat(7, 0)), false},
+		{"uređaj iz zatvorene oznake, nove nema", []models.KvarUredjaja{stara}, uredjaja(520, uSat(3, 0)), true},
+		{"ručno iz zatvorene oznake, nove nema", []models.KvarUredjaja{stara}, rucno(520, uSat(3, 0)), false},
+		{"bez oznaka", nil, uredjaja(520, uSat(3, 0)), false},
+	} {
+		if got := KvarIz(s.oznake, false, UredjajLetve{}).UredjajOznacen(s.zadnje, uSat(12, 0)); got != s.oznacen {
+			t.Errorf("%s: %v, očekivano %v", s.ime, got, s.oznacen)
+		}
+	}
+}
