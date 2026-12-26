@@ -202,6 +202,31 @@ func (i SektorskoIzvjesce) TragUDokumentu(kome, format string) string {
 	return i.trag(i.PredanoAt, i.Izradio, kome, format)
 }
 
+// ZadnjiSpremio vraća ime osobe koja je zadnja mijenjala ili izradila
+// izvješće, kad se zna; prazno kad nije zabilježeno.
+func (t TragPredaje) ZadnjiSpremio(predano *time.Time, izradio string) string {
+	if n := len(t.Izmijenili); n > 0 {
+		return t.Izmijenili[n-1].Ime
+	}
+	if predano != nil {
+		return t.predaoIli(predano, izradio)
+	}
+	return izradio
+}
+
+// IstogSadrzaja javlja nosi li ovo sektorsko izvješće isti dan, tekst i odabir
+// kao drugo (bez obzira na zbrojene tablice koje se snimaju iznova).
+func (i SektorskoIzvjesce) IstogSadrzaja(drugo *SektorskoIzvjesce, dostupno map[string]bool) bool {
+	return drugo != nil && drugo.DanKey() == i.DanKey() &&
+		istiJSON(drugo.Sadrzaj.izbor().samoDostupno(dostupno), i.Sadrzaj.izbor().samoDostupno(dostupno))
+}
+
+// IstogSadrzaja javlja nosi li ovo dnevno izvješće isti dan, stadij i sadržaj
+// kao drugo.
+func (i DnevnoIzvjesce) IstogSadrzaja(drugo *DnevnoIzvjesce) bool {
+	return drugo != nil && drugo.DanKey() == i.DanKey() && drugo.Stadij == i.Stadij && istiJSON(drugo.Sadrzaj, i.Sadrzaj)
+}
+
 // TkoJePredao je tko je izvješće predao zadnji put; prazno kad se ne zna
 func (i SektorskoIzvjesce) TkoJePredao() string { return i.predaoIli(i.PredanoAt, i.Izradio) }
 

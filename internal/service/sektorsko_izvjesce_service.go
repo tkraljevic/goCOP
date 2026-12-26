@@ -457,32 +457,76 @@ func (s *IzvjescaService) SpremiSektorsko(ctx context.Context, u *models.User, p
 	if err != nil {
 		return err
 	}
-	if postojece != nil && postojece.ID != iz.ID {
-		return fmt.Errorf("izvješće sektora %s za %s već postoji", iz.Sektor, iz.Dan.Format("2.1.2006."))
-	}
-	var prije *models.SektorskoIzvjesce // spremljena inačica; nil za novo izvješće
-	if iz.ID != "" {
-		cur, err := s.sektorska.Get(ctx, iz.ID)
-		if err != nil {
-			return err
-		}
-		// zadani ID mora biti izvješće istog sektora
-		if !cur.IzSektora(iz.Sektor) {
-			return errors.New("izvješće nije pronađeno")
-		}
-		iz.CreatedAt, iz.IzradioID, iz.Izradio, iz.JournalID = cur.CreatedAt, cur.IzradioID, cur.Izradio, cur.JournalID
-		iz.TragPredaje, prije = cur.TragPredaje, cur
-	} else {
-		iz.IzradioID, iz.Izradio, iz.TragPredaje = u.ID.String(), u.FullName, models.TragPredaje{}
-		if iz.JournalID == "" {
-			iz.JournalID = s.otvoreniDnevnik(ctx, iz.Sektor)
-		}
-	}
 	dostupno, err := s.snimiSektorsko(ctx, iz, izvjesca, zapisi)
 	if err != nil {
 		return err
 	}
+	if isto, err := provjeriPostojeceSektorskoZaDan(iz, postojece, dostupno); err != nil || isto {
+		return err
+	}
+	prije, isto, err := s.ucitajSektorskoZaIzmjenu(ctx, u, iz, dostupno)
+	if err != nil || isto {
+		return err
+	}
 	return s.spremiSektorsko(ctx, iz, prije, u, dostupno)
+}
+
+func provjeriPostojeceSektorskoZaDan(iz, postojece *models.SektorskoIzvjesce, dostupno map[string]bool) (bool, error) {
+	if postojece == nil || postojece.ID == iz.ID {
+		return false, nil
+	}
+	if iz.ZatekaoVerziju != nil && iz.IstogSadrzaja(postojece, dostupno) {
+		*iz = *postojece
+		t := postojece.UpdatedAt
+		iz.ZatekaoVerziju = &t
+		return true, nil
+	}
+	return false, &repository.ErrIzvjescePromijenjeno{
+		ID:     postojece.ID,
+		Oznaka: fmt.Sprintf("izvješće sektora %s za %s", iz.Sektor, iz.Dan.Format("2.1.2006.")),
+		Tko:    postojece.ZadnjiSpremio(postojece.PredanoAt, postojece.Izradio),
+		Kada:   postojece.UpdatedAt,
+	}
+}
+
+func (s *IzvjescaService) ucitajSektorskoZaIzmjenu(ctx context.Context, u *models.User, iz *models.SektorskoIzvjesce, dostupno map[string]bool) (*models.SektorskoIzvjesce, bool, error) {
+	if iz.ID == "" {
+		iz.IzradioID, iz.Izradio, iz.TragPredaje = u.ID.String(), u.FullName, models.TragPredaje{}
+		if iz.JournalID == "" {
+			iz.JournalID = s.otvoreniDnevnik(ctx, iz.Sektor)
+		}
+		return nil, false, nil
+	}
+	cur, err := s.sektorska.Get(ctx, iz.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	if !cur.IzSektora(iz.Sektor) {
+		return nil, false, errors.New("izvješće nije pronađeno")
+	}
+	if isto, err := provjeriVerzijuSektorskog(iz, cur, dostupno); err != nil || isto {
+		return nil, isto, err
+	}
+	iz.CreatedAt, iz.IzradioID, iz.Izradio, iz.JournalID = cur.CreatedAt, cur.IzradioID, cur.Izradio, cur.JournalID
+	iz.TragPredaje = cur.TragPredaje
+	return cur, false, nil
+}
+
+func provjeriVerzijuSektorskog(iz, cur *models.SektorskoIzvjesce, dostupno map[string]bool) (bool, error) {
+	if iz.ZatekaoVerziju == nil || cur.UpdatedAt.Equal(*iz.ZatekaoVerziju) {
+		return false, nil
+	}
+	if iz.IstogSadrzaja(cur, dostupno) {
+		*iz = *cur
+		t := cur.UpdatedAt
+		iz.ZatekaoVerziju = &t
+		return true, nil
+	}
+	return false, &repository.ErrIzvjescePromijenjeno{
+		ID:   cur.ID,
+		Tko:  cur.ZadnjiSpremio(cur.PredanoAt, cur.Izradio),
+		Kada: cur.UpdatedAt,
+	}
 }
 
 // snimiSektorsko snima u izvješće izabrana izvješća dionica (zbroj i
@@ -528,7 +572,12 @@ func skupID(ids []string) map[string]bool {
 // vraća samo izmjena. dostupno je što od izvješća dionica i zapisa za taj
 // dan postoji (snimiSektorsko).
 func (s *IzvjescaService) spremiSektorsko(ctx context.Context, iz, prije *models.SektorskoIzvjesce, u *models.User, dostupno map[string]bool) error {
+	imaVerziju := iz.ZatekaoVerziju != nil
 	if !iz.PripremiSpremanje(prije, u, time.Now().In(models.Zagreb), dostupno) {
+		if imaVerziju {
+			t := iz.UpdatedAt
+			iz.ZatekaoVerziju = &t
+		}
 		return nil
 	}
 	return s.sektorska.Save(ctx, iz)

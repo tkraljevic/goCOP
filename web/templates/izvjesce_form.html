@@ -22,7 +22,25 @@
   a uz izvješće piše tko ga je mijenjao. Spremanje bez promjene ostavlja ga predanim.</div>
 {{else if .Izvjesce.BiloPredano}}<div class="alert alert-warning">{{icon "triangle-alert"}} Izvješće je nacrt: {{.Izvjesce.OpisPredaje "u podcentar" "2.1.2006. 15:04"}}.</div>{{end}}
 
+{{with .Zatecen}}
+<section class="detail-section list-kartica">
+  <h2>Spremljeno izvješće ({{with .ZadnjiSpremio .PredanoAt .Izradio}}spremio {{.}}, {{end}}{{(localTime .UpdatedAt).Format "2.1.2006. u 15:04"}})</h2>
+  <dl class="vodocuvar-dl">
+    <dt>Stadij obrane</dt><dd>{{.Stadij.Label}}</dd>
+    {{with .Sadrzaj.Vodotok}}<dt>Vodotok</dt><dd>{{.}}</dd>{{end}}
+    {{with .Sadrzaj.Vodostaji}}<dt>Vodostaji</dt><dd>{{range $i, $v := .}}{{if $i}}; {{end}}{{$v.Postaja}}{{with $v.Sat}} {{.}}{{end}} {{$v.Vrijednost}} {{$v.Jedinica}}{{end}}</dd>{{end}}
+    {{with .Sadrzaj.Pregled}}<dt>Pregled i ocjena stanja</dt><dd class="upisano-tekst">{{.}}</dd>{{end}}
+    {{with .Sadrzaj.Radnje}}<dt>Provedene mjere i radnje</dt><dd class="upisano-tekst">{{.}}</dd>{{end}}
+    {{with .Sadrzaj.Objekti}}<dt>Objekti za rasterećenje</dt><dd class="upisano-tekst">{{.}}</dd>{{end}}
+    {{with .Sadrzaj.Poplavljeno.Naselja}}<dt>Poplavljena naselja</dt><dd>{{.}}</dd>{{end}}
+    {{with .Sadrzaj.Evakuacija.Naselja}}<dt>Evakuirana naselja</dt><dd>{{.}}</dd>{{end}}
+  </dl>
+  <p class="form-help mb-0">Tvoj unos ostao je u obrascu ispod; dopuni ga po potrebi i spremi ponovno, ili <a href="/izvjesca/{{.ID}}/uredi">odbaci svoje izmjene i otvori spremljeno</a>.</p>
+</section>
+{{end}}
+
 <form class="izvjesce-obrazac izv-obrazac" method="POST" action="{{if .IsEdit}}/izvjesca/{{.Izvjesce.ID}}{{else}}/izvjesca{{end}}"{{if .VratiUpisano}} data-upisano="1"{{end}}>
+  <input type="hidden" name="zatekao" value="{{.Zatekao}}" data-nije-zapis>
   <section class="list-kartica">
     <h2>Za dan i dionicu</h2>
     <div class="izv-mreza izv-mreza-2">
