@@ -1733,24 +1733,13 @@ func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.R
 
 	oznaciIzvanRasponaUnosa(redci, station.KotaNM, time.Now())
 	data := PregledUvoza{Station: station, GaugeName: station.Name, Satni: satni, Redci: redci}
-	postojece, err := h.postojecaOcitanjaZaPregled(r.Context(), station)
+	data.Od, data.Do, data.Greske = rasponRedaka(redci)
+	postojece, err := h.postojecaOcitanjaZaPregled(r.Context(), station, data.Od, data.Do)
 	if err != nil {
-		redirectWith(w, r, back, "error", porukaPostojecaOcitanja)
+		redirectWith(w, r, back, "error", porukaPostojecih(err))
 		return
 	}
 	data.Novih, data.Istih, data.Razlicitih = usporedi(data.Redci, postojece)
-	for _, x := range data.Redci {
-		if x.Greska != "" {
-			data.Greske++
-			continue
-		}
-		if data.Od.IsZero() || x.Kad.Before(data.Od) {
-			data.Od = x.Kad
-		}
-		if x.Kad.After(data.Do) {
-			data.Do = x.Kad
-		}
-	}
 	h.pokaziPregledUnosa(w, r, &data)
 }
 
@@ -1758,10 +1747,44 @@ func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.R
 // usporediti zalijepljene retke s postojećima
 const porukaPostojecaOcitanja = "Postojeća očitanja trenutačno se ne daju pročitati. Pokušaj ponovno."
 
-// postojecaOcitanjaZaPregled čita spremljena očitanja letve po vremenu, za
-// usporedbu u pregledu skupnog unosa; grešku bilježi u dnevnik programa.
-func (h *ReadingsHandler) postojecaOcitanjaZaPregled(ctx context.Context, station *models.Station) (map[int64]models.SpojenaVrijednost, error) {
-	sve, err := h.readingService.List(ctx, repository.ReadingFilter{StationID: station.ID.String()})
+// porukaUnosBezArhive: dio upisanih dana drži arhiva, pa program ne zna što je
+// za njih već upisano; noviji dani se i dalje daju upisati.
+const porukaUnosBezArhive = "Očitanja za dio ovih dana čuva arhiva vodostaja, a ona sad nije otvorena, pa se ne vidi što je već upisano. Ostavi samo novije dane ili pokušaj ponovno kasnije."
+
+func porukaPostojecih(err error) string {
+	if errors.Is(err, repository.ErrArhivaZaboravljenih) {
+		return porukaUnosBezArhive
+	}
+	return porukaPostojecaOcitanja
+}
+
+// rasponRedaka je prvi i zadnji trenutak ispravnih redaka i broj neispravnih;
+// bez ijednog ispravnog oba su trenutka nula.
+func rasponRedaka(redci []ZalijepljenoOcitanje) (od, do time.Time, greske int) {
+	for _, x := range redci {
+		if x.Greska != "" {
+			greske++
+			continue
+		}
+		if od.IsZero() || x.Kad.Before(od) {
+			od = x.Kad
+		}
+		if x.Kad.After(do) {
+			do = x.Kad
+		}
+	}
+	return od, do, greske
+}
+
+// postojecaOcitanjaZaPregled čita spremljena očitanja letve od prvog do
+// zadnjeg upisanog trenutka, za usporedbu u pregledu skupnog unosa. Stariji
+// dani se ne čitaju, pa ni zatvorena arhiva ne smeta unosu novih očitanja.
+// Grešku bilježi u dnevnik programa.
+func (h *ReadingsHandler) postojecaOcitanjaZaPregled(ctx context.Context, station *models.Station, od, do time.Time) (map[int64]models.SpojenaVrijednost, error) {
+	if od.IsZero() {
+		return nil, nil
+	}
+	sve, err := h.readingService.List(ctx, repository.ReadingFilter{StationID: station.ID.String(), From: od, To: do})
 	if err != nil {
 		log.Printf("skupni unos, postojeća očitanja letve %s: %v", station.Code, err)
 		return nil, err
