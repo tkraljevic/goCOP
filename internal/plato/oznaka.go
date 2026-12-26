@@ -36,6 +36,12 @@ type Oznaka struct {
 // Otvorena javlja je li uređaj još u kvaru.
 func (o Oznaka) Otvorena() bool { return o.Do.IsZero() }
 
+// ista javlja govori li druga oznaka isto što i o.
+func (o Oznaka) ista(druga Oznaka) bool {
+	return o.ID == druga.ID && o.Od.Equal(druga.Od) && o.Do.Equal(druga.Do) && o.Stavljeno.Equal(druga.Stavljeno) &&
+		o.Razlog == druga.Razlog && o.Oznacio == druga.Oznacio
+}
+
 // Pokriva javlja je li očitanje izmjereno u t pod oznakom, istim pravilom
 // kao na Naslovnoj, na popisu i u dokumentima
 // (models.RazdobljeKvara.PokrivaOcitanje).

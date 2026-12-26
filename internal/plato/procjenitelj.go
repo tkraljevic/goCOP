@@ -85,9 +85,18 @@ type zaPonoviti struct{ svojstva, vlastita []string }
 
 func (z zaPonoviti) prazno() bool { return len(z.svojstva)+len(z.vlastita) == 0 }
 
+// zapamceno je stanje letve izračunato u kad, uz ručne oznake kvara kakve su
+// tada bile.
 type zapamceno struct {
-	kvar *Kvar
-	kad  time.Time
+	kvar   *Kvar
+	kad    time.Time
+	oznake []Oznaka
+}
+
+// vrijedi javlja smije li se zapamćeno stanje još uzeti: nije prošlo
+// StanjeVrijedi, a oznake kvara su i sada iste.
+func (z zapamceno) vrijedi(sada time.Time, oznake []Oznaka) bool {
+	return sada.Sub(z.kad) < StanjeVrijedi && slices.EqualFunc(z.oznake, oznake, Oznaka.ista)
 }
 
 // Novi daje procjenitelja nad bazom čvora i arhivom (smije biti nil).
@@ -705,7 +714,9 @@ func nejasanPocetak(t []Tocka, s Svojstva) bool {
 
 // Stanje je kvar mjerila koji traje na letvi (zadnje automatsko očitanje u
 // zadnja dva tjedna je u kvaru, ili je uređaj označen kao pokvaren), ili
-// nil. Izračunato se pamti StanjeVrijedi; Zaboravi ga briše. Dok svojstva
+// nil. Izračunato se pamti StanjeVrijedi, dok se oznake kvara letve ne
+// promijene: oznaka stavljena, zatvorena ili obrisana na drugom računalu
+// stigne razmjenom i Zaboravi za nju nitko ne zove. Dok svojstva
 // letve nisu naučena (učenje iz arhive traje oko sekunde po letvi), stranica
 // ne čeka: stanje je samo ručna oznaka, a učenje ide u pozadini.
 func (p *Procjenitelj) Stanje(ctx context.Context, sifra string) (*Kvar, error) {
@@ -713,11 +724,15 @@ func (p *Procjenitelj) Stanje(ctx context.Context, sifra string) (*Kvar, error) 
 		p.uciUPozadini(sifra)
 		return p.oznakaKojaTraje(ctx, sifra)
 	}
+	oznake, err := p.oznake(ctx, sifra)
+	if err != nil {
+		return nil, err
+	}
 	sada := p.sada()
 	p.mu.Lock()
 	z, ima := p.stanja[sifra]
 	p.mu.Unlock()
-	if ima && sada.Sub(z.kad) < StanjeVrijedi {
+	if ima && z.vrijedi(sada, oznake) {
 		return z.kvar, nil
 	}
 	tocke, err := p.Ocitanja(ctx, sifra, sada.Add(-ProzorStanja), sada)
@@ -730,7 +745,7 @@ func (p *Procjenitelj) Stanje(ctx context.Context, sifra string) (*Kvar, error) 
 	}
 	k := kvarKojiTraje(kvarovi)
 	p.mu.Lock()
-	p.stanja[sifra] = zapamceno{kvar: k, kad: sada}
+	p.stanja[sifra] = zapamceno{kvar: k, kad: sada, oznake: oznake}
 	p.mu.Unlock()
 	return k, nil
 }
