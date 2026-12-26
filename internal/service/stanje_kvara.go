@@ -166,43 +166,45 @@ func (k KvarLetve) UzUmjerenje(u models.Umjerenje) KvarLetve {
 func (k KvarLetve) Neprovjeren() bool { return k.greska }
 
 // PodOznakom javlja je li očitanje o vrijednost uređaja pod ručnom oznakom
-// kvara (slučaj A), po punom satu kao Za.
+// kvara (slučaj A), kao Za.
 func (k KvarLetve) PodOznakom(o models.Reading) bool {
-	return o.Source != models.ReadingSourceManual && k.podOznakom(satOcitanja(o.MeasuredAt))
+	return o.Source != models.ReadingSourceManual && k.podOznakom(o.MeasuredAt)
 }
 
-// satOcitanja je puni sat kojem očitanje pripada, kao u prognozi i na
-// popisu krajnosti (podOznakom): najbliži, a na pola sata kasniji. Ručne
-// oznake i prepoznati kvarovi vode se po punim satima.
+// satOcitanja je puni sat kojem očitanje pripada, kao u prognozi: najbliži,
+// a na pola sata kasniji. Prepoznati kvarovi vode se po punim satima.
 func satOcitanja(t time.Time) time.Time { return t.Add(30 * time.Minute).Truncate(time.Hour) }
 
-// podOznakom javlja je li puni sat sat pod ručnom oznakom kvara, od njezina
-// početka do kraja, uključivo.
-func (k KvarLetve) podOznakom(sat time.Time) bool {
-	_, ima := k.oznacenOd(sat)
+// podOznakom javlja je li trenutak t pod ručnom oznakom kvara, istim
+// pravilom kao u prognozi (models.RazdobljeKvara.PokrivaOcitanje).
+func (k KvarLetve) podOznakom(t time.Time) bool {
+	_, ima := k.oznacenOd(t)
 	return ima
 }
 
-// oznacenOd je početak ručne oznake kvara koja pokriva puni sat sat,
+// oznacenOd je početak ručne oznake kvara koja pokriva trenutak t,
 // najraniji kad ih je više; ima je netočno kad ga ne pokriva nijedna.
-func (k KvarLetve) oznacenOd(sat time.Time) (od time.Time, ima bool) {
+func (k KvarLetve) oznacenOd(t time.Time) (od time.Time, ima bool) {
 	for _, z := range k.oznake {
-		pokriva := !sat.Before(z.Od) && (z.Do == nil || !sat.After(*z.Do))
-		if pokriva && (!ima || z.Od.Before(od)) {
+		r := models.RazdobljeKvara{Od: z.Od}
+		if z.Do != nil {
+			r.Do = *z.Do
+		}
+		if r.PokrivaOcitanje(t) && (!ima || z.Od.Before(od)) {
 			od, ima = z.Od, true
 		}
 	}
 	return od, ima
 }
 
-// uredjajU je stanje mjernog uređaja u trenutku t: ručna oznaka (A) i kvar
-// koji je prepoznao program (B) po punom satu, čekanje ručnog očitanja (B)
-// po točnom vremenu.
+// uredjajU je stanje mjernog uređaja u trenutku t: ručna oznaka (A) do
+// minute u kojoj je zatvorena, kvar koji je prepoznao program (B) po punom
+// satu, čekanje ručnog očitanja (B) po točnom vremenu.
 func (k KvarLetve) uredjajU(t time.Time) StanjeOcitanja {
-	sat := satOcitanja(t)
-	if k.podOznakom(sat) {
+	if k.podOznakom(t) {
 		return StanjeOcitanja{Slucaj: KvarOznacen, Razlog: RazlogKvaraOperatera}
 	}
+	sat := satOcitanja(t)
 	for _, kv := range k.kvarovi {
 		if kv.pokriva(sat) {
 			return StanjeOcitanja{Slucaj: KvarNepotvrden, Razlog: kv.razlog}
@@ -242,12 +244,12 @@ func (k KvarLetve) Za(o models.Reading) StanjeOcitanja {
 }
 
 // UTrenutku je slučaj trenutka dokumenta t (07:00 izvješća, kraj dana
-// lista), i kad očitanja nema: A kad ručna oznaka pokriva njegov puni sat,
-// B kad vrijednosti uređaja tada čekaju ručno očitanje; inače bez kvara.
+// lista), i kad očitanja nema: A kad ga pokriva ručna oznaka, B kad
+// vrijednosti uređaja tada čekaju ručno očitanje; inače bez kvara.
 func (k KvarLetve) UTrenutku(t time.Time) StanjeOcitanja {
 	switch {
 	case !k.provjereno:
-	case k.podOznakom(satOcitanja(t)):
+	case k.podOznakom(t):
 		return StanjeOcitanja{Slucaj: KvarOznacen, Razlog: RazlogKvaraOperatera}
 	case !k.cekaOd.IsZero() && !t.Before(k.cekaOd):
 		return StanjeOcitanja{Slucaj: KvarNepotvrden, Razlog: RazlogCekanjaRucnog}
@@ -370,7 +372,7 @@ func (k KvarLetve) UredjajOznacen(zadnje models.Reading, sada time.Time) bool {
 	if k.Za(zadnje).Slucaj == KvarOznacen {
 		return true
 	}
-	od, traje := k.oznacenOd(satOcitanja(sada))
+	od, traje := k.oznacenOd(sada)
 	return traje && satOcitanja(zadnje.MeasuredAt).Before(od)
 }
 
