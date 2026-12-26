@@ -45,12 +45,13 @@ func (s *JournalService) AktivnaObrana(ctx context.Context, sektor string) (*mod
 // (models.Journal.NosiAktivnuObranu)
 func otvorenDnevnikObrane(j models.Journal) bool { return j.NosiAktivnuObranu() }
 
-// PocetakAktivneObrane vraća najranije otvoren dnevnik COP-a sektora, s
-// poznatim otvaranjem: od tada traje aktivna obrana i kad je u sektoru
-// otvoren još koji dnevnik (novi godišnji dok stari još nije zaključen, ili
-// po jedan na dva čvora). Njegovo je otvaranje donja granica „Vrijedi od”
-// u aktu (Odluke (8. 10. 2026.), pitanje 17). (nil, nil) kad takvog nema;
-// greška kad se dnevnici ne daju pročitati.
+// PocetakAktivneObrane vraća dnevnik od kojeg bez prekida traje aktivna
+// obrana sektora: kreće od najranije otvorenog dnevnika COP-a i unatrag
+// nadovezuje zaključene žive dnevnike čiji je zadnji dan isti dan ili dan
+// prije početka sljedećeg (prijelaz kalendarske godine). Njegovo je
+// otvaranje donja granica „Vrijedi od” u aktu (Odluke (8. 10. 2026.),
+// pitanje 17). (nil, nil) kad u sektoru nema otvorenog dnevnika; greška kad
+// se dnevnici ne daju pročitati.
 func (s *JournalService) PocetakAktivneObrane(ctx context.Context, sektor string) (*models.Journal, error) {
 	if s == nil || sektor == "" {
 		return nil, nil
@@ -59,7 +60,49 @@ func (s *JournalService) PocetakAktivneObrane(ctx context.Context, sektor string
 	if err != nil {
 		return nil, err
 	}
-	return najranijiOtvoren(dnevnici), nil
+	return pocetakNeprekinuteObrane(dnevnici), nil
+}
+
+// pocetakNeprekinuteObrane kreće od najranijeg otvorenog dnevnika i unatrag
+// spaja zaključene žive dnevnike koji se nastavljaju istog ili prethodnog
+// kalendarskog dana u našem vremenu; razmak od dva ili više dana prekida lanac.
+func pocetakNeprekinuteObrane(dnevnici []models.Journal) *models.Journal {
+	out := najranijiOtvoren(dnevnici)
+	if out == nil {
+		return nil
+	}
+	for {
+		prethodni := prethodniZakljuceniDnevnik(dnevnici, out)
+		if prethodni == nil {
+			return out
+		}
+		out = prethodni
+	}
+}
+
+// prethodniZakljuceniDnevnik traži najranije otvoren zaključeni živi dnevnik
+// koji se danom završetka nadovezuje na dnevnik poslije i ima raniji početak.
+func prethodniZakljuceniDnevnik(dnevnici []models.Journal, poslije *models.Journal) *models.Journal {
+	var out *models.Journal
+	for i := range dnevnici {
+		j := &dnevnici[i]
+		if nadovezujeSeNa(*j, *poslije) && (out == nil || j.StartedAt.Before(*out.StartedAt)) {
+			out = j
+		}
+	}
+	return out
+}
+
+func nadovezujeSeNa(j, poslije models.Journal) bool {
+	if j.Reconstruction || j.EndedAt == nil || j.StartedAt == nil {
+		return false
+	}
+	if !j.StartedAt.Before(*poslije.StartedAt) {
+		return false
+	}
+	danPoc := pocetakDana(poslije.StartedAt.In(models.Zagreb))
+	danKraj := pocetakDana(j.EndedAt.In(models.Zagreb))
+	return danKraj.Equal(danPoc) || danKraj.Equal(danPoc.AddDate(0, 0, -1))
 }
 
 // najranijiOtvoren je otvoren dnevnik obrane (otvorenDnevnikObrane) s
