@@ -1179,11 +1179,11 @@ func mogucaVrijednost(velicina string, v float64) bool {
 // najviseOdNule su veličine koje ne mogu biti negativne, s granicom ispod
 // koje vrijednost još postoji.
 var najviseOdNule = map[string]float64{
-	"protok":         100000, // m³/s
-	"oborina":        1000,   // mm u satu ili danu; najveća satna u nas je ispod 100
-	"snijeg":         1000,   // mm vode u satu ili danu
-	"visina-snijega": 2000,   // cm
-	"snijeg-na-tlu":  20000,  // mm vode; na ledenjacima zna biti i nekoliko metara
+	"protok":         models.ProtokNajviseM3s,
+	"oborina":        1000,  // mm u satu ili danu; najveća satna u nas je ispod 100
+	"snijeg":         1000,  // mm vode u satu ili danu
+	"visina-snijega": 2000,  // cm
+	"snijeg-na-tlu":  20000, // mm vode; na ledenjacima zna biti i nekoliko metara
 }
 
 // citaj vraća retke datoteke kakvi jesu, bez nemogućih vrijednosti; ispade

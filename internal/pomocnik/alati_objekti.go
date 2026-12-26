@@ -217,7 +217,9 @@ type OcitanjaObjJa struct {
 	Readings []OcitanjeObj `json:"latest"`
 }
 
-// OcitanjeObj je jedno očitanje objekta; vodostaji su s letava objekta
+// OcitanjeObj je jedno očitanje objekta; vodostaji su s letava objekta.
+// PumpHours su sati rada agregata redom, najmanje tri mjesta, a dalje do
+// zadnjeg upisanog.
 type OcitanjeObj struct {
 	At        time.Time `json:"at"`
 	LevelCm   *int      `json:"level_cm,omitempty"`

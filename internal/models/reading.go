@@ -81,6 +81,11 @@ type Reading struct {
 	AgHours1 *int `json:"ag_hours_1,omitempty"` // sati rada agregata
 	AgHours2 *int `json:"ag_hours_2,omitempty"`
 	AgHours3 *int `json:"ag_hours_3,omitempty"`
+	// AgHoursDalje su sati rada četvrtog agregata i dalje, redom; nil je
+	// agregat bez upisa, a praznih na kraju nema (PostaviSateAgregata). Novo
+	// polje (prosinac 2026.): stariji program ga ne zna, a pri izmjeni ga
+	// čuva (ledger.spojiNepoznata).
+	AgHoursDalje []*int `json:"ag_hours_dalje,omitempty"`
 
 	Note string `json:"note,omitempty"`
 	// VrstaBiljeske je tvrdnja uz očitanje s posljedicom na brojke — očitan
@@ -361,7 +366,7 @@ func GateLabel(gate string) string {
 
 // HasAgHours javlja jesu li zapisani sati rada agregata
 func (r Reading) HasAgHours() bool {
-	return r.AgHours1 != nil || r.AgHours2 != nil || r.AgHours3 != nil
+	return BezPraznihAgregata(r.SatiAgregata()) != nil
 }
 
 // GaugeSummary je sažetak jedne letve za pregled vodostaja: zadnje očitanje,
