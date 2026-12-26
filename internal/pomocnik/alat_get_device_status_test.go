@@ -181,13 +181,13 @@ func TestRupeIPopisiUredjaja(t *testing.T) {
 	preuzeta := []models.Reading{rd(-20, 100, 100), rd(-15, 100, 100), rd(-10, 100, 100)}
 	od := sat(-15).In(models.Zagreb)
 	kvar := KvarJa{Checked: true, Active: true, Since: &od}
-	r := rupePreuzimanja(preuzeta, nil, kvar, sadOcitanja)
+	r := rupePreuzimanja(preuzeta, models.Umjerenje{}, nil, kvar, sadOcitanja)
 	if r.Total != 3 || !r.Gaps[0].Ongoing || r.Gaps[0].ToAt != nil || r.Gaps[0].Hours != 10 ||
 		r.Gaps[1].EndedWith != "" || r.Gaps[2].EndedWith != krajKvar {
 		t.Errorf("rupe %+v", r)
 	}
 	odb := []models.OdbacenaVrijednost{{Kad: sat(-10).Add(30 * time.Minute), Polje: models.PoljeKvar}}
-	if r := rupePreuzimanja(preuzeta, odb, KvarJa{}, sat(-10)); r.Total != 2 || r.Gaps[0].EndedWith != krajKvar {
+	if r := rupePreuzimanja(preuzeta, models.Umjerenje{}, odb, KvarJa{}, sat(-10)); r.Total != 2 || r.Gaps[0].EndedWith != krajKvar {
 		t.Errorf("kvar nakon rupe %+v", r)
 	}
 
@@ -199,10 +199,10 @@ func TestRupeIPopisiUredjaja(t *testing.T) {
 		rucna = append(rucna, models.Reading{MeasuredAt: sat(-3 * (25 - i)), LevelCm: new(100)})
 		odbacene = append(odbacene, models.OdbacenaVrijednost{Kad: sat(-i), Polje: models.PoljeVrijeme, Opis: "unaprijed"})
 	}
-	if r := rupePreuzimanja(mnogo, nil, KvarJa{}, sadOcitanja); r.Total != 25 || len(r.Gaps) != stavkiUredjaja || !r.Truncated {
+	if r := rupePreuzimanja(mnogo, models.Umjerenje{}, nil, KvarJa{}, sadOcitanja); r.Total != 25 || len(r.Gaps) != stavkiUredjaja || !r.Truncated {
 		t.Errorf("mnogo rupa %d %d %v", r.Total, len(r.Gaps), r.Truncated)
 	}
-	if p := paroviRucnoUredjaj(rucna, mnogo); p.Total != 25 || len(p.Pairs) != stavkiUredjaja || !p.Truncated {
+	if p := paroviRucnoUredjaj(rucna, mnogo, models.Umjerenje{}); p.Total != 25 || len(p.Pairs) != stavkiUredjaja || !p.Truncated {
 		t.Errorf("mnogo parova %d %d %v", p.Total, len(p.Pairs), p.Truncated)
 	}
 	if o := odbaceneJa(odbacene); o.Total != 25 || len(o.Latest) != stavkiUredjaja || !o.Truncated || o.ByReason[razlogVrijeme] != 25 {
@@ -215,19 +215,15 @@ func TestRupeIPopisiUredjaja(t *testing.T) {
 // početka.
 func TestIspravakOd(t *testing.T) {
 	s := models.StanjeIspravka{PomakCm: -7, ImaRucno: true, RucnoCm: 100, SirovoCm: 300, RucnoKad: sadOcitanja}
-	if c := ispravakOd(s, nil); c == nil || c.SinceAt != nil || !c.TooBig {
+	if c := ispravakOd(s, nil, models.Umjerenje{}); c == nil || c.SinceAt != nil || !c.TooBig {
 		t.Errorf("bez preuzetih %+v", c)
 	}
 	drugi := []models.Reading{{MeasuredAt: sadOcitanja, LevelCm: new(100), SirovoCm: new(103)}}
-	if c := ispravakOd(models.StanjeIspravka{PomakCm: -7}, drugi); c == nil || c.SinceAt != nil {
+	if c := ispravakOd(models.StanjeIspravka{PomakCm: -7}, drugi, models.Umjerenje{}); c == nil || c.SinceAt != nil {
 		t.Errorf("drugi ispravak %+v", c)
 	}
-	if c := ispravakOd(models.StanjeIspravka{}, drugi); c != nil {
+	if c := ispravakOd(models.StanjeIspravka{}, drugi, models.Umjerenje{}); c != nil {
 		t.Errorf("bez ispravka %+v", c)
-	}
-	// očitanje bez ispravka: vrijednost uređaja je sam vodostaj
-	if v := vrijednostUredjaja(models.Reading{LevelCm: new(150)}); v != 150 {
-		t.Errorf("uređaj bez ispravka %d", v)
 	}
 }
 
@@ -259,5 +255,30 @@ func TestGetDeviceStatusBezNepouzdanogRucnog(t *testing.T) {
 		{MeasuredAt: sat(-2), LevelCm: new(185), VrstaBiljeske: models.BiljeskaProcjena}}, nil, nil, models.CekanjeRucnog{}, sadOcitanja)
 	if out.LastManual == nil || out.LastManual.LevelCm != 181 {
 		t.Errorf("zadnje ručno %+v", out.LastManual)
+	}
+}
+
+// Uz umjerenje letve stanje uređaja uspoređuje ručno očitanje s vrijednošću
+// preračunatom na letvu, a preračunavanje nije ispravak (izmišljeni brojevi).
+func TestStanjeUredjajaUzUmjerenje(t *testing.T) {
+	u := models.Station{UmjerenjeOdsjecak: new(40.0), UmjerenjeNagib: new(0.5)}.Umjerenje()
+	sat := func(h int) time.Time { return sadOcitanja.Add(time.Duration(h) * time.Hour) }
+	rd := func(h, letva, uredjaj int) models.Reading {
+		return models.Reading{MeasuredAt: sat(h), LevelCm: &letva, SirovoCm: &uredjaj, Source: models.ReadingSourceImport}
+	}
+	preuzeta := []models.Reading{rd(-40, 200, 140), rd(-20, 260, 170), rd(-1, 300, 190)}
+	rucna := []models.Reading{{MeasuredAt: sat(-20), LevelCm: new(263), Source: models.ReadingSourceManual}}
+	if p := paroviRucnoUredjaj(rucna, preuzeta, u); p.Total != 1 || p.Pairs[0].DeviceCm != 260 || p.Pairs[0].ManualMinusDeviceCm != 3 {
+		t.Errorf("ručno − uređaj %+v", p)
+	}
+	if r := rupePreuzimanja(preuzeta, u, nil, KvarJa{}, sadOcitanja); r.Total != 2 || r.Gaps[0].EndedWith != "" || r.Gaps[1].EndedWith != "" {
+		t.Errorf("rupe bez novog ispravka %+v", r)
+	}
+	if cm, ima := uredjajBlizu(preuzeta, u, sat(-1)); !ima || cm != 300 {
+		t.Errorf("uređaj uz dojavu %d, %v", cm, ima)
+	}
+	ispravljena := []models.Reading{rd(-3, 252, 170), rd(-2, 262, 175), rd(-1, 292, 190)}
+	if c := ispravakOd(models.StanjeIspravka{PomakCm: -8}, ispravljena, u); c == nil || c.SinceAt == nil || !c.SinceAt.Equal(sat(-3)) {
+		t.Errorf("ispravak uz umjerenje %+v", c)
 	}
 }

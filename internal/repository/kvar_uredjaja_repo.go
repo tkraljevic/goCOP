@@ -231,6 +231,20 @@ func (r *KvarUredjajaRepository) ZaLetvu(ctx context.Context, letva string) ([]m
 	return oznakeIz(ctx, r.db, ` WHERE letva = ? ORDER BY od DESC`, letva)
 }
 
+// PoLetvama su sve oznake kvara po šifri letve, najnovija prva. Oznaka se
+// rukom upisuje rijetko, pa ih je malo i čitaju se jednim upitom.
+func (r *KvarUredjajaRepository) PoLetvama(ctx context.Context) (map[string][]models.KvarUredjaja, error) {
+	sve, err := oznakeIz(ctx, r.db, ` ORDER BY od DESC`)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]models.KvarUredjaja{}
+	for _, k := range sve {
+		out[k.Letva] = append(out[k.Letva], k)
+	}
+	return out, nil
+}
+
 // upitnik je baza ili transakcija.
 type upitnik interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)

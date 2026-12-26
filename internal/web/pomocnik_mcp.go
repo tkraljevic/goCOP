@@ -98,6 +98,8 @@ func (s *Server) posluziMCP(w http.ResponseWriter, r *http.Request) {
 	p.MCP.ServeHTTP(w, r.WithContext(kontekstMCP(r.Context(), k)))
 }
 
+const porukaOdbijenogKljuca = "Ključ ne vrijedi, istekao je ili je opozvan. Novi ključ izradi na stranici Profil pod Ključevi za pomoćnika."
+
 // odbijKljuc odgovara na ključ koji ne vrijedi: 401, a 429 kad je s iste
 // adrese u minuti već previše takvih. Ključ se provjerava prije adrese, pa
 // ispravan ključ nikad ne dobije 429 zbog adrese: svi klijenti na istom
@@ -113,7 +115,7 @@ func (s *Server) odbijKljuc(w http.ResponseWriter, adresa string) {
 		return
 	}
 	w.Header().Set("WWW-Authenticate", `Bearer realm="goCOP"`)
-	http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+	http.Error(w, porukaOdbijenogKljuca, http.StatusUnauthorized)
 }
 
 // previseUpita je odgovor 429 s Retry-After

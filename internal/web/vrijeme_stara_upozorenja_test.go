@@ -88,7 +88,7 @@ func TestNepoznataUpozorenjaUzPoznata(t *testing.T) {
 	}
 
 	k := karticaVremena(PlocaVremena{BezUpozorenja: true, Postaja: &dhmz.Postaja{Opis: "vedro"}})
-	if len(k.Redovi) != 2 || k.Redovi[0].Glavno != "Upozorenja DHMZ-a ne daju se pročitati" || k.Redovi[0].Sporedno != "" {
+	if len(k.Redovi) != 2 || k.Redovi[0].Glavno != "Upozorenja DHMZ-a trenutačno nisu dostupna." || k.Redovi[0].Sporedno != "" {
 		t.Errorf("Naslovna bez ijednog čitanja: %+v", k.Redovi)
 	}
 	if k := karticaVremena(PlocaVremena{BezUpozorenja: true}); k.Prazno == nil || len(k.Redovi) != 0 {

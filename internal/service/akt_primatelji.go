@@ -488,6 +488,9 @@ type PotvrdaOvjere struct {
 	// od 3 dana unaprijed kad nacrt potvrdu još ne nosi
 	// (PitanjeVrijediZaOvjeru; Odluke (8. 10. 2026.), pitanje 17)
 	Vrijedi bool
+	// Kvar: osoba potvrđuje ovjeru s vodostajem mjernog uređaja koji je
+	// označen kao pokvaren (AktService.PitanjeKvaraZaOvjeru)
+	Kvar bool
 }
 
 // primateljiZaOvjeru slaže popis primatelja iznova za ovjeru u programu: akt

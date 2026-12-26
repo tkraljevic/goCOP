@@ -236,3 +236,23 @@ func TestGetStationPreracunato(t *testing.T) {
 		t.Errorf("bez preračuna: %s", surovo)
 	}
 }
+
+// Naziv susjedne letve koja se ne da pročitati piše se šifrom, a odgovor
+// alata ostaje.
+func TestImeLetveKadSeNeDaProcitati(t *testing.T) {
+	o := novaOkolinaOcitanja(t)
+	iz := IzvoriOcitanja{Letve: o.letve}
+	ctx := context.Background()
+	if ime := iz.imeLetve(ctx, "p-ravnica"); ime != "Ravnica" {
+		t.Errorf("poznata letva: %q", ime)
+	}
+	if _, err := o.baza.Exec(`ALTER TABLE section_stations RENAME TO section_stations_negdje`); err != nil {
+		t.Fatal(err)
+	}
+	if ime := iz.imeLetve(ctx, "p-ravnica"); ime != "P-ravnica" {
+		t.Errorf("letva koja se ne da pročitati: %q", ime)
+	}
+	if ime := iz.imeLetve(ctx, ""); ime != "" {
+		t.Errorf("bez šifre: %q", ime)
+	}
+}

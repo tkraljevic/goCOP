@@ -82,3 +82,39 @@ func TestUstavaUSklopuCrpneStanice(t *testing.T) {
 		t.Errorf("samostalna ustava ostala u sklopu: %+v, %v", u, err)
 	}
 }
+
+func TestUstavaZadrzavaCrpnuKojeNemaURegistru(t *testing.T) {
+	o := novaOkolinaOvlasti(t)
+	ctx := context.Background()
+	objekti := service.NewStructureService(repository.NewStructureRepository(o.db, o.rec))
+	cs := &models.Structure{Name: "CS Privremena", Kind: models.StructureKindPumpingStation, AreaID: 16}
+	if err := objekti.Create(ctx, o.admin, cs); err != nil {
+		t.Fatal(err)
+	}
+	ustava := &models.Structure{Name: "Ustava Stara", Kind: models.StructureKindSluice, AreaID: 16, USklopuID: cs.ID.String()}
+	if err := objekti.Create(ctx, o.admin, ustava); err != nil {
+		t.Fatal(err)
+	}
+	if err := objekti.Delete(ctx, o.admin, cs.ID); err != nil {
+		t.Fatal(err)
+	}
+	// promjena samo naziva mora zadržati zatečenu vezu na crpnu stanicu
+	ustava.Name = "Ustava Preimenovana"
+	if err := objekti.Update(ctx, o.admin, ustava); err != nil {
+		t.Fatalf("spremanje zatečene veze nije uspjelo: %v", err)
+	}
+	got, err := objekti.Get(ctx, ustava.ID)
+	if err != nil || got.USklopuID != cs.ID.String() {
+		t.Fatalf("zatečena veza nije sačuvana: %+v, %v", got, err)
+	}
+	// nova nepostojeća veza i dalje se odbija
+	ustava.USklopuID = "00000000-0000-0000-0000-000000000099"
+	if err := objekti.Update(ctx, o.admin, ustava); err == nil {
+		t.Error("nova nepostojeća crpna stanica nije odbijena")
+	}
+	// namjerno brisanje veze radi
+	ustava.USklopuID = ""
+	if err := objekti.Update(ctx, o.admin, ustava); err != nil {
+		t.Fatalf("brisanje veze nije uspjelo: %v", err)
+	}
+}

@@ -21,7 +21,7 @@
           <a href="/territories/naselja.csv" title="Izvoz u CSV (Excel)">{{icon "download"}} Naselja</a>
           {{if .Permissions.IsGlobalAdmin}}
           <p class="org-csv-naslov">Uvoz</p>
-          <form method="POST" action="/territories/uvoz" enctype="multipart/form-data">
+          <form method="POST" action="/territories/uvoz" enctype="multipart/form-data" data-max-datoteka="{{granicaDatoteke "/territories/uvoz"}}">
             <select name="kind" class="form-control" aria-label="Što se uvozi">
               <option value="zupanije">Županije</option>
               <option value="opcine">Gradovi i općine</option>

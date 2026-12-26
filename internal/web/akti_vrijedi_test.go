@@ -51,8 +51,8 @@ func TestPotvrdaVrijediOdKrozObrazac(t *testing.T) {
 	readingRepo := repository.NewReadingRepository(baza, rec)
 	akti := service.NewAktService(repository.NewAktiRepository(baza, rec), stationRepo, sectionRepo, repository.NewTerritoryRepository(baza, rec), readingRepo, users, nil, "cop")
 	otvoren := time.Now().AddDate(0, 0, -10)
-	akti.SetObrana(func(context.Context, string) *models.Journal {
-		return &models.Journal{ID: "dnevnik-cop", CentarSektor: "B", StartedAt: &otvoren}
+	akti.SetObrana(func(context.Context, string) (*models.Journal, error) {
+		return &models.Journal{ID: "dnevnik-cop", CentarSektor: "B", StartedAt: &otvoren}, nil
 	}, nil)
 	stations := service.NewStationService(stationRepo, service.NewSectionService(sectionRepo, service.NewSSEBroker()), service.NewSSEBroker())
 	ctx := context.Background()

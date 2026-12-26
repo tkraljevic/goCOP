@@ -198,7 +198,7 @@ func vratiObrisanoDijete(ctx context.Context, tx *sql.Tx, id, entitet string, dn
 // povijestTx su verzije zapisa iz knjige koje po oznaci idu na površinu, od
 // najnovije, čitane u transakciji primjene
 func povijestTx(ctx context.Context, tx *sql.Tx, entitet, id string) ([]ledger.Version, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT version_id, node_id, archived, payload, channel, schema_version FROM record_versions
+	rows, err := tx.QueryContext(ctx, `SELECT version_id, COALESCE(supersedes, ''), node_id, archived, payload, channel, schema_version FROM record_versions
 		WHERE entity = ? AND entity_id = ? ORDER BY version_id DESC`, entitet, id)
 	if err != nil {
 		return nil, err
@@ -208,7 +208,7 @@ func povijestTx(ctx context.Context, tx *sql.Tx, entitet, id string) ([]ledger.V
 	for err == nil && rows.Next() {
 		v := ledger.Version{Entity: entitet, EntityID: id}
 		var sadrzaj string
-		err = rows.Scan(&v.VersionID, &v.NodeID, &v.Archived, &sadrzaj, &v.Channel, &v.SchemaVersion)
+		err = rows.Scan(&v.VersionID, &v.Supersedes, &v.NodeID, &v.Archived, &sadrzaj, &v.Channel, &v.SchemaVersion)
 		v.Payload = json.RawMessage(sadrzaj)
 		out = append(out, v)
 	}

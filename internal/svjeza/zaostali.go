@@ -1,8 +1,11 @@
 package svjeza
 
 import (
+	"database/sql"
 	"fmt"
+	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,11 +39,106 @@ func (u *Ulagac) odZaostalih(sliv, letva string, od time.Time) (time.Time, error
 	}
 	pocetak := od
 	for n, k := range krajevi {
-		if _, ima := poNizovima(ocitanja, k.Add(time.Second))[n]; ima {
+		if _, ima := poNizovima(zaUlaganje(odTrenutka(ocitanja, k.Add(time.Second))))[n]; ima {
 			pocetak = minVrijeme(pocetak, k.In(models.Zagreb).AddDate(0, 0, -preklop))
 		}
 	}
 	return pocetak, nil
+}
+
+// opsegUlozene je opseg letve koja je već ulagana: sve od zapis.pocetak, a
+// prije toga očitanja upisana ili promijenjena poslije zadnjeg ulaganja.
+// Bez njih bi obrisana vrijednost koju je izvor poslije dao ispravnu izašla
+// iz popisa kvarova, a u stablu bi ostala stara, kriva. Promjena se traži i
+// preklop dana prije zadnjeg ulaganja, jer očitanje s drugog računala zna
+// stići kasnije nego što je promijenjeno. Kad stigne još kasnije, sat doda
+// popis kvarova (dodajIzdvojene). Dani između tih sati i početka ne ulažu se
+// ponovno: u njih su u međuvremenu mogle ući službene vrijednosti.
+func (u *Ulagac) opsegUlozene(letva string, z zapis) (opseg, error) {
+	o := opseg{od: z.pocetak(), stari: map[satIzvora]bool{}}
+	args := append([]any{letva, models.ReadingSourceImport}, podrijetla()...)
+	args = append(args, o.od.UTC(), time.Unix(z.ulozeno, 0).UTC().AddDate(0, 0, -preklop))
+	err := zaRetke(u.Baza, `SELECT r.measured_at, r.origin FROM readings r JOIN stations s ON s.id = r.station_id
+		WHERE s.code = ? AND r.source = ? AND r.origin IN (`+mjesta(len(IzvoriUzivo))+`)
+			AND r.measured_at < ? AND r.updated_at >= ?`, args, func(r *sql.Rows) error {
+		var kad time.Time
+		var podrijetlo string
+		err := r.Scan(&kad, &podrijetlo)
+		o.stari[satIzvora{IzvoriUzivo[podrijetlo], kad.Unix()}] = true
+		return err
+	})
+	if err != nil {
+		return o, err
+	}
+	return o, u.dodajIzdvojene(letva, o)
+}
+
+// dodajIzdvojene doda u opseg starije sate koje popis kvarova programa
+// izdvaja, a baza za njih sad ima drugu vrijednost nego stablo. Redak popisa
+// piše se prema bazi, pa bi nestao, a u arhivu bi se iz stabla vratila
+// stara, kriva vrijednost.
+func (u *Ulagac) dodajIzdvojene(letva string, o opseg) error {
+	izdvojeni := u.izdvojeniPrije(letva, o.od)[letva]
+	najstariji := o.od
+	for _, m := range izdvojeni {
+		prvi, _ := m.razdoblje()
+		najstariji = minVrijeme(najstariji, prvi)
+	}
+	if najstariji.Equal(o.od) {
+		return nil
+	}
+	uBazi, err := u.vrijednostiBaze(letva, najstariji, o.od)
+	if err != nil {
+		return err
+	}
+	for n, m := range izdvojeni {
+		if err := u.dodajRazlicite(n, m, uBazi[n], o); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// dodajRazlicite doda u opseg sate jednog niza u kojima popis izdvaja
+// vrijednost iz stabla, a baza ima drugu.
+func (u *Ulagac) dodajRazlicite(n niz, m *maknutiNiz, uBazi map[int64][]float64, o opseg) error {
+	pocetak, kraj := m.razdoblje()
+	_, err := arhiva.DijeloviNiza(u.Koren, arhiva.KvarPrograma{Letva: n.letva, Izvor: n.izvor, Velicina: n.velicina, Od: pocetak, Do: &kraj},
+		func(t int64, v float64) bool {
+			if drukcija(uBazi[t], v) && m.vrijednostUPopisu(t, v) {
+				o.stari[satIzvora{n.izvor, t}] = true
+			}
+			return false
+		})
+	return err
+}
+
+// drukcija javlja da baza za trenutak ima vrijednost, ali nijednu jednaku v.
+func drukcija(uBazi []float64, v float64) bool {
+	return len(uBazi) > 0 && !slices.ContainsFunc(uBazi, func(x float64) bool { return math.Abs(x-v) < istiZapis })
+}
+
+// izdvojeniPrije su nizovi letve koje popis kvarova programa izdvaja prije
+// trenutka od, s retcima popisa. Kad se popis ne da pročitati, nema ih:
+// tada se popis ni ne piše iznova, a grešku javlja popisiKvarove.
+func (u *Ulagac) izdvojeniPrije(letva string, od time.Time) maknuta {
+	popis, err := arhiva.CitajKvarovePrograma(u.Koren)
+	if err != nil {
+		popis = nil
+	}
+	m := maknuta{}
+	for _, k := range popis {
+		if k.Letva == letva && k.Od.Before(od) && zivRedak(k) {
+			n := m.niz(niz{letva, k.Izvor, k.Velicina})
+			n.popis = append(n.popis, k)
+		}
+	}
+	return m
+}
+
+// zivRedak javlja je li redak popisa program sam napisao za živi niz.
+func zivRedak(k arhiva.KvarPrograma) bool {
+	return k.Do != nil && ziv(k.Izvor) && razlogPrograma(k.Razlog)
 }
 
 func minVrijeme(a, b time.Time) time.Time {

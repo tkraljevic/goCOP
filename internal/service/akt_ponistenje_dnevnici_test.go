@@ -19,7 +19,7 @@ import (
 // pišu da je stupanj proglašen
 func TestPonistenjeAktaIdeUDnevnike(t *testing.T) {
 	dnevnik := &models.Journal{ID: "dnevnik-cop", CentarSektor: "P"}
-	svc, a, pero, uprava, objave := probnaOvjera(t, func(context.Context, string) *models.Journal { return dnevnik })
+	svc, a, pero, uprava, objave := probnaOvjera(t, func(context.Context, string) (*models.Journal, error) { return dnevnik, nil })
 	ctx := context.Background()
 	if _, _, err := svc.zakljuciOvjeru(ctx, uprava, pero, a, time.Now()); err != nil {
 		t.Fatal(err)

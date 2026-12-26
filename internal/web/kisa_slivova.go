@@ -18,7 +18,7 @@ import (
 
 // Kiša po slivovima: pločica na naslovnoj. Kad je na nekom međuslivu palo
 // ili se očekuje neuobičajeno mnogo kiše, kaže koliko, koliko je to rijetko
-// i na kojim će letvama porasti voda, s porastom iz zadnje dnevne prognoze.
+// i na kojim će letvama porasti voda, s porastom iz zadnje prognoze.
 // Kad nije, jedan redak i, na klik, kiša po svim međuslivovima.
 
 // KisaSlivovaFunc daje stanje kiše po međuslivovima i zadnju dnevnu prognozu.
@@ -83,10 +83,12 @@ func (s SlivUKisi) BezPrognoze() string {
 }
 
 type kisaSlivovaPodaci struct {
-	Slivovi    []SlivUKisi
-	Upozorenja []SlivUKisi
-	Greska     string
-	Izdano     time.Time
+	Slivovi      []SlivUKisi
+	Upozorenja   []SlivUKisi
+	Greska       string
+	Neocijenjeno string
+	Djelomicno   string
+	Izdano       time.Time
 }
 
 // ShowKisaSlivova vraća pločicu kao dio stranice
@@ -136,6 +138,7 @@ func (s *Server) podaciKiseSlivova(ctx context.Context) kisaSlivovaPodaci {
 			p.Upozorenja = append(p.Upozorenja, x)
 		}
 	}
+	postaviOcjenuKise(&p)
 	return p
 }
 
@@ -301,7 +304,9 @@ var kisaSlivovaTmpl = template.Must(template.New("kisa").Funcs(template.FuncMap{
     </div>
   </div>
   {{else}}
-  {{if not .Greska}}
+  {{if .Neocijenjeno}}
+  <div class="reg-card-sub">{{icon "triangle-alert"}} {{.Neocijenjeno}}</div>
+  {{else if not .Greska}}
   <div class="vrijeme-stanje-mirno">
     <span class="vrijeme-zelena-kvacica">{{icon "check"}}</span>
     <div class="vrijeme-mirno-tekst">
@@ -311,6 +316,7 @@ var kisaSlivovaTmpl = template.Must(template.New("kisa").Funcs(template.FuncMap{
   </div>
   {{end}}
   {{end}}
+  {{if .Djelomicno}}<div class="reg-card-sub">{{icon "triangle-alert"}} {{.Djelomicno}}</div>{{end}}
   {{if .Slivovi}}
   <details class="vrijeme-details">
     <summary class="reg-card-sub vrijeme-summary"><span>Kiša po svim međuslivovima</span><span class="vrijeme-summary-ikona">{{icon "chevron-right"}}</span></summary>

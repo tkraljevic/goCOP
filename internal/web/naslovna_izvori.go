@@ -24,6 +24,12 @@ func (s *Server) izvoriNaslovne() IzvoriNaslovne {
 		Letve: func(ctx context.Context) ([]models.GaugeSummary, error) {
 			return s.readingService.Overview(ctx)
 		},
+		UredjajiLetava: func(ctx context.Context, l []models.GaugeSummary) map[string]service.UredjajLetve {
+			return s.stadijKvara.UredjajiLetava(ctx, l)
+		},
+		UzKvar: func(ctx context.Context, l []models.GaugeSummary, u map[string]service.UredjajLetve) []models.GaugeSummary {
+			return s.readingService.UzKvar(ctx, s.stadijKvara, l, u)
+		},
 		Prije:        s.vodostajPrijeDan,
 		Prava:        s.pravaNaslovne,
 		Tjedna:       s.stanjeTjedne,
@@ -153,14 +159,21 @@ const najstarijePrijeDan = 30 * time.Hour
 
 // vodostajPrijeDan je vodostaj letve ili objekta oko 24 h prije zadnjeg
 // očitanja; nil kad ga nema, kad je prestaro ili kad ne smije dići stadij
-// (procjena, nepouzdano)
+// (procjena, nepouzdano). Vrijednost uređaja pod ručnom oznakom kvara se
+// preskače: zadnje može biti ručno, a uređaj je dan prije bio u kvaru. Kad
+// se oznake ne daju pročitati, promjena se ne zna.
 func (s *Server) vodostajPrijeDan(ctx context.Context, g models.GaugeSummary) *int {
 	if g.Latest == nil {
 		return nil
 	}
-	f := repository.ReadingFilter{StationID: g.StationID, StructureID: g.StructureID, To: g.Latest.MeasuredAt.Add(-24 * time.Hour), Limit: 1}
+	f := repository.ReadingFilter{StationID: g.StationID, StructureID: g.StructureID,
+		From: g.Latest.MeasuredAt.Add(-najstarijePrijeDan), To: g.Latest.MeasuredAt.Add(-24 * time.Hour)}
 	r, err := s.readingService.List(ctx, f)
-	if err != nil || len(r) == 0 || !r[0].VodostajZaStadij() || g.Latest.MeasuredAt.Sub(r[0].MeasuredAt) > najstarijePrijeDan {
+	if err != nil {
+		return nil
+	}
+	r, ok := s.stadijKvara.BezOznacenih(ctx, g.Sifra, r)
+	if !ok || len(r) == 0 || !r[0].VodostajZaStadij() {
 		return nil
 	}
 	return r[0].LevelCm
@@ -249,12 +262,13 @@ func (s *Server) vrsteSredstavaNaslovne(ctx context.Context) ([]models.VrstaSred
 // errDnevniciZatvoreni je greška izvora dok dnevnici nisu otvoreni
 var errDnevniciZatvoreni = errors.New("dnevnici još nisu otvoreni")
 
-// dnevniciUslugaNaslovne su otvoreni dnevnici radova A.02 i A.03 područja
+// dnevniciUslugaNaslovne su živi dnevnici radova A.02 i A.03 područja,
+// uključujući zaključene (za listove i naloge iz prethodne godine)
 func (s *Server) dnevniciUslugaNaslovne(ctx context.Context, area int) ([]models.Journal, error) {
 	if s.journalService == nil {
 		return nil, errDnevniciZatvoreni
 	}
-	return s.journalService.OtvoreniDnevniciOdrzavanja(ctx, area)
+	return s.journalService.DnevniciOdrzavanjaPodrucja(ctx, area)
 }
 
 // listoviDnevnikaNaslovne su dnevni listovi dnevnika radova

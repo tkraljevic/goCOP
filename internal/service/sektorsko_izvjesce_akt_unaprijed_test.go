@@ -26,7 +26,7 @@ func TestAktNajavljenUnaprijedUIzvjescuPoslijeZakljucenja(t *testing.T) {
 	}
 	izAkta := func(kad time.Time, tekst string) string {
 		bp := 1
-		e := &models.JournalEntry{Date: kad, HappenedAt: &kad, Kind: models.EntryKindNotice, Podrucje: &bp, Text: tekst, UserName: "Pero Perić"}
+		e := &models.JournalEntry{Date: kad, HappenedAt: &kad, Kind: models.EntryKindNotice, Podrucje: &bp, Text: tekst, ReportedBy: izvorAkta + "P-1/2027", UserName: "Pero Perić"}
 		if err := js.ZapisIzAkta(ctx, stari, e); err != nil {
 			t.Fatal(err)
 		}

@@ -99,10 +99,18 @@ func stanjeSektora(stanja []service.StanjeObrane, sektor string) *service.Stanje
 // opisDezurstva je opis dežurstva u planu (OpisiRada[0])
 var opisDezurstva = models.OpisiRada[0].Opis
 
+func neprocitanoStanjeSektora(st *service.StanjeObrane) bool {
+	return st != nil && st.Dnevnik == nil && (st.ObranaNeprocitana || st.DnevnikNeprocitan)
+}
+
 // karticaMojegDezurstva: do kada osoba dežura i tko preuzima smjenu, po
 // planu dežurstava; dok nitko ne dežura ili dežura netko drugi, to piše
 func karticaMojegDezurstva(sektor string, st *service.StanjeObrane, plan []models.Dezurstvo, u *models.User, sad time.Time) KarticaNaslovne {
 	k := KarticaNaslovne{ID: kMojeDezurstvo, Naslov: "Moje dežurstvo"}
+	if neprocitanoStanjeSektora(st) {
+		k.Prazno = &PraznaKartica{Vrsta: PraznoNedostupno, Tekst: "Stanje obrane i dežurstva trenutačno se ne da pročitati."}
+		return k
+	}
 	if st == nil || st.Dnevnik == nil {
 		k.Prazno = &PraznaKartica{Vrsta: PraznoCeka, Tekst: "Sektor " + sektor + " je u preventivnoj obrani, pa dežurstva nema."}
 		return k
@@ -165,12 +173,22 @@ func kadDo(t, sad time.Time) string {
 // pokazuje (Odluke (31. 10. 2026.))
 const NajviseUpisaDnevnika = 3
 
+func praznaKarticaDnevnikaCOP(st *service.StanjeObrane) *PraznaKartica {
+	if neprocitanoStanjeSektora(st) {
+		return &PraznaKartica{Vrsta: PraznoNedostupno, Tekst: "Dnevnik COP-a trenutačno se ne da pročitati."}
+	}
+	if st == nil || st.Dnevnik == nil {
+		return &PraznaKartica{Vrsta: PraznoCeka, Tekst: "Dnevnik COP-a nije otvoren: sektor je u preventivnoj obrani."}
+	}
+	return nil
+}
+
 // karticaDnevnikaCOP: zadnja tri upisa otvorenog dnevnika COP-a, najnoviji
 // prvi, i gumb „Upiši u dnevnik”
 func karticaDnevnikaCOP(st *service.StanjeObrane, upisi []models.JournalEntry, sad time.Time) KarticaNaslovne {
 	k := KarticaNaslovne{ID: kDnevnikCOP, Naslov: "Dnevnik COP-a"}
-	if st == nil || st.Dnevnik == nil {
-		k.Prazno = &PraznaKartica{Vrsta: PraznoCeka, Tekst: "Dnevnik COP-a nije otvoren: sektor je u preventivnoj obrani."}
+	if p := praznaKarticaDnevnikaCOP(st); p != nil {
+		k.Prazno = p
 		return k
 	}
 	k.Poveznica, k.URL = "Cijeli dnevnik", "/dnevnici/"+st.Dnevnik.ID

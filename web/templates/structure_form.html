@@ -20,7 +20,8 @@
   {{if .IsEdit}}<input type="hidden" name="id" value="{{.Structure.ID}}"><input type="hidden" name="code" value="{{.Structure.Code}}">{{end}}
   {{/* Sustav kote šalje se kakav jest: za novi objekt rukovatelj već upisuje TRST, a stari zapis bez
        sustava ne smije ga dobiti samim spremanjem. */}}
-  <input type="hidden" name="zero_datum_system" value="{{.Structure.ZeroDatumSystem}}">
+  {{$drugiSustav := and .Structure.ZeroDatumSystem (ne .Structure.ZeroDatumSystem "TRST") (ne .Structure.ZeroDatumSystem "HVRS71")}}
+  {{if not $drugiSustav}}<input type="hidden" name="zero_datum_system" value="{{.Structure.ZeroDatumSystem}}">{{end}}
 
   <section class="list-kartica">
   <h3>Osnovno</h3>
@@ -43,6 +44,7 @@
       <select id="area_id" name="area_id" class="form-control" required>
         <option value="">Odaberi područje…</option>
         {{range .Areas}}<option value="{{.ID}}" {{if eq .ID $.Structure.AreaID}}selected{{end}}>{{.ID}}: {{.Name}} ({{term "sektor"}} {{.SectorID}})</option>{{end}}
+        {{if and .Structure.AreaID (not (imaPodrucje .Areas .Structure.AreaID))}}<option value="{{.Structure.AreaID}}" selected>{{term "podrucje"}} {{.Structure.AreaID}} (nije u registru)</option>{{end}}
       </select>
       <div class="form-help">{{term "sektor"}} slijedi iz područja.</div>
     </div>
@@ -94,6 +96,7 @@
       <select id="station_id" name="station_id" class="form-control">
         <option value="">— nema —</option>
         {{range .Stations}}<option value="{{.ID}}" {{if eq .ID.String $.Structure.StationID}}selected{{end}}>{{.Name}}{{if .HasWatercourse}} · {{.Watercourse}}{{end}}</option>{{end}}
+        {{if and .Structure.StationID (not (imaLetvu .Stations .Structure.StationID))}}<option value="{{.Structure.StationID}}" selected>{{.Structure.StationID}} (nije u registru)</option>{{end}}
       </select>
     </div>
     <div class="form-group">
@@ -102,14 +105,23 @@
       <select id="station_down_id" name="station_down_id" class="form-control">
         <option value="">— nema —</option>
         {{range .Stations}}<option value="{{.ID}}" {{if eq .ID.String $.Structure.StationDownID}}selected{{end}}>{{.Name}}{{if .HasWatercourse}} · {{.Watercourse}}{{end}}</option>{{end}}
+        {{if and .Structure.StationDownID (not (imaLetvu .Stations .Structure.StationDownID))}}<option value="{{.Structure.StationDownID}}" selected>{{.Structure.StationDownID}} (nije u registru)</option>{{end}}
       </select>
     </div>
   </div>
 
   <div class="form-row">
     <div class="form-group">
-      <label class="form-label" for="zero_datum">Kota „0“ letve (m n. m., Trst)</label>
+      <label class="form-label" for="zero_datum">Kota „0“ letve (m n. m., {{if and .Structure.ZeroDatumSystem (ne .Structure.ZeroDatumSystem "TRST")}}{{.Structure.ZeroDatumSystem}}{{else}}Trst{{end}})</label>
       <input type="text" data-broj="broj" inputmode="decimal" id="zero_datum" name="zero_datum" class="form-control" value="{{if .Structure.ZeroDatum}}{{unosD .Structure.ZeroDatum -1}}{{end}}" placeholder="82,060">
+      {{if $drugiSustav}}
+      <select id="zero_datum_system" name="zero_datum_system" class="form-control mt-2" aria-label="Visinski sustav kote nule">
+        <option value="{{.Structure.ZeroDatumSystem}}" selected>{{.Structure.ZeroDatumSystem}}</option>
+        <option value="TRST">Trst</option>
+        <option value="HVRS71">HVRS71</option>
+      </select>
+      <div class="form-help">Zatečena oznaka sustava je „{{.Structure.ZeroDatumSystem}}”. Možeš je ispraviti izborom jednog od dva sustava; bez izmjene ostaje kakva jest.</div>
+      {{end}}
     </div>
     <div class="form-group">
       <label class="form-label" for="watercourse_code">Vodotok</label>
@@ -125,6 +137,7 @@
       <select id="vodotok_druge_strane" name="vodotok_druge_strane" class="form-control">
         <option value="">— nije upisan —</option>
         {{range .Vodotoci}}<option value="{{.Code}}" {{if eq .Code $.Structure.VodotokDrugeStrane}}selected{{end}}>{{.Name}}{{if .Kind}} · {{.Kind}}{{end}}</option>{{end}}
+        {{if and .Structure.VodotokDrugeStrane (not (imaVodotok .Vodotoci .Structure.VodotokDrugeStrane))}}<option value="{{.Structure.VodotokDrugeStrane}}" selected>{{.Structure.VodotokDrugeStrane}} (nije u registru)</option>{{end}}
       </select>
       <div class="form-help">Ustava: nizvodno. Crpna stanica: vanjska strana (vodotok, dunavac, retencija).</div>
     </div>
@@ -138,6 +151,7 @@
       <select id="u_sklopu_id" name="u_sklopu_id" class="form-control">
         <option value="">— samostalna ustava —</option>
         {{range .CrpneStanice}}<option value="{{.ID}}" {{if eq (print .ID) $.Structure.USklopuID}}selected{{end}}>{{.Name}}{{if .AreaID}} · BP {{.AreaID}}{{end}}</option>{{end}}
+        {{if and .Structure.USklopuID (not (imaObjekt .CrpneStanice .Structure.USklopuID))}}<option value="{{.Structure.USklopuID}}" selected>{{.Structure.USklopuID}} (nije u registru)</option>{{end}}
       </select>
       <div class="form-help">Kad je ustava dio crpne stanice, zapornica se upisuje u očitanju stanice.</div>
     </div>
@@ -284,9 +298,7 @@
       if (node.nodeType === Node.TEXT_NODE) return node.nodeValue || '';
       if (node.nodeType !== Node.ELEMENT_NODE) return '';
       var tag = node.tagName;
-      if (tag === 'H1') return block(node, '# ');
-      if (tag === 'H2') return block(node, '## ');
-      if (tag === 'H3') return block(node, '### ');
+      if (/^H[1-6]$/.test(tag)) return block(node, '#'.repeat(Number(tag[1])) + ' ');
       if (tag === 'P' || tag === 'DIV') return block(node, '');
       if (tag === 'STRONG' || tag === 'B') return '**' + text(node) + '**';
       if (tag === 'EM' || tag === 'I') return '*' + text(node) + '*';

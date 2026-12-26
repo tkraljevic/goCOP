@@ -105,6 +105,14 @@ function pokreni() {
     jednako("greška vraća upisano", stanje(n), PUNO);
     jednako("skripta retka dobije popis", slozeno, "[1,2]");
     jednako("uz fotografije", n.napomene, ["Fotografije (2) nisu spremljene. Snimi ih ili dodaj ponovno."]);
+    const tablica = nacrt("a");
+    tablica.p.slike.accept = ".csv,.xlsx,text/csv";
+    otvori("/prijave/a/uredi?error=x", "pero", [tablica.f]);
+    jednako("uz tablicu ne piše o fotografiji", tablica.napomene, ["Datoteka nije spremljena. Odaberi je ponovno."]);
+    const slika = nacrt("a");
+    slika.p.slike.accept = "image/jpeg,image/png";
+    otvori("/prijave/a/uredi?error=x", "pero", [slika.f]);
+    jednako("polje samo za slike", slika.napomene, n.napomene);
     jednako("otvoren je samo odjeljak s vraćenim poljem", [n.p.sklopljen.details.open, n.p.nedirnut.details.open], [true, false]);
     const opet = nacrt("a");
     otvori("/prijave/a/uredi?error=x", "pero", [opet.f]);
@@ -455,7 +463,7 @@ function pokreni() {
     prvo.f.posalji();
     const uzProgramsko = window.history.state;
     jednako("zna se je li vrijeme upisao program ili osoba", [programsko(naPovratku("pero", uzProgramsko, "druga", "120", "10:05")), programsko(naPovratku("pero", natrag, "druga", "120", "10:05"))], [true, false]);
-    jednako("prepravljeno ostaje", stoji(naPovratku("pero", natrag, "druga", "125", "10:05")), ["prva", "125", "10:00"]);
+    jednako("zastarjelo iz preglednika dobije zadnje poslano", stoji(naPovratku("pero", natrag, "druga", "125", "10:05")), ["prva", "120", "10:00"]);
     jednako("obrazac s izbornika je nov", stoji(naPovratku("pero", null, "druga", "", "10:05")), ["druga", "", "10:05"]);
     jednako("druga osoba ima svoj", stoji(naPovratku("ana", natrag, "druga", "", "10:05")), ["druga", "", "10:05"]);
     jednako("potrošena oznaka ostaje potrošena", stoji(naPovratku("pero", natrag, "druga", "120", "10:05", { "data-potroseno": "prva" }))[0], "druga");
@@ -474,6 +482,7 @@ function pokreni() {
     mijenjan.f.upisi(mijenjan.p.razina, "125");
     mijenjan.f.upisi(mijenjan.p.razina, "126");
     jednako("promjena se javi jednom", vraceno.map((v) => v[0]), ["upisano-vraceno", "poslano-promijenjeno"]);
+    jednako("prepravljeno bez novog slanja ostaje", stoji(naPovratku("pero", window.history.state, "treca", "126", "10:09")), ["prva", "126", "10:09"]);
     jednako("ispražnjeno ostaje prazno, a oznaka se vrati", stoji(naPovratku("pero", window.history.state, "treca", "", "10:09")), ["prva", "", "10:09"]);
     const prozorski = ocitanje("druga", "", "10:05"), vrh = otvori(novo, "pero", [prozorski.f]);
     prozorski.p.razina.value = "130";
@@ -488,6 +497,69 @@ function pokreni() {
     otvori("/prijave/a/uredi", "pero", [drugi.f], { listanje: 1 });
     upisi(drugi);
     jednako("obrazac bez oznake ne dira povijest", window.history.state, { listanje: 1 });
+  });
+  proba("Natrag poslije odbijenog", "0", () => {
+    const ocitanje = (oznaka, razina) => {
+      const p = { oznaka: polje("oznaka_obrasca", oznaka, { type: "hidden", atributi: { "data-zadrzi": "" } }), razina: polje("level_cm", razina, { defaultValue: "" }) };
+      return { p, f: obrazac("/readings/create", Object.values(p)) };
+    };
+    const novo = "/readings/new?station=1";
+    // 1. Odbijeno uz ?error=x (kolačić potrošen), pa „Natrag” na obrazac
+    spremljeno.clear();
+    kolacici.clear();
+    const prvo = ocitanje("prva", "");
+    otvori(novo, "pero", [prvo.f]);
+    prvo.p.razina.value = "120";
+    prvo.f.posalji();
+    const natragOdbijeno = window.history.state;
+    otvori(novo + "&error=x", "pero", [ocitanje("druga", "").f]);
+    const vrh = otvori(novo, "pero", [ocitanje("treca", "120").f], natragOdbijeno);
+    jednako("odbijeno poslije greške kaže da zapis nije spremljen", vrh.map((e) => BEZ_SATA(e.dijelovi[0])),
+      ["Zapis nije spremljen jer je program odbio slanje u SAT. Provjeri obrazac i pokušaj ponovno, ili pritisni „Odbaci upisano”. "]);
+    const opet = otvori(novo, "pero", [ocitanje("cetvrta", "120").f], window.history.state);
+    jednako("i pri ponovnom povratku pamti odbijanje", opet.map((e) => BEZ_SATA(e.dijelovi[0])),
+      ["Zapis nije spremljen jer je program odbio slanje u SAT. Provjeri obrazac i pokušaj ponovno, ili pritisni „Odbaci upisano”. "]);
+
+    // 2. Kolačić 0 još stoji bez sessionStorage zapisa
+    spremljeno.clear();
+    kolacici.clear();
+    const drugo = ocitanje("druga", "");
+    otvori(novo, "pero", [drugo.f]);
+    drugo.p.razina.value = "130";
+    drugo.f.posalji();
+    const natragKolacic0 = window.history.state;
+    spremljeno.clear();
+    const vrh0 = otvori(novo, "pero", [ocitanje("peta", "130").f], natragKolacic0);
+    jednako("uz kolačić 0 kaže da zapis nije spremljen", vrh0.map((e) => BEZ_SATA(e.dijelovi[0])),
+      ["Zapis nije spremljen jer je program odbio slanje u SAT. Provjeri obrazac i pokušaj ponovno, ili pritisni „Odbaci upisano”. "]);
+
+    // 3. Kolačić 2 (prijava istekla) bez sessionStorage zapisa
+    spremljeno.clear();
+    kolacici.clear();
+    program = "2";
+    const trece = ocitanje("treca", "");
+    otvori(novo, "pero", [trece.f]);
+    trece.p.razina.value = "140";
+    trece.f.posalji();
+    const natragKolacic2 = window.history.state;
+    spremljeno.clear();
+    const vrh2 = otvori(novo, "pero", [ocitanje("sesta", "140").f], natragKolacic2);
+    jednako("uz kolačić 2 kaže da zapis nije spremljen zbog odjave", vrh2.map((e) => e.dijelovi[0]),
+      ["Zapis nije spremljen jer te program u međuvremenu odjavio. Provjeri obrazac i pokušaj ponovno, ili pritisni „Odbaci upisano”. "]);
+
+    // 4. Nepoznat odgovor (nema kolačića ni zabilježenog odbijanja): poruka ostaje kakva je
+    spremljeno.clear();
+    kolacici.clear();
+    program = "";
+    const cetvrto = ocitanje("cetvrta", "");
+    otvori(novo, "pero", [cetvrto.f]);
+    cetvrto.p.razina.value = "150";
+    cetvrto.f.posalji();
+    const natragNepoznato = window.history.state;
+    spremljeno.clear();
+    const vrhNep = otvori(novo, "pero", [ocitanje("sedma", "150").f], natragNepoznato);
+    jednako("kad odgovor nije poznat, poruka ostaje kakva je", vrhNep.map((e) => BEZ_SATA(e.dijelovi[0])),
+      ["Ovaj obrazac već je poslan u SAT. Za novi upis pritisni „Odbaci upisano”. "]);
   });
   proba("dnevni list", "", () => {
     const natpis = (t) => ({ labels: [{ textContent: t, querySelector: () => null }] });

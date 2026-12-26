@@ -24,18 +24,33 @@ import (
 	webassets "gocop/web"
 )
 
-// kvaroviZadani daju zadano stanje po šifri letve.
+// kvaroviZadani daju zadano stanje po šifri letve. Dokumenti dobiju kvar
+// koji traje i kvarove koji su prestali (prestali).
 type kvaroviZadani struct {
-	stanje  map[string]*plato.Kvar
-	greska  error
-	sifre   map[string]string
-	izuzete map[string]bool
+	stanje   map[string]*plato.Kvar
+	prestali map[string][]plato.Kvar
+	greska   error
+	sifre    map[string]string
+	izuzete  map[string]bool
+	padovi   map[string][]plato.Pad
+}
+
+func (k kvaroviZadani) PadoviStadija(_ context.Context, sifra string, _, _ time.Time) ([]plato.Pad, error) {
+	return k.padovi[sifra], k.greska
 }
 
 func (k kvaroviZadani) Izuzeta(_ context.Context, sifra string) bool { return k.izuzete[sifra] }
 
 func (k kvaroviZadani) Stanje(_ context.Context, sifra string) (*plato.Kvar, error) {
 	return k.stanje[sifra], k.greska
+}
+
+func (k kvaroviZadani) KvaroviRazdoblja(_ context.Context, sifra string, _, _ time.Time) ([]plato.Kvar, error) {
+	out := append([]plato.Kvar(nil), k.prestali[sifra]...)
+	if kv := k.stanje[sifra]; kv != nil {
+		out = append(out, *kv)
+	}
+	return out, k.greska
 }
 
 func (k kvaroviZadani) Ime(_ context.Context, sifra string) string {
@@ -114,9 +129,13 @@ func novaPostavaKvara(t *testing.T, kvarovi KvaroviMjerila) *postavaKvara {
 	return &postavaKvara{h: h, mux: mux, donji: donji, srednji: srednji, ocitanja: readingRepo, stanice: stationRepo, baza: baza, rec: rec}
 }
 
+// upravaProbe je osoba kojom zoviKao otvara stranice: uvijek ista, jer
+// stranica u sebi nosi njezin id, a testovi uspoređuju dva ispisa.
+var upravaProbe = uuid.New()
+
 func zoviKao(t *testing.T, mux *http.ServeMux, putanja string) string {
 	t.Helper()
-	admin := &models.User{ID: uuid.New(), Username: "uprava", FullName: "Uprava", IsGlobalAdmin: true, IsActive: true}
+	admin := &models.User{ID: upravaProbe, Username: "uprava", FullName: "Uprava", IsGlobalAdmin: true, IsActive: true}
 	r := httptest.NewRequest(http.MethodGet, putanja, nil)
 	c := context.WithValue(r.Context(), contextKeyUser, admin)
 	c = context.WithValue(c, contextKeyPerms, &models.UserPermissions{IsGlobalAdmin: true, User: *admin})

@@ -60,8 +60,7 @@ func (s SnimkaZaPrikaz) JeNova() bool { return s.Stanje == "nova" }
 // PregledUvozaProfila čita poslane datoteke i pokazuje što bi ušlo.
 func (h *UvozHandler) PregledUvozaProfila(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Podatke u arhivu unosi administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Podatke u arhivu unosi administrator") {
 		return
 	}
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
@@ -70,8 +69,9 @@ func (h *UvozHandler) PregledUvozaProfila(w http.ResponseWriter, r *http.Request
 		return
 	}
 	letva := strings.TrimSpace(r.FormValue("letva"))
-	if !h.smijeZa(d.Permissions, letva) {
-		d.ErrorMessage = "Letva " + letva + " nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja."
+	if err := h.provjeriPravoLetve(d.Permissions, letva,
+		"Letva "+letva+" nije na tvojim dionicama — njezine podatke uvozi administrator njezina područja."); err != nil {
+		d.ErrorMessage = err.Error()
 		h.pisi(w, d)
 		return
 	}
@@ -94,8 +94,10 @@ func (h *UvozHandler) PregledUvozaProfila(w http.ResponseWriter, r *http.Request
 		h.pisi(w, d)
 		return
 	}
-	if h.koteLetve != nil {
-		p.KotaStara, p.KotaNova, _ = h.koteLetve(letva)
+	if p.KotaStara, p.KotaNova, err = h.koteZaLetvu(letva); err != nil {
+		d.ErrorMessage = err.Error()
+		h.pisi(w, d)
+		return
 	}
 	// Snimka istog dana zna doći dvaput, pod dva imena. Prvo se pročita sve,
 	// pa se za svaki dan zadrži ona s najviše točaka — dvije izmjere istog
@@ -198,8 +200,7 @@ func mapaProfila(koren, letva string) (string, error) {
 // UpisiProfile zapisuje potvrđene snimke i ponovno gradi letvu.
 func (h *UvozHandler) UpisiProfile(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Podatke u arhivu unosi administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Podatke u arhivu unosi administrator") {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -208,8 +209,8 @@ func (h *UvozHandler) UpisiProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	letva := strings.TrimSpace(r.FormValue("letva"))
-	if !h.smijeZa(d.Permissions, letva) {
-		d.ErrorMessage = "Letva " + letva + " nije na tvojim dionicama."
+	if err := h.provjeriPravoLetve(d.Permissions, letva, "Letva "+letva+" nije na tvojim dionicama."); err != nil {
+		d.ErrorMessage = err.Error()
 		h.pisi(w, d)
 		return
 	}
@@ -228,9 +229,11 @@ func (h *UvozHandler) UpisiProfile(w http.ResponseWriter, r *http.Request) {
 		h.pisi(w, d)
 		return
 	}
-	var kotaStara, kotaNova float64
-	if h.koteLetve != nil {
-		kotaStara, kotaNova, _ = h.koteLetve(letva)
+	kotaStara, kotaNova, err := h.koteZaLetvu(letva)
+	if err != nil {
+		d.ErrorMessage = err.Error()
+		h.pisi(w, d)
+		return
 	}
 	// Sustav se prepoznaje iz kote nule; odabir s obrasca vrijedi samo za one
 	// koje se nisu prepoznale.

@@ -77,7 +77,7 @@ func (b *brisanjeJavnih) jednomDnevno(ctx context.Context, sad time.Time) {
 		iz, err := b.zaboravi(ctx, granicaJavnih(sad))
 		// ono što je obrisano ide u dnevnik i kad neke letve nisu prošle
 		if iz.Obrisano+iz.Biljeska+iz.Kvar+iz.BezArhive > 0 {
-			log.Printf("brisanje starih javnih očitanja do %s: obrisano %d (%s; %d verzija u knjizi); ostalo %d s bilješkom ili nije izmjereno, %d u kvaru, %d bez arhive",
+			log.Printf("brisanje starih javnih očitanja do %s: obrisano %d (%s; %d verzija u knjizi); ostalo %d s bilješkom, izmijenjeno rukom ili nije izmjereno, %d u kvaru, %d bez arhive",
 				granicaJavnih(sad).Format(time.DateOnly), iz.Obrisano, poPodrijetlu(iz.PoPodrijetlu), iz.Verzija, iz.Biljeska, iz.Kvar, iz.BezArhive)
 		}
 		if err != nil {

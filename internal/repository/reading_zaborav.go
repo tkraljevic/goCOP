@@ -10,6 +10,9 @@ package repository
 //     kad ga očitanje ima; samo se desetminutne vrijednosti ne čuvaju;
 //   - ostaje očitanje s bilješkom ili tvrdnjom, i ono koje nije izmjereno
 //     (sumnjivo, procijenjeno...), jer na njemu je trag čovjeka;
+//   - ostaje očitanje kojem je čovjek promijenio vodostaj, i bez bilješke:
+//     arhiva ne zna da je broj njegov, a stari se vodostaj bez očitanja i
+//     njegovih verzija više ne može vratiti;
 //   - ostaje sat koji je arhiva izdvojila u niz kvarova ili ga uopće nema.
 //
 // Obrisano se upisuje u zaboravljena_javna, razdobljima koja se režu oko
@@ -32,7 +35,7 @@ import (
 type IshodZaborava struct {
 	Obrisano  int   // javnih očitanja obrisanih iz baze
 	Verzija   int64 // njihovih verzija obrisanih iz knjige
-	Biljeska  int   // ostala jer nose bilješku ili tvrdnju, ili nisu izmjerena
+	Biljeska  int   // ostala jer nose bilješku, tvrdnju ili vodostaj koji je upisao čovjek, ili nisu izmjerena
 	Kvar      int   // ostala jer je arhiva taj sat izdvojila u niz kvarova
 	BezArhive int   // ostala jer ih arhiva nema ili pokazuje drugi vodostaj
 	Greske    int   // letvi (s podrijetlom) preskočenih zbog greške
@@ -45,7 +48,7 @@ type kandidatZaborava struct {
 	id     string
 	kad    time.Time
 	razina *int
-	trag   bool // bilješka, tvrdnja ili kakvoća različita od izmjerenog
+	trag   bool // bilješka, tvrdnja, kakvoća različita od izmjerenog ili vodostaj koji je upisao čovjek
 	brisi  bool
 }
 
@@ -186,7 +189,7 @@ func (r *ReadingRepository) zaboraviKljuc(ctx context.Context, arh *ArhivaReposi
 // vremenu.
 func (r *ReadingRepository) kandidatiZaborava(ctx context.Context, k letvaZaborava, granica time.Time) ([]kandidatZaborava, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id, measured_at, level_cm,
-			note <> '' OR vrsta_biljeske <> '' OR quality NOT IN ('', ?)
+			note <> '' OR vrsta_biljeske <> '' OR quality NOT IN ('', ?) OR `+models.UvjetZamijenjenog("readings")+`
 		FROM readings WHERE station_id = ? AND source = ? AND origin = ? AND measured_at < ?
 		ORDER BY measured_at`, models.QualityMeasured, k.stationID, models.ReadingSourceImport, k.origin, granica.UTC())
 	var out []kandidatZaborava
@@ -217,8 +220,9 @@ func poTrenutku(vrijednosti []JavnaVrijednost) map[int64]JavnaVrijednost {
 }
 
 // odluci označi kandidate koji se brišu, prebroji one koji ostaju i vrati
-// identitete za brisanje. Sat kvara ostaje i kad arhiva za njega drži protok
-// ili temperaturu. Kvar se traži na punom satu i na samom trenutku očitanja,
+// identitete za brisanje. Sat kvara ostaje i kad arhiva za njega drži drugu
+// veličinu: po očitanju u bazi noćno ulaganje zna da je vrijednost maknuta, a
+// bez njega bi se vratila u spojeni niz. Kvar se traži na punom satu i na samom trenutku očitanja,
 // jer neke izvore arhiva drži i izvan punog sata.
 func odluci(kandidati []kandidatZaborava, arhiva map[int64]JavnaVrijednost, kvar map[int64]bool,
 	iz *IshodZaborava) []string {

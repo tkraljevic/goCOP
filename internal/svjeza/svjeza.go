@@ -133,6 +133,10 @@ type Ulagac struct {
 	// prognoze ne uzima. nil bez prepoznavanja: popis kvarova programa tada
 	// drži samo ručne oznake i već upisane kvarove.
 	Kvarovi func(letva string, od, do time.Time) ([]KvarLetve, error)
+	// Skokovi daje sud o tome koje vodostaje letve od od do do prognoza ne
+	// uzima zbog pravila skoka (prognoza.Sito.Skokovi). nil bez prognoze:
+	// upisani retci tada ostaju.
+	Skokovi func(letva string, od, do time.Time) (SudSkoka, error)
 	// CekanjaRucnog su letve kojima vrijednosti uređaja čekaju ručno
 	// očitanje, po šifri (models.CekanjeRucnog). nil kad ništa ne čeka.
 	CekanjaRucnog func(sada time.Time) (map[string]models.CekanjeRucnog, error)
@@ -167,9 +171,16 @@ type Ishod struct {
 	// samo kad se promijene već izdani sati, osim letve koja još nije
 	// izdana: ona je dobije uz svaku promjenu popisa.
 	Kvarovi []string
+	// Neprovjereni su službeni nizovi („letva izvor/veličina (sati)”) u
+	// kojima je ostala vrijednost iz stabla, a ne zna se je li ju dalo živo
+	// očitanje, jer u knjizi više nema svih njegovih verzija.
+	Neprovjereni []string
 	// RucneBezMape su letve koje imaju samo ručna očitanja, a u stablu
 	// nemaju mapu. Svježa im mapu ne pravi, pa se ne ulažu.
 	RucneBezMape []string
+	// skokovi su retci skokova uloženih letvi za popis kvarova programa,
+	// izračunati prije upisa u stablo (izracunajSkokove).
+	skokovi map[string][]arhiva.KvarPrograma
 }
 
 // Preskok je letva ili točka koja nije uložena i zašto.
@@ -222,6 +233,13 @@ func (iz Ishod) ZateceniUkratko() string {
 		len(iz.Zateceni), ukratko(len(iz.Zateceni), func(i int) string { return iz.Zateceni[i] }))
 }
 
+// NeprovjereniUkratko su službeni nizovi s vrijednostima za koje se ne zna
+// odakle su, u jednom retku: koliko ih je, prva tri, pa koliko ih je još.
+func (iz Ishod) NeprovjereniUkratko() string {
+	return fmt.Sprintf("u %d službenih nizova ostala je vrijednost koju je arhiva već imala, jer se ne zna je li ju dalo živo očitanje, a baza sad ima drugu: %s",
+		len(iz.Neprovjereni), ukratko(len(iz.Neprovjereni), func(i int) string { return iz.Neprovjereni[i] }))
+}
+
 // ukratko spaja prvih najviseUPoruci od n stavki u jedan redak, pa dopiše
 // koliko ih je još.
 func ukratko(n int, stavka func(int) string) string {
@@ -270,13 +288,13 @@ func (u *Ulagac) Ulozi(sada time.Time, letve, tocke bool) (Ishod, error) {
 
 // zapis je ono što se o letvi ili točki pamti.
 type zapis struct {
-	do, izdano int64
-	ima        bool
+	do, izdano, ulozeno int64
+	ima                 bool
 }
 
 func (u *Ulagac) zapis(kljuc string) (zapis, error) {
 	var z zapis
-	err := u.Baza.QueryRow(`SELECT do, izdano FROM svjeza_arhiva WHERE kljuc = ?`, kljuc).Scan(&z.do, &z.izdano)
+	err := u.Baza.QueryRow(`SELECT do, izdano, ulozeno FROM svjeza_arhiva WHERE kljuc = ?`, kljuc).Scan(&z.do, &z.izdano, &z.ulozeno)
 	if err == sql.ErrNoRows {
 		return z, nil
 	}
@@ -311,6 +329,7 @@ type niz struct{ letva, izvor, velicina string }
 
 // ocitanje je jedno preuzeto očitanje letve.
 type ocitanje struct {
+	id           string // oznaka zapisa u bazi
 	letva, izvor string
 	kad          time.Time
 	vodostaj     *float64
@@ -319,6 +338,17 @@ type ocitanje struct {
 	// ispravljeno je vodostaj ispravljen po ručnom očitanju, samo kad se
 	// razlikuje od onoga što je rekao izvor.
 	ispravljeno *float64
+}
+
+// vrijednost je ono što je očitanje dalo za veličinu; nil kad je nema.
+func (o ocitanje) vrijednost(velicina string) *float64 {
+	switch velicina {
+	case "vodostaj":
+		return o.vodostaj
+	case "protok":
+		return o.protok
+	}
+	return o.temperatura
 }
 
 // uloziLetve uloži očitanja živih izvora svake letve, abecedom; letva bez
@@ -345,31 +375,32 @@ func (u *Ulagac) uloziLetve(stablo map[string]string, kraj, sada time.Time, iz *
 	return nil
 }
 
-// uloziLetvu uloži očitanja jedne letve od zadnjeg uloženog dana (s
-// preklopom) do kraja, a od kraja datoteke kad neki niz u stablu zaostaje
-// (odZaostalih). Letva bez mape u stablu dobije novu mapu (slivZa).
+// uloziLetvu uloži očitanja jedne letve iz njezina opsega (opsegLetve) do
+// kraja. Letva kojoj se skokovi ne daju izračunati ne ulaže se
+// (izracunajSkokove), a letva bez mape u stablu dobije novu (slivZa).
 func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod, ostaci *error) error {
 	z, err := u.zapis(letva)
 	if err != nil {
 		return err
 	}
-	od, starije, err := u.odKada(letva, z)
+	o, starije, err := u.opsegLetve(sliv, letva, z)
 	if err != nil {
 		return err
 	}
-	if od, err = u.odZaostalih(sliv, letva, od); err != nil {
-		return err
-	}
-	ocitanja, err := u.ocitanja(letva, od.AddDate(0, 0, -prethodnihDana), kraj)
+	ocitanja, err := u.ocitanja(letva, minVrijeme(o.od.AddDate(0, 0, -prethodnihDana), o.pocetak()), kraj)
 	if err != nil {
 		return err
 	}
-	nizovi := poNizovima(ocitanja, od)
+	ulaze := o.uzmi(ocitanja)
+	if err := u.izracunajSkokove(letva, ulaze, sada, iz); err != nil {
+		return err
+	}
+	nizovi := poNizovima(ulaze)
 	sliv, nova, err := u.slivZa(letva, sliv, false, nizovi, iz)
 	if err != nil || sliv == "" {
 		return err
 	}
-	maknuto, err := u.upisiLetvu(sliv, letva, nizovi, ocitanja, od, kraj, iz, ostaci)
+	maknuto, err := u.upisiLetvu(sliv, letva, nizovi, ocitanja, o, kraj, iz, ostaci)
 	if err != nil {
 		return err
 	}
@@ -382,17 +413,21 @@ func (u *Ulagac) uloziLetvu(letva, sliv string, kraj, sada time.Time, iz *Ishod,
 
 // upisiLetvu upiše nizove letve u stablo, pa prepiše i njezine ispravljene
 // nizove i ručna očitanja (uloziRucna). Niz koji arhiva već drži, a u
-// stablu nema datoteku, preskoči (bezZatecenih). Javlja je li iz stabla
-// maknuto koje ručno očitanje.
-func (u *Ulagac) upisiLetvu(sliv, letva string, nizovi map[niz][]arhiva.Redak, ocitanja []ocitanje, od, kraj time.Time, iz *Ishod, ostaci *error) (bool, error) {
+// stablu nema datoteku, preskoči (bezZatecenih), a uvezene službene
+// vrijednosti ostavi (cuvajSluzbene). Javlja je li iz stabla maknuto koje
+// ručno očitanje.
+func (u *Ulagac) upisiLetvu(sliv, letva string, nizovi map[niz][]arhiva.Redak, ocitanja []ocitanje, o opseg, kraj time.Time, iz *Ishod, ostaci *error) (bool, error) {
 	nizovi, err := u.bezZatecenih(sliv, nizovi, iz)
 	if err != nil {
+		return false, err
+	}
+	if err := u.cuvajSluzbene(sliv, letva, nizovi, ocitanja, kraj, iz); err != nil {
 		return false, err
 	}
 	if err := u.dopuni(sliv, nizovi, ostaci); err != nil {
 		return false, err
 	}
-	if err := u.prepisiIspravljene(sliv, letva, ocitanja, od, kraj, iz, ostaci); err != nil {
+	if err := u.prepisiIspravljene(sliv, letva, ocitanja, o, kraj, iz, ostaci); err != nil {
 		return false, err
 	}
 	_, maknuto, err := u.uloziRucna(sliv, letva, kraj, iz, ostaci)
@@ -427,22 +462,34 @@ func (u *Ulagac) zabiljeziLetvu(iz *Ishod, letva string, velika bool, kraj, sada
 	return err
 }
 
-// odKada je prvi trenutak koji se ulaže u letvu. Letva koja je već uložena
+// opsegLetve je ono što se ulaže u letvu (odKada), a kad neki njezin niz u
+// stablu zaostaje, sve od kraja njegove datoteke (odZaostalih).
+func (u *Ulagac) opsegLetve(sliv, letva string, z zapis) (o opseg, starije bool, err error) {
+	if o, starije, err = u.odKada(letva, z); err == nil {
+		o.od, err = u.odZaostalih(sliv, letva, o.od)
+	}
+	return o, starije, err
+}
+
+// odKada je ono što se ulaže u letvu: sve od zadnjeg uloženog dana s
+// preklopom i ranija očitanja promijenjena poslije zadnjeg ulaganja
+// (opsegUlozene). Letva koja je već uložena
 // jednom uloži cijelu svoju povijest iz baze (starije je istina): arhiva je
 // živa očitanja počela primati tek u rujnu 2026., a starija se iz baze
 // brišu samo kad ih arhiva drži (plan optimizacije diska, korak 4).
-func (u *Ulagac) odKada(letva string, z zapis) (od time.Time, starije bool, err error) {
+func (u *Ulagac) odKada(letva string, z zapis) (o opseg, starije bool, err error) {
 	if !z.ima {
-		return z.pocetak(), true, nil // prvo ulaganje ionako uzima sve
+		return opseg{od: z.pocetak()}, true, nil // prvo ulaganje ionako uzima sve
 	}
 	var n int
 	if err := u.Baza.QueryRow(`SELECT count(*) FROM svjeza_starije WHERE kljuc = ?`, letva).Scan(&n); err != nil {
-		return od, false, err
+		return o, false, err
 	}
 	if n > 0 {
-		return z.pocetak(), false, nil
+		o, err = u.opsegUlozene(letva, z)
+		return o, false, err
 	}
-	return time.Unix(0, 0).UTC(), true, nil
+	return opseg{od: time.Unix(0, 0).UTC()}, true, nil
 }
 
 // dopuni upiše nizove u stablo, redom izvora i veličine.
@@ -509,7 +556,7 @@ const stupciOcitanja = "r.measured_at, r.origin, r.level_cm, r.sirovo_cm, r.flow
 // kvaliteta nije izmjerena (models.PouzdaneKvalitete): sumnjivo,
 // rekonstruirano.
 func (u *Ulagac) ocitanja(letva string, od, do time.Time) ([]ocitanje, error) {
-	upit := `SELECT ` + stupciOcitanja + `,
+	upit := `SELECT r.id, ` + stupciOcitanja + `,
 			s.umjerenje_odsjecak, s.umjerenje_nagib
 		FROM readings r JOIN stations s ON s.id = r.station_id
 		WHERE s.code = ? AND r.source = ? AND r.izdanje = '' AND r.quality IN (` + mjesta(len(models.PouzdaneKvalitete)) + `)
@@ -528,7 +575,7 @@ func (u *Ulagac) ocitanja(letva string, od, do time.Time) ([]ocitanje, error) {
 	var out []ocitanje
 	for r.Next() {
 		var o redakOcitanja
-		if err := r.Scan(&o.kad, &o.podrijetlo, &o.razina, &o.sirovo, &o.protok, &o.metoda, &o.biljeska, &o.temp,
+		if err := r.Scan(&o.id, &o.kad, &o.podrijetlo, &o.razina, &o.sirovo, &o.protok, &o.metoda, &o.biljeska, &o.temp,
 			&o.odsjecak, &o.nagib); err != nil {
 			return nil, err
 		}
@@ -540,6 +587,7 @@ func (u *Ulagac) ocitanja(letva string, od, do time.Time) ([]ocitanje, error) {
 // redakOcitanja je redak upita očitanja.
 type redakOcitanja struct {
 	kad                          time.Time
+	id                           string
 	podrijetlo, metoda, biljeska string
 	razina, sirovo               sql.NullInt64
 	protok, temp                 sql.NullFloat64
@@ -551,20 +599,23 @@ type redakOcitanja struct {
 // prije ispravka po ručnom očitanju: arhiva drži što je izvor rekao, a
 // ručno očitanje ima svoj izvor ispred dojava. SirovoCm je vrijednost
 // uređaja prije umjerenja i ispravka; bez njega očitanje nije ni umjereno
-// ni ispravljeno, pa vrijedi upisani vodostaj. Protok koji je goCOP
+// ni ispravljeno, pa vrijedi upisani vodostaj. Očitanje kojem je vodostaj
+// ispražnjen nema ga ni kad je vrijednost uređaja uz njega ostala: maknuo ga
+// je čovjek jer nije dobar. Protok koji je goCOP
 // izračunao našom krivuljom nije podatak izvora, pa se ne ulaže; uz
 // ispravljeni vodostaj ulaže se protok koji je izvor dao uz vrijednost
 // uređaja (models.ProtokIzvora).
 func (r redakOcitanja) ocitanje(letva string) ocitanje {
-	o := ocitanje{letva: letva, izvor: IzvoriUzivo[r.podrijetlo], kad: r.kad}
+	o := ocitanje{id: r.id, letva: letva, izvor: IzvoriUzivo[r.podrijetlo], kad: r.kad}
 	switch {
+	case !r.razina.Valid:
 	case r.sirovo.Valid:
 		st := models.Station{UmjerenjeOdsjecak: nullBroj(r.odsjecak), UmjerenjeNagib: nullBroj(r.nagib)}
 		o.vodostaj = broj(float64(st.Umjeri(int(r.sirovo.Int64))))
-		if r.razina.Valid && float64(r.razina.Int64) != *o.vodostaj {
+		if float64(r.razina.Int64) != *o.vodostaj {
 			o.ispravljeno = broj(float64(r.razina.Int64))
 		}
-	case r.razina.Valid:
+	default:
 		o.vodostaj = broj(float64(r.razina.Int64))
 	}
 	o.protok = models.ProtokIzvora(nullBroj(r.protok), r.metoda, r.biljeska)
@@ -584,72 +635,92 @@ func nullBroj(v sql.NullFloat64) *float64 {
 
 func broj(v float64) *float64 { return &v }
 
-// poNizovima slaže očitanja od trenutka od u nizove po izvoru i veličini.
-func poNizovima(ocitanja []ocitanje, od time.Time) map[niz][]arhiva.Redak {
+// poNizovima slaže očitanja u nizove po izvoru i veličini.
+func poNizovima(ocitanja []ocitanje) map[niz][]arhiva.Redak {
 	out := map[niz][]arhiva.Redak{}
-	for _, o := range zaUlaganje(ocitanja, od) {
+	for _, o := range ocitanja {
 		dodajOcitanje(out, o)
 	}
 	return out
 }
 
-// zaUlaganje su očitanja od trenutka od koja se ulažu: puni sati, kao i u
-// operativi; izvor koji u tom razdoblju puni sat nema nijednom ulaže se
-// kakav jest.
-func zaUlaganje(ocitanja []ocitanje, od time.Time) []ocitanje {
+// zaUlaganje su očitanja koja se ulažu: puni sati, kao i u operativi; izvor
+// koji među njima puni sat nema nijednom ulaže se kakav jest.
+func zaUlaganje(ocitanja []ocitanje) []ocitanje {
 	punih := map[string]bool{}
 	for _, o := range ocitanja {
-		if !o.kad.Before(od) && punSat(o.kad) {
+		if punSat(o.kad) {
 			punih[o.izvor] = true
 		}
 	}
 	var out []ocitanje
 	for _, o := range ocitanja {
-		if !o.kad.Before(od) && (!punih[o.izvor] || punSat(o.kad)) {
+		if !punih[o.izvor] || punSat(o.kad) {
 			out = append(out, o)
 		}
 	}
 	return out
 }
 
-// ispravljeni slaže ispravljene vodostaje od trenutka od po izvoru. Svaki
-// izvor letve ima svoj popis, i prazan, da prepis makne sate kojima je
-// ispravak u međuvremenu ukinut.
-func ispravljeni(ocitanja []ocitanje, od time.Time) map[string][]arhiva.Redak {
-	out := map[string][]arhiva.Redak{}
-	for _, o := range zaUlaganje(ocitanja, od) {
-		redci := out[o.izvor]
-		if o.ispravljeno != nil && arhiva.MogucaVrijednost("vodostaj", *o.ispravljeno) {
-			redci = append(redci, arhiva.Redak{Vrijeme: o.kad.UTC(), Vrijednost: *o.ispravljeno})
+// ispravljeniIzvora su ispravljeni vodostaji jednog izvora letve i trenuci
+// svih njegovih očitanja iz baze, i onih bez ispravka.
+type ispravljeniIzvora struct {
+	redci []arhiva.Redak
+	uBazi map[int64]bool
+}
+
+// ispravljeni slaže ispravljene vodostaje po izvoru. Svaki izvor letve ima
+// svoj popis, i prazan, da prepis makne sate kojima je ispravak u
+// međuvremenu ukinut.
+func ispravljeni(ocitanja []ocitanje) map[string]ispravljeniIzvora {
+	out := map[string]ispravljeniIzvora{}
+	for _, o := range ocitanja {
+		i, ima := out[o.izvor]
+		if !ima {
+			i.uBazi = map[int64]bool{}
 		}
-		out[o.izvor] = redci
+		i.uBazi[o.kad.Unix()] = true
+		if o.ispravljeno != nil && arhiva.MogucaVrijednost("vodostaj", *o.ispravljeno) {
+			i.redci = append(i.redci, arhiva.Redak{Vrijeme: o.kad.UTC(), Vrijednost: *o.ispravljeno})
+		}
+		out[o.izvor] = i
 	}
 	return out
 }
 
-// prepisiIspravljene iznova upiše ispravljene vodostaje letve od trenutka od
-// do kraja, a barem zadnjih prepisIspravka dana, po izvoru
-// (arhiva.PrepisiRazdoblje).
-func (u *Ulagac) prepisiIspravljene(sliv, letva string, ocitanja []ocitanje, od, kraj time.Time, iz *Ishod, ostaci *error) error {
-	if zadnji := kraj.AddDate(0, 0, -prepisIspravka); zadnji.Before(od) {
-		od = zadnji
+// mijenja javlja prepisuje li se ispravljeni vodostaj trenutka t: u zadnjim
+// danima, od novije do kraja, svaki, a prije njih samo onaj kojem je
+// očitanje još u bazi. Stara javna očitanja baza zaboravi kad ih arhiva drži
+// (ZaboraviJavna), pa ispravljeni vodostaj takvog sata stoji još samo u
+// stablu.
+func (i ispravljeniIzvora) mijenja(novije, kraj time.Time) func(time.Time) bool {
+	return func(t time.Time) bool {
+		return i.uBazi[t.Unix()] || (!t.Before(novije) && t.Before(kraj))
 	}
-	po := ispravljeni(ocitanja, od)
+}
+
+// prepisiIspravljene iznova upiše ispravljene vodostaje letve iz opsega o
+// do kraja, a barem zadnjih prepisIspravka dana, po izvoru
+// (arhiva.PrepisiSate). Koji se sati pritom mijenjaju, kaže mijenja.
+func (u *Ulagac) prepisiIspravljene(sliv, letva string, ocitanja []ocitanje, o opseg, kraj time.Time, iz *Ishod, ostaci *error) error {
+	novije := kraj.AddDate(0, 0, -prepisIspravka)
+	o.od = minVrijeme(o.od, novije)
+	po := ispravljeni(o.uzmi(ocitanja))
 	izvori := make([]string, 0, len(po))
 	for izvor := range po {
 		izvori = append(izvori, izvor)
 	}
 	sort.Strings(izvori)
 	for _, izvor := range izvori {
-		ide, err := u.prepisujeSe(sliv, niz{letva, arhiva.Ispravljeni(izvor), "vodostaj"}, po[izvor], iz)
+		ide, err := u.prepisujeSe(sliv, niz{letva, arhiva.Ispravljeni(izvor), "vodostaj"}, po[izvor].redci, iz)
 		if err != nil {
 			return fmt.Errorf("%s: %w", letva, err)
 		}
 		if !ide {
 			continue
 		}
-		err = arhiva.PrepisiRazdoblje(u.Koren, sliv, letva, arhiva.Ispravljeni(izvor), "vodostaj", "satni",
-			od.UTC(), kraj.UTC(), po[izvor])
+		err = arhiva.PrepisiSate(u.Koren, sliv, letva, arhiva.Ispravljeni(izvor), "vodostaj", "satni",
+			po[izvor].mijenja(novije, kraj), po[izvor].redci)
 		if err = arhiva.SkupiOstatak(err, ostaci); err != nil {
 			return fmt.Errorf("%s: %w", letva, err)
 		}
@@ -673,13 +744,10 @@ func (u *Ulagac) prepisujeSe(sliv string, n niz, redci []arhiva.Redak, iz *Ishod
 // dodajOcitanje doda vrijednosti očitanja u nizove njegovih veličina;
 // vrijednost koju gradnja ne bi primila preskoči.
 func dodajOcitanje(out map[niz][]arhiva.Redak, o ocitanje) {
-	for _, v := range []struct {
-		velicina string
-		v        *float64
-	}{{"vodostaj", o.vodostaj}, {"protok", o.protok}, {"temperatura", o.temperatura}} {
-		if v.v != nil && arhiva.MogucaVrijednost(v.velicina, *v.v) {
-			k := niz{o.letva, o.izvor, v.velicina}
-			out[k] = append(out[k], arhiva.Redak{Vrijeme: o.kad.UTC(), Vrijednost: *v.v})
+	for _, velicina := range []string{"vodostaj", "protok", "temperatura"} {
+		if v := o.vrijednost(velicina); v != nil && arhiva.MogucaVrijednost(velicina, *v) {
+			k := niz{o.letva, o.izvor, velicina}
+			out[k] = append(out[k], arhiva.Redak{Vrijeme: o.kad.UTC(), Vrijednost: *v})
 		}
 	}
 }
@@ -688,7 +756,7 @@ func punSat(t time.Time) bool { return t.Minute() == 0 && t.Second() == 0 }
 
 // poredani su nizovi redom izvora i veličine, da ulaganje ide uvijek istim
 // redom.
-func poredani(m map[niz][]arhiva.Redak) []niz {
+func poredani[V any](m map[niz]V) []niz {
 	out := make([]niz, 0, len(m))
 	for k := range m {
 		out = append(out, k)
@@ -703,15 +771,20 @@ func poredani(m map[niz][]arhiva.Redak) []niz {
 }
 
 // vodostajiPoDanu je dnevni srednjak vodostaja letve (svi izvori zajedno),
-// po danu od 1970. po zagrebačkom vremenu.
+// po danu od 1970. po zagrebačkom vremenu, iz ispravljenih vrijednosti gdje
+// ih ima, kao u spojenom nizu.
 func vodostajiPoDanu(ocitanja []ocitanje) map[int64]float64 {
 	zbroj, n := map[int64]float64{}, map[int64]int{}
 	for _, o := range ocitanja {
 		if o.vodostaj == nil {
 			continue
 		}
+		v := o.vodostaj
+		if o.ispravljeno != nil {
+			v = o.ispravljeno
+		}
 		d := danUZagrebu(o.kad)
-		zbroj[d] += *o.vodostaj
+		zbroj[d] += *v
 		n[d]++
 	}
 	out := map[int64]float64{}

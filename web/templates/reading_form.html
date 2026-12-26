@@ -26,7 +26,7 @@
        otvorena; temperatura i protok su rjeđi, pa stoje sa strane, ali u
        istom obrascu — sve se sprema jednim gumbom. -->
   <div class="kartice" role="tablist" aria-label="Što upisuješ">
-    <button type="button" class="kartica-gumb" role="tab" aria-selected="true" aria-controls="kartica-vodostaj" data-polja="level_cm,level2_cm,note,oborina_mm,led,led_posto">{{icon "waves"}} Vodostaj</button>
+    <button type="button" class="kartica-gumb" role="tab" aria-selected="true" aria-controls="kartica-vodostaj" data-polja="level_cm,level2_cm,note,oborina_mm,led,led_posto,gate,gate_pct,structure_state,ag_hours_1,ag_hours_2,ag_hours_3">{{icon "waves"}} Vodostaj</button>
     <button type="button" class="kartica-gumb" role="tab" aria-selected="false" aria-controls="kartica-temperatura" data-polja="temp_c,temp_note">{{icon "sun"}} Temperatura</button>
     <button type="button" class="kartica-gumb" role="tab" aria-selected="false" aria-controls="kartica-protok" data-polja="flow_m3s,flow_method,flow_note">{{icon "activity"}} Protok</button>
   </div>
@@ -42,7 +42,7 @@
              value="{{if .Reading.LevelCm}}{{intOf .Reading.LevelCm}}{{end}}" placeholder="0" {{if not .IsEdit}}autofocus{{end}}>
       </div>
     </div>
-    {{if or .IsSluice .DrugaLetva}}
+    {{if or .IsSluice .DrugaLetva .Reading.Level2Cm}}
     <div class="form-group">
       <label class="form-label" for="level2_cm">{{if .IsSluice}}Nizvodni vodostaj (cm){{else}}Vanjska strana (cm){{end}}</label>
       <div class="unos-predznak">
@@ -86,8 +86,8 @@
   </div>
   {{end}}
 
-  {{with .ZapornicaNa}}<p class="form-help">Ustava je u sklopu crpne stanice, pa se zapornica upisuje u očitanju stanice: <a href="/readings/new?structure={{.ID}}">{{.Name}}</a>.</p>{{end}}
-  {{if .ImaZapornicu}}
+  {{with .ZapornicaNa}}<p class="form-help">Ustava je u sklopu crpne stanice, pa se zapornica upisuje u očitanju stanice: {{if $.ZapornicaBezUpisa}}{{.Name}}{{else}}<a href="/readings/new?structure={{.ID}}">{{.Name}}</a>{{end}}.</p>{{end}}
+  {{if or .ImaZapornicu .Reading.Gate .Reading.GatePct}}
   <div class="form-group">
     <label class="form-label" for="gate">Zapornica</label>
     <select id="gate" name="gate" class="form-control">
@@ -105,7 +105,7 @@
   </div>
   {{end}}
 
-  {{if .IsPump}}
+  {{if or .IsPump .Reading.StructureState}}
   <div class="form-row">
     <div class="form-group">
       <label class="form-label" for="structure_state">Stanje crpne stanice</label>
@@ -115,6 +115,8 @@
       </select>
     </div>
   </div>
+  {{end}}
+  {{if or .IsPump .Reading.HasAgHours}}
   <details {{if .Reading.HasAgHours}}open{{end}} class="mb-4">
     <summary class="form-label cursor-pointer">Sati rada agregata</summary>
     <div class="form-row mt-2">
@@ -174,6 +176,7 @@
         <select id="flow_method" name="flow_method" class="form-control">
           <option value="">— nije zapisano —</option>
           {{range flowMethods}}<option value="{{.}}" {{if eq . $.Reading.FlowMethod}}selected{{end}}>{{flowMethod .}}</option>{{end}}
+          {{if eq .Reading.FlowMethod "KRIVULJA"}}<option value="KRIVULJA" selected>{{flowMethod "KRIVULJA"}}</option>{{end}}
         </select>
       </div>
     </div>
@@ -267,7 +270,13 @@
     const obrazac = polje && polje.form;
     if (!obrazac || polje.dataset.zadano === undefined) { return; }
     let dirano = false;
-    polje.addEventListener('input', function () { dirano = true; delete polje.dataset.programsko; });
+    const oznaciDirano = function () {
+      if (obrazac.dataset && obrazac.dataset.vracaUpisano) { return; }
+      dirano = true;
+      delete polje.dataset.programsko;
+    };
+    polje.addEventListener('input', oznaciDirano);
+    polje.addEventListener('change', oznaciDirano);
     // Vraćeno upisano nosi vrijeme kad je poslano. Osvježeno bi bilo drugo
     // očitanje, a program je prvo možda već upisao.
     obrazac.addEventListener('upisano-vraceno', function () { dirano = true; });

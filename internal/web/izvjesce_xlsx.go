@@ -4,10 +4,27 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"gocop/internal/models"
 	"gocop/internal/xlsxw"
 )
+
+// datumXLSX ispisuje datum iz baze kroz postojeći models.DatumHRProcitan, ali
+// s razmakom koji se ne lomi (U+00A0) da ga Excel ne prelomi usred datuma.
+func datumXLSX(s string) string {
+	d, ok := models.DatumHRProcitan(s)
+	if !ok {
+		return d
+	}
+	return strings.ReplaceAll(d, " ", "\u00a0")
+}
+
+// vrijemeXLSX ispisuje trenutak u domaćem vremenu zajedničkim zapisom datuma
+// s razmakom koji se ne lomi (U+00A0).
+func vrijemeXLSX(t time.Time) string {
+	return t.In(models.Zagreb).Format("2.\u00a01.\u00a02006. 15:04")
+}
 
 const stupacaLetve = 9
 
@@ -92,7 +109,7 @@ func KnjigaLetve(iz IzvjesceLetve, z ZaglavljeIzvoza) *xlsxw.Knjiga {
 	}
 	x.naslov("O ovom izvozu")
 	x.polje("Sastavio", iz.Sastavio)
-	x.polje("Sastavljeno", iz.Kad.In(models.Zagreb).Format("02.01.2006. 15:04"))
+	x.polje("Sastavljeno", vrijemeXLSX(iz.Kad))
 	x.napomena("Excel je sastavljen iz istih podataka koje prikazuje otvorena stranica i ne mijenja podatke u programu.")
 	return k
 }
@@ -173,7 +190,7 @@ func (x listLetve) kartica(iz IzvjesceLetve) {
 			if e.Kind == models.ExtremeMax {
 				vrsta = "najviši"
 			}
-			rows = append(rows, []string{vrsta, e.Label(), datumHR(e.OnDate), models.QualityLabel(e.Quality), strings.Trim(e.Source+" — "+e.Method+"\n"+e.Note, " —\n")})
+			rows = append(rows, []string{vrsta, e.Label(), datumXLSX(e.OnDate), models.QualityLabel(e.Quality), strings.Trim(e.Source+" — "+e.Method+"\n"+e.Note, " —\n")})
 		}
 		x.tablica([]string{"Vrsta", "Vodostaj", "Datum", "Podrijetlo", "Izvor i način"}, rows)
 		x.napomena("Vrijednost koja nije izmjerena na ovoj letvi ne ulazi u pragove ni u izračun stadija obrane.")
@@ -204,7 +221,7 @@ func (x listLetve) historijat(iz IzvjesceLetve) {
 		for _, c := range iz.Station.ZeroDatumHistory {
 			od := "od početka mjerenja"
 			if c.ValidFrom != "" {
-				od = datumHR(c.ValidFrom)
+				od = datumXLSX(c.ValidFrom)
 			}
 			rows = append(rows, []string{od, brojHRd(c.Datum, 3), c.System, c.Note})
 		}
@@ -214,7 +231,7 @@ func (x listLetve) historijat(iz IzvjesceLetve) {
 		x.naslov("Niz mjerenja")
 		var rows [][]string
 		for _, s := range iz.Sazetak {
-			rows = append(rows, []string{models.NazivVelicine(s.Velicina), datumHR(s.Od) + " – " + datumHR(s.Do), brojHR(s.Zapisa), brojHRf(s.Srednjak, 1), brojHRf(s.Min, 1) + " (" + datumHR(s.MinNa) + ")", brojHRf(s.Max, 1) + " (" + datumHR(s.MaxNa) + ")"})
+			rows = append(rows, []string{models.NazivVelicine(s.Velicina), datumXLSX(s.Od) + " – " + datumXLSX(s.Do), brojHR(s.Zapisa), vrijednostSazetka(s, s.Srednjak), vrijednostSazetka(s, s.Min) + " (" + datumXLSX(s.MinNa) + ")", vrijednostSazetka(s, s.Max) + " (" + datumXLSX(s.MaxNa) + ")"})
 		}
 		x.tablica([]string{"Veličina", "Razdoblje", "Zapisa", "Srednjak", "Najmanje", "Najviše"}, rows)
 	}
@@ -226,7 +243,7 @@ func (x listLetve) historijat(iz IzvjesceLetve) {
 			for _, d := range s.Dijelovi {
 				izvori = append(izvori, models.NazivIzvora(d.Izvor)+" "+d.UdioHR(s.Zapisa))
 			}
-			rows = append(rows, []string{models.NazivVelicine(s.Velicina), s.Korak, datumHR(s.Od) + " – " + datumHR(s.Do), brojHR(s.Zapisa), strings.Join(izvori, ", ")})
+			rows = append(rows, []string{models.NazivVelicine(s.Velicina), s.Korak, datumXLSX(s.Od) + " – " + datumXLSX(s.Do), brojHR(s.Zapisa), strings.Join(izvori, ", ")})
 		}
 		x.tablica([]string{"Veličina", "Korak", "Razdoblje", "Zapisa", "Izvori"}, rows)
 	}
@@ -236,13 +253,13 @@ func (x listLetve) historijat(iz IzvjesceLetve) {
 		for _, k := range iz.Krivulje {
 			do := "do danas"
 			if k.VrijediDo != "" {
-				do = datumHR(k.VrijediDo)
+				do = datumXLSX(k.VrijediDo)
 			}
 			var raspon []string
 			for _, o := range k.Odsjecci {
 				raspon = append(raspon, fmt.Sprintf("%d do %d cm", o.OdCm, o.DoCm))
 			}
-			rows = append(rows, []string{datumHR(k.VrijediOd) + " – " + do, strconv.Itoa(len(k.Odsjecci)), strings.Join(raspon, "\n"), k.Izvor})
+			rows = append(rows, []string{datumXLSX(k.VrijediOd) + " – " + do, strconv.Itoa(len(k.Odsjecci)), strings.Join(raspon, "\n"), k.Izvor})
 		}
 		x.tablica([]string{"Vrijedi", "Odsječaka", "Raspon vodostaja", "Izvor"}, rows)
 	}
@@ -264,9 +281,9 @@ func (x listLetve) historijat(iz IzvjesceLetve) {
 		for _, e := range iz.Episodes {
 			do := "traje"
 			if e.EndedAt != nil {
-				do = e.EndedAt.In(models.Zagreb).Format("02.01.2006. 15:04")
+				do = vrijemeXLSX(*e.EndedAt)
 			}
-			rows = append(rows, []string{e.SectionCode, e.StartedAt.In(models.Zagreb).Format("02.01.2006. 15:04"), do, strconv.Itoa(e.Days()), e.PeakLabel(), e.Phase.Label()})
+			rows = append(rows, []string{e.SectionCode, vrijemeXLSX(e.StartedAt), do, strconv.Itoa(e.Days()), e.PeakLabel(), e.Phase.Label()})
 		}
 		x.tablica([]string{"Dionica", "Od", "Do", "Dana", "Vrh", "Najviši stadij"}, rows)
 	}
@@ -287,6 +304,44 @@ func tablicaValova(valovi []models.Val, zbroj []models.ZbrojStupnja) ([]string, 
 		redci = append(redci, append(r, celijeStupnjevaVala(v, zbroj)...))
 	}
 	return glave, redci
+}
+
+// znakova je koliko znakova teksta sigurno stane u redak stupca i: širina
+// stupca u Excelovim jedinicama (širina znamenke, a slova su uža). Stupac
+// bez zadane širine ima Excelovu zadanu.
+func (x listLetve) znakova(i int) int {
+	sirina := 8.43
+	if i < len(x.l.Sirine) {
+		sirina = x.l.Sirine[i]
+	}
+	return max(int(sirina), 1)
+}
+
+// visinaUStupcu je visina retka u točkama za tekst prelomljen po riječima
+// u stupac od znakova; najmanje jedan redak (18,5).
+func visinaUStupcu(tekst string, znakova int) float64 {
+	redaka := 0
+	for _, crta := range strings.Split(tekst, "\n") {
+		redaka++
+		duljina := 0
+		for _, rijec := range strings.Fields(crta) {
+			n := len([]rune(rijec))
+			switch {
+			case duljina == 0:
+				duljina = n
+			case duljina+1+n <= znakova:
+				duljina += 1 + n
+			default:
+				redaka++
+				duljina = n
+			}
+			for duljina > znakova { // riječ dulja od stupca
+				redaka++
+				duljina -= znakova
+			}
+		}
+	}
+	return float64(redaka)*13.5 + 5
 }
 
 func (x listLetve) ocitanja(iz IzvjesceLetve) {
@@ -331,7 +386,7 @@ func (x listLetve) ocitanja(iz IzvjesceLetve) {
 	}
 	x.l.Dodaj(zaglavlje...)
 	for _, o := range iz.Ocitanja {
-		row := []xlsxw.Celija{xlsxw.T(o.LocalTime().Format("02.01.2006. 15:04"), xlsxw.TablicaTekst)}
+		row := []xlsxw.Celija{xlsxw.T(vrijemeXLSX(o.LocalTime()), xlsxw.TablicaTekst)}
 		if o.LevelCm != nil {
 			row = append(row, xlsxw.N(float64(*o.LevelCm), xlsxw.Tablica))
 		} else {
@@ -385,18 +440,19 @@ func (x listLetve) ocitanja(iz IzvjesceLetve) {
 		if odakle == "" {
 			odakle = o.Source
 		}
-		stupanj := ""
-		if o.Phase.InForce() {
-			stupanj = o.Phase.Label()
-		}
+		napomena, stadij := iz.napomenaExcela(o), iz.stadijOcitanja(o)
+		iStadij := len(row)
 		row = append(row,
-			xlsxw.T(stupanj, xlsxw.TablicaTekst),
+			xlsxw.T(stadij, xlsxw.TablicaTekst),
 			xlsxw.T(o.Observer, xlsxw.TablicaTekst),
 			xlsxw.T(odakle, xlsxw.TablicaTekst),
-			xlsxw.T(o.Note, xlsxw.TablicaTekst))
+			xlsxw.T(napomena, xlsxw.TablicaTekst))
 		r := x.l.Redak()
 		x.l.Dodaj(row...)
-		x.l.Visina(r, visinaTeksta(o.Note, 30, 18, 18))
+		// redak mora primiti i stadij s dodatkom („· nije potvrđeno”) i
+		// napomenu, svaki u svom stupcu
+		x.l.Visina(r, max(visinaUStupcu(stadij, x.znakova(iStadij)), visinaUStupcu(napomena, x.znakova(len(row)-1))))
 	}
+	x.napomena(iz.napomenaStarihKvara())
 	x.napomena("Kota vode i protok nisu mjereni nego preračunati iz kote nule vodomjera i službene krivulje protoka koja je tada vrijedila.")
 }

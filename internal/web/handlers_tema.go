@@ -1,12 +1,16 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"html/template"
+	"log"
 	"net/http"
 	"strings"
 
 	"gocop/internal/models"
+	"gocop/internal/service"
 )
 
 // Tema: boje programa u Administraciji › Tema. Zadane su u style.css (boje
@@ -32,6 +36,8 @@ type TemaData struct {
 	// iscrtavanja (stil s okvira inače drži zadane boje); propušta samo
 	// #rrggbb, kao /tema.css
 	PregledCSS template.CSS
+	// Neprocitane: tema nije pročitana, pa obrazac pokazuje zadane boje
+	Neprocitane bool
 }
 
 // StupacTeme je jedna tema na stranici: birači, pregled i provjere
@@ -73,14 +79,15 @@ func (h *AktiHandler) ShowTema(w http.ResponseWriter, r *http.Request) {
 	if s == nil || u == nil {
 		return
 	}
-	t := s.Tema(r.Context())
+	t, neprocitane := procitajTemuZaStranicu(r.Context(), s)
 	d := TemaData{CurrentUser: u, Permissions: perms, ActiveNav: "admin", ViewAsBanner: viewBanner(r), SuccessMessage: base.SuccessMessage, ErrorMessage: base.ErrorMessage,
-		Tema:       t,
-		Svijetla:   t.Svijetla.Popunjeno(models.ZadanaSvijetla, true),
-		Tamna:      t.Tamna.Popunjeno(models.ZadanaTamna, false),
-		Provjere:   t.Provjere(),
-		Najmanje:   models.NajmanjiDopusteniKontrast,
-		PregledCSS: template.CSS(t.CSSZa(`[data-tema-pregled="light"]`, `[data-tema-pregled="dark"]`)),
+		Tema:        t,
+		Svijetla:    t.Svijetla.Popunjeno(models.ZadanaSvijetla, true),
+		Tamna:       t.Tamna.Popunjeno(models.ZadanaTamna, false),
+		Provjere:    t.Provjere(),
+		Najmanje:    models.NajmanjiDopusteniKontrast,
+		PregledCSS:  template.CSS(t.CSSZa(`[data-tema-pregled="light"]`, `[data-tema-pregled="dark"]`)),
+		Neprocitane: neprocitane,
 	}
 	if err := h.tmplTema.ExecuteTemplate(w, "administracija_tema.html", d); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -95,13 +102,10 @@ func (h *AktiHandler) HandleTema(w http.ResponseWriter, r *http.Request) {
 	if s == nil {
 		return
 	}
-	var t models.Tema
-	if r.FormValue("radnja") != "zadano" {
-		var err error
-		if t, err = temaIzObrasca(r); err != nil {
-			redirectWith(w, r, "/administracija/tema", "error", err.Error())
-			return
-		}
+	t, err := temaZaSpremanje(r, s)
+	if err != nil {
+		redirectWith(w, r, "/administracija/tema", "error", err.Error())
+		return
 	}
 	if err := s.SpremiTemu(r.Context(), perms, t); err != nil {
 		redirectWith(w, r, "/administracija/tema", "error", err.Error())
@@ -112,6 +116,29 @@ func (h *AktiHandler) HandleTema(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirectWith(w, r, "/administracija/tema", "success", "Tema je spremljena i vrijedi na svim računalima.")
+}
+
+func procitajTemuZaStranicu(ctx context.Context, s *service.AktService) (models.Tema, bool) {
+	t, err := s.ProcitajTemu(ctx)
+	if err != nil {
+		log.Printf("stranica Tema: tema nije pročitana: %v", err)
+		return t, true
+	}
+	return t, false
+}
+
+func temaZaSpremanje(r *http.Request, s *service.AktService) (models.Tema, error) {
+	if r.FormValue("radnja") == "zadano" {
+		return models.Tema{}, nil
+	}
+	if r.FormValue("neprocitane") == "1" {
+		return models.Tema{}, errors.New("Tema nije bila pročitana, pa izmjene nisu spremljene. Učitaj stranicu ponovno.")
+	}
+	if _, err := s.ProcitajTemu(r.Context()); err != nil {
+		log.Printf("spremanje teme: postojeća tema nije pročitana: %v", err)
+		return models.Tema{}, errors.New("Tema sada nije pročitana, pa izmjene nisu spremljene. Pokušaj ponovno.")
+	}
+	return temaIzObrasca(r)
 }
 
 // PregledTeme vraća stil i provjere čitljivosti za boje iz obrasca, bez

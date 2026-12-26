@@ -102,6 +102,7 @@ type KisaNaslovne struct {
 	Lanac             []RijekaKise
 	Retci             []RedakJaceKise
 	Vise, ViseMobitel string
+	ViseURL           string
 }
 
 // danKise je oznaka dana d (-2…2): prozor od 24 h koji završava d dana od
@@ -199,12 +200,22 @@ func (k KisaNaslovne) ImaOcekivano() bool {
 	return false
 }
 
+func imaOcekivanoURetcima(retci []RedakJaceKise, najvise int) bool {
+	return slices.ContainsFunc(retci[:min(len(retci), najvise)], func(r RedakJaceKise) bool {
+		return slices.ContainsFunc(r.Dijelovi, func(d DioTrake) bool { return d.Ocekivano })
+	})
+}
+
 // ImaOcekivanoNaTraci kaže pokazuje li koja traka očekivanu kišu, da je ključ
 // ispod redaka ne objašnjava kad je nema; gleda samo retke koje kartica crta
 func (k KisaNaslovne) ImaOcekivanoNaTraci() bool {
-	return slices.ContainsFunc(k.Retci[:min(len(k.Retci), NajviseRedaka)], func(r RedakJaceKise) bool {
-		return slices.ContainsFunc(r.Dijelovi, func(d DioTrake) bool { return d.Ocekivano })
-	})
+	return imaOcekivanoURetcima(k.Retci, NajviseRedaka)
+}
+
+// ImaOcekivanoNaTraciMobitel kaže pokazuje li koja od traka vidljivih na
+// mobitelu (prva NajviseRedakaMobitel retka) očekivanu kišu
+func (k KisaNaslovne) ImaOcekivanoNaTraciMobitel() bool {
+	return imaOcekivanoURetcima(k.Retci, NajviseRedakaMobitel)
 }
 
 // imeSliva: naziv iz registra, a bez njega oznaka
@@ -300,8 +311,8 @@ var krajMedjusliva = map[string]string{
 	"K": "komarom", "L": "komarom", "M": "komarom", "N": "komarom", "O": "komarom",
 }
 
-// porastRetka: porast letve na kraju međusliva u dnevnoj prognozi; bez
-// porasta te letve ništa. Kad je letva nepoznata ili je nema u nizu, prva
+// porastRetka: porast letve na kraju međusliva u prognozi; bez porasta te
+// letve ništa. Kad je letva nepoznata ili je nema u nizu, prva
 // letva međusliva s porastom.
 func porastRetka(s SlivUKisi) string {
 	if kraj, ok := krajMedjusliva[s.Sliv]; ok {
@@ -439,7 +450,7 @@ func kisaNaslovne(p kisaSlivovaPodaci, upozorenja []SlivUKisi, sad time.Time) Ki
 	if izdano.IsZero() {
 		izdano = sad
 	}
-	k := KisaNaslovne{Lanac: lanacKise(p.Slivovi)}
+	k := KisaNaslovne{Lanac: lanacKise(p.Slivovi), ViseURL: "/slivovi#kisa"}
 	for _, s := range upozorenja {
 		k.Retci = append(k.Retci, redakKise(s, izdano))
 	}

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -150,17 +151,37 @@ func TestStaroStanjeArhiviranaJeRijesena(t *testing.T) {
 	}
 }
 
-// Filtar „riješene” trebao bi naći i prijavu sa starim stanjem „ARHIVIRANA”
-// koja je stigla razmjenom; sada je ne nalazi jer uspoređuje spremljeno stanje
+// Prijava koju je riješenom označilo starije izdanje stiže razmjenom sa
+// stanjem „ARHIVIRANA”. Filtar „riješene” je nađe, filtar „objavljene” ne, a
+// u knjizi ostaje riječ kakva je stigla.
 func TestFiltarRijesenihNalaziStaroStanje(t *testing.T) {
-	t.Skip("poznata greška: List s filtrom stanja ne prevodi staro stanje ARHIVIRANA")
-	_, repo := bazaPrenesenih(t)
-	ctx := context.Background()
-	p := objavljenaPrijava("stara", 1, time.Date(2025, 5, 5, 9, 0, 0, 0, models.Zagreb))
-	p.Status = "ARHIVIRANA"
-	nuzno(t, repo.Save(ctx, p))
-	if l, err := repo.List(ctx, FiltarPrijava{Status: models.PrijavaRijesena}); err != nil || len(l) != 1 {
-		t.Errorf("riješene %+v", l)
+	a, b := noviCvor(t, "staro"), noviCvor(t, "novo")
+	dan := time.Date(2025, 5, 5, 9, 0, 0, 0, models.Zagreb)
+	stara, nova, otvorena := objavljenaPrijava("stara", 1, dan), objavljenaPrijava("nova", 2, dan), objavljenaPrijava("otvorena", 3, dan)
+	stara.Status, nova.Status = "ARHIVIRANA", models.PrijavaRijesena
+	for _, p := range []*models.PrijavaSTerena{stara, nova, otvorena} {
+		nuzno(t, NewPrijavaRepository(a.db, a.rec).Save(ctxRaz, p))
+	}
+	posalji(t, a, b)
+	repo := NewPrijavaRepository(b.db, b.rec)
+	for stanje, htio := range map[string][]string{
+		models.PrijavaRijesena:   {"nova", "stara"},
+		models.PrijavaObjavljena: {"otvorena"},
+		models.PrijavaNacrt:      nil,
+	} {
+		l, err := repo.List(ctxRaz, FiltarPrijava{Status: stanje})
+		nuzno(t, err)
+		var ids []string
+		for _, p := range l {
+			ids = append(ids, p.ID)
+		}
+		slices.Sort(ids)
+		if !reflect.DeepEqual(ids, htio) {
+			t.Errorf("filtar %s: %v, htio %v", stanje, ids, htio)
+		}
+	}
+	if n := brojRedaka(t, b.db, `SELECT COUNT(*) FROM record_versions WHERE entity_id = 'stara' AND json_extract(payload, '$.status') = 'ARHIVIRANA'`); n != 1 {
+		t.Errorf("zapis u knjizi je prepisan")
 	}
 }
 

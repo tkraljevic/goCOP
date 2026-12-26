@@ -231,7 +231,8 @@ višegodišnji srednji protok, kota nule i kvar mjernog uređaja.
 - **Što mu se zadaje:** šifra ili ime letve (`station`); mjesec za
   srednji protok (`month`, 1–12, zadano sadašnji).
 - **Što vraća:** sadašnje stanje letve i promjenu za 24 sata. Srednji
-  protok stiže za godinu i za izabrani mjesec, iz arhive.
+  protok stiže za godinu i za izabrani mjesec, iz arhive. U promjenu ne
+  ulaze vrijednosti uređaja koji je operater označio u kvaru.
 - **Pazi:** prag koji vodostaj doseže nije proglašena obrana. Je li obrana
   proglašena, kaže `get_defense_status`. Kad arhiva nema dovoljno punih
   godina, srednjeg protoka nema, a odgovor kaže koliko godina ima.
@@ -247,7 +248,9 @@ danima.
 - **Što mu se zadaje:** letva (`station`); razdoblje od–do (`from`,
   `to`) ili zadnjih toliko sati (`hours`) ili dana (`days`); najviše
   očitanja (`limit`, zadano 500).
-- **Što vraća:** očitanja, najnovije prvo, i sažetak razdoblja.
+- **Što vraća:** očitanja, najnovije prvo, i sažetak razdoblja. Vrijednosti
+  uređaja koji je operater označio u kvaru ostaju na popisu, ali u sažetak ne
+  ulaze.
 - **Pazi:** najviše 31 dan; bez razdoblja zadnjih 7 dana. Za staru
   povijest je `get_history`.
 - **Primjer:** „Kako se kretala Karašica zadnjih tjedan dana?”

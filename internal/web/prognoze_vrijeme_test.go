@@ -199,6 +199,8 @@ func dhmzProba(t *testing.T, upozorenje string) *dhmz.Klijent {
 			w.Write([]byte(`<alert><info><language>hr</language><event>` + upozorenje + `</event><description>do 25 mm</description>
 <onset>` + od.Format("2006-01-02 15:04:05-07:00") + `</onset><expires>` + do.Format("2006-01-02 15:04:05-07:00") + `</expires>
 <parameter><valueName>awareness_level</valueName><value>3; orange; Severe</value></parameter><area><areaDesc>Osječko-baranjska</areaDesc></area><area><areaDesc>Zadarska</areaDesc></area></info></alert>`))
+		case "/cap-sutra":
+			w.Write([]byte(`<alert/>`))
 		case "/r":
 			w.Write([]byte(`<regije_danas><datum>26.09.2026.</datum><istocna>Oblačno s kišom.</istocna></regije_danas>`))
 		default:
@@ -207,7 +209,7 @@ func dhmzProba(t *testing.T, upozorenje string) *dhmz.Klijent {
 	}))
 	t.Cleanup(srv.Close)
 	return &dhmz.Klijent{Adrese: map[string]string{dhmz.AdresaVrijeme: srv.URL + "/v",
-		dhmz.AdresaUpozorenjaDanas: srv.URL + "/cap", dhmz.AdresaUpozorenjaSutra: srv.URL + "/nema",
+		dhmz.AdresaUpozorenjaDanas: srv.URL + "/cap", dhmz.AdresaUpozorenjaSutra: srv.URL + "/cap-sutra",
 		dhmz.AdresaRegije: srv.URL + "/r", dhmz.AdresaBilten: srv.URL + "/nema"}}
 }
 
@@ -227,7 +229,8 @@ func kisaRegije() kisaSlivovaPodaci {
 }
 
 func kisaStanje(sliv string, palo, dolazi float64, razina int, ucestalost string) prognoza.StanjeSliva {
-	return prognoza.StanjeSliva{Sliv: sliv, Palo24: palo, Dolazi48: dolazi, Ima: true, Razina: razina, Ucestalost: ucestalost}
+	return prognoza.StanjeSliva{Sliv: sliv, Palo24: palo, Dolazi48: dolazi, Ima: true, Razina: razina, Ucestalost: ucestalost,
+		Pragovi: prognoza.PragoviKise{Dan1: [3]float64{30, 50, 80}, Dan3: [3]float64{50, 80, 120}, Godina: 30}}
 }
 
 // Dio za Osijek: upozorenje crtom i natpisom, Sada s vjetrom u km/h,
@@ -485,7 +488,8 @@ func TestRedakSliva(t *testing.T) {
 	if mmSliva(0.4) != "0,4 mm" || mmSliva(0) != "0 mm" || mmSliva(17.6) != "18 mm" {
 		t.Error("milimetri sliva")
 	}
-	if rijetkostKise(1, "", "") != "uobičajeno" || rijetkostKise(3, "ovoliko kiše padne prosječno jednom u pet godina", "palo u zadnja 24 sata") != "jednom u pet godina" {
+	if rijetkostKise(1, "", "", true) != "uobičajeno" || rijetkostKise(1, "", "", false) != "nema povijesti za usporedbu" ||
+		rijetkostKise(3, "ovoliko kiše padne prosječno jednom u pet godina", "palo u zadnja 24 sata", true) != "jednom u pet godina" {
 		t.Error("rijetkost")
 	}
 	// razinu daje kiša palih 72 sata: uz rijetkost piše razdoblje, jer ga
@@ -505,7 +509,7 @@ func TestRedakSliva(t *testing.T) {
 	if r.Rijetko != "tri puta godišnje · palo i očekivano u 72 h · "+prognoza.TekstZadrzano {
 		t.Errorf("zadržana razina: %q", r.Rijetko)
 	}
-	if g := rijetkostKise(1, "ovoliko kiše padne prosječno tri puta godišnje", "palo i očekuje se u 72 sata"); g != "tri puta godišnje · palo i očekivano u 72 h" {
+	if g := rijetkostKise(1, "ovoliko kiše padne prosječno tri puta godišnje", "palo i očekuje se u 72 sata", true); g != "tri puta godišnje · palo i očekivano u 72 h" {
 		t.Errorf("palo i očekivano: %q", g)
 	}
 	if s, pr := slivoviDijela(regijeVremena[0], &kisaSlivovaPodaci{}); s != nil || pr.Vrsta != PraznoNedostupno {

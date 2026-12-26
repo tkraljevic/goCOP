@@ -200,6 +200,17 @@ func TestZaglavljenIzvanRasponaINaDnu(t *testing.T) {
 	}
 }
 
+// Uređaj na vrhu vala u jednom satu padne s 520 na 40 cm i ondje stoji, a
+// susjed samo polako pada. To je kvar koji prognoza ne uzima, a ne voda
+// ispod dosega uređaja.
+func TestPadNaNiskuVoduNijeDno(t *testing.T) {
+	pada := map[string][]Tocka{"gornji-brod": niz(0, od(500, -5, 18)...)}
+	k := Prepoznaj(niz(0, spoji(isto(520, 4), isto(40, 14))...), svojstva(), pada)
+	if len(k) != 1 || !k[0].Skokom || k[0].NaDnu || k[0].DnoSusjed || !k[0].BezPrognoze() {
+		t.Errorf("pad na vrhu vala: %+v", k)
+	}
+}
+
 // Dno mjerila: niska zaglavljena vrijednost uz susjeda koji se od početka
 // samo spušta (pomak potvrđuje kvar, ali voda je ispod dosega mjerila).
 // Kad se susjed digne iznad razine s početka, to je kvar i na najnižoj

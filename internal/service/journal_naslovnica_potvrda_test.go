@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -165,5 +166,70 @@ func TestBriseDnevnikStarijiIBezOvlasti(t *testing.T) {
 	}
 	if p.s.BriseDnevnik(&models.User{ID: uuid.New()}, nil, p.oUB, p.uslugaB) {
 		t.Error("bez ovlasti dnevnik usluge se briše")
+	}
+}
+
+// Spremanje naslovnice postojećeg dnevnika čuva sve što obrazac nema
+// (oznaku prijepisa Reconstruction, dionicu, objekt, podatke o otvaranju),
+// a polja koja obrazac ima i osoba ih isprazni ostaju prazna. Novi dnevnik
+// sprema se kao dosad. Podaci su izmišljeni.
+func TestSaveJournalCuvaPoljaBezObrasca(t *testing.T) {
+	p := novaUpisiProba(t)
+	ctx := context.Background()
+	podrucje := models.Area{ID: 15, SectorID: "B"}
+	admin := &models.UserPermissions{IsGlobalAdmin: true}
+	korisnik := &models.User{ID: uuid.New()}
+	pocetak := time.Date(2025, 3, 1, 0, 0, 0, 0, models.Zagreb)
+	kraj := time.Date(2025, 6, 1, 0, 0, 0, 0, models.Zagreb)
+	lat, lon := 45.55, 18.69
+
+	prijepis := &models.Journal{
+		AreaID: 15, Kind: models.JournalKindMaintenanceA02, Title: "A.02 — prijepis", Year: 2025,
+		Contract: "Klasa 123", Reconstruction: true, SectionCode: "B.15.1", StructureID: "obj-1",
+		Contractor: "Stari Izvođač d.o.o.", ContractorLead: "Ivo Ivić", ContractorLeadAct: "Akt 1",
+		Supervisor: "Ana Anić", SupervisorAct: "Akt 2", SupervisorDeputy: "Pero Perić",
+		ChiefSupervisor: "Maja Majić", Investor: "Hrvatske vode",
+		StartedAt: &pocetak, EndedAt: &kraj, Latitude: &lat, Longitude: &lon,
+		Gauges: "letva-1", Notes: "Stara napomena", CreatedBy: "izvorni-autor",
+	}
+	if err := p.repo.SaveJournal(ctx, prijepis); err != nil {
+		t.Fatal(err)
+	}
+	izvorniCreatedAt := prijepis.CreatedAt
+
+	izmjena := models.Journal{
+		ID: prijepis.ID, Kind: models.JournalKindMaintenanceA02, Title: "A.02 — ispravljen naslov", Year: 2025,
+		Contractor: "Novi Izvođač d.o.o.",
+	}
+	if err := p.s.SaveJournal(ctx, korisnik, admin, podrucje, &izmjena); err != nil {
+		t.Fatalf("SaveJournal: %v", err)
+	}
+	got, err := p.s.GetJournal(ctx, prijepis.ID)
+	if err != nil || got == nil {
+		t.Fatalf("GetJournal: %v", err)
+	}
+	if !got.Reconstruction || got.SectionCode != "B.15.1" || got.StructureID != "obj-1" {
+		t.Errorf("izgubljena polja izvan obrasca: Reconstruction=%v SectionCode=%q StructureID=%q",
+			got.Reconstruction, got.SectionCode, got.StructureID)
+	}
+	if got.CreatedBy != "izvorni-autor" || !got.CreatedAt.Equal(izvorniCreatedAt) {
+		t.Errorf("promijenjeni podaci otvaranja: CreatedBy=%q CreatedAt=%v", got.CreatedBy, got.CreatedAt)
+	}
+	if got.Title != "A.02 — ispravljen naslov" || got.Contractor != "Novi Izvođač d.o.o." {
+		t.Errorf("izmijenjena polja nisu spremljena: Title=%q Contractor=%q", got.Title, got.Contractor)
+	}
+	if got.Contract != "" || got.ContractorLead != "" || got.ContractorLeadAct != "" ||
+		got.Supervisor != "" || got.SupervisorAct != "" || got.SupervisorDeputy != "" ||
+		got.ChiefSupervisor != "" || got.Gauges != "" || got.Notes != "" ||
+		got.StartedAt != nil || got.EndedAt != nil || got.Latitude != nil || got.Longitude != nil {
+		t.Errorf("ispražnjena polja obrasca nisu ostala prazna: %+v", got)
+	}
+	// novi dnevnik radi kao dosad
+	novi := models.Journal{Kind: models.JournalKindMaintenanceA03}
+	if err := p.s.SaveJournal(ctx, korisnik, admin, podrucje, &novi); err != nil {
+		t.Fatalf("novi SaveJournal: %v", err)
+	}
+	if novi.ID == "" || novi.AreaID != 15 || novi.Title == "" || novi.Investor == "" || novi.Year == 0 || novi.CreatedBy != korisnik.ID.String() || novi.Reconstruction {
+		t.Errorf("novi dnevnik neočekivan: %+v", novi)
 	}
 }

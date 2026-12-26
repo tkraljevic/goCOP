@@ -25,6 +25,7 @@
   <script src="{{statika "js/brojevi.js"}}" defer></script>
   <script src="{{statika "js/odziv.js"}}" defer></script>
   <script src="{{statika "js/app.js"}}" defer></script>
+  <script src="{{statika "js/provjera-datoteke.js"}}" defer></script>
   <script src="{{statika "js/ocitanja-okno.js"}}" defer></script>
 </head>
 <body class="skoljka"{{with .CurrentUser}} data-osoba="{{.ID}}"{{end}}>
@@ -244,7 +245,7 @@
     </div>
     <div class="pg-slika">
       <label class="pg-slika-dodaj">
-        <input class="pg-slika-ulaz" type="file" name="slika" accept="image/png,image/jpeg,image/webp">
+        <input class="pg-slika-ulaz" type="file" name="slika" accept="image/png,image/jpeg,image/webp" data-max-datoteka="{{granicaDatoteke "/prijava-greske"}}">
         {{icon "upload"}}<span>Dodaj sliku zaslona (po želji)</span>
       </label>
       <div class="pg-slika-dodana" hidden>
@@ -596,8 +597,9 @@
 </div>
 
 {{/* Dežurstvo: dolaskom se preuzme, odlaskom preda. Oboje je zapis u
-     dnevniku, a odrađeni razmak ide u plan i obračun. */}}
-{{if and (not $j.EndedAt) (not $j.Reconstruction)}}
+     dnevniku, a odrađeni razmak ide u plan i obračun. Kad je kraj upisan,
+     a netko još dežura, traka ostaje za predaju; preuzimanje se ne nudi. */}}
+{{if and (not $j.Reconstruction) (not $j.Ovjeren) (or (not $j.EndedAt) $j.NetkoDezura)}}
 <div class="cop-traka-dnevnika">
   <div class="cop-dezura">
     {{icon "user"}}
@@ -605,7 +607,7 @@
       {{if or (eq $j.DezurniID .CurrentUser.ID.String) .UpravaCentra}}
       <form method="POST" action="/dnevnici/{{$j.ID}}/dezurstvo/predaj" class="d-inline"><button type="submit" class="btn btn-secondary">Predajem dežurstvo</button></form>
       {{end}}
-      {{if and .MozeSebe (ne $j.DezurniID .CurrentUser.ID.String)}}
+      {{if and (not $j.EndedAt) .MozeSebe (ne $j.DezurniID .CurrentUser.ID.String)}}
       <form method="POST" action="/dnevnici/{{$j.ID}}/dezurstvo/preuzmi" class="d-inline"
         onsubmit="return confirm('{{$j.DezurniIme}} nije predao dežurstvo. Preuzimanjem se njegovo dežurstvo zaključuje sad. Nastaviti?');"><button type="submit" class="btn btn-primary">Preuzimam dežurstvo</button></form>
       {{end}}

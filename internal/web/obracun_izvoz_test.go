@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"html/template"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -103,7 +104,10 @@ func TestIzvoziObracunPiseStvarniKoeficijent(t *testing.T) {
 	if err := journalRepo.SaveDezurstvo(ctx, d); err != nil {
 		t.Fatal(err)
 	}
-	koef := obrSvc.Koeficijenti(ctx)
+	koef, err := obrSvc.Koeficijenti(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	koef[obracun.Teren][obracun.RRV] = 0.35
 	if err := obrSvc.SpremiKoeficijente(ctx, koef); err != nil {
 		t.Fatal(err)
@@ -252,5 +256,132 @@ func TestPotpisiListaPraznoPrelomIUskaTablica(t *testing.T) {
 func TestNaziviPodrucjaBezRegistra(t *testing.T) {
 	if nazivi := (&JournalsHandler{}).naziviPodrucja("P"); nazivi == nil || len(nazivi) != 0 {
 		t.Errorf("nazivi: %v", nazivi)
+	}
+}
+
+// Kad se blagdani, radno vrijeme ili koeficijenti ne daju pročitati iz baze,
+// ni stranica ni Excel ne smiju tiho izračunati sa zadanim vrijednostima,
+// nego moraju javiti što se nije dalo pročitati i da treba pokušati ponovno.
+// Kad tablice uredno postoje, a prazne su, zadane vrijednosti vrijede bez greške.
+func TestObracunIIzvozJavljajuGreskuCitanjaPostavki(t *testing.T) {
+	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "obracun_err.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer baza.Close()
+	if _, err := baza.Exec(`INSERT INTO sectors (id, name, vgo_name, center_cop) VALUES ('F', 'Sektor F', 'VGO Primjerovo', 'COP Primjerovo')`); err != nil {
+		t.Fatal(err)
+	}
+	rec := ledger.New(baza, "test")
+	userRepo := repository.NewUserRepository(baza, rec)
+	users := service.NewUserService(userRepo, service.NewAuthService(userRepo, repository.NewSessionRepository(baza)), service.NewSSEBroker())
+	journalRepo := repository.NewJournalRepository(baza, rec)
+	journals := service.NewJournalService(journalRepo, nil, nil)
+	obrRepo := repository.NewObracunRepository(baza, rec)
+	obrSvc := service.NewObracunService(obrRepo)
+	ctx := context.Background()
+
+	u := &models.User{ID: uuid.New(), FullName: "Marko Markić"}
+	admin := &models.UserPermissions{IsGlobalAdmin: true, User: *u}
+	poc := time.Date(2026, 3, 2, 0, 0, 0, 0, models.Zagreb)
+	kraj := time.Date(2026, 3, 10, 0, 0, 0, 0, models.Zagreb)
+	j := &models.Journal{
+		Kind:         models.JournalKindDefense,
+		CentarSektor: "F",
+		CentarNaziv:  "COP Primjerovo",
+		Title:        "Dnevnik COP F",
+		Year:         2026,
+		StartedAt:    &poc,
+		EndedAt:      &kraj,
+	}
+	if err := journalRepo.SaveJournal(ctx, j); err != nil {
+		t.Fatal(err)
+	}
+	potvrdeno := time.Date(2026, 3, 2, 13, 0, 0, 0, models.Zagreb)
+	if err := journalRepo.SaveDezurstvo(ctx, &models.Dezurstvo{
+		JournalID:   j.ID,
+		UserID:      u.ID.String(),
+		UserName:    u.FullName,
+		Od:          time.Date(2026, 3, 2, 8, 0, 0, 0, models.Zagreb),
+		Do:          time.Date(2026, 3, 2, 12, 0, 0, 0, models.Zagreb),
+		Opis:        "Dežurstvo u centru",
+		Mjesto:      models.MjestoUred,
+		Potvrdio:    "Ana Anić",
+		PotvrdenoAt: &potvrdeno,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	jh := &JournalsHandler{
+		journals:    journals,
+		users:       users,
+		obracun:     func() *service.ObracunService { return obrSvc },
+		tmplObracun: template.Must(template.New("dnevnik_obracun.html").Parse("OBRACUN_OK")),
+		tmplIORS:    template.Must(template.New("dnevnik_iors.html").Parse("IORS_OK")),
+	}
+	pozovi := func(fn func(http.ResponseWriter, *http.Request), put string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, put, nil)
+		req.SetPathValue("id", j.ID)
+		req.SetPathValue("user", u.ID.String())
+		req = req.WithContext(context.WithValue(context.WithValue(req.Context(), contextKeyUser, u), contextKeyPerms, admin))
+		w := httptest.NewRecorder()
+		fn(w, req)
+		return w
+	}
+
+	// prazne tablice (nitko nije mijenjao) uredno rade sa zadanim vrijednostima
+	for _, tab := range []string{"blagdani", "obracun_postavke", "koeficijenti"} {
+		if _, err := baza.Exec(`DELETE FROM ` + tab); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if w := pozovi(jh.ShowObracun, "/dnevnici/"+j.ID+"/obracun"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "OBRACUN_OK") {
+		t.Fatalf("prazne tablice ShowObracun: %d %s", w.Code, w.Body.String())
+	}
+	if w := pozovi(jh.ShowIORS, "/dnevnici/"+j.ID+"/iors/"+u.ID.String()); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "IORS_OK") {
+		t.Fatalf("prazne tablice ShowIORS: %d %s", w.Code, w.Body.String())
+	}
+	if w := pozovi(jh.IzvoziObracun, "/dnevnici/"+j.ID+"/obracun.xlsx"); w.Code != http.StatusOK {
+		t.Fatalf("prazne tablice IzvoziObracun: %d %s", w.Code, w.Body.String())
+	}
+	if w := pozovi(jh.IzvoziIORS, "/dnevnici/"+j.ID+"/iors/"+u.ID.String()+".xlsx"); w.Code != http.StatusOK {
+		t.Fatalf("prazne tablice IzvoziIORS: %d %s", w.Code, w.Body.String())
+	}
+
+	// kad se svaka od tablica ne da pročitati, i stranice i Excel javljaju grešku
+	rute := []struct {
+		ime string
+		fn  func(http.ResponseWriter, *http.Request)
+		put string
+	}{
+		{"ShowObracun", jh.ShowObracun, "/dnevnici/" + j.ID + "/obracun"},
+		{"ShowIORS", jh.ShowIORS, "/dnevnici/" + j.ID + "/iors/" + u.ID.String()},
+		{"IzvoziObracun", jh.IzvoziObracun, "/dnevnici/" + j.ID + "/obracun.xlsx"},
+		{"IzvoziIORS", jh.IzvoziIORS, "/dnevnici/" + j.ID + "/iors/" + u.ID.String() + ".xlsx"},
+	}
+	for _, sl := range []struct {
+		tablica string
+		rijec   string
+	}{
+		{"blagdani", "blagdani"},
+		{"obracun_postavke", "radno vrijeme"},
+		{"koeficijenti", "koeficijenti"},
+	} {
+		if _, err := baza.Exec(`ALTER TABLE ` + sl.tablica + ` RENAME TO ` + sl.tablica + `_sakriveno`); err != nil {
+			t.Fatal(err)
+		}
+		for _, ruta := range rute {
+			w := pozovi(ruta.fn, ruta.put)
+			tijelo := w.Body.String()
+			if w.Code != http.StatusInternalServerError {
+				t.Errorf("%s bez tablice %s: status=%d, očekivano 500", ruta.ime, sl.tablica, w.Code)
+			}
+			if !strings.Contains(tijelo, sl.rijec) || !strings.Contains(tijelo, "pokušaj ponovno") {
+				t.Errorf("%s bez tablice %s: poruka mora navesti %q i „pokušaj ponovno”, dobiveno: %q", ruta.ime, sl.tablica, sl.rijec, tijelo)
+			}
+		}
+		if _, err := baza.Exec(`ALTER TABLE ` + sl.tablica + `_sakriveno RENAME TO ` + sl.tablica); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

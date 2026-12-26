@@ -177,13 +177,13 @@ func (iz IzvoriOcitanja) getDeviceStatus(ctx context.Context, _ Korisnik, ulaz j
 		return nil, err
 	}
 	rucna, preuzeta := razdvojiOcitanja(ocitanja)
-	stanje := iz.Ocitanja.StanjeIspravka(ctx, st.ID.String(), sada)
+	stanje, umjereno := iz.Ocitanja.StanjeIspravka(ctx, st.ID.String(), sada), st.Umjerenje()
 	out := UredjajJa{Station: st.Name, Code: st.Code, PeriodDays: dana, Calibration: umjerenje(*st),
-		Correction:     ispravakOd(stanje, preuzeta),
-		ManualVsDevice: paroviRucnoUredjaj(pouzdanaRucna(rucna), preuzeta),
+		Correction:     ispravakOd(stanje, preuzeta, umjereno),
+		ManualVsDevice: paroviRucnoUredjaj(pouzdanaRucna(rucna), preuzeta, umjereno),
 		Fault:          iz.kvarLetve(ctx, st.Code),
 		Rejected:       odbaceneJa(odbacene)}
-	out.Gaps = rupePreuzimanja(preuzeta, odbacene, out.Fault, sada)
+	out.Gaps = rupePreuzimanja(preuzeta, umjereno, odbacene, out.Fault, sada)
 	statusIspravka(out.Correction)
 	out.stanjeUredjaja(rucna, preuzeta, odbacene, stanje.Cekanje(), sada)
 	if len(preuzeta) == 0 {
@@ -245,9 +245,9 @@ func pouzdanaRucna(rucna []models.Reading) []models.Reading {
 	return out
 }
 
-// ispravakOd je ispravak telemetrije s trenutkom od kojeg vrijedi; nil kad
-// ga nema i nema ručnog očitanja
-func ispravakOd(s models.StanjeIspravka, preuzeta []models.Reading) *IspravakOdJa {
+// ispravakOd je ispravak telemetrije letve s umjerenjem u i trenutak od
+// kojeg vrijedi; nil kad ga nema i nema ručnog očitanja
+func ispravakOd(s models.StanjeIspravka, preuzeta []models.Reading, u models.Umjerenje) *IspravakOdJa {
 	osnova := ispravakJa(s)
 	if osnova == nil {
 		return nil
@@ -257,7 +257,7 @@ func ispravakOd(s models.StanjeIspravka, preuzeta []models.Reading) *IspravakOdJ
 		return out
 	}
 	i := len(preuzeta)
-	for i > 0 && preuzeta[i-1].IspravakCm() == s.PomakCm {
+	for i > 0 && preuzeta[i-1].IspravakPoRucnom(u) == s.PomakCm {
 		i--
 	}
 	if i == len(preuzeta) {
@@ -269,11 +269,12 @@ func ispravakOd(s models.StanjeIspravka, preuzeta []models.Reading) *IspravakOdJ
 }
 
 // paroviRucnoUredjaj su ručna očitanja s vrijednošću uređaja najbližom
-// njima (unutar uredjajUzRucno), najnovija prva
-func paroviRucnoUredjaj(rucna, preuzeta []models.Reading) ParoviJa {
+// njima (unutar uredjajUzRucno), preračunatom umjerenjem letve u, najnovija
+// prva
+func paroviRucnoUredjaj(rucna, preuzeta []models.Reading, u models.Umjerenje) ParoviJa {
 	out := ParoviJa{Pairs: []ParJa{}}
 	for i := len(rucna) - 1; i >= 0; i-- {
-		uredjaj, ok := uredjajUz(preuzeta, rucna[i].MeasuredAt)
+		uredjaj, ok := uredjajUz(preuzeta, u, rucna[i].MeasuredAt)
 		if !ok {
 			continue
 		}
@@ -288,29 +289,21 @@ func paroviRucnoUredjaj(rucna, preuzeta []models.Reading) ParoviJa {
 	return out
 }
 
-// uredjajUz je vrijednost uređaja (prije ispravka) najbliža trenutku, kao
-// na stranici letve
-func uredjajUz(preuzeta []models.Reading, kad time.Time) (int, bool) {
+// uredjajUz je vrijednost uređaja (prije ispravka, preračunata umjerenjem u)
+// najbliža trenutku, kao na stranici letve
+func uredjajUz(preuzeta []models.Reading, u models.Umjerenje, kad time.Time) (int, bool) {
 	najblize, vrijednost, ima := uredjajUzRucno+1, 0, false
 	for _, rd := range preuzeta {
 		if d := rd.MeasuredAt.Sub(kad).Abs(); d < najblize {
-			najblize, vrijednost, ima = d, vrijednostUredjaja(rd), true
+			najblize, vrijednost, ima = d, rd.UredjajNaLetvi(u), true
 		}
 	}
 	return vrijednost, ima
 }
 
-// vrijednostUredjaja je vodostaj kako ga je poslao mjerni uređaj
-func vrijednostUredjaja(rd models.Reading) int {
-	if rd.SirovoCm != nil {
-		return *rd.SirovoCm
-	}
-	return *rd.LevelCm
-}
-
 // rupePreuzimanja su rupe između preuzetih očitanja dulje od
 // rupaPreuzimanja i rupa koja traje do sada, najnovije prve
-func rupePreuzimanja(preuzeta []models.Reading, odbacene []models.OdbacenaVrijednost, kvar KvarJa, sada time.Time) RupeJa {
+func rupePreuzimanja(preuzeta []models.Reading, u models.Umjerenje, odbacene []models.OdbacenaVrijednost, kvar KvarJa, sada time.Time) RupeJa {
 	var sve []RupaJa
 	for i := 1; i < len(preuzeta); i++ {
 		prije, poslije := preuzeta[i-1], preuzeta[i]
@@ -319,7 +312,7 @@ func rupePreuzimanja(preuzeta []models.Reading, odbacene []models.OdbacenaVrijed
 		}
 		do := poslije.LocalTime()
 		sve = append(sve, RupaJa{FromAt: prije.LocalTime(), ToAt: &do, Hours: satiIzmedju(prije.MeasuredAt, poslije.MeasuredAt),
-			EndedWith: krajRupe(prije, poslije, odbacene, kvar)})
+			EndedWith: krajRupe(prije, poslije, u, odbacene, kvar)})
 	}
 	if n := len(preuzeta); n > 0 && sada.Sub(preuzeta[n-1].MeasuredAt) > rupaPreuzimanja {
 		sve = append(sve, RupaJa{FromAt: preuzeta[n-1].LocalTime(), Hours: satiIzmedju(preuzeta[n-1].MeasuredAt, sada), Ongoing: true})
@@ -343,7 +336,7 @@ func satiIzmedju(od, do time.Time) float64 {
 // krajRupe kaže je li nakon rupe došao kvar mjernog uređaja (odbačeno kao
 // kvar ili kvar koji traje počeo je u rupi ili do krajRupeDo nakon nje) ili novi
 // ispravak po ručnom; inače prazno
-func krajRupe(prije, poslije models.Reading, odbacene []models.OdbacenaVrijednost, kvar KvarJa) string {
+func krajRupe(prije, poslije models.Reading, u models.Umjerenje, odbacene []models.OdbacenaVrijednost, kvar KvarJa) string {
 	kraj := poslije.MeasuredAt.Add(krajRupeDo)
 	if kvar.Active && kvar.Since != nil && kvar.Since.After(prije.MeasuredAt) && !kvar.Since.After(kraj) {
 		return krajKvar
@@ -353,7 +346,7 @@ func krajRupe(prije, poslije models.Reading, odbacene []models.OdbacenaVrijednos
 			return krajKvar
 		}
 	}
-	if poslije.IspravakCm() != prije.IspravakCm() {
+	if poslije.IspravakPoRucnom(u) != prije.IspravakPoRucnom(u) {
 		return krajNoviIspravak
 	}
 	return ""

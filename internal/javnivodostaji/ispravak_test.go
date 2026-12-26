@@ -159,8 +159,8 @@ func TestPreuzimanjeIspravljaPoRucnom(t *testing.T) {
 	if len(dnevnik) != 1 || !strings.Contains(dnevnik[0], "ispravak po ručnom očitanju") {
 		t.Errorf("dnevnik: %v", dnevnik)
 	}
-	if rd := Ocitanje(&st, redci[26], probnoPodrijetlo); rd.IspravakCm() != -42 {
-		t.Errorf("očitanje nosi ispravak %d, želim -42", rd.IspravakCm())
+	if rd := Ocitanje(&st, redci[26], probnoPodrijetlo); rd.IspravakPoRucnom(models.Umjerenje{}) != -42 {
+		t.Errorf("očitanje nosi ispravak %d, želim -42", rd.IspravakPoRucnom(models.Umjerenje{}))
 	}
 }
 

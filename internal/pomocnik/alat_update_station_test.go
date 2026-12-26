@@ -311,8 +311,9 @@ func TestUpdateStationPregled(t *testing.T) {
 	}
 	covjek := models.Station{Name: "Brdo", NeedsReview: true, ReviewNote: "kota sumnjiva", Regular: prag}
 	if _, err := (IzvoriUpisa{}).izmjenaLetve(ctx, &covjek, ulazLetve{NeedsReview: &ne}); err == nil ||
+		!strings.Contains(err.Error(), "upisao operater") ||
 		!strings.Contains(err.Error(), "na kartici letve") || !strings.Contains(err.Error(), "kota sumnjiva") {
-		t.Errorf("napomena čovjeka: %v", err)
+		t.Errorf("napomena operatera: %v", err)
 	}
 	if _, err := (IzvoriUpisa{}).izmjenaLetve(ctx, &covjek, ulazLetve{NeedsReview: &da}); err != nil {
 		t.Errorf("uključen pregled uz napomenu čovjeka: %v", err)
@@ -397,4 +398,50 @@ func imaAlat(alati []Alat, ime string) bool {
 		}
 	}
 	return false
+}
+
+// Dvosmislena stacionaža (tri znamenke iza točke, npr. „rkm 12.500”) odbija se
+// istom provjerom i porukom kao obrazac letve; jasni zapisi i već spremljen
+// zapis prolaze kao dosad.
+func TestUpdateStationDvosmislenaStacionaza(t *testing.T) {
+	o := novaOkolinaRegistara(t)
+	s := o.servisUpisa(t, nil)
+	k := upisniKorisnik(korisnik("admin", true))
+
+	for _, slucaj := range []struct {
+		zapis, zeli string
+	}{
+		{"rkm 12.500", "U polju „Stacionaža” piše „rkm 12.500”, a ne zna se je li to „rkm 12,5” ili „rkm 12500”. Upiši kilometar na jedan od ta dva načina."},
+		{"km 100.000", "U polju „Stacionaža” piše „km 100.000”, a ne zna se je li to „km 100” ili „km 100000”. Upiši kilometar na jedan od ta dva načina."},
+		{"ušće u Ravnu, rkm 1.424.", "a ne zna se je li to „rkm 1,424” ili „rkm 1424”"},
+	} {
+		_, err := pozoviUpis[PrijedlogLetveJa](t, s, k, `{"station":"p-brdo","stationing":"`+slucaj.zapis+`"}`)
+		if err == nil {
+			t.Fatalf("%q: očekivao grešku, a prijedlog je prošao", slucaj.zapis)
+		}
+		var gu *GreskaUpita
+		if !errors.As(err, &gu) {
+			t.Fatalf("%q: nije GreskaUpita: %v", slucaj.zapis, err)
+		}
+		if !strings.Contains(err.Error(), slucaj.zeli) {
+			t.Errorf("%q: poruka %q ne sadrži %q", slucaj.zapis, err.Error(), slucaj.zeli)
+		}
+	}
+
+	for _, jasan := range []string{"rkm 12+500", "rkm 12,5", "rkm 12500", "rkm 19.1", "rkm 0.620"} {
+		p, err := pozoviUpis[PrijedlogLetveJa](t, s, k, `{"station":"p-brdo","stationing":"`+jasan+`"}`)
+		if err != nil || p.Proposal == "" {
+			t.Errorf("jasan zapis %q: %+v, %v", jasan, p, err)
+		}
+	}
+
+	// već spremljen zapis ostaje dok ga nitko ne mijenja
+	st := o.letvaIzBaze(t, o.brdo.ID)
+	st.Stationing = "rkm 12.500"
+	if err := o.letve.UpdateStation(context.Background(), k.Perms, st); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := pozoviUpis[PrijedlogLetveJa](t, s, k, `{"station":"p-brdo","stationing":"rkm 12.500","latitude":45.5}`); err != nil || len(p.Changes) != 1 {
+		t.Errorf("već spremljen zapis uz drugu izmjenu: %+v, %v", p, err)
+	}
 }

@@ -22,7 +22,7 @@ import (
 // zadacima i izvornicima te prijave s terena
 var primjeneDnevnika = map[string]primjena{
 	EntityJournals:          {upis: primijeniDnevnik, brisanje: obrisi(`DELETE FROM journals WHERE id = ?`)},
-	EntityJournalSheets:     {upis: poSadrzaju(primijeniListDnevnika), brisanje: obrisi(`DELETE FROM journal_sheets WHERE id = ?`)},
+	EntityJournalSheets:     {upis: primijeniListDnevnika, brisanje: obrisi(`DELETE FROM journal_sheets WHERE id = ?`)},
 	EntityJournalEntries:    {upis: poSadrzaju(primijeniUpisDnevnika), brisanje: obrisi(`DELETE FROM journal_entries WHERE id = ?`)},
 	EntityJournalIzvornici:  {upis: primijeniIzvornikDnevnika, brisanje: obrisi(`DELETE FROM journal_izvornici WHERE journal_id = ?`)},
 	EntityDezurstva:         {upis: primijeniDezurstvo, brisanje: obrisi(`DELETE FROM dezurstva WHERE id = ?`)},
@@ -35,16 +35,6 @@ var primjeneDnevnika = map[string]primjena{
 	EntityVodocuvarskiIzvornici: {upis: poIdentitetu(primijeniIzvornikeIzPovijesti), brisanje: poIdentitetu(primijeniIzvornikeIzPovijesti)},
 	EntityPrijave:               {upis: primijeniPrijavu, brisanje: obrisi(`DELETE FROM prijave WHERE id = ?`)},
 	EntityPrijaveIzvornici:      {upis: primijeniIzvornikPrijave, brisanje: obrisi(`DELETE FROM prijave_izvornici WHERE prijava_id = ?`)},
-}
-
-// primijeniListDnevnika stavlja primljeni list dnevnika na površinu
-func primijeniListDnevnika(ctx context.Context, tx *sql.Tx, payload []byte) error {
-	var s models.JournalSheet
-	if err := json.Unmarshal(payload, &s); err != nil {
-		return err
-	}
-	_, err := tx.ExecContext(ctx, sheetUpsert, sheetArgs(&s)...)
-	return err
 }
 
 // primijeniUpisDnevnika stavlja primljeni upis dnevnika na površinu

@@ -306,8 +306,12 @@ func zatecen(nizovi map[string]*niz, nedostupni map[string]bool, n niz) bool {
 }
 
 // kvaroviGradnje čita popis kvarova i u popis nizova dodaje nizove -kvar koji
-// iz njega nastaju ili su iz njega prije nastali.
+// iz njega nastaju ili su iz njega prije nastali, a ispravljenim nizovima
+// retke po kojima gube odbijene vodostaje.
 func kvaroviGradnje(db *sql.DB, koren string, nizovi map[string]*niz, nedostupni map[string]bool) (map[string][]pravilo, error) {
+	if err := odbijeniIspravci(koren, nizovi); err != nil {
+		return nil, err
+	}
 	kvarovi, err := citajKvarove(koren)
 	if err != nil {
 		return nil, err
@@ -376,10 +380,9 @@ func gradiNiz(db *sql.DB, nizovi map[string]*niz, k string, kv []pravilo, promje
 	}
 	n.pravila = kv
 	upisano, od, do, otisak, err := ubaci(db, n, promjene)
-	if errors.Is(err, errNijedanRedak) && len(n.losi) > 0 {
-		odvojen := NizUKvaru{Letva: n.letva, Izvor: n.izvor, Velicina: n.velicina, Vrsta: n.vrsta}
-		predajKvaru(nizovi, n, zapisi)
-		return 0, []NizUKvaru{odvojen}, nil
+	if errors.Is(err, errNijedanRedak) && len(n.losi)+n.odbijeno > 0 {
+		odvojen, err := ostaoPrazan(db, nizovi, n, zapisi)
+		return 0, odvojen, err
 	}
 	predajKvaru(nizovi, n, zapisi)
 	if err != nil {
@@ -388,6 +391,18 @@ func gradiNiz(db *sql.DB, nizovi map[string]*niz, k string, kv []pravilo, promje
 	_, _ = fmt.Fprintf(zapisi, "%-8s %-16s %-22s %-12s %-10s %8d  %s .. %s  %s\n",
 		n.sliv, n.letva, n.izvor, n.velicina, n.vrsta, upisano, od, do, otisak[:8])
 	return upisano, nil, nil
+}
+
+// ostaoPrazan zbrine niz kojemu popis kvarova nije ostavio nijedan redak:
+// odvojeni retci idu u njegov niz -kvar, a on se vraća kao odvojen.
+// Ispravljeni niz kojemu su svi vodostaji odbijeni nema što predati, pa se
+// odmah makne iz arhive.
+func ostaoPrazan(db *sql.DB, nizovi map[string]*niz, n *niz, zapisi io.Writer) ([]NizUKvaru, error) {
+	if len(n.losi) == 0 {
+		return nil, makniPrazan(db, n, "svi su njegovi vodostaji odbijeni", zapisi)
+	}
+	predajKvaru(nizovi, n, zapisi)
+	return []NizUKvaru{{Letva: n.letva, Izvor: n.izvor, Velicina: n.velicina, Vrsta: n.vrsta}}, nil
 }
 
 // makniOdvojeneNizove miče iz arhive nizove kojima je popis kvarova odvojio

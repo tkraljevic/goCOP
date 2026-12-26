@@ -215,13 +215,6 @@ func (r *EpisodeRepository) DeleteEpisode(ctx context.Context, e *models.Defense
 	return tx.Commit()
 }
 
-// getEpisodeTx čita epizodu unutar transakcije, za popravke podataka koji
-// izmjenu moraju upisati i u knjigu verzija.
-func getEpisodeTx(ctx context.Context, tx *sql.Tx, id string) (models.DefenseEpisode, error) {
-	row := tx.QueryRowContext(ctx, `SELECT `+episodeColumns+` FROM defense_episodes e WHERE e.id = ?`, id)
-	return scanEpisode(row)
-}
-
 // OtvoreneDionice su šifre dionica na kojima epizoda obrane još traje, u
 // svim sektorima
 func (r *EpisodeRepository) OtvoreneDionice(ctx context.Context) ([]string, error) {

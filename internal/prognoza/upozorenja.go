@@ -283,10 +283,11 @@ func (u *Upozorenje) dodajKvar(kvarovi []KvarMjerila) {
 
 // rupaOdKvara javlja je li rupa letve iz upozorenja od kvara k: prognoza ga
 // ne uzima, a počeo je odmah iza zadnjeg mjerenja (odmahIza) i, kad je rupa
-// završila, prije prvog sljedećeg.
+// završila, prije prvog sljedećeg. Isto kad je zadnje mjerenje ručno
+// očitanje usred kvara (usredKvara).
 func rupaOdKvara(k KvarMjerila, u Upozorenje) bool {
 	h := k.Od.Unix() / 3600
-	return k.Letva == u.Letva && k.Izbacen() && odmahIza(h, u.Zadnje) && (u.Sljedece == 0 || h < u.Sljedece)
+	return k.Letva == u.Letva && k.Izbacen() && (odmahIza(h, u.Zadnje) || usredKvara(k, u.Zadnje)) && (u.Sljedece == 0 || h < u.Sljedece)
 }
 
 // odmahIza javlja je li kvar u satu h počeo odmah iza zadnjeg mjerenja:

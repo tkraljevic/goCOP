@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"sort"
 	"strings"
@@ -239,7 +240,7 @@ func (s *MtsService) StanjeSektora(ctx context.Context, sektor string, naDan *ti
 	}
 	out := slozi(vrste, stanja)
 	brojiSkladista(out, stanja)
-	if naDan != nil { // na dan se ne zna što je tada bilo na putu
+	if naDan != nil { // na dan se roba na putu ne pribraja skladištima ni zbroju (čita se zasebno preko NaPutuNaDan)
 		return bezPraznihUgasenih(out), nil
 	}
 	err = s.dodajNaPutu(ctx, out, sektor)
@@ -1164,14 +1165,16 @@ func (s *MtsService) SpremiPotrebe(ctx context.Context, u *models.User, perms *m
 // skladište bez nje knjižno stanje; potrebe su iz evidencije potreba za
 // godinu nabave koja pripada tom danu.
 type TablicaSredstava struct {
-	Sektor    string
-	Dan       time.Time
-	Godina    int // godina nabave za stupac potreba
-	Skladista []models.Skladiste
-	Vrste     []models.VrstaSredstva
-	stanje    map[string]map[string]float64 // skladište → vrsta → stanje
-	potrebe   map[string]map[string]float64
-	Popisi    map[string]*models.Popis // skladište → popis na dan, kad postoji
+	Sektor       string
+	Dan          time.Time
+	Godina       int // godina nabave za stupac potreba
+	Skladista    []models.Skladiste
+	Vrste        []models.VrstaSredstva
+	stanje       map[string]map[string]float64 // skladište → vrsta → stanje
+	potrebe      map[string]map[string]float64
+	Popisi       map[string]*models.Popis // skladište → popis na dan, kad postoji
+	NaPutu       []models.Posiljka        // roba na putu na dan tablice; ne pribraja se skladištima ni zbroju
+	NaPutuGreska string                   // poruka kad se pošiljke na dan nisu dale pročitati
 }
 
 // StanjeU vraća stanje vrste u skladištu, preko svih oblika
@@ -1223,7 +1226,7 @@ func (s *MtsService) TablicaSkladista(ctx context.Context, skladisteID string, d
 	if sk == nil {
 		return nil, errors.New("Nepoznato skladište.")
 	}
-	return s.tablica(ctx, sk.Sektor, []models.Skladiste{*sk}, dan)
+	return s.tablica(ctx, sk.Sektor, []models.Skladiste{*sk}, sk.ID, dan)
 }
 
 // Tablica slaže popis sredstava sektora na dan
@@ -1232,10 +1235,10 @@ func (s *MtsService) Tablica(ctx context.Context, sektor string, dan time.Time) 
 	if err != nil {
 		return nil, err
 	}
-	return s.tablica(ctx, sektor, skladista, dan)
+	return s.tablica(ctx, sektor, skladista, "", dan)
 }
 
-func (s *MtsService) tablica(ctx context.Context, sektor string, skladista []models.Skladiste, dan time.Time) (*TablicaSredstava, error) {
+func (s *MtsService) tablica(ctx context.Context, sektor string, skladista []models.Skladiste, samoSkladiste string, dan time.Time) (*TablicaSredstava, error) {
 	dan = pocetakDana(dan)
 	vrste, err := s.repo.ListVrste(ctx, false)
 	if err != nil {
@@ -1244,11 +1247,9 @@ func (s *MtsService) tablica(ctx context.Context, sektor string, skladista []mod
 	t := &TablicaSredstava{Sektor: sektor, Dan: dan, Godina: models.GodinaPotreba(dan), Skladista: skladista, Vrste: vrste,
 		stanje: map[string]map[string]float64{}, potrebe: map[string]map[string]float64{}, Popisi: map[string]*models.Popis{}}
 	for _, sk := range skladista {
-		t.stanje[sk.ID], t.potrebe[sk.ID] = map[string]float64{}, map[string]float64{}
-		if potrebe, err := s.repo.Potrebe(ctx, "", sk.ID, t.Godina); err == nil {
-			for _, x := range potrebe {
-				t.potrebe[sk.ID][x.VrstaID] += x.Kolicina
-			}
+		t.stanje[sk.ID] = map[string]float64{}
+		if t.potrebe[sk.ID], err = s.potrebeSkladista(ctx, sk.ID, t.Godina); err != nil {
+			return nil, err
 		}
 		p, err := s.popisZaTablicu(ctx, sk.ID, dan)
 		if err != nil {
@@ -1269,7 +1270,43 @@ func (s *MtsService) tablica(ctx context.Context, sektor string, skladista []mod
 			t.stanje[sk.ID][st.VrstaID] += st.Kolicina
 		}
 	}
+	t.NaPutu, t.NaPutuGreska = s.naPutuZaTablicu(ctx, sektor, samoSkladiste, dan)
 	return t, nil
+}
+
+// naPutuZaTablicu čita robu na putu na dan tablice; kad se pošiljke ne daju
+// pročitati, bilježi grešku u dnevnik i vraća kratku poruku kako bi tablica ostala.
+func (s *MtsService) naPutuZaTablicu(ctx context.Context, sektor, samoSkladiste string, dan time.Time) ([]models.Posiljka, string) {
+	posiljke, err := s.NaPutuNaDan(ctx, sektor, dan)
+	if err != nil {
+		log.Printf("mts: roba na putu za tablicu (%s, %s) nije pročitana: %v", sektor, dan.Format("2006-01-02"), err)
+		return nil, "Roba na putu na taj dan sada se ne da pročitati."
+	}
+	if samoSkladiste == "" {
+		return posiljke, ""
+	}
+	var out []models.Posiljka
+	for _, p := range posiljke {
+		if p.Slanje.SkladisteID == samoSkladiste || p.Slanje.PremaSkladisteID == samoSkladiste {
+			out = append(out, p)
+		}
+	}
+	return out, ""
+}
+
+// potrebeSkladista čita potrebe skladišta za zadanu godinu; kad se ne daju
+// pročitati, vraća poruku umjesto praznih nula u tablici.
+func (s *MtsService) potrebeSkladista(ctx context.Context, skladisteID string, godina int) (map[string]float64, error) {
+	potrebe, err := s.repo.Potrebe(ctx, "", skladisteID, godina)
+	if err != nil {
+		log.Printf("mts: potrebe skladišta %s za %d. nisu pročitane: %v", skladisteID, godina, err)
+		return nil, errors.New("Potrebe za nabavom sada se ne daju pročitati. Pokušaj ponovno.")
+	}
+	out := map[string]float64{}
+	for _, x := range potrebe {
+		out[x.VrstaID] += x.Kolicina
+	}
+	return out, nil
 }
 
 // popisZaTablicu vraća inventuru skladišta na dan, ili nil. Nacrt ima iste

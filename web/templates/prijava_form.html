@@ -35,7 +35,7 @@
   </dl>
 </section>
 {{end}}
-<form method="POST" action="/prijave" enctype="multipart/form-data" class="vodocuvar-obrazac obrazac-prijave" data-zadrzi-upisano{{if not $p.ID}} data-novi-zapis{{end}}>
+<form method="POST" action="/prijave" enctype="multipart/form-data" class="vodocuvar-obrazac obrazac-prijave" data-max-datoteka="{{granicaDatoteke "/prijave"}}" data-zadrzi-upisano{{if not $p.ID}} data-novi-zapis{{end}}>
   <input type="hidden" name="id" value="{{$p.ID}}">
   {{if not $p.ID}}<input type="hidden" name="oznaka_obrasca" value="{{.OznakaObrasca.Vrijednost}}" data-zadrzi{{with .OznakaObrasca.Potrosena}} data-potroseno="{{.}}"{{end}}>{{end}}
   {{/* data-zadrzi: vraćeno upisano i dalje nosi ono što je zateklo kad je pisano, osim kad je iznad obrasca pokazano što je sada spremljeno */}}
@@ -53,7 +53,7 @@
     </div>
   </fieldset>
   <div class="polja-prijave">
-    <div class="form-group list-polje">{{icon "calendar"}}<label class="form-label" for="datum">Dan događaja</label><input type="date" class="form-control" id="datum" name="datum" value="{{$p.Datum.Format "2006-01-02"}}" max="{{.Danas}}" required></div>
+    <div class="form-group list-polje">{{icon "calendar"}}<label class="form-label" for="datum">Dan događaja</label><input type="date" class="form-control" id="datum" name="datum" value="{{$p.Datum.Format "2006-01-02"}}" max="{{.Danas}}"{{if not $p.ID}} data-zadano="{{$p.Datum.Format "2006-01-02"}}"{{end}} required></div>
   </div>
   <div class="form-group list-polje"><label class="form-label" for="naslov">Naslov</label><input class="form-control" id="naslov" name="naslov" value="{{$p.Naslov}}" required maxlength="160" placeholder="npr. Oštećena rampa na dravskom nasipu, st. 25+500"></div>
   <div class="form-group list-polje"><label class="form-label" for="opis">Opis</label><textarea class="form-control" id="opis" name="opis" rows="4" required placeholder="što je zatečeno, kada, koliko je hitno, što predlažeš">{{$p.Opis}}</textarea></div>

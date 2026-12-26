@@ -110,7 +110,7 @@
         </select>
       </div>
       {{end}}
-      <div class="form-help">Međusliv čija kiša diže vodu na letvi. Sliv i njegovi kišomjeri uređuju se na stranici <a href="/slivovi">Slivovi</a>. Akumulaciji ili rječici uz koju stoji kišomjer može pristajati kiša tog kišomjera: model tada uzima kišu koju je kišomjer izmjerio, a za iduće dane prognozu kiše međusliva u kojem stoji. Model treba barem 900 dana dnevnih vodostaja letve i ulaza u arhivi, a uz kišomjer i toliko dana njegove kiše.</div>
+      <div class="form-help">Međusliv čija kiša diže vodu na letvi. Sliv i njegovi kišomjeri uređuju se na stranici {{if $.Sees "registri"}}<a href="/slivovi">Slivovi</a>{{else}}Slivovi{{end}}. Akumulaciji ili rječici uz koju stoji kišomjer može pristajati kiša tog kišomjera: model tada uzima kišu koju je kišomjer izmjerio, a za iduće dane prognozu kiše međusliva u kojem stoji. Model treba barem 900 dana dnevnih vodostaja letve i ulaza u arhivi, a uz kišomjer i toliko dana njegove kiše.</div>
     </fieldset>
 
     <fieldset class="rac-skupina rac-samo-satni"{{if not $.SmijeUrediti}} disabled{{end}}>

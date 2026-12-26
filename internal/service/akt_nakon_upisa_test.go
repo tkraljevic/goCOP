@@ -18,7 +18,7 @@ import (
 // probnaOvjera je servis akata s probnim dnevnikom COP-a i spremljen nacrt
 // pripremnog stanja; objava bilježi kakav je kontekst dobila i vraća
 // zadane greške. Osobe su izmišljene.
-func probnaOvjera(t *testing.T, aktivna func(context.Context, string) *models.Journal, greske ...string) (*AktService, *models.Akt, *models.User, *models.UserPermissions, *[]kontekstObjave) {
+func probnaOvjera(t *testing.T, aktivna func(context.Context, string) (*models.Journal, error), greske ...string) (*AktService, *models.Akt, *models.User, *models.UserPermissions, *[]kontekstObjave) {
 	t.Helper()
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "akt.db"))
 	if err != nil {
@@ -56,7 +56,7 @@ func TestObjavaOvjereNeOvisiOPrekiduZahtjeva(t *testing.T) {
 	ctx, prekini := context.WithCancel(context.Background())
 	defer prekini()
 	dnevnik := &models.Journal{ID: "dnevnik-cop", CentarSektor: "P"}
-	svc, a, pero, uprava, objave := probnaOvjera(t, func(context.Context, string) *models.Journal { prekini(); return dnevnik })
+	svc, a, pero, uprava, objave := probnaOvjera(t, func(context.Context, string) (*models.Journal, error) { prekini(); return dnevnik, nil })
 	ovjeren, upozorenja, err := svc.zakljuciOvjeru(ctx, uprava, pero, a, time.Now())
 	if err != nil || !ovjeren.Ovjeren() || len(upozorenja) != 0 {
 		t.Fatalf("ovjera: %+v %v %v", ovjeren, upozorenja, err)
@@ -76,7 +76,7 @@ func TestObjavaOvjereNeOvisiOPrekiduZahtjeva(t *testing.T) {
 // akta i sljedeće otvaranje; drugi akti ga nemaju
 func TestNedovrsenoNakonOvjere(t *testing.T) {
 	dnevnik := &models.Journal{ID: "dnevnik-cop", CentarSektor: "P"}
-	svc, a, pero, uprava, _ := probnaOvjera(t, func(context.Context, string) *models.Journal { return dnevnik },
+	svc, a, pero, uprava, _ := probnaOvjera(t, func(context.Context, string) (*models.Journal, error) { return dnevnik, nil },
 		"dnevnik COP-a: baza je bila zauzeta")
 	if _, upozorenja, err := svc.zakljuciOvjeru(context.Background(), uprava, pero, a, time.Now()); err != nil || len(upozorenja) != 1 {
 		t.Fatalf("ovjera: %v %v", upozorenja, err)

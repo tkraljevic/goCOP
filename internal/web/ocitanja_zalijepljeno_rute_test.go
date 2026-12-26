@@ -335,3 +335,44 @@ func TestPregledUnosaPreskaceLoseRetke(t *testing.T) {
 		t.Errorf("na upis ide %d redaka, a treba 1", n)
 	}
 }
+
+// Kad se postojeća očitanja letve ne daju pročitati, pregled skupnog unosa se
+// ne prikazuje (ne smije označiti sve retke kao nove), nego vraća na istu
+// karticu s kratkom porukom bez teksta greške baze; obrazac pamti zalijepljeni
+// tekst da osobi ne nestane.
+func TestZalijepljenaOcitanjaPregledGreskaCitanja(t *testing.T) {
+	o := novaOkolinaPrava(t)
+	id := o.st.ID.String()
+	// očitanje bez vodostaja (samo temperatura) preskače se pri usporedbi
+	temp := 12.5
+	if err := o.ocitanja.Create(context.Background(), &models.Reading{
+		ID: uuid.New(), StationID: id, MeasuredAt: zagreb(2026, 9, 7, 0).UTC(),
+		TempC: &temp, Source: models.ReadingSourceManual, UserID: o.pero.ID.String(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := o.h.postojecaOcitanjaZaPregled(context.Background(), o.st); err != nil || len(m) != 2 {
+		t.Fatalf("postojeća očitanja s jednim bez vodostaja: len=%d err=%v", len(m), err)
+	}
+	if _, err := o.baza.Exec(`DROP TABLE readings`); err != nil {
+		t.Fatal(err)
+	}
+	r := obicniObrazac("/readings/station/"+id+"/zalijepi", url.Values{"tekst": {ispisLetve}}.Encode())
+	odg := naLetvi(o.h.HandleZalijepiPregled, r, id, o.pero, o.peroOvl)
+	putanja, poruka := odg.poruka(t, "error")
+	if putanja != "/readings/station/"+id+"/uvoz-izvoz" {
+		t.Errorf("putanja = %q, očekivano /readings/station/%s/uvoz-izvoz", putanja, id)
+	}
+	if !strings.Contains(poruka, "Postojeća očitanja trenutačno se ne daju pročitati") || !strings.Contains(poruka, "Pokušaj ponovno") {
+		t.Errorf("neočekivana poruka: %q", poruka)
+	}
+	for _, zabranjeno := range []string{"no such table", "SQL", "sql", "readings"} {
+		if strings.Contains(poruka, zabranjeno) {
+			t.Errorf("poruka sadrži tehnički tekst baze (%q): %q", zabranjeno, poruka)
+		}
+	}
+	obrazac := dioDatoteke(t, "../../web/templates/reading_history.html", `action="/readings/station/{{.Station.ID}}/zalijepi"`, "</form>")
+	if !strings.Contains(obrazac, "data-zadrzi-upisano") {
+		t.Errorf("obrazac skupnog unosa nema data-zadrzi-upisano")
+	}
+}

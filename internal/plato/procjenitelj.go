@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"maps"
@@ -42,11 +43,16 @@ const (
 type Procjenitelj struct {
 	ocitanja *sql.DB // baza čvora: readings, stations, structures
 	arhiva   *sql.DB // arhiva vodostaja; nil kad je nema
-	pragovi  *skok.Pragovi
+	// imaArhivu javlja postoji li datoteka arhive (PostaviArhivu); nil kad
+	// arhiva koja je zadana sigurno postoji.
+	imaArhivu func() bool
+	pragovi   *skok.Pragovi
 	// dodatni su susjedi koje registar ne zna (druga obala, rekonstrukcija
 	// prognoze), po šifri letve.
 	dodatni map[string][]string
 	sada    func() time.Time
+	// ucenjeZaDokument je UcenjeZaDokument; test ga skrati
+	ucenjeZaDokument time.Duration
 	// stara daje očitanja koja baza čvora više nema (PostaviStaraOcitanja);
 	// nil kad ih nitko ne daje.
 	stara StaraOcitanja
@@ -79,15 +85,24 @@ type zaPonoviti struct{ svojstva, vlastita []string }
 
 func (z zaPonoviti) prazno() bool { return len(z.svojstva)+len(z.vlastita) == 0 }
 
+// zapamceno je stanje letve izračunato u kad, uz ručne oznake kvara kakve su
+// tada bile.
 type zapamceno struct {
-	kvar *Kvar
-	kad  time.Time
+	kvar   *Kvar
+	kad    time.Time
+	oznake []Oznaka
+}
+
+// vrijedi javlja smije li se zapamćeno stanje još uzeti: nije prošlo
+// StanjeVrijedi, a oznake kvara su i sada iste.
+func (z zapamceno) vrijedi(sada time.Time, oznake []Oznaka) bool {
+	return sada.Sub(z.kad) < StanjeVrijedi && slices.EqualFunc(z.oznake, oznake, Oznaka.ista)
 }
 
 // Novi daje procjenitelja nad bazom čvora i arhivom (smije biti nil).
 func Novi(ocitanja, arhiva *sql.DB, pragovi *skok.Pragovi, dodatni map[string][]string) *Procjenitelj {
 	return &Procjenitelj{ocitanja: ocitanja, arhiva: arhiva, pragovi: pragovi, dodatni: dodatni, sada: time.Now,
-		svojstva: map[string]Svojstva{}, vlastita: map[string]Svojstva{}, stanja: map[string]zapamceno{},
+		ucenjeZaDokument: UcenjeZaDokument, svojstva: map[string]Svojstva{}, vlastita: map[string]Svojstva{}, stanja: map[string]zapamceno{},
 		uci: map[string]bool{}}
 }
 
@@ -126,7 +141,7 @@ func citajRegistar(ctx context.Context, baza *sql.DB) ([]Stanica, error) {
 		if err := rows.Scan(append([]any{&s.ID, &s.Sifra, &s.Ime, &s.Voda, &s.Stacionaza, &s.KotaNM, &s.UzObjekt}, z.stupci()...)...); err != nil {
 			return nil, fmt.Errorf("registar letvi: %w", err)
 		}
-		s.Granica = z.granica()
+		s.Granica, s.Pragovi = z.granica(), z.pragovi()
 		out = append(out, s)
 	}
 	return out, rows.Err()
@@ -183,16 +198,22 @@ func (p *Procjenitelj) susjediLetve(sifra string, stanice []Stanica) []string {
 // idući put pokuša opet. Kad se arhiva promijeni, uči se iznova
 // (provjeriArhivu).
 func (p *Procjenitelj) Svojstva(ctx context.Context, sifra string) (Svojstva, error) {
+	s, _, err := p.svojstvaIUcenje(ctx, sifra) // bez arhive vrijede zadana svojstva, a pokuša se opet
+	return s, err
+}
+
+// svojstvaIUcenje su Svojstva s greškom učenja (uciSvojstva), za onoga tko
+// uz zadana svojstva ne smije ništa zaključiti.
+func (p *Procjenitelj) svojstvaIUcenje(ctx context.Context, sifra string) (s Svojstva, ucenje, err error) {
 	if s, ima := p.zapamcena(p.svojstva, sifra); ima {
-		return s, nil
+		return s, nil, nil
 	}
 	p.uciMu.Lock()
 	defer p.uciMu.Unlock()
 	if s, ima := p.zapamcena(p.svojstva, sifra); ima {
-		return s, nil
+		return s, nil, nil
 	}
-	s, _, err := p.uciSvojstva(ctx, sifra) // bez arhive vrijede zadana svojstva, a pokuša se opet
-	return s, err
+	return p.uciSvojstva(ctx, sifra)
 }
 
 // uciSvojstva uči svojstva letve iz arhive i pamti ih kad se arhiva i
@@ -429,7 +450,7 @@ func bezOznaka(niz []Tocka, oznake []Oznaka) []Tocka {
 		return niz
 	}
 	return slices.DeleteFunc(slices.Clone(niz), func(t Tocka) bool {
-		return slices.ContainsFunc(oznake, func(o Oznaka) bool { return o.pokriva(t.Kad) })
+		return slices.ContainsFunc(oznake, func(o Oznaka) bool { return o.Pokriva(t.Kad) })
 	})
 }
 
@@ -496,16 +517,24 @@ type StaraOcitanja func(ctx context.Context, stanicaID string, od, do time.Time)
 // ni kvar koji potvrđuje samo susjed. Postavlja se prije prve upotrebe.
 func (p *Procjenitelj) PostaviStaraOcitanja(f StaraOcitanja) { p.stara = f }
 
+// upitOcitanja čita automatska očitanja letve iz kazala
+// idx_readings_uredjaj, bez čitanja samih redaka: popis letava ih traži za
+// svaku letvu i njezine susjede. Da baza to kazalo smije uzeti, izvor mora
+// pisati u upitu isto kao u njemu, a ne kao parametar. Znak + ispred
+// vremena ne da joj da zbog poretka uzme drugo kazalo. Od očitanja istog
+// trenutka prvo je ono koje je upisano kasnije.
+const upitOcitanja = `SELECT o.measured_at, o.level_cm
+	FROM readings o JOIN stations s ON s.id = o.station_id
+	WHERE s.code = ? AND o.measured_at >= ? AND o.measured_at <= ?
+		AND o.level_cm IS NOT NULL AND o.source <> '` + models.ReadingSourceManual + `'
+	ORDER BY +o.measured_at, o.rowid DESC`
+
 // Ocitanja su automatska očitanja vodostaja letve od od do do (ručno
 // upisana ne: čovjek ne zaglavi), svedena na pune sate i bez lažnih
 // skokova. Sati koje baza čvora više nema dopune se iz arhive
 // (dopuniStarima).
 func (p *Procjenitelj) Ocitanja(ctx context.Context, sifra string, od, do time.Time) ([]Tocka, error) {
-	rows, err := p.ocitanja.QueryContext(ctx, `SELECT o.measured_at, o.level_cm
-		FROM readings o JOIN stations s ON s.id = o.station_id
-		WHERE s.code = ? AND o.measured_at >= ? AND o.measured_at <= ? AND o.level_cm IS NOT NULL AND o.source <> ?
-		ORDER BY o.measured_at`,
-		sifra, od.UTC(), do.UTC(), models.ReadingSourceManual)
+	rows, err := p.ocitanja.QueryContext(ctx, upitOcitanja, sifra, od.UTC(), do.UTC())
 	if err != nil {
 		return nil, fmt.Errorf("očitanja %s: %w", sifra, err)
 	}
@@ -582,26 +611,33 @@ func staroZaDopunu(rd models.Reading, od, do time.Time) bool {
 // očitanjima (sPocetkom), pa kvar smije početi prije prve točke. Izuzeta
 // letva (ustava, elektrana, akumulacija) nema automatski prepoznatih
 // kvarova. Uz njih su kvarovi po ručnim oznakama (sOznakama), i na izuzetoj
-// letvi.
+// letvi. Kad automatsko prepoznavanje ne uspije, uz grešku vraća kvarove po
+// ručnim oznakama: operater ih je stavio i vrijede i bez njega. Kad se ne
+// daju pročitati same oznake, greška je ErrOznake i kvarova nema.
 func (p *Procjenitelj) Kvarovi(ctx context.Context, sifra string, tocke []Tocka) ([]Kvar, error) {
+	return p.kvaroviUz(ctx, sifra, tocke, p.Svojstva)
+}
+
+// kvaroviUz su Kvarovi uz svojstva letve koja daje svojstva.
+func (p *Procjenitelj) kvaroviUz(ctx context.Context, sifra string, tocke []Tocka, svojstva dajeSvojstva) ([]Kvar, error) {
 	oznake, err := p.oznake(ctx, sifra)
 	if err != nil {
 		return nil, err
 	}
-	kvarovi, err := p.automatski(ctx, sifra, tocke)
-	if err != nil {
-		return nil, err
-	}
-	return sOznakama(kvarovi, oznake, tocke, p.sada()), nil
+	kvarovi, err := p.automatski(ctx, sifra, tocke, svojstva)
+	return sOznakama(kvarovi, oznake, tocke, p.sada()), err
 }
 
+// dajeSvojstva daje svojstva letve ili grešku, uz koju se kvar ne traži.
+type dajeSvojstva func(ctx context.Context, sifra string) (Svojstva, error)
+
 // automatski su kvarovi koje Prepoznaj nađe u točkama letve.
-func (p *Procjenitelj) automatski(ctx context.Context, sifra string, tocke []Tocka) ([]Kvar, error) {
+func (p *Procjenitelj) automatski(ctx context.Context, sifra string, tocke []Tocka, svojstva dajeSvojstva) ([]Kvar, error) {
 	st, err := p.stanica(ctx, sifra)
 	if err != nil || len(tocke) == 0 || st.Izuzeta() {
 		return nil, err
 	}
-	s, err := p.Svojstva(ctx, sifra)
+	s, err := svojstva(ctx, sifra)
 	if err != nil {
 		return nil, err
 	}
@@ -678,7 +714,9 @@ func nejasanPocetak(t []Tocka, s Svojstva) bool {
 
 // Stanje je kvar mjerila koji traje na letvi (zadnje automatsko očitanje u
 // zadnja dva tjedna je u kvaru, ili je uređaj označen kao pokvaren), ili
-// nil. Izračunato se pamti StanjeVrijedi; Zaboravi ga briše. Dok svojstva
+// nil. Izračunato se pamti StanjeVrijedi, dok se oznake kvara letve ne
+// promijene: oznaka stavljena, zatvorena ili obrisana na drugom računalu
+// stigne razmjenom i Zaboravi za nju nitko ne zove. Dok svojstva
 // letve nisu naučena (učenje iz arhive traje oko sekunde po letvi), stranica
 // ne čeka: stanje je samo ručna oznaka, a učenje ide u pozadini.
 func (p *Procjenitelj) Stanje(ctx context.Context, sifra string) (*Kvar, error) {
@@ -686,11 +724,15 @@ func (p *Procjenitelj) Stanje(ctx context.Context, sifra string) (*Kvar, error) 
 		p.uciUPozadini(sifra)
 		return p.oznakaKojaTraje(ctx, sifra)
 	}
+	oznake, err := p.oznake(ctx, sifra)
+	if err != nil {
+		return nil, err
+	}
 	sada := p.sada()
 	p.mu.Lock()
 	z, ima := p.stanja[sifra]
 	p.mu.Unlock()
-	if ima && sada.Sub(z.kad) < StanjeVrijedi {
+	if ima && z.vrijedi(sada, oznake) {
 		return z.kvar, nil
 	}
 	tocke, err := p.Ocitanja(ctx, sifra, sada.Add(-ProzorStanja), sada)
@@ -703,9 +745,78 @@ func (p *Procjenitelj) Stanje(ctx context.Context, sifra string) (*Kvar, error) 
 	}
 	k := kvarKojiTraje(kvarovi)
 	p.mu.Lock()
-	p.stanja[sifra] = zapamceno{kvar: k, kad: sada}
+	p.stanja[sifra] = zapamceno{kvar: k, kad: sada, oznake: oznake}
 	p.mu.Unlock()
 	return k, nil
+}
+
+// UcenjeZaDokument je koliko dokument najviše čeka učenje svojstava letve
+// iz arhive. Na kopiji arhive 23. 12. 2026. učenje je trajalo 0,1 do 0,2 s
+// po letvi, a provjera naučene letve 1 do 3 ms. Dulje učenje ide dalje u
+// pozadini, a dokument kaže da kvar nije provjeren.
+const UcenjeZaDokument = 3 * time.Second
+
+// ErrNijeNauceno: svojstva letve nisu naučena, pa se kvar ne da provjeriti.
+var ErrNijeNauceno = errors.New("svojstva letve još nisu naučena")
+
+// KvaroviRazdoblja su automatski prepoznati kvarovi letve u očitanjima od
+// od do do, za akt, izvješće i list dnevnika: i kvar koji je prestao i kvar
+// koji je prekinula ili zamijenila ručna oznaka. Ručne oznake nisu među
+// njima. Početak kvara traži se kao u Kvarovi, od ProzorStanja prije od, a
+// razdoblje je najviše NajdaljeUnatrag. Nenaučena svojstva letve uče se
+// odmah, a kad to ne uspije ni u UcenjeZaDokument, vraća se ErrNijeNauceno.
+// Računalo koje arhivu nema ne prepoznaje kvar, kao ni Stanje: tada je
+// popis prazan, bez greške. Ništa se ne pamti.
+func (p *Procjenitelj) KvaroviRazdoblja(ctx context.Context, sifra string, od, do time.Time) ([]Kvar, error) {
+	if err := p.naucenaZaDokument(ctx, sifra); err != nil {
+		if bezArhive(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("%w: %w", ErrNijeNauceno, err)
+	}
+	if do.Sub(od) > NajdaljeUnatrag {
+		od = do.Add(-NajdaljeUnatrag)
+	}
+	tocke, err := p.Ocitanja(ctx, sifra, od.Add(-ProzorStanja), do)
+	if err != nil {
+		return nil, err
+	}
+	return p.automatski(ctx, sifra, tocke, p.Svojstva)
+}
+
+// naucenaZaDokument uči svojstva letve ako još nisu naučena i čeka najviše
+// UcenjeZaDokument; učenje koje traje dulje završi u pozadini.
+func (p *Procjenitelj) naucenaZaDokument(ctx context.Context, sifra string) error {
+	if _, ima := p.zapamcena(p.svojstva, sifra); ima {
+		return nil
+	}
+	gotovo := make(chan error, 1)
+	go func() {
+		p.uciMu.Lock()
+		defer p.uciMu.Unlock()
+		if _, ima := p.zapamcena(p.svojstva, sifra); ima {
+			gotovo <- nil
+			return
+		}
+		_, ucenje, err := p.uciSvojstva(context.WithoutCancel(ctx), sifra)
+		gotovo <- cmp.Or(err, ucenje)
+	}()
+	select {
+	case err := <-gotovo:
+		return err
+	case <-time.After(p.ucenjeZaDokument):
+		return fmt.Errorf("učenje traje dulje od %s", p.ucenjeZaDokument)
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// bezArhive javlja da se datoteka arhive ne da otvoriti jer je nema
+// (SQLite: unable to open database file). Pokvarena arhiva ili arhiva bez
+// tablice nisu to.
+func bezArhive(err error) bool {
+	var s interface{ Code() int }
+	return errors.As(err, &s) && s.Code()&0xff == 14
 }
 
 // oznakaKojaTraje je kvar po ručnoj oznaci koja traje, bez automatskog
@@ -736,10 +847,19 @@ func (p *Procjenitelj) Zaboravi(sifra string) {
 // ručne oznake, a učenje ide u pozadini (kao Stanje).
 type BezCekanja struct{ P *Procjenitelj }
 
+// Naucena javlja jesu li svojstva letve naučena. Kad nisu, počne ih učiti u
+// pozadini, a Kvarovi su dotad samo ručne oznake.
+func (b BezCekanja) Naucena(sifra string) bool {
+	_, ima := b.P.zapamcena(b.P.svojstva, sifra)
+	if !ima {
+		b.P.uciUPozadini(sifra)
+	}
+	return ima
+}
+
 // Kvarovi su Procjenitelj.Kvarovi letve čija su svojstva već naučena.
 func (b BezCekanja) Kvarovi(ctx context.Context, sifra string, tocke []Tocka) ([]Kvar, error) {
-	if _, ima := b.P.zapamcena(b.P.svojstva, sifra); !ima {
-		b.P.uciUPozadini(sifra)
+	if !b.Naucena(sifra) {
 		oznake, err := b.P.oznake(ctx, sifra)
 		if err != nil {
 			return nil, err
@@ -786,9 +906,12 @@ func (p *Procjenitelj) Pripremi(ctx context.Context) error {
 }
 
 // automatskeLetve su šifre letvi koje imaju automatska očitanja vodostaja.
+// Prve su letve s otvorenom oznakom kvara: naslovna i popis letava čekaju
+// da se nauče, jer im stadij daje zadnje dobro očitanje prije kvara.
 func automatskeLetve(ctx context.Context, baza *sql.DB) ([]string, error) {
-	rows, err := baza.QueryContext(ctx, `SELECT DISTINCT s.code FROM readings o JOIN stations s ON s.id = o.station_id
-		WHERE o.source <> ? AND o.level_cm IS NOT NULL`, models.ReadingSourceManual)
+	rows, err := baza.QueryContext(ctx, `SELECT s.code FROM stations s
+		WHERE EXISTS (SELECT 1 FROM readings o WHERE o.station_id = s.id AND o.level_cm IS NOT NULL AND o.source <> '`+models.ReadingSourceManual+`')
+		ORDER BY EXISTS (SELECT 1 FROM kvarovi_uredjaja k WHERE k.letva = s.code AND k.do_ IS NULL) DESC, s.code`)
 	if err != nil {
 		return nil, err
 	}
@@ -828,13 +951,17 @@ func kvarKojiTraje(kvarovi []Kvar) *Kvar {
 	return cmp.Or(oznacen, bez, zadnji)
 }
 
+// satTocke je puni sat kojem očitanje iz trenutka t pripada: najbliži, a na
+// pola sata kasniji.
+func satTocke(t time.Time) time.Time { return t.Add(30 * time.Minute).Truncate(time.Hour) }
+
 // PoSatu svodi očitanja (po vremenu) na pune sate kao prognoza: svaki puni
 // sat uzima očitanje najbliže sebi, najviše pola sata prije ili poslije, a
 // od dva jednako udaljena ranije.
 func PoSatu(t []Tocka) []Tocka {
 	po := map[int64]Tocka{}
 	for _, x := range t {
-		sat := x.Kad.Add(30 * time.Minute).Truncate(time.Hour)
+		sat := satTocke(x.Kad)
 		if prije, ima := po[sat.Unix()]; ima && udaljenost(prije.Kad, sat) <= udaljenost(x.Kad, sat) {
 			continue
 		}

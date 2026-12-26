@@ -153,11 +153,15 @@ func (p praznaInventura) provjeri() error {
 	poslije := kolicine(p.poslijeUskladjenja(), razlicitoOdNule)
 	switch {
 	case len(tada) == 0 && len(minus) == 0: // toga dana nema što ispraviti
+		if manjak := kolicine(p.sada, manjeOdNule); len(manjak) > 0 {
+			return fmt.Errorf("Prazna inventura na dan %s se ne zaključuje jer je manjak nastao poslije toga dana (%s). Napravi inventuru na današnji dan.",
+				p.dan.Format("2. 1. 2006."), prvihNekoliko(manjak))
+		}
 		return errors.New("Prazna inventura se ne zaključuje: upiši prebrojano stanje.")
 	case len(poslije) > 0:
 		return p.promijenjenoPoslije(tada, poslije)
 	case len(tada) > 0:
-		return errors.New("Prazna inventura se ne zaključuje jer po knjizi u skladištu još ima: " + prvihNekoliko(tada) +
+		return errors.New("Prazna inventura se ne zaključuje jer po stanju u skladištu još ima: " + prvihNekoliko(tada) +
 			". Upiši koliko je prebrojano. Ako u skladištu stvarno nema ničega, " + p.kakoOtpisati(len(minus) > 0))
 	}
 	return nil
@@ -189,27 +193,27 @@ func (p praznaInventura) promijenjenoPoslije(tada, poslije []string) error {
 	ima, savjet := "bi po njoj danas u skladištu bilo: "+prvihNekoliko(poslije), "upiši koliko je tada prebrojano ili napravi inventuru na današnji dan."
 	switch {
 	case len(tada) > 0:
-		ima = "po knjizi toga dana u skladištu ima: " + prvihNekoliko(tada)
+		ima = "po stanju toga dana u skladištu ima: " + prvihNekoliko(tada)
 	case len(sada) > 0:
-		ima = "po knjizi danas u skladištu ima: " + prvihNekoliko(sada)
+		ima = "po stanju danas u skladištu ima: " + prvihNekoliko(sada)
 	case len(kolicine(p.sada, manjeOdNule)) == 0:
-		savjet = "danas je po knjizi nula. Ako u skladištu stvarno nema ničega, inventuru ne treba zaključiti."
+		savjet = "danas je stanje nula. Ako u skladištu stvarno nema ničega, inventuru ne treba zaključiti."
 	}
 	return fmt.Errorf("Prazna inventura na dan %s se ne zaključuje jer %s. Stanje se od toga dana promijenilo: %s", p.dan.Format("2. 1. 2006."), ima, savjet)
 }
 
-// kakoOtpisati kaže što napraviti kad je skladište stvarno prazno, a po knjizi
+// kakoOtpisati kaže što napraviti kad je skladište stvarno prazno, a po stanju
 // robe još ima. Poslije otpisa inventuru treba zaključiti samo dok je negdje
 // ostalo manje od nule.
 func (p praznaInventura) kakoOtpisati(minus bool) string {
 	if !minus {
-		return "otpiši što po knjizi još ima. Kad je stanje nula, inventuru ne treba zaključiti."
+		return "otpiši što po stanju još ima. Kad je stanje nula, inventuru ne treba zaključiti."
 	}
 	sDanom := ""
 	if !pocetakDana(p.dan).Equal(pocetakDana(p.danas)) {
 		sDanom = " s datumom " + p.dan.Format("2. 1. 2006.")
 	}
-	return "prvo otpiši što po knjizi još ima" + sDanom + ", pa inventuru zaključi ponovno."
+	return "prvo otpiši što po stanju još ima" + sDanom + ", pa inventuru zaključi ponovno."
 }
 
 // samoNule upisuje nulu u sve stavke prazne inventure i dodaje stavke za ono

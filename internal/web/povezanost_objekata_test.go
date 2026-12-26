@@ -158,6 +158,125 @@ func TestObrazacObjektaSmjerRada(t *testing.T) {
 	}
 }
 
+func TestObrazacObjektaZadrzavaVezeKojihNemaUIzborniku(t *testing.T) {
+	const letva1 = "11111111-1111-1111-1111-111111111111"
+	const letva2 = "22222222-2222-2222-2222-222222222222"
+	const crpna = "33333333-3333-3333-3333-333333333333"
+	st := &models.Structure{
+		Name:               "Ustava Proba",
+		Kind:               models.StructureKindSluice,
+		AreaID:             99,
+		StationID:          letva1,
+		StationDownID:      letva2,
+		WatercourseCode:    "kanal-nema",
+		VodotokDrugeStrane: "rijeka-nema",
+		USklopuID:          crpna,
+	}
+	html := iscrtaj(t, "structure_form.html", StructurePageData{
+		CurrentUser: &models.User{FullName: "P"},
+		Permissions: &models.UserPermissions{IsGlobalAdmin: true},
+		Structure:   st,
+		IsEdit:      true,
+	})
+	for _, zeli := range []string{
+		`value="99" selected>`,
+		`value="` + letva1 + `" selected>` + letva1 + ` (nije u registru)`,
+		`value="` + letva2 + `" selected>` + letva2 + ` (nije u registru)`,
+		`value="kanal-nema" selected>kanal-nema (nije u registru)`,
+		`value="rijeka-nema" selected>rijeka-nema (nije u registru)`,
+		`value="` + crpna + `" selected>` + crpna + ` (nije u registru)`,
+	} {
+		if !strings.Contains(html, zeli) {
+			t.Errorf("obrazac objekta ne čuva zatečenu vrijednost %q", zeli)
+		}
+	}
+}
+
+func provjeriPoljaObjekta(t *testing.T, got *models.Structure, naziv, l1, l2, v1, v2, cs string) {
+	t.Helper()
+	parovi := [][2]string{
+		{got.Name, naziv},
+		{got.StationID, l1},
+		{got.StationDownID, l2},
+		{got.WatercourseCode, v1},
+		{got.VodotokDrugeStrane, v2},
+		{got.USklopuID, cs},
+	}
+	for _, p := range parovi {
+		if p[0] != p[1] {
+			t.Fatalf("očekivano %q, dobiveno %q u %+v", p[1], p[0], got)
+		}
+	}
+}
+
+func TestImaPomocneFunkcijeObjekta(t *testing.T) {
+	o := novaOkolinaSastavljaca(t)
+	cs := models.Structure{ID: o.letva.ID}
+	if !imaLetvu([]models.Station{*o.letva}, o.letva.ID.String()) || imaLetvu([]models.Station{*o.letva}, "nema") {
+		t.Error("imaLetvu nije prepoznala prisutnu/odsutnu letvu")
+	}
+	if !imaObjekt([]models.Structure{cs}, cs.ID.String()) || imaObjekt([]models.Structure{cs}, "nema") {
+		t.Error("imaObjekt nije prepoznala prisutni/odsutni objekt")
+	}
+	if !imaPodrucjeUIzboru([]models.Area{{ID: 1}}, 1) || imaPodrucjeUIzboru([]models.Area{{ID: 1}}, 99) {
+		t.Error("imaPodrucjeUIzboru nije prepoznala prisutno/odsutno područje")
+	}
+}
+
+func TestHandleUpdateZadrzavaIBriseNepostojaneVeze(t *testing.T) {
+	o := novaOkolinaSastavljaca(t)
+	ctx := context.Background()
+	admin := &models.UserPermissions{IsGlobalAdmin: true}
+	cs := &models.Structure{Name: "CS Privremena", Kind: models.StructureKindPumpingStation, AreaID: 1}
+	if err := o.structures.Create(ctx, admin, cs); err != nil {
+		t.Fatal(err)
+	}
+	const letva1 = "11111111-1111-1111-1111-111111111111"
+	const letva2 = "22222222-2222-2222-2222-222222222222"
+	ustava := &models.Structure{
+		Name: "Ustava Proba", Kind: models.StructureKindSluice, AreaID: 1,
+		StationID: letva1, StationDownID: letva2,
+		WatercourseCode: "kanal-nema", VodotokDrugeStrane: "rijeka-nema", USklopuID: cs.ID.String(),
+	}
+	if err := o.structures.Create(ctx, admin, ustava); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.structures.Delete(ctx, admin, cs.ID); err != nil {
+		t.Fatal(err)
+	}
+	h := NewStructuresHandler(o.structures, o.stations, nil, o.users, nil, nil, o.tmpl("structure_form.html"))
+	posalji := func(vals url.Values) *models.Structure {
+		r := httptest.NewRequest(http.MethodPost, "/structures/update", strings.NewReader(vals.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r = r.WithContext(context.WithValue(ctx, contextKeyPerms, admin))
+		w := httptest.NewRecorder()
+		h.HandleUpdate(w, r)
+		if loc := w.Header().Get("Location"); !strings.Contains(loc, "success=") {
+			t.Fatalf("spremanje nije uspjelo: %d %q", w.Code, loc)
+		}
+		got, err := o.structures.Get(ctx, ustava.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	// spremanje s promijenjenim nazivom čuva sve zatečene veze
+	got := posalji(url.Values{
+		"id": {ustava.ID.String()}, "code": {ustava.Code}, "name": {"Ustava Preimenovana"},
+		"kind": {models.StructureKindSluice}, "area_id": {"1"},
+		"station_id": {letva1}, "station_down_id": {letva2},
+		"watercourse_code": {"kanal-nema"}, "vodotok_druge_strane": {"rijeka-nema"},
+		"u_sklopu_id": {cs.ID.String()},
+	})
+	provjeriPoljaObjekta(t, got, "Ustava Preimenovana", letva1, letva2, "kanal-nema", "rijeka-nema", cs.ID.String())
+	// namjerno ispražnjene veze se brišu
+	got = posalji(url.Values{
+		"id": {ustava.ID.String()}, "code": {ustava.Code}, "name": {"Ustava Preimenovana"},
+		"kind": {models.StructureKindSluice}, "area_id": {"1"},
+	})
+	provjeriPoljaObjekta(t, got, "Ustava Preimenovana", "", "", "", "", "")
+}
+
 // Kota „0” letve uz objekt piše se s tri decimale, kao na obrascu letve, pa
 // spremanje bez izmjene ne zaokruži 82,064 na 82,06
 func TestObrazacObjektaKotaNuleTriDecimale(t *testing.T) {

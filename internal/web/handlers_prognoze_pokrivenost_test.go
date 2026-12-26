@@ -41,6 +41,7 @@ func (*spremisteKruga) Postojeca(context.Context, string, time.Time, time.Time) 
 	return nil, nil
 }
 func (*spremisteKruga) Upisi(context.Context, []models.Reading) (int, error) { return 0, nil }
+func (*spremisteKruga) VratiUpisano(context.Context, string) (int, error)    { return 0, nil }
 func (*spremisteKruga) Razine(context.Context, string, time.Time, time.Time) (map[int64]int, error) {
 	return nil, nil
 }
@@ -54,6 +55,9 @@ func (*spremisteKruga) Ispravi(context.Context, []models.IspravljenoOcitanje, []
 	return nil
 }
 func (*spremisteKruga) OdbaceniSati(context.Context, string, time.Time, time.Time) (map[int64]bool, error) {
+	return nil, nil
+}
+func (*spremisteKruga) OznakeKvara(context.Context, string) (models.RazdobljaKvara, error) {
 	return nil, nil
 }
 func (*spremisteKruga) ZabiljeziPreuzimanje(context.Context, string, models.Preuzimanje) error {
@@ -461,7 +465,7 @@ func TestSpremanjeNacinaPrikazaPrognoze(t *testing.T) {
 		t.Errorf("nepoznat način bez susjeda: %+v", opcije)
 	}
 	greska = fmt.Errorf("baza je zaključana")
-	if k, p := posalji(admin, "prognoza_prikaz=satni"); k != "error" || p != "baza je zaključana" || opcije.PrognozaPrikaz != models.PrognozaKombinacija {
+	if k, p := posalji(admin, "prognoza_prikaz=satni"); k != "error" || p != "Način prikaza prognoze nije spremljen: baza je zaključana." || opcije.PrognozaPrikaz != models.PrognozaKombinacija {
 		t.Errorf("greška pri spremanju: %s %q %+v", k, p, opcije)
 	}
 }

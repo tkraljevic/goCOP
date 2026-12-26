@@ -183,8 +183,10 @@ func ImaSatniProtokIz(ctx context.Context, arhiva interface {
 
 // nizoviOdvojenih su nizovi svih inačica: ono što je glavni račun već pročitao
 // ostaje isto, a ostalo se čita samo kako je letva izmjerila, bez sati s druge
-// obale i iz susjeda. Niz koji se ne da pročitati ostaje prazan, pa njegova letva
-// nije svježa.
+// obale i iz susjeda. Zato ondje ostaju i sati uređaja prije ručnog koje se s
+// njim ne slaže (popuniPrijeRucnih): letve odvojenog računa nemaju susjeda iz
+// kojeg bi se popunili. Niz koji se ne da pročitati ostaje prazan, pa njegova
+// letva nije svježa.
 func (o *Osvjezivac) nizoviOdvojenih(ctx context.Context, dobri map[string]ZapisLetve, g glavniRacun) map[Izvor]Niz {
 	sve := map[string][]Pojas{}
 	for l, z := range dobri {
@@ -511,7 +513,8 @@ func upozorenjaOdvojenih(ctx context.Context, izvod izvodOdvojenih, dobri map[st
 	skokovi := slices.DeleteFunc(skokoviIzdanja(ctx), func(s IzbaceniSkok) bool { return !jeNova(s.Letva) })
 	kvarovi := slices.DeleteFunc(kvaroviIzdanja(ctx), func(k KvarMjerila) bool { return !jeNova(k.Letva) })
 	out = append(out, upozorenjaSkokova(skokovi, u.sada)...)
-	return append(out, upozorenjaKvarova(kvarovi, u.sada)...)
+	neprovjerene := slices.DeleteFunc(upozorenjaNeprovjerenih(ctx), func(n Upozorenje) bool { return !jeNova(n.Letva) })
+	return append(append(out, upozorenjaKvarova(kvarovi, u.sada)...), neprovjerene...)
 }
 
 // upozorenjaIskljucenih kažu koji se zapis modela ne računa. Letva glavnog računa

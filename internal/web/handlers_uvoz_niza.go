@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"slices"
@@ -93,12 +95,12 @@ type UvozHandler struct {
 	// zajednička i sinkronizira se na sve čvorove, pa uvoz nije pravo nad
 	// programom nego nad letvom: administrator područja uvozi svoje, kao što
 	// i kartice svojih letava uređuje.
-	smijeLetvu func(perms *models.UserPermissions, letva string) bool
+	smijeLetvu func(perms *models.UserPermissions, letva string) (bool, error)
 	// koteLetve vraća kote nule te letve u starom i novom sustavu. Služi da
 	// se sustav snimke korita prepozna iz same brojke umjesto da ga čovjek
 	// tvrdi: snimka koja kaže 121,55 je trščanska, koja kaže 121,36 je
 	// HVRS71. Kad se ne poklopi ni s jednom, program stane i pita.
-	koteLetve func(letva string) (stara, nova float64, ok bool)
+	koteLetve func(letva string) (stara, nova float64, ok bool, err error)
 
 	// makniSnimku briše snimku korita koja je ostala bez datoteke u stablu.
 	makniSnimku func(letva, datum string) (int, error)
@@ -202,10 +204,13 @@ type UvozPageData struct {
 	// greskaStabla kaže zašto se stablo nije dalo pročitati; uvoz se tada
 	// odbija (stabloCitljivo)
 	greskaStabla error
-	Izvori       []string
-	Velicine     []string
-	Vrste        []string
-	Zone         []string
+	// greskaPrava pamti grešku čitanja letava pri provjeri ovlasti, da se
+	// zbog kvara čitanja ne vrati poruka o nedostatku prava
+	greskaPrava error
+	Izvori      []string
+	Velicine    []string
+	Vrste       []string
+	Zone        []string
 
 	// Stablo i mapa paketa na disku: puna putanja i, kad relativne mape
 	// nema, obavijest umjesto upisa i izdavanja
@@ -289,16 +294,7 @@ func (h *UvozHandler) pageData(r *http.Request) UvozPageData {
 	d.greskaStabla = err
 	if err == nil {
 		d.SlivZa = letve
-		for l := range letve {
-			// Popis nudi samo ono što ta osoba smije dirati. Letva koju ne
-			// smije ne treba joj ni na izborniku: inače bi je odabrala pa
-			// dobila odbijenicu tek nakon što je datoteku već poslala.
-			if !h.smijeZa(d.Permissions, l) {
-				continue
-			}
-			d.Letve = append(d.Letve, l)
-		}
-		sort.Strings(d.Letve)
+		h.popuniLetve(&d, letve)
 	}
 	if s, err := arhiva.Slivovi(d.PodaciDir); err == nil {
 		d.Slivovi = s
@@ -451,15 +447,79 @@ func (h *UvozHandler) izvorUlaziUSpoj(naziv string) bool {
 }
 
 // SetKoteLetve daje vratima kote nule letve, za prepoznavanje sustava snimke.
-func (h *UvozHandler) SetKoteLetve(f func(letva string) (stara, nova float64, ok bool)) {
+func (h *UvozHandler) SetKoteLetve(f func(letva string) (stara, nova float64, ok bool, err error)) {
 	h.koteLetve = f
 }
 
 // SetOvlastiLetve daje vratima provjeru smije li netko dirati pojedinu letvu.
 // Bez nje ostaje staro pravilo — samo globalni administrator — pa čvor koji
 // provjeru ne preda ne otvara ništa nenamjerno.
-func (h *UvozHandler) SetOvlastiLetve(f func(perms *models.UserPermissions, letva string) bool) {
+func (h *UvozHandler) SetOvlastiLetve(f func(perms *models.UserPermissions, letva string) (bool, error)) {
 	h.smijeLetvu = f
+}
+
+const porukaCitanjaLetve = "Podaci o letvi trenutačno se ne daju pročitati. Pokušaj ponovno."
+
+// popuniLetve slaže popis letava koje osoba smije dirati; grešku čitanja
+// bilježi u dnevnik i čuva u d.greskaPrava da ne izgleda kao manjak prava.
+func (h *UvozHandler) popuniLetve(d *UvozPageData, letve map[string]string) {
+	for l := range letve {
+		smije, err := h.smijeZa(d.Permissions, l)
+		if err != nil {
+			log.Printf("uvoz: provjera prava za letvu %s: %v", l, err)
+			d.greskaPrava = cmp.Or(d.greskaPrava, err)
+			continue
+		}
+		if smije {
+			d.Letve = append(d.Letve, l)
+		}
+	}
+	sort.Strings(d.Letve)
+	if d.greskaPrava != nil && len(d.Letve) > 0 {
+		d.ErrorMessage = cmp.Or(d.ErrorMessage, "Neke letve trenutačno se ne daju provjeriti. Pokušaj ponovno.")
+	}
+}
+
+// dopustenPristup provjerava smije li osoba na stranicu uvoza; kad čitanje
+// prava nije uspjelo, javlja 500 umjesto poruke da nema pravo.
+func (h *UvozHandler) dopustenPristup(w http.ResponseWriter, d UvozPageData, zabrana string) bool {
+	if h.smije(d) {
+		return true
+	}
+	if d.greskaPrava != nil {
+		http.Error(w, "Podaci o letvama trenutačno se ne daju pročitati. Pokušaj ponovno.", http.StatusInternalServerError)
+		return false
+	}
+	http.Error(w, zabrana, http.StatusForbidden)
+	return false
+}
+
+// provjeriPravoLetve vraća grešku kad osoba ne smije dirati letvu ili se
+// pravo ne da pročitati; greška baze ide samo u dnevnik programa.
+func (h *UvozHandler) provjeriPravoLetve(perms *models.UserPermissions, letva, zabrana string) error {
+	smije, err := h.smijeZa(perms, letva)
+	if err != nil {
+		log.Printf("uvoz: provjera prava za letvu %s: %v", letva, err)
+		return errors.New(porukaCitanjaLetve)
+	}
+	if !smije {
+		return errors.New(zabrana)
+	}
+	return nil
+}
+
+// koteZaLetvu čita kote nule letve; greška čitanja ide u dnevnik, a korisniku
+// kratka poruka.
+func (h *UvozHandler) koteZaLetvu(letva string) (stara, nova float64, err error) {
+	if h.koteLetve == nil {
+		return 0, 0, nil
+	}
+	stara, nova, _, err = h.koteLetve(letva)
+	if err != nil {
+		log.Printf("uvoz profila: kote letve %s se ne daju pročitati: %v", letva, err)
+		return 0, 0, errors.New(porukaCitanjaLetve)
+	}
+	return stara, nova, nil
 }
 
 // smije javlja smije li osoba uopće otvoriti uvoz: globalni administrator
@@ -476,15 +536,15 @@ func (h *UvozHandler) smije(d UvozPageData) bool {
 
 // smijeZa javlja smije li osoba dirati baš tu letvu. Ovo je provjera koja
 // štiti upis; smije() samo otvara stranicu.
-func (h *UvozHandler) smijeZa(perms *models.UserPermissions, letva string) bool {
+func (h *UvozHandler) smijeZa(perms *models.UserPermissions, letva string) (bool, error) {
 	if perms == nil {
-		return false
+		return false, nil
 	}
 	if perms.IsGlobalAdmin {
-		return true
+		return true, nil
 	}
 	if h.smijeLetvu == nil || strings.TrimSpace(letva) == "" {
-		return false
+		return false, nil
 	}
 	return h.smijeLetvu(perms, letva)
 }
@@ -505,8 +565,7 @@ func (h *UvozHandler) pisi(w http.ResponseWriter, d UvozPageData) {
 // ShowUvoz prikazuje prazna vrata: odabir datoteke.
 func (h *UvozHandler) ShowUvoz(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Podatke u arhivu unosi administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Podatke u arhivu unosi administrator") {
 		return
 	}
 	if d.PodaciDir == "" {
@@ -555,8 +614,7 @@ func (h *UvozHandler) pogledajPosao(d *UvozPageData, r *http.Request) {
 // upisuje: datoteka čeka potvrdu pola sata.
 func (h *UvozHandler) PregledUvoza(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Podatke u arhivu unosi administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Podatke u arhivu unosi administrator") {
 		return
 	}
 	if err := r.ParseMultipartForm(najveciUvoz); err != nil {
@@ -790,8 +848,7 @@ func primiIzObrasca(u *UvozNiza, r *http.Request) {
 // pregled", pa se moglo i ne vidjeti.
 func (h *UvozHandler) Zatecen(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Podatke u arhivu unosi administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Podatke u arhivu unosi administrator") {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -823,8 +880,7 @@ func (h *UvozHandler) Zatecen(w http.ResponseWriter, r *http.Request) {
 // ispravio — drugi stupac, druga zona — bez ponovnog odabira datoteke.
 func (h *UvozHandler) PonoviPregled(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Podatke u arhivu unosi administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Podatke u arhivu unosi administrator") {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -850,11 +906,21 @@ func (h *UvozHandler) PonoviPregled(w http.ResponseWriter, r *http.Request) {
 	h.pisi(w, d)
 }
 
+// redciPotvrdjenog ponovno čita odabranu datoteku i pretvara je kako je
+// potvrđeno na pregledu.
+func redciPotvrdjenog(ime string, sadrzaj []byte, u UvozNiza) ([]arhiva.Redak, error) {
+	_, tijelo, err := pogodi(ime, sadrzaj)
+	if err != nil {
+		return nil, err
+	}
+	redci, _, err := pretvori(tijelo, u)
+	return redci, err
+}
+
 // UpisiUvoz zapisuje potvrđeni niz u stablo i gradi tu letvu iznova.
 func (h *UvozHandler) UpisiUvoz(w http.ResponseWriter, r *http.Request) {
 	d := h.pageData(r)
-	if !h.smije(d) {
-		http.Error(w, "Podatke u arhivu unosi administrator", http.StatusForbidden)
+	if !h.dopustenPristup(w, d, "Podatke u arhivu unosi administrator") {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -895,13 +961,7 @@ func (h *UvozHandler) UpisiUvoz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, tijelo, err := pogodi(ceka.ime, ceka.sadrzaj)
-	if err != nil {
-		d.ErrorMessage = err.Error()
-		h.pisi(w, d)
-		return
-	}
-	redci, _, err := pretvori(tijelo, u)
+	redci, err := redciPotvrdjenog(ceka.ime, ceka.sadrzaj, u)
 	if err != nil {
 		d.ErrorMessage = err.Error()
 		h.pisi(w, d)

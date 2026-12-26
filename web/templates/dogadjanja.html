@@ -6,7 +6,7 @@
 {{define "sidroPomoci"}}#dogadjanja{{end}}
 
 {{define "content"}}
-<a href="/dnevnici" class="povratna-poveznica">← Dokumenti</a>
+{{if .Sees "dnevnici"}}<a href="/dnevnici" class="povratna-poveznica">← Dokumenti</a>{{end}}
 <div class="page-header list-glava dog-glava">
   <div>
     <h1 class="page-title" data-naziv-stranice>Događanja</h1>
@@ -76,6 +76,11 @@
 <div class="dog-podnozje">
   <span>Prikazano {{len .Dogadjaji}} {{uzBroj (len .Dogadjaji) "događanje" "događanja" "događanja"}}</span>
   {{with .StarijeURL}}<a href="{{.}}" class="btn btn-link">Starije</a>{{end}}
+</div>
+{{else if .StarijeURL}}
+<div class="reg-empty">
+  <p>{{if .PregledanoDo}}Traženo unatrag do {{.PregledanoDo}} bez pogodaka.{{else}}U pregledanom dijelu nema pogodaka.{{end}}</p>
+  <p><a href="{{.StarijeURL}}" class="btn btn-link">Traži dalje unatrag</a></p>
 </div>
 {{else}}
 <div class="reg-empty">Nema događanja za taj izbor.</div>

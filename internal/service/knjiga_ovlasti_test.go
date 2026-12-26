@@ -571,3 +571,60 @@ func TestCekajuParafu(t *testing.T) {
 		t.Error("bez baze bez greške")
 	}
 }
+
+// Kad se stanje obrane ili popis dionica ne daju pročitati, Vodocuvari javlja
+// ErrStanjeObraneNeprocitano, pravo se ne širi, a ZadajZadatak odbija zadatak.
+func TestGreskaStanjaObraneIDionicaPriZadavanju(t *testing.T) {
+	k := novaKnjigaProba(t)
+	ctx := t.Context()
+	dionicar := k.dionicar(models.RoleSectionLeader, &k.p1, "P.1.1")
+	svih := k.dionicar(models.RoleSectionLeader, &k.p1, "")
+
+	// 1. Kad obrane stvarno nema -> prazan popis bez greške
+	k.obrana(map[string]models.DefensePhase{})
+	if v, err := k.o.vs.Vodocuvari(ctx, dionicar); err != nil || len(v) != 0 {
+		t.Fatalf("bez obrane: %d %v", len(v), err)
+	}
+	if _, err := k.o.vs.ZadajZadatak(ctx, dionicar, &dionicar.User, k.pero.ID.String(), "obići nasip", time.Time{}); !errors.Is(err, ErrUnauthorized) {
+		t.Errorf("bez obrane ZadajZadatak: %v", err)
+	}
+
+	// 2. Greška čitanja stanja obrane -> ErrStanjeObraneNeprocitano, pravo se ne širi
+	k.o.vs.SetStanjaObrane(func(context.Context, string, time.Time) (map[string]models.StanjeObrane, error) {
+		return nil, errors.New("oštećen akt")
+	})
+	if v, err := k.o.vs.Vodocuvari(ctx, dionicar); !errors.Is(err, ErrStanjeObraneNeprocitano) || len(v) != 0 {
+		t.Errorf("greška stanja obrane Vodocuvari: %d %v", len(v), err)
+	}
+	if _, err := k.o.vs.ZadajZadatak(ctx, dionicar, &dionicar.User, k.pero.ID.String(), "obići nasip", time.Time{}); !errors.Is(err, ErrStanjeObraneNeprocitano) {
+		t.Errorf("greška stanja obrane ZadajZadatak: %v", err)
+	}
+	if k.o.vs.SmijeZadati(ctx, dionicar, k.listPere) {
+		t.Error("SmijeZadati ne smije proširiti pravo kod greške stanja obrane")
+	}
+
+	// 3. Greška čitanja popisa dionica za rukovoditelja svih dionica područja
+	k.obrana(map[string]models.DefensePhase{"P.1.1": models.PhaseRegular})
+	zatvorena, err := db.OpenDB(filepath.Join(t.TempDir(), "zatvorena.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zatvorena.Close()
+	k.o.vs.SetDionice(repository.NewSectionRepository(zatvorena, nil))
+	if v, err := k.o.vs.Vodocuvari(ctx, svih); !errors.Is(err, ErrStanjeObraneNeprocitano) || len(v) != 0 {
+		t.Errorf("greška dionica Vodocuvari: %d %v", len(v), err)
+	}
+	if _, err := k.o.vs.ZadajZadatak(ctx, svih, &svih.User, k.pero.ID.String(), "obići nasip", time.Time{}); !errors.Is(err, ErrStanjeObraneNeprocitano) {
+		t.Errorf("greška dionica ZadajZadatak: %v", err)
+	}
+	if k.o.vs.SmijeZadati(ctx, svih, k.listPere) {
+		t.Error("SmijeZadati ne smije proširiti pravo kod greške dionica")
+	}
+	// Bilješka za rukovoditelja svih dionica ne traži popis dionica ni stanje obrane
+	if v, err := k.o.vs.VodocuvariZaBiljesku(ctx, svih); err != nil || len(v) == 0 {
+		t.Errorf("VodocuvariZaBiljesku: %d %v", len(v), err)
+	}
+	if greskaZadatkaIz(ctx) != nil {
+		t.Error("bez pamćenja u kontekstu ne smije biti greške")
+	}
+}

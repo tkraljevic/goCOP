@@ -58,7 +58,7 @@
   <div class="kisa-rijeka{{if .Pritok}} pritok{{end}}">
     <span class="kisa-rijeka-ime">{{.Rijeka}}</span>
     <div class="kisa-polja">
-      {{range .Polja}}<a class="kisa-polje {{.Klasa}}" href="{{.URL}}"{{with .Naslov}} title="{{.}}"{{end}}><span class="kisa-polje-mm">{{.Mm}}{{with .Ocekivano}}<span class="kisa-polje-ocekivano">{{.}}</span>{{end}}</span><span class="kisa-polje-ime">{{.Ime}}</span></a>{{end}}
+      {{range .Polja}}{{if .URL}}<a class="kisa-polje {{.Klasa}}" href="{{.URL}}"{{else}}<span class="kisa-polje {{.Klasa}}"{{end}}{{with .Naslov}} title="{{.}}"{{end}}><span class="kisa-polje-mm">{{.Mm}}{{with .Ocekivano}}<span class="kisa-polje-ocekivano">{{.}}</span>{{end}}</span><span class="kisa-polje-ime">{{.Ime}}</span>{{if .URL}}</a>{{else}}</span>{{end}}{{end}}
       {{with .Pritok}}<span class="kisa-pritok">{{.}}</span>{{end}}
     </div>
   </div>
@@ -73,7 +73,7 @@
 <ul class="kisa-retci">
   {{range $i, $r := .Retci}}{{if lt $i 5}}
   <li class="kisa-redak {{$r.Klasa}}{{if ge $i 3}} samo-siroko{{end}}">
-    <a href="{{$r.URL}}">
+    {{if $r.URL}}<a href="{{$r.URL}}">{{else}}<div class="kisa-redak-tijelo">{{end}}
       <span class="kisa-redak-glava"><span class="kisa-redak-ime">{{$r.Naziv}}</span>{{with $r.Rijetko}}<span class="badge {{$r.Klasa}}">{{.}}</span>{{end}}</span>
       {{if $r.Dijelovi}}<span class="kisa-traka" role="img" aria-label="{{$r.Opis}}">{{range $r.Dijelovi}}<span class="kisa-traka-dio{{if .Ocekivano}} ocekivano{{end}}" style="left: {{.Lijevo}}%; width: {{.Sirina}}%" title="{{.Naslov}}"></span>{{end}}{{range $r.Crtice}}<span class="kisa-traka-crtica {{.Klasa}}" style="left: {{.Lijevo}}%" title="{{.Naslov}}"></span>{{end}}</span>{{end}}
       {{with $r.Traka}}<span class="kisa-redak-sporedno">{{.}}</span>{{end}}
@@ -82,16 +82,16 @@
       {{with $r.Ocekivano}}<span class="kisa-redak-sporedno">{{.}}</span>{{end}}
       {{with $r.Dolazi}}<span class="kisa-redak-dolazi">{{.}}</span>{{end}}
       {{with $r.Porast}}<span class="kisa-redak-sporedno">{{.}}</span>{{end}}
-    </a>
+    {{if $r.URL}}</a>{{else}}</div>{{end}}
   </li>
   {{end}}{{end}}
 </ul>
 <ul class="kisa-kljuc">
   <li><span class="kisa-kljuc-boja kisa-palo"></span>pala oborina</li>
-  {{if .ImaOcekivanoNaTraci}}<li><span class="kisa-kljuc-boja kisa-ocekivano"></span>očekivana oborina</li>{{end}}
+  {{if .ImaOcekivanoNaTraci}}<li{{if not .ImaOcekivanoNaTraciMobitel}} class="samo-siroko"{{end}}><span class="kisa-kljuc-boja kisa-ocekivano"></span>očekivana oborina</li>{{end}}
 </ul>
-{{with .Vise}}<a class="kartica-vise samo-siroko" href="/slivovi#kisa">{{.}} →</a>{{end}}
-{{with .ViseMobitel}}<a class="kartica-vise samo-mobitel" href="/slivovi#kisa">{{.}} →</a>{{end}}
+{{with .Vise}}{{if $.ViseURL}}<a class="kartica-vise samo-siroko" href="{{$.ViseURL}}">{{.}} →</a>{{else}}<span class="kartica-vise samo-siroko">{{.}}</span>{{end}}{{end}}
+{{with .ViseMobitel}}{{if $.ViseURL}}<a class="kartica-vise samo-mobitel" href="{{$.ViseURL}}">{{.}} →</a>{{else}}<span class="kartica-vise samo-mobitel">{{.}}</span>{{end}}{{end}}
 {{end}}
 
 {{/* Snijeg u Alpama (crtež „snijeg”, 24. i 25. 11. 2026.): četiri alpska međusliva

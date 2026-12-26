@@ -163,7 +163,7 @@ func TestRazlikeShemeHvatajuSvakuVrstu(t *testing.T) {
 	nova := praznaBaza(t)
 	stara := praznaBaza(t)
 	for _, q := range []string{
-		`ALTER TABLE odbacena_ocitanja DROP COLUMN ocitanje`,
+		`ALTER TABLE odbacena_ocitanja DROP COLUMN ispravak`,
 		`DROP INDEX idx_versions_channel`,
 		`CREATE INDEX idx_versions_channel ON record_versions(channel)`,
 		`CREATE TABLE visak (a TEXT)`,
@@ -174,7 +174,7 @@ func TestRazlikeShemeHvatajuSvakuVrstu(t *testing.T) {
 	}
 	razlike := strings.Join(razlikeSheme(opisSheme(t, stara), opisSheme(t, nova)), "\n")
 	for _, ocekivano := range []string{
-		"nema: table odbacena_ocitanja stupac ocitanje",
+		"nema: table odbacena_ocitanja stupac ispravak",
 		"drukčije: index idx_versions_channel",
 		"višak: table visak",
 	} {

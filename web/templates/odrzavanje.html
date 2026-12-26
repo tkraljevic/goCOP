@@ -12,7 +12,7 @@
     <h1 class="page-title" data-naziv-stranice>Održavanje</h1>
     <p class="page-desc">Što se održava i kojim stavkama radova, prema ugovorima A.02 i A.03.</p>
   </div>
-  {{if and .Area .CanEdit}}
+  {{if and .Area .CanEdit (not .LokacijeNeprocitane) (not .StavkeNeprocitane)}}
   <div class="page-actions">
     <a href="#uvoz" class="btn btn-primary" onclick="document.getElementById('uvoz').open = true">Uvezi iz ugovora</a>
   </div>
@@ -37,8 +37,11 @@
 
 {{if .Area}}
 <section class="list-kartica" id="lokacije">
-  <h2>Lokacije izvršenja usluga <span class="dio-broj">{{.WaterCount}}</span></h2>
+  <h2>Lokacije izvršenja usluga{{if not .LokacijeNeprocitane}} <span class="dio-broj">{{.WaterCount}}</span>{{end}}</h2>
   <p class="form-help">Vode i objekti iz ugovora, redom kao u ugovoru, s vezom na registar vodotoka i objekata.</p>
+  {{if .LokacijeNeprocitane}}
+  <p class="form-help">Popis lokacija trenutačno se ne da pročitati, pa dodavanje i uvoz nisu ponuđeni.</p>
+  {{else}}
   <table class="data-table kartice-na-mobitelu dio-tablica odr-tablica">
     <thead><tr><th>Red. br.</th><th>Voda ili objekt</th><th>Vrsta</th><th>Veza s registrom</th>{{if $.CanEdit}}<th><span class="sr-only">Radnje</span></th>{{end}}</tr></thead>
     <tbody>
@@ -123,6 +126,7 @@
     </form>
   </details>
 
+  {{if not .StavkeNeprocitane}}
   <details id="uvoz" class="odr-dodaj" {{if .ImportReport}}open{{end}}>
     <summary>Uvezi iz ugovora (xlsx)</summary>
     <p class="form-help">
@@ -130,7 +134,7 @@
       izvješće: što je u registru prepoznato, što bi bilo novo i gdje treba ručna veza. Upis tek na potvrdu.
       Pozicije plana i cjenici se ne uvoze. Isto radi i naredba <code>gocop -ugovor &lt;datoteka.xlsx&gt;</code> (bez <code>-upisi</code> samo izvješće).
     </p>
-    <form method="POST" action="/odrzavanje/uvoz" enctype="multipart/form-data" class="odr-uvoz">
+    <form method="POST" action="/odrzavanje/uvoz" enctype="multipart/form-data" class="odr-uvoz" data-max-datoteka="{{granicaDatoteke "/odrzavanje/uvoz"}}">
       <input type="hidden" name="area" value="{{.Area.ID}}">
       <input type="file" name="file" accept=".xlsx" required class="form-control" aria-label="Ugovor (xlsx)">
       <button type="submit" class="btn btn-secondary">Pročitaj i prikaži izvješće</button>
@@ -181,11 +185,16 @@
     {{end}}
   </details>
   {{end}}
+  {{end}}
+  {{end}}
 </section>
 
 <section class="list-kartica" id="stavke">
-  <h2>Stavke radova <span class="dio-broj">{{len .Items}}</span></h2>
+  <h2>Stavke radova{{if not .StavkeNeprocitane}} <span class="dio-broj">{{len .Items}}</span>{{end}}</h2>
   <p class="form-help">Troškovnik: broj stavke, opis radova i jedinica mjere, bez cijena. Broj je iz okvirnog sporazuma kad postoji; stavke dodane ovdje mogu biti i bez broja. Isključena stavka ostaje u povijesti, ali se ne nudi u dnevniku.</p>
+  {{if .StavkeNeprocitane}}
+  <p class="form-help">Stavke radova trenutačno se ne daju pročitati, pa dodavanje i uređivanje nisu ponuđeni.</p>
+  {{else}}
   <table class="data-table kartice-na-mobitelu dio-tablica odr-tablica">
     <thead><tr><th>Br.</th><th>Opis stavke</th><th>Jedinica</th><th>Aktivna</th>{{if .CanEdit}}<th><span class="sr-only">Radnje</span></th>{{end}}</tr></thead>
     <tbody>
@@ -232,7 +241,8 @@
       <div class="odr-obrazac-gumb"><button type="submit" class="btn btn-primary">Dodaj stavku</button></div>
     </form>
   </details>
-  <p class="odr-sitno"><a href="#uvoz" onclick="document.getElementById('uvoz').open = true">Uvezi troškovnik (xlsx)</a>: troškovnik se uvozi zajedno s lokacijama iz istog ugovora.</p>
+  {{if not .LokacijeNeprocitane}}<p class="odr-sitno"><a href="#uvoz" onclick="document.getElementById('uvoz').open = true">Uvezi troškovnik (xlsx)</a>: troškovnik se uvozi zajedno s lokacijama iz istog ugovora.</p>{{end}}
+  {{end}}
   {{end}}
 </section>
 {{end}}

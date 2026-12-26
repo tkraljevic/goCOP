@@ -801,6 +801,49 @@ func TestIzvozIzdanjaRucniProtokUKvaru(t *testing.T) {
 	provjeriIzmjereno(t, izmjereno, "vodostaj", "", "2", "5")
 }
 
+// Noćna arhiva je vrijednosti uređaja izdvojila u drugom, trećem, petom i
+// sedmom satu nakon izdanja. U drugom je operater upisao vodostaj i protok
+// umjesto obrisanog očitanja, u trećem uz krivo koje je ostalo u bazi, a u
+// sedmom procjenu vodostaja s izmjerenim protokom. Ručno ostaje u
+// izmjerenom, kao u spojenom nizu arhive. Peti sat bez ručnog je prazan, a
+// u četvrtom, koji nije izdvojen, i dalje vrijedi uređaj. Šesti sat ima
+// izdvojen samo protok uređaja: vodostaj ostaje, a protok je ručni.
+func TestIzvozIzdanjaRucnoUzIzdvojenUredjaj(t *testing.T) {
+	r := novaRijekaSKvarom(t)
+	izdano := time.Now().UTC().Truncate(time.Hour).Add(-48 * time.Hour)
+	sat := func(h int) time.Time { return izdano.Add(time.Duration(h) * time.Hour) }
+	for h := -24; h <= 10; h++ {
+		if h != 2 && h != 7 {
+			upisiSat(r, sat(h), 120, 50, "")
+		}
+	}
+	rucni, procjena := 61.0, 540
+	for h, cm := range map[int]int{2: 124, 3: 125, 4: 126, 6: 127, 7: procjena} {
+		rd := models.Reading{StationID: r.postaje["srednja"].ID.String(), MeasuredAt: sat(h).Add(5 * time.Minute), LevelCm: &cm, FlowM3s: &rucni, Source: models.ReadingSourceManual}
+		if cm == procjena {
+			rd.VrstaBiljeske = models.BiljeskaProcjena
+		}
+		if err := r.ocitanja.Create(context.Background(), &rd); err != nil {
+			t.Fatal(err)
+		}
+	}
+	arh := arhivaBrojki(t, []nizBrojki{
+		{letva: "srednja", izvor: arhiva.Kvarni("hv-uzivo"), velicina: "vodostaj", vrsta: "satni"},
+		{letva: "srednja", izvor: arhiva.Kvarni("hv-uzivo"), velicina: "protok", vrsta: "satni"},
+	}, fmt.Sprintf(`INSERT INTO ocitanja (niz, vrijeme, vrijednost) VALUES (1, %d, 9), (1, %d, 9), (1, %d, 9), (1, %d, 9), (2, %d, 9)`,
+		sat(2).Unix(), sat(3).Unix(), sat(5).Unix(), sat(7).Unix(), sat(6).Unix()))
+	r.h.SetArhiva(func() *repository.ArhivaRepository { return arh })
+
+	izmjereno := izvozSrednje(t, r, izdano)
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "124", "2")
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "125", "3")
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "120", "1", "4", "6", "8")
+	provjeriIzmjereno(t, izmjereno, "vodostaj", "", "5", "7")
+	provjeriIzmjereno(t, izmjereno, "protok", "61", "2", "3", "6", "7")
+	provjeriIzmjereno(t, izmjereno, "protok", "50", "1", "4", "8")
+	provjeriIzmjereno(t, izmjereno, "protok", "", "5")
+}
+
 // Četvrti sat nakon izdanja nema očitanja u punom satu, nego jedno deset
 // minuta prije (120 cm) i jedno deset minuta poslije (900 cm). Sito sudi
 // ranije, pa i izmjereno mora biti ranije, a ne kasnije koje sito nije ni

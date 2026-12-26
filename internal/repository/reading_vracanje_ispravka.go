@@ -3,8 +3,12 @@ package repository
 // Vraćanje ispravka preuzetih očitanja (Odluke (10. 12. 2026.)): stara
 // vrijednost iz traga ispravka (models.TragIspravka) vraća se na očitanje.
 // Očitanje koje je ispravak obrisao upisuje se ponovno iz zadnje verzije u
-// knjizi, s vraćenom vrijednošću. Trag ostaje. Trag bez broja (stariji
-// zapis) ne vraća se: opis je samo tekst i ne čita se kao broj.
+// knjizi, s vraćenom vrijednošću. Uz vodostaj se vraća i vrijednost mjernog
+// uređaja, pa očitanje opet vrijedi kao preuzeto. Trag ostaje, s oznakom da je
+// vodostaj vraćen. Trag bez broja (stariji zapis) ne vraća se: opis je samo
+// tekst i ne čita se kao broj. Trag bez vrijednosti uređaja vrati samo stari
+// vodostaj i ostaje bez oznake: ne zna se je li on već bio ispravljen, pa ga
+// ispravak po ručnom očitanju i dalje ne dira.
 
 import (
 	"context"
@@ -21,11 +25,13 @@ import (
 // StavkaVracanja je stara vrijednost koja se vraća na očitanje. Obrisano je
 // zadnja verzija očitanja koje više nema, za ponovni upis.
 type StavkaVracanja struct {
+	Trag       string // identitet traga ispravka
 	Ocitanje   string
 	Letva      string // šifra letve
 	Kad        time.Time
 	Protok     bool
 	Vrijednost float64
+	SirovoCm   *int // vrijednost mjernog uređaja, kad je trag ima
 	Obrisano   *models.Reading
 }
 
@@ -40,10 +46,13 @@ type BrojVracanja struct {
 
 // tragVracanja je redak traga ispravka.
 type tragVracanja struct {
+	id         string
 	kad        time.Time
 	polje      string
 	vrijednost sql.NullFloat64
 	ocitanje   string
+	sirovo     sql.NullInt64
+	vraceno    bool
 }
 
 // PlanVracanja nalazi tragove ispravka odabrane veličine (protok ili
@@ -83,7 +92,7 @@ func poljeTraga(protok bool) string {
 
 // tragoviIspravka čita tragove ispravka letve u razdoblju, redom vremena.
 func (r *ReadingRepository) tragoviIspravka(ctx context.Context, letva, polje string, od, do time.Time, oznaka string) ([]tragVracanja, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT kad, polje, vrijednost, ocitanje FROM odbacena_ocitanja
+	rows, err := r.db.QueryContext(ctx, `SELECT id, kad, polje, vrijednost, ocitanje, sirovo_cm, vraceno FROM odbacena_ocitanja
 		WHERE letva = ? AND polje = ? AND kad BETWEEN ? AND ? AND (? = '' OR ispravak = ?)
 		ORDER BY kad`, models.Reading{StationID: letva}.GaugeKey(), polje, od.UTC(), do.UTC(), oznaka, oznaka)
 	if err != nil {
@@ -93,7 +102,7 @@ func (r *ReadingRepository) tragoviIspravka(ctx context.Context, letva, polje st
 	var out []tragVracanja
 	for err == nil && rows.Next() {
 		var t tragVracanja
-		err = rows.Scan(&t.kad, &t.polje, &t.vrijednost, &t.ocitanje)
+		err = rows.Scan(&t.id, &t.kad, &t.polje, &t.vrijednost, &t.ocitanje, &t.sirovo, &t.vraceno)
 		out = append(out, t)
 	}
 	return procitano(out, rows, err)
@@ -105,8 +114,12 @@ func (r *ReadingRepository) stavkaVracanja(ctx context.Context, t tragVracanja, 
 		b.BezVrijednosti++
 		return StavkaVracanja{}, false, nil
 	}
-	s := StavkaVracanja{Ocitanje: t.ocitanje, Letva: sifra, Kad: t.kad.UTC(), Protok: t.polje == models.PoljeIspravakProtoka,
-		Vrijednost: t.vrijednost.Float64}
+	if t.vraceno {
+		b.VecVraceno++
+		return StavkaVracanja{}, false, nil
+	}
+	s := StavkaVracanja{Trag: t.id, Ocitanje: t.ocitanje, Letva: sifra, Kad: t.kad.UTC(), Protok: t.polje == models.PoljeIspravakProtoka,
+		Vrijednost: t.vrijednost.Float64, SirovoCm: nullInt(t.sirovo)}
 	rd, err := getReadingTx(ctx, r.db, t.ocitanje)
 	if err != nil {
 		return s, false, err
@@ -139,12 +152,14 @@ func (r *ReadingRepository) ponovniUpis(ctx context.Context, s StavkaVracanja, b
 	return s, true, nil
 }
 
-// ima: očitanje već nosi vrijednost koja se vraća.
+// ima: očitanje već nosi vrijednost koja se vraća. Vodostaj uz trag s
+// vrijednošću uređaja vraća se i tada: isti broj može doći i s računala koje
+// izmjenu nije primilo, a dok trag nije vraćen, očitanje ostaje čovjekovo.
 func (s StavkaVracanja) ima(rd models.Reading) bool {
 	if s.Protok {
 		return rd.FlowM3s != nil && *rd.FlowM3s == s.Vrijednost
 	}
-	return rd.LevelCm != nil && float64(*rd.LevelCm) == s.Vrijednost
+	return s.SirovoCm == nil && rd.LevelCm != nil && float64(*rd.LevelCm) == s.Vrijednost
 }
 
 // zadnjaVerzijaOcitanja je očitanje iz zadnje verzije u knjizi; nil kad ga
@@ -181,8 +196,28 @@ func (r *ReadingRepository) Vrati(ctx context.Context, stavke []StavkaVracanja, 
 	return tx.Commit()
 }
 
-// vratiJedno vraća jednu vrijednost.
+// vratiJedno vraća jednu vrijednost i to zabilježi u tragu.
 func (r *ReadingRepository) vratiJedno(ctx context.Context, tx *sql.Tx, s StavkaVracanja, sada time.Time) error {
+	if err := r.vratiNaOcitanje(ctx, tx, s, sada); err != nil || s.SirovoCm == nil {
+		return err
+	}
+	trag, err := procitajTrag(ctx, tx, s.Trag)
+	if err != nil {
+		return err
+	}
+	return r.oznaciVraceno(ctx, tx, *trag)
+}
+
+// oznaciVraceno upisuje u trag ispravka da je vodostaj vraćen, s novom
+// verzijom u knjizi, pa to znaju i druga računala.
+func (r *ReadingRepository) oznaciVraceno(ctx context.Context, tx *sql.Tx, o models.OdbacenaVrijednost) error {
+	o.Vraceno, o.Upisano = true, nil
+	return zapisiTrag(ctx, tx, r.rec, o)
+}
+
+// vratiNaOcitanje upisuje staru vrijednost na očitanje; obrisano upisuje
+// ponovno.
+func (r *ReadingRepository) vratiNaOcitanje(ctx context.Context, tx *sql.Tx, s StavkaVracanja, sada time.Time) error {
 	rd, err := getReadingTx(ctx, tx, s.Ocitanje)
 	if err != nil {
 		return err
@@ -206,6 +241,9 @@ func (s StavkaVracanja) naOcitanju(rd models.Reading) models.Reading {
 		return rd
 	}
 	cm := int(math.Round(v))
-	rd.LevelCm = &cm
+	rd.LevelCm, rd.SirovoCm = &cm, nil
+	if s.SirovoCm != nil {
+		return rd.SVrijednoscuUredjaja(*s.SirovoCm)
+	}
 	return rd
 }

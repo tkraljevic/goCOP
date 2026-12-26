@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"html/template"
+	"log"
 	"math"
 	"net/http"
 	"net/url"
@@ -48,10 +49,11 @@ type ReadingsHandler struct {
 	sitoGrafa        func() SitoOcitanja
 	akti             func() *service.AktService
 	kvarovi          func() KvaroviMjerila
+	provjera         func() *service.ProvjeraKvara
 	kisomjeri        func() *service.KisomjerService
 	// ručne oznake kvara mjernog uređaja (oznaka_kvara.go)
 	oznakeKvara       func() *repository.KvarUredjajaRepository
-	smijeOznacitiKvar func(*models.UserPermissions, string) bool
+	smijeOznacitiKvar func(*models.UserPermissions, string) (bool, error)
 	// stablo arhive s popisom kvarova programa (izdvojeni_sati.go)
 	stablo func() string
 }
@@ -112,9 +114,8 @@ func (h *ReadingsHandler) uvoznik() *javnivodostaji.Uvoznik {
 // HandlePreuzmiJavno odmah preuzme očitanja letve s javne stranice, ne
 // čekajući sat; isto što radi i satno preuzimanje
 func (h *ReadingsHandler) HandlePreuzmiJavno(w http.ResponseWriter, r *http.Request) {
-	station, _ := h.gauge(r, r.PathValue("id"), "")
-	if station == nil {
-		http.NotFound(w, r)
+	station, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
+	if !ok {
 		return
 	}
 	back, letva := natragPreuzimanja(r, station)
@@ -216,11 +217,12 @@ func (h *ReadingsHandler) SetKrajnosti(f func(context.Context, string) (min, max
 // rekord se vidi odmah, a ne tek kad stigne u arhivu. Letva bez arhive
 // (srpske, mađarske, manje letve BP16) dobiva krajnosti iz evidencije, uz
 // datum od kojeg evidencija ide.
-func (h *ReadingsHandler) krajnostiOcitanja(ctx context.Context, st *models.Station) (min, max *Krajnost) {
+// Kad se ne daju pročitati, umjesto njih je rečenica (krajnostiZaKarticu).
+func (h *ReadingsHandler) krajnostiOcitanja(ctx context.Context, st *models.Station) (min, max *Krajnost, neCitaju string) {
 	if h.krajnosti != nil {
 		min, max = h.krajnosti(ctx, st.Code)
 	}
-	return uzEvidenciju(ctx, h.readingService, *st, min, max) // arhiva se ovdje čita odmah
+	return krajnostiZaKarticu(ctx, h.readingService, *st, min, max) // arhiva se ovdje čita odmah
 }
 
 // SetArhiva daje rukovatelju hidrološku arhivu. Dohvatnik, a ne vrijednost:
@@ -281,6 +283,10 @@ type ReadingsOverviewData struct {
 	LastAt         time.Time
 	Pager          Pager
 
+	// BezProvjere je rečenica ispod popisa kad se za neke letve na njemu
+	// kvar mjernog uređaja ne provjerava; prazno kad se provjerava za sve
+	BezProvjere string
+
 	SuccessMessage string
 	ErrorMessage   string
 	ActiveNav      string
@@ -291,6 +297,7 @@ type ReadingHistoryData struct {
 	CurrentUser *models.User
 	Permissions *models.UserPermissions
 	Station     *models.Station
+	Umjerenje   models.Umjerenje // umjerenje mjernog uređaja postaje
 	Structure   *models.Structure
 	GaugeName   string
 	GaugeSub    string
@@ -316,6 +323,30 @@ type ReadingHistoryData struct {
 	// GrafNapomena kaže koliko očitanja uređaja nije na grafu i zašto, a
 	// GrafPoruka stoji umjesto grafa kad ga nema
 	GrafNapomena, GrafPoruka string
+
+	// KrajnostiNeCitaju je rečenica umjesto MAX i MIN kad se ne daju pročitati
+	KrajnostiNeCitaju string
+
+	// Stadij uz kvar mjernog uređaja (kvarNaStranici); prazno bez kvara.
+	// KvarOcitanja je slučaj svakog očitanja s kvarom, UKvaru očitanja
+	// pod ručnom oznakom (siva značka umjesto stadija), DodatakStadija
+	// „ · nije potvrđeno” ili „ · nije provjereno” iza stadija, VrhKvara
+	// rečenica ispod vrha, a VrhIzDobrog kaže da je vrh zadnje dobro
+	// očitanje, a ne zadnje očitanje. VrhBezDobrog: uređaj je označen u
+	// kvaru, a dobrog očitanja nema, pa vrh umjesto broja piše „—”
+	KvarOcitanja   map[uuid.UUID]service.StanjeOcitanja
+	UKvaru         map[uuid.UUID]bool
+	DodatakStadija map[uuid.UUID]string
+	VrhKvara       string
+	VrhIzDobrog    bool
+	VrhBezDobrog   bool
+	// VrhStadij je značka stadija na vrhu kad je u B iz zadnjeg dobrog
+	// očitanja, a ne iz zadnjeg (vrhUB), ili siva „nije provjereno” kad se
+	// za označenu letvu ne zna ima li dobrog (vrhUA); nil inače
+	VrhStadij *ZnackaStadija
+	// NovijiUpis je rečenica o upisu bez vodostaja (temperatura vode, led)
+	// novijem od očitanja na vrhu (postaviVrh); prazno inače
+	NovijiUpis string
 
 	// Presjek korita ispod grafa: gdje se voda nalazi u koritu. Ne pod istu
 	// os kao graf — korito je na Batini 1.643 cm, a graf niske vode 16 —
@@ -395,8 +426,13 @@ type ReadingHistoryData struct {
 	// kvara mjernog uređaja (izdvojeni_sati.go)
 	IzdvojeniSati []string
 	// Ispravak je okvir o ispravku telemetrije po ručnom očitanju
-	Ispravak     *IspravakLetve
-	CestiSkokovi *CestiSkokovi
+	Ispravak *IspravakLetve
+	// OkvirUmjerenja je okvir o uređaju koji se preračunava po umjerenju
+	OkvirUmjerenja *IspravakLetve
+	// KvarNeprovjeren: program ne može provjeriti je li uređaj bio u kvaru,
+	// pa novi ispravak po ručnom očitanju nije uveden
+	KvarNeprovjeren bool
+	CestiSkokovi    *CestiSkokovi
 
 	SuccessMessage string
 	ErrorMessage   string
@@ -429,7 +465,8 @@ type ReadingFormData struct {
 	ImaZapornicu bool
 	// ZapornicaNa je crpna stanica u čijem je sklopu ustava; zapornica se
 	// upisuje u njezinu očitanju
-	ZapornicaNa *models.Structure
+	ZapornicaNa       *models.Structure
+	ZapornicaBezUpisa bool
 	// DrugaLetva: crpna stanica ima i letvu vanjske strane, pa očitanje
 	// nosi oba vodostaja (unutarnja i vanjska strana)
 	DrugaLetva bool
@@ -582,7 +619,13 @@ func (h *ReadingsHandler) ShowOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	shown := filtrirajLetve(all, &data, moje)
 	data.Okno, data.Odabrana = q.Get("okno") == "1", q.Get("odabrana")
-	data.Gauges, data.Pager = paginate(shown, r, poStraniciPopisa(data.Okno))
+	// letva kojoj je stadij iz zadnjeg dobrog očitanja ide po njemu već pri
+	// dijeljenju na stranice, inače bi letva u obrani ostala na drugoj
+	// stranici; za letve stranice poslije se čita samo ono što nije stiglo,
+	// a oba čitanja zajedno čekaju najviše jedan rok
+	ctxKvara := service.SJednimRokom(ctx)
+	poKvaru := h.readingService.UzKvar(ctxKvara, h.provjeraKvara(), shown, nil)
+	data.Gauges, data.Pager = paginate(poKvaru, r, poStraniciPopisa(data.Okno))
 	data.Protok = map[string]ProtokLetve{}
 	for _, g := range data.Gauges {
 		if p := h.protokLetve(ctx, g); p.Q != "" {
@@ -590,6 +633,8 @@ func (h *ReadingsHandler) ShowOverview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data.Mjerila = h.znakoviMjerila(ctx, data.Gauges, time.Now())
+	data.Gauges = h.readingService.UzKvar(ctxKvara, h.provjeraKvara(), data.Gauges, nil)
+	data.BezProvjere = h.bezProvjereKvara(ctx, data.Gauges)
 	if data.Pager.Page == 1 && !data.Okno && data.SearchQuery == "" {
 		data.Obilazak = slozObilazak(h.readingService.Obilazak(ctx, u, shown), adresaPopisa(q, nil), time.Now(),
 			func(g models.GaugeSummary) bool { return h.smijeUpisati(r, perms, g) })
@@ -673,28 +718,33 @@ func gaugeInArea(g models.GaugeSummary, areaID int) bool {
 	return areaID > 0 && (g.AreaID == areaID || slices.Contains(g.AreaIDs, areaID))
 }
 
-// gauge učitava letvu iz putanje ili upita: postaju ili objekt
-func (h *ReadingsHandler) gauge(r *http.Request, stationID, structureID string) (*models.Station, *models.Structure) {
+// gauge učitava letvu iz putanje ili upita: postaju ili objekt. Grešku
+// čitanja vraća pozivatelju kako se ne bi pretvorila u „letva ne postoji”.
+func (h *ReadingsHandler) gauge(r *http.Request, stationID, structureID string) (*models.Station, *models.Structure, error) {
 	if structureID != "" {
-		if id, err := uuid.Parse(structureID); err == nil {
-			if st, err := h.structureService.Get(r.Context(), id); err == nil && st != nil {
-				return nil, st
-			}
+		id, err := uuid.Parse(structureID)
+		if err != nil {
+			return nil, nil, nil
 		}
-		return nil, nil
+		st, err := h.structureService.Get(r.Context(), id)
+		return nil, st, err
 	}
-	if id, err := uuid.Parse(stationID); err == nil {
-		if st, err := h.stationService.GetStation(r.Context(), id); err == nil && st != nil {
-			return st, nil
-		}
+	id, err := uuid.Parse(stationID)
+	if err != nil {
+		return nil, nil, nil
 	}
-	return nil, nil
+	st, err := h.stationService.GetStation(r.Context(), id)
+	return st, nil, err
 }
 
 // smijeUpisati: osoba smije upisati očitanje na letvu ili objekt s popisa,
 // po istom pravilu kao gumb „Upiši očitanje” na stranici letve
 func (h *ReadingsHandler) smijeUpisati(r *http.Request, perms *models.UserPermissions, g models.GaugeSummary) bool {
-	station, structure := h.gauge(r, g.StationID, g.StructureID)
+	station, structure, err := h.gauge(r, g.StationID, g.StructureID)
+	if err != nil {
+		log.Printf("provjera prava upisa za %s: %v", g.Key, err)
+		return false
+	}
 	if structure != nil {
 		return h.readingService.CanRecordStructure(perms, structure)
 	}
@@ -726,12 +776,13 @@ func (h *ReadingsHandler) ShowHistory(w http.ResponseWriter, r *http.Request) {
 	data.BriseNaLetvi = h.briseNaLetvi(data.Permissions, station)
 	data.SmijeProglasiti = h.smijeProglasiti(r.Context(), data.Permissions, station)
 	h.upozorenjaMjerila(r.Context(), &data, station)
+	bezPonavljanjaOkvira(&data)
 	if station != nil {
 		data.LetvaStranica = "ocitanja"
 		// Razina akumulacije je kota nad morem, a elektrana istjecanje: najniži
 		// vodostaj letve im ne pripada.
 		if !jeAkumulacija(*station) && !strings.HasPrefix(station.Code, "he-") {
-			data.Najniza, data.Najvisa = h.krajnostiOcitanja(r.Context(), station)
+			data.Najniza, data.Najvisa, data.KrajnostiNeCitaju = h.krajnostiOcitanja(r.Context(), station)
 		}
 	}
 	posaljiStranicu(w, h.tmplHistory, "reading_history.html", data, "stranica letve")
@@ -753,9 +804,8 @@ func (h *ReadingsHandler) ShowUvozIzvoz(w http.ResponseWriter, r *http.Request) 
 // stranice, za kartice na stranici Prognoze. Zadano je 7 dana (prognoza ide
 // šest dana), 30 na zahtjev, a sve ostale vrijednosti daju 7.
 func (h *ReadingsHandler) ShowGraf(w http.ResponseWriter, r *http.Request) {
-	station, _ := h.gauge(r, r.PathValue("id"), "")
-	if station == nil {
-		http.NotFound(w, r)
+	station, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
+	if !ok {
 		return
 	}
 	dana := 7
@@ -822,13 +872,13 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 	u, perms := h.base(r)
 	var station *models.Station
 	var structure *models.Structure
+	var ok bool
 	if strings.HasPrefix(r.URL.Path, "/readings/structure/") {
-		station, structure = h.gauge(r, "", r.PathValue("id"))
+		station, structure, ok = h.ucitajLetvu(w, r, "", r.PathValue("id"))
 	} else {
-		station, structure = h.gauge(r, r.PathValue("id"), "")
+		station, structure, ok = h.ucitajLetvu(w, r, r.PathValue("id"), "")
 	}
-	if station == nil && structure == nil {
-		http.NotFound(w, r)
+	if !ok {
 		return ReadingHistoryData{}, nil, false
 	}
 	data := ReadingHistoryData{
@@ -877,7 +927,8 @@ func (h *ReadingsHandler) podaciOcitanja(w http.ResponseWriter, r *http.Request)
 	postaviFaze(all, func(cm *int) models.DefensePhase { return h.readingService.PhaseFor(thresholdStation, cm) })
 	// Zadnje očitanje se uzima tek kad su faze izračunate, inače zaglavlje
 	// stranice ne zna je li koja faza obrane na snazi
-	data.Latest = zadnjeZaVrh(all, structure != nil)
+	data.postaviVrh(all, structure != nil)
+	h.kvarNaStranici(ctx, &data, station, all)
 
 	years := map[int]bool{}
 	for _, rd := range all {
@@ -1062,14 +1113,8 @@ func (h *ReadingsHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().In(models.Zagreb)
 	rd := &models.Reading{MeasuredAt: now, Source: models.ReadingSourceManual}
 	if idStr := r.PathValue("id"); idStr != "" {
-		id, err := uuid.Parse(idStr)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		existing, err := h.readingService.Get(ctx, id)
-		if err != nil || existing == nil {
-			http.NotFound(w, r)
+		existing, ok := h.ucitajOcitanje(w, r, idStr)
+		if !ok {
 			return
 		}
 		if !h.readingService.CanEdit(ctx, perms, existing) {
@@ -1082,9 +1127,9 @@ func (h *ReadingsHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	} else {
 		rd = noviIzUpita(r, rd, data.ErrorMessage != "")
 	}
-	data.Station, data.Structure = h.gauge(r, rd.StationID, rd.StructureID)
-	if data.Station == nil && data.Structure == nil {
-		http.NotFound(w, r)
+	var ok bool
+	data.Station, data.Structure, ok = h.ucitajLetvu(w, r, rd.StationID, rd.StructureID)
+	if !ok {
 		return
 	}
 	if !data.IsEdit && !h.pravoNaNovoUObrascu(perms, &data) {
@@ -1098,6 +1143,7 @@ func (h *ReadingsHandler) ShowForm(w http.ResponseWriter, r *http.Request) {
 	if data.Structure != nil {
 		data.postaviVrstuObjekta()
 		data.ImaZapornicu, data.ZapornicaNa = h.structureService.ZapornicaObjekta(ctx, data.Structure)
+		data.ZapornicaBezUpisa = h.zapornicaBezUpisa(perms, data.ZapornicaNa)
 		if latest, err := h.readingService.List(ctx, repository.ReadingFilter{StructureID: data.Structure.ID.String(), Limit: 1}); err == nil && len(latest) > 0 {
 			data.Latest = &latest[0]
 		}
@@ -1354,7 +1400,7 @@ func (h *ReadingsHandler) protokLetve(ctx context.Context, g models.GaugeSummary
 		return ProtokLetve{}
 	}
 	if g.Latest.FlowM3s != nil {
-		return ProtokLetve{Q: brojProtoka(*g.Latest.FlowM3s), Izmjeren: true}
+		return ProtokLetve{Q: brojProtoka(*g.Latest.FlowM3s), Izmjeren: protokJeIzmjeren(*g.Latest)}
 	}
 	a := h.arh()
 	if a == nil || g.Latest.LevelCm == nil {
@@ -1371,6 +1417,10 @@ func (h *ReadingsHandler) protokLetve(ctx context.Context, g models.GaugeSummary
 	krivulje, _ := a.Krivulje(ctx, st.Code)
 	q, izvan := protokIzKrivulje(krivulje, g.Latest.LocalTime(), g.Latest.LevelCm)
 	return ProtokLetve{Q: q, Izvan: izvan}
+}
+
+func (h *ReadingsHandler) zapornicaBezUpisa(perms *models.UserPermissions, cs *models.Structure) bool {
+	return cs != nil && !h.readingService.CanRecordStructure(perms, cs)
 }
 
 // pravoNaNovoUObrascu javlja smije li osoba otvoriti obrazac novog
@@ -1397,11 +1447,35 @@ func (h *ReadingsHandler) HandleCreate(w http.ResponseWriter, r *http.Request) {
 		redirectWith(w, r, natragNaNovoOcitanje(r, err), "error", err.Error())
 		return
 	}
-	poruka := "Očitanje je upisano."
-	if vec {
-		poruka = "Očitanje je već upisano."
-	}
+	poruka := h.porukaUpisaOcitanja(r, rd, vec)
 	redirectWith(w, r, povratnaPutanja(r.FormValue("back"), rd.GaugeURL()), "success", poruka)
+}
+
+// porukaUpisaOcitanja je poruka o uspjehu nakon upisa novog očitanja; kad za
+// istu letvu i minutu već postoji ručno očitanje drukčijeg vodostaja, dodaje
+// upozorenje, a ime pokazuje samo osobi koja vidi stranicu letve.
+func (h *ReadingsHandler) porukaUpisaOcitanja(r *http.Request, rd *models.Reading, vec bool) string {
+	if vec {
+		return "Očitanje je već upisano."
+	}
+	drugo := h.readingService.DrugoRucnoUIstojMinuti(r.Context(), rd)
+	return tekstUpisaOcitanja(drugo, vidiStranicuLetve(r))
+}
+
+func vidiStranicuLetve(r *http.Request) bool {
+	vis, _ := r.Context().Value(contextKeyModules).(models.Visibility)
+	return vis.Sees(models.ModuleReadings)
+}
+
+func tekstUpisaOcitanja(drugo *models.Reading, vidiIme bool) string {
+	if drugo == nil || drugo.LevelCm == nil {
+		return "Očitanje je upisano."
+	}
+	detalj := fmt.Sprintf("%d cm", *drugo.LevelCm)
+	if ime := strings.TrimSpace(drugo.Observer); vidiIme && ime != "" {
+		detalj += ", " + ime
+	}
+	return fmt.Sprintf("Očitanje je upisano. Za to vrijeme već postoji ručno očitanje (%s). Krivo ispravi na stranici letve.", detalj)
 }
 
 // natragNaNovoOcitanje je obrazac novog očitanja s onim što je bilo upisano,
@@ -1422,8 +1496,9 @@ func (h *ReadingsHandler) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Nedostaje identifikator očitanja", http.StatusBadRequest)
 		return
 	}
-	if zadrziVrstu(r) {
-		rd.VrstaBiljeske = service.ZadrziVrstuBiljeske
+	if err := h.dopuniIzmjenu(r, rd); err != nil {
+		redirectWith(w, r, "/readings/edit/"+rd.ID.String(), "error", err.Error())
+		return
 	}
 	if err := h.readingService.Update(r.Context(), perms, rd); err != nil {
 		redirectWith(w, r, "/readings/edit/"+rd.ID.String(), "error", err.Error())
@@ -1591,9 +1666,8 @@ func primijeniBiljeske(vals []models.SpojenaVrijednost, biljeske map[int64]model
 // HandleZalijepiPregled čita zalijepljena očitanja i pokazuje što bi se
 // upisalo. Ništa se ne upisuje dok čovjek ne potvrdi.
 func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.Request) {
-	station, _ := h.gauge(r, r.PathValue("id"), "")
-	if station == nil {
-		http.NotFound(w, r)
+	station, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
+	if !ok {
 		return
 	}
 	// skupni unos se vraća u karticu Uvoz i izvoz, gdje je i obrazac
@@ -1649,15 +1723,10 @@ func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.R
 
 	oznaciIzvanRasponaUnosa(redci, station.KotaNM, time.Now())
 	data := PregledUvoza{Station: station, GaugeName: station.Name, Satni: satni, Redci: redci}
-	// usporedba s onim što već imamo u očitanjima
-	postojece := map[int64]models.SpojenaVrijednost{}
-	if sve, err := h.readingService.List(r.Context(),
-		repository.ReadingFilter{StationID: station.ID.String()}); err == nil {
-		for _, rd := range sve {
-			if rd.LevelCm != nil {
-				postojece[rd.MeasuredAt.UTC().Unix()] = models.SpojenaVrijednost{Vrijednost: float64(*rd.LevelCm)}
-			}
-		}
+	postojece, err := h.postojecaOcitanjaZaPregled(r.Context(), station)
+	if err != nil {
+		redirectWith(w, r, back, "error", porukaPostojecaOcitanja)
+		return
 	}
 	data.Novih, data.Istih, data.Razlicitih = usporedi(data.Redci, postojece)
 	for _, x := range data.Redci {
@@ -1675,6 +1744,27 @@ func (h *ReadingsHandler) HandleZalijepiPregled(w http.ResponseWriter, r *http.R
 	h.pokaziPregledUnosa(w, r, &data)
 }
 
+// porukaPostojecaOcitanja kaže osobi da pregled skupnog unosa ne može
+// usporediti zalijepljene retke s postojećima
+const porukaPostojecaOcitanja = "Postojeća očitanja trenutačno se ne daju pročitati. Pokušaj ponovno."
+
+// postojecaOcitanjaZaPregled čita spremljena očitanja letve po vremenu, za
+// usporedbu u pregledu skupnog unosa; grešku bilježi u dnevnik programa.
+func (h *ReadingsHandler) postojecaOcitanjaZaPregled(ctx context.Context, station *models.Station) (map[int64]models.SpojenaVrijednost, error) {
+	sve, err := h.readingService.List(ctx, repository.ReadingFilter{StationID: station.ID.String()})
+	if err != nil {
+		log.Printf("skupni unos, postojeća očitanja letve %s: %v", station.Code, err)
+		return nil, err
+	}
+	postojece := make(map[int64]models.SpojenaVrijednost, len(sve))
+	for _, rd := range sve {
+		if rd.LevelCm != nil {
+			postojece[rd.MeasuredAt.UTC().Unix()] = models.SpojenaVrijednost{Vrijednost: float64(*rd.LevelCm)}
+		}
+	}
+	return postojece, nil
+}
+
 // pokaziPregledUnosa iscrtava pregled u kartici letve „Uvoz i izvoz”, na
 // mjestu obrazaca, s popisom letava i karticama letve (goCOP-m3, 12)
 func (h *ReadingsHandler) pokaziPregledUnosa(w http.ResponseWriter, r *http.Request, p *PregledUvoza) {
@@ -1688,9 +1778,8 @@ func (h *ReadingsHandler) pokaziPregledUnosa(w http.ResponseWriter, r *http.Requ
 
 // HandleZalijepiPotvrda upisuje očitanja koja je čovjek vidio i potvrdio.
 func (h *ReadingsHandler) HandleZalijepiPotvrda(w http.ResponseWriter, r *http.Request) {
-	station, _ := h.gauge(r, r.PathValue("id"), "")
-	if station == nil {
-		http.NotFound(w, r)
+	station, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
+	if !ok {
 		return
 	}
 	// skupni unos se vraća u karticu Uvoz i izvoz, gdje je i obrazac
@@ -1779,10 +1868,7 @@ func (d *ReadingFormData) postaviVrstuObjekta() {
 	d.DrugaLetva = d.IsPump && d.Structure.StationDownID != ""
 	d.States = d.Structure.StanjaObjekta(d.Reading.StructureState)
 	d.BrojCrpki = d.Structure.BrojCrpki()
-	sati := d.Reading.SatiAgregata()
-	for i := range d.Structure.AgregataZaOcitanje(*d.Reading) {
-		d.Agregati = append(d.Agregati, PoljeAgregata{Broj: i + 1, Sati: sati[i]})
-	}
+	d.Agregati = agregatiObrasca(d.Structure, *d.Reading)
 }
 
 // PoljeAgregata je polje za sate rada jednog agregata u obrascu očitanja
@@ -1791,11 +1877,16 @@ type PoljeAgregata struct {
 	Sati *int
 }
 
+var kratkiOpisProtoka = map[string]string{
+	models.FlowMethodKrivulja: "iz krivulje",
+	models.FlowMethodProcjena: "procjena",
+}
+
 // kratkoPodrijetlo je odakle je protok očitanja, kratko za natpis na slici
-// korita: protok iz krivulje nije izmjeren
+// korita: protok iz krivulje i procjena nisu izmjereni
 func kratkoPodrijetlo(metoda string) string {
-	if metoda == models.FlowMethodKrivulja {
-		return "iz krivulje"
+	if s, ok := kratkiOpisProtoka[metoda]; ok {
+		return s
 	}
 	return "izmjereno"
 }
@@ -1818,6 +1909,44 @@ func zadnjeZaZaglavlje(ocitanja []models.Reading) *models.Reading {
 	for _, rd := range ocitanja {
 		if !rd.VodostajIzvanStadija() {
 			return &rd
+		}
+	}
+	return nil
+}
+
+// postaviVrh upisuje očitanje za vrh stranice (zadnjeZaVrh). Kad najnovije
+// očitanje letve nema vodostaja (samo temperatura vode ili led), a letva je
+// u zadnjih 14 dana bila iznad praga, na vrhu ostaje zadnji vodostaj sa
+// stadijem, a o novijem upisu piše rečenica (NovijiUpis), kao u popisu
+// Očitanja.
+func (data *ReadingHistoryData) postaviVrh(ocitanja []models.Reading, objekt bool) {
+	data.Latest = zadnjeZaVrh(ocitanja, objekt)
+	if objekt || data.Latest == nil || data.Latest.LevelCm != nil {
+		return
+	}
+	if v := ranijiVodostaj(ocitanja, data.Latest.MeasuredAt); v != nil {
+		data.NovijiUpis = velikoSlovo(novijiUpis(data.Latest, time.Now())) + "."
+		data.Latest = v
+	}
+}
+
+// ranijiVodostaj je zadnje očitanje čiji vodostaj diže stadij, kad je letva
+// u service.ProzorDobrog prije kad bila iznad praga; inače nil. Isto pravilo
+// kao u pregledu letava (service.ReadingService.Overview).
+func ranijiVodostaj(ocitanja []models.Reading, kad time.Time) *models.Reading {
+	var zadnje *models.Reading
+	for _, o := range ocitanja {
+		if kad.Sub(o.MeasuredAt) > service.ProzorDobrog {
+			break
+		}
+		if o.LevelCm == nil || o.VodostajIzvanStadija() {
+			continue
+		}
+		if zadnje == nil {
+			zadnje = &o
+		}
+		if o.Phase.InForce() {
+			return zadnje
 		}
 	}
 	return nil

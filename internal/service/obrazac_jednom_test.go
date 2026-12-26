@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/repository"
 )
@@ -307,4 +308,108 @@ func (o *okolinaPrijava) nacrta(t *testing.T) (n int) {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// Zadatak iz istog obrasca upiše se jednom i kad stigne u isti čas; drugi
+// tekst, drugi dan ili drugi vodočuvar pod istom oznakom se odbija.
+func TestZadatakIzIstogObrasca(t *testing.T) {
+	o := novaOkolinaVodocuvara(t)
+	ctx := t.Context()
+	users := repository.NewUserRepository(o.baza, ledger.New(o.baza, "test"))
+	o.vs.users = NewUserService(users, nil, nil)
+	pero := &models.User{Username: "pperic", FullName: "Pero Perić", IsActive: true}
+	d := vdDuznost(models.RoleWaterGuard, 1, true)
+	if err := users.CreateUser(pero, &d); err != nil {
+		t.Fatal(err)
+	}
+	ruk := vdPperic(vdDuznost(models.RoleAreaLeader, 1, true))
+	perms := models.NewUserPermissions(*ruk)
+	oznaka := uuid.NewString()
+	dan := time.Now().In(models.Zagreb).AddDate(0, 0, 2)
+
+	if n := uIstiCas(t, func() (bool, error) {
+		_, vec, err := o.vs.ZadajZadatakJednom(ctx, perms, ruk, pero.ID.String(), "obići ustavu", dan, oznaka)
+		return vec, err
+	}); n != 1 {
+		t.Fatalf("u isti čas upisano %d puta", n)
+	}
+	// Drugi tekst ili drugi dan pod istom oznakom -> ErrObrazacVecUpisan
+	for _, s := range []struct {
+		tekst string
+		za    time.Time
+	}{
+		{"drugi tekst", dan},
+		{"obići ustavu", time.Time{}},
+		{"obići ustavu", dan.AddDate(0, 0, 1)},
+	} {
+		if _, vec, err := o.vs.ZadajZadatakJednom(ctx, perms, ruk, pero.ID.String(), s.tekst, s.za, oznaka); vec || !errors.Is(err, ErrObrazacVecUpisan) {
+			t.Errorf("%q %v: vec=%v err=%v", s.tekst, s.za, vec, err)
+		}
+	}
+	// Bez oznake ili s neispravnim unosom
+	if _, vec, err := o.vs.ZadajZadatakJednom(ctx, perms, ruk, pero.ID.String(), "bez oznake", time.Time{}, ""); err != nil || vec {
+		t.Errorf("bez oznake: %v %v", vec, err)
+	}
+	if _, vec, err := o.vs.ZadajZadatakJednom(ctx, perms, ruk, pero.ID.String(), "", time.Time{}, uuid.NewString()); err == nil || vec {
+		t.Errorf("prazan tekst: %v %v", vec, err)
+	}
+	// Nula za i istiDan s obje nule
+	oznakaNula := uuid.NewString()
+	if _, vec, err := o.vs.ZadajZadatakJednom(ctx, perms, ruk, pero.ID.String(), "odmah", time.Time{}, oznakaNula); err != nil || vec {
+		t.Fatalf("prvo s nulom: %v %v", vec, err)
+	}
+	if _, vec, err := o.vs.ZadajZadatakJednom(ctx, perms, ruk, pero.ID.String(), "odmah", time.Time{}, oznakaNula); err != nil || !vec {
+		t.Errorf("drugo s nulom: %v %v", vec, err)
+	}
+	if opisZadatka(nil) != "" {
+		t.Error("opisZadatka(nil) mora biti prazan")
+	}
+
+	// Kad zadatak pod oznakom nije u bazi vraća ErrObrazacVecUpisan, a greška čitanja baze se vraća izravno
+	if got, vec, err := o.vs.vecZadanZadatak(ctx, &models.Zadatak{ID: uuid.NewString(), Tekst: "nema ga"}); got != nil || vec || !errors.Is(err, ErrObrazacVecUpisan) {
+		t.Errorf("nepostojeći zadatak: got=%v vec=%v err=%v", got, vec, err)
+	}
+	if _, err := o.baza.Exec(`ALTER TABLE vodocuvarski_zadaci RENAME TO vodocuvarski_zadaci_nema`); err != nil {
+		t.Fatal(err)
+	}
+	if got, vec, err := o.vs.vecZadanZadatak(ctx, &models.Zadatak{ID: uuid.NewString()}); got != nil || vec || err == nil || errors.Is(err, ErrObrazacVecUpisan) {
+		t.Errorf("greška čitanja zadatka iz baze: got=%v vec=%v err=%v", got, vec, err)
+	}
+}
+
+// Bilješka rukovoditelja iz istog obrasca upiše se jednom i kad stigne u isti
+// čas; drugi tekst pod istom oznakom se odbija.
+func TestUpisNaListIzIstogObrasca(t *testing.T) {
+	o := novaOkolinaVodocuvara(t)
+	ctx := t.Context()
+	users := repository.NewUserRepository(o.baza, ledger.New(o.baza, "test"))
+	o.vs.users = NewUserService(users, nil, nil)
+	pero := &models.User{Username: "pperic", FullName: "Pero Perić", IsActive: true}
+	d := vdDuznost(models.RoleWaterGuard, 1, true)
+	if err := users.CreateUser(pero, &d); err != nil {
+		t.Fatal(err)
+	}
+	ruk := vdPperic(vdDuznost(models.RoleAreaLeader, 1, true))
+	perms := models.NewUserPermissions(*ruk)
+	oznaka := uuid.NewString()
+	dan := o.vs.sada()
+
+	if n := uIstiCas(t, func() (bool, error) {
+		_, vec, err := o.vs.UpisiNaListJednom(ctx, perms, ruk, pero.ID.String(), dan, "", "nalaz obilaska", oznaka)
+		return vec, err
+	}); n != 1 {
+		t.Fatalf("u isti čas upisano %d puta", n)
+	}
+	if _, vec, err := o.vs.UpisiNaListJednom(ctx, perms, ruk, pero.ID.String(), dan, "", "druga bilješka", oznaka); vec || !errors.Is(err, ErrObrazacVecUpisan) {
+		t.Errorf("drugi tekst: vec=%v err=%v", vec, err)
+	}
+	if _, vec, err := o.vs.UpisiNaListJednom(ctx, perms, ruk, pero.ID.String(), dan, "", "bez oznake", ""); err != nil || vec {
+		t.Errorf("bez oznake: %v %v", vec, err)
+	}
+	if _, vec, err := o.vs.UpisiNaListJednom(ctx, perms, ruk, pero.ID.String(), dan, "", "", uuid.NewString()); err == nil || vec {
+		t.Errorf("prazan tekst: %v %v", vec, err)
+	}
+	if nadjiUpis(nil, "x") != nil || nadjiUpis(&models.VodocuvarskiList{}, "x") != nil || opisUpisa(nil) != "" {
+		t.Error("pomoćne funkcije za nepostojeći upis")
+	}
 }

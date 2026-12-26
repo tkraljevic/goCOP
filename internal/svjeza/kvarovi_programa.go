@@ -23,26 +23,29 @@ import (
 // traje, kraj mu se pomiče do zadnjeg sata u kvaru, nikad unaprijed.
 // Vrijednosti uređaja koje čekaju ručno očitanje (models.CekanjeRucnog)
 // pišu se iznova kao ručne oznake, samo za žive nizove: ispravljeni
-// vodostaj (-ispravljeno) još ne ulazi u spojeni niz, a njegov redak bi
-// zaustavio objavu paketa kad letvu izda drugo računalo. Kad ručno
-// stigne, redak nestane, a gradnja iduće noći vrati sate onakve kakve je
-// dao uređaj, uz novi ispravak.
+// vodostaj (-ispravljeno) ulazi u spojeni niz samo uz vrijednost uređaja u
+// istom satu, pa s njom i izađe, a vlastiti redak bi zaustavio objavu
+// paketa kad letvu izda drugo računalo. Kad ručno stigne, redak nestane, a
+// gradnja iduće noći vrati sate s vrijednošću uređaja: novi ispravak vrijedi
+// od ručnog očitanja dalje i ranije sate ne ispravlja.
 
 // DanaKvarova je koliko dana unatrag svježa arhiva traži kvar koji je
 // potvrdila susjedna letva; stariji kvar ide u ručni popis kvarova.
 const DanaKvarova = 30
 
-// KvarLetve je kvar mjernog uređaja letve koji je potvrdila susjedna letva:
-// prvo i zadnje očitanje u kvaru.
+// KvarLetve su sati u kojima mjerni uređaj letve nije mjerio vodu: prvo i
+// zadnje očitanje.
 type KvarLetve struct {
 	Od, Do time.Time
-	Susjed string // šifra susjedne letve
+	Susjed string // šifra susjedne letve koja je kvar potvrdila
 }
 
 // popisiKvarove napiše popis kvarova programa iznova: ručne oznake iz baze
 // čvora, vrijednosti koje čekaju ručno očitanje, upisane kvarove koje je
-// potvrdila susjedna letva, nove kvarove letvi koje su sad uložene i ručna
-// očitanja koja ne ulaze u račun (retciBiljeski). Letva kojoj se popis
+// potvrdila susjedna letva, nove kvarove letvi koje su sad uložene, sate
+// koje prognoza ne uzima zbog pravila skoka (retciSkokova), uložene
+// vrijednosti kojih u bazi više nema (retciObrisanih) i ručna očitanja koja
+// ne ulaze u račun (retciBiljeski). Letva kojoj se popis
 // promijenio ide u iz.Kvarovi i gradi se iste noći; veliku promjenu, pa i
 // paket iste noći, dobije samo kad se promijenilo što je već izdano, osim
 // letve koja još nije izdana: ona je dobije uz svaku promjenu. Kvar letve
@@ -58,7 +61,9 @@ func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod, ostaci
 		return err
 	}
 	potvrdjeni, greske := u.retciPotvrdjenih(sada, letve, stari)
-	zivi := slices.Concat(novi, potvrdjeni)
+	skokovi := retciSkokova(letve, stari, iz.skokovi)
+	obrisani, grObrisanih := u.retciObrisanih(stari)
+	zivi := slices.Concat(novi, potvrdjeni, skokovi, obrisani)
 	preneseni, gr := u.preneseni(zivi, stari)
 	biljeske, grBiljeski := u.retciBiljeski(sada, stari)
 	if errors.Is(grBiljeski, errPopisRucnih) {
@@ -66,7 +71,7 @@ func (u *Ulagac) popisiKvarove(sada time.Time, letve []string, iz *Ishod, ostaci
 		grBiljeski = nil
 	}
 	ostali, grOstalih := retciBezRazloga(stari)
-	return errors.Join(grOznaka, greske, gr, grBiljeski, grOstalih,
+	return errors.Join(grOznaka, greske, grObrisanih, gr, grBiljeski, grOstalih,
 		u.zamijeniPopis(stari, slices.Concat(zivi, preneseni, biljeske, ostali), iz))
 }
 
@@ -85,11 +90,11 @@ func (u *Ulagac) retciOznakaICekanja(sada time.Time, stari []arhiva.KvarPrograma
 }
 
 // razlogPrograma javlja je li razlog retka jedan od onih koje program
-// piše sam i prenosi na ostale dojave letve: ručna oznaka, susjedna letva
-// ili čekanje ručnog očitanja. Retke bilješki program isto piše sam
+// piše sam i prenosi na ostale dojave letve: ručna oznaka, susjedna letva,
+// skok, obrisano očitanje ili čekanje ručnog očitanja. Retke bilješki program isto piše sam
 // (retciBiljeski), ali ih ne prenosi, pa ovdje nisu.
 func razlogPrograma(razlog string) bool {
-	return razlog == arhiva.RazlogOznaka || razlog == arhiva.RazlogSusjed || models.JeCekanje(razlog)
+	return slices.Contains([]string{arhiva.RazlogOznaka, arhiva.RazlogSusjed, arhiva.RazlogSkok, arhiva.RazlogObrisano}, razlog) || models.JeCekanje(razlog)
 }
 
 // piseProgram javlja piše li program redak s tim razlogom iznova svaki
@@ -413,7 +418,7 @@ func (u *Ulagac) potvrdjeniLetve(letva string, sada time.Time) ([]arhiva.KvarPro
 	if err != nil || len(kvarovi) == 0 {
 		return nil, err
 	}
-	ocitanja, err := u.ocitanja(letva, od, sada)
+	ocitanja, err := u.ocitanja(letva, od.Add(-pola), sada)
 	if err != nil {
 		return nil, err
 	}
@@ -447,17 +452,22 @@ func nizoviUKvaru(ocitanja []ocitanje, k KvarLetve) []niz {
 	return poredani(nadjeni)
 }
 
-// produlji spoji novi redak s upisanim kvarom istog niza koji se s njim
-// preklapa ili ga dodiruje, a inače ga doda.
+// produlji spoji novi redak s upisanim kvarom istog niza i raspona koji se s
+// njim preklapa ili ga dodiruje, a inače ga doda.
 func produlji(retci []arhiva.KvarPrograma, novi arhiva.KvarPrograma) []arhiva.KvarPrograma {
 	for i, r := range retci {
-		if r.Letva == novi.Letva && r.Izvor == novi.Izvor && r.Velicina == novi.Velicina && dodiruje(r, novi) {
+		if r.Letva == novi.Letva && r.Izvor == novi.Izvor && r.Velicina == novi.Velicina && istiRaspon(r, novi) && dodiruje(r, novi) {
 			do := maxVrijeme(*r.Do, *novi.Do)
 			retci[i].Od, retci[i].Do = minVrijeme(r.Od, novi.Od), &do
 			return retci
 		}
 	}
 	return append(retci, novi)
+}
+
+// istiRaspon javlja izdvajaju li dva retka iste vrijednosti.
+func istiRaspon(a, b arhiva.KvarPrograma) bool {
+	return arhiva.BrojUPopisu(a.Najmanje) == arhiva.BrojUPopisu(b.Najmanje) && arhiva.BrojUPopisu(a.Najvise) == arhiva.BrojUPopisu(b.Najvise)
 }
 
 // dodiruje: novi kvar počinje najkasnije sat nakon kraja upisanog i završava

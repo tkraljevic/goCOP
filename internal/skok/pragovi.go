@@ -119,21 +119,28 @@ func NoviPragovi(arhiva *sql.DB) *Pragovi {
 
 // Za je prag skoka letve u cm u satu. Nil Pragovi daju ZadaniPrag.
 func (p *Pragovi) Za(letva string) float64 {
+	v, _ := p.IzArhive(letva) // uz grešku je zadani prag
+	return v
+}
+
+// IzArhive je Za koji uz zadani prag vrati i grešku kad se arhiva ne da
+// pročitati: tko po pragu briše već upisano, ne smije tada raditi sa zadanim.
+func (p *Pragovi) IzArhive(letva string) (float64, error) {
 	if p == nil || p.arhiva == nil {
-		return ZadaniPrag
+		return ZadaniPrag, nil
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if v, ima := p.po[letva]; ima {
-		return v
+		return v, nil
 	}
 	promjene, err := SatnePromjene(context.Background(), p.arhiva, letva)
 	if err != nil {
-		return ZadaniPrag
+		return ZadaniPrag, err
 	}
 	v := PragIzGodina(promjene, jeUstava(letva))
 	p.po[letva] = v
-	return v
+	return v, nil
 }
 
 // SatnePromjene su promjene spojenog satnog vodostaja letve u arhivi od

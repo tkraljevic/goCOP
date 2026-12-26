@@ -374,6 +374,8 @@ type GaugeSummary struct {
 	URL         string
 	NewURL      string
 	StationID   string
+	Sifra       string    // šifra postaje letve (Station.Code); prazno za objekt
+	Umjerenje   Umjerenje // umjerenje mjernog uređaja postaje
 	StructureID string
 	SectorID    string
 	AreaID      int
@@ -393,14 +395,26 @@ type GaugeSummary struct {
 	// IzvanStadija je najnovije očitanje kad mu vodostaj ne diže stadij
 	// (Reading.VodostajIzvanStadija). Letvi su tada Latest i Previous zadnja
 	// dva očitanja koja ga dižu. Objekt zadrži najnovije očitanje u
-	// Latest, jer nosi stanje objekta, a stadij mu je iz zadnjeg pouzdanog.
-	IzvanStadija *Reading
+	// Latest, jer nosi stanje objekta, a pouzdani vodostaj i prethodno
+	// očitanje za stadij i trend stoje u VodostajZaStadij i PrethodniZaStadij.
+	IzvanStadija      *Reading
+	VodostajZaStadij  *Reading
+	PrethodniZaStadij *Reading
+	// BezVodostaja je najnovije očitanje letve kad nema vodostaja (samo
+	// temperatura vode, led), a letva je u zadnjih 14 dana bila iznad
+	// praga. Takav upis ne mijenja stadij: Latest i Previous su tada zadnja
+	// dva očitanja koja ga dižu
+	BezVodostaja *Reading
+	// Kvar je kvar mjernog uređaja zadnjeg očitanja, kako ga vidi stadij
+	// letve; nil bez kvara ili kad se ne gleda
+	Kvar *StadijUzKvar
 
 	// Za terenski pogled
-	DoneToday bool     // danas ju je očitao čovjek (Danas nije nil)
-	Danas     *Reading // zadnje današnje očitanje koje je upisao čovjek, ne uređaj ni uvoz
-	Habit     int      // koliko je puta ova osoba očitala letvu u zadnjih 90 dana
-	UsualMin  int      // uobičajeno vrijeme očitanja, minuta u danu (za redoslijed obilaska)
+	DoneToday      bool     // danas ju je očitao čovjek (Danas nije nil)
+	DanasNepoznato bool     // današnje očitanje nije se dalo pročitati
+	Danas          *Reading // zadnje današnje očitanje koje je upisao čovjek, ne uređaj ni uvoz
+	Habit          int      // koliko je puta ova osoba očitala letvu u zadnjih 90 dana
+	UsualMin       int      // uobičajeno vrijeme očitanja, minuta u danu (za redoslijed obilaska)
 }
 
 // UsualTime je uobičajeno vrijeme očitanja kao "07:25"
@@ -411,12 +425,32 @@ func (g GaugeSummary) UsualTime() string {
 	return fmt.Sprintf("%02d:%02d", g.UsualMin/60, g.UsualMin%60)
 }
 
+// OcitanjeVodostaja je očitanje iz kojeg idu vodostaj, vrijeme i stadij u
+// retku popisa. Letvi je to Latest; objektu kad je najnovije očitanje izvan
+// stadija to je VodostajZaStadij (nil kad pouzdanog očitanja nema).
+func (g GaugeSummary) OcitanjeVodostaja() *Reading {
+	if g.StructureID != "" && (g.IzvanStadija != nil || (g.Latest != nil && g.Latest.VodostajIzvanStadija())) {
+		return g.VodostajZaStadij
+	}
+	return g.Latest
+}
+
+// PrethodnoVodostaja je prethodno očitanje za trend vodostaja: objektu s
+// nepouzdanim najnovijim ili prethodnim očitanjem uzima PrethodniZaStadij.
+func (g GaugeSummary) PrethodnoVodostaja() *Reading {
+	if g.StructureID != "" && (g.IzvanStadija != nil || g.PrethodniZaStadij != nil) {
+		return g.PrethodniZaStadij
+	}
+	return g.Previous
+}
+
 // Trend je promjena vodostaja prema prethodnom očitanju u cm; nil kad nema usporedbe
 func (g GaugeSummary) Trend() *int {
-	if g.Latest == nil || g.Previous == nil || g.Latest.LevelCm == nil || g.Previous.LevelCm == nil {
+	l, p := g.OcitanjeVodostaja(), g.PrethodnoVodostaja()
+	if l == nil || p == nil || l.LevelCm == nil || p.LevelCm == nil {
 		return nil
 	}
-	d := *g.Latest.LevelCm - *g.Previous.LevelCm
+	d := *l.LevelCm - *p.LevelCm
 	return &d
 }
 
@@ -466,22 +500,50 @@ const (
 	IspadUredjajaSati = 6
 )
 
-// OpisIspravka kaže, uz ispravljeno očitanje, što je pokazao mjerni uređaj i
-// za koliko je ispravljeno; prazno kad očitanje nije ispravljano.
-func (r Reading) OpisIspravka() string {
-	if r.IspravakCm() == 0 {
+// OpisIspravka kaže, uz očitanje letve s umjerenjem u, što je pokazao mjerni
+// uređaj, je li to preračunato po umjerenju i za koliko je ispravljeno po
+// ručnom; prazno kad vodostaj nije mijenjan.
+func (r Reading) OpisIspravka(u Umjerenje) string {
+	izmjene := r.izmjeneVodostaja(u)
+	if len(izmjene) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("uređaj %d cm, ispravljeno %+d cm po ručnom očitanju", *r.SirovoCm, r.IspravakCm())
+	return fmt.Sprintf("uređaj %d cm, %s", *r.SirovoCm, strings.Join(izmjene, " i "))
 }
 
-// IspravakCm je za koliko je preuzeto očitanje ispravljeno po ručnom: nula
-// kad nije ispravljano.
-func (r Reading) IspravakCm() int {
+// izmjeneVodostaja su, riječima, izmjene vrijednosti uređaja do vodostaja
+// očitanja: preračunavanje po umjerenju u i ispravak po ručnom.
+func (r Reading) izmjeneVodostaja(u Umjerenje) []string {
+	var izmjene []string
+	if u.Ima() && !r.IzArhive && r.LevelCm != nil && r.SirovoCm != nil {
+		izmjene = append(izmjene, "preračunato po umjerenju")
+	}
+	if ispravak := r.IspravakPoRucnom(u); ispravak != 0 {
+		izmjene = append(izmjene, fmt.Sprintf("ispravljeno %+d cm po ručnom očitanju", ispravak))
+	}
+	return izmjene
+}
+
+// IspravakPoRucnom je za koliko je preuzeto očitanje ispravljeno po ručnom:
+// vodostaj manje vrijednost uređaja preračunata umjerenjem letve u (Odluke
+// (23. 11. 2026.)). Nula kad nije ispravljano. Očitanje iz arhive uz vodostaj
+// nosi već preračunatu vrijednost, pa se ona ne preračunava još jednom.
+func (r Reading) IspravakPoRucnom(u Umjerenje) int {
 	if r.LevelCm == nil || r.SirovoCm == nil {
 		return 0
 	}
-	return *r.LevelCm - *r.SirovoCm
+	return *r.LevelCm - r.UredjajNaLetvi(u)
+}
+
+// UredjajNaLetvi je vrijednost mjernog uređaja očitanja s vodostajem,
+// preračunata umjerenjem letve u: ona se uspoređuje s ručnim očitanjem.
+// Očitanje bez vrijednosti uređaja upisano je kakvo ga je izvor dao.
+func (r Reading) UredjajNaLetvi(u Umjerenje) int {
+	uredjaj := *r.vrijednostUredjaja()
+	if r.IzArhive {
+		return uredjaj
+	}
+	return u.Umjeri(uredjaj)
 }
 
 // UpisanoOcitanje je vodostaj koji letva već ima, onoliko koliko ispravak
@@ -493,6 +555,18 @@ type UpisanoOcitanje struct {
 	SirovoCm   *int   // vrijednost mjernog uređaja, kad je očitanje ispravljeno
 	Rucno      bool   // upisao ga je čovjek (ReadingSourceManual)
 	Podrijetlo string // Origin: s kojeg je izvora preuzeto
+	// Zamijenjeno: preuzeto očitanje kojem je vodostaj upisao čovjek. Program
+	// ga ne prepisuje, i ono nije vrijednost mjernog uređaja; zna se samo da
+	// je uređaj tada javljao.
+	Zamijenjeno bool
+	// UKvaru: uređaj je tada bio u kvaru (RazdobljaKvara). Postavlja ga
+	// račun ispravka; iz baze ne dolazi.
+	UKvaru bool
+	// Ponisteno: ručno očitanje koje za ispravak ne vrijedi, jer je obrisano,
+	// više nije pouzdano ili je iz vremena kvara. Od njega se zna samo kad
+	// je bilo: ispravak koji je postavilo treba skinuti s očitanja poslije
+	// njega.
+	Ponisteno bool
 }
 
 // Sirovo je vrijednost kako ju je dao izvor: prije ispravka, ako ga je bilo.
@@ -520,13 +594,18 @@ type StanjeIspravka struct {
 	PomakCm int
 	// Zadnje pouzdano ručno očitanje (Reading.RucnoPouzdano) iza kojeg je
 	// preuzeto barem jedno očitanje mjernog uređaja, i vrijednost uređaja uz
-	// njega; ImaRucno je netočno kad jednog od toga nema. Ručno bez
-	// preuzetog iza sebe još nije ispravilo uređaj unatrag, pa se gleda
-	// prethodno (Odluke (19. 12. 2026.)).
+	// njega, preračunata umjerenjem letve (Umjerenje.Umjeri); ImaRucno je
+	// netočno kad jednog od toga nema. Ručno bez preuzetog iza sebe još nije
+	// ispravilo uređaj unatrag, pa se gleda prethodno (Odluke
+	// (19. 12. 2026.)). Prethodno se gleda i kad je ručno iz vremena kvara
+	// uređaja (Odluke (23. 12. 2026.)).
 	ImaRucno bool
 	RucnoKad time.Time
 	RucnoCm  int
 	SirovoCm int
+	// RucnoUKvaru je zadnje ručno koje se ne računa jer je uređaj tada bio u
+	// kvaru; nula kad takvog nema (TekstUKvaru).
+	RucnoUKvaru time.Time
 	// RazlikaOd je prvo od uzastopnih ručnih očitanja s razlikom većom od
 	// NajveciIspravak koja završavaju neposredno prije zadnjeg ručnog ili
 	// na njemu; nula kad ih nema (Cekanje).
@@ -549,8 +628,9 @@ type StanjeIspravka struct {
 // Preuzimanje je jedno uspješno preuzimanje letve na ovom računalu: kad je
 // izvor odgovorio (Kad) i trenutak najnovijeg očitanja vodostaja koje bi
 // upis primio, umjerenog i ispravljenog po ručnom (Zadnje; nula kad
-// nijednog). Vrijednost koju upis odbaci, izvan raspona ili iznad gornje
-// granice letve, ne kaže da je uređaj radio (Odluke (22. 12. 2026.)).
+// nijednog). Vrijednost koju upis odbaci, izvan raspona, iznad gornje
+// granice letve ili kao lažni skok, ne kaže da je uređaj radio (Odluke
+// (22. 12. 2026.)).
 type Preuzimanje struct {
 	Kad, Zadnje time.Time
 }
@@ -564,7 +644,7 @@ const (
 	// ugašeno), pa ne zna je li uređaj šutio.
 	RupaNepoznata Rupa = iota
 	// RupaIspad: računalo je u rupi, nakon IspadUredjajaSati sati šutnje,
-	// uspješno preuzelo letvu, a izvor nije dao ništa novije od početka rupe.
+	// uspješno preuzelo letvu, a izvor za to vrijeme nije dao ništa novo.
 	RupaIspad
 	// RupaUredjajRadio: preuzimanje u rupi dalo je novije očitanje, pa
 	// uređaj nije šutio.
@@ -572,15 +652,22 @@ const (
 )
 
 // StanjeRupe kaže što ovo računalo zna o rupi u očitanjima od a do b, po
-// svojim uspješnim preuzimanjima (Odluke (9. 12. 2026.)).
+// svojim uspješnim preuzimanjima, redom (Odluke (9. 12. 2026.)). Uređaj je
+// mogao javiti još koji sat poslije a koji nije upisan, jer za taj sat već
+// ima ručno očitanje. Šutnja se zato mjeri od najnovijeg što je izvor dao,
+// a ispad je tek kad preuzimanje poslije toga nije dalo ništa novije. I
+// prvo preuzimanje u rupi to može pokazati, npr. kad je računalo dotad bilo
+// ugašeno.
 func StanjeRupe(a, b time.Time, preuzimanja []Preuzimanje) Rupa {
-	stanje := RupaNepoznata
+	stanje, zadnje := RupaNepoznata, a
 	for _, p := range preuzimanja {
-		switch {
-		case !p.Kad.After(a) || p.Kad.After(b):
-		case p.Zadnje.After(a):
-			stanje = RupaUredjajRadio
-		case p.Kad.After(a.Add(IspadUredjajaSati * time.Hour)):
+		if !p.Kad.After(a) || p.Kad.After(b) {
+			continue
+		}
+		if p.Zadnje.After(zadnje) {
+			stanje, zadnje = RupaUredjajRadio, p.Zadnje
+		}
+		if p.Kad.Sub(zadnje) > IspadUredjajaSati*time.Hour {
 			return RupaIspad
 		}
 	}
@@ -605,6 +692,33 @@ func (s StanjeIspravka) CekaRucnoNakonIspada() bool {
 // ispravak nije prevelik, a zadnje ručno nije starije od
 // RokCekanjaRucnogDana dana.
 func (s StanjeIspravka) smijeCekati() bool { return !s.PrevelikIspravak() && !s.RucnoStaro }
+
+// PreskociRucno bilježi ručno koje se ne računa jer je uređaj tada bio u
+// kvaru; pamti se najnovije.
+func (s *StanjeIspravka) PreskociRucno(kad time.Time) {
+	if kad.After(s.RucnoUKvaru) {
+		s.RucnoUKvaru = kad
+	}
+}
+
+// IliDulje je od dva stanja iste letve ono po kojem vrijednosti uređaja
+// čekaju dulje; ovo kad čekaju jednako ili ne čekaju.
+func (s StanjeIspravka) IliDulje(drugo StanjeIspravka) StanjeIspravka {
+	ovo, ono := s.Cekanje(), drugo.Cekanje()
+	if ono.Ceka() && (!ovo.Ceka() || ono.Od.Before(ovo.Od)) {
+		return drugo
+	}
+	return s
+}
+
+// TekstUKvaru je rečenica za stranicu letve i pomoćnika da se zadnje ručno
+// očitanje ne računa jer je iz vremena kvara; prazno kad se računa.
+func (s StanjeIspravka) TekstUKvaru() string {
+	if !s.RucnoUKvaru.After(s.RucnoKad) {
+		return ""
+	}
+	return " Ručno očitanje od " + DanSat(s.RucnoUKvaru) + " ne računa se, jer je uređaj tada bio u kvaru."
+}
 
 // TekstNakonIspada je rečenica za stranicu letve i pomoćnika o ispravku koji
 // čeka ručno očitanje poslije ispada; prazno kad ne čeka.
@@ -647,7 +761,10 @@ func (s StanjeIspravka) TekstBezRucnog() string {
 		return fmt.Sprintf("Ručno očitanje od %s je %d cm, a uređaj je tada pokazivao %d cm. Tu razliku nije potvrdilo drugo ručno očitanje u %d dana.",
 			DanSat(s.RucnoKad), s.RucnoCm, s.SirovoCm, RokCekanjaRucnogDana) + zato
 	}
-	rucno := "ručnog očitanja nema"
+	rucno := "ručnog očitanja izvan kvara nema"
+	if s.RucnoUKvaru.IsZero() {
+		rucno = "ručnog očitanja nema"
+	}
 	if !s.RucnoKad.IsZero() {
 		rucno = fmt.Sprintf("zadnje ručno očitanje je od %s, starije od %d dana", DanSat(s.RucnoKad), RokCekanjaRucnogDana)
 	}
@@ -696,9 +813,18 @@ func (s StanjeIspravka) CekaPotvrdu() bool {
 	if !s.mladoRucno() || s.PrevelikaRazlika() {
 		return false
 	}
-	razlika := s.RucnoCm - s.SirovoCm
-	return apsCm(razlika) > TocnostTelemetrije && (s.PomakCm == 0 || apsCm(razlika-s.PomakCm) > SlicanIspravak)
+	return s.Odstupa() && (s.PomakCm == 0 || apsCm(s.RucnoCm-s.SirovoCm-s.PomakCm) > SlicanIspravak)
 }
+
+// Odstupa javlja da se zadnje ručno očitanje i mjerni uređaj razlikuju za
+// više od točnosti izvora.
+func (s StanjeIspravka) Odstupa() bool {
+	return s.ImaRucno && apsCm(s.RucnoCm-s.SirovoCm) > TocnostTelemetrije
+}
+
+// NeSlazeSe javlja da ručno očitanje odstupa od mjernog uređaja, a ispravak
+// ga ne prati: nova razlika bez potvrde ili razlika veća od NajveciIspravak.
+func (s StanjeIspravka) NeSlazeSe() bool { return s.CekaPotvrdu() || s.PrevelikaRazlika() }
 
 // mladoRucno javlja da uz zadnje ručno očitanje ima vrijednost uređaja i da
 // nije starije od RokCekanjaRucnogDana dana.

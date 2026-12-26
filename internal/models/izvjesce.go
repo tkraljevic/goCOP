@@ -74,6 +74,11 @@ type VodostajUIzvjescu struct {
 	Vrijednost string `json:"vrijednost"`
 	Jedinica   string `json:"jedinica"`        // cm, m n.m., m³/s
 	Izvor      string `json:"izvor,omitempty"` // "očitanja" kad je popunjeno iz programa
+	// Napomena je kratka napomena uz vodostaj, npr. kad je mjerni uređaj u
+	// kvaru („nije potvrđeno: mjerni uređaj je vjerojatno u kvaru”). Starija
+	// inačica programa je ne prikazuje, a kad izvješće uredi, napomena se
+	// izgubi (nepoznato polje unutar retka ne čuva).
+	Napomena string `json:"napomena,omitempty"`
 }
 
 // Tendencija vodostaja, kako obrazac nudi

@@ -236,10 +236,10 @@ func (h *PrognozeHandler) IzvoziIzdanja(w http.ResponseWriter, r *http.Request) 
 	for _, i := range izdane {
 		red := []string{
 			time.Unix(i.Izdano*3600, 0).UTC().Format("2006-01-02 15:04"),
-			i.Letva, i.Velicina,
+			csvSiguran(i.Letva), csvSiguran(i.Velicina),
 			time.Unix(i.Ciljni*3600, 0).UTC().Format("2006-01-02 15:04"),
 			strconv.FormatInt(i.Ciljni-i.Izdano, 10),
-			broj(i.Vrijednost), broj(i.Dolje), broj(i.Gore), i.Model, daNe(i.Racunata), "", razlozi[i.Letva], izvezeno,
+			broj(i.Vrijednost), broj(i.Dolje), broj(i.Gore), csvSiguran(i.Model), daNe(i.Racunata), "", csvSiguran(razlozi[i.Letva]), izvezeno,
 		}
 		if v, ima := mjereno[prognoza.Izvor{Letva: i.Letva, Velicina: i.Velicina}][i.Ciljni]; ima {
 			red[10] = broj(v)
@@ -304,9 +304,10 @@ func (h *PrognozeHandler) mjerenoZaIzvoz(ctx context.Context, postaje map[string
 // arhiva izdvojila kao kvar (popis kvarova programa, ručni popis kvarova),
 // jer ih živo sito ne vidi. Kad je arhiva izdvojila samo ručno očitanje,
 // iz sata ispada samo ono, a dojava uređaja ostaje (nalaz pregleda #1123).
+// Isto tako kad je izdvojila samo uređaj, u satu ostaje pouzdano ručno.
 // Ručni protok bez vodostaja ulazi kao u lancu, samo u prazan sat, a iz
-// sata s izdvojenim ručnim ne ulazi ni on. Kad se sito ili arhiva ne daju pročitati, vraća grešku: bolje bez
-// mjerenja nego s kvarom.
+// sata s izdvojenim ručnim ne ulazi ni on. Kad se sito ili arhiva ne daju
+// pročitati, vraća grešku: bolje bez mjerenja nego s kvarom.
 func (h *PrognozeHandler) mjerenoLetve(ctx context.Context, st models.Station, od, do time.Time) (vod, pro map[int64]float64, err error) {
 	rs, samoProtok, err := h.mjerenjaIzvoza(ctx, st, od, do)
 	if err != nil {
@@ -319,11 +320,14 @@ func (h *PrognozeHandler) mjerenoLetve(ctx context.Context, st models.Station, o
 		}
 	}
 	svi := slices.Concat(izdvojeni["vodostaj"], izdvojeni["protok"])
-	vod, pro = poSatu(bezRucnihUKvaru(rs, svi))
-	dodajRucniProtok(vod, pro, bezRucnihUKvaru(samoProtok, svi))
+	rs = bezRucnihUKvaru(rs, svi)
+	vod, pro = poSatu(rs)
+	rucniVod, rucniPro := poSatu(slices.DeleteFunc(slices.Clone(rs), func(rd models.Reading) bool { return rd.Source != models.ReadingSourceManual }))
 	// kvar vodostaja kvari i protok iz njega; kvar samo protoka ne dira vodostaj
-	makniIzdvojeneSate(izdvojeni["vodostaj"], vod, pro)
-	makniIzdvojeneSate(izdvojeni["protok"], pro)
+	zamijeniIzdvojene(izdvojeni["vodostaj"], vod, rucniVod)
+	zamijeniIzdvojene(izdvojeni["vodostaj"], pro, rucniPro)
+	zamijeniIzdvojene(izdvojeni["protok"], pro, rucniPro)
+	dodajRucniProtok(vod, pro, bezRucnihUKvaru(samoProtok, svi))
 	return vod, pro, nil
 }
 
@@ -342,15 +346,18 @@ func bezRucnihUKvaru(rs []models.Reading, izdvojeni []repository.IzdvojenSat) []
 	})
 }
 
-// makniIzdvojeneSate briše iz svake mape sate u kojima je arhiva izdvojila
-// niz koji nije ručni; ručne je već maknuo bezRucnihUKvaru.
-func makniIzdvojeneSate(izdvojeni []repository.IzdvojenSat, mape ...map[int64]float64) {
+// zamijeniIzdvojene u satima u kojima je arhiva izdvojila niz koji nije
+// ručni ostavi samo ručnu vrijednost, a bez nje sat ostaje prazan. Izdvojena
+// ručna već je maknuo bezRucnihUKvaru.
+func zamijeniIzdvojene(izdvojeni []repository.IzdvojenSat, poSatu, rucna map[int64]float64) {
 	for _, s := range izdvojeni {
 		if arhiva.RucniIzvor(s.Izvor) {
 			continue
 		}
-		for _, m := range mape {
-			delete(m, s.Sat.Unix()/3600)
+		sat := s.Sat.Unix() / 3600
+		delete(poSatu, sat)
+		if v, ima := rucna[sat]; ima {
+			poSatu[sat] = v
 		}
 	}
 }

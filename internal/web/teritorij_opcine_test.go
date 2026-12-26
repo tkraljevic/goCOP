@@ -1,6 +1,7 @@
 package web
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -36,6 +37,92 @@ func TestTeritorijPopisOpcinaKaoTablica(t *testing.T) {
 			if strings.Contains(html, osobno) {
 				t.Errorf("admin=%v: popis pokazuje %q", admin, osobno)
 			}
+		}
+	}
+}
+
+// Na stranici Teritorij oba gumba preklopnika (Popis i Karta) moraju biti u
+// iscrtanom predlošku, a pravilo za uski zaslon (.dio-glava) ne smije širiti
+// aktivni .btn-primary unutar .prikaz-preklopnik na 100 % i time odrezati drugi gumb.
+func TestTeritorijPreklopnikNaUskomZaslonu(t *testing.T) {
+	for _, nacin := range []string{"list", "map"} {
+		html := iscrtajStranicu(t, "territories.html", TerritoriesPageData{
+			Permissions: &models.UserPermissions{},
+			ViewMode:    nacin,
+			ListURL:     "/territories",
+			MapURL:      "/territories?view=map",
+		})
+		for _, mora := range []string{
+			`<div class="prikaz-preklopnik">`,
+			`href="/territories"`,
+			`Popis</a>`,
+			`href="/territories?view=map"`,
+			`Karta</a>`,
+		} {
+			if !strings.Contains(html, mora) {
+				t.Errorf("prikaz %q: u iscrtanoj stranici nedostaje %q", nacin, mora)
+			}
+		}
+	}
+	cssBytes, err := os.ReadFile("../../web/static/css/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(cssBytes)
+	if strings.Contains(css, ".dio-glava .btn-primary {") {
+		t.Error("stilovi i dalje sadrže široko pravilo .dio-glava .btn-primary koje unutar .prikaz-preklopnik gura drugi gumb izvan ruba")
+	}
+	if !strings.Contains(css, ".dio-glava .page-actions > .btn-primary {") {
+		t.Error("u stilovima nedostaje ograničeno pravilo .dio-glava .page-actions > .btn-primary")
+	}
+	if !strings.Contains(css, ".dio-glava .prikaz-preklopnik .btn {") {
+		t.Error("u stilovima nedostaje pravilo za gumbe preklopnika .dio-glava .prikaz-preklopnik .btn na uskom zaslonu")
+	}
+}
+
+// Izbornik CSV na Teritoriju mora se otvarati prema unutra (right: 0) da ne
+// izlazi preko desnog ruba ni kad je zadnji ni kad iza njega stoji drugi gumb;
+// kartice na Novom očitanju moraju imati pravilo za uski zaslon da kartica
+// „Protok” ne bude odrezana na 375 px.
+func TestIzbornikCSVIUskiObrazacOcitanja(t *testing.T) {
+	for _, admin := range []bool{false, true} {
+		html := iscrtajStranicu(t, "territories.html", TerritoriesPageData{
+			Permissions: &models.UserPermissions{IsGlobalAdmin: admin},
+		})
+		for _, mora := range []string{`<details class="ocitanja-izbor org-csv">`, `<div class="org-csv-ploca">`, `Županije</a>`} {
+			if !strings.Contains(html, mora) {
+				t.Errorf("Teritorij (admin=%v): nema %q", admin, mora)
+			}
+		}
+	}
+	ocitanjeHTML := iscrtaj(t, "reading_form.html", ReadingFormData{
+		CurrentUser: &models.User{FullName: "Pero Perić"},
+		Permissions: &models.UserPermissions{},
+		Reading:     &models.Reading{},
+		GaugeName:   "Primjerovo",
+	})
+	for _, mora := range []string{`<div class="kartice"`, `Vodostaj</button>`, `Temperatura</button>`, `Protok</button>`} {
+		if !strings.Contains(ocitanjeHTML, mora) {
+			t.Errorf("Novo očitanje: nema %q", mora)
+		}
+	}
+
+	cssBytes, err := os.ReadFile("../../web/static/css/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(cssBytes)
+	for _, pravilo := range []string{
+		".org-csv-ploca { position: absolute; top: 100%; left: 0; right: auto;",
+		".dio-glava .page-actions { position: relative; }",
+		".dio-glava .page-actions:has(> .org-csv) { min-width: min(320px, 100%); }",
+		".dio-glava .org-csv { position: static; }",
+		".dio-glava .org-csv-ploca { left: 0; right: 0; width: auto; }",
+		".kartice { flex-wrap: wrap;",
+		".kartica-gumb { flex: 1 1 auto;",
+	} {
+		if !strings.Contains(css, pravilo) {
+			t.Errorf("u stilovima nedostaje pravilo %q", pravilo)
 		}
 	}
 }

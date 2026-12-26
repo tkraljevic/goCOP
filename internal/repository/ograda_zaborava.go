@@ -94,8 +94,10 @@ func ImaZaboravljenih(stationID string, od, do time.Time) bool {
 }
 
 // tragCovjeka javlja nosi li očitanje trag čovjeka: bilješku, tvrdnju ili
-// kakvoću različitu od izmjerenog. Isto pravilo drži brisanje
-// (kandidatiZaborava): takvo očitanje se ne briše.
+// kakvoću različitu od izmjerenog. Takvo očitanje ne briše ni brisanje
+// (kandidatiZaborava). Ono ne briše ni očitanje kojem je čovjek promijenio
+// vodostaj, a to se ovdje ne vidi: piše u odbacena_ocitanja, ne u verziji
+// očitanja.
 func tragCovjeka(rd models.Reading) bool {
 	return rd.Note != "" || rd.VrstaBiljeske != "" || !rd.IsMeasured()
 }

@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"gocop/internal/service"
 )
 
 // Obrazac kakav ga preglednik pošalje natrag: testovi njime provjeravaju da
@@ -98,5 +100,33 @@ func TestIzvjesceIzObrascaCitaHektare(t *testing.T) {
 	p := izvjesceIzObrasca(r).Sadrzaj.Poplavljeno
 	if p.SumskeHa != 1500 || p.PoljoprivredneHa != 1234.5 || p.OstaleHa != 0.25 {
 		t.Errorf("površine iz obrasca: %v, %v, %v", p.SumskeHa, p.PoljoprivredneHa, p.OstaleHa)
+	}
+}
+
+// Uz broj koji je dežurni sam upisao ne ostaje napomena o kvaru koju je
+// predložio program. Napomena koju je dežurni sam napisao ostaje, kao i
+// predložena uz nepromijenjen broj. Letve i brojevi su izmišljeni.
+func TestIzvjesceIzObrascaBezPredlozeneNapomeneUzUpisanBroj(t *testing.T) {
+	b := "nije potvrđeno: " + service.RazlogVjerojatnogKvara
+	obrazac := url.Values{
+		"vodostaj_postaja":             {"Ravna – Prva", "Ravna – Druga", "Ravna – Treća", "Ravna – Četvrta"},
+		"vodostaj_vrijednost":          {"+398", "", "+402", "+410"},
+		"vodostaj_napomena":            {b, b, "uređaj stoji od jutra", b},
+		"vodostaj_predlozeno":          {"", "", "", "+410"},
+		"vodostaj_predlozena_napomena": {b, b, "uređaj stoji od jutra", b},
+	}
+	r := httptest.NewRequest(http.MethodPost, "/izvjesca", strings.NewReader(obrazac.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if err := r.ParseForm(); err != nil {
+		t.Fatal(err)
+	}
+	v := izvjesceIzObrasca(r).Sadrzaj.Vodostaji
+	if len(v) != 4 {
+		t.Fatalf("retci: %+v", v)
+	}
+	for i, want := range []string{"", b, "uređaj stoji od jutra", b} {
+		if v[i].Napomena != want {
+			t.Errorf("%s: napomena %q, očekivano %q", v[i].Postaja, v[i].Napomena, want)
+		}
 	}
 }

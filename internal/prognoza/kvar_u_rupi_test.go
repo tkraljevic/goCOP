@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"gocop/internal/models"
 	"gocop/internal/plato"
 )
 
@@ -74,6 +75,34 @@ func TestKvaroviRupa(t *testing.T) {
 	kvaroviRupa(context.Background(), "srednja", bez)
 	if bez[0].KvarOd != 0 {
 		t.Errorf("bez bilježnika: %+v", bez[0])
+	}
+}
+
+// Rupa iza ručnog očitanja usred kvara je od kvara: uređaj javlja, samo ga
+// prognoza ne uzima. Kad je kvar završio u satu ručnog, a uređaj poslije toga
+// šuti, mjerenja stvarno nema.
+func TestRupaIzaRucnogUsredKvara(t *testing.T) {
+	const z = 500000
+	for ime, x := range map[string]struct {
+		od, do int64
+		ceka   models.StanjeCekanja
+		want   string
+	}{
+		"ručno usred kvara":          {z - 8, z + 30, "", "mjerni uređaj je u kvaru od " + satOpisa(z-8)},
+		"ručno u prvom satu kvara":   {z, z + 30, "", "mjerni uređaj je u kvaru od " + satOpisa(z)},
+		"čeka od ručnog":             {z, z + 30, models.CekaDrugoRucno, "vrijednosti mjernog uređaja od " + satOpisa(z) + " čekaju ručno očitanje"},
+		"kvar pokriva samo prvi sat": {z - 8, z + 1, "", "mjerni uređaj je u kvaru od " + satOpisa(z-8)},
+		"kvar završio s ručnim":      {z - 8, z, "", "nema mjerenja od " + satOpisa(z)},
+	} {
+		k := kvarRupe("srednja", x.od, true)
+		k.Do, k.CekaRucno = time.Unix(x.do*3600, 0), x.ceka
+		ctx := sBiljeznikomKvarova(context.Background())
+		zabiljeziKvar(ctx, k)
+		rupe := []RekonstruiranaRupa{{Zadnje: z, Sati: 24}}
+		kvaroviRupa(ctx, "srednja", rupe)
+		if got := rupe[0].zasto(); got != x.want {
+			t.Errorf("%s: „%s”, želim „%s”", ime, got, x.want)
+		}
 	}
 }
 

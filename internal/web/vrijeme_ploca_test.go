@@ -24,6 +24,8 @@ func TestPlocaVremena(t *testing.T) {
 		case "/cap":
 			w.Write([]byte(`<alert><info><language>hr</language><event>Narančasto upozorenje za kišu</event><expires>` + istek + `</expires>
 <parameter><valueName>awareness_level</valueName><value>3; orange; Severe</value></parameter><area><areaDesc>Osječko-baranjska</areaDesc></area><area><areaDesc>Zadarska</areaDesc></area></info></alert>`))
+		case "/cap-sutra":
+			w.Write([]byte(`<alert/>`))
 		case "/r":
 			w.Write([]byte(`<regije_danas><datum>26.09.2026.</datum><istocna>Sunčano.</istocna></regije_danas>`))
 		case "/b":
@@ -34,7 +36,7 @@ func TestPlocaVremena(t *testing.T) {
 	}))
 	defer srv.Close()
 	h := &VrijemeHandler{dhmz: &dhmz.Klijent{Adrese: map[string]string{dhmz.AdresaVrijeme: srv.URL + "/v",
-		dhmz.AdresaUpozorenjaDanas: srv.URL + "/cap", dhmz.AdresaUpozorenjaSutra: srv.URL + "/nema",
+		dhmz.AdresaUpozorenjaDanas: srv.URL + "/cap", dhmz.AdresaUpozorenjaSutra: srv.URL + "/cap-sutra",
 		dhmz.AdresaRegije: srv.URL + "/r", dhmz.AdresaBilten: srv.URL + "/b"}}}
 	w := httptest.NewRecorder()
 	h.ShowPloca(w, httptest.NewRequest("GET", "/vrijeme/podrucje", nil))
@@ -71,13 +73,15 @@ func TestPlocaVremenaZeleno(t *testing.T) {
 			w.Write([]byte(`<alert><info><language>hr</language><event>Zeleno upozorenje za vjetar</event><description>Nema upozorenja!</description>
 <onset>` + od.Format("2006-01-02 15:04:05-07:00") + `</onset><expires>` + do.Format("2006-01-02 15:04:05-07:00") + `</expires>
 <parameter><valueName>awareness_level</valueName><value>1; green; Minor</value></parameter><area><areaDesc>Osječko-baranjska</areaDesc></area><area><areaDesc>Zadarska</areaDesc></area></info></alert>`))
+		case "/cap-sutra":
+			w.Write([]byte(`<alert/>`))
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer srv.Close()
 	h := &VrijemeHandler{dhmz: &dhmz.Klijent{Adrese: map[string]string{dhmz.AdresaVrijeme: srv.URL + "/nema",
-		dhmz.AdresaUpozorenjaDanas: srv.URL + "/cap", dhmz.AdresaUpozorenjaSutra: srv.URL + "/nema",
+		dhmz.AdresaUpozorenjaDanas: srv.URL + "/cap", dhmz.AdresaUpozorenjaSutra: srv.URL + "/cap-sutra",
 		dhmz.AdresaRegije: srv.URL + "/nema", dhmz.AdresaBilten: srv.URL + "/nema"}}}
 	w := httptest.NewRecorder()
 	h.ShowPloca(w, httptest.NewRequest("GET", "/vrijeme/podrucje", nil))
@@ -108,6 +112,8 @@ func TestVrijemeNaslovneNeCitaBilten(t *testing.T) {
 		case "/cap":
 			tijelo = `<alert><info><language>hr</language><event>Žuto upozorenje za vjetar</event><expires>` + istek + `</expires>` +
 				`<parameter><valueName>awareness_level</valueName><value>2; yellow; Moderate</value></parameter><area><areaDesc>Osječko-baranjska</areaDesc></area></info></alert>`
+		case "/cap-sutra":
+			tijelo = `<alert/>`
 		case "/r":
 			tijelo = `<regije_danas><datum>14.05.2026.</datum><istocna>Oblačno s povremenom kišom.</istocna></regije_danas>`
 		case "/b":
@@ -126,7 +132,7 @@ func TestVrijemeNaslovneNeCitaBilten(t *testing.T) {
 	h := &VrijemeHandler{dhmz: &dhmz.Klijent{Adrese: map[string]string{
 		dhmz.AdresaVrijeme:         srv.URL + "/v",
 		dhmz.AdresaUpozorenjaDanas: srv.URL + "/cap",
-		dhmz.AdresaUpozorenjaSutra: srv.URL + "/nema",
+		dhmz.AdresaUpozorenjaSutra: srv.URL + "/cap-sutra",
 		dhmz.AdresaRegije:          srv.URL + "/r",
 		dhmz.AdresaBilten:          srv.URL + "/b",
 	}}}

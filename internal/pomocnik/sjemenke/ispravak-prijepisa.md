@@ -48,7 +48,7 @@ Prijedlog vrijedi 10 minuta i samo jednom. Prijedlog pa potvrda štiti od
 tvoje greške, ne od programa koji sam pošalje `confirm: true`. Granica je
 ključ s uključenim upisom.
 
-Prijašnje čitanje ne nestaje: ostaje u knjizi verzija.
+Prijašnje čitanje ne nestaje: ostaje u povijesti izmjena.
 
 ## Odbijenice
 
@@ -65,4 +65,4 @@ Pitanje: „U prijepisu 2011. zapis 14 piše Ravnica 55l, treba 551.”
 Odgovor nakon prvog poziva: „Predlažem ispravak zapisa br. 14 od
 15. 1. 2011.: u tekstu „55l” postaje „551”. Potvrđuješ li?” Tek nakon
 „da” ide drugi poziv, a zatim: „Ispravljeno je; prijašnje čitanje ostaje u
-knjizi verzija.”
+povijesti izmjena.”

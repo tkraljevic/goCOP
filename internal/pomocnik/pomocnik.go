@@ -221,23 +221,58 @@ func (s *Servis) Pozovi(ctx context.Context, k Korisnik, ime string, ulaz json.R
 	if t, ok := rez.(TragUpisa); ok && t.Trag() != "" {
 		p.Ulaz = skrati(t.Trag())
 	}
-	if zerr := s.zapis.Zapisi(ctx, p); zerr != nil {
-		log.Printf("pomoćnik: poziv alata %s nije zapisan: %v", ime, zerr)
-	}
+	s.zapisiPoziv(ctx, p)
 	return rez, err
 }
 
+// zapisiPoziv upisuje poziv u zapis i kad je kontekst poziva već otkazan ili
+// istekao (npr. klijent je prekinuo vezu usred upisa).
+func (s *Servis) zapisiPoziv(ctx context.Context, p Poziv) {
+	zCtx, otkazi := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer otkazi()
+	if zerr := s.zapis.Zapisi(zCtx, p); zerr != nil {
+		log.Printf("pomoćnik: poziv alata %s nije zapisan: %v", p.Alat, zerr)
+	}
+}
+
 // izvediNajdulje izvodi alat najdulje s.najdulje; alat koji tada još radi
-// prekine istek konteksta
+// prekine istek konteksta. Djelomični rezultat upisa čuva se za poruku i
+// zapis poziva.
 func (s *Servis) izvediNajdulje(ctx context.Context, k Korisnik, ime string, ulaz json.RawMessage) (any, error) {
 	ctx, odustani := context.WithTimeout(ctx, s.najdulje)
 	defer odustani()
 	rez, err := s.izvedi(ctx, k, ime, ulaz)
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return nil, upitaZbog(context.DeadlineExceeded, "Alat %s nije završio u %s. Suzi upit, na primjer kraće "+
-			"razdoblje ili jedna letva, ili reci korisniku da pokuša kasnije.", ime, s.najdulje)
+		return rez, greskaIsteka(ime, s.najdulje, rez)
 	}
 	return rez, err
+}
+
+// greskaIsteka slaže poruku kad poziv istekne: za prekinuti skupni upis kaže
+// što je već upisano, da upis nije završio i da prije ponavljanja treba
+// provjeriti stranicu.
+func greskaIsteka(ime string, najdulje time.Duration, rez any) error {
+	t, ok := rez.(TragUpisa)
+	if !ok || t.Trag() == "" {
+		return upitaZbog(context.DeadlineExceeded, "Alat %s nije završio u %s. Suzi upit, na primjer kraće "+
+			"razdoblje ili jedna letva, ili reci korisniku da pokuša kasnije.", ime, najdulje)
+	}
+	return upitaZbog(context.DeadlineExceeded, "Alat %s nije završio u %s, pa upis nije završio. %s",
+		ime, najdulje, opisDjelomicnogUpisa(rez, t.Trag()))
+}
+
+// opisDjelomicnogUpisa kratko opisuje što je već upisano prije isteka roka
+func opisDjelomicnogUpisa(rez any, trag string) string {
+	switch u := rez.(type) {
+	case *UpisRucnihJa:
+		return fmt.Sprintf("Već je upisano %d %s na letvi %s. Prije ponavljanja pogledaj stranicu letve.",
+			len(u.Added), models.UzBrojHR(len(u.Added), "očitanje", "očitanja", "očitanja"), u.Station)
+	case *UpisIspravkaJa:
+		return fmt.Sprintf("Već je ispravljeno %d %s u dnevniku %s. Prije ponavljanja pogledaj dnevnik.",
+			len(u.Applied), models.UzBrojHR(len(u.Applied), "polje", "polja", "polja"), u.Journal)
+	default:
+		return fmt.Sprintf("Već je upisano: %s. Prije ponavljanja pogledaj stranicu letve ili zapisa.", trag)
+	}
 }
 
 // izvedi provjerava smije li korisnik alat i izvodi ga

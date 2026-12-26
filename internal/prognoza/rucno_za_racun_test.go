@@ -93,7 +93,7 @@ func TestRucnoBezPouzdanogVodostajaUSatima(t *testing.T) {
 	}
 	zelim := map[int]sirovoOcitanje{
 		1: {q: sql.NullFloat64{Float64: 410, Valid: true}, rucno: true},
-		2: {cm: sql.NullInt64{Int64: 120, Valid: true}},
+		2: {cm: sql.NullInt64{Int64: 120, Valid: true}, istisnuto: istisnutoRucno{q: sql.NullFloat64{Float64: 410, Valid: true}}},
 		6: {q: sql.NullFloat64{Float64: 70, Valid: true}, rucno: true},
 		9: {cm: sql.NullInt64{Int64: 126, Valid: true}},
 	}
@@ -101,7 +101,8 @@ func TestRucnoBezPouzdanogVodostajaUSatima(t *testing.T) {
 		t.Errorf("sati %+v; želim %+v", sati, zelim)
 	}
 	for h, z := range zelim {
-		if g, ima := sati[sat(h)]; !ima || g != z {
+		g, ima := sati[sat(h)]
+		if g.kad = 0; !ima || g != z { // kad je izmjereno, ovdje nije važno
 			t.Errorf("sat %d h: %+v, %v; želim %+v", h, g, ima, z)
 		}
 	}
@@ -129,13 +130,14 @@ func TestRucnoNepouzdaneKvaliteteNeUlazi(t *testing.T) {
 	}
 	zelim := map[int]sirovoOcitanje{
 		4: {cm: sql.NullInt64{Int64: 120, Valid: true}},
-		5: {cm: sql.NullInt64{Int64: 121, Valid: true}},
+		5: {cm: sql.NullInt64{Int64: 121, Valid: true}, istisnuto: istisnutoRucno{q: sql.NullFloat64{Float64: 410, Valid: true}}},
 	}
 	if len(sati) != len(zelim) {
 		t.Errorf("sati %+v; želim %+v", sati, zelim)
 	}
 	for h, z := range zelim {
-		if g, ima := sati[sat(h)]; !ima || g != z {
+		g, ima := sati[sat(h)]
+		if g.kad = 0; !ima || g != z { // kad je izmjereno, ovdje nije važno
 			t.Errorf("sat %d h: %+v, %v; želim %+v", h, g, ima, z)
 		}
 	}

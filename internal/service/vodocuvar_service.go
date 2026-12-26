@@ -815,26 +815,26 @@ func zaVodocuvara(v *models.User) *models.VodocuvarskiList {
 	return l
 }
 
-// ZadajZadatak zadaje zadatak vodočuvaru; smije tko ovjerava njegov list,
-// uprava i ovlaštenici u dosegu, a rukovoditelj dionice samo vodočuvaru
-// svoje dionice dok na njoj traje obrana (knjiga_ovlasti.go)
-// za je dan za koji se zadatak planira: danas ili do 30 dana unaprijed; nula = od danas
-func (s *VodocuvarService) ZadajZadatak(ctx context.Context, perms *models.UserPermissions, u *models.User, vodocuvarID, tekst string, za time.Time) (*models.Zadatak, error) {
-	tekst = strings.TrimSpace(tekst)
-	if tekst == "" {
-		return nil, fmt.Errorf("upiši zadatak")
+// danZadatka provjerava i svodi planirani dan zadatka na ponoć u hrvatskom
+// vremenu; nula ostaje nula (zadatak vrijedi od dana zadavanja).
+func danZadatka(za time.Time) (time.Time, error) {
+	if za.IsZero() {
+		return time.Time{}, nil
 	}
-	if !za.IsZero() {
-		n := time.Now().In(models.Zagreb)
-		danas := time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, models.Zagreb)
-		za = time.Date(za.Year(), za.Month(), za.Day(), 0, 0, 0, 0, models.Zagreb)
-		if za.Before(danas) {
-			return nil, fmt.Errorf("zadatak se ne zadaje za prošli dan")
-		}
-		if za.After(danas.AddDate(0, 0, models.NajdaljePlaniranje)) {
-			return nil, fmt.Errorf("zadaci se planiraju najviše %d dana unaprijed", models.NajdaljePlaniranje)
-		}
+	n := time.Now().In(models.Zagreb)
+	danas := time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, models.Zagreb)
+	za = time.Date(za.Year(), za.Month(), za.Day(), 0, 0, 0, 0, models.Zagreb)
+	if za.Before(danas) {
+		return time.Time{}, fmt.Errorf("zadatak se ne zadaje za prošli dan")
 	}
+	if za.After(danas.AddDate(0, 0, models.NajdaljePlaniranje)) {
+		return time.Time{}, fmt.Errorf("zadaci se planiraju najviše %d dana unaprijed", models.NajdaljePlaniranje)
+	}
+	return za, nil
+}
+
+// vodocuvarPoID nalazi korisnika po identifikatoru iz obrasca
+func (s *VodocuvarService) vodocuvarPoID(vodocuvarID string) (*models.User, error) {
 	vid, err := uuid.Parse(vodocuvarID)
 	if err != nil {
 		return nil, fmt.Errorf("nepoznat vodočuvar")
@@ -843,14 +843,51 @@ func (s *VodocuvarService) ZadajZadatak(ctx context.Context, perms *models.UserP
 	if err != nil || v == nil {
 		return nil, fmt.Errorf("nepoznat vodočuvar")
 	}
+	return v, nil
+}
+
+// pripremiZadatak provjerava tekst, dan, primatelja i pravo pa slaže zadatak
+// spreman za upis
+func (s *VodocuvarService) pripremiZadatak(ctx context.Context, perms *models.UserPermissions, u *models.User, vodocuvarID, tekst string, za time.Time) (*models.Zadatak, error) {
+	tekst = strings.TrimSpace(tekst)
+	if tekst == "" {
+		return nil, fmt.Errorf("upiši zadatak")
+	}
+	za, err := danZadatka(za)
+	if err != nil {
+		return nil, err
+	}
+	v, err := s.vodocuvarPoID(vodocuvarID)
+	if err != nil {
+		return nil, err
+	}
 	probni, err := primateljZadatka(v)
 	if err != nil {
 		return nil, err
 	}
+	ctx = sPamcenjem(ctx)
 	if !s.smijeRadnju(ctx, perms, probni, v, radnjaZadatak) {
-		return nil, ErrUnauthorized
+		return nil, odbijZadatak(ctx)
 	}
-	z := &models.Zadatak{UserID: v.ID.String(), Sektor: probni.Sektor, AreaID: probni.AreaID, Tekst: tekst, ZadaoID: u.ID.String(), Zadao: u.FullName, ZadanoAt: time.Now(), Za: za, Status: models.ZadatakOtvoren, Cvor: s.cvor}
+	return &models.Zadatak{UserID: v.ID.String(), Sektor: probni.Sektor, AreaID: probni.AreaID, Tekst: tekst, ZadaoID: u.ID.String(), Zadao: u.FullName, ZadanoAt: time.Now(), Za: za, Status: models.ZadatakOtvoren, Cvor: s.cvor}, nil
+}
+
+func odbijZadatak(ctx context.Context) error {
+	if err := greskaZadatkaIz(ctx); err != nil {
+		return fmt.Errorf("zadatak nije zadan: %w. Pokušaj ponovno", ErrStanjeObraneNeprocitano)
+	}
+	return ErrUnauthorized
+}
+
+// ZadajZadatak zadaje zadatak vodočuvaru; smije tko ovjerava njegov list,
+// uprava i ovlaštenici u dosegu, a rukovoditelj dionice samo vodočuvaru
+// svoje dionice dok na njoj traje obrana (knjiga_ovlasti.go)
+// za je dan za koji se zadatak planira: danas ili do 30 dana unaprijed; nula = od danas
+func (s *VodocuvarService) ZadajZadatak(ctx context.Context, perms *models.UserPermissions, u *models.User, vodocuvarID, tekst string, za time.Time) (*models.Zadatak, error) {
+	z, err := s.pripremiZadatak(ctx, perms, u, vodocuvarID, tekst, za)
+	if err != nil {
+		return nil, err
+	}
 	return z, s.repo.SaveZadatak(ctx, z)
 }
 
@@ -928,6 +965,7 @@ func (s *VodocuvarService) vodocuvariZa(ctx context.Context, perms *models.UserP
 	ctx = sPamcenjem(ctx)
 	danas := time.Now()
 	var out []models.User
+	var neprovjereno error
 	for i := range svi {
 		probni := zaZadatke(&svi[i])
 		if probni == nil {
@@ -936,9 +974,25 @@ func (s *VodocuvarService) vodocuvariZa(ctx context.Context, perms *models.UserP
 		probni.Datum = danas
 		if s.smijeRadnju(ctx, perms, probni, &svi[i], r) {
 			out = append(out, svi[i])
+		} else if neprovjereno == nil {
+			neprovjereno = neprovjerenoZaRadnju(ctx, r)
 		}
 	}
-	return out, nil
+	return out, omotajNeprovjereno(neprovjereno)
+}
+
+func neprovjerenoZaRadnju(ctx context.Context, r radnjaUKnjizi) error {
+	if r != radnjaZadatak {
+		return nil
+	}
+	return greskaZadatkaIz(ctx)
+}
+
+func omotajNeprovjereno(err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%w: %w", ErrStanjeObraneNeprocitano, err)
 }
 
 // ErrIzvornikNijeOvdje: izvornik predaje postoji, a njegov PDF nije na ovom
@@ -1152,33 +1206,40 @@ func (s *VodocuvarService) Upisi(ctx context.Context, perms *models.UserPermissi
 	return s.UpisiNaList(ctx, perms, u, vodocuvarID, dan, "", tekst)
 }
 
-// UpisiNaList je Upisi sa stranice lista: bilješka ide na otvoreni list
-// kad je to predan list vodočuvara za taj dan (listZaUpis)
-func (s *VodocuvarService) UpisiNaList(ctx context.Context, perms *models.UserPermissions, u *models.User, vodocuvarID string, dan time.Time, listID, tekst string) (*models.VodocuvarskiList, error) {
+// pripremiUpis provjerava bilješku, primatelja, pravo i list te slaže
+// upis rukovoditelja spreman za dodavanje na list
+func (s *VodocuvarService) pripremiUpis(ctx context.Context, perms *models.UserPermissions, u *models.User, vodocuvarID string, dan time.Time, listID, tekst string) (*models.VodocuvarskiList, models.UpisRukovoditelja, error) {
 	tekst = strings.TrimSpace(tekst)
 	if tekst == "" {
-		return nil, fmt.Errorf("upiši bilješku")
+		return nil, models.UpisRukovoditelja{}, fmt.Errorf("upiši bilješku")
 	}
-	vid, err := uuid.Parse(vodocuvarID)
+	v, err := s.vodocuvarPoID(vodocuvarID)
 	if err != nil {
-		return nil, fmt.Errorf("nepoznat vodočuvar")
-	}
-	v, err := s.users.GetUserByID(vid)
-	if err != nil || v == nil {
-		return nil, fmt.Errorf("nepoznat vodočuvar")
+		return nil, models.UpisRukovoditelja{}, err
 	}
 	l, naredba, err := s.listZaBiljesku(ctx, perms, v, dan, listID)
 	if err != nil {
-		return nil, err
+		return nil, models.UpisRukovoditelja{}, err
 	}
 	if err := s.dodijeliBroj(ctx, l); err != nil {
-		return nil, err
+		return nil, models.UpisRukovoditelja{}, err
 	}
 	funkcija := ""
 	if d := najvisaDuznost(u); d != nil {
 		funkcija = d.Title
 	}
-	l.Upisi = append(l.Upisi, models.UpisRukovoditelja{UserID: u.ID.String(), Ime: u.FullName, Funkcija: funkcija, Kad: time.Now(), Tekst: tekst, Biljeska: !naredba})
+	upis := models.UpisRukovoditelja{UserID: u.ID.String(), Ime: u.FullName, Funkcija: funkcija, Kad: time.Now(), Tekst: tekst, Biljeska: !naredba}
+	return l, upis, nil
+}
+
+// UpisiNaList je Upisi sa stranice lista: bilješka ide na otvoreni list
+// kad je to predan list vodočuvara za taj dan (listZaUpis)
+func (s *VodocuvarService) UpisiNaList(ctx context.Context, perms *models.UserPermissions, u *models.User, vodocuvarID string, dan time.Time, listID, tekst string) (*models.VodocuvarskiList, error) {
+	l, upis, err := s.pripremiUpis(ctx, perms, u, vodocuvarID, dan, listID, tekst)
+	if err != nil {
+		return nil, err
+	}
+	l.Upisi = append(l.Upisi, upis)
 	if err := s.spremi(ctx, l); err != nil {
 		return nil, err
 	}

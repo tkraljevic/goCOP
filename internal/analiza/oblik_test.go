@@ -70,18 +70,18 @@ func TestKakvocaZadanihIzvora(t *testing.T) {
 		}
 	}
 	slucajevi := map[string][2]string{
-		"geolux-kvar":         {"u_kvaru", "podaci Hrvatskih voda"},
-		"arso-uzivo":          {"izmjereno", "licenca nepoznata"},
-		"mletva-uzivo":        {"izmjereno", "licenca nepoznata"},
-		"rhmz-uzivo":          {"izmjereno", "RHMZ Srbije, prema dogovoru s RHMZ-om"},
-		"hv-uzivo":            {"izmjereno", "podaci Hrvatskih voda"},
-		"shmu-uzivo":          {"izmjereno", "SHMÚ, bez suglasnosti SHMÚ-a samo za vlastite potrebe"},
-		"ehyd-uzivo":          {"izmjereno", "eHYD, CC BY 4.0, Datenquelle: ehyd.gv.at"},
-		"his2000-ispravljeno": {"preracunato", licenca("his2000")},
-		"preracun-cop":        {"preracunato", "ručno očitanje upisano u programu, preračunato krivuljom; podaci Hrvatskih voda"},
-		"preracun-era5-sliv":  {"preracunato", "izvedeno iz ERA5 (Open-Meteo, CC BY 4.0) i kišomjera, pa nosi i uvjete tih kišomjera"},
-		"preracun-gorican":    {"preracunato", "izvedeno iz niza druge letve, pa nosi uvjete izvora tog niza"},
-		"sasvim-novi":         {"", "licenca nepoznata"},
+		"geolux-kvar":          {"u_kvaru", "podaci Hrvatskih voda"},
+		"arso-uzivo":           {"izmjereno", "licenca nepoznata"},
+		"mletva-uzivo":         {"izmjereno", "licenca nepoznata"},
+		"rhmz-uzivo":           {"izmjereno", "RHMZ Srbije, prema dogovoru s RHMZ-om"},
+		"hv-uzivo":             {"izmjereno", "podaci Hrvatskih voda"},
+		"shmu-uzivo":           {"izmjereno", "SHMÚ, bez suglasnosti SHMÚ-a samo za vlastite potrebe"},
+		"ehyd-uzivo":           {"izmjereno", "eHYD, CC BY 4.0, Datenquelle: ehyd.gv.at"},
+		"hv-uzivo-ispravljeno": {"ispravljeno", "podaci Hrvatskih voda"},
+		"preracun-cop":         {"preracunato", "ručno očitanje upisano u programu, preračunato krivuljom; podaci Hrvatskih voda"},
+		"preracun-era5-sliv":   {"preracunato", "izvedeno iz ERA5 (Open-Meteo, CC BY 4.0) i kišomjera, pa nosi i uvjete tih kišomjera"},
+		"preracun-gorican":     {"preracunato", "izvedeno iz niza druge letve, pa nosi uvjete izvora tog niza"},
+		"sasvim-novi":          {"", "licenca nepoznata"},
 	}
 	for izvor, zeli := range slucajevi {
 		if k, l := kakvoca(izvor), licenca(izvor); k != zeli[0] || l != zeli[1] {

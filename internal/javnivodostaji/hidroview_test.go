@@ -1,8 +1,18 @@
 package javnivodostaji
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"log"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -135,5 +145,112 @@ func TestPuniSatiNeDrziDokProzorTraje(t *testing.T) {
 	naSat := append(do1245, hidroview.Vrijednost{Kad: u(0), Vrijednost: 1.15})
 	if v := puniSati(naSat, u(-60), u(2))[sat.Unix()]; v != 1.15 {
 		t.Errorf("u 13:02 sat 13 h ima %.2f, želim 1.15 javljeno u 13:00", v)
+	}
+}
+
+func laziHidroView(t *testing.T, pada map[string]bool) *httptest.Server {
+	t.Helper()
+	kljuc, err := rsa.GenerateKey(rand.Reader, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pubDER, err := x509.MarshalPKIXPublicKey(&kljuc.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pubPEM := string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pubDER}))
+	sat := time.Now().UTC().Truncate(time.Hour).Add(-time.Hour).Unix()
+
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/login/get_rsa_key":
+			if err := json.NewEncoder(w).Encode(map[string]string{"rsa_key": pubPEM}); err != nil {
+				t.Error(err)
+			}
+		case "/api/v1/login/get_token":
+			if err := json.NewEncoder(w).Encode(map[string]string{"status": "ok", "token": "probni-token"}); err != nil {
+				t.Error(err)
+			}
+		case "/api/v1/installed_equipment/get":
+			w.Write([]byte(`{"status":"ok","installed_equipment":{` +
+				`"postprocessing":[{"msr_id":"msr-vodostaj","qty_id":"#hydro-$7","description":"srednji"}],` +
+				`"instruments":[{"name":"sonda","measurements":[` +
+				`{"msr_id":"msr-temp","qty_id":"#hydro-$18"},` +
+				`{"msr_id":"msr-protok","qty_id":"#hydro--$$$$25"}` +
+				`]}]}}`))
+		case "/api/v1/data/get":
+			id := r.URL.Query().Get("id0")
+			if pada[id] {
+				http.Error(w, "privremena greška", http.StatusInternalServerError)
+				return
+			}
+			switch id {
+			case "msr-vodostaj":
+				fmt.Fprintf(w, "timestamp,value\n%d,1.45\n", sat)
+			case "msr-temp":
+				fmt.Fprintf(w, "timestamp,value\n%d,11.5\n", sat)
+			case "msr-protok":
+				fmt.Fprintf(w, "timestamp,value\n%d,82.4\n", sat)
+			default:
+				http.NotFound(w, r)
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+// Kad na HydroViewu upit za vodostaj uspije, a dodatni upit za temperaturu ili
+// protok ne uspije, pročitani vodostaj se ipak vraća, a greška dodatnog upita
+// zapisuje se u zapisnik programa. Neuspjeh samog upita za vodostaj i dalje
+// vraća grešku.
+func TestHidroViewVracaVodostajKadDodatniUpitPadne(t *testing.T) {
+	const site = "5QpcTwBap96QWw7puV8xCFipnPXWN7KenjoaLBFb1WCF"
+	adresa := AdresaHidroView(site)
+	novi := func(base string) *HidroView {
+		return &HidroView{Base: base, Sati: 6, Racun: func(string) (string, string, bool) { return "pero", "tajna", true }}
+	}
+
+	var zapisnik bytes.Buffer
+	stari := log.Writer()
+	log.SetOutput(&zapisnik)
+	t.Cleanup(func() { log.SetOutput(stari) })
+
+	// 1. temperatura i protok padaju -> vodostaj se ipak vraća, greške u zapisniku
+	s := laziHidroView(t, map[string]bool{"msr-temp": true, "msr-protok": true})
+	redci, err := novi(s.URL).Ocitanja(context.Background(), adresa)
+	if err != nil {
+		t.Fatalf("očekivan vodostaj bez greške, dobivena greška: %v", err)
+	}
+	if len(redci) == 0 || redci[0].LevelCm == nil || *redci[0].LevelCm != 145 {
+		t.Fatalf("neočekivani redci vodostaja: %+v", redci)
+	}
+	if redci[0].TempC != nil || redci[0].FlowM3s != nil {
+		t.Errorf("temperatura i protok moraju biti prazni: %+v", redci[0])
+	}
+	if got := zapisnik.String(); !strings.Contains(got, "temperatura") || !strings.Contains(got, "protok") {
+		t.Errorf("greške dodatnih upita nisu zapisane u zapisnik: %q", got)
+	}
+
+	// 2. kad padne samo protok, vraćaju se i vodostaj i temperatura
+	s2 := laziHidroView(t, map[string]bool{"msr-protok": true})
+	redci2, err := novi(s2.URL).Ocitanja(context.Background(), adresa)
+	if err != nil || len(redci2) == 0 || redci2[0].LevelCm == nil || *redci2[0].LevelCm != 145 || redci2[0].TempC == nil || *redci2[0].TempC != 11.5 || redci2[0].FlowM3s != nil {
+		t.Fatalf("vodostaj + temperatura bez protoka: %+v %v", redci2, err)
+	}
+
+	// 2b. kad padne samo temperatura, vraćaju se i vodostaj i protok
+	s2b := laziHidroView(t, map[string]bool{"msr-temp": true})
+	redci2b, err := novi(s2b.URL).Ocitanja(context.Background(), adresa)
+	if err != nil || len(redci2b) == 0 || redci2b[0].LevelCm == nil || *redci2b[0].LevelCm != 145 || redci2b[0].TempC != nil || redci2b[0].FlowM3s == nil || *redci2b[0].FlowM3s != 82.4 {
+		t.Fatalf("vodostaj + protok bez temperature: %+v %v", redci2b, err)
+	}
+
+	// 3. kad padne sam upit za vodostaj, vraća se greška kao i dosad
+	s3 := laziHidroView(t, map[string]bool{"msr-vodostaj": true})
+	if _, err := novi(s3.URL).Ocitanja(context.Background(), adresa); err == nil {
+		t.Error("neuspjeh upita za vodostaj mora vratiti grešku")
 	}
 }

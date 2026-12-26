@@ -14,11 +14,11 @@ import (
 	"gocop/internal/repository"
 )
 
-// OtvoreniDnevniciOdrzavanja vraća samo dnevnike usluga A.02 i A.03 tog
-// područja koji još traju. Zaključen dnevnik, prijepis, dnevnik obrane,
-// dnevnik COP-a i dnevnik drugog područja ne ulaze; bez područja i bez servisa
+// DnevniciOdrzavanjaPodrucja vraća samo dnevnike usluga A.02 i A.03 tog
+// područja, i zaključene. Prijepis, dnevnik obrane, dnevnik COP-a i dnevnik
+// drugog područja ne ulaze; bez područja i bez servisa
 // popis je prazan bez greške, a uz grešku baze vraća grešku.
-func TestOtvoreniDnevniciOdrzavanja(t *testing.T) {
+func TestDnevniciOdrzavanjaPodrucja(t *testing.T) {
 	baza, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "dnevnici.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +64,7 @@ func TestOtvoreniDnevniciOdrzavanja(t *testing.T) {
 
 	provjeri := func(podrucje int, zeli []string) {
 		t.Helper()
-		popis, err := js.OtvoreniDnevniciOdrzavanja(ctx, podrucje)
+		popis, err := js.DnevniciOdrzavanjaPodrucja(ctx, podrucje)
 		if err != nil {
 			t.Fatalf("područje %d: neočekivana greška %v", podrucje, err)
 		}
@@ -72,19 +72,19 @@ func TestOtvoreniDnevniciOdrzavanja(t *testing.T) {
 			t.Errorf("područje %d: %q, očekivano %q", podrucje, got, zeli)
 		}
 	}
-	provjeri(1, []string{"A.02 bez početka", "A.02 otvoren", "A.03 otvoren"})
-	provjeri(2, []string{"A.02 drugog"})
+	provjeri(1, []string{"A.02 bez početka", "A.02 otvoren", "A.02 zaključen", "A.03 otvoren"})
+	provjeri(2, []string{"A.02 drugog", "A.03 drugog zaklj"})
 	provjeri(3, nil)
 	// bez područja se ne vraćaju dnevnici svih područja
 	provjeri(0, nil)
-	if got, err := (*JournalService)(nil).OtvoreniDnevniciOdrzavanja(ctx, 1); got != nil || err != nil {
+	if got, err := (*JournalService)(nil).DnevniciOdrzavanjaPodrucja(ctx, 1); got != nil || err != nil {
 		t.Errorf("bez servisa dnevnika: %+v %v", got, err)
 	}
 
 	if _, err := baza.Exec(`ALTER TABLE journals RENAME TO dnevnici_stari`); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := js.OtvoreniDnevniciOdrzavanja(ctx, 1); got != nil || err == nil {
+	if got, err := js.DnevniciOdrzavanjaPodrucja(ctx, 1); got != nil || err == nil {
 		t.Errorf("uz grešku baze: očekivana greška, dobiveno %+v %v", got, err)
 	}
 }

@@ -48,6 +48,16 @@ var (
 // Aktivan javlja je li uređaj još u kvaru.
 func (k *KvarUredjaja) Aktivan() bool { return k.Do == nil }
 
+// PokrivaOcitanje javlja vrijedi li oznaka za očitanje uređaja izmjereno u
+// t (RazdobljeKvara.PokrivaOcitanje).
+func (k *KvarUredjaja) PokrivaOcitanje(t time.Time) bool {
+	r := RazdobljeKvara{Od: k.Od}
+	if k.Do != nil {
+		r.Do = *k.Do
+	}
+	return r.PokrivaOcitanje(t)
+}
+
 // Provjeri ispravlja razmake u razlogu i javlja što ne valja; sada je
 // trenutak upisa, pa kvar ne smije početi poslije njega.
 func (k *KvarUredjaja) Provjeri(sada time.Time) error {

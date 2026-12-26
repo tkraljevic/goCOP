@@ -10,6 +10,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
+
 	"gocop/internal/models"
 	"gocop/internal/potpis"
 	"gocop/internal/repository"
@@ -272,17 +274,45 @@ func (s *PotpisService) Prekljucaj(ctx context.Context, userID, stara, nova stri
 	}
 	z, err := potpis.Prekljucaj(zapisUPotpis(k), stara, nova)
 	if errors.Is(err, potpis.ErrLozinka) {
-		// ostalo od promjene lozinke koja nije uspjela do kraja
-		if _, e := potpis.Otkljucaj(zapisUPotpis(k), nova); e == nil {
-			return nil
-		}
-		return errors.New("tvoj potpisni ključ zaključan je nekom ranijom lozinkom. Ako ti promjena lozinke maloprije nije uspjela, upiši istu novu lozinku kao tada. Inače na profilu napravi novi ključ, pa ponovno promijeni lozinku; ako ne možeš, zamoli administratora da ti poništi lozinku")
+		return s.greskaPrekljucavanja(k, userID, stara, nova)
 	}
 	if err != nil {
 		return err
 	}
 	k.Kljuc, k.Sol = z.Kljuc, z.Sol
 	return s.repo.SaveKljuc(ctx, k)
+}
+
+// greskaPrekljucavanja rješava slučaj kad stara lozinka ne otključava
+// potpisni ključ: ako ga nova već otvara, preključavanje je već obavljeno;
+// ako stara lozinka više ne vrijedi za račun, lozinka je u međuvremenu
+// promijenjena na drugom mjestu; inače je ključ zaključan nekom ranijom
+// lozinkom.
+func (s *PotpisService) greskaPrekljucavanja(k *models.PotpisniKljuc, userID, stara, nova string) error {
+	if _, e := potpis.Otkljucaj(zapisUPotpis(k), nova); e == nil {
+		return nil
+	}
+	if s.lozinkaPromijenjenaDrugdje(userID, stara) {
+		return errors.New("tvoja lozinka je u međuvremenu promijenjena na drugom mjestu; prijavi se novom lozinkom")
+	}
+	return errors.New("tvoj potpisni ključ zaključan je nekom ranijom lozinkom. Ako ti promjena lozinke maloprije nije uspjela, upiši istu novu lozinku kao tada. Inače na profilu napravi novi ključ, pa ponovno promijeni lozinku; ako ne možeš, zamoli administratora da ti poništi lozinku")
+}
+
+// lozinkaPromijenjenaDrugdje javlja ne odgovara li stara lozinka više
+// trenutnoj lozinci računa u bazi.
+func (s *PotpisService) lozinkaPromijenjenaDrugdje(userID, stara string) bool {
+	if s.users == nil || s.lozinka == nil {
+		return false
+	}
+	id, err := uuid.Parse(userID)
+	if err != nil {
+		return false
+	}
+	u, err := s.users.GetUserByID(id)
+	if err != nil || u == nil {
+		return false
+	}
+	return !s.lozinka(u.PasswordHash, stara)
 }
 
 // Provjeri nalazi i provjerava potpise u PDF-u prema izdavateljima svih čvorova

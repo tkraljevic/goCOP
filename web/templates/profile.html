@@ -258,7 +258,7 @@
       <details class="zastita">
         <summary>{{icon "lock"}} Kako je tvoj potpis zaštićen</summary>
         <ul>
-          <li><strong>Samo na ovom računalu:</strong> sken se ne šalje drugim računalima ni u knjigu verzija. Na drugom računalu na kojem ovjeravaš akte učitaj ga ponovno.</li>
+          <li><strong>Samo na ovom računalu:</strong> sken se ne šalje drugim računalima ni u povijest izmjena. Na drugom računalu na kojem ovjeravaš akte učitaj ga ponovno.</li>
           <li><strong>Šifriran:</strong> u bazi je zapisan šifrirano (AES-256-GCM) ključem koji se izvodi iz tajnog ključa ovog računala. Kopija baze bez tog ključa ne otkriva potpis.</li>
           <li><strong>Vidiš ga samo ti:</strong> nitko drugi, ni administrator, ne može sliku pregledati ni preuzeti kroz program.</li>
           <li><strong>Koristi se samo pri ovjeri:</strong> u trenutku kad ti ovjeriš akt program izradi PDF s potpisom i spremi ga kao izvornik. Druga računala dobivaju gotov PDF, ne sken. Nikad na nacrtima, ispisima ni u izvozima.</li>
@@ -272,7 +272,7 @@
       <div class="zig-pregled">
         {{if .ImaPotpisSliku}}<img src="/profile/potpis-slika?t={{.User.UpdatedAt.Unix}}" alt="Potpis" class="potpis-slika">{{else}}<div class="zig-prazno">Potpis još nije skeniran.</div>{{end}}
       </div>
-      <form method="POST" action="/profile/potpis-slika" enctype="multipart/form-data" class="form-page">
+      <form method="POST" action="/profile/potpis-slika" enctype="multipart/form-data" class="form-page" data-max-datoteka="{{granicaDatoteke "/profile/potpis-slika"}}">
         <div class="form-group">
           <label class="form-label" for="potpis-sken">Novi sken potpisa</label>
           <input type="file" class="form-control" id="potpis-sken" name="slika" accept="image/png,image/jpeg" required>
@@ -301,7 +301,7 @@
           <li><strong>Samo ti ga možeš upotrijebiti:</strong> privatni ključ je zaključan tvojom lozinkom računa (scrypt + AES-256-GCM). Pri svakom potpisu upisuješ lozinku. Administrator, drugo računalo ni „tuđe oči” ne mogu potpisati u tvoje ime.</li>
           <li><strong>Certifikat izdaje računalo</strong> na kojem je ključ napravljen, s tvojim imenom, funkcijom i sektorom; druga računala ga priznaju jer razmjenjuju certifikate izdavatelja.</li>
           <li><strong>Promjena lozinke</strong> u profilu prekljuca ključ. Ako ti lozinku poništi ili upiše administrator (ili se poništi s konzole računala), ključ se uklanja jer ga nova lozinka ne otvara: napravi novi; već potpisani dokumenti ostaju provjerljivi.</li>
-          <li><strong>Šifrirani zapis putuje knjigom verzija,</strong> pa potpisuješ s bilo kojeg računala; bez lozinke je bezvrijedan.</li>
+          <li><strong>Šifrirani zapis putuje kroz povijest izmjena,</strong> pa potpisuješ s bilo kojeg računala; bez lozinke je bezvrijedan.</li>
         </ul>
       </details>
       {{if .Viewing}}

@@ -30,17 +30,33 @@ func TestStanjeZaPopisBezVlastitogUskladjenja(t *testing.T) {
 	}
 }
 
-// Briše se usklađenje kojeg više nema i stavka bez razlike, svako jednom, a
-// novo usklađenje ostaje
+// Briše se usklađenje kojeg više nema, stavka bez razlike i usklađenje za
+// napunjeno uz stavku bez oblika, svako jednom, a novo usklađenje ostaje
 func TestBezUskladjenja(t *testing.T) {
-	p := &models.Popis{ID: "p", SkladisteID: "s", Sektor: "B", Stavke: []models.PopisnaStavka{{VrstaID: "lopata"}, {VrstaID: "vreca"}, {VrstaID: "pumpa"}}}
-	id := func(vrsta string) string { return models.IDUskladjenja(p.ID, vrsta, "") }
-	upisana := []models.Promet{{ID: "staro"}, {ID: id("vreca")}, {ID: id("lopata")}}
+	p := &models.Popis{ID: "p", SkladisteID: "s", Sektor: "B", Stavke: []models.PopisnaStavka{
+		{VrstaID: "lopata"}, {VrstaID: "vreca"}, {VrstaID: "pumpa"}, {VrstaID: "boca", Oblik: models.OblikPrazno},
+	}}
+	id := func(vrsta, oblik string) string { return models.IDUskladjenja(p.ID, vrsta, oblik) }
+	upisana := []models.Promet{{ID: "staro"}, {ID: id("vreca", "")}, {ID: id("lopata", "")}}
 	var got []string
-	for _, x := range bezUskladjenja(p, upisana, map[string]bool{id("lopata"): true}) {
+	for _, x := range bezUskladjenja(p, upisana, map[string]bool{id("lopata", ""): true}) {
 		got = append(got, x.ID)
 	}
-	if len(got) != 3 || got[0] != "staro" || got[1] != id("vreca") || got[2] != id("pumpa") {
-		t.Errorf("za brisanje: %q", got)
+	want := []string{
+		"staro",
+		id("vreca", ""),
+		id("lopata", models.OblikPunjeno),
+		id("vreca", models.OblikPunjeno),
+		id("pumpa", ""),
+		id("pumpa", models.OblikPunjeno),
+		id("boca", models.OblikPrazno),
+	}
+	if len(got) != len(want) {
+		t.Fatalf("za brisanje %d (%q), želim %d (%q)", len(got), got, len(want), want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("[%d] = %s, želim %s", i, got[i], want[i])
+		}
 	}
 }

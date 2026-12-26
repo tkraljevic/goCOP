@@ -51,7 +51,6 @@ package prognoza
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"fmt"
 	"math"
 	"slices"
@@ -194,6 +193,9 @@ type RekonstruiranaRupa struct {
 	// CekaRucno: taj „kvar” su vrijednosti uređaja koje čekaju ručno
 	// očitanje (models.CekanjeRucnog), a ne pravi kvar.
 	CekaRucno bool
+	// PrijeRucnog: rupu su ostavili sati uređaja između dva ručna očitanja,
+	// jer se drugo ne slaže s uređajem (popuniPrijeRucnih).
+	PrijeRucnog bool
 }
 
 // dodaj bilježi sat t od susjeda.
@@ -229,10 +231,11 @@ func (r RekonstruiranaRupa) Opis() string {
 // zasto je početak opisa: zašto rupa postoji i otkad. Mjerenja u kvaru ima,
 // samo su kriva, pa rupa od kvara ne kaže „nema mjerenja”.
 func (r RekonstruiranaRupa) zasto() string {
-	if r.CekaRucno {
-		return r.zastoCekanje()
-	}
 	switch {
+	case r.PrijeRucnog:
+		return "ručno očitanje " + satOpisa(r.Sljedece) + " ne slaže se s mjernim uređajem, pa prognoza ne uzima vrijednosti uređaja od prethodnog ručnog očitanja " + satOpisa(r.Zadnje)
+	case r.CekaRucno:
+		return r.zastoCekanje()
 	case r.KvarOd > 0 && r.Sljedece == 0:
 		return "mjerni uređaj je u kvaru od " + satOpisa(r.KvarOd)
 	case r.KvarOd > 0:
@@ -262,23 +265,26 @@ func kvaroviRupa(ctx context.Context, letva string, rupe []RekonstruiranaRupa) {
 	}
 }
 
-// kvarURupi je sat od kojega je letva u kvaru koji je počeo u rupi r, a
-// prognoza ga ne uzima, i jesu li to vrijednosti koje čekaju ručno
-// očitanje; najraniji kad ih je više, 0 kad ga nema.
+// kvarURupi je sat od kojega je letva u kvaru koji je ostavio rupu r
+// (ostavioRupu), i jesu li to vrijednosti koje čekaju ručno očitanje;
+// najraniji kad ih je više, 0 kad ga nema.
 func kvarURupi(kvarovi []KvarMjerila, letva string, r RekonstruiranaRupa) (int64, bool) {
 	var od int64
 	ceka := false
 	for _, k := range kvarovi {
-		if h := k.Od.Unix() / 3600; pocinjeURupi(k, letva, r) && (od == 0 || h < od) {
+		if h := k.Od.Unix() / 3600; ostavioRupu(k, letva, r) && (od == 0 || h < od) {
 			od, ceka = h, k.CekaRucno != ""
 		}
 	}
 	return od, ceka
 }
 
-func pocinjeURupi(k KvarMjerila, letva string, r RekonstruiranaRupa) bool {
+// ostavioRupu javlja je li rupa r letve od kvara k: prognoza ga ne uzima, a
+// počeo je u rupi ili je rupa nastala iza ručnog očitanja usred njega
+// (usredKvara).
+func ostavioRupu(k KvarMjerila, letva string, r RekonstruiranaRupa) bool {
 	h := k.Od.Unix() / 3600
-	return k.Letva == letva && k.Izbacen() && h > r.Zadnje && (r.Sljedece == 0 || h < r.Sljedece)
+	return k.Letva == letva && k.Izbacen() && (h > r.Zadnje || usredKvara(k, r.Zadnje)) && (r.Sljedece == 0 || h < r.Sljedece)
 }
 
 // opisSusjeda: „letve barcs 4 h uzvodno” ili „letvi bezdan 5 h nizvodno i
@@ -306,16 +312,12 @@ func opisZastoja(z int64) string {
 }
 
 // Rekonstruiraj popunjava rupe letve iz susjeda (šifra → sati susjeda) i
-// vraća što je popunila. Vlastito mjerenje se ne dira.
+// vraća što je popunila. Vlastito mjerenje se ne dira (izmjeren), osim sati
+// uređaja prije ručnih očitanja koja se s njim ne slažu (popuniPrijeRucnih).
 func Rekonstruiraj(letva map[int64]sirovoOcitanje, susjedi []Susjed, nizovi map[string]map[int64]sirovoOcitanje) []RekonstruiranaRupa {
-	sati := make([]int64, 0, len(letva))
-	for t, s := range letva {
-		if s.cm.Valid || s.q.Valid {
-			sati = append(sati, t)
-		}
-	}
-	slices.Sort(sati)
-	var out []RekonstruiranaRupa
+	razmaci, _, _ := popuniPrijeRucnih(letva, susjedi, nizovi)
+	out := slices.DeleteFunc(razmaci, func(r RekonstruiranaRupa) bool { return r.Sati == 0 })
+	sati := izmjereniSati(letva)
 	for i := 1; i < len(sati); i++ {
 		if r, ok := popuniProslu(letva, sati[i-1], sati[i], susjedi, nizovi); ok {
 			out = append(out, r)
@@ -329,6 +331,19 @@ func Rekonstruiraj(letva map[int64]sirovoOcitanje, susjedi []Susjed, nizovi map[
 	return out
 }
 
+// izmjereniSati su sati letve koji se ne popunjavaju iz susjeda (izmjeren),
+// redom.
+func izmjereniSati(letva map[int64]sirovoOcitanje) []int64 {
+	sati := make([]int64, 0, len(letva))
+	for t, s := range letva {
+		if s.izmjeren() {
+			sati = append(sati, t)
+		}
+	}
+	slices.Sort(sati)
+	return sati
+}
+
 // popuniProslu popunjava rupu između mjerenja a i b.
 func popuniProslu(letva map[int64]sirovoOcitanje, a, b int64, susjedi []Susjed, nizovi map[string]map[int64]sirovoOcitanje) (RekonstruiranaRupa, bool) {
 	r := RekonstruiranaRupa{Zadnje: a, Sljedece: b}
@@ -339,7 +354,7 @@ func popuniProslu(letva map[int64]sirovoOcitanje, a, b int64, susjedi []Susjed, 
 	for t := a + 1; t < b; t++ {
 		for _, s := range ziv {
 			if v, ok := prosliSat(letva, a, b, t, s.Zastoj, nizovi[s.Letva]); ok {
-				letva[t] = cmSat(v)
+				upisiCm(letva, t, int64(math.Round(v)))
 				r.dodaj(t, s, s.Prosla)
 				break
 			}
@@ -388,7 +403,7 @@ func popuniTraje(letva map[int64]sirovoOcitanje, a int64, susjedi []Susjed, nizo
 		return RekonstruiranaRupa{Zadnje: a}, false
 	}
 	for t, v := range vrijednosti {
-		letva[t] = cmSat(v)
+		upisiCm(letva, t, int64(math.Round(v)))
 	}
 	return r, true
 }
@@ -442,10 +457,6 @@ func raspon(niz map[int64]sirovoOcitanje, od, do int64) int64 {
 	return slices.Max(vrijednosti) - slices.Min(vrijednosti)
 }
 
-func cmSat(v float64) sirovoOcitanje {
-	return sirovoOcitanje{cm: sql.NullInt64{Int64: int64(math.Round(v)), Valid: true}}
-}
-
 // oznaciIzvan označava rupe u kojima letva, rekonstruirana ili na krajevima
 // rupe, izlazi iz raspona provjere.
 func oznaciIzvan(rupe []RekonstruiranaRupa, letva map[int64]sirovoOcitanje, raspon Raspon) {
@@ -462,18 +473,18 @@ func oznaciIzvan(rupe []RekonstruiranaRupa, letva map[int64]sirovoOcitanje, rasp
 }
 
 // rekonstruiraj popunjava letvi rupe iz njezinih susjeda; susjedu prije toga
-// sate popuni druga obala.
+// sate popuni druga obala, i one koje mu je maknuo premostiPrijeRucnih.
+// Letva bez susjeda ostaje kakva jest, osim kratkih razmaka prije ručnih
+// koja se s uređajem ne slažu (popuniPrijeRucnih).
 func (o *Osvjezivac) rekonstruiraj(ctx context.Context, letva string, sirovo map[int64]sirovoOcitanje, od time.Time) []RekonstruiranaRupa {
-	susjedi, ima := Rekonstrukcije[letva]
-	if !ima {
-		return nil
-	}
+	susjedi := Rekonstrukcije[letva]
 	nizovi := map[string]map[int64]sirovoOcitanje{}
 	for _, s := range susjedi {
 		n, err := o.ucitajSirovo(ctx, s.Letva, od)
 		if err != nil {
 			continue
 		}
+		premostiPrijeRucnih(n)
 		o.dopuniDrugomObalom(ctx, s.Letva, n, od)
 		nizovi[s.Letva] = n
 	}
@@ -489,6 +500,7 @@ func (o *Osvjezivac) dopuniDrugomObalom(ctx context.Context, letva string, sirov
 		return
 	}
 	if drugo, err := o.ucitajSirovo(ctx, druga, od); err == nil {
+		premostiPrijeRucnih(drugo)
 		PopuniSirovo(sirovo, drugo)
 	}
 }

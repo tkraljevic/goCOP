@@ -68,7 +68,7 @@ type RedakOznake struct {
 
 // SetOznakeKvara daje rukovatelju ručne oznake kvara i pravo da ih se
 // stavlja; bez njih stranica letve gumba nema.
-func (h *ReadingsHandler) SetOznakeKvara(repo func() *repository.KvarUredjajaRepository, smije func(*models.UserPermissions, string) bool) {
+func (h *ReadingsHandler) SetOznakeKvara(repo func() *repository.KvarUredjajaRepository, smije func(*models.UserPermissions, string) (bool, error)) {
 	h.oznakeKvara, h.smijeOznacitiKvar = repo, smije
 }
 
@@ -82,14 +82,11 @@ func (h *ReadingsHandler) repoOznaka() *repository.KvarUredjajaRepository {
 
 // pravoNaOznaku javlja smije li osoba stavljati, zatvarati i brisati oznaku
 // kvara uređaja letve; bez baze oznaka nema.
-func (h *ReadingsHandler) pravoNaOznaku(perms *models.UserPermissions, st *models.Station) bool {
-	return st != nil && h.repoOznaka() != nil && h.smijeOznacitiKvar != nil && h.smijeOznacitiKvar(perms, st.Code)
-}
-
-// smijeOznaciti javlja smije li osoba označiti kvar: uz pravo, samo na letvi
-// koju prognoza čita.
-func (h *ReadingsHandler) smijeOznaciti(perms *models.UserPermissions, st *models.Station) bool {
-	return h.pravoNaOznaku(perms, st) && prognoza.LetvaUlaziUPrognozu(st.Code)
+func (h *ReadingsHandler) pravoNaOznaku(perms *models.UserPermissions, st *models.Station) (bool, error) {
+	if st == nil || h.repoOznaka() == nil || h.smijeOznacitiKvar == nil {
+		return false, nil
+	}
+	return h.smijeOznacitiKvar(perms, st.Code)
 }
 
 // oznakaNaStranici puni okvir ručne oznake i popis svih oznaka letve, a
@@ -98,7 +95,8 @@ func (h *ReadingsHandler) smijeOznaciti(perms *models.UserPermissions, st *model
 // ručnog očitanja letve.
 func (h *ReadingsHandler) oznakaNaStranici(ctx context.Context, data *ReadingHistoryData, st *models.Station, k *plato.Kvar,
 	ceka models.CekanjeRucnog, sada time.Time) {
-	data.SmijeMaknutiKvar = h.pravoNaOznaku(data.Permissions, st)
+	smije := h.provjeriOznakuNaStranici(data, st)
+	data.SmijeMaknutiKvar = smije
 	oznake, procitane := h.procitaneOznake(ctx, st)
 	data.OznakeKvara = popisOznaka(oznake, sada)
 	data.IzdvojeniSati = h.izdvojeniSati(ctx, st, oznake, procitane, ceka, sada)
@@ -107,9 +105,23 @@ func (h *ReadingsHandler) oznakaNaStranici(ctx context.Context, data *ReadingHis
 		data.OznakaKvara = &OznakaKvara{ID: o.ID, Od: satOznake(o.Od), Oznacio: o.Oznacio, Razlog: o.Razlog, Mijenja: o.Mijenja,
 			Otvorenih: max(otvorenih(oznake), 1)}
 	}
-	if h.smijeOznaciti(data.Permissions, st) {
+	if smije && prognoza.LetvaUlaziUPrognozu(st.Code) {
 		data.ObrazacKvara = obrazacKvara(k, data.Latest, oznake, sada)
 	}
+}
+
+// provjeriOznakuNaStranici provjerava pravo na oznaku kvara za prikaz stranice:
+// grešku čitanja zapisuje u dnevnik programa i javlja korisniku, a stranica se
+// i dalje prikaže.
+func (h *ReadingsHandler) provjeriOznakuNaStranici(data *ReadingHistoryData, st *models.Station) bool {
+	smije, err := h.pravoNaOznaku(data.Permissions, st)
+	if err != nil {
+		log.Printf("oznake kvara letve %s: provjera prava: %v", st.Code, err)
+		data.ErrorMessage = cmp.Or(data.ErrorMessage,
+			"Prava za oznaku kvara na ovoj letvi trenutačno se ne daju provjeriti. Pokušaj ponovno.")
+		return false
+	}
+	return smije
 }
 
 // obrazacKvara je obrazac „Označi kvar uređaja”, a dok letva ima otvorenu
@@ -233,15 +245,19 @@ func satOznake(t time.Time) string {
 // kad letve nema, osoba nema pravo ili (oznaci: stavlja novu oznaku)
 // prognoza letvu ne čita, a odgovor je tada već poslan.
 func (h *ReadingsHandler) letvaOznake(w http.ResponseWriter, r *http.Request, oznaci bool) (*models.Station, string, bool) {
-	st, _ := h.gauge(r, r.PathValue("id"), "")
-	if st == nil {
-		http.NotFound(w, r)
+	st, ok := h.ucitajPostaju(w, r, r.PathValue("id"))
+	if !ok {
 		return nil, "", false
 	}
 	back := "/readings/station/" + st.ID.String()
 	_, perms := h.base(r)
+	smije, err := h.pravoNaOznaku(perms, st)
 	switch {
-	case !h.pravoNaOznaku(perms, st):
+	case err != nil:
+		log.Printf("oznake kvara letve %s: provjera prava: %v", st.Code, err)
+		redirectWith(w, r, back, "error", "Prava za letvu "+st.Name+" trenutačno se ne daju provjeriti. Pokušaj ponovno.")
+		return nil, "", false
+	case !smije:
 		redirectWith(w, r, back, "error", "Nemaš pravo označavati kvar mjernog uređaja na letvi "+st.Name+".")
 		return nil, "", false
 	case oznaci && !prognoza.LetvaUlaziUPrognozu(st.Code):
@@ -571,15 +587,25 @@ func prvaOtvorena(oznake []models.KvarUredjaja) *models.KvarUredjaja {
 	return prva
 }
 
+const porukaOznakaKvaraNeCita = "Oznaka kvara trenutačno se ne da pročitati. Pokušaj ponovno."
+
 // oznakaLetve provjerava da oznaka iz adrese postoji i pripada letvi iz
-// adrese, i vraća je; ok je false kad nije, a odgovor je tada već poslan.
+// adrese, i vraća je; ok je false kad nije ili kad se ne da pročitati, a
+// odgovor je tada već poslan.
 func (h *ReadingsHandler) oznakaLetve(w http.ResponseWriter, r *http.Request) (*models.Station, *models.KvarUredjaja, string, bool) {
 	st, back, ok := h.letvaOznake(w, r, false)
 	if !ok {
 		return nil, nil, "", false
 	}
 	k, err := h.repoOznaka().Kvar(r.Context(), r.PathValue("kvar"))
-	if err != nil || k == nil || k.Letva != st.Code {
+	if err != nil {
+		if !errors.Is(err, context.Canceled) {
+			log.Printf("čitanje oznake kvara (%s/%s): %v", st.Code, r.PathValue("kvar"), err)
+		}
+		redirectWith(w, r, back, "error", porukaOznakaKvaraNeCita)
+		return nil, nil, "", false
+	}
+	if k == nil || k.Letva != st.Code {
 		h.zaboraviStanje(st.Code) // okvir sa zastarjelom oznakom ne smije ostati
 		redirectWith(w, r, back, "error", "Oznaka kvara nije pronađena; možda ju je netko u međuvremenu obrisao.")
 		return nil, nil, "", false

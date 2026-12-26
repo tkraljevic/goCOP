@@ -13,6 +13,7 @@ import (
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
+	"log"
 	"slices"
 	"sort"
 	"strings"
@@ -48,15 +49,21 @@ type AktService struct {
 	// voda kako je upisana uz letvu
 	vode  *repository.WatercourseRepository
 	posta posta.Postavke // poslužitelj e-pošte za slanje akata
-	// aktivna vraća otvoren dnevnik COP-a sektora: bez njega je obrana
-	// preventivna i akti se ne sastavljaju ni ne ovjeravaju; objavi upisuje
-	// ovjeren akt u dnevnike. Bez oboje (u testu) pravilo ne vrijedi.
-	aktivna func(ctx context.Context, sektor string) *models.Journal
+	// kvar je provjera kvara mjernog uređaja (ProvjeraKvara): očitanja pod
+	// ručnom oznakom kvara akt ne nudi, a nepotvrđeno ne uzima sam; nil je
+	// kao prije
+	kvar *ProvjeraKvara
+	// aktivna vraća otvoren dnevnik COP-a sektora: bez njega (nil, nil) je
+	// obrana preventivna i akti se ne sastavljaju ni ne ovjeravaju; greška
+	// znači da se dnevnici nisu dali pročitati, pa se ne traži otvaranje
+	// novog dnevnika. objavi upisuje ovjeren akt u dnevnike. Bez oboje (u
+	// testu) pravilo ne vrijedi.
+	aktivna func(ctx context.Context, sektor string) (*models.Journal, error)
 	objavi  func(ctx context.Context, u *models.User, a *models.Akt, j *models.Journal) []string
 	// pocetak vraća najranije otvoren dnevnik COP-a sektora, čije je
 	// otvaranje donja granica „Vrijedi od”; bez njega granica je otvaranje
 	// dnevnika koji vraća aktivna
-	pocetak func(ctx context.Context, sektor string) *models.Journal
+	pocetak func(ctx context.Context, sektor string) (*models.Journal, error)
 	// povijest drži po jednu bravu po sektoru (sektor → *sync.Mutex):
 	// izvođenje povijesti obrane, od čitanja akata do upisa epizoda, jedan
 	// je kritični odsječak, pa se ovjera, storno i krug čvora ne preklapaju
@@ -76,40 +83,49 @@ func (s *AktService) bravaPovijesti(sektor string) *sync.Mutex {
 }
 
 // SetObrana daje servisu pravilo aktivne obrane i objavu akata u dnevnike
-func (s *AktService) SetObrana(aktivna func(ctx context.Context, sektor string) *models.Journal, objavi func(ctx context.Context, u *models.User, a *models.Akt, j *models.Journal) []string) {
+func (s *AktService) SetObrana(aktivna func(ctx context.Context, sektor string) (*models.Journal, error), objavi func(ctx context.Context, u *models.User, a *models.Akt, j *models.Journal) []string) {
 	s.aktivna, s.objavi = aktivna, objavi
 }
 
 // SetPocetakObrane daje servisu najranije otvoren dnevnik COP-a sektora:
 // „Vrijedi od” ne smije biti prije otvaranja aktivne obrane, ni kad je u
 // sektoru otvoren i noviji dnevnik (Odluke (8. 10. 2026.), pitanje 17)
-func (s *AktService) SetPocetakObrane(pocetak func(ctx context.Context, sektor string) *models.Journal) {
+func (s *AktService) SetPocetakObrane(pocetak func(ctx context.Context, sektor string) (*models.Journal, error)) {
 	s.pocetak = pocetak
 }
 
-// AktivnaObrana vraća otvoren dnevnik COP-a sektora, ili nil kad je obrana
-// preventivna; bez pravila (nil) vraća nil, a ErrPreventivna se ne diže
-func (s *AktService) AktivnaObrana(ctx context.Context, sektor string) *models.Journal {
+// AktivnaObrana vraća otvoren dnevnik COP-a sektora, (nil, nil) kad je obrana
+// preventivna, ili grešku kad se dnevnici nisu dali pročitati; bez pravila
+// (nil) vraća (nil, nil), a ErrPreventivna se ne diže
+func (s *AktService) AktivnaObrana(ctx context.Context, sektor string) (*models.Journal, error) {
 	if s == nil || s.aktivna == nil {
-		return nil
+		return nil, nil
 	}
 	return s.aktivna(ctx, sektor)
 }
 
 // UPreventivnoj javlja je li sektor u preventivnoj obrani: nema otvorenog
 // dnevnika COP-a, pa se akt ne sastavlja, nego se prvo otvara dnevnik (Odluke
-// (6. 11. 2026.)). Bez pravila aktivne obrane nije, kao u trebaAktivnu.
+// (6. 11. 2026.)). Bez pravila aktivne obrane i kad se dnevnici ne daju
+// pročitati nije, kao u trebaAktivnu.
 func (s *AktService) UPreventivnoj(ctx context.Context, sektor string) bool {
-	return s != nil && s.aktivna != nil && sektor != "" && s.aktivna(ctx, sektor) == nil
+	if s == nil || s.aktivna == nil || sektor == "" {
+		return false
+	}
+	return nemaOtvorenogDnevnika(s.aktivna(ctx, sektor))
 }
 
-// trebaAktivnu provjerava da je obrana u sektoru akta aktivna
+// nemaOtvorenogDnevnika javlja da su dnevnici uredno pročitani i otvorenog nema
+func nemaOtvorenogDnevnika(j *models.Journal, err error) bool { return err == nil && j == nil }
+
+// trebaAktivnu provjerava da je obrana u sektoru akta aktivna; kad se
+// dnevnici ne daju pročitati, ne brani ovjeru ni ne traži novi dnevnik
 func (s *AktService) trebaAktivnu(ctx context.Context, a *models.Akt) (*models.Journal, error) {
 	if s.aktivna == nil {
 		return nil, nil
 	}
-	j := s.aktivna(ctx, a.Sektor)
-	if j == nil {
+	j, err := s.aktivna(ctx, a.Sektor)
+	if nemaOtvorenogDnevnika(j, err) {
 		return nil, ErrPreventivnaObrana{Sektor: a.Sektor}
 	}
 	return j, nil
@@ -120,6 +136,9 @@ func (s *AktService) SetKljuc(k ed25519.PrivateKey) { s.kljuc = k }
 
 // SetVode daje servisu registar voda, iz kojeg akt piše vodu letve
 func (s *AktService) SetVode(v *repository.WatercourseRepository) { s.vode = v }
+
+// SetProvjeraKvara daje aktu provjeru kvara mjernog uređaja.
+func (s *AktService) SetProvjeraKvara(p *ProvjeraKvara) { s.kvar = p }
 
 // Stanja elektroničkog potpisa akta
 const (
@@ -169,10 +188,16 @@ type ZahtjevAkta struct {
 	// Podrucje je branjeno područje akta; 0 = jedino područje dionica.
 	// Akt se nikad ne izdaje za više područja (Odluke (9. 11. 2026.)).
 	Podrucje int
-	// OcitanjeID je očitanje na koje se akt poziva; prazno = zadnje.
-	// Tendencija prazno = izračunata prema očitanju prije odabranoga.
+	// OcitanjeID je očitanje na koje se akt poziva; prazno = zadnje, osim
+	// kad zadnje nije potvrđeno (mjerni uređaj u kvaru): tada je bez
+	// očitanja. Tendencija prazno = izračunata prema očitanju prije
+	// odabranoga.
 	OcitanjeID string
 	Tendencija string
+	// BezOcitanja: uz prazan OcitanjeID akt se ne poziva ni na jedno
+	// očitanje, i kad je zadnje u međuvremenu postalo potvrđeno (obrazac je
+	// otvoren dok je uređaj bio u kvaru)
+	BezOcitanja bool
 	// RucniCm i RucnoKad su vodostaj i vrijeme upisani rukom, kad automatika
 	// u to vrijeme ne pokazuje dobro; imaju prednost pred OcitanjeID
 	RucniCm  *int
@@ -251,38 +276,243 @@ func (s *AktService) Pripremi(ctx context.Context, perms *models.UserPermissions
 	a.Potpisnik = s.potpisnik(a)
 	a.Potvrde = potvrdeVrijedi(a, u, z.PotvrdaVrijedi, time.Now())
 	a.Primatelji, a.UpozorenjaPrimatelja = s.sloziPrimatelje(ctx, a)
-	sp, _ := s.repo.GetSpranca(ctx, a.Sektor)
+	return s.upisiTekstIzSprance(ctx, a)
+}
+
+// upisiTekstIzSprance čita tekst akata sektora i upisuje ga u nacrt; kad se
+// spremljeni tekst sektora ne da pročitati, nacrt se ne slaže.
+func (s *AktService) upisiTekstIzSprance(ctx context.Context, a *models.Akt) (*models.Akt, error) {
+	sp, err := s.repo.GetSpranca(ctx, a.Sektor)
+	if err != nil {
+		log.Printf("akt, špranča sektora %s: %v", a.Sektor, err)
+		return nil, fmt.Errorf("tekst akata sektora %s trenutačno se ne da pročitati; pokušaj ponovno malo kasnije", a.Sektor)
+	}
 	a.Uvod, a.Zavrsno, a.Poveznice = sp.Uvod(*a), sp.ZavrsnoZa(*a), strings.TrimSpace(sp.Poveznice)
 	return a, nil
 }
 
 // vodostajAkta upisuje u akt vodostaj na koji se poziva: rukom upisan
-// (rucniVodostaj) ili odabrano očitanje, bez izbora zadnje. Tendencija je
-// prema očitanju letve prije njega.
+// (rucniVodostaj) ili odabrano očitanje. Bez izbora uzima zadano
+// (IzborAkta.Zadano). Tendencija je prema očitanju letve prije njega. Rukom
+// upisan broj ne treba popis očitanja: kad se popis ne da pročitati, akt
+// nastaje bez tendencije.
 func (s *AktService) vodostajAkta(ctx context.Context, a *models.Akt, st *models.Station, z ZahtjevAkta) error {
-	izbor, err := s.OcitanjaZaAkt(ctx, st.ID.String(), 0)
+	izbor, err := s.IzborOcitanja(ctx, st, 0)
+	if z.RucniCm != nil {
+		if err != nil {
+			log.Printf("akt: očitanja letve %s se ne daju pročitati, tendencija se ne računa: %v", st.Name, err)
+		}
+		return rucniVodostaj(a, *z.RucniCm, z.RucnoKad, samaOcitanja(izbor.Ocitanja), time.Now())
+	}
 	if err != nil {
 		return err
 	}
-	if z.RucniCm != nil {
-		return rucniVodostaj(a, *z.RucniCm, z.RucnoKad, izbor, time.Now())
+	i, err := izbor.odabrano(z, st.Name)
+	if err != nil || i < 0 {
+		return err
 	}
-	i := slices.IndexFunc(izbor, func(o models.Reading) bool { return z.OcitanjeID == "" || o.ID.String() == z.OcitanjeID })
+	o := izbor.Ocitanja[i]
+	v := *o.LevelCm
+	a.VodostajCm, a.VodostajKad = &v, o.MeasuredAt
+	a.Tendencija = tendencijaPrema(v, samaOcitanja(izbor.Ocitanja[i+1:]))
+	a.VodostajNapomena = napomenaVodostajaAkta(o.Stanje)
+	return nil
+}
+
+// OcitanjeZaAkt je očitanje za izbor u obrascu akta, sa stanjem kvara
+// mjernog uređaja.
+type OcitanjeZaAkt struct {
+	models.Reading
+	Stanje StanjeOcitanja
+}
+
+// IzborAkta su očitanja letve za izbor u obrascu akta i ono koje akt uzima
+// bez izbora.
+type IzborAkta struct {
+	// Ocitanja su očitanja za izbor, od najnovijeg (OcitanjaZaAkt), bez
+	// vrijednosti uređaja pod ručnom oznakom kvara, svako sa stanjem kvara.
+	Ocitanja []OcitanjeZaAkt
+	// Zadano je redni broj očitanja koje akt uzima bez izbora; -1 kad ga
+	// nema.
+	Zadano int
+	// BezZadanog je kvar mjernog uređaja zbog kojeg zadanog nema: obrazac
+	// tada nudi prazan izbor i kaže zašto. Bez kvara je prazan.
+	BezZadanog StanjeOcitanja
+	// podOznakom su ID-ovi očitanja izostavljenih jer su pod ručnom
+	// oznakom kvara.
+	podOznakom map[string]bool
+	// zadnjePodOznakom javlja da je pod oznakom i najnovije očitanje letve.
+	zadnjePodOznakom bool
+}
+
+// odabrano je redni broj očitanja koje akt uzima prema zahtjevu z: ono koje
+// je korisnik odabrao, a bez izbora zadano; -1 kad akt ide bez očitanja.
+// Letva je ime letve, za poruku kad odabranog više nema na popisu.
+func (izbor *IzborAkta) odabrano(z ZahtjevAkta, letva string) (int, error) {
+	if z.OcitanjeID == "" {
+		if z.BezOcitanja {
+			return -1, nil
+		}
+		return izbor.Zadano, nil
+	}
+	i := slices.IndexFunc(izbor.Ocitanja, func(o OcitanjeZaAkt) bool { return o.ID.String() == z.OcitanjeID })
 	switch {
 	case i >= 0:
-		v := *izbor[i].LevelCm
-		a.VodostajCm, a.VodostajKad = &v, izbor[i].MeasuredAt
-		a.Tendencija = tendencijaPrema(v, izbor[i+1:])
-	case z.OcitanjeID != "":
-		return fmt.Errorf("odabrano očitanje nije među očitanjima vodomjera %s", st.Name)
+		return i, nil
+	case izbor.podOznakom[z.OcitanjeID]:
+		return -1, fmt.Errorf("odabrano očitanje letve %s više se ne nudi: mjerni uređaj je u međuvremenu označen kao pokvaren. Odaberi drugo očitanje ili upiši vodostaj", letva)
+	}
+	return -1, fmt.Errorf("odabrano očitanje nije među očitanjima vodomjera %s", letva)
+}
+
+// dodaj stavlja u izbor očitanja sva, od najnovijeg, sa stanjem kvara k,
+// najviše do limit; ona pod ručnom oznakom kvara izostavi i zapamti.
+func (izbor *IzborAkta) dodaj(sva []models.Reading, k KvarLetve, limit int) {
+	for _, o := range sva {
+		stanje := k.Za(o)
+		switch {
+		case stanje.Slucaj == KvarOznacen:
+			izbor.podOznakom[o.ID.String()] = true
+			izbor.zadnjePodOznakom = izbor.zadnjePodOznakom || len(izbor.Ocitanja) == 0
+		case len(izbor.Ocitanja) < limit:
+			izbor.Ocitanja = append(izbor.Ocitanja, OcitanjeZaAkt{Reading: o, Stanje: stanje})
+		}
+	}
+}
+
+// IzborOcitanja su očitanja letve za izbor u obrascu akta (IzborAkta);
+// limit 0 znači zadanih 200. Očitanja pod ručnom oznakom kvara izostave se
+// prije granice, pa ih na popisu ima do limit i kad je oznaka duga.
+func (s *AktService) IzborOcitanja(ctx context.Context, st *models.Station, limit int) (IzborAkta, error) {
+	if limit <= 0 {
+		limit = 200
+	}
+	izbor := IzborAkta{Zadano: -1, podOznakom: map[string]bool{}}
+	sva, err := s.OcitanjaZaAkt(ctx, st.ID.String(), limit)
+	if err != nil {
+		return izbor, err
+	}
+	sada := s.kvar.Sada()
+	od := sada
+	if len(sva) > 0 {
+		od = sva[len(sva)-1].MeasuredAt
+	}
+	k := s.kvar.Letve(ctx, st, od, sada)
+	izbor.dodaj(sva, k, limit)
+	if err := s.dopuniIzbor(ctx, st, &izbor, sva, k, limit); err != nil {
+		return izbor, err
+	}
+	izbor.Zadano, izbor.BezZadanog = zadanoOcitanje(izbor.Ocitanja, izbor.zadnjePodOznakom, k.UTrenutku(sada), sada)
+	return izbor, nil
+}
+
+// najviseStranicaIzbora: iza duge oznake kvara izbor traži dobra očitanja
+// najviše toliko puta po limit očitanja unatrag.
+const najviseStranicaIzbora = 10
+
+// dopuniIzbor dodaje u izbor očitanja starija od sva dok ih nije limit, kad
+// su neka izostavljena jer su pod ručnom oznakom kvara; k je stanje kvara u
+// razdoblju očitanja sva.
+func (s *AktService) dopuniIzbor(ctx context.Context, st *models.Station, izbor *IzborAkta, sva []models.Reading, k KvarLetve, limit int) error {
+	for stranica := 0; stranica < najviseStranicaIzbora && len(izbor.podOznakom) > 0 && len(izbor.Ocitanja) < limit && len(sva) > 0; stranica++ {
+		var err error
+		if sva, err = s.ocitanjaPrije(ctx, st.ID.String(), sva[len(sva)-1].MeasuredAt, limit); err != nil {
+			return err
+		}
+		izbor.dodaj(sva, s.kvarStarijih(ctx, st, sva, k), limit)
 	}
 	return nil
 }
 
+// kvarStarijih je stanje kvara letve za starija očitanja sva, od najnovijeg.
+// Stanje k pročitano je za novija i ne zna kvarove koje je program prepoznao
+// prije njih, pa se čita ponovno. Ne čita se dok su sva pod ručnom oznakom
+// kvara: nju k zna u cijelosti.
+func (s *AktService) kvarStarijih(ctx context.Context, st *models.Station, sva []models.Reading, k KvarLetve) KvarLetve {
+	if !slices.ContainsFunc(sva, func(o models.Reading) bool { return !k.PodOznakom(o) }) {
+		return k
+	}
+	return s.kvar.Letve(ctx, st, sva[len(sva)-1].MeasuredAt, sva[0].MeasuredAt)
+}
+
+// ocitanjaPrije su očitanja letve za akt (kao OcitanjaZaAkt) starija od
+// prije, najviše limit.
+func (s *AktService) ocitanjaPrije(ctx context.Context, stationID string, prije time.Time, limit int) ([]models.Reading, error) {
+	sva, err := s.readings.List(ctx, repository.ReadingFilter{StationID: stationID, To: prije.Add(-time.Nanosecond), Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(sva, func(o models.Reading) bool { return !o.VodostajZaStadij() }), nil
+}
+
+// zadanoOcitanje je redni broj očitanja koje akt uzima bez izbora: zadnje,
+// osim kad nije potvrđeno ili kad vrijednosti uređaja sad čekaju ručno
+// očitanje (B), a zadnje nije ručno: ručni upis operatera uvijek vrijedi.
+// Kad je uređaj pod ručnom oznakom kvara (A), zadnje dobro očitanje zadano
+// je samo ako je od dana akta (Odluke (23. 12. 2026.)).
+// Bez zadanog vraća -1 i kvar zbog kojeg ga nema; letva bez očitanja i bez
+// kvara daje -1 i prazan slučaj.
+func zadanoOcitanje(izbor []OcitanjeZaAkt, ispodOznake bool, trenutak StanjeOcitanja, sada time.Time) (int, StanjeOcitanja) {
+	kvar := kvarZadanog(izbor, ispodOznake || trenutak.Slucaj == KvarOznacen, trenutak, sada)
+	if len(izbor) == 0 || kvar.Slucaj != BezKvara {
+		return -1, kvar
+	}
+	return 0, StanjeOcitanja{}
+}
+
+// kvarZadanog je kvar zbog kojeg akt zadnje očitanje izbora ne uzima sam
+// (zadanoOcitanje); prazan kad ga smije uzeti ili kad očitanja uopće nema.
+func kvarZadanog(izbor []OcitanjeZaAkt, ispodOznake bool, trenutak StanjeOcitanja, sada time.Time) StanjeOcitanja {
+	switch {
+	case len(izbor) > 0 && izbor[0].Stanje.Slucaj == KvarNepotvrden:
+		return izbor[0].Stanje
+	case trenutak.Slucaj == KvarNepotvrden && !zadnjeRucno(izbor):
+		return trenutak
+	case ispodOznake && !zadnjeDanas(izbor, sada):
+		return StanjeOcitanja{Slucaj: KvarOznacen, Razlog: RazlogKvaraOperatera}
+	}
+	return StanjeOcitanja{}
+}
+
+// zadnjeDanas kaže je li zadnje očitanje izbora od istog dana kao sada.
+func zadnjeDanas(izbor []OcitanjeZaAkt, sada time.Time) bool {
+	return len(izbor) > 0 && istiDan(izbor[0].MeasuredAt, sada)
+}
+
+// zadnjeRucno kaže je li zadnje očitanje izbora ručni upis operatera.
+func zadnjeRucno(izbor []OcitanjeZaAkt) bool {
+	return len(izbor) > 0 && izbor[0].Source == models.ReadingSourceManual
+}
+
+// samaOcitanja su očitanja izbora bez stanja, za tendenciju: bez
+// vrijednosti uređaja u kvaru koji nije potvrđen (B), pa broj iz kvara ne
+// određuje tendenciju.
+func samaOcitanja(izbor []OcitanjeZaAkt) []models.Reading {
+	out := make([]models.Reading, 0, len(izbor))
+	for _, o := range izbor {
+		if o.Stanje.Slucaj != KvarNepotvrden {
+			out = append(out, o.Reading)
+		}
+	}
+	return out
+}
+
+// napomenaVodostajaAkta je napomena nacrta uz vodostaj iz očitanja: u B da
+// vodostaj nije potvrđen, u C da kvar nije provjeren; prazno inače.
+func napomenaVodostajaAkta(s StanjeOcitanja) string {
+	switch s.Slucaj {
+	case KvarNepotvrden:
+		return "Vodostaj u aktu nije potvrđen: " + s.Razlog + "."
+	case KvarNeprovjeren:
+		return "Kvar mjernog uređaja nije provjeren."
+	}
+	return ""
+}
+
 // rucniVodostaj upisuje u akt vodostaj i vrijeme upisane rukom (Odluke
-// (24. 11. 2026.)): kad automatika u to vrijeme ne pokazuje dobro. Vrijeme
-// je obavezno i ne smije biti u budućnosti; tendencija je prema zadnjem
-// očitanju letve prije tog vremena.
+// (24. 11. 2026.)): dojavljen vodostaj, uvijek, i kad mjerni uređaj u to
+// vrijeme ne pokazuje dobro. Vrijeme je obavezno i ne smije biti u
+// budućnosti; tendencija je prema zadnjem očitanju letve prije tog vremena.
 func rucniVodostaj(a *models.Akt, cm int, kad time.Time, izbor []models.Reading, sad time.Time) error {
 	switch {
 	case kad.IsZero():
@@ -299,10 +529,11 @@ func rucniVodostaj(a *models.Akt, cm int, kad time.Time, izbor []models.Reading,
 }
 
 // tendencijaPrema je porast, opadanje ili stagnacija prema prvom (najnovijem)
-// očitanju iz prije; bez njega stagnacija
+// očitanju iz prije; bez njega prazno, pa tendenciju bira onaj tko piše akt
+// (stagnacija se ne upisuje sama samo zato što podataka nema)
 func tendencijaPrema(cm int, prije []models.Reading) string {
 	if len(prije) == 0 {
-		return models.TendencijaStagnacija
+		return ""
 	}
 	switch d := cm - *prije[0].LevelCm; {
 	case d > 0:
@@ -895,7 +1126,8 @@ func smijeSpremiti(perms *models.UserPermissions, a, postojeci *models.Akt) bool
 // je odluka donesena, a stanje se može ispraviti na dionici. Popis
 // primatelja slaže se pri ovjeri ponovno; dok stoji upozorenje o popisu,
 // ovjera traži potvrdu (Odluke (8. 10. 2026.), pitanje 19), kao i „Vrijedi
-// od” izvan uobičajenog raspona koji nacrt nije potvrdio (pitanje 17).
+// od” izvan uobičajenog raspona koji nacrt nije potvrdio (pitanje 17) i
+// vodostaj uređaja koji je označen kao pokvaren (PitanjeKvaraZaOvjeru).
 // Tuđim očima se akt ne ovjerava (ErrTudjimOcima): izvornik bi nosio pravi
 // sken potpisa osobe koja ga nije ovjerila.
 func (s *AktService) Ovjeri(ctx context.Context, perms *models.UserPermissions, u *models.User, id string, p PotvrdaOvjere) (*models.Akt, []string, error) {
@@ -918,7 +1150,7 @@ func (s *AktService) Ovjeri(ctx context.Context, perms *models.UserPermissions, 
 	if err := s.provjeriPrijeOvjere(ctx, a); err != nil {
 		return nil, nil, err
 	}
-	if err := potvrdeOvjere(u, a, p, s.PregledPrimatelja(ctx, a), time.Now()); err != nil {
+	if err := potvrdeOvjere(u, a, p, s.PitanjeKvaraZaOvjeru(ctx, a), s.PregledPrimatelja(ctx, a), time.Now()); err != nil {
 		return nil, nil, err
 	}
 	return s.zakljuciOvjeru(ctx, perms, u, a, time.Now())
@@ -1220,14 +1452,33 @@ func (s *AktService) zakljuciOvjeruSaSkenom(ctx context.Context, potpisnikPerms 
 // objaviUDnevnike upisuje ovjeren ili poništen akt u dnevnike: COP-a,
 // vodočuvara i održavanja; što ne uspije vraća kao upozorenja
 func (s *AktService) objaviUDnevnike(ctx context.Context, u *models.User, a *models.Akt) []string {
+	j, err := s.AktivnaObrana(ctx, a.Sektor)
+	var upozorenja []string
+	if err != nil {
+		upozorenja = append(upozorenja, upozorenjeDnevnikaCOPa(err))
+	}
 	if s.objavi == nil {
-		return nil
+		return upozorenja
 	}
-	var j *models.Journal
-	if s.aktivna != nil {
-		j = s.aktivna(ctx, a.Sektor)
+	return dodajUpozorenjaObjave(upozorenja, s.objavi(ctx, u, a, j), err != nil)
+}
+
+// upozorenjeDnevnikaCOPa kaže da akt nije upisan u dnevnik COP-a i da
+// prije otvaranja novog treba provjeriti postoji li već jedan
+func upozorenjeDnevnikaCOPa(err error) string {
+	return "dnevnik COP-a: akt u njega nije upisan, jer se dnevnici nisu dali pročitati (" + err.Error() + "); upiši ga rukom, a prije otvaranja novog dnevnika provjeri postoji li već jedan"
+}
+
+// dodajUpozorenjaObjave dodaje upozorenja objave uz već složena; kad se
+// dnevnici COP-a nisu dali pročitati, preskače poruku da otvorenog dnevnika nema
+func dodajUpozorenjaObjave(out, nova []string, greskaCOP bool) []string {
+	for _, u := range nova {
+		if greskaCOP && strings.HasPrefix(u, "dnevnik COP-a: ") {
+			continue
+		}
+		out = append(out, u)
 	}
-	return s.objavi(ctx, u, a, j)
+	return out
 }
 
 // odrediPotpisnika upisuje potpisnika i "u.z.": izvanredno stanje u hitnom
@@ -1326,7 +1577,8 @@ func (s *AktService) MoguPotpisati(a *models.Akt) []models.User {
 // sam smije ovjeriti (Odluke (11. 10. 2026.)). Sken postaje izvornik. Sken nosi
 // popis primatelja s ispisa nacrta; dok stoji upozorenje o tom popisu ili
 // bi popis složen sada bio drukčiji, ovjera traži potvrdu (Odluke
-// (8. 10. 2026.), pitanje 19). Tuđim očima se sken ne učitava.
+// (8. 10. 2026.), pitanje 19), kao i vodostaj uređaja koji je označen kao
+// pokvaren. Tuđim očima se sken ne učitava.
 func (s *AktService) UcitajSkenirani(ctx context.Context, perms *models.UserPermissions, u *models.User, id string, datoteka []byte, potpisnikID string, p PotvrdaOvjere) (*models.Akt, []string, error) {
 	a, err := s.repo.GetAkt(ctx, id)
 	if err != nil {
@@ -1357,7 +1609,7 @@ func (s *AktService) UcitajSkenirani(ctx context.Context, perms *models.UserPerm
 	if !s.SmijeOvjeriti(potpisnikPerms, a) {
 		return nil, nil, fmt.Errorf("%s po zaduženjima ne smije ovjeriti %s", potpisnik.FullName, strings.ToLower(a.Naslov()))
 	}
-	if err := potvrdeSkena(u, a, p, s.PregledPrimatelja(ctx, a), time.Now()); err != nil {
+	if err := potvrdeSkena(u, a, p, s.PitanjeKvaraZaOvjeru(ctx, a), s.PregledPrimatelja(ctx, a), time.Now()); err != nil {
 		return nil, nil, err
 	}
 	h := sha256.Sum256(pdf)
@@ -1840,31 +2092,47 @@ func (s *AktService) SpremiOpcije(ctx context.Context, perms *models.UserPermiss
 	return s.repo.SavePostavka(ctx, repository.PostavkaOpcije, string(b))
 }
 
+// ErrOpcijeNeprocitane javlja se kad se zapis općih postavki u bazi ne da
+// pročitati, pa izmjena ne smije pregaziti ostala polja zadanima.
+var ErrOpcijeNeprocitane = errors.New("opće postavke se ne daju pročitati")
+
 // IzmijeniOpcije mijenja samo ona polja koja izmjena dira, a ostala ostavlja
-// kakva su spremljena. Opcije su jedan zapis, a uređuju ih dvije stranice
-// (Administracija › Opcije i Postavke prognoze), pa svaka mijenja samo svoje.
-// Kad se zapis ne da pročitati, ništa se ne sprema, da se tuđa polja ne
-// vrate na zadano.
+// kakva su spremljena. Opcije su jedan zapis, a uređuju ih tri stranice
+// (Administracija › Opcije, Održavanje baze › Pohrana i Postavke prognoze),
+// pa svaka mijenja samo svoje. Kad se zapis ne da pročitati (ni zbog baze
+// ni zbog oštećenog JSON-a), ništa se ne sprema, da se tuđa polja ne vrate
+// na zadano.
 func (s *AktService) IzmijeniOpcije(ctx context.Context, perms *models.UserPermissions, izmjena func(*models.Opcije)) error {
 	if perms == nil || !perms.IsGlobalAdmin {
 		return ErrUnauthorized
 	}
-	v, err := s.repo.GetPostavka(ctx, repository.PostavkaOpcije)
+	o, err := s.ProcitajOpcije(ctx)
 	if err != nil {
-		return err
-	}
-	var o models.Opcije
-	if v != "" {
-		_ = json.Unmarshal([]byte(v), &o) // neispravan zapis čita se kao sve isključeno, kao u Opcije
+		log.Printf("opće postavke se ne daju pročitati pri izmjeni: %v", err)
+		return ErrOpcijeNeprocitane
 	}
 	izmjena(&o)
 	return s.SpremiOpcije(ctx, perms, o)
 }
 
-// Tema vraća boje programa iz Administracije › Tema
+// Tema vraća boje programa iz Administracije › Tema; pri grešci čitanja
+// vrijede zadane boje da stranice i dalje rade.
 func (s *AktService) Tema(ctx context.Context) models.Tema {
-	v, _ := s.repo.GetPostavka(ctx, repository.PostavkaTema)
-	return models.CitajTemu(v)
+	t, err := s.ProcitajTemu(ctx)
+	if err != nil {
+		return models.Tema{}
+	}
+	return t
+}
+
+// ProcitajTemu je Tema koja javlja i grešku čitanja. Kad tema još nikad
+// nije spremljena, greške nema i vrijede zadane boje.
+func (s *AktService) ProcitajTemu(ctx context.Context) (models.Tema, error) {
+	v, err := s.procitajJSONPostavku(ctx, repository.PostavkaTema)
+	if err != nil {
+		return models.Tema{}, err
+	}
+	return models.CitajTemu(v), nil
 }
 
 // SpremiTemu sprema boje programa; smije samo uprava organizacije. Boja s
@@ -1892,10 +2160,35 @@ func (s *AktService) SpremiTemu(ctx context.Context, perms *models.UserPermissio
 	return nil
 }
 
-// PostavkeKarte vraća izgled objekata i podloge iz Administracije › Karte
+// PostavkeKarte vraća izgled objekata i podloge iz Administracije › Karte;
+// pri grešci čitanja vrijede zadane postavke da karta i dalje radi.
 func (s *AktService) PostavkeKarte(ctx context.Context) models.PostavkeKarte {
-	v, _ := s.repo.GetPostavka(ctx, repository.PostavkaKarta) // bez zapisa ili baze vrijede zadane postavke
-	return models.CitajPostavkeKarte(v)
+	p, err := s.ProcitajPostavkeKarte(ctx)
+	if err != nil {
+		return models.ZadanePostavkeKarte()
+	}
+	return p
+}
+
+// ProcitajPostavkeKarte je PostavkeKarte koja javlja i grešku čitanja. Kad
+// postavke još nikad nisu spremljene, greške nema i vrijede zadane.
+func (s *AktService) ProcitajPostavkeKarte(ctx context.Context) (models.PostavkeKarte, error) {
+	v, err := s.procitajJSONPostavku(ctx, repository.PostavkaKarta)
+	if err != nil {
+		return models.ZadanePostavkeKarte(), err
+	}
+	return models.CitajPostavkeKarte(v), nil
+}
+
+func (s *AktService) procitajJSONPostavku(ctx context.Context, kljuc string) (string, error) {
+	v, err := s.repo.GetPostavka(ctx, kljuc)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(v) != "" && !json.Valid([]byte(v)) {
+		return "", errors.New("zapis postavke nije čitljiv")
+	}
+	return v, nil
 }
 
 // SpremiPostavkeKarte sprema izgled objekata i podloge; smije samo uprava
@@ -1921,10 +2214,14 @@ func (s *AktService) SpremiPostavkeKarte(ctx context.Context, perms *models.User
 	return nil
 }
 
-// KartaBezInterneta vraća opis zadane karte bez interneta, nil kad je nema
-func (s *AktService) KartaBezInterneta(ctx context.Context) *models.VektorskaKarta {
-	v, _ := s.repo.GetPostavka(ctx, repository.PostavkaKartaBezInterneta) // bez zapisa ili baze karte nema
-	return models.CitajVektorskuKartu(v)
+// KartaBezInterneta vraća opis zadane karte bez interneta, nil kad je nema,
+// ili grešku kad se postavka ne da pročitati iz baze.
+func (s *AktService) KartaBezInterneta(ctx context.Context) (*models.VektorskaKarta, error) {
+	v, err := s.repo.GetPostavka(ctx, repository.PostavkaKartaBezInterneta)
+	if err != nil {
+		return nil, err
+	}
+	return models.CitajVektorskuKartu(v), nil
 }
 
 // SpremiKartuBezInterneta sprema opis zadane karte bez interneta; smije samo

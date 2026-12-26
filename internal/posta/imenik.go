@@ -203,7 +203,8 @@ func (p Postavke) zaboraviEWSKlijent(r Racun, c *http.Client) {
 func (p Postavke) noviEWSKlijent() *http.Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	if p.TLS != nil {
-		tr.TLSClientConfig = p.TLS
+		// kopija: svaki klijent pri prvom zahtjevu dopuni svoje postavke
+		tr.TLSClientConfig = p.TLS.Clone()
 	}
 	// jedna veza po korisniku: NTLM prijava vrijedi po vezi, pa se koraci
 	// razgovora i svi kasniji zahtjevi nižu istom, već prijavljenom vezom

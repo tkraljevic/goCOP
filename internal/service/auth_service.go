@@ -153,7 +153,7 @@ func (s *AuthService) SetZakljucanaLozinka(zakljucana func(sazetak string) bool)
 func (s *AuthService) ProvjeriPrijavu(username, password string) (*models.User, error) {
 	u, err := s.userRepo.GetUserByUsername(username)
 	if err != nil {
-		return nil, err
+		return nil, greskaAuthBaze("provjera prijave", "prijava se trenutačno ne može provjeriti; pokušaj ponovno", err)
 	}
 	if u == nil {
 		sazetakOdgovara(lazniSazetak(), password)
@@ -186,7 +186,7 @@ func (s *AuthService) OtvoriSesiju(u *models.User, ip, userAgent string) (*model
 	}
 
 	if err := s.sessionRepo.CreateSession(session); err != nil {
-		return nil, err
+		return nil, greskaAuthBaze("otvaranje sesije računa "+u.ID.String(), "prijava nije spremljena; pokušaj ponovno", err)
 	}
 
 	// Trag prijave ne smije srušiti samu prijavu: račun je ispravan i sesija
@@ -215,14 +215,14 @@ func (s *AuthService) Login(username, password, ip, userAgent string) (*models.S
 
 // Logout uklanja sesiju
 func (s *AuthService) Logout(sessionID uuid.UUID) error {
-	return s.sessionRepo.DeleteSession(sessionID)
+	return greskaAuthIliNil("odjava", "odjava nije spremljena; pokušaj ponovno", s.sessionRepo.DeleteSession(sessionID))
 }
 
 // AuthenticateSession provjerava sesiju i vraća korisnika i njegove efektivne ovlasti
 func (s *AuthService) AuthenticateSession(sessionID uuid.UUID) (*models.User, *models.UserPermissions, error) {
 	session, err := s.sessionRepo.GetSession(sessionID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, greskaAuthBaze("provjera sesije", "prijava se trenutačno ne može provjeriti; pokušaj ponovno", err)
 	}
 	if session == nil {
 		return nil, nil, ErrSessionExpired
@@ -230,7 +230,7 @@ func (s *AuthService) AuthenticateSession(sessionID uuid.UUID) (*models.User, *m
 
 	permissions, err := s.userRepo.GetUserPermissions(session.UserID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, greskaAuthBaze("provjera sesije", "prijava se trenutačno ne može provjeriti; pokušaj ponovno", err)
 	}
 	if err := s.provjeriSesiju(session, &permissions.User); err != nil {
 		return nil, nil, err
@@ -301,7 +301,7 @@ func (v *SessionView) RacunIskljucen() bool {
 func (s *AuthService) AuthenticateSessionView(sessionID uuid.UUID) (*SessionView, error) {
 	session, err := s.sessionRepo.GetSession(sessionID)
 	if err != nil {
-		return nil, err
+		return nil, greskaAuthBaze("provjera sesije", "prijava se trenutačno ne može provjeriti; pokušaj ponovno", err)
 	}
 	if session == nil {
 		return nil, ErrSessionExpired
@@ -309,7 +309,7 @@ func (s *AuthService) AuthenticateSessionView(sessionID uuid.UUID) (*SessionView
 
 	perms, err := s.userRepo.GetUserPermissions(session.UserID)
 	if err != nil {
-		return nil, err
+		return nil, greskaAuthBaze("provjera sesije", "prijava se trenutačno ne može provjeriti; pokušaj ponovno", err)
 	}
 	if err := s.provjeriSesiju(session, &perms.User); err != nil {
 		return nil, err
@@ -344,30 +344,32 @@ func (s *AuthService) StartViewingAs(sessionID uuid.UUID, admin *models.UserPerm
 	}
 	target, err := s.userRepo.GetUserByID(targetID)
 	if err != nil {
-		return err
+		return greskaAuthBaze("pregled tuđim očima", "pregled tuđim očima nije spremljen; pokušaj ponovno", err)
 	}
 	if target == nil {
 		return errors.New("djelatnik nije pronađen")
 	}
-	if target.ID == admin.User.ID {
-		return s.sessionRepo.SetViewingAs(sessionID, nil)
+	var cilj *uuid.UUID
+	if target.ID != admin.User.ID {
+		cilj = &targetID
 	}
-	return s.sessionRepo.SetViewingAs(sessionID, &targetID)
+	return greskaAuthIliNil("pregled tuđim očima", "pregled tuđim očima nije spremljen; pokušaj ponovno", s.sessionRepo.SetViewingAs(sessionID, cilj))
 }
 
 // PermissionsFor vraća ovlasti djelatnika — za provjere izvan tekućeg pogleda
 func (s *AuthService) PermissionsFor(userID uuid.UUID) (*models.UserPermissions, error) {
-	return s.userRepo.GetUserPermissions(userID)
+	perms, err := s.userRepo.GetUserPermissions(userID)
+	return perms, greskaAuthIliNil("ovlasti računa "+userID.String(), "ovlasti se trenutačno ne daju pročitati; pokušaj ponovno", err)
 }
 
 // StopViewingAs vraća administratora njegovim vlastitim očima
 func (s *AuthService) StopViewingAs(sessionID uuid.UUID) error {
-	return s.sessionRepo.SetViewingAs(sessionID, nil)
+	return greskaAuthIliNil("povratak iz pregleda tuđim očima", "povratak iz pregleda tuđim očima nije spremljen; pokušaj ponovno", s.sessionRepo.SetViewingAs(sessionID, nil))
 }
 
 // EndAllSessions gasi sve otvorene sesije jedne osobe
 func (s *AuthService) EndAllSessions(userID uuid.UUID) error {
-	return s.sessionRepo.DeleteSessionsForUser(userID)
+	return greskaAuthIliNil("gašenje prijava računa "+userID.String(), "prijave nisu odjavljene; pokušaj ponovno", s.sessionRepo.DeleteSessionsForUser(userID))
 }
 
 // ProvjeriLozinku provjerava trenutnu lozinku osobe; kriva lozinka je
@@ -375,7 +377,7 @@ func (s *AuthService) EndAllSessions(userID uuid.UUID) error {
 func (s *AuthService) ProvjeriLozinku(userID uuid.UUID, lozinka string) error {
 	u, err := s.userRepo.GetUserByID(userID)
 	if err != nil {
-		return err
+		return greskaAuthBaze("provjera lozinke računa "+userID.String(), "lozinka se trenutačno ne može provjeriti; pokušaj ponovno", err)
 	}
 	if u == nil {
 		return errors.New("korisnik nije pronađen")
@@ -439,9 +441,32 @@ func (s *AuthService) ChangePassword(userID uuid.UUID, currentPassword, newPassw
 	}
 
 	if err := s.userRepo.ChangePassword(userID, newHash); err != nil {
-		return err
+		return greskaUpisaLozinke(userID, err)
 	}
 	return s.nakonNoveLozinke(userID, zadrzi, newHash)
+}
+
+// greskaAuthBaze zapisuje tehničku grešku baze u dnevnik programa (bez
+// lozinki i ključeva) i vraća hrvatsku poruku korisniku.
+func greskaAuthBaze(radnja, poruka string, err error) error {
+	log.Printf("%s: %v", radnja, err)
+	return errors.New(poruka)
+}
+
+func greskaAuthIliNil(radnja, poruka string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return greskaAuthBaze(radnja, poruka, err)
+}
+
+// greskaUpisaLozinke propušta našu grešku računa koji čeka potvrdu prava, a
+// tehničku grešku baze zapisuje u dnevnik programa.
+func greskaUpisaLozinke(userID uuid.UUID, err error) error {
+	if errors.Is(err, repository.ErrRacunCekaPotvrdu) {
+		return err
+	}
+	return greskaAuthBaze("promjena lozinke računa "+userID.String(), "lozinka nije spremljena; pokušaj ponovno", err)
 }
 
 // nakonNoveLozinke: prijava zadrzi pamti novu lozinku (sazetak) i ostaje,

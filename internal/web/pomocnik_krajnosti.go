@@ -23,11 +23,20 @@ type KrajnostiPomocnika struct{ s *Server }
 // KrajnostiPomocnika je izvor krajnosti letve ovog poslužitelja
 func (s *Server) KrajnostiPomocnika() KrajnostiPomocnika { return KrajnostiPomocnika{s: s} }
 
-// Protok je protok uz očitanje: izmjereni iz očitanja, inače procjena iz
-// krivulje koja vrijedi na dan očitanja (kao stranica Očitanja)
+// protokIzZapisa vraća protok upisan u očitanju s točnim podrijetlom:
+// izmjerenim zove samo stvarno mjerenje, ostalima daje models.OpisProtoka.
+func protokIzZapisa(rd models.Reading) *pomocnik.ProtokOcitanja {
+	if protokJeIzmjeren(rd) {
+		return &pomocnik.ProtokOcitanja{M3s: *rd.FlowM3s, Izmjeren: true}
+	}
+	return &pomocnik.ProtokOcitanja{M3s: *rd.FlowM3s, Opis: models.OpisProtoka(rd.FlowMethod, rd.FlowNote)}
+}
+
+// Protok je protok uz očitanje: iz očitanja (s podrijetlom kad nije izmjeren),
+// inače procjena iz krivulje koja vrijedi na dan očitanja (kao stranica Očitanja)
 func (p KrajnostiPomocnika) Protok(ctx context.Context, st models.Station, rd models.Reading) *pomocnik.ProtokOcitanja {
 	if rd.FlowM3s != nil {
-		return &pomocnik.ProtokOcitanja{M3s: *rd.FlowM3s, Izmjeren: true}
+		return protokIzZapisa(rd)
 	}
 	h := p.s.stationsH
 	if h == nil || rd.LevelCm == nil || st.Code == "" {

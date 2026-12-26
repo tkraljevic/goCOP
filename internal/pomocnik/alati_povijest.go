@@ -102,7 +102,7 @@ type PovijestLetve struct {
 	Krajnosti []models.KrajnostIzNiza
 	// KrajnostiNapomena je rečenica uz krajnosti iz niza kao na kartici
 	// letve: koliko je očitanja izostavljeno kao kvar ili da se krajnosti
-	// sad ne daju provjeriti
+	// sad ne daju provjeriti ili pročitati
 	KrajnostiNapomena string
 	VisiVrh           *models.VisiVrh
 	Sada              *VrijednostLetve

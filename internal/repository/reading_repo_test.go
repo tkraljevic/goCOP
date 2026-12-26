@@ -475,7 +475,6 @@ func TestPrvoOcitanjeLetve(t *testing.T) {
 // uređaja i ne broji se. Letva bez očitanja nema krajnosti.
 func TestKrajnostiIzOcitanja(t *testing.T) {
 	o := novaOkolinaOcitanja(t)
-	ctx := context.Background()
 	// 10. 3. u 23:30 UTC je 11. 3. u Hrvatskoj
 	prviVrh := time.Date(2026, 3, 10, 23, 30, 0, 0, time.UTC)
 	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 9, 7, 0), cmVodostaja(210), models.ReadingOriginGoCOP)
@@ -496,11 +495,12 @@ func TestKrajnostiIzOcitanja(t *testing.T) {
 	}
 	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 24, 7, 0), cmVodostaja(models.VodostajNajviseCm+5), models.ReadingOriginGoCOP)
 
-	if k := o.repo.KandidatiKrajnosti(ctx, letvaPrimjerovo, 3); k.IzvanRaspona != 2 || len(k.Najvisa) != 3 ||
+	if k := kandidati(t, o.repo, letvaPrimjerovo, 3); k.IzvanRaspona != 2 || len(k.Najvisa) != 3 ||
 		k.Najvisa[0].LevelCm != 340 || !k.Najvisa[0].Kad.Equal(prviVrh) || k.Najvisa[1].LevelCm != 340 || k.Najniza[0].LevelCm != 85 {
 		t.Errorf("kandidati: %+v", k)
 	}
-	dobiveno := o.repo.Krajnosti(ctx, letvaPrimjerovo)
+	k := kandidati(t, o.repo, letvaPrimjerovo, 1)
+	dobiveno := []models.KrajnostIzNiza{k.Najvisa[0].KrajnostIzNiza, k.Najniza[0].KrajnostIzNiza}
 	ocekivano := []models.KrajnostIzNiza{
 		{Kind: models.ExtremeMax, LevelCm: 340, OnDate: "2026-03-11", Izvor: models.ReadingOriginArchive, Odakle: "očitanja"},
 		{Kind: models.ExtremeMin, LevelCm: 85, OnDate: "2026-03-20", Izvor: models.ReadingOriginGoCOP, Odakle: "očitanja"},
@@ -510,15 +510,25 @@ func TestKrajnostiIzOcitanja(t *testing.T) {
 	}
 
 	var bezSpremista *ReadingRepository
-	for naziv, k := range map[string][]models.KrajnostIzNiza{
-		"letva bez očitanja": o.repo.Krajnosti(ctx, letvaBezimena),
-		"prazna šifra":       o.repo.Krajnosti(ctx, ""),
-		"bez spremišta":      bezSpremista.Krajnosti(ctx, letvaPrimjerovo),
+	for naziv, k := range map[string]KandidatiKrajnosti{
+		"letva bez očitanja": kandidati(t, o.repo, letvaBezimena, 1),
+		"prazna šifra":       kandidati(t, o.repo, "", 1),
+		"bez spremišta":      kandidati(t, bezSpremista, letvaPrimjerovo, 1),
 	} {
-		if k != nil {
+		if k.Najvisa != nil || k.Najniza != nil {
 			t.Errorf("%s: %+v", naziv, k)
 		}
 	}
+}
+
+// kandidati su kandidati krajnosti letve; greška ruši test
+func kandidati(t *testing.T, repo *ReadingRepository, id string, n int) KandidatiKrajnosti {
+	t.Helper()
+	k, err := repo.KandidatiKrajnosti(context.Background(), id, n)
+	if err != nil {
+		t.Fatalf("kandidati krajnosti %s: %v", id, err)
+	}
+	return k
 }
 
 // Ručno očitanje čiji vodostaj ne smije u račun nije krajnost letve:
@@ -526,7 +536,6 @@ func TestKrajnostiIzOcitanja(t *testing.T) {
 // su izmišljeni.
 func TestKrajnostiBezNepouzdanogRucnog(t *testing.T) {
 	o := novaOkolinaOcitanja(t)
-	ctx := context.Background()
 	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 9, 7, 0), cmVodostaja(210), models.ReadingOriginGoCOP)
 	o.upisi(t, letvaPrimjerovo, "", u2026(time.March, 10, 7, 0), cmVodostaja(90), models.ReadingOriginGoCOP)
 	for d, izmjena := range map[int][2]string{
@@ -545,7 +554,7 @@ func TestKrajnostiBezNepouzdanogRucnog(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	k := o.repo.KandidatiKrajnosti(ctx, letvaPrimjerovo, 5)
+	k := kandidati(t, o.repo, letvaPrimjerovo, 5)
 	if len(k.Najvisa) != 2 || k.Najvisa[0].LevelCm != 210 || len(k.Najniza) != 2 || k.Najniza[0].LevelCm != 90 {
 		t.Errorf("kandidati: %+v", k)
 	}
@@ -581,15 +590,14 @@ func TestOcitanjaGreskeBaze(t *testing.T) {
 	if _, ok := o.repo.PrvoOcitanje(ctx, letvaPrimjerovo); ok {
 		t.Error("prvo očitanje iz zatvorene baze")
 	}
-	if k := o.repo.Krajnosti(ctx, letvaPrimjerovo); k != nil {
-		t.Errorf("krajnosti iz zatvorene baze: %+v", k)
+	if k, err := o.repo.KandidatiKrajnosti(ctx, letvaPrimjerovo, 3); err == nil || k.Letva != "" || k.IzvanRaspona != 0 || k.Najvisa != nil || k.Najniza != nil {
+		t.Errorf("kandidati iz zatvorene baze: %+v, %v", k, err)
 	}
 	var bezSpremista *ReadingRepository
 	for naziv, k := range map[string]KandidatiKrajnosti{
-		"zatvorena baza": o.repo.KandidatiKrajnosti(ctx, letvaPrimjerovo, 3),
-		"nijedan":        o.repo.KandidatiKrajnosti(ctx, letvaPrimjerovo, 0),
-		"prazna šifra":   o.repo.KandidatiKrajnosti(ctx, "", 3),
-		"bez spremišta":  bezSpremista.KandidatiKrajnosti(ctx, letvaPrimjerovo, 3),
+		"nijedan":       kandidati(t, o.repo, letvaPrimjerovo, 0),
+		"prazna šifra":  kandidati(t, o.repo, "", 3),
+		"bez spremišta": kandidati(t, bezSpremista, letvaPrimjerovo, 3),
 	} {
 		if k.Letva != "" || k.IzvanRaspona != 0 || k.Najvisa != nil || k.Najniza != nil {
 			t.Errorf("kandidati, %s: %+v", naziv, k)

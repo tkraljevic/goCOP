@@ -200,9 +200,9 @@ func TestOpisObjektaPoveznicaSamoSigurnaAdresa(t *testing.T) {
 			t.Errorf("%q: nema poveznice: %s", ulazi[i], html[i])
 		}
 	}
-	// navodnik ostaje u adresi kao tekst
-	if !strings.Contains(html[5], `href="https://primjer.hr/&quot; onmouseover=&quot;`) {
-		t.Errorf("navodnik je izašao iz adrese: %s", html[5])
+	// adresa s navodnikom ili razmakom ostaje običan tekst (s pretvorenim navodnicima)
+	if strings.Contains(html[5], "<a ") || !strings.Contains(html[5], `&quot;`) {
+		t.Errorf("adresa s navodnikom nije ostala običan tekst: %s", html[5])
 	}
 	for i, h := range html[6:] {
 		if strings.Contains(h, "<a ") || strings.Contains(h, "<img") {

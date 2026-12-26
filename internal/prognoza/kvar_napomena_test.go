@@ -58,6 +58,9 @@ func TestKvarUlazaOdDo(t *testing.T) {
 	}
 	barem := kvarUlazaProbe("srednja", sada-2000, true)
 	barem.BaremOd = true
+	// zadnje mjerenje prije rupe je ručno, upisano usred kvara
+	dalje := kvarUlazaProbe("srednja", sada-36, true)
+	dalje.Do = time.Unix(sada*3600, 0)
 	rupa := Upozorenje{Letva: "srednja", Zadnje: sada - 30, Sljedece: sada - 10}
 	for ime, c := range map[string]struct {
 		u       Upozorenje
@@ -72,6 +75,8 @@ func TestKvarUlazaOdDo(t *testing.T) {
 		"kvar nakon rupe":       {rupa, []KvarMjerila{kvarUlazaProbe("srednja", sada-5, true)}, 0, 0, false},
 		"šutnja prije kvara":    {rupa, []KvarMjerila{kvarUlazaProbe("srednja", sada-30+RekonstrukcijaOd+1, true)}, 0, 0, false},
 		"kratka šutnja":         {rupa, []KvarMjerila{kvarUlazaProbe("srednja", sada-30+RekonstrukcijaOd, true)}, sada - 30 + RekonstrukcijaOd, 0, false},
+		"ručno usred kvara":     {rupa, []KvarMjerila{dalje}, sada - 36, 0, false},
+		"kvar završio s ručnim": {rupa, []KvarMjerila{zavrsio(sada-36, sada-30)}, 0, 0, false},
 		"bez mjerenja u nizu":   {Upozorenje{Letva: "srednja"}, []KvarMjerila{barem}, sada - 2000, 0, true},
 	} {
 		u := c.u

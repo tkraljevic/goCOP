@@ -37,31 +37,31 @@ func TestNaPutuNaNaslovnoj(t *testing.T) {
 	ctx := context.Background()
 
 	skladista := []models.Skladiste{{ID: "draz", Naziv: "CS Draž"}, {ID: "osijek", Naziv: "Osijek"}}
-	if r := h.stizeSkladistima(ctx, skladista); len(r) != 1 || r[0].Glavno != "Stiže: 1 pošiljka" || r[0].URL != "/sredstva/skladista/draz" || !strings.HasPrefix(r[0].Sporedno, "CS Draž") {
-		t.Errorf("stiže u skladište: %+v", r)
+	if r, err := h.stizeSkladistima(ctx, skladista); err != nil || len(r) != 1 || r[0].Glavno != "Stiže: 1 pošiljka" || r[0].URL != "/sredstva/skladista/draz" || !strings.HasPrefix(r[0].Sporedno, "CS Draž") {
+		t.Errorf("stiže u skladište: %+v %v", r, err)
 	}
 	if k := h.popisiZaRijesiti(ctx, skladista, sad); k.Broj != 1 || k.Prazno != nil {
 		t.Errorf("Čeka tebe skladištara: %+v", k)
 	}
-	if r := h.stizeNaTeren(ctx, "B", 34); len(r) != 1 || r[0].Glavno != "Stiže na teren: 1 pošiljka" || r[0].URL != "/sredstva/na-terenu?sektor=B" {
-		t.Errorf("stiže na teren: %+v", r)
+	if r, err := h.stizeNaTeren(ctx, "B", 34); err != nil || len(r) != 1 || r[0].Glavno != "Stiže na teren: 1 pošiljka" || r[0].URL != "/sredstva/na-terenu?sektor=B" {
+		t.Errorf("stiže na teren: %+v %v", r, err)
 	}
-	if r := h.stizeNaTeren(ctx, "B", 16); r != nil {
-		t.Errorf("ništa ne stiže: %+v", r)
+	if r, err := h.stizeNaTeren(ctx, "B", 16); err != nil || r != nil {
+		t.Errorf("ništa ne stiže: %+v %v", r, err)
 	}
-	r := h.dugoNaPutu(ctx, "B", sad)
-	if len(r) != 1 || r[0].Glavno != "Na putu dulje od 24 h: 300 kom · Vreće za pijesak" || r[0].URL != "/sredstva/na-putu/v1" ||
+	r, err := h.dugoNaPutu(ctx, "B", sad)
+	if err != nil || len(r) != 1 || r[0].Glavno != "Na putu dulje od 24 h: 300 kom · Vreće za pijesak" || r[0].URL != "/sredstva/na-putu/v1" ||
 		!strings.Contains(r[0].Sporedno, "Osijek → teren · BP 34") {
-		t.Errorf("dugo na putu: %+v", r)
+		t.Errorf("dugo na putu: %+v %v", r, err)
 	}
 	if k := karticaZaRijesiti(stavkeZaRijesiti{NaPutu: r}, sad); k.Broj != 1 {
 		t.Errorf("Čeka tebe COP-a: %+v", k)
 	}
-	if r := h.dugoNaPutu(ctx, "", sad); r != nil {
-		t.Errorf("bez sektora: %+v", r)
+	if r, err := h.dugoNaPutu(ctx, "", sad); err != nil || r != nil {
+		t.Errorf("bez sektora: %+v %v", r, err)
 	}
-	if r := (&DashboardHandler{}).stizeNaTeren(ctx, "B", 34); r != nil {
-		t.Errorf("bez izvora: %+v", r)
+	if r, err := (&DashboardHandler{}).stizeNaTeren(ctx, "B", 34); err != nil || r != nil {
+		t.Errorf("bez izvora: %+v %v", r, err)
 	}
 	if brojPosiljaka(2) != "2 pošiljke" || brojPosiljaka(5) != "5 pošiljaka" {
 		t.Error("broj pošiljaka")

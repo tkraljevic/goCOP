@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"gocop/internal/ledger"
 	"gocop/internal/models"
 	"gocop/internal/repository"
 	"gocop/internal/sadrzaj"
@@ -475,7 +476,13 @@ func (s *PrijavaService) Objavi(ctx context.Context, u *models.User, id string, 
 // predan list više ne može dopuniti
 const ListPrijavePredan = "list je već predan"
 
-// bezUpisaNaList je razlog zašto prijava nije upisana na list; prazno kad jest
+// ListPrijaveNijeSpremljen je razlog kad upis objavljene prijave na dnevni
+// list ne uspije zbog tehničkog kvara baze; uzrok ide u dnevnik programa.
+const ListPrijaveNijeSpremljen = "dnevni list se trenutačno nije dao spremiti; pokušaj ponovno"
+
+// bezUpisaNaList je razlog zašto prijava nije upisana na list; prazno kad jest.
+// Predan list i novija shema zadržavaju svoju poruku, a tehnički kvar baze
+// zapisuje se u dnevnik programa bez sadržaja obrasca.
 func bezUpisaNaList(err error) string {
 	switch {
 	case err == nil:
@@ -483,7 +490,12 @@ func bezUpisaNaList(err error) string {
 	case errors.Is(err, repository.ErrListPredanUMedjuvremenu):
 		return ListPrijavePredan
 	}
-	return err.Error()
+	var novija *ledger.NovijaShemaError
+	if errors.As(err, &novija) {
+		return err.Error()
+	}
+	log.Printf("prijave s terena: upis na dnevni list nije uspio: %v", err)
+	return ListPrijaveNijeSpremljen
 }
 
 // objaviSBrojem dodjeljuje prijavi broj, sastavlja PDF s tim brojem i
@@ -718,7 +730,7 @@ func (s *PrijavaService) Rijesi(ctx context.Context, perms *models.UserPermissio
 	}
 	sad := time.Now()
 	p.Status, p.RijesioID, p.Rijesio, p.RijesenoAt = models.PrijavaRijesena, u.ID.String(), u.FullName, &sad
-	return p, s.repo.Save(ctx, p)
+	return p, s.repo.Rijesi(ctx, p)
 }
 
 // RijesiSUrudzbom zatvara prijavu kao Rijesi, a prije toga upisuje klasu i

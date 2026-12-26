@@ -30,12 +30,12 @@ function element(oznaka, atributi = {}) {
     get textContent() { return tekst; }, set textContent(v) { tekst = v; djeca = []; }, get djeca() { return djeca; },
   };
 }
-function obrazac(nacin, polja) {
-  const gumb = element("button");
-  const f = Object.assign(new HTMLFormElement(), element("form", { method: nacin, action: "/prijave" }), { dataset: {}, elements: polja, querySelectorAll: () => [gumb], gumb });
+function obrazac(nacin, polja, atributi = {}, gumbAtributi = {}) {
+  const gumb = element("button", gumbAtributi);
+  const f = Object.assign(new HTMLFormElement(), element("form", Object.assign({ method: nacin, action: "/prijave" }, atributi)), { dataset: {}, elements: polja, querySelectorAll: () => [gumb], gumb });
   // salje javlja je li slanje otišlo i je li gumb poslije toga zauzet
-  f.salji = () => {
-    const e = { target: f, submitter: gumb, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  f.salji = (sub) => {
+    const e = { target: f, submitter: sub || gumb, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
     slusaci.submit.forEach((s) => s(e));
     return !e.defaultPrevented;
   };
@@ -77,4 +77,32 @@ for (const f of [obrazac("POST", [datoteke(0)]), obrazac("GET", [datoteke(1)])])
   cekaj(9000);
   jednako("poruka se makne", poruka(), "");
 }
+
+// Slanje pošte: poslije 45 s gumb ostaje zauzet i piše gdje provjeriti je li
+// pismo otišlo; kad veza stvarno pukne (offline), gumb se oslobodi.
+for (const [naziv, polja] of [["pismo bez privitka", []], ["pismo s privitkom", [datoteke(1, ".pdf")]]]) {
+  const pismo = obrazac("POST", polja, { action: "/posta/novo", "data-slanje-poste": "Je li pismo otišlo provjeri u mapi Poslano u Sandučiću." });
+  jednako(naziv + ": prvo slanje ide", [pismo.salji(), pismo.zauzet()], [true, true]);
+  cekaj(16000);
+  jednako(naziv + ": poslije 15 s", poruka(), "Slanje pisma traje dulje nego obično…");
+  cekaj(10 * 60000);
+  jednako(naziv + ": poslije 10 min gumb ostaje zauzet", [pismo.zauzet(), pismo.salji(), poruka(), Boolean(prekini())],
+    [true, false, "Slanje pisma još traje. Je li pismo otišlo provjeri u mapi Poslano u Sandučiću.", false]);
+  (slusaci.offline || []).forEach((s) => s());
+  jednako(naziv + ": prekid veze oslobodi gumb", [pismo.zauzet(), poruka().includes("Veza je prekinuta"), pismo.salji()], [false, true, true]);
+  (slusaci.offline || []).forEach((s) => s());
+}
+
+// Gumb s formaction i data-slanje-poste na obrascu koji sam nema tu oznaku
+const adminPosta = obrazac("POST", [], { action: "/administracija/posta" });
+const probaGumb = element("button", { formaction: "/administracija/posta/proba", "data-slanje-poste": "Je li probno pismo stiglo provjeri u svom Sandučiću." });
+adminPosta.salji(probaGumb);
+cekaj(46000);
+jednako("gumb probnog pisma ostaje zauzet", [adminPosta.zauzet(), poruka()], [true, "Slanje pisma još traje. Je li probno pismo stiglo provjeri u svom Sandučiću."]);
+(slusaci.offline || []).forEach((s) => s());
+// Obično spremanje na istom obrascu i dalje se oslobodi poslije 45 s
+adminPosta.salji();
+cekaj(46000);
+jednako("spremanje postavki oslobodi gumb", [adminPosta.zauzet(), poruka()], [false, "Odgovor nije stigao. Provjeri vezu i pokušaj ponovno."]);
+
 console.log(greske.length ? greske.join("\n") : "sve u redu");

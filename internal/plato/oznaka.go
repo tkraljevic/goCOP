@@ -3,10 +3,13 @@ package plato
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
 	"time"
+
+	"gocop/internal/models"
 )
 
 // Ručna oznaka kvara (Odluke (18. 12. 2026.)): operater smije označiti da je
@@ -33,10 +36,17 @@ type Oznaka struct {
 // Otvorena javlja je li uređaj još u kvaru.
 func (o Oznaka) Otvorena() bool { return o.Do.IsZero() }
 
-// pokriva javlja je li trenutak t pod oznakom: od početka do kraja, a kod
-// otvorene od početka nadalje.
-func (o Oznaka) pokriva(t time.Time) bool {
-	return !t.Before(o.Od) && (o.Otvorena() || !t.After(o.Do))
+// ista javlja govori li druga oznaka isto što i o.
+func (o Oznaka) ista(druga Oznaka) bool {
+	return o.ID == druga.ID && o.Od.Equal(druga.Od) && o.Do.Equal(druga.Do) && o.Stavljeno.Equal(druga.Stavljeno) &&
+		o.Razlog == druga.Razlog && o.Oznacio == druga.Oznacio
+}
+
+// Pokriva javlja je li očitanje izmjereno u t pod oznakom, istim pravilom
+// kao na Naslovnoj, na popisu i u dokumentima
+// (models.RazdobljeKvara.PokrivaOcitanje).
+func (o Oznaka) Pokriva(t time.Time) bool {
+	return models.RazdobljeKvara{Od: o.Od, Do: o.Do}.PokrivaOcitanje(t)
 }
 
 // uProzoru javlja seže li oznaka u vrijeme od pocetak do kraj; otvorena
@@ -57,12 +67,25 @@ const (
 	SumPodOznakom        = 2.0
 )
 
-// oznake su ručne oznake kvara letve iz baze čvora, po početku.
+// ErrOznake: ručne oznake kvara letve ne daju se pročitati, pa se ne zna
+// koje je vrijednosti uređaja operater označio kao krive.
+var ErrOznake = errors.New("oznake kvara")
+
+// oznake su ručne oznake kvara letve iz baze čvora, po početku. Greška je
+// uvijek ErrOznake.
 func (p *Procjenitelj) oznake(ctx context.Context, sifra string) ([]Oznaka, error) {
+	out, err := p.citajOznake(ctx, sifra)
+	if err != nil {
+		return nil, fmt.Errorf("%w %s: %w", ErrOznake, sifra, err)
+	}
+	return out, nil
+}
+
+func (p *Procjenitelj) citajOznake(ctx context.Context, sifra string) ([]Oznaka, error) {
 	rows, err := p.ocitanja.QueryContext(ctx, `SELECT id, od, do_, razlog, oznacio, created_at FROM kvarovi_uredjaja
 		WHERE letva = ? ORDER BY od`, sifra)
 	if err != nil {
-		return nil, fmt.Errorf("oznake kvara %s: %w", sifra, err)
+		return nil, err
 	}
 	defer rows.Close()
 	var out []Oznaka
@@ -70,7 +93,7 @@ func (p *Procjenitelj) oznake(ctx context.Context, sifra string) ([]Oznaka, erro
 		var o Oznaka
 		var do sql.NullTime
 		if err := rows.Scan(&o.ID, &o.Od, &do, &o.Razlog, &o.Oznacio, &o.Stavljeno); err != nil {
-			return nil, fmt.Errorf("oznake kvara %s: %w", sifra, err)
+			return nil, err
 		}
 		o.Do = do.Time
 		out = append(out, o)

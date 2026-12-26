@@ -1,10 +1,16 @@
 package service
 
 import (
+	"context"
+	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"gocop/internal/db"
+	"gocop/internal/ledger"
 	"gocop/internal/models"
+	"gocop/internal/repository"
 )
 
 // Oznaka visinskog sustava ispisuje se uz kotu vode. Nova letva prima samo
@@ -98,5 +104,44 @@ func TestOznakaSustavaPovijestiKote(t *testing.T) {
 				t.Errorf("%s[%d]: %q, želim %q", slucaj.opis, i, st.ZeroDatumHistory[i].System, want)
 			}
 		}
+	}
+}
+
+// Kad drugi upis iste letve istog časa prođe provjeru i udari u jedinstvenu
+// šifru u bazi, upisiNovuLetvu vraća GreskaPostajaPostoji na hrvatskom.
+func TestUpisiNovuLetvuSudar(t *testing.T) {
+	database, err := db.BazaIzPredloska(filepath.Join(t.TempDir(), "sudar.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { database.Close() })
+	rec := ledger.New(database, "test-node")
+	repo := repository.NewStationRepository(database, rec)
+	svc := NewStationService(repo, NewSectionService(repository.NewSectionRepository(database, rec), nil), nil)
+	ctx := context.Background()
+
+	prva := &models.Station{Code: "vrba-gornja", Name: "Vrba Gornja"}
+	if err := svc.upisiNovuLetvu(ctx, prva); err != nil {
+		t.Fatalf("prvi upis: %v", err)
+	}
+	err = svc.upisiNovuLetvu(ctx, &models.Station{Code: "vrba-gornja", Name: "Vrba Gornja"})
+	var postoji *GreskaPostajaPostoji
+	if !errors.Is(err, ErrPostajaVecPostoji) || !errors.As(err, &postoji) || postoji.Postaja == nil || postoji.Postaja.ID != prva.ID {
+		t.Fatalf("sudar u bazi: %T %v", err, err)
+	}
+
+	// Kad se postojeća letva ne da pročitati iz baze (neispravan UUID u retku),
+	// ProvjeriNovuSifru vraća grešku čitanja, a upisiNovuLetvu ipak vraća
+	// GreskaPostajaPostoji sa šifrom bez pokazivača na postaju.
+	if _, err := database.Exec(`INSERT INTO stations (id, code, name, created_at, updated_at) VALUES ('neispravan-uuid', 'vrba-ostecena', 'Vrba Oštećena', '2026-01-01', '2026-01-01')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ProvjeriNovuSifru(ctx, &models.Station{Code: "vrba-ostecena", Name: "Vrba Oštećena"}); err == nil || errors.Is(err, ErrPostajaVecPostoji) {
+		t.Errorf("ProvjeriNovuSifru uz nečitljiv redak: %v", err)
+	}
+	err = svc.upisiNovuLetvu(ctx, &models.Station{Code: "vrba-ostecena", Name: "Vrba Oštećena"})
+	var postojiBez *GreskaPostajaPostoji
+	if !errors.Is(err, ErrPostajaVecPostoji) || !errors.As(err, &postojiBez) || postojiBez.Postaja != nil || postojiBez.Sifra != "vrba-ostecena" {
+		t.Errorf("upisiNovuLetvu kad GetStationByCode padne: %T %v", err, err)
 	}
 }

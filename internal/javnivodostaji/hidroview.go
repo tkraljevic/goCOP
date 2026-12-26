@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"net"
 	"net/url"
@@ -143,12 +144,13 @@ func (h *HidroView) ocitanja(ctx context.Context, adresa string) ([]Redak, error
 	}); err != nil {
 		return nil, err
 	}
-	if err := uzmi(hidroview.VelicinaTempVode, func(r *Redak, v float64) { r.TempC = floatPtr(v) }); err != nil {
-		return nil, err
+	uzmiDodatno := func(velicina, naziv string, upisi func(*Redak, float64)) {
+		if err := izDrugogPokusaja(ctx, func() error { return uzmi(velicina, upisi) }); err != nil {
+			log.Printf("%s: postaja %s: %s nije pročitana: %v", PodrijetloHidroView, siteID, naziv, err)
+		}
 	}
-	if err := uzmi(hidroview.VelicinaProtok, func(r *Redak, v float64) { r.FlowM3s = floatPtr(v) }); err != nil {
-		return nil, err
-	}
+	uzmiDodatno(hidroview.VelicinaTempVode, "temperatura vode", func(r *Redak, v float64) { r.TempC = floatPtr(v) })
+	uzmiDodatno(hidroview.VelicinaProtok, "protok", func(r *Redak, v float64) { r.FlowM3s = floatPtr(v) })
 
 	out := make([]Redak, 0, len(po))
 	for _, r := range po {
@@ -298,4 +300,15 @@ func puniSati(v []hidroview.Vrijednost, od, do time.Time) map[int64]float64 {
 		}
 	}
 	return out
+}
+
+// izDrugogPokusaja ponovi dodatni upit jednom kad ne uspije. Sat upisan bez
+// protoka ili temperature kasnije se ne dopunjava, pa se kratak prekid veze
+// ne smije odmah pretvoriti u rupu.
+func izDrugogPokusaja(ctx context.Context, upit func() error) error {
+	err := upit()
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	return upit()
 }
