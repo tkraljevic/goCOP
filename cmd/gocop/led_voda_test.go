@@ -103,8 +103,8 @@ func TestVodaZaLed(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { losa.Close() })
-	if _, err := vodaZaLed(k.baza, losa)([]led.Postaja{{Kod: "aljmas"}}, od); err == nil {
-		t.Error("arhiva bez spoja, a nema greške")
+	if m, err := vodaZaLed(k.baza, losa)([]led.Postaja{{Kod: "aljmas"}}, od); err != nil || len(m["aljmas"]) != 2 {
+		t.Errorf("arhiva bez spoja treba zadržati očitanja iz registra: %+v %v", m, err)
 	}
 	if _, err := k.baza.Exec(`DROP TABLE readings`); err != nil {
 		t.Fatal(err)
