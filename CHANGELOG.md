@@ -238,7 +238,8 @@ više ne uzimaju njegov broj kao da je dobar.
 - **Ikona na Linuxu.** Instalacija na kraju kaže kako se ikona u traci uključuje.
 - **Pomoć.** Početno poglavlje je kraće. Piše i zašto prijavu greške treba
   otvoriti na stranici na koju se odnosi, i zašto vrijedi slati greške, prijedloge
-  i pitanja. Uz gumbe na karti stoje njihove ikone.
+  i pitanja. Uz gumbe na karti stoje njihove ikone, a kratka animacija pokazuje
+  kako se po karti kreće.
 
 ## 0.0.95-alfa — 26. 12. 2026.
 
